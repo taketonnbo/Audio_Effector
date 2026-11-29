@@ -216,6 +216,21 @@ public void IsHiRes判定_サンプリングレートとビット深度の組み
      - 非 DI 経路を無防備に `new MainViewModel()` で検証すると、実環境の `%APPDATA%\AudioEffector` 配下ファイルを読み書き・汚染するリスクがある。
      - フォールバック経路のテストでは、`App.ServiceProvider` へ一時ディレクトリを指す `IDataDirectoryProvider`（`new DataDirectoryProvider(tempDir)`）および最低限の基盤スタブ（`IUiDispatcher` / `ISettingsService` / `IAudioService` 等）のみを登録し、`try / finally` で `App.ServiceProvider` の復元と一時ディレクトリの削除を必ず実施すること。
    - **参照実装**: `AudioEffector.Tests\Presentation\ViewModels\MainViewModelTests.cs` の `StatsReset同期_DI構成でResetAllStats実行時_最近再生した曲および左右統計ビューが即座に空状態へ同期されること` および `StatsReset同期_フォールバック生成経路でResetAllStats実行時_共有インスタンス経由で3画面すべてが空状態へ同期されること`。
+6. **ファイル I/O・機器転送（順転送／逆転送／無線転送）系テストの必須境界パターン**:
+   - ファイルコピー・ダウンロード・デバイス転送（MTP / FileSystem / ネットワーク転送等）を扱うテストでは、正常系に加えて以下の境界ケースを必ず網羅すること。
+   - **ファイル名サニタイズとパス逸脱防御**:
+     - コロン `:` を含む外部デバイス由来のファイル名（例: `Re:Zero.mp3`）が `Path.GetFileName` 単独使用によって無言切り捨てされず、末尾セパレータ基準で抽出・置換されること。
+     - Windows 禁止文字（`Path.GetInvalidFileNameChars()`＋`:`）の置換、相対セグメント（`.` / `..`）および空ファイル名の拒否を検証すること。
+     - 保存先ディレクトリ配下判定（`IsPathWithinDirectory` 等）において、兄弟プレフィックスディレクトリ（例: `C:\Dest` に対する `C:\Dest2\file.mp3`）や末尾区切り文字の有無で誤判定しないことを検証すること。
+   - **既存ファイル保護と途中キャンセル時不完全ファイル削除**:
+     - 保存先に既存同名ファイルが存在する場合に `false`（またはスキップ）を返し、既存ファイルの内容が `FileMode.Create` による 0 バイト切り詰め上書きや `finally` クリーンアップで誤削除されず完全保護されることを検証すること（`File.Exists` 事前チェック＋`FileMode.CreateNew`＋`destCreated` フラグの動作保証）。
+     - コピー・ダウンロードの途中キャンセル／例外発生時に、今回新規作成した不完全ファイルのみが確実に削除されて残留しないことを検証すること。
+   - **双方向転送のルート切断検知とキャンセル抑止・完了追跡**:
+     - 順転送での保存先ルート消失、および逆転送での転送元ルート（`_basePath` / `RootPath`）不在・MTP 切断発生時に、残曲を個別エラー計上し続けず回復不能エラー（`WasAbortedByFatalError = true` 等）で安全中断され、不完全ファイルが残留しないことを検証すること。
+     - ダイアログ閉鎖を伴うキャンセル（抑止フラグ有効時）に結果通知やライブラリ再反映が抑止され、進行中の非同期タスク（`ActiveImportTask` 等）の完了を追跡して後続のデバイス再走査・容量取得と直列化できることを検証すること。
+   - **参照実装**:
+     - `AudioEffector.Infrastructure.Tests\DataTransfer\MtpDataTransferAdapterTests.cs`（`DownloadTrackFromDeviceAsync_保存先に既存ファイル存在時_falseを返し既存ファイルが保護されること`、`DownloadTrackFromDeviceAsync_途中キャンセル時_falseを返し不完全ファイルが削除されること`、`TransferCompanionFileAsync_正常系と不正ファイル名および不在ファイル_安全に転送または拒否されること`）
+     - `AudioEffector.Tests\Presentation\ViewModels\DeviceManagerViewModelTests.cs`（`ResolveImportFileName_各種ファイル名と境界入力_適切にサニタイズまたは拒否されること`、`IsPathWithinDirectory_兄弟プレフィックスや末尾区切りを含む境界値_正しく判定されること`、`ImportTracksToPcAsync_MTP切断発生時_回復不能エラーで安全中断され不完全ファイルが残らないこと`、`ImportTracksToPcAsync_FileSystem転送元ルート不在時_回復不能エラーで安全中断されること`、`CancelImport_抑止フラグ有効時_結果通知とライブラリ再反映が抑止されActiveImportTaskで完了追跡できること`）
 
 ---
 
