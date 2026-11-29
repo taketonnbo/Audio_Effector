@@ -32,6 +32,7 @@ public static class DependencyInjection
 
         // 音声再生エンジン（リソース管理・排他制御のためSingleton）
         services.TryAddSingleton<IUiDispatcher, ImmediateUiDispatcher>();
+        services.TryAddSingleton<IAudioOutputFactory>(AudioOutputFactory.Instance);
         services.AddSingleton<IAudioEngine, NAudioPlaybackEngine>();
         services.AddSingleton<AudioEffector.Application.ApplicationServices.IAudioService, AudioService>();
 

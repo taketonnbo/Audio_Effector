@@ -6,6 +6,7 @@ using AudioEffector.Application.Common;
 using AudioEffector.Domain.Entities;
 using NAudio.Wave;
 using NAudio.Wave.SampleProviders;
+using NLog;
 using DomainPlaybackState = AudioEffector.Domain.ValueObjects.PlaybackState;
 
 namespace AudioEffector.Infrastructure.Audio;
@@ -15,8 +16,10 @@ namespace AudioEffector.Infrastructure.Audio;
 /// </summary>
 public class NAudioPlaybackEngine : IAudioEngine
 {
+    private static readonly Logger Logger = LogManager.GetCurrentClassLogger();
     private readonly object _lock = new();
-    private WaveOutEvent? _outputDevice;
+    private readonly IAudioOutputFactory _outputFactory;
+    private IWavePlayer? _outputDevice;
     private AudioFileReader? _audioFileReader;
     private BufferedAsyncSampleProvider? _readAheadBuffer;
     private EqualizerDsp? _equalizer;
@@ -27,6 +30,15 @@ public class NAudioPlaybackEngine : IAudioEngine
     private int _endOfStreamReachedFlag;
     private float _currentVolume = 0.5f;
     private bool _disposed;
+
+    /// <summary>
+    /// <see cref="NAudioPlaybackEngine"/> の新しいインスタンスを初期化します
+    /// </summary>
+    /// <param name="outputFactory">出力デバイス生成ファクトリ（未指定時は WASAPI 共有モード優先＋WaveOut フォールバックの既定実装を使用）</param>
+    public NAudioPlaybackEngine(IAudioOutputFactory? outputFactory = null)
+    {
+        _outputFactory = outputFactory ?? AudioOutputFactory.Instance;
+    }
 
     /// <summary>
     /// 現在の再生状態
@@ -99,7 +111,7 @@ public class NAudioPlaybackEngine : IAudioEngine
 
             AudioFileReader? preparedAudioFile = null;
             BufferedAsyncSampleProvider? preparedReadAheadBuffer = null;
-            WaveOutEvent? preparedOutputDevice = null;
+            IWavePlayer? preparedOutputDevice = null;
             try
             {
                 preparedAudioFile = new AudioFileReader(track.FilePath);
@@ -125,12 +137,10 @@ public class NAudioPlaybackEngine : IAudioEngine
                 var endDetector = new EndOfStreamProvider(preparedPositionTracker);
                 endDetector.EndOfStream += () => Interlocked.Exchange(ref _endOfStreamReachedFlag, 1);
 
-                preparedOutputDevice = new WaveOutEvent
-                {
-                    DesiredLatency = 100,
-                    NumberOfBuffers = 3
-                };
-                preparedOutputDevice.Init(endDetector);
+                AudioOutputCreationResult outputResult = _outputFactory.CreateAndInitOutputDevice(
+                    endDetector,
+                    AudioOutputFactory.DefaultOutputLatencyMs);
+                preparedOutputDevice = outputResult.OutputDevice;
                 preparedOutputDevice.PlaybackStopped += OnOutputDevicePlaybackStopped;
 
                 cancellationToken.ThrowIfCancellationRequested();
@@ -323,9 +333,24 @@ public class NAudioPlaybackEngine : IAudioEngine
 
     private void OnOutputDevicePlaybackStopped(object? sender, StoppedEventArgs e)
     {
-        // 例外停止時は自然終了として扱わず、EndOfStreamProvider または残余ドレイン完了時のみ PlaybackEnded を発火する
-        if (e.Exception == null &&
-            (Volatile.Read(ref _endOfStreamReachedFlag) != 0 || (_readAheadBuffer?.IsDrainedToEnd ?? false)))
+        if (e.Exception != null)
+        {
+            Logger.Warn(e.Exception, "NAudioPlaybackEngine の出力デバイスが例外により停止しました。非同期でクリーンアップします。");
+            _ = Task.Run(() =>
+            {
+                lock (_lock)
+                {
+                    if (ReferenceEquals(sender, _outputDevice))
+                    {
+                        CleanupCurrentPlayback();
+                    }
+                }
+            });
+            return;
+        }
+
+        // EndOfStreamProvider または残余ドレイン完了時のみ PlaybackEnded を発火する
+        if (Volatile.Read(ref _endOfStreamReachedFlag) != 0 || (_readAheadBuffer?.IsDrainedToEnd ?? false))
         {
             PlaybackEnded?.Invoke(this, EventArgs.Empty);
         }
