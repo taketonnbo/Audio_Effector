@@ -56,7 +56,7 @@ public sealed class SmartTagsViewModel : ViewModelBase, IDisposable
     private Track? _currentPlayingTrack;
     private bool _isPinnedToSelectedTrack;
     private bool _isActiveView;
-    private bool _isDirty;
+    private bool _isDirty = true;
     private int _isDeferredRefreshScheduled;
     private TagEditScope _editScope = TagEditScope.Track;
     private string _tagInputText = string.Empty;
@@ -438,8 +438,6 @@ public sealed class SmartTagsViewModel : ViewModelBase, IDisposable
             _libraryViewModel.TrackRemoved += OnLibraryTrackRemoved;
             _libraryViewModel.AlbumRemoved += OnLibraryAlbumRemoved;
         }
-
-        RefreshCore();
     }
 
     /// <summary>

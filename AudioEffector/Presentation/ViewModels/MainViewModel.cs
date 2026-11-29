@@ -265,9 +265,29 @@ namespace AudioEffector.Presentation.ViewModels
                         AlbumDetail?.SetAlbum(null);
                     }
 
+                    if (AllSongs != null)
+                    {
+                        AllSongs.IsActiveView = _currentViewType == ViewType.AllSongs;
+                    }
+
+                    if (Artists != null)
+                    {
+                        Artists.IsActiveView = _currentViewType == ViewType.Artists;
+                    }
+
+                    if (Recent != null)
+                    {
+                        Recent.IsActiveView = _currentViewType == ViewType.Recent;
+                    }
+
                     if (LibraryStats != null)
                     {
                         LibraryStats.IsActiveView = _currentViewType == ViewType.ListeningStats;
+                    }
+
+                    if (_currentViewType is ViewType.Playlists or ViewType.PlaylistTracks)
+                    {
+                        _ = Playlist?.EnsurePlaylistsLoadedAsync();
                     }
 
                     if (_currentViewType == ViewType.DeviceSync)
@@ -901,7 +921,6 @@ namespace AudioEffector.Presentation.ViewModels
                         ToggleFavorite(track);
                     }
                 };
-                Playlist.LoadPlaylists();
             }
 
             if (PlayerControl == null)
@@ -1282,6 +1301,9 @@ namespace AudioEffector.Presentation.ViewModels
             LibraryStats.EnqueueRequested += OnLibraryStatsEnqueueRequested;
             LibraryStats.ArtistNavigationRequested += OnLibraryStatsArtistNavigationRequested;
             LibraryStats.AlbumNavigationRequested += OnLibraryStatsAlbumNavigationRequested;
+            AllSongs.IsActiveView = CurrentViewType == ViewType.AllSongs;
+            Artists.IsActiveView = CurrentViewType == ViewType.Artists;
+            Recent.IsActiveView = CurrentViewType == ViewType.Recent;
             LibraryStats.IsActiveView = CurrentViewType == ViewType.ListeningStats;
 
             var appSettings = _settingsService.LoadSettings();

@@ -55,7 +55,7 @@ public sealed class ListeningStatsViewModel : ViewModelBase, IDisposable
     private string _resolvedAlbumTitle = string.Empty;
     private bool _isPinnedToSelectedTrack;
     private bool _isActiveView;
-    private bool _isDirty;
+    private bool _isDirty = true;
     private int _isDeferredRefreshScheduled;
     private int _totalPlayCount;
     private TimeSpan _totalListeningTime;
@@ -306,8 +306,6 @@ public sealed class ListeningStatsViewModel : ViewModelBase, IDisposable
             _libraryViewModel.TrackRemoved += OnLibraryTrackRemoved;
             _libraryViewModel.AlbumRemoved += OnLibraryAlbumRemoved;
         }
-
-        RefreshCore();
     }
 
     /// <summary>

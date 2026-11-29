@@ -78,7 +78,7 @@ public sealed class LibraryStatsViewModel : ViewModelBase, IDisposable
     private bool _isMonthlyTrendSelected = true;
     private bool _isDayOfWeekHabitSelected;
     private bool _isActiveView;
-    private bool _isDirty;
+    private bool _isDirty = true;
     private int _isDeferredRefreshScheduled;
     private bool _disposed;
 
@@ -440,8 +440,6 @@ public sealed class LibraryStatsViewModel : ViewModelBase, IDisposable
         _libraryViewModel.LibrarySynced += OnLibrarySynced;
         _libraryViewModel.TrackRemoved += OnLibraryTrackRemoved;
         _libraryViewModel.AlbumRemoved += OnLibraryAlbumRemoved;
-
-        RefreshCore();
     }
 
     /// <summary>
