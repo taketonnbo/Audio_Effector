@@ -529,7 +529,10 @@
             </Grid>
 
             <!-- Main Content Area -->
-            <Grid Grid.Row="1">
+            <Grid x:Name="MainContentPaneGrid"
+                  Grid.Row="1"
+                  Background="{DynamicResource PanelBackgroundBrush}"
+                  ClipToBounds="True">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="1*">
                         <ColumnDefinition.Style>
@@ -575,32 +578,34 @@
                     </ColumnDefinition>
                 </Grid.ColumnDefinitions>
 
+                <!-- Shared Tab Background Layer across Left & Right Panes (Issue #130 / #579 / #580: Pre-blurred Freeze image + BitmapCache; Collapsed when Default or no image) -->
+                <Grid x:Name="TabBackgroundLayer"
+                      Grid.Column="0"
+                      Grid.ColumnSpan="3"
+                      Panel.ZIndex="0"
+                      IsHitTestVisible="False"
+                      ClipToBounds="True"
+                      CacheMode="BitmapCache"
+                      Visibility="{Binding IsTabBackgroundVisible, Converter={StaticResource BoolToVis}}">
+                    <Image x:Name="TabBackgroundImage"
+                           Source="{Binding CurrentTabBackgroundImageSource}"
+                           Stretch="UniformToFill"
+                           Opacity="{Binding CurrentTabBackgroundOpacity}"
+                           IsHitTestVisible="False"
+                           RenderOptions.BitmapScalingMode="LowQuality"/>
+                    <Border x:Name="TabBackgroundOverlay"
+                            Background="{DynamicResource WindowBackgroundBrush}"
+                            Opacity="0.65"
+                            IsHitTestVisible="False"/>
+                </Grid>
+
         <!-- Left Column: Library -->
-        <Grid Grid.Column="0" Background="{DynamicResource PanelBackgroundBrush}" ClipToBounds="True">
+        <Grid x:Name="LeftPaneGrid" Grid.Column="0" Background="Transparent" ClipToBounds="True">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="*"/>
             </Grid.RowDefinitions>
-            <!-- Tab Background Layer (Issue #130 / #579: Pre-blurred Freeze image + BitmapCache; Collapsed when Default or no image) -->
-            <Grid x:Name="TabBackgroundLayer"
-                  Grid.Row="0"
-                  Grid.RowSpan="3"
-                  IsHitTestVisible="False"
-                  ClipToBounds="True"
-                  CacheMode="BitmapCache"
-                  Visibility="{Binding IsTabBackgroundVisible, Converter={StaticResource BoolToVis}}">
-                <Image x:Name="TabBackgroundImage"
-                       Source="{Binding CurrentTabBackgroundImageSource}"
-                       Stretch="UniformToFill"
-                       Opacity="{Binding CurrentTabBackgroundOpacity}"
-                       IsHitTestVisible="False"
-                       RenderOptions.BitmapScalingMode="LowQuality"/>
-                <Border x:Name="TabBackgroundOverlay"
-                        Background="{DynamicResource WindowBackgroundBrush}"
-                        Opacity="0.65"
-                        IsHitTestVisible="False"/>
-            </Grid>
 
             <controls:CachedViewHost x:Name="LeftViewHost" Grid.Row="2" CurrentViewType="{Binding CurrentViewType}">
                 <controls:CachedViewEntry ViewType="{x:Static vm:ViewType.AllSongs}">
@@ -715,7 +720,7 @@
         </Grid>
 
         <!-- Right Column: Player & Tab Area -->
-        <Grid Grid.Column="2" Background="{DynamicResource PanelBackgroundBrush}" ClipToBounds="True">
+        <Grid x:Name="RightPaneGrid" Grid.Column="2" Background="Transparent" ClipToBounds="True">
             <Grid.RowDefinitions>
                 <!-- Row 0: Player Area (Maximized: 1*, Minimized: Auto) -->
                 <RowDefinition>
@@ -1469,8 +1474,9 @@
             </Grid>
 
             <!-- Row 1: Bottom Extension Area (3-Tab Bar: Lyrics / Dashboard / Tags #121 / #123) -->
-            <Grid Grid.Row="1"
-                  Background="{DynamicResource PanelBackgroundBrush}"
+            <Grid x:Name="RightExtensionAreaGrid"
+                  Grid.Row="1"
+                  Background="Transparent"
                   Visibility="{Binding IsRightExtensionAreaVisible, Converter={StaticResource BoolToVis}}">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
@@ -1479,7 +1485,7 @@
 
                 <!-- 3-Tab Bar -->
                 <Border Grid.Row="0"
-                        Background="{DynamicResource PanelBackgroundBrush}"
+                        Background="Transparent"
                         BorderBrush="{DynamicResource BorderBrush}"
                         BorderThickness="0,1,0,1"
                         Padding="12,0">
