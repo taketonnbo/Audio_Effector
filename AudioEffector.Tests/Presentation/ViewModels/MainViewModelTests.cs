@@ -680,7 +680,8 @@ public sealed class MainViewModelTests
         {
             using var sut = new MainViewModel();
             Assert.NotNull(sut.Playlist);
-            Assert.Single(sut.Playlist!.UserPlaylists);
+            await sut.Playlist!.EnsurePlaylistsLoadedAsync();
+            Assert.Single(sut.Playlist.UserPlaylists);
 
             sut.CurrentViewType = ViewType.PlaylistTracks;
             await sut.Playlist.SelectPlaylistAsync(oldPlaylist);
@@ -920,6 +921,112 @@ public sealed class MainViewModelTests
             {
                 System.IO.Directory.Delete(tempDir, recursive: true);
             }
+        }
+    }
+
+    /// <summary>
+    /// MainViewModel 起動直後は非表示サブ ViewModel の IsActiveView および Playlist 初回ロードが未実行であり、
+    /// CurrentViewType 切替に連動して各画面の IsActiveView と Playlist 遅延読み込みが動作することを検証します。
+    /// </summary>
+    [Fact]
+    public async System.Threading.Tasks.Task CurrentViewType_ビュー切替時_AllSongsとArtistsとRecentのIsActiveViewとPlaylist遅延ロードが連動すること()
+    {
+        // Arrange
+        var previousProvider = App.ServiceProvider;
+        var services = new ServiceCollection();
+        var eventBus = new InMemoryEventBus();
+        var dispatcher = new ImmediateDispatcherStub();
+        var settingsMock = new Mock<ISettingsService>();
+        settingsMock.Setup(s => s.LoadSettings()).Returns(new AppSettings());
+        var audioServiceMock = new Mock<IAudioService>();
+        audioServiceMock.Setup(a => a.UserQueue).Returns(Array.Empty<Track>());
+        audioServiceMock.Setup(a => a.AlbumQueue).Returns(Array.Empty<Track>());
+
+        var trackRepoMock = new Mock<ITrackRepository>();
+        trackRepoMock.Setup(r => r.GetAllAsync(It.IsAny<System.Threading.CancellationToken>()))
+            .ReturnsAsync(Array.Empty<Track>());
+        var favoriteRepoMock = new Mock<IFavoriteRepository>();
+        favoriteRepoMock.Setup(r => r.GetAllAsync(It.IsAny<System.Threading.CancellationToken>()))
+            .ReturnsAsync(Array.Empty<FavoriteTrackEntry>());
+        var playlist = new UserPlaylist(AudioEffector.Domain.ValueObjects.PlaylistId.From(Guid.NewGuid()), "LazyList");
+        var playlistRepoMock = new Mock<IPlaylistRepository>();
+        playlistRepoMock.Setup(r => r.GetAllAsync(It.IsAny<System.Threading.CancellationToken>()))
+            .ReturnsAsync([playlist]);
+        var statsRepo = new InMemoryListeningStatsRepositoryStub();
+
+        var libraryService = new LibraryApplicationService(
+            trackRepoMock.Object,
+            favoriteRepoMock.Object,
+            new TagLibMetadataExtractor(),
+            eventBus);
+        var playlistService = new PlaylistApplicationService(
+            playlistRepoMock.Object,
+            trackRepoMock.Object,
+            eventBus,
+            favoriteRepoMock.Object);
+        var lyricsService = new LyricsApplicationService(new EmptyLyricsProviderStub(), eventBus);
+
+        services.AddSingleton<IEventBus>(eventBus);
+        services.AddSingleton<IUiDispatcher>(dispatcher);
+        services.AddSingleton(settingsMock.Object);
+        services.AddSingleton(audioServiceMock.Object);
+        services.AddSingleton(Mock.Of<IAudioEngine>());
+        services.AddSingleton<IListeningStatsRepository>(statsRepo);
+        services.AddSingleton(Mock.Of<IAudioTranscodeService>());
+        services.AddSingleton(libraryService);
+        services.AddSingleton(playlistService);
+        services.AddSingleton(lyricsService);
+        services.AddSingleton<ListeningStatsApplicationService>();
+        services.AddSingleton<PlayerControlViewModel>();
+        services.AddSingleton<PlaylistViewModel>();
+        services.AddSingleton<LibraryViewModel>();
+        services.AddSingleton<AlbumDetailViewModel>();
+        services.AddSingleton<AllSongsViewModel>();
+        services.AddSingleton<ArtistsViewModel>();
+        services.AddSingleton<RecentViewModel>();
+        services.AddSingleton<LyricsViewModel>();
+        services.AddSingleton<ListeningStatsViewModel>();
+
+        using var provider = services.BuildServiceProvider();
+        App.ServiceProvider = provider;
+        try
+        {
+            using var sut = new MainViewModel();
+
+            // Assert 1: 起動直後は非表示 ViewModel の IsActiveView および Playlist / お気に入り同期ロードが走らないこと
+            Assert.False(sut.AllSongs.IsActiveView);
+            Assert.False(sut.Artists.IsActiveView);
+            Assert.False(sut.Recent.IsActiveView);
+            Assert.False(sut.Recent.IsLoaded);
+            Assert.False(sut.Playlist!.IsPlaylistsLoaded);
+            Assert.False(sut.Library!.IsFavoritesLoaded);
+            playlistRepoMock.Verify(r => r.GetAllAsync(It.IsAny<System.Threading.CancellationToken>()), Times.Never);
+            favoriteRepoMock.Verify(r => r.GetAllAsync(It.IsAny<System.Threading.CancellationToken>()), Times.Never);
+
+            // Act & Assert 2: ビュー切替連動
+            sut.CurrentViewType = ViewType.AllSongs;
+            Assert.True(sut.AllSongs.IsActiveView);
+            Assert.False(sut.Artists.IsActiveView);
+            Assert.False(sut.Recent.IsActiveView);
+
+            sut.CurrentViewType = ViewType.Artists;
+            Assert.False(sut.AllSongs.IsActiveView);
+            Assert.True(sut.Artists.IsActiveView);
+            Assert.False(sut.Recent.IsActiveView);
+
+            sut.CurrentViewType = ViewType.Recent;
+            Assert.False(sut.Artists.IsActiveView);
+            Assert.True(sut.Recent.IsActiveView);
+            Assert.True(sut.Recent.IsLoaded);
+
+            sut.CurrentViewType = ViewType.Playlists;
+            await sut.Playlist.EnsurePlaylistsLoadedAsync();
+            Assert.True(sut.Playlist.IsPlaylistsLoaded);
+            Assert.Equal("LazyList", Assert.Single(sut.Playlist.UserPlaylists).Name);
+        }
+        finally
+        {
+            App.ServiceProvider = previousProvider;
         }
     }
 }

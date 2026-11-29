@@ -36,7 +36,9 @@ public sealed class ArtistsViewModelTests
         };
     }
 
-    private static (ArtistsViewModel Sut, LibraryViewModel Library, StubAudioService Audio) CreateSut(TimeSpan? searchDebounceDelay = null)
+    private static (ArtistsViewModel Sut, LibraryViewModel Library, StubAudioService Audio) CreateSut(
+        TimeSpan? searchDebounceDelay = null,
+        bool isActiveView = true)
     {
         var libraryService = new LibraryApplicationService(
             new InMemoryTrackRepository(),
@@ -49,6 +51,10 @@ public sealed class ArtistsViewModelTests
         var sut = searchDebounceDelay.HasValue
             ? new ArtistsViewModel(library, audio, searchDebounceDelay.Value)
             : new ArtistsViewModel(library, audio, TimeSpan.Zero);
+        if (isActiveView)
+        {
+            sut.IsActiveView = true;
+        }
         return (sut, library, audio);
     }
 
@@ -856,5 +862,59 @@ public sealed class ArtistsViewModelTests
         public void SetGain(int bandIndex, float gain) { }
         public void UpdateAudioProperties(int sampleRate, int bufferSizeMs) { }
         public void Dispose() { }
+    }
+
+    /// <summary>
+    /// 非表示状態（IsActiveView = false）でのライブラリ更新時は再構築をスキップし、
+    /// 画面表示遷移時（IsActiveView = true）に一括通知（Reset 1 回）で最新状態へ反映されることを検証します。
+    /// </summary>
+    [Fact]
+    public void IsActiveView_非表示中のライブラリ更新時_再構築を遅延し表示遷移時に一括反映されること()
+    {
+        // Arrange
+        var (sut, library, _) = CreateSut(isActiveView: false);
+        using var _lib = library;
+        using var _sut = sut;
+        var actions = new List<System.Collections.Specialized.NotifyCollectionChangedAction>();
+        sut.FilteredArtists.CollectionChanged += (_, e) => actions.Add(e.Action);
+
+        // Act 1: 非表示状態で複数曲を追加しても再構築されないこと
+        library.Tracks.Add(CreateTrack("Song 1", "Daft Punk", "RAM"));
+        library.Tracks.Add(CreateTrack("Song 2", "M83", "Hurry Up"));
+        int countWhileHidden = sut.FilteredArtists.Count;
+        int notificationsWhileHidden = actions.Count;
+
+        // Act 2: 表示状態へ遷移すると最新アーティスト一覧が Reset 1 回で一括反映されること
+        sut.IsActiveView = true;
+
+        // Assert
+        Assert.Equal(0, countWhileHidden);
+        Assert.Equal(0, notificationsWhileHidden);
+        Assert.Equal(2, sut.FilteredArtists.Count);
+        Assert.Single(actions);
+        Assert.Equal(System.Collections.Specialized.NotifyCollectionChangedAction.Reset, actions[0]);
+    }
+
+    /// <summary>
+    /// 非表示かつ Dirty 状態のまま SelectArtistByName が呼ばれた場合でも、
+    /// 即座に最新ライブラリから再構築して対象アーティストを選択できることを検証します。
+    /// </summary>
+    [Fact]
+    public void SelectArtistByName_非表示かつDirty状態のまま呼び出し時_即座に再構築して対象アーティストを選択すること()
+    {
+        // Arrange
+        var (sut, library, _) = CreateSut(isActiveView: false);
+        using var _lib = library;
+        using var _sut = sut;
+        library.Tracks.Add(CreateTrack("One More Time", "Daft Punk", "Discovery"));
+        Assert.Empty(sut.FilteredArtists);
+
+        // Act
+        bool selected = sut.SelectArtistByName("Daft Punk");
+
+        // Assert
+        Assert.True(selected);
+        Assert.NotNull(sut.SelectedArtist);
+        Assert.Equal("Daft Punk", sut.SelectedArtist!.Name);
     }
 }

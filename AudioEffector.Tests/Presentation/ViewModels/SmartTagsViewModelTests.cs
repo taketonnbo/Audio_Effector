@@ -293,4 +293,32 @@ public sealed class SmartTagsViewModelTests
         Assert.Equal(0, beginInvokeCount);
         Assert.Empty(sut.TargetTrackTags);
     }
+
+    /// <summary>
+    /// コンストラクタ実行時には同期集計を行わず、初回表示遷移（IsActiveView = true）時にタグ一覧が反映されることを検証します。
+    /// </summary>
+    [Fact]
+    public void Constructor_コンストラクタ実行時_同期集計せず初回表示遷移時にタグ一覧が反映されること()
+    {
+        // Arrange
+        Track track = CreateTrack("Lazy Tag Song", @"C:\Music\lazy_tag.flac");
+        var audioService = new Mock<IAudioService>();
+        audioService.SetupGet(a => a.CurrentTrack).Returns(track);
+        var tagService = new SmartTagsApplicationService(new InMemoryTagRepository());
+        tagService.AddTagToTrack(track.FilePath, "NightDrive");
+
+        // Act 1: コンストラクタ直後はタグクラウド・対象曲タグとも未集計であること
+        using var sut = new SmartTagsViewModel(tagService, audioService.Object, new ImmediateUiDispatcherStub());
+        int cloudCountAfterCtor = sut.TagCloudItems.Count;
+        int targetTagCountAfterCtor = sut.TargetTrackTags.Count;
+
+        // Act 2: 初回表示遷移時にタグ一覧が反映されること
+        sut.IsActiveView = true;
+
+        // Assert
+        Assert.Equal(0, cloudCountAfterCtor);
+        Assert.Equal(0, targetTagCountAfterCtor);
+        Assert.Single(sut.TagCloudItems);
+        Assert.Equal(["NightDrive"], sut.TargetTrackTags.ToArray());
+    }
 }
