@@ -223,17 +223,27 @@ public class VirtualizingWrapPanel : VirtualizingPanel, IScrollInfo
                 }
                 else
                 {
-                    // 既にビジュアルツリーにあるがインデックス位置がずれている場合を補正
-                    if (childIndex < children.Count && !ReferenceEquals(children[childIndex], child))
+                    int existingIndex = children.IndexOf(child);
+                    if (existingIndex < 0)
                     {
-                        int existingIndex = children.IndexOf(child);
-                        if (existingIndex >= 0)
+                        // リサイクルプールから復帰したコンテナはビジュアルツリーへ再追加し、新しいアイテムで必ず初期化する
+                        if (childIndex >= children.Count)
                         {
-                            RemoveInternalChildRange(existingIndex, 1);
-                            if (existingIndex < childIndex)
-                            {
-                                childIndex--;
-                            }
+                            AddInternalChild(child);
+                        }
+                        else
+                        {
+                            InsertInternalChild(childIndex, child);
+                        }
+
+                        generator.PrepareItemContainer(child);
+                    }
+                    else if (existingIndex != childIndex)
+                    {
+                        RemoveInternalChildRange(existingIndex, 1);
+                        if (existingIndex < childIndex)
+                        {
+                            childIndex--;
                         }
 
                         if (childIndex >= children.Count)
@@ -244,10 +254,6 @@ public class VirtualizingWrapPanel : VirtualizingPanel, IScrollInfo
                         {
                             InsertInternalChild(childIndex, child);
                         }
-                    }
-                    else if (childIndex >= children.Count)
-                    {
-                        AddInternalChild(child);
                     }
                 }
 
@@ -312,11 +318,11 @@ public class VirtualizingWrapPanel : VirtualizingPanel, IScrollInfo
         {
             case NotifyCollectionChangedAction.Remove:
             case NotifyCollectionChangedAction.Replace:
+                RemoveChildrenSafely(args.Position.Index, args.ItemUICount);
+                break;
+
             case NotifyCollectionChangedAction.Move:
-                if (args.ItemUICount > 0)
-                {
-                    RemoveInternalChildRange(args.Position.Index, args.ItemUICount);
-                }
+                RemoveChildrenSafely(args.OldPosition.Index, args.ItemUICount);
                 break;
 
             case NotifyCollectionChangedAction.Reset:
@@ -397,12 +403,32 @@ public class VirtualizingWrapPanel : VirtualizingPanel, IScrollInfo
     /// <inheritdoc/>
     public Rect MakeVisible(Visual visual, Rect rectangle)
     {
-        if (visual is not UIElement element || ItemContainerGenerator == null)
+        if (ItemContainerGenerator == null)
         {
             return rectangle;
         }
 
-        int childIndex = InternalChildren.IndexOf(element);
+        // visual 自身または祖先から、本パネルの直接の子コンテナを特定する
+        DependencyObject? current = visual;
+        UIElement? directChild = null;
+        while (current != null && !ReferenceEquals(current, this))
+        {
+            DependencyObject? parent = VisualTreeHelper.GetParent(current);
+            if (ReferenceEquals(parent, this))
+            {
+                directChild = current as UIElement;
+                break;
+            }
+
+            current = parent;
+        }
+
+        if (directChild == null)
+        {
+            return rectangle;
+        }
+
+        int childIndex = InternalChildren.IndexOf(directChild);
         if (childIndex < 0)
         {
             return rectangle;
@@ -451,6 +477,31 @@ public class VirtualizingWrapPanel : VirtualizingPanel, IScrollInfo
         return Math.Max(1, (int)Math.Floor(viewportWidth / itemWidth));
     }
 
+    private bool IsRecyclingMode()
+    {
+        ItemsControl? owner = ItemsControl.GetItemsOwner(this);
+        if (owner != null)
+        {
+            return GetVirtualizationMode(owner) == VirtualizationMode.Recycling;
+        }
+
+        return GetVirtualizationMode(this) == VirtualizationMode.Recycling;
+    }
+
+    private void RemoveChildrenSafely(int startIndex, int count)
+    {
+        if (count <= 0 || startIndex < 0 || startIndex >= InternalChildren.Count)
+        {
+            return;
+        }
+
+        int safeCount = Math.Min(count, InternalChildren.Count - startIndex);
+        if (safeCount > 0)
+        {
+            RemoveInternalChildRange(startIndex, safeCount);
+        }
+    }
+
     private void CleanUpAllChildren(UIElementCollection children, IItemContainerGenerator? generator)
     {
         if (children.Count == 0)
@@ -458,7 +509,10 @@ public class VirtualizingWrapPanel : VirtualizingPanel, IScrollInfo
             return;
         }
 
-        if (generator is IRecyclingItemContainerGenerator recyclingGenerator)
+        IRecyclingItemContainerGenerator? recyclingGenerator = generator as IRecyclingItemContainerGenerator;
+        bool isRecycling = IsRecyclingMode() && recyclingGenerator != null;
+
+        if (generator != null)
         {
             for (int i = children.Count - 1; i >= 0; i--)
             {
@@ -466,7 +520,14 @@ public class VirtualizingWrapPanel : VirtualizingPanel, IScrollInfo
                 int itemIndex = generator.IndexFromGeneratorPosition(childPos);
                 if (itemIndex >= 0)
                 {
-                    recyclingGenerator.Recycle(childPos, 1);
+                    if (isRecycling)
+                    {
+                        recyclingGenerator!.Recycle(childPos, 1);
+                    }
+                    else
+                    {
+                        generator.Remove(childPos, 1);
+                    }
                 }
 
                 RemoveInternalChildRange(i, 1);
@@ -485,7 +546,7 @@ public class VirtualizingWrapPanel : VirtualizingPanel, IScrollInfo
         int maxDesiredIndex)
     {
         IRecyclingItemContainerGenerator? recyclingGenerator = generator as IRecyclingItemContainerGenerator;
-        bool isRecycling = GetVirtualizationMode(this) == VirtualizationMode.Recycling && recyclingGenerator != null;
+        bool isRecycling = IsRecyclingMode() && recyclingGenerator != null;
 
         for (int i = children.Count - 1; i >= 0; i--)
         {
