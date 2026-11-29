@@ -1201,6 +1201,7 @@ namespace AudioEffector.Presentation.ViewModels
             }
 
             SmartTags.PlaybackRequested += OnSmartTagsPlaybackRequested;
+            SmartTags.PropertyChanged += OnSmartTagsPropertyChanged;
 
             var resolvedLibraryStats = App.ServiceProvider != null
                 ? Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetService<Presentation.ViewModels.LibraryStatsViewModel>(App.ServiceProvider)
@@ -1823,6 +1824,8 @@ namespace AudioEffector.Presentation.ViewModels
                 {
                     _selectedTagsTargetTrack = null;
                 }
+
+                SmartTags?.SyncCurrentPlayingTrack(value);
 
                 OnPropertyChanged(nameof(HasCurrentTrack));
                 OnPropertyChanged(nameof(HasRightExtensionTarget));
@@ -3204,6 +3207,7 @@ namespace AudioEffector.Presentation.ViewModels
 
             Recent.LoadHistory();
             ListeningStats?.Refresh();
+            SmartTags?.Refresh();
             LibraryStats?.Refresh();
             if (Equalizer != null)
             {
@@ -3554,6 +3558,27 @@ namespace AudioEffector.Presentation.ViewModels
             PlayerControl?.SetPlaybackList(tracks, name, subtitle, updateAudioService: false);
         }
 
+        private void OnSmartTagsPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+        {
+            if (SmartTags == null)
+            {
+                return;
+            }
+
+            if (e.PropertyName is nameof(SmartTagsViewModel.TargetTrack)
+                or nameof(SmartTagsViewModel.IsShowingNonPlayingTrack)
+                or nameof(SmartTagsViewModel.CanReturnToPlayingTrack))
+            {
+                Track? syncedPinnedTrack = SmartTags.IsShowingNonPlayingTrack ? SmartTags.TargetTrack : null;
+                if (!ReferenceEquals(_selectedTagsTargetTrack, syncedPinnedTrack))
+                {
+                    _selectedTagsTargetTrack = syncedPinnedTrack;
+                    OnPropertyChanged(nameof(HasRightExtensionTarget));
+                    NotifyTagsTargetProperties();
+                }
+            }
+        }
+
         private static bool IsSameTrack(Track? a, Track? b)
         {
             if (ReferenceEquals(a, b))
@@ -3688,6 +3713,7 @@ namespace AudioEffector.Presentation.ViewModels
                     if (SmartTags != null)
                     {
                         SmartTags.PlaybackRequested -= OnSmartTagsPlaybackRequested;
+                        SmartTags.PropertyChanged -= OnSmartTagsPropertyChanged;
                         SmartTags.IsActiveView = false;
                         if (_ownsSmartTags)
                         {
