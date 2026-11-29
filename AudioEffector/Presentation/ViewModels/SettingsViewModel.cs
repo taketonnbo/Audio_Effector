@@ -642,6 +642,11 @@ public class SettingsViewModel : ViewModelBase
                 return "※ DoP 出力は WASAPI 排他モード選択時のみ有効です。現在の出力モードでは自動的にリアルタイム PCM 変換で再生されます。";
             }
 
+            if (_appSettings.AudioOutputMode == AudioOutputMode.WaveOut)
+            {
+                return "※ WaveOut 互換モードで出力します。他アプリと音声を共存しつつ、10 バンド EQ・スペクトラムアナライザを利用できます。";
+            }
+
             return "※ 標準の WASAPI 共有モードでは他アプリと音声を共存しつつ、10 バンド EQ・スペクトラムアナライザを利用できます。";
         }
     }
