@@ -86,6 +86,7 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
     private bool _isSpectrumVisible = true;
     private DateTime _lastSpectrumUpdateTime = DateTime.MinValue;
     private int _spectrumGeneration;
+    private volatile bool _isWindowMinimized;
     private bool _disposed;
 
     #region 公開イベント
@@ -1187,6 +1188,7 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
 
     private void OnTimerTick(object? sender, EventArgs e)
     {
+        _ = IsMainWindowMinimized();
         if (_audioService == null) return;
 
         if (CurrentTrack == null)
@@ -1566,15 +1568,22 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
         }
     }
 
-    private static bool IsMainWindowMinimized()
+    private bool IsMainWindowMinimized()
     {
         var app = System.Windows.Application.Current;
-        if (app == null || !app.Dispatcher.CheckAccess())
+        if (app == null)
         {
-            return false;
+            return _isWindowMinimized;
         }
 
-        return app.MainWindow?.WindowState == WindowState.Minimized;
+        if (!app.Dispatcher.CheckAccess())
+        {
+            return _isWindowMinimized;
+        }
+
+        bool minimized = app.MainWindow?.WindowState == WindowState.Minimized;
+        _isWindowMinimized = minimized;
+        return minimized;
     }
 
     private void ApplySpectrumValues(ReadOnlySpan<double> bars, int expectedGeneration)
@@ -1697,6 +1706,7 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
     public void Dispose()
     {
         if (_disposed) return;
+        _disposed = true;
 
         _timer.Stop();
         _timer.Tick -= OnTimerTick;
@@ -1717,7 +1727,6 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
         _eventBus.Unsubscribe<PlaybackStateChangedEvent>(HandleAsync);
         _eventBus.Unsubscribe<VolumeChangedEvent>(HandleAsync);
 
-        _disposed = true;
         GC.SuppressFinalize(this);
     }
 

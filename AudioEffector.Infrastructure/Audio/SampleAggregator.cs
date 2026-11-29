@@ -159,11 +159,13 @@ public class SampleAggregator : ISampleProvider
     /// <returns>十分なサンプルが蓄積されておりコピーに成功した場合は <see langword="true"/></returns>
     public bool TryCopyLatestSamples(Span<float> destination, out int sampleRate)
     {
-        sampleRate = _source.WaveFormat.SampleRate;
         if (destination.Length < _fftLength || Volatile.Read(ref _totalWrittenSamples) < _fftLength)
         {
+            sampleRate = 0;
             return false;
         }
+
+        sampleRate = _source.WaveFormat.SampleRate;
 
         int writeIdx = Volatile.Read(ref _publishedWriteIndex);
         int startIdx = (writeIdx - _fftLength) & _ringMask;
