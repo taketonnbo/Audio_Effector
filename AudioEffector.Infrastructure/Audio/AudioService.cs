@@ -9,6 +9,7 @@ using AudioEffector.Domain.Entities;
 using NAudio.Dsp;
 using NAudio.Wave;
 using NAudio.Wave.SampleProviders;
+using NLog;
 
 namespace AudioEffector.Infrastructure.Audio;
 
@@ -18,23 +19,30 @@ namespace AudioEffector.Infrastructure.Audio;
 /// </summary>
 public class AudioService : IAudioService
 {
+    private static readonly Logger Logger = LogManager.GetCurrentClassLogger();
     private readonly object _lock = new();
     private readonly HashSet<string> _playedTrackPaths = new(StringComparer.OrdinalIgnoreCase);
     private readonly IUiDispatcher _uiDispatcher;
     private readonly ISettingsService? _settingsService;
+    private readonly IAudioOutputFactory _outputFactory;
 
     /// <summary>
     /// AudioServiceの新しいインスタンスを初期化します
     /// </summary>
     /// <param name="uiDispatcher">UIスレッドへのディスパッチャー（未指定時はヘッドレス用既定実装を使用）</param>
     /// <param name="settingsService">設定サービス（未指定時は既定のJSONリポジトリから読み込み）</param>
-    public AudioService(IUiDispatcher? uiDispatcher = null, ISettingsService? settingsService = null)
+    /// <param name="outputFactory">出力デバイス生成ファクトリ（未指定時は WASAPI 共有モード優先＋WaveOut フォールバックの既定実装を使用）</param>
+    public AudioService(
+        IUiDispatcher? uiDispatcher = null,
+        ISettingsService? settingsService = null,
+        IAudioOutputFactory? outputFactory = null)
     {
         _uiDispatcher = uiDispatcher ?? ImmediateUiDispatcher.Instance;
         _settingsService = settingsService;
+        _outputFactory = outputFactory ?? AudioOutputFactory.Instance;
     }
 
-    private WaveOutEvent? _outputDevice;
+    private IWavePlayer? _outputDevice;
     private AudioFileReader? _audioFile;
     private BufferedAsyncSampleProvider? _readAheadBuffer;
     private EqualizerDsp? _equalizer;
@@ -783,7 +791,7 @@ public class AudioService : IAudioService
         bool started = await Task.Run(() =>
         {
             PreparedPlaybackPipeline? prepared = null;
-            WaveOutEvent? preparedOutputDevice = null;
+            IWavePlayer? preparedOutputDevice = null;
             try
             {
                 prepared = TryPreparePlaybackPipeline(
@@ -806,12 +814,10 @@ public class AudioService : IAudioService
 
                     prepared.VolumeProvider.Volume = _volume;
 
-                    preparedOutputDevice = new WaveOutEvent
-                    {
-                        DesiredLatency = targetBufferSizeMs,
-                        NumberOfBuffers = 3
-                    };
-                    preparedOutputDevice.Init(prepared.EndDetector);
+                    AudioOutputCreationResult outputResult = _outputFactory.CreateAndInitOutputDevice(
+                        prepared.EndDetector,
+                        targetBufferSizeMs);
+                    preparedOutputDevice = outputResult.OutputDevice;
                     preparedOutputDevice.PlaybackStopped += OnPlaybackStopped;
 
                     if (_currentPlaybackId != thisPlaybackId || cancellationToken.IsCancellationRequested)
@@ -911,7 +917,7 @@ public class AudioService : IAudioService
         bool committed = await Task.Run(() =>
         {
             PreparedPlaybackPipeline? prepared = null;
-            WaveOutEvent? preparedOutputDevice = null;
+            IWavePlayer? preparedOutputDevice = null;
             bool ownershipTransferred = false;
             try
             {
@@ -936,12 +942,10 @@ public class AudioService : IAudioService
                     // 準備中に変更された最新の音量を切り替え確定ロック内で反映する
                     prepared.VolumeProvider.Volume = _volume;
 
-                    preparedOutputDevice = new WaveOutEvent
-                    {
-                        DesiredLatency = targetBufferSizeMs,
-                        NumberOfBuffers = 3
-                    };
-                    preparedOutputDevice.Init(prepared.EndDetector);
+                    AudioOutputCreationResult outputResult = _outputFactory.CreateAndInitOutputDevice(
+                        prepared.EndDetector,
+                        targetBufferSizeMs);
+                    preparedOutputDevice = outputResult.OutputDevice;
                     preparedOutputDevice.PlaybackStopped += OnPlaybackStopped;
 
                     if (_pendingPlaybackRequestId != thisPlaybackId || cancellationToken.IsCancellationRequested)
@@ -1217,7 +1221,7 @@ public class AudioService : IAudioService
         }
     }
 
-    private void CommitPreparedPipelineLocked(PreparedPlaybackPipeline prepared, WaveOutEvent outputDevice)
+    private void CommitPreparedPipelineLocked(PreparedPlaybackPipeline prepared, IWavePlayer outputDevice)
     {
         _audioFile = prepared.AudioFile;
         _readAheadBuffer = prepared.ReadAheadBuffer;
@@ -1276,7 +1280,7 @@ public class AudioService : IAudioService
     }
 
     private void DisposePreparedResources(
-        WaveOutEvent? preparedOutputDevice,
+        IWavePlayer? preparedOutputDevice,
         BufferedAsyncSampleProvider? preparedReadAheadBuffer,
         AudioFileReader? preparedAudioFile)
     {
@@ -1339,6 +1343,32 @@ public class AudioService : IAudioService
 
     private void OnPlaybackStopped(object? sender, StoppedEventArgs e)
     {
+        lock (_lock)
+        {
+            // 曲切替や停止後に旧デバイスから遅延発火した通知で現在の再生状態を誤遷移させない
+            if (!ReferenceEquals(sender, _outputDevice))
+            {
+                return;
+            }
+        }
+
+        if (e.Exception != null)
+        {
+            Logger.Warn(e.Exception, "オーディオ出力デバイスが例外により停止しました（デバイス切断・構成変更等）。非同期でリソースを解放します。");
+
+            // WasapiOut の PlaybackStopped は内部 playThread 上で発火し得るため、自己 Join デッドロックを避けて別スレッドで解放する
+            _ = Task.Run(() =>
+            {
+                lock (_lock)
+                {
+                    if (ReferenceEquals(sender, _outputDevice))
+                    {
+                        StopInternal();
+                    }
+                }
+            });
+        }
+
         PlaybackStopped?.Invoke();
         PlaybackStateChanged?.Invoke(false);
     }
@@ -1937,7 +1967,7 @@ public class AudioService : IAudioService
         lock (_lock)
         {
             _sampleRate = sampleRate;
-            _bufferSizeMs = bufferSizeMs;
+            _bufferSizeMs = AudioOutputFactory.NormalizeLatencyMs(bufferSizeMs);
         }
     }
 
