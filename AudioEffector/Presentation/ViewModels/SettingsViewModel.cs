@@ -204,6 +204,38 @@ public class SettingsViewModel : ViewModelBase
     }
 
     /// <summary>
+    /// 選択可能な MCP 起動時の既定起動モード一覧を取得します
+    /// </summary>
+    public IReadOnlyList<string> AvailableMcpLaunchModes { get; } = new[]
+    {
+        "ミニプレイヤーで起動",
+        "通常画面で起動"
+    };
+
+    /// <summary>
+    /// 選択されている MCP 起動時の既定起動モードを取得または設定します
+    /// </summary>
+    public string SelectedMcpLaunchMode
+    {
+        get => _appSettings.McpDefaultLaunchMode == McpLaunchMode.Normal
+            ? AvailableMcpLaunchModes[1]
+            : AvailableMcpLaunchModes[0];
+        set
+        {
+            McpLaunchMode newValue = value == AvailableMcpLaunchModes[1]
+                ? McpLaunchMode.Normal
+                : McpLaunchMode.MiniPlayer;
+
+            if (_appSettings.McpDefaultLaunchMode != newValue)
+            {
+                _appSettings.McpDefaultLaunchMode = newValue;
+                OnPropertyChanged();
+                _settingsService.UpdateSettings(settings => settings.McpDefaultLaunchMode = newValue);
+            }
+        }
+    }
+
+    /// <summary>
     /// 選択可能な最前面表示動作一覧を取得します
     /// </summary>
     public IReadOnlyList<string> AvailableTopmostBehaviors { get; } = new[]

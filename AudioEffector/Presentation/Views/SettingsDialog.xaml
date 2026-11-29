@@ -98,6 +98,24 @@
                         <CheckBox Content="OS起動時に自動起動する" IsChecked="{Binding AutoStart, Mode=TwoWay}" Margin="0,0,0,10" Foreground="{DynamicResource TextForegroundBrush}" VerticalContentAlignment="Center"/>
                         <CheckBox Content="起動時に最小化状態で開始する" IsChecked="{Binding StartMinimized, Mode=TwoWay}" Margin="0,0,0,10" Foreground="{DynamicResource TextForegroundBrush}" VerticalContentAlignment="Center"/>
 
+                        <TextBlock Text="MCP 起動時の既定起動モード" Margin="0,5,0,5" Foreground="{DynamicResource SecondaryTextForegroundBrush}"/>
+                        <ComboBox x:Name="McpDefaultLaunchModeComboBox"
+                                  ItemsSource="{Binding AvailableMcpLaunchModes}"
+                                  SelectedItem="{Binding SelectedMcpLaunchMode, Mode=TwoWay}"
+                                  Width="250" HorizontalAlignment="Left" Padding="5" Margin="0,0,0,5">
+                            <ComboBox.ItemTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding}"/>
+                                </DataTemplate>
+                            </ComboBox.ItemTemplate>
+                        </ComboBox>
+                        <TextBlock x:Name="McpDefaultLaunchModeNoteTextBlock"
+                                   Text="※AI エージェント等の MCP ツール（launch_app）で起動モードを省略した場合に適用されます。"
+                                   FontSize="12"
+                                   Foreground="{DynamicResource SecondaryTextForegroundBrush}"
+                                   Margin="0,0,0,10"
+                                   TextWrapping="Wrap"/>
+
                         <TextBlock Text="ミニプレイヤー設定" FontSize="18" FontWeight="Bold" Margin="0,20,0,10" Foreground="{DynamicResource TextForegroundBrush}"/>
 
                         <TextBlock Text="最前面表示の挙動" Margin="0,0,0,5" Foreground="{DynamicResource SecondaryTextForegroundBrush}"/>
