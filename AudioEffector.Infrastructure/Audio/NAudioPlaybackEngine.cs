@@ -18,11 +18,13 @@ public class NAudioPlaybackEngine : IAudioEngine
     private readonly object _lock = new();
     private WaveOutEvent? _outputDevice;
     private AudioFileReader? _audioFileReader;
+    private BufferedAsyncSampleProvider? _readAheadBuffer;
     private EqualizerDsp? _equalizer;
     private VolumeSampleProvider? _volumeProvider;
     private SampleAggregator? _sampleAggregator;
     private PositionTrackingSampleProvider? _positionTracker;
     private long _totalDurationTicks;
+    private int _endOfStreamReachedFlag;
     private float _currentVolume = 0.5f;
     private bool _disposed;
 
@@ -90,45 +92,78 @@ public class NAudioPlaybackEngine : IAudioEngine
 
         return Task.Run(() =>
         {
-            lock (_lock)
+            if (!File.Exists(track.FilePath))
             {
-                CleanupCurrentPlayback();
+                throw new FileNotFoundException($"音声ファイルが見つかりません: {track.FilePath}", track.FilePath);
+            }
 
-                if (!File.Exists(track.FilePath))
-                {
-                    throw new FileNotFoundException($"音声ファイルが見つかりません: {track.FilePath}", track.FilePath);
-                }
+            AudioFileReader? preparedAudioFile = null;
+            BufferedAsyncSampleProvider? preparedReadAheadBuffer = null;
+            WaveOutEvent? preparedOutputDevice = null;
+            try
+            {
+                preparedAudioFile = new AudioFileReader(track.FilePath);
+                var audioFileForSeek = preparedAudioFile;
+                preparedReadAheadBuffer = new BufferedAsyncSampleProvider(
+                    preparedAudioFile,
+                    targetTime => audioFileForSeek.CurrentTime = targetTime);
+                preparedReadAheadBuffer.Prime(cancellationToken);
 
-                _audioFileReader = new AudioFileReader(track.FilePath);
+                cancellationToken.ThrowIfCancellationRequested();
 
-                // 10バンドEQの構築
-                _equalizer = new EqualizerDsp(_audioFileReader, EqualizerPreset.STANDARD_10_BAND_FREQUENCIES);
-
-                // 音量制御プロバイダー
-                _volumeProvider = new VolumeSampleProvider(_equalizer)
+                // DSP チェーンおよび出力デバイスをローカル変数上で構築・初期化し、成功後のみ所有権を移譲する
+                var preparedEqualizer = new EqualizerDsp(preparedReadAheadBuffer, EqualizerPreset.STANDARD_10_BAND_FREQUENCIES);
+                var preparedVolumeProvider = new VolumeSampleProvider(preparedEqualizer)
                 {
                     Volume = _currentVolume
                 };
+                var preparedSampleAggregator = new SampleAggregator(preparedVolumeProvider, 1024);
 
-                // FFT集約プロバイダー
-                _sampleAggregator = new SampleAggregator(_volumeProvider, 1024);
-                _sampleAggregator.FftCalculated += OnSampleAggregatorFftCalculated;
+                long totalTicks = preparedAudioFile.TotalTime.Ticks;
+                var preparedPositionTracker = new PositionTrackingSampleProvider(preparedSampleAggregator, totalTicks);
 
-                // 再生位置ロックフリートラッカー
-                long totalTicks = _audioFileReader.TotalTime.Ticks;
-                var positionTracker = new PositionTrackingSampleProvider(_sampleAggregator, totalTicks);
-                Volatile.Write(ref _positionTracker, positionTracker);
-                Interlocked.Exchange(ref _totalDurationTicks, totalTicks);
+                var endDetector = new EndOfStreamProvider(preparedPositionTracker);
+                endDetector.EndOfStream += () => Interlocked.Exchange(ref _endOfStreamReachedFlag, 1);
 
-                // 出力デバイスの初期化
-                _outputDevice = new WaveOutEvent
+                preparedOutputDevice = new WaveOutEvent
                 {
                     DesiredLatency = 100,
                     NumberOfBuffers = 3
                 };
+                preparedOutputDevice.Init(endDetector);
+                preparedOutputDevice.PlaybackStopped += OnOutputDevicePlaybackStopped;
 
-                _outputDevice.Init(positionTracker);
-                _outputDevice.PlaybackStopped += OnOutputDevicePlaybackStopped;
+                cancellationToken.ThrowIfCancellationRequested();
+
+                lock (_lock)
+                {
+                    CleanupCurrentPlayback();
+
+                    _audioFileReader = preparedAudioFile;
+                    preparedAudioFile = null;
+                    _readAheadBuffer = preparedReadAheadBuffer;
+                    preparedReadAheadBuffer = null;
+                    _equalizer = preparedEqualizer;
+                    _volumeProvider = preparedVolumeProvider;
+                    _sampleAggregator = preparedSampleAggregator;
+                    _sampleAggregator.FftCalculated += OnSampleAggregatorFftCalculated;
+                    Volatile.Write(ref _positionTracker, preparedPositionTracker);
+                    Interlocked.Exchange(ref _totalDurationTicks, totalTicks);
+                    Interlocked.Exchange(ref _endOfStreamReachedFlag, 0);
+                    _outputDevice = preparedOutputDevice;
+                    preparedOutputDevice = null;
+                }
+            }
+            finally
+            {
+                if (preparedOutputDevice != null)
+                {
+                    preparedOutputDevice.PlaybackStopped -= OnOutputDevicePlaybackStopped;
+                    preparedOutputDevice.Dispose();
+                }
+
+                preparedReadAheadBuffer?.Dispose();
+                preparedAudioFile?.Dispose();
             }
         }, cancellationToken);
     }
@@ -179,7 +214,15 @@ public class NAudioPlaybackEngine : IAudioEngine
                 _outputDevice?.Stop();
                 if (_audioFileReader != null)
                 {
-                    _audioFileReader.Position = 0;
+                    Interlocked.Exchange(ref _endOfStreamReachedFlag, 0);
+                    if (_readAheadBuffer != null)
+                    {
+                        _readAheadBuffer.Seek(TimeSpan.Zero);
+                    }
+                    else
+                    {
+                        _audioFileReader.Position = 0;
+                    }
                     Volatile.Read(ref _positionTracker)?.ResetPosition(0L);
                 }
             }
@@ -202,7 +245,15 @@ public class NAudioPlaybackEngine : IAudioEngine
                 {
                     var target = position < TimeSpan.Zero ? TimeSpan.Zero : position;
                     target = target > _audioFileReader.TotalTime ? _audioFileReader.TotalTime : target;
-                    _audioFileReader.CurrentTime = target;
+                    Interlocked.Exchange(ref _endOfStreamReachedFlag, 0);
+                    if (_readAheadBuffer != null)
+                    {
+                        _readAheadBuffer.Seek(target);
+                    }
+                    else
+                    {
+                        _audioFileReader.CurrentTime = target;
+                    }
                     Volatile.Read(ref _positionTracker)?.ResetPosition(target.Ticks);
                 }
             }
@@ -272,8 +323,9 @@ public class NAudioPlaybackEngine : IAudioEngine
 
     private void OnOutputDevicePlaybackStopped(object? sender, StoppedEventArgs e)
     {
-        // 自然に末尾まで再生されたかを判定
-        if (_audioFileReader != null && _audioFileReader.Position >= _audioFileReader.Length)
+        // 例外停止時は自然終了として扱わず、EndOfStreamProvider または残余ドレイン完了時のみ PlaybackEnded を発火する
+        if (e.Exception == null &&
+            (Volatile.Read(ref _endOfStreamReachedFlag) != 0 || (_readAheadBuffer?.IsDrainedToEnd ?? false)))
         {
             PlaybackEnded?.Invoke(this, EventArgs.Empty);
         }
@@ -295,12 +347,16 @@ public class NAudioPlaybackEngine : IAudioEngine
             _outputDevice = null;
         }
 
+        _readAheadBuffer?.Dispose();
+        _readAheadBuffer = null;
+
         _audioFileReader?.Dispose();
         _audioFileReader = null;
         _equalizer = null;
         _volumeProvider = null;
         Volatile.Write(ref _positionTracker, null);
         Interlocked.Exchange(ref _totalDurationTicks, 0L);
+        Interlocked.Exchange(ref _endOfStreamReachedFlag, 0);
     }
 
     /// <summary>
