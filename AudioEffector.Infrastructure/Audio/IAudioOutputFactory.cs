@@ -1,3 +1,4 @@
+using AudioEffector.Domain.Entities;
 using NAudio.Wave;
 
 namespace AudioEffector.Infrastructure.Audio;
@@ -8,12 +9,36 @@ namespace AudioEffector.Infrastructure.Audio;
 public interface IAudioOutputFactory
 {
     /// <summary>
-    /// 指定されたサンプルプロバイダーおよびレイテンシ設定で出力デバイスを生成・初期化します
+    /// 指定されたサンプルプロバイダーおよびレイテンシ設定で出力デバイスを生成・初期化します（既定: WASAPI 共有モード）
     /// </summary>
     /// <param name="sourceProvider">出力デバイスへ接続するサンプルプロバイダー</param>
     /// <param name="latencyMs">要求レイテンシ（ミリ秒）</param>
     /// <returns>初期化済みの出力デバイスとバックエンド情報</returns>
     AudioOutputCreationResult CreateAndInitOutputDevice(ISampleProvider sourceProvider, int latencyMs);
+
+    /// <summary>
+    /// 指定された出力モード（WASAPI 共有 / WASAPI 排他 / WaveOut）でサンプルプロバイダー用の出力デバイスを生成・初期化します
+    /// </summary>
+    /// <param name="sourceProvider">出力デバイスへ接続するサンプルプロバイダー</param>
+    /// <param name="latencyMs">要求レイテンシ（ミリ秒）</param>
+    /// <param name="outputMode">要求する出力モード</param>
+    /// <returns>初期化済みの出力デバイスとバックエンド情報</returns>
+    AudioOutputCreationResult CreateAndInitOutputDevice(ISampleProvider sourceProvider, int latencyMs, AudioOutputMode outputMode)
+    {
+        return CreateAndInitOutputDevice(sourceProvider, latencyMs);
+    }
+
+    /// <summary>
+    /// 指定された <see cref="IWaveProvider"/>（DoP 24bit PCM 枠等）を出力モードに従って初期化します
+    /// </summary>
+    /// <param name="waveProvider">出力デバイスへ接続するウェーブプロバイダー</param>
+    /// <param name="latencyMs">要求レイテンシ（ミリ秒）</param>
+    /// <param name="outputMode">要求する出力モード</param>
+    /// <returns>初期化済みの出力デバイスとバックエンド情報</returns>
+    AudioOutputCreationResult CreateAndInitWaveProviderOutputDevice(IWaveProvider waveProvider, int latencyMs, AudioOutputMode outputMode)
+    {
+        return CreateAndInitOutputDevice(waveProvider.ToSampleProvider(), latencyMs, outputMode);
+    }
 }
 
 /// <summary>
@@ -27,7 +52,12 @@ public enum AudioOutputBackend
     WasapiSharedEventSync,
 
     /// <summary>
-    /// WinMM ベース WaveOutEvent（WASAPI 初期化失敗時の自動フォールバック）
+    /// Windows Core Audio API (WASAPI) 排他モード・EventSync（ビットパーフェクト / DoP 出力対応）
+    /// </summary>
+    WasapiExclusiveEventSync,
+
+    /// <summary>
+    /// WinMM ベース WaveOutEvent（明示選択または WASAPI 初期化失敗時の自動フォールバック）
     /// </summary>
     WaveOutEvent
 }
