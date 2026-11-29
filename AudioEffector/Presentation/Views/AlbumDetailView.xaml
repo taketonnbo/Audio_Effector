@@ -157,7 +157,7 @@
         </Style>
     </UserControl.Resources>
 
-    <Grid Background="{DynamicResource WindowBackgroundBrush}">
+    <Grid Background="Transparent">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/> <!-- Row 0: 上部ナビゲーションバー -->
             <RowDefinition Height="Auto"/> <!-- Row 1: Hero セクション -->

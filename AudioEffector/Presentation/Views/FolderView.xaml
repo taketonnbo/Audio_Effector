@@ -111,7 +111,7 @@
         </Style>
     </UserControl.Resources>
 
-    <Grid Background="{DynamicResource WindowBackgroundBrush}">
+    <Grid Background="Transparent">
         <StackPanel Margin="24" MaxWidth="720" HorizontalAlignment="Stretch" VerticalAlignment="Top">
             <!-- Header -->
             <TextBlock Text="フォルダ管理・ライブラリ同期"

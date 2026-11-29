@@ -576,12 +576,63 @@
                 </Grid.ColumnDefinitions>
 
         <!-- Left Column: Library -->
-        <Grid Grid.Column="0" Background="{DynamicResource PanelBackgroundBrush}">
+        <Grid Grid.Column="0" Background="{DynamicResource PanelBackgroundBrush}" ClipToBounds="True">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="*"/>
             </Grid.RowDefinitions>
+
+            <!-- Tab Background Layer (Issue #130: Collapsed when Default or no image to guarantee zero rendering cost) -->
+            <Grid x:Name="TabBackgroundLayer"
+                  Grid.Row="0"
+                  Grid.RowSpan="3"
+                  IsHitTestVisible="False"
+                  ClipToBounds="True"
+                  Visibility="{Binding IsTabBackgroundVisible, Converter={StaticResource BoolToVis}}">
+                <Image x:Name="TabBackgroundImage"
+                       Source="{Binding CurrentTabBackgroundImageSource}"
+                       Stretch="UniformToFill"
+                       Opacity="{Binding CurrentTabBackgroundOpacity}"
+                       IsHitTestVisible="False"
+                       RenderOptions.BitmapScalingMode="LowQuality">
+                    <Image.Style>
+                        <Style TargetType="Image">
+                            <Setter Property="Visibility" Value="Visible"/>
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding HasTabBackgroundBlur}" Value="True">
+                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Image.Style>
+                </Image>
+                <Image x:Name="TabBackgroundBlurredImage"
+                       Source="{Binding CurrentTabBackgroundImageSource}"
+                       Stretch="UniformToFill"
+                       Opacity="{Binding CurrentTabBackgroundOpacity}"
+                       IsHitTestVisible="False"
+                       RenderOptions.BitmapScalingMode="LowQuality">
+                    <Image.Effect>
+                        <BlurEffect Radius="{Binding CurrentTabBackgroundBlurRadius}" RenderingBias="Performance"/>
+                    </Image.Effect>
+                    <Image.Style>
+                        <Style TargetType="Image">
+                            <Setter Property="Visibility" Value="Collapsed"/>
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding HasTabBackgroundBlur}" Value="True">
+                                    <Setter Property="Visibility" Value="Visible"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Image.Style>
+                </Image>
+                <Border x:Name="TabBackgroundOverlay"
+                        Background="{DynamicResource WindowBackgroundBrush}"
+                        Opacity="0.65"
+                        IsHitTestVisible="False"/>
+            </Grid>
+
             <ContentControl Grid.Row="2" Content="{Binding}">
                 <ContentControl.Style>
                     <Style TargetType="ContentControl">
