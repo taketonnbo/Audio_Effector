@@ -1368,4 +1368,81 @@ public sealed class LibraryViewModelTests : IDisposable
         Assert.Equal(restartedAlbum.Id, fetched.Id);
         Assert.Equal(restartedTrack.Id, Assert.Single(fetched.Tracks).Id);
     }
+
+    /// <summary>
+    /// ApplyAlbumArtSize により各サイズ（Small/Medium/Large/ExtraLarge）のカード・アート・Expander・再生アイコン寸法が連動更新され、
+    /// 関連プロパティの PropertyChanged 通知が発火することを検証します。
+    /// </summary>
+    [Theory]
+    [InlineData(AlbumArtGridSize.Small, 100, 110, 140, 130, 38)]
+    [InlineData(AlbumArtGridSize.Medium, 130, 140, 170, 160, 50)]
+    [InlineData(AlbumArtGridSize.Large, 170, 180, 210, 200, 64)]
+    [InlineData(AlbumArtGridSize.ExtraLarge, 210, 220, 250, 240, 78)]
+    public void ApplyAlbumArtSize_各サイズ指定時_カードとアートとアイコンのレイアウト寸法が連動しPropertyChangedが発火すること(
+        AlbumArtGridSize targetSize,
+        double expectedArtSize,
+        double expectedCardWidth,
+        double expectedCardHeight,
+        double expectedExpanderWidth,
+        double expectedPlayIconSize)
+    {
+        // Arrange: Medium のテストでも変更発火を確認するため初期値を Small にしておく（targetSize が Small なら Large）
+        AlbumArtGridSize initialSize = targetSize == AlbumArtGridSize.Small
+            ? AlbumArtGridSize.Large
+            : AlbumArtGridSize.Small;
+        _settingsServiceMock.Setup(s => s.LoadSettings()).Returns(new AppSettings { AlbumArtSize = initialSize });
+
+        using var sut = CreateViewModel();
+        var changedProperties = new List<string?>();
+        sut.PropertyChanged += (_, e) => changedProperties.Add(e.PropertyName);
+
+        // Act
+        sut.ApplyAlbumArtSize(targetSize);
+
+        // Assert
+        Assert.Equal(targetSize, sut.AlbumArtSize);
+        Assert.Equal(expectedArtSize, sut.AlbumArtDisplaySize);
+        Assert.Equal(expectedCardWidth, sut.AlbumCardWidth);
+        Assert.Equal(expectedCardHeight, sut.AlbumCardHeight);
+        Assert.Equal(expectedExpanderWidth, sut.AlbumExpanderWidth);
+        Assert.Equal(new System.Windows.GridLength(expectedCardWidth), sut.AlbumArtRowHeight);
+        Assert.Equal(expectedPlayIconSize, sut.AlbumPlayIconSize);
+        Assert.Contains(nameof(LibraryViewModel.AlbumArtSize), changedProperties);
+        Assert.Contains(nameof(LibraryViewModel.AlbumArtDisplaySize), changedProperties);
+        Assert.Contains(nameof(LibraryViewModel.AlbumCardWidth), changedProperties);
+        Assert.Contains(nameof(LibraryViewModel.AlbumCardHeight), changedProperties);
+        Assert.Contains(nameof(LibraryViewModel.AlbumExpanderWidth), changedProperties);
+        Assert.Contains(nameof(LibraryViewModel.AlbumArtRowHeight), changedProperties);
+        Assert.Contains(nameof(LibraryViewModel.AlbumPlayIconSize), changedProperties);
+    }
+
+    /// <summary>
+    /// ReloadAlbumArtSize 呼び出し時に設定サービスの最新値が反映され、未定義値は Medium へフォールバックすることを検証します。
+    /// </summary>
+    [Fact]
+    public void ReloadAlbumArtSize_設定サービスの値変更後に呼び出した場合_最新サイズが反映され未定義値はMediumになること()
+    {
+        // Arrange
+        var currentSettings = new AppSettings { AlbumArtSize = AlbumArtGridSize.Medium };
+        _settingsServiceMock.Setup(s => s.LoadSettings()).Returns(() => currentSettings);
+        using var sut = CreateViewModel();
+
+        // Act 1: Large へ変更して再読み込み
+        currentSettings.AlbumArtSize = AlbumArtGridSize.Large;
+        sut.ReloadAlbumArtSize();
+
+        // Assert 1
+        Assert.Equal(AlbumArtGridSize.Large, sut.AlbumArtSize);
+        Assert.Equal(170, sut.AlbumArtDisplaySize);
+        Assert.Equal(180, sut.AlbumCardWidth);
+
+        // Act 2: 未定義 enum 値を設定して再読み込み
+        currentSettings.AlbumArtSize = (AlbumArtGridSize)999;
+        sut.ReloadAlbumArtSize();
+
+        // Assert 2
+        Assert.Equal(AlbumArtGridSize.Medium, sut.AlbumArtSize);
+        Assert.Equal(130, sut.AlbumArtDisplaySize);
+        Assert.Equal(140, sut.AlbumCardWidth);
+    }
 }

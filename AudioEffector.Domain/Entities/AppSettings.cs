@@ -14,6 +14,11 @@ public class AppSettings
     public ThemeType Theme { get; set; } = ThemeType.System;
 
     /// <summary>
+    /// アルバム一覧表示時のアルバムアートサイズ
+    /// </summary>
+    public AlbumArtGridSize AlbumArtSize { get; set; } = AlbumArtGridSize.Medium;
+
+    /// <summary>
     /// 最後に開いていたライブラリのパス
     /// </summary>
     public string? LastLibraryPath { get; set; }
@@ -198,6 +203,21 @@ public enum ThemeType
     Light,
     /// <summary>システム同期テーマ</summary>
     System
+}
+
+/// <summary>
+/// アルバム一覧（グリッド表示）におけるアルバムアートの表示サイズ
+/// </summary>
+public enum AlbumArtGridSize
+{
+    /// <summary>小サイズ (アート: 100px, カード幅: 110px)</summary>
+    Small,
+    /// <summary>中サイズ [標準] (アート: 130px, カード幅: 140px)</summary>
+    Medium,
+    /// <summary>大サイズ (アート: 170px, カード幅: 180px)</summary>
+    Large,
+    /// <summary>特大サイズ (アート: 210px, カード幅: 220px)</summary>
+    ExtraLarge
 }
 
 /// <summary>

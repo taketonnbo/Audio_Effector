@@ -668,4 +668,97 @@ public sealed class LibraryViewTests
             Assert.Same(album, requestedAlbum);
         });
     }
+
+    /// <summary>
+    /// グリッド表示でアルバムアートサイズを Small/Medium/Large/ExtraLarge へ変更した際、
+    /// カード幅・高さ、アートクリップ領域、SocketTray の位置・幅、左下/右下オーバーレイボタンが崩れず追従し
+    /// バインディングエラー 0 件であることを検証します。
+    /// </summary>
+    [Theory]
+    [InlineData(AlbumArtGridSize.Small, 100, 110, 140, 130)]
+    [InlineData(AlbumArtGridSize.Medium, 130, 140, 170, 160)]
+    [InlineData(AlbumArtGridSize.Large, 170, 180, 210, 200)]
+    [InlineData(AlbumArtGridSize.ExtraLarge, 210, 220, 250, 240)]
+    public void AlbumGridCard_アルバムアートサイズ変更時_カード幅とSocketTray位置幅とクリップ領域が追従しバインディングエラーがないこと(
+        AlbumArtGridSize targetSize,
+        double expectedArtSize,
+        double expectedCardWidth,
+        double expectedCardHeight,
+        double expectedExpanderWidth)
+    {
+        RunInStaThread(() =>
+        {
+            // Arrange
+            using var vm = CreateViewModel();
+            vm.IsGridView = true;
+
+            var track = new Track(
+                TrackId.New(),
+                AudioPath.Create(@"C:\Music\grid_size_test.flac"),
+                "Grid Size Song",
+                "Grid Artist",
+                "Grid Album",
+                TimeSpan.FromMinutes(3),
+                trackNumber: 1,
+                format: "FLAC")
+            {
+                FilePath = string.Empty
+            };
+            var album = new Album("Grid Album", "Grid Artist");
+            album.Tracks.Add(track);
+            vm.Albums.Add(album);
+
+            using var listener = new BindingErrorTraceListener();
+            EnsureApplicationResources();
+            var host = new Grid
+            {
+                Name = "MainWindowRoot",
+                DataContext = new MainWindowHostStub()
+            };
+            NameScope.SetNameScope(host, new NameScope());
+            host.RegisterName("MainWindowRoot", host);
+
+            var sut = new LibraryView { DataContext = vm };
+            AttachThemeResources(sut.Resources, "DarkTheme.xaml");
+            host.Children.Add(sut);
+
+            // Act: 初期レイアウト後にサイズ変更を適用して再レイアウト
+            host.Measure(new Size(960, 640));
+            host.Arrange(new Rect(0, 0, 960, 640));
+            host.UpdateLayout();
+
+            vm.ApplyAlbumArtSize(targetSize);
+            host.Measure(new Size(960, 640));
+            host.Arrange(new Rect(0, 0, 960, 640));
+            host.UpdateLayout();
+
+            var gridScrollViewer = FindVisualChildren<ScrollViewer>(sut).Single(sv => sv.Name == "GridScrollViewer");
+            var expander = FindVisualChildren<Expander>(gridScrollViewer).Single();
+            var cardGrid = FindVisualChildren<Grid>(expander).Single(g => g.Name == "AlbumCardGrid");
+            var artBorder = FindVisualChildren<Border>(expander).Single(b => b.Name == "AlbumArtBorder");
+            var socketTray = FindVisualChildren<Border>(expander).Single(b => b.Name == "SocketTray");
+            var tracksToggle = FindVisualChildren<System.Windows.Controls.Primitives.ToggleButton>(expander)
+                .Single(t => t.Name == "AlbumTracksToggleButton");
+            var infoButton = FindVisualChildren<Button>(expander).Single(b => b.Name == "AlbumInfoButton");
+
+            // Assert
+            Assert.False(listener.HasErrors, $"グリッド表示サイズ切替でバインディングエラーが発生しました: {string.Join("; ", listener.Errors)}");
+            Assert.Equal(expectedExpanderWidth, expander.Width);
+            Assert.Equal(expectedCardWidth, cardGrid.Width);
+            Assert.Equal(expectedCardHeight, cardGrid.Height);
+            Assert.Equal(expectedArtSize, artBorder.ActualWidth);
+            Assert.Equal(expectedArtSize, artBorder.ActualHeight);
+
+            var clipGeometry = Assert.IsType<RectangleGeometry>(artBorder.Clip);
+            Assert.Equal(expectedArtSize, clipGeometry.Rect.Width);
+            Assert.Equal(expectedArtSize, clipGeometry.Rect.Height);
+
+            Assert.Equal(expectedCardWidth, socketTray.Width);
+            Assert.Equal(expectedCardWidth, Canvas.GetTop(socketTray));
+            Assert.Equal(HorizontalAlignment.Left, tracksToggle.HorizontalAlignment);
+            Assert.Equal(VerticalAlignment.Bottom, tracksToggle.VerticalAlignment);
+            Assert.Equal(HorizontalAlignment.Right, infoButton.HorizontalAlignment);
+            Assert.Equal(VerticalAlignment.Bottom, infoButton.VerticalAlignment);
+        });
+    }
 }
