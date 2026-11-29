@@ -26,6 +26,7 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
     private readonly LibraryApplicationService _libraryService;
     private readonly IAudioService _audioService;
     private readonly IEventBus _eventBus;
+    private readonly object _playlistsLoadLock = new();
     private CancellationTokenSource? _trackLoadCancellation;
     private long _trackLoadVersion;
     private UserPlaylist? _selectedPlaylist;
@@ -35,6 +36,8 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
     private bool _isFavoritesView;
     private bool _hasLoadError;
     private string? _lastErrorMessage;
+    private Task? _playlistsLoadTask;
+    private bool _isPlaylistsLoaded;
     private bool _disposed;
 
     /// <summary>
@@ -220,30 +223,135 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
     }
 
     /// <summary>
+    /// 永続化済みプレイリスト一覧の初回読み込みが完了しているかどうか
+    /// </summary>
+    public bool IsPlaylistsLoaded => _isPlaylistsLoaded;
+
+    /// <summary>
+    /// 永続化済みプレイリストが未読み込みの場合に同期読み込みを 1 回だけ実行します。
+    /// </summary>
+    public void EnsurePlaylistsLoaded()
+    {
+        if (_disposed || _isPlaylistsLoaded)
+        {
+            return;
+        }
+
+        LoadPlaylists();
+    }
+
+    /// <summary>
+    /// 永続化済みプレイリストが未読み込みの場合にバックグラウンドで非同期読み込みを 1 回だけ実行します。
+    /// </summary>
+    /// <param name="cancellationToken">キャンセレーショントークン</param>
+    /// <returns>読み込み完了タスク</returns>
+    public Task EnsurePlaylistsLoadedAsync(CancellationToken cancellationToken = default)
+    {
+        if (_disposed || _isPlaylistsLoaded)
+        {
+            return Task.CompletedTask;
+        }
+
+        lock (_playlistsLoadLock)
+        {
+            if (_disposed || _isPlaylistsLoaded)
+            {
+                return Task.CompletedTask;
+            }
+
+            if (_playlistsLoadTask != null && !_playlistsLoadTask.IsCompleted)
+            {
+                return _playlistsLoadTask;
+            }
+
+            _playlistsLoadTask = LoadPlaylistsCoreAsync(cancellationToken);
+            return _playlistsLoadTask;
+        }
+    }
+
+    private async Task LoadPlaylistsCoreAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            Result<List<UserPlaylist>> loadResult = await Task.Run(
+                () => _playlistService.TryLoadPlaylists(),
+                cancellationToken).ConfigureAwait(false);
+
+            if (_disposed || cancellationToken.IsCancellationRequested)
+            {
+                return;
+            }
+
+            ApplyLoadedPlaylists(loadResult);
+        }
+        catch (OperationCanceledException)
+        {
+            // キャンセル時は未ロード状態を維持して次回再試行可能とする
+        }
+        finally
+        {
+            lock (_playlistsLoadLock)
+            {
+                _playlistsLoadTask = null;
+            }
+        }
+    }
+
+    /// <summary>
     /// 永続化済みプレイリストを読み込みます。
     /// 読み込みに失敗した場合は空データと区別してエラー状態を記録し、表示中の一覧を破壊しません。
     /// </summary>
     public void LoadPlaylists()
     {
-        Result<List<UserPlaylist>> loadResult = _playlistService.TryLoadPlaylists();
-        if (loadResult.IsFailure || loadResult.Value is null)
+        if (_disposed)
         {
-            HasLoadError = true;
-            LastErrorMessage = loadResult.ErrorMessage;
             return;
         }
 
-        HasLoadError = false;
-        LastErrorMessage = null;
+        Result<List<UserPlaylist>> loadResult = _playlistService.TryLoadPlaylists();
+        ApplyLoadedPlaylists(loadResult);
+    }
+
+    private void ApplyLoadedPlaylists(Result<List<UserPlaylist>> loadResult)
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        if (loadResult.IsFailure || loadResult.Value is null)
+        {
+            RunOnUiThread(() =>
+            {
+                if (_disposed)
+                {
+                    return;
+                }
+
+                HasLoadError = true;
+                LastErrorMessage = loadResult.ErrorMessage;
+            });
+            return;
+        }
+
         var loadedPlaylists = loadResult.Value;
         RunOnUiThread(() =>
         {
+            if (_disposed)
+            {
+                return;
+            }
+
+            HasLoadError = false;
+            LastErrorMessage = null;
             UserPlaylists.Clear();
             foreach (var playlist in loadedPlaylists)
             {
                 UpdatePlaylistThumbnails(playlist);
                 UserPlaylists.Add(playlist);
             }
+
+            _isPlaylistsLoaded = true;
         });
     }
 
@@ -467,6 +575,8 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
             return;
         }
 
+        EnsurePlaylistsLoaded();
+
         var playlist = new UserPlaylist { Name = name.Trim() };
         if (!TryPersistPlaylist(playlist))
         {
@@ -495,6 +605,8 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
         {
             return null;
         }
+
+        EnsurePlaylistsLoaded();
 
         var playlist = new UserPlaylist { Name = playlistName.Trim() };
         Result<IReadOnlyList<Track>> addResult = _playlistService.TryAddTracksPreservingOrder(playlist, trackList);
@@ -676,6 +788,8 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
         {
             return;
         }
+
+        EnsurePlaylistsLoaded();
 
         var dialog = new PlaylistSelectionDialog(UserPlaylists, tracks[0]);
         SetDialogOwner(dialog);
