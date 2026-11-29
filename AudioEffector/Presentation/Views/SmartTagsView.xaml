@@ -238,7 +238,7 @@
         </Style>
     </UserControl.Resources>
 
-    <Border Background="{DynamicResource PanelBackgroundBrush}">
+    <Border Background="Transparent">
         <Grid Margin="14,10">
             <Grid.RowDefinitions>
                 <RowDefinition Height="*" MinHeight="150"/>
