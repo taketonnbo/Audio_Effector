@@ -1,10 +1,13 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
+using System.Linq;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using AudioEffector.Application.ApplicationServices;
 using AudioEffector.Application.Common;
+using AudioEffector.Domain.Entities;
 using AudioEffector.Domain.Repositories;
 using Moq;
 using Xunit;
@@ -157,5 +160,386 @@ public sealed class SettingsApplicationServiceTests
         Assert.Equal(2, actual.Count);
         Assert.Equal("Dark", actual["Theme"]);
         Assert.Equal("80", actual["Volume"]);
+    }
+
+    /// <summary>
+    /// LoadSettingsを連続呼び出しした際、ファイルロック取得は初回1回のみで2回目以降はメモリキャッシュから返却されることを検証します。
+    /// </summary>
+    [Fact]
+    public void LoadSettings_連続呼び出し時_初回のみファイルロック取得し2回目以降はメモリキャッシュから返すこと()
+    {
+        // Arrange
+        string tempDir = CreateTempDir();
+        try
+        {
+            using var lockHelper = new CountingFileLockHelper();
+            var dataDirProvider = new StubDataDirectoryProvider(tempDir);
+            using var sut = new SettingsApplicationService(Mock.Of<ISettingsRepository>(), dataDirProvider, lockHelper);
+            sut.SaveSettings(new AppSettings { Theme = ThemeType.Light, Volume = 0.75f });
+            sut.InvalidateCache();
+            lockHelper.ResetCounts();
+
+            // Act
+            AppSettings first = sut.LoadSettings();
+            AppSettings second = sut.LoadSettings();
+            AppSettings third = sut.LoadSettings();
+
+            // Assert
+            Assert.Equal(1, lockHelper.SyncLockCount);
+            Assert.Equal(ThemeType.Light, first.Theme);
+            Assert.Equal(0.75f, second.Volume);
+            Assert.Equal(0.75f, third.Volume);
+        }
+        finally
+        {
+            CleanupDir(tempDir);
+        }
+    }
+
+    /// <summary>
+    /// LoadSettingsAsyncを連続呼び出しした際、非同期ファイルロック取得は初回1回のみで2回目以降はメモリキャッシュから返却されることを検証します。
+    /// </summary>
+    [Fact]
+    public async Task LoadSettingsAsync_連続呼び出し時_初回のみ非同期ファイルロック取得し2回目以降はメモリキャッシュから返すこと()
+    {
+        // Arrange
+        string tempDir = CreateTempDir();
+        try
+        {
+            using var lockHelper = new CountingFileLockHelper();
+            var dataDirProvider = new StubDataDirectoryProvider(tempDir);
+            using var sut = new SettingsApplicationService(Mock.Of<ISettingsRepository>(), dataDirProvider, lockHelper);
+            await sut.SaveSettingsAsync(new AppSettings { SampleRate = 96000, LogLevel = "Debug" });
+            sut.InvalidateCache();
+            lockHelper.ResetCounts();
+
+            // Act
+            AppSettings first = await sut.LoadSettingsAsync();
+            AppSettings second = await sut.LoadSettingsAsync();
+
+            // Assert
+            Assert.Equal(1, lockHelper.AsyncLockCount);
+            Assert.Equal(96000, first.SampleRate);
+            Assert.Equal("Debug", second.LogLevel);
+        }
+        finally
+        {
+            CleanupDir(tempDir);
+        }
+    }
+
+    /// <summary>
+    /// SaveSettings・UpdateSettings・Async版で保存した後、再度のディスク読み込みなしで最新値が返却されることを検証します。
+    /// </summary>
+    [Fact]
+    public async Task SaveAndUpdateSettings_保存成功後_ファイルロックなしで最新キャッシュ値を返すこと()
+    {
+        // Arrange
+        string tempDir = CreateTempDir();
+        try
+        {
+            using var lockHelper = new CountingFileLockHelper();
+            var dataDirProvider = new StubDataDirectoryProvider(tempDir);
+            using var sut = new SettingsApplicationService(Mock.Of<ISettingsRepository>(), dataDirProvider, lockHelper);
+
+            // Act & Assert: SaveSettings
+            sut.SaveSettings(new AppSettings { Volume = 0.4f, Theme = ThemeType.Dark });
+            lockHelper.ResetCounts();
+            AppSettings afterSave = sut.LoadSettings();
+            Assert.Equal(0, lockHelper.SyncLockCount);
+            Assert.Equal(0.4f, afterSave.Volume);
+            Assert.Equal(ThemeType.Dark, afterSave.Theme);
+
+            // Act & Assert: UpdateSettings
+            sut.UpdateSettings(s => s.LastLibraryPath = @"C:\Music\LibA");
+            lockHelper.ResetCounts();
+            AppSettings afterUpdate = sut.LoadSettings();
+            Assert.Equal(0, lockHelper.SyncLockCount);
+            Assert.Equal(@"C:\Music\LibA", afterUpdate.LastLibraryPath);
+
+            // Act & Assert: UpdateSettingsAsync
+            await sut.UpdateSettingsAsync(s => s.EnableNormalize = true);
+            lockHelper.ResetCounts();
+            AppSettings afterAsyncUpdate = await sut.LoadSettingsAsync();
+            Assert.Equal(0, lockHelper.AsyncLockCount);
+            Assert.True(afterAsyncUpdate.EnableNormalize);
+            Assert.Equal(@"C:\Music\LibA", afterAsyncUpdate.LastLibraryPath);
+        }
+        finally
+        {
+            CleanupDir(tempDir);
+        }
+    }
+
+    /// <summary>
+    /// LoadSettingsが返したAppSettingsのプロパティ・ShortcutKeyConfig・DeviceDefaultTransferFoldersを変更しても内部キャッシュが汚染されないことを検証します。
+    /// </summary>
+    [Fact]
+    public void LoadSettings_戻り値の各種プロパティを変更しても内部キャッシュが汚染されないこと()
+    {
+        // Arrange
+        string tempDir = CreateTempDir();
+        try
+        {
+            using var lockHelper = new CountingFileLockHelper();
+            var dataDirProvider = new StubDataDirectoryProvider(tempDir);
+            using var sut = new SettingsApplicationService(Mock.Of<ISettingsRepository>(), dataDirProvider, lockHelper);
+
+            var initial = new AppSettings
+            {
+                Volume = 0.8f,
+                PlayPauseShortcut = new ShortcutKeyConfig { Key = 32, Modifiers = ShortcutModifiers.Control },
+                DeviceDefaultTransferFolders = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+                {
+                    ["DEV-1"] = "/Music"
+                }
+            };
+            sut.SaveSettings(initial);
+
+            // Act: 取得したオブジェクトおよび保存時に渡した元オブジェクトを破壊的に変更
+            initial.Volume = 0.1f;
+            initial.PlayPauseShortcut.Key = 99;
+            initial.DeviceDefaultTransferFolders["DEV-1"] = "/MutatedFromInitial";
+
+            AppSettings fetched = sut.LoadSettings();
+            fetched.Volume = 0.2f;
+            fetched.PlayPauseShortcut.Key = 77;
+            fetched.PlayPauseShortcut.Modifiers = ShortcutModifiers.Alt;
+            fetched.DeviceDefaultTransferFolders["DEV-1"] = "/MutatedFromFetched";
+            fetched.DeviceDefaultTransferFolders["DEV-2"] = "/Extra";
+
+            AppSettings clean = sut.LoadSettings();
+
+            // Assert
+            Assert.Equal(0.8f, clean.Volume);
+            Assert.Equal(32, clean.PlayPauseShortcut.Key);
+            Assert.Equal(ShortcutModifiers.Control, clean.PlayPauseShortcut.Modifiers);
+            Assert.Single(clean.DeviceDefaultTransferFolders);
+            Assert.Equal("/Music", clean.DeviceDefaultTransferFolders["DEV-1"]);
+        }
+        finally
+        {
+            CleanupDir(tempDir);
+        }
+    }
+
+    /// <summary>
+    /// InvalidateCacheを呼び出した後、ディスク上で外部更新されたsettings.jsonの内容が再読み込みされることを検証します。
+    /// </summary>
+    [Fact]
+    public void InvalidateCache_呼び出し後_外部変更されたsettingsJsonから最新値が再読込されること()
+    {
+        // Arrange
+        string tempDir = CreateTempDir();
+        try
+        {
+            using var lockHelper = new CountingFileLockHelper();
+            var dataDirProvider = new StubDataDirectoryProvider(tempDir);
+            using var sut = new SettingsApplicationService(Mock.Of<ISettingsRepository>(), dataDirProvider, lockHelper);
+            sut.SaveSettings(new AppSettings { LogLevel = "Info" });
+            Assert.Equal("Info", sut.LoadSettings().LogLevel);
+
+            // 外部から settings.json を直接書き換える
+            string settingsPath = Path.Combine(tempDir, "settings.json");
+            string updatedJson = JsonSerializer.Serialize(new AppSettings { LogLevel = "Warn" });
+            File.WriteAllText(settingsPath, updatedJson);
+
+            // Act
+            sut.InvalidateCache();
+            lockHelper.ResetCounts();
+            AppSettings reloaded = sut.LoadSettings();
+
+            // Assert
+            Assert.Equal(1, lockHelper.SyncLockCount);
+            Assert.Equal("Warn", reloaded.LogLevel);
+        }
+        finally
+        {
+            CleanupDir(tempDir);
+        }
+    }
+
+    /// <summary>
+    /// settings.json破損時に既定値へフォールバックし、破損状態をキャッシュ固定しないためファイル復旧後に正常値が読み込めることを検証します。
+    /// </summary>
+    [Fact]
+    public void LoadSettings_settingsJson破損時_既定値を返しつつキャッシュ固定せず復旧後に正常値を読み込めること()
+    {
+        // Arrange
+        string tempDir = CreateTempDir();
+        try
+        {
+            using var lockHelper = new CountingFileLockHelper();
+            var dataDirProvider = new StubDataDirectoryProvider(tempDir);
+            string settingsPath = Path.Combine(tempDir, "settings.json");
+            File.WriteAllText(settingsPath, "{ broken json");
+
+            using var sut = new SettingsApplicationService(Mock.Of<ISettingsRepository>(), dataDirProvider, lockHelper);
+
+            // Act 1: 破損時は既定値フォールバック
+            AppSettings fallback = sut.LoadSettings();
+            Assert.Equal(ThemeType.System, fallback.Theme);
+
+            // Act 2: ファイル復旧後に再読み込み（InvalidateCacheなしでも再取得できること）
+            File.WriteAllText(settingsPath, JsonSerializer.Serialize(new AppSettings { Theme = ThemeType.Light }));
+            AppSettings recovered = sut.LoadSettings();
+
+            // Assert
+            Assert.Equal(ThemeType.Light, recovered.Theme);
+        }
+        finally
+        {
+            CleanupDir(tempDir);
+        }
+    }
+
+    /// <summary>
+    /// 複数スレッドからLoadSettingsおよびUpdateSettingsを同時実行しても例外・データ破損が発生しないことを検証します。
+    /// </summary>
+    [Fact]
+    public async Task LoadAndUpdateSettings_マルチスレッド同時実行時_例外なく整合性を維持すること()
+    {
+        // Arrange
+        string tempDir = CreateTempDir();
+        try
+        {
+            using var lockHelper = new CountingFileLockHelper();
+            var dataDirProvider = new StubDataDirectoryProvider(tempDir);
+            using var sut = new SettingsApplicationService(Mock.Of<ISettingsRepository>(), dataDirProvider, lockHelper);
+            sut.SaveSettings(new AppSettings { Volume = 0.5f });
+
+            // Act
+            Task[] tasks = Enumerable.Range(0, 12).Select(i => Task.Run(() =>
+            {
+                for (int iter = 0; iter < 10; iter++)
+                {
+                    if (i % 3 == 0)
+                    {
+                        sut.UpdateSettings(s => s.Volume = 0.1f * ((iter % 9) + 1));
+                    }
+                    else
+                    {
+                        AppSettings loaded = sut.LoadSettings();
+                        Assert.InRange(loaded.Volume, 0.0f, 1.0f);
+                    }
+                }
+            })).ToArray();
+
+            await Task.WhenAll(tasks);
+
+            // Assert
+            AppSettings finalSettings = sut.LoadSettings();
+            Assert.InRange(finalSettings.Volume, 0.0f, 1.0f);
+        }
+        finally
+        {
+            CleanupDir(tempDir);
+        }
+    }
+
+    private static string CreateTempDir()
+    {
+        string dir = Path.Combine(Path.GetTempPath(), $"SettingsCacheTest_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(dir);
+        return dir;
+    }
+
+    private static void CleanupDir(string dir)
+    {
+        try
+        {
+            if (Directory.Exists(dir))
+            {
+                Directory.Delete(dir, recursive: true);
+            }
+        }
+        catch
+        {
+            // 一時フォルダ削除失敗は無視
+        }
+    }
+
+    private sealed class StubDataDirectoryProvider : IDataDirectoryProvider
+    {
+        public StubDataDirectoryProvider(string dataDirectory)
+        {
+            DataDirectory = dataDirectory;
+            DefaultDataDirectory = dataDirectory;
+        }
+
+        public string DataDirectory { get; private set; }
+        public string DefaultDataDirectory { get; }
+        public bool IsCustomDirectory => true;
+        public event Action<string>? DataDirectoryChanged;
+        public string GetFilePath(string fileName) => Path.Combine(DataDirectory, fileName);
+        public void UpdateDataDirectory(string? customDirectoryPath)
+        {
+            if (!string.IsNullOrWhiteSpace(customDirectoryPath))
+            {
+                DataDirectory = customDirectoryPath;
+                DataDirectoryChanged?.Invoke(DataDirectory);
+            }
+        }
+    }
+
+    private sealed class CountingFileLockHelper : IJsonFileLockHelper, IDisposable
+    {
+        private readonly SemaphoreSlim _semaphore = new(1, 1);
+        private int _syncLockCount;
+        private int _asyncLockCount;
+
+        public int SyncLockCount => Volatile.Read(ref _syncLockCount);
+        public int AsyncLockCount => Volatile.Read(ref _asyncLockCount);
+
+        public void ResetCounts()
+        {
+            Interlocked.Exchange(ref _syncLockCount, 0);
+            Interlocked.Exchange(ref _asyncLockCount, 0);
+        }
+
+        public IDisposable AcquireLock(string filePath, TimeSpan? timeout = null)
+        {
+            Interlocked.Increment(ref _syncLockCount);
+            _semaphore.Wait();
+            return new SemaphoreReleaser(_semaphore);
+        }
+
+        public async Task<IDisposable> AcquireLockAsync(string filePath, TimeSpan? timeout = null, CancellationToken cancellationToken = default)
+        {
+            Interlocked.Increment(ref _asyncLockCount);
+            await _semaphore.WaitAsync(cancellationToken).ConfigureAwait(false);
+            return new SemaphoreReleaser(_semaphore);
+        }
+
+        public void WriteAllTextAtomic(string filePath, string content)
+        {
+            File.WriteAllText(filePath, content);
+        }
+
+        public Task WriteAllTextAtomicAsync(string filePath, string content, CancellationToken cancellationToken = default)
+        {
+            return File.WriteAllTextAsync(filePath, content, cancellationToken);
+        }
+
+        public FileMetadataSnapshot GetFileMetadata(string filePath)
+        {
+            var info = new FileInfo(filePath);
+            return info.Exists
+                ? new FileMetadataSnapshot(true, info.LastWriteTimeUtc, info.Length)
+                : FileMetadataSnapshot.Missing;
+        }
+
+        public void Dispose() => _semaphore.Dispose();
+
+        private sealed class SemaphoreReleaser : IDisposable
+        {
+            private SemaphoreSlim? _sem;
+            public SemaphoreReleaser(SemaphoreSlim sem) => _sem = sem;
+            public void Dispose()
+            {
+                var s = Interlocked.Exchange(ref _sem, null);
+                s?.Release();
+            }
+        }
     }
 }
