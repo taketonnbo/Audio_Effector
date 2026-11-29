@@ -35,6 +35,7 @@ description: Issueの内容を読み取り、実装・適切な粒度での分�
        3. `feat: ✨ #<Issue番号> DI登録およびMainViewModel/MainWindowへ連携する`（`DependencyInjection.cs`, `MainViewModel.cs`, `MainWindow.xaml`）
        4. `test: ✅ #<Issue番号> 〇〇の単体テストを追加する`（`AudioEffector.Tests/**`）
        5. `docs: 📝 #<Issue番号> 関連仕様書を更新する`（`設計/**`）
+   - コミット完了後・Push 前に **`python tools/check_commit_messages.py --base "<BaseBranch>" --prefer-origin-base`** を実行し、先頭大文字 Type や英語 Subject 等の規約違反が 0 件であることを機械確認してください。
    - コミット完了後、`git log <BaseBranch>..HEAD --stat`（ワークツリー時は `origin/<BaseBranch>..HEAD`）を実行し、1 コミットに異なる種類の変更や過大な行数（目安: 500 行超）が偏っていないか確認してください。
 
 5. **PR（Pull Request）の作成前セルフレビュー（内部レビュー）**:

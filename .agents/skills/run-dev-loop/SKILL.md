@@ -73,7 +73,7 @@ flowchart TD
    .\tools\verify_loop.ps1 -BaseBranch "<BaseBranch>" -SkipSpecSync -TestFilter "<対象テストフィルタ>" -JsonOut ".agent_logs\verify_iter.json"
    ```
 2. **最終完了ゲート（コミット・PR 作成前に必須）**:
-   - 実装と仕様書更新が完了したら、必ず `-Full` モードで全 6 ゲート（隔離ビルド・全単体テスト・仕様書同期・XAML 等価性・Python ツール単体テスト・サードパーティライセンス記載同期 `tools/check_license_sync.py`）を実行し、終了コード `0` を確認する。
+   - 実装と仕様書更新が完了したら、必ず `-Full` モードで全 7 ゲート（隔離ビルド・全単体テスト・仕様書同期・XAML 等価性・Python ツール単体テスト・サードパーティライセンス記載同期 `tools/check_license_sync.py`・コミットメッセージ規約検証 `tools/check_commit_messages.py`）を実行し、終了コード `0` を確認する。
    - 製品 `*.csproj` への `<PackageReference>` 追加・バージョン更新、外部アセット追加、またはモデルダウンロード定義変更を伴う場合は、`THIRD-PARTY-NOTICES.md` のライセンス記載更新要否を必ず確認・反映する。
    - 並列ワークツリー実行時は `origin/<BaseBranch>` が比較ベースとして自動優先され、Gate 1 ビルド工程は名前付き Mutex により他ワークツリーと安全に直列化される。明示的に `origin/<BaseBranch>` を最新取得したい場合は `-PreferOriginBase -FetchBase` を併用する。
    ```powershell
@@ -90,7 +90,8 @@ flowchart TD
 
 ### Phase 4: 分割コミット・最新化同期・PR 作成・独立エージェントレビュー起動
 1. `create-pr-from-issue` スキルおよび `git_operation_rules.md` に従い、レイヤー・責務・変更種別ごとにファイルを指定して分割コミットする（`git add .` による巨大単一コミットは禁止）。
-   - コミットメッセージ形式: `<Type>: <Emoji> #<Issue番号> <現在形の日本語Subject>`
+   - コミットメッセージ形式: `<Type>: <Emoji> #<Issue番号> <現在形の日本語Subject>`（Type は必ず小文字）
+   - コミット後・Push 前に **`python tools/check_commit_messages.py --base "<BaseBranch>" --prefer-origin-base`** を実行し、全コミットが規約エラー 0 件（違反がある場合は Push 前に `git commit --amend` 等で修正）であることを確認する。
    - コミット後、`git log origin/<BaseBranch>..HEAD --stat`（または `git log <BaseBranch>..HEAD --stat`）で粒度の偏りがないか確認する。
 2. **PR 作成前の `origin/<BaseBranch>` 最新化と自動コンフリクト解消プロトコル**:
    - 未コミット変更がない状態で `.\tools\sync_branch.ps1 -BaseBranch "<BaseBranch>" -Json` を実行し、最新の `origin/<BaseBranch>` への非破壊追従を確認・実施する。
