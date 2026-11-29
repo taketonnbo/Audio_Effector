@@ -31,6 +31,7 @@ public sealed class DsdAudioFileReader : AudioSampleStream
     private readonly byte[] _ioBuffer;
     private readonly byte[][] _channelByteBuffer;
     private readonly object _lock = new();
+    private float[] _byteReadTempBuffer = Array.Empty<float>();
 
     private int _channelByteBufferOffset;
     private int _channelByteBufferAvailable;
@@ -91,11 +92,12 @@ public sealed class DsdAudioFileReader : AudioSampleStream
             int perChannelChunkSize = _header.ContainerType == DsdContainerType.Dsf
                 ? _header.BlockSizePerChannel
                 : DffReadFramesChunk;
+            int channelBufferCapacity = Math.Max(perChannelChunkSize, _bytesPerPcmSample * 4);
 
             for (int ch = 0; ch < _channels; ch++)
             {
                 _historyBuffers[ch] = new byte[_windowBytes];
-                _channelByteBuffer[ch] = new byte[perChannelChunkSize];
+                _channelByteBuffer[ch] = new byte[channelBufferCapacity];
             }
 
             _ioBuffer = new byte[perChannelChunkSize * _channels];
@@ -169,10 +171,17 @@ public sealed class DsdAudioFileReader : AudioSampleStream
         }
 
         Span<float> floatSpan = MemoryMarshal.Cast<byte, float>(buffer.AsSpan(offset, floatCount * sizeof(float)));
-        float[] temp = new float[floatCount];
-        int samplesRead = Read(temp, 0, floatCount);
-        temp.AsSpan(0, samplesRead).CopyTo(floatSpan);
-        return samplesRead * sizeof(float);
+        lock (_lock)
+        {
+            if (_byteReadTempBuffer.Length < floatCount)
+            {
+                _byteReadTempBuffer = new float[floatCount];
+            }
+
+            int samplesRead = Read(_byteReadTempBuffer, 0, floatCount);
+            _byteReadTempBuffer.AsSpan(0, samplesRead).CopyTo(floatSpan);
+            return samplesRead * sizeof(float);
+        }
     }
 
     /// <inheritdoc />
@@ -254,14 +263,17 @@ public sealed class DsdAudioFileReader : AudioSampleStream
     /// <inheritdoc />
     protected override void Dispose(bool disposing)
     {
-        if (!_disposed)
+        lock (_lock)
         {
-            if (disposing && !_leaveOpen)
+            if (!_disposed)
             {
-                _stream.Dispose();
-            }
+                if (disposing && !_leaveOpen)
+                {
+                    _stream.Dispose();
+                }
 
-            _disposed = true;
+                _disposed = true;
+            }
         }
 
         base.Dispose(disposing);

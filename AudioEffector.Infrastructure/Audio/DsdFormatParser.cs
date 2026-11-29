@@ -12,6 +12,7 @@ public static class DsdFormatParser
 {
     private const int DsfHeaderChunkSize = 28;
     private const int DsfFmtMinSize = 52;
+    private const uint MaxBlockSizePerChannel = 1024 * 1024;
     private const int MaxId3TagBytes = 32 * 1024 * 1024;
 
     /// <summary>
@@ -141,6 +142,7 @@ public static class DsdFormatParser
     private static DsdFileHeader ParseDsfHeader(Stream stream)
     {
         long fileLength = stream.Length;
+        ulong fileLengthU = (ulong)Math.Max(0L, fileLength);
         Span<byte> dsdChunk = stackalloc byte[DsfHeaderChunkSize];
         if (ReadExact(stream, dsdChunk) < DsfHeaderChunkSize)
         {
@@ -149,7 +151,7 @@ public static class DsdFormatParser
 
         ulong dsdChunkSize = BinaryPrimitives.ReadUInt64LittleEndian(dsdChunk.Slice(4, 8));
         ulong metadataPointer = BinaryPrimitives.ReadUInt64LittleEndian(dsdChunk.Slice(20, 8));
-        if (dsdChunkSize < DsfHeaderChunkSize || (long)dsdChunkSize > fileLength)
+        if (dsdChunkSize < DsfHeaderChunkSize || dsdChunkSize > fileLengthU)
         {
             throw new InvalidDataException($"DSF の DSD チャンクサイズが不正です: {dsdChunkSize}");
         }
@@ -167,35 +169,44 @@ public static class DsdFormatParser
         }
 
         ulong fmtChunkSize = BinaryPrimitives.ReadUInt64LittleEndian(fmtChunk.Slice(4, 8));
+        if (fmtChunkSize < DsfFmtMinSize || fmtChunkSize > fileLengthU - dsdChunkSize)
+        {
+            throw new InvalidDataException($"DSF の fmt チャンクサイズが不正です: {fmtChunkSize}");
+        }
+
         uint formatId = BinaryPrimitives.ReadUInt32LittleEndian(fmtChunk.Slice(16, 4));
-        int channels = (int)BinaryPrimitives.ReadUInt32LittleEndian(fmtChunk.Slice(24, 4));
-        int sampleRate = (int)BinaryPrimitives.ReadUInt32LittleEndian(fmtChunk.Slice(28, 4));
-        int bitsPerSampleField = (int)BinaryPrimitives.ReadUInt32LittleEndian(fmtChunk.Slice(32, 4));
+        uint channelsU = BinaryPrimitives.ReadUInt32LittleEndian(fmtChunk.Slice(24, 4));
+        uint sampleRateU = BinaryPrimitives.ReadUInt32LittleEndian(fmtChunk.Slice(28, 4));
+        uint bitsPerSampleField = BinaryPrimitives.ReadUInt32LittleEndian(fmtChunk.Slice(32, 4));
         ulong sampleCount = BinaryPrimitives.ReadUInt64LittleEndian(fmtChunk.Slice(36, 8));
-        int blockSizePerChannel = (int)BinaryPrimitives.ReadUInt32LittleEndian(fmtChunk.Slice(44, 4));
+        uint blockSizePerChannelU = BinaryPrimitives.ReadUInt32LittleEndian(fmtChunk.Slice(44, 4));
 
-        if (channels <= 0 || channels > 8)
+        if (channelsU == 0 || channelsU > 8)
         {
-            throw new InvalidDataException($"DSF のチャンネル数が不正です: {channels}");
+            throw new InvalidDataException($"DSF のチャンネル数が不正です: {channelsU}");
         }
 
-        if (sampleRate <= 0)
+        if (sampleRateU == 0 || sampleRateU > int.MaxValue)
         {
-            throw new InvalidDataException($"DSF のサンプリング周波数が不正です: {sampleRate}");
+            throw new InvalidDataException($"DSF のサンプリング周波数が不正です: {sampleRateU}");
         }
 
-        if (blockSizePerChannel <= 0)
+        if (blockSizePerChannelU > MaxBlockSizePerChannel)
         {
-            blockSizePerChannel = 4096;
+            throw new InvalidDataException($"DSF のブロックサイズが許容上限を超えています: {blockSizePerChannelU}");
         }
 
-        long dataChunkPos = (long)dsdChunkSize + (long)fmtChunkSize;
-        if (dataChunkPos + 12 > fileLength)
+        int channels = (int)channelsU;
+        int sampleRate = (int)sampleRateU;
+        int blockSizePerChannel = blockSizePerChannelU == 0 ? 4096 : (int)blockSizePerChannelU;
+
+        ulong dataChunkPosU = dsdChunkSize + fmtChunkSize;
+        if (fileLengthU - dataChunkPosU < 12UL)
         {
             throw new InvalidDataException("DSF の data チャンクが見つかりません。");
         }
 
-        stream.Position = dataChunkPos;
+        stream.Position = (long)dataChunkPosU;
         Span<byte> dataHeader = stackalloc byte[12];
         if (ReadExact(stream, dataHeader) < 12)
         {
@@ -208,19 +219,25 @@ public static class DsdFormatParser
         }
 
         ulong dataChunkSize = BinaryPrimitives.ReadUInt64LittleEndian(dataHeader.Slice(4, 8));
-        long audioDataOffset = dataChunkPos + 12;
-        long maxAvailableAudioBytes = fileLength - audioDataOffset;
-        if (metadataPointer > (ulong)audioDataOffset && (long)metadataPointer <= fileLength)
+        if (dataChunkSize < 12UL)
         {
-            maxAvailableAudioBytes = Math.Min(maxAvailableAudioBytes, (long)metadataPointer - audioDataOffset);
+            throw new InvalidDataException($"DSF の data チャンクサイズが不正です: {dataChunkSize}");
         }
 
-        long declaredAudioBytes = dataChunkSize >= 12 ? (long)(dataChunkSize - 12) : 0;
-        long audioDataSize = Math.Clamp(declaredAudioBytes, 0, Math.Max(0, maxAvailableAudioBytes));
+        ulong audioDataOffsetU = dataChunkPosU + 12UL;
+        ulong maxAvailableAudioBytesU = fileLengthU - audioDataOffsetU;
+        if (metadataPointer > audioDataOffsetU && metadataPointer <= fileLengthU)
+        {
+            maxAvailableAudioBytesU = Math.Min(maxAvailableAudioBytesU, metadataPointer - audioDataOffsetU);
+        }
+
+        ulong declaredAudioBytesU = dataChunkSize - 12UL;
+        long audioDataOffset = (long)audioDataOffsetU;
+        long audioDataSize = (long)Math.Min(declaredAudioBytesU, maxAvailableAudioBytesU);
 
         long id3Offset = 0;
         long id3Size = 0;
-        if (metadataPointer > 0 && (long)metadataPointer < fileLength)
+        if (metadataPointer > 0UL && metadataPointer < fileLengthU)
         {
             id3Offset = (long)metadataPointer;
             id3Size = fileLength - id3Offset;
@@ -310,7 +327,7 @@ public static class DsdFormatParser
                 id3Size = chunkSize;
             }
 
-            if (nextChunkPos <= payloadStart || nextChunkPos > fileLength)
+            if (nextChunkPos < payloadStart || nextChunkPos > fileLength)
             {
                 break;
             }
@@ -412,7 +429,7 @@ public static class DsdFormatParser
                 }
             }
 
-            if (nextSubPos <= subPayloadStart || nextSubPos > propEnd)
+            if (nextSubPos < subPayloadStart || nextSubPos > propEnd)
             {
                 break;
             }
