@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.Collections.Specialized;
 using System.IO;
 using System.Linq;
 using System.Threading;
@@ -1814,5 +1815,146 @@ public sealed class LibraryViewModelTests : IDisposable
                 Directory.Delete(testRoot, recursive: true);
             }
         }
+    }
+
+    /// <summary>
+    /// 複数アルバム・複数トラックの読み込み時に Tracks および Albums の CollectionChanged がそれぞれ 1 回の Reset に集約され、
+    /// 現在のソート条件（昇順／降順・Artist／Album）が初回から維持されることを検証します。
+    /// </summary>
+    /// <returns>非同期タスク</returns>
+    [Fact]
+    public async Task LoadLibraryAsync_複数アルバム読み込み時_AlbumsのCollectionChangedが1回のResetに集約されソート順が初回から維持されること()
+    {
+        // Arrange
+        string musicDir = Path.Combine(_tempDirectory.FullName, $"BulkLoad_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(musicDir);
+        var files = new List<string>();
+        var metadataByFile = new Dictionary<string, (string Artist, string Album, string Title, uint TrackNo)>(StringComparer.OrdinalIgnoreCase);
+
+        // 意図的に逆順（Z → A）でファイル列挙し、事前ソートが初回から効くことを検証する
+        string[] artists = ["Zeta", "Delta", "Alpha", "Gamma", "Beta"];
+        for (int a = 0; a < artists.Length; a++)
+        {
+            for (uint t = 1; t <= 3; t++)
+            {
+                string filePath = Path.Combine(musicDir, $"{artists[a]}_{t:D2}.flac");
+                await File.WriteAllTextAsync(filePath, "dummy");
+                files.Add(filePath);
+                metadataByFile[filePath] = (artists[a], $"Album {artists[a]}", $"Track {t}", t);
+            }
+        }
+
+        _trackRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Array.Empty<Track>());
+        _favoriteRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Array.Empty<FavoriteTrackEntry>());
+
+        using var sut = new LibraryViewModel(
+            _libraryAppService,
+            _audioServiceMock.Object,
+            _settingsServiceMock.Object,
+            playlistViewModel: null,
+            trackMetadataLoader: file =>
+            {
+                var meta = metadataByFile[file];
+                return new Track
+                {
+                    FilePath = file,
+                    Artist = meta.Artist,
+                    Album = meta.Album,
+                    Title = meta.Title,
+                    TrackNumber = meta.TrackNo
+                };
+            },
+            fileEnumerator: _ => files);
+
+        var trackActions = new List<NotifyCollectionChangedAction>();
+        var albumActions = new List<NotifyCollectionChangedAction>();
+        sut.Tracks.CollectionChanged += (_, e) => trackActions.Add(e.Action);
+        sut.Albums.CollectionChanged += (_, e) => albumActions.Add(e.Action);
+
+        // Act
+        LibrarySyncResult result = await sut.LoadLibraryAsync(musicDir);
+
+        // Assert: 二重反映（Clear → 再 Add の 2A+1 回）ではなく、Reset 1 回のみに集約されていること
+        Assert.Equal(15, result.AddedCount);
+        Assert.Equal(5, sut.Albums.Count);
+        Assert.Single(trackActions);
+        Assert.Equal(NotifyCollectionChangedAction.Reset, trackActions[0]);
+        Assert.Single(albumActions);
+        Assert.Equal(NotifyCollectionChangedAction.Reset, albumActions[0]);
+        Assert.Equal(["Alpha", "Beta", "Delta", "Gamma", "Zeta"], sut.Albums.Select(a => a.Artist).ToArray());
+
+        // Act & Assert: 降順ソート切替でも Reset 1 回のみで反映されること
+        albumActions.Clear();
+        sut.IsAscending = false;
+        Assert.Single(albumActions);
+        Assert.Equal(NotifyCollectionChangedAction.Reset, albumActions[0]);
+        Assert.Equal(["Zeta", "Gamma", "Delta", "Beta", "Alpha"], sut.Albums.Select(a => a.Artist).ToArray());
+    }
+
+    /// <summary>
+    /// Phase 1 のキャッシュ復元時にも Tracks および Albums の CollectionChanged がそれぞれ 1 回の Reset に集約されることを検証します。
+    /// </summary>
+    /// <returns>非同期タスク</returns>
+    [Fact]
+    public async Task LoadLibraryAsync_キャッシュ復元時_TracksおよびAlbumsのCollectionChangedがそれぞれ1回のResetに集約されること()
+    {
+        // Arrange
+        string musicDir = Path.Combine(_tempDirectory.FullName, $"BulkCache_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(musicDir);
+        var cachedTracks = new List<Track>();
+        var files = new List<string>();
+        string[] artists = ["Charlie", "Alpha", "Bravo"];
+        foreach (string artist in artists)
+        {
+            for (uint t = 1; t <= 2; t++)
+            {
+                string filePath = Path.Combine(musicDir, $"{artist}_{t:D2}.flac");
+                await File.WriteAllTextAsync(filePath, "cached-bytes");
+                var info = new FileInfo(filePath);
+                files.Add(filePath);
+                cachedTracks.Add(new Track
+                {
+                    FilePath = filePath,
+                    Artist = artist,
+                    Album = $"Album {artist}",
+                    Title = $"Song {t}",
+                    TrackNumber = t,
+                    FileLastWriteTimeUtc = info.LastWriteTimeUtc,
+                    FileSizeBytes = info.Length
+                });
+            }
+        }
+
+        _trackRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(cachedTracks);
+        _favoriteRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Array.Empty<FavoriteTrackEntry>());
+
+        using var sut = new LibraryViewModel(
+            _libraryAppService,
+            _audioServiceMock.Object,
+            _settingsServiceMock.Object,
+            playlistViewModel: null,
+            trackMetadataLoader: _ => throw new InvalidOperationException("キャッシュ一致時はメタデータローダーは呼ばれない想定"),
+            fileEnumerator: _ => files);
+
+        var trackActions = new List<NotifyCollectionChangedAction>();
+        var albumActions = new List<NotifyCollectionChangedAction>();
+        sut.Tracks.CollectionChanged += (_, e) => trackActions.Add(e.Action);
+        sut.Albums.CollectionChanged += (_, e) => albumActions.Add(e.Action);
+
+        // Act
+        LibrarySyncResult result = await sut.LoadLibraryAsync(musicDir);
+
+        // Assert
+        Assert.Equal(6, result.TotalTrackCount);
+        Assert.Equal(3, result.TotalAlbumCount);
+        Assert.Single(trackActions);
+        Assert.Equal(NotifyCollectionChangedAction.Reset, trackActions[0]);
+        Assert.Single(albumActions);
+        Assert.Equal(NotifyCollectionChangedAction.Reset, albumActions[0]);
+        Assert.Equal(["Alpha", "Bravo", "Charlie"], sut.Albums.Select(a => a.Artist).ToArray());
     }
 }
