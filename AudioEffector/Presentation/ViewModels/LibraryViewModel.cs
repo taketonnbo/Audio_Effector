@@ -27,7 +27,7 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
     /// </summary>
     public const long ScanProgressThrottleMs = 40;
 
-    private static readonly string[] LosslessAudioExtensions = [".flac", ".wav", ".aiff", ".alac"];
+    private static readonly string[] LosslessAudioExtensions = [".flac", ".wav", ".aiff", ".alac", ".dsf", ".dff"];
     private static readonly int MaxMetadataParseParallelism = Math.Clamp(Environment.ProcessorCount / 2, 2, 4);
 
     private readonly LibraryApplicationService _libraryService;
@@ -1059,6 +1059,15 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
 
     private static Track ExtractTrackFromFile(string file)
     {
+        if (AudioEffector.Infrastructure.Audio.DsdFormatParser.IsDsdExtension(file))
+        {
+            Track? dsdTrack = TagLibMetadataExtractor.TryExtractDsdMetadata(file);
+            if (dsdTrack != null)
+            {
+                return dsdTrack;
+            }
+        }
+
         var track = new Track
         {
             FilePath = file,
