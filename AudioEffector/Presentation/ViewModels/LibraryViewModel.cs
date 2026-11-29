@@ -11,6 +11,7 @@ using AudioEffector.Domain.Entities;
 using AudioEffector.Domain.Services;
 using AudioEffector.Domain.ValueObjects;
 using AudioEffector.Infrastructure.Library;
+using AudioEffector.Presentation.Collections;
 
 namespace AudioEffector.Presentation.ViewModels;
 
@@ -31,6 +32,8 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
     private readonly List<FavoriteTrackEntry> _favoriteEntries = new();
     private readonly Dictionary<string, DateTime> _trackLastWriteTimes = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, long> _trackFileSizes = new(StringComparer.OrdinalIgnoreCase);
+    private readonly BulkObservableCollection<Track> _tracks = new();
+    private readonly BulkObservableCollection<Album> _albums = new();
 
     private Track? _selectedTrack;
     private Album? _selectedAlbum;
@@ -48,12 +51,12 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
     /// <summary>
     /// 全楽曲コレクション
     /// </summary>
-    public ObservableCollection<Track> Tracks { get; } = new();
+    public ObservableCollection<Track> Tracks => _tracks;
 
     /// <summary>
     /// アルバムコレクション
     /// </summary>
-    public ObservableCollection<Album> Albums { get; } = new();
+    public ObservableCollection<Album> Albums => _albums;
 
     /// <summary>
     /// プレイリスト専用ViewModelへの参照（ダイアログ呼び出し等用）
@@ -436,14 +439,22 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
         Dictionary<string, Track> existingTracksByPath = new(StringComparer.OrdinalIgnoreCase);
         Dictionary<string, DateTime> previousWriteTimes = new(StringComparer.OrdinalIgnoreCase);
         Dictionary<string, long> previousFileSizes = new(StringComparer.OrdinalIgnoreCase);
+        List<Track> currentTracksSnapshot = new();
+        Dictionary<(string NormalizedAlbum, string NormalizedArtist), AlbumId> existingAlbumIdsSnapshot = new();
         RunOnUiThread(() =>
         {
             foreach (var track in Tracks)
             {
+                currentTracksSnapshot.Add(track);
                 if (!string.IsNullOrWhiteSpace(track.FilePath))
                 {
                     existingTracksByPath.TryAdd(track.FilePath, track);
                 }
+            }
+
+            foreach (var album in Albums)
+            {
+                existingAlbumIdsSnapshot.TryAdd(AlbumGroupingResolver.CreateGroupKey(album.Title, album.Artist), album.Id);
             }
 
             foreach (var kvp in _trackLastWriteTimes)
@@ -506,21 +517,34 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
                 IReadOnlyList<FavoriteMetadataChange> phase1FavoriteChanges = [];
                 if (existingTracksByPath.Count == 0 && persistedTracks.Count > 0)
                 {
-                    var cachedTracksInFolder = persistedTracks
-                        .Where(t => !string.IsNullOrWhiteSpace(t.FilePath) && IsPathUnderFolder(t.FilePath, rootFolder))
-                        .ToList();
-
-                    if (cachedTracksInFolder.Count > 0)
+                    var phase1Tracks = new List<Track>();
+                    var seenPhase1Paths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                    foreach (var persistedTrack in persistedTracks)
                     {
+                        if (!string.IsNullOrWhiteSpace(persistedTrack.FilePath) &&
+                            IsPathUnderFolder(persistedTrack.FilePath, rootFolder) &&
+                            seenPhase1Paths.Add(persistedTrack.FilePath))
+                        {
+                            phase1Tracks.Add(persistedTrack);
+                        }
+                    }
+
+                    if (phase1Tracks.Count > 0)
+                    {
+                        // 重いアルバムグループ解決はバックグラウンドスレッドで事前計算しておく
+                        var phase1ResolvedIdentities = AlbumGroupingResolver.Resolve(phase1Tracks, persistedAlbumIdsByKey);
+
                         RunOnUiThread(() =>
                         {
                             if (token.IsCancellationRequested) return;
 
-                            foreach (var cachedTrack in cachedTracksInFolder)
+                            var tracksToAdd = new List<Track>(phase1Tracks.Count);
+                            foreach (var cachedTrack in phase1Tracks)
                             {
                                 if (existingTracksByPath.TryAdd(cachedTrack.FilePath, cachedTrack))
                                 {
-                                    Tracks.Add(cachedTrack);
+                                    tracksToAdd.Add(cachedTrack);
+                                    currentTracksSnapshot.Add(cachedTrack);
                                     if (cachedTrack.FileLastWriteTimeUtc.HasValue)
                                     {
                                         DateTime utc = cachedTrack.FileLastWriteTimeUtc.Value.ToUniversalTime();
@@ -536,7 +560,18 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
                                 }
                             }
 
-                            SyncAlbumsFromTracks(persistedAlbumIdsByKey);
+                            if (tracksToAdd.Count > 0)
+                            {
+                                _tracks.AddRange(tracksToAdd);
+                            }
+
+                            SyncAlbumsFromTracks(persistedAlbumIdsByKey, phase1ResolvedIdentities);
+                            existingAlbumIdsSnapshot.Clear();
+                            foreach (var album in _albums)
+                            {
+                                existingAlbumIdsSnapshot.TryAdd(AlbumGroupingResolver.CreateGroupKey(album.Title, album.Artist), album.Id);
+                            }
+
                             (_, phase1FavoriteChanges) = ReconcileFavoritesCore(Tracks.ToList(), null, token);
                             restoredFromCache = true;
                             if (ReferenceEquals(_loadCts, currentCts))
@@ -718,19 +753,59 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
                 IReadOnlyList<FavoriteMetadataChange> changes = phase1FavoriteChanges;
                 List<Track> tracksSnapshot = [];
 
+                // メタデータ更新がない場合は、最終トラック構成のアルバムグループ解決をバックグラウンド側で事前計算する
+                IReadOnlyDictionary<TrackId, ResolvedAlbumIdentity>? phase2PreResolvedIdentities = null;
+                if (modifiedPaths.Count == 0 && (removedTracks.Count > 0 || addedTracks.Count > 0 || (currentTracksSnapshot.Count > 0 && existingAlbumIdsSnapshot.Count == 0)))
+                {
+                    var removedSet = removedTracks.Count > 0 ? new HashSet<Track>(removedTracks) : null;
+                    var projectedTracks = new List<Track>(currentTracksSnapshot.Count - removedTracks.Count + addedTracks.Count);
+                    foreach (var track in currentTracksSnapshot)
+                    {
+                        if (removedSet == null || !removedSet.Contains(track))
+                        {
+                            projectedTracks.Add(track);
+                        }
+                    }
+
+                    projectedTracks.AddRange(addedTracks);
+
+                    var mergedAlbumIdsByKey = new Dictionary<(string NormalizedAlbum, string NormalizedArtist), AlbumId>(existingAlbumIdsSnapshot);
+                    foreach (var kvp in persistedAlbumIdsByKey)
+                    {
+                        mergedAlbumIdsByKey.TryAdd(kvp.Key, kvp.Value);
+                    }
+
+                    phase2PreResolvedIdentities = AlbumGroupingResolver.Resolve(projectedTracks, mergedAlbumIdsByKey);
+                }
+
                 RunOnUiThread(() =>
                 {
                     if (token.IsCancellationRequested) return;
 
-                    // 1. 削除されたトラックを除去
-                    foreach (var removed in removedTracks)
+                    // 1. 削除・新規追加トラックの反映を単一通知へ統合（DeferNotifications）
+                    if (removedTracks.Count > 0 || addedTracks.Count > 0)
                     {
-                        Tracks.Remove(removed);
-                        if (ReferenceEquals(SelectedTrack, removed))
+                        using (_tracks.DeferNotifications())
                         {
-                            SelectedTrack = null;
+                            foreach (var removed in removedTracks)
+                            {
+                                _tracks.Remove(removed);
+                                if (ReferenceEquals(SelectedTrack, removed))
+                                {
+                                    SelectedTrack = null;
+                                }
+                            }
+
+                            if (addedTracks.Count > 0)
+                            {
+                                _tracks.AddRange(addedTracks);
+                            }
                         }
-                        TrackRemoved?.Invoke(removed);
+
+                        foreach (var removed in removedTracks)
+                        {
+                            TrackRemoved?.Invoke(removed);
+                        }
                     }
 
                     // 2. 更新された既存トラックのメタデータをインプレース反映（インスタンス参照を維持）
@@ -763,13 +838,7 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
                         }
                     }
 
-                    // 3. 新規追加されたトラックを登録
-                    foreach (var added in addedTracks)
-                    {
-                        Tracks.Add(added);
-                    }
-
-                    // 4. ファイル更新日時・サイズキャッシュを同期
+                    // 3. ファイル更新日時・サイズキャッシュを同期
                     foreach (var removed in removedTracks)
                     {
                         _trackLastWriteTimes.Remove(removed.FilePath);
@@ -798,11 +867,11 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
                         }
                     }
 
-                    // 5. アルバムコレクションを差分同期（既存Albumインスタンスを維持しつつ追加・削除・空アルバム除去）
+                    // 4. アルバムコレクションを事前ソート済みの一括反映で差分同期
                     bool hasTrackDiff = removedTracks.Count > 0 || addedTracks.Count > 0 || updatedCount > 0 || (Tracks.Count > 0 && Albums.Count == 0);
                     if (hasTrackDiff)
                     {
-                        SyncAlbumsFromTracks(persistedAlbumIdsByKey);
+                        SyncAlbumsFromTracks(persistedAlbumIdsByKey, phase2PreResolvedIdentities);
                     }
 
                     // 6. お気に入り状態の再照合（フォルダ移動・パス変更時もメタデータ一致でパスを自動更新）
@@ -997,37 +1066,54 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
     }
 
     private void SyncAlbumsFromTracks(
-        IReadOnlyDictionary<(string NormalizedAlbum, string NormalizedArtist), AlbumId>? persistedAlbumIdsByKey = null)
+        IReadOnlyDictionary<(string NormalizedAlbum, string NormalizedArtist), AlbumId>? persistedAlbumIdsByKey = null,
+        IReadOnlyDictionary<TrackId, ResolvedAlbumIdentity>? preResolvedIdentities = null)
     {
-        var existingAlbumIdsByKey = new Dictionary<(string NormalizedAlbum, string NormalizedArtist), AlbumId>(Albums.Count);
-        foreach (var album in Albums)
+        IReadOnlyDictionary<TrackId, ResolvedAlbumIdentity> resolvedIdentities;
+        if (CanApplyPreResolvedIdentities(_tracks, preResolvedIdentities))
         {
-            existingAlbumIdsByKey.TryAdd(AlbumGroupingResolver.CreateGroupKey(album.Title, album.Artist), album.Id);
-        }
-
-        if (persistedAlbumIdsByKey != null)
-        {
-            foreach (var kvp in persistedAlbumIdsByKey)
+            resolvedIdentities = preResolvedIdentities!;
+            foreach (var track in _tracks)
             {
-                existingAlbumIdsByKey.TryAdd(kvp.Key, kvp.Value);
+                if (track != null && resolvedIdentities.TryGetValue(track.Id, out var identity))
+                {
+                    track.AlbumId = identity.AlbumId;
+                }
             }
         }
+        else
+        {
+            var existingAlbumIdsByKey = new Dictionary<(string NormalizedAlbum, string NormalizedArtist), AlbumId>(_albums.Count);
+            foreach (var album in _albums)
+            {
+                existingAlbumIdsByKey.TryAdd(AlbumGroupingResolver.CreateGroupKey(album.Title, album.Artist), album.Id);
+            }
 
-        var resolvedIdentities = AlbumGroupingResolver.ResolveAndApply(Tracks, existingAlbumIdsByKey);
-        var grouped = Tracks
+            if (persistedAlbumIdsByKey != null)
+            {
+                foreach (var kvp in persistedAlbumIdsByKey)
+                {
+                    existingAlbumIdsByKey.TryAdd(kvp.Key, kvp.Value);
+                }
+            }
+
+            resolvedIdentities = AlbumGroupingResolver.ResolveAndApply(_tracks, existingAlbumIdsByKey);
+        }
+
+        var grouped = _tracks
             .GroupBy(t => t.AlbumId)
             .ToList();
 
-        var existingAlbumsById = new Dictionary<AlbumId, Album>(Albums.Count);
-        foreach (var album in Albums)
+        var existingAlbumsById = new Dictionary<AlbumId, Album>(_albums.Count);
+        foreach (var album in _albums)
         {
             existingAlbumsById.TryAdd(album.Id, album);
         }
 
         var activeAlbumIds = new HashSet<AlbumId>(grouped.Select(g => g.Key));
 
-        // 収録曲がゼロになったアルバムを除去
-        var albumsToRemove = Albums.Where(a => !activeAlbumIds.Contains(a.Id)).ToList();
+        // 収録曲がゼロになったアルバムを特定し、展開・選択状態を解除
+        var albumsToRemove = _albums.Where(a => !activeAlbumIds.Contains(a.Id)).ToList();
         foreach (var emptyAlbum in albumsToRemove)
         {
             if (ReferenceEquals(ExpandedAlbum, emptyAlbum))
@@ -1038,11 +1124,10 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
             {
                 SelectedAlbum = null;
             }
-            Albums.Remove(emptyAlbum);
-            AlbumRemoved?.Invoke(emptyAlbum);
         }
 
-        // 既存アルバムの更新および新規アルバムの追加
+        // 既存アルバムの更新および新規アルバムの構築をローカルリスト上で完了させる
+        var nextAlbums = new List<Album>(grouped.Count);
         foreach (var group in grouped)
         {
             var orderedTracks = group
@@ -1069,10 +1154,11 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
                 {
                     existingAlbum.Tracks = orderedTracks;
                 }
+                nextAlbums.Add(existingAlbum);
             }
             else
             {
-                Albums.Add(new Album(
+                nextAlbums.Add(new Album(
                     name: albumTitle,
                     artist: representativeArtist,
                     year: albumYear,
@@ -1081,7 +1167,37 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
             }
         }
 
-        SortAlbumsIfOrderChanged();
+        // 現在のソート条件で事前に並べ替えた上で、差分・順序変更がある場合のみ 1 回の Reset で一括反映する
+        var sortedAlbums = GetSortedAlbumList(nextAlbums);
+        if (!AreAlbumListsIdentical(_albums, sortedAlbums))
+        {
+            _albums.ReplaceAll(sortedAlbums);
+        }
+
+        foreach (var emptyAlbum in albumsToRemove)
+        {
+            AlbumRemoved?.Invoke(emptyAlbum);
+        }
+    }
+
+    private static bool CanApplyPreResolvedIdentities(
+        BulkObservableCollection<Track> tracks,
+        IReadOnlyDictionary<TrackId, ResolvedAlbumIdentity>? preResolvedIdentities)
+    {
+        if (preResolvedIdentities == null || preResolvedIdentities.Count != tracks.Count)
+        {
+            return false;
+        }
+
+        foreach (var track in tracks)
+        {
+            if (track != null && !preResolvedIdentities.ContainsKey(track.Id))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private static bool AreTrackListsIdentical(List<Track> current, List<Track> target)
@@ -1102,34 +1218,22 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
         return true;
     }
 
-    private void SortAlbumsIfOrderChanged()
+    private static bool AreAlbumListsIdentical(BulkObservableCollection<Album> current, List<Album> target)
     {
-        if (Albums.Count <= 1)
+        if (current.Count != target.Count)
         {
-            return;
+            return false;
         }
 
-        var sorted = GetSortedAlbumList(Albums);
-        bool orderChanged = false;
-        for (int i = 0; i < Albums.Count; i++)
+        for (int i = 0; i < current.Count; i++)
         {
-            if (!ReferenceEquals(Albums[i], sorted[i]))
+            if (!ReferenceEquals(current[i], target[i]))
             {
-                orderChanged = true;
-                break;
+                return false;
             }
         }
 
-        if (!orderChanged)
-        {
-            return;
-        }
-
-        Albums.Clear();
-        foreach (var album in sorted)
-        {
-            Albums.Add(album);
-        }
+        return true;
     }
 
     private List<Album> GetSortedAlbumList(IEnumerable<Album> source)
@@ -1160,14 +1264,12 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
     public void SortLibrary()
     {
         CloseExpandedAlbum();
-        if (!Albums.Any()) return;
+        if (_albums.Count == 0) return;
 
-        var sorted = GetSortedAlbumList(Albums);
-
-        Albums.Clear();
-        foreach (var album in sorted)
+        var sorted = GetSortedAlbumList(_albums);
+        if (!AreAlbumListsIdentical(_albums, sorted))
         {
-            Albums.Add(album);
+            _albums.ReplaceAll(sorted);
         }
     }
 
@@ -1293,11 +1395,14 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
             if (result == MessageBoxResult.Yes)
             {
                 var tracksToRemove = album.Tracks.ToList();
-                Albums.Remove(album);
+                _albums.Remove(album);
 
-                foreach (var track in tracksToRemove)
+                using (_tracks.DeferNotifications())
                 {
-                    Tracks.Remove(track);
+                    foreach (var track in tracksToRemove)
+                    {
+                        _tracks.Remove(track);
+                    }
                 }
 
                 RemoveFavoriteEntries(tracksToRemove);
@@ -1623,11 +1728,7 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
         var results = await _libraryService.SearchTracksAsync(keyword);
         RunOnUiThread(() =>
         {
-            Tracks.Clear();
-            foreach (var t in results)
-            {
-                Tracks.Add(t);
-            }
+            _tracks.ReplaceAll(results);
         });
     }
 
