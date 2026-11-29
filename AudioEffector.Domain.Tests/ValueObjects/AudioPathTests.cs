@@ -79,6 +79,10 @@ public class AudioPathTests
     [InlineData(@"C:\Music\test.ogg")]
     [InlineData(@"C:\Music\test.alac")]
     [InlineData(@"C:\Music\test.aiff")]
+    [InlineData(@"C:\Music\test.dsf")]
+    [InlineData(@"C:\Music\test.DSF")]
+    [InlineData(@"C:\Music\test.dff")]
+    [InlineData(@"C:\Music\test.DFF")]
     public void IsSupportedAudioFormat_対応拡張子_Trueを返すこと(string filePath)
     {
         // Arrange
