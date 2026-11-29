@@ -18,6 +18,7 @@ using AudioEffector.Presentation.Converters;
 using AudioEffector.Presentation.ViewModels;
 using AudioEffector.Presentation.Views;
 using AudioEffector.Tests.Presentation.Diagnostics;
+using AudioEffector.Tests.Presentation.Helpers;
 using Moq;
 using Xunit;
 using Track = AudioEffector.Domain.Entities.Track;
@@ -51,81 +52,10 @@ public sealed class LyricsViewTests
         }
     }
 
-    private static void RunInStaThread(Action action)
-    {
-        Exception? threadEx = null;
-        var thread = new Thread(() =>
-        {
-            try
-            {
-                SynchronizationContext.SetSynchronizationContext(
-                    new System.Windows.Threading.DispatcherSynchronizationContext(
-                        System.Windows.Threading.Dispatcher.CurrentDispatcher));
-
-                if (System.Windows.Application.Current == null)
-                {
-                    _ = new System.Windows.Application
-                    {
-                        ShutdownMode = ShutdownMode.OnExplicitShutdown
-                    };
-                }
-
-                action();
-            }
-            catch (Exception ex)
-            {
-                threadEx = ex;
-            }
-            finally
-            {
-                System.Windows.Threading.Dispatcher.CurrentDispatcher.InvokeShutdown();
-            }
-        });
-
-        thread.SetApartmentState(ApartmentState.STA);
-        thread.Start();
-        thread.Join();
-
-        if (threadEx != null)
-        {
-            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(threadEx).Throw();
-        }
-    }
-
-    private static void EnsureApplicationResources()
-    {
-        var appResources = System.Windows.Application.Current?.Resources;
-        if (appResources == null)
-        {
-            return;
-        }
-
-        if (!appResources.Contains("BoolToVis"))
-        {
-            appResources["BoolToVis"] = new BoolToVisConverter();
-        }
-
-        if (!appResources.Contains("InvertBool"))
-        {
-            appResources["InvertBool"] = new InvertBoolConverter();
-        }
-
-        if (!appResources.Contains("NullToVis"))
-        {
-            appResources["NullToVis"] = new NullToVisConverter();
-        }
-    }
-
     private static void AttachThemeResources(ResourceDictionary target, string themeFileName)
     {
-        target.MergedDictionaries.Add(new ResourceDictionary
-        {
-            Source = new Uri($"pack://application:,,,/AudioEffector;component/Presentation/Themes/{themeFileName}")
-        });
-        target.MergedDictionaries.Add(new ResourceDictionary
-        {
-            Source = new Uri("pack://application:,,,/AudioEffector;component/Presentation/Themes/ScrollBarResources.xaml")
-        });
+        target.MergedDictionaries.Add(WpfStaTestHelper.CreateThemeDictionary(themeFileName));
+        target.MergedDictionaries.Add(WpfStaTestHelper.CreateThemeDictionary("Presentation/Themes/ScrollBarResources.xaml"));
         target["BoolToVis"] = new BoolToVisConverter();
         target["InvertBool"] = new InvertBoolConverter();
         target["NullToVis"] = new NullToVisConverter();
@@ -264,7 +194,7 @@ public sealed class LyricsViewTests
     [InlineData("LightTheme.xaml")]
     public void LyricsView_ダークライト両テーマ描画時_全状態でバインディングエラー0件かつ高負荷エフェクト未使用であること(string themeFileName)
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             var trackSynced = CreateSampleTrack(@"C:\Music\synced.flac");
@@ -278,7 +208,7 @@ public sealed class LyricsViewTests
             using var vm = new LyricsViewModel(audioMock.Object, eventBus, appService, new ImmediateDispatcherStub());
 
             using var listener = new BindingErrorTraceListener();
-            EnsureApplicationResources();
+            using var converterResources = WpfStaTestHelper.EnsureAppConverterResources();
 
             var sut = new LyricsView
             {
@@ -337,10 +267,10 @@ public sealed class LyricsViewTests
     [Fact]
     public void LyricsListBox_初期化時_UI仮想化4属性が設定され親ScrollViewerに内包されていないこと()
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
-            EnsureApplicationResources();
+            using var converterResources = WpfStaTestHelper.EnsureAppConverterResources();
             var sut = new LyricsView();
             AttachThemeResources(sut.Resources, "DarkTheme.xaml");
 
@@ -379,7 +309,7 @@ public sealed class LyricsViewTests
     [Fact]
     public void LyricRow_クリックシーク実行後_SelectedItemが解除され間奏空行ではシークされないこと()
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             var track = CreateSampleTrack(@"C:\Music\click_seek.flac");
@@ -392,7 +322,7 @@ public sealed class LyricsViewTests
 
             audioMock.Raise(a => a.TrackChanged += null, track);
 
-            EnsureApplicationResources();
+            using var converterResources = WpfStaTestHelper.EnsureAppConverterResources();
             var sut = new LyricsView { DataContext = vm };
             AttachThemeResources(sut.Resources, "DarkTheme.xaml");
 
@@ -451,7 +381,7 @@ public sealed class LyricsViewTests
         double hostWidth,
         double hostHeight)
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             var track = CreateSampleTrack(@"C:\Music\thirty_lines.flac");
@@ -464,7 +394,7 @@ public sealed class LyricsViewTests
             var appService = new LyricsApplicationService(provider, eventBus);
             using var vm = new LyricsViewModel(audioMock.Object, eventBus, appService, new ImmediateDispatcherStub());
 
-            EnsureApplicationResources();
+            using var converterResources = WpfStaTestHelper.EnsureAppConverterResources();
             var sut = new LyricsView
             {
                 DataContext = vm,
@@ -512,7 +442,7 @@ public sealed class LyricsViewTests
     [Fact]
     public void LyricsView_手動スクロール一時停止およびLRC生成フック接続直後_対応ボタンのIsEnabledが即時Trueになること()
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             var track = CreateSampleTrack(@"C:\Music\canexecute_check.flac");
@@ -524,7 +454,7 @@ public sealed class LyricsViewTests
             var appService = new LyricsApplicationService(provider, eventBus);
             using var vm = new LyricsViewModel(audioMock.Object, eventBus, appService, new ImmediateDispatcherStub());
 
-            EnsureApplicationResources();
+            using var converterResources = WpfStaTestHelper.EnsureAppConverterResources();
             var sut = new LyricsView { DataContext = vm };
             AttachThemeResources(sut.Resources, "DarkTheme.xaml");
 
@@ -565,7 +495,7 @@ public sealed class LyricsViewTests
     [InlineData("LightTheme.xaml")]
     public void LyricsView_非同期歌詞およびローディングおよびエラー状態_ダークライト両テーマでバインディングエラーが0件であること(string themeFileName)
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             var trackUnsynced = CreateSampleTrack(@"C:\Music\plain_view.flac");
@@ -594,7 +524,7 @@ public sealed class LyricsViewTests
             using var vm = new LyricsViewModel(audioMock.Object, eventBus, appService, new ImmediateDispatcherStub());
 
             using var listener = new BindingErrorTraceListener();
-            EnsureApplicationResources();
+            using var converterResources = WpfStaTestHelper.EnsureAppConverterResources();
 
             var sut = new LyricsView { DataContext = vm };
             AttachThemeResources(sut.Resources, themeFileName);
