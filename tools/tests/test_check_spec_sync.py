@@ -4,7 +4,10 @@
 
 from __future__ import annotations
 
+import json
+import subprocess
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -339,6 +342,215 @@ class SpecMapRegressionTests(unittest.TestCase):
                 self.assertNotIn("設計/機能仕様/機器転送.md", primary_specs)
                 self.assertIn("設計/画面設計/機器転送/機器転送UI仕様書.md", related_specs)
                 self.assertIn("設計/機能仕様/機器転送.md", related_specs)
+
+    def test_実リポジトリの設計およびagents配下にMarkdown相対リンク切れが0件であること(self) -> None:
+        # Arrange & Act
+        broken = check_spec_sync.validate_markdown_links()
+
+        # Assert
+        self.assertEqual(broken, [], f"Markdown 相対リンク切れが検出されました: {broken}")
+
+
+class MarkdownLinkValidationTests(unittest.TestCase):
+    """Markdown 相対リンク切れ検証ロジックおよび CLI オプションの単体テスト。"""
+
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory(prefix="ae_spec_links_")
+        self.root = Path(self._tmp.name)
+
+    def tearDown(self) -> None:
+        self._tmp.cleanup()
+
+    def _write(self, rel_path: str, content: str) -> Path:
+        path = self.root / rel_path
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(content, encoding="utf-8")
+        return path
+
+    def test_正常な相対リンクとアンカーやタイトル付きリンクが誤検知されないこと(self) -> None:
+        # Arrange
+        self._write("設計/概要.md", "# 概要\n")
+        self._write("設計/詳細設計/共通.md", "# 共通\n")
+        self._write("設計/詳細設計/日本語ファイル.md", "# 日本語\n")
+        self._write("設計/詳細設計/assets/img.png", "dummy")
+        self._write(
+            "設計/詳細設計/速度改善/路線A.md",
+            "\n".join([
+                "# 路線 A",
+                "- [同階層](./路線A.md)",
+                "- [親階層](../共通.md)",
+                "- [2階層上](../../概要.md)",
+                "- [アンカー付き](../共通.md#セクション1)",
+                '- [タイトル付き](../共通.md "共通仕様")',
+                "- [ディレクトリ参照](../assets/)",
+                "- ![画像](../assets/img.png)",
+                "- [`コード付き`](../共通.md)",
+                "- [URLエンコード](../%E6%97%A5%E6%9C%AC%E8%AA%9E%E3%83%95%E3%82%A1%E3%82%A4%E3%83%AB.md)",
+            ]) + "\n",
+        )
+
+        # Act
+        broken = check_spec_sync.validate_markdown_links(repo_root=self.root)
+
+        # Assert
+        self.assertEqual(broken, [])
+
+    def test_外部URLとアンカーのみとコードブロックおよびプレースホルダーが除外されること(self) -> None:
+        # Arrange
+        self._write(
+            ".agents/skills/sample/SKILL.md",
+            "\n".join([
+                "# Sample Skill",
+                "- [HTTP](http://example.com/missing.md)",
+                "- [HTTPS](https://example.com/missing.md)",
+                "- [Mail](mailto:test@example.com)",
+                "- [File](file:///C:/nonexistent/file.md)",
+                "- [Anchor](#overview)",
+                "- [Placeholder1](../機能仕様/<機能名>.md)",
+                "- [Placeholder2](<画面名>)",
+                "- [Placeholder3](../issues/<Issue番号>.md)",
+                "- インラインコード `[壊れ1](../missing_inline1.md)` と ``[壊れ2](../missing_inline2.md)``",
+                "```markdown",
+                "[フェンス内1](../missing_fence1.md)",
+                "```",
+                "````markdown",
+                "```",
+                "[ネストフェンス内](../missing_nested_fence.md)",
+                "```",
+                "````",
+                "~~~",
+                "[チルダフェンス内](../missing_tilde.md)",
+                "~~~",
+            ]) + "\n",
+        )
+
+        # Act
+        broken = check_spec_sync.validate_markdown_links(repo_root=self.root)
+
+        # Assert
+        self.assertEqual(broken, [])
+
+    def test_リンク切れのファイルパスと行番号とリンク先が正確に検知されること(self) -> None:
+        # Arrange
+        self._write("設計/既存.md", "# 既存\n")
+        self._write(
+            "設計/詳細設計/壊れテスト.md",
+            "\n".join([
+                "# テスト",
+                "[正常](../既存.md)",
+                "[壊れ1](../存在しない.md)",
+                "[壊れ2](../存在しない2.md#section)",
+                "![壊れ画像](./missing.png)",
+            ]) + "\n",
+        )
+
+        # Act
+        broken = check_spec_sync.validate_markdown_links(repo_root=self.root)
+
+        # Assert
+        self.assertEqual(len(broken), 3)
+        self.assertEqual(broken[0]["source_file"], "設計/詳細設計/壊れテスト.md")
+        self.assertEqual(broken[0]["line"], 3)
+        self.assertEqual(broken[0]["target"], "../存在しない.md")
+        self.assertEqual(broken[0]["resolved_path"], "設計/存在しない.md")
+
+        self.assertEqual(broken[1]["source_file"], "設計/詳細設計/壊れテスト.md")
+        self.assertEqual(broken[1]["line"], 4)
+        self.assertEqual(broken[1]["target"], "../存在しない2.md#section")
+        self.assertEqual(broken[1]["resolved_path"], "設計/存在しない2.md")
+
+        self.assertEqual(broken[2]["source_file"], "設計/詳細設計/壊れテスト.md")
+        self.assertEqual(broken[2]["line"], 5)
+        self.assertEqual(broken[2]["target"], "./missing.png")
+        self.assertEqual(broken[2]["resolved_path"], "設計/詳細設計/missing.png")
+
+    def test_CLIのvalidateとcheck_linksオプションが正常時exit0およびリンク切れ時exit1とJSON出力を返すこと(self) -> None:
+        # Arrange
+        self._write("設計/既存.md", "# 既存\n")
+        self._write(
+            "設計/spec_map.json",
+            json.dumps(
+                {
+                    "mappings": [
+                        {
+                            "id": "sample",
+                            "code_patterns": ["src/**"],
+                            "primary_specs": ["設計/既存.md"],
+                            "related_specs": [],
+                        }
+                    ]
+                },
+                ensure_ascii=False,
+            ),
+        )
+        self._write(".agents/rules/sample.md", "[OK](../../設計/既存.md)\n")
+        script_path = TOOLS_DIR / "check_spec_sync.py"
+
+        # Act (正常ケース)
+        res_ok_val = subprocess.run(
+            [sys.executable, "-B", str(script_path), "--repo-root", str(self.root), "--validate", "--json"],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            check=False,
+        )
+        res_ok_links = subprocess.run(
+            [sys.executable, "-B", str(script_path), "--repo-root", str(self.root), "--check-links", "--json"],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            check=False,
+        )
+
+        # Assert (正常ケース)
+        self.assertEqual(res_ok_val.returncode, 0, msg=res_ok_val.stdout + res_ok_val.stderr)
+        ok_val_json = json.loads(res_ok_val.stdout)
+        self.assertTrue(ok_val_json["valid"])
+        self.assertEqual(ok_val_json["missing_specs"], [])
+        self.assertEqual(ok_val_json["broken_link_count"], 0)
+        self.assertEqual(ok_val_json["broken_links"], [])
+
+        self.assertEqual(res_ok_links.returncode, 0, msg=res_ok_links.stdout + res_ok_links.stderr)
+        ok_links_json = json.loads(res_ok_links.stdout)
+        self.assertTrue(ok_links_json["valid"])
+        self.assertEqual(ok_links_json["broken_link_count"], 0)
+
+        # Arrange (リンク切れ追加)
+        self._write("設計/壊れ.md", "# タイトル\n[壊れ](./不存在.md)\n")
+
+        # Act (異常ケース)
+        res_ng_val = subprocess.run(
+            [sys.executable, "-B", str(script_path), "--repo-root", str(self.root), "--validate", "--json"],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            check=False,
+        )
+        res_ng_links = subprocess.run(
+            [sys.executable, "-B", str(script_path), "--repo-root", str(self.root), "--check-links", "--json"],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            check=False,
+        )
+
+        # Assert (異常ケース)
+        self.assertEqual(res_ng_val.returncode, 1, msg=res_ng_val.stdout + res_ng_val.stderr)
+        ng_val_json = json.loads(res_ng_val.stdout)
+        self.assertFalse(ng_val_json["valid"])
+        self.assertEqual(ng_val_json["missing_specs"], [])
+        self.assertEqual(ng_val_json["broken_link_count"], 1)
+        self.assertEqual(ng_val_json["broken_links"][0]["source_file"], "設計/壊れ.md")
+        self.assertEqual(ng_val_json["broken_links"][0]["line"], 2)
+        self.assertEqual(ng_val_json["broken_links"][0]["target"], "./不存在.md")
+
+        self.assertEqual(res_ng_links.returncode, 1, msg=res_ng_links.stdout + res_ng_links.stderr)
+        ng_links_json = json.loads(res_ng_links.stdout)
+        self.assertFalse(ng_links_json["valid"])
+        self.assertEqual(ng_links_json["broken_link_count"], 1)
+        self.assertEqual(ng_links_json["broken_links"][0]["source_file"], "設計/壊れ.md")
+        self.assertEqual(ng_links_json["broken_links"][0]["line"], 2)
+        self.assertEqual(ng_links_json["broken_links"][0]["target"], "./不存在.md")
 
 
 if __name__ == "__main__":
