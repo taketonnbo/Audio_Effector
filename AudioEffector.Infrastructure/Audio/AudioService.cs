@@ -827,6 +827,20 @@ public class AudioService : IAudioService
                     return false;
                 }
 
+                // デバイス初期化および DoP→PCM フォールバック再構築（ファイル I/O・Prime 含む）は _lock 外で実行する
+                AudioOutputCreationResult outputResult = InitializeOutputForPreparedPipeline(
+                    prepared,
+                    targetBufferSizeMs,
+                    trackToPlay.FilePath,
+                    thisPlaybackId,
+                    targetSampleRate,
+                    () => IsCurrentPlaybackInvalidatedOrCancelled(thisPlaybackId, cancellationToken),
+                    cancellationToken,
+                    out PreparedPlaybackPipeline activePrepared);
+                prepared = activePrepared;
+                preparedOutputDevice = outputResult.OutputDevice;
+                preparedOutputDevice.PlaybackStopped += OnPlaybackStopped;
+
                 lock (_lock)
                 {
                     if (_currentPlaybackId != thisPlaybackId || cancellationToken.IsCancellationRequested)
@@ -834,27 +848,9 @@ public class AudioService : IAudioService
                         return false;
                     }
 
-                    if (prepared.VolumeProvider != null)
+                    if (activePrepared.VolumeProvider != null)
                     {
-                        prepared.VolumeProvider.Volume = _volume;
-                    }
-
-                    AudioOutputCreationResult outputResult = InitializeOutputForPreparedPipeline(
-                        prepared,
-                        targetBufferSizeMs,
-                        trackToPlay.FilePath,
-                        thisPlaybackId,
-                        targetSampleRate,
-                        () => IsCurrentPlaybackInvalidatedOrCancelled(thisPlaybackId, cancellationToken),
-                        cancellationToken,
-                        out PreparedPlaybackPipeline activePrepared);
-                    prepared = activePrepared;
-                    preparedOutputDevice = outputResult.OutputDevice;
-                    preparedOutputDevice.PlaybackStopped += OnPlaybackStopped;
-
-                    if (_currentPlaybackId != thisPlaybackId || cancellationToken.IsCancellationRequested)
-                    {
-                        return false;
+                        activePrepared.VolumeProvider.Volume = _volume;
                     }
 
                     StopInternal();
@@ -964,6 +960,20 @@ public class AudioService : IAudioService
                     return false;
                 }
 
+                // デバイス初期化および DoP→PCM フォールバック再構築（ファイル I/O・Prime 含む）は _lock 外で実行する
+                AudioOutputCreationResult outputResult = InitializeOutputForPreparedPipeline(
+                    prepared,
+                    targetBufferSizeMs,
+                    trackToPlay.FilePath,
+                    thisPlaybackId,
+                    targetSampleRate,
+                    () => IsPlaybackSupersededOrCancelled(thisPlaybackId, cancellationToken),
+                    cancellationToken,
+                    out PreparedPlaybackPipeline activePrepared);
+                prepared = activePrepared;
+                preparedOutputDevice = outputResult.OutputDevice;
+                preparedOutputDevice.PlaybackStopped += OnPlaybackStopped;
+
                 lock (_lock)
                 {
                     if (_pendingPlaybackRequestId != thisPlaybackId || cancellationToken.IsCancellationRequested)
@@ -972,27 +982,9 @@ public class AudioService : IAudioService
                     }
 
                     // 準備中に変更された最新の音量を切り替え確定ロック内で反映する
-                    if (prepared.VolumeProvider != null)
+                    if (activePrepared.VolumeProvider != null)
                     {
-                        prepared.VolumeProvider.Volume = _volume;
-                    }
-
-                    AudioOutputCreationResult outputResult = InitializeOutputForPreparedPipeline(
-                        prepared,
-                        targetBufferSizeMs,
-                        trackToPlay.FilePath,
-                        thisPlaybackId,
-                        targetSampleRate,
-                        () => IsPlaybackSupersededOrCancelled(thisPlaybackId, cancellationToken),
-                        cancellationToken,
-                        out PreparedPlaybackPipeline activePrepared);
-                    prepared = activePrepared;
-                    preparedOutputDevice = outputResult.OutputDevice;
-                    preparedOutputDevice.PlaybackStopped += OnPlaybackStopped;
-
-                    if (_pendingPlaybackRequestId != thisPlaybackId || cancellationToken.IsCancellationRequested)
-                    {
-                        return false;
+                        activePrepared.VolumeProvider.Volume = _volume;
                     }
 
                     // 既存再生を停止して新規デバイスへ切り替え、再生開始が成功した場合のみ現在曲・キュー・再生IDを確定する
@@ -1381,14 +1373,15 @@ public class AudioService : IAudioService
                 dopOutput = _outputFactory.CreateAndInitWaveProviderOutputDevice(
                     initialPrepared.DoPProvider,
                     targetBufferSizeMs,
-                    AudioOutputMode.WasapiExclusive);
+                    AudioOutputMode.WasapiExclusive,
+                    allowFallback: false);
 
                 if (dopOutput.Backend == AudioOutputBackend.WasapiExclusiveEventSync)
                 {
                     return dopOutput;
                 }
 
-                // 排他モードが確保できず共有/WaveOut へ落ちた場合は DoP 破壊防止のため PCM 変換へフォールバック
+                // 排他モード以外が返却された場合は DoP 破壊防止のため破棄して PCM 変換へフォールバック
                 Logger.Warn("DoP 出力には WASAPI 排他モードが必要なため、リアルタイム PCM 変換へフォールバックします。");
                 dopOutput.OutputDevice.Dispose();
             }
@@ -1398,7 +1391,7 @@ public class AudioService : IAudioService
                 dopOutput?.OutputDevice.Dispose();
             }
 
-            // DoP リソースを破棄し PCM 変換パイプラインへ切替
+            // DoP リソースを破棄し PCM 変換パイプラインへ切替（失敗時のリソースリークを防止）
             initialPrepared.DoPProvider.Dispose();
             var fallbackPipeline = TryPreparePlaybackPipeline(
                 filePath,
@@ -1408,16 +1401,20 @@ public class AudioService : IAudioService
                 cancellationToken,
                 allowDoP: false) ?? throw new InvalidOperationException("DoP フォールバック先の PCM パイプライン準備に失敗しました。");
 
-            if (fallbackPipeline.VolumeProvider != null)
+            try
             {
-                fallbackPipeline.VolumeProvider.Volume = _volume;
+                AudioOutputCreationResult fallbackOutput = _outputFactory.CreateAndInitOutputDevice(
+                    fallbackPipeline.EndDetector!,
+                    targetBufferSizeMs,
+                    fallbackPipeline.EffectiveOutputMode);
+                activePrepared = fallbackPipeline;
+                return fallbackOutput;
             }
-
-            activePrepared = fallbackPipeline;
-            return _outputFactory.CreateAndInitOutputDevice(
-                fallbackPipeline.EndDetector!,
-                targetBufferSizeMs,
-                fallbackPipeline.EffectiveOutputMode);
+            catch
+            {
+                DisposePreparedResources(null, fallbackPipeline.ReadAheadBuffer, fallbackPipeline.AudioFile, fallbackPipeline.DoPProvider);
+                throw;
+            }
         }
 
         return _outputFactory.CreateAndInitOutputDevice(
