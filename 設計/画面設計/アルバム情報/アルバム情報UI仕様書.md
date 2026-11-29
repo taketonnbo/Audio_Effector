@@ -126,7 +126,7 @@ AlbumDetailView (Root Grid)
      - **ジャンル**: 収録曲のうち空文字でない `Track.Genre` の最頻値（同数の場合はトラック順で先頭のもの）を採用する。全曲空の場合は項目を省略する。
      - 余分な区切り文字（`•`）が生じないよう、非空項目のみを結合して表示する。
    - **音質／フォーマットバッジ**:
-     - 代表フォーマットバッジ（例: `FLAC`, `WAV`, `MP3` 等、`AudioFormatSummary`）: 収録曲のうち空文字でない `Track.Format` の最頻値（同数の場合はトラック順で先頭のもの）を採用する。該当値がない場合は `Visibility="Collapsed"` とする。
+     - 代表フォーマットバッジ（例: `FLAC`, `WAV`, `MP3`, `DSF`, `DFF` 等、`AudioFormatSummary`）: 収録曲のうち空文字でない `Track.Format` の最頻値（同数の場合はトラック順で先頭のもの）を採用する。該当値がない場合は `Visibility="Collapsed"` とする。DSD 音源（`.dsf` / `.dff`）の埋め込みカバーアート抽出にも対応する（#542）。
      - 音質バッジ（`QualityLabel`）：`IsHiRes == True` のとき `Hi-Res` バッジ（`NeonCyanBrush` 強調）、`IsHiRes == False` かつ `IsLossless == True` のとき `Lossless` バッジを表示。非該当バッジは `Visibility="Collapsed"` とする。
 3. **クイックアクションボタン群（`WrapPanel`）**:
    - **全曲再生 (`▶ 全曲再生`)**: `PrimaryButton` バリアント（`PlayAllCommand`）。
