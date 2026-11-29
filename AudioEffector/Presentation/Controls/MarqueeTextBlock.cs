@@ -14,10 +14,10 @@ public class MarqueeTextBlock : ContentControl
 {
     private readonly Grid _container;
     private readonly TextBlock _staticTextBlock;
-    private readonly Canvas _scrollCanvas;
-    private readonly TextBlock _scrollTextBlock1;
-    private readonly TextBlock _scrollTextBlock2;
-    private readonly TranslateTransform _transform;
+    private Canvas? _scrollCanvas;
+    private TextBlock? _scrollTextBlock1;
+    private TextBlock? _scrollTextBlock2;
+    private TranslateTransform? _transform;
     private DispatcherTimer? _hoverTimer;
 
     #region Dependency Properties
@@ -156,33 +156,11 @@ public class MarqueeTextBlock : ContentControl
         Focusable = false;
         IsTabStop = false;
 
-        _transform = new TranslateTransform();
-
         _staticTextBlock = new TextBlock
         {
             TextTrimming = TextTrimming.CharacterEllipsis,
             VerticalAlignment = VerticalAlignment.Center
         };
-
-        _scrollTextBlock1 = new TextBlock
-        {
-            TextTrimming = TextTrimming.None
-        };
-
-        _scrollTextBlock2 = new TextBlock
-        {
-            TextTrimming = TextTrimming.None
-        };
-
-        _scrollCanvas = new Canvas
-        {
-            HorizontalAlignment = HorizontalAlignment.Left,
-            VerticalAlignment = VerticalAlignment.Stretch,
-            RenderTransform = _transform,
-            Visibility = Visibility.Collapsed
-        };
-        _scrollCanvas.Children.Add(_scrollTextBlock1);
-        _scrollCanvas.Children.Add(_scrollTextBlock2);
 
         _container = new Grid
         {
@@ -190,12 +168,12 @@ public class MarqueeTextBlock : ContentControl
             Background = Brushes.Transparent // マウスイベントを確実に受信するため透明背景
         };
         _container.Children.Add(_staticTextBlock);
-        _container.Children.Add(_scrollCanvas);
 
         Content = _container;
 
         Loaded += MarqueeTextBlock_Loaded;
         Unloaded += MarqueeTextBlock_Unloaded;
+        IsVisibleChanged += MarqueeTextBlock_IsVisibleChanged;
         SizeChanged += MarqueeTextBlock_SizeChanged;
         MouseEnter += MarqueeTextBlock_MouseEnter;
         MouseLeave += MarqueeTextBlock_MouseLeave;
@@ -211,6 +189,15 @@ public class MarqueeTextBlock : ContentControl
     private void MarqueeTextBlock_Unloaded(object sender, RoutedEventArgs e)
     {
         StopMarquee();
+    }
+
+    private void MarqueeTextBlock_IsVisibleChanged(object sender, DependencyPropertyChangedEventArgs e)
+    {
+        if (e.NewValue is false)
+        {
+            StopMarquee();
+            ResetToStaticView();
+        }
     }
 
     private void MarqueeTextBlock_SizeChanged(object sender, SizeChangedEventArgs e)
@@ -255,8 +242,15 @@ public class MarqueeTextBlock : ContentControl
         {
             var text = e.NewValue as string ?? string.Empty;
             control._staticTextBlock.Text = text;
-            control._scrollTextBlock1.Text = text;
-            control._scrollTextBlock2.Text = text;
+            if (control._scrollTextBlock1 != null)
+            {
+                control._scrollTextBlock1.Text = text;
+            }
+
+            if (control._scrollTextBlock2 != null)
+            {
+                control._scrollTextBlock2.Text = text;
+            }
 
             if (control.IsActiveHover())
             {
@@ -288,9 +282,48 @@ public class MarqueeTextBlock : ContentControl
     private void UpdateTextBlockStyle()
     {
         ApplyStyleToTextBlock(_staticTextBlock);
-        ApplyStyleToTextBlock(_scrollTextBlock1);
-        ApplyStyleToTextBlock(_scrollTextBlock2);
+        if (_scrollTextBlock1 != null)
+        {
+            ApplyStyleToTextBlock(_scrollTextBlock1);
+        }
+
+        if (_scrollTextBlock2 != null)
+        {
+            ApplyStyleToTextBlock(_scrollTextBlock2);
+        }
+
         _staticTextBlock.HorizontalAlignment = HorizontalContentAlignment;
+    }
+
+    private void EnsureScrollVisuals()
+    {
+        if (_scrollCanvas != null)
+        {
+            return;
+        }
+
+        var text = Text ?? string.Empty;
+        _transform = new TranslateTransform();
+        _scrollTextBlock1 = new TextBlock
+        {
+            Text = text,
+            TextTrimming = TextTrimming.None
+        };
+        _scrollTextBlock2 = new TextBlock
+        {
+            Text = text,
+            TextTrimming = TextTrimming.None
+        };
+        _scrollCanvas = new Canvas
+        {
+            HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Stretch,
+            RenderTransform = _transform,
+            Visibility = Visibility.Collapsed
+        };
+        _scrollCanvas.Children.Add(_scrollTextBlock1);
+        _scrollCanvas.Children.Add(_scrollTextBlock2);
+        _container.Children.Add(_scrollCanvas);
     }
 
     private void ApplyStyleToTextBlock(TextBlock textBlock)
@@ -398,12 +431,15 @@ public class MarqueeTextBlock : ContentControl
             return;
         }
 
+        // 必要になったタイミングで初めてスクロール用ビジュアルツリーを遅延生成する
+        EnsureScrollVisuals();
+
         // 最新のスタイル（Foreground, FontSize等）を確実に全TextBlockへ適用
         UpdateTextBlockStyle();
 
         // 実際の TextBlock の描画サイズを計測
-        _scrollTextBlock1.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-        _scrollTextBlock2.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        _scrollTextBlock1!.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        _scrollTextBlock2!.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
         var measuredWidth = Math.Max(textWidth, _scrollTextBlock1.DesiredSize.Width);
 
         // 垂直中央揃えのための Y 座標計算（_staticTextBlock の高さを基準にして完全に一致させる）
@@ -423,7 +459,7 @@ public class MarqueeTextBlock : ContentControl
 
         // 静止用テキストは Hidden（非表示にするがレイアウトサイズは維持して親コンテナの縮小・チャタリングを防止）
         _staticTextBlock.Visibility = Visibility.Hidden;
-        _scrollCanvas.Visibility = Visibility.Visible;
+        _scrollCanvas!.Visibility = Visibility.Visible;
 
         // 末尾まで確実に表示するためのスクロール距離（少し余裕を持たせる）
         var overflowDistance = (measuredWidth - availableWidth) + 30.0;
@@ -464,7 +500,7 @@ public class MarqueeTextBlock : ContentControl
         // 4. 頭が初期表示 (X=0) に戻った位置で 1.2 秒間静止して次周回へループ
         animation.KeyFrames.Add(new DiscreteDoubleKeyFrame(-(measuredWidth + gap), KeyTime.FromTimeSpan(t4)));
 
-        _transform.BeginAnimation(TranslateTransform.XProperty, animation);
+        _transform!.BeginAnimation(TranslateTransform.XProperty, animation);
         IsScrolling = true;
     }
 
@@ -473,15 +509,23 @@ public class MarqueeTextBlock : ContentControl
         _hoverTimer?.Stop();
         _hoverTimer = null;
 
-        _transform.BeginAnimation(TranslateTransform.XProperty, null);
+        _transform?.BeginAnimation(TranslateTransform.XProperty, null);
         IsScrolling = false;
     }
 
     private void ResetToStaticView()
     {
-        _transform.BeginAnimation(TranslateTransform.XProperty, null);
-        _transform.X = 0;
-        _scrollCanvas.Visibility = Visibility.Collapsed;
+        if (_transform != null)
+        {
+            _transform.BeginAnimation(TranslateTransform.XProperty, null);
+            _transform.X = 0;
+        }
+
+        if (_scrollCanvas != null)
+        {
+            _scrollCanvas.Visibility = Visibility.Collapsed;
+        }
+
         _staticTextBlock.Visibility = Visibility.Visible;
     }
 

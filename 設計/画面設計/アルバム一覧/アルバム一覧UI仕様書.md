@@ -54,7 +54,7 @@
 
 ## 3. 画面配置とペインレイアウト
 
-`CurrentViewType = Albums`（起動時初期画面）、`DataContext` は `MainViewModel.Library`（`LibraryViewModel`）。2行 `Grid` の上部がソート基準 `ComboBox`（`Artist` / `Album`）、昇降順トグルボタン、表示切替ボタン（グリッド / リスト）、下部がアルバム一覧。`IsListView` では縦 `ListBox`、`IsGridView` では `WrapPanel` のカード配置を使用する。
+`CurrentViewType = Albums`（起動時初期画面）、`DataContext` は `MainViewModel.Library`（`LibraryViewModel`）。2行 `Grid` の上部がソート基準 `ComboBox`（`Artist` / `Album`）、昇降順トグルボタン、表示切替ボタン（グリッド / リスト）、下部がアルバム一覧。`IsListView` では縦 `ListBox`、`IsGridView` では `ListBox` + `VirtualizingWrapPanel`（仮想化対応・中央揃え）のカード配置を使用する。
 
 ## 4. デザイントークンの適用
 
@@ -97,9 +97,9 @@
 
 ## 7. パフォーマンス最適化要件
 
-リスト側は `VirtualizingStackPanel.IsVirtualizing=True`、`VirtualizationMode=Recycling`、`ScrollUnit=Pixel`、`ScrollViewer.CanContentScroll=True` を指定。グリッド側はScrollViewer＋ItemsControl＋WrapPanel、収録曲もItemsControlで、UI仮想化を行わない。共通の大規模一覧要件との差を評価する際はこの構成を使用する。非選択表示はBoolToVisでCollapsed。アートのボタン・トレイにDropShadowEffectが存在するが、リスト表示の展開楽曲行内には高負荷エフェクトを使用しない。
+リスト側は `ListBox`（`VirtualizingStackPanel.IsVirtualizing=True`、`VirtualizationMode=Recycling`、`ScrollUnit=Pixel`、`ScrollViewer.CanContentScroll=True`）、グリッド側は `ListBox` + 自前 `VirtualizingWrapPanel`（`VirtualizingPanel.IsVirtualizing=True`、`VirtualizationMode=Recycling`、`ScrollUnit=Pixel`、`ScrollViewer.CanContentScroll=True`、`ItemWidth=170`、`ItemHeight=180`）を指定し、可視領域および上下バッファ行のみコンテナを生成・再利用する（詳細: [02_WPF仮想化・レンダリング軽量化.md](../../詳細設計/速度改善/02_WPF仮想化・レンダリング軽量化.md)）。非選択表示は `BoolToVis` で `Collapsed`。グリッドカードの収録曲リストは `IsTracksExpanded == True` の展開時にのみテンプレート（`AlbumSocketTracksTemplate`）から遅延生成し、Play Overlay は非ホバー時 `Visibility="Collapsed"` とする。また、グリッドカードの `SocketTray` および Play Overlay に常時付与されていた `DropShadowEffect` を廃止し GPU 描画可能な枠線・多層 `Path` 表現へ置換している（リスト表示の展開楽曲行内にも高負荷エフェクトは使用しない。なおリスト側 Play Overlay およびホバー時限定ボタンのエフェクトは既存維持）。
 
-共通要件は[共通パフォーマンス設計方針](../../詳細設計/速度改善/00_共通パフォーマンス設計方針.md)に従う。多数の項目の標準指定は `IsVirtualizing=True / VirtualizationMode=Recycling / ScrollUnit=Pixel / CanContentScroll=True`。上記の個別構成と区別して適用範囲を判断する。
+共通要件は[共通パフォーマンス設計方針](../../詳細設計/速度改善/00_共通パフォーマンス設計方針.md)、[キャッシュ戦略・ディスク I/O 最適化詳細設計書](../../詳細設計/速度改善/01_キャッシュ戦略・ディスクIO最適化.md)、および[UI スレッド・非同期制御・コレクション更新最適化詳細設計書](../../詳細設計/速度改善/03_UIスレッド・非同期制御・コレクション更新最適化.md)に従う。2 回目以降の起動時は `tracks.json` キャッシュからアルバム・楽曲一覧を即時復元してローディングオーバーレイ（`IsLoading`）を早期解除し、ファイル追加・更新・削除の差分スキャンおよび保存はバックグラウンドで実行する（差分なし時は `TagLib` 再解析および `tracks.json` 再書き込みをスキップ）。また、`Tracks` / `Albums` コレクションには `BulkObservableCollection<T>` を採用し、事前ソート済みリストからの一括反映（単一 `Reset` 通知）により二重反映と過剰な UI 再レイアウトを抑止している（#509）。さらに起動時コンストラクタの同期お気に入り読み込みを廃止して `LoadLibraryAsync` Phase 1 照合前までの非同期合流・先行参照時保証へ移行し、スキャン進捗通知は CAS 40ms スロットリング＋`InvokeAsync(Background)` コアレッシングで非ブロッキング反映する（#510）。多数の項目の標準指定は `IsVirtualizing=True / VirtualizationMode=Recycling / ScrollUnit=Pixel / CanContentScroll=True`。上記の個別構成と区別して適用範囲を判断する。
 
 ## 8. 関連Issue・仕様書
 
@@ -111,4 +111,4 @@
 - [デザイントークン](../../デザインシステム/01_デザイントークン仕様書.md)・[共通コントロール](../../デザインシステム/02_共通コントロールスタイル仕様書.md)
 - [コードビハインド](../../../AudioEffector/Presentation/Views/LibraryView.xaml.cs)
 - [LibraryViewModel](../../../AudioEffector/Presentation/ViewModels/LibraryViewModel.cs)
-- 関連Issue（設計経緯）: [#166](https://github.com/taketonnbo/Audio_Effector/issues/166)、[#167](https://github.com/taketonnbo/Audio_Effector/issues/167)、[#168](https://github.com/taketonnbo/Audio_Effector/issues/168)、[#190](https://github.com/taketonnbo/Audio_Effector/issues/190)、[#264](https://github.com/taketonnbo/Audio_Effector/issues/264)、[#291](https://github.com/taketonnbo/Audio_Effector/issues/291)
+- 関連Issue（設計経緯）: [#166](https://github.com/taketonnbo/Audio_Effector/issues/166)、[#167](https://github.com/taketonnbo/Audio_Effector/issues/167)、[#168](https://github.com/taketonnbo/Audio_Effector/issues/168)、[#190](https://github.com/taketonnbo/Audio_Effector/issues/190)、[#264](https://github.com/taketonnbo/Audio_Effector/issues/264)、[#291](https://github.com/taketonnbo/Audio_Effector/issues/291)、[#509](https://github.com/taketonnbo/Audio_Effector/issues/509)、[#510](https://github.com/taketonnbo/Audio_Effector/issues/510)

@@ -61,7 +61,7 @@ public sealed class MainWindowTests
     }
 
     /// <summary>
-    /// MainWindow.xaml のメイン ContentControl に ViewType.AlbumDetail 用の DataTrigger と AlbumDetailView が定義されていることを検証します。
+    /// MainWindow.xaml のメイン CachedViewHost に ViewType.AlbumDetail 用の CachedViewEntry と AlbumDetailView が定義されていることを検証します。
     /// </summary>
     [Fact]
     public void MainWindowXaml_ViewTypeAlbumDetail切替定義_AlbumDetailViewのDataTriggerが存在すること()
@@ -71,18 +71,45 @@ public sealed class MainWindowTests
         Assert.NotNull(repoRoot);
         string mainWindowXamlPath = Path.Combine(repoRoot!, "AudioEffector", "Presentation", "Views", "MainWindow.xaml");
         var sut = XDocument.Load(mainWindowXamlPath);
-        XNamespace wpfn = "http://schemas.microsoft.com/winfx/2006/xaml/presentation";
+        XNamespace controlsNs = "clr-namespace:AudioEffector.Presentation.Controls";
         XNamespace viewsNs = "clr-namespace:AudioEffector.Presentation.Views";
 
         // Act
-        var albumDetailTrigger = System.Linq.Enumerable.Single(
-            sut.Descendants(wpfn + "DataTrigger"),
-            dt => string.Equals((string?)dt.Attribute("Value"), "{x:Static vm:ViewType.AlbumDetail}", StringComparison.Ordinal));
+        var albumDetailEntry = System.Linq.Enumerable.Single(
+            sut.Descendants(controlsNs + "CachedViewEntry"),
+            entry => string.Equals((string?)entry.Attribute("ViewType"), "{x:Static vm:ViewType.AlbumDetail}", StringComparison.Ordinal));
         var albumDetailViewElement = System.Linq.Enumerable.Single(
-            albumDetailTrigger.Descendants(viewsNs + "AlbumDetailView"));
+            albumDetailEntry.Descendants(viewsNs + "AlbumDetailView"));
 
         // Assert
         Assert.Equal("{Binding AlbumDetail}", (string?)albumDetailViewElement.Attribute("DataContext"));
+    }
+
+    /// <summary>
+    /// MainWindow.xaml のスペクトラムバー描画が固定 Height=80 および ScaleTransform.ScaleY 構成であることを検証します。
+    /// </summary>
+    [Fact]
+    public void MainWindowXaml_スペクトラムバー定義_固定HeightとScaleTransform構成であること()
+    {
+        // Arrange
+        string? repoRoot = FindRepositoryRoot(AppContext.BaseDirectory);
+        Assert.NotNull(repoRoot);
+        string mainWindowXamlPath = Path.Combine(repoRoot!, "AudioEffector", "Presentation", "Views", "MainWindow.xaml");
+        var sut = XDocument.Load(mainWindowXamlPath);
+        XNamespace wpfn = "http://schemas.microsoft.com/winfx/2006/xaml/presentation";
+        XNamespace xNs = "http://schemas.microsoft.com/winfx/2006/xaml";
+
+        // Act
+        var spectrumControl = System.Linq.Enumerable.Single(
+            sut.Descendants(wpfn + "ItemsControl"),
+            el => string.Equals((string?)el.Attribute(xNs + "Name"), "SpectrumBarsControl", StringComparison.Ordinal));
+        var barBorder = System.Linq.Enumerable.Single(spectrumControl.Descendants(wpfn + "Border"));
+        var scaleTransform = System.Linq.Enumerable.Single(barBorder.Descendants(wpfn + "ScaleTransform"));
+
+        // Assert
+        Assert.Equal("80", (string?)barBorder.Attribute("Height"));
+        Assert.Equal("0.5,1", (string?)barBorder.Attribute("RenderTransformOrigin"));
+        Assert.Equal("{Binding ScaleY}", (string?)scaleTransform.Attribute("ScaleY"));
     }
 
     /// <summary>
@@ -185,6 +212,53 @@ public sealed class MainWindowTests
         Assert.Equal("{Binding CurrentTabBackgroundBlurRadius}", (string?)blurEffect.Attribute("Radius"));
         Assert.Equal("{DynamicResource WindowBackgroundBrush}", (string?)backgroundOverlay.Attribute("Background"));
         Assert.Equal("False", (string?)backgroundOverlay.Attribute("IsHitTestVisible"));
+    }
+
+    /// <summary>
+    /// WM_DEVICECHANGEのwParamについて、USB接続・切断およびMTP/WPDデバイスノード変更のみが通知対象と判定されることを検証します。
+    /// </summary>
+    [Theory]
+    [InlineData(MainWindow.DBT_DEVICEARRIVAL, true)]
+    [InlineData(MainWindow.DBT_DEVICEREMOVECOMPLETE, true)]
+    [InlineData(MainWindow.DBT_DEVNODES_CHANGED, true)]
+    [InlineData(0x0018, false)]
+    [InlineData(0x8001, false)]
+    [InlineData(0x0000, false)]
+    public void IsRelevantDeviceChangeEvent_各種wParam受信時_対象イベントのみTrueを返すこと(int wParamValue, bool expected)
+    {
+        // Arrange
+        var wParam = new IntPtr(wParamValue);
+
+        // Act
+        bool actual = MainWindow.IsRelevantDeviceChangeEvent(wParam);
+
+        // Assert
+        Assert.Equal(expected, actual);
+    }
+
+    /// <summary>
+    /// MainWindow.WndProc内のWM_DEVICECHANGE判定が、通常ウィンドウ表示時でも確実に到達するようミニプレイヤーガードより前に配置されていることを検証します。
+    /// </summary>
+    [Fact]
+    public void WndProc_WM_DEVICECHANGE判定位置_ミニプレイヤーガードより前に配置されていること()
+    {
+        // Arrange
+        string? repoRoot = FindRepositoryRoot(AppContext.BaseDirectory);
+        Assert.NotNull(repoRoot);
+        string mainWindowCsPath = Path.Combine(repoRoot!, "AudioEffector", "Presentation", "Views", "MainWindow.xaml.cs");
+        string source = File.ReadAllText(mainWindowCsPath);
+
+        // Act
+        int wndProcIndex = source.IndexOf("WndProc(", StringComparison.Ordinal);
+        int deviceChangeIndex = source.IndexOf("msg == WM_DEVICECHANGE", wndProcIndex, StringComparison.Ordinal);
+        int restoringGuardIndex = source.IndexOf("if (_isRestoringFromMiniPlayer)", wndProcIndex, StringComparison.Ordinal);
+        int miniPlayerGuardIndex = source.IndexOf("if (!isMiniPlayerMode)", wndProcIndex, StringComparison.Ordinal);
+
+        // Assert
+        Assert.True(wndProcIndex >= 0);
+        Assert.True(deviceChangeIndex > wndProcIndex);
+        Assert.True(deviceChangeIndex < restoringGuardIndex);
+        Assert.True(deviceChangeIndex < miniPlayerGuardIndex);
     }
 
     private static string? FindRepositoryRoot(string startDir)

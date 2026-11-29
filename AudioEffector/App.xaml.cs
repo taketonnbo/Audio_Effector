@@ -109,6 +109,8 @@ public partial class App : System.Windows.Application
         }
 
         AudioEffector.Presentation.Themes.ThemeManager.ApplyTheme(settings.Theme);
+        AudioEffector.Presentation.AttachedProperties.AlbumArtLoader.ConfigureDiskCache(
+            ServiceProvider.GetRequiredService<IAlbumArtDiskCache>());
 
         // メインウィンドウの初期化と表示（DIコンテナ経由で解決）
         var mainWindow = ServiceProvider.GetRequiredService<MainWindow>();

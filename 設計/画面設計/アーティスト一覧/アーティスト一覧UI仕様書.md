@@ -103,6 +103,7 @@
 
 ## 7. パフォーマンス最適化要件
 
+- 非表示時（`IsActiveView == false`）は起動時の初期構築およびライブラリ変更イベントでの即時再構築をスキップして `_isDirty` のみ立て、画面表示遷移時または `SelectArtistByName()` 呼び出し時に `BulkObservableCollection<T>.ReplaceAll` で最新状態へ一括反映する（#510）。
 - ライブラリ変更時の連続 `CollectionChanged` イベントを `DispatcherPriority.Background` でコアレッシングし、`Tracks.Count > 0` の通常経路では `Albums.CollectionChanged` による重複再構築を抑止。
 - アーティスト集約結果をキャッシュし、検索・ソート変更時はキャッシュに対してのみフィルタ・ソートを実行（検索入力には 200ms デバウンスを適用）。
 - 全リスト（アーティスト一覧・所属アルバム横リスト・楽曲一覧）で UI 仮想化 4 属性（`IsVirtualizing="True"`, `VirtualizationMode="Recycling"`, `ScrollUnit="Pixel"`, `CanContentScroll="True"`）を適用。

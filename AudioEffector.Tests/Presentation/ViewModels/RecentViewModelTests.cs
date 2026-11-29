@@ -33,7 +33,8 @@ public sealed class RecentViewModelTests
 
     private static (RecentViewModel Sut, InMemoryRecentRepository Repo, StubAudioService Audio, LibraryViewModel Library) CreateSut(
         Func<DateTime>? clock = null,
-        IEnumerable<RecentTrackEntry>? initialEntries = null)
+        IEnumerable<RecentTrackEntry>? initialEntries = null,
+        bool isActiveView = true)
     {
         var libraryService = new LibraryApplicationService(
             new InMemoryTrackRepository(),
@@ -50,6 +51,10 @@ public sealed class RecentViewModelTests
         }
 
         var sut = new RecentViewModel(repo, library, audio, clock ?? (() => new DateTime(2026, 9, 11, 21, 0, 0)));
+        if (isActiveView)
+        {
+            sut.IsActiveView = true;
+        }
         return (sut, repo, audio, library);
     }
 
@@ -638,5 +643,48 @@ public sealed class RecentViewModelTests
         public void SetGain(int bandIndex, float gain) { }
         public void UpdateAudioProperties(int sampleRate, int bufferSizeMs) { }
         public void Dispose() { }
+    }
+
+    /// <summary>
+    /// コンストラクタ実行時に履歴リポジトリを同期読み込みせず、初回表示遷移（IsActiveView = true）時に
+    /// 遅延読み込みされること、および初回表示前の再生記録で既存履歴が欠損しないことを検証します。
+    /// </summary>
+    [Fact]
+    public void IsActiveView_コンストラクタで同期読込せず初回表示と先行再生記録で履歴が正しく維持されること()
+    {
+        // Arrange
+        var existingTrack = CreateTrack("Old Track");
+        var newTrack = CreateTrack("New Track");
+        var initial = new[] { new RecentTrackEntry(existingTrack, new DateTime(2026, 9, 10, 12, 0, 0)) };
+
+        var (sutLazy, _, _, libLazy) = CreateSut(initialEntries: initial, isActiveView: false);
+        var (sutPreRecord, repoPreRecord, audioPreRecord, libPreRecord) = CreateSut(initialEntries: initial, isActiveView: false);
+        try
+        {
+            // Assert 1: コンストラクタ直後は未ロード・空表示であること
+            Assert.False(sutLazy.IsLoaded);
+            Assert.Empty(sutLazy.FilteredEntries);
+
+            // Act 1: 初回表示遷移で既存履歴が読み込まれること
+            sutLazy.IsActiveView = true;
+            Assert.True(sutLazy.IsLoaded);
+            Assert.Equal("Old Track", Assert.Single(sutLazy.FilteredEntries).Title);
+
+            // Act 2: 初回表示前に再生イベントが発生した場合も既存履歴を欠損させず先頭へマージ永続化すること
+            Assert.False(sutPreRecord.IsLoaded);
+            audioPreRecord.RaiseTrackChanged(newTrack);
+
+            // Assert 2
+            Assert.True(sutPreRecord.IsLoaded);
+            Assert.Equal(["New Track", "Old Track"], sutPreRecord.FilteredEntries.Select(e => e.Title).ToArray());
+            Assert.Equal(["New Track", "Old Track"], repoPreRecord.SavedEntries.Select(e => e.Title).ToArray());
+        }
+        finally
+        {
+            sutLazy.Dispose();
+            libLazy.Dispose();
+            sutPreRecord.Dispose();
+            libPreRecord.Dispose();
+        }
     }
 }

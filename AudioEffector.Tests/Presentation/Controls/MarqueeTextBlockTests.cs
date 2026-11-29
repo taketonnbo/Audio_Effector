@@ -249,37 +249,28 @@ public class MarqueeTextBlockTests
     }
 
     /// <summary>
-    /// コンストラクタ初期化時に、通常表示用TextBlockとスクロール用Canvas（2連TextBlock構造）が正しく配置されることを検証します。
+    /// コンストラクタ初期化時に通常表示用TextBlockのみが生成され、スクロール用Canvasは遅延生成されることを検証します。
     /// </summary>
     [Fact]
-    public void Constructor_ビジュアルツリー構造_静止用TextBlockと2連スクロール用Canvasが配置されること()
+    public void Constructor_ビジュアルツリー構造_初期時は静止用TextBlockのみ生成されスクロール用Canvasは遅延生成されること()
     {
         RunInStaThread(() =>
         {
             // Arrange & Act
             var sut = new MarqueeTextBlock();
 
-            // Assert
+            // Assert: 初期時は単一 TextBlock のみ（スクロール用 Canvas 未生成）
             var grid = Assert.IsType<System.Windows.Controls.Grid>(sut.Content);
             Assert.True(grid.ClipToBounds);
-            Assert.Equal(2, grid.Children.Count);
+            Assert.Single(grid.Children);
 
             var staticTb = Assert.IsType<System.Windows.Controls.TextBlock>(grid.Children[0]);
             Assert.Equal(TextTrimming.CharacterEllipsis, staticTb.TextTrimming);
-
-            var scrollCanvas = Assert.IsType<System.Windows.Controls.Canvas>(grid.Children[1]);
-            Assert.Equal(Visibility.Collapsed, scrollCanvas.Visibility);
-            Assert.Equal(2, scrollCanvas.Children.Count);
-
-            var scrollTb1 = Assert.IsType<System.Windows.Controls.TextBlock>(scrollCanvas.Children[0]);
-            var scrollTb2 = Assert.IsType<System.Windows.Controls.TextBlock>(scrollCanvas.Children[1]);
-            Assert.Equal(TextTrimming.None, scrollTb1.TextTrimming);
-            Assert.Equal(TextTrimming.None, scrollTb2.TextTrimming);
         });
     }
 
     /// <summary>
-    /// Text プロパティ更新時、静止用およびスクロール用の全TextBlockに値が反映されることを検証します。
+    /// Text プロパティ更新時、通常時は静止用TextBlockに反映され、スクロール開始後は遅延生成された2連TextBlockにも同期されることを検証します。
     /// </summary>
     [Fact]
     public void Text変更時_全内部TextBlock_新しいテキストが反映されること()
@@ -287,21 +278,40 @@ public class MarqueeTextBlockTests
         RunInStaThread(() =>
         {
             // Arrange
-            var sut = new MarqueeTextBlock();
+            var sut = new MarqueeTextBlock
+            {
+                HoverDelay = TimeSpan.FromMilliseconds(50),
+                FontSize = 14
+            };
+            sut.Measure(new Size(80, 30));
+            sut.Arrange(new Rect(0, 0, 80, 30));
 
-            // Act
+            // Act 1: 初期静止状態でテキスト設定
             sut.Text = "TECHNOPOLIS (2018 Bob Ludwig Remaster)";
 
-            // Assert
             var grid = Assert.IsType<System.Windows.Controls.Grid>(sut.Content);
             var staticTb = Assert.IsType<System.Windows.Controls.TextBlock>(grid.Children[0]);
+            Assert.Equal("TECHNOPOLIS (2018 Bob Ludwig Remaster)", staticTb.Text);
+            Assert.Single(grid.Children);
+
+            // Act 2: ホバーで見切れスクロールを開始し遅延生成させる
+            sut.IsHovered = true;
+            var frame = new System.Windows.Threading.DispatcherFrame();
+            var timer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(150) };
+            timer.Tick += (s, e) => { timer.Stop(); frame.Continue = false; };
+            timer.Start();
+            System.Windows.Threading.Dispatcher.PushFrame(frame);
+
+            // Assert
+            Assert.Equal(2, grid.Children.Count);
             var scrollCanvas = Assert.IsType<System.Windows.Controls.Canvas>(grid.Children[1]);
             var scrollTb1 = Assert.IsType<System.Windows.Controls.TextBlock>(scrollCanvas.Children[0]);
             var scrollTb2 = Assert.IsType<System.Windows.Controls.TextBlock>(scrollCanvas.Children[1]);
 
-            Assert.Equal("TECHNOPOLIS (2018 Bob Ludwig Remaster)", staticTb.Text);
             Assert.Equal("TECHNOPOLIS (2018 Bob Ludwig Remaster)", scrollTb1.Text);
             Assert.Equal("TECHNOPOLIS (2018 Bob Ludwig Remaster)", scrollTb2.Text);
+
+            sut.IsHovered = false;
         });
     }
 

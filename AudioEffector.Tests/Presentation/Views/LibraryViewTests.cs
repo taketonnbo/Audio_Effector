@@ -115,6 +115,11 @@ public sealed class LibraryViewTests
         {
             appResources["InvertBool"] = new InvertBoolConverter();
         }
+
+        if (!appResources.Contains("IndexConverter"))
+        {
+            appResources["IndexConverter"] = new IndexConverter();
+        }
     }
 
     private static void AttachThemeResources(ResourceDictionary target, string themeFileName)
@@ -129,6 +134,7 @@ public sealed class LibraryViewTests
         });
         target["BoolToVis"] = new BoolToVisConverter();
         target["InvertBool"] = new InvertBoolConverter();
+        target["IndexConverter"] = new IndexConverter();
     }
 
     private static IEnumerable<T> FindVisualChildren<T>(DependencyObject root) where T : DependencyObject
@@ -732,8 +738,8 @@ public sealed class LibraryViewTests
             host.Arrange(new Rect(0, 0, 960, 640));
             host.UpdateLayout();
 
-            var gridScrollViewer = FindVisualChildren<ScrollViewer>(sut).Single(sv => sv.Name == "GridScrollViewer");
-            var expander = FindVisualChildren<Expander>(gridScrollViewer).Single();
+            var gridListBox = FindVisualChildren<ListBox>(sut).Single(lb => lb.Name == "AlbumGridListBox");
+            var expander = FindVisualChildren<Expander>(gridListBox).Single();
             var cardGrid = FindVisualChildren<Grid>(expander).Single(g => g.Name == "AlbumCardGrid");
             var artBorder = FindVisualChildren<Border>(expander).Single(b => b.Name == "AlbumArtBorder");
             var socketTray = FindVisualChildren<Border>(expander).Single(b => b.Name == "SocketTray");
@@ -759,6 +765,204 @@ public sealed class LibraryViewTests
             Assert.Equal(VerticalAlignment.Bottom, tracksToggle.VerticalAlignment);
             Assert.Equal(HorizontalAlignment.Right, infoButton.HorizontalAlignment);
             Assert.Equal(VerticalAlignment.Bottom, infoButton.VerticalAlignment);
+        });
+    }
+
+    /// <summary>
+    /// グリッド表示で大量アルバム（200件）をバインドした際、UI仮想化により生成されるビジュアルコンテナ数が全件より大幅に少なく、バインディングエラーが0件であることを検証します。
+    /// </summary>
+    [Fact]
+    public void GridView_大量アルバム200件バインド時_UI仮想化により可視範囲周辺のみ生成されバインディングエラーが0件であること()
+    {
+        RunInStaThread(() =>
+        {
+            // Arrange
+            using var vm = CreateViewModel();
+            vm.IsGridView = true;
+
+            for (int i = 0; i < 200; i++)
+            {
+                var album = new Album($"Album {i}", $"Artist {i}");
+                album.Tracks.Add(new Track
+                {
+                    Title = $"Track {i}-1",
+                    Artist = $"Artist {i}",
+                    Album = $"Album {i}",
+                    FilePath = string.Empty
+                });
+                vm.Albums.Add(album);
+            }
+
+            using var listener = new BindingErrorTraceListener();
+            EnsureApplicationResources();
+            var host = new Grid
+            {
+                Name = "MainWindowRoot",
+                DataContext = new MainWindowHostStub()
+            };
+            NameScope.SetNameScope(host, new NameScope());
+            host.RegisterName("MainWindowRoot", host);
+
+            var sut = new LibraryView { DataContext = vm };
+            AttachThemeResources(sut.Resources, "DarkTheme.xaml");
+            host.Children.Add(sut);
+
+            // Act
+            host.Measure(new Size(960, 640));
+            host.Arrange(new Rect(0, 0, 960, 640));
+            host.UpdateLayout();
+
+            var gridListBox = FindVisualChildren<ListBox>(sut).Single(lb => lb.Name == "AlbumGridListBox");
+            var realizedCardCount = FindVisualChildren<Grid>(gridListBox).Count(g => g.Name == "AlbumCardGrid");
+
+            // Assert
+            Assert.False(listener.HasErrors, $"グリッドビュー仮想化時にバインディングエラーが検出されました: {string.Join("; ", listener.Errors)}");
+            Assert.True(realizedCardCount > 0, "アルバムカードが1件も生成されていません。");
+            Assert.True(realizedCardCount < 50, $"グリッドビューのUI仮想化が有効になっていません: realizedCardCount={realizedCardCount}");
+        });
+    }
+
+    /// <summary>
+    /// グリッド表示で展開中アルバムから中盤へスクロールした際、リサイクルされたコンテナへ展開状態が持ち越されず、トラック0件の空アルバムでもバインディングエラーが発生しないことを検証します。
+    /// </summary>
+    [Fact]
+    public void GridView_スクロールリサイクル時と空トラックアルバム混在時_展開状態が持ち越されずバインディングエラーが0件であること()
+    {
+        RunInStaThread(() =>
+        {
+            // Arrange
+            using var vm = CreateViewModel();
+            vm.IsGridView = true;
+
+            for (int i = 0; i < 120; i++)
+            {
+                var album = new Album($"Album {i}", $"Artist {i}");
+                if (i % 10 != 0)
+                {
+                    album.Tracks.Add(new Track
+                    {
+                        Title = $"Track {i}-1",
+                        Artist = $"Artist {i}",
+                        Album = $"Album {i}",
+                        FilePath = string.Empty
+                    });
+                }
+
+                vm.Albums.Add(album);
+            }
+
+            // 先頭アルバムを展開状態にする
+            vm.Albums[0].IsTracksExpanded = true;
+
+            using var listener = new BindingErrorTraceListener();
+            EnsureApplicationResources();
+            var host = new Grid
+            {
+                Name = "MainWindowRoot",
+                DataContext = new MainWindowHostStub()
+            };
+            NameScope.SetNameScope(host, new NameScope());
+            host.RegisterName("MainWindowRoot", host);
+
+            var sut = new LibraryView { DataContext = vm };
+            AttachThemeResources(sut.Resources, "DarkTheme.xaml");
+            host.Children.Add(sut);
+
+            host.Measure(new Size(960, 640));
+            host.Arrange(new Rect(0, 0, 960, 640));
+            host.UpdateLayout();
+
+            var gridListBox = FindVisualChildren<ListBox>(sut).Single(lb => lb.Name == "AlbumGridListBox");
+            var wrapPanel = FindVisualChildren<AudioEffector.Presentation.Controls.VirtualizingWrapPanel>(gridListBox).Single();
+
+            // Act: 先頭アルバムが完全に画面外へ出る位置へスクロールしコンテナをリサイクルさせる
+            wrapPanel.SetVerticalOffset(2400.0);
+            host.Measure(new Size(960, 640));
+            host.Arrange(new Rect(0, 0, 960, 640));
+            host.UpdateLayout();
+
+            var visibleExpanders = FindVisualChildren<Expander>(gridListBox).ToList();
+
+            var expandedItems = visibleExpanders
+                .Where(exp => exp.IsExpanded)
+                .Select(exp => $"{(exp.DataContext as Album)?.Title ?? exp.DataContext?.ToString() ?? "null"} (IsTracksExpanded={(exp.DataContext as Album)?.IsTracksExpanded})")
+                .ToList();
+
+            // Assert
+            Assert.False(listener.HasErrors, $"リサイクルおよび空アルバム描画時にバインディングエラーが検出されました: {string.Join("; ", listener.Errors)} / AllLogs: {string.Join(" | ", listener.AllLogs)}");
+            Assert.NotEmpty(visibleExpanders);
+            Assert.True(expandedItems.Count == 0, $"展開状態が残留した Expander があります (全{visibleExpanders.Count}件中): {string.Join(", ", expandedItems)}");
+        });
+    }
+
+    /// <summary>
+    /// グリッド表示で未展開カードの収録曲リストが事前生成されず、展開時にのみ生成され、DropShadowEffectが存在しないことを検証します。
+    /// </summary>
+    [Theory]
+    [InlineData("DarkTheme.xaml")]
+    [InlineData("LightTheme.xaml")]
+    public void GridView_未展開収録曲遅延生成とEffect排除_折りたたみ時は0件で展開時のみ生成されること(string themeFileName)
+    {
+        RunInStaThread(() =>
+        {
+            // Arrange
+            using var vm = CreateViewModel();
+            vm.IsGridView = true;
+
+            var album = new Album("Lazy Album", "Lazy Artist");
+            for (int i = 1; i <= 5; i++)
+            {
+                album.Tracks.Add(new Track
+                {
+                    Title = $"Track {i}",
+                    Artist = "Lazy Artist",
+                    Album = "Lazy Album",
+                    TrackNumber = (uint)i,
+                    FilePath = string.Empty
+                });
+            }
+
+            vm.Albums.Add(album);
+
+            using var listener = new BindingErrorTraceListener();
+            EnsureApplicationResources();
+            var host = new Grid
+            {
+                Name = "MainWindowRoot",
+                DataContext = new MainWindowHostStub()
+            };
+            NameScope.SetNameScope(host, new NameScope());
+            host.RegisterName("MainWindowRoot", host);
+
+            var sut = new LibraryView { DataContext = vm };
+            AttachThemeResources(sut.Resources, themeFileName);
+            host.Children.Add(sut);
+
+            // Act 1: 折りたたみ状態でレイアウト
+            host.Measure(new Size(960, 640));
+            host.Arrange(new Rect(0, 0, 960, 640));
+            host.UpdateLayout();
+
+            var gridListBox = FindVisualChildren<ListBox>(sut).Single(lb => lb.Name == "AlbumGridListBox");
+            int collapsedTrackRowCount = FindVisualChildren<Grid>(gridListBox).Count(g => g.Name == "SocketTrackRowRoot");
+            bool hasDropShadow = FindVisualChildren<UIElement>(gridListBox)
+                .Any(el => el.Effect is System.Windows.Media.Effects.DropShadowEffect);
+
+            // Assert 1
+            Assert.Equal(0, collapsedTrackRowCount);
+            Assert.False(hasDropShadow, "グリッドビューのカード内に DropShadowEffect が残存しています。");
+
+            // Act 2: カードを展開してレイアウト
+            album.IsTracksExpanded = true;
+            host.Measure(new Size(960, 640));
+            host.Arrange(new Rect(0, 0, 960, 640));
+            host.UpdateLayout();
+
+            int expandedTrackRowCount = FindVisualChildren<Grid>(gridListBox).Count(g => g.Name == "SocketTrackRowRoot");
+
+            // Assert 2
+            Assert.False(listener.HasErrors, $"グリッド展開時にバインディングエラーが検出されました ({themeFileName}): {string.Join("; ", listener.Errors)}");
+            Assert.Equal(5, expandedTrackRowCount);
         });
     }
 }

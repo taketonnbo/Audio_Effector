@@ -20,6 +20,19 @@ public partial class MainWindow : Window
     private const int WM_SIZE = 0x0005;
     private const int WM_SHOWWINDOW = 0x0018;
     private const int WM_SYSCOMMAND = 0x0112;
+
+    /// <summary>デバイス構成変更を通知する Win32 メッセージ</summary>
+    internal const int WM_DEVICECHANGE = 0x0219;
+
+    /// <summary>デバイスツリー変更通知（MTP / WPD デバイスを含む）</summary>
+    internal const int DBT_DEVNODES_CHANGED = 0x0007;
+
+    /// <summary>デバイス接続完了通知</summary>
+    internal const int DBT_DEVICEARRIVAL = 0x8000;
+
+    /// <summary>デバイス切断完了通知</summary>
+    internal const int DBT_DEVICEREMOVECOMPLETE = 0x8004;
+
     private const int SC_MAXIMIZE = 0xF030;
     private const int SC_RESTORE = 0xF120;
     private const int SYSCOMMAND_MASK = 0xFFF0;
@@ -122,7 +135,29 @@ public partial class MainWindow : Window
         _hwndSource?.AddHook(WndProc);
     }
 
-    private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+    /// <summary>
+    /// <see cref="WM_DEVICECHANGE"/> の <paramref name="wParam"/> が監視対象のデバイス着脱イベントかどうかを判定します
+    /// </summary>
+    /// <param name="wParam">Win32 メッセージの wParam 値</param>
+    /// <returns>監視対象の着脱イベントの場合は <c>true</c>、それ以外は <c>false</c></returns>
+    internal static bool IsRelevantDeviceChangeEvent(IntPtr wParam)
+    {
+        int eventType = unchecked((int)wParam.ToInt64());
+        return eventType == DBT_DEVICEARRIVAL
+            || eventType == DBT_DEVICEREMOVECOMPLETE
+            || eventType == DBT_DEVNODES_CHANGED;
+    }
+
+    /// <summary>
+    /// Win32 ウィンドウメッセージを処理します（メディアキー・デバイス着脱通知・ミニプレイヤー復帰）
+    /// </summary>
+    /// <param name="hwnd">ウィンドウハンドル</param>
+    /// <param name="msg">メッセージ識別子</param>
+    /// <param name="wParam">メッセージパラメータ（wParam）</param>
+    /// <param name="lParam">メッセージパラメータ（lParam）</param>
+    /// <param name="handled">処理済みフラグ</param>
+    /// <returns>メッセージ処理結果</returns>
+    internal IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
         if (_isClosed)
         {
@@ -135,6 +170,16 @@ public partial class MainWindow : Window
             {
                 handled = true;
                 return new IntPtr(1);
+            }
+
+            return IntPtr.Zero;
+        }
+
+        if (msg == WM_DEVICECHANGE)
+        {
+            if (IsRelevantDeviceChangeEvent(wParam))
+            {
+                (DataContext as MainViewModel ?? _subscribedViewModel)?.NotifyDeviceChange();
             }
 
             return IntPtr.Zero;
@@ -360,6 +405,8 @@ public partial class MainWindow : Window
                 e.Cancel = true;
                 return;
             }
+
+            vm.DeviceBrowser.CancelTransfer(suppressResultDialog: true);
         }
         base.OnClosing(e);
     }
@@ -383,6 +430,8 @@ public partial class MainWindow : Window
         var miniPlayer = _miniPlayer;
         _miniPlayer = null;
         miniPlayer?.Close();
+
+        LeftViewHost?.ClearCache();
 
         base.OnClosed(e);
         (DataContext as MainViewModel)?.Cleanup();

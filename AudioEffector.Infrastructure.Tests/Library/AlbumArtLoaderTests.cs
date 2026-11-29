@@ -170,7 +170,7 @@ public sealed class AlbumArtLoaderTests : IDisposable
     }
 
     /// <summary>
-    /// キャッシュ上限（100件）を超えた際、LRU方式により最も古いエントリーがキャッシュから破棄されるかを検証します。
+    /// キャッシュ上限（200件）を超えた際、LRU方式により最も古いエントリーがキャッシュから破棄されるかを検証します。
     /// </summary>
     [Fact]
     public async Task LRU動作_キャッシュ上限超過時_最も古いエントリーが破棄されること()
@@ -185,8 +185,8 @@ public sealed class AlbumArtLoaderTests : IDisposable
         var firstBytes = await sut.GetAlbumArtBytesAsync(firstAudioPath);
         Assert.NotNull(firstBytes);
 
-        // 上限100件を超えるよう、さらに100件の異なるファイルを順次取得
-        for (int i = 1; i <= 100; i++)
+        // 既定上限（200件）を超えるよう、さらに200件の異なるファイルを順次取得
+        for (int i = 1; i <= AlbumArtLoader.DefaultMaxCacheSize; i++)
         {
             string trackPath = CreateWavWithPicture($"track_{i}.wav", pictureBytes);
             await sut.GetAlbumArtBytesAsync(AudioPath.Create(trackPath));
@@ -198,5 +198,33 @@ public sealed class AlbumArtLoaderTests : IDisposable
         // Assert
         Assert.NotNull(reloadedBytes);
         Assert.NotSame(firstBytes, reloadedBytes); // LRUから破棄されたため参照が異なる
+    }
+
+    /// <summary>
+    /// O(1) LRUキャッシュで直近再参照されたエントリーが保持され、参照されていない古いエントリーが追い出されることを検証します。
+    /// </summary>
+    [Fact]
+    public async Task LRU動作_再参照されたエントリーが残り未使用の最古エントリーが追い出されること()
+    {
+        // Arrange
+        var sut = new AlbumArtLoader(maxCacheSize: 2);
+        byte[] pictureBytes = [1, 2, 3];
+        var p1 = AudioPath.Create(CreateWavWithPicture("lru_a.wav", pictureBytes));
+        var p2 = AudioPath.Create(CreateWavWithPicture("lru_b.wav", pictureBytes));
+        var p3 = AudioPath.Create(CreateWavWithPicture("lru_c.wav", pictureBytes));
+
+        // Act: p1, p2 を登録 → p1 を再参照 → p3 を追加（p2 が追い出されるはず）
+        var b1First = await sut.GetAlbumArtBytesAsync(p1);
+        var b2First = await sut.GetAlbumArtBytesAsync(p2);
+        var b1Touch = await sut.GetAlbumArtBytesAsync(p1);
+        _ = await sut.GetAlbumArtBytesAsync(p3);
+
+        var b1After = await sut.GetAlbumArtBytesAsync(p1);
+        var b2After = await sut.GetAlbumArtBytesAsync(p2);
+
+        // Assert
+        Assert.Same(b1First, b1Touch);
+        Assert.Same(b1First, b1After);
+        Assert.NotSame(b2First, b2After);
     }
 }

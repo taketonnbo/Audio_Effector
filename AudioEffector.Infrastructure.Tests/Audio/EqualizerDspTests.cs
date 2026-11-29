@@ -1,4 +1,6 @@
 using System;
+using System.Threading;
+using System.Threading.Tasks;
 using AudioEffector.Infrastructure.Audio;
 using NAudio.Wave;
 using Xunit;
@@ -188,5 +190,181 @@ public sealed class EqualizerDspTests
         }
 
         Assert.True(maxOutput > 0.35f, $"Max output amplitude {maxOutput} should be greater than 0.35f for +12dB boost.");
+    }
+
+    /// <summary>
+    /// 全バンドが0dB（フラット）の場合、EqualizerDspがフィルタ処理を完全にバイパスし入力サンプルとビット単位で完全一致することを検証します。
+    /// </summary>
+    [Fact]
+    public void Read_全バンド0dBフラット時_バイパスにより入力サンプルとビット完全一致すること()
+    {
+        // Arrange
+        const int sampleRate = 192000;
+        const int length = 2048;
+        var inputSamples = new float[length];
+        for (int i = 0; i < length; i++)
+        {
+            inputSamples[i] = MathF.Sin(2.0f * MathF.PI * 1000.0f * i / sampleRate) * 0.75f;
+        }
+
+        var source = new TestSampleProvider(sampleRate: sampleRate, channels: 2, samples: inputSamples);
+        var sut = new EqualizerDsp(source, DefaultFrequencies);
+        var buffer = new float[length];
+
+        // Act
+        int read = sut.Read(buffer, 0, length);
+
+        // Assert
+        Assert.Equal(length, read);
+        Assert.True(sut.IsBypassed);
+        for (int i = 0; i < length; i++)
+        {
+            Assert.Equal(BitConverter.SingleToInt32Bits(inputSamples[i]), BitConverter.SingleToInt32Bits(buffer[i]));
+        }
+    }
+
+    /// <summary>
+    /// 一部バンドをブーストした後に0dBへ戻した場合、再びバイパス状態へ復帰し入力と出力が完全一致することを検証します。
+    /// </summary>
+    [Fact]
+    public void Read_ブースト後に0dBへ復帰した場合_再びバイパス状態になり入出力が完全一致すること()
+    {
+        // Arrange
+        const int length = 1024;
+        var samples = new float[length * 2];
+        for (int i = 0; i < samples.Length; i++)
+        {
+            samples[i] = 0.25f * MathF.Sin(2.0f * MathF.PI * 1000.0f * i / 44100.0f);
+        }
+
+        var source = new TestSampleProvider(sampleRate: 44100, channels: 1, samples: samples);
+        var sut = new EqualizerDsp(source, DefaultFrequencies);
+        var firstBuf = new float[length];
+        var secondBuf = new float[length];
+
+        // Act 1: 1kHzのみ+6dB有効化
+        sut.SetBandGain(5, 6.0f);
+        sut.Read(firstBuf, 0, length);
+        bool bypassedWhileActive = sut.IsBypassed;
+
+        // Act 2: 0dBへ戻して再読み込み
+        sut.SetBandGain(5, 0.0f);
+        sut.Read(secondBuf, 0, length);
+        bool bypassedAfterReset = sut.IsBypassed;
+
+        // Assert
+        Assert.False(bypassedWhileActive);
+        Assert.True(bypassedAfterReset);
+        for (int i = 0; i < length; i++)
+        {
+            Assert.Equal(BitConverter.SingleToInt32Bits(samples[length + i]), BitConverter.SingleToInt32Bits(secondBuf[i]));
+        }
+    }
+
+    /// <summary>
+    /// NaNやInfinityのゲイン値が指定されても安全に無視され、出力波形が破綻しないことを検証します。
+    /// </summary>
+    [Fact]
+    public void SetBandGain_NaNやInfinity指定時_安全に無視されフィルタが破綻しないこと()
+    {
+        // Arrange
+        var inputSamples = new float[512];
+        Array.Fill(inputSamples, 0.5f);
+        var source = new TestSampleProvider(sampleRate: 44100, channels: 1, samples: inputSamples);
+        var sut = new EqualizerDsp(source, DefaultFrequencies);
+        var buffer = new float[512];
+
+        // Act
+        sut.SetBandGain(0, float.NaN);
+        sut.SetBandGain(1, float.PositiveInfinity);
+        sut.SetAllGains([float.NaN, float.NegativeInfinity, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f]);
+        sut.Read(buffer, 0, buffer.Length);
+
+        // Assert
+        Assert.True(sut.IsBypassed);
+        Assert.All(buffer, sample => Assert.Equal(0.5f, sample));
+    }
+
+    /// <summary>
+    /// マルチスレッドからSetBandGain・SetAllGainsとReadを同時連続実行してもデータ競合・例外・NaNが発生しないことを検証します。
+    /// </summary>
+    [Fact]
+    public async Task Read_マルチスレッドからの連続ゲイン更新並行実行_例外やNaNが発生せずスレッド安全であること()
+    {
+        // Arrange
+        var loopingSource = new LoopingSineSampleProvider(44100, 2);
+        var sut = new EqualizerDsp(loopingSource, DefaultFrequencies);
+        using var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(250));
+
+        // Act
+        var audioTask = Task.Run(() =>
+        {
+            var buf = new float[512];
+            while (!cts.IsCancellationRequested)
+            {
+                int read = sut.Read(buf, 0, buf.Length);
+                for (int i = 0; i < read; i++)
+                {
+                    Assert.True(float.IsFinite(buf[i]), $"Non-finite sample detected: {buf[i]}");
+                }
+            }
+        });
+
+        var uiSliderTask = Task.Run(() =>
+        {
+            int step = 0;
+            while (!cts.IsCancellationRequested)
+            {
+                float gain = (step % 2 == 0) ? 0f : ((step % 12) - 6f);
+                sut.SetBandGain(step % 10, gain);
+                step++;
+            }
+        });
+
+        var presetTask = Task.Run(() =>
+        {
+            float[] flat = new float[10];
+            float[] boosted = [3f, 2f, 0f, -1f, 0f, 4f, 0f, 2f, 3f, 1f];
+            int step = 0;
+            while (!cts.IsCancellationRequested)
+            {
+                sut.SetAllGains((step++ % 2 == 0) ? flat : boosted);
+            }
+        });
+
+        await Task.WhenAll(audioTask, uiSliderTask, presetTask);
+
+        // Assert
+        Assert.True(true);
+    }
+
+    private sealed class LoopingSineSampleProvider : ISampleProvider
+    {
+        private int _frame;
+
+        public WaveFormat WaveFormat { get; }
+
+        public LoopingSineSampleProvider(int sampleRate, int channels)
+        {
+            WaveFormat = WaveFormat.CreateIeeeFloatWaveFormat(sampleRate, channels);
+        }
+
+        public int Read(float[] buffer, int offset, int count)
+        {
+            int channels = WaveFormat.Channels;
+            int sampleRate = WaveFormat.SampleRate;
+            for (int n = 0; n + channels <= count; n += channels)
+            {
+                float sample = 0.2f * MathF.Sin(2.0f * MathF.PI * 440.0f * _frame / sampleRate);
+                for (int ch = 0; ch < channels; ch++)
+                {
+                    buffer[offset + n + ch] = sample;
+                }
+
+                _frame = (_frame + 1) % sampleRate;
+            }
+
+            return count;
+        }
     }
 }

@@ -112,6 +112,7 @@
   ScrollViewer.CanContentScroll="True"
   ```
 - 再生日時文字列（`PlayedAtDisplay`）は `RecentTrackEntry` コンストラクタで事前整形し、スクロール時の文字列フォーマット負荷を排除。
+- 起動時コンストラクタの同期履歴読み込みを廃止し、初回表示遷移（`IsActiveView = true`）時に遅延読み込みする。また非表示中のライブラリ変更イベントは `_isDirty` のみ記録して同期を遅延し、初回表示前の再生記録時はリポジトリ更新経由で既存履歴を欠損させず先頭へマージ永続化する（#510）。
 - `LibraryViewModel.Tracks` の連続変更通知は `Interlocked.Exchange` と `DispatcherPriority.Background` で1回の同期処理にコアレッシングする。
 
 ---
@@ -125,4 +126,4 @@
 - [ユースケース: 楽曲再生・再生制御](../../ユースケース/01_楽曲再生・再生制御.md)
 - [デザイントークン仕様書](../../デザインシステム/01_デザイントークン仕様書.md)
 - [共通コントロールスタイル仕様書](../../デザインシステム/02_共通コントロールスタイル仕様書.md)
-- 関連Issue: [#105](https://github.com/taketonnbo/Audio_Effector/issues/105)
+- 関連Issue: [#105](https://github.com/taketonnbo/Audio_Effector/issues/105), [#510](https://github.com/taketonnbo/Audio_Effector/issues/510)

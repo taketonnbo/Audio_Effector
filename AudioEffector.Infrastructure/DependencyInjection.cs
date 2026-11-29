@@ -32,12 +32,14 @@ public static class DependencyInjection
 
         // 音声再生エンジン（リソース管理・排他制御のためSingleton）
         services.TryAddSingleton<IUiDispatcher, ImmediateUiDispatcher>();
+        services.TryAddSingleton<IAudioOutputFactory>(AudioOutputFactory.Instance);
         services.AddSingleton<IAudioEngine, NAudioPlaybackEngine>();
         services.AddSingleton<AudioEffector.Application.ApplicationServices.IAudioService, AudioService>();
 
-        // メタデータ抽出および画像ローダー
+        // メタデータ抽出および画像ローダー・サムネイルディスクキャッシュ
         services.AddSingleton<TagLibMetadataExtractor>();
         services.AddSingleton<IMetadataExtractor>(sp => sp.GetRequiredService<TagLibMetadataExtractor>());
+        services.AddSingleton<IAlbumArtDiskCache, AlbumArtDiskCache>();
         services.AddSingleton<AlbumArtLoader>();
 
         // リポジトリ（ファイル競合防止・メモリキャッシュ保持のためSingleton。データ系はIDataDirectoryProviderで動的パス解決）

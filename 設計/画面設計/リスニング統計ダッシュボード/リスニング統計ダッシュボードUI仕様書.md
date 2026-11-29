@@ -91,7 +91,7 @@
 ## 6. パフォーマンス最適化要件
 
 - `DropShadowEffect` および `BlurEffect` は一切使用せず、軽量なフラット `Border` と `ProgressBar`（`Mode=OneWay` 明示）で描画する。
-- 非表示時は `Visibility="Collapsed"` とし、かつ `ListeningStatsViewModel.IsActiveView == false` の間に届いた統計更新はダーティフラグで遅延集計して次回アクティブ化時に反映する。
+- 非表示時は `Visibility="Collapsed"` とし、起動時コンストラクタの同期集計を廃止（初期 `_isDirty = true`、#510）したうえで `ListeningStatsViewModel.IsActiveView == false` の間に届いた統計更新をダーティフラグで遅延集計して初回表示・次回アクティブ化時に反映する。
 
 ---
 
@@ -102,4 +102,4 @@
 - [詳細設計書: リスニング統計ダッシュボード](../../詳細設計/リスニング統計ダッシュボード.md)
 - [右側アルバム情報表示サイズ切り替え機能UI仕様書](../右側アルバム情報表示サイズ切り替え機能/右側アルバム情報表示サイズ切り替え機能UI仕様書.md)
 - [最近再生した曲UI仕様書](../最近再生した曲/最近再生した曲UI仕様書.md)
-- 関連 Issue: [#121](https://github.com/taketonnbo/Audio_Effector/issues/121), [#123](https://github.com/taketonnbo/Audio_Effector/issues/123), [#470](https://github.com/taketonnbo/Audio_Effector/issues/470)
+- 関連 Issue: [#121](https://github.com/taketonnbo/Audio_Effector/issues/121), [#123](https://github.com/taketonnbo/Audio_Effector/issues/123), [#470](https://github.com/taketonnbo/Audio_Effector/issues/470), [#510](https://github.com/taketonnbo/Audio_Effector/issues/510)

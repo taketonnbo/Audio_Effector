@@ -37,6 +37,9 @@ public sealed class RecentViewModel : ViewModelBase, IDisposable
     private RecentTrackEntry? _selectedEntry;
     private string _summaryText = "最近再生した 0 曲";
     private int _isLibrarySyncPending;
+    private bool _isActiveView;
+    private bool _isLoaded;
+    private bool _isDirty = true;
     private bool _disposed;
 
     /// <summary>
@@ -59,7 +62,14 @@ public sealed class RecentViewModel : ViewModelBase, IDisposable
         {
             if (SetProperty(ref _searchKeyword, value ?? string.Empty))
             {
-                ApplyFilter();
+                if (!_isLoaded)
+                {
+                    LoadHistory();
+                }
+                else
+                {
+                    ApplyFilter();
+                }
             }
         }
     }
@@ -91,6 +101,43 @@ public sealed class RecentViewModel : ViewModelBase, IDisposable
     /// 履歴が1件以上存在するかどうか
     /// </summary>
     public bool HasHistory => _allEntries.Count > 0;
+
+    /// <summary>
+    /// 再生履歴の初回読み込みが完了しているかどうか
+    /// </summary>
+    public bool IsLoaded => _isLoaded;
+
+    /// <summary>
+    /// 「最近再生した曲」ビューが現在画面上に表示中かどうか（非表示時は初回読み込みおよびライブラリ同期を遅延します）
+    /// </summary>
+    public bool IsActiveView
+    {
+        get => _isActiveView;
+        set
+        {
+            if (SetProperty(ref _isActiveView, value) && value)
+            {
+                if (!_isLoaded)
+                {
+                    LoadHistory();
+                }
+                else if (_isDirty)
+                {
+                    _isDirty = false;
+                    RunOnUiThread(() =>
+                    {
+                        if (_disposed)
+                        {
+                            return;
+                        }
+
+                        SyncAllEntriesWithLibrary();
+                        ApplyFilterCore();
+                    });
+                }
+            }
+        }
+    }
 
     /// <summary>
     /// プレイリスト専用ViewModelへの参照（コンテキストメニュー用）
@@ -199,14 +246,23 @@ public sealed class RecentViewModel : ViewModelBase, IDisposable
         ClearHistoryCommand = new RelayCommand(_ => ClearHistory(), _ => _allEntries.Count > 0);
         ClearSearchCommand = new RelayCommand(_ => SearchKeyword = string.Empty);
 
-        LoadHistory();
-
         _audioService.TrackChanged += OnAudioTrackChanged;
         _libraryViewModel.Tracks.CollectionChanged += OnLibraryTracksChanged;
         _libraryViewModel.LibrarySynced += OnLibrarySynced;
         if (_listeningStatsService != null)
         {
             _listeningStatsService.StatsReset += OnListeningStatsReset;
+        }
+    }
+
+    /// <summary>
+    /// 再生履歴が未読み込みの場合にのみリポジトリから読み込みます
+    /// </summary>
+    public void EnsureLoaded()
+    {
+        if (!_disposed && !_isLoaded)
+        {
+            LoadHistory();
         }
     }
 
@@ -473,6 +529,8 @@ public sealed class RecentViewModel : ViewModelBase, IDisposable
             _allEntries.Add(ResolveLibraryEntry(entry, libraryTrackMap));
         }
 
+        _isLoaded = true;
+        _isDirty = false;
         ApplyFilterCore();
     }
 
@@ -558,6 +616,12 @@ public sealed class RecentViewModel : ViewModelBase, IDisposable
 
     private void OnLibraryTracksChanged(object? sender, NotifyCollectionChangedEventArgs e)
     {
+        if (!_isActiveView)
+        {
+            _isDirty = true;
+            return;
+        }
+
         ScheduleLibrarySync();
     }
 
@@ -565,6 +629,12 @@ public sealed class RecentViewModel : ViewModelBase, IDisposable
     {
         if (result.UpdatedCount > 0)
         {
+            if (!_isActiveView)
+            {
+                _isDirty = true;
+                return;
+            }
+
             ApplyFilter();
         }
     }
@@ -586,7 +656,10 @@ public sealed class RecentViewModel : ViewModelBase, IDisposable
             return;
         }
 
-        var dispatcher = System.Windows.Application.Current?.Dispatcher;
+        Dispatcher? dispatcher = !Thread.CurrentThread.IsThreadPoolThread
+            && Thread.CurrentThread.GetApartmentState() == ApartmentState.STA
+            ? Dispatcher.FromThread(Thread.CurrentThread)
+            : null;
         if (dispatcher == null || dispatcher.HasShutdownStarted || dispatcher.HasShutdownFinished)
         {
             SyncAllEntriesWithLibrary();
@@ -601,7 +674,15 @@ public sealed class RecentViewModel : ViewModelBase, IDisposable
                 Interlocked.Exchange(ref _isLibrarySyncPending, 0);
                 if (!_disposed)
                 {
-                    SyncAllEntriesWithLibrary();
+                    if (_isActiveView)
+                    {
+                        _isDirty = false;
+                        SyncAllEntriesWithLibrary();
+                    }
+                    else
+                    {
+                        _isDirty = true;
+                    }
                 }
             }));
         }

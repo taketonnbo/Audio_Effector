@@ -1,4 +1,6 @@
 using System;
+using System.Threading;
+using System.Threading.Tasks;
 using AudioEffector.Application.Common;
 using AudioEffector.Infrastructure.Audio;
 using NAudio.Wave;
@@ -268,5 +270,182 @@ public sealed class SampleAggregatorTests
         // Assert: 256サンプルの左チャンネル（0.5f）が集計され、FFTが計算されていること
         Assert.NotNull(args);
         Assert.Equal(fftLength / 2, args.Magnitudes.Length);
+    }
+
+    /// <summary>
+    /// fftLengthに2のべき乗以外の値を指定した場合、ArgumentOutOfRangeExceptionがスローされることを検証します。
+    /// </summary>
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(1000)]
+    public void コンストラクタ_fftLengthが2のべき乗でない場合_ArgumentOutOfRangeExceptionをスローすること(int invalidLength)
+    {
+        // Arrange
+        var source = new TestSampleProvider();
+
+        // Act & Assert
+        Assert.Throws<ArgumentOutOfRangeException>(() => new SampleAggregator(source, invalidLength));
+    }
+
+    /// <summary>
+    /// イベント未購読状態でもRead後にTryCalculateFftMagnitudesで最新波形から正確なFFTピークビンを算出できることを検証します。
+    /// </summary>
+    [Fact]
+    public void TryCalculateFftMagnitudes_イベント未購読でもRead後に最新波形から正確なFFT振幅を算出できること()
+    {
+        // Arrange
+        const int fftLength = 1024;
+        const int sampleRate = 44100;
+        const float targetFreq = 1000.0f;
+        var samples = new float[fftLength];
+        for (int i = 0; i < fftLength; i++)
+        {
+            samples[i] = MathF.Sin(2.0f * MathF.PI * targetFreq * i / sampleRate);
+        }
+
+        var source = new TestSampleProvider(sampleRate: sampleRate, channels: 1, samples: samples);
+        var sut = new SampleAggregator(source, fftLength);
+        var readBuffer = new float[fftLength];
+        var magnitudes = new double[fftLength / 2];
+
+        // Act: まだRead前はfalse
+        bool beforeRead = sut.TryCalculateFftMagnitudes(magnitudes, out _);
+        sut.Read(readBuffer, 0, fftLength);
+        bool afterRead = sut.TryCalculateFftMagnitudes(magnitudes, out int actualSampleRate);
+
+        // Assert
+        Assert.False(beforeRead);
+        Assert.True(afterRead);
+        Assert.Equal(sampleRate, actualSampleRate);
+
+        int peakBin = 0;
+        double maxMag = -1.0;
+        for (int i = 0; i < magnitudes.Length; i++)
+        {
+            if (magnitudes[i] > maxMag)
+            {
+                maxMag = magnitudes[i];
+                peakBin = i;
+            }
+        }
+
+        int expectedBin = (int)Math.Round(targetFreq / ((double)sampleRate / fftLength));
+        Assert.InRange(peakBin, expectedBin - 1, expectedBin + 1);
+    }
+
+    /// <summary>
+    /// 192kHz相当の大容量Readおよびリングバッファのラップアラウンド後でも、直近fftLengthサンプルが正確に取得できることを検証します。
+    /// </summary>
+    [Fact]
+    public void TryCopyLatestSamples_192kHz相当の大容量Readやラップアラウンド時_直近fftLengthサンプルを正確に取得できること()
+    {
+        // Arrange
+        const int fftLength = 256;
+        const int totalFrames = 6400; // 192kHz・33ms相当（リング長512を大きく超過）
+        var stereoSamples = new float[totalFrames * 2];
+        for (int f = 0; f < totalFrames; f++)
+        {
+            stereoSamples[f * 2] = f; // 左チャンネルにフレーム番号
+            stereoSamples[(f * 2) + 1] = -1.0f;
+        }
+
+        var source = new TestSampleProvider(sampleRate: 192000, channels: 2, samples: stereoSamples);
+        var sut = new SampleAggregator(source, fftLength);
+        var readBuffer = new float[totalFrames * 2];
+        var latest = new float[fftLength];
+
+        // Act
+        sut.Read(readBuffer, 0, readBuffer.Length);
+        bool copied = sut.TryCopyLatestSamples(latest, out int sampleRate);
+
+        // Assert
+        Assert.True(copied);
+        Assert.Equal(192000, sampleRate);
+        int expectedStart = totalFrames - fftLength;
+        for (int i = 0; i < fftLength; i++)
+        {
+            Assert.Equal((float)(expectedStart + i), latest[i]);
+        }
+    }
+
+    /// <summary>
+    /// オーディオスレッドの連続Readと別スレッドからのTryCalculateFftMagnitudesを並列実行しても例外やNaNが発生しないことを検証します。
+    /// </summary>
+    [Fact]
+    public async Task TryCalculateFftMagnitudes_並列Readと並列呼び出し_例外やNaNが発生せずスレッド安全であること()
+    {
+        // Arrange
+        const int fftLength = 1024;
+        var samples = new float[fftLength * 8];
+        for (int i = 0; i < samples.Length; i++)
+        {
+            samples[i] = MathF.Sin(2.0f * MathF.PI * 440.0f * i / 44100.0f);
+        }
+
+        var loopingSource = new LoopingTestSampleProvider(44100, 2, samples);
+        var sut = new SampleAggregator(loopingSource, fftLength);
+        using var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(200));
+
+        // Act
+        var writerTask = Task.Run(() =>
+        {
+            var buf = new float[512];
+            while (!cts.IsCancellationRequested)
+            {
+                sut.Read(buf, 0, buf.Length);
+            }
+        });
+
+        var readerTask = Task.Run(() =>
+        {
+            var mags = new double[fftLength / 2];
+            while (!cts.IsCancellationRequested)
+            {
+                if (sut.TryCalculateFftMagnitudes(mags, out int sr))
+                {
+                    Assert.Equal(44100, sr);
+                    for (int i = 0; i < mags.Length; i++)
+                    {
+                        Assert.False(double.IsNaN(mags[i]));
+                        Assert.False(double.IsInfinity(mags[i]));
+                    }
+                }
+            }
+        });
+
+        await Task.WhenAll(writerTask, readerTask);
+
+        // Assert: 例外なく完了すること
+        Assert.True(true);
+    }
+
+    private sealed class LoopingTestSampleProvider : ISampleProvider
+    {
+        private readonly float[] _samples;
+        private int _position;
+
+        public WaveFormat WaveFormat { get; }
+
+        public LoopingTestSampleProvider(int sampleRate, int channels, float[] samples)
+        {
+            WaveFormat = WaveFormat.CreateIeeeFloatWaveFormat(sampleRate, channels);
+            _samples = samples;
+        }
+
+        public int Read(float[] buffer, int offset, int count)
+        {
+            for (int i = 0; i < count; i++)
+            {
+                buffer[offset + i] = _samples[_position];
+                _position++;
+                if (_position >= _samples.Length)
+                {
+                    _position = 0;
+                }
+            }
+
+            return count;
+        }
     }
 }

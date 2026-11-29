@@ -334,4 +334,141 @@ public sealed class PlaylistViewModelTests
         Assert.Single(sut.UserPlaylists);
         Assert.Single(saved);
     }
+
+    /// <summary>
+    /// EnsurePlaylistsLoadedAsync が初回のみリポジトリから非同期読み込みを行い、
+    /// 未ロード状態で CreatePlaylistWithTracks を呼んだ場合も既存プレイリストが欠損しないことを検証します。
+    /// </summary>
+    [Fact]
+    public async Task EnsurePlaylistsLoadedAsync_初回のみ非同期読込し未ロード時の新規作成でも既存一覧を保持すること()
+    {
+        // Arrange
+        var existing = new UserPlaylist { Name = "Existing Playlist" };
+        var stored = new List<UserPlaylist> { existing };
+        var repoMock = new Mock<IPlaylistRepository>();
+        repoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() => stored.ToList());
+        repoMock.Setup(r => r.SaveAsync(It.IsAny<UserPlaylist>(), It.IsAny<CancellationToken>()))
+            .Callback<UserPlaylist, CancellationToken>((pl, _) => stored.Add(pl))
+            .Returns(Task.CompletedTask);
+
+        var service = new PlaylistApplicationService(repoMock.Object, _trackRepoMock.Object, _eventBus);
+        using var sut = new PlaylistViewModel(service, _libraryAppService, _audioServiceMock.Object, _eventBus);
+        using var sutForCreate = new PlaylistViewModel(service, _libraryAppService, _audioServiceMock.Object, _eventBus);
+
+        // Act 1: コンストラクタ直後は未ロードであること
+        Assert.False(sut.IsPlaylistsLoaded);
+        repoMock.Verify(r => r.GetAllAsync(It.IsAny<CancellationToken>()), Times.Never);
+
+        // Act 2: 2 回呼んでも初回のみリポジトリ読込されること
+        await sut.EnsurePlaylistsLoadedAsync();
+        await sut.EnsurePlaylistsLoadedAsync();
+
+        // Act 3: 未ロード状態の別インスタンスで新規プレイリストを作成しても既存一覧が欠損しないこと
+        var track = new Track { FilePath = @"C:\Music\s1.mp3", Title = "S1" };
+        UserPlaylist? created = sutForCreate.CreatePlaylistWithTracks("Created Later", [track]);
+
+        // Assert
+        Assert.True(sut.IsPlaylistsLoaded);
+        Assert.Equal("Existing Playlist", Assert.Single(sut.UserPlaylists).Name);
+        Assert.NotNull(created);
+        Assert.Equal(2, sutForCreate.UserPlaylists.Count);
+        Assert.Contains(sutForCreate.UserPlaylists, p => p.Name == "Existing Playlist");
+        Assert.Contains(sutForCreate.UserPlaylists, p => p.Name == "Created Later");
+        repoMock.Verify(r => r.GetAllAsync(It.IsAny<CancellationToken>()), Times.Exactly(2));
+    }
+
+    /// <summary>
+    /// EnsurePlaylistsLoadedAsync のバックグラウンド読み込み中に CreatePlaylistWithTracks が割り込んだ場合でも、
+    /// 後から完了した古い非同期結果で新規作成プレイリストが上書き消失しないことを検証します。
+    /// </summary>
+    [Fact]
+    public async Task EnsurePlaylistsLoadedAsync_非同期読込中に新規作成が割り込んだ場合_古い非同期結果で上書き消失せず両方保持すること()
+    {
+        // Arrange
+        var existing = new UserPlaylist { Name = "Existing Playlist" };
+        var stored = new List<UserPlaylist> { existing };
+        var firstLoadStarted = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var firstLoadGate = new TaskCompletionSource<IReadOnlyList<UserPlaylist>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        int callCount = 0;
+
+        var repoMock = new Mock<IPlaylistRepository>();
+        repoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+            .Returns(() =>
+            {
+                int current = Interlocked.Increment(ref callCount);
+                if (current == 1)
+                {
+                    firstLoadStarted.TrySetResult(true);
+                    return firstLoadGate.Task;
+                }
+
+                return Task.FromResult<IReadOnlyList<UserPlaylist>>(stored.ToList());
+            });
+        repoMock.Setup(r => r.SaveAsync(It.IsAny<UserPlaylist>(), It.IsAny<CancellationToken>()))
+            .Callback<UserPlaylist, CancellationToken>((pl, _) => stored.Add(pl))
+            .Returns(Task.CompletedTask);
+
+        var service = new PlaylistApplicationService(repoMock.Object, _trackRepoMock.Object, _eventBus);
+        using var sut = new PlaylistViewModel(service, _libraryAppService, _audioServiceMock.Object, _eventBus);
+
+        // Act
+        Task asyncLoadTask = sut.EnsurePlaylistsLoadedAsync();
+        await firstLoadStarted.Task;
+
+        var track = new Track { FilePath = @"C:\Music\interrupt.mp3", Title = "Interrupt" };
+        UserPlaylist? created = sut.CreatePlaylistWithTracks("Created During Load", [track]);
+
+        firstLoadGate.TrySetResult([existing]);
+        await asyncLoadTask;
+
+        // Assert
+        Assert.NotNull(created);
+        Assert.True(sut.IsPlaylistsLoaded);
+        Assert.Equal(2, sut.UserPlaylists.Count);
+        Assert.Contains(sut.UserPlaylists, p => p.Name == "Existing Playlist");
+        Assert.Contains(sut.UserPlaylists, p => p.Name == "Created During Load");
+    }
+
+    /// <summary>
+    /// EnsurePlaylistsLoadedAsync の共有ロード中に先行呼び出し元のトークンがキャンセルされても、
+    /// 合流した後続呼び出し元は巻き添えにならず正常に読み込み完了することを検証します。
+    /// </summary>
+    [Fact]
+    public async Task EnsurePlaylistsLoadedAsync_先行呼び出し元がキャンセルされた場合_合流した後続呼び出し元は巻き添えにならず完了すること()
+    {
+        // Arrange
+        var existing = new UserPlaylist { Name = "Shared Playlist" };
+        var loadStarted = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var loadGate = new TaskCompletionSource<IReadOnlyList<UserPlaylist>>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        var repoMock = new Mock<IPlaylistRepository>();
+        repoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+            .Returns(() =>
+            {
+                loadStarted.TrySetResult(true);
+                return loadGate.Task;
+            });
+
+        var service = new PlaylistApplicationService(repoMock.Object, _trackRepoMock.Object, _eventBus);
+        using var sut = new PlaylistViewModel(service, _libraryAppService, _audioServiceMock.Object, _eventBus);
+        using var ctsA = new CancellationTokenSource();
+        using var ctsB = new CancellationTokenSource();
+
+        // Act
+        Task taskA = sut.EnsurePlaylistsLoadedAsync(ctsA.Token);
+        await loadStarted.Task;
+        Task taskB = sut.EnsurePlaylistsLoadedAsync(ctsB.Token);
+
+        ctsA.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => taskA);
+
+        loadGate.TrySetResult([existing]);
+        await taskB;
+
+        // Assert
+        Assert.True(sut.IsPlaylistsLoaded);
+        Assert.Equal("Shared Playlist", Assert.Single(sut.UserPlaylists).Name);
+        repoMock.Verify(r => r.GetAllAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
 }

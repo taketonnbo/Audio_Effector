@@ -214,6 +214,71 @@ public class JsonTrackRepository : ITrackRepository, IDisposable
         _isLoaded = true;
     }
 
+    private static bool AreTrackSnapshotsEquivalent(
+        Dictionary<TrackId, Track> existing,
+        Dictionary<TrackId, Track> candidate)
+    {
+        if (existing.Count != candidate.Count)
+        {
+            return false;
+        }
+
+        foreach (var (id, cand) in candidate)
+        {
+            if (!existing.TryGetValue(id, out var orig))
+            {
+                return false;
+            }
+
+            if (orig.AlbumId != cand.AlbumId
+                || !string.Equals(orig.FilePath, cand.FilePath, StringComparison.Ordinal)
+                || !string.Equals(orig.Title, cand.Title, StringComparison.Ordinal)
+                || !string.Equals(orig.Artist, cand.Artist, StringComparison.Ordinal)
+                || !string.Equals(orig.AlbumArtist, cand.AlbumArtist, StringComparison.Ordinal)
+                || !string.Equals(orig.Album, cand.Album, StringComparison.Ordinal)
+                || orig.Duration.Ticks != cand.Duration.Ticks
+                || orig.Year != cand.Year
+                || orig.TrackNumber != cand.TrackNumber
+                || orig.Bitrate != cand.Bitrate
+                || orig.SampleRate != cand.SampleRate
+                || orig.BitsPerSample != cand.BitsPerSample
+                || !string.Equals(orig.Format, cand.Format, StringComparison.Ordinal)
+                || !string.Equals(orig.Genre, cand.Genre, StringComparison.Ordinal)
+                || orig.IsFavorite != cand.IsFavorite
+                || orig.IsLossless != cand.IsLossless
+                || orig.IsHiRes != cand.IsHiRes
+                || orig.FileLastWriteTimeUtc?.ToUniversalTime().Ticks != cand.FileLastWriteTimeUtc?.ToUniversalTime().Ticks
+                || orig.FileSizeBytes != cand.FileSizeBytes)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static Track CloneTrack(Track source) => new(
+        id: source.Id,
+        filePath: AudioPath.Create(source.FilePath),
+        title: source.Title,
+        artist: source.Artist,
+        album: source.Album,
+        duration: source.Duration,
+        year: source.Year,
+        trackNumber: source.TrackNumber,
+        bitrate: source.Bitrate,
+        sampleRate: source.SampleRate,
+        bitsPerSample: source.BitsPerSample,
+        format: source.Format,
+        genre: source.Genre,
+        isFavorite: source.IsFavorite,
+        isLossless: source.IsLossless,
+        isHiRes: source.IsHiRes,
+        albumId: source.AlbumId,
+        albumArtist: source.AlbumArtist,
+        fileLastWriteTimeUtc: source.FileLastWriteTimeUtc,
+        fileSizeBytes: source.FileSizeBytes);
+
     /// <summary>
     /// 指定されたIDのトラックを取得します
     /// </summary>
@@ -227,7 +292,7 @@ public class JsonTrackRepository : ITrackRepository, IDisposable
         {
             string filePath = _filePathResolver();
             await EnsureLoadedAsync(filePath, cancellationToken).ConfigureAwait(false);
-            return _tracks.TryGetValue(id, out var track) ? track : null;
+            return _tracks.TryGetValue(id, out var track) ? CloneTrack(track) : null;
         }
         finally
         {
@@ -248,7 +313,8 @@ public class JsonTrackRepository : ITrackRepository, IDisposable
         {
             string targetFilePath = _filePathResolver();
             await EnsureLoadedAsync(targetFilePath, cancellationToken).ConfigureAwait(false);
-            return _tracks.Values.FirstOrDefault(t => string.Equals(t.FilePath, filePath.Value, StringComparison.OrdinalIgnoreCase));
+            var matched = _tracks.Values.FirstOrDefault(t => string.Equals(t.FilePath, filePath.Value, StringComparison.OrdinalIgnoreCase));
+            return matched is not null ? CloneTrack(matched) : null;
         }
         finally
         {
@@ -268,7 +334,7 @@ public class JsonTrackRepository : ITrackRepository, IDisposable
         {
             string filePath = _filePathResolver();
             await EnsureLoadedAsync(filePath, cancellationToken).ConfigureAwait(false);
-            return _tracks.Values.ToList();
+            return _tracks.Values.Select(CloneTrack).ToList();
         }
         finally
         {
@@ -323,6 +389,7 @@ public class JsonTrackRepository : ITrackRepository, IDisposable
                 .Where(t => t.Title.Contains(keyword, StringComparison.OrdinalIgnoreCase) ||
                             t.Artist.Contains(keyword, StringComparison.OrdinalIgnoreCase) ||
                             t.Album.Contains(keyword, StringComparison.OrdinalIgnoreCase))
+                .Select(CloneTrack)
                 .ToList();
         }
         finally
@@ -420,6 +487,14 @@ public class JsonTrackRepository : ITrackRepository, IDisposable
                 candidateTracks[track.Id] = track;
             }
 
+            FileMetadataSnapshot currentMetadata = _fileLockHelper.GetFileMetadata(filePath);
+            if (currentMetadata.Exists
+                && IsCacheFresh(filePath, currentMetadata)
+                && AreTrackSnapshotsEquivalent(_tracks, candidateTracks))
+            {
+                return;
+            }
+
             await SaveCandidateTracksCoreAsync(filePath, candidateTracks, cancellationToken).ConfigureAwait(false);
         }
         finally
@@ -505,6 +580,10 @@ public class JsonTrackRepository : ITrackRepository, IDisposable
         public bool IsFavorite { get; set; }
         public bool IsLossless { get; set; }
         public bool IsHiRes { get; set; }
+        [JsonConverter(typeof(LenientNullableInt64JsonConverter))]
+        public long? FileLastWriteTimeUtcTicks { get; set; }
+        [JsonConverter(typeof(LenientNullableInt64JsonConverter))]
+        public long? FileSizeBytes { get; set; }
 
         public static TrackDto FromEntity(Track track) => new()
         {
@@ -525,7 +604,9 @@ public class JsonTrackRepository : ITrackRepository, IDisposable
             Genre = track.Genre,
             IsFavorite = track.IsFavorite,
             IsLossless = track.IsLossless,
-            IsHiRes = track.IsHiRes
+            IsHiRes = track.IsHiRes,
+            FileLastWriteTimeUtcTicks = track.FileLastWriteTimeUtc?.ToUniversalTime().Ticks,
+            FileSizeBytes = track.FileSizeBytes
         };
 
         public Track ToEntity(AlbumId? parsedAlbumId = null) => new(
@@ -546,7 +627,19 @@ public class JsonTrackRepository : ITrackRepository, IDisposable
             isLossless: IsLossless,
             isHiRes: IsHiRes,
             albumId: parsedAlbumId ?? TryParseAlbumId(AlbumId),
-            albumArtist: AlbumArtist ?? string.Empty);
+            albumArtist: AlbumArtist ?? string.Empty,
+            fileLastWriteTimeUtc: TryCreateUtcDateTime(FileLastWriteTimeUtcTicks),
+            fileSizeBytes: FileSizeBytes >= 0 ? FileSizeBytes : null);
+
+        private static DateTime? TryCreateUtcDateTime(long? ticks)
+        {
+            if (ticks.HasValue && ticks.Value >= DateTime.MinValue.Ticks && ticks.Value <= DateTime.MaxValue.Ticks)
+            {
+                return new DateTime(ticks.Value, DateTimeKind.Utc);
+            }
+
+            return null;
+        }
 
         public static AlbumId? TryParseAlbumId(string? value)
         {
@@ -587,6 +680,38 @@ public class JsonTrackRepository : ITrackRepository, IDisposable
             }
 
             writer.WriteStringValue(value);
+        }
+    }
+
+    private sealed class LenientNullableInt64JsonConverter : JsonConverter<long?>
+    {
+        public override long? Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+        {
+            if (reader.TokenType == JsonTokenType.Number && reader.TryGetInt64(out long value))
+            {
+                return value;
+            }
+
+            if (reader.TokenType == JsonTokenType.Null)
+            {
+                return null;
+            }
+
+            // 文字列・真偽値・浮動小数・範囲外数値・オブジェクト・配列などの不正値はその項目のみ読み飛ばしてnullへフォールバックする
+            reader.Skip();
+            return null;
+        }
+
+        public override void Write(Utf8JsonWriter writer, long? value, JsonSerializerOptions options)
+        {
+            if (value.HasValue)
+            {
+                writer.WriteNumberValue(value.Value);
+            }
+            else
+            {
+                writer.WriteNullValue();
+            }
         }
     }
 }
