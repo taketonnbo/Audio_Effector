@@ -1,7 +1,4 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Runtime.ExceptionServices;
-using System.Threading;
+﻿using System.Collections.Generic;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -9,6 +6,7 @@ using System.Windows.Media;
 using AudioEffector.Application.Common;
 using AudioEffector.Presentation.Views;
 using AudioEffector.Tests.Presentation.Diagnostics;
+using AudioEffector.Tests.Presentation.Helpers;
 using Xunit;
 
 namespace AudioEffector.Tests.Presentation.Views;
@@ -18,54 +16,13 @@ namespace AudioEffector.Tests.Presentation.Views;
 /// </summary>
 public sealed class TransferResultDialogTests
 {
-    private static void RunInStaThread(Action action)
-    {
-        Exception? threadEx = null;
-        var thread = new Thread(() =>
-        {
-            try
-            {
-                SynchronizationContext.SetSynchronizationContext(
-                    new System.Windows.Threading.DispatcherSynchronizationContext(
-                        System.Windows.Threading.Dispatcher.CurrentDispatcher));
-
-                if (System.Windows.Application.Current == null)
-                {
-                    _ = new System.Windows.Application
-                    {
-                        ShutdownMode = ShutdownMode.OnExplicitShutdown
-                    };
-                }
-
-                action();
-            }
-            catch (Exception ex)
-            {
-                threadEx = ex;
-            }
-            finally
-            {
-                System.Windows.Threading.Dispatcher.CurrentDispatcher.InvokeShutdown();
-            }
-        });
-
-        thread.SetApartmentState(ApartmentState.STA);
-        thread.Start();
-        thread.Join();
-
-        if (threadEx != null)
-        {
-            ExceptionDispatchInfo.Capture(threadEx).Throw();
-        }
-    }
-
     /// <summary>
     /// 全曲成功（失敗曲なし）の結果サマリ表示時に、失敗一覧および致命的エラー領域が非表示で件数が正しく表示されることを検証します
     /// </summary>
     [Fact]
     public void 全曲成功表示_失敗一覧なしサマリ指定時_件数が表示されエラー領域が非表示であること()
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             using var listener = new BindingErrorTraceListener();
@@ -103,14 +60,11 @@ public sealed class TransferResultDialogTests
     [InlineData("Presentation/Themes/LightTheme.xaml")]
     public void 失敗およびテーマ適用_ダークおよびライトテーマ描画時_バインディングエラー0件で失敗一覧とボタンブラシが適用されること(string themePath)
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             using var listener = new BindingErrorTraceListener();
-            var themeDict = new ResourceDictionary
-            {
-                Source = new Uri($"pack://application:,,,/AudioEffector;component/{themePath}", UriKind.Absolute)
-            };
+            var themeDict = WpfStaTestHelper.CreateThemeDictionary(themePath);
 
             var failedItems = new List<TransferFailedItem>
             {
@@ -155,14 +109,11 @@ public sealed class TransferResultDialogTests
     [Fact]
     public void 失敗一覧仮想化_30件の失敗曲表示時_仮想化4属性とScrollViewerのViewportHeightが正常であること()
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             using var listener = new BindingErrorTraceListener();
-            var themeDict = new ResourceDictionary
-            {
-                Source = new Uri("pack://application:,,,/AudioEffector;component/Presentation/Themes/DarkTheme.xaml", UriKind.Absolute)
-            };
+            var themeDict = WpfStaTestHelper.CreateThemeDictionary("Presentation/Themes/DarkTheme.xaml");
 
             var failedItems = new List<TransferFailedItem>(30);
             for (int i = 1; i <= 30; i++)

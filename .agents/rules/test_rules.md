@@ -147,10 +147,12 @@ public void IsHiRes判定_サンプリングレートとビット深度の組み
 3. **UI / WPFスレッドの取り扱いとリソース解放・デッドロック防止（必須厳守）**:
    - **プロダクションコード変更の禁止**:
      テストを通しやすくする（テストの都合に合わせる）目的で、本体（プロダクションコード）を安易に変更してはなりません。テスト側でリソース管理・後始末を徹底してください。
-   - **STAスレッド用 `Application` の終了モード設定と Dispatcher シャットダウン必須化**:
-     - STA スレッド内で `System.Windows.Application` を生成して複数ウィンドウ／コントロールを検証する場合は、`ShutdownMode = ShutdownMode.OnExplicitShutdown` を設定すること（既定の `OnLastWindowClose` のままだと、1 つ目のテスト用ホスト `Window` を `Close()` したタイミングで `Application` が自動終了し、同一スレッド内や後続テストのウィンドウ描画が失敗する原因となる）。
-     - あわせて、スレッド終了時に必ず `finally` 句で `System.Windows.Threading.Dispatcher.CurrentDispatcher.InvokeShutdown();` を呼び出して Dispatcher リソースを明示的に解放・シャットダウンすること。これを怠ると、プロセス内に生存しないスレッドに紐づく `Application.Current` / `Dispatcher` が残留し、後続テストでの `dispatcher.Invoke()` が完了せず永久ハング・デッドロックを引き起こします。
-     - **参照実装**: `AudioEffector.Tests\Presentation\Views\LyricsViewTests.cs` の `RunInStaThread(Action action)`。
+   - **STAスレッド用 `Application` の終了モード設定・Dispatcher シャットダウン・`DispatcherFrame` 待機（共通ヘルパー利用必須）**:
+     - 新規の WPF ビュー／ウィンドウ／コントロールテストでは、`RunInStaThread` や `DispatcherFrame` 待機を各テストクラスへ独自コピペせず、共通ヘルパー **`AudioEffector.Tests\Presentation\Helpers\WpfStaTestHelper.cs`** を使用すること。
+       - `WpfStaTestHelper.RunInStaThread(Action)`: STA スレッド生成、`DispatcherSynchronizationContext` 設定、`System.Windows.Application` 初期化（`ShutdownMode.OnExplicitShutdown` — 既定の `OnLastWindowClose` のままだと 1 つ目のテスト用ホスト `Window` を `Close()` したタイミングで `Application` が自動終了し、同一スレッド内や後続テストの描画失敗、および `dotnet test --filter` 単独実行時の `pack://application:,,,/...` `UriFormatException` の原因となる）、`finally` 句での `Dispatcher.CurrentDispatcher.InvokeShutdown()`、および `ExceptionDispatchInfo` によるスタックトレース保持再送出を一括提供する。
+       - `WpfStaTestHelper.WaitForTaskWithDispatcherPump(Task, TimeSpan, string?)`: コンストラクタ等で非同期初期化（`InitialLoadTask` 等）を開始する ViewModel をホストするテストにおいて、`DispatcherFrame` とタイムアウト付き `CancellationTokenSource` で UI スレッドをデッドロックさせずに安全に完了待機する。
+       - `WpfStaTestHelper.CreateThemeDictionary(string)` / `WpfStaTestHelper.EnsureAppConverterResources()`: `DarkTheme.xaml` / `LightTheme.xaml` の `ResourceDictionary` 読み込みと、`App.xaml` 由来コンバーター（`BoolToVis` / `InvertBool` / `NullToVis` 等）のスコープ付き登録・破棄時自動復元を提供する。
+     - **参照実装**: `AudioEffector.Tests\Presentation\Helpers\WpfStaTestHelper.cs`（利用例: `DeviceManagerDialogTests.cs`, `DeviceSyncViewTests.cs`, `TransferConfirmationDialogTests.cs`, `LyricsViewTests.cs`）。
    - **仮想化 `ListBox`（`VirtualizingStackPanel` + `ScrollViewer.CanContentScroll="True"`）の実レンダリング検証パターン**:
      - UI 仮想化を用いる `ListBox` ビューでは、単なる `BindingErrorTraceListener` によるバインディングエラー 0 件検証や添付プロパティ値の確認にとどまらず、実サイズレイアウト（オフスクリーンホスト `Window` での `Show()` および `UpdateLayout()`）上で以下を検証すること。
        - 内部 `ScrollViewer.ViewportHeight` が `ItemsPresenter.Margin` 等のレイアウト設定により圧縮・潰れていないこと（`ListBox.ActualHeight` と概ね一致すること）。
