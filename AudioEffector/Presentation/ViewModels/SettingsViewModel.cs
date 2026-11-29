@@ -64,6 +64,7 @@ public class SettingsViewModel : ViewModelBase
     private TabBackgroundTargetItem _selectedTabBackgroundTarget;
     private ImageSource? _tabBackgroundPreviewImageSource;
     private DispatcherTimer? _tabBackgroundSaveTimer;
+    private DispatcherTimer? _tabBackgroundPreviewTimer;
     private bool _hasPendingTabBackgroundSave;
 
     /// <summary>
@@ -1006,6 +1007,7 @@ public class SettingsViewModel : ViewModelBase
             OnPropertyChanged();
             OnPropertyChanged(nameof(HasTabBackgroundPreviewBlur));
             NotifyTabBackgroundOverrideStateChanged();
+            ScheduleTabBackgroundPreviewUpdate();
             NotifyAndPersistTabBackground(debounce: true);
         }
     }
@@ -1115,6 +1117,7 @@ public class SettingsViewModel : ViewModelBase
     /// </summary>
     public void FlushPendingTabBackgroundSave()
     {
+        _tabBackgroundPreviewTimer?.Stop();
         if (_tabBackgroundSaveTimer != null)
         {
             _tabBackgroundSaveTimer.Stop();
@@ -1744,15 +1747,107 @@ public class SettingsViewModel : ViewModelBase
         CommandManager.InvalidateRequerySuggested();
     }
 
+    private void ScheduleTabBackgroundPreviewUpdate()
+    {
+        var config = GetCurrentEditableOrEffectiveTabBackground();
+        if (TryApplyCachedTabBackgroundPreview(config) || !CanUseUiDebounceTimer())
+        {
+            _tabBackgroundPreviewTimer?.Stop();
+            UpdateTabBackgroundPreview();
+            return;
+        }
+
+        EnsureTabBackgroundPreviewTimer();
+        _tabBackgroundPreviewTimer!.Stop();
+        _tabBackgroundPreviewTimer.Start();
+    }
+
+    private bool TryApplyCachedTabBackgroundPreview(TabBackgroundConfig config)
+    {
+        if (config.BackgroundType == TabBackgroundType.Default)
+        {
+            TabBackgroundPreviewImageSource = null;
+            return true;
+        }
+
+        if (config.BackgroundType == TabBackgroundType.CustomImage)
+        {
+            if (string.IsNullOrWhiteSpace(config.ImagePath))
+            {
+                TabBackgroundPreviewImageSource = null;
+                return true;
+            }
+
+            if (_tabBackgroundImageLoader.TryGetCachedImage(
+                config.ImagePath,
+                TabBackgroundImageLoader.DefaultPreviewDecodePixelWidth,
+                config.BlurRadius,
+                out var cached))
+            {
+                TabBackgroundPreviewImageSource = cached;
+                return true;
+            }
+
+            return false;
+        }
+
+        if (config.BackgroundType == TabBackgroundType.AlbumArt)
+        {
+            var albumArt = _currentAlbumArtProvider?.Invoke();
+            if (albumArt == null)
+            {
+                TabBackgroundPreviewImageSource = null;
+                return true;
+            }
+
+            if (_tabBackgroundImageLoader.TryGetCachedBlurredSource(
+                albumArt,
+                config.BlurRadius,
+                out var cachedBlurred,
+                TabBackgroundImageLoader.DefaultBlurDecodePixelWidth))
+            {
+                TabBackgroundPreviewImageSource = cachedBlurred;
+                return true;
+            }
+
+            return false;
+        }
+
+        return false;
+    }
+
+    private void EnsureTabBackgroundPreviewTimer()
+    {
+        if (_tabBackgroundPreviewTimer != null)
+        {
+            return;
+        }
+
+        _tabBackgroundPreviewTimer = new DispatcherTimer
+        {
+            Interval = TimeSpan.FromMilliseconds(50)
+        };
+        _tabBackgroundPreviewTimer.Tick += (_, _) =>
+        {
+            _tabBackgroundPreviewTimer?.Stop();
+            UpdateTabBackgroundPreview();
+        };
+    }
+
     private void UpdateTabBackgroundPreview()
     {
+        _tabBackgroundPreviewTimer?.Stop();
         var config = GetCurrentEditableOrEffectiveTabBackground();
         TabBackgroundPreviewImageSource = config.BackgroundType switch
         {
             TabBackgroundType.CustomImage => _tabBackgroundImageLoader.LoadImage(
                 config.ImagePath,
-                TabBackgroundImageLoader.DefaultPreviewDecodePixelWidth),
-            TabBackgroundType.AlbumArt => _currentAlbumArtProvider?.Invoke(),
+                TabBackgroundImageLoader.DefaultPreviewDecodePixelWidth,
+                config.BlurRadius),
+            TabBackgroundType.AlbumArt => _tabBackgroundImageLoader.CreateBlurredSource(
+                _currentAlbumArtProvider?.Invoke(),
+                config.BlurRadius,
+                TabBackgroundImageLoader.DefaultBlurDecodePixelWidth),
             _ => null
         };
     }
