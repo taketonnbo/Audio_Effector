@@ -253,4 +253,32 @@ public sealed class AppSettingsTests
         Assert.NotNull(legacyRestored);
         Assert.Equal(AlbumArtGridSize.Medium, legacyRestored!.AlbumArtSize);
     }
+
+    /// <summary>
+    /// AutoPlayNextAlbum の既定値（true）、false/true の JSON ラウンドトリップ、および旧形式 JSON（キー欠落）からの後方互換デシリアライズを検証します。
+    /// </summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AutoPlayNextAlbum_JSONシリアライズおよび旧形式デシリアライズ_既定値trueと設定値復元が正しく動作すること(bool expectedValue)
+    {
+        // Arrange
+        var defaultSettings = new AppSettings();
+        var sut = new AppSettings
+        {
+            AutoPlayNextAlbum = expectedValue
+        };
+
+        // Act
+        string json = JsonSerializer.Serialize(sut);
+        var restored = JsonSerializer.Deserialize<AppSettings>(json);
+        var legacyRestored = JsonSerializer.Deserialize<AppSettings>("{\"Theme\":0,\"Volume\":0.8}");
+
+        // Assert
+        Assert.True(defaultSettings.AutoPlayNextAlbum);
+        Assert.NotNull(restored);
+        Assert.Equal(expectedValue, restored!.AutoPlayNextAlbum);
+        Assert.NotNull(legacyRestored);
+        Assert.True(legacyRestored!.AutoPlayNextAlbum);
+    }
 }

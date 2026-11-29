@@ -898,4 +898,198 @@ public sealed class MainViewModelTests
             }
         }
     }
+
+    /// <summary>
+    /// AutoPlayNextAlbum が有効（既定 true）かつリピート OFF の状態でアルバム再生が終了した際、
+    /// 次のアルバムが再生キューへ設定され再生開始されることを検証します。
+    /// </summary>
+    [Fact]
+    public void PlaylistEnded_AutoPlayNextAlbumが有効の場合_次のアルバムが再生キューに追加され再生開始されること()
+    {
+        // Arrange
+        var previousProvider = App.ServiceProvider;
+        var services = new ServiceCollection();
+        var eventBus = new InMemoryEventBus();
+        var dispatcher = new ImmediateDispatcherStub();
+
+        var settingsMock = new Mock<ISettingsService>();
+        settingsMock.Setup(s => s.LoadSettings()).Returns(new AppSettings { AutoPlayNextAlbum = true });
+
+        var audioServiceMock = new Mock<IAudioService>();
+        audioServiceMock.Setup(a => a.UserQueue).Returns(Array.Empty<Track>());
+        audioServiceMock.Setup(a => a.AlbumQueue).Returns(Array.Empty<Track>());
+
+        var trackRepoMock = new Mock<ITrackRepository>();
+        trackRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>())).ReturnsAsync(Array.Empty<Track>());
+        var favoriteRepoMock = new Mock<IFavoriteRepository>();
+        favoriteRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>())).ReturnsAsync(Array.Empty<FavoriteTrackEntry>());
+        var recentRepoMock = new Mock<IRecentTrackRepository>();
+        recentRepoMock.Setup(r => r.Load()).Returns(Array.Empty<RecentTrackEntry>());
+        var transcodeMock = new Mock<IAudioTranscodeService>();
+        var libraryService = new LibraryApplicationService(
+            trackRepoMock.Object,
+            favoriteRepoMock.Object,
+            new TagLibMetadataExtractor(),
+            eventBus);
+        var lyricsService = new LyricsApplicationService(new EmptyLyricsProviderStub(), eventBus);
+
+        services.AddSingleton<IEventBus>(eventBus);
+        services.AddSingleton<IUiDispatcher>(dispatcher);
+        services.AddSingleton(settingsMock.Object);
+        services.AddSingleton(audioServiceMock.Object);
+        services.AddSingleton(new Mock<IAudioEngine>().Object);
+        services.AddSingleton<IListeningStatsRepository>(new InMemoryListeningStatsRepositoryStub());
+        services.AddSingleton(recentRepoMock.Object);
+        services.AddSingleton(transcodeMock.Object);
+        services.AddSingleton(libraryService);
+        services.AddSingleton(lyricsService);
+        services.AddSingleton<ListeningStatsApplicationService>();
+        services.AddSingleton<PlayerControlViewModel>();
+        services.AddSingleton<LibraryViewModel>();
+        services.AddSingleton<AlbumDetailViewModel>();
+        services.AddSingleton<AllSongsViewModel>();
+        services.AddSingleton<ArtistsViewModel>();
+        services.AddSingleton<RecentViewModel>();
+        services.AddSingleton<LyricsViewModel>();
+        services.AddSingleton<ListeningStatsViewModel>();
+
+        using var provider = services.BuildServiceProvider();
+        App.ServiceProvider = provider;
+        try
+        {
+            using var sut = new MainViewModel();
+            var album1Track = new Track { FilePath = @"C:\Music\Album1\01.flac", Title = "Track 1", Album = "Album 1", Artist = "Artist 1" };
+            var album2Track = new Track { FilePath = @"C:\Music\Album2\01.flac", Title = "Track 2", Album = "Album 2", Artist = "Artist 2" };
+            var album1 = new Album { Title = "Album 1", Artist = "Artist 1" };
+            album1.Tracks.Add(album1Track);
+            var album2 = new Album { Title = "Album 2", Artist = "Artist 2" };
+            album2.Tracks.Add(album2Track);
+
+            sut.Albums.Add(album1);
+            sut.Albums.Add(album2);
+            sut.CurrentAlbum = album1;
+            sut.CurrentTrack = album1Track;
+            sut.IsAlbumRepeat = false;
+
+            // Act
+            audioServiceMock.Raise(a => a.PlaylistEnded += null, audioServiceMock.Object, EventArgs.Empty);
+
+            // Assert
+            Assert.True(sut.AutoPlayNextAlbum);
+            audioServiceMock.Verify(
+                a => a.SetPlaylist(
+                    It.Is<List<Track>>(tracks => System.Linq.Enumerable.SequenceEqual(tracks, new[] { album2Track })),
+                    album2Track),
+                Times.Once);
+            audioServiceMock.Verify(a => a.PlayTrack(album2Track), Times.Once);
+        }
+        finally
+        {
+            App.ServiceProvider = previousProvider;
+        }
+    }
+
+    /// <summary>
+    /// AutoPlayNextAlbum が無効（false）の状態でアルバム再生が終了した際、
+    /// 次のアルバムへ移行せず再生キュー追加・再生開始が行われないこと、および設定再同期により挙動が切り替わることを検証します。
+    /// </summary>
+    [Fact]
+    public void PlaylistEnded_AutoPlayNextAlbumが無効および設定切替時_無効時は停止を維持し有効化後に次アルバムへ移行すること()
+    {
+        // Arrange
+        var previousProvider = App.ServiceProvider;
+        var services = new ServiceCollection();
+        var eventBus = new InMemoryEventBus();
+        var dispatcher = new ImmediateDispatcherStub();
+
+        var currentSettings = new AppSettings { AutoPlayNextAlbum = false };
+        var settingsMock = new Mock<ISettingsService>();
+        settingsMock.Setup(s => s.LoadSettings()).Returns(() => currentSettings);
+
+        var audioServiceMock = new Mock<IAudioService>();
+        audioServiceMock.Setup(a => a.UserQueue).Returns(Array.Empty<Track>());
+        audioServiceMock.Setup(a => a.AlbumQueue).Returns(Array.Empty<Track>());
+
+        var trackRepoMock = new Mock<ITrackRepository>();
+        trackRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>())).ReturnsAsync(Array.Empty<Track>());
+        var favoriteRepoMock = new Mock<IFavoriteRepository>();
+        favoriteRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>())).ReturnsAsync(Array.Empty<FavoriteTrackEntry>());
+        var recentRepoMock = new Mock<IRecentTrackRepository>();
+        recentRepoMock.Setup(r => r.Load()).Returns(Array.Empty<RecentTrackEntry>());
+        var transcodeMock = new Mock<IAudioTranscodeService>();
+        var libraryService = new LibraryApplicationService(
+            trackRepoMock.Object,
+            favoriteRepoMock.Object,
+            new TagLibMetadataExtractor(),
+            eventBus);
+        var lyricsService = new LyricsApplicationService(new EmptyLyricsProviderStub(), eventBus);
+
+        services.AddSingleton<IEventBus>(eventBus);
+        services.AddSingleton<IUiDispatcher>(dispatcher);
+        services.AddSingleton(settingsMock.Object);
+        services.AddSingleton(audioServiceMock.Object);
+        services.AddSingleton(new Mock<IAudioEngine>().Object);
+        services.AddSingleton<IListeningStatsRepository>(new InMemoryListeningStatsRepositoryStub());
+        services.AddSingleton(recentRepoMock.Object);
+        services.AddSingleton(transcodeMock.Object);
+        services.AddSingleton(libraryService);
+        services.AddSingleton(lyricsService);
+        services.AddSingleton<ListeningStatsApplicationService>();
+        services.AddSingleton<PlayerControlViewModel>();
+        services.AddSingleton<LibraryViewModel>();
+        services.AddSingleton<AlbumDetailViewModel>();
+        services.AddSingleton<AllSongsViewModel>();
+        services.AddSingleton<ArtistsViewModel>();
+        services.AddSingleton<RecentViewModel>();
+        services.AddSingleton<LyricsViewModel>();
+        services.AddSingleton<ListeningStatsViewModel>();
+
+        using var provider = services.BuildServiceProvider();
+        App.ServiceProvider = provider;
+        try
+        {
+            using var sut = new MainViewModel();
+            var album1Track = new Track { FilePath = @"C:\Music\Album1\01.flac", Title = "Track 1", Album = "Album 1", Artist = "Artist 1" };
+            var album2Track = new Track { FilePath = @"C:\Music\Album2\01.flac", Title = "Track 2", Album = "Album 2", Artist = "Artist 2" };
+            var album1 = new Album { Title = "Album 1", Artist = "Artist 1" };
+            album1.Tracks.Add(album1Track);
+            var album2 = new Album { Title = "Album 2", Artist = "Artist 2" };
+            album2.Tracks.Add(album2Track);
+
+            sut.Albums.Add(album1);
+            sut.Albums.Add(album2);
+            sut.CurrentAlbum = album1;
+            sut.CurrentTrack = album1Track;
+            sut.IsAlbumRepeat = false;
+
+            // Act 1: 初期設定が false の状態で再生終了
+            audioServiceMock.Raise(a => a.PlaylistEnded += null, audioServiceMock.Object, EventArgs.Empty);
+
+            // Assert 1: 次アルバムへの自動移行・再生は行われないこと
+            Assert.False(sut.AutoPlayNextAlbum);
+            audioServiceMock.Verify(a => a.SetPlaylist(It.IsAny<List<Track>>(), It.IsAny<Track>()), Times.Never);
+            audioServiceMock.Verify(a => a.PlayTrack(It.IsAny<Track>()), Times.Never);
+
+            // Act 2: 設定を true へ変更して再同期した後に再生終了
+            currentSettings.AutoPlayNextAlbum = true;
+            sut.ReloadAutoPlayNextAlbumSetting();
+            audioServiceMock.Raise(a => a.PlaylistEnded += null, audioServiceMock.Object, EventArgs.Empty);
+
+            // Assert 2: 次のアルバムへ自動移行・再生されること
+            Assert.True(sut.AutoPlayNextAlbum);
+            audioServiceMock.Verify(a => a.PlayTrack(album2Track), Times.Once);
+
+            // Act 3: リアルタイム反映で false に戻した後に再度再生終了
+            sut.ApplyAutoPlayNextAlbum(false);
+            audioServiceMock.Raise(a => a.PlaylistEnded += null, audioServiceMock.Object, EventArgs.Empty);
+
+            // Assert 3: 追加の再生呼び出しは増えないこと
+            Assert.False(sut.AutoPlayNextAlbum);
+            audioServiceMock.Verify(a => a.PlayTrack(album2Track), Times.Once);
+        }
+        finally
+        {
+            App.ServiceProvider = previousProvider;
+        }
+    }
 }
