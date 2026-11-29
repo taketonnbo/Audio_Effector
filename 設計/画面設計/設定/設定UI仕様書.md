@@ -27,6 +27,9 @@
 |                     |   ミニプレイヤーのデザイン: [ 横長（標準） ▼ ]                              |
 |                     |   [✓] 楽曲再生中にアルバムアートを回転させる                                |
 |                     |       ※「正方形（アルバムアート）」デザイン選択時に有効です。               |
+|                     |                                                                             |
+|                     | ライブラリ表示設定:                                                         |
+|                     |   アルバム一覧のアートサイズ: [ 中 (標準 130px) ▼ ]                         |
 +---------------------+-----------------------------------------------------------------------------+
 |                                                                                        [ 閉じる ] |
 +---------------------------------------------------------------------------------------------------+
@@ -55,18 +58,19 @@
 
 | カテゴリ（全5件） | 設定項目・既定値・表示仕様 |
 | :--- | :--- |
-| **一般** | ・アプリケーションのテーマ: `Light` / `Dark` / `System`（既定: `ThemeType.System`）<br>・Windows起動時に自動起動: `AutoStart`（既定: `false`）<br>・起動時に最小化状態で開始: `StartMinimized`（既定: `false`）<br>・ミニプレイヤー最前面表示の挙動: `None`（最前面に表示しない、既定） / `Always`（常に最前面に表示） / `WhenPlaying`（音楽を再生中のみ最前面に表示）<br>・画面最小化時にコンパクトプレイヤーを表示しない: `DisableMiniPlayerOnMinimize`（既定: `false`。有効時は最小化時に `MiniPlayerWindow` を表示せず OS 標準のタスクバー最小化を維持）<br>・ミニプレイヤーのデザイン: `Standard`（横長（標準）、既定） / `SquareAlbumArt`（正方形（アルバムアート））<br>・楽曲再生中にアルバムアートを回転させる: `MiniPlayerRotateAlbumArt`（既定: `true`。「正方形（アルバムアート）」選択時のみ `IsEnabled` 有効） |
+| **一般** | ・アプリケーションのテーマ: `Light` / `Dark` / `System`（既定: `ThemeType.System`）<br>・Windows起動時に自動起動: `AutoStart`（既定: `false`）<br>・起動時に最小化状態で開始: `StartMinimized`（既定: `false`）<br>・ミニプレイヤー最前面表示の挙動: `None`（最前面に表示しない、既定） / `Always`（常に最前面に表示） / `WhenPlaying`（音楽を再生中のみ最前面に表示）<br>・画面最小化時にコンパクトプレイヤーを表示しない: `DisableMiniPlayerOnMinimize`（既定: `false`。有効時は最小化時に `MiniPlayerWindow` を表示せず OS 標準のタスクバー最小化を維持）<br>・ミニプレイヤーのデザイン: `Standard`（横長（標準）、既定） / `SquareAlbumArt`（正方形（アルバムアート））<br>・楽曲再生中にアルバムアートを回転させる: `MiniPlayerRotateAlbumArt`（既定: `true`。「正方形（アルバムアート）」選択時のみ `IsEnabled` 有効）<br>・ライブラリ表示設定 — アルバム一覧のアートサイズ: `AlbumArtSize`（`Small`: 小 (100px) / `Medium`: 中 (標準 130px)［既定］ / `Large`: 大 (170px) / `ExtraLarge`: 特大 (210px)、`ComboBox` 幅 `250px`、Issue #190） |
 | **オーディオデバイス** | ・サンプルレート: `44100`（既定） / `48000` / `88200` / `96000` / `192000` Hz<br>・オーディオバッファサイズ: `50` / `100`（既定） / `200` / `300` / `500` ms |
 | **エフェクト・再生** | ・マスター音量: `0.0`〜`1.0`（既定: `1.0`、右横にパーセント `P0` 表示）<br>・ピーク・ノーマライズを有効にする: `EnableNormalize`（既定: `false`） |
 | **ショートカット** | `ShortcutInputBox` 7項目（再生/一時停止、停止、次の曲、前の曲、ミュート、音量を上げる、音量を下げる） |
 | **データ管理・その他** | ・データ保存先フォルダ: `DataDirectoryPath`（既定: `%APPDATA%\AudioEffector`）。読み取り専用パス表示＋「参照...」（`OpenFolderDialog`）・「リセット」ボタンを配置。既存データファイル（`tracks.json` / `playlists.json` / `favorites.json` / `ListeningStats.json` / `RecentTracks.json` / `presets.json`）が存在する場合は確認ダイアログ（`DataMigrationDialog`）でコピー／移動／移行せず切替／キャンセルを選択し（変更先にも既存データがある場合は上書き警告を表示し「移行せず切り替え」を既定ボタンへ切替）、変更後に各画面へ即時再読込反映（`settings.json` は既定フォルダに残す）<br>・ログ出力レベル: `LogLevel`（`Trace` / `Debug` / `Info`［既定］ / `Warn` / `Error` / `Off`、`ComboBox` 幅 `200px`）<br>・ログ保存先フォルダ: `LogDirectoryPath`（既定: `<AppBaseDirectory>\logs`）。読み取り専用パス表示＋「参照...」「リセット」「フォルダを開く」ボタンを配置。書き込み不可時は既定フォルダへ安全フォールバック<br>・再スキャン時に更新されたファイルのメタデータを再読み込みする: `DetectMetadataChangesOnRescan`（既定: `false`。有効時は既存ファイルの最終更新日時変更を検知してタグ情報を再解析）<br>・再生履歴・リスニング統計をすべてリセット: `ResetListeningStatsButton`（`ResetListeningStatsCommand`、`ListeningStatsApplicationService` 注入時のみ有効）。ボタン直下に削除対象（再生履歴・再生回数・累計再生時間・ランキング・推移グラフ）および非対象（音楽ファイル・プレイリスト・お気に入り）を明記した注意テキストを配置。押下時は既定「いいえ」の警告確認ダイアログ（`MessageBox`）を表示し、承認時のみ `ListeningStats.json` を全消去して完了通知を表示（書き込み失敗時はエラー通知）<br>・転送時に MP4 を M4A に変換する: `ConvertMp4ToM4a`（既定: `false`。有効時は機器転送時に `.mp4` を `.m4a`（AAC）形式へ自動変換して転送し、一時ファイルを自動クリーンアップ）<br>・転送時に FLAC を MP3 に変換してデータ量を削減する: `ConvertFlacToMp3`（既定: `false`。有効時は機器転送時に `.flac` を `.mp3`（320 kbps・メタデータおよびカバーアート引継ぎ）へ自動変換して転送し、一時ファイルを自動クリーンアップ）<br>・歌詞ファイル（`.lrc`）の同梱転送（Issue #442、既定すべて `false`）: ①`TransferManualLrcFiles`（自動生成以外［手動作成・外部取得等］の `.lrc` を転送に含める）、②`TransferTextAlignedLrcFiles`（テキストから自動生成した `.lrc` を転送に含める）、③`TransferTranscribedLrcFiles`（音声から自動文字起こし生成した `.lrc` を転送に含める）。チェックボックス直下に、同階層・同名 `.lrc` の同名ベース同梱・識別タグ未付与既存 `.lrc` の手動/外部扱い・音声自動文字起こしでの誤認識可能性を案内する補足テキストを配置（他項目は関連Issue: #44 にて拡張計画） |
 
-保存・キャンセルボタンは設けず、各項目変更時に即時保存して下端の「閉じる」ボタンで終了する（追加設定項目は Issue #190, #223 等にて拡張計画）。
+保存・キャンセルボタンは設けず、各項目変更時に即時保存して下端の「閉じる」ボタンで終了する（追加設定項目は Issue #223 等にて拡張計画）。
 
 ## 6. アニメーションとインタラクション
 
 各入力は `TwoWay` バインディングで `SettingsViewModel` のプロパティSetterへ即時反映され、`settings.json` へ保存されると同時に以下の副作用がリアルタイム実行される：
 - **テーマ変更**: `ThemeManager.ApplyTheme()` によりアプリ全体のテーマリソースを即時差し替え。
+- **アルバム一覧のアートサイズ変更 (Issue #190)**: `SettingsViewModel.AlbumArtSizeChanged` 経由で `MainViewModel` から `LibraryViewModel.ApplyAlbumArtSize()` を即時呼び出し、アルバム一覧グリッド表示のカード・アート・ソケットトレイ・再生ボタンサイズをリアルタイム更新する。
 - **自動起動変更**: `StartupManager.SetAutoStart()` により Windows レジストリ（`Run` キー）を更新。
 - **最前面挙動変更**: 表示中の `MiniPlayerWindow` に対して `UpdateTopmostBehavior()` を即時反映。
 - **ミニプレイヤーデザイン・回転設定変更 (Issue #261)**: 表示中の `MiniPlayerWindow` に対して `UpdateDesignSettings()` を即時反映し、レイアウト・ウィンドウサイズ・回転アニメーションを切り替える。

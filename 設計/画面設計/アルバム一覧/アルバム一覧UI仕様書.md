@@ -71,6 +71,12 @@
 ## 5. 構成要素と共通コントロール
 
 - 一覧は `Albums`（作品単位に割り当てられた `Track.AlbumId` 単位で集約され、コンピレーション・客演曲は 1 枚に統合、別作品の同名アルバムは別カード／別行として表示）、各アルバムの収録曲は `Tracks`。アルバムタイトル・アーティスト名およびグリッド展開トレイ内のトラックタイトルには `MarqueeTextBlock`（ホバー連動シームレスループ）を適用する。
+- グリッド表示のアルバムカード・アートワーク表示サイズは、設定画面「一般 ＞ ライブラリ表示設定 ＞ アルバム一覧のアートサイズ」（`AppSettings.AlbumArtSize`、`AlbumArtGridSize`、Issue #190）と連動して 4 段階で動的にスケールする（既定: `Medium`）。
+  - `Small`: アート `100px` / カード幅 `110px` / カード高 `140px` / Expander幅 `130px` / 再生アイコン `38px`
+  - `Medium`（標準）: アート `130px` / カード幅 `140px` / カード高 `170px` / Expander幅 `160px` / 再生アイコン `50px`
+  - `Large`: アート `170px` / カード幅 `180px` / カード高 `210px` / Expander幅 `200px` / 再生アイコン `64px`
+  - `ExtraLarge`: アート `210px` / カード幅 `220px` / カード高 `250px` / Expander幅 `240px` / 再生アイコン `78px`
+  - 各サイズ切替時は角丸クリップ領域（`AlbumArtBorder.SizeChanged`）、左下アルバム曲表示トグルボタン、右下アルバム情報ボタン、およびソケット展開トレイ（`SocketTray` の `Width`・`Canvas.Top`）がカード幅に追従する。
 - グリッド表示の収録曲トレイはカード配置を押し広げずにカード直下へオーバーレイ展開され、**単一排他展開制御**（別アルバム展開時、トレイ外クリック時、ソート変更時、グリッド/リスト表示切替時に自動で閉じる）を行う。
 - リスト表示の展開領域は、`AllSongsView` と統一したコンパクトな列ヘッダー行（`#`、`★`、`タイトル`、`アーティスト`、`形式`、`時間`）と各楽曲行で構成する。
   - 各楽曲行は `Border` コンテナ（ホバー時 `ControlBackgroundHighlightBrush`）上に、左端3px再生中アクセントバー、選択 `CheckBox`（転送選択モード時のみ表示）、トラック番号（`TrackNumber`、`0` は `-`、再生中は `▶` + `NeonCyanBrush`）、お気に入りトグルボタン（`★`/`☆`、`ToggleFavoriteCommand`）、曲名（`Title`、省略＋`ToolTip`、再生中 `NeonCyanBrush` ハイライト）、アーティスト（`Artist`、省略＋`ToolTip`）、フォーマット/音質バッジ（`Format` + `QualityLabel`、`ToolTip` に `QualityInfo`）、再生時間（`DurationString`、右揃え）、プレイリスト追加 `+` ボタン（`Playlist.ShowAddToPlaylistDialogCommand`）を配置する。
@@ -86,6 +92,7 @@
   - トラック: 「再生」「次に再生」「最後に再生」「お気に入りに追加/解除」「プレイリストに追加...」「プロパティ」「ファイルの場所を開く」「削除」
 - **削除確認**: `DeleteAlbumCommand` / `DeleteTrackCommand` は確認 `MessageBox` を表示し、ライブラリおよびお気に入り（`favorites.json`）から除外する（ディスク上の実ファイルは削除しない）。
 - **データ保存先変更時の再同期 (Issue #45)**: 設定画面でデータ保存先ディレクトリが変更された場合、`ReloadFavoritesFromRepository()` により新しい保存先の `favorites.json` を再読み込みし、表示中トラックのお気に入り状態（`IsFavorite`）を即時同期する。
+- **アルバムアートサイズ設定のリアルタイム反映 (Issue #190)**: 設定画面で `SelectedAlbumArtSize` を変更すると、`SettingsViewModel.AlbumArtSizeChanged` 経由で `LibraryViewModel.ApplyAlbumArtSize()` が即時呼ばれ、グリッド表示のカード・アート・ソケットトレイ・再生アイコンがリアルタイムにスケーリングされる（設定ダイアログ終了時も `ReloadAlbumArtSize()` で整合を維持）。
 - **詳細情報画面への遷移**: グリッド表示カードの右下アルバム情報ボタン（`…`、三点リーダーボタン、`ShowAlbumInfoCommand`）およびグリッド／リスト表示のアルバム右クリックコンテキストメニュー「アルバム詳細情報を表示」により、中央ワークスペースを `ViewType.AlbumDetail`（[アルバム情報UI仕様書](../アルバム情報/アルバム情報UI仕様書.md)）へ遷移させる。
 
 ## 7. パフォーマンス最適化要件
@@ -104,4 +111,4 @@
 - [デザイントークン](../../デザインシステム/01_デザイントークン仕様書.md)・[共通コントロール](../../デザインシステム/02_共通コントロールスタイル仕様書.md)
 - [コードビハインド](../../../AudioEffector/Presentation/Views/LibraryView.xaml.cs)
 - [LibraryViewModel](../../../AudioEffector/Presentation/ViewModels/LibraryViewModel.cs)
-- 関連Issue（設計経緯）: [#166](https://github.com/taketonnbo/Audio_Effector/issues/166)、[#167](https://github.com/taketonnbo/Audio_Effector/issues/167)、[#168](https://github.com/taketonnbo/Audio_Effector/issues/168)、[#264](https://github.com/taketonnbo/Audio_Effector/issues/264)、[#291](https://github.com/taketonnbo/Audio_Effector/issues/291)
+- 関連Issue（設計経緯）: [#166](https://github.com/taketonnbo/Audio_Effector/issues/166)、[#167](https://github.com/taketonnbo/Audio_Effector/issues/167)、[#168](https://github.com/taketonnbo/Audio_Effector/issues/168)、[#190](https://github.com/taketonnbo/Audio_Effector/issues/190)、[#264](https://github.com/taketonnbo/Audio_Effector/issues/264)、[#291](https://github.com/taketonnbo/Audio_Effector/issues/291)
