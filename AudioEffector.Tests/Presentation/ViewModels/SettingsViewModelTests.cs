@@ -1163,6 +1163,63 @@ public class SettingsViewModelTests
         }
     }
 
+    /// <summary>
+    /// LrcDefaultOffsetSeconds の微調整コマンド・範囲クランプ・異常値保護・リセットおよび設定サービスへの即時永続化を検証します。
+    /// </summary>
+    [Fact]
+    public void LrcDefaultOffsetSeconds_微調整およびリセットと範囲クランプ時_表示テキスト更新と即時永続化が正しく動作すること()
+    {
+        // Arrange
+        var sut = new SettingsViewModel(_settingsServiceMock.Object, _audioServiceMock.Object);
+        var notified = new List<string?>();
+        sut.PropertyChanged += (_, e) => notified.Add(e.PropertyName);
+
+        // Assert 初期状態
+        Assert.Equal(0.0, sut.LrcDefaultOffsetSeconds);
+        Assert.Equal("+0.0s", sut.LrcDefaultOffsetDisplayText);
+        Assert.False(sut.CanResetLrcDefaultOffset);
+        Assert.False(sut.ResetLrcDefaultOffsetCommand.CanExecute(null));
+
+        // Act 1: -0.5s → +0.1s の微調整
+        sut.AdjustLrcDefaultOffsetCommand.Execute("-0.5");
+        sut.AdjustLrcDefaultOffsetCommand.Execute("0.1");
+
+        // Assert 1
+        Assert.Equal(-0.4, sut.LrcDefaultOffsetSeconds);
+        Assert.Equal("-0.4s", sut.LrcDefaultOffsetDisplayText);
+        Assert.True(sut.CanResetLrcDefaultOffset);
+        Assert.True(sut.ResetLrcDefaultOffsetCommand.CanExecute(null));
+        Assert.Equal(-0.4, _persistedSettings.LrcDefaultOffsetSeconds);
+        Assert.Contains(nameof(SettingsViewModel.LrcDefaultOffsetSeconds), notified);
+        Assert.Contains(nameof(SettingsViewModel.LrcDefaultOffsetDisplayText), notified);
+        Assert.Contains(nameof(SettingsViewModel.CanResetLrcDefaultOffset), notified);
+
+        // Act 2: 上限超過および下限超過のクランプ
+        sut.LrcDefaultOffsetSeconds = 25.0;
+        Assert.Equal(AppSettings.MaxLrcDefaultOffsetSeconds, sut.LrcDefaultOffsetSeconds);
+        Assert.Equal("+10.0s", sut.LrcDefaultOffsetDisplayText);
+        Assert.Equal(10.0, _persistedSettings.LrcDefaultOffsetSeconds);
+
+        sut.LrcDefaultOffsetSeconds = -25.0;
+        Assert.Equal(AppSettings.MinLrcDefaultOffsetSeconds, sut.LrcDefaultOffsetSeconds);
+        Assert.Equal("-10.0s", sut.LrcDefaultOffsetDisplayText);
+        Assert.Equal(-10.0, _persistedSettings.LrcDefaultOffsetSeconds);
+
+        // Act 3: 無効パラメータは無視され、リセットで 0.0s へ戻ること
+        sut.AdjustLrcDefaultOffsetCommand.Execute("invalid");
+        Assert.Equal(-10.0, sut.LrcDefaultOffsetSeconds);
+
+        sut.ResetLrcDefaultOffsetCommand.Execute(null);
+
+        // Assert 3
+        Assert.Equal(0.0, sut.LrcDefaultOffsetSeconds);
+        Assert.Equal("+0.0s", sut.LrcDefaultOffsetDisplayText);
+        Assert.False(sut.CanResetLrcDefaultOffset);
+        Assert.False(sut.ResetLrcDefaultOffsetCommand.CanExecute(null));
+        Assert.Equal(0.0, _persistedSettings.LrcDefaultOffsetSeconds);
+        _settingsServiceMock.Verify(s => s.UpdateSettings(It.IsAny<Action<AppSettings>>()), Times.Exactly(5));
+    }
+
     private static byte[] CreateMinimalPngBytes()
     {
         return Convert.FromBase64String(

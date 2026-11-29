@@ -906,4 +906,65 @@ public sealed class SettingsDialogTests
             }
         });
     }
+
+    /// <summary>
+    /// エフェクト・再生カテゴリに「歌詞作成（LRC 自動生成）設定」のデフォルトオフセット操作 UI が配置されており、
+    /// 微調整・リセット操作で表示が即時更新されバインディングエラーが発生しないことを検証します。
+    /// </summary>
+    [Fact]
+    public void エフェクト再生カテゴリ_LRCデフォルトオフセット設定UI操作時_表示更新とリセットおよびバインディングエラーがないこと()
+    {
+        RunInStaThread(() =>
+        {
+            // Arrange
+            using var listener = new BindingErrorTraceListener();
+            var storedSettings = new AppSettings();
+            var settingsServiceMock = new Mock<ISettingsService>();
+            settingsServiceMock.Setup(s => s.LoadSettings()).Returns(() => storedSettings);
+            settingsServiceMock
+                .Setup(s => s.UpdateSettings(It.IsAny<Action<AppSettings>>()))
+                .Callback<Action<AppSettings>>(update => update(storedSettings));
+            var audioServiceMock = new Mock<IAudioService>();
+            var vm = new SettingsViewModel(settingsServiceMock.Object, audioServiceMock.Object);
+            vm.SelectedCategory = "エフェクト・再生";
+
+            var sut = new SettingsDialog(vm);
+            var rootContent = Assert.IsAssignableFrom<FrameworkElement>(sut.Content);
+            rootContent.Measure(new Size(760, 560));
+            rootContent.Arrange(new Rect(0, 0, 760, 560));
+            rootContent.UpdateLayout();
+
+            var displayText = Assert.IsType<TextBlock>(sut.FindName("LrcDefaultOffsetDisplayTextBlock"));
+            var minusHalfButton = Assert.IsType<Button>(sut.FindName("LrcDefaultOffsetMinusHalfButton"));
+            var minusTenthButton = Assert.IsType<Button>(sut.FindName("LrcDefaultOffsetMinusTenthButton"));
+            var plusTenthButton = Assert.IsType<Button>(sut.FindName("LrcDefaultOffsetPlusTenthButton"));
+            var plusHalfButton = Assert.IsType<Button>(sut.FindName("LrcDefaultOffsetPlusHalfButton"));
+            var resetButton = Assert.IsType<Button>(sut.FindName("ResetLrcDefaultOffsetButton"));
+            var noteText = Assert.IsType<TextBlock>(sut.FindName("LrcDefaultOffsetNoteTextBlock"));
+
+            Assert.Equal("+0.0s", displayText.Text);
+            Assert.NotNull(minusTenthButton);
+            Assert.NotNull(plusHalfButton);
+            Assert.Contains("LRC 自動生成", noteText.Text);
+
+            // Act: -0.5s → +0.1s → リセット
+            minusHalfButton.Command.Execute(minusHalfButton.CommandParameter);
+            plusTenthButton.Command.Execute(plusTenthButton.CommandParameter);
+            rootContent.UpdateLayout();
+
+            // Assert 1: 表示および永続化が更新されること
+            Assert.Equal("-0.4s", displayText.Text);
+            Assert.Equal(-0.4, storedSettings.LrcDefaultOffsetSeconds);
+            Assert.True(resetButton.Command.CanExecute(null));
+
+            // Act 2: リセット
+            resetButton.Command.Execute(null);
+            rootContent.UpdateLayout();
+
+            // Assert 2: 0.0s に戻りバインディングエラーがないこと
+            Assert.Equal("+0.0s", displayText.Text);
+            Assert.Equal(0.0, storedSettings.LrcDefaultOffsetSeconds);
+            Assert.False(listener.HasErrors, $"バインディングエラーが発生しました: {string.Join("; ", listener.Errors)}");
+        });
+    }
 }

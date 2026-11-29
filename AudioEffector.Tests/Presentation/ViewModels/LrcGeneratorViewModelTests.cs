@@ -89,6 +89,7 @@ public sealed class LrcGeneratorViewModelTests
         public Func<string, bool, CancellationToken, Task<string>>? ReadHandler { get; set; }
         public string TextToReturn { get; set; } = "一行目の歌詞\n二行目の歌詞";
         public string? LastSavedPath { get; private set; }
+        public string? LastSavedContent { get; private set; }
         public bool LastOverwriteFlag { get; private set; }
         public Exception? SaveException { get; set; }
 
@@ -118,6 +119,7 @@ public sealed class LrcGeneratorViewModelTests
             }
 
             LastSavedPath = destinationPath;
+            LastSavedContent = lrcContent;
             LastOverwriteFlag = overwrite;
             return Task.CompletedTask;
         }
@@ -212,6 +214,7 @@ public sealed class LrcGeneratorViewModelTests
                 return new AppSettings
                 {
                     HasAcceptedLrcCopyrightGuideline = _settings.HasAcceptedLrcCopyrightGuideline,
+                    LrcDefaultOffsetSeconds = _settings.LrcDefaultOffsetSeconds,
                 };
             }
         }
@@ -1824,5 +1827,178 @@ public sealed class LrcGeneratorViewModelTests
                 Directory.Delete(tempDir, recursive: true);
             }
         }
+    }
+
+    /// <summary>
+    /// AppSettings.LrcDefaultOffsetSeconds が非ゼロのとき、テキスト生成および音声文字起こし完了時に
+    /// デフォルトオフセットが全プレビュー行（00:00.00 未満クランプ含む）と PreviewLrcText へ自動適用され、
+    /// 設定変更後も再起動不要で次回生成へ反映されることを検証します。
+    /// </summary>
+    [Fact]
+    public async Task GenerateとTranscribe_デフォルトオフセットが非ゼロの場合_初期オフセットが自動適用され設定変更も即時反映されること()
+    {
+        // Arrange
+        var fakeSettings = new FakeSettingsService(hasAcceptedLrcCopyrightGuideline: true);
+        fakeSettings.UpdateSettings(s => s.LrcDefaultOffsetSeconds = -0.3);
+
+        var (sut, engine, _, _, _) = CreateSut(settingsService: fakeSettings);
+        engine.Handler = (request, _, _) =>
+        {
+            var lyricLines = new[]
+            {
+                new LyricLine(0, TimeSpan.FromSeconds(0.1), "冒頭の行"),
+                new LyricLine(1, TimeSpan.FromSeconds(5.0), "二行目の歌詞")
+            };
+            var doc = new LyricsDocument(
+                lines: lyricLines,
+                isSynced: true,
+                title: request.Title,
+                artist: request.Artist,
+                sourceType: LyricsSourceType.LrcFile);
+            return Task.FromResult(new AlignmentResult(
+                doc,
+                "[00:00.10]冒頭の行\r\n[00:05.00]二行目の歌詞",
+                [new AlignmentSegment(TimeSpan.FromSeconds(0.1), TimeSpan.FromSeconds(5.0), "冒頭の行")],
+                request.Mode,
+                engine.EngineName));
+        };
+
+        using (sut)
+        {
+            sut.SetTargetTrack(new Track { FilePath = @"C:\Music\OffsetSong.flac", Title = "OffsetSong" });
+            await sut.InspectAndSelectTextFileAsync(@"C:\Lyrics\offset.txt");
+
+            // Act 1: テキスト生成（-0.3s 適用、冒頭行は 00:00.00 にクランプ）
+            await sut.GenerateFromTextAsync();
+
+            // Assert 1
+            Assert.Equal(-0.3, sut.TotalOffsetSeconds);
+            Assert.Equal("補正: -0.3s", sut.OffsetDisplayText);
+            Assert.Equal(2, sut.PreviewLines.Count);
+            Assert.Equal(TimeSpan.Zero, sut.PreviewLines[0].Timestamp);
+            Assert.Equal(TimeSpan.FromSeconds(4.7), sut.PreviewLines[1].Timestamp);
+            Assert.Contains("[00.00]冒頭の行", sut.PreviewLrcText);
+            Assert.Contains("[04.70]二行目の歌詞", sut.PreviewLrcText);
+
+            // Act 2: 設定画面相当でデフォルトオフセットを +0.5s へ変更し、再生成して音声文字起こしを実行
+            fakeSettings.UpdateSettings(s => s.LrcDefaultOffsetSeconds = 0.5);
+            sut.RegenerateCommand.Execute(null);
+            await sut.TranscribeFromAudioAsync();
+
+            // Assert 2: 再起動不要で新しいデフォルトオフセット (+0.5s) が適用されること
+            Assert.Equal(0.5, sut.TotalOffsetSeconds);
+            Assert.Equal("補正: +0.5s", sut.OffsetDisplayText);
+            Assert.Equal(TimeSpan.FromSeconds(0.6), sut.PreviewLines[0].Timestamp);
+            Assert.Equal(TimeSpan.FromSeconds(5.5), sut.PreviewLines[1].Timestamp);
+            Assert.Contains("[00.60]冒頭の行", sut.PreviewLrcText);
+            Assert.Contains("[05.50]二行目の歌詞", sut.PreviewLrcText);
+        }
+    }
+
+    /// <summary>
+    /// デフォルトオフセット適用後のプレビューから AdjustOffsetCommand による相対加算、ResetOffsetCommand による 0.0s 無補正リセット、
+    /// および LRC 保存が整合して動作することを検証します。
+    /// </summary>
+    [Fact]
+    public async Task AdjustOffsetとResetOffset_デフォルトオフセット適用後_相対加算と無補正リセットおよび保存が正しく動作すること()
+    {
+        // Arrange
+        var fakeSettings = new FakeSettingsService(hasAcceptedLrcCopyrightGuideline: true);
+        fakeSettings.UpdateSettings(s => s.LrcDefaultOffsetSeconds = -0.3);
+
+        var (sut, engine, textSvc, _, _) = CreateSut(settingsService: fakeSettings);
+        engine.Handler = (request, _, _) =>
+        {
+            var lyricLines = new[]
+            {
+                new LyricLine(0, TimeSpan.FromSeconds(2.0), "サビの始まり")
+            };
+            var doc = new LyricsDocument(lyricLines, isSynced: true, title: request.Title, sourceType: LyricsSourceType.LrcFile);
+            return Task.FromResult(new AlignmentResult(
+                doc,
+                "[00:02.00]サビの始まり",
+                [new AlignmentSegment(TimeSpan.FromSeconds(2.0), TimeSpan.FromSeconds(5.0), "サビの始まり")],
+                request.Mode,
+                engine.EngineName));
+        };
+
+        using (sut)
+        {
+            sut.SetTargetTrack(new Track { FilePath = @"C:\Music\AdjustSong.flac", Title = "AdjustSong" });
+            await sut.TranscribeFromAudioAsync();
+            Assert.Equal(-0.3, sut.TotalOffsetSeconds);
+            Assert.Equal(TimeSpan.FromSeconds(1.7), sut.PreviewLines[0].Timestamp);
+
+            // Act 1: +0.1s 相対加算（-0.3s + 0.1s = -0.2s）
+            sut.AdjustOffsetCommand.Execute("0.1");
+
+            // Assert 1
+            Assert.Equal(-0.2, sut.TotalOffsetSeconds);
+            Assert.Equal("補正: -0.2s", sut.OffsetDisplayText);
+            Assert.Equal(TimeSpan.FromSeconds(1.8), sut.PreviewLines[0].Timestamp);
+
+            // Act 2: 保存して補正済み内容が書き出されること
+            await sut.ExecuteSaveAsync(overwrite: true);
+            Assert.NotNull(textSvc.LastSavedContent);
+            Assert.Contains("[01.80]サビの始まり", textSvc.LastSavedContent);
+
+            // Act 3: リセットで無補正（0.0s）へ戻ること
+            sut.ResetOffsetCommand.Execute(null);
+
+            // Assert 3
+            Assert.Equal(0.0, sut.TotalOffsetSeconds);
+            Assert.Equal("補正: +0.0s", sut.OffsetDisplayText);
+            Assert.Equal(TimeSpan.FromSeconds(2.0), sut.PreviewLines[0].Timestamp);
+        }
+    }
+
+    /// <summary>
+    /// ISettingsService 未注入時またはデフォルトオフセットが 0.0 の場合は、従来通り無補正（0.0s）で動作することを検証します。
+    /// </summary>
+    [Fact]
+    public async Task TranscribeFromAudioAsync_SettingsService未注入時_従来通り無補正0秒で動作すること()
+    {
+        // Arrange
+        var engine = new FakeAlignmentEngine();
+        engine.Handler = (request, _, _) =>
+        {
+            var lyricLines = new[]
+            {
+                new LyricLine(0, TimeSpan.FromSeconds(3.0), "テスト歌詞")
+            };
+            var doc = new LyricsDocument(lyricLines, isSynced: true, title: request.Title, sourceType: LyricsSourceType.LrcFile);
+            return Task.FromResult(new AlignmentResult(
+                doc,
+                "[00:03.00]テスト歌詞",
+                [new AlignmentSegment(TimeSpan.FromSeconds(3.0), TimeSpan.FromSeconds(6.0), "テスト歌詞")],
+                request.Mode,
+                engine.EngineName));
+        };
+        var textSvc = new FakeTextEncodingService();
+        var modelMgr = new FakeModelManager { IsAvailable = true };
+        var lyricsSvc = new LyricsApplicationService(new StubLyricsProvider(), new InMemoryEventBus());
+        var genSvc = new LrcGenerationApplicationService(engine, textSvc, modelMgr, new StubLrcParser(), lyricsSvc);
+        var audioMock = new Mock<IAudioService>();
+
+        using var sut = new LrcGeneratorViewModel(
+            genSvc,
+            audioMock.Object,
+            new ImmediateDispatcherStub(),
+            selectTextFileFunc: () => null,
+            selectModelFileFunc: () => null,
+            openFolderAction: _ => { },
+            fileExistsFunc: _ => true,
+            settingsService: null);
+
+        await sut.AcceptCopyrightGuidelineAsync();
+        sut.SetTargetTrack(new Track { FilePath = @"C:\Music\NoSettings.flac", Title = "NoSettings" });
+
+        // Act
+        await sut.TranscribeFromAudioAsync();
+
+        // Assert
+        Assert.Equal(0.0, sut.TotalOffsetSeconds);
+        Assert.Equal("補正: +0.0s", sut.OffsetDisplayText);
+        Assert.Equal(TimeSpan.FromSeconds(3.0), sut.PreviewLines[0].Timestamp);
     }
 }
