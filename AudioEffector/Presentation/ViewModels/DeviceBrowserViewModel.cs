@@ -16,6 +16,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Input;
+using System.Windows.Threading;
 
 namespace AudioEffector.Presentation.ViewModels;
 
@@ -51,6 +52,7 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
     private bool _suppressSelectionSummaryUpdates;
     private volatile bool _isDisposed;
     private volatile bool _suppressTransferResultNotification;
+    private int _isSelectionSummaryPending;
 
     private static readonly HashSet<string> SupportedAudioExtensions = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -1852,22 +1854,39 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
     public void UpdateSelectionSummary()
     {
         var albums = _getAlbums();
-        var targets = CollectTransferTargetTracks(albums);
-        var targetSet = new HashSet<Track>(targets);
+        var seenTracks = new HashSet<Track>();
 
         int selectedAlbumCount = 0;
+        int selectedTrackCount = 0;
+        long totalBytes = 0L;
+
         foreach (var album in albums)
         {
-            if (album.Tracks != null && album.Tracks.Any(t => targetSet.Contains(t)))
+            if (album.Tracks == null || album.Tracks.Count == 0)
+            {
+                continue;
+            }
+
+            bool albumSelected = album.IsSelected && !album.IsOnDevice;
+            bool albumHasSelected = false;
+
+            foreach (var track in album.Tracks)
+            {
+                if (!track.IsOnDevice && (albumSelected || track.IsSelected))
+                {
+                    albumHasSelected = true;
+                    if (seenTracks.Add(track))
+                    {
+                        selectedTrackCount++;
+                        totalBytes += GetCachedFileSizeBytes(track.FilePath);
+                    }
+                }
+            }
+
+            if (albumHasSelected)
             {
                 selectedAlbumCount++;
             }
-        }
-
-        long totalBytes = 0L;
-        foreach (var track in targets)
-        {
-            totalBytes += GetCachedFileSizeBytes(track.FilePath);
         }
 
         bool hasStorageInfo = SelectedDevice?.HasStorageInfo == true;
@@ -1875,15 +1894,43 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
         bool isInsufficient = hasStorageInfo && totalBytes > freeBytes;
 
         SelectedAlbumCount = selectedAlbumCount;
-        SelectedTrackCount = targets.Count;
+        SelectedTrackCount = selectedTrackCount;
         SelectedTotalBytes = totalBytes;
         IsInsufficientSpace = isInsufficient;
         SelectedSizeSummaryText = FormatSelectionSummaryText(
             selectedAlbumCount,
-            targets.Count,
+            selectedTrackCount,
             totalBytes,
             hasStorageInfo,
             isInsufficient);
+    }
+
+    private void ScheduleSelectionSummaryUpdate()
+    {
+        if (_isDisposed)
+        {
+            return;
+        }
+
+        var dispatcher = System.Windows.Application.Current?.Dispatcher;
+        if (dispatcher == null || dispatcher.HasShutdownStarted || dispatcher.HasShutdownFinished)
+        {
+            UpdateSelectionSummary();
+            return;
+        }
+
+        // 同一フレーム内の複数回 CollectionChanged / PropertyChanged を 1 回の集計へコアレッシングする
+        if (Interlocked.Exchange(ref _isSelectionSummaryPending, 1) == 0)
+        {
+            dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() =>
+            {
+                Interlocked.Exchange(ref _isSelectionSummaryPending, 0);
+                if (!_isDisposed && !_suppressSelectionSummaryUpdates)
+                {
+                    UpdateSelectionSummary();
+                }
+            }));
+        }
     }
 
     /// <summary>
@@ -2114,7 +2161,7 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
 
         if (!_suppressSelectionSummaryUpdates)
         {
-            UpdateSelectionSummary();
+            ScheduleSelectionSummaryUpdate();
         }
     }
 
@@ -2217,14 +2264,14 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
             SyncAlbumSubscriptions(_albumsRef);
             if (!_suppressSelectionSummaryUpdates)
             {
-                UpdateSelectionSummary();
+                ScheduleSelectionSummaryUpdate();
             }
         }
         else if (e.PropertyName == nameof(Album.IsSelected) || e.PropertyName == nameof(Album.IsOnDevice))
         {
             if (!_suppressSelectionSummaryUpdates)
             {
-                UpdateSelectionSummary();
+                ScheduleSelectionSummaryUpdate();
             }
         }
     }
@@ -2235,7 +2282,7 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
         {
             if (!_suppressSelectionSummaryUpdates)
             {
-                UpdateSelectionSummary();
+                ScheduleSelectionSummaryUpdate();
             }
         }
     }
