@@ -52,6 +52,7 @@ public class AudioService : IAudioService
     private int _bufferSizeMs = 100;
     private WdlResamplingSampleProvider? _resampler;
     private VolumeSampleProvider? _masterVolumeProvider;
+    private SampleAggregator? _sampleAggregator;
 
     /// <summary>
     /// ユーザーが手動で追加した予約キュー
@@ -215,9 +216,13 @@ public class AudioService : IAudioService
     public event Action<Track>? TrackPlaybackEnded;
 
     /// <summary>
-    /// FFT計算結果が利用可能になった際に発生するイベント
+    /// FFT計算結果が利用可能になった際に発生するイベント（旧互換：現在はオーディオスレッド分離のため <see cref="TryGetLatestFftMagnitudes"/> によるプル取得を使用）
     /// </summary>
-    public event EventHandler<FftEventArgs>? FftCalculated;
+    public event EventHandler<FftEventArgs>? FftCalculated
+    {
+        add { }
+        remove { }
+    }
 
     /// <summary>
     /// プレイリスト（再生キュー）の順序や内容が変更された際に発生するイベント
@@ -834,9 +839,9 @@ public class AudioService : IAudioService
                     // Setup EQ
                     _equalizer = new EqualizerDsp(sourceProvider, Frequencies);
 
-                    // Setup SampleAggregator for FFT
+                    // Setup SampleAggregator for lock-free pull FFT (no audio-thread FFT or event allocation)
                     var aggregator = new SampleAggregator(_equalizer);
-                    aggregator.ComplexFftCalculated += (s, e) => FftCalculated?.Invoke(this, e);
+                    Volatile.Write(ref _sampleAggregator, aggregator);
 
                     // Setup Master Volume Provider
                     _masterVolumeProvider = new VolumeSampleProvider(aggregator)
@@ -1007,7 +1012,6 @@ public class AudioService : IAudioService
 
                 var preparedEqualizer = new EqualizerDsp(sourceProvider, Frequencies);
                 var aggregator = new SampleAggregator(preparedEqualizer);
-                aggregator.ComplexFftCalculated += (s, e) => FftCalculated?.Invoke(this, e);
 
                 var preparedVolumeProvider = new VolumeSampleProvider(aggregator);
 
@@ -1046,6 +1050,7 @@ public class AudioService : IAudioService
                     preparedAudioFile = null;
                     _resampler = preparedResampler;
                     _equalizer = preparedEqualizer;
+                    Volatile.Write(ref _sampleAggregator, aggregator);
                     _masterVolumeProvider = preparedVolumeProvider;
                     _outputDevice = preparedOutputDevice;
                     preparedOutputDevice = null;
@@ -1277,6 +1282,7 @@ public class AudioService : IAudioService
         _resampler = null;
         _masterVolumeProvider = null;
         _equalizer = null;
+        Volatile.Write(ref _sampleAggregator, null);
     }
 
     /// <summary>
@@ -1820,6 +1826,30 @@ public class AudioService : IAudioService
             _sampleRate = sampleRate;
             _bufferSizeMs = bufferSizeMs;
         }
+    }
+
+    /// <summary>
+    /// 最新の再生波形スナップショットからオンデマンドでFFT振幅を計算し、呼び出し側バッファへ書き込みます
+    /// </summary>
+    /// <param name="destination">FFT振幅値の書き込み先バッファ</param>
+    /// <param name="sampleRate">算出対象のサンプリングレート（Hz）</param>
+    /// <returns>算出に成功した場合は <see langword="true"/></returns>
+    public bool TryGetLatestFftMagnitudes(double[] destination, out int sampleRate)
+    {
+        if (destination is null)
+        {
+            sampleRate = 0;
+            return false;
+        }
+
+        var aggregator = Volatile.Read(ref _sampleAggregator);
+        if (aggregator is null)
+        {
+            sampleRate = 0;
+            return false;
+        }
+
+        return aggregator.TryCalculateFftMagnitudes(destination, out sampleRate);
     }
 
     /// <summary>
