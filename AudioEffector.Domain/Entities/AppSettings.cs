@@ -58,6 +58,17 @@ public class AppSettings
     /// </summary>
     public bool StartMinimized { get; set; }
 
+    private McpLaunchMode _mcpDefaultLaunchMode = McpLaunchMode.MiniPlayer;
+
+    /// <summary>
+    /// MCP ツール（launch_app）から起動する際の既定起動モード
+    /// </summary>
+    public McpLaunchMode McpDefaultLaunchMode
+    {
+        get => Enum.IsDefined(_mcpDefaultLaunchMode) ? _mcpDefaultLaunchMode : McpLaunchMode.MiniPlayer;
+        set => _mcpDefaultLaunchMode = Enum.IsDefined(value) ? value : McpLaunchMode.MiniPlayer;
+    }
+
     /// <summary>
     /// オーディオのサンプリングレート（Hz）
     /// </summary>
@@ -247,6 +258,17 @@ public enum MiniPlayerDesignStyle
     Standard,
     /// <summary>アルバムアートを前面に表示する正方形デザイン</summary>
     SquareAlbumArt
+}
+
+/// <summary>
+/// MCP ツール経由でアプリを起動する際の既定起動モード
+/// </summary>
+public enum McpLaunchMode
+{
+    /// <summary>ミニプレイヤー状態で起動（既定値）</summary>
+    MiniPlayer,
+    /// <summary>通常のメインウィンドウで起動</summary>
+    Normal
 }
 
 /// <summary>
