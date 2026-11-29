@@ -837,10 +837,11 @@ public class AudioService : IAudioService
                     }
 
                     // Setup EQ
-                    _equalizer = new EqualizerDsp(sourceProvider, Frequencies);
+                    var equalizer = new EqualizerDsp(sourceProvider, Frequencies);
+                    Volatile.Write(ref _equalizer, equalizer);
 
                     // Setup SampleAggregator for lock-free pull FFT (no audio-thread FFT or event allocation)
-                    var aggregator = new SampleAggregator(_equalizer);
+                    var aggregator = new SampleAggregator(equalizer);
                     Volatile.Write(ref _sampleAggregator, aggregator);
 
                     // Setup Master Volume Provider
@@ -1049,7 +1050,7 @@ public class AudioService : IAudioService
                     _audioFile = preparedAudioFile;
                     preparedAudioFile = null;
                     _resampler = preparedResampler;
-                    _equalizer = preparedEqualizer;
+                    Volatile.Write(ref _equalizer, preparedEqualizer);
                     Volatile.Write(ref _sampleAggregator, aggregator);
                     _masterVolumeProvider = preparedVolumeProvider;
                     _outputDevice = preparedOutputDevice;
@@ -1281,7 +1282,7 @@ public class AudioService : IAudioService
 
         _resampler = null;
         _masterVolumeProvider = null;
-        _equalizer = null;
+        Volatile.Write(ref _equalizer, null);
         Volatile.Write(ref _sampleAggregator, null);
     }
 
@@ -1730,7 +1731,7 @@ public class AudioService : IAudioService
     /// <param name="gain">ゲイン値（dB）</param>
     public void SetGain(int bandIndex, float gain)
     {
-        _equalizer?.UpdateGain(bandIndex, gain);
+        Volatile.Read(ref _equalizer)?.UpdateGain(bandIndex, gain);
     }
 
     /// <summary>
