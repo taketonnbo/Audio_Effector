@@ -1,6 +1,6 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.IO;
-using System.Linq;
 
 namespace AudioEffector.Domain.ValueObjects;
 
@@ -9,7 +9,25 @@ namespace AudioEffector.Domain.ValueObjects;
 /// </summary>
 public readonly record struct AudioPath : IEquatable<AudioPath>
 {
-    private static readonly string[] SUPPORTED_EXTENSIONS = [".mp3", ".flac", ".wav", ".m4a", ".aac", ".wma", ".ogg", ".alac", ".aiff", ".dsf", ".dff"];
+    private static readonly HashSet<string> SupportedExtensionSet = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ".mp3", ".wav", ".aiff", ".aif", ".wma", ".m4a", ".mp4", ".flac", ".aac", ".ogg", ".opus", ".alac", ".dsf", ".dff"
+    };
+
+    private static readonly HashSet<string> LosslessExtensionSet = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ".flac", ".wav", ".aiff", ".aif", ".alac", ".dsf", ".dff"
+    };
+
+    /// <summary>
+    /// サポート対象の音声ファイル拡張子一覧（大文字・小文字を区別しない単一ソース）
+    /// </summary>
+    public static IReadOnlySet<string> SupportedExtensions => SupportedExtensionSet;
+
+    /// <summary>
+    /// 拡張子のみで可逆圧縮・非圧縮と判定できるロスレス拡張子一覧（大文字・小文字を区別しない単一ソース）
+    /// </summary>
+    public static IReadOnlySet<string> LosslessExtensions => LosslessExtensionSet;
 
     /// <summary>
     /// ファイルパスの文字列
@@ -53,12 +71,34 @@ public readonly record struct AudioPath : IEquatable<AudioPath>
     }
 
     /// <summary>
+    /// 指定されたファイルパスまたは拡張子文字列がサポート対象の音声フォーマットかどうかを判定します
+    /// </summary>
+    /// <param name="pathOrExtension">ファイルパスまたは拡張子（例: ".flac", "song.dsf"）</param>
+    /// <returns>サポート対象の場合は true、それ以外は false</returns>
+    public static bool IsSupportedAudioExtension(string? pathOrExtension)
+    {
+        string ext = NormalizeExtension(pathOrExtension);
+        return !string.IsNullOrEmpty(ext) && SupportedExtensionSet.Contains(ext);
+    }
+
+    /// <summary>
+    /// 指定されたファイルパスまたは拡張子文字列が拡張子ベースでロスレス対象かどうかを判定します
+    /// </summary>
+    /// <param name="pathOrExtension">ファイルパスまたは拡張子（例: ".flac", "song.aif"）</param>
+    /// <returns>拡張子ベースでロスレスの場合は true、それ以外は false</returns>
+    public static bool IsLosslessExtension(string? pathOrExtension)
+    {
+        string ext = NormalizeExtension(pathOrExtension);
+        return !string.IsNullOrEmpty(ext) && LosslessExtensionSet.Contains(ext);
+    }
+
+    /// <summary>
     /// サポート対象の音声フォーマットかどうかを判定します
     /// </summary>
     /// <returns>サポート対象の場合はtrue、それ以外はfalse</returns>
     public bool IsSupportedAudioFormat()
     {
-        return SUPPORTED_EXTENSIONS.Contains(Extension, StringComparer.OrdinalIgnoreCase);
+        return !string.IsNullOrEmpty(Extension) && SupportedExtensionSet.Contains(Extension);
     }
 
     /// <summary>
@@ -80,4 +120,20 @@ public readonly record struct AudioPath : IEquatable<AudioPath>
     /// <param name="path">AudioPathインスタンス</param>
     /// <returns>内部パス文字列</returns>
     public static implicit operator string(AudioPath path) => path.Value ?? string.Empty;
+
+    private static string NormalizeExtension(string? pathOrExtension)
+    {
+        if (string.IsNullOrWhiteSpace(pathOrExtension))
+        {
+            return string.Empty;
+        }
+
+        string trimmed = pathOrExtension.Trim();
+        if (trimmed.StartsWith('.') && trimmed.IndexOfAny(['\\', '/', ':']) < 0)
+        {
+            return trimmed;
+        }
+
+        return Path.GetExtension(trimmed);
+    }
 }
