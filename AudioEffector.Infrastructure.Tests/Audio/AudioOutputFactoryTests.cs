@@ -57,10 +57,13 @@ public sealed class AudioOutputFactoryTests : IDisposable
     private sealed class FakeWavePlayer : IWavePlayer
     {
         private readonly bool _throwOnInit;
+        private readonly bool _throwOnStopOrDispose;
+        private volatile bool _disposed;
 
-        public FakeWavePlayer(bool throwOnInit = false)
+        public FakeWavePlayer(bool throwOnInit = false, bool throwOnStopOrDispose = false)
         {
             _throwOnInit = throwOnInit;
+            _throwOnStopOrDispose = throwOnStopOrDispose;
         }
 
         public float Volume { get; set; } = 1.0f;
@@ -71,7 +74,7 @@ public sealed class AudioOutputFactoryTests : IDisposable
 
         public bool InitCalled { get; private set; }
 
-        public bool Disposed { get; private set; }
+        public bool Disposed => _disposed;
 
         public event EventHandler<StoppedEventArgs>? PlaybackStopped;
 
@@ -97,6 +100,10 @@ public sealed class AudioOutputFactoryTests : IDisposable
         public void Stop()
         {
             PlaybackState = NAudio.Wave.PlaybackState.Stopped;
+            if (_throwOnStopOrDispose)
+            {
+                throw new InvalidOperationException("Simulated Stop failure");
+            }
         }
 
         public void RaisePlaybackStopped(Exception? exception)
@@ -107,7 +114,11 @@ public sealed class AudioOutputFactoryTests : IDisposable
 
         public void Dispose()
         {
-            Disposed = true;
+            _disposed = true;
+            if (_throwOnStopOrDispose)
+            {
+                throw new InvalidOperationException("Simulated Dispose failure");
+            }
         }
     }
 
@@ -309,5 +320,145 @@ public sealed class AudioOutputFactoryTests : IDisposable
         Assert.True(secondStarted);
         Assert.NotNull(secondPlayer);
         Assert.True(sut.IsPlaying);
+    }
+
+    /// <summary>
+    /// AudioService で曲切替後に旧デバイスから遅延して PlaybackStopped が発火しても、現在の再生状態やイベントが誤遷移しないことを検証します。
+    /// </summary>
+    [Fact]
+    public async Task AudioService_旧デバイスの遅延PlaybackStopped発火時_現在の再生状態とイベントを誤遷移させないこと()
+    {
+        // Arrange
+        FakeWavePlayer? firstPlayer = null;
+        int createCount = 0;
+        var factory = new AudioOutputFactory(
+            _ =>
+            {
+                var player = new FakeWavePlayer();
+                if (Interlocked.Increment(ref createCount) == 1)
+                {
+                    firstPlayer = player;
+                }
+
+                return player;
+            },
+            _ => new FakeWavePlayer());
+
+        var track = CreateTestTrack("Stale Device Event Test");
+        using var sut = new AudioService(ImmediateUiDispatcher.Instance, settingsService: null, outputFactory: factory);
+
+        Assert.True(await sut.PlayTrackAsync(track));
+        Assert.NotNull(firstPlayer);
+
+        // 2 回目の再生で新しい出力デバイスへ切り替え
+        Assert.True(await sut.PlayTrackAsync(track));
+
+        int stoppedEventCount = 0;
+        int stateFalseCount = 0;
+        sut.PlaybackStopped += () => Interlocked.Increment(ref stoppedEventCount);
+        sut.PlaybackStateChanged += playing =>
+        {
+            if (!playing)
+            {
+                Interlocked.Increment(ref stateFalseCount);
+            }
+        };
+
+        // Act: 旧デバイスから遅延して PlaybackStopped（例外あり）が発火
+        firstPlayer!.RaisePlaybackStopped(new InvalidOperationException("Stale device error"));
+        await Task.Delay(50);
+
+        // Assert: 現在の再生中状態は維持され、停止通知も誤発火しない
+        Assert.True(sut.IsPlaying);
+        Assert.Equal(0, stoppedEventCount);
+        Assert.Equal(0, stateFalseCount);
+    }
+
+    /// <summary>
+    /// AudioService.UpdateAudioProperties 経由で境界外のバッファサイズを指定した場合でも、正規化済みレイテンシがファクトリへ渡されることを検証します。
+    /// </summary>
+    [Theory]
+    [InlineData(0, AudioOutputFactory.DefaultOutputLatencyMs)]
+    [InlineData(-50, AudioOutputFactory.DefaultOutputLatencyMs)]
+    [InlineData(10, AudioOutputFactory.MinOutputLatencyMs)]
+    [InlineData(9999, AudioOutputFactory.MaxOutputLatencyMs)]
+    public async Task AudioService_UpdateAudioProperties境界外値指定時_正規化済みレイテンシが出力ファクトリへ渡されること(int requestedMs, int expectedMs)
+    {
+        // Arrange
+        int capturedLatency = -1;
+        var factory = new AudioOutputFactory(
+            latency =>
+            {
+                capturedLatency = latency;
+                return new FakeWavePlayer();
+            },
+            _ => new FakeWavePlayer());
+
+        var track = CreateTestTrack("Latency Clamp Integration Test");
+        using var sut = new AudioService(ImmediateUiDispatcher.Instance, settingsService: null, outputFactory: factory);
+        sut.UpdateAudioProperties(44100, requestedMs);
+
+        // Act
+        bool started = await sut.PlayTrackAsync(track);
+
+        // Assert
+        Assert.True(started);
+        Assert.Equal(expectedMs, capturedLatency);
+    }
+
+    /// <summary>
+    /// NAudioPlaybackEngine で異常停止した出力デバイスが Stop/Dispose 時に例外をスローしても、後続リソース解放が完走し安全に Stopped 状態へ遷移することを検証します。
+    /// </summary>
+    [Fact]
+    public async Task NAudioPlaybackEngine_異常停止デバイスのStopとDisposeが例外を投げても安全にクリーンアップされること()
+    {
+        // Arrange
+        FakeWavePlayer? failingPlayer = null;
+        var factory = new AudioOutputFactory(
+            _ =>
+            {
+                failingPlayer = new FakeWavePlayer(throwOnStopOrDispose: true);
+                return failingPlayer;
+            },
+            _ => new FakeWavePlayer());
+
+        var track = CreateTestTrack("Engine Cleanup Exception Resilience Test");
+        using var sut = new NAudioPlaybackEngine(factory);
+        await sut.LoadTrackAsync(track);
+        await sut.PlayAsync();
+        Assert.NotNull(failingPlayer);
+        Assert.Equal(AudioEffector.Domain.ValueObjects.PlaybackState.Playing, sut.CurrentState);
+
+        // Act: デバイス切断例外を発火させ、非同期クリーンアップ完走（TotalDuration のリセット）を待機
+        failingPlayer!.RaisePlaybackStopped(new InvalidOperationException("Device removed"));
+
+        int guard = 0;
+        while ((sut.TotalDuration != TimeSpan.Zero || !failingPlayer.Disposed) && guard++ < 100)
+        {
+            await Task.Delay(20);
+        }
+
+        // Assert: 例外で中断せず Stopped 状態・Dispose・リソースクリアが完了している
+        Assert.True(failingPlayer.Disposed);
+        Assert.Equal(AudioEffector.Domain.ValueObjects.PlaybackState.Stopped, sut.CurrentState);
+        Assert.Equal(TimeSpan.Zero, sut.TotalDuration);
+    }
+
+    private Track CreateTestTrack(string title)
+    {
+        return new Track(
+            id: TrackId.New(),
+            filePath: AudioPath.Create(_tempWavPath!),
+            title: title,
+            artist: "Test Artist",
+            album: "Test Album",
+            duration: TimeSpan.FromSeconds(0.5),
+            year: 2026,
+            trackNumber: 1,
+            bitrate: 1411,
+            sampleRate: 44100,
+            bitsPerSample: 16,
+            format: "WAV",
+            genre: "Test");
     }
 }
