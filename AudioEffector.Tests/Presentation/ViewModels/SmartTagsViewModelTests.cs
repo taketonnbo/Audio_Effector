@@ -1,0 +1,262 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using AudioEffector.Application.ApplicationServices;
+using AudioEffector.Application.Common;
+using AudioEffector.Domain.Entities;
+using AudioEffector.Domain.Repositories;
+using AudioEffector.Domain.Services;
+using AudioEffector.Domain.ValueObjects;
+using AudioEffector.Presentation.ViewModels;
+using Moq;
+using Xunit;
+
+namespace AudioEffector.Tests.Presentation.ViewModels;
+
+/// <summary>
+/// <see cref="SmartTagsViewModel"/> のタグ編集（単曲／アルバム全曲・オートコンプリート）・
+/// タグクラウド選択・AND/OR リアルタイム集計・スマートミックス即時再生・対象曲ピン留めを検証するテストクラス
+/// </summary>
+public sealed class SmartTagsViewModelTests
+{
+    private sealed class ImmediateUiDispatcherStub : IUiDispatcher
+    {
+        public void Invoke(Action action) => action();
+        public void BeginInvoke(Action action) => action();
+    }
+
+    private sealed class InMemoryTagRepository : ITagRepository
+    {
+        private TrackTagData _data = new();
+
+        public TrackTagData Load() => _data.Clone();
+
+        public void Save(TrackTagData data) => _data = data.Clone();
+
+        public TrackTagData Update(Action<TrackTagData> update)
+        {
+            TrackTagData working = _data.Clone();
+            update(working);
+            _data = working.Clone();
+            return _data.Clone();
+        }
+    }
+
+    private static Track CreateTrack(string title, string filePath, string album = "Album A", AlbumId? albumId = null)
+    {
+        return new Track(
+            id: TrackId.New(),
+            filePath: AudioPath.Create(filePath),
+            title: title,
+            artist: "Artist A",
+            album: album,
+            duration: TimeSpan.FromSeconds(200),
+            year: 2026,
+            trackNumber: 1,
+            bitrate: 1000,
+            sampleRate: 48000,
+            bitsPerSample: 24,
+            format: "FLAC",
+            genre: "Electronic",
+            isFavorite: false,
+            isLossless: true,
+            isHiRes: true,
+            albumId: albumId);
+    }
+
+    private static LibraryViewModel CreateLibraryWithAlbums(IAudioService audioService, params Album[] albums)
+    {
+        var trackRepo = new Mock<ITrackRepository>();
+        var favoriteRepo = new Mock<IFavoriteRepository>();
+        var metadataExtractor = new Mock<IMetadataExtractor>();
+        var eventBus = new InMemoryEventBus();
+        var libraryService = new LibraryApplicationService(trackRepo.Object, favoriteRepo.Object, metadataExtractor.Object, eventBus);
+        var settingsService = new Mock<ISettingsService>();
+        settingsService.Setup(s => s.LoadSettings()).Returns(new AppSettings());
+
+        var libraryVm = new LibraryViewModel(libraryService, audioService, settingsService.Object);
+        foreach (Album album in albums)
+        {
+            libraryVm.Albums.Add(album);
+            foreach (Track track in album.Tracks)
+            {
+                libraryVm.Tracks.Add(track);
+            }
+        }
+
+        return libraryVm;
+    }
+
+    /// <summary>
+    /// 単曲スコープおよびアルバム全曲スコープを切り替えて、タグの追加・解除が対象範囲へ正しく反映されることを検証します。
+    /// </summary>
+    [Fact]
+    public void AddAndRemoveTag_単曲とアルバム全曲スコープ切替_指定スコープへ正しく反映されること()
+    {
+        // Arrange
+        var albumId = AlbumId.New();
+        Track track1 = CreateTrack("Track 1", @"C:\Music\a1.flac", "Night Album", albumId);
+        Track track2 = CreateTrack("Track 2", @"C:\Music\a2.flac", "Night Album", albumId);
+        var album = new Album("Night Album", "Artist A", 2026, [track1, track2], albumId);
+
+        var audioService = new Mock<IAudioService>();
+        audioService.SetupGet(a => a.CurrentTrack).Returns(track1);
+
+        using var libraryVm = CreateLibraryWithAlbums(audioService.Object, album);
+        var tagService = new SmartTagsApplicationService(new InMemoryTagRepository());
+        using var sut = new SmartTagsViewModel(tagService, audioService.Object, new ImmediateUiDispatcherStub(), libraryVm);
+
+        // Act: 単曲スコープで追加
+        sut.EditScope = TagEditScope.Track;
+        sut.TagInputText = "#Solo";
+        sut.AddTagCommand.Execute(null);
+
+        // Act: アルバム全曲スコープへ切替して一括追加
+        sut.EditScope = TagEditScope.Album;
+        sut.TagInputText = "AlbumWide";
+        sut.AddTagCommand.Execute(null);
+
+        // Assert (追加)
+        Assert.Equal(["Solo", "AlbumWide"], tagService.GetTagsForTrack(track1.FilePath));
+        Assert.Equal(["AlbumWide"], tagService.GetTagsForTrack(track2.FilePath));
+        Assert.Equal(string.Empty, sut.TagInputText);
+
+        // Act: アルバム全曲スコープで一括解除
+        sut.RemoveTagCommand.Execute("AlbumWide");
+
+        // Assert (解除)
+        Assert.Equal(["Solo"], tagService.GetTagsForTrack(track1.FilePath));
+        Assert.Empty(tagService.GetTagsForTrack(track2.FilePath));
+    }
+
+    /// <summary>
+    /// 入力欄へ文字を入力するとオートコンプリート候補が表示され、候補選択で即座にタグ追加されることを検証します。
+    /// </summary>
+    [Fact]
+    public void SelectSuggestionCommand_入力文字列で候補抽出後_候補選択で即座にタグ追加されること()
+    {
+        // Arrange
+        Track track1 = CreateTrack("Track 1", @"C:\Music\1.flac");
+        Track track2 = CreateTrack("Track 2", @"C:\Music\2.flac");
+        var audioService = new Mock<IAudioService>();
+        audioService.SetupGet(a => a.CurrentTrack).Returns(track1);
+
+        var tagService = new SmartTagsApplicationService(new InMemoryTagRepository());
+        tagService.AddTagToTrack(track2.FilePath, "Chillout");
+        tagService.AddTagToTrack(track2.FilePath, "Classic");
+
+        using var sut = new SmartTagsViewModel(tagService, audioService.Object, new ImmediateUiDispatcherStub());
+
+        // Act
+        sut.TagInputText = "ch";
+        string[] suggestionsBeforeSelect = sut.AutocompleteSuggestions.ToArray();
+        sut.SelectSuggestionCommand.Execute(suggestionsBeforeSelect[0]);
+
+        // Assert
+        Assert.Equal(["Chillout"], suggestionsBeforeSelect);
+        Assert.Contains("Chillout", sut.TargetTrackTags);
+        Assert.Equal(string.Empty, sut.TagInputText);
+        Assert.Empty(sut.AutocompleteSuggestions);
+    }
+
+    /// <summary>
+    /// タグクラウドで複数タグ選択と AND / OR 切替を行うと一致曲数・リスト名プレビュー・再生可否がリアルタイム更新され、
+    /// 実行時にシャッフル再生と規定記号リスト名で連携されることを検証します。
+    /// </summary>
+    [Fact]
+    public void GenerateSmartMixCommand_複数タグANDOR切替と実行_一致曲数と記号付きリスト名で即再生されること()
+    {
+        // Arrange
+        var albumId = AlbumId.New();
+        Track track1 = CreateTrack("T1", @"C:\Music\1.flac", "Alb", albumId);
+        Track track2 = CreateTrack("T2", @"C:\Music\2.flac", "Alb", albumId);
+        Track track3 = CreateTrack("T3", @"C:\Music\3.flac", "Alb", albumId);
+        var album = new Album("Alb", "Artist", 2026, [track1, track2, track3], albumId);
+
+        var audioService = new Mock<IAudioService>();
+        audioService.SetupGet(a => a.CurrentTrack).Returns(track1);
+
+        using var libraryVm = CreateLibraryWithAlbums(audioService.Object, album);
+        var tagService = new SmartTagsApplicationService(new InMemoryTagRepository(), _ => 0);
+        tagService.AddTagToTrack(track1.FilePath, "Chill");
+        tagService.AddTagToTrack(track2.FilePath, "Night");
+        tagService.AddTagToTrack(track3.FilePath, "Drive");
+
+        using var sut = new SmartTagsViewModel(tagService, audioService.Object, new ImmediateUiDispatcherStub(), libraryVm);
+
+        IReadOnlyList<Track>? requestedTracks = null;
+        string? requestedName = null;
+        sut.PlaybackRequested += (tracks, _, name, _) =>
+        {
+            requestedTracks = tracks;
+            requestedName = name;
+        };
+
+        // Act: Chill & Night (AND -> 0 件なので再生ボタン非活性)
+        sut.ToggleTagSelectionCommand.Execute("Chill");
+        sut.ToggleTagSelectionCommand.Execute("Night");
+        bool canExecuteWhenZero = sut.GenerateSmartMixCommand.CanExecute(null);
+        int andCount = sut.MatchedTrackCount;
+        string andPreview = sut.PreviewSmartMixName;
+
+        // Act: OR へ切替 (2 件一致 -> 再生可能)
+        sut.SetMatchModeCommand.Execute(TagMatchMode.Or);
+        bool canExecuteWhenOr = sut.GenerateSmartMixCommand.CanExecute(null);
+        int orCount = sut.MatchedTrackCount;
+        string orPreview = sut.PreviewSmartMixName;
+
+        sut.GenerateSmartMixCommand.Execute(null);
+
+        // Assert
+        Assert.Equal(0, andCount);
+        Assert.False(canExecuteWhenZero);
+        Assert.Equal("#Chill & #Night", andPreview);
+
+        Assert.Equal(2, orCount);
+        Assert.True(canExecuteWhenOr);
+        Assert.Equal("#Chill | #Night", orPreview);
+
+        Assert.NotNull(requestedTracks);
+        Assert.Equal(2, requestedTracks!.Count);
+        Assert.Equal("#Chill | #Night", requestedName);
+        audioService.Verify(a => a.SetPlaylist(It.Is<List<Track>>(t => t.Count == 2), It.IsAny<Track>()), Times.Once);
+        audioService.Verify(a => a.PlayTrack(It.IsAny<Track>()), Times.Once);
+    }
+
+    /// <summary>
+    /// 右クリック選択等で再生中以外の曲を対象に指定した際、対象曲のタグを独立して編集でき、
+    /// 「再生中の曲に戻す」で再生中トラックへ復帰できることを検証します。
+    /// </summary>
+    [Fact]
+    public void SetTargetTrack_再生中以外の曲を指定時_選択曲のタグを編集でき再生中の曲へ戻せること()
+    {
+        // Arrange
+        Track playingTrack = CreateTrack("Playing", @"C:\Music\playing.flac");
+        Track selectedTrack = CreateTrack("Selected", @"C:\Music\selected.flac");
+        var audioService = new Mock<IAudioService>();
+        audioService.SetupGet(a => a.CurrentTrack).Returns(playingTrack);
+
+        var tagService = new SmartTagsApplicationService(new InMemoryTagRepository());
+        using var sut = new SmartTagsViewModel(tagService, audioService.Object, new ImmediateUiDispatcherStub());
+
+        // Act
+        sut.SetTargetTrack(selectedTrack);
+        sut.TagInputText = "Focus";
+        sut.AddTagCommand.Execute(null);
+
+        // Assert (選択曲ピン留め状態)
+        Assert.Same(selectedTrack, sut.TargetTrack);
+        Assert.True(sut.IsShowingNonPlayingTrack);
+        Assert.True(sut.CanReturnToPlayingTrack);
+        Assert.Equal(["Focus"], tagService.GetTagsForTrack(selectedTrack.FilePath));
+        Assert.Empty(tagService.GetTagsForTrack(playingTrack.FilePath));
+
+        // Act: 再生中の曲に戻す
+        sut.ReturnToPlayingTrackCommand.Execute(null);
+
+        // Assert
+        Assert.Same(playingTrack, sut.TargetTrack);
+        Assert.False(sut.IsShowingNonPlayingTrack);
+        Assert.Empty(sut.TargetTrackTags);
+    }
+}

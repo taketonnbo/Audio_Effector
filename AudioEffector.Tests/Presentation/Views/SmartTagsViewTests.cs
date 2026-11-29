@@ -1,0 +1,241 @@
+using System;
+using System.IO;
+using System.Threading;
+using System.Windows;
+using System.Windows.Controls;
+using System.Xml.Linq;
+using AudioEffector.Application.ApplicationServices;
+using AudioEffector.Application.Common;
+using AudioEffector.Domain.Entities;
+using AudioEffector.Domain.Repositories;
+using AudioEffector.Domain.ValueObjects;
+using AudioEffector.Presentation.ViewModels;
+using AudioEffector.Presentation.Views;
+using AudioEffector.Tests.Presentation.Diagnostics;
+using Moq;
+using Xunit;
+using Track = AudioEffector.Domain.Entities.Track;
+
+namespace AudioEffector.Tests.Presentation.Views;
+
+/// <summary>
+/// <see cref="SmartTagsView"/> の実 WPF 描画・Dark/Light テーマ適用・XAML バインディングエラー 0 件・
+/// コマンド活性の即時反映および軽量設計（Blur/DropShadow 不使用）を検証するテストクラス
+/// </summary>
+public sealed class SmartTagsViewTests
+{
+    private sealed class DispatcherUiDispatcherStub : IUiDispatcher
+    {
+        private readonly System.Windows.Threading.Dispatcher _dispatcher;
+
+        public DispatcherUiDispatcherStub(System.Windows.Threading.Dispatcher dispatcher)
+        {
+            _dispatcher = dispatcher;
+        }
+
+        public void Invoke(Action action)
+        {
+            if (_dispatcher.CheckAccess())
+            {
+                action();
+            }
+            else
+            {
+                _dispatcher.Invoke(action);
+            }
+        }
+
+        public void BeginInvoke(Action action)
+        {
+            if (_dispatcher.CheckAccess())
+            {
+                action();
+            }
+            else
+            {
+                _dispatcher.BeginInvoke(action);
+            }
+        }
+    }
+
+    private sealed class InMemoryTagRepository : ITagRepository
+    {
+        private TrackTagData _data = new();
+
+        public TrackTagData Load() => _data.Clone();
+
+        public void Save(TrackTagData data) => _data = data.Clone();
+
+        public TrackTagData Update(Action<TrackTagData> update)
+        {
+            TrackTagData working = _data.Clone();
+            update(working);
+            _data = working.Clone();
+            return _data.Clone();
+        }
+    }
+
+    private static void RunInStaThread(Action action)
+    {
+        Exception? threadEx = null;
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                SynchronizationContext.SetSynchronizationContext(
+                    new System.Windows.Threading.DispatcherSynchronizationContext(
+                        System.Windows.Threading.Dispatcher.CurrentDispatcher));
+
+                if (System.Windows.Application.Current == null)
+                {
+                    _ = new System.Windows.Application
+                    {
+                        ShutdownMode = ShutdownMode.OnExplicitShutdown,
+                    };
+                }
+
+                action();
+            }
+            catch (Exception ex)
+            {
+                threadEx = ex;
+            }
+            finally
+            {
+                System.Windows.Threading.Dispatcher.CurrentDispatcher.InvokeShutdown();
+            }
+        });
+
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        thread.Join();
+
+        if (threadEx != null)
+        {
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(threadEx).Throw();
+        }
+    }
+
+    private static void AttachThemeResources(ResourceDictionary target, string themeFileName)
+    {
+        var themeUri = new Uri($"pack://application:,,,/AudioEffector;component/Presentation/Themes/{themeFileName}", UriKind.Absolute);
+        target.MergedDictionaries.Add(new ResourceDictionary { Source = themeUri });
+    }
+
+    private static Track CreateTrack(string title, string filePath)
+    {
+        return new Track(
+            id: TrackId.New(),
+            filePath: AudioPath.Create(filePath),
+            title: title,
+            artist: "Artist A",
+            album: "Album A",
+            duration: TimeSpan.FromSeconds(210),
+            year: 2026,
+            trackNumber: 1,
+            bitrate: 1000,
+            sampleRate: 48000,
+            bitsPerSample: 24,
+            format: "FLAC",
+            genre: "Electronic",
+            isFavorite: false,
+            isLossless: true,
+            isHiRes: true);
+    }
+
+    /// <summary>
+    /// Dark / Light 両テーマ下で SmartTagsView を実 WPF ホストウィンドウへ描画した際、
+    /// バインディングエラー 0 件かつタグ選択に応じて再生ボタン IsEnabled が即時遷移することを検証します。
+    /// </summary>
+    [Theory]
+    [InlineData("DarkTheme.xaml")]
+    [InlineData("LightTheme.xaml")]
+    public void SmartTagsView_テーマ適用描画とタグ選択状態遷移_バインディングエラー0件かつ再生ボタン活性が即時反映されること(string themeFileName)
+    {
+        RunInStaThread(() =>
+        {
+            // Arrange
+            Track track = CreateTrack("Midnight Song", @"C:\Music\midnight.flac");
+            var audioService = new Mock<IAudioService>();
+            audioService.SetupGet(a => a.CurrentTrack).Returns(track);
+
+            var tagService = new SmartTagsApplicationService(new InMemoryTagRepository());
+            tagService.AddTagToTrack(track.FilePath, "Chill");
+
+            var dispatcherStub = new DispatcherUiDispatcherStub(System.Windows.Threading.Dispatcher.CurrentDispatcher);
+            using var vm = new SmartTagsViewModel(tagService, audioService.Object, dispatcherStub);
+            vm.IsActiveView = true;
+
+            using var bindingListener = new BindingErrorTraceListener();
+            var sut = new SmartTagsView { DataContext = vm };
+            var host = new Window
+            {
+                Width = 420,
+                Height = 460,
+                Left = -20000,
+                Top = -20000,
+                ShowInTaskbar = false,
+                WindowStyle = WindowStyle.None,
+                Content = sut,
+            };
+            AttachThemeResources(host.Resources, themeFileName);
+
+            try
+            {
+                // Act: 初期描画（未選択時は再生ボタン非活性）
+                host.Show();
+                host.UpdateLayout();
+
+                var generateButton = Assert.IsType<Button>(sut.FindName("GenerateSmartMixButton"));
+                bool enabledBeforeSelect = generateButton.IsEnabled;
+
+                // Act: タグを選択 -> 一致 1 曲となり即座に活性化
+                vm.ToggleTagSelectionCommand.Execute("Chill");
+                host.UpdateLayout();
+                bool enabledAfterSelect = generateButton.IsEnabled;
+
+                // Assert
+                Assert.False(enabledBeforeSelect);
+                Assert.True(enabledAfterSelect);
+                Assert.Empty(bindingListener.Errors);
+            }
+            finally
+            {
+                host.Close();
+            }
+        });
+    }
+
+    /// <summary>
+    /// SmartTagsView.xaml が軽量設計規約に従い、DropShadowEffect / BlurEffect を使用していないことを検証します。
+    /// </summary>
+    [Fact]
+    public void SmartTagsViewXaml_軽量設計規約_DropShadowEffectおよびBlurEffectを含まないこと()
+    {
+        // Arrange
+        string? repoRoot = FindRepositoryRoot(AppContext.BaseDirectory);
+        Assert.NotNull(repoRoot);
+        string xamlPath = Path.Combine(repoRoot!, "AudioEffector", "Presentation", "Views", "SmartTagsView.xaml");
+        XDocument sut = XDocument.Load(xamlPath);
+
+        // Act & Assert
+        Assert.DoesNotContain(sut.Descendants(), el => el.Name.LocalName == "DropShadowEffect");
+        Assert.DoesNotContain(sut.Descendants(), el => el.Name.LocalName == "BlurEffect");
+    }
+
+    private static string? FindRepositoryRoot(string startDir)
+    {
+        var dir = new DirectoryInfo(startDir);
+        while (dir != null)
+        {
+            if (File.Exists(Path.Combine(dir.FullName, "AudioEffector.sln")))
+            {
+                return dir.FullName;
+            }
+
+            dir = dir.Parent;
+        }
+
+        return null;
+    }
+}
