@@ -384,6 +384,8 @@ public partial class MainWindow : Window
         _miniPlayer = null;
         miniPlayer?.Close();
 
+        LeftViewHost?.ClearCache();
+
         base.OnClosed(e);
         (DataContext as MainViewModel)?.Cleanup();
     }

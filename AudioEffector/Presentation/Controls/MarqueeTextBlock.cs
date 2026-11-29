@@ -196,6 +196,7 @@ public class MarqueeTextBlock : ContentControl
 
         Loaded += MarqueeTextBlock_Loaded;
         Unloaded += MarqueeTextBlock_Unloaded;
+        IsVisibleChanged += MarqueeTextBlock_IsVisibleChanged;
         SizeChanged += MarqueeTextBlock_SizeChanged;
         MouseEnter += MarqueeTextBlock_MouseEnter;
         MouseLeave += MarqueeTextBlock_MouseLeave;
@@ -211,6 +212,15 @@ public class MarqueeTextBlock : ContentControl
     private void MarqueeTextBlock_Unloaded(object sender, RoutedEventArgs e)
     {
         StopMarquee();
+    }
+
+    private void MarqueeTextBlock_IsVisibleChanged(object sender, DependencyPropertyChangedEventArgs e)
+    {
+        if (e.NewValue is false)
+        {
+            StopMarquee();
+            ResetToStaticView();
+        }
     }
 
     private void MarqueeTextBlock_SizeChanged(object sender, SizeChangedEventArgs e)
