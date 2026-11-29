@@ -334,4 +334,47 @@ public sealed class PlaylistViewModelTests
         Assert.Single(sut.UserPlaylists);
         Assert.Single(saved);
     }
+
+    /// <summary>
+    /// EnsurePlaylistsLoadedAsync が初回のみリポジトリから非同期読み込みを行い、
+    /// 未ロード状態で CreatePlaylistWithTracks を呼んだ場合も既存プレイリストが欠損しないことを検証します。
+    /// </summary>
+    [Fact]
+    public async Task EnsurePlaylistsLoadedAsync_初回のみ非同期読込し未ロード時の新規作成でも既存一覧を保持すること()
+    {
+        // Arrange
+        var existing = new UserPlaylist { Name = "Existing Playlist" };
+        var stored = new List<UserPlaylist> { existing };
+        var repoMock = new Mock<IPlaylistRepository>();
+        repoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() => stored.ToList());
+        repoMock.Setup(r => r.SaveAsync(It.IsAny<UserPlaylist>(), It.IsAny<CancellationToken>()))
+            .Callback<UserPlaylist, CancellationToken>((pl, _) => stored.Add(pl))
+            .Returns(Task.CompletedTask);
+
+        var service = new PlaylistApplicationService(repoMock.Object, _trackRepoMock.Object, _eventBus);
+        using var sut = new PlaylistViewModel(service, _libraryAppService, _audioServiceMock.Object, _eventBus);
+        using var sutForCreate = new PlaylistViewModel(service, _libraryAppService, _audioServiceMock.Object, _eventBus);
+
+        // Act 1: コンストラクタ直後は未ロードであること
+        Assert.False(sut.IsPlaylistsLoaded);
+        repoMock.Verify(r => r.GetAllAsync(It.IsAny<CancellationToken>()), Times.Never);
+
+        // Act 2: 2 回呼んでも初回のみリポジトリ読込されること
+        await sut.EnsurePlaylistsLoadedAsync();
+        await sut.EnsurePlaylistsLoadedAsync();
+
+        // Act 3: 未ロード状態の別インスタンスで新規プレイリストを作成しても既存一覧が欠損しないこと
+        var track = new Track { FilePath = @"C:\Music\s1.mp3", Title = "S1" };
+        UserPlaylist? created = sutForCreate.CreatePlaylistWithTracks("Created Later", [track]);
+
+        // Assert
+        Assert.True(sut.IsPlaylistsLoaded);
+        Assert.Equal("Existing Playlist", Assert.Single(sut.UserPlaylists).Name);
+        Assert.NotNull(created);
+        Assert.Equal(2, sutForCreate.UserPlaylists.Count);
+        Assert.Contains(sutForCreate.UserPlaylists, p => p.Name == "Existing Playlist");
+        Assert.Contains(sutForCreate.UserPlaylists, p => p.Name == "Created Later");
+        repoMock.Verify(r => r.GetAllAsync(It.IsAny<CancellationToken>()), Times.Exactly(2));
+    }
 }
