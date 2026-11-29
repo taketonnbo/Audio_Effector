@@ -33,12 +33,12 @@
 | **TrackNumber** | `uint` | アルバム内トラック番号 | ○ (アルバム展開/アーティスト) | ○ | `Track.TrackNumber` |
 | **Year** | `uint` | リリース年 | - | ○ | `Track.Year` |
 | **Genre** | `string` | ジャンル | ○ (全曲一覧) | ○ | `Track.Genre` |
-| **Format** | `string` | 音声フォーマット（MP3, FLAC, WAV, DSF, DFF 等） | - | ○ | `Track.Format` |
+| **Format** | `string` | 音声フォーマット（MP3, FLAC, WAV, AIFF, ALAC, WMA Lossless, DSF, DFF 等。`AudioQualityClassifier` で `.aif`→`AIFF` およびコーデック判定を正規化） | - | ○ | `Track.Format` |
 | **Bitrate** | `int` | ビットレート (kbps) | - | ○ | `Track.Bitrate` |
 | **SampleRate** | `int` | サンプルレート (Hz。DSD は 2,822,400Hz 等の 1-bit レートを保持) | - | ○ | `Track.SampleRate` |
 | **BitsPerSample** | `int` | 量子化ビット数 (bit。DSD は `1`) | - | ○ | `Track.BitsPerSample` |
-| **IsLossless** | `bool` | 可逆圧縮・非圧縮音源かどうか（DSF / DFF を含む） | - | ○ | `Track.IsLossless` |
-| **IsHiRes** | `bool` | ハイレゾ音源かどうか（DSF / DFF を含む） | - | ○ | `Track.IsHiRes` |
+| **IsLossless** | `bool` | 可逆圧縮・非圧縮音源かどうか（`AudioQualityClassifier` により拡張子および `.m4a` 内 ALAC・`.wma` 内 WMA Lossless・DSF/DFF を統一判定） | - | ○ | `Track.IsLossless` |
+| **IsHiRes** | `bool` | ハイレゾ音源かどうか（`AudioQualityClassifier` により `SampleRate > 48000 || BitsPerSample > 16` または DSD 形式を全層統一判定） | - | ○ | `Track.IsHiRes` |
 | **QualityLabel / QualityInfo** | `string` | 音質バッジ表記（`Hi-Res` / `Lossless`）と詳細文字列（DSD は `1bit/2.8MHz DSF (DSD64)` 等の専用表記に対応） | - | ○ (右側パネル) | `Track.QualityLabel`, `Track.QualityInfo` |
 | **IsFavorite** | `bool` | お気に入り状態（`FavoriteTrackEntry` によりメタデータベース永続化） | ○ (ハート/星アイコン) | ○ | `Track.IsFavorite` |
 | **IsPlaying** | `bool` | 現在再生対象かどうか | ○ (再生アイコン/シアン強調) | ○ | `Track.IsPlaying` |

@@ -83,4 +83,4 @@
 - [主要オブジェクト一覧](../../主要オブジェクト/index.md)
 - [デザイントークン](../../デザインシステム/01_デザイントークン仕様書.md)・[共通コントロール](../../デザインシステム/02_共通コントロールスタイル仕様書.md)
 - [コードビハインド](../../../AudioEffector/Presentation/Views/DeviceManagerDialog.xaml.cs)
-- [DeviceManagerViewModel](../../../AudioEffector/Presentation/ViewModels/DeviceManagerViewModel.cs)（DSD `.dsf` / `.dff` を含む対応音声ファイル認識に対応、#542）
+- [DeviceManagerViewModel](../../../AudioEffector/Presentation/ViewModels/DeviceManagerViewModel.cs)（`AudioPath.SupportedExtensions` 一元参照による `.aif`・`.opus`・`.dsf`・`.dff` 含む全対応音声認識、#542 / #562）
