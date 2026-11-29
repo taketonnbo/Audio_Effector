@@ -5,6 +5,8 @@ using System.IO;
 using System.Linq;
 using System.Windows;
 using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Threading;
 using AudioEffector.Application.ApplicationServices;
 using AudioEffector.Application.Common;
 using AudioEffector.Domain.Entities;
@@ -52,9 +54,16 @@ public class SettingsViewModel : ViewModelBase
     private readonly Action<string, string, bool> _messageNotifier;
     private readonly bool _hasCustomMessageNotifier;
     private readonly Action<string> _folderOpener;
+    private readonly Func<string?, string?> _imageFilePicker;
+    private readonly Func<ImageSource?>? _currentAlbumArtProvider;
+    private readonly TabBackgroundImageLoader _tabBackgroundImageLoader = new();
     private readonly string _defaultDataDirectoryFallback;
     private readonly string _defaultLogDirectoryFallback;
     private AppSettings _appSettings;
+    private TabBackgroundTargetItem _selectedTabBackgroundTarget;
+    private ImageSource? _tabBackgroundPreviewImageSource;
+    private DispatcherTimer? _tabBackgroundSaveTimer;
+    private bool _hasPendingTabBackgroundSave;
 
     /// <summary>
     /// データ保存先ディレクトリが正常に変更された際に発火するイベント
@@ -75,6 +84,11 @@ public class SettingsViewModel : ViewModelBase
     /// アルバム再生終了時の次アルバム自動移行設定が変更された際に発火するイベント
     /// </summary>
     public event Action<bool>? AutoPlayNextAlbumChanged;
+
+    /// <summary>
+    /// サイドパネル各タブの背景設定が変更された際にリアルタイム通知するイベント
+    /// </summary>
+    public event Action<TabBackgroundConfig, IReadOnlyDictionary<string, TabBackgroundConfig>>? TabBackgroundSettingsChanged;
 
     /// <summary>
     /// 設定カテゴリーの一覧を取得します
@@ -812,6 +826,258 @@ public class SettingsViewModel : ViewModelBase
     /// </summary>
     public bool CanResetListeningStats => _listeningStatsService != null;
 
+    // --- Tab Background Settings (Issue #130) ---
+
+    /// <summary>
+    /// 背景設定の対象として選択可能なタブ一覧（「すべてのタブ共通」＋サイドパネル各タブ）を取得します
+    /// </summary>
+    public IReadOnlyList<TabBackgroundTargetItem> AvailableTabBackgroundTargets { get; } =
+        TabBackgroundTargetItem.CreateAllTargets();
+
+    /// <summary>
+    /// 現在編集中の背景対象タブを取得または設定します
+    /// </summary>
+    public TabBackgroundTargetItem SelectedTabBackgroundTarget
+    {
+        get => _selectedTabBackgroundTarget;
+        set
+        {
+            if (value == null || ReferenceEquals(_selectedTabBackgroundTarget, value))
+            {
+                return;
+            }
+
+            FlushPendingTabBackgroundSave();
+            _selectedTabBackgroundTarget = value;
+            OnPropertyChanged();
+            RefreshSelectedTabBackgroundProperties();
+        }
+    }
+
+    /// <summary>
+    /// 選択可能な背景タイプ一覧を取得します
+    /// </summary>
+    public IReadOnlyList<string> AvailableTabBackgroundTypes { get; } =
+    [
+        "デフォルト（なし）",
+        "カスタム画像",
+        "再生中のアルバムアート"
+    ];
+
+    /// <summary>
+    /// 選択中タブに適用されている背景タイプ表示名を取得または設定します
+    /// </summary>
+    public string SelectedTabBackgroundType
+    {
+        get => GetCurrentEditableOrEffectiveTabBackground().BackgroundType switch
+        {
+            TabBackgroundType.CustomImage => AvailableTabBackgroundTypes[1],
+            TabBackgroundType.AlbumArt => AvailableTabBackgroundTypes[2],
+            _ => AvailableTabBackgroundTypes[0]
+        };
+        set
+        {
+            TabBackgroundType newType = value == AvailableTabBackgroundTypes[1]
+                ? TabBackgroundType.CustomImage
+                : value == AvailableTabBackgroundTypes[2]
+                    ? TabBackgroundType.AlbumArt
+                    : TabBackgroundType.Default;
+
+            var current = GetCurrentEditableOrEffectiveTabBackground();
+            bool shouldForceOverride = !_selectedTabBackgroundTarget.IsDefaultTarget && !IsSelectedTabUsingCustomOverride;
+            if (current.BackgroundType == newType && !shouldForceOverride)
+            {
+                return;
+            }
+
+            var targetConfig = GetOrCreateMutableTabBackgroundConfig();
+            targetConfig.BackgroundType = newType;
+            NotifyAndPersistTabBackground(debounce: false);
+            RefreshSelectedTabBackgroundProperties();
+        }
+    }
+
+    /// <summary>
+    /// 選択中タブで「カスタム画像」が選択されているかどうかを取得します
+    /// </summary>
+    public bool IsCustomImageBackgroundSelected =>
+        GetCurrentEditableOrEffectiveTabBackground().BackgroundType == TabBackgroundType.CustomImage;
+
+    /// <summary>
+    /// 選択中タブで不透明度・ぼかし調整が有効かどうかを取得します
+    /// </summary>
+    public bool IsTabBackgroundEffectEnabled =>
+        GetCurrentEditableOrEffectiveTabBackground().BackgroundType != TabBackgroundType.Default;
+
+    /// <summary>
+    /// 選択中タブのカスタム画像ファイルパスを取得します
+    /// </summary>
+    public string SelectedTabBackgroundImagePath =>
+        GetCurrentEditableOrEffectiveTabBackground().ImagePath ?? string.Empty;
+
+    /// <summary>
+    /// 選択中タブの背景不透明度（0.0〜1.0）を取得または設定します
+    /// </summary>
+    public double SelectedTabBackgroundOpacity
+    {
+        get => GetCurrentEditableOrEffectiveTabBackground().Opacity;
+        set
+        {
+            double clamped = double.IsFinite(value)
+                ? Math.Clamp(value, TabBackgroundConfig.MinOpacity, TabBackgroundConfig.MaxOpacity)
+                : TabBackgroundConfig.DefaultOpacity;
+
+            var current = GetCurrentEditableOrEffectiveTabBackground();
+            if (Math.Abs(current.Opacity - clamped) < 0.0005 && (_selectedTabBackgroundTarget.IsDefaultTarget || IsSelectedTabUsingCustomOverride))
+            {
+                return;
+            }
+
+            var targetConfig = GetOrCreateMutableTabBackgroundConfig();
+            targetConfig.Opacity = clamped;
+            OnPropertyChanged();
+            NotifyTabBackgroundOverrideStateChanged();
+            NotifyAndPersistTabBackground(debounce: true);
+        }
+    }
+
+    /// <summary>
+    /// 選択中タブの背景ぼかし半径（0.0〜50.0）を取得または設定します
+    /// </summary>
+    public double SelectedTabBackgroundBlurRadius
+    {
+        get => GetCurrentEditableOrEffectiveTabBackground().BlurRadius;
+        set
+        {
+            double clamped = double.IsFinite(value)
+                ? Math.Clamp(value, TabBackgroundConfig.MinBlurRadius, TabBackgroundConfig.MaxBlurRadius)
+                : TabBackgroundConfig.DefaultBlurRadius;
+
+            var current = GetCurrentEditableOrEffectiveTabBackground();
+            if (Math.Abs(current.BlurRadius - clamped) < 0.05 && (_selectedTabBackgroundTarget.IsDefaultTarget || IsSelectedTabUsingCustomOverride))
+            {
+                return;
+            }
+
+            var targetConfig = GetOrCreateMutableTabBackgroundConfig();
+            targetConfig.BlurRadius = clamped;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(HasTabBackgroundPreviewBlur));
+            NotifyTabBackgroundOverrideStateChanged();
+            NotifyAndPersistTabBackground(debounce: true);
+        }
+    }
+
+    /// <summary>
+    /// 選択中の個別タブに独自設定が登録されているかどうかを取得します
+    /// </summary>
+    public bool IsSelectedTabUsingCustomOverride =>
+        !_selectedTabBackgroundTarget.IsDefaultTarget
+        && _selectedTabBackgroundTarget.TabKey != null
+        && _appSettings.TabBackgrounds.ContainsKey(_selectedTabBackgroundTarget.TabKey);
+
+    /// <summary>
+    /// 選択中タブの個別設定を共通設定へリセット可能かどうかを取得します
+    /// </summary>
+    public bool CanResetSelectedTabBackground => IsSelectedTabUsingCustomOverride;
+
+    /// <summary>
+    /// 選択中タブの編集状態を示す案内テキストを取得します
+    /// </summary>
+    public string SelectedTabBackgroundStatusText
+    {
+        get
+        {
+            if (_selectedTabBackgroundTarget.IsDefaultTarget)
+            {
+                return "すべてのタブに共通で適用されるデフォルト背景設定を編集中です。";
+            }
+
+            return IsSelectedTabUsingCustomOverride
+                ? $"「{_selectedTabBackgroundTarget.DisplayName}」タブ個別の背景設定が適用されています。"
+                : $"「{_selectedTabBackgroundTarget.DisplayName}」タブは共通設定を引き継いでいます（値を変更すると個別設定として保存されます）。";
+        }
+    }
+
+    /// <summary>
+    /// 簡易プレビュー枠に表示する背景画像ソースを取得します
+    /// </summary>
+    public ImageSource? TabBackgroundPreviewImageSource
+    {
+        get => _tabBackgroundPreviewImageSource;
+        private set
+        {
+            if (!ReferenceEquals(_tabBackgroundPreviewImageSource, value))
+            {
+                _tabBackgroundPreviewImageSource = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(HasTabBackgroundPreviewImage));
+                OnPropertyChanged(nameof(HasTabBackgroundPreviewBlur));
+            }
+        }
+    }
+
+    /// <summary>
+    /// プレビュー枠に有効な背景画像が存在するかどうかを取得します
+    /// </summary>
+    public bool HasTabBackgroundPreviewImage => _tabBackgroundPreviewImageSource != null;
+
+    /// <summary>
+    /// プレビュー枠の画像にぼかし効果を適用すべきかどうかを取得します
+    /// </summary>
+    public bool HasTabBackgroundPreviewBlur =>
+        HasTabBackgroundPreviewImage && SelectedTabBackgroundBlurRadius > 0.01;
+
+    /// <summary>
+    /// プレビュー画像がない場合に表示する案内テキストを取得します
+    /// </summary>
+    public string TabBackgroundPreviewPlaceholderText
+    {
+        get
+        {
+            var config = GetCurrentEditableOrEffectiveTabBackground();
+            return config.BackgroundType switch
+            {
+                TabBackgroundType.CustomImage => string.IsNullOrWhiteSpace(config.ImagePath)
+                    ? "画像ファイルを選択するとここにプレビューが表示されます"
+                    : "画像ファイルを読み込めませんでした（パスまたは形式を確認してください）",
+                TabBackgroundType.AlbumArt => "楽曲を再生するとアルバムアートのプレビューが表示されます",
+                _ => "背景なし（テーマの標準背景を使用）"
+            };
+        }
+    }
+
+    /// <summary>
+    /// カスタム背景画像ファイルを選択するコマンドを取得します
+    /// </summary>
+    public ICommand BrowseTabBackgroundImageCommand { get; }
+
+    /// <summary>
+    /// 選択中タブのカスタム背景画像パスをクリアするコマンドを取得します
+    /// </summary>
+    public ICommand ClearTabBackgroundImageCommand { get; }
+
+    /// <summary>
+    /// 選択中タブの個別設定を削除し共通設定へ戻すコマンドを取得します
+    /// </summary>
+    public ICommand ResetSelectedTabBackgroundCommand { get; }
+
+    /// <summary>
+    /// スライダー操作でデバウンス中のタブ背景設定保存を即座に永続化します
+    /// </summary>
+    public void FlushPendingTabBackgroundSave()
+    {
+        if (_tabBackgroundSaveTimer != null)
+        {
+            _tabBackgroundSaveTimer.Stop();
+        }
+
+        if (_hasPendingTabBackgroundSave)
+        {
+            PersistTabBackgroundSettingsCore();
+        }
+    }
+
     /// <summary>
     /// 設定サービスとオーディオサービスを指定してインスタンスを初期化します
     /// </summary>
@@ -858,6 +1124,8 @@ public class SettingsViewModel : ViewModelBase
     /// <param name="folderOpener">フォルダを開く操作デリゲート</param>
     /// <param name="listeningStatsService">リスニング統計アプリケーションサービス（任意）</param>
     /// <param name="resetConfirmationPrompt">統計全リセット確認ダイアログデリゲート（任意）</param>
+    /// <param name="imageFilePicker">背景画像ファイル選択ダイアログデリゲート（任意）</param>
+    /// <param name="currentAlbumArtProvider">再生中アルバムアート取得デリゲート（任意）</param>
     internal SettingsViewModel(
         ISettingsService settingsService,
         IAudioService audioService,
@@ -869,7 +1137,9 @@ public class SettingsViewModel : ViewModelBase
         ILogConfigurationManager? logConfigurationManager = null,
         Action<string>? folderOpener = null,
         ListeningStatsApplicationService? listeningStatsService = null,
-        Func<string, string, bool>? resetConfirmationPrompt = null)
+        Func<string, string, bool>? resetConfirmationPrompt = null,
+        Func<string?, string?>? imageFilePicker = null,
+        Func<ImageSource?>? currentAlbumArtProvider = null)
     {
         _settingsService = settingsService;
         _audioService = audioService;
@@ -885,12 +1155,15 @@ public class SettingsViewModel : ViewModelBase
         _hasCustomMessageNotifier = messageNotifier != null;
         _messageNotifier = messageNotifier ?? ShowDefaultMessage;
         _folderOpener = folderOpener ?? OpenFolderInExplorer;
+        _imageFilePicker = imageFilePicker ?? ShowDefaultImageFilePicker;
+        _currentAlbumArtProvider = currentAlbumArtProvider;
         _defaultDataDirectoryFallback = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
             "AudioEffector");
         _defaultLogDirectoryFallback = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "logs"))
             .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
         _appSettings = _settingsService.LoadSettings();
+        _selectedTabBackgroundTarget = AvailableTabBackgroundTargets[0];
 
         BrowseDataDirectoryCommand = new RelayCommand(_ => BrowseDataDirectory());
         ResetDataDirectoryCommand = new RelayCommand(_ => ResetDataDirectory(), _ => IsCustomDataDirectory);
@@ -898,10 +1171,14 @@ public class SettingsViewModel : ViewModelBase
         ResetLogDirectoryCommand = new RelayCommand(_ => ResetLogDirectory(), _ => IsCustomLogDirectory);
         OpenLogFolderCommand = new RelayCommand(_ => OpenLogFolder());
         ResetListeningStatsCommand = new RelayCommand(_ => ResetListeningStats(), _ => CanResetListeningStats);
+        BrowseTabBackgroundImageCommand = new RelayCommand(_ => BrowseTabBackgroundImage(), _ => IsCustomImageBackgroundSelected);
+        ClearTabBackgroundImageCommand = new RelayCommand(_ => ClearTabBackgroundImage(), _ => IsCustomImageBackgroundSelected && !string.IsNullOrWhiteSpace(SelectedTabBackgroundImagePath));
+        ResetSelectedTabBackgroundCommand = new RelayCommand(_ => ResetSelectedTabBackground(), _ => CanResetSelectedTabBackground);
 
         Categories = new ObservableCollection<string>
         {
             "一般",
+            "外観・背景",
             "オーディオデバイス",
             "エフェクト・再生",
             "ショートカット",
@@ -909,6 +1186,7 @@ public class SettingsViewModel : ViewModelBase
         };
 
         SelectedCategory = Categories[0];
+        UpdateTabBackgroundPreview();
     }
 
     private void BrowseDataDirectory()
@@ -1255,5 +1533,226 @@ public class SettingsViewModel : ViewModelBase
             MessageBoxButton.YesNo,
             MessageBoxImage.Warning,
             MessageBoxResult.No) == MessageBoxResult.Yes;
+    }
+
+    private TabBackgroundConfig GetCurrentEditableOrEffectiveTabBackground()
+    {
+        if (!_selectedTabBackgroundTarget.IsDefaultTarget
+            && _selectedTabBackgroundTarget.TabKey != null
+            && _appSettings.TabBackgrounds.TryGetValue(_selectedTabBackgroundTarget.TabKey, out var tabConfig)
+            && tabConfig != null)
+        {
+            return tabConfig;
+        }
+
+        return _appSettings.DefaultTabBackground;
+    }
+
+    private TabBackgroundConfig GetOrCreateMutableTabBackgroundConfig()
+    {
+        if (_selectedTabBackgroundTarget.IsDefaultTarget || _selectedTabBackgroundTarget.TabKey == null)
+        {
+            return _appSettings.DefaultTabBackground;
+        }
+
+        if (!_appSettings.TabBackgrounds.TryGetValue(_selectedTabBackgroundTarget.TabKey, out var tabConfig) || tabConfig == null)
+        {
+            tabConfig = _appSettings.DefaultTabBackground.Clone();
+            _appSettings.TabBackgrounds[_selectedTabBackgroundTarget.TabKey] = tabConfig;
+        }
+
+        return tabConfig;
+    }
+
+    private void BrowseTabBackgroundImage()
+    {
+        string? currentPath = GetCurrentEditableOrEffectiveTabBackground().ImagePath;
+        string? initialDirectory = null;
+        if (!string.IsNullOrWhiteSpace(currentPath))
+        {
+            try
+            {
+                string? dir = Path.GetDirectoryName(currentPath);
+                if (!string.IsNullOrWhiteSpace(dir) && Directory.Exists(dir))
+                {
+                    initialDirectory = dir;
+                }
+            }
+            catch (Exception ex) when (ex is ArgumentException or PathTooLongException)
+            {
+                initialDirectory = null;
+            }
+        }
+
+        string? selectedPath = _imageFilePicker(initialDirectory);
+        if (string.IsNullOrWhiteSpace(selectedPath))
+        {
+            return;
+        }
+
+        var targetConfig = GetOrCreateMutableTabBackgroundConfig();
+        targetConfig.BackgroundType = TabBackgroundType.CustomImage;
+        targetConfig.ImagePath = selectedPath;
+        NotifyAndPersistTabBackground(debounce: false);
+        RefreshSelectedTabBackgroundProperties();
+    }
+
+    private void ClearTabBackgroundImage()
+    {
+        var current = GetCurrentEditableOrEffectiveTabBackground();
+        if (string.IsNullOrWhiteSpace(current.ImagePath))
+        {
+            return;
+        }
+
+        var targetConfig = GetOrCreateMutableTabBackgroundConfig();
+        targetConfig.ImagePath = null;
+        NotifyAndPersistTabBackground(debounce: false);
+        RefreshSelectedTabBackgroundProperties();
+    }
+
+    private void ResetSelectedTabBackground()
+    {
+        if (_selectedTabBackgroundTarget.IsDefaultTarget || _selectedTabBackgroundTarget.TabKey == null)
+        {
+            return;
+        }
+
+        if (!_appSettings.TabBackgrounds.Remove(_selectedTabBackgroundTarget.TabKey))
+        {
+            return;
+        }
+
+        NotifyAndPersistTabBackground(debounce: false);
+        RefreshSelectedTabBackgroundProperties();
+    }
+
+    private void RefreshSelectedTabBackgroundProperties()
+    {
+        OnPropertyChanged(nameof(SelectedTabBackgroundType));
+        OnPropertyChanged(nameof(IsCustomImageBackgroundSelected));
+        OnPropertyChanged(nameof(IsTabBackgroundEffectEnabled));
+        OnPropertyChanged(nameof(SelectedTabBackgroundImagePath));
+        OnPropertyChanged(nameof(SelectedTabBackgroundOpacity));
+        OnPropertyChanged(nameof(SelectedTabBackgroundBlurRadius));
+        NotifyTabBackgroundOverrideStateChanged();
+        UpdateTabBackgroundPreview();
+        OnPropertyChanged(nameof(TabBackgroundPreviewPlaceholderText));
+        CommandManager.InvalidateRequerySuggested();
+    }
+
+    private void NotifyTabBackgroundOverrideStateChanged()
+    {
+        OnPropertyChanged(nameof(IsSelectedTabUsingCustomOverride));
+        OnPropertyChanged(nameof(CanResetSelectedTabBackground));
+        OnPropertyChanged(nameof(SelectedTabBackgroundStatusText));
+        CommandManager.InvalidateRequerySuggested();
+    }
+
+    private void UpdateTabBackgroundPreview()
+    {
+        var config = GetCurrentEditableOrEffectiveTabBackground();
+        TabBackgroundPreviewImageSource = config.BackgroundType switch
+        {
+            TabBackgroundType.CustomImage => _tabBackgroundImageLoader.LoadImage(
+                config.ImagePath,
+                TabBackgroundImageLoader.DefaultPreviewDecodePixelWidth),
+            TabBackgroundType.AlbumArt => _currentAlbumArtProvider?.Invoke(),
+            _ => null
+        };
+    }
+
+    private void NotifyAndPersistTabBackground(bool debounce)
+    {
+        var defaultSnapshot = _appSettings.DefaultTabBackground.Clone();
+        var tabsSnapshot = CloneTabBackgroundDictionary(_appSettings.TabBackgrounds);
+        TabBackgroundSettingsChanged?.Invoke(defaultSnapshot, tabsSnapshot);
+
+        if (debounce && CanUseUiDebounceTimer())
+        {
+            _hasPendingTabBackgroundSave = true;
+            EnsureTabBackgroundSaveTimer();
+            _tabBackgroundSaveTimer!.Stop();
+            _tabBackgroundSaveTimer.Start();
+            return;
+        }
+
+        _tabBackgroundSaveTimer?.Stop();
+        PersistTabBackgroundSettingsCore();
+    }
+
+    private static bool CanUseUiDebounceTimer()
+    {
+        var app = System.Windows.Application.Current;
+        return app != null
+            && !app.Dispatcher.HasShutdownStarted
+            && !app.Dispatcher.HasShutdownFinished
+            && app.Dispatcher.CheckAccess();
+    }
+
+    private void EnsureTabBackgroundSaveTimer()
+    {
+        if (_tabBackgroundSaveTimer != null)
+        {
+            return;
+        }
+
+        _tabBackgroundSaveTimer = new DispatcherTimer
+        {
+            Interval = TimeSpan.FromMilliseconds(150)
+        };
+        _tabBackgroundSaveTimer.Tick += (_, _) =>
+        {
+            _tabBackgroundSaveTimer?.Stop();
+            if (_hasPendingTabBackgroundSave)
+            {
+                PersistTabBackgroundSettingsCore();
+            }
+        };
+    }
+
+    private void PersistTabBackgroundSettingsCore()
+    {
+        _hasPendingTabBackgroundSave = false;
+        var defaultSnapshot = _appSettings.DefaultTabBackground.Clone();
+        var tabsSnapshot = CloneTabBackgroundDictionary(_appSettings.TabBackgrounds);
+        _settingsService.UpdateSettings(settings =>
+        {
+            settings.DefaultTabBackground = defaultSnapshot.Clone();
+            settings.TabBackgrounds = CloneTabBackgroundDictionary(tabsSnapshot);
+        });
+    }
+
+    private static Dictionary<string, TabBackgroundConfig> CloneTabBackgroundDictionary(
+        IReadOnlyDictionary<string, TabBackgroundConfig> source)
+    {
+        var clone = new Dictionary<string, TabBackgroundConfig>(StringComparer.OrdinalIgnoreCase);
+        foreach (var kvp in source)
+        {
+            if (!string.IsNullOrWhiteSpace(kvp.Key) && kvp.Value != null)
+            {
+                clone[kvp.Key] = kvp.Value.Clone();
+            }
+        }
+
+        return clone;
+    }
+
+    private static string? ShowDefaultImageFilePicker(string? initialDirectory)
+    {
+        var dialog = new OpenFileDialog
+        {
+            Title = "背景画像ファイルを選択してください",
+            Filter = "画像ファイル (*.png;*.jpg;*.jpeg;*.bmp;*.webp)|*.png;*.jpg;*.jpeg;*.bmp;*.webp|すべてのファイル (*.*)|*.*",
+            CheckFileExists = true,
+            Multiselect = false
+        };
+
+        if (!string.IsNullOrWhiteSpace(initialDirectory) && Directory.Exists(initialDirectory))
+        {
+            dialog.InitialDirectory = initialDirectory;
+        }
+
+        return dialog.ShowDialog() == true ? dialog.FileName : null;
     }
 }
