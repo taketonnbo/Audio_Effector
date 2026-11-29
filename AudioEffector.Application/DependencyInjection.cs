@@ -34,6 +34,7 @@ public static class DependencyInjection
         services.AddSingleton<LrcGenerationApplicationService>();
         services.AddSingleton<ListeningStatsApplicationService>();
         services.AddSingleton<LibraryStatsApplicationService>();
+        services.AddSingleton<SmartTagsApplicationService>();
 
         return services;
     }

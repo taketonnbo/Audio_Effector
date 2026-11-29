@@ -20,6 +20,7 @@ public sealed class DataDirectoryMigrationService : IDataDirectoryMigrationServi
         "favorites.json",
         "ListeningStats.json",
         "RecentTracks.json",
+        "TrackTags.json",
         "presets.json",
     ];
 

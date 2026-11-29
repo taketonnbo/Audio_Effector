@@ -36,6 +36,7 @@ public static class DependencyInjection
         services.AddSingleton<LyricsViewModel>();
         services.AddSingleton<LrcGeneratorViewModel>();
         services.AddSingleton<ListeningStatsViewModel>();
+        services.AddSingleton<SmartTagsViewModel>();
         services.AddSingleton<LibraryStatsViewModel>();
         services.AddSingleton<SettingsViewModel>();
 

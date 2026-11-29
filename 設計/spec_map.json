@@ -700,6 +700,44 @@
         "設計/詳細設計/アーキテクチャ/ドメイン層詳細設計書.md",
         "設計/詳細設計/アーキテクチャ/アプリケーション層詳細設計書.md"
       ]
+    },
+    {
+      "id": "smart-tags",
+      "name": "タグクラウド管理・スマートミックス生成（UI）",
+      "code_patterns": [
+        "AudioEffector/Presentation/**/*SmartTags*",
+        "AudioEffector/Presentation/**/*TagCloud*",
+        "AudioEffector/Presentation/**/*TagEditScope*"
+      ],
+      "primary_specs": [
+        "設計/機能仕様/タグクラウド管理・スマートミックス生成.md",
+        "設計/画面設計/タグクラウド管理・スマートミックス生成/タグクラウド管理・スマートミックス生成UI仕様書.md"
+      ],
+      "related_specs": [
+        "設計/詳細設計/タグクラウド管理・スマートミックス生成.md",
+        "設計/詳細設計/アーキテクチャ/プレゼンテーション層詳細設計書.md"
+      ]
+    },
+    {
+      "id": "smart-tags-backend",
+      "name": "タグクラウド管理・スマートミックス生成（バックエンド）",
+      "code_patterns": [
+        "AudioEffector.Domain/**/*TrackTagData*",
+        "AudioEffector.Domain/**/*TagMatchMode*",
+        "AudioEffector.Domain/**/*TagSummary*",
+        "AudioEffector.Domain/**/*ITagRepository*",
+        "AudioEffector.Application/**/*SmartTags*",
+        "AudioEffector.Infrastructure/**/*JsonTagRepository*"
+      ],
+      "primary_specs": [
+        "設計/詳細設計/タグクラウド管理・スマートミックス生成.md"
+      ],
+      "related_specs": [
+        "設計/機能仕様/タグクラウド管理・スマートミックス生成.md",
+        "設計/詳細設計/アーキテクチャ/ドメイン層詳細設計書.md",
+        "設計/詳細設計/アーキテクチャ/アプリケーション層詳細設計書.md",
+        "設計/詳細設計/アーキテクチャ/インフラストラクチャ層詳細設計書.md"
+      ]
     }
   ]
 }

@@ -59,6 +59,9 @@ public static class DependencyInjection
             sp.GetRequiredService<IJsonFileLockHelper>()));
         services.AddSingleton<IListeningStatsRepository>(sp => sp.GetRequiredService<JsonListeningStatsRepository>());
         services.AddSingleton<IRecentTrackRepository>(sp => sp.GetRequiredService<JsonListeningStatsRepository>());
+        services.AddSingleton<ITagRepository>(sp => new JsonTagRepository(
+            sp.GetRequiredService<IDataDirectoryProvider>(),
+            sp.GetRequiredService<IJsonFileLockHelper>()));
 
         // データ転送アダプターおよび音声変換サービス
         services.AddSingleton<IDataTransferRepository, MtpDataTransferAdapter>();

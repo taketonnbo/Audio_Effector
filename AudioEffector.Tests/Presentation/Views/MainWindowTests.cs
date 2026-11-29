@@ -126,6 +126,9 @@ public sealed class MainWindowTests
         var dashboardView = System.Linq.Enumerable.Single(
             sut.Descendants(viewsNs + "ListeningStatsView"),
             el => string.Equals((string?)el.Attribute(xNs + "Name"), "RightPanelDashboardView", StringComparison.Ordinal));
+        var tagsView = System.Linq.Enumerable.Single(
+            sut.Descendants(viewsNs + "SmartTagsView"),
+            el => string.Equals((string?)el.Attribute(xNs + "Name"), "RightPanelTagsView", StringComparison.Ordinal));
 
         // Assert
         Assert.Null(legacyLyricsToggle);
@@ -138,6 +141,7 @@ public sealed class MainWindowTests
         Assert.Equal("{Binding SelectRightExtensionTabCommand}", (string?)tagsTabButton.Attribute("Command"));
         Assert.Equal("{Binding Lyrics}", (string?)lyricsView.Attribute("DataContext"));
         Assert.Equal("{Binding ListeningStats}", (string?)dashboardView.Attribute("DataContext"));
+        Assert.Equal("{Binding SmartTags}", (string?)tagsView.Attribute("DataContext"));
     }
 
     private static string? FindRepositoryRoot(string startDir)
