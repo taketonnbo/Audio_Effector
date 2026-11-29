@@ -431,7 +431,8 @@
       "name": "設定（UI）",
       "code_patterns": [
         "AudioEffector/Presentation/**/*Settings*",
-        "AudioEffector/Presentation/**/*DataMigration*"
+        "AudioEffector/Presentation/**/*DataMigration*",
+        "AudioEffector/Presentation/**/*TabBackground*"
       ],
       "primary_specs": [
         "設計/画面設計/設定/設定UI仕様書.md"
@@ -445,6 +446,7 @@
       "name": "設定（バックエンド）",
       "code_patterns": [
         "AudioEffector.Domain/**/*Settings*",
+        "AudioEffector.Domain/**/*TabBackground*",
         "AudioEffector.Application/**/*Settings*",
         "AudioEffector.Application/**/*DataDirectoryMigration*",
         "AudioEffector.Infrastructure/**/*Settings*",
