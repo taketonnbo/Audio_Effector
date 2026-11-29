@@ -33,13 +33,13 @@
 | **TrackNumber** | `uint` | アルバム内トラック番号 | ○ (アルバム展開/アーティスト) | ○ | `Track.TrackNumber` |
 | **Year** | `uint` | リリース年 | - | ○ | `Track.Year` |
 | **Genre** | `string` | ジャンル | ○ (全曲一覧) | ○ | `Track.Genre` |
-| **Format** | `string` | 音声フォーマット（MP3, FLAC, WAV等） | - | ○ | `Track.Format` |
+| **Format** | `string` | 音声フォーマット（MP3, FLAC, WAV, DSF, DFF 等） | - | ○ | `Track.Format` |
 | **Bitrate** | `int` | ビットレート (kbps) | - | ○ | `Track.Bitrate` |
-| **SampleRate** | `int` | サンプルレート (Hz) | - | ○ | `Track.SampleRate` |
-| **BitsPerSample** | `int` | 量子化ビット数 (bit) | - | ○ | `Track.BitsPerSample` |
-| **IsLossless** | `bool` | 可逆圧縮音源かどうか | - | ○ | `Track.IsLossless` |
-| **IsHiRes** | `bool` | ハイレゾ音源かどうか | - | ○ | `Track.IsHiRes` |
-| **QualityLabel / QualityInfo** | `string` | 音質バッジ表記（`Hi-Res` / `Lossless`）と詳細文字列 | - | ○ (右側パネル) | `Track.QualityLabel`, `Track.QualityInfo` |
+| **SampleRate** | `int` | サンプルレート (Hz。DSD は 2,822,400Hz 等の 1-bit レートを保持) | - | ○ | `Track.SampleRate` |
+| **BitsPerSample** | `int` | 量子化ビット数 (bit。DSD は `1`) | - | ○ | `Track.BitsPerSample` |
+| **IsLossless** | `bool` | 可逆圧縮・非圧縮音源かどうか（DSF / DFF を含む） | - | ○ | `Track.IsLossless` |
+| **IsHiRes** | `bool` | ハイレゾ音源かどうか（DSF / DFF を含む） | - | ○ | `Track.IsHiRes` |
+| **QualityLabel / QualityInfo** | `string` | 音質バッジ表記（`Hi-Res` / `Lossless`）と詳細文字列（DSD は `1bit/2.8MHz DSF (DSD64)` 等の専用表記に対応） | - | ○ (右側パネル) | `Track.QualityLabel`, `Track.QualityInfo` |
 | **IsFavorite** | `bool` | お気に入り状態（`FavoriteTrackEntry` によりメタデータベース永続化） | ○ (ハート/星アイコン) | ○ | `Track.IsFavorite` |
 | **IsPlaying** | `bool` | 現在再生対象かどうか | ○ (再生アイコン/シアン強調) | ○ | `Track.IsPlaying` |
 | **FilePath** | `string` | ローカルファイルパス（カバーアートは Presentation 層の `AlbumArtLoader.SourcePath` 等で `FilePath` 起点に非同期読込） | ○ (アート読込起点) | ○ | `Track.FilePath` |
