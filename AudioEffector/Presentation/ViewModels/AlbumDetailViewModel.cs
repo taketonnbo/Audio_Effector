@@ -481,6 +481,11 @@ public sealed class AlbumDetailViewModel : ViewModelBase, IDisposable
                 return null;
             }
 
+            if (AudioEffector.Infrastructure.Audio.DsdFormatParser.IsDsdExtension(filePath))
+            {
+                return AudioEffector.Infrastructure.Library.TagLibMetadataExtractor.TryExtractDsdAlbumArtBytes(filePath);
+            }
+
             using var tagFile = TagLib.File.Create(filePath);
             cancellationToken.ThrowIfCancellationRequested();
             if (tagFile.Tag.Pictures is { Length: > 0 })
