@@ -58,7 +58,7 @@ namespace AudioEffector.Presentation.ViewModels
         private RightExtensionCommand? _toggleAlbumViewSizeModeCommand;
         private RightExtensionCommand? _selectRightExtensionTabCommand;
         private RightExtensionCommand? _returnTagsToPlayingTrackCommand;
-        private bool _disposed;
+        private volatile bool _disposed;
 
         private sealed class RightExtensionCommand : ICommand
         {
@@ -208,16 +208,24 @@ namespace AudioEffector.Presentation.ViewModels
         private int _isCheckingDevices;
         private int _hasPendingDeviceRecheck;
         private int _hasTriggeredDeviceCheck;
+        private string _lastDeviceSignature = string.Empty;
         private bool _isNowPlayingVisible = true;
         private bool _isLoading;
         private bool _isGridView = true;
         private string _selectedSortOption = "Artist";
         private ViewType _currentViewType = ViewType.Albums;
 
+        private readonly record struct DeviceConnectionSnapshot(bool IsConnected, string Signature);
+
         /// <summary>
         /// テスト用フック：外部デバイス接続判定（DriveInfo / MTP 列挙）を差し替えます
         /// </summary>
         internal Func<bool>? DeviceConnectionProbeOverride { get; set; }
+
+        /// <summary>
+        /// テスト用フック：接続デバイス構成スナップショットの識別子文字列を差し替えます
+        /// </summary>
+        internal Func<string?>? DeviceSignatureProbeOverride { get; set; }
 
         /// <summary>
         /// テスト用設定：デバイス着脱通知のデバウンス待機時間（ミリ秒）を取得または設定します
@@ -3104,14 +3112,14 @@ namespace AudioEffector.Presentation.ViewModels
                 {
                     Volatile.Write(ref _hasPendingDeviceRecheck, 0);
 
-                    bool connected = await Task.Run(DetectConnectedDevices, cancellationToken).ConfigureAwait(false);
+                    DeviceConnectionSnapshot snapshot = await Task.Run(DetectConnectedDevicesSnapshot, cancellationToken).ConfigureAwait(false);
 
                     if (_disposed || cancellationToken.IsCancellationRequested)
                     {
                         return;
                     }
 
-                    await ApplyDeviceConnectionStateAsync(connected).ConfigureAwait(false);
+                    await ApplyDeviceConnectionStateAsync(snapshot).ConfigureAwait(false);
 
                     if (Interlocked.Exchange(ref _hasPendingDeviceRecheck, 0) == 0)
                     {
@@ -3142,45 +3150,74 @@ namespace AudioEffector.Presentation.ViewModels
             }
         }
 
-        private bool DetectConnectedDevices()
+        private DeviceConnectionSnapshot DetectConnectedDevicesSnapshot()
         {
             var probeOverride = DeviceConnectionProbeOverride;
             if (probeOverride != null)
             {
                 try
                 {
-                    return probeOverride();
+                    bool connected = probeOverride();
+                    string signature;
+                    var signatureOverride = DeviceSignatureProbeOverride;
+                    if (signatureOverride != null)
+                    {
+                        signature = signatureOverride() ?? string.Empty;
+                    }
+                    else
+                    {
+                        signature = connected ? "override:connected" : string.Empty;
+                    }
+
+                    return new DeviceConnectionSnapshot(connected, signature);
                 }
                 catch
                 {
-                    return false;
+                    return new DeviceConnectionSnapshot(false, string.Empty);
                 }
             }
 
-            bool hasRemovable = false;
+            var deviceKeys = new List<string>();
             try
             {
-                hasRemovable = DriveInfo.GetDrives().Any(d => d.DriveType == DriveType.Removable && d.IsReady);
+                foreach (var drive in DriveInfo.GetDrives())
+                {
+                    if (drive.DriveType == DriveType.Removable && drive.IsReady)
+                    {
+                        deviceKeys.Add($"fs:{drive.Name}");
+                    }
+                }
             }
             catch
             {
                 // Ignore DriveInfo exceptions
             }
 
-            bool hasMtp = false;
             try
             {
-                hasMtp = MediaDevice.GetDevices().Any();
+                foreach (var device in MediaDevice.GetDevices())
+                {
+                    string key = !string.IsNullOrWhiteSpace(device.DeviceId)
+                        ? device.DeviceId
+                        : (device.FriendlyName ?? device.Description ?? "mtp");
+                    deviceKeys.Add($"mtp:{key}");
+                }
             }
             catch
             {
                 // Ignore MTP exceptions
             }
 
-            return hasRemovable || hasMtp;
+            if (deviceKeys.Count == 0)
+            {
+                return new DeviceConnectionSnapshot(false, string.Empty);
+            }
+
+            deviceKeys.Sort(StringComparer.OrdinalIgnoreCase);
+            return new DeviceConnectionSnapshot(true, string.Join("|", deviceKeys));
         }
 
-        private Task ApplyDeviceConnectionStateAsync(bool connected)
+        private Task ApplyDeviceConnectionStateAsync(DeviceConnectionSnapshot snapshot)
         {
             void Apply()
             {
@@ -3189,12 +3226,15 @@ namespace AudioEffector.Presentation.ViewModels
                     return;
                 }
 
-                bool changed = _isDeviceConnected != connected;
+                bool changed = _isDeviceConnected != snapshot.IsConnected;
+                bool topologyChanged = !string.Equals(_lastDeviceSignature, snapshot.Signature, StringComparison.OrdinalIgnoreCase);
+                _lastDeviceSignature = snapshot.Signature;
+
                 if (changed)
                 {
-                    IsDeviceConnected = connected;
+                    IsDeviceConnected = snapshot.IsConnected;
                 }
-                else if (connected && CurrentViewType == ViewType.DeviceSync)
+                else if (snapshot.IsConnected && topologyChanged && CurrentViewType == ViewType.DeviceSync)
                 {
                     DeviceBrowser.RefreshDrives();
                 }
@@ -3405,6 +3445,14 @@ namespace AudioEffector.Presentation.ViewModels
         {
             StopDeviceSyncFallbackTimer();
             CancelDeviceChangeDebounce();
+            try
+            {
+                _lifecycleCts.Cancel();
+            }
+            catch (ObjectDisposedException)
+            {
+            }
+
             if (Lyrics != null)
             {
                 Lyrics.IsActiveView = false;
