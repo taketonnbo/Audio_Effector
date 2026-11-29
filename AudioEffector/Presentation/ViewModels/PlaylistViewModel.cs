@@ -37,7 +37,7 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
     private bool _hasLoadError;
     private string? _lastErrorMessage;
     private Task? _playlistsLoadTask;
-    private bool _isPlaylistsLoaded;
+    private volatile bool _isPlaylistsLoaded;
     private bool _disposed;
 
     /// <summary>
@@ -252,6 +252,12 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
             return Task.CompletedTask;
         }
 
+        if (cancellationToken.IsCancellationRequested)
+        {
+            return Task.FromCanceled(cancellationToken);
+        }
+
+        Task loadTask;
         lock (_playlistsLoadLock)
         {
             if (_disposed || _isPlaylistsLoaded)
@@ -259,34 +265,33 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
                 return Task.CompletedTask;
             }
 
-            if (_playlistsLoadTask != null && !_playlistsLoadTask.IsCompleted)
+            if (_playlistsLoadTask == null || _playlistsLoadTask.IsCompleted)
             {
-                return _playlistsLoadTask;
+                _playlistsLoadTask = LoadPlaylistsCoreAsync();
             }
 
-            _playlistsLoadTask = LoadPlaylistsCoreAsync(cancellationToken);
-            return _playlistsLoadTask;
+            loadTask = _playlistsLoadTask;
         }
+
+        return cancellationToken.CanBeCanceled
+            ? loadTask.WaitAsync(cancellationToken)
+            : loadTask;
     }
 
-    private async Task LoadPlaylistsCoreAsync(CancellationToken cancellationToken)
+    private async Task LoadPlaylistsCoreAsync()
     {
         try
         {
             Result<List<UserPlaylist>> loadResult = await Task.Run(
                 () => _playlistService.TryLoadPlaylists(),
-                cancellationToken).ConfigureAwait(false);
+                CancellationToken.None).ConfigureAwait(false);
 
-            if (_disposed || cancellationToken.IsCancellationRequested)
+            if (_disposed)
             {
                 return;
             }
 
-            ApplyLoadedPlaylists(loadResult);
-        }
-        catch (OperationCanceledException)
-        {
-            // キャンセル時は未ロード状態を維持して次回再試行可能とする
+            ApplyLoadedPlaylists(loadResult, onlyIfNotLoaded: true);
         }
         finally
         {
@@ -309,12 +314,12 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
         }
 
         Result<List<UserPlaylist>> loadResult = _playlistService.TryLoadPlaylists();
-        ApplyLoadedPlaylists(loadResult);
+        ApplyLoadedPlaylists(loadResult, onlyIfNotLoaded: false);
     }
 
-    private void ApplyLoadedPlaylists(Result<List<UserPlaylist>> loadResult)
+    private void ApplyLoadedPlaylists(Result<List<UserPlaylist>> loadResult, bool onlyIfNotLoaded)
     {
-        if (_disposed)
+        if (_disposed || (onlyIfNotLoaded && _isPlaylistsLoaded))
         {
             return;
         }
@@ -323,7 +328,7 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
         {
             RunOnUiThread(() =>
             {
-                if (_disposed)
+                if (_disposed || (onlyIfNotLoaded && _isPlaylistsLoaded))
                 {
                     return;
                 }
@@ -337,7 +342,7 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
         var loadedPlaylists = loadResult.Value;
         RunOnUiThread(() =>
         {
-            if (_disposed)
+            if (_disposed || (onlyIfNotLoaded && _isPlaylistsLoaded))
             {
                 return;
             }
