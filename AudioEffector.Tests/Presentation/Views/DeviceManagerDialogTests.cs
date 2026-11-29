@@ -1,15 +1,12 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.Runtime.ExceptionServices;
-using System.Threading;
-using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Threading;
 using AudioEffector.Domain.Entities;
 using AudioEffector.Presentation.ViewModels;
 using AudioEffector.Presentation.Views;
 using AudioEffector.Tests.Presentation.Diagnostics;
+using AudioEffector.Tests.Presentation.Helpers;
 using Xunit;
 
 namespace AudioEffector.Tests.Presentation.Views;
@@ -19,47 +16,6 @@ namespace AudioEffector.Tests.Presentation.Views;
 /// </summary>
 public sealed class DeviceManagerDialogTests
 {
-    private static void RunInStaThread(Action action)
-    {
-        Exception? threadEx = null;
-        var thread = new Thread(() =>
-        {
-            try
-            {
-                SynchronizationContext.SetSynchronizationContext(
-                    new System.Windows.Threading.DispatcherSynchronizationContext(
-                        System.Windows.Threading.Dispatcher.CurrentDispatcher));
-
-                if (System.Windows.Application.Current == null)
-                {
-                    _ = new System.Windows.Application
-                    {
-                        ShutdownMode = ShutdownMode.OnExplicitShutdown
-                    };
-                }
-
-                action();
-            }
-            catch (Exception ex)
-            {
-                threadEx = ex;
-            }
-            finally
-            {
-                System.Windows.Threading.Dispatcher.CurrentDispatcher.InvokeShutdown();
-            }
-        });
-
-        thread.SetApartmentState(ApartmentState.STA);
-        thread.Start();
-        thread.Join();
-
-        if (threadEx != null)
-        {
-            ExceptionDispatchInfo.Capture(threadEx).Throw();
-        }
-    }
-
     /// <summary>
     /// DeviceManagerDialog をダーク／ライト両テーマで描画し、IsImporting 遷移時にバインディングエラー 0 件で
     /// 逆転送進捗パネル・ProgressBar・中止ボタン活性が連動することを検証します
@@ -69,14 +25,11 @@ public sealed class DeviceManagerDialogTests
     [InlineData("Presentation/Themes/LightTheme.xaml")]
     public void DeviceManagerDialog_逆転送状態遷移時_バインディングエラー0件で進捗パネルと中止ボタンが連動すること(string themePath)
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             using var listener = new BindingErrorTraceListener();
-            var themeDict = new ResourceDictionary
-            {
-                Source = new Uri($"pack://application:,,,/AudioEffector;component/{themePath}", UriKind.Absolute)
-            };
+            var themeDict = WpfStaTestHelper.CreateThemeDictionary(themePath);
 
             var device = new MainViewModel.DeviceViewModel
             {
@@ -86,7 +39,10 @@ public sealed class DeviceManagerDialogTests
             };
 
             using var vm = new DeviceManagerViewModel(device, string.Empty, new List<Album>());
-            WaitForTaskWithDispatcherPump(vm.InitialLoadTask, TimeSpan.FromSeconds(5));
+            WpfStaTestHelper.WaitForTaskWithDispatcherPump(
+                vm.InitialLoadTask,
+                TimeSpan.FromSeconds(5),
+                "DeviceManagerViewModel.InitialLoadTask がタイムアウト内に完了しませんでした。");
 
             var sut = new DeviceManagerDialog(vm)
             {
@@ -146,28 +102,5 @@ public sealed class DeviceManagerDialogTests
                 sut.Close();
             }
         });
-    }
-
-    private static void WaitForTaskWithDispatcherPump(Task task, TimeSpan timeout)
-    {
-        if (task.IsCompleted)
-        {
-            return;
-        }
-
-        var frame = new DispatcherFrame();
-        using var cts = new CancellationTokenSource(timeout);
-        using var reg = cts.Token.Register(() =>
-        {
-            frame.Continue = false;
-        });
-
-        _ = task.ContinueWith(_ =>
-        {
-            frame.Continue = false;
-        }, TaskScheduler.Default);
-
-        Dispatcher.PushFrame(frame);
-        Assert.True(task.IsCompleted, "DeviceManagerViewModel.InitialLoadTask がタイムアウト内に完了しませんでした。");
     }
 }

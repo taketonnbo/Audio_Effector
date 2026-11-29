@@ -1,11 +1,10 @@
-using System;
-using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using AudioEffector.Presentation.ViewModels;
 using AudioEffector.Presentation.Views;
 using AudioEffector.Tests.Presentation.Diagnostics;
+using AudioEffector.Tests.Presentation.Helpers;
 using Xunit;
 
 namespace AudioEffector.Tests.Presentation.Views;
@@ -15,35 +14,6 @@ namespace AudioEffector.Tests.Presentation.Views;
 /// </summary>
 public sealed class DataMigrationDialogTests
 {
-    private static void RunInStaThread(Action action)
-    {
-        Exception? threadEx = null;
-        var thread = new Thread(() =>
-        {
-            try
-            {
-                action();
-            }
-            catch (Exception ex)
-            {
-                threadEx = ex;
-            }
-            finally
-            {
-                System.Windows.Threading.Dispatcher.CurrentDispatcher.InvokeShutdown();
-            }
-        });
-
-        thread.SetApartmentState(ApartmentState.STA);
-        thread.Start();
-        thread.Join();
-
-        if (threadEx != null)
-        {
-            throw threadEx;
-        }
-    }
-
     /// <summary>
     /// 移行先に既存データがない場合、警告が非表示で「コピーして切り替え」が既定ボタンとなり、各ボタン操作で対応する SelectedChoice が設定されることを検証します。
     /// </summary>
@@ -54,7 +24,7 @@ public sealed class DataMigrationDialogTests
     [InlineData("CancelButton", DataMigrationChoice.Cancel)]
     public void ボタン操作_各移行選択肢押下時_対応するSelectedChoiceが設定されること(string buttonName, DataMigrationChoice expectedChoice)
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             using var listener = new BindingErrorTraceListener();
@@ -80,7 +50,7 @@ public sealed class DataMigrationDialogTests
     [Fact]
     public void 移行先既存データあり_ダイアログ初期化時_警告が表示され移行せず切り替えが既定ボタンになること()
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange & Act
             var sut = new DataMigrationDialog(@"C:\SourceData", @"D:\CloudData", destinationHasExistingData: true);
@@ -104,14 +74,11 @@ public sealed class DataMigrationDialogTests
     [InlineData("Presentation/Themes/LightTheme.xaml")]
     public void テーマ適用_ダークおよびライトテーマ描画時_バインディングエラー0件でInverseTextForegroundBrushが適用されること(string themePath)
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             using var listener = new BindingErrorTraceListener();
-            var themeDict = new ResourceDictionary
-            {
-                Source = new Uri($"pack://application:,,,/AudioEffector;component/{themePath}", UriKind.Absolute)
-            };
+            var themeDict = WpfStaTestHelper.CreateThemeDictionary(themePath);
 
             var sut = new DataMigrationDialog(@"C:\SourceData", @"D:\TargetData", destinationHasExistingData: false);
             sut.Resources.MergedDictionaries.Add(themeDict);

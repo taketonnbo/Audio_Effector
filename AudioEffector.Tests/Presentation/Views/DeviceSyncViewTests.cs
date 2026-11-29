@@ -1,14 +1,11 @@
-﻿using System;
-using System.Collections.ObjectModel;
-using System.Runtime.ExceptionServices;
-using System.Threading;
+﻿using System.Collections.ObjectModel;
 using System.Windows;
 using System.Windows.Controls;
 using AudioEffector.Domain.Entities;
-using AudioEffector.Presentation.Converters;
 using AudioEffector.Presentation.ViewModels;
 using AudioEffector.Presentation.Views;
 using AudioEffector.Tests.Presentation.Diagnostics;
+using AudioEffector.Tests.Presentation.Helpers;
 using Xunit;
 
 namespace AudioEffector.Tests.Presentation.Views;
@@ -18,47 +15,6 @@ namespace AudioEffector.Tests.Presentation.Views;
 /// </summary>
 public sealed class DeviceSyncViewTests
 {
-    private static void RunInStaThread(Action action)
-    {
-        Exception? threadEx = null;
-        var thread = new Thread(() =>
-        {
-            try
-            {
-                SynchronizationContext.SetSynchronizationContext(
-                    new System.Windows.Threading.DispatcherSynchronizationContext(
-                        System.Windows.Threading.Dispatcher.CurrentDispatcher));
-
-                if (System.Windows.Application.Current == null)
-                {
-                    _ = new System.Windows.Application
-                    {
-                        ShutdownMode = ShutdownMode.OnExplicitShutdown
-                    };
-                }
-
-                action();
-            }
-            catch (Exception ex)
-            {
-                threadEx = ex;
-            }
-            finally
-            {
-                System.Windows.Threading.Dispatcher.CurrentDispatcher.InvokeShutdown();
-            }
-        });
-
-        thread.SetApartmentState(ApartmentState.STA);
-        thread.Start();
-        thread.Join();
-
-        if (threadEx != null)
-        {
-            ExceptionDispatchInfo.Capture(threadEx).Throw();
-        }
-    }
-
     /// <summary>
     /// DeviceSyncView をダーク／ライト両テーマで実 WPF ホストウィンドウ上へ描画した際、
     /// バインディングエラー 0 件で詳細進捗パネルと中止ボタンの可視性・活性状態が IsTransferring に連動することを検証します
@@ -68,26 +24,15 @@ public sealed class DeviceSyncViewTests
     [InlineData("Presentation/Themes/LightTheme.xaml")]
     public void DeviceSyncView_転送状態遷移時_バインディングエラー0件で詳細進捗パネルと中止ボタンが連動すること(string themePath)
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             using var listener = new BindingErrorTraceListener();
-            var themeDict = new ResourceDictionary
-            {
-                Source = new Uri($"pack://application:,,,/AudioEffector;component/{themePath}", UriKind.Absolute)
-            };
+            var themeDict = WpfStaTestHelper.CreateThemeDictionary(themePath);
 
             var albums = new ObservableCollection<Album>();
             using var vm = new DeviceBrowserViewModel(albums, () => albums, () => { });
-
-            var appResources = System.Windows.Application.Current!.Resources;
-            bool hadBoolToVis = appResources.Contains("BoolToVis");
-            object? prevBoolToVis = hadBoolToVis ? appResources["BoolToVis"] : null;
-            bool hadInvertBool = appResources.Contains("InvertBool");
-            object? prevInvertBool = hadInvertBool ? appResources["InvertBool"] : null;
-
-            appResources["BoolToVis"] = new BoolToVisConverter();
-            appResources["InvertBool"] = new InvertBoolConverter();
+            using var converterResources = WpfStaTestHelper.EnsureAppConverterResources();
 
             Window? hostWindow = null;
             try
@@ -131,23 +76,6 @@ public sealed class DeviceSyncViewTests
             finally
             {
                 hostWindow?.Close();
-                if (hadBoolToVis)
-                {
-                    appResources["BoolToVis"] = prevBoolToVis;
-                }
-                else
-                {
-                    appResources.Remove("BoolToVis");
-                }
-
-                if (hadInvertBool)
-                {
-                    appResources["InvertBool"] = prevInvertBool;
-                }
-                else
-                {
-                    appResources.Remove("InvertBool");
-                }
             }
         });
     }
