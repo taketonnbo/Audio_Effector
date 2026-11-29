@@ -3118,7 +3118,9 @@ namespace AudioEffector.Presentation.ViewModels
                 _listeningStatsService);
 
             void OnDataDirectoryChanged() => ReloadDataAfterDirectoryChange();
+            void OnAlbumArtSizeChanged(AlbumArtGridSize size) => Library?.ApplyAlbumArtSize(size);
             settingsViewModel.DataDirectoryChanged += OnDataDirectoryChanged;
+            settingsViewModel.AlbumArtSizeChanged += OnAlbumArtSizeChanged;
             try
             {
                 var settingsDialog = new SettingsDialog(settingsViewModel);
@@ -3131,8 +3133,10 @@ namespace AudioEffector.Presentation.ViewModels
             finally
             {
                 settingsViewModel.DataDirectoryChanged -= OnDataDirectoryChanged;
+                settingsViewModel.AlbumArtSizeChanged -= OnAlbumArtSizeChanged;
             }
 
+            Library?.ReloadAlbumArtSize();
             SettingsUpdated?.Invoke();
         }
 

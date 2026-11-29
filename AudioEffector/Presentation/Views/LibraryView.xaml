@@ -52,12 +52,12 @@
             </Setter>
         </Style>
 
-        <!-- Album Grid Card Expander Style (#166, #167) Non-destructive floating socket overlay -->
+        <!-- Album Grid Card Expander Style (#166, #167, #190) Non-destructive floating socket overlay -->
         <Style x:Key="AlbumGridExpanderStyle" TargetType="Expander">
             <Setter Property="Background" Value="Transparent"/>
             <Setter Property="BorderThickness" Value="0"/>
             <Setter Property="Margin" Value="5"/>
-            <Setter Property="Width" Value="160"/>
+            <Setter Property="Width" Value="{Binding DataContext.AlbumExpanderWidth, RelativeSource={RelativeSource AncestorType=UserControl}}"/>
             <Setter Property="Padding" Value="0"/>
             <Setter Property="Template">
                 <Setter.Value>
@@ -69,12 +69,16 @@
                                               RecognizesAccessKey="False"/>
 
                             <!-- 非破壊フロー用 Canvas（Height="0" で親グリッドのレイアウトサイズを拡張させない） -->
-                            <Canvas ClipToBounds="False" HorizontalAlignment="Center" VerticalAlignment="Top" Width="140" Height="0">
+                            <Canvas ClipToBounds="False"
+                                    HorizontalAlignment="Center"
+                                    VerticalAlignment="Top"
+                                    Width="{Binding DataContext.AlbumCardWidth, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                    Height="0">
                                 <!-- ソケット風収録曲オーバーレイコンテナ (#167 B案: グラスモフィズム調 5曲ジャスト表示) -->
                                 <Border x:Name="SocketTray"
-                                        Canvas.Top="140"
+                                        Canvas.Top="{Binding DataContext.AlbumCardWidth, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                         Canvas.Left="0"
-                                        Width="140"
+                                        Width="{Binding DataContext.AlbumCardWidth, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                         Height="140"
                                         CornerRadius="8"
                                         Background="#E60D1522"
@@ -832,7 +836,12 @@
                             <DataTemplate>
                                 <Expander Style="{StaticResource AlbumGridExpanderStyle}" IsExpanded="{Binding IsTracksExpanded, Mode=TwoWay}">
                                     <Expander.Header>
-                                        <Grid x:Name="AlbumCardGrid" Width="140" Height="170" ClipToBounds="False" Background="Transparent" Tag="{Binding DataContext, RelativeSource={RelativeSource AncestorType=UserControl}}">
+                                        <Grid x:Name="AlbumCardGrid"
+                                              Width="{Binding DataContext.AlbumCardWidth, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                              Height="{Binding DataContext.AlbumCardHeight, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                              ClipToBounds="False"
+                                              Background="Transparent"
+                                              Tag="{Binding DataContext, RelativeSource={RelativeSource AncestorType=UserControl}}">
                                             <Grid.ContextMenu>
                                                 <ContextMenu>
                                                     <MenuItem Header="再生" Command="{Binding PlacementTarget.Tag.PlayAlbumCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}, FallbackValue={x:Null}}" CommandParameter="{Binding}"/>
@@ -846,14 +855,17 @@
                                                 </ContextMenu>
                                             </Grid.ContextMenu>
                                             <Grid.RowDefinitions>
-                                                <RowDefinition Height="140"/>
+                                                <RowDefinition Height="{Binding DataContext.AlbumArtRowHeight, RelativeSource={RelativeSource AncestorType=UserControl}}"/>
                                                 <RowDefinition Height="Auto"/>
                                                 <RowDefinition Height="Auto"/>
                                             </Grid.RowDefinitions>
-                                            <Border x:Name="AlbumArtBorder" Grid.Row="0" CornerRadius="3" Background="{DynamicResource ControlBackgroundBrush}" Margin="5" ClipToBounds="True">
-                                                <Border.Clip>
-                                                    <RectangleGeometry Rect="0,0,130,130" RadiusX="3" RadiusY="3"/>
-                                                </Border.Clip>
+                                            <Border x:Name="AlbumArtBorder"
+                                                    Grid.Row="0"
+                                                    CornerRadius="3"
+                                                    Background="{DynamicResource ControlBackgroundBrush}"
+                                                    Margin="5"
+                                                    ClipToBounds="True"
+                                                    SizeChanged="AlbumArtBorder_SizeChanged">
                                                 <Grid>
                                                     <!-- Use AlbumArtLoader attached property -->
                                                     <Image services:AlbumArtLoader.SourcePath="{Binding Tracks[0].FilePath}" Stretch="UniformToFill"/>
@@ -884,12 +896,23 @@
                                                             </Style>
                                                         </Button.Style>
                                                         <Grid Background="#80000000">
-                                                            <Path Data="M8,5.14V19.14L19,12.14L8,5.14Z" Fill="Transparent" Stroke="{DynamicResource AlwaysNeonCyanBrush}" StrokeThickness="3" Stretch="Uniform" Width="50" Height="50">
+                                                            <Path Data="M8,5.14V19.14L19,12.14L8,5.14Z"
+                                                                  Fill="Transparent"
+                                                                  Stroke="{DynamicResource AlwaysNeonCyanBrush}"
+                                                                  StrokeThickness="3"
+                                                                  Stretch="Uniform"
+                                                                  Width="{Binding DataContext.AlbumPlayIconSize, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                                  Height="{Binding DataContext.AlbumPlayIconSize, RelativeSource={RelativeSource AncestorType=UserControl}}">
                                                                 <Path.Effect>
                                                                     <DropShadowEffect Color="{DynamicResource AlwaysNeonCyanColor}" BlurRadius="15" ShadowDepth="0" Opacity="1"/>
                                                                 </Path.Effect>
                                                             </Path>
-                                                            <Path Data="M8,5.14V19.14L19,12.14L8,5.14Z" Fill="{DynamicResource AlwaysNeonCyanBrush}" Opacity="0.2" Stretch="Uniform" Width="50" Height="50"/>
+                                                            <Path Data="M8,5.14V19.14L19,12.14L8,5.14Z"
+                                                                  Fill="{DynamicResource AlwaysNeonCyanBrush}"
+                                                                  Opacity="0.2"
+                                                                  Stretch="Uniform"
+                                                                  Width="{Binding DataContext.AlbumPlayIconSize, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                                  Height="{Binding DataContext.AlbumPlayIconSize, RelativeSource={RelativeSource AncestorType=UserControl}}"/>
                                                         </Grid>
                                                     </Button>
 

@@ -41,6 +41,7 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
     private bool _isGridView = true;
     private bool _isAscending = true;
     private string _selectedSortOption = "Artist";
+    private AlbumArtGridSize _albumArtSize = AlbumArtGridSize.Medium;
     private CancellationTokenSource? _loadCts;
 
     /// <summary>
@@ -171,6 +172,86 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
     /// リスト表示モードかどうか
     /// </summary>
     public bool IsListView => !IsGridView;
+
+    /// <summary>
+    /// アルバム一覧（グリッド表示）におけるアルバムアートの表示サイズ設定
+    /// </summary>
+    public AlbumArtGridSize AlbumArtSize => _albumArtSize;
+
+    /// <summary>
+    /// アルバムアートワーク本体の表示サイズ（ピクセル）
+    /// </summary>
+    public double AlbumArtDisplaySize => _albumArtSize switch
+    {
+        AlbumArtGridSize.Small => 100,
+        AlbumArtGridSize.Medium => 130,
+        AlbumArtGridSize.Large => 170,
+        AlbumArtGridSize.ExtraLarge => 210,
+        _ => 130
+    };
+
+    /// <summary>
+    /// アルバムカードの幅（ピクセル、アートサイズ + 左右余白10px）
+    /// </summary>
+    public double AlbumCardWidth => AlbumArtDisplaySize + 10;
+
+    /// <summary>
+    /// アルバムカードの高さ（ピクセル、アート枠 + タイトル/アーティスト領域30px）
+    /// </summary>
+    public double AlbumCardHeight => AlbumCardWidth + 30;
+
+    /// <summary>
+    /// アルバムカード Expander の幅（ピクセル、カード幅 + 左右余白20px）
+    /// </summary>
+    public double AlbumExpanderWidth => AlbumCardWidth + 20;
+
+    /// <summary>
+    /// アルバムカード内のアート領域行の高さ（GridLength）
+    /// </summary>
+    public GridLength AlbumArtRowHeight => new(AlbumCardWidth);
+
+    /// <summary>
+    /// アルバムアート中央の再生ボタンアイコンサイズ（ピクセル）
+    /// </summary>
+    public double AlbumPlayIconSize => _albumArtSize switch
+    {
+        AlbumArtGridSize.Small => 38,
+        AlbumArtGridSize.Medium => 50,
+        AlbumArtGridSize.Large => 64,
+        AlbumArtGridSize.ExtraLarge => 78,
+        _ => 50
+    };
+
+    /// <summary>
+    /// アルバムアートサイズ設定を適用し、関連するレイアウトプロパティの変更通知を発火します
+    /// </summary>
+    /// <param name="size">適用する表示サイズ</param>
+    public void ApplyAlbumArtSize(AlbumArtGridSize size)
+    {
+        AlbumArtGridSize normalized = Enum.IsDefined(size) ? size : AlbumArtGridSize.Medium;
+        if (_albumArtSize == normalized)
+        {
+            return;
+        }
+
+        _albumArtSize = normalized;
+        OnPropertyChanged(nameof(AlbumArtSize));
+        OnPropertyChanged(nameof(AlbumArtDisplaySize));
+        OnPropertyChanged(nameof(AlbumCardWidth));
+        OnPropertyChanged(nameof(AlbumCardHeight));
+        OnPropertyChanged(nameof(AlbumExpanderWidth));
+        OnPropertyChanged(nameof(AlbumArtRowHeight));
+        OnPropertyChanged(nameof(AlbumPlayIconSize));
+    }
+
+    /// <summary>
+    /// 設定サービスから最新のアルバムアートサイズ設定を再読み込みして反映します
+    /// </summary>
+    public void ReloadAlbumArtSize()
+    {
+        AppSettings? settings = _settingsService.LoadSettings();
+        ApplyAlbumArtSize(settings?.AlbumArtSize ?? AlbumArtGridSize.Medium);
+    }
 
     /// <summary>
     /// 昇順ソートかどうか
@@ -318,7 +399,11 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
         _trackMetadataLoader = trackMetadataLoader ?? ExtractTrackFromFile;
         _fileEnumerator = fileEnumerator ?? (folder => Directory.GetFiles(folder, "*.*", SearchOption.AllDirectories));
         Playlist = playlistViewModel;
-        _currentLibraryPath = _settingsService.LoadSettings()?.LastLibraryPath;
+        AppSettings? initialSettings = _settingsService.LoadSettings();
+        _currentLibraryPath = initialSettings?.LastLibraryPath;
+        _albumArtSize = initialSettings != null && Enum.IsDefined(initialSettings.AlbumArtSize)
+            ? initialSettings.AlbumArtSize
+            : AlbumArtGridSize.Medium;
 
         // お気に入りの読み込み
         var loadedFavorites = _libraryService.LoadFavoriteEntries();

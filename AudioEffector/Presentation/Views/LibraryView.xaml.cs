@@ -43,6 +43,19 @@ public partial class LibraryView : UserControl
     }
 
     /// <summary>
+    /// アルバムアート枠のサイズ変更に追従して角丸クリップ領域を更新します
+    /// </summary>
+    private void AlbumArtBorder_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (sender is Border border && e.NewSize.Width > 0 && e.NewSize.Height > 0)
+        {
+            var clip = new RectangleGeometry(new Rect(0, 0, e.NewSize.Width, e.NewSize.Height), 3, 3);
+            clip.Freeze();
+            border.Clip = clip;
+        }
+    }
+
+    /// <summary>
     /// リスト表示の展開楽曲行で左ボタンが押下された際、子ボタン・チェックボックス以外の領域であれば押下行を記録します
     /// </summary>
     private void ListTrackRow_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
