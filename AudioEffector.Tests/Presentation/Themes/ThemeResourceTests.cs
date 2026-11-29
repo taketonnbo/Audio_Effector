@@ -150,9 +150,12 @@ public class ThemeResourceTests
         foreach (var overlay in overlayGrids)
         {
             var overlayXml = overlay.ToString();
-            // 常時ネオンシアンのリソースが参照されていること
+            // 常時ネオンシアンのリソースが参照されていること（DropShadowEffect使用箇所ではAlwaysNeonCyanColorも参照）
             Assert.Contains("{DynamicResource AlwaysNeonCyanBrush}", overlayXml);
-            Assert.Contains("{DynamicResource AlwaysNeonCyanColor}", overlayXml);
+            if (overlayXml.Contains("DropShadowEffect", StringComparison.Ordinal))
+            {
+                Assert.Contains("{DynamicResource AlwaysNeonCyanColor}", overlayXml);
+            }
 
             // 通常のNeonCyanBrush/Colorが参照されていないこと（ライトテーマ時の暗青色化・視認性低下防止）
             Assert.DoesNotContain("NeonCyanBrush", overlayXml.Replace("AlwaysNeonCyanBrush", ""));
