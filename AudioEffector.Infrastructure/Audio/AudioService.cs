@@ -1343,6 +1343,15 @@ public class AudioService : IAudioService
 
     private void OnPlaybackStopped(object? sender, StoppedEventArgs e)
     {
+        lock (_lock)
+        {
+            // 曲切替や停止後に旧デバイスから遅延発火した通知で現在の再生状態を誤遷移させない
+            if (!ReferenceEquals(sender, _outputDevice))
+            {
+                return;
+            }
+        }
+
         if (e.Exception != null)
         {
             Logger.Warn(e.Exception, "オーディオ出力デバイスが例外により停止しました（デバイス切断・構成変更等）。非同期でリソースを解放します。");
