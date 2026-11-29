@@ -801,4 +801,75 @@ public sealed class LibraryViewTests
             Assert.True(expandedItems.Count == 0, $"展開状態が残留した Expander があります (全{visibleExpanders.Count}件中): {string.Join(", ", expandedItems)}");
         });
     }
+
+    /// <summary>
+    /// グリッド表示で未展開カードの収録曲リストが事前生成されず、展開時にのみ生成され、DropShadowEffectが存在しないことを検証します。
+    /// </summary>
+    [Theory]
+    [InlineData("DarkTheme.xaml")]
+    [InlineData("LightTheme.xaml")]
+    public void GridView_未展開収録曲遅延生成とEffect排除_折りたたみ時は0件で展開時のみ生成されること(string themeFileName)
+    {
+        RunInStaThread(() =>
+        {
+            // Arrange
+            using var vm = CreateViewModel();
+            vm.IsGridView = true;
+
+            var album = new Album("Lazy Album", "Lazy Artist");
+            for (int i = 1; i <= 5; i++)
+            {
+                album.Tracks.Add(new Track
+                {
+                    Title = $"Track {i}",
+                    Artist = "Lazy Artist",
+                    Album = "Lazy Album",
+                    TrackNumber = (uint)i,
+                    FilePath = string.Empty
+                });
+            }
+
+            vm.Albums.Add(album);
+
+            using var listener = new BindingErrorTraceListener();
+            EnsureApplicationResources();
+            var host = new Grid
+            {
+                Name = "MainWindowRoot",
+                DataContext = new MainWindowHostStub()
+            };
+            NameScope.SetNameScope(host, new NameScope());
+            host.RegisterName("MainWindowRoot", host);
+
+            var sut = new LibraryView { DataContext = vm };
+            AttachThemeResources(sut.Resources, themeFileName);
+            host.Children.Add(sut);
+
+            // Act 1: 折りたたみ状態でレイアウト
+            host.Measure(new Size(960, 640));
+            host.Arrange(new Rect(0, 0, 960, 640));
+            host.UpdateLayout();
+
+            var gridListBox = FindVisualChildren<ListBox>(sut).Single(lb => lb.Name == "AlbumGridListBox");
+            int collapsedTrackRowCount = FindVisualChildren<Grid>(gridListBox).Count(g => g.Name == "SocketTrackRowRoot");
+            bool hasDropShadow = FindVisualChildren<UIElement>(gridListBox)
+                .Any(el => el.Effect is System.Windows.Media.Effects.DropShadowEffect);
+
+            // Assert 1
+            Assert.Equal(0, collapsedTrackRowCount);
+            Assert.False(hasDropShadow, "グリッドビューのカード内に DropShadowEffect が残存しています。");
+
+            // Act 2: カードを展開してレイアウト
+            album.IsTracksExpanded = true;
+            host.Measure(new Size(960, 640));
+            host.Arrange(new Rect(0, 0, 960, 640));
+            host.UpdateLayout();
+
+            int expandedTrackRowCount = FindVisualChildren<Grid>(gridListBox).Count(g => g.Name == "SocketTrackRowRoot");
+
+            // Assert 2
+            Assert.False(listener.HasErrors, $"グリッド展開時にバインディングエラーが検出されました ({themeFileName}): {string.Join("; ", listener.Errors)}");
+            Assert.Equal(5, expandedTrackRowCount);
+        });
+    }
 }
