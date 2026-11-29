@@ -1,6 +1,9 @@
 using System;
 using System.IO;
 using System.Runtime.InteropServices;
+using System.Threading.Tasks;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using AudioEffector.Presentation.ViewModels;
 using Xunit;
 
@@ -93,5 +96,135 @@ public sealed class TabBackgroundImageLoaderTests
                 File.Delete(validPngPath);
             }
         }
+    }
+
+    /// <summary>
+    /// ぼかし半径を指定してカスタム画像を読み込んだ場合、縮小オフスクリーン事前ブラー済みの Freeze 画像が返り、
+    /// 同一条件の再要求でファイル I/O なしのキャッシュヒットおよび再利用が行われることを検証します。
+    /// </summary>
+    [Fact]
+    public void LoadImage_ぼかし半径指定時_事前ブラー済みFreeze画像が返りキャッシュ再利用されること()
+    {
+        // Arrange
+        var sut = new TabBackgroundImageLoader();
+        string imagePath = Path.Combine(Path.GetTempPath(), $"ae_blur_{Guid.NewGuid():N}.png");
+        CreateCheckeredPngFile(imagePath, width: 64, height: 64);
+
+        try
+        {
+            // Act
+            var unblurred = sut.LoadImage(imagePath, TabBackgroundImageLoader.DefaultMainDecodePixelWidth, blurRadius: 0.0);
+            var blurredFirst = sut.LoadImage(imagePath, TabBackgroundImageLoader.DefaultMainDecodePixelWidth, blurRadius: 20.0);
+            var blurredSecond = sut.LoadImage(imagePath, TabBackgroundImageLoader.DefaultMainDecodePixelWidth, blurRadius: 20.2);
+            bool hitUnblurred = sut.TryGetCachedImage(imagePath, TabBackgroundImageLoader.DefaultMainDecodePixelWidth, 0.0, out var cachedUnblurred);
+            bool hitBlurred = sut.TryGetCachedImage(imagePath, TabBackgroundImageLoader.DefaultMainDecodePixelWidth, 20.0, out var cachedBlurred);
+
+            // Assert
+            Assert.NotNull(unblurred);
+            Assert.NotNull(blurredFirst);
+            Assert.True(unblurred!.IsFrozen);
+            Assert.True(blurredFirst!.IsFrozen);
+            Assert.NotSame(unblurred, blurredFirst);
+            Assert.Same(blurredFirst, blurredSecond);
+            Assert.True(hitUnblurred);
+            Assert.Same(unblurred, cachedUnblurred);
+            Assert.True(hitBlurred);
+            Assert.Same(blurredFirst, cachedBlurred);
+        }
+        finally
+        {
+            if (File.Exists(imagePath))
+            {
+                File.Delete(imagePath);
+            }
+        }
+    }
+
+    /// <summary>
+    /// 非同期読み込み（LoadImageAsync）がバックグラウンドで事前ブラー済み Freeze 画像を生成し、2 回目以降はキャッシュヒットすることを検証します。
+    /// </summary>
+    [Fact]
+    public async Task LoadImageAsync_有効画像指定時_非同期でFreeze済み画像が返りキャッシュヒットすること()
+    {
+        // Arrange
+        var sut = new TabBackgroundImageLoader();
+        string imagePath = Path.Combine(Path.GetTempPath(), $"ae_async_{Guid.NewGuid():N}.png");
+        CreateCheckeredPngFile(imagePath, width: 32, height: 32);
+
+        try
+        {
+            // Act
+            var first = await sut.LoadImageAsync(imagePath, TabBackgroundImageLoader.DefaultMainDecodePixelWidth, blurRadius: 15.0);
+            var second = await sut.LoadImageAsync(imagePath, TabBackgroundImageLoader.DefaultMainDecodePixelWidth, blurRadius: 15.0);
+
+            // Assert
+            Assert.NotNull(first);
+            Assert.True(first!.IsFrozen);
+            Assert.Same(first, second);
+        }
+        finally
+        {
+            if (File.Exists(imagePath))
+            {
+                File.Delete(imagePath);
+            }
+        }
+    }
+
+    /// <summary>
+    /// アルバムアート等の ImageSource に対してぼかし半径 0 は元画像を返し、ぼかし半径正の場合は事前ブラー済み Freeze 画像を生成・キャッシュ再利用することを検証します。
+    /// </summary>
+    [Fact]
+    public async Task CreateBlurredSource_アルバムアートImageSource指定時_ぼかし有無に応じて元画像または事前ブラー済みFreeze画像をキャッシュ再利用すること()
+    {
+        // Arrange
+        var sut = new TabBackgroundImageLoader();
+        var source = CreateCheckeredBitmapSource(width: 64, height: 64);
+
+        // Act
+        var unblurred = sut.CreateBlurredSource(source, blurRadius: 0.0);
+        var blurredFirst = sut.CreateBlurredSource(source, blurRadius: 18.0);
+        var blurredSecond = await sut.CreateBlurredSourceAsync(source, blurRadius: 18.0);
+        bool hitCached = sut.TryGetCachedBlurredSource(source, blurRadius: 18.0, out var cached);
+
+        // Assert
+        Assert.Same(source, unblurred);
+        Assert.NotNull(blurredFirst);
+        Assert.True(blurredFirst!.IsFrozen);
+        Assert.NotSame(source, blurredFirst);
+        Assert.Same(blurredFirst, blurredSecond);
+        Assert.True(hitCached);
+        Assert.Same(blurredFirst, cached);
+    }
+
+    private static BitmapSource CreateCheckeredBitmapSource(int width, int height)
+    {
+        int stride = width * 4;
+        byte[] pixels = new byte[stride * height];
+        for (int y = 0; y < height; y++)
+        {
+            for (int x = 0; x < width; x++)
+            {
+                bool isLight = ((x / 8) + (y / 8)) % 2 == 0;
+                int idx = (y * stride) + (x * 4);
+                pixels[idx] = isLight ? (byte)240 : (byte)20;
+                pixels[idx + 1] = isLight ? (byte)200 : (byte)40;
+                pixels[idx + 2] = isLight ? (byte)60 : (byte)220;
+                pixels[idx + 3] = 255;
+            }
+        }
+
+        var bitmap = BitmapSource.Create(width, height, 96, 96, PixelFormats.Bgra32, null, pixels, stride);
+        bitmap.Freeze();
+        return bitmap;
+    }
+
+    private static void CreateCheckeredPngFile(string path, int width, int height)
+    {
+        var bitmap = CreateCheckeredBitmapSource(width, height);
+        var encoder = new PngBitmapEncoder();
+        encoder.Frames.Add(BitmapFrame.Create(bitmap));
+        using var fs = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.None);
+        encoder.Save(fs);
     }
 }

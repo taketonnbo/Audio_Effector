@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
+using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using AudioEffector.Application.ApplicationServices;
 using AudioEffector.Application.Common;
@@ -1125,7 +1126,7 @@ public sealed class MainViewModelTests
     /// アルバムアート追従・リアルタイム反映に対して正しく動作することを検証します。
     /// </summary>
     [Fact]
-    public void タブ背景設定_タブ切替カスタム画像およびアルバムアート追従時_有効背景が正しく解決および安全フォールバックされること()
+    public async Task タブ背景設定_タブ切替カスタム画像およびアルバムアート追従時_有効背景が正しく解決および安全フォールバックされること()
     {
         // Arrange
         var previousProvider = App.ServiceProvider;
@@ -1226,6 +1227,7 @@ public sealed class MainViewModelTests
             App.ServiceProvider = provider;
 
             using var sut = new MainViewModel();
+            await sut.WaitForPendingTabBackgroundLoadAsync();
 
             // Assert 1: 初期ビュー（Albums）はカスタム画像が Freeze 済みで表示されること
             Assert.Equal(ViewType.Albums, sut.CurrentViewType);
@@ -1238,25 +1240,30 @@ public sealed class MainViewModelTests
 
             // Act & Assert 2: AlbumDetail は親タブ Albums の背景設定を継承すること
             sut.CurrentViewType = ViewType.AlbumDetail;
+            await sut.WaitForPendingTabBackgroundLoadAsync();
             Assert.True(sut.IsTabBackgroundVisible);
             Assert.Equal(0.6, sut.CurrentTabBackgroundOpacity);
 
             // Act & Assert 3: 破損画像・不存在パスは安全に非表示へフォールバックすること
             sut.CurrentViewType = ViewType.Artists;
+            await sut.WaitForPendingTabBackgroundLoadAsync();
             Assert.False(sut.IsTabBackgroundVisible);
             Assert.Null(sut.CurrentTabBackgroundImageSource);
 
             sut.CurrentViewType = ViewType.Folders;
+            await sut.WaitForPendingTabBackgroundLoadAsync();
             Assert.False(sut.IsTabBackgroundVisible);
             Assert.Null(sut.CurrentTabBackgroundImageSource);
 
             // Act & Assert 4: Default 設定タブ（Recent）は完全に非表示・ぼかし無しであること
             sut.CurrentViewType = ViewType.Recent;
+            await sut.WaitForPendingTabBackgroundLoadAsync();
             Assert.False(sut.IsTabBackgroundVisible);
             Assert.False(sut.HasTabBackgroundBlur);
 
             // Act & Assert 5: AlbumArt 設定タブ（AllSongs）は未再生時は非表示、NowPlayingImage 設定で自動追従すること
             sut.CurrentViewType = ViewType.AllSongs;
+            await sut.WaitForPendingTabBackgroundLoadAsync();
             Assert.False(sut.IsTabBackgroundVisible);
 
             using var ms = new MemoryStream(pngBytes);
@@ -1268,15 +1275,17 @@ public sealed class MainViewModelTests
             albumArt.Freeze();
 
             sut.NowPlayingImage = albumArt;
+            await sut.WaitForPendingTabBackgroundLoadAsync();
             Assert.True(sut.IsTabBackgroundVisible);
             Assert.Same(albumArt, sut.CurrentTabBackgroundImageSource);
             Assert.Equal(0.4, sut.CurrentTabBackgroundOpacity);
-            Assert.False(sut.HasTabBackgroundBlur); // BlurRadius = 0 のため BlurEffect 非適用
+            Assert.False(sut.HasTabBackgroundBlur); // BlurRadius = 0 のため事前ブラー非適用
 
             // Act & Assert 6: リアルタイム反映で Default に戻すと即時非表示になること
             sut.ApplyTabBackgroundSettings(
                 new TabBackgroundConfig { BackgroundType = TabBackgroundType.Default },
                 new Dictionary<string, TabBackgroundConfig>());
+            await sut.WaitForPendingTabBackgroundLoadAsync();
             Assert.False(sut.IsTabBackgroundVisible);
             Assert.Null(sut.CurrentTabBackgroundImageSource);
         }
@@ -1292,6 +1301,142 @@ public sealed class MainViewModelTests
             {
                 File.Delete(brokenPngPath);
             }
+        }
+    }
+
+    /// <summary>
+    /// 連続したタブ切替や設定変更によって古い非同期背景読み込みが後から完了した場合でも、
+    /// 世代番号ガードにより最新タブの背景状態が上書きされないことを検証します。
+    /// </summary>
+    [Fact]
+    public async Task タブ背景設定_連続タブ切替で古い非同期読み込みが遅延完了する場合_世代番号ガードで最新状態を維持すること()
+    {
+        // Arrange
+        var previousProvider = App.ServiceProvider;
+        byte[] pngBytes = Convert.FromBase64String(
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==");
+
+        static BitmapImage CreateFrozenImage(byte[] bytes)
+        {
+            using var ms = new MemoryStream(bytes);
+            var bmp = new BitmapImage();
+            bmp.BeginInit();
+            bmp.CacheOption = BitmapCacheOption.OnLoad;
+            bmp.StreamSource = ms;
+            bmp.EndInit();
+            bmp.Freeze();
+            return bmp;
+        }
+
+        var staleImage = CreateFrozenImage(pngBytes);
+        var latestImage = CreateFrozenImage(pngBytes);
+        var firstLoadTcs = new TaskCompletionSource<ImageSource?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var secondLoadTcs = new TaskCompletionSource<ImageSource?>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        try
+        {
+            var services = new ServiceCollection();
+            var eventBus = new InMemoryEventBus();
+            var dispatcher = new ImmediateDispatcherStub();
+            var currentSettings = new AppSettings
+            {
+                DefaultTabBackground = new TabBackgroundConfig
+                {
+                    BackgroundType = TabBackgroundType.Default
+                }
+            };
+
+            var settingsMock = new Mock<ISettingsService>();
+            settingsMock.Setup(s => s.LoadSettings()).Returns(() => currentSettings);
+
+            var audioServiceMock = new Mock<IAudioService>();
+            audioServiceMock.Setup(a => a.UserQueue).Returns(Array.Empty<Track>());
+            audioServiceMock.Setup(a => a.AlbumQueue).Returns(Array.Empty<Track>());
+
+            var trackRepoMock = new Mock<ITrackRepository>();
+            trackRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>())).ReturnsAsync(Array.Empty<Track>());
+            var favoriteRepoMock = new Mock<IFavoriteRepository>();
+            favoriteRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>())).ReturnsAsync(Array.Empty<FavoriteTrackEntry>());
+            var recentRepoMock = new Mock<IRecentTrackRepository>();
+            recentRepoMock.Setup(r => r.Load()).Returns(Array.Empty<RecentTrackEntry>());
+            var transcodeMock = new Mock<IAudioTranscodeService>();
+            var libraryService = new LibraryApplicationService(
+                trackRepoMock.Object,
+                favoriteRepoMock.Object,
+                new TagLibMetadataExtractor(),
+                eventBus);
+            var lyricsService = new LyricsApplicationService(new EmptyLyricsProviderStub(), eventBus);
+
+            services.AddSingleton<IEventBus>(eventBus);
+            services.AddSingleton<IUiDispatcher>(dispatcher);
+            services.AddSingleton(settingsMock.Object);
+            services.AddSingleton(audioServiceMock.Object);
+            services.AddSingleton(new Mock<IAudioEngine>().Object);
+            services.AddSingleton<IListeningStatsRepository>(new InMemoryListeningStatsRepositoryStub());
+            services.AddSingleton(recentRepoMock.Object);
+            services.AddSingleton(transcodeMock.Object);
+            services.AddSingleton(libraryService);
+            services.AddSingleton(lyricsService);
+            services.AddSingleton<ListeningStatsApplicationService>();
+            services.AddSingleton<PlayerControlViewModel>();
+            services.AddSingleton<LibraryViewModel>();
+            services.AddSingleton<AlbumDetailViewModel>();
+            services.AddSingleton<AllSongsViewModel>();
+            services.AddSingleton<ArtistsViewModel>();
+            services.AddSingleton<RecentViewModel>();
+            services.AddSingleton<LyricsViewModel>();
+            services.AddSingleton<ListeningStatsViewModel>();
+
+            using var provider = services.BuildServiceProvider();
+            App.ServiceProvider = provider;
+
+            using var sut = new MainViewModel();
+            sut.TabBackgroundCustomImageLoaderOverride = (path, _, _, _) =>
+                string.Equals(path, "stale.png", StringComparison.Ordinal)
+                    ? firstLoadTcs.Task
+                    : secondLoadTcs.Task;
+
+            // Act 1: 遅延読み込みとなるタブ A（Albums）と最新タブ B（Artists）を連続適用
+            sut.ApplyTabBackgroundSettings(
+                new TabBackgroundConfig { BackgroundType = TabBackgroundType.Default },
+                new Dictionary<string, TabBackgroundConfig>
+                {
+                    [nameof(ViewType.Albums)] = new TabBackgroundConfig
+                    {
+                        BackgroundType = TabBackgroundType.CustomImage,
+                        ImagePath = "stale.png",
+                        Opacity = 0.3,
+                        BlurRadius = 10.0
+                    },
+                    [nameof(ViewType.Artists)] = new TabBackgroundConfig
+                    {
+                        BackgroundType = TabBackgroundType.CustomImage,
+                        ImagePath = "latest.png",
+                        Opacity = 0.8,
+                        BlurRadius = 25.0
+                    }
+                });
+            Task staleLoadTask = sut.WaitForPendingTabBackgroundLoadAsync();
+
+            sut.CurrentViewType = ViewType.Artists;
+            Task latestLoadTask = sut.WaitForPendingTabBackgroundLoadAsync();
+
+            // Act 2: 最新タブの読み込みが先に完了し、その後に古いタブの読み込みが完了する
+            secondLoadTcs.SetResult(latestImage);
+            await latestLoadTask;
+
+            firstLoadTcs.SetResult(staleImage);
+            await staleLoadTask;
+
+            // Assert: 古い読み込み結果で最新タブの背景状態が上書きされないこと
+            Assert.True(sut.IsTabBackgroundVisible);
+            Assert.Same(latestImage, sut.CurrentTabBackgroundImageSource);
+            Assert.Equal(0.8, sut.CurrentTabBackgroundOpacity);
+            Assert.Equal(25.0, sut.CurrentTabBackgroundBlurRadius);
+        }
+        finally
+        {
+            App.ServiceProvider = previousProvider;
         }
     }
 
