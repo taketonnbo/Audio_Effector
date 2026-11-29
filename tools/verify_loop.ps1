@@ -4,13 +4,14 @@
 
 .DESCRIPTION
     AI エージェントが自律開発ループの各イテレーション完了判定として単一コマンドで実行できる品質ゲートスクリプトです。
-    以下の 6 ゲートを順次実行し、全ゲート合格時に終了コード 0、いずれか失敗時に終了コード 1 を返します。
+    以下の 7 ゲートを順次実行し、全ゲート合格時に終了コード 0、いずれか失敗時に終了コード 1 を返します。
       1. 隔離ビルド検証 (build_rules.md 準拠、警告 0 必須、終了時 .agent_build 自動削除)
       2. 単体テスト検証 (ソリューション単位 dotnet test、フィルタおよびタイムアウト保護対応)
       3. 仕様書同期検証 (check_spec_sync.py --strict、最終ゲート必須、途中反復時のみ -SkipSpecSync 許可)
       4. XAML バインディング・インデクサ等価性検証 (XAML 変更時または -Full 指定時に check_equivalence.py を実行)
       5. Python ツール単体テスト検証 (tools/ 変更時または -Full 指定時に tools/tests の unittest を実行)
       6. サードパーティライセンス記載同期検証 (対象ファイル変更時または -Full 指定時に check_license_sync.py --strict を実行)
+      7. コミットメッセージ規約検証 (check_commit_messages.py による base..HEAD の規約チェック、未コミット時は 0 件 PASS)
 
 .PARAMETER BaseBranch
     仕様書同期チェック、XAML 変更検出、およびライセンス同期チェックの比較ベースブランチ (既定: develop)
@@ -49,8 +50,11 @@
 .PARAMETER StrictAllLicenses
     ライセンス記載同期検証で比較ベース以前からの既存未記載パッケージも含めて失敗扱いとする (--strict-all を転送)
 
+.PARAMETER SkipCommitMessageCheck
+    実装途中の高速イテレーション時のみコミットメッセージ規約検証をスキップする (最終ゲート・PR 作成前は使用禁止、-Full 指定時は無視される)
+
 .PARAMETER Full
-    最終完了ゲートモード。-SkipSpecSync / -SkipLicenseSync を無効化し、XAML 等価性・Python ツールテスト・ライセンス記載同期を含めた全 6 ゲートを実行する
+    最終完了ゲートモード。-SkipSpecSync / -SkipLicenseSync / -SkipCommitMessageCheck を無効化し、XAML 等価性・Python ツールテスト・ライセンス記載同期・コミットメッセージ規約を含めた全 7 ゲートを実行する
 
 .PARAMETER StrictWarnings
     ビルド警告が 1 件以上ある場合に失敗とする厳格モード (本ソリューションは現状警告 0 のため既定で有効)
@@ -81,6 +85,7 @@ param(
     [switch]$SkipSpecSync,
     [switch]$SkipLicenseSync,
     [switch]$StrictAllLicenses,
+    [switch]$SkipCommitMessageCheck,
     [switch]$Full,
     [switch]$StrictWarnings,
     [string]$JsonOut = ""
@@ -1039,6 +1044,122 @@ function Invoke-LicenseSyncGate {
     }
 }
 
+function Invoke-CommitMessageGate {
+    param(
+        [Parameter(Mandatory = $true)][string]$RepoRootPath,
+        [Parameter(Mandatory = $true)][string]$BaseCommit,
+        [switch]$Full,
+        [switch]$SkipCommitMessageCheck,
+        [int]$TimeoutSeconds = 30
+    )
+
+    if ($SkipCommitMessageCheck -and -not $Full) {
+        $msg = "-SkipCommitMessageCheck 指定によりスキップしました (最終ゲート・PR 作成前はスキップ禁止)。"
+        return [PSCustomObject]@{
+            Passed     = $true
+            GateResult = (New-GateResult -Name "commit_messages" -Status "SKIPPED" -DurationSeconds 0 -Summary $msg)
+            Report     = $null
+        }
+    }
+
+    $commitScript = Join-Path $RepoRootPath "tools\check_commit_messages.py"
+    if (-not (Test-Path -LiteralPath $commitScript)) {
+        $msg = "tools/check_commit_messages.py が見つからないためコミットメッセージ規約検証に失敗しました。"
+        return [PSCustomObject]@{
+            Passed     = $false
+            GateResult = (New-GateResult -Name "commit_messages" -Status "FAILED" -DurationSeconds 0 -ErrorCount 1 -Summary $msg)
+            Report     = $null
+        }
+    }
+
+    $commitArgs = @("-B", $commitScript, "--base", $BaseCommit, "--json", "--repo-root", $RepoRootPath)
+    $commitExec = Invoke-ExternalCommand -FilePath "python" -ArgumentList $commitArgs -WorkingDirectory $RepoRootPath -TimeoutSeconds $TimeoutSeconds
+
+    if ($commitExec.StartFailed) {
+        $msg = "コマンド '$($commitExec.FilePath)' の起動に失敗しました: $($commitExec.StartError)"
+        return [PSCustomObject]@{
+            Passed     = $false
+            GateResult = (New-GateResult -Name "commit_messages" -Status "FAILED" -DurationSeconds $commitExec.DurationSeconds -ErrorCount 1 -Summary $msg -Details @($commitExec.Command, $commitExec.StartError))
+            Report     = $null
+        }
+    }
+
+    if ($commitExec.TimedOut) {
+        $msg = "コミットメッセージ規約検証がタイムアウトしました (${TimeoutSeconds}秒)。"
+        return [PSCustomObject]@{
+            Passed     = $false
+            GateResult = (New-GateResult -Name "commit_messages" -Status "FAILED" -DurationSeconds $commitExec.DurationSeconds -ErrorCount 1 -Summary $msg)
+            Report     = $null
+        }
+    }
+
+    $commitJson = $null
+    try {
+        if (-not [string]::IsNullOrWhiteSpace($commitExec.StdOut)) {
+            $commitJson = $commitExec.StdOut | ConvertFrom-Json
+        }
+    }
+    catch {
+        $commitJson = $null
+    }
+
+    if ($null -eq $commitJson) {
+        $msg = "check_commit_messages.py の出力解析に失敗しました (ExitCode=$($commitExec.ExitCode))。"
+        $detailLines = @(($commitExec.StdOut + "`n" + $commitExec.StdErr) -split "`r?`n" | Where-Object { $_.Trim() -ne "" } | Select-Object -Last 15)
+        return [PSCustomObject]@{
+            Passed     = $false
+            GateResult = (New-GateResult -Name "commit_messages" -Status "FAILED" -DurationSeconds $commitExec.DurationSeconds -ErrorCount 1 -Summary $msg -Details $detailLines)
+            Report     = $null
+        }
+    }
+
+    $checkedCount = [int]$commitJson.checked_count
+    $exemptCount = [int]$commitJson.exempt_count
+    $failedCount = [int]$commitJson.failed_count
+    $errorCount = [int]$commitJson.error_count
+    $warningCount = [int]$commitJson.warning_count
+
+    $detailLines = @()
+    if (-not [string]::IsNullOrWhiteSpace([string]$commitJson.error_message)) {
+        $detailLines += [string]$commitJson.error_message
+    }
+    foreach ($item in @($commitJson.results)) {
+        $shortSha = if (-not [string]::IsNullOrWhiteSpace([string]$item.sha)) { ([string]$item.sha).Substring(0, [Math]::Min(7, ([string]$item.sha).Length)) + " " } else { "" }
+        foreach ($err in @($item.errors)) {
+            $detailLines += ("{0}{1} -> [ERROR:{2}] {3}" -f $shortSha, [string]$item.header, [string]$err.code, [string]$err.message)
+        }
+        foreach ($warn in @($item.warnings)) {
+            $detailLines += ("{0}{1} -> [WARN:{2}] {3}" -f $shortSha, [string]$item.header, [string]$warn.code, [string]$warn.message)
+        }
+    }
+
+    $reportSummary = [PSCustomObject][ordered]@{
+        passed        = [bool]$commitJson.passed
+        checked_count = $checkedCount
+        exempt_count  = $exemptCount
+        failed_count  = $failedCount
+        error_count   = $errorCount
+        warning_count = $warningCount
+    }
+
+    if ($commitExec.ExitCode -ne 0 -or -not [bool]$commitJson.passed) {
+        $errTotal = [Math]::Max($errorCount, 1)
+        $msg = "コミットメッセージ規約違反を検出しました (対象: ${checkedCount}件, 違反コミット: ${failedCount}件, エラー: ${errorCount}件, 警告: ${warningCount}件)。"
+        return [PSCustomObject]@{
+            Passed     = $false
+            GateResult = (New-GateResult -Name "commit_messages" -Status "FAILED" -DurationSeconds $commitExec.DurationSeconds -WarningCount $warningCount -ErrorCount $errTotal -Summary $msg -Details @($detailLines | Select-Object -First 20))
+            Report     = $reportSummary
+        }
+    }
+
+    $msg = "コミットメッセージ規約検証合格 (対象: ${checkedCount}件, 免除: ${exemptCount}件, 警告: ${warningCount}件, 所要: $($commitExec.DurationSeconds)秒)。"
+    return [PSCustomObject]@{
+        Passed     = $true
+        GateResult = (New-GateResult -Name "commit_messages" -Status "PASSED" -DurationSeconds $commitExec.DurationSeconds -WarningCount $warningCount -ErrorCount 0 -Summary $msg -Details @($detailLines | Select-Object -First 20))
+        Report     = $reportSummary
+    }
+}
+
 $gateResults = New-Object System.Collections.Generic.List[object]
 $overallPassed = $true
 $cleanupSucceeded = $true
@@ -1046,6 +1167,7 @@ $resolvedBaseRef = ""
 $resolvedBaseCommit = ""
 $buildLockWaitSeconds = 0.0
 $licenseSyncReport = $null
+$commitMessageReport = $null
 $branchName = Get-CurrentBranchName -WorkingDirectory $repoRoot
 $isWorktree = Test-IsGitWorktree -RepoPath $repoRoot
 $buildLockMutexName = "Local\AudioEffector_VerifyLoop_BuildLock"
@@ -1120,7 +1242,7 @@ try {
     # ==========================================================================
     # Gate 1: 隔離ビルド検証 (build_rules.md 準拠・名前付き Mutex 直列化)
     # ==========================================================================
-    Write-GateHeader -Title "Gate 1/6: 隔離ビルド検証 (dotnet build)"
+    Write-GateHeader -Title "Gate 1/7: 隔離ビルド検証 (dotnet build)"
 
     $lockRes = Invoke-WithBuildLock -MutexName $buildLockMutexName -TimeoutSeconds $BuildLockTimeoutSeconds -Bypass:$NoBuildLock -Action {
         param($LockInfo)
@@ -1230,7 +1352,7 @@ try {
     # ==========================================================================
     # Gate 2: 単体テスト検証 (ソリューション単位 dotnet test)
     # ==========================================================================
-    Write-GateHeader -Title "Gate 2/6: 単体テスト検証 (dotnet test)"
+    Write-GateHeader -Title "Gate 2/7: 単体テスト検証 (dotnet test)"
 
     $buildPassed = ($gateResults[0].status -eq "PASSED")
     if (-not $buildPassed) {
@@ -1306,7 +1428,7 @@ try {
     # ==========================================================================
     # Gate 3: 仕様書同期検証 (check_spec_sync.py)
     # ==========================================================================
-    Write-GateHeader -Title "Gate 3/6: 仕様書同期検証 (check_spec_sync.py)"
+    Write-GateHeader -Title "Gate 3/7: 仕様書同期検証 (check_spec_sync.py)"
 
     if ($SkipSpecSync -and -not $Full) {
         $msg = "-SkipSpecSync 指定によりスキップしました (最終ゲート・PR 作成前はスキップ禁止)。"
@@ -1380,7 +1502,7 @@ try {
     # ==========================================================================
     # Gate 4: XAML バインディング・インデクサ等価性検証 (check_equivalence.py)
     # ==========================================================================
-    Write-GateHeader -Title "Gate 4/6: XAML バインディング等価性検証 (check_equivalence.py)"
+    Write-GateHeader -Title "Gate 4/7: XAML バインディング等価性検証 (check_equivalence.py)"
 
     $changedFilesRes = Get-ChangedFiles -BaseCommit $resolvedBaseCommit
     if (-not $changedFilesRes.Success) {
@@ -1519,7 +1641,7 @@ try {
     # ==========================================================================
     # Gate 5: Python ツール単体テスト検証 (tools/tests)
     # ==========================================================================
-    Write-GateHeader -Title "Gate 5/6: Python ツール単体テスト検証 (unittest)"
+    Write-GateHeader -Title "Gate 5/7: Python ツール単体テスト検証 (unittest)"
 
     $pyTestsDir = Join-Path $repoRoot "tools\tests"
     if (-not (Test-Path -LiteralPath $pyTestsDir)) {
@@ -1585,7 +1707,7 @@ try {
     # ==========================================================================
     # Gate 6: サードパーティライセンス記載同期検証 (check_license_sync.py)
     # ==========================================================================
-    Write-GateHeader -Title "Gate 6/6: サードパーティライセンス記載同期検証 (check_license_sync.py)"
+    Write-GateHeader -Title "Gate 6/7: サードパーティライセンス記載同期検証 (check_license_sync.py)"
 
     if (-not $changedFilesRes.Success) {
         $overallPassed = $false
@@ -1614,6 +1736,33 @@ try {
             foreach ($d in @($licGate.details | Select-Object -First 10)) {
                 Write-Host "    [WARN] $d" -ForegroundColor Yellow
             }
+        }
+    }
+
+    # ==========================================================================
+    # Gate 7: コミットメッセージ規約検証 (check_commit_messages.py)
+    # ==========================================================================
+    Write-GateHeader -Title "Gate 7/7: コミットメッセージ規約検証 (check_commit_messages.py)"
+
+    $commitRes = Invoke-CommitMessageGate -RepoRootPath $repoRoot -BaseCommit $resolvedBaseCommit -Full:$Full -SkipCommitMessageCheck:$SkipCommitMessageCheck -TimeoutSeconds 30
+    $commitMessageReport = $commitRes.Report
+    $commitGate = $commitRes.GateResult
+    $gateResults.Add($commitGate)
+
+    if (-not $commitRes.Passed) {
+        $overallPassed = $false
+        Write-Host "  [FAIL] $($commitGate.summary)" -ForegroundColor Red
+        foreach ($d in @($commitGate.details)) {
+            Write-Host "    - $d" -ForegroundColor Red
+        }
+    }
+    elseif ($commitGate.status -eq "SKIPPED") {
+        Write-Host "  [SKIP] $($commitGate.summary)" -ForegroundColor Yellow
+    }
+    else {
+        Write-Host "  [PASS] $($commitGate.summary)" -ForegroundColor Green
+        foreach ($d in @($commitGate.details | Select-Object -First 10)) {
+            Write-Host "    [WARN] $d" -ForegroundColor Yellow
         }
     }
     }
@@ -1677,13 +1826,15 @@ if (-not [string]::IsNullOrWhiteSpace($JsonOut)) {
         resolved_base_commit    = $resolvedBaseCommit
         build_lock_wait_seconds = $buildLockWaitSeconds
         full_mode               = [bool]$Full
-        skip_spec_sync          = [bool]($SkipSpecSync -and -not $Full)
-        skip_license_sync       = [bool]($SkipLicenseSync -and -not $Full)
-        test_filter             = $TestFilter
-        cleanup_succeeded       = $cleanupSucceeded
-        total_duration_seconds  = $totalDuration
-        license_sync            = $licenseSyncReport
-        gates                   = @($gateResults.ToArray())
+        skip_spec_sync            = [bool]($SkipSpecSync -and -not $Full)
+        skip_license_sync         = [bool]($SkipLicenseSync -and -not $Full)
+        skip_commit_message_check = [bool]($SkipCommitMessageCheck -and -not $Full)
+        test_filter               = $TestFilter
+        cleanup_succeeded         = $cleanupSucceeded
+        total_duration_seconds    = $totalDuration
+        license_sync              = $licenseSyncReport
+        commit_messages           = $commitMessageReport
+        gates                     = @($gateResults.ToArray())
     }
 
     $jsonText = $reportObj | ConvertTo-Json -Depth 6

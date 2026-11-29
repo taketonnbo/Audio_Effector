@@ -426,6 +426,7 @@ public sealed class JsonRepositoryConcurrencyAndDiTests : IDisposable
         var favoriteRepo = provider.GetRequiredService<IFavoriteRepository>();
         var listeningStatsRepo = provider.GetRequiredService<IListeningStatsRepository>();
         var recentRepo = provider.GetRequiredService<IRecentTrackRepository>();
+        var tagRepo = provider.GetRequiredService<ITagRepository>();
         var settingsService = provider.GetRequiredService<SettingsApplicationService>();
 
         // Act
@@ -434,6 +435,7 @@ public sealed class JsonRepositoryConcurrencyAndDiTests : IDisposable
         await playlistRepo.SaveAsync(new UserPlaylist(PlaylistId.New(), "DiPlaylist", [sampleTrack.Id], DateTime.UtcNow, DateTime.UtcNow));
         await favoriteRepo.AddOrUpdateAsync(FavoriteTrackEntry.FromTrack(sampleTrack));
         recentRepo.Save([new RecentTrackEntry(sampleTrack, DateTime.UtcNow)]);
+        tagRepo.Update(d => d.AddTag(sampleTrack.FilePath, "DiTag"));
 
         var appSettings = new AppSettings { Volume = 0.77f };
         await settingsService.SaveSettingsAsync(appSettings);
@@ -447,6 +449,7 @@ public sealed class JsonRepositoryConcurrencyAndDiTests : IDisposable
         Assert.True(File.Exists(Path.Combine(customDir, "playlists.json")));
         Assert.True(File.Exists(Path.Combine(customDir, "favorites.json")));
         Assert.True(File.Exists(Path.Combine(customDir, "ListeningStats.json")));
+        Assert.True(File.Exists(Path.Combine(customDir, "TrackTags.json")));
         Assert.True(File.Exists(Path.Combine(customDir, "settings.json")));
         Assert.Equal(0.77f, reloadedSettings.Volume, precision: 3);
     }

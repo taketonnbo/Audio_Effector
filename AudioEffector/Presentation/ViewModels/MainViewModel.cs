@@ -47,6 +47,7 @@ namespace AudioEffector.Presentation.ViewModels
         private readonly bool _ownsLyrics;
         private readonly bool _ownsLrcGenerator;
         private readonly bool _ownsListeningStats;
+        private readonly bool _ownsSmartTags;
         private readonly bool _ownsLibraryStats;
         private readonly TabBackgroundImageLoader _tabBackgroundImageLoader = new();
         private ListeningStatsApplicationService? _listeningStatsService;
@@ -148,6 +149,11 @@ namespace AudioEffector.Presentation.ViewModels
         /// リスニング統計ダッシュボード専用ViewModel
         /// </summary>
         public Presentation.ViewModels.ListeningStatsViewModel? ListeningStats { get; }
+
+        /// <summary>
+        /// タグクラウド管理＆スマートミックス生成専用ViewModel
+        /// </summary>
+        public Presentation.ViewModels.SmartTagsViewModel? SmartTags { get; }
 
         /// <summary>
         /// 左側メイン画面ライブラリ全体リスニング統計専用ViewModel
@@ -382,6 +388,7 @@ namespace AudioEffector.Presentation.ViewModels
             CurrentTrack != null
             || ListeningStats?.TargetTrack != null
             || LrcGenerator?.TargetTrack != null
+            || SmartTags?.TargetTrack != null
             || _selectedTagsTargetTrack != null;
 
         /// <summary>
@@ -1175,6 +1182,37 @@ namespace AudioEffector.Presentation.ViewModels
                 _ownsListeningStats = true;
             }
 
+            var resolvedSmartTags = App.ServiceProvider != null
+                ? Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetService<Presentation.ViewModels.SmartTagsViewModel>(App.ServiceProvider)
+                : null;
+            if (resolvedSmartTags != null)
+            {
+                SmartTags = resolvedSmartTags;
+                _ownsSmartTags = false;
+            }
+            else
+            {
+                var sharedSmartTagsService = App.ServiceProvider?.GetService(typeof(SmartTagsApplicationService)) as SmartTagsApplicationService;
+                if (sharedSmartTagsService == null)
+                {
+                    var sharedTagRepo = App.ServiceProvider?.GetService(typeof(AudioEffector.Domain.Repositories.ITagRepository)) as AudioEffector.Domain.Repositories.ITagRepository
+                        ?? (_dataDirectoryProvider != null
+                            ? new Infrastructure.Repository.JsonTagRepository(_dataDirectoryProvider)
+                            : new Infrastructure.Repository.JsonTagRepository());
+                    sharedSmartTagsService = new SmartTagsApplicationService(sharedTagRepo);
+                }
+
+                SmartTags = new Presentation.ViewModels.SmartTagsViewModel(
+                    sharedSmartTagsService,
+                    _audioService,
+                    sharedUiDispatcher,
+                    Library);
+                _ownsSmartTags = true;
+            }
+
+            SmartTags.PlaybackRequested += OnSmartTagsPlaybackRequested;
+            SmartTags.PropertyChanged += OnSmartTagsPropertyChanged;
+
             var resolvedLibraryStats = App.ServiceProvider != null
                 ? Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetService<Presentation.ViewModels.LibraryStatsViewModel>(App.ServiceProvider)
                 : null;
@@ -1870,6 +1908,8 @@ namespace AudioEffector.Presentation.ViewModels
                 {
                     _selectedTagsTargetTrack = null;
                 }
+
+                SmartTags?.SyncCurrentPlayingTrack(value);
 
                 OnPropertyChanged(nameof(HasCurrentTrack));
                 OnPropertyChanged(nameof(HasRightExtensionTarget));
@@ -3386,6 +3426,7 @@ namespace AudioEffector.Presentation.ViewModels
 
             Recent.LoadHistory();
             ListeningStats?.Refresh();
+            SmartTags?.Refresh();
             LibraryStats?.Refresh();
             if (Equalizer != null)
             {
@@ -3573,6 +3614,7 @@ namespace AudioEffector.Presentation.ViewModels
             }
 
             _selectedTagsTargetTrack = IsSameTrack(effectiveTrack, CurrentTrack) ? null : effectiveTrack;
+            SmartTags?.SetTargetTrack(effectiveTrack);
             NotifyTagsTargetProperties();
             OnPropertyChanged(nameof(HasRightExtensionTarget));
 
@@ -3600,6 +3642,7 @@ namespace AudioEffector.Presentation.ViewModels
             }
 
             _selectedTagsTargetTrack = null;
+            SmartTags?.ReturnToPlayingTrack();
             NotifyTagsTargetProperties();
         }
 
@@ -3718,6 +3761,40 @@ namespace AudioEffector.Presentation.ViewModels
             if (ListeningStats != null)
             {
                 ListeningStats.IsActiveView = IsDashboardViewVisible;
+            }
+
+            if (SmartTags != null)
+            {
+                SmartTags.IsActiveView = IsTagsViewVisible;
+            }
+        }
+
+        private void OnSmartTagsPlaybackRequested(IReadOnlyList<Track> tracks, Track? startTrack, string name, string subtitle)
+        {
+            PlaybackListName = name;
+            PlaybackListSubtitle = subtitle;
+            PlaybackListTracks = new ObservableCollection<Track>(tracks);
+            PlayerControl?.SetPlaybackList(tracks, name, subtitle, updateAudioService: false);
+        }
+
+        private void OnSmartTagsPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+        {
+            if (SmartTags == null)
+            {
+                return;
+            }
+
+            if (e.PropertyName is nameof(SmartTagsViewModel.TargetTrack)
+                or nameof(SmartTagsViewModel.IsShowingNonPlayingTrack)
+                or nameof(SmartTagsViewModel.CanReturnToPlayingTrack))
+            {
+                Track? syncedPinnedTrack = SmartTags.IsShowingNonPlayingTrack ? SmartTags.TargetTrack : null;
+                if (!ReferenceEquals(_selectedTagsTargetTrack, syncedPinnedTrack))
+                {
+                    _selectedTagsTargetTrack = syncedPinnedTrack;
+                    OnPropertyChanged(nameof(HasRightExtensionTarget));
+                    NotifyTagsTargetProperties();
+                }
             }
         }
 
@@ -3850,6 +3927,16 @@ namespace AudioEffector.Presentation.ViewModels
                         if (_ownsListeningStats)
                         {
                             ListeningStats.Dispose();
+                        }
+                    }
+                    if (SmartTags != null)
+                    {
+                        SmartTags.PlaybackRequested -= OnSmartTagsPlaybackRequested;
+                        SmartTags.PropertyChanged -= OnSmartTagsPropertyChanged;
+                        SmartTags.IsActiveView = false;
+                        if (_ownsSmartTags)
+                        {
+                            SmartTags.Dispose();
                         }
                     }
                     if (LibraryStats != null)

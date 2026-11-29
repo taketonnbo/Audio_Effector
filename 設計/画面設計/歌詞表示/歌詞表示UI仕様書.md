@@ -351,7 +351,7 @@ flowchart TD
 
 ## 7. パフォーマンス最適化要件
 
-[パフォーマンス最適化詳細設計書](../../詳細設計/パフォーマンス最適化.md) に基づき、以下の最適化要件を必須とする。
+[共通パフォーマンス設計方針](../../詳細設計/速度改善/00_共通パフォーマンス設計方針.md) に基づき、以下の最適化要件を必須とする。
 
 1. **コレクション表示の UI 仮想化（親 `ScrollViewer` の禁止）**:
    - 長大な歌詞（数千文字・数百行のコーラスや訳詞付き歌詞等）でも軽快にスクロール・自動追従できるよう、歌詞リストには親 `ScrollViewer` の内包を禁止し、`ListBox` へ以下の 4 属性を必ず指定する：
@@ -381,7 +381,7 @@ flowchart TD
 - [右側タブ開閉機能UI仕様書](../右側タブ開閉機能/右側タブ開閉機能UI仕様書.md)
 - [ミニプレイヤーUI仕様書](../ミニプレイヤー/ミニプレイヤーUI仕様書.md)
 - [デザイントークン仕様書](../../デザインシステム/01_デザイントークン仕様書.md)・[共通コントロールスタイル仕様書](../../デザインシステム/02_共通コントロールスタイル仕様書.md)
-- [パフォーマンス最適化詳細設計書](../../詳細設計/パフォーマンス最適化.md)
+- [共通パフォーマンス設計方針](../../詳細設計/速度改善/00_共通パフォーマンス設計方針.md)
 - [ユースケース: 01_楽曲再生・再生制御](../../ユースケース/01_楽曲再生・再生制御.md)
 - [主要オブジェクト一覧](../../主要オブジェクト/index.md)・[01_楽曲_Track](../../主要オブジェクト/01_楽曲_Track.md)
 - [LyricsView.xaml](../../../AudioEffector/Presentation/Views/LyricsView.xaml)・[LyricsViewModel.cs](../../../AudioEffector/Presentation/ViewModels/LyricsViewModel.cs)・[MainWindow.xaml](../../../AudioEffector/Presentation/Views/MainWindow.xaml)・[MiniPlayerWindow.xaml](../../../AudioEffector/Presentation/Views/MiniPlayerWindow.xaml)

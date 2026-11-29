@@ -72,7 +72,7 @@
 
 外側ScrollViewer内のItemsControlとWrapPanel、収録曲ItemsControlはUI仮想化を行わない。読込中と一覧の表示条件は `IsLoading` に従う。大規模コレクションの共通仮想化条件と異なる構成として記録する。
 
-共通要件は[パフォーマンス最適化](../../詳細設計/パフォーマンス最適化.md)に従う。多数の項目の標準指定は `IsVirtualizing=True / VirtualizationMode=Recycling / ScrollUnit=Pixel / CanContentScroll=True`。上記の個別構成と区別して適用範囲を判断する。
+共通要件は[共通パフォーマンス設計方針](../../詳細設計/速度改善/00_共通パフォーマンス設計方針.md)に従う。多数の項目の標準指定は `IsVirtualizing=True / VirtualizationMode=Recycling / ScrollUnit=Pixel / CanContentScroll=True`。上記の個別構成と区別して適用範囲を判断する。
 
 ## 8. 関連Issue・仕様書
 

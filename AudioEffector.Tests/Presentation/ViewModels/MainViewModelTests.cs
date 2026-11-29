@@ -302,6 +302,30 @@ public sealed class MainViewModelTests
     }
 
     /// <summary>
+    /// SmartTagsView 内の ReturnToPlayingTrackCommand を直接実行した場合でも、MainViewModel 側の TagsTargetTrack 状態が同期されることを検証します。
+    /// </summary>
+    [Fact]
+    public void SmartTagsReturnToPlayingTrackCommand_直接実行時_MainViewModelのタグ対象状態も同期解除されること()
+    {
+        // Arrange
+        using var scope = new ServiceProviderScope();
+        using var sut = new MainViewModel();
+        var playingTrack = new Track { FilePath = @"C:\Music\Playing.flac", Title = "Playing", Artist = "Artist A" };
+        var selectedTrack = new Track { FilePath = @"C:\Music\Selected.flac", Title = "Selected", Artist = "Artist B" };
+        sut.CurrentTrack = playingTrack;
+        sut.OpenTrackTagsCommand.Execute(selectedTrack);
+        Assert.True(sut.IsTagsShowingNonPlayingTrack);
+
+        // Act: SmartTagsView 内のボタンと同様に SmartTags.ReturnToPlayingTrackCommand を直接実行
+        sut.SmartTags!.ReturnToPlayingTrackCommand.Execute(null);
+
+        // Assert
+        Assert.Same(playingTrack, sut.TagsTargetTrack);
+        Assert.False(sut.IsTagsShowingNonPlayingTrack);
+        Assert.False(sut.CanReturnTagsToPlayingTrack);
+    }
+
+    /// <summary>
     /// 右側タブ閉鎖時は選択タブを保持したまま Lyrics.IsActiveView / ListeningStats.IsActiveView が false になり、再展開時に復帰することを検証します。
     /// </summary>
     [Fact]

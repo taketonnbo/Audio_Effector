@@ -144,7 +144,9 @@ objects.txt
 1. `git status` で意図しないファイルが含まれていないか確認する
 2. `git diff` で変更内容を確認する
 3. ビルドが通ることを確認する
-4. コミットメッセージがフォーマットに沿っているか確認する
+4. コミットメッセージがフォーマットに沿っているか確認する（自動チェッカー `tools/check_commit_messages.py` の利用を推奨）
+   - 単体メッセージ事前検証: `python tools/check_commit_messages.py --message "<コミットメッセージ>"`
+   - Push / PR 作成前のブランチ全体検証: `python tools/check_commit_messages.py --base origin/<BaseBranch>`（`tools/verify_loop.ps1 -Full` の Gate 7 でも自動検証）
 
 ---
 

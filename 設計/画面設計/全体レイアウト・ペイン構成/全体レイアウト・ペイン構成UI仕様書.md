@@ -60,7 +60,7 @@
 | :--- | :--- |
 | ワークスペース | `CurrentViewType`（初期値: `ViewType.Albums`）の12値を `ContentControl.ContentTemplate` の `DataTrigger` で切り替える。背面にはタブ背景レイヤー（`TabBackgroundLayer`、`IsHitTestVisible="False"`、`Stretch="UniformToFill"`、テーマ連動 `WindowBackgroundBrush` 半透明オーバーレイ `Opacity="0.65"`、Issue #130）を配置し、個別設定→親タブ設定（`AlbumDetail`→`Albums`, `PlaylistTracks`→`Playlists`）→全体共通設定の優先順で解決したカスタム画像または再生中アルバムアートを表示する |
 | 上部プレイヤー | 通常高 `60px`。右パネルの開状態（`IsRightPanelOpen = True`）に連動して高 `0px` へ格納 |
-| 右側情報パネル | `IsRightPanelOpen`（初期 `false`）で開閉、`IsAlbumViewMaximized`（初期 `true`）で最大化/コンパクトを切替。右上ボタンは拡大／縮小ボタン（`ToggleAlbumViewSizeModeCommand`）の 1 つに統一し（楽曲未再生時は拡張領域を開けないガード付き）、コンパクト時の下部拡張領域（`Grid.Row="1"`）上部に 3 タブバー（`歌詞` / `ダッシュボード` / `タグ`）を配置して現在再生中・選択中の楽曲および所属アルバムに紐づく `LyricsView`・`LrcGeneratorView`・`ListeningStatsView`（対象曲統計＋アルバム内 TOP 5）・タグパネルを排他表示 |
+| 右側情報パネル | `IsRightPanelOpen`（初期 `false`）で開閉、`IsAlbumViewMaximized`（初期 `true`）で最大化/コンパクトを切替。右上ボタンは拡大／縮小ボタン（`ToggleAlbumViewSizeModeCommand`）の 1 つに統一し（楽曲未再生時は拡張領域を開けないガード付き）、コンパクト時の下部拡張領域（`Grid.Row="1"`）上部に 3 タブバー（`歌詞` / `ダッシュボード` / `タグ`）を配置して現在再生中・選択中の楽曲および所属アルバムに紐づく `LyricsView`・`LrcGeneratorView`・`ListeningStatsView`（対象曲統計＋アルバム内 TOP 5）・`SmartTagsView`（対象曲タグ編集＋タグクラウド＆スマートミックス生成）を排他表示 |
 | 読込中オーバーレイ | `IsMainLoadingOverlayVisible = True`（`IsLoading = True` かつ `CurrentViewType != ViewType.Folders`）でワークスペース上に半透明オーバーレイと `"LOADING..."` テキストを表示（フォルダタブ表示中はフォルダタブ内の専用プログレスインジケーターへ表示を委譲） |
 | 下部スペクトラム | 高 `22px` の開閉バーと高 `0 / 140px` の64バンド描画領域（`ViewType.DeviceSync` 遷移時は自動で `IsSpectrumVisible = false` に格納） |
 
@@ -75,7 +75,7 @@
 
 `ContentTemplate` の切替で中央ビューを交換する。`TabBackgroundLayer` は背景種別が `Default` または有効画像が `null` のとき `Visibility="Collapsed"` として描画負荷をゼロに抑え、`BlurEffect` は `HasTabBackgroundBlur = True`（`BlurRadius > 0`）時のみ背景画像単体へ適用しリスト要素側には一切適用しない（カスタム画像は `BitmapCacheOption.OnLoad` + `DecodePixelWidth=1280` + `Freeze()` + キャッシュで読み込み）。`IsLoading` のオーバーレイはBoolToVisでCollapsed。右列の開閉は幅の変更であり、列全体をCollapsedにする指定はない。キューパネル本体はコードビハインドで閉動作完了後にCollapsedとなる。動的描画と大規模リストの個別条件は各仕様書に記載する。
 
-共通要件は[パフォーマンス最適化](../../詳細設計/パフォーマンス最適化.md)に従う。多数の項目の標準指定は `IsVirtualizing=True / VirtualizationMode=Recycling / ScrollUnit=Pixel / CanContentScroll=True`。上記の個別構成と区別して適用範囲を判断する。
+共通要件は[共通パフォーマンス設計方針](../../詳細設計/速度改善/00_共通パフォーマンス設計方針.md)に従う。多数の項目の標準指定は `IsVirtualizing=True / VirtualizationMode=Recycling / ScrollUnit=Pixel / CanContentScroll=True`。上記の個別構成と区別して適用範囲を判断する。
 
 ## 8. 関連Issue・仕様書
 

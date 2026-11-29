@@ -35,11 +35,12 @@ description: Issueの内容を読み取り、実装・適切な粒度での分�
        3. `feat: ✨ #<Issue番号> DI登録およびMainViewModel/MainWindowへ連携する`（`DependencyInjection.cs`, `MainViewModel.cs`, `MainWindow.xaml`）
        4. `test: ✅ #<Issue番号> 〇〇の単体テストを追加する`（`AudioEffector.Tests/**`）
        5. `docs: 📝 #<Issue番号> 関連仕様書を更新する`（`設計/**`）
+   - コミット完了後・Push 前に **`python tools/check_commit_messages.py --base "<BaseBranch>" --prefer-origin-base`** を実行し、先頭大文字 Type や英語 Subject 等の規約違反が 0 件であることを機械確認してください。
    - コミット完了後、`git log <BaseBranch>..HEAD --stat`（ワークツリー時は `origin/<BaseBranch>..HEAD`）を実行し、1 コミットに異なる種類の変更や過大な行数（目安: 500 行超）が偏っていないか確認してください。
 
 5. **PR（Pull Request）の作成前セルフレビュー（内部レビュー）**:
    - **Wiki チェックリストによる内部レビュー**: GitHub Wiki の `PRレビュー・セルフレビューチェックリスト`（および `review-pr` スキルのセルフレビュー観点）に基づき、PR 作成前に以下を必ず検証します：
-     - **パフォーマンス設計書の確認**: `設計/詳細設計/パフォーマンス最適化.md` の共通方針（UI スロットリング・デバウンス、`CollectionChanged` 連続発火による $O(N^2)$ 防止、親 `ScrollViewer` 禁止＋UI 仮想化 4 属性、非表示パネルの `Visibility="Collapsed"`、高負荷エフェクト禁止、画像 `Freeze()`）に違反していないか。
+     - **パフォーマンス設計書の確認**: `設計/詳細設計/速度改善/00_共通パフォーマンス設計方針.md`（および関連する `設計/詳細設計/速度改善/` 配下の路線別設計書）の共通 10 原則（UI スロットリング・デバウンス、`CollectionChanged` 連続発火・重複集計による $O(N^2)$ / $O(A \times T)$ 防止、キャッシュ優先＆差分更新、非同期並列度制御・遅延初期化、親 `ScrollViewer` 禁止＋UI 仮想化 4 属性、非表示パネルの `Visibility="Collapsed"`、高負荷エフェクト禁止、画像 `Freeze()`、リアルタイムオーディオスレッドのゼロアロケーション・ノンブロッキング規約）に違反していないか。
      - **XAML バインディング検証**: XAML を変更した場合は `python tools/check_equivalence.py --indexer` を実行し、新規警告がないか。
      - **仕様書同期チェック（必須）**: `python tools/check_spec_sync.py --base <BaseBranch>` を実行し、未更新の主要仕様書（Primary）が残っていないか（更新不要と判断した場合はその妥当な理由を説明できるか）。
      - **テーマ・実データ結合**: ダーク／ライト両テーマでの視認性、表示・検索対象プロパティが実スキャン経路で設定されているか、イベントとサービスの二重呼び出しがないか。
