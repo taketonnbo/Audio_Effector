@@ -9,7 +9,7 @@ namespace AudioEffector.Domain.ValueObjects;
 /// </summary>
 public readonly record struct AudioPath : IEquatable<AudioPath>
 {
-    private static readonly string[] SUPPORTED_EXTENSIONS = [".mp3", ".flac", ".wav", ".m4a", ".aac", ".wma", ".ogg", ".alac", ".aiff"];
+    private static readonly string[] SUPPORTED_EXTENSIONS = [".mp3", ".flac", ".wav", ".m4a", ".aac", ".wma", ".ogg", ".alac", ".aiff", ".dsf", ".dff"];
 
     /// <summary>
     /// ファイルパスの文字列
