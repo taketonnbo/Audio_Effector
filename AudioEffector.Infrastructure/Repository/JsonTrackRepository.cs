@@ -214,6 +214,49 @@ public class JsonTrackRepository : ITrackRepository, IDisposable
         _isLoaded = true;
     }
 
+    private static bool AreTrackSnapshotsEquivalent(
+        Dictionary<TrackId, Track> existing,
+        Dictionary<TrackId, Track> candidate)
+    {
+        if (existing.Count != candidate.Count)
+        {
+            return false;
+        }
+
+        foreach (var (id, cand) in candidate)
+        {
+            if (!existing.TryGetValue(id, out var orig))
+            {
+                return false;
+            }
+
+            if (orig.AlbumId != cand.AlbumId
+                || !string.Equals(orig.FilePath, cand.FilePath, StringComparison.Ordinal)
+                || !string.Equals(orig.Title, cand.Title, StringComparison.Ordinal)
+                || !string.Equals(orig.Artist, cand.Artist, StringComparison.Ordinal)
+                || !string.Equals(orig.AlbumArtist, cand.AlbumArtist, StringComparison.Ordinal)
+                || !string.Equals(orig.Album, cand.Album, StringComparison.Ordinal)
+                || orig.Duration.Ticks != cand.Duration.Ticks
+                || orig.Year != cand.Year
+                || orig.TrackNumber != cand.TrackNumber
+                || orig.Bitrate != cand.Bitrate
+                || orig.SampleRate != cand.SampleRate
+                || orig.BitsPerSample != cand.BitsPerSample
+                || !string.Equals(orig.Format, cand.Format, StringComparison.Ordinal)
+                || !string.Equals(orig.Genre, cand.Genre, StringComparison.Ordinal)
+                || orig.IsFavorite != cand.IsFavorite
+                || orig.IsLossless != cand.IsLossless
+                || orig.IsHiRes != cand.IsHiRes
+                || orig.FileLastWriteTimeUtc?.Ticks != cand.FileLastWriteTimeUtc?.Ticks
+                || orig.FileSizeBytes != cand.FileSizeBytes)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     /// <summary>
     /// 指定されたIDのトラックを取得します
     /// </summary>
@@ -420,6 +463,14 @@ public class JsonTrackRepository : ITrackRepository, IDisposable
                 candidateTracks[track.Id] = track;
             }
 
+            FileMetadataSnapshot currentMetadata = _fileLockHelper.GetFileMetadata(filePath);
+            if (currentMetadata.Exists
+                && IsCacheFresh(filePath, currentMetadata)
+                && AreTrackSnapshotsEquivalent(_tracks, candidateTracks))
+            {
+                return;
+            }
+
             await SaveCandidateTracksCoreAsync(filePath, candidateTracks, cancellationToken).ConfigureAwait(false);
         }
         finally
@@ -505,6 +556,8 @@ public class JsonTrackRepository : ITrackRepository, IDisposable
         public bool IsFavorite { get; set; }
         public bool IsLossless { get; set; }
         public bool IsHiRes { get; set; }
+        public long? FileLastWriteTimeUtcTicks { get; set; }
+        public long? FileSizeBytes { get; set; }
 
         public static TrackDto FromEntity(Track track) => new()
         {
@@ -525,7 +578,9 @@ public class JsonTrackRepository : ITrackRepository, IDisposable
             Genre = track.Genre,
             IsFavorite = track.IsFavorite,
             IsLossless = track.IsLossless,
-            IsHiRes = track.IsHiRes
+            IsHiRes = track.IsHiRes,
+            FileLastWriteTimeUtcTicks = track.FileLastWriteTimeUtc?.ToUniversalTime().Ticks,
+            FileSizeBytes = track.FileSizeBytes
         };
 
         public Track ToEntity(AlbumId? parsedAlbumId = null) => new(
@@ -546,7 +601,11 @@ public class JsonTrackRepository : ITrackRepository, IDisposable
             isLossless: IsLossless,
             isHiRes: IsHiRes,
             albumId: parsedAlbumId ?? TryParseAlbumId(AlbumId),
-            albumArtist: AlbumArtist ?? string.Empty);
+            albumArtist: AlbumArtist ?? string.Empty,
+            fileLastWriteTimeUtc: FileLastWriteTimeUtcTicks.HasValue
+                ? new DateTime(FileLastWriteTimeUtcTicks.Value, DateTimeKind.Utc)
+                : null,
+            fileSizeBytes: FileSizeBytes);
 
         public static AlbumId? TryParseAlbumId(string? value)
         {
