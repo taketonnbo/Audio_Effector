@@ -29,8 +29,8 @@ namespace AudioEffector.Presentation.ViewModels
     public class MainViewModel : ViewModelBase, IDisposable, IShortcutCommandTarget
     {
         private static readonly Logger Logger = LogManager.GetCurrentClassLogger();
-        private static readonly string[] SupportedAudioExtensions = [".mp3", ".wav", ".aiff", ".wma", ".m4a", ".mp4", ".flac", ".aac", ".ogg", ".opus", ".alac"];
-        private static readonly string[] LosslessAudioExtensions = [".flac", ".wav", ".aiff", ".alac"];
+        private static readonly string[] SupportedAudioExtensions = [".mp3", ".wav", ".aiff", ".wma", ".m4a", ".mp4", ".flac", ".aac", ".ogg", ".opus", ".alac", ".dsf", ".dff"];
+        private static readonly string[] LosslessAudioExtensions = [".flac", ".wav", ".aiff", ".alac", ".dsf", ".dff"];
         private readonly IAudioService _audioService;
         private readonly AudioService? _fallbackAudioService;
         private readonly LibraryApplicationService? _libraryService;
@@ -2824,6 +2824,11 @@ namespace AudioEffector.Presentation.ViewModels
 
         private static byte[]? ReadEmbeddedArtworkBytes(string filePath)
         {
+            if (Infrastructure.Audio.DsdFormatParser.IsDsdExtension(filePath))
+            {
+                return Infrastructure.Library.TagLibMetadataExtractor.TryExtractDsdAlbumArtBytes(filePath);
+            }
+
             using var tfile = TagLib.File.Create(filePath);
             if (tfile.Tag.Pictures.Length > 0)
             {
@@ -3621,6 +3626,20 @@ namespace AudioEffector.Presentation.ViewModels
 
             try
             {
+                if (Infrastructure.Audio.DsdFormatParser.IsDsdExtension(filePath))
+                {
+                    Track? dsdTrack = Infrastructure.Library.TagLibMetadataExtractor.TryExtractDsdMetadata(filePath);
+                    if (dsdTrack != null)
+                    {
+                        if (resolveFavoriteState)
+                        {
+                            dsdTrack.IsFavorite = Library?.IsTrackFavorite(dsdTrack) ?? false;
+                        }
+
+                        return dsdTrack;
+                    }
+                }
+
                 using var tagFile = TagLib.File.Create(filePath);
                 var (title, artist, album, genre) = Infrastructure.Library.TagLibMetadataExtractor.ExtractDisplayTags(tagFile.Tag, filePath);
                 var track = new Track

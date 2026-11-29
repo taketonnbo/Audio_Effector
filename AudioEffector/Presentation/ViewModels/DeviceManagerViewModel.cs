@@ -270,7 +270,7 @@ public class DeviceManagerViewModel : ViewModelBase, IDisposable
         InitialLoadTask = LoadAlbumsAsync();
     }
 
-    private static readonly string[] AudioExtensions = { ".mp3", ".wav", ".aiff", ".wma", ".m4a", ".mp4", ".flac", ".aac", ".ogg", ".opus", ".alac" };
+    private static readonly string[] AudioExtensions = { ".mp3", ".wav", ".aiff", ".wma", ".m4a", ".mp4", ".flac", ".aac", ".ogg", ".opus", ".alac", ".dsf", ".dff" };
 
     /// <summary>
     /// 接続デバイスからアルバムおよび収録トラックを読み込み、楽曲順へ整列して一覧を更新します
