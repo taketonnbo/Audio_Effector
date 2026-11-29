@@ -423,7 +423,6 @@ public class MtpDataTransferAdapter : IDataTransferRepository
 
     private static bool IsAudioFile(string path)
     {
-        string ext = Path.GetExtension(path).ToLowerInvariant();
-        return ext is ".mp3" or ".flac" or ".wav" or ".m4a" or ".aac" or ".wma" or ".ogg" or ".alac" or ".aiff" or ".dsf" or ".dff";
+        return AudioEffector.Domain.ValueObjects.AudioPath.IsSupportedAudioExtension(path);
     }
 }
