@@ -106,6 +106,7 @@
   VirtualizingPanel.ScrollUnit="Pixel"
   ScrollViewer.CanContentScroll="True"
   ```
+- 非表示時（`IsActiveView == false`）は起動時の初期構築およびライブラリ変更時の即時再構築をスキップして `_isDirty` のみ立て、画面表示遷移時に `BulkObservableCollection<T>.ReplaceAll` で最新状態へ一括反映する（#510）。
 - `LibraryViewModel.Tracks.CollectionChanged` の連続発火時は `DispatcherPriority.Background` で1回の再構築へコアレッシングし、$O(N^2)$ のUIフリーズを防止する。
 - 検索キーワード入力時は `DispatcherTimer`（200ms）によるデバウンスを適用する。
 - 各行に `DropShadowEffect` や `BlurEffect` 等の高負荷エフェクトを使用しない。
