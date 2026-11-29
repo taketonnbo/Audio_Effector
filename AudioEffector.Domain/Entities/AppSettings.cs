@@ -179,9 +179,47 @@ public class AppSettings
     public bool ConvertFlacToMp3 { get; set; }
 
     /// <summary>
+    /// LRC 自動生成のデフォルトオフセット設定の下限値（秒）
+    /// </summary>
+    public const double MinLrcDefaultOffsetSeconds = -10.0;
+
+    /// <summary>
+    /// LRC 自動生成のデフォルトオフセット設定の上限値（秒）
+    /// </summary>
+    public const double MaxLrcDefaultOffsetSeconds = 10.0;
+
+    private double _lrcDefaultOffsetSeconds;
+
+    /// <summary>
     /// LRC 自動生成機能の著作権・利用ガイドラインを確認・承諾済みかどうか
     /// </summary>
     public bool HasAcceptedLrcCopyrightGuideline { get; set; }
+
+    /// <summary>
+    /// LRC 自動生成（歌詞作成）完了時に初期適用する全体オフセットのデフォルト値（秒、有効範囲: -10.0〜+10.0）
+    /// </summary>
+    public double LrcDefaultOffsetSeconds
+    {
+        get => NormalizeLrcDefaultOffsetSeconds(_lrcDefaultOffsetSeconds);
+        set => _lrcDefaultOffsetSeconds = NormalizeLrcDefaultOffsetSeconds(value);
+    }
+
+    /// <summary>
+    /// LRC デフォルトオフセット値を有効範囲（-10.0〜+10.0 秒、小数点第 2 位丸め）へ安全に正規化します
+    /// </summary>
+    /// <param name="value">正規化対象のオフセット秒数</param>
+    /// <returns>正規化済みのオフセット秒数（NaN / Infinity は 0.0）</returns>
+    public static double NormalizeLrcDefaultOffsetSeconds(double value)
+    {
+        if (double.IsNaN(value) || double.IsInfinity(value))
+        {
+            return 0.0;
+        }
+
+        double clamped = Math.Clamp(value, MinLrcDefaultOffsetSeconds, MaxLrcDefaultOffsetSeconds);
+        double rounded = Math.Round(clamped, 2, MidpointRounding.AwayFromZero);
+        return rounded == 0.0 ? 0.0 : rounded;
+    }
 
     /// <summary>
     /// 機器転送時に自動生成以外（手動作成・外部取得等）の .lrc 歌詞ファイルを同梱転送するかどうか
