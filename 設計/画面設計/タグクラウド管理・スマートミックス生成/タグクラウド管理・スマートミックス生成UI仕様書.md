@@ -88,6 +88,7 @@
 
 - `DarkTheme.xaml` / `LightTheme.xaml` の両テーマへ `{DynamicResource ...}` で動的追従する。
 - 軽量設計規約に準拠し、`DropShadowEffect` および `BlurEffect` は使用しない。
+- 起動時コンストラクタの同期集計を廃止（初期 `_isDirty = true`）し、初回「タグ」タブ表示時（`IsActiveView = true`）に遅延集計する（#510）。
 
 ---
 

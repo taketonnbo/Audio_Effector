@@ -99,7 +99,7 @@
 - ランキングは最大 10 件、推移グラフは最大 31 点、傾向グラフは最大 24 点の固定少数バケットであるため、軽量 `ItemsControl` とフラット `Border` 描画によりレイアウト計算負荷を最小化する。
 - `DropShadowEffect` および `BlurEffect` は一切使用しない。
 - アルバムアートサムネイルは `AlbumArtLoader.SourcePath`（LRU キャッシュ＋非同期デコード）で読み込む。
-- 画面非表示時（`LibraryStatsViewModel.IsActiveView == false`）は統計更新イベントおよびライブラリ同期イベントを受けてもダーティフラグのみ立てて再集計を遅延し、ビュー復帰時に 1 回のみ最新化する。また連続更新は `Interlocked.Exchange` により 1 フレームへコアレッシングする。
+- 起動時コンストラクタの同期集計を廃止（初期 `_isDirty = true`、#510）し、画面非表示時（`LibraryStatsViewModel.IsActiveView == false`）は統計更新イベントおよびライブラリ同期イベントを受けてもダーティフラグのみ立てて再集計を遅延し、初回表示・ビュー復帰時に 1 回のみ最新化する。また連続更新は `Interlocked.Exchange` により 1 フレームへコアレッシングする。
 - エンプティ状態とダッシュボード本体は `Visibility="Collapsed"` で排他制御する。
 
 ## 8. 関連Issue・仕様書
