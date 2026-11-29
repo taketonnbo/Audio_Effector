@@ -943,7 +943,9 @@
                     </ListBox.ItemContainerStyle>
                     <ListBox.ItemsPanel>
                         <ItemsPanelTemplate>
-                            <controls:VirtualizingWrapPanel ItemWidth="170" ItemHeight="180" CenterItems="True"/>
+                            <controls:VirtualizingWrapPanel ItemWidth="{Binding DataContext.AlbumGridItemWidth, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                            ItemHeight="{Binding DataContext.AlbumGridItemHeight, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                            CenterItems="True"/>
                         </ItemsPanelTemplate>
                     </ListBox.ItemsPanel>
                     <ListBox.ItemTemplate>
