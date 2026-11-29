@@ -90,7 +90,7 @@
 
 ## 7. パフォーマンス最適化要件
 
-リスト側は `ListBox`（`VirtualizingStackPanel.IsVirtualizing=True`、`VirtualizationMode=Recycling`、`ScrollUnit=Pixel`、`ScrollViewer.CanContentScroll=True`）、グリッド側は `ListBox` + 自前 `VirtualizingWrapPanel`（`VirtualizingPanel.IsVirtualizing=True`、`VirtualizationMode=Recycling`、`ScrollUnit=Pixel`、`ScrollViewer.CanContentScroll=True`、`ItemWidth=170`、`ItemHeight=180`）を指定し、可視領域および上下バッファ行のみコンテナを生成・再利用する（詳細: [02_WPF仮想化・レンダリング軽量化.md](../../詳細設計/速度改善/02_WPF仮想化・レンダリング軽量化.md)）。非選択表示は `BoolToVis` で `Collapsed`。グリッドカードの収録曲リストは `IsTracksExpanded == True` の展開時にのみテンプレート（`AlbumSocketTracksTemplate`）から遅延生成し、Play Overlay は非ホバー時 `Visibility="Collapsed"` とする。また、`DropShadowEffect` 等の高負荷エフェクトはグリッド・リスト双方で廃止し、GPU 描画可能な枠線・多層 `Path` 表現のみを使用する。
+リスト側は `ListBox`（`VirtualizingStackPanel.IsVirtualizing=True`、`VirtualizationMode=Recycling`、`ScrollUnit=Pixel`、`ScrollViewer.CanContentScroll=True`）、グリッド側は `ListBox` + 自前 `VirtualizingWrapPanel`（`VirtualizingPanel.IsVirtualizing=True`、`VirtualizationMode=Recycling`、`ScrollUnit=Pixel`、`ScrollViewer.CanContentScroll=True`、`ItemWidth=170`、`ItemHeight=180`）を指定し、可視領域および上下バッファ行のみコンテナを生成・再利用する（詳細: [02_WPF仮想化・レンダリング軽量化.md](../../詳細設計/速度改善/02_WPF仮想化・レンダリング軽量化.md)）。非選択表示は `BoolToVis` で `Collapsed`。グリッドカードの収録曲リストは `IsTracksExpanded == True` の展開時にのみテンプレート（`AlbumSocketTracksTemplate`）から遅延生成し、Play Overlay は非ホバー時 `Visibility="Collapsed"` とする。また、グリッドカードの `SocketTray` および Play Overlay に常時付与されていた `DropShadowEffect` を廃止し GPU 描画可能な枠線・多層 `Path` 表現へ置換している（リスト表示の展開楽曲行内にも高負荷エフェクトは使用しない。なおリスト側 Play Overlay およびホバー時限定ボタンのエフェクトは既存維持）。
 
 共通要件は[共通パフォーマンス設計方針](../../詳細設計/速度改善/00_共通パフォーマンス設計方針.md)に従う。多数の項目の標準指定は `IsVirtualizing=True / VirtualizationMode=Recycling / ScrollUnit=Pixel / CanContentScroll=True`。上記の個別構成と区別して適用範囲を判断する。
 
