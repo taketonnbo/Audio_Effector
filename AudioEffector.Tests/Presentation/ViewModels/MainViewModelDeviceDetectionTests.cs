@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Specialized;
 using System.Diagnostics;
 using System.IO;
 using System.Threading;
@@ -151,7 +152,7 @@ public sealed class MainViewModelDeviceDetectionTests
         using var scope = new IsolatedMainViewModelScope();
         using var sut = new MainViewModel
         {
-            DeviceChangeDebounceDelayMs = 80
+            DeviceChangeDebounceDelayMs = 180
         };
 
         int probeCount = 0;
@@ -170,7 +171,7 @@ public sealed class MainViewModelDeviceDetectionTests
 
         bool observed = await WaitUntilAsync(() => Volatile.Read(ref probeCount) >= 1 && sut.IsDeviceConnected, timeoutMs: 3000);
         // 安定化のため少し待って追加発火がないことを確認
-        await Task.Delay(150);
+        await Task.Delay(220);
 
         // Assert
         Assert.True(observed);
@@ -335,6 +336,87 @@ public sealed class MainViewModelDeviceDetectionTests
         // Assert
         Assert.False(sut.IsDeviceSyncFallbackTimerRunning);
         Assert.Equal(0, Volatile.Read(ref probeCount));
+    }
+
+    /// <summary>
+    /// 機器転送画面表示中にデバイス構成スナップショットが変化しないフォールバックチェックが走っても、RefreshDrivesによる選択中機器・開いているフォルダのリセットが発生しないことを検証します。
+    /// </summary>
+    [Fact]
+    public async Task CheckConnectedDevicesAsync_機器転送画面表示中にデバイス構成が不変の場合_RefreshDrivesによる選択リセットが走らないこと()
+    {
+        // Arrange
+        using var scope = new IsolatedMainViewModelScope();
+        using var sut = new MainViewModel();
+
+        string currentSignature = @"fs:E:\";
+        sut.DeviceConnectionProbeOverride = () => true;
+        sut.DeviceSignatureProbeOverride = () => currentSignature;
+
+        await sut.CheckConnectedDevicesAsync();
+        sut.CurrentViewType = ViewType.DeviceSync;
+
+        var selectedDevice = new MainViewModel.DeviceViewModel
+        {
+            Name = "MockUSB",
+            DeviceKey = @"fs:E:\",
+            Type = MainViewModel.DeviceType.FileSystem
+        };
+        sut.DeviceBrowser.RemovableDrives.Add(selectedDevice);
+        sut.DeviceBrowser.SelectedDevice = selectedDevice;
+        await sut.DeviceBrowser.CheckDeviceAlbumsAsync();
+        sut.DeviceBrowser.CurrentDevicePath = @"E:\Music\Rock";
+
+        int resetCount = 0;
+        sut.DeviceBrowser.RemovableDrives.CollectionChanged += (_, e) =>
+        {
+            if (e.Action == NotifyCollectionChangedAction.Reset)
+            {
+                Interlocked.Increment(ref resetCount);
+            }
+        };
+
+        // Act: 構成不変のままフォールバック相当の再チェックを実行
+        await sut.CheckConnectedDevicesAsync();
+
+        // Assert
+        Assert.Equal(0, Volatile.Read(ref resetCount));
+        Assert.Same(selectedDevice, sut.DeviceBrowser.SelectedDevice);
+        Assert.Equal(@"E:\Music\Rock", sut.DeviceBrowser.CurrentDevicePath);
+    }
+
+    /// <summary>
+    /// 機器転送画面表示中、接続状態がtrueのまま2台目のデバイス追加などで構成スナップショットが変化した場合はRefreshDrivesが実行されることを検証します。
+    /// </summary>
+    [Fact]
+    public async Task CheckConnectedDevicesAsync_機器転送画面表示中に2台目のデバイスが追加された場合_RefreshDrivesが実行されること()
+    {
+        // Arrange
+        using var scope = new IsolatedMainViewModelScope();
+        using var sut = new MainViewModel();
+
+        string currentSignature = @"fs:E:\";
+        sut.DeviceConnectionProbeOverride = () => true;
+        sut.DeviceSignatureProbeOverride = () => currentSignature;
+
+        await sut.CheckConnectedDevicesAsync();
+        sut.CurrentViewType = ViewType.DeviceSync;
+
+        int resetCount = 0;
+        sut.DeviceBrowser.RemovableDrives.CollectionChanged += (_, e) =>
+        {
+            if (e.Action == NotifyCollectionChangedAction.Reset)
+            {
+                Interlocked.Increment(ref resetCount);
+            }
+        };
+
+        // Act: 1 台接続中に 2 台目が追加されたシナリオ
+        currentSignature = @"fs:E:\|fs:F:\";
+        await sut.CheckConnectedDevicesAsync();
+
+        // Assert
+        Assert.Equal(1, Volatile.Read(ref resetCount));
+        Assert.True(sut.IsDeviceConnected);
     }
 
     private static async Task<bool> WaitUntilAsync(Func<bool> condition, int timeoutMs)
