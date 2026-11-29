@@ -389,10 +389,22 @@
                                                FontWeight="SemiBold"
                                                Foreground="{DynamicResource TextForegroundBrush}"
                                                Margin="0,0,0,4"/>
-                                    <TextBlock Text="{Binding TabBackgroundPreviewPlaceholderText, Mode=OneWay}"
+                                    <TextBlock x:Name="TabBackgroundPreviewPlaceholderTextBlock"
+                                               Text="{Binding TabBackgroundPreviewPlaceholderText, Mode=OneWay}"
                                                FontSize="12"
                                                Foreground="{DynamicResource SecondaryTextForegroundBrush}"
-                                               TextWrapping="Wrap"/>
+                                               TextWrapping="Wrap">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="Visibility" Value="Visible"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding HasTabBackgroundPreviewImage}" Value="True">
+                                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
                                 </StackPanel>
                             </Grid>
                         </Border>

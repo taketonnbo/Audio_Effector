@@ -1013,6 +1013,7 @@ public class SettingsViewModel : ViewModelBase
                 OnPropertyChanged();
                 OnPropertyChanged(nameof(HasTabBackgroundPreviewImage));
                 OnPropertyChanged(nameof(HasTabBackgroundPreviewBlur));
+                OnPropertyChanged(nameof(TabBackgroundPreviewPlaceholderText));
             }
         }
     }
@@ -1029,12 +1030,17 @@ public class SettingsViewModel : ViewModelBase
         HasTabBackgroundPreviewImage && SelectedTabBackgroundBlurRadius > 0.01;
 
     /// <summary>
-    /// プレビュー画像がない場合に表示する案内テキストを取得します
+    /// プレビュー画像がない場合に表示する案内テキストを取得します（有効な画像表示中は空文字）
     /// </summary>
     public string TabBackgroundPreviewPlaceholderText
     {
         get
         {
+            if (_tabBackgroundPreviewImageSource != null)
+            {
+                return string.Empty;
+            }
+
             var config = GetCurrentEditableOrEffectiveTabBackground();
             return config.BackgroundType switch
             {
