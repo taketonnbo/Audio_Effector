@@ -231,6 +231,23 @@ public void IsHiRes判定_サンプリングレートとビット深度の組み
    - **参照実装**:
      - `AudioEffector.Infrastructure.Tests\DataTransfer\MtpDataTransferAdapterTests.cs`（`DownloadTrackFromDeviceAsync_保存先に既存ファイル存在時_falseを返し既存ファイルが保護されること`、`DownloadTrackFromDeviceAsync_途中キャンセル時_falseを返し不完全ファイルが削除されること`、`TransferCompanionFileAsync_正常系と不正ファイル名および不在ファイル_安全に転送または拒否されること`）
      - `AudioEffector.Tests\Presentation\ViewModels\DeviceManagerViewModelTests.cs`（`ResolveImportFileName_各種ファイル名と境界入力_適切にサニタイズまたは拒否されること`、`IsPathWithinDirectory_兄弟プレフィックスや末尾区切りを含む境界値_正しく判定されること`、`ImportTracksToPcAsync_MTP切断発生時_回復不能エラーで安全中断され不完全ファイルが残らないこと`、`ImportTracksToPcAsync_FileSystem転送元ルート不在時_回復不能エラーで安全中断されること`、`CancelImport_抑止フラグ有効時_結果通知とライブラリ再反映が抑止されActiveImportTaskで完了追跡できること`）
+7. **`ISampleProvider` 実装クラスにおける NAudio `WaveBuffer` 互換テスト（必須）**:
+   - NAudio の `SampleToWaveProvider` 等は `WaveOutEvent` / `WasapiOut` の実出力経路において、`byte[]` を `WaveBuffer` 経由で `float[]` として `ISampleProvider.Read(float[] buffer, int offset, int count)` へ渡す。通常の `new float[]` のみを渡す単体テストでは、`Array.Copy` / `Array.Clear` / `Span` 実体型依存操作による実行時 `ArrayTypeMismatchException` を検知できない。
+   - **必須指針**: `ISampleProvider` 実装クラスを新規追加または `Read` ロジックを改修する単体テストでは、通常の `new float[]` を用いるテストに加えて、**NAudio の `new WaveBuffer(new byte[sampleCount * sizeof(float)]).FloatBuffer` を渡して呼び出す互換テストを 1 ケース以上必ず含めること**（無音ゼロ埋めやオフセット書き込み経路を持つ場合はそれらもあわせて検証する）。
+   - **実装パターン**:
+     ```csharp
+     // Arrange
+     const int sampleCount = 1024;
+     var byteBacking = new byte[sampleCount * sizeof(float)];
+     var waveBuffer = new WaveBuffer(byteBacking);
+
+     // Act
+     int read = sut.Read(waveBuffer.FloatBuffer, 0, sampleCount);
+
+     // Assert
+     Assert.Equal(sampleCount, read);
+     ```
+   - **参照実装**: `AudioEffector.Infrastructure.Tests\Audio\BufferedAsyncSampleProviderTests.cs` の `Read_NAudioのWaveBuffer経由で呼び出した場合_例外なくサンプルが読み出せること`。
 
 ---
 
