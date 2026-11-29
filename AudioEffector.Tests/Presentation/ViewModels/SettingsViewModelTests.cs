@@ -1220,6 +1220,66 @@ public class SettingsViewModelTests
         _settingsServiceMock.Verify(s => s.UpdateSettings(It.IsAny<Action<AppSettings>>()), Times.Exactly(5));
     }
 
+    /// <summary>
+    /// タブ背景プレビューのぼかし半径をキャッシュ済みの値へ戻した際、
+    /// 元の画像ファイルへ再アクセスせずメモリキャッシュ済みインスタンスが即時再利用されることを検証します。
+    /// </summary>
+    [Fact]
+    public void SelectedTabBackgroundBlurRadius_キャッシュ済みぼかし半径へ戻す時_ファイル再読込を行わずキャッシュ画像が即時再利用されること()
+    {
+        // Arrange
+        string tempImagePath = Path.Combine(Path.GetTempPath(), $"ae_settings_cache_{Guid.NewGuid():N}.png");
+        File.WriteAllBytes(tempImagePath, CreateMinimalPngBytes());
+
+        try
+        {
+            var storedSettings = new AppSettings
+            {
+                DefaultTabBackground = new TabBackgroundConfig
+                {
+                    BackgroundType = TabBackgroundType.CustomImage,
+                    ImagePath = tempImagePath,
+                    Opacity = 0.5,
+                    BlurRadius = 0.0
+                }
+            };
+            var settingsServiceMock = new Mock<ISettingsService>();
+            settingsServiceMock.Setup(s => s.LoadSettings()).Returns(() => storedSettings);
+            settingsServiceMock
+                .Setup(s => s.UpdateSettings(It.IsAny<Action<AppSettings>>()))
+                .Callback<Action<AppSettings>>(update => update(storedSettings));
+
+            var sut = new SettingsViewModel(settingsServiceMock.Object, _audioServiceMock.Object);
+            var cachedZero = sut.TabBackgroundPreviewImageSource;
+            Assert.NotNull(cachedZero);
+
+            sut.SelectedTabBackgroundBlurRadius = 20.0;
+            var cachedTwenty = sut.TabBackgroundPreviewImageSource;
+            Assert.NotNull(cachedTwenty);
+            Assert.NotSame(cachedZero, cachedTwenty);
+
+            // 元ファイルを削除した状態でキャッシュ済みの値へ戻す（再読込が走れば null になる）
+            File.Delete(tempImagePath);
+
+            // Act
+            sut.SelectedTabBackgroundBlurRadius = 0.0;
+            var reusedZero = sut.TabBackgroundPreviewImageSource;
+            sut.SelectedTabBackgroundBlurRadius = 20.0;
+            var reusedTwenty = sut.TabBackgroundPreviewImageSource;
+
+            // Assert
+            Assert.Same(cachedZero, reusedZero);
+            Assert.Same(cachedTwenty, reusedTwenty);
+        }
+        finally
+        {
+            if (File.Exists(tempImagePath))
+            {
+                File.Delete(tempImagePath);
+            }
+        }
+    }
+
     private static byte[] CreateMinimalPngBytes()
     {
         return Convert.FromBase64String(

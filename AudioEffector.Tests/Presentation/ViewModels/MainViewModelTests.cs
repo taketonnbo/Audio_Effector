@@ -1441,6 +1441,35 @@ public sealed class MainViewModelTests
     }
 
     /// <summary>
+    /// RunOnUiThreadAsync にシャットダウン済みの Dispatcher が渡された場合、
+    /// ワーカースレッド等からアクションを実行せず安全にスキップすることを検証します。
+    /// </summary>
+    [Fact]
+    public async Task RunOnUiThreadAsync_シャットダウン済みDispatcher指定時_アクションを実行せず安全にスキップすること()
+    {
+        // Arrange
+        System.Windows.Threading.Dispatcher? shutdownDispatcher = null;
+        var staThread = new Thread(() =>
+        {
+            shutdownDispatcher = System.Windows.Threading.Dispatcher.CurrentDispatcher;
+            shutdownDispatcher.InvokeShutdown();
+        });
+        staThread.SetApartmentState(ApartmentState.STA);
+        staThread.Start();
+        staThread.Join();
+
+        Assert.NotNull(shutdownDispatcher);
+        Assert.True(shutdownDispatcher!.HasShutdownFinished);
+        bool executed = false;
+
+        // Act
+        await MainViewModel.RunOnUiThreadAsync(() => executed = true, shutdownDispatcher);
+
+        // Assert
+        Assert.False(executed);
+    }
+
+    /// <summary>
     /// MainViewModel 起動直後は非表示サブ ViewModel の IsActiveView および Playlist 初回ロードが未実行であり、
     /// CurrentViewType 切替に連動して各画面の IsActiveView と Playlist 遅延読み込みが動作することを検証します。
     /// </summary>
