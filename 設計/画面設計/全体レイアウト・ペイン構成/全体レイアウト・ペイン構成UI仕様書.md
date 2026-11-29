@@ -58,7 +58,7 @@
 
 | 領域 | 表示条件・構成 |
 | :--- | :--- |
-| ワークスペース | `CurrentViewType`（初期値: `ViewType.Albums`）の12値を `ContentControl.ContentTemplate` の `DataTrigger` で切り替える |
+| ワークスペース | `CurrentViewType`（初期値: `ViewType.Albums`）の12値を `CachedViewHost` で切り替える（初回表示時のみ遅延生成し、非アクティブ画面は破棄せず `Visibility="Collapsed"` で保持。`Favorites` と `PlaylistTracks` は同一 `PlaylistTracksView` インスタンスを共有） |
 | 上部プレイヤー | 通常高 `60px`。右パネルの開状態（`IsRightPanelOpen = True`）に連動して高 `0px` へ格納 |
 | 右側情報パネル | `IsRightPanelOpen`（初期 `false`）で開閉、`IsAlbumViewMaximized`（初期 `true`）で最大化/コンパクトを切替。右上ボタンは拡大／縮小ボタン（`ToggleAlbumViewSizeModeCommand`）の 1 つに統一し（楽曲未再生時は拡張領域を開けないガード付き）、コンパクト時の下部拡張領域（`Grid.Row="1"`）上部に 3 タブバー（`歌詞` / `ダッシュボード` / `タグ`）を配置して現在再生中・選択中の楽曲および所属アルバムに紐づく `LyricsView`・`LrcGeneratorView`・`ListeningStatsView`（対象曲統計＋アルバム内 TOP 5）・`SmartTagsView`（対象曲タグ編集＋タグクラウド＆スマートミックス生成）を排他表示 |
 | 読込中オーバーレイ | `IsMainLoadingOverlayVisible = True`（`IsLoading = True` かつ `CurrentViewType != ViewType.Folders`）でワークスペース上に半透明オーバーレイと `"LOADING..."` テキストを表示（フォルダタブ表示中はフォルダタブ内の専用プログレスインジケーターへ表示を委譲） |
@@ -73,7 +73,7 @@
 
 ## 7. パフォーマンス最適化要件
 
-`ContentTemplate` の切替で中央ビューを交換する。`IsLoading` のオーバーレイはBoolToVisでCollapsed。右列の開閉は幅の変更であり、列全体をCollapsedにする指定はない。キューパネル本体はコードビハインドで閉動作完了後にCollapsedとなる。動的描画と大規模リストの個別条件は各仕様書に記載する。
+中央ワークスペースは `CachedViewHost`（`LeftViewHost`）により、初回訪問時のみ対象 View を遅延生成してキャッシュ保持し、非アクティブタブは `Visibility="Collapsed"` としてレイアウト・描画負荷を抑止する（ウィンドウ終了時に `ClearCache()` で解放。詳細: [02_WPF仮想化・レンダリング軽量化.md](../../詳細設計/速度改善/02_WPF仮想化・レンダリング軽量化.md)）。`IsLoading` のオーバーレイは `BoolToVis` で `Collapsed`。右列の開閉は幅の変更であり、列全体を `Collapsed` にする指定はない。キューパネル本体はコードビハインドで閉動作完了後に `Collapsed` となる。動的描画と大規模リストの個別条件は各仕様書に記載する。
 
 共通要件は[共通パフォーマンス設計方針](../../詳細設計/速度改善/00_共通パフォーマンス設計方針.md)に従う。多数の項目の標準指定は `IsVirtualizing=True / VirtualizationMode=Recycling / ScrollUnit=Pixel / CanContentScroll=True`。上記の個別構成と区別して適用範囲を判断する。
 
