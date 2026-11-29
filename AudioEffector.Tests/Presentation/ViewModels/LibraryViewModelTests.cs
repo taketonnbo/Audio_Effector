@@ -1418,6 +1418,42 @@ public sealed class LibraryViewModelTests : IDisposable
     }
 
     /// <summary>
+    /// ApplyAlbumArtSize により 4 サイズすべてで AlbumGridItemWidth / AlbumGridItemHeight が
+    /// それぞれ AlbumExpanderWidth / AlbumCardHeight 以上へ連動更新され、PropertyChanged が発火することを検証します。
+    /// </summary>
+    [Theory]
+    [InlineData(AlbumArtGridSize.Small, 140, 150)]
+    [InlineData(AlbumArtGridSize.Medium, 170, 180)]
+    [InlineData(AlbumArtGridSize.Large, 210, 220)]
+    [InlineData(AlbumArtGridSize.ExtraLarge, 250, 260)]
+    public void ApplyAlbumArtSize_各サイズ指定時_グリッドセル寸法がカード寸法以上に連動しPropertyChangedが発火すること(
+        AlbumArtGridSize targetSize,
+        double expectedGridItemWidth,
+        double expectedGridItemHeight)
+    {
+        // Arrange
+        AlbumArtGridSize initialSize = targetSize == AlbumArtGridSize.Small
+            ? AlbumArtGridSize.Large
+            : AlbumArtGridSize.Small;
+        _settingsServiceMock.Setup(s => s.LoadSettings()).Returns(new AppSettings { AlbumArtSize = initialSize });
+
+        using var sut = CreateViewModel();
+        var changedProperties = new List<string?>();
+        sut.PropertyChanged += (_, e) => changedProperties.Add(e.PropertyName);
+
+        // Act
+        sut.ApplyAlbumArtSize(targetSize);
+
+        // Assert
+        Assert.Equal(expectedGridItemWidth, sut.AlbumGridItemWidth);
+        Assert.Equal(expectedGridItemHeight, sut.AlbumGridItemHeight);
+        Assert.True(sut.AlbumGridItemWidth >= sut.AlbumExpanderWidth);
+        Assert.True(sut.AlbumGridItemHeight >= sut.AlbumCardHeight);
+        Assert.Contains(nameof(LibraryViewModel.AlbumGridItemWidth), changedProperties);
+        Assert.Contains(nameof(LibraryViewModel.AlbumGridItemHeight), changedProperties);
+    }
+
+    /// <summary>
     /// ReloadAlbumArtSize 呼び出し時に設定サービスの最新値が反映され、未定義値は Medium へフォールバックすることを検証します。
     /// </summary>
     [Fact]

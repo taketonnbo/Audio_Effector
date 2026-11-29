@@ -965,4 +965,97 @@ public sealed class LibraryViewTests
             Assert.Equal(5, expandedTrackRowCount);
         });
     }
+
+    /// <summary>
+    /// グリッド表示でアルバムアートサイズを 4 サイズ（Small/Medium/Large/ExtraLarge）へ切替えた際、
+    /// VirtualizingWrapPanel の ItemWidth / ItemHeight が連動更新され、下部テキスト（アルバム名・アーティスト名）と
+    /// オーバーレイボタンが ListBoxItem の描画領域内にクリップされず収まり、バインディングエラーが 0 件であることを検証します。
+    /// </summary>
+    [Theory]
+    [InlineData(AlbumArtGridSize.Small, 140, 150)]
+    [InlineData(AlbumArtGridSize.Medium, 170, 180)]
+    [InlineData(AlbumArtGridSize.Large, 210, 220)]
+    [InlineData(AlbumArtGridSize.ExtraLarge, 250, 260)]
+    public void AlbumGridWrapPanel_アルバムアートサイズ切替時_セル寸法が追従し下部テキストとボタンがListBoxItem内に収まること(
+        AlbumArtGridSize targetSize,
+        double expectedItemWidth,
+        double expectedItemHeight)
+    {
+        RunInStaThread(() =>
+        {
+            // Arrange
+            using var vm = CreateViewModel();
+            vm.IsGridView = true;
+
+            for (int i = 0; i < 12; i++)
+            {
+                var album = new Album($"Album Title {i}", $"Artist Name {i}");
+                album.Tracks.Add(new Track
+                {
+                    Title = $"Track {i}-1",
+                    Artist = $"Artist Name {i}",
+                    Album = $"Album Title {i}",
+                    TrackNumber = 1,
+                    FilePath = string.Empty
+                });
+                vm.Albums.Add(album);
+            }
+
+            using var listener = new BindingErrorTraceListener();
+            EnsureApplicationResources();
+            var host = new Grid
+            {
+                Name = "MainWindowRoot",
+                DataContext = new MainWindowHostStub()
+            };
+            NameScope.SetNameScope(host, new NameScope());
+            host.RegisterName("MainWindowRoot", host);
+
+            var sut = new LibraryView { DataContext = vm };
+            AttachThemeResources(sut.Resources, "DarkTheme.xaml");
+            host.Children.Add(sut);
+
+            host.Measure(new Size(960, 640));
+            host.Arrange(new Rect(0, 0, 960, 640));
+            host.UpdateLayout();
+
+            // Act: 対象サイズへ切替えて再レイアウト
+            vm.ApplyAlbumArtSize(targetSize);
+            host.Measure(new Size(960, 640));
+            host.Arrange(new Rect(0, 0, 960, 640));
+            host.UpdateLayout();
+
+            var gridListBox = FindVisualChildren<ListBox>(sut).Single(lb => lb.Name == "AlbumGridListBox");
+            var wrapPanel = FindVisualChildren<AudioEffector.Presentation.Controls.VirtualizingWrapPanel>(gridListBox).Single();
+            var firstItem = FindVisualChildren<ListBoxItem>(gridListBox).First();
+            var cardGrid = FindVisualChildren<Grid>(firstItem).Single(g => g.Name == "AlbumCardGrid");
+            var marqueeTexts = FindVisualChildren<AudioEffector.Presentation.Controls.MarqueeTextBlock>(cardGrid).ToList();
+            var tracksToggle = FindVisualChildren<System.Windows.Controls.Primitives.ToggleButton>(cardGrid)
+                .Single(t => t.Name == "AlbumTracksToggleButton");
+            var infoButton = FindVisualChildren<Button>(cardGrid).Single(b => b.Name == "AlbumInfoButton");
+
+            // Assert
+            Assert.False(listener.HasErrors, $"サイズ切替 ({targetSize}) でバインディングエラーが検出されました: {string.Join("; ", listener.Errors)}");
+            Assert.Equal(expectedItemWidth, wrapPanel.ItemWidth);
+            Assert.Equal(expectedItemHeight, wrapPanel.ItemHeight);
+            Assert.Equal(expectedItemWidth, firstItem.RenderSize.Width, precision: 2);
+            Assert.Equal(expectedItemHeight, firstItem.RenderSize.Height, precision: 2);
+            Assert.Equal(2, marqueeTexts.Count);
+
+            foreach (var textControl in marqueeTexts)
+            {
+                Point topLeft = textControl.TranslatePoint(new Point(0, 0), firstItem);
+                double bottom = topLeft.Y + textControl.ActualHeight;
+                double right = topLeft.X + textControl.ActualWidth;
+                Assert.True(topLeft.Y >= 0.0, $"{targetSize}: テキスト上端が ListBoxItem 外です (Y={topLeft.Y})");
+                Assert.True(bottom <= firstItem.RenderSize.Height + 0.5, $"{targetSize}: テキスト下端が ListBoxItem からはみ出しています (bottom={bottom}, itemHeight={firstItem.RenderSize.Height})");
+                Assert.True(right <= firstItem.RenderSize.Width + 0.5, $"{targetSize}: テキスト右端が ListBoxItem からはみ出しています (right={right}, itemWidth={firstItem.RenderSize.Width})");
+            }
+
+            Point toggleTopLeft = tracksToggle.TranslatePoint(new Point(0, 0), firstItem);
+            Point infoTopLeft = infoButton.TranslatePoint(new Point(0, 0), firstItem);
+            Assert.True(toggleTopLeft.Y + tracksToggle.ActualHeight <= firstItem.RenderSize.Height + 0.5);
+            Assert.True(infoTopLeft.Y + infoButton.ActualHeight <= firstItem.RenderSize.Height + 0.5);
+        });
+    }
 }

@@ -244,6 +244,16 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
     public double AlbumExpanderWidth => AlbumCardWidth + 20;
 
     /// <summary>
+    /// アルバム一覧グリッド（<see cref="Controls.VirtualizingWrapPanel"/>）における 1 セルの占有幅（ピクセル、Expander 幅 + 左右 Margin 10px）
+    /// </summary>
+    public double AlbumGridItemWidth => AlbumExpanderWidth + 10;
+
+    /// <summary>
+    /// アルバム一覧グリッド（<see cref="Controls.VirtualizingWrapPanel"/>）における 1 セルの占有高さ（ピクセル、カード高 + 上下 Margin 10px）
+    /// </summary>
+    public double AlbumGridItemHeight => AlbumCardHeight + 10;
+
+    /// <summary>
     /// アルバムカード内のアート領域行の高さ（GridLength）
     /// </summary>
     public GridLength AlbumArtRowHeight => new(AlbumCardWidth);
@@ -278,6 +288,8 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
         OnPropertyChanged(nameof(AlbumCardWidth));
         OnPropertyChanged(nameof(AlbumCardHeight));
         OnPropertyChanged(nameof(AlbumExpanderWidth));
+        OnPropertyChanged(nameof(AlbumGridItemWidth));
+        OnPropertyChanged(nameof(AlbumGridItemHeight));
         OnPropertyChanged(nameof(AlbumArtRowHeight));
         OnPropertyChanged(nameof(AlbumPlayIconSize));
     }
