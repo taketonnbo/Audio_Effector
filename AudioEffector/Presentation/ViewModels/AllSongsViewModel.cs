@@ -10,6 +10,7 @@ using System.Windows.Input;
 using System.Windows.Threading;
 using AudioEffector.Application.ApplicationServices;
 using AudioEffector.Domain.Entities;
+using AudioEffector.Presentation.Collections;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace AudioEffector.Presentation.ViewModels;
@@ -26,6 +27,8 @@ public sealed class AllSongsViewModel : ViewModelBase, IDisposable
     private readonly IAudioService _audioService;
     private readonly TimeSpan _searchDebounceDelay;
     private readonly Random _random = new();
+    private readonly BulkObservableCollection<Track> _filteredTracks = new();
+    private readonly BulkObservableCollection<AllSongsTrackItem> _displayTracks = new();
 
     private string _searchKeyword = string.Empty;
     private string _selectedSortOption = "Title";
@@ -36,17 +39,35 @@ public sealed class AllSongsViewModel : ViewModelBase, IDisposable
     private string _summaryText = "全 0 曲 (0 分)";
     private CancellationTokenSource? _searchDebounceCts;
     private int _isLibraryRefreshPending;
+    private bool _isActiveView;
+    private bool _isDirty = true;
     private bool _disposed;
 
     /// <summary>
     /// 検索・ソート適用後の表示用トラックコレクション
     /// </summary>
-    public ObservableCollection<Track> FilteredTracks { get; } = new();
+    public ObservableCollection<Track> FilteredTracks => _filteredTracks;
 
     /// <summary>
     /// 1始まりの表示連番を付与した表示用行コレクション（UI仮想化リサイクリング時の連番不整合防止用）
     /// </summary>
-    public ObservableCollection<AllSongsTrackItem> DisplayTracks { get; } = new();
+    public ObservableCollection<AllSongsTrackItem> DisplayTracks => _displayTracks;
+
+    /// <summary>
+    /// 「すべての曲」ビューが現在画面上に表示中かどうか（非表示時はライブラリ変更に伴う再構築を遅延します）
+    /// </summary>
+    public bool IsActiveView
+    {
+        get => _isActiveView;
+        set
+        {
+            if (SetProperty(ref _isActiveView, value) && value && _isDirty)
+            {
+                _isDirty = false;
+                RefreshTracks();
+            }
+        }
+    }
 
     /// <summary>
     /// ライブラリ内の全トラックコレクション（FilteredTracksの互換エイリアス）
@@ -299,8 +320,6 @@ public sealed class AllSongsViewModel : ViewModelBase, IDisposable
         _libraryViewModel.Tracks.CollectionChanged += OnTracksCollectionChanged;
         _libraryViewModel.Albums.CollectionChanged += OnAlbumsCollectionChanged;
         _libraryViewModel.LibrarySynced += OnLibrarySynced;
-
-        RefreshTracks();
     }
 
     /// <summary>
@@ -313,6 +332,7 @@ public sealed class AllSongsViewModel : ViewModelBase, IDisposable
             return;
         }
 
+        _isDirty = false;
         var sourceTracks = CollectSourceTracks();
 
         IEnumerable<Track> query = sourceTracks;
@@ -329,6 +349,19 @@ public sealed class AllSongsViewModel : ViewModelBase, IDisposable
 
         query = ApplySort(query, _selectedSortOption, _isAscending);
         var sorted = query.ToList();
+        var displayRows = new List<AllSongsTrackItem>(sorted.Count);
+        AllSongsTrackItem? nextSelectedRow = null;
+        for (int i = 0; i < sorted.Count; i++)
+        {
+            var track = sorted[i];
+            var row = new AllSongsTrackItem(i + 1, track);
+            displayRows.Add(row);
+
+            if (_selectedTrack != null && ReferenceEquals(track, _selectedTrack))
+            {
+                nextSelectedRow = row;
+            }
+        }
 
         RunOnUiThread(() =>
         {
@@ -337,21 +370,8 @@ public sealed class AllSongsViewModel : ViewModelBase, IDisposable
                 return;
             }
 
-            FilteredTracks.Clear();
-            DisplayTracks.Clear();
-            AllSongsTrackItem? nextSelectedRow = null;
-            for (int i = 0; i < sorted.Count; i++)
-            {
-                var track = sorted[i];
-                var row = new AllSongsTrackItem(i + 1, track);
-                FilteredTracks.Add(track);
-                DisplayTracks.Add(row);
-
-                if (_selectedTrack != null && ReferenceEquals(track, _selectedTrack))
-                {
-                    nextSelectedRow = row;
-                }
-            }
+            _filteredTracks.ReplaceAll(sorted);
+            _displayTracks.ReplaceAll(displayRows);
 
             if (!Equals(_selectedTrackItem, nextSelectedRow))
             {
@@ -622,7 +642,16 @@ public sealed class AllSongsViewModel : ViewModelBase, IDisposable
             return;
         }
 
-        var dispatcher = System.Windows.Application.Current?.Dispatcher;
+        if (!_isActiveView)
+        {
+            _isDirty = true;
+            return;
+        }
+
+        Dispatcher? dispatcher = !Thread.CurrentThread.IsThreadPoolThread
+            && Thread.CurrentThread.GetApartmentState() == ApartmentState.STA
+            ? Dispatcher.FromThread(Thread.CurrentThread)
+            : null;
         if (dispatcher == null || dispatcher.HasShutdownStarted || dispatcher.HasShutdownFinished)
         {
             RefreshTracks();
@@ -637,7 +666,14 @@ public sealed class AllSongsViewModel : ViewModelBase, IDisposable
                 Interlocked.Exchange(ref _isLibraryRefreshPending, 0);
                 if (!_disposed)
                 {
-                    RefreshTracks();
+                    if (_isActiveView)
+                    {
+                        RefreshTracks();
+                    }
+                    else
+                    {
+                        _isDirty = true;
+                    }
                 }
             }));
         }
