@@ -20,6 +20,7 @@ namespace AudioEffector.Presentation.ViewModels;
 public sealed class LibraryViewModel : ViewModelBase, IDisposable
 {
     private static readonly string[] LosslessAudioExtensions = [".flac", ".wav", ".aiff", ".alac"];
+    private static readonly int MaxMetadataParseParallelism = Math.Clamp(Environment.ProcessorCount / 2, 2, 4);
 
     private readonly LibraryApplicationService _libraryService;
     private readonly IAudioService _audioService;
@@ -29,6 +30,7 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
     private readonly object _favoritesLock = new();
     private readonly List<FavoriteTrackEntry> _favoriteEntries = new();
     private readonly Dictionary<string, DateTime> _trackLastWriteTimes = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, long> _trackFileSizes = new(StringComparer.OrdinalIgnoreCase);
 
     private Track? _selectedTrack;
     private Album? _selectedAlbum;
@@ -433,6 +435,7 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
 
         Dictionary<string, Track> existingTracksByPath = new(StringComparer.OrdinalIgnoreCase);
         Dictionary<string, DateTime> previousWriteTimes = new(StringComparer.OrdinalIgnoreCase);
+        Dictionary<string, long> previousFileSizes = new(StringComparer.OrdinalIgnoreCase);
         RunOnUiThread(() =>
         {
             foreach (var track in Tracks)
@@ -447,6 +450,11 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
             {
                 previousWriteTimes[kvp.Key] = kvp.Value;
             }
+
+            foreach (var kvp in _trackFileSizes)
+            {
+                previousFileSizes[kvp.Key] = kvp.Value;
+            }
         });
 
         LibrarySyncResult syncResult = new(0, 0, 0, Tracks.Count, Albums.Count);
@@ -457,12 +465,11 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
             {
                 if (token.IsCancellationRequested) return;
 
-                IReadOnlyDictionary<string, (TrackId TrackId, AlbumId AlbumId)> persistedIdentitiesByPath;
-                IReadOnlyDictionary<(string NormalizedAlbum, string NormalizedArtist), AlbumId> persistedAlbumIdsByKey;
+                IReadOnlyList<Track> persistedTracks;
                 try
                 {
-                    (persistedIdentitiesByPath, persistedAlbumIdsByKey) = await _libraryService
-                        .GetPersistedIdentitiesAsync(token)
+                    persistedTracks = await _libraryService
+                        .GetPersistedTracksAsync(token)
                         .ConfigureAwait(false);
                 }
                 catch (OperationCanceledException)
@@ -471,12 +478,78 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
                 }
                 catch
                 {
-                    persistedIdentitiesByPath = new Dictionary<string, (TrackId TrackId, AlbumId AlbumId)>(StringComparer.OrdinalIgnoreCase);
-                    persistedAlbumIdsByKey = new Dictionary<(string NormalizedAlbum, string NormalizedArtist), AlbumId>();
+                    persistedTracks = Array.Empty<Track>();
                 }
 
                 if (token.IsCancellationRequested) return;
 
+                var persistedIdentitiesByPath = new Dictionary<string, (TrackId TrackId, AlbumId AlbumId)>(persistedTracks.Count, StringComparer.OrdinalIgnoreCase);
+                var persistedAlbumIdsByKey = new Dictionary<(string NormalizedAlbum, string NormalizedArtist), AlbumId>();
+                var persistedResolved = AlbumGroupingResolver.Resolve(persistedTracks);
+                foreach (var persistedTrack in persistedTracks)
+                {
+                    if (!string.IsNullOrWhiteSpace(persistedTrack.FilePath))
+                    {
+                        persistedIdentitiesByPath.TryAdd(persistedTrack.FilePath, (persistedTrack.Id, persistedTrack.AlbumId));
+                    }
+
+                    if (persistedResolved.TryGetValue(persistedTrack.Id, out var identity))
+                    {
+                        persistedAlbumIdsByKey.TryAdd(
+                            AlbumGroupingResolver.CreateGroupKey(persistedTrack.Album, identity.AlbumArtist),
+                            persistedTrack.AlbumId);
+                    }
+                }
+
+                // Phase 1: 初回ロード時は tracks.json キャッシュから即時復元し、ローディング表示を最短時間で解除する
+                bool restoredFromCache = false;
+                IReadOnlyList<FavoriteMetadataChange> phase1FavoriteChanges = [];
+                if (existingTracksByPath.Count == 0 && persistedTracks.Count > 0)
+                {
+                    var cachedTracksInFolder = persistedTracks
+                        .Where(t => !string.IsNullOrWhiteSpace(t.FilePath) && IsPathUnderFolder(t.FilePath, rootFolder))
+                        .ToList();
+
+                    if (cachedTracksInFolder.Count > 0)
+                    {
+                        RunOnUiThread(() =>
+                        {
+                            if (token.IsCancellationRequested) return;
+
+                            foreach (var cachedTrack in cachedTracksInFolder)
+                            {
+                                if (existingTracksByPath.TryAdd(cachedTrack.FilePath, cachedTrack))
+                                {
+                                    Tracks.Add(cachedTrack);
+                                    if (cachedTrack.FileLastWriteTimeUtc.HasValue)
+                                    {
+                                        DateTime utc = cachedTrack.FileLastWriteTimeUtc.Value.ToUniversalTime();
+                                        _trackLastWriteTimes[cachedTrack.FilePath] = utc;
+                                        previousWriteTimes[cachedTrack.FilePath] = utc;
+                                    }
+
+                                    if (cachedTrack.FileSizeBytes.HasValue)
+                                    {
+                                        _trackFileSizes[cachedTrack.FilePath] = cachedTrack.FileSizeBytes.Value;
+                                        previousFileSizes[cachedTrack.FilePath] = cachedTrack.FileSizeBytes.Value;
+                                    }
+                                }
+                            }
+
+                            SyncAlbumsFromTracks(persistedAlbumIdsByKey);
+                            (_, phase1FavoriteChanges) = ReconcileFavoritesCore(Tracks.ToList(), null, token);
+                            restoredFromCache = true;
+                            if (ReferenceEquals(_loadCts, currentCts))
+                            {
+                                IsLoading = false;
+                            }
+                        });
+                    }
+                }
+
+                if (token.IsCancellationRequested) return;
+
+                // Phase 2: バックグラウンド差分スキャン
                 List<string> files;
                 try
                 {
@@ -504,21 +577,37 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
 
                 var addedPaths = new List<string>();
                 var modifiedPaths = new List<string>();
+                var metadataBackfillPaths = new List<string>();
                 var currentWriteTimes = new Dictionary<string, DateTime>(files.Count, StringComparer.OrdinalIgnoreCase);
+                var currentFileSizes = new Dictionary<string, long?>(files.Count, StringComparer.OrdinalIgnoreCase);
 
                 foreach (string file in files)
                 {
-                    DateTime lastWriteUtc = SafeGetLastWriteTimeUtc(file);
+                    var (lastWriteUtc, fileSize) = SafeGetFileMetadata(file);
                     currentWriteTimes[file] = lastWriteUtc;
+                    currentFileSizes[file] = fileSize;
 
                     if (!existingTracksByPath.ContainsKey(file))
                     {
                         addedPaths.Add(file);
                     }
-                    else if (detectModified &&
-                             (!previousWriteTimes.TryGetValue(file, out DateTime prevUtc) || prevUtc != lastWriteUtc))
+                    else
                     {
-                        modifiedPaths.Add(file);
+                        bool hasPrevWrite = previousWriteTimes.TryGetValue(file, out DateTime prevUtc) && prevUtc != DateTime.MinValue;
+                        bool hasPrevSize = previousFileSizes.TryGetValue(file, out long prevSize);
+                        bool missingCacheMeta = (!hasPrevWrite && lastWriteUtc != DateTime.MinValue)
+                            || (!hasPrevSize && fileSize.HasValue);
+                        bool writeChanged = hasPrevWrite && prevUtc != lastWriteUtc;
+                        bool sizeChanged = hasPrevSize && fileSize.HasValue && prevSize != fileSize.Value;
+
+                        if (detectModified && (missingCacheMeta || writeChanged || sizeChanged))
+                        {
+                            modifiedPaths.Add(file);
+                        }
+                        else if (missingCacheMeta)
+                        {
+                            metadataBackfillPaths.Add(file);
+                        }
                     }
                 }
 
@@ -535,8 +624,13 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
                     int totalToParse = pathsToParse.Count;
                     int processedCount = 0;
                     long lastReportTick = Environment.TickCount64;
+                    var parallelOptions = new ParallelOptions
+                    {
+                        MaxDegreeOfParallelism = MaxMetadataParseParallelism,
+                        CancellationToken = token
+                    };
 
-                    Parallel.ForEach(pathsToParse, (file, loopState) =>
+                    Parallel.ForEach(pathsToParse, parallelOptions, (file, loopState) =>
                     {
                         if (token.IsCancellationRequested)
                         {
@@ -545,6 +639,15 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
                         }
 
                         var parsed = _trackMetadataLoader(file);
+                        if (currentWriteTimes.TryGetValue(file, out DateTime parsedWriteUtc) && parsedWriteUtc != DateTime.MinValue)
+                        {
+                            parsed.FileLastWriteTimeUtc = parsedWriteUtc;
+                        }
+                        if (currentFileSizes.TryGetValue(file, out long? parsedSize) && parsedSize.HasValue)
+                        {
+                            parsed.FileSizeBytes = parsedSize.Value;
+                        }
+
                         parsedTracksByPath[file] = parsed;
 
                         int current = Interlocked.Increment(ref processedCount);
@@ -592,7 +695,27 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
                     }
                 }
 
-                IReadOnlyList<FavoriteMetadataChange> changes = [];
+                bool hasDiff = removedTracks.Count > 0 || addedTracks.Count > 0 || modifiedPaths.Count > 0 || metadataBackfillPaths.Count > 0;
+                if (restoredFromCache && !hasDiff && phase1FavoriteChanges.Count == 0)
+                {
+                    RunOnUiThread(() =>
+                    {
+                        if (token.IsCancellationRequested) return;
+
+                        ScanProgress = 1.0;
+                        syncResult = new LibrarySyncResult(
+                            AddedCount: 0,
+                            RemovedCount: 0,
+                            UpdatedCount: 0,
+                            TotalTrackCount: Tracks.Count,
+                            TotalAlbumCount: Albums.Count);
+                        LastSyncResult = syncResult;
+                        LibrarySynced?.Invoke(syncResult);
+                    });
+                    return;
+                }
+
+                IReadOnlyList<FavoriteMetadataChange> changes = phase1FavoriteChanges;
                 List<Track> tracksSnapshot = [];
 
                 RunOnUiThread(() =>
@@ -622,29 +745,56 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
                         }
                     }
 
+                    // 2b. 旧キャッシュ形式からの移行レコードへファイルメタデータを補完（TagLib 非実行）
+                    foreach (string backfillPath in metadataBackfillPaths)
+                    {
+                        if (existingTracksByPath.TryGetValue(backfillPath, out var existingTrack))
+                        {
+                            if (currentWriteTimes.TryGetValue(backfillPath, out DateTime writeUtc) && writeUtc != DateTime.MinValue)
+                            {
+                                existingTrack.FileLastWriteTimeUtc = writeUtc;
+                                _trackLastWriteTimes[backfillPath] = writeUtc;
+                            }
+                            if (currentFileSizes.TryGetValue(backfillPath, out long? fileSize) && fileSize.HasValue)
+                            {
+                                existingTrack.FileSizeBytes = fileSize.Value;
+                                _trackFileSizes[backfillPath] = fileSize.Value;
+                            }
+                        }
+                    }
+
                     // 3. 新規追加されたトラックを登録
                     foreach (var added in addedTracks)
                     {
                         Tracks.Add(added);
                     }
 
-                    // 4. ファイル更新日時キャッシュを同期（実際に解析した時点のタイムスタンプのみを更新し、スキップ時は前回解析日時を維持）
+                    // 4. ファイル更新日時・サイズキャッシュを同期
                     foreach (var removed in removedTracks)
                     {
                         _trackLastWriteTimes.Remove(removed.FilePath);
+                        _trackFileSizes.Remove(removed.FilePath);
                     }
                     foreach (string addedPath in addedPaths)
                     {
-                        if (currentWriteTimes.TryGetValue(addedPath, out DateTime writeUtc))
+                        if (currentWriteTimes.TryGetValue(addedPath, out DateTime writeUtc) && writeUtc != DateTime.MinValue)
                         {
                             _trackLastWriteTimes[addedPath] = writeUtc;
+                        }
+                        if (currentFileSizes.TryGetValue(addedPath, out long? fileSize) && fileSize.HasValue)
+                        {
+                            _trackFileSizes[addedPath] = fileSize.Value;
                         }
                     }
                     foreach (string modPath in modifiedPaths)
                     {
-                        if (currentWriteTimes.TryGetValue(modPath, out DateTime writeUtc))
+                        if (currentWriteTimes.TryGetValue(modPath, out DateTime writeUtc) && writeUtc != DateTime.MinValue)
                         {
                             _trackLastWriteTimes[modPath] = writeUtc;
+                        }
+                        if (currentFileSizes.TryGetValue(modPath, out long? fileSize) && fileSize.HasValue)
+                        {
+                            _trackFileSizes[modPath] = fileSize.Value;
                         }
                     }
 
@@ -656,7 +806,21 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
                     }
 
                     // 6. お気に入り状態の再照合（フォルダ移動・パス変更時もメタデータ一致でパスを自動更新）
-                    (_, changes) = ReconcileFavoritesCore(Tracks.ToList(), null, token);
+                    if (!restoredFromCache || hasTrackDiff)
+                    {
+                        var (_, phase2Changes) = ReconcileFavoritesCore(Tracks.ToList(), null, token);
+                        if (phase1FavoriteChanges.Count > 0 && phase2Changes.Count > 0)
+                        {
+                            var combined = new List<FavoriteMetadataChange>(phase1FavoriteChanges.Count + phase2Changes.Count);
+                            combined.AddRange(phase1FavoriteChanges);
+                            combined.AddRange(phase2Changes);
+                            changes = combined;
+                        }
+                        else if (phase2Changes.Count > 0)
+                        {
+                            changes = phase2Changes;
+                        }
+                    }
                     tracksSnapshot = Tracks.ToList();
 
                     ScanProgress = 1.0;
@@ -671,7 +835,8 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
                 });
 
                 _libraryService.SaveFavoriteMetadata(changes);
-                if (!token.IsCancellationRequested)
+                bool shouldPersist = !restoredFromCache || hasDiff || changes.Count > 0;
+                if (shouldPersist && !token.IsCancellationRequested)
                 {
                     try
                     {
@@ -752,15 +917,37 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
         return track;
     }
 
-    private static DateTime SafeGetLastWriteTimeUtc(string filePath)
+    private static (DateTime LastWriteTimeUtc, long? FileSizeBytes) SafeGetFileMetadata(string filePath)
     {
         try
         {
-            return File.GetLastWriteTimeUtc(filePath);
+            var info = new FileInfo(filePath);
+            if (!info.Exists)
+            {
+                return (DateTime.MinValue, null);
+            }
+
+            return (info.LastWriteTimeUtc, info.Length);
         }
         catch
         {
-            return DateTime.MinValue;
+            return (DateTime.MinValue, null);
+        }
+    }
+
+    private static bool IsPathUnderFolder(string filePath, string rootFolder)
+    {
+        try
+        {
+            string fullFile = Path.GetFullPath(filePath);
+            string fullRoot = Path.GetFullPath(rootFolder)
+                .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+                + Path.DirectorySeparatorChar;
+            return fullFile.StartsWith(fullRoot, StringComparison.OrdinalIgnoreCase);
+        }
+        catch
+        {
+            return false;
         }
     }
 
@@ -780,6 +967,8 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
         destination.Format = source.Format;
         destination.IsLossless = source.IsLossless;
         destination.IsHiRes = source.IsHiRes;
+        destination.FileLastWriteTimeUtc = source.FileLastWriteTimeUtc;
+        destination.FileSizeBytes = source.FileSizeBytes;
     }
 
     private static Track CloneTrackWithIds(Track source, TrackId id, AlbumId albumId)
@@ -802,7 +991,9 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
             isLossless: source.IsLossless,
             isHiRes: source.IsHiRes,
             albumId: albumId,
-            albumArtist: source.AlbumArtist);
+            albumArtist: source.AlbumArtist,
+            fileLastWriteTimeUtc: source.FileLastWriteTimeUtc,
+            fileSizeBytes: source.FileSizeBytes);
     }
 
     private void SyncAlbumsFromTracks(

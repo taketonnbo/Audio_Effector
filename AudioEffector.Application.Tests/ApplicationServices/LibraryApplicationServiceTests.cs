@@ -768,6 +768,44 @@ public sealed class LibraryApplicationServiceTests : IDisposable
         mockFavRepo.Verify(r => r.GetAllAsync(It.IsAny<CancellationToken>()), Times.Never);
     }
 
+    /// <summary>
+    /// GetPersistedTracksAsyncがリポジトリに永続化された全トラック（ファイルメタデータ含む）を返却することを検証します。
+    /// </summary>
+    [Fact]
+    public async Task GetPersistedTracksAsync_永続化トラックが存在する場合_メタデータ付き全トラックを返すこと()
+    {
+        // Arrange
+        DateTime writeUtc = new(2026, 7, 1, 8, 0, 0, DateTimeKind.Utc);
+        var t1 = new Track(
+            TrackId.New(),
+            AudioPath.Create(@"C:\Music\cached1.flac"),
+            title: "Cached 1",
+            artist: "Artist A",
+            album: "Album A",
+            duration: TimeSpan.FromSeconds(180),
+            fileLastWriteTimeUtc: writeUtc,
+            fileSizeBytes: 1_024_000L);
+
+        var mockTrackRepo = new Mock<ITrackRepository>();
+        mockTrackRepo.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync([t1]);
+
+        var sut = new LibraryApplicationService(
+            mockTrackRepo.Object,
+            new Mock<IFavoriteRepository>().Object,
+            new FakeMetadataExtractor(),
+            new Mock<IEventBus>().Object);
+
+        // Act
+        IReadOnlyList<Track> result = await sut.GetPersistedTracksAsync();
+
+        // Assert
+        Track actual = Assert.Single(result);
+        Assert.Equal(t1.Id, actual.Id);
+        Assert.Equal(writeUtc, actual.FileLastWriteTimeUtc);
+        Assert.Equal(1_024_000L, actual.FileSizeBytes);
+    }
+
     private sealed class FakeMetadataExtractor : IMetadataExtractor
     {
         public Task<Track?> ExtractMetadataAsync(AudioPath filePath, CancellationToken cancellationToken = default)
