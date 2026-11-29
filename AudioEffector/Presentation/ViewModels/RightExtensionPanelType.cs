@@ -26,7 +26,7 @@ public enum RightExtensionPanelType
     Dashboard = 3,
 
     /// <summary>
-    /// タグ管理パネル（#124 で機能拡張予定）
+    /// タグ管理・スマートミックスパネル
     /// </summary>
     Tags = 4,
 }
