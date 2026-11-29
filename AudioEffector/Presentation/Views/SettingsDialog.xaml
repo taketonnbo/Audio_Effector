@@ -327,7 +327,7 @@
                                 Background="{DynamicResource PanelBackgroundBrush}"
                                 ClipToBounds="True"
                                 Margin="0,0,0,10">
-                            <Grid>
+                            <Grid CacheMode="BitmapCache">
                                 <Image x:Name="TabBackgroundPreviewImage"
                                        Source="{Binding TabBackgroundPreviewImageSource}"
                                        Stretch="UniformToFill"
@@ -338,31 +338,7 @@
                                         <Style TargetType="Image">
                                             <Setter Property="Visibility" Value="Collapsed"/>
                                             <Style.Triggers>
-                                                <MultiDataTrigger>
-                                                    <MultiDataTrigger.Conditions>
-                                                        <Condition Binding="{Binding HasTabBackgroundPreviewImage}" Value="True"/>
-                                                        <Condition Binding="{Binding HasTabBackgroundPreviewBlur}" Value="False"/>
-                                                    </MultiDataTrigger.Conditions>
-                                                    <Setter Property="Visibility" Value="Visible"/>
-                                                </MultiDataTrigger>
-                                            </Style.Triggers>
-                                        </Style>
-                                    </Image.Style>
-                                </Image>
-                                <Image x:Name="TabBackgroundPreviewBlurredImage"
-                                       Source="{Binding TabBackgroundPreviewImageSource}"
-                                       Stretch="UniformToFill"
-                                       Opacity="{Binding SelectedTabBackgroundOpacity}"
-                                       IsHitTestVisible="False"
-                                       RenderOptions.BitmapScalingMode="LowQuality">
-                                    <Image.Effect>
-                                        <BlurEffect Radius="{Binding SelectedTabBackgroundBlurRadius}" RenderingBias="Performance"/>
-                                    </Image.Effect>
-                                    <Image.Style>
-                                        <Style TargetType="Image">
-                                            <Setter Property="Visibility" Value="Collapsed"/>
-                                            <Style.Triggers>
-                                                <DataTrigger Binding="{Binding HasTabBackgroundPreviewBlur}" Value="True">
+                                                <DataTrigger Binding="{Binding HasTabBackgroundPreviewImage}" Value="True">
                                                     <Setter Property="Visibility" Value="Visible"/>
                                                 </DataTrigger>
                                             </Style.Triggers>

@@ -73,7 +73,7 @@
 
 各入力は `TwoWay` バインディングで `SettingsViewModel` のプロパティSetterへ即時反映され、`settings.json` へ保存されると同時に以下の副作用がリアルタイム実行される：
 - **テーマ変更**: `ThemeManager.ApplyTheme()` によりアプリ全体のテーマリソースを即時差し替え。
-- **サイドパネル各タブの背景変更 (Issue #130)**: `SettingsViewModel.TabBackgroundSettingsChanged` 経由で `MainViewModel.ApplyTabBackgroundSettings()` を即時呼び出し、メインウィンドウの背景表示へリアルタイム反映する。スライダー操作時のディスク書き込みは UI スレッド上で `150ms` デバウンスし、タブ切替・ダイアログ終了時（`FlushPendingTabBackgroundSave()`）に確実に永続化する。
+- **サイドパネル各タブの背景変更 (Issue #130 / #579)**: `SettingsViewModel.TabBackgroundSettingsChanged` 経由で `MainViewModel.ApplyTabBackgroundSettings()` を即時呼び出し、メインウィンドウの背景表示へバックグラウンド非同期・世代番号ガード付きで反映する。設定画面プレビュー枠のぼかし半径スライダー操作時はキャッシュヒット時即時反映・ミス時 `50ms` UI デバウンスで縮小オフスクリーン事前ブラー画像を更新し、ディスク書き込みは UI スレッド上で `150ms` デバウンスしてタブ切替・ダイアログ終了時（`FlushPendingTabBackgroundSave()`）に確実に永続化する。
 - **アルバム一覧のアートサイズ変更 (Issue #190)**: `SettingsViewModel.AlbumArtSizeChanged` 経由で `MainViewModel` から `LibraryViewModel.ApplyAlbumArtSize()` を即時呼び出し、アルバム一覧グリッド表示のカード・アート・ソケットトレイ・再生ボタンサイズをリアルタイム更新する。
 - **次アルバム自動移行設定変更 (Issue #223)**: `SettingsViewModel.AutoPlayNextAlbumChanged` 経由およびダイアログ終了時の再同期により `MainViewModel` の再生終了判定へ即時反映し、`true` の場合のみ次アルバム探索・キュー追加・再生継続を実行、`false` の場合は再生停止状態を維持する。
 - **LRC 自動生成デフォルトオフセット変更 (Issue #444)**: `LrcDefaultOffsetSeconds` を有効範囲（`-10.0`〜`+10.0` 秒、小数点第 2 位丸め）へ正規化して `settings.json` へ即時保存し、次回以降の LRC 自動生成完了時にアプリ再起動なしで初期オフセットとして自動適用される。
@@ -89,7 +89,7 @@
 
 ## 7. パフォーマンス最適化要件
 
-カテゴリは6件の固定リスト。詳細はDataTriggerで選択カテゴリだけVisible、それ以外Collapsed。右側コンテンツ領域全体を単一の `ScrollViewer` でスクロールする構成とし、個別カテゴリ内の二重スクロールは設けない。プレビュー枠の `BlurEffect` は有効画像かつ `BlurRadius > 0` の場合のみ適用し、通常時は非適用とする。
+カテゴリは6件の固定リスト。詳細はDataTriggerで選択カテゴリだけVisible、それ以外Collapsed。右側コンテンツ領域全体を単一の `ScrollViewer` でスクロールする構成とし、個別カテゴリ内の二重スクロールは設けない。プレビュー枠はリアルタイム `BlurEffect` を使用せず、`CacheMode="BitmapCache"` を設定した単一の `TabBackgroundPreviewImage` へ縮小オフスクリーン事前ブラー済み（長辺 `360px`）・`Freeze()` 済みキャッシュ画像を表示する（#579）。
 
 共通要件は[共通パフォーマンス設計方針](../../詳細設計/速度改善/00_共通パフォーマンス設計方針.md)に従う。多数の項目の標準指定は `IsVirtualizing=True / VirtualizationMode=Recycling / ScrollUnit=Pixel / CanContentScroll=True`。上記の個別構成と区別して適用範囲を判断する。
 
