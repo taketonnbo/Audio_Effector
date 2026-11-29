@@ -83,4 +83,4 @@
 - [右側アルバム情報表示サイズ切り替え機能UI仕様書](../右側アルバム情報表示サイズ切り替え機能/右側アルバム情報表示サイズ切り替え機能UI仕様書.md)
 - [リアルタイム音声コールバック軽量化 詳細設計書](../../詳細設計/速度改善/04_リアルタイム音声コールバック軽量化.md)
 - [コードビハインド](../../../AudioEffector/Presentation/Views/MainWindow.xaml.cs)
-- [MainViewModel](../../../AudioEffector/Presentation/ViewModels/MainViewModel.cs)
+- [MainViewModel](../../../AudioEffector/Presentation/ViewModels/MainViewModel.cs)（DSD `.dsf` / `.dff` 再生および埋め込みカバーアート表示対応、#542）

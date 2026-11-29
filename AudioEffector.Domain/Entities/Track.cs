@@ -403,12 +403,21 @@ public class Track : INotifyPropertyChanged, IEquatable<Track>
     }
 
     /// <summary>
-    /// 音質情報のフォーマット済み文字列（例: 24bit/96.0kHz FLAC または 320kbps/44.1kHz MP3）
+    /// 音質情報のフォーマット済み文字列（例: 24bit/96.0kHz FLAC、320kbps/44.1kHz MP3、1bit/2.8MHz DSF (DSD64)）
     /// </summary>
     public string QualityInfo
     {
         get
         {
+            if (IsDsdFormat())
+            {
+                string mhz = (SampleRate / 1_000_000.0).ToString("F1", System.Globalization.CultureInfo.InvariantCulture);
+                string dsdRateLabel = ResolveDsdRateLabel(SampleRate);
+                return string.IsNullOrEmpty(dsdRateLabel)
+                    ? $"1bit/{mhz}MHz {Format}"
+                    : $"1bit/{mhz}MHz {Format} ({dsdRateLabel})";
+            }
+
             if (BitsPerSample > 0)
             {
                 return $"{BitsPerSample}bit/{SampleRate / 1000.0:F1}kHz {Format}";
@@ -419,6 +428,36 @@ public class Track : INotifyPropertyChanged, IEquatable<Track>
             }
             return $"{SampleRate / 1000.0:F1}kHz {Format}";
         }
+    }
+
+    private bool IsDsdFormat()
+    {
+        if (SampleRate < 1_000_000)
+        {
+            return false;
+        }
+
+        if (BitsPerSample == 1)
+        {
+            return true;
+        }
+
+        return string.Equals(Format, "DSF", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(Format, "DFF", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(Format, "DSD", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static string ResolveDsdRateLabel(int sampleRateHz)
+    {
+        return sampleRateHz switch
+        {
+            >= 36_000_000 => "DSD1024",
+            >= 18_000_000 => "DSD512",
+            >= 9_000_000 => "DSD256",
+            >= 4_500_000 => "DSD128",
+            >= 2_000_000 => "DSD64",
+            _ => string.Empty
+        };
     }
 
     /// <summary>

@@ -608,6 +608,11 @@ public static class AlbumArtLoader
 
         try
         {
+            if (AudioEffector.Infrastructure.Audio.DsdFormatParser.IsDsdExtension(path))
+            {
+                return AudioEffector.Infrastructure.Library.TagLibMetadataExtractor.TryExtractDsdAlbumArtBytes(path);
+            }
+
             using var tfile = TagLib.File.Create(path);
             if (tfile.Tag.Pictures.Length > 0)
             {

@@ -20,7 +20,7 @@ public class NAudioPlaybackEngine : IAudioEngine
     private readonly object _lock = new();
     private readonly IAudioOutputFactory _outputFactory;
     private IWavePlayer? _outputDevice;
-    private AudioFileReader? _audioFileReader;
+    private AudioSampleStream? _audioFileReader;
     private BufferedAsyncSampleProvider? _readAheadBuffer;
     private EqualizerDsp? _equalizer;
     private VolumeSampleProvider? _volumeProvider;
@@ -109,12 +109,12 @@ public class NAudioPlaybackEngine : IAudioEngine
                 throw new FileNotFoundException($"音声ファイルが見つかりません: {track.FilePath}", track.FilePath);
             }
 
-            AudioFileReader? preparedAudioFile = null;
+            AudioSampleStream? preparedAudioFile = null;
             BufferedAsyncSampleProvider? preparedReadAheadBuffer = null;
             IWavePlayer? preparedOutputDevice = null;
             try
             {
-                preparedAudioFile = new AudioFileReader(track.FilePath);
+                preparedAudioFile = AudioStreamReaderFactory.Create(track.FilePath);
                 var audioFileForSeek = preparedAudioFile;
                 preparedReadAheadBuffer = new BufferedAsyncSampleProvider(
                     preparedAudioFile,

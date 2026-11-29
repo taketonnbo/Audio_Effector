@@ -43,7 +43,7 @@ public class AudioService : IAudioService
     }
 
     private IWavePlayer? _outputDevice;
-    private AudioFileReader? _audioFile;
+    private AudioSampleStream? _audioFile;
     private BufferedAsyncSampleProvider? _readAheadBuffer;
     private EqualizerDsp? _equalizer;
     private List<Track> _userQueue = new();
@@ -1123,7 +1123,7 @@ public class AudioService : IAudioService
     }
 
     private sealed record PreparedPlaybackPipeline(
-        AudioFileReader AudioFile,
+        AudioSampleStream AudioFile,
         BufferedAsyncSampleProvider ReadAheadBuffer,
         WdlResamplingSampleProvider? Resampler,
         EqualizerDsp Equalizer,
@@ -1145,11 +1145,11 @@ public class AudioService : IAudioService
             return null;
         }
 
-        AudioFileReader? preparedAudioFile = null;
+        AudioSampleStream? preparedAudioFile = null;
         BufferedAsyncSampleProvider? preparedReadAheadBuffer = null;
         try
         {
-            preparedAudioFile = new AudioFileReader(filePath);
+            preparedAudioFile = AudioStreamReaderFactory.Create(filePath);
             var audioFileForSeek = preparedAudioFile;
             preparedReadAheadBuffer = new BufferedAsyncSampleProvider(
                 preparedAudioFile,
@@ -1252,7 +1252,7 @@ public class AudioService : IAudioService
     private static float CalculateNormalizeGain(string filePath, Func<bool> isCancelled, out bool cancelled)
     {
         float maxPeak = 0;
-        using (var tempReader = new AudioFileReader(filePath))
+        using (var tempReader = AudioStreamReaderFactory.Create(filePath))
         {
             float[] buffer = new float[tempReader.WaveFormat.SampleRate * tempReader.WaveFormat.Channels];
             int read;
@@ -1282,7 +1282,7 @@ public class AudioService : IAudioService
     private void DisposePreparedResources(
         IWavePlayer? preparedOutputDevice,
         BufferedAsyncSampleProvider? preparedReadAheadBuffer,
-        AudioFileReader? preparedAudioFile)
+        AudioSampleStream? preparedAudioFile)
     {
         if (preparedOutputDevice != null)
         {

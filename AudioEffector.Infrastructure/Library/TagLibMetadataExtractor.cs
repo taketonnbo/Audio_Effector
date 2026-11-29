@@ -7,6 +7,8 @@ using AudioEffector.Application.Common;
 using AudioEffector.Domain.Entities;
 using AudioEffector.Domain.Services;
 using AudioEffector.Domain.ValueObjects;
+using AudioEffector.Infrastructure.Audio;
+using NLog;
 
 namespace AudioEffector.Infrastructure.Library;
 
@@ -15,6 +17,7 @@ namespace AudioEffector.Infrastructure.Library;
 /// </summary>
 public class TagLibMetadataExtractor : IMetadataExtractor
 {
+    private static readonly Logger Logger = LogManager.GetCurrentClassLogger();
     /// <summary>
     /// TagLibのタグ情報から表示・識別用の基本メタデータ（タイトル・アーティスト・アルバム・ジャンル）を統一ルールで抽出します
     /// </summary>
@@ -105,6 +108,87 @@ public class TagLibMetadataExtractor : IMetadataExtractor
     }
 
     /// <summary>
+    /// DSD ファイル（.dsf / .dff）からメタデータを同期的に抽出し、Track エンティティを生成します
+    /// </summary>
+    /// <param name="filePath">DSD ファイルパス</param>
+    /// <returns>抽出に成功した場合は <see cref="Track"/>、DSD 以外または失敗時は null</returns>
+    public static Track? TryExtractDsdMetadata(string filePath)
+    {
+        if (!DsdFormatParser.IsDsdExtension(filePath) || !File.Exists(filePath))
+        {
+            return null;
+        }
+
+        try
+        {
+            using var stream = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.Read);
+            DsdFileHeader header = DsdFormatParser.ParseHeader(stream);
+            if (header.IsDstCompressed)
+            {
+                Logger.Warn($"未対応の DST 圧縮 DSD ファイルが検出されました（メタデータのみ安全にフォールバック抽出します）: {filePath}");
+            }
+
+            TagLib.Tag? id3Tag = DsdFormatParser.TryReadId3v2Tag(stream, header);
+            var (title, artist, album, genre) = ExtractDisplayTags(id3Tag, filePath);
+            string albumArtist = ExtractAlbumArtist(id3Tag);
+
+            return new Track(
+                id: TrackId.New(),
+                filePath: AudioPath.Create(filePath),
+                title: title,
+                artist: artist,
+                album: album,
+                duration: header.Duration,
+                year: id3Tag?.Year ?? 0,
+                trackNumber: id3Tag?.Track ?? 0,
+                bitrate: header.BitrateKbps,
+                sampleRate: header.SampleRate,
+                bitsPerSample: 1,
+                format: header.FormatName,
+                genre: genre,
+                isFavorite: false,
+                isLossless: true,
+                isHiRes: true,
+                albumArtist: albumArtist);
+        }
+        catch (Exception ex)
+        {
+            Logger.Warn(ex, "DSD メタデータの解析に失敗しました: {FilePath}", filePath);
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// DSD ファイル（.dsf / .dff）の埋め込み ID3v2 タグからカバーアート画像のバイト配列を同期的に抽出します
+    /// </summary>
+    /// <param name="filePath">DSD ファイルパス</param>
+    /// <returns>画像のバイト配列（存在しない・失敗時は null）</returns>
+    public static byte[]? TryExtractDsdAlbumArtBytes(string filePath)
+    {
+        if (!DsdFormatParser.IsDsdExtension(filePath) || !File.Exists(filePath))
+        {
+            return null;
+        }
+
+        try
+        {
+            using var stream = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.Read);
+            DsdFileHeader header = DsdFormatParser.ParseHeader(stream);
+            TagLib.Tag? id3Tag = DsdFormatParser.TryReadId3v2Tag(stream, header);
+            if (id3Tag?.Pictures != null && id3Tag.Pictures.Length > 0)
+            {
+                return id3Tag.Pictures[0].Data.Data;
+            }
+        }
+        catch (Exception ex)
+        {
+            Logger.Debug(ex, "DSD カバーアートの抽出に失敗しました: {FilePath}", filePath);
+        }
+
+        return null;
+    }
+
+    /// <summary>
     /// 音声ファイルからメタデータを非同期で抽出し、Trackエンティティを生成します
     /// </summary>
     /// <param name="filePath">音声ファイルパス</param>
@@ -117,6 +201,15 @@ public class TagLibMetadataExtractor : IMetadataExtractor
             if (!File.Exists(filePath.Value))
             {
                 return null;
+            }
+
+            if (DsdFormatParser.IsDsdExtension(filePath.Value))
+            {
+                Track? dsdTrack = TryExtractDsdMetadata(filePath.Value);
+                if (dsdTrack != null)
+                {
+                    return dsdTrack;
+                }
             }
 
             try
@@ -138,8 +231,9 @@ public class TagLibMetadataExtractor : IMetadataExtractor
                 string format = string.IsNullOrWhiteSpace(ext) ? "AUDIO" : ext;
 
                 // 可逆圧縮およびハイレゾ判定
-                bool isLossless = format is "FLAC" or "WAV" or "ALAC" or "AIFF";
-                bool isHiRes = sampleRate >= 96000 || bitsPerSample >= 24;
+                bool isDsd = format is "DSF" or "DFF" or "DSD";
+                bool isLossless = isDsd || format is "FLAC" or "WAV" or "ALAC" or "AIFF";
+                bool isHiRes = isDsd || sampleRate >= 96000 || bitsPerSample >= 24;
 
                 var track = new Track(
                     id: TrackId.New(),
@@ -189,6 +283,11 @@ public class TagLibMetadataExtractor : IMetadataExtractor
             if (!File.Exists(filePath.Value))
             {
                 return null;
+            }
+
+            if (DsdFormatParser.IsDsdExtension(filePath.Value))
+            {
+                return TryExtractDsdAlbumArtBytes(filePath.Value);
             }
 
             try

@@ -85,6 +85,9 @@ public class TrackTests
     [InlineData(0, 44100, 320, "MP3", "320kbps/44.1kHz MP3")]
     [InlineData(0, 48000, 256, "AAC", "256kbps/48.0kHz AAC")]
     [InlineData(0, 44100, 0, "MP4", "44.1kHz MP4")]
+    [InlineData(1, 2822400, 5644, "DSF", "1bit/2.8MHz DSF (DSD64)")]
+    [InlineData(1, 5644800, 11289, "DFF", "1bit/5.6MHz DFF (DSD128)")]
+    [InlineData(1, 11289600, 22579, "DSF", "1bit/11.3MHz DSF (DSD256)")]
     public void QualityInfo_各種音質情報の組み合わせ_期待されるフォーマット文字列を返す(int bits, int sampleRate, int bitrate, string format, string expected)
     {
         // Arrange

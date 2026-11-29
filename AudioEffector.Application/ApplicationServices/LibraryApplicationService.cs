@@ -22,7 +22,7 @@ public class LibraryApplicationService
     /// </summary>
     public static IReadOnlySet<string> SupportedAudioExtensions { get; } = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
     {
-        ".mp3", ".wav", ".aiff", ".wma", ".m4a", ".mp4", ".flac", ".aac", ".ogg", ".opus", ".alac"
+        ".mp3", ".wav", ".aiff", ".wma", ".m4a", ".mp4", ".flac", ".aac", ".ogg", ".opus", ".alac", ".dsf", ".dff"
     };
 
     private readonly ITrackRepository _trackRepository;
