@@ -903,6 +903,77 @@ $res | ConvertTo-Json -Depth 4
         self.assertNotIn("BUILD_PROGRESS_LINE_01", joined_details)
         self.assertFalse((wt_dir / ".agent_build").exists(), ".agent_build ディレクトリが残留しています。")
 
+    def test_InvokeCommitMessageGateがコミット0件と正常コミットと違反コミットとスキップ分岐を正しく判定すること(self) -> None:
+        # Arrange: 独立サンドボックスリポジトリを作成し tools/check_commit_messages.py を配置
+        commit_repo = self.base_dir / "commit_gate_repo"
+        commit_repo.mkdir(parents=True, exist_ok=True)
+        _run_git(["init", "-b", "develop"], cwd=commit_repo)
+        _run_git(["config", "user.email", "test@example.com"], cwd=commit_repo)
+        _run_git(["config", "user.name", "Test User"], cwd=commit_repo)
+
+        tools_dst = commit_repo / "tools"
+        tools_dst.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(REPO_ROOT / "tools" / "check_commit_messages.py", tools_dst / "check_commit_messages.py")
+        (commit_repo / "README.md").write_text("init\n", encoding="utf-8")
+        _run_git(["add", "."], cwd=commit_repo)
+        _run_git(["commit", "-m", "chore: initial"], cwd=commit_repo)
+        base_sha = _run_git(["rev-parse", "HEAD"], cwd=commit_repo).stdout.strip()
+        _run_git(["checkout", "-b", "feat/483-gate-test"], cwd=commit_repo)
+
+        loader = _ps_loader_snippet(
+            VERIFY_LOOP,
+            ["Stop-ProcessTree", "Invoke-ExternalCommand", "New-GateResult", "Invoke-CommitMessageGate"],
+        )
+        escaped_repo = str(commit_repo).replace("'", "''")
+
+        # Act 1: 対象コミット 0 件 -> PASS
+        ps_zero = loader + f"""
+$rZero = Invoke-CommitMessageGate -RepoRootPath '{escaped_repo}' -BaseCommit '{base_sha}' -Full
+$rZero | ConvertTo-Json -Depth 6
+"""
+        res_zero = _run_ps_command(ps_zero, cwd=REPO_ROOT)
+        self.assertEqual(res_zero.returncode, 0, msg=res_zero.stdout + "\n" + res_zero.stderr)
+        data_zero = json.loads(res_zero.stdout)
+        self.assertTrue(data_zero["Passed"])
+        self.assertEqual(data_zero["GateResult"]["status"], "PASSED")
+        self.assertEqual(data_zero["Report"]["checked_count"], 0)
+
+        # Act 2: 正常コミット追加 -> PASS
+        (commit_repo / "ok.txt").write_text("ok\n", encoding="utf-8")
+        _run_git(["add", "ok.txt"], cwd=commit_repo)
+        _run_git(["commit", "-m", "feat: ✨ #483 コミット規約ゲートを追加する"], cwd=commit_repo)
+        ps_ok = loader + f"""
+$rOk = Invoke-CommitMessageGate -RepoRootPath '{escaped_repo}' -BaseCommit '{base_sha}' -Full
+$rOk | ConvertTo-Json -Depth 6
+"""
+        res_ok = _run_ps_command(ps_ok, cwd=REPO_ROOT)
+        self.assertEqual(res_ok.returncode, 0, msg=res_ok.stdout + "\n" + res_ok.stderr)
+        data_ok = json.loads(res_ok.stdout)
+        self.assertTrue(data_ok["Passed"])
+        self.assertEqual(data_ok["GateResult"]["status"], "PASSED")
+        self.assertEqual(data_ok["Report"]["checked_count"], 1)
+
+        # Act 3: 違反コミット追加 -> FAIL（-SkipCommitMessageCheck のみで SKIP、-Full 併用で強制実行 FAIL）
+        (commit_repo / "ng.txt").write_text("ng\n", encoding="utf-8")
+        _run_git(["add", "ng.txt"], cwd=commit_repo)
+        _run_git(["commit", "-m", "Feat: #483 Invalid English commit"], cwd=commit_repo)
+        ps_ng = loader + f"""
+$rSkip = Invoke-CommitMessageGate -RepoRootPath '{escaped_repo}' -BaseCommit '{base_sha}' -SkipCommitMessageCheck
+$rFullOverride = Invoke-CommitMessageGate -RepoRootPath '{escaped_repo}' -BaseCommit '{base_sha}' -Full -SkipCommitMessageCheck
+[PSCustomObject]@{{
+    skip_only = $rSkip
+    full_override = $rFullOverride
+}} | ConvertTo-Json -Depth 6
+"""
+        res_ng = _run_ps_command(ps_ng, cwd=REPO_ROOT)
+        self.assertEqual(res_ng.returncode, 0, msg=res_ng.stdout + "\n" + res_ng.stderr)
+        data_ng = json.loads(res_ng.stdout)
+        self.assertTrue(data_ng["skip_only"]["Passed"])
+        self.assertEqual(data_ng["skip_only"]["GateResult"]["status"], "SKIPPED")
+        self.assertFalse(data_ng["full_override"]["Passed"])
+        self.assertEqual(data_ng["full_override"]["GateResult"]["status"], "FAILED")
+        self.assertGreaterEqual(data_ng["full_override"]["GateResult"]["error_count"], 1)
+
 
 if __name__ == "__main__":
     unittest.main()
