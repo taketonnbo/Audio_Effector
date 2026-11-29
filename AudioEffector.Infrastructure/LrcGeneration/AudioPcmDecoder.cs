@@ -4,6 +4,7 @@ using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 using AudioEffector.Application.Common;
+using AudioEffector.Infrastructure.Audio;
 using NAudio.Wave;
 using NAudio.Wave.SampleProviders;
 using NLog;
@@ -54,7 +55,7 @@ internal sealed class AudioPcmDecoder : IAudioPcmDecoder
 
         try
         {
-            using var reader = new AudioFileReader(audioFilePath);
+            using var reader = AudioStreamReaderFactory.Create(audioFilePath);
             TimeSpan estimatedDuration = reader.TotalTime;
             long expectedMonoSamples = estimatedDuration > TimeSpan.Zero
                 ? Math.Max(TARGET_SAMPLE_RATE, (long)(estimatedDuration.TotalSeconds * TARGET_SAMPLE_RATE))
