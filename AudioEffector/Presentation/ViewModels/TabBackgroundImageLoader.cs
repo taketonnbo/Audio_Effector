@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using AudioEffector.Domain.Entities;
@@ -91,17 +92,28 @@ internal sealed class TabBackgroundImageLoader
 
             return bitmap;
         }
-        catch (Exception ex) when (ex is IOException
+        catch (Exception ex) when (IsHandledLoadException(ex))
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// 画像読み込み・WIC デコード時に安全な null フォールバック対象とすべき例外かどうかを判定します
+    /// </summary>
+    /// <param name="ex">発生した例外</param>
+    /// <returns>捕捉して null へフォールバックすべき例外の場合は true</returns>
+    internal static bool IsHandledLoadException(Exception ex)
+    {
+        return ex is IOException
             or UnauthorizedAccessException
             or ArgumentException
             or NotSupportedException
             or PathTooLongException
             or UriFormatException
             or FileFormatException
-            or InvalidOperationException)
-        {
-            return null;
-        }
+            or COMException
+            or InvalidOperationException;
     }
 
     /// <summary>
