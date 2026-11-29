@@ -1,4 +1,5 @@
 using System;
+using AudioEffector.Domain.Entities;
 using NAudio.CoreAudioApi;
 using NAudio.Wave;
 using NLog;
@@ -6,8 +7,8 @@ using NLog;
 namespace AudioEffector.Infrastructure.Audio;
 
 /// <summary>
-/// WASAPI（共有モード・EventSync・MMCSS）を標準とし、初期化失敗時に <see cref="WaveOutEvent"/> へ自動フォールバックする
-/// <see cref="IAudioOutputFactory"/> の具象実装
+/// WASAPI（共有／排他モード・EventSync・MMCSS）および <see cref="WaveOutEvent"/> を出力モードに応じて生成・初期化し、
+/// 排他・共有モード失敗時に段階的自動フォールバックを行う <see cref="IAudioOutputFactory"/> の具象実装
 /// </summary>
 public sealed class AudioOutputFactory : IAudioOutputFactory
 {
@@ -38,28 +39,44 @@ public sealed class AudioOutputFactory : IAudioOutputFactory
     /// </summary>
     public static AudioOutputFactory Instance { get; } = new();
 
-    private readonly Func<int, IWavePlayer> _wasapiCreator;
+    private readonly Func<int, IWavePlayer> _wasapiSharedCreator;
+    private readonly Func<int, IWavePlayer> _wasapiExclusiveCreator;
     private readonly Func<int, IWavePlayer> _waveOutCreator;
 
     /// <summary>
     /// 既定の WASAPI / WaveOutEvent 生成構成で <see cref="AudioOutputFactory"/> を初期化します
     /// </summary>
     public AudioOutputFactory()
-        : this(CreateDefaultWasapiOut, CreateDefaultWaveOutEvent)
+        : this(CreateDefaultWasapiSharedOut, CreateDefaultWasapiExclusiveOut, CreateDefaultWaveOutEvent)
     {
     }
 
     /// <summary>
     /// カスタム生成デリゲートを指定して <see cref="AudioOutputFactory"/> を初期化します（単体テスト・拡張用）
     /// </summary>
-    /// <param name="wasapiCreator">WASAPI 出力デバイス生成デリゲート</param>
+    /// <param name="wasapiCreator">WASAPI 共有モード出力デバイス生成デリゲート</param>
     /// <param name="waveOutCreator">フォールバック用 WaveOutEvent 生成デリゲート</param>
     /// <exception cref="ArgumentNullException">いずれかのデリゲートが null の場合</exception>
     public AudioOutputFactory(
         Func<int, IWavePlayer> wasapiCreator,
         Func<int, IWavePlayer> waveOutCreator)
+        : this(wasapiCreator, CreateDefaultWasapiExclusiveOut, waveOutCreator)
     {
-        _wasapiCreator = wasapiCreator ?? throw new ArgumentNullException(nameof(wasapiCreator));
+    }
+
+    /// <summary>
+    /// 共有・排他・WaveOut の各生成デリゲートを指定して <see cref="AudioOutputFactory"/> を初期化します（単体テスト・拡張用）
+    /// </summary>
+    /// <param name="wasapiSharedCreator">WASAPI 共有モード生成デリゲート</param>
+    /// <param name="wasapiExclusiveCreator">WASAPI 排他モード生成デリゲート</param>
+    /// <param name="waveOutCreator">WaveOutEvent 生成デリゲート</param>
+    public AudioOutputFactory(
+        Func<int, IWavePlayer> wasapiSharedCreator,
+        Func<int, IWavePlayer> wasapiExclusiveCreator,
+        Func<int, IWavePlayer> waveOutCreator)
+    {
+        _wasapiSharedCreator = wasapiSharedCreator ?? throw new ArgumentNullException(nameof(wasapiSharedCreator));
+        _wasapiExclusiveCreator = wasapiExclusiveCreator ?? throw new ArgumentNullException(nameof(wasapiExclusiveCreator));
         _waveOutCreator = waveOutCreator ?? throw new ArgumentNullException(nameof(waveOutCreator));
     }
 
@@ -81,27 +98,97 @@ public sealed class AudioOutputFactory : IAudioOutputFactory
     /// <inheritdoc />
     public AudioOutputCreationResult CreateAndInitOutputDevice(ISampleProvider sourceProvider, int latencyMs)
     {
-        ArgumentNullException.ThrowIfNull(sourceProvider);
+        return CreateAndInitOutputDevice(sourceProvider, latencyMs, AudioOutputMode.WasapiShared);
+    }
 
+    /// <inheritdoc />
+    public AudioOutputCreationResult CreateAndInitOutputDevice(
+        ISampleProvider sourceProvider,
+        int latencyMs,
+        AudioOutputMode outputMode)
+    {
+        ArgumentNullException.ThrowIfNull(sourceProvider);
+        return CreateAndInitCore(
+            initAction: device => device.Init(sourceProvider),
+            latencyMs: latencyMs,
+            outputMode: outputMode);
+    }
+
+    /// <inheritdoc />
+    public AudioOutputCreationResult CreateAndInitWaveProviderOutputDevice(
+        IWaveProvider waveProvider,
+        int latencyMs,
+        AudioOutputMode outputMode)
+    {
+        ArgumentNullException.ThrowIfNull(waveProvider);
+        return CreateAndInitCore(
+            initAction: device => device.Init(waveProvider),
+            latencyMs: latencyMs,
+            outputMode: outputMode);
+    }
+
+    private AudioOutputCreationResult CreateAndInitCore(
+        Action<IWavePlayer> initAction,
+        int latencyMs,
+        AudioOutputMode outputMode)
+    {
         int effectiveLatency = NormalizeLatencyMs(latencyMs);
 
-        // 第一選択: WASAPI 共有モード + EventSync（Windows MMCSS による高優先度スケジュール）
-        IWavePlayer? wasapiDevice = null;
+        if (outputMode == AudioOutputMode.WaveOut)
+        {
+            return CreateAndInitWaveOut(initAction, effectiveLatency, isFallback: false, fallbackReason: null);
+        }
+
         string? fallbackReason = null;
+
+        // WASAPI 排他モードが要求された場合は最優先で試行し、失敗時は共有モードへ安全にフォールバック
+        if (outputMode == AudioOutputMode.WasapiExclusive)
+        {
+            IWavePlayer? exclusiveDevice = null;
+            try
+            {
+                exclusiveDevice = _wasapiExclusiveCreator(effectiveLatency);
+                initAction(exclusiveDevice);
+                var initializedExclusive = exclusiveDevice;
+                exclusiveDevice = null;
+                return new AudioOutputCreationResult(
+                    initializedExclusive,
+                    AudioOutputBackend.WasapiExclusiveEventSync,
+                    IsFallback: false);
+            }
+            catch (Exception ex)
+            {
+                fallbackReason = $"WASAPI 排他モード初期化失敗 ({ex.GetType().Name}: {ex.Message})";
+                Logger.Warn(
+                    ex,
+                    "WASAPI（排他モード・EventSync, latency={0}ms）の初期化に失敗したため共有モードへフォールバックします。",
+                    effectiveLatency);
+            }
+            finally
+            {
+                DisposeSafe(exclusiveDevice);
+            }
+        }
+
+        // WASAPI 共有モード + EventSync（Windows MMCSS による高優先度スケジュール）
+        IWavePlayer? wasapiDevice = null;
         try
         {
-            wasapiDevice = _wasapiCreator(effectiveLatency);
-            wasapiDevice.Init(sourceProvider);
+            wasapiDevice = _wasapiSharedCreator(effectiveLatency);
+            initAction(wasapiDevice);
             var initializedWasapi = wasapiDevice;
             wasapiDevice = null;
             return new AudioOutputCreationResult(
                 initializedWasapi,
                 AudioOutputBackend.WasapiSharedEventSync,
-                IsFallback: false);
+                IsFallback: fallbackReason != null,
+                FallbackReason: fallbackReason);
         }
         catch (Exception ex)
         {
-            fallbackReason = $"{ex.GetType().Name}: {ex.Message}";
+            fallbackReason = fallbackReason == null
+                ? $"{ex.GetType().Name}: {ex.Message}"
+                : $"{fallbackReason} / 共有モードも失敗 ({ex.GetType().Name}: {ex.Message})";
             Logger.Warn(
                 ex,
                 "WASAPI（共有モード・EventSync, latency={0}ms）の初期化に失敗したため WaveOutEvent へフォールバックします。",
@@ -109,51 +196,62 @@ public sealed class AudioOutputFactory : IAudioOutputFactory
         }
         finally
         {
-            if (wasapiDevice != null)
-            {
-                try
-                {
-                    wasapiDevice.Dispose();
-                }
-                catch
-                {
-                    // フォールバック時の破棄失敗は無視
-                }
-            }
+            DisposeSafe(wasapiDevice);
         }
 
-        // フォールバック: WaveOutEvent
+        return CreateAndInitWaveOut(initAction, effectiveLatency, isFallback: true, fallbackReason: fallbackReason);
+    }
+
+    private AudioOutputCreationResult CreateAndInitWaveOut(
+        Action<IWavePlayer> initAction,
+        int effectiveLatency,
+        bool isFallback,
+        string? fallbackReason)
+    {
         IWavePlayer? waveOutDevice = null;
         try
         {
             waveOutDevice = _waveOutCreator(effectiveLatency);
-            waveOutDevice.Init(sourceProvider);
+            initAction(waveOutDevice);
             var initializedWaveOut = waveOutDevice;
             waveOutDevice = null;
             return new AudioOutputCreationResult(
                 initializedWaveOut,
                 AudioOutputBackend.WaveOutEvent,
-                IsFallback: true,
+                IsFallback: isFallback,
                 FallbackReason: fallbackReason);
         }
         finally
         {
-            if (waveOutDevice != null)
-            {
-                try
-                {
-                    waveOutDevice.Dispose();
-                }
-                catch
-                {
-                }
-            }
+            DisposeSafe(waveOutDevice);
         }
     }
 
-    private static IWavePlayer CreateDefaultWasapiOut(int latencyMs)
+    private static void DisposeSafe(IWavePlayer? device)
+    {
+        if (device == null)
+        {
+            return;
+        }
+
+        try
+        {
+            device.Dispose();
+        }
+        catch
+        {
+            // フォールバック時の破棄失敗は無視
+        }
+    }
+
+    private static IWavePlayer CreateDefaultWasapiSharedOut(int latencyMs)
     {
         return new WasapiOut(AudioClientShareMode.Shared, useEventSync: true, latency: latencyMs);
+    }
+
+    private static IWavePlayer CreateDefaultWasapiExclusiveOut(int latencyMs)
+    {
+        return new WasapiOut(AudioClientShareMode.Exclusive, useEventSync: true, latency: latencyMs);
     }
 
     private static IWavePlayer CreateDefaultWaveOutEvent(int latencyMs)
