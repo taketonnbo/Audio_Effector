@@ -5,17 +5,110 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media.Imaging;
+using AudioEffector.Application.Common;
 
 namespace AudioEffector.Presentation.AttachedProperties;
 
 /// <summary>
-/// アルバムアートを非同期で読み込み、キャッシュするためのユーティリティクラス（WPF添付プロパティ）
+/// アルバムアートを非同期で読み込み、3階層キャッシュ（L1 O(1) LRUメモリキャッシュ → L2 サムネイルディスクキャッシュ → L3 TagLib抽出）を提供するWPF添付プロパティクラス
 /// </summary>
 public static class AlbumArtLoader
 {
-    private const int MaxCacheSize = 100;
-    private static readonly Dictionary<string, BitmapImage> Cache = new();
-    private static readonly LinkedList<string> LruList = new();
+    /// <summary>L1 メモリキャッシュの既定上限件数</summary>
+    public const int DefaultMaxCacheSize = 400;
+
+    /// <summary>サムネイルのデコード幅（ピクセル）</summary>
+    public const int ThumbnailDecodePixelWidth = 150;
+
+    /// <summary>L2 ディスクキャッシュ保存時の JPEG 品質（0〜100）</summary>
+    public const int ThumbnailJpegQuality = 85;
+
+    private static readonly object CacheLock = new();
+    private static readonly Dictionary<string, LinkedListNode<CacheEntry>> CacheMap = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly LinkedList<CacheEntry> LruList = new();
+    private static IAlbumArtDiskCache? _diskCache;
+    private static int _maxCacheSize = DefaultMaxCacheSize;
+
+    private readonly record struct CacheEntry(string Key, BitmapImage Image);
+
+    /// <summary>
+    /// テスト用フック：音声ファイルからの埋め込み画像バイト列抽出処理を差し替えます（通常時は null で TagLib を使用）
+    /// </summary>
+    internal static Func<string, byte[]?>? RawPictureExtractorOverride { get; set; }
+
+    /// <summary>
+    /// L1 メモリキャッシュの上限件数を取得または設定します（主に単体テスト用）
+    /// </summary>
+    internal static int MaxMemoryCacheSize
+    {
+        get
+        {
+            lock (CacheLock)
+            {
+                return _maxCacheSize;
+            }
+        }
+        set
+        {
+            ArgumentOutOfRangeException.ThrowIfLessThan(value, 1);
+            lock (CacheLock)
+            {
+                _maxCacheSize = value;
+                EvictOverflowLocked();
+            }
+        }
+    }
+
+    /// <summary>
+    /// サムネイルディスクキャッシュ実装を登録します（DI 初期化時に呼び出します）
+    /// </summary>
+    /// <param name="diskCache">ディスクキャッシュ抽象（無効化する場合は <c>null</c>）</param>
+    public static void ConfigureDiskCache(IAlbumArtDiskCache? diskCache)
+    {
+        lock (CacheLock)
+        {
+            _diskCache = diskCache;
+        }
+    }
+
+    /// <summary>
+    /// L1 メモリキャッシュをすべてクリアします
+    /// </summary>
+    public static void ClearMemoryCache()
+    {
+        lock (CacheLock)
+        {
+            CacheMap.Clear();
+            LruList.Clear();
+        }
+    }
+
+    /// <summary>
+    /// L1 メモリキャッシュ内の現在の登録件数を取得します（テスト検証用）
+    /// </summary>
+    internal static int MemoryCacheCount
+    {
+        get
+        {
+            lock (CacheLock)
+            {
+                return CacheMap.Count;
+            }
+        }
+    }
+
+    /// <summary>
+    /// 指定キーが L1 メモリキャッシュに存在するかどうかを返します（テスト検証用）
+    /// </summary>
+    /// <param name="path">確認対象のファイルパス</param>
+    /// <returns>キャッシュに存在する場合は <c>true</c>、それ以外は <c>false</c></returns>
+    internal static bool ContainsInMemoryCache(string path)
+    {
+        lock (CacheLock)
+        {
+            return CacheMap.ContainsKey(path);
+        }
+    }
 
     /// <summary>
     /// 画像のソースパスを指定する添付プロパティ。
@@ -85,11 +178,10 @@ public static class AlbumArtLoader
                 return;
             }
 
-            // Check Cache
-            if (Cache.TryGetValue(path, out var cachedImage))
+            // L1: メモリキャッシュ参照（UIスレッド即時ヒット）
+            if (TryGetFromMemoryCache(path, out var cachedImage))
             {
                 image.Source = cachedImage;
-                UpdateLru(path);
                 return;
             }
 
@@ -101,7 +193,6 @@ public static class AlbumArtLoader
                 var loadedImage = await LoadImageAsync(path);
                 if (loadedImage != null)
                 {
-                    AddToCache(path, loadedImage);
                     if (GetSourcePath(image) == path)
                     {
                         image.Source = loadedImage;
@@ -125,66 +216,207 @@ public static class AlbumArtLoader
         }
     }
 
-    private static Task<BitmapImage?> LoadImageAsync(string path)
+    /// <summary>
+    /// 3階層キャッシュ（L1メモリ → L2ディスク → L3音声ファイル抽出）を用いてサムネイル画像を非同期読み込みします
+    /// </summary>
+    /// <param name="path">対象の音声ファイルパス</param>
+    /// <returns>Freeze済みの <see cref="BitmapImage"/>（取得できない場合は <c>null</c>）</returns>
+    internal static Task<BitmapImage?> LoadImageAsync(string path)
     {
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return Task.FromResult<BitmapImage?>(null);
+        }
+
+        if (TryGetFromMemoryCache(path, out var memoryHit))
+        {
+            return Task.FromResult<BitmapImage?>(memoryHit);
+        }
+
         return Task.Run(() =>
         {
-            try
+            // バックグラウンドスレッド開始時にもう一度 L1 を確認
+            if (TryGetFromMemoryCache(path, out var hit))
             {
-                using var tfile = TagLib.File.Create(path);
-                if (tfile.Tag.Pictures.Length > 0)
-                {
-                    var bin = tfile.Tag.Pictures[0].Data.Data;
+                return hit;
+            }
 
-                    var image = new BitmapImage();
-                    using var mem = new MemoryStream(bin);
-                    mem.Position = 0;
-                    image.BeginInit();
-                    image.DecodePixelWidth = 150; // Thumbnail size
-                    image.CreateOptions = BitmapCreateOptions.PreservePixelFormat;
-                    image.CacheOption = BitmapCacheOption.OnLoad;
-                    image.UriSource = null;
-                    image.StreamSource = mem;
-                    image.EndInit();
-                    image.Freeze();
-                    return (BitmapImage?)image;
+            IAlbumArtDiskCache? diskCache;
+            lock (CacheLock)
+            {
+                diskCache = _diskCache;
+            }
+
+            // L2: サムネイルディスクキャッシュ参照
+            if (diskCache is not null)
+            {
+                byte[]? cachedBytes = diskCache.TryGetThumbnailBytes(path, ThumbnailDecodePixelWidth);
+                if (cachedBytes is { Length: > 0 })
+                {
+                    BitmapImage? decodedFromDisk = DecodeBitmapFromBytes(cachedBytes, decodePixelWidth: null);
+                    if (decodedFromDisk is not null)
+                    {
+                        AddToMemoryCache(path, decodedFromDisk);
+                        return decodedFromDisk;
+                    }
+
+                    // 破損キャッシュを安全に削除して L3 へフォールバック
+                    diskCache.DeleteThumbnail(path, ThumbnailDecodePixelWidth);
                 }
             }
-            catch
+
+            // L3: 音声ファイルから埋め込み画像を抽出・縮小デコードし、L2 ディスクキャッシュへ保存
+            byte[]? rawPictureBytes = ExtractRawPictureBytes(path);
+            if (rawPictureBytes is null || rawPictureBytes.Length == 0)
             {
-                // Ignore
+                return null;
             }
-            return null;
+
+            BitmapImage? decodedFromAudio = DecodeBitmapFromBytes(rawPictureBytes, ThumbnailDecodePixelWidth);
+            if (decodedFromAudio is null)
+            {
+                return null;
+            }
+
+            if (diskCache is not null)
+            {
+                byte[]? jpegBytes = EncodeJpegThumbnailBytes(decodedFromAudio);
+                if (jpegBytes is { Length: > 0 })
+                {
+                    diskCache.SaveThumbnailBytes(path, ThumbnailDecodePixelWidth, jpegBytes);
+                }
+            }
+
+            AddToMemoryCache(path, decodedFromAudio);
+            return decodedFromAudio;
         });
     }
 
-    private static void AddToCache(string key, BitmapImage image)
+    private static byte[]? ExtractRawPictureBytes(string path)
     {
-        if (Cache.ContainsKey(key))
+        Func<string, byte[]?>? extractorOverride = RawPictureExtractorOverride;
+        if (extractorOverride is not null)
         {
-            UpdateLru(key);
-            return;
-        }
-
-        if (Cache.Count >= MaxCacheSize)
-        {
-            var last = LruList.Last?.Value;
-            if (last != null)
+            try
             {
-                LruList.RemoveLast();
-                Cache.Remove(last);
+                return extractorOverride(path);
+            }
+            catch
+            {
+                return null;
             }
         }
 
-        Cache[key] = image;
-        LruList.AddFirst(key);
+        try
+        {
+            using var tfile = TagLib.File.Create(path);
+            if (tfile.Tag.Pictures.Length > 0)
+            {
+                return tfile.Tag.Pictures[0].Data.Data;
+            }
+        }
+        catch
+        {
+            // Ignore
+        }
+
+        return null;
     }
 
-    private static void UpdateLru(string key)
+    private static BitmapImage? DecodeBitmapFromBytes(byte[] bytes, int? decodePixelWidth)
     {
-        if (LruList.Remove(key))
+        try
         {
-            LruList.AddFirst(key);
+            var image = new BitmapImage();
+            using var mem = new MemoryStream(bytes);
+            mem.Position = 0;
+            image.BeginInit();
+            if (decodePixelWidth.HasValue && decodePixelWidth.Value > 0)
+            {
+                image.DecodePixelWidth = decodePixelWidth.Value;
+            }
+            image.CreateOptions = BitmapCreateOptions.PreservePixelFormat;
+            image.CacheOption = BitmapCacheOption.OnLoad;
+            image.UriSource = null;
+            image.StreamSource = mem;
+            image.EndInit();
+            image.Freeze();
+            return image;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private static byte[]? EncodeJpegThumbnailBytes(BitmapSource source)
+    {
+        try
+        {
+            var encoder = new JpegBitmapEncoder
+            {
+                QualityLevel = ThumbnailJpegQuality
+            };
+            encoder.Frames.Add(BitmapFrame.Create(source));
+            using var ms = new MemoryStream();
+            encoder.Save(ms);
+            return ms.ToArray();
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private static bool TryGetFromMemoryCache(string key, out BitmapImage? image)
+    {
+        lock (CacheLock)
+        {
+            if (CacheMap.TryGetValue(key, out var node))
+            {
+                if (!ReferenceEquals(LruList.First, node))
+                {
+                    LruList.Remove(node);
+                    LruList.AddFirst(node);
+                }
+
+                image = node.Value.Image;
+                return true;
+            }
+        }
+
+        image = null;
+        return false;
+    }
+
+    private static void AddToMemoryCache(string key, BitmapImage image)
+    {
+        lock (CacheLock)
+        {
+            if (CacheMap.TryGetValue(key, out var existingNode))
+            {
+                existingNode.Value = new CacheEntry(key, image);
+                if (!ReferenceEquals(LruList.First, existingNode))
+                {
+                    LruList.Remove(existingNode);
+                    LruList.AddFirst(existingNode);
+                }
+                return;
+            }
+
+            var newNode = new LinkedListNode<CacheEntry>(new CacheEntry(key, image));
+            LruList.AddFirst(newNode);
+            CacheMap[key] = newNode;
+            EvictOverflowLocked();
+        }
+    }
+
+    private static void EvictOverflowLocked()
+    {
+        while (CacheMap.Count > _maxCacheSize && LruList.Last is { } oldest)
+        {
+            LruList.RemoveLast();
+            CacheMap.Remove(oldest.Value.Key);
         }
     }
 }
