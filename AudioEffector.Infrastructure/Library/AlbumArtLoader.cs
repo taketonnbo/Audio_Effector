@@ -8,27 +8,35 @@ using AudioEffector.Domain.ValueObjects;
 namespace AudioEffector.Infrastructure.Library;
 
 /// <summary>
-/// アルバムアート画像を非同期で読み込み、LRUメモリキャッシュを提供するクラス
+/// アルバムアート原寸画像を非同期で読み込み、O(1) LRUメモリキャッシュを提供するクラス（NowPlaying等の高解像度表示用）
 /// </summary>
 public class AlbumArtLoader
 {
-    private const int MAX_CACHE_SIZE = 100;
+    /// <summary>原寸バイト配列メモリキャッシュの既定上限件数</summary>
+    public const int DefaultMaxCacheSize = 200;
+
+    private readonly int _maxCacheSize;
     private readonly TagLibMetadataExtractor _extractor;
-    private readonly Dictionary<string, byte[]> _cache = new(StringComparer.OrdinalIgnoreCase);
-    private readonly LinkedList<string> _lruList = new();
+    private readonly Dictionary<string, LinkedListNode<CacheEntry>> _cache = new(StringComparer.OrdinalIgnoreCase);
+    private readonly LinkedList<CacheEntry> _lruList = new();
     private readonly object _lock = new();
+
+    private readonly record struct CacheEntry(string Key, byte[] Data);
 
     /// <summary>
     /// AlbumArtLoaderを初期化します
     /// </summary>
     /// <param name="extractor">メタデータ抽出器</param>
-    public AlbumArtLoader(TagLibMetadataExtractor? extractor = null)
+    /// <param name="maxCacheSize">メモリキャッシュ上限件数（既定値: 200）</param>
+    public AlbumArtLoader(TagLibMetadataExtractor? extractor = null, int maxCacheSize = DefaultMaxCacheSize)
     {
+        ArgumentOutOfRangeException.ThrowIfLessThan(maxCacheSize, 1);
         _extractor = extractor ?? new TagLibMetadataExtractor();
+        _maxCacheSize = maxCacheSize;
     }
 
     /// <summary>
-    /// 指定された音声ファイルからアルバムアート画像のバイト配列を非同期で取得します（キャッシュ機能付き）
+    /// 指定された音声ファイルからアルバムアート画像のバイト配列を非同期で取得します（O(1) LRUキャッシュ機能付き）
     /// </summary>
     /// <param name="filePath">音声ファイルパス</param>
     /// <param name="cancellationToken">キャンセレーショントークン</param>
@@ -37,31 +45,43 @@ public class AlbumArtLoader
     {
         lock (_lock)
         {
-            if (_cache.TryGetValue(filePath.Value, out var cachedData))
+            if (_cache.TryGetValue(filePath.Value, out var node))
             {
-                // LRU更新
-                _lruList.Remove(filePath.Value);
-                _lruList.AddFirst(filePath.Value);
-                return cachedData;
+                // O(1) LRU更新
+                if (!ReferenceEquals(_lruList.First, node))
+                {
+                    _lruList.Remove(node);
+                    _lruList.AddFirst(node);
+                }
+
+                return node.Value.Data;
             }
         }
 
-        var imageBytes = await _extractor.ExtractAlbumArtBytesAsync(filePath, cancellationToken);
+        var imageBytes = await _extractor.ExtractAlbumArtBytesAsync(filePath, cancellationToken).ConfigureAwait(false);
         if (imageBytes != null)
         {
             lock (_lock)
             {
-                if (!_cache.ContainsKey(filePath.Value))
+                if (_cache.TryGetValue(filePath.Value, out var existingNode))
                 {
-                    if (_lruList.Count >= MAX_CACHE_SIZE)
+                    if (!ReferenceEquals(_lruList.First, existingNode))
                     {
-                        var oldest = _lruList.Last!.Value;
+                        _lruList.Remove(existingNode);
+                        _lruList.AddFirst(existingNode);
+                    }
+                }
+                else
+                {
+                    if (_lruList.Count >= _maxCacheSize && _lruList.Last is { } oldest)
+                    {
                         _lruList.RemoveLast();
-                        _cache.Remove(oldest);
+                        _cache.Remove(oldest.Value.Key);
                     }
 
-                    _cache[filePath.Value] = imageBytes;
-                    _lruList.AddFirst(filePath.Value);
+                    var newNode = new LinkedListNode<CacheEntry>(new CacheEntry(filePath.Value, imageBytes));
+                    _lruList.AddFirst(newNode);
+                    _cache[filePath.Value] = newNode;
                 }
             }
         }
