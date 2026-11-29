@@ -24,4 +24,4 @@ When performing Git operations or interacting with GitHub (e.g., creating Pull R
 4. **Adherence to Project Rules & Guidelines**:
    - Respect and follow the project rules located in this directory (`.agents/rules/`).
    - Specifically, follow the guidelines in `branch_operation_rules.md`, `git_operation_rules.md`, and `issue_pr_rules.md` when managing branches, structuring commit messages, and authoring PR titles/bodies.
-   - **Performance Checklist**: Before creating any Pull Request, you MUST review `設計/詳細設計/パフォーマンス最適化.md` to ensure your implementation does not violate the performance guidelines (e.g., UI throttling, high-load effect usage, memory freeze rules).
+   - **Performance Checklist**: Before creating any Pull Request, you MUST review `設計/詳細設計/速度改善/index.md` and `設計/詳細設計/速度改善/00_共通パフォーマンス設計方針.md` (and any relevant track spec under `設計/詳細設計/速度改善/`) to ensure your implementation does not violate the performance guidelines (e.g., UI throttling, UI virtualization, cache-first/incremental updates, collection batch updates, async concurrency limits, zero-allocation/non-blocking audio callbacks, high-load effect usage, memory freeze rules).
