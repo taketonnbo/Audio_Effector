@@ -281,4 +281,41 @@ public sealed class AppSettingsTests
         Assert.NotNull(legacyRestored);
         Assert.True(legacyRestored!.AutoPlayNextAlbum);
     }
+
+    /// <summary>
+    /// McpDefaultLaunchMode の既定値（MiniPlayer）、各モードの JSON ラウンドトリップ、
+    /// 旧形式 JSON（キー欠落）からの後方互換デシリアライズ、および未定義 enum 値のフォールバックを検証します。
+    /// </summary>
+    [Theory]
+    [InlineData(McpLaunchMode.MiniPlayer)]
+    [InlineData(McpLaunchMode.Normal)]
+    public void McpDefaultLaunchMode_JSONシリアライズおよび旧形式デシリアライズ_既定値MiniPlayerと設定値復元が正しく動作すること(McpLaunchMode expectedMode)
+    {
+        // Arrange
+        var defaultSettings = new AppSettings();
+        var sut = new AppSettings
+        {
+            McpDefaultLaunchMode = expectedMode
+        };
+
+        // Act
+        string json = JsonSerializer.Serialize(sut);
+        var restored = JsonSerializer.Deserialize<AppSettings>(json);
+        var legacyRestored = JsonSerializer.Deserialize<AppSettings>("{\"Theme\":0,\"Volume\":0.8}");
+        var invalidJsonRestored = JsonSerializer.Deserialize<AppSettings>("{\"McpDefaultLaunchMode\":999}");
+        var invalidAssigned = new AppSettings
+        {
+            McpDefaultLaunchMode = (McpLaunchMode)999
+        };
+
+        // Assert
+        Assert.Equal(McpLaunchMode.MiniPlayer, defaultSettings.McpDefaultLaunchMode);
+        Assert.NotNull(restored);
+        Assert.Equal(expectedMode, restored!.McpDefaultLaunchMode);
+        Assert.NotNull(legacyRestored);
+        Assert.Equal(McpLaunchMode.MiniPlayer, legacyRestored!.McpDefaultLaunchMode);
+        Assert.NotNull(invalidJsonRestored);
+        Assert.Equal(McpLaunchMode.MiniPlayer, invalidJsonRestored!.McpDefaultLaunchMode);
+        Assert.Equal(McpLaunchMode.MiniPlayer, invalidAssigned.McpDefaultLaunchMode);
+    }
 }

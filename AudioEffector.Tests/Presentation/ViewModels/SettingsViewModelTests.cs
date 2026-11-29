@@ -925,6 +925,50 @@ public class SettingsViewModelTests
         _settingsServiceMock.Verify(s => s.UpdateSettings(It.IsAny<Action<AppSettings>>()), Times.Exactly(2));
     }
 
+    /// <summary>
+    /// SelectedMcpLaunchMode の初期読み込み（既定 MiniPlayer）、通常起動・ミニプレイヤー起動の切替による設定保存（UpdateSettings）と PropertyChanged 発火、
+    /// 同値再代入時の再保存抑止、および未定義値代入時のフォールバックを検証します。
+    /// </summary>
+    [Fact]
+    public void SelectedMcpLaunchMode_変更時_設定サービスへ保存されPropertyChangedが発火すること()
+    {
+        // Arrange
+        var storedSettings = new AppSettings();
+        var settingsServiceMock = new Mock<ISettingsService>();
+        settingsServiceMock.Setup(s => s.LoadSettings()).Returns(() => storedSettings);
+        settingsServiceMock
+            .Setup(s => s.UpdateSettings(It.IsAny<Action<AppSettings>>()))
+            .Callback<Action<AppSettings>>(update => update(storedSettings));
+
+        var sut = new SettingsViewModel(settingsServiceMock.Object, _audioServiceMock.Object);
+        var notifiedProperties = new List<string?>();
+        sut.PropertyChanged += (_, e) => notifiedProperties.Add(e.PropertyName);
+
+        // Assert: 初期状態
+        Assert.Equal(new[] { "ミニプレイヤーで起動", "通常画面で起動" }, sut.AvailableMcpLaunchModes);
+        Assert.Equal("ミニプレイヤーで起動", sut.SelectedMcpLaunchMode);
+
+        // Act
+        sut.SelectedMcpLaunchMode = "通常画面で起動";
+        sut.SelectedMcpLaunchMode = "通常画面で起動"; // 同値再代入では再保存・再通知されないこと
+        sut.SelectedMcpLaunchMode = "未定義の値"; // 未知文字列はミニプレイヤーへフォールバック
+
+        // Assert
+        Assert.Equal("ミニプレイヤーで起動", sut.SelectedMcpLaunchMode);
+        Assert.Equal(McpLaunchMode.MiniPlayer, storedSettings.McpDefaultLaunchMode);
+        Assert.Equal(
+            new[] { nameof(SettingsViewModel.SelectedMcpLaunchMode), nameof(SettingsViewModel.SelectedMcpLaunchMode) },
+            notifiedProperties);
+        settingsServiceMock.Verify(s => s.UpdateSettings(It.IsAny<Action<AppSettings>>()), Times.Exactly(2));
+
+        // Arrange & Act: 初期設定が Normal の状態で再生成した場合に通常画面が選択されること
+        storedSettings.McpDefaultLaunchMode = McpLaunchMode.Normal;
+        var normalInitialSut = new SettingsViewModel(settingsServiceMock.Object, _audioServiceMock.Object);
+
+        // Assert
+        Assert.Equal("通常画面で起動", normalInitialSut.SelectedMcpLaunchMode);
+    }
+
     private sealed class InMemoryListeningStatsRepository : IListeningStatsRepository
     {
         private ListeningStatsData _data = new();
