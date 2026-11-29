@@ -1915,6 +1915,11 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
         var dispatcher = System.Windows.Application.Current?.Dispatcher;
         if (dispatcher == null || dispatcher.HasShutdownStarted || dispatcher.HasShutdownFinished)
         {
+            dispatcher = Dispatcher.FromThread(Thread.CurrentThread);
+        }
+
+        if (dispatcher == null || dispatcher.HasShutdownStarted || dispatcher.HasShutdownFinished)
+        {
             UpdateSelectionSummary();
             return;
         }

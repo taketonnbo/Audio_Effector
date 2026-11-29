@@ -4143,6 +4143,155 @@ public sealed class DeviceBrowserViewModelTests
         Assert.Equal(1024L, sut.SelectedTotalBytes);
     }
 
+    /// <summary>
+    /// WPF Dispatcher が稼働する STA スレッド上で複数回の選択変更やコレクション追加が連続発生した場合、
+    /// ScheduleSelectionSummaryUpdate が DispatcherPriority.Background で 1 回にコアレッシングされることを検証します。
+    /// </summary>
+    [Fact]
+    public void ScheduleSelectionSummaryUpdate_STAディスパッチャ上で連続変更時_DispatcherPriorityBackgroundで1回にコアレッシングされること()
+    {
+        RunInStaThread(() =>
+        {
+            // Arrange
+            var dispatcher = System.Windows.Threading.Dispatcher.CurrentDispatcher;
+            var albums = new ObservableCollection<Album>();
+            int getAlbumsCallCount = 0;
+            const long trackSizeBytes = 2048L;
+
+            using var sut = new DeviceBrowserViewModel(
+                albums,
+                () =>
+                {
+                    getAlbumsCallCount++;
+                    return albums;
+                },
+                () => { },
+                _ => trackSizeBytes);
+
+            getAlbumsCallCount = 0;
+
+            var createdAlbums = new List<Album>(10);
+            for (int i = 0; i < 10; i++)
+            {
+                var track = new Track
+                {
+                    Title = $"Track {i}",
+                    Artist = $"Artist {i}",
+                    Album = $"Album {i}",
+                    FilePath = $@"C:\M\Coalesce_{i}.flac"
+                };
+                createdAlbums.Add(new Album($"Album {i}", $"Artist {i}", 2024, [track]));
+            }
+
+            // Act: 同一フレーム内で Add × 10 回 + IsSelected 変更 × 5 回を連続発火
+            foreach (var album in createdAlbums)
+            {
+                albums.Add(album);
+            }
+
+            for (int i = 0; i < 5; i++)
+            {
+                createdAlbums[i].IsSelected = true;
+            }
+
+            int callsBeforePump = getAlbumsCallCount;
+            PumpDispatcher(dispatcher, System.Windows.Threading.DispatcherPriority.Background);
+
+            // Assert: ディスパッチャフラッシュ前は未実行であり、フラッシュ後に 1 回のみ集計されること
+            Assert.Equal(0, callsBeforePump);
+            Assert.Equal(1, getAlbumsCallCount);
+            Assert.Equal(5, sut.SelectedAlbumCount);
+            Assert.Equal(5, sut.SelectedTrackCount);
+            Assert.Equal(5L * trackSizeBytes, sut.SelectedTotalBytes);
+        });
+    }
+
+    /// <summary>
+    /// WPF Dispatcher へサマリ更新コールバックを予約した直後に Dispose を実行した場合、
+    /// ディスパッチャ実行時に予約済みコールバックによる集計が抑止されることを検証します。
+    /// </summary>
+    [Fact]
+    public void ScheduleSelectionSummaryUpdate_ディスパッチャ予約後にDispose実行時_予約済みコールバックによる集計が抑止されること()
+    {
+        RunInStaThread(() =>
+        {
+            // Arrange
+            var dispatcher = System.Windows.Threading.Dispatcher.CurrentDispatcher;
+            var track = new Track { Title = "T1", Artist = "A1", Album = "Alb1", FilePath = @"C:\M\DisposeGuard.flac" };
+            var album = new Album("Alb1", "A1", 2024, [track]);
+            var albums = new ObservableCollection<Album> { album };
+            int getAlbumsCallCount = 0;
+
+            var sut = new DeviceBrowserViewModel(
+                albums,
+                () =>
+                {
+                    getAlbumsCallCount++;
+                    return albums;
+                },
+                () => { },
+                _ => 4096L);
+
+            getAlbumsCallCount = 0;
+
+            // Act: Background コールバック予約直後に Dispose し、その後ディスパッチャをフラッシュ
+            album.IsSelected = true;
+            sut.Dispose();
+            PumpDispatcher(dispatcher, System.Windows.Threading.DispatcherPriority.Background);
+
+            // Assert: Dispose 後は予約済みコールバックが実行されても集計が抑止されること
+            Assert.Equal(0, getAlbumsCallCount);
+        });
+    }
+
+    private static void RunInStaThread(Action action)
+    {
+        Exception? threadEx = null;
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                var dispatcher = System.Windows.Threading.Dispatcher.CurrentDispatcher;
+                SynchronizationContext.SetSynchronizationContext(
+                    new System.Windows.Threading.DispatcherSynchronizationContext(dispatcher));
+                action();
+            }
+            catch (Exception ex)
+            {
+                threadEx = ex;
+            }
+            finally
+            {
+                System.Windows.Threading.Dispatcher.CurrentDispatcher.InvokeShutdown();
+            }
+        });
+
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        thread.Join();
+
+        if (threadEx != null)
+        {
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(threadEx).Throw();
+        }
+    }
+
+    private static void PumpDispatcher(
+        System.Windows.Threading.Dispatcher dispatcher,
+        System.Windows.Threading.DispatcherPriority priority)
+    {
+        var frame = new System.Windows.Threading.DispatcherFrame();
+        dispatcher.BeginInvoke(
+            priority,
+            new System.Windows.Threading.DispatcherOperationCallback(f =>
+            {
+                ((System.Windows.Threading.DispatcherFrame)f).Continue = false;
+                return null;
+            }),
+            frame);
+        System.Windows.Threading.Dispatcher.PushFrame(frame);
+    }
+
     private sealed class FakeMtpDeviceClient : DeviceBrowserViewModel.IMtpDeviceClient
     {
         private readonly object _sync = new();
