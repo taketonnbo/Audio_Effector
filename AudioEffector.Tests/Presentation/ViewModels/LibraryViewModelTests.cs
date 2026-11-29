@@ -1536,6 +1536,14 @@ public sealed class LibraryViewModelTests : IDisposable
             Assert.Equal("keep_v1", Assert.Single(sut.Tracks, t => t.FilePath == keepPath).Title);
             Assert.Equal("update_v2", Assert.Single(sut.Tracks, t => t.FilePath == updatePath).Title);
             Assert.Equal("added_v2", Assert.Single(sut.Tracks, t => t.FilePath == addedPath).Title);
+
+            // tracks.json 再読込検証
+            using var verifyRepo = new JsonTrackRepository(tracksJsonPath);
+            IReadOnlyList<Track> persistedTracks = await verifyRepo.GetAllAsync();
+            Assert.Equal(3, persistedTracks.Count);
+            Assert.Equal("update_v2", Assert.Single(persistedTracks, t => t.FilePath == updatePath).Title);
+            Assert.Equal("added_v2", Assert.Single(persistedTracks, t => t.FilePath == addedPath).Title);
+            Assert.DoesNotContain(persistedTracks, t => t.FilePath == removePath);
         }
         finally
         {
@@ -1590,6 +1598,214 @@ public sealed class LibraryViewModelTests : IDisposable
             Assert.Equal(1, result.AddedCount);
             Assert.Equal("Recovered", Assert.Single(sut.Tracks).Title);
             Assert.False(sut.IsLoading);
+        }
+        finally
+        {
+            if (Directory.Exists(testRoot))
+            {
+                Directory.Delete(testRoot, recursive: true);
+            }
+        }
+    }
+
+    /// <summary>
+    /// 2回目起動時にPhase 1のキャッシュ復元直後（Phase 2ファイル列挙開始時点）で既にIsLoadingがfalseへ解除されていることを検証します
+    /// </summary>
+    [Fact]
+    public async Task LoadLibraryAsync_2回目起動時_Phase2列挙開始前にキャッシュ復元とIsLoading早期解除が完了していること()
+    {
+        // Arrange
+        string testRoot = Path.Combine(Path.GetTempPath(), $"LibraryCacheEarlyUnlock_{Guid.NewGuid():N}");
+        string musicDir = Path.Combine(testRoot, "Music");
+        string dataDir = Path.Combine(testRoot, "Data");
+        Directory.CreateDirectory(musicDir);
+        Directory.CreateDirectory(dataDir);
+        try
+        {
+            string songPath = Path.Combine(musicDir, "early.flac");
+            await File.WriteAllTextAsync(songPath, "audio payload");
+            string tracksJsonPath = Path.Combine(dataDir, "tracks.json");
+            _favoriteRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+                .ReturnsAsync(Array.Empty<FavoriteTrackEntry>());
+
+            using (var initialRepo = new JsonTrackRepository(tracksJsonPath))
+            {
+                var initialService = new LibraryApplicationService(initialRepo, _favoriteRepoMock.Object, _metadataExtractor, _eventBus);
+                using var initialVm = new LibraryViewModel(
+                    initialService,
+                    _audioServiceMock.Object,
+                    _settingsServiceMock.Object,
+                    playlistViewModel: null,
+                    trackMetadataLoader: file => new Track { FilePath = file, Title = "Early Song", Artist = "Artist", Album = "Album" });
+
+                await initialVm.LoadLibraryAsync(musicDir);
+            }
+
+            bool isLoadingAtPhase2Start = true;
+            int trackCountAtPhase2Start = 0;
+
+            using var secondRepo = new JsonTrackRepository(tracksJsonPath);
+            var secondService = new LibraryApplicationService(secondRepo, _favoriteRepoMock.Object, _metadataExtractor, _eventBus);
+            LibraryViewModel? sutRef = null;
+            using var sut = new LibraryViewModel(
+                secondService,
+                _audioServiceMock.Object,
+                _settingsServiceMock.Object,
+                playlistViewModel: null,
+                trackMetadataLoader: file => new Track { FilePath = file, Title = "Should Not Run" },
+                fileEnumerator: folder =>
+                {
+                    isLoadingAtPhase2Start = sutRef!.IsLoading;
+                    trackCountAtPhase2Start = sutRef.Tracks.Count;
+                    return Directory.GetFiles(folder, "*.*", SearchOption.AllDirectories);
+                });
+            sutRef = sut;
+
+            // Act
+            await sut.LoadLibraryAsync(musicDir);
+
+            // Assert
+            Assert.False(isLoadingAtPhase2Start);
+            Assert.Equal(1, trackCountAtPhase2Start);
+        }
+        finally
+        {
+            if (Directory.Exists(testRoot))
+            {
+                Directory.Delete(testRoot, recursive: true);
+            }
+        }
+    }
+
+    /// <summary>
+    /// 2回目起動時に既存ファイルの更新のみ（追加0・削除0）があった場合も、tracks.jsonへ新メタデータが正しく永続化されることを検証します
+    /// </summary>
+    [Fact]
+    public async Task LoadLibraryAsync_2回目起動で更新のみの場合_tracksJsonへ最新メタデータが永続化されること()
+    {
+        // Arrange
+        string testRoot = Path.Combine(Path.GetTempPath(), $"LibraryCacheUpdateOnly_{Guid.NewGuid():N}");
+        string musicDir = Path.Combine(testRoot, "Music");
+        string dataDir = Path.Combine(testRoot, "Data");
+        Directory.CreateDirectory(musicDir);
+        Directory.CreateDirectory(dataDir);
+        try
+        {
+            string songPath = Path.Combine(musicDir, "only_update.flac");
+            await File.WriteAllTextAsync(songPath, "v1");
+            string tracksJsonPath = Path.Combine(dataDir, "tracks.json");
+            _favoriteRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+                .ReturnsAsync(Array.Empty<FavoriteTrackEntry>());
+            _settingsServiceMock.Setup(s => s.LoadSettings())
+                .Returns(new AppSettings { DetectMetadataChangesOnRescan = true });
+
+            using (var initialRepo = new JsonTrackRepository(tracksJsonPath))
+            {
+                var initialService = new LibraryApplicationService(initialRepo, _favoriteRepoMock.Object, _metadataExtractor, _eventBus);
+                using var initialVm = new LibraryViewModel(
+                    initialService,
+                    _audioServiceMock.Object,
+                    _settingsServiceMock.Object,
+                    playlistViewModel: null,
+                    trackMetadataLoader: file => new Track { FilePath = file, Title = "Title V1", Artist = "Artist", Album = "Album" });
+
+                await initialVm.LoadLibraryAsync(musicDir);
+            }
+
+            await File.WriteAllTextAsync(songPath, "v2-modified-content");
+            File.SetLastWriteTimeUtc(songPath, DateTime.UtcNow.AddMinutes(3));
+
+            using var secondRepo = new JsonTrackRepository(tracksJsonPath);
+            var secondService = new LibraryApplicationService(secondRepo, _favoriteRepoMock.Object, _metadataExtractor, _eventBus);
+            using var sut = new LibraryViewModel(
+                secondService,
+                _audioServiceMock.Object,
+                _settingsServiceMock.Object,
+                playlistViewModel: null,
+                trackMetadataLoader: file => new Track { FilePath = file, Title = "Title V2", Artist = "Artist", Album = "Album" });
+
+            // Act
+            LibrarySyncResult result = await sut.LoadLibraryAsync(musicDir);
+
+            // Assert
+            Assert.Equal(0, result.AddedCount);
+            Assert.Equal(0, result.RemovedCount);
+            Assert.Equal(1, result.UpdatedCount);
+            using var verifyRepo = new JsonTrackRepository(tracksJsonPath);
+            Track persisted = Assert.Single(await verifyRepo.GetAllAsync());
+            Assert.Equal("Title V2", persisted.Title);
+        }
+        finally
+        {
+            if (Directory.Exists(testRoot))
+            {
+                Directory.Delete(testRoot, recursive: true);
+            }
+        }
+    }
+
+    /// <summary>
+    /// 旧形式tracks.json（更新日時・サイズ未記載）かつDetectMetadataChangesOnRescan=falseの場合、TagLibを呼ばずにファイルメタデータのみ補完永続化されることを検証します
+    /// </summary>
+    [Fact]
+    public async Task LoadLibraryAsync_旧形式キャッシュかつ変更検知無効の場合_メタデータローダーを呼ばずファイルメタデータのみ補完保存すること()
+    {
+        // Arrange
+        string testRoot = Path.Combine(Path.GetTempPath(), $"LibraryCacheLegacyBackfill_{Guid.NewGuid():N}");
+        string musicDir = Path.Combine(testRoot, "Music");
+        string dataDir = Path.Combine(testRoot, "Data");
+        Directory.CreateDirectory(musicDir);
+        Directory.CreateDirectory(dataDir);
+        try
+        {
+            string songPath = Path.Combine(musicDir, "legacy_song.flac");
+            await File.WriteAllTextAsync(songPath, "legacy audio bytes");
+            string tracksJsonPath = Path.Combine(dataDir, "tracks.json");
+            string escapedPath = songPath.Replace("\\", "\\\\");
+            string legacyJson = $$"""
+                [
+                  {
+                    "Id": "11111111-1111-1111-1111-111111111111",
+                    "AlbumId": "22222222-2222-2222-2222-222222222222",
+                    "FilePath": "{{escapedPath}}",
+                    "Title": "Legacy Cached Title",
+                    "Artist": "Legacy Artist",
+                    "Album": "Legacy Album",
+                    "DurationTicks": 1800000000
+                  }
+                ]
+                """;
+            await File.WriteAllTextAsync(tracksJsonPath, legacyJson);
+
+            _favoriteRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+                .ReturnsAsync(Array.Empty<FavoriteTrackEntry>());
+            _settingsServiceMock.Setup(s => s.LoadSettings())
+                .Returns(new AppSettings { DetectMetadataChangesOnRescan = false });
+
+            int loaderCalls = 0;
+            using var repo = new JsonTrackRepository(tracksJsonPath);
+            var service = new LibraryApplicationService(repo, _favoriteRepoMock.Object, _metadataExtractor, _eventBus);
+            using var sut = new LibraryViewModel(
+                service,
+                _audioServiceMock.Object,
+                _settingsServiceMock.Object,
+                playlistViewModel: null,
+                trackMetadataLoader: file =>
+                {
+                    Interlocked.Increment(ref loaderCalls);
+                    return new Track { FilePath = file, Title = "Should Not Parse" };
+                });
+
+            // Act
+            await sut.LoadLibraryAsync(musicDir);
+
+            // Assert
+            Assert.Equal(0, loaderCalls);
+            using var verifyRepo = new JsonTrackRepository(tracksJsonPath);
+            Track persisted = Assert.Single(await verifyRepo.GetAllAsync());
+            Assert.Equal("Legacy Cached Title", persisted.Title);
+            Assert.NotNull(persisted.FileLastWriteTimeUtc);
+            Assert.Equal(new FileInfo(songPath).Length, persisted.FileSizeBytes);
         }
         finally
         {

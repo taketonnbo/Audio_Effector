@@ -725,6 +725,90 @@ public sealed class JsonTrackRepositoryTests : IDisposable
         Assert.Equal(1, countingHelper.WriteCount);
     }
 
+    /// <summary>
+    /// GetAllAsyncが返却したTrackインスタンスをインプレース更新した後にReplaceAllAsyncを呼んだ場合、書き込みが誤スキップされず永続化されることを検証します
+    /// </summary>
+    [Fact]
+    public async Task ReplaceAllAsync_取得済みTrackをインプレース更新した場合_誤スキップされずディスクへ永続化されること()
+    {
+        // Arrange
+        var countingHelper = new CountingWriteFileLockHelper(JsonFileLockHelper.Default);
+        var track = new Track(
+            id: TrackId.New(),
+            filePath: AudioPath.Create(@"C:\Music\inplace_update.flac"),
+            title: "Before Update",
+            artist: "Artist A",
+            album: "Album A",
+            duration: TimeSpan.FromSeconds(200),
+            fileLastWriteTimeUtc: new DateTime(2026, 6, 1, 0, 0, 0, DateTimeKind.Utc),
+            fileSizeBytes: 5_000_000L);
+
+        using var sut = new JsonTrackRepository(_testFilePath, countingHelper);
+        await sut.ReplaceAllAsync([track]);
+        Assert.Equal(1, countingHelper.WriteCount);
+
+        IReadOnlyList<Track> loaded = await sut.GetAllAsync();
+        loaded[0].Title = "After InPlace Update";
+
+        // Act
+        await sut.ReplaceAllAsync(loaded);
+
+        // Assert: 書き込みがスキップされず、別インスタンスから新値が復元されること
+        Assert.Equal(2, countingHelper.WriteCount);
+        using var verifier = CreateSut();
+        Track persisted = Assert.Single(await verifier.GetAllAsync());
+        Assert.Equal("After InPlace Update", persisted.Title);
+    }
+
+    /// <summary>
+    /// FileLastWriteTimeUtcTicksやFileSizeBytesに不正型・範囲外の値が含まれても個別nullフォールバックで他項目を正常復元できることを検証します
+    /// </summary>
+    [Fact]
+    public async Task GetAllAsync_ファイルメタデータに不正型や範囲外値がある場合_個別nullフォールバックで復元すること()
+    {
+        // Arrange
+        string invalidMetaJson = """
+            [
+              {
+                "Id": "11111111-1111-1111-1111-111111111111",
+                "AlbumId": "22222222-2222-2222-2222-222222222222",
+                "FilePath": "C:\\Music\\bad_type.mp3",
+                "Title": "Bad Type Track",
+                "Artist": "Artist",
+                "Album": "Album",
+                "DurationTicks": 1800000000,
+                "FileLastWriteTimeUtcTicks": "not-a-number",
+                "FileSizeBytes": -100
+              },
+              {
+                "Id": "33333333-3333-3333-3333-333333333333",
+                "AlbumId": "22222222-2222-2222-2222-222222222222",
+                "FilePath": "C:\\Music\\out_of_range.mp3",
+                "Title": "Out Of Range Track",
+                "Artist": "Artist",
+                "Album": "Album",
+                "DurationTicks": 1800000000,
+                "FileLastWriteTimeUtcTicks": -1,
+                "FileSizeBytes": { "unexpected": true }
+              }
+            ]
+            """;
+        await File.WriteAllTextAsync(_testFilePath, invalidMetaJson);
+
+        using var sut = CreateSut();
+
+        // Act
+        IReadOnlyList<Track> tracks = await sut.GetAllAsync();
+
+        // Assert
+        Assert.Equal(2, tracks.Count);
+        Assert.All(tracks, t =>
+        {
+            Assert.Null(t.FileLastWriteTimeUtc);
+            Assert.Null(t.FileSizeBytes);
+        });
+    }
+
     private sealed class CountingWriteFileLockHelper : IJsonFileLockHelper
     {
         private readonly IJsonFileLockHelper _inner;
