@@ -66,7 +66,7 @@
 
 楽曲ListBoxはIsVirtualizing=True、Recycling、Pixel、CanContentScroll=Trueの4条件を指定し、親ScrollViewerは置かない。静的背景にBlurEffectを使用する。アートは非同期取得、表示切替は親のContentTemplateで行う。
 
-共通要件は[パフォーマンス最適化](../../詳細設計/パフォーマンス最適化.md)に従う。多数の項目の標準指定は `IsVirtualizing=True / VirtualizationMode=Recycling / ScrollUnit=Pixel / CanContentScroll=True`。上記の個別構成と区別して適用範囲を判断する。
+共通要件は[共通パフォーマンス設計方針](../../詳細設計/速度改善/00_共通パフォーマンス設計方針.md)に従う。多数の項目の標準指定は `IsVirtualizing=True / VirtualizationMode=Recycling / ScrollUnit=Pixel / CanContentScroll=True`。上記の個別構成と区別して適用範囲を判断する。
 
 ## 8. 関連Issue・仕様書
 
