@@ -72,11 +72,11 @@
 
 - 一覧は `Albums`（作品単位に割り当てられた `Track.AlbumId` 単位で集約され、コンピレーション・客演曲は 1 枚に統合、別作品の同名アルバムは別カード／別行として表示）、各アルバムの収録曲は `Tracks`。アルバムタイトル・アーティスト名およびグリッド展開トレイ内のトラックタイトルには `MarqueeTextBlock`（ホバー連動シームレスループ）を適用する。
 - グリッド表示のアルバムカード・アートワーク表示サイズは、設定画面「一般 ＞ ライブラリ表示設定 ＞ アルバム一覧のアートサイズ」（`AppSettings.AlbumArtSize`、`AlbumArtGridSize`、Issue #190）と連動して 4 段階で動的にスケールする（既定: `Medium`）。
-  - `Small`: アート `100px` / カード幅 `110px` / カード高 `140px` / Expander幅 `130px` / 再生アイコン `38px`
-  - `Medium`（標準）: アート `130px` / カード幅 `140px` / カード高 `170px` / Expander幅 `160px` / 再生アイコン `50px`
-  - `Large`: アート `170px` / カード幅 `180px` / カード高 `210px` / Expander幅 `200px` / 再生アイコン `64px`
-  - `ExtraLarge`: アート `210px` / カード幅 `220px` / カード高 `250px` / Expander幅 `240px` / 再生アイコン `78px`
-  - 各サイズ切替時は角丸クリップ領域（`AlbumArtBorder.SizeChanged`）、左下アルバム曲表示トグルボタン、右下アルバム情報ボタン、およびソケット展開トレイ（`SocketTray` の `Width`・`Canvas.Top`）がカード幅に追従する。
+  - `Small`: アート `100px` / カード幅 `110px` / カード高 `140px` / Expander幅 `130px` / セル寸法 `140×150px` / 再生アイコン `38px`
+  - `Medium`（標準）: アート `130px` / カード幅 `140px` / カード高 `170px` / Expander幅 `160px` / セル寸法 `170×180px` / 再生アイコン `50px`
+  - `Large`: アート `170px` / カード幅 `180px` / カード高 `210px` / Expander幅 `200px` / セル寸法 `210×220px` / 再生アイコン `64px`
+  - `ExtraLarge`: アート `210px` / カード幅 `220px` / カード高 `250px` / Expander幅 `240px` / セル寸法 `250×260px` / 再生アイコン `78px`
+  - 各サイズ切替時は `VirtualizingWrapPanel` のセル寸法（`ItemWidth` / `ItemHeight`、`LibraryViewModel.AlbumGridItemWidth` / `AlbumGridItemHeight` へ動的バインド、#578）、角丸クリップ領域（`AlbumArtBorder.SizeChanged`）、左下アルバム曲表示トグルボタン、右下アルバム情報ボタン、およびソケット展開トレイ（`SocketTray` の `Width`・`Canvas.Top`）がカード寸法に追従する。
 - グリッド表示の収録曲トレイはカード配置を押し広げずにカード直下へオーバーレイ展開され、**単一排他展開制御**（別アルバム展開時、トレイ外クリック時、ソート変更時、グリッド/リスト表示切替時に自動で閉じる）を行う。
 - リスト表示の展開領域は、`AllSongsView` と統一したコンパクトな列ヘッダー行（`#`、`★`、`タイトル`、`アーティスト`、`形式`、`時間`）と各楽曲行で構成する。
   - 各楽曲行は `Border` コンテナ（ホバー時 `ControlBackgroundHighlightBrush`）上に、左端3px再生中アクセントバー、選択 `CheckBox`（転送選択モード時のみ表示）、トラック番号（`TrackNumber`、`0` は `-`、再生中は `▶` + `NeonCyanBrush`）、お気に入りトグルボタン（`★`/`☆`、`ToggleFavoriteCommand`）、曲名（`Title`、省略＋`ToolTip`、再生中 `NeonCyanBrush` ハイライト）、アーティスト（`Artist`、省略＋`ToolTip`）、フォーマット/音質バッジ（`Format` + `QualityLabel`、`ToolTip` に `QualityInfo`）、再生時間（`DurationString`、右揃え）、プレイリスト追加 `+` ボタン（`Playlist.ShowAddToPlaylistDialogCommand`）を配置する。
@@ -97,7 +97,7 @@
 
 ## 7. パフォーマンス最適化要件
 
-リスト側は `ListBox`（`VirtualizingStackPanel.IsVirtualizing=True`、`VirtualizationMode=Recycling`、`ScrollUnit=Pixel`、`ScrollViewer.CanContentScroll=True`）、グリッド側は `ListBox` + 自前 `VirtualizingWrapPanel`（`VirtualizingPanel.IsVirtualizing=True`、`VirtualizationMode=Recycling`、`ScrollUnit=Pixel`、`ScrollViewer.CanContentScroll=True`、`ItemWidth=170`、`ItemHeight=180`）を指定し、可視領域および上下バッファ行のみコンテナを生成・再利用する（詳細: [02_WPF仮想化・レンダリング軽量化.md](../../詳細設計/速度改善/02_WPF仮想化・レンダリング軽量化.md)）。非選択表示は `BoolToVis` で `Collapsed`。グリッドカードの収録曲リストは `IsTracksExpanded == True` の展開時にのみテンプレート（`AlbumSocketTracksTemplate`）から遅延生成し、Play Overlay は非ホバー時 `Visibility="Collapsed"` とする。また、グリッドカードの `SocketTray` および Play Overlay に常時付与されていた `DropShadowEffect` を廃止し GPU 描画可能な枠線・多層 `Path` 表現へ置換している（リスト表示の展開楽曲行内にも高負荷エフェクトは使用しない。なおリスト側 Play Overlay およびホバー時限定ボタンのエフェクトは既存維持）。
+リスト側は `ListBox`（`VirtualizingStackPanel.IsVirtualizing=True`、`VirtualizationMode=Recycling`、`ScrollUnit=Pixel`、`ScrollViewer.CanContentScroll=True`）、グリッド側は `ListBox` + 自前 `VirtualizingWrapPanel`（`VirtualizingPanel.IsVirtualizing=True`、`VirtualizationMode=Recycling`、`ScrollUnit=Pixel`、`ScrollViewer.CanContentScroll=True`、`ItemWidth` / `ItemHeight` はアートサイズ設定連動の `AlbumGridItemWidth` / `AlbumGridItemHeight` へ動的バインド、#578）を指定し、可視領域および上下バッファ行のみコンテナを生成・再利用する（詳細: [02_WPF仮想化・レンダリング軽量化.md](../../詳細設計/速度改善/02_WPF仮想化・レンダリング軽量化.md)）。非選択表示は `BoolToVis` で `Collapsed`。グリッドカードの収録曲リストは `IsTracksExpanded == True` の展開時にのみテンプレート（`AlbumSocketTracksTemplate`）から遅延生成し、Play Overlay は非ホバー時 `Visibility="Collapsed"` とする。また、グリッドカードの `SocketTray` および Play Overlay に常時付与されていた `DropShadowEffect` を廃止し GPU 描画可能な枠線・多層 `Path` 表現へ置換している（リスト表示の展開楽曲行内にも高負荷エフェクトは使用しない。なおリスト側 Play Overlay およびホバー時限定ボタンのエフェクトは既存維持）。
 
 共通要件は[共通パフォーマンス設計方針](../../詳細設計/速度改善/00_共通パフォーマンス設計方針.md)、[キャッシュ戦略・ディスク I/O 最適化詳細設計書](../../詳細設計/速度改善/01_キャッシュ戦略・ディスクIO最適化.md)、および[UI スレッド・非同期制御・コレクション更新最適化詳細設計書](../../詳細設計/速度改善/03_UIスレッド・非同期制御・コレクション更新最適化.md)に従う。2 回目以降の起動時は `tracks.json` キャッシュからアルバム・楽曲一覧を即時復元してローディングオーバーレイ（`IsLoading`）を早期解除し、ファイル追加・更新・削除の差分スキャンおよび保存はバックグラウンドで実行する（差分なし時は `TagLib` 再解析および `tracks.json` 再書き込みをスキップ）。また、`Tracks` / `Albums` コレクションには `BulkObservableCollection<T>` を採用し、事前ソート済みリストからの一括反映（単一 `Reset` 通知）により二重反映と過剰な UI 再レイアウトを抑止している（#509）。さらに起動時コンストラクタの同期お気に入り読み込みを廃止して `LoadLibraryAsync` Phase 1 照合前までの非同期合流・先行参照時保証へ移行し、スキャン進捗通知は CAS 40ms スロットリング＋`InvokeAsync(Background)` コアレッシングで非ブロッキング反映する（#510）。多数の項目の標準指定は `IsVirtualizing=True / VirtualizationMode=Recycling / ScrollUnit=Pixel / CanContentScroll=True`。上記の個別構成と区別して適用範囲を判断する。
 
@@ -111,4 +111,4 @@
 - [デザイントークン](../../デザインシステム/01_デザイントークン仕様書.md)・[共通コントロール](../../デザインシステム/02_共通コントロールスタイル仕様書.md)
 - [コードビハインド](../../../AudioEffector/Presentation/Views/LibraryView.xaml.cs)
 - [LibraryViewModel](../../../AudioEffector/Presentation/ViewModels/LibraryViewModel.cs)
-- 関連Issue（設計経緯）: [#166](https://github.com/taketonnbo/Audio_Effector/issues/166)、[#167](https://github.com/taketonnbo/Audio_Effector/issues/167)、[#168](https://github.com/taketonnbo/Audio_Effector/issues/168)、[#190](https://github.com/taketonnbo/Audio_Effector/issues/190)、[#264](https://github.com/taketonnbo/Audio_Effector/issues/264)、[#291](https://github.com/taketonnbo/Audio_Effector/issues/291)、[#509](https://github.com/taketonnbo/Audio_Effector/issues/509)、[#510](https://github.com/taketonnbo/Audio_Effector/issues/510)
+- 関連Issue（設計経緯）: [#166](https://github.com/taketonnbo/Audio_Effector/issues/166)、[#167](https://github.com/taketonnbo/Audio_Effector/issues/167)、[#168](https://github.com/taketonnbo/Audio_Effector/issues/168)、[#190](https://github.com/taketonnbo/Audio_Effector/issues/190)、[#264](https://github.com/taketonnbo/Audio_Effector/issues/264)、[#291](https://github.com/taketonnbo/Audio_Effector/issues/291)、[#509](https://github.com/taketonnbo/Audio_Effector/issues/509)、[#510](https://github.com/taketonnbo/Audio_Effector/issues/510)、[#578](https://github.com/taketonnbo/Audio_Effector/issues/578)
