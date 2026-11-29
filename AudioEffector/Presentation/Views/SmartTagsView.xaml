@@ -109,8 +109,8 @@
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Border>
                         <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="SegmentBorder" Property="Background" Value="{DynamicResource ControlBackgroundHighlightBrush}"/>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="SegmentBorder" Property="Opacity" Value="0.82"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -484,10 +484,26 @@
                                     <Button.Style>
                                         <Style TargetType="Button" BasedOn="{StaticResource MatchModeSegmentButtonStyle}">
                                             <Style.Triggers>
+                                                <MultiDataTrigger>
+                                                    <MultiDataTrigger.Conditions>
+                                                        <Condition Binding="{Binding IsAndMatchMode}" Value="False"/>
+                                                        <Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource Self}}" Value="True"/>
+                                                    </MultiDataTrigger.Conditions>
+                                                    <Setter Property="Background" Value="{DynamicResource ControlBackgroundHighlightBrush}"/>
+                                                    <Setter Property="Foreground" Value="{DynamicResource TextForegroundBrush}"/>
+                                                </MultiDataTrigger>
                                                 <DataTrigger Binding="{Binding IsAndMatchMode}" Value="True">
                                                     <Setter Property="Background" Value="{DynamicResource NeonCyanBrush}"/>
                                                     <Setter Property="Foreground" Value="{DynamicResource InverseTextForegroundBrush}"/>
                                                 </DataTrigger>
+                                                <MultiDataTrigger>
+                                                    <MultiDataTrigger.Conditions>
+                                                        <Condition Binding="{Binding IsAndMatchMode}" Value="True"/>
+                                                        <Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource Self}}" Value="True"/>
+                                                    </MultiDataTrigger.Conditions>
+                                                    <Setter Property="Background" Value="{DynamicResource DarkNeonCyanBrush}"/>
+                                                    <Setter Property="Foreground" Value="{DynamicResource InverseTextForegroundBrush}"/>
+                                                </MultiDataTrigger>
                                             </Style.Triggers>
                                         </Style>
                                     </Button.Style>
@@ -500,10 +516,26 @@
                                     <Button.Style>
                                         <Style TargetType="Button" BasedOn="{StaticResource MatchModeSegmentButtonStyle}">
                                             <Style.Triggers>
+                                                <MultiDataTrigger>
+                                                    <MultiDataTrigger.Conditions>
+                                                        <Condition Binding="{Binding IsOrMatchMode}" Value="False"/>
+                                                        <Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource Self}}" Value="True"/>
+                                                    </MultiDataTrigger.Conditions>
+                                                    <Setter Property="Background" Value="{DynamicResource ControlBackgroundHighlightBrush}"/>
+                                                    <Setter Property="Foreground" Value="{DynamicResource TextForegroundBrush}"/>
+                                                </MultiDataTrigger>
                                                 <DataTrigger Binding="{Binding IsOrMatchMode}" Value="True">
                                                     <Setter Property="Background" Value="{DynamicResource NeonCyanBrush}"/>
                                                     <Setter Property="Foreground" Value="{DynamicResource InverseTextForegroundBrush}"/>
                                                 </DataTrigger>
+                                                <MultiDataTrigger>
+                                                    <MultiDataTrigger.Conditions>
+                                                        <Condition Binding="{Binding IsOrMatchMode}" Value="True"/>
+                                                        <Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource Self}}" Value="True"/>
+                                                    </MultiDataTrigger.Conditions>
+                                                    <Setter Property="Background" Value="{DynamicResource DarkNeonCyanBrush}"/>
+                                                    <Setter Property="Foreground" Value="{DynamicResource InverseTextForegroundBrush}"/>
+                                                </MultiDataTrigger>
                                             </Style.Triggers>
                                         </Style>
                                     </Button.Style>
