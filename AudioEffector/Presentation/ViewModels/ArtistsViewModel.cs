@@ -10,6 +10,7 @@ using System.Windows.Input;
 using System.Windows.Threading;
 using AudioEffector.Application.ApplicationServices;
 using AudioEffector.Domain.Entities;
+using AudioEffector.Presentation.Collections;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace AudioEffector.Presentation.ViewModels;
@@ -26,6 +27,7 @@ public sealed class ArtistsViewModel : ViewModelBase, IDisposable
     private readonly IAudioService _audioService;
     private readonly TimeSpan _searchDebounceDelay;
     private readonly Random _random = new();
+    private readonly BulkObservableCollection<ArtistGroup> _filteredArtists = new();
 
     private List<ArtistGroup> _allArtists = new();
     private string _searchKeyword = string.Empty;
@@ -37,12 +39,30 @@ public sealed class ArtistsViewModel : ViewModelBase, IDisposable
     private string _summaryText = "全 0 アーティスト";
     private CancellationTokenSource? _searchDebounceCts;
     private int _isLibraryRefreshPending;
+    private bool _isActiveView;
+    private bool _isDirty = true;
     private bool _disposed;
 
     /// <summary>
     /// 検索・ソート適用後のアーティストグループ一覧
     /// </summary>
-    public ObservableCollection<ArtistGroup> FilteredArtists { get; } = new();
+    public ObservableCollection<ArtistGroup> FilteredArtists => _filteredArtists;
+
+    /// <summary>
+    /// 「アーティスト」ビューが現在画面上に表示中かどうか（非表示時はライブラリ変更に伴う再構築を遅延します）
+    /// </summary>
+    public bool IsActiveView
+    {
+        get => _isActiveView;
+        set
+        {
+            if (SetProperty(ref _isActiveView, value) && value && _isDirty)
+            {
+                _isDirty = false;
+                RefreshArtists();
+            }
+        }
+    }
 
     /// <summary>
     /// アーティストグループ一覧（FilteredArtistsの互換エイリアス）
@@ -287,8 +307,6 @@ public sealed class ArtistsViewModel : ViewModelBase, IDisposable
         _libraryViewModel.Tracks.CollectionChanged += OnTracksCollectionChanged;
         _libraryViewModel.Albums.CollectionChanged += OnAlbumsCollectionChanged;
         _libraryViewModel.LibrarySynced += OnLibrarySynced;
-
-        RefreshArtists();
     }
 
     /// <summary>
@@ -301,6 +319,7 @@ public sealed class ArtistsViewModel : ViewModelBase, IDisposable
             return;
         }
 
+        _isDirty = false;
         var sourceTracks = CollectSourceTracks();
         _allArtists = BuildArtistGroups(sourceTracks);
         ApplyFilterAndSort();
@@ -327,7 +346,7 @@ public sealed class ArtistsViewModel : ViewModelBase, IDisposable
             OnPropertyChanged(nameof(SearchKeyword));
             ApplyFilterAndSort();
         }
-        else if (FilteredArtists.Count == 0 && _allArtists.Count == 0)
+        else if (_isDirty || (FilteredArtists.Count == 0 && _allArtists.Count == 0))
         {
             RefreshArtists();
         }
@@ -361,6 +380,12 @@ public sealed class ArtistsViewModel : ViewModelBase, IDisposable
             return;
         }
 
+        if (_isDirty)
+        {
+            RefreshArtists();
+            return;
+        }
+
         IEnumerable<ArtistGroup> query = _allArtists;
 
         if (!string.IsNullOrWhiteSpace(_searchKeyword))
@@ -383,11 +408,7 @@ public sealed class ArtistsViewModel : ViewModelBase, IDisposable
                 return;
             }
 
-            FilteredArtists.Clear();
-            foreach (var group in sorted)
-            {
-                FilteredArtists.Add(group);
-            }
+            _filteredArtists.ReplaceAll(sorted);
 
             if (previousSelectedName != null)
             {
@@ -716,7 +737,16 @@ public sealed class ArtistsViewModel : ViewModelBase, IDisposable
             return;
         }
 
-        var dispatcher = System.Windows.Application.Current?.Dispatcher;
+        if (!_isActiveView)
+        {
+            _isDirty = true;
+            return;
+        }
+
+        Dispatcher? dispatcher = !Thread.CurrentThread.IsThreadPoolThread
+            && Thread.CurrentThread.GetApartmentState() == ApartmentState.STA
+            ? Dispatcher.FromThread(Thread.CurrentThread)
+            : null;
         if (dispatcher == null || dispatcher.HasShutdownStarted || dispatcher.HasShutdownFinished)
         {
             RefreshArtists();
@@ -731,7 +761,14 @@ public sealed class ArtistsViewModel : ViewModelBase, IDisposable
                 Interlocked.Exchange(ref _isLibraryRefreshPending, 0);
                 if (!_disposed)
                 {
-                    RefreshArtists();
+                    if (_isActiveView)
+                    {
+                        RefreshArtists();
+                    }
+                    else
+                    {
+                        _isDirty = true;
+                    }
                 }
             }));
         }
