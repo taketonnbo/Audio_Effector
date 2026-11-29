@@ -243,15 +243,7 @@ public sealed class BufferedAsyncSampleProviderTests
         using var sut = new BufferedAsyncSampleProvider(source, source.Seek, bufferDurationSeconds: 2.0);
         Assert.True(sut.Prime(minSamples: 4000, timeoutMs: 2000));
 
-        // Act: 2.0 秒位置（sampleIndex = 32,000）へシーク
-        sut.Seek(TimeSpan.FromSeconds(2.0));
-
-        // シーク直後に Read してもユーザー操作起因のため UnderrunCount は増加しない
-        var immediateProbe = new float[128];
-        sut.Read(immediateProbe, 0, immediateProbe.Length);
-        Assert.Equal(0, sut.UnderrunCount);
-
-        // 再度 2.0 秒へシークし、プライミング後に先頭サンプルを確認
+        // Act: 2.0 秒位置（sampleIndex = 32,000）へシークし、プライミング後に先頭サンプルを確認
         sut.Seek(TimeSpan.FromSeconds(2.0));
         Assert.True(sut.Prime(minSamples: 1024, timeoutMs: 2000));
 
@@ -265,7 +257,8 @@ public sealed class BufferedAsyncSampleProviderTests
         {
             Assert.Equal(PatternSampleProvider.ValueAt(expectedStartIndex + i), afterSeek[i]);
         }
-        Assert.True(source.SeekCount >= 2);
+        Assert.Equal(0, sut.UnderrunCount);
+        Assert.True(source.SeekCount >= 1);
     }
 
     /// <summary>
@@ -392,5 +385,99 @@ public sealed class BufferedAsyncSampleProviderTests
         {
             Assert.Equal(PatternSampleProvider.ValueAt(i), waveBuffer.FloatBuffer[i]);
         }
+    }
+
+    private sealed class ControlledSeekSampleProvider : ISampleProvider, IDisposable
+    {
+        private readonly ManualResetEventSlim _readEnteredEvent = new(false);
+        private readonly ManualResetEventSlim _releaseReadEvent = new(false);
+        private readonly ManualResetEventSlim _releaseSeekEvent = new(false);
+        private readonly float _preSeekValue;
+        private readonly float _postSeekValue;
+        private volatile bool _isPostSeek;
+        private int _readCount;
+
+        public WaveFormat WaveFormat { get; }
+
+        public ControlledSeekSampleProvider(float preSeekValue, float postSeekValue, int sampleRate = 8000, int channels = 2)
+        {
+            _preSeekValue = preSeekValue;
+            _postSeekValue = postSeekValue;
+            WaveFormat = WaveFormat.CreateIeeeFloatWaveFormat(sampleRate, channels);
+        }
+
+        public bool WaitForReadEntry(int timeoutMs) => _readEnteredEvent.Wait(timeoutMs);
+
+        public void ReleaseRead() => _releaseReadEvent.Set();
+
+        public void ReleaseSeek() => _releaseSeekEvent.Set();
+
+        public void Seek(TimeSpan targetTime)
+        {
+            _releaseSeekEvent.Wait(2000);
+            _isPostSeek = true;
+        }
+
+        public int Read(float[] buffer, int offset, int count)
+        {
+            int callIndex = Interlocked.Increment(ref _readCount);
+            if (callIndex == 1)
+            {
+                _readEnteredEvent.Set();
+                _releaseReadEvent.Wait(2000);
+            }
+
+            float val = _isPostSeek ? _postSeekValue : _preSeekValue;
+            Array.Fill(buffer, val, offset, count);
+            return count;
+        }
+
+        public void Dispose()
+        {
+            _readEnteredEvent.Dispose();
+            _releaseReadEvent.Dispose();
+            _releaseSeekEvent.Dispose();
+        }
+    }
+
+    /// <summary>
+    /// シーク処理が進行中（上流シーク待機中）に Read() が無音補填を行っても UnderrunCount が加算されないこと、
+    /// および上流 Read 実行中にシークが発生した場合に旧世代チャンクが破棄されて新シーク位置のデータのみ返却されることを決定的に検証します。
+    /// </summary>
+    [Fact]
+    public void Seek_上流デコード中にシークした場合_旧世代チャンクが破棄されシーク中無音補填はUnderrunCountへ計上されないこと()
+    {
+        // Arrange
+        const float preSeekValue = 0.25f;
+        const float postSeekValue = -0.75f;
+        using var source = new ControlledSeekSampleProvider(preSeekValue, postSeekValue);
+        using var sut = new BufferedAsyncSampleProvider(source, source.Seek, bufferDurationSeconds: 0.5);
+
+        // バックグラウンドスレッドが 1 回目の上流 Read() に入った状態を確実に待つ
+        Assert.True(source.WaitForReadEntry(2000));
+
+        // Act 1: 上流 Read() 実行中にシークを要求し、上流 Read() を解放して旧世代チャンクを戻させる
+        sut.Seek(TimeSpan.FromSeconds(1.0));
+        source.ReleaseRead();
+
+        // シーク完了前（_releaseSeekEvent 未解放）の Read() は無音補填となるが UnderrunCount には計上されない
+        var duringSeekBuffer = new float[256];
+        Array.Fill(duringSeekBuffer, 0.9f);
+        int duringRead = sut.Read(duringSeekBuffer, 0, duringSeekBuffer.Length);
+        Assert.Equal(duringSeekBuffer.Length, duringRead);
+        Assert.All(duringSeekBuffer, s => Assert.Equal(0.0f, s));
+        Assert.Equal(0, sut.UnderrunCount);
+
+        // Act 2: シークを解放し、新世代の PCM が充填されるのを待つ
+        source.ReleaseSeek();
+        Assert.True(sut.Prime(minSamples: 512, timeoutMs: 2000));
+
+        var afterSeekBuffer = new float[512];
+        int afterRead = sut.Read(afterSeekBuffer, 0, afterSeekBuffer.Length);
+
+        // Assert: 旧世代値 (0.25f) が一切混入せず、新シーク位置の値 (-0.75f) のみが返る
+        Assert.Equal(afterSeekBuffer.Length, afterRead);
+        Assert.All(afterSeekBuffer, s => Assert.Equal(postSeekValue, s));
+        Assert.Equal(0, sut.UnderrunCount);
     }
 }
