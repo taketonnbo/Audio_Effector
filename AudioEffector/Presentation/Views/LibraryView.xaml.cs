@@ -24,7 +24,7 @@ public partial class LibraryView : UserControl
         InitializeComponent();
     }
 
-    private void GridScrollViewer_PreviewMouseDown(object sender, MouseButtonEventArgs e)
+    private void AlbumGridListBox_PreviewMouseDown(object sender, MouseButtonEventArgs e)
     {
         if (DataContext is LibraryViewModel vm && vm.ExpandedAlbum != null)
         {
