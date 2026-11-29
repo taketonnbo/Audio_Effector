@@ -30,6 +30,26 @@ public class Track : INotifyPropertyChanged, IEquatable<Track>
     private bool _isPlaying;
     private bool _isSelected;
     private bool _isOnDevice;
+    private DateTime? _fileLastWriteTimeUtc;
+    private long? _fileSizeBytes;
+
+    /// <summary>
+    /// 音声ファイルの最終更新日時（UTC・キャッシュ差分検知用、未記録時はnull）
+    /// </summary>
+    public DateTime? FileLastWriteTimeUtc
+    {
+        get => _fileLastWriteTimeUtc;
+        set => _fileLastWriteTimeUtc = value;
+    }
+
+    /// <summary>
+    /// 音声ファイルのサイズ（バイト・キャッシュ差分検知用、未記録時はnull）
+    /// </summary>
+    public long? FileSizeBytes
+    {
+        get => _fileSizeBytes;
+        set => _fileSizeBytes = value;
+    }
 
     /// <summary>
     /// 一意のトラックID
@@ -436,6 +456,8 @@ public class Track : INotifyPropertyChanged, IEquatable<Track>
     /// <param name="isHiRes">ハイレゾ音源かどうか</param>
     /// <param name="albumId">所属アルバムID（未指定時は新規GUIDを採番）</param>
     /// <param name="albumArtist">アルバムアーティスト名（未設定時は空文字）</param>
+    /// <param name="fileLastWriteTimeUtc">音声ファイルの最終更新日時（UTC・未記録時はnull）</param>
+    /// <param name="fileSizeBytes">音声ファイルのサイズ（バイト・未記録時はnull）</param>
     public Track(
         TrackId id,
         AudioPath filePath,
@@ -454,7 +476,9 @@ public class Track : INotifyPropertyChanged, IEquatable<Track>
         bool isLossless = false,
         bool isHiRes = false,
         AlbumId? albumId = null,
-        string albumArtist = "")
+        string albumArtist = "",
+        DateTime? fileLastWriteTimeUtc = null,
+        long? fileSizeBytes = null)
     {
         Id = id;
         _filePath = filePath.Value;
@@ -474,6 +498,8 @@ public class Track : INotifyPropertyChanged, IEquatable<Track>
         _isFavorite = isFavorite;
         _isLossless = isLossless;
         _isHiRes = isHiRes;
+        _fileLastWriteTimeUtc = fileLastWriteTimeUtc;
+        _fileSizeBytes = fileSizeBytes;
     }
 
     /// <summary>
