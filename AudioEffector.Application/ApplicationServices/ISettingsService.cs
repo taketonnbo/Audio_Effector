@@ -51,4 +51,11 @@ public interface ISettingsService
     /// <param name="cancellationToken">キャンセレーショントークン</param>
     /// <returns>更新処理を表すタスク</returns>
     Task UpdateSettingsAsync(Action<AppSettings> update, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// 保持している設定のメモリキャッシュを無効化し、次回読み込み時にディスクから再取得させます
+    /// </summary>
+    void InvalidateCache()
+    {
+    }
 }

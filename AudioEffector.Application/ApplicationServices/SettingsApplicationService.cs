@@ -20,6 +20,10 @@ public class SettingsApplicationService : ISettingsService, IDisposable
     private readonly ISettingsRepository _settingsRepository;
     private readonly IJsonFileLockHelper _fileLockHelper;
     private readonly string _settingsFilePath;
+    private readonly object _cacheLock = new();
+    private AppSettings? _cachedSettings;
+    private FileMetadataSnapshot _cachedMetadata = FileMetadataSnapshot.Missing;
+    private bool _hasCache;
     private bool _disposed;
 
     /// <summary>
@@ -62,17 +66,47 @@ public class SettingsApplicationService : ISettingsService, IDisposable
     /// <returns>読み込んだアプリケーション設定</returns>
     public AppSettings LoadSettings()
     {
+        FileMetadataSnapshot currentMetadata = _fileLockHelper.GetFileMetadata(_settingsFilePath);
+        lock (_cacheLock)
+        {
+            if (_hasCache && _cachedSettings is not null && currentMetadata == _cachedMetadata)
+            {
+                return CloneSettings(_cachedSettings);
+            }
+        }
+
         try
         {
             using IDisposable fileLock = _fileLockHelper.AcquireLock(_settingsFilePath);
 
-            if (!File.Exists(_settingsFilePath))
+            FileMetadataSnapshot lockedMetadata = _fileLockHelper.GetFileMetadata(_settingsFilePath);
+            lock (_cacheLock)
             {
-                return new AppSettings();
+                if (_hasCache && _cachedSettings is not null && lockedMetadata == _cachedMetadata)
+                {
+                    return CloneSettings(_cachedSettings);
+                }
             }
 
-            var json = File.ReadAllText(_settingsFilePath);
-            return SettingsFileDocument.Parse(json).Settings;
+            AppSettings loaded;
+            if (!lockedMetadata.Exists)
+            {
+                loaded = new AppSettings();
+            }
+            else
+            {
+                var json = File.ReadAllText(_settingsFilePath);
+                loaded = SettingsFileDocument.Parse(json).Settings;
+            }
+
+            lock (_cacheLock)
+            {
+                _cachedSettings = CloneSettings(loaded);
+                _cachedMetadata = lockedMetadata;
+                _hasCache = true;
+            }
+
+            return CloneSettings(loaded);
         }
         catch (Exception ex) when (ex is not FileLockTimeoutException)
         {
@@ -86,13 +120,26 @@ public class SettingsApplicationService : ISettingsService, IDisposable
     /// <param name="settings">保存する設定情報</param>
     public void SaveSettings(AppSettings settings)
     {
-        WriteSettings(document => document.Settings = settings);
+        ArgumentNullException.ThrowIfNull(settings);
+        WriteSettings(document => document.Settings = CloneSettings(settings));
     }
 
     /// <inheritdoc />
     public void UpdateSettings(Action<AppSettings> update)
     {
+        ArgumentNullException.ThrowIfNull(update);
         WriteSettings(document => update(document.Settings));
+    }
+
+    /// <inheritdoc />
+    public void InvalidateCache()
+    {
+        lock (_cacheLock)
+        {
+            _cachedSettings = null;
+            _cachedMetadata = FileMetadataSnapshot.Missing;
+            _hasCache = false;
+        }
     }
 
     private void WriteSettings(Action<SettingsFileDocument> apply)
@@ -106,6 +153,14 @@ public class SettingsApplicationService : ISettingsService, IDisposable
             apply(document);
             var json = JsonSerializer.Serialize(document, _jsonOptions);
             _fileLockHelper.WriteAllTextAtomic(_settingsFilePath, json);
+            FileMetadataSnapshot writtenMetadata = _fileLockHelper.GetFileMetadata(_settingsFilePath);
+
+            lock (_cacheLock)
+            {
+                _cachedSettings = CloneSettings(document.Settings);
+                _cachedMetadata = writtenMetadata;
+                _hasCache = true;
+            }
         }
         catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException)
         {
@@ -120,17 +175,47 @@ public class SettingsApplicationService : ISettingsService, IDisposable
     /// <returns>読み込んだ設定情報を含むタスク</returns>
     public async Task<AppSettings> LoadSettingsAsync(CancellationToken cancellationToken = default)
     {
+        FileMetadataSnapshot currentMetadata = _fileLockHelper.GetFileMetadata(_settingsFilePath);
+        lock (_cacheLock)
+        {
+            if (_hasCache && _cachedSettings is not null && currentMetadata == _cachedMetadata)
+            {
+                return CloneSettings(_cachedSettings);
+            }
+        }
+
         try
         {
             using IDisposable fileLock = await _fileLockHelper.AcquireLockAsync(_settingsFilePath, cancellationToken: cancellationToken).ConfigureAwait(false);
 
-            if (!File.Exists(_settingsFilePath))
+            FileMetadataSnapshot lockedMetadata = _fileLockHelper.GetFileMetadata(_settingsFilePath);
+            lock (_cacheLock)
             {
-                return new AppSettings();
+                if (_hasCache && _cachedSettings is not null && lockedMetadata == _cachedMetadata)
+                {
+                    return CloneSettings(_cachedSettings);
+                }
             }
 
-            var json = await File.ReadAllTextAsync(_settingsFilePath, cancellationToken).ConfigureAwait(false);
-            return SettingsFileDocument.Parse(json).Settings;
+            AppSettings loaded;
+            if (!lockedMetadata.Exists)
+            {
+                loaded = new AppSettings();
+            }
+            else
+            {
+                var json = await File.ReadAllTextAsync(_settingsFilePath, cancellationToken).ConfigureAwait(false);
+                loaded = SettingsFileDocument.Parse(json).Settings;
+            }
+
+            lock (_cacheLock)
+            {
+                _cachedSettings = CloneSettings(loaded);
+                _cachedMetadata = lockedMetadata;
+                _hasCache = true;
+            }
+
+            return CloneSettings(loaded);
         }
         catch (OperationCanceledException)
         {
@@ -150,12 +235,14 @@ public class SettingsApplicationService : ISettingsService, IDisposable
     /// <returns>保存処理を表す非同期タスク</returns>
     public Task SaveSettingsAsync(AppSettings settings, CancellationToken cancellationToken = default)
     {
-        return WriteSettingsAsync(document => document.Settings = settings, cancellationToken);
+        ArgumentNullException.ThrowIfNull(settings);
+        return WriteSettingsAsync(document => document.Settings = CloneSettings(settings), cancellationToken);
     }
 
     /// <inheritdoc />
     public Task UpdateSettingsAsync(Action<AppSettings> update, CancellationToken cancellationToken = default)
     {
+        ArgumentNullException.ThrowIfNull(update);
         return WriteSettingsAsync(document => update(document.Settings), cancellationToken);
     }
 
@@ -170,12 +257,68 @@ public class SettingsApplicationService : ISettingsService, IDisposable
             apply(document);
             var json = JsonSerializer.Serialize(document, _jsonOptions);
             await _fileLockHelper.WriteAllTextAtomicAsync(_settingsFilePath, json, cancellationToken).ConfigureAwait(false);
+            FileMetadataSnapshot writtenMetadata = _fileLockHelper.GetFileMetadata(_settingsFilePath);
+
+            lock (_cacheLock)
+            {
+                _cachedSettings = CloneSettings(document.Settings);
+                _cachedMetadata = writtenMetadata;
+                _hasCache = true;
+            }
         }
         catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException)
         {
             System.Diagnostics.Trace.TraceWarning(ex.Message);
         }
     }
+
+    private static AppSettings CloneSettings(AppSettings source) => new()
+    {
+        Theme = source.Theme,
+        LastLibraryPath = source.LastLibraryPath,
+        DetectMetadataChangesOnRescan = source.DetectMetadataChangesOnRescan,
+        LeftColumnWidth = source.LeftColumnWidth,
+        Volume = source.Volume,
+        EnableNormalize = source.EnableNormalize,
+        AutoStart = source.AutoStart,
+        StartMinimized = source.StartMinimized,
+        SampleRate = source.SampleRate,
+        AudioBufferSizeMs = source.AudioBufferSizeMs,
+        LastUsedEffectPreset = source.LastUsedEffectPreset,
+        MiniPlayerTopmostBehavior = source.MiniPlayerTopmostBehavior,
+        DisableMiniPlayerOnMinimize = source.DisableMiniPlayerOnMinimize,
+        MiniPlayerDesignStyle = source.MiniPlayerDesignStyle,
+        MiniPlayerRotateAlbumArt = source.MiniPlayerRotateAlbumArt,
+        MiniPlayerTop = source.MiniPlayerTop,
+        MiniPlayerLeft = source.MiniPlayerLeft,
+        PlayPauseShortcut = CloneShortcut(source.PlayPauseShortcut),
+        StopShortcut = CloneShortcut(source.StopShortcut),
+        NextShortcut = CloneShortcut(source.NextShortcut),
+        PreviousShortcut = CloneShortcut(source.PreviousShortcut),
+        MuteShortcut = CloneShortcut(source.MuteShortcut),
+        VolumeUpShortcut = CloneShortcut(source.VolumeUpShortcut),
+        VolumeDownShortcut = CloneShortcut(source.VolumeDownShortcut),
+        DataDirectoryPath = source.DataDirectoryPath,
+        LogLevel = source.LogLevel,
+        LogDirectoryPath = source.LogDirectoryPath,
+        ConvertMp4ToM4a = source.ConvertMp4ToM4a,
+        ConvertFlacToMp3 = source.ConvertFlacToMp3,
+        HasAcceptedLrcCopyrightGuideline = source.HasAcceptedLrcCopyrightGuideline,
+        TransferManualLrcFiles = source.TransferManualLrcFiles,
+        TransferTextAlignedLrcFiles = source.TransferTextAlignedLrcFiles,
+        TransferTranscribedLrcFiles = source.TransferTranscribedLrcFiles,
+        DeviceDefaultTransferFolders = source.DeviceDefaultTransferFolders is not null
+            ? new Dictionary<string, string>(source.DeviceDefaultTransferFolders, StringComparer.OrdinalIgnoreCase)
+            : new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase),
+    };
+
+    private static ShortcutKeyConfig CloneShortcut(ShortcutKeyConfig? source) => source is null
+        ? new ShortcutKeyConfig()
+        : new ShortcutKeyConfig
+        {
+            Key = source.Key,
+            Modifiers = source.Modifiers,
+        };
 
     /// <summary>
     /// 指定されたキーの設定値を取得します（型変換対応）
