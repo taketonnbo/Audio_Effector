@@ -967,4 +967,77 @@ public sealed class SettingsDialogTests
             Assert.False(listener.HasErrors, $"バインディングエラーが発生しました: {string.Join("; ", listener.Errors)}");
         });
     }
+
+    /// <summary>
+    /// 外観・背景カテゴリのプレビュー枠において、リアルタイム BlurEffect が使用されず
+    /// 事前ブラー済み単一 Image と BitmapCache で構成されていること、およびぼかし半径変更時にプレビュー画像が更新されることを検証します。
+    /// </summary>
+    [Fact]
+    public void 外観背景カテゴリ_プレビュー枠定義およびぼかし半径変更時_リアルタイムBlurEffect非使用かつ事前ブラー画像へ更新されること()
+    {
+        RunInStaThread(() =>
+        {
+            // Arrange
+            string tempImagePath = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"ae_dialog_blur_{Guid.NewGuid():N}.png");
+            System.IO.File.WriteAllBytes(
+                tempImagePath,
+                Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="));
+
+            try
+            {
+                using var listener = new BindingErrorTraceListener();
+                var storedSettings = new AppSettings
+                {
+                    DefaultTabBackground = new TabBackgroundConfig
+                    {
+                        BackgroundType = TabBackgroundType.CustomImage,
+                        ImagePath = tempImagePath,
+                        Opacity = 0.6,
+                        BlurRadius = 0.0
+                    }
+                };
+                var settingsServiceMock = new Mock<ISettingsService>();
+                settingsServiceMock.Setup(s => s.LoadSettings()).Returns(() => storedSettings);
+                settingsServiceMock
+                    .Setup(s => s.UpdateSettings(It.IsAny<Action<AppSettings>>()))
+                    .Callback<Action<AppSettings>>(update => update(storedSettings));
+                var audioServiceMock = new Mock<IAudioService>();
+                var vm = new SettingsViewModel(settingsServiceMock.Object, audioServiceMock.Object);
+                vm.SelectedCategory = "外観・背景";
+
+                var sut = new SettingsDialog(vm);
+                var rootContent = Assert.IsAssignableFrom<FrameworkElement>(sut.Content);
+                rootContent.Measure(new Size(760, 560));
+                rootContent.Arrange(new Rect(0, 0, 760, 560));
+                rootContent.UpdateLayout();
+
+                var previewBorder = Assert.IsType<Border>(sut.FindName("TabBackgroundPreviewBorder"));
+                var previewGrid = Assert.IsType<Grid>(previewBorder.Child);
+                var previewImage = Assert.IsType<Image>(sut.FindName("TabBackgroundPreviewImage"));
+                var legacyBlurredImage = sut.FindName("TabBackgroundPreviewBlurredImage");
+                var initialSource = vm.TabBackgroundPreviewImageSource;
+
+                // Act: ぼかし半径を 20px へ変更
+                vm.SelectedTabBackgroundBlurRadius = 20.0;
+                rootContent.UpdateLayout();
+
+                // Assert: リアルタイム BlurEffect なし・BitmapCache 設定・事前ブラー画像へ更新・バインディングエラー 0 件
+                Assert.Null(legacyBlurredImage);
+                Assert.Null(previewImage.Effect);
+                Assert.IsType<System.Windows.Media.BitmapCache>(previewGrid.CacheMode);
+                Assert.NotNull(initialSource);
+                Assert.NotNull(vm.TabBackgroundPreviewImageSource);
+                Assert.True(vm.TabBackgroundPreviewImageSource!.IsFrozen);
+                Assert.NotSame(initialSource, vm.TabBackgroundPreviewImageSource);
+                Assert.False(listener.HasErrors, $"バインディングエラーが発生しました: {string.Join("; ", listener.Errors)}");
+            }
+            finally
+            {
+                if (System.IO.File.Exists(tempImagePath))
+                {
+                    System.IO.File.Delete(tempImagePath);
+                }
+            }
+        });
+    }
 }

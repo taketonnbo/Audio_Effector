@@ -173,7 +173,7 @@ public sealed class MainWindowTests
 
     /// <summary>
     /// MainWindow.xaml のメインコンテンツ領域背面にタブ背景レイヤー（TabBackgroundLayer / TabBackgroundImage / TabBackgroundOverlay）が
-    /// ヒットテスト無効・UniformToFill・非表示時 Collapsed・条件付き BlurEffect・テーマ連動オーバーレイで定義されていることを検証します。
+    /// ヒットテスト無効・UniformToFill・非表示時 Collapsed・BitmapCache・リアルタイム BlurEffect 非使用・テーマ連動オーバーレイで定義されていることを検証します。
     /// </summary>
     [Fact]
     public void MainWindowXaml_タブ背景レイヤー定義_パフォーマンス配慮とテーマ連動オーバーレイが仕様通り定義されていること()
@@ -191,25 +191,22 @@ public sealed class MainWindowTests
             sut.Descendants(wpfn + "Grid"),
             el => string.Equals((string?)el.Attribute(xNs + "Name"), "TabBackgroundLayer", StringComparison.Ordinal));
         var backgroundImage = System.Linq.Enumerable.Single(
-            backgroundLayer.Descendants(wpfn + "Image"),
-            el => string.Equals((string?)el.Attribute(xNs + "Name"), "TabBackgroundImage", StringComparison.Ordinal));
-        var blurredBackgroundImage = System.Linq.Enumerable.Single(
-            backgroundLayer.Descendants(wpfn + "Image"),
-            el => string.Equals((string?)el.Attribute(xNs + "Name"), "TabBackgroundBlurredImage", StringComparison.Ordinal));
+            backgroundLayer.Descendants(wpfn + "Image"));
         var backgroundOverlay = System.Linq.Enumerable.Single(
             backgroundLayer.Descendants(wpfn + "Border"),
             el => string.Equals((string?)el.Attribute(xNs + "Name"), "TabBackgroundOverlay", StringComparison.Ordinal));
-        var blurEffect = System.Linq.Enumerable.Single(
-            blurredBackgroundImage.Descendants(wpfn + "BlurEffect"));
+        var blurEffects = System.Linq.Enumerable.ToList(
+            backgroundLayer.Descendants(wpfn + "BlurEffect"));
 
         // Assert
         Assert.Equal("False", (string?)backgroundLayer.Attribute("IsHitTestVisible"));
+        Assert.Equal("BitmapCache", (string?)backgroundLayer.Attribute("CacheMode"));
         Assert.Equal("{Binding IsTabBackgroundVisible, Converter={StaticResource BoolToVis}}", (string?)backgroundLayer.Attribute("Visibility"));
+        Assert.Equal("TabBackgroundImage", (string?)backgroundImage.Attribute(xNs + "Name"));
         Assert.Equal("UniformToFill", (string?)backgroundImage.Attribute("Stretch"));
         Assert.Equal("{Binding CurrentTabBackgroundImageSource}", (string?)backgroundImage.Attribute("Source"));
         Assert.Equal("{Binding CurrentTabBackgroundOpacity}", (string?)backgroundImage.Attribute("Opacity"));
-        Assert.Equal("UniformToFill", (string?)blurredBackgroundImage.Attribute("Stretch"));
-        Assert.Equal("{Binding CurrentTabBackgroundBlurRadius}", (string?)blurEffect.Attribute("Radius"));
+        Assert.Empty(blurEffects);
         Assert.Equal("{DynamicResource WindowBackgroundBrush}", (string?)backgroundOverlay.Attribute("Background"));
         Assert.Equal("False", (string?)backgroundOverlay.Attribute("IsHitTestVisible"));
     }
