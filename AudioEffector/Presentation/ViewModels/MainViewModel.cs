@@ -50,6 +50,7 @@ namespace AudioEffector.Presentation.ViewModels
         private readonly bool _ownsSmartTags;
         private readonly bool _ownsLibraryStats;
         private readonly TabBackgroundImageLoader _tabBackgroundImageLoader = new();
+        private readonly IUiDispatcher? _uiDispatcher;
         private readonly object _deviceDebounceLock = new();
         private readonly CancellationTokenSource _lifecycleCts = new();
         private ListeningStatsApplicationService? _listeningStatsService;
@@ -1185,7 +1186,8 @@ namespace AudioEffector.Presentation.ViewModels
                 ? Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetService<Presentation.ViewModels.LyricsViewModel>(App.ServiceProvider)
                 : null;
             LyricsApplicationService? sharedLyricsAppService = App.ServiceProvider?.GetService(typeof(LyricsApplicationService)) as LyricsApplicationService;
-            IUiDispatcher sharedUiDispatcher = App.ServiceProvider?.GetService(typeof(IUiDispatcher)) as IUiDispatcher
+            _uiDispatcher = App.ServiceProvider?.GetService(typeof(IUiDispatcher)) as IUiDispatcher;
+            IUiDispatcher sharedUiDispatcher = _uiDispatcher
                 ?? new Presentation.Services.WpfUiDispatcher();
             if (resolvedLyrics != null)
             {
@@ -4036,10 +4038,37 @@ namespace AudioEffector.Presentation.ViewModels
             }
         }
 
-        private static Task RunOnUiThreadAsync(Action action)
+        private Task RunOnUiThreadAsync(Action action)
         {
-            var dispatcher = System.Windows.Application.Current?.Dispatcher;
-            if (dispatcher == null || dispatcher.HasShutdownStarted || dispatcher.HasShutdownFinished || dispatcher.CheckAccess())
+            if (_uiDispatcher != null && _uiDispatcher is not Presentation.Services.WpfUiDispatcher)
+            {
+                _uiDispatcher.Invoke(action);
+                return Task.CompletedTask;
+            }
+
+            return RunOnUiThreadAsync(action, System.Windows.Application.Current?.Dispatcher);
+        }
+
+        /// <summary>
+        /// 指定された Dispatcher 上でアクションを非同期実行します。Dispatcher がシャットダウン中または終了済みの場合は安全にスキップします。
+        /// </summary>
+        /// <param name="action">実行するアクション</param>
+        /// <param name="dispatcher">対象 Dispatcher（null の場合は即時実行）</param>
+        /// <returns>実行完了を表すタスク</returns>
+        internal static Task RunOnUiThreadAsync(Action action, System.Windows.Threading.Dispatcher? dispatcher)
+        {
+            if (dispatcher == null)
+            {
+                action();
+                return Task.CompletedTask;
+            }
+
+            if (dispatcher.HasShutdownStarted || dispatcher.HasShutdownFinished)
+            {
+                return Task.CompletedTask;
+            }
+
+            if (dispatcher.CheckAccess())
             {
                 action();
                 return Task.CompletedTask;
