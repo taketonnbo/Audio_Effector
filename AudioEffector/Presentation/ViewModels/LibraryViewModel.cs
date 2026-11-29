@@ -3,9 +3,11 @@ using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Input;
+using System.Windows.Threading;
 using AudioEffector.Application.ApplicationServices;
 using AudioEffector.Domain.Entities;
 using AudioEffector.Domain.Services;
@@ -20,6 +22,11 @@ namespace AudioEffector.Presentation.ViewModels;
 /// </summary>
 public sealed class LibraryViewModel : ViewModelBase, IDisposable
 {
+    /// <summary>
+    /// スキャン進捗 UI 通知の最小間隔（ミリ秒）
+    /// </summary>
+    public const long ScanProgressThrottleMs = 40;
+
     private static readonly string[] LosslessAudioExtensions = [".flac", ".wav", ".aiff", ".alac"];
     private static readonly int MaxMetadataParseParallelism = Math.Clamp(Environment.ProcessorCount / 2, 2, 4);
 
@@ -29,11 +36,37 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
     private readonly Func<string, Track> _trackMetadataLoader;
     private readonly Func<string, IEnumerable<string>> _fileEnumerator;
     private readonly object _favoritesLock = new();
+    private readonly object _favoritesInitLock = new();
     private readonly List<FavoriteTrackEntry> _favoriteEntries = new();
     private readonly Dictionary<string, DateTime> _trackLastWriteTimes = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, long> _trackFileSizes = new(StringComparer.OrdinalIgnoreCase);
     private readonly BulkObservableCollection<Track> _tracks = new();
     private readonly BulkObservableCollection<Album> _albums = new();
+
+    private bool _favoritesLoaded;
+    private Task? _favoritesLoadTask;
+    private long _lastProgressReportTick;
+    private double _latestScanProgress;
+    private int _isProgressDispatchPending;
+
+    /// <summary>
+    /// テスト用設定：スキャン進捗通知のスロットリング間隔（ミリ秒）を取得または設定します
+    /// </summary>
+    internal long ScanProgressThrottleIntervalMs { get; set; } = ScanProgressThrottleMs;
+
+    /// <summary>
+    /// お気に入りエントリの初回読み込みが完了しているかどうかを取得します
+    /// </summary>
+    public bool IsFavoritesLoaded
+    {
+        get
+        {
+            lock (_favoritesLock)
+            {
+                return _favoritesLoaded;
+            }
+        }
+    }
 
     private Track? _selectedTrack;
     private Album? _selectedAlbum;
@@ -325,13 +358,6 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
         Playlist = playlistViewModel;
         _currentLibraryPath = _settingsService.LoadSettings()?.LastLibraryPath;
 
-        // お気に入りの読み込み
-        var loadedFavorites = _libraryService.LoadFavoriteEntries();
-        lock (_favoritesLock)
-        {
-            _favoriteEntries.AddRange(loadedFavorites);
-        }
-
         ScanFolderCommand = new RelayCommand(folder =>
         {
             if (folder is string folderPath && !string.IsNullOrWhiteSpace(folderPath))
@@ -431,6 +457,9 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
         var token = currentCts.Token;
 
         CurrentLibraryPath = rootFolder;
+        Volatile.Write(ref _latestScanProgress, 0.0);
+        Interlocked.Exchange(ref _lastProgressReportTick, 0);
+        Interlocked.Exchange(ref _isProgressDispatchPending, 0);
         ScanProgress = 0.0;
         IsLoading = true;
 
@@ -492,6 +521,10 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
                     persistedTracks = Array.Empty<Track>();
                 }
 
+                if (token.IsCancellationRequested) return;
+
+                // Phase 1 のお気に入り照合実行前までに非同期ロードを確実に合流させる
+                await InitializeFavoritesAsync(token).ConfigureAwait(false);
                 if (token.IsCancellationRequested) return;
 
                 var persistedIdentitiesByPath = new Dictionary<string, (TrackId TrackId, AlbumId AlbumId)>(persistedTracks.Count, StringComparer.OrdinalIgnoreCase);
@@ -658,7 +691,6 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
                 {
                     int totalToParse = pathsToParse.Count;
                     int processedCount = 0;
-                    long lastReportTick = Environment.TickCount64;
                     var parallelOptions = new ParallelOptions
                     {
                         MaxDegreeOfParallelism = MaxMetadataParseParallelism,
@@ -686,31 +718,13 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
                         parsedTracksByPath[file] = parsed;
 
                         int current = Interlocked.Increment(ref processedCount);
-                        long nowTick = Environment.TickCount64;
-                        long prevTick = Interlocked.Read(ref lastReportTick);
-                        if (current == totalToParse || nowTick - prevTick >= 40)
-                        {
-                            Interlocked.Exchange(ref lastReportTick, nowTick);
-                            double progressValue = (double)current / totalToParse;
-                            RunOnUiThread(() =>
-                            {
-                                if (!token.IsCancellationRequested)
-                                {
-                                    ScanProgress = progressValue;
-                                }
-                            });
-                        }
+                        double progressValue = (double)current / totalToParse;
+                        ReportScanProgress(progressValue, force: current == totalToParse, token);
                     });
                 }
                 else
                 {
-                    RunOnUiThread(() =>
-                    {
-                        if (!token.IsCancellationRequested)
-                        {
-                            ScanProgress = 1.0;
-                        }
-                    });
+                    ReportScanProgress(1.0, force: true, token);
                 }
 
                 if (token.IsCancellationRequested) return;
@@ -1466,6 +1480,127 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
     }
 
     /// <summary>
+    /// お気に入りエントリ一覧をリポジトリから非同期で初回読み込みします。
+    /// すでに読み込み済みの場合は即座に完了し、同時呼び出し時は進行中の読み込みへ合流します。
+    /// </summary>
+    /// <param name="cancellationToken">キャンセレーショントークン</param>
+    /// <returns>読み込み完了タスク</returns>
+    public Task InitializeFavoritesAsync(CancellationToken cancellationToken = default)
+    {
+        if (IsFavoritesLoaded)
+        {
+            return Task.CompletedTask;
+        }
+
+        lock (_favoritesInitLock)
+        {
+            if (IsFavoritesLoaded)
+            {
+                return Task.CompletedTask;
+            }
+
+            if (_favoritesLoadTask != null && !_favoritesLoadTask.IsCompleted)
+            {
+                return _favoritesLoadTask;
+            }
+
+            _favoritesLoadTask = LoadFavoritesCoreAsync(cancellationToken);
+            return _favoritesLoadTask;
+        }
+    }
+
+    private async Task LoadFavoritesCoreAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            var loadedFavorites = await _libraryService
+                .GetFavoriteEntriesAsync(cancellationToken)
+                .ConfigureAwait(false);
+
+            if (cancellationToken.IsCancellationRequested)
+            {
+                return;
+            }
+
+            lock (_favoritesLock)
+            {
+                if (!_favoritesLoaded)
+                {
+                    _favoriteEntries.Clear();
+                    _favoriteEntries.AddRange(loadedFavorites);
+                    _favoritesLoaded = true;
+                }
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Trace.TraceWarning(ex.Message);
+            lock (_favoritesLock)
+            {
+                _favoritesLoaded = true;
+            }
+        }
+        finally
+        {
+            lock (_favoritesInitLock)
+            {
+                _favoritesLoadTask = null;
+            }
+        }
+    }
+
+    private void EnsureFavoritesLoaded()
+    {
+        lock (_favoritesLock)
+        {
+            if (_favoritesLoaded)
+            {
+                return;
+            }
+        }
+
+        Task? inFlight;
+        lock (_favoritesInitLock)
+        {
+            inFlight = _favoritesLoadTask;
+        }
+
+        if (inFlight != null)
+        {
+            try
+            {
+                inFlight.GetAwaiter().GetResult();
+                lock (_favoritesLock)
+                {
+                    if (_favoritesLoaded)
+                    {
+                        return;
+                    }
+                }
+            }
+            catch
+            {
+                // キャンセル・失敗時は同期フォールバックで確実に読み込む
+            }
+        }
+
+        var loadedFavorites = _libraryService.LoadFavoriteEntries();
+        lock (_favoritesLock)
+        {
+            if (!_favoritesLoaded)
+            {
+                _favoriteEntries.Clear();
+                _favoriteEntries.AddRange(loadedFavorites);
+                _favoritesLoaded = true;
+            }
+        }
+    }
+
+    /// <summary>
     /// トラックのお気に入り状態を切り替えます
     /// </summary>
     /// <param name="parameter">対象トラック（Track型）</param>
@@ -1473,6 +1608,8 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
     {
         if (parameter is Track track)
         {
+            EnsureFavoritesLoaded();
+
             bool newFavoriteState = !track.IsFavorite;
             track.IsFavorite = newFavoriteState;
 
@@ -1526,6 +1663,7 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
         {
             _favoriteEntries.Clear();
             _favoriteEntries.AddRange(loadedFavorites);
+            _favoritesLoaded = true;
         }
 
         RunOnUiThread(() =>
@@ -1558,6 +1696,7 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
     public bool IsTrackFavorite(Track track)
     {
         ArgumentNullException.ThrowIfNull(track);
+        EnsureFavoritesLoaded();
 
         List<FavoriteTrackEntry> snapshot;
         lock (_favoritesLock)
@@ -1594,6 +1733,8 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
         Func<string, Track?>? fallbackTrackLoader = null,
         CancellationToken cancellationToken = default)
     {
+        EnsureFavoritesLoaded();
+
         List<FavoriteTrackEntry> snapshot;
         lock (_favoritesLock)
         {
@@ -1629,6 +1770,8 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
 
     private void RemoveFavoriteEntries(IEnumerable<Track> removedTracks)
     {
+        EnsureFavoritesLoaded();
+
         lock (_favoritesLock)
         {
             foreach (var track in removedTracks)
@@ -1741,6 +1884,80 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
     {
         ToggleFavorite(track);
         await Task.CompletedTask;
+    }
+
+    /// <summary>
+    /// スキャン進捗値を CAS スロットリング（既定 40ms）＋最新値コアレッシングで UI スレッドへ非同期通知します。
+    /// </summary>
+    /// <param name="progressValue">進捗値（0.0〜1.0）</param>
+    /// <param name="force">スロットリング間隔を無視して必ず通知するかどうか（完了時など）</param>
+    /// <param name="token">キャンセレーショントークン</param>
+    internal void ReportScanProgress(double progressValue, bool force, CancellationToken token)
+    {
+        Volatile.Write(ref _latestScanProgress, progressValue);
+
+        if (!force)
+        {
+            long nowTick = Environment.TickCount64;
+            long prevTick = Volatile.Read(ref _lastProgressReportTick);
+            if (prevTick != 0 && nowTick - prevTick < ScanProgressThrottleIntervalMs)
+            {
+                return;
+            }
+
+            if (Interlocked.CompareExchange(ref _lastProgressReportTick, nowTick, prevTick) != prevTick)
+            {
+                return;
+            }
+        }
+
+        if (Interlocked.Exchange(ref _isProgressDispatchPending, 1) != 0)
+        {
+            return;
+        }
+
+        Dispatcher? dispatcher = GetActiveUiDispatcher();
+        if (dispatcher == null)
+        {
+            Interlocked.Exchange(ref _isProgressDispatchPending, 0);
+            if (!token.IsCancellationRequested)
+            {
+                ScanProgress = Volatile.Read(ref _latestScanProgress);
+            }
+            return;
+        }
+
+        try
+        {
+            _ = dispatcher.InvokeAsync(() =>
+            {
+                Interlocked.Exchange(ref _isProgressDispatchPending, 0);
+                if (!token.IsCancellationRequested)
+                {
+                    ScanProgress = Volatile.Read(ref _latestScanProgress);
+                }
+            }, DispatcherPriority.Background, CancellationToken.None);
+        }
+        catch (TaskCanceledException)
+        {
+            Interlocked.Exchange(ref _isProgressDispatchPending, 0);
+        }
+    }
+
+    private static Dispatcher? GetActiveUiDispatcher()
+    {
+        var dispatcher = System.Windows.Application.Current?.Dispatcher;
+        if (dispatcher == null
+            || dispatcher.HasShutdownStarted
+            || dispatcher.HasShutdownFinished
+            || !dispatcher.Thread.IsAlive
+            || dispatcher.Thread.IsThreadPoolThread
+            || dispatcher.Thread.GetApartmentState() != ApartmentState.STA)
+        {
+            return null;
+        }
+
+        return dispatcher;
     }
 
     private static void RunOnUiThread(Action action)
