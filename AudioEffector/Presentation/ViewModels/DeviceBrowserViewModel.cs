@@ -1777,12 +1777,13 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
             return;
         }
 
-        var dispatcher = System.Windows.Application.Current?.Dispatcher;
-        if (dispatcher == null || dispatcher.HasShutdownStarted || dispatcher.HasShutdownFinished)
-        {
-            dispatcher = Dispatcher.FromThread(Thread.CurrentThread);
-        }
-
+        // STA の UI スレッド（または STA 単体テストスレッド）に紐づく稼働中 Dispatcher のみを対象とする。
+        // スレッドプール（MTA）上で BitmapImage 等の DispatcherObject 生成により暗黙作成された非ポンプ Dispatcher や、
+        // 別スレッドの Application.Current.Dispatcher への誤ディスパッチを防止する。
+        Dispatcher? dispatcher = !Thread.CurrentThread.IsThreadPoolThread
+            && Thread.CurrentThread.GetApartmentState() == ApartmentState.STA
+            ? Dispatcher.FromThread(Thread.CurrentThread)
+            : null;
         if (dispatcher == null || dispatcher.HasShutdownStarted || dispatcher.HasShutdownFinished)
         {
             UpdateSelectionSummary();
