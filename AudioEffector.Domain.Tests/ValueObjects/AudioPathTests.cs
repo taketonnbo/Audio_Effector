@@ -79,6 +79,11 @@ public class AudioPathTests
     [InlineData(@"C:\Music\test.ogg")]
     [InlineData(@"C:\Music\test.alac")]
     [InlineData(@"C:\Music\test.aiff")]
+    [InlineData(@"C:\Music\test.aif")]
+    [InlineData(@"C:\Music\test.AIF")]
+    [InlineData(@"C:\Music\test.opus")]
+    [InlineData(@"C:\Music\test.OPUS")]
+    [InlineData(@"C:\Music\test.mp4")]
     [InlineData(@"C:\Music\test.dsf")]
     [InlineData(@"C:\Music\test.DSF")]
     [InlineData(@"C:\Music\test.dff")]
@@ -93,6 +98,7 @@ public class AudioPathTests
 
         // Assert
         Assert.True(isSupported);
+        Assert.True(AudioPath.IsSupportedAudioExtension(filePath));
     }
 
     /// <summary>
@@ -101,7 +107,7 @@ public class AudioPathTests
     [Theory]
     [InlineData(@"C:\Documents\test.txt")]
     [InlineData(@"C:\Programs\test.exe")]
-    [InlineData(@"C:\Videos\test.mp4")]
+    [InlineData(@"C:\Videos\test.mkv")]
     [InlineData(@"C:\Music\no_extension")]
     public void IsSupportedAudioFormat_非対応拡張子_Falseを返すこと(string filePath)
     {
