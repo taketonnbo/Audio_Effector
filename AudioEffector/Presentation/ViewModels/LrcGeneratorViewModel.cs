@@ -500,9 +500,7 @@ public sealed class LrcGeneratorViewModel : ViewModelBase, IDisposable
     /// <summary>
     /// 全体オフセットの表示テキスト（例: <c>補正: +0.2s</c>）を取得します
     /// </summary>
-    public string OffsetDisplayText => string.Create(
-        CultureInfo.InvariantCulture,
-        $"補正: {(_totalOffsetSeconds >= 0 ? "+" : string.Empty)}{_totalOffsetSeconds:0.0}s");
+    public string OffsetDisplayText => FormatOffsetDisplay(_totalOffsetSeconds);
 
     /// <summary>
     /// 既定の `.lrc` 保存先パスを取得します
@@ -789,7 +787,7 @@ public sealed class LrcGeneratorViewModel : ViewModelBase, IDisposable
     /// <param name="generationService">LRC 自動生成アプリケーションサービス</param>
     /// <param name="audioService">オーディオ再生サービス（プレビュー行クリックシーク連携用）</param>
     /// <param name="uiDispatcher">UI スレッドディスパッチャー</param>
-    /// <param name="settingsService">アプリケーション設定サービス（著作権ガイドライン承諾状態の読み込み・永続化用）</param>
+    /// <param name="settingsService">アプリケーション設定サービス（著作権ガイドライン承諾状態およびデフォルトオフセット設定の読み込み・永続化用）</param>
     [ActivatorUtilitiesConstructor]
     public LrcGeneratorViewModel(
         LrcGenerationApplicationService generationService,
@@ -1656,14 +1654,26 @@ public sealed class LrcGeneratorViewModel : ViewModelBase, IDisposable
                 OnPreviewLineEdited));
         }
 
+        double defaultOffset = LoadLrcDefaultOffsetSeconds();
         _hasUnsavedEdits = false;
-        TotalOffsetSeconds = 0.0;
+        TotalOffsetSeconds = defaultOffset;
         GeneratedDocument = result.Document;
         PreviewLrcText = result.LrcContent;
         SavedFilePath = null;
         SaveCompletedMessage = string.Empty;
         IsOverwriteConfirmVisible = false;
         OverwriteWarningMessage = string.Empty;
+
+        if (Math.Abs(defaultOffset) > 0.0001)
+        {
+            foreach (LrcPreviewLineViewModel line in PreviewLines)
+            {
+                line.ApplyGlobalOffset(defaultOffset);
+            }
+
+            RefreshGeneratedDocumentFromPreviewLines();
+            _hasUnsavedEdits = false;
+        }
     }
 
     private void AdjustOffset(object? parameter)
@@ -1955,6 +1965,42 @@ public sealed class LrcGeneratorViewModel : ViewModelBase, IDisposable
             Trace.TraceWarning($"LRC 著作権ガイドライン承諾状態の読み込みに失敗しました: {ex.Message}");
             return false;
         }
+    }
+
+    private double LoadLrcDefaultOffsetSeconds()
+    {
+        if (_settingsService is null)
+        {
+            return 0.0;
+        }
+
+        try
+        {
+            AppSettings? settings = _settingsService.LoadSettings();
+            return settings is null
+                ? 0.0
+                : AppSettings.NormalizeLrcDefaultOffsetSeconds(settings.LrcDefaultOffsetSeconds);
+        }
+        catch (Exception ex)
+        {
+            Trace.TraceWarning($"LRC デフォルトオフセット設定の読み込みに失敗しました: {ex.Message}");
+            return 0.0;
+        }
+    }
+
+    private static string FormatOffsetDisplay(double offsetSeconds)
+    {
+        double normalized = Math.Round(offsetSeconds, 2, MidpointRounding.AwayFromZero);
+        if (normalized == 0.0)
+        {
+            normalized = 0.0;
+        }
+
+        string sign = normalized >= 0 ? "+" : string.Empty;
+        bool isTenthStep = Math.Abs((normalized * 10.0) - Math.Round(normalized * 10.0)) < 0.001;
+        return isTenthStep
+            ? string.Create(CultureInfo.InvariantCulture, $"補正: {sign}{normalized:0.0}s")
+            : string.Create(CultureInfo.InvariantCulture, $"補正: {sign}{normalized:0.00}s");
     }
 
     private void InvalidateAllCommands()

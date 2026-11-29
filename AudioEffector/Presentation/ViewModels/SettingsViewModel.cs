@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Windows;
@@ -437,6 +438,47 @@ public class SettingsViewModel : ViewModelBase
             }
         }
     }
+
+    /// <summary>
+    /// LRC 自動生成（歌詞作成）完了時に初期適用する全体オフセットのデフォルト値（秒）を取得または設定します
+    /// </summary>
+    public double LrcDefaultOffsetSeconds
+    {
+        get => _appSettings.LrcDefaultOffsetSeconds;
+        set
+        {
+            double normalized = AppSettings.NormalizeLrcDefaultOffsetSeconds(value);
+            if (Math.Abs(_appSettings.LrcDefaultOffsetSeconds - normalized) > 0.0001)
+            {
+                _appSettings.LrcDefaultOffsetSeconds = normalized;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(LrcDefaultOffsetDisplayText));
+                OnPropertyChanged(nameof(CanResetLrcDefaultOffset));
+                _settingsService.UpdateSettings(settings => settings.LrcDefaultOffsetSeconds = normalized);
+                CommandManager.InvalidateRequerySuggested();
+            }
+        }
+    }
+
+    /// <summary>
+    /// LRC 自動生成デフォルトオフセットの表示用テキスト（例: <c>+0.0s</c>, <c>-0.3s</c>, <c>+0.5s</c>）を取得します
+    /// </summary>
+    public string LrcDefaultOffsetDisplayText => FormatLrcDefaultOffsetDisplay(LrcDefaultOffsetSeconds);
+
+    /// <summary>
+    /// LRC 自動生成デフォルトオフセットを 0.0s へリセット可能かどうかを取得します
+    /// </summary>
+    public bool CanResetLrcDefaultOffset => Math.Abs(_appSettings.LrcDefaultOffsetSeconds) > 0.0001;
+
+    /// <summary>
+    /// LRC 自動生成デフォルトオフセットを指定秒数だけ増減するコマンドを取得します
+    /// </summary>
+    public ICommand AdjustLrcDefaultOffsetCommand { get; }
+
+    /// <summary>
+    /// LRC 自動生成デフォルトオフセットを 0.0s へリセットするコマンドを取得します
+    /// </summary>
+    public ICommand ResetLrcDefaultOffsetCommand { get; }
 
     /// <summary>
     /// 再スキャン時に更新された既存ファイルのメタデータを再解析するかどうかを取得または設定します
@@ -1180,6 +1222,8 @@ public class SettingsViewModel : ViewModelBase
         BrowseTabBackgroundImageCommand = new RelayCommand(_ => BrowseTabBackgroundImage(), _ => IsCustomImageBackgroundSelected);
         ClearTabBackgroundImageCommand = new RelayCommand(_ => ClearTabBackgroundImage(), _ => IsCustomImageBackgroundSelected && !string.IsNullOrWhiteSpace(SelectedTabBackgroundImagePath));
         ResetSelectedTabBackgroundCommand = new RelayCommand(_ => ResetSelectedTabBackground(), _ => CanResetSelectedTabBackground);
+        AdjustLrcDefaultOffsetCommand = new RelayCommand(AdjustLrcDefaultOffset);
+        ResetLrcDefaultOffsetCommand = new RelayCommand(_ => ResetLrcDefaultOffset(), _ => CanResetLrcDefaultOffset);
 
         Categories = new ObservableCollection<string>
         {
@@ -1193,6 +1237,51 @@ public class SettingsViewModel : ViewModelBase
 
         SelectedCategory = Categories[0];
         UpdateTabBackgroundPreview();
+    }
+
+    private void AdjustLrcDefaultOffset(object? parameter)
+    {
+        if (parameter is null)
+        {
+            return;
+        }
+
+        double deltaSeconds;
+        if (parameter is double d)
+        {
+            deltaSeconds = d;
+        }
+        else if (!double.TryParse(parameter.ToString(), NumberStyles.Float, CultureInfo.InvariantCulture, out deltaSeconds))
+        {
+            return;
+        }
+
+        if (double.IsNaN(deltaSeconds) || double.IsInfinity(deltaSeconds))
+        {
+            return;
+        }
+
+        LrcDefaultOffsetSeconds = LrcDefaultOffsetSeconds + deltaSeconds;
+    }
+
+    private void ResetLrcDefaultOffset()
+    {
+        if (!CanResetLrcDefaultOffset)
+        {
+            return;
+        }
+
+        LrcDefaultOffsetSeconds = 0.0;
+    }
+
+    private static string FormatLrcDefaultOffsetDisplay(double offsetSeconds)
+    {
+        double normalized = AppSettings.NormalizeLrcDefaultOffsetSeconds(offsetSeconds);
+        string sign = normalized >= 0 ? "+" : string.Empty;
+        bool isTenthStep = Math.Abs((normalized * 10.0) - Math.Round(normalized * 10.0)) < 0.001;
+        return isTenthStep
+            ? string.Create(CultureInfo.InvariantCulture, $"{sign}{normalized:0.0}s")
+            : string.Create(CultureInfo.InvariantCulture, $"{sign}{normalized:0.00}s");
     }
 
     private void BrowseDataDirectory()

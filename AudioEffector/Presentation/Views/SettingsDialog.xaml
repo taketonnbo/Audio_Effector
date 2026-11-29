@@ -484,6 +484,83 @@
                                    Foreground="{DynamicResource SecondaryTextForegroundBrush}"
                                    Margin="20,0,0,15"
                                    TextWrapping="Wrap"/>
+
+                        <TextBlock Text="歌詞作成（LRC 自動生成）設定" FontSize="18" FontWeight="Bold" Margin="0,20,0,10" Foreground="{DynamicResource TextForegroundBrush}"/>
+
+                        <TextBlock Text="オフセットのデフォルト値" Margin="0,0,0,6" Foreground="{DynamicResource SecondaryTextForegroundBrush}"/>
+                        <WrapPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,8">
+                            <Border Background="{DynamicResource ControlBackgroundBrush}"
+                                    BorderBrush="{DynamicResource BorderBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="4"
+                                    Padding="10,5"
+                                    Margin="0,0,10,6"
+                                    MinWidth="76">
+                                <TextBlock x:Name="LrcDefaultOffsetDisplayTextBlock"
+                                           Text="{Binding LrcDefaultOffsetDisplayText, Mode=OneWay}"
+                                           FontFamily="Consolas"
+                                           FontSize="14"
+                                           FontWeight="SemiBold"
+                                           HorizontalAlignment="Center"
+                                           VerticalAlignment="Center"
+                                           Foreground="{DynamicResource NeonCyanBrush}"/>
+                            </Border>
+                            <Button x:Name="LrcDefaultOffsetMinusHalfButton"
+                                    Content="-0.5s"
+                                    Command="{Binding AdjustLrcDefaultOffsetCommand}"
+                                    CommandParameter="-0.5"
+                                    Padding="10,5"
+                                    Margin="0,0,6,6"
+                                    Background="{DynamicResource ControlBackgroundHighlightBrush}"
+                                    Foreground="{DynamicResource TextForegroundBrush}"
+                                    BorderThickness="0"
+                                    ToolTip="デフォルトオフセットを 0.5 秒早める"/>
+                            <Button x:Name="LrcDefaultOffsetMinusTenthButton"
+                                    Content="-0.1s"
+                                    Command="{Binding AdjustLrcDefaultOffsetCommand}"
+                                    CommandParameter="-0.1"
+                                    Padding="10,5"
+                                    Margin="0,0,6,6"
+                                    Background="{DynamicResource ControlBackgroundHighlightBrush}"
+                                    Foreground="{DynamicResource TextForegroundBrush}"
+                                    BorderThickness="0"
+                                    ToolTip="デフォルトオフセットを 0.1 秒早める"/>
+                            <Button x:Name="LrcDefaultOffsetPlusTenthButton"
+                                    Content="+0.1s"
+                                    Command="{Binding AdjustLrcDefaultOffsetCommand}"
+                                    CommandParameter="0.1"
+                                    Padding="10,5"
+                                    Margin="0,0,6,6"
+                                    Background="{DynamicResource ControlBackgroundHighlightBrush}"
+                                    Foreground="{DynamicResource TextForegroundBrush}"
+                                    BorderThickness="0"
+                                    ToolTip="デフォルトオフセットを 0.1 秒遅らせる"/>
+                            <Button x:Name="LrcDefaultOffsetPlusHalfButton"
+                                    Content="+0.5s"
+                                    Command="{Binding AdjustLrcDefaultOffsetCommand}"
+                                    CommandParameter="0.5"
+                                    Padding="10,5"
+                                    Margin="0,0,10,6"
+                                    Background="{DynamicResource ControlBackgroundHighlightBrush}"
+                                    Foreground="{DynamicResource TextForegroundBrush}"
+                                    BorderThickness="0"
+                                    ToolTip="デフォルトオフセットを 0.5 秒遅らせる"/>
+                            <Button x:Name="ResetLrcDefaultOffsetButton"
+                                    Content="リセット (0.0s)"
+                                    Command="{Binding ResetLrcDefaultOffsetCommand}"
+                                    Padding="12,5"
+                                    Margin="0,0,0,6"
+                                    Background="{DynamicResource ControlBackgroundHighlightBrush}"
+                                    Foreground="{DynamicResource TextForegroundBrush}"
+                                    BorderThickness="0"
+                                    ToolTip="デフォルトオフセットを 0.0 秒へ戻す"/>
+                        </WrapPanel>
+                        <TextBlock x:Name="LrcDefaultOffsetNoteTextBlock"
+                                   Text="※正の値（+）でタイムスタンプを後ろへずらし（表示を遅らせる）、負の値（-）で前へずらします（表示を早める／00:00.00 未満はクランプ）。次回以降の LRC 自動生成完了時の初期値として自動適用されます（有効範囲: -10.0s〜+10.0s）。"
+                                   FontSize="12"
+                                   Foreground="{DynamicResource SecondaryTextForegroundBrush}"
+                                   Margin="0,0,0,15"
+                                   TextWrapping="Wrap"/>
                     </StackPanel>
 
                     <!-- Shortcuts Settings Panel -->

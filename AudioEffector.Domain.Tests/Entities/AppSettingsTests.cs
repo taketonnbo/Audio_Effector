@@ -409,4 +409,51 @@ public sealed class AppSettingsTests
         Assert.Equal(0.0, outOfRangeRestored.TabBackgrounds["Albums"].Opacity);
         Assert.Equal(50.0, outOfRangeRestored.TabBackgrounds["Albums"].BlurRadius);
     }
+
+    /// <summary>
+    /// LrcDefaultOffsetSeconds の既定値（0.0）、JSON ラウンドトリップ、旧形式 JSON（キー欠落）からの後方互換デシリアライズ、
+    /// および範囲外・NaN・Infinity に対する安全なクランプ正規化を検証します。
+    /// </summary>
+    [Theory]
+    [InlineData(-10.0, -10.0)]
+    [InlineData(-0.3, -0.3)]
+    [InlineData(0.0, 0.0)]
+    [InlineData(0.5, 0.5)]
+    [InlineData(10.0, 10.0)]
+    [InlineData(-99.5, -10.0)]
+    [InlineData(99.5, 10.0)]
+    [InlineData(0.256, 0.26)]
+    public void LrcDefaultOffsetSeconds_JSONシリアライズおよび異常値代入時_既定値0とクランプ正規化が正しく動作すること(
+        double inputOffset,
+        double expectedOffset)
+    {
+        // Arrange
+        var defaultSettings = new AppSettings();
+        var sut = new AppSettings
+        {
+            LrcDefaultOffsetSeconds = inputOffset
+        };
+
+        // Act
+        string json = JsonSerializer.Serialize(sut);
+        var restored = JsonSerializer.Deserialize<AppSettings>(json);
+        var legacyRestored = JsonSerializer.Deserialize<AppSettings>("{\"Theme\":0,\"Volume\":0.8}");
+        var outOfRangeJsonRestored = JsonSerializer.Deserialize<AppSettings>("{\"LrcDefaultOffsetSeconds\":42.5}");
+        var nanSettings = new AppSettings { LrcDefaultOffsetSeconds = double.NaN };
+        var posInfSettings = new AppSettings { LrcDefaultOffsetSeconds = double.PositiveInfinity };
+        var negInfSettings = new AppSettings { LrcDefaultOffsetSeconds = double.NegativeInfinity };
+
+        // Assert
+        Assert.Equal(0.0, defaultSettings.LrcDefaultOffsetSeconds);
+        Assert.Equal(expectedOffset, sut.LrcDefaultOffsetSeconds);
+        Assert.NotNull(restored);
+        Assert.Equal(expectedOffset, restored!.LrcDefaultOffsetSeconds);
+        Assert.NotNull(legacyRestored);
+        Assert.Equal(0.0, legacyRestored!.LrcDefaultOffsetSeconds);
+        Assert.NotNull(outOfRangeJsonRestored);
+        Assert.Equal(AppSettings.MaxLrcDefaultOffsetSeconds, outOfRangeJsonRestored!.LrcDefaultOffsetSeconds);
+        Assert.Equal(0.0, nanSettings.LrcDefaultOffsetSeconds);
+        Assert.Equal(0.0, posInfSettings.LrcDefaultOffsetSeconds);
+        Assert.Equal(0.0, negInfSettings.LrcDefaultOffsetSeconds);
+    }
 }
