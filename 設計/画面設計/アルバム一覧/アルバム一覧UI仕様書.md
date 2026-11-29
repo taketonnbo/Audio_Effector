@@ -54,7 +54,7 @@
 
 ## 3. 画面配置とペインレイアウト
 
-`CurrentViewType = Albums`（起動時初期画面）、`DataContext` は `MainViewModel.Library`（`LibraryViewModel`）。2行 `Grid` の上部がソート基準 `ComboBox`（`Artist` / `Album`）、昇降順トグルボタン、表示切替ボタン（グリッド / リスト）、下部がアルバム一覧。`IsListView` では縦 `ListBox`、`IsGridView` では `WrapPanel` のカード配置を使用する。
+`CurrentViewType = Albums`（起動時初期画面）、`DataContext` は `MainViewModel.Library`（`LibraryViewModel`）。2行 `Grid` の上部がソート基準 `ComboBox`（`Artist` / `Album`）、昇降順トグルボタン、表示切替ボタン（グリッド / リスト）、下部がアルバム一覧。`IsListView` では縦 `ListBox`、`IsGridView` では `ListBox` + `VirtualizingWrapPanel`（仮想化対応・中央揃え）のカード配置を使用する。
 
 ## 4. デザイントークンの適用
 
@@ -90,7 +90,7 @@
 
 ## 7. パフォーマンス最適化要件
 
-リスト側は `VirtualizingStackPanel.IsVirtualizing=True`、`VirtualizationMode=Recycling`、`ScrollUnit=Pixel`、`ScrollViewer.CanContentScroll=True` を指定。グリッド側はScrollViewer＋ItemsControl＋WrapPanel、収録曲もItemsControlで、UI仮想化を行わない。共通の大規模一覧要件との差を評価する際はこの構成を使用する。非選択表示はBoolToVisでCollapsed。アートのボタン・トレイにDropShadowEffectが存在するが、リスト表示の展開楽曲行内には高負荷エフェクトを使用しない。
+リスト側は `ListBox`（`VirtualizingStackPanel.IsVirtualizing=True`、`VirtualizationMode=Recycling`、`ScrollUnit=Pixel`、`ScrollViewer.CanContentScroll=True`）、グリッド側は `ListBox` + 自前 `VirtualizingWrapPanel`（`VirtualizingPanel.IsVirtualizing=True`、`VirtualizationMode=Recycling`、`ScrollUnit=Pixel`、`ScrollViewer.CanContentScroll=True`、`ItemWidth=170`、`ItemHeight=180`）を指定し、可視領域および上下バッファ行のみコンテナを生成・再利用する（詳細: [02_WPF仮想化・レンダリング軽量化.md](../../詳細設計/速度改善/02_WPF仮想化・レンダリング軽量化.md)）。非選択表示は `BoolToVis` で `Collapsed`。アートのボタン・トレイに `DropShadowEffect` が存在する（#506 にて軽量化予定）が、リスト表示の展開楽曲行内には高負荷エフェクトを使用しない。
 
 共通要件は[共通パフォーマンス設計方針](../../詳細設計/速度改善/00_共通パフォーマンス設計方針.md)に従う。多数の項目の標準指定は `IsVirtualizing=True / VirtualizationMode=Recycling / ScrollUnit=Pixel / CanContentScroll=True`。上記の個別構成と区別して適用範囲を判断する。
 

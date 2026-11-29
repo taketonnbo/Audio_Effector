@@ -140,24 +140,37 @@
     },
     {
       "id": "library-albums-favorites",
-      "name": "アルバム一覧・お気に入り（UI）",
+      "name": "アルバム一覧（UI）",
       "code_patterns": [
-        "AudioEffector/Presentation/**/*Library*",
-        "AudioEffector/Presentation/**/*Favorite*"
+        "AudioEffector/Presentation/**/*Library*"
       ],
       "exclude_patterns": [
         "AudioEffector/Presentation/**/*LibraryStats*"
       ],
       "primary_specs": [
-        "設計/画面設計/アルバム一覧/アルバム一覧UI仕様書.md",
-        "設計/画面設計/お気に入り/お気に入りUI仕様書.md"
+        "設計/画面設計/アルバム一覧/アルバム一覧UI仕様書.md"
       ],
       "related_specs": [
+        "設計/画面設計/お気に入り/お気に入りUI仕様書.md",
         "設計/ユースケース/02_楽曲ライブラリ管理.md",
         "設計/主要オブジェクト/01_楽曲_Track.md",
         "設計/主要オブジェクト/02_アルバム_Album.md",
         "設計/詳細設計/速度改善/00_共通パフォーマンス設計方針.md",
         "設計/詳細設計/速度改善/02_WPF仮想化・レンダリング軽量化.md"
+      ]
+    },
+    {
+      "id": "favorites-ui",
+      "name": "お気に入り（UI）",
+      "code_patterns": [
+        "AudioEffector/Presentation/**/*Favorite*"
+      ],
+      "primary_specs": [
+        "設計/画面設計/お気に入り/お気に入りUI仕様書.md"
+      ],
+      "related_specs": [
+        "設計/画面設計/アルバム一覧/アルバム一覧UI仕様書.md",
+        "設計/ユースケース/02_楽曲ライブラリ管理.md"
       ]
     },
     {
@@ -505,6 +518,21 @@
       ]
     },
     {
+      "id": "marquee-control",
+      "name": "テキストループ表示カスタムコントロール (MarqueeTextBlock)",
+      "code_patterns": [
+        "AudioEffector/Presentation/Controls/*Marquee*"
+      ],
+      "primary_specs": [
+        "設計/機能仕様/テキストループ表示機能.md",
+        "設計/詳細設計/アーキテクチャ/プレゼンテーション層詳細設計書.md"
+      ],
+      "related_specs": [
+        "設計/詳細設計/速度改善/00_共通パフォーマンス設計方針.md",
+        "設計/詳細設計/速度改善/02_WPF仮想化・レンダリング軽量化.md"
+      ]
+    },
+    {
       "id": "marquee-and-controls",
       "name": "カスタムコントロール・汎用プレゼンテーション基盤（MVVM基底・添付プロパティ・ValueConverter）",
       "code_patterns": [
@@ -515,7 +543,6 @@
         "AudioEffector/Presentation/ViewModels/RelayCommand.cs"
       ],
       "primary_specs": [
-        "設計/機能仕様/テキストループ表示機能.md",
         "設計/詳細設計/アーキテクチャ/プレゼンテーション層詳細設計書.md"
       ],
       "related_specs": [
