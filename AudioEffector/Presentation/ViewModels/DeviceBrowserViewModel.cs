@@ -54,10 +54,7 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
     private volatile bool _suppressTransferResultNotification;
     private int _isSelectionSummaryPending;
 
-    private static readonly HashSet<string> SupportedAudioExtensions = new(StringComparer.OrdinalIgnoreCase)
-    {
-        ".mp3", ".flac", ".wav", ".m4a", ".mp4", ".aac", ".ogg", ".wma", ".aiff", ".aif", ".alac", ".opus", ".dsf", ".dff"
-    };
+    private static IReadOnlySet<string> SupportedAudioExtensions => AudioEffector.Domain.ValueObjects.AudioPath.SupportedExtensions;
 
     private static readonly HashSet<char> InvalidFileNameChars = new(Path.GetInvalidFileNameChars());
 

@@ -29,8 +29,6 @@ namespace AudioEffector.Presentation.ViewModels
     public class MainViewModel : ViewModelBase, IDisposable, IShortcutCommandTarget
     {
         private static readonly Logger Logger = LogManager.GetCurrentClassLogger();
-        private static readonly string[] SupportedAudioExtensions = [".mp3", ".wav", ".aiff", ".wma", ".m4a", ".mp4", ".flac", ".aac", ".ogg", ".opus", ".alac", ".dsf", ".dff"];
-        private static readonly string[] LosslessAudioExtensions = [".flac", ".wav", ".aiff", ".alac", ".dsf", ".dff"];
         private readonly IAudioService _audioService;
         private readonly AudioService? _fallbackAudioService;
         private readonly LibraryApplicationService? _libraryService;
@@ -3679,10 +3677,10 @@ namespace AudioEffector.Presentation.ViewModels
                 track.SampleRate = tagFile.Properties.AudioSampleRate;
                 track.BitsPerSample = tagFile.Properties.BitsPerSample;
 
-                string ext = Path.GetExtension(filePath).ToLower(System.Globalization.CultureInfo.InvariantCulture);
-                track.Format = ext.TrimStart('.').ToUpper(System.Globalization.CultureInfo.InvariantCulture);
-                track.IsLossless = LosslessAudioExtensions.Contains(ext);
-                track.IsHiRes = track.SampleRate > 48000 || track.BitsPerSample > 16;
+                var codecDescriptions = Infrastructure.Library.TagLibMetadataExtractor.ExtractAudioCodecDescriptions(tagFile.Properties);
+                track.Format = Domain.Services.AudioQualityClassifier.ResolveFormatName(filePath, codecDescriptions);
+                track.IsLossless = Domain.Services.AudioQualityClassifier.IsLossless(filePath, codecDescriptions, track.Format);
+                track.IsHiRes = Domain.Services.AudioQualityClassifier.IsHiRes(track.SampleRate, track.BitsPerSample, track.Format);
 
                 return track;
             }
