@@ -63,13 +63,14 @@ public class BulkObservableCollection<T> : ObservableCollection<T>
         try
         {
             Items.Clear();
+            if (previousCount > 0)
+            {
+                _hasPendingChanges = true;
+            }
+
             foreach (var item in source)
             {
                 Items.Add(item);
-            }
-
-            if (previousCount > 0 || Items.Count > 0)
-            {
                 _hasPendingChanges = true;
             }
         }
@@ -90,7 +91,6 @@ public class BulkObservableCollection<T> : ObservableCollection<T>
         CheckReentrancy();
 
         var source = ReferenceEquals(items, this) ? new List<T>(this) : items;
-        int addedCount = 0;
 
         _deferDepth++;
         try
@@ -98,11 +98,6 @@ public class BulkObservableCollection<T> : ObservableCollection<T>
             foreach (var item in source)
             {
                 Items.Add(item);
-                addedCount++;
-            }
-
-            if (addedCount > 0)
-            {
                 _hasPendingChanges = true;
             }
         }
