@@ -21,6 +21,8 @@ public class NAudioPlaybackEngine : IAudioEngine
     private EqualizerDsp? _equalizer;
     private VolumeSampleProvider? _volumeProvider;
     private SampleAggregator? _sampleAggregator;
+    private PositionTrackingSampleProvider? _positionTracker;
+    private long _totalDurationTicks;
     private float _currentVolume = 0.5f;
     private bool _disposed;
 
@@ -45,32 +47,21 @@ public class NAudioPlaybackEngine : IAudioEngine
     }
 
     /// <summary>
-    /// 現在の再生時間位置
+    /// 現在の再生時間位置（ロックフリー参照）
     /// </summary>
     public TimeSpan CurrentPosition
     {
         get
         {
-            lock (_lock)
-            {
-                return _audioFileReader?.CurrentTime ?? TimeSpan.Zero;
-            }
+            var tracker = Volatile.Read(ref _positionTracker);
+            return tracker != null ? tracker.CurrentTime : TimeSpan.Zero;
         }
     }
 
     /// <summary>
-    /// 総再生時間
+    /// 総再生時間（ロックフリー参照）
     /// </summary>
-    public TimeSpan TotalDuration
-    {
-        get
-        {
-            lock (_lock)
-            {
-                return _audioFileReader?.TotalTime ?? TimeSpan.Zero;
-            }
-        }
-    }
+    public TimeSpan TotalDuration => TimeSpan.FromTicks(Interlocked.Read(ref _totalDurationTicks));
 
     /// <summary>
     /// 現在の音量設定値
@@ -123,6 +114,12 @@ public class NAudioPlaybackEngine : IAudioEngine
                 _sampleAggregator = new SampleAggregator(_volumeProvider, 1024);
                 _sampleAggregator.FftCalculated += OnSampleAggregatorFftCalculated;
 
+                // 再生位置ロックフリートラッカー
+                long totalTicks = _audioFileReader.TotalTime.Ticks;
+                var positionTracker = new PositionTrackingSampleProvider(_sampleAggregator, totalTicks);
+                Volatile.Write(ref _positionTracker, positionTracker);
+                Interlocked.Exchange(ref _totalDurationTicks, totalTicks);
+
                 // 出力デバイスの初期化
                 _outputDevice = new WaveOutEvent
                 {
@@ -130,7 +127,7 @@ public class NAudioPlaybackEngine : IAudioEngine
                     NumberOfBuffers = 3
                 };
 
-                _outputDevice.Init(_sampleAggregator);
+                _outputDevice.Init(positionTracker);
                 _outputDevice.PlaybackStopped += OnOutputDevicePlaybackStopped;
             }
         }, cancellationToken);
@@ -183,6 +180,7 @@ public class NAudioPlaybackEngine : IAudioEngine
                 if (_audioFileReader != null)
                 {
                     _audioFileReader.Position = 0;
+                    Volatile.Read(ref _positionTracker)?.ResetPosition(0L);
                 }
             }
         }, cancellationToken);
@@ -205,6 +203,7 @@ public class NAudioPlaybackEngine : IAudioEngine
                     var target = position < TimeSpan.Zero ? TimeSpan.Zero : position;
                     target = target > _audioFileReader.TotalTime ? _audioFileReader.TotalTime : target;
                     _audioFileReader.CurrentTime = target;
+                    Volatile.Read(ref _positionTracker)?.ResetPosition(target.Ticks);
                 }
             }
         }, cancellationToken);
@@ -300,6 +299,8 @@ public class NAudioPlaybackEngine : IAudioEngine
         _audioFileReader = null;
         _equalizer = null;
         _volumeProvider = null;
+        Volatile.Write(ref _positionTracker, null);
+        Interlocked.Exchange(ref _totalDurationTicks, 0L);
     }
 
     /// <summary>

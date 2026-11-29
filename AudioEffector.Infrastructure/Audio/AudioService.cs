@@ -52,6 +52,9 @@ public class AudioService : IAudioService
     private int _bufferSizeMs = 100;
     private WdlResamplingSampleProvider? _resampler;
     private VolumeSampleProvider? _masterVolumeProvider;
+    private SampleAggregator? _sampleAggregator;
+    private PositionTrackingSampleProvider? _positionTracker;
+    private long _totalTimeTicks;
 
     /// <summary>
     /// ユーザーが手動で追加した予約キュー
@@ -215,9 +218,13 @@ public class AudioService : IAudioService
     public event Action<Track>? TrackPlaybackEnded;
 
     /// <summary>
-    /// FFT計算結果が利用可能になった際に発生するイベント
+    /// FFT計算結果が利用可能になった際に発生するイベント（旧互換：現在はオーディオスレッド分離のため <see cref="TryGetLatestFftMagnitudes"/> によるプル取得を使用）
     /// </summary>
-    public event EventHandler<FftEventArgs>? FftCalculated;
+    public event EventHandler<FftEventArgs>? FftCalculated
+    {
+        add { }
+        remove { }
+    }
 
     /// <summary>
     /// プレイリスト（再生キュー）の順序や内容が変更された際に発生するイベント
@@ -832,11 +839,12 @@ public class AudioService : IAudioService
                     }
 
                     // Setup EQ
-                    _equalizer = new EqualizerDsp(sourceProvider, Frequencies);
+                    var equalizer = new EqualizerDsp(sourceProvider, Frequencies);
+                    Volatile.Write(ref _equalizer, equalizer);
 
-                    // Setup SampleAggregator for FFT
-                    var aggregator = new SampleAggregator(_equalizer);
-                    aggregator.ComplexFftCalculated += (s, e) => FftCalculated?.Invoke(this, e);
+                    // Setup SampleAggregator for lock-free pull FFT (no audio-thread FFT or event allocation)
+                    var aggregator = new SampleAggregator(equalizer);
+                    Volatile.Write(ref _sampleAggregator, aggregator);
 
                     // Setup Master Volume Provider
                     _masterVolumeProvider = new VolumeSampleProvider(aggregator)
@@ -844,7 +852,12 @@ public class AudioService : IAudioService
                         Volume = _volume
                     };
 
-                    var endDetector = new EndOfStreamProvider(_masterVolumeProvider);
+                    long trackTotalTicks = _audioFile.TotalTime.Ticks;
+                    var positionTracker = new PositionTrackingSampleProvider(_masterVolumeProvider, trackTotalTicks);
+                    Volatile.Write(ref _positionTracker, positionTracker);
+                    Interlocked.Exchange(ref _totalTimeTicks, trackTotalTicks);
+
+                    var endDetector = new EndOfStreamProvider(positionTracker);
                     endDetector.EndOfStream += () =>
                     {
                         _uiDispatcher.BeginInvoke(() => OnTrackEndedCore(thisPlaybackId));
@@ -1007,11 +1020,12 @@ public class AudioService : IAudioService
 
                 var preparedEqualizer = new EqualizerDsp(sourceProvider, Frequencies);
                 var aggregator = new SampleAggregator(preparedEqualizer);
-                aggregator.ComplexFftCalculated += (s, e) => FftCalculated?.Invoke(this, e);
 
                 var preparedVolumeProvider = new VolumeSampleProvider(aggregator);
+                long preparedTotalTicks = preparedAudioFile.TotalTime.Ticks;
+                var preparedPositionTracker = new PositionTrackingSampleProvider(preparedVolumeProvider, preparedTotalTicks);
 
-                var endDetector = new EndOfStreamProvider(preparedVolumeProvider);
+                var endDetector = new EndOfStreamProvider(preparedPositionTracker);
                 endDetector.EndOfStream += () =>
                 {
                     _uiDispatcher.BeginInvoke(() => OnTrackEndedCore(thisPlaybackId));
@@ -1045,7 +1059,10 @@ public class AudioService : IAudioService
                     _audioFile = preparedAudioFile;
                     preparedAudioFile = null;
                     _resampler = preparedResampler;
-                    _equalizer = preparedEqualizer;
+                    Volatile.Write(ref _equalizer, preparedEqualizer);
+                    Volatile.Write(ref _sampleAggregator, aggregator);
+                    Volatile.Write(ref _positionTracker, preparedPositionTracker);
+                    Interlocked.Exchange(ref _totalTimeTicks, preparedTotalTicks);
                     _masterVolumeProvider = preparedVolumeProvider;
                     _outputDevice = preparedOutputDevice;
                     preparedOutputDevice = null;
@@ -1276,7 +1293,10 @@ public class AudioService : IAudioService
 
         _resampler = null;
         _masterVolumeProvider = null;
-        _equalizer = null;
+        Volatile.Write(ref _equalizer, null);
+        Volatile.Write(ref _sampleAggregator, null);
+        Volatile.Write(ref _positionTracker, null);
+        Interlocked.Exchange(ref _totalTimeTicks, 0L);
     }
 
     /// <summary>
@@ -1578,9 +1598,10 @@ public class AudioService : IAudioService
         Track? trackToPlay = null;
         lock (_lock)
         {
-            if (_audioFile != null && _audioFile.CurrentTime.TotalSeconds > 3.0)
+            if (_audioFile != null && CurrentTime.TotalSeconds > 3.0)
             {
                 _audioFile.CurrentTime = TimeSpan.Zero;
+                Volatile.Read(ref _positionTracker)?.ResetPosition(0L);
             }
             else
             {
@@ -1623,9 +1644,10 @@ public class AudioService : IAudioService
         List<Track>? changedPlaylist = null;
         lock (_lock)
         {
-            if (_audioFile != null && _audioFile.CurrentTime.TotalSeconds > 3.0)
+            if (_audioFile != null && CurrentTime.TotalSeconds > 3.0)
             {
                 _audioFile.CurrentTime = TimeSpan.Zero;
+                Volatile.Read(ref _positionTracker)?.ResetPosition(0L);
                 soughtToStart = true;
             }
             else if (IsRepeatEnabled && _originalAlbumTracks.Count > 0 &&
@@ -1713,6 +1735,7 @@ public class AudioService : IAudioService
             {
                 var targetTime = TimeSpan.FromSeconds(_audioFile.TotalTime.TotalSeconds * Math.Clamp(percentage, 0.0, 1.0));
                 _audioFile.CurrentTime = targetTime;
+                Volatile.Read(ref _positionTracker)?.ResetPosition(targetTime.Ticks);
             }
         }
     }
@@ -1724,36 +1747,25 @@ public class AudioService : IAudioService
     /// <param name="gain">ゲイン値（dB）</param>
     public void SetGain(int bandIndex, float gain)
     {
-        _equalizer?.UpdateGain(bandIndex, gain);
+        Volatile.Read(ref _equalizer)?.UpdateGain(bandIndex, gain);
     }
 
     /// <summary>
-    /// 現在の再生時間位置
+    /// 現在の再生時間位置（ロックフリー参照）
     /// </summary>
     public TimeSpan CurrentTime
     {
         get
         {
-            lock (_lock)
-            {
-                return _audioFile?.CurrentTime ?? TimeSpan.Zero;
-            }
+            var tracker = Volatile.Read(ref _positionTracker);
+            return tracker != null ? tracker.CurrentTime : TimeSpan.Zero;
         }
     }
 
     /// <summary>
-    /// 現在ロード中の楽曲の総再生時間
+    /// 現在ロード中の楽曲の総再生時間（ロックフリー参照）
     /// </summary>
-    public TimeSpan TotalTime
-    {
-        get
-        {
-            lock (_lock)
-            {
-                return _audioFile?.TotalTime ?? TimeSpan.Zero;
-            }
-        }
-    }
+    public TimeSpan TotalTime => TimeSpan.FromTicks(Interlocked.Read(ref _totalTimeTicks));
 
     /// <summary>
     /// シーク操作のために再生を一時停止します
@@ -1820,6 +1832,30 @@ public class AudioService : IAudioService
             _sampleRate = sampleRate;
             _bufferSizeMs = bufferSizeMs;
         }
+    }
+
+    /// <summary>
+    /// 最新の再生波形スナップショットからオンデマンドでFFT振幅を計算し、呼び出し側バッファへ書き込みます
+    /// </summary>
+    /// <param name="destination">FFT振幅値の書き込み先バッファ</param>
+    /// <param name="sampleRate">算出対象のサンプリングレート（Hz）</param>
+    /// <returns>算出に成功した場合は <see langword="true"/></returns>
+    public bool TryGetLatestFftMagnitudes(double[] destination, out int sampleRate)
+    {
+        if (destination is null)
+        {
+            sampleRate = 0;
+            return false;
+        }
+
+        var aggregator = Volatile.Read(ref _sampleAggregator);
+        if (aggregator is null)
+        {
+            sampleRate = 0;
+            return false;
+        }
+
+        return aggregator.TryCalculateFftMagnitudes(destination, out sampleRate);
     }
 
     /// <summary>
