@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
 using AudioEffector.Domain.ValueObjects;
 
 namespace AudioEffector.Domain.Services;
@@ -18,7 +17,7 @@ public static class AudioQualityClassifier
     /// <returns>正規化されたフォーマット名（例: "FLAC", "AIFF", "ALAC", "WMA Lossless", "DSF"）</returns>
     public static string ResolveFormatName(string? pathOrExtension, IEnumerable<string?>? codecDescriptions = null)
     {
-        string ext = ExtractNormalizedExtension(pathOrExtension);
+        string ext = AudioPath.NormalizeExtension(pathOrExtension);
 
         if (codecDescriptions != null)
         {
@@ -110,8 +109,8 @@ public static class AudioQualityClassifier
     }
 
     /// <summary>
-    /// サンプリング周波数・量子化ビット数・フォーマット名に基づいてハイレゾ音源（Hi-Res）かどうかを統一判定します。
-    /// PCM 系は 48kHz 超（例: 88.2kHz/96kHz/192kHz）または 16bit 超（例: 20bit/24bit/32bit）、DSD 形式は常に true を返します。
+    /// サンプリング周波数・量子化ビット数・フォーマット名に基づいてハイレゾ音源（Hi-Res）かどうかを統一判定します
+    /// PCM 系は 48kHz 超（例: 88.2kHz/96kHz/192kHz）または 16bit 超（例: 20bit/24bit/32bit）、DSD 形式は常に true を返します
     /// </summary>
     /// <param name="sampleRate">サンプリング周波数（Hz）</param>
     /// <param name="bitsPerSample">量子化ビット数（bit）</param>
@@ -167,21 +166,5 @@ public static class AudioQualityClassifier
         }
 
         return description.Contains("PCM", StringComparison.OrdinalIgnoreCase);
-    }
-
-    private static string ExtractNormalizedExtension(string? pathOrExtension)
-    {
-        if (string.IsNullOrWhiteSpace(pathOrExtension))
-        {
-            return string.Empty;
-        }
-
-        string trimmed = pathOrExtension.Trim();
-        if (trimmed.StartsWith('.') && trimmed.IndexOfAny(['\\', '/', ':']) < 0)
-        {
-            return trimmed.ToLowerInvariant();
-        }
-
-        return Path.GetExtension(trimmed).ToLowerInvariant();
     }
 }
