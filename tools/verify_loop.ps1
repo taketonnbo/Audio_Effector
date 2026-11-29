@@ -7,7 +7,7 @@
     以下の 7 ゲートを順次実行し、全ゲート合格時に終了コード 0、いずれか失敗時に終了コード 1 を返します。
       1. 隔離ビルド検証 (build_rules.md 準拠、警告 0 必須、終了時 .agent_build 自動削除)
       2. 単体テスト検証 (ソリューション単位 dotnet test、フィルタおよびタイムアウト保護対応)
-      3. 仕様書同期検証 (check_spec_sync.py --strict、最終ゲート必須、途中反復時のみ -SkipSpecSync 許可)
+      3. 仕様書同期検証 (check_spec_sync.py --strict、設計/.agents 変更時および -Full 時は --validate で Markdown リンク切れも検証、途中反復時のみ -SkipSpecSync 許可)
       4. XAML バインディング・インデクサ等価性検証 (XAML 変更時または -Full 指定時に check_equivalence.py を実行)
       5. Python ツール単体テスト検証 (tools/ 変更時または -Full 指定時に tools/tests の unittest を実行)
       6. サードパーティライセンス記載同期検証 (対象ファイル変更時または -Full 指定時に check_license_sync.py --strict を実行)
@@ -1474,26 +1474,108 @@ try {
             else {
                 $primaryMissing = @($specJson.primary_missing)
                 $relatedMissing = @($specJson.related_missing)
+                $specChangedFiles = @($specJson.changed_files)
+                $hasDocChanges = (@($specChangedFiles | Where-Object { $_ -match '^(設計|\.agents)/' }).Count -gt 0)
+                $shouldValidateDocs = ([bool]$Full) -or $hasDocChanges
 
-                if ($specExec.ExitCode -ne 0 -or $primaryMissing.Count -gt 0) {
+                $valDurationSec = 0.0
+                $valFailed = $false
+                $valFailureMsg = ""
+                $missingSpecs = @()
+                $brokenLinks = @()
+
+                if ($shouldValidateDocs) {
+                    $valArgs = @("-B", $specScript, "--validate", "--json")
+                    $valExec = Invoke-ExternalCommand -FilePath "python" -ArgumentList $valArgs -WorkingDirectory $repoRoot -TimeoutSeconds 60
+                    $valDurationSec = $valExec.DurationSeconds
+
+                    if ($valExec.StartFailed) {
+                        $valFailed = $true
+                        $valFailureMsg = "コマンド '$($valExec.FilePath)' の起動に失敗しました: $($valExec.StartError)"
+                    }
+                    elseif ($valExec.TimedOut) {
+                        $valFailed = $true
+                        $valFailureMsg = "仕様書・Markdown リンク切れ検証 (--validate) がタイムアウトしました。"
+                    }
+                    else {
+                        $valJson = $null
+                        try {
+                            if (-not [string]::IsNullOrWhiteSpace($valExec.StdOut)) {
+                                $valJson = $valExec.StdOut | ConvertFrom-Json
+                            }
+                        }
+                        catch {
+                            $valJson = $null
+                        }
+
+                        if ($null -eq $valJson) {
+                            $valFailed = $true
+                            $valFailureMsg = "check_spec_sync.py --validate の出力解析に失敗しました (ExitCode=$($valExec.ExitCode))。"
+                        }
+                        else {
+                            $missingSpecs = @($valJson.missing_specs)
+                            $brokenLinks = @($valJson.broken_links)
+                            if ($valExec.ExitCode -ne 0 -or (-not [bool]$valJson.valid) -or $missingSpecs.Count -gt 0 -or $brokenLinks.Count -gt 0) {
+                                $valFailed = $true
+                                $valFailureMsg = "仕様書パス不整合: $($missingSpecs.Count)件, Markdown リンク切れ: $($brokenLinks.Count)件"
+                            }
+                        }
+                    }
+                }
+
+                $gateDuration = [Math]::Round($specExec.DurationSeconds + $valDurationSec, 2)
+                $syncFailed = ($specExec.ExitCode -ne 0 -or $primaryMissing.Count -gt 0)
+
+                if ($syncFailed -or $valFailed) {
                     $overallPassed = $false
-                    $msg = "未更新の主要仕様書 (Primary) が $($primaryMissing.Count) 件あります。"
-                    Write-Host "  [FAIL] $msg" -ForegroundColor Red
+                    $summaryParts = @()
                     $detailLines = @()
-                    foreach ($item in $primaryMissing) {
-                        $triggers = ($item.triggered_by -join ", ")
-                        $line = "Primary 未更新: $($item.spec) (トリガー: $triggers)"
-                        $detailLines += $line
+
+                    if ($syncFailed) {
+                        $summaryParts += "未更新の主要仕様書 (Primary): $($primaryMissing.Count)件"
+                        foreach ($item in $primaryMissing) {
+                            $triggers = ($item.triggered_by -join ", ")
+                            $line = "Primary 未更新: $($item.spec) (トリガー: $triggers)"
+                            $detailLines += $line
+                        }
+                    }
+
+                    if ($valFailed) {
+                        if ($missingSpecs.Count -gt 0 -or $brokenLinks.Count -gt 0) {
+                            if ($missingSpecs.Count -gt 0) {
+                                $summaryParts += "spec_map パス不整合: $($missingSpecs.Count)件"
+                                foreach ($ms in $missingSpecs) {
+                                    $detailLines += "spec_map 存在しない仕様書: $ms"
+                                }
+                            }
+                            if ($brokenLinks.Count -gt 0) {
+                                $summaryParts += "Markdown 相対リンク切れ: $($brokenLinks.Count)件"
+                                foreach ($bl in ($brokenLinks | Select-Object -First 20)) {
+                                    $detailLines += "リンク切れ: $($bl.source_file):$($bl.line) -> $($bl.target)"
+                                }
+                            }
+                        }
+                        else {
+                            $summaryParts += $valFailureMsg
+                            $detailLines += $valFailureMsg
+                        }
+                    }
+
+                    $msg = ($summaryParts -join " / ") + "。"
+                    Write-Host "  [FAIL] $msg" -ForegroundColor Red
+                    foreach ($line in $detailLines) {
                         Write-Host "    - $line" -ForegroundColor Red
                     }
-                    $gateResults.Add((New-GateResult -Name "spec_sync" -Status "FAILED" -DurationSeconds $specExec.DurationSeconds -ErrorCount $primaryMissing.Count -WarningCount $relatedMissing.Count -Summary $msg -Details $detailLines))
+                    $totalErrCount = [Math]::Max($primaryMissing.Count + $missingSpecs.Count + $brokenLinks.Count, 1)
+                    $gateResults.Add((New-GateResult -Name "spec_sync" -Status "FAILED" -DurationSeconds $gateDuration -ErrorCount $totalErrCount -WarningCount $relatedMissing.Count -Summary $msg -Details $detailLines))
                 }
                 else {
                     $codeCount = @($specJson.code_files).Count
                     $updatedCount = @($specJson.updated_specs).Count
-                    $msg = "仕様書同期 OK (変更コード: ${codeCount}件, 更新済み仕様書: ${updatedCount}件, 未更新 Primary: 0件, 参考 Related 未更新: $($relatedMissing.Count)件)。"
+                    $linkNote = if ($shouldValidateDocs) { "リンク切れ: 0件" } else { "リンク検証: スキップ (設計/.agents 変更なし)" }
+                    $msg = "仕様書同期 OK (変更コード: ${codeCount}件, 更新済み仕様書: ${updatedCount}件, 未更新 Primary: 0件, 参考 Related 未更新: $($relatedMissing.Count)件, ${linkNote})。"
                     Write-Host "  [PASS] $msg" -ForegroundColor Green
-                    $gateResults.Add((New-GateResult -Name "spec_sync" -Status "PASSED" -DurationSeconds $specExec.DurationSeconds -WarningCount 0 -ErrorCount 0 -Summary $msg))
+                    $gateResults.Add((New-GateResult -Name "spec_sync" -Status "PASSED" -DurationSeconds $gateDuration -WarningCount 0 -ErrorCount 0 -Summary $msg))
                 }
             }
         }
