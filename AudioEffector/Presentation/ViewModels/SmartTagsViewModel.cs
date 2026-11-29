@@ -63,6 +63,7 @@ public sealed class SmartTagsViewModel : ViewModelBase, IDisposable
     private TagMatchMode _matchMode = TagMatchMode.And;
     private int _matchedTrackCount;
     private int _targetAlbumTrackCount;
+    private bool _suppressTagsChangedRefresh;
     private bool _disposed;
 
     /// <summary>
@@ -545,13 +546,21 @@ public sealed class SmartTagsViewModel : ViewModelBase, IDisposable
             return;
         }
 
-        if (_editScope == TagEditScope.Album && targetPaths.Count > 1)
+        try
         {
-            _tagsService.AddTagToTracks(targetPaths, normalized);
+            _suppressTagsChangedRefresh = true;
+            if (_editScope == TagEditScope.Album && targetPaths.Count > 1)
+            {
+                _tagsService.AddTagToTracks(targetPaths, normalized);
+            }
+            else
+            {
+                _tagsService.AddTagToTrack(targetPaths[0], normalized);
+            }
         }
-        else
+        finally
         {
-            _tagsService.AddTagToTrack(targetPaths[0], normalized);
+            _suppressTagsChangedRefresh = false;
         }
 
         TagInputText = string.Empty;
@@ -589,13 +598,21 @@ public sealed class SmartTagsViewModel : ViewModelBase, IDisposable
             return;
         }
 
-        if (_editScope == TagEditScope.Album && targetPaths.Count > 1)
+        try
         {
-            _tagsService.RemoveTagFromTracks(targetPaths, tag);
+            _suppressTagsChangedRefresh = true;
+            if (_editScope == TagEditScope.Album && targetPaths.Count > 1)
+            {
+                _tagsService.RemoveTagFromTracks(targetPaths, tag);
+            }
+            else
+            {
+                _tagsService.RemoveTagFromTrack(targetPaths[0], tag);
+            }
         }
-        else
+        finally
         {
-            _tagsService.RemoveTagFromTrack(targetPaths[0], tag);
+            _suppressTagsChangedRefresh = false;
         }
 
         RefreshCore();
@@ -711,8 +728,35 @@ public sealed class SmartTagsViewModel : ViewModelBase, IDisposable
         }
     }
 
+    /// <summary>
+    /// 現在再生中トラックを同期します（親 ViewModel 側からの再生中曲変更通知用）
+    /// </summary>
+    /// <param name="track">現在再生中のトラック</param>
+    public void SyncCurrentPlayingTrack(Track? track)
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _uiDispatcher.Invoke(() =>
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            ApplyCurrentPlayingTrack(track);
+        });
+    }
+
     private void OnTagsChanged()
     {
+        if (_suppressTagsChangedRefresh)
+        {
+            return;
+        }
+
         ScheduleDeferredRefresh();
     }
 
@@ -775,29 +819,34 @@ public sealed class SmartTagsViewModel : ViewModelBase, IDisposable
                 return;
             }
 
-            CurrentPlayingTrack = track;
-
-            if (!_isPinnedToSelectedTrack || _targetTrack == null)
-            {
-                _isPinnedToSelectedTrack = false;
-                TargetTrack = track;
-            }
-            else if (IsSameTrack(_targetTrack, track))
-            {
-                _isPinnedToSelectedTrack = false;
-                NotifyTargetModeProperties();
-            }
-
-            if (_isActiveView)
-            {
-                _isDirty = false;
-                RefreshCore();
-            }
-            else
-            {
-                _isDirty = true;
-            }
+            ApplyCurrentPlayingTrack(track);
         });
+    }
+
+    private void ApplyCurrentPlayingTrack(Track? track)
+    {
+        CurrentPlayingTrack = track;
+
+        if (!_isPinnedToSelectedTrack || _targetTrack == null)
+        {
+            _isPinnedToSelectedTrack = false;
+            TargetTrack = track;
+        }
+        else if (IsSameTrack(_targetTrack, track))
+        {
+            _isPinnedToSelectedTrack = false;
+            NotifyTargetModeProperties();
+        }
+
+        if (_isActiveView)
+        {
+            _isDirty = false;
+            RefreshCore();
+        }
+        else
+        {
+            _isDirty = true;
+        }
     }
 
     private void RefreshCore()
