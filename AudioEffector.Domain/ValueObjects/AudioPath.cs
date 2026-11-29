@@ -121,7 +121,12 @@ public readonly record struct AudioPath : IEquatable<AudioPath>
     /// <returns>内部パス文字列</returns>
     public static implicit operator string(AudioPath path) => path.Value ?? string.Empty;
 
-    private static string NormalizeExtension(string? pathOrExtension)
+    /// <summary>
+    /// ファイルパスまたは拡張子文字列から小文字正規化された拡張子を抽出します
+    /// </summary>
+    /// <param name="pathOrExtension">ファイルパスまたは拡張子</param>
+    /// <returns>小文字正規化された拡張子（取得できない場合は空文字）</returns>
+    internal static string NormalizeExtension(string? pathOrExtension)
     {
         if (string.IsNullOrWhiteSpace(pathOrExtension))
         {
@@ -129,11 +134,11 @@ public readonly record struct AudioPath : IEquatable<AudioPath>
         }
 
         string trimmed = pathOrExtension.Trim();
-        if (trimmed.StartsWith('.') && trimmed.IndexOfAny(['\\', '/', ':']) < 0)
+        if (trimmed.StartsWith('.') && trimmed.IndexOfAny(['\\', '/', ':']) < 0 && trimmed.LastIndexOf('.') == 0)
         {
-            return trimmed;
+            return trimmed.ToLowerInvariant();
         }
 
-        return Path.GetExtension(trimmed);
+        return Path.GetExtension(trimmed).ToLowerInvariant();
     }
 }
