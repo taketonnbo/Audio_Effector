@@ -217,11 +217,11 @@
         </ControlTemplate>
     </UserControl.Resources>
 
-    <!-- 外側コンテナ（通常モード: PanelBackgroundBrush / コンパクトモード: WindowBackgroundBrush） -->
+    <!-- 外側コンテナ（通常モード: 親ペイン共通背景を透過 / コンパクトモード: WindowBackgroundBrush） -->
     <Border x:Name="OuterContainerBorder">
         <Border.Style>
             <Style TargetType="Border">
-                <Setter Property="Background" Value="{DynamicResource PanelBackgroundBrush}"/>
+                <Setter Property="Background" Value="Transparent"/>
                 <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}"/>
                 <Setter Property="BorderThickness" Value="0,1,0,0"/>
                 <Style.Triggers>
@@ -243,7 +243,7 @@
             <Border x:Name="LyricsHeaderBorder"
                     Grid.Row="0"
                     Height="36"
-                    Background="{DynamicResource PanelBackgroundBrush}"
+                    Background="Transparent"
                     BorderBrush="{DynamicResource BorderBrush}"
                     BorderThickness="0,0,0,1"
                     Padding="16,0,12,0">
@@ -345,7 +345,7 @@
             </Border>
 
             <!-- Row 1: 歌詞コンテンツ領域 -->
-            <Grid Grid.Row="1" Background="{DynamicResource WindowBackgroundBrush}">
+            <Grid Grid.Row="1" Background="Transparent">
                 <!-- 1. 仮想化歌詞リスト（親 ScrollViewer 内包禁止・UI 仮想化 4 属性必須） -->
                 <ListBox x:Name="LyricsListBox"
                          ItemsSource="{Binding Lines}"

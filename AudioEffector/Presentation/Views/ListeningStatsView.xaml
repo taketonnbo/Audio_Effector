@@ -106,7 +106,7 @@
         </Style>
     </UserControl.Resources>
 
-    <Border Background="{DynamicResource PanelBackgroundBrush}">
+    <Border Background="Transparent">
         <ScrollViewer VerticalScrollBarVisibility="Auto"
                       HorizontalScrollBarVisibility="Disabled"
                       Padding="16,12">

@@ -225,8 +225,8 @@
         </ControlTemplate>
     </UserControl.Resources>
 
-    <!-- 外側コンテナ -->
-    <Border Background="{DynamicResource PanelBackgroundBrush}"
+    <!-- 外側コンテナ（親ペイン共通背景を透過） -->
+    <Border Background="Transparent"
             BorderBrush="{DynamicResource BorderBrush}"
             BorderThickness="0,1,0,0">
         <Grid>
@@ -240,7 +240,7 @@
             <!-- Row 0: パネルヘッダー -->
             <Border Grid.Row="0"
                     Height="36"
-                    Background="{DynamicResource PanelBackgroundBrush}"
+                    Background="Transparent"
                     BorderBrush="{DynamicResource BorderBrush}"
                     BorderThickness="0,0,0,1"
                     Padding="16,0,12,0">
@@ -299,7 +299,7 @@
             <!-- Row 1: 状態別ツールバー -->
             <Grid Grid.Row="1">
                 <!-- 1-A: モデルステータス＆言語選択バー（入力待機状態のみ表示） -->
-                <Border Background="{DynamicResource PanelBackgroundBrush}"
+                <Border Background="Transparent"
                         BorderBrush="{DynamicResource BorderBrush}"
                         BorderThickness="0,0,0,1"
                         Padding="16,8"
@@ -361,7 +361,7 @@
                 </Border>
 
                 <!-- 1-B: 全体オフセット調整ツールバー（結果プレビュー状態のみ表示） -->
-                <Border Background="{DynamicResource PanelBackgroundBrush}"
+                <Border Background="Transparent"
                         BorderBrush="{DynamicResource BorderBrush}"
                         BorderThickness="0,0,0,1"
                         Padding="16,8"
@@ -404,7 +404,7 @@
             </Grid>
 
             <!-- Row 2: 6排他状態メインコンテンツ領域 -->
-            <Grid Grid.Row="2" Background="{DynamicResource WindowBackgroundBrush}">
+            <Grid Grid.Row="2" Background="Transparent">
 
                 <!-- 状態 1: モデル未配置ガイド -->
                 <Grid Visibility="{Binding IsModelMissingState, Converter={StaticResource BoolToVis}}"
@@ -858,7 +858,7 @@
                          Visibility="{Binding IsPreviewState, Converter={StaticResource BoolToVis}}"
                          ItemsSource="{Binding PreviewLines}"
                          AlternationCount="2"
-                         Background="{DynamicResource WindowBackgroundBrush}"
+                         Background="Transparent"
                          BorderThickness="0"
                          Padding="0"
                          Template="{StaticResource LrcPreviewListBoxTemplate}"
@@ -1085,7 +1085,7 @@
                 </Border>
 
                 <!-- フッターアクションバー -->
-                <Border Background="{DynamicResource PanelBackgroundBrush}"
+                <Border Background="Transparent"
                         BorderBrush="{DynamicResource BorderBrush}"
                         BorderThickness="0,1,0,0"
                         Padding="16,8">
