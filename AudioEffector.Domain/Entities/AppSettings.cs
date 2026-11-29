@@ -79,6 +79,33 @@ public class AppSettings
     /// </summary>
     public int AudioBufferSizeMs { get; set; } = 100;
 
+    private AudioOutputMode _audioOutputMode = AudioOutputMode.WasapiShared;
+
+    /// <summary>
+    /// オーディオ出力モード（既定: WASAPI 共有モード）
+    /// </summary>
+    public AudioOutputMode AudioOutputMode
+    {
+        get => Enum.IsDefined(_audioOutputMode) ? _audioOutputMode : AudioOutputMode.WasapiShared;
+        set => _audioOutputMode = Enum.IsDefined(value) ? value : AudioOutputMode.WasapiShared;
+    }
+
+    /// <summary>
+    /// 楽曲本来のサンプリングレートへ自動追従し不要なリサンプリングをバイパスするかどうか
+    /// </summary>
+    public bool FollowSourceSampleRate { get; set; }
+
+    private DsdOutputMode _dsdOutputMode = DsdOutputMode.PcmConversion;
+
+    /// <summary>
+    /// DSD 音源の出力方式（既定: リアルタイム PCM 変換）
+    /// </summary>
+    public DsdOutputMode DsdOutputMode
+    {
+        get => Enum.IsDefined(_dsdOutputMode) ? _dsdOutputMode : DsdOutputMode.PcmConversion;
+        set => _dsdOutputMode = Enum.IsDefined(value) ? value : DsdOutputMode.PcmConversion;
+    }
+
     /// <summary>
     /// 前回終了時に適用されていたエフェクトプリセットの名前
     /// </summary>
@@ -375,4 +402,31 @@ public class ShortcutKeyConfig
 
     /// <summary>修飾キーフラグ</summary>
     public ShortcutModifiers Modifiers { get; set; } = ShortcutModifiers.None;
+}
+
+/// <summary>
+/// オーディオ出力バックエンドの動作モード
+/// </summary>
+public enum AudioOutputMode
+{
+    /// <summary>WASAPI 共有モード（標準・推奨。他アプリと共存可能）</summary>
+    WasapiShared = 0,
+
+    /// <summary>WASAPI 排他モード（ビットパーフェクト出力対応。再生中は他アプリの音声を停止）</summary>
+    WasapiExclusive = 1,
+
+    /// <summary>WaveOut 互換モード（レガシーデバイス向け）</summary>
+    WaveOut = 2
+}
+
+/// <summary>
+/// DSD 音源（.dsf / .dff）の出力方式
+/// </summary>
+public enum DsdOutputMode
+{
+    /// <summary>リアルタイム PCM 変換出力（標準。10バンド EQ・スペクトラム・音量調整が利用可能）</summary>
+    PcmConversion = 0,
+
+    /// <summary>DoP (DSD over PCM v1.1) ネイティブ出力（WASAPI 排他モード時のみ有効。EQ・ソフト音量を自動バイパス）</summary>
+    DoP = 1
 }
