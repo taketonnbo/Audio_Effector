@@ -132,7 +132,10 @@ function Invoke-ExternalCommand {
         [Parameter(Mandatory = $true)][string]$FilePath,
         [Parameter(Mandatory = $true)][string[]]$ArgumentList,
         [Parameter(Mandatory = $true)][string]$WorkingDirectory,
-        [int]$TimeoutSeconds = 180
+        [int]$TimeoutSeconds = 180,
+        [switch]$StreamProgress,
+        [int]$HeartbeatIntervalSeconds = 0,
+        [string]$ProgressPrefix = "  [PROGRESS]"
     )
 
     $escapedArgs = foreach ($arg in $ArgumentList) {
@@ -187,6 +190,11 @@ function Invoke-ExternalCommand {
             $stderrDone = $false
 
             $timeoutMs = [Math]::Max(1L, [long]([Math]::Min([double]$TimeoutSeconds * 1000.0, [double][int]::MaxValue)))
+            $heartbeatMs = if ($HeartbeatIntervalSeconds -gt 0) { [long]([Math]::Min([double]$HeartbeatIntervalSeconds * 1000.0, [double][int]::MaxValue)) } else { 0L }
+            $trackProgress = ([bool]$StreamProgress) -or ($heartbeatMs -gt 0L)
+            $stdoutLineBuf = if ($trackProgress) { New-Object System.Text.StringBuilder } else { $null }
+            $stderrLineBuf = if ($trackProgress) { New-Object System.Text.StringBuilder } else { $null }
+            $lastProgressMs = 0L
 
             # タイムアウト強制終了直前までの標準出力・標準エラーを取りこぼさないよう、
             # 実行中も非同期チャンク読み取りで逐次バッファへ回収する
@@ -200,6 +208,25 @@ function Invoke-ExternalCommand {
                         $readCount = $stdoutTask.Result
                         if ($readCount -gt 0) {
                             [void]$stdoutBuilder.Append($stdoutBuf, 0, $readCount)
+                            if ($trackProgress) {
+                                [void]$stdoutLineBuf.Append($stdoutBuf, 0, $readCount)
+                                $bufText = $stdoutLineBuf.ToString()
+                                $nlIndex = $bufText.IndexOf("`n")
+                                if ($nlIndex -ge 0) {
+                                    $consumed = 0
+                                    while ($nlIndex -ge 0) {
+                                        $lineText = $bufText.Substring($consumed, $nlIndex - $consumed).TrimEnd("`r")
+                                        if ($StreamProgress -and -not [string]::IsNullOrWhiteSpace($lineText)) {
+                                            $outLine = if ([string]::IsNullOrWhiteSpace($ProgressPrefix)) { $lineText } else { "{0} {1}" -f $ProgressPrefix, $lineText }
+                                            Write-Host $outLine -ForegroundColor DarkGray
+                                            $lastProgressMs = $sw.ElapsedMilliseconds
+                                        }
+                                        $consumed = $nlIndex + 1
+                                        $nlIndex = $bufText.IndexOf("`n", $consumed)
+                                    }
+                                    [void]$stdoutLineBuf.Remove(0, $consumed)
+                                }
+                            }
                             $stdoutTask = $proc.StandardOutput.ReadAsync($stdoutBuf, 0, $stdoutBuf.Length)
                         }
                         else {
@@ -218,6 +245,25 @@ function Invoke-ExternalCommand {
                         $readCount = $stderrTask.Result
                         if ($readCount -gt 0) {
                             [void]$stderrBuilder.Append($stderrBuf, 0, $readCount)
+                            if ($trackProgress) {
+                                [void]$stderrLineBuf.Append($stderrBuf, 0, $readCount)
+                                $bufText = $stderrLineBuf.ToString()
+                                $nlIndex = $bufText.IndexOf("`n")
+                                if ($nlIndex -ge 0) {
+                                    $consumed = 0
+                                    while ($nlIndex -ge 0) {
+                                        $lineText = $bufText.Substring($consumed, $nlIndex - $consumed).TrimEnd("`r")
+                                        if ($StreamProgress -and -not [string]::IsNullOrWhiteSpace($lineText)) {
+                                            $outLine = if ([string]::IsNullOrWhiteSpace($ProgressPrefix)) { $lineText } else { "{0} {1}" -f $ProgressPrefix, $lineText }
+                                            Write-Host $outLine -ForegroundColor DarkGray
+                                            $lastProgressMs = $sw.ElapsedMilliseconds
+                                        }
+                                        $consumed = $nlIndex + 1
+                                        $nlIndex = $bufText.IndexOf("`n", $consumed)
+                                    }
+                                    [void]$stderrLineBuf.Remove(0, $consumed)
+                                }
+                            }
                             $stderrTask = $proc.StandardError.ReadAsync($stderrBuf, 0, $stderrBuf.Length)
                         }
                         else {
@@ -237,6 +283,26 @@ function Invoke-ExternalCommand {
                     Stop-ProcessTree -ProcessId $proc.Id
                     try { $proc.WaitForExit(5000) | Out-Null } catch {}
                     break
+                }
+
+                if ($heartbeatMs -gt 0L -and ($sw.ElapsedMilliseconds - $lastProgressMs) -ge $heartbeatMs) {
+                    $elapsedSec = [int][Math]::Floor($sw.Elapsed.TotalSeconds)
+                    $pendingHint = $stderrLineBuf.ToString().Trim()
+                    if ([string]::IsNullOrWhiteSpace($pendingHint)) {
+                        $pendingHint = $stdoutLineBuf.ToString().Trim()
+                    }
+                    if ($pendingHint.Length -gt 120) {
+                        $pendingHint = $pendingHint.Substring(0, 117) + "..."
+                    }
+                    $prefixText = if ([string]::IsNullOrWhiteSpace($ProgressPrefix)) { "" } else { "$ProgressPrefix " }
+                    $hbMsg = if (-not [string]::IsNullOrWhiteSpace($pendingHint)) {
+                        "{0}実行中... (経過: {1}秒 / タイムアウト: {2}秒) | {3}" -f $prefixText, $elapsedSec, $TimeoutSeconds, $pendingHint
+                    }
+                    else {
+                        "{0}実行中... (経過: {1}秒 / タイムアウト: {2}秒)" -f $prefixText, $elapsedSec, $TimeoutSeconds
+                    }
+                    Write-Host $hbMsg -ForegroundColor DarkGray
+                    $lastProgressMs = $sw.ElapsedMilliseconds
                 }
 
                 $sliceMs = [int][Math]::Max(1L, [Math]::Min(50L, $remainingMs))
@@ -267,6 +333,24 @@ function Invoke-ExternalCommand {
                         $readCount = $stdoutTask.Result
                         if ($readCount -gt 0) {
                             [void]$stdoutBuilder.Append($stdoutBuf, 0, $readCount)
+                            if ($StreamProgress) {
+                                [void]$stdoutLineBuf.Append($stdoutBuf, 0, $readCount)
+                                $bufText = $stdoutLineBuf.ToString()
+                                $nlIndex = $bufText.IndexOf("`n")
+                                if ($nlIndex -ge 0) {
+                                    $consumed = 0
+                                    while ($nlIndex -ge 0) {
+                                        $lineText = $bufText.Substring($consumed, $nlIndex - $consumed).TrimEnd("`r")
+                                        if (-not [string]::IsNullOrWhiteSpace($lineText)) {
+                                            $outLine = if ([string]::IsNullOrWhiteSpace($ProgressPrefix)) { $lineText } else { "{0} {1}" -f $ProgressPrefix, $lineText }
+                                            Write-Host $outLine -ForegroundColor DarkGray
+                                        }
+                                        $consumed = $nlIndex + 1
+                                        $nlIndex = $bufText.IndexOf("`n", $consumed)
+                                    }
+                                    [void]$stdoutLineBuf.Remove(0, $consumed)
+                                }
+                            }
                             $stdoutTask = $proc.StandardOutput.ReadAsync($stdoutBuf, 0, $stdoutBuf.Length)
                         }
                         else {
@@ -286,6 +370,24 @@ function Invoke-ExternalCommand {
                         $readCount = $stderrTask.Result
                         if ($readCount -gt 0) {
                             [void]$stderrBuilder.Append($stderrBuf, 0, $readCount)
+                            if ($StreamProgress) {
+                                [void]$stderrLineBuf.Append($stderrBuf, 0, $readCount)
+                                $bufText = $stderrLineBuf.ToString()
+                                $nlIndex = $bufText.IndexOf("`n")
+                                if ($nlIndex -ge 0) {
+                                    $consumed = 0
+                                    while ($nlIndex -ge 0) {
+                                        $lineText = $bufText.Substring($consumed, $nlIndex - $consumed).TrimEnd("`r")
+                                        if (-not [string]::IsNullOrWhiteSpace($lineText)) {
+                                            $outLine = if ([string]::IsNullOrWhiteSpace($ProgressPrefix)) { $lineText } else { "{0} {1}" -f $ProgressPrefix, $lineText }
+                                            Write-Host $outLine -ForegroundColor DarkGray
+                                        }
+                                        $consumed = $nlIndex + 1
+                                        $nlIndex = $bufText.IndexOf("`n", $consumed)
+                                    }
+                                    [void]$stderrLineBuf.Remove(0, $consumed)
+                                }
+                            }
                             $stderrTask = $proc.StandardError.ReadAsync($stderrBuf, 0, $stderrBuf.Length)
                         }
                         else {
@@ -913,6 +1015,95 @@ function New-GateResult {
         error_count      = $ErrorCount
         summary          = $Summary
         details          = @($Details)
+    }
+}
+
+function Invoke-PythonToolsTestGate {
+    param(
+        [Parameter(Mandatory = $true)][string]$RepoRootPath,
+        [string[]]$ChangedFiles = @(),
+        [switch]$Full,
+        [int]$TimeoutSeconds = 240,
+        [bool]$StreamProgress = $true,
+        [int]$HeartbeatIntervalSeconds = 15,
+        [string]$TestsRelativePath = "tools/tests"
+    )
+
+    $pyTestsDir = Join-Path $RepoRootPath ($TestsRelativePath.Replace("/", "\"))
+    if (-not (Test-Path -LiteralPath $pyTestsDir)) {
+        $msg = "$TestsRelativePath ディレクトリが存在しないためスキップしました。"
+        return [PSCustomObject]@{
+            Passed     = $true
+            GateResult = (New-GateResult -Name "python_tools_test" -Status "SKIPPED" -DurationSeconds 0 -Summary $msg)
+            Command    = ""
+            RanCount   = 0
+            TimedOut   = $false
+        }
+    }
+
+    $changedToolsFiles = @($ChangedFiles | Where-Object { $_ -match '^tools/' })
+    if (-not $Full -and $changedToolsFiles.Count -eq 0) {
+        $msg = "tools/ 配下の変更がないためスキップしました (-Full 指定で強制実行可能)。"
+        return [PSCustomObject]@{
+            Passed     = $true
+            GateResult = (New-GateResult -Name "python_tools_test" -Status "SKIPPED" -DurationSeconds 0 -Summary $msg)
+            Command    = ""
+            RanCount   = 0
+            TimedOut   = $false
+        }
+    }
+
+    $pyArgs = @("-B", "-u", "-m", "unittest", "discover", "-s", $TestsRelativePath, "-v")
+    $pyExec = Invoke-ExternalCommand -FilePath "python" -ArgumentList $pyArgs -WorkingDirectory $RepoRootPath -TimeoutSeconds $TimeoutSeconds -StreamProgress:$StreamProgress -HeartbeatIntervalSeconds $HeartbeatIntervalSeconds
+    $combinedPyOut = ($pyExec.StdOut + "`n" + $pyExec.StdErr)
+
+    if ($pyExec.StartFailed) {
+        $msg = "コマンド '$($pyExec.FilePath)' の起動に失敗しました: $($pyExec.StartError)"
+        return [PSCustomObject]@{
+            Passed     = $false
+            GateResult = (New-GateResult -Name "python_tools_test" -Status "FAILED" -DurationSeconds $pyExec.DurationSeconds -ErrorCount 1 -Summary $msg -Details @($pyExec.Command, $pyExec.StartError))
+            Command    = $pyExec.Command
+            RanCount   = 0
+            TimedOut   = $false
+        }
+    }
+
+    if ($pyExec.TimedOut) {
+        $msg = "Python ツール単体テストがタイムアウトしました (${TimeoutSeconds}秒超過)。プロセスツリーを強制終了しました。"
+        $tailLines = @($combinedPyOut -split "`r?`n" | Where-Object { $_.Trim() -ne "" } | Select-Object -Last 20)
+        return [PSCustomObject]@{
+            Passed     = $false
+            GateResult = (New-GateResult -Name "python_tools_test" -Status "FAILED" -DurationSeconds $pyExec.DurationSeconds -ErrorCount 1 -Summary $msg -Details $tailLines)
+            Command    = $pyExec.Command
+            RanCount   = 0
+            TimedOut   = $true
+        }
+    }
+
+    $ranCount = 0
+    if ($combinedPyOut -match 'Ran\s+(\d+)\s+tests?') {
+        $ranCount = [int]$Matches[1]
+    }
+
+    if ($pyExec.ExitCode -ne 0) {
+        $msg = "Python ツール単体テストに失敗しました (ExitCode=$($pyExec.ExitCode), 実行: ${ranCount}件, 所要: $($pyExec.DurationSeconds)秒)。"
+        $detailLines = @($combinedPyOut -split "`r?`n" | Where-Object { $_.Trim() -ne "" } | Select-Object -Last 20)
+        return [PSCustomObject]@{
+            Passed     = $false
+            GateResult = (New-GateResult -Name "python_tools_test" -Status "FAILED" -DurationSeconds $pyExec.DurationSeconds -ErrorCount 1 -Summary $msg -Details $detailLines)
+            Command    = $pyExec.Command
+            RanCount   = $ranCount
+            TimedOut   = $false
+        }
+    }
+
+    $msg = "Python ツール単体テスト合格 (実行: ${ranCount}件, 所要: $($pyExec.DurationSeconds)秒)。"
+    return [PSCustomObject]@{
+        Passed     = $true
+        GateResult = (New-GateResult -Name "python_tools_test" -Status "PASSED" -DurationSeconds $pyExec.DurationSeconds -WarningCount 0 -ErrorCount 0 -Summary $msg)
+        Command    = $pyExec.Command
+        RanCount   = $ranCount
+        TimedOut   = $false
     }
 }
 
@@ -1643,64 +1834,29 @@ try {
     # ==========================================================================
     Write-GateHeader -Title "Gate 5/7: Python ツール単体テスト検証 (unittest)"
 
-    $pyTestsDir = Join-Path $repoRoot "tools\tests"
-    if (-not (Test-Path -LiteralPath $pyTestsDir)) {
-        $msg = "tools/tests ディレクトリが存在しないためスキップしました。"
-        Write-Host "  [SKIP] $msg" -ForegroundColor Yellow
-        $gateResults.Add((New-GateResult -Name "python_tools_test" -Status "SKIPPED" -DurationSeconds 0 -Summary $msg))
-    }
-    elseif (-not $changedFilesRes.Success) {
+    if (-not $changedFilesRes.Success) {
         $overallPassed = $false
         $msg = "変更ファイルの取得に失敗したため Python ツールテスト対象を判定できません: $($changedFilesRes.Error)"
         Write-Host "  [FAIL] $msg" -ForegroundColor Red
         $gateResults.Add((New-GateResult -Name "python_tools_test" -Status "FAILED" -DurationSeconds 0 -ErrorCount 1 -Summary $msg))
     }
     else {
-        $changedToolsFiles = @(@($changedFilesRes.Files) | Where-Object { $_ -match '^tools/' })
-        if (-not $Full -and $changedToolsFiles.Count -eq 0) {
-            $msg = "tools/ 配下の変更がないためスキップしました (-Full 指定で強制実行可能)。"
-            Write-Host "  [SKIP] $msg" -ForegroundColor Yellow
-            $gateResults.Add((New-GateResult -Name "python_tools_test" -Status "SKIPPED" -DurationSeconds 0 -Summary $msg))
+        $pyRes = Invoke-PythonToolsTestGate -RepoRootPath $repoRoot -ChangedFiles @($changedFilesRes.Files) -Full:$Full -TimeoutSeconds $PythonTestTimeoutSeconds -StreamProgress $true -HeartbeatIntervalSeconds 15
+        $pyGate = $pyRes.GateResult
+        $gateResults.Add($pyGate)
+
+        if (-not $pyRes.Passed) {
+            $overallPassed = $false
+            Write-Host "  [FAIL] $($pyGate.summary)" -ForegroundColor Red
+            foreach ($line in @($pyGate.details)) {
+                Write-Host "    $line" -ForegroundColor Red
+            }
+        }
+        elseif ($pyGate.status -eq "SKIPPED") {
+            Write-Host "  [SKIP] $($pyGate.summary)" -ForegroundColor Yellow
         }
         else {
-            $pyArgs = @("-B", "-m", "unittest", "discover", "-s", "tools/tests", "-v")
-            $pyExec = Invoke-ExternalCommand -FilePath "python" -ArgumentList $pyArgs -WorkingDirectory $repoRoot -TimeoutSeconds $PythonTestTimeoutSeconds
-
-            if ($pyExec.StartFailed) {
-                $overallPassed = $false
-                $msg = "コマンド '$($pyExec.FilePath)' の起動に失敗しました: $($pyExec.StartError)"
-                Write-Host "  [FAIL] $msg" -ForegroundColor Red
-                $gateResults.Add((New-GateResult -Name "python_tools_test" -Status "FAILED" -DurationSeconds $pyExec.DurationSeconds -ErrorCount 1 -Summary $msg -Details @($pyExec.Command, $pyExec.StartError)))
-            }
-            elseif ($pyExec.TimedOut) {
-                $overallPassed = $false
-                $msg = "Python ツール単体テストがタイムアウトしました (${PythonTestTimeoutSeconds}秒)。"
-                Write-Host "  [FAIL] $msg" -ForegroundColor Red
-                $gateResults.Add((New-GateResult -Name "python_tools_test" -Status "FAILED" -DurationSeconds $pyExec.DurationSeconds -ErrorCount 1 -Summary $msg))
-            }
-            else {
-                $combinedPyOut = ($pyExec.StdOut + "`n" + $pyExec.StdErr)
-                $ranCount = 0
-                if ($combinedPyOut -match 'Ran\s+(\d+)\s+tests?') {
-                    $ranCount = [int]$Matches[1]
-                }
-
-                if ($pyExec.ExitCode -ne 0) {
-                    $overallPassed = $false
-                    $msg = "Python ツール単体テストに失敗しました (ExitCode=$($pyExec.ExitCode), 実行: ${ranCount}件, 所要: $($pyExec.DurationSeconds)秒)。"
-                    Write-Host "  [FAIL] $msg" -ForegroundColor Red
-                    $detailLines = @($combinedPyOut -split "`r?`n" | Where-Object { $_.Trim() -ne "" } | Select-Object -Last 20)
-                    foreach ($line in $detailLines) {
-                        Write-Host "    $line" -ForegroundColor Red
-                    }
-                    $gateResults.Add((New-GateResult -Name "python_tools_test" -Status "FAILED" -DurationSeconds $pyExec.DurationSeconds -ErrorCount 1 -Summary $msg -Details $detailLines))
-                }
-                else {
-                    $msg = "Python ツール単体テスト合格 (実行: ${ranCount}件, 所要: $($pyExec.DurationSeconds)秒)。"
-                    Write-Host "  [PASS] $msg" -ForegroundColor Green
-                    $gateResults.Add((New-GateResult -Name "python_tools_test" -Status "PASSED" -DurationSeconds $pyExec.DurationSeconds -WarningCount 0 -ErrorCount 0 -Summary $msg))
-                }
-            }
+            Write-Host "  [PASS] $($pyGate.summary)" -ForegroundColor Green
         }
     }
 

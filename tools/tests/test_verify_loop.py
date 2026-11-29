@@ -974,6 +974,147 @@ $rFullOverride = Invoke-CommitMessageGate -RepoRootPath '{escaped_repo}' -BaseCo
         self.assertEqual(data_ng["full_override"]["GateResult"]["status"], "FAILED")
         self.assertGreaterEqual(data_ng["full_override"]["GateResult"]["error_count"], 1)
 
+    def test_InvokeExternalCommandがStreamProgressとHeartbeatで進捗出力しつつStdOutとStdErrを完全回収すること(self) -> None:
+        # Arrange: stdout/stderr への行出力と未改行テキスト＋スリープを行うスクリプトを 1 秒ハートビート付きで実行
+        loader = _ps_loader_snippet(VERIFY_LOOP, ["Stop-ProcessTree", "Invoke-ExternalCommand"])
+        result_json = self.base_dir / "stream_progress_result.json"
+        py_payload = (
+            "import sys, time; "
+            "print('OUT_STREAM_01', flush=True); "
+            "print('ERR_STREAM_01', file=sys.stderr, flush=True); "
+            "sys.stderr.write('PENDING_TASK_HINT ... '); sys.stderr.flush(); "
+            "time.sleep(1.5); "
+            "print('done', file=sys.stderr, flush=True); "
+            "print('OUT_STREAM_02', flush=True)"
+        )
+        escaped_repo = str(REPO_ROOT).replace("'", "''")
+        escaped_json = str(result_json).replace("'", "''")
+        ps_script = loader + f"""
+$res = Invoke-ExternalCommand -FilePath 'python' -ArgumentList @('-u', '-c', "{py_payload}") -WorkingDirectory '{escaped_repo}' -TimeoutSeconds 15 -StreamProgress -HeartbeatIntervalSeconds 1
+$utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+[System.IO.File]::WriteAllText('{escaped_json}', ($res | ConvertTo-Json -Depth 4), $utf8NoBom)
+"""
+        # Act
+        res = _run_ps_command(ps_script, cwd=REPO_ROOT, timeout=30)
+        self.assertEqual(res.returncode, 0, msg=res.stdout + "\n" + res.stderr)
+        self.assertTrue(result_json.is_file(), msg=f"結果 JSON が生成されていません: {result_json}")
+        data = json.loads(result_json.read_text(encoding="utf-8"))
+
+        # Assert: 既存の StdOut / StdErr 回収挙動が完全に維持されていること
+        self.assertEqual(data["ExitCode"], 0)
+        self.assertFalse(data["TimedOut"])
+        self.assertFalse(data["StartFailed"])
+        self.assertIn("OUT_STREAM_01", data["StdOut"])
+        self.assertIn("OUT_STREAM_02", data["StdOut"])
+        self.assertIn("ERR_STREAM_01", data["StdErr"])
+        self.assertIn("PENDING_TASK_HINT ... done", data["StdErr"])
+
+        # Assert: コンソールへ進捗行およびスリープ中のハートビートが出力されていること
+        self.assertIn("[PROGRESS] OUT_STREAM_01", res.stdout)
+        self.assertIn("[PROGRESS] ERR_STREAM_01", res.stdout)
+        self.assertIn("[PROGRESS] 実行中...", res.stdout)
+        self.assertIn("PENDING_TASK_HINT", res.stdout)
+
+    def test_InvokePythonToolsTestGateが非バッファ引数と進捗出力で合格しタイムアウト時に直前出力末尾をdetailsへ記録すること(self) -> None:
+        # Arrange
+        loader = _ps_loader_snippet(
+            VERIFY_LOOP,
+            ["Stop-ProcessTree", "Invoke-ExternalCommand", "New-GateResult", "Invoke-PythonToolsTestGate"],
+        )
+
+        # Case 1: 正常合格（-u 付与・Ran N tests パース・進捗＆ハートビート出力）
+        pass_repo = self.base_dir / "py_gate_pass_repo"
+        pass_tests_dir = pass_repo / "tools" / "tests"
+        pass_tests_dir.mkdir(parents=True, exist_ok=True)
+        (pass_tests_dir / "test_sample_pass.py").write_text(
+            "import time, unittest\n\n"
+            "class SamplePassTests(unittest.TestCase):\n"
+            "    def test_01_fast(self):\n"
+            "        self.assertEqual(1 + 1, 2)\n\n"
+            "    def test_02_slow_with_heartbeat(self):\n"
+            "        time.sleep(1.4)\n"
+            "        self.assertTrue(True)\n",
+            encoding="utf-8",
+        )
+        pass_json = self.base_dir / "py_gate_pass.json"
+        ps_pass = loader + f"""
+$res = Invoke-PythonToolsTestGate -RepoRootPath '{str(pass_repo).replace("'", "''")}' -ChangedFiles @('tools/verify_loop.ps1') -TimeoutSeconds 20 -StreamProgress $true -HeartbeatIntervalSeconds 1
+$utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+[System.IO.File]::WriteAllText('{str(pass_json).replace("'", "''")}', ($res | ConvertTo-Json -Depth 6), $utf8NoBom)
+"""
+        res_pass = _run_ps_command(ps_pass, cwd=REPO_ROOT, timeout=30)
+        self.assertEqual(res_pass.returncode, 0, msg=res_pass.stdout + "\n" + res_pass.stderr)
+        pass_data = json.loads(pass_json.read_text(encoding="utf-8"))
+
+        self.assertTrue(pass_data["Passed"])
+        self.assertFalse(pass_data["TimedOut"])
+        self.assertEqual(pass_data["RanCount"], 2)
+        self.assertEqual(pass_data["GateResult"]["name"], "python_tools_test")
+        self.assertEqual(pass_data["GateResult"]["status"], "PASSED")
+        self.assertIn("-B -u -m unittest discover -s tools/tests -v", pass_data["Command"])
+        self.assertIn("実行: 2件", pass_data["GateResult"]["summary"])
+        self.assertIn("[PROGRESS]", res_pass.stdout)
+        self.assertIn("test_01_fast", res_pass.stdout)
+        self.assertIn("実行中...", res_pass.stdout)
+
+        # Case 2: タイムアウト時に直前出力末尾（最大 20 行）が details に記録され停止テストを特定できること
+        timeout_repo = self.base_dir / "py_gate_timeout_repo"
+        timeout_tests_dir = timeout_repo / "tools" / "tests"
+        timeout_tests_dir.mkdir(parents=True, exist_ok=True)
+        fast_methods = "\n".join(
+            f"    def test_{i:02d}_fast(self):\n        self.assertTrue(True)\n"
+            for i in range(1, 26)
+        )
+        (timeout_tests_dir / "test_sample_timeout.py").write_text(
+            "import time, unittest\n\n"
+            "class SampleTimeoutTests(unittest.TestCase):\n"
+            f"{fast_methods}\n"
+            "    def test_99_hang(self):\n"
+            "        time.sleep(30)\n",
+            encoding="utf-8",
+        )
+        timeout_json = self.base_dir / "py_gate_timeout.json"
+        ps_timeout = loader + f"""
+$res = Invoke-PythonToolsTestGate -RepoRootPath '{str(timeout_repo).replace("'", "''")}' -Full -TimeoutSeconds 3 -StreamProgress $true -HeartbeatIntervalSeconds 1
+$utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+[System.IO.File]::WriteAllText('{str(timeout_json).replace("'", "''")}', ($res | ConvertTo-Json -Depth 6), $utf8NoBom)
+"""
+        res_timeout = _run_ps_command(ps_timeout, cwd=REPO_ROOT, timeout=30)
+        self.assertEqual(res_timeout.returncode, 0, msg=res_timeout.stdout + "\n" + res_timeout.stderr)
+        timeout_data = json.loads(timeout_json.read_text(encoding="utf-8"))
+
+        self.assertFalse(timeout_data["Passed"])
+        self.assertTrue(timeout_data["TimedOut"])
+        self.assertEqual(timeout_data["GateResult"]["status"], "FAILED")
+        self.assertEqual(timeout_data["GateResult"]["error_count"], 1)
+        self.assertIn("3秒超過", timeout_data["GateResult"]["summary"])
+        details = timeout_data["GateResult"]["details"]
+        self.assertGreater(len(details), 0, msg="タイムアウト時の python_tools_test.details が空です。")
+        self.assertLessEqual(len(details), 20, msg=f"details が末尾 20 行制限を超えています: {len(details)}")
+        joined_details = "\n".join(details)
+        self.assertIn("test_99_hang", joined_details)
+        self.assertIn("test_25_fast", joined_details)
+        self.assertNotIn("test_01_fast", joined_details)
+
+        # Case 3: スキップ分岐（tools/tests 不在・非 -Full で tools/ 変更なし）
+        empty_repo = self.base_dir / "py_gate_empty_repo"
+        empty_repo.mkdir(parents=True, exist_ok=True)
+        ps_skip = loader + f"""
+$rMissing = Invoke-PythonToolsTestGate -RepoRootPath '{str(empty_repo).replace("'", "''")}' -Full
+$rNoTools = Invoke-PythonToolsTestGate -RepoRootPath '{str(pass_repo).replace("'", "''")}' -ChangedFiles @('README.md')
+[PSCustomObject]@{{
+    missing_dir = $rMissing
+    no_tools    = $rNoTools
+}} | ConvertTo-Json -Depth 6
+"""
+        res_skip = _run_ps_command(ps_skip, cwd=REPO_ROOT, timeout=30)
+        self.assertEqual(res_skip.returncode, 0, msg=res_skip.stdout + "\n" + res_skip.stderr)
+        skip_data = json.loads(res_skip.stdout)
+        self.assertTrue(skip_data["missing_dir"]["Passed"])
+        self.assertEqual(skip_data["missing_dir"]["GateResult"]["status"], "SKIPPED")
+        self.assertTrue(skip_data["no_tools"]["Passed"])
+        self.assertEqual(skip_data["no_tools"]["GateResult"]["status"], "SKIPPED")
+
 
 if __name__ == "__main__":
     unittest.main()
