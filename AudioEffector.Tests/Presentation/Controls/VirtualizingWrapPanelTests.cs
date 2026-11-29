@@ -1,0 +1,279 @@
+using System;
+using System.Collections.ObjectModel;
+using System.Linq;
+using System.Threading;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using AudioEffector.Presentation.Controls;
+using Xunit;
+
+namespace AudioEffector.Tests.Presentation.Controls;
+
+/// <summary>
+/// <see cref="VirtualizingWrapPanel"/> の UI 仮想化・リサイクル・スクロール・リサイズ配置を検証する単体テストクラス
+/// </summary>
+public sealed class VirtualizingWrapPanelTests
+{
+    private static void RunInStaThread(Action action)
+    {
+        Exception? threadEx = null;
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                System.Threading.SynchronizationContext.SetSynchronizationContext(
+                    new System.Windows.Threading.DispatcherSynchronizationContext(
+                        System.Windows.Threading.Dispatcher.CurrentDispatcher));
+
+                if (System.Windows.Application.Current == null)
+                {
+                    _ = new System.Windows.Application();
+                }
+
+                action();
+            }
+            catch (Exception ex)
+            {
+                threadEx = ex;
+            }
+            finally
+            {
+                System.Windows.Threading.Dispatcher.CurrentDispatcher.InvokeShutdown();
+            }
+        });
+
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        thread.Join();
+
+        if (threadEx != null)
+        {
+            throw threadEx;
+        }
+    }
+
+    private static ListBox CreateVirtualizedListBox(
+        ObservableCollection<string> items,
+        double itemWidth = 170.0,
+        double itemHeight = 180.0,
+        bool centerItems = true,
+        int cacheRows = 1)
+    {
+        var panelFactory = new FrameworkElementFactory(typeof(VirtualizingWrapPanel));
+        panelFactory.SetValue(Panel.IsItemsHostProperty, true);
+        panelFactory.SetValue(VirtualizingWrapPanel.ItemWidthProperty, itemWidth);
+        panelFactory.SetValue(VirtualizingWrapPanel.ItemHeightProperty, itemHeight);
+        panelFactory.SetValue(VirtualizingWrapPanel.CenterItemsProperty, centerItems);
+        panelFactory.SetValue(VirtualizingWrapPanel.CacheRowsProperty, cacheRows);
+
+        var itemsPresenterFactory = new FrameworkElementFactory(typeof(ItemsPresenter));
+        var scrollViewerFactory = new FrameworkElementFactory(typeof(ScrollViewer));
+        scrollViewerFactory.SetValue(ScrollViewer.CanContentScrollProperty, true);
+        scrollViewerFactory.AppendChild(itemsPresenterFactory);
+        var listBoxTemplate = new ControlTemplate(typeof(ListBox))
+        {
+            VisualTree = scrollViewerFactory
+        };
+
+        var listBox = new ListBox
+        {
+            ItemsSource = items,
+            Template = listBoxTemplate,
+            ItemsPanel = new ItemsPanelTemplate(panelFactory),
+            Padding = new Thickness(0),
+            BorderThickness = new Thickness(0)
+        };
+        ScrollViewer.SetCanContentScroll(listBox, true);
+        ScrollViewer.SetVerticalScrollBarVisibility(listBox, ScrollBarVisibility.Auto);
+        ScrollViewer.SetHorizontalScrollBarVisibility(listBox, ScrollBarVisibility.Disabled);
+        VirtualizingPanel.SetIsVirtualizing(listBox, true);
+        VirtualizingPanel.SetVirtualizationMode(listBox, VirtualizationMode.Recycling);
+        VirtualizingPanel.SetScrollUnit(listBox, ScrollUnit.Pixel);
+
+        return listBox;
+    }
+
+    private static T? FindVisualChild<T>(DependencyObject root) where T : DependencyObject
+    {
+        int count = VisualTreeHelper.GetChildrenCount(root);
+        for (int i = 0; i < count; i++)
+        {
+            DependencyObject child = VisualTreeHelper.GetChild(root, i);
+            if (child is T match)
+            {
+                return match;
+            }
+
+            T? found = FindVisualChild<T>(child);
+            if (found != null)
+            {
+                return found;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// ビューポート幅とアイテム幅に応じた 1 行あたり列数計算の境界値を検証します。
+    /// </summary>
+    [Theory]
+    [InlineData(850.0, 170.0, 5)]
+    [InlineData(849.0, 170.0, 4)]
+    [InlineData(100.0, 170.0, 1)]
+    [InlineData(0.0, 170.0, 1)]
+    [InlineData(800.0, 0.0, 1)]
+    public void CalculateItemsPerRow_各種幅指定_正しい列数が算出されること(double viewportWidth, double itemWidth, int expected)
+    {
+        // Act
+        int actual = VirtualizingWrapPanel.CalculateItemsPerRow(viewportWidth, itemWidth);
+
+        // Assert
+        Assert.Equal(expected, actual);
+    }
+
+    /// <summary>
+    /// 500 件のアイテムを有限ビューポートへバインドした際、可視領域周辺のみコンテナが生成され全件生成されないことを検証します。
+    /// </summary>
+    [Fact]
+    public void MeasureOverride_大量アイテム500件バインド時_可視範囲とバッファ行のみ生成されること()
+    {
+        RunInStaThread(() =>
+        {
+            // Arrange
+            var items = new ObservableCollection<string>(Enumerable.Range(0, 500).Select(i => $"Album {i}"));
+            var listBox = CreateVirtualizedListBox(items, itemWidth: 170.0, itemHeight: 180.0, cacheRows: 1);
+
+            // Act
+            listBox.Measure(new Size(850, 540));
+            listBox.Arrange(new Rect(0, 0, 850, 540));
+            listBox.UpdateLayout();
+
+            var sut = FindVisualChild<VirtualizingWrapPanel>(listBox);
+
+            // Assert
+            Assert.NotNull(sut);
+            Assert.True(sut!.Children.Count > 0, "可視コンテナが1件も生成されていません。");
+            Assert.True(sut.Children.Count < 40, $"UI仮想化が効いておらず過剰なコンテナが生成されました: {sut.Children.Count}");
+            Assert.True(sut.ExtentHeight >= 180.0 * 100, $"全体高さが想定より小さいです: {sut.ExtentHeight}");
+        });
+    }
+
+    /// <summary>
+    /// 垂直スクロールオフセットを更新した際、可視アイテムが追従し画面外コンテナがリサイクルされて生成数が一定範囲に抑えられることを検証します。
+    /// </summary>
+    [Fact]
+    public void SetVerticalOffset_スクロール移動時_可視範囲が追従しコンテナ数が抑制されること()
+    {
+        RunInStaThread(() =>
+        {
+            // Arrange
+            var items = new ObservableCollection<string>(Enumerable.Range(0, 500).Select(i => $"Album {i}"));
+            var listBox = CreateVirtualizedListBox(items, itemWidth: 170.0, itemHeight: 180.0, cacheRows: 1);
+
+            listBox.Measure(new Size(850, 540));
+            listBox.Arrange(new Rect(0, 0, 850, 540));
+            listBox.UpdateLayout();
+
+            var sut = FindVisualChild<VirtualizingWrapPanel>(listBox)!;
+
+            // Act: 中盤（20行目 = 3600px）へスクロール
+            sut.SetVerticalOffset(3600.0);
+            listBox.Measure(new Size(850, 540));
+            listBox.Arrange(new Rect(0, 0, 850, 540));
+            listBox.UpdateLayout();
+
+            var realizedValues = sut.Children
+                .OfType<ListBoxItem>()
+                .Select(item => item.DataContext as string)
+                .ToList();
+
+            // Assert
+            int itemsPerRow = VirtualizingWrapPanel.CalculateItemsPerRow(sut.ViewportWidth, 170.0);
+            string expectedVisibleAlbum = $"Album {20 * itemsPerRow}";
+            Assert.Equal(3600.0, sut.VerticalOffset, precision: 2);
+            Assert.True(sut.Children.Count < 40, $"スクロール後にコンテナ数が増大しています: {sut.Children.Count}");
+            Assert.DoesNotContain("Album 0", realizedValues);
+            Assert.Contains(expectedVisibleAlbum, realizedValues);
+        });
+    }
+
+    /// <summary>
+    /// ビューポート幅をリサイズした際、列数・全体高さ・中央揃え座標が正しく再計算されることを検証します。
+    /// </summary>
+    [Fact]
+    public void ArrangeOverride_ビューポート幅変更時_列数と全体高さと中央揃え位置が更新されること()
+    {
+        RunInStaThread(() =>
+        {
+            // Arrange
+            var items = new ObservableCollection<string>(Enumerable.Range(0, 20).Select(i => $"Album {i}"));
+            var listBox = CreateVirtualizedListBox(items, itemWidth: 170.0, itemHeight: 180.0, centerItems: true);
+
+            // Act 1: 幅 850px（5列 × 4行）
+            listBox.Measure(new Size(850, 600));
+            listBox.Arrange(new Rect(0, 0, 850, 600));
+            listBox.UpdateLayout();
+            var sut = FindVisualChild<VirtualizingWrapPanel>(listBox)!;
+            double extentHeightWide = sut.ExtentHeight;
+
+            // Act 2: 幅 400px（2列 × 10行、余白 60px → 左マージン約 30px）
+            listBox.Measure(new Size(400, 600));
+            listBox.Arrange(new Rect(0, 0, 400, 600));
+            listBox.UpdateLayout();
+            double extentHeightNarrow = sut.ExtentHeight;
+            var firstContainer = Assert.IsType<ListBoxItem>(sut.Children[0]);
+            Point topLeft = firstContainer.TranslatePoint(new Point(0, 0), sut);
+
+            // Assert
+            Assert.True(extentHeightNarrow > extentHeightWide, "幅縮小時に総行数・全体高さが増加していません。");
+            Assert.True(topLeft.X > 0.0, $"中央揃えオフセットが適用されていません: X={topLeft.X}");
+        });
+    }
+
+    /// <summary>
+    /// アイテム 0 件およびコレクション Clear 後に再追加した場合でも例外なく安全に更新されることを検証します。
+    /// </summary>
+    [Fact]
+    public void OnItemsChanged_空コレクションとReset再追加時_例外なくExtentHeightが更新されること()
+    {
+        RunInStaThread(() =>
+        {
+            // Arrange
+            var items = new ObservableCollection<string>();
+            var listBox = CreateVirtualizedListBox(items, itemWidth: 170.0, itemHeight: 180.0);
+
+            // Act 1: 0 件でレイアウト
+            listBox.Measure(new Size(850, 540));
+            listBox.Arrange(new Rect(0, 0, 850, 540));
+            listBox.UpdateLayout();
+            var sut = FindVisualChild<VirtualizingWrapPanel>(listBox)!;
+
+            // Assert 1
+            Assert.Empty(sut.Children);
+            Assert.Equal(0.0, sut.ExtentHeight);
+
+            // Act 2: 追加 → Clear（Reset）
+            for (int i = 0; i < 30; i++)
+            {
+                items.Add($"Album {i}");
+            }
+
+            listBox.Measure(new Size(850, 540));
+            listBox.Arrange(new Rect(0, 0, 850, 540));
+            listBox.UpdateLayout();
+            Assert.True(sut.Children.Count > 0);
+
+            items.Clear();
+            listBox.Measure(new Size(850, 540));
+            listBox.Arrange(new Rect(0, 0, 850, 540));
+            listBox.UpdateLayout();
+
+            // Assert 2
+            Assert.Empty(sut.Children);
+            Assert.Equal(0.0, sut.ExtentHeight);
+            Assert.Equal(0.0, sut.VerticalOffset);
+        });
+    }
+}
