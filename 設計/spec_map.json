@@ -514,6 +514,9 @@
         "AudioEffector/Presentation/ViewModels/ViewModelBase.cs",
         "AudioEffector/Presentation/ViewModels/RelayCommand.cs"
       ],
+      "exclude_patterns": [
+        "AudioEffector/Presentation/AttachedProperties/AlbumArtLoader.cs"
+      ],
       "primary_specs": [
         "設計/機能仕様/テキストループ表示機能.md",
         "設計/詳細設計/アーキテクチャ/プレゼンテーション層詳細設計書.md"
@@ -522,6 +525,21 @@
         "設計/デザインシステム/02_共通コントロールスタイル仕様書.md",
         "設計/詳細設計/速度改善/00_共通パフォーマンス設計方針.md",
         "設計/詳細設計/速度改善/01_キャッシュ戦略・ディスクIO最適化.md"
+      ]
+    },
+    {
+      "id": "album-art-loader",
+      "name": "アルバムアート読み込み・3階層キャッシュ添付プロパティ",
+      "code_patterns": [
+        "AudioEffector/Presentation/AttachedProperties/AlbumArtLoader.cs"
+      ],
+      "primary_specs": [
+        "設計/詳細設計/アーキテクチャ/プレゼンテーション層詳細設計書.md",
+        "設計/詳細設計/速度改善/01_キャッシュ戦略・ディスクIO最適化.md"
+      ],
+      "related_specs": [
+        "設計/詳細設計/速度改善/00_共通パフォーマンス設計方針.md",
+        "設計/詳細設計/アーキテクチャ/インフラストラクチャ層詳細設計書.md"
       ]
     },
     {
