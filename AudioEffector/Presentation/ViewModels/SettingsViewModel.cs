@@ -67,6 +67,11 @@ public class SettingsViewModel : ViewModelBase
     public event Action? ListeningStatsReset;
 
     /// <summary>
+    /// アルバム一覧表示時のアルバムアートサイズが変更された際に発火するイベント
+    /// </summary>
+    public event Action<AlbumArtGridSize>? AlbumArtSizeChanged;
+
+    /// <summary>
     /// 設定カテゴリーの一覧を取得します
     /// </summary>
     public ObservableCollection<string> Categories { get; }
@@ -113,6 +118,47 @@ public class SettingsViewModel : ViewModelBase
                 OnPropertyChanged();
                 _settingsService.UpdateSettings(settings => settings.Theme = value);
                 ThemeManager.ApplyTheme(value);
+            }
+        }
+    }
+
+    /// <summary>
+    /// 選択可能なアルバム一覧のアートサイズ一覧を取得します
+    /// </summary>
+    public IReadOnlyList<string> AvailableAlbumArtSizes { get; } = new[]
+    {
+        "小 (100px)",
+        "中 (標準 130px)",
+        "大 (170px)",
+        "特大 (210px)"
+    };
+
+    /// <summary>
+    /// 選択されているアルバム一覧のアートサイズを取得または設定します
+    /// </summary>
+    public string SelectedAlbumArtSize
+    {
+        get => _appSettings.AlbumArtSize switch
+        {
+            AlbumArtGridSize.Small => AvailableAlbumArtSizes[0],
+            AlbumArtGridSize.Medium => AvailableAlbumArtSizes[1],
+            AlbumArtGridSize.Large => AvailableAlbumArtSizes[2],
+            AlbumArtGridSize.ExtraLarge => AvailableAlbumArtSizes[3],
+            _ => AvailableAlbumArtSizes[1]
+        };
+        set
+        {
+            AlbumArtGridSize newValue = value == AvailableAlbumArtSizes[0] ? AlbumArtGridSize.Small
+                : value == AvailableAlbumArtSizes[2] ? AlbumArtGridSize.Large
+                : value == AvailableAlbumArtSizes[3] ? AlbumArtGridSize.ExtraLarge
+                : AlbumArtGridSize.Medium;
+
+            if (_appSettings.AlbumArtSize != newValue)
+            {
+                _appSettings.AlbumArtSize = newValue;
+                OnPropertyChanged();
+                _settingsService.UpdateSettings(settings => settings.AlbumArtSize = newValue);
+                AlbumArtSizeChanged?.Invoke(newValue);
             }
         }
     }
