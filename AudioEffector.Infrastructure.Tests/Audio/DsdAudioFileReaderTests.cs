@@ -309,6 +309,164 @@ public sealed class DsdAudioFileReaderTests : IDisposable
         Assert.False(needsTranscode);
     }
 
+    /// <summary>
+    /// DSF の BlockSizePerChannel が 1 PCM サンプルあたりの必要 DSD バイト数より小さい場合でも正常にデコードできることを検証します。
+    /// </summary>
+    [Fact]
+    public void DsdAudioFileReader_極小ブロックサイズのDSFファイル_正常にPCMフレームを生成できること()
+    {
+        // Arrange: DSD64 では _bytesPerPcmSample == 4 だが、blockSizePerChannel == 2 を指定
+        string dsfPath = CreateSyntheticDsfFile(
+            "tiny_block.dsf",
+            sampleRate: 2_822_400,
+            channels: 2,
+            blockSizePerChannel: 2,
+            blocksCount: 16,
+            isLsbFirst: true,
+            audioPattern: 0xFF,
+            id3v2Bytes: null);
+
+        using var sut = new DsdAudioFileReader(dsfPath);
+
+        // Act
+        float[] buffer = new float[64];
+        int read = sut.Read(buffer, 0, buffer.Length);
+
+        // Assert
+        Assert.True(read > 0);
+        for (int i = 0; i < read; i++)
+        {
+            Assert.True(float.IsFinite(buffer[i]));
+        }
+    }
+
+    /// <summary>
+    /// Dispose 後の Read および Position 設定が ObjectDisposedException を送出することを検証します。
+    /// </summary>
+    [Fact]
+    public void DsdAudioFileReader_Dispose後の操作_ObjectDisposedExceptionを送出すること()
+    {
+        // Arrange
+        string dsfPath = CreateSyntheticDsfFile(
+            "dispose_check.dsf",
+            sampleRate: 2_822_400,
+            channels: 2,
+            blockSizePerChannel: 64,
+            blocksCount: 2,
+            isLsbFirst: true,
+            audioPattern: 0x69,
+            id3v2Bytes: null);
+        var sut = new DsdAudioFileReader(dsfPath);
+        sut.Dispose();
+
+        // Act & Assert
+        Assert.Throws<ObjectDisposedException>(() => sut.Read(new float[16], 0, 16));
+        Assert.Throws<ObjectDisposedException>(() => sut.Position = 0);
+    }
+
+    /// <summary>
+    /// DSDIFF ファイル内にサイズ 0 の空チャンクが存在しても後続の DSD および ID3 チャンクを正常に解析できることを検証します。
+    /// </summary>
+    [Fact]
+    public async Task DsdFormatParser_DSDIFF空チャンク混在_後続DSDとID3チャンクを正しく解析できること()
+    {
+        // Arrange
+        string path = Path.Combine(_tempDirectory, "empty_chunk.dff");
+        byte[] id3Bytes = BuildId3v2Tag("After Empty Chunk", "Artist", "Album", "Rock", 2026, 1, null);
+
+        using var propPayload = new MemoryStream();
+        propPayload.Write("SND "u8);
+        WriteBeChunk(propPayload, "FS  ", buf =>
+        {
+            Span<byte> fs = stackalloc byte[4];
+            BinaryPrimitives.WriteUInt32BigEndian(fs, 2_822_400);
+            buf.Write(fs);
+        });
+        WriteBeChunk(propPayload, "CHNL", buf =>
+        {
+            Span<byte> ch = stackalloc byte[2];
+            BinaryPrimitives.WriteUInt16BigEndian(ch, 2);
+            buf.Write(ch);
+            buf.Write("SLFT"u8);
+            buf.Write("SRGT"u8);
+        });
+        WriteBeChunk(propPayload, "CMPR", buf =>
+        {
+            buf.Write("DSD "u8);
+            buf.WriteByte(0);
+        });
+
+        using var body = new MemoryStream();
+        body.Write("DSD "u8);
+        WriteBeChunk(body, "PROP", s => s.Write(propPayload.ToArray()));
+        WriteBeChunk(body, "COMT", _ => { }); // サイズ 0 の空チャンク
+        WriteBeChunk(body, "DSD ", s =>
+        {
+            byte[] audio = new byte[128];
+            Array.Fill(audio, (byte)0xFF);
+            s.Write(audio);
+        });
+        WriteBeChunk(body, "ID3 ", s => s.Write(id3Bytes));
+
+        byte[] bodyBytes = body.ToArray();
+        using var fileStream = new MemoryStream();
+        fileStream.Write("FRM8"u8);
+        byte[] sizeBuf = new byte[8];
+        BinaryPrimitives.WriteUInt64BigEndian(sizeBuf, (ulong)bodyBytes.Length);
+        fileStream.Write(sizeBuf);
+        fileStream.Write(bodyBytes);
+        File.WriteAllBytes(path, fileStream.ToArray());
+
+        // Act
+        var header = DsdFormatParser.ParseHeader(path);
+        var extractor = new TagLibMetadataExtractor();
+        var track = await extractor.ExtractMetadataAsync(AudioPath.Create(path));
+
+        // Assert
+        Assert.Equal(128, header.AudioDataSize);
+        Assert.True(header.Id3Offset > 0);
+        Assert.NotNull(track);
+        Assert.Equal("After Empty Chunk", track.Title);
+    }
+
+    /// <summary>
+    /// 異常なチャンクサイズや過大な BlockSizePerChannel を持つ破損 DSF ヘッダに対して InvalidDataException を送出することを検証します。
+    /// </summary>
+    [Theory]
+    [InlineData(20UL, 4096U)]          // fmtChunkSize < 52
+    [InlineData(52UL, 2_000_000U)]     // blockSizePerChannel > MaxBlockSizePerChannel
+    [InlineData(ulong.MaxValue, 4096U)] // ulong オーバーフロー相当
+    public void DsdFormatParser_異常DSFヘッダ_InvalidDataExceptionを送出すること(ulong fmtChunkSize, uint blockSizePerChannel)
+    {
+        // Arrange
+        using var ms = new MemoryStream();
+        using var bw = new BinaryWriter(ms, Encoding.ASCII, leaveOpen: true);
+        bw.Write("DSD "u8.ToArray());
+        bw.Write(28UL);
+        bw.Write(200UL);
+        bw.Write(0UL);
+
+        bw.Write("fmt "u8.ToArray());
+        bw.Write(fmtChunkSize);
+        bw.Write(1U);
+        bw.Write(0U);
+        bw.Write(2U);
+        bw.Write(2U);
+        bw.Write(2_822_400U);
+        bw.Write(1U);
+        bw.Write(64UL);
+        bw.Write(blockSizePerChannel);
+        bw.Write(0U);
+
+        bw.Write("data"u8.ToArray());
+        bw.Write(12UL);
+        bw.Flush();
+        ms.Position = 0;
+
+        // Act & Assert
+        Assert.Throws<InvalidDataException>(() => DsdFormatParser.ParseHeader(ms));
+    }
+
     private string CreateSyntheticDsfFile(
         string fileName,
         int sampleRate,
