@@ -81,7 +81,7 @@
 - **MCP 起動時の既定起動モード変更 (Issue #318)**: `settings.json` の `McpDefaultLaunchMode` を即時更新し、MCP サーバの `launch_app` ツールで `mode` 引数を省略した際の起動モードへ MCP サーバ再起動なしで反映する。
 - **最前面挙動変更**: 表示中の `MiniPlayerWindow` に対して `UpdateTopmostBehavior()` を即時反映。
 - **ミニプレイヤーデザイン・回転設定変更 (Issue #261)**: 表示中の `MiniPlayerWindow` に対して `UpdateDesignSettings()` を即時反映し、レイアウト・ウィンドウサイズ・回転アニメーションを切り替える。
-- **サンプルレート / バッファサイズ変更**: `IAudioService.UpdateAudioProperties()` へ即時反映。
+- **サンプルレート / バッファサイズ / 出力モード / ソースサンプルレート自動追従 / DSD 出力方式変更 (Issue #563)**: `IAudioService.UpdateAudioProperties()` および `IAudioService.UpdateAudioOutputSettings()` へ即時反映し、`settings.json` へ永続化する。「オーディオデバイス」カテゴリに、出力モード（WASAPI 共有 / WASAPI 排他 / WaveOut）、ソースサンプルレート自動追従（ON 時は手動サンプリングレート選択を非活性）、手動サンプリングレート（`44100`〜`352800` Hz）、DSD 出力方式（リアルタイム PCM 変換 / DoP）、および排他・DoP 時の注意事項・自動フォールバック案内（`OutputModeNoticeText`）を配置する。
 - **ショートカット変更**: ダイアログを閉じた後に `MainViewModel.SettingsUpdated` イベント経由で `MainWindow` および `MiniPlayerWindow` の `WindowShortcutHandler` へ最新設定を反映。
 - **データ保存先変更 (Issue #45)**: `IDataDirectoryMigrationService` で保存先検証・既存データ移行（コピー／移動／移行なし）と `IDataDirectoryProvider.UpdateDataDirectory()` を実行し、`SettingsViewModel.DataDirectoryChanged` 経由で `MainViewModel` がプレイリスト・お気に入り・再生履歴・イコライザープリセットを即時再読込する。
 - **ログ出力設定変更 (Issue #46)**: `ILogConfigurationManager.ApplyConfiguration()` により NLog の `LoggingRules` 最小レベルおよび `FileTarget`（`logfile`）の出力先・アーカイブ先を動的更新し、`LogManager.ReconfigExistingLoggers()` でアプリ再起動なしに即時反映する。
