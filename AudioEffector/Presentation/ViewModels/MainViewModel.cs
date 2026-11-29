@@ -49,6 +49,8 @@ namespace AudioEffector.Presentation.ViewModels
         private readonly bool _ownsListeningStats;
         private readonly bool _ownsSmartTags;
         private readonly bool _ownsLibraryStats;
+        private readonly object _deviceDebounceLock = new();
+        private readonly CancellationTokenSource _lifecycleCts = new();
         private ListeningStatsApplicationService? _listeningStatsService;
         private ListeningStatsApplicationService? _fallbackListeningStatsService;
         private RightExtensionPanelType _activeRightExtensionPanel = RightExtensionPanelType.None;
@@ -178,6 +180,21 @@ namespace AudioEffector.Presentation.ViewModels
         /// </summary>
         public ISettingsService SettingsService => _settingsService;
 
+        /// <summary>
+        /// OS からのデバイス着脱通知を 1 回のチェックへ集約するデバウンス時間（ミリ秒）
+        /// </summary>
+        public const int DeviceChangeDebounceMs = 300;
+
+        /// <summary>
+        /// 起動直後の UI 描画完了後に初回デバイス確認を実行するまでの遅延時間（ミリ秒）
+        /// </summary>
+        public const int InitialDeviceCheckDelayMs = 500;
+
+        /// <summary>
+        /// 機器転送画面アクティブ時のみ稼働するフォールバック監視間隔（秒）
+        /// </summary>
+        public const int DeviceSyncFallbackIntervalSeconds = 10;
+
         private Track? _currentTrack;
         private bool _isPlaying;
         private string _currentTimeDisplay = "00:00";
@@ -186,12 +203,31 @@ namespace AudioEffector.Presentation.ViewModels
         private int _trackArtworkGeneration;
         private string _totalTimeDisplay = "00:00";
         private double _progress;
-        private DispatcherTimer _timer;
+        private CancellationTokenSource? _deviceCheckDebounceCts;
+        private DispatcherTimer? _deviceSyncFallbackTimer;
+        private int _isCheckingDevices;
+        private int _hasPendingDeviceRecheck;
+        private int _hasTriggeredDeviceCheck;
         private bool _isNowPlayingVisible = true;
         private bool _isLoading;
         private bool _isGridView = true;
         private string _selectedSortOption = "Artist";
         private ViewType _currentViewType = ViewType.Albums;
+
+        /// <summary>
+        /// テスト用フック：外部デバイス接続判定（DriveInfo / MTP 列挙）を差し替えます
+        /// </summary>
+        internal Func<bool>? DeviceConnectionProbeOverride { get; set; }
+
+        /// <summary>
+        /// テスト用設定：デバイス着脱通知のデバウンス待機時間（ミリ秒）を取得または設定します
+        /// </summary>
+        internal int DeviceChangeDebounceDelayMs { get; set; } = DeviceChangeDebounceMs;
+
+        /// <summary>
+        /// 機器転送画面アクティブ時限定のフォールバックタイマーが稼働中かどうかを取得します（テスト検証用）
+        /// </summary>
+        internal bool IsDeviceSyncFallbackTimerRunning => _deviceSyncFallbackTimer?.IsEnabled == true;
 
         /// <summary>
         /// 現在表示されているメインコンテンツのビュー種別を取得または設定します
@@ -233,6 +269,11 @@ namespace AudioEffector.Presentation.ViewModels
                             PlayerControl.IsSpectrumVisible = false;
                         }
                         DeviceBrowser.RefreshDrives();
+                        StartDeviceSyncFallbackTimer();
+                    }
+                    else if (previousViewType == ViewType.DeviceSync)
+                    {
+                        StopDeviceSyncFallbackTimer();
                     }
                 }
             }
@@ -1243,11 +1284,6 @@ namespace AudioEffector.Presentation.ViewModels
             _audioService.PlaylistChanged += OnPlaylistChanged;
             _audioService.VolumeChanged += OnVolumeChanged;
 
-            _timer = new DispatcherTimer();
-            _timer.Interval = TimeSpan.FromMilliseconds(500);
-            _timer.Tick += OnTimerTick;
-            _timer.Start();
-
             LoadDefaultImages();
             NowPlayingImage = _defaultNowPlayingImage;
             SpectrumBackgroundImage = _defaultSpectrumImage;
@@ -1361,6 +1397,7 @@ namespace AudioEffector.Presentation.ViewModels
             Volume = settings.Volume;
 
             LoadLibrary();
+            _ = RunInitialDeviceCheckAsync(_lifecycleCts.Token);
         }
 
         private void OnVolumeChanged(float newVolume)
@@ -2897,61 +2934,361 @@ namespace AudioEffector.Presentation.ViewModels
 
         private void OnPlaybackStateChanged(bool isPlaying)
         {
-            System.Windows.Application.Current.Dispatcher.InvokeAsync(() =>
+            var dispatcher = System.Windows.Application.Current?.Dispatcher;
+            if (dispatcher != null && !dispatcher.HasShutdownStarted && !dispatcher.HasShutdownFinished)
+            {
+                _ = dispatcher.InvokeAsync(() =>
+                {
+                    IsPlaying = isPlaying;
+                });
+            }
+            else
             {
                 IsPlaying = isPlaying;
-                if (isPlaying)
-                {
-                    _timer.Start();
-                }
-                else
-                {
-                    _timer.Stop();
-                    // Do not reset images here to persist album art on stop
-                }
-            });
+            }
         }
 
-        private int _tickCount;
-        private bool _isCheckingDevices;
-
-        private void OnTimerTick(object? sender, EventArgs e)
+        /// <summary>
+        /// OS からのデバイス着脱通知（WM_DEVICECHANGE 等）を受け取り、デバウンス後に接続機器状態を再確認します
+        /// </summary>
+        public void NotifyDeviceChange()
         {
-            // デバイス接続状態を2秒おき(4 ticks = 500ms * 4)に非同期でチェック
-            _tickCount++;
-            if (_tickCount >= 4 && !_isCheckingDevices)
+            if (_disposed)
             {
-                _tickCount = 0;
-                _isCheckingDevices = true;
+                return;
+            }
 
-                Task.Run(() =>
+            Interlocked.Exchange(ref _hasTriggeredDeviceCheck, 1);
+
+            CancellationTokenSource? nextCts = null;
+            CancellationTokenSource? ownedCts = null;
+            CancellationTokenSource? previousCts = null;
+            try
+            {
+                lock (_deviceDebounceLock)
                 {
-                    bool hasRemovable = DriveInfo.GetDrives().Any(d => d.DriveType == DriveType.Removable && d.IsReady);
-                    bool hasMtp = false;
+                    if (_disposed)
+                    {
+                        return;
+                    }
+
+                    previousCts = _deviceCheckDebounceCts;
                     try
                     {
-                        hasMtp = MediaDevice.GetDevices().Any();
+                        nextCts = CancellationTokenSource.CreateLinkedTokenSource(_lifecycleCts.Token);
                     }
-                    catch
+                    catch (ObjectDisposedException)
                     {
-                        // Ignore MTP exceptions
+                        return;
                     }
 
-                    bool connected = hasRemovable || hasMtp;
+                    _deviceCheckDebounceCts = nextCts;
+                    ownedCts = nextCts;
+                    nextCts = null;
+                }
+            }
+            finally
+            {
+                nextCts?.Dispose();
+            }
 
-                    App.Current.Dispatcher.InvokeAsync(() =>
+            if (previousCts != null)
+            {
+                try
+                {
+                    previousCts.Cancel();
+                }
+                catch (ObjectDisposedException)
+                {
+                }
+                finally
+                {
+                    previousCts.Dispose();
+                }
+            }
+
+            if (ownedCts != null)
+            {
+                _ = DebouncedCheckConnectedDevicesAsync(ownedCts);
+            }
+        }
+
+        private async Task DebouncedCheckConnectedDevicesAsync(CancellationTokenSource cts)
+        {
+            try
+            {
+                int delayMs = Math.Max(0, DeviceChangeDebounceDelayMs);
+                if (delayMs > 0)
+                {
+                    await Task.Delay(delayMs, cts.Token).ConfigureAwait(false);
+                }
+
+                if (cts.IsCancellationRequested || _disposed)
+                {
+                    return;
+                }
+
+                await CheckConnectedDevicesAsync(cts.Token).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                // 後続通知によるデバウンス更新または破棄時のキャンセル
+            }
+            catch (ObjectDisposedException)
+            {
+            }
+            finally
+            {
+                bool shouldDispose = false;
+                lock (_deviceDebounceLock)
+                {
+                    if (ReferenceEquals(_deviceCheckDebounceCts, cts))
                     {
-                        IsDeviceConnected = connected;
+                        _deviceCheckDebounceCts = null;
+                        shouldDispose = true;
+                    }
+                }
 
-                        // もしデバイスが取り外されて、かつデバイス同期ビューが開いていたら閉じる
-                        if (!IsDeviceConnected && CurrentViewType == ViewType.DeviceSync)
-                        {
-                            CurrentViewType = ViewType.Albums;
-                        }
+                if (shouldDispose)
+                {
+                    cts.Dispose();
+                }
+            }
+        }
 
-                        _isCheckingDevices = false;
-                    });
-                });
+        private async Task RunInitialDeviceCheckAsync(CancellationToken cancellationToken)
+        {
+            try
+            {
+                await Task.Delay(InitialDeviceCheckDelayMs, cancellationToken).ConfigureAwait(false);
+                if (_disposed || cancellationToken.IsCancellationRequested || Volatile.Read(ref _hasTriggeredDeviceCheck) != 0)
+                {
+                    return;
+                }
+
+                await CheckConnectedDevicesAsync(cancellationToken).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                // 終了時キャンセルは無視
+            }
+            catch (ObjectDisposedException)
+            {
+            }
+        }
+
+        /// <summary>
+        /// 接続中のリムーバブルドライブおよび MTP デバイスをバックグラウンドで確認し、UI 状態へ反映します
+        /// </summary>
+        /// <param name="cancellationToken">処理を中断するためのキャンセルトークン</param>
+        /// <returns>非同期確認処理を表すタスク</returns>
+        public async Task CheckConnectedDevicesAsync(CancellationToken cancellationToken = default)
+        {
+            if (_disposed || cancellationToken.IsCancellationRequested)
+            {
+                return;
+            }
+
+            Interlocked.Exchange(ref _hasTriggeredDeviceCheck, 1);
+
+            if (Interlocked.Exchange(ref _isCheckingDevices, 1) != 0)
+            {
+                Volatile.Write(ref _hasPendingDeviceRecheck, 1);
+                return;
+            }
+
+            try
+            {
+                while (!_disposed && !cancellationToken.IsCancellationRequested)
+                {
+                    Volatile.Write(ref _hasPendingDeviceRecheck, 0);
+
+                    bool connected = await Task.Run(DetectConnectedDevices, cancellationToken).ConfigureAwait(false);
+
+                    if (_disposed || cancellationToken.IsCancellationRequested)
+                    {
+                        return;
+                    }
+
+                    await ApplyDeviceConnectionStateAsync(connected).ConfigureAwait(false);
+
+                    if (Interlocked.Exchange(ref _hasPendingDeviceRecheck, 0) == 0)
+                    {
+                        break;
+                    }
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                // キャンセル時は安全に終了
+            }
+            finally
+            {
+                Interlocked.Exchange(ref _isCheckingDevices, 0);
+
+                // チェック完了直前に別通知が割り込んだ場合の取りこぼし防止
+                if (!_disposed && !cancellationToken.IsCancellationRequested &&
+                    Interlocked.Exchange(ref _hasPendingDeviceRecheck, 0) != 0)
+                {
+                    try
+                    {
+                        _ = CheckConnectedDevicesAsync(_lifecycleCts.Token);
+                    }
+                    catch (ObjectDisposedException)
+                    {
+                    }
+                }
+            }
+        }
+
+        private bool DetectConnectedDevices()
+        {
+            var probeOverride = DeviceConnectionProbeOverride;
+            if (probeOverride != null)
+            {
+                try
+                {
+                    return probeOverride();
+                }
+                catch
+                {
+                    return false;
+                }
+            }
+
+            bool hasRemovable = false;
+            try
+            {
+                hasRemovable = DriveInfo.GetDrives().Any(d => d.DriveType == DriveType.Removable && d.IsReady);
+            }
+            catch
+            {
+                // Ignore DriveInfo exceptions
+            }
+
+            bool hasMtp = false;
+            try
+            {
+                hasMtp = MediaDevice.GetDevices().Any();
+            }
+            catch
+            {
+                // Ignore MTP exceptions
+            }
+
+            return hasRemovable || hasMtp;
+        }
+
+        private Task ApplyDeviceConnectionStateAsync(bool connected)
+        {
+            void Apply()
+            {
+                if (_disposed)
+                {
+                    return;
+                }
+
+                bool changed = _isDeviceConnected != connected;
+                if (changed)
+                {
+                    IsDeviceConnected = connected;
+                }
+                else if (connected && CurrentViewType == ViewType.DeviceSync)
+                {
+                    DeviceBrowser.RefreshDrives();
+                }
+
+                if (!IsDeviceConnected && CurrentViewType == ViewType.DeviceSync)
+                {
+                    CurrentViewType = ViewType.Albums;
+                }
+            }
+
+            var dispatcher = System.Windows.Application.Current?.Dispatcher;
+            if (dispatcher != null && !dispatcher.HasShutdownStarted && !dispatcher.HasShutdownFinished)
+            {
+                if (dispatcher.CheckAccess())
+                {
+                    Apply();
+                    return Task.CompletedTask;
+                }
+
+                return dispatcher.InvokeAsync(Apply).Task;
+            }
+
+            Apply();
+            return Task.CompletedTask;
+        }
+
+        private void StartDeviceSyncFallbackTimer()
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            if (_deviceSyncFallbackTimer == null)
+            {
+                _deviceSyncFallbackTimer = new DispatcherTimer
+                {
+                    Interval = TimeSpan.FromSeconds(DeviceSyncFallbackIntervalSeconds)
+                };
+                _deviceSyncFallbackTimer.Tick += OnDeviceSyncFallbackTimerTick;
+            }
+
+            if (!_deviceSyncFallbackTimer.IsEnabled)
+            {
+                _deviceSyncFallbackTimer.Start();
+            }
+        }
+
+        private void StopDeviceSyncFallbackTimer()
+        {
+            if (_deviceSyncFallbackTimer != null && _deviceSyncFallbackTimer.IsEnabled)
+            {
+                _deviceSyncFallbackTimer.Stop();
+            }
+        }
+
+        private void OnDeviceSyncFallbackTimerTick(object? sender, EventArgs e)
+        {
+            if (_disposed || CurrentViewType != ViewType.DeviceSync)
+            {
+                StopDeviceSyncFallbackTimer();
+                return;
+            }
+
+            try
+            {
+                _ = CheckConnectedDevicesAsync(_lifecycleCts.Token);
+            }
+            catch (ObjectDisposedException)
+            {
+            }
+        }
+
+        private void CancelDeviceChangeDebounce()
+        {
+            CancellationTokenSource? cts;
+            lock (_deviceDebounceLock)
+            {
+                cts = _deviceCheckDebounceCts;
+                _deviceCheckDebounceCts = null;
+            }
+
+            if (cts != null)
+            {
+                try
+                {
+                    cts.Cancel();
+                }
+                catch (ObjectDisposedException)
+                {
+                }
+                finally
+                {
+                    cts.Dispose();
+                }
             }
         }
 
@@ -3043,7 +3380,8 @@ namespace AudioEffector.Presentation.ViewModels
         /// </summary>
         public void Cleanup()
         {
-            _timer.Stop();
+            StopDeviceSyncFallbackTimer();
+            CancelDeviceChangeDebounce();
             if (Lyrics != null)
             {
                 Lyrics.IsActiveView = false;
@@ -3638,9 +3976,27 @@ namespace AudioEffector.Presentation.ViewModels
         {
             if (!_disposed)
             {
+                _disposed = true;
                 if (disposing)
                 {
-                    _timer?.Stop();
+                    StopDeviceSyncFallbackTimer();
+                    if (_deviceSyncFallbackTimer != null)
+                    {
+                        _deviceSyncFallbackTimer.Tick -= OnDeviceSyncFallbackTimerTick;
+                        _deviceSyncFallbackTimer = null;
+                    }
+                    CancelDeviceChangeDebounce();
+                    try
+                    {
+                        _lifecycleCts.Cancel();
+                    }
+                    catch (ObjectDisposedException)
+                    {
+                    }
+                    finally
+                    {
+                        _lifecycleCts.Dispose();
+                    }
                     if (Library != null)
                     {
                         Library.AlbumDetailRequested -= OnLibraryAlbumDetailRequested;
@@ -3740,7 +4096,6 @@ namespace AudioEffector.Presentation.ViewModels
                     _fallbackSettingsRepository?.Dispose();
                     (_audioService as IDisposable)?.Dispose();
                 }
-                _disposed = true;
             }
         }
 
