@@ -1339,15 +1339,27 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
             {
                 try
                 {
-                    using var tfile = TagLib.File.Create(track.FilePath);
+                    byte[]? bin = null;
+                    if (AudioEffector.Infrastructure.Audio.DsdFormatParser.IsDsdExtension(track.FilePath))
+                    {
+                        bin = AudioEffector.Infrastructure.Library.TagLibMetadataExtractor.TryExtractDsdAlbumArtBytes(track.FilePath);
+                    }
+                    else
+                    {
+                        using var tfile = TagLib.File.Create(track.FilePath);
+                        if (tfile.Tag.Pictures.Length > 0)
+                        {
+                            bin = tfile.Tag.Pictures[0].Data.Data;
+                        }
+                    }
+
                     if (Volatile.Read(ref _trackArtworkGeneration) != artworkGeneration)
                     {
                         return;
                     }
 
-                    if (tfile.Tag.Pictures.Length > 0)
+                    if (bin != null && bin.Length > 0)
                     {
-                        var bin = tfile.Tag.Pictures[0].Data.Data;
                         RunOnUiThread(() =>
                         {
                             if (Volatile.Read(ref _trackArtworkGeneration) != artworkGeneration)
