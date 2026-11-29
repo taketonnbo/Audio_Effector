@@ -71,7 +71,7 @@
 
 ## 7. パフォーマンス最適化要件
 
-PC側アルバム一覧 `ListBox` には `VirtualizingStackPanel.IsVirtualizing="True"` および `VirtualizationMode="Recycling"` を指定する（機器ディレクトリ一覧および展開トラック `ItemsControl` は標準描画）。
+PC側アルバム一覧 `ListBox` には `VirtualizingStackPanel.IsVirtualizing="True"` および `VirtualizationMode="Recycling"` を指定する（機器ディレクトリ一覧および展開トラック `ItemsControl` は標準描画）。また、`DeviceBrowserViewModel` は `Albums.CollectionChanged`（`BulkObservableCollection<T>` による `Reset` 含む）および選択状態変更時のサマリ再計算を `DispatcherPriority.Background` でコアレッシングし、`UpdateSelectionSummary()` はコレクション複製を排除した 1 パス走査で実行することで大量アルバム読み込み時の $O(A \times T)$ 重複集計を防止する（詳細: [03_UIスレッド・非同期制御・コレクション更新最適化.md](../../詳細設計/速度改善/03_UIスレッド・非同期制御・コレクション更新最適化.md)）。
 
 ## 8. 関連Issue・仕様書
 
