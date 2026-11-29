@@ -452,7 +452,7 @@
                                                     <RectangleGeometry Rect="0,0,40,40" RadiusX="2" RadiusY="2"/>
                                                 </Border.Clip>
                                                 <!-- Use AlbumArtLoader attached property -->
-                                                <Image services:AlbumArtLoader.SourcePath="{Binding Tracks[0].FilePath}" Stretch="UniformToFill"/>
+                                                <Image services:AlbumArtLoader.SourcePath="{Binding RepresentativeTrackFilePath}" Stretch="UniformToFill"/>
                                             </Border>
                                             <!-- Play Overlay -->
                                             <Button Command="{Binding DataContext.PlayAlbumCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" 
@@ -840,7 +840,7 @@
                                 </Setter.Value>
                             </Setter>
                             <Style.Triggers>
-                                <DataTrigger Binding="{Binding IsTracksExpanded}" Value="True">
+                                <DataTrigger Binding="{Binding IsTracksExpanded, FallbackValue=False}" Value="True">
                                     <Setter Property="Panel.ZIndex" Value="100"/>
                                 </DataTrigger>
                             </Style.Triggers>
@@ -853,7 +853,7 @@
                     </ListBox.ItemsPanel>
                     <ListBox.ItemTemplate>
                             <DataTemplate>
-                                <Expander Style="{StaticResource AlbumGridExpanderStyle}" IsExpanded="{Binding IsTracksExpanded, Mode=TwoWay}">
+                                <Expander Style="{StaticResource AlbumGridExpanderStyle}" IsExpanded="{Binding IsTracksExpanded, Mode=OneWay, FallbackValue=False}">
                                     <Expander.Header>
                                         <Grid x:Name="AlbumCardGrid" Width="140" Height="170" ClipToBounds="False" Background="Transparent" Tag="{Binding DataContext, RelativeSource={RelativeSource AncestorType=UserControl}}">
                                             <Grid.ContextMenu>
@@ -921,7 +921,7 @@
                                                                   Style="{StaticResource AlbumTracksToggleButtonStyle}"
                                                                   Command="{Binding DataContext.ToggleAlbumTracksCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                                                   CommandParameter="{Binding}"
-                                                                  IsChecked="{Binding IsTracksExpanded, Mode=OneWay}"
+                                                                  IsChecked="{Binding IsTracksExpanded, Mode=OneWay, FallbackValue=False}"
                                                                   VerticalAlignment="Bottom" HorizontalAlignment="Left"
                                                                   Margin="4,0,0,4"
                                                                   Panel.ZIndex="15"
@@ -938,14 +938,14 @@
                                                             ToolTip="アルバム詳細情報を表示"/>
                                                     
                                                     <!-- Album Selection CheckBox -->
-                                                    <CheckBox IsChecked="{Binding IsSelected}" VerticalAlignment="Top" HorizontalAlignment="Right" Margin="0,8,8,0"
+                                                    <CheckBox IsChecked="{Binding IsSelected, FallbackValue=False}" VerticalAlignment="Top" HorizontalAlignment="Right" Margin="0,8,8,0"
                                                               Panel.ZIndex="15">
                                                         <CheckBox.Style>
                                                             <Style TargetType="CheckBox">
                                                                 <Setter Property="Visibility" Value="Collapsed"/>
                                                                 <Style.Triggers>
 
-                                                                    <DataTrigger Binding="{Binding IsOnDevice}" Value="True">
+                                                                    <DataTrigger Binding="{Binding IsOnDevice, FallbackValue=False}" Value="True">
                                                                         <Setter Property="IsEnabled" Value="False"/>
                                                                         <Setter Property="IsChecked" Value="False"/>
                                                                         <Setter Property="Opacity" Value="0.5"/>
