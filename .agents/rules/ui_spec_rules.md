@@ -91,6 +91,45 @@ description: Audio EffectorにおけるUI仕様書作成ルール。デザイン
 - コントロールの記述には、共通仕様書で標準化されたバリアント（PrimaryButton, SecondaryButton, SubtleButton, SearchBox, NeonSliderStyle, VirtualizedListBox 等）を明記してください。
 - リスト項目には、行選択時の**「左端ネオンシアンアクセント縦バー（幅3px）」**およびホバーハイライト仕様を漏れなく定義してください。
 
+### 3.3 選択状態を持つ WPF ボタンのホバー配色・トリガー設計規約
+選択状態（`IsSelected` / `IsChecked` / モード選択等）を持つ WPF ボタン（セグメントボタン・トグルボタン・タグチップ等）を設計・実装する際は、Dark / Light 両テーマでの視認性破綻を防ぐため、以下の規約を厳守してください：
+
+1. **`ControlTemplate.Triggers` での `IsMouseOver` 背景無条件上書き禁止**:
+   - WPF では `ControlTemplate.Triggers` が `Style.Triggers` より高い優先順位で適用されます。
+   - 共通テンプレートの `ControlTemplate.Triggers` 内で `IsMouseOver="True"` 時に `Background` を無条件に `ControlBackgroundHighlightBrush` 等へ上書きすると、`Style.Triggers` 側で設定した選択中の文字色（`InverseTextForegroundBrush` 等）と背景色が衝突し、LightTheme で白地＋白文字（視認不可）・DarkTheme で低コントラストになる不具合が発生します。
+   - テンプレート内の `Border.Background` は `{TemplateBinding Background}` を参照し、`ControlTemplate.Triggers` には無条件の `IsMouseOver` 背景色上書きを配置しないでください（押下時の `Opacity` 変化など、色コントラストを損なわないフィードバックのみに留めます）。
+2. **`Style.Triggers` での `MultiDataTrigger` による状態別ホバー配色の明示分離**:
+   - ホバー配色は `Style.Triggers` 側の `MultiDataTrigger`（または状態別の明示トリガー）を用いて、**非選択ホバー**と**選択中ホバー**を明示的に分離して定義してください：
+     - **非選択ホバー**（選択状態 `False` かつ `IsMouseOver="True"`）: `Background="{DynamicResource ControlBackgroundHighlightBrush}"`、`Foreground="{DynamicResource TextForegroundBrush}"`
+     - **選択中（通常）**（選択状態 `True`）: `Background="{DynamicResource NeonCyanBrush}"`、`Foreground="{DynamicResource InverseTextForegroundBrush}"`
+     - **選択中ホバー**（選択状態 `True` かつ `IsMouseOver="True"`）: `Background="{DynamicResource DarkNeonCyanBrush}"`、`Foreground="{DynamicResource InverseTextForegroundBrush}"`（`Style.Triggers` の後発優先が効くよう、選択中 `DataTrigger` より後に配置します）
+   ```xml
+   <Style.Triggers>
+       <MultiDataTrigger>
+           <MultiDataTrigger.Conditions>
+               <Condition Binding="{Binding IsSelected}" Value="False"/>
+               <Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource Self}}" Value="True"/>
+           </MultiDataTrigger.Conditions>
+           <Setter Property="Background" Value="{DynamicResource ControlBackgroundHighlightBrush}"/>
+           <Setter Property="Foreground" Value="{DynamicResource TextForegroundBrush}"/>
+       </MultiDataTrigger>
+       <DataTrigger Binding="{Binding IsSelected}" Value="True">
+           <Setter Property="Background" Value="{DynamicResource NeonCyanBrush}"/>
+           <Setter Property="Foreground" Value="{DynamicResource InverseTextForegroundBrush}"/>
+       </DataTrigger>
+       <MultiDataTrigger>
+           <MultiDataTrigger.Conditions>
+               <Condition Binding="{Binding IsSelected}" Value="True"/>
+               <Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource Self}}" Value="True"/>
+           </MultiDataTrigger.Conditions>
+           <Setter Property="Background" Value="{DynamicResource DarkNeonCyanBrush}"/>
+           <Setter Property="Foreground" Value="{DynamicResource InverseTextForegroundBrush}"/>
+       </MultiDataTrigger>
+   </Style.Triggers>
+   ```
+3. **Dark / Light 両テーマでの視認性検証必須**:
+   - 選択状態を持つ WPF ボタンのスタイルを新規作成・変更した場合は、Dark / Light 両テーマで背景色と前景色のコントラスト破綻がないこと（`ControlTemplate.Triggers` による無条件 `IsMouseOver` 背景上書きが存在せず、非選択ホバーと選択中ホバーが分離されていること）を、XAML 構造テストまたは実 WPF テストで検証してください。
+
 ---
 
 ## 4. パフォーマンス最適化方針の遵守
