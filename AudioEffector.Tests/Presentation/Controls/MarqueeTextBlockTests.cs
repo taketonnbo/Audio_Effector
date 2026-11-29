@@ -252,7 +252,7 @@ public class MarqueeTextBlockTests
     /// コンストラクタ初期化時に通常表示用TextBlockのみが生成され、スクロール用Canvasは遅延生成されることを検証します。
     /// </summary>
     [Fact]
-    public void Constructor_ビジュアルツリー構造_静止用TextBlockと2連スクロール用Canvasが配置されること()
+    public void Constructor_ビジュアルツリー構造_初期時は静止用TextBlockのみ生成されスクロール用Canvasは遅延生成されること()
     {
         RunInStaThread(() =>
         {
