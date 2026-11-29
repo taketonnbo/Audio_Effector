@@ -318,4 +318,95 @@ public sealed class AppSettingsTests
         Assert.Equal(McpLaunchMode.MiniPlayer, invalidJsonRestored!.McpDefaultLaunchMode);
         Assert.Equal(McpLaunchMode.MiniPlayer, invalidAssigned.McpDefaultLaunchMode);
     }
+
+    /// <summary>
+    /// DefaultTabBackground および TabBackgrounds の既定値、JSON ラウンドトリップ、大文字小文字非依存検索、
+    /// 旧形式 JSON（キー欠落・null 値・辞書内 null エントリ）からの後方互換読み込み、および異常値クランプを検証します。
+    /// </summary>
+    [Fact]
+    public void TabBackgroundSettings_JSONシリアライズおよび旧形式デシリアライズ_後方互換性とクランプが正しく動作すること()
+    {
+        // Arrange
+        var defaultSettings = new AppSettings();
+        var sut = new AppSettings
+        {
+            DefaultTabBackground = new TabBackgroundConfig
+            {
+                BackgroundType = TabBackgroundType.AlbumArt,
+                Opacity = 0.45,
+                BlurRadius = 16.0
+            },
+            TabBackgrounds = new Dictionary<string, TabBackgroundConfig>
+            {
+                ["AllSongs"] = new TabBackgroundConfig
+                {
+                    BackgroundType = TabBackgroundType.CustomImage,
+                    ImagePath = @"C:\Wallpapers\all_songs.png",
+                    Opacity = 0.8,
+                    BlurRadius = 8.0
+                },
+                ["FutureUnknownTab"] = new TabBackgroundConfig
+                {
+                    BackgroundType = TabBackgroundType.AlbumArt,
+                    Opacity = 0.5,
+                    BlurRadius = 10.0
+                }
+            }
+        };
+
+        const string legacyJson = """{"Theme":0,"Volume":0.8}""";
+        const string nullFieldsJson = """{"DefaultTabBackground":null,"TabBackgrounds":null}""";
+        const string outOfRangeJson = """
+        {
+          "DefaultTabBackground": { "BackgroundType": 99, "ImagePath": "   ", "Opacity": 5.0, "BlurRadius": -12.0 },
+          "TabBackgrounds": {
+            "Albums": { "BackgroundType": 1, "ImagePath": "C:\\bg.jpg", "Opacity": -0.2, "BlurRadius": 999.0 },
+            "NullEntry": null
+          }
+        }
+        """;
+
+        // Act
+        string json = JsonSerializer.Serialize(sut);
+        var restored = JsonSerializer.Deserialize<AppSettings>(json);
+        var legacyRestored = JsonSerializer.Deserialize<AppSettings>(legacyJson);
+        var nullRestored = JsonSerializer.Deserialize<AppSettings>(nullFieldsJson);
+        var outOfRangeRestored = JsonSerializer.Deserialize<AppSettings>(outOfRangeJson);
+
+        // Assert: 既定値
+        Assert.NotNull(defaultSettings.DefaultTabBackground);
+        Assert.Equal(TabBackgroundType.Default, defaultSettings.DefaultTabBackground.BackgroundType);
+        Assert.NotNull(defaultSettings.TabBackgrounds);
+        Assert.Empty(defaultSettings.TabBackgrounds);
+
+        // Assert: ラウンドトリップ＆大文字小文字非依存・未知キー保持
+        Assert.NotNull(restored);
+        Assert.Equal(TabBackgroundType.AlbumArt, restored!.DefaultTabBackground.BackgroundType);
+        Assert.Equal(0.45, restored.DefaultTabBackground.Opacity);
+        Assert.Equal(16.0, restored.DefaultTabBackground.BlurRadius);
+        Assert.True(restored.TabBackgrounds.TryGetValue("allsongs", out var allSongsBg));
+        Assert.Equal(TabBackgroundType.CustomImage, allSongsBg!.BackgroundType);
+        Assert.Equal(@"C:\Wallpapers\all_songs.png", allSongsBg.ImagePath);
+        Assert.True(restored.TabBackgrounds.ContainsKey("FutureUnknownTab"));
+
+        // Assert: 旧形式・null JSON 互換
+        Assert.NotNull(legacyRestored);
+        Assert.Equal(TabBackgroundType.Default, legacyRestored!.DefaultTabBackground.BackgroundType);
+        Assert.Empty(legacyRestored.TabBackgrounds);
+
+        Assert.NotNull(nullRestored);
+        Assert.NotNull(nullRestored!.DefaultTabBackground);
+        Assert.NotNull(nullRestored.TabBackgrounds);
+        Assert.Empty(nullRestored.TabBackgrounds);
+
+        // Assert: 異常値クランプ・null エントリ除外
+        Assert.NotNull(outOfRangeRestored);
+        Assert.Equal(TabBackgroundType.Default, outOfRangeRestored!.DefaultTabBackground.BackgroundType);
+        Assert.Null(outOfRangeRestored.DefaultTabBackground.ImagePath);
+        Assert.Equal(1.0, outOfRangeRestored.DefaultTabBackground.Opacity);
+        Assert.Equal(0.0, outOfRangeRestored.DefaultTabBackground.BlurRadius);
+        Assert.Single(outOfRangeRestored.TabBackgrounds);
+        Assert.Equal(0.0, outOfRangeRestored.TabBackgrounds["Albums"].Opacity);
+        Assert.Equal(50.0, outOfRangeRestored.TabBackgrounds["Albums"].BlurRadius);
+    }
 }

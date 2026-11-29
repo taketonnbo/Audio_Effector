@@ -969,6 +969,134 @@ public class SettingsViewModelTests
         Assert.Equal("通常画面で起動", normalInitialSut.SelectedMcpLaunchMode);
     }
 
+    /// <summary>
+    /// タブ背景設定において、共通設定・個別タブ上書き・カスタム画像選択＆クリア・スライダークランプ・
+    /// 共通設定へのリセット・リアルタイム通知イベントおよび永続化が一貫動作することを検証します。
+    /// </summary>
+    [Fact]
+    public void タブ背景設定_共通設定および個別タブ上書きとリセット時_設定保存とリアルタイム通知が行われること()
+    {
+        // Arrange
+        var storedSettings = new AppSettings();
+        var settingsServiceMock = new Mock<ISettingsService>();
+        settingsServiceMock.Setup(s => s.LoadSettings()).Returns(() => storedSettings);
+        settingsServiceMock
+            .Setup(s => s.UpdateSettings(It.IsAny<Action<AppSettings>>()))
+            .Callback<Action<AppSettings>>(update => update(storedSettings));
+
+        string tempImagePath = Path.Combine(Path.GetTempPath(), $"ae_tab_bg_{Guid.NewGuid():N}.png");
+        File.WriteAllBytes(tempImagePath, CreateMinimalPngBytes());
+
+        try
+        {
+            int eventCount = 0;
+            TabBackgroundConfig? latestDefault = null;
+            IReadOnlyDictionary<string, TabBackgroundConfig>? latestTabs = null;
+
+            var sut = new SettingsViewModel(
+                settingsServiceMock.Object,
+                _audioServiceMock.Object,
+                dataDirectoryProvider: null,
+                dataDirectoryMigrationService: null,
+                folderPicker: null,
+                migrationPrompt: null,
+                messageNotifier: null,
+                logConfigurationManager: null,
+                folderOpener: null,
+                listeningStatsService: null,
+                resetConfirmationPrompt: null,
+                imageFilePicker: _ => tempImagePath,
+                currentAlbumArtProvider: null);
+
+            sut.TabBackgroundSettingsChanged += (def, tabs) =>
+            {
+                eventCount++;
+                latestDefault = def;
+                latestTabs = tabs;
+            };
+
+            // Assert: 初期状態
+            Assert.Contains("外観・背景", sut.Categories);
+            Assert.True(sut.SelectedTabBackgroundTarget.IsDefaultTarget);
+            Assert.Equal("デフォルト（なし）", sut.SelectedTabBackgroundType);
+            Assert.False(sut.IsCustomImageBackgroundSelected);
+            Assert.False(sut.IsTabBackgroundEffectEnabled);
+            Assert.False(sut.CanResetSelectedTabBackground);
+
+            // Act 1: 全体共通をアルバムアートへ変更＋不透明度・ぼかし調整（範囲外クランプ含む）
+            sut.SelectedTabBackgroundType = "再生中のアルバムアート";
+            sut.SelectedTabBackgroundOpacity = 1.5;
+            sut.SelectedTabBackgroundBlurRadius = 80.0;
+
+            // Assert 1
+            Assert.Equal(TabBackgroundType.AlbumArt, storedSettings.DefaultTabBackground.BackgroundType);
+            Assert.Equal(1.0, sut.SelectedTabBackgroundOpacity);
+            Assert.Equal(50.0, sut.SelectedTabBackgroundBlurRadius);
+            Assert.True(sut.IsTabBackgroundEffectEnabled);
+            Assert.NotNull(latestDefault);
+            Assert.Equal(TabBackgroundType.AlbumArt, latestDefault!.BackgroundType);
+            Assert.Equal(3, eventCount);
+
+            // Act 2: 「すべての曲」タブへ切り替え → 共通設定を継承表示していること
+            var allSongsTarget = System.Linq.Enumerable.Single(
+                sut.AvailableTabBackgroundTargets,
+                t => t.TabKey == nameof(ViewType.AllSongs));
+            sut.SelectedTabBackgroundTarget = allSongsTarget;
+
+            // Assert 2: まだ個別設定は作成されていない
+            Assert.False(sut.IsSelectedTabUsingCustomOverride);
+            Assert.False(sut.CanResetSelectedTabBackground);
+            Assert.Equal("再生中のアルバムアート", sut.SelectedTabBackgroundType);
+
+            // Act 3: 「すべての曲」タブをカスタム画像へ変更して画像選択
+            sut.SelectedTabBackgroundType = "カスタム画像";
+            Assert.True(sut.IsCustomImageBackgroundSelected);
+            Assert.True(sut.BrowseTabBackgroundImageCommand.CanExecute(null));
+            sut.BrowseTabBackgroundImageCommand.Execute(null);
+
+            // Assert 3: 個別設定が保存されプレビュー画像も読み込まれること
+            Assert.True(sut.IsSelectedTabUsingCustomOverride);
+            Assert.True(sut.CanResetSelectedTabBackground);
+            Assert.Equal(tempImagePath, sut.SelectedTabBackgroundImagePath);
+            Assert.True(sut.HasTabBackgroundPreviewImage);
+            Assert.True(storedSettings.TabBackgrounds.ContainsKey(nameof(ViewType.AllSongs)));
+            Assert.Equal(tempImagePath, storedSettings.TabBackgrounds[nameof(ViewType.AllSongs)].ImagePath);
+            Assert.NotNull(latestTabs);
+            Assert.True(latestTabs!.ContainsKey(nameof(ViewType.AllSongs)));
+
+            // Act 4: クリアコマンドで画像パスを削除
+            Assert.True(sut.ClearTabBackgroundImageCommand.CanExecute(null));
+            sut.ClearTabBackgroundImageCommand.Execute(null);
+
+            // Assert 4
+            Assert.Equal(string.Empty, sut.SelectedTabBackgroundImagePath);
+            Assert.False(sut.HasTabBackgroundPreviewImage);
+
+            // Act 5: 共通設定に戻すリセットコマンド
+            Assert.True(sut.ResetSelectedTabBackgroundCommand.CanExecute(null));
+            sut.ResetSelectedTabBackgroundCommand.Execute(null);
+
+            // Assert 5: 個別設定が削除され共通設定（AlbumArt）へ戻ること
+            Assert.False(sut.IsSelectedTabUsingCustomOverride);
+            Assert.False(sut.CanResetSelectedTabBackground);
+            Assert.False(storedSettings.TabBackgrounds.ContainsKey(nameof(ViewType.AllSongs)));
+            Assert.Equal("再生中のアルバムアート", sut.SelectedTabBackgroundType);
+        }
+        finally
+        {
+            if (File.Exists(tempImagePath))
+            {
+                File.Delete(tempImagePath);
+            }
+        }
+    }
+
+    private static byte[] CreateMinimalPngBytes()
+    {
+        return Convert.FromBase64String(
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==");
+    }
+
     private sealed class InMemoryListeningStatsRepository : IListeningStatsRepository
     {
         private ListeningStatsData _data = new();

@@ -104,6 +104,7 @@ public sealed class SettingsDialogTests
     /// </summary>
     [Theory]
     [InlineData("一般")]
+    [InlineData("外観・背景")]
     [InlineData("オーディオデバイス")]
     [InlineData("エフェクト・再生")]
     [InlineData("ショートカット")]
@@ -777,6 +778,61 @@ public sealed class SettingsDialogTests
             Assert.Equal("通常画面で起動", vm.SelectedMcpLaunchMode);
             Assert.Equal(McpLaunchMode.Normal, persistedSettings.McpDefaultLaunchMode);
             Assert.Contains("launch_app", noteTextBlock.Text);
+            Assert.False(listener.HasErrors, $"バインディングエラーが発生しました: {string.Join("; ", listener.Errors)}");
+        });
+    }
+
+    /// <summary>
+    /// 外観・背景カテゴリにタブ選択・背景タイプ・カスタム画像参照・不透明度/ぼかしスライダー・プレビュー枠が配置され、
+    /// 背景タイプ切替で活性状態が連動しバインディングエラー 0 件であることを検証します。
+    /// </summary>
+    [Fact]
+    public void 外観背景カテゴリ_背景設定コントロール配置時_背景タイプ切替で活性連動しバインディングエラーがないこと()
+    {
+        RunInStaThread(() =>
+        {
+            // Arrange
+            using var listener = new BindingErrorTraceListener();
+            var persistedSettings = new AppSettings();
+            var settingsServiceMock = new Mock<ISettingsService>();
+            settingsServiceMock.Setup(s => s.LoadSettings()).Returns(new AppSettings());
+            settingsServiceMock
+                .Setup(s => s.UpdateSettings(It.IsAny<Action<AppSettings>>()))
+                .Callback<Action<AppSettings>>(update => update(persistedSettings));
+            var audioServiceMock = new Mock<IAudioService>();
+            var vm = new SettingsViewModel(settingsServiceMock.Object, audioServiceMock.Object);
+            vm.SelectedCategory = "外観・背景";
+
+            var sut = new SettingsDialog(vm);
+            var rootContent = Assert.IsAssignableFrom<FrameworkElement>(sut.Content);
+            rootContent.Measure(new Size(760, 560));
+            rootContent.Arrange(new Rect(0, 0, 760, 560));
+            rootContent.UpdateLayout();
+
+            var targetComboBox = Assert.IsType<ComboBox>(sut.FindName("TabBackgroundTargetComboBox"));
+            var typeComboBox = Assert.IsType<ComboBox>(sut.FindName("TabBackgroundTypeComboBox"));
+            var imagePathTextBox = Assert.IsType<TextBox>(sut.FindName("TabBackgroundImagePathTextBox"));
+            var opacitySlider = Assert.IsType<Slider>(sut.FindName("TabBackgroundOpacitySlider"));
+            var blurSlider = Assert.IsType<Slider>(sut.FindName("TabBackgroundBlurRadiusSlider"));
+            var previewBorder = Assert.IsType<Border>(sut.FindName("TabBackgroundPreviewBorder"));
+
+            // Assert: 初期状態（デフォルト（なし））
+            Assert.True(targetComboBox.Items.Count >= 11);
+            Assert.Equal(3, typeComboBox.Items.Count);
+            Assert.False(imagePathTextBox.IsEnabled);
+            Assert.False(opacitySlider.IsEnabled);
+            Assert.False(blurSlider.IsEnabled);
+            Assert.NotNull(previewBorder);
+
+            // Act: カスタム画像へ切替
+            typeComboBox.SelectedItem = "カスタム画像";
+            rootContent.UpdateLayout();
+
+            // Assert: 画像欄・スライダーが有効化されること
+            Assert.True(imagePathTextBox.IsEnabled);
+            Assert.True(opacitySlider.IsEnabled);
+            Assert.True(blurSlider.IsEnabled);
+            Assert.Equal(TabBackgroundType.CustomImage, persistedSettings.DefaultTabBackground.BackgroundType);
             Assert.False(listener.HasErrors, $"バインディングエラーが発生しました: {string.Join("; ", listener.Errors)}");
         });
     }
