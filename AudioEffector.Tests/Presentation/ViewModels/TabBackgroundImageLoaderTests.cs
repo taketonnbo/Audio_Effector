@@ -197,6 +197,40 @@ public sealed class TabBackgroundImageLoaderTests
         Assert.Same(blurredFirst, cached);
     }
 
+    /// <summary>
+    /// 縦長のカスタム画像に対してぼかし半径を指定して読み込んだ場合、
+    /// 長辺（PixelWidth / PixelHeight の両方）が DefaultBlurDecodePixelWidth 以下へ縮小された Freeze 済み画像が返ることを検証します。
+    /// </summary>
+    [Fact]
+    public void LoadImage_縦長カスタム画像でぼかし半径指定時_長辺がDefaultBlurDecodePixelWidth以下へ縮小されること()
+    {
+        // Arrange
+        var sut = new TabBackgroundImageLoader();
+        string portraitPath = Path.Combine(Path.GetTempPath(), $"ae_portrait_{Guid.NewGuid():N}.png");
+        CreateCheckeredPngFile(portraitPath, width: 200, height: 800);
+
+        try
+        {
+            // Act
+            var result = sut.LoadImage(portraitPath, TabBackgroundImageLoader.DefaultMainDecodePixelWidth, blurRadius: 20.0);
+
+            // Assert
+            var bitmap = Assert.IsAssignableFrom<BitmapSource>(result);
+            Assert.True(bitmap.IsFrozen);
+            Assert.True(bitmap.PixelWidth <= TabBackgroundImageLoader.DefaultBlurDecodePixelWidth);
+            Assert.True(bitmap.PixelHeight <= TabBackgroundImageLoader.DefaultBlurDecodePixelWidth);
+            Assert.Equal(TabBackgroundImageLoader.DefaultBlurDecodePixelWidth, bitmap.PixelHeight);
+            Assert.Equal(90, bitmap.PixelWidth);
+        }
+        finally
+        {
+            if (File.Exists(portraitPath))
+            {
+                File.Delete(portraitPath);
+            }
+        }
+    }
+
     private static BitmapSource CreateCheckeredBitmapSource(int width, int height)
     {
         int stride = width * 4;
