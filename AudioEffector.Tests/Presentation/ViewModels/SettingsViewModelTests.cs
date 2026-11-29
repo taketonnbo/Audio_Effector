@@ -1220,6 +1220,51 @@ public class SettingsViewModelTests
         _settingsServiceMock.Verify(s => s.UpdateSettings(It.IsAny<Action<AppSettings>>()), Times.Exactly(5));
     }
 
+    /// <summary>
+    /// 出力モード・ソースサンプルレート自動追従・DSD 出力方式の変更時に永続化・IAudioService 反映・UI 連動プロパティ通知が行われることを検証します。
+    /// </summary>
+    [Fact]
+    public void AudioOutputSettings_プロパティ変更時_設定永続化とAudioService反映および案内テキスト更新が行われること()
+    {
+        // Arrange
+        var storedSettings = new AppSettings();
+        var settingsServiceMock = new Mock<ISettingsService>();
+        settingsServiceMock.Setup(s => s.LoadSettings()).Returns(() => storedSettings);
+        settingsServiceMock
+            .Setup(s => s.UpdateSettings(It.IsAny<Action<AppSettings>>()))
+            .Callback<Action<AppSettings>>(update => update(storedSettings));
+
+        var sut = new SettingsViewModel(settingsServiceMock.Object, _audioServiceMock.Object);
+
+        // Assert: 初期状態
+        Assert.Contains(176400, sut.AvailableSampleRates);
+        Assert.Contains(352800, sut.AvailableSampleRates);
+        Assert.Equal(AudioOutputMode.WasapiShared, sut.SelectedAudioOutputMode);
+        Assert.False(sut.FollowSourceSampleRate);
+        Assert.True(sut.IsManualSampleRateEnabled);
+        Assert.Equal(DsdOutputMode.PcmConversion, sut.SelectedDsdOutputMode);
+        Assert.False(sut.IsDoPModeAvailable);
+
+        // Act
+        sut.SelectedAudioOutputMode = AudioOutputMode.WasapiExclusive;
+        sut.FollowSourceSampleRate = true;
+        sut.SelectedDsdOutputMode = DsdOutputMode.DoP;
+
+        // Assert
+        Assert.Equal(AudioOutputMode.WasapiExclusive, storedSettings.AudioOutputMode);
+        Assert.True(storedSettings.FollowSourceSampleRate);
+        Assert.Equal(DsdOutputMode.DoP, storedSettings.DsdOutputMode);
+        Assert.True(sut.IsWasapiExclusiveSelected);
+        Assert.True(sut.IsDoPModeAvailable);
+        Assert.False(sut.IsManualSampleRateEnabled);
+        Assert.Contains("DoP", sut.OutputModeNoticeText);
+
+        _audioServiceMock.Verify(
+            a => a.UpdateAudioOutputSettings(AudioOutputMode.WasapiExclusive, true, DsdOutputMode.DoP),
+            Times.Once);
+        settingsServiceMock.Verify(s => s.UpdateSettings(It.IsAny<Action<AppSettings>>()), Times.Exactly(3));
+    }
+
     private static byte[] CreateMinimalPngBytes()
     {
         return Convert.FromBase64String(

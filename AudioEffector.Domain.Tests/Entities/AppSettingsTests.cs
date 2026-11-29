@@ -456,4 +456,52 @@ public sealed class AppSettingsTests
         Assert.Equal(0.0, posInfSettings.LrcDefaultOffsetSeconds);
         Assert.Equal(0.0, negInfSettings.LrcDefaultOffsetSeconds);
     }
+
+    /// <summary>
+    /// AudioOutputMode・FollowSourceSampleRate・DsdOutputMode の既定値、JSON ラウンドトリップ、
+    /// 旧設定 JSON（キー欠落）からの後方互換、および未定義列挙値のフォールバックを検証します。
+    /// </summary>
+    [Theory]
+    [InlineData(AudioOutputMode.WasapiShared, false, DsdOutputMode.PcmConversion)]
+    [InlineData(AudioOutputMode.WasapiExclusive, true, DsdOutputMode.DoP)]
+    [InlineData(AudioOutputMode.WaveOut, true, DsdOutputMode.PcmConversion)]
+    public void AudioOutputSettings_JSONシリアライズおよび旧形式デシリアライズ_既定値と後方互換が正しく動作すること(
+        AudioOutputMode expectedOutputMode,
+        bool expectedFollowSource,
+        DsdOutputMode expectedDsdMode)
+    {
+        // Arrange
+        var defaultSettings = new AppSettings();
+        var sut = new AppSettings
+        {
+            AudioOutputMode = expectedOutputMode,
+            FollowSourceSampleRate = expectedFollowSource,
+            DsdOutputMode = expectedDsdMode
+        };
+
+        // Act
+        string json = JsonSerializer.Serialize(sut);
+        var restored = JsonSerializer.Deserialize<AppSettings>(json);
+        var legacyRestored = JsonSerializer.Deserialize<AppSettings>("{\"Theme\":0,\"SampleRate\":44100}");
+        var invalidRestored = JsonSerializer.Deserialize<AppSettings>("{\"AudioOutputMode\":999,\"DsdOutputMode\":999}");
+
+        // Assert
+        Assert.Equal(AudioOutputMode.WasapiShared, defaultSettings.AudioOutputMode);
+        Assert.False(defaultSettings.FollowSourceSampleRate);
+        Assert.Equal(DsdOutputMode.PcmConversion, defaultSettings.DsdOutputMode);
+
+        Assert.NotNull(restored);
+        Assert.Equal(expectedOutputMode, restored!.AudioOutputMode);
+        Assert.Equal(expectedFollowSource, restored.FollowSourceSampleRate);
+        Assert.Equal(expectedDsdMode, restored.DsdOutputMode);
+
+        Assert.NotNull(legacyRestored);
+        Assert.Equal(AudioOutputMode.WasapiShared, legacyRestored!.AudioOutputMode);
+        Assert.False(legacyRestored.FollowSourceSampleRate);
+        Assert.Equal(DsdOutputMode.PcmConversion, legacyRestored.DsdOutputMode);
+
+        Assert.NotNull(invalidRestored);
+        Assert.Equal(AudioOutputMode.WasapiShared, invalidRestored!.AudioOutputMode);
+        Assert.Equal(DsdOutputMode.PcmConversion, invalidRestored.DsdOutputMode);
+    }
 }
