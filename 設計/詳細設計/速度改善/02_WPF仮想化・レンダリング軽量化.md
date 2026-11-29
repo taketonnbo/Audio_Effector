@@ -33,7 +33,7 @@
 - **原則 2（データバインディング最適化）**: `SpectrumBarItem` の閾値抑止維持と `PropertyChangedEventArgs` 静的キャッシュ（#507）
 - **原則 5（UI 仮想化の徹底・親 `ScrollViewer` 禁止）**: `ListBox` + 自前 `VirtualizingWrapPanel` + リサイクルモード導入（#504）
 - **原則 6（非表示 UI の `Visibility="Collapsed"` 徹底）**: タブ切替時の非アクティブ View を `Collapsed` で保持し、未展開収録曲・非ホバーオーバーレイの描画・生成を抑止（#505, #506）
-- **原則 6.2（高負荷エフェクト排除）**: `DropShadowEffect` を廃止し GPU 描画可能な多層 `Path` / `Border` 表現へ置換、スペクトラム描画を `ScaleTransform`（GPU 合成）へ移行（#506, #507）
+- **原則 6.2（高負荷エフェクト排除）**: `DropShadowEffect` を廃止し GPU 描画可能な多層 `Path` / `Border` 表現へ置換、スペクトラム描画を `ScaleTransform`（GPU 合成）へ移行（#506, #507）。あわせて `MainWindow.xaml`（`TabBackgroundLayer`）および `SettingsDialog.xaml`（プレビュー枠）のリアルタイム `BlurEffect` を撤去し、縮小オフスクリーン事前ブラー生成＋`Freeze()` キャッシュ済み単一 `Image` と `CacheMode="BitmapCache"` 構成へ統一（#579）
 - **原則 9（遅延初期化）**: タブ View の初回表示時遅延生成、`MarqueeTextBlock` のスクロール要素遅延生成、収録曲トレイの展開時遅延生成（#505, #506）
 
 ---
