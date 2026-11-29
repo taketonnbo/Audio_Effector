@@ -175,9 +175,20 @@ public sealed class BufferedAsyncSampleProvider : ISampleProvider, IDisposable
     /// <returns>目標サンプル数または EOF に到達した場合は <see langword="true"/>、タイムアウト・キャンセル・破棄時は <see langword="false"/></returns>
     public bool Prime(CancellationToken cancellationToken = default)
     {
+        return Prime(shouldCancel: null, cancellationToken);
+    }
+
+    /// <summary>
+    /// 再生開始前にリングバッファへ最小限の初期 PCM データを事前充填します（呼び出し元ロック外での実行を推奨）
+    /// </summary>
+    /// <param name="shouldCancel">呼び出し側の追い越しキャンセル等を判定する任意述語</param>
+    /// <param name="cancellationToken">キャンセル要求トークン</param>
+    /// <returns>目標サンプル数または EOF に到達した場合は <see langword="true"/>、タイムアウト・キャンセル・破棄時は <see langword="false"/></returns>
+    public bool Prime(Func<bool>? shouldCancel, CancellationToken cancellationToken = default)
+    {
         int defaultMinSamples = (int)Math.Ceiling(WaveFormat.SampleRate * (double)_channels * DefaultPrimeDurationMs / 1000.0);
         defaultMinSamples = Math.Clamp(defaultMinSamples, _channels, _capacity);
-        return Prime(defaultMinSamples, DefaultPrimeTimeoutMs, cancellationToken);
+        return Prime(defaultMinSamples, DefaultPrimeTimeoutMs, shouldCancel, cancellationToken);
     }
 
     /// <summary>
@@ -188,6 +199,23 @@ public sealed class BufferedAsyncSampleProvider : ISampleProvider, IDisposable
     /// <param name="cancellationToken">キャンセル要求トークン</param>
     /// <returns>目標サンプル数または EOF に到達した場合は <see langword="true"/>、タイムアウト・キャンセル・破棄時は <see langword="false"/></returns>
     public bool Prime(int minSamples, int timeoutMs = DefaultPrimeTimeoutMs, CancellationToken cancellationToken = default)
+    {
+        return Prime(minSamples, timeoutMs, shouldCancel: null, cancellationToken);
+    }
+
+    /// <summary>
+    /// 再生開始前にリングバッファへ指定サンプル数（または EOF まで）の初期 PCM データを事前充填します
+    /// </summary>
+    /// <param name="minSamples">待機目標サンプル数</param>
+    /// <param name="timeoutMs">最大待機時間（ミリ秒）</param>
+    /// <param name="shouldCancel">呼び出し側の追い越しキャンセル等を判定する任意述語</param>
+    /// <param name="cancellationToken">キャンセル要求トークン</param>
+    /// <returns>目標サンプル数または EOF に到達した場合は <see langword="true"/>、タイムアウト・キャンセル・破棄時は <see langword="false"/></returns>
+    public bool Prime(
+        int minSamples,
+        int timeoutMs,
+        Func<bool>? shouldCancel,
+        CancellationToken cancellationToken = default)
     {
         if (Volatile.Read(ref _disposedFlag) != 0)
         {
@@ -200,7 +228,7 @@ public sealed class BufferedAsyncSampleProvider : ISampleProvider, IDisposable
 
         while (true)
         {
-            if (Volatile.Read(ref _disposedFlag) != 0 || cancellationToken.IsCancellationRequested)
+            if (Volatile.Read(ref _disposedFlag) != 0 || cancellationToken.IsCancellationRequested || (shouldCancel?.Invoke() ?? false))
             {
                 return false;
             }

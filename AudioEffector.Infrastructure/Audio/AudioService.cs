@@ -782,66 +782,20 @@ public class AudioService : IAudioService
 
         bool started = await Task.Run(() =>
         {
-            AudioFileReader? preparedAudioFile = null;
-            BufferedAsyncSampleProvider? preparedReadAheadBuffer = null;
+            PreparedPlaybackPipeline? prepared = null;
             WaveOutEvent? preparedOutputDevice = null;
             try
             {
-                if (IsCurrentPlaybackInvalidatedOrCancelled(thisPlaybackId, cancellationToken))
+                prepared = TryPreparePlaybackPipeline(
+                    trackToPlay.FilePath,
+                    thisPlaybackId,
+                    targetSampleRate,
+                    () => IsCurrentPlaybackInvalidatedOrCancelled(thisPlaybackId, cancellationToken),
+                    cancellationToken);
+                if (prepared == null)
                 {
                     return false;
                 }
-
-                preparedAudioFile = new AudioFileReader(trackToPlay.FilePath);
-                var audioFileForSeek = preparedAudioFile;
-                preparedReadAheadBuffer = new BufferedAsyncSampleProvider(
-                    preparedAudioFile,
-                    targetTime => audioFileForSeek.CurrentTime = targetTime);
-                ISampleProvider sourceProvider = preparedReadAheadBuffer;
-
-                // Apply Peak Normalization if enabled
-                AppSettings settings = LoadAppSettings();
-                if (settings.EnableNormalize)
-                {
-                    float normalizeGain = CalculateNormalizeGain(
-                        trackToPlay.FilePath,
-                        () => IsCurrentPlaybackInvalidatedOrCancelled(thisPlaybackId, cancellationToken),
-                        out bool cancelled);
-                    if (cancelled)
-                    {
-                        return false;
-                    }
-
-                    sourceProvider = new VolumeSampleProvider(sourceProvider) { Volume = normalizeGain };
-                }
-
-                // 再生開始前に最小限の初期 PCM をロック外で事前充填する
-                preparedReadAheadBuffer.Prime(cancellationToken);
-
-                if (IsCurrentPlaybackInvalidatedOrCancelled(thisPlaybackId, cancellationToken))
-                {
-                    return false;
-                }
-
-                WdlResamplingSampleProvider? preparedResampler = null;
-                if (preparedAudioFile.WaveFormat.SampleRate != targetSampleRate)
-                {
-                    preparedResampler = new WdlResamplingSampleProvider(sourceProvider, targetSampleRate);
-                    sourceProvider = preparedResampler;
-                }
-
-                var preparedEqualizer = new EqualizerDsp(sourceProvider, Frequencies);
-                var aggregator = new SampleAggregator(preparedEqualizer);
-                var preparedVolumeProvider = new VolumeSampleProvider(aggregator);
-
-                long trackTotalTicks = preparedAudioFile.TotalTime.Ticks;
-                var positionTracker = new PositionTrackingSampleProvider(preparedVolumeProvider, trackTotalTicks);
-
-                var endDetector = new EndOfStreamProvider(positionTracker);
-                endDetector.EndOfStream += () =>
-                {
-                    _uiDispatcher.BeginInvoke(() => OnTrackEndedCore(thisPlaybackId));
-                };
 
                 lock (_lock)
                 {
@@ -850,14 +804,14 @@ public class AudioService : IAudioService
                         return false;
                     }
 
-                    preparedVolumeProvider.Volume = _volume;
+                    prepared.VolumeProvider.Volume = _volume;
 
                     preparedOutputDevice = new WaveOutEvent
                     {
                         DesiredLatency = targetBufferSizeMs,
                         NumberOfBuffers = 3
                     };
-                    preparedOutputDevice.Init(endDetector);
+                    preparedOutputDevice.Init(prepared.EndDetector);
                     preparedOutputDevice.PlaybackStopped += OnPlaybackStopped;
 
                     if (_currentPlaybackId != thisPlaybackId || cancellationToken.IsCancellationRequested)
@@ -866,20 +820,11 @@ public class AudioService : IAudioService
                     }
 
                     StopInternal();
-                    _audioFile = preparedAudioFile;
-                    preparedAudioFile = null;
-                    _readAheadBuffer = preparedReadAheadBuffer;
-                    preparedReadAheadBuffer = null;
-                    _resampler = preparedResampler;
-                    Volatile.Write(ref _equalizer, preparedEqualizer);
-                    Volatile.Write(ref _sampleAggregator, aggregator);
-                    Volatile.Write(ref _positionTracker, positionTracker);
-                    Interlocked.Exchange(ref _totalTimeTicks, trackTotalTicks);
-                    _masterVolumeProvider = preparedVolumeProvider;
-                    _outputDevice = preparedOutputDevice;
+                    CommitPreparedPipelineLocked(prepared, preparedOutputDevice);
+                    prepared = null;
                     preparedOutputDevice = null;
 
-                    _outputDevice.Play();
+                    _outputDevice!.Play();
                     if (_currentPlaybackId != thisPlaybackId || _outputDevice.PlaybackState != NAudio.Wave.PlaybackState.Playing)
                     {
                         StopInternal();
@@ -903,7 +848,7 @@ public class AudioService : IAudioService
             }
             finally
             {
-                DisposePreparedResources(preparedOutputDevice, preparedReadAheadBuffer, preparedAudioFile);
+                DisposePreparedResources(preparedOutputDevice, prepared?.ReadAheadBuffer, prepared?.AudioFile);
             }
         }).ConfigureAwait(false);
 
@@ -965,72 +910,21 @@ public class AudioService : IAudioService
 
         bool committed = await Task.Run(() =>
         {
-            AudioFileReader? preparedAudioFile = null;
-            BufferedAsyncSampleProvider? preparedReadAheadBuffer = null;
+            PreparedPlaybackPipeline? prepared = null;
             WaveOutEvent? preparedOutputDevice = null;
             bool ownershipTransferred = false;
             try
             {
-                if (IsPlaybackSupersededOrCancelled(thisPlaybackId, cancellationToken))
+                prepared = TryPreparePlaybackPipeline(
+                    trackToPlay.FilePath,
+                    thisPlaybackId,
+                    targetSampleRate,
+                    () => IsPlaybackSupersededOrCancelled(thisPlaybackId, cancellationToken),
+                    cancellationToken);
+                if (prepared == null)
                 {
                     return false;
                 }
-
-                preparedAudioFile = new AudioFileReader(trackToPlay.FilePath);
-                var audioFileForSeek = preparedAudioFile;
-                preparedReadAheadBuffer = new BufferedAsyncSampleProvider(
-                    preparedAudioFile,
-                    targetTime => audioFileForSeek.CurrentTime = targetTime);
-                ISampleProvider sourceProvider = preparedReadAheadBuffer;
-
-                AppSettings settings = LoadAppSettings();
-
-                if (IsPlaybackSupersededOrCancelled(thisPlaybackId, cancellationToken))
-                {
-                    return false;
-                }
-
-                if (settings.EnableNormalize)
-                {
-                    float normalizeGain = CalculateNormalizeGain(
-                        trackToPlay.FilePath,
-                        () => IsPlaybackSupersededOrCancelled(thisPlaybackId, cancellationToken),
-                        out bool cancelled);
-                    if (cancelled)
-                    {
-                        return false;
-                    }
-
-                    sourceProvider = new VolumeSampleProvider(sourceProvider) { Volume = normalizeGain };
-                }
-
-                // 再生開始前に最小限の初期 PCM をロック外で事前充填する
-                preparedReadAheadBuffer.Prime(cancellationToken);
-
-                if (IsPlaybackSupersededOrCancelled(thisPlaybackId, cancellationToken))
-                {
-                    return false;
-                }
-
-                WdlResamplingSampleProvider? preparedResampler = null;
-                if (preparedAudioFile.WaveFormat.SampleRate != targetSampleRate)
-                {
-                    preparedResampler = new WdlResamplingSampleProvider(sourceProvider, targetSampleRate);
-                    sourceProvider = preparedResampler;
-                }
-
-                var preparedEqualizer = new EqualizerDsp(sourceProvider, Frequencies);
-                var aggregator = new SampleAggregator(preparedEqualizer);
-
-                var preparedVolumeProvider = new VolumeSampleProvider(aggregator);
-                long preparedTotalTicks = preparedAudioFile.TotalTime.Ticks;
-                var preparedPositionTracker = new PositionTrackingSampleProvider(preparedVolumeProvider, preparedTotalTicks);
-
-                var endDetector = new EndOfStreamProvider(preparedPositionTracker);
-                endDetector.EndOfStream += () =>
-                {
-                    _uiDispatcher.BeginInvoke(() => OnTrackEndedCore(thisPlaybackId));
-                };
 
                 lock (_lock)
                 {
@@ -1040,14 +934,14 @@ public class AudioService : IAudioService
                     }
 
                     // 準備中に変更された最新の音量を切り替え確定ロック内で反映する
-                    preparedVolumeProvider.Volume = _volume;
+                    prepared.VolumeProvider.Volume = _volume;
 
                     preparedOutputDevice = new WaveOutEvent
                     {
                         DesiredLatency = targetBufferSizeMs,
                         NumberOfBuffers = 3
                     };
-                    preparedOutputDevice.Init(endDetector);
+                    preparedOutputDevice.Init(prepared.EndDetector);
                     preparedOutputDevice.PlaybackStopped += OnPlaybackStopped;
 
                     if (_pendingPlaybackRequestId != thisPlaybackId || cancellationToken.IsCancellationRequested)
@@ -1057,21 +951,12 @@ public class AudioService : IAudioService
 
                     // 既存再生を停止して新規デバイスへ切り替え、再生開始が成功した場合のみ現在曲・キュー・再生IDを確定する
                     StopInternal();
-                    _audioFile = preparedAudioFile;
-                    preparedAudioFile = null;
-                    _readAheadBuffer = preparedReadAheadBuffer;
-                    preparedReadAheadBuffer = null;
-                    _resampler = preparedResampler;
-                    Volatile.Write(ref _equalizer, preparedEqualizer);
-                    Volatile.Write(ref _sampleAggregator, aggregator);
-                    Volatile.Write(ref _positionTracker, preparedPositionTracker);
-                    Interlocked.Exchange(ref _totalTimeTicks, preparedTotalTicks);
-                    _masterVolumeProvider = preparedVolumeProvider;
-                    _outputDevice = preparedOutputDevice;
+                    CommitPreparedPipelineLocked(prepared, preparedOutputDevice);
+                    prepared = null;
                     preparedOutputDevice = null;
                     ownershipTransferred = true;
 
-                    _outputDevice.Play();
+                    _outputDevice!.Play();
                     if (_pendingPlaybackRequestId != thisPlaybackId || _outputDevice.PlaybackState != NAudio.Wave.PlaybackState.Playing)
                     {
                         StopInternal();
@@ -1170,7 +1055,7 @@ public class AudioService : IAudioService
             }
             finally
             {
-                DisposePreparedResources(preparedOutputDevice, preparedReadAheadBuffer, preparedAudioFile);
+                DisposePreparedResources(preparedOutputDevice, prepared?.ReadAheadBuffer, prepared?.AudioFile);
             }
         }).ConfigureAwait(false);
 
@@ -1231,6 +1116,118 @@ public class AudioService : IAudioService
         }
 
         return false;
+    }
+
+    private sealed record PreparedPlaybackPipeline(
+        AudioFileReader AudioFile,
+        BufferedAsyncSampleProvider ReadAheadBuffer,
+        WdlResamplingSampleProvider? Resampler,
+        EqualizerDsp Equalizer,
+        SampleAggregator SampleAggregator,
+        VolumeSampleProvider VolumeProvider,
+        PositionTrackingSampleProvider PositionTracker,
+        EndOfStreamProvider EndDetector,
+        long TotalTimeTicks);
+
+    private PreparedPlaybackPipeline? TryPreparePlaybackPipeline(
+        string filePath,
+        Guid playbackId,
+        int targetSampleRate,
+        Func<bool> isCancelledOrSuperseded,
+        CancellationToken cancellationToken)
+    {
+        if (isCancelledOrSuperseded())
+        {
+            return null;
+        }
+
+        AudioFileReader? preparedAudioFile = null;
+        BufferedAsyncSampleProvider? preparedReadAheadBuffer = null;
+        try
+        {
+            preparedAudioFile = new AudioFileReader(filePath);
+            var audioFileForSeek = preparedAudioFile;
+            preparedReadAheadBuffer = new BufferedAsyncSampleProvider(
+                preparedAudioFile,
+                targetTime => audioFileForSeek.CurrentTime = targetTime);
+            ISampleProvider sourceProvider = preparedReadAheadBuffer;
+
+            AppSettings settings = LoadAppSettings();
+            if (isCancelledOrSuperseded())
+            {
+                return null;
+            }
+
+            if (settings.EnableNormalize)
+            {
+                float normalizeGain = CalculateNormalizeGain(filePath, isCancelledOrSuperseded, out bool cancelled);
+                if (cancelled)
+                {
+                    return null;
+                }
+
+                sourceProvider = new VolumeSampleProvider(sourceProvider) { Volume = normalizeGain };
+            }
+
+            // 再生開始前に最小限の初期 PCM をロック外で事前充填する（追い越し・キャンセル時は即時中断）
+            preparedReadAheadBuffer.Prime(isCancelledOrSuperseded, cancellationToken);
+
+            if (isCancelledOrSuperseded())
+            {
+                return null;
+            }
+
+            WdlResamplingSampleProvider? preparedResampler = null;
+            if (preparedAudioFile.WaveFormat.SampleRate != targetSampleRate)
+            {
+                preparedResampler = new WdlResamplingSampleProvider(sourceProvider, targetSampleRate);
+                sourceProvider = preparedResampler;
+            }
+
+            var preparedEqualizer = new EqualizerDsp(sourceProvider, Frequencies);
+            var aggregator = new SampleAggregator(preparedEqualizer);
+            var preparedVolumeProvider = new VolumeSampleProvider(aggregator);
+            long totalTicks = preparedAudioFile.TotalTime.Ticks;
+            var preparedPositionTracker = new PositionTrackingSampleProvider(preparedVolumeProvider, totalTicks);
+
+            var endDetector = new EndOfStreamProvider(preparedPositionTracker);
+            endDetector.EndOfStream += () =>
+            {
+                _uiDispatcher.BeginInvoke(() => OnTrackEndedCore(playbackId));
+            };
+
+            var result = new PreparedPlaybackPipeline(
+                preparedAudioFile,
+                preparedReadAheadBuffer,
+                preparedResampler,
+                preparedEqualizer,
+                aggregator,
+                preparedVolumeProvider,
+                preparedPositionTracker,
+                endDetector,
+                totalTicks);
+            preparedAudioFile = null;
+            preparedReadAheadBuffer = null;
+            return result;
+        }
+        finally
+        {
+            preparedReadAheadBuffer?.Dispose();
+            preparedAudioFile?.Dispose();
+        }
+    }
+
+    private void CommitPreparedPipelineLocked(PreparedPlaybackPipeline prepared, WaveOutEvent outputDevice)
+    {
+        _audioFile = prepared.AudioFile;
+        _readAheadBuffer = prepared.ReadAheadBuffer;
+        _resampler = prepared.Resampler;
+        Volatile.Write(ref _equalizer, prepared.Equalizer);
+        Volatile.Write(ref _sampleAggregator, prepared.SampleAggregator);
+        Volatile.Write(ref _positionTracker, prepared.PositionTracker);
+        Interlocked.Exchange(ref _totalTimeTicks, prepared.TotalTimeTicks);
+        _masterVolumeProvider = prepared.VolumeProvider;
+        _outputDevice = outputDevice;
     }
 
     private AppSettings LoadAppSettings()
