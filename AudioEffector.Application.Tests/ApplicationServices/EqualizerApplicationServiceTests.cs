@@ -395,6 +395,63 @@ public sealed class EqualizerApplicationServiceTests
         }
     }
 
+    /// <summary>
+    /// CalculateAutoGainPreampDb が全バンドの最大正ゲインに応じて -maxGain を算出し、負ゲインのみの場合は 0dB を返すことを検証します。
+    /// </summary>
+    [Fact]
+    public void CalculateAutoGainPreampDb_各種バンドゲイン指定時_最大正ブーストに応じた減衰値を返すこと()
+    {
+        // Arrange & Act
+        float boosted = EqualizerApplicationService.CalculateAutoGainPreampDb([-2.0f, 3.5f, 6.0f, 1.0f]);
+        float cutOnly = EqualizerApplicationService.CalculateAutoGainPreampDb([-4.0f, -2.0f, 0.0f]);
+        float clamped = EqualizerApplicationService.CalculateAutoGainPreampDb([15.0f, float.NaN, float.PositiveInfinity]);
+
+        // Assert
+        Assert.Equal(-6.0f, boosted, 3);
+        Assert.Equal(0.0f, cutOnly, 3);
+        Assert.Equal(-12.0f, clamped, 3);
+    }
+
+    /// <summary>
+    /// SetEnabledAsync・SetPreampAsync・SetLimiterEnabledAsync が IAudioEngine およびレガシーオーディオサービスへ状態を伝播することを検証します。
+    /// </summary>
+    [Fact]
+    public async Task バイパスプリアンプおよびリミッター更新_オーディオエンジンとレガシーサービスへ伝播すること()
+    {
+        // Arrange
+        var mockEngine = new Mock<IAudioEngine>();
+        var mockSettings = new Mock<ISettingsRepository>();
+        var mockEventBus = new Mock<IEventBus>();
+        var mockLegacy = new Mock<IAudioService>();
+        mockEngine.Setup(e => e.GetEqualizerPeakLevel()).Returns(0.45f);
+        mockLegacy.Setup(s => s.GetEqualizerPeakLevel()).Returns(0.72f);
+
+        var sut = new EqualizerApplicationService(
+            mockEngine.Object,
+            mockSettings.Object,
+            mockEventBus.Object,
+            mockLegacy.Object);
+
+        // Act
+        await sut.SetEnabledAsync(false);
+        float appliedPreamp = await sut.SetPreampAsync(-4.5f);
+        await sut.SetLimiterEnabledAsync(false);
+        float peak = sut.GetOutputPeakLevel();
+
+        // Assert
+        Assert.False(sut.IsEnabled);
+        Assert.Equal(-4.5f, appliedPreamp, 3);
+        Assert.Equal(-4.5f, sut.PreampDb, 3);
+        Assert.False(sut.IsLimiterEnabled);
+        Assert.Equal(0.72f, peak, 3);
+        mockEngine.Verify(e => e.SetEqualizerEnabledAsync(false, It.IsAny<CancellationToken>()), Times.Once);
+        mockEngine.Verify(e => e.SetEqualizerPreampAsync(-4.5f, It.IsAny<CancellationToken>()), Times.Once);
+        mockEngine.Verify(e => e.SetEqualizerLimiterEnabledAsync(false, It.IsAny<CancellationToken>()), Times.Once);
+        mockLegacy.Verify(s => s.SetEqualizerEnabled(false), Times.Once);
+        mockLegacy.Verify(s => s.SetEqualizerPreamp(-4.5f), Times.Once);
+        mockLegacy.Verify(s => s.SetEqualizerLimiterEnabled(false), Times.Once);
+    }
+
     private static Func<string?> CapturePresetUpdates(Mock<ISettingsRepository> mockSettings, string? value)
     {
         mockSettings.Setup(r => r.UpdateValueAsync("Equalizer_CustomPresets", It.IsAny<Func<string?, string?>>(), It.IsAny<CancellationToken>()))
