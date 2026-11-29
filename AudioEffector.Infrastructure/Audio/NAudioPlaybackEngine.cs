@@ -111,6 +111,30 @@ public class NAudioPlaybackEngine : IAudioEngine
 
                 cancellationToken.ThrowIfCancellationRequested();
 
+                // DSP チェーンおよび出力デバイスをローカル変数上で構築・初期化し、成功後のみ所有権を移譲する
+                var preparedEqualizer = new EqualizerDsp(preparedReadAheadBuffer, EqualizerPreset.STANDARD_10_BAND_FREQUENCIES);
+                var preparedVolumeProvider = new VolumeSampleProvider(preparedEqualizer)
+                {
+                    Volume = _currentVolume
+                };
+                var preparedSampleAggregator = new SampleAggregator(preparedVolumeProvider, 1024);
+
+                long totalTicks = preparedAudioFile.TotalTime.Ticks;
+                var preparedPositionTracker = new PositionTrackingSampleProvider(preparedSampleAggregator, totalTicks);
+
+                var endDetector = new EndOfStreamProvider(preparedPositionTracker);
+                endDetector.EndOfStream += () => Interlocked.Exchange(ref _endOfStreamReachedFlag, 1);
+
+                preparedOutputDevice = new WaveOutEvent
+                {
+                    DesiredLatency = 100,
+                    NumberOfBuffers = 3
+                };
+                preparedOutputDevice.Init(endDetector);
+                preparedOutputDevice.PlaybackStopped += OnOutputDevicePlaybackStopped;
+
+                cancellationToken.ThrowIfCancellationRequested();
+
                 lock (_lock)
                 {
                     CleanupCurrentPlayback();
@@ -119,40 +143,13 @@ public class NAudioPlaybackEngine : IAudioEngine
                     preparedAudioFile = null;
                     _readAheadBuffer = preparedReadAheadBuffer;
                     preparedReadAheadBuffer = null;
-                    Interlocked.Exchange(ref _endOfStreamReachedFlag, 0);
-
-                    // 10バンドEQの構築
-                    _equalizer = new EqualizerDsp(_readAheadBuffer, EqualizerPreset.STANDARD_10_BAND_FREQUENCIES);
-
-                    // 音量制御プロバイダー
-                    _volumeProvider = new VolumeSampleProvider(_equalizer)
-                    {
-                        Volume = _currentVolume
-                    };
-
-                    // FFT集約プロバイダー
-                    _sampleAggregator = new SampleAggregator(_volumeProvider, 1024);
+                    _equalizer = preparedEqualizer;
+                    _volumeProvider = preparedVolumeProvider;
+                    _sampleAggregator = preparedSampleAggregator;
                     _sampleAggregator.FftCalculated += OnSampleAggregatorFftCalculated;
-
-                    // 再生位置ロックフリートラッカー
-                    long totalTicks = _audioFileReader.TotalTime.Ticks;
-                    var positionTracker = new PositionTrackingSampleProvider(_sampleAggregator, totalTicks);
-                    Volatile.Write(ref _positionTracker, positionTracker);
+                    Volatile.Write(ref _positionTracker, preparedPositionTracker);
                     Interlocked.Exchange(ref _totalDurationTicks, totalTicks);
-
-                    // ストリーム末尾検知プロバイダー（先読みバッファ残余ドレイン完了後に発火）
-                    var endDetector = new EndOfStreamProvider(positionTracker);
-                    endDetector.EndOfStream += () => Interlocked.Exchange(ref _endOfStreamReachedFlag, 1);
-
-                    // 出力デバイスの初期化
-                    preparedOutputDevice = new WaveOutEvent
-                    {
-                        DesiredLatency = 100,
-                        NumberOfBuffers = 3
-                    };
-
-                    preparedOutputDevice.Init(endDetector);
-                    preparedOutputDevice.PlaybackStopped += OnOutputDevicePlaybackStopped;
+                    Interlocked.Exchange(ref _endOfStreamReachedFlag, 0);
                     _outputDevice = preparedOutputDevice;
                     preparedOutputDevice = null;
                 }
