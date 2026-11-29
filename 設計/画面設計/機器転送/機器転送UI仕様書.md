@@ -81,4 +81,4 @@ PC側アルバム一覧 `ListBox` には `VirtualizingStackPanel.IsVirtualizing=
 - [デザイントークン](../../デザインシステム/01_デザイントークン仕様書.md)・[共通コントロール](../../デザインシステム/02_共通コントロールスタイル仕様書.md)
 - [機器ストレージ管理UI仕様書](../機器ストレージ管理/機器ストレージ管理UI仕様書.md)
 - [コードビハインド](../../../AudioEffector/Presentation/Views/DeviceSyncView.xaml.cs)
-- [DeviceBrowserViewModel](../../../AudioEffector/Presentation/ViewModels/DeviceBrowserViewModel.cs)
+- [DeviceBrowserViewModel](../../../AudioEffector/Presentation/ViewModels/DeviceBrowserViewModel.cs)（対応拡張子定義を `AudioPath.SupportedExtensions` へ一元化、#562）

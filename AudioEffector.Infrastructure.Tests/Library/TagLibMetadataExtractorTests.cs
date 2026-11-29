@@ -226,4 +226,84 @@ public sealed class TagLibMetadataExtractorTests : IDisposable
         Assert.NotNull(actual);
         Assert.Equal(expectedPictureBytes, actual);
     }
+
+    /// <summary>
+    /// 88.2kHz / 16bit の WAV ファイルが統一 Hi-Res 基準（SampleRate > 48000）で IsHiRes = true と判定されることを検証します。
+    /// </summary>
+    [Fact]
+    public async Task ExtractMetadataAsync_88200Hz16bitのWAV_統一HiRes基準でTrueとなること()
+    {
+        // Arrange
+        var sut = new TagLibMetadataExtractor();
+        string wavPath = CreateDummyWavFile("hires_88k.wav", sampleRate: 88200, bitsPerSample: 16);
+
+        // Act
+        var actual = await sut.ExtractMetadataAsync(AudioPath.Create(wavPath));
+
+        // Assert
+        Assert.NotNull(actual);
+        Assert.True(actual.IsLossless);
+        Assert.True(actual.IsHiRes);
+        Assert.Equal("Hi-Res", actual.QualityLabel);
+    }
+
+    /// <summary>
+    /// TagLib.Properties.Codecs からのコーデック説明抽出と ALAC / AAC / WMA Lossless 判別が正しく機能することを検証します。
+    /// </summary>
+    [Theory]
+    [InlineData("song.m4a", "Apple Lossless Audio Codec", "ALAC", true)]
+    [InlineData("song.m4a", "MPEG-4 Audio (mp4a)", "M4A", false)]
+    [InlineData("song.wma", "Windows Media Audio 9 Lossless", "WMA Lossless", true)]
+    [InlineData("song.wma", "Windows Media Audio 9", "WMA", false)]
+    public void ExtractAudioCodecDescriptions_モックコーデック情報_ALACとWMALosslessを正しく識別できること(
+        string fileName,
+        string codecDescription,
+        string expectedFormat,
+        bool expectedLossless)
+    {
+        // Arrange
+        var properties = new TagLib.Properties(TimeSpan.FromSeconds(10), new FakeAudioCodec(codecDescription));
+
+        // Act
+        var descriptions = TagLibMetadataExtractor.ExtractAudioCodecDescriptions(properties);
+        string actualFormat = AudioEffector.Domain.Services.AudioQualityClassifier.ResolveFormatName(fileName, descriptions);
+        bool actualLossless = AudioEffector.Domain.Services.AudioQualityClassifier.IsLossless(fileName, descriptions, actualFormat);
+
+        // Assert
+        Assert.Contains(codecDescription, descriptions);
+        Assert.Equal(expectedFormat, actualFormat);
+        Assert.Equal(expectedLossless, actualLossless);
+    }
+
+    /// <summary>
+    /// LibraryApplicationService.SupportedAudioExtensions が AudioPath.SupportedExtensions と同一参照・完全一致することを検証します。
+    /// </summary>
+    [Fact]
+    public void SupportedAudioExtensions_Application層とDomain層の拡張子定義が一致すること()
+    {
+        // Arrange & Act
+        var appExtensions = AudioEffector.Application.ApplicationServices.LibraryApplicationService.SupportedAudioExtensions;
+
+        // Assert
+        Assert.Same(AudioPath.SupportedExtensions, appExtensions);
+        Assert.Contains(".aif", appExtensions);
+        Assert.Contains(".opus", appExtensions);
+        Assert.Contains(".dsf", appExtensions);
+        Assert.Contains(".dff", appExtensions);
+    }
+
+    private sealed class FakeAudioCodec : TagLib.IAudioCodec
+    {
+        public FakeAudioCodec(string description)
+        {
+            Description = description;
+        }
+
+        public string Description { get; }
+        public TimeSpan Duration => TimeSpan.FromSeconds(10);
+        public TagLib.MediaTypes MediaTypes => TagLib.MediaTypes.Audio;
+        public int AudioBitrate => 1000;
+        public int AudioSampleRate => 44100;
+        public int AudioChannels => 2;
+    }
 }

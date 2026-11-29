@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Threading;
@@ -105,6 +106,39 @@ public class TagLibMetadataExtractor : IMetadataExtractor
         }
 
         return false;
+    }
+
+    /// <summary>
+    /// TagLib の音声プロパティから音声コーデックの説明文字列一覧を抽出します
+    /// </summary>
+    /// <param name="properties">TagLib のプロパティ情報</param>
+    /// <returns>抽出された音声コーデック説明一覧</returns>
+    public static IReadOnlyList<string> ExtractAudioCodecDescriptions(TagLib.Properties? properties)
+    {
+        if (properties?.Codecs == null)
+        {
+            return Array.Empty<string>();
+        }
+
+        var descriptions = new List<string>();
+        foreach (TagLib.ICodec? codec in properties.Codecs)
+        {
+            if (codec is TagLib.IAudioCodec audioCodec)
+            {
+                if (!string.IsNullOrWhiteSpace(audioCodec.Description))
+                {
+                    descriptions.Add(audioCodec.Description);
+                }
+
+                string typeName = codec.GetType().Name;
+                if (!string.IsNullOrWhiteSpace(typeName))
+                {
+                    descriptions.Add(typeName);
+                }
+            }
+        }
+
+        return descriptions;
     }
 
     /// <summary>
@@ -226,14 +260,11 @@ public class TagLibMetadataExtractor : IMetadataExtractor
                 int sampleRate = tagFile.Properties.AudioSampleRate;
                 int bitsPerSample = tagFile.Properties.BitsPerSample;
 
-                // フォーマット判定
-                string ext = filePath.Extension.ToUpperInvariant().TrimStart('.');
-                string format = string.IsNullOrWhiteSpace(ext) ? "AUDIO" : ext;
-
-                // 可逆圧縮およびハイレゾ判定
-                bool isDsd = format is "DSF" or "DFF" or "DSD";
-                bool isLossless = isDsd || format is "FLAC" or "WAV" or "ALAC" or "AIFF";
-                bool isHiRes = isDsd || sampleRate >= 96000 || bitsPerSample >= 24;
+                // フォーマット・可逆圧縮・ハイレゾの統一判定（ドメイン層へ委譲）
+                IReadOnlyList<string> codecDescriptions = ExtractAudioCodecDescriptions(tagFile.Properties);
+                string format = AudioQualityClassifier.ResolveFormatName(filePath.Value, codecDescriptions);
+                bool isLossless = AudioQualityClassifier.IsLossless(filePath.Value, codecDescriptions, format);
+                bool isHiRes = AudioQualityClassifier.IsHiRes(sampleRate, bitsPerSample, format);
 
                 var track = new Track(
                     id: TrackId.New(),
