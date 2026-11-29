@@ -28,7 +28,10 @@ public sealed class VirtualizingWrapPanelTests
 
                 if (System.Windows.Application.Current == null)
                 {
-                    _ = new System.Windows.Application();
+                    _ = new System.Windows.Application
+                    {
+                        ShutdownMode = ShutdownMode.OnExplicitShutdown
+                    };
                 }
 
                 action();
@@ -274,6 +277,83 @@ public sealed class VirtualizingWrapPanelTests
             Assert.Empty(sut.Children);
             Assert.Equal(0.0, sut.ExtentHeight);
             Assert.Equal(0.0, sut.VerticalOffset);
+        });
+    }
+
+    /// <summary>
+    /// ListBox 側に VirtualizationMode=Recycling を設定した場合、大きくスクロールしても既存の ListBoxItem インスタンスが再利用されることを検証します。
+    /// </summary>
+    [Fact]
+    public void SetVerticalOffset_Recyclingモード時_ListBoxItemインスタンスが再利用されること()
+    {
+        RunInStaThread(() =>
+        {
+            // Arrange
+            var items = new ObservableCollection<string>(Enumerable.Range(0, 500).Select(i => $"Album {i}"));
+            var listBox = CreateVirtualizedListBox(items, itemWidth: 170.0, itemHeight: 180.0, cacheRows: 1);
+
+            listBox.Measure(new Size(850, 540));
+            listBox.Arrange(new Rect(0, 0, 850, 540));
+            listBox.UpdateLayout();
+
+            var sut = FindVisualChild<VirtualizingWrapPanel>(listBox)!;
+            var initialContainers = sut.Children.OfType<ListBoxItem>().ToList();
+            Assert.NotEmpty(initialContainers);
+
+            // Act: 先頭範囲が完全に画面外へ出る位置へスクロール
+            sut.SetVerticalOffset(3600.0);
+            listBox.Measure(new Size(850, 540));
+            listBox.Arrange(new Rect(0, 0, 850, 540));
+            listBox.UpdateLayout();
+
+            var afterScrollContainers = sut.Children.OfType<ListBoxItem>().ToList();
+            bool hasReusedInstance = afterScrollContainers.Any(c => initialContainers.Any(prev => ReferenceEquals(prev, c)));
+
+            // Assert
+            Assert.NotEmpty(afterScrollContainers);
+            Assert.True(hasReusedInstance, "VirtualizationMode=Recycling なのに既存の ListBoxItem インスタンスが再利用されていません。");
+        });
+    }
+
+    /// <summary>
+    /// ObservableCollection の Move および Remove 操作時に例外なく表示コンテナが整合更新されることを検証します。
+    /// </summary>
+    [Fact]
+    public void OnItemsChanged_MoveとRemove操作時_例外なく表示コンテナが更新されること()
+    {
+        RunInStaThread(() =>
+        {
+            // Arrange
+            var items = new ObservableCollection<string>(Enumerable.Range(0, 100).Select(i => $"Album {i}"));
+            var listBox = CreateVirtualizedListBox(items, itemWidth: 170.0, itemHeight: 180.0, cacheRows: 1);
+
+            listBox.Measure(new Size(850, 540));
+            listBox.Arrange(new Rect(0, 0, 850, 540));
+            listBox.UpdateLayout();
+
+            var sut = FindVisualChild<VirtualizingWrapPanel>(listBox)!;
+
+            // Act: 要素の移動（先頭→末尾、末尾→先頭）および削除
+            items.Move(0, 50);
+            listBox.Measure(new Size(850, 540));
+            listBox.Arrange(new Rect(0, 0, 850, 540));
+            listBox.UpdateLayout();
+
+            items.Move(50, 0);
+            listBox.Measure(new Size(850, 540));
+            listBox.Arrange(new Rect(0, 0, 850, 540));
+            listBox.UpdateLayout();
+
+            items.RemoveAt(0);
+            listBox.Measure(new Size(850, 540));
+            listBox.Arrange(new Rect(0, 0, 850, 540));
+            listBox.UpdateLayout();
+
+            var realizedValues = sut.Children.OfType<ListBoxItem>().Select(i => i.DataContext as string).ToList();
+
+            // Assert
+            Assert.DoesNotContain("Album 0", realizedValues);
+            Assert.Contains("Album 1", realizedValues);
         });
     }
 }

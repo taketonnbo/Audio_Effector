@@ -115,6 +115,11 @@ public sealed class LibraryViewTests
         {
             appResources["InvertBool"] = new InvertBoolConverter();
         }
+
+        if (!appResources.Contains("IndexConverter"))
+        {
+            appResources["IndexConverter"] = new IndexConverter();
+        }
     }
 
     private static void AttachThemeResources(ResourceDictionary target, string themeFileName)
@@ -129,6 +134,7 @@ public sealed class LibraryViewTests
         });
         target["BoolToVis"] = new BoolToVisConverter();
         target["InvertBool"] = new InvertBoolConverter();
+        target["IndexConverter"] = new IndexConverter();
     }
 
     private static IEnumerable<T> FindVisualChildren<T>(DependencyObject root) where T : DependencyObject
@@ -720,6 +726,79 @@ public sealed class LibraryViewTests
             Assert.False(listener.HasErrors, $"グリッドビュー仮想化時にバインディングエラーが検出されました: {string.Join("; ", listener.Errors)}");
             Assert.True(realizedCardCount > 0, "アルバムカードが1件も生成されていません。");
             Assert.True(realizedCardCount < 50, $"グリッドビューのUI仮想化が有効になっていません: realizedCardCount={realizedCardCount}");
+        });
+    }
+
+    /// <summary>
+    /// グリッド表示で展開中アルバムから中盤へスクロールした際、リサイクルされたコンテナへ展開状態が持ち越されず、トラック0件の空アルバムでもバインディングエラーが発生しないことを検証します。
+    /// </summary>
+    [Fact]
+    public void GridView_スクロールリサイクル時と空トラックアルバム混在時_展開状態が持ち越されずバインディングエラーが0件であること()
+    {
+        RunInStaThread(() =>
+        {
+            // Arrange
+            using var vm = CreateViewModel();
+            vm.IsGridView = true;
+
+            for (int i = 0; i < 120; i++)
+            {
+                var album = new Album($"Album {i}", $"Artist {i}");
+                if (i % 10 != 0)
+                {
+                    album.Tracks.Add(new Track
+                    {
+                        Title = $"Track {i}-1",
+                        Artist = $"Artist {i}",
+                        Album = $"Album {i}",
+                        FilePath = string.Empty
+                    });
+                }
+
+                vm.Albums.Add(album);
+            }
+
+            // 先頭アルバムを展開状態にする
+            vm.Albums[0].IsTracksExpanded = true;
+
+            using var listener = new BindingErrorTraceListener();
+            EnsureApplicationResources();
+            var host = new Grid
+            {
+                Name = "MainWindowRoot",
+                DataContext = new MainWindowHostStub()
+            };
+            NameScope.SetNameScope(host, new NameScope());
+            host.RegisterName("MainWindowRoot", host);
+
+            var sut = new LibraryView { DataContext = vm };
+            AttachThemeResources(sut.Resources, "DarkTheme.xaml");
+            host.Children.Add(sut);
+
+            host.Measure(new Size(960, 640));
+            host.Arrange(new Rect(0, 0, 960, 640));
+            host.UpdateLayout();
+
+            var gridListBox = FindVisualChildren<ListBox>(sut).Single(lb => lb.Name == "AlbumGridListBox");
+            var wrapPanel = FindVisualChildren<AudioEffector.Presentation.Controls.VirtualizingWrapPanel>(gridListBox).Single();
+
+            // Act: 先頭アルバムが完全に画面外へ出る位置へスクロールしコンテナをリサイクルさせる
+            wrapPanel.SetVerticalOffset(2400.0);
+            host.Measure(new Size(960, 640));
+            host.Arrange(new Rect(0, 0, 960, 640));
+            host.UpdateLayout();
+
+            var visibleExpanders = FindVisualChildren<Expander>(gridListBox).ToList();
+
+            var expandedItems = visibleExpanders
+                .Where(exp => exp.IsExpanded)
+                .Select(exp => $"{(exp.DataContext as Album)?.Title ?? exp.DataContext?.ToString() ?? "null"} (IsTracksExpanded={(exp.DataContext as Album)?.IsTracksExpanded})")
+                .ToList();
+
+            // Assert
+            Assert.False(listener.HasErrors, $"リサイクルおよび空アルバム描画時にバインディングエラーが検出されました: {string.Join("; ", listener.Errors)} / AllLogs: {string.Join(" | ", listener.AllLogs)}");
+            Assert.NotEmpty(visibleExpanders);
+            Assert.True(expandedItems.Count == 0, $"展開状態が残留した Expander があります (全{visibleExpanders.Count}件中): {string.Join(", ", expandedItems)}");
         });
     }
 }
