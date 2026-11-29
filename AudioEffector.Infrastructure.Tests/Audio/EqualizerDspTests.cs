@@ -338,6 +338,111 @@ public sealed class EqualizerDspTests
         Assert.True(true);
     }
 
+    /// <summary>
+    /// IsEnabled を false（バイパス）にした場合、バンドゲイン・プリアンプ・リミッターが設定されていても入力サンプルとビット完全一致で通過することを検証します。
+    /// </summary>
+    [Fact]
+    public void Read_IsEnabledがfalseのバイパス時_ゲインやプリアンプ設定中でも入力サンプルとビット完全一致すること()
+    {
+        // Arrange
+        const int length = 512;
+        var inputSamples = new float[length];
+        for (int i = 0; i < length; i++)
+        {
+            inputSamples[i] = 0.6f * MathF.Sin(2.0f * MathF.PI * 1000.0f * i / 44100.0f);
+        }
+
+        var source = new TestSampleProvider(sampleRate: 44100, channels: 1, samples: inputSamples);
+        var sut = new EqualizerDsp(source, DefaultFrequencies);
+        sut.SetBandGain(5, 10.0f);
+        sut.SetPreampGain(6.0f);
+        sut.IsLimiterEnabled = true;
+        sut.IsEnabled = false;
+        var buffer = new float[length];
+
+        // Act
+        int read = sut.Read(buffer, 0, length);
+
+        // Assert
+        Assert.Equal(length, read);
+        Assert.True(sut.IsBypassed);
+        for (int i = 0; i < length; i++)
+        {
+            Assert.Equal(BitConverter.SingleToInt32Bits(inputSamples[i]), BitConverter.SingleToInt32Bits(buffer[i]));
+        }
+    }
+
+    /// <summary>
+    /// SetPreampGain でプリアンプゲインを設定した場合、リニア換算（10^(dB/20)）で振幅が減衰または増幅されることを検証します。
+    /// </summary>
+    [Fact]
+    public void Read_プリアンプゲイン適用時_リニア倍率で振幅が正確に変化すること()
+    {
+        // Arrange
+        const int length = 256;
+        var inputSamples = new float[length];
+        Array.Fill(inputSamples, 0.5f);
+
+        var source = new TestSampleProvider(sampleRate: 44100, channels: 1, samples: inputSamples);
+        var sut = new EqualizerDsp(source, DefaultFrequencies);
+        sut.SetPreampGain(-6.0f);
+        var buffer = new float[length];
+
+        // Act
+        sut.Read(buffer, 0, length);
+
+        // Assert
+        float expected = 0.5f * MathF.Pow(10.0f, -6.0f / 20.0f);
+        Assert.InRange(buffer[0], expected - 0.001f, expected + 0.001f);
+        Assert.Equal(-6.0f, sut.PreampDb);
+    }
+
+    /// <summary>
+    /// ソフトリミッター有効時に 1.0 を超過する大振幅信号が [-1.0, 1.0] の範囲内へ滑らかに制限されることを検証します。
+    /// </summary>
+    [Fact]
+    public void Read_ソフトリミッター有効時_閾値超過振幅が1未満に制限され通常振幅は保持されること()
+    {
+        // Arrange
+        var inputSamples = new float[] { 0.5f, -0.5f, 1.5f, -2.5f };
+        var source = new TestSampleProvider(sampleRate: 44100, channels: 1, samples: inputSamples);
+        var sut = new EqualizerDsp(source, DefaultFrequencies);
+        sut.IsLimiterEnabled = true;
+        var buffer = new float[inputSamples.Length];
+
+        // Act
+        sut.Read(buffer, 0, buffer.Length);
+
+        // Assert
+        Assert.Equal(0.5f, buffer[0], 5);
+        Assert.Equal(-0.5f, buffer[1], 5);
+        Assert.InRange(buffer[2], EqualizerDsp.LIMITER_THRESHOLD, 1.0f);
+        Assert.InRange(buffer[3], -1.0f, -EqualizerDsp.LIMITER_THRESHOLD);
+    }
+
+    /// <summary>
+    /// 出力ピーク計測（LastPeakLevel / ConsumePeakLevel）が最大絶対振幅を正確に保持し、ConsumePeakLevel 呼び出しでリセットされることを検証します。
+    /// </summary>
+    [Fact]
+    public void ConsumePeakLevel_Read実行後_最大絶対振幅を返し呼び出し後にリセットされること()
+    {
+        // Arrange
+        var inputSamples = new float[] { 0.1f, -0.82f, 0.4f, 0.25f };
+        var source = new TestSampleProvider(sampleRate: 44100, channels: 1, samples: inputSamples);
+        var sut = new EqualizerDsp(source, DefaultFrequencies);
+        var buffer = new float[inputSamples.Length];
+
+        // Act
+        sut.Read(buffer, 0, buffer.Length);
+        float firstPeak = sut.ConsumePeakLevel();
+        float secondPeak = sut.ConsumePeakLevel();
+
+        // Assert
+        Assert.Equal(0.82f, sut.LastPeakLevel, 4);
+        Assert.Equal(0.82f, firstPeak, 4);
+        Assert.Equal(0.0f, secondPeak, 4);
+    }
+
     private sealed class LoopingSineSampleProvider : ISampleProvider
     {
         private int _frame;

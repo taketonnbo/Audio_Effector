@@ -160,4 +160,128 @@ public sealed class EqualizerViewModelTests
         // Act & Assert
         Volume_変更時_AudioServiceへの反映と設定保存が行われる();
     }
+
+    /// <summary>
+    /// バイパス切替時にバンドゲインを保持したまま IsEqualizerEnabled が反転し、設定へ永続化されることを検証します。
+    /// </summary>
+    [Fact]
+    public void ToggleBypassCommand_実行時_バンド値を保持したままバイパス状態が切り替わり設定保存される()
+    {
+        // Arrange
+        using var sut = new EqualizerViewModel(
+            _equalizerAppService,
+            _audioAppService,
+            _eventBus,
+            _settingsServiceMock.Object,
+            _legacyAudioServiceMock.Object);
+        sut.Bands[0].Gain = 5.0f;
+
+        // Act
+        sut.ToggleBypassCommand.Execute(null);
+
+        // Assert
+        Assert.False(sut.IsEqualizerEnabled);
+        Assert.Equal("BYPASS", sut.BypassStatusText);
+        Assert.Equal(5.0f, sut.Bands[0].Gain, 3);
+        Assert.False(_persistedSettings.IsEqualizerEnabled);
+    }
+
+    /// <summary>
+    /// A/B 比較スロット切替および A→B / B→A コピーにより独立したゲイン設定の切替と複製ができることを検証します。
+    /// </summary>
+    [Fact]
+    public async Task AB比較スロット_切替とコピー実行時_各スロットのゲインが保持および複製される()
+    {
+        // Arrange
+        using var sut = new EqualizerViewModel(
+            _equalizerAppService,
+            _audioAppService,
+            _eventBus,
+            _settingsServiceMock.Object,
+            _legacyAudioServiceMock.Object);
+        sut.Bands[0].Gain = 6.0f;
+        sut.Bands[5].Gain = 3.0f;
+
+        // Act: A -> B 切替して B を別値へ変更後、A へ戻す
+        await sut.SelectSlotAsync("B");
+        Assert.Equal("B", sut.ActiveSlot);
+        Assert.True(sut.IsSlotBActive);
+        Assert.Equal(0.0f, sut.Bands[0].Gain, 3);
+
+        sut.Bands[0].Gain = -4.0f;
+        await sut.SelectSlotAsync("A");
+
+        // Assert: A の値が復元されていること
+        Assert.Equal("A", sut.ActiveSlot);
+        Assert.True(sut.IsSlotAActive);
+        Assert.Equal(6.0f, sut.Bands[0].Gain, 3);
+        Assert.Equal(3.0f, sut.Bands[5].Gain, 3);
+
+        // Act: A→B コピーして B へ切替
+        await sut.CopySlotAsync("AtoB");
+        await sut.SelectSlotAsync("B");
+
+        // Assert: B に A の値がコピーされていること
+        Assert.Equal(6.0f, sut.Bands[0].Gain, 3);
+        Assert.Equal(3.0f, sut.Bands[5].Gain, 3);
+    }
+
+    /// <summary>
+    /// Auto Gain 有効時にバンドゲインをブーストすると PreampDb が自動で減衰され、設定へ永続化されることを検証します。
+    /// </summary>
+    [Fact]
+    public void AutoGain有効時_バンドブーストに連動してPreampDbが自動減衰され永続化される()
+    {
+        // Arrange
+        using var sut = new EqualizerViewModel(
+            _equalizerAppService,
+            _audioAppService,
+            _eventBus,
+            _settingsServiceMock.Object,
+            _legacyAudioServiceMock.Object);
+
+        // Act
+        sut.Bands[2].Gain = 7.5f;
+
+        // Assert
+        Assert.True(sut.IsAutoGainEnabled);
+        Assert.Equal(-7.5f, sut.PreampDb, 3);
+        Assert.Equal(-7.5f, _persistedSettings.EqualizerPreampDb, 3);
+    }
+
+    /// <summary>
+    /// 起動時に保存済みのバイパス・プリアンプ・Auto Gain・リミッター設定が復元され、ピーク更新でクリップ警告が反映されることを検証します。
+    /// </summary>
+    [Fact]
+    public void コンストラクタとピーク更新_保存済み設定が復元されクリップ閾値超過で警告が有効になる()
+    {
+        // Arrange
+        _settingsServiceMock.Setup(s => s.LoadSettings()).Returns(new AppSettings
+        {
+            Volume = 0.6f,
+            IsEqualizerEnabled = false,
+            EqualizerPreampDb = -3.5f,
+            EnableEqualizerAutoGain = false,
+            EnableEqualizerLimiter = false
+        });
+        _audioEngineMock.Setup(e => e.GetEqualizerPeakLevel()).Returns(1.02f);
+
+        using var sut = new EqualizerViewModel(
+            _equalizerAppService,
+            _audioAppService,
+            _eventBus,
+            _settingsServiceMock.Object,
+            _legacyAudioServiceMock.Object);
+
+        // Act
+        sut.RefreshOutputPeakLevel();
+
+        // Assert
+        Assert.False(sut.IsEqualizerEnabled);
+        Assert.Equal(-3.5f, sut.PreampDb, 3);
+        Assert.False(sut.IsAutoGainEnabled);
+        Assert.False(sut.IsLimiterEnabled);
+        Assert.Equal(1.0, sut.OutputPeakLevel, 3);
+        Assert.True(sut.IsClipping);
+    }
 }
