@@ -1482,6 +1482,8 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
     /// <summary>
     /// お気に入りエントリ一覧をリポジトリから非同期で初回読み込みします。
     /// すでに読み込み済みの場合は即座に完了し、同時呼び出し時は進行中の読み込みへ合流します。
+    /// 共有読み込み本体は特定呼び出し元のキャンセレーショントークンへ結合しないため、
+    /// 先行呼び出し元がキャンセルされても後続の合流元は巻き添え中断されません。
     /// </summary>
     /// <param name="cancellationToken">キャンセレーショントークン</param>
     /// <returns>読み込み完了タスク</returns>
@@ -1492,6 +1494,12 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
             return Task.CompletedTask;
         }
 
+        if (cancellationToken.IsCancellationRequested)
+        {
+            return Task.FromCanceled(cancellationToken);
+        }
+
+        Task loadTask;
         lock (_favoritesInitLock)
         {
             if (IsFavoritesLoaded)
@@ -1499,28 +1507,26 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
                 return Task.CompletedTask;
             }
 
-            if (_favoritesLoadTask != null && !_favoritesLoadTask.IsCompleted)
+            if (_favoritesLoadTask == null || _favoritesLoadTask.IsCompleted)
             {
-                return _favoritesLoadTask;
+                _favoritesLoadTask = LoadFavoritesCoreAsync();
             }
 
-            _favoritesLoadTask = LoadFavoritesCoreAsync(cancellationToken);
-            return _favoritesLoadTask;
+            loadTask = _favoritesLoadTask;
         }
+
+        return cancellationToken.CanBeCanceled
+            ? loadTask.WaitAsync(cancellationToken)
+            : loadTask;
     }
 
-    private async Task LoadFavoritesCoreAsync(CancellationToken cancellationToken)
+    private async Task LoadFavoritesCoreAsync()
     {
         try
         {
             var loadedFavorites = await _libraryService
-                .GetFavoriteEntriesAsync(cancellationToken)
+                .GetFavoriteEntriesAsync(CancellationToken.None)
                 .ConfigureAwait(false);
-
-            if (cancellationToken.IsCancellationRequested)
-            {
-                return;
-            }
 
             lock (_favoritesLock)
             {
@@ -1531,10 +1537,6 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
                     _favoritesLoaded = true;
                 }
             }
-        }
-        catch (OperationCanceledException)
-        {
-            throw;
         }
         catch (Exception ex)
         {
@@ -1894,6 +1896,11 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
     /// <param name="token">キャンセレーショントークン</param>
     internal void ReportScanProgress(double progressValue, bool force, CancellationToken token)
     {
+        if (token.IsCancellationRequested)
+        {
+            return;
+        }
+
         Volatile.Write(ref _latestScanProgress, progressValue);
 
         if (!force)
