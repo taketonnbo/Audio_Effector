@@ -92,7 +92,7 @@
 
 リスト側は `VirtualizingStackPanel.IsVirtualizing=True`、`VirtualizationMode=Recycling`、`ScrollUnit=Pixel`、`ScrollViewer.CanContentScroll=True` を指定。グリッド側はScrollViewer＋ItemsControl＋WrapPanel、収録曲もItemsControlで、UI仮想化を行わない。共通の大規模一覧要件との差を評価する際はこの構成を使用する。非選択表示はBoolToVisでCollapsed。アートのボタン・トレイにDropShadowEffectが存在するが、リスト表示の展開楽曲行内には高負荷エフェクトを使用しない。
 
-共通要件は[共通パフォーマンス設計方針](../../詳細設計/速度改善/00_共通パフォーマンス設計方針.md)に従う。多数の項目の標準指定は `IsVirtualizing=True / VirtualizationMode=Recycling / ScrollUnit=Pixel / CanContentScroll=True`。上記の個別構成と区別して適用範囲を判断する。
+共通要件は[共通パフォーマンス設計方針](../../詳細設計/速度改善/00_共通パフォーマンス設計方針.md)および[キャッシュ戦略・ディスク I/O 最適化詳細設計書](../../詳細設計/速度改善/01_キャッシュ戦略・ディスクIO最適化.md)に従う。2 回目以降の起動時は `tracks.json` キャッシュからアルバム・楽曲一覧を即時復元してローディングオーバーレイ（`IsLoading`）を早期解除し、ファイル追加・更新・削除の差分スキャンおよび保存はバックグラウンドで実行する（差分なし時は `TagLib` 再解析および `tracks.json` 再書き込みをスキップ）。多数の項目の標準指定は `IsVirtualizing=True / VirtualizationMode=Recycling / ScrollUnit=Pixel / CanContentScroll=True`。上記の個別構成と区別して適用範囲を判断する。
 
 ## 8. 関連Issue・仕様書
 
