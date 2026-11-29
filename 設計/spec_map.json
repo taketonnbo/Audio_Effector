@@ -819,6 +819,20 @@
         "設計/詳細設計/アーキテクチャ/アプリケーション層詳細設計書.md",
         "設計/詳細設計/アーキテクチャ/インフラストラクチャ層詳細設計書.md"
       ]
+    },
+    {
+      "id": "bulk-observable-collection",
+      "name": "一括更新対応コレクション（BulkObservableCollection）",
+      "code_patterns": [
+        "AudioEffector/Presentation/Collections/BulkObservableCollection.cs"
+      ],
+      "primary_specs": [
+        "設計/詳細設計/速度改善/03_UIスレッド・非同期制御・コレクション更新最適化.md",
+        "設計/詳細設計/アーキテクチャ/プレゼンテーション層詳細設計書.md"
+      ],
+      "related_specs": [
+        "設計/詳細設計/速度改善/00_共通パフォーマンス設計方針.md"
+      ]
     }
   ]
 }
