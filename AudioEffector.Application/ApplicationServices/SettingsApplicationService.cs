@@ -80,6 +80,14 @@ public class SettingsApplicationService : ISettingsService, IDisposable
             using IDisposable fileLock = _fileLockHelper.AcquireLock(_settingsFilePath);
 
             FileMetadataSnapshot lockedMetadata = _fileLockHelper.GetFileMetadata(_settingsFilePath);
+            lock (_cacheLock)
+            {
+                if (_hasCache && _cachedSettings is not null && lockedMetadata == _cachedMetadata)
+                {
+                    return CloneSettings(_cachedSettings);
+                }
+            }
+
             AppSettings loaded;
             if (!lockedMetadata.Exists)
             {
@@ -181,6 +189,14 @@ public class SettingsApplicationService : ISettingsService, IDisposable
             using IDisposable fileLock = await _fileLockHelper.AcquireLockAsync(_settingsFilePath, cancellationToken: cancellationToken).ConfigureAwait(false);
 
             FileMetadataSnapshot lockedMetadata = _fileLockHelper.GetFileMetadata(_settingsFilePath);
+            lock (_cacheLock)
+            {
+                if (_hasCache && _cachedSettings is not null && lockedMetadata == _cachedMetadata)
+                {
+                    return CloneSettings(_cachedSettings);
+                }
+            }
+
             AppSettings loaded;
             if (!lockedMetadata.Exists)
             {

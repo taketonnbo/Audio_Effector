@@ -360,6 +360,71 @@ public sealed class SettingsApplicationServiceTests
     }
 
     /// <summary>
+    /// ファイル未変更状態でもInvalidateCacheを呼び出すと次回LoadSettingsで強制的に再読み込み（ファイルロック取得）されることを検証します。
+    /// </summary>
+    [Fact]
+    public void InvalidateCache_ファイル未変更時でも_次回LoadSettingsで再読込が実行されること()
+    {
+        // Arrange
+        string tempDir = CreateTempDir();
+        try
+        {
+            using var lockHelper = new CountingFileLockHelper();
+            var dataDirProvider = new StubDataDirectoryProvider(tempDir);
+            using var sut = new SettingsApplicationService(Mock.Of<ISettingsRepository>(), dataDirProvider, lockHelper);
+            sut.SaveSettings(new AppSettings { LogLevel = "Info" });
+            lockHelper.ResetCounts();
+
+            Assert.Equal("Info", sut.LoadSettings().LogLevel);
+            Assert.Equal(0, lockHelper.SyncLockCount);
+
+            // Act: ファイルを変更せずキャッシュのみ無効化
+            sut.InvalidateCache();
+            AppSettings reloaded = sut.LoadSettings();
+
+            // Assert
+            Assert.Equal(1, lockHelper.SyncLockCount);
+            Assert.Equal("Info", reloaded.LogLevel);
+        }
+        finally
+        {
+            CleanupDir(tempDir);
+        }
+    }
+
+    /// <summary>
+    /// SaveSettingsで原子的書き込みがIOExceptionにより失敗した場合、既存のメモリキャッシュが破壊されないことを検証します。
+    /// </summary>
+    [Fact]
+    public void SaveSettings_書き込み失敗時_既存メモリキャッシュが書き換わらず維持されること()
+    {
+        // Arrange
+        string tempDir = CreateTempDir();
+        try
+        {
+            using var lockHelper = new CountingFileLockHelper();
+            var dataDirProvider = new StubDataDirectoryProvider(tempDir);
+            using var sut = new SettingsApplicationService(Mock.Of<ISettingsRepository>(), dataDirProvider, lockHelper);
+            sut.SaveSettings(new AppSettings { Volume = 0.6f, LogLevel = "Info" });
+
+            // Act: 以降の書き込みを IOException で失敗させる
+            lockHelper.WriteException = new IOException("Disk full");
+            sut.SaveSettings(new AppSettings { Volume = 0.9f, LogLevel = "Error" });
+
+            // Assert: キャッシュは成功済み状態のまま維持されること
+            lockHelper.ResetCounts();
+            AppSettings current = sut.LoadSettings();
+            Assert.Equal(0, lockHelper.SyncLockCount);
+            Assert.Equal(0.6f, current.Volume);
+            Assert.Equal("Info", current.LogLevel);
+        }
+        finally
+        {
+            CleanupDir(tempDir);
+        }
+    }
+
+    /// <summary>
     /// settings.json破損時に既定値へフォールバックし、破損状態をキャッシュ固定しないためファイル復旧後に正常値が読み込めることを検証します。
     /// </summary>
     [Fact]
@@ -490,6 +555,7 @@ public sealed class SettingsApplicationServiceTests
 
         public int SyncLockCount => Volatile.Read(ref _syncLockCount);
         public int AsyncLockCount => Volatile.Read(ref _asyncLockCount);
+        public Exception? WriteException { get; set; }
 
         public void ResetCounts()
         {
@@ -513,11 +579,21 @@ public sealed class SettingsApplicationServiceTests
 
         public void WriteAllTextAtomic(string filePath, string content)
         {
+            if (WriteException is not null)
+            {
+                throw WriteException;
+            }
+
             File.WriteAllText(filePath, content);
         }
 
         public Task WriteAllTextAtomicAsync(string filePath, string content, CancellationToken cancellationToken = default)
         {
+            if (WriteException is not null)
+            {
+                return Task.FromException(WriteException);
+            }
+
             return File.WriteAllTextAsync(filePath, content, cancellationToken);
         }
 
