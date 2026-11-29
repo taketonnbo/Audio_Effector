@@ -223,6 +223,168 @@ public sealed class DsdDoPWaveProviderTests : IDisposable
         Assert.Equal(expected, actual);
     }
 
+    /// <summary>
+    /// DSDIFF (.dff・MSB-first) ファイルからビット反転なしで正しい DoP v1.1 24bit フレームが生成され、
+    /// Dispose 後の Read / Position 設定が ObjectDisposedException を送出することを検証します。
+    /// </summary>
+    [Fact]
+    public void DsdDoPWaveProvider_DFFファイル_MSB順24bitフレーム生成とDispose後の例外送出が正しいこと()
+    {
+        // Arrange: ch0=[0x12, 0x34], ch1=[0x56, 0x78] (MSB-first バイトインターリーブ)
+        string dffPath = CreateSyntheticDffFile(
+            "dop_dsd128.dff",
+            sampleRate: 5_644_800,
+            channels: 2,
+            interleavedAudioBytes: [0x12, 0x56, 0x34, 0x78, 0xAA, 0xBB, 0xCC, 0xDD]);
+
+        var sut = new DsdDoPWaveProvider(dffPath);
+        try
+        {
+            Assert.Equal(352_800, sut.WaveFormat.SampleRate);
+            Assert.Equal(24, sut.WaveFormat.BitsPerSample);
+
+            byte[] buffer = new byte[12];
+            int read = sut.Read(buffer, 0, buffer.Length);
+
+            // Frame 0 (marker=0x05): ch0=[0x34, 0x12, 0x05], ch1=[0x78, 0x56, 0x05]
+            Assert.Equal(12, read);
+            Assert.Equal(0x34, buffer[0]);
+            Assert.Equal(0x12, buffer[1]);
+            Assert.Equal(0x05, buffer[2]);
+            Assert.Equal(0x78, buffer[3]);
+            Assert.Equal(0x56, buffer[4]);
+            Assert.Equal(0x05, buffer[5]);
+
+            // Frame 1 (marker=0xFA): ch0=[0xCC, 0xAA, 0xFA], ch1=[0xDD, 0xBB, 0xFA]
+            Assert.Equal(0xCC, buffer[6]);
+            Assert.Equal(0xAA, buffer[7]);
+            Assert.Equal(0xFA, buffer[8]);
+            Assert.Equal(0xDD, buffer[9]);
+            Assert.Equal(0xBB, buffer[10]);
+            Assert.Equal(0xFA, buffer[11]);
+        }
+        finally
+        {
+            sut.Dispose();
+        }
+
+        // Assert: Dispose 後は ObjectDisposedException
+        Assert.Throws<ObjectDisposedException>(() => sut.Read(new byte[12], 0, 12));
+        Assert.Throws<ObjectDisposedException>(() => sut.Position = 0);
+    }
+
+    /// <summary>
+    /// AudioOutputFactory で allowFallback=false 指定時に排他モード失敗で共有モードへ落ちず即例外送出すること、
+    /// および AudioService が DoP 失敗時にリアルタイム PCM 変換へ自動フォールバックして再生開始できることを検証します。
+    /// </summary>
+    [Fact]
+    public async System.Threading.Tasks.Task AudioService_DoP排他初期化失敗時_共有モードのPCM変換へ自動フォールバックして再生できること()
+    {
+        // Arrange
+        int sharedCreateCount = 0;
+        using var sharedPlayer = new FakeWavePlayer();
+        using var waveOutPlayer = new FakeWavePlayer();
+        var factory = new AudioOutputFactory(
+            wasapiSharedCreator: _ =>
+            {
+                sharedCreateCount++;
+                return sharedPlayer;
+            },
+            wasapiExclusiveCreator: _ => throw new InvalidOperationException("DoP 排他非対応"),
+            waveOutCreator: _ => waveOutPlayer);
+
+        // allowFallback=false の単体検証（共有クリエイタが呼ばれないこと）
+        var dummyWave = new SilenceProvider(new WaveFormat(176_400, 24, 2));
+        Assert.Throws<InvalidOperationException>(() =>
+            factory.CreateAndInitWaveProviderOutputDevice(dummyWave, 100, AudioOutputMode.WasapiExclusive, allowFallback: false));
+        Assert.Equal(0, sharedCreateCount);
+
+        // AudioService 結合検証: DoP 排他失敗 → PCM 変換フォールバックで再生開始
+        string dsfPath = CreateSyntheticDsfFile(
+            "fallback_dop.dsf",
+            sampleRate: 2_822_400,
+            channels: 2,
+            blockSizePerChannel: 64,
+            blocksCount: 4,
+            isLsbFirst: true,
+            perChannelPattern: [0x69, 0x69, 0x69, 0x69]);
+
+        using var audioService = new AudioService(outputFactory: factory);
+        audioService.UpdateAudioOutputSettings(AudioOutputMode.WasapiExclusive, followSourceSampleRate: true, DsdOutputMode.DoP);
+        var track = new Track { FilePath = dsfPath, Title = "DoP Fallback Track" };
+
+        // Act
+        bool started = await audioService.PlayTrackAsync(track);
+
+        // Assert
+        Assert.True(started);
+        Assert.False(audioService.IsDoPActive);
+        Assert.Contains("PCM 変換へフォールバック", audioService.ActiveOutputStatusText);
+        Assert.Equal(1, sharedCreateCount);
+    }
+
+    private string CreateSyntheticDffFile(
+        string fileName,
+        int sampleRate,
+        int channels,
+        byte[] interleavedAudioBytes)
+    {
+        string path = Path.Combine(_tempDirectory, fileName);
+
+        using var propPayload = new MemoryStream();
+        propPayload.Write("SND "u8);
+        WriteBeChunk(propPayload, "FS  ", buf =>
+        {
+            byte[] fs = new byte[4];
+            BinaryPrimitives.WriteUInt32BigEndian(fs, (uint)sampleRate);
+            buf.Write(fs);
+        });
+        WriteBeChunk(propPayload, "CHNL", buf =>
+        {
+            byte[] ch = new byte[2];
+            BinaryPrimitives.WriteUInt16BigEndian(ch, (ushort)channels);
+            buf.Write(ch);
+            buf.Write("SLFT"u8);
+            buf.Write("SRGT"u8);
+        });
+        WriteBeChunk(propPayload, "CMPR", buf =>
+        {
+            buf.Write("DSD "u8);
+            buf.WriteByte(0);
+        });
+
+        using var body = new MemoryStream();
+        body.Write("DSD "u8);
+        WriteBeChunk(body, "PROP", s => s.Write(propPayload.ToArray()));
+        WriteBeChunk(body, "DSD ", s => s.Write(interleavedAudioBytes));
+
+        byte[] bodyBytes = body.ToArray();
+        using var fileStream = new MemoryStream();
+        fileStream.Write("FRM8"u8);
+        byte[] sizeBuf = new byte[8];
+        BinaryPrimitives.WriteUInt64BigEndian(sizeBuf, (ulong)bodyBytes.Length);
+        fileStream.Write(sizeBuf);
+        fileStream.Write(bodyBytes);
+        File.WriteAllBytes(path, fileStream.ToArray());
+        return path;
+    }
+
+    private static void WriteBeChunk(Stream stream, string chunkId, Action<MemoryStream> writePayload)
+    {
+        using var payload = new MemoryStream();
+        writePayload(payload);
+        byte[] bytes = payload.ToArray();
+        stream.Write(Encoding.ASCII.GetBytes(chunkId));
+        byte[] sizeBuf = new byte[8];
+        BinaryPrimitives.WriteUInt64BigEndian(sizeBuf, (ulong)bytes.Length);
+        stream.Write(sizeBuf);
+        stream.Write(bytes);
+        if (bytes.Length % 2 == 1)
+        {
+            stream.WriteByte(0);
+        }
+    }
+
     private string CreateSyntheticDsfFile(
         string fileName,
         int sampleRate,

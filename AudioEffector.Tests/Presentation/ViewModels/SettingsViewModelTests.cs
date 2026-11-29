@@ -1263,6 +1263,11 @@ public class SettingsViewModelTests
             a => a.UpdateAudioOutputSettings(AudioOutputMode.WasapiExclusive, true, DsdOutputMode.DoP),
             Times.Once);
         settingsServiceMock.Verify(s => s.UpdateSettings(It.IsAny<Action<AppSettings>>()), Times.Exactly(3));
+
+        // WaveOut + PCM 変換時の専用案内テキスト検証
+        sut.SelectedDsdOutputMode = DsdOutputMode.PcmConversion;
+        sut.SelectedAudioOutputMode = AudioOutputMode.WaveOut;
+        Assert.Contains("WaveOut 互換モード", sut.OutputModeNoticeText);
     }
 
     private static byte[] CreateMinimalPngBytes()
