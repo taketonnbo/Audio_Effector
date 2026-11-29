@@ -806,8 +806,8 @@ public sealed class LibraryViewModelTests : IDisposable
                     Duration = TimeSpan.FromMinutes(3)
                 });
 
-            using var allSongsVm = new AllSongsViewModel(sut, _audioServiceMock.Object, TimeSpan.Zero);
-            using var artistsVm = new ArtistsViewModel(sut, _audioServiceMock.Object, TimeSpan.Zero);
+            using var allSongsVm = new AllSongsViewModel(sut, _audioServiceMock.Object, TimeSpan.Zero) { IsActiveView = true };
+            using var artistsVm = new ArtistsViewModel(sut, _audioServiceMock.Object, TimeSpan.Zero) { IsActiveView = true };
 
             await sut.LoadLibraryAsync(tempDir);
             Assert.Equal("Old Artist", Assert.Single(artistsVm.FilteredArtists).Name);
@@ -1956,5 +1956,103 @@ public sealed class LibraryViewModelTests : IDisposable
         Assert.Single(albumActions);
         Assert.Equal(NotifyCollectionChangedAction.Reset, albumActions[0]);
         Assert.Equal(["Alpha", "Bravo", "Charlie"], sut.Albums.Select(a => a.Artist).ToArray());
+    }
+
+    /// <summary>
+    /// コンストラクタ実行時にお気に入りリポジトリの同期読み込みを行わず、
+    /// 先行参照（IsTrackFavorite）および LoadLibraryAsync Phase 1 照合時に確実にロード合流されることを検証します。
+    /// </summary>
+    [Fact]
+    public async Task Favorites遅延読込_コンストラクタでは同期読込せず先行参照とPhase1照合時に確実合流されること()
+    {
+        // Arrange
+        string musicDir = Path.Combine(_tempDirectory.FullName, "LazyFavorites");
+        Directory.CreateDirectory(musicDir);
+        string songPath = Path.Combine(musicDir, "fav.flac");
+        File.WriteAllText(songPath, "dummy");
+        var songFileInfo = new FileInfo(songPath);
+
+        var persistedTrack = new Track
+        {
+            FilePath = songPath,
+            Title = "Favorite Song",
+            Artist = "Artist A",
+            Album = "Album A",
+            Duration = TimeSpan.FromMinutes(3),
+            FileLastWriteTimeUtc = songFileInfo.LastWriteTimeUtc,
+            FileSizeBytes = songFileInfo.Length,
+        };
+        var favEntry = FavoriteTrackEntry.FromTrack(persistedTrack);
+
+        var favRepoMock = new Mock<IFavoriteRepository>();
+        favRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new List<FavoriteTrackEntry> { favEntry });
+
+        _trackRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new List<Track> { persistedTrack });
+
+        var service = new LibraryApplicationService(_trackRepoMock.Object, favRepoMock.Object, _metadataExtractor, _eventBus);
+
+        // Act 1: コンストラクタ直後は同期読み込みが走らないこと
+        using var sutForDirectLookup = new LibraryViewModel(service, _audioServiceMock.Object, _settingsServiceMock.Object);
+        bool loadedAfterCtor = sutForDirectLookup.IsFavoritesLoaded;
+        int getAllCallsAfterCtor = favRepoMock.Invocations.Count(i => i.Method.Name == nameof(IFavoriteRepository.GetAllAsync));
+
+        // Act 2: 先行参照 IsTrackFavorite で確実にロード完了し判定できること
+        bool isFav = sutForDirectLookup.IsTrackFavorite(persistedTrack);
+
+        // Act 3: LoadLibraryAsync Phase 1 のお気に入り照合前に非同期ロードが合流されること
+        using var sutForLoad = new LibraryViewModel(
+            service,
+            _audioServiceMock.Object,
+            _settingsServiceMock.Object,
+            playlistViewModel: null,
+            trackMetadataLoader: _ => throw new InvalidOperationException("キャッシュ一致時は呼ばれない想定"),
+            fileEnumerator: _ => [songPath]);
+        Assert.False(sutForLoad.IsFavoritesLoaded);
+        await sutForLoad.LoadLibraryAsync(musicDir);
+
+        // Assert
+        Assert.False(loadedAfterCtor);
+        Assert.Equal(0, getAllCallsAfterCtor);
+        Assert.True(isFav);
+        Assert.True(sutForDirectLookup.IsFavoritesLoaded);
+        Assert.True(sutForLoad.IsFavoritesLoaded);
+        Assert.True(Assert.Single(sutForLoad.Tracks).IsFavorite);
+    }
+
+    /// <summary>
+    /// スキャン進捗通知が CAS スロットリング間隔内の連続更新を間引きつつ、
+    /// 強制通知（force: true）で最終値 1.0 を欠落なく反映し、キャンセル後は更新を停止することを検証します。
+    /// </summary>
+    [Fact]
+    public void ReportScanProgress_スロットリングと強制通知およびキャンセル時_最新値のみ反映しキャンセル後は停止すること()
+    {
+        // Arrange
+        using var sut = CreateViewModel();
+        sut.ScanProgressThrottleIntervalMs = 5000;
+        using var cts = new CancellationTokenSource();
+
+        // Act 1: 初回通知は反映され、スロットリング間隔内の後続通知は間引かれること
+        sut.ReportScanProgress(0.25, force: false, cts.Token);
+        double afterFirst = sut.ScanProgress;
+
+        sut.ReportScanProgress(0.60, force: false, cts.Token);
+        double afterThrottled = sut.ScanProgress;
+
+        // Act 2: 完了時の強制通知（force: true）で最新値 1.0 が必ず反映されること
+        sut.ReportScanProgress(1.0, force: true, cts.Token);
+        double afterForced = sut.ScanProgress;
+
+        // Act 3: キャンセル済みトークンでは更新が停止すること
+        cts.Cancel();
+        sut.ReportScanProgress(0.40, force: true, cts.Token);
+        double afterCanceled = sut.ScanProgress;
+
+        // Assert
+        Assert.Equal(0.25, afterFirst, precision: 3);
+        Assert.Equal(0.25, afterThrottled, precision: 3);
+        Assert.Equal(1.0, afterForced, precision: 3);
+        Assert.Equal(1.0, afterCanceled, precision: 3);
     }
 }

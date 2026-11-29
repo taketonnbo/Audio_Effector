@@ -387,6 +387,7 @@ public sealed class ListeningStatsViewModelTests
         }
 
         var resolved = provider.GetRequiredService<ListeningStatsViewModel>();
+        resolved.IsActiveView = true;
 
         // Assert: DI 注入された LibraryViewModel により別アーティストのコンピレーション曲を含めつつ他アルバム曲 (trackB) を除外できること
         Assert.NotNull(resolved);
@@ -653,5 +654,31 @@ public sealed class ListeningStatsViewModelTests
         sut.Dispose();
         statsService.ResetAllStats();
         Assert.Equal(0, dispatcher.PendingCount);
+    }
+
+    /// <summary>
+    /// コンストラクタ実行時には同期集計を行わず、初回表示遷移（IsActiveView = true）時に統計が反映されることを検証します。
+    /// </summary>
+    [Fact]
+    public void Constructor_コンストラクタ実行時_同期集計せず初回表示遷移時に統計が反映されること()
+    {
+        // Arrange
+        var repository = new InMemoryListeningStatsRepository();
+        var audioMock = new Mock<IAudioService>();
+        var track = CreateTrack("Lazy Track", 200);
+        audioMock.Setup(a => a.CurrentTrack).Returns(track);
+        using var statsService = new ListeningStatsApplicationService(repository, audioMock.Object, () => new DateTime(2026, 11, 29, 15, 0, 0));
+        statsService.RecordPlaybackCompleted(track);
+
+        // Act 1: コンストラクタ直後は集計されないこと
+        using var sut = new ListeningStatsViewModel(statsService, audioMock.Object, new ImmediateDispatcherStub());
+        int playCountAfterCtor = sut.TotalPlayCount;
+
+        // Act 2: 表示遷移時に集計されること
+        sut.IsActiveView = true;
+
+        // Assert
+        Assert.Equal(0, playCountAfterCtor);
+        Assert.Equal(1, sut.TotalPlayCount);
     }
 }

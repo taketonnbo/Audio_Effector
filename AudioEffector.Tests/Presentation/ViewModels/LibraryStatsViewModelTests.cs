@@ -153,7 +153,10 @@ public sealed class LibraryStatsViewModelTests
             new ImmediateDispatcherStub(),
             playlistVm,
             playlistNamePrompt: name => name,
-            messageNotifier: (_, _, _) => { });
+            messageNotifier: (_, _, _) => { })
+        {
+            IsActiveView = true,
+        };
 
         // Act
         int allTimePlays = sut.TotalPlayCount;
@@ -208,7 +211,10 @@ public sealed class LibraryStatsViewModelTests
             new ImmediateDispatcherStub(),
             playlistVm,
             playlistNamePrompt: _ => "マイTOP10",
-            messageNotifier: (_, title, _) => notifiedTitle = title);
+            messageNotifier: (_, title, _) => notifiedTitle = title)
+        {
+            IsActiveView = true,
+        };
 
         sut.PlaybackRequested += (tracks, start, _, _) =>
         {
@@ -275,7 +281,10 @@ public sealed class LibraryStatsViewModelTests
             new ImmediateDispatcherStub(),
             playlistVm,
             playlistNamePrompt: _ => null,
-            messageNotifier: (_, _, _) => { });
+            messageNotifier: (_, _, _) => { })
+        {
+            IsActiveView = true,
+        };
 
         sut.ArtistNavigationRequested += name => navigatedArtist = name;
         sut.AlbumNavigationRequested += alb => navigatedAlbum = alb;
@@ -357,7 +366,10 @@ public sealed class LibraryStatsViewModelTests
             new ImmediateDispatcherStub(),
             playlistVm,
             playlistNamePrompt: _ => null,
-            messageNotifier: (_, _, _) => { });
+            messageNotifier: (_, _, _) => { })
+        {
+            IsActiveView = true,
+        };
 
         // Assert
         Assert.True(sut.IsEmpty);
@@ -399,7 +411,10 @@ public sealed class LibraryStatsViewModelTests
             new ImmediateDispatcherStub(),
             playlistVm,
             playlistNamePrompt: _ => "解決曲のみプレイリスト",
-            messageNotifier: (m, t, e) => notifications.Add((m, t, e)));
+            messageNotifier: (m, t, e) => notifications.Add((m, t, e)))
+        {
+            IsActiveView = true,
+        };
 
         // Act 1: 混在状態でのプレイリスト化と未解決曲の右クリック追加
         UserPlaylist? created = sut.CreateTopTracksPlaylist();
@@ -453,7 +468,10 @@ public sealed class LibraryStatsViewModelTests
             new ImmediateDispatcherStub(),
             playlistVm,
             playlistNamePrompt: _ => null,
-            messageNotifier: (_, title, _) => notifyTitle = title);
+            messageNotifier: (_, title, _) => notifyTitle = title)
+        {
+            IsActiveView = true,
+        };
         sut.AlbumNavigationRequested += alb => navigated = alb;
 
         // Act
@@ -495,7 +513,10 @@ public sealed class LibraryStatsViewModelTests
             new ImmediateDispatcherStub(),
             playlistVm,
             playlistNamePrompt: _ => null,
-            messageNotifier: (_, _, _) => { });
+            messageNotifier: (_, _, _) => { })
+        {
+            IsActiveView = true,
+        };
         sut.EnqueueRequested += (_, playNext) => lastPlayNext = playNext;
 
         // Act
@@ -582,5 +603,44 @@ public sealed class LibraryStatsViewModelTests
         sut.Dispose();
         listeningSvc.ResetAllStats();
         Assert.Equal(0, dispatcher.PendingCount);
+    }
+
+    /// <summary>
+    /// コンストラクタ実行時には同期集計を実行せず、初回表示遷移（IsActiveView = true）時に集計されることを検証します。
+    /// </summary>
+    [Fact]
+    public void Constructor_コンストラクタ実行時_同期集計せず初回表示遷移時に統計が集計されること()
+    {
+        // Arrange
+        var now = new DateTime(2026, 5, 13, 18, 0, 0);
+        Track t1 = CreateTrack("Lazy Stat Track", "Artist 1", "Album 1", @"C:\music\lazy_stat.mp3");
+        var data = new ListeningStatsData();
+        data.PlayEvents.Add(TrackPlayEvent.FromTrack(t1, now.AddMinutes(-10)));
+        var repo = new InMemoryListeningStatsRepository(data);
+        var audioMock = new Mock<IAudioService>();
+        var (libraryVm, playlistVm, _) = CreateLibraryAndPlaylist(audioMock.Object, [t1]);
+        using var _playlistDisposable = playlistVm;
+        using var listeningSvc = new ListeningStatsApplicationService(repo, audioMock.Object, () => now);
+        var libraryStatsSvc = new LibraryStatsApplicationService(repo, () => now);
+
+        // Act 1: コンストラクタ直後（IsActiveView == false）は同期集計が走らないこと
+        using var sut = new LibraryStatsViewModel(
+            libraryStatsSvc,
+            listeningSvc,
+            libraryVm,
+            audioMock.Object,
+            new ImmediateDispatcherStub(),
+            playlistVm);
+        int playCountAfterCtor = sut.TotalPlayCount;
+        int topTracksAfterCtor = sut.TopTracks.Count;
+
+        // Act 2: 初回表示遷移時に統計が集計されること
+        sut.IsActiveView = true;
+
+        // Assert
+        Assert.Equal(0, playCountAfterCtor);
+        Assert.Equal(0, topTracksAfterCtor);
+        Assert.Equal(1, sut.TotalPlayCount);
+        Assert.Single(sut.TopTracks);
     }
 }

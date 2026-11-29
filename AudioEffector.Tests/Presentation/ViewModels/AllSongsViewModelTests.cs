@@ -45,7 +45,9 @@ public sealed class AllSongsViewModelTests
         };
     }
 
-    private static (AllSongsViewModel Sut, LibraryViewModel Library, StubAudioService Audio) CreateSut(TimeSpan? searchDebounceDelay = null)
+    private static (AllSongsViewModel Sut, LibraryViewModel Library, StubAudioService Audio) CreateSut(
+        TimeSpan? searchDebounceDelay = null,
+        bool isActiveView = true)
     {
         var libraryService = new LibraryApplicationService(
             new InMemoryTrackRepository(),
@@ -58,6 +60,10 @@ public sealed class AllSongsViewModelTests
         var sut = searchDebounceDelay.HasValue
             ? new AllSongsViewModel(library, audio, searchDebounceDelay.Value)
             : new AllSongsViewModel(library, audio, TimeSpan.Zero);
+        if (isActiveView)
+        {
+            sut.IsActiveView = true;
+        }
         return (sut, library, audio);
     }
 
@@ -866,5 +872,37 @@ public sealed class AllSongsViewModelTests
         public Task SetEqualizerBandGainAsync(int bandIndex, float gainDb, CancellationToken cancellationToken = default) => Task.CompletedTask;
         public Task SetEqualizerAllGainsAsync(float[] gainsDb, CancellationToken cancellationToken = default) => Task.CompletedTask;
         public void Dispose() { }
+    }
+
+    /// <summary>
+    /// 非表示状態（IsActiveView = false）でのライブラリ更新時は再構築をスキップし、
+    /// 画面表示遷移時（IsActiveView = true）に一括通知（Reset 1 回）で最新状態へ反映されることを検証します。
+    /// </summary>
+    [Fact]
+    public void IsActiveView_非表示中のライブラリ更新時_再構築を遅延し表示遷移時に一括反映されること()
+    {
+        // Arrange
+        var (sut, library, _) = CreateSut(isActiveView: false);
+        using var _lib = library;
+        using var _sut = sut;
+        var filteredActions = new List<System.Collections.Specialized.NotifyCollectionChangedAction>();
+        sut.FilteredTracks.CollectionChanged += (_, e) => filteredActions.Add(e.Action);
+
+        // Act 1: 非表示状態で複数曲を追加しても再構築されないこと
+        library.Tracks.Add(CreateTrack("Beta"));
+        library.Tracks.Add(CreateTrack("Alpha"));
+        int countWhileHidden = sut.FilteredTracks.Count;
+        int notificationsWhileHidden = filteredActions.Count;
+
+        // Act 2: 表示状態へ遷移すると最新データが Reset 1 回で一括反映されること
+        sut.IsActiveView = true;
+
+        // Assert
+        Assert.Equal(0, countWhileHidden);
+        Assert.Equal(0, notificationsWhileHidden);
+        Assert.Equal(2, sut.FilteredTracks.Count);
+        Assert.Equal(["Alpha", "Beta"], sut.FilteredTracks.Select(t => t.Title).ToArray());
+        Assert.Single(filteredActions);
+        Assert.Equal(System.Collections.Specialized.NotifyCollectionChangedAction.Reset, filteredActions[0]);
     }
 }
