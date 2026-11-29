@@ -483,15 +483,15 @@ Phase 1（#296）では、MCP 基盤・DI・リポジトリ疎通・エラーハ
   - `OperationCanceledException` → `OPERATION_CANCELLED`
   - その他の未捕捉例外 → `INTERNAL_ERROR`（内部詳細・ファイルパスを非露出とし `ILogger` へ記録）
 
-### 5.6 アプリ起動ツール仕様（Phase 2 #316 実装）
+### 5.6 アプリ起動ツール仕様（Phase 2 #316, #318 実装）
 
-`AppTools`（`AudioEffector.McpServer/Tools/AppTools.cs`）に、Audio Effector（WPF 本体）を通常起動またはミニプレイヤー起動する **`launch_app`** ツールを実装します。プロセス起動・実行ファイルパス解決・起動排他・準備完了待機は `IAppLauncher` / `WpfAppLauncher`（`AudioEffector.McpServer/Gateways/`）へ委譲し、ツール層は入力バリデーション・DTO 変換・共通エラー変換のみを担当します。
+`AppTools`（`AudioEffector.McpServer/Tools/AppTools.cs`）に、Audio Effector（WPF 本体）を通常起動またはミニプレイヤー起動する **`launch_app`** ツールを実装します。プロセス起動・実行ファイルパス解決・起動排他・準備完了待機は `IAppLauncher` / `WpfAppLauncher`（`AudioEffector.McpServer/Gateways/`）へ委譲し、ツール層は入力バリデーション・省略時のアプリ設定参照（`ISettingsService`）・DTO 変換・共通エラー変換を担当します。
 
 #### 入力パラメータ
 
 | パラメータ名 | 型 | 必須 | 既定値 | 制約・説明 |
 | :--- | :--- | :---: | :---: | :--- |
-| `mode` | `string` | 任意 | `"mini_player"` | 起動モード（`"mini_player"` または `"normal"`、大文字・小文字区別なし・前後空白トリム）。不正値は `INVALID_PARAMETER` エラー。 |
+| `mode` | `string?` | 任意 | `null`（設定値参照） | 起動モード（`"mini_player"` または `"normal"`、大文字・小文字区別なし・前後空白トリム）。省略（`null` または空白）時は `ISettingsService.LoadSettings().McpDefaultLaunchMode`（初期値: `McpLaunchMode.MiniPlayer`）を参照する。非空白の不正値は `INVALID_PARAMETER` エラー。 |
 | `waitForReady` | `bool` | 任意 | `true` | 起動後（既起動時を含む）、WPF 本体の Named Pipe IPC 待受へ接続・疎通確認できるまで待機するかどうか。 |
 
 #### 出力（`data`）JSON スキーマ
@@ -509,6 +509,10 @@ Phase 1（#296）では、MCP 基盤・DI・リポジトリ疎通・エラーハ
 
 #### 実装詳細・WPF 側連携・エラーケース
 
+- **既定起動モードの設定参照（#318）**:
+  - `AppTools` は DI コンテナから `ISettingsService`（`SettingsApplicationService`）を受け取り、`mode` が省略（`null` または空白）された場合に `ISettingsService.LoadSettings().McpDefaultLaunchMode`（`AudioEffector.Domain.Entities.McpLaunchMode`：`MiniPlayer` / `Normal`、未定義値や旧 `settings.json` でキー欠落時は `MiniPlayer` へフォールバック）を参照して `AppLaunchMode` を決定します。
+  - `SettingsApplicationService.LoadSettings()` はメモリキャッシュを持たず、プロセス間ファイルロック付きで毎回 `settings.json` から最新内容を読み込むため、WPF 設定画面での変更直後でも MCP サーバを再起動せずに反映されます。
+  - `mode` が明示指定された場合（`"mini_player"` / `"normal"`）は設定読み込みを行わずツール引数の指定を優先します。
 - **実行ファイルパス解決**: `McpServerOptions.WpfAppPath`（CLI `--wpf-app-path` / 環境変数 `AUDIOEFFECTOR_MCP__WPFAPPPATH`）が指定されていればそのパスを使用し、未指定時は `AppContext.BaseDirectory` 配下の `AudioEffector.exe` を既定パスとして解決します。
 - **起動排他・独立 MCP プロセス間起動調停およびライフサイクル**: `WpfAppLauncher` はプロセス内の `SemaphoreSlim`・起動中プロセス追跡に加え、Windows セッション単位の `IAppLaunchCoordinator`（`SessionFileAppLaunchCoordinator` による OS ファイルロック＋共有状態ファイル）を併用します。同一 MCP プロセスからの連続呼び出しだけでなく、複数の独立した stdio MCP サーバプロセスから Mutex 確立前に同時呼び出しされた場合も先行起動へ合流させ、多重起動・二重 `launched: true`・後発終了による誤エラーを防止します。起動された `AudioEffector.exe` は独立プロセスとして動作し、MCP サーバ終了後も継続動作します。
 - **IPC 待受準備完了確認**:
@@ -520,6 +524,7 @@ Phase 1（#296）では、MCP 基盤・DI・リポジトリ疎通・エラーハ
   - `--mini-player` 指定時は `MainWindow.StartInMiniPlayerMode()` によりメインウィンドウを表示せず直ちに `MiniPlayerWindow` を表示します。`--normal` 指定時は `MainWindow.StartInNormalMode()` により `AppSettings.StartMinimized` を抑止して通常ウィンドウで初回表示します（引数なしの直接起動時は従来どおり `StartMinimized` 設定を適用）。
 - **エラーケース**:
   - 不正な `mode` 指定 → `INVALID_PARAMETER`（`details: { parameter: "mode", allowedValues: ["mini_player", "normal"] }`）
+  - 設定ファイルロック待機タイムアウト（`FileLockTimeoutException`）→ `CONFLICT_LOCK_TIMEOUT`
   - `AudioEffector.exe` 未存在（`FileNotFoundException`）→ `FILE_NOT_FOUND`（パス非露出）
   - 起動待機タイムアウト（`TimeoutException`、既定 10 秒）→ `IPC_CONNECTION_FAILED`
   - プロセス起動失敗・待機前終了（`InvalidOperationException`）→ `INTERNAL_ERROR`

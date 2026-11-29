@@ -736,4 +736,48 @@ public sealed class SettingsDialogTests
             Assert.False(listener.HasErrors, $"バインディングエラーが発生しました: {string.Join("; ", listener.Errors)}");
         });
     }
+
+    /// <summary>
+    /// 一般カテゴリの「起動設定」に MCP 起動時の既定起動モード ComboBox と補足テキストが配置され、
+    /// 選択変更が SettingsViewModel.SelectedMcpLaunchMode へ双方向反映されバインディングエラー 0 件であることを検証します。
+    /// </summary>
+    [Fact]
+    public void 一般カテゴリ_MCP既定起動モードComboBox配置時_選択変更がViewModelへ双方向反映されバインディングエラーがないこと()
+    {
+        RunInStaThread(() =>
+        {
+            // Arrange
+            using var listener = new BindingErrorTraceListener();
+            var persistedSettings = new AppSettings();
+            var settingsServiceMock = new Mock<ISettingsService>();
+            settingsServiceMock.Setup(s => s.LoadSettings()).Returns(new AppSettings());
+            settingsServiceMock
+                .Setup(s => s.UpdateSettings(It.IsAny<Action<AppSettings>>()))
+                .Callback<Action<AppSettings>>(update => update(persistedSettings));
+            var audioServiceMock = new Mock<IAudioService>();
+            var vm = new SettingsViewModel(settingsServiceMock.Object, audioServiceMock.Object);
+            vm.SelectedCategory = "一般";
+
+            var sut = new SettingsDialog(vm);
+            var rootContent = Assert.IsAssignableFrom<FrameworkElement>(sut.Content);
+            rootContent.Measure(new Size(760, 520));
+            rootContent.Arrange(new Rect(0, 0, 760, 520));
+            rootContent.UpdateLayout();
+
+            var comboBox = Assert.IsType<ComboBox>(sut.FindName("McpDefaultLaunchModeComboBox"));
+            var noteTextBlock = Assert.IsType<TextBlock>(sut.FindName("McpDefaultLaunchModeNoteTextBlock"));
+
+            // Act
+            Assert.Equal(2, comboBox.Items.Count);
+            Assert.Equal("ミニプレイヤーで起動", comboBox.SelectedItem);
+            comboBox.SelectedItem = "通常画面で起動";
+            rootContent.UpdateLayout();
+
+            // Assert
+            Assert.Equal("通常画面で起動", vm.SelectedMcpLaunchMode);
+            Assert.Equal(McpLaunchMode.Normal, persistedSettings.McpDefaultLaunchMode);
+            Assert.Contains("launch_app", noteTextBlock.Text);
+            Assert.False(listener.HasErrors, $"バインディングエラーが発生しました: {string.Join("; ", listener.Errors)}");
+        });
+    }
 }

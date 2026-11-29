@@ -20,6 +20,8 @@
 |                     | 起動設定:                                                                   |
 |                     |   [✓] Windows 起動時に自動的に起動する                                      |
 |                     |   [ ] 起動時に最小化状態で開始する                                          |
+|                     |   MCP 起動時の既定起動モード: [ ミニプレイヤーで起動 ▼ ]                    |
+|                     |       ※AI エージェント等の MCP ツール（launch_app）で省略時に適用されます。 |
 |                     |                                                                             |
 |                     | ミニプレイヤー設定:                                                         |
 |                     |   最前面表示の挙動: [ 音楽を再生中のみ最前面に表示 ▼ ]                      |
@@ -58,7 +60,7 @@
 
 | カテゴリ（全5件） | 設定項目・既定値・表示仕様 |
 | :--- | :--- |
-| **一般** | ・アプリケーションのテーマ: `Light` / `Dark` / `System`（既定: `ThemeType.System`）<br>・Windows起動時に自動起動: `AutoStart`（既定: `false`）<br>・起動時に最小化状態で開始: `StartMinimized`（既定: `false`）<br>・ミニプレイヤー最前面表示の挙動: `None`（最前面に表示しない、既定） / `Always`（常に最前面に表示） / `WhenPlaying`（音楽を再生中のみ最前面に表示）<br>・画面最小化時にコンパクトプレイヤーを表示しない: `DisableMiniPlayerOnMinimize`（既定: `false`。有効時は最小化時に `MiniPlayerWindow` を表示せず OS 標準のタスクバー最小化を維持）<br>・ミニプレイヤーのデザイン: `Standard`（横長（標準）、既定） / `SquareAlbumArt`（正方形（アルバムアート））<br>・楽曲再生中にアルバムアートを回転させる: `MiniPlayerRotateAlbumArt`（既定: `true`。「正方形（アルバムアート）」選択時のみ `IsEnabled` 有効）<br>・ライブラリ表示設定 — アルバム一覧のアートサイズ: `AlbumArtSize`（`Small`: 小 (100px) / `Medium`: 中 (標準 130px)［既定］ / `Large`: 大 (170px) / `ExtraLarge`: 特大 (210px)、`ComboBox` 幅 `250px`、Issue #190） |
+| **一般** | ・アプリケーションのテーマ: `Light` / `Dark` / `System`（既定: `ThemeType.System`）<br>・Windows起動時に自動起動: `AutoStart`（既定: `false`）<br>・起動時に最小化状態で開始: `StartMinimized`（既定: `false`）<br>・MCP 起動時の既定起動モード: `McpDefaultLaunchMode`（`MiniPlayer`: ミニプレイヤーで起動［既定］ / `Normal`: 通常画面で起動、`ComboBox` 幅 `250px`、直下に `launch_app` 省略時適用の補足テキストを配置、Issue #318）<br>・ミニプレイヤー最前面表示の挙動: `None`（最前面に表示しない、既定） / `Always`（常に最前面に表示） / `WhenPlaying`（音楽を再生中のみ最前面に表示）<br>・画面最小化時にコンパクトプレイヤーを表示しない: `DisableMiniPlayerOnMinimize`（既定: `false`。有効時は最小化時に `MiniPlayerWindow` を表示せず OS 標準のタスクバー最小化を維持）<br>・ミニプレイヤーのデザイン: `Standard`（横長（標準）、既定） / `SquareAlbumArt`（正方形（アルバムアート））<br>・楽曲再生中にアルバムアートを回転させる: `MiniPlayerRotateAlbumArt`（既定: `true`。「正方形（アルバムアート）」選択時のみ `IsEnabled` 有効）<br>・ライブラリ表示設定 — アルバム一覧のアートサイズ: `AlbumArtSize`（`Small`: 小 (100px) / `Medium`: 中 (標準 130px)［既定］ / `Large`: 大 (170px) / `ExtraLarge`: 特大 (210px)、`ComboBox` 幅 `250px`、Issue #190） |
 | **オーディオデバイス** | ・サンプルレート: `44100`（既定） / `48000` / `88200` / `96000` / `192000` Hz<br>・オーディオバッファサイズ: `50` / `100`（既定） / `200` / `300` / `500` ms |
 | **エフェクト・再生** | ・マスター音量: `0.0`〜`1.0`（既定: `1.0`、右横にパーセント `P0` 表示）<br>・ピーク・ノーマライズを有効にする: `EnableNormalize`（既定: `false`）<br>・アルバム再生終了後に次のアルバムへ自動移行する（再生キューに追加）: `AutoPlayNextAlbum`（既定: `true`、Issue #223。直下に「※チェックを外すと、アルバムの最終曲終了時に次のアルバムをキューに追加せず、再生を停止します。」の補足テキストを配置） |
 | **ショートカット** | `ShortcutInputBox` 7項目（再生/一時停止、停止、次の曲、前の曲、ミュート、音量を上げる、音量を下げる） |
@@ -73,6 +75,7 @@
 - **アルバム一覧のアートサイズ変更 (Issue #190)**: `SettingsViewModel.AlbumArtSizeChanged` 経由で `MainViewModel` から `LibraryViewModel.ApplyAlbumArtSize()` を即時呼び出し、アルバム一覧グリッド表示のカード・アート・ソケットトレイ・再生ボタンサイズをリアルタイム更新する。
 - **次アルバム自動移行設定変更 (Issue #223)**: `SettingsViewModel.AutoPlayNextAlbumChanged` 経由およびダイアログ終了時の再同期により `MainViewModel` の再生終了判定へ即時反映し、`true` の場合のみ次アルバム探索・キュー追加・再生継続を実行、`false` の場合は再生停止状態を維持する。
 - **自動起動変更**: `StartupManager.SetAutoStart()` により Windows レジストリ（`Run` キー）を更新。
+- **MCP 起動時の既定起動モード変更 (Issue #318)**: `settings.json` の `McpDefaultLaunchMode` を即時更新し、MCP サーバの `launch_app` ツールで `mode` 引数を省略した際の起動モードへ MCP サーバ再起動なしで反映する。
 - **最前面挙動変更**: 表示中の `MiniPlayerWindow` に対して `UpdateTopmostBehavior()` を即時反映。
 - **ミニプレイヤーデザイン・回転設定変更 (Issue #261)**: 表示中の `MiniPlayerWindow` に対して `UpdateDesignSettings()` を即時反映し、レイアウト・ウィンドウサイズ・回転アニメーションを切り替える。
 - **サンプルレート / バッファサイズ変更**: `IAudioService.UpdateAudioProperties()` へ即時反映。

@@ -1,4 +1,6 @@
 using System.ComponentModel;
+using AudioEffector.Application.ApplicationServices;
+using AudioEffector.Domain.Entities;
 using AudioEffector.McpServer.Dtos;
 using AudioEffector.McpServer.Gateways;
 using AudioEffector.McpServer.Protocol;
@@ -20,19 +22,26 @@ public sealed class AppTools
     public const string DEFAULT_MODE = WpfAppLauncher.MODE_MINI_PLAYER;
 
     private readonly IAppLauncher _appLauncher;
+    private readonly ISettingsService _settingsService;
     private readonly ILogger<AppTools> _logger;
 
     /// <summary>
     /// <see cref="AppTools"/> の新しいインスタンスを初期化します。
     /// </summary>
     /// <param name="appLauncher">Audio Effector 本体起動ゲートウェイ。</param>
+    /// <param name="settingsService">アプリケーション設定サービス。</param>
     /// <param name="logger">診断ロガー。</param>
-    public AppTools(IAppLauncher appLauncher, ILogger<AppTools> logger)
+    public AppTools(
+        IAppLauncher appLauncher,
+        ISettingsService settingsService,
+        ILogger<AppTools> logger)
     {
         ArgumentNullException.ThrowIfNull(appLauncher);
+        ArgumentNullException.ThrowIfNull(settingsService);
         ArgumentNullException.ThrowIfNull(logger);
 
         _appLauncher = appLauncher;
+        _settingsService = settingsService;
         _logger = logger;
     }
 
@@ -40,18 +49,21 @@ public sealed class AppTools
     /// Audio Effector デスクトップアプリ本体を指定された起動モード（通常起動またはミニプレイヤー起動）で起動します。
     /// すでに起動済みの場合は多重起動せず、現在のウィンドウ状態を維持したまま正常応答を返します。
     /// </summary>
-    /// <param name="mode">起動モード（<c>"mini_player"</c> または <c>"normal"</c>、既定値: <c>"mini_player"</c>）。</param>
+    /// <param name="mode">起動モード（<c>"mini_player"</c> または <c>"normal"</c>。省略時はアプリ設定の MCP 既定起動モードを使用）。</param>
     /// <param name="waitForReady">起動後、WPF 本体の準備完了まで待機するかどうか（既定値: <see langword="true"/>）。</param>
     /// <param name="cancellationToken">キャンセル要求トークン。</param>
     /// <returns>起動状態を含む統一 JSON 応答。</returns>
     [McpServerTool(Name = "launch_app")]
     [Description("Audio Effector デスクトップアプリ本体を起動します（通常起動またはミニプレイヤー起動）。すでに起動済みの場合は現在のウィンドウ状態を維持したまま正常応答を返します。")]
     public async Task<CallToolResult> LaunchAppAsync(
-        [Description("起動モード（\"mini_player\" または \"normal\"、既定値: \"mini_player\"）")] string mode = DEFAULT_MODE,
+        [Description("起動モード（\"mini_player\" または \"normal\"。省略時はアプリ設定の MCP 既定起動モード（既定値: \"mini_player\"）を使用）")] string? mode = null,
         [Description("起動後、WPF 本体の準備完了まで待機するかどうか（既定値: true）")] bool waitForReady = true,
         CancellationToken cancellationToken = default)
     {
-        if (!TryParseLaunchMode(mode, out AppLaunchMode launchMode))
+        bool hasExplicitMode = !string.IsNullOrWhiteSpace(mode);
+        AppLaunchMode launchMode = default;
+
+        if (hasExplicitMode && !TryParseLaunchMode(mode, out launchMode))
         {
             return McpResponseFormatter.Error(
                 McpErrorCodes.INVALID_PARAMETER,
@@ -65,6 +77,12 @@ public sealed class AppTools
 
         try
         {
+            if (!hasExplicitMode)
+            {
+                AppSettings settings = _settingsService.LoadSettings();
+                launchMode = MapLaunchMode(settings.McpDefaultLaunchMode);
+            }
+
             AppLaunchResult launchResult = await _appLauncher
                 .LaunchAsync(launchMode, waitForReady, cancellationToken)
                 .ConfigureAwait(false);
@@ -81,6 +99,15 @@ public sealed class AppTools
         {
             return McpResponseFormatter.FromException(ex, _logger);
         }
+    }
+
+    private static AppLaunchMode MapLaunchMode(McpLaunchMode mode)
+    {
+        return mode switch
+        {
+            McpLaunchMode.Normal => AppLaunchMode.Normal,
+            _ => AppLaunchMode.MiniPlayer,
+        };
     }
 
     private static bool TryParseLaunchMode(string? mode, out AppLaunchMode launchMode)
