@@ -38,10 +38,12 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
 
     // タイマーおよびシーク制御
     private readonly DispatcherTimer _timer;
+    private readonly DispatcherTimer _spectrumTimer;
     private bool _isUpdatingProgressInternally;
     private bool _isDraggingProgress;
 
     // スペクトラムアナライザー設定
+    private const int SpectrumFftMagnitudeLength = 512;
     private const int SpectrumBarCount = SpectrumCalculator.DEFAULT_BAR_COUNT;
     private const double SpectrumBassScale = 0.55;
     private const double SpectrumMidScale = 0.90;
@@ -49,6 +51,8 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
     private const double SpectrumTrebleTiltDb = 8.5;
     private const double SpectrumSensitivity = 1.65;
     private readonly TimeSpan _spectrumUpdateInterval = TimeSpan.FromMilliseconds(1000.0 / 30.0);
+    private readonly double[] _fftMagnitudeBuffer = new double[SpectrumFftMagnitudeLength];
+    private readonly double[] _spectrumBarBuffer = new double[SpectrumBarCount];
 
     // 状態フィールド
     private Track? _currentTrack;
@@ -82,6 +86,7 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
     private bool _isSpectrumVisible = true;
     private DateTime _lastSpectrumUpdateTime = DateTime.MinValue;
     private int _spectrumGeneration;
+    private volatile bool _isWindowMinimized;
     private bool _disposed;
 
     #region 公開イベント
@@ -121,7 +126,13 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
     public bool IsSpectrumVisible
     {
         get => _isSpectrumVisible;
-        set => SetProperty(ref _isSpectrumVisible, value);
+        set
+        {
+            if (SetProperty(ref _isSpectrumVisible, value))
+            {
+                UpdateSpectrumTimerState();
+            }
+        }
     }
 
     /// <summary>
@@ -151,6 +162,7 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
         {
             if (SetProperty(ref _isPlaying, value))
             {
+                UpdateSpectrumTimerState();
                 PlaybackStateChanged?.Invoke(value);
             }
         }
@@ -776,7 +788,6 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
         _audioService.RepeatChanged += OnAudioServiceRepeatChanged;
         _audioService.QueueSourceNameChanged += OnAudioServiceQueueSourceNameChanged;
         _audioService.TrackPlaybackEnded += OnAudioServiceTrackPlaybackEnded;
-        _audioService.FftCalculated += OnLegacyFftCalculated;
         _audioEngine.FftCalculated += OnFftCalculated;
 
         // 設定の反映
@@ -798,6 +809,14 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
         };
         _timer.Tick += OnTimerTick;
         _timer.Start();
+
+        // スペクトラム更新タイマーの初期化（約30fps：表示中かつ再生中のみ稼働）
+        _spectrumTimer = new DispatcherTimer
+        {
+            Interval = _spectrumUpdateInterval
+        };
+        _spectrumTimer.Tick += OnSpectrumTimerTick;
+        UpdateSpectrumTimerState();
     }
 
     #region 再生リスト一括設定
@@ -1169,6 +1188,7 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
 
     private void OnTimerTick(object? sender, EventArgs e)
     {
+        _ = IsMainWindowMinimized();
         if (_audioService == null) return;
 
         if (CurrentTrack == null)
@@ -1471,75 +1491,143 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
     /// <param name="sampleRate">サンプリング周波数</param>
     public void UpdateSpectrum(double[] fftMagnitudes, int sampleRate)
     {
-        int currentGeneration = _spectrumGeneration;
-        var bars = _spectrumCalculator.CalculateBars(
+        if (fftMagnitudes == null)
+        {
+            return;
+        }
+
+        int currentGeneration = Volatile.Read(ref _spectrumGeneration);
+        var bars = new double[SpectrumBarCount];
+        _spectrumCalculator.CalculateBars(
             fftMagnitudes,
+            bars,
             sampleRate,
-            SpectrumBarCount,
             SpectrumSensitivity,
             SpectrumBassScale,
             SpectrumMidScale,
             SpectrumTrebleScale,
             SpectrumTrebleTiltDb);
 
-        void ApplySpectrumValues()
+        RunOnUiThread(() => ApplySpectrumValues(bars, currentGeneration));
+    }
+
+    /// <summary>
+    /// 30fpsタイマーから1フレーム分のスペクトラム更新を実行します（表示中かつ再生中かつ非最小化時のみ）
+    /// </summary>
+    /// <returns>スペクトラム値を更新した場合は <see langword="true"/></returns>
+    public bool PollSpectrumOnce()
+    {
+        if (_disposed || !IsSpectrumVisible || !IsPlaying || IsMainWindowMinimized())
         {
-            if (currentGeneration != _spectrumGeneration)
-            {
-                return;
-            }
-
-            for (int i = 0; i < Math.Min(bars.Length, SpectrumValues.Count); i++)
-            {
-                var item = SpectrumValues[i];
-                double current = item.Value;
-                double target = Math.Min(78.0, bars[i]);
-                item.Value = target > current
-                    ? current + (target - current) * 0.45
-                    : current - (current - target) * 0.075;
-
-                if (item.Value >= item.PeakValue)
-                {
-                    item.PeakValue = item.Value;
-                    item.PeakHoldCount = 14;
-                }
-                else if (item.PeakHoldCount > 0)
-                {
-                    item.PeakHoldCount--;
-                }
-                else
-                {
-                    item.PeakValue = Math.Max(item.Value, item.PeakValue - 1.3);
-                }
-            }
+            return false;
         }
 
-        RunOnUiThread(ApplySpectrumValues);
+        int currentGeneration = Volatile.Read(ref _spectrumGeneration);
+        if (!_audioService.TryGetLatestFftMagnitudes(_fftMagnitudeBuffer, out int sampleRate))
+        {
+            return false;
+        }
+
+        _spectrumCalculator.CalculateBars(
+            _fftMagnitudeBuffer,
+            _spectrumBarBuffer,
+            sampleRate,
+            SpectrumSensitivity,
+            SpectrumBassScale,
+            SpectrumMidScale,
+            SpectrumTrebleScale,
+            SpectrumTrebleTiltDb);
+
+        ApplySpectrumValues(_spectrumBarBuffer, currentGeneration);
+        return true;
+    }
+
+    private void OnSpectrumTimerTick(object? sender, EventArgs e)
+    {
+        PollSpectrumOnce();
+    }
+
+    private void UpdateSpectrumTimerState()
+    {
+        if (_spectrumTimer == null)
+        {
+            return;
+        }
+
+        bool shouldRun = !_disposed && IsSpectrumVisible && IsPlaying;
+        if (shouldRun)
+        {
+            if (!_spectrumTimer.IsEnabled)
+            {
+                _spectrumTimer.Start();
+            }
+        }
+        else if (_spectrumTimer.IsEnabled)
+        {
+            _spectrumTimer.Stop();
+        }
+    }
+
+    private bool IsMainWindowMinimized()
+    {
+        var app = System.Windows.Application.Current;
+        if (app == null)
+        {
+            return _isWindowMinimized;
+        }
+
+        if (!app.Dispatcher.CheckAccess())
+        {
+            return _isWindowMinimized;
+        }
+
+        bool minimized = app.MainWindow?.WindowState == WindowState.Minimized;
+        _isWindowMinimized = minimized;
+        return minimized;
+    }
+
+    private void ApplySpectrumValues(ReadOnlySpan<double> bars, int expectedGeneration)
+    {
+        if (expectedGeneration != Volatile.Read(ref _spectrumGeneration))
+        {
+            return;
+        }
+
+        int count = Math.Min(bars.Length, SpectrumValues.Count);
+        for (int i = 0; i < count; i++)
+        {
+            var item = SpectrumValues[i];
+            double current = item.Value;
+            double target = Math.Min(78.0, bars[i]);
+            item.Value = target > current
+                ? current + ((target - current) * 0.45)
+                : current - ((current - target) * 0.075);
+
+            if (item.Value >= item.PeakValue)
+            {
+                item.PeakValue = item.Value;
+                item.PeakHoldCount = 14;
+            }
+            else if (item.PeakHoldCount > 0)
+            {
+                item.PeakHoldCount--;
+            }
+            else
+            {
+                item.PeakValue = Math.Max(item.Value, item.PeakValue - 1.3);
+            }
+        }
     }
 
     private void OnFftCalculated(object? sender, FftCalculatedEventArgs e)
     {
-        if (!IsSpectrumVisible) return;
+        if (!IsSpectrumVisible || IsMainWindowMinimized()) return;
 
         DateTime now = DateTime.UtcNow;
         if (now - _lastSpectrumUpdateTime < _spectrumUpdateInterval) return;
 
         _lastSpectrumUpdateTime = now;
         UpdateSpectrum(e.Magnitudes, e.SampleRate);
-    }
-
-    private void OnLegacyFftCalculated(object? sender, FftEventArgs e)
-    {
-        int halfLength = e.Result.Length / 2;
-        var magnitudes = new double[halfLength];
-        for (int i = 0; i < halfLength; i++)
-        {
-            double real = e.Result[i].X;
-            double imaginary = e.Result[i].Y;
-            magnitudes[i] = Math.Sqrt((real * real) + (imaginary * imaginary));
-        }
-
-        OnFftCalculated(sender, new FftCalculatedEventArgs(magnitudes, 44100));
     }
 
     private void ResetSpectrum()
@@ -1618,9 +1706,12 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
     public void Dispose()
     {
         if (_disposed) return;
+        _disposed = true;
 
         _timer.Stop();
         _timer.Tick -= OnTimerTick;
+        _spectrumTimer.Stop();
+        _spectrumTimer.Tick -= OnSpectrumTimerTick;
 
         _audioService.TrackChanged -= OnAudioServiceTrackChanged;
         _audioService.PlaybackStateChanged -= OnAudioServicePlaybackStateChanged;
@@ -1630,14 +1721,12 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
         _audioService.RepeatChanged -= OnAudioServiceRepeatChanged;
         _audioService.QueueSourceNameChanged -= OnAudioServiceQueueSourceNameChanged;
         _audioService.TrackPlaybackEnded -= OnAudioServiceTrackPlaybackEnded;
-        _audioService.FftCalculated -= OnLegacyFftCalculated;
         _audioEngine.FftCalculated -= OnFftCalculated;
 
         _eventBus.Unsubscribe<TrackChangedEvent>(HandleAsync);
         _eventBus.Unsubscribe<PlaybackStateChangedEvent>(HandleAsync);
         _eventBus.Unsubscribe<VolumeChangedEvent>(HandleAsync);
 
-        _disposed = true;
         GC.SuppressFinalize(this);
     }
 

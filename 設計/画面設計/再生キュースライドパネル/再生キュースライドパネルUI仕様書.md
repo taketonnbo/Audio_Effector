@@ -96,4 +96,5 @@
 - [デザイントークン](../../デザインシステム/01_デザイントークン仕様書.md)・[共通コントロール](../../デザインシステム/02_共通コントロールスタイル仕様書.md)
 - [コードビハインド](../../../AudioEffector/Presentation/Views/PlayQueueSidePanel.xaml.cs)
 - [PlayerControlViewModel](../../../AudioEffector/Presentation/ViewModels/PlayerControlViewModel.cs)
+- [リアルタイム音声コールバック軽量化 詳細設計書](../../詳細設計/速度改善/04_リアルタイム音声コールバック軽量化.md)
 - 関連Issue（設計経緯）: [#211](https://github.com/taketonnbo/Audio_Effector/issues/211)、[#216](https://github.com/taketonnbo/Audio_Effector/issues/216)、[#217](https://github.com/taketonnbo/Audio_Effector/issues/217)、[#225](https://github.com/taketonnbo/Audio_Effector/issues/225)
