@@ -1750,7 +1750,13 @@ public class SettingsViewModel : ViewModelBase
     private void ScheduleTabBackgroundPreviewUpdate()
     {
         var config = GetCurrentEditableOrEffectiveTabBackground();
-        if (TryApplyCachedTabBackgroundPreview(config) || !CanUseUiDebounceTimer())
+        if (TryApplyCachedTabBackgroundPreview(config))
+        {
+            _tabBackgroundPreviewTimer?.Stop();
+            return;
+        }
+
+        if (!CanUseUiDebounceTimer())
         {
             _tabBackgroundPreviewTimer?.Stop();
             UpdateTabBackgroundPreview();
