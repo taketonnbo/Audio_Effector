@@ -145,6 +145,8 @@ public class AppSettings
     public ShortcutKeyConfig VolumeUpShortcut { get; set; } = new();
 
     private Dictionary<string, string> _deviceDefaultTransferFolders = new(StringComparer.OrdinalIgnoreCase);
+    private TabBackgroundConfig _defaultTabBackground = new();
+    private Dictionary<string, TabBackgroundConfig> _tabBackgrounds = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
     /// 音量ダウンショートカットキー設定
@@ -205,6 +207,39 @@ public class AppSettings
         set => _deviceDefaultTransferFolders = value != null
             ? new Dictionary<string, string>(value, StringComparer.OrdinalIgnoreCase)
             : new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// サイドパネル各タブに共通適用されるデフォルトの背景設定
+    /// </summary>
+    public TabBackgroundConfig DefaultTabBackground
+    {
+        get => _defaultTabBackground;
+        set => _defaultTabBackground = value ?? new TabBackgroundConfig();
+    }
+
+    /// <summary>
+    /// サイドパネル各タブ（ViewType 名キー）ごとの個別背景設定辞書
+    /// </summary>
+    public Dictionary<string, TabBackgroundConfig> TabBackgrounds
+    {
+        get => _tabBackgrounds;
+        set
+        {
+            var normalized = new Dictionary<string, TabBackgroundConfig>(StringComparer.OrdinalIgnoreCase);
+            if (value != null)
+            {
+                foreach (var kvp in value)
+                {
+                    if (!string.IsNullOrWhiteSpace(kvp.Key) && kvp.Value != null)
+                    {
+                        normalized[kvp.Key.Trim()] = kvp.Value;
+                    }
+                }
+            }
+
+            _tabBackgrounds = normalized;
+        }
     }
 }
 
