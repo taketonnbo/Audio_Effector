@@ -112,6 +112,58 @@ public class AppSettings
     public string? LastUsedEffectPreset { get; set; }
 
     /// <summary>
+    /// イコライザーのプリアンプゲイン下限値（dB）
+    /// </summary>
+    public const float MinEqualizerPreampDb = -12.0f;
+
+    /// <summary>
+    /// イコライザーのプリアンプゲイン上限値（dB）
+    /// </summary>
+    public const float MaxEqualizerPreampDb = 12.0f;
+
+    private float _equalizerPreampDb;
+
+    /// <summary>
+    /// イコライザーが有効かどうか（false の場合はバイパス）
+    /// </summary>
+    public bool IsEqualizerEnabled { get; set; } = true;
+
+    /// <summary>
+    /// イコライザーのプリアンプゲイン（dB、有効範囲: -12.0〜+12.0）
+    /// </summary>
+    public float EqualizerPreampDb
+    {
+        get => NormalizeEqualizerPreampDb(_equalizerPreampDb);
+        set => _equalizerPreampDb = NormalizeEqualizerPreampDb(value);
+    }
+
+    /// <summary>
+    /// イコライザーの最大ブースト量に応じてプリアンプを自動減衰するかどうか
+    /// </summary>
+    public bool EnableEqualizerAutoGain { get; set; } = true;
+
+    /// <summary>
+    /// イコライザー出力のソフトリミッターを有効にするかどうか
+    /// </summary>
+    public bool EnableEqualizerLimiter { get; set; } = true;
+
+    /// <summary>
+    /// イコライザーのプリアンプゲイン値を有効範囲（-12.0〜+12.0 dB）へ正規化します
+    /// </summary>
+    /// <param name="value">正規化対象のプリアンプゲイン（dB）</param>
+    /// <returns>正規化済みのプリアンプゲイン（NaN / Infinity は 0.0f）</returns>
+    public static float NormalizeEqualizerPreampDb(float value)
+    {
+        if (!float.IsFinite(value))
+        {
+            return 0.0f;
+        }
+
+        float clamped = Math.Clamp(value, MinEqualizerPreampDb, MaxEqualizerPreampDb);
+        return clamped == 0.0f ? 0.0f : clamped;
+    }
+
+    /// <summary>
     /// ミニプレイヤーの最前面表示の挙動
     /// </summary>
     public MiniPlayerTopmostBehavior MiniPlayerTopmostBehavior { get; set; } = MiniPlayerTopmostBehavior.None;
