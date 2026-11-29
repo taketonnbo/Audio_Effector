@@ -212,6 +212,101 @@ public sealed class MainWindowTests
     }
 
     /// <summary>
+    /// MainWindow.xaml の TabBackgroundLayer が左カラム内ではなく左右ペインを跨ぐ親 Grid（MainContentPaneGrid）の最背面に
+    /// Grid.Column="0" Grid.ColumnSpan="3" で配置され、左右カラムおよび右側拡張領域が Transparent で背景を遮らないことを検証します。
+    /// </summary>
+    [Fact]
+    public void MainWindowXaml_タブ背景レイヤー配置_左右ペイン共通親Gridの背面に配置され左右カラムが透過構成であること()
+    {
+        // Arrange
+        string? repoRoot = FindRepositoryRoot(AppContext.BaseDirectory);
+        Assert.NotNull(repoRoot);
+        string mainWindowXamlPath = Path.Combine(repoRoot!, "AudioEffector", "Presentation", "Views", "MainWindow.xaml");
+        var sut = XDocument.Load(mainWindowXamlPath);
+        XNamespace wpfn = "http://schemas.microsoft.com/winfx/2006/xaml/presentation";
+        XNamespace xNs = "http://schemas.microsoft.com/winfx/2006/xaml";
+
+        // Act
+        var mainContentPaneGrid = System.Linq.Enumerable.Single(
+            sut.Descendants(wpfn + "Grid"),
+            el => string.Equals((string?)el.Attribute(xNs + "Name"), "MainContentPaneGrid", StringComparison.Ordinal));
+        var backgroundLayer = System.Linq.Enumerable.Single(
+            sut.Descendants(wpfn + "Grid"),
+            el => string.Equals((string?)el.Attribute(xNs + "Name"), "TabBackgroundLayer", StringComparison.Ordinal));
+        var leftPaneGrid = System.Linq.Enumerable.Single(
+            sut.Descendants(wpfn + "Grid"),
+            el => string.Equals((string?)el.Attribute(xNs + "Name"), "LeftPaneGrid", StringComparison.Ordinal));
+        var rightPaneGrid = System.Linq.Enumerable.Single(
+            sut.Descendants(wpfn + "Grid"),
+            el => string.Equals((string?)el.Attribute(xNs + "Name"), "RightPaneGrid", StringComparison.Ordinal));
+        var rightExtensionAreaGrid = System.Linq.Enumerable.Single(
+            sut.Descendants(wpfn + "Grid"),
+            el => string.Equals((string?)el.Attribute(xNs + "Name"), "RightExtensionAreaGrid", StringComparison.Ordinal));
+
+        // Assert
+        Assert.Equal("{DynamicResource PanelBackgroundBrush}", (string?)mainContentPaneGrid.Attribute("Background"));
+        Assert.Equal("True", (string?)mainContentPaneGrid.Attribute("ClipToBounds"));
+        Assert.Same(mainContentPaneGrid, backgroundLayer.Parent);
+        Assert.NotSame(leftPaneGrid, backgroundLayer.Parent);
+        Assert.Equal("0", (string?)backgroundLayer.Attribute("Grid.Column"));
+        Assert.Equal("3", (string?)backgroundLayer.Attribute("Grid.ColumnSpan"));
+        Assert.Equal("0", (string?)backgroundLayer.Attribute("Panel.ZIndex"));
+        Assert.Null(backgroundLayer.Attribute("Grid.Row"));
+        Assert.Null(backgroundLayer.Attribute("Grid.RowSpan"));
+        Assert.Equal("0", (string?)leftPaneGrid.Attribute("Grid.Column"));
+        Assert.Equal("Transparent", (string?)leftPaneGrid.Attribute("Background"));
+        Assert.Equal("2", (string?)rightPaneGrid.Attribute("Grid.Column"));
+        Assert.Equal("Transparent", (string?)rightPaneGrid.Attribute("Background"));
+        Assert.Equal("Transparent", (string?)rightExtensionAreaGrid.Attribute("Background"));
+    }
+
+    /// <summary>
+    /// 右側パネル内子ビュー（LyricsView / LrcGeneratorView / ListeningStatsView / SmartTagsView）の通常モード背景が
+    /// 共通背景レイヤーを遮らない Transparent 構成であり、LyricsView のコンパクトモード背景は維持されていることを検証します。
+    /// </summary>
+    [Fact]
+    public void RightPanelChildViewsXaml_右側パネル子ビュー背景_通常モードがTransparentでコンパクト歌詞背景が維持されていること()
+    {
+        // Arrange
+        string? repoRoot = FindRepositoryRoot(AppContext.BaseDirectory);
+        Assert.NotNull(repoRoot);
+        string viewsDir = Path.Combine(repoRoot!, "AudioEffector", "Presentation", "Views");
+        XNamespace wpfn = "http://schemas.microsoft.com/winfx/2006/xaml/presentation";
+        XNamespace xNs = "http://schemas.microsoft.com/winfx/2006/xaml";
+
+        var sut = new[]
+        {
+            XDocument.Load(Path.Combine(viewsDir, "LyricsView.xaml")),
+            XDocument.Load(Path.Combine(viewsDir, "LrcGeneratorView.xaml")),
+            XDocument.Load(Path.Combine(viewsDir, "ListeningStatsView.xaml")),
+            XDocument.Load(Path.Combine(viewsDir, "SmartTagsView.xaml")),
+        };
+
+        // Act
+        var lyricsOuterBorder = System.Linq.Enumerable.Single(
+            sut[0].Descendants(wpfn + "Border"),
+            el => string.Equals((string?)el.Attribute(xNs + "Name"), "OuterContainerBorder", StringComparison.Ordinal));
+        var lyricsOuterStyle = lyricsOuterBorder.Element(wpfn + "Border.Style")!.Element(wpfn + "Style")!;
+        var lyricsDefaultBgSetter = System.Linq.Enumerable.Single(
+            lyricsOuterStyle.Elements(wpfn + "Setter"),
+            el => string.Equals((string?)el.Attribute("Property"), "Background", StringComparison.Ordinal));
+        var lyricsCompactBgSetter = System.Linq.Enumerable.Single(
+            lyricsOuterStyle.Descendants(wpfn + "DataTrigger").Elements(wpfn + "Setter"),
+            el => string.Equals((string?)el.Attribute("Property"), "Background", StringComparison.Ordinal));
+
+        var lrcRootBorder = System.Linq.Enumerable.Single(sut[1].Root!.Elements(wpfn + "Border"));
+        var statsRootBorder = System.Linq.Enumerable.Single(sut[2].Root!.Elements(wpfn + "Border"));
+        var tagsRootBorder = System.Linq.Enumerable.Single(sut[3].Root!.Elements(wpfn + "Border"));
+
+        // Assert
+        Assert.Equal("Transparent", (string?)lyricsDefaultBgSetter.Attribute("Value"));
+        Assert.Equal("{DynamicResource WindowBackgroundBrush}", (string?)lyricsCompactBgSetter.Attribute("Value"));
+        Assert.Equal("Transparent", (string?)lrcRootBorder.Attribute("Background"));
+        Assert.Equal("Transparent", (string?)statsRootBorder.Attribute("Background"));
+        Assert.Equal("Transparent", (string?)tagsRootBorder.Attribute("Background"));
+    }
+
+    /// <summary>
     /// WM_DEVICECHANGEのwParamについて、USB接続・切断およびMTP/WPDデバイスノード変更のみが通知対象と判定されることを検証します。
     /// </summary>
     [Theory]
