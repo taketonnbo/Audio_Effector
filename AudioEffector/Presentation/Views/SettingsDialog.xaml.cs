@@ -1,4 +1,5 @@
-﻿using System.Windows;
+﻿using System;
+using System.Windows;
 using System.Windows.Controls;
 using AudioEffector.Presentation.ViewModels;
 
@@ -17,6 +18,17 @@ public partial class SettingsDialog : Window
     {
         InitializeComponent();
         DataContext = viewModel;
+    }
+
+    /// <inheritdoc />
+    protected override void OnClosed(EventArgs e)
+    {
+        if (DataContext is SettingsViewModel viewModel)
+        {
+            viewModel.FlushPendingTabBackgroundSave();
+        }
+
+        base.OnClosed(e);
     }
 
     private void CategoryListBox_SelectionChanged(object sender, SelectionChangedEventArgs e)

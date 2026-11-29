@@ -1,7 +1,9 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
+using System.Windows.Media.Imaging;
 using AudioEffector.Application.ApplicationServices;
 using AudioEffector.Application.Common;
 using AudioEffector.Domain.Entities;
@@ -1090,6 +1092,181 @@ public sealed class MainViewModelTests
         finally
         {
             App.ServiceProvider = previousProvider;
+        }
+    }
+
+    /// <summary>
+    /// タブ背景設定がタブ切替（共通設定・個別設定・AlbumDetail からの親タブ継承）・カスタム画像読み込み（Freeze 済み＆破損/不存在フォールバック）・
+    /// アルバムアート追従・リアルタイム反映に対して正しく動作することを検証します。
+    /// </summary>
+    [Fact]
+    public void タブ背景設定_タブ切替カスタム画像およびアルバムアート追従時_有効背景が正しく解決および安全フォールバックされること()
+    {
+        // Arrange
+        var previousProvider = App.ServiceProvider;
+        string validPngPath = Path.Combine(Path.GetTempPath(), $"ae_main_bg_{Guid.NewGuid():N}.png");
+        string brokenPngPath = Path.Combine(Path.GetTempPath(), $"ae_main_bg_broken_{Guid.NewGuid():N}.png");
+        string missingPngPath = Path.Combine(Path.GetTempPath(), $"ae_main_bg_missing_{Guid.NewGuid():N}.png");
+
+        byte[] pngBytes = Convert.FromBase64String(
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==");
+        File.WriteAllBytes(validPngPath, pngBytes);
+        File.WriteAllText(brokenPngPath, "not a valid png file");
+
+        try
+        {
+            var services = new ServiceCollection();
+            var eventBus = new InMemoryEventBus();
+            var dispatcher = new ImmediateDispatcherStub();
+            var currentSettings = new AppSettings
+            {
+                DefaultTabBackground = new TabBackgroundConfig
+                {
+                    BackgroundType = TabBackgroundType.Default
+                },
+                TabBackgrounds = new Dictionary<string, TabBackgroundConfig>
+                {
+                    [nameof(ViewType.Albums)] = new TabBackgroundConfig
+                    {
+                        BackgroundType = TabBackgroundType.CustomImage,
+                        ImagePath = validPngPath,
+                        Opacity = 0.6,
+                        BlurRadius = 15.0
+                    },
+                    [nameof(ViewType.AllSongs)] = new TabBackgroundConfig
+                    {
+                        BackgroundType = TabBackgroundType.AlbumArt,
+                        Opacity = 0.4,
+                        BlurRadius = 0.0
+                    },
+                    [nameof(ViewType.Artists)] = new TabBackgroundConfig
+                    {
+                        BackgroundType = TabBackgroundType.CustomImage,
+                        ImagePath = brokenPngPath,
+                        Opacity = 0.5,
+                        BlurRadius = 10.0
+                    },
+                    [nameof(ViewType.Folders)] = new TabBackgroundConfig
+                    {
+                        BackgroundType = TabBackgroundType.CustomImage,
+                        ImagePath = missingPngPath,
+                        Opacity = 0.5,
+                        BlurRadius = 10.0
+                    }
+                }
+            };
+
+            var settingsMock = new Mock<ISettingsService>();
+            settingsMock.Setup(s => s.LoadSettings()).Returns(() => currentSettings);
+
+            var audioServiceMock = new Mock<IAudioService>();
+            audioServiceMock.Setup(a => a.UserQueue).Returns(Array.Empty<Track>());
+            audioServiceMock.Setup(a => a.AlbumQueue).Returns(Array.Empty<Track>());
+
+            var trackRepoMock = new Mock<ITrackRepository>();
+            trackRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>())).ReturnsAsync(Array.Empty<Track>());
+            var favoriteRepoMock = new Mock<IFavoriteRepository>();
+            favoriteRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>())).ReturnsAsync(Array.Empty<FavoriteTrackEntry>());
+            var recentRepoMock = new Mock<IRecentTrackRepository>();
+            recentRepoMock.Setup(r => r.Load()).Returns(Array.Empty<RecentTrackEntry>());
+            var transcodeMock = new Mock<IAudioTranscodeService>();
+            var libraryService = new LibraryApplicationService(
+                trackRepoMock.Object,
+                favoriteRepoMock.Object,
+                new TagLibMetadataExtractor(),
+                eventBus);
+            var lyricsService = new LyricsApplicationService(new EmptyLyricsProviderStub(), eventBus);
+
+            services.AddSingleton<IEventBus>(eventBus);
+            services.AddSingleton<IUiDispatcher>(dispatcher);
+            services.AddSingleton(settingsMock.Object);
+            services.AddSingleton(audioServiceMock.Object);
+            services.AddSingleton(new Mock<IAudioEngine>().Object);
+            services.AddSingleton<IListeningStatsRepository>(new InMemoryListeningStatsRepositoryStub());
+            services.AddSingleton(recentRepoMock.Object);
+            services.AddSingleton(transcodeMock.Object);
+            services.AddSingleton(libraryService);
+            services.AddSingleton(lyricsService);
+            services.AddSingleton<ListeningStatsApplicationService>();
+            services.AddSingleton<PlayerControlViewModel>();
+            services.AddSingleton<LibraryViewModel>();
+            services.AddSingleton<AlbumDetailViewModel>();
+            services.AddSingleton<AllSongsViewModel>();
+            services.AddSingleton<ArtistsViewModel>();
+            services.AddSingleton<RecentViewModel>();
+            services.AddSingleton<LyricsViewModel>();
+            services.AddSingleton<ListeningStatsViewModel>();
+
+            using var provider = services.BuildServiceProvider();
+            App.ServiceProvider = provider;
+
+            using var sut = new MainViewModel();
+
+            // Assert 1: 初期ビュー（Albums）はカスタム画像が Freeze 済みで表示されること
+            Assert.Equal(ViewType.Albums, sut.CurrentViewType);
+            Assert.True(sut.IsTabBackgroundVisible);
+            Assert.True(sut.HasTabBackgroundBlur);
+            Assert.NotNull(sut.CurrentTabBackgroundImageSource);
+            Assert.True(sut.CurrentTabBackgroundImageSource!.IsFrozen);
+            Assert.Equal(0.6, sut.CurrentTabBackgroundOpacity);
+            Assert.Equal(15.0, sut.CurrentTabBackgroundBlurRadius);
+
+            // Act & Assert 2: AlbumDetail は親タブ Albums の背景設定を継承すること
+            sut.CurrentViewType = ViewType.AlbumDetail;
+            Assert.True(sut.IsTabBackgroundVisible);
+            Assert.Equal(0.6, sut.CurrentTabBackgroundOpacity);
+
+            // Act & Assert 3: 破損画像・不存在パスは安全に非表示へフォールバックすること
+            sut.CurrentViewType = ViewType.Artists;
+            Assert.False(sut.IsTabBackgroundVisible);
+            Assert.Null(sut.CurrentTabBackgroundImageSource);
+
+            sut.CurrentViewType = ViewType.Folders;
+            Assert.False(sut.IsTabBackgroundVisible);
+            Assert.Null(sut.CurrentTabBackgroundImageSource);
+
+            // Act & Assert 4: Default 設定タブ（Recent）は完全に非表示・ぼかし無しであること
+            sut.CurrentViewType = ViewType.Recent;
+            Assert.False(sut.IsTabBackgroundVisible);
+            Assert.False(sut.HasTabBackgroundBlur);
+
+            // Act & Assert 5: AlbumArt 設定タブ（AllSongs）は未再生時は非表示、NowPlayingImage 設定で自動追従すること
+            sut.CurrentViewType = ViewType.AllSongs;
+            Assert.False(sut.IsTabBackgroundVisible);
+
+            using var ms = new MemoryStream(pngBytes);
+            var albumArt = new BitmapImage();
+            albumArt.BeginInit();
+            albumArt.CacheOption = BitmapCacheOption.OnLoad;
+            albumArt.StreamSource = ms;
+            albumArt.EndInit();
+            albumArt.Freeze();
+
+            sut.NowPlayingImage = albumArt;
+            Assert.True(sut.IsTabBackgroundVisible);
+            Assert.Same(albumArt, sut.CurrentTabBackgroundImageSource);
+            Assert.Equal(0.4, sut.CurrentTabBackgroundOpacity);
+            Assert.False(sut.HasTabBackgroundBlur); // BlurRadius = 0 のため BlurEffect 非適用
+
+            // Act & Assert 6: リアルタイム反映で Default に戻すと即時非表示になること
+            sut.ApplyTabBackgroundSettings(
+                new TabBackgroundConfig { BackgroundType = TabBackgroundType.Default },
+                new Dictionary<string, TabBackgroundConfig>());
+            Assert.False(sut.IsTabBackgroundVisible);
+            Assert.Null(sut.CurrentTabBackgroundImageSource);
+        }
+        finally
+        {
+            App.ServiceProvider = previousProvider;
+            if (File.Exists(validPngPath))
+            {
+                File.Delete(validPngPath);
+            }
+
+            if (File.Exists(brokenPngPath))
+            {
+                File.Delete(brokenPngPath);
+            }
         }
     }
 }

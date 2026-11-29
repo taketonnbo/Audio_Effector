@@ -48,6 +48,7 @@ namespace AudioEffector.Presentation.ViewModels
         private readonly bool _ownsLrcGenerator;
         private readonly bool _ownsListeningStats;
         private readonly bool _ownsLibraryStats;
+        private readonly TabBackgroundImageLoader _tabBackgroundImageLoader = new();
         private ListeningStatsApplicationService? _listeningStatsService;
         private ListeningStatsApplicationService? _fallbackListeningStatsService;
         private RightExtensionPanelType _activeRightExtensionPanel = RightExtensionPanelType.None;
@@ -187,6 +188,12 @@ namespace AudioEffector.Presentation.ViewModels
         private bool _isGridView = true;
         private string _selectedSortOption = "Artist";
         private ViewType _currentViewType = ViewType.Albums;
+        private TabBackgroundConfig _defaultTabBackground = new();
+        private Dictionary<string, TabBackgroundConfig> _tabBackgrounds = new(StringComparer.OrdinalIgnoreCase);
+        private ImageSource? _currentTabBackgroundImageSource;
+        private double _currentTabBackgroundOpacity;
+        private double _currentTabBackgroundBlurRadius;
+        private bool _isTabBackgroundVisible;
 
         /// <summary>
         /// 現在表示されているメインコンテンツのビュー種別を取得または設定します
@@ -229,6 +236,8 @@ namespace AudioEffector.Presentation.ViewModels
                         }
                         DeviceBrowser.RefreshDrives();
                     }
+
+                    UpdateCurrentTabBackground();
                 }
             }
         }
@@ -1317,6 +1326,7 @@ namespace AudioEffector.Presentation.ViewModels
 
             var settings = _settingsService.LoadSettings();
             _autoPlayNextAlbum = settings.AutoPlayNextAlbum;
+            ApplyTabBackgroundSettings(settings.DefaultTabBackground, settings.TabBackgrounds);
             if (settings.LeftColumnWidth > 0)
             {
                 LeftColumnWidth = new GridLength(settings.LeftColumnWidth);
@@ -1579,8 +1589,80 @@ namespace AudioEffector.Presentation.ViewModels
             {
                 _nowPlayingImage = value;
                 OnPropertyChanged();
+                UpdateCurrentTabBackground();
             }
         }
+
+        /// <summary>
+        /// 現在のメインコンテンツタブに表示する背景画像ソースを取得します
+        /// </summary>
+        public ImageSource? CurrentTabBackgroundImageSource
+        {
+            get => _currentTabBackgroundImageSource;
+            private set
+            {
+                if (!ReferenceEquals(_currentTabBackgroundImageSource, value))
+                {
+                    _currentTabBackgroundImageSource = value;
+                    OnPropertyChanged();
+                }
+            }
+        }
+
+        /// <summary>
+        /// 現在のメインコンテンツタブに表示する背景画像の不透明度（0.0〜1.0）を取得します
+        /// </summary>
+        public double CurrentTabBackgroundOpacity
+        {
+            get => _currentTabBackgroundOpacity;
+            private set
+            {
+                if (Math.Abs(_currentTabBackgroundOpacity - value) > 0.0005)
+                {
+                    _currentTabBackgroundOpacity = value;
+                    OnPropertyChanged();
+                }
+            }
+        }
+
+        /// <summary>
+        /// 現在のメインコンテンツタブに表示する背景画像のぼかし半径（0.0〜50.0）を取得します
+        /// </summary>
+        public double CurrentTabBackgroundBlurRadius
+        {
+            get => _currentTabBackgroundBlurRadius;
+            private set
+            {
+                if (Math.Abs(_currentTabBackgroundBlurRadius - value) > 0.05)
+                {
+                    _currentTabBackgroundBlurRadius = value;
+                    OnPropertyChanged();
+                    OnPropertyChanged(nameof(HasTabBackgroundBlur));
+                }
+            }
+        }
+
+        /// <summary>
+        /// 現在のメインコンテンツタブで背景画像レイヤーを表示すべきかどうかを取得します
+        /// </summary>
+        public bool IsTabBackgroundVisible
+        {
+            get => _isTabBackgroundVisible;
+            private set
+            {
+                if (_isTabBackgroundVisible != value)
+                {
+                    _isTabBackgroundVisible = value;
+                    OnPropertyChanged();
+                    OnPropertyChanged(nameof(HasTabBackgroundBlur));
+                }
+            }
+        }
+
+        /// <summary>
+        /// 現在のメインコンテンツタブ背景にぼかしエフェクト（BlurEffect）を適用すべきかどうかを取得します
+        /// </summary>
+        public bool HasTabBackgroundBlur => _isTabBackgroundVisible && _currentTabBackgroundBlurRadius > 0.01;
 
         /// <summary>
         /// ミニプレイヤー表示用の現在再生中トラックの実アルバムアート画像を取得または設定します（未再生・未設定時は null）
@@ -2859,7 +2941,13 @@ namespace AudioEffector.Presentation.ViewModels
 
         private void OnPlaybackStateChanged(bool isPlaying)
         {
-            System.Windows.Application.Current.Dispatcher.InvokeAsync(() =>
+            var dispatcher = System.Windows.Application.Current?.Dispatcher;
+            if (dispatcher == null || dispatcher.HasShutdownStarted || dispatcher.HasShutdownFinished)
+            {
+                return;
+            }
+
+            dispatcher.InvokeAsync(() =>
             {
                 IsPlaying = isPlaying;
                 if (isPlaying)
@@ -3132,6 +3220,91 @@ namespace AudioEffector.Presentation.ViewModels
             _autoPlayNextAlbum = _settingsService.LoadSettings().AutoPlayNextAlbum;
         }
 
+        /// <summary>
+        /// 設定画面からのタブ背景設定変更をメインビューへ即時適用します
+        /// </summary>
+        /// <param name="defaultConfig">全体共通の背景設定</param>
+        /// <param name="tabConfigs">タブ別の個別背景設定辞書</param>
+        internal void ApplyTabBackgroundSettings(
+            TabBackgroundConfig? defaultConfig,
+            IReadOnlyDictionary<string, TabBackgroundConfig>? tabConfigs)
+        {
+            _defaultTabBackground = defaultConfig?.Clone() ?? new TabBackgroundConfig();
+            var nextMap = new Dictionary<string, TabBackgroundConfig>(StringComparer.OrdinalIgnoreCase);
+            if (tabConfigs != null)
+            {
+                foreach (var kvp in tabConfigs)
+                {
+                    if (!string.IsNullOrWhiteSpace(kvp.Key) && kvp.Value != null)
+                    {
+                        nextMap[kvp.Key.Trim()] = kvp.Value.Clone();
+                    }
+                }
+            }
+
+            _tabBackgrounds = nextMap;
+            UpdateCurrentTabBackground();
+        }
+
+        /// <summary>
+        /// 設定サービスからタブ背景設定を再読み込みして現在のビューへ反映します
+        /// </summary>
+        internal void ReloadTabBackgroundSettings()
+        {
+            var settings = _settingsService.LoadSettings();
+            ApplyTabBackgroundSettings(settings.DefaultTabBackground, settings.TabBackgrounds);
+        }
+
+        private BitmapImage? GetActiveAlbumArtForTabBackground()
+        {
+            if (_nowPlayingImage == null || ReferenceEquals(_nowPlayingImage, _defaultNowPlayingImage))
+            {
+                return null;
+            }
+
+            return _nowPlayingImage;
+        }
+
+        private void UpdateCurrentTabBackground()
+        {
+            TabBackgroundConfig effective = TabBackgroundTargetItem.ResolveEffectiveConfig(
+                _currentViewType,
+                _defaultTabBackground,
+                _tabBackgrounds);
+
+            if (effective.BackgroundType == TabBackgroundType.Default)
+            {
+                CurrentTabBackgroundImageSource = null;
+                CurrentTabBackgroundOpacity = 0.0;
+                CurrentTabBackgroundBlurRadius = 0.0;
+                IsTabBackgroundVisible = false;
+                return;
+            }
+
+            ImageSource? resolvedSource = effective.BackgroundType switch
+            {
+                TabBackgroundType.CustomImage => _tabBackgroundImageLoader.LoadImage(
+                    effective.ImagePath,
+                    TabBackgroundImageLoader.DefaultMainDecodePixelWidth),
+                TabBackgroundType.AlbumArt => GetActiveAlbumArtForTabBackground(),
+                _ => null
+            };
+
+            if (resolvedSource == null)
+            {
+                CurrentTabBackgroundImageSource = null;
+                CurrentTabBackgroundOpacity = 0.0;
+                CurrentTabBackgroundBlurRadius = 0.0;
+                IsTabBackgroundVisible = false;
+                return;
+            }
+
+            CurrentTabBackgroundImageSource = resolvedSource;
+            CurrentTabBackgroundOpacity = effective.Opacity;
+            CurrentTabBackgroundBlurRadius = effective.BlurRadius;
+            IsTabBackgroundVisible = true;
+        }
+
         private void ShowSettings()
         {
             var settingsViewModel = new SettingsViewModel(
@@ -3139,15 +3312,26 @@ namespace AudioEffector.Presentation.ViewModels
                 _audioService,
                 _dataDirectoryProvider,
                 _dataDirectoryMigrationService,
-                _logConfigurationManager,
-                _listeningStatsService);
+                folderPicker: null,
+                migrationPrompt: null,
+                messageNotifier: null,
+                logConfigurationManager: _logConfigurationManager,
+                folderOpener: null,
+                listeningStatsService: _listeningStatsService,
+                resetConfirmationPrompt: null,
+                imageFilePicker: null,
+                currentAlbumArtProvider: GetActiveAlbumArtForTabBackground);
 
             void OnDataDirectoryChanged() => ReloadDataAfterDirectoryChange();
             void OnAlbumArtSizeChanged(AlbumArtGridSize size) => Library?.ApplyAlbumArtSize(size);
             void OnAutoPlayNextAlbumChanged(bool enabled) => ApplyAutoPlayNextAlbum(enabled);
+            void OnTabBackgroundSettingsChanged(TabBackgroundConfig defaultConfig, IReadOnlyDictionary<string, TabBackgroundConfig> tabConfigs)
+                => ApplyTabBackgroundSettings(defaultConfig, tabConfigs);
+
             settingsViewModel.DataDirectoryChanged += OnDataDirectoryChanged;
             settingsViewModel.AlbumArtSizeChanged += OnAlbumArtSizeChanged;
             settingsViewModel.AutoPlayNextAlbumChanged += OnAutoPlayNextAlbumChanged;
+            settingsViewModel.TabBackgroundSettingsChanged += OnTabBackgroundSettingsChanged;
             try
             {
                 var settingsDialog = new SettingsDialog(settingsViewModel);
@@ -3162,10 +3346,12 @@ namespace AudioEffector.Presentation.ViewModels
                 settingsViewModel.DataDirectoryChanged -= OnDataDirectoryChanged;
                 settingsViewModel.AlbumArtSizeChanged -= OnAlbumArtSizeChanged;
                 settingsViewModel.AutoPlayNextAlbumChanged -= OnAutoPlayNextAlbumChanged;
+                settingsViewModel.TabBackgroundSettingsChanged -= OnTabBackgroundSettingsChanged;
             }
 
             Library?.ReloadAlbumArtSize();
             ReloadAutoPlayNextAlbumSetting();
+            ReloadTabBackgroundSettings();
             SettingsUpdated?.Invoke();
         }
 

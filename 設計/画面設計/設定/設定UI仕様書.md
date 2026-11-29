@@ -58,9 +58,10 @@
 
 ## 5. 構成要素と共通コントロール
 
-| カテゴリ（全5件） | 設定項目・既定値・表示仕様 |
+| カテゴリ（全6件） | 設定項目・既定値・表示仕様 |
 | :--- | :--- |
 | **一般** | ・アプリケーションのテーマ: `Light` / `Dark` / `System`（既定: `ThemeType.System`）<br>・Windows起動時に自動起動: `AutoStart`（既定: `false`）<br>・起動時に最小化状態で開始: `StartMinimized`（既定: `false`）<br>・MCP 起動時の既定起動モード: `McpDefaultLaunchMode`（`MiniPlayer`: ミニプレイヤーで起動［既定］ / `Normal`: 通常画面で起動、`ComboBox` 幅 `250px`、直下に `launch_app` 省略時適用の補足テキストを配置、Issue #318）<br>・ミニプレイヤー最前面表示の挙動: `None`（最前面に表示しない、既定） / `Always`（常に最前面に表示） / `WhenPlaying`（音楽を再生中のみ最前面に表示）<br>・画面最小化時にコンパクトプレイヤーを表示しない: `DisableMiniPlayerOnMinimize`（既定: `false`。有効時は最小化時に `MiniPlayerWindow` を表示せず OS 標準のタスクバー最小化を維持）<br>・ミニプレイヤーのデザイン: `Standard`（横長（標準）、既定） / `SquareAlbumArt`（正方形（アルバムアート））<br>・楽曲再生中にアルバムアートを回転させる: `MiniPlayerRotateAlbumArt`（既定: `true`。「正方形（アルバムアート）」選択時のみ `IsEnabled` 有効）<br>・ライブラリ表示設定 — アルバム一覧のアートサイズ: `AlbumArtSize`（`Small`: 小 (100px) / `Medium`: 中 (標準 130px)［既定］ / `Large`: 大 (170px) / `ExtraLarge`: 特大 (210px)、`ComboBox` 幅 `250px`、Issue #190） |
+| **外観・背景** | ・サイドパネル各タブの背景設定（Issue #130、`DefaultTabBackground` / `TabBackgrounds`）: 対象タブ（「すべてのタブ共通」＋サイドパネル各タブ）選択＋「共通設定に戻す」リセットボタン、背景の種類（`デフォルト（なし）`［既定］ / `カスタム画像` / `再生中のアルバムアート`）、カスタム画像ファイル選択（`OpenFileDialog`、PNG/JPEG/BMP/WebP）＆クリア、不透明度（`0.0`〜`1.0`、既定 `0.35`）・ぼかし半径（`0`〜`50` px、既定 `12` px）スライダー、簡易プレビュー枠（高さ `140px`、テーマ連動半透明オーバーレイ付き） |
 | **オーディオデバイス** | ・サンプルレート: `44100`（既定） / `48000` / `88200` / `96000` / `192000` Hz<br>・オーディオバッファサイズ: `50` / `100`（既定） / `200` / `300` / `500` ms |
 | **エフェクト・再生** | ・マスター音量: `0.0`〜`1.0`（既定: `1.0`、右横にパーセント `P0` 表示）<br>・ピーク・ノーマライズを有効にする: `EnableNormalize`（既定: `false`）<br>・アルバム再生終了後に次のアルバムへ自動移行する（再生キューに追加）: `AutoPlayNextAlbum`（既定: `true`、Issue #223。直下に「※チェックを外すと、アルバムの最終曲終了時に次のアルバムをキューに追加せず、再生を停止します。」の補足テキストを配置） |
 | **ショートカット** | `ShortcutInputBox` 7項目（再生/一時停止、停止、次の曲、前の曲、ミュート、音量を上げる、音量を下げる） |
@@ -72,6 +73,7 @@
 
 各入力は `TwoWay` バインディングで `SettingsViewModel` のプロパティSetterへ即時反映され、`settings.json` へ保存されると同時に以下の副作用がリアルタイム実行される：
 - **テーマ変更**: `ThemeManager.ApplyTheme()` によりアプリ全体のテーマリソースを即時差し替え。
+- **サイドパネル各タブの背景変更 (Issue #130)**: `SettingsViewModel.TabBackgroundSettingsChanged` 経由で `MainViewModel.ApplyTabBackgroundSettings()` を即時呼び出し、メインウィンドウの背景表示へリアルタイム反映する。スライダー操作時のディスク書き込みは UI スレッド上で `150ms` デバウンスし、タブ切替・ダイアログ終了時（`FlushPendingTabBackgroundSave()`）に確実に永続化する。
 - **アルバム一覧のアートサイズ変更 (Issue #190)**: `SettingsViewModel.AlbumArtSizeChanged` 経由で `MainViewModel` から `LibraryViewModel.ApplyAlbumArtSize()` を即時呼び出し、アルバム一覧グリッド表示のカード・アート・ソケットトレイ・再生ボタンサイズをリアルタイム更新する。
 - **次アルバム自動移行設定変更 (Issue #223)**: `SettingsViewModel.AutoPlayNextAlbumChanged` 経由およびダイアログ終了時の再同期により `MainViewModel` の再生終了判定へ即時反映し、`true` の場合のみ次アルバム探索・キュー追加・再生継続を実行、`false` の場合は再生停止状態を維持する。
 - **自動起動変更**: `StartupManager.SetAutoStart()` により Windows レジストリ（`Run` キー）を更新。
@@ -86,7 +88,7 @@
 
 ## 7. パフォーマンス最適化要件
 
-カテゴリは5件の固定リスト。詳細はDataTriggerで選択カテゴリだけVisible、それ以外Collapsed。右側コンテンツ領域全体を単一の `ScrollViewer` でスクロールする構成とし、個別カテゴリ内の二重スクロールは設けない。DropShadowEffect/BlurEffectなし。
+カテゴリは6件の固定リスト。詳細はDataTriggerで選択カテゴリだけVisible、それ以外Collapsed。右側コンテンツ領域全体を単一の `ScrollViewer` でスクロールする構成とし、個別カテゴリ内の二重スクロールは設けない。プレビュー枠の `BlurEffect` は有効画像かつ `BlurRadius > 0` の場合のみ適用し、通常時は非適用とする。
 
 共通要件は[パフォーマンス最適化](../../詳細設計/パフォーマンス最適化.md)に従う。多数の項目の標準指定は `IsVirtualizing=True / VirtualizationMode=Recycling / ScrollUnit=Pixel / CanContentScroll=True`。上記の個別構成と区別して適用範囲を判断する。
 

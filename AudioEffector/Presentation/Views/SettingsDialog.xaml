@@ -173,6 +173,243 @@
                         </ComboBox>
                     </StackPanel>
 
+                    <!-- Appearance & Tab Background Settings Panel (Issue #130) -->
+                    <StackPanel x:Name="AppearanceBackgroundSettingsPanel" Margin="10">
+                        <StackPanel.Style>
+                            <Style TargetType="StackPanel">
+                                <Setter Property="Visibility" Value="Collapsed"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding SelectedCategory}" Value="外観・背景">
+                                        <Setter Property="Visibility" Value="Visible"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </StackPanel.Style>
+                        <TextBlock Text="外観・背景設定" FontSize="20" FontWeight="Bold" Margin="0,0,0,20"/>
+
+                        <TextBlock Text="サイドパネル各タブの背景" FontSize="18" FontWeight="Bold" Margin="0,0,0,10" Foreground="{DynamicResource TextForegroundBrush}"/>
+
+                        <TextBlock Text="設定対象のタブ" Margin="0,0,0,5" Foreground="{DynamicResource SecondaryTextForegroundBrush}"/>
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                            <ComboBox x:Name="TabBackgroundTargetComboBox"
+                                      ItemsSource="{Binding AvailableTabBackgroundTargets}"
+                                      SelectedItem="{Binding SelectedTabBackgroundTarget, Mode=TwoWay}"
+                                      DisplayMemberPath="DisplayName"
+                                      Width="250"
+                                      HorizontalAlignment="Left"
+                                      Padding="5"
+                                      Margin="0,0,10,0"/>
+                            <Button x:Name="ResetTabBackgroundButton"
+                                    Content="共通設定に戻す"
+                                    Command="{Binding ResetSelectedTabBackgroundCommand}"
+                                    Padding="12,5"
+                                    Background="{DynamicResource ControlBackgroundHighlightBrush}"
+                                    Foreground="{DynamicResource TextForegroundBrush}"
+                                    BorderThickness="0"/>
+                        </StackPanel>
+                        <TextBlock x:Name="TabBackgroundStatusTextBlock"
+                                   Text="{Binding SelectedTabBackgroundStatusText, Mode=OneWay}"
+                                   FontSize="12"
+                                   Foreground="{DynamicResource SecondaryTextForegroundBrush}"
+                                   Margin="0,0,0,15"
+                                   TextWrapping="Wrap"/>
+
+                        <TextBlock Text="背景の種類" Margin="0,0,0,5" Foreground="{DynamicResource SecondaryTextForegroundBrush}"/>
+                        <ComboBox x:Name="TabBackgroundTypeComboBox"
+                                  ItemsSource="{Binding AvailableTabBackgroundTypes}"
+                                  SelectedItem="{Binding SelectedTabBackgroundType, Mode=TwoWay}"
+                                  Width="250"
+                                  HorizontalAlignment="Left"
+                                  Padding="5"
+                                  Margin="0,0,0,15">
+                            <ComboBox.ItemTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding}"/>
+                                </DataTemplate>
+                            </ComboBox.ItemTemplate>
+                        </ComboBox>
+
+                        <TextBlock Text="カスタム画像ファイル" Margin="0,0,0,5" Foreground="{DynamicResource SecondaryTextForegroundBrush}"/>
+                        <Grid Margin="0,0,0,6">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBox x:Name="TabBackgroundImagePathTextBox"
+                                     Grid.Column="0"
+                                     Text="{Binding SelectedTabBackgroundImagePath, Mode=OneWay}"
+                                     IsReadOnly="True"
+                                     IsEnabled="{Binding IsCustomImageBackgroundSelected}"
+                                     VerticalContentAlignment="Center"
+                                     Padding="6,4"
+                                     Margin="0,0,8,0"
+                                     Background="{DynamicResource ControlBackgroundBrush}"
+                                     Foreground="{DynamicResource TextForegroundBrush}"
+                                     BorderBrush="{DynamicResource BorderBrush}"
+                                     BorderThickness="1"/>
+                            <Button x:Name="BrowseTabBackgroundImageButton"
+                                    Grid.Column="1"
+                                    Content="参照..."
+                                    Command="{Binding BrowseTabBackgroundImageCommand}"
+                                    Padding="12,5"
+                                    Margin="0,0,8,0"
+                                    Background="{DynamicResource ControlBackgroundHighlightBrush}"
+                                    Foreground="{DynamicResource TextForegroundBrush}"
+                                    BorderThickness="0"/>
+                            <Button x:Name="ClearTabBackgroundImageButton"
+                                    Grid.Column="2"
+                                    Content="クリア"
+                                    Command="{Binding ClearTabBackgroundImageCommand}"
+                                    Padding="12,5"
+                                    Background="{DynamicResource ControlBackgroundHighlightBrush}"
+                                    Foreground="{DynamicResource TextForegroundBrush}"
+                                    BorderThickness="0"/>
+                        </Grid>
+                        <TextBlock Text="※PNG / JPEG / BMP / WebP 形式の画像ファイルを選択できます。画像が見つからない場合や読み込みに失敗した場合は安全に標準背景へフォールバックします。"
+                                   FontSize="12"
+                                   Foreground="{DynamicResource SecondaryTextForegroundBrush}"
+                                   Margin="0,0,0,15"
+                                   TextWrapping="Wrap"/>
+
+                        <TextBlock Text="背景の不透明度" Margin="0,0,0,5" Foreground="{DynamicResource SecondaryTextForegroundBrush}"/>
+                        <Grid Width="340" HorizontalAlignment="Left" Margin="0,0,0,15">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="60"/>
+                            </Grid.ColumnDefinitions>
+                            <Slider x:Name="TabBackgroundOpacitySlider"
+                                    Grid.Column="0"
+                                    Minimum="0"
+                                    Maximum="1"
+                                    Value="{Binding SelectedTabBackgroundOpacity, Mode=TwoWay}"
+                                    IsEnabled="{Binding IsTabBackgroundEffectEnabled}"
+                                    LargeChange="0.1"
+                                    SmallChange="0.05"
+                                    IsMoveToPointEnabled="True"
+                                    VerticalAlignment="Center"/>
+                            <TextBlock Grid.Column="1"
+                                       Text="{Binding SelectedTabBackgroundOpacity, StringFormat='{}{0:P0}'}"
+                                       VerticalAlignment="Center"
+                                       HorizontalAlignment="Right"
+                                       Foreground="{DynamicResource TextForegroundBrush}"/>
+                        </Grid>
+
+                        <TextBlock Text="ぼかし半径 (Blur)" Margin="0,0,0,5" Foreground="{DynamicResource SecondaryTextForegroundBrush}"/>
+                        <Grid Width="340" HorizontalAlignment="Left" Margin="0,0,0,15">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="60"/>
+                            </Grid.ColumnDefinitions>
+                            <Slider x:Name="TabBackgroundBlurRadiusSlider"
+                                    Grid.Column="0"
+                                    Minimum="0"
+                                    Maximum="50"
+                                    Value="{Binding SelectedTabBackgroundBlurRadius, Mode=TwoWay}"
+                                    IsEnabled="{Binding IsTabBackgroundEffectEnabled}"
+                                    LargeChange="5"
+                                    SmallChange="1"
+                                    IsMoveToPointEnabled="True"
+                                    VerticalAlignment="Center"/>
+                            <TextBlock Grid.Column="1"
+                                       Text="{Binding SelectedTabBackgroundBlurRadius, StringFormat='{}{0:0} px'}"
+                                       VerticalAlignment="Center"
+                                       HorizontalAlignment="Right"
+                                       Foreground="{DynamicResource TextForegroundBrush}"/>
+                        </Grid>
+
+                        <TextBlock Text="プレビュー" Margin="0,0,0,5" Foreground="{DynamicResource SecondaryTextForegroundBrush}"/>
+                        <Border x:Name="TabBackgroundPreviewBorder"
+                                Height="140"
+                                CornerRadius="6"
+                                BorderBrush="{DynamicResource BorderBrush}"
+                                BorderThickness="1"
+                                Background="{DynamicResource PanelBackgroundBrush}"
+                                ClipToBounds="True"
+                                Margin="0,0,0,10">
+                            <Grid>
+                                <Image x:Name="TabBackgroundPreviewImage"
+                                       Source="{Binding TabBackgroundPreviewImageSource}"
+                                       Stretch="UniformToFill"
+                                       Opacity="{Binding SelectedTabBackgroundOpacity}"
+                                       IsHitTestVisible="False"
+                                       RenderOptions.BitmapScalingMode="LowQuality">
+                                    <Image.Style>
+                                        <Style TargetType="Image">
+                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                            <Style.Triggers>
+                                                <MultiDataTrigger>
+                                                    <MultiDataTrigger.Conditions>
+                                                        <Condition Binding="{Binding HasTabBackgroundPreviewImage}" Value="True"/>
+                                                        <Condition Binding="{Binding HasTabBackgroundPreviewBlur}" Value="False"/>
+                                                    </MultiDataTrigger.Conditions>
+                                                    <Setter Property="Visibility" Value="Visible"/>
+                                                </MultiDataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Image.Style>
+                                </Image>
+                                <Image x:Name="TabBackgroundPreviewBlurredImage"
+                                       Source="{Binding TabBackgroundPreviewImageSource}"
+                                       Stretch="UniformToFill"
+                                       Opacity="{Binding SelectedTabBackgroundOpacity}"
+                                       IsHitTestVisible="False"
+                                       RenderOptions.BitmapScalingMode="LowQuality">
+                                    <Image.Effect>
+                                        <BlurEffect Radius="{Binding SelectedTabBackgroundBlurRadius}" RenderingBias="Performance"/>
+                                    </Image.Effect>
+                                    <Image.Style>
+                                        <Style TargetType="Image">
+                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding HasTabBackgroundPreviewBlur}" Value="True">
+                                                    <Setter Property="Visibility" Value="Visible"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Image.Style>
+                                </Image>
+                                <Border Background="{DynamicResource WindowBackgroundBrush}"
+                                        Opacity="0.65"
+                                        IsHitTestVisible="False">
+                                    <Border.Style>
+                                        <Style TargetType="Border">
+                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding HasTabBackgroundPreviewImage}" Value="True">
+                                                    <Setter Property="Visibility" Value="Visible"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Border.Style>
+                                </Border>
+                                <StackPanel VerticalAlignment="Center" Margin="16">
+                                    <TextBlock Text="サンプル曲タイトル - Artist Name"
+                                               FontSize="15"
+                                               FontWeight="SemiBold"
+                                               Foreground="{DynamicResource TextForegroundBrush}"
+                                               Margin="0,0,0,4"/>
+                                    <TextBlock x:Name="TabBackgroundPreviewPlaceholderTextBlock"
+                                               Text="{Binding TabBackgroundPreviewPlaceholderText, Mode=OneWay}"
+                                               FontSize="12"
+                                               Foreground="{DynamicResource SecondaryTextForegroundBrush}"
+                                               TextWrapping="Wrap">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="Visibility" Value="Visible"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding HasTabBackgroundPreviewImage}" Value="True">
+                                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+                                </StackPanel>
+                            </Grid>
+                        </Border>
+                    </StackPanel>
+
                     <!-- Audio Devices Settings Panel -->
                     <StackPanel Margin="10">
                         <StackPanel.Style>
@@ -494,6 +731,9 @@
                                 <Setter Property="Visibility" Value="Visible"/>
                                 <Style.Triggers>
                                     <DataTrigger Binding="{Binding SelectedCategory}" Value="一般">
+                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding SelectedCategory}" Value="外観・背景">
                                         <Setter Property="Visibility" Value="Collapsed"/>
                                     </DataTrigger>
                                     <DataTrigger Binding="{Binding SelectedCategory}" Value="オーディオデバイス">

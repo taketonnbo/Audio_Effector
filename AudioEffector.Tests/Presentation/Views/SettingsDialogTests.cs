@@ -104,6 +104,7 @@ public sealed class SettingsDialogTests
     /// </summary>
     [Theory]
     [InlineData("一般")]
+    [InlineData("外観・背景")]
     [InlineData("オーディオデバイス")]
     [InlineData("エフェクト・再生")]
     [InlineData("ショートカット")]
@@ -778,6 +779,131 @@ public sealed class SettingsDialogTests
             Assert.Equal(McpLaunchMode.Normal, persistedSettings.McpDefaultLaunchMode);
             Assert.Contains("launch_app", noteTextBlock.Text);
             Assert.False(listener.HasErrors, $"バインディングエラーが発生しました: {string.Join("; ", listener.Errors)}");
+        });
+    }
+
+    /// <summary>
+    /// 外観・背景カテゴリにタブ選択・背景タイプ・カスタム画像参照・不透明度/ぼかしスライダー・プレビュー枠が配置され、
+    /// 背景タイプ切替で活性状態が連動しバインディングエラー 0 件であることを検証します。
+    /// </summary>
+    [Fact]
+    public void 外観背景カテゴリ_背景設定コントロール配置時_背景タイプ切替で活性連動しバインディングエラーがないこと()
+    {
+        RunInStaThread(() =>
+        {
+            // Arrange
+            using var listener = new BindingErrorTraceListener();
+            var persistedSettings = new AppSettings();
+            var settingsServiceMock = new Mock<ISettingsService>();
+            settingsServiceMock.Setup(s => s.LoadSettings()).Returns(new AppSettings());
+            settingsServiceMock
+                .Setup(s => s.UpdateSettings(It.IsAny<Action<AppSettings>>()))
+                .Callback<Action<AppSettings>>(update => update(persistedSettings));
+            var audioServiceMock = new Mock<IAudioService>();
+            var vm = new SettingsViewModel(settingsServiceMock.Object, audioServiceMock.Object);
+            vm.SelectedCategory = "外観・背景";
+
+            var sut = new SettingsDialog(vm);
+            var rootContent = Assert.IsAssignableFrom<FrameworkElement>(sut.Content);
+            rootContent.Measure(new Size(760, 560));
+            rootContent.Arrange(new Rect(0, 0, 760, 560));
+            rootContent.UpdateLayout();
+
+            var targetComboBox = Assert.IsType<ComboBox>(sut.FindName("TabBackgroundTargetComboBox"));
+            var typeComboBox = Assert.IsType<ComboBox>(sut.FindName("TabBackgroundTypeComboBox"));
+            var imagePathTextBox = Assert.IsType<TextBox>(sut.FindName("TabBackgroundImagePathTextBox"));
+            var opacitySlider = Assert.IsType<Slider>(sut.FindName("TabBackgroundOpacitySlider"));
+            var blurSlider = Assert.IsType<Slider>(sut.FindName("TabBackgroundBlurRadiusSlider"));
+            var previewBorder = Assert.IsType<Border>(sut.FindName("TabBackgroundPreviewBorder"));
+
+            // Assert: 初期状態（デフォルト（なし））
+            Assert.True(targetComboBox.Items.Count >= 11);
+            Assert.Equal(3, typeComboBox.Items.Count);
+            Assert.False(imagePathTextBox.IsEnabled);
+            Assert.False(opacitySlider.IsEnabled);
+            Assert.False(blurSlider.IsEnabled);
+            Assert.NotNull(previewBorder);
+
+            // Act: カスタム画像へ切替
+            typeComboBox.SelectedItem = "カスタム画像";
+            rootContent.UpdateLayout();
+
+            // Assert: 画像欄・スライダーが有効化されること
+            Assert.True(imagePathTextBox.IsEnabled);
+            Assert.True(opacitySlider.IsEnabled);
+            Assert.True(blurSlider.IsEnabled);
+            Assert.Equal(TabBackgroundType.CustomImage, persistedSettings.DefaultTabBackground.BackgroundType);
+            Assert.False(listener.HasErrors, $"バインディングエラーが発生しました: {string.Join("; ", listener.Errors)}");
+        });
+    }
+
+    /// <summary>
+    /// 外観・背景カテゴリで有効なカスタム画像が読み込まれた際、プレースホルダ案内 TextBlock が Collapsed になり
+    /// エラー文言が重なって表示されないこと、および画像クリア時に再び Visible へ戻ることを検証します。
+    /// </summary>
+    [Fact]
+    public void 外観背景カテゴリ_有効画像表示時_プレースホルダテキストがCollapsedとなりエラー文言が表示されないこと()
+    {
+        RunInStaThread(() =>
+        {
+            // Arrange
+            string tempImagePath = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"ae_dialog_bg_{Guid.NewGuid():N}.png");
+            System.IO.File.WriteAllBytes(
+                tempImagePath,
+                Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="));
+
+            try
+            {
+                using var listener = new BindingErrorTraceListener();
+                var storedSettings = new AppSettings
+                {
+                    DefaultTabBackground = new TabBackgroundConfig
+                    {
+                        BackgroundType = TabBackgroundType.CustomImage,
+                        ImagePath = tempImagePath,
+                        Opacity = 0.5,
+                        BlurRadius = 0.0
+                    }
+                };
+                var settingsServiceMock = new Mock<ISettingsService>();
+                settingsServiceMock.Setup(s => s.LoadSettings()).Returns(() => storedSettings);
+                settingsServiceMock
+                    .Setup(s => s.UpdateSettings(It.IsAny<Action<AppSettings>>()))
+                    .Callback<Action<AppSettings>>(update => update(storedSettings));
+                var audioServiceMock = new Mock<IAudioService>();
+                var vm = new SettingsViewModel(settingsServiceMock.Object, audioServiceMock.Object);
+                vm.SelectedCategory = "外観・背景";
+
+                var sut = new SettingsDialog(vm);
+                var rootContent = Assert.IsAssignableFrom<FrameworkElement>(sut.Content);
+                rootContent.Measure(new Size(760, 560));
+                rootContent.Arrange(new Rect(0, 0, 760, 560));
+                rootContent.UpdateLayout();
+
+                var placeholderTextBlock = Assert.IsType<TextBlock>(sut.FindName("TabBackgroundPreviewPlaceholderTextBlock"));
+
+                // Assert 1: 有効なプレビュー画像表示中はプレースホルダが非表示かつ空文字であること
+                Assert.True(vm.HasTabBackgroundPreviewImage);
+                Assert.Equal(Visibility.Collapsed, placeholderTextBlock.Visibility);
+                Assert.Equal(string.Empty, placeholderTextBlock.Text);
+
+                // Act 2: 画像をクリアして未選択状態へ戻す
+                vm.ClearTabBackgroundImageCommand.Execute(null);
+                rootContent.UpdateLayout();
+
+                // Assert 2: プレースホルダが再表示され未選択案内が表示されること
+                Assert.False(vm.HasTabBackgroundPreviewImage);
+                Assert.Equal(Visibility.Visible, placeholderTextBlock.Visibility);
+                Assert.Contains("画像ファイルを選択", placeholderTextBlock.Text);
+                Assert.False(listener.HasErrors, $"バインディングエラーが発生しました: {string.Join("; ", listener.Errors)}");
+            }
+            finally
+            {
+                if (System.IO.File.Exists(tempImagePath))
+                {
+                    System.IO.File.Delete(tempImagePath);
+                }
+            }
         });
     }
 }
