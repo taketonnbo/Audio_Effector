@@ -216,6 +216,19 @@
 
                         <CheckBox Content="音量を正規化する（ピーク・ノーマライズ）" IsChecked="{Binding EnableNormalize, Mode=TwoWay}" Margin="0,0,0,5" Foreground="{DynamicResource TextForegroundBrush}" VerticalContentAlignment="Center"/>
                         <TextBlock Text="※曲の再生開始時に音量スキャンを行うため、再生が始まるまでにわずかな時間（ラグ）が発生する場合があります。" FontSize="12" Foreground="{DynamicResource SecondaryTextForegroundBrush}" Margin="20,0,0,15" TextWrapping="Wrap"/>
+
+                        <CheckBox x:Name="AutoPlayNextAlbumCheckBox"
+                                  Content="アルバム再生終了後に次のアルバムへ自動移行する（再生キューに追加）"
+                                  IsChecked="{Binding AutoPlayNextAlbum, Mode=TwoWay}"
+                                  Margin="0,0,0,5"
+                                  Foreground="{DynamicResource TextForegroundBrush}"
+                                  VerticalContentAlignment="Center"/>
+                        <TextBlock x:Name="AutoPlayNextAlbumNoteTextBlock"
+                                   Text="※チェックを外すと、アルバムの最終曲終了時に次のアルバムをキューに追加せず、再生を停止します。"
+                                   FontSize="12"
+                                   Foreground="{DynamicResource SecondaryTextForegroundBrush}"
+                                   Margin="20,0,0,15"
+                                   TextWrapping="Wrap"/>
                     </StackPanel>
 
                     <!-- Shortcuts Settings Panel -->
