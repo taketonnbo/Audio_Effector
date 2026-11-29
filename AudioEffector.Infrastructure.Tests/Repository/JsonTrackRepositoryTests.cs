@@ -637,6 +637,133 @@ public sealed class JsonTrackRepositoryTests : IDisposable
         Assert.Equal("Before", otherInstanceTrack.Title);
     }
 
+    /// <summary>
+    /// FileLastWriteTimeUtcおよびFileSizeBytesがtracks.jsonへ永続化・復元され、旧形式JSONでもnullとして後方互換復元されることを検証します
+    /// </summary>
+    [Fact]
+    public async Task SaveAndReload_ファイルメタデータの永続化と旧形式JSONの後方互換復元ができること()
+    {
+        // Arrange
+        DateTime expectedWriteUtc = new(2026, 5, 1, 12, 30, 0, DateTimeKind.Utc);
+        const long expectedSize = 12_345_678L;
+        var track = new Track(
+            id: TrackId.New(),
+            filePath: AudioPath.Create(@"C:\Music\meta_cache.flac"),
+            title: "Meta Cache Song",
+            artist: "Cache Artist",
+            album: "Cache Album",
+            duration: TimeSpan.FromSeconds(210),
+            fileLastWriteTimeUtc: expectedWriteUtc,
+            fileSizeBytes: expectedSize);
+
+        using (var writer = CreateSut())
+        {
+            await writer.ReplaceAllAsync([track]);
+        }
+
+        // Act: 新規インスタンスから復元
+        using (var reader = CreateSut())
+        {
+            Track restored = Assert.Single(await reader.GetAllAsync());
+            Assert.Equal(expectedWriteUtc, restored.FileLastWriteTimeUtc);
+            Assert.Equal(expectedSize, restored.FileSizeBytes);
+        }
+
+        // Act: 旧形式JSON（FileLastWriteTimeUtcTicks / FileSizeBytes なし）を手動配置して復元
+        string legacyJson = """
+            [
+              {
+                "Id": "11111111-1111-1111-1111-111111111111",
+                "AlbumId": "22222222-2222-2222-2222-222222222222",
+                "FilePath": "C:\\Music\\legacy.mp3",
+                "Title": "Legacy Track",
+                "Artist": "Legacy Artist",
+                "Album": "Legacy Album",
+                "DurationTicks": 1800000000
+              }
+            ]
+            """;
+        await File.WriteAllTextAsync(_testFilePath, legacyJson);
+
+        using var legacyReader = CreateSut();
+        Track legacyTrack = Assert.Single(await legacyReader.GetAllAsync());
+
+        // Assert
+        Assert.Equal("Legacy Track", legacyTrack.Title);
+        Assert.Null(legacyTrack.FileLastWriteTimeUtc);
+        Assert.Null(legacyTrack.FileSizeBytes);
+    }
+
+    /// <summary>
+    /// ReplaceAllAsyncへキャッシュ済み内容と完全一致するトラック群を渡した場合、不要なファイル書き込みがスキップされることを検証します
+    /// </summary>
+    [Fact]
+    public async Task ReplaceAllAsync_内容に差分がない場合_不要な原子的ファイル書き込みをスキップすること()
+    {
+        // Arrange
+        var countingHelper = new CountingWriteFileLockHelper(JsonFileLockHelper.Default);
+        var track = new Track(
+            id: TrackId.New(),
+            filePath: AudioPath.Create(@"C:\Music\unchanged.flac"),
+            title: "Unchanged",
+            artist: "Artist A",
+            album: "Album A",
+            duration: TimeSpan.FromSeconds(200),
+            fileLastWriteTimeUtc: new DateTime(2026, 6, 1, 0, 0, 0, DateTimeKind.Utc),
+            fileSizeBytes: 5_000_000L);
+
+        using var sut = new JsonTrackRepository(_testFilePath, countingHelper);
+        await sut.ReplaceAllAsync([track]);
+        Assert.Equal(1, countingHelper.WriteCount);
+
+        var loaded = await sut.GetAllAsync();
+
+        // Act: 同一内容で再度 ReplaceAllAsync を呼び出す
+        await sut.ReplaceAllAsync(loaded);
+
+        // Assert: 書き込み回数は増えないこと
+        Assert.Equal(1, countingHelper.WriteCount);
+    }
+
+    private sealed class CountingWriteFileLockHelper : IJsonFileLockHelper
+    {
+        private readonly IJsonFileLockHelper _inner;
+
+        public CountingWriteFileLockHelper(IJsonFileLockHelper inner)
+        {
+            _inner = inner;
+        }
+
+        public int WriteCount { get; private set; }
+
+        public Task<IDisposable> AcquireLockAsync(
+            string filePath,
+            TimeSpan? timeout = null,
+            CancellationToken cancellationToken = default)
+            => _inner.AcquireLockAsync(filePath, timeout, cancellationToken);
+
+        public IDisposable AcquireLock(string filePath, TimeSpan? timeout = null)
+            => _inner.AcquireLock(filePath, timeout);
+
+        public Task WriteAllTextAtomicAsync(
+            string filePath,
+            string content,
+            CancellationToken cancellationToken = default)
+        {
+            WriteCount++;
+            return _inner.WriteAllTextAtomicAsync(filePath, content, cancellationToken);
+        }
+
+        public void WriteAllTextAtomic(string filePath, string content)
+        {
+            WriteCount++;
+            _inner.WriteAllTextAtomic(filePath, content);
+        }
+
+        public FileMetadataSnapshot GetFileMetadata(string filePath)
+            => _inner.GetFileMetadata(filePath);
+    }
+
     private sealed class FailOnWriteFileLockHelper : IJsonFileLockHelper
     {
         private readonly IJsonFileLockHelper _inner;
