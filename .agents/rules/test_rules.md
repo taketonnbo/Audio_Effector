@@ -166,6 +166,16 @@ public void IsHiRes判定_サンプリングレートとビット深度の組み
      - **アンチパターン**: 実 WPF `Window` / `UserControl` を描画しつつ `async Task` 非同期コマンドを検証するテストで、スレッド判定なしに直接 `action()` を呼ぶ `ImmediateDispatcherStub` を注入すること。`ConfigureAwait(false)` や `TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously)` 後のワーカースレッド継続から `RaiseCanExecuteChanged()`（`ButtonBase.UpdateCanExecute()`）や `PropertyChanged` が実 WPF コントロールへ直接到達し、`Dispatcher.VerifyAccess()` のスレッド所有権違反による `InvalidOperationException` を引き起こす。
      - **推奨パターン**: STA スレッドの `Dispatcher.CurrentDispatcher` をラップし、`dispatcher.CheckAccess()` が `true` なら即時実行、`false` なら `dispatcher.Invoke(action)` / `dispatcher.BeginInvoke(action)` へマーシャリングするスタブ（例: `DispatcherUiDispatcherStub`）を使用すること。あわせて非同期 STA テストでは `DispatcherSynchronizationContext` と `DispatcherFrame` を用いたメッセージポンプ（`RunInStaThreadAsync`）と組み合わせ、`finally` で `dispatcher.InvokeShutdown()` を確実に実行すること。
      - **参照実装**: `AudioEffector.Tests\Presentation\Views\LrcGeneratorViewTests.cs` の `DispatcherUiDispatcherStub` および `RunInStaThreadAsync`。
+   - **WPF 暗黙 `Dispatcher` 競合ガード（非スレッドプールかつ STA スレッド限定取得）**:
+     - **背景・罠**: スレッドプール（MTA）上で `BitmapImage` 等の `DispatcherObject` を生成するテスト（例: `AlbumArtLoaderTests`）と共存する環境では、WPF が当該スレッドプールスレッドへ暗黙的かつ非ポンプの `Dispatcher` を紐づける。別テストの `async Task` 継続が同スレッドで実行された際に `Dispatcher.FromThread(Thread.CurrentThread)` 単体や他テストの `Application.Current?.Dispatcher` を参照すると、その非ポンプ `Dispatcher` を拾ってしまい、`BeginInvoke` コアレッシング予約が未実行のまま放置されるテスト間競合が発生する。
+     - **必須指針**: UI コアレッシング等で現在スレッドの `Dispatcher` を取得する場合は、必ず **非スレッドプールかつ STA スレッド限定ガード** を設け、該当しない場合（または `HasShutdownStarted || HasShutdownFinished` 時）は同期フォールバックすること。
+       ```csharp
+       Dispatcher? dispatcher = !Thread.CurrentThread.IsThreadPoolThread
+           && Thread.CurrentThread.GetApartmentState() == ApartmentState.STA
+           ? Dispatcher.FromThread(Thread.CurrentThread)
+           : null;
+       ```
+     - **参照実装**: `AudioEffector\Presentation\ViewModels\DeviceBrowserViewModel.cs` の `ScheduleSelectionSummaryUpdate()`。
    - **`BindsTwoWayByDefault` コントロール（`ProgressBar.Value` 等）の XAML バインディング検証補足**:
      - `ProgressBar.Value`（`RangeBase.Value`）など WPF 既定メタデータで `BindsTwoWayByDefault = true` となる依存関係プロパティへ ViewModel 側の `private set` / getter 専用の読み取り専用プロパティ（例: `ModelDownloadProgress`, `Progress`）をバインドする場合は、XAML 側で `Mode=OneWay` を明示すること（省略すると実 WPF インスタンス化時に `InvalidOperationException` が発生する）。
      - ViewModel 単体テストのみではこの実行時例外を検知できないため、実 WPF ホスト `Window` 描画テスト（`BindingErrorTraceListener` 併用）で例外・バインディングエラー 0 件を検証すること。
@@ -302,6 +312,12 @@ public void IsHiRes判定_サンプリングレートとビット深度の組み
      await sut.CheckDeviceAlbumsAsync();
      await sut.RefreshSelectedDeviceStorageAsync();
      ```
-5. **フレーク修正時の Verifier 保護と再現確認（必須厳守）**:
+5. **共有非同期初期化タスクのキャンセル非巻き添え回帰テスト**:
+   - 複数経路から合流される共有初回ロードタスク（例: `LibraryViewModel.InitializeFavoritesAsync(CancellationToken)`、`PlaylistViewModel.EnsurePlaylistsLoadedAsync(CancellationToken)`）を実装・改修する際は、`TaskCompletionSource` 等で非同期ロードを待機状態に保持したうえで、**先行呼び出し元の `CancellationToken` をキャンセルした直後に後続呼び出し元が同じ共有ロードへ合流して正常完了できること**（先行呼び出し元のみ `OperationCanceledException` で抜けること）を検証する回帰テストを必ず追加すること。
+   - あわせて、遅延ロード進行中に同期フォールバックや先行書き込み（新規作成・状態更新等）が割り込んだ場合でも、後から完了した非同期ロード結果で最新状態が上書き消失しないこと（`volatile` フラグ＋`onlyIfNotLoaded` ガード）を検証すること。
+   - **参照実装**:
+     - `AudioEffector.Tests\Presentation\ViewModels\LibraryViewModelTests.cs`（`InitializeFavoritesAsync_先行呼び出し元キャンセル直後に後続呼び出し時_巻き添え中断されず正常読込されること`）
+     - `AudioEffector.Tests\Presentation\ViewModels\PlaylistViewModelTests.cs`（`EnsurePlaylistsLoadedAsync_先行呼び出し元がキャンセルされた場合_合流した後続呼び出し元は巻き添えにならず完了すること`、`EnsurePlaylistsLoadedAsync_非同期読込中に新規作成が割り込んだ場合_古い非同期結果で上書き消失せず両方保持すること`）
+6. **フレーク修正時の Verifier 保護と再現確認（必須厳守）**:
    - フレーク解消を目的とした **テストケースの削除、`Skip` 属性の付与、アサーション条件の弱体化・コメントアウトは一切禁止** します（[loop_engineering_rules.md](loop_engineering_rules.md) の Verifier 保護に準拠）。
    - 修正後は、対象テストの **単独連続実行** および **`.\tools\verify_loop.ps1 -Full` によるソリューション全体の並列実行** の両方で安定合格することを確認してください。
