@@ -808,7 +808,18 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
                     // 6. お気に入り状態の再照合（フォルダ移動・パス変更時もメタデータ一致でパスを自動更新）
                     if (!restoredFromCache || hasTrackDiff)
                     {
-                        (_, changes) = ReconcileFavoritesCore(Tracks.ToList(), null, token);
+                        var (_, phase2Changes) = ReconcileFavoritesCore(Tracks.ToList(), null, token);
+                        if (phase1FavoriteChanges.Count > 0 && phase2Changes.Count > 0)
+                        {
+                            var combined = new List<FavoriteMetadataChange>(phase1FavoriteChanges.Count + phase2Changes.Count);
+                            combined.AddRange(phase1FavoriteChanges);
+                            combined.AddRange(phase2Changes);
+                            changes = combined;
+                        }
+                        else if (phase2Changes.Count > 0)
+                        {
+                            changes = phase2Changes;
+                        }
                     }
                     tracksSnapshot = Tracks.ToList();
 
