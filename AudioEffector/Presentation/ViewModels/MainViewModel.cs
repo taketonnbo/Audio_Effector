@@ -222,6 +222,19 @@ namespace AudioEffector.Presentation.ViewModels
         private double _currentTabBackgroundOpacity;
         private double _currentTabBackgroundBlurRadius;
         private bool _isTabBackgroundVisible;
+        private int _tabBackgroundLoadVersion;
+        private Task _pendingTabBackgroundLoadTask = Task.CompletedTask;
+
+        /// <summary>
+        /// テスト用フック：カスタム背景画像の非同期読み込みを差し替えます
+        /// </summary>
+        internal Func<string?, int, double, CancellationToken, Task<ImageSource?>>? TabBackgroundCustomImageLoaderOverride { get; set; }
+
+        /// <summary>
+        /// 現在進行中のタブ背景非同期読み込みタスクの完了を待機します（テスト検証用）
+        /// </summary>
+        /// <returns>進行中のタブ背景読み込みタスク</returns>
+        internal Task WaitForPendingTabBackgroundLoadAsync() => _pendingTabBackgroundLoadTask;
 
         private readonly record struct DeviceConnectionSnapshot(bool IsConnected, string Signature);
 
@@ -1766,7 +1779,7 @@ namespace AudioEffector.Presentation.ViewModels
         }
 
         /// <summary>
-        /// 現在のメインコンテンツタブ背景にぼかしエフェクト（BlurEffect）を適用すべきかどうかを取得します
+        /// 現在のメインコンテンツタブ背景に事前ブラーが適用されているかどうかを取得します
         /// </summary>
         public bool HasTabBackgroundBlur => _isTabBackgroundVisible && _currentTabBackgroundBlurRadius > 0.01;
 
@@ -3732,6 +3745,12 @@ namespace AudioEffector.Presentation.ViewModels
 
         private void UpdateCurrentTabBackground()
         {
+            if (_disposed)
+            {
+                return;
+            }
+
+            int version = Interlocked.Increment(ref _tabBackgroundLoadVersion);
             TabBackgroundConfig effective = TabBackgroundTargetItem.ResolveEffectiveConfig(
                 _currentViewType,
                 _defaultTabBackground,
@@ -3739,35 +3758,168 @@ namespace AudioEffector.Presentation.ViewModels
 
             if (effective.BackgroundType == TabBackgroundType.Default)
             {
-                CurrentTabBackgroundImageSource = null;
-                CurrentTabBackgroundOpacity = 0.0;
-                CurrentTabBackgroundBlurRadius = 0.0;
-                IsTabBackgroundVisible = false;
+                ClearCurrentTabBackground();
+                _pendingTabBackgroundLoadTask = Task.CompletedTask;
                 return;
             }
 
-            ImageSource? resolvedSource = effective.BackgroundType switch
+            if (effective.BackgroundType == TabBackgroundType.CustomImage)
             {
-                TabBackgroundType.CustomImage => _tabBackgroundImageLoader.LoadImage(
-                    effective.ImagePath,
-                    TabBackgroundImageLoader.DefaultMainDecodePixelWidth),
-                TabBackgroundType.AlbumArt => GetActiveAlbumArtForTabBackground(),
-                _ => null
-            };
+                if (string.IsNullOrWhiteSpace(effective.ImagePath))
+                {
+                    ClearCurrentTabBackground();
+                    _pendingTabBackgroundLoadTask = Task.CompletedTask;
+                    return;
+                }
 
+                if (TabBackgroundCustomImageLoaderOverride == null
+                    && _tabBackgroundImageLoader.TryGetCachedImage(
+                        effective.ImagePath,
+                        TabBackgroundImageLoader.DefaultMainDecodePixelWidth,
+                        effective.BlurRadius,
+                        out var cachedImage))
+                {
+                    ApplyResolvedTabBackground(cachedImage, effective.Opacity, effective.BlurRadius);
+                    _pendingTabBackgroundLoadTask = Task.CompletedTask;
+                    return;
+                }
+
+                _pendingTabBackgroundLoadTask = LoadCustomTabBackgroundAsync(
+                    version,
+                    effective.ImagePath,
+                    effective.Opacity,
+                    effective.BlurRadius);
+                return;
+            }
+
+            if (effective.BackgroundType == TabBackgroundType.AlbumArt)
+            {
+                var albumArt = GetActiveAlbumArtForTabBackground();
+                if (albumArt == null)
+                {
+                    ClearCurrentTabBackground();
+                    _pendingTabBackgroundLoadTask = Task.CompletedTask;
+                    return;
+                }
+
+                if (_tabBackgroundImageLoader.TryGetCachedBlurredSource(
+                    albumArt,
+                    effective.BlurRadius,
+                    out var cachedAlbumArt))
+                {
+                    ApplyResolvedTabBackground(cachedAlbumArt, effective.Opacity, effective.BlurRadius);
+                    _pendingTabBackgroundLoadTask = Task.CompletedTask;
+                    return;
+                }
+
+                _pendingTabBackgroundLoadTask = LoadAlbumArtTabBackgroundAsync(
+                    version,
+                    albumArt,
+                    effective.Opacity,
+                    effective.BlurRadius);
+                return;
+            }
+
+            ClearCurrentTabBackground();
+            _pendingTabBackgroundLoadTask = Task.CompletedTask;
+        }
+
+        private async Task LoadCustomTabBackgroundAsync(
+            int version,
+            string imagePath,
+            double opacity,
+            double blurRadius)
+        {
+            try
+            {
+                CancellationToken ct = _lifecycleCts.Token;
+                ImageSource? loaded = TabBackgroundCustomImageLoaderOverride != null
+                    ? await TabBackgroundCustomImageLoaderOverride(
+                        imagePath,
+                        TabBackgroundImageLoader.DefaultMainDecodePixelWidth,
+                        blurRadius,
+                        ct).ConfigureAwait(false)
+                    : await _tabBackgroundImageLoader.LoadImageAsync(
+                        imagePath,
+                        TabBackgroundImageLoader.DefaultMainDecodePixelWidth,
+                        blurRadius,
+                        ct).ConfigureAwait(false);
+
+                await RunOnUiThreadAsync(() =>
+                {
+                    if (_disposed || Volatile.Read(ref _tabBackgroundLoadVersion) != version)
+                    {
+                        return;
+                    }
+
+                    ApplyResolvedTabBackground(loaded, opacity, blurRadius);
+                }).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                // Dispose 等によるキャンセルは正常終了として無視
+            }
+            catch (ObjectDisposedException)
+            {
+                // Dispose 競合時は安全に無視
+            }
+        }
+
+        private async Task LoadAlbumArtTabBackgroundAsync(
+            int version,
+            ImageSource albumArt,
+            double opacity,
+            double blurRadius)
+        {
+            try
+            {
+                CancellationToken ct = _lifecycleCts.Token;
+                ImageSource? blurred = await _tabBackgroundImageLoader.CreateBlurredSourceAsync(
+                    albumArt,
+                    blurRadius,
+                    TabBackgroundImageLoader.DefaultBlurDecodePixelWidth,
+                    ct).ConfigureAwait(false);
+
+                await RunOnUiThreadAsync(() =>
+                {
+                    if (_disposed || Volatile.Read(ref _tabBackgroundLoadVersion) != version)
+                    {
+                        return;
+                    }
+
+                    ApplyResolvedTabBackground(blurred, opacity, blurRadius);
+                }).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                // Dispose 等によるキャンセルは正常終了として無視
+            }
+            catch (ObjectDisposedException)
+            {
+                // Dispose 競合時は安全に無視
+            }
+        }
+
+        private void ApplyResolvedTabBackground(ImageSource? resolvedSource, double opacity, double blurRadius)
+        {
             if (resolvedSource == null)
             {
-                CurrentTabBackgroundImageSource = null;
-                CurrentTabBackgroundOpacity = 0.0;
-                CurrentTabBackgroundBlurRadius = 0.0;
-                IsTabBackgroundVisible = false;
+                ClearCurrentTabBackground();
                 return;
             }
 
             CurrentTabBackgroundImageSource = resolvedSource;
-            CurrentTabBackgroundOpacity = effective.Opacity;
-            CurrentTabBackgroundBlurRadius = effective.BlurRadius;
+            CurrentTabBackgroundOpacity = opacity;
+            CurrentTabBackgroundBlurRadius = blurRadius;
             IsTabBackgroundVisible = true;
+        }
+
+        private void ClearCurrentTabBackground()
+        {
+            CurrentTabBackgroundImageSource = null;
+            CurrentTabBackgroundOpacity = 0.0;
+            CurrentTabBackgroundBlurRadius = 0.0;
+            IsTabBackgroundVisible = false;
         }
 
         private void ShowSettings()
@@ -3882,6 +4034,18 @@ namespace AudioEffector.Presentation.ViewModels
             {
                 dispatcher.InvokeAsync(action);
             }
+        }
+
+        private static Task RunOnUiThreadAsync(Action action)
+        {
+            var dispatcher = System.Windows.Application.Current?.Dispatcher;
+            if (dispatcher == null || dispatcher.HasShutdownStarted || dispatcher.HasShutdownFinished || dispatcher.CheckAccess())
+            {
+                action();
+                return Task.CompletedTask;
+            }
+
+            return dispatcher.InvokeAsync(action).Task;
         }
 
         /// <summary>
@@ -4285,6 +4449,7 @@ namespace AudioEffector.Presentation.ViewModels
                 _disposed = true;
                 if (disposing)
                 {
+                    Interlocked.Increment(ref _tabBackgroundLoadVersion);
                     StopDeviceSyncFallbackTimer();
                     if (_deviceSyncFallbackTimer != null)
                     {
