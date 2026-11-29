@@ -202,6 +202,15 @@ public void IsHiRes判定_サンプリングレートとビット深度の組み
    - **同期コールバック内での待機手段**:
      - 同期コールバック内の待機では `Task.Wait()` や `GetAwaiter().GetResult()`（`xUnit1031` 警告およびスレッドプール枯渇の要因）を避け、`ManualResetEventSlim` 等にタイムアウトを指定して待機すること（例: `allowScanToComplete.Wait(TimeSpan.FromSeconds(5))`、`using` で確実に破棄すること）。
    - **参照実装**: `AudioEffector.Tests\Presentation\ViewModels\DeviceBrowserViewModelTests.cs` の `FakeMtpDeviceClient` および `TransferSelectedAsync_書き込み可能なMTP機器のルートおよびサブフォルダ転送時_再走査完了後に通知され再読込後も非活性を維持すること`。
+5. **`MainViewModel` 結合テストにおける DI 経路・非 DI フォールバック経路同時検証と実環境非汚染ガード**:
+   - `MainViewModel` へ新規サービス／リポジトリ／子 ViewModel を追加・結合する場合は、以下の 2 経路同時検証および実環境隔離ガードを徹底すること。
+   - **2 経路同時検証の原則**:
+     - **DI フル登録経路（本番起動相当）**: DI コンテナへ対象サービス・リポジトリ・子 ViewModel をすべて登録した構成で、共有インスタンス経由のイベント連動（更新・リセット・破棄）が成立することを検証する。
+     - **非 DI フォールバック生成経路**: 対象サービス・リポジトリ・子 ViewModel を意図的に未登録にした構成で、`MainViewModel` コンストラクタ内のフォールバック生成順序ズレによるリポジトリ二重生成やイベント購読漏れが起きていないことを回帰テストで検証する。
+   - **実環境データディレクトリ非汚染ガード**:
+     - 非 DI 経路を無防備に `new MainViewModel()` で検証すると、実環境の `%APPDATA%\AudioEffector` 配下ファイルを読み書き・汚染するリスクがある。
+     - フォールバック経路のテストでは、`App.ServiceProvider` へ一時ディレクトリを指す `IDataDirectoryProvider`（`new DataDirectoryProvider(tempDir)`）および最低限の基盤スタブ（`IUiDispatcher` / `ISettingsService` / `IAudioService` 等）のみを登録し、`try / finally` で `App.ServiceProvider` の復元と一時ディレクトリの削除を必ず実施すること。
+   - **参照実装**: `AudioEffector.Tests\Presentation\ViewModels\MainViewModelTests.cs` の `StatsReset同期_DI構成でResetAllStats実行時_最近再生した曲および左右統計ビューが即座に空状態へ同期されること` および `StatsReset同期_フォールバック生成経路でResetAllStats実行時_共有インスタンス経由で3画面すべてが空状態へ同期されること`。
 
 ---
 
