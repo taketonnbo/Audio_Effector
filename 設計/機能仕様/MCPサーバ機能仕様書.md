@@ -86,12 +86,13 @@ AI エージェントが Audio Effector の楽曲ライブラリやユーザー�
   - **利用例**:
     - 「さっき作成したテスト用プレイリストを削除して」（事前に `search_playlists` で ID を確認 → `delete_playlist(playlistId: "...")`）
 
-### 2.4 アプリ起動機能（Phase 2 #316 提供）
+### 2.4 アプリ起動機能（Phase 2 #316, #318 提供）
 
 再生制御系ツール（#306 等）を利用する前提として、AI エージェントが Audio Effector デスクトップアプリ本体を柔軟な起動モードで立ち上げるための起動ツールを提供します。
 
 - **アプリの起動（`launch_app`）**:
-  - 起動モード（`mode`）として **`mini_player`（既定値・ミニプレイヤー起動）** または **`normal`（通常ウィンドウ起動、`StartMinimized` 設定が有効でも初回は通常画面で表示）** を指定して Audio Effector 本体を起動できます。
+  - 起動モード（`mode`）として **`mini_player`（ミニプレイヤー起動）** または **`normal`（通常ウィンドウ起動、`StartMinimized` 設定が有効でも初回は通常画面で表示）** を指定して Audio Effector 本体を起動できます。
+  - `mode` を省略した場合の既定起動モードは、Audio Effector の設定画面（「一般」→「起動設定」→「MCP 起動時の既定起動モード」、初期値: `mini_player`）から切り替え可能です（#318）。設定変更は MCP サーバを再起動せずに即時反映され、`mode` を明示指定した場合は設定値より引数の指定が優先されます。
   - 起動後、WPF 本体の Named Pipe IPC 待受が準備完了になるまで待機するかどうかを `waitForReady`（既定値: `true`）で制御できます。
   - Audio Effector 本体がすでに起動済みの場合は、多重起動を行わず、**現在のウィンドウ状態（メイン画面／ミニプレイヤー）をそのまま維持したうえで** `alreadyRunning: true` として正常応答を返します。
   - MCP クライアントや MCP サーバが終了した後も、起動された Audio Effector 本体（およびミニプレイヤー）は独立プロセスとして動作を継続します。
@@ -170,7 +171,7 @@ Phase 2 では、共通の入出力規約のもとで以下の機能カテゴリ
 
 | 機能カテゴリ | ユーザーに提供される体験・ユースケース例 | 主な関連 Issue |
 | :--- | :--- | :--- |
-| **アプリ起動・ライフサイクル** | Audio Effector 本体を通常起動またはミニプレイヤー起動し、起動済み時は既存状態を維持する（`launch_app` 実装済み） | #316（アプリの起動） |
+| **アプリ起動・ライフサイクル** | Audio Effector 本体を通常起動またはミニプレイヤー起動し、起動済み時は既存状態を維持する（`launch_app` 実装済み・省略時既定モードは設定画面から切替可能） | #316（アプリの起動）, #318（既定起動モード設定） |
 | **楽曲ライブラリ参照・検索** | 曲名・アーティスト・アルバム・ジャンル・リリース年・お気に入り条件でライブラリを検索し、条件に合う楽曲一覧やアルバム一覧を取得する（`search_tracks`, `search_albums` 実装済み） | #305（曲の検索）, #331（アルバム・プレイリスト検索） |
 | **プレイリスト管理** | 既存プレイリストの一覧・内容を検索・確認し（`search_playlists` 実装済み）、AI が選んだ楽曲で新しいプレイリストを自動作成・永続化し（`create_playlist` 実装済み）、既存プレイリストの楽曲追加・削除・曲順並び替え・名称変更を行い（`add_tracks_to_playlist`, `remove_tracks_from_playlist`, `reorder_playlist_track`, `rename_playlist` 実装済み）、不要になったプレイリストを安全に削除する（`delete_playlist` 実装済み） | #331（アルバム・プレイリスト検索）, #335（プレイリスト自動作成）, #336（プレイリスト自動編集）, #337（プレイリスト削除） |
 | **イコライザー・プリセット** | 現在のイコライザー設定や登録済みプリセットを確認し、聴くジャンルに合わせてプリセットを切り替える | Phase 2 順次追加 |
@@ -232,4 +233,4 @@ Phase 2 では、共通の入出力規約のもとで以下の機能カテゴリ
   - 親 Epic: [#294](https://github.com/taketonnbo/Audio_Effector/issues/294)（C# による MCP サーバ機能の追加）
   - Phase 0（設計）: [#295](https://github.com/taketonnbo/Audio_Effector/issues/295), [#298](https://github.com/taketonnbo/Audio_Effector/issues/298), [#303](https://github.com/taketonnbo/Audio_Effector/issues/303)
   - Phase 1（基盤実装）: [#296](https://github.com/taketonnbo/Audio_Effector/issues/296)
-  - Phase 2（機能拡張）: [#301](https://github.com/taketonnbo/Audio_Effector/issues/301), [#305](https://github.com/taketonnbo/Audio_Effector/issues/305), [#306](https://github.com/taketonnbo/Audio_Effector/issues/306), [#316](https://github.com/taketonnbo/Audio_Effector/issues/316), [#328](https://github.com/taketonnbo/Audio_Effector/issues/328), [#329](https://github.com/taketonnbo/Audio_Effector/issues/329), [#330](https://github.com/taketonnbo/Audio_Effector/issues/330), [#331](https://github.com/taketonnbo/Audio_Effector/issues/331), [#333](https://github.com/taketonnbo/Audio_Effector/issues/333), [#334](https://github.com/taketonnbo/Audio_Effector/issues/334), [#335](https://github.com/taketonnbo/Audio_Effector/issues/335), [#336](https://github.com/taketonnbo/Audio_Effector/issues/336), [#337](https://github.com/taketonnbo/Audio_Effector/issues/337)
+  - Phase 2（機能拡張）: [#301](https://github.com/taketonnbo/Audio_Effector/issues/301), [#305](https://github.com/taketonnbo/Audio_Effector/issues/305), [#306](https://github.com/taketonnbo/Audio_Effector/issues/306), [#316](https://github.com/taketonnbo/Audio_Effector/issues/316), [#318](https://github.com/taketonnbo/Audio_Effector/issues/318), [#328](https://github.com/taketonnbo/Audio_Effector/issues/328), [#329](https://github.com/taketonnbo/Audio_Effector/issues/329), [#330](https://github.com/taketonnbo/Audio_Effector/issues/330), [#331](https://github.com/taketonnbo/Audio_Effector/issues/331), [#333](https://github.com/taketonnbo/Audio_Effector/issues/333), [#334](https://github.com/taketonnbo/Audio_Effector/issues/334), [#335](https://github.com/taketonnbo/Audio_Effector/issues/335), [#336](https://github.com/taketonnbo/Audio_Effector/issues/336), [#337](https://github.com/taketonnbo/Audio_Effector/issues/337)
