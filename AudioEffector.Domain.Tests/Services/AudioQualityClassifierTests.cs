@@ -50,6 +50,11 @@ public sealed class AudioQualityClassifierTests
     [InlineData(@"C:\Music\song.dsf", null, "DSF", true)]
     [InlineData(@"C:\Music\song.wav", "ADPCM", "WAV", true)]
     [InlineData(@"C:\Music\song.mp3", "IMA ADPCM", "MP3", false)]
+    [InlineData(@"C:\Music\song.mp4", "Apple Lossless Audio Codec", "ALAC", true)]
+    [InlineData(".hidden.aif", null, "AIFF", true)]
+    [InlineData(".hidden.mp3", null, "MP3", false)]
+    [InlineData(null, null, "AUDIO", false)]
+    [InlineData("", null, "AUDIO", false)]
     public void ResolveFormatNameとIsLossless_コーデック説明と拡張子_期待通りのフォーマット名とロスレス判定を返すこと(
         string filePath,
         string? codecDescription,
@@ -86,5 +91,7 @@ public sealed class AudioQualityClassifierTests
         Assert.Contains(".dff", AudioPath.LosslessExtensions);
         Assert.DoesNotContain(".mp3", AudioPath.LosslessExtensions);
         Assert.DoesNotContain(".opus", AudioPath.LosslessExtensions);
+        Assert.True(AudioPath.IsSupportedAudioExtension(".hidden.mp3"));
+        Assert.True(AudioPath.IsLosslessExtension(".hidden.flac"));
     }
 }
