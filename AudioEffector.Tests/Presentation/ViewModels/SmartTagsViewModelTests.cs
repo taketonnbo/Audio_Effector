@@ -259,4 +259,38 @@ public sealed class SmartTagsViewModelTests
         Assert.False(sut.IsShowingNonPlayingTrack);
         Assert.Empty(sut.TargetTrackTags);
     }
+
+    /// <summary>
+    /// 自操作による AddTag / RemoveTag 実行時に、TagsChanged イベント経由の二重 BeginInvoke リフレッシュが抑止されることを検証します。
+    /// </summary>
+    [Fact]
+    public void AddAndRemoveTag_自操作実行時_TagsChanged経由の二重リフレッシュがスケジュールされないこと()
+    {
+        // Arrange
+        Track track = CreateTrack("Song", @"C:\Music\song.flac");
+        var audioService = new Mock<IAudioService>();
+        audioService.SetupGet(a => a.CurrentTrack).Returns(track);
+
+        int beginInvokeCount = 0;
+        var dispatcherMock = new Mock<IUiDispatcher>();
+        dispatcherMock.Setup(d => d.Invoke(It.IsAny<Action>())).Callback<Action>(a => a());
+        dispatcherMock.Setup(d => d.BeginInvoke(It.IsAny<Action>())).Callback<Action>(a =>
+        {
+            beginInvokeCount++;
+            a();
+        });
+
+        var tagService = new SmartTagsApplicationService(new InMemoryTagRepository());
+        using var sut = new SmartTagsViewModel(tagService, audioService.Object, dispatcherMock.Object);
+        sut.IsActiveView = true;
+
+        // Act
+        sut.TagInputText = "Chill";
+        sut.AddTagCommand.Execute(null);
+        sut.RemoveTagCommand.Execute("Chill");
+
+        // Assert
+        Assert.Equal(0, beginInvokeCount);
+        Assert.Empty(sut.TargetTrackTags);
+    }
 }

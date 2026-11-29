@@ -223,6 +223,40 @@ public sealed class SmartTagsViewTests
         Assert.DoesNotContain(sut.Descendants(), el => el.Name.LocalName == "BlurEffect");
     }
 
+    /// <summary>
+    /// MatchModeSegmentButtonStyle が選択中ホバー時に背景を無条件上書きせず、AND/OR ボタン側でホバー視認性を制御していることを検証します。
+    /// </summary>
+    [Fact]
+    public void SmartTagsViewXaml_ANDORセグメントボタン_選択中ホバーで視認性を損なう無条件背景上書きが存在しないこと()
+    {
+        // Arrange
+        string? repoRoot = FindRepositoryRoot(AppContext.BaseDirectory);
+        Assert.NotNull(repoRoot);
+        string xamlPath = Path.Combine(repoRoot!, "AudioEffector", "Presentation", "Views", "SmartTagsView.xaml");
+        XDocument sut = XDocument.Load(xamlPath);
+        XNamespace xNs = "http://schemas.microsoft.com/winfx/2006/xaml";
+
+        // Act
+        XElement segmentStyle = System.Linq.Enumerable.Single(
+            sut.Descendants(),
+            el => el.Name.LocalName == "Style" && string.Equals((string?)el.Attribute(xNs + "Key"), "MatchModeSegmentButtonStyle", StringComparison.Ordinal));
+        bool hasUnconditionalHoverBackgroundInTemplate = System.Linq.Enumerable.Any(
+            segmentStyle.Descendants(),
+            el => el.Name.LocalName == "Trigger"
+                && string.Equals((string?)el.Attribute("Property"), "IsMouseOver", StringComparison.Ordinal));
+
+        XElement andButton = System.Linq.Enumerable.Single(
+            sut.Descendants(),
+            el => el.Name.LocalName == "Button" && string.Equals((string?)el.Attribute(xNs + "Name"), "MatchModeAndButton", StringComparison.Ordinal));
+        int andMultiDataTriggerCount = System.Linq.Enumerable.Count(
+            andButton.Descendants(),
+            el => el.Name.LocalName == "MultiDataTrigger");
+
+        // Assert
+        Assert.False(hasUnconditionalHoverBackgroundInTemplate);
+        Assert.Equal(2, andMultiDataTriggerCount);
+    }
+
     private static string? FindRepositoryRoot(string startDir)
     {
         var dir = new DirectoryInfo(startDir);
