@@ -895,6 +895,36 @@ public class SettingsViewModelTests
         Assert.Equal("中 (標準 130px)", fallbackSut.SelectedAlbumArtSize);
     }
 
+    /// <summary>
+    /// AutoPlayNextAlbum プロパティの初期読み込み（既定 true）、変更時の設定保存（UpdateSettings）・PropertyChanged および AutoPlayNextAlbumChanged 発火、
+    /// 同値再代入時の再保存抑止を検証します。
+    /// </summary>
+    [Fact]
+    public void AutoPlayNextAlbum_変更時_設定サービスへ保存されPropertyChangedとAutoPlayNextAlbumChangedが発火すること()
+    {
+        // Arrange
+        var sut = new SettingsViewModel(_settingsServiceMock.Object, _audioServiceMock.Object);
+        var notifiedProperties = new List<string?>();
+        var notifiedValues = new List<bool>();
+        sut.PropertyChanged += (_, e) => notifiedProperties.Add(e.PropertyName);
+        sut.AutoPlayNextAlbumChanged += value => notifiedValues.Add(value);
+
+        // Assert: 初期状態
+        Assert.True(sut.AutoPlayNextAlbum);
+
+        // Act
+        sut.AutoPlayNextAlbum = false;
+        sut.AutoPlayNextAlbum = false; // 同値再代入では再保存・再通知されないこと
+        sut.AutoPlayNextAlbum = true;
+
+        // Assert
+        Assert.True(sut.AutoPlayNextAlbum);
+        Assert.Equal(new[] { nameof(SettingsViewModel.AutoPlayNextAlbum), nameof(SettingsViewModel.AutoPlayNextAlbum) }, notifiedProperties);
+        Assert.Equal(new[] { false, true }, notifiedValues);
+        Assert.True(_persistedSettings.AutoPlayNextAlbum);
+        _settingsServiceMock.Verify(s => s.UpdateSettings(It.IsAny<Action<AppSettings>>()), Times.Exactly(2));
+    }
+
     private sealed class InMemoryListeningStatsRepository : IListeningStatsRepository
     {
         private ListeningStatsData _data = new();

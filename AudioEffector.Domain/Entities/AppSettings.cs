@@ -44,6 +44,11 @@ public class AppSettings
     public bool EnableNormalize { get; set; }
 
     /// <summary>
+    /// アルバム再生終了後に次のアルバムへ自動移行（再生キュー追加・再生継続）するかどうか
+    /// </summary>
+    public bool AutoPlayNextAlbum { get; set; } = true;
+
+    /// <summary>
     /// OS起動時に自動起動するかどうか
     /// </summary>
     public bool AutoStart { get; set; }

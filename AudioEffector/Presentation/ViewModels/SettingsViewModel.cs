@@ -72,6 +72,11 @@ public class SettingsViewModel : ViewModelBase
     public event Action<AlbumArtGridSize>? AlbumArtSizeChanged;
 
     /// <summary>
+    /// アルバム再生終了時の次アルバム自動移行設定が変更された際に発火するイベント
+    /// </summary>
+    public event Action<bool>? AutoPlayNextAlbumChanged;
+
+    /// <summary>
     /// 設定カテゴリーの一覧を取得します
     /// </summary>
     public ObservableCollection<string> Categories { get; }
@@ -365,6 +370,24 @@ public class SettingsViewModel : ViewModelBase
                 _appSettings.EnableNormalize = value;
                 OnPropertyChanged();
                 _settingsService.UpdateSettings(settings => settings.EnableNormalize = value);
+            }
+        }
+    }
+
+    /// <summary>
+    /// アルバム再生終了後に次のアルバムへ自動移行するかどうかを取得または設定します
+    /// </summary>
+    public bool AutoPlayNextAlbum
+    {
+        get => _appSettings.AutoPlayNextAlbum;
+        set
+        {
+            if (_appSettings.AutoPlayNextAlbum != value)
+            {
+                _appSettings.AutoPlayNextAlbum = value;
+                OnPropertyChanged();
+                _settingsService.UpdateSettings(settings => settings.AutoPlayNextAlbum = value);
+                AutoPlayNextAlbumChanged?.Invoke(value);
             }
         }
     }

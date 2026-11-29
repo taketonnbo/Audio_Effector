@@ -696,4 +696,44 @@ public sealed class SettingsDialogTests
             Assert.False(listener.HasErrors, $"バインディングエラーが発生しました: {string.Join("; ", listener.Errors)}");
         });
     }
+
+    /// <summary>
+    /// エフェクト・再生カテゴリの「再生設定」に次アルバム自動移行チェックボックスと補足説明テキストが配置され、
+    /// チェック操作が SettingsViewModel.AutoPlayNextAlbum へ双方向反映されバインディングエラー 0 件であることを検証します。
+    /// </summary>
+    [Fact]
+    public void エフェクト再生カテゴリ_次アルバム自動移行チェックボックス操作時_ViewModelへ双方向反映されバインディングエラーがないこと()
+    {
+        RunInStaThread(() =>
+        {
+            // Arrange
+            using var listener = new BindingErrorTraceListener();
+            var vm = CreateViewModel();
+            vm.SelectedCategory = "エフェクト・再生";
+
+            bool? notifiedValue = null;
+            vm.AutoPlayNextAlbumChanged += value => notifiedValue = value;
+
+            var sut = new SettingsDialog(vm);
+            var rootContent = Assert.IsAssignableFrom<FrameworkElement>(sut.Content);
+            rootContent.Measure(new Size(760, 520));
+            rootContent.Arrange(new Rect(0, 0, 760, 520));
+            rootContent.UpdateLayout();
+
+            var checkBox = Assert.IsType<CheckBox>(sut.FindName("AutoPlayNextAlbumCheckBox"));
+            var noteTextBlock = Assert.IsType<TextBlock>(sut.FindName("AutoPlayNextAlbumNoteTextBlock"));
+
+            // Act
+            Assert.True(checkBox.IsChecked);
+            checkBox.IsChecked = false;
+            rootContent.UpdateLayout();
+
+            // Assert
+            Assert.Equal("アルバム再生終了後に次のアルバムへ自動移行する（再生キューに追加）", checkBox.Content);
+            Assert.Contains("次のアルバムをキューに追加せず、再生を停止します", noteTextBlock.Text);
+            Assert.False(vm.AutoPlayNextAlbum);
+            Assert.Equal(false, notifiedValue);
+            Assert.False(listener.HasErrors, $"バインディングエラーが発生しました: {string.Join("; ", listener.Errors)}");
+        });
+    }
 }
