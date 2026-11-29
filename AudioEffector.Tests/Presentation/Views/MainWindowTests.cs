@@ -61,7 +61,7 @@ public sealed class MainWindowTests
     }
 
     /// <summary>
-    /// MainWindow.xaml のメイン ContentControl に ViewType.AlbumDetail 用の DataTrigger と AlbumDetailView が定義されていることを検証します。
+    /// MainWindow.xaml のメイン CachedViewHost に ViewType.AlbumDetail 用の CachedViewEntry と AlbumDetailView が定義されていることを検証します。
     /// </summary>
     [Fact]
     public void MainWindowXaml_ViewTypeAlbumDetail切替定義_AlbumDetailViewのDataTriggerが存在すること()
@@ -71,15 +71,15 @@ public sealed class MainWindowTests
         Assert.NotNull(repoRoot);
         string mainWindowXamlPath = Path.Combine(repoRoot!, "AudioEffector", "Presentation", "Views", "MainWindow.xaml");
         var sut = XDocument.Load(mainWindowXamlPath);
-        XNamespace wpfn = "http://schemas.microsoft.com/winfx/2006/xaml/presentation";
+        XNamespace controlsNs = "clr-namespace:AudioEffector.Presentation.Controls";
         XNamespace viewsNs = "clr-namespace:AudioEffector.Presentation.Views";
 
         // Act
-        var albumDetailTrigger = System.Linq.Enumerable.Single(
-            sut.Descendants(wpfn + "DataTrigger"),
-            dt => string.Equals((string?)dt.Attribute("Value"), "{x:Static vm:ViewType.AlbumDetail}", StringComparison.Ordinal));
+        var albumDetailEntry = System.Linq.Enumerable.Single(
+            sut.Descendants(controlsNs + "CachedViewEntry"),
+            entry => string.Equals((string?)entry.Attribute("ViewType"), "{x:Static vm:ViewType.AlbumDetail}", StringComparison.Ordinal));
         var albumDetailViewElement = System.Linq.Enumerable.Single(
-            albumDetailTrigger.Descendants(viewsNs + "AlbumDetailView"));
+            albumDetailEntry.Descendants(viewsNs + "AlbumDetailView"));
 
         // Assert
         Assert.Equal("{Binding AlbumDetail}", (string?)albumDetailViewElement.Attribute("DataContext"));
