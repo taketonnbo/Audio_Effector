@@ -239,6 +239,17 @@ public class LibraryApplicationService
     }
 
     /// <summary>
+    /// リポジトリに永続化されている全トラック（キャッシュ復元用メタデータを含む）を取得します。
+    /// </summary>
+    /// <param name="cancellationToken">キャンセレーショントークン。</param>
+    /// <returns>永続化済みトラック一覧。</returns>
+    public async Task<IReadOnlyList<Track>> GetPersistedTracksAsync(CancellationToken cancellationToken = default)
+    {
+        return await _trackRepository.GetAllAsync(cancellationToken).ConfigureAwait(false)
+            ?? Array.Empty<Track>();
+    }
+
+    /// <summary>
     /// リポジトリに永続化されている既存トラックのパス別（TrackId, AlbumId）および作品キー別 AlbumId マップを取得します。
     /// </summary>
     /// <param name="cancellationToken">キャンセレーショントークン。</param>
@@ -333,7 +344,9 @@ public class LibraryApplicationService
                     isLossless: track.IsLossless,
                     isHiRes: track.IsHiRes,
                     albumId: track.AlbumId,
-                    albumArtist: track.AlbumArtist));
+                    albumArtist: track.AlbumArtist,
+                    fileLastWriteTimeUtc: track.FileLastWriteTimeUtc,
+                    fileSizeBytes: track.FileSizeBytes));
             }
             else
             {
