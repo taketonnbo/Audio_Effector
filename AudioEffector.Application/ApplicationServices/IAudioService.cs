@@ -312,6 +312,36 @@ public interface IAudioService : IDisposable
     void UpdateAudioProperties(int sampleRate, int bufferSizeMs);
 
     /// <summary>
+    /// 出力モード・ソースサンプルレート自動追従・DSD 出力方式を更新します
+    /// </summary>
+    /// <param name="outputMode">オーディオ出力モード</param>
+    /// <param name="followSourceSampleRate">ソースサンプルレート自動追従の有効状態</param>
+    /// <param name="dsdOutputMode">DSD 出力方式</param>
+    [LogDescription("オーディオ出力設定を更新します")]
+    void UpdateAudioOutputSettings(AudioOutputMode outputMode, bool followSourceSampleRate, DsdOutputMode dsdOutputMode)
+    {
+    }
+
+    /// <summary>
+    /// 現在 DoP (DSD over PCM) ネイティブ出力がアクティブかどうかを取得します
+    /// </summary>
+    bool IsDoPActive => false;
+
+    /// <summary>
+    /// 現在の出力方式またはフォールバック状態を表すステータス文字列を取得します
+    /// </summary>
+    string ActiveOutputStatusText => string.Empty;
+
+    /// <summary>
+    /// 出力方式の確定（DoP バイパス開始や排他モードからのフォールバック等）時に発生するイベント
+    /// </summary>
+    event Action<string>? OutputStatusChanged
+    {
+        add { }
+        remove { }
+    }
+
+    /// <summary>
     /// 最新の再生波形スナップショットからオンデマンドでFFT振幅を計算し、呼び出し側が事前確保したバッファへ書き込みます（オーディオスレッド非干渉・ゼロアロケーション）
     /// </summary>
     /// <param name="destination">FFT振幅値の書き込み先バッファ（長さはFFT長の半分、既定512）</param>
