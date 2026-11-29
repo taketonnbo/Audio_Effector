@@ -55,6 +55,7 @@ namespace AudioEffector.Presentation.ViewModels
         private RightExtensionCommand? _toggleAlbumViewSizeModeCommand;
         private RightExtensionCommand? _selectRightExtensionTabCommand;
         private RightExtensionCommand? _returnTagsToPlayingTrackCommand;
+        private bool _autoPlayNextAlbum = true;
         private bool _disposed;
 
         private sealed class RightExtensionCommand : ICommand
@@ -1315,6 +1316,7 @@ namespace AudioEffector.Presentation.ViewModels
             _audioService.PlaylistEnded += OnPlaylistEnded;
 
             var settings = _settingsService.LoadSettings();
+            _autoPlayNextAlbum = settings.AutoPlayNextAlbum;
             if (settings.LeftColumnWidth > 0)
             {
                 LeftColumnWidth = new GridLength(settings.LeftColumnWidth);
@@ -2936,8 +2938,8 @@ namespace AudioEffector.Presentation.ViewModels
 
         private void OnPlaylistEnded(object? sender, EventArgs e)
         {
-            // If repeat is OFF, try to play next album
-            if (!IsAlbumRepeat)
+            // リピートOFFかつ次アルバム自動移行が有効な場合のみ、次のアルバムを再生する
+            if (!IsAlbumRepeat && _autoPlayNextAlbum)
             {
                 Action action = () =>
                 {
@@ -2987,7 +2989,8 @@ namespace AudioEffector.Presentation.ViewModels
                     }
                 };
 
-                if (System.Windows.Application.Current?.Dispatcher is { } dispatcher && !dispatcher.CheckAccess())
+                var dispatcher = System.Windows.Application.Current?.Dispatcher;
+                if (dispatcher != null && !dispatcher.HasShutdownStarted && !dispatcher.HasShutdownFinished && !dispatcher.CheckAccess())
                 {
                     dispatcher.Invoke(action);
                 }
@@ -3107,6 +3110,28 @@ namespace AudioEffector.Presentation.ViewModels
         /// </summary>
         internal ListeningStatsApplicationService? ListeningStatsService => _listeningStatsService;
 
+        /// <summary>
+        /// アルバム再生終了時の次アルバム自動移行設定が現在有効かどうかを取得します
+        /// </summary>
+        internal bool AutoPlayNextAlbum => _autoPlayNextAlbum;
+
+        /// <summary>
+        /// アルバム再生終了時の次アルバム自動移行設定を即時反映します
+        /// </summary>
+        /// <param name="enabled">次アルバムへ自動移行する場合は true</param>
+        internal void ApplyAutoPlayNextAlbum(bool enabled)
+        {
+            _autoPlayNextAlbum = enabled;
+        }
+
+        /// <summary>
+        /// 設定サービスから次アルバム自動移行設定を再読み込みして同期します
+        /// </summary>
+        internal void ReloadAutoPlayNextAlbumSetting()
+        {
+            _autoPlayNextAlbum = _settingsService.LoadSettings().AutoPlayNextAlbum;
+        }
+
         private void ShowSettings()
         {
             var settingsViewModel = new SettingsViewModel(
@@ -3119,8 +3144,10 @@ namespace AudioEffector.Presentation.ViewModels
 
             void OnDataDirectoryChanged() => ReloadDataAfterDirectoryChange();
             void OnAlbumArtSizeChanged(AlbumArtGridSize size) => Library?.ApplyAlbumArtSize(size);
+            void OnAutoPlayNextAlbumChanged(bool enabled) => ApplyAutoPlayNextAlbum(enabled);
             settingsViewModel.DataDirectoryChanged += OnDataDirectoryChanged;
             settingsViewModel.AlbumArtSizeChanged += OnAlbumArtSizeChanged;
+            settingsViewModel.AutoPlayNextAlbumChanged += OnAutoPlayNextAlbumChanged;
             try
             {
                 var settingsDialog = new SettingsDialog(settingsViewModel);
@@ -3134,9 +3161,11 @@ namespace AudioEffector.Presentation.ViewModels
             {
                 settingsViewModel.DataDirectoryChanged -= OnDataDirectoryChanged;
                 settingsViewModel.AlbumArtSizeChanged -= OnAlbumArtSizeChanged;
+                settingsViewModel.AutoPlayNextAlbumChanged -= OnAutoPlayNextAlbumChanged;
             }
 
             Library?.ReloadAlbumArtSize();
+            ReloadAutoPlayNextAlbumSetting();
             SettingsUpdated?.Invoke();
         }
 
