@@ -244,13 +244,48 @@ public class SpectrumCalculatorTests
     {
         // Arrange
         var sut = new SpectrumCalculator();
+        var validInput = new double[512];
+        Array.Fill(validInput, 0.5);
         var output = new double[32];
+
+        // Act & Assert: 空入力
         Array.Fill(output, 99.0);
+        sut.CalculateBars(ReadOnlySpan<double>.Empty, output, sampleRate: 44100);
+        Assert.All(output, val => Assert.Equal(0.0, val));
+
+        // Act & Assert: sampleRate == 0
+        Array.Fill(output, 99.0);
+        sut.CalculateBars(validInput, output, sampleRate: 0);
+        Assert.All(output, val => Assert.Equal(0.0, val));
+
+        // Act & Assert: sampleRate < 0
+        Array.Fill(output, 99.0);
+        sut.CalculateBars(validInput, output, sampleRate: -44100);
+        Assert.All(output, val => Assert.Equal(0.0, val));
+    }
+
+    /// <summary>
+    /// Span出力オーバーロードにNaNやInfinityを含む入力を渡した場合、例外が発生せず0.0以上の有限値に丸められることを検証します。
+    /// </summary>
+    [Fact]
+    public void CalculateBars_Spanオーバーロード_NaNやInfinityが0に丸められること()
+    {
+        // Arrange
+        var sut = new SpectrumCalculator();
+        var fftMagnitudes = new double[512];
+        fftMagnitudes[10] = double.NaN;
+        fftMagnitudes[20] = double.PositiveInfinity;
+        var output = new double[64];
 
         // Act
-        sut.CalculateBars(ReadOnlySpan<double>.Empty, output, sampleRate: 44100);
+        sut.CalculateBars(fftMagnitudes, output, sampleRate: 44100);
 
         // Assert
-        Assert.All(output, val => Assert.Equal(0.0, val));
+        Assert.All(output, val =>
+        {
+            Assert.False(double.IsNaN(val));
+            Assert.False(double.IsInfinity(val));
+            Assert.True(val >= 0.0);
+        });
     }
 }
