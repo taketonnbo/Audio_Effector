@@ -167,6 +167,11 @@ public void IsHiRes判定_サンプリングレートとビット深度の組み
    - **`BindsTwoWayByDefault` コントロール（`ProgressBar.Value` 等）の XAML バインディング検証補足**:
      - `ProgressBar.Value`（`RangeBase.Value`）など WPF 既定メタデータで `BindsTwoWayByDefault = true` となる依存関係プロパティへ ViewModel 側の `private set` / getter 専用の読み取り専用プロパティ（例: `ModelDownloadProgress`, `Progress`）をバインドする場合は、XAML 側で `Mode=OneWay` を明示すること（省略すると実 WPF インスタンス化時に `InvalidOperationException` が発生する）。
      - ViewModel 単体テストのみではこの実行時例外を検知できないため、実 WPF ホスト `Window` 描画テスト（`BindingErrorTraceListener` 併用）で例外・バインディングエラー 0 件を検証すること。
+   - **破壊的アクション・警告／注意テキストの実 WPF 文言検証パターン**:
+     - データ削除・全リセット・上書き・利用ガイドライン警告等の破壊的または重要確認を伴う UI 操作では、仕様書と実 XAML／確認ダイアログの文言乖離（特に削除非対象や復元不可の案内漏れ）を防ぐため、以下の三点突合（仕様書・実 XAML／確認ダイアログ・自動テスト）を徹底すること。
+     - **XAML 識別子（`x:Name`）付与と実 WPF 文言アサート**: 重要な注意書き `TextBlock` には検証用の `x:Name`（例: `ResetListeningStatsNoteTextBlock`）を付与し、STA 実 WPF 描画テスト（`FindName`＋`BindingErrorTraceListener`）で仕様書に定められた必須キーワード（削除対象・削除非対象・復元不可など）が表示されていることをアサートすること。
+     - **確認ダイアログ本文の ViewModel テスト検証**: 確認ダイアログを呼び出すコマンド（例: `ResetListeningStatsCommand`）の単体テストでは、確認プロンプト差し替えデリゲートを通じて渡されるタイトル・メッセージ本文に必須案内文言が含まれること、および既定ボタン安全性（キャンセル時にデータが保持されること）を検証すること。
+     - **参照実装**: `AudioEffector\Presentation\Views\SettingsDialog.xaml`（`ResetListeningStatsNoteTextBlock`）、`AudioEffector.Tests\Presentation\Views\SettingsDialogTests.cs`、`AudioEffector.Tests\Presentation\ViewModels\SettingsViewModelTests.cs`。
    - **WPF アニメーション（`AnimationClock` / `Storyboard`）の一時停止・状態反映検証**:
      - **アンチパターン**: `Thread.Sleep` のみや固定間隔ポーリングで「プロパティ値が複数回変化しなかったこと」をもって一時停止完了・静止とみなす手法。並列テスト実行時などの CPU 高負荷下では WPF `TimeManager` ティックが遅延し、`AnimationClock.Controller.Pause()` 適用前の同一フレーム値を複数回読み取って誤判定（フレーク）します。
      - **推奨パターン**: `CompositionTarget.Rendering` イベントを購読して WPF レンダリングフレーム（`TimeManager` ティック）を確実に跨ぐ待機ヘルパーを用います。
@@ -202,6 +207,15 @@ public void IsHiRes判定_サンプリングレートとビット深度の組み
    - **同期コールバック内での待機手段**:
      - 同期コールバック内の待機では `Task.Wait()` や `GetAwaiter().GetResult()`（`xUnit1031` 警告およびスレッドプール枯渇の要因）を避け、`ManualResetEventSlim` 等にタイムアウトを指定して待機すること（例: `allowScanToComplete.Wait(TimeSpan.FromSeconds(5))`、`using` で確実に破棄すること）。
    - **参照実装**: `AudioEffector.Tests\Presentation\ViewModels\DeviceBrowserViewModelTests.cs` の `FakeMtpDeviceClient` および `TransferSelectedAsync_書き込み可能なMTP機器のルートおよびサブフォルダ転送時_再走査完了後に通知され再読込後も非活性を維持すること`。
+5. **`MainViewModel` 結合テストにおける DI 経路・非 DI フォールバック経路同時検証と実環境非汚染ガード**:
+   - `MainViewModel` へ新規サービス／リポジトリ／子 ViewModel を追加・結合する場合は、以下の 2 経路同時検証および実環境隔離ガードを徹底すること。
+   - **2 経路同時検証の原則**:
+     - **DI フル登録経路（本番起動相当）**: DI コンテナへ対象サービス・リポジトリ・子 ViewModel をすべて登録した構成で、共有インスタンス経由のイベント連動（更新・リセット・破棄）が成立することを検証する。
+     - **非 DI フォールバック生成経路**: 対象サービス・リポジトリ・子 ViewModel を意図的に未登録にした構成で、`MainViewModel` コンストラクタ内のフォールバック生成順序ズレによるリポジトリ二重生成やイベント購読漏れが起きていないことを回帰テストで検証する。
+   - **実環境データディレクトリ非汚染ガード**:
+     - 非 DI 経路を無防備に `new MainViewModel()` で検証すると、実環境の `%APPDATA%\AudioEffector` 配下ファイルを読み書き・汚染するリスクがある。
+     - フォールバック経路のテストでは、`App.ServiceProvider` へ一時ディレクトリを指す `IDataDirectoryProvider`（`new DataDirectoryProvider(tempDir)`）および最低限の基盤スタブ（`IUiDispatcher` / `ISettingsService` / `IAudioService` 等）のみを登録し、`try / finally` で `App.ServiceProvider` の復元と一時ディレクトリの削除を必ず実施すること。
+   - **参照実装**: `AudioEffector.Tests\Presentation\ViewModels\MainViewModelTests.cs` の `StatsReset同期_DI構成でResetAllStats実行時_最近再生した曲および左右統計ビューが即座に空状態へ同期されること` および `StatsReset同期_フォールバック生成経路でResetAllStats実行時_共有インスタンス経由で3画面すべてが空状態へ同期されること`。
 
 ---
 
