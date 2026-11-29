@@ -71,7 +71,7 @@
 ## 7. パフォーマンス最適化要件
 
 - 楽曲 `ListBox` は `VirtualizingPanel.IsVirtualizing="True"`, `VirtualizationMode="Recycling"`, `ScrollUnit="Pixel"`, `ScrollViewer.CanContentScroll="True"` の4属性を適用し、親 `ScrollViewer` を置かない。
-- ライブラリスキャン時のお気に入り照合（`Reconcile`）はハッシュインデックスを用いた $O(T + F)$ の線形時間で処理し、大量楽曲環境でもスキャン速度を低下させない。
+- ライブラリスキャン時のお気に入り照合（`Reconcile`）はハッシュインデックスを用いた $O(T + F)$ の線形時間で処理し、大量楽曲環境でもスキャン速度を低下させない。2 回目以降の起動時に `tracks.json` キャッシュから即時復元する際も、Phase 1 の復元直後にお気に入り照合を適用して表示整合性を維持する。
 
 ## 8. 関連Issue・仕様書
 
