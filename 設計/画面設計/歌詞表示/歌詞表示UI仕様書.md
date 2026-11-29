@@ -148,7 +148,7 @@
 
 ### 3.3 下部拡張領域（`Grid.Row="1"`）の内部レイアウトと排他パネル共存
 
-下部拡張領域には `PanelBackgroundBrush` 上に上部 `1px` 境界線（`BorderBrush`）を設け、アクティブな拡張パネル種別（`None` / `Lyrics` / `LrcGenerator` [#98] / `ExtensionWidget` [#121]）に応じて 1 つのパネルのみを `Visibility="Visible"`、非選択パネルを `Visibility="Collapsed"` として排他表示する。
+下部拡張領域（`RightExtensionAreaGrid`）は `Background="Transparent"` 上に上部 `1px` 境界線（`BorderBrush`）を設け、親ペインの共通背景レイヤー（`TabBackgroundLayer`、背景未設定時は `MainContentPaneGrid` の `PanelBackgroundBrush`）を透過表示する（#580）。アクティブな拡張パネル種別（`None` / `Lyrics` / `LrcGenerator` [#98] / `ExtensionWidget` [#121]）に応じて 1 つのパネルのみを `Visibility="Visible"`、非選択パネルを `Visibility="Collapsed"` として排他表示する。
 
 - **他パネル切替時の振る舞い**:
   - 歌詞パネル表示中に LRC 自動生成パネル（#98）または拡張ウィジェット（#121）へ切り替えた場合、歌詞パネルは `Visibility="Collapsed"` となり同期更新を一時停止する。
@@ -178,8 +178,8 @@
 
 | トークン名 | カラー見本 (Preview) | カラーコード (Dark / Light) | 用途 |
 | :--- | :---: | :--- | :--- |
-| `PanelBackgroundBrush` | <span style="background-color:#1B2028; color:#F0F4F8; padding:2px 8px; border-radius:3px; border:1px solid #343E4E; font-family:monospace;">■ #1B2028</span> / <span style="background-color:#EAEAEA; color:#1E1E1E; padding:2px 8px; border-radius:3px; border:1px solid #CCCCCC; font-family:monospace;">■ #EAEAEA</span> | `#1B2028` / `#EAEAEA` | 歌詞パネルヘッダーおよび外側コンテナ背景 |
-| `WindowBackgroundBrush` | <span style="background-color:#161920; color:#F0F4F8; padding:2px 8px; border-radius:3px; border:1px solid #343E4E; font-family:monospace;">■ #161920</span> / <span style="background-color:#F5F5F5; color:#1E1E1E; padding:2px 8px; border-radius:3px; border:1px solid #CCCCCC; font-family:monospace;">■ #F5F5F5</span> | `#161920` / `#F5F5F5` | 歌詞リスト内面サーフェス背景・ミニプレイヤー組み込み時背景 |
+| `PanelBackgroundBrush` | <span style="background-color:#1B2028; color:#F0F4F8; padding:2px 8px; border-radius:3px; border:1px solid #343E4E; font-family:monospace;">■ #1B2028</span> / <span style="background-color:#EAEAEA; color:#1E1E1E; padding:2px 8px; border-radius:3px; border:1px solid #CCCCCC; font-family:monospace;">■ #EAEAEA</span> | `#1B2028` / `#EAEAEA` | 親ペイン既定背景（通常モードの `OuterContainerBorder`・ヘッダー・歌詞領域は `Transparent` で親共通背景レイヤーを透過、背景未設定時に本トークンを表示、#580） |
+| `WindowBackgroundBrush` | <span style="background-color:#161920; color:#F0F4F8; padding:2px 8px; border-radius:3px; border:1px solid #343E4E; font-family:monospace;">■ #161920</span> / <span style="background-color:#F5F5F5; color:#1E1E1E; padding:2px 8px; border-radius:3px; border:1px solid #CCCCCC; font-family:monospace;">■ #F5F5F5</span> | `#161920` / `#F5F5F5` | ミニプレイヤー組み込み時（コンパクトモード）背景・親共通背景オーバーレイ |
 | `ControlBackgroundBrush` | <span style="background-color:#232934; color:#F0F4F8; padding:2px 8px; border-radius:3px; border:1px solid #343E4E; font-family:monospace;">■ #232934</span> / <span style="background-color:#FFFFFF; color:#1E1E1E; padding:2px 8px; border-radius:3px; border:1px solid #CCCCCC; font-family:monospace;">■ #FFFFFF</span> | `#232934` / `#FFFFFF` | 同期種別バッジ、SecondaryButton、フローティング復帰ボタン背景 |
 | `ControlBackgroundHighlightBrush` | <span style="background-color:#2F3746; color:#00FFFF; padding:2px 8px; border-radius:3px; border:1px solid #00FFFF; font-family:monospace;">■ #2F3746</span> / <span style="background-color:#F0F0F0; color:#0078D7; padding:2px 8px; border-radius:3px; border:1px solid #0078D7; font-family:monospace;">■ #F0F0F0</span> | `#2F3746` / `#F0F0F0` | アクティブ歌詞行背景、歌詞行ホバー背景、SubtleButton ホバー・トグル ON 背景 |
 | `BorderBrush` | <span style="background-color:#1B2028; color:#343E4E; padding:2px 8px; border-radius:3px; border:2px solid #343E4E; font-family:monospace;">■ #343E4E</span> / <span style="background-color:#FFFFFF; color:#CCCCCC; padding:2px 8px; border-radius:3px; border:2px solid #CCCCCC; font-family:monospace;">■ #CCCCCC</span> | `#343E4E` / `#CCCCCC` | 拡張領域上部境界線（1px）、ヘッダー下部区切り線、SecondaryButton 枠線 |

@@ -57,7 +57,7 @@
 
 ## 6. アニメーションとインタラクション
 
-クリックで右列の `GridLength` を `0*` ↔ `1*` へ `600ms`・`CubicEase` (`EaseInOut`) でアニメーション変更し、同時に上部コンパクトプレイヤーの高さを `60px` ↔ `0px` へ切り替える。右パネルを閉じても再生状態や `PlaybackListTracks` はそのまま保持される。
+クリックで右列の `GridLength` を `0*` ↔ `1*` へ `600ms`・`CubicEase` (`EaseInOut`) でアニメーション変更し、同時に上部コンパクトプレイヤーの高さを `60px` ↔ `0px` へ切り替える。右パネルを閉じても再生状態や `PlaybackListTracks` はそのまま保持される。背景レイヤー（`TabBackgroundLayer`）は左右ペインを跨ぐ親 `Grid`（`MainContentPaneGrid`、`Grid.Column="0" Grid.ColumnSpan="3"`）の最背面へ配置され、左右カラム（`LeftPaneGrid` / `RightPaneGrid`）は `Background="Transparent"` となっているため、開閉アニメーション中も背景画像のレイアウトサイズ・縮尺・トリミング位置は一切変化せず、右パネル展開中も右側タブの背面へ同一背景画像がシームレスに表示される（#580）。
 
 ## 7. パフォーマンス最適化要件
 
@@ -71,4 +71,4 @@
 - [デザイントークン](../../デザインシステム/01_デザイントークン仕様書.md)・[共通コントロール](../../デザインシステム/02_共通コントロールスタイル仕様書.md)
 - [コードビハインド](../../../AudioEffector/Presentation/Views/MainWindow.xaml.cs)
 - [MainViewModel](../../../AudioEffector/Presentation/ViewModels/MainViewModel.cs)
-- 関連Issue（設計経緯）: [#107](https://github.com/taketonnbo/Audio_Effector/issues/107)、[#116](https://github.com/taketonnbo/Audio_Effector/issues/116)
+- 関連Issue（設計経緯）: [#107](https://github.com/taketonnbo/Audio_Effector/issues/107)、[#116](https://github.com/taketonnbo/Audio_Effector/issues/116)、[#580](https://github.com/taketonnbo/Audio_Effector/issues/580)
