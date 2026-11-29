@@ -86,6 +86,33 @@ public sealed class MainWindowTests
     }
 
     /// <summary>
+    /// MainWindow.xaml のスペクトラムバー描画が固定 Height=80 および ScaleTransform.ScaleY 構成であることを検証します。
+    /// </summary>
+    [Fact]
+    public void MainWindowXaml_スペクトラムバー定義_固定HeightとScaleTransform構成であること()
+    {
+        // Arrange
+        string? repoRoot = FindRepositoryRoot(AppContext.BaseDirectory);
+        Assert.NotNull(repoRoot);
+        string mainWindowXamlPath = Path.Combine(repoRoot!, "AudioEffector", "Presentation", "Views", "MainWindow.xaml");
+        var sut = XDocument.Load(mainWindowXamlPath);
+        XNamespace wpfn = "http://schemas.microsoft.com/winfx/2006/xaml/presentation";
+        XNamespace xNs = "http://schemas.microsoft.com/winfx/2006/xaml";
+
+        // Act
+        var spectrumControl = System.Linq.Enumerable.Single(
+            sut.Descendants(wpfn + "ItemsControl"),
+            el => string.Equals((string?)el.Attribute(xNs + "Name"), "SpectrumBarsControl", StringComparison.Ordinal));
+        var barBorder = System.Linq.Enumerable.Single(spectrumControl.Descendants(wpfn + "Border"));
+        var scaleTransform = System.Linq.Enumerable.Single(barBorder.Descendants(wpfn + "ScaleTransform"));
+
+        // Assert
+        Assert.Equal("80", (string?)barBorder.Attribute("Height"));
+        Assert.Equal("0.5,1", (string?)barBorder.Attribute("RenderTransformOrigin"));
+        Assert.Equal("{Binding ScaleY}", (string?)scaleTransform.Attribute("ScaleY"));
+    }
+
+    /// <summary>
     /// MainWindow.xaml の右側タブ右上に拡大／縮小の単一ボタン、コンパクト上部情報行へ干渉防止マージン、
     /// 下部拡張領域へ 3 タブバーおよび LyricsView / ListeningStatsView が仕様通り定義されていることを検証します。
     /// </summary>
