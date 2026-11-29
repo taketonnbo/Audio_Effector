@@ -303,7 +303,9 @@
         "AudioEffector.Application/**/*AudioApplicationService*",
         "AudioEffector.Application/**/*NextTrackResult*",
         "AudioEffector.Infrastructure/Audio/**/*AudioService*",
-        "AudioEffector.Infrastructure/Audio/**/*Playback*"
+        "AudioEffector.Infrastructure/Audio/**/*Playback*",
+        "AudioEffector.Infrastructure/Audio/**/*Buffered*",
+        "AudioEffector.Infrastructure/Audio/**/*AudioOutput*"
       ],
       "exclude_patterns": [
         "AudioEffector.Infrastructure/Ipc/**"
@@ -321,7 +323,8 @@
         "設計/詳細設計/アーキテクチャ/インフラストラクチャ層詳細設計書.md",
         "設計/詳細設計/速度改善/index.md",
         "設計/詳細設計/速度改善/00_共通パフォーマンス設計方針.md",
-        "設計/詳細設計/速度改善/04_リアルタイム音声コールバック軽量化.md"
+        "設計/詳細設計/速度改善/04_リアルタイム音声コールバック軽量化.md",
+        "設計/詳細設計/速度改善/05_オーディオ先読みバッファ・出力基盤.md"
       ]
     },
     {
@@ -477,7 +480,8 @@
         "設計/画面設計/設定/設定UI仕様書.md"
       ],
       "related_specs": [
-        "設計/ユースケース/06_設定・カスタマイズ.md"
+        "設計/ユースケース/06_設定・カスタマイズ.md",
+        "設計/詳細設計/速度改善/05_オーディオ先読みバッファ・出力基盤.md"
       ]
     },
     {
@@ -501,7 +505,8 @@
         "設計/詳細設計/アーキテクチャ/アプリケーション層詳細設計書.md",
         "設計/詳細設計/アーキテクチャ/インフラストラクチャ層詳細設計書.md",
         "設計/詳細設計/速度改善/00_共通パフォーマンス設計方針.md",
-        "設計/詳細設計/速度改善/01_キャッシュ戦略・ディスクIO最適化.md"
+        "設計/詳細設計/速度改善/01_キャッシュ戦略・ディスクIO最適化.md",
+        "設計/詳細設計/速度改善/05_オーディオ先読みバッファ・出力基盤.md"
       ]
     },
     {
