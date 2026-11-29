@@ -89,6 +89,9 @@ python tools/check_spec_sync.py --base origin/<baseRefName>
 # 5. サードパーティライセンス記載同期チェック（製品 *.csproj のパッケージ追加・更新、外部アセット/モデル変更時の THIRD-PARTY-NOTICES.md 更新漏れ・LGPLリスク確認）
 python tools/check_license_sync.py --base origin/<baseRefName> --strict
 # ※ PR 対象ブランチをチェックアウトしていない場合は、PR の変更ファイル一覧を --files で渡して確認可能
+
+# 6. コミットメッセージ規約チェック（小文字 Type・日本語現在形 Subject・Merge/Revert 免除の機械検証）
+python tools/check_commit_messages.py --base origin/<baseRefName>
 ```
 
 > **注意**: テストがバックグラウンド実行になった場合は長時間放置せずログ進行を監視し、ハング時は速やかに中断して原因を報告します。また、未コミット変更がある状態では勝手に `git checkout` を行わないでください。
@@ -104,7 +107,7 @@ python tools/check_license_sync.py --base origin/<baseRefName> --strict
      - **通常（単一 Issue）PR**: Base は `develop`、Head は `<Type>/<Issue番号>-<説明>`。
      - **Epic 子 Issue PR**: Base は当該 Epic の統合ブランチ（`epic/<Epic番号>-<説明>`）、Head は `<Type>/<子Issue番号>-<説明>`（※Epic 子 Issue PR に対して「Base が `develop` でない」という誤指摘をしないこと。逆に、Epic 子 Issue なのに Base が誤って `develop` になっている場合は指摘対象とする）。
      - **Epic 統合 PR**: Base は `develop`、Head は `epic/<Epic番号>-<説明>`。
-   - コミットメッセージが `<Type>: <Emoji> #<Issue番号> <Subject>`（日本語・現在形・20〜30 文字目安）に従っているか。
+   - コミットメッセージが `<Type>: <Emoji> #<Issue番号> <Subject>`（小文字 Type・日本語現在形・20〜30 文字目安）に従っているか（ローカルチェックアウト時は `python tools/check_commit_messages.py --base origin/<baseRefName>` で機械確認する）。
    - **コミット粒度（巨大単一コミットの禁止）**:
      - `.agents/rules/git_operation_rules.md` および GitHub Wiki「PRレビュー・セルフレビューチェックリスト」に従い、**コミット数・各コミットの変更行数・含まれるレイヤーと種別**を必ず確認する。
      - **NG 基準（必ず指摘対象とする）**:
