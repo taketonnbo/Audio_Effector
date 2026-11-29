@@ -8,6 +8,7 @@ using AudioEffector.Application.ApplicationServices;
 using AudioEffector.Application.Common;
 using AudioEffector.Domain.Entities;
 using AudioEffector.Domain.Services;
+using AudioEffector.Presentation.Collections;
 using AudioEffector.Presentation.ViewModels;
 using Xunit;
 
@@ -3969,6 +3970,177 @@ public sealed class DeviceBrowserViewModelTests
 
             return _prepare(sourceFilePath, options, cancellationToken);
         }
+    }
+
+    /// <summary>
+    /// 100 アルバム規模の BulkObservableCollection.ReplaceAll 反映時に UpdateSelectionSummary がアルバム件数に比例して連続発火せず 1 回のみ実行され、
+    /// 選択件数・合計容量・容量不足判定および購読再構築が正確に動作することを検証します。
+    /// </summary>
+    [Fact]
+    public void OnAlbumsCollectionChanged_100アルバムのBulkReplaceAll時_UpdateSelectionSummaryが1回のみ実行され選択件数と合計容量が正確に算出されること()
+    {
+        // Arrange
+        var albums = new BulkObservableCollection<Album>();
+        int getAlbumsCallCount = 0;
+        const long trackSizeBytes = 10L * 1024 * 1024; // 10 MB / 曲
+
+        using var sut = new DeviceBrowserViewModel(
+            albums,
+            () =>
+            {
+                getAlbumsCallCount++;
+                return albums;
+            },
+            () => { },
+            _ => trackSizeBytes);
+
+        // コンストラクタ初期集計分をリセット
+        getAlbumsCallCount = 0;
+
+        var bulkAlbums = new List<Album>(100);
+        for (int a = 0; a < 100; a++)
+        {
+            var tracks = new List<Track>(3);
+            for (int t = 0; t < 3; t++)
+            {
+                tracks.Add(new Track
+                {
+                    Title = $"Track {a}-{t}",
+                    Artist = $"Artist {a:D3}",
+                    Album = $"Album {a:D3}",
+                    FilePath = $@"C:\Music\Album{a:D3}\Track{t:D2}.flac"
+                });
+            }
+
+            var album = new Album($"Album {a:D3}", $"Artist {a:D3}", 2024, tracks)
+            {
+                IsSelected = a < 10 // 先頭 10 アルバム（30 曲）を選択状態にしておく
+            };
+            bulkAlbums.Add(album);
+        }
+
+        // Act
+        albums.ReplaceAll(bulkAlbums);
+
+        // Assert: 100 アルバム一括反映でも UpdateSelectionSummary は 1 回のみ実行されること
+        Assert.Equal(1, getAlbumsCallCount);
+        Assert.Equal(10, sut.SelectedAlbumCount);
+        Assert.Equal(30, sut.SelectedTrackCount);
+        Assert.Equal(30L * trackSizeBytes, sut.SelectedTotalBytes);
+
+        // Act & Assert: Reset 後に再構築された購読経由で、新規アルバムの選択変更が即座に反映されること
+        bulkAlbums[10].IsSelected = true;
+        Assert.Equal(11, sut.SelectedAlbumCount);
+        Assert.Equal(33, sut.SelectedTrackCount);
+    }
+
+    /// <summary>
+    /// UpdateSelectionSummary の 1 パス走査が、アルバム選択・トラック個別選択・IsOnDevice（既転送）の全境界組み合わせにおいて
+    /// CollectTransferTargetTracks と完全に一致する件数および合計容量を算出することを検証します。
+    /// </summary>
+    [Fact]
+    public void UpdateSelectionSummary_1パス走査の境界条件_アルバム選択とトラック選択とIsOnDeviceの組み合わせがCollectTransferTargetTracksと完全一致すること()
+    {
+        // Arrange
+        // アルバム1: アルバム選択かつ未転送（1曲未転送、1曲既転送）→ 1曲対象
+        var a1t1 = new Track { Title = "A1T1", Artist = "A1", Album = "Alb1", FilePath = @"C:\M\a1t1.flac", IsOnDevice = false };
+        var a1t2 = new Track { Title = "A1T2", Artist = "A1", Album = "Alb1", FilePath = @"C:\M\a1t2.flac", IsOnDevice = true };
+        var album1 = new Album("Alb1", "A1", 2024, [a1t1, a1t2]) { IsSelected = true, IsOnDevice = false };
+
+        // アルバム2: アルバム既転送（IsOnDevice=true）、トラック1は未選択、トラック2のみ個別選択かつ未転送 → 1曲対象
+        var a2t1 = new Track { Title = "A2T1", Artist = "A2", Album = "Alb2", FilePath = @"C:\M\a2t1.flac", IsOnDevice = false, IsSelected = false };
+        var a2t2 = new Track { Title = "A2T2", Artist = "A2", Album = "Alb2", FilePath = @"C:\M\a2t2.flac", IsOnDevice = false, IsSelected = true };
+        var album2 = new Album("Alb2", "A2", 2024, [a2t1, a2t2]) { IsOnDevice = true };
+
+        // アルバム3: アルバム未選択だがトラック1が個別選択かつ未転送、トラック2は個別選択だが既転送 → 1曲対象
+        var a3t1 = new Track { Title = "A3T1", Artist = "A3", Album = "Alb3", FilePath = @"C:\M\a3t1.flac", IsOnDevice = false, IsSelected = true };
+        var a3t2 = new Track { Title = "A3T2", Artist = "A3", Album = "Alb3", FilePath = @"C:\M\a3t2.flac", IsOnDevice = true, IsSelected = true };
+        var album3 = new Album("Alb3", "A3", 2024, [a3t1, a3t2]) { IsSelected = false, IsOnDevice = false };
+
+        // アルバム4: アルバム選択かつ未転送だが全トラック既転送 → 0曲対象（選択アルバム数にも含めない）
+        var a4t1 = new Track { Title = "A4T1", Artist = "A4", Album = "Alb4", FilePath = @"C:\M\a4t1.flac", IsOnDevice = true, IsSelected = true };
+        var album4 = new Album("Alb4", "A4", 2024, [a4t1]) { IsSelected = true, IsOnDevice = false };
+
+        var albums = new BulkObservableCollection<Album> { album1, album2, album3, album4 };
+        var sizes = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase)
+        {
+            [a1t1.FilePath] = 1000L,
+            [a1t2.FilePath] = 2000L,
+            [a2t1.FilePath] = 4000L,
+            [a2t2.FilePath] = 8000L,
+            [a3t1.FilePath] = 16000L,
+            [a3t2.FilePath] = 32000L,
+            [a4t1.FilePath] = 64000L,
+        };
+
+        using var sut = new DeviceBrowserViewModel(
+            albums,
+            () => albums,
+            () => { },
+            path => sizes.TryGetValue(path, out long len) ? len : 0L);
+
+        // Act
+        sut.UpdateSelectionSummary();
+        var expectedTargets = DeviceBrowserViewModel.CollectTransferTargetTracks(albums);
+        long expectedBytes = 0L;
+        foreach (var target in expectedTargets)
+        {
+            expectedBytes += sizes[target.FilePath];
+        }
+
+        // Assert
+        Assert.Equal(3, sut.SelectedAlbumCount);
+        Assert.Equal(expectedTargets.Count, sut.SelectedTrackCount);
+        Assert.Equal(3, sut.SelectedTrackCount);
+        Assert.Equal(expectedBytes, sut.SelectedTotalBytes);
+        Assert.Equal(1000L + 8000L + 16000L, sut.SelectedTotalBytes);
+    }
+
+    /// <summary>
+    /// BulkObservableCollection.ReplaceAll（Reset）で入れ替えられた旧アルバムおよび旧トラックのイベント購読が確実に解除され、
+    /// 置換後に旧インスタンスのプロパティを変更しても集計が発火しない（イベントリークしない）ことを検証します。
+    /// </summary>
+    [Fact]
+    public void OnAlbumsCollectionChanged_Resetによる置換後_旧アルバムと旧トラックの購読が解除されイベントリークしないこと()
+    {
+        // Arrange
+        var oldTrack = new Track { Title = "Old Track", Artist = "Old", Album = "Old Album", FilePath = @"C:\M\old.flac" };
+        var oldAlbum = new Album("Old Album", "Old", 2024, [oldTrack]);
+        var newTrack = new Track { Title = "New Track", Artist = "New", Album = "New Album", FilePath = @"C:\M\new.flac" };
+        var newAlbum = new Album("New Album", "New", 2024, [newTrack]);
+
+        var albums = new BulkObservableCollection<Album> { oldAlbum };
+        int getAlbumsCallCount = 0;
+
+        using var sut = new DeviceBrowserViewModel(
+            albums,
+            () =>
+            {
+                getAlbumsCallCount++;
+                return albums;
+            },
+            () => { },
+            _ => 1024L);
+
+        // Act: Reset で旧アルバムから新アルバムへ置換
+        albums.ReplaceAll([newAlbum]);
+        getAlbumsCallCount = 0;
+
+        // 旧アルバム・旧トラックを変更しても購読解除済みのため集計が呼ばれないこと
+        oldAlbum.IsSelected = true;
+        oldTrack.IsSelected = true;
+        int callsAfterOldMutation = getAlbumsCallCount;
+
+        // 新トラックを変更すると購読済みのため集計が呼ばれること
+        newTrack.IsSelected = true;
+        int callsAfterNewMutation = getAlbumsCallCount;
+
+        // Assert
+        Assert.Equal(0, callsAfterOldMutation);
+        Assert.Equal(1, callsAfterNewMutation);
+        Assert.Equal(1, sut.SelectedAlbumCount);
+        Assert.Equal(1, sut.SelectedTrackCount);
+        Assert.Equal(1024L, sut.SelectedTotalBytes);
     }
 
     private sealed class FakeMtpDeviceClient : DeviceBrowserViewModel.IMtpDeviceClient
