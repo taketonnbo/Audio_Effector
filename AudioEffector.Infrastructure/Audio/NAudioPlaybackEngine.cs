@@ -19,6 +19,7 @@ public class NAudioPlaybackEngine : IAudioEngine
     private static readonly Logger Logger = LogManager.GetCurrentClassLogger();
     private readonly object _lock = new();
     private readonly IAudioOutputFactory _outputFactory;
+    private readonly float[] _equalizerBandGains = new float[EqualizerPreset.STANDARD_10_BAND_FREQUENCIES.Length];
     private IWavePlayer? _outputDevice;
     private AudioFileReader? _audioFileReader;
     private BufferedAsyncSampleProvider? _readAheadBuffer;
@@ -29,6 +30,9 @@ public class NAudioPlaybackEngine : IAudioEngine
     private long _totalDurationTicks;
     private int _endOfStreamReachedFlag;
     private float _currentVolume = 0.5f;
+    private bool _equalizerEnabled = true;
+    private float _equalizerPreampDb;
+    private bool _equalizerLimiterEnabled;
     private bool _disposed;
 
     /// <summary>
@@ -125,6 +129,13 @@ public class NAudioPlaybackEngine : IAudioEngine
 
                 // DSP チェーンおよび出力デバイスをローカル変数上で構築・初期化し、成功後のみ所有権を移譲する
                 var preparedEqualizer = new EqualizerDsp(preparedReadAheadBuffer, EqualizerPreset.STANDARD_10_BAND_FREQUENCIES);
+                lock (_lock)
+                {
+                    preparedEqualizer.SetAllGains(_equalizerBandGains);
+                    preparedEqualizer.IsEnabled = _equalizerEnabled;
+                    preparedEqualizer.SetPreampGain(_equalizerPreampDb);
+                    preparedEqualizer.IsLimiterEnabled = _equalizerLimiterEnabled;
+                }
                 var preparedVolumeProvider = new VolumeSampleProvider(preparedEqualizer)
                 {
                     Volume = _currentVolume
@@ -304,6 +315,11 @@ public class NAudioPlaybackEngine : IAudioEngine
         {
             lock (_lock)
             {
+                if (bandIndex >= 0 && bandIndex < _equalizerBandGains.Length && float.IsFinite(gainDb))
+                {
+                    _equalizerBandGains[bandIndex] = gainDb;
+                }
+
                 _equalizer?.SetBandGain(bandIndex, gainDb);
             }
         }, cancellationToken);
@@ -317,13 +333,98 @@ public class NAudioPlaybackEngine : IAudioEngine
     /// <returns>非同期タスク</returns>
     public Task SetEqualizerAllGainsAsync(float[] gainsDb, CancellationToken cancellationToken = default)
     {
+        ArgumentNullException.ThrowIfNull(gainsDb);
+
         return Task.Run(() =>
         {
             lock (_lock)
             {
+                int count = Math.Min(_equalizerBandGains.Length, gainsDb.Length);
+                for (int i = 0; i < count; i++)
+                {
+                    if (float.IsFinite(gainsDb[i]))
+                    {
+                        _equalizerBandGains[i] = gainsDb[i];
+                    }
+                }
+
                 _equalizer?.SetAllGains(gainsDb);
             }
         }, cancellationToken);
+    }
+
+    /// <summary>
+    /// イコライザーの有効／バイパス状態を設定します
+    /// </summary>
+    /// <param name="enabled">有効にする場合は <see langword="true"/>、バイパスする場合は <see langword="false"/></param>
+    /// <param name="cancellationToken">キャンセレーショントークン</param>
+    /// <returns>非同期タスク</returns>
+    public Task SetEqualizerEnabledAsync(bool enabled, CancellationToken cancellationToken = default)
+    {
+        return Task.Run(() =>
+        {
+            lock (_lock)
+            {
+                _equalizerEnabled = enabled;
+                if (_equalizer != null)
+                {
+                    _equalizer.IsEnabled = enabled;
+                }
+            }
+        }, cancellationToken);
+    }
+
+    /// <summary>
+    /// イコライザーのプリアンプゲイン（-12.0dB〜+12.0dB）を設定します
+    /// </summary>
+    /// <param name="preampDb">プリアンプゲイン（dB）</param>
+    /// <param name="cancellationToken">キャンセレーショントークン</param>
+    /// <returns>非同期タスク</returns>
+    public Task SetEqualizerPreampAsync(float preampDb, CancellationToken cancellationToken = default)
+    {
+        return Task.Run(() =>
+        {
+            lock (_lock)
+            {
+                if (float.IsFinite(preampDb))
+                {
+                    _equalizerPreampDb = Math.Clamp(preampDb, EqualizerDsp.MIN_PREAMP_DB, EqualizerDsp.MAX_PREAMP_DB);
+                }
+
+                _equalizer?.SetPreampGain(_equalizerPreampDb);
+            }
+        }, cancellationToken);
+    }
+
+    /// <summary>
+    /// イコライザー出力のソフトリミッター有効／無効を設定します
+    /// </summary>
+    /// <param name="enabled">有効にする場合は <see langword="true"/></param>
+    /// <param name="cancellationToken">キャンセレーショントークン</param>
+    /// <returns>非同期タスク</returns>
+    public Task SetEqualizerLimiterEnabledAsync(bool enabled, CancellationToken cancellationToken = default)
+    {
+        return Task.Run(() =>
+        {
+            lock (_lock)
+            {
+                _equalizerLimiterEnabled = enabled;
+                if (_equalizer != null)
+                {
+                    _equalizer.IsLimiterEnabled = enabled;
+                }
+            }
+        }, cancellationToken);
+    }
+
+    /// <summary>
+    /// イコライザー処理後の最新出力ピークレベル（リニア最大絶対振幅）を取得します
+    /// </summary>
+    /// <returns>ピークレベル（未再生時は 0.0f）</returns>
+    public float GetEqualizerPeakLevel()
+    {
+        var eq = Volatile.Read(ref _equalizer);
+        return eq != null ? eq.ConsumePeakLevel() : 0.0f;
     }
 
     private void OnSampleAggregatorFftCalculated(object? sender, FftCalculatedEventArgs e)
