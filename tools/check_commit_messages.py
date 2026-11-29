@@ -83,8 +83,9 @@ def _is_emoji_or_symbol_token(token: str) -> bool:
 
 def extract_first_message_line(text: str, strip_git_comments: bool = False) -> str:
     """メッセージ本文から検証対象の 1 行目（ヘッダー行）を抽出する。"""
-    for raw_line in text.splitlines():
-        line = raw_line.rstrip("\r\n")
+    cleaned = text.lstrip("\ufeff")
+    for raw_line in cleaned.splitlines():
+        line = raw_line.rstrip("\r\n").lstrip("\ufeff")
         if strip_git_comments and line.lstrip().startswith("#"):
             continue
         if line.strip():
@@ -444,7 +445,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                 error_message=f"指定されたメッセージファイルが見つかりません: {args.file}",
             )
         else:
-            content = msg_path.read_text(encoding="utf-8", errors="replace")
+            content = msg_path.read_text(encoding="utf-8-sig", errors="replace")
             res = validate_commit_message(
                 content,
                 require_issue=args.require_issue,
