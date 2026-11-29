@@ -668,4 +668,58 @@ public sealed class LibraryViewTests
             Assert.Same(album, requestedAlbum);
         });
     }
+
+    /// <summary>
+    /// グリッド表示で大量アルバム（200件）をバインドした際、UI仮想化により生成されるビジュアルコンテナ数が全件より大幅に少なく、バインディングエラーが0件であることを検証します。
+    /// </summary>
+    [Fact]
+    public void GridView_大量アルバム200件バインド時_UI仮想化により可視範囲周辺のみ生成されバインディングエラーが0件であること()
+    {
+        RunInStaThread(() =>
+        {
+            // Arrange
+            using var vm = CreateViewModel();
+            vm.IsGridView = true;
+
+            for (int i = 0; i < 200; i++)
+            {
+                var album = new Album($"Album {i}", $"Artist {i}");
+                album.Tracks.Add(new Track
+                {
+                    Title = $"Track {i}-1",
+                    Artist = $"Artist {i}",
+                    Album = $"Album {i}",
+                    FilePath = string.Empty
+                });
+                vm.Albums.Add(album);
+            }
+
+            using var listener = new BindingErrorTraceListener();
+            EnsureApplicationResources();
+            var host = new Grid
+            {
+                Name = "MainWindowRoot",
+                DataContext = new MainWindowHostStub()
+            };
+            NameScope.SetNameScope(host, new NameScope());
+            host.RegisterName("MainWindowRoot", host);
+
+            var sut = new LibraryView { DataContext = vm };
+            AttachThemeResources(sut.Resources, "DarkTheme.xaml");
+            host.Children.Add(sut);
+
+            // Act
+            host.Measure(new Size(960, 640));
+            host.Arrange(new Rect(0, 0, 960, 640));
+            host.UpdateLayout();
+
+            var gridListBox = FindVisualChildren<ListBox>(sut).Single(lb => lb.Name == "AlbumGridListBox");
+            var realizedCardCount = FindVisualChildren<Grid>(gridListBox).Count(g => g.Name == "AlbumCardGrid");
+
+            // Assert
+            Assert.False(listener.HasErrors, $"グリッドビュー仮想化時にバインディングエラーが検出されました: {string.Join("; ", listener.Errors)}");
+            Assert.True(realizedCardCount > 0, "アルバムカードが1件も生成されていません。");
+            Assert.True(realizedCardCount < 50, $"グリッドビューのUI仮想化が有効になっていません: realizedCardCount={realizedCardCount}");
+        });
+    }
 }
