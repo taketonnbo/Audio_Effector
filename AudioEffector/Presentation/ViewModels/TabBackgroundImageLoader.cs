@@ -189,7 +189,7 @@ internal sealed class TabBackgroundImageLoader
             bitmap.Freeze();
 
             ImageSource result = quantizedBlur > 0
-                ? ApplyBoxBlur(bitmap, quantizedBlur)
+                ? ApplyBoxBlur(DownscaleForBlurIfNeeded(bitmap, effectiveWidth), quantizedBlur)
                 : bitmap;
 
             lock (_cacheLock)
