@@ -34,8 +34,13 @@ public interface IAudioOutputFactory
     /// <param name="waveProvider">出力デバイスへ接続するウェーブプロバイダー</param>
     /// <param name="latencyMs">要求レイテンシ（ミリ秒）</param>
     /// <param name="outputMode">要求する出力モード</param>
+    /// <param name="allowFallback">要求モード失敗時に下位バックエンドへフォールバックを許可する場合は true（DoP 排他専用時は false）</param>
     /// <returns>初期化済みの出力デバイスとバックエンド情報</returns>
-    AudioOutputCreationResult CreateAndInitWaveProviderOutputDevice(IWaveProvider waveProvider, int latencyMs, AudioOutputMode outputMode)
+    AudioOutputCreationResult CreateAndInitWaveProviderOutputDevice(
+        IWaveProvider waveProvider,
+        int latencyMs,
+        AudioOutputMode outputMode,
+        bool allowFallback = true)
     {
         return CreateAndInitOutputDevice(waveProvider.ToSampleProvider(), latencyMs, outputMode);
     }

@@ -118,19 +118,22 @@ public sealed class AudioOutputFactory : IAudioOutputFactory
     public AudioOutputCreationResult CreateAndInitWaveProviderOutputDevice(
         IWaveProvider waveProvider,
         int latencyMs,
-        AudioOutputMode outputMode)
+        AudioOutputMode outputMode,
+        bool allowFallback = true)
     {
         ArgumentNullException.ThrowIfNull(waveProvider);
         return CreateAndInitCore(
             initAction: device => device.Init(waveProvider),
             latencyMs: latencyMs,
-            outputMode: outputMode);
+            outputMode: outputMode,
+            allowFallback: allowFallback);
     }
 
     private AudioOutputCreationResult CreateAndInitCore(
         Action<IWavePlayer> initAction,
         int latencyMs,
-        AudioOutputMode outputMode)
+        AudioOutputMode outputMode,
+        bool allowFallback = true)
     {
         int effectiveLatency = NormalizeLatencyMs(latencyMs);
 
@@ -141,7 +144,7 @@ public sealed class AudioOutputFactory : IAudioOutputFactory
 
         string? fallbackReason = null;
 
-        // WASAPI 排他モードが要求された場合は最優先で試行し、失敗時は共有モードへ安全にフォールバック
+        // WASAPI 排他モードが要求された場合は最優先で試行し、allowFallback 許可時のみ共有モードへ安全にフォールバック
         if (outputMode == AudioOutputMode.WasapiExclusive)
         {
             IWavePlayer? exclusiveDevice = null;
@@ -158,6 +161,11 @@ public sealed class AudioOutputFactory : IAudioOutputFactory
             }
             catch (Exception ex)
             {
+                if (!allowFallback)
+                {
+                    throw;
+                }
+
                 fallbackReason = $"WASAPI 排他モード初期化失敗 ({ex.GetType().Name}: {ex.Message})";
                 Logger.Warn(
                     ex,
