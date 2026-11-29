@@ -658,4 +658,42 @@ public sealed class SettingsDialogTests
             Assert.False(listener.HasErrors, $"バインディングエラーが発生しました: {string.Join("; ", listener.Errors)}");
         });
     }
+
+    /// <summary>
+    /// 一般カテゴリの「ライブラリ表示設定」にアルバム一覧のアートサイズ ComboBox が配置され、
+    /// 選択変更が SettingsViewModel へ反映されバインディングエラー 0 件であることを検証します。
+    /// </summary>
+    [Fact]
+    public void 一般カテゴリ_アルバム一覧アートサイズComboBox配置時_選択変更がViewModelへ反映されバインディングエラーがないこと()
+    {
+        RunInStaThread(() =>
+        {
+            // Arrange
+            using var listener = new BindingErrorTraceListener();
+            var vm = CreateViewModel();
+            vm.SelectedCategory = "一般";
+
+            AlbumArtGridSize? notifiedSize = null;
+            vm.AlbumArtSizeChanged += size => notifiedSize = size;
+
+            var sut = new SettingsDialog(vm);
+            var rootContent = Assert.IsAssignableFrom<FrameworkElement>(sut.Content);
+            rootContent.Measure(new Size(760, 520));
+            rootContent.Arrange(new Rect(0, 0, 760, 520));
+            rootContent.UpdateLayout();
+
+            var comboBox = Assert.IsType<ComboBox>(sut.FindName("AlbumArtSizeComboBox"));
+
+            // Act
+            Assert.Equal("中 (標準 130px)", comboBox.SelectedItem);
+            comboBox.SelectedItem = "特大 (210px)";
+            rootContent.UpdateLayout();
+
+            // Assert
+            Assert.Equal(4, comboBox.Items.Count);
+            Assert.Equal("特大 (210px)", vm.SelectedAlbumArtSize);
+            Assert.Equal(AlbumArtGridSize.ExtraLarge, notifiedSize);
+            Assert.False(listener.HasErrors, $"バインディングエラーが発生しました: {string.Join("; ", listener.Errors)}");
+        });
+    }
 }

@@ -844,6 +844,57 @@ public class SettingsViewModelTests
         Assert.Equal(0, resetEventCount);
     }
 
+    /// <summary>
+    /// アルバム一覧のアートサイズ設定（AvailableAlbumArtSizes / SelectedAlbumArtSize）の初期値、全 4 段階の切替、
+    /// 設定保存（UpdateSettings）および AlbumArtSizeChanged イベント発火、未定義値の Medium フォールバックを検証します。
+    /// </summary>
+    [Fact]
+    public void SelectedAlbumArtSize_初期読み込みおよびサイズ変更時_設定保存とAlbumArtSizeChangedイベントが発火すること()
+    {
+        // Arrange
+        var storedSettings = new AppSettings();
+        var settingsServiceMock = new Mock<ISettingsService>();
+        settingsServiceMock.Setup(s => s.LoadSettings()).Returns(() => storedSettings);
+        settingsServiceMock
+            .Setup(s => s.UpdateSettings(It.IsAny<Action<AppSettings>>()))
+            .Callback<Action<AppSettings>>(update => update(storedSettings));
+
+        var sut = new SettingsViewModel(settingsServiceMock.Object, _audioServiceMock.Object);
+        var notifiedSizes = new List<AlbumArtGridSize>();
+        sut.AlbumArtSizeChanged += size => notifiedSizes.Add(size);
+
+        // Assert: 初期状態
+        Assert.Equal(new[] { "小 (100px)", "中 (標準 130px)", "大 (170px)", "特大 (210px)" }, sut.AvailableAlbumArtSizes);
+        Assert.Equal("中 (標準 130px)", sut.SelectedAlbumArtSize);
+
+        // Act: 全サイズへ順に切替 + 同値再代入
+        sut.SelectedAlbumArtSize = "小 (100px)";
+        sut.SelectedAlbumArtSize = "小 (100px)";
+        sut.SelectedAlbumArtSize = "大 (170px)";
+        sut.SelectedAlbumArtSize = "特大 (210px)";
+        sut.SelectedAlbumArtSize = "中 (標準 130px)";
+
+        // Assert: 変更分のみ保存・通知されること
+        Assert.Equal(
+            new[]
+            {
+                AlbumArtGridSize.Small,
+                AlbumArtGridSize.Large,
+                AlbumArtGridSize.ExtraLarge,
+                AlbumArtGridSize.Medium
+            },
+            notifiedSizes);
+        Assert.Equal(AlbumArtGridSize.Medium, storedSettings.AlbumArtSize);
+        settingsServiceMock.Verify(s => s.UpdateSettings(It.IsAny<Action<AppSettings>>()), Times.Exactly(4));
+
+        // Arrange & Act: 未定義の enum 値が設定されていた場合でも既定の中サイズへフォールバックすること
+        storedSettings.AlbumArtSize = (AlbumArtGridSize)999;
+        var fallbackSut = new SettingsViewModel(settingsServiceMock.Object, _audioServiceMock.Object);
+
+        // Assert
+        Assert.Equal("中 (標準 130px)", fallbackSut.SelectedAlbumArtSize);
+    }
+
     private sealed class InMemoryListeningStatsRepository : IListeningStatsRepository
     {
         private ListeningStatsData _data = new();

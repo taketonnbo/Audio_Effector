@@ -223,4 +223,34 @@ public sealed class AppSettingsTests
         Assert.False(legacyRestored.TransferTextAlignedLrcFiles);
         Assert.False(legacyRestored.TransferTranscribedLrcFiles);
     }
+
+    /// <summary>
+    /// AlbumArtSize の既定値（Medium）、全 4 サイズの JSON ラウンドトリップ、および旧形式 JSON（キー欠落）からの後方互換デシリアライズを検証します。
+    /// </summary>
+    [Theory]
+    [InlineData(AlbumArtGridSize.Small)]
+    [InlineData(AlbumArtGridSize.Medium)]
+    [InlineData(AlbumArtGridSize.Large)]
+    [InlineData(AlbumArtGridSize.ExtraLarge)]
+    public void AlbumArtSize_JSONシリアライズおよび旧形式デシリアライズ_既定値Mediumと全サイズ復元が正しく動作すること(AlbumArtGridSize expectedSize)
+    {
+        // Arrange
+        var defaultSettings = new AppSettings();
+        var sut = new AppSettings
+        {
+            AlbumArtSize = expectedSize
+        };
+
+        // Act
+        string json = JsonSerializer.Serialize(sut);
+        var restored = JsonSerializer.Deserialize<AppSettings>(json);
+        var legacyRestored = JsonSerializer.Deserialize<AppSettings>("{\"Theme\":0,\"Volume\":0.8}");
+
+        // Assert
+        Assert.Equal(AlbumArtGridSize.Medium, defaultSettings.AlbumArtSize);
+        Assert.NotNull(restored);
+        Assert.Equal(expectedSize, restored!.AlbumArtSize);
+        Assert.NotNull(legacyRestored);
+        Assert.Equal(AlbumArtGridSize.Medium, legacyRestored!.AlbumArtSize);
+    }
 }
