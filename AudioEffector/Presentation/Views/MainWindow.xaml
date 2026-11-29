@@ -582,122 +582,68 @@
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="*"/>
             </Grid.RowDefinitions>
-            <ContentControl Grid.Row="2" Content="{Binding}">
-                <ContentControl.Style>
-                    <Style TargetType="ContentControl">
-                        <Style.Triggers>
-                            <DataTrigger Binding="{Binding CurrentViewType}" Value="{x:Static vm:ViewType.AllSongs}">
-                                <Setter Property="ContentTemplate">
-                                    <Setter.Value>
-                                        <DataTemplate>
-                                            <views:AllSongsView DataContext="{Binding AllSongs}" />
-                                        </DataTemplate>
-                                    </Setter.Value>
-                                </Setter>
-                            </DataTrigger>
-                            <DataTrigger Binding="{Binding CurrentViewType}" Value="{x:Static vm:ViewType.Albums}">
-                                <Setter Property="ContentTemplate">
-                                    <Setter.Value>
-                                        <DataTemplate>
-                                            <views:LibraryView DataContext="{Binding Library}" />
-                                        </DataTemplate>
-                                    </Setter.Value>
-                                </Setter>
-                            </DataTrigger>
-                            <DataTrigger Binding="{Binding CurrentViewType}" Value="{x:Static vm:ViewType.AlbumDetail}">
-                                <Setter Property="ContentTemplate">
-                                    <Setter.Value>
-                                        <DataTemplate>
-                                            <views:AlbumDetailView DataContext="{Binding AlbumDetail}" />
-                                        </DataTemplate>
-                                    </Setter.Value>
-                                </Setter>
-                            </DataTrigger>
-                            <DataTrigger Binding="{Binding CurrentViewType}" Value="{x:Static vm:ViewType.Artists}">
-                                <Setter Property="ContentTemplate">
-                                    <Setter.Value>
-                                        <DataTemplate>
-                                            <views:ArtistsView DataContext="{Binding Artists}" />
-                                        </DataTemplate>
-                                    </Setter.Value>
-                                </Setter>
-                            </DataTrigger>
-                            <DataTrigger Binding="{Binding CurrentViewType}" Value="{x:Static vm:ViewType.Folders}">
-                                <Setter Property="ContentTemplate">
-                                    <Setter.Value>
-                                        <DataTemplate>
-                                            <views:FolderView DataContext="{Binding Folder}" />
-                                        </DataTemplate>
-                                    </Setter.Value>
-                                </Setter>
-                            </DataTrigger>
-                            <DataTrigger Binding="{Binding CurrentViewType}" Value="{x:Static vm:ViewType.Favorites}">
-                                <Setter Property="ContentTemplate">
-                                    <Setter.Value>
-                                        <DataTemplate>
-                                            <views:PlaylistTracksView DataContext="{Binding Playlist}" />
-                                        </DataTemplate>
-                                    </Setter.Value>
-                                </Setter>
-                            </DataTrigger>
-                            <DataTrigger Binding="{Binding CurrentViewType}" Value="{x:Static vm:ViewType.Playlists}">
-                                <Setter Property="ContentTemplate">
-                                    <Setter.Value>
-                                        <DataTemplate>
-                                            <views:PlaylistSelectorView DataContext="{Binding Playlist}" />
-                                        </DataTemplate>
-                                    </Setter.Value>
-                                </Setter>
-                            </DataTrigger>
-                            <DataTrigger Binding="{Binding CurrentViewType}" Value="{x:Static vm:ViewType.PlaylistTracks}">
-                                <Setter Property="ContentTemplate">
-                                    <Setter.Value>
-                                        <DataTemplate>
-                                            <views:PlaylistTracksView DataContext="{Binding Playlist}" />
-                                        </DataTemplate>
-                                    </Setter.Value>
-                                </Setter>
-                            </DataTrigger>
-                            <DataTrigger Binding="{Binding CurrentViewType}" Value="{x:Static vm:ViewType.Recent}">
-                                <Setter Property="ContentTemplate">
-                                    <Setter.Value>
-                                        <DataTemplate>
-                                            <views:RecentView DataContext="{Binding Recent}" />
-                                        </DataTemplate>
-                                    </Setter.Value>
-                                </Setter>
-                            </DataTrigger>
-                            <DataTrigger Binding="{Binding CurrentViewType}" Value="{x:Static vm:ViewType.ListeningStats}">
-                                <Setter Property="ContentTemplate">
-                                    <Setter.Value>
-                                        <DataTemplate>
-                                            <views:LibraryStatsView DataContext="{Binding LibraryStats}" />
-                                        </DataTemplate>
-                                    </Setter.Value>
-                                </Setter>
-                            </DataTrigger>
-                            <DataTrigger Binding="{Binding CurrentViewType}" Value="{x:Static vm:ViewType.Equalizer}">
-                                <Setter Property="ContentTemplate">
-                                    <Setter.Value>
-                                        <DataTemplate>
-                                            <views:EqualizerView DataContext="{Binding Equalizer}" />
-                                        </DataTemplate>
-                                    </Setter.Value>
-                                </Setter>
-                            </DataTrigger>
-                            <DataTrigger Binding="{Binding CurrentViewType}" Value="{x:Static vm:ViewType.DeviceSync}">
-                                <Setter Property="ContentTemplate">
-                                    <Setter.Value>
-                                        <DataTemplate>
-                                            <views:DeviceSyncView DataContext="{Binding DeviceBrowser}" />
-                                        </DataTemplate>
-                                    </Setter.Value>
-                                </Setter>
-                            </DataTrigger>
-                        </Style.Triggers>
-                    </Style>
-                </ContentControl.Style>
-            </ContentControl>
+            <controls:CachedViewHost x:Name="LeftViewHost" Grid.Row="2" CurrentViewType="{Binding CurrentViewType}">
+                <controls:CachedViewEntry ViewType="{x:Static vm:ViewType.AllSongs}">
+                    <DataTemplate>
+                        <views:AllSongsView DataContext="{Binding AllSongs}" />
+                    </DataTemplate>
+                </controls:CachedViewEntry>
+                <controls:CachedViewEntry ViewType="{x:Static vm:ViewType.Albums}">
+                    <DataTemplate>
+                        <views:LibraryView DataContext="{Binding Library}" />
+                    </DataTemplate>
+                </controls:CachedViewEntry>
+                <controls:CachedViewEntry ViewType="{x:Static vm:ViewType.AlbumDetail}">
+                    <DataTemplate>
+                        <views:AlbumDetailView DataContext="{Binding AlbumDetail}" />
+                    </DataTemplate>
+                </controls:CachedViewEntry>
+                <controls:CachedViewEntry ViewType="{x:Static vm:ViewType.Artists}">
+                    <DataTemplate>
+                        <views:ArtistsView DataContext="{Binding Artists}" />
+                    </DataTemplate>
+                </controls:CachedViewEntry>
+                <controls:CachedViewEntry ViewType="{x:Static vm:ViewType.Folders}">
+                    <DataTemplate>
+                        <views:FolderView DataContext="{Binding Folder}" />
+                    </DataTemplate>
+                </controls:CachedViewEntry>
+                <controls:CachedViewEntry ViewType="{x:Static vm:ViewType.Favorites}" CacheKey="PlaylistTracks">
+                    <DataTemplate>
+                        <views:PlaylistTracksView DataContext="{Binding Playlist}" />
+                    </DataTemplate>
+                </controls:CachedViewEntry>
+                <controls:CachedViewEntry ViewType="{x:Static vm:ViewType.Playlists}">
+                    <DataTemplate>
+                        <views:PlaylistSelectorView DataContext="{Binding Playlist}" />
+                    </DataTemplate>
+                </controls:CachedViewEntry>
+                <controls:CachedViewEntry ViewType="{x:Static vm:ViewType.PlaylistTracks}" CacheKey="PlaylistTracks">
+                    <DataTemplate>
+                        <views:PlaylistTracksView DataContext="{Binding Playlist}" />
+                    </DataTemplate>
+                </controls:CachedViewEntry>
+                <controls:CachedViewEntry ViewType="{x:Static vm:ViewType.Recent}">
+                    <DataTemplate>
+                        <views:RecentView DataContext="{Binding Recent}" />
+                    </DataTemplate>
+                </controls:CachedViewEntry>
+                <controls:CachedViewEntry ViewType="{x:Static vm:ViewType.ListeningStats}">
+                    <DataTemplate>
+                        <views:LibraryStatsView DataContext="{Binding LibraryStats}" />
+                    </DataTemplate>
+                </controls:CachedViewEntry>
+                <controls:CachedViewEntry ViewType="{x:Static vm:ViewType.Equalizer}">
+                    <DataTemplate>
+                        <views:EqualizerView DataContext="{Binding Equalizer}" />
+                    </DataTemplate>
+                </controls:CachedViewEntry>
+                <controls:CachedViewEntry ViewType="{x:Static vm:ViewType.DeviceSync}">
+                    <DataTemplate>
+                        <views:DeviceSyncView DataContext="{Binding DeviceBrowser}" />
+                    </DataTemplate>
+                </controls:CachedViewEntry>
+            </controls:CachedViewHost>
             
             <Grid Grid.Row="0" Grid.RowSpan="3" Background="#80000000" Visibility="{Binding IsMainLoadingOverlayVisible, Converter={StaticResource BoolToVis}}">
                 <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
