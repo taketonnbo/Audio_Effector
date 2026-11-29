@@ -1318,7 +1318,7 @@ namespace AudioEffector.Presentation.ViewModels
                 ?? new Infrastructure.Lyrics.LrcParser();
             DeviceBrowser = new DeviceBrowserViewModel(
                 Albums,
-                () => Albums.ToList().AsReadOnly(),
+                () => Albums,
                 () => { },
                 settingsService: _settingsService,
                 audioTranscodeService: transcodeService,
@@ -2898,7 +2898,14 @@ namespace AudioEffector.Presentation.ViewModels
 
         private void OnPlaybackStateChanged(bool isPlaying)
         {
-            System.Windows.Application.Current.Dispatcher.InvokeAsync(() =>
+            var dispatcher = System.Windows.Application.Current?.Dispatcher;
+            if (dispatcher == null || dispatcher.HasShutdownStarted || dispatcher.HasShutdownFinished)
+            {
+                IsPlaying = isPlaying;
+                return;
+            }
+
+            dispatcher.InvokeAsync(() =>
             {
                 IsPlaying = isPlaying;
                 if (isPlaying)
