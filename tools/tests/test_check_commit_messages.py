@@ -254,6 +254,23 @@ class CheckCommitMessagesCliTests(unittest.TestCase):
         self.assertTrue(data["passed"])
         self.assertEqual(data["results"][0]["header"], "fix: 🐛 #483 コミット判定の境界条件を修正する")
 
+    def test_fileモードおよび単体検証でUTF8_BOM付きメッセージを正常に検証できること(self) -> None:
+        # Arrange: PowerShell 5.1 等が生成する UTF-8 BOM 付きファイルと BOM 先頭文字列
+        bom_file = self.base_dir / "COMMIT_EDITMSG_BOM"
+        bom_file.write_bytes("\ufefffeat: ✨ #483 UTF-8 BOM付きメッセージを検証する\r\n".encode("utf-8"))
+
+        # Act
+        cli_res = _run_cli(["--file", str(bom_file), "--json"])
+        unit_res = sut.validate_commit_message("\ufefffeat: ✨ #483 UTF-8 BOM付きメッセージを検証する")
+
+        # Assert
+        self.assertEqual(cli_res.returncode, 0, msg=cli_res.stdout + cli_res.stderr)
+        cli_data = json.loads(cli_res.stdout)
+        self.assertTrue(cli_data["passed"])
+        self.assertEqual(cli_data["results"][0]["header"], "feat: ✨ #483 UTF-8 BOM付きメッセージを検証する")
+        self.assertEqual(unit_res["status"], "PASS")
+        self.assertEqual(unit_res["header"], "feat: ✨ #483 UTF-8 BOM付きメッセージを検証する")
+
     def test_baseモードで対象コミット0件と正常コミットと違反コミットを正しく判定すること(self) -> None:
         # Arrange
         repo = self.base_dir / "repo"

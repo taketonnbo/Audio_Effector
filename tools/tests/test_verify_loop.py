@@ -931,7 +931,7 @@ $res | ConvertTo-Json -Depth 4
 $rZero = Invoke-CommitMessageGate -RepoRootPath '{escaped_repo}' -BaseCommit '{base_sha}' -Full
 $rZero | ConvertTo-Json -Depth 6
 """
-        res_zero = _run_ps_command(ps_zero, cwd=REPO_ROOT)
+        res_zero = _run_ps_command(ps_zero, cwd=REPO_ROOT, timeout=60)
         self.assertEqual(res_zero.returncode, 0, msg=res_zero.stdout + "\n" + res_zero.stderr)
         data_zero = json.loads(res_zero.stdout)
         self.assertTrue(data_zero["Passed"])
@@ -946,7 +946,7 @@ $rZero | ConvertTo-Json -Depth 6
 $rOk = Invoke-CommitMessageGate -RepoRootPath '{escaped_repo}' -BaseCommit '{base_sha}' -Full
 $rOk | ConvertTo-Json -Depth 6
 """
-        res_ok = _run_ps_command(ps_ok, cwd=REPO_ROOT)
+        res_ok = _run_ps_command(ps_ok, cwd=REPO_ROOT, timeout=60)
         self.assertEqual(res_ok.returncode, 0, msg=res_ok.stdout + "\n" + res_ok.stderr)
         data_ok = json.loads(res_ok.stdout)
         self.assertTrue(data_ok["Passed"])
@@ -965,7 +965,7 @@ $rFullOverride = Invoke-CommitMessageGate -RepoRootPath '{escaped_repo}' -BaseCo
     full_override = $rFullOverride
 }} | ConvertTo-Json -Depth 6
 """
-        res_ng = _run_ps_command(ps_ng, cwd=REPO_ROOT)
+        res_ng = _run_ps_command(ps_ng, cwd=REPO_ROOT, timeout=60)
         self.assertEqual(res_ng.returncode, 0, msg=res_ng.stdout + "\n" + res_ng.stderr)
         data_ng = json.loads(res_ng.stdout)
         self.assertTrue(data_ng["skip_only"]["Passed"])
