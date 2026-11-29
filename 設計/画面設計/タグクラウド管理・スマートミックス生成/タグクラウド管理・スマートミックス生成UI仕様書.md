@@ -75,7 +75,7 @@
 
 | トークン名 | カラー見本 (Preview) | カラーコード | 用途 |
 | :--- | :---: | :--- | :--- |
-| `PanelBackgroundBrush` | <span style="background-color:#1B2028;color:#F0F4F8;padding:2px 8px;border-radius:3px;">■ #1B2028</span> | `#1B2028` | パネル背景・入力欄背景・非選択チップ背景 |
+| `PanelBackgroundBrush` | <span style="background-color:#1B2028;color:#F0F4F8;padding:2px 8px;border-radius:3px;">■ #1B2028</span> | `#1B2028` | 親ペイン既定背景・入力欄背景・非選択チップ背景（ルート `Border` は `Transparent` で親共通背景レイヤーを透過し、背景未設定時に本トークンを表示、#580） |
 | `ControlBackgroundBrush` | <span style="background-color:#232934;color:#F0F4F8;padding:2px 8px;border-radius:3px;">■ #232934</span> | `#232934` | 上部カード・下部カード・セカンダリボタン背景 |
 | `ControlBackgroundHighlightBrush` | <span style="background-color:#2F3746;color:#F0F4F8;padding:2px 8px;border-radius:3px;">■ #2F3746</span> | `#2F3746` | 候補行ホバー背景・非活性プライマリボタン背景・選択曲バッジ背景 |
 | `BorderBrush` | <span style="background-color:#343E4E;color:#F0F4F8;padding:2px 8px;border-radius:3px;">■ #343E4E</span> | `#343E4E` | カード枠線・入力欄枠線・非選択チップ枠線 |

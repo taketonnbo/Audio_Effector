@@ -63,7 +63,7 @@
 
 | トークン名 | カラー見本 (Preview) | カラーコード | 用途 |
 | :--- | :---: | :--- | :--- |
-| `PanelBackgroundBrush` | <span style="background-color:#1B2028;color:#F0F4F8;padding:2px 8px;border-radius:3px;">■ #1B2028</span> | `#1B2028` | パネル背景・3 タブバー背景・プログレスバー下地 |
+| `PanelBackgroundBrush` | <span style="background-color:#1B2028;color:#F0F4F8;padding:2px 8px;border-radius:3px;">■ #1B2028</span> | `#1B2028` | 親ペイン既定背景・プログレスバー下地（ルート `Border`・3 タブバーは `Transparent` で親共通背景レイヤーを透過し、背景未設定時に本トークンを表示、#580） |
 | `ControlBackgroundBrush` | <span style="background-color:#232934;color:#F0F4F8;padding:2px 8px;border-radius:3px;">■ #232934</span> | `#232934` | ヘッダーカード・KPI カード・TOP 5 カード背景 |
 | `ControlBackgroundHighlightBrush` | <span style="background-color:#2F3746;color:#F0F4F8;padding:2px 8px;border-radius:3px;">■ #2F3746</span> | `#2F3746` | タブ・TOP 5 行ホバー背景・選択曲バッジ背景 |
 | `BorderBrush` | <span style="background-color:#343E4E;color:#F0F4F8;padding:2px 8px;border-radius:3px;">■ #343E4E</span> | `#343E4E` | カード枠線・タブバー境界線 |
@@ -102,4 +102,4 @@
 - [詳細設計書: リスニング統計ダッシュボード](../../詳細設計/リスニング統計ダッシュボード.md)
 - [右側アルバム情報表示サイズ切り替え機能UI仕様書](../右側アルバム情報表示サイズ切り替え機能/右側アルバム情報表示サイズ切り替え機能UI仕様書.md)
 - [最近再生した曲UI仕様書](../最近再生した曲/最近再生した曲UI仕様書.md)
-- 関連 Issue: [#121](https://github.com/taketonnbo/Audio_Effector/issues/121), [#123](https://github.com/taketonnbo/Audio_Effector/issues/123), [#470](https://github.com/taketonnbo/Audio_Effector/issues/470), [#510](https://github.com/taketonnbo/Audio_Effector/issues/510)
+- 関連 Issue: [#121](https://github.com/taketonnbo/Audio_Effector/issues/121), [#123](https://github.com/taketonnbo/Audio_Effector/issues/123), [#470](https://github.com/taketonnbo/Audio_Effector/issues/470), [#510](https://github.com/taketonnbo/Audio_Effector/issues/510), [#580](https://github.com/taketonnbo/Audio_Effector/issues/580)
