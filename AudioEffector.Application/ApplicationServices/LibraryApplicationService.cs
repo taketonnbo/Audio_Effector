@@ -18,12 +18,9 @@ namespace AudioEffector.Application.ApplicationServices;
 public class LibraryApplicationService
 {
     /// <summary>
-    /// ライブラリスキャン対象としてサポートする音声ファイル拡張子一覧（大文字・小文字を区別しない）
+    /// ライブラリスキャン対象としてサポートする音声ファイル拡張子一覧（ドメイン層 AudioPath.SupportedExtensions へ一元化）
     /// </summary>
-    public static IReadOnlySet<string> SupportedAudioExtensions { get; } = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
-    {
-        ".mp3", ".wav", ".aiff", ".wma", ".m4a", ".mp4", ".flac", ".aac", ".ogg", ".opus", ".alac", ".dsf", ".dff"
-    };
+    public static IReadOnlySet<string> SupportedAudioExtensions => AudioPath.SupportedExtensions;
 
     private readonly ITrackRepository _trackRepository;
     private readonly IFavoriteRepository _favoriteRepository;

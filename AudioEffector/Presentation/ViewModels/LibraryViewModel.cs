@@ -27,7 +27,6 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
     /// </summary>
     public const long ScanProgressThrottleMs = 40;
 
-    private static readonly string[] LosslessAudioExtensions = [".flac", ".wav", ".aiff", ".alac", ".dsf", ".dff"];
     private static readonly int MaxMetadataParseParallelism = Math.Clamp(Environment.ProcessorCount / 2, 2, 4);
 
     private readonly LibraryApplicationService _libraryService;
@@ -1080,11 +1079,10 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
             track.Bitrate = tfile.Properties.AudioBitrate;
             track.SampleRate = tfile.Properties.AudioSampleRate;
             track.BitsPerSample = tfile.Properties.BitsPerSample;
-            string ext = Path.GetExtension(file).ToLower(System.Globalization.CultureInfo.InvariantCulture);
-            track.Format = ext.TrimStart('.').ToUpper(System.Globalization.CultureInfo.InvariantCulture);
-
-            track.IsLossless = LosslessAudioExtensions.Contains(ext);
-            track.IsHiRes = track.SampleRate > 48000 || track.BitsPerSample > 16;
+            var codecDescriptions = TagLibMetadataExtractor.ExtractAudioCodecDescriptions(tfile.Properties);
+            track.Format = AudioQualityClassifier.ResolveFormatName(file, codecDescriptions);
+            track.IsLossless = AudioQualityClassifier.IsLossless(file, codecDescriptions, track.Format);
+            track.IsHiRes = AudioQualityClassifier.IsHiRes(track.SampleRate, track.BitsPerSample, track.Format);
         }
         catch
         {
