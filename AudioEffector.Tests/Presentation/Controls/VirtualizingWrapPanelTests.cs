@@ -356,4 +356,47 @@ public sealed class VirtualizingWrapPanelTests
             Assert.Contains("Album 1", realizedValues);
         });
     }
+
+    /// <summary>
+    /// 実行時に ItemWidth と ItemHeight を動的に変更した際、全体高さ・スクロールオフセットのクランプ・子コンテナ配置サイズが即座に再計算されることを検証します。
+    /// </summary>
+    [Fact]
+    public void ItemWidthとItemHeight動的変更時_スクロール範囲と配置サイズが即座に再計算されること()
+    {
+        RunInStaThread(() =>
+        {
+            // Arrange
+            var items = new ObservableCollection<string>(Enumerable.Range(0, 60).Select(i => $"Album {i}"));
+            var listBox = CreateVirtualizedListBox(items, itemWidth: 250.0, itemHeight: 260.0, cacheRows: 1);
+
+            listBox.Measure(new Size(850, 540));
+            listBox.Arrange(new Rect(0, 0, 850, 540));
+            listBox.UpdateLayout();
+
+            var sut = FindVisualChild<VirtualizingWrapPanel>(listBox)!;
+            double extentHeightLarge = sut.ExtentHeight;
+
+            // 最下部付近へスクロールしておく
+            sut.SetVerticalOffset(extentHeightLarge);
+            listBox.Measure(new Size(850, 540));
+            listBox.Arrange(new Rect(0, 0, 850, 540));
+            listBox.UpdateLayout();
+            double offsetLarge = sut.VerticalOffset;
+
+            // Act: セル寸法を Small 相当（140×150）へ縮小
+            sut.ItemWidth = 140.0;
+            sut.ItemHeight = 150.0;
+            listBox.Measure(new Size(850, 540));
+            listBox.Arrange(new Rect(0, 0, 850, 540));
+            listBox.UpdateLayout();
+
+            var firstChild = Assert.IsType<ListBoxItem>(sut.Children[0]);
+
+            // Assert
+            Assert.True(sut.ExtentHeight < extentHeightLarge, $"縮小後に ExtentHeight が減少していません: before={extentHeightLarge}, after={sut.ExtentHeight}");
+            Assert.True(sut.VerticalOffset < offsetLarge, $"縮小後に VerticalOffset が新しい最大値へクランプされていません: before={offsetLarge}, after={sut.VerticalOffset}");
+            Assert.Equal(140.0, firstChild.RenderSize.Width, precision: 2);
+            Assert.Equal(150.0, firstChild.RenderSize.Height, precision: 2);
+        });
+    }
 }
