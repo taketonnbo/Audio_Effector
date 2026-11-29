@@ -1769,13 +1769,16 @@
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
                                 <Grid Height="88" VerticalAlignment="Bottom">
-                                    <!-- Capsule / Pill Slender Bar (Fixed 6px Width) -->
+                                    <!-- Capsule / Pill Slender Bar (Fixed 6px Width, GPU ScaleTransform) -->
                                     <Border VerticalAlignment="Bottom" HorizontalAlignment="Center" Width="6"
-                                            Height="{Binding Value}" MaxHeight="80" MinHeight="3" CornerRadius="3"
+                                            Height="80" CornerRadius="3" RenderTransformOrigin="0.5,1"
                                             Background="{Binding DataContext.SpectrumBarBrush, RelativeSource={RelativeSource AncestorType=Window}}"
                                             BorderBrush="{Binding DataContext.SpectrumBorderBrush, RelativeSource={RelativeSource AncestorType=Window}}"
                                             BorderThickness="1"
-                                            Opacity="{Binding Value, Converter={StaticResource ZeroToTransparent}}">
+                                            Opacity="{Binding ScaleY, Converter={StaticResource ZeroToTransparent}}">
+                                        <Border.RenderTransform>
+                                            <ScaleTransform ScaleY="{Binding ScaleY}"/>
+                                        </Border.RenderTransform>
                                     </Border>
                                 </Grid>
                             </DataTemplate>
