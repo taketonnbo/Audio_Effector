@@ -172,4 +172,57 @@ public sealed class BulkObservableCollectionTests
         // Assert
         Assert.Equal(0, collectionChangedCount);
     }
+
+    /// <summary>
+    /// ReplaceAll で遅延シーケンスの列挙途中に例外が発生した場合でも、すでに適用されたクリア・追加変更に対する Reset 通知が発火することを検証します。
+    /// </summary>
+    [Fact]
+    public void ReplaceAll_列挙途中に例外が発生した場合_変更済み要素に対するReset通知が発火すること()
+    {
+        // Arrange
+        var sut = new BulkObservableCollection<int> { 1, 2 };
+        var actions = new List<NotifyCollectionChangedAction>();
+        sut.CollectionChanged += (_, e) => actions.Add(e.Action);
+
+        static IEnumerable<int> ThrowingSequence()
+        {
+            yield return 10;
+            throw new InvalidOperationException("列挙途中エラー");
+        }
+
+        // Act
+        Assert.Throws<InvalidOperationException>(() => sut.ReplaceAll(ThrowingSequence()));
+
+        // Assert
+        Assert.Equal([10], sut);
+        Assert.Single(actions);
+        Assert.Equal(NotifyCollectionChangedAction.Reset, actions[0]);
+    }
+
+    /// <summary>
+    /// AddRange で遅延シーケンスの列挙途中に例外が発生した場合でも、途中まで追加された要素に対する Reset 通知が発火することを検証します。
+    /// </summary>
+    [Fact]
+    public void AddRange_列挙途中に例外が発生した場合_追加済み要素に対するReset通知が発火すること()
+    {
+        // Arrange
+        var sut = new BulkObservableCollection<int> { 1 };
+        var actions = new List<NotifyCollectionChangedAction>();
+        sut.CollectionChanged += (_, e) => actions.Add(e.Action);
+
+        static IEnumerable<int> ThrowingSequence()
+        {
+            yield return 2;
+            yield return 3;
+            throw new InvalidOperationException("列挙途中エラー");
+        }
+
+        // Act
+        Assert.Throws<InvalidOperationException>(() => sut.AddRange(ThrowingSequence()));
+
+        // Assert
+        Assert.Equal([1, 2, 3], sut);
+        Assert.Single(actions);
+        Assert.Equal(NotifyCollectionChangedAction.Reset, actions[0]);
+    }
 }
