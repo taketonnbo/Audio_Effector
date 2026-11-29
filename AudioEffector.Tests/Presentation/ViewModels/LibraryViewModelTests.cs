@@ -2055,4 +2055,79 @@ public sealed class LibraryViewModelTests : IDisposable
         Assert.Equal(1.0, afterForced, precision: 3);
         Assert.Equal(1.0, afterCanceled, precision: 3);
     }
+
+    /// <summary>
+    /// InitializeFavoritesAsync の共有ロード中に先行呼び出し元のトークンがキャンセルされても、
+    /// 直後に別トークンで合流した後続呼び出し元は巻き添え中断されずお気に入り読み込みが完了することを検証します。
+    /// </summary>
+    [Fact]
+    public async Task InitializeFavoritesAsync_先行呼び出し元キャンセル直後に後続呼び出し時_巻き添え中断されず正常読込されること()
+    {
+        // Arrange
+        var track = new Track
+        {
+            FilePath = @"C:\Music\shared_fav.flac",
+            Title = "Shared Favorite",
+            Artist = "Artist A",
+            Album = "Album A",
+            Duration = TimeSpan.FromMinutes(3),
+        };
+        var favEntry = FavoriteTrackEntry.FromTrack(track);
+        var loadStarted = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var loadGate = new TaskCompletionSource<IReadOnlyList<FavoriteTrackEntry>>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        var favRepoMock = new Mock<IFavoriteRepository>();
+        favRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+            .Returns(() =>
+            {
+                loadStarted.TrySetResult(true);
+                return loadGate.Task;
+            });
+
+        using var sut = CreateViewModel(favRepoMock.Object);
+        using var ctsA = new CancellationTokenSource();
+        using var ctsB = new CancellationTokenSource();
+
+        // Act
+        Task taskA = sut.InitializeFavoritesAsync(ctsA.Token);
+        await loadStarted.Task;
+
+        ctsA.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => taskA);
+
+        Task taskB = sut.InitializeFavoritesAsync(ctsB.Token);
+        loadGate.TrySetResult([favEntry]);
+        await taskB;
+
+        // Assert
+        Assert.True(sut.IsFavoritesLoaded);
+        Assert.True(sut.IsTrackFavorite(track));
+        favRepoMock.Verify(r => r.GetAllAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    /// <summary>
+    /// ReportScanProgress がキャンセル済みトークンで呼ばれた場合に早期リターンし、
+    /// スロットリング状態および最新進捗値が汚染されず後続の有効スキャン通知が即座に反映されることを検証します。
+    /// </summary>
+    [Fact]
+    public void ReportScanProgress_キャンセル済みトークンで呼び出し時_スロットリング状態と進捗値が汚染されないこと()
+    {
+        // Arrange
+        using var sut = CreateViewModel();
+        sut.ScanProgressThrottleIntervalMs = 5000;
+        using var canceledCts = new CancellationTokenSource();
+        canceledCts.Cancel();
+        using var activeCts = new CancellationTokenSource();
+
+        // Act
+        sut.ReportScanProgress(0.95, force: false, canceledCts.Token);
+        double afterCanceled = sut.ScanProgress;
+
+        sut.ReportScanProgress(0.30, force: false, activeCts.Token);
+        double afterActive = sut.ScanProgress;
+
+        // Assert
+        Assert.Equal(0.0, afterCanceled, precision: 3);
+        Assert.Equal(0.30, afterActive, precision: 3);
+    }
 }
