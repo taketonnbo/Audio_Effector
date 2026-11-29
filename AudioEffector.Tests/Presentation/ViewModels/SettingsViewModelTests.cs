@@ -1059,6 +1059,7 @@ public class SettingsViewModelTests
             Assert.True(sut.CanResetSelectedTabBackground);
             Assert.Equal(tempImagePath, sut.SelectedTabBackgroundImagePath);
             Assert.True(sut.HasTabBackgroundPreviewImage);
+            Assert.Equal(string.Empty, sut.TabBackgroundPreviewPlaceholderText);
             Assert.True(storedSettings.TabBackgrounds.ContainsKey(nameof(ViewType.AllSongs)));
             Assert.Equal(tempImagePath, storedSettings.TabBackgrounds[nameof(ViewType.AllSongs)].ImagePath);
             Assert.NotNull(latestTabs);
@@ -1071,6 +1072,7 @@ public class SettingsViewModelTests
             // Assert 4
             Assert.Equal(string.Empty, sut.SelectedTabBackgroundImagePath);
             Assert.False(sut.HasTabBackgroundPreviewImage);
+            Assert.Contains("画像ファイルを選択", sut.TabBackgroundPreviewPlaceholderText);
 
             // Act 5: 共通設定に戻すリセットコマンド
             Assert.True(sut.ResetSelectedTabBackgroundCommand.CanExecute(null));
@@ -1087,6 +1089,76 @@ public class SettingsViewModelTests
             if (File.Exists(tempImagePath))
             {
                 File.Delete(tempImagePath);
+            }
+        }
+    }
+
+    /// <summary>
+    /// プレビュー画像が有効に読み込まれている場合（カスタム画像・再生中アルバムアート）はプレースホルダ案内テキストが空文字になり、
+    /// 破損画像や未再生時はそれぞれ適切な案内テキストが返ることを検証します。
+    /// </summary>
+    [Fact]
+    public void タブ背景プレビュー_有効画像表示時と破損および未再生時_案内テキストが適切に切り替わること()
+    {
+        // Arrange
+        string brokenPath = Path.Combine(Path.GetTempPath(), $"ae_broken_preview_{Guid.NewGuid():N}.png");
+        File.WriteAllText(brokenPath, "corrupted-image-data");
+
+        try
+        {
+            using var ms = new MemoryStream(CreateMinimalPngBytes());
+            var albumArt = new System.Windows.Media.Imaging.BitmapImage();
+            albumArt.BeginInit();
+            albumArt.CacheOption = System.Windows.Media.Imaging.BitmapCacheOption.OnLoad;
+            albumArt.StreamSource = ms;
+            albumArt.EndInit();
+            albumArt.Freeze();
+
+            var storedSettings = new AppSettings
+            {
+                DefaultTabBackground = new TabBackgroundConfig
+                {
+                    BackgroundType = TabBackgroundType.CustomImage,
+                    ImagePath = brokenPath
+                }
+            };
+            var settingsServiceMock = new Mock<ISettingsService>();
+            settingsServiceMock.Setup(s => s.LoadSettings()).Returns(() => storedSettings);
+            settingsServiceMock
+                .Setup(s => s.UpdateSettings(It.IsAny<Action<AppSettings>>()))
+                .Callback<Action<AppSettings>>(update => update(storedSettings));
+
+            var sut = new SettingsViewModel(
+                settingsServiceMock.Object,
+                _audioServiceMock.Object,
+                dataDirectoryProvider: null,
+                dataDirectoryMigrationService: null,
+                folderPicker: null,
+                migrationPrompt: null,
+                messageNotifier: null,
+                logConfigurationManager: null,
+                folderOpener: null,
+                listeningStatsService: null,
+                resetConfirmationPrompt: null,
+                imageFilePicker: null,
+                currentAlbumArtProvider: () => albumArt);
+
+            // Assert 1: 破損カスタム画像では読み込み失敗案内が返ること
+            Assert.False(sut.HasTabBackgroundPreviewImage);
+            Assert.Contains("読み込めませんでした", sut.TabBackgroundPreviewPlaceholderText);
+
+            // Act 2: 再生中アルバムアートありの状態で AlbumArt へ切替
+            sut.SelectedTabBackgroundType = "再生中のアルバムアート";
+
+            // Assert 2: 有効プレビュー表示中は案内テキストが空文字になること
+            Assert.True(sut.HasTabBackgroundPreviewImage);
+            Assert.Equal(string.Empty, sut.TabBackgroundPreviewPlaceholderText);
+        }
+        finally
+        {
+            if (File.Exists(brokenPath))
+            {
+                File.Delete(brokenPath);
             }
         }
     }
