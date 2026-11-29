@@ -1362,7 +1362,7 @@ namespace AudioEffector.Presentation.ViewModels
                 ?? new Infrastructure.Lyrics.LrcParser();
             DeviceBrowser = new DeviceBrowserViewModel(
                 Albums,
-                () => Albums.ToList().AsReadOnly(),
+                () => Albums,
                 () => { },
                 settingsService: _settingsService,
                 audioTranscodeService: transcodeService,

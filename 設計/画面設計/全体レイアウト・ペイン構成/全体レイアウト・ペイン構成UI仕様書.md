@@ -75,7 +75,7 @@
 
 中央ワークスペースは `CachedViewHost`（`LeftViewHost`）により、初回訪問時のみ対象 View を遅延生成してキャッシュ保持し、非アクティブタブは `Visibility="Collapsed"` としてレイアウト・描画負荷を抑止する（ウィンドウ終了時に `ClearCache()` で解放。詳細: [02_WPF仮想化・レンダリング軽量化.md](../../詳細設計/速度改善/02_WPF仮想化・レンダリング軽量化.md)）。`IsLoading` のオーバーレイは `BoolToVis` で `Collapsed`。右列の開閉は幅の変更であり、列全体を `Collapsed` にする指定はない。キューパネル本体はコードビハインドで閉動作完了後に `Collapsed` となる。動的描画と大規模リストの個別条件は各仕様書に記載する。
 
-共通要件は[共通パフォーマンス設計方針](../../詳細設計/速度改善/00_共通パフォーマンス設計方針.md)に従う。多数の項目の標準指定は `IsVirtualizing=True / VirtualizationMode=Recycling / ScrollUnit=Pixel / CanContentScroll=True`。上記の個別構成と区別して適用範囲を判断する。
+共通要件は[共通パフォーマンス設計方針](../../詳細設計/速度改善/00_共通パフォーマンス設計方針.md)および[UI スレッド・非同期制御・コレクション更新最適化詳細設計書](../../詳細設計/速度改善/03_UIスレッド・非同期制御・コレクション更新最適化.md)に従う（`MainViewModel` から `DeviceBrowserViewModel` へのアルバム一覧参照は都度リスト複製せず `Albums` 直接参照で連携する）。多数の項目の標準指定は `IsVirtualizing=True / VirtualizationMode=Recycling / ScrollUnit=Pixel / CanContentScroll=True`。上記の個別構成と区別して適用範囲を判断する。
 
 ## 8. 関連Issue・仕様書
 
@@ -91,4 +91,4 @@
 - [LRC自動生成UI仕様書](../LRC自動生成/LRC自動生成UI仕様書.md)
 - [コードビハインド](../../../AudioEffector/Presentation/Views/MainWindow.xaml.cs)
 - [MainViewModel](../../../AudioEffector/Presentation/ViewModels/MainViewModel.cs)
-- 関連Issue（設計経緯）: [#96](https://github.com/taketonnbo/Audio_Effector/issues/96)、[#233](https://github.com/taketonnbo/Audio_Effector/issues/233)、[#239](https://github.com/taketonnbo/Audio_Effector/issues/239)、[#240](https://github.com/taketonnbo/Audio_Effector/issues/240)、[#241](https://github.com/taketonnbo/Audio_Effector/issues/241)、[#242](https://github.com/taketonnbo/Audio_Effector/issues/242)、[#384](https://github.com/taketonnbo/Audio_Effector/issues/384)、[#385](https://github.com/taketonnbo/Audio_Effector/issues/385)、[#401](https://github.com/taketonnbo/Audio_Effector/issues/401)、[#403](https://github.com/taketonnbo/Audio_Effector/issues/403)、[#406](https://github.com/taketonnbo/Audio_Effector/issues/406)、[#435](https://github.com/taketonnbo/Audio_Effector/issues/435)、[#442](https://github.com/taketonnbo/Audio_Effector/issues/442)
+- 関連Issue（設計経緯）: [#96](https://github.com/taketonnbo/Audio_Effector/issues/96)、[#233](https://github.com/taketonnbo/Audio_Effector/issues/233)、[#239](https://github.com/taketonnbo/Audio_Effector/issues/239)、[#240](https://github.com/taketonnbo/Audio_Effector/issues/240)、[#241](https://github.com/taketonnbo/Audio_Effector/issues/241)、[#242](https://github.com/taketonnbo/Audio_Effector/issues/242)、[#384](https://github.com/taketonnbo/Audio_Effector/issues/384)、[#385](https://github.com/taketonnbo/Audio_Effector/issues/385)、[#401](https://github.com/taketonnbo/Audio_Effector/issues/401)、[#403](https://github.com/taketonnbo/Audio_Effector/issues/403)、[#406](https://github.com/taketonnbo/Audio_Effector/issues/406)、[#435](https://github.com/taketonnbo/Audio_Effector/issues/435)、[#442](https://github.com/taketonnbo/Audio_Effector/issues/442)、[#509](https://github.com/taketonnbo/Audio_Effector/issues/509)
