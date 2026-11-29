@@ -44,6 +44,7 @@ public class AudioService : IAudioService
 
     private IWavePlayer? _outputDevice;
     private AudioSampleStream? _audioFile;
+    private DsdDoPWaveProvider? _dopProvider;
     private BufferedAsyncSampleProvider? _readAheadBuffer;
     private EqualizerDsp? _equalizer;
     private List<Track> _userQueue = new();
@@ -59,11 +60,32 @@ public class AudioService : IAudioService
 
     private int _sampleRate = 44100;
     private int _bufferSizeMs = 100;
+    private AudioOutputMode _outputMode = AudioOutputMode.WasapiShared;
+    private bool _followSourceSampleRate;
+    private DsdOutputMode _dsdOutputMode = DsdOutputMode.PcmConversion;
+    private bool _hasExplicitOutputSettings;
+    private volatile bool _isDoPActive;
+    private string _activeOutputStatusText = string.Empty;
     private WdlResamplingSampleProvider? _resampler;
     private VolumeSampleProvider? _masterVolumeProvider;
     private SampleAggregator? _sampleAggregator;
     private PositionTrackingSampleProvider? _positionTracker;
     private long _totalTimeTicks;
+
+    /// <summary>
+    /// 現在 DoP (DSD over PCM) ネイティブ出力がアクティブかどうかを取得します
+    /// </summary>
+    public bool IsDoPActive => _isDoPActive;
+
+    /// <summary>
+    /// 現在の出力方式またはフォールバック状態を表すステータス文字列を取得します
+    /// </summary>
+    public string ActiveOutputStatusText => Volatile.Read(ref _activeOutputStatusText);
+
+    /// <summary>
+    /// 出力方式の確定（DoP バイパス開始や排他モードからのフォールバック等）時に発生するイベント
+    /// </summary>
+    public event Action<string>? OutputStatusChanged;
 
     /// <summary>
     /// ユーザーが手動で追加した予約キュー
@@ -812,11 +834,21 @@ public class AudioService : IAudioService
                         return false;
                     }
 
-                    prepared.VolumeProvider.Volume = _volume;
+                    if (prepared.VolumeProvider != null)
+                    {
+                        prepared.VolumeProvider.Volume = _volume;
+                    }
 
-                    AudioOutputCreationResult outputResult = _outputFactory.CreateAndInitOutputDevice(
-                        prepared.EndDetector,
-                        targetBufferSizeMs);
+                    AudioOutputCreationResult outputResult = InitializeOutputForPreparedPipeline(
+                        prepared,
+                        targetBufferSizeMs,
+                        trackToPlay.FilePath,
+                        thisPlaybackId,
+                        targetSampleRate,
+                        () => IsCurrentPlaybackInvalidatedOrCancelled(thisPlaybackId, cancellationToken),
+                        cancellationToken,
+                        out PreparedPlaybackPipeline activePrepared);
+                    prepared = activePrepared;
                     preparedOutputDevice = outputResult.OutputDevice;
                     preparedOutputDevice.PlaybackStopped += OnPlaybackStopped;
 
@@ -826,7 +858,7 @@ public class AudioService : IAudioService
                     }
 
                     StopInternal();
-                    CommitPreparedPipelineLocked(prepared, preparedOutputDevice);
+                    CommitPreparedPipelineLocked(activePrepared, preparedOutputDevice, outputResult);
                     prepared = null;
                     preparedOutputDevice = null;
 
@@ -854,7 +886,7 @@ public class AudioService : IAudioService
             }
             finally
             {
-                DisposePreparedResources(preparedOutputDevice, prepared?.ReadAheadBuffer, prepared?.AudioFile);
+                DisposePreparedResources(preparedOutputDevice, prepared?.ReadAheadBuffer, prepared?.AudioFile, prepared?.DoPProvider);
             }
         }).ConfigureAwait(false);
 
@@ -940,11 +972,21 @@ public class AudioService : IAudioService
                     }
 
                     // 準備中に変更された最新の音量を切り替え確定ロック内で反映する
-                    prepared.VolumeProvider.Volume = _volume;
+                    if (prepared.VolumeProvider != null)
+                    {
+                        prepared.VolumeProvider.Volume = _volume;
+                    }
 
-                    AudioOutputCreationResult outputResult = _outputFactory.CreateAndInitOutputDevice(
-                        prepared.EndDetector,
-                        targetBufferSizeMs);
+                    AudioOutputCreationResult outputResult = InitializeOutputForPreparedPipeline(
+                        prepared,
+                        targetBufferSizeMs,
+                        trackToPlay.FilePath,
+                        thisPlaybackId,
+                        targetSampleRate,
+                        () => IsPlaybackSupersededOrCancelled(thisPlaybackId, cancellationToken),
+                        cancellationToken,
+                        out PreparedPlaybackPipeline activePrepared);
+                    prepared = activePrepared;
                     preparedOutputDevice = outputResult.OutputDevice;
                     preparedOutputDevice.PlaybackStopped += OnPlaybackStopped;
 
@@ -955,7 +997,7 @@ public class AudioService : IAudioService
 
                     // 既存再生を停止して新規デバイスへ切り替え、再生開始が成功した場合のみ現在曲・キュー・再生IDを確定する
                     StopInternal();
-                    CommitPreparedPipelineLocked(prepared, preparedOutputDevice);
+                    CommitPreparedPipelineLocked(activePrepared, preparedOutputDevice, outputResult);
                     prepared = null;
                     preparedOutputDevice = null;
                     ownershipTransferred = true;
@@ -1059,7 +1101,7 @@ public class AudioService : IAudioService
             }
             finally
             {
-                DisposePreparedResources(preparedOutputDevice, prepared?.ReadAheadBuffer, prepared?.AudioFile);
+                DisposePreparedResources(preparedOutputDevice, prepared?.ReadAheadBuffer, prepared?.AudioFile, prepared?.DoPProvider);
             }
         }).ConfigureAwait(false);
 
@@ -1122,27 +1164,118 @@ public class AudioService : IAudioService
         return false;
     }
 
+    /// <summary>
+    /// ソースサンプルレート自動追従設定に基づき、パイプラインで採用する実効サンプリングレートを解決します
+    /// </summary>
+    /// <param name="sourceSampleRate">音源本来のサンプリングレート（Hz）</param>
+    /// <param name="configuredSampleRate">手動設定されたサンプリングレート（Hz）</param>
+    /// <param name="followSourceSampleRate">自動追従を有効にする場合は true</param>
+    /// <returns>パイプラインで採用するサンプリングレート（Hz）</returns>
+    internal static int ResolveEffectiveSampleRate(int sourceSampleRate, int configuredSampleRate, bool followSourceSampleRate)
+    {
+        if (followSourceSampleRate && sourceSampleRate > 0)
+        {
+            return sourceSampleRate;
+        }
+
+        return configuredSampleRate > 0 ? configuredSampleRate : sourceSampleRate;
+    }
+
+    /// <summary>
+    /// 指定されたファイルおよび出力設定において DoP (DSD over PCM) 出力を試行すべきかを判定します
+    /// </summary>
+    /// <param name="filePath">音声ファイルパス</param>
+    /// <param name="outputMode">出力モード</param>
+    /// <param name="dsdOutputMode">DSD 出力方式</param>
+    /// <returns>DoP 出力を試行すべき場合は true</returns>
+    internal static bool ShouldAttemptDoP(string filePath, AudioOutputMode outputMode, DsdOutputMode dsdOutputMode)
+    {
+        return outputMode == AudioOutputMode.WasapiExclusive
+            && dsdOutputMode == DsdOutputMode.DoP
+            && DsdFormatParser.IsDsdExtension(filePath);
+    }
+
     private sealed record PreparedPlaybackPipeline(
-        AudioSampleStream AudioFile,
-        BufferedAsyncSampleProvider ReadAheadBuffer,
+        AudioSampleStream? AudioFile,
+        BufferedAsyncSampleProvider? ReadAheadBuffer,
         WdlResamplingSampleProvider? Resampler,
-        EqualizerDsp Equalizer,
-        SampleAggregator SampleAggregator,
-        VolumeSampleProvider VolumeProvider,
-        PositionTrackingSampleProvider PositionTracker,
-        EndOfStreamProvider EndDetector,
-        long TotalTimeTicks);
+        EqualizerDsp? Equalizer,
+        SampleAggregator? SampleAggregator,
+        VolumeSampleProvider? VolumeProvider,
+        PositionTrackingSampleProvider? PositionTracker,
+        EndOfStreamProvider? EndDetector,
+        long TotalTimeTicks,
+        AudioOutputMode EffectiveOutputMode,
+        DsdDoPWaveProvider? DoPProvider = null,
+        bool IsDoP = false,
+        string? FallbackNote = null);
 
     private PreparedPlaybackPipeline? TryPreparePlaybackPipeline(
         string filePath,
         Guid playbackId,
         int targetSampleRate,
         Func<bool> isCancelledOrSuperseded,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool allowDoP = true)
     {
         if (isCancelledOrSuperseded())
         {
             return null;
+        }
+
+        AppSettings settings = LoadAppSettings();
+        if (isCancelledOrSuperseded())
+        {
+            return null;
+        }
+
+        AudioOutputMode effectiveOutputMode;
+        bool followSourceSampleRate;
+        DsdOutputMode effectiveDsdOutputMode;
+        lock (_lock)
+        {
+            effectiveOutputMode = _hasExplicitOutputSettings ? _outputMode : settings.AudioOutputMode;
+            followSourceSampleRate = _hasExplicitOutputSettings ? _followSourceSampleRate : settings.FollowSourceSampleRate;
+            effectiveDsdOutputMode = _hasExplicitOutputSettings ? _dsdOutputMode : settings.DsdOutputMode;
+        }
+
+        // DoP (DSD over PCM) ネイティブ出力試行（WASAPI 排他モード時のみ）
+        if (allowDoP && ShouldAttemptDoP(filePath, effectiveOutputMode, effectiveDsdOutputMode))
+        {
+            DsdDoPWaveProvider? dopProvider = null;
+            try
+            {
+                dopProvider = new DsdDoPWaveProvider(filePath);
+                dopProvider.EndOfStream += () =>
+                {
+                    _uiDispatcher.BeginInvoke(() => OnTrackEndedCore(playbackId));
+                };
+
+                long dopTotalTicks = dopProvider.TotalTime.Ticks;
+                var dopResult = new PreparedPlaybackPipeline(
+                    AudioFile: null,
+                    ReadAheadBuffer: null,
+                    Resampler: null,
+                    Equalizer: null,
+                    SampleAggregator: null,
+                    VolumeProvider: null,
+                    PositionTracker: null,
+                    EndDetector: null,
+                    TotalTimeTicks: dopTotalTicks,
+                    EffectiveOutputMode: AudioOutputMode.WasapiExclusive,
+                    DoPProvider: dopProvider,
+                    IsDoP: true);
+                dopProvider = null;
+                return dopResult;
+            }
+            catch (Exception ex)
+            {
+                Logger.Warn(ex, "DoP パイプライン準備に失敗したためリアルタイム PCM 変換へフォールバックします: {0}", filePath);
+            }
+            finally
+            {
+                dopProvider?.Dispose();
+            }
         }
 
         AudioSampleStream? preparedAudioFile = null;
@@ -1156,7 +1289,6 @@ public class AudioService : IAudioService
                 targetTime => audioFileForSeek.CurrentTime = targetTime);
             ISampleProvider sourceProvider = preparedReadAheadBuffer;
 
-            AppSettings settings = LoadAppSettings();
             if (isCancelledOrSuperseded())
             {
                 return null;
@@ -1181,10 +1313,15 @@ public class AudioService : IAudioService
                 return null;
             }
 
+            int effectiveSampleRate = ResolveEffectiveSampleRate(
+                preparedAudioFile.WaveFormat.SampleRate,
+                targetSampleRate,
+                followSourceSampleRate);
+
             WdlResamplingSampleProvider? preparedResampler = null;
-            if (preparedAudioFile.WaveFormat.SampleRate != targetSampleRate)
+            if (preparedAudioFile.WaveFormat.SampleRate != effectiveSampleRate)
             {
-                preparedResampler = new WdlResamplingSampleProvider(sourceProvider, targetSampleRate);
+                preparedResampler = new WdlResamplingSampleProvider(sourceProvider, effectiveSampleRate);
                 sourceProvider = preparedResampler;
             }
 
@@ -1209,7 +1346,11 @@ public class AudioService : IAudioService
                 preparedVolumeProvider,
                 preparedPositionTracker,
                 endDetector,
-                totalTicks);
+                totalTicks,
+                effectiveOutputMode,
+                DoPProvider: null,
+                IsDoP: false,
+                FallbackNote: !allowDoP ? "DoP 非対応のため PCM 変換へフォールバックしました" : null);
             preparedAudioFile = null;
             preparedReadAheadBuffer = null;
             return result;
@@ -1221,9 +1362,77 @@ public class AudioService : IAudioService
         }
     }
 
-    private void CommitPreparedPipelineLocked(PreparedPlaybackPipeline prepared, IWavePlayer outputDevice)
+    private AudioOutputCreationResult InitializeOutputForPreparedPipeline(
+        PreparedPlaybackPipeline initialPrepared,
+        int targetBufferSizeMs,
+        string filePath,
+        Guid playbackId,
+        int targetSampleRate,
+        Func<bool> isCancelledOrSuperseded,
+        CancellationToken cancellationToken,
+        out PreparedPlaybackPipeline activePrepared)
+    {
+        activePrepared = initialPrepared;
+        if (initialPrepared.IsDoP && initialPrepared.DoPProvider != null)
+        {
+            AudioOutputCreationResult? dopOutput = null;
+            try
+            {
+                dopOutput = _outputFactory.CreateAndInitWaveProviderOutputDevice(
+                    initialPrepared.DoPProvider,
+                    targetBufferSizeMs,
+                    AudioOutputMode.WasapiExclusive);
+
+                if (dopOutput.Backend == AudioOutputBackend.WasapiExclusiveEventSync)
+                {
+                    return dopOutput;
+                }
+
+                // 排他モードが確保できず共有/WaveOut へ落ちた場合は DoP 破壊防止のため PCM 変換へフォールバック
+                Logger.Warn("DoP 出力には WASAPI 排他モードが必要なため、リアルタイム PCM 変換へフォールバックします。");
+                dopOutput.OutputDevice.Dispose();
+            }
+            catch (Exception ex)
+            {
+                Logger.Warn(ex, "DoP 出力デバイスの初期化に失敗したため、リアルタイム PCM 変換へフォールバックします。");
+                dopOutput?.OutputDevice.Dispose();
+            }
+
+            // DoP リソースを破棄し PCM 変換パイプラインへ切替
+            initialPrepared.DoPProvider.Dispose();
+            var fallbackPipeline = TryPreparePlaybackPipeline(
+                filePath,
+                playbackId,
+                targetSampleRate,
+                isCancelledOrSuperseded,
+                cancellationToken,
+                allowDoP: false) ?? throw new InvalidOperationException("DoP フォールバック先の PCM パイプライン準備に失敗しました。");
+
+            if (fallbackPipeline.VolumeProvider != null)
+            {
+                fallbackPipeline.VolumeProvider.Volume = _volume;
+            }
+
+            activePrepared = fallbackPipeline;
+            return _outputFactory.CreateAndInitOutputDevice(
+                fallbackPipeline.EndDetector!,
+                targetBufferSizeMs,
+                fallbackPipeline.EffectiveOutputMode);
+        }
+
+        return _outputFactory.CreateAndInitOutputDevice(
+            initialPrepared.EndDetector!,
+            targetBufferSizeMs,
+            initialPrepared.EffectiveOutputMode);
+    }
+
+    private void CommitPreparedPipelineLocked(
+        PreparedPlaybackPipeline prepared,
+        IWavePlayer outputDevice,
+        AudioOutputCreationResult outputResult)
     {
         _audioFile = prepared.AudioFile;
+        _dopProvider = prepared.DoPProvider;
         _readAheadBuffer = prepared.ReadAheadBuffer;
         _resampler = prepared.Resampler;
         Volatile.Write(ref _equalizer, prepared.Equalizer);
@@ -1232,6 +1441,39 @@ public class AudioService : IAudioService
         Interlocked.Exchange(ref _totalTimeTicks, prepared.TotalTimeTicks);
         _masterVolumeProvider = prepared.VolumeProvider;
         _outputDevice = outputDevice;
+        _isDoPActive = prepared.IsDoP;
+
+        string statusText = BuildOutputStatusText(prepared, outputResult);
+        Volatile.Write(ref _activeOutputStatusText, statusText);
+        if (!string.IsNullOrEmpty(statusText))
+        {
+            _uiDispatcher.BeginInvoke(() => OutputStatusChanged?.Invoke(statusText));
+        }
+    }
+
+    private static string BuildOutputStatusText(PreparedPlaybackPipeline prepared, AudioOutputCreationResult outputResult)
+    {
+        if (prepared.IsDoP)
+        {
+            return "DoP 出力中（WASAPI 排他・EQ/ソフト音量バイパス）";
+        }
+
+        if (!string.IsNullOrEmpty(prepared.FallbackNote))
+        {
+            return prepared.FallbackNote;
+        }
+
+        if (outputResult.IsFallback && !string.IsNullOrEmpty(outputResult.FallbackReason))
+        {
+            return $"フォールバック出力中 ({outputResult.Backend}): {outputResult.FallbackReason}";
+        }
+
+        return outputResult.Backend switch
+        {
+            AudioOutputBackend.WasapiExclusiveEventSync => "WASAPI 排他モード",
+            AudioOutputBackend.WaveOutEvent => "WaveOut",
+            _ => "WASAPI 共有モード"
+        };
     }
 
     private AppSettings LoadAppSettings()
@@ -1282,7 +1524,8 @@ public class AudioService : IAudioService
     private void DisposePreparedResources(
         IWavePlayer? preparedOutputDevice,
         BufferedAsyncSampleProvider? preparedReadAheadBuffer,
-        AudioSampleStream? preparedAudioFile)
+        AudioSampleStream? preparedAudioFile,
+        DsdDoPWaveProvider? preparedDoPProvider = null)
     {
         if (preparedOutputDevice != null)
         {
@@ -1309,6 +1552,15 @@ public class AudioService : IAudioService
             try
             {
                 preparedAudioFile.Dispose();
+            }
+            catch { }
+        }
+
+        if (preparedDoPProvider != null)
+        {
+            try
+            {
+                preparedDoPProvider.Dispose();
             }
             catch { }
         }
@@ -1407,8 +1659,20 @@ public class AudioService : IAudioService
         }
         catch { }
 
+        try
+        {
+            if (_dopProvider != null)
+            {
+                _dopProvider.Dispose();
+                _dopProvider = null;
+            }
+        }
+        catch { }
+
         _resampler = null;
         _masterVolumeProvider = null;
+        _isDoPActive = false;
+        Volatile.Write(ref _activeOutputStatusText, string.Empty);
         Volatile.Write(ref _equalizer, null);
         Volatile.Write(ref _sampleAggregator, null);
         Volatile.Write(ref _positionTracker, null);
@@ -1874,6 +2138,11 @@ public class AudioService : IAudioService
                 }
                 Volatile.Read(ref _positionTracker)?.ResetPosition(targetTime.Ticks);
             }
+            else if (_dopProvider != null)
+            {
+                var targetTime = TimeSpan.FromSeconds(_dopProvider.TotalTime.TotalSeconds * Math.Clamp(percentage, 0.0, 1.0));
+                _dopProvider.CurrentTime = targetTime;
+            }
         }
     }
 
@@ -1895,7 +2164,15 @@ public class AudioService : IAudioService
         get
         {
             var tracker = Volatile.Read(ref _positionTracker);
-            return tracker != null ? tracker.CurrentTime : TimeSpan.Zero;
+            if (tracker != null)
+            {
+                return tracker.CurrentTime;
+            }
+
+            lock (_lock)
+            {
+                return _dopProvider != null ? _dopProvider.CurrentTime : TimeSpan.Zero;
+            }
         }
     }
 
@@ -1968,6 +2245,23 @@ public class AudioService : IAudioService
         {
             _sampleRate = sampleRate;
             _bufferSizeMs = AudioOutputFactory.NormalizeLatencyMs(bufferSizeMs);
+        }
+    }
+
+    /// <summary>
+    /// 出力モード・ソースサンプルレート自動追従・DSD 出力方式を更新します
+    /// </summary>
+    /// <param name="outputMode">オーディオ出力モード</param>
+    /// <param name="followSourceSampleRate">ソースサンプルレート自動追従の有効状態</param>
+    /// <param name="dsdOutputMode">DSD 出力方式</param>
+    public void UpdateAudioOutputSettings(AudioOutputMode outputMode, bool followSourceSampleRate, DsdOutputMode dsdOutputMode)
+    {
+        lock (_lock)
+        {
+            _outputMode = outputMode;
+            _followSourceSampleRate = followSourceSampleRate;
+            _dsdOutputMode = dsdOutputMode;
+            _hasExplicitOutputSettings = true;
         }
     }
 
