@@ -500,12 +500,151 @@ public class SettingsViewModel : ViewModelBase
     /// <summary>
     /// 選択可能なサンプリングレート一覧を取得します
     /// </summary>
-    public IReadOnlyList<int> AvailableSampleRates { get; } = new[] { 44100, 48000, 88200, 96000, 192000 };
+    public IReadOnlyList<int> AvailableSampleRates { get; } = new[] { 44100, 48000, 88200, 96000, 176400, 192000, 352800 };
 
     /// <summary>
     /// 選択可能なバッファーサイズ一覧（ミリ秒）を取得します
     /// </summary>
     public IReadOnlyList<int> AvailableBufferSizes { get; } = new[] { 50, 100, 200, 300, 500 };
+
+    /// <summary>
+    /// オーディオ出力モードの表示用選択肢アイテム
+    /// </summary>
+    /// <param name="Mode">設定値</param>
+    /// <param name="DisplayName">画面表示名</param>
+    public sealed record AudioOutputModeOption(AudioOutputMode Mode, string DisplayName);
+
+    /// <summary>
+    /// DSD 出力方式の表示用選択肢アイテム
+    /// </summary>
+    /// <param name="Mode">設定値</param>
+    /// <param name="DisplayName">画面表示名</param>
+    public sealed record DsdOutputModeOption(DsdOutputMode Mode, string DisplayName);
+
+    /// <summary>
+    /// 選択可能なオーディオ出力モード一覧を取得します
+    /// </summary>
+    public IReadOnlyList<AudioOutputModeOption> AvailableAudioOutputModes { get; } =
+    [
+        new(AudioOutputMode.WasapiShared, "WASAPI 共有（標準・推奨）"),
+        new(AudioOutputMode.WasapiExclusive, "WASAPI 排他（ビットパーフェクト）"),
+        new(AudioOutputMode.WaveOut, "WaveOut（互換モード）")
+    ];
+
+    /// <summary>
+    /// 選択可能な DSD 出力方式一覧を取得します
+    /// </summary>
+    public IReadOnlyList<DsdOutputModeOption> AvailableDsdOutputModes { get; } =
+    [
+        new(DsdOutputMode.PcmConversion, "リアルタイム PCM 変換（標準・EQ/FFT 利用可）"),
+        new(DsdOutputMode.DoP, "DoP（DSD over PCM・WASAPI 排他時のみ）")
+    ];
+
+    /// <summary>
+    /// 選択されているオーディオ出力モードを取得または設定します
+    /// </summary>
+    public AudioOutputMode SelectedAudioOutputMode
+    {
+        get => _appSettings.AudioOutputMode;
+        set
+        {
+            if (_appSettings.AudioOutputMode != value)
+            {
+                _appSettings.AudioOutputMode = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(IsWasapiExclusiveSelected));
+                OnPropertyChanged(nameof(IsDoPModeAvailable));
+                OnPropertyChanged(nameof(OutputModeNoticeText));
+                _settingsService.UpdateSettings(settings => settings.AudioOutputMode = value);
+                _audioService?.UpdateAudioOutputSettings(
+                    _appSettings.AudioOutputMode,
+                    _appSettings.FollowSourceSampleRate,
+                    _appSettings.DsdOutputMode);
+            }
+        }
+    }
+
+    /// <summary>
+    /// WASAPI 排他モードが選択されているかどうかを取得します
+    /// </summary>
+    public bool IsWasapiExclusiveSelected => _appSettings.AudioOutputMode == AudioOutputMode.WasapiExclusive;
+
+    /// <summary>
+    /// 楽曲本来のサンプリングレートへ自動追従し不要なリサンプリングをバイパスするかどうかを取得または設定します
+    /// </summary>
+    public bool FollowSourceSampleRate
+    {
+        get => _appSettings.FollowSourceSampleRate;
+        set
+        {
+            if (_appSettings.FollowSourceSampleRate != value)
+            {
+                _appSettings.FollowSourceSampleRate = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(IsManualSampleRateEnabled));
+                _settingsService.UpdateSettings(settings => settings.FollowSourceSampleRate = value);
+                _audioService?.UpdateAudioOutputSettings(
+                    _appSettings.AudioOutputMode,
+                    _appSettings.FollowSourceSampleRate,
+                    _appSettings.DsdOutputMode);
+            }
+        }
+    }
+
+    /// <summary>
+    /// 手動サンプリングレート選択コンボボックスが操作可能かどうかを取得します（自動追従 OFF 時のみ有効）
+    /// </summary>
+    public bool IsManualSampleRateEnabled => !_appSettings.FollowSourceSampleRate;
+
+    /// <summary>
+    /// 選択されている DSD 出力方式を取得または設定します
+    /// </summary>
+    public DsdOutputMode SelectedDsdOutputMode
+    {
+        get => _appSettings.DsdOutputMode;
+        set
+        {
+            if (_appSettings.DsdOutputMode != value)
+            {
+                _appSettings.DsdOutputMode = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(OutputModeNoticeText));
+                _settingsService.UpdateSettings(settings => settings.DsdOutputMode = value);
+                _audioService?.UpdateAudioOutputSettings(
+                    _appSettings.AudioOutputMode,
+                    _appSettings.FollowSourceSampleRate,
+                    _appSettings.DsdOutputMode);
+            }
+        }
+    }
+
+    /// <summary>
+    /// DoP 出力が有効化可能な状態（WASAPI 排他モード選択中）かどうかを取得します
+    /// </summary>
+    public bool IsDoPModeAvailable => _appSettings.AudioOutputMode == AudioOutputMode.WasapiExclusive;
+
+    /// <summary>
+    /// 現在の出力モード・DSD 出力方式に応じた注意事項およびフォールバック案内テキストを取得します
+    /// </summary>
+    public string OutputModeNoticeText
+    {
+        get
+        {
+            if (_appSettings.AudioOutputMode == AudioOutputMode.WasapiExclusive)
+            {
+                return _appSettings.DsdOutputMode == DsdOutputMode.DoP
+                    ? "※ WASAPI 排他モード再生中は他アプリの音声が停止します。DoP 出力時は EQ・ソフト音量・ノーマライズが自動バイパスされ、非対応デバイスでは自動的に PCM 変換へフォールバックします。"
+                    : "※ WASAPI 排他モード再生中は他アプリの音声が停止します。デバイスが非対応・占有中の場合は自動的に共有モードへフォールバックします。";
+            }
+
+            if (_appSettings.DsdOutputMode == DsdOutputMode.DoP)
+            {
+                return "※ DoP 出力は WASAPI 排他モード選択時のみ有効です。現在の出力モードでは自動的にリアルタイム PCM 変換で再生されます。";
+            }
+
+            return "※ 標準の WASAPI 共有モードでは他アプリと音声を共存しつつ、10 バンド EQ・スペクトラムアナライザを利用できます。";
+        }
+    }
 
     /// <summary>
     /// 選択されているサンプリングレートを取得または設定します
