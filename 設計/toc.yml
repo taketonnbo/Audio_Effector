@@ -38,8 +38,13 @@
       href: 機能仕様/LRC自動生成.md
 - name: 機能・UI詳細設計
   items:
-    - name: パフォーマンス最適化
-      href: 詳細設計/パフォーマンス最適化.md
+    - name: 速度改善
+      href: 詳細設計/速度改善/index.md
+      items:
+        - name: 速度改善インデックス
+          href: 詳細設計/速度改善/index.md
+        - name: 00. 共通パフォーマンス設計方針
+          href: 詳細設計/速度改善/00_共通パフォーマンス設計方針.md
     - name: 再生キュー詳細設計
       href: 詳細設計/再生キュー.md
     - name: スペクトラムアナライザ
