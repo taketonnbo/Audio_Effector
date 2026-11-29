@@ -366,17 +366,56 @@ public class NAudioPlaybackEngine : IAudioEngine
 
         if (_outputDevice != null)
         {
-            _outputDevice.PlaybackStopped -= OnOutputDevicePlaybackStopped;
-            _outputDevice.Stop();
-            _outputDevice.Dispose();
+            var device = _outputDevice;
             _outputDevice = null;
+            device.PlaybackStopped -= OnOutputDevicePlaybackStopped;
+            try
+            {
+                device.Stop();
+            }
+            catch (Exception ex)
+            {
+                Logger.Warn(ex, "出力デバイスの停止中に例外が発生しましたが、破棄処理を継続します。");
+            }
+
+            try
+            {
+                device.Dispose();
+            }
+            catch (Exception ex)
+            {
+                Logger.Warn(ex, "出力デバイスの破棄中に例外が発生しましたが、後続リソースの解放を継続します。");
+            }
         }
 
-        _readAheadBuffer?.Dispose();
-        _readAheadBuffer = null;
+        if (_readAheadBuffer != null)
+        {
+            var buffer = _readAheadBuffer;
+            _readAheadBuffer = null;
+            try
+            {
+                buffer.Dispose();
+            }
+            catch (Exception ex)
+            {
+                Logger.Warn(ex, "先読みバッファの破棄中に例外が発生しましたが、後続リソースの解放を継続します。");
+            }
+        }
 
-        _audioFileReader?.Dispose();
-        _audioFileReader = null;
+        if (_audioFileReader != null)
+        {
+            var reader = _audioFileReader;
+            _audioFileReader = null;
+            try
+            {
+                reader.Dispose();
+            }
+            catch (Exception ex)
+            {
+                Logger.Warn(ex, "音声ファイルリーダーの破棄中に例外が発生しました。");
+            }
+        }
+
         _equalizer = null;
         _volumeProvider = null;
         Volatile.Write(ref _positionTracker, null);
