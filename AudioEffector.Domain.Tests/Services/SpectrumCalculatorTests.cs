@@ -179,4 +179,78 @@ public class SpectrumCalculatorTests
             Assert.True(val >= 0.0);
         });
     }
+
+    /// <summary>
+    /// Span出力オーバーロードが従来の配列返却版と完全に一致するバー振幅を書き込むことを検証します。
+    /// </summary>
+    [Fact]
+    public void CalculateBars_Spanオーバーロード_配列返却版と完全に一致するバー振幅を書き込むこと()
+    {
+        // Arrange
+        var sut = new SpectrumCalculator();
+        var fftMagnitudes = new double[512];
+        for (int i = 0; i < fftMagnitudes.Length; i++)
+        {
+            fftMagnitudes[i] = (i % 17) * 0.03 + 0.001;
+        }
+
+        var spanOutput = new double[64];
+
+        // Act
+        var arrayOutput = sut.CalculateBars(fftMagnitudes, sampleRate: 48000, barCount: 64, sensitivity: 1.65, bassScale: 0.55, midScale: 0.90, trebleScale: 2.90, trebleTiltDb: 8.5);
+        sut.CalculateBars(fftMagnitudes, spanOutput, sampleRate: 48000, sensitivity: 1.65, bassScale: 0.55, midScale: 0.90, trebleScale: 2.90, trebleTiltDb: 8.5);
+
+        // Assert
+        for (int i = 0; i < 64; i++)
+        {
+            Assert.Equal(arrayOutput[i], spanOutput[i], precision: 12);
+        }
+    }
+
+    /// <summary>
+    /// バンドテーブルキャッシュ使用時、サンプリングレートやスケール係数の変更後に新しい条件で正確に再計算されることを検証します。
+    /// </summary>
+    [Fact]
+    public void CalculateBars_バンドテーブルキャッシュ_パラメータ変更前後で正確に再計算されること()
+    {
+        // Arrange
+        var sut = new SpectrumCalculator();
+        var fresh = new SpectrumCalculator();
+        var fftMagnitudes = new double[512];
+        fftMagnitudes[23] = 2.5;
+        fftMagnitudes[120] = 1.2;
+
+        var first = new double[64];
+        var second = new double[64];
+        var expectedSecond = new double[64];
+
+        // Act
+        sut.CalculateBars(fftMagnitudes, first, sampleRate: 44100, bassScale: 0.55, midScale: 0.90, trebleScale: 2.90, trebleTiltDb: 8.5);
+        sut.CalculateBars(fftMagnitudes, second, sampleRate: 192000, bassScale: 0.80, midScale: 1.10, trebleScale: 2.00, trebleTiltDb: 4.0);
+        fresh.CalculateBars(fftMagnitudes, expectedSecond, sampleRate: 192000, bassScale: 0.80, midScale: 1.10, trebleScale: 2.00, trebleTiltDb: 4.0);
+
+        // Assert
+        for (int i = 0; i < 64; i++)
+        {
+            Assert.Equal(expectedSecond[i], second[i], precision: 12);
+        }
+    }
+
+    /// <summary>
+    /// Span出力オーバーロードに空入力または不正サンプリングレートを渡した場合、事前確保バッファが0クリアされることを検証します。
+    /// </summary>
+    [Fact]
+    public void CalculateBars_Spanオーバーロード_空入力や不正サンプルレートで出力バッファが0クリアされること()
+    {
+        // Arrange
+        var sut = new SpectrumCalculator();
+        var output = new double[32];
+        Array.Fill(output, 99.0);
+
+        // Act
+        sut.CalculateBars(ReadOnlySpan<double>.Empty, output, sampleRate: 44100);
+
+        // Assert
+        Assert.All(output, val => Assert.Equal(0.0, val));
+    }
 }

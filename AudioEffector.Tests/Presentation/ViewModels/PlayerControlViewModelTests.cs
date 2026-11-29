@@ -1246,5 +1246,153 @@ public sealed class PlayerControlViewModelTests
         Assert.Contains(nameof(PlayerControlViewModel.AlbumQueueSourceName), notifiedProperties);
         Assert.Contains(nameof(PlayerControlViewModel.AlbumQueueTitle), notifiedProperties);
     }
+
+    /// <summary>
+    /// スペクトラム非表示時は PollSpectrumOnce が AudioService から FFT 振幅を取得せず計算をスキップすることを検証します。
+    /// </summary>
+    [Fact]
+    public void PollSpectrumOnce_スペクトラム非表示時_FFT取得とバー更新をスキップする()
+    {
+        // Arrange
+        using var stubAudio = new StubPullSpectrumAudioService();
+        using var sut = new PlayerControlViewModel(
+            stubAudio,
+            _audioEngineMock.Object,
+            _eventBus,
+            _settingsServiceMock.Object)
+        {
+            IsPlaying = true,
+            IsSpectrumVisible = false
+        };
+
+        // Act
+        bool updated = sut.PollSpectrumOnce();
+
+        // Assert
+        Assert.False(updated);
+        Assert.Equal(0, stubAudio.PullCallCount);
+        Assert.All(sut.SpectrumValues, bar => Assert.Equal(0.0, bar.Value));
+    }
+
+    /// <summary>
+    /// 再生停止中は PollSpectrumOnce が AudioService から FFT 振幅を取得せず計算をスキップすることを検証します。
+    /// </summary>
+    [Fact]
+    public void PollSpectrumOnce_停止中_FFT取得とバー更新をスキップする()
+    {
+        // Arrange
+        using var stubAudio = new StubPullSpectrumAudioService();
+        using var sut = new PlayerControlViewModel(
+            stubAudio,
+            _audioEngineMock.Object,
+            _eventBus,
+            _settingsServiceMock.Object)
+        {
+            IsPlaying = false,
+            IsSpectrumVisible = true
+        };
+
+        // Act
+        bool updated = sut.PollSpectrumOnce();
+
+        // Assert
+        Assert.False(updated);
+        Assert.Equal(0, stubAudio.PullCallCount);
+    }
+
+    /// <summary>
+    /// スペクトラム表示中かつ再生中は PollSpectrumOnce が AudioService からプル取得した FFT 振幅でバーを更新することを検証します。
+    /// </summary>
+    [Fact]
+    public void PollSpectrumOnce_スペクトラム表示かつ再生中_プル取得したFFTからバーが更新される()
+    {
+        // Arrange
+        using var stubAudio = new StubPullSpectrumAudioService();
+        using var sut = new PlayerControlViewModel(
+            stubAudio,
+            _audioEngineMock.Object,
+            _eventBus,
+            _settingsServiceMock.Object)
+        {
+            IsPlaying = true,
+            IsSpectrumVisible = true
+        };
+
+        // Act
+        bool updated = sut.PollSpectrumOnce();
+
+        // Assert
+        Assert.True(updated);
+        Assert.Equal(1, stubAudio.PullCallCount);
+        Assert.Contains(sut.SpectrumValues, bar => bar.Value > 0.0);
+    }
+
+    private sealed class StubPullSpectrumAudioService : IAudioService
+    {
+        public int PullCallCount { get; private set; }
+
+        public event Action<Track?>? TrackChanged { add { } remove { } }
+        public event Action<bool>? PlaybackStateChanged { add { } remove { } }
+        public event Action? PlaybackStopped { add { } remove { } }
+        public event EventHandler? PlaylistEnded { add { } remove { } }
+        public event Action<Track>? TrackPlaybackEnded { add { } remove { } }
+        public event EventHandler<FftEventArgs>? FftCalculated { add { } remove { } }
+        public event Action<List<Track>>? PlaylistChanged { add { } remove { } }
+        public event Action<float>? VolumeChanged { add { } remove { } }
+        public event Action<bool>? ShuffleChanged { add { } remove { } }
+        public event Action<bool>? RepeatChanged { add { } remove { } }
+        public event Action<string>? QueueSourceNameChanged { add { } remove { } }
+
+        public IReadOnlyList<Track> UserQueue => Array.Empty<Track>();
+        public IReadOnlyList<Track> AlbumQueue => Array.Empty<Track>();
+        public Track? CurrentTrack => null;
+        public bool IsPlaying => true;
+        public bool IsPaused => false;
+        public bool IsShuffleEnabled { get; set; }
+        public bool IsRepeatEnabled { get; set; }
+        public TimeSpan CurrentTime => TimeSpan.Zero;
+        public TimeSpan TotalTime => TimeSpan.Zero;
+        public float Volume { get; set; } = 0.5f;
+        public float[] Frequencies => Array.Empty<float>();
+
+        public bool TryGetLatestFftMagnitudes(double[] destination, out int sampleRate)
+        {
+            PullCallCount++;
+            sampleRate = 44100;
+            Array.Clear(destination);
+            if (destination.Length > 23)
+            {
+                destination[23] = 5.0; // 約 1kHz ピーク
+            }
+
+            return true;
+        }
+
+        public void ClearUserQueue() { }
+        public void MoveUserQueueItem(int fromIndex, int toIndex) { }
+        public void MoveAlbumQueueItem(int fromIndex, int toIndex) { }
+        public void MoveAlbumQueueItemToUserQueue(int fromAlbumIndex, int toUserIndex) { }
+        public void SetPlaylist(List<Track> tracks, Track? startTrack = null) { }
+        public void EnqueueTracks(IReadOnlyList<Track> tracks, bool playNext) { }
+        public void RemoveTrack(Track track) { }
+        public void PlayTrack(Track track) { }
+        public void PlayTrack(Track track, bool insertAtBeginning) { }
+        public Task<bool> PlayTrackAsync(Track track, CancellationToken cancellationToken = default) => Task.FromResult(false);
+        public Task<Track?> PlayPlaylistAsync(IReadOnlyList<Track> tracks, Track? startTrack = null, bool? shuffle = null, bool? repeat = null, string? sourceName = null, int? startTrackIndex = null, CancellationToken cancellationToken = default) => Task.FromResult<Track?>(null);
+        public void TogglePlayPause() { }
+        public bool Pause() => false;
+        public Task<bool> ResumeAsync(CancellationToken cancellationToken = default) => Task.FromResult(false);
+        public void Next() { }
+        public Task<NextTrackResult> NextAsync(CancellationToken cancellationToken = default) => Task.FromResult(NextTrackResult.StoppedAtEnd);
+        public void Previous() { }
+        public Task<bool> PreviousAsync(CancellationToken cancellationToken = default) => Task.FromResult(false);
+        public void Stop(bool internalStop = false) { }
+        public void SeekTo(double percentage) { }
+        public void PauseForSeek() { }
+        public void ResumeAfterSeek() { }
+        public void SetGain(int bandIndex, float gain) { }
+        public void UpdateAudioProperties(int sampleRate, int bufferSizeMs) { }
+        public void Dispose() { }
+    }
 }
 
