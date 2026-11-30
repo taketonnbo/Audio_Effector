@@ -284,4 +284,54 @@ public sealed class EqualizerViewModelTests
         Assert.Equal(1.0, sut.OutputPeakLevel, 3);
         Assert.True(sut.IsClipping);
     }
+
+    /// <summary>
+    /// Dispose 後に RefreshOutputPeakLevel を呼び出しても例外をスローせず、DSP ピーク取得を行わないことを検証します。
+    /// </summary>
+    [Fact]
+    public void RefreshOutputPeakLevel_Dispose後に呼び出した場合_安全に無視されること()
+    {
+        // Arrange
+        _audioEngineMock.Setup(e => e.GetEqualizerPeakLevel()).Returns(0.99f);
+        var sut = new EqualizerViewModel(
+            _equalizerAppService,
+            _audioAppService,
+            _eventBus,
+            _settingsServiceMock.Object,
+            _legacyAudioServiceMock.Object);
+        sut.Dispose();
+
+        // Act
+        sut.RefreshOutputPeakLevel();
+
+        // Assert
+        Assert.Equal(0.0, sut.OutputPeakLevel, 3);
+        Assert.False(sut.IsClipping);
+        _audioEngineMock.Verify(e => e.GetEqualizerPeakLevel(), Times.Never);
+    }
+
+    /// <summary>
+    /// 選択中スロットに対して SelectSlotCommand を再実行しても選択状態が維持され破綻しないことを検証します。
+    /// </summary>
+    [Fact]
+    public async Task SelectSlotCommand_選択中スロットを再実行した場合_選択状態が維持されること()
+    {
+        // Arrange
+        using var sut = new EqualizerViewModel(
+            _equalizerAppService,
+            _audioAppService,
+            _eventBus,
+            _settingsServiceMock.Object,
+            _legacyAudioServiceMock.Object);
+
+        // Act
+        await sut.SelectSlotAsync("A");
+        await sut.SelectSlotAsync("B");
+        await sut.SelectSlotAsync("B");
+
+        // Assert
+        Assert.Equal("B", sut.ActiveSlot);
+        Assert.False(sut.IsSlotAActive);
+        Assert.True(sut.IsSlotBActive);
+    }
 }
