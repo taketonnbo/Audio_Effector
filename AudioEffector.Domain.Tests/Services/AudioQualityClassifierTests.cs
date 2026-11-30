@@ -56,7 +56,7 @@ public sealed class AudioQualityClassifierTests
     [InlineData(null, null, "AUDIO", false)]
     [InlineData("", null, "AUDIO", false)]
     public void ResolveFormatNameとIsLossless_コーデック説明と拡張子_期待通りのフォーマット名とロスレス判定を返すこと(
-        string filePath,
+        string? filePath,
         string? codecDescription,
         string expectedFormat,
         bool expectedLossless)

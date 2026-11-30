@@ -346,7 +346,7 @@ public sealed class PlaylistToolsTests
                 // Assert
                 Assert.Equal(legacyAssignedId, playlistJson2.GetProperty("id").GetGuid());
                 List<JsonElement> tracks2 = playlistJson2.GetProperty("tracks").EnumerateArray().ToList();
-                Assert.Equal(["Second Song", "First Song"], tracks2.Select(t => t.GetProperty("title").GetString()).ToArray());
+                Assert.Equal(new string?[] { "Second Song", "First Song" }, tracks2.Select(t => t.GetProperty("title").GetString()));
                 Assert.True(tracks2[0].GetProperty("isFavorite").GetBoolean());
                 Assert.False(tracks2[1].GetProperty("isFavorite").GetBoolean());
             }
@@ -676,7 +676,7 @@ public sealed class PlaylistToolsTests
                 Assert.NotEqual(Guid.Empty, createdId);
                 Assert.Equal("AI 自動作成ドライブ", pl.GetProperty("name").GetString());
                 List<JsonElement> tracks = pl.GetProperty("tracks").EnumerateArray().ToList();
-                Assert.Equal(["Sunset Groove", "Dawn Jazz"], tracks.Select(t => t.GetProperty("title").GetString()).ToArray());
+                Assert.Equal(new string?[] { "Sunset Groove", "Dawn Jazz" }, tracks.Select(t => t.GetProperty("title").GetString()));
                 Assert.True(tracks[0].GetProperty("isFavorite").GetBoolean());
                 Assert.False(tracks[1].GetProperty("isFavorite").GetBoolean());
             }
