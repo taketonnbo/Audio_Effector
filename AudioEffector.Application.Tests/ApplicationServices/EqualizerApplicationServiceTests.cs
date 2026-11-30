@@ -452,6 +452,99 @@ public sealed class EqualizerApplicationServiceTests
         mockLegacy.Verify(s => s.SetEqualizerLimiterEnabled(false), Times.Once);
     }
 
+    /// <summary>
+    /// JSON エクスポート・インポート往復時に同名プリセットが存在する場合は連番リネームで安全に保存されることを検証します。
+    /// </summary>
+    [Fact]
+    public async Task JSONエクスポートおよびインポート_同名プリセット存在時に連番リネームで保存されること()
+    {
+        // Arrange
+        string tempRoot = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"AudioEffector_EqTransfer_{Guid.NewGuid():N}");
+        string exportPath = System.IO.Path.Combine(tempRoot, "export.json");
+        try
+        {
+            var provider = new DataDirectoryProvider(tempRoot);
+            var mockEngine = new Mock<IAudioEngine>();
+            var mockSettings = new Mock<ISettingsRepository>();
+            var mockEventBus = new Mock<IEventBus>();
+            var sut = new EqualizerApplicationService(
+                mockEngine.Object,
+                mockSettings.Object,
+                mockEventBus.Object,
+                legacyAudioService: null,
+                dataDirectoryProvider: provider);
+
+            var original = CreateSamplePreset("MyExport");
+            await sut.SaveCustomPresetAsync(original);
+
+            // Act
+            var exportResult = await sut.ExportPresetToJsonAsync(original, exportPath, preampDb: -2.0f);
+            var importResult = await sut.ImportPresetsFromJsonAsync(exportPath, overwriteExisting: false);
+            var allPresets = await sut.GetPresetsAsync();
+
+            // Assert
+            Assert.True(exportResult.IsSuccess);
+            Assert.True(importResult.IsSuccess);
+            Assert.Single(importResult.Value!);
+            Assert.Equal("MyExport (2)", importResult.Value![0].Preset.Name);
+            Assert.Equal(-2.0f, importResult.Value[0].PreampDb!.Value, 3);
+            Assert.Contains(allPresets, p => p.IsCustom && p.Name == "MyExport");
+            Assert.Contains(allPresets, p => p.IsCustom && p.Name == "MyExport (2)");
+        }
+        finally
+        {
+            if (System.IO.Directory.Exists(tempRoot))
+            {
+                System.IO.Directory.Delete(tempRoot, recursive: true);
+            }
+        }
+    }
+
+    /// <summary>
+    /// ImportAutoEqProfileAsync で AutoEQ テキストを取り込むとカスタムプリセット保存・即時適用・プリアンプ反映が行われることを検証します。
+    /// </summary>
+    [Fact]
+    public async Task ImportAutoEqProfileAsync_正常テキスト入力時_保存およびDSP即時適用が行われること()
+    {
+        // Arrange
+        string tempRoot = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"AudioEffector_AutoEq_{Guid.NewGuid():N}");
+        try
+        {
+            var provider = new DataDirectoryProvider(tempRoot);
+            var mockEngine = new Mock<IAudioEngine>();
+            var mockSettings = new Mock<ISettingsRepository>();
+            var mockEventBus = new Mock<IEventBus>();
+            var sut = new EqualizerApplicationService(
+                mockEngine.Object,
+                mockSettings.Object,
+                mockEventBus.Object,
+                legacyAudioService: null,
+                dataDirectoryProvider: provider);
+
+            const string autoEqText = """
+                Preamp: -3.5 dB
+                Filter 1: ON PK Fc 1000 Hz Gain 4.0 dB Q 1.0
+                """;
+
+            // Act
+            var result = await sut.ImportAutoEqProfileAsync(autoEqText, "Sony WH-1000XM5");
+
+            // Assert
+            Assert.True(result.IsSuccess);
+            Assert.Equal("Sony WH-1000XM5", sut.CurrentPreset.Name);
+            Assert.Equal(-3.5f, sut.PreampDb, 3);
+            mockEngine.Verify(e => e.SetEqualizerAllGainsAsync(It.IsAny<float[]>(), It.IsAny<CancellationToken>()), Times.Once);
+            mockEngine.Verify(e => e.SetEqualizerPreampAsync(-3.5f, It.IsAny<CancellationToken>()), Times.Once);
+        }
+        finally
+        {
+            if (System.IO.Directory.Exists(tempRoot))
+            {
+                System.IO.Directory.Delete(tempRoot, recursive: true);
+            }
+        }
+    }
+
     private static Func<string?> CapturePresetUpdates(Mock<ISettingsRepository> mockSettings, string? value)
     {
         mockSettings.Setup(r => r.UpdateValueAsync("Equalizer_CustomPresets", It.IsAny<Func<string?, string?>>(), It.IsAny<CancellationToken>()))
