@@ -111,4 +111,29 @@ public sealed class AutoEqProfileParserTests
         Assert.False(corrupted.IsSuccess);
         Assert.False(string.IsNullOrWhiteSpace(corrupted.ErrorMessage));
     }
+
+    /// <summary>
+    /// Low Shelf (LSC) および High Shelf (HSC) フィルターが Peaking EQ ではなくシェルフ特性（通過帯域全体）として評価されることを検証します。
+    /// </summary>
+    [Fact]
+    public void Parse_LSCおよびHSCシェルフフィルター指定時_低域および高域全体がシェルフ応答で変換されること()
+    {
+        // Arrange
+        const string text = """
+            Preamp: -4.0 dB
+            Filter 1: ON LSC Fc 105 Hz Gain 4.0 dB Q 0.7
+            Filter 2: ON HSC Fc 6000 Hz Gain -3.0 dB Q 0.7
+            """;
+
+        // Act
+        var result = AutoEqProfileParser.Parse(text, "Shelf Test");
+
+        // Assert
+        Assert.True(result.IsSuccess);
+        var bands = result.Value.Preset.Bands;
+        Assert.InRange(bands[0].Gain.Value, 3.0f, 4.5f);   // 31.25Hz: Low Shelf 通過帯域
+        Assert.InRange(bands[1].Gain.Value, 2.5f, 4.5f);   // 62.5Hz: Low Shelf 通過帯域
+        Assert.InRange(bands[5].Gain.Value, -0.5f, 0.5f);  // 1kHz: ほぼフラット
+        Assert.InRange(bands[9].Gain.Value, -3.5f, -2.0f); // 16kHz: High Shelf 通過帯域
+    }
 }

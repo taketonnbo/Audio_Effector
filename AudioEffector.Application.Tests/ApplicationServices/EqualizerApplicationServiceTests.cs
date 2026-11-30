@@ -545,6 +545,42 @@ public sealed class EqualizerApplicationServiceTests
         }
     }
 
+    /// <summary>
+    /// overwriteExisting が true でも標準プリセット名（Rock）と衝突した場合は連番リネームされることを検証します。
+    /// </summary>
+    [Fact]
+    public async Task ImportAutoEqProfileAsync_標準プリセット同名かつ上書き指定時_連番リネームされること()
+    {
+        // Arrange
+        string tempRoot = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"AudioEffector_BuiltInGuard_{Guid.NewGuid():N}");
+        try
+        {
+            var provider = new DataDirectoryProvider(tempRoot);
+            var sut = new EqualizerApplicationService(
+                Mock.Of<IAudioEngine>(),
+                Mock.Of<ISettingsRepository>(),
+                Mock.Of<IEventBus>(),
+                legacyAudioService: null,
+                dataDirectoryProvider: provider);
+
+            const string autoEqText = "Filter 1: ON PK Fc 1000 Hz Gain 2.0 dB Q 1.0";
+
+            // Act
+            var result = await sut.ImportAutoEqProfileAsync(autoEqText, "Rock", overwriteExisting: true);
+
+            // Assert
+            Assert.True(result.IsSuccess);
+            Assert.Equal("Rock (2)", result.Value.Preset.Name);
+        }
+        finally
+        {
+            if (System.IO.Directory.Exists(tempRoot))
+            {
+                System.IO.Directory.Delete(tempRoot, recursive: true);
+            }
+        }
+    }
+
     private static Func<string?> CapturePresetUpdates(Mock<ISettingsRepository> mockSettings, string? value)
     {
         mockSettings.Setup(r => r.UpdateValueAsync("Equalizer_CustomPresets", It.IsAny<Func<string?, string?>>(), It.IsAny<CancellationToken>()))
