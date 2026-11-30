@@ -8,9 +8,7 @@
              mc:Ignorable="d" 
              d:DesignHeight="600" d:DesignWidth="800">
     <UserControl.Resources>
-        <!-- Color definitions if needed -->
-        <Color x:Key="NeonCyanColor">#00FFFF</Color>
-        <SolidColorBrush x:Key="NeonCyanBrush" Color="{StaticResource NeonCyanColor}"/>
+        <!-- Color definitions (Theme NeonCyanBrush / DarkNeonCyanBrush are resolved dynamically from active theme) -->
         <Color x:Key="NeonVolumeColor">#008B8B</Color>
         <SolidColorBrush x:Key="NeonVolumeBrush" Color="{StaticResource NeonVolumeColor}"/>
         <SolidColorBrush x:Key="ClipWarningBrush" Color="#E53E3E"/>
@@ -230,10 +228,10 @@
                                     <RepeatButton Command="{x:Static Slider.DecreaseLarge}" Background="Transparent" BorderThickness="0" Width="4" HorizontalAlignment="Center"/>
                                 </Track.DecreaseRepeatButton>
                                 <Track.IncreaseRepeatButton>
-                                    <RepeatButton Command="{x:Static Slider.IncreaseLarge}" Background="{StaticResource NeonCyanBrush}" Opacity="0.5" BorderThickness="0" Width="4" HorizontalAlignment="Center"/>
+                                    <RepeatButton Command="{x:Static Slider.IncreaseLarge}" Background="{DynamicResource DarkNeonCyanBrush}" Opacity="0.5" BorderThickness="0" Width="4" HorizontalAlignment="Center"/>
                                 </Track.IncreaseRepeatButton>
                                 <Track.Thumb>
-                                    <Thumb Width="10" Height="10" Background="White" BorderBrush="{StaticResource NeonCyanBrush}" BorderThickness="1">
+                                    <Thumb Width="10" Height="10" Background="White" BorderBrush="{DynamicResource DarkNeonCyanBrush}" BorderThickness="1">
                                         <Thumb.Template>
                                             <ControlTemplate TargetType="Thumb">
                                                 <Ellipse Fill="{TemplateBinding Background}" Stroke="{TemplateBinding BorderBrush}" StrokeThickness="1"/>
@@ -544,10 +542,10 @@
                     </ItemsControl.ItemsPanel>
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>
-                            <Grid Margin="5,0" Background="Transparent" ToolTip="ダブルクリックで 0.0 dB にリセット">
-                                <Grid.InputBindings>
-                                    <MouseBinding Gesture="LeftDoubleClick" Command="{Binding ResetGainCommand}"/>
-                                </Grid.InputBindings>
+                            <Grid Margin="5,0"
+                                  Background="Transparent"
+                                  PreviewMouseLeftButtonDown="OnBandSliderPreviewMouseLeftButtonDown"
+                                  ToolTip="ダブルクリックで 0.0 dB にリセット">
                                 <Grid.RowDefinitions>
                                     <RowDefinition Height="Auto"/>
                                     <RowDefinition Height="*"/>

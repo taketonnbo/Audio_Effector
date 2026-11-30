@@ -1,5 +1,6 @@
 ﻿using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using AudioEffector.Presentation.ViewModels;
 
 namespace AudioEffector.Presentation.Views;
@@ -93,5 +94,17 @@ public partial class EqualizerView : UserControl
     private void OnSpectrumUpdated(double[] bars)
     {
         CurveControl.UpdateSpectrum(bars);
+    }
+
+    private void OnBandSliderPreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (e.ClickCount == 2 && sender is FrameworkElement { DataContext: BandViewModel band })
+        {
+            if (band.ResetGainCommand.CanExecute(null))
+            {
+                band.ResetGainCommand.Execute(null);
+                e.Handled = true;
+            }
+        }
     }
 }
