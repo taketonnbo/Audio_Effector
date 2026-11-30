@@ -165,7 +165,30 @@ AI エージェントが「曲の検索」（#305: `search_tracks`）や「ア�
     2. 「Audio Effector をミニプレイヤーで起動して」（未起動時のみ `launch_app(mode: "mini_player")`）
     3. 「そのアルバムをシャッフルで再生して」（`play_album(albumId: "...", shuffle: true)`）
 
-### 2.6 段階的に拡張される連携機能カテゴリ（Phase 2 以降）
+### 2.6 イコライザー・プリセット制御機能（Phase 2 #637 提供）
+
+AI アシスタントから自然言語で「ジャズに合うプリセットへ切り替えて」「深夜作業用に高音を抑えて低音を少し持ち上げたプリセットを作成して適用して」といった音響チューニング体験を実現するため、10 バンドイコライザーおよびプリセット制御用の 6 ツールを提供します。
+
+- **プリセット一覧取得（`list_equalizer_presets`）**:
+  - 利用可能な組み込みプリセット（9 種: Flat, Rock, Pop, Jazz, Classic, Club, Vocal, Treble Boost, Bass Boost）およびユーザーが保存したカスタムプリセット一覧と、各プリセットの 10 バンド周波数（31.25Hz〜16kHz）・ゲイン（dB）を取得できます。
+  - Audio Effector デスクトップアプリ本体が未起動の状態でも利用でき、`presets.json` の最新状態が反映されます。
+- **現在のイコライザー状態取得（`get_equalizer_state`）**:
+  - 起動中の Audio Effector 本体の現在適用中プリセット名・カスタム判定・10 バンド周波数およびゲイン・有効／バイパス状態・プリアンプ値（dB）・ソフトリミッター有効状態を読み取り専用で取得できます。
+- **プリセットのリアルタイム適用（`apply_equalizer_preset`）**:
+  - 指定したプリセット名（大文字・小文字区別なし完全一致）を起動中の Audio Effector 本体へリアルタイム適用します。現在の再生やウィンドウ状態（通常メイン画面／ミニプレイヤー）を中断・変更せず、オーディオ出力とイコライザー画面のスライダー・カーブ表示へ即時同期します。
+- **バンドゲイン・バイパス・プリアンプ・リミッター調整（`set_equalizer_bands`）**:
+  - 全 10 バンドゲイン配列（`-12.0`〜`+12.0` dB）または単一バンド指定（`bandIndex` 0〜9 ＋ `bandGainDb`）、および任意のバイパス（`enabled`）・プリアンプ（`preampDb`: `-12.0`〜`+12.0` dB）・ソフトリミッター（`limiterEnabled`）をリアルタイム適用できます。
+- **カスタムプリセット保存（`save_equalizer_preset`）**:
+  - 指定したプリセット名と 10 バンドゲインをカスタムプリセットとしてプロセス間ファイルロック付きで `presets.json` へ保存します（WPF 本体未起動でも利用可能）。組み込みプリセットの上書きは防止され、既存カスタムプリセットと同名の場合は上書き更新します。
+- **カスタムプリセット削除（`delete_equalizer_preset`）**:
+  - 指定したカスタムプリセットをプロセス間ファイルロック付きで `presets.json` から削除します（WPF 本体未起動でも利用可能）。組み込みプリセットの誤削除は防止されます。
+- **利用例**:
+  - 「利用できるイコライザープリセットを教えて」（`list_equalizer_presets`）
+  - 「ジャズに合うプリセットを適用して」（`apply_equalizer_preset(presetName: "Jazz")`）
+  - 「深夜作業用に低音を少し上げて高音を抑えた『Late Night』プリセットを保存して適用して」（`save_equalizer_preset` → `apply_equalizer_preset`）
+  - 「イコライザーを一時的にバイパスして」（`set_equalizer_bands(enabled: false)`）
+
+### 2.7 段階的に拡張される連携機能カテゴリ（Phase 2 以降）
 
 Phase 2 では、共通の入出力規約のもとで以下の機能カテゴリを MCP ツール／リソースとして順次拡充していきます（個別ツールの詳細は各機能 Issue の実装時に本仕様書へ随時追記します）。
 
@@ -174,11 +197,11 @@ Phase 2 では、共通の入出力規約のもとで以下の機能カテゴリ
 | **アプリ起動・ライフサイクル** | Audio Effector 本体を通常起動またはミニプレイヤー起動し、起動済み時は既存状態を維持する（`launch_app` 実装済み・省略時既定モードは設定画面から切替可能） | #316（アプリの起動）, #318（既定起動モード設定） |
 | **楽曲ライブラリ参照・検索** | 曲名・アーティスト・アルバム・ジャンル・リリース年・お気に入り条件でライブラリを検索し、条件に合う楽曲一覧やアルバム一覧を取得する（`search_tracks`, `search_albums` 実装済み） | #305（曲の検索）, #331（アルバム・プレイリスト検索） |
 | **プレイリスト管理** | 既存プレイリストの一覧・内容を検索・確認し（`search_playlists` 実装済み）、AI が選んだ楽曲で新しいプレイリストを自動作成・永続化し（`create_playlist` 実装済み）、既存プレイリストの楽曲追加・削除・曲順並び替え・名称変更を行い（`add_tracks_to_playlist`, `remove_tracks_from_playlist`, `reorder_playlist_track`, `rename_playlist` 実装済み）、不要になったプレイリストを安全に削除する（`delete_playlist` 実装済み） | #331（アルバム・プレイリスト検索）, #335（プレイリスト自動作成）, #336（プレイリスト自動編集）, #337（プレイリスト削除） |
-| **イコライザー・プリセット** | 現在のイコライザー設定や登録済みプリセットを確認し、聴くジャンルに合わせてプリセットを切り替える | Phase 2 順次追加 |
+| **イコライザー・プリセット** | 組み込み・カスタムプリセット一覧の参照（`list_equalizer_presets` 実装済み）、カスタムプリセットの保存・削除（`save_equalizer_preset`, `delete_equalizer_preset` 実装済み）、および起動中本体への現在状態参照・プリセット適用・バンド／バイパス／プリアンプ／リミッター調整（`get_equalizer_state`, `apply_equalizer_preset`, `set_equalizer_bands` 実装済み）を実行する | #637（イコライザー・プリセット制御） |
 | **アプリケーション設定** | 監視フォルダや表示設定などの現在値を確認・調整する | Phase 2 順次追加 |
 | **再生制御・再生キュー連携** | 現在の再生状態・再生中トラック・位置・音量・キュー件数（`get_playback_state` 実装済み）および再生キュー内容（`get_playback_queue` 実装済み）を照会し、検索した楽曲・アルバム・プレイリストの再生開始（`play_track`, `play_album`, `play_playlist` 実装済み）、再生キューへの追加（`enqueue_tracks` 実装済み）、および基本再生制御（`pause_playback`, `resume_playback`, `stop_playback`, `next_track`, `previous_track` 実装済み）を実行する。今後、音量・シーク・キュー編集を順次拡張 | #306（曲の再生）, #328（再生状態の取得）, #329（基本再生制御）, #330（アルバム・プレイリスト再生）, #333（再生キューの参照）, #334（再生キューの追加）ほか |
 
-### 2.7 Audio Effector デスクトップアプリ本体との共存動作
+### 2.8 Audio Effector デスクトップアプリ本体との共存動作
 
 - **最新ライブラリ・設定の共有**:
   - Audio Effector デスクトップアプリ本体と MCP サーバは、同じユーザーデータ領域（`%APPDATA%\AudioEffector\`）を参照します。
@@ -189,7 +212,7 @@ Phase 2 では、共通の入出力規約のもとで以下の機能カテゴリ
   - 再生開始や一時停止などのリアルタイム再生操作は、起動中の Audio Effector デスクトップアプリ本体と連携して実行されるため、アプリ画面上の再生バー・ミニプレイヤー・スペクトラムアナライザ・再生キューと完全に同期します。
   - デスクトップアプリ本体が起動していない状態で再生操作を実行した場合は、意図しないバックグラウンド再生を防ぐため、「Audio Effector 本体を起動してから再試行してください」といった分かりやすい案内メッセージを返します。
 
-### 2.8 分かりやすいエラー通知と安全なログ出力
+### 2.9 分かりやすいエラー通知と安全なログ出力
 
 - **一貫したエラー案内**:
   - 指定したパラメータに誤りがある場合、対象の楽曲やファイルが見つからない場合、あるいはデスクトップアプリ本体が未起動の場合などに、原因と対処法が分かる構造化エラーメッセージを返却します。
@@ -233,4 +256,4 @@ Phase 2 では、共通の入出力規約のもとで以下の機能カテゴリ
   - 親 Epic: [#294](https://github.com/taketonnbo/Audio_Effector/issues/294)（C# による MCP サーバ機能の追加）
   - Phase 0（設計）: [#295](https://github.com/taketonnbo/Audio_Effector/issues/295), [#298](https://github.com/taketonnbo/Audio_Effector/issues/298), [#303](https://github.com/taketonnbo/Audio_Effector/issues/303)
   - Phase 1（基盤実装）: [#296](https://github.com/taketonnbo/Audio_Effector/issues/296)
-  - Phase 2（機能拡張）: [#301](https://github.com/taketonnbo/Audio_Effector/issues/301), [#305](https://github.com/taketonnbo/Audio_Effector/issues/305), [#306](https://github.com/taketonnbo/Audio_Effector/issues/306), [#316](https://github.com/taketonnbo/Audio_Effector/issues/316), [#318](https://github.com/taketonnbo/Audio_Effector/issues/318), [#328](https://github.com/taketonnbo/Audio_Effector/issues/328), [#329](https://github.com/taketonnbo/Audio_Effector/issues/329), [#330](https://github.com/taketonnbo/Audio_Effector/issues/330), [#331](https://github.com/taketonnbo/Audio_Effector/issues/331), [#333](https://github.com/taketonnbo/Audio_Effector/issues/333), [#334](https://github.com/taketonnbo/Audio_Effector/issues/334), [#335](https://github.com/taketonnbo/Audio_Effector/issues/335), [#336](https://github.com/taketonnbo/Audio_Effector/issues/336), [#337](https://github.com/taketonnbo/Audio_Effector/issues/337)
+  - Phase 2（機能拡張）: [#301](https://github.com/taketonnbo/Audio_Effector/issues/301), [#305](https://github.com/taketonnbo/Audio_Effector/issues/305), [#306](https://github.com/taketonnbo/Audio_Effector/issues/306), [#316](https://github.com/taketonnbo/Audio_Effector/issues/316), [#318](https://github.com/taketonnbo/Audio_Effector/issues/318), [#328](https://github.com/taketonnbo/Audio_Effector/issues/328), [#329](https://github.com/taketonnbo/Audio_Effector/issues/329), [#330](https://github.com/taketonnbo/Audio_Effector/issues/330), [#331](https://github.com/taketonnbo/Audio_Effector/issues/331), [#333](https://github.com/taketonnbo/Audio_Effector/issues/333), [#334](https://github.com/taketonnbo/Audio_Effector/issues/334), [#335](https://github.com/taketonnbo/Audio_Effector/issues/335), [#336](https://github.com/taketonnbo/Audio_Effector/issues/336), [#337](https://github.com/taketonnbo/Audio_Effector/issues/337), [#637](https://github.com/taketonnbo/Audio_Effector/issues/637)

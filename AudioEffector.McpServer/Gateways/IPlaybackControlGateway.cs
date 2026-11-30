@@ -135,6 +135,44 @@ public interface IPlaybackControlGateway
         bool? shuffle,
         bool? repeat,
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// 起動中の Audio Effector 本体から現在のイコライザー状態（適用中プリセット・10 バンド・有効状態・プリアンプ・リミッター）を取得します。
+    /// </summary>
+    /// <param name="cancellationToken">キャンセル要求トークン。</param>
+    /// <returns>現在のイコライザー状態または標準エラーコードを含む処理結果。</returns>
+    Task<PlaybackControlResult<EqualizerStateResponse>> GetEqualizerStateAsync(
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// 指定されたプリセット名を起動中の Audio Effector 本体へリアルタイム適用します。
+    /// </summary>
+    /// <param name="presetName">適用対象のプリセット名（大文字・小文字区別なし完全一致）。</param>
+    /// <param name="cancellationToken">キャンセル要求トークン。</param>
+    /// <returns>適用後のイコライザー状態または標準エラーコードを含む処理結果。</returns>
+    Task<PlaybackControlResult<EqualizerStateResponse>> ApplyEqualizerPresetAsync(
+        string presetName,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// 起動中の Audio Effector 本体へ 10 バンドゲイン・単一バンドゲイン・バイパス・プリアンプ・リミッター設定をリアルタイム適用します。
+    /// </summary>
+    /// <param name="bandGains">10 バンドすべてのゲイン値一覧（dB、-12.0〜+12.0、省略可）。</param>
+    /// <param name="bandIndex">単一バンド調整時のバンドインデックス（0〜9、省略可）。</param>
+    /// <param name="bandGainDb">単一バンド調整時のゲイン値（dB、-12.0〜+12.0、省略可）。</param>
+    /// <param name="isEnabled">イコライザー有効状態（<see langword="false"/> でバイパス、省略時は現在値を維持）。</param>
+    /// <param name="preampDb">プリアンプゲイン（dB、-12.0〜+12.0、省略時は現在値を維持）。</param>
+    /// <param name="isLimiterEnabled">ソフトリミッター有効状態（省略時は現在値を維持）。</param>
+    /// <param name="cancellationToken">キャンセル要求トークン。</param>
+    /// <returns>適用後のイコライザー状態または標準エラーコードを含む処理結果。</returns>
+    Task<PlaybackControlResult<EqualizerStateResponse>> SetEqualizerBandsAsync(
+        IReadOnlyList<float>? bandGains,
+        int? bandIndex,
+        float? bandGainDb,
+        bool? isEnabled,
+        float? preampDb,
+        bool? isLimiterEnabled,
+        CancellationToken cancellationToken = default);
 }
 
 /// <summary>
