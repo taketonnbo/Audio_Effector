@@ -2,7 +2,7 @@
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <TargetFramework>net8.0-windows</TargetFramework>
+    <TargetFramework>net10.0-windows</TargetFramework>
     <UseWPF>true</UseWPF>
     <ApplicationIcon>Audio_Effector_icon_1.0.1.ico</ApplicationIcon>
     <EnableDefaultPageItems>false</EnableDefaultPageItems>
