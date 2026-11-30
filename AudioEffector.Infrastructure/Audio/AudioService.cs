@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using AudioEffector.Application.ApplicationServices;
 using AudioEffector.Application.Common;
 using AudioEffector.Domain.Entities;
+using AudioEffector.Domain.ValueObjects;
 using NAudio.Dsp;
 using NAudio.Wave;
 using NAudio.Wave.SampleProviders;
@@ -70,6 +71,7 @@ public class AudioService : IAudioService
     private bool _hasExplicitOutputSettings;
     private volatile bool _isDoPActive;
     private string _activeOutputStatusText = string.Empty;
+    private AudioSignalPathInfo _baseSignalPathInfo = AudioSignalPathInfo.Empty;
     private WdlResamplingSampleProvider? _resampler;
     private VolumeSampleProvider? _masterVolumeProvider;
     private SampleAggregator? _sampleAggregator;
@@ -1204,7 +1206,13 @@ public class AudioService : IAudioService
         AudioOutputMode EffectiveOutputMode,
         DsdDoPWaveProvider? DoPProvider = null,
         bool IsDoP = false,
-        string? FallbackNote = null);
+        string? FallbackNote = null,
+        string SourceFilePath = "",
+        int SourceSampleRate = 0,
+        int SourceBitDepth = 0,
+        int SourceChannels = 0,
+        int DspSampleRate = 0,
+        bool IsPeakNormalizationActive = false);
 
     private PreparedPlaybackPipeline? TryPreparePlaybackPipeline(
         string filePath,
@@ -1260,7 +1268,13 @@ public class AudioService : IAudioService
                     TotalTimeTicks: dopTotalTicks,
                     EffectiveOutputMode: AudioOutputMode.WasapiExclusive,
                     DoPProvider: dopProvider,
-                    IsDoP: true);
+                    IsDoP: true,
+                    SourceFilePath: filePath,
+                    SourceSampleRate: dopProvider.WaveFormat.SampleRate,
+                    SourceBitDepth: 1,
+                    SourceChannels: dopProvider.WaveFormat.Channels,
+                    DspSampleRate: dopProvider.WaveFormat.SampleRate,
+                    IsPeakNormalizationActive: false);
                 dopProvider = null;
                 return dopResult;
             }
@@ -1353,7 +1367,13 @@ public class AudioService : IAudioService
                 effectiveOutputMode,
                 DoPProvider: null,
                 IsDoP: false,
-                FallbackNote: !allowDoP ? "DoP 非対応のため PCM 変換へフォールバックしました" : null);
+                FallbackNote: !allowDoP ? "DoP 非対応のため PCM 変換へフォールバックしました" : null,
+                SourceFilePath: filePath,
+                SourceSampleRate: preparedAudioFile.WaveFormat.SampleRate,
+                SourceBitDepth: preparedAudioFile.WaveFormat.BitsPerSample,
+                SourceChannels: preparedAudioFile.WaveFormat.Channels,
+                DspSampleRate: effectiveSampleRate,
+                IsPeakNormalizationActive: settings.EnableNormalize);
             preparedAudioFile = null;
             preparedReadAheadBuffer = null;
             return result;
@@ -1461,10 +1481,189 @@ public class AudioService : IAudioService
 
         string statusText = BuildOutputStatusText(prepared, outputResult);
         Volatile.Write(ref _activeOutputStatusText, statusText);
+
+        bool isEqStageEnabled = !prepared.IsDoP && _equalizerEnabled;
+        var signalPath = BuildSignalPathInfo(
+            track: _currentlyPlayingTrack,
+            sourceFilePath: prepared.SourceFilePath,
+            sourceSampleRate: prepared.SourceSampleRate,
+            sourceBitDepth: prepared.SourceBitDepth,
+            sourceChannels: prepared.SourceChannels,
+            isResampled: prepared.Resampler != null,
+            dspSampleRate: prepared.DspSampleRate,
+            isEqualizerActive: isEqStageEnabled && HasActiveEqualizerBandLocked(),
+            equalizerPreampDb: isEqStageEnabled ? _equalizerPreampDb : 0.0f,
+            isLimiterEnabled: isEqStageEnabled && _equalizerLimiterEnabled,
+            isPeakNormalizationActive: prepared.IsPeakNormalizationActive,
+            isDoP: prepared.IsDoP,
+            outputBackend: outputResult.Backend,
+            outputDeviceName: string.Empty, // デバイス名は後続の UI/モニター連携（#615 等）で補完予定
+            outputLatencyMs: _bufferSizeMs);
+        Volatile.Write(ref _baseSignalPathInfo, signalPath);
+
         if (!string.IsNullOrEmpty(statusText))
         {
             _uiDispatcher.BeginInvoke(() => OutputStatusChanged?.Invoke(statusText));
         }
+    }
+
+    /// <summary>
+    /// 現在の再生パイプライン構成と出力結果から不変のシグナルパス情報スナップショットを構築します
+    /// </summary>
+    /// <param name="track">再生中トラック（未指定可）</param>
+    /// <param name="sourceFilePath">音源ファイルパス</param>
+    /// <param name="sourceSampleRate">音源サンプリングレート（Hz）</param>
+    /// <param name="sourceBitDepth">音源ビット深度（bit）</param>
+    /// <param name="sourceChannels">音源チャネル数</param>
+    /// <param name="isResampled">リサンプリング有無</param>
+    /// <param name="dspSampleRate">DSP サンプリングレート（Hz）</param>
+    /// <param name="isEqualizerActive">イコライザー実効有効状態</param>
+    /// <param name="equalizerPreampDb">プリアンプゲイン（dB）</param>
+    /// <param name="isLimiterEnabled">ソフトリミッター有効状態</param>
+    /// <param name="isPeakNormalizationActive">ピークノーマライズ有効状態</param>
+    /// <param name="isDoP">DoP 出力有効状態</param>
+    /// <param name="outputBackend">採用された出力バックエンド</param>
+    /// <param name="outputDeviceName">出力デバイス名</param>
+    /// <param name="outputLatencyMs">出力レイテンシ（ms）</param>
+    /// <returns>構築されたシグナルパス情報</returns>
+    internal static AudioSignalPathInfo BuildSignalPathInfo(
+        Track? track,
+        string sourceFilePath,
+        int sourceSampleRate,
+        int sourceBitDepth,
+        int sourceChannels,
+        bool isResampled,
+        int dspSampleRate,
+        bool isEqualizerActive,
+        float equalizerPreampDb,
+        bool isLimiterEnabled,
+        bool isPeakNormalizationActive,
+        bool isDoP,
+        AudioOutputBackend outputBackend,
+        string outputDeviceName,
+        int outputLatencyMs)
+    {
+        int effectiveSourceSampleRate = track?.SampleRate > 0 ? track.SampleRate : sourceSampleRate;
+        int effectiveBitDepth = track?.BitsPerSample > 0 ? track.BitsPerSample : sourceBitDepth;
+        int effectiveBitrateKbps = track?.Bitrate > 0 ? track.Bitrate : 0;
+        int effectiveDspSampleRate = dspSampleRate > 0 ? dspSampleRate : effectiveSourceSampleRate;
+
+        string sourceFormatLabel = FormatSourceLabel(track, sourceFilePath, effectiveSourceSampleRate, effectiveBitDepth, isDoP);
+        string outputModeLabel = isDoP
+            ? "WASAPI DoP"
+            : outputBackend switch
+            {
+                AudioOutputBackend.WasapiExclusiveEventSync => "WASAPI Exclusive",
+                AudioOutputBackend.WaveOutEvent => "WaveOut",
+                _ => "WASAPI Shared"
+            };
+
+        bool isWasapiExclusive = outputBackend == AudioOutputBackend.WasapiExclusiveEventSync;
+        bool isBitExact = AudioSignalPathInfo.EvaluateBitExact(
+            isDoP: isDoP,
+            isWasapiExclusive: isWasapiExclusive,
+            isResampled: isResampled,
+            isEqualizerActive: isEqualizerActive,
+            equalizerPreampDb: equalizerPreampDb,
+            isLimiterEnabled: isLimiterEnabled,
+            isPeakNormalizationActive: isPeakNormalizationActive);
+
+        return new AudioSignalPathInfo(
+            sourceFormatLabel: sourceFormatLabel,
+            sourceSampleRate: effectiveSourceSampleRate,
+            sourceBitDepth: effectiveBitDepth,
+            sourceChannels: sourceChannels,
+            bitrateKbps: effectiveBitrateKbps,
+            isResampled: isResampled,
+            dspSampleRate: effectiveDspSampleRate,
+            isEqualizerActive: isEqualizerActive,
+            equalizerPreampDb: equalizerPreampDb,
+            isLimiterEnabled: isLimiterEnabled,
+            isPeakNormalizationActive: isPeakNormalizationActive,
+            outputModeLabel: outputModeLabel,
+            outputDeviceName: outputDeviceName,
+            outputSampleRate: effectiveDspSampleRate,
+            outputLatencyMs: outputLatencyMs,
+            isBitExact: isBitExact,
+            limiterGainReductionDb: 0.0f,
+            clipCount: 0L);
+    }
+
+    private static string FormatSourceLabel(
+        Track? track,
+        string sourceFilePath,
+        int sampleRate,
+        int bitDepth,
+        bool isDoP)
+    {
+        string format = !string.IsNullOrWhiteSpace(track?.Format)
+            ? track.Format.Trim().ToUpperInvariant()
+            : System.IO.Path.GetExtension(sourceFilePath).TrimStart('.').ToUpperInvariant();
+
+        if (isDoP || format.StartsWith("DSD", StringComparison.OrdinalIgnoreCase) || format is "DSF" or "DFF")
+        {
+            return format.StartsWith("DSD", StringComparison.OrdinalIgnoreCase) ? format : "DSD";
+        }
+
+        if (sampleRate <= 0)
+        {
+            return format;
+        }
+
+        string srText = (sampleRate % 1000 == 0)
+            ? $"{sampleRate / 1000}k"
+            : $"{sampleRate / 1000.0:0.#}k";
+
+        string rateBit = bitDepth > 0 ? $"{srText}/{bitDepth}b" : srText;
+        return string.IsNullOrEmpty(format) ? rateBit : $"{format} {rateBit}";
+    }
+
+    private bool HasActiveEqualizerBandLocked()
+    {
+        for (int i = 0; i < _equalizerBandGains.Length; i++)
+        {
+            if (MathF.Abs(_equalizerBandGains[i]) >= EqualizerDsp.GAIN_EPSILON)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private void RefreshSignalPathDspStateLocked()
+    {
+        var current = Volatile.Read(ref _baseSignalPathInfo);
+        if (string.IsNullOrEmpty(current.OutputModeLabel))
+        {
+            return;
+        }
+
+        bool isDoP = string.Equals(current.OutputModeLabel, "WASAPI DoP", StringComparison.Ordinal);
+        bool isWasapiExclusive = isDoP || string.Equals(current.OutputModeLabel, "WASAPI Exclusive", StringComparison.Ordinal);
+        bool isEqStageEnabled = !isDoP && _equalizerEnabled;
+        bool isEqActive = isEqStageEnabled && HasActiveEqualizerBandLocked();
+        float preampDb = isEqStageEnabled ? _equalizerPreampDb : 0.0f;
+        bool limiterEnabled = isEqStageEnabled && _equalizerLimiterEnabled;
+
+        bool isBitExact = AudioSignalPathInfo.EvaluateBitExact(
+            isDoP: isDoP,
+            isWasapiExclusive: isWasapiExclusive,
+            isResampled: current.IsResampled,
+            isEqualizerActive: isEqActive,
+            equalizerPreampDb: preampDb,
+            isLimiterEnabled: limiterEnabled,
+            isPeakNormalizationActive: current.IsPeakNormalizationActive);
+
+        Volatile.Write(
+            ref _baseSignalPathInfo,
+            current with
+            {
+                IsEqualizerActive = isEqActive,
+                EqualizerPreampDb = preampDb,
+                IsLimiterEnabled = limiterEnabled,
+                IsBitExact = isBitExact
+            });
     }
 
     private static string BuildOutputStatusText(PreparedPlaybackPipeline prepared, AudioOutputCreationResult outputResult)
@@ -1689,6 +1888,7 @@ public class AudioService : IAudioService
         _masterVolumeProvider = null;
         _isDoPActive = false;
         Volatile.Write(ref _activeOutputStatusText, string.Empty);
+        Volatile.Write(ref _baseSignalPathInfo, AudioSignalPathInfo.Empty);
         Volatile.Write(ref _equalizer, null);
         Volatile.Write(ref _sampleAggregator, null);
         Volatile.Write(ref _positionTracker, null);
@@ -2174,6 +2374,7 @@ public class AudioService : IAudioService
             if (bandIndex >= 0 && bandIndex < _equalizerBandGains.Length && float.IsFinite(gain))
             {
                 _equalizerBandGains[bandIndex] = gain;
+                RefreshSignalPathDspStateLocked();
             }
         }
 
@@ -2189,6 +2390,7 @@ public class AudioService : IAudioService
         lock (_lock)
         {
             _equalizerEnabled = enabled;
+            RefreshSignalPathDspStateLocked();
         }
 
         var eq = Volatile.Read(ref _equalizer);
@@ -2214,6 +2416,7 @@ public class AudioService : IAudioService
 
             clamped = Math.Clamp(preampDb, EqualizerDsp.MIN_PREAMP_DB, EqualizerDsp.MAX_PREAMP_DB);
             _equalizerPreampDb = clamped;
+            RefreshSignalPathDspStateLocked();
         }
 
         Volatile.Read(ref _equalizer)?.SetPreampGain(clamped);
@@ -2228,6 +2431,7 @@ public class AudioService : IAudioService
         lock (_lock)
         {
             _equalizerLimiterEnabled = enabled;
+            RefreshSignalPathDspStateLocked();
         }
 
         var eq = Volatile.Read(ref _equalizer);
@@ -2416,6 +2620,34 @@ public class AudioService : IAudioService
         }
 
         return aggregator.TryCalculateMidSideFftMagnitudes(midDest, sideDest, out sampleRate);
+    }
+
+    /// <summary>
+    /// 現在の再生パイプラインのシグナルパス情報および最新のDSPテレメトリ（リミッターGR・クリップ回数）をロックフリーで取得します
+    /// </summary>
+    /// <returns>現在のシグナルパス＆DSPテレメトリ（未再生時は <see cref="AudioSignalPathInfo.Empty"/>）</returns>
+    public AudioSignalPathInfo GetCurrentSignalPathInfo()
+    {
+        var baseInfo = Volatile.Read(ref _baseSignalPathInfo);
+        var eq = Volatile.Read(ref _equalizer);
+        if (eq is null)
+        {
+            return baseInfo;
+        }
+
+        return baseInfo with
+        {
+            LimiterGainReductionDb = eq.ConsumeLimiterGainReductionDb(),
+            ClipCount = eq.ClipCount
+        };
+    }
+
+    /// <summary>
+    /// 再生中のオーディオ出力における 0 dBFS 超過クリップカウンタを 0 にリセットします
+    /// </summary>
+    public void ResetAudioClipCount()
+    {
+        Volatile.Read(ref _equalizer)?.ResetClipCount();
     }
 
     /// <summary>
