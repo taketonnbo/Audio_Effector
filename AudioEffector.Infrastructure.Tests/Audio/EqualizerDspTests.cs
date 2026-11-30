@@ -31,7 +31,11 @@ public sealed class EqualizerDspTests
         {
             int available = Math.Min(count, _samples.Length - _position);
             if (available <= 0) return 0;
-            Array.Copy(_samples, _position, buffer, offset, available);
+            for (int i = 0; i < available; i++)
+            {
+                buffer[offset + i] = _samples[_position + i];
+            }
+
             _position += available;
             return available;
         }
@@ -495,6 +499,62 @@ public sealed class EqualizerDspTests
         // Assert
         Assert.Equal(2L, countAfterBypass);
         Assert.Equal(0L, countAfterReset);
+    }
+
+    /// <summary>
+    /// アクティブ経路でプリアンプ増幅により 0 dBFS を超過した際に ClipCount が加算され、ソフトリミッター有効時はクリップが抑止されることを検証します。
+    /// </summary>
+    [Fact]
+    public void ClipCount_アクティブ経路でプリアンプ超過時に加算されソフトリミッター有効時は抑止されること()
+    {
+        // Arrange: 0.7f に +6dB（約2倍 -> 1.4f）を適用
+        var inputSamples = new float[] { 0.7f, -0.7f, 0.2f, -0.2f };
+        var sourceWithoutLimiter = new TestSampleProvider(sampleRate: 44100, channels: 1, samples: inputSamples);
+        var sutWithoutLimiter = new EqualizerDsp(sourceWithoutLimiter, DefaultFrequencies);
+        sutWithoutLimiter.SetPreampGain(6.0f);
+
+        var sourceWithLimiter = new TestSampleProvider(sampleRate: 44100, channels: 1, samples: inputSamples);
+        var sutWithLimiter = new EqualizerDsp(sourceWithLimiter, DefaultFrequencies)
+        {
+            IsLimiterEnabled = true
+        };
+        sutWithLimiter.SetPreampGain(6.0f);
+
+        var bufferA = new float[inputSamples.Length];
+        var bufferB = new float[inputSamples.Length];
+
+        // Act
+        sutWithoutLimiter.Read(bufferA, 0, bufferA.Length);
+        sutWithLimiter.Read(bufferB, 0, bufferB.Length);
+
+        // Assert
+        Assert.Equal(2L, sutWithoutLimiter.ClipCount);
+        Assert.Equal(0L, sutWithLimiter.ClipCount);
+        Assert.True(sutWithLimiter.LastLimiterGainReductionDb < 0.0f);
+    }
+
+    /// <summary>
+    /// NAudio の WaveBuffer.FloatBuffer（byte[] エイリアス配列）を渡しても例外なく GR・クリップ計測が動作することを検証します。
+    /// </summary>
+    [Fact]
+    public void Read_WaveBufferのFloatBufferを渡した場合_例外なくGRとクリップ計測が動作すること()
+    {
+        // Arrange
+        var inputSamples = new float[] { 0.5f, 1.4f, -1.3f, 0.2f };
+        var source = new TestSampleProvider(sampleRate: 44100, channels: 1, samples: inputSamples);
+        var sut = new EqualizerDsp(source, DefaultFrequencies)
+        {
+            IsLimiterEnabled = true
+        };
+        var waveBuffer = new WaveBuffer(new byte[inputSamples.Length * sizeof(float)]);
+
+        // Act
+        int read = sut.Read(waveBuffer.FloatBuffer, 0, inputSamples.Length);
+
+        // Assert
+        Assert.Equal(inputSamples.Length, read);
+        Assert.True(sut.LastLimiterGainReductionDb < 0.0f);
+        Assert.Equal(0L, sut.ClipCount);
     }
 
     private sealed class LoopingSineSampleProvider : ISampleProvider

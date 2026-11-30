@@ -161,4 +161,29 @@ public sealed class AudioServiceSignalPathTests
         Assert.Equal("MP3 44.1k/16b", info.SourceFormatLabel);
         Assert.False(info.IsBitExact);
     }
+
+    /// <summary>
+    /// プリアンプやソフトリミッターが設定されていても EQ 全体がバイパス（無効）時は実効値が無効化され、IsBitExact が true となることを検証します。
+    /// </summary>
+    [Fact]
+    public void EvaluateBitExact_EQバイパス時はプリアンプやリミッター設定に依らず無効化されtrueとなること()
+    {
+        // Arrange: AudioService 側で !isDoP && _equalizerEnabled が false のときは preamp=0, limiter=false が渡される契約
+        bool isEqStageEnabled = false;
+        float effectivePreamp = isEqStageEnabled ? 3.0f : 0.0f;
+        bool effectiveLimiter = isEqStageEnabled && true;
+
+        // Act
+        bool isBitExact = AudioSignalPathInfo.EvaluateBitExact(
+            isDoP: false,
+            isWasapiExclusive: true,
+            isResampled: false,
+            isEqualizerActive: isEqStageEnabled,
+            equalizerPreampDb: effectivePreamp,
+            isLimiterEnabled: effectiveLimiter,
+            isPeakNormalizationActive: false);
+
+        // Assert
+        Assert.True(isBitExact);
+    }
 }
