@@ -84,3 +84,4 @@
 - [リアルタイム音声コールバック軽量化 詳細設計書](../../詳細設計/速度改善/04_リアルタイム音声コールバック軽量化.md)
 - [コードビハインド](../../../AudioEffector/Presentation/Views/MainWindow.xaml.cs)
 - [MainViewModel](../../../AudioEffector/Presentation/ViewModels/MainViewModel.cs)（DSD `.dsf` / `.dff` 再生および埋め込みカバーアート表示対応、#542）
+- [再生キュースライドパネルUI仕様書](../再生キュースライドパネル/再生キュースライドパネルUI仕様書.md)（.NET 10 移行に伴う再生キュー D&D 互換対応、#622）
