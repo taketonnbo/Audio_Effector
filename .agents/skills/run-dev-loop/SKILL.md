@@ -124,7 +124,7 @@ flowchart TD
 1. `address-pr-review` スキルの手順に従い、レビュー総評・全インラインコメント・通常コメントを取得し、コードベースと照合して妥当性を判定する（妥当 / 一部妥当・代替案 / 妥当でない・スコープ外）。
 2. 妥当と判定した指摘を修正し、必要に応じて単体テスト・仕様書を更新する。
 3. **`.\tools\verify_loop.ps1 -Full -BaseBranch "<BaseBranch>" -PreferOriginBase -JsonOut ".agent_logs\verify_review.json"` を実行**し、全 7 ゲート合格（終了コード `0`）を確認する。
-4. 対応単位ごとに分割コミットして通常プッシュ（`git push origin <ブランチ名>`、`--force` 禁止）を行う。
+4. 対応単位ごとに分割コミットし、Push 前に `python tools/check_commit_messages.py --base "<BaseBranch>" --prefer-origin-base` で追加コミットを含む全コミットの規約エラー 0 件を確認したうえで通常プッシュ（`git push origin <ブランチ名>`、`--force` 禁止）を行う。
 5. 各インラインコメントへの個別返信（判定結果・修正内容・コミットハッシュ）および総括コメントを投稿し、必要なら PR 本文を更新する。
 6. `git status -sb` と `git log origin/<ブランチ名>..HEAD --oneline` が空であることを確認したうえで、**再度独立エージェントへ再レビューを依頼する**。
    - **2 回目以降の再レビューで指摘が 0 件の場合でも、必ず「指摘解消確認・新規指摘なし・LGTM（マージ可能）」のレビューコメントを PR へ投稿**させ、それをもって収束（Phase 6 へ遷移）とする。
