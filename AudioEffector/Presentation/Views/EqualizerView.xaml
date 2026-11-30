@@ -12,6 +12,140 @@
         <SolidColorBrush x:Key="NeonCyanBrush" Color="{StaticResource NeonCyanColor}"/>
         <Color x:Key="NeonVolumeColor">#008B8B</Color>
         <SolidColorBrush x:Key="NeonVolumeBrush" Color="{StaticResource NeonVolumeColor}"/>
+        <SolidColorBrush x:Key="ClipWarningBrush" Color="#E53E3E"/>
+
+        <!-- Bypass ToggleButton Style -->
+        <Style x:Key="EqBypassToggleButtonStyle" TargetType="ToggleButton">
+            <Setter Property="Foreground" Value="{DynamicResource MutedTextForegroundBrush}"/>
+            <Setter Property="Background" Value="{DynamicResource ControlBackgroundBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="12,4"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ToggleButton">
+                        <Border x:Name="Bd"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="4"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <MultiTrigger>
+                                <MultiTrigger.Conditions>
+                                    <Condition Property="IsMouseOver" Value="True"/>
+                                    <Condition Property="IsChecked" Value="False"/>
+                                </MultiTrigger.Conditions>
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ControlBackgroundHighlightBrush}"/>
+                            </MultiTrigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource DarkNeonCyanBrush}"/>
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource NeonCyanBrush}"/>
+                                <Setter Property="Foreground" Value="{DynamicResource InverseTextForegroundBrush}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- A/B Slot Button Base Style -->
+        <Style x:Key="EqSlotButtonBaseStyle" TargetType="Button">
+            <Setter Property="Foreground" Value="{DynamicResource TextForegroundBrush}"/>
+            <Setter Property="Background" Value="{DynamicResource ControlBackgroundBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Width" Value="34"/>
+            <Setter Property="Height" Value="28"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="FontWeight" Value="Bold"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="4">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- A Slot Button Style -->
+        <Style x:Key="EqSlotAButtonStyle" TargetType="Button" BasedOn="{StaticResource EqSlotButtonBaseStyle}">
+            <Style.Triggers>
+                <MultiDataTrigger>
+                    <MultiDataTrigger.Conditions>
+                        <Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource Self}}" Value="True"/>
+                        <Condition Binding="{Binding IsSlotAActive}" Value="False"/>
+                    </MultiDataTrigger.Conditions>
+                    <Setter Property="Background" Value="{DynamicResource ControlBackgroundHighlightBrush}"/>
+                </MultiDataTrigger>
+                <DataTrigger Binding="{Binding IsSlotAActive}" Value="True">
+                    <Setter Property="Background" Value="{DynamicResource DarkNeonCyanBrush}"/>
+                    <Setter Property="BorderBrush" Value="{DynamicResource NeonCyanBrush}"/>
+                    <Setter Property="Foreground" Value="{DynamicResource InverseTextForegroundBrush}"/>
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <!-- B Slot Button Style -->
+        <Style x:Key="EqSlotBButtonStyle" TargetType="Button" BasedOn="{StaticResource EqSlotButtonBaseStyle}">
+            <Style.Triggers>
+                <MultiDataTrigger>
+                    <MultiDataTrigger.Conditions>
+                        <Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource Self}}" Value="True"/>
+                        <Condition Binding="{Binding IsSlotBActive}" Value="False"/>
+                    </MultiDataTrigger.Conditions>
+                    <Setter Property="Background" Value="{DynamicResource ControlBackgroundHighlightBrush}"/>
+                </MultiDataTrigger>
+                <DataTrigger Binding="{Binding IsSlotBActive}" Value="True">
+                    <Setter Property="Background" Value="{DynamicResource DarkNeonCyanBrush}"/>
+                    <Setter Property="BorderBrush" Value="{DynamicResource NeonCyanBrush}"/>
+                    <Setter Property="Foreground" Value="{DynamicResource InverseTextForegroundBrush}"/>
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <!-- Toolbar Compact Action Button Style -->
+        <Style x:Key="EqToolbarActionButtonStyle" TargetType="Button">
+            <Setter Property="Foreground" Value="{DynamicResource TextForegroundBrush}"/>
+            <Setter Property="Background" Value="{DynamicResource ControlBackgroundBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="8,4"/>
+            <Setter Property="Height" Value="28"/>
+            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="4"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ControlBackgroundHighlightBrush}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
 
         <!-- Vertical Slider Style -->
         <Style x:Key="NeonVerticalSliderStyle" TargetType="Slider">
@@ -90,64 +224,250 @@
 
     <Grid VerticalAlignment="Center" Margin="20,10">
         <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
-        
-        <Grid Grid.Row="0">
+
+        <!-- Top Toolbar: Bypass & A/B Comparison -->
+        <Border Grid.Row="0"
+                Background="{DynamicResource PanelBackgroundBrush}"
+                BorderBrush="{DynamicResource BorderBrush}"
+                BorderThickness="1"
+                CornerRadius="6"
+                Padding="12,8"
+                Margin="0,0,0,12">
+            <DockPanel LastChildFill="False">
+                <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
+                    <ToggleButton Style="{StaticResource EqBypassToggleButtonStyle}"
+                                  IsChecked="{Binding IsEqualizerEnabled, Mode=TwoWay}"
+                                  Content="{Binding BypassStatusText}"
+                                  MinWidth="84"
+                                  Height="28"
+                                  ToolTip="イコライザーの有効／バイパスを切り替えます"/>
+                </StackPanel>
+
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock Text="A/B:"
+                               VerticalAlignment="Center"
+                               Foreground="{DynamicResource MutedTextForegroundBrush}"
+                               FontSize="12"
+                               Margin="0,0,6,0"/>
+                    <Button Content="A"
+                            Style="{StaticResource EqSlotAButtonStyle}"
+                            Command="{Binding SelectSlotCommand}"
+                            CommandParameter="A"
+                            Margin="0,0,4,0"
+                            ToolTip="比較スロット A へ切り替え"/>
+                    <Button Content="B"
+                            Style="{StaticResource EqSlotBButtonStyle}"
+                            Command="{Binding SelectSlotCommand}"
+                            CommandParameter="B"
+                            Margin="0,0,10,0"
+                            ToolTip="比較スロット B へ切り替え"/>
+                    <Button Content="A→B"
+                            Style="{StaticResource EqToolbarActionButtonStyle}"
+                            Command="{Binding CopySlotCommand}"
+                            CommandParameter="AtoB"
+                            Margin="0,0,4,0"
+                            ToolTip="スロット A の設定をスロット B へコピー"/>
+                    <Button Content="B→A"
+                            Style="{StaticResource EqToolbarActionButtonStyle}"
+                            Command="{Binding CopySlotCommand}"
+                            CommandParameter="BtoA"
+                            ToolTip="スロット B の設定をスロット A へコピー"/>
+                </StackPanel>
+            </DockPanel>
+        </Border>
+
+        <Grid Grid.Row="1">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/> <!-- Preamp & Peak Meter -->
+                <ColumnDefinition Width="*"/>    <!-- 10-Band EQ -->
                 <ColumnDefinition Width="Auto"/> <!-- Volume Control -->
             </Grid.ColumnDefinitions>
-        
-        <ItemsControl Grid.Column="0" ItemsSource="{Binding Bands}" VerticalAlignment="Center">
-            <ItemsControl.ItemsPanel>
-                <ItemsPanelTemplate>
-                    <UniformGrid Rows="1"/>
-                </ItemsPanelTemplate>
-            </ItemsControl.ItemsPanel>
-            <ItemsControl.ItemTemplate>
-                <DataTemplate>
-                    <Grid Margin="5,0">
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto"/>
-                            <RowDefinition Height="*"/>
-                            <RowDefinition Height="Auto"/>
-                        </Grid.RowDefinitions>
-                        <TextBlock Grid.Row="0" Text="{Binding Label}" HorizontalAlignment="Center" Foreground="{DynamicResource MutedTextForegroundBrush}" FontSize="12" Margin="0,0,0,10"/>
-                        <Slider Grid.Row="1" Style="{StaticResource NeonVerticalSliderStyle}" Orientation="Vertical" Minimum="-10" Maximum="10" Value="{Binding Gain}" MinHeight="250"/>
+
+            <!-- Preamp, Peak Meter, Auto Gain & Limiter -->
+            <Border Grid.Column="0"
+                    Background="{DynamicResource PanelBackgroundBrush}"
+                    BorderBrush="{DynamicResource BorderBrush}"
+                    BorderThickness="1"
+                    CornerRadius="6"
+                    Padding="10,8"
+                    Margin="0,0,16,0"
+                    VerticalAlignment="Center">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+
+                    <TextBlock Grid.Row="0"
+                               Text="PREAMP"
+                               HorizontalAlignment="Center"
+                               Foreground="{DynamicResource MutedTextForegroundBrush}"
+                               FontSize="11"
+                               FontWeight="SemiBold"/>
+
+                    <TextBlock Grid.Row="1"
+                               Text="{Binding PreampDbText}"
+                               HorizontalAlignment="Center"
+                               Foreground="{DynamicResource TextForegroundBrush}"
+                               FontSize="11"
+                               Margin="0,2,0,6"/>
+
+                    <Grid Grid.Row="2" HorizontalAlignment="Center" Margin="0,0,0,8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+
+                        <Slider Grid.Column="0"
+                                Style="{StaticResource NeonVerticalSliderStyle}"
+                                Orientation="Vertical"
+                                Minimum="-12"
+                                Maximum="12"
+                                Value="{Binding PreampDb, Mode=TwoWay}"
+                                MinHeight="200"
+                                Margin="0,0,10,0"
+                                ToolTip="プリアンプゲイン（-12dB〜+12dB）"/>
+
+                        <StackPanel Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Center">
+                            <ProgressBar Orientation="Vertical"
+                                         Width="8"
+                                         Height="180"
+                                         Minimum="0"
+                                         Maximum="1"
+                                         Value="{Binding OutputPeakLevel, Mode=OneWay}"
+                                         Background="{DynamicResource ControlBackgroundBrush}"
+                                         BorderBrush="{DynamicResource BorderBrush}"
+                                         BorderThickness="1"
+                                         ToolTip="イコライザー出力ピークレベル">
+                                <ProgressBar.Style>
+                                    <Style TargetType="ProgressBar">
+                                        <Setter Property="Foreground" Value="{DynamicResource DarkNeonCyanBrush}"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsClipping}" Value="True">
+                                                <Setter Property="Foreground" Value="{StaticResource ClipWarningBrush}"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </ProgressBar.Style>
+                            </ProgressBar>
+                            <Border Margin="0,4,0,0"
+                                    CornerRadius="3"
+                                    Padding="4,1"
+                                    HorizontalAlignment="Center">
+                                <Border.Style>
+                                    <Style TargetType="Border">
+                                        <Setter Property="Background" Value="{DynamicResource ControlBackgroundBrush}"/>
+                                        <Setter Property="Opacity" Value="0.45"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsClipping}" Value="True">
+                                                <Setter Property="Background" Value="{StaticResource ClipWarningBrush}"/>
+                                                <Setter Property="Opacity" Value="1.0"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Border.Style>
+                                <TextBlock Text="CLIP"
+                                           FontSize="9"
+                                           FontWeight="Bold">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Foreground" Value="{DynamicResource MutedTextForegroundBrush}"/>
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding IsClipping}" Value="True">
+                                                    <Setter Property="Foreground" Value="White"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                            </Border>
+                        </StackPanel>
                     </Grid>
-                </DataTemplate>
-            </ItemsControl.ItemTemplate>
-        </ItemsControl>
 
-        <!-- Volume Control -->
-        <Grid Grid.Column="1" Margin="40,0,20,0">
-            <Grid.RowDefinitions>
-                <RowDefinition Height="Auto"/>
-                <RowDefinition Height="*"/> <!-- Top Spacer -->
-                <RowDefinition Height="Auto"/> <!-- + Button -->
-                <RowDefinition Height="Auto"/> <!-- Slider -->
-                <RowDefinition Height="Auto"/> <!-- - Button -->
-                <RowDefinition Height="*"/> <!-- Bottom Spacer -->
-                <RowDefinition Height="Auto"/>
-            </Grid.RowDefinitions>
-            
-            <TextBlock Grid.Row="0" Text="VOL" HorizontalAlignment="Center" Foreground="{DynamicResource MutedTextForegroundBrush}" FontSize="12" Margin="0,0,0,10"/>
+                    <CheckBox Grid.Row="3"
+                              Content="Auto Gain"
+                              IsChecked="{Binding IsAutoGainEnabled, Mode=TwoWay}"
+                              Foreground="{DynamicResource TextForegroundBrush}"
+                              FontSize="11"
+                              Margin="0,2,0,4"
+                              ToolTip="最大ブースト量に応じてプリアンプを自動減衰します"/>
 
-            <StackPanel Grid.Row="2" Grid.RowSpan="3" VerticalAlignment="Center">
-                <Button Command="{Binding IncreaseVolumeCommand}" Content="+" Width="30" Height="30" 
-                        Background="Transparent" Foreground="{StaticResource NeonVolumeBrush}" FontSize="18" FontWeight="Bold" Margin="0,0,0,5"/>
+                    <CheckBox Grid.Row="4"
+                              Content="Limiter"
+                              IsChecked="{Binding IsLimiterEnabled, Mode=TwoWay}"
+                              Foreground="{DynamicResource TextForegroundBrush}"
+                              FontSize="11"
+                              ToolTip="出力振幅の超過時にソフトリミッターで音割れを抑制します"/>
+                </Grid>
+            </Border>
+
+            <!-- 10-Band EQ Sliders -->
+            <ItemsControl Grid.Column="1" ItemsSource="{Binding Bands}" VerticalAlignment="Center">
+                <ItemsControl.Style>
+                    <Style TargetType="ItemsControl">
+                        <Setter Property="Opacity" Value="1.0"/>
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding IsEqualizerEnabled}" Value="False">
+                                <Setter Property="Opacity" Value="0.45"/>
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </ItemsControl.Style>
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <UniformGrid Rows="1"/>
+                    </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <Grid Margin="5,0">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="*"/>
+                                <RowDefinition Height="Auto"/>
+                            </Grid.RowDefinitions>
+                            <TextBlock Grid.Row="0" Text="{Binding Label}" HorizontalAlignment="Center" Foreground="{DynamicResource MutedTextForegroundBrush}" FontSize="12" Margin="0,0,0,10"/>
+                            <Slider Grid.Row="1" Style="{StaticResource NeonVerticalSliderStyle}" Orientation="Vertical" Minimum="-10" Maximum="10" Value="{Binding Gain}" MinHeight="250"/>
+                        </Grid>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+
+            <!-- Volume Control -->
+            <Grid Grid.Column="2" Margin="24,0,10,0">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/> <!-- Top Spacer -->
+                    <RowDefinition Height="Auto"/> <!-- + Button -->
+                    <RowDefinition Height="Auto"/> <!-- Slider -->
+                    <RowDefinition Height="Auto"/> <!-- - Button -->
+                    <RowDefinition Height="*"/> <!-- Bottom Spacer -->
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
                 
-                <Slider Style="{StaticResource NeonVolumeSliderStyle}" Orientation="Vertical" Minimum="0" Maximum="1" Value="{Binding Volume}" MinHeight="250" Margin="0,5"/>
+                <TextBlock Grid.Row="0" Text="VOL" HorizontalAlignment="Center" Foreground="{DynamicResource MutedTextForegroundBrush}" FontSize="12" Margin="0,0,0,10"/>
 
-                <Button Command="{Binding DecreaseVolumeCommand}" Content="-" Width="30" Height="30" 
-                        Background="Transparent" Foreground="{StaticResource NeonVolumeBrush}" FontSize="18" FontWeight="Bold" Margin="0,5,0,0"/>
-            </StackPanel>
+                <StackPanel Grid.Row="2" Grid.RowSpan="3" VerticalAlignment="Center">
+                    <Button Command="{Binding IncreaseVolumeCommand}" Content="+" Width="30" Height="30" 
+                            Background="Transparent" Foreground="{StaticResource NeonVolumeBrush}" FontSize="18" FontWeight="Bold" Margin="0,0,0,5"/>
+                    
+                    <Slider Style="{StaticResource NeonVolumeSliderStyle}" Orientation="Vertical" Minimum="0" Maximum="1" Value="{Binding Volume}" MinHeight="250" Margin="0,5"/>
+
+                    <Button Command="{Binding DecreaseVolumeCommand}" Content="-" Width="30" Height="30" 
+                            Background="Transparent" Foreground="{StaticResource NeonVolumeBrush}" FontSize="18" FontWeight="Bold" Margin="0,5,0,0"/>
+                </StackPanel>
+            </Grid>
         </Grid>
-    </Grid>
+
         <!-- Presets Control -->
-        <StackPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,10,0,20">
+        <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,12,0,10">
             <ComboBox ItemsSource="{Binding Presets}" SelectedItem="{Binding SelectedPreset}" Width="200" Height="30" Margin="0,0,10,0"
                       Style="{DynamicResource NeonComboBoxStyle}">
                 <ComboBox.ItemTemplate>

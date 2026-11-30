@@ -16,6 +16,21 @@ public class EqualizerDsp : ISampleProvider
     /// </summary>
     public const float GAIN_EPSILON = 1e-4f;
 
+    /// <summary>
+    /// プリアンプゲインの下限値（dB）
+    /// </summary>
+    public const float MIN_PREAMP_DB = -12.0f;
+
+    /// <summary>
+    /// プリアンプゲインの上限値（dB）
+    /// </summary>
+    public const float MAX_PREAMP_DB = 12.0f;
+
+    /// <summary>
+    /// ソフトリミッターが動作を開始する振幅閾値（リニア振幅）
+    /// </summary>
+    public const float LIMITER_THRESHOLD = 0.9f;
+
     private const float BIQUAD_Q = 0.8f;
 
     private readonly ISampleProvider _source;
@@ -30,6 +45,12 @@ public class EqualizerDsp : ISampleProvider
     private int _activeBandCount;
     private int _requestedVersion;
     private int _appliedVersion;
+    private int _isEnabled = 1;
+    private float _preampDb;
+    private float _preampLinearGain = 1.0f;
+    private int _isLimiterEnabled;
+    private float _lastPeakLevel;
+    private float _peakHoldLevel;
 
     /// <summary>
     /// 出力音声フォーマット
@@ -37,9 +58,41 @@ public class EqualizerDsp : ISampleProvider
     public WaveFormat WaveFormat => _source.WaveFormat;
 
     /// <summary>
-    /// 現在の適用済みフィルタ状態が全バンド0dB（バイパス状態）かどうか
+    /// イコライザー処理が有効かどうか（false の場合は入力サンプルをそのまま通過するバイパス動作）
     /// </summary>
-    public bool IsBypassed => Volatile.Read(ref _activeBandCount) == 0;
+    public bool IsEnabled
+    {
+        get => Volatile.Read(ref _isEnabled) != 0;
+        set => Volatile.Write(ref _isEnabled, value ? 1 : 0);
+    }
+
+    /// <summary>
+    /// 現在設定されているプリアンプゲイン（dB）
+    /// </summary>
+    public float PreampDb => Volatile.Read(ref _preampDb);
+
+    /// <summary>
+    /// ソフトリミッターが有効かどうか（true の場合は閾値超過サンプルを滑らかにソフトクリップ）
+    /// </summary>
+    public bool IsLimiterEnabled
+    {
+        get => Volatile.Read(ref _isLimiterEnabled) != 0;
+        set => Volatile.Write(ref _isLimiterEnabled, value ? 1 : 0);
+    }
+
+    /// <summary>
+    /// 直近の Read 処理で計測された出力最大絶対振幅（ロックフリー参照）
+    /// </summary>
+    public float LastPeakLevel => Volatile.Read(ref _lastPeakLevel);
+
+    /// <summary>
+    /// 現在の適用済みフィルタ状態がバイパス状態（無効、または全バンド0dB・プリアンプ0dB・リミッターOFF）かどうか
+    /// </summary>
+    public bool IsBypassed =>
+        !IsEnabled ||
+        (Volatile.Read(ref _activeBandCount) == 0 &&
+         MathF.Abs(Volatile.Read(ref _preampDb)) < GAIN_EPSILON &&
+         !IsLimiterEnabled);
 
     /// <summary>
     /// イコライザーDSPを初期化します
@@ -118,6 +171,67 @@ public class EqualizerDsp : ISampleProvider
         }
     }
 
+    /// <summary>
+    /// プリアンプゲイン（dB）をスレッド安全に設定します（-12.0dB〜+12.0dB）
+    /// </summary>
+    /// <param name="preampDb">プリアンプゲイン（dB）</param>
+    public void SetPreampGain(float preampDb)
+    {
+        if (!float.IsFinite(preampDb))
+        {
+            return;
+        }
+
+        float clamped = Math.Clamp(preampDb, MIN_PREAMP_DB, MAX_PREAMP_DB);
+        if (MathF.Abs(clamped) < GAIN_EPSILON)
+        {
+            clamped = 0.0f;
+        }
+
+        float linear = clamped == 0.0f ? 1.0f : MathF.Pow(10.0f, clamped / 20.0f);
+        Volatile.Write(ref _preampDb, clamped);
+        Volatile.Write(ref _preampLinearGain, linear);
+    }
+
+    /// <summary>
+    /// 前回呼び出し以降に計測された最大出力ピーク振幅（リニア絶対値）を取得し、保持値をリセットします（ロックフリー）
+    /// </summary>
+    /// <returns>最大出力ピーク振幅（0.0 以上）</returns>
+    public float ConsumePeakLevel()
+    {
+        return Interlocked.Exchange(ref _peakHoldLevel, 0.0f);
+    }
+
+    private void RecordPeakLevel(float blockPeak)
+    {
+        Volatile.Write(ref _lastPeakLevel, blockPeak);
+
+        float current = Volatile.Read(ref _peakHoldLevel);
+        while (blockPeak > current)
+        {
+            float observed = Interlocked.CompareExchange(ref _peakHoldLevel, blockPeak, current);
+            if (observed == current)
+            {
+                break;
+            }
+
+            current = observed;
+        }
+    }
+
+    private static float ApplySoftLimiter(float sample)
+    {
+        float abs = MathF.Abs(sample);
+        if (abs <= LIMITER_THRESHOLD)
+        {
+            return sample;
+        }
+
+        const float headroom = 1.0f - LIMITER_THRESHOLD;
+        float limited = LIMITER_THRESHOLD + headroom * MathF.Tanh((abs - LIMITER_THRESHOLD) / headroom);
+        return MathF.CopySign(limited, sample);
+    }
+
     private void CreateFilters()
     {
         int sampleRate = _source.WaveFormat.SampleRate;
@@ -158,7 +272,7 @@ public class EqualizerDsp : ISampleProvider
     }
 
     /// <summary>
-    /// サンプルデータを読み込み、有効なイコライザーフィルターのみを適用します（全バンド0dB時はバイパス）
+    /// サンプルデータを読み込み、プリアンプ・有効なイコライザーフィルター・ソフトリミッターを適用します（無効時または全フラット時はバイパス）
     /// </summary>
     /// <param name="buffer">出力バッファ</param>
     /// <param name="offset">オフセット</param>
@@ -178,28 +292,66 @@ public class EqualizerDsp : ISampleProvider
             UpdateFilters(requestedVersion);
         }
 
+        bool enabled = IsEnabled;
         int activeCount = _activeBandCount;
-        if (activeCount == 0 || _channels <= 0)
+        float preampLinear = Volatile.Read(ref _preampLinearGain);
+        bool hasPreamp = preampLinear != 1.0f;
+        bool limiterEnabled = IsLimiterEnabled;
+
+        if (!enabled || _channels <= 0 || (activeCount == 0 && !hasPreamp && !limiterEnabled))
         {
+            float bypassPeak = 0.0f;
+            int end = offset + samplesRead;
+            for (int i = offset; i < end; i++)
+            {
+                float abs = MathF.Abs(buffer[i]);
+                if (abs > bypassPeak)
+                {
+                    bypassPeak = abs;
+                }
+            }
+
+            RecordPeakLevel(bypassPeak);
             return samplesRead;
         }
 
+        float maxPeak = 0.0f;
         for (int n = 0; n + _channels <= samplesRead; n += _channels)
         {
             int frameOffset = offset + n;
             for (int ch = 0; ch < _channels; ch++)
             {
-                BiQuadFilter[] channelFilters = _filters[ch];
                 float sample = buffer[frameOffset + ch];
-                for (int a = 0; a < activeCount; a++)
+                if (hasPreamp)
                 {
-                    sample = channelFilters[_activeBands[a]].Transform(sample);
+                    sample *= preampLinear;
+                }
+
+                if (activeCount > 0)
+                {
+                    BiQuadFilter[] channelFilters = _filters[ch];
+                    for (int a = 0; a < activeCount; a++)
+                    {
+                        sample = channelFilters[_activeBands[a]].Transform(sample);
+                    }
+                }
+
+                if (limiterEnabled)
+                {
+                    sample = ApplySoftLimiter(sample);
                 }
 
                 buffer[frameOffset + ch] = sample;
+
+                float abs = MathF.Abs(sample);
+                if (abs > maxPeak)
+                {
+                    maxPeak = abs;
+                }
             }
         }
 
+        RecordPeakLevel(maxPeak);
         return samplesRead;
     }
 }

@@ -304,6 +304,33 @@ public interface IAudioService : IDisposable
     void SetGain(int bandIndex, float gain);
 
     /// <summary>
+    /// イコライザーの有効／バイパス状態を設定します
+    /// </summary>
+    /// <param name="enabled">有効にする場合は <see langword="true"/>、バイパスする場合は <see langword="false"/></param>
+    [LogDescription("イコライザーのバイパス状態を設定します")]
+    void SetEqualizerEnabled(bool enabled) { }
+
+    /// <summary>
+    /// イコライザーのプリアンプゲイン（-12.0dB〜+12.0dB）を設定します
+    /// </summary>
+    /// <param name="preampDb">プリアンプゲイン（dB）</param>
+    [LogDescription("イコライザーのプリアンプゲインを設定します")]
+    void SetEqualizerPreamp(float preampDb) { }
+
+    /// <summary>
+    /// イコライザー出力のソフトリミッター有効／無効を設定します
+    /// </summary>
+    /// <param name="enabled">有効にする場合は <see langword="true"/></param>
+    [LogDescription("イコライザーのリミッター状態を設定します")]
+    void SetEqualizerLimiterEnabled(bool enabled) { }
+
+    /// <summary>
+    /// イコライザー処理後の最新出力ピークレベル（リニア最大絶対振幅）を取得します
+    /// </summary>
+    /// <returns>ピークレベル（未再生時は 0.0f）</returns>
+    float GetEqualizerPeakLevel() => 0.0f;
+
+    /// <summary>
     /// サンプリングレートおよびバッファサイズを更新します
     /// </summary>
     /// <param name="sampleRate">サンプリングレート（Hz）</param>

@@ -102,6 +102,36 @@ public interface IAudioEngine : IDisposable
     /// <param name="cancellationToken">キャンセレーショントークン</param>
     /// <returns>非同期タスク</returns>
     Task SetEqualizerAllGainsAsync(float[] gainsDb, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// イコライザーの有効／バイパス状態を設定します
+    /// </summary>
+    /// <param name="enabled">有効にする場合は <see langword="true"/>、バイパスする場合は <see langword="false"/></param>
+    /// <param name="cancellationToken">キャンセレーショントークン</param>
+    /// <returns>非同期タスク</returns>
+    Task SetEqualizerEnabledAsync(bool enabled, CancellationToken cancellationToken = default) => Task.CompletedTask;
+
+    /// <summary>
+    /// イコライザーのプリアンプゲイン（-12.0dB〜+12.0dB）を設定します
+    /// </summary>
+    /// <param name="preampDb">プリアンプゲイン（dB）</param>
+    /// <param name="cancellationToken">キャンセレーショントークン</param>
+    /// <returns>非同期タスク</returns>
+    Task SetEqualizerPreampAsync(float preampDb, CancellationToken cancellationToken = default) => Task.CompletedTask;
+
+    /// <summary>
+    /// イコライザー出力のソフトリミッター有効／無効を設定します
+    /// </summary>
+    /// <param name="enabled">有効にする場合は <see langword="true"/></param>
+    /// <param name="cancellationToken">キャンセレーショントークン</param>
+    /// <returns>非同期タスク</returns>
+    Task SetEqualizerLimiterEnabledAsync(bool enabled, CancellationToken cancellationToken = default) => Task.CompletedTask;
+
+    /// <summary>
+    /// イコライザー処理後の最新出力ピークレベル（リニア最大絶対振幅）を取得します
+    /// </summary>
+    /// <returns>ピークレベル（未再生時は 0.0f）</returns>
+    float GetEqualizerPeakLevel() => 0.0f;
 }
 
 /// <summary>

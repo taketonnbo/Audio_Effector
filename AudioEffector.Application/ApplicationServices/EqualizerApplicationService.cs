@@ -30,6 +30,9 @@ public class EqualizerApplicationService
     private readonly object _lock = new();
 
     private EqualizerPreset _currentPreset;
+    private bool _isEnabled = true;
+    private float _preampDb;
+    private bool _isLimiterEnabled = true;
 
     /// <summary>
     /// 現在適用されているイコライザープリセット
@@ -39,6 +42,39 @@ public class EqualizerApplicationService
         get
         {
             lock (_lock) return _currentPreset;
+        }
+    }
+
+    /// <summary>
+    /// イコライザーが有効かどうか（false の場合はバイパス）
+    /// </summary>
+    public bool IsEnabled
+    {
+        get
+        {
+            lock (_lock) return _isEnabled;
+        }
+    }
+
+    /// <summary>
+    /// 現在のプリアンプゲイン（dB）
+    /// </summary>
+    public float PreampDb
+    {
+        get
+        {
+            lock (_lock) return _preampDb;
+        }
+    }
+
+    /// <summary>
+    /// ソフトリミッターが有効かどうか
+    /// </summary>
+    public bool IsLimiterEnabled
+    {
+        get
+        {
+            lock (_lock) return _isLimiterEnabled;
         }
     }
 
@@ -180,6 +216,94 @@ public class EqualizerApplicationService
         await _audioEngine.SetEqualizerBandGainAsync(bandIndex, gain.Value, cancellationToken);
         _legacyAudioService?.SetGain(bandIndex, gain.Value);
         await _eventBus.PublishAsync(new EqualizerPresetChangedEvent(_currentPreset), cancellationToken);
+    }
+
+    /// <summary>
+    /// イコライザーの有効／バイパス状態を切り替えます
+    /// </summary>
+    /// <param name="enabled">有効にする場合は <see langword="true"/>、バイパスする場合は <see langword="false"/></param>
+    /// <param name="cancellationToken">キャンセレーショントークン</param>
+    /// <returns>非同期タスク</returns>
+    public async Task SetEnabledAsync(bool enabled, CancellationToken cancellationToken = default)
+    {
+        lock (_lock)
+        {
+            _isEnabled = enabled;
+        }
+
+        await _audioEngine.SetEqualizerEnabledAsync(enabled, cancellationToken).ConfigureAwait(false);
+        _legacyAudioService?.SetEqualizerEnabled(enabled);
+    }
+
+    /// <summary>
+    /// イコライザーのプリアンプゲイン（-12.0dB〜+12.0dB）を更新します
+    /// </summary>
+    /// <param name="preampDb">プリアンプゲイン（dB）</param>
+    /// <param name="cancellationToken">キャンセレーショントークン</param>
+    /// <returns>正規化・適用されたプリアンプゲイン（dB）</returns>
+    public async Task<float> SetPreampAsync(float preampDb, CancellationToken cancellationToken = default)
+    {
+        float normalized = AppSettings.NormalizeEqualizerPreampDb(preampDb);
+        lock (_lock)
+        {
+            _preampDb = normalized;
+        }
+
+        await _audioEngine.SetEqualizerPreampAsync(normalized, cancellationToken).ConfigureAwait(false);
+        _legacyAudioService?.SetEqualizerPreamp(normalized);
+        return normalized;
+    }
+
+    /// <summary>
+    /// イコライザー出力のソフトリミッター有効／無効を切り替えます
+    /// </summary>
+    /// <param name="enabled">有効にする場合は <see langword="true"/></param>
+    /// <param name="cancellationToken">キャンセレーショントークン</param>
+    /// <returns>非同期タスク</returns>
+    public async Task SetLimiterEnabledAsync(bool enabled, CancellationToken cancellationToken = default)
+    {
+        lock (_lock)
+        {
+            _isLimiterEnabled = enabled;
+        }
+
+        await _audioEngine.SetEqualizerLimiterEnabledAsync(enabled, cancellationToken).ConfigureAwait(false);
+        _legacyAudioService?.SetEqualizerLimiterEnabled(enabled);
+    }
+
+    /// <summary>
+    /// 全バンドゲインの最大正ブースト量に応じて、クリッピングを防止するための推奨プリアンプゲイン（dB）を算出します
+    /// </summary>
+    /// <param name="bandGainsDb">各バンドのゲイン値（dB）コレクション</param>
+    /// <returns>自動算出されたプリアンプゲイン（-12.0dB〜0.0dB）</returns>
+    public static float CalculateAutoGainPreampDb(IEnumerable<float>? bandGainsDb)
+    {
+        if (bandGainsDb == null)
+        {
+            return 0.0f;
+        }
+
+        float maxPositiveGain = 0.0f;
+        foreach (float gain in bandGainsDb)
+        {
+            if (float.IsFinite(gain) && gain > maxPositiveGain)
+            {
+                maxPositiveGain = gain;
+            }
+        }
+
+        return AppSettings.NormalizeEqualizerPreampDb(-maxPositiveGain);
+    }
+
+    /// <summary>
+    /// 現在のイコライザー出力ピークレベル（リニア最大絶対振幅）を取得します
+    /// </summary>
+    /// <returns>ピークレベル（0.0 以上）</returns>
+    public float GetOutputPeakLevel()
+    {
+        float enginePeak = _audioEngine.GetEqualizerPeakLevel();
+        float legacyPeak = _legacyAudioService?.GetEqualizerPeakLevel() ?? 0.0f;
+        return MathF.Max(enginePeak, legacyPeak);
     }
 
     /// <summary>

@@ -22,17 +22,33 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
     IHandle<EqualizerPresetChangedEvent>,
     IHandle<VolumeChangedEvent>
 {
+    private const float CLIP_WARNING_THRESHOLD = 0.98f;
+    private const double PEAK_DECAY_STEP = 0.08;
+    private const int CLIP_HOLD_TICKS = 15;
+    private const int PEAK_POLL_INTERVAL_MS = 60;
+
     private readonly EqualizerApplicationService _equalizerService;
     private readonly AudioApplicationService _audioService;
     private readonly IEventBus _eventBus;
     private readonly ISettingsService _settingsService;
     private readonly IAudioService _legacyAudioService;
+    private readonly float[] _slotAGains = new float[EqualizerPreset.STANDARD_10_BAND_FREQUENCIES.Length];
+    private readonly float[] _slotBGains = new float[EqualizerPreset.STANDARD_10_BAND_FREQUENCIES.Length];
+    private Timer? _peakMeterTimer;
 
     private EqualizerPreset? _selectedPreset;
     private bool _isCustom;
     private bool _isApplyingPreset;
     private double _volume;
-    private bool _disposed;
+    private bool _isEqualizerEnabled = true;
+    private string _activeSlot = "A";
+    private float _preampDb;
+    private bool _isAutoGainEnabled = true;
+    private bool _isLimiterEnabled = true;
+    private double _outputPeakLevel;
+    private bool _isClipping;
+    private int _clipHoldCounter;
+    private volatile bool _disposed;
 
     /// <summary>
     /// 10バンドのゲインスライダーViewModelコレクション
@@ -87,6 +103,155 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
     }
 
     /// <summary>
+    /// イコライザーが有効かどうか（false の場合は設定値を保持したままバイパス）
+    /// </summary>
+    public bool IsEqualizerEnabled
+    {
+        get => _isEqualizerEnabled;
+        set
+        {
+            if (SetProperty(ref _isEqualizerEnabled, value))
+            {
+                OnPropertyChanged(nameof(BypassStatusText));
+                _ = _equalizerService.SetEnabledAsync(value);
+                _settingsService.UpdateSettings(settings => settings.IsEqualizerEnabled = value);
+            }
+        }
+    }
+
+    /// <summary>
+    /// バイパストグルボタン表示テキスト
+    /// </summary>
+    public string BypassStatusText => _isEqualizerEnabled ? "EQ ON" : "BYPASS";
+
+    /// <summary>
+    /// 現在選択中の A/B 比較スロット（"A" または "B"）
+    /// </summary>
+    public string ActiveSlot
+    {
+        get => _activeSlot;
+        private set
+        {
+            if (SetProperty(ref _activeSlot, value))
+            {
+                OnPropertyChanged(nameof(IsSlotAActive));
+                OnPropertyChanged(nameof(IsSlotBActive));
+            }
+        }
+    }
+
+    /// <summary>
+    /// スロット A が選択中かどうか
+    /// </summary>
+    public bool IsSlotAActive => string.Equals(_activeSlot, "A", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// スロット B が選択中かどうか
+    /// </summary>
+    public bool IsSlotBActive => string.Equals(_activeSlot, "B", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// スロット A の 10 バンドゲイン配列（コピー返却）
+    /// </summary>
+    public float[] SlotAGains => (float[])_slotAGains.Clone();
+
+    /// <summary>
+    /// スロット B の 10 バンドゲイン配列（コピー返却）
+    /// </summary>
+    public float[] SlotBGains => (float[])_slotBGains.Clone();
+
+    /// <summary>
+    /// プリアンプゲイン（-12.0dB〜+12.0dB）
+    /// </summary>
+    public float PreampDb
+    {
+        get => _preampDb;
+        set
+        {
+            float normalized = AppSettings.NormalizeEqualizerPreampDb(value);
+            if (SetProperty(ref _preampDb, normalized))
+            {
+                OnPropertyChanged(nameof(PreampDbText));
+                _ = _equalizerService.SetPreampAsync(normalized);
+                _settingsService.UpdateSettings(settings => settings.EqualizerPreampDb = normalized);
+            }
+        }
+    }
+
+    /// <summary>
+    /// プリアンプゲインの表示文字列（例: +0.0 dB / -4.5 dB）
+    /// </summary>
+    public string PreampDbText => $"{_preampDb:+0.0;-0.0;0.0} dB";
+
+    /// <summary>
+    /// 最大ブースト量に応じてプリアンプを自動減衰するかどうか
+    /// </summary>
+    public bool IsAutoGainEnabled
+    {
+        get => _isAutoGainEnabled;
+        set
+        {
+            if (SetProperty(ref _isAutoGainEnabled, value))
+            {
+                _settingsService.UpdateSettings(settings => settings.EnableEqualizerAutoGain = value);
+                if (value)
+                {
+                    ApplyAutoGainFromCurrentBands();
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// 出力ソフトリミッターが有効かどうか
+    /// </summary>
+    public bool IsLimiterEnabled
+    {
+        get => _isLimiterEnabled;
+        set
+        {
+            if (SetProperty(ref _isLimiterEnabled, value))
+            {
+                _ = _equalizerService.SetLimiterEnabledAsync(value);
+                _settingsService.UpdateSettings(settings => settings.EnableEqualizerLimiter = value);
+            }
+        }
+    }
+
+    /// <summary>
+    /// 簡易出力ピークメーター表示値（0.0〜1.0）
+    /// </summary>
+    public double OutputPeakLevel
+    {
+        get => _outputPeakLevel;
+        private set => SetProperty(ref _outputPeakLevel, value);
+    }
+
+    /// <summary>
+    /// 出力がクリッピング閾値に到達しているかどうか
+    /// </summary>
+    public bool IsClipping
+    {
+        get => _isClipping;
+        private set => SetProperty(ref _isClipping, value);
+    }
+
+    /// <summary>
+    /// イコライザーの ON/OFF バイパス切替コマンド
+    /// </summary>
+    public ICommand ToggleBypassCommand { get; }
+
+    /// <summary>
+    /// A/B 比較スロット切替コマンド（パラメータ: "A" または "B"）
+    /// </summary>
+    public ICommand SelectSlotCommand { get; }
+
+    /// <summary>
+    /// A/B スロット間コピーコマンド（パラメータ: "AtoB" または "BtoA"、省略時は選択中スロットから反対側へコピー）
+    /// </summary>
+    public ICommand CopySlotCommand { get; }
+
+    /// <summary>
     /// プリセット保存コマンド
     /// </summary>
     public ICommand SavePresetCommand { get; }
@@ -131,7 +296,13 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
         _eventBus = eventBus ?? throw new ArgumentNullException(nameof(eventBus));
         _settingsService = settingsService ?? throw new ArgumentNullException(nameof(settingsService));
         _legacyAudioService = legacyAudioService ?? throw new ArgumentNullException(nameof(legacyAudioService));
-        _volume = settingsService.LoadSettings().Volume;
+
+        var initialSettings = settingsService.LoadSettings();
+        _volume = initialSettings.Volume;
+        _isEqualizerEnabled = initialSettings.IsEqualizerEnabled;
+        _preampDb = initialSettings.EqualizerPreampDb;
+        _isAutoGainEnabled = initialSettings.EnableEqualizerAutoGain;
+        _isLimiterEnabled = initialSettings.EnableEqualizerLimiter;
 
         // 10バンドの初期化
         for (int i = 0; i < EqualizerPreset.STANDARD_10_BAND_FREQUENCIES.Length; i++)
@@ -153,12 +324,22 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
                         return;
                     }
 
+                    UpdateActiveSlotGain(bandIndex, bandVm.Gain);
                     _ = _equalizerService.UpdateBandGainAsync(bandIndex, Gain.FromDecibels(bandVm.Gain));
+                    if (_isAutoGainEnabled)
+                    {
+                        ApplyAutoGainFromCurrentBands();
+                    }
+
                     IsCustom = true;
                 }
             };
             Bands.Add(bandVm);
         }
+
+        ToggleBypassCommand = new RelayCommand(_ => IsEqualizerEnabled = !IsEqualizerEnabled);
+        SelectSlotCommand = new RelayCommand(async slot => await SelectSlotAsync(slot as string));
+        CopySlotCommand = new RelayCommand(async direction => await CopySlotAsync(direction as string));
 
         ResetPresetCommand = new RelayCommand(async _ =>
         {
@@ -175,7 +356,241 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
         _eventBus.Subscribe<EqualizerPresetChangedEvent>(HandleAsync);
         _eventBus.Subscribe<VolumeChangedEvent>(HandleAsync);
         _legacyAudioService.VolumeChanged += OnLegacyVolumeChanged;
-        _ = LoadPresetsAsync();
+
+        _ = InitializeAsync();
+        StartPeakMeterTimerIfUiAvailable();
+    }
+
+    private async Task InitializeAsync()
+    {
+        await InitializeAudioParametersAsync();
+        await LoadPresetsAsync();
+    }
+
+    private async Task InitializeAudioParametersAsync()
+    {
+        await _equalizerService.SetEnabledAsync(_isEqualizerEnabled);
+        await _equalizerService.SetPreampAsync(_preampDb);
+        await _equalizerService.SetLimiterEnabledAsync(_isLimiterEnabled);
+    }
+
+    private void StartPeakMeterTimerIfUiAvailable()
+    {
+        var dispatcher = System.Windows.Application.Current?.Dispatcher;
+        if (dispatcher == null || dispatcher.HasShutdownStarted || dispatcher.HasShutdownFinished)
+        {
+            return;
+        }
+
+        _peakMeterTimer = new Timer(OnPeakMeterTimerTick, null, PEAK_POLL_INTERVAL_MS, PEAK_POLL_INTERVAL_MS);
+    }
+
+    private void OnPeakMeterTimerTick(object? state)
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        float rawPeak = _equalizerService.GetOutputPeakLevel();
+        if (!float.IsFinite(rawPeak) || rawPeak < 0.0f)
+        {
+            rawPeak = 0.0f;
+        }
+
+        // 無音定常時（ピーク・ホールド・警告すべて 0）は UI スレッドへの不要なディスパッチを抑止する
+        if (rawPeak == 0.0f && Volatile.Read(ref _clipHoldCounter) == 0 && _outputPeakLevel == 0.0 && !_isClipping)
+        {
+            return;
+        }
+
+        var dispatcher = System.Windows.Application.Current?.Dispatcher;
+        if (dispatcher == null || dispatcher.HasShutdownStarted || dispatcher.HasShutdownFinished)
+        {
+            return;
+        }
+
+        dispatcher.BeginInvoke(() => ApplyOutputPeakLevel(rawPeak));
+    }
+
+    /// <summary>
+    /// DSP から最新の出力ピークレベルを取得し、ピークメーターおよびクリップ警告状態を更新します
+    /// </summary>
+    public void RefreshOutputPeakLevel()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        float rawPeak = _equalizerService.GetOutputPeakLevel();
+        ApplyOutputPeakLevel(rawPeak);
+    }
+
+    private void ApplyOutputPeakLevel(float rawPeak)
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        if (!float.IsFinite(rawPeak) || rawPeak < 0.0f)
+        {
+            rawPeak = 0.0f;
+        }
+
+        double clampedPeak = Math.Clamp(rawPeak, 0.0, 1.0);
+        if (clampedPeak >= OutputPeakLevel)
+        {
+            OutputPeakLevel = clampedPeak;
+        }
+        else
+        {
+            OutputPeakLevel = Math.Max(clampedPeak, Math.Max(0.0, OutputPeakLevel - PEAK_DECAY_STEP));
+        }
+
+        if (rawPeak >= CLIP_WARNING_THRESHOLD)
+        {
+            Volatile.Write(ref _clipHoldCounter, CLIP_HOLD_TICKS);
+            IsClipping = true;
+        }
+        else
+        {
+            int hold = Volatile.Read(ref _clipHoldCounter);
+            if (hold > 0)
+            {
+                hold--;
+                Volatile.Write(ref _clipHoldCounter, hold);
+                if (hold == 0)
+                {
+                    IsClipping = false;
+                }
+            }
+            else
+            {
+                IsClipping = false;
+            }
+        }
+    }
+
+    private void UpdateActiveSlotGain(int bandIndex, float gainDb)
+    {
+        float[] targetSlot = IsSlotBActive ? _slotBGains : _slotAGains;
+        if (bandIndex >= 0 && bandIndex < targetSlot.Length)
+        {
+            targetSlot[bandIndex] = gainDb;
+        }
+    }
+
+    private void CaptureCurrentBandsToActiveSlot()
+    {
+        float[] targetSlot = IsSlotBActive ? _slotBGains : _slotAGains;
+        int count = Math.Min(Bands.Count, targetSlot.Length);
+        for (int i = 0; i < count; i++)
+        {
+            targetSlot[i] = Bands[i].Gain;
+        }
+    }
+
+    private void ApplyAutoGainFromCurrentBands()
+    {
+        float recommendedPreamp = EqualizerApplicationService.CalculateAutoGainPreampDb(Bands.Select(b => b.Gain));
+        PreampDb = recommendedPreamp;
+    }
+
+    /// <summary>
+    /// 指定された A/B 比較スロット（"A" または "B"）へ切り替え、ゲインを DSP へ即時反映します
+    /// </summary>
+    /// <param name="slotName">切替先スロット名（"A" または "B"）</param>
+    /// <returns>非同期タスク</returns>
+    public async Task SelectSlotAsync(string? slotName)
+    {
+        string normalizedSlot = string.Equals(slotName, "B", StringComparison.OrdinalIgnoreCase) ? "B" : "A";
+        if (string.Equals(ActiveSlot, normalizedSlot, StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        CaptureCurrentBandsToActiveSlot();
+        ActiveSlot = normalizedSlot;
+        float[] targetGains = IsSlotBActive ? _slotBGains : _slotAGains;
+        await ApplyGainsToBandsAndDspAsync(targetGains, $"Slot {ActiveSlot}");
+    }
+
+    /// <summary>
+    /// A/B 比較スロット間で 10 バンドゲインをコピーします
+    /// </summary>
+    /// <param name="direction">コピー方向（"AtoB" / "BtoA"、省略時は現在のアクティブスロットから反対スロットへコピー）</param>
+    /// <returns>非同期タスク</returns>
+    public async Task CopySlotAsync(string? direction = null)
+    {
+        CaptureCurrentBandsToActiveSlot();
+
+        bool copyAToB;
+        if (string.Equals(direction, "AtoB", StringComparison.OrdinalIgnoreCase))
+        {
+            copyAToB = true;
+        }
+        else if (string.Equals(direction, "BtoA", StringComparison.OrdinalIgnoreCase))
+        {
+            copyAToB = false;
+        }
+        else
+        {
+            copyAToB = IsSlotAActive;
+        }
+
+        if (copyAToB)
+        {
+            Array.Copy(_slotAGains, _slotBGains, _slotAGains.Length);
+            if (IsSlotBActive)
+            {
+                await ApplyGainsToBandsAndDspAsync(_slotBGains, "Slot B");
+            }
+        }
+        else
+        {
+            Array.Copy(_slotBGains, _slotAGains, _slotBGains.Length);
+            if (IsSlotAActive)
+            {
+                await ApplyGainsToBandsAndDspAsync(_slotAGains, "Slot A");
+            }
+        }
+    }
+
+    private async Task ApplyGainsToBandsAndDspAsync(float[] gains, string presetName)
+    {
+        var bands = new FrequencyBand[EqualizerPreset.STANDARD_10_BAND_FREQUENCIES.Length];
+        for (int i = 0; i < bands.Length; i++)
+        {
+            float gain = i < gains.Length ? gains[i] : 0.0f;
+            bands[i] = new FrequencyBand(EqualizerPreset.STANDARD_10_BAND_FREQUENCIES[i], Gain.FromDecibels(gain));
+        }
+
+        var slotPreset = new EqualizerPreset(presetName, bands, isCustom: true);
+        await _equalizerService.ApplyPresetAsync(slotPreset);
+        RunOnUiThread(() =>
+        {
+            _isApplyingPreset = true;
+            try
+            {
+                for (int i = 0; i < Math.Min(Bands.Count, gains.Length); i++)
+                {
+                    Bands[i].Gain = gains[i];
+                }
+
+                IsCustom = true;
+            }
+            finally
+            {
+                _isApplyingPreset = false;
+            }
+
+            if (_isAutoGainEnabled)
+            {
+                ApplyAutoGainFromCurrentBands();
+            }
+        });
     }
 
     /// <summary>
@@ -208,7 +623,9 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
             {
                 for (int i = 0; i < Math.Min(Bands.Count, preset.Bands.Count); i++)
                 {
-                    Bands[i].Gain = preset.Bands[i].Gain.Value;
+                    float gain = preset.Bands[i].Gain.Value;
+                    Bands[i].Gain = gain;
+                    UpdateActiveSlotGain(i, gain);
                 }
 
                 IsCustom = preset.IsCustom;
@@ -216,6 +633,11 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
             finally
             {
                 _isApplyingPreset = false;
+            }
+
+            if (_isAutoGainEnabled)
+            {
+                ApplyAutoGainFromCurrentBands();
             }
         });
     }
@@ -360,10 +782,12 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
             return;
         }
 
+        _disposed = true;
+        _peakMeterTimer?.Dispose();
+        _peakMeterTimer = null;
         _legacyAudioService.VolumeChanged -= OnLegacyVolumeChanged;
         _eventBus.Unsubscribe<EqualizerPresetChangedEvent>(HandleAsync);
         _eventBus.Unsubscribe<VolumeChangedEvent>(HandleAsync);
-        _disposed = true;
         GC.SuppressFinalize(this);
     }
 }
