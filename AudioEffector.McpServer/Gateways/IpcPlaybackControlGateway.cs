@@ -512,6 +512,69 @@ public sealed class IpcPlaybackControlGateway : IPlaybackControlGateway
             cancellationToken).ConfigureAwait(false);
     }
 
+    /// <inheritdoc />
+    public async Task<PlaybackControlResult<EqualizerStateResponse>> GetEqualizerStateAsync(
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var request = new AppIpcRequest(
+            Command: AppIpcServer.COMMAND_GET_EQUALIZER_STATE,
+            DeadlineUtc: DateTimeOffset.UtcNow + _commandTimeout);
+
+        return await SendCommandAsync(
+            request,
+            MapEqualizerStateSuccessResponse,
+            cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    public async Task<PlaybackControlResult<EqualizerStateResponse>> ApplyEqualizerPresetAsync(
+        string presetName,
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        ArgumentException.ThrowIfNullOrWhiteSpace(presetName);
+
+        var request = new AppIpcRequest(
+            Command: AppIpcServer.COMMAND_APPLY_EQUALIZER_PRESET,
+            DeadlineUtc: DateTimeOffset.UtcNow + _commandTimeout,
+            PresetName: presetName.Trim());
+
+        return await SendCommandAsync(
+            request,
+            MapEqualizerStateSuccessResponse,
+            cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    public async Task<PlaybackControlResult<EqualizerStateResponse>> SetEqualizerBandsAsync(
+        IReadOnlyList<float>? bandGains,
+        int? bandIndex,
+        float? bandGainDb,
+        bool? isEnabled,
+        float? preampDb,
+        bool? isLimiterEnabled,
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var request = new AppIpcRequest(
+            Command: AppIpcServer.COMMAND_SET_EQUALIZER_BANDS,
+            DeadlineUtc: DateTimeOffset.UtcNow + _commandTimeout,
+            BandGains: bandGains,
+            BandIndex: bandIndex,
+            BandGainDb: bandGainDb,
+            IsEqualizerEnabled: isEnabled,
+            PreampDb: preampDb,
+            IsLimiterEnabled: isLimiterEnabled);
+
+        return await SendCommandAsync(
+            request,
+            MapEqualizerStateSuccessResponse,
+            cancellationToken).ConfigureAwait(false);
+    }
+
     private async Task<PlaybackControlResult<PlayCollectionResponse>> PlayCustomDirectoryAlbumAsync(
         AlbumId? albumId,
         string? albumName,
@@ -950,6 +1013,37 @@ public sealed class IpcPlaybackControlGateway : IPlaybackControlGateway
             Track: trackDto);
 
         return PlaybackControlResult<PlayCollectionResponse>.Success(dto);
+    }
+
+    private PlaybackControlResult<EqualizerStateResponse> MapEqualizerStateSuccessResponse(AppIpcResponse response)
+    {
+        if (string.IsNullOrWhiteSpace(response.EqualizerPresetName)
+            || !response.IsEqualizerCustom.HasValue
+            || !response.IsEqualizerEnabled.HasValue
+            || !response.EqualizerPreampDb.HasValue
+            || !response.IsEqualizerLimiterEnabled.HasValue
+            || response.EqualizerBands is null
+            || response.EqualizerBands.Count == 0)
+        {
+            LogIpcCommunicationFailedDelegate(_logger, _pipeName, null);
+            return PlaybackControlResult<EqualizerStateResponse>.Failure(
+                McpErrorCodes.IPC_CONNECTION_FAILED,
+                McpErrorMapper.GetPublicMessage(McpErrorCodes.IPC_CONNECTION_FAILED));
+        }
+
+        List<EqualizerBandDto> bands = response.EqualizerBands
+            .Select(EqualizerBandDto.FromIpcBandInfo)
+            .ToList();
+
+        var dto = new EqualizerStateResponse(
+            PresetName: response.EqualizerPresetName,
+            IsCustom: response.IsEqualizerCustom.Value,
+            IsEnabled: response.IsEqualizerEnabled.Value,
+            PreampDb: response.EqualizerPreampDb.Value,
+            IsLimiterEnabled: response.IsEqualizerLimiterEnabled.Value,
+            Bands: bands);
+
+        return PlaybackControlResult<EqualizerStateResponse>.Success(dto);
     }
 
     private async Task<PlaybackControlResult<T>> SendCommandAsync<T>(
