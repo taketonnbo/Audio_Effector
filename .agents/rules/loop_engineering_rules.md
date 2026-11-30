@@ -52,8 +52,13 @@ description: AI エージェントによる自律開発ループ（ループエ�
 
 ## 4. 安全装置（ロールバック可能性とハング防止）
 
-- **作業用ブランチの必須作成**:
+- **作業用ブランチの必須作成と専用ワークツリーの既定化**:
   - ループ開始前に、単一 Issue の場合は最新の `develop` ブランチから、Epic 配下の子 Issue の場合は当該 Epic の統合ブランチ（`epic/<Epic番号>-<説明>`）から、[branch_operation_rules.md](branch_operation_rules.md) に従った作業用ブランチ（`<Type>/<Issue番号>-<簡潔な説明>`）を作成します。`develop` や `main` 上で直接ループを回してはなりません。
+  - **専用ワークツリーの既定（デフォルト）運用**: 複数セッションで異なる Epic や別 Issue を同時並行で進める運用でのブランチ切替・作業ツリー衝突を根本防止するため、**単一 Issue 実行・Epic 順次実行・Epic 最終統合検証（Phase 4）であっても、原則として親リポジトリ直下で `git checkout`・ファイル編集・`verify_loop.ps1` 実行を行わず、`.agent_worktrees/` 配下の専用ワークツリー（子 Issue は `issue-<Issue番号>`、Epic 最終統合検証は `epic-<Epic番号>`）を既定の作業場所**とします。
+  - 親リポジトリ直下での直接作業は、**他セッションが稼働していないことが確実であり、かつユーザーが明示指定した場合の例外扱い**とします。
+- **マルチセッション非干渉原則と親リポジトリ非破壊更新**:
+  - ワークツリー作成・ブランチ操作・再開前には、親リポジトリの `git status -sb`・`.git/MERGE_HEAD`・`git worktree list` を確認します。親リポジトリに他ブランチの未コミット作業・マージ途中状態（`.git/MERGE_HEAD`）・他セッションによる稼働が存在する場合、親リポジトリでの `git checkout` や編集を一切行わず、一時ワークツリー（`.agent_worktrees/`）を活用します。意図しないブランチ切替や作業衝突を検知した場合は直ちに安全停止してユーザーへ確認します。
+  - PR マージ後や最新化時の統合ブランチ更新においても、親リポジトリでの `git checkout "<統合ブランチ>"` を強制せず、**`git fetch origin --prune` および必要に応じた `git branch -f "<統合ブランチ>" "origin/<統合ブランチ>"`（当該ブランチが親リポジトリや他ワークツリーでチェックアウト中でない場合）による非破壊更新**を基準とします。
 - **チェックポイントコミットとロールバック**:
   - 意味のある単位（例: ドメイン実装、ViewModel 実装、UI 実装、テスト追加）で検証が通った段階で小さくコミットし、失敗時に直前の安定状態へ安全に巻き戻せる状態を保ちます。
   - 既にリモートへプッシュ済みかつレビューコメントが紐づく PR では、履歴書き換え（`git push --force`）を行わず、追加コミットで修正を積みます。
@@ -132,12 +137,13 @@ description: AI エージェントによる自律開発ループ（ループエ�
 
 ### 7.2 最大並列数上限とブランチ・ワークツリー衛生管理
 - **最大並列数上限**: 同時並列実行数は **最大 3 並列**（既定値 `3`）を上限とします。上限を超える新規ワークツリー作成および並列ディスパッチを行ってはなりません。
-- **ワークツリー標準配置と一元管理**:
-  - 同一順序グループに属する独立した子 Issue を並列実行する場合、**同一の作業ディレクトリ上で複数ブランチの編集・ビルド・テストを混在させてはなりません**。
-  - 並列作業は必ず `.gitignore` 済みの `.agent_worktrees/issue-<子Issue番号>` を標準配置先とし、`tools/worktree_manager.ps1`（`create -BaseBranch "<統合ブランチ>"` / `list` / `remove` / `prune`）を用いて一元管理します。
+- **ワークツリー標準配置と一元管理（単一・順次・並列・Phase 4 共通の既定運用）**:
+  - 同一 Epic 内の並列実行だけでなく、**単一 Issue 実行・Epic 順次実行・Phase 4 最終統合検証を含むすべての自律開発ループ**において、親リポジトリ直下で直接 `git checkout` や編集・ビルド・テストを行わず、`.gitignore` 済みの `.agent_worktrees/` 配下を既定の作業場所とします（他セッションとのマルチセッション競合防止のため）。
+  - 子 Issue 作業は `.agent_worktrees/issue-<Issue番号>`、Epic Phase 4 最終統合検証は一時ワークツリー `.agent_worktrees/epic-<Epic番号>` を標準配置先とし、`tools/worktree_manager.ps1`（`-IssueNumber` / `-EpicNumber` の `create`・`list`・`remove`・`prune`）を用いて一元管理します。
+  - 同一の作業ディレクトリ上で複数ブランチの編集・ビルド・テストを混在させてはなりません。親リポジトリに他ブランチの未コミット変更がある場合は、親リポジトリの HEAD や作業ツリーに一切干渉せずワークツリー限定で操作します。
   - 隔離ビルドディレクトリ（`.agent_build/`）は各作業ツリーのルート配下に独立作成し、Gate 1 ビルド工程は `tools/verify_loop.ps1` の名前付き Mutex（`Local\AudioEffector_VerifyLoop_BuildLock`）で安全に直列化します。
   - ワークツリー内での `tools/verify_loop.ps1 -BaseBranch "<統合ブランチ>"` 実行時は、`origin/<統合ブランチ>` を比較ベースとして自動優先（`-PreferOriginBase` 相当）し、親ローカルブランチの古さによる比較ズレを防ぎます。
-  - 子 Issue の PR マージ完了後または中断時には、`tools/worktree_manager.ps1 -Action remove -IssueNumber <子Issue番号> -Force` で対象ワークツリーおよび `.agent_build/` を速やかに削除します（`.agent_logs/` 等の未追跡ログがワークツリー内に残るため `-Force` を併用）。また、`prune` は既定で稼働中ワークツリーの `.agent_build/` を保護します。
+  - 子 Issue の PR マージ完了後・中断時、および Epic Phase 4 最終統合検証の完了時には、`tools/worktree_manager.ps1 -Action remove -IssueNumber <子Issue番号> -Force`（または `-EpicNumber <Epic番号> -Force`）で対象ワークツリーおよび `.agent_build/` を速やかに削除します（`.agent_logs/` 等の未追跡ログがワークツリー内に残るため `-Force` を併用）。また、`prune` は既定で稼働中ワークツリーの `.agent_build/` を保護します。
 
 ### 7.3 Epic 進行時のコンテキスト分離徹底
 - Epic のオーケストレーション中であっても、Section 5（コンテキスト分離の原則）を一切緩和してはなりません。
@@ -149,7 +155,7 @@ description: AI エージェントによる自律開発ループ（ループエ�
 - 各子 Issue PR のマージ直前には以下の順序を厳守し、複数 PR の同時マージによる論理コンフリクト（統合ブランチ破損）を防止します：
   1. 対象ワークツリー上で `.\tools\sync_branch.ps1 -BaseBranch "<統合ブランチ>" -Json` を実行し、最新の `origin/<統合ブランチ>` を非破壊マージで取り込む（`CONFLICT` 時は Section 4 の自動解消基準または `-Abort` エスカレーションに従う）。
   2. 取り込みが発生した（`MERGED`）場合、対象ワークツリー上で `.\tools\verify_loop.ps1 -Full -BaseBranch "<統合ブランチ>" -PreferOriginBase` の全 6 ゲート合格を確認し、マージコミットを通常 Push する。
-  3. PR を **Epic 統合ブランチ** へマージし、直ちに `tools/worktree_manager.ps1 -Action remove -IssueNumber <子Issue番号> -Force` でワークツリーを削除し、親リポジトリの統合ブランチを最新化する。
+  3. PR を **Epic 統合ブランチ** へマージし、直ちに `tools/worktree_manager.ps1 -Action remove -IssueNumber <子Issue番号> -Force` でワークツリーを削除したうえで、親リポジトリの HEAD を強制切替せず `git fetch origin --prune` および必要に応じた `git branch -f "<統合ブランチ>" "origin/<統合ブランチ>"` により統合ブランチ参照を非破壊最新化する。
   4. 残存する他並列 PR に対して次のマージキュー順番で 1〜3 を順次繰り返す。
 - 全子 Issue のマージ完了後、Epic 統合ブランチから `develop` への最終反映は統合 PR 経由とし、Section 7.0 に従い **自動マージを行わずユーザー判断を待つ** こと。
 
