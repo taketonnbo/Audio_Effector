@@ -32,7 +32,7 @@
 `CurrentViewType = Equalizer`、`DataContext` は `MainViewModel.Equalizer`（`EqualizerViewModel`）。
 - **上部ツールバー (`Auto`)**: 左側に EQ ON/OFF バイパストグル（`IsEqualizerEnabled` / `BypassStatusText`）、右側に A/B 比較スロット切替ボタン（`SelectSlotCommand`）および A→B / B→A コピーボタン（`CopySlotCommand`）を配置する。
 - **中央メイン領域 (`*`)**: 左端に PREAMP パネル（`-12dB`〜`+12dB` 縦スライダー、現在 dB 値、簡易出力ピークメーター、`CLIP` 警告バッジ、`Auto Gain` / `Limiter` チェックボックス）、中央にタブ切替コントロール（「スライダー」タブ：10 バンド周波数スライダー列＋現在 dB 値＋ダブルクリック 0dB リセット / 「カーブ」タブ：`EqualizerCurveControl` による 10 バンド合成周波数特性カーブ・A/B 非アクティブ側ゴーストカーブ・ドラッグ操作・64 バンドスペクトラム重ね合わせ表示＆ON/OFF トグル・ホバー中バンド情報表示）、右端にマスター音量列（`"VOL"`）を配置する。選択タブおよびスペクトラム重ね合わせ ON/OFF は `AppSettings`（`EqualizerSelectedTab`, `ShowEqualizerSpectrumOverlay`）へ永続化・復元される。
-- **下部プリセット領域 (`Auto`)**: 中央寄せでプリセット選択 `ComboBox`、`"SAVE"`、`"RESET"`、`"DELETE"` ボタンを配置する。
+- **下部プリセット領域 (`Auto`)**: 中央寄せでプリセット選択 `ComboBox`、`"SAVE"`、`"RESET"`、`"DELETE"`、`"IMPORT"`（JSON 読込）、`"EXPORT"`（JSON 書出）、および `"AutoEQ"`（`AutoEqImportDialog` による Equalizer APO ParametricEQ / GraphicEQ 形式プロファイル取込・プレビュー）ボタンを配置する。
 
 ## 4. デザイントークンの適用
 
