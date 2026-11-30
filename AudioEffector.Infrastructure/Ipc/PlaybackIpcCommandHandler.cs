@@ -67,6 +67,7 @@ public sealed class PlaybackIpcCommandHandler : IAppIpcCommandHandler
     private readonly ITrackRepository _trackRepository;
     private readonly LibraryApplicationService _libraryService;
     private readonly PlaylistApplicationService? _playlistService;
+    private readonly EqualizerApplicationService? _equalizerService;
     private readonly IAudioService _audioService;
     private readonly IUiDispatcher _uiDispatcher;
     private readonly Func<string, bool> _fileExists;
@@ -80,13 +81,15 @@ public sealed class PlaybackIpcCommandHandler : IAppIpcCommandHandler
     /// <param name="audioService">オーディオ再生サービス。</param>
     /// <param name="uiDispatcher">UI スレッドディスパッチャー。</param>
     /// <param name="playlistService">プレイリストアプリケーションサービス（<c>play_playlist</c> 対応時に指定）。</param>
+    /// <param name="equalizerService">イコライザーアプリケーションサービス（イコライザー制御コマンド対応時に指定）。</param>
     public PlaybackIpcCommandHandler(
         ITrackRepository trackRepository,
         LibraryApplicationService libraryService,
         IAudioService audioService,
         IUiDispatcher uiDispatcher,
-        PlaylistApplicationService? playlistService = null)
-        : this(trackRepository, libraryService, audioService, uiDispatcher, File.Exists, static () => DateTimeOffset.UtcNow, playlistService)
+        PlaylistApplicationService? playlistService = null,
+        EqualizerApplicationService? equalizerService = null)
+        : this(trackRepository, libraryService, audioService, uiDispatcher, File.Exists, static () => DateTimeOffset.UtcNow, playlistService, equalizerService)
     {
     }
 
@@ -100,6 +103,7 @@ public sealed class PlaybackIpcCommandHandler : IAppIpcCommandHandler
     /// <param name="fileExists">ファイル存在確認デリゲート。</param>
     /// <param name="utcNow">現在 UTC 時刻取得デリゲート（省略時は <see cref="DateTimeOffset.UtcNow"/>）。</param>
     /// <param name="playlistService">プレイリストアプリケーションサービス（任意）。</param>
+    /// <param name="equalizerService">イコライザーアプリケーションサービス（任意）。</param>
     internal PlaybackIpcCommandHandler(
         ITrackRepository trackRepository,
         LibraryApplicationService libraryService,
@@ -107,7 +111,8 @@ public sealed class PlaybackIpcCommandHandler : IAppIpcCommandHandler
         IUiDispatcher uiDispatcher,
         Func<string, bool> fileExists,
         Func<DateTimeOffset>? utcNow = null,
-        PlaylistApplicationService? playlistService = null)
+        PlaylistApplicationService? playlistService = null,
+        EqualizerApplicationService? equalizerService = null)
     {
         ArgumentNullException.ThrowIfNull(trackRepository);
         ArgumentNullException.ThrowIfNull(libraryService);
@@ -118,6 +123,7 @@ public sealed class PlaybackIpcCommandHandler : IAppIpcCommandHandler
         _trackRepository = trackRepository;
         _libraryService = libraryService;
         _playlistService = playlistService;
+        _equalizerService = equalizerService;
         _audioService = audioService;
         _uiDispatcher = uiDispatcher;
         _fileExists = fileExists;
@@ -182,6 +188,21 @@ public sealed class PlaybackIpcCommandHandler : IAppIpcCommandHandler
         if (string.Equals(request.Command, AppIpcServer.COMMAND_PREVIOUS_TRACK, StringComparison.OrdinalIgnoreCase))
         {
             return await HandlePreviousTrackAsync(request, cancellationToken).ConfigureAwait(false);
+        }
+
+        if (string.Equals(request.Command, AppIpcServer.COMMAND_GET_EQUALIZER_STATE, StringComparison.OrdinalIgnoreCase))
+        {
+            return HandleGetEqualizerState(request, cancellationToken);
+        }
+
+        if (string.Equals(request.Command, AppIpcServer.COMMAND_APPLY_EQUALIZER_PRESET, StringComparison.OrdinalIgnoreCase))
+        {
+            return await HandleApplyEqualizerPresetAsync(request, cancellationToken).ConfigureAwait(false);
+        }
+
+        if (string.Equals(request.Command, AppIpcServer.COMMAND_SET_EQUALIZER_BANDS, StringComparison.OrdinalIgnoreCase))
+        {
+            return await HandleSetEqualizerBandsAsync(request, cancellationToken).ConfigureAwait(false);
         }
 
         return AppIpcResponse.Failure(AppIpcErrorCodes.UNSUPPORTED_COMMAND, "unsupported_command");
@@ -1365,6 +1386,341 @@ public sealed class PlaybackIpcCommandHandler : IAppIpcCommandHandler
         }
 
         return true;
+    }
+
+    private AppIpcResponse HandleGetEqualizerState(AppIpcRequest request, CancellationToken cancellationToken)
+    {
+        if (_equalizerService is null)
+        {
+            return AppIpcResponse.Failure(AppIpcErrorCodes.UNSUPPORTED_COMMAND, "unsupported_command");
+        }
+
+        return CaptureEqualizerStateOnUiThread(request.DeadlineUtc, cancellationToken);
+    }
+
+    private async Task<AppIpcResponse> HandleApplyEqualizerPresetAsync(AppIpcRequest request, CancellationToken cancellationToken)
+    {
+        if (_equalizerService is null)
+        {
+            return AppIpcResponse.Failure(AppIpcErrorCodes.UNSUPPORTED_COMMAND, "unsupported_command");
+        }
+
+        ThrowIfCancelledOrExpired(request.DeadlineUtc, cancellationToken);
+
+        if (string.IsNullOrWhiteSpace(request.PresetName))
+        {
+            return AppIpcResponse.Failure(
+                AppIpcErrorCodes.INVALID_PARAMETER,
+                "presetName を指定してください。");
+        }
+
+        string targetName = request.PresetName.Trim();
+        IReadOnlyList<EqualizerPreset> presets = await _equalizerService
+            .GetPresetsAsync(cancellationToken)
+            .ConfigureAwait(false);
+
+        EqualizerPreset? matchedPreset = presets.FirstOrDefault(
+            p => string.Equals(p.Name, targetName, StringComparison.OrdinalIgnoreCase));
+
+        if (matchedPreset is null)
+        {
+            return AppIpcResponse.Failure(
+                AppIpcErrorCodes.NOT_FOUND,
+                "指定されたプリセットが見つかりません。");
+        }
+
+        ThrowIfCancelledOrExpired(request.DeadlineUtc, cancellationToken);
+
+        Task? applyTask = null;
+        bool aborted = false;
+
+        _uiDispatcher.Invoke(() =>
+        {
+            if (cancellationToken.IsCancellationRequested || IsExpired(request.DeadlineUtc))
+            {
+                aborted = true;
+                return;
+            }
+
+            applyTask = _equalizerService.ApplyPresetAsync(matchedPreset, cancellationToken);
+        });
+
+        if (aborted || applyTask is null)
+        {
+            throw new OperationCanceledException("要求期限を超過したためプリセット適用を中止しました。", cancellationToken);
+        }
+
+        await applyTask.ConfigureAwait(false);
+        return CaptureEqualizerStateOnUiThread(request.DeadlineUtc, cancellationToken);
+    }
+
+    private async Task<AppIpcResponse> HandleSetEqualizerBandsAsync(AppIpcRequest request, CancellationToken cancellationToken)
+    {
+        if (_equalizerService is null)
+        {
+            return AppIpcResponse.Failure(AppIpcErrorCodes.UNSUPPORTED_COMMAND, "unsupported_command");
+        }
+
+        ThrowIfCancelledOrExpired(request.DeadlineUtc, cancellationToken);
+
+        bool hasBandGains = request.BandGains is not null;
+        bool hasBandIndex = request.BandIndex.HasValue;
+        bool hasBandGainDb = request.BandGainDb.HasValue;
+        bool hasEnabled = request.IsEqualizerEnabled.HasValue;
+        bool hasPreamp = request.PreampDb.HasValue;
+        bool hasLimiter = request.IsLimiterEnabled.HasValue;
+
+        if (!hasBandGains && !hasBandIndex && !hasBandGainDb && !hasEnabled && !hasPreamp && !hasLimiter)
+        {
+            return AppIpcResponse.Failure(
+                AppIpcErrorCodes.INVALID_PARAMETER,
+                "bandGains、bandIndex/bandGainDb、enabled、preampDb、limiterEnabled のいずれかを指定してください。");
+        }
+
+        if (hasBandIndex != hasBandGainDb)
+        {
+            return AppIpcResponse.Failure(
+                AppIpcErrorCodes.INVALID_PARAMETER,
+                "bandIndex と bandGainDb は両方同時に指定してください。");
+        }
+
+        if (hasBandGains && hasBandIndex)
+        {
+            return AppIpcResponse.Failure(
+                AppIpcErrorCodes.INVALID_PARAMETER,
+                "bandGains と bandIndex/bandGainDb は同時に指定できません。");
+        }
+
+        int expectedBandCount = EqualizerPreset.STANDARD_10_BAND_FREQUENCIES.Length;
+        float[]? validatedBandGains = null;
+        if (hasBandGains)
+        {
+            if (request.BandGains!.Count != expectedBandCount)
+            {
+                return AppIpcResponse.Failure(
+                    AppIpcErrorCodes.INVALID_PARAMETER,
+                    $"bandGains は {expectedBandCount} 要素の配列で指定してください。");
+            }
+
+            validatedBandGains = new float[expectedBandCount];
+            for (int i = 0; i < expectedBandCount; i++)
+            {
+                float gain = request.BandGains[i];
+                if (!float.IsFinite(gain) || gain < Gain.MIN_GAIN_DB || gain > Gain.MAX_GAIN_DB)
+                {
+                    return AppIpcResponse.Failure(
+                        AppIpcErrorCodes.INVALID_PARAMETER,
+                        $"各バンドゲインは {Gain.MIN_GAIN_DB:F1}〜{Gain.MAX_GAIN_DB:F1} dB の範囲で指定してください。");
+                }
+
+                validatedBandGains[i] = gain;
+            }
+        }
+
+        if (hasBandIndex)
+        {
+            int idx = request.BandIndex!.Value;
+            float gain = request.BandGainDb!.Value;
+            if (idx < 0 || idx >= expectedBandCount)
+            {
+                return AppIpcResponse.Failure(
+                    AppIpcErrorCodes.INVALID_PARAMETER,
+                    $"bandIndex は 0〜{expectedBandCount - 1} の範囲で指定してください。");
+            }
+
+            if (!float.IsFinite(gain) || gain < Gain.MIN_GAIN_DB || gain > Gain.MAX_GAIN_DB)
+            {
+                return AppIpcResponse.Failure(
+                    AppIpcErrorCodes.INVALID_PARAMETER,
+                    $"bandGainDb は {Gain.MIN_GAIN_DB:F1}〜{Gain.MAX_GAIN_DB:F1} dB の範囲で指定してください。");
+            }
+        }
+
+        if (hasPreamp)
+        {
+            float preamp = request.PreampDb!.Value;
+            if (!float.IsFinite(preamp) || preamp < AppSettings.MinEqualizerPreampDb || preamp > AppSettings.MaxEqualizerPreampDb)
+            {
+                return AppIpcResponse.Failure(
+                    AppIpcErrorCodes.INVALID_PARAMETER,
+                    $"preampDb は {AppSettings.MinEqualizerPreampDb:F1}〜{AppSettings.MaxEqualizerPreampDb:F1} dB の範囲で指定してください。");
+            }
+        }
+
+        if (validatedBandGains is not null || hasBandIndex)
+        {
+            ThrowIfCancelledOrExpired(request.DeadlineUtc, cancellationToken);
+            Task? applyBandsTask = null;
+            bool aborted = false;
+
+            _uiDispatcher.Invoke(() =>
+            {
+                if (cancellationToken.IsCancellationRequested || IsExpired(request.DeadlineUtc))
+                {
+                    aborted = true;
+                    return;
+                }
+
+                float[] targetGains;
+                if (validatedBandGains is not null)
+                {
+                    targetGains = validatedBandGains;
+                }
+                else
+                {
+                    IReadOnlyList<FrequencyBand> currentBands = _equalizerService.CurrentPreset.Bands;
+                    targetGains = new float[expectedBandCount];
+                    for (int i = 0; i < expectedBandCount; i++)
+                    {
+                        targetGains[i] = i < currentBands.Count ? currentBands[i].Gain.Value : 0.0f;
+                    }
+
+                    targetGains[request.BandIndex!.Value] = request.BandGainDb!.Value;
+                }
+
+                EqualizerPreset customPreset = EqualizerPreset.Create10Band("Custom", targetGains, isCustom: true);
+                applyBandsTask = _equalizerService.ApplyPresetAsync(customPreset, cancellationToken);
+            });
+
+            if (aborted || applyBandsTask is null)
+            {
+                throw new OperationCanceledException("要求期限を超過したためバンドゲイン設定を中止しました。", cancellationToken);
+            }
+
+            await applyBandsTask.ConfigureAwait(false);
+        }
+
+        if (hasEnabled)
+        {
+            ThrowIfCancelledOrExpired(request.DeadlineUtc, cancellationToken);
+            Task? setEnabledTask = null;
+            bool aborted = false;
+
+            _uiDispatcher.Invoke(() =>
+            {
+                if (cancellationToken.IsCancellationRequested || IsExpired(request.DeadlineUtc))
+                {
+                    aborted = true;
+                    return;
+                }
+
+                setEnabledTask = _equalizerService.SetEnabledAsync(request.IsEqualizerEnabled!.Value, cancellationToken);
+            });
+
+            if (aborted || setEnabledTask is null)
+            {
+                throw new OperationCanceledException("要求期限を超過したためイコライザー有効状態の設定を中止しました。", cancellationToken);
+            }
+
+            await setEnabledTask.ConfigureAwait(false);
+        }
+
+        if (hasPreamp)
+        {
+            ThrowIfCancelledOrExpired(request.DeadlineUtc, cancellationToken);
+            Task? setPreampTask = null;
+            bool aborted = false;
+
+            _uiDispatcher.Invoke(() =>
+            {
+                if (cancellationToken.IsCancellationRequested || IsExpired(request.DeadlineUtc))
+                {
+                    aborted = true;
+                    return;
+                }
+
+                setPreampTask = _equalizerService.SetPreampAsync(request.PreampDb!.Value, cancellationToken);
+            });
+
+            if (aborted || setPreampTask is null)
+            {
+                throw new OperationCanceledException("要求期限を超過したためプリアンプ設定を中止しました。", cancellationToken);
+            }
+
+            await setPreampTask.ConfigureAwait(false);
+        }
+
+        if (hasLimiter)
+        {
+            ThrowIfCancelledOrExpired(request.DeadlineUtc, cancellationToken);
+            Task? setLimiterTask = null;
+            bool aborted = false;
+
+            _uiDispatcher.Invoke(() =>
+            {
+                if (cancellationToken.IsCancellationRequested || IsExpired(request.DeadlineUtc))
+                {
+                    aborted = true;
+                    return;
+                }
+
+                setLimiterTask = _equalizerService.SetLimiterEnabledAsync(request.IsLimiterEnabled!.Value, cancellationToken);
+            });
+
+            if (aborted || setLimiterTask is null)
+            {
+                throw new OperationCanceledException("要求期限を超過したためリミッター設定を中止しました。", cancellationToken);
+            }
+
+            await setLimiterTask.ConfigureAwait(false);
+        }
+
+        return CaptureEqualizerStateOnUiThread(request.DeadlineUtc, cancellationToken);
+    }
+
+    private AppIpcResponse CaptureEqualizerStateOnUiThread(
+        DateTimeOffset? deadlineUtc,
+        CancellationToken cancellationToken)
+    {
+        ThrowIfCancelledOrExpired(deadlineUtc, cancellationToken);
+
+        AppIpcResponse? snapshot = null;
+        bool aborted = false;
+
+        _uiDispatcher.Invoke(() =>
+        {
+            if (cancellationToken.IsCancellationRequested || IsExpired(deadlineUtc))
+            {
+                aborted = true;
+                return;
+            }
+
+            EqualizerPreset preset = _equalizerService!.CurrentPreset;
+            bool isEnabled = _equalizerService.IsEnabled;
+            float preampDb = _equalizerService.PreampDb;
+            bool isLimiterEnabled = _equalizerService.IsLimiterEnabled;
+            IReadOnlyList<AppIpcEqualizerBandInfo> bands = CreateEqualizerBandInfos(preset);
+
+            snapshot = AppIpcResponse.SuccessEqualizerState(
+                presetName: preset.Name,
+                isCustom: preset.IsCustom,
+                isEnabled: isEnabled,
+                preampDb: preampDb,
+                isLimiterEnabled: isLimiterEnabled,
+                bands: bands);
+        });
+
+        if (aborted || snapshot is null)
+        {
+            throw new OperationCanceledException("要求期限を超過したためイコライザー状態の取得を中止しました。", cancellationToken);
+        }
+
+        return snapshot;
+    }
+
+    private static List<AppIpcEqualizerBandInfo> CreateEqualizerBandInfos(EqualizerPreset preset)
+    {
+        var bands = new List<AppIpcEqualizerBandInfo>(preset.Bands.Count);
+        for (int i = 0; i < preset.Bands.Count; i++)
+        {
+            FrequencyBand band = preset.Bands[i];
+            bands.Add(new AppIpcEqualizerBandInfo(
+                Index: i,
+                FrequencyHz: band.CenterFrequency,
+                GainDb: band.Gain.Value));
+        }
+
+        return bands;
     }
 
     private static AppIpcTrackInfo CreateTrackInfo(Track track)
