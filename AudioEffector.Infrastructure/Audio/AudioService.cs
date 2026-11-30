@@ -1482,6 +1482,7 @@ public class AudioService : IAudioService
         string statusText = BuildOutputStatusText(prepared, outputResult);
         Volatile.Write(ref _activeOutputStatusText, statusText);
 
+        bool isEqStageEnabled = !prepared.IsDoP && _equalizerEnabled;
         var signalPath = BuildSignalPathInfo(
             track: _currentlyPlayingTrack,
             sourceFilePath: prepared.SourceFilePath,
@@ -1490,13 +1491,13 @@ public class AudioService : IAudioService
             sourceChannels: prepared.SourceChannels,
             isResampled: prepared.Resampler != null,
             dspSampleRate: prepared.DspSampleRate,
-            isEqualizerActive: !prepared.IsDoP && _equalizerEnabled && HasActiveEqualizerBandLocked(),
-            equalizerPreampDb: prepared.IsDoP ? 0.0f : _equalizerPreampDb,
-            isLimiterEnabled: !prepared.IsDoP && _equalizerLimiterEnabled,
+            isEqualizerActive: isEqStageEnabled && HasActiveEqualizerBandLocked(),
+            equalizerPreampDb: isEqStageEnabled ? _equalizerPreampDb : 0.0f,
+            isLimiterEnabled: isEqStageEnabled && _equalizerLimiterEnabled,
             isPeakNormalizationActive: prepared.IsPeakNormalizationActive,
             isDoP: prepared.IsDoP,
             outputBackend: outputResult.Backend,
-            outputDeviceName: string.Empty,
+            outputDeviceName: string.Empty, // デバイス名は後続の UI/モニター連携（#615 等）で補完予定
             outputLatencyMs: _bufferSizeMs);
         Volatile.Write(ref _baseSignalPathInfo, signalPath);
 
@@ -1640,9 +1641,10 @@ public class AudioService : IAudioService
 
         bool isDoP = string.Equals(current.OutputModeLabel, "WASAPI DoP", StringComparison.Ordinal);
         bool isWasapiExclusive = isDoP || string.Equals(current.OutputModeLabel, "WASAPI Exclusive", StringComparison.Ordinal);
-        bool isEqActive = !isDoP && _equalizerEnabled && HasActiveEqualizerBandLocked();
-        float preampDb = isDoP ? 0.0f : _equalizerPreampDb;
-        bool limiterEnabled = !isDoP && _equalizerLimiterEnabled;
+        bool isEqStageEnabled = !isDoP && _equalizerEnabled;
+        bool isEqActive = isEqStageEnabled && HasActiveEqualizerBandLocked();
+        float preampDb = isEqStageEnabled ? _equalizerPreampDb : 0.0f;
+        bool limiterEnabled = isEqStageEnabled && _equalizerLimiterEnabled;
 
         bool isBitExact = AudioSignalPathInfo.EvaluateBitExact(
             isDoP: isDoP,
