@@ -3,7 +3,7 @@
     並列ループエンジニアリング用 ワークツリー管理ツール (worktree_manager.ps1)
 
 .DESCRIPTION
-    リポジトリ配下の .agent_worktrees/issue-<Issue番号> に対して、
+    リポジトリ配下の .agent_worktrees/issue-<Issue番号> および .agent_worktrees/epic-<Epic番号> に対して、
     最大並列数（既定: 3）の上限ガード付きで git worktree の作成・一覧・削除・整理を一元管理します。
     Windows PowerShell 5.1 準拠で実装されています。
 
@@ -11,10 +11,13 @@
     実行するサブコマンド: create | list | remove | prune
 
 .PARAMETER IssueNumber
-    対象 Issue 番号（create / remove で必須）
+    対象 Issue 番号（create / remove で -EpicNumber と排他必須）
+
+.PARAMETER EpicNumber
+    対象 Epic 番号（Epic 統合検証用ワークツリー .agent_worktrees/epic-<Epic番号> の create / remove で -IssueNumber と排他必須）
 
 .PARAMETER BranchName
-    作業ブランチ名（create で必須。<Type>/<Issue番号>-<slug> 形式を検証）
+    作業ブランチ名（create で必須。-IssueNumber 時は <Type>/<Issue番号>-<slug>、-EpicNumber 時は epic/<Epic番号>-<slug> 形式を検証）
 
 .PARAMETER BaseBranch
     派生元のリモートベースブランチ名（既定: develop）
@@ -50,6 +53,7 @@ param(
     [string]$Action,
 
     [int]$IssueNumber = 0,
+    [int]$EpicNumber = 0,
     [string]$BranchName = "",
     [string]$BaseBranch = "develop",
     [int]$MaxParallel = 3,
@@ -242,9 +246,16 @@ function Get-ManagedWorktrees {
         }
 
         $leaf = Split-Path -Leaf $entry.path
+        $wtKind = "other"
         $parsedIssue = $null
+        $parsedEpic = $null
         if ($leaf -match '^issue-(\d+)$') {
+            $wtKind = "issue"
             $parsedIssue = [int]$Matches[1]
+        }
+        elseif ($leaf -match '^epic-(\d+)(?:-[A-Za-z0-9._-]+)?$') {
+            $wtKind = "epic"
+            $parsedEpic = [int]$Matches[1]
         }
 
         $exists = Test-Path -LiteralPath $entry.path
@@ -261,7 +272,10 @@ function Get-ManagedWorktrees {
         }
 
         [void]$managed.Add([ordered]@{
+            name            = $leaf
+            kind            = $wtKind
             issue_number    = $parsedIssue
+            epic_number     = $parsedEpic
             path            = $entry.path
             branch          = $entry.branch
             head            = $entry.head
@@ -274,6 +288,37 @@ function Get-ManagedWorktrees {
     }
 
     return @($managed.ToArray())
+}
+
+function Resolve-WorktreeTarget {
+    param(
+        [Parameter(Mandatory = $true)][string]$ActionName,
+        [int]$IssueNo,
+        [int]$EpicNo
+    )
+
+    if ($IssueNo -gt 0 -and $EpicNo -gt 0) {
+        throw "-IssueNumber と -EpicNumber は同時に指定できません。どちらか一方のみを指定してください。"
+    }
+    if ($IssueNo -le 0 -and $EpicNo -le 0) {
+        throw "$ActionName 実行時は 1 以上の -IssueNumber または -EpicNumber のいずれかが必須です。"
+    }
+
+    if ($EpicNo -gt 0) {
+        return [ordered]@{
+            Kind        = "epic"
+            Name        = ("epic-{0}" -f $EpicNo)
+            IssueNumber = $null
+            EpicNumber  = $EpicNo
+        }
+    }
+
+    return [ordered]@{
+        Kind        = "issue"
+        Name        = ("issue-{0}" -f $IssueNo)
+        IssueNumber = $IssueNo
+        EpicNumber  = $null
+    }
 }
 
 function Remove-DirectorySafe {
@@ -312,7 +357,13 @@ function Write-ResultAndExit {
             foreach ($wt in @($Payload.worktrees)) {
                 $dirtyLabel = if ($wt.is_dirty) { "dirty" } else { "clean" }
                 $buildLabel = if ($wt.has_agent_build) { ".agent_build:残存" } else { ".agent_build:なし" }
-                Write-Output ("  - issue-{0} | {1} | {2} | {3} | {4}" -f $wt.issue_number, $wt.branch, $dirtyLabel, $buildLabel, $wt.path)
+                $nameLabel = if ($wt.Contains("name") -and -not [string]::IsNullOrWhiteSpace($wt.name)) {
+                    $wt.name
+                }
+                else {
+                    "issue-{0}" -f $wt.issue_number
+                }
+                Write-Output ("  - {0} | {1} | {2} | {3} | {4}" -f $nameLabel, $wt.branch, $dirtyLabel, $buildLabel, $wt.path)
             }
         }
     }
@@ -349,17 +400,24 @@ try {
         }
 
         "create" {
-            if ($IssueNumber -le 0) {
-                throw "create 実行時は 1 以上の -IssueNumber が必須です。"
-            }
+            $target = Resolve-WorktreeTarget -ActionName "create" -IssueNo $IssueNumber -EpicNo $EpicNumber
             if ([string]::IsNullOrWhiteSpace($BranchName)) {
-                throw "create 実行時は -BranchName が必須です（例: feat/${IssueNumber}-description）。"
+                $exampleBranch = if ($target.Kind -eq "epic") { "epic/$($target.EpicNumber)-description" } else { "feat/$($target.IssueNumber)-description" }
+                throw "create 実行時は -BranchName が必須です（例: $exampleBranch）。"
             }
 
             if (-not $UseExistingBranch) {
-                $branchPattern = "^(feat|fix|docs|style|refactor|test|chore|feature)/$IssueNumber-[A-Za-z0-9._-]+$"
-                if ($BranchName -notmatch $branchPattern) {
-                    throw "ブランチ名 '$BranchName' は規約 '<Type>/$IssueNumber-<slug>' に一致しません。"
+                if ($target.Kind -eq "epic") {
+                    $branchPattern = "^epic/$($target.EpicNumber)-[A-Za-z0-9._-]+$"
+                    if ($BranchName -notmatch $branchPattern) {
+                        throw "Epic 統合ブランチ名 '$BranchName' は規約 'epic/$($target.EpicNumber)-<slug>' に一致しません。"
+                    }
+                }
+                else {
+                    $branchPattern = "^(feat|fix|docs|style|refactor|test|chore|feature)/$($target.IssueNumber)-[A-Za-z0-9._-]+$"
+                    if ($BranchName -notmatch $branchPattern) {
+                        throw "ブランチ名 '$BranchName' は規約 '<Type>/$($target.IssueNumber)-<slug>' に一致しません。"
+                    }
                 }
             }
 
@@ -369,7 +427,7 @@ try {
                 throw ("最大並列数上限（{0}）に達しているためワークツリーを作成できません（現在稼働中: {1} 件）。既存ワークツリーを削除してから再実行してください。" -f $MaxParallel, $activeCount)
             }
 
-            $targetPath = Join-Path $worktreesRoot ("issue-{0}" -f $IssueNumber)
+            $targetPath = Join-Path $worktreesRoot $target.Name
             if (Test-Path -LiteralPath $targetPath) {
                 throw "対象ワークツリーパスが既に存在します: $targetPath"
             }
@@ -411,7 +469,10 @@ try {
                 action          = "create"
                 status          = "CREATED"
                 repo_root       = $resolvedRepoRoot
-                issue_number    = $IssueNumber
+                kind            = $target.Kind
+                name            = $target.Name
+                issue_number    = $target.IssueNumber
+                epic_number     = $target.EpicNumber
                 branch          = $BranchName
                 base_ref        = $baseRef
                 worktree_path   = $targetPath
@@ -424,11 +485,9 @@ try {
         }
 
         "remove" {
-            if ($IssueNumber -le 0) {
-                throw "remove 実行時は 1 以上の -IssueNumber が必須です。"
-            }
+            $target = Resolve-WorktreeTarget -ActionName "remove" -IssueNo $IssueNumber -EpicNo $EpicNumber
 
-            $targetPath = Join-Path $worktreesRoot ("issue-{0}" -f $IssueNumber)
+            $targetPath = Join-Path $worktreesRoot $target.Name
             $removedAgentBuild = $false
 
             $agentBuildPath = Join-Path $targetPath ".agent_build"
@@ -477,7 +536,10 @@ try {
                 action              = "remove"
                 status              = "REMOVED"
                 repo_root           = $resolvedRepoRoot
-                issue_number        = $IssueNumber
+                kind                = $target.Kind
+                name                = $target.Name
+                issue_number        = $target.IssueNumber
+                epic_number         = $target.EpicNumber
                 worktree_path       = $targetPath
                 removed_agent_build = $removedAgentBuild
                 max_parallel        = $MaxParallel
