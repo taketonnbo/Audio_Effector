@@ -60,8 +60,13 @@ description: PRのレビュー指摘コメントを取得し、コードベー�
 - `git status` で不要・一時ファイルが含まれていないことを確認します。
 - `.editorconfig`（`charset = utf-8-bom`, `end_of_line = crlf`）に準拠するため、変更対象ファイルの文字コード（UTF-8 BOM）と改行コード（CRLF）をコミット前に統一します。
 - 変更内容が複数の関心事にまたがる場合は、1 コミットにまとめず **意味のある論理単位（ViewModel 最適化 / 再生連携・購読解除 / メタデータ抽出 / UI・テーマ修正 / テスト拡充 等）ごとにステージングしてコミットを分割** します。
-- コミットメッセージは `<Type>: <Emoji> #<Issue番号> <現在形の日本語Subject>` 形式を厳守します。
-- **【必須】リモートへのプッシュ実行**: すべてのコミット完了後、必ず作業ブランチをリモートへプッシュします（`git push origin <ブランチ名>`）。ローカルコミットのみで作業を終了してはなりません。
+- コミットメッセージは `<Type>: <Emoji> #<Issue番号> <現在形の日本語Subject>` 形式（Type は必ず小文字）を厳守します。
+  - **許可される `<Type>` 一覧**: `feat`, `fix`, `docs`, `style`, `refactor`, `test`, `chore` の 7 種のみ（`perf` 等の未許可 Type は使用禁止。パフォーマンス最適化は `refactor` または `fix` を使用すること）。
+- **【必須】Push 前のコミットメッセージ規約検証**: すべてのコミット完了後、`git push` を実行する前に必ず以下を実行し、追加コミットを含む全コミットが規約エラー 0 件（違反がある場合は Push 前に `git commit --amend` 等で修正）であることを確認します。
+  ```powershell
+  python tools/check_commit_messages.py --base "<baseRefName>" --prefer-origin-base
+  ```
+- **【必須】リモートへのプッシュ実行**: 規約検証の合格確認後、必ず作業ブランチをリモートへプッシュします（`git push origin <ブランチ名>`）。ローカルコミットのみで作業を終了してはなりません。
 
 ### 6. PR 本文の更新および全レビューコメントへの返信
 - PR 本文の修正指摘（例: `Resolves #〇〇` → `Closes #〇〇`、スコープ差分の明記、検証結果の更新）がある場合は、`gh pr edit <PR番号> --body-file <一時ファイル>` で更新します（使用後に一時ファイルを削除）。
@@ -93,6 +98,7 @@ description: PRのレビュー指摘コメントを取得し、コードベー�
 - [ ] PR のレビュー総評・全インラインコメント・通常コメントを漏れなく確認した
 - [ ] 全指摘についてコードベースの裏付けをもとに妥当性を判定した
 - [ ] `.\tools\verify_loop.ps1 -Full -BaseBranch "<baseRefName>" -PreferOriginBase -JsonOut ".agent_logs\verify_review.json"` で全 6 ゲート合格（エラー 0・警告 0・全テスト合格・仕様書同期 OK・XAML 等価性 OK・Python ツールテスト合格・ライセンス記載同期 OK）、`.agent_build/` 非残留を確認した
+- [ ] Push 前に `python tools/check_commit_messages.py --base "<baseRefName>" --prefer-origin-base` を実行し、追加コミットを含む全コミットが規約エラー 0 件で合格することを確認した
 - [ ] 変更内容を意味のある単位ごとにコミット分割し、リモートへプッシュ（`git push origin <ブランチ名>`）まで完了した
 - [ ] PR 本文（必要な場合）を更新し、全インライン指摘への個別返信と総括コメントを投稿した
 - [ ] 最終ステップで `git status -sb` および `git log origin/<ブランチ名>..HEAD --oneline` を実行し、カレントブランチにコミット前の差分が1件も残っておらずリモートと完全同期していることを確認した
