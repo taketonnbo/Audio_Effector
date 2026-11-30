@@ -56,6 +56,7 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
     private EqualizerPreset? _selectedPreset;
     private bool _isCustom;
     private bool _isApplyingPreset;
+    private int _suppressSelfPresetEventCount;
     private double _volume;
     private bool _isEqualizerEnabled = true;
     private string _activeSlot = "A";
@@ -1005,7 +1006,16 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
 
     private async Task ApplyPresetAsync(EqualizerPreset preset, float? explicitPreampDb = null)
     {
-        await _equalizerService.ApplyPresetAsync(preset);
+        Interlocked.Increment(ref _suppressSelfPresetEventCount);
+        try
+        {
+            await _equalizerService.ApplyPresetAsync(preset);
+        }
+        finally
+        {
+            Interlocked.Decrement(ref _suppressSelfPresetEventCount);
+        }
+
         RunOnUiThread(() =>
         {
             _isApplyingPreset = true;
@@ -1434,7 +1444,7 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
     {
         RunOnUiThread(() =>
         {
-            if (_disposed || _isApplyingPreset)
+            if (_disposed || _isApplyingPreset || Volatile.Read(ref _suppressSelfPresetEventCount) > 0)
             {
                 return;
             }

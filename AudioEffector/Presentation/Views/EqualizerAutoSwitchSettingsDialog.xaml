@@ -10,6 +10,46 @@
         ResizeMode="CanResize"
         Background="{DynamicResource WindowBackgroundBrush}"
         Foreground="{DynamicResource TextForegroundBrush}">
+    <Window.Resources>
+        <Style TargetType="TabItem">
+            <Setter Property="Background" Value="{DynamicResource ControlBackgroundBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource SecondaryTextForegroundBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}"/>
+            <Setter Property="Padding" Value="12,6"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="TabItem">
+                        <Border x:Name="Bd"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="1,1,1,0"
+                                CornerRadius="4,4,0,0"
+                                Padding="{TemplateBinding Padding}"
+                                Margin="0,0,4,0">
+                            <ContentPresenter ContentSource="Header" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource DarkNeonCyanBrush}"/>
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource NeonCyanBrush}"/>
+                                <Setter Property="Foreground" Value="{DynamicResource InverseTextForegroundBrush}"/>
+                                <Setter Property="FontWeight" Value="SemiBold"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style TargetType="DataGridColumnHeader">
+            <Setter Property="Background" Value="{DynamicResource ControlBackgroundHighlightBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextForegroundBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}"/>
+            <Setter Property="BorderThickness" Value="0,0,0,1"/>
+            <Setter Property="Padding" Value="8,6"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+        </Style>
+    </Window.Resources>
     <Grid Margin="16">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
@@ -47,6 +87,9 @@
                                 <DataTemplate>
                                     <ComboBox ItemsSource="{Binding AvailablePresets}"
                                               SelectedItem="{Binding SelectedPresetName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                              Style="{DynamicResource NeonComboBoxStyle}"
+                                              Foreground="{DynamicResource TextForegroundBrush}"
+                                              Background="{DynamicResource ControlBackgroundBrush}"
                                               Height="26"
                                               Margin="2"/>
                                 </DataTemplate>
@@ -76,6 +119,9 @@
                                 <DataTemplate>
                                     <ComboBox ItemsSource="{Binding AvailablePresets}"
                                               SelectedItem="{Binding SelectedPresetName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                              Style="{DynamicResource NeonComboBoxStyle}"
+                                              Foreground="{DynamicResource TextForegroundBrush}"
+                                              Background="{DynamicResource ControlBackgroundBrush}"
                                               Height="26"
                                               Margin="2"/>
                                 </DataTemplate>
@@ -105,6 +151,9 @@
                                 <DataTemplate>
                                     <ComboBox ItemsSource="{Binding AvailablePresets}"
                                               SelectedItem="{Binding SelectedPresetName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                              Style="{DynamicResource NeonComboBoxStyle}"
+                                              Foreground="{DynamicResource TextForegroundBrush}"
+                                              Background="{DynamicResource ControlBackgroundBrush}"
                                               Height="26"
                                               Margin="2"/>
                                 </DataTemplate>
