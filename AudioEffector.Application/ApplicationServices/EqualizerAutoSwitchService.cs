@@ -1,0 +1,370 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using AudioEffector.Application.Common;
+using AudioEffector.Domain.Entities;
+using AudioEffector.Domain.Repositories;
+
+namespace AudioEffector.Application.ApplicationServices;
+
+/// <summary>
+/// 出力デバイス・楽曲のスマートタグ・ジャンルに応じ、シンプル優先順位ルール（スマートタグ ＞ ジャンル ＞ 出力デバイス）に従って
+/// イコライザープリセットを自動切替するアプリケーションサービス
+/// </summary>
+public sealed class EqualizerAutoSwitchService : IDisposable
+{
+    private readonly EqualizerApplicationService _equalizerService;
+    private readonly ISettingsService _settingsService;
+    private readonly ITagRepository _tagRepository;
+    private readonly IAudioOutputDeviceMonitor? _deviceMonitor;
+    private readonly IAudioService? _audioService;
+    private readonly SemaphoreSlim _evaluateSemaphore = new(1, 1);
+
+    private Track? _lastTrack;
+    private AudioOutputDeviceInfo? _lastDevice;
+    private EqualizerAutoSwitchStatus _currentStatus = EqualizerAutoSwitchStatus.Initial;
+    private volatile bool _disposed;
+
+    /// <summary>
+    /// 自動切替の評価状態または適用結果が更新された際に発生するイベント
+    /// </summary>
+    public event EventHandler<EqualizerAutoSwitchStatus>? StatusChanged;
+
+    /// <summary>
+    /// 最新の自動切替ステータス
+    /// </summary>
+    public EqualizerAutoSwitchStatus CurrentStatus => _currentStatus;
+
+    /// <summary>
+    /// <see cref="EqualizerAutoSwitchService"/> の新しいインスタンスを初期化します
+    /// </summary>
+    /// <param name="equalizerService">イコライザーアプリケーションサービス</param>
+    /// <param name="settingsService">設定サービス</param>
+    /// <param name="tagRepository">カスタムタグリポジトリ</param>
+    /// <param name="deviceMonitor">音声出力デバイスモニター（任意）</param>
+    /// <param name="audioService">オーディオ再生サービス（任意）</param>
+    public EqualizerAutoSwitchService(
+        EqualizerApplicationService equalizerService,
+        ISettingsService settingsService,
+        ITagRepository tagRepository,
+        IAudioOutputDeviceMonitor? deviceMonitor = null,
+        IAudioService? audioService = null)
+    {
+        _equalizerService = equalizerService ?? throw new ArgumentNullException(nameof(equalizerService));
+        _settingsService = settingsService ?? throw new ArgumentNullException(nameof(settingsService));
+        _tagRepository = tagRepository ?? throw new ArgumentNullException(nameof(tagRepository));
+        _deviceMonitor = deviceMonitor;
+        _audioService = audioService;
+
+        _lastTrack = _audioService?.CurrentTrack;
+        _lastDevice = _deviceMonitor?.GetDefaultOutputDevice();
+
+        if (_audioService != null)
+        {
+            _audioService.TrackChanged += OnTrackChanged;
+        }
+
+        if (_deviceMonitor != null)
+        {
+            _deviceMonitor.DefaultOutputDeviceChanged += OnDefaultOutputDeviceChanged;
+        }
+    }
+
+    /// <summary>
+    /// 検出済みのアクティブ出力デバイス一覧を取得します
+    /// </summary>
+    /// <returns>アクティブ出力デバイス一覧</returns>
+    public IReadOnlyList<AudioOutputDeviceInfo> GetActiveOutputDevices()
+    {
+        if (_disposed || _deviceMonitor == null)
+        {
+            return [];
+        }
+
+        return _deviceMonitor.GetActiveOutputDevices();
+    }
+
+    /// <summary>
+    /// 現在の出力デバイスおよび再生中トラックに対して優先順位ルールを評価し、自動切替有効時のみ一致プリセットを適用します
+    /// </summary>
+    /// <param name="trackOverride">評価対象トラック（省略時は現在の再生中トラックを使用）</param>
+    /// <param name="deviceOverride">評価対象出力デバイス（省略時は現在の既定出力デバイスを取得）</param>
+    /// <param name="cancellationToken">キャンセレーショントークン</param>
+    /// <returns>評価・適用後のステータス</returns>
+    public async Task<EqualizerAutoSwitchStatus> EvaluateAndApplyAsync(
+        Track? trackOverride = null,
+        AudioOutputDeviceInfo? deviceOverride = null,
+        CancellationToken cancellationToken = default)
+    {
+        if (_disposed)
+        {
+            return _currentStatus;
+        }
+
+        await _evaluateSemaphore.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            if (_disposed)
+            {
+                return _currentStatus;
+            }
+
+            Track? track = trackOverride ?? _audioService?.CurrentTrack ?? _lastTrack;
+            AudioOutputDeviceInfo? device = deviceOverride ?? _deviceMonitor?.GetDefaultOutputDevice() ?? _lastDevice;
+            _lastTrack = track;
+            _lastDevice = device;
+
+            AppSettings settings = _settingsService.LoadSettings();
+            string deviceName = !string.IsNullOrWhiteSpace(device?.FriendlyName) ? device.FriendlyName : "未検出";
+            string trackGenre = !string.IsNullOrWhiteSpace(track?.Genre) ? track.Genre.Trim() : string.Empty;
+            List<string> trackTags = GetTrackTagsSafe(track);
+            string tagsSummary = trackTags.Count > 0 ? string.Join(", ", trackTags.Select(t => $"#{t}")) : string.Empty;
+
+            if (!settings.EnableEqualizerAutoSwitch)
+            {
+                var offStatus = new EqualizerAutoSwitchStatus(
+                    IsEnabled: false,
+                    CurrentDeviceName: deviceName,
+                    CurrentTrackGenre: trackGenre,
+                    CurrentTrackTagsSummary: tagsSummary,
+                    AppliedPresetName: null,
+                    Reason: EqualizerAutoSwitchReason.None,
+                    ReasonLabel: "自動切替 OFF");
+                UpdateAndNotifyStatus(offStatus);
+                return offStatus;
+            }
+
+            IReadOnlyList<EqualizerPreset> availablePresets = await _equalizerService.GetPresetsAsync(cancellationToken).ConfigureAwait(false);
+            var presetLookup = new Dictionary<string, EqualizerPreset>(StringComparer.OrdinalIgnoreCase);
+            foreach (var preset in availablePresets)
+            {
+                presetLookup.TryAdd(preset.Name, preset);
+            }
+
+            EqualizerPreset? matchedPreset = null;
+            EqualizerAutoSwitchReason reason = EqualizerAutoSwitchReason.None;
+            string reasonLabel = "一致ルールなし（手動維持）";
+
+            // 優先順位 1: 再生中トラックのスマートタグ
+            if (trackTags.Count > 0 && settings.EqualizerTagPresetMappings.Count > 0)
+            {
+                foreach (string tag in trackTags)
+                {
+                    if (settings.EqualizerTagPresetMappings.TryGetValue(tag, out string? mappedPresetName) &&
+                        !string.IsNullOrWhiteSpace(mappedPresetName) &&
+                        presetLookup.TryGetValue(mappedPresetName, out EqualizerPreset? foundPreset))
+                    {
+                        matchedPreset = foundPreset;
+                        reason = EqualizerAutoSwitchReason.SmartTag;
+                        reasonLabel = $"タグ優先 (#{tag})";
+                        break;
+                    }
+                }
+            }
+
+            // 優先順位 2: 再生中トラックのジャンル
+            if (matchedPreset == null &&
+                !string.IsNullOrWhiteSpace(trackGenre) &&
+                settings.EqualizerGenrePresetMappings.TryGetValue(trackGenre, out string? genrePresetName) &&
+                !string.IsNullOrWhiteSpace(genrePresetName) &&
+                presetLookup.TryGetValue(genrePresetName, out EqualizerPreset? genrePreset))
+            {
+                matchedPreset = genrePreset;
+                reason = EqualizerAutoSwitchReason.Genre;
+                reasonLabel = $"ジャンル一致 ({trackGenre})";
+            }
+
+            // 優先順位 3: 現在の音声出力デバイス（フレンドリ名またはデバイス ID）
+            if (matchedPreset == null && device != null && settings.EqualizerDevicePresetMappings.Count > 0)
+            {
+                string? devicePresetName = null;
+                if (!string.IsNullOrWhiteSpace(device.FriendlyName) &&
+                    settings.EqualizerDevicePresetMappings.TryGetValue(device.FriendlyName, out string? byName))
+                {
+                    devicePresetName = byName;
+                }
+                else if (!string.IsNullOrWhiteSpace(device.DeviceId) &&
+                    settings.EqualizerDevicePresetMappings.TryGetValue(device.DeviceId, out string? byId))
+                {
+                    devicePresetName = byId;
+                }
+
+                if (!string.IsNullOrWhiteSpace(devicePresetName) &&
+                    presetLookup.TryGetValue(devicePresetName, out EqualizerPreset? devicePreset))
+                {
+                    matchedPreset = devicePreset;
+                    reason = EqualizerAutoSwitchReason.OutputDevice;
+                    reasonLabel = "出力機器既定";
+                }
+            }
+
+            if (matchedPreset != null)
+            {
+                await _equalizerService.ApplyPresetAsync(matchedPreset, cancellationToken).ConfigureAwait(false);
+            }
+
+            var status = new EqualizerAutoSwitchStatus(
+                IsEnabled: true,
+                CurrentDeviceName: deviceName,
+                CurrentTrackGenre: trackGenre,
+                CurrentTrackTagsSummary: tagsSummary,
+                AppliedPresetName: matchedPreset?.Name,
+                Reason: reason,
+                ReasonLabel: reasonLabel);
+            UpdateAndNotifyStatus(status);
+            return status;
+        }
+        finally
+        {
+            _evaluateSemaphore.Release();
+        }
+    }
+
+    private List<string> GetTrackTagsSafe(Track? track)
+    {
+        if (track == null || string.IsNullOrWhiteSpace(track.FilePath))
+        {
+            return [];
+        }
+
+        try
+        {
+            TrackTagData data = _tagRepository.Load();
+            if (data.TrackTags.TryGetValue(track.FilePath, out List<string>? tags) && tags != null && tags.Count > 0)
+            {
+                return tags;
+            }
+        }
+        catch (Exception)
+        {
+            // タグ読込失敗時も他ルール評価を安全に継続する
+        }
+
+        return [];
+    }
+
+    private void UpdateAndNotifyStatus(EqualizerAutoSwitchStatus status)
+    {
+        _currentStatus = status;
+        if (!_disposed)
+        {
+            StatusChanged?.Invoke(this, status);
+        }
+    }
+
+    private void OnTrackChanged(Track? track)
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await EvaluateAndApplyAsync(trackOverride: track).ConfigureAwait(false);
+            }
+            catch (Exception)
+            {
+                // バックグラウンドイベント処理での未処理例外を防止
+            }
+        });
+    }
+
+    private void OnDefaultOutputDeviceChanged(object? sender, AudioOutputDeviceInfo? device)
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await EvaluateAndApplyAsync(deviceOverride: device).ConfigureAwait(false);
+            }
+            catch (Exception)
+            {
+                // バックグラウンドイベント処理での未処理例外を防止
+            }
+        });
+    }
+
+    /// <summary>
+    /// イベント購読と同期プリミティブを解放します
+    /// </summary>
+    public void Dispose()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
+        if (_audioService != null)
+        {
+            _audioService.TrackChanged -= OnTrackChanged;
+        }
+
+        if (_deviceMonitor != null)
+        {
+            _deviceMonitor.DefaultOutputDeviceChanged -= OnDefaultOutputDeviceChanged;
+        }
+
+        _evaluateSemaphore.Dispose();
+    }
+}
+
+/// <summary>
+/// イコライザー自動切替で採用された優先順位ルールの種別
+/// </summary>
+public enum EqualizerAutoSwitchReason
+{
+    /// <summary>自動切替なし（OFF または一致ルールなし）</summary>
+    None,
+
+    /// <summary>再生中トラックのスマートタグ一致</summary>
+    SmartTag,
+
+    /// <summary>再生中トラックのジャンル一致</summary>
+    Genre,
+
+    /// <summary>現在の音声出力デバイス一致</summary>
+    OutputDevice
+}
+
+/// <summary>
+/// イコライザー自動切替の現在ステータス情報
+/// </summary>
+/// <param name="IsEnabled">自動切替が有効かどうか</param>
+/// <param name="CurrentDeviceName">現在の音声出力デバイス名</param>
+/// <param name="CurrentTrackGenre">再生中トラックのジャンル</param>
+/// <param name="CurrentTrackTagsSummary">再生中トラックのスマートタグ一覧文字列</param>
+/// <param name="AppliedPresetName">自動適用されたプリセット名（未適用時は null）</param>
+/// <param name="Reason">適用されたルール種別</param>
+/// <param name="ReasonLabel">UI 表示用の適用理由テキスト</param>
+public sealed record EqualizerAutoSwitchStatus(
+    bool IsEnabled,
+    string CurrentDeviceName,
+    string CurrentTrackGenre,
+    string CurrentTrackTagsSummary,
+    string? AppliedPresetName,
+    EqualizerAutoSwitchReason Reason,
+    string ReasonLabel)
+{
+    /// <summary>
+    /// 初期状態のステータス
+    /// </summary>
+    public static EqualizerAutoSwitchStatus Initial { get; } = new(
+        IsEnabled: false,
+        CurrentDeviceName: "未検出",
+        CurrentTrackGenre: string.Empty,
+        CurrentTrackTagsSummary: string.Empty,
+        AppliedPresetName: null,
+        Reason: EqualizerAutoSwitchReason.None,
+        ReasonLabel: "自動切替 OFF");
+}

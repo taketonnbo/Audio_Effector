@@ -25,6 +25,7 @@ public static class DependencyInjection
         services.AddSingleton<LibraryApplicationService>();
         services.AddSingleton<PlaylistApplicationService>();
         services.AddSingleton<EqualizerApplicationService>();
+        services.AddSingleton<EqualizerAutoSwitchService>();
         services.AddSingleton<DataTransferApplicationService>();
         services.AddSingleton<SettingsApplicationService>();
         services.AddSingleton<ISettingsService>(sp => sp.GetRequiredService<SettingsApplicationService>());
