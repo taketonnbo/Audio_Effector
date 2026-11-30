@@ -34,6 +34,8 @@
 | **プリセット保存** | Save | `"SAVE"` ボタン押下 | `InputBox`（既定名 `"User Preset MM-dd HH:mm"`）で名称を入力し `presets.json` へ保存（同名カスタムは上書き） | 実装済み | `SavePresetCommand` |
 | **プリセット削除** | Delete | `"DELETE"` ボタン押下 | 組み込みプリセットは削除不可警告を表示、カスタムプリセットは確認 `MessageBox` のうえ削除 | 実装済み | `DeletePresetCommand` |
 | **フラットリセット** | Reset | `"RESET"` ボタン押下 | 全バンドのゲインを `0dB` に初期化 | 実装済み | `ResetCommand` |
+| **JSON エクスポート／インポート** | Export / Import | `"EXPORT"` / `"IMPORT"` ボタン押下 | プリセット（10バンドゲイン＋任意プリアンプ）を JSON 形式で外部ファイルへ書き出し・読み込み（同名衝突時は連番リネーム） | 実装済み | `ExportPresetCommand`, `ImportPresetsCommand`, `EqualizerPresetTransferService` |
+| **AutoEQ 取込** | Import AutoEQ | `"AutoEQ"` ボタン押下（`AutoEqImportDialog`） | Equalizer APO（ParametricEQ / GraphicEQ 形式）を標準 10 バンド＋プリアンプへ変換・プレビューし、カスタム保存＆即時適用 | 実装済み | `ImportAutoEqCommand`, `AutoEqProfileParser` |
 
 ## 5. 拡張設計指針
 - **モードレスなイコライザーアクセス**: メイン画面の切り替えなしで再生中に素早くプリセットやゲインを調整できるポップアップ/ドロワー導線の検討。
