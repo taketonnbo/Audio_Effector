@@ -59,9 +59,11 @@ public sealed class McpServiceCollectionExtensionsTests : IDisposable
         var favoriteRepository = provider.GetRequiredService<IFavoriteRepository>();
         var settingsRepository = provider.GetRequiredService<ISettingsRepository>();
         var recentTrackRepository = provider.GetRequiredService<IRecentTrackRepository>();
+        var tagRepository = provider.GetRequiredService<ITagRepository>();
         var libraryService = provider.GetRequiredService<LibraryApplicationService>();
         var playlistService = provider.GetRequiredService<PlaylistApplicationService>();
         var equalizerService = provider.GetRequiredService<EqualizerApplicationService>();
+        var smartTagsService = provider.GetRequiredService<SmartTagsApplicationService>();
         var settingsService = provider.GetRequiredService<ISettingsService>();
         var ipcReadinessProbe = provider.GetRequiredService<IIpcReadinessProbe>();
         var launchCoordinator = provider.GetRequiredService<IAppLaunchCoordinator>();
@@ -77,9 +79,11 @@ public sealed class McpServiceCollectionExtensionsTests : IDisposable
         Assert.NotNull(favoriteRepository);
         Assert.NotNull(settingsRepository);
         Assert.NotNull(recentTrackRepository);
+        Assert.NotNull(tagRepository);
         Assert.NotNull(libraryService);
         Assert.NotNull(playlistService);
         Assert.NotNull(equalizerService);
+        Assert.NotNull(smartTagsService);
         Assert.NotNull(settingsService);
         Assert.IsType<NamedPipeIpcReadinessProbe>(ipcReadinessProbe);
         Assert.IsType<SessionFileAppLaunchCoordinator>(launchCoordinator);
