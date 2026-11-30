@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
 using System.Threading;
@@ -9,6 +10,7 @@ using AudioEffector.Application.ApplicationServices;
 using AudioEffector.Application.Common;
 using AudioEffector.Domain.Entities;
 using AudioEffector.Domain.Events;
+using AudioEffector.Domain.Repositories;
 using AudioEffector.Domain.Services;
 using AudioEffector.Domain.ValueObjects;
 using AudioEffector.Presentation.Views;
@@ -38,6 +40,9 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
     private readonly IEventBus _eventBus;
     private readonly ISettingsService _settingsService;
     private readonly IAudioService _legacyAudioService;
+    private readonly EqualizerAutoSwitchService? _autoSwitchService;
+    private readonly ITagRepository? _tagRepository;
+    private readonly ITrackRepository? _trackRepository;
     private readonly float[] _slotAGains = new float[EqualizerPreset.STANDARD_10_BAND_FREQUENCIES.Length];
     private readonly float[] _slotBGains = new float[EqualizerPreset.STANDARD_10_BAND_FREQUENCIES.Length];
     private readonly SpectrumCalculator _spectrumCalculator = new();
@@ -67,6 +72,11 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
     private bool _hasActiveSpectrumBars;
     private int _curveRevision;
     private string _hoveredBandInfo = string.Empty;
+    private bool _isAutoSwitchEnabled;
+    private string _autoSwitchDeviceName = "未検出";
+    private string _autoSwitchTrackContext = "-";
+    private string _autoSwitchAppliedPreset = "-";
+    private string _autoSwitchReasonText = "自動切替 OFF";
     private volatile bool _disposed;
 
     /// <summary>
@@ -431,6 +441,72 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
     public ICommand ImportAutoEqCommand { get; }
 
     /// <summary>
+    /// 出力デバイス・スマートタグ・ジャンルに応じたプリセット自動切替が有効かどうか
+    /// </summary>
+    public bool IsAutoSwitchEnabled
+    {
+        get => _isAutoSwitchEnabled;
+        set
+        {
+            if (SetProperty(ref _isAutoSwitchEnabled, value))
+            {
+                _settingsService.UpdateSettings(settings => settings.EnableEqualizerAutoSwitch = value);
+                if (!value)
+                {
+                    AutoSwitchAppliedPreset = "-";
+                    AutoSwitchReasonText = "自動切替 OFF";
+                }
+
+                if (_autoSwitchService != null)
+                {
+                    _ = _autoSwitchService.EvaluateAndApplyAsync();
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// 現在検出されている音声出力デバイス名
+    /// </summary>
+    public string AutoSwitchDeviceName
+    {
+        get => _autoSwitchDeviceName;
+        private set => SetProperty(ref _autoSwitchDeviceName, value);
+    }
+
+    /// <summary>
+    /// 再生中トラックのジャンル／タグ要約テキスト
+    /// </summary>
+    public string AutoSwitchTrackContext
+    {
+        get => _autoSwitchTrackContext;
+        private set => SetProperty(ref _autoSwitchTrackContext, value);
+    }
+
+    /// <summary>
+    /// 現在自動適用されているプリセット名
+    /// </summary>
+    public string AutoSwitchAppliedPreset
+    {
+        get => _autoSwitchAppliedPreset;
+        private set => SetProperty(ref _autoSwitchAppliedPreset, value);
+    }
+
+    /// <summary>
+    /// 自動切替の適用理由テキスト（例: タグ優先 / ジャンル一致 / 出力機器既定）
+    /// </summary>
+    public string AutoSwitchReasonText
+    {
+        get => _autoSwitchReasonText;
+        private set => SetProperty(ref _autoSwitchReasonText, value);
+    }
+
+    /// <summary>
+    /// 自動切替ルール設定ダイアログを開くコマンド
+    /// </summary>
+    public ICommand OpenAutoSwitchSettingsCommand { get; }
+
+    /// <summary>
     /// EqualizerViewModelを初期化します
     /// </summary>
     /// <param name="equalizerService">イコライザーアプリケーションサービス</param>
@@ -438,18 +514,27 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
     /// <param name="eventBus">イベントバス</param>
     /// <param name="settingsService">設定サービス</param>
     /// <param name="legacyAudioService">移行期間中の既存再生サービス</param>
+    /// <param name="autoSwitchService">イコライザー自動切替サービス（任意）</param>
+    /// <param name="tagRepository">カスタムタグリポジトリ（任意）</param>
+    /// <param name="trackRepository">トラックリポジトリ（任意）</param>
     public EqualizerViewModel(
         EqualizerApplicationService equalizerService,
         AudioApplicationService audioService,
         IEventBus eventBus,
         ISettingsService settingsService,
-        IAudioService legacyAudioService)
+        IAudioService legacyAudioService,
+        EqualizerAutoSwitchService? autoSwitchService = null,
+        ITagRepository? tagRepository = null,
+        ITrackRepository? trackRepository = null)
     {
         _equalizerService = equalizerService ?? throw new ArgumentNullException(nameof(equalizerService));
         _audioService = audioService ?? throw new ArgumentNullException(nameof(audioService));
         _eventBus = eventBus ?? throw new ArgumentNullException(nameof(eventBus));
         _settingsService = settingsService ?? throw new ArgumentNullException(nameof(settingsService));
         _legacyAudioService = legacyAudioService ?? throw new ArgumentNullException(nameof(legacyAudioService));
+        _autoSwitchService = autoSwitchService;
+        _tagRepository = tagRepository;
+        _trackRepository = trackRepository;
 
         var initialSettings = settingsService.LoadSettings();
         _volume = initialSettings.Volume;
@@ -457,6 +542,8 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
         _preampDb = initialSettings.EqualizerPreampDb;
         _isAutoGainEnabled = initialSettings.EnableEqualizerAutoGain;
         _isLimiterEnabled = initialSettings.EnableEqualizerLimiter;
+        _isAutoSwitchEnabled = initialSettings.EnableEqualizerAutoSwitch;
+        _autoSwitchReasonText = _isAutoSwitchEnabled ? "待機中" : "自動切替 OFF";
         _selectedTab = string.Equals(initialSettings.EqualizerSelectedTab, "Curve", StringComparison.OrdinalIgnoreCase)
             ? "Curve"
             : "Sliders";
@@ -514,12 +601,18 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
         ExportPresetCommand = new RelayCommand(async _ => await ExportPresetWithDialogAsync());
         ImportPresetsCommand = new RelayCommand(async _ => await ImportPresetsWithDialogAsync());
         ImportAutoEqCommand = new RelayCommand(async _ => await ImportAutoEqWithDialogAsync());
+        OpenAutoSwitchSettingsCommand = new RelayCommand(async _ => await OpenAutoSwitchSettingsDialogAsync());
         IncreaseVolumeCommand = new RelayCommand(_ => Volume += 0.05);
         DecreaseVolumeCommand = new RelayCommand(_ => Volume -= 0.05);
 
         _eventBus.Subscribe<EqualizerPresetChangedEvent>(HandleAsync);
         _eventBus.Subscribe<VolumeChangedEvent>(HandleAsync);
         _legacyAudioService.VolumeChanged += OnLegacyVolumeChanged;
+        if (_autoSwitchService != null)
+        {
+            _autoSwitchService.StatusChanged += OnAutoSwitchStatusChanged;
+            ApplyAutoSwitchStatus(_autoSwitchService.CurrentStatus);
+        }
 
         _ = InitializeAsync();
         StartPeakMeterTimerIfUiAvailable();
@@ -529,6 +622,10 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
     {
         await InitializeAudioParametersAsync();
         await LoadPresetsAsync();
+        if (_autoSwitchService != null)
+        {
+            await _autoSwitchService.EvaluateAndApplyAsync();
+        }
     }
 
     private async Task InitializeAudioParametersAsync()
@@ -1201,6 +1298,132 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
         }
     }
 
+    private async Task OpenAutoSwitchSettingsDialogAsync()
+    {
+        AppSettings settings = _settingsService.LoadSettings();
+
+        var knownTags = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (_tagRepository != null)
+        {
+            try
+            {
+                TrackTagData tagData = _tagRepository.Load();
+                foreach (var tags in tagData.TrackTags.Values)
+                {
+                    foreach (string tag in tags)
+                    {
+                        if (!string.IsNullOrWhiteSpace(tag))
+                        {
+                            knownTags.Add(tag.Trim());
+                        }
+                    }
+                }
+            }
+            catch (Exception)
+            {
+                // タグ一覧取得失敗時も既存ルール編集を継続する
+            }
+        }
+
+        var knownGenres = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (_trackRepository != null)
+        {
+            try
+            {
+                var tracks = await _trackRepository.GetAllAsync();
+                foreach (var track in tracks)
+                {
+                    if (!string.IsNullOrWhiteSpace(track.Genre))
+                    {
+                        knownGenres.Add(track.Genre.Trim());
+                    }
+                }
+            }
+            catch (Exception)
+            {
+                // ジャンル一覧取得失敗時も既存ルール編集を継続する
+            }
+        }
+
+        var knownDevices = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (_autoSwitchService != null)
+        {
+            foreach (var dev in _autoSwitchService.GetActiveOutputDevices())
+            {
+                if (!string.IsNullOrWhiteSpace(dev.FriendlyName))
+                {
+                    knownDevices.Add(dev.FriendlyName.Trim());
+                }
+            }
+        }
+
+        var presetNames = Presets.Select(p => p.Name).ToList();
+        var dialog = new EqualizerAutoSwitchSettingsDialog(
+            presetNames,
+            knownTags,
+            knownGenres,
+            knownDevices,
+            settings.EqualizerTagPresetMappings,
+            settings.EqualizerGenrePresetMappings,
+            settings.EqualizerDevicePresetMappings);
+
+        if (System.Windows.Application.Current?.MainWindow != null)
+        {
+            dialog.Owner = System.Windows.Application.Current.MainWindow;
+        }
+
+        if (dialog.ShowDialog() != true)
+        {
+            return;
+        }
+
+        _settingsService.UpdateSettings(s =>
+        {
+            s.EqualizerTagPresetMappings = dialog.TagMappings;
+            s.EqualizerGenrePresetMappings = dialog.GenreMappings;
+            s.EqualizerDevicePresetMappings = dialog.DeviceMappings;
+        });
+
+        if (_autoSwitchService != null)
+        {
+            await _autoSwitchService.EvaluateAndApplyAsync();
+        }
+    }
+
+    private void OnAutoSwitchStatusChanged(object? sender, EqualizerAutoSwitchStatus status)
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        RunOnUiThread(() => ApplyAutoSwitchStatus(status));
+    }
+
+    private void ApplyAutoSwitchStatus(EqualizerAutoSwitchStatus status)
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        AutoSwitchDeviceName = status.CurrentDeviceName;
+        var contextParts = new System.Collections.Generic.List<string>();
+        if (!string.IsNullOrWhiteSpace(status.CurrentTrackGenre))
+        {
+            contextParts.Add($"ジャンル: {status.CurrentTrackGenre}");
+        }
+
+        if (!string.IsNullOrWhiteSpace(status.CurrentTrackTagsSummary))
+        {
+            contextParts.Add($"タグ: {status.CurrentTrackTagsSummary}");
+        }
+
+        AutoSwitchTrackContext = contextParts.Count > 0 ? string.Join(" / ", contextParts) : "再生情報なし";
+        AutoSwitchAppliedPreset = string.IsNullOrWhiteSpace(status.AppliedPresetName) ? "-" : status.AppliedPresetName;
+        AutoSwitchReasonText = status.ReasonLabel;
+    }
+
     /// <summary>
     /// イコライザープリセット変更イベントを受信して画面表示を更新します
     /// </summary>
@@ -1211,7 +1434,44 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
     {
         RunOnUiThread(() =>
         {
-            IsCustom = domainEvent.Preset.IsCustom;
+            if (_disposed || _isApplyingPreset)
+            {
+                return;
+            }
+
+            _isApplyingPreset = true;
+            try
+            {
+                for (int i = 0; i < Math.Min(Bands.Count, domainEvent.Preset.Bands.Count); i++)
+                {
+                    float gain = domainEvent.Preset.Bands[i].Gain.Value;
+                    Bands[i].Gain = gain;
+                    UpdateActiveSlotGain(i, gain);
+                }
+
+                if (!string.Equals(_selectedPreset?.Name, domainEvent.Preset.Name, StringComparison.OrdinalIgnoreCase))
+                {
+                    var matchingPreset = Presets.FirstOrDefault(p => string.Equals(p.Name, domainEvent.Preset.Name, StringComparison.OrdinalIgnoreCase));
+                    if (matchingPreset != null)
+                    {
+                        _selectedPreset = matchingPreset;
+                        OnPropertyChanged(nameof(SelectedPreset));
+                    }
+                }
+
+                IsCustom = domainEvent.Preset.IsCustom;
+            }
+            finally
+            {
+                _isApplyingPreset = false;
+            }
+
+            if (_isAutoGainEnabled)
+            {
+                ApplyAutoGainFromCurrentBands();
+            }
+
+            NotifyCurveUpdated();
         });
         return Task.CompletedTask;
     }
@@ -1277,6 +1537,11 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
         _disposed = true;
         _peakMeterTimer?.Dispose();
         _peakMeterTimer = null;
+        if (_autoSwitchService != null)
+        {
+            _autoSwitchService.StatusChanged -= OnAutoSwitchStatusChanged;
+        }
+
         _legacyAudioService.VolumeChanged -= OnLegacyVolumeChanged;
         _eventBus.Unsubscribe<EqualizerPresetChangedEvent>(HandleAsync);
         _eventBus.Unsubscribe<VolumeChangedEvent>(HandleAsync);
