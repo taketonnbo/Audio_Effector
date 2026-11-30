@@ -136,9 +136,10 @@ public sealed class EqualizerViewModelTests
     /// STAスレッドでApplicationが初期化・シャットダウンされた後でも、Volume変更時に正常に音量反映と設定保存が行われることを検証します。
     /// </summary>
     [Fact(Timeout = 5000)]
-    public void Volume_STAスレッド終了後のシャットダウン済みDispatcher環境下_デッドロックせず音量反映と設定保存が行われる()
+    public async Task Volume_STAスレッド終了後のシャットダウン済みDispatcher環境下_デッドロックせず音量反映と設定保存が行われる()
     {
         // Arrange
+        var staCompleted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var thread = new Thread(() =>
         {
             try
@@ -147,6 +148,12 @@ public sealed class EqualizerViewModelTests
                 {
                     _ = new System.Windows.Application();
                 }
+
+                staCompleted.TrySetResult();
+            }
+            catch (Exception ex)
+            {
+                staCompleted.TrySetException(ex);
             }
             finally
             {
@@ -155,10 +162,11 @@ public sealed class EqualizerViewModelTests
         });
         thread.SetApartmentState(ApartmentState.STA);
         thread.Start();
+        await staCompleted.Task;
         thread.Join();
 
         // Act & Assert
-        Volume_変更時_AudioServiceへの反映と設定保存が行われる();
+        await Task.Run(Volume_変更時_AudioServiceへの反映と設定保存が行われる);
     }
 
     /// <summary>

@@ -309,7 +309,7 @@ public sealed class LibraryViewTests
             Assert.Equal([Visibility.Visible, Visibility.Visible, Visibility.Visible], formatBadgeVisibilities);
             Assert.Equal(["Hi-Res", "Lossless", ""], qualityTexts);
             Assert.Equal([Visibility.Visible, Visibility.Visible, Visibility.Collapsed], qualityBadgeVisibilities);
-            Assert.Equal([track1.QualityInfo, track2.QualityInfo, track3.QualityInfo], qualityTooltips);
+            Assert.Equal(new string?[] { track1.QualityInfo, track2.QualityInfo, track3.QualityInfo }, qualityTooltips.AsEnumerable());
         });
     }
 

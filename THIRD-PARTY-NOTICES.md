@@ -841,11 +841,10 @@ Additional embedded third-party notices from `modelcontextprotocol/csharp-sdk` (
 - `URI Template Tests`: Copyright 2011- The Authors (Apache License, Version 2.0)
 
 ## Microsoft.Extensions.DependencyInjection
-- **Version:** 8.0.0
+- **Version:** 10.0.15
 - **License:** MIT License
 - **Copyright:** Copyright (c) .NET Foundation and Contributors / © Microsoft Corporation. All rights reserved.
-- **Source:** [https://github.com/dotnet/runtime](https://github.com/dotnet/runtime)
-- **Note:** Resolved to `8.0.1` transitively in `AudioEffector.McpServer` (same MIT License).
+- **Source:** [https://github.com/dotnet/dotnet](https://github.com/dotnet/dotnet)
 
 ```text
 The MIT License (MIT)
@@ -874,24 +873,17 @@ SOFTWARE.
 ```
 
 ## Microsoft.Extensions.DependencyInjection.Abstractions
-- **Version:** 8.0.0
+- **Version:** 10.0.15
 - **License:** MIT License
 - **Copyright:** Copyright (c) .NET Foundation and Contributors / © Microsoft Corporation. All rights reserved.
-- **Source:** [https://github.com/dotnet/runtime](https://github.com/dotnet/runtime)
-- **Note:** Resolved to `10.0.14` transitively in `AudioEffector.McpServer` (same MIT License as `Microsoft.Extensions.DependencyInjection` above).
-
-## Microsoft.Extensions.Hosting
-- **Version:** 8.0.1
-- **License:** MIT License
-- **Copyright:** Copyright (c) .NET Foundation and Contributors / © Microsoft Corporation. All rights reserved.
-- **Source:** [https://github.com/dotnet/runtime](https://github.com/dotnet/runtime)
+- **Source:** [https://github.com/dotnet/dotnet](https://github.com/dotnet/dotnet)
 - **Note:** Licensed under the MIT License (same terms as `Microsoft.Extensions.DependencyInjection` above).
 
-## System.Text.Encoding.CodePages
-- **Version:** 8.0.0
+## Microsoft.Extensions.Hosting
+- **Version:** 10.0.15
 - **License:** MIT License
 - **Copyright:** Copyright (c) .NET Foundation and Contributors / © Microsoft Corporation. All rights reserved.
-- **Source:** [https://github.com/dotnet/runtime](https://github.com/dotnet/runtime)
+- **Source:** [https://github.com/dotnet/dotnet](https://github.com/dotnet/dotnet)
 - **Note:** Licensed under the MIT License (same terms as `Microsoft.Extensions.DependencyInjection` above).
 
 ---
@@ -978,39 +970,30 @@ The following transitive packages are resolved by the product projects (`AudioEf
 | `ModelContextProtocol.Core` | `2.4.0` | Apache-2.0 / MIT transition | © Model Context Protocol a Series of LF Projects, LLC. | [https://github.com/modelcontextprotocol/csharp-sdk](https://github.com/modelcontextprotocol/csharp-sdk) |
 | `Microsoft.Extensions.AI.Abstractions` | `10.0.0` / `10.11.0` | MIT | © Microsoft Corporation / .NET Foundation | [https://github.com/dotnet/extensions](https://github.com/dotnet/extensions) |
 | `Microsoft.Extensions.Caching.Abstractions` | `10.0.14` | MIT | © Microsoft Corporation / .NET Foundation | [https://github.com/dotnet/dotnet](https://github.com/dotnet/dotnet) |
-| `Microsoft.Extensions.Configuration` | `8.0.0` | MIT | © Microsoft Corporation / .NET Foundation | [https://github.com/dotnet/runtime](https://github.com/dotnet/runtime) |
-| `Microsoft.Extensions.Configuration.Abstractions` | `10.0.14` | MIT | © Microsoft Corporation / .NET Foundation | [https://github.com/dotnet/dotnet](https://github.com/dotnet/dotnet) |
-| `Microsoft.Extensions.Configuration.Binder` | `8.0.2` | MIT | © Microsoft Corporation / .NET Foundation | [https://github.com/dotnet/runtime](https://github.com/dotnet/runtime) |
-| `Microsoft.Extensions.Configuration.CommandLine` | `8.0.0` | MIT | © Microsoft Corporation / .NET Foundation | [https://github.com/dotnet/runtime](https://github.com/dotnet/runtime) |
-| `Microsoft.Extensions.Configuration.EnvironmentVariables` | `8.0.0` | MIT | © Microsoft Corporation / .NET Foundation | [https://github.com/dotnet/runtime](https://github.com/dotnet/runtime) |
-| `Microsoft.Extensions.Configuration.FileExtensions` | `8.0.1` | MIT | © Microsoft Corporation / .NET Foundation | [https://github.com/dotnet/runtime](https://github.com/dotnet/runtime) |
-| `Microsoft.Extensions.Configuration.Json` | `8.0.1` | MIT | © Microsoft Corporation / .NET Foundation | [https://github.com/dotnet/runtime](https://github.com/dotnet/runtime) |
-| `Microsoft.Extensions.Configuration.UserSecrets` | `8.0.1` | MIT | © Microsoft Corporation / .NET Foundation | [https://github.com/dotnet/runtime](https://github.com/dotnet/runtime) |
-| `Microsoft.Extensions.Diagnostics` | `8.0.1` | MIT | © Microsoft Corporation / .NET Foundation | [https://github.com/dotnet/runtime](https://github.com/dotnet/runtime) |
-| `Microsoft.Extensions.Diagnostics.Abstractions` | `10.0.14` | MIT | © Microsoft Corporation / .NET Foundation | [https://github.com/dotnet/dotnet](https://github.com/dotnet/dotnet) |
-| `Microsoft.Extensions.FileProviders.Abstractions` | `10.0.14` | MIT | © Microsoft Corporation / .NET Foundation | [https://github.com/dotnet/dotnet](https://github.com/dotnet/dotnet) |
-| `Microsoft.Extensions.FileProviders.Physical` | `8.0.0` | MIT | © Microsoft Corporation / .NET Foundation | [https://github.com/dotnet/runtime](https://github.com/dotnet/runtime) |
-| `Microsoft.Extensions.FileSystemGlobbing` | `8.0.0` | MIT | © Microsoft Corporation / .NET Foundation | [https://github.com/dotnet/runtime](https://github.com/dotnet/runtime) |
-| `Microsoft.Extensions.Hosting.Abstractions` | `10.0.14` | MIT | © Microsoft Corporation / .NET Foundation | [https://github.com/dotnet/dotnet](https://github.com/dotnet/dotnet) |
-| `Microsoft.Extensions.Logging` | `8.0.1` | MIT | © Microsoft Corporation / .NET Foundation | [https://github.com/dotnet/runtime](https://github.com/dotnet/runtime) |
-| `Microsoft.Extensions.Logging.Abstractions` | `10.0.14` | MIT | © Microsoft Corporation / .NET Foundation | [https://github.com/dotnet/dotnet](https://github.com/dotnet/dotnet) |
-| `Microsoft.Extensions.Logging.Configuration` | `8.0.1` | MIT | © Microsoft Corporation / .NET Foundation | [https://github.com/dotnet/runtime](https://github.com/dotnet/runtime) |
-| `Microsoft.Extensions.Logging.Console` | `8.0.1` | MIT | © Microsoft Corporation / .NET Foundation | [https://github.com/dotnet/runtime](https://github.com/dotnet/runtime) |
-| `Microsoft.Extensions.Logging.Debug` | `8.0.1` | MIT | © Microsoft Corporation / .NET Foundation | [https://github.com/dotnet/runtime](https://github.com/dotnet/runtime) |
-| `Microsoft.Extensions.Logging.EventLog` | `8.0.1` | MIT | © Microsoft Corporation / .NET Foundation | [https://github.com/dotnet/runtime](https://github.com/dotnet/runtime) |
-| `Microsoft.Extensions.Logging.EventSource` | `8.0.1` | MIT | © Microsoft Corporation / .NET Foundation | [https://github.com/dotnet/runtime](https://github.com/dotnet/runtime) |
-| `Microsoft.Extensions.Options` | `10.0.14` | MIT | © Microsoft Corporation / .NET Foundation | [https://github.com/dotnet/dotnet](https://github.com/dotnet/dotnet) |
-| `Microsoft.Extensions.Options.ConfigurationExtensions` | `8.0.0` | MIT | © Microsoft Corporation / .NET Foundation | [https://github.com/dotnet/runtime](https://github.com/dotnet/runtime) |
-| `Microsoft.Extensions.Primitives` | `10.0.14` | MIT | © Microsoft Corporation / .NET Foundation | [https://github.com/dotnet/dotnet](https://github.com/dotnet/dotnet) |
-| `Microsoft.NETCore.Platforms` | `3.1.0` | MIT | © Microsoft Corporation / .NET Foundation | [https://github.com/dotnet/corefx](https://github.com/dotnet/corefx) |
-| `Microsoft.Win32.Registry` | `4.7.0` | MIT | © Microsoft Corporation / .NET Foundation | [https://github.com/dotnet/corefx](https://github.com/dotnet/corefx) |
-| `System.Diagnostics.DiagnosticSource` | `10.0.14` | MIT | © Microsoft Corporation / .NET Foundation | [https://github.com/dotnet/dotnet](https://github.com/dotnet/dotnet) |
-| `System.Diagnostics.EventLog` | `8.0.1` | MIT | © Microsoft Corporation / .NET Foundation | [https://github.com/dotnet/runtime](https://github.com/dotnet/runtime) |
-| `System.IO.Pipelines` | `10.0.0` / `10.0.14` | MIT | © Microsoft Corporation / .NET Foundation | [https://github.com/dotnet/dotnet](https://github.com/dotnet/dotnet) |
-| `System.Net.ServerSentEvents` | `10.0.14` | MIT | © Microsoft Corporation / .NET Foundation | [https://github.com/dotnet/dotnet](https://github.com/dotnet/dotnet) |
-| `System.Security.AccessControl` | `4.7.0` | MIT | © Microsoft Corporation / .NET Foundation | [https://github.com/dotnet/corefx](https://github.com/dotnet/corefx) |
-| `System.Security.Principal.Windows` | `4.7.0` | MIT | © Microsoft Corporation / .NET Foundation | [https://github.com/dotnet/corefx](https://github.com/dotnet/corefx) |
-| `System.Text.Encodings.Web` | `10.0.0` / `10.0.13` | MIT | © Microsoft Corporation / .NET Foundation | [https://github.com/dotnet/dotnet](https://github.com/dotnet/dotnet) |
-| `System.Text.Json` | `10.0.0` / `10.0.13` | MIT | © Microsoft Corporation / .NET Foundation | [https://github.com/dotnet/dotnet](https://github.com/dotnet/dotnet) |
+| `Microsoft.Extensions.Configuration` | `10.0.15` | MIT | © Microsoft Corporation / .NET Foundation | [https://github.com/dotnet/dotnet](https://github.com/dotnet/dotnet) |
+| `Microsoft.Extensions.Configuration.Abstractions` | `10.0.15` | MIT | © Microsoft Corporation / .NET Foundation | [https://github.com/dotnet/dotnet](https://github.com/dotnet/dotnet) |
+| `Microsoft.Extensions.Configuration.Binder` | `10.0.15` | MIT | © Microsoft Corporation / .NET Foundation | [https://github.com/dotnet/dotnet](https://github.com/dotnet/dotnet) |
+| `Microsoft.Extensions.Configuration.CommandLine` | `10.0.15` | MIT | © Microsoft Corporation / .NET Foundation | [https://github.com/dotnet/dotnet](https://github.com/dotnet/dotnet) |
+| `Microsoft.Extensions.Configuration.EnvironmentVariables` | `10.0.15` | MIT | © Microsoft Corporation / .NET Foundation | [https://github.com/dotnet/dotnet](https://github.com/dotnet/dotnet) |
+| `Microsoft.Extensions.Configuration.FileExtensions` | `10.0.15` | MIT | © Microsoft Corporation / .NET Foundation | [https://github.com/dotnet/dotnet](https://github.com/dotnet/dotnet) |
+| `Microsoft.Extensions.Configuration.Json` | `10.0.15` | MIT | © Microsoft Corporation / .NET Foundation | [https://github.com/dotnet/dotnet](https://github.com/dotnet/dotnet) |
+| `Microsoft.Extensions.Configuration.UserSecrets` | `10.0.15` | MIT | © Microsoft Corporation / .NET Foundation | [https://github.com/dotnet/dotnet](https://github.com/dotnet/dotnet) |
+| `Microsoft.Extensions.Diagnostics` | `10.0.15` | MIT | © Microsoft Corporation / .NET Foundation | [https://github.com/dotnet/dotnet](https://github.com/dotnet/dotnet) |
+| `Microsoft.Extensions.Diagnostics.Abstractions` | `10.0.15` | MIT | © Microsoft Corporation / .NET Foundation | [https://github.com/dotnet/dotnet](https://github.com/dotnet/dotnet) |
+| `Microsoft.Extensions.FileProviders.Abstractions` | `10.0.15` | MIT | © Microsoft Corporation / .NET Foundation | [https://github.com/dotnet/dotnet](https://github.com/dotnet/dotnet) |
+| `Microsoft.Extensions.FileProviders.Physical` | `10.0.15` | MIT | © Microsoft Corporation / .NET Foundation | [https://github.com/dotnet/dotnet](https://github.com/dotnet/dotnet) |
+| `Microsoft.Extensions.FileSystemGlobbing` | `10.0.15` | MIT | © Microsoft Corporation / .NET Foundation | [https://github.com/dotnet/dotnet](https://github.com/dotnet/dotnet) |
+| `Microsoft.Extensions.Hosting.Abstractions` | `10.0.15` | MIT | © Microsoft Corporation / .NET Foundation | [https://github.com/dotnet/dotnet](https://github.com/dotnet/dotnet) |
+| `Microsoft.Extensions.Logging` | `10.0.15` | MIT | © Microsoft Corporation / .NET Foundation | [https://github.com/dotnet/dotnet](https://github.com/dotnet/dotnet) |
+| `Microsoft.Extensions.Logging.Abstractions` | `10.0.15` | MIT | © Microsoft Corporation / .NET Foundation | [https://github.com/dotnet/dotnet](https://github.com/dotnet/dotnet) |
+| `Microsoft.Extensions.Logging.Configuration` | `10.0.15` | MIT | © Microsoft Corporation / .NET Foundation | [https://github.com/dotnet/dotnet](https://github.com/dotnet/dotnet) |
+| `Microsoft.Extensions.Logging.Console` | `10.0.15` | MIT | © Microsoft Corporation / .NET Foundation | [https://github.com/dotnet/dotnet](https://github.com/dotnet/dotnet) |
+| `Microsoft.Extensions.Logging.Debug` | `10.0.15` | MIT | © Microsoft Corporation / .NET Foundation | [https://github.com/dotnet/dotnet](https://github.com/dotnet/dotnet) |
+| `Microsoft.Extensions.Logging.EventLog` | `10.0.15` | MIT | © Microsoft Corporation / .NET Foundation | [https://github.com/dotnet/dotnet](https://github.com/dotnet/dotnet) |
+| `Microsoft.Extensions.Logging.EventSource` | `10.0.15` | MIT | © Microsoft Corporation / .NET Foundation | [https://github.com/dotnet/dotnet](https://github.com/dotnet/dotnet) |
+| `Microsoft.Extensions.Options` | `10.0.15` | MIT | © Microsoft Corporation / .NET Foundation | [https://github.com/dotnet/dotnet](https://github.com/dotnet/dotnet) |
+| `Microsoft.Extensions.Options.ConfigurationExtensions` | `10.0.15` | MIT | © Microsoft Corporation / .NET Foundation | [https://github.com/dotnet/dotnet](https://github.com/dotnet/dotnet) |
+| `Microsoft.Extensions.Primitives` | `10.0.15` | MIT | © Microsoft Corporation / .NET Foundation | [https://github.com/dotnet/dotnet](https://github.com/dotnet/dotnet) |
+| `System.Diagnostics.EventLog` | `10.0.15` | MIT | © Microsoft Corporation / .NET Foundation | [https://github.com/dotnet/dotnet](https://github.com/dotnet/dotnet) |
 
 *Note: Build-time static analyzer packages (`StyleCop.Analyzers` and `StyleCop.Analyzers.Unstable`, MIT License, `PrivateAssets="all"`) and test-only packages (`xunit`, `Moq`, `Microsoft.NET.Test.Sdk`, `coverlet.collector`) are not distributed in product runtime binaries.*
