@@ -50,7 +50,7 @@ def _sample_csproj(packages: list[tuple[str, str]], publish_single_file: bool = 
     return (
         "<Project Sdk=\"Microsoft.NET.Sdk\">\n"
         "  <PropertyGroup>\n"
-        "    <TargetFramework>net8.0</TargetFramework>"
+        "    <TargetFramework>net10.0</TargetFramework>"
         f"{sf_tag}\n"
         "  </PropertyGroup>\n"
         "  <ItemGroup>\n"
