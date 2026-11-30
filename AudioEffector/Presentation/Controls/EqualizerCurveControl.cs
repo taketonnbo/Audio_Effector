@@ -29,6 +29,7 @@ public class EqualizerCurveControl : FrameworkElement
 
     private readonly float[] _frequenciesWork = new float[10];
     private readonly float[] _gainsWork = new float[10];
+    private readonly Point[] _curvePointsWork = new Point[CURVE_SAMPLE_COUNT + 1];
     private double[]? _spectrumBars;
     private int _hoveredBandIndex = -1;
     private int _draggingBandIndex = -1;
@@ -516,7 +517,7 @@ public class EqualizerCurveControl : FrameworkElement
         dc.Pop();
     }
 
-    private static void DrawResponseCurve(
+    private void DrawResponseCurve(
         DrawingContext dc,
         Rect plot,
         ReadOnlySpan<float> frequencies,
@@ -527,27 +528,26 @@ public class EqualizerCurveControl : FrameworkElement
         bool fillArea,
         double opacity)
     {
-        var geometry = new StreamGeometry();
         double zeroY = plot.Top + (EqualizerCurveCalculator.GainDbToNormalizedY(0.0) * plot.Height);
 
+        // 121点の合成周波数応答を 1 パスで算出し、線描画と塗りつぶし領域で共有する
+        for (int i = 0; i <= CURVE_SAMPLE_COUNT; i++)
+        {
+            double nx = (double)i / CURVE_SAMPLE_COUNT;
+            double freq = EqualizerCurveCalculator.NormalizedXToFrequency(nx);
+            double db = EqualizerCurveCalculator.EvaluateCompositeResponseDb(freq, frequencies, gainsDb);
+            double x = plot.Left + (nx * plot.Width);
+            double y = plot.Top + (EqualizerCurveCalculator.GainDbToNormalizedY(db) * plot.Height);
+            _curvePointsWork[i] = new Point(x, y);
+        }
+
+        var geometry = new StreamGeometry();
         using (StreamGeometryContext ctx = geometry.Open())
         {
-            for (int i = 0; i <= CURVE_SAMPLE_COUNT; i++)
+            ctx.BeginFigure(_curvePointsWork[0], isFilled: false, isClosed: false);
+            for (int i = 1; i <= CURVE_SAMPLE_COUNT; i++)
             {
-                double nx = (double)i / CURVE_SAMPLE_COUNT;
-                double freq = EqualizerCurveCalculator.NormalizedXToFrequency(nx);
-                double db = EqualizerCurveCalculator.EvaluateCompositeResponseDb(freq, frequencies, gainsDb);
-                double x = plot.Left + (nx * plot.Width);
-                double y = plot.Top + (EqualizerCurveCalculator.GainDbToNormalizedY(db) * plot.Height);
-
-                if (i == 0)
-                {
-                    ctx.BeginFigure(new Point(x, y), isFilled: false, isClosed: false);
-                }
-                else
-                {
-                    ctx.LineTo(new Point(x, y), isStroked: true, isSmoothJoin: true);
-                }
+                ctx.LineTo(_curvePointsWork[i], isStroked: true, isSmoothJoin: true);
             }
         }
 
@@ -561,12 +561,7 @@ public class EqualizerCurveControl : FrameworkElement
                 ctx.BeginFigure(new Point(plot.Left, zeroY), isFilled: true, isClosed: true);
                 for (int i = 0; i <= CURVE_SAMPLE_COUNT; i++)
                 {
-                    double nx = (double)i / CURVE_SAMPLE_COUNT;
-                    double freq = EqualizerCurveCalculator.NormalizedXToFrequency(nx);
-                    double db = EqualizerCurveCalculator.EvaluateCompositeResponseDb(freq, frequencies, gainsDb);
-                    double x = plot.Left + (nx * plot.Width);
-                    double y = plot.Top + (EqualizerCurveCalculator.GainDbToNormalizedY(db) * plot.Height);
-                    ctx.LineTo(new Point(x, y), isStroked: false, isSmoothJoin: true);
+                    ctx.LineTo(_curvePointsWork[i], isStroked: false, isSmoothJoin: true);
                 }
 
                 ctx.LineTo(new Point(plot.Right, zeroY), isStroked: false, isSmoothJoin: false);
