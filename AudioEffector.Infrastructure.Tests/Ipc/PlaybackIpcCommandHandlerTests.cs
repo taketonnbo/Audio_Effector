@@ -1866,6 +1866,253 @@ public sealed class PlaybackIpcCommandHandlerTests
         Assert.Equal(0, recordingDispatcher.InvokeCount);
     }
 
+    /// <summary>
+    /// get_equalizer_state コマンドで EqualizerApplicationService が注入されている場合、IUiDispatcher 経由で現在のイコライザー状態を返すことを検証します。
+    /// </summary>
+    [Fact]
+    public async Task HandleAsync_get_equalizer_state正常時_UiDispatcher経由で現在のイコライザー状態を返す()
+    {
+        // Arrange
+        var trackRepo = new Mock<ITrackRepository>();
+        var audioService = new Mock<IAudioService>();
+        EqualizerApplicationService eqService = CreateEqualizerService();
+        await eqService.SetEnabledAsync(false);
+        await eqService.SetPreampAsync(-3.0f);
+        await eqService.SetLimiterEnabledAsync(false);
+
+        var recordingDispatcher = new RecordingUiDispatcher();
+        var sut = new PlaybackIpcCommandHandler(
+            trackRepo.Object,
+            CreateLibraryService(trackRepo.Object),
+            audioService.Object,
+            recordingDispatcher,
+            fileExists: _ => true,
+            equalizerService: eqService);
+
+        var request = new AppIpcRequest(AppIpcServer.COMMAND_GET_EQUALIZER_STATE);
+
+        // Act
+        AppIpcResponse response = await sut.HandleAsync(request);
+
+        // Assert
+        Assert.True(response.Ok);
+        Assert.Equal(1, recordingDispatcher.InvokeCount);
+        Assert.Equal("Flat", response.EqualizerPresetName);
+        Assert.False(response.IsEqualizerCustom);
+        Assert.False(response.IsEqualizerEnabled);
+        Assert.Equal(-3.0f, response.EqualizerPreampDb);
+        Assert.False(response.IsEqualizerLimiterEnabled);
+        Assert.NotNull(response.EqualizerBands);
+        Assert.Equal(10, response.EqualizerBands.Count);
+    }
+
+    /// <summary>
+    /// EqualizerApplicationService 未注入時にイコライザー系コマンドを受信した場合、UNSUPPORTED_COMMAND を返すことを検証します。
+    /// </summary>
+    [Fact]
+    public async Task HandleAsync_EqualizerService未注入時_UNSUPPORTED_COMMANDを返す()
+    {
+        // Arrange
+        var trackRepo = new Mock<ITrackRepository>();
+        var audioService = new Mock<IAudioService>();
+        var sut = new PlaybackIpcCommandHandler(
+            trackRepo.Object,
+            CreateLibraryService(trackRepo.Object),
+            audioService.Object,
+            ImmediateUiDispatcher.Instance,
+            fileExists: _ => true);
+
+        // Act
+        AppIpcResponse response = await sut.HandleAsync(new AppIpcRequest(AppIpcServer.COMMAND_GET_EQUALIZER_STATE));
+
+        // Assert
+        Assert.False(response.Ok);
+        Assert.Equal(AppIpcErrorCodes.UNSUPPORTED_COMMAND, response.ErrorCode);
+    }
+
+    /// <summary>
+    /// apply_equalizer_preset コマンドで存在する組み込みプリセット名を大文字小文字無視で指定した場合、EqualizerApplicationService へ適用され最新状態を返すことを検証します。
+    /// </summary>
+    [Fact]
+    public async Task HandleAsync_apply_equalizer_preset有効名指定時_プリセット適用し最新状態を返す()
+    {
+        // Arrange
+        var trackRepo = new Mock<ITrackRepository>();
+        var audioService = new Mock<IAudioService>();
+        var audioEngine = new Mock<IAudioEngine>();
+        EqualizerApplicationService eqService = CreateEqualizerService(audioEngine.Object);
+
+        var recordingDispatcher = new RecordingUiDispatcher();
+        var sut = new PlaybackIpcCommandHandler(
+            trackRepo.Object,
+            CreateLibraryService(trackRepo.Object),
+            audioService.Object,
+            recordingDispatcher,
+            fileExists: _ => true,
+            equalizerService: eqService);
+
+        var request = new AppIpcRequest(AppIpcServer.COMMAND_APPLY_EQUALIZER_PRESET, PresetName: "jazz");
+
+        // Act
+        AppIpcResponse response = await sut.HandleAsync(request);
+
+        // Assert
+        Assert.True(response.Ok);
+        Assert.Equal("Jazz", response.EqualizerPresetName);
+        Assert.False(response.IsEqualizerCustom);
+        Assert.Equal(3.0f, response.EqualizerBands![0].GainDb);
+        audioEngine.Verify(e => e.SetEqualizerAllGainsAsync(It.IsAny<float[]>(), It.IsAny<CancellationToken>()), Times.Once);
+        audioService.Verify(a => a.Stop(It.IsAny<bool>()), Times.Never);
+    }
+
+    /// <summary>
+    /// apply_equalizer_preset コマンドで存在しないプリセット名を指定した場合、NOT_FOUND を返すことを検証します。
+    /// </summary>
+    [Fact]
+    public async Task HandleAsync_apply_equalizer_preset未存在名指定時_NOT_FOUNDを返す()
+    {
+        // Arrange
+        var trackRepo = new Mock<ITrackRepository>();
+        var audioService = new Mock<IAudioService>();
+        EqualizerApplicationService eqService = CreateEqualizerService();
+
+        var sut = new PlaybackIpcCommandHandler(
+            trackRepo.Object,
+            CreateLibraryService(trackRepo.Object),
+            audioService.Object,
+            ImmediateUiDispatcher.Instance,
+            fileExists: _ => true,
+            equalizerService: eqService);
+
+        var request = new AppIpcRequest(AppIpcServer.COMMAND_APPLY_EQUALIZER_PRESET, PresetName: "UnknownPreset");
+
+        // Act
+        AppIpcResponse response = await sut.HandleAsync(request);
+
+        // Assert
+        Assert.False(response.Ok);
+        Assert.Equal(AppIpcErrorCodes.NOT_FOUND, response.ErrorCode);
+    }
+
+    /// <summary>
+    /// set_equalizer_bands コマンドで 10 バンドゲイン・有効状態・プリアンプ・リミッターを一括設定した場合、全パラメータが適用され最新状態を返すことを検証します。
+    /// </summary>
+    [Fact]
+    public async Task HandleAsync_set_equalizer_bands全パラメータ指定時_全設定を適用し最新状態を返す()
+    {
+        // Arrange
+        var trackRepo = new Mock<ITrackRepository>();
+        var audioService = new Mock<IAudioService>();
+        var audioEngine = new Mock<IAudioEngine>();
+        EqualizerApplicationService eqService = CreateEqualizerService(audioEngine.Object);
+
+        var sut = new PlaybackIpcCommandHandler(
+            trackRepo.Object,
+            CreateLibraryService(trackRepo.Object),
+            audioService.Object,
+            ImmediateUiDispatcher.Instance,
+            fileExists: _ => true,
+            equalizerService: eqService);
+
+        float[] gains = [5.0f, 4.0f, 2.0f, 0.0f, 0.0f, -1.0f, -2.0f, -3.0f, -4.0f, -5.0f];
+        var request = new AppIpcRequest(
+            AppIpcServer.COMMAND_SET_EQUALIZER_BANDS,
+            BandGains: gains,
+            IsEqualizerEnabled: true,
+            PreampDb: -4.0f,
+            IsLimiterEnabled: false);
+
+        // Act
+        AppIpcResponse response = await sut.HandleAsync(request);
+
+        // Assert
+        Assert.True(response.Ok);
+        Assert.Equal("Custom", response.EqualizerPresetName);
+        Assert.True(response.IsEqualizerCustom);
+        Assert.True(response.IsEqualizerEnabled);
+        Assert.Equal(-4.0f, response.EqualizerPreampDb);
+        Assert.False(response.IsEqualizerLimiterEnabled);
+        Assert.Equal(5.0f, response.EqualizerBands![0].GainDb);
+        Assert.Equal(-5.0f, response.EqualizerBands[9].GainDb);
+    }
+
+    /// <summary>
+    /// set_equalizer_bands コマンドで単一バンド（bandIndex + bandGainDb）を指定した場合、他バンドを維持しつつ対象バンドのみ更新されることを検証します。
+    /// </summary>
+    [Fact]
+    public async Task HandleAsync_set_equalizer_bands単一バンド指定時_他バンドを維持し指定バンドのみ更新する()
+    {
+        // Arrange
+        var trackRepo = new Mock<ITrackRepository>();
+        var audioService = new Mock<IAudioService>();
+        EqualizerApplicationService eqService = CreateEqualizerService();
+        IReadOnlyList<EqualizerPreset> presets = await eqService.GetPresetsAsync();
+        await eqService.ApplyPresetAsync(presets.First(p => p.Name == "Rock"));
+
+        var sut = new PlaybackIpcCommandHandler(
+            trackRepo.Object,
+            CreateLibraryService(trackRepo.Object),
+            audioService.Object,
+            ImmediateUiDispatcher.Instance,
+            fileExists: _ => true,
+            equalizerService: eqService);
+
+        var request = new AppIpcRequest(
+            AppIpcServer.COMMAND_SET_EQUALIZER_BANDS,
+            BandIndex: 3,
+            BandGainDb: 6.5f);
+
+        // Act
+        AppIpcResponse response = await sut.HandleAsync(request);
+
+        // Assert
+        Assert.True(response.Ok);
+        Assert.Equal(4.0f, response.EqualizerBands![0].GainDb);
+        Assert.Equal(6.5f, response.EqualizerBands[3].GainDb);
+        Assert.Equal(4.5f, response.EqualizerBands[9].GainDb);
+    }
+
+    /// <summary>
+    /// set_equalizer_bands コマンドで DeadlineUtc が超過している場合に OperationCanceledException を送出することを検証します。
+    /// </summary>
+    [Fact]
+    public async Task HandleAsync_set_equalizer_bands期限超過時_OperationCanceledExceptionを送出する()
+    {
+        // Arrange
+        var trackRepo = new Mock<ITrackRepository>();
+        var audioService = new Mock<IAudioService>();
+        EqualizerApplicationService eqService = CreateEqualizerService();
+        DateTimeOffset now = new(2026, 11, 27, 12, 0, 5, TimeSpan.Zero);
+        DateTimeOffset expiredDeadline = new(2026, 11, 27, 12, 0, 0, TimeSpan.Zero);
+        var recordingDispatcher = new RecordingUiDispatcher();
+
+        var sut = new PlaybackIpcCommandHandler(
+            trackRepo.Object,
+            CreateLibraryService(trackRepo.Object),
+            audioService.Object,
+            recordingDispatcher,
+            fileExists: _ => true,
+            utcNow: () => now,
+            equalizerService: eqService);
+
+        var request = new AppIpcRequest(
+            AppIpcServer.COMMAND_SET_EQUALIZER_BANDS,
+            IsEqualizerEnabled: false,
+            DeadlineUtc: expiredDeadline);
+
+        // Act & Assert
+        await Assert.ThrowsAsync<OperationCanceledException>(() => sut.HandleAsync(request));
+        Assert.Equal(0, recordingDispatcher.InvokeCount);
+    }
+
+    private static EqualizerApplicationService CreateEqualizerService(IAudioEngine? audioEngine = null)
+    {
+        IAudioEngine engine = audioEngine ?? new Mock<IAudioEngine>().Object;
+        var settingsRepo = new Mock<ISettingsRepository>();
+        var eventBus = new Mock<IEventBus>();
+        return new EqualizerApplicationService(engine, settingsRepo.Object, eventBus.Object);
+    }
+
     private static LibraryApplicationService CreateLibraryService(
         ITrackRepository trackRepository,
         IMetadataExtractor? metadataExtractor = null)
