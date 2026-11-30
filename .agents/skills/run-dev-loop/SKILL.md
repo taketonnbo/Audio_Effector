@@ -43,18 +43,22 @@ flowchart TD
    - 変更対象レイヤーと単体テスト対象範囲
    - 更新が必要な仕様書（`python tools/check_spec_sync.py --files ...` で事前確認）
    - 停止条件（同一原因の連続失敗 3 回、実装ループ最大 10 回、レビュー対応最大 5 往復）
-3. 実行モードに応じて最新の `<BaseBranch>`（通常は `develop` / `origin/develop`、Epic 子 Issue は `epic/<Epic番号>-<説明>` / `origin/epic/<Epic番号>-<説明>`）から命名規則（`<Type>/<Issue番号>-<簡潔な説明>`）に従って作業環境を準備する：
-   - **単一実行モード（親リポジトリ直下）**:
+3. 最新の `<BaseBranch>`（通常は `develop` / `origin/develop`、Epic 子 Issue は `epic/<Epic番号>-<説明>` / `origin/epic/<Epic番号>-<説明>`）から命名規則（`<Type>/<Issue番号>-<簡潔な説明>`）に従って作業環境を準備する（複数セッション同時稼働時の衝突防止のため、**専用ワークツリーモードを既定**とする）：
+   - **専用ワークツリーモード（既定：単一 Issue・Epic 順次／並列実行共通）**:
+     - 作成前に親リポジトリの `git status -sb`・`git worktree list` を確認し、他セッション稼働や未コミット変更へ干渉しないことを確認する（親リポジトリでの `git checkout` は行わない）。
+     - `tools/worktree_manager.ps1` を用いて `.agent_worktrees/issue-<Issue番号>` を作成し（最大 3 並列上限ガード付き）、以降の全作業・コマンド実行・検証ログ出力（`.agent_logs/verify_issue_<Issue番号>.json`）はそのワークツリー内で行う。親リポジトリ直下・他ワークツリー、および `.agent_logs/epic_<番号>_state.json` は変更しない。
+     ```powershell
+     git status -sb
+     git worktree list
+     .\tools\worktree_manager.ps1 -Action create -IssueNumber <Issue番号> -BranchName "<Type>/<Issue番号>-<説明>" -BaseBranch "<BaseBranch>" -Json
+     if ($?) { Set-Location -LiteralPath ".agent_worktrees\issue-<Issue番号>" }
+     ```
+   - **親リポジトリ直下モード（例外フォールバック：他セッション非稼働が確実かつユーザー明示指定時のみ）**:
+     - 他セッションが稼働していないことが確実であり、親リポジトリに未コミット変更がなく、かつユーザーが親リポジトリ直下での直接作業を明示指定した場合に限り使用する。
      ```powershell
      git checkout "<BaseBranch>"
      if ($?) { git pull origin "<BaseBranch>" }
      if ($?) { git checkout -b <Type>/<Issue番号>-<説明> }
-     ```
-   - **並列ワークツリーモード（Epic 並列実行・複数 Issue 同時進行時）**:
-     - `tools/worktree_manager.ps1` を用いて `.agent_worktrees/issue-<Issue番号>` を作成し（最大 3 並列上限ガード付き）、以降の全作業・コマンド実行・検証ログ出力（`.agent_logs/verify_issue_<Issue番号>.json`）はそのワークツリー内で行う。親リポジトリ直下や他ワークツリー、および `.agent_logs/epic_<番号>_state.json` は変更しない。
-     ```powershell
-     .\tools\worktree_manager.ps1 -Action create -IssueNumber <Issue番号> -BranchName "<Type>/<Issue番号>-<説明>" -BaseBranch "<BaseBranch>" -Json
-     if ($?) { Set-Location -LiteralPath ".agent_worktrees\issue-<Issue番号>" }
      ```
 
 ### Phase 1: 実装・単体テスト追加
@@ -111,7 +115,8 @@ flowchart TD
 4. **独立エージェントによる公式 PR レビュー実行（コンテキスト分離の原則）**:
    - 確証バイアス防止のため、**実装エージェント自身で公式の PR レビューコメント投稿（`review-pr`）を行わない**。
    - ユーザーから明示的な停止指示がない限り、PR 作成後に作業を止めず、**実装履歴を引き継がない新規の独立サブエージェント**（`invoke_subagent` 等）を起動して `review-pr` を実行し、PR へ公式レビューを投稿させる。
-   - 独立サブエージェントへは PR 番号・関連 Issue 番号・Base ブランチ（Epic 子 Issue の場合は統合ブランチ名）・重点確認観点のみを渡し、実装側の主観や前提は引き継がないこと。
+   - 独立サブエージェントへは PR 番号・関連 Issue 番号・Base ブランチ（Epic 子 Issue の場合は統合ブランチ名）・重点確認観点のみを渡し、実装側の主観や前提は引き継がないこと。また、**「親リポジトリでの `git checkout`・ファイル変更禁止、対象ワークツリー（`.agent_worktrees/issue-<Issue番号>`）または `gh pr diff` のみ参照」**を必ず指示すること。
+   - PR マージ完了後（または作業中断時）は、親リポジトリルートへ戻ったうえで `.\tools\worktree_manager.ps1 -Action remove -IssueNumber <Issue番号> -Force -Json` により専用ワークツリーおよび `.agent_build/` を速やかにクリーンアップする。
 
 ### Phase 5: PR レビュー指摘対応・マージ前追従同期ループ
 独立エージェント（または人間のレビュアー）から PR にレビューコメントが投稿された後、以下のループを収束するまで反復する（最大 5 往復）：
@@ -134,7 +139,7 @@ PR の全指摘が解消・完了（または安全停止）したタイミン�
 ---
 
 ## 完了チェックリスト
-- [ ] Phase 0 で Done 定義・対象ベースブランチ（通常は `develop`、Epic 子 Issue は統合ブランチ）と作業ブランチを確定した
+- [ ] Phase 0 で Done 定義・対象ベースブランチ（通常は `develop`、Epic 子 Issue は統合ブランチ）を確定し、既定の専用ワークツリー（`.agent_worktrees/issue-<Issue番号>`）上で親リポジトリ直下に干渉せず作業した
 - [ ] 新規 JSON 永続化リポジトリ／データファイルを追加した場合、必須連動 4 点セット（動的パス解決・DI 登録／`DataDirectoryMigrationService.DefaultManagedFileNames`／`MainViewModel.ReloadDataAfterDirectoryChange()`／`JsonRepositoryConcurrencyAndDiTests` および専用リポジトリテスト）を漏れなく確認した
 - [ ] 単体テストの追加・更新時に既存テストファイルの存在を事前確認し、`edit_file` 等による追記優先で既存テストケースが誤って削除・上書きされていないことを `git diff` 等で確認した
 - [ ] Verifier 保護（テスト改ざん・基準緩和なし）と停止条件を順守した
