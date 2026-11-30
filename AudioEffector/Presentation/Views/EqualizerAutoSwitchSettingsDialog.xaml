@@ -1,0 +1,137 @@
+<Window x:Class="AudioEffector.Presentation.Views.EqualizerAutoSwitchSettingsDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="イコライザー自動切替ルール設定"
+        Width="640"
+        Height="520"
+        MinWidth="540"
+        MinHeight="420"
+        WindowStartupLocation="CenterOwner"
+        ResizeMode="CanResize"
+        Background="{DynamicResource WindowBackgroundBrush}"
+        Foreground="{DynamicResource TextForegroundBrush}">
+    <Grid Margin="16">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <TextBlock Grid.Row="0"
+                   Text="優先順位: ① スマートタグ ＞ ② 楽曲ジャンル ＞ ③ 出力デバイス（一致ルールがない場合は手動選択を維持）"
+                   FontSize="12"
+                   Foreground="{DynamicResource SecondaryTextForegroundBrush}"
+                   TextWrapping="Wrap"
+                   Margin="0,0,0,10"/>
+
+        <TabControl Grid.Row="1"
+                    Background="{DynamicResource PanelBackgroundBrush}"
+                    BorderBrush="{DynamicResource BorderBrush}">
+            <!-- Smart Tag Mappings -->
+            <TabItem Header="① スマートタグ">
+                <DataGrid x:Name="TagMappingsGrid"
+                          AutoGenerateColumns="False"
+                          CanUserAddRows="False"
+                          HeadersVisibility="Column"
+                          GridLinesVisibility="Horizontal"
+                          Background="{DynamicResource PanelBackgroundBrush}"
+                          RowBackground="{DynamicResource ControlBackgroundBrush}"
+                          AlternatingRowBackground="{DynamicResource PanelBackgroundBrush}"
+                          Foreground="{DynamicResource TextForegroundBrush}"
+                          BorderThickness="0"
+                          Margin="6">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="スマートタグ" Binding="{Binding TargetKey}" Width="*" IsReadOnly="True"/>
+                        <DataGridTemplateColumn Header="適用プリセット" Width="220">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <ComboBox ItemsSource="{Binding AvailablePresets}"
+                                              SelectedItem="{Binding SelectedPresetName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                              Height="26"
+                                              Margin="2"/>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                    </DataGrid.Columns>
+                </DataGrid>
+            </TabItem>
+
+            <!-- Genre Mappings -->
+            <TabItem Header="② 楽曲ジャンル">
+                <DataGrid x:Name="GenreMappingsGrid"
+                          AutoGenerateColumns="False"
+                          CanUserAddRows="False"
+                          HeadersVisibility="Column"
+                          GridLinesVisibility="Horizontal"
+                          Background="{DynamicResource PanelBackgroundBrush}"
+                          RowBackground="{DynamicResource ControlBackgroundBrush}"
+                          AlternatingRowBackground="{DynamicResource PanelBackgroundBrush}"
+                          Foreground="{DynamicResource TextForegroundBrush}"
+                          BorderThickness="0"
+                          Margin="6">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="ジャンル" Binding="{Binding TargetKey}" Width="*" IsReadOnly="True"/>
+                        <DataGridTemplateColumn Header="適用プリセット" Width="220">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <ComboBox ItemsSource="{Binding AvailablePresets}"
+                                              SelectedItem="{Binding SelectedPresetName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                              Height="26"
+                                              Margin="2"/>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                    </DataGrid.Columns>
+                </DataGrid>
+            </TabItem>
+
+            <!-- Output Device Mappings -->
+            <TabItem Header="③ 出力デバイス">
+                <DataGrid x:Name="DeviceMappingsGrid"
+                          AutoGenerateColumns="False"
+                          CanUserAddRows="False"
+                          HeadersVisibility="Column"
+                          GridLinesVisibility="Horizontal"
+                          Background="{DynamicResource PanelBackgroundBrush}"
+                          RowBackground="{DynamicResource ControlBackgroundBrush}"
+                          AlternatingRowBackground="{DynamicResource PanelBackgroundBrush}"
+                          Foreground="{DynamicResource TextForegroundBrush}"
+                          BorderThickness="0"
+                          Margin="6">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="音声出力デバイス" Binding="{Binding TargetKey}" Width="*" IsReadOnly="True"/>
+                        <DataGridTemplateColumn Header="適用プリセット" Width="220">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <ComboBox ItemsSource="{Binding AvailablePresets}"
+                                              SelectedItem="{Binding SelectedPresetName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                              Height="26"
+                                              Margin="2"/>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                    </DataGrid.Columns>
+                </DataGrid>
+            </TabItem>
+        </TabControl>
+
+        <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
+            <Button Content="キャンセル"
+                    Width="96"
+                    Height="30"
+                    Margin="0,0,8,0"
+                    Background="{DynamicResource ControlBackgroundBrush}"
+                    Foreground="{DynamicResource TextForegroundBrush}"
+                    BorderBrush="{DynamicResource BorderBrush}"
+                    IsCancel="True"/>
+            <Button Content="保存"
+                    Width="96"
+                    Height="30"
+                    Background="{DynamicResource DarkNeonCyanBrush}"
+                    Foreground="{DynamicResource InverseTextForegroundBrush}"
+                    BorderBrush="{DynamicResource NeonCyanBrush}"
+                    FontWeight="SemiBold"
+                    Click="OnSaveClick"/>
+        </StackPanel>
+    </Grid>
+</Window>

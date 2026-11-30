@@ -287,6 +287,7 @@
     <Grid VerticalAlignment="Center" Margin="20,10">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
@@ -342,7 +343,60 @@
             </DockPanel>
         </Border>
 
-        <Grid Grid.Row="1">
+        <!-- Smart Auto-Switch Status Bar -->
+        <Border Grid.Row="1"
+                Background="{DynamicResource PanelBackgroundBrush}"
+                BorderBrush="{DynamicResource BorderBrush}"
+                BorderThickness="1"
+                CornerRadius="6"
+                Padding="12,6"
+                Margin="0,0,0,12">
+            <DockPanel LastChildFill="True">
+                <CheckBox DockPanel.Dock="Left"
+                          Content="自動切替"
+                          IsChecked="{Binding IsAutoSwitchEnabled, Mode=TwoWay}"
+                          Foreground="{DynamicResource TextForegroundBrush}"
+                          FontSize="12"
+                          FontWeight="SemiBold"
+                          VerticalAlignment="Center"
+                          Margin="0,0,12,0"
+                          ToolTip="出力デバイス・スマートタグ・ジャンルに応じてプリセットを自動切替します"/>
+
+                <Button DockPanel.Dock="Right"
+                        Content="自動切替ルール設定"
+                        Style="{StaticResource EqToolbarActionButtonStyle}"
+                        Command="{Binding OpenAutoSwitchSettingsCommand}"
+                        Margin="10,0,0,0"
+                        ToolTip="出力デバイス・スマートタグ・ジャンルとプリセットの紐づけを設定します"/>
+
+                <WrapPanel VerticalAlignment="Center" Orientation="Horizontal">
+                    <TextBlock Text="出力: "
+                               Foreground="{DynamicResource MutedTextForegroundBrush}"
+                               FontSize="11"/>
+                    <TextBlock Text="{Binding AutoSwitchDeviceName}"
+                               Foreground="{DynamicResource TextForegroundBrush}"
+                               FontSize="11"
+                               Margin="0,0,10,0"/>
+                    <TextBlock Text="{Binding AutoSwitchTrackContext}"
+                               Foreground="{DynamicResource SecondaryTextForegroundBrush}"
+                               FontSize="11"
+                               Margin="0,0,10,0"/>
+                    <TextBlock Text="適用: "
+                               Foreground="{DynamicResource MutedTextForegroundBrush}"
+                               FontSize="11"/>
+                    <TextBlock Text="{Binding AutoSwitchAppliedPreset}"
+                               Foreground="{DynamicResource DarkNeonCyanBrush}"
+                               FontSize="11"
+                               FontWeight="SemiBold"
+                               Margin="0,0,6,0"/>
+                    <TextBlock Text="{Binding AutoSwitchReasonText, StringFormat=({0})}"
+                               Foreground="{DynamicResource MutedTextForegroundBrush}"
+                               FontSize="11"/>
+                </WrapPanel>
+            </DockPanel>
+        </Border>
+
+        <Grid Grid.Row="2">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto"/> <!-- Preamp & Peak Meter -->
                 <ColumnDefinition Width="*"/>    <!-- 10-Band EQ -->
@@ -623,7 +677,7 @@
         </Grid>
 
         <!-- Presets Control -->
-        <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,12,0,10">
+        <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,12,0,10">
             <ComboBox ItemsSource="{Binding Presets}" SelectedItem="{Binding SelectedPreset}" Width="200" Height="30" Margin="0,0,10,0"
                       Style="{DynamicResource NeonComboBoxStyle}">
                 <ComboBox.ItemTemplate>
