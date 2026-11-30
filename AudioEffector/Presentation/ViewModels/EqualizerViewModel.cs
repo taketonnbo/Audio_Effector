@@ -12,6 +12,7 @@ using AudioEffector.Domain.Events;
 using AudioEffector.Domain.Services;
 using AudioEffector.Domain.ValueObjects;
 using AudioEffector.Presentation.Views;
+using Microsoft.Win32;
 using VolumeValue = AudioEffector.Domain.ValueObjects.Volume;
 
 namespace AudioEffector.Presentation.ViewModels;
@@ -415,6 +416,21 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
     public ICommand DecreaseVolumeCommand { get; }
 
     /// <summary>
+    /// 現在のプリセットを JSON ファイルへエクスポートするコマンド
+    /// </summary>
+    public ICommand ExportPresetCommand { get; }
+
+    /// <summary>
+    /// JSON ファイルからプリセットをインポートするコマンド
+    /// </summary>
+    public ICommand ImportPresetsCommand { get; }
+
+    /// <summary>
+    /// AutoEQ（Equalizer APO 形式）プロファイルを取込ダイアログから取り込むコマンド
+    /// </summary>
+    public ICommand ImportAutoEqCommand { get; }
+
+    /// <summary>
     /// EqualizerViewModelを初期化します
     /// </summary>
     /// <param name="equalizerService">イコライザーアプリケーションサービス</param>
@@ -495,6 +511,9 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
 
         SavePresetCommand = new RelayCommand(async name => await SavePresetAsync(name as string));
         DeletePresetCommand = new RelayCommand(async _ => await DeleteSelectedPresetAsync());
+        ExportPresetCommand = new RelayCommand(async _ => await ExportPresetWithDialogAsync());
+        ImportPresetsCommand = new RelayCommand(async _ => await ImportPresetsWithDialogAsync());
+        ImportAutoEqCommand = new RelayCommand(async _ => await ImportAutoEqWithDialogAsync());
         IncreaseVolumeCommand = new RelayCommand(_ => Volume += 0.05);
         DecreaseVolumeCommand = new RelayCommand(_ => Volume -= 0.05);
 
@@ -887,7 +906,7 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
         });
     }
 
-    private async Task ApplyPresetAsync(EqualizerPreset preset)
+    private async Task ApplyPresetAsync(EqualizerPreset preset, float? explicitPreampDb = null)
     {
         await _equalizerService.ApplyPresetAsync(preset);
         RunOnUiThread(() =>
@@ -909,7 +928,11 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
                 _isApplyingPreset = false;
             }
 
-            if (_isAutoGainEnabled)
+            if (explicitPreampDb.HasValue)
+            {
+                PreampDb = explicitPreampDb.Value;
+            }
+            else if (_isAutoGainEnabled)
             {
                 ApplyAutoGainFromCurrentBands();
             }
@@ -982,6 +1005,199 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
         {
             Presets.Remove(preset);
             SelectedPreset = Presets.FirstOrDefault();
+        }
+    }
+
+    private async Task ExportPresetWithDialogAsync()
+    {
+        string defaultName = SelectedPreset?.Name ?? "CustomPreset";
+        foreach (char invalid in System.IO.Path.GetInvalidFileNameChars())
+        {
+            defaultName = defaultName.Replace(invalid, '_');
+        }
+
+        var dialog = new SaveFileDialog
+        {
+            Title = "イコライザープリセットを JSON でエクスポート",
+            Filter = "JSON ファイル (*.json)|*.json|すべてのファイル (*.*)|*.*",
+            FileName = $"{defaultName}.json"
+        };
+
+        if (dialog.ShowDialog(System.Windows.Application.Current?.MainWindow) != true)
+        {
+            return;
+        }
+
+        Result result = await ExportCurrentPresetToFileAsync(dialog.FileName);
+        if (!result.IsSuccess)
+        {
+            MessageBox.Show(result.ErrorMessage ?? "エクスポートに失敗しました。", "エクスポートエラー", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    /// <summary>
+    /// 現在のバンド設定を指定された JSON ファイルへエクスポートします
+    /// </summary>
+    /// <param name="filePath">保存先ファイルパス</param>
+    /// <returns>エクスポート結果</returns>
+    public async Task<Result> ExportCurrentPresetToFileAsync(string filePath)
+    {
+        string presetName = SelectedPreset?.Name ?? "Custom Preset";
+        var currentPreset = new EqualizerPreset(
+            presetName,
+            Bands.Select((b, idx) => new FrequencyBand(
+                EqualizerPreset.STANDARD_10_BAND_FREQUENCIES[idx],
+                Gain.FromDecibels(b.Gain))),
+            isCustom: true);
+
+        return await _equalizerService.ExportPresetToJsonAsync(currentPreset, filePath, PreampDb);
+    }
+
+    private async Task ImportPresetsWithDialogAsync()
+    {
+        var dialog = new OpenFileDialog
+        {
+            Title = "イコライザープリセット JSON をインポート",
+            Filter = "JSON ファイル (*.json)|*.json|すべてのファイル (*.*)|*.*"
+        };
+
+        if (dialog.ShowDialog(System.Windows.Application.Current?.MainWindow) != true)
+        {
+            return;
+        }
+
+        Result<int> result = await ImportPresetsFromFileAsync(dialog.FileName);
+        if (!result.IsSuccess)
+        {
+            MessageBox.Show(result.ErrorMessage ?? "インポートに失敗しました。", "インポートエラー", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    /// <summary>
+    /// 指定された JSON ファイルからプリセットをインポートして一覧へ反映し、先頭プリセットを適用します
+    /// </summary>
+    /// <param name="filePath">読み込み元 JSON ファイルパス</param>
+    /// <returns>取り込み件数を含む結果</returns>
+    public async Task<Result<int>> ImportPresetsFromFileAsync(string filePath)
+    {
+        var result = await _equalizerService.ImportPresetsFromJsonAsync(filePath, overwriteExisting: false);
+        if (!result.IsSuccess)
+        {
+            return Result.Failure<int>(result.ErrorMessage ?? "インポートに失敗しました。");
+        }
+
+        var importedList = result.Value;
+        RunOnUiThread(() =>
+        {
+            foreach (var (preset, _) in importedList)
+            {
+                AddOrReplacePresetInCollection(preset);
+            }
+        });
+
+        var first = importedList[0];
+        RunOnUiThread(() =>
+        {
+            _selectedPreset = first.Preset;
+            OnPropertyChanged(nameof(SelectedPreset));
+            _settingsService.UpdateSettings(settings => settings.LastUsedEffectPreset = first.Preset.Name);
+        });
+        await ApplyPresetAsync(first.Preset, first.PreampDb);
+
+        return Result.Success(importedList.Count);
+    }
+
+    private async Task ImportAutoEqWithDialogAsync()
+    {
+        var dialog = new AutoEqImportDialog();
+        if (System.Windows.Application.Current?.MainWindow != null)
+        {
+            dialog.Owner = System.Windows.Application.Current.MainWindow;
+        }
+
+        if (dialog.ShowDialog() != true)
+        {
+            return;
+        }
+
+        Result<AutoEqParseResult> result = await ImportAutoEqProfileTextAsync(dialog.ProfileText, dialog.PresetName);
+        if (!result.IsSuccess)
+        {
+            MessageBox.Show(result.ErrorMessage ?? "AutoEQ プロファイルの取り込みに失敗しました。", "AutoEQ 取込エラー", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    /// <summary>
+    /// AutoEQ プロファイルテキストを取り込み、カスタムプリセット保存および即時適用を行います
+    /// </summary>
+    /// <param name="profileText">AutoEQ テキスト</param>
+    /// <param name="presetName">プリセット名</param>
+    /// <returns>解析・適用結果</returns>
+    public async Task<Result<AutoEqParseResult>> ImportAutoEqProfileTextAsync(string profileText, string presetName)
+    {
+        Result<AutoEqParseResult> result = await _equalizerService.ImportAutoEqProfileAsync(profileText, presetName, overwriteExisting: false);
+        if (!result.IsSuccess || result.Value == null)
+        {
+            return result;
+        }
+
+        AutoEqParseResult parsed = result.Value;
+        RunOnUiThread(() =>
+        {
+            AddOrReplacePresetInCollection(parsed.Preset);
+            _selectedPreset = parsed.Preset;
+            OnPropertyChanged(nameof(SelectedPreset));
+            _settingsService.UpdateSettings(settings => settings.LastUsedEffectPreset = parsed.Preset.Name);
+
+            _isApplyingPreset = true;
+            try
+            {
+                for (int i = 0; i < Math.Min(Bands.Count, parsed.Preset.Bands.Count); i++)
+                {
+                    float gain = parsed.Preset.Bands[i].Gain.Value;
+                    Bands[i].Gain = gain;
+                    UpdateActiveSlotGain(i, gain);
+                }
+
+                IsCustom = true;
+            }
+            finally
+            {
+                _isApplyingPreset = false;
+            }
+
+            if (parsed.PreampDb.HasValue)
+            {
+                // サービス層で DSP へ適用済みのため、UI プロパティと設定永続化のみ同期して二重適用を防ぐ
+                float normalized = AppSettings.NormalizeEqualizerPreampDb(parsed.PreampDb.Value);
+                if (SetProperty(ref _preampDb, normalized, nameof(PreampDb)))
+                {
+                    OnPropertyChanged(nameof(PreampDbText));
+                }
+
+                _settingsService.UpdateSettings(settings => settings.EqualizerPreampDb = normalized);
+            }
+            else if (_isAutoGainEnabled)
+            {
+                ApplyAutoGainFromCurrentBands();
+            }
+
+            NotifyCurveUpdated();
+        });
+
+        return result;
+    }
+
+    private void AddOrReplacePresetInCollection(EqualizerPreset preset)
+    {
+        var existing = Presets.FirstOrDefault(p => p.IsCustom && string.Equals(p.Name, preset.Name, StringComparison.OrdinalIgnoreCase));
+        if (existing != null)
+        {
+            Presets[Presets.IndexOf(existing)] = preset;
+        }
+        else
+        {
+            Presets.Add(preset);
         }
     }
 

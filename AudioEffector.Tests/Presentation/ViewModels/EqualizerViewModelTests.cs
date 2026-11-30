@@ -488,4 +488,33 @@ public sealed class EqualizerViewModelTests
         Assert.False(updatedAfterSettled);
         Assert.All(sut.SpectrumBars, v => Assert.Equal(0.0, v, 5));
     }
+
+    /// <summary>
+    /// AutoEQ プロファイル取込時に Auto Gain が有効でもプロファイル記載の PreampDb が二重適用されず正確に反映されることを検証します。
+    /// </summary>
+    [Fact]
+    public async Task ImportAutoEqProfileTextAsync_Preamp記載ありの場合_AutoGainに上書きされず反映されること()
+    {
+        // Arrange
+        using var sut = new EqualizerViewModel(
+            _equalizerAppService,
+            _audioAppService,
+            _eventBus,
+            _settingsServiceMock.Object,
+            _legacyAudioServiceMock.Object);
+
+        const string autoEq = """
+            Preamp: -4.2 dB
+            Filter 1: ON PK Fc 1000 Hz Gain 6.0 dB Q 1.0
+            """;
+
+        // Act
+        var result = await sut.ImportAutoEqProfileTextAsync(autoEq, "HD600");
+
+        // Assert
+        Assert.True(result.IsSuccess);
+        Assert.Equal(-4.2f, sut.PreampDb, 3);
+        Assert.Equal(-4.2f, _persistedSettings.EqualizerPreampDb, 3);
+        Assert.Equal("HD600", sut.SelectedPreset?.Name);
+    }
 }

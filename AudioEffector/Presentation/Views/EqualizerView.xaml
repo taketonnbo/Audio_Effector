@@ -660,9 +660,12 @@
                     </Style>
                 </ComboBox.Resources>
             </ComboBox>
-            <Button Content="SAVE" Command="{Binding SavePresetCommand}" Width="80" Height="30" Margin="0,0,10,0" Background="{DynamicResource ControlBackgroundHighlightBrush}"/>
-            <Button Content="RESET" Command="{Binding ResetPresetCommand}" Width="80" Height="30" Margin="0,0,10,0" Background="{DynamicResource ControlBackgroundHighlightBrush}"/>
-            <Button Content="DELETE" Command="{Binding DeletePresetCommand}" Width="80" Height="30" Background="#8B0000"/>
+            <Button Content="SAVE" Command="{Binding SavePresetCommand}" Width="72" Height="30" Margin="0,0,6,0" Background="{DynamicResource ControlBackgroundHighlightBrush}"/>
+            <Button Content="RESET" Command="{Binding ResetPresetCommand}" Width="72" Height="30" Margin="0,0,6,0" Background="{DynamicResource ControlBackgroundHighlightBrush}"/>
+            <Button Content="DELETE" Command="{Binding DeletePresetCommand}" Width="72" Height="30" Margin="0,0,10,0" Background="#8B0000"/>
+            <Button Content="IMPORT" Command="{Binding ImportPresetsCommand}" Width="72" Height="30" Margin="0,0,6,0" Background="{DynamicResource ControlBackgroundHighlightBrush}" ToolTip="JSON ファイルからプリセットを取り込みます"/>
+            <Button Content="EXPORT" Command="{Binding ExportPresetCommand}" Width="72" Height="30" Margin="0,0,6,0" Background="{DynamicResource ControlBackgroundHighlightBrush}" ToolTip="現在のプリセットを JSON ファイルへ書き出します"/>
+            <Button Content="AutoEQ" Command="{Binding ImportAutoEqCommand}" Width="76" Height="30" Background="{DynamicResource ControlBackgroundHighlightBrush}" ToolTip="AutoEQ（Equalizer APO 形式）プロファイルを取り込みます"/>
         </StackPanel>
     </Grid>
 </UserControl>
