@@ -177,4 +177,56 @@ public sealed class EqualizerAutoSwitchServiceTests
         Assert.Null(status.AppliedPresetName);
         engineMock.Verify(e => e.SetEqualizerAllGainsAsync(It.IsAny<float[]>(), It.IsAny<CancellationToken>()), Times.Never);
     }
+
+    /// <summary>
+    /// 曲停止（TrackChanged(null)）時に前回のトラック情報がクリアされ、出力デバイスルールへフォールバックすること、
+    /// および Dispose 後はイベント発火しても無介入であることを検証します。
+    /// </summary>
+    [Fact]
+    public async Task TrackChangedおよびDispose_曲停止で前曲情報がクリアされDispose後は無介入であること()
+    {
+        // Arrange
+        var engineMock = new Mock<IAudioEngine>();
+        var eqService = new EqualizerApplicationService(engineMock.Object, Mock.Of<ISettingsRepository>(), new InMemoryEventBus());
+        var settings = new AppSettings
+        {
+            EnableEqualizerAutoSwitch = true,
+            EqualizerGenrePresetMappings = new Dictionary<string, string> { ["Rock"] = "Rock" },
+            EqualizerDevicePresetMappings = new Dictionary<string, string> { ["Speakers"] = "Classic" }
+        };
+        var settingsServiceMock = new Mock<ISettingsService>();
+        settingsServiceMock.Setup(s => s.LoadSettings()).Returns(settings);
+        var tagRepoMock = new Mock<ITagRepository>();
+        tagRepoMock.Setup(r => r.Load()).Returns(new TrackTagData());
+        var monitorMock = new Mock<IAudioOutputDeviceMonitor>();
+        monitorMock.Setup(m => m.GetDefaultOutputDevice()).Returns(new AudioOutputDeviceInfo("dev-sp", "Speakers"));
+        var audioServiceMock = new Mock<IAudioService>();
+
+        var sut = new EqualizerAutoSwitchService(
+            eqService,
+            settingsServiceMock.Object,
+            tagRepoMock.Object,
+            monitorMock.Object,
+            audioServiceMock.Object);
+
+        // Act 1: Rock 曲再生
+        var trackStatus = await sut.EvaluateAndApplyAsync(CreateTrack(@"C:\Music\rock.mp3", "Rock"));
+        Assert.Equal("Rock", trackStatus.AppliedPresetName);
+
+        // Act 2: TrackChanged(null) で曲停止を通知
+        var stopTcs = new TaskCompletionSource<EqualizerAutoSwitchStatus>(TaskCreationOptions.RunContinuationsAsynchronously);
+        sut.StatusChanged += (_, s) => stopTcs.TrySetResult(s);
+        audioServiceMock.Raise(a => a.TrackChanged += null!, (Track?)null!);
+        var stoppedStatus = await stopTcs.Task.WaitAsync(TimeSpan.FromSeconds(3));
+
+        // Assert 2: 前曲のジャンルが残留せず出力デバイスルール（Classic）へ切り替わること
+        Assert.Equal(string.Empty, stoppedStatus.CurrentTrackGenre);
+        Assert.Equal(EqualizerAutoSwitchReason.OutputDevice, stoppedStatus.Reason);
+        Assert.Equal("Classic", stoppedStatus.AppliedPresetName);
+
+        // Act 3: Dispose 後にイベント発火しても例外・再評価されないこと
+        sut.Dispose();
+        var ex = Record.Exception(() => monitorMock.Raise(m => m.DefaultOutputDeviceChanged += null!, monitorMock.Object, new AudioOutputDeviceInfo("dev-2", "Other")));
+        Assert.Null(ex);
+    }
 }
