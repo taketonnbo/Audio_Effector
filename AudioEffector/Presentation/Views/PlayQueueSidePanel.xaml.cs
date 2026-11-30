@@ -30,6 +30,8 @@ public partial class PlayQueueSidePanel : UserControl
     private int _dragSourceIndex = -1;
     private Track? _dragSourceTrack;
     private ItemsControl? _dragSourceControl;
+    private string? _activeDragToken;
+    private QueueDragPayload? _activeDragPayload;
     private bool _isDragging;
     private QueueInsertionAdorner? _insertionAdorner;
     private UIElement? _adornedElement;
@@ -231,9 +233,12 @@ public partial class PlayQueueSidePanel : UserControl
             return;
         }
 
+        string dragToken = Guid.NewGuid().ToString("N");
         var payload = new QueueDragPayload(_dragSourceSection, _dragSourceIndex, _dragSourceTrack);
-        var dataObject = new DataObject(PlayQueueDragDropHelper.DragDataFormat, payload);
+        var dataObject = PlayQueueDragDropHelper.CreateDragDataObject(dragToken);
 
+        _activeDragToken = dragToken;
+        _activeDragPayload = payload;
         _isDragging = true;
         if (_dragSourceSection == QueueSection.AlbumQueue && DataContext is MainViewModel vm && !vm.HasUserQueue)
         {
@@ -451,17 +456,13 @@ public partial class PlayQueueSidePanel : UserControl
         }
     }
 
-    private static bool TryGetDragPayload(DragEventArgs e, out QueueDragPayload payload)
+    private bool TryGetDragPayload(DragEventArgs e, out QueueDragPayload payload)
     {
-        if (e.Data.GetDataPresent(PlayQueueDragDropHelper.DragDataFormat) &&
-            e.Data.GetData(PlayQueueDragDropHelper.DragDataFormat) is QueueDragPayload extracted)
-        {
-            payload = extracted;
-            return true;
-        }
-
-        payload = null!;
-        return false;
+        return PlayQueueDragDropHelper.TryResolveDragPayload(
+            e.Data,
+            _activeDragToken,
+            _activeDragPayload,
+            out payload);
     }
 
     private static (int InsertIndex, double IndicatorY) ResolveDropPosition(ItemsControl itemsControl, Point pointerPosition)
@@ -553,6 +554,8 @@ public partial class PlayQueueSidePanel : UserControl
         _dragSourceIndex = -1;
         _dragSourceTrack = null;
         _dragSourceControl = null;
+        _activeDragToken = null;
+        _activeDragPayload = null;
     }
 
     private static bool IsNoDragOrigin(DependencyObject current)

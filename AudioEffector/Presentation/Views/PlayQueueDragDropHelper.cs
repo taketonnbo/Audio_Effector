@@ -1,5 +1,7 @@
 using System;
 using System.Collections;
+using System.Runtime.InteropServices;
+using System.Runtime.Serialization;
 using System.Windows;
 using AudioEffector.Domain.Entities;
 
@@ -14,6 +16,66 @@ public static class PlayQueueDragDropHelper
     /// WPF DataObject に格納する際のデータフォーマット識別子
     /// </summary>
     public const string DragDataFormat = "AudioEffector.PlayQueueDragPayload";
+
+    /// <summary>
+    /// ドラッグ操作用の識別トークンを格納した <see cref="DataObject"/> を生成します。
+    /// .NET 10 での BinaryFormatter 完全廃止に対応するため、カスタム型ではなく文字列トークンのみを格納します。
+    /// </summary>
+    /// <param name="dragToken">同一パネル内のドラッグ操作を識別するトークン文字列</param>
+    /// <returns>トークン文字列を格納した <see cref="DataObject"/></returns>
+    public static DataObject CreateDragDataObject(string dragToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(dragToken);
+
+        var dataObject = new DataObject();
+        dataObject.SetData(DragDataFormat, dragToken, autoConvert: false);
+        return dataObject;
+    }
+
+    /// <summary>
+    /// <see cref="IDataObject"/> 内のトークン文字列と現在進行中のドラッグ状態を照合し、
+    /// 対応する <see cref="QueueDragPayload"/> を解決します。
+    /// </summary>
+    /// <param name="data">ドロップイベントから渡されたデータオブジェクト</param>
+    /// <param name="activeDragToken">現在進行中のドラッグ操作トークン</param>
+    /// <param name="activePayload">現在進行中のドラッグペイロード</param>
+    /// <param name="payload">解決されたペイロード（失敗時は <see langword="null"/>）</param>
+    /// <returns>トークンが一致しペイロードを解決できた場合は <see langword="true"/></returns>
+    public static bool TryResolveDragPayload(
+        IDataObject? data,
+        string? activeDragToken,
+        QueueDragPayload? activePayload,
+        out QueueDragPayload payload)
+    {
+        payload = null!;
+
+        if (data is null || string.IsNullOrWhiteSpace(activeDragToken) || activePayload is null)
+        {
+            return false;
+        }
+
+        try
+        {
+            if (!data.GetDataPresent(DragDataFormat, autoConvert: false))
+            {
+                return false;
+            }
+
+            if (data.GetData(DragDataFormat, autoConvert: false) is string token &&
+                string.Equals(token, activeDragToken, StringComparison.Ordinal))
+            {
+                payload = activePayload;
+                return true;
+            }
+        }
+        catch (Exception ex) when (ex is NotSupportedException or ExternalException or SerializationException)
+        {
+            // 外部プロセス等からの不正フォーマットや非対応シリアライズ形式は安全に無視する
+            return false;
+        }
+
+        return false;
+    }
 
     /// <summary>
     /// マウス移動量がシステム規定のドラッグ開始閾値を超えたかを判定します
