@@ -148,6 +148,16 @@ public class AppSettings
     public bool EnableEqualizerLimiter { get; set; } = true;
 
     /// <summary>
+    /// イコライザー画面で最後に選択していた表示タブ（"Sliders" または "Curve"）
+    /// </summary>
+    public string EqualizerSelectedTab { get; set; } = "Sliders";
+
+    /// <summary>
+    /// イコライザーのカーブタブ上でリアルタイムスペクトラムを重ね合わせ表示するかどうか
+    /// </summary>
+    public bool ShowEqualizerSpectrumOverlay { get; set; } = true;
+
+    /// <summary>
     /// イコライザーのプリアンプゲイン値を有効範囲（-12.0〜+12.0 dB）へ正規化します
     /// </summary>
     /// <param name="value">正規化対象のプリアンプゲイン（dB）</param>
