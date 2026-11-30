@@ -906,7 +906,7 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
         });
     }
 
-    private async Task ApplyPresetAsync(EqualizerPreset preset)
+    private async Task ApplyPresetAsync(EqualizerPreset preset, float? explicitPreampDb = null)
     {
         await _equalizerService.ApplyPresetAsync(preset);
         RunOnUiThread(() =>
@@ -928,7 +928,11 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
                 _isApplyingPreset = false;
             }
 
-            if (_isAutoGainEnabled)
+            if (explicitPreampDb.HasValue)
+            {
+                PreampDb = explicitPreampDb.Value;
+            }
+            else if (_isAutoGainEnabled)
             {
                 ApplyAutoGainFromCurrentBands();
             }
@@ -1098,11 +1102,7 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
             OnPropertyChanged(nameof(SelectedPreset));
             _settingsService.UpdateSettings(settings => settings.LastUsedEffectPreset = first.Preset.Name);
         });
-        await ApplyPresetAsync(first.Preset);
-        if (first.PreampDb.HasValue)
-        {
-            RunOnUiThread(() => PreampDb = first.PreampDb.Value);
-        }
+        await ApplyPresetAsync(first.Preset, first.PreampDb);
 
         return Result.Success(importedList.Count);
     }
@@ -1168,7 +1168,14 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
 
             if (parsed.PreampDb.HasValue)
             {
-                PreampDb = parsed.PreampDb.Value;
+                // サービス層で DSP へ適用済みのため、UI プロパティと設定永続化のみ同期して二重適用を防ぐ
+                float normalized = AppSettings.NormalizeEqualizerPreampDb(parsed.PreampDb.Value);
+                if (SetProperty(ref _preampDb, normalized, nameof(PreampDb)))
+                {
+                    OnPropertyChanged(nameof(PreampDbText));
+                }
+
+                _settingsService.UpdateSettings(settings => settings.EqualizerPreampDb = normalized);
             }
             else if (_isAutoGainEnabled)
             {

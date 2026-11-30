@@ -47,6 +47,14 @@ public partial class AutoEqImportDialog : Window
 
         try
         {
+            const long maxAutoEqFileBytes = 1 * 1024 * 1024;
+            var fileInfo = new FileInfo(dialog.FileName);
+            if (fileInfo.Length > maxAutoEqFileBytes)
+            {
+                MessageBox.Show(this, "ファイルサイズが大きすぎます（上限 1MB）。AutoEQ テキストファイルを選択してください。", "読込エラー", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+
             ProfileTextBox.Text = File.ReadAllText(dialog.FileName);
             string fileNameWithoutExt = Path.GetFileNameWithoutExtension(dialog.FileName);
             if (!string.IsNullOrWhiteSpace(fileNameWithoutExt))
