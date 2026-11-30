@@ -48,7 +48,7 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
     private double _outputPeakLevel;
     private bool _isClipping;
     private int _clipHoldCounter;
-    private bool _disposed;
+    private volatile bool _disposed;
 
     /// <summary>
     /// 10バンドのゲインスライダーViewModelコレクション
@@ -357,9 +357,14 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
         _eventBus.Subscribe<VolumeChangedEvent>(HandleAsync);
         _legacyAudioService.VolumeChanged += OnLegacyVolumeChanged;
 
-        _ = InitializeAudioParametersAsync();
-        _ = LoadPresetsAsync();
+        _ = InitializeAsync();
         StartPeakMeterTimerIfUiAvailable();
+    }
+
+    private async Task InitializeAsync()
+    {
+        await InitializeAudioParametersAsync();
+        await LoadPresetsAsync();
     }
 
     private async Task InitializeAudioParametersAsync()
@@ -387,13 +392,25 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
             return;
         }
 
+        float rawPeak = _equalizerService.GetOutputPeakLevel();
+        if (!float.IsFinite(rawPeak) || rawPeak < 0.0f)
+        {
+            rawPeak = 0.0f;
+        }
+
+        // 無音定常時（ピーク・ホールド・警告すべて 0）は UI スレッドへの不要なディスパッチを抑止する
+        if (rawPeak == 0.0f && Volatile.Read(ref _clipHoldCounter) == 0 && _outputPeakLevel == 0.0 && !_isClipping)
+        {
+            return;
+        }
+
         var dispatcher = System.Windows.Application.Current?.Dispatcher;
         if (dispatcher == null || dispatcher.HasShutdownStarted || dispatcher.HasShutdownFinished)
         {
             return;
         }
 
-        dispatcher.BeginInvoke(RefreshOutputPeakLevel);
+        dispatcher.BeginInvoke(() => ApplyOutputPeakLevel(rawPeak));
     }
 
     /// <summary>
@@ -401,7 +418,22 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
     /// </summary>
     public void RefreshOutputPeakLevel()
     {
+        if (_disposed)
+        {
+            return;
+        }
+
         float rawPeak = _equalizerService.GetOutputPeakLevel();
+        ApplyOutputPeakLevel(rawPeak);
+    }
+
+    private void ApplyOutputPeakLevel(float rawPeak)
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
         if (!float.IsFinite(rawPeak) || rawPeak < 0.0f)
         {
             rawPeak = 0.0f;
@@ -419,20 +451,25 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
 
         if (rawPeak >= CLIP_WARNING_THRESHOLD)
         {
-            _clipHoldCounter = CLIP_HOLD_TICKS;
+            Volatile.Write(ref _clipHoldCounter, CLIP_HOLD_TICKS);
             IsClipping = true;
-        }
-        else if (_clipHoldCounter > 0)
-        {
-            _clipHoldCounter--;
-            if (_clipHoldCounter == 0)
-            {
-                IsClipping = false;
-            }
         }
         else
         {
-            IsClipping = false;
+            int hold = Volatile.Read(ref _clipHoldCounter);
+            if (hold > 0)
+            {
+                hold--;
+                Volatile.Write(ref _clipHoldCounter, hold);
+                if (hold == 0)
+                {
+                    IsClipping = false;
+                }
+            }
+            else
+            {
+                IsClipping = false;
+            }
         }
     }
 
@@ -745,12 +782,12 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
             return;
         }
 
+        _disposed = true;
         _peakMeterTimer?.Dispose();
         _peakMeterTimer = null;
         _legacyAudioService.VolumeChanged -= OnLegacyVolumeChanged;
         _eventBus.Unsubscribe<EqualizerPresetChangedEvent>(HandleAsync);
         _eventBus.Unsubscribe<VolumeChangedEvent>(HandleAsync);
-        _disposed = true;
         GC.SuppressFinalize(this);
     }
 }
