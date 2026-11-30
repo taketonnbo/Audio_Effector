@@ -295,7 +295,7 @@ public class EqualizerDsp : ISampleProvider
         bool enabled = IsEnabled;
         int activeCount = _activeBandCount;
         float preampLinear = Volatile.Read(ref _preampLinearGain);
-        bool hasPreamp = MathF.Abs(Volatile.Read(ref _preampDb)) >= GAIN_EPSILON;
+        bool hasPreamp = preampLinear != 1.0f;
         bool limiterEnabled = IsLimiterEnabled;
 
         if (!enabled || _channels <= 0 || (activeCount == 0 && !hasPreamp && !limiterEnabled))

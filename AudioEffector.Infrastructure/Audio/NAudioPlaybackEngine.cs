@@ -160,11 +160,16 @@ public class NAudioPlaybackEngine : IAudioEngine
                 {
                     CleanupCurrentPlayback();
 
+                    preparedEqualizer.SetAllGains(_equalizerBandGains);
+                    preparedEqualizer.IsEnabled = _equalizerEnabled;
+                    preparedEqualizer.SetPreampGain(_equalizerPreampDb);
+                    preparedEqualizer.IsLimiterEnabled = _equalizerLimiterEnabled;
+
                     _audioFileReader = preparedAudioFile;
                     preparedAudioFile = null;
                     _readAheadBuffer = preparedReadAheadBuffer;
                     preparedReadAheadBuffer = null;
-                    _equalizer = preparedEqualizer;
+                    Volatile.Write(ref _equalizer, preparedEqualizer);
                     _volumeProvider = preparedVolumeProvider;
                     _sampleAggregator = preparedSampleAggregator;
                     _sampleAggregator.FftCalculated += OnSampleAggregatorFftCalculated;
@@ -517,7 +522,7 @@ public class NAudioPlaybackEngine : IAudioEngine
             }
         }
 
-        _equalizer = null;
+        Volatile.Write(ref _equalizer, null);
         _volumeProvider = null;
         Volatile.Write(ref _positionTracker, null);
         Interlocked.Exchange(ref _totalDurationTicks, 0L);

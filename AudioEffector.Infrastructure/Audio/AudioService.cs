@@ -1439,6 +1439,11 @@ public class AudioService : IAudioService
         IWavePlayer outputDevice,
         AudioOutputCreationResult outputResult)
     {
+        prepared.Equalizer.SetAllGains(_equalizerBandGains);
+        prepared.Equalizer.IsEnabled = _equalizerEnabled;
+        prepared.Equalizer.SetPreampGain(_equalizerPreampDb);
+        prepared.Equalizer.IsLimiterEnabled = _equalizerLimiterEnabled;
+
         _audioFile = prepared.AudioFile;
         _dopProvider = prepared.DoPProvider;
         _readAheadBuffer = prepared.ReadAheadBuffer;
