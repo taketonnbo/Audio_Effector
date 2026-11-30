@@ -1058,4 +1058,70 @@ public sealed class LibraryViewTests
             Assert.True(infoTopLeft.Y + infoButton.ActualHeight <= firstItem.RenderSize.Height + 0.5);
         });
     }
+
+    /// <summary>
+    /// アルバム一覧グリッドのアルバムアート Image に高品質スケーリング（Fant）が適用され、
+    /// アートサイズ設定および DPI スケール更新に連動して AlbumArtLoader.DecodePixelWidth が切り替わることを検証します。
+    /// </summary>
+    [Theory]
+    [InlineData(AlbumArtGridSize.Small, 1.0, 150)]
+    [InlineData(AlbumArtGridSize.Medium, 1.0, 150)]
+    [InlineData(AlbumArtGridSize.Medium, 1.5, 300)]
+    [InlineData(AlbumArtGridSize.Large, 1.0, 300)]
+    [InlineData(AlbumArtGridSize.Large, 2.0, 440)]
+    [InlineData(AlbumArtGridSize.ExtraLarge, 1.0, 300)]
+    [InlineData(AlbumArtGridSize.ExtraLarge, 1.5, 440)]
+    public void AlbumGridArtImage_サイズとDPI連動時_Fantスケーリングと期待デコード解像度が適用されること(
+        AlbumArtGridSize targetSize,
+        double dpiScale,
+        int expectedDecodeWidth)
+    {
+        RunInStaThread(() =>
+        {
+            // Arrange
+            using var vm = CreateViewModel();
+            vm.IsGridView = true;
+
+            var album = new Album("HighRes Album", "HighRes Artist");
+            album.Tracks.Add(new Track
+            {
+                Title = "Track 1",
+                Artist = "HighRes Artist",
+                Album = "HighRes Album",
+                TrackNumber = 1,
+                FilePath = string.Empty
+            });
+            vm.Albums.Add(album);
+
+            using var listener = new BindingErrorTraceListener();
+            EnsureApplicationResources();
+            var host = new Grid
+            {
+                Name = "MainWindowRoot",
+                DataContext = new MainWindowHostStub()
+            };
+            NameScope.SetNameScope(host, new NameScope());
+            host.RegisterName("MainWindowRoot", host);
+
+            var sut = new LibraryView { DataContext = vm };
+            AttachThemeResources(sut.Resources, "DarkTheme.xaml");
+            host.Children.Add(sut);
+
+            // Act
+            vm.ApplyAlbumArtSize(targetSize);
+            vm.UpdateDpiScale(dpiScale);
+            host.Measure(new Size(960, 640));
+            host.Arrange(new Rect(0, 0, 960, 640));
+            host.UpdateLayout();
+
+            var gridListBox = FindVisualChildren<ListBox>(sut).Single(lb => lb.Name == "AlbumGridListBox");
+            var artImage = FindVisualChildren<Image>(gridListBox).First();
+
+            // Assert
+            Assert.False(listener.HasErrors, $"アルバムアート画像検証でバインディングエラーが検出されました: {string.Join("; ", listener.Errors)}");
+            Assert.Equal(BitmapScalingMode.Fant, RenderOptions.GetBitmapScalingMode(artImage));
+            Assert.Equal(expectedDecodeWidth, AudioEffector.Presentation.AttachedProperties.AlbumArtLoader.GetDecodePixelWidth(artImage));
+            Assert.Equal(expectedDecodeWidth, vm.AlbumArtDecodePixelWidth);
+        });
+    }
 }

@@ -377,6 +377,7 @@ public sealed class AlbumArtLoaderTests : IDisposable
         string blockingPath = Path.Combine(_musicDir, "sta_blocking.flac");
         string targetPath = Path.Combine(_musicDir, "sta_target_reload.flac");
 
+        byte[] targetPngBytes = CreateValidPngBytes(200, 200);
         int targetExtractCount = 0;
         using var blockingEntered = new ManualResetEventSlim(false);
         using var releaseBlocking = new ManualResetEventSlim(false);
@@ -391,7 +392,7 @@ public sealed class AlbumArtLoaderTests : IDisposable
             }
 
             Interlocked.Increment(ref targetExtractCount);
-            return _validPngBytes;
+            return targetPngBytes;
         };
 
         Task<BitmapImage?> blockingTask = PresentationAlbumArtLoader.LoadImageAsync(blockingPath);
@@ -427,6 +428,157 @@ public sealed class AlbumArtLoaderTests : IDisposable
         Assert.NotNull(sourceAfterReload);
         Assert.Equal(1, targetExtractCount);
         Assert.Equal(0, PresentationAlbumArtLoader.InFlightLoadCount);
+    }
+
+    /// <summary>
+    /// 表示幅（DIP）と DPI スケールから解像度バケット（150 / 300 / 440）が適切に算出・正規化されることを検証します。
+    /// </summary>
+    [Theory]
+    [InlineData(100, 1.0, 150)]
+    [InlineData(130, 1.0, 150)]
+    [InlineData(130, 1.25, 300)]
+    [InlineData(170, 1.0, 300)]
+    [InlineData(170, 2.0, 440)]
+    [InlineData(210, 1.0, 300)]
+    [InlineData(210, 1.5, 440)]
+    [InlineData(210, 2.0, 440)]
+    [InlineData(0, 1.0, 150)]
+    [InlineData(130, 0.0, 150)]
+    public void ResolveDecodePixelWidth_表示幅とDPIスケール指定時_期待する解像度バケットを返すこと(
+        double displayWidthDip,
+        double dpiScale,
+        int expectedBucket)
+    {
+        // Act
+        int actual = PresentationAlbumArtLoader.ResolveDecodePixelWidth(displayWidthDip, dpiScale);
+
+        // Assert
+        Assert.Equal(expectedBucket, actual);
+    }
+
+    /// <summary>
+    /// 同一音声ファイルに対して異なる解像度バケットを指定した際、L1/L2 キャッシュが解像度別キーで分離され、
+    /// 各バケットに応じた解像度でデコード・再利用されることを検証します。
+    /// </summary>
+    [Fact]
+    public async Task LoadImageAsync_異なる解像度バケット要求時_L1とL2キャッシュが独立保持され各解像度でデコードされること()
+    {
+        // Arrange
+        string audioPath = Path.Combine(_musicDir, "multi_bucket.flac");
+        await File.WriteAllTextAsync(audioPath, "dummy audio");
+        byte[] highResPng = CreateValidPngBytes(600, 600);
+
+        var diskCache = new AlbumArtDiskCache(new DataDirectoryProvider(_dataDir));
+        PresentationAlbumArtLoader.ConfigureDiskCache(diskCache);
+
+        int extractCount = 0;
+        PresentationAlbumArtLoader.RawPictureExtractorOverride = _ =>
+        {
+            Interlocked.Increment(ref extractCount);
+            return highResPng;
+        };
+
+        // Act 1: 150px と 300px と 440px をそれぞれロード（L3 抽出 + L2 保存 + L1 登録）
+        BitmapImage? img150 = await PresentationAlbumArtLoader.LoadImageAsync(audioPath, 150);
+        BitmapImage? img300 = await PresentationAlbumArtLoader.LoadImageAsync(audioPath, 300);
+        BitmapImage? img440 = await PresentationAlbumArtLoader.LoadImageAsync(audioPath, 440);
+
+        // Assert 1: すべて独立して L1 保持され、解像度も異なること
+        Assert.NotNull(img150);
+        Assert.NotNull(img300);
+        Assert.NotNull(img440);
+        Assert.Equal(150, img150!.PixelWidth);
+        Assert.Equal(300, img300!.PixelWidth);
+        Assert.Equal(440, img440!.PixelWidth);
+        Assert.True(PresentationAlbumArtLoader.ContainsInMemoryCache(audioPath, 150));
+        Assert.True(PresentationAlbumArtLoader.ContainsInMemoryCache(audioPath, 300));
+        Assert.True(PresentationAlbumArtLoader.ContainsInMemoryCache(audioPath, 440));
+        Assert.Equal(3, extractCount);
+
+        // Act 2: L1 クリア後に再ロード（全バケットが L2 ディスクキャッシュから独立ヒットすること）
+        PresentationAlbumArtLoader.ClearMemoryCache();
+        BitmapImage? disk150 = await PresentationAlbumArtLoader.LoadImageAsync(audioPath, 150);
+        BitmapImage? disk300 = await PresentationAlbumArtLoader.LoadImageAsync(audioPath, 300);
+        BitmapImage? disk440 = await PresentationAlbumArtLoader.LoadImageAsync(audioPath, 440);
+
+        // Assert 2
+        Assert.NotNull(disk150);
+        Assert.NotNull(disk300);
+        Assert.NotNull(disk440);
+        Assert.Equal(150, disk150!.PixelWidth);
+        Assert.Equal(300, disk300!.PixelWidth);
+        Assert.Equal(440, disk440!.PixelWidth);
+        Assert.Equal(3, extractCount);
+    }
+
+    /// <summary>
+    /// 元画像の幅が要求デコード幅以下の場合、不要なアップスケールを行わず元解像度のまま安全にデコードされることを検証します。
+    /// </summary>
+    [Fact]
+    public async Task LoadImageAsync_元画像が要求幅以下の場合_アップスケールせず原寸でデコードされること()
+    {
+        // Arrange
+        string audioPath = Path.Combine(_musicDir, "small_source.flac");
+        byte[] smallPng = CreateValidPngBytes(120, 120);
+        PresentationAlbumArtLoader.RawPictureExtractorOverride = _ => smallPng;
+
+        // Act
+        BitmapImage? decoded = await PresentationAlbumArtLoader.LoadImageAsync(audioPath, 440);
+
+        // Assert
+        Assert.NotNull(decoded);
+        Assert.Equal(120, decoded!.PixelWidth);
+        Assert.Equal(120, decoded.PixelHeight);
+    }
+
+    /// <summary>
+    /// DecodePixelWidth 添付プロパティをより高い解像度バケットへ変更した際、再ロードがトリガーされて高解像度画像へ差し替わることを検証します。
+    /// </summary>
+    [Fact]
+    public void DecodePixelWidth_高解像度バケットへ変更時_再ロードされ高解像度BitmapImageへ更新されること()
+    {
+        // Arrange
+        string audioPath = Path.Combine(_musicDir, "dynamic_resize.flac");
+        byte[] highResPng = CreateValidPngBytes(500, 500);
+        PresentationAlbumArtLoader.RawPictureExtractorOverride = _ => highResPng;
+
+        int widthBefore = 0;
+        int widthAfter = 0;
+
+        // Act
+        RunInStaThread(() =>
+        {
+            var sut = new Image();
+            PresentationAlbumArtLoader.SetDecodePixelWidth(sut, 150);
+            PresentationAlbumArtLoader.SetSourcePath(sut, audioPath);
+
+            bool loadedInitial = PumpDispatcherUntil(
+                () => sut.Source is BitmapImage bmp && bmp.PixelWidth == 150,
+                timeoutMs: 3000);
+            Assert.True(loadedInitial);
+            widthBefore = ((BitmapImage)sut.Source).PixelWidth;
+
+            PresentationAlbumArtLoader.SetDecodePixelWidth(sut, 300);
+            bool loadedUpgraded = PumpDispatcherUntil(
+                () => sut.Source is BitmapImage bmp && bmp.PixelWidth == 300,
+                timeoutMs: 3000);
+            Assert.True(loadedUpgraded);
+            widthAfter = ((BitmapImage)sut.Source).PixelWidth;
+        });
+
+        // Assert
+        Assert.Equal(150, widthBefore);
+        Assert.Equal(300, widthAfter);
+    }
+
+    /// <summary>
+    /// サムネイルディスクキャッシュの JPEG 品質が高画質基準（90以上）に設定されていることを検証します。
+    /// </summary>
+    [Fact]
+    public void ThumbnailJpegQuality_画質改善基準の90以上であること()
+    {
+        // Assert
+        Assert.InRange(PresentationAlbumArtLoader.ThumbnailJpegQuality, 90, 95);
     }
 
     private static void RunInStaThread(Action action)
