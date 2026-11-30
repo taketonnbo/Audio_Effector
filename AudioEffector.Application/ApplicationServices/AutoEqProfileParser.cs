@@ -48,7 +48,7 @@ public static class AutoEqProfileParser
         string safeName = string.IsNullOrWhiteSpace(presetName) ? "AutoEQ Preset" : presetName.Trim();
 
         float? preampDb = null;
-        var parametricFilters = new List<(double FrequencyHz, double GainDb, double Q)>();
+        var parametricFilters = new List<(string FilterType, double FrequencyHz, double GainDb, double Q)>();
         var graphicPoints = new List<(double FrequencyHz, double GainDb)>();
 
         string[] lines = text.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries);
@@ -88,7 +88,8 @@ public static class AutoEqProfileParser
                         q = parsedQ;
                     }
 
-                    parametricFilters.Add((fc, gain, q));
+                    string filterType = pkMatch.Groups[2].Value.ToUpperInvariant();
+                    parametricFilters.Add((filterType, fc, gain, q));
                 }
 
                 continue;
@@ -150,7 +151,7 @@ public static class AutoEqProfileParser
         }
     }
 
-    private static float[] MapParametricFiltersTo10Bands(List<(double FrequencyHz, double GainDb, double Q)> filters)
+    private static float[] MapParametricFiltersTo10Bands(List<(string FilterType, double FrequencyHz, double GainDb, double Q)> filters)
     {
         float[] standardFreqs = EqualizerPreset.STANDARD_10_BAND_FREQUENCIES;
         var result = new float[standardFreqs.Length];
@@ -159,17 +160,92 @@ public static class AutoEqProfileParser
         {
             double targetFreq = standardFreqs[i];
             double totalDb = 0.0;
-            foreach (var (fc, gainDb, q) in filters)
+            foreach (var (filterType, fc, gainDb, q) in filters)
             {
-                Span<float> fSpan = [(float)fc];
-                Span<float> gSpan = [(float)gainDb];
-                totalDb += EqualizerCurveCalculator.EvaluateCompositeResponseDb(targetFreq, fSpan, gSpan, q);
+                if (filterType is "LSC" or "LS")
+                {
+                    totalDb += EvaluateShelfResponseDb(targetFreq, fc, gainDb, q, isHighShelf: false);
+                }
+                else if (filterType is "HSC" or "HS")
+                {
+                    totalDb += EvaluateShelfResponseDb(targetFreq, fc, gainDb, q, isHighShelf: true);
+                }
+                else
+                {
+                    Span<float> fSpan = [(float)fc];
+                    Span<float> gSpan = [(float)gainDb];
+                    totalDb += EqualizerCurveCalculator.EvaluateCompositeResponseDb(targetFreq, fSpan, gSpan, q);
+                }
             }
 
             result[i] = ClampAndRoundGain(totalDb);
         }
 
         return result;
+    }
+
+    private static double EvaluateShelfResponseDb(
+        double frequencyHz,
+        double centerFreqHz,
+        double gainDb,
+        double q,
+        bool isHighShelf,
+        double sampleRate = EqualizerCurveCalculator.DEFAULT_SAMPLE_RATE)
+    {
+        if (!double.IsFinite(gainDb) || Math.Abs(gainDb) < 1e-4)
+        {
+            return 0.0;
+        }
+
+        double nyquist = sampleRate * 0.5;
+        if (centerFreqHz <= 0.0 || centerFreqHz >= nyquist || q <= 0.0)
+        {
+            return 0.0;
+        }
+
+        double clampedFreq = Math.Clamp(frequencyHz, 1.0, nyquist * 0.999);
+        double omega = 2.0 * Math.PI * clampedFreq / sampleRate;
+        double sinHalf = Math.Sin(omega * 0.5);
+        double phi = sinHalf * sinHalf;
+
+        double w0 = 2.0 * Math.PI * centerFreqHz / sampleRate;
+        double cosW0 = Math.Cos(w0);
+        double alpha = Math.Sin(w0) / (2.0 * q);
+        double aAmp = Math.Pow(10.0, gainDb / 40.0);
+        double twoSqrtAAlpha = 2.0 * Math.Sqrt(aAmp) * alpha;
+
+        double b0, b1, b2, a0, a1, a2;
+        if (isHighShelf)
+        {
+            b0 = aAmp * ((aAmp + 1.0) + ((aAmp - 1.0) * cosW0) + twoSqrtAAlpha);
+            b1 = -2.0 * aAmp * ((aAmp - 1.0) + ((aAmp + 1.0) * cosW0));
+            b2 = aAmp * ((aAmp + 1.0) + ((aAmp - 1.0) * cosW0) - twoSqrtAAlpha);
+            a0 = (aAmp + 1.0) - ((aAmp - 1.0) * cosW0) + twoSqrtAAlpha;
+            a1 = 2.0 * ((aAmp - 1.0) - ((aAmp + 1.0) * cosW0));
+            a2 = (aAmp + 1.0) - ((aAmp - 1.0) * cosW0) - twoSqrtAAlpha;
+        }
+        else
+        {
+            b0 = aAmp * ((aAmp + 1.0) - ((aAmp - 1.0) * cosW0) + twoSqrtAAlpha);
+            b1 = 2.0 * aAmp * ((aAmp - 1.0) - ((aAmp + 1.0) * cosW0));
+            b2 = aAmp * ((aAmp + 1.0) - ((aAmp - 1.0) * cosW0) - twoSqrtAAlpha);
+            a0 = (aAmp + 1.0) + ((aAmp - 1.0) * cosW0) + twoSqrtAAlpha;
+            a1 = -2.0 * ((aAmp - 1.0) + ((aAmp + 1.0) * cosW0));
+            a2 = (aAmp + 1.0) + ((aAmp - 1.0) * cosW0) - twoSqrtAAlpha;
+        }
+
+        double numSum = b0 + b1 + b2;
+        double denSum = a0 + a1 + a2;
+        double numerator = (numSum * numSum)
+            - (4.0 * ((b0 * b1) + (4.0 * b0 * b2) + (b1 * b2)) * phi)
+            + (16.0 * b0 * b2 * phi * phi);
+        double denominator = (denSum * denSum)
+            - (4.0 * ((a0 * a1) + (4.0 * a0 * a2) + (a1 * a2)) * phi)
+            + (16.0 * a0 * a2 * phi * phi);
+
+        return (numerator > 1e-12 && denominator > 1e-12)
+            ? 10.0 * Math.Log10(numerator / denominator)
+            : 0.0;
     }
 
     private static float[] MapGraphicPointsTo10Bands(List<(double FrequencyHz, double GainDb)> rawPoints)
