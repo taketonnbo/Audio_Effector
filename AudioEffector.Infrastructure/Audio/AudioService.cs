@@ -1234,6 +1234,11 @@ public class AudioService : IAudioService
 
     private void CommitPreparedPipelineLocked(PreparedPlaybackPipeline prepared, IWavePlayer outputDevice)
     {
+        prepared.Equalizer.SetAllGains(_equalizerBandGains);
+        prepared.Equalizer.IsEnabled = _equalizerEnabled;
+        prepared.Equalizer.SetPreampGain(_equalizerPreampDb);
+        prepared.Equalizer.IsLimiterEnabled = _equalizerLimiterEnabled;
+
         _audioFile = prepared.AudioFile;
         _readAheadBuffer = prepared.ReadAheadBuffer;
         _resampler = prepared.Resampler;
