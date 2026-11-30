@@ -22,6 +22,40 @@ public partial class LibraryView : UserControl
     public LibraryView()
     {
         InitializeComponent();
+        Loaded += LibraryView_Loaded;
+        DataContextChanged += LibraryView_DataContextChanged;
+    }
+
+    private void LibraryView_Loaded(object sender, RoutedEventArgs e)
+    {
+        UpdateViewModelDpiScale();
+    }
+
+    private void LibraryView_DataContextChanged(object sender, DependencyPropertyChangedEventArgs e)
+    {
+        UpdateViewModelDpiScale();
+    }
+
+    /// <summary>
+    /// モニター移動などで DPI スケールが変化した際、アルバムアートのデコード解像度を追従更新します
+    /// </summary>
+    /// <param name="oldDpi">変更前の DPI スケール</param>
+    /// <param name="newDpi">変更後の DPI スケール</param>
+    protected override void OnDpiChanged(DpiScale oldDpi, DpiScale newDpi)
+    {
+        base.OnDpiChanged(oldDpi, newDpi);
+        UpdateViewModelDpiScale(newDpi.DpiScaleX);
+    }
+
+    private void UpdateViewModelDpiScale(double? explicitDpiScale = null)
+    {
+        if (DataContext is not LibraryViewModel vm)
+        {
+            return;
+        }
+
+        double dpiScale = explicitDpiScale ?? VisualTreeHelper.GetDpi(this).DpiScaleX;
+        vm.UpdateDpiScale(dpiScale);
     }
 
     private void AlbumGridListBox_PreviewMouseDown(object sender, MouseButtonEventArgs e)

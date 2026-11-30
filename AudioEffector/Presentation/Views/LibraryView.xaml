@@ -547,7 +547,9 @@
                                                     <RectangleGeometry Rect="0,0,40,40" RadiusX="2" RadiusY="2"/>
                                                 </Border.Clip>
                                                 <!-- Use AlbumArtLoader attached property -->
-                                                <Image services:AlbumArtLoader.SourcePath="{Binding RepresentativeTrackFilePath}" Stretch="UniformToFill"/>
+                                                <Image services:AlbumArtLoader.SourcePath="{Binding RepresentativeTrackFilePath}"
+                                                       RenderOptions.BitmapScalingMode="Fant"
+                                                       Stretch="UniformToFill"/>
                                             </Border>
                                             <!-- Play Overlay -->
                                             <Button Command="{Binding DataContext.PlayAlbumCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" 
@@ -984,7 +986,10 @@
                                                     SizeChanged="AlbumArtBorder_SizeChanged">
                                                 <Grid>
                                                     <!-- Use AlbumArtLoader attached property -->
-                                                    <Image services:AlbumArtLoader.SourcePath="{Binding RepresentativeTrackFilePath}" Stretch="UniformToFill"/>
+                                                    <Image services:AlbumArtLoader.SourcePath="{Binding RepresentativeTrackFilePath}"
+                                                           services:AlbumArtLoader.DecodePixelWidth="{Binding DataContext.AlbumArtDecodePixelWidth, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                           RenderOptions.BitmapScalingMode="Fant"
+                                                           Stretch="UniformToFill"/>
                                                     
                                                     <!-- Play Overlay (#506 非ホバー時Collapsed + GPU描画化) -->
                                                     <Button Command="{Binding DataContext.PlayAlbumCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" 
