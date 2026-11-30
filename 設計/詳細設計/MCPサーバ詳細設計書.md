@@ -1243,7 +1243,7 @@ Phase 1（#296）では、MCP 基盤・DI・リポジトリ疎通・エラーハ
 `EqualizerTools`（`AudioEffector.McpServer/Tools/EqualizerTools.cs`）に、10 バンドイコライザーおよびカスタムプリセットを制御する 6 ツールを実装します。
 
 - **永続化系（WPF 未起動でも利用可能）**: `list_equalizer_presets`, `save_equalizer_preset`, `delete_equalizer_preset` は `EqualizerApplicationService`（`GetPresetsAsync`, `SaveCustomPresetAsync`, `DeleteCustomPresetAsync`）を直接呼び出し、`JsonFileLockHelper` によるプロセス間ファイルロック・原子的書き込み付きで `presets.json` を参照・更新します。
-- **リアルタイム制御系（WPF 起動必須・Named Pipe IPC 経由）**: `get_equalizer_state`, `apply_equalizer_preset`, `set_equalizer_bands` は `IPlaybackControlGateway` / `IpcPlaybackControlGateway` 経由で WPF 本体側の `AppIpcServer` / `PlaybackIpcCommandHandler` へ送信し、`IUiDispatcher.Invoke` 経由で `EqualizerApplicationService` を操作してオーディオ出力およびイコライザー画面とリアルタイム同期します（現在の再生・ウィンドウ状態は中断・変更しません）。
+- **リアルタイム制御系（WPF 起動必須・Named Pipe IPC 経由）**: `get_equalizer_state`, `apply_equalizer_preset`, `set_equalizer_bands` は `IPlaybackControlGateway` / `IpcPlaybackControlGateway` 経由で WPF 本体側の `AppIpcServer` / `PlaybackIpcCommandHandler` へ送信し、`IUiDispatcher.Invoke` 経由で `EqualizerApplicationService` を操作してオーディオ出力およびイコライザー画面（`EqualizerPresetChangedEvent` / `EqualizerParametersChangedEvent` 経由で 10 バンド・カーブ・バイパス・プリアンプ・リミッター・カスタムプリセット一覧／選択状態）とリアルタイム同期します（現在の再生・ウィンドウ状態は中断・変更しません）。
 
 #### 5.17.1 Named Pipe IPC コマンド拡張
 
