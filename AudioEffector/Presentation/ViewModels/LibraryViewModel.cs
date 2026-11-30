@@ -14,6 +14,7 @@ using AudioEffector.Domain.Services;
 using AudioEffector.Domain.ValueObjects;
 using AudioEffector.Infrastructure.Library;
 using AudioEffector.Presentation.Collections;
+using PresentationAlbumArtLoader = AudioEffector.Presentation.AttachedProperties.AlbumArtLoader;
 
 namespace AudioEffector.Presentation.ViewModels;
 
@@ -79,6 +80,7 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
     private bool _isAscending = true;
     private string _selectedSortOption = "Artist";
     private AlbumArtGridSize _albumArtSize = AlbumArtGridSize.Medium;
+    private double _dpiScale = 1.0;
     private CancellationTokenSource? _loadCts;
 
     /// <summary>
@@ -270,6 +272,12 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
     };
 
     /// <summary>
+    /// アルバム一覧グリッドのアルバムアート表示サイズおよび DPI スケールに応じたデコード解像度バケット（150 / 300 / 440 px）
+    /// </summary>
+    public int AlbumArtDecodePixelWidth =>
+        PresentationAlbumArtLoader.ResolveDecodePixelWidth(AlbumArtDisplaySize, _dpiScale);
+
+    /// <summary>
     /// アルバムアートサイズ設定を適用し、関連するレイアウトプロパティの変更通知を発火します
     /// </summary>
     /// <param name="size">適用する表示サイズ</param>
@@ -284,6 +292,7 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
         _albumArtSize = normalized;
         OnPropertyChanged(nameof(AlbumArtSize));
         OnPropertyChanged(nameof(AlbumArtDisplaySize));
+        OnPropertyChanged(nameof(AlbumArtDecodePixelWidth));
         OnPropertyChanged(nameof(AlbumCardWidth));
         OnPropertyChanged(nameof(AlbumCardHeight));
         OnPropertyChanged(nameof(AlbumExpanderWidth));
@@ -291,6 +300,26 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
         OnPropertyChanged(nameof(AlbumGridItemHeight));
         OnPropertyChanged(nameof(AlbumArtRowHeight));
         OnPropertyChanged(nameof(AlbumPlayIconSize));
+    }
+
+    /// <summary>
+    /// ビューの DPI スケール倍率を更新し、デコード解像度バケットが変化した場合のみ変更通知を発火します
+    /// </summary>
+    /// <param name="dpiScale">DPI スケール倍率（1.0 = 100%）</param>
+    public void UpdateDpiScale(double dpiScale)
+    {
+        double normalized = double.IsFinite(dpiScale) && dpiScale > 0 ? dpiScale : 1.0;
+        if (Math.Abs(_dpiScale - normalized) < 0.001)
+        {
+            return;
+        }
+
+        int previousDecodeWidth = AlbumArtDecodePixelWidth;
+        _dpiScale = normalized;
+        if (AlbumArtDecodePixelWidth != previousDecodeWidth)
+        {
+            OnPropertyChanged(nameof(AlbumArtDecodePixelWidth));
+        }
     }
 
     /// <summary>
