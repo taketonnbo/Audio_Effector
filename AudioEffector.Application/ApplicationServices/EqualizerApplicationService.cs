@@ -226,13 +226,20 @@ public class EqualizerApplicationService
     /// <returns>非同期タスク</returns>
     public async Task SetEnabledAsync(bool enabled, CancellationToken cancellationToken = default)
     {
+        float preampDb;
+        bool isLimiterEnabled;
         lock (_lock)
         {
             _isEnabled = enabled;
+            preampDb = _preampDb;
+            isLimiterEnabled = _isLimiterEnabled;
         }
 
         await _audioEngine.SetEqualizerEnabledAsync(enabled, cancellationToken).ConfigureAwait(false);
         _legacyAudioService?.SetEqualizerEnabled(enabled);
+        await _eventBus.PublishAsync(
+            new EqualizerParametersChangedEvent(enabled, preampDb, isLimiterEnabled),
+            cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -244,13 +251,20 @@ public class EqualizerApplicationService
     public async Task<float> SetPreampAsync(float preampDb, CancellationToken cancellationToken = default)
     {
         float normalized = AppSettings.NormalizeEqualizerPreampDb(preampDb);
+        bool isEnabled;
+        bool isLimiterEnabled;
         lock (_lock)
         {
             _preampDb = normalized;
+            isEnabled = _isEnabled;
+            isLimiterEnabled = _isLimiterEnabled;
         }
 
         await _audioEngine.SetEqualizerPreampAsync(normalized, cancellationToken).ConfigureAwait(false);
         _legacyAudioService?.SetEqualizerPreamp(normalized);
+        await _eventBus.PublishAsync(
+            new EqualizerParametersChangedEvent(isEnabled, normalized, isLimiterEnabled),
+            cancellationToken).ConfigureAwait(false);
         return normalized;
     }
 
@@ -262,13 +276,20 @@ public class EqualizerApplicationService
     /// <returns>非同期タスク</returns>
     public async Task SetLimiterEnabledAsync(bool enabled, CancellationToken cancellationToken = default)
     {
+        bool isEnabled;
+        float preampDb;
         lock (_lock)
         {
             _isLimiterEnabled = enabled;
+            isEnabled = _isEnabled;
+            preampDb = _preampDb;
         }
 
         await _audioEngine.SetEqualizerLimiterEnabledAsync(enabled, cancellationToken).ConfigureAwait(false);
         _legacyAudioService?.SetEqualizerLimiterEnabled(enabled);
+        await _eventBus.PublishAsync(
+            new EqualizerParametersChangedEvent(isEnabled, preampDb, enabled),
+            cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>

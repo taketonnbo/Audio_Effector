@@ -116,6 +116,12 @@ public sealed class StdioMcpIntegrationTests : IDisposable
                 Assert.Contains("play_track", toolNames);
                 Assert.Contains("play_album", toolNames);
                 Assert.Contains("play_playlist", toolNames);
+                Assert.Contains("list_equalizer_presets", toolNames);
+                Assert.Contains("get_equalizer_state", toolNames);
+                Assert.Contains("apply_equalizer_preset", toolNames);
+                Assert.Contains("set_equalizer_bands", toolNames);
+                Assert.Contains("save_equalizer_preset", toolNames);
+                Assert.Contains("delete_equalizer_preset", toolNames);
             }
 
             // Act & Assert 3: tools/call (ping)
@@ -568,6 +574,61 @@ public sealed class StdioMcpIntegrationTests : IDisposable
                 using JsonDocument payloadDoc = JsonDocument.Parse(payloadText);
                 Assert.False(payloadDoc.RootElement.GetProperty("ok").GetBoolean());
                 Assert.Equal("INVALID_PARAMETER", payloadDoc.RootElement.GetProperty("error").GetProperty("code").GetString());
+            }
+
+            // Act & Assert 4h: tools/call (save_equalizer_preset → list_equalizer_presets → delete_equalizer_preset が WPF 未起動でも動作し stdout 非汚染であること)
+            await SendJsonLineAsync(
+                sut.StandardInput,
+                """{"jsonrpc":"2.0","id":49,"method":"tools/call","params":{"name":"save_equalizer_preset","arguments":{"name":"stdioカスタムEQ","bandGains":[3.0,2.0,1.0,0.0,0.0,-1.0,-2.0,-2.0,-3.0,-3.0]}}}""",
+                timeoutCts.Token);
+
+            string saveEqLine = await ReadStdoutLineAsync(sut.StandardOutput, allStdoutLines, timeoutCts.Token);
+            using (JsonDocument saveEqDoc = JsonDocument.Parse(saveEqLine))
+            {
+                JsonElement result = saveEqDoc.RootElement.GetProperty("result");
+                Assert.False(result.TryGetProperty("isError", out JsonElement isErr) && isErr.GetBoolean());
+                string payloadText = result.GetProperty("content")[0].GetProperty("text").GetString()!;
+
+                using JsonDocument payloadDoc = JsonDocument.Parse(payloadText);
+                Assert.True(payloadDoc.RootElement.GetProperty("ok").GetBoolean());
+                Assert.False(payloadDoc.RootElement.GetProperty("data").GetProperty("overwritten").GetBoolean());
+                Assert.Equal("stdioカスタムEQ", payloadDoc.RootElement.GetProperty("data").GetProperty("preset").GetProperty("name").GetString());
+            }
+
+            await SendJsonLineAsync(
+                sut.StandardInput,
+                """{"jsonrpc":"2.0","id":50,"method":"tools/call","params":{"name":"list_equalizer_presets","arguments":{}}}""",
+                timeoutCts.Token);
+
+            string listEqLine = await ReadStdoutLineAsync(sut.StandardOutput, allStdoutLines, timeoutCts.Token);
+            using (JsonDocument listEqDoc = JsonDocument.Parse(listEqLine))
+            {
+                JsonElement result = listEqDoc.RootElement.GetProperty("result");
+                Assert.False(result.TryGetProperty("isError", out JsonElement isErr) && isErr.GetBoolean());
+                string payloadText = result.GetProperty("content")[0].GetProperty("text").GetString()!;
+
+                using JsonDocument payloadDoc = JsonDocument.Parse(payloadText);
+                Assert.True(payloadDoc.RootElement.GetProperty("ok").GetBoolean());
+                JsonElement data = payloadDoc.RootElement.GetProperty("data");
+                Assert.Equal(10, data.GetProperty("totalCount").GetInt32());
+                Assert.Equal(1, data.GetProperty("customCount").GetInt32());
+            }
+
+            await SendJsonLineAsync(
+                sut.StandardInput,
+                """{"jsonrpc":"2.0","id":51,"method":"tools/call","params":{"name":"delete_equalizer_preset","arguments":{"name":"stdioカスタムEQ"}}}""",
+                timeoutCts.Token);
+
+            string deleteEqLine = await ReadStdoutLineAsync(sut.StandardOutput, allStdoutLines, timeoutCts.Token);
+            using (JsonDocument deleteEqDoc = JsonDocument.Parse(deleteEqLine))
+            {
+                JsonElement result = deleteEqDoc.RootElement.GetProperty("result");
+                Assert.False(result.TryGetProperty("isError", out JsonElement isErr) && isErr.GetBoolean());
+                string payloadText = result.GetProperty("content")[0].GetProperty("text").GetString()!;
+
+                using JsonDocument payloadDoc = JsonDocument.Parse(payloadText);
+                Assert.True(payloadDoc.RootElement.GetProperty("ok").GetBoolean());
+                Assert.True(payloadDoc.RootElement.GetProperty("data").GetProperty("deleted").GetBoolean());
             }
 
             // Act & Assert 5: 存在しないツール呼び出し（エラー発生時も stdout が有効な JSON-RPC のみであること）

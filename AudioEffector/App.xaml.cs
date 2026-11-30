@@ -136,7 +136,8 @@ public partial class App : System.Windows.Application
             ServiceProvider.GetRequiredService<LibraryApplicationService>(),
             ServiceProvider.GetRequiredService<IAudioService>(),
             ServiceProvider.GetRequiredService<IUiDispatcher>(),
-            ServiceProvider.GetRequiredService<PlaylistApplicationService>());
+            ServiceProvider.GetRequiredService<PlaylistApplicationService>(),
+            ServiceProvider.GetRequiredService<EqualizerApplicationService>());
         _ipcServer = new AppIpcServer(ipcCommandHandler);
         _ipcServer.Start();
     }

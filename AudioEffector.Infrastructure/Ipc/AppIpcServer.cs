@@ -74,6 +74,21 @@ public sealed class AppIpcServer : IDisposable
     /// </summary>
     public const string COMMAND_PREVIOUS_TRACK = "previous_track";
 
+    /// <summary>
+    /// イコライザー現在状態取得（get_equalizer_state）コマンド名。
+    /// </summary>
+    public const string COMMAND_GET_EQUALIZER_STATE = "get_equalizer_state";
+
+    /// <summary>
+    /// イコライザープリセット適用（apply_equalizer_preset）コマンド名。
+    /// </summary>
+    public const string COMMAND_APPLY_EQUALIZER_PRESET = "apply_equalizer_preset";
+
+    /// <summary>
+    /// イコライザーバンド・パラメータ設定（set_equalizer_bands）コマンド名。
+    /// </summary>
+    public const string COMMAND_SET_EQUALIZER_BANDS = "set_equalizer_bands";
+
     private static readonly Logger Logger = LogManager.GetCurrentClassLogger();
     private static readonly UTF8Encoding Utf8NoBom = new(encoderShouldEmitUTF8Identifier: false);
     private static readonly TimeSpan ClientRequestTimeout = TimeSpan.FromSeconds(5);

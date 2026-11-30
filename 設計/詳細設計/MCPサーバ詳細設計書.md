@@ -183,8 +183,9 @@ classDiagram
 | `IAppLauncher` / `WpfAppLauncher` | `Gateways/IAppLauncher.cs`, `Gateways/WpfAppLauncher.cs` | WPF 本体の実行ファイルパス解決・多重起動防止確認・起動中プロセス追跡・IPC 待受準備完了待機を担う起動ゲートウェイ。 |
 | `IAppLaunchCoordinator` / `SessionFileAppLaunchCoordinator` | `Gateways/IAppLaunchCoordinator.cs`, `Gateways/SessionFileAppLaunchCoordinator.cs` | Windows セッション単位の OS ファイルロックと共有状態ファイルにより、複数の独立 MCP プロセス間の WPF 起動を調停するコーディネータ。 |
 | `IIpcReadinessProbe` / `NamedPipeIpcReadinessProbe` | `Gateways/IIpcReadinessProbe.cs`, `Gateways/NamedPipeIpcReadinessProbe.cs` | Named Pipe IPC（`AudioEffector.Ipc.v1.<CurrentUserSidHash>.s<SessionId>`）へ `ping` を送信し、WPF 本体の待受準備完了を確認するプローブ。 |
-| `PlaybackTools` / `PlaybackDtos` | `Tools/PlaybackTools.cs`, `Dtos/PlaybackDtos.cs` | Phase 2 の再生状態・キュー参照・再生制御ツール（`get_playback_state`, `get_playback_queue`, `pause_playback`, `resume_playback`, `stop_playback`, `next_track`, `previous_track`, `play_track`, `play_album`, `play_playlist`）および応答 DTO（`PlaybackStateResponse`, `PlaybackQueueResponse`, `PlaybackActionResponse`, `PlayTrackResponse`, `PlayCollectionResponse`, `PlayedTrackDto`）。 |
-| `IPlaybackControlGateway` / `IpcPlaybackControlGateway` | `Gateways/IPlaybackControlGateway.cs`, `Gateways/IpcPlaybackControlGateway.cs` | Named Pipe IPC 経由で起動中 WPF 本体へ再生制御コマンドを送信する抽象化ゲートウェイおよび実装。 |
+| `PlaybackTools` / `PlaybackDtos` | `Tools/PlaybackTools.cs`, `Dtos/PlaybackDtos.cs` | Phase 2 の再生状態・キュー参照・再生制御ツール（`get_playback_state`, `get_playback_queue`, `enqueue_tracks`, `pause_playback`, `resume_playback`, `stop_playback`, `next_track`, `previous_track`, `play_track`, `play_album`, `play_playlist`）および応答 DTO（`PlaybackStateResponse`, `PlaybackQueueResponse`, `EnqueueTracksResponse`, `PlaybackActionResponse`, `PlayTrackResponse`, `PlayCollectionResponse`, `PlayedTrackDto`）。 |
+| `EqualizerTools` / `EqualizerDtos` | `Tools/EqualizerTools.cs`, `Dtos/EqualizerDtos.cs` | Phase 2 のイコライザー・プリセット制御ツール（`list_equalizer_presets`, `get_equalizer_state`, `apply_equalizer_preset`, `set_equalizer_bands`, `save_equalizer_preset`, `delete_equalizer_preset`）および応答 DTO（`EqualizerBandDto`, `EqualizerPresetSummaryDto`, `ListEqualizerPresetsResponse`, `EqualizerStateResponse`, `SaveEqualizerPresetResponse`, `DeleteEqualizerPresetResponse`）。 |
+| `IPlaybackControlGateway` / `IpcPlaybackControlGateway` | `Gateways/IPlaybackControlGateway.cs`, `Gateways/IpcPlaybackControlGateway.cs` | Named Pipe IPC 経由で起動中 WPF 本体へ再生制御・イコライザー制御コマンドを送信する抽象化ゲートウェイおよび実装。 |
 
 ### 3.3 CLI オプション・設定モデル（将来互換インターフェース）
 
@@ -1237,7 +1238,73 @@ Phase 1（#296）では、MCP 基盤・DI・リポジトリ疎通・エラーハ
   - `OperationCanceledException` → `OPERATION_CANCELLED`
   - その他の未捕捉例外 → `INTERNAL_ERROR`（内部詳細非露出、詳細は `ILogger` へ記録）
 
-### 5.17 将来拡張候補カテゴリ一覧（Phase 2 以降の指針）
+### 5.17 イコライザー・プリセット制御ツール仕様（Phase 2 #637 実装）
+
+`EqualizerTools`（`AudioEffector.McpServer/Tools/EqualizerTools.cs`）に、10 バンドイコライザーおよびカスタムプリセットを制御する 6 ツールを実装します。
+
+- **永続化系（WPF 未起動でも利用可能）**: `list_equalizer_presets`, `save_equalizer_preset`, `delete_equalizer_preset` は `EqualizerApplicationService`（`GetPresetsAsync`, `SaveCustomPresetAsync`, `DeleteCustomPresetAsync`）を直接呼び出し、`JsonFileLockHelper` によるプロセス間ファイルロック・原子的書き込み付きで `presets.json` を参照・更新します。
+- **リアルタイム制御系（WPF 起動必須・Named Pipe IPC 経由）**: `get_equalizer_state`, `apply_equalizer_preset`, `set_equalizer_bands` は `IPlaybackControlGateway` / `IpcPlaybackControlGateway` 経由で WPF 本体側の `AppIpcServer` / `PlaybackIpcCommandHandler` へ送信し、`IUiDispatcher.Invoke` 経由で `EqualizerApplicationService` を操作してオーディオ出力およびイコライザー画面（`EqualizerPresetChangedEvent` / `EqualizerParametersChangedEvent` 経由で 10 バンド・カーブ・バイパス・プリアンプ・リミッター・カスタムプリセット一覧／選択状態）とリアルタイム同期します（現在の再生・ウィンドウ状態は中断・変更しません）。
+
+#### 5.17.1 Named Pipe IPC コマンド拡張
+
+| IPC コマンド定数（`AppIpcServer`） | `AppIpcRequest` 任意フィールド | `AppIpcResponse` 返却フィールド |
+| :--- | :--- | :--- |
+| `COMMAND_GET_EQUALIZER_STATE` (`"get_equalizer_state"`) | `deadlineUtc` | `equalizerPresetName`, `isEqualizerCustom`, `isEqualizerEnabled`, `equalizerPreampDb`, `isEqualizerLimiterEnabled`, `equalizerBands` (`AppIpcEqualizerBandInfo[]`) |
+| `COMMAND_APPLY_EQUALIZER_PRESET` (`"apply_equalizer_preset"`) | `presetName`, `deadlineUtc` | 同上（適用後の最新状態スナップショット） |
+| `COMMAND_SET_EQUALIZER_BANDS` (`"set_equalizer_bands"`) | `bandGains`, `bandIndex`, `bandGainDb`, `isEqualizerEnabled`, `preampDb`, `isLimiterEnabled`, `deadlineUtc` | 同上（適用後の最新状態スナップショット） |
+
+#### 5.17.2 各ツールの入力パラメータ
+
+1. **`list_equalizer_presets`**: パラメータなし（組み込み 9 種＋カスタムプリセット一覧を返却）。
+2. **`get_equalizer_state`**: パラメータなし（起動中 WPF 本体の現在イコライザー状態を取得）。
+3. **`apply_equalizer_preset`**:
+   - `presetName`（`string`、必須）: 適用対象プリセット名（前後空白トリム、大文字・小文字区別なし完全一致）。未存在時は `NOT_FOUND`。
+4. **`set_equalizer_bands`**:
+   - `bandGains`（`float[]?`、任意）: 全 10 バンドのゲイン値配列（`-12.0`〜`+12.0` dB、31.25Hz〜16kHz 順）。`bandIndex`/`bandGainDb` と同時指定不可。
+   - `bandIndex`（`int?`、任意）: 単一バンド調整時のインデックス（`0`〜`9`）。`bandGainDb` と必ずセット指定。
+   - `bandGainDb`（`float?`、任意）: 単一バンド調整時のゲイン値（`-12.0`〜`+12.0` dB）。`bandIndex` と必ずセット指定。
+   - `enabled`（`bool?`、任意）: イコライザー有効（`true`）／バイパス（`false`）。
+   - `preampDb`（`float?`、任意）: プリアンプゲイン（`-12.0`〜`+12.0` dB）。バンド適用後に設定することで AutoGain による上書きを防止。
+   - `limiterEnabled`（`bool?`、任意）: ソフトリミッター有効／無効。
+   - ※ 上記いずれか 1 つ以上必須。
+5. **`save_equalizer_preset`**:
+   - `name`（`string`、必須）: カスタムプリセット名（前後空白トリム、1〜100 文字）。組み込みプリセットと同名（大文字・小文字区別なし）は保護のため `INVALID_PARAMETER` で拒否。既存カスタムプリセットと同名の場合は上書き更新（`overwritten: true`）。
+   - `bandGains`（`float[]`、必須）: 要素数 10、各値 `-12.0`〜`+12.0` dB の有限浮動小数点配列。
+6. **`delete_equalizer_preset`**:
+   - `name`（`string`、必須）: 削除対象のカスタムプリセット名（前後空白トリム、大文字・小文字区別なし完全一致）。組み込みプリセット指定時は `INVALID_PARAMETER`、未存在時は `NOT_FOUND`。
+
+#### 5.17.3 出力（`data`）JSON スキーマ例
+
+- **`EqualizerStateResponse`**（`get_equalizer_state` / `apply_equalizer_preset` / `set_equalizer_bands`）:
+```json
+{
+  "presetName": "Jazz",
+  "isCustom": false,
+  "isEnabled": true,
+  "preampDb": -2.0,
+  "isLimiterEnabled": true,
+  "bands": [
+    { "index": 0, "frequencyHz": 31.25, "gainDb": 3.0 },
+    { "index": 1, "frequencyHz": 62.5, "gainDb": 2.0 }
+  ]
+}
+```
+
+- **`ListEqualizerPresetsResponse`**（`list_equalizer_presets`）: `totalCount`, `builtInCount`, `customCount`, `presets`（`name`, `isCustom`, `bands`）。
+- **`SaveEqualizerPresetResponse`**（`save_equalizer_preset`）: `overwritten`, `preset`（`name`, `isCustom`, `bands`）。
+- **`DeleteEqualizerPresetResponse`**（`delete_equalizer_preset`）: `deleted`, `deletedPresetName`。
+
+#### 5.17.4 エラーケース
+
+- 空プリセット名・100 文字超過・要素数 10 以外の `bandGains`・範囲外または非有限値のゲイン／プリアンプ・`bandIndex` 範囲外・`bandIndex`/`bandGainDb` 片側指定・`bandGains` と `bandIndex` 同時指定・全パラメータ未指定・組み込みプリセットの上書き／削除試行 → `INVALID_PARAMETER`
+- 存在しないプリセット名の適用または削除 → `NOT_FOUND`
+- リアルタイム制御系実行時の WPF 本体未起動 → `WPF_APP_NOT_RUNNING`（`launch_app` 案内付き）
+- IPC 応答タイムアウト・切断・必須フィールド欠損 → `IPC_CONNECTION_FAILED`
+- `FileLockTimeoutException` → `CONFLICT_LOCK_TIMEOUT`
+- 期限超過（`deadlineUtc`）またはキャンセル要求 → `OPERATION_CANCELLED`
+- その他の未捕捉例外 → `INTERNAL_ERROR`（内部診断非露出、詳細は `ILogger` へ記録）
+
+### 5.18 将来拡張候補カテゴリ一覧（Phase 2 以降の指針）
 
 個別ツールの詳細スキーマ・バリデーション・実装仕様は Phase 2 親 Issue（#301）配下の各子 Issue にて順次策定し、実装に合わせて本設計書および機能仕様書へ追記します。
 
@@ -1246,7 +1313,7 @@ Phase 1（#296）では、MCP 基盤・DI・リポジトリ疎通・エラーハ
 | **アプリ起動・ライフサイクル** | `launch_app` | `IAppLauncher` → WPF `AudioEffector.exe` | #316（アプリの起動） |
 | **楽曲ライブラリ参照・検索** | `search_tracks`, `search_albums`, `get_track`, `list_artists`, `list_favorites`, `list_recent_tracks` | `LibraryApplicationService` | #305（曲の検索）, #331（アルバム・プレイリスト検索）ほか |
 | **プレイリスト管理** | `search_playlists`, `create_playlist`, `add_tracks_to_playlist`, `remove_tracks_from_playlist`, `reorder_playlist_track`, `rename_playlist`, `delete_playlist` | `PlaylistApplicationService` | #331（アルバム・プレイリスト検索）, #335（プレイリスト自動作成）, #336（プレイリスト自動編集）, #337（プレイリスト削除） |
-| **イコライザー・プリセット** | `list_equalizer_presets`, `get_equalizer_settings`, `apply_equalizer_preset` | `EqualizerApplicationService` | 順次起票 |
+| **イコライザー・プリセット** | `list_equalizer_presets`, `get_equalizer_state`, `apply_equalizer_preset`, `set_equalizer_bands`, `save_equalizer_preset`, `delete_equalizer_preset` | `EqualizerApplicationService` / `IPlaybackControlGateway` | #637（イコライザー・プリセット制御） |
 | **アプリ設定** | `get_settings`, `update_settings` | `SettingsApplicationService` / `ISettingsService` | 順次起票 |
 | **再生制御・再生キュー連携** | `get_playback_state`, `get_playback_queue`, `enqueue_tracks`, `pause_playback`, `resume_playback`, `stop_playback`, `next_track`, `previous_track`, `play_track`, `play_album`, `play_playlist` | `IPlaybackControlGateway` → WPF `IAudioService` / `AudioApplicationService` | #306（曲の再生）, #328（再生状態の取得）, #329（基本再生制御）, #330（アルバム・プレイリスト再生）, #333（再生キューの参照）, #334（再生キューの追加）ほか |
 
@@ -1277,4 +1344,4 @@ Phase 1（#296）では、MCP 基盤・DI・リポジトリ疎通・エラーハ
   - [インフラストラクチャ層詳細設計書](アーキテクチャ/インフラストラクチャ層詳細設計書.md)
   - [プレゼンテーション層詳細設計書](アーキテクチャ/プレゼンテーション層詳細設計書.md)
   - [テスト方針書](テスト仕様/テスト方針書.md)
-- **関連 Issue**: [#294](https://github.com/taketonnbo/Audio_Effector/issues/294), [#295](https://github.com/taketonnbo/Audio_Effector/issues/295), [#296](https://github.com/taketonnbo/Audio_Effector/issues/296), [#298](https://github.com/taketonnbo/Audio_Effector/issues/298), [#301](https://github.com/taketonnbo/Audio_Effector/issues/301), [#303](https://github.com/taketonnbo/Audio_Effector/issues/303), [#305](https://github.com/taketonnbo/Audio_Effector/issues/305), [#306](https://github.com/taketonnbo/Audio_Effector/issues/306), [#308](https://github.com/taketonnbo/Audio_Effector/issues/308), [#309](https://github.com/taketonnbo/Audio_Effector/issues/309), [#310](https://github.com/taketonnbo/Audio_Effector/issues/310), [#311](https://github.com/taketonnbo/Audio_Effector/issues/311), [#316](https://github.com/taketonnbo/Audio_Effector/issues/316), [#328](https://github.com/taketonnbo/Audio_Effector/issues/328), [#329](https://github.com/taketonnbo/Audio_Effector/issues/329), [#330](https://github.com/taketonnbo/Audio_Effector/issues/330), [#331](https://github.com/taketonnbo/Audio_Effector/issues/331), [#333](https://github.com/taketonnbo/Audio_Effector/issues/333), [#334](https://github.com/taketonnbo/Audio_Effector/issues/334), [#335](https://github.com/taketonnbo/Audio_Effector/issues/335), [#336](https://github.com/taketonnbo/Audio_Effector/issues/336), [#337](https://github.com/taketonnbo/Audio_Effector/issues/337)
+- **関連 Issue**: [#294](https://github.com/taketonnbo/Audio_Effector/issues/294), [#295](https://github.com/taketonnbo/Audio_Effector/issues/295), [#296](https://github.com/taketonnbo/Audio_Effector/issues/296), [#298](https://github.com/taketonnbo/Audio_Effector/issues/298), [#301](https://github.com/taketonnbo/Audio_Effector/issues/301), [#303](https://github.com/taketonnbo/Audio_Effector/issues/303), [#305](https://github.com/taketonnbo/Audio_Effector/issues/305), [#306](https://github.com/taketonnbo/Audio_Effector/issues/306), [#308](https://github.com/taketonnbo/Audio_Effector/issues/308), [#309](https://github.com/taketonnbo/Audio_Effector/issues/309), [#310](https://github.com/taketonnbo/Audio_Effector/issues/310), [#311](https://github.com/taketonnbo/Audio_Effector/issues/311), [#316](https://github.com/taketonnbo/Audio_Effector/issues/316), [#328](https://github.com/taketonnbo/Audio_Effector/issues/328), [#329](https://github.com/taketonnbo/Audio_Effector/issues/329), [#330](https://github.com/taketonnbo/Audio_Effector/issues/330), [#331](https://github.com/taketonnbo/Audio_Effector/issues/331), [#333](https://github.com/taketonnbo/Audio_Effector/issues/333), [#334](https://github.com/taketonnbo/Audio_Effector/issues/334), [#335](https://github.com/taketonnbo/Audio_Effector/issues/335), [#336](https://github.com/taketonnbo/Audio_Effector/issues/336), [#337](https://github.com/taketonnbo/Audio_Effector/issues/337), [#637](https://github.com/taketonnbo/Audio_Effector/issues/637)

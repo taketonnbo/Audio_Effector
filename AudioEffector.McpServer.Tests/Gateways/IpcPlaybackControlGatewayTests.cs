@@ -1645,4 +1645,132 @@ public sealed class IpcPlaybackControlGatewayTests : IDisposable
         Assert.False(result.IsSuccess);
         Assert.Equal(McpErrorCodes.IPC_CONNECTION_FAILED, result.ErrorCode);
     }
+
+    /// <summary>
+    /// 起動中の AppIpcServer と PlaybackIpcCommandHandler（EqualizerApplicationService 注入済み）を経由して、get_equalizer_state・apply_equalizer_preset・set_equalizer_bands が正常往復することを検証します。
+    /// </summary>
+    [Fact]
+    public async Task EqualizerCommands_IPCサーバ起動中_状態取得とプリセット適用とバンド設定が往復成功する()
+    {
+        // Arrange
+        string pipeName = $"AudioEffector.Ipc.Equalizer.{Guid.NewGuid():N}";
+        var trackRepo = new Mock<ITrackRepository>();
+        var libraryService = new LibraryApplicationService(
+            trackRepo.Object,
+            new Mock<IFavoriteRepository>().Object,
+            new Mock<IMetadataExtractor>().Object,
+            new Mock<IEventBus>().Object);
+        var audioService = new Mock<IAudioService>();
+        var eqService = new EqualizerApplicationService(
+            new Mock<IAudioEngine>().Object,
+            new Mock<ISettingsRepository>().Object,
+            new Mock<IEventBus>().Object);
+
+        var commandHandler = new PlaybackIpcCommandHandler(
+            trackRepo.Object,
+            libraryService,
+            audioService.Object,
+            ImmediateUiDispatcher.Instance,
+            equalizerService: eqService);
+
+        using var server = new AppIpcServer(pipeName, commandHandler);
+        server.Start();
+
+        var sut = new IpcPlaybackControlGateway(
+            pipeName,
+            commandTimeout: TimeSpan.FromSeconds(2),
+            connectTimeout: TimeSpan.FromMilliseconds(500),
+            NullLogger<IpcPlaybackControlGateway>.Instance);
+
+        // Act
+        PlaybackControlResult<EqualizerStateResponse> initial = await sut.GetEqualizerStateAsync();
+        PlaybackControlResult<EqualizerStateResponse> applied = await sut.ApplyEqualizerPresetAsync("Jazz");
+        PlaybackControlResult<EqualizerStateResponse> updated = await sut.SetEqualizerBandsAsync(
+            bandGains: [2.0f, 1.5f, 1.0f, 0.0f, 0.0f, -1.0f, -1.5f, -2.0f, -2.5f, -3.0f],
+            bandIndex: null,
+            bandGainDb: null,
+            isEnabled: true,
+            preampDb: -2.0f,
+            isLimiterEnabled: false);
+
+        // Assert
+        Assert.True(initial.IsSuccess);
+        Assert.Equal("Flat", initial.Value!.PresetName);
+        Assert.Equal(10, initial.Value.Bands.Count);
+
+        Assert.True(applied.IsSuccess);
+        Assert.Equal("Jazz", applied.Value!.PresetName);
+        Assert.Equal(3.0f, applied.Value.Bands[0].GainDb);
+
+        Assert.True(updated.IsSuccess);
+        Assert.Equal("Custom", updated.Value!.PresetName);
+        Assert.True(updated.Value.IsCustom);
+        Assert.Equal(-2.0f, updated.Value.PreampDb);
+        Assert.False(updated.Value.IsLimiterEnabled);
+        Assert.Equal(2.0f, updated.Value.Bands[0].GainDb);
+        Assert.Equal(-3.0f, updated.Value.Bands[9].GainDb);
+    }
+
+    /// <summary>
+    /// WPF 本体の IPC サーバが未起動の状態でイコライザー制御コマンドを呼び出した場合、WPF_APP_NOT_RUNNING を返すことを検証します。
+    /// </summary>
+    [Fact]
+    public async Task EqualizerCommands_IPCサーバ未起動時_WPF_APP_NOT_RUNNINGを返す()
+    {
+        // Arrange
+        var sut = new IpcPlaybackControlGateway(
+            $"AudioEffector.Ipc.MissingEq.{Guid.NewGuid():N}",
+            commandTimeout: TimeSpan.FromMilliseconds(300),
+            connectTimeout: TimeSpan.FromMilliseconds(100),
+            NullLogger<IpcPlaybackControlGateway>.Instance);
+
+        // Act
+        PlaybackControlResult<EqualizerStateResponse> getRes = await sut.GetEqualizerStateAsync();
+        PlaybackControlResult<EqualizerStateResponse> applyRes = await sut.ApplyEqualizerPresetAsync("Jazz");
+        PlaybackControlResult<EqualizerStateResponse> setRes = await sut.SetEqualizerBandsAsync(
+            bandGains: null,
+            bandIndex: null,
+            bandGainDb: null,
+            isEnabled: false,
+            preampDb: null,
+            isLimiterEnabled: null);
+
+        // Assert
+        foreach (PlaybackControlResult<EqualizerStateResponse> res in new[] { getRes, applyRes, setRes })
+        {
+            Assert.False(res.IsSuccess);
+            Assert.Equal(McpErrorCodes.WPF_APP_NOT_RUNNING, res.ErrorCode);
+            Assert.Contains("launch_app", res.ErrorMessage ?? string.Empty, StringComparison.Ordinal);
+        }
+    }
+
+    /// <summary>
+    /// get_equalizer_state の IPC 成功応答で必須フィールドが欠損している場合に IPC_CONNECTION_FAILED を返すことを検証します。
+    /// </summary>
+    [Fact]
+    public async Task GetEqualizerStateAsync_IPC成功応答の必須フィールド欠損時_IPC_CONNECTION_FAILEDを返す()
+    {
+        // Arrange
+        string pipeName = $"AudioEffector.Ipc.MalformedEq.{Guid.NewGuid():N}";
+        var handler = new Mock<IAppIpcCommandHandler>();
+        handler
+            .Setup(h => h.HandleAsync(It.IsAny<AppIpcRequest>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new AppIpcResponse(Ok: true, EqualizerPresetName: "Flat", EqualizerBands: null));
+
+        using var server = new AppIpcServer(pipeName, handler.Object);
+        server.Start();
+
+        var sut = new IpcPlaybackControlGateway(
+            pipeName,
+            commandTimeout: TimeSpan.FromSeconds(2),
+            connectTimeout: TimeSpan.FromMilliseconds(500),
+            NullLogger<IpcPlaybackControlGateway>.Instance);
+
+        // Act
+        PlaybackControlResult<EqualizerStateResponse> result = await sut.GetEqualizerStateAsync();
+
+        // Assert
+        Assert.False(result.IsSuccess);
+        Assert.Equal(McpErrorCodes.IPC_CONNECTION_FAILED, result.ErrorCode);
+    }
 }
