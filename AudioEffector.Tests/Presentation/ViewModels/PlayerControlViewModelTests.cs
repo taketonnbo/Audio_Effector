@@ -1325,6 +1325,77 @@ public sealed class PlayerControlViewModelTests
         Assert.True(updated);
         Assert.Equal(1, stubAudio.PullCallCount);
         Assert.Contains(sut.SpectrumValues, bar => bar.Value > 0.0);
+        Assert.Equal("FFT 1024pt · Hamming · 44.1kHz", sut.FftSpecText);
+        Assert.StartsWith("PEAK ", sut.PeakFrequencyText);
+        Assert.NotEqual("PEAK --", sut.PeakFrequencyText);
+        Assert.True(sut.SpectrumFrameRevision > 0);
+        Assert.Equal(0, stubAudio.MidSidePullCallCount);
+    }
+
+    /// <summary>
+    /// SetSpectrumDisplayModeCommand で Bars / MidSide / Spectrogram へ切り替えられ、MidSide モード時のみ Mid/Side FFT が取得されることを検証します。
+    /// </summary>
+    [Fact]
+    public void SetSpectrumDisplayModeCommand_モード切替時_状態フラグとMidSide取得が正しく連動すること()
+    {
+        // Arrange
+        using var stubAudio = new StubPullSpectrumAudioService();
+        using var sut = new PlayerControlViewModel(
+            stubAudio,
+            _audioEngineMock.Object,
+            _eventBus,
+            _settingsServiceMock.Object)
+        {
+            IsPlaying = true,
+            IsSpectrumVisible = true
+        };
+
+        // Act & Assert: 初期状態は Bars
+        Assert.Equal(SpectrumDisplayMode.Bars, sut.SpectrumDisplayMode);
+        Assert.True(sut.IsBarsMode);
+        Assert.False(sut.IsMidSideMode);
+        Assert.False(sut.IsSpectrogramMode);
+
+        // MidSide へ切替
+        sut.SetSpectrumDisplayModeCommand.Execute("MidSide");
+        Assert.Equal(SpectrumDisplayMode.MidSide, sut.SpectrumDisplayMode);
+        Assert.True(sut.IsMidSideMode);
+        Assert.True(sut.PollSpectrumOnce());
+        Assert.Equal(1, stubAudio.MidSidePullCallCount);
+        Assert.Contains(sut.SpectrumMidBars, v => v > 0.0);
+
+        // Spectrogram へ切替
+        sut.SetSpectrumDisplayModeCommand.Execute("Spectrogram");
+        Assert.Equal(SpectrumDisplayMode.Spectrogram, sut.SpectrumDisplayMode);
+        Assert.True(sut.IsSpectrogramMode);
+        Assert.True(sut.PollSpectrumOnce());
+        Assert.Equal(1, stubAudio.MidSidePullCallCount);
+    }
+
+    /// <summary>
+    /// 表示オプション（ShowPeakHold / ShowDbGrid / ShowPeakFrequency / ShowFftSpec）およびトグルコマンドが正しく切り替わることを検証します。
+    /// </summary>
+    [Fact]
+    public void スペクトラム表示オプション_トグルコマンドとプロパティ設定でONOFFが切り替わること()
+    {
+        // Arrange
+        using var sut = new PlayerControlViewModel(
+            _audioServiceMock.Object,
+            _audioEngineMock.Object,
+            _eventBus,
+            _settingsServiceMock.Object);
+
+        // Act
+        sut.TogglePeakHoldCommand.Execute(null);
+        sut.ToggleDbGridCommand.Execute(null);
+        sut.ShowPeakFrequency = false;
+        sut.ShowFftSpec = false;
+
+        // Assert
+        Assert.False(sut.ShowPeakHold);
+        Assert.False(sut.ShowDbGrid);
+        Assert.False(sut.ShowPeakFrequency);
+        Assert.False(sut.ShowFftSpec);
     }
 
     /// <summary>
@@ -1433,6 +1504,7 @@ public sealed class PlayerControlViewModelTests
     private sealed class StubPullSpectrumAudioService : IAudioService
     {
         public int PullCallCount { get; private set; }
+        public int MidSidePullCallCount { get; private set; }
 
         public event Action<Track?>? TrackChanged { add { } remove { } }
         public event Action<bool>? PlaybackStateChanged { add { } remove { } }
@@ -1466,6 +1538,21 @@ public sealed class PlayerControlViewModelTests
             if (destination.Length > 23)
             {
                 destination[23] = 5.0; // 約 1kHz ピーク
+            }
+
+            return true;
+        }
+
+        public bool TryGetLatestMidSideFftMagnitudes(Span<double> midDest, Span<double> sideDest, out int sampleRate)
+        {
+            MidSidePullCallCount++;
+            sampleRate = 44100;
+            midDest.Clear();
+            sideDest.Clear();
+            if (midDest.Length > 23)
+            {
+                midDest[23] = 4.0;
+                sideDest[23] = 1.5;
             }
 
             return true;
