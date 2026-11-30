@@ -4,12 +4,11 @@
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" 
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008" 
              xmlns:local="clr-namespace:AudioEffector.Presentation.Views"
+             xmlns:controls="clr-namespace:AudioEffector.Presentation.Controls"
              mc:Ignorable="d" 
              d:DesignHeight="600" d:DesignWidth="800">
     <UserControl.Resources>
-        <!-- Color definitions if needed -->
-        <Color x:Key="NeonCyanColor">#00FFFF</Color>
-        <SolidColorBrush x:Key="NeonCyanBrush" Color="{StaticResource NeonCyanColor}"/>
+        <!-- Color definitions (Theme NeonCyanBrush / DarkNeonCyanBrush are resolved dynamically from active theme) -->
         <Color x:Key="NeonVolumeColor">#008B8B</Color>
         <SolidColorBrush x:Key="NeonVolumeBrush" Color="{StaticResource NeonVolumeColor}"/>
         <SolidColorBrush x:Key="ClipWarningBrush" Color="#E53E3E"/>
@@ -116,6 +115,69 @@
             </Style.Triggers>
         </Style>
 
+        <!-- Tab Button Base Style -->
+        <Style x:Key="EqTabButtonBaseStyle" TargetType="Button">
+            <Setter Property="Foreground" Value="{DynamicResource SecondaryTextForegroundBrush}"/>
+            <Setter Property="Background" Value="{DynamicResource ControlBackgroundBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="14,5"/>
+            <Setter Property="Height" Value="28"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="4"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Sliders Tab Button Style -->
+        <Style x:Key="EqSlidersTabButtonStyle" TargetType="Button" BasedOn="{StaticResource EqTabButtonBaseStyle}">
+            <Style.Triggers>
+                <MultiDataTrigger>
+                    <MultiDataTrigger.Conditions>
+                        <Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource Self}}" Value="True"/>
+                        <Condition Binding="{Binding IsSlidersTabSelected}" Value="False"/>
+                    </MultiDataTrigger.Conditions>
+                    <Setter Property="Background" Value="{DynamicResource ControlBackgroundHighlightBrush}"/>
+                </MultiDataTrigger>
+                <DataTrigger Binding="{Binding IsSlidersTabSelected}" Value="True">
+                    <Setter Property="Background" Value="{DynamicResource DarkNeonCyanBrush}"/>
+                    <Setter Property="BorderBrush" Value="{DynamicResource NeonCyanBrush}"/>
+                    <Setter Property="Foreground" Value="{DynamicResource InverseTextForegroundBrush}"/>
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <!-- Curve Tab Button Style -->
+        <Style x:Key="EqCurveTabButtonStyle" TargetType="Button" BasedOn="{StaticResource EqTabButtonBaseStyle}">
+            <Style.Triggers>
+                <MultiDataTrigger>
+                    <MultiDataTrigger.Conditions>
+                        <Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource Self}}" Value="True"/>
+                        <Condition Binding="{Binding IsCurveTabSelected}" Value="False"/>
+                    </MultiDataTrigger.Conditions>
+                    <Setter Property="Background" Value="{DynamicResource ControlBackgroundHighlightBrush}"/>
+                </MultiDataTrigger>
+                <DataTrigger Binding="{Binding IsCurveTabSelected}" Value="True">
+                    <Setter Property="Background" Value="{DynamicResource DarkNeonCyanBrush}"/>
+                    <Setter Property="BorderBrush" Value="{DynamicResource NeonCyanBrush}"/>
+                    <Setter Property="Foreground" Value="{DynamicResource InverseTextForegroundBrush}"/>
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
         <!-- Toolbar Compact Action Button Style -->
         <Style x:Key="EqToolbarActionButtonStyle" TargetType="Button">
             <Setter Property="Foreground" Value="{DynamicResource TextForegroundBrush}"/>
@@ -166,10 +228,10 @@
                                     <RepeatButton Command="{x:Static Slider.DecreaseLarge}" Background="Transparent" BorderThickness="0" Width="4" HorizontalAlignment="Center"/>
                                 </Track.DecreaseRepeatButton>
                                 <Track.IncreaseRepeatButton>
-                                    <RepeatButton Command="{x:Static Slider.IncreaseLarge}" Background="{StaticResource NeonCyanBrush}" Opacity="0.5" BorderThickness="0" Width="4" HorizontalAlignment="Center"/>
+                                    <RepeatButton Command="{x:Static Slider.IncreaseLarge}" Background="{DynamicResource DarkNeonCyanBrush}" Opacity="0.5" BorderThickness="0" Width="4" HorizontalAlignment="Center"/>
                                 </Track.IncreaseRepeatButton>
                                 <Track.Thumb>
-                                    <Thumb Width="10" Height="10" Background="White" BorderBrush="{StaticResource NeonCyanBrush}" BorderThickness="1">
+                                    <Thumb Width="10" Height="10" Background="White" BorderBrush="{DynamicResource DarkNeonCyanBrush}" BorderThickness="1">
                                         <Thumb.Template>
                                             <ControlTemplate TargetType="Thumb">
                                                 <Ellipse Fill="{TemplateBinding Background}" Stroke="{TemplateBinding BorderBrush}" StrokeThickness="1"/>
@@ -408,37 +470,131 @@
                 </Grid>
             </Border>
 
-            <!-- 10-Band EQ Sliders -->
-            <ItemsControl Grid.Column="1" ItemsSource="{Binding Bands}" VerticalAlignment="Center">
-                <ItemsControl.Style>
-                    <Style TargetType="ItemsControl">
-                        <Setter Property="Opacity" Value="1.0"/>
-                        <Style.Triggers>
-                            <DataTrigger Binding="{Binding IsEqualizerEnabled}" Value="False">
-                                <Setter Property="Opacity" Value="0.45"/>
-                            </DataTrigger>
-                        </Style.Triggers>
-                    </Style>
-                </ItemsControl.Style>
-                <ItemsControl.ItemsPanel>
-                    <ItemsPanelTemplate>
-                        <UniformGrid Rows="1"/>
-                    </ItemsPanelTemplate>
-                </ItemsControl.ItemsPanel>
-                <ItemsControl.ItemTemplate>
-                    <DataTemplate>
-                        <Grid Margin="5,0">
-                            <Grid.RowDefinitions>
-                                <RowDefinition Height="Auto"/>
-                                <RowDefinition Height="*"/>
-                                <RowDefinition Height="Auto"/>
-                            </Grid.RowDefinitions>
-                            <TextBlock Grid.Row="0" Text="{Binding Label}" HorizontalAlignment="Center" Foreground="{DynamicResource MutedTextForegroundBrush}" FontSize="12" Margin="0,0,0,10"/>
-                            <Slider Grid.Row="1" Style="{StaticResource NeonVerticalSliderStyle}" Orientation="Vertical" Minimum="-10" Maximum="10" Value="{Binding Gain}" MinHeight="250"/>
-                        </Grid>
-                    </DataTemplate>
-                </ItemsControl.ItemTemplate>
-            </ItemsControl>
+            <!-- Center Area: Tabbed Sliders / Frequency Curve -->
+            <Grid Grid.Column="1" VerticalAlignment="Stretch">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+
+                <!-- Tab Header & Curve Overlay Controls -->
+                <DockPanel Grid.Row="0" Margin="0,0,0,8" LastChildFill="False">
+                    <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button Content="スライダー"
+                                Style="{StaticResource EqSlidersTabButtonStyle}"
+                                Command="{Binding SelectTabCommand}"
+                                CommandParameter="Sliders"
+                                Margin="0,0,6,0"
+                                ToolTip="10バンド縦スライダー表示へ切り替え"/>
+                        <Button Content="カーブ"
+                                Style="{StaticResource EqCurveTabButtonStyle}"
+                                Command="{Binding SelectTabCommand}"
+                                CommandParameter="Curve"
+                                ToolTip="インタラクティブ周波数特性カーブ表示へ切り替え"/>
+                    </StackPanel>
+
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                        <StackPanel.Style>
+                            <Style TargetType="StackPanel">
+                                <Setter Property="Visibility" Value="Collapsed"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsCurveTabSelected}" Value="True">
+                                        <Setter Property="Visibility" Value="Visible"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </StackPanel.Style>
+                        <TextBlock Text="{Binding HoveredBandInfo}"
+                                   Foreground="{DynamicResource DarkNeonCyanBrush}"
+                                   FontSize="12"
+                                   FontWeight="SemiBold"
+                                   VerticalAlignment="Center"
+                                   Margin="0,0,12,0"/>
+                        <CheckBox Content="スペクトラム重ね合わせ"
+                                  IsChecked="{Binding IsSpectrumOverlayEnabled, Mode=TwoWay}"
+                                  Foreground="{DynamicResource TextForegroundBrush}"
+                                  FontSize="11"
+                                  VerticalAlignment="Center"
+                                  ToolTip="再生中のリアルタイム64バンドスペクトラムを背景に重ね表示します"/>
+                    </StackPanel>
+                </DockPanel>
+
+                <!-- Sliders Tab Content -->
+                <ItemsControl Grid.Row="1" ItemsSource="{Binding Bands}" VerticalAlignment="Center">
+                    <ItemsControl.Style>
+                        <Style TargetType="ItemsControl">
+                            <Setter Property="Opacity" Value="1.0"/>
+                            <Setter Property="Visibility" Value="Visible"/>
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsEqualizerEnabled}" Value="False">
+                                    <Setter Property="Opacity" Value="0.45"/>
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding IsSlidersTabSelected}" Value="False">
+                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </ItemsControl.Style>
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <UniformGrid Rows="1"/>
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Grid Margin="5,0"
+                                  Background="Transparent"
+                                  PreviewMouseLeftButtonDown="OnBandSliderPreviewMouseLeftButtonDown"
+                                  ToolTip="ダブルクリックで 0.0 dB にリセット">
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="*"/>
+                                    <RowDefinition Height="Auto"/>
+                                </Grid.RowDefinitions>
+                                <TextBlock Grid.Row="0" Text="{Binding Label}" HorizontalAlignment="Center" Foreground="{DynamicResource MutedTextForegroundBrush}" FontSize="12" Margin="0,0,0,8"/>
+                                <Slider Grid.Row="1" Style="{StaticResource NeonVerticalSliderStyle}" Orientation="Vertical" Minimum="-10" Maximum="10" Value="{Binding Gain}" MinHeight="230"/>
+                                <TextBlock Grid.Row="2" Text="{Binding GainText}" HorizontalAlignment="Center" Foreground="{DynamicResource SecondaryTextForegroundBrush}" FontSize="10" Margin="0,6,0,0"/>
+                            </Grid>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+
+                <!-- Frequency Curve Tab Content -->
+                <Border Grid.Row="1"
+                        BorderBrush="{DynamicResource BorderBrush}"
+                        BorderThickness="1"
+                        CornerRadius="6"
+                        MinHeight="280">
+                    <Border.Style>
+                        <Style TargetType="Border">
+                            <Setter Property="Visibility" Value="Collapsed"/>
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsCurveTabSelected}" Value="True">
+                                    <Setter Property="Visibility" Value="Visible"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Border.Style>
+                    <controls:EqualizerCurveControl x:Name="CurveControl"
+                                                    Bands="{Binding Bands}"
+                                                    InactiveSlotGains="{Binding InactiveSlotGains}"
+                                                    IsEqualizerEnabled="{Binding IsEqualizerEnabled}"
+                                                    IsSpectrumOverlayEnabled="{Binding IsSpectrumOverlayEnabled}"
+                                                    CurveRevision="{Binding CurveRevision}"
+                                                    HoveredBandInfo="{Binding HoveredBandInfo, Mode=TwoWay}"
+                                                    PlotBackgroundBrush="{DynamicResource PanelBackgroundBrush}"
+                                                    GridLineBrush="{DynamicResource BorderBrush}"
+                                                    ZeroLineBrush="{DynamicResource SecondaryTextForegroundBrush}"
+                                                    CurveBrush="{DynamicResource DarkNeonCyanBrush}"
+                                                    BypassCurveBrush="{DynamicResource MutedTextForegroundBrush}"
+                                                    GhostCurveBrush="{DynamicResource SecondaryTextForegroundBrush}"
+                                                    SpectrumBrush="{DynamicResource DarkNeonCyanBrush}"
+                                                    NodeFillBrush="{DynamicResource WindowBackgroundBrush}"
+                                                    NodeStrokeBrush="{DynamicResource NeonCyanBrush}"
+                                                    LabelBrush="{DynamicResource MutedTextForegroundBrush}"
+                                                    ToolTip="制御ノードを上下ドラッグでゲイン調整、ダブルクリックで 0 dB にリセット"/>
+                </Border>
+            </Grid>
 
             <!-- Volume Control -->
             <Grid Grid.Column="2" Margin="24,0,10,0">

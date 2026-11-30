@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Windows.Input;
 
 namespace AudioEffector.Presentation.ViewModels;
 
@@ -8,6 +9,14 @@ namespace AudioEffector.Presentation.ViewModels;
 public class BandViewModel : ViewModelBase
 {
     private float _gain;
+
+    /// <summary>
+    /// BandViewModel の新しいインスタンスを初期化します。
+    /// </summary>
+    public BandViewModel()
+    {
+        ResetGainCommand = new RelayCommand(_ => Gain = 0.0f);
+    }
 
     /// <summary>
     /// バンドの周波数（Hz）。
@@ -25,6 +34,11 @@ public class BandViewModel : ViewModelBase
     public Action<int, float>? OnGainChanged { get; set; }
 
     /// <summary>
+    /// ゲインを 0dB へリセットするコマンド。
+    /// </summary>
+    public ICommand ResetGainCommand { get; }
+
+    /// <summary>
     /// 現在のゲイン値（dB）。
     /// </summary>
     public float Gain
@@ -35,11 +49,17 @@ public class BandViewModel : ViewModelBase
             if (Math.Abs(_gain - value) > 0.01f)
             {
                 _gain = value;
+                OnPropertyChanged(nameof(GainText));
                 OnPropertyChanged();
                 OnGainChanged?.Invoke(Index, _gain);
             }
         }
     }
+
+    /// <summary>
+    /// UI表示用の現在ゲイン文字列（例: +3.5, -2.0, 0.0）。
+    /// </summary>
+    public string GainText => $"{_gain:+0.0;-0.0;0.0}";
 
     /// <summary>
     /// UI表示用のラベル（例: 1k, 500）。

@@ -9,6 +9,7 @@ using AudioEffector.Application.ApplicationServices;
 using AudioEffector.Application.Common;
 using AudioEffector.Domain.Entities;
 using AudioEffector.Domain.Events;
+using AudioEffector.Domain.Services;
 using AudioEffector.Domain.ValueObjects;
 using AudioEffector.Presentation.Views;
 using VolumeValue = AudioEffector.Domain.ValueObjects.Volume;
@@ -26,6 +27,10 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
     private const double PEAK_DECAY_STEP = 0.08;
     private const int CLIP_HOLD_TICKS = 15;
     private const int PEAK_POLL_INTERVAL_MS = 60;
+    private const int SPECTRUM_FFT_BIN_COUNT = 512;
+    private const double SPECTRUM_NORMALIZE_MAX = 70.0;
+    private const double SPECTRUM_DECAY_FACTOR = 0.78;
+    private const double SPECTRUM_SMOOTH_UP = 0.65;
 
     private readonly EqualizerApplicationService _equalizerService;
     private readonly AudioApplicationService _audioService;
@@ -34,7 +39,13 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
     private readonly IAudioService _legacyAudioService;
     private readonly float[] _slotAGains = new float[EqualizerPreset.STANDARD_10_BAND_FREQUENCIES.Length];
     private readonly float[] _slotBGains = new float[EqualizerPreset.STANDARD_10_BAND_FREQUENCIES.Length];
+    private readonly SpectrumCalculator _spectrumCalculator = new();
+    private readonly double[] _fftMagnitudesBuffer = new double[SPECTRUM_FFT_BIN_COUNT];
+    private readonly double[] _rawSpectrumBars = new double[SpectrumCalculator.DEFAULT_BAR_COUNT];
+    private readonly double[] _smoothedSpectrumBars = new double[SpectrumCalculator.DEFAULT_BAR_COUNT];
+    private readonly object _spectrumLock = new();
     private Timer? _peakMeterTimer;
+    private int _timerCallbackActive;
 
     private EqualizerPreset? _selectedPreset;
     private bool _isCustom;
@@ -48,6 +59,13 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
     private double _outputPeakLevel;
     private bool _isClipping;
     private int _clipHoldCounter;
+    private string _selectedTab = "Sliders";
+    private int _isCurveTabSelectedFlag;
+    private int _isSpectrumOverlayEnabledFlag = 1;
+    private volatile bool _isViewActive;
+    private bool _hasActiveSpectrumBars;
+    private int _curveRevision;
+    private string _hoveredBandInfo = string.Empty;
     private volatile bool _disposed;
 
     /// <summary>
@@ -113,6 +131,7 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
             if (SetProperty(ref _isEqualizerEnabled, value))
             {
                 OnPropertyChanged(nameof(BypassStatusText));
+                NotifyCurveUpdated();
                 _ = _equalizerService.SetEnabledAsync(value);
                 _settingsService.UpdateSettings(settings => settings.IsEqualizerEnabled = value);
             }
@@ -237,6 +256,125 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
     }
 
     /// <summary>
+    /// 現在選択中の表示タブ（"Sliders" または "Curve"）
+    /// </summary>
+    public string SelectedTab
+    {
+        get => _selectedTab;
+        set
+        {
+            string normalized = string.Equals(value, "Curve", StringComparison.OrdinalIgnoreCase) ? "Curve" : "Sliders";
+            if (SetProperty(ref _selectedTab, normalized))
+            {
+                Volatile.Write(ref _isCurveTabSelectedFlag, normalized == "Curve" ? 1 : 0);
+                OnPropertyChanged(nameof(IsSlidersTabSelected));
+                OnPropertyChanged(nameof(IsCurveTabSelected));
+                _settingsService.UpdateSettings(settings => settings.EqualizerSelectedTab = normalized);
+                if (IsCurveTabSelected)
+                {
+                    NotifyCurveUpdated();
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// 「スライダー」タブが選択中かどうか
+    /// </summary>
+    public bool IsSlidersTabSelected => Volatile.Read(ref _isCurveTabSelectedFlag) == 0;
+
+    /// <summary>
+    /// 「カーブ」タブが選択中かどうか
+    /// </summary>
+    public bool IsCurveTabSelected => Volatile.Read(ref _isCurveTabSelectedFlag) != 0;
+
+    /// <summary>
+    /// カーブタブ上でリアルタイムスペクトラムを重ね合わせ表示するかどうか
+    /// </summary>
+    public bool IsSpectrumOverlayEnabled
+    {
+        get => Volatile.Read(ref _isSpectrumOverlayEnabledFlag) != 0;
+        set
+        {
+            bool current = Volatile.Read(ref _isSpectrumOverlayEnabledFlag) != 0;
+            if (current != value)
+            {
+                Volatile.Write(ref _isSpectrumOverlayEnabledFlag, value ? 1 : 0);
+                OnPropertyChanged();
+                _settingsService.UpdateSettings(settings => settings.ShowEqualizerSpectrumOverlay = value);
+                if (!value)
+                {
+                    double[] emptySnapshot;
+                    lock (_spectrumLock)
+                    {
+                        Array.Clear(_smoothedSpectrumBars);
+                        _hasActiveSpectrumBars = false;
+                        emptySnapshot = (double[])_smoothedSpectrumBars.Clone();
+                    }
+
+                    SpectrumUpdated?.Invoke(emptySnapshot);
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// イコライザー画面が表示・アクティブ状態かどうか（非表示時はスペクトラム更新をスキップ）
+    /// </summary>
+    public bool IsViewActive
+    {
+        get => _isViewActive;
+        set => _isViewActive = value;
+    }
+
+    /// <summary>
+    /// A/B 比較の非アクティブ側スロットの 10 バンドゲイン配列（ゴーストカーブ描画用）
+    /// </summary>
+    public float[] InactiveSlotGains => IsSlotAActive ? (float[])_slotBGains.Clone() : (float[])_slotAGains.Clone();
+
+    /// <summary>
+    /// カーブ描画更新トリガー用のリビジョン番号
+    /// </summary>
+    public int CurveRevision
+    {
+        get => _curveRevision;
+        private set => SetProperty(ref _curveRevision, value);
+    }
+
+    /// <summary>
+    /// カーブ上でホバー中またはドラッグ中のバンド情報テキスト（例: "1kHz: +3.5 dB"）
+    /// </summary>
+    public string HoveredBandInfo
+    {
+        get => _hoveredBandInfo;
+        set => SetProperty(ref _hoveredBandInfo, value ?? string.Empty);
+    }
+
+    /// <summary>
+    /// 最新の正規化済み 64 バンドスペクトラム振幅配列のスナップショット（0.0〜1.0）
+    /// </summary>
+    public double[] SpectrumBars
+    {
+        get
+        {
+            lock (_spectrumLock)
+            {
+                return (double[])_smoothedSpectrumBars.Clone();
+            }
+        }
+    }
+
+    /// <summary>
+    /// スペクトラムデータが更新された際に UI スレッド上で発火するイベント
+    /// </summary>
+    public event Action<double[]>? SpectrumUpdated;
+
+    /// <summary>
+    /// 表示タブ切替コマンド（パラメータ: "Sliders" または "Curve"）
+    /// </summary>
+    public ICommand SelectTabCommand { get; }
+
+    /// <summary>
     /// イコライザーの ON/OFF バイパス切替コマンド
     /// </summary>
     public ICommand ToggleBypassCommand { get; }
@@ -303,6 +441,11 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
         _preampDb = initialSettings.EqualizerPreampDb;
         _isAutoGainEnabled = initialSettings.EnableEqualizerAutoGain;
         _isLimiterEnabled = initialSettings.EnableEqualizerLimiter;
+        _selectedTab = string.Equals(initialSettings.EqualizerSelectedTab, "Curve", StringComparison.OrdinalIgnoreCase)
+            ? "Curve"
+            : "Sliders";
+        _isCurveTabSelectedFlag = _selectedTab == "Curve" ? 1 : 0;
+        _isSpectrumOverlayEnabledFlag = initialSettings.ShowEqualizerSpectrumOverlay ? 1 : 0;
 
         // 10バンドの初期化
         for (int i = 0; i < EqualizerPreset.STANDARD_10_BAND_FREQUENCIES.Length; i++)
@@ -325,6 +468,7 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
                     }
 
                     UpdateActiveSlotGain(bandIndex, bandVm.Gain);
+                    NotifyCurveUpdated();
                     _ = _equalizerService.UpdateBandGainAsync(bandIndex, Gain.FromDecibels(bandVm.Gain));
                     if (_isAutoGainEnabled)
                     {
@@ -340,6 +484,7 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
         ToggleBypassCommand = new RelayCommand(_ => IsEqualizerEnabled = !IsEqualizerEnabled);
         SelectSlotCommand = new RelayCommand(async slot => await SelectSlotAsync(slot as string));
         CopySlotCommand = new RelayCommand(async direction => await CopySlotAsync(direction as string));
+        SelectTabCommand = new RelayCommand(tab => SelectedTab = tab as string ?? "Sliders");
 
         ResetPresetCommand = new RelayCommand(async _ =>
         {
@@ -387,30 +532,149 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
 
     private void OnPeakMeterTimerTick(object? state)
     {
+        if (_disposed || Interlocked.CompareExchange(ref _timerCallbackActive, 1, 0) != 0)
+        {
+            return;
+        }
+
+        try
+        {
+            float rawPeak = _equalizerService.GetOutputPeakLevel();
+            if (!float.IsFinite(rawPeak) || rawPeak < 0.0f)
+            {
+                rawPeak = 0.0f;
+            }
+
+            bool needPeakDispatch = !(rawPeak == 0.0f && Volatile.Read(ref _clipHoldCounter) == 0 && _outputPeakLevel == 0.0 && !_isClipping);
+            double[]? spectrumSnapshot = TryPrepareSpectrumSnapshot();
+
+            if (!needPeakDispatch && spectrumSnapshot == null)
+            {
+                return;
+            }
+
+            var dispatcher = System.Windows.Application.Current?.Dispatcher;
+            if (dispatcher == null || dispatcher.HasShutdownStarted || dispatcher.HasShutdownFinished)
+            {
+                return;
+            }
+
+            dispatcher.BeginInvoke(() =>
+            {
+                if (_disposed)
+                {
+                    return;
+                }
+
+                if (needPeakDispatch)
+                {
+                    ApplyOutputPeakLevel(rawPeak);
+                }
+
+                if (spectrumSnapshot != null && IsCurveTabSelected && IsSpectrumOverlayEnabled)
+                {
+                    SpectrumUpdated?.Invoke(spectrumSnapshot);
+                }
+            });
+        }
+        finally
+        {
+            Volatile.Write(ref _timerCallbackActive, 0);
+        }
+    }
+
+    /// <summary>
+    /// カーブタブ表示中かつスペクトラム重ね合わせ有効時に FFT から 64 バンドスペクトラムを更新します
+    /// </summary>
+    /// <returns>再描画が必要な場合は <see langword="true"/></returns>
+    public bool RefreshSpectrumOverlay()
+    {
         if (_disposed)
         {
-            return;
+            return false;
         }
 
-        float rawPeak = _equalizerService.GetOutputPeakLevel();
-        if (!float.IsFinite(rawPeak) || rawPeak < 0.0f)
+        double[]? snapshot = TryPrepareSpectrumSnapshot();
+        if (snapshot != null)
         {
-            rawPeak = 0.0f;
+            SpectrumUpdated?.Invoke(snapshot);
+            return true;
         }
 
-        // 無音定常時（ピーク・ホールド・警告すべて 0）は UI スレッドへの不要なディスパッチを抑止する
-        if (rawPeak == 0.0f && Volatile.Read(ref _clipHoldCounter) == 0 && _outputPeakLevel == 0.0 && !_isClipping)
+        return false;
+    }
+
+    private double[]? TryPrepareSpectrumSnapshot()
+    {
+        if (!_isViewActive || !IsCurveTabSelected || !IsSpectrumOverlayEnabled)
         {
-            return;
+            return null;
         }
 
-        var dispatcher = System.Windows.Application.Current?.Dispatcher;
-        if (dispatcher == null || dispatcher.HasShutdownStarted || dispatcher.HasShutdownFinished)
+        lock (_spectrumLock)
         {
-            return;
-        }
+            if (!_isViewActive || !IsCurveTabSelected || !IsSpectrumOverlayEnabled)
+            {
+                return null;
+            }
 
-        dispatcher.BeginInvoke(() => ApplyOutputPeakLevel(rawPeak));
+            if (_legacyAudioService.TryGetLatestFftMagnitudes(_fftMagnitudesBuffer, out int sampleRate) && sampleRate > 0)
+            {
+                _spectrumCalculator.CalculateBars(_fftMagnitudesBuffer, _rawSpectrumBars, sampleRate);
+                bool anyNonZero = false;
+                for (int i = 0; i < _smoothedSpectrumBars.Length; i++)
+                {
+                    double normalized = Math.Clamp(_rawSpectrumBars[i] / SPECTRUM_NORMALIZE_MAX, 0.0, 1.0);
+                    double prev = _smoothedSpectrumBars[i];
+                    double next = normalized >= prev
+                        ? prev + ((normalized - prev) * SPECTRUM_SMOOTH_UP)
+                        : prev * SPECTRUM_DECAY_FACTOR;
+                    if (next < 0.005)
+                    {
+                        next = 0.0;
+                    }
+                    else
+                    {
+                        anyNonZero = true;
+                    }
+
+                    _smoothedSpectrumBars[i] = next;
+                }
+
+                _hasActiveSpectrumBars = anyNonZero;
+                return (double[])_smoothedSpectrumBars.Clone();
+            }
+
+            if (!_hasActiveSpectrumBars)
+            {
+                return null;
+            }
+
+            bool stillActive = false;
+            for (int i = 0; i < _smoothedSpectrumBars.Length; i++)
+            {
+                double next = _smoothedSpectrumBars[i] * SPECTRUM_DECAY_FACTOR;
+                if (next < 0.005)
+                {
+                    next = 0.0;
+                }
+                else
+                {
+                    stillActive = true;
+                }
+
+                _smoothedSpectrumBars[i] = next;
+            }
+
+            _hasActiveSpectrumBars = stillActive;
+            return (double[])_smoothedSpectrumBars.Clone();
+        }
+    }
+
+    private void NotifyCurveUpdated()
+    {
+        OnPropertyChanged(nameof(InactiveSlotGains));
+        CurveRevision++;
     }
 
     /// <summary>
@@ -547,6 +811,10 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
             {
                 await ApplyGainsToBandsAndDspAsync(_slotBGains, "Slot B");
             }
+            else
+            {
+                NotifyCurveUpdated();
+            }
         }
         else
         {
@@ -554,6 +822,10 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
             if (IsSlotAActive)
             {
                 await ApplyGainsToBandsAndDspAsync(_slotAGains, "Slot A");
+            }
+            else
+            {
+                NotifyCurveUpdated();
             }
         }
     }
@@ -590,6 +862,8 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
             {
                 ApplyAutoGainFromCurrentBands();
             }
+
+            NotifyCurveUpdated();
         });
     }
 
@@ -639,6 +913,8 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
             {
                 ApplyAutoGainFromCurrentBands();
             }
+
+            NotifyCurveUpdated();
         });
     }
 

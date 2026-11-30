@@ -334,4 +334,158 @@ public sealed class EqualizerViewModelTests
         Assert.False(sut.IsSlotAActive);
         Assert.True(sut.IsSlotBActive);
     }
+
+    /// <summary>
+    /// タブ切替コマンドでスライダー／カーブタブが切り替わり設定へ永続化され、起動時に復元されることを検証します。
+    /// </summary>
+    [Fact]
+    public void SelectTabCommand_タブ切替時_状態が切り替わり設定保存および復元が行われること()
+    {
+        // Arrange
+        _settingsServiceMock.Setup(s => s.LoadSettings()).Returns(new AppSettings
+        {
+            Volume = 0.5f,
+            EqualizerSelectedTab = "Curve",
+            ShowEqualizerSpectrumOverlay = false
+        });
+
+        using var sut = new EqualizerViewModel(
+            _equalizerAppService,
+            _audioAppService,
+            _eventBus,
+            _settingsServiceMock.Object,
+            _legacyAudioServiceMock.Object);
+
+        // Assert: 初期復元
+        Assert.True(sut.IsCurveTabSelected);
+        Assert.False(sut.IsSlidersTabSelected);
+        Assert.False(sut.IsSpectrumOverlayEnabled);
+
+        // Act: スライダータブへ切替・スペクトラム重ね合わせ有効化
+        sut.SelectTabCommand.Execute("Sliders");
+        sut.IsSpectrumOverlayEnabled = true;
+
+        // Assert
+        Assert.True(sut.IsSlidersTabSelected);
+        Assert.False(sut.IsCurveTabSelected);
+        Assert.Equal("Sliders", _persistedSettings.EqualizerSelectedTab);
+        Assert.True(_persistedSettings.ShowEqualizerSpectrumOverlay);
+    }
+
+    /// <summary>
+    /// BandViewModel の ResetGainCommand 実行時にゲインが 0dB にリセットされ GainText が更新されることを検証します。
+    /// </summary>
+    [Fact]
+    public void BandViewModel_ResetGainCommand実行時_ゲインが0dBへリセットされること()
+    {
+        // Arrange
+        var sut = new BandViewModel { Index = 5, Frequency = 1000f, Gain = 4.5f };
+        Assert.Equal("+4.5", sut.GainText);
+
+        // Act
+        sut.ResetGainCommand.Execute(null);
+
+        // Assert
+        Assert.Equal(0.0f, sut.Gain, 3);
+        Assert.Equal("0.0", sut.GainText);
+    }
+
+    /// <summary>
+    /// カーブタブ非表示またはスペクトラム重ね合わせ OFF 時はスペクトラム更新がスキップされ、表示＆ON 時のみ FFT 更新されることを検証します。
+    /// </summary>
+    [Fact]
+    public void RefreshSpectrumOverlay_カーブタブ表示状態とトグルに応じて更新またはスキップされること()
+    {
+        // Arrange
+        int sampleRate = 44100;
+        _legacyAudioServiceMock
+            .Setup(s => s.TryGetLatestFftMagnitudes(It.IsAny<double[]>(), out sampleRate))
+            .Callback((double[] dest, out int sr) =>
+            {
+                Array.Fill(dest, 0.25);
+                sr = 44100;
+            })
+            .Returns(true);
+
+        using var sut = new EqualizerViewModel(
+            _equalizerAppService,
+            _audioAppService,
+            _eventBus,
+            _settingsServiceMock.Object,
+            _legacyAudioServiceMock.Object);
+        sut.IsViewActive = true;
+
+        // Act 1: スライダータブ表示中はスキップ
+        sut.SelectedTab = "Sliders";
+        bool updatedOnSliders = sut.RefreshSpectrumOverlay();
+
+        // Act 2: カーブタブ＋オーバーレイ ON で更新
+        sut.SelectedTab = "Curve";
+        sut.IsSpectrumOverlayEnabled = true;
+        bool updatedOnCurve = sut.RefreshSpectrumOverlay();
+
+        // Act 3: オーバーレイ OFF でスキップ
+        sut.IsSpectrumOverlayEnabled = false;
+        bool updatedWhenOff = sut.RefreshSpectrumOverlay();
+
+        // Assert
+        Assert.False(updatedOnSliders);
+        Assert.True(updatedOnCurve);
+        Assert.False(updatedWhenOff);
+    }
+
+    /// <summary>
+    /// IsViewActive が false の場合はスペクトラム更新がスキップされ、再生停止（FFT 取得不可）時はバーが 0 へ減衰収束することを検証します。
+    /// </summary>
+    [Fact]
+    public void RefreshSpectrumOverlay_画面非アクティブ時はスキップされ再生停止時は0へ収束すること()
+    {
+        // Arrange
+        bool isPlaying = true;
+        int sampleRate = 44100;
+        _legacyAudioServiceMock
+            .Setup(s => s.TryGetLatestFftMagnitudes(It.IsAny<double[]>(), out sampleRate))
+            .Returns((double[] dest, out int sr) =>
+            {
+                if (!isPlaying)
+                {
+                    sr = 0;
+                    return false;
+                }
+
+                Array.Fill(dest, 0.3);
+                sr = 44100;
+                return true;
+            });
+
+        using var sut = new EqualizerViewModel(
+            _equalizerAppService,
+            _audioAppService,
+            _eventBus,
+            _settingsServiceMock.Object,
+            _legacyAudioServiceMock.Object);
+        sut.SelectedTab = "Curve";
+        sut.IsSpectrumOverlayEnabled = true;
+
+        // Act 1: 画面非アクティブ時はスキップ
+        sut.IsViewActive = false;
+        bool updatedWhileHidden = sut.RefreshSpectrumOverlay();
+
+        // Act 2: アクティブ時に更新後、停止して減衰収束させる
+        sut.IsViewActive = true;
+        bool updatedWhilePlaying = sut.RefreshSpectrumOverlay();
+        isPlaying = false;
+        for (int i = 0; i < 40; i++)
+        {
+            sut.RefreshSpectrumOverlay();
+        }
+
+        bool updatedAfterSettled = sut.RefreshSpectrumOverlay();
+
+        // Assert
+        Assert.False(updatedWhileHidden);
+        Assert.True(updatedWhilePlaying);
+        Assert.False(updatedAfterSettled);
+        Assert.All(sut.SpectrumBars, v => Assert.Equal(0.0, v, 5));
+    }
 }
