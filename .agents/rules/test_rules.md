@@ -15,11 +15,11 @@ description: 本プロジェクトにおける単体テストコード作成ル�
 
 | テストプロジェクト | 対象本番プロジェクト | TFM / WPF | 並列実行 |
 | :--- | :--- | :--- | :--- |
-| `AudioEffector.Domain.Tests` | `AudioEffector.Domain` | `net8.0` / なし | 有効（xUnit 既定） |
-| `AudioEffector.Application.Tests` | `AudioEffector.Application` | `net8.0` / なし | 有効（xUnit 既定） |
-| `AudioEffector.Infrastructure.Tests` | `AudioEffector.Infrastructure` | `net8.0-windows` / なし | 有効（xUnit 既定） |
-| `AudioEffector.McpServer.Tests` | `AudioEffector.McpServer` | `net8.0-windows` / なし | 有効（xUnit 既定） |
-| `AudioEffector.Tests` | `AudioEffector` (Presentation / 起動) | `net8.0-windows` / **WPF** | 無効（STA 競合防止） |
+| `AudioEffector.Domain.Tests` | `AudioEffector.Domain` | `net10.0` / なし | 有効（xUnit 既定） |
+| `AudioEffector.Application.Tests` | `AudioEffector.Application` | `net10.0` / なし | 有効（xUnit 既定） |
+| `AudioEffector.Infrastructure.Tests` | `AudioEffector.Infrastructure` | `net10.0-windows` / なし | 有効（xUnit 既定） |
+| `AudioEffector.McpServer.Tests` | `AudioEffector.McpServer` | `net10.0-windows` / なし | 有効（xUnit 既定） |
+| `AudioEffector.Tests` | `AudioEffector` (Presentation / 起動) | `net10.0-windows` / **WPF** | 無効（STA 競合防止） |
 
 - **共通テスト設定**: xUnit / Moq / coverlet / `Microsoft.NET.Test.Sdk` / `<Using Include="Xunit" />` / 共通 `NoWarn` / 対称 `<InternalsVisibleTo Include="$(MSBuildProjectName).Tests" />` はソリューションルートの `Directory.Build.props` で一元管理されます。各テストプロジェクトの `.csproj` には固有設定と参照先プロジェクトのみを記述します。
 - **層境界の厳守**: 各テストプロジェクトは対応する本番プロジェクトおよびその下位層のみを参照し、上位層や WPF への越境参照を行わないこと。
@@ -58,7 +58,7 @@ namespace AudioEffector.Tests.Presentation.ViewModels;
 
 ## 2. テストフレームワークと基本方針
 
-1. **フレームワーク**: **xUnit**（.NET 8）を採用します。
+1. **フレームワーク**: **xUnit**（.NET 10）を採用します。
    - 単体ケース: `[Fact]`
    - パラメータ化ケース: `[Theory]` + `[InlineData]` または `[MemberData]`
 2. **AAA (Arrange - Act - Assert) パターンの必須適用**:
