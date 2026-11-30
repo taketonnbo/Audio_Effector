@@ -126,6 +126,8 @@ class XamlBinding:
     element_tag: str = ""
     file_path: str = ""
     line_number: int = 0
+    root_tag: str = ""
+    root_class: str = ""
 
 
 @dataclass
@@ -148,7 +150,10 @@ class CSharpParser:
 
     RE_NAMESPACE = re.compile(r'^\s*namespace\s+([A-Za-z0-9_.]+)', re.MULTILINE)
     RE_CLASS = re.compile(r'public\s+(?:(?:partial|static|abstract|sealed)\s+)*(?:class|window|usercontrol)\s+([A-Za-z0-9_]+)(?:\s*:\s*([^{]+))?', re.IGNORECASE)
-    RE_RECORD = re.compile(r'public\s+(?:(?:partial|readonly)\s+)*record\s+(?:class\s+|struct\s+)?([A-Za-z0-9_]+)(?:\s*\(([^)]*)\))?(?:\s*:\s*([^{]+))?')
+    RE_RECORD = re.compile(
+        r'public\s+(?:(?:partial|readonly|sealed|abstract|new)\s+)*record(?:\s+(?:class|struct))?\s+'
+        r'([A-Za-z_][A-Za-z0-9_]*)(?:\s*<[^>]+>)?'
+    )
     
     # 複数行対応メンバーパターン
     RE_COMMAND = re.compile(
@@ -222,10 +227,26 @@ class CSharpParser:
 
         for match in cls.RE_RECORD.finditer(clean_content):
             rec_name = match.group(1)
-            params_str = match.group(2) or ""
-            bases = []
-            if match.group(3):
-                bases = [b.strip() for b in match.group(3).split('{')[0].split(',') if b.strip()]
+            pos = match.end()
+            while pos < len(clean_content) and clean_content[pos].isspace():
+                pos += 1
+
+            params_str = ""
+            if pos < len(clean_content) and clean_content[pos] == '(':
+                params_str, close_paren = cls._extract_balanced(clean_content, pos, '(', ')')
+                if close_paren != -1:
+                    pos = close_paren + 1
+
+            terminator_pos, terminator_ch = cls._find_declaration_terminator(clean_content, pos)
+            header_tail = clean_content[pos:terminator_pos] if terminator_pos != -1 else clean_content[pos:]
+            base_part = re.split(r'\bwhere\b', header_tail, maxsplit=1)[0]
+            bases: List[str] = []
+            if ':' in base_part:
+                bases_raw = base_part.split(':', 1)[1]
+                for b in cls._split_top_level(bases_raw, ','):
+                    b_clean = b.split('(', 1)[0].strip()
+                    if b_clean:
+                        bases.append(b_clean)
 
             r_info = ClassInfo(
                 name=rec_name,
@@ -234,23 +255,23 @@ class CSharpParser:
                 base_classes=bases
             )
             if params_str:
-                for param in params_str.split(','):
-                    param = param.strip()
-                    parts = param.split()
-                    if len(parts) >= 2:
-                        p_type, p_name = parts[-2], parts[-1]
+                for param in cls._split_top_level(params_str, ','):
+                    parsed_param = cls._parse_record_param(param)
+                    if parsed_param:
+                        p_type, p_name = parsed_param
                         r_info.members[p_name] = MemberInfo(
                             name=p_name,
                             member_type='property',
                             data_type=p_type,
                             file_path=str(file_path)
                         )
-            
-            rec_start = match.end()
-            rec_body = cls._extract_block(clean_content, rec_start)
+
+            rec_body = ""
+            if terminator_ch == '{' and terminator_pos != -1:
+                rec_body, _ = cls._extract_balanced(clean_content, terminator_pos, '{', '}')
             if rec_body:
                 cls._parse_members(rec_body, r_info, str(file_path))
-            
+
             classes.append(r_info)
 
         return classes
@@ -260,6 +281,255 @@ class CSharpParser:
         text = re.sub(r'//.*', '', text)
         text = re.sub(r'/\*.*?\*/', '', text, flags=re.DOTALL)
         return text
+
+    @staticmethod
+    def _skip_string_or_char(text: str, idx: int) -> int:
+        """文字列リテラル（通常・逐語的 @"..."）または文字リテラルの終端直後のインデックスを返します。該当しない場合は -1。"""
+        length = len(text)
+        if idx >= length:
+            return -1
+
+        # 逐語的文字列 @"..." / $@"..." / @$"..."
+        is_verbatim = False
+        quote_start = idx
+        if text[idx] == '@' and idx + 1 < length and text[idx + 1] == '"':
+            is_verbatim = True
+            quote_start = idx + 1
+        elif text[idx:idx + 3] in ('$@"', '@$"'):
+            is_verbatim = True
+            quote_start = idx + 2
+        elif text[idx] == '$' and idx + 1 < length and text[idx + 1] == '"':
+            quote_start = idx + 1
+
+        if is_verbatim:
+            i = quote_start + 1
+            while i < length:
+                if text[i] == '"':
+                    if i + 1 < length and text[i + 1] == '"':
+                        i += 2
+                        continue
+                    return i + 1
+                i += 1
+            return length
+
+        ch = text[quote_start]
+        if ch in ('"', "'"):
+            i = quote_start + 1
+            while i < length:
+                if text[i] == '\\':
+                    i += 2
+                    continue
+                if text[i] == ch:
+                    return i + 1
+                i += 1
+            return length
+
+        return -1
+
+    @classmethod
+    def _extract_balanced(cls, text: str, open_idx: int, open_ch: str, close_ch: str) -> Tuple[str, int]:
+        """open_idx の open_ch に対応する close_ch までの内側文字列と閉じ位置を返します。"""
+        if open_idx < 0 or open_idx >= len(text) or text[open_idx] != open_ch:
+            return "", -1
+
+        depth = 0
+        i = open_idx
+        length = len(text)
+        while i < length:
+            next_idx = cls._skip_string_or_char(text, i)
+            if next_idx != -1:
+                i = next_idx
+                continue
+
+            ch = text[i]
+            if ch == open_ch:
+                depth += 1
+            elif ch == close_ch:
+                depth -= 1
+                if depth == 0:
+                    return text[open_idx + 1:i], i
+            i += 1
+
+        return "", -1
+
+    @classmethod
+    def _find_declaration_terminator(cls, text: str, start_pos: int) -> Tuple[int, str]:
+        """型宣言ヘッダ末尾のトップレベル '{' または ';' の位置と文字を返します。"""
+        paren_depth = 0
+        angle_depth = 0
+        bracket_depth = 0
+        i = start_pos
+        length = len(text)
+
+        while i < length:
+            next_idx = cls._skip_string_or_char(text, i)
+            if next_idx != -1:
+                i = next_idx
+                continue
+
+            ch = text[i]
+            if ch == '(':
+                paren_depth += 1
+            elif ch == ')' and paren_depth > 0:
+                paren_depth -= 1
+            elif ch == '[':
+                bracket_depth += 1
+            elif ch == ']' and bracket_depth > 0:
+                bracket_depth -= 1
+            elif ch == '<':
+                angle_depth += 1
+            elif ch == '>' and angle_depth > 0:
+                angle_depth -= 1
+            elif paren_depth == 0 and bracket_depth == 0 and angle_depth == 0 and ch in ('{', ';'):
+                return i, ch
+            i += 1
+
+        return -1, ""
+
+    @classmethod
+    def _split_top_level(cls, text: str, delimiter: str = ',') -> List[str]:
+        """ジェネリクス <>・括弧 ()・角括弧 []・波括弧 {}・文字列リテラルを考慮してトップレベルで分割します。"""
+        parts: List[str] = []
+        current: List[str] = []
+        paren_depth = 0
+        angle_depth = 0
+        bracket_depth = 0
+        brace_depth = 0
+        in_default_value = False
+
+        i = 0
+        length = len(text)
+        while i < length:
+            next_idx = cls._skip_string_or_char(text, i)
+            if next_idx != -1:
+                current.append(text[i:next_idx])
+                i = next_idx
+                continue
+
+            ch = text[i]
+            if ch == '=' and i + 1 < length and text[i + 1] == '>':
+                current.append('=>')
+                i += 2
+                continue
+
+            if ch == '(':
+                paren_depth += 1
+            elif ch == ')' and paren_depth > 0:
+                paren_depth -= 1
+            elif ch == '[':
+                bracket_depth += 1
+            elif ch == ']' and bracket_depth > 0:
+                bracket_depth -= 1
+            elif ch == '{':
+                brace_depth += 1
+            elif ch == '}' and brace_depth > 0:
+                brace_depth -= 1
+            elif not in_default_value and ch == '<':
+                angle_depth += 1
+            elif not in_default_value and ch == '>' and angle_depth > 0:
+                angle_depth -= 1
+            elif (
+                ch == '='
+                and paren_depth == 0
+                and bracket_depth == 0
+                and brace_depth == 0
+                and angle_depth == 0
+                and not in_default_value
+            ):
+                in_default_value = True
+            elif (
+                ch == delimiter
+                and paren_depth == 0
+                and bracket_depth == 0
+                and brace_depth == 0
+                and angle_depth == 0
+            ):
+                part = "".join(current).strip()
+                if part:
+                    parts.append(part)
+                current = []
+                in_default_value = False
+                i += 1
+                continue
+
+            current.append(ch)
+            i += 1
+
+        tail = "".join(current).strip()
+        if tail:
+            parts.append(tail)
+        return parts
+
+    @classmethod
+    def _parse_record_param(cls, param: str) -> Optional[Tuple[str, str]]:
+        """record プライマリコンストラクタの1引数から (型, プロパティ名) を抽出します。"""
+        s = param.strip()
+        if not s:
+            return None
+
+        # 1. トップレベルのデフォルト値 (= ...) を除去
+        paren_depth = 0
+        angle_depth = 0
+        bracket_depth = 0
+        brace_depth = 0
+        i = 0
+        length = len(s)
+        while i < length:
+            next_idx = cls._skip_string_or_char(s, i)
+            if next_idx != -1:
+                i = next_idx
+                continue
+
+            ch = s[i]
+            if ch == '(':
+                paren_depth += 1
+            elif ch == ')' and paren_depth > 0:
+                paren_depth -= 1
+            elif ch == '[':
+                bracket_depth += 1
+            elif ch == ']' and bracket_depth > 0:
+                bracket_depth -= 1
+            elif ch == '{':
+                brace_depth += 1
+            elif ch == '}' and brace_depth > 0:
+                brace_depth -= 1
+            elif ch == '<':
+                angle_depth += 1
+            elif ch == '>' and angle_depth > 0:
+                angle_depth -= 1
+            elif (
+                ch == '='
+                and paren_depth == 0
+                and bracket_depth == 0
+                and brace_depth == 0
+                and angle_depth == 0
+            ):
+                s = s[:i].strip()
+                break
+            i += 1
+
+        # 2. 先頭の属性ブロック ([...]) をすべて除去
+        s = s.lstrip()
+        while s.startswith('['):
+            _, close_idx = cls._extract_balanced(s, 0, '[', ']')
+            if close_idx == -1:
+                break
+            s = s[close_idx + 1:].lstrip()
+
+        if not s:
+            return None
+
+        # 3. 末尾の識別子をプロパティ名、残りを型名として抽出
+        name_match = re.search(r'(@?[A-Za-z_][A-Za-z0-9_]*)\s*$', s)
+        if not name_match:
+            return None
+
+        p_name = name_match.group(1).lstrip('@')
+        p_type = re.sub(r'\s+', ' ', s[:name_match.start()]).strip()
+        p_type = re.sub(r'^(?:(?:params|in|ref|out|this|scoped)\s+)+', '', p_type).strip()
+        if not p_type or not p_name:
+            return None
+        return p_type, p_name
 
     @staticmethod
     def _extract_block(text: str, start_pos: int) -> str:
@@ -331,6 +601,22 @@ class XamlParser:
     """ネスト波括弧に対応した精密XAMLバインディングパーサー"""
 
     @classmethod
+    def parse_root_info(cls, content: str) -> Tuple[str, str]:
+        """XAML 文字列のルート要素名（例: Window, UserControl）と x:Class の短縮クラス名を返します。"""
+        cleaned = re.sub(r'<!--.*?-->', '', content, flags=re.DOTALL)
+        cleaned = re.sub(r'<\?.*?\?>', '', cleaned, flags=re.DOTALL)
+        root_match = re.search(r'<\s*([A-Za-z0-9_.:-]+)\b([^>]*)>', cleaned, re.DOTALL)
+        if not root_match:
+            return "", ""
+
+        raw_tag = root_match.group(1)
+        root_tag = raw_tag.split(':')[-1]
+        attrs = root_match.group(2)
+        class_match = re.search(r'\bx:Class\s*=\s*"([^"]+)"', attrs)
+        root_class = class_match.group(1).strip().split('.')[-1] if class_match else ""
+        return root_tag, root_class
+
+    @classmethod
     def parse_file(cls, file_path: Path) -> List[XamlBinding]:
         bindings: List[XamlBinding] = []
         try:
@@ -345,6 +631,7 @@ class XamlParser:
         except Exception:
             return []
 
+        root_tag, root_class = cls.parse_root_info(content)
         lines = content.splitlines()
 
         for line_idx, line in enumerate(lines, start=1):
@@ -362,7 +649,14 @@ class XamlParser:
 
                 raw_bindings = cls._extract_binding_blocks(attr_val)
                 for raw_b in raw_bindings:
-                    b_info = cls._parse_binding_string(raw_b, attr_name, str(file_path), line_idx)
+                    b_info = cls._parse_binding_string(
+                        raw_b,
+                        attr_name,
+                        str(file_path),
+                        line_idx,
+                        root_tag=root_tag,
+                        root_class=root_class,
+                    )
                     if b_info:
                         bindings.append(b_info)
 
@@ -394,7 +688,15 @@ class XamlParser:
         return results
 
     @classmethod
-    def _parse_binding_string(cls, raw: str, target_attr: str, file_path: str, line_idx: int) -> Optional[XamlBinding]:
+    def _parse_binding_string(
+        cls,
+        raw: str,
+        target_attr: str,
+        file_path: str,
+        line_idx: int,
+        root_tag: str = "",
+        root_class: str = "",
+    ) -> Optional[XamlBinding]:
         inner = raw[len("{Binding"): -1].strip()
         if not inner:
             return XamlBinding(
@@ -403,7 +705,9 @@ class XamlParser:
                 root_property=".",
                 target_property=target_attr,
                 file_path=file_path,
-                line_number=line_idx
+                line_number=line_idx,
+                root_tag=root_tag,
+                root_class=root_class,
             )
 
         tokens = []
@@ -481,7 +785,9 @@ class XamlParser:
             source=source,
             target_property=target_attr,
             file_path=file_path,
-            line_number=line_idx
+            line_number=line_idx,
+            root_tag=root_tag,
+            root_class=root_class,
         )
 
 
@@ -554,6 +860,47 @@ class EquivalenceAuditor:
         "SidebarControl": "MainViewModel",
     }
 
+    def _resolve_window_datacontext_target(
+        self,
+        binding: XamlBinding,
+        main_vm: Optional[ClassInfo],
+        all_vm_members: Set[str],
+    ) -> Tuple[str, Optional[ClassInfo], Optional[Set[str]]]:
+        """
+        Window 参照 (MainWindowRoot / AncestorType=Window) における DataContext の検証対象を解決します。
+        戻り値: (表示用ターゲット名, 特定できた ViewModel ClassInfo または None, 未特定時のフォールバックメンバー集合または None)
+        """
+        if binding.element_name == "MainWindowRoot":
+            return ("MainViewModel", main_vm, None)
+
+        window_name = binding.root_class or Path(binding.file_path).stem
+        if binding.root_tag == "Window" and window_name and window_name != "MainWindow":
+            mapped_vm_name = self.VIEW_MODEL_MAPPINGS.get(window_name)
+            if mapped_vm_name:
+                mapped_vm = self.classes.get(mapped_vm_name)
+                if mapped_vm:
+                    return (mapped_vm.name, mapped_vm, None)
+
+            candidates: List[str] = []
+            if window_name.endswith("Dialog"):
+                candidates.append(window_name[:-len("Dialog")] + "ViewModel")
+            elif window_name.endswith("Window"):
+                candidates.append(window_name[:-len("Window")] + "ViewModel")
+            candidates.append(f"{window_name}ViewModel")
+
+            for cand in candidates:
+                cand_cls = self.classes.get(cand)
+                if cand_cls:
+                    return (cand_cls.name, cand_cls, None)
+
+            fallback_members = set(all_vm_members)
+            window_cls = self.classes.get(window_name)
+            if window_cls:
+                fallback_members.update(window_cls.get_all_members(self.classes).keys())
+            return (f"{window_name} DataContext (既知ViewModel)", None, fallback_members)
+
+        return ("MainViewModel", main_vm, None)
+
     # --------------------------------------------------------------------------
     # 1. XAML バインディング網羅性 & スコープ検証
     # --------------------------------------------------------------------------
@@ -561,8 +908,11 @@ class EquivalenceAuditor:
         results: List[AuditResult] = []
 
         all_known_members: Set[str] = set()
+        all_vm_members: Set[str] = set()
         for cls in self.all_classes:
             all_known_members.update(cls.members.keys())
+            if "ViewModel" in cls.name or "ViewModels" in cls.namespace:
+                all_vm_members.update(cls.get_all_members(self.classes).keys())
 
         wpf_builtin_props = {
             ".", "", "Value", "Key", "Count", "Length", "ActualWidth", "ActualHeight",
@@ -576,7 +926,14 @@ class EquivalenceAuditor:
         }
 
         main_vm = self.classes.get("MainViewModel")
-        main_vm_members = main_vm.get_all_members(self.classes) if main_vm else {}
+        vm_members_cache: Dict[str, Dict[str, MemberInfo]] = {}
+
+        def _get_vm_members(vm_cls: ClassInfo) -> Dict[str, MemberInfo]:
+            cached = vm_members_cache.get(vm_cls.name)
+            if cached is None:
+                cached = vm_cls.get_all_members(self.classes)
+                vm_members_cache[vm_cls.name] = cached
+            return cached
 
         checked_bindings = 0
         unresolved_bindings = 0
@@ -593,51 +950,73 @@ class EquivalenceAuditor:
             )
 
             if is_window_ref and "DataContext." in b.path:
-                # Window の DataContext (MainViewModel) へのプロパティチェーン検証
+                # Window の DataContext (MainViewModel または独立モーダル Window の ViewModel) へのプロパティチェーン検証
+                target_label, target_vm, fallback_members = self._resolve_window_datacontext_target(
+                    b, main_vm, all_vm_members
+                )
                 subpath = b.path.split("DataContext.", 1)[1]
                 parts = [re.split(r'\[', p)[0] for p in subpath.split('.') if p]
                 if parts:
                     first_prop = parts[0]
-                    if main_vm and first_prop not in main_vm_members and first_prop not in wpf_builtin_props:
-                        scope_warnings += 1
-                        results.append(AuditResult(
-                            category="XAML Binding Scope",
-                            item_name=f"DataContext.{first_prop} ({b.target_property})",
-                            status="WARN",
-                            message=f"スコープ不整合: MainViewModel にプロパティ '{first_prop}' は存在しません in {rel_path}:{b.line_number}",
-                            details=[
-                                f"式: {b.raw_binding}",
-                                f"参照先: {b.element_name or b.relative_source}",
-                                f"完全パス: {b.path}"
-                            ],
-                            file_path=b.file_path,
-                            line_number=b.line_number
-                        ))
-                        continue
-                    elif main_vm and len(parts) > 1:
-                        # 2段階目以降のプロパティチェーン追跡
-                        curr_member = main_vm_members.get(first_prop)
-                        if curr_member:
-                            target_type = curr_member.data_type.rstrip('?').strip()
-                            gen_match = re.search(r'<([A-Za-z0-9_.]+)>', target_type)
-                            if gen_match:
-                                target_type = gen_match.group(1).split('.')[-1]
-                            next_cls = self.classes.get(target_type)
-                            if next_cls:
-                                next_members = next_cls.get_all_members(self.classes)
-                                second_prop = parts[1]
-                                if second_prop not in next_members and second_prop not in wpf_builtin_props:
-                                    scope_warnings += 1
-                                    results.append(AuditResult(
-                                        category="XAML Binding Scope",
-                                        item_name=f"{first_prop}.{second_prop} ({b.target_property})",
-                                        status="WARN",
-                                        message=f"スコープ不整合: {next_cls.name} にプロパティ '{second_prop}' は存在しません in {rel_path}:{b.line_number}",
-                                        details=[f"式: {b.raw_binding}", f"親プロパティ型: {next_cls.name}"],
-                                        file_path=b.file_path,
-                                        line_number=b.line_number
-                                    ))
-                                    continue
+                    if target_vm is not None:
+                        target_vm_members = _get_vm_members(target_vm)
+                        if first_prop not in target_vm_members and first_prop not in wpf_builtin_props:
+                            scope_warnings += 1
+                            results.append(AuditResult(
+                                category="XAML Binding Scope",
+                                item_name=f"DataContext.{first_prop} ({b.target_property})",
+                                status="WARN",
+                                message=f"スコープ不整合: {target_vm.name} にプロパティ '{first_prop}' は存在しません in {rel_path}:{b.line_number}",
+                                details=[
+                                    f"式: {b.raw_binding}",
+                                    f"参照先: {b.element_name or b.relative_source}",
+                                    f"完全パス: {b.path}"
+                                ],
+                                file_path=b.file_path,
+                                line_number=b.line_number
+                            ))
+                            continue
+                        elif len(parts) > 1:
+                            # 2段階目以降のプロパティチェーン追跡
+                            curr_member = target_vm_members.get(first_prop)
+                            if curr_member:
+                                target_type = curr_member.data_type.rstrip('?').strip()
+                                gen_match = re.search(r'<([A-Za-z0-9_.]+)>', target_type)
+                                if gen_match:
+                                    target_type = gen_match.group(1).split('.')[-1]
+                                next_cls = self.classes.get(target_type)
+                                if next_cls:
+                                    next_members = next_cls.get_all_members(self.classes)
+                                    second_prop = parts[1]
+                                    if second_prop not in next_members and second_prop not in wpf_builtin_props:
+                                        scope_warnings += 1
+                                        results.append(AuditResult(
+                                            category="XAML Binding Scope",
+                                            item_name=f"{first_prop}.{second_prop} ({b.target_property})",
+                                            status="WARN",
+                                            message=f"スコープ不整合: {next_cls.name} にプロパティ '{second_prop}' は存在しません in {rel_path}:{b.line_number}",
+                                            details=[f"式: {b.raw_binding}", f"親プロパティ型: {next_cls.name}"],
+                                            file_path=b.file_path,
+                                            line_number=b.line_number
+                                        ))
+                                        continue
+                    elif fallback_members is not None:
+                        if first_prop not in fallback_members and first_prop not in wpf_builtin_props:
+                            scope_warnings += 1
+                            results.append(AuditResult(
+                                category="XAML Binding Scope",
+                                item_name=f"DataContext.{first_prop} ({b.target_property})",
+                                status="WARN",
+                                message=f"スコープ不整合: {target_label} にプロパティ '{first_prop}' は存在しません in {rel_path}:{b.line_number}",
+                                details=[
+                                    f"式: {b.raw_binding}",
+                                    f"参照先: {b.element_name or b.relative_source}",
+                                    f"完全パス: {b.path}"
+                                ],
+                                file_path=b.file_path,
+                                line_number=b.line_number
+                            ))
+                            continue
 
             # --- 一般プロパティの網羅性チェック ---
             if root_prop in wpf_builtin_props:

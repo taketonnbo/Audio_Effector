@@ -1,12 +1,10 @@
-﻿using System;
-using System.Runtime.ExceptionServices;
-using System.Threading;
-using System.Windows;
+﻿using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using AudioEffector.Presentation.ViewModels;
 using AudioEffector.Presentation.Views;
 using AudioEffector.Tests.Presentation.Diagnostics;
+using AudioEffector.Tests.Presentation.Helpers;
 using Xunit;
 
 namespace AudioEffector.Tests.Presentation.Views;
@@ -16,47 +14,6 @@ namespace AudioEffector.Tests.Presentation.Views;
 /// </summary>
 public sealed class TransferConfirmationDialogTests
 {
-    private static void RunInStaThread(Action action)
-    {
-        Exception? threadEx = null;
-        var thread = new Thread(() =>
-        {
-            try
-            {
-                SynchronizationContext.SetSynchronizationContext(
-                    new System.Windows.Threading.DispatcherSynchronizationContext(
-                        System.Windows.Threading.Dispatcher.CurrentDispatcher));
-
-                if (System.Windows.Application.Current == null)
-                {
-                    _ = new System.Windows.Application
-                    {
-                        ShutdownMode = ShutdownMode.OnExplicitShutdown
-                    };
-                }
-
-                action();
-            }
-            catch (Exception ex)
-            {
-                threadEx = ex;
-            }
-            finally
-            {
-                System.Windows.Threading.Dispatcher.CurrentDispatcher.InvokeShutdown();
-            }
-        });
-
-        thread.SetApartmentState(ApartmentState.STA);
-        thread.Start();
-        thread.Join();
-
-        if (threadEx != null)
-        {
-            ExceptionDispatchInfo.Capture(threadEx).Throw();
-        }
-    }
-
     /// <summary>
     /// 形式変換のみ該当する場合、変換確認セクションのみ表示され、転送開始ボタンが既定ボタンとなり、
     /// 各ボタン押下で対応する IsConfirmed 状態が設定されることを検証します。
@@ -66,7 +23,7 @@ public sealed class TransferConfirmationDialogTests
     [InlineData("CancelButton", false)]
     public void ボタン操作_形式変換のみ確認時_期待されるセクション表示とIsConfirmedが設定されること(string buttonName, bool expectedConfirmed)
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             using var listener = new BindingErrorTraceListener();
@@ -111,7 +68,7 @@ public sealed class TransferConfirmationDialogTests
     [Fact]
     public void 統合表示_容量不足と形式変換が同時該当する場合_両セクションが表示されキャンセルが既定ボタンになること()
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             using var listener = new BindingErrorTraceListener();
@@ -158,14 +115,11 @@ public sealed class TransferConfirmationDialogTests
     [InlineData("Presentation/Themes/LightTheme.xaml")]
     public void テーマ適用_ダークおよびライトテーマ描画時_バインディングエラー0件でテーマブラシが適用されること(string themePath)
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             using var listener = new BindingErrorTraceListener();
-            var themeDict = new ResourceDictionary
-            {
-                Source = new Uri($"pack://application:,,,/AudioEffector;component/{themePath}", UriKind.Absolute)
-            };
+            var themeDict = WpfStaTestHelper.CreateThemeDictionary(themePath);
 
             var request = new TransferConfirmationRequest(
                 totalTrackCount: 5,
@@ -204,14 +158,11 @@ public sealed class TransferConfirmationDialogTests
     [InlineData("Presentation/Themes/LightTheme.xaml")]
     public void 容量不足単独表示_ダークおよびライトテーマ描画時_変換セクション非表示で両ボタンのテーマブラシと枠線が正しく適用されること(string themePath)
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             using var listener = new BindingErrorTraceListener();
-            var themeDict = new ResourceDictionary
-            {
-                Source = new Uri($"pack://application:,,,/AudioEffector;component/{themePath}", UriKind.Absolute)
-            };
+            var themeDict = WpfStaTestHelper.CreateThemeDictionary(themePath);
 
             var request = new TransferConfirmationRequest(
                 totalTrackCount: 6,

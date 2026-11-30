@@ -147,10 +147,12 @@ public void IsHiRes判定_サンプリングレートとビット深度の組み
 3. **UI / WPFスレッドの取り扱いとリソース解放・デッドロック防止（必須厳守）**:
    - **プロダクションコード変更の禁止**:
      テストを通しやすくする（テストの都合に合わせる）目的で、本体（プロダクションコード）を安易に変更してはなりません。テスト側でリソース管理・後始末を徹底してください。
-   - **STAスレッド用 `Application` の終了モード設定と Dispatcher シャットダウン必須化**:
-     - STA スレッド内で `System.Windows.Application` を生成して複数ウィンドウ／コントロールを検証する場合は、`ShutdownMode = ShutdownMode.OnExplicitShutdown` を設定すること（既定の `OnLastWindowClose` のままだと、1 つ目のテスト用ホスト `Window` を `Close()` したタイミングで `Application` が自動終了し、同一スレッド内や後続テストのウィンドウ描画が失敗する原因となる）。
-     - あわせて、スレッド終了時に必ず `finally` 句で `System.Windows.Threading.Dispatcher.CurrentDispatcher.InvokeShutdown();` を呼び出して Dispatcher リソースを明示的に解放・シャットダウンすること。これを怠ると、プロセス内に生存しないスレッドに紐づく `Application.Current` / `Dispatcher` が残留し、後続テストでの `dispatcher.Invoke()` が完了せず永久ハング・デッドロックを引き起こします。
-     - **参照実装**: `AudioEffector.Tests\Presentation\Views\LyricsViewTests.cs` の `RunInStaThread(Action action)`。
+   - **STAスレッド用 `Application` の終了モード設定・Dispatcher シャットダウン・`DispatcherFrame` 待機（共通ヘルパー利用必須）**:
+     - 新規の WPF ビュー／ウィンドウ／コントロールテストでは、`RunInStaThread` や `DispatcherFrame` 待機を各テストクラスへ独自コピペせず、共通ヘルパー **`AudioEffector.Tests\Presentation\Helpers\WpfStaTestHelper.cs`** を使用すること。
+       - `WpfStaTestHelper.RunInStaThread(Action)`: STA スレッド生成、`DispatcherSynchronizationContext` 設定、`System.Windows.Application` 初期化（`ShutdownMode.OnExplicitShutdown` — 既定の `OnLastWindowClose` のままだと 1 つ目のテスト用ホスト `Window` を `Close()` したタイミングで `Application` が自動終了し、同一スレッド内や後続テストの描画失敗、および `dotnet test --filter` 単独実行時の `pack://application:,,,/...` `UriFormatException` の原因となる）、`finally` 句での `Dispatcher.CurrentDispatcher.InvokeShutdown()`、および `ExceptionDispatchInfo` によるスタックトレース保持再送出を一括提供する。
+       - `WpfStaTestHelper.WaitForTaskWithDispatcherPump(Task, TimeSpan, string?)`: コンストラクタ等で非同期初期化（`InitialLoadTask` 等）を開始する ViewModel をホストするテストにおいて、`DispatcherFrame` とタイムアウト付き `CancellationTokenSource` で UI スレッドをデッドロックさせずに安全に完了待機する。
+       - `WpfStaTestHelper.CreateThemeDictionary(string)` / `WpfStaTestHelper.EnsureAppConverterResources()`: `DarkTheme.xaml` / `LightTheme.xaml` の `ResourceDictionary` 読み込みと、`App.xaml` 由来コンバーター（`BoolToVis` / `InvertBool` / `NullToVis` 等）のスコープ付き登録・破棄時自動復元を提供する。
+     - **参照実装**: `AudioEffector.Tests\Presentation\Helpers\WpfStaTestHelper.cs`（利用例: `DeviceManagerDialogTests.cs`, `DeviceSyncViewTests.cs`, `TransferConfirmationDialogTests.cs`, `LyricsViewTests.cs`）。
    - **仮想化 `ListBox`（`VirtualizingStackPanel` + `ScrollViewer.CanContentScroll="True"`）の実レンダリング検証パターン**:
      - UI 仮想化を用いる `ListBox` ビューでは、単なる `BindingErrorTraceListener` によるバインディングエラー 0 件検証や添付プロパティ値の確認にとどまらず、実サイズレイアウト（オフスクリーンホスト `Window` での `Show()` および `UpdateLayout()`）上で以下を検証すること。
        - 内部 `ScrollViewer.ViewportHeight` が `ItemsPresenter.Margin` 等のレイアウト設定により圧縮・潰れていないこと（`ListBox.ActualHeight` と概ね一致すること）。
@@ -164,6 +166,16 @@ public void IsHiRes判定_サンプリングレートとビット深度の組み
      - **アンチパターン**: 実 WPF `Window` / `UserControl` を描画しつつ `async Task` 非同期コマンドを検証するテストで、スレッド判定なしに直接 `action()` を呼ぶ `ImmediateDispatcherStub` を注入すること。`ConfigureAwait(false)` や `TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously)` 後のワーカースレッド継続から `RaiseCanExecuteChanged()`（`ButtonBase.UpdateCanExecute()`）や `PropertyChanged` が実 WPF コントロールへ直接到達し、`Dispatcher.VerifyAccess()` のスレッド所有権違反による `InvalidOperationException` を引き起こす。
      - **推奨パターン**: STA スレッドの `Dispatcher.CurrentDispatcher` をラップし、`dispatcher.CheckAccess()` が `true` なら即時実行、`false` なら `dispatcher.Invoke(action)` / `dispatcher.BeginInvoke(action)` へマーシャリングするスタブ（例: `DispatcherUiDispatcherStub`）を使用すること。あわせて非同期 STA テストでは `DispatcherSynchronizationContext` と `DispatcherFrame` を用いたメッセージポンプ（`RunInStaThreadAsync`）と組み合わせ、`finally` で `dispatcher.InvokeShutdown()` を確実に実行すること。
      - **参照実装**: `AudioEffector.Tests\Presentation\Views\LrcGeneratorViewTests.cs` の `DispatcherUiDispatcherStub` および `RunInStaThreadAsync`。
+   - **WPF 暗黙 `Dispatcher` 競合ガード（非スレッドプールかつ STA スレッド限定取得）**:
+     - **背景・罠**: スレッドプール（MTA）上で `BitmapImage` 等の `DispatcherObject` を生成するテスト（例: `AlbumArtLoaderTests`）と共存する環境では、WPF が当該スレッドプールスレッドへ暗黙的かつ非ポンプの `Dispatcher` を紐づける。別テストの `async Task` 継続が同スレッドで実行された際に `Dispatcher.FromThread(Thread.CurrentThread)` 単体や他テストの `Application.Current?.Dispatcher` を参照すると、その非ポンプ `Dispatcher` を拾ってしまい、`BeginInvoke` コアレッシング予約が未実行のまま放置されるテスト間競合が発生する。
+     - **必須指針**: UI コアレッシング等で現在スレッドの `Dispatcher` を取得する場合は、必ず **非スレッドプールかつ STA スレッド限定ガード** を設け、該当しない場合（または `HasShutdownStarted || HasShutdownFinished` 時）は同期フォールバックすること。
+       ```csharp
+       Dispatcher? dispatcher = !Thread.CurrentThread.IsThreadPoolThread
+           && Thread.CurrentThread.GetApartmentState() == ApartmentState.STA
+           ? Dispatcher.FromThread(Thread.CurrentThread)
+           : null;
+       ```
+     - **参照実装**: `AudioEffector\Presentation\ViewModels\DeviceBrowserViewModel.cs` の `ScheduleSelectionSummaryUpdate()`。
    - **`BindsTwoWayByDefault` コントロール（`ProgressBar.Value` 等）の XAML バインディング検証補足**:
      - `ProgressBar.Value`（`RangeBase.Value`）など WPF 既定メタデータで `BindsTwoWayByDefault = true` となる依存関係プロパティへ ViewModel 側の `private set` / getter 専用の読み取り専用プロパティ（例: `ModelDownloadProgress`, `Progress`）をバインドする場合は、XAML 側で `Mode=OneWay` を明示すること（省略すると実 WPF インスタンス化時に `InvalidOperationException` が発生する）。
      - ViewModel 単体テストのみではこの実行時例外を検知できないため、実 WPF ホスト `Window` 描画テスト（`BindingErrorTraceListener` 併用）で例外・バインディングエラー 0 件を検証すること。
@@ -216,6 +228,38 @@ public void IsHiRes判定_サンプリングレートとビット深度の組み
      - 非 DI 経路を無防備に `new MainViewModel()` で検証すると、実環境の `%APPDATA%\AudioEffector` 配下ファイルを読み書き・汚染するリスクがある。
      - フォールバック経路のテストでは、`App.ServiceProvider` へ一時ディレクトリを指す `IDataDirectoryProvider`（`new DataDirectoryProvider(tempDir)`）および最低限の基盤スタブ（`IUiDispatcher` / `ISettingsService` / `IAudioService` 等）のみを登録し、`try / finally` で `App.ServiceProvider` の復元と一時ディレクトリの削除を必ず実施すること。
    - **参照実装**: `AudioEffector.Tests\Presentation\ViewModels\MainViewModelTests.cs` の `StatsReset同期_DI構成でResetAllStats実行時_最近再生した曲および左右統計ビューが即座に空状態へ同期されること` および `StatsReset同期_フォールバック生成経路でResetAllStats実行時_共有インスタンス経由で3画面すべてが空状態へ同期されること`。
+6. **ファイル I/O・機器転送（順転送／逆転送／無線転送）系テストの必須境界パターン**:
+   - ファイルコピー・ダウンロード・デバイス転送（MTP / FileSystem / ネットワーク転送等）を扱うテストでは、正常系に加えて以下の境界ケースを必ず網羅すること。
+   - **ファイル名サニタイズとパス逸脱防御**:
+     - コロン `:` を含む外部デバイス由来のファイル名（例: `Re:Zero.mp3`）が `Path.GetFileName` 単独使用によって無言切り捨てされず、末尾セパレータ基準で抽出・置換されること。
+     - Windows 禁止文字（`Path.GetInvalidFileNameChars()`＋`:`）の置換、相対セグメント（`.` / `..`）および空ファイル名の拒否を検証すること。
+     - 保存先ディレクトリ配下判定（`IsPathWithinDirectory` 等）において、兄弟プレフィックスディレクトリ（例: `C:\Dest` に対する `C:\Dest2\file.mp3`）や末尾区切り文字の有無で誤判定しないことを検証すること。
+   - **既存ファイル保護と途中キャンセル時不完全ファイル削除**:
+     - 保存先に既存同名ファイルが存在する場合に `false`（またはスキップ）を返し、既存ファイルの内容が `FileMode.Create` による 0 バイト切り詰め上書きや `finally` クリーンアップで誤削除されず完全保護されることを検証すること（`File.Exists` 事前チェック＋`FileMode.CreateNew`＋`destCreated` フラグの動作保証）。
+     - コピー・ダウンロードの途中キャンセル／例外発生時に、今回新規作成した不完全ファイルのみが確実に削除されて残留しないことを検証すること。
+   - **双方向転送のルート切断検知とキャンセル抑止・完了追跡**:
+     - 順転送での保存先ルート消失、および逆転送での転送元ルート（`_basePath` / `RootPath`）不在・MTP 切断発生時に、残曲を個別エラー計上し続けず回復不能エラー（`WasAbortedByFatalError = true` 等）で安全中断され、不完全ファイルが残留しないことを検証すること。
+     - ダイアログ閉鎖を伴うキャンセル（抑止フラグ有効時）に結果通知やライブラリ再反映が抑止され、進行中の非同期タスク（`ActiveImportTask` 等）の完了を追跡して後続のデバイス再走査・容量取得と直列化できることを検証すること。
+   - **参照実装**:
+     - `AudioEffector.Infrastructure.Tests\DataTransfer\MtpDataTransferAdapterTests.cs`（`DownloadTrackFromDeviceAsync_保存先に既存ファイル存在時_falseを返し既存ファイルが保護されること`、`DownloadTrackFromDeviceAsync_途中キャンセル時_falseを返し不完全ファイルが削除されること`、`TransferCompanionFileAsync_正常系と不正ファイル名および不在ファイル_安全に転送または拒否されること`）
+     - `AudioEffector.Tests\Presentation\ViewModels\DeviceManagerViewModelTests.cs`（`ResolveImportFileName_各種ファイル名と境界入力_適切にサニタイズまたは拒否されること`、`IsPathWithinDirectory_兄弟プレフィックスや末尾区切りを含む境界値_正しく判定されること`、`ImportTracksToPcAsync_MTP切断発生時_回復不能エラーで安全中断され不完全ファイルが残らないこと`、`ImportTracksToPcAsync_FileSystem転送元ルート不在時_回復不能エラーで安全中断されること`、`CancelImport_抑止フラグ有効時_結果通知とライブラリ再反映が抑止されActiveImportTaskで完了追跡できること`）
+7. **`ISampleProvider` 実装クラスにおける NAudio `WaveBuffer` 互換テスト（必須）**:
+   - NAudio の `SampleToWaveProvider` 等は `WaveOutEvent` / `WasapiOut` の実出力経路において、`byte[]` を `WaveBuffer` 経由で `float[]` として `ISampleProvider.Read(float[] buffer, int offset, int count)` へ渡す。通常の `new float[]` のみを渡す単体テストでは、`Array.Copy` / `Array.Clear` / `Span` 実体型依存操作による実行時 `ArrayTypeMismatchException` を検知できない。
+   - **必須指針**: `ISampleProvider` 実装クラスを新規追加または `Read` ロジックを改修する単体テストでは、通常の `new float[]` を用いるテストに加えて、**NAudio の `new WaveBuffer(new byte[sampleCount * sizeof(float)]).FloatBuffer` を渡して呼び出す互換テストを 1 ケース以上必ず含めること**（無音ゼロ埋めやオフセット書き込み経路を持つ場合はそれらもあわせて検証する）。
+   - **実装パターン**:
+     ```csharp
+     // Arrange
+     const int sampleCount = 1024;
+     var byteBacking = new byte[sampleCount * sizeof(float)];
+     var waveBuffer = new WaveBuffer(byteBacking);
+
+     // Act
+     int read = sut.Read(waveBuffer.FloatBuffer, 0, sampleCount);
+
+     // Assert
+     Assert.Equal(sampleCount, read);
+     ```
+   - **参照実装**: `AudioEffector.Infrastructure.Tests\Audio\BufferedAsyncSampleProviderTests.cs` の `Read_NAudioのWaveBuffer経由で呼び出した場合_例外なくサンプルが読み出せること`。
 
 ---
 
@@ -268,6 +312,12 @@ public void IsHiRes判定_サンプリングレートとビット深度の組み
      await sut.CheckDeviceAlbumsAsync();
      await sut.RefreshSelectedDeviceStorageAsync();
      ```
-5. **フレーク修正時の Verifier 保護と再現確認（必須厳守）**:
+5. **共有非同期初期化タスクのキャンセル非巻き添え回帰テスト**:
+   - 複数経路から合流される共有初回ロードタスク（例: `LibraryViewModel.InitializeFavoritesAsync(CancellationToken)`、`PlaylistViewModel.EnsurePlaylistsLoadedAsync(CancellationToken)`）を実装・改修する際は、`TaskCompletionSource` 等で非同期ロードを待機状態に保持したうえで、**先行呼び出し元の `CancellationToken` をキャンセルした直後に後続呼び出し元が同じ共有ロードへ合流して正常完了できること**（先行呼び出し元のみ `OperationCanceledException` で抜けること）を検証する回帰テストを必ず追加すること。
+   - あわせて、遅延ロード進行中に同期フォールバックや先行書き込み（新規作成・状態更新等）が割り込んだ場合でも、後から完了した非同期ロード結果で最新状態が上書き消失しないこと（`volatile` フラグ＋`onlyIfNotLoaded` ガード）を検証すること。
+   - **参照実装**:
+     - `AudioEffector.Tests\Presentation\ViewModels\LibraryViewModelTests.cs`（`InitializeFavoritesAsync_先行呼び出し元キャンセル直後に後続呼び出し時_巻き添え中断されず正常読込されること`）
+     - `AudioEffector.Tests\Presentation\ViewModels\PlaylistViewModelTests.cs`（`EnsurePlaylistsLoadedAsync_先行呼び出し元がキャンセルされた場合_合流した後続呼び出し元は巻き添えにならず完了すること`、`EnsurePlaylistsLoadedAsync_非同期読込中に新規作成が割り込んだ場合_古い非同期結果で上書き消失せず両方保持すること`）
+6. **フレーク修正時の Verifier 保護と再現確認（必須厳守）**:
    - フレーク解消を目的とした **テストケースの削除、`Skip` 属性の付与、アサーション条件の弱体化・コメントアウトは一切禁止** します（[loop_engineering_rules.md](loop_engineering_rules.md) の Verifier 保護に準拠）。
    - 修正後は、対象テストの **単独連続実行** および **`.\tools\verify_loop.ps1 -Full` によるソリューション全体の並列実行** の両方で安定合格することを確認してください。

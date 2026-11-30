@@ -59,6 +59,12 @@ flowchart TD
 
 ### Phase 1: 実装・単体テスト追加
 1. 計画に沿ってプロダクションコードを実装する（アーキテクチャ境界・コーディング規約・パフォーマンス基準を順守）。
+   - **新規 JSON 永続化リポジトリ／データファイル追加時の必須連動チェックリスト（4 点セット）**:
+     新規に JSON 永続化ファイル・リポジトリを追加する場合は、保存先変更時の移行漏れ・リロード漏れを防ぐため、以下の 4 点を必ず漏れなく実装・確認する：
+     1. **動的パス解決と DI 登録**: `IDataDirectoryProvider` による保存先動的追従・`IJsonFileLockHelper` によるプロセス間排他および原子的書き込みを実装し、`AudioEffector.Infrastructure/DependencyInjection.cs`（`AddInfrastructureServices`）へ Singleton 登録する。
+     2. **データ移行対象への登録**: `AudioEffector.Application/ApplicationServices/DataDirectoryMigrationService.cs` の `DefaultManagedFileNames` へ対象 JSON ファイル名を追加する（既定ディレクトリ固定の `settings.json` を除く）。
+     3. **保存先変更時の UI リロード連動**: `AudioEffector/Presentation/ViewModels/MainViewModel.cs` のデータ保存先変更時リロード処理（`ReloadDataAfterDirectoryChange()`）へ、対象 ViewModel の `Refresh()` / 再読込呼び出しを追加する。
+     4. **DI・並行書き込み回帰テスト**: `AudioEffector.Infrastructure.Tests/Repository/JsonRepositoryConcurrencyAndDiTests.cs` のカスタム `dataDirectory` テストおよび専用リポジトリテストへ検証ケースを追加する。
 2. `test_rules.md` に準拠した単体テスト（4 層対称配置、`sut` 命名、AAA コメント、日本語テスト名・XML コメント、`using` 破棄、STA スレッドの `InvokeShutdown()`）を追加・更新する。
    - **既存テストファイルの事前確認・追記優先ガード（上書き禁止）**:
      - 単体テストを追加・更新する前に、必ず該当テストファイル（例: `AudioEffector.Domain.Tests/Entities/<ClassName>Tests.cs` 等）の存在有無を事前確認し、存在する場合は内容を読み込んで把握する。
@@ -129,6 +135,7 @@ PR の全指摘が解消・完了（または安全停止）したタイミン�
 
 ## 完了チェックリスト
 - [ ] Phase 0 で Done 定義・対象ベースブランチ（通常は `develop`、Epic 子 Issue は統合ブランチ）と作業ブランチを確定した
+- [ ] 新規 JSON 永続化リポジトリ／データファイルを追加した場合、必須連動 4 点セット（動的パス解決・DI 登録／`DataDirectoryMigrationService.DefaultManagedFileNames`／`MainViewModel.ReloadDataAfterDirectoryChange()`／`JsonRepositoryConcurrencyAndDiTests` および専用リポジトリテスト）を漏れなく確認した
 - [ ] 単体テストの追加・更新時に既存テストファイルの存在を事前確認し、`edit_file` 等による追記優先で既存テストケースが誤って削除・上書きされていないことを `git diff` 等で確認した
 - [ ] Verifier 保護（テスト改ざん・基準緩和なし）と停止条件を順守した
 - [ ] 最終ゲートとして `.\tools\verify_loop.ps1 -Full -BaseBranch "<BaseBranch>" -PreferOriginBase` が終了コード `0`（全 7 ゲート合格）で通過し、`.agent_build/` が残留していない
