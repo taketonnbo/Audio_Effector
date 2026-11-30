@@ -511,11 +511,12 @@ public class EqualizerApplicationService
 
         IReadOnlyList<EqualizerPreset> existingPresets = await GetPresetsAsync(cancellationToken).ConfigureAwait(false);
         var existingNames = new HashSet<string>(existingPresets.Select(p => p.Name), StringComparer.OrdinalIgnoreCase);
+        var builtInNames = new HashSet<string>(existingPresets.Where(p => !p.IsCustom).Select(p => p.Name), StringComparer.OrdinalIgnoreCase);
         var imported = new List<(EqualizerPreset Preset, float? PreampDb)>();
 
         foreach (var entry in parsed.Value)
         {
-            string targetName = ResolveUniquePresetName(entry.Name, existingNames, overwriteExisting);
+            string targetName = ResolveUniquePresetName(entry.Name, existingNames, builtInNames, overwriteExisting);
             existingNames.Add(targetName);
             EqualizerPreset preset = entry.ToEntity(targetName);
             await SaveCustomPresetAsync(preset, cancellationToken).ConfigureAwait(false);
@@ -547,7 +548,8 @@ public class EqualizerApplicationService
 
         IReadOnlyList<EqualizerPreset> existingPresets = await GetPresetsAsync(cancellationToken).ConfigureAwait(false);
         var existingNames = new HashSet<string>(existingPresets.Select(p => p.Name), StringComparer.OrdinalIgnoreCase);
-        string resolvedName = ResolveUniquePresetName(parsed.Value.Preset.Name, existingNames, overwriteExisting);
+        var builtInNames = new HashSet<string>(existingPresets.Where(p => !p.IsCustom).Select(p => p.Name), StringComparer.OrdinalIgnoreCase);
+        string resolvedName = ResolveUniquePresetName(parsed.Value.Preset.Name, existingNames, builtInNames, overwriteExisting);
 
         EqualizerPreset finalPreset = string.Equals(resolvedName, parsed.Value.Preset.Name, StringComparison.Ordinal)
             ? parsed.Value.Preset
@@ -564,10 +566,15 @@ public class EqualizerApplicationService
         return Result.Success(finalResult);
     }
 
-    private static string ResolveUniquePresetName(string requestedName, HashSet<string> existingNames, bool overwriteExisting)
+    private static string ResolveUniquePresetName(
+        string requestedName,
+        HashSet<string> existingNames,
+        HashSet<string> builtInNames,
+        bool overwriteExisting)
     {
         string baseName = string.IsNullOrWhiteSpace(requestedName) ? "Imported Preset" : requestedName.Trim();
-        if (overwriteExisting || !existingNames.Contains(baseName))
+        bool isBuiltInConflict = builtInNames.Contains(baseName);
+        if (!isBuiltInConflict && (overwriteExisting || !existingNames.Contains(baseName)))
         {
             return baseName;
         }
