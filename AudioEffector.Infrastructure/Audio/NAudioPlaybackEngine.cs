@@ -171,8 +171,8 @@ public class NAudioPlaybackEngine : IAudioEngine
                     preparedReadAheadBuffer = null;
                     Volatile.Write(ref _equalizer, preparedEqualizer);
                     _volumeProvider = preparedVolumeProvider;
-                    _sampleAggregator = preparedSampleAggregator;
-                    _sampleAggregator.FftCalculated += OnSampleAggregatorFftCalculated;
+                    preparedSampleAggregator.FftCalculated += OnSampleAggregatorFftCalculated;
+                    Volatile.Write(ref _sampleAggregator, preparedSampleAggregator);
                     Volatile.Write(ref _positionTracker, preparedPositionTracker);
                     Interlocked.Exchange(ref _totalDurationTicks, totalTicks);
                     Interlocked.Exchange(ref _endOfStreamReachedFlag, 0);
@@ -464,10 +464,11 @@ public class NAudioPlaybackEngine : IAudioEngine
 
     private void CleanupCurrentPlayback()
     {
-        if (_sampleAggregator != null)
+        var aggregator = Volatile.Read(ref _sampleAggregator);
+        if (aggregator != null)
         {
-            _sampleAggregator.FftCalculated -= OnSampleAggregatorFftCalculated;
-            _sampleAggregator = null;
+            aggregator.FftCalculated -= OnSampleAggregatorFftCalculated;
+            Volatile.Write(ref _sampleAggregator, null);
         }
 
         if (_outputDevice != null)
@@ -527,6 +528,44 @@ public class NAudioPlaybackEngine : IAudioEngine
         Volatile.Write(ref _positionTracker, null);
         Interlocked.Exchange(ref _totalDurationTicks, 0L);
         Interlocked.Exchange(ref _endOfStreamReachedFlag, 0);
+    }
+
+    /// <summary>
+    /// 最新の再生ステレオ波形（L/R）スナップショットをオンデマンドでコピーします（ゼロアロケーション）
+    /// </summary>
+    /// <param name="leftDest">左チャネル波形の書き込み先バッファ</param>
+    /// <param name="rightDest">右チャネル波形の書き込み先バッファ</param>
+    /// <param name="sampleRate">サンプリングレート（Hz）</param>
+    /// <returns>コピーに成功した場合は <see langword="true"/></returns>
+    public bool TryGetLatestStereoSamples(Span<float> leftDest, Span<float> rightDest, out int sampleRate)
+    {
+        var aggregator = Volatile.Read(ref _sampleAggregator);
+        if (aggregator is null)
+        {
+            sampleRate = 0;
+            return false;
+        }
+
+        return aggregator.TryCopyLatestStereoSamples(leftDest, rightDest, out sampleRate);
+    }
+
+    /// <summary>
+    /// 最新の再生ステレオ波形スナップショットからオンデマンドでMid/SideそれぞれのFFT振幅を計算します（ゼロアロケーション）
+    /// </summary>
+    /// <param name="midDest">Mid成分のFFT振幅書き込み先バッファ</param>
+    /// <param name="sideDest">Side成分のFFT振幅書き込み先バッファ</param>
+    /// <param name="sampleRate">サンプリングレート（Hz）</param>
+    /// <returns>算出に成功した場合は <see langword="true"/></returns>
+    public bool TryGetLatestMidSideFftMagnitudes(Span<double> midDest, Span<double> sideDest, out int sampleRate)
+    {
+        var aggregator = Volatile.Read(ref _sampleAggregator);
+        if (aggregator is null)
+        {
+            sampleRate = 0;
+            return false;
+        }
+
+        return aggregator.TryCalculateMidSideFftMagnitudes(midDest, sideDest, out sampleRate);
     }
 
     /// <summary>
