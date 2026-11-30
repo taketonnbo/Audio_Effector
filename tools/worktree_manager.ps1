@@ -414,9 +414,10 @@ try {
                     }
                 }
                 else {
-                    $branchPattern = "^(feat|fix|docs|style|refactor|test|chore|feature)/$($target.IssueNumber)-[A-Za-z0-9._-]+$"
+                    $allowedTypes = "feat|fix|docs|style|refactor|test|chore|feature"
+                    $branchPattern = "^($allowedTypes)/$($target.IssueNumber)-[A-Za-z0-9._-]+$"
                     if ($BranchName -notmatch $branchPattern) {
-                        throw "ブランチ名 '$BranchName' は規約 '<Type>/$($target.IssueNumber)-<slug>' に一致しません。"
+                        throw "ブランチ名 '$BranchName' は規約 '<Type>/$($target.IssueNumber)-<slug>' に一致しません。許可 <Type>: $allowedTypes（詳細は .agents/rules/branch_operation_rules.md を参照）"
                     }
                 }
             }
