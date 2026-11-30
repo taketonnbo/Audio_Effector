@@ -45,6 +45,7 @@ flowchart TD
    - 停止条件（同一原因の連続失敗 3 回、実装ループ最大 10 回、レビュー対応最大 5 往復）
 3. 最新の `<BaseBranch>`（通常は `develop` / `origin/develop`、Epic 子 Issue は `epic/<Epic番号>-<説明>` / `origin/epic/<Epic番号>-<説明>`）から命名規則（`<Type>/<Issue番号>-<簡潔な説明>`）に従って作業環境を準備する（複数セッション同時稼働時の衝突防止のため、**専用ワークツリーモードを既定**とする）：
    - **専用ワークツリーモード（既定：単一 Issue・Epic 順次／並列実行共通）**:
+     - ブランチ作成前に `.agents/rules/branch_operation_rules.md` の許可 `<Type>` 一覧（標準: `feat|fix|docs|refactor|test|chore`、許容: `style|feature`）を確認し、`[パフォーマンス改善]`・`[UI改修]`・`[機能改善]` 等でも `perf/*` 等の未許可 Type を使わず推奨 Type（`fix/*` または `feat/*` 等）を選定する。
      - 作成前に親リポジトリの `git status -sb`・`git worktree list` を確認し、他セッション稼働や未コミット変更へ干渉しないことを確認する（親リポジトリでの `git checkout` は行わない）。
      - `tools/worktree_manager.ps1` を用いて `.agent_worktrees/issue-<Issue番号>` を作成し（最大 3 並列上限ガード付き）、以降の全作業・コマンド実行・検証ログ出力（`.agent_logs/verify_issue_<Issue番号>.json`）はそのワークツリー内で行う。親リポジトリ直下・他ワークツリー、および `.agent_logs/epic_<番号>_state.json` は変更しない。
      ```powershell

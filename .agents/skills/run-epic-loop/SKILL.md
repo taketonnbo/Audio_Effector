@@ -100,6 +100,7 @@ flowchart TD
    ```
 2. `epic_tracker.py`（`compute_next_actions()`）の優先順位（`create_integration_branch` [priority 1] / `fix_pr_base` [priority 1] / `sync_branch` [コンフリクト: priority 1] > `sync_branch` [追従: priority 2] / `fix_review` [priority 2] > `ready_to_merge` [priority 3] > `review_pr` [priority 4] > `resume_implementing` [priority 5] > `start_issue` [priority 6]）と並列スロット残数（`available_slots = max(0, max_parallel - active_slots)`）に従ってディスパッチする：
    - **単一 `pending` 子 Issue / 複数並列 `pending` 子 Issue 共通（専用ワークツリー標準運用・上限 3 並列）**:
+     - ブランチ名指定前に `.agents/rules/branch_operation_rules.md` の許可 `<Type>` 一覧（標準: `feat|fix|docs|refactor|test|chore`、許容: `style|feature`）を確認し、`[パフォーマンス改善]`・`[UI改修]`・`[機能改善]` 等でも `perf/*` 等の未許可 Type を避けて推奨 Type（`fix/*` または `feat/*` 等）を選定する。
      - マルチセッション競合防止のため、**単一の `pending` 子 Issue に着手する場合も親リポジトリ直下では作業せず**、必ず親オーケストレーターが `tools/worktree_manager.ps1` に **`-BaseBranch "<統合ブランチ>"`** を指定して子 Issue ごとに `.agent_worktrees/issue-<子Issue番号>` を作成する（複数並列の場合は最大 `available_slots` 件、上限 3 並列）：
        ```powershell
        .\tools\worktree_manager.ps1 -Action create -IssueNumber <子Issue番号> -BranchName "<Type>/<子Issue番号>-<説明>" -BaseBranch "<統合ブランチ>" -MaxParallel 3 -Json
