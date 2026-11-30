@@ -105,6 +105,13 @@ git commit -m "feat: #12 エフェクト切替機能を追加する"
 <Type>/<Issue番号>-<簡潔な説明>
 ```
 
+### 許可される `<Type>` 一覧
+
+- **通常 Issue / Epic 子 Issue（標準）**: `feat` / `fix` / `docs` / `refactor` / `test` / `chore`
+  - ※ `tools/worktree_manager.ps1` では後方互換・補助用途として `style` / `feature` も許容します（正規表現: `feat|fix|docs|style|refactor|test|chore|feature`）。新規作成時は原則上記の標準 Type を使用してください。
+- **Epic 統合ブランチ専用**: `epic`
+- **未定義 Type の禁止**: `perf/*` 等の未許可 Type は `worktree_manager.ps1` で規約違反エラーとなります。パフォーマンス改善や UI 改修などは、Section 3 の「Issue タイトル種別ごとの推奨ブランチ Type マッピング」に従って `fix/*` または `feat/*` 等を選定してください。
+
 ### 例
 
 ```
@@ -125,12 +132,25 @@ test/90-add-unit-tests
 | `main` | リリース可能な安定版 | 直接コミット禁止。`develop` からのマージのみ |
 | `develop` | 開発の統合ブランチ | 単一 Issue 枝ブランチおよび Epic 統合ブランチの派生元・最終マージ先 |
 | `epic/*` | Epic 統合用ブランチ | `develop` から作成（`epic/<Epic番号>-<簡潔な説明>`）。Epic 配下の全子 Issue の派生元・マージ先となり、全子 Issue 完了後にユーザー判断で `develop` へ最終マージ |
-| `feat/*` | 新機能の開発用 | 単一 Issue は `develop`、Epic 子 Issue は `epic/*` から作成 |
-| `fix/*` | バグ修正用 | 単一 Issue は `develop`、Epic 子 Issue は `epic/*` から作成 |
+| `feat/*` | 新機能の開発・機能改善・UI 改修用 | 単一 Issue は `develop`、Epic 子 Issue は `epic/*` から作成 |
+| `fix/*` | バグ修正・問題解消を伴う最適化用 | 単一 Issue は `develop`、Epic 子 Issue は `epic/*` から作成 |
 | `docs/*` | ドキュメント修正用 | 単一 Issue は `develop`、Epic 子 Issue は `epic/*` から作成 |
 | `refactor/*` | リファクタリング用 | 単一 Issue は `develop`、Epic 子 Issue は `epic/*` から作成 |
 | `test/*` | テスト追加・拡充・安定化用 | 単一 Issue は `develop`、Epic 子 Issue は `epic/*` から作成 |
 | `chore/*` | 設定変更・メンテナンス用 | 単一 Issue は `develop`、Epic 子 Issue は `epic/*` から作成 |
+
+### Issue タイトル種別ごとの推奨ブランチ Type マッピング
+
+| Issue タイトル種別 | 推奨ブランチ Type | 選定ガイド |
+|-------------------|------------------|------------|
+| `[機能追加]` / `[機能改善]` / `[UI改修]` | `feat/*` | 新機能追加、既存機能の拡張、UI レイアウト・操作性の改修 |
+| `[バグ修正]` | `fix/*` | 不具合・クラッシュ・異常挙動の修正 |
+| `[パフォーマンス改善]` | `fix/*` または `feat/*` | 描画遅延・フリーズ・メモリリーク等の不具合／劣化解消を伴う最適化は `fix/*`、新規キャッシュ・最適化機構の導入は `feat/*` を使用（**`perf/*` は原則使用しない**） |
+| `[リファクタリング]` | `refactor/*` | 外部仕様を変えない内部構造整理・保守性向上 |
+| `[ドキュメント]` / `[仕様書]` | `docs/*` | README・設計書・仕様書・運用ドキュメントの更新 |
+| `[テスト]` | `test/*` | 単体テスト・結合テストの追加・拡充・安定化 |
+| `[雑務]` / `[保守]` / `[環境構築]` | `chore/*` | ビルド設定・CI・依存パッケージ・開発補助ツールのメンテナンス |
+| `[Epic]` | `epic/*` | 複数子 Issue を束ねる Epic 統合ブランチ専用 |
 
 > **⚠️ 注意**: 枝ブランチおよび Epic 統合ブランチは必ず `develop`（または Epic 子 Issue の場合は `epic/*`）から作成してください。`main` から直接作成しないこと。
 

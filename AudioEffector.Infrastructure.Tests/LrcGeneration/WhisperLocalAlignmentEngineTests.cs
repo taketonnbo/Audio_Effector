@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.IO;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
@@ -17,6 +18,12 @@ using NLog.Targets;
 
 namespace AudioEffector.Infrastructure.Tests.LrcGeneration;
 
+[CollectionDefinition("NLogConfiguration", DisableParallelization = true)]
+public sealed class NLogConfigurationTestGroup
+{
+}
+
+[Collection("NLogConfiguration")]
 [SuppressMessage("Usage", "CA2201:Do not raise reserved exception types", Justification = "外部ライブラリや OS 起因の予約済み例外の分類・日本語ラップ動作を単体テストで検証するため")]
 public sealed class WhisperLocalAlignmentEngineTests : IDisposable
 {
@@ -224,7 +231,11 @@ public sealed class WhisperLocalAlignmentEngineTests : IDisposable
             Layout = "${level:uppercase=true}|${message}|${exception:format=tostring}",
         };
         var testConfig = new LoggingConfiguration();
-        testConfig.AddRule(LogLevel.Error, LogLevel.Fatal, memoryTarget);
+        testConfig.AddRule(
+            LogLevel.Error,
+            LogLevel.Fatal,
+            memoryTarget,
+            typeof(WhisperLocalAlignmentEngine).FullName!);
         LogManager.Configuration = testConfig;
 
         try
@@ -239,8 +250,13 @@ public sealed class WhisperLocalAlignmentEngineTests : IDisposable
             Assert.DoesNotContain("Whisper.net", ex.Message, StringComparison.OrdinalIgnoreCase);
             Assert.Same(injected, ex.InnerException);
             Assert.True(ex.IsLogged);
-            Assert.NotEmpty(memoryTarget.Logs);
-            Assert.Contains(injected.GetType().FullName!, memoryTarget.Logs[0], StringComparison.Ordinal);
+
+            string[] logs = memoryTarget.Logs.ToArray();
+            Assert.NotEmpty(logs);
+            Assert.Contains(
+                logs,
+                log => log.Contains(modelPath, StringComparison.Ordinal)
+                    && log.Contains(injected.GetType().FullName!, StringComparison.Ordinal));
         }
         finally
         {
