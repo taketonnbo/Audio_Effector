@@ -2,7 +2,7 @@
 
 ## 1. 概要
 
-本ドキュメントは、Audio Effector に C# / .NET 8 実装の **MCP (Model Context Protocol) サーバ機能**を追加するための技術アーキテクチャ、プロジェクト構成、トランスポート抽象化設計（`stdio` 先行 → 将来 `HTTP` 拡張）、既存 WPF アプリとのデータ整合性・リアルタイム連携方針、および MCP Tools / Resources / Prompts の拡張基盤・共通規約を定義する詳細設計書です。
+本ドキュメントは、Audio Effector に C# / .NET 10 実装の **MCP (Model Context Protocol) サーバ機能**を追加するための技術アーキテクチャ、プロジェクト構成、トランスポート抽象化設計（`stdio` 先行 → 将来 `HTTP` 拡張）、既存 WPF アプリとのデータ整合性・リアルタイム連携方針、および MCP Tools / Resources / Prompts の拡張基盤・共通規約を定義する詳細設計書です。
 
 本設計書は Phase 1（#296: 基盤構築・`stdio` 実装）、Phase 2（#301: 機能別 Tools / Resources の段階的追加）、および Phase 3（HTTP トランスポート対応）のすべてにおける実装基準（Single Source of Truth）となります。
 
@@ -21,12 +21,12 @@
 
 ```mermaid
 flowchart TD
-    WPF["AudioEffector<br/>(WPF WinExe / net8.0-windows / UseWPF=true)<br/>Presentation層・Composition Root"]
-    MCP["AudioEffector.McpServer<br/>(Console Exe / net8.0-windows / UseWPF=false)<br/>MCP Tools・Resources・Transport Host"]
-    INFRA["AudioEffector.Infrastructure<br/>(Class Library / net8.0-windows / UseWPF=false)<br/>Repository・NAudio・TagLib・MTP・NLog"]
-    APP["AudioEffector.Application<br/>(Class Library / net8.0)<br/>ApplicationServices・EventBus・共通I/F"]
-    DOM["AudioEffector.Domain<br/>(Class Library / net8.0)<br/>Entities・ValueObjects・Events・Repository I/F"]
-    TEST["AudioEffector.Tests<br/>(xUnit / net8.0-windows / UseWPF=true)"]
+    WPF["AudioEffector<br/>(WPF WinExe / net10.0-windows / UseWPF=true)<br/>Presentation層・Composition Root"]
+    MCP["AudioEffector.McpServer<br/>(Console Exe / net10.0-windows / UseWPF=false)<br/>MCP Tools・Resources・Transport Host"]
+    INFRA["AudioEffector.Infrastructure<br/>(Class Library / net10.0-windows / UseWPF=false)<br/>Repository・NAudio・TagLib・MTP・NLog"]
+    APP["AudioEffector.Application<br/>(Class Library / net10.0)<br/>ApplicationServices・EventBus・共通I/F"]
+    DOM["AudioEffector.Domain<br/>(Class Library / net10.0)<br/>Entities・ValueObjects・Events・Repository I/F"]
+    TEST["AudioEffector.Tests<br/>(xUnit / net10.0-windows / UseWPF=true)"]
 
     WPF --> APP
     WPF --> DOM
@@ -46,12 +46,12 @@ flowchart TD
 
 | プロジェクト名 | OutputType | TargetFramework | UseWPF | 参照プロジェクト | 主な責務・外部依存 |
 | :--- | :--- | :--- | :---: | :--- | :--- |
-| `AudioEffector.Domain` | Library | `net8.0` | `false` | なし | 純粋なドメインモデル・値オブジェクト・リポジトリ I/F。**外部 NuGet 依存ゼロ**。 |
-| `AudioEffector.Application` | Library | `net8.0` | `false` | `Domain` | 各 `ApplicationService`, `IEventBus`, `IUiDispatcher`, `IMetadataExtractor`, `Result`。`Microsoft.Extensions.DependencyInjection.Abstractions` のみ参照。 |
-| `AudioEffector.Infrastructure` | Library | `net8.0-windows` | `false` | `Domain`, `Application` | `Json*Repository`, `NAudioPlaybackEngine`, `AudioService`, `TagLibMetadataExtractor`, `MtpDataTransferAdapter`, `StartupManager`, `NLogService`。 |
-| `AudioEffector` | WinExe | `net8.0-windows` | `true` | `Domain`, `Application`, `Infrastructure` | WPF UI（Views, ViewModels, Themes, `WpfUiDispatcher`, `ShortcutKeyHelper`）および WPF Composition Root。 |
-| `AudioEffector.McpServer` | Exe | `net8.0-windows` | `false` | `Domain`, `Application`, `Infrastructure` | MCP ホスト、トランスポート抽象化（`stdio` / 将来 `HTTP`）、Tools / Resources / Prompts、エラーマッパー、IPC クライアント。 |
-| `AudioEffector.Tests` | Library | `net8.0-windows` | `true` | 上記 5 プロジェクト | 4 層＋MCP サーバの単体テスト・統合テスト（xUnit + Moq）。 |
+| `AudioEffector.Domain` | Library | `net10.0` | `false` | なし | 純粋なドメインモデル・値オブジェクト・リポジトリ I/F。**外部 NuGet 依存ゼロ**。 |
+| `AudioEffector.Application` | Library | `net10.0` | `false` | `Domain` | 各 `ApplicationService`, `IEventBus`, `IUiDispatcher`, `IMetadataExtractor`, `Result`。`Microsoft.Extensions.DependencyInjection.Abstractions` のみ参照。 |
+| `AudioEffector.Infrastructure` | Library | `net10.0-windows` | `false` | `Domain`, `Application` | `Json*Repository`, `NAudioPlaybackEngine`, `AudioService`, `TagLibMetadataExtractor`, `MtpDataTransferAdapter`, `StartupManager`, `NLogService`。 |
+| `AudioEffector` | WinExe | `net10.0-windows` | `true` | `Domain`, `Application`, `Infrastructure` | WPF UI（Views, ViewModels, Themes, `WpfUiDispatcher`, `ShortcutKeyHelper`）および WPF Composition Root。 |
+| `AudioEffector.McpServer` | Exe | `net10.0-windows` | `false` | `Domain`, `Application`, `Infrastructure` | MCP ホスト、トランスポート抽象化（`stdio` / 将来 `HTTP`）、Tools / Resources / Prompts、エラーマッパー、IPC クライアント。 |
+| `AudioEffector.Tests` | Library | `net10.0-windows` | `true` | 上記 5 プロジェクト | 4 層＋MCP サーバの単体テスト・統合テスト（xUnit + Moq）。 |
 
 > **前提条件（サブ Issue #298 / #303 との整合）**:
 > 非 Presentation 層に残存していた WPF 直接依存 5 ファイル（`Track.cs`, `Album.cs`, `DeviceAlbum.cs`, `AppSettings.cs`, `AudioService.cs`）および Application → Infrastructure 直接参照 4 箇所は、すべてサブ Issue #298 の設計および Issue #303 のリファクタリングにて解消済みです（詳細は [アーキテクチャ全体設計書 第6章](アーキテクチャ/アーキテクチャ全体設計書.md) を参照）。Phase 1（#296）では既存の単一プロジェクトから上記 5 プロジェクトへの分割・移設をそのまま実施できます。
@@ -74,13 +74,13 @@ flowchart TD
 
 MCP プロトコル（JSON-RPC 2.0、Capability Negotiation、Tool / Resource / Prompt スキーマ生成、`stdio` および Streamable HTTP トランスポート）の仕様追従コストと保守性を最小化するため、**Microsoft と共同メンテナンスされている C# 公式 MCP SDK（`ModelContextProtocol` ファミリー）**を採用します。
 
-| パッケージ名 | 導入フェーズ | 採用バージョン | .NET 8 互換 | 用途・選定理由 |
+| パッケージ名 | 導入フェーズ | 採用バージョン | .NET 10 互換 | 用途・選定理由 |
 | :--- | :---: | :---: | :---: | :--- |
 | **`ModelContextProtocol`** | Phase 1 (#310) | `2.4.0` | 互換あり | 公式 C# MCP SDK 本体。`Microsoft.Extensions.DependencyInjection` / `Hosting` とネイティブ統合され、`AddMcpServer()`, `WithStdioServerTransport()`, `WithToolsFromAssembly()`, `[McpServerToolType]` / `[McpServerTool]` 属性による宣言的ツール定義と JSON Schema 自動生成を提供。 |
-| **`Microsoft.Extensions.Hosting`** | Phase 1 (#310) | `8.0.1` | 互換あり（`8.x`） | 汎用ホスト（`Host.CreateApplicationBuilder`）、DI、構成（CLI 引数・環境変数）、ロギング、および `CancellationToken` / `SIGINT` によるグレースフルシャットダウン基盤を提供。 |
+| **`Microsoft.Extensions.Hosting`** | Phase 1 (#310) | `10.0.15` | 互換あり（`10.x`） | 汎用ホスト（`Host.CreateApplicationBuilder`）、DI、構成（CLI 引数・環境変数）、ロギング、および `CancellationToken` / `SIGINT` によるグレースフルシャットダウン基盤を提供。 |
 | **`ModelContextProtocol.AspNetCore`** | Phase 3 | 未定 | 互換あり | 公式 SDK の ASP.NET Core 統合パッケージ。`app.MapMcp()` により Streamable HTTP エンドポイントを提供し、Phase 1・Phase 2 で実装した `[McpServerToolType]` 群を無修正で HTTP 公開できる。 |
 
-- **バージョン管理方針**: `.NET 8` 互換の安定版（`ModelContextProtocol 2.4.0`、`Microsoft.Extensions.Hosting 8.0.1`）を明示バージョン指定で導入し、ビルド再現性を担保しています。
+- **バージョン管理方針**: `.NET 10` 互換の安定版（`ModelContextProtocol 2.4.0`、`Microsoft.Extensions.Hosting 10.0.15`）を明示バージョン指定で導入し、ビルド再現性を担保しています。
 
 ---
 
