@@ -1,11 +1,16 @@
 using System;
+using System.IO;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using AudioEffector.Application.ApplicationServices;
 using AudioEffector.Application.Common;
 using AudioEffector.Domain.Entities;
+using AudioEffector.Domain.Events;
 using AudioEffector.Domain.Repositories;
 using AudioEffector.Domain.ValueObjects;
+using AudioEffector.Infrastructure.Ipc;
+using AudioEffector.Infrastructure.Repository;
 using AudioEffector.Presentation.ViewModels;
 using Moq;
 using Xunit;
@@ -565,5 +570,162 @@ public sealed class EqualizerViewModelTests
         Assert.Equal("Sony Headphones", sut.AutoSwitchDeviceName);
         Assert.Equal("Jazz", sut.AutoSwitchAppliedPreset);
         Assert.Contains("出力機器", sut.AutoSwitchReasonText);
+    }
+
+    /// <summary>
+    /// PlaybackIpcCommandHandler の set_equalizer_bands によりバンド・バイパス・プリアンプ・リミッターを変更した際、AutoGain 有効環境でも EqualizerViewModel の各表示プロパティがリアルタイム同期されることを検証します。
+    /// </summary>
+    [Fact]
+    public async Task HandleAsync_IPC経由のset_equalizer_bands実行時_バイパスとプリアンプとリミッターがViewModelへリアルタイム同期されること()
+    {
+        // Arrange
+        using var sut = new EqualizerViewModel(
+            _equalizerAppService,
+            _audioAppService,
+            _eventBus,
+            _settingsServiceMock.Object,
+            _legacyAudioServiceMock.Object);
+
+        Assert.True(sut.IsAutoGainEnabled);
+
+        var trackRepo = new Mock<ITrackRepository>();
+        var libraryService = new LibraryApplicationService(
+            trackRepo.Object,
+            new Mock<IFavoriteRepository>().Object,
+            new Mock<IMetadataExtractor>().Object,
+            _eventBus);
+
+        var ipcHandler = new PlaybackIpcCommandHandler(
+            trackRepo.Object,
+            libraryService,
+            _legacyAudioServiceMock.Object,
+            ImmediateUiDispatcher.Instance,
+            equalizerService: _equalizerAppService);
+
+        var request = new AppIpcRequest(
+            Command: AppIpcServer.COMMAND_SET_EQUALIZER_BANDS,
+            BandGains: [6.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f],
+            IsEqualizerEnabled: false,
+            PreampDb: -2.0f,
+            IsLimiterEnabled: false);
+
+        // Act
+        AppIpcResponse response = await ipcHandler.HandleAsync(request);
+
+        // Assert
+        Assert.True(response.Ok);
+        Assert.Equal(6.0f, sut.Bands[0].Gain);
+        Assert.False(sut.IsEqualizerEnabled);
+        Assert.Equal("BYPASS", sut.BypassStatusText);
+        Assert.Equal(-2.0f, sut.PreampDb);
+        Assert.Equal("-2.0 dB", sut.PreampDbText);
+        Assert.False(sut.IsLimiterEnabled);
+        Assert.DoesNotContain(sut.Presets, p => string.Equals(p.Name, "Custom", StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>
+    /// ViewModel のバイパス・プリアンプ・リミッター setter 操作時に自己イベント抑止が機能し、二重適用や無限ループが発生しないことを検証します。
+    /// </summary>
+    [Fact]
+    public void パラメータSetter_UI操作で変更時_二重適用や無限ループが発生しないこと()
+    {
+        // Arrange
+        using var sut = new EqualizerViewModel(
+            _equalizerAppService,
+            _audioAppService,
+            _eventBus,
+            _settingsServiceMock.Object,
+            _legacyAudioServiceMock.Object);
+
+        _audioEngineMock.Invocations.Clear();
+
+        // Act
+        sut.IsEqualizerEnabled = false;
+        sut.PreampDb = -3.5f;
+        sut.IsLimiterEnabled = false;
+
+        // Assert
+        _audioEngineMock.Verify(e => e.SetEqualizerEnabledAsync(false, It.IsAny<CancellationToken>()), Times.Once);
+        _audioEngineMock.Verify(e => e.SetEqualizerPreampAsync(-3.5f, It.IsAny<CancellationToken>()), Times.Once);
+        _audioEngineMock.Verify(e => e.SetEqualizerLimiterEnabledAsync(false, It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    /// <summary>
+    /// MCP 経由で新規保存したカスタムプリセットを apply_equalizer_preset で適用した際、EqualizerViewModel.Presets へ追加されて SelectedPreset が同期され、一時プリセット名（Custom / Slot A / Slot B）は混入しないことを検証します。
+    /// </summary>
+    [Fact]
+    public async Task HandleAsync_MCPで新規保存したカスタムプリセット適用時_PresetsとSelectedPresetが同期され一時名は混入しないこと()
+    {
+        // Arrange
+        string tempDir = Path.Combine(Path.GetTempPath(), $"AudioEffectorEqVmSync_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var dataDirProvider = new DataDirectoryProvider(tempDir);
+            var eqService = new EqualizerApplicationService(
+                _audioEngineMock.Object,
+                _settingsRepoMock.Object,
+                _eventBus,
+                _legacyAudioServiceMock.Object,
+                dataDirProvider,
+                JsonFileLockHelper.Default);
+
+            using var sut = new EqualizerViewModel(
+                eqService,
+                _audioAppService,
+                _eventBus,
+                _settingsServiceMock.Object,
+                _legacyAudioServiceMock.Object);
+
+            // MCP 側で新規カスタムプリセットを presets.json へ保存
+            float[] lateNightGains = [3.0f, 2.0f, 1.0f, 0.0f, 0.0f, -1.0f, -2.0f, -3.0f, -4.0f, -5.0f];
+            await eqService.SaveCustomPresetAsync(EqualizerPreset.Create10Band("Late Night", lateNightGains, isCustom: true));
+
+            var trackRepo = new Mock<ITrackRepository>();
+            var libraryService = new LibraryApplicationService(
+                trackRepo.Object,
+                new Mock<IFavoriteRepository>().Object,
+                new Mock<IMetadataExtractor>().Object,
+                _eventBus);
+
+            var ipcHandler = new PlaybackIpcCommandHandler(
+                trackRepo.Object,
+                libraryService,
+                _legacyAudioServiceMock.Object,
+                ImmediateUiDispatcher.Instance,
+                equalizerService: eqService);
+
+            // Act 1: apply_equalizer_preset で新規カスタムプリセットを適用
+            AppIpcResponse applyResponse = await ipcHandler.HandleAsync(
+                new AppIpcRequest(AppIpcServer.COMMAND_APPLY_EQUALIZER_PRESET, PresetName: "Late Night"));
+
+            // Act 2: 一時名（Custom / Slot A / Slot B）のイベントが流れても Presets に混入しないことを確認
+            await _eventBus.PublishAsync(new EqualizerPresetChangedEvent(EqualizerPreset.Create10Band("Custom", lateNightGains, isCustom: true)));
+            await _eventBus.PublishAsync(new EqualizerPresetChangedEvent(EqualizerPreset.Create10Band("Slot A", lateNightGains, isCustom: true)));
+            await _eventBus.PublishAsync(new EqualizerPresetChangedEvent(EqualizerPreset.Create10Band("Slot B", lateNightGains, isCustom: true)));
+
+            // Assert
+            Assert.True(applyResponse.Ok);
+            Assert.Contains(sut.Presets, p => p.IsCustom && string.Equals(p.Name, "Late Night", StringComparison.Ordinal));
+            Assert.NotNull(sut.SelectedPreset);
+            Assert.Equal("Late Night", sut.SelectedPreset!.Name);
+            Assert.DoesNotContain(sut.Presets, p => string.Equals(p.Name, "Custom", StringComparison.OrdinalIgnoreCase));
+            Assert.DoesNotContain(sut.Presets, p => string.Equals(p.Name, "Slot A", StringComparison.OrdinalIgnoreCase));
+            Assert.DoesNotContain(sut.Presets, p => string.Equals(p.Name, "Slot B", StringComparison.OrdinalIgnoreCase));
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+            {
+                try
+                {
+                    Directory.Delete(tempDir, recursive: true);
+                }
+                catch (IOException)
+                {
+                    // 一時ファイルハンドル解放遅延は無視する
+                }
+            }
+        }
     }
 }
