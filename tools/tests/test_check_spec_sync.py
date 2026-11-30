@@ -343,6 +343,109 @@ class SpecMapRegressionTests(unittest.TestCase):
                 self.assertIn("設計/画面設計/機器転送/機器転送UI仕様書.md", related_specs)
                 self.assertIn("設計/機能仕様/機器転送.md", related_specs)
 
+    def test_AutoEqのPresentation変更時にequalizerのみマッチしイコライザーUI仕様書がPrimary検知されること(self) -> None:
+        # Arrange
+        cases = [
+            ["AudioEffector/Presentation/Views/AutoEqImportDialog.xaml"],
+            ["AudioEffector/Presentation/Views/AutoEqImportDialog.xaml.cs"],
+            [
+                "AudioEffector/Presentation/Views/AutoEqImportDialog.xaml",
+                "AudioEffector/Presentation/Views/AutoEqImportDialog.xaml.cs",
+            ],
+        ]
+
+        # Act & Assert
+        for changed_files in cases:
+            with self.subTest(changed_files=changed_files):
+                result = check_spec_sync.analyze_changes(changed_files, self.spec_map)
+                matched_ids = [m["id"] for m in result["matched_entries"]]
+                primary_specs = {item["spec"] for item in result["primary_missing"]}
+                related_specs = {item["spec"] for item in result["related_missing"]}
+
+                self.assertEqual(matched_ids, ["equalizer"])
+                self.assertEqual(result["unmapped_code_files"], [])
+                self.assertEqual(
+                    primary_specs,
+                    {"設計/画面設計/イコライザー/イコライザーUI仕様書.md"},
+                )
+                self.assertIn("設計/ユースケース/04_イコライザー・エフェクト.md", related_specs)
+                self.assertIn(
+                    "設計/主要オブジェクト/05_エフェクトプリセット_EqualizerPreset.md",
+                    related_specs,
+                )
+
+    def test_AutoEqのApplication変更時にequalizer_backendのみマッチし未登録とならないこと(self) -> None:
+        # Arrange
+        changed_files = [
+            "AudioEffector.Application/ApplicationServices/AutoEqProfileParser.cs",
+        ]
+
+        # Act
+        result = check_spec_sync.analyze_changes(changed_files, self.spec_map)
+        matched_ids = [m["id"] for m in result["matched_entries"]]
+        primary_specs = {item["spec"] for item in result["primary_missing"]}
+        related_specs = {item["spec"] for item in result["related_missing"]}
+
+        # Assert
+        self.assertEqual(matched_ids, ["equalizer-backend"])
+        self.assertEqual(primary_specs, set())
+        self.assertEqual(result["unmapped_code_files"], [])
+        self.assertIn("設計/ユースケース/04_イコライザー・エフェクト.md", related_specs)
+        self.assertIn(
+            "設計/主要オブジェクト/05_エフェクトプリセット_EqualizerPreset.md",
+            related_specs,
+        )
+        self.assertIn(
+            "設計/詳細設計/アーキテクチャ/アプリケーション層詳細設計書.md",
+            related_specs,
+        )
+
+    def test_OutputDeviceMonitor変更時に未登録とならず該当仕様書へマッピングされること(self) -> None:
+        # Arrange
+        app_interface = ["AudioEffector.Application/Common/IAudioOutputDeviceMonitor.cs"]
+        infra_impl = ["AudioEffector.Infrastructure/Audio/WasapiOutputDeviceMonitor.cs"]
+        all_targets = [
+            "AudioEffector/Presentation/Views/AutoEqImportDialog.xaml",
+            "AudioEffector/Presentation/Views/AutoEqImportDialog.xaml.cs",
+            "AudioEffector.Application/ApplicationServices/AutoEqProfileParser.cs",
+            "AudioEffector.Application/Common/IAudioOutputDeviceMonitor.cs",
+            "AudioEffector.Infrastructure/Audio/WasapiOutputDeviceMonitor.cs",
+        ]
+
+        # Act
+        res_app = check_spec_sync.analyze_changes(app_interface, self.spec_map)
+        res_infra = check_spec_sync.analyze_changes(infra_impl, self.spec_map)
+        res_all = check_spec_sync.analyze_changes(all_targets, self.spec_map)
+
+        # Assert (Application 層インターフェース)
+        app_matched_ids = [m["id"] for m in res_app["matched_entries"]]
+        app_primary = {item["spec"] for item in res_app["primary_missing"]}
+        app_related = {item["spec"] for item in res_app["related_missing"]}
+        self.assertEqual(res_app["unmapped_code_files"], [])
+        self.assertIn("output-device-monitor", app_matched_ids)
+        self.assertIn("設計/詳細設計/アーキテクチャ/アーキテクチャ全体設計書.md", app_primary)
+        self.assertIn("設計/詳細設計/アーキテクチャ/インフラストラクチャ層詳細設計書.md", app_related)
+        self.assertIn("設計/詳細設計/アーキテクチャ/アプリケーション層詳細設計書.md", app_related)
+        self.assertIn("設計/ユースケース/04_イコライザー・エフェクト.md", app_related)
+
+        # Assert (Infrastructure 層実装)
+        infra_matched_ids = [m["id"] for m in res_infra["matched_entries"]]
+        infra_primary = {item["spec"] for item in res_infra["primary_missing"]}
+        infra_related = {item["spec"] for item in res_infra["related_missing"]}
+        self.assertEqual(res_infra["unmapped_code_files"], [])
+        self.assertEqual(infra_matched_ids, ["output-device-monitor"])
+        self.assertEqual(infra_primary, set())
+        self.assertIn("設計/詳細設計/アーキテクチャ/インフラストラクチャ層詳細設計書.md", infra_related)
+        self.assertIn("設計/詳細設計/アーキテクチャ/アーキテクチャ全体設計書.md", infra_related)
+        self.assertIn("設計/ユースケース/04_イコライザー・エフェクト.md", infra_related)
+
+        # Assert (全 5 ファイル一括指定)
+        self.assertEqual(res_all["unmapped_code_files"], [])
+        all_matched_ids = {m["id"] for m in res_all["matched_entries"]}
+        self.assertTrue(
+            {"equalizer", "equalizer-backend", "output-device-monitor"}.issubset(all_matched_ids)
+        )
+
     def test_実リポジトリの設計およびagents配下にMarkdown相対リンク切れが0件であること(self) -> None:
         # Arrange & Act
         broken = check_spec_sync.validate_markdown_links()
