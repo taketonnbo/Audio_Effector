@@ -21,6 +21,7 @@ public sealed class EqualizerAutoSwitchService : IDisposable
     private readonly IAudioOutputDeviceMonitor? _deviceMonitor;
     private readonly IAudioService? _audioService;
     private readonly SemaphoreSlim _evaluateSemaphore = new(1, 1);
+    private readonly CancellationTokenSource _disposeCts = new();
 
     private Track? _lastTrack;
     private AudioOutputDeviceInfo? _lastDevice;
@@ -98,21 +99,51 @@ public sealed class EqualizerAutoSwitchService : IDisposable
         AudioOutputDeviceInfo? deviceOverride = null,
         CancellationToken cancellationToken = default)
     {
+        return await EvaluateAndApplyCoreAsync(
+            hasTrackOverride: trackOverride != null,
+            trackOverride: trackOverride,
+            hasDeviceOverride: deviceOverride != null,
+            deviceOverride: deviceOverride,
+            cancellationToken: cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<EqualizerAutoSwitchStatus> EvaluateAndApplyCoreAsync(
+        bool hasTrackOverride,
+        Track? trackOverride,
+        bool hasDeviceOverride,
+        AudioOutputDeviceInfo? deviceOverride,
+        CancellationToken cancellationToken = default)
+    {
         if (_disposed)
         {
             return _currentStatus;
         }
 
-        await _evaluateSemaphore.WaitAsync(cancellationToken).ConfigureAwait(false);
+        CancellationTokenSource? linkedCts = null;
+        bool lockAcquired = false;
         try
         {
+            CancellationToken linkedToken;
+            if (cancellationToken.CanBeCanceled)
+            {
+                linkedCts = CancellationTokenSource.CreateLinkedTokenSource(_disposeCts.Token, cancellationToken);
+                linkedToken = linkedCts.Token;
+            }
+            else
+            {
+                linkedToken = _disposeCts.Token;
+            }
+
+            await _evaluateSemaphore.WaitAsync(linkedToken).ConfigureAwait(false);
+            lockAcquired = true;
+
             if (_disposed)
             {
                 return _currentStatus;
             }
 
-            Track? track = trackOverride ?? _audioService?.CurrentTrack ?? _lastTrack;
-            AudioOutputDeviceInfo? device = deviceOverride ?? _deviceMonitor?.GetDefaultOutputDevice() ?? _lastDevice;
+            Track? track = hasTrackOverride ? trackOverride : (_audioService?.CurrentTrack ?? _lastTrack);
+            AudioOutputDeviceInfo? device = hasDeviceOverride ? deviceOverride : (_deviceMonitor?.GetDefaultOutputDevice() ?? _lastDevice);
             _lastTrack = track;
             _lastDevice = device;
 
@@ -136,7 +167,7 @@ public sealed class EqualizerAutoSwitchService : IDisposable
                 return offStatus;
             }
 
-            IReadOnlyList<EqualizerPreset> availablePresets = await _equalizerService.GetPresetsAsync(cancellationToken).ConfigureAwait(false);
+            IReadOnlyList<EqualizerPreset> availablePresets = await _equalizerService.GetPresetsAsync(linkedToken).ConfigureAwait(false);
             var presetLookup = new Dictionary<string, EqualizerPreset>(StringComparer.OrdinalIgnoreCase);
             foreach (var preset in availablePresets)
             {
@@ -202,7 +233,7 @@ public sealed class EqualizerAutoSwitchService : IDisposable
 
             if (matchedPreset != null)
             {
-                await _equalizerService.ApplyPresetAsync(matchedPreset, cancellationToken).ConfigureAwait(false);
+                await _equalizerService.ApplyPresetAsync(matchedPreset, linkedToken).ConfigureAwait(false);
             }
 
             var status = new EqualizerAutoSwitchStatus(
@@ -216,9 +247,28 @@ public sealed class EqualizerAutoSwitchService : IDisposable
             UpdateAndNotifyStatus(status);
             return status;
         }
+        catch (OperationCanceledException) when (_disposed)
+        {
+            return _currentStatus;
+        }
+        catch (ObjectDisposedException) when (_disposed)
+        {
+            return _currentStatus;
+        }
         finally
         {
-            _evaluateSemaphore.Release();
+            linkedCts?.Dispose();
+            if (lockAcquired)
+            {
+                try
+                {
+                    _evaluateSemaphore.Release();
+                }
+                catch (ObjectDisposedException)
+                {
+                    // Dispose 競合時は安全に無視する
+                }
+            }
         }
     }
 
@@ -265,7 +315,11 @@ public sealed class EqualizerAutoSwitchService : IDisposable
         {
             try
             {
-                await EvaluateAndApplyAsync(trackOverride: track).ConfigureAwait(false);
+                await EvaluateAndApplyCoreAsync(
+                    hasTrackOverride: true,
+                    trackOverride: track,
+                    hasDeviceOverride: false,
+                    deviceOverride: null).ConfigureAwait(false);
             }
             catch (Exception)
             {
@@ -285,7 +339,11 @@ public sealed class EqualizerAutoSwitchService : IDisposable
         {
             try
             {
-                await EvaluateAndApplyAsync(deviceOverride: device).ConfigureAwait(false);
+                await EvaluateAndApplyCoreAsync(
+                    hasTrackOverride: false,
+                    trackOverride: null,
+                    hasDeviceOverride: true,
+                    deviceOverride: device).ConfigureAwait(false);
             }
             catch (Exception)
             {
@@ -295,7 +353,7 @@ public sealed class EqualizerAutoSwitchService : IDisposable
     }
 
     /// <summary>
-    /// イベント購読と同期プリミティブを解放します
+    /// イベント購読とキャンセルリソースを解放します
     /// </summary>
     public void Dispose()
     {
@@ -315,7 +373,15 @@ public sealed class EqualizerAutoSwitchService : IDisposable
             _deviceMonitor.DefaultOutputDeviceChanged -= OnDefaultOutputDeviceChanged;
         }
 
-        _evaluateSemaphore.Dispose();
+        try
+        {
+            _disposeCts.Cancel();
+        }
+        catch (ObjectDisposedException)
+        {
+        }
+
+        _disposeCts.Dispose();
     }
 }
 
