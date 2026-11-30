@@ -346,7 +346,8 @@
       "name": "イコライザー（UI）",
       "code_patterns": [
         "AudioEffector/Presentation/**/*Equalizer*",
-        "AudioEffector/Presentation/**/*BandViewModel*"
+        "AudioEffector/Presentation/**/*BandViewModel*",
+        "AudioEffector/Presentation/**/*AutoEq*"
       ],
       "primary_specs": [
         "設計/画面設計/イコライザー/イコライザーUI仕様書.md"
@@ -362,6 +363,7 @@
       "code_patterns": [
         "AudioEffector.Domain/**/*Equalizer*",
         "AudioEffector.Application/**/*Equalizer*",
+        "AudioEffector.Application/**/*AutoEq*",
         "AudioEffector.Infrastructure/**/*Equalizer*"
       ],
       "exclude_patterns": [
@@ -377,6 +379,26 @@
         "設計/詳細設計/アーキテクチャ/インフラストラクチャ層詳細設計書.md",
         "設計/詳細設計/速度改善/00_共通パフォーマンス設計方針.md",
         "設計/詳細設計/速度改善/04_リアルタイム音声コールバック軽量化.md"
+      ]
+    },
+    {
+      "id": "output-device-monitor",
+      "name": "オーディオ基盤・出力デバイス監視（バックエンド）",
+      "code_patterns": [
+        "AudioEffector.Application/**/*OutputDeviceMonitor*",
+        "AudioEffector.Infrastructure/**/*OutputDeviceMonitor*"
+      ],
+      "exclude_patterns": [
+        "AudioEffector.Infrastructure/Ipc/**"
+      ],
+      "primary_specs": [],
+      "related_specs": [
+        "設計/詳細設計/アーキテクチャ/インフラストラクチャ層詳細設計書.md",
+        "設計/詳細設計/アーキテクチャ/アプリケーション層詳細設計書.md",
+        "設計/詳細設計/アーキテクチャ/アーキテクチャ全体設計書.md",
+        "設計/ユースケース/04_イコライザー・エフェクト.md",
+        "設計/画面設計/イコライザー/イコライザーUI仕様書.md",
+        "設計/詳細設計/速度改善/05_オーディオ先読みバッファ・出力基盤.md"
       ]
     },
     {
