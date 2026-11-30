@@ -296,6 +296,26 @@ class WorktreeManagerEpicTests(unittest.TestCase):
         self.assertFalse(orphan_epic.exists())
         self.assertTrue((epic_wt / ".agent_build").exists())
 
+    def test_未許可Typeブランチ名指定時に許可Type一覧を含むエラーメッセージが返ること(self) -> None:
+        # Arrange & Act: 未許可 Type (perf/) を指定してワークツリー作成を試行
+        res = _run_ps1(
+            WORKTREE_MANAGER,
+            [
+                "-Action", "create",
+                "-IssueNumber", "579",
+                "-BranchName", "perf/579-preblurred-tab-background",
+                "-Json",
+            ],
+            cwd=self.repo_dir,
+        )
+
+        # Assert: 規約違反で拒否され、エラーメッセージに許可 Type 一覧が含まれること
+        self.assertEqual(res.returncode, 1, msg=res.stdout + "\n" + res.stderr)
+        payload = json.loads(res.stdout)
+        self.assertEqual(payload["status"], "ERROR")
+        self.assertIn("perf/579-preblurred-tab-background", payload["message"])
+        self.assertIn("feat|fix|docs|style|refactor|test|chore|feature", payload["message"])
+
 
 if __name__ == "__main__":
     unittest.main()
