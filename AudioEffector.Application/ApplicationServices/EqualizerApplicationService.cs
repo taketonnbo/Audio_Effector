@@ -414,6 +414,173 @@ public class EqualizerApplicationService
         }, cancellationToken).ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// 指定されたプリセットを JSON ファイルへエクスポートします
+    /// </summary>
+    /// <param name="preset">書き出し対象プリセット</param>
+    /// <param name="filePath">出力先 JSON ファイルパス</param>
+    /// <param name="preampDb">任意のプリアンプゲイン（dB）</param>
+    /// <param name="cancellationToken">キャンセレーショントークン</param>
+    /// <returns>結果（成功または日本語エラーメッセージ）</returns>
+    public async Task<Result> ExportPresetToJsonAsync(
+        EqualizerPreset preset,
+        string filePath,
+        float? preampDb = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(preset);
+        if (string.IsNullOrWhiteSpace(filePath))
+        {
+            return Result.Failure("出力先ファイルパスが指定されていません。");
+        }
+
+        try
+        {
+            string? directory = System.IO.Path.GetDirectoryName(filePath);
+            if (!string.IsNullOrEmpty(directory))
+            {
+                System.IO.Directory.CreateDirectory(directory);
+            }
+
+            string json = EqualizerPresetTransferService.SerializeToJson([preset], preampDb);
+            if (_fileLockHelper != null)
+            {
+                await _fileLockHelper.WriteAllTextAtomicAsync(filePath, json, cancellationToken).ConfigureAwait(false);
+            }
+            else
+            {
+                await System.IO.File.WriteAllTextAsync(filePath, json, cancellationToken).ConfigureAwait(false);
+            }
+
+            return Result.Success();
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception)
+        {
+            return Result.Failure("プリセットの JSON エクスポートに失敗しました。保存先フォルダのアクセス権限や空き容量を確認してください。");
+        }
+    }
+
+    /// <summary>
+    /// JSON ファイルからイコライザープリセットを読み込み、カスタムプリセットとして保存します
+    /// </summary>
+    /// <param name="filePath">読み込み元 JSON ファイルパス</param>
+    /// <param name="overwriteExisting">同名カスタムプリセットが存在する場合に上書きするかどうか（false の場合は連番リネーム）</param>
+    /// <param name="cancellationToken">キャンセレーショントークン</param>
+    /// <returns>取り込まれたプリセットと任意のプリアンプ値一覧</returns>
+    public async Task<Result<IReadOnlyList<(EqualizerPreset Preset, float? PreampDb)>>> ImportPresetsFromJsonAsync(
+        string filePath,
+        bool overwriteExisting = false,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(filePath) || !System.IO.File.Exists(filePath))
+        {
+            return Result.Failure<IReadOnlyList<(EqualizerPreset Preset, float? PreampDb)>>("指定された JSON ファイルが見つかりません。");
+        }
+
+        const long maxFileBytes = 5 * 1024 * 1024;
+        var fileInfo = new System.IO.FileInfo(filePath);
+        if (fileInfo.Length > maxFileBytes)
+        {
+            return Result.Failure<IReadOnlyList<(EqualizerPreset Preset, float? PreampDb)>>("ファイルサイズが大きすぎます（上限 5MB）。");
+        }
+
+        string json;
+        try
+        {
+            json = await System.IO.File.ReadAllTextAsync(filePath, cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception)
+        {
+            return Result.Failure<IReadOnlyList<(EqualizerPreset Preset, float? PreampDb)>>("JSON ファイルの読み込みに失敗しました。");
+        }
+
+        Result<IReadOnlyList<EqualizerPresetTransferEntry>> parsed = EqualizerPresetTransferService.DeserializeFromJson(json);
+        if (!parsed.IsSuccess)
+        {
+            return Result.Failure<IReadOnlyList<(EqualizerPreset Preset, float? PreampDb)>>(
+                parsed.ErrorMessage ?? "JSON ファイルの解析に失敗しました。");
+        }
+
+        IReadOnlyList<EqualizerPreset> existingPresets = await GetPresetsAsync(cancellationToken).ConfigureAwait(false);
+        var existingNames = new HashSet<string>(existingPresets.Select(p => p.Name), StringComparer.OrdinalIgnoreCase);
+        var imported = new List<(EqualizerPreset Preset, float? PreampDb)>();
+
+        foreach (var entry in parsed.Value)
+        {
+            string targetName = ResolveUniquePresetName(entry.Name, existingNames, overwriteExisting);
+            existingNames.Add(targetName);
+            EqualizerPreset preset = entry.ToEntity(targetName);
+            await SaveCustomPresetAsync(preset, cancellationToken).ConfigureAwait(false);
+            imported.Add((preset, entry.PreampDb));
+        }
+
+        return Result.Success<IReadOnlyList<(EqualizerPreset Preset, float? PreampDb)>>(imported);
+    }
+
+    /// <summary>
+    /// AutoEQ（Equalizer APO 形式）テキストを解析してカスタムプリセットとして保存し、即時適用します
+    /// </summary>
+    /// <param name="profileText">AutoEQ プロファイルテキスト</param>
+    /// <param name="presetName">保存するプリセット名</param>
+    /// <param name="overwriteExisting">同名プリセットが存在する場合に上書きするかどうか（false の場合は連番リネーム）</param>
+    /// <param name="cancellationToken">キャンセレーショントークン</param>
+    /// <returns>解析・適用結果</returns>
+    public async Task<Result<AutoEqParseResult>> ImportAutoEqProfileAsync(
+        string profileText,
+        string presetName,
+        bool overwriteExisting = false,
+        CancellationToken cancellationToken = default)
+    {
+        Result<AutoEqParseResult> parsed = AutoEqProfileParser.Parse(profileText, presetName);
+        if (!parsed.IsSuccess)
+        {
+            return parsed;
+        }
+
+        IReadOnlyList<EqualizerPreset> existingPresets = await GetPresetsAsync(cancellationToken).ConfigureAwait(false);
+        var existingNames = new HashSet<string>(existingPresets.Select(p => p.Name), StringComparer.OrdinalIgnoreCase);
+        string resolvedName = ResolveUniquePresetName(parsed.Value.Preset.Name, existingNames, overwriteExisting);
+
+        EqualizerPreset finalPreset = string.Equals(resolvedName, parsed.Value.Preset.Name, StringComparison.Ordinal)
+            ? parsed.Value.Preset
+            : new EqualizerPreset(resolvedName, parsed.Value.Preset.Bands, isCustom: true);
+
+        await SaveCustomPresetAsync(finalPreset, cancellationToken).ConfigureAwait(false);
+        await ApplyPresetAsync(finalPreset, cancellationToken).ConfigureAwait(false);
+        if (parsed.Value.PreampDb.HasValue)
+        {
+            await SetPreampAsync(parsed.Value.PreampDb.Value, cancellationToken).ConfigureAwait(false);
+        }
+
+        var finalResult = parsed.Value with { Preset = finalPreset };
+        return Result.Success(finalResult);
+    }
+
+    private static string ResolveUniquePresetName(string requestedName, HashSet<string> existingNames, bool overwriteExisting)
+    {
+        string baseName = string.IsNullOrWhiteSpace(requestedName) ? "Imported Preset" : requestedName.Trim();
+        if (overwriteExisting || !existingNames.Contains(baseName))
+        {
+            return baseName;
+        }
+
+        int suffix = 2;
+        while (existingNames.Contains($"{baseName} ({suffix})"))
+        {
+            suffix++;
+        }
+
+        return $"{baseName} ({suffix})";
+    }
+
     private async Task<List<PresetDto>> ReadCustomPresetsAsync(CancellationToken cancellationToken)
     {
         if (_dataDirectoryProvider != null)
