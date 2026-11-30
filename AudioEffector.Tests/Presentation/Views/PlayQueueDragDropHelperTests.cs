@@ -1,7 +1,11 @@
+using System;
 using System.Collections.Generic;
+using System.Runtime.InteropServices;
+using System.Runtime.Serialization;
 using System.Windows;
 using AudioEffector.Domain.Entities;
 using AudioEffector.Presentation.Views;
+using Moq;
 using Xunit;
 
 namespace AudioEffector.Tests.Presentation.Views;
@@ -236,5 +240,112 @@ public sealed class PlayQueueDragDropHelperTests
 
         // Assert
         Assert.Equal(-1, actual);
+    }
+
+    /// <summary>
+    /// .NET 10 の BinaryFormatter 完全廃止環境下でも、文字列トークンを格納した DataObject 経由で
+    /// ペイロードと Track 参照同一性が安全に解決できることを検証します。
+    /// </summary>
+    [Fact]
+    public void CreateDragDataObject_トークン指定時_BinaryFormatter非依存でDataObject経由でペイロードを解決できる()
+    {
+        // Arrange
+        const string token = "drag-token-001";
+        var track = new Track { FilePath = @"C:\Music\1.mp3", Title = "Track 1" };
+        var expectedPayload = new QueueDragPayload(QueueSection.AlbumQueue, 2, track);
+        DataObject dataObject = PlayQueueDragDropHelper.CreateDragDataObject(token);
+
+        // Act
+        bool resolved = PlayQueueDragDropHelper.TryResolveDragPayload(
+            dataObject,
+            token,
+            expectedPayload,
+            out QueueDragPayload actualPayload);
+
+        // Assert
+        Assert.True(resolved);
+        Assert.Same(expectedPayload, actualPayload);
+        Assert.Same(track, actualPayload.Track);
+    }
+
+    /// <summary>
+    /// 空白または null のドラッグトークンで DataObject を生成しようとした場合、例外が送出されることを検証します。
+    /// </summary>
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    public void CreateDragDataObject_無効なトークン指定時_ArgumentExceptionを送出する(string? invalidToken)
+    {
+        // Arrange & Act & Assert
+        Assert.ThrowsAny<ArgumentException>(() => PlayQueueDragDropHelper.CreateDragDataObject(invalidToken!));
+    }
+
+    /// <summary>
+    /// トークン不一致、またはドラッグ終了済み（activeToken / activePayload が null）の場合に false を返すことを検証します。
+    /// </summary>
+    [Fact]
+    public void TryResolveDragPayload_トークン不一致またはドラッグ終了済みの場合_falseを返す()
+    {
+        // Arrange
+        var track = new Track { FilePath = @"C:\Music\1.mp3", Title = "Track 1" };
+        var payload = new QueueDragPayload(QueueSection.UserQueue, 0, track);
+        DataObject dataObject = PlayQueueDragDropHelper.CreateDragDataObject("token-a");
+
+        // Act
+        bool mismatchResult = PlayQueueDragDropHelper.TryResolveDragPayload(dataObject, "token-b", payload, out _);
+        bool nullTokenResult = PlayQueueDragDropHelper.TryResolveDragPayload(dataObject, null, payload, out _);
+        bool nullPayloadResult = PlayQueueDragDropHelper.TryResolveDragPayload(dataObject, "token-a", null, out _);
+        bool nullDataResult = PlayQueueDragDropHelper.TryResolveDragPayload(null, "token-a", payload, out _);
+
+        // Assert
+        Assert.False(mismatchResult);
+        Assert.False(nullTokenResult);
+        Assert.False(nullPayloadResult);
+        Assert.False(nullDataResult);
+    }
+
+    /// <summary>
+    /// 別フォーマット（FileDrop 等）の DataObject が渡された場合、false を返すことを検証します。
+    /// </summary>
+    [Fact]
+    public void TryResolveDragPayload_別フォーマットのDataObjectの場合_falseを返す()
+    {
+        // Arrange
+        var track = new Track { FilePath = @"C:\Music\1.mp3", Title = "Track 1" };
+        var payload = new QueueDragPayload(QueueSection.UserQueue, 0, track);
+        var fileDropData = new DataObject(DataFormats.FileDrop, new[] { @"C:\Music\1.mp3" });
+
+        // Act
+        bool resolved = PlayQueueDragDropHelper.TryResolveDragPayload(fileDropData, "token-a", payload, out _);
+
+        // Assert
+        Assert.False(resolved);
+    }
+
+    /// <summary>
+    /// 外部プロセスからの不正データ等で DataObject.GetData が NotSupportedException / COMException / SerializationException を送出しても、
+    /// 例外を漏らさず false を返すことを検証します。
+    /// </summary>
+    [Theory]
+    [InlineData(typeof(NotSupportedException))]
+    [InlineData(typeof(COMException))]
+    [InlineData(typeof(SerializationException))]
+    public void TryResolveDragPayload_DataObject取得時に非対応例外が発生した場合_例外を送出せずfalseを返す(Type exceptionType)
+    {
+        // Arrange
+        var track = new Track { FilePath = @"C:\Music\1.mp3", Title = "Track 1" };
+        var payload = new QueueDragPayload(QueueSection.UserQueue, 0, track);
+        var exception = (Exception)Activator.CreateInstance(exceptionType)!;
+
+        var dataMock = new Mock<IDataObject>();
+        dataMock.Setup(d => d.GetDataPresent(PlayQueueDragDropHelper.DragDataFormat, false)).Returns(true);
+        dataMock.Setup(d => d.GetData(PlayQueueDragDropHelper.DragDataFormat, false)).Throws(exception);
+
+        // Act
+        bool resolved = PlayQueueDragDropHelper.TryResolveDragPayload(dataMock.Object, "token-a", payload, out _);
+
+        // Assert
+        Assert.False(resolved);
     }
 }
