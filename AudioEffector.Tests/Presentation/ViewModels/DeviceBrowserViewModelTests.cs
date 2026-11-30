@@ -2726,12 +2726,15 @@ public sealed class DeviceBrowserViewModelTests
         File.WriteAllText(Path.ChangeExtension(transcribedPath, ".lrc"), "[re:Audio Effector (AudioTranscription)]\n[00:03.00]自動文字起こし歌詞");
         File.WriteAllText(noLrcPath, "mp3-4");
 
-        var t1 = new Track { Title = "Manual", Artist = "ArtistA", Album = "AlbumA", FilePath = manualPath };
-        var t2 = new Track { Title = "Aligned", Artist = "ArtistA", Album = "AlbumA", FilePath = alignedPath };
-        var t3 = new Track { Title = "Transcribed", Artist = "ArtistA", Album = "AlbumA", FilePath = transcribedPath };
-        var t4 = new Track { Title = "NoLrc", Artist = "ArtistA", Album = "AlbumA", FilePath = noLrcPath };
-        var album = new Album("AlbumA", "ArtistA", 2026, new[] { t1, t2, t3, t4 });
-        var albums = new ObservableCollection<Album> { album };
+        ObservableCollection<Album> CreateAlbums(out Album createdAlbum)
+        {
+            var t1 = new Track { Title = "Manual", Artist = "ArtistA", Album = "AlbumA", FilePath = manualPath };
+            var t2 = new Track { Title = "Aligned", Artist = "ArtistA", Album = "AlbumA", FilePath = alignedPath };
+            var t3 = new Track { Title = "Transcribed", Artist = "ArtistA", Album = "AlbumA", FilePath = transcribedPath };
+            var t4 = new Track { Title = "NoLrc", Artist = "ArtistA", Album = "AlbumA", FilePath = noLrcPath };
+            createdAlbum = new Album("AlbumA", "ArtistA", 2026, new[] { t1, t2, t3, t4 });
+            return new ObservableCollection<Album> { createdAlbum };
+        }
 
         var settingsService = new InMemorySettingsService();
         settingsService.UpdateSettings(s =>
@@ -2751,9 +2754,10 @@ public sealed class DeviceBrowserViewModelTests
             var lrcParser = new AudioEffector.Infrastructure.Lyrics.LrcParser();
 
             // Act & Assert: FileSystem 転送
+            var fsAlbums = CreateAlbums(out Album fsAlbum);
             using (var fsSut = new DeviceBrowserViewModel(
-                albums,
-                () => albums,
+                fsAlbums,
+                () => fsAlbums,
                 () => { },
                 getFileSizeBytes: null,
                 readDeviceStorageSpace: (_, _) => (false, 0L, 0L),
@@ -2771,8 +2775,9 @@ public sealed class DeviceBrowserViewModelTests
                     RootPath = fsDeviceDir
                 };
                 await fsSut.CheckDeviceAlbumsAsync();
+                await fsSut.RefreshSelectedDeviceStorageAsync();
 
-                album.IsSelected = true;
+                fsAlbum.IsSelected = true;
                 await fsSut.TransferSelectedAsync();
 
                 string fsAlbumDir = Path.Combine(fsDeviceDir, "ArtistA", "AlbumA");
@@ -2788,9 +2793,10 @@ public sealed class DeviceBrowserViewModelTests
             }
 
             // Act & Assert: MTP 転送
+            var mtpAlbums = CreateAlbums(out Album mtpAlbum);
             using (var mtpSut = new DeviceBrowserViewModel(
-                albums,
-                () => albums,
+                mtpAlbums,
+                () => mtpAlbums,
                 () => { },
                 getFileSizeBytes: null,
                 readDeviceStorageSpace: (_, _) => (false, 0L, 0L),
@@ -2809,8 +2815,9 @@ public sealed class DeviceBrowserViewModelTests
                 };
                 mtpSut.CurrentDevicePath = @"\Music";
                 await mtpSut.CheckDeviceAlbumsAsync();
+                await mtpSut.RefreshSelectedDeviceStorageAsync();
 
-                album.IsSelected = true;
+                mtpAlbum.IsSelected = true;
                 await mtpSut.TransferSelectedAsync();
 
                 Assert.True(fakeMtp.FileExists(@"\Music\ArtistA\AlbumA\01_Manual.mp3"));
