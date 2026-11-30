@@ -43,7 +43,9 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
     private readonly double[] _fftMagnitudesBuffer = new double[SPECTRUM_FFT_BIN_COUNT];
     private readonly double[] _rawSpectrumBars = new double[SpectrumCalculator.DEFAULT_BAR_COUNT];
     private readonly double[] _smoothedSpectrumBars = new double[SpectrumCalculator.DEFAULT_BAR_COUNT];
+    private readonly object _spectrumLock = new();
     private Timer? _peakMeterTimer;
+    private int _timerCallbackActive;
 
     private EqualizerPreset? _selectedPreset;
     private bool _isCustom;
@@ -58,7 +60,8 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
     private bool _isClipping;
     private int _clipHoldCounter;
     private string _selectedTab = "Sliders";
-    private bool _isSpectrumOverlayEnabled = true;
+    private int _isCurveTabSelectedFlag;
+    private int _isSpectrumOverlayEnabledFlag = 1;
     private volatile bool _isViewActive;
     private bool _hasActiveSpectrumBars;
     private int _curveRevision;
@@ -263,6 +266,7 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
             string normalized = string.Equals(value, "Curve", StringComparison.OrdinalIgnoreCase) ? "Curve" : "Sliders";
             if (SetProperty(ref _selectedTab, normalized))
             {
+                Volatile.Write(ref _isCurveTabSelectedFlag, normalized == "Curve" ? 1 : 0);
                 OnPropertyChanged(nameof(IsSlidersTabSelected));
                 OnPropertyChanged(nameof(IsCurveTabSelected));
                 _settingsService.UpdateSettings(settings => settings.EqualizerSelectedTab = normalized);
@@ -277,29 +281,38 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
     /// <summary>
     /// 「スライダー」タブが選択中かどうか
     /// </summary>
-    public bool IsSlidersTabSelected => string.Equals(_selectedTab, "Sliders", StringComparison.OrdinalIgnoreCase);
+    public bool IsSlidersTabSelected => Volatile.Read(ref _isCurveTabSelectedFlag) == 0;
 
     /// <summary>
     /// 「カーブ」タブが選択中かどうか
     /// </summary>
-    public bool IsCurveTabSelected => string.Equals(_selectedTab, "Curve", StringComparison.OrdinalIgnoreCase);
+    public bool IsCurveTabSelected => Volatile.Read(ref _isCurveTabSelectedFlag) != 0;
 
     /// <summary>
     /// カーブタブ上でリアルタイムスペクトラムを重ね合わせ表示するかどうか
     /// </summary>
     public bool IsSpectrumOverlayEnabled
     {
-        get => _isSpectrumOverlayEnabled;
+        get => Volatile.Read(ref _isSpectrumOverlayEnabledFlag) != 0;
         set
         {
-            if (SetProperty(ref _isSpectrumOverlayEnabled, value))
+            bool current = Volatile.Read(ref _isSpectrumOverlayEnabledFlag) != 0;
+            if (current != value)
             {
+                Volatile.Write(ref _isSpectrumOverlayEnabledFlag, value ? 1 : 0);
+                OnPropertyChanged();
                 _settingsService.UpdateSettings(settings => settings.ShowEqualizerSpectrumOverlay = value);
                 if (!value)
                 {
-                    Array.Clear(_smoothedSpectrumBars);
-                    _hasActiveSpectrumBars = false;
-                    SpectrumUpdated?.Invoke(_smoothedSpectrumBars);
+                    double[] emptySnapshot;
+                    lock (_spectrumLock)
+                    {
+                        Array.Clear(_smoothedSpectrumBars);
+                        _hasActiveSpectrumBars = false;
+                        emptySnapshot = (double[])_smoothedSpectrumBars.Clone();
+                    }
+
+                    SpectrumUpdated?.Invoke(emptySnapshot);
                 }
             }
         }
@@ -338,9 +351,18 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
     }
 
     /// <summary>
-    /// 最新の正規化済み 64 バンドスペクトラム振幅配列（0.0〜1.0）
+    /// 最新の正規化済み 64 バンドスペクトラム振幅配列のスナップショット（0.0〜1.0）
     /// </summary>
-    public double[] SpectrumBars => _smoothedSpectrumBars;
+    public double[] SpectrumBars
+    {
+        get
+        {
+            lock (_spectrumLock)
+            {
+                return (double[])_smoothedSpectrumBars.Clone();
+            }
+        }
+    }
 
     /// <summary>
     /// スペクトラムデータが更新された際に UI スレッド上で発火するイベント
@@ -422,7 +444,8 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
         _selectedTab = string.Equals(initialSettings.EqualizerSelectedTab, "Curve", StringComparison.OrdinalIgnoreCase)
             ? "Curve"
             : "Sliders";
-        _isSpectrumOverlayEnabled = initialSettings.ShowEqualizerSpectrumOverlay;
+        _isCurveTabSelectedFlag = _selectedTab == "Curve" ? 1 : 0;
+        _isSpectrumOverlayEnabledFlag = initialSettings.ShowEqualizerSpectrumOverlay ? 1 : 0;
 
         // 10バンドの初期化
         for (int i = 0; i < EqualizerPreset.STANDARD_10_BAND_FREQUENCIES.Length; i++)
@@ -509,48 +532,55 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
 
     private void OnPeakMeterTimerTick(object? state)
     {
-        if (_disposed)
+        if (_disposed || Interlocked.CompareExchange(ref _timerCallbackActive, 1, 0) != 0)
         {
             return;
         }
 
-        float rawPeak = _equalizerService.GetOutputPeakLevel();
-        if (!float.IsFinite(rawPeak) || rawPeak < 0.0f)
+        try
         {
-            rawPeak = 0.0f;
-        }
+            float rawPeak = _equalizerService.GetOutputPeakLevel();
+            if (!float.IsFinite(rawPeak) || rawPeak < 0.0f)
+            {
+                rawPeak = 0.0f;
+            }
 
-        bool needPeakDispatch = !(rawPeak == 0.0f && Volatile.Read(ref _clipHoldCounter) == 0 && _outputPeakLevel == 0.0 && !_isClipping);
-        bool needSpectrumDispatch = TryPrepareSpectrumFrame();
+            bool needPeakDispatch = !(rawPeak == 0.0f && Volatile.Read(ref _clipHoldCounter) == 0 && _outputPeakLevel == 0.0 && !_isClipping);
+            double[]? spectrumSnapshot = TryPrepareSpectrumSnapshot();
 
-        if (!needPeakDispatch && !needSpectrumDispatch)
-        {
-            return;
-        }
-
-        var dispatcher = System.Windows.Application.Current?.Dispatcher;
-        if (dispatcher == null || dispatcher.HasShutdownStarted || dispatcher.HasShutdownFinished)
-        {
-            return;
-        }
-
-        dispatcher.BeginInvoke(() =>
-        {
-            if (_disposed)
+            if (!needPeakDispatch && spectrumSnapshot == null)
             {
                 return;
             }
 
-            if (needPeakDispatch)
+            var dispatcher = System.Windows.Application.Current?.Dispatcher;
+            if (dispatcher == null || dispatcher.HasShutdownStarted || dispatcher.HasShutdownFinished)
             {
-                ApplyOutputPeakLevel(rawPeak);
+                return;
             }
 
-            if (needSpectrumDispatch)
+            dispatcher.BeginInvoke(() =>
             {
-                SpectrumUpdated?.Invoke(_smoothedSpectrumBars);
-            }
-        });
+                if (_disposed)
+                {
+                    return;
+                }
+
+                if (needPeakDispatch)
+                {
+                    ApplyOutputPeakLevel(rawPeak);
+                }
+
+                if (spectrumSnapshot != null && IsCurveTabSelected && IsSpectrumOverlayEnabled)
+                {
+                    SpectrumUpdated?.Invoke(spectrumSnapshot);
+                }
+            });
+        }
+        finally
+        {
+            Volatile.Write(ref _timerCallbackActive, 0);
+        }
     }
 
     /// <summary>
@@ -564,72 +594,81 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
             return false;
         }
 
-        bool updated = TryPrepareSpectrumFrame();
-        if (updated)
+        double[]? snapshot = TryPrepareSpectrumSnapshot();
+        if (snapshot != null)
         {
-            SpectrumUpdated?.Invoke(_smoothedSpectrumBars);
+            SpectrumUpdated?.Invoke(snapshot);
+            return true;
         }
 
-        return updated;
+        return false;
     }
 
-    private bool TryPrepareSpectrumFrame()
+    private double[]? TryPrepareSpectrumSnapshot()
     {
-        if (!_isViewActive || !IsCurveTabSelected || !_isSpectrumOverlayEnabled)
+        if (!_isViewActive || !IsCurveTabSelected || !IsSpectrumOverlayEnabled)
         {
-            return false;
+            return null;
         }
 
-        if (_legacyAudioService.TryGetLatestFftMagnitudes(_fftMagnitudesBuffer, out int sampleRate) && sampleRate > 0)
+        lock (_spectrumLock)
         {
-            _spectrumCalculator.CalculateBars(_fftMagnitudesBuffer, _rawSpectrumBars, sampleRate);
-            bool anyNonZero = false;
+            if (!_isViewActive || !IsCurveTabSelected || !IsSpectrumOverlayEnabled)
+            {
+                return null;
+            }
+
+            if (_legacyAudioService.TryGetLatestFftMagnitudes(_fftMagnitudesBuffer, out int sampleRate) && sampleRate > 0)
+            {
+                _spectrumCalculator.CalculateBars(_fftMagnitudesBuffer, _rawSpectrumBars, sampleRate);
+                bool anyNonZero = false;
+                for (int i = 0; i < _smoothedSpectrumBars.Length; i++)
+                {
+                    double normalized = Math.Clamp(_rawSpectrumBars[i] / SPECTRUM_NORMALIZE_MAX, 0.0, 1.0);
+                    double prev = _smoothedSpectrumBars[i];
+                    double next = normalized >= prev
+                        ? prev + ((normalized - prev) * SPECTRUM_SMOOTH_UP)
+                        : prev * SPECTRUM_DECAY_FACTOR;
+                    if (next < 0.005)
+                    {
+                        next = 0.0;
+                    }
+                    else
+                    {
+                        anyNonZero = true;
+                    }
+
+                    _smoothedSpectrumBars[i] = next;
+                }
+
+                _hasActiveSpectrumBars = anyNonZero;
+                return (double[])_smoothedSpectrumBars.Clone();
+            }
+
+            if (!_hasActiveSpectrumBars)
+            {
+                return null;
+            }
+
+            bool stillActive = false;
             for (int i = 0; i < _smoothedSpectrumBars.Length; i++)
             {
-                double normalized = Math.Clamp(_rawSpectrumBars[i] / SPECTRUM_NORMALIZE_MAX, 0.0, 1.0);
-                double prev = _smoothedSpectrumBars[i];
-                double next = normalized >= prev
-                    ? prev + ((normalized - prev) * SPECTRUM_SMOOTH_UP)
-                    : prev * SPECTRUM_DECAY_FACTOR;
+                double next = _smoothedSpectrumBars[i] * SPECTRUM_DECAY_FACTOR;
                 if (next < 0.005)
                 {
                     next = 0.0;
                 }
                 else
                 {
-                    anyNonZero = true;
+                    stillActive = true;
                 }
 
                 _smoothedSpectrumBars[i] = next;
             }
 
-            _hasActiveSpectrumBars = anyNonZero;
-            return true;
+            _hasActiveSpectrumBars = stillActive;
+            return (double[])_smoothedSpectrumBars.Clone();
         }
-
-        if (!_hasActiveSpectrumBars)
-        {
-            return false;
-        }
-
-        bool stillActive = false;
-        for (int i = 0; i < _smoothedSpectrumBars.Length; i++)
-        {
-            double next = _smoothedSpectrumBars[i] * SPECTRUM_DECAY_FACTOR;
-            if (next < 0.005)
-            {
-                next = 0.0;
-            }
-            else
-            {
-                stillActive = true;
-            }
-
-            _smoothedSpectrumBars[i] = next;
-        }
-
-        _hasActiveSpectrumBars = stillActive;
-        return true;
     }
 
     private void NotifyCurveUpdated()
