@@ -83,6 +83,13 @@ public static class AppIpcErrorReasons
 /// <param name="TrackIds">キュー追加対象トラックの GUID 文字列一覧（任意）。</param>
 /// <param name="FilePaths">キュー追加対象音声ファイルの絶対パス一覧（任意）。</param>
 /// <param name="PlayNext">キュー追加位置（<see langword="true"/>: 次に再生 / <see langword="false"/>: キュー末尾に追加、任意）。</param>
+/// <param name="PresetName">適用対象のイコライザープリセット名（任意）。</param>
+/// <param name="BandGains">10 バンドイコライザーのゲイン値一覧（dB、-12.0〜+12.0、任意）。</param>
+/// <param name="BandIndex">単一バンド調整時のバンドインデックス（0〜9、任意）。</param>
+/// <param name="BandGainDb">単一バンド調整時のゲイン値（dB、-12.0〜+12.0、任意）。</param>
+/// <param name="IsEqualizerEnabled">イコライザー有効状態（<see langword="false"/> でバイパス、任意）。</param>
+/// <param name="PreampDb">プリアンプゲイン（dB、-12.0〜+12.0、任意）。</param>
+/// <param name="IsLimiterEnabled">ソフトリミッター有効状態（任意）。</param>
 public sealed record AppIpcRequest(
     string Command,
     string? TrackId = null,
@@ -103,7 +110,25 @@ public sealed record AppIpcRequest(
     int? Limit = null,
     IReadOnlyList<string>? TrackIds = null,
     IReadOnlyList<string>? FilePaths = null,
-    bool? PlayNext = null);
+    bool? PlayNext = null,
+    string? PresetName = null,
+    IReadOnlyList<float>? BandGains = null,
+    int? BandIndex = null,
+    float? BandGainDb = null,
+    bool? IsEqualizerEnabled = null,
+    float? PreampDb = null,
+    bool? IsLimiterEnabled = null);
+
+/// <summary>
+/// Named Pipe IPC 応答で返却するイコライザーの 1 バンド情報です。
+/// </summary>
+/// <param name="Index">バンドインデックス（0〜9）。</param>
+/// <param name="FrequencyHz">中心周波数（Hz）。</param>
+/// <param name="GainDb">ゲイン値（dB）。</param>
+public sealed record AppIpcEqualizerBandInfo(
+    int Index,
+    float FrequencyHz,
+    float GainDb);
 
 /// <summary>
 /// Named Pipe IPC 応答で返却する再生中トラック情報です。
@@ -151,6 +176,12 @@ public sealed record AppIpcTrackInfo(
 /// <param name="Position">キュー追加位置（<c>next</c> / <c>last</c>、任意）。</param>
 /// <param name="AddedCount">キューへ追加されたトラック件数（任意）。</param>
 /// <param name="AddedTracks">キューへ追加されたトラック一覧（順序保持、任意）。</param>
+/// <param name="EqualizerPresetName">現在適用中のイコライザープリセット名（任意）。</param>
+/// <param name="IsEqualizerCustom">現在適用中のイコライザー設定がカスタムかどうか（任意）。</param>
+/// <param name="IsEqualizerEnabled">イコライザー有効状態（<see langword="false"/> でバイパス、任意）。</param>
+/// <param name="EqualizerPreampDb">現在のプリアンプゲイン（dB、任意）。</param>
+/// <param name="IsEqualizerLimiterEnabled">ソフトリミッター有効状態（任意）。</param>
+/// <param name="EqualizerBands">10 バンドイコライザーの各バンド周波数・ゲイン一覧（任意）。</param>
 public sealed record AppIpcResponse(
     bool Ok,
     string? PlaybackState = null,
@@ -175,7 +206,13 @@ public sealed record AppIpcResponse(
     IReadOnlyList<AppIpcTrackInfo>? AlbumQueue = null,
     string? Position = null,
     int? AddedCount = null,
-    IReadOnlyList<AppIpcTrackInfo>? AddedTracks = null)
+    IReadOnlyList<AppIpcTrackInfo>? AddedTracks = null,
+    string? EqualizerPresetName = null,
+    bool? IsEqualizerCustom = null,
+    bool? IsEqualizerEnabled = null,
+    float? EqualizerPreampDb = null,
+    bool? IsEqualizerLimiterEnabled = null,
+    IReadOnlyList<AppIpcEqualizerBandInfo>? EqualizerBands = null)
 {
     /// <summary>
     /// 疎通確認（<c>ping</c>）の成功応答を生成します。
@@ -354,6 +391,37 @@ public sealed record AppIpcResponse(
             TotalTracks: totalTracks,
             IsShuffleEnabled: isShuffleEnabled,
             IsRepeatEnabled: isRepeatEnabled);
+    }
+
+    /// <summary>
+    /// イコライザー制御コマンド（<c>get_equalizer_state</c>・<c>apply_equalizer_preset</c>・<c>set_equalizer_bands</c>）の成功応答を生成します。
+    /// </summary>
+    /// <param name="presetName">現在適用中のプリセット名。</param>
+    /// <param name="isCustom">カスタム設定かどうか。</param>
+    /// <param name="isEnabled">イコライザー有効状態（<see langword="false"/> でバイパス）。</param>
+    /// <param name="preampDb">現在のプリアンプゲイン（dB）。</param>
+    /// <param name="isLimiterEnabled">ソフトリミッター有効状態。</param>
+    /// <param name="bands">10 バンドの周波数・ゲイン一覧。</param>
+    /// <returns>イコライザー現在状態を表す <see cref="AppIpcResponse"/>。</returns>
+    public static AppIpcResponse SuccessEqualizerState(
+        string presetName,
+        bool isCustom,
+        bool isEnabled,
+        float preampDb,
+        bool isLimiterEnabled,
+        IReadOnlyList<AppIpcEqualizerBandInfo> bands)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(presetName);
+        ArgumentNullException.ThrowIfNull(bands);
+
+        return new AppIpcResponse(
+            Ok: true,
+            EqualizerPresetName: presetName,
+            IsEqualizerCustom: isCustom,
+            IsEqualizerEnabled: isEnabled,
+            EqualizerPreampDb: preampDb,
+            IsEqualizerLimiterEnabled: isLimiterEnabled,
+            EqualizerBands: bands);
     }
 
     /// <summary>
