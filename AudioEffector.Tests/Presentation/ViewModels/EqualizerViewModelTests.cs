@@ -517,4 +517,45 @@ public sealed class EqualizerViewModelTests
         Assert.Equal(-4.2f, _persistedSettings.EqualizerPreampDb, 3);
         Assert.Equal("HD600", sut.SelectedPreset?.Name);
     }
+
+    /// <summary>
+    /// 自動切替トグルを ON にした際、設定が永続化され EqualizerAutoSwitchService のステータス表示が ViewModel へ反映されることを検証します。
+    /// </summary>
+    [Fact]
+    public async Task IsAutoSwitchEnabled_ON切替時_設定永続化とステータス表示更新が行われること()
+    {
+        // Arrange
+        var tagRepoMock = new Mock<ITagRepository>();
+        tagRepoMock.Setup(r => r.Load()).Returns(new TrackTagData());
+        var monitorMock = new Mock<IAudioOutputDeviceMonitor>();
+        monitorMock.Setup(m => m.GetDefaultOutputDevice()).Returns(new AudioOutputDeviceInfo("dev-hp", "Sony Headphones"));
+
+        _persistedSettings.EqualizerDevicePresetMappings["Sony Headphones"] = "Jazz";
+        _settingsServiceMock.Setup(s => s.LoadSettings()).Returns(() => _persistedSettings);
+
+        using var autoSwitchService = new EqualizerAutoSwitchService(
+            _equalizerAppService,
+            _settingsServiceMock.Object,
+            tagRepoMock.Object,
+            monitorMock.Object);
+
+        using var sut = new EqualizerViewModel(
+            _equalizerAppService,
+            _audioAppService,
+            _eventBus,
+            _settingsServiceMock.Object,
+            _legacyAudioServiceMock.Object,
+            autoSwitchService,
+            tagRepoMock.Object);
+
+        // Act
+        sut.IsAutoSwitchEnabled = true;
+        await autoSwitchService.EvaluateAndApplyAsync();
+
+        // Assert
+        Assert.True(_persistedSettings.EnableEqualizerAutoSwitch);
+        Assert.Equal("Sony Headphones", sut.AutoSwitchDeviceName);
+        Assert.Equal("Jazz", sut.AutoSwitchAppliedPreset);
+        Assert.Contains("出力機器", sut.AutoSwitchReasonText);
+    }
 }
