@@ -23,30 +23,58 @@ public static class AlbumArtLoader
     /// <summary>同時画像デコード・ディスク I/O の既定上限数</summary>
     public const int DefaultMaxConcurrency = 4;
 
-    /// <summary>サムネイルのデコード幅（ピクセル）</summary>
+    /// <summary>サムネイルの既定デコード幅（ピクセル・下限バケット）</summary>
     public const int ThumbnailDecodePixelWidth = 150;
 
+    /// <summary>中〜大サイズ・高 DPI 表示向けの高解像度バケット幅（ピクセル）</summary>
+    public const int HighResolutionBucketWidth = 300;
+
+    /// <summary>特大サイズ・高 DPI 表示向けの最高解像度バケット幅（ピクセル・上限バケット）</summary>
+    public const int ExtraHighResolutionBucketWidth = 440;
+
     /// <summary>L2 ディスクキャッシュ保存時の JPEG 品質（0〜100）</summary>
-    public const int ThumbnailJpegQuality = 85;
+    public const int ThumbnailJpegQuality = 90;
 
     private static readonly object CacheLock = new();
     private static readonly object ConcurrencyLock = new();
-    private static readonly Dictionary<string, LinkedListNode<CacheEntry>> CacheMap = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly Dictionary<CacheKey, LinkedListNode<CacheEntry>> CacheMap = new();
     private static readonly LinkedList<CacheEntry> LruList = new();
-    private static readonly ConcurrentDictionary<string, InFlightLoad> InFlightLoads = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly ConcurrentDictionary<CacheKey, InFlightLoad> InFlightLoads = new();
     private static readonly ConditionalWeakTable<Image, ImageLoadState> ImageStates = new();
     private static IAlbumArtDiskCache? _diskCache;
     private static int _maxCacheSize = DefaultMaxCacheSize;
     private static int _maxConcurrency = DefaultMaxConcurrency;
     private static SemaphoreSlim _decodeSemaphore = new(DefaultMaxConcurrency, DefaultMaxConcurrency);
 
-    private readonly record struct CacheEntry(string Key, BitmapImage Image);
+    private readonly struct CacheKey : IEquatable<CacheKey>
+    {
+        public string Path { get; }
+        public int DecodePixelWidth { get; }
+
+        public CacheKey(string path, int decodePixelWidth)
+        {
+            Path = path;
+            DecodePixelWidth = decodePixelWidth;
+        }
+
+        public bool Equals(CacheKey other) =>
+            DecodePixelWidth == other.DecodePixelWidth &&
+            string.Equals(Path, other.Path, StringComparison.OrdinalIgnoreCase);
+
+        public override bool Equals(object? obj) => obj is CacheKey other && Equals(other);
+
+        public override int GetHashCode() =>
+            HashCode.Combine(StringComparer.OrdinalIgnoreCase.GetHashCode(Path), DecodePixelWidth);
+    }
+
+    private readonly record struct CacheEntry(CacheKey Key, BitmapImage Image);
 
     private sealed class ImageLoadState
     {
         public CancellationTokenSource? CurrentCts { get; set; }
         public bool IsLifecycleSubscribed { get; set; }
         public bool WasCancelledOnUnload { get; set; }
+        public int LastRequestedDecodePixelWidth { get; set; }
     }
 
     private sealed class InFlightLoad : IDisposable
@@ -59,8 +87,8 @@ public static class AlbumArtLoader
         private bool _cancelled;
 
         public bool TryAddWaiterAndGetTask(
-            string path,
-            Func<InFlightLoad, string, CancellationToken, Task<BitmapImage?>> loadFactory,
+            CacheKey cacheKey,
+            Func<InFlightLoad, CacheKey, CancellationToken, Task<BitmapImage?>> loadFactory,
             out Task<BitmapImage?> task)
         {
             lock (_gate)
@@ -75,7 +103,7 @@ public static class AlbumArtLoader
                 if (_task is null)
                 {
                     _internalCts = new CancellationTokenSource();
-                    _task = loadFactory(this, path, _internalCts.Token);
+                    _task = loadFactory(this, cacheKey, _internalCts.Token);
                 }
 
                 task = _task;
@@ -229,16 +257,69 @@ public static class AlbumArtLoader
     }
 
     /// <summary>
-    /// 指定キーが L1 メモリキャッシュに存在するかどうかを返します（テスト検証用）
+    /// 指定キー（既定解像度バケット）が L1 メモリキャッシュに存在するかどうかを返します（テスト検証用）
     /// </summary>
     /// <param name="path">確認対象のファイルパス</param>
     /// <returns>キャッシュに存在する場合は <c>true</c>、それ以外は <c>false</c></returns>
-    internal static bool ContainsInMemoryCache(string path)
+    internal static bool ContainsInMemoryCache(string path) =>
+        ContainsInMemoryCache(path, ThumbnailDecodePixelWidth);
+
+    /// <summary>
+    /// 指定パスおよびデコード幅バケットが L1 メモリキャッシュに存在するかどうかを返します（テスト検証用）
+    /// </summary>
+    /// <param name="path">確認対象のファイルパス</param>
+    /// <param name="decodePixelWidth">確認対象のデコード幅（ピクセル）</param>
+    /// <returns>キャッシュに存在する場合は <c>true</c>、それ以外は <c>false</c></returns>
+    internal static bool ContainsInMemoryCache(string path, int decodePixelWidth)
     {
+        var key = new CacheKey(path, NormalizeDecodePixelWidth(decodePixelWidth));
         lock (CacheLock)
         {
-            return CacheMap.ContainsKey(path);
+            return CacheMap.ContainsKey(key);
         }
+    }
+
+    /// <summary>
+    /// 要求デコード幅を既定の解像度バケット（150 / 300 / 440）へ正規化します
+    /// </summary>
+    /// <param name="requestedWidth">要求デコード幅（0 以下は既定バケット）</param>
+    /// <returns>正規化後のデコード幅バケット（ピクセル）</returns>
+    public static int NormalizeDecodePixelWidth(int requestedWidth)
+    {
+        if (requestedWidth <= ThumbnailDecodePixelWidth)
+        {
+            return ThumbnailDecodePixelWidth;
+        }
+
+        if (requestedWidth <= HighResolutionBucketWidth)
+        {
+            return HighResolutionBucketWidth;
+        }
+
+        return ExtraHighResolutionBucketWidth;
+    }
+
+    /// <summary>
+    /// 論理表示幅（DIP）と DPI スケールから適切なデコード解像度バケット（150 / 300 / 440）を算出します
+    /// </summary>
+    /// <param name="displayWidthDip">表示領域の論理幅（DIP）</param>
+    /// <param name="dpiScale">DPI スケール倍率（1.0 = 100%）</param>
+    /// <returns>算出したデコード幅バケット（ピクセル）</returns>
+    public static int ResolveDecodePixelWidth(double displayWidthDip, double dpiScale = 1.0)
+    {
+        if (!double.IsFinite(displayWidthDip) || displayWidthDip <= 0)
+        {
+            return ThumbnailDecodePixelWidth;
+        }
+
+        double effectiveDpi = double.IsFinite(dpiScale) && dpiScale > 0 ? dpiScale : 1.0;
+        double physicalPixels = displayWidthDip * effectiveDpi;
+        if (!double.IsFinite(physicalPixels) || physicalPixels >= ExtraHighResolutionBucketWidth)
+        {
+            return ExtraHighResolutionBucketWidth;
+        }
+
+        return NormalizeDecodePixelWidth((int)Math.Ceiling(physicalPixels));
     }
 
     /// <summary>
@@ -271,6 +352,40 @@ public static class AlbumArtLoader
     {
         obj.SetValue(SourcePathProperty, value);
     }
+
+    /// <summary>
+    /// サムネイルの要求デコード幅（ピクセル）を指定する添付プロパティ。
+    /// 未指定（0以下）の場合は既定の <see cref="ThumbnailDecodePixelWidth"/>（150px）が使用され、指定値は解像度バケット（150 / 300 / 440）へ正規化されます。
+    /// </summary>
+    public static readonly DependencyProperty DecodePixelWidthProperty =
+        DependencyProperty.RegisterAttached(
+            "DecodePixelWidth",
+            typeof(int),
+            typeof(AlbumArtLoader),
+            new PropertyMetadata(0, OnDecodePixelWidthChanged));
+
+    /// <summary>
+    /// DecodePixelWidth添付プロパティの値を取得します
+    /// </summary>
+    /// <param name="obj">対象のDependencyObject</param>
+    /// <returns>要求デコード幅（ピクセル）</returns>
+    public static int GetDecodePixelWidth(DependencyObject obj)
+    {
+        return (int)obj.GetValue(DecodePixelWidthProperty);
+    }
+
+    /// <summary>
+    /// DecodePixelWidth添付プロパティの値を設定します
+    /// </summary>
+    /// <param name="obj">対象のDependencyObject</param>
+    /// <param name="value">設定する要求デコード幅（ピクセル）</param>
+    public static void SetDecodePixelWidth(DependencyObject obj, int value)
+    {
+        obj.SetValue(DecodePixelWidthProperty, value);
+    }
+
+    private static int ResolveEffectiveDecodePixelWidth(Image image) =>
+        NormalizeDecodePixelWidth(GetDecodePixelWidth(image));
 
     private static BitmapImage? _defaultImage;
 
@@ -312,18 +427,60 @@ public static class AlbumArtLoader
 
         if (string.IsNullOrEmpty(path))
         {
+            state.LastRequestedDecodePixelWidth = 0;
             image.Source = GetDefaultImage();
             return;
         }
 
+        int decodeWidth = ResolveEffectiveDecodePixelWidth(image);
+        state.LastRequestedDecodePixelWidth = decodeWidth;
+        var cacheKey = new CacheKey(path, decodeWidth);
+
         // L1: メモリキャッシュ参照（UIスレッド即時ヒット）
-        if (TryGetFromMemoryCache(path, out var cachedImage))
+        if (TryGetFromMemoryCache(cacheKey, out var cachedImage))
         {
             image.Source = cachedImage;
             return;
         }
 
-        StartImageLoadAsync(image, state, path);
+        StartImageLoadAsync(image, state, path, decodeWidth, keepExistingSourceWhileLoading: false);
+    }
+
+    private static void OnDecodePixelWidthChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is not Image image)
+        {
+            return;
+        }
+
+        string? path = GetSourcePath(image);
+        if (string.IsNullOrEmpty(path))
+        {
+            return;
+        }
+
+        var state = ImageStates.GetOrCreateValue(image);
+        EnsureLifecycleHandlersSubscribed(image, state);
+
+        int newDecodeWidth = ResolveEffectiveDecodePixelWidth(image);
+        if (state.LastRequestedDecodePixelWidth == newDecodeWidth &&
+            (state.CurrentCts is not null || image.Source is not null))
+        {
+            return;
+        }
+
+        CancelPendingLoad(state, markCancelledOnUnload: false);
+        state.LastRequestedDecodePixelWidth = newDecodeWidth;
+        var cacheKey = new CacheKey(path, newDecodeWidth);
+
+        if (TryGetFromMemoryCache(cacheKey, out var cachedImage))
+        {
+            image.Source = cachedImage;
+            return;
+        }
+
+        // 同一パスの解像度切替時は既存の表示画像を維持したままバックグラウンドで高解像度版へ差し替える
+        StartImageLoadAsync(image, state, path, newDecodeWidth, keepExistingSourceWhileLoading: image.Source is not null);
     }
 
     private static void EnsureLifecycleHandlersSubscribed(Image image, ImageLoadState state)
@@ -365,14 +522,18 @@ public static class AlbumArtLoader
             return;
         }
 
-        if (TryGetFromMemoryCache(path, out var cachedImage))
+        int decodeWidth = ResolveEffectiveDecodePixelWidth(image);
+        state.LastRequestedDecodePixelWidth = decodeWidth;
+        var cacheKey = new CacheKey(path, decodeWidth);
+
+        if (TryGetFromMemoryCache(cacheKey, out var cachedImage))
         {
             image.Source = cachedImage;
             return;
         }
 
         CancelPendingLoad(state, markCancelledOnUnload: false);
-        StartImageLoadAsync(image, state, path);
+        StartImageLoadAsync(image, state, path, decodeWidth, keepExistingSourceWhileLoading: false);
     }
 
     private static void CancelPendingLoad(ImageLoadState state, bool markCancelledOnUnload)
@@ -400,10 +561,18 @@ public static class AlbumArtLoader
         }
     }
 
-    private static async void StartImageLoadAsync(Image image, ImageLoadState state, string path)
+    private static async void StartImageLoadAsync(
+        Image image,
+        ImageLoadState state,
+        string path,
+        int decodePixelWidth,
+        bool keepExistingSourceWhileLoading)
     {
-        // Set placeholder while loading
-        image.Source = GetDefaultImage();
+        if (!keepExistingSourceWhileLoading)
+        {
+            // Set placeholder while loading
+            image.Source = GetDefaultImage();
+        }
 
         var cts = new CancellationTokenSource();
         state.CurrentCts = cts;
@@ -411,24 +580,26 @@ public static class AlbumArtLoader
 
         try
         {
-            var loadedImage = await LoadImageAsync(path, cts.Token);
+            var loadedImage = await LoadImageAsync(path, decodePixelWidth, cts.Token);
             if (cts.IsCancellationRequested)
             {
                 return;
             }
 
-            if (GetSourcePath(image) == path)
+            if (GetSourcePath(image) == path && ResolveEffectiveDecodePixelWidth(image) == decodePixelWidth)
             {
                 image.Source = loadedImage ?? GetDefaultImage();
             }
         }
         catch (OperationCanceledException)
         {
-            // SourcePath変更またはUnloadedによる意図的なキャンセル
+            // SourcePath/DecodePixelWidth変更またはUnloadedによる意図的なキャンセル
         }
         catch
         {
-            if (!cts.IsCancellationRequested && GetSourcePath(image) == path)
+            if (!cts.IsCancellationRequested &&
+                GetSourcePath(image) == path &&
+                ResolveEffectiveDecodePixelWidth(image) == decodePixelWidth)
             {
                 image.Source = GetDefaultImage();
             }
@@ -445,12 +616,25 @@ public static class AlbumArtLoader
     }
 
     /// <summary>
-    /// 3階層キャッシュ（L1メモリ → L2ディスク → L3音声ファイル抽出）を用いてサムネイル画像を非同期読み込みします
+    /// 3階層キャッシュ（L1メモリ → L2ディスク → L3音声ファイル抽出）を用いて既定解像度（150px）のサムネイル画像を非同期読み込みします
     /// </summary>
     /// <param name="path">対象の音声ファイルパス</param>
     /// <param name="cancellationToken">読み込みを中断するためのキャンセルトークン</param>
     /// <returns>Freeze済みの <see cref="BitmapImage"/>（取得できない場合は <c>null</c>）</returns>
-    internal static async Task<BitmapImage?> LoadImageAsync(string path, CancellationToken cancellationToken = default)
+    internal static Task<BitmapImage?> LoadImageAsync(string path, CancellationToken cancellationToken = default) =>
+        LoadImageAsync(path, ThumbnailDecodePixelWidth, cancellationToken);
+
+    /// <summary>
+    /// 3階層キャッシュ（L1メモリ → L2ディスク → L3音声ファイル抽出）を用いて指定解像度バケットのサムネイル画像を非同期読み込みします
+    /// </summary>
+    /// <param name="path">対象の音声ファイルパス</param>
+    /// <param name="decodePixelWidth">要求デコード幅（ピクセル。解像度バケット 150 / 300 / 440 へ正規化されます）</param>
+    /// <param name="cancellationToken">読み込みを中断するためのキャンセルトークン</param>
+    /// <returns>Freeze済みの <see cref="BitmapImage"/>（取得できない場合は <c>null</c>）</returns>
+    internal static async Task<BitmapImage?> LoadImageAsync(
+        string path,
+        int decodePixelWidth,
+        CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(path))
         {
@@ -459,7 +643,10 @@ public static class AlbumArtLoader
 
         cancellationToken.ThrowIfCancellationRequested();
 
-        if (TryGetFromMemoryCache(path, out var memoryHit))
+        int effectiveDecodeWidth = NormalizeDecodePixelWidth(decodePixelWidth);
+        var cacheKey = new CacheKey(path, effectiveDecodeWidth);
+
+        if (TryGetFromMemoryCache(cacheKey, out var memoryHit))
         {
             return memoryHit;
         }
@@ -468,15 +655,15 @@ public static class AlbumArtLoader
         {
             cancellationToken.ThrowIfCancellationRequested();
 
-            if (TryGetFromMemoryCache(path, out var cached))
+            if (TryGetFromMemoryCache(cacheKey, out var cached))
             {
                 return cached;
             }
 
-            var entry = InFlightLoads.GetOrAdd(path, static _ => new InFlightLoad());
-            if (!entry.TryAddWaiterAndGetTask(path, StartInFlightLoadAsync, out var sharedTask))
+            var entry = InFlightLoads.GetOrAdd(cacheKey, static _ => new InFlightLoad());
+            if (!entry.TryAddWaiterAndGetTask(cacheKey, StartInFlightLoadAsync, out var sharedTask))
             {
-                InFlightLoads.TryRemove(new KeyValuePair<string, InFlightLoad>(path, entry));
+                InFlightLoads.TryRemove(new KeyValuePair<CacheKey, InFlightLoad>(cacheKey, entry));
                 continue;
             }
 
@@ -493,29 +680,29 @@ public static class AlbumArtLoader
 
     private static Task<BitmapImage?> StartInFlightLoadAsync(
         InFlightLoad entry,
-        string path,
+        CacheKey cacheKey,
         CancellationToken internalToken)
     {
         return Task.Run(async () =>
         {
             try
             {
-                return await LoadImageCoreAsync(path, internalToken).ConfigureAwait(false);
+                return await LoadImageCoreAsync(cacheKey, internalToken).ConfigureAwait(false);
             }
             finally
             {
-                InFlightLoads.TryRemove(new KeyValuePair<string, InFlightLoad>(path, entry));
+                InFlightLoads.TryRemove(new KeyValuePair<CacheKey, InFlightLoad>(cacheKey, entry));
                 entry.CompleteAndDispose();
             }
         });
     }
 
-    private static async Task<BitmapImage?> LoadImageCoreAsync(string path, CancellationToken cancellationToken)
+    private static async Task<BitmapImage?> LoadImageCoreAsync(CacheKey cacheKey, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
 
         // バックグラウンドスレッド開始時にもう一度 L1 を確認
-        if (TryGetFromMemoryCache(path, out var hit))
+        if (TryGetFromMemoryCache(cacheKey, out var hit))
         {
             return hit;
         }
@@ -527,7 +714,7 @@ public static class AlbumArtLoader
             cancellationToken.ThrowIfCancellationRequested();
 
             // セマフォ待機中に別経路で L1 に登録された場合を再確認
-            if (TryGetFromMemoryCache(path, out var hitAfterWait))
+            if (TryGetFromMemoryCache(cacheKey, out var hitAfterWait))
             {
                 return hitAfterWait;
             }
@@ -538,22 +725,25 @@ public static class AlbumArtLoader
                 diskCache = _diskCache;
             }
 
+            string path = cacheKey.Path;
+            int decodeWidth = cacheKey.DecodePixelWidth;
+
             // L2: サムネイルディスクキャッシュ参照
             if (diskCache is not null)
             {
-                byte[]? cachedBytes = diskCache.TryGetThumbnailBytes(path, ThumbnailDecodePixelWidth);
+                byte[]? cachedBytes = diskCache.TryGetThumbnailBytes(path, decodeWidth);
                 cancellationToken.ThrowIfCancellationRequested();
                 if (cachedBytes is { Length: > 0 })
                 {
                     BitmapImage? decodedFromDisk = DecodeBitmapFromBytes(cachedBytes, decodePixelWidth: null);
                     if (decodedFromDisk is not null)
                     {
-                        AddToMemoryCache(path, decodedFromDisk);
+                        AddToMemoryCache(cacheKey, decodedFromDisk);
                         return decodedFromDisk;
                     }
 
                     // 破損キャッシュを安全に削除して L3 へフォールバック
-                    diskCache.DeleteThumbnail(path, ThumbnailDecodePixelWidth);
+                    diskCache.DeleteThumbnail(path, decodeWidth);
                 }
             }
 
@@ -567,7 +757,7 @@ public static class AlbumArtLoader
                 return null;
             }
 
-            BitmapImage? decodedFromAudio = DecodeBitmapFromBytes(rawPictureBytes, ThumbnailDecodePixelWidth);
+            BitmapImage? decodedFromAudio = DecodeBitmapFromBytes(rawPictureBytes, decodeWidth);
             if (decodedFromAudio is null)
             {
                 return null;
@@ -578,11 +768,11 @@ public static class AlbumArtLoader
                 byte[]? jpegBytes = EncodeJpegThumbnailBytes(decodedFromAudio);
                 if (jpegBytes is { Length: > 0 })
                 {
-                    diskCache.SaveThumbnailBytes(path, ThumbnailDecodePixelWidth, jpegBytes);
+                    diskCache.SaveThumbnailBytes(path, decodeWidth, jpegBytes);
                 }
             }
 
-            AddToMemoryCache(path, decodedFromAudio);
+            AddToMemoryCache(cacheKey, decodedFromAudio);
             return decodedFromAudio;
         }
         finally
@@ -627,17 +817,50 @@ public static class AlbumArtLoader
         return null;
     }
 
+    private static int? TryGetSourcePixelWidth(byte[] bytes)
+    {
+        try
+        {
+            using var headerStream = new MemoryStream(bytes, writable: false);
+            var decoder = BitmapDecoder.Create(
+                headerStream,
+                BitmapCreateOptions.DelayCreation,
+                BitmapCacheOption.None);
+            if (decoder.Frames.Count > 0 && decoder.Frames[0].PixelWidth > 0)
+            {
+                return decoder.Frames[0].PixelWidth;
+            }
+        }
+        catch
+        {
+            // ヘッダ解析失敗時は通常のデコード指定へフォールバック
+        }
+
+        return null;
+    }
+
     private static BitmapImage? DecodeBitmapFromBytes(byte[] bytes, int? decodePixelWidth)
     {
         try
         {
+            int? effectiveDecodeWidth = decodePixelWidth is > 0 ? decodePixelWidth : null;
+            if (effectiveDecodeWidth.HasValue)
+            {
+                int? sourcePixelWidth = TryGetSourcePixelWidth(bytes);
+                // 元画像が要求幅以下の場合は不要なアップスケールを行わず原寸デコードする
+                if (sourcePixelWidth.HasValue && sourcePixelWidth.Value <= effectiveDecodeWidth.Value)
+                {
+                    effectiveDecodeWidth = null;
+                }
+            }
+
             var image = new BitmapImage();
             using var mem = new MemoryStream(bytes);
             mem.Position = 0;
             image.BeginInit();
-            if (decodePixelWidth.HasValue && decodePixelWidth.Value > 0)
+            if (effectiveDecodeWidth.HasValue)
             {
-                image.DecodePixelWidth = decodePixelWidth.Value;
+                image.DecodePixelWidth = effectiveDecodeWidth.Value;
             }
             image.CreateOptions = BitmapCreateOptions.PreservePixelFormat;
             image.CacheOption = BitmapCacheOption.OnLoad;
@@ -672,7 +895,7 @@ public static class AlbumArtLoader
         }
     }
 
-    private static bool TryGetFromMemoryCache(string key, out BitmapImage? image)
+    private static bool TryGetFromMemoryCache(CacheKey key, out BitmapImage? image)
     {
         lock (CacheLock)
         {
@@ -693,7 +916,7 @@ public static class AlbumArtLoader
         return false;
     }
 
-    private static void AddToMemoryCache(string key, BitmapImage image)
+    private static void AddToMemoryCache(CacheKey key, BitmapImage image)
     {
         lock (CacheLock)
         {
