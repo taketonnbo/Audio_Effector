@@ -424,6 +424,7 @@
       "code_patterns": [
         "AudioEffector.Domain/**/*Spectrum*",
         "AudioEffector.Domain/**/*AudioAnalysis*",
+        "AudioEffector.Domain/**/*AudioSignalPath*",
         "AudioEffector.Infrastructure/**/*SampleAggregator*",
         "AudioEffector.Application/**/*Fft*"
       ],
