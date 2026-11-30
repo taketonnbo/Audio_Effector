@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Threading.Tasks;
 using AudioEffector.Application.Common;
 using NAudio.CoreAudioApi;
 using NAudio.CoreAudioApi.Interfaces;
@@ -111,8 +112,27 @@ public sealed class WasapiOutputDeviceMonitor : IAudioOutputDeviceMonitor, IMMNo
             return;
         }
 
-        AudioOutputDeviceInfo? current = GetDefaultOutputDevice();
-        DefaultOutputDeviceChanged?.Invoke(this, current);
+        // COM 通知スレッド上で _sync ロックを取得すると Dispose() 内の Unregister と AB-BA デッドロックし得るため別スレッドへ逃がす
+        _ = Task.Run(() =>
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            try
+            {
+                AudioOutputDeviceInfo? current = GetDefaultOutputDevice();
+                if (!_disposed)
+                {
+                    DefaultOutputDeviceChanged?.Invoke(this, current);
+                }
+            }
+            catch (Exception ex)
+            {
+                Logger.Warn(ex, "既定音声出力デバイスの変更通知処理中に例外が発生しました。");
+            }
+        });
     }
 
     /// <inheritdoc/>
