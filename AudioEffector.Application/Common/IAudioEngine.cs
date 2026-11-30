@@ -132,6 +132,32 @@ public interface IAudioEngine : IDisposable
     /// </summary>
     /// <returns>ピークレベル（未再生時は 0.0f）</returns>
     float GetEqualizerPeakLevel() => 0.0f;
+
+    /// <summary>
+    /// 最新の再生ステレオ波形（L/R）スナップショットをオンデマンドでコピーします（ゼロアロケーション）
+    /// </summary>
+    /// <param name="leftDest">左チャネル波形の書き込み先バッファ</param>
+    /// <param name="rightDest">右チャネル波形の書き込み先バッファ</param>
+    /// <param name="sampleRate">サンプリングレート（Hz）</param>
+    /// <returns>コピーに成功した場合は <see langword="true"/></returns>
+    bool TryGetLatestStereoSamples(Span<float> leftDest, Span<float> rightDest, out int sampleRate)
+    {
+        sampleRate = 0;
+        return false;
+    }
+
+    /// <summary>
+    /// 最新の再生ステレオ波形スナップショットからオンデマンドでMid/SideそれぞれのFFT振幅を計算します（ゼロアロケーション）
+    /// </summary>
+    /// <param name="midDest">Mid成分のFFT振幅書き込み先バッファ</param>
+    /// <param name="sideDest">Side成分のFFT振幅書き込み先バッファ</param>
+    /// <param name="sampleRate">サンプリングレート（Hz）</param>
+    /// <returns>算出に成功した場合は <see langword="true"/></returns>
+    bool TryGetLatestMidSideFftMagnitudes(Span<double> midDest, Span<double> sideDest, out int sampleRate)
+    {
+        sampleRate = 0;
+        return false;
+    }
 }
 
 /// <summary>
