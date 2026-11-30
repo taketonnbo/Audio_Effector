@@ -433,4 +433,59 @@ public sealed class EqualizerViewModelTests
         Assert.True(updatedOnCurve);
         Assert.False(updatedWhenOff);
     }
+
+    /// <summary>
+    /// IsViewActive が false の場合はスペクトラム更新がスキップされ、再生停止（FFT 取得不可）時はバーが 0 へ減衰収束することを検証します。
+    /// </summary>
+    [Fact]
+    public void RefreshSpectrumOverlay_画面非アクティブ時はスキップされ再生停止時は0へ収束すること()
+    {
+        // Arrange
+        bool isPlaying = true;
+        int sampleRate = 44100;
+        _legacyAudioServiceMock
+            .Setup(s => s.TryGetLatestFftMagnitudes(It.IsAny<double[]>(), out sampleRate))
+            .Returns((double[] dest, out int sr) =>
+            {
+                if (!isPlaying)
+                {
+                    sr = 0;
+                    return false;
+                }
+
+                Array.Fill(dest, 0.3);
+                sr = 44100;
+                return true;
+            });
+
+        using var sut = new EqualizerViewModel(
+            _equalizerAppService,
+            _audioAppService,
+            _eventBus,
+            _settingsServiceMock.Object,
+            _legacyAudioServiceMock.Object);
+        sut.SelectedTab = "Curve";
+        sut.IsSpectrumOverlayEnabled = true;
+
+        // Act 1: 画面非アクティブ時はスキップ
+        sut.IsViewActive = false;
+        bool updatedWhileHidden = sut.RefreshSpectrumOverlay();
+
+        // Act 2: アクティブ時に更新後、停止して減衰収束させる
+        sut.IsViewActive = true;
+        bool updatedWhilePlaying = sut.RefreshSpectrumOverlay();
+        isPlaying = false;
+        for (int i = 0; i < 40; i++)
+        {
+            sut.RefreshSpectrumOverlay();
+        }
+
+        bool updatedAfterSettled = sut.RefreshSpectrumOverlay();
+
+        // Assert
+        Assert.False(updatedWhileHidden);
+        Assert.True(updatedWhilePlaying);
+        Assert.False(updatedAfterSettled);
+        Assert.All(sut.SpectrumBars, v => Assert.Equal(0.0, v, 5));
+    }
 }
