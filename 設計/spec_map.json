@@ -423,6 +423,7 @@
       "name": "スペクトラムアナライザ（バックエンド・FFT）",
       "code_patterns": [
         "AudioEffector.Domain/**/*Spectrum*",
+        "AudioEffector.Domain/**/*AudioAnalysis*",
         "AudioEffector.Infrastructure/**/*SampleAggregator*",
         "AudioEffector.Application/**/*Fft*"
       ],

@@ -36,6 +36,7 @@ public static class DependencyInjection
         services.AddSingleton<IAudioOutputDeviceMonitor, WasapiOutputDeviceMonitor>();
         services.AddSingleton<IAudioEngine, NAudioPlaybackEngine>();
         services.AddSingleton<AudioEffector.Application.ApplicationServices.IAudioService, AudioService>();
+        services.TryAddSingleton<IAudioAnalysisCalculator, AudioAnalysisCalculator>();
 
         // メタデータ抽出および画像ローダー・サムネイルディスクキャッシュ
         services.AddSingleton<TagLibMetadataExtractor>();
