@@ -35,7 +35,10 @@
 
 ## 3. 画面配置とペインレイアウト
 
-本文の最下行。上部の開閉ハンドルバーは高さ `22px`（中央寄せで矢印アイコンと `"SPECTRUM ANALYZER"` ラベル）、その下の `SpectrumSlidePanel` は高さ `0px`（格納時）／`140px`（展開時）。内部描画領域は中央固定幅 `768px` で、行0（高さ `22px`）に6分割周波数ラベル（`60Hz`, `250Hz`, `500Hz`, `1kHz`, `4kHz`, `16kHz`）、行1（`*`、高さ `90px`、下余白 `22px`）に下端基準線（高さ `1px`）と64本のバー（`UniformGrid Rows="1"`）を配置する。
+`MainWindow.xaml` の最下行（`Grid.Row="2"`）に専用 UserControl `SpectrumAnalyzerDrawerView.xaml` を配置する。
+- **ヘッダーバー（高さ `24px`）**: 左に FFT 解析スペック（`FftSpecText`）および支配周波数・音階名（`PeakFrequencyText`）、中央に開閉ハンドルボタン（`"SPECTRUM ANALYZER"`）と表示モード切替チップ（`BAR` / `M/S` / `SPEC`）、右にクイックオプション（`PEAK` / `dB`）および LUFS/CLIP 拡張スロットを配置する。
+- **アニメーション開閉パネル (`SpectrumSlidePanel`)**: 高さ `0px`（格納時）／`140px`（展開時）。内部は 3 ペイン構成（左ペインスロット `220px`・中央スペクトラム `* / MaxWidth=768px`・右ペインスロット `240px`）とし、コントロール幅が `1100px` 未満のときは左右ペインを自動で `Collapsed` に縮退して中央スペクトラムの視認性を保つ。
+- **中央スペクトラム (`SpectrumCanvasControl`)**: 上部に 6 分割周波数ラベル（`60Hz`, `250Hz`, `500Hz`, `1kHz`, `4kHz`, `16kHz`／ハイレゾ時 `20kHz`）、その下にカスタム `FrameworkElement` 描画領域（dB 水平グリッド `0/-20/-40/-60dB`、ピークホールド残像キャップ、`Bars` / `MidSide` / `Spectrogram` 3 モード）を配置する。
 
 ## 4. デザイントークンの適用
 
