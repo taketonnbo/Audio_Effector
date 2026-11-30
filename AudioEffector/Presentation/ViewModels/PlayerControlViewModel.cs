@@ -34,6 +34,7 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
     private readonly IEventBus _eventBus;
     private readonly ISettingsService _settingsService;
     private readonly ISpectrumCalculator _spectrumCalculator;
+    private readonly IAudioAnalysisCalculator _audioAnalysisCalculator;
     private readonly AudioApplicationService? _appAudioService;
 
     // タイマーおよびシーク制御
@@ -52,7 +53,15 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
     private const double SpectrumSensitivity = 1.65;
     private readonly TimeSpan _spectrumUpdateInterval = TimeSpan.FromMilliseconds(1000.0 / 30.0);
     private readonly double[] _fftMagnitudeBuffer = new double[SpectrumFftMagnitudeLength];
+    private readonly double[] _midFftMagnitudeBuffer = new double[SpectrumFftMagnitudeLength];
+    private readonly double[] _sideFftMagnitudeBuffer = new double[SpectrumFftMagnitudeLength];
     private readonly double[] _spectrumBarBuffer = new double[SpectrumBarCount];
+    private readonly double[] _midBarBuffer = new double[SpectrumBarCount];
+    private readonly double[] _sideBarBuffer = new double[SpectrumBarCount];
+    private readonly double[] _currentSpectrumBars = new double[SpectrumBarCount];
+    private readonly double[] _peakSpectrumBars = new double[SpectrumBarCount];
+    private readonly double[] _smoothedMidBars = new double[SpectrumBarCount];
+    private readonly double[] _smoothedSideBars = new double[SpectrumBarCount];
 
     // 状態フィールド
     private Track? _currentTrack;
@@ -84,6 +93,17 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
 
     // スペクトラム描画フィールド
     private bool _isSpectrumVisible = true;
+    private SpectrumDisplayMode _spectrumDisplayMode = SpectrumDisplayMode.Bars;
+    private bool _showPeakHold = true;
+    private bool _showDbGrid = true;
+    private bool _showPeakFrequency = true;
+    private bool _showFftSpec = true;
+    private string _peakFrequencyText = "PEAK --";
+    private string _fftSpecText = "FFT 1024pt · Hamming";
+    private string _topFrequencyLabel = "16kHz";
+    private int _lastFftSampleRate;
+    private int _spectrumFrameRevision;
+    private int _spectrumResetRevision;
     private DateTime _lastSpectrumUpdateTime = DateTime.MinValue;
     private int _spectrumGeneration;
     private volatile bool _isWindowMinimized;
@@ -709,6 +729,155 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
     /// </summary>
     public ICommand ToggleSpectrumCommand { get; }
 
+    /// <summary>
+    /// スペクトラム表示モード（Bars / MidSide / Spectrogram）を切り替えるコマンド
+    /// </summary>
+    public ICommand SetSpectrumDisplayModeCommand { get; }
+
+    /// <summary>
+    /// ピークホールド残像キャップの表示を切り替えるコマンド
+    /// </summary>
+    public ICommand TogglePeakHoldCommand { get; }
+
+    /// <summary>
+    /// dB 水平グリッド線の表示を切り替えるコマンド
+    /// </summary>
+    public ICommand ToggleDbGridCommand { get; }
+
+    /// <summary>
+    /// 中央スペクトラムの表示モード（Bars / MidSide / Spectrogram）
+    /// </summary>
+    public SpectrumDisplayMode SpectrumDisplayMode
+    {
+        get => _spectrumDisplayMode;
+        set
+        {
+            if (SetProperty(ref _spectrumDisplayMode, value))
+            {
+                OnPropertyChanged(nameof(IsBarsMode));
+                OnPropertyChanged(nameof(IsMidSideMode));
+                OnPropertyChanged(nameof(IsSpectrogramMode));
+                SpectrumFrameRevision++;
+            }
+        }
+    }
+
+    /// <summary>
+    /// 64-Bar モードが選択されているかどうか
+    /// </summary>
+    public bool IsBarsMode => _spectrumDisplayMode == SpectrumDisplayMode.Bars;
+
+    /// <summary>
+    /// Mid/Side モードが選択されているかどうか
+    /// </summary>
+    public bool IsMidSideMode => _spectrumDisplayMode == SpectrumDisplayMode.MidSide;
+
+    /// <summary>
+    /// スペクトログラム（ウォーターフォール）モードが選択されているかどうか
+    /// </summary>
+    public bool IsSpectrogramMode => _spectrumDisplayMode == SpectrumDisplayMode.Spectrogram;
+
+    /// <summary>
+    /// ピークホールド残像キャップを表示するかどうか
+    /// </summary>
+    public bool ShowPeakHold
+    {
+        get => _showPeakHold;
+        set => SetProperty(ref _showPeakHold, value);
+    }
+
+    /// <summary>
+    /// dB 水平グリッド線を表示するかどうか
+    /// </summary>
+    public bool ShowDbGrid
+    {
+        get => _showDbGrid;
+        set => SetProperty(ref _showDbGrid, value);
+    }
+
+    /// <summary>
+    /// ヘッダーに支配周波数および音階名を表示するかどうか
+    /// </summary>
+    public bool ShowPeakFrequency
+    {
+        get => _showPeakFrequency;
+        set => SetProperty(ref _showPeakFrequency, value);
+    }
+
+    /// <summary>
+    /// ヘッダーに FFT 解析スペックを表示するかどうか
+    /// </summary>
+    public bool ShowFftSpec
+    {
+        get => _showFftSpec;
+        set => SetProperty(ref _showFftSpec, value);
+    }
+
+    /// <summary>
+    /// ヘッダー表示用の支配周波数・音階名テキスト（例: "PEAK 440.2 Hz (A4)"）
+    /// </summary>
+    public string PeakFrequencyText
+    {
+        get => _peakFrequencyText;
+        private set => SetProperty(ref _peakFrequencyText, value);
+    }
+
+    /// <summary>
+    /// ヘッダー表示用の FFT 解析スペックテキスト（例: "FFT 1024pt · Hamming · 44.1kHz"）
+    /// </summary>
+    public string FftSpecText
+    {
+        get => _fftSpecText;
+        private set => SetProperty(ref _fftSpecText, value);
+    }
+
+    /// <summary>
+    /// 周波数軸右端の最大周波数ラベル（通常 "16kHz"、ハイレゾ時 "20kHz"）
+    /// </summary>
+    public string TopFrequencyLabel
+    {
+        get => _topFrequencyLabel;
+        private set => SetProperty(ref _topFrequencyLabel, value);
+    }
+
+    /// <summary>
+    /// カスタムスペクトラム描画コントロールの再描画トリガー用フレームリビジョン
+    /// </summary>
+    public int SpectrumFrameRevision
+    {
+        get => _spectrumFrameRevision;
+        private set => SetProperty(ref _spectrumFrameRevision, value);
+    }
+
+    /// <summary>
+    /// ウォーターフォール等の履歴バッファクリア用リセットリビジョン
+    /// </summary>
+    public int SpectrumResetRevision
+    {
+        get => _spectrumResetRevision;
+        private set => SetProperty(ref _spectrumResetRevision, value);
+    }
+
+    /// <summary>
+    /// スムージング済みの 64 バンド現在値配列（カスタムコントロール描画用・事前確保再利用）
+    /// </summary>
+    public double[] SpectrumCurrentBars => _currentSpectrumBars;
+
+    /// <summary>
+    /// 64 バンドのピークホールド値配列（カスタムコントロール描画用・事前確保再利用）
+    /// </summary>
+    public double[] SpectrumPeakBars => _peakSpectrumBars;
+
+    /// <summary>
+    /// スムージング済みの 64 バンド Mid 成分配列（Mid/Side モード描画用・事前確保再利用）
+    /// </summary>
+    public double[] SpectrumMidBars => _smoothedMidBars;
+
+    /// <summary>
+    /// スムージング済みの 64 バンド Side 成分配列（Mid/Side モード描画用・事前確保再利用）
+    /// </summary>
+    public double[] SpectrumSideBars => _smoothedSideBars;
+
     #endregion
 
     /// <summary>
@@ -720,13 +889,15 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
     /// <param name="settingsService">設定サービス</param>
     /// <param name="appAudioService">アプリケーションオーディオサービス（オプション）</param>
     /// <param name="spectrumCalculator">スペクトラム計算機（オプション）</param>
+    /// <param name="audioAnalysisCalculator">高度オーディオ解析計算機（オプション）</param>
     public PlayerControlViewModel(
         IAudioService audioService,
         IAudioEngine audioEngine,
         IEventBus eventBus,
         ISettingsService settingsService,
         AudioApplicationService? appAudioService = null,
-        ISpectrumCalculator? spectrumCalculator = null)
+        ISpectrumCalculator? spectrumCalculator = null,
+        IAudioAnalysisCalculator? audioAnalysisCalculator = null)
     {
         _audioService = audioService ?? throw new ArgumentNullException(nameof(audioService));
         _audioEngine = audioEngine ?? throw new ArgumentNullException(nameof(audioEngine));
@@ -734,6 +905,7 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
         _settingsService = settingsService ?? throw new ArgumentNullException(nameof(settingsService));
         _appAudioService = appAudioService;
         _spectrumCalculator = spectrumCalculator ?? new SpectrumCalculator();
+        _audioAnalysisCalculator = audioAnalysisCalculator ?? new AudioAnalysisCalculator();
 
         // 64バンドのスペクトラムバッファ初期化
         for (int i = 0; i < SpectrumCalculator.DEFAULT_BAR_COUNT; i++)
@@ -774,6 +946,9 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
         });
         SwitchToSpectrumCommand = new RelayCommand(_ => IsSpectrumVisible = true);
         ToggleSpectrumCommand = new RelayCommand(_ => IsSpectrumVisible = !IsSpectrumVisible);
+        SetSpectrumDisplayModeCommand = new RelayCommand(ExecuteSetSpectrumDisplayMode);
+        TogglePeakHoldCommand = new RelayCommand(_ => ShowPeakHold = !ShowPeakHold);
+        ToggleDbGridCommand = new RelayCommand(_ => ShowDbGrid = !ShowDbGrid);
 
         // イベント購読登録
         _eventBus.Subscribe<TrackChangedEvent>(HandleAsync);
@@ -1523,6 +1698,20 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
         RunOnUiThread(() => ApplySpectrumValues(bars, currentGeneration));
     }
 
+    private void ExecuteSetSpectrumDisplayMode(object? parameter)
+    {
+        if (parameter is SpectrumDisplayMode mode)
+        {
+            SpectrumDisplayMode = mode;
+            return;
+        }
+
+        if (parameter is string text && Enum.TryParse<SpectrumDisplayMode>(text, ignoreCase: true, out var parsed))
+        {
+            SpectrumDisplayMode = parsed;
+        }
+    }
+
     /// <summary>
     /// 30fpsタイマーから1フレーム分のスペクトラム更新を実行します（表示中かつ再生中かつ非最小化時のみ）
     /// </summary>
@@ -1551,7 +1740,76 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
             SpectrumTrebleTiltDb);
 
         ApplySpectrumValues(_spectrumBarBuffer, currentGeneration);
+
+        if (_spectrumDisplayMode == SpectrumDisplayMode.MidSide
+            && _audioService.TryGetLatestMidSideFftMagnitudes(_midFftMagnitudeBuffer, _sideFftMagnitudeBuffer, out int msSampleRate))
+        {
+            _spectrumCalculator.CalculateBars(
+                _midFftMagnitudeBuffer,
+                _midBarBuffer,
+                msSampleRate,
+                SpectrumSensitivity,
+                SpectrumBassScale,
+                SpectrumMidScale,
+                SpectrumTrebleScale,
+                SpectrumTrebleTiltDb);
+            _spectrumCalculator.CalculateBars(
+                _sideFftMagnitudeBuffer,
+                _sideBarBuffer,
+                msSampleRate,
+                SpectrumSensitivity,
+                SpectrumBassScale,
+                SpectrumMidScale,
+                SpectrumTrebleScale,
+                SpectrumTrebleTiltDb);
+            SmoothAuxBars(_midBarBuffer, _smoothedMidBars);
+            SmoothAuxBars(_sideBarBuffer, _smoothedSideBars);
+        }
+
+        UpdateFftHeaderMetadata(sampleRate);
+        SpectrumFrameRevision++;
         return true;
+    }
+
+    private void UpdateFftHeaderMetadata(int sampleRate)
+    {
+        if (sampleRate > 0 && sampleRate != _lastFftSampleRate)
+        {
+            _lastFftSampleRate = sampleRate;
+            string srText = (sampleRate % 1000 == 0)
+                ? $"{sampleRate / 1000}kHz"
+                : $"{sampleRate / 1000.0:0.#}kHz";
+            FftSpecText = $"FFT {SpectrumFftMagnitudeLength * 2}pt · Hamming · {srText}";
+            TopFrequencyLabel = sampleRate >= 88200 ? "20kHz" : "16kHz";
+        }
+
+        if (_showPeakFrequency)
+        {
+            (double freqHz, string noteName) = _audioAnalysisCalculator.CalculateDominantFrequency(_fftMagnitudeBuffer, sampleRate);
+            if (freqHz > 0.0)
+            {
+                PeakFrequencyText = string.IsNullOrEmpty(noteName)
+                    ? $"PEAK {freqHz:0.0} Hz"
+                    : $"PEAK {freqHz:0.0} Hz ({noteName})";
+            }
+            else
+            {
+                PeakFrequencyText = "PEAK --";
+            }
+        }
+    }
+
+    private static void SmoothAuxBars(ReadOnlySpan<double> source, double[] target)
+    {
+        int count = Math.Min(source.Length, target.Length);
+        for (int i = 0; i < count; i++)
+        {
+            double current = target[i];
+            double next = Math.Min(78.0, source[i]);
+            target[i] = next > current
+                ? current + ((next - current) * 0.45)
+                : current - ((current - next) * 0.075);
+        }
     }
 
     private void OnSpectrumTimerTick(object? sender, EventArgs e)
@@ -1628,6 +1886,12 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
             {
                 item.PeakValue = Math.Max(item.Value, item.PeakValue - 1.3);
             }
+
+            if (i < _currentSpectrumBars.Length)
+            {
+                _currentSpectrumBars[i] = item.Value;
+                _peakSpectrumBars[i] = item.PeakValue;
+            }
         }
     }
 
@@ -1654,6 +1918,14 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
                 item.PeakValue = 0.0;
                 item.PeakHoldCount = 0;
             }
+
+            Array.Clear(_currentSpectrumBars, 0, _currentSpectrumBars.Length);
+            Array.Clear(_peakSpectrumBars, 0, _peakSpectrumBars.Length);
+            Array.Clear(_smoothedMidBars, 0, _smoothedMidBars.Length);
+            Array.Clear(_smoothedSideBars, 0, _smoothedSideBars.Length);
+            PeakFrequencyText = "PEAK --";
+            SpectrumResetRevision++;
+            SpectrumFrameRevision++;
         });
     }
 
