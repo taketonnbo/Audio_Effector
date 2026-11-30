@@ -130,6 +130,59 @@ public class AppSettings
     /// </summary>
     public bool ShowEqualizerSpectrumOverlay { get; set; } = true;
 
+    private Dictionary<string, string> _equalizerDevicePresetMappings = new(StringComparer.OrdinalIgnoreCase);
+    private Dictionary<string, string> _equalizerTagPresetMappings = new(StringComparer.OrdinalIgnoreCase);
+    private Dictionary<string, string> _equalizerGenrePresetMappings = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// 出力デバイス・スマートタグ・ジャンルに応じたイコライザープリセットの自動切替を有効にするかどうか
+    /// </summary>
+    public bool EnableEqualizerAutoSwitch { get; set; }
+
+    /// <summary>
+    /// 音声出力デバイス識別子／フレンドリ名とイコライザープリセット名の紐づけ辞書
+    /// </summary>
+    public Dictionary<string, string> EqualizerDevicePresetMappings
+    {
+        get => _equalizerDevicePresetMappings;
+        set => _equalizerDevicePresetMappings = NormalizeStringDictionary(value);
+    }
+
+    /// <summary>
+    /// スマートタグ名とイコライザープリセット名の紐づけ辞書
+    /// </summary>
+    public Dictionary<string, string> EqualizerTagPresetMappings
+    {
+        get => _equalizerTagPresetMappings;
+        set => _equalizerTagPresetMappings = NormalizeStringDictionary(value);
+    }
+
+    /// <summary>
+    /// 楽曲ジャンル名とイコライザープリセット名の紐づけ辞書
+    /// </summary>
+    public Dictionary<string, string> EqualizerGenrePresetMappings
+    {
+        get => _equalizerGenrePresetMappings;
+        set => _equalizerGenrePresetMappings = NormalizeStringDictionary(value);
+    }
+
+    private static Dictionary<string, string> NormalizeStringDictionary(Dictionary<string, string>? source)
+    {
+        var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        if (source != null)
+        {
+            foreach (var kvp in source)
+            {
+                if (!string.IsNullOrWhiteSpace(kvp.Key) && !string.IsNullOrWhiteSpace(kvp.Value))
+                {
+                    result[kvp.Key.Trim()] = kvp.Value.Trim();
+                }
+            }
+        }
+
+        return result;
+    }
+
     /// <summary>
     /// イコライザーのプリアンプゲイン値を有効範囲（-12.0〜+12.0 dB）へ正規化します
     /// </summary>
