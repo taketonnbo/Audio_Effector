@@ -1506,6 +1506,25 @@ public class AudioService : IAudioService
         }
     }
 
+    /// <summary>
+    /// 現在の再生パイプライン構成と出力結果から不変のシグナルパス情報スナップショットを構築します
+    /// </summary>
+    /// <param name="track">再生中トラック（未指定可）</param>
+    /// <param name="sourceFilePath">音源ファイルパス</param>
+    /// <param name="sourceSampleRate">音源サンプリングレート（Hz）</param>
+    /// <param name="sourceBitDepth">音源ビット深度（bit）</param>
+    /// <param name="sourceChannels">音源チャネル数</param>
+    /// <param name="isResampled">リサンプリング有無</param>
+    /// <param name="dspSampleRate">DSP サンプリングレート（Hz）</param>
+    /// <param name="isEqualizerActive">イコライザー実効有効状態</param>
+    /// <param name="equalizerPreampDb">プリアンプゲイン（dB）</param>
+    /// <param name="isLimiterEnabled">ソフトリミッター有効状態</param>
+    /// <param name="isPeakNormalizationActive">ピークノーマライズ有効状態</param>
+    /// <param name="isDoP">DoP 出力有効状態</param>
+    /// <param name="outputBackend">採用された出力バックエンド</param>
+    /// <param name="outputDeviceName">出力デバイス名</param>
+    /// <param name="outputLatencyMs">出力レイテンシ（ms）</param>
+    /// <returns>構築されたシグナルパス情報</returns>
     internal static AudioSignalPathInfo BuildSignalPathInfo(
         Track? track,
         string sourceFilePath,
