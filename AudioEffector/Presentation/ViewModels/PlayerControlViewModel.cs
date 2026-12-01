@@ -128,6 +128,31 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
     private string _momentaryLufsText = "--.- LUFS";
     private long _audioClipCount;
     private string _clipCountText = "CLIP 0";
+    private bool _showSpectrumHeaderTelemetry = true;
+    private bool _showSpectrumLeftMeters = true;
+    private bool _showSpectrumRightTelemetry = true;
+    private bool _isSpectrumSettingsPopupOpen;
+    private bool _isLoadingSpectrumSettings;
+    private string _signalSourceLabel = "--";
+    private string _signalDspLabel = "--";
+    private string _signalOutputLabel = "--";
+    private string _signalPathBadgeText = string.Empty;
+    private bool _isSignalPathBitExact;
+    private bool _isSignalPathResampled;
+    private string _signalPathDetailToolTip = string.Empty;
+    private double _limiterGrScale;
+    private string _limiterGrText = "0.0 dB";
+    private bool _isLimiterGrActive;
+    private string _spectralCentroidText = "-- Hz";
+    private double _lowBandRatio;
+    private double _midBandRatio;
+    private double _highBandRatio;
+    private string _lowBandPercentText = "0%";
+    private string _midBandPercentText = "0%";
+    private string _highBandPercentText = "0%";
+    private GridLength _lowBandGridLength = new(1, GridUnitType.Star);
+    private GridLength _midBandGridLength = new(1, GridUnitType.Star);
+    private GridLength _highBandGridLength = new(1, GridUnitType.Star);
     private DateTime _lastSpectrumUpdateTime = DateTime.MinValue;
     private int _spectrumGeneration;
     private volatile bool _isWindowMinimized;
@@ -811,6 +836,7 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
                 OnPropertyChanged(nameof(IsMidSideMode));
                 OnPropertyChanged(nameof(IsSpectrogramMode));
                 SpectrumFrameRevision++;
+                PersistSpectrumSettings();
             }
         }
     }
@@ -836,7 +862,13 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
     public bool ShowPeakHold
     {
         get => _showPeakHold;
-        set => SetProperty(ref _showPeakHold, value);
+        set
+        {
+            if (SetProperty(ref _showPeakHold, value))
+            {
+                PersistSpectrumSettings();
+            }
+        }
     }
 
     /// <summary>
@@ -845,7 +877,13 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
     public bool ShowDbGrid
     {
         get => _showDbGrid;
-        set => SetProperty(ref _showDbGrid, value);
+        set
+        {
+            if (SetProperty(ref _showDbGrid, value))
+            {
+                PersistSpectrumSettings();
+            }
+        }
     }
 
     /// <summary>
@@ -1139,6 +1177,245 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
         private set => SetProperty(ref _clipCountText, value);
     }
 
+    /// <summary>
+    /// ヘッダー計測表示（支配周波数・FFTスペック・LUFS/CLIP）を表示するかどうか（永続化対象）
+    /// </summary>
+    public bool ShowSpectrumHeaderTelemetry
+    {
+        get => _showSpectrumHeaderTelemetry;
+        set
+        {
+            if (SetProperty(ref _showSpectrumHeaderTelemetry, value))
+            {
+                PersistSpectrumSettings();
+            }
+        }
+    }
+
+    /// <summary>
+    /// 左ペイン計測パネル（ゴニオメーター・位相相関・Peak/RMS・DR）を表示するかどうか（永続化対象）
+    /// </summary>
+    public bool ShowSpectrumLeftMeters
+    {
+        get => _showSpectrumLeftMeters;
+        set
+        {
+            if (SetProperty(ref _showSpectrumLeftMeters, value))
+            {
+                PersistSpectrumSettings();
+            }
+        }
+    }
+
+    /// <summary>
+    /// 右ペイン（シグナルパス・リミッターGR・スペクトル重心・3帯域比率）を表示するかどうか（永続化対象）
+    /// </summary>
+    public bool ShowSpectrumRightTelemetry
+    {
+        get => _showSpectrumRightTelemetry;
+        set
+        {
+            if (SetProperty(ref _showSpectrumRightTelemetry, value))
+            {
+                PersistSpectrumSettings();
+            }
+        }
+    }
+
+    /// <summary>
+    /// ドロワーヘッダーのクイック設定ポップアップが開いているかどうか
+    /// </summary>
+    public bool IsSpectrumSettingsPopupOpen
+    {
+        get => _isSpectrumSettingsPopupOpen;
+        set => SetProperty(ref _isSpectrumSettingsPopupOpen, value);
+    }
+
+    /// <summary>
+    /// クイック設定ポップアップを開閉するコマンド
+    /// </summary>
+    public ICommand ToggleSpectrumSettingsPopupCommand { get; }
+
+    /// <summary>
+    /// 右ペイン SIGNAL PATH の音源フォーマット表示ラベル（例: "FLAC 96k/24b"）
+    /// </summary>
+    public string SignalSourceLabel
+    {
+        get => _signalSourceLabel;
+        private set => SetProperty(ref _signalSourceLabel, value);
+    }
+
+    /// <summary>
+    /// 右ペイン SIGNAL PATH の DSP 状態表示ラベル（例: "EQ +1.5dB" / "EQ Bypass"）
+    /// </summary>
+    public string SignalDspLabel
+    {
+        get => _signalDspLabel;
+        private set => SetProperty(ref _signalDspLabel, value);
+    }
+
+    /// <summary>
+    /// 右ペイン SIGNAL PATH の出力モード表示ラベル（例: "WASAPI Ex" / "WASAPI Shared"）
+    /// </summary>
+    public string SignalOutputLabel
+    {
+        get => _signalOutputLabel;
+        private set => SetProperty(ref _signalOutputLabel, value);
+    }
+
+    /// <summary>
+    /// 右ペイン SIGNAL PATH の状態バッジ文字列（"BIT-EXACT" / "RESAMPLED" / "DSP" / ""）
+    /// </summary>
+    public string SignalPathBadgeText
+    {
+        get => _signalPathBadgeText;
+        private set => SetProperty(ref _signalPathBadgeText, value);
+    }
+
+    /// <summary>
+    /// 現在のシグナルパスがビットパーフェクト（BIT-EXACT）かどうか
+    /// </summary>
+    public bool IsSignalPathBitExact
+    {
+        get => _isSignalPathBitExact;
+        private set => SetProperty(ref _isSignalPathBitExact, value);
+    }
+
+    /// <summary>
+    /// 現在のシグナルパスがリサンプリング（RESAMPLED）されているかどうか
+    /// </summary>
+    public bool IsSignalPathResampled
+    {
+        get => _isSignalPathResampled;
+        private set => SetProperty(ref _isSignalPathResampled, value);
+    }
+
+    /// <summary>
+    /// 右ペイン SIGNAL PATH の詳細ツールチップ文字列
+    /// </summary>
+    public string SignalPathDetailToolTip
+    {
+        get => _signalPathDetailToolTip;
+        private set => SetProperty(ref _signalPathDetailToolTip, value);
+    }
+
+    /// <summary>
+    /// リミッターゲインリダクション減衰バーのスケール（0.0 ～ 1.0、-12 dB フルスケール）
+    /// </summary>
+    public double LimiterGrScale
+    {
+        get => _limiterGrScale;
+        private set => SetProperty(ref _limiterGrScale, value);
+    }
+
+    /// <summary>
+    /// リミッターゲインリダクション表示テキスト（例: "-1.2 dB"）
+    /// </summary>
+    public string LimiterGrText
+    {
+        get => _limiterGrText;
+        private set => SetProperty(ref _limiterGrText, value);
+    }
+
+    /// <summary>
+    /// リミッターが現在作動中（GR &lt; -0.05 dB）かどうか
+    /// </summary>
+    public bool IsLimiterGrActive
+    {
+        get => _isLimiterGrActive;
+        private set => SetProperty(ref _isLimiterGrActive, value);
+    }
+
+    /// <summary>
+    /// スペクトル重心表示テキスト（例: "1.84 kHz"）
+    /// </summary>
+    public string SpectralCentroidText
+    {
+        get => _spectralCentroidText;
+        private set => SetProperty(ref _spectralCentroidText, value);
+    }
+
+    /// <summary>
+    /// 低域（&lt;250Hz）エネルギー比率（0.0 ～ 1.0）
+    /// </summary>
+    public double LowBandRatio
+    {
+        get => _lowBandRatio;
+        private set => SetProperty(ref _lowBandRatio, value);
+    }
+
+    /// <summary>
+    /// 中域（250Hz–2.5kHz）エネルギー比率（0.0 ～ 1.0）
+    /// </summary>
+    public double MidBandRatio
+    {
+        get => _midBandRatio;
+        private set => SetProperty(ref _midBandRatio, value);
+    }
+
+    /// <summary>
+    /// 高域（&gt;=2.5kHz）エネルギー比率（0.0 ～ 1.0）
+    /// </summary>
+    public double HighBandRatio
+    {
+        get => _highBandRatio;
+        private set => SetProperty(ref _highBandRatio, value);
+    }
+
+    /// <summary>
+    /// 低域エネルギー比率パーセントテキスト（例: "34%"）
+    /// </summary>
+    public string LowBandPercentText
+    {
+        get => _lowBandPercentText;
+        private set => SetProperty(ref _lowBandPercentText, value);
+    }
+
+    /// <summary>
+    /// 中域エネルギー比率パーセントテキスト（例: "46%"）
+    /// </summary>
+    public string MidBandPercentText
+    {
+        get => _midBandPercentText;
+        private set => SetProperty(ref _midBandPercentText, value);
+    }
+
+    /// <summary>
+    /// 高域エネルギー比率パーセントテキスト（例: "20%"）
+    /// </summary>
+    public string HighBandPercentText
+    {
+        get => _highBandPercentText;
+        private set => SetProperty(ref _highBandPercentText, value);
+    }
+
+    /// <summary>
+    /// 3 帯域スタックバー用の低域幅比率
+    /// </summary>
+    public GridLength LowBandGridLength
+    {
+        get => _lowBandGridLength;
+        private set => SetProperty(ref _lowBandGridLength, value);
+    }
+
+    /// <summary>
+    /// 3 帯域スタックバー用の中域幅比率
+    /// </summary>
+    public GridLength MidBandGridLength
+    {
+        get => _midBandGridLength;
+        private set => SetProperty(ref _midBandGridLength, value);
+    }
+
+    /// <summary>
+    /// 3 帯域スタックバー用の高域幅比率
+    /// </summary>
+    public GridLength HighBandGridLength
+    {
+        get => _highBandGridLength;
+        private set => SetProperty(ref _highBandGridLength, value);
+    }
+
     #endregion
 
     /// <summary>
@@ -1211,6 +1488,7 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
         TogglePeakHoldCommand = new RelayCommand(_ => ShowPeakHold = !ShowPeakHold);
         ToggleDbGridCommand = new RelayCommand(_ => ShowDbGrid = !ShowDbGrid);
         ResetAudioClipCountCommand = new RelayCommand(_ => ResetAudioClipCount());
+        ToggleSpectrumSettingsPopupCommand = new RelayCommand(_ => IsSpectrumSettingsPopupOpen = !IsSpectrumSettingsPopupOpen);
 
         // イベント購読登録
         _eventBus.Subscribe<TrackChangedEvent>(HandleAsync);
@@ -1236,6 +1514,7 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
             _volume = settings.Volume;
             _preMuteVolume = settings.Volume > 0.0001f ? settings.Volume : 1.0f;
             _audioService.Volume = settings.Volume;
+            ApplyLoadedSpectrumSettings(settings);
         }
         catch
         {
@@ -2164,6 +2443,148 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
         AudioClipCount = 0L;
     }
 
+    /// <summary>
+    /// シグナルパス情報から右ペイン表示用のラベル・状態バッジ・ツールチップ詳細を整形します
+    /// </summary>
+    /// <param name="info">現在のシグナルパス情報</param>
+    /// <returns>音源ラベル・DSPラベル・出力ラベル・バッジ・BitExact・Resampled・ツールチップのタプル</returns>
+    public static (string SourceLabel, string DspLabel, string OutputLabel, string BadgeText, bool IsBitExact, bool IsResampled, string ToolTip) FormatSignalPathDisplay(AudioSignalPathInfo info)
+    {
+        if (info is null || (string.IsNullOrEmpty(info.SourceFormatLabel) && string.IsNullOrEmpty(info.OutputModeLabel)))
+        {
+            return ("--", "--", "--", string.Empty, false, false, string.Empty);
+        }
+
+        string sourceLabel = string.IsNullOrEmpty(info.SourceFormatLabel) ? "--" : info.SourceFormatLabel;
+
+        string dspLabel;
+        if (string.Equals(info.OutputModeLabel, "WASAPI DoP", StringComparison.Ordinal))
+        {
+            dspLabel = "DoP Bypass";
+        }
+        else if (info.IsEqualizerActive || MathF.Abs(info.EqualizerPreampDb) >= 0.05f || info.IsLimiterEnabled)
+        {
+            dspLabel = MathF.Abs(info.EqualizerPreampDb) >= 0.05f
+                ? $"EQ {info.EqualizerPreampDb:+0.0;-0.0;0.0}dB"
+                : "EQ Active";
+        }
+        else
+        {
+            dspLabel = "EQ Bypass";
+        }
+
+        string outputLabel = info.OutputModeLabel switch
+        {
+            "WASAPI Exclusive" => "WASAPI Ex",
+            "WASAPI Shared" => "WASAPI Shared",
+            "WASAPI DoP" => "DoP",
+            "WaveOut" => "WaveOut",
+            _ => string.IsNullOrEmpty(info.OutputModeLabel) ? "--" : info.OutputModeLabel
+        };
+
+        string badgeText;
+        if (info.IsBitExact)
+        {
+            badgeText = "BIT-EXACT";
+        }
+        else if (info.IsResampled)
+        {
+            badgeText = "RESAMPLED";
+        }
+        else
+        {
+            badgeText = "DSP";
+        }
+
+        string deviceText = string.IsNullOrWhiteSpace(info.OutputDeviceName) ? "既定デバイス" : info.OutputDeviceName;
+        string toolTip =
+            $"出力: {info.OutputModeLabel} ({deviceText})\n" +
+            $"音源: {sourceLabel} ({info.SourceSampleRate} Hz / {info.SourceChannels}ch)\n" +
+            $"DSP/出力: {info.OutputSampleRate} Hz · レイテンシ {info.OutputLatencyMs} ms";
+
+        return (sourceLabel, dspLabel, outputLabel, badgeText, info.IsBitExact, info.IsResampled, toolTip);
+    }
+
+    /// <summary>
+    /// スペクトル重心周波数（Hz）を等幅表示用の文字列（例: "1.84 kHz" / "640 Hz"）へ整形します
+    /// </summary>
+    /// <param name="centroidHz">スペクトル重心（Hz）</param>
+    /// <returns>整形済み文字列</returns>
+    public static string FormatSpectralCentroid(double centroidHz)
+    {
+        if (!double.IsFinite(centroidHz) || centroidHz <= 0.0)
+        {
+            return "-- Hz";
+        }
+
+        return centroidHz >= 1000.0
+            ? $"{centroidHz / 1000.0:0.00} kHz"
+            : $"{centroidHz:0} Hz";
+    }
+
+    private void ApplyLoadedSpectrumSettings(AppSettings settings)
+    {
+        if (settings is null)
+        {
+            return;
+        }
+
+        _isLoadingSpectrumSettings = true;
+        try
+        {
+            if (Enum.TryParse<SpectrumDisplayMode>(settings.SpectrumDisplayMode, ignoreCase: true, out var parsedMode))
+            {
+                _spectrumDisplayMode = parsedMode;
+            }
+            else
+            {
+                _spectrumDisplayMode = SpectrumDisplayMode.Bars;
+            }
+
+            _showPeakHold = settings.ShowSpectrumPeakHold;
+            _showDbGrid = settings.ShowSpectrumDbGrid;
+            _showSpectrumHeaderTelemetry = settings.ShowSpectrumHeaderTelemetry;
+            _showSpectrumLeftMeters = settings.ShowSpectrumLeftMeters;
+            _showSpectrumRightTelemetry = settings.ShowSpectrumRightTelemetry;
+        }
+        finally
+        {
+            _isLoadingSpectrumSettings = false;
+        }
+    }
+
+    private void PersistSpectrumSettings()
+    {
+        if (_isLoadingSpectrumSettings)
+        {
+            return;
+        }
+
+        try
+        {
+            string modeName = _spectrumDisplayMode.ToString();
+            bool peakHold = _showPeakHold;
+            bool dbGrid = _showDbGrid;
+            bool headerTelemetry = _showSpectrumHeaderTelemetry;
+            bool leftMeters = _showSpectrumLeftMeters;
+            bool rightTelemetry = _showSpectrumRightTelemetry;
+
+            _settingsService.UpdateSettings(s =>
+            {
+                s.SpectrumDisplayMode = modeName;
+                s.ShowSpectrumPeakHold = peakHold;
+                s.ShowSpectrumDbGrid = dbGrid;
+                s.ShowSpectrumHeaderTelemetry = headerTelemetry;
+                s.ShowSpectrumLeftMeters = leftMeters;
+                s.ShowSpectrumRightTelemetry = rightTelemetry;
+            });
+        }
+        catch
+        {
+            // 設定保存失敗時は再生・UI 更新を継続
+        }
+    }
+
     private void UpdateStereoMetersAndTelemetry(int fallbackSampleRate)
     {
         bool hasStereo = _audioService.TryGetLatestStereoSamples(_stereoLeftBuffer, _stereoRightBuffer, out int stereoSampleRate);
@@ -2196,6 +2617,11 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
         AudioSignalPathInfo signalPath = _audioService.GetCurrentSignalPathInfo();
         AudioClipCount = signalPath.ClipCount;
 
+        // リミッター GR バーは 30fps で滑らかに減衰表示（-12 dB フルスケール）
+        double targetGrScale = Math.Clamp(-signalPath.LimiterGainReductionDb / 12.0, 0.0, 1.0);
+        LimiterGrScale = SmoothMeter(LimiterGrScale, targetGrScale);
+        IsLimiterGrActive = signalPath.LimiterGainReductionDb < -0.05f || LimiterGrScale > 0.01;
+
         // 数値テキストは ~10fps（3 フレームに 1 回）へ間引きして視認性を維持
         bool shouldUpdateText = (_telemetryTextThrottleCounter % 3) == 0;
         _telemetryTextThrottleCounter++;
@@ -2217,6 +2643,52 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
         MomentaryLufsText = hasSignal && snapshot.MomentaryLufs > AudioAnalysisSnapshot.MinLufs + 0.5
             ? $"{snapshot.MomentaryLufs:0.1} LUFS"
             : "--.- LUFS";
+
+        // 右ペイン：シグナルパス・リミッター GR 数値・スペクトル重心・3 帯域エネルギー比率
+        (string srcLbl, string dspLbl, string outLbl, string badge, bool isBitExact, bool isResampled, string tooltip) =
+            FormatSignalPathDisplay(signalPath);
+        SignalSourceLabel = srcLbl;
+        SignalDspLabel = dspLbl;
+        SignalOutputLabel = outLbl;
+        SignalPathBadgeText = badge;
+        IsSignalPathBitExact = isBitExact;
+        IsSignalPathResampled = isResampled;
+        SignalPathDetailToolTip = tooltip;
+
+        LimiterGrText = signalPath.LimiterGainReductionDb < -0.05f
+            ? $"{signalPath.LimiterGainReductionDb:0.1} dB"
+            : "0.0 dB";
+
+        SpectralCentroidText = FormatSpectralCentroid(snapshot.SpectralCentroidHz);
+
+        double totalRatio = snapshot.LowBandRatio + snapshot.MidBandRatio + snapshot.HighBandRatio;
+        if (totalRatio > 0.001)
+        {
+            LowBandRatio = snapshot.LowBandRatio;
+            MidBandRatio = snapshot.MidBandRatio;
+            HighBandRatio = snapshot.HighBandRatio;
+            int lowPct = (int)Math.Round(snapshot.LowBandRatio * 100.0);
+            int midPct = (int)Math.Round(snapshot.MidBandRatio * 100.0);
+            int highPct = Math.Max(0, 100 - lowPct - midPct);
+            LowBandPercentText = $"{lowPct}%";
+            MidBandPercentText = $"{midPct}%";
+            HighBandPercentText = $"{highPct}%";
+            LowBandGridLength = new GridLength(Math.Max(0.01, snapshot.LowBandRatio), GridUnitType.Star);
+            MidBandGridLength = new GridLength(Math.Max(0.01, snapshot.MidBandRatio), GridUnitType.Star);
+            HighBandGridLength = new GridLength(Math.Max(0.01, snapshot.HighBandRatio), GridUnitType.Star);
+        }
+        else
+        {
+            LowBandRatio = 0.0;
+            MidBandRatio = 0.0;
+            HighBandRatio = 0.0;
+            LowBandPercentText = "0%";
+            MidBandPercentText = "0%";
+            HighBandPercentText = "0%";
+            LowBandGridLength = new GridLength(1, GridUnitType.Star);
+            MidBandGridLength = new GridLength(1, GridUnitType.Star);
+            HighBandGridLength = new GridLength(1, GridUnitType.Star);
+        }
     }
 
     private static double SmoothMeter(double current, double target)
@@ -2429,6 +2901,26 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
             CrestFactorText = "-- dB";
             CrestFactorStatus = "--";
             MomentaryLufsText = "--.- LUFS";
+            SignalSourceLabel = "--";
+            SignalDspLabel = "--";
+            SignalOutputLabel = "--";
+            SignalPathBadgeText = string.Empty;
+            IsSignalPathBitExact = false;
+            IsSignalPathResampled = false;
+            SignalPathDetailToolTip = string.Empty;
+            LimiterGrScale = 0.0;
+            LimiterGrText = "0.0 dB";
+            IsLimiterGrActive = false;
+            SpectralCentroidText = "-- Hz";
+            LowBandRatio = 0.0;
+            MidBandRatio = 0.0;
+            HighBandRatio = 0.0;
+            LowBandPercentText = "0%";
+            MidBandPercentText = "0%";
+            HighBandPercentText = "0%";
+            LowBandGridLength = new GridLength(1, GridUnitType.Star);
+            MidBandGridLength = new GridLength(1, GridUnitType.Star);
+            HighBandGridLength = new GridLength(1, GridUnitType.Star);
             PeakFrequencyText = "PEAK --";
             SpectrumResetRevision++;
             SpectrumFrameRevision++;
