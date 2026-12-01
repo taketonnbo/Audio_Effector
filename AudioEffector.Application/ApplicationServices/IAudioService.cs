@@ -53,6 +53,24 @@ public interface IAudioService : IDisposable
     event Action<float> VolumeChanged;
 
     /// <summary>
+    /// ミュート状態が変更された際に発生するイベント
+    /// </summary>
+    event Action<bool>? MutedChanged
+    {
+        add { }
+        remove { }
+    }
+
+    /// <summary>
+    /// シーク操作により再生位置が明示的に変更された際に発生するイベント
+    /// </summary>
+    event Action<TimeSpan>? PositionChanged
+    {
+        add { }
+        remove { }
+    }
+
+    /// <summary>
     /// シャッフル再生の有効状態が変更された際に発生するイベント
     /// </summary>
     event Action<bool>? ShuffleChanged;
@@ -146,6 +164,27 @@ public interface IAudioService : IDisposable
     /// 音量値（0.0〜1.0）
     /// </summary>
     float Volume { get; set; }
+
+    /// <summary>
+    /// 現在ミュート状態かどうかを取得します
+    /// </summary>
+    bool IsMuted => false;
+
+    /// <summary>
+    /// ミュート状態を設定します（解除時はミュート前の音量へ復元します）
+    /// </summary>
+    /// <param name="muted">ミュートする場合は <see langword="true"/>、解除する場合は <see langword="false"/></param>
+    [LogDescription("ミュート状態を設定します")]
+    void SetMuted(bool muted)
+    {
+    }
+
+    /// <summary>
+    /// ミュート状態を反転します
+    /// </summary>
+    /// <returns>切り替え後のミュート状態</returns>
+    [LogDescription("ミュート状態を切り替えます")]
+    bool ToggleMute() => false;
 
     /// <summary>
     /// イコライザーの中心周波数一覧

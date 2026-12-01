@@ -113,6 +113,9 @@ public sealed class StdioMcpIntegrationTests : IDisposable
                 Assert.Contains("stop_playback", toolNames);
                 Assert.Contains("next_track", toolNames);
                 Assert.Contains("previous_track", toolNames);
+                Assert.Contains("set_volume", toolNames);
+                Assert.Contains("toggle_mute", toolNames);
+                Assert.Contains("seek_playback", toolNames);
                 Assert.Contains("play_track", toolNames);
                 Assert.Contains("play_album", toolNames);
                 Assert.Contains("play_playlist", toolNames);
