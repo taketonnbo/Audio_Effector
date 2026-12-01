@@ -339,6 +339,66 @@ public sealed class IpcPlaybackControlGateway : IPlaybackControlGateway
         return SendPlaybackActionAsync(AppIpcServer.COMMAND_PREVIOUS_TRACK, cancellationToken);
     }
 
+    /// <inheritdoc />
+    public async Task<PlaybackControlResult<VolumeActionResponse>> SetVolumeAsync(
+        float? volume,
+        float? delta,
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var request = new AppIpcRequest(
+            Command: AppIpcServer.COMMAND_SET_VOLUME,
+            DeadlineUtc: DateTimeOffset.UtcNow + _commandTimeout,
+            Volume: volume,
+            VolumeDelta: delta);
+
+        return await SendCommandAsync(
+            request,
+            response => MapVolumeActionSuccessResponse(AppIpcServer.COMMAND_SET_VOLUME, response),
+            cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    public async Task<PlaybackControlResult<VolumeActionResponse>> ToggleMuteAsync(
+        bool? muted,
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var request = new AppIpcRequest(
+            Command: AppIpcServer.COMMAND_TOGGLE_MUTE,
+            DeadlineUtc: DateTimeOffset.UtcNow + _commandTimeout,
+            Muted: muted);
+
+        return await SendCommandAsync(
+            request,
+            response => MapVolumeActionSuccessResponse(AppIpcServer.COMMAND_TOGGLE_MUTE, response),
+            cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    public async Task<PlaybackControlResult<SeekPlaybackResponse>> SeekPlaybackAsync(
+        double? positionSeconds,
+        double? percentage,
+        double? offsetSeconds,
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var request = new AppIpcRequest(
+            Command: AppIpcServer.COMMAND_SEEK_PLAYBACK,
+            DeadlineUtc: DateTimeOffset.UtcNow + _commandTimeout,
+            PositionSeconds: positionSeconds,
+            Percentage: percentage,
+            OffsetSeconds: offsetSeconds);
+
+        return await SendCommandAsync(
+            request,
+            MapSeekPlaybackSuccessResponse,
+            cancellationToken).ConfigureAwait(false);
+    }
+
     private async Task<PlaybackControlResult<PlaybackActionResponse>> SendPlaybackActionAsync(
         string command,
         CancellationToken cancellationToken)
@@ -847,9 +907,64 @@ public sealed class IpcPlaybackControlGateway : IPlaybackControlGateway
             IsShuffleEnabled: response.IsShuffleEnabled.Value,
             IsRepeatEnabled: response.IsRepeatEnabled.Value,
             UserQueueCount: response.UserQueueCount.Value,
-            AlbumQueueCount: response.AlbumQueueCount.Value);
+            AlbumQueueCount: response.AlbumQueueCount.Value,
+            IsMuted: response.IsMuted ?? false);
 
         return PlaybackControlResult<PlaybackStateResponse>.Success(dto);
+    }
+
+    private PlaybackControlResult<VolumeActionResponse> MapVolumeActionSuccessResponse(
+        string action,
+        AppIpcResponse response)
+    {
+        if (!response.Volume.HasValue
+            || !response.IsMuted.HasValue
+            || !response.PreviousVolume.HasValue)
+        {
+            LogIpcCommunicationFailedDelegate(_logger, _pipeName, null);
+            return PlaybackControlResult<VolumeActionResponse>.Failure(
+                McpErrorCodes.IPC_CONNECTION_FAILED,
+                McpErrorMapper.GetPublicMessage(McpErrorCodes.IPC_CONNECTION_FAILED));
+        }
+
+        var dto = new VolumeActionResponse(
+            Action: action,
+            Volume: response.Volume.Value,
+            IsMuted: response.IsMuted.Value,
+            PreviousVolume: response.PreviousVolume.Value);
+
+        return PlaybackControlResult<VolumeActionResponse>.Success(dto);
+    }
+
+    private PlaybackControlResult<SeekPlaybackResponse> MapSeekPlaybackSuccessResponse(AppIpcResponse response)
+    {
+        bool isActiveState = string.Equals(response.PlaybackState, PlaybackIpcCommandHandler.PLAYBACK_STATE_PLAYING, StringComparison.Ordinal)
+            || string.Equals(response.PlaybackState, PlaybackIpcCommandHandler.PLAYBACK_STATE_PAUSED, StringComparison.Ordinal);
+
+        if (!isActiveState
+            || response.Track is null
+            || !response.PositionSeconds.HasValue
+            || string.IsNullOrWhiteSpace(response.PositionString)
+            || !response.DurationSeconds.HasValue
+            || string.IsNullOrWhiteSpace(response.DurationString)
+            || !response.Percentage.HasValue)
+        {
+            LogIpcCommunicationFailedDelegate(_logger, _pipeName, null);
+            return PlaybackControlResult<SeekPlaybackResponse>.Failure(
+                McpErrorCodes.IPC_CONNECTION_FAILED,
+                McpErrorMapper.GetPublicMessage(McpErrorCodes.IPC_CONNECTION_FAILED));
+        }
+
+        var dto = new SeekPlaybackResponse(
+            PositionSeconds: response.PositionSeconds.Value,
+            PositionString: response.PositionString,
+            DurationSeconds: response.DurationSeconds.Value,
+            DurationString: response.DurationString,
+            Percentage: response.Percentage.Value,
+            PlaybackState: response.PlaybackState!,
+            Track: PlayedTrackDto.FromIpcTrackInfo(response.Track));
+
+        return PlaybackControlResult<SeekPlaybackResponse>.Success(dto);
     }
 
     private PlaybackControlResult<PlaybackQueueResponse> MapPlaybackQueueSuccessResponse(
