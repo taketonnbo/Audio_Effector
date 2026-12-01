@@ -502,6 +502,62 @@ public sealed class SettingsApplicationServiceTests
         }
     }
 
+    /// <summary>
+    /// スペクトラム表示設定キーが未定義の旧 settings.json を読み込んだ際に既定値で後方互換復元され、保存後の再読み込みで値が保持されることを検証します。
+    /// </summary>
+    [Fact]
+    public void LoadAndSaveSettings_旧settingsJson後方互換とスペクトラム表示設定永続化が動作すること()
+    {
+        // Arrange: 新規スペクトラム設定キーを含まない旧形式 JSON
+        string tempDir = CreateTempDir();
+        try
+        {
+            using var lockHelper = new CountingFileLockHelper();
+            var dataDirProvider = new StubDataDirectoryProvider(tempDir);
+            string settingsPath = Path.Combine(tempDir, "settings.json");
+            File.WriteAllText(settingsPath, "{\"Theme\":0,\"Volume\":0.6}");
+
+            using var sut = new SettingsApplicationService(Mock.Of<ISettingsRepository>(), dataDirProvider, lockHelper);
+
+            // Act 1: 旧 JSON 読み込み（エラーなし・既定値フォールバック）
+            AppSettings loaded = sut.LoadSettings();
+
+            // Assert 1
+            Assert.Equal("Bars", loaded.SpectrumDisplayMode);
+            Assert.True(loaded.ShowSpectrumPeakHold);
+            Assert.True(loaded.ShowSpectrumDbGrid);
+            Assert.True(loaded.ShowSpectrumHeaderTelemetry);
+            Assert.True(loaded.ShowSpectrumLeftMeters);
+            Assert.True(loaded.ShowSpectrumRightTelemetry);
+
+            // Act 2: カスタマイズ値を保存して別インスタンスで再読み込み
+            sut.UpdateSettings(s =>
+            {
+                s.SpectrumDisplayMode = "Spectrogram";
+                s.ShowSpectrumPeakHold = false;
+                s.ShowSpectrumDbGrid = false;
+                s.ShowSpectrumHeaderTelemetry = false;
+                s.ShowSpectrumLeftMeters = false;
+                s.ShowSpectrumRightTelemetry = false;
+            });
+
+            using var reloadedSut = new SettingsApplicationService(Mock.Of<ISettingsRepository>(), dataDirProvider, lockHelper);
+            AppSettings persisted = reloadedSut.LoadSettings();
+
+            // Assert 2
+            Assert.Equal("Spectrogram", persisted.SpectrumDisplayMode);
+            Assert.False(persisted.ShowSpectrumPeakHold);
+            Assert.False(persisted.ShowSpectrumDbGrid);
+            Assert.False(persisted.ShowSpectrumHeaderTelemetry);
+            Assert.False(persisted.ShowSpectrumLeftMeters);
+            Assert.False(persisted.ShowSpectrumRightTelemetry);
+        }
+        finally
+        {
+            CleanupDir(tempDir);
+        }
+    }
+
     private static string CreateTempDir()
     {
         string dir = Path.Combine(Path.GetTempPath(), $"SettingsCacheTest_{Guid.NewGuid():N}");

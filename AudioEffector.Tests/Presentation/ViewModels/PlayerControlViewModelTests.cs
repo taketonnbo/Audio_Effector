@@ -1553,7 +1553,135 @@ public sealed class PlayerControlViewModelTests
         Assert.Equal("+0.00", sut.PhaseCorrelationText);
         Assert.Equal("-∞", sut.PeakDbText);
         Assert.Equal("--.- LUFS", sut.MomentaryLufsText);
+        Assert.Equal("--", sut.SignalSourceLabel);
+        Assert.Equal("0.0 dB", sut.LimiterGrText);
+        Assert.Equal("-- Hz", sut.SpectralCentroidText);
+        Assert.Equal("0%", sut.LowBandPercentText);
         Assert.True(sut.SpectrumResetRevision > resetRevisionBefore);
+    }
+
+    /// <summary>
+    /// FormatSignalPathDisplay が BIT-EXACT / RESAMPLED / DSP / DoP / Empty の各状態を正しく整形することを検証します。
+    /// </summary>
+    [Fact]
+    public void FormatSignalPathDisplay_各パイプライン状態入力時_期待するラベルとバッジを返すこと()
+    {
+        // Arrange
+        var bitExactInfo = new AudioEffector.Domain.ValueObjects.AudioSignalPathInfo(
+            sourceFormatLabel: "FLAC 96k/24b",
+            sourceSampleRate: 96000,
+            sourceBitDepth: 24,
+            sourceChannels: 2,
+            bitrateKbps: 2800,
+            isResampled: false,
+            dspSampleRate: 96000,
+            isEqualizerActive: false,
+            equalizerPreampDb: 0.0f,
+            isLimiterEnabled: false,
+            isPeakNormalizationActive: false,
+            outputModeLabel: "WASAPI Exclusive",
+            outputDeviceName: "USB DAC",
+            outputSampleRate: 96000,
+            outputLatencyMs: 50,
+            isBitExact: true,
+            limiterGainReductionDb: 0.0f,
+            clipCount: 0L);
+
+        var resampledInfo = bitExactInfo with
+        {
+            IsResampled = true,
+            IsBitExact = false,
+            IsEqualizerActive = true,
+            EqualizerPreampDb = 1.5f,
+            OutputModeLabel = "WASAPI Shared"
+        };
+
+        // Act
+        var resBitExact = PlayerControlViewModel.FormatSignalPathDisplay(bitExactInfo);
+        var resResampled = PlayerControlViewModel.FormatSignalPathDisplay(resampledInfo);
+        var resEmpty = PlayerControlViewModel.FormatSignalPathDisplay(AudioEffector.Domain.ValueObjects.AudioSignalPathInfo.Empty);
+
+        // Assert
+        Assert.Equal("FLAC 96k/24b", resBitExact.SourceLabel);
+        Assert.Equal("EQ Bypass", resBitExact.DspLabel);
+        Assert.Equal("WASAPI Ex", resBitExact.OutputLabel);
+        Assert.Equal("BIT-EXACT", resBitExact.BadgeText);
+        Assert.True(resBitExact.IsBitExact);
+        Assert.False(resBitExact.IsResampled);
+        Assert.Contains("USB DAC", resBitExact.ToolTip);
+
+        Assert.Equal("EQ +1.5dB", resResampled.DspLabel);
+        Assert.Equal("WASAPI Shared", resResampled.OutputLabel);
+        Assert.Equal("RESAMPLED", resResampled.BadgeText);
+        Assert.False(resResampled.IsBitExact);
+        Assert.True(resResampled.IsResampled);
+
+        Assert.Equal("--", resEmpty.SourceLabel);
+        Assert.Equal(string.Empty, resEmpty.BadgeText);
+    }
+
+    /// <summary>
+    /// FormatSpectralCentroid が kHz / Hz / 無効値を仕様通り整形することを検証します。
+    /// </summary>
+    [Theory]
+    [InlineData(1840.0, "1.84 kHz")]
+    [InlineData(640.0, "640 Hz")]
+    [InlineData(0.0, "-- Hz")]
+    [InlineData(double.NaN, "-- Hz")]
+    public void FormatSpectralCentroid_周波数入力時_期待する表示文字列を返すこと(double centroidHz, string expected)
+    {
+        // Act
+        string actual = PlayerControlViewModel.FormatSpectralCentroid(centroidHz);
+
+        // Assert
+        Assert.Equal(expected, actual);
+    }
+
+    /// <summary>
+    /// スペクトラム表示カスタマイズ設定が LoadSettings から復元され、変更時に UpdateSettings へ永続化されることを検証します。
+    /// </summary>
+    [Fact]
+    public void スペクトラム表示設定_起動時復元と変更時の永続化が正しく動作すること()
+    {
+        // Arrange
+        var storedSettings = new AppSettings
+        {
+            SpectrumDisplayMode = "MidSide",
+            ShowSpectrumPeakHold = false,
+            ShowSpectrumDbGrid = false,
+            ShowSpectrumHeaderTelemetry = false,
+            ShowSpectrumLeftMeters = false,
+            ShowSpectrumRightTelemetry = false
+        };
+        var settingsMock = new Mock<ISettingsService>();
+        settingsMock.Setup(s => s.LoadSettings()).Returns(() => storedSettings);
+        settingsMock
+            .Setup(s => s.UpdateSettings(It.IsAny<Action<AppSettings>>()))
+            .Callback<Action<AppSettings>>(action => action(storedSettings));
+
+        using var sut = new PlayerControlViewModel(
+            _audioServiceMock.Object,
+            _audioEngineMock.Object,
+            _eventBus,
+            settingsMock.Object);
+
+        // Assert: 起動時に保存済み設定が復元されること
+        Assert.Equal(SpectrumDisplayMode.MidSide, sut.SpectrumDisplayMode);
+        Assert.False(sut.ShowPeakHold);
+        Assert.False(sut.ShowDbGrid);
+        Assert.False(sut.ShowSpectrumHeaderTelemetry);
+        Assert.False(sut.ShowSpectrumLeftMeters);
+        Assert.False(sut.ShowSpectrumRightTelemetry);
+
+        // Act: 表示設定を変更
+        sut.SpectrumDisplayMode = SpectrumDisplayMode.Spectrogram;
+        sut.ShowPeakHold = true;
+        sut.ShowSpectrumRightTelemetry = true;
+
+        // Assert: UpdateSettings 経由で永続化されること
+        Assert.Equal("Spectrogram", storedSettings.SpectrumDisplayMode);
+        Assert.True(storedSettings.ShowSpectrumPeakHold);
+        Assert.True(storedSettings.ShowSpectrumRightTelemetry);
     }
 
     private sealed class StubPullSpectrumAudioService : IAudioService
