@@ -202,10 +202,13 @@ public class GoniometerControl : FrameworkElement
         drawingContext.DrawLine(GridPen, new Point(cx - diag, cy - diag), new Point(cx + diag, cy + diag));
         drawingContext.DrawLine(GridPen, new Point(cx + diag, cy - diag), new Point(cx - diag, cy + diag));
 
-        EnsureBitmap();
-        if (_bitmap is not null)
+        if (IsPlaying)
         {
-            drawingContext.DrawImage(_bitmap, new Rect(offsetX, offsetY, size, size));
+            EnsureBitmap();
+            if (_bitmap is not null)
+            {
+                drawingContext.DrawImage(_bitmap, new Rect(offsetX, offsetY, size, size));
+            }
         }
 
         double pixelsPerDip = VisualTreeHelper.GetDpi(this).PixelsPerDip;

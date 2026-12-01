@@ -190,18 +190,38 @@
                             ToolTip="0 dBFS 超過クリップ回数（クリックでリセット）"
                             FontSize="9" FontFamily="Consolas" FontWeight="Bold"
                             Padding="6,1" Cursor="Hand">
-                        <Button.Style>
-                            <Style TargetType="Button" BasedOn="{StaticResource ModeChipButtonStyle}">
-                                <Setter Property="Background" Value="#22FFFFFF"/>
-                                <Setter Property="Foreground" Value="#CBD5E1"/>
-                                <Style.Triggers>
+                        <Button.Template>
+                            <ControlTemplate TargetType="Button">
+                                <Border x:Name="ClipBorder"
+                                        Background="Transparent"
+                                        BorderBrush="{DynamicResource BorderBrush}"
+                                        BorderThickness="1"
+                                        CornerRadius="3"
+                                        Padding="{TemplateBinding Padding}">
+                                    <ContentPresenter x:Name="ClipText"
+                                                      HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                      TextElement.Foreground="{DynamicResource MutedTextForegroundBrush}"/>
+                                </Border>
+                                <ControlTemplate.Triggers>
+                                    <Trigger Property="IsMouseOver" Value="True">
+                                        <Setter TargetName="ClipBorder" Property="Background" Value="{DynamicResource ControlBackgroundHighlightBrush}"/>
+                                    </Trigger>
                                     <DataTrigger Binding="{Binding PlayerControl.HasAudioClip}" Value="True">
-                                        <Setter Property="Background" Value="#DC2626"/>
-                                        <Setter Property="Foreground" Value="#FFFFFF"/>
+                                        <Setter TargetName="ClipBorder" Property="Background" Value="#DC2626"/>
+                                        <Setter TargetName="ClipBorder" Property="BorderBrush" Value="#EF4444"/>
+                                        <Setter TargetName="ClipText" Property="TextElement.Foreground" Value="#FFFFFF"/>
                                     </DataTrigger>
-                                </Style.Triggers>
-                            </Style>
-                        </Button.Style>
+                                    <MultiDataTrigger>
+                                        <MultiDataTrigger.Conditions>
+                                            <Condition Binding="{Binding PlayerControl.HasAudioClip}" Value="True"/>
+                                            <Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource Self}}" Value="True"/>
+                                        </MultiDataTrigger.Conditions>
+                                        <Setter TargetName="ClipBorder" Property="Background" Value="#B91C1C"/>
+                                        <Setter TargetName="ClipText" Property="TextElement.Foreground" Value="#FFFFFF"/>
+                                    </MultiDataTrigger>
+                                </ControlTemplate.Triggers>
+                            </ControlTemplate>
+                        </Button.Template>
                     </Button>
                 </StackPanel>
             </Grid>
@@ -368,48 +388,46 @@
                                 <ColumnDefinition Width="*"/>
                             </Grid.ColumnDefinitions>
 
-                            <!-- L Meter -->
-                            <Grid Grid.Row="0" Grid.Column="0" Width="8" HorizontalAlignment="Center" Background="#22FFFFFF">
-                                <Border VerticalAlignment="Bottom" Height="100" RenderTransformOrigin="0.5,1"
+                            <!-- L Meter (96px fixed track, TranslateTransform 2px peak hold line) -->
+                            <Grid Grid.Row="0" Grid.Column="0" Width="8" Height="96" VerticalAlignment="Bottom" HorizontalAlignment="Center" Background="#22FFFFFF" ClipToBounds="True">
+                                <Border VerticalAlignment="Bottom" Height="96" RenderTransformOrigin="0.5,1"
                                         Background="{Binding SpectrumBarBrush}" Opacity="0.92">
                                     <Border.RenderTransform>
                                         <ScaleTransform ScaleY="{Binding PlayerControl.PeakLeftScale}"/>
                                     </Border.RenderTransform>
                                 </Border>
-                                <Border VerticalAlignment="Bottom" Height="100" RenderTransformOrigin="0.5,1"
+                                <Border VerticalAlignment="Bottom" Height="96" RenderTransformOrigin="0.5,1"
                                         Background="#80F8FAFC">
                                     <Border.RenderTransform>
                                         <ScaleTransform ScaleY="{Binding PlayerControl.RmsLeftScale}"/>
                                     </Border.RenderTransform>
                                 </Border>
-                                <Border VerticalAlignment="Bottom" Height="100" RenderTransformOrigin="0.5,1"
-                                        BorderBrush="#F8FAFC" BorderThickness="0,2,0,0" Background="Transparent">
-                                    <Border.RenderTransform>
-                                        <ScaleTransform ScaleY="{Binding PlayerControl.PeakHoldLeftScale}"/>
-                                    </Border.RenderTransform>
-                                </Border>
+                                <Rectangle VerticalAlignment="Bottom" Height="2" Fill="#F8FAFC">
+                                    <Rectangle.RenderTransform>
+                                        <TranslateTransform Y="{Binding PlayerControl.PeakHoldLeftOffsetY}"/>
+                                    </Rectangle.RenderTransform>
+                                </Rectangle>
                             </Grid>
 
-                            <!-- R Meter -->
-                            <Grid Grid.Row="0" Grid.Column="1" Width="8" HorizontalAlignment="Center" Background="#22FFFFFF">
-                                <Border VerticalAlignment="Bottom" Height="100" RenderTransformOrigin="0.5,1"
+                            <!-- R Meter (96px fixed track, TranslateTransform 2px peak hold line) -->
+                            <Grid Grid.Row="0" Grid.Column="1" Width="8" Height="96" VerticalAlignment="Bottom" HorizontalAlignment="Center" Background="#22FFFFFF" ClipToBounds="True">
+                                <Border VerticalAlignment="Bottom" Height="96" RenderTransformOrigin="0.5,1"
                                         Background="{Binding SpectrumBarBrush}" Opacity="0.92">
                                     <Border.RenderTransform>
                                         <ScaleTransform ScaleY="{Binding PlayerControl.PeakRightScale}"/>
                                     </Border.RenderTransform>
                                 </Border>
-                                <Border VerticalAlignment="Bottom" Height="100" RenderTransformOrigin="0.5,1"
+                                <Border VerticalAlignment="Bottom" Height="96" RenderTransformOrigin="0.5,1"
                                         Background="#80F8FAFC">
                                     <Border.RenderTransform>
                                         <ScaleTransform ScaleY="{Binding PlayerControl.RmsRightScale}"/>
                                     </Border.RenderTransform>
                                 </Border>
-                                <Border VerticalAlignment="Bottom" Height="100" RenderTransformOrigin="0.5,1"
-                                        BorderBrush="#F8FAFC" BorderThickness="0,2,0,0" Background="Transparent">
-                                    <Border.RenderTransform>
-                                        <ScaleTransform ScaleY="{Binding PlayerControl.PeakHoldRightScale}"/>
-                                    </Border.RenderTransform>
-                                </Border>
+                                <Rectangle VerticalAlignment="Bottom" Height="2" Fill="#F8FAFC">
+                                    <Rectangle.RenderTransform>
+                                        <TranslateTransform Y="{Binding PlayerControl.PeakHoldRightOffsetY}"/>
+                                    </Rectangle.RenderTransform>
+                                </Rectangle>
                             </Grid>
 
                             <TextBlock Grid.Row="1" Grid.Column="0" Text="L" FontSize="8.5" FontFamily="Consolas" Foreground="#94A3B8" HorizontalAlignment="Center" Margin="0,2,0,0"/>
