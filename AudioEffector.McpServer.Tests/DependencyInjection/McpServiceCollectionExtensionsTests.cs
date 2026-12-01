@@ -98,6 +98,45 @@ public sealed class McpServiceCollectionExtensionsTests : IDisposable
     }
 
     /// <summary>
+    /// AddAudioEffectorMcpCore によりトランスポート非依存で MCP Resources（4 種）および MCP Prompts（3 種）が自動登録されることを検証します。
+    /// </summary>
+    [Fact]
+    public void AddAudioEffectorMcpCore_既定構成_ResourcesとPromptsがアセンブリから自動登録される()
+    {
+        // Arrange
+        var sut = new ServiceCollection();
+        var options = new McpServerOptions
+        {
+            DataDirectory = _tempDataDir,
+            MinLogLevel = LogLevel.Warning,
+        };
+
+        // Act
+        sut.AddAudioEffectorMcpCore(options);
+        using ServiceProvider provider = sut.BuildServiceProvider();
+        var mcpOptions = provider.GetRequiredService<IOptions<ModelContextProtocol.Server.McpServerOptions>>().Value;
+
+        // Assert
+        Assert.NotNull(mcpOptions.ResourceCollection);
+        Assert.NotNull(mcpOptions.PromptCollection);
+
+        List<string> resourceUris = mcpOptions.ResourceCollection
+            .Select(r => r.ProtocolResourceTemplate?.UriTemplate ?? r.ProtocolResource?.Uri ?? string.Empty)
+            .ToList();
+        Assert.Contains("audioeffector://playback/now-playing", resourceUris);
+        Assert.Contains("audioeffector://library/summary", resourceUris);
+        Assert.Contains("audioeffector://tags/cloud", resourceUris);
+        Assert.Contains("audioeffector://playlists/list", resourceUris);
+
+        List<string> promptNames = mcpOptions.PromptCollection
+            .Select(p => p.ProtocolPrompt.Name)
+            .ToList();
+        Assert.Contains("create_mood_playlist", promptNames);
+        Assert.Contains("analyze_listening_habits", promptNames);
+        Assert.Contains("tune_equalizer_for_current_track", promptNames);
+    }
+
+    /// <summary>
     /// StdioMcpHostRunner.BuildHost で構築されたホストのコンソールロガーが全ログレベルを stderr へ強制していることを検証します。
     /// </summary>
     [Fact]
