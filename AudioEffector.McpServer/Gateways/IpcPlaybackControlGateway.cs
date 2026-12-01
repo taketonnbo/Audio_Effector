@@ -635,6 +635,48 @@ public sealed class IpcPlaybackControlGateway : IPlaybackControlGateway
             cancellationToken).ConfigureAwait(false);
     }
 
+    /// <inheritdoc />
+    public async Task<PlaybackControlResult<FavoriteTrackResponse>> SetCurrentTrackFavoriteAsync(
+        bool isFavorite,
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var request = new AppIpcRequest(
+            Command: AppIpcServer.COMMAND_SET_FAVORITE,
+            DeadlineUtc: DateTimeOffset.UtcNow + _commandTimeout,
+            IsFavorite: isFavorite,
+            TargetCurrentTrack: true);
+
+        return await SendCommandAsync(
+            request,
+            MapFavoriteTrackSuccessResponse,
+            cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    public async Task<PlaybackControlResult<FavoriteTrackResponse>> SetTrackFavoriteAsync(
+        TrackId? trackId,
+        string? filePath,
+        bool isFavorite,
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var request = new AppIpcRequest(
+            Command: AppIpcServer.COMMAND_SET_FAVORITE,
+            TrackId: trackId?.Value.ToString("D"),
+            FilePath: string.IsNullOrWhiteSpace(filePath) ? null : filePath.Trim(),
+            DeadlineUtc: DateTimeOffset.UtcNow + _commandTimeout,
+            IsFavorite: isFavorite,
+            TargetCurrentTrack: false);
+
+        return await SendCommandAsync(
+            request,
+            MapFavoriteTrackSuccessResponse,
+            cancellationToken).ConfigureAwait(false);
+    }
+
     private async Task<PlaybackControlResult<PlayCollectionResponse>> PlayCustomDirectoryAlbumAsync(
         AlbumId? albumId,
         string? albumName,
@@ -1159,6 +1201,26 @@ public sealed class IpcPlaybackControlGateway : IPlaybackControlGateway
             Bands: bands);
 
         return PlaybackControlResult<EqualizerStateResponse>.Success(dto);
+    }
+
+    private PlaybackControlResult<FavoriteTrackResponse> MapFavoriteTrackSuccessResponse(AppIpcResponse response)
+    {
+        if (response.Track is null
+            || !response.IsFavorite.HasValue
+            || !response.Changed.HasValue)
+        {
+            LogIpcCommunicationFailedDelegate(_logger, _pipeName, null);
+            return PlaybackControlResult<FavoriteTrackResponse>.Failure(
+                McpErrorCodes.IPC_CONNECTION_FAILED,
+                McpErrorMapper.GetPublicMessage(McpErrorCodes.IPC_CONNECTION_FAILED));
+        }
+
+        var dto = new FavoriteTrackResponse(
+            Track: PlayedTrackDto.FromIpcTrackInfo(response.Track),
+            IsFavorite: response.IsFavorite.Value,
+            Changed: response.Changed.Value);
+
+        return PlaybackControlResult<FavoriteTrackResponse>.Success(dto);
     }
 
     private async Task<PlaybackControlResult<T>> SendCommandAsync<T>(

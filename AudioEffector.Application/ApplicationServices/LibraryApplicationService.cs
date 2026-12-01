@@ -479,6 +479,34 @@ public class LibraryApplicationService
     }
 
     /// <summary>
+    /// トラックIDからリポジトリ登録済みのトラックを取得します。
+    /// </summary>
+    /// <param name="trackId">対象トラックID。</param>
+    /// <param name="cancellationToken">キャンセレーショントークン。</param>
+    /// <returns>一致したトラック（存在しない場合は <see langword="null"/>）。</returns>
+    public async Task<Track?> GetTrackByIdAsync(TrackId trackId, CancellationToken cancellationToken = default)
+    {
+        return await _trackRepository.GetByIdAsync(trackId, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// ファイルパスからリポジトリ登録済みのトラックのみを取得します（ディスクからのメタデータ抽出フォールバックは行いません）。
+    /// </summary>
+    /// <param name="filePath">対象オーディオファイルのパス。</param>
+    /// <param name="cancellationToken">キャンセレーショントークン。</param>
+    /// <returns>登録済みトラック（未登録の場合は <see langword="null"/>）。</returns>
+    public async Task<Track?> GetRegisteredTrackByPathAsync(string filePath, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(filePath))
+        {
+            return null;
+        }
+
+        var audioPath = AudioPath.Create(filePath);
+        return await _trackRepository.GetByPathAsync(audioPath, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
     /// ファイルパスからトラックを取得します。未登録の場合はファイルのメタデータを読み込みます。
     /// </summary>
     /// <param name="filePath">対象オーディオファイルのパス</param>
@@ -725,6 +753,37 @@ public class LibraryApplicationService
 
         track.SetFavorite(newFavoriteState);
         return newFavoriteState;
+    }
+
+    /// <summary>
+    /// 指定されたトラックのお気に入り状態を冪等に設定し、リポジトリへ永続化します。
+    /// すでに期待する状態である場合はリポジトリへの書き込みを行わず <see langword="false"/> を返します。
+    /// </summary>
+    /// <param name="track">対象トラック。</param>
+    /// <param name="isFavorite">設定するお気に入り状態（<see langword="true"/>: 登録 / <see langword="false"/>: 解除）。</param>
+    /// <param name="cancellationToken">キャンセレーショントークン。</param>
+    /// <returns>実際に状態が変化した場合は <see langword="true"/>、すでに期待状態だった場合は <see langword="false"/>。</returns>
+    public async Task<bool> SetFavoriteStateAsync(Track track, bool isFavorite, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(track);
+
+        bool currentlyFavorite = await _favoriteRepository.ContainsAsync(track, cancellationToken).ConfigureAwait(false);
+        bool changed = currentlyFavorite != isFavorite;
+
+        if (changed)
+        {
+            if (isFavorite)
+            {
+                await _favoriteRepository.AddOrUpdateAsync(FavoriteTrackEntry.FromTrack(track), cancellationToken).ConfigureAwait(false);
+            }
+            else
+            {
+                await _favoriteRepository.RemoveAsync(track, cancellationToken).ConfigureAwait(false);
+            }
+        }
+
+        track.SetFavorite(isFavorite);
+        return changed;
     }
 
     /// <summary>

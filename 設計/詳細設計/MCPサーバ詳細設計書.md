@@ -1500,20 +1500,76 @@ Phase 1（#296）では、MCP 基盤・DI・リポジトリ疎通・エラーハ
 - `OperationCanceledException` → `OPERATION_CANCELLED`
 - その他の未捕捉例外 → `INTERNAL_ERROR`（内部診断非露出、詳細は `ILogger` へ記録）
 
-### 5.21 将来拡張候補カテゴリ一覧（Phase 2 以降の指針）
+### 5.21 お気に入り登録・解除ツール仕様（Phase 2 #641 実装）
+
+`PlaybackTools`（`AudioEffector.McpServer/Tools/PlaybackTools.cs`）に再生中／一時停止中トラック向けの **`favorite_current_track`**、`LibraryTools`（`AudioEffector.McpServer/Tools/LibraryTools.cs`）に任意トラック指定向けの **`set_track_favorite`** を実装します。
+
+#### 5.21.1 Named Pipe IPC コマンド拡張と WPF リアルタイム同期
+
+| IPC コマンド定数（`AppIpcServer`） | `AppIpcRequest` 任意フィールド | `AppIpcResponse` 返却フィールド |
+| :--- | :--- | :--- |
+| `COMMAND_SET_FAVORITE` (`"set_favorite"`) | `isFavorite`, `targetCurrentTrack`, `trackId`, `filePath`, `deadlineUtc` | `track`, `isFavorite`, `changed` |
+
+- `LibraryApplicationService.SetFavoriteStateAsync(Track, bool, CancellationToken)` は `IFavoriteRepository.ContainsAsync` で現在状態を判定し、期待状態と異なる場合のみ `AddOrUpdateAsync` / `RemoveAsync` を実行して `changed`（`bool`）を返却します（すでに期待状態の場合は反転せず `changed: false` で冪等に成功）。
+- WPF 側 `PlaybackIpcCommandHandler` は以下を実施します（ウィンドウ状態・再生状態は変更しません）：
+  - `targetCurrentTrack: true` の場合、UI スレッド上で `IAudioService.CurrentTrack` および再生状態（`IsPlaying || IsPaused`）を確認し、完全停止中は `NOT_FOUND`（`AppIpcErrorReasons.NO_ACTIVE_TRACK`）を返却します。
+  - `LibraryApplicationService.SetFavoriteStateAsync` による永続化後、UI スレッド上で `CurrentTrack`・`UserQueue`・`AlbumQueue` 内の同一トラックへ `SetFavorite(isFavorite)` を即時反映し、さらに `App.xaml.cs` から注入される `onFavoriteSynced` コールバックで `LibraryViewModel.ReloadFavoritesFromRepository()` およびお気に入り一覧表示中（`IsFavoritesView`）の `PlaylistViewModel.AddFavoriteTrack` / `RemoveDisplayedTrack` を実行して全画面へリアルタイム同期します。
+- `set_track_favorite` は、既定データディレクトリ使用かつ WPF 起動中は `IPlaybackControlGateway.SetTrackFavoriteAsync` 経由で IPC 実行（永続化＋UI 同期）し、WPF 未起動（`WPF_APP_NOT_RUNNING`）またはカスタム `--data-dir` 使用時は `LibraryApplicationService` 経由で直接 `favorites.json` をプロセス間ファイルロック付きで更新します。
+
+#### 5.21.2 各ツールの入力パラメータ
+
+1. **`favorite_current_track`**（`PlaybackTools`）:
+   - `isFavorite`（`bool`、任意、既定値 `true`）: `true` でお気に入り登録、`false` でお気に入り解除。
+2. **`set_track_favorite`**（`LibraryTools`）:
+   - `trackId`（`string?`、条件付き必須）: 対象トラックの GUID（`filePath` 未指定時は必須。両方指定時は `trackId` 優先）。不正・空 GUID は `INVALID_PARAMETER`。
+   - `filePath`（`string?`、条件付き必須）: 対象音声ファイルの絶対パス（`trackId` 未指定時は必須）。相対パスは `INVALID_PARAMETER`。
+   - `isFavorite`（`bool`、任意、既定値 `true`）: `true` でお気に入り登録、`false` でお気に入り解除。
+
+#### 5.21.3 出力（`data`）JSON スキーマ例
+
+- **`FavoriteTrackResponse`**（`favorite_current_track` / `set_track_favorite` 共通）:
+```json
+{
+  "track": {
+    "id": "11111111-2222-3333-4444-555555555555",
+    "title": "Blue Note Morning",
+    "artist": "Miles Trio",
+    "album": "Midnight Sessions",
+    "durationSeconds": 225.5,
+    "durationString": "03:45",
+    "filePath": "C:\\Music\\Jazz\\BlueNote.flac"
+  },
+  "isFavorite": true,
+  "changed": true
+}
+```
+
+#### 5.21.4 エラーケース
+
+- `trackId`・`filePath` 両方未指定、不正／空 GUID、相対パス → `INVALID_PARAMETER`
+- 完全停止中（アクティブトラックなし）の `favorite_current_track` → `NOT_FOUND`（`details: { reason: "NO_ACTIVE_TRACK" }`）
+- 指定された `trackId` がライブラリに存在しない → `NOT_FOUND`
+- ライブラリ未登録かつディスク上に存在しない `filePath` 指定 → `FILE_NOT_FOUND`
+- WPF 本体未起動時の `favorite_current_track` → `WPF_APP_NOT_RUNNING`（`launch_app` 案内付き）
+- IPC 応答タイムアウト・切断・必須フィールド欠損 → `IPC_CONNECTION_FAILED`
+- `FileLockTimeoutException` → `CONFLICT_LOCK_TIMEOUT`
+- 期限超過（`deadlineUtc`）またはキャンセル要求 → `OPERATION_CANCELLED`
+- その他の未捕捉例外 → `INTERNAL_ERROR`（内部診断非露出、詳細は `ILogger` へ記録）
+
+### 5.22 将来拡張候補カテゴリ一覧（Phase 2 以降の指針）
 
 個別ツールの詳細スキーマ・バリデーション・実装仕様は Phase 2 親 Issue（#301）配下の各子 Issue にて順次策定し、実装に合わせて本設計書および機能仕様書へ追記します。
 
 | カテゴリ | 想定ツール / リソース例 | 主な接続先 | 関連子 Issue |
 | :--- | :--- | :--- | :--- |
 | **アプリ起動・ライフサイクル** | `launch_app` | `IAppLauncher` → WPF `AudioEffector.exe` | #316（アプリの起動） |
-| **楽曲ライブラリ参照・検索** | `search_tracks`, `search_albums`, `get_track`, `list_artists`, `list_favorites`, `list_recent_tracks` | `LibraryApplicationService` | #305（曲の検索）, #331（アルバム・プレイリスト検索）ほか |
+| **楽曲ライブラリ参照・検索・お気に入り** | `search_tracks`, `search_albums`, `set_track_favorite`, `get_track`, `list_artists`, `list_favorites`, `list_recent_tracks` | `LibraryApplicationService` / `IPlaybackControlGateway` | #305（曲の検索）, #331（アルバム・プレイリスト検索）, #641（お気に入り登録・解除）ほか |
 | **プレイリスト管理** | `search_playlists`, `create_playlist`, `add_tracks_to_playlist`, `remove_tracks_from_playlist`, `reorder_playlist_track`, `rename_playlist`, `delete_playlist` | `PlaylistApplicationService` | #331（アルバム・プレイリスト検索）, #335（プレイリスト自動作成）, #336（プレイリスト自動編集）, #337（プレイリスト削除） |
 | **スマートタグ・スマートミックス** | `list_tags`, `get_track_tags`, `add_tags_to_tracks`, `remove_tags_from_tracks`, `generate_smart_mix` | `SmartTagsApplicationService` / `ITrackRepository` / `PlaylistApplicationService` | #639（スマートタグ管理・スマートミックス生成） |
 | **リスニング統計・ライブラリ統計** | `get_listening_stats`, `get_top_played_tracks`, `get_library_stats` | `ListeningStatsApplicationService` / `LibraryStatsApplicationService` / `LibraryApplicationService` / `ITrackRepository` | #640（リスニング統計・ライブラリ統計） |
 | **イコライザー・プリセット** | `list_equalizer_presets`, `get_equalizer_state`, `apply_equalizer_preset`, `set_equalizer_bands`, `save_equalizer_preset`, `delete_equalizer_preset` | `EqualizerApplicationService` / `IPlaybackControlGateway` | #637（イコライザー・プリセット制御） |
 | **アプリ設定** | `get_settings`, `update_settings` | `SettingsApplicationService` / `ISettingsService` | 順次起票 |
-| **再生制御・再生キュー連携** | `get_playback_state`, `get_playback_queue`, `enqueue_tracks`, `pause_playback`, `resume_playback`, `stop_playback`, `next_track`, `previous_track`, `set_volume`, `toggle_mute`, `seek_playback`, `play_track`, `play_album`, `play_playlist` | `IPlaybackControlGateway` → WPF `IAudioService` / `AudioApplicationService` | #306（曲の再生）, #328（再生状態の取得）, #329（基本再生制御）, #330（アルバム・プレイリスト再生）, #333（再生キューの参照）, #334（再生キューの追加）, #638（音量・ミュート・シーク）ほか |
+| **再生制御・再生キュー連携** | `get_playback_state`, `get_playback_queue`, `enqueue_tracks`, `pause_playback`, `resume_playback`, `stop_playback`, `next_track`, `previous_track`, `set_volume`, `toggle_mute`, `seek_playback`, `favorite_current_track`, `play_track`, `play_album`, `play_playlist` | `IPlaybackControlGateway` → WPF `IAudioService` / `AudioApplicationService` / `LibraryApplicationService` | #306（曲の再生）, #328（再生状態の取得）, #329（基本再生制御）, #330（アルバム・プレイリスト再生）, #333（再生キューの参照）, #334（再生キューの追加）, #638（音量・ミュート・シーク）, #641（お気に入り登録・解除）ほか |
 
 ---
 
@@ -1542,4 +1598,4 @@ Phase 1（#296）では、MCP 基盤・DI・リポジトリ疎通・エラーハ
   - [インフラストラクチャ層詳細設計書](アーキテクチャ/インフラストラクチャ層詳細設計書.md)
   - [プレゼンテーション層詳細設計書](アーキテクチャ/プレゼンテーション層詳細設計書.md)
   - [テスト方針書](テスト仕様/テスト方針書.md)
-- **関連 Issue**: [#294](https://github.com/taketonnbo/Audio_Effector/issues/294), [#295](https://github.com/taketonnbo/Audio_Effector/issues/295), [#296](https://github.com/taketonnbo/Audio_Effector/issues/296), [#298](https://github.com/taketonnbo/Audio_Effector/issues/298), [#301](https://github.com/taketonnbo/Audio_Effector/issues/301), [#303](https://github.com/taketonnbo/Audio_Effector/issues/303), [#305](https://github.com/taketonnbo/Audio_Effector/issues/305), [#306](https://github.com/taketonnbo/Audio_Effector/issues/306), [#308](https://github.com/taketonnbo/Audio_Effector/issues/308), [#309](https://github.com/taketonnbo/Audio_Effector/issues/309), [#310](https://github.com/taketonnbo/Audio_Effector/issues/310), [#311](https://github.com/taketonnbo/Audio_Effector/issues/311), [#316](https://github.com/taketonnbo/Audio_Effector/issues/316), [#328](https://github.com/taketonnbo/Audio_Effector/issues/328), [#329](https://github.com/taketonnbo/Audio_Effector/issues/329), [#330](https://github.com/taketonnbo/Audio_Effector/issues/330), [#331](https://github.com/taketonnbo/Audio_Effector/issues/331), [#333](https://github.com/taketonnbo/Audio_Effector/issues/333), [#334](https://github.com/taketonnbo/Audio_Effector/issues/334), [#335](https://github.com/taketonnbo/Audio_Effector/issues/335), [#336](https://github.com/taketonnbo/Audio_Effector/issues/336), [#337](https://github.com/taketonnbo/Audio_Effector/issues/337), [#637](https://github.com/taketonnbo/Audio_Effector/issues/637), [#638](https://github.com/taketonnbo/Audio_Effector/issues/638), [#639](https://github.com/taketonnbo/Audio_Effector/issues/639), [#640](https://github.com/taketonnbo/Audio_Effector/issues/640)
+- **関連 Issue**: [#294](https://github.com/taketonnbo/Audio_Effector/issues/294), [#295](https://github.com/taketonnbo/Audio_Effector/issues/295), [#296](https://github.com/taketonnbo/Audio_Effector/issues/296), [#298](https://github.com/taketonnbo/Audio_Effector/issues/298), [#301](https://github.com/taketonnbo/Audio_Effector/issues/301), [#303](https://github.com/taketonnbo/Audio_Effector/issues/303), [#305](https://github.com/taketonnbo/Audio_Effector/issues/305), [#306](https://github.com/taketonnbo/Audio_Effector/issues/306), [#308](https://github.com/taketonnbo/Audio_Effector/issues/308), [#309](https://github.com/taketonnbo/Audio_Effector/issues/309), [#310](https://github.com/taketonnbo/Audio_Effector/issues/310), [#311](https://github.com/taketonnbo/Audio_Effector/issues/311), [#316](https://github.com/taketonnbo/Audio_Effector/issues/316), [#328](https://github.com/taketonnbo/Audio_Effector/issues/328), [#329](https://github.com/taketonnbo/Audio_Effector/issues/329), [#330](https://github.com/taketonnbo/Audio_Effector/issues/330), [#331](https://github.com/taketonnbo/Audio_Effector/issues/331), [#333](https://github.com/taketonnbo/Audio_Effector/issues/333), [#334](https://github.com/taketonnbo/Audio_Effector/issues/334), [#335](https://github.com/taketonnbo/Audio_Effector/issues/335), [#336](https://github.com/taketonnbo/Audio_Effector/issues/336), [#337](https://github.com/taketonnbo/Audio_Effector/issues/337), [#637](https://github.com/taketonnbo/Audio_Effector/issues/637), [#638](https://github.com/taketonnbo/Audio_Effector/issues/638), [#639](https://github.com/taketonnbo/Audio_Effector/issues/639), [#640](https://github.com/taketonnbo/Audio_Effector/issues/640), [#641](https://github.com/taketonnbo/Audio_Effector/issues/641)
