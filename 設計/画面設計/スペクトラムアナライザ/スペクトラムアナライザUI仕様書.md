@@ -36,7 +36,7 @@
 ## 3. 画面配置とペインレイアウト
 
 `MainWindow.xaml` の最下行（`Grid.Row="2"`）に専用 UserControl `SpectrumAnalyzerDrawerView.xaml` を配置する。
-- **ヘッダーバー（高さ `24px`）**: 左に FFT 解析スペック（`FftSpecText`）および支配周波数・音階名（`PeakFrequencyText`）、中央に開閉ハンドルボタン（`"SPECTRUM ANALYZER"`）と表示モード切替チップ（`BAR` / `M/S` / `SPEC`）、右にクイックオプション（`PEAK` / `dB`）・Momentary LUFS 数値・CLIP カウンタボタン（0 超過時は赤系警告ハイライト、クリックで `ResetAudioClipCountCommand`）・歯車クイック設定ポップアップ（各ペイン／オプション ON/OFF・モード切替を即時保存）を配置する。
+- **ヘッダーバー（高さ `24px`）**: 左に FFT 解析スペック（`FftSpecText`）および支配周波数・音階名（`PeakFrequencyText`）、中央に開閉ハンドルボタン（`"SPECTRUM ANALYZER"`）と表示モード切替チップ（`BAR` / `M/S` / `SPEC`）、右にクイックオプション（`PEAK` / `dB`）・Momentary LUFS 数値・CLIP カウンタボタン（0 超過時は赤系警告ハイライト、クリックで `ResetAudioClipCountCommand`）・歯車クイック設定ポップアップ（各ペイン／オプション ON/OFF・モード切替・背景の不透明度スライダー `0%〜100%` を即時保存、#664）を配置する。
 - **アニメーション開閉パネル (`SpectrumSlidePanel`)**: 高さ `0px`（格納時）／`140px`（展開時）。内部は 3 ペイン構成（左ペイン `236px`: `GoniometerControl` 96×96px 残像ベクトルスコープ・位相相関バー・L/R 縦型 Peak & RMS メーター・クレストファクター DR 数値＆状態バッジ、中央スペクトラム `* / MaxWidth=768px`、右ペイン `252px`: `SIGNAL PATH` 経路バッジ＆`BIT-EXACT`/`RESAMPLED` 状態バッジ・リミッター GR 減衰バー・スペクトル重心・3 帯域エネルギー比率スタックバー）とし、コントロール幅が `1100px` 未満のとき、または各ペイン表示設定 OFF 時は対象ペインを `Collapsed` にして中央スペクトラムの視認性を保つ。
 - **中央スペクトラム (`SpectrumCanvasControl`)**: 上部に 6 分割周波数ラベル（`60Hz`, `250Hz`, `500Hz`, `1kHz`, `4kHz`, `16kHz`／ハイレゾ時 `20kHz`）、その下にカスタム `FrameworkElement` 描画領域（dB 水平グリッド `0/-20/-40/-60dB`、ピークホールド残像キャップ、`Bars` / `MidSide` / `Spectrogram` 3 モード）を配置する。
 
@@ -53,7 +53,7 @@
 ## 5. 構成要素と共通コントロール
 
 - `PlayerControl.IsSpectrumVisible` でパネルを開閉し、`IsPlaying = True` のときバーを表示する。
-- 背景には現在再生中アートワーク（`SpectrumBackgroundImage` に `BlurEffect Radius="30"`、グレースケール画像 `SpectrumBackgroundImageGray`、および暗色グラデーション `#E60A0D14`）を配置する。
+- 背景は独自のアルバムアート固定レイヤーおよびリアルタイム `BlurEffect Radius="30"` を撤去し、ルート `Grid` および `SpectrumSlidePanel` を `Transparent` とする（#664）。`MainWindow.xaml` の共通タブ背景レイヤー（`TabBackgroundLayer`、`Grid.Row="1" Grid.RowSpan="2"`）の下部分がシームレスに連続表示され、`SpectrumSlidePanel` 背面の `SpectrumBackgroundOverlay`（`WindowBackgroundBrush`、不透明度 `PlayerControl.SpectrumBackgroundOverlayOpacity = 1.0 - SpectrumBackgroundOpacity`）で透過度を制御する（メインタブ背景非表示 `IsTabBackgroundVisible == False` 時は `PanelBackgroundBrush` 不透明で安定表示）。
 - 各バー・ピークホールド・Mid/Side 重ね合わせ・ウォーターフォールはカスタム `FrameworkElement`（`SpectrumCanvasControl`）の `OnRender(DrawingContext)` と事前フリーズ済み `Pen`/`Brush`（アルバムアートのドミナントカラーから動的生成された `SpectrumBarBrush` / `SpectrumBorderBrush` を連動）および `WriteableBitmap` 行シフトで描画する。
 
 ## 6. アニメーションとインタラクション
@@ -74,4 +74,4 @@
 - [デザイントークン](../../デザインシステム/01_デザイントークン仕様書.md)・[共通コントロール](../../デザインシステム/02_共通コントロールスタイル仕様書.md)
 - [コードビハインド](../../../AudioEffector/Presentation/Views/MainWindow.xaml.cs)
 - [MainViewModel](../../../AudioEffector/Presentation/ViewModels/MainViewModel.cs)
-- 関連Issue（設計経緯）: [#51](https://github.com/taketonnbo/Audio_Effector/issues/51)、[#87](https://github.com/taketonnbo/Audio_Effector/issues/87)
+- 関連Issue（設計経緯）: [#51](https://github.com/taketonnbo/Audio_Effector/issues/51)、[#87](https://github.com/taketonnbo/Audio_Effector/issues/87)、[#664](https://github.com/taketonnbo/Audio_Effector/issues/664)（メインタブ共通背景レイヤーの下部連動・リアルタイム `BlurEffect` 撤去・背景不透明度スライダー追加）
