@@ -107,6 +107,7 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
     private int _spectrumFrameRevision;
     private int _spectrumResetRevision;
     private int _telemetryTextThrottleCounter;
+    private float _pendingLimiterGrTextDb;
     private double _phaseCorrelation;
     private double _phasePositiveScale;
     private double _phaseNegativeScale;
@@ -1208,11 +1209,6 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
     }
 
     /// <summary>
-    /// クイック設定ポップアップを開閉するコマンド
-    /// </summary>
-    public ICommand ToggleSpectrumSettingsPopupCommand { get; }
-
-    /// <summary>
     /// 右ペイン SIGNAL PATH の音源フォーマット表示ラベル（例: "FLAC 96k/24b"）
     /// </summary>
     public string SignalSourceLabel
@@ -1464,7 +1460,6 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
         TogglePeakHoldCommand = new RelayCommand(_ => ShowPeakHold = !ShowPeakHold);
         ToggleDbGridCommand = new RelayCommand(_ => ShowDbGrid = !ShowDbGrid);
         ResetAudioClipCountCommand = new RelayCommand(_ => ResetAudioClipCount());
-        ToggleSpectrumSettingsPopupCommand = new RelayCommand(_ => IsSpectrumSettingsPopupOpen = !IsSpectrumSettingsPopupOpen);
 
         // イベント購読登録
         _eventBus.Subscribe<TrackChangedEvent>(HandleAsync);
@@ -2376,11 +2371,23 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
         {
             dspLabel = "DoP Bypass";
         }
-        else if (info.IsEqualizerActive || MathF.Abs(info.EqualizerPreampDb) >= 0.05f || info.IsLimiterEnabled)
+        else if (info.IsEqualizerActive || MathF.Abs(info.EqualizerPreampDb) >= 0.05f)
         {
             dspLabel = MathF.Abs(info.EqualizerPreampDb) >= 0.05f
                 ? $"EQ {info.EqualizerPreampDb:+0.0;-0.0;0.0}dB"
                 : "EQ Active";
+        }
+        else if (info.IsLimiterEnabled && info.IsPeakNormalizationActive)
+        {
+            dspLabel = "Lim+Norm";
+        }
+        else if (info.IsLimiterEnabled)
+        {
+            dspLabel = "Limiter";
+        }
+        else if (info.IsPeakNormalizationActive)
+        {
+            dspLabel = "Norm";
         }
         else
         {
@@ -2532,6 +2539,8 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
         AudioClipCount = signalPath.ClipCount;
 
         // リミッター GR バーは 30fps で滑らかに減衰表示（-12 dB フルスケール）
+        // 消費型 API のピーク値を間引きフレーム間で取りこぼさないよう最大減衰量（最小値）を蓄積する
+        _pendingLimiterGrTextDb = MathF.Min(_pendingLimiterGrTextDb, signalPath.LimiterGainReductionDb);
         double targetGrScale = Math.Clamp(-signalPath.LimiterGainReductionDb / 12.0, 0.0, 1.0);
         LimiterGrScale = SmoothMeter(LimiterGrScale, targetGrScale);
         IsLimiterGrActive = signalPath.LimiterGainReductionDb < -0.05f || LimiterGrScale > 0.01;
@@ -2552,10 +2561,10 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
 
         PeakDbText = hasSignal ? $"{maxPeakDb:0.0}" : "-∞";
         RmsDbText = hasSignal ? $"{maxRmsDb:0.0}" : "-∞";
-        CrestFactorText = hasSignal && snapshot.CrestFactorDb > 0.0 ? $"{snapshot.CrestFactorDb:0.1} dB" : "-- dB";
+        CrestFactorText = hasSignal && snapshot.CrestFactorDb > 0.0 ? $"{snapshot.CrestFactorDb:0.0} dB" : "-- dB";
         CrestFactorStatus = ClassifyCrestFactorStatus(snapshot.CrestFactorDb, hasSignal);
         MomentaryLufsText = hasSignal && snapshot.MomentaryLufs > AudioAnalysisSnapshot.MinLufs + 0.5
-            ? $"{snapshot.MomentaryLufs:0.1} LUFS"
+            ? $"{snapshot.MomentaryLufs:0.0} LUFS"
             : "--.- LUFS";
 
         // 右ペイン：シグナルパス・リミッター GR 数値・スペクトル重心・3 帯域エネルギー比率
@@ -2569,8 +2578,10 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
         IsSignalPathResampled = isResampled;
         SignalPathDetailToolTip = tooltip;
 
-        LimiterGrText = signalPath.LimiterGainReductionDb < -0.05f
-            ? $"{signalPath.LimiterGainReductionDb:0.1} dB"
+        float reportedGrDb = _pendingLimiterGrTextDb;
+        _pendingLimiterGrTextDb = 0.0f;
+        LimiterGrText = reportedGrDb < -0.05f
+            ? $"{reportedGrDb:0.0} dB"
             : "0.0 dB";
 
         SpectralCentroidText = FormatSpectralCentroid(snapshot.SpectralCentroidHz);
@@ -2792,6 +2803,7 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
             Array.Clear(_stereoLeftBuffer, 0, _stereoLeftBuffer.Length);
             Array.Clear(_stereoRightBuffer, 0, _stereoRightBuffer.Length);
             _telemetryTextThrottleCounter = 0;
+            _pendingLimiterGrTextDb = 0.0f;
             PhaseCorrelation = 0.0;
             PhasePositiveScale = 0.0;
             PhaseNegativeScale = 0.0;

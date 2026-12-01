@@ -28,24 +28,35 @@ public partial class SpectrumAnalyzerDrawerView : UserControl
     {
         InitializeComponent();
         DataContextChanged += OnDrawerDataContextChanged;
+        Loaded += OnDrawerLoaded;
         Unloaded += OnDrawerUnloaded;
     }
 
     private void OnDrawerDataContextChanged(object sender, DependencyPropertyChangedEventArgs e)
     {
-        UnsubscribePlayerControl();
-        if (e.NewValue is MainViewModel { PlayerControl: not null } mainVm)
-        {
-            _subscribedPlayerControl = mainVm.PlayerControl;
-            _subscribedPlayerControl.PropertyChanged += OnPlayerControlPropertyChanged;
-        }
+        SubscribePlayerControl(e.NewValue);
+        UpdateResponsiveSidePanes(ActualWidth > 0 ? ActualWidth : SidePaneCollapseWidthThreshold);
+    }
 
+    private void OnDrawerLoaded(object sender, RoutedEventArgs e)
+    {
+        SubscribePlayerControl(DataContext);
         UpdateResponsiveSidePanes(ActualWidth > 0 ? ActualWidth : SidePaneCollapseWidthThreshold);
     }
 
     private void OnDrawerUnloaded(object sender, RoutedEventArgs e)
     {
         UnsubscribePlayerControl();
+    }
+
+    private void SubscribePlayerControl(object? dataContext)
+    {
+        UnsubscribePlayerControl();
+        if (dataContext is MainViewModel { PlayerControl: not null } mainVm)
+        {
+            _subscribedPlayerControl = mainVm.PlayerControl;
+            _subscribedPlayerControl.PropertyChanged += OnPlayerControlPropertyChanged;
+        }
     }
 
     private void UnsubscribePlayerControl()

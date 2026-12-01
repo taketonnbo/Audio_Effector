@@ -231,6 +231,7 @@
                     <!-- Quick Settings Gear Button & Popup -->
                     <ToggleButton x:Name="SpectrumSettingsButton"
                                   IsChecked="{Binding PlayerControl.IsSpectrumSettingsPopupOpen, Mode=TwoWay}"
+                                  IsHitTestVisible="{Binding PlayerControl.IsSpectrumSettingsPopupOpen, Converter={StaticResource InvertBool}}"
                                   Style="{StaticResource OptionChipToggleStyle}"
                                   Margin="6,0,0,0" Padding="5,1"
                                   ToolTip="スペクトラムアナライザ表示カスタマイズ">
@@ -253,9 +254,42 @@
 
                                 <TextBlock Text="中央表示モード" FontSize="10" Foreground="{DynamicResource TextForegroundBrush}" Margin="0,0,0,4"/>
                                 <UniformGrid Columns="3" Margin="0,0,0,8">
-                                    <Button Content="64-Bar" Command="{Binding PlayerControl.SetSpectrumDisplayModeCommand}" CommandParameter="Bars" Style="{StaticResource ModeChipButtonStyle}"/>
-                                    <Button Content="Mid/Side" Command="{Binding PlayerControl.SetSpectrumDisplayModeCommand}" CommandParameter="MidSide" Style="{StaticResource ModeChipButtonStyle}"/>
-                                    <Button Content="Waterfall" Command="{Binding PlayerControl.SetSpectrumDisplayModeCommand}" CommandParameter="Spectrogram" Style="{StaticResource ModeChipButtonStyle}"/>
+                                    <Button Content="64-Bar" Command="{Binding PlayerControl.SetSpectrumDisplayModeCommand}" CommandParameter="Bars">
+                                        <Button.Style>
+                                            <Style TargetType="Button" BasedOn="{StaticResource ModeChipButtonStyle}">
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding PlayerControl.IsBarsMode}" Value="True">
+                                                        <Setter Property="Background" Value="{DynamicResource ControlBackgroundHighlightBrush}"/>
+                                                        <Setter Property="Foreground" Value="{DynamicResource TextForegroundBrush}"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Button.Style>
+                                    </Button>
+                                    <Button Content="Mid/Side" Command="{Binding PlayerControl.SetSpectrumDisplayModeCommand}" CommandParameter="MidSide">
+                                        <Button.Style>
+                                            <Style TargetType="Button" BasedOn="{StaticResource ModeChipButtonStyle}">
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding PlayerControl.IsMidSideMode}" Value="True">
+                                                        <Setter Property="Background" Value="{DynamicResource ControlBackgroundHighlightBrush}"/>
+                                                        <Setter Property="Foreground" Value="{DynamicResource TextForegroundBrush}"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Button.Style>
+                                    </Button>
+                                    <Button Content="Waterfall" Command="{Binding PlayerControl.SetSpectrumDisplayModeCommand}" CommandParameter="Spectrogram">
+                                        <Button.Style>
+                                            <Style TargetType="Button" BasedOn="{StaticResource ModeChipButtonStyle}">
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding PlayerControl.IsSpectrogramMode}" Value="True">
+                                                        <Setter Property="Background" Value="{DynamicResource ControlBackgroundHighlightBrush}"/>
+                                                        <Setter Property="Foreground" Value="{DynamicResource TextForegroundBrush}"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Button.Style>
+                                    </Button>
                                 </UniformGrid>
 
                                 <CheckBox Content="ピークホールド表示" IsChecked="{Binding PlayerControl.ShowPeakHold}"
