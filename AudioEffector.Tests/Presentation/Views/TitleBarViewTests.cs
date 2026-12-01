@@ -1,4 +1,5 @@
 using System;
+using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Linq;
 using System.Reflection;
@@ -9,6 +10,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Shell;
+using AudioEffector.Domain.Entities;
 using AudioEffector.Presentation.ViewModels;
 using AudioEffector.Presentation.Views;
 using AudioEffector.Tests.Presentation.Diagnostics;
@@ -380,6 +382,154 @@ public sealed class TitleBarViewTests
         });
     }
 
+    /// <summary>
+    /// 上部メニューバーに 5 つのトップレベルメニュー（ファイル・再生・表示・ウィンドウ・ツール）が構成され、
+    /// 各チェック状態の即時同期・常に手前に表示ピンインジケータ切替・EQ プリセット動的バインドが
+    /// Dark / Light 両テーマでバインディングエラー 0 件で動作することを検証します
+    /// </summary>
+    [Fact]
+    public void TitleBarView_上部メニューバー_5トップレベルメニューとチェック同期およびピン状態表示が両テーマで正常動作すること()
+    {
+        WpfStaTestHelper.RunInStaThread(() =>
+        {
+            // Arrange
+            using var listener = new BindingErrorTraceListener();
+            var vm = new FakeTitleBarDataContext();
+            var sut = new TitleBarView { DataContext = vm };
+            var hostWindow = new Window
+            {
+                Width = 1100,
+                Height = 120,
+                ShowInTaskbar = false,
+                WindowStyle = WindowStyle.None,
+                Left = -20000,
+                Top = -20000,
+                Content = sut
+            };
+            hostWindow.Resources.MergedDictionaries.Add(WpfStaTestHelper.CreateThemeDictionary("DarkTheme.xaml"));
+
+            try
+            {
+                hostWindow.Show();
+                hostWindow.UpdateLayout();
+
+                var menu = Assert.IsType<Menu>(sut.FindName("HeaderMenuBar"));
+                var fileMenu = Assert.IsType<MenuItem>(sut.FindName("FileMenuItem"));
+                var playbackMenu = Assert.IsType<MenuItem>(sut.FindName("PlaybackMenuItem"));
+                var viewMenu = Assert.IsType<MenuItem>(sut.FindName("ViewMenuItem"));
+                var windowMenu = Assert.IsType<MenuItem>(sut.FindName("WindowMenuItem"));
+                var toolsMenu = Assert.IsType<MenuItem>(sut.FindName("ToolsMenuItem"));
+                var pinIndicator = Assert.IsType<Button>(sut.FindName("AlwaysOnTopPinIndicator"));
+
+                var viewSidebarItem = Assert.IsType<MenuItem>(sut.FindName("ViewSidebarPinMenuItem"));
+                var viewRightPanelItem = Assert.IsType<MenuItem>(sut.FindName("ViewRightPanelMenuItem"));
+                var viewPlayQueueItem = Assert.IsType<MenuItem>(sut.FindName("ViewPlayQueueMenuItem"));
+                var viewSpectrumItem = Assert.IsType<MenuItem>(sut.FindName("ViewSpectrumMenuItem"));
+                var viewBreadcrumbItem = Assert.IsType<MenuItem>(sut.FindName("ViewBreadcrumbMenuItem"));
+                var viewThemeItem = Assert.IsType<MenuItem>(sut.FindName("ViewToggleThemeMenuItem"));
+                var windowAlwaysOnTopItem = Assert.IsType<MenuItem>(sut.FindName("WindowAlwaysOnTopMenuItem"));
+                var eqPresetsItem = Assert.IsType<MenuItem>(sut.FindName("PlaybackEqPresetsMenuItem"));
+
+                // Assert: 5 メニュー構成と WindowChrome ヒットテスト
+                Assert.Equal(5, menu.Items.Count);
+                Assert.True(WindowChrome.GetIsHitTestVisibleInChrome(menu));
+                Assert.NotNull(fileMenu);
+                Assert.NotNull(playbackMenu);
+                Assert.NotNull(viewMenu);
+                Assert.NotNull(windowMenu);
+                Assert.NotNull(toolsMenu);
+                Assert.Equal(2, eqPresetsItem.Items.Count);
+
+                // Assert: 初期チェック状態とピンインジケータ非表示
+                Assert.False(viewSidebarItem.IsChecked);
+                Assert.False(viewRightPanelItem.IsChecked);
+                Assert.False(viewPlayQueueItem.IsChecked);
+                Assert.True(viewSpectrumItem.IsChecked);
+                Assert.True(viewBreadcrumbItem.IsChecked);
+                Assert.True(viewThemeItem.IsChecked);
+                Assert.False(windowAlwaysOnTopItem.IsChecked);
+                Assert.Equal(Visibility.Collapsed, pinIndicator.Visibility);
+
+                // Act: ドロップダウンを開いてメニュー項目クリックで状態トグル
+                viewMenu.IsSubmenuOpen = true;
+                hostWindow.UpdateLayout();
+                InvokeMenuItem(viewSidebarItem);
+                InvokeMenuItem(viewRightPanelItem);
+                InvokeMenuItem(viewPlayQueueItem);
+                InvokeMenuItem(viewSpectrumItem);
+                InvokeMenuItem(viewBreadcrumbItem);
+                InvokeMenuItem(viewThemeItem);
+                viewMenu.IsSubmenuOpen = false;
+
+                windowMenu.IsSubmenuOpen = true;
+                hostWindow.UpdateLayout();
+                InvokeMenuItem(windowAlwaysOnTopItem);
+                windowMenu.IsSubmenuOpen = false;
+                hostWindow.UpdateLayout();
+
+                // Assert: 二重トグルなく 1 回反転し、ピンインジケータが表示されること
+                Assert.True(vm.IsSidebarPinned);
+                Assert.True(viewSidebarItem.IsChecked);
+                Assert.True(vm.IsRightPanelOpen);
+                Assert.True(viewRightPanelItem.IsChecked);
+                Assert.True(vm.IsPlayQueuePanelOpen);
+                Assert.True(viewPlayQueueItem.IsChecked);
+                Assert.False(vm.PlayerControl!.IsSpectrumVisible);
+                Assert.False(viewSpectrumItem.IsChecked);
+                Assert.False(vm.IsBreadcrumbVisible);
+                Assert.False(viewBreadcrumbItem.IsChecked);
+                Assert.False(vm.IsDarkTheme);
+                Assert.False(viewThemeItem.IsChecked);
+                Assert.True(vm.IsAlwaysOnTop);
+                Assert.True(windowAlwaysOnTopItem.IsChecked);
+                Assert.Equal(Visibility.Visible, pinIndicator.Visibility);
+
+                // Act: Light テーマへ切替
+                hostWindow.Resources.MergedDictionaries.Clear();
+                hostWindow.Resources.MergedDictionaries.Add(WpfStaTestHelper.CreateThemeDictionary("LightTheme.xaml"));
+                hostWindow.UpdateLayout();
+
+                // Assert: 両テーマでバインディングエラー 0 件
+                Assert.False(listener.HasErrors, $"バインディングエラーが発生しました: {string.Join("; ", listener.Errors)}");
+            }
+            finally
+            {
+                hostWindow.Close();
+            }
+        });
+    }
+
+    /// <summary>
+    /// TitleBarResources のメニュー用テンプレート（トップレベル・サブメニュー項目・サブメニューヘッダー）すべてに
+    /// IsKeyboardFocused トリガーが定義され、サブメニュー項目に IsChecked トリガーが定義されていることを検証します
+    /// </summary>
+    [Fact]
+    public void TitleBarResources_メニュースタイル_キーボードフォーカス枠とチェックマークトリガーが定義されていること()
+    {
+        WpfStaTestHelper.RunInStaThread(() =>
+        {
+            // Arrange
+            var titleBarDict = WpfStaTestHelper.CreateThemeDictionary("TitleBarResources.xaml");
+            var topTemplate = Assert.IsType<ControlTemplate>(titleBarDict["TitleBarTopLevelHeaderTemplate"]);
+            var subItemTemplate = Assert.IsType<ControlTemplate>(titleBarDict["TitleBarSubmenuItemTemplate"]);
+            var subHeaderTemplate = Assert.IsType<ControlTemplate>(titleBarDict["TitleBarSubmenuHeaderTemplate"]);
+
+            // Act & Assert
+            foreach (var template in new[] { topTemplate, subItemTemplate, subHeaderTemplate })
+            {
+                bool hasFocusTrigger = template.Triggers
+                    .OfType<Trigger>()
+                    .Any(t => t.Property == UIElement.IsKeyboardFocusedProperty && Equals(t.Value, true));
+                Assert.True(hasFocusTrigger, "メニューテンプレートに IsKeyboardFocused トリガーが定義されていません");
+            }
+
+            bool hasCheckTrigger = subItemTemplate.Triggers
+                .OfType<Trigger>()
+                .Any(t => t.Property == MenuItem.IsCheckedProperty && Equals(t.Value, true));
+            Assert.True(hasCheckTrigger);
+        });
+    }
+
     private static void InvokeToggleButton(ToggleButton button)
     {
         MethodInfo? onClick = typeof(ToggleButton).GetMethod("OnClick", BindingFlags.Instance | BindingFlags.NonPublic);
@@ -387,11 +537,28 @@ public sealed class TitleBarViewTests
         onClick!.Invoke(button, null);
     }
 
+    private static void InvokeMenuItem(MenuItem menuItem)
+    {
+        MethodInfo? onClick = typeof(MenuItem).GetMethod("OnClick", BindingFlags.Instance | BindingFlags.NonPublic);
+        Assert.NotNull(onClick);
+        onClick!.Invoke(menuItem, null);
+        System.Windows.Threading.Dispatcher.CurrentDispatcher.Invoke(
+            static () => { },
+            System.Windows.Threading.DispatcherPriority.Background);
+    }
+
     private sealed class FakeTitleBarDataContext : INotifyPropertyChanged
     {
         private bool _isSidebarPinned;
         private bool _isRightPanelOpen;
         private bool _isPlayQueuePanelOpen;
+        private bool _isAlwaysOnTop;
+        private bool _isBreadcrumbVisible = true;
+        private bool _isDarkTheme = true;
+        private bool _isLyricsViewVisible;
+        private bool _isDashboardViewVisible;
+        private bool _isTagsViewVisible;
+        private bool _isLrcGeneratorViewVisible;
         private FakeEqualizerState? _equalizer = new();
 
         public event PropertyChangedEventHandler? PropertyChanged;
@@ -402,6 +569,26 @@ public sealed class TitleBarViewTests
             ToggleSidebarPinCommand = new RelayCommand(_ => IsSidebarPinned = !IsSidebarPinned);
             ToggleRightPanelCommand = new RelayCommand(_ => IsRightPanelOpen = !IsRightPanelOpen);
             TogglePlayQueuePanelCommand = new RelayCommand(_ => IsPlayQueuePanelOpen = !IsPlayQueuePanelOpen);
+            ToggleAlwaysOnTopCommand = new RelayCommand(_ => IsAlwaysOnTop = !IsAlwaysOnTop);
+            ToggleBreadcrumbVisibilityCommand = new RelayCommand(_ => IsBreadcrumbVisible = !IsBreadcrumbVisible);
+            ToggleThemeCommand = new RelayCommand(_ => IsDarkTheme = !IsDarkTheme);
+            OpenCommandPaletteCommand = new RelayCommand(_ => { });
+            ScanFolderCommand = new RelayCommand(_ => { });
+            CreatePlaylistCommand = new RelayCommand(_ => { });
+            OpenDataDirectoryCommand = new RelayCommand(_ => { });
+            ShowSettingsCommand = new RelayCommand(_ => { });
+            ExitApplicationCommand = new RelayCommand(_ => { });
+            TogglePlayPauseCommand = new RelayCommand(_ => { });
+            PreviousCommand = new RelayCommand(_ => { });
+            NextCommand = new RelayCommand(_ => { });
+            ToggleShuffleCommand = new RelayCommand(_ => PlayerControl.IsShuffleEnabled = !PlayerControl.IsShuffleEnabled);
+            ToggleRepeatCommand = new RelayCommand(_ => PlayerControl.IsAlbumRepeat = !PlayerControl.IsAlbumRepeat);
+            OpenRightExtensionTabCommand = new RelayCommand(_ => { });
+            SwitchToMiniPlayerCommand = new RelayCommand(_ => { });
+            ResetLayoutCommand = new RelayCommand(_ => { });
+            SwitchToDeviceSyncCommand = new RelayCommand(_ => { });
+            SwitchViewCommand = new RelayCommand(_ => { });
+            ShowMcpServerStatusCommand = new RelayCommand(_ => { });
         }
 
         public bool IsSidebarPinned
@@ -443,6 +630,97 @@ public sealed class TitleBarViewTests
             }
         }
 
+        public bool IsAlwaysOnTop
+        {
+            get => _isAlwaysOnTop;
+            set
+            {
+                if (_isAlwaysOnTop != value)
+                {
+                    _isAlwaysOnTop = value;
+                    OnPropertyChanged();
+                }
+            }
+        }
+
+        public bool IsBreadcrumbVisible
+        {
+            get => _isBreadcrumbVisible;
+            set
+            {
+                if (_isBreadcrumbVisible != value)
+                {
+                    _isBreadcrumbVisible = value;
+                    OnPropertyChanged();
+                }
+            }
+        }
+
+        public bool IsDarkTheme
+        {
+            get => _isDarkTheme;
+            set
+            {
+                if (_isDarkTheme != value)
+                {
+                    _isDarkTheme = value;
+                    OnPropertyChanged();
+                }
+            }
+        }
+
+        public bool IsLyricsViewVisible
+        {
+            get => _isLyricsViewVisible;
+            set
+            {
+                if (_isLyricsViewVisible != value)
+                {
+                    _isLyricsViewVisible = value;
+                    OnPropertyChanged();
+                }
+            }
+        }
+
+        public bool IsDashboardViewVisible
+        {
+            get => _isDashboardViewVisible;
+            set
+            {
+                if (_isDashboardViewVisible != value)
+                {
+                    _isDashboardViewVisible = value;
+                    OnPropertyChanged();
+                }
+            }
+        }
+
+        public bool IsTagsViewVisible
+        {
+            get => _isTagsViewVisible;
+            set
+            {
+                if (_isTagsViewVisible != value)
+                {
+                    _isTagsViewVisible = value;
+                    OnPropertyChanged();
+                }
+            }
+        }
+
+        public bool IsLrcGeneratorViewVisible
+        {
+            get => _isLrcGeneratorViewVisible;
+            set
+            {
+                if (_isLrcGeneratorViewVisible != value)
+                {
+                    _isLrcGeneratorViewVisible = value;
+                    OnPropertyChanged();
+                }
+            }
+        }
+
         public FakePlayerControlState? PlayerControl { get; }
 
         public FakeEqualizerState? Equalizer
@@ -464,6 +742,46 @@ public sealed class TitleBarViewTests
 
         public ICommand TogglePlayQueuePanelCommand { get; }
 
+        public ICommand ToggleAlwaysOnTopCommand { get; }
+
+        public ICommand ToggleBreadcrumbVisibilityCommand { get; }
+
+        public ICommand ToggleThemeCommand { get; }
+
+        public ICommand OpenCommandPaletteCommand { get; }
+
+        public ICommand ScanFolderCommand { get; }
+
+        public ICommand CreatePlaylistCommand { get; }
+
+        public ICommand OpenDataDirectoryCommand { get; }
+
+        public ICommand ShowSettingsCommand { get; }
+
+        public ICommand ExitApplicationCommand { get; }
+
+        public ICommand TogglePlayPauseCommand { get; }
+
+        public ICommand PreviousCommand { get; }
+
+        public ICommand NextCommand { get; }
+
+        public ICommand ToggleShuffleCommand { get; }
+
+        public ICommand ToggleRepeatCommand { get; }
+
+        public ICommand OpenRightExtensionTabCommand { get; }
+
+        public ICommand SwitchToMiniPlayerCommand { get; }
+
+        public ICommand ResetLayoutCommand { get; }
+
+        public ICommand SwitchToDeviceSyncCommand { get; }
+
+        public ICommand SwitchViewCommand { get; }
+
+        public ICommand ShowMcpServerStatusCommand { get; }
+
         private void OnPropertyChanged([CallerMemberName] string? propertyName = null)
         {
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
@@ -473,6 +791,8 @@ public sealed class TitleBarViewTests
     private sealed class FakePlayerControlState : INotifyPropertyChanged
     {
         private bool _isSpectrumVisible = true;
+        private bool _isShuffleEnabled;
+        private bool _isAlbumRepeat;
 
         public event PropertyChangedEventHandler? PropertyChanged;
 
@@ -494,6 +814,32 @@ public sealed class TitleBarViewTests
             }
         }
 
+        public bool IsShuffleEnabled
+        {
+            get => _isShuffleEnabled;
+            set
+            {
+                if (_isShuffleEnabled != value)
+                {
+                    _isShuffleEnabled = value;
+                    PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsShuffleEnabled)));
+                }
+            }
+        }
+
+        public bool IsAlbumRepeat
+        {
+            get => _isAlbumRepeat;
+            set
+            {
+                if (_isAlbumRepeat != value)
+                {
+                    _isAlbumRepeat = value;
+                    PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsAlbumRepeat)));
+                }
+            }
+        }
+
         public ICommand ToggleSpectrumCommand { get; }
     }
 
@@ -506,7 +852,12 @@ public sealed class TitleBarViewTests
         public FakeEqualizerState()
         {
             ToggleBypassCommand = new RelayCommand(_ => IsEqualizerEnabled = !IsEqualizerEnabled);
+            SelectPresetCommand = new RelayCommand(_ => { });
+            Presets.Add(new EqualizerPreset { Name = "Flat" });
+            Presets.Add(new EqualizerPreset { Name = "Rock" });
         }
+
+        public ObservableCollection<EqualizerPreset> Presets { get; } = new();
 
         public bool IsEqualizerEnabled
         {
@@ -530,5 +881,7 @@ public sealed class TitleBarViewTests
             : "イコライザー: OFF（プリセット: Flat）\nクリックで有効化";
 
         public ICommand ToggleBypassCommand { get; }
+
+        public ICommand SelectPresetCommand { get; }
     }
 }

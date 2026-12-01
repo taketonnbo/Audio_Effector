@@ -1892,4 +1892,245 @@ public sealed class MainViewModelTests
             App.ServiceProvider = previousProvider;
         }
     }
+
+    /// <summary>
+    /// ToggleAlwaysOnTopCommand 実行時に IsAlwaysOnTop が反転し AppSettings へ永続化されることを検証します
+    /// </summary>
+    [Fact]
+    public void ToggleAlwaysOnTopCommand_実行時_最前面表示フラグが反転しAppSettingsへ保存されること()
+    {
+        // Arrange
+        IServiceProvider? previousProvider = App.ServiceProvider;
+        var storedSettings = new AppSettings { IsAlwaysOnTop = false };
+        var settingsMock = new Mock<ISettingsService>();
+        settingsMock.Setup(s => s.LoadSettings()).Returns(() => storedSettings);
+        settingsMock
+            .Setup(s => s.UpdateSettings(It.IsAny<Action<AppSettings>>()))
+            .Callback<Action<AppSettings>>(update => update(storedSettings));
+
+        using var provider = CreateMinimalMenuTestServiceProvider(settingsMock.Object);
+        try
+        {
+            App.ServiceProvider = provider;
+            using var sut = new MainViewModel();
+            Assert.False(sut.IsAlwaysOnTop);
+
+            // Act
+            sut.ToggleAlwaysOnTopCommand.Execute(null);
+
+            // Assert
+            Assert.True(sut.IsAlwaysOnTop);
+            Assert.True(storedSettings.IsAlwaysOnTop);
+
+            // Act 2: 再実行で解除
+            sut.ToggleAlwaysOnTopCommand.Execute(null);
+
+            // Assert 2
+            Assert.False(sut.IsAlwaysOnTop);
+            Assert.False(storedSettings.IsAlwaysOnTop);
+        }
+        finally
+        {
+            App.ServiceProvider = previousProvider;
+        }
+    }
+
+    /// <summary>
+    /// ResetLayoutCommand 実行時に各ペイン開閉状態・幅・スペクトラム表示・パンくず表示が初期値へリセットされ、
+    /// LayoutResetRequested イベントが発火することを検証します
+    /// </summary>
+    [Fact]
+    public void ResetLayoutCommand_ペイン展開後に実行時_初期状態へ戻りLayoutResetRequestedが発火すること()
+    {
+        // Arrange
+        IServiceProvider? previousProvider = App.ServiceProvider;
+        var storedSettings = new AppSettings();
+        var settingsMock = new Mock<ISettingsService>();
+        settingsMock.Setup(s => s.LoadSettings()).Returns(() => storedSettings);
+        settingsMock
+            .Setup(s => s.UpdateSettings(It.IsAny<Action<AppSettings>>()))
+            .Callback<Action<AppSettings>>(update => update(storedSettings));
+
+        using var provider = CreateMinimalMenuTestServiceProvider(settingsMock.Object);
+        try
+        {
+            App.ServiceProvider = provider;
+            using var sut = new MainViewModel();
+            sut.IsSidebarPinned = true;
+            sut.IsRightPanelOpen = true;
+            sut.IsPlayQueuePanelOpen = true;
+            sut.IsBreadcrumbVisible = false;
+            sut.LeftColumnWidth = new System.Windows.GridLength(420);
+            sut.PlayerControl!.IsSpectrumVisible = false;
+
+            int resetEventCount = 0;
+            sut.LayoutResetRequested += (_, _) => resetEventCount++;
+
+            // Act
+            sut.ResetLayoutCommand.Execute(null);
+
+            // Assert
+            Assert.False(sut.IsSidebarPinned);
+            Assert.False(sut.IsRightPanelOpen);
+            Assert.False(sut.IsPlayQueuePanelOpen);
+            Assert.True(sut.IsAlbumViewMaximized);
+            Assert.True(sut.IsBreadcrumbVisible);
+            Assert.Equal(300.0, sut.LeftColumnWidth.Value);
+            Assert.True(sut.PlayerControl.IsSpectrumVisible);
+            Assert.Equal(1, resetEventCount);
+        }
+        finally
+        {
+            App.ServiceProvider = previousProvider;
+        }
+    }
+
+    /// <summary>
+    /// ToggleThemeCommand 実行時に Dark と Light が交互に切り替わり、AppSettings への保存とテーマ適用フックが呼ばれることを検証します
+    /// </summary>
+    [Fact]
+    public void ToggleThemeCommand_実行時_DarkとLightが切り替わり設定保存とテーマ適用が行われること()
+    {
+        // Arrange
+        IServiceProvider? previousProvider = App.ServiceProvider;
+        var storedSettings = new AppSettings { Theme = ThemeType.Dark };
+        var settingsMock = new Mock<ISettingsService>();
+        settingsMock.Setup(s => s.LoadSettings()).Returns(() => storedSettings);
+        settingsMock
+            .Setup(s => s.UpdateSettings(It.IsAny<Action<AppSettings>>()))
+            .Callback<Action<AppSettings>>(update => update(storedSettings));
+
+        using var provider = CreateMinimalMenuTestServiceProvider(settingsMock.Object);
+        try
+        {
+            App.ServiceProvider = provider;
+            using var sut = new MainViewModel();
+            var appliedThemes = new List<ThemeType>();
+            sut.ThemeApplierOverride = theme => appliedThemes.Add(theme);
+
+            Assert.True(sut.IsDarkTheme);
+
+            // Act 1: Dark -> Light
+            sut.ToggleThemeCommand.Execute(null);
+
+            // Assert 1
+            Assert.False(sut.IsDarkTheme);
+            Assert.Equal(ThemeType.Light, storedSettings.Theme);
+            Assert.Equal(new[] { ThemeType.Light }, appliedThemes);
+
+            // Act 2: Light -> Dark
+            sut.ToggleThemeCommand.Execute(null);
+
+            // Assert 2
+            Assert.True(sut.IsDarkTheme);
+            Assert.Equal(ThemeType.Dark, storedSettings.Theme);
+            Assert.Equal(new[] { ThemeType.Light, ThemeType.Dark }, appliedThemes);
+        }
+        finally
+        {
+            App.ServiceProvider = previousProvider;
+        }
+    }
+
+    /// <summary>
+    /// メニューコマンド（コマンドパレット・ミニプレイヤー・終了・パンくず切替・データ保存先フォルダ・MCP状態表示）が
+    /// 各フックおよび状態プロパティと正しく連動することを検証します
+    /// </summary>
+    [Fact]
+    public void 上部メニューコマンド_各アクション実行時_フックイベントと状態更新が正しく動作すること()
+    {
+        // Arrange
+        IServiceProvider? previousProvider = App.ServiceProvider;
+        var storedSettings = new AppSettings { DataDirectoryPath = @"C:\TestDataDir" };
+        var settingsMock = new Mock<ISettingsService>();
+        settingsMock.Setup(s => s.LoadSettings()).Returns(() => storedSettings);
+        settingsMock
+            .Setup(s => s.UpdateSettings(It.IsAny<Action<AppSettings>>()))
+            .Callback<Action<AppSettings>>(update => update(storedSettings));
+
+        using var provider = CreateMinimalMenuTestServiceProvider(settingsMock.Object);
+        try
+        {
+            App.ServiceProvider = provider;
+            using var sut = new MainViewModel();
+
+            int paletteCount = 0;
+            int miniPlayerCount = 0;
+            int exitCount = 0;
+            string? openedFolder = null;
+            string? notifiedTitle = null;
+            string? notifiedMessage = null;
+
+            sut.OpenCommandPaletteRequested += (_, _) => paletteCount++;
+            sut.SwitchToMiniPlayerRequested += (_, _) => miniPlayerCount++;
+            sut.ExitApplicationRequested += (_, _) => exitCount++;
+            sut.FolderOpenerOverride = path => openedFolder = path;
+            sut.McpServerStatusProviderOverride = () => (true, "AudioEffector.Mcp.TestPipe");
+            sut.StatusDialogNotifierOverride = (title, message) =>
+            {
+                notifiedTitle = title;
+                notifiedMessage = message;
+            };
+
+            // Act
+            sut.OpenCommandPaletteCommand.Execute(null);
+            sut.ToggleBreadcrumbVisibilityCommand.Execute(null);
+            sut.SwitchToMiniPlayerCommand.Execute(null);
+            sut.ExitApplicationCommand.Execute(null);
+            sut.OpenDataDirectoryCommand.Execute(null);
+            sut.ShowMcpServerStatusCommand.Execute(null);
+
+            // Assert
+            Assert.Equal(1, paletteCount);
+            Assert.False(sut.IsBreadcrumbVisible);
+            Assert.Equal(1, miniPlayerCount);
+            Assert.Equal(1, exitCount);
+            Assert.Equal(@"C:\TestDataDir", openedFolder);
+            Assert.Equal("MCP サーバー状態", notifiedTitle);
+            Assert.Contains("稼働中", notifiedMessage ?? string.Empty, StringComparison.Ordinal);
+            Assert.Contains("AudioEffector.Mcp.TestPipe", notifiedMessage ?? string.Empty, StringComparison.Ordinal);
+        }
+        finally
+        {
+            App.ServiceProvider = previousProvider;
+        }
+    }
+
+    private static ServiceProvider CreateMinimalMenuTestServiceProvider(ISettingsService settingsService)
+    {
+        var audioServiceMock = new Mock<IAudioService>();
+        audioServiceMock.Setup(a => a.UserQueue).Returns(Array.Empty<Track>());
+        audioServiceMock.Setup(a => a.AlbumQueue).Returns(Array.Empty<Track>());
+
+        var trackRepoMock = new Mock<ITrackRepository>();
+        trackRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>())).ReturnsAsync(Array.Empty<Track>());
+        var favoriteRepoMock = new Mock<IFavoriteRepository>();
+        favoriteRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>())).ReturnsAsync(Array.Empty<FavoriteTrackEntry>());
+        var recentRepoMock = new Mock<IRecentTrackRepository>();
+        recentRepoMock.Setup(r => r.Load()).Returns(Array.Empty<RecentTrackEntry>());
+
+        var eventBus = new InMemoryEventBus();
+        var libraryService = new LibraryApplicationService(
+            trackRepoMock.Object,
+            favoriteRepoMock.Object,
+            new TagLibMetadataExtractor(),
+            eventBus);
+        var lyricsService = new LyricsApplicationService(new EmptyLyricsProviderStub(), eventBus);
+
+        var services = new ServiceCollection();
+        services.AddSingleton<IEventBus>(eventBus);
+        services.AddSingleton<IUiDispatcher>(new ImmediateDispatcherStub());
+        services.AddSingleton(settingsService);
+        services.AddSingleton(audioServiceMock.Object);
+        services.AddSingleton(new Mock<IAudioEngine>().Object);
+        services.AddSingleton<IListeningStatsRepository>(new InMemoryListeningStatsRepositoryStub());
+        services.AddSingleton(recentRepoMock.Object);
+        services.AddSingleton(new Mock<IAudioTranscodeService>().Object);
+        services.AddSingleton(libraryService);
+        services.AddSingleton(lyricsService);
+        services.AddSingleton<ListeningStatsApplicationService>();
+        services.AddSingleton<PlayerControlViewModel>();
+
+        return services.BuildServiceProvider();
+    }
 }
