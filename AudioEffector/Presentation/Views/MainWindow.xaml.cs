@@ -43,6 +43,7 @@ public partial class MainWindow : Window
     private readonly WindowShortcutHandler _shortcutHandler = new();
     private MainViewModel? _subscribedViewModel;
     private Action? _settingsUpdatedHandler;
+    private Action? _miniPlayerRequestedHandler;
     private HwndSource? _hwndSource;
     private MiniPlayerWindow? _miniPlayer;
     private bool _isRestoringFromMiniPlayer;
@@ -87,20 +88,31 @@ public partial class MainWindow : Window
             DetachSettingsUpdatedHandler();
             _subscribedViewModel = vm;
             _settingsUpdatedHandler = () => UpdateShortcuts(_settingsService.LoadSettings());
+            _miniPlayerRequestedHandler = () => SystemCommands.MinimizeWindow(this);
             _subscribedViewModel.SettingsUpdated += _settingsUpdatedHandler;
+            _subscribedViewModel.MiniPlayerRequested += _miniPlayerRequestedHandler;
         }
         UpdateShortcuts(appSettings);
     }
 
     private void DetachSettingsUpdatedHandler()
     {
-        if (_subscribedViewModel != null && _settingsUpdatedHandler != null)
+        if (_subscribedViewModel != null)
         {
-            _subscribedViewModel.SettingsUpdated -= _settingsUpdatedHandler;
+            if (_settingsUpdatedHandler != null)
+            {
+                _subscribedViewModel.SettingsUpdated -= _settingsUpdatedHandler;
+            }
+
+            if (_miniPlayerRequestedHandler != null)
+            {
+                _subscribedViewModel.MiniPlayerRequested -= _miniPlayerRequestedHandler;
+            }
         }
 
         _subscribedViewModel = null;
         _settingsUpdatedHandler = null;
+        _miniPlayerRequestedHandler = null;
     }
 
     private void UpdateShortcuts(AudioEffector.Domain.Entities.AppSettings settings)
@@ -110,17 +122,117 @@ public partial class MainWindow : Window
     }
 
     /// <summary>
-    /// トンネリングキー押下イベントでカスタムショートカットおよびハードウェアメディアキーを処理します
+    /// トンネリングキー押下イベントでコマンドパレット操作・カスタムショートカットおよびハードウェアメディアキーを処理します
     /// </summary>
     /// <param name="e">キーイベントデータ</param>
     protected override void OnPreviewKeyDown(KeyEventArgs e)
     {
+        if (!_isClosed && DataContext is MainViewModel vm)
+        {
+            Key resolvedKey = ShortcutKeyHelper.ResolveKey(e);
+            CommandPaletteKeyHandlingResult paletteResult = HandleCommandPaletteKeyInput(
+                resolvedKey,
+                Keyboard.Modifiers,
+                vm.CommandPalette);
+
+            if (paletteResult == CommandPaletteKeyHandlingResult.Handled)
+            {
+                if (vm.CommandPalette.IsOpen
+                    && ((resolvedKey == Key.K && Keyboard.Modifiers == ModifierKeys.Control)
+                        || (resolvedKey == Key.P && Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift))))
+                {
+                    CommandPaletteOverlay?.FocusSearchInput();
+                }
+
+                e.Handled = true;
+                return;
+            }
+
+            if (paletteResult == CommandPaletteKeyHandlingResult.PassToTextInput)
+            {
+                // コマンドパレット表示中はメディア系ショートカットを発火させず文字入力を優先する
+                base.OnPreviewKeyDown(e);
+                return;
+            }
+        }
+
         if (!_isClosed && _shortcutHandler.HandlePreviewKeyDown(e, DataContext as IShortcutCommandTarget, Keyboard.FocusedElement))
         {
             return;
         }
 
         base.OnPreviewKeyDown(e);
+    }
+
+    /// <summary>
+    /// コマンドパレット向けキー入力判定結果を表す列挙体
+    /// </summary>
+    internal enum CommandPaletteKeyHandlingResult
+    {
+        /// <summary>コマンドパレット対象外（通常ショートカット処理へ継続）</summary>
+        NotHandled,
+
+        /// <summary>コマンドパレット側で処理完了（e.Handled = true）</summary>
+        Handled,
+
+        /// <summary>コマンドパレット表示中の通常文字入力（ショートカットを抑止してテキスト入力へ通過）</summary>
+        PassToTextInput
+    }
+
+    /// <summary>
+    /// <c>Ctrl+K</c> / <c>Ctrl+Shift+P</c> およびパレット表示中の <c>↑</c> / <c>↓</c> / <c>Enter</c> / <c>Esc</c> とショートカット競合抑止を処理します
+    /// </summary>
+    /// <param name="key">解決済みキー</param>
+    /// <param name="modifiers">修飾キー</param>
+    /// <param name="palette">コマンドパレットViewModel</param>
+    /// <returns>処理結果</returns>
+    internal static CommandPaletteKeyHandlingResult HandleCommandPaletteKeyInput(
+        Key key,
+        ModifierKeys modifiers,
+        CommandPaletteViewModel? palette)
+    {
+        if (palette == null)
+        {
+            return CommandPaletteKeyHandlingResult.NotHandled;
+        }
+
+        if (key == Key.K && modifiers == ModifierKeys.Control)
+        {
+            palette.Open(CommandPaletteMode.Search);
+            return CommandPaletteKeyHandlingResult.Handled;
+        }
+
+        if (key == Key.P && modifiers == (ModifierKeys.Control | ModifierKeys.Shift))
+        {
+            palette.Open(CommandPaletteMode.Command);
+            return CommandPaletteKeyHandlingResult.Handled;
+        }
+
+        if (!palette.IsOpen)
+        {
+            return CommandPaletteKeyHandlingResult.NotHandled;
+        }
+
+        if (modifiers == ModifierKeys.None)
+        {
+            switch (key)
+            {
+                case Key.Escape:
+                    palette.Close();
+                    return CommandPaletteKeyHandlingResult.Handled;
+                case Key.Down:
+                    palette.MoveSelectionDown();
+                    return CommandPaletteKeyHandlingResult.Handled;
+                case Key.Up:
+                    palette.MoveSelectionUp();
+                    return CommandPaletteKeyHandlingResult.Handled;
+                case Key.Enter:
+                    palette.ExecuteItem(palette.SelectedItem);
+                    return CommandPaletteKeyHandlingResult.Handled;
+            }
+        }
+
+        return CommandPaletteKeyHandlingResult.PassToTextInput;
     }
 
     /// <summary>
