@@ -62,6 +62,8 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
     private readonly double[] _peakSpectrumBars = new double[SpectrumBarCount];
     private readonly double[] _smoothedMidBars = new double[SpectrumBarCount];
     private readonly double[] _smoothedSideBars = new double[SpectrumBarCount];
+    private readonly float[] _stereoLeftBuffer = new float[SpectrumFftMagnitudeLength * 2];
+    private readonly float[] _stereoRightBuffer = new float[SpectrumFftMagnitudeLength * 2];
 
     // 状態フィールド
     private Track? _currentTrack;
@@ -104,6 +106,28 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
     private int _lastFftSampleRate;
     private int _spectrumFrameRevision;
     private int _spectrumResetRevision;
+    private int _telemetryTextThrottleCounter;
+    private double _phaseCorrelation;
+    private double _phasePositiveScale;
+    private double _phaseNegativeScale;
+    private bool _isPhaseNegative;
+    private string _phaseCorrelationText = "+0.00";
+    private double _peakLeftScale;
+    private double _peakRightScale;
+    private double _rmsLeftScale;
+    private double _rmsRightScale;
+    private double _peakHoldLeftScale;
+    private double _peakHoldRightScale;
+    private int _peakHoldLeftCount;
+    private int _peakHoldRightCount;
+    private string _peakDbText = "-∞";
+    private string _rmsDbText = "-∞";
+    private double _crestFactorDb;
+    private string _crestFactorText = "-- dB";
+    private string _crestFactorStatus = "--";
+    private string _momentaryLufsText = "--.- LUFS";
+    private long _audioClipCount;
+    private string _clipCountText = "CLIP 0";
     private DateTime _lastSpectrumUpdateTime = DateTime.MinValue;
     private int _spectrumGeneration;
     private volatile bool _isWindowMinimized;
@@ -902,6 +926,204 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
     /// </summary>
     public double[] SpectrumSideBars => _smoothedSideBars;
 
+    /// <summary>
+    /// オーディオ出力の 0 dBFS 超過クリップカウンタを 0 にリセットするコマンド
+    /// </summary>
+    public ICommand ResetAudioClipCountCommand { get; }
+
+    /// <summary>
+    /// 左チャネル波形配列（ゴニオメーター描画用・事前確保再利用）
+    /// </summary>
+    public float[] StereoLeftSamples => _stereoLeftBuffer;
+
+    /// <summary>
+    /// 右チャネル波形配列（ゴニオメーター描画用・事前確保再利用）
+    /// </summary>
+    public float[] StereoRightSamples => _stereoRightBuffer;
+
+    /// <summary>
+    /// ステレオ位相相関値（-1.0 ～ +1.0）
+    /// </summary>
+    public double PhaseCorrelation
+    {
+        get => _phaseCorrelation;
+        private set => SetProperty(ref _phaseCorrelation, value);
+    }
+
+    /// <summary>
+    /// 位相相関バーの正相側スケール値（0.0 ～ 1.0）
+    /// </summary>
+    public double PhasePositiveScale
+    {
+        get => _phasePositiveScale;
+        private set => SetProperty(ref _phasePositiveScale, value);
+    }
+
+    /// <summary>
+    /// 位相相関バーの逆相側スケール値（0.0 ～ 1.0）
+    /// </summary>
+    public double PhaseNegativeScale
+    {
+        get => _phaseNegativeScale;
+        private set => SetProperty(ref _phaseNegativeScale, value);
+    }
+
+    /// <summary>
+    /// 位相相関が負（逆相傾向）かどうか
+    /// </summary>
+    public bool IsPhaseNegative
+    {
+        get => _isPhaseNegative;
+        private set => SetProperty(ref _isPhaseNegative, value);
+    }
+
+    /// <summary>
+    /// 位相相関の表示文字列（例: "+0.78"）
+    /// </summary>
+    public string PhaseCorrelationText
+    {
+        get => _phaseCorrelationText;
+        private set => SetProperty(ref _phaseCorrelationText, value);
+    }
+
+    /// <summary>
+    /// 左チャネルピークメーターの正規化スケール（0.0 ～ 1.0）
+    /// </summary>
+    public double PeakLeftScale
+    {
+        get => _peakLeftScale;
+        private set => SetProperty(ref _peakLeftScale, value);
+    }
+
+    /// <summary>
+    /// 右チャネルピークメーターの正規化スケール（0.0 ～ 1.0）
+    /// </summary>
+    public double PeakRightScale
+    {
+        get => _peakRightScale;
+        private set => SetProperty(ref _peakRightScale, value);
+    }
+
+    /// <summary>
+    /// 左チャネル RMS メーターの正規化スケール（0.0 ～ 1.0）
+    /// </summary>
+    public double RmsLeftScale
+    {
+        get => _rmsLeftScale;
+        private set => SetProperty(ref _rmsLeftScale, value);
+    }
+
+    /// <summary>
+    /// 右チャネル RMS メーターの正規化スケール（0.0 ～ 1.0）
+    /// </summary>
+    public double RmsRightScale
+    {
+        get => _rmsRightScale;
+        private set => SetProperty(ref _rmsRightScale, value);
+    }
+
+    /// <summary>
+    /// 左チャネルピークホールドラインの正規化スケール（0.0 ～ 1.0）
+    /// </summary>
+    public double PeakHoldLeftScale
+    {
+        get => _peakHoldLeftScale;
+        private set => SetProperty(ref _peakHoldLeftScale, value);
+    }
+
+    /// <summary>
+    /// 右チャネルピークホールドラインの正規化スケール（0.0 ～ 1.0）
+    /// </summary>
+    public double PeakHoldRightScale
+    {
+        get => _peakHoldRightScale;
+        private set => SetProperty(ref _peakHoldRightScale, value);
+    }
+
+    /// <summary>
+    /// 最新ピークレベル表示テキスト（dBFS）
+    /// </summary>
+    public string PeakDbText
+    {
+        get => _peakDbText;
+        private set => SetProperty(ref _peakDbText, value);
+    }
+
+    /// <summary>
+    /// 最新 RMS レベル表示テキスト（dBFS）
+    /// </summary>
+    public string RmsDbText
+    {
+        get => _rmsDbText;
+        private set => SetProperty(ref _rmsDbText, value);
+    }
+
+    /// <summary>
+    /// クレストファクター（DR: dB）
+    /// </summary>
+    public double CrestFactorDb
+    {
+        get => _crestFactorDb;
+        private set => SetProperty(ref _crestFactorDb, value);
+    }
+
+    /// <summary>
+    /// クレストファクター表示テキスト（例: "12.2 dB"）
+    /// </summary>
+    public string CrestFactorText
+    {
+        get => _crestFactorText;
+        private set => SetProperty(ref _crestFactorText, value);
+    }
+
+    /// <summary>
+    /// クレストファクター状態バッジ（WIDE / NORM / LOUD / --）
+    /// </summary>
+    public string CrestFactorStatus
+    {
+        get => _crestFactorStatus;
+        private set => SetProperty(ref _crestFactorStatus, value);
+    }
+
+    /// <summary>
+    /// ヘッダー表示用の Momentary LUFS テキスト（例: "-14.2 LUFS"）
+    /// </summary>
+    public string MomentaryLufsText
+    {
+        get => _momentaryLufsText;
+        private set => SetProperty(ref _momentaryLufsText, value);
+    }
+
+    /// <summary>
+    /// 0 dBFS 超過累計クリップ回数
+    /// </summary>
+    public long AudioClipCount
+    {
+        get => _audioClipCount;
+        private set
+        {
+            if (SetProperty(ref _audioClipCount, value))
+            {
+                OnPropertyChanged(nameof(HasAudioClip));
+                ClipCountText = $"CLIP {value}";
+            }
+        }
+    }
+
+    /// <summary>
+    /// クリップが発生しているかどうか（1 回以上で警告ハイライト）
+    /// </summary>
+    public bool HasAudioClip => _audioClipCount > 0;
+
+    /// <summary>
+    /// ヘッダー表示用の CLIP カウンタテキスト（例: "CLIP 0"）
+    /// </summary>
+    public string ClipCountText
+    {
+        get => _clipCountText;
+        private set => SetProperty(ref _clipCountText, value);
+    }
+
     #endregion
 
     /// <summary>
@@ -973,6 +1195,7 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
         SetSpectrumDisplayModeCommand = new RelayCommand(ExecuteSetSpectrumDisplayMode);
         TogglePeakHoldCommand = new RelayCommand(_ => ShowPeakHold = !ShowPeakHold);
         ToggleDbGridCommand = new RelayCommand(_ => ShowDbGrid = !ShowDbGrid);
+        ResetAudioClipCountCommand = new RelayCommand(_ => ResetAudioClipCount());
 
         // イベント購読登録
         _eventBus.Subscribe<TrackChangedEvent>(HandleAsync);
@@ -1853,8 +2076,163 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
         }
 
         UpdateFftHeaderMetadata(sampleRate);
+        UpdateStereoMetersAndTelemetry(sampleRate);
         SpectrumFrameRevision++;
         return true;
+    }
+
+    /// <summary>
+    /// クレストファクター（dB）からダイナミックレンジ状態バッジ（WIDE / NORM / LOUD / --）を判定します
+    /// </summary>
+    /// <param name="crestFactorDb">クレストファクター（dB）</param>
+    /// <param name="isActive">有効な信号が検出されているかどうか</param>
+    /// <returns>状態バッジ文字列</returns>
+    public static string ClassifyCrestFactorStatus(double crestFactorDb, bool isActive)
+    {
+        if (!isActive || !double.IsFinite(crestFactorDb) || crestFactorDb <= 0.0)
+        {
+            return "--";
+        }
+
+        if (crestFactorDb >= 11.0)
+        {
+            return "WIDE";
+        }
+
+        if (crestFactorDb >= 8.0)
+        {
+            return "NORM";
+        }
+
+        return "LOUD";
+    }
+
+    /// <summary>
+    /// 位相相関値（-1.0 ～ +1.0）を等幅表示用の符号付き文字列（例: "+0.78"）へ整形します
+    /// </summary>
+    /// <param name="correlation">位相相関値</param>
+    /// <returns>整形済み文字列</returns>
+    public static string FormatPhaseCorrelation(double correlation)
+    {
+        if (!double.IsFinite(correlation))
+        {
+            return "+0.00";
+        }
+
+        double clamped = Math.Clamp(correlation, -1.0, 1.0);
+        return clamped >= 0.0
+            ? $"+{clamped:0.00}"
+            : $"{clamped:0.00}";
+    }
+
+    /// <summary>
+    /// dBFS 値をメーター表示用の 0.0 ～ 1.0 スケール（-60 dBFS ～ 0 dBFS）へ正規化します
+    /// </summary>
+    /// <param name="db">レベル値（dBFS）</param>
+    /// <returns>0.0 ～ 1.0 の正規化値</returns>
+    public static double NormalizeDbToScale(double db)
+    {
+        if (!double.IsFinite(db) || db <= -60.0)
+        {
+            return 0.0;
+        }
+
+        return Math.Clamp((db + 60.0) / 60.0, 0.0, 1.0);
+    }
+
+    /// <summary>
+    /// オーディオ出力の 0 dBFS 超過クリップカウンタを 0 にリセットします
+    /// </summary>
+    public void ResetAudioClipCount()
+    {
+        _audioService.ResetAudioClipCount();
+        AudioClipCount = 0L;
+    }
+
+    private void UpdateStereoMetersAndTelemetry(int fallbackSampleRate)
+    {
+        bool hasStereo = _audioService.TryGetLatestStereoSamples(_stereoLeftBuffer, _stereoRightBuffer, out int stereoSampleRate);
+        int effectiveSampleRate = stereoSampleRate > 0 ? stereoSampleRate : fallbackSampleRate;
+
+        AudioAnalysisSnapshot snapshot = hasStereo
+            ? _audioAnalysisCalculator.Analyze(_stereoLeftBuffer, _stereoRightBuffer, _fftMagnitudeBuffer, effectiveSampleRate)
+            : AudioAnalysisSnapshot.Empty;
+
+        // 30fps スムーズメーター更新
+        double targetPeakL = NormalizeDbToScale(snapshot.PeakLeftDb);
+        double targetPeakR = NormalizeDbToScale(snapshot.PeakRightDb);
+        double targetRmsL = NormalizeDbToScale(snapshot.RmsLeftDb);
+        double targetRmsR = NormalizeDbToScale(snapshot.RmsRightDb);
+
+        PeakLeftScale = SmoothMeter(PeakLeftScale, targetPeakL);
+        PeakRightScale = SmoothMeter(PeakRightScale, targetPeakR);
+        RmsLeftScale = SmoothMeter(RmsLeftScale, targetRmsL);
+        RmsRightScale = SmoothMeter(RmsRightScale, targetRmsR);
+        UpdatePeakHold(PeakLeftScale, ref _peakHoldLeftScale, ref _peakHoldLeftCount, nameof(PeakHoldLeftScale));
+        UpdatePeakHold(PeakRightScale, ref _peakHoldRightScale, ref _peakHoldRightCount, nameof(PeakHoldRightScale));
+
+        double smoothedPhase = _phaseCorrelation + ((snapshot.PhaseCorrelation - _phaseCorrelation) * 0.35);
+        PhaseCorrelation = smoothedPhase;
+        PhasePositiveScale = smoothedPhase > 0.0 ? Math.Clamp(smoothedPhase, 0.0, 1.0) : 0.0;
+        PhaseNegativeScale = smoothedPhase < 0.0 ? Math.Clamp(-smoothedPhase, 0.0, 1.0) : 0.0;
+        IsPhaseNegative = smoothedPhase < -0.1;
+        CrestFactorDb = snapshot.CrestFactorDb;
+
+        AudioSignalPathInfo signalPath = _audioService.GetCurrentSignalPathInfo();
+        AudioClipCount = signalPath.ClipCount;
+
+        // 数値テキストは ~10fps（3 フレームに 1 回）へ間引きして視認性を維持
+        bool shouldUpdateText = (_telemetryTextThrottleCounter % 3) == 0;
+        _telemetryTextThrottleCounter++;
+        if (!shouldUpdateText)
+        {
+            return;
+        }
+
+        PhaseCorrelationText = FormatPhaseCorrelation(smoothedPhase);
+
+        double maxPeakDb = Math.Max(snapshot.PeakLeftDb, snapshot.PeakRightDb);
+        double maxRmsDb = Math.Max(snapshot.RmsLeftDb, snapshot.RmsRightDb);
+        bool hasSignal = hasStereo && maxPeakDb > AudioAnalysisSnapshot.MinLevelDb + 1.0;
+
+        PeakDbText = hasSignal ? $"{maxPeakDb:0.0}" : "-∞";
+        RmsDbText = hasSignal ? $"{maxRmsDb:0.0}" : "-∞";
+        CrestFactorText = hasSignal && snapshot.CrestFactorDb > 0.0 ? $"{snapshot.CrestFactorDb:0.1} dB" : "-- dB";
+        CrestFactorStatus = ClassifyCrestFactorStatus(snapshot.CrestFactorDb, hasSignal);
+        MomentaryLufsText = hasSignal && snapshot.MomentaryLufs > AudioAnalysisSnapshot.MinLufs + 0.5
+            ? $"{snapshot.MomentaryLufs:0.1} LUFS"
+            : "--.- LUFS";
+    }
+
+    private static double SmoothMeter(double current, double target)
+    {
+        return target > current
+            ? current + ((target - current) * 0.55)
+            : current - ((current - target) * 0.14);
+    }
+
+    private void UpdatePeakHold(double currentLevel, ref double holdValue, ref int holdFrames, string propertyName)
+    {
+        double nextHold = holdValue;
+        if (currentLevel >= holdValue)
+        {
+            nextHold = currentLevel;
+            holdFrames = 14;
+        }
+        else if (holdFrames > 0)
+        {
+            holdFrames--;
+        }
+        else
+        {
+            nextHold = Math.Max(currentLevel, holdValue - 0.025);
+        }
+
+        if (Math.Abs(nextHold - holdValue) > 1e-4)
+        {
+            holdValue = nextHold;
+            OnPropertyChanged(propertyName);
+        }
     }
 
     private void UpdateFftHeaderMetadata(int sampleRate)
@@ -2009,6 +2387,30 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
             Array.Clear(_peakSpectrumBars, 0, _peakSpectrumBars.Length);
             Array.Clear(_smoothedMidBars, 0, _smoothedMidBars.Length);
             Array.Clear(_smoothedSideBars, 0, _smoothedSideBars.Length);
+            Array.Clear(_stereoLeftBuffer, 0, _stereoLeftBuffer.Length);
+            Array.Clear(_stereoRightBuffer, 0, _stereoRightBuffer.Length);
+            _telemetryTextThrottleCounter = 0;
+            PhaseCorrelation = 0.0;
+            PhasePositiveScale = 0.0;
+            PhaseNegativeScale = 0.0;
+            IsPhaseNegative = false;
+            PhaseCorrelationText = "+0.00";
+            PeakLeftScale = 0.0;
+            PeakRightScale = 0.0;
+            RmsLeftScale = 0.0;
+            RmsRightScale = 0.0;
+            _peakHoldLeftScale = 0.0;
+            _peakHoldRightScale = 0.0;
+            _peakHoldLeftCount = 0;
+            _peakHoldRightCount = 0;
+            OnPropertyChanged(nameof(PeakHoldLeftScale));
+            OnPropertyChanged(nameof(PeakHoldRightScale));
+            PeakDbText = "-∞";
+            RmsDbText = "-∞";
+            CrestFactorDb = 0.0;
+            CrestFactorText = "-- dB";
+            CrestFactorStatus = "--";
+            MomentaryLufsText = "--.- LUFS";
             PeakFrequencyText = "PEAK --";
             SpectrumResetRevision++;
             SpectrumFrameRevision++;
