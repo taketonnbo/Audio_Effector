@@ -15,17 +15,22 @@ public class ThemeManager
     private const string RegistryValueName = "AppsUseLightTheme";
 
     /// <summary>
+    /// 指定されたテーマ設定（System 連動を含む）を実効テーマ（Dark または Light）へ解決します
+    /// </summary>
+    /// <param name="theme">設定されたテーマ種別</param>
+    /// <returns>実際に適用されるテーマ（<see cref="ThemeType.Dark"/> または <see cref="ThemeType.Light"/>）</returns>
+    public static ThemeType ResolveEffectiveTheme(ThemeType theme)
+    {
+        return theme == ThemeType.System ? GetSystemTheme() : theme;
+    }
+
+    /// <summary>
     /// 指定されたテーマをアプリケーションリソースに適用します
     /// </summary>
     /// <param name="theme">適用するテーマの種類</param>
     public static void ApplyTheme(ThemeType theme)
     {
-        ThemeType themeToApply = theme;
-
-        if (theme == ThemeType.System)
-        {
-            themeToApply = GetSystemTheme();
-        }
+        ThemeType themeToApply = ResolveEffectiveTheme(theme);
 
         string themeFileName = themeToApply == ThemeType.Light ? "LightTheme.xaml" : "DarkTheme.xaml";
         Uri themeUri = new Uri($"pack://application:,,,/AudioEffector;component/Presentation/Themes/{themeFileName}");

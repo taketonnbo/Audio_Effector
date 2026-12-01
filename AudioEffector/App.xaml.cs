@@ -38,6 +38,16 @@ public partial class App : System.Windows.Application
     /// </summary>
     public static IServiceProvider? ServiceProvider { get; internal set; }
 
+    /// <summary>
+    /// MCP 連携用 Named Pipe IPC サーバーが稼働中かどうかを取得します
+    /// </summary>
+    public bool IsMcpIpcServerRunning => _ipcServer != null;
+
+    /// <summary>
+    /// MCP 連携用 Named Pipe IPC サーバーのパイプ名を取得します
+    /// </summary>
+    public string? McpIpcPipeName => _ipcServer?.PipeName;
+
 #if DEBUG
     private AudioEffector.Presentation.Diagnostics.BindingErrorDebugListener? _bindingErrorListener;
 #endif

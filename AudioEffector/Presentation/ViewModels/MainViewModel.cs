@@ -87,6 +87,26 @@ namespace AudioEffector.Presentation.ViewModels
         public event Action? SettingsUpdated;
 
         /// <summary>
+        /// コマンドパレットの表示が要求された際に発生するイベント（後続 Sub Issue 連携用フック）
+        /// </summary>
+        public event EventHandler? OpenCommandPaletteRequested;
+
+        /// <summary>
+        /// ミニプレイヤーへの切り替えが要求された際に発生するイベント
+        /// </summary>
+        public event EventHandler? SwitchToMiniPlayerRequested;
+
+        /// <summary>
+        /// アプリケーション終了が要求された際に発生するイベント
+        /// </summary>
+        public event EventHandler? ExitApplicationRequested;
+
+        /// <summary>
+        /// レイアウトが初期状態へリセットされた際に発生するイベント（後続 Zen Mode・プリセット連携用フック）
+        /// </summary>
+        public event EventHandler? LayoutResetRequested;
+
+        /// <summary>
         /// 再生コントロール専用ViewModel
         /// </summary>
         public Presentation.ViewModels.PlayerControlViewModel? PlayerControl { get; }
@@ -361,6 +381,138 @@ namespace AudioEffector.Presentation.ViewModels
         /// 左サイドバーの固定展開状態を切り替えるコマンドを取得します
         /// </summary>
         public ICommand ToggleSidebarPinCommand { get; }
+
+        private bool _isAlwaysOnTop;
+        /// <summary>
+        /// メインウィンドウを常に最前面（Always on Top）に表示するかどうかを取得または設定します
+        /// </summary>
+        public bool IsAlwaysOnTop
+        {
+            get => _isAlwaysOnTop;
+            set
+            {
+                if (_isAlwaysOnTop != value)
+                {
+                    _isAlwaysOnTop = value;
+                    OnPropertyChanged();
+                    _settingsService.UpdateSettings(settings => settings.IsAlwaysOnTop = value);
+                }
+            }
+        }
+
+        /// <summary>
+        /// 常に手前に表示（Always on Top）を切り替えるコマンドを取得します
+        /// </summary>
+        public ICommand ToggleAlwaysOnTopCommand { get; }
+
+        private bool _isBreadcrumbVisible = true;
+        /// <summary>
+        /// パンくずリストを表示するかどうかを取得または設定します（後続 Sub Issue 連携用フック）
+        /// </summary>
+        public bool IsBreadcrumbVisible
+        {
+            get => _isBreadcrumbVisible;
+            set
+            {
+                if (_isBreadcrumbVisible != value)
+                {
+                    _isBreadcrumbVisible = value;
+                    OnPropertyChanged();
+                }
+            }
+        }
+
+        /// <summary>
+        /// パンくずリストの表示 ON/OFF を切り替えるコマンドを取得します（後続 Sub Issue 連携用フック）
+        /// </summary>
+        public ICommand ToggleBreadcrumbVisibilityCommand { get; }
+
+        private bool _isDarkTheme = true;
+        /// <summary>
+        /// 現在ダークテーマが適用されているかどうかを取得します
+        /// </summary>
+        public bool IsDarkTheme
+        {
+            get => _isDarkTheme;
+            private set
+            {
+                if (_isDarkTheme != value)
+                {
+                    _isDarkTheme = value;
+                    OnPropertyChanged();
+                }
+            }
+        }
+
+        /// <summary>
+        /// テーマ（Dark / Light）を切り替えるコマンドを取得します
+        /// </summary>
+        public ICommand ToggleThemeCommand { get; }
+
+        /// <summary>
+        /// コマンドパレットを開くコマンドを取得します（後続 Sub Issue 連携用フック）
+        /// </summary>
+        public ICommand OpenCommandPaletteCommand { get; }
+
+        /// <summary>
+        /// フォルダ画面へ遷移してフォルダスキャンを開始するコマンドを取得します
+        /// </summary>
+        public ICommand ScanFolderCommand { get; }
+
+        /// <summary>
+        /// プレイリスト画面へ遷移して新規プレイリスト作成を開始するコマンドを取得します
+        /// </summary>
+        public ICommand CreatePlaylistCommand { get; }
+
+        /// <summary>
+        /// データ保存先フォルダをエクスプローラーで開くコマンドを取得します
+        /// </summary>
+        public ICommand OpenDataDirectoryCommand { get; }
+
+        /// <summary>
+        /// アプリケーション終了を要求するコマンドを取得します
+        /// </summary>
+        public ICommand ExitApplicationCommand { get; }
+
+        /// <summary>
+        /// ミニプレイヤーへの切り替えを要求するコマンドを取得します
+        /// </summary>
+        public ICommand SwitchToMiniPlayerCommand { get; }
+
+        /// <summary>
+        /// ペイン配置・レイアウトを初期状態へリセットするコマンドを取得します
+        /// </summary>
+        public ICommand ResetLayoutCommand { get; }
+
+        /// <summary>
+        /// 右側下部拡張タブ（歌詞 / ダッシュボード / タグ / LRCエディタ）へ直接遷移するコマンドを取得します
+        /// </summary>
+        public ICommand OpenRightExtensionTabCommand { get; }
+
+        /// <summary>
+        /// MCP サーバーの稼働状態を表示するコマンドを取得します
+        /// </summary>
+        public ICommand ShowMcpServerStatusCommand { get; }
+
+        /// <summary>
+        /// テスト用フック：フォルダをエクスプローラーで開く処理を差し替えます
+        /// </summary>
+        internal Action<string>? FolderOpenerOverride { get; set; }
+
+        /// <summary>
+        /// テスト用フック：テーマ適用処理を差し替えます
+        /// </summary>
+        internal Action<ThemeType>? ThemeApplierOverride { get; set; }
+
+        /// <summary>
+        /// テスト用フック：情報ダイアログ通知処理を差し替えます
+        /// </summary>
+        internal Action<string, string>? StatusDialogNotifierOverride { get; set; }
+
+        /// <summary>
+        /// テスト用フック：MCP IPC サーバーの稼働状態とパイプ名取得処理を差し替えます
+        /// </summary>
+        internal Func<(bool IsRunning, string? PipeName)>? McpServerStatusProviderOverride { get; set; }
 
         private bool _isRightPanelOpen;
         /// <summary>
@@ -1416,6 +1568,24 @@ namespace AudioEffector.Presentation.ViewModels
                 onLibraryImportCompleted: OnDeviceLibraryImportCompleted);
             ShowSettingsCommand = new RelayCommand(o => ShowSettings());
             ToggleSidebarPinCommand = new RelayCommand(_ => IsSidebarPinned = !IsSidebarPinned);
+            ToggleAlwaysOnTopCommand = new RelayCommand(_ => IsAlwaysOnTop = !IsAlwaysOnTop);
+            ToggleBreadcrumbVisibilityCommand = new RelayCommand(_ => IsBreadcrumbVisible = !IsBreadcrumbVisible);
+            ToggleThemeCommand = new RelayCommand(_ => ToggleTheme());
+            OpenCommandPaletteCommand = new RelayCommand(_ => OpenCommandPaletteRequested?.Invoke(this, EventArgs.Empty));
+            ScanFolderCommand = new RelayCommand(_ => ScanFolderFromMenu());
+            CreatePlaylistCommand = new RelayCommand(_ => CreatePlaylistFromMenu());
+            OpenDataDirectoryCommand = new RelayCommand(_ => OpenDataDirectory());
+            ExitApplicationCommand = new RelayCommand(_ => ExitApplicationRequested?.Invoke(this, EventArgs.Empty));
+            SwitchToMiniPlayerCommand = new RelayCommand(_ => SwitchToMiniPlayerRequested?.Invoke(this, EventArgs.Empty));
+            ResetLayoutCommand = new RelayCommand(_ => ResetLayout());
+            OpenRightExtensionTabCommand = new RelayCommand(param =>
+            {
+                if (param is RightExtensionPanelType tab)
+                {
+                    OpenRightExtensionTab(tab);
+                }
+            });
+            ShowMcpServerStatusCommand = new RelayCommand(_ => ShowMcpServerStatus());
             ToggleRightPanelCommand = new RelayCommand(o => IsRightPanelOpen = !IsRightPanelOpen);
             TogglePlayQueuePanelCommand = new RelayCommand(o => IsPlayQueuePanelOpen = !IsPlayQueuePanelOpen);
             ClosePlayQueuePanelCommand = new RelayCommand(o => IsPlayQueuePanelOpen = false);
@@ -1447,6 +1617,8 @@ namespace AudioEffector.Presentation.ViewModels
             var settings = _settingsService.LoadSettings();
             _autoPlayNextAlbum = settings.AutoPlayNextAlbum;
             _isSidebarPinned = settings.IsSidebarPinned;
+            _isAlwaysOnTop = settings.IsAlwaysOnTop;
+            _isDarkTheme = AudioEffector.Presentation.Themes.ThemeManager.ResolveEffectiveTheme(settings.Theme) == ThemeType.Dark;
             ApplyTabBackgroundSettings(settings.DefaultTabBackground, settings.TabBackgrounds);
             if (settings.LeftColumnWidth > 0)
             {
@@ -3901,7 +4073,164 @@ namespace AudioEffector.Presentation.ViewModels
             Library?.ReloadAlbumArtSize();
             ReloadAutoPlayNextAlbumSetting();
             ReloadTabBackgroundSettings();
+            SyncThemeFromSettings();
             SettingsUpdated?.Invoke();
+        }
+
+        private void SyncThemeFromSettings()
+        {
+            var settings = _settingsService.LoadSettings();
+            IsDarkTheme = AudioEffector.Presentation.Themes.ThemeManager.ResolveEffectiveTheme(settings.Theme) == ThemeType.Dark;
+        }
+
+        /// <summary>
+        /// テーマ（Dark / Light）を切り替え、設定へ永続化します
+        /// </summary>
+        public void ToggleTheme()
+        {
+            ThemeType nextTheme = IsDarkTheme ? ThemeType.Light : ThemeType.Dark;
+            _settingsService.UpdateSettings(settings => settings.Theme = nextTheme);
+            IsDarkTheme = nextTheme == ThemeType.Dark;
+
+            if (ThemeApplierOverride != null)
+            {
+                ThemeApplierOverride(nextTheme);
+            }
+            else if (System.Windows.Application.Current != null)
+            {
+                AudioEffector.Presentation.Themes.ThemeManager.ApplyTheme(nextTheme);
+            }
+
+            SettingsUpdated?.Invoke();
+        }
+
+        /// <summary>
+        /// ペイン配置・レイアウトを初期状態へリセットします
+        /// </summary>
+        public void ResetLayout()
+        {
+            IsSidebarPinned = false;
+            IsRightPanelOpen = false;
+            IsPlayQueuePanelOpen = false;
+            IsAlbumViewMaximized = true;
+            IsBreadcrumbVisible = true;
+            LeftColumnWidth = new GridLength(300);
+
+            if (PlayerControl != null)
+            {
+                PlayerControl.IsSpectrumVisible = true;
+            }
+
+            LayoutResetRequested?.Invoke(this, EventArgs.Empty);
+        }
+
+        private void ScanFolderFromMenu()
+        {
+            CurrentViewType = ViewType.Folders;
+            if (Folder.ScanNewFolderCommand.CanExecute(null))
+            {
+                Folder.ScanNewFolderCommand.Execute(null);
+            }
+        }
+
+        private void CreatePlaylistFromMenu()
+        {
+            CurrentViewType = ViewType.Playlists;
+            if (Playlist != null && Playlist.CreatePlaylistCommand.CanExecute(null))
+            {
+                Playlist.CreatePlaylistCommand.Execute(null);
+            }
+        }
+
+        private void OpenDataDirectory()
+        {
+            string? targetDir = _dataDirectoryProvider?.DataDirectory;
+            if (string.IsNullOrWhiteSpace(targetDir))
+            {
+                var settings = _settingsService.LoadSettings();
+                targetDir = !string.IsNullOrWhiteSpace(settings.DataDirectoryPath)
+                    ? settings.DataDirectoryPath
+                    : Path.Combine(
+                        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+                        "AudioEffector");
+            }
+
+            if (FolderOpenerOverride != null)
+            {
+                FolderOpenerOverride(targetDir);
+                return;
+            }
+
+            try
+            {
+                Directory.CreateDirectory(targetDir);
+                var startInfo = new System.Diagnostics.ProcessStartInfo
+                {
+                    FileName = "explorer.exe",
+                    Arguments = $"\"{targetDir}\"",
+                    UseShellExecute = true
+                };
+                using var process = System.Diagnostics.Process.Start(startInfo);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception or InvalidOperationException)
+            {
+                Logger.Warn(ex, "データ保存先フォルダ ({0}) を開けませんでした。", targetDir);
+            }
+        }
+
+        private void OpenRightExtensionTab(RightExtensionPanelType tab)
+        {
+            switch (tab)
+            {
+                case RightExtensionPanelType.Lyrics:
+                    SelectRightExtensionTab(RightExtensionPanelType.Lyrics);
+                    break;
+                case RightExtensionPanelType.Dashboard:
+                    OpenTrackDashboard(CurrentTrack);
+                    break;
+                case RightExtensionPanelType.Tags:
+                    OpenTrackTags(CurrentTrack);
+                    break;
+                case RightExtensionPanelType.LrcGenerator:
+                    OpenLrcGenerator(CurrentTrack);
+                    break;
+                default:
+                    CloseRightExtensionPanel();
+                    break;
+            }
+        }
+
+        private void ShowMcpServerStatus()
+        {
+            bool isRunning;
+            string? pipeName;
+
+            if (McpServerStatusProviderOverride != null)
+            {
+                (isRunning, pipeName) = McpServerStatusProviderOverride();
+            }
+            else if (System.Windows.Application.Current is App app)
+            {
+                isRunning = app.IsMcpIpcServerRunning;
+                pipeName = app.McpIpcPipeName;
+            }
+            else
+            {
+                isRunning = false;
+                pipeName = null;
+            }
+
+            string statusText = isRunning ? "稼働中（Named Pipe IPC 待受中）" : "停止中";
+            string pipeDisplay = string.IsNullOrWhiteSpace(pipeName) ? "未接続" : pipeName;
+            string message = $"MCP サーバー連携状態: {statusText}\nIPC パイプ名: {pipeDisplay}";
+
+            if (StatusDialogNotifierOverride != null)
+            {
+                StatusDialogNotifierOverride("MCP サーバー状態", message);
+                return;
+            }
+
+            MessageBox.Show(message, "MCP サーバー状態", MessageBoxButton.OK, MessageBoxImage.Information);
         }
 
         /// <summary>
