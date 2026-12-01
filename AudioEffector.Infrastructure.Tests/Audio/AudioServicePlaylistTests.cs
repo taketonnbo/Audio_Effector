@@ -642,6 +642,31 @@ public sealed class AudioServicePlaylistTests
         Assert.Equal(initialSettings.ShuffleSettings, sut.ShuffleSettings);
     }
 
+    /// <summary>
+    /// ApplyShuffleSettings に null を渡した場合、設定が安全に既定値へリセットされることを検証します。
+    /// </summary>
+    [Fact]
+    public void ApplyShuffleSettings_Null指定時_既定値へリセットされること()
+    {
+        // Arrange
+        using var sut = new AudioService();
+        sut.ApplyShuffleSettings(new ShuffleSettings
+        {
+            Mode = ShuffleMode.Probabilistic,
+            ArtistAffinity = -0.7,
+            PlayCountBalance = 0.5,
+        });
+
+        // Act
+        sut.ApplyShuffleSettings(null);
+
+        // Assert
+        Assert.True(sut.ShuffleSettings.IsDefault);
+        Assert.Equal(ShuffleMode.FullCycle, sut.ShuffleSettings.Mode);
+        Assert.Equal(0.0, sut.ShuffleSettings.ArtistAffinity);
+        Assert.Equal(0.0, sut.ShuffleSettings.PlayCountBalance);
+    }
+
     private sealed class ReverseShuffleOrderGenerator : AudioEffector.Domain.Services.IShuffleOrderGenerator
     {
         public int GenerateOrderCallCount { get; private set; }
