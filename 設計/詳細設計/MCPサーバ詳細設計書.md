@@ -813,7 +813,8 @@ Phase 1（#296）では、MCP 基盤・DI・リポジトリ疎通・エラーハ
     "isShuffleEnabled": true,
     "isRepeatEnabled": false,
     "userQueueCount": 1,
-    "albumQueueCount": 5
+    "albumQueueCount": 5,
+    "isMuted": false
   }
   ```
 - 停止中・トラック未選択時：
@@ -829,14 +830,15 @@ Phase 1（#296）では、MCP 基盤・DI・リポジトリ疎通・エラーハ
     "isShuffleEnabled": false,
     "isRepeatEnabled": false,
     "userQueueCount": 0,
-    "albumQueueCount": 0
+    "albumQueueCount": 0,
+    "isMuted": false
   }
   ```
 - `PlaybackStateResponse.Track` は `[JsonIgnore(Condition = JsonIgnoreCondition.Never)]` を付与し、停止中も明示的に `"track": null` を返却します。
 
 #### Named Pipe IPC プロトコル拡張および WPF 側実装詳細
 
-- **IPC コマンド**: `AppIpcServer.COMMAND_GET_PLAYBACK_STATE`（`"get_playback_state"`）。`AppIpcResponse` に `PositionSeconds` / `PositionString` / `DurationSeconds` / `DurationString` / `Volume` / `UserQueueCount` / `AlbumQueueCount`（すべて nullable・`WhenWritingNull` 互換）および `AppIpcResponse.SuccessPlaybackState(...)` を追加。
+- **IPC コマンド**: `AppIpcServer.COMMAND_GET_PLAYBACK_STATE`（`"get_playback_state"`）。`AppIpcResponse` に `PositionSeconds` / `PositionString` / `DurationSeconds` / `DurationString` / `Volume` / `IsMuted` / `UserQueueCount` / `AlbumQueueCount`（すべて nullable・`WhenWritingNull` 互換）および `AppIpcResponse.SuccessPlaybackState(...)` を追加。
 - **`IAudioService` 参照 API 拡張**: `Track? CurrentTrack { get; }` および `bool IsPaused { get; }` を追加（`AudioService` では `_lock` 保護下で `_currentlyPlayingTrack` および `_outputDevice?.PlaybackState == PlaybackState.Paused` を返却）。
 - **状態判定（`PlaybackIpcCommandHandler`）**:
   - `IUiDispatcher.Invoke` 上で期限超過・キャンセルを再確認したうえで `IAudioService` のスナップショットを取得する（再生・一時停止・停止等の状態変更は一切行わない）。
@@ -1304,7 +1306,82 @@ Phase 1（#296）では、MCP 基盤・DI・リポジトリ疎通・エラーハ
 - 期限超過（`deadlineUtc`）またはキャンセル要求 → `OPERATION_CANCELLED`
 - その他の未捕捉例外 → `INTERNAL_ERROR`（内部診断非露出、詳細は `ILogger` へ記録）
 
-### 5.18 将来拡張候補カテゴリ一覧（Phase 2 以降の指針）
+### 5.18 音量変更・ミュート切替・再生位置シークツール仕様（Phase 2 #638 実装）
+
+`PlaybackTools`（`AudioEffector.McpServer/Tools/PlaybackTools.cs`）に、起動中の Audio Effector（WPF 本体）の音量変更（**`set_volume`**）、ミュート切替（**`toggle_mute`**）、再生位置シーク（**`seek_playback`**）を行う 3 ツールを実装します。IPC 通信は `IPlaybackControlGateway` / `IpcPlaybackControlGateway` へ委譲し、WPF 側の `PlaybackIpcCommandHandler` が `IUiDispatcher.Invoke` 経由で UI スレッド上の `IAudioService` を操作します（起動済みウィンドウ状態は変更しません）。
+
+#### 5.18.1 ミュート状態管理および WPF 画面との双方向リアルタイム同期
+
+- `IAudioService`（`AudioEffector.Application`）および `AudioService`（`AudioEffector.Infrastructure`）へ `IsMuted` プロパティ、`MutedChanged` イベント、`PositionChanged` イベント、`SetMuted(bool)`・`ToggleMute()` を追加し、ミュート状態とミュート前音量（`_preMuteVolume`）の単一情報源を `AudioService` 側へ整理します。
+- `AudioService.Volume` へ `0` より大きい音量が設定された場合は自動的にミュートを解除し、`VolumeChanged` および `MutedChanged(false)` を発火します。
+- `AudioService.SeekTo(double percentage)` はシーク完了後に `PositionChanged(targetTime)` を発火します。
+- `PlayerControlViewModel` は `VolumeChanged` / `MutedChanged` / `PositionChanged` を購読して UI プロパティ（`Volume`, `VolumePercent`, `IsMuted`, `Progress`, `CurrentTimeDisplay`, `TotalTimeDisplay`）へ即時同期します。イベントハンドラ内では対象フィールドと差分がある場合のみ更新し、シーク同期時は `_isUpdatingProgressInternally = true` で囲むことで再入・無限ループを防止します。
+
+#### 5.18.2 Named Pipe IPC コマンド拡張
+
+| IPC コマンド定数（`AppIpcServer`） | `AppIpcRequest` 任意フィールド | `AppIpcResponse` 返却フィールド |
+| :--- | :--- | :--- |
+| `COMMAND_SET_VOLUME` (`"set_volume"`) | `volume`, `volumeDelta`, `deadlineUtc` | `volume`, `isMuted`, `previousVolume` |
+| `COMMAND_TOGGLE_MUTE` (`"toggle_mute"`) | `muted`, `deadlineUtc` | `volume`, `isMuted`, `previousVolume` |
+| `COMMAND_SEEK_PLAYBACK` (`"seek_playback"`) | `positionSeconds`, `percentage`, `offsetSeconds`, `deadlineUtc` | `playbackState`, `track`, `positionSeconds`, `positionString`, `durationSeconds`, `durationString`, `percentage` |
+
+#### 5.18.3 各ツールの入力パラメータ
+
+1. **`set_volume`**:
+   - `volume`（`float?`、任意）: 絶対音量値（`0.0`〜`1.0`）。`delta` と同時指定不可。
+   - `delta`（`float?`、任意）: 現在音量からの相対増減値（`-1.0`〜`+1.0`、結果は `0.0`〜`1.0` にクランプ）。`volume` と同時指定不可。
+   - ※ 両方未指定・両方同時指定・範囲外・非有限値は `INVALID_PARAMETER`。
+2. **`toggle_mute`**:
+   - `muted`（`bool?`、任意）: `true` でミュート、`false` でミュート解除（冪等）、省略時は現在状態を反転。解除時はミュート前の音量を復元。
+3. **`seek_playback`**:
+   - `positionSeconds`（`double?`、任意）: シーク先秒数（`0.0` 以上の有限値、曲長超過時は末尾へクランプ）。
+   - `percentage`（`double?`、任意）: シーク先割合（`0.0`〜`1.0` の有限値）。
+   - `offsetSeconds`（`double?`、任意）: 現在位置からの相対秒数（正負の有限値、結果は `0`〜曲長へクランプ）。
+   - ※ 上記 3 パラメータのうち **ちょうど 1 つ** を指定（0 個・2 個以上・範囲外・非有限値は `INVALID_PARAMETER`）。
+
+#### 5.18.4 出力（`data`）JSON スキーマ例
+
+- **`VolumeActionResponse`**（`set_volume` / `toggle_mute`）:
+```json
+{
+  "action": "set_volume",
+  "volume": 0.3,
+  "isMuted": false,
+  "previousVolume": 0.75
+}
+```
+
+- **`SeekPlaybackResponse`**（`seek_playback`）:
+```json
+{
+  "positionSeconds": 80.0,
+  "positionString": "01:20",
+  "durationSeconds": 225.5,
+  "durationString": "03:45",
+  "percentage": 0.3548,
+  "playbackState": "playing",
+  "track": {
+    "id": "11111111-2222-3333-4444-555555555555",
+    "title": "Blue Note Morning",
+    "artist": "Miles Trio",
+    "album": "Midnight Sessions",
+    "durationSeconds": 225.5,
+    "durationString": "03:45",
+    "filePath": "C:\\Music\\Jazz\\BlueNote.flac"
+  }
+}
+```
+
+#### 5.18.5 エラーケース
+
+- パラメータ未指定・排他パラメータ同時指定・範囲外／非有限値 → `INVALID_PARAMETER`
+- 停止中（再生中・一時停止中のアクティブトラックなし）または総再生時間 0 秒時の `seek_playback` → `NOT_FOUND`（`details: { reason: "NO_ACTIVE_TRACK" }`）
+- WPF 本体未起動（パイプ接続不可）→ `WPF_APP_NOT_RUNNING`（`launch_app` 案内付き）
+- IPC 応答タイムアウト・切断・必須フィールド欠損 → `IPC_CONNECTION_FAILED`
+- 期限超過（`deadlineUtc`）またはキャンセル要求 → `OPERATION_CANCELLED`
+- その他の未捕捉例外 → `INTERNAL_ERROR`（内部診断非露出、詳細は `ILogger` へ記録）
+
+### 5.19 将来拡張候補カテゴリ一覧（Phase 2 以降の指針）
 
 個別ツールの詳細スキーマ・バリデーション・実装仕様は Phase 2 親 Issue（#301）配下の各子 Issue にて順次策定し、実装に合わせて本設計書および機能仕様書へ追記します。
 
@@ -1315,7 +1392,7 @@ Phase 1（#296）では、MCP 基盤・DI・リポジトリ疎通・エラーハ
 | **プレイリスト管理** | `search_playlists`, `create_playlist`, `add_tracks_to_playlist`, `remove_tracks_from_playlist`, `reorder_playlist_track`, `rename_playlist`, `delete_playlist` | `PlaylistApplicationService` | #331（アルバム・プレイリスト検索）, #335（プレイリスト自動作成）, #336（プレイリスト自動編集）, #337（プレイリスト削除） |
 | **イコライザー・プリセット** | `list_equalizer_presets`, `get_equalizer_state`, `apply_equalizer_preset`, `set_equalizer_bands`, `save_equalizer_preset`, `delete_equalizer_preset` | `EqualizerApplicationService` / `IPlaybackControlGateway` | #637（イコライザー・プリセット制御） |
 | **アプリ設定** | `get_settings`, `update_settings` | `SettingsApplicationService` / `ISettingsService` | 順次起票 |
-| **再生制御・再生キュー連携** | `get_playback_state`, `get_playback_queue`, `enqueue_tracks`, `pause_playback`, `resume_playback`, `stop_playback`, `next_track`, `previous_track`, `play_track`, `play_album`, `play_playlist` | `IPlaybackControlGateway` → WPF `IAudioService` / `AudioApplicationService` | #306（曲の再生）, #328（再生状態の取得）, #329（基本再生制御）, #330（アルバム・プレイリスト再生）, #333（再生キューの参照）, #334（再生キューの追加）ほか |
+| **再生制御・再生キュー連携** | `get_playback_state`, `get_playback_queue`, `enqueue_tracks`, `pause_playback`, `resume_playback`, `stop_playback`, `next_track`, `previous_track`, `set_volume`, `toggle_mute`, `seek_playback`, `play_track`, `play_album`, `play_playlist` | `IPlaybackControlGateway` → WPF `IAudioService` / `AudioApplicationService` | #306（曲の再生）, #328（再生状態の取得）, #329（基本再生制御）, #330（アルバム・プレイリスト再生）, #333（再生キューの参照）, #334（再生キューの追加）, #638（音量・ミュート・シーク）ほか |
 
 ---
 
@@ -1344,4 +1421,4 @@ Phase 1（#296）では、MCP 基盤・DI・リポジトリ疎通・エラーハ
   - [インフラストラクチャ層詳細設計書](アーキテクチャ/インフラストラクチャ層詳細設計書.md)
   - [プレゼンテーション層詳細設計書](アーキテクチャ/プレゼンテーション層詳細設計書.md)
   - [テスト方針書](テスト仕様/テスト方針書.md)
-- **関連 Issue**: [#294](https://github.com/taketonnbo/Audio_Effector/issues/294), [#295](https://github.com/taketonnbo/Audio_Effector/issues/295), [#296](https://github.com/taketonnbo/Audio_Effector/issues/296), [#298](https://github.com/taketonnbo/Audio_Effector/issues/298), [#301](https://github.com/taketonnbo/Audio_Effector/issues/301), [#303](https://github.com/taketonnbo/Audio_Effector/issues/303), [#305](https://github.com/taketonnbo/Audio_Effector/issues/305), [#306](https://github.com/taketonnbo/Audio_Effector/issues/306), [#308](https://github.com/taketonnbo/Audio_Effector/issues/308), [#309](https://github.com/taketonnbo/Audio_Effector/issues/309), [#310](https://github.com/taketonnbo/Audio_Effector/issues/310), [#311](https://github.com/taketonnbo/Audio_Effector/issues/311), [#316](https://github.com/taketonnbo/Audio_Effector/issues/316), [#328](https://github.com/taketonnbo/Audio_Effector/issues/328), [#329](https://github.com/taketonnbo/Audio_Effector/issues/329), [#330](https://github.com/taketonnbo/Audio_Effector/issues/330), [#331](https://github.com/taketonnbo/Audio_Effector/issues/331), [#333](https://github.com/taketonnbo/Audio_Effector/issues/333), [#334](https://github.com/taketonnbo/Audio_Effector/issues/334), [#335](https://github.com/taketonnbo/Audio_Effector/issues/335), [#336](https://github.com/taketonnbo/Audio_Effector/issues/336), [#337](https://github.com/taketonnbo/Audio_Effector/issues/337), [#637](https://github.com/taketonnbo/Audio_Effector/issues/637)
+- **関連 Issue**: [#294](https://github.com/taketonnbo/Audio_Effector/issues/294), [#295](https://github.com/taketonnbo/Audio_Effector/issues/295), [#296](https://github.com/taketonnbo/Audio_Effector/issues/296), [#298](https://github.com/taketonnbo/Audio_Effector/issues/298), [#301](https://github.com/taketonnbo/Audio_Effector/issues/301), [#303](https://github.com/taketonnbo/Audio_Effector/issues/303), [#305](https://github.com/taketonnbo/Audio_Effector/issues/305), [#306](https://github.com/taketonnbo/Audio_Effector/issues/306), [#308](https://github.com/taketonnbo/Audio_Effector/issues/308), [#309](https://github.com/taketonnbo/Audio_Effector/issues/309), [#310](https://github.com/taketonnbo/Audio_Effector/issues/310), [#311](https://github.com/taketonnbo/Audio_Effector/issues/311), [#316](https://github.com/taketonnbo/Audio_Effector/issues/316), [#328](https://github.com/taketonnbo/Audio_Effector/issues/328), [#329](https://github.com/taketonnbo/Audio_Effector/issues/329), [#330](https://github.com/taketonnbo/Audio_Effector/issues/330), [#331](https://github.com/taketonnbo/Audio_Effector/issues/331), [#333](https://github.com/taketonnbo/Audio_Effector/issues/333), [#334](https://github.com/taketonnbo/Audio_Effector/issues/334), [#335](https://github.com/taketonnbo/Audio_Effector/issues/335), [#336](https://github.com/taketonnbo/Audio_Effector/issues/336), [#337](https://github.com/taketonnbo/Audio_Effector/issues/337), [#637](https://github.com/taketonnbo/Audio_Effector/issues/637), [#638](https://github.com/taketonnbo/Audio_Effector/issues/638)
