@@ -56,14 +56,61 @@
                   HorizontalAlignment="Stretch"
                   VerticalAlignment="Center"
                   Margin="12,0">
-                <TextBlock x:Name="DefaultTitleTextBlock"
-                           Text="AudioEffector"
-                           Foreground="{DynamicResource TitleBarForegroundBrush}"
-                           FontSize="12"
-                           FontWeight="SemiBold"
-                           HorizontalAlignment="Center"
-                           VerticalAlignment="Center"
-                           IsHitTestVisible="False"/>
+                <Button x:Name="CommandCenterTriggerButton"
+                        Style="{StaticResource TitleBarCommandCenterTriggerStyle}"
+                        Command="{Binding OpenCommandPaletteCommand}"
+                        ToolTip="グローバル検索・コマンドパレット (Ctrl+K / Ctrl+Shift+P)"
+                        AutomationProperties.Name="グローバル検索とコマンドパレットを開く">
+                    <Grid Width="300">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <Path Grid.Column="0"
+                              Data="M15.5,14H14.71L14.43,13.73C15.41,12.59 16,11.11 16,9.5C16,5.91 13.09,3 9.5,3C5.91,3 3,5.91 3,9.5C3,13.09 5.91,16 9.5,16C11.11,16 12.59,15.41 13.73,14.43L14,14.71V15.5L19,20.49L20.49,19L15.5,14M9.5,14C7.01,14 5,11.99 5,9.5C5,7.01 7.01,5 9.5,5C11.99,5 14,7.01 14,9.5C14,11.99 11.99,14 9.5,14Z"
+                              Fill="{DynamicResource MutedTextForegroundBrush}"
+                              Width="12"
+                              Height="12"
+                              Stretch="Uniform"
+                              VerticalAlignment="Center"
+                              Margin="0,0,8,0"
+                              IsHitTestVisible="False"/>
+                        <StackPanel Grid.Column="1"
+                                    Orientation="Horizontal"
+                                    HorizontalAlignment="Center"
+                                    VerticalAlignment="Center"
+                                    IsHitTestVisible="False">
+                            <TextBlock x:Name="DefaultTitleTextBlock"
+                                       Text="AudioEffector"
+                                       Foreground="{DynamicResource TitleBarForegroundBrush}"
+                                       FontSize="12"
+                                       FontWeight="SemiBold"
+                                       VerticalAlignment="Center"
+                                       IsHitTestVisible="False"/>
+                            <TextBlock Text=" を検索..."
+                                       Foreground="{DynamicResource MutedTextForegroundBrush}"
+                                       FontSize="11"
+                                       VerticalAlignment="Center"
+                                       IsHitTestVisible="False"/>
+                        </StackPanel>
+                        <Border Grid.Column="2"
+                                Background="{DynamicResource ControlBackgroundBrush}"
+                                BorderBrush="{DynamicResource TitleBarBorderBrush}"
+                                BorderThickness="1"
+                                CornerRadius="3"
+                                Padding="5,1"
+                                Margin="8,0,0,0"
+                                VerticalAlignment="Center"
+                                IsHitTestVisible="False">
+                            <TextBlock Text="Ctrl+K"
+                                       Foreground="{DynamicResource MutedTextForegroundBrush}"
+                                       FontSize="10"
+                                       FontWeight="SemiBold"
+                                       IsHitTestVisible="False"/>
+                        </Border>
+                    </Grid>
+                </Button>
             </Grid>
 
             <!-- Right Zone: Extension Area and Window Control Buttons -->
