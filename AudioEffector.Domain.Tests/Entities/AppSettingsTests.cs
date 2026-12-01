@@ -504,4 +504,49 @@ public sealed class AppSettingsTests
         Assert.Equal(AudioOutputMode.WasapiShared, invalidRestored!.AudioOutputMode);
         Assert.Equal(DsdOutputMode.PcmConversion, invalidRestored.DsdOutputMode);
     }
+
+    /// <summary>
+    /// ShuffleSettings の JSON シリアライズ／デシリアライズ、旧形式 JSON（キー欠落・null）後方互換、および範囲外・未定義 enum の正規化を検証します。
+    /// </summary>
+    [Fact]
+    public void ShuffleSettings_JSONシリアライズおよび旧形式デシリアライズ_互換性と正規化が正しく機能すること()
+    {
+        // Arrange
+        var sut = new AppSettings
+        {
+            ShuffleSettings = new ShuffleSettings
+            {
+                Mode = ShuffleMode.Probabilistic,
+                ArtistAffinity = -0.8,
+                AlbumAffinity = 0.4,
+                YearAffinity = 0.6,
+                PlayCountBalance = -0.3,
+            }
+        };
+
+        // Act
+        string json = JsonSerializer.Serialize(sut);
+        var restored = JsonSerializer.Deserialize<AppSettings>(json);
+        var legacyRestored = JsonSerializer.Deserialize<AppSettings>("{\"Theme\":0,\"Volume\":0.8}");
+        var nullRestored = JsonSerializer.Deserialize<AppSettings>("{\"ShuffleSettings\":null}");
+        var outOfRangeRestored = JsonSerializer.Deserialize<AppSettings>(
+            "{\"ShuffleSettings\":{\"Mode\":999,\"ArtistAffinity\":-9.0,\"AlbumAffinity\":5.5,\"YearAffinity\":-0.0,\"PlayCountBalance\":2.0}}");
+
+        // Assert
+        Assert.NotNull(restored);
+        Assert.Equal(sut.ShuffleSettings, restored!.ShuffleSettings);
+
+        Assert.NotNull(legacyRestored);
+        Assert.True(legacyRestored!.ShuffleSettings.IsDefault);
+
+        Assert.NotNull(nullRestored);
+        Assert.True(nullRestored!.ShuffleSettings.IsDefault);
+
+        Assert.NotNull(outOfRangeRestored);
+        Assert.Equal(ShuffleMode.FullCycle, outOfRangeRestored!.ShuffleSettings.Mode);
+        Assert.Equal(-1.0, outOfRangeRestored.ShuffleSettings.ArtistAffinity);
+        Assert.Equal(1.0, outOfRangeRestored.ShuffleSettings.AlbumAffinity);
+        Assert.Equal(0.0, outOfRangeRestored.ShuffleSettings.YearAffinity);
+        Assert.Equal(1.0, outOfRangeRestored.ShuffleSettings.PlayCountBalance);
+    }
 }
