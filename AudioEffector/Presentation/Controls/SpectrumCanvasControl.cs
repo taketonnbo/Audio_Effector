@@ -38,6 +38,11 @@ public class SpectrumCanvasControl : FrameworkElement
     private WriteableBitmap? _waterfallBitmap;
     private byte[]? _waterfallPixels;
     private int _waterfallStride;
+    private Pen? _cachedBarBorderPen;
+    private double _cachedTextDpi = -1.0;
+    private FormattedText[]? _cachedDbGridTexts;
+    private FormattedText? _cachedMidLegendText;
+    private FormattedText? _cachedSideLegendText;
 
     /// <summary>
     /// 表示モード（Bars / MidSide / Spectrogram）の依存関係プロパティ
@@ -137,7 +142,7 @@ public class SpectrumCanvasControl : FrameworkElement
             nameof(BarBorderBrush),
             typeof(Brush),
             typeof(SpectrumCanvasControl),
-            new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
+            new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender, OnBarBorderBrushChanged));
 
     /// <summary>
     /// フレーム更新リビジョン番号の依存関係プロパティ
@@ -267,6 +272,76 @@ public class SpectrumCanvasControl : FrameworkElement
         set => SetValue(ResetRevisionProperty, value);
     }
 
+    private static void OnBarBorderBrushChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is SpectrumCanvasControl control)
+        {
+            control.UpdateCachedBarBorderPen(e.NewValue as Brush);
+        }
+    }
+
+    private void UpdateCachedBarBorderPen(Brush? brush)
+    {
+        if (brush is null)
+        {
+            _cachedBarBorderPen = null;
+            return;
+        }
+
+        Brush effectiveBrush = brush.IsFrozen ? brush : brush.Clone();
+        if (effectiveBrush.CanFreeze && !effectiveBrush.IsFrozen)
+        {
+            effectiveBrush.Freeze();
+        }
+
+        var pen = new Pen(effectiveBrush, 1.0);
+        if (pen.CanFreeze)
+        {
+            pen.Freeze();
+        }
+
+        _cachedBarBorderPen = pen;
+    }
+
+    private void EnsureFormattedTextCache(double pixelsPerDip)
+    {
+        if (_cachedDbGridTexts is not null && Math.Abs(_cachedTextDpi - pixelsPerDip) < 1e-4)
+        {
+            return;
+        }
+
+        _cachedTextDpi = pixelsPerDip;
+        _cachedDbGridTexts = new FormattedText[DbGridLabels.Length];
+        for (int i = 0; i < DbGridLabels.Length; i++)
+        {
+            _cachedDbGridTexts[i] = new FormattedText(
+                DbGridLabels[i],
+                CultureInfo.InvariantCulture,
+                FlowDirection.LeftToRight,
+                LabelTypeface,
+                8.5,
+                GridLabelBrush,
+                pixelsPerDip);
+        }
+
+        _cachedMidLegendText = new FormattedText(
+            "MID",
+            CultureInfo.InvariantCulture,
+            FlowDirection.LeftToRight,
+            LabelTypeface,
+            8.5,
+            LegendTextBrush,
+            pixelsPerDip);
+        _cachedSideLegendText = new FormattedText(
+            "SIDE",
+            CultureInfo.InvariantCulture,
+            FlowDirection.LeftToRight,
+            LabelTypeface,
+            8.5,
+            LegendTextBrush,
+            pixelsPerDip);
+    }
+
     private static void OnFrameRevisionChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         if (d is SpectrumCanvasControl control)
@@ -339,19 +414,14 @@ public class SpectrumCanvasControl : FrameworkElement
     private void DrawDbGrid(DrawingContext dc, double left, double right, double top, double plotHeight)
     {
         double pixelsPerDip = VisualTreeHelper.GetDpi(this).PixelsPerDip;
+        EnsureFormattedTextCache(pixelsPerDip);
+
         for (int i = 0; i < DbGridLabels.Length; i++)
         {
             double y = Math.Round(top + (plotHeight * DbGridRatios[i])) + 0.5;
             dc.DrawLine(GridPen, new Point(left, y), new Point(right, y));
 
-            var text = new FormattedText(
-                DbGridLabels[i],
-                CultureInfo.InvariantCulture,
-                FlowDirection.LeftToRight,
-                LabelTypeface,
-                8.5,
-                GridLabelBrush,
-                pixelsPerDip);
+            FormattedText text = _cachedDbGridTexts![i];
             double textY = Math.Clamp(y - (text.Height * 0.5), 0.0, Math.Max(0.0, ActualHeight - text.Height));
             dc.DrawText(text, new Point(2.0, textY));
         }
@@ -367,6 +437,7 @@ public class SpectrumCanvasControl : FrameworkElement
 
         double[]? peaks = PeakBars;
         Brush fillBrush = BarBrush ?? DefaultBarBrush;
+        Pen? borderPen = _cachedBarBorderPen;
         int count = bars.Length;
         double slotWidth = plotWidth / count;
         double barWidth = Math.Clamp(slotWidth * 0.58, 2.0, 8.0);
@@ -382,7 +453,7 @@ public class SpectrumCanvasControl : FrameworkElement
             {
                 double barHeight = Math.Max(2.0, norm * plotHeight);
                 var rect = new Rect(x, bottom - barHeight, barWidth, barHeight);
-                dc.DrawRoundedRectangle(fillBrush, null, rect, 2.0, 2.0);
+                dc.DrawRoundedRectangle(fillBrush, borderPen, rect, 2.0, 2.0);
             }
 
             if (ShowPeakHold && peaks is not null && i < peaks.Length)
@@ -442,17 +513,14 @@ public class SpectrumCanvasControl : FrameworkElement
 
         // 右上凡例（MID / SIDE）
         double pixelsPerDip = VisualTreeHelper.GetDpi(this).PixelsPerDip;
+        EnsureFormattedTextCache(pixelsPerDip);
         double legendX = left + plotWidth - 88.0;
         double legendY = top + 2.0;
         dc.DrawRoundedRectangle(LegendBgBrush, null, new Rect(legendX, legendY, 84.0, 16.0), 3.0, 3.0);
         dc.DrawRectangle(MidFillBrush, null, new Rect(legendX + 6.0, legendY + 5.0, 7.0, 6.0));
-        dc.DrawText(
-            new FormattedText("MID", CultureInfo.InvariantCulture, FlowDirection.LeftToRight, LabelTypeface, 8.5, LegendTextBrush, pixelsPerDip),
-            new Point(legendX + 16.0, legendY + 2.5));
+        dc.DrawText(_cachedMidLegendText!, new Point(legendX + 16.0, legendY + 2.5));
         dc.DrawRectangle(SideFillBrush, null, new Rect(legendX + 44.0, legendY + 5.0, 7.0, 6.0));
-        dc.DrawText(
-            new FormattedText("SIDE", CultureInfo.InvariantCulture, FlowDirection.LeftToRight, LabelTypeface, 8.5, LegendTextBrush, pixelsPerDip),
-            new Point(legendX + 54.0, legendY + 2.5));
+        dc.DrawText(_cachedSideLegendText!, new Point(legendX + 54.0, legendY + 2.5));
     }
 
     private void DrawSpectrogram(DrawingContext dc, double left, double top, double plotWidth, double plotHeight)
