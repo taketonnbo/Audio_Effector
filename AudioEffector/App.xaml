@@ -8,6 +8,7 @@
             <ResourceDictionary.MergedDictionaries>
                 <ResourceDictionary Source="pack://application:,,,/AudioEffector;component/Presentation/Themes/DarkTheme.xaml" />
                 <ResourceDictionary Source="pack://application:,,,/AudioEffector;component/Presentation/Themes/ScrollBarResources.xaml" />
+                <ResourceDictionary Source="pack://application:,,,/AudioEffector;component/Presentation/Themes/TitleBarResources.xaml" />
             </ResourceDictionary.MergedDictionaries>
             
             <!-- Global Converters -->

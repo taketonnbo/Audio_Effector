@@ -501,6 +501,40 @@ public sealed class MainWindowTests
         Assert.Empty(legacyBgImages);
     }
 
+    /// <summary>
+    /// MainWindow.xaml の WindowChrome.CaptionHeight が 36 に設定され、Row 0 に TitleBarView がイベント接続済みで配置されており、
+    /// 旧直書きウィンドウ制御ボタンが除去されていることを検証します。
+    /// </summary>
+    [Fact]
+    public void MainWindowXaml_タイトルバー抽出定義_WindowChrome高さ36pxとTitleBarView組み込みが仕様通りであること()
+    {
+        // Arrange
+        string? repoRoot = FindRepositoryRoot(AppContext.BaseDirectory);
+        Assert.NotNull(repoRoot);
+        string mainWindowXamlPath = Path.Combine(repoRoot!, "AudioEffector", "Presentation", "Views", "MainWindow.xaml");
+        var sut = XDocument.Load(mainWindowXamlPath);
+        XNamespace wpfn = "http://schemas.microsoft.com/winfx/2006/xaml/presentation";
+        XNamespace xNs = "http://schemas.microsoft.com/winfx/2006/xaml";
+        XNamespace viewsNs = "clr-namespace:AudioEffector.Presentation.Views";
+
+        // Act
+        var windowChrome = System.Linq.Enumerable.Single(sut.Descendants(wpfn + "WindowChrome"));
+        var titleBarView = System.Linq.Enumerable.Single(sut.Descendants(viewsNs + "TitleBarView"));
+        var legacyMinButtons = System.Linq.Enumerable.ToList(
+            System.Linq.Enumerable.Where(
+                sut.Descendants(wpfn + "Button"),
+                el => string.Equals((string?)el.Attribute(xNs + "Name"), "TitleBarMinimizeButton", StringComparison.Ordinal)));
+
+        // Assert
+        Assert.Equal("36", (string?)windowChrome.Attribute("CaptionHeight"));
+        Assert.Equal("TitleBar", (string?)titleBarView.Attribute(xNs + "Name"));
+        Assert.Equal("0", (string?)titleBarView.Attribute("Grid.Row"));
+        Assert.Equal("TitleBar_MinimizeRequested", (string?)titleBarView.Attribute("MinimizeRequested"));
+        Assert.Equal("TitleBar_MaximizeRestoreRequested", (string?)titleBarView.Attribute("MaximizeRestoreRequested"));
+        Assert.Equal("TitleBar_CloseRequested", (string?)titleBarView.Attribute("CloseRequested"));
+        Assert.Empty(legacyMinButtons);
+    }
+
     private static string? FindRepositoryRoot(string startDir)
     {
         var dir = new DirectoryInfo(startDir);

@@ -336,6 +336,89 @@ public class ThemeResourceTests
         });
     }
 
+    /// <summary>
+    /// DarkTheme / LightTheme 両方に IDE 風タイトルバー用の新規ブラシトークンがすべて定義されており、
+    /// TitleBarResources.xaml の共通スタイルがロード可能かつ全 DynamicResource が両テーマで解決できることを検証します。
+    /// </summary>
+    [Fact]
+    public void Theme_タイトルバー拡張トークンと共通スタイル_両テーマで全リソースが定義されTitleBarResourcesが解決できること()
+    {
+        RunInStaThread(() =>
+        {
+            // Arrange
+            var rootDir = FindWorkspaceRoot();
+            var titleBarResourcesPath = Path.Combine(rootDir, "AudioEffector", "Presentation", "Themes", "TitleBarResources.xaml");
+            Assert.True(File.Exists(titleBarResourcesPath), $"TitleBarResources.xaml が見つかりません: {titleBarResourcesPath}");
+
+            string titleBarResourcesXaml = File.ReadAllText(titleBarResourcesPath);
+            var darkDict = new ResourceDictionary { Source = new Uri("pack://application:,,,/AudioEffector;component/Presentation/Themes/DarkTheme.xaml") };
+            var lightDict = new ResourceDictionary { Source = new Uri("pack://application:,,,/AudioEffector;component/Presentation/Themes/LightTheme.xaml") };
+
+            string[] requiredBrushKeys =
+            [
+                "TitleBarBackgroundBrush",
+                "TitleBarForegroundBrush",
+                "TitleBarBorderBrush",
+                "TitleBarButtonHoverBrush",
+                "TitleBarButtonPressedBrush",
+                "TitleBarCloseButtonHoverBrush",
+                "TitleBarCloseButtonPressedBrush",
+                "TitleBarSurfaceBrush",
+                "TitleBarSurfaceHoverBrush",
+                "TitleBarDropdownBackgroundBrush",
+                "TitleBarDropdownBorderBrush",
+                "TitleBarDropdownItemHoverBrush",
+                "TitleBarActiveIndicatorBrush"
+            ];
+
+            string[] requiredStyleKeys =
+            [
+                "TitleBarButtonStyle",
+                "TitleBarMinimizeButtonStyle",
+                "TitleBarMaximizeButtonStyle",
+                "TitleBarCloseButtonStyle",
+                "TitleBarMenuButtonStyle",
+                "TitleBarIconButtonStyle",
+                "TitleBarIconToggleButtonStyle",
+                "TitleBarDropdownBorderStyle"
+            ];
+
+            // Act
+            var sut = new ResourceDictionary
+            {
+                Source = new Uri("pack://application:,,,/AudioEffector;component/Presentation/Themes/TitleBarResources.xaml")
+            };
+
+            var referencedKeys = System.Text.RegularExpressions.Regex
+                .Matches(titleBarResourcesXaml, @"\{DynamicResource\s+([A-Za-z0-9_]+)\}")
+                .Select(m => m.Groups[1].Value)
+                .Distinct()
+                .ToList();
+
+            // Assert
+            foreach (string key in requiredBrushKeys)
+            {
+                Assert.True(darkDict.Contains(key), $"DarkTheme.xaml に '{key}' が定義されていません。");
+                Assert.True(lightDict.Contains(key), $"LightTheme.xaml に '{key}' が定義されていません。");
+                Assert.IsType<SolidColorBrush>(darkDict[key]);
+                Assert.IsType<SolidColorBrush>(lightDict[key]);
+            }
+
+            foreach (string styleKey in requiredStyleKeys)
+            {
+                Assert.True(sut.Contains(styleKey), $"TitleBarResources.xaml に '{styleKey}' が定義されていません。");
+                Assert.IsType<Style>(sut[styleKey]);
+            }
+
+            Assert.NotEmpty(referencedKeys);
+            foreach (string key in referencedKeys)
+            {
+                Assert.True(darkDict.Contains(key), $"DarkTheme.xaml に未定義のリソース '{key}' が TitleBarResources.xaml で参照されています。");
+                Assert.True(lightDict.Contains(key), $"LightTheme.xaml に未定義のリソース '{key}' が TitleBarResources.xaml で参照されています。");
+            }
+        });
+    }
+
     private static string FindWorkspaceRoot()
     {
         var current = AppDomain.CurrentDomain.BaseDirectory;

@@ -480,17 +480,17 @@ public partial class MainWindow : Window
     }
 
     /// <summary>
-    /// タイトルバーの最小化ボタンクリック時の処理を行います
+    /// タイトルバーの最小化要求時の処理を行います
     /// </summary>
-    private void TitleBarMinimizeButton_Click(object sender, RoutedEventArgs e)
+    private void TitleBar_MinimizeRequested(object? sender, EventArgs e)
     {
         SystemCommands.MinimizeWindow(this);
     }
 
     /// <summary>
-    /// タイトルバーの最大化/元に戻すボタンクリック時の処理を行います
+    /// タイトルバーの最大化/元に戻す要求時の処理を行います
     /// </summary>
-    private void TitleBarMaximizeButton_Click(object sender, RoutedEventArgs e)
+    private void TitleBar_MaximizeRestoreRequested(object? sender, EventArgs e)
     {
         if (this.WindowState == WindowState.Maximized)
         {
@@ -503,9 +503,9 @@ public partial class MainWindow : Window
     }
 
     /// <summary>
-    /// タイトルバーの閉じるボタンクリック時の処理を行います
+    /// タイトルバーの閉じる要求時の処理を行います
     /// </summary>
-    private void TitleBarCloseButton_Click(object sender, RoutedEventArgs e)
+    private void TitleBar_CloseRequested(object? sender, EventArgs e)
     {
         SystemCommands.CloseWindow(this);
     }

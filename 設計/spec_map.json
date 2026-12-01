@@ -54,6 +54,22 @@
       ]
     },
     {
+      "id": "titlebar",
+      "name": "カスタムタイトルバー（IDE風ヘッダー）",
+      "code_patterns": [
+        "AudioEffector/Presentation/**/*TitleBar*"
+      ],
+      "primary_specs": [
+        "設計/画面設計/タイトルバー/タイトルバーUI仕様書.md",
+        "設計/詳細設計/タイトルバー.md"
+      ],
+      "related_specs": [
+        "設計/画面設計/全体レイアウト・ペイン構成/全体レイアウト・ペイン構成UI仕様書.md",
+        "設計/デザインシステム/01_デザイントークン仕様書.md",
+        "設計/デザインシステム/02_共通コントロールスタイル仕様書.md"
+      ]
+    },
+    {
       "id": "sidebar",
       "name": "左サイドバー",
       "code_patterns": [
@@ -548,19 +564,37 @@
       "related_specs": []
     },
     {
-      "id": "design-system-and-scrollbar",
-      "name": "デザインシステム・テーマ・スクロールバー",
+      "id": "design-system",
+      "name": "デザインシステム・テーマ共通リソース",
       "code_patterns": [
         "AudioEffector/Presentation/Themes/**",
         "AudioEffector/App.xaml"
       ],
+      "exclude_patterns": [
+        "AudioEffector/Presentation/Themes/ScrollBarResources.xaml"
+      ],
       "primary_specs": [
         "設計/デザインシステム/01_デザイントークン仕様書.md",
-        "設計/デザインシステム/02_共通コントロールスタイル仕様書.md",
-        "設計/画面設計/スクロールバー/スクロールバーUI仕様書.md"
+        "設計/デザインシステム/02_共通コントロールスタイル仕様書.md"
       ],
       "related_specs": [
+        "設計/画面設計/スクロールバー/スクロールバーUI仕様書.md",
         "設計/詳細設計/スクロールバー.md"
+      ]
+    },
+    {
+      "id": "scrollbar",
+      "name": "スクロールバー",
+      "code_patterns": [
+        "AudioEffector/Presentation/Themes/ScrollBarResources.xaml"
+      ],
+      "primary_specs": [
+        "設計/画面設計/スクロールバー/スクロールバーUI仕様書.md",
+        "設計/詳細設計/スクロールバー.md"
+      ],
+      "related_specs": [
+        "設計/デザインシステム/01_デザイントークン仕様書.md",
+        "設計/デザインシステム/02_共通コントロールスタイル仕様書.md"
       ]
     },
     {
