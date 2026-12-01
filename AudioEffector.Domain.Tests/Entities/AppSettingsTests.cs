@@ -584,4 +584,30 @@ public sealed class AppSettingsTests
         Assert.Equal(0.0, outOfRangeRestored.ShuffleSettings.YearAffinity);
         Assert.Equal(1.0, outOfRangeRestored.ShuffleSettings.PlayCountBalance);
     }
+
+    /// <summary>
+    /// IsSidebarPinned の既定値 false、true のシリアライズ／デシリアライズ、および旧形式 JSON（キー欠落）からの後方互換読み込みを検証します
+    /// </summary>
+    [Fact]
+    public void IsSidebarPinned_JSONシリアライズおよび旧形式デシリアライズ_既定値falseとtrue復元が正しく動作すること()
+    {
+        // Arrange
+        var defaultSettings = new AppSettings();
+        var sut = new AppSettings
+        {
+            IsSidebarPinned = true
+        };
+
+        // Act
+        string json = JsonSerializer.Serialize(sut);
+        var restored = JsonSerializer.Deserialize<AppSettings>(json);
+        var legacyRestored = JsonSerializer.Deserialize<AppSettings>("{\"Theme\":0,\"LeftColumnWidth\":300}");
+
+        // Assert
+        Assert.False(defaultSettings.IsSidebarPinned);
+        Assert.NotNull(restored);
+        Assert.True(restored!.IsSidebarPinned);
+        Assert.NotNull(legacyRestored);
+        Assert.False(legacyRestored!.IsSidebarPinned);
+    }
 }

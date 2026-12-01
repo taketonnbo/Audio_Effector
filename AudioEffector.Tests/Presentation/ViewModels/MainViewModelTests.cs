@@ -1731,4 +1731,165 @@ public sealed class MainViewModelTests
             }
         }
     }
+
+    /// <summary>
+    /// ToggleSidebarPinCommand 実行時に IsSidebarPinned が切り替わり設定へ永続化され、
+    /// 次回 MainViewModel 初期化時に永続化済み状態が復元されることを検証します
+    /// </summary>
+    [Fact]
+    public void ToggleSidebarPinCommand_実行および再初期化時_IsSidebarPinnedが永続化および復元されること()
+    {
+        // Arrange
+        IServiceProvider? previousProvider = App.ServiceProvider;
+        var storedSettings = new AppSettings { IsSidebarPinned = false };
+        var settingsMock = new Mock<ISettingsService>();
+        settingsMock.Setup(s => s.LoadSettings()).Returns(() => storedSettings);
+        settingsMock
+            .Setup(s => s.UpdateSettings(It.IsAny<Action<AppSettings>>()))
+            .Callback<Action<AppSettings>>(update => update(storedSettings));
+
+        var audioServiceMock = new Mock<IAudioService>();
+        audioServiceMock.Setup(a => a.UserQueue).Returns(Array.Empty<Track>());
+        audioServiceMock.Setup(a => a.AlbumQueue).Returns(Array.Empty<Track>());
+
+        var trackRepoMock = new Mock<ITrackRepository>();
+        trackRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>())).ReturnsAsync(Array.Empty<Track>());
+        var favoriteRepoMock = new Mock<IFavoriteRepository>();
+        favoriteRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>())).ReturnsAsync(Array.Empty<FavoriteTrackEntry>());
+        var recentRepoMock = new Mock<IRecentTrackRepository>();
+        recentRepoMock.Setup(r => r.Load()).Returns(Array.Empty<RecentTrackEntry>());
+
+        var eventBus = new InMemoryEventBus();
+        var libraryService = new LibraryApplicationService(
+            trackRepoMock.Object,
+            favoriteRepoMock.Object,
+            new TagLibMetadataExtractor(),
+            eventBus);
+        var lyricsService = new LyricsApplicationService(new EmptyLyricsProviderStub(), eventBus);
+
+        var services = new ServiceCollection();
+        services.AddSingleton<IEventBus>(eventBus);
+        services.AddSingleton<IUiDispatcher>(new ImmediateDispatcherStub());
+        services.AddSingleton(settingsMock.Object);
+        services.AddSingleton(audioServiceMock.Object);
+        services.AddSingleton(new Mock<IAudioEngine>().Object);
+        services.AddSingleton<IListeningStatsRepository>(new InMemoryListeningStatsRepositoryStub());
+        services.AddSingleton(recentRepoMock.Object);
+        services.AddSingleton(new Mock<IAudioTranscodeService>().Object);
+        services.AddSingleton(libraryService);
+        services.AddSingleton(lyricsService);
+        services.AddSingleton<ListeningStatsApplicationService>();
+        services.AddSingleton<PlayerControlViewModel>();
+
+        try
+        {
+            using var provider = services.BuildServiceProvider();
+            App.ServiceProvider = provider;
+
+            using var sut = new MainViewModel();
+            Assert.False(sut.IsSidebarPinned);
+
+            // Act 1: サイドバー固定を ON へ切替
+            sut.ToggleSidebarPinCommand.Execute(null);
+
+            // Assert 1: ViewModel と永続化設定が true になること
+            Assert.True(sut.IsSidebarPinned);
+            Assert.True(storedSettings.IsSidebarPinned);
+
+            // Act 2: 再起動相当で別インスタンスを初期化
+            using var restored = new MainViewModel();
+
+            // Assert 2: 永続化されていた true が初期状態として復元されること
+            Assert.True(restored.IsSidebarPinned);
+
+            // Act 3: 再度トグルで解除
+            restored.ToggleSidebarPinCommand.Execute(null);
+            Assert.False(restored.IsSidebarPinned);
+            Assert.False(storedSettings.IsSidebarPinned);
+        }
+        finally
+        {
+            App.ServiceProvider = previousProvider;
+        }
+    }
+
+    /// <summary>
+    /// ヘッダー右上のクイックレイアウトトグルが使用する各コマンド（サイドバー固定・スペクトラム・右パネル・再生キュー）を実行した際、
+    /// 対応状態プロパティが正しく反転し、右パネル開閉連動（IsRightExtensionAreaVisible）も維持されることを検証します
+    /// </summary>
+    [Fact]
+    public void クイックレイアウトトグルコマンド_各ペイン切替実行時_状態プロパティと右パネル連動が正しく動作すること()
+    {
+        // Arrange
+        IServiceProvider? previousProvider = App.ServiceProvider;
+        var storedSettings = new AppSettings();
+        var settingsMock = new Mock<ISettingsService>();
+        settingsMock.Setup(s => s.LoadSettings()).Returns(() => storedSettings);
+        settingsMock
+            .Setup(s => s.UpdateSettings(It.IsAny<Action<AppSettings>>()))
+            .Callback<Action<AppSettings>>(update => update(storedSettings));
+
+        var audioServiceMock = new Mock<IAudioService>();
+        audioServiceMock.Setup(a => a.UserQueue).Returns(Array.Empty<Track>());
+        audioServiceMock.Setup(a => a.AlbumQueue).Returns(Array.Empty<Track>());
+
+        var trackRepoMock = new Mock<ITrackRepository>();
+        trackRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>())).ReturnsAsync(Array.Empty<Track>());
+        var favoriteRepoMock = new Mock<IFavoriteRepository>();
+        favoriteRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>())).ReturnsAsync(Array.Empty<FavoriteTrackEntry>());
+        var recentRepoMock = new Mock<IRecentTrackRepository>();
+        recentRepoMock.Setup(r => r.Load()).Returns(Array.Empty<RecentTrackEntry>());
+
+        var eventBus = new InMemoryEventBus();
+        var libraryService = new LibraryApplicationService(
+            trackRepoMock.Object,
+            favoriteRepoMock.Object,
+            new TagLibMetadataExtractor(),
+            eventBus);
+        var lyricsService = new LyricsApplicationService(new EmptyLyricsProviderStub(), eventBus);
+
+        var services = new ServiceCollection();
+        services.AddSingleton<IEventBus>(eventBus);
+        services.AddSingleton<IUiDispatcher>(new ImmediateDispatcherStub());
+        services.AddSingleton(settingsMock.Object);
+        services.AddSingleton(audioServiceMock.Object);
+        services.AddSingleton(new Mock<IAudioEngine>().Object);
+        services.AddSingleton<IListeningStatsRepository>(new InMemoryListeningStatsRepositoryStub());
+        services.AddSingleton(recentRepoMock.Object);
+        services.AddSingleton(new Mock<IAudioTranscodeService>().Object);
+        services.AddSingleton(libraryService);
+        services.AddSingleton(lyricsService);
+        services.AddSingleton<ListeningStatsApplicationService>();
+        services.AddSingleton<PlayerControlViewModel>();
+
+        try
+        {
+            using var provider = services.BuildServiceProvider();
+            App.ServiceProvider = provider;
+
+            using var sut = new MainViewModel();
+            Assert.NotNull(sut.PlayerControl);
+
+            bool initialSpectrum = sut.PlayerControl!.IsSpectrumVisible;
+            bool initialRightPanel = sut.IsRightPanelOpen;
+            bool initialQueue = sut.IsPlayQueuePanelOpen;
+
+            // Act
+            sut.ToggleSidebarPinCommand.Execute(null);
+            sut.PlayerControl.ToggleSpectrumCommand.Execute(null);
+            sut.ToggleRightPanelCommand.Execute(null);
+            sut.TogglePlayQueuePanelCommand.Execute(null);
+
+            // Assert
+            Assert.True(sut.IsSidebarPinned);
+            Assert.Equal(!initialSpectrum, sut.PlayerControl.IsSpectrumVisible);
+            Assert.Equal(!initialRightPanel, sut.IsRightPanelOpen);
+            Assert.Equal(!initialQueue, sut.IsPlayQueuePanelOpen);
+            Assert.Equal(sut.IsRightPanelOpen && !sut.IsAlbumViewMaximized, sut.IsRightExtensionAreaVisible);
+        }
+        finally
+        {
+            App.ServiceProvider = previousProvider;
+        }
+    }
 }

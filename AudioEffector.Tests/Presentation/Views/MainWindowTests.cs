@@ -535,6 +535,41 @@ public sealed class MainWindowTests
         Assert.Empty(legacyMinButtons);
     }
 
+    /// <summary>
+    /// MainWindow.xaml で SidebarControl.IsPinned が IsSidebarPinned へバインドされ、
+    /// MainWorkspaceRootGrid の Margin が IsSidebarPinned=True 時に 200,0,0,0 へ切り替わる定義であることを検証します
+    /// </summary>
+    [Fact]
+    public void MainWindowXaml_サイドバー固定連動定義_SidebarのIsPinnedと本文左マージンDataTriggerが定義されていること()
+    {
+        // Arrange
+        string? repoRoot = FindRepositoryRoot(AppContext.BaseDirectory);
+        Assert.NotNull(repoRoot);
+        string mainWindowXamlPath = Path.Combine(repoRoot!, "AudioEffector", "Presentation", "Views", "MainWindow.xaml");
+        var sut = XDocument.Load(mainWindowXamlPath);
+        XNamespace wpfn = "http://schemas.microsoft.com/winfx/2006/xaml/presentation";
+        XNamespace xNs = "http://schemas.microsoft.com/winfx/2006/xaml";
+        XNamespace viewsNs = "clr-namespace:AudioEffector.Presentation.Views";
+
+        // Act
+        var sidebar = System.Linq.Enumerable.Single(sut.Descendants(viewsNs + "SidebarControl"));
+        var workspaceGrid = System.Linq.Enumerable.Single(
+            sut.Descendants(wpfn + "Grid"),
+            el => string.Equals((string?)el.Attribute(xNs + "Name"), "MainWorkspaceRootGrid", StringComparison.Ordinal));
+        var pinTrigger = System.Linq.Enumerable.Single(
+            workspaceGrid.Descendants(wpfn + "DataTrigger"),
+            dt => string.Equals((string?)dt.Attribute("Binding"), "{Binding IsSidebarPinned}", StringComparison.Ordinal)
+                && string.Equals((string?)dt.Attribute("Value"), "True", StringComparison.Ordinal));
+        var pinnedMarginSetter = System.Linq.Enumerable.Single(
+            pinTrigger.Elements(wpfn + "Setter"),
+            s => string.Equals((string?)s.Attribute("Property"), "Margin", StringComparison.Ordinal));
+
+        // Assert
+        Assert.Equal("{Binding IsSidebarPinned, Mode=OneWay}", (string?)sidebar.Attribute("IsPinned"));
+        Assert.Null(workspaceGrid.Attribute("Margin"));
+        Assert.Equal("200,0,0,0", (string?)pinnedMarginSetter.Attribute("Value"));
+    }
+
     private static string? FindRepositoryRoot(string startDir)
     {
         var dir = new DirectoryInfo(startDir);
