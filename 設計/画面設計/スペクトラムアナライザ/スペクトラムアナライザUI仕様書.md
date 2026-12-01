@@ -35,7 +35,10 @@
 
 ## 3. 画面配置とペインレイアウト
 
-本文の最下行。上部の開閉ハンドルバーは高さ `22px`（中央寄せで矢印アイコンと `"SPECTRUM ANALYZER"` ラベル）、その下の `SpectrumSlidePanel` は高さ `0px`（格納時）／`140px`（展開時）。内部描画領域は中央固定幅 `768px` で、行0（高さ `22px`）に6分割周波数ラベル（`60Hz`, `250Hz`, `500Hz`, `1kHz`, `4kHz`, `16kHz`）、行1（`*`、高さ `90px`、下余白 `22px`）に下端基準線（高さ `1px`）と64本のバー（`UniformGrid Rows="1"`）を配置する。
+`MainWindow.xaml` の最下行（`Grid.Row="2"`）に専用 UserControl `SpectrumAnalyzerDrawerView.xaml` を配置する。
+- **ヘッダーバー（高さ `24px`）**: 左に FFT 解析スペック（`FftSpecText`）および支配周波数・音階名（`PeakFrequencyText`）、中央に開閉ハンドルボタン（`"SPECTRUM ANALYZER"`）と表示モード切替チップ（`BAR` / `M/S` / `SPEC`）、右にクイックオプション（`PEAK` / `dB`）および LUFS/CLIP 拡張スロットを配置する。
+- **アニメーション開閉パネル (`SpectrumSlidePanel`)**: 高さ `0px`（格納時）／`140px`（展開時）。内部は 3 ペイン構成（左ペインスロット `220px`・中央スペクトラム `* / MaxWidth=768px`・右ペインスロット `240px`）とし、コントロール幅が `1100px` 未満のときは左右ペインを自動で `Collapsed` に縮退して中央スペクトラムの視認性を保つ。
+- **中央スペクトラム (`SpectrumCanvasControl`)**: 上部に 6 分割周波数ラベル（`60Hz`, `250Hz`, `500Hz`, `1kHz`, `4kHz`, `16kHz`／ハイレゾ時 `20kHz`）、その下にカスタム `FrameworkElement` 描画領域（dB 水平グリッド `0/-20/-40/-60dB`、ピークホールド残像キャップ、`Bars` / `MidSide` / `Spectrogram` 3 モード）を配置する。
 
 ## 4. デザイントークンの適用
 
@@ -51,7 +54,7 @@
 
 - `PlayerControl.IsSpectrumVisible` でパネルを開閉し、`IsPlaying = True` のときバーを表示する。
 - 背景には現在再生中アートワーク（`SpectrumBackgroundImage` に `BlurEffect Radius="30"`、グレースケール画像 `SpectrumBackgroundImageGray`、および暗色グラデーション `#E60A0D14`）を配置する。
-- 各バーは固定高 `80px` + `RenderTransformOrigin="0.5,1"` に対して `SpectrumBarItem.ScaleY`（`0.0〜1.0` の正規化スケール値）を `ScaleTransform` へバインドし、不透明度は `ScaleY` の `ZeroToTransparent` コンバータで制御する。塗りはアルバムアートのドミナントカラーから動的生成された `SpectrumBarBrush`、枠線は `SpectrumBorderBrush` を使用する。
+- 各バー・ピークホールド・Mid/Side 重ね合わせ・ウォーターフォールはカスタム `FrameworkElement`（`SpectrumCanvasControl`）の `OnRender(DrawingContext)` と事前フリーズ済み `Pen`/`Brush`（アルバムアートのドミナントカラーから動的生成された `SpectrumBarBrush` / `SpectrumBorderBrush` を連動）および `WriteableBitmap` 行シフトで描画する。
 
 ## 6. アニメーションとインタラクション
 
@@ -61,7 +64,7 @@
 
 ## 7. パフォーマンス最適化要件
 
-64本の固定要素であるためコレクションのUI仮想化は対象外。FFT更新は `PlayerControlViewModel` で約30fps（`1000 / 30 ms`）にスロットリングし、`SpectrumBarItem` は変化量が `0.5` を超える場合（および `0.0` リセット時）のみ静的キャッシュ済みの `PropertyChangedEventArgs` で変更通知を発火する。各バーの伸縮は `Height` バインディングではなく `ScaleTransform.ScaleY`（GPU 合成・レイアウト再計算 0 回）で行い、`DropShadowEffect` や `BlurEffect`、`VisualBrush`（水面反射）は一切使用しない（詳細: [02_WPF仮想化・レンダリング軽量化.md](../../詳細設計/速度改善/02_WPF仮想化・レンダリング軽量化.md)）。
+64本の固定要素であるためコレクションのUI仮想化は対象外。FFT更新は `PlayerControlViewModel` で約30fps（`1000 / 30 ms`）にスロットリングし、非表示・停止・最小化時は解析を完全休止する。中央描画は `SpectrumCanvasControl` による単一要素 `OnRender` 描画とし、事前確保配列・DPI別キャッシュ済み `FormattedText`・フリーズ済み `Pen`/`Brush`・`WriteableBitmap` 行シフトを用いて 30fps 更新時のレイアウト再計算および GC 発生を極小化するとともに、`DropShadowEffect` や `VisualBrush`（水面反射）は一切使用しない（詳細: [02_WPF仮想化・レンダリング軽量化.md](../../詳細設計/速度改善/02_WPF仮想化・レンダリング軽量化.md)）。
 
 ## 8. 関連Issue・仕様書
 

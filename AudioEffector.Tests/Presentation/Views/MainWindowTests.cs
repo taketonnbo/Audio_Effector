@@ -86,30 +86,85 @@ public sealed class MainWindowTests
     }
 
     /// <summary>
-    /// MainWindow.xaml のスペクトラムバー描画が固定 Height=80 および ScaleTransform.ScaleY 構成であることを検証します。
+    /// MainWindow.xaml に SpectrumAnalyzerDrawerView が配置され、SpectrumAnalyzerDrawerView.xaml が 3 ペインおよび軽量カスタム描画 SpectrumCanvasControl 構成であることを検証します。
     /// </summary>
     [Fact]
-    public void MainWindowXaml_スペクトラムバー定義_固定HeightとScaleTransform構成であること()
+    public void MainWindowXaml_スペクトラムドロワー定義_専用UserControlとSpectrumCanvasControl構成であること()
     {
         // Arrange
         string? repoRoot = FindRepositoryRoot(AppContext.BaseDirectory);
         Assert.NotNull(repoRoot);
         string mainWindowXamlPath = Path.Combine(repoRoot!, "AudioEffector", "Presentation", "Views", "MainWindow.xaml");
-        var sut = XDocument.Load(mainWindowXamlPath);
+        string drawerXamlPath = Path.Combine(repoRoot!, "AudioEffector", "Presentation", "Views", "SpectrumAnalyzerDrawerView.xaml");
+        var mainDoc = XDocument.Load(mainWindowXamlPath);
+        var drawerDoc = XDocument.Load(drawerXamlPath);
         XNamespace wpfn = "http://schemas.microsoft.com/winfx/2006/xaml/presentation";
         XNamespace xNs = "http://schemas.microsoft.com/winfx/2006/xaml";
+        XNamespace viewsNs = "clr-namespace:AudioEffector.Presentation.Views";
+        XNamespace controlsNs = "clr-namespace:AudioEffector.Presentation.Controls";
 
         // Act
-        var spectrumControl = System.Linq.Enumerable.Single(
-            sut.Descendants(wpfn + "ItemsControl"),
-            el => string.Equals((string?)el.Attribute(xNs + "Name"), "SpectrumBarsControl", StringComparison.Ordinal));
-        var barBorder = System.Linq.Enumerable.Single(spectrumControl.Descendants(wpfn + "Border"));
-        var scaleTransform = System.Linq.Enumerable.Single(barBorder.Descendants(wpfn + "ScaleTransform"));
+        var drawerElement = System.Linq.Enumerable.Single(mainDoc.Descendants(viewsNs + "SpectrumAnalyzerDrawerView"));
+        var spectrumCanvas = System.Linq.Enumerable.Single(
+            drawerDoc.Descendants(controlsNs + "SpectrumCanvasControl"),
+            el => string.Equals((string?)el.Attribute(xNs + "Name"), "SpectrumCanvas", StringComparison.Ordinal));
+        var dropShadows = System.Linq.Enumerable.ToList(drawerDoc.Descendants(wpfn + "DropShadowEffect"));
+        var visualBrushes = System.Linq.Enumerable.ToList(drawerDoc.Descendants(wpfn + "VisualBrush"));
 
         // Assert
-        Assert.Equal("80", (string?)barBorder.Attribute("Height"));
-        Assert.Equal("0.5,1", (string?)barBorder.Attribute("RenderTransformOrigin"));
-        Assert.Equal("{Binding ScaleY}", (string?)scaleTransform.Attribute("ScaleY"));
+        Assert.Equal("2", (string?)drawerElement.Attribute("Grid.Row"));
+        Assert.Equal("{Binding PlayerControl.SpectrumDisplayMode}", (string?)spectrumCanvas.Attribute("DisplayMode"));
+        Assert.Equal("{Binding PlayerControl.ShowPeakHold}", (string?)spectrumCanvas.Attribute("ShowPeakHold"));
+        Assert.Equal("{Binding PlayerControl.ShowDbGrid}", (string?)spectrumCanvas.Attribute("ShowDbGrid"));
+        Assert.Empty(dropShadows);
+        Assert.Empty(visualBrushes);
+    }
+
+    /// <summary>
+    /// SpectrumAnalyzerDrawerView.UpdateResponsiveSidePanes が 1100px 境界で左右ペインを自動縮退／表示切替することを検証します。
+    /// </summary>
+    [Fact]
+    public void SpectrumAnalyzerDrawerView_幅1100px境界_左右ペインが自動縮退および展開されること()
+    {
+        // Arrange & Act
+        Exception? threadEx = null;
+        System.Windows.Visibility leftNarrow = System.Windows.Visibility.Visible;
+        System.Windows.Visibility rightNarrow = System.Windows.Visibility.Visible;
+        System.Windows.Visibility leftWide = System.Windows.Visibility.Collapsed;
+        System.Windows.Visibility rightWide = System.Windows.Visibility.Collapsed;
+
+        var staThread = new System.Threading.Thread(() =>
+        {
+            try
+            {
+                var sut = new AudioEffector.Presentation.Views.SpectrumAnalyzerDrawerView();
+                sut.UpdateResponsiveSidePanes(1099.0);
+                leftNarrow = sut.LeftMeterPane.Visibility;
+                rightNarrow = sut.RightTelemetryPane.Visibility;
+
+                sut.UpdateResponsiveSidePanes(1100.0);
+                leftWide = sut.LeftMeterPane.Visibility;
+                rightWide = sut.RightTelemetryPane.Visibility;
+            }
+            catch (Exception ex)
+            {
+                threadEx = ex;
+            }
+            finally
+            {
+                System.Windows.Threading.Dispatcher.CurrentDispatcher.InvokeShutdown();
+            }
+        });
+        staThread.SetApartmentState(System.Threading.ApartmentState.STA);
+        staThread.Start();
+        staThread.Join();
+
+        // Assert
+        Assert.Null(threadEx);
+        Assert.Equal(System.Windows.Visibility.Collapsed, leftNarrow);
+        Assert.Equal(System.Windows.Visibility.Collapsed, rightNarrow);
+        Assert.Equal(System.Windows.Visibility.Visible, leftWide);
+        Assert.Equal(System.Windows.Visibility.Visible, rightWide);
     }
 
     /// <summary>
