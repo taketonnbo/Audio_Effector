@@ -573,5 +573,129 @@ public sealed class AudioServicePlaylistTests
         Assert.Single(receivedPlaylist);
         Assert.DoesNotContain(receivedPlaylist, t => t.FilePath == tracks[1].FilePath);
     }
+
+    /// <summary>
+    /// ApplyShuffleSettings で設定を更新した際、設定がクローン保持され、シャッフル有効中であれば AlbumQueue のみが再シャッフルされ UserQueue に干渉しないことを検証します。
+    /// </summary>
+    [Fact]
+    public void ApplyShuffleSettings_シャッフル有効中に設定変更時_AlbumQueueのみ再シャッフルされUserQueueは維持されること()
+    {
+        // Arrange
+        var generator = new ReverseShuffleOrderGenerator();
+        using var sut = new AudioService(shuffleOrderGenerator: generator);
+        var tracks = CreateSampleTracks(5); // tracks[0]再生、tracks[1..4]がAlbumQueue
+        sut.SetPlaylist(tracks);
+        var reservedTrack = new Track { FilePath = @"C:\Music\reserved.mp3", Title = "Reserved" };
+        sut.EnqueueTracks(new[] { reservedTrack }, playNext: true);
+        sut.IsShuffleEnabled = true;
+
+        int generateCountBefore = generator.GenerateOrderCallCount;
+        List<Track>? notifiedPlaylist = null;
+        sut.PlaylistChanged += p => notifiedPlaylist = p;
+
+        var newSettings = new ShuffleSettings
+        {
+            Mode = ShuffleMode.Probabilistic,
+            ArtistAffinity = -0.5,
+            PlayCountBalance = 0.7,
+        };
+
+        // Act
+        sut.ApplyShuffleSettings(newSettings);
+        newSettings.ArtistAffinity = 1.0; // 呼び出し側の変更が内部へ波及しないこと
+
+        // Assert
+        Assert.Equal(-0.5, sut.ShuffleSettings.ArtistAffinity);
+        Assert.Equal(0.7, sut.ShuffleSettings.PlayCountBalance);
+        Assert.Equal(ShuffleMode.Probabilistic, sut.ShuffleSettings.Mode);
+        Assert.Equal(generateCountBefore + 1, generator.GenerateOrderCallCount);
+        Assert.NotNull(notifiedPlaylist);
+        Assert.Single(sut.UserQueue);
+        Assert.Equal(reservedTrack.FilePath, sut.UserQueue[0].FilePath);
+        Assert.Equal(reservedTrack.FilePath, notifiedPlaylist![0].FilePath);
+    }
+
+    /// <summary>
+    /// コンストラクタで ISettingsService を渡した場合、起動時に保存済みの ShuffleSettings が自動読み込み・適用されることを検証します。
+    /// </summary>
+    [Fact]
+    public void コンストラクタ_SettingsService指定時_初期ShuffleSettingsが自動適用されること()
+    {
+        // Arrange
+        var initialSettings = new AppSettings
+        {
+            ShuffleSettings = new ShuffleSettings
+            {
+                Mode = ShuffleMode.Probabilistic,
+                ArtistAffinity = -0.9,
+                AlbumAffinity = 0.3,
+                YearAffinity = -0.2,
+                PlayCountBalance = 0.4,
+            }
+        };
+        var settingsService = new StubSettingsService(initialSettings);
+
+        // Act
+        using var sut = new AudioService(settingsService: settingsService);
+
+        // Assert
+        Assert.Equal(initialSettings.ShuffleSettings, sut.ShuffleSettings);
+    }
+
+    private sealed class ReverseShuffleOrderGenerator : AudioEffector.Domain.Services.IShuffleOrderGenerator
+    {
+        public int GenerateOrderCallCount { get; private set; }
+
+        public IReadOnlyList<Track> GenerateOrder(AudioEffector.Domain.Services.ShuffleContext context)
+        {
+            GenerateOrderCallCount++;
+            return context.Candidates.Reverse().ToList();
+        }
+
+        public Track? SelectNextTrack(AudioEffector.Domain.Services.ShuffleContext context) =>
+            context.Candidates.Count > 0 ? context.Candidates[^1] : null;
+    }
+
+    private sealed class StubSettingsService : AudioEffector.Application.ApplicationServices.ISettingsService
+    {
+        private readonly AppSettings _settings;
+
+        public StubSettingsService(AppSettings settings)
+        {
+            _settings = settings;
+        }
+
+        public AppSettings LoadSettings() => _settings;
+
+        public System.Threading.Tasks.Task<AppSettings> LoadSettingsAsync(System.Threading.CancellationToken cancellationToken = default) =>
+            System.Threading.Tasks.Task.FromResult(_settings);
+
+        public void SaveSettings(AppSettings settings)
+        {
+        }
+
+        public System.Threading.Tasks.Task SaveSettingsAsync(AppSettings settings, System.Threading.CancellationToken cancellationToken = default) =>
+            System.Threading.Tasks.Task.CompletedTask;
+
+        public void UpdateSettings(Action<AppSettings> updateAction)
+        {
+            updateAction(_settings);
+        }
+
+        public System.Threading.Tasks.Task UpdateSettingsAsync(Action<AppSettings> updateAction, System.Threading.CancellationToken cancellationToken = default)
+        {
+            updateAction(_settings);
+            return System.Threading.Tasks.Task.CompletedTask;
+        }
+
+        public System.Threading.Tasks.Task<T?> GetSettingAsync<T>(string key, T? defaultValue = default, System.Threading.CancellationToken cancellationToken = default) =>
+            System.Threading.Tasks.Task.FromResult(defaultValue);
+
+        public System.Threading.Tasks.Task SaveSettingAsync<T>(string key, T value, System.Threading.CancellationToken cancellationToken = default) =>
+            System.Threading.Tasks.Task.CompletedTask;
+
+        public System.Threading.Tasks.Task<IReadOnlyDictionary<string, string>> GetAllSettingsAsync(System.Threading.CancellationToken cancellationToken = default) =>
+            System.Threading.Tasks.Task.FromResult<IReadOnlyDictionary<string, string>>(new Dictionary<string, string>());
+    }
 }
 
