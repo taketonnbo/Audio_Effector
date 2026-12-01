@@ -36,7 +36,7 @@
 ## 3. 画面配置とペインレイアウト
 
 - **位置付け**: `CurrentViewType = Favorites` は `PlaylistTracksView.xaml` を共用し、`DataContext` は `MainViewModel.Playlist`（`PlaylistViewModel`）。
-- **構造**: 背景アートワーク（`favorites_bg.png` + `BlurEffect` + 暗幕オーバーレイ）の上に、行0（ヘッダー `Auto`）と行1（仮想化楽曲 `ListBox` `*`）の2行で構成する。
+- **構造**: ルート `Grid` は透過背景（`Transparent`）とし、`MainWindow.xaml` の共通タブ背景レイヤー（`TabBackgroundLayer`：事前ブラー適用済みカスタム画像／アルバムアート／デフォルト）の上に、行0（ヘッダー `Auto`）と行1（仮想化楽曲 `ListBox` `*`）の2行で構成する（#666）。
 
 ## 4. デザイントークンの適用
 
@@ -51,7 +51,7 @@
 ## 5. 構成要素と永続化・メタデータ照合仕様
 
 1. **画面表示要素 (`PlaylistTracksView` / `PlaylistViewModel`)**:
-   - `IsFavoritesView = True` の場合、見出し `CurrentPlaylistName` に `"Favorites"` を表示し、背景画像に `Assets/Images/favorites_bg.png` を適用して `PlaylistTracks` に現在のお気に入り楽曲一覧を表示する。
+   - `IsFavoritesView = True` の場合、見出し `CurrentPlaylistName` に `"Favorites"` を表示し、`PlaylistTracks` に現在のお気に入り楽曲一覧を表示する。背景は他のタブと同様に `MainWindow.xaml` 背面の共通タブ背景レイヤー（`TabBackgroundLayer`）へ連動し、「お気に入り」個別設定 → 「すべてのタブ共通」設定の優先順で反映される（#666）。
    - 他画面（全曲一覧、アルバム一覧、アーティスト一覧、最近再生した曲、再生キュー等）でお気に入りトグルが実行された場合も、お気に入り画面表示中であればリアルタイムにリストへ反映される（なお、設定画面の「アルバム一覧のアートサイズ」設定はアルバム一覧のグリッド表示専用であり、お気に入り画面のリスト表示レイアウトには影響しない）。
 2. **メタデータベース永続化と照合仕様 (`FavoriteTrackEntry` / `FavoriteTrackMatcher` / `JsonFavoriteRepository`)**:
    - **保存先とスキーマ**: `IDataDirectoryProvider` が解決するデータ保存先ディレクトリ（既定: `%AppData%\AudioEffector`、設定画面「データ管理・その他」から変更可能）配下の `favorites.json` に `Title`, `Artist`, `Album`, `TrackNumber`, `DurationSeconds`, `LastKnownFilePath`, `AddedAt` を持つ `FavoriteTrackEntry` のJSON配列としてアトミック保存（`.tmp` 経由）する。保存先変更時は `LibraryViewModel.ReloadFavoritesFromRepository()` によりお気に入り一覧と表示状態を即時再読込する。旧形式（ファイルパス文字列配列 `List<string>`）からは起動時に自動マイグレーションを行い、一時的なI/O読み取りエラー時には既存ファイルを空配列で上書き破壊しない保護機構を備える。
@@ -81,4 +81,4 @@
 - [主要オブジェクト一覧](../../主要オブジェクト/index.md)
 - [デザイントークン](../../デザインシステム/01_デザイントークン仕様書.md)・[共通コントロール](../../デザインシステム/02_共通コントロールスタイル仕様書.md)
 - [プレイリスト内楽曲UI仕様書](../プレイリスト内楽曲/プレイリスト内楽曲UI仕様書.md)
-- 関連Issue: [#265](https://github.com/taketonnbo/Audio_Effector/issues/265)
+- 関連Issue: [#265](https://github.com/taketonnbo/Audio_Effector/issues/265)、[#666](https://github.com/taketonnbo/Audio_Effector/issues/666)（独自固定背景・リアルタイム `BlurEffect` 撤去と共通タブ背景レイヤー連動）

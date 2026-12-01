@@ -408,6 +408,34 @@ public sealed class MainWindowTests
         Assert.True(deviceChangeIndex < miniPlayerGuardIndex);
     }
 
+    /// <summary>
+    /// PlaylistTracksView.xaml に独自背景 Image（PlaylistBackgroundImage）およびリアルタイム BlurEffect が存在せず、
+    /// ルート Grid が透過構成（Transparent）で背面の共通タブ背景レイヤー（TabBackgroundLayer）を遮らないことを検証します。
+    /// </summary>
+    [Fact]
+    public void PlaylistTracksViewXaml_背景構成_独自背景ImageとリアルタイムBlurEffectが存在せず透過構成であること()
+    {
+        // Arrange
+        string? repoRoot = FindRepositoryRoot(AppContext.BaseDirectory);
+        Assert.NotNull(repoRoot);
+        string playlistTracksXamlPath = Path.Combine(repoRoot!, "AudioEffector", "Presentation", "Views", "PlaylistTracksView.xaml");
+        var sut = XDocument.Load(playlistTracksXamlPath);
+        XNamespace wpfn = "http://schemas.microsoft.com/winfx/2006/xaml/presentation";
+
+        // Act
+        var rootGrid = System.Linq.Enumerable.First(sut.Root!.Elements(wpfn + "Grid"));
+        var blurEffects = System.Linq.Enumerable.ToList(sut.Descendants(wpfn + "BlurEffect"));
+        var legacyBgImages = System.Linq.Enumerable.ToList(
+            System.Linq.Enumerable.Where(
+                sut.Descendants(wpfn + "Image"),
+                img => string.Equals((string?)img.Attribute("Source"), "{Binding PlaylistBackgroundImage}", StringComparison.Ordinal)));
+
+        // Assert
+        Assert.Equal("Transparent", (string?)rootGrid.Attribute("Background"));
+        Assert.Empty(blurEffects);
+        Assert.Empty(legacyBgImages);
+    }
+
     private static string? FindRepositoryRoot(string startDir)
     {
         var dir = new DirectoryInfo(startDir);

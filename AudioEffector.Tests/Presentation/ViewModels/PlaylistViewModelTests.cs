@@ -136,7 +136,7 @@ public sealed class PlaylistViewModelTests
         var favoriteTrack = new Track { FilePath = @"C:\Music\fav.mp3", Title = "Fav Song" };
 
         // Act
-        sut.ShowFavorites(new[] { favoriteTrack }, null);
+        sut.ShowFavorites(new[] { favoriteTrack });
 
         // Assert
         Assert.True(sut.IsFavoritesView);

@@ -78,3 +78,4 @@ ListBoxがスクロールを所有する。Recycling／Pixelなどの4条件は�
 - [主要オブジェクト一覧](../../主要オブジェクト/index.md)
 - [デザイントークン](../../デザインシステム/01_デザイントークン仕様書.md)・[共通コントロール](../../デザインシステム/02_共通コントロールスタイル仕様書.md)
 - [コードビハインド](../../../AudioEffector/Presentation/Views/PlaylistSelectionDialog.xaml.cs)
+- [PlaylistViewModel](../../../AudioEffector/Presentation/ViewModels/PlaylistViewModel.cs)（#666 での背景プロパティ整理後もダイアログ連携・重複スキップ仕様に変更なし）

@@ -73,3 +73,4 @@ ListBox内のWrapPanelは仮想化パネルではない。標準の大量コレ�
 - [文字入力ダイアログUI仕様書](../文字入力ダイアログ/文字入力ダイアログUI仕様書.md)
 - [コードビハインド](../../../AudioEffector/Presentation/Views/PlaylistSelectorView.xaml.cs)
 - [PlaylistViewModel](../../../AudioEffector/Presentation/ViewModels/PlaylistViewModel.cs)
+- 関連Issue: [#666](https://github.com/taketonnbo/Audio_Effector/issues/666)（遷移先 `PlaylistTracksView` の独自背景撤去・`Playlists` 共通タブ背景設定への統一連動）

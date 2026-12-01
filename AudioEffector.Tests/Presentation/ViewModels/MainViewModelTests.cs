@@ -1574,4 +1574,161 @@ public sealed class MainViewModelTests
             App.ServiceProvider = previousProvider;
         }
     }
+
+    /// <summary>
+    /// お気に入りタブ（ViewType.Favorites）およびプレイリスト内楽曲（ViewType.PlaylistTracks）切替時に、
+    /// 個別設定 → すべてのタブ共通設定の優先順で CurrentTabBackgroundImageSource / IsTabBackgroundVisible が反映されることを検証します。
+    /// </summary>
+    [Fact]
+    public async Task タブ背景設定_お気に入りおよびプレイリスト内楽曲タブ切替時_個別設定から全体共通設定の優先順で反映されること()
+    {
+        // Arrange
+        var previousProvider = App.ServiceProvider;
+        string commonPngPath = Path.Combine(Path.GetTempPath(), $"ae_fav_common_{Guid.NewGuid():N}.png");
+        string favPngPath = Path.Combine(Path.GetTempPath(), $"ae_fav_custom_{Guid.NewGuid():N}.png");
+
+        byte[] pngBytes = Convert.FromBase64String(
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==");
+        File.WriteAllBytes(commonPngPath, pngBytes);
+        File.WriteAllBytes(favPngPath, pngBytes);
+
+        try
+        {
+            var services = new ServiceCollection();
+            var eventBus = new InMemoryEventBus();
+            var dispatcher = new ImmediateDispatcherStub();
+            var currentSettings = new AppSettings
+            {
+                DefaultTabBackground = new TabBackgroundConfig
+                {
+                    BackgroundType = TabBackgroundType.CustomImage,
+                    ImagePath = commonPngPath,
+                    Opacity = 0.5,
+                    BlurRadius = 0.0
+                },
+                TabBackgrounds = new Dictionary<string, TabBackgroundConfig>
+                {
+                    [nameof(ViewType.Favorites)] = new TabBackgroundConfig
+                    {
+                        BackgroundType = TabBackgroundType.CustomImage,
+                        ImagePath = favPngPath,
+                        Opacity = 0.8,
+                        BlurRadius = 0.0
+                    },
+                    [nameof(ViewType.Playlists)] = new TabBackgroundConfig
+                    {
+                        BackgroundType = TabBackgroundType.AlbumArt,
+                        Opacity = 0.4,
+                        BlurRadius = 0.0
+                    }
+                }
+            };
+
+            var settingsMock = new Mock<ISettingsService>();
+            settingsMock.Setup(s => s.LoadSettings()).Returns(() => currentSettings);
+
+            var audioServiceMock = new Mock<IAudioService>();
+            audioServiceMock.Setup(a => a.UserQueue).Returns(Array.Empty<Track>());
+            audioServiceMock.Setup(a => a.AlbumQueue).Returns(Array.Empty<Track>());
+
+            var trackRepoMock = new Mock<ITrackRepository>();
+            trackRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>())).ReturnsAsync(Array.Empty<Track>());
+            var favoriteRepoMock = new Mock<IFavoriteRepository>();
+            favoriteRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>())).ReturnsAsync(Array.Empty<FavoriteTrackEntry>());
+            var recentRepoMock = new Mock<IRecentTrackRepository>();
+            recentRepoMock.Setup(r => r.Load()).Returns(Array.Empty<RecentTrackEntry>());
+            var transcodeMock = new Mock<IAudioTranscodeService>();
+            var libraryService = new LibraryApplicationService(
+                trackRepoMock.Object,
+                favoriteRepoMock.Object,
+                new TagLibMetadataExtractor(),
+                eventBus);
+            var lyricsService = new LyricsApplicationService(new EmptyLyricsProviderStub(), eventBus);
+
+            services.AddSingleton<IEventBus>(eventBus);
+            services.AddSingleton<IUiDispatcher>(dispatcher);
+            services.AddSingleton(settingsMock.Object);
+            services.AddSingleton(audioServiceMock.Object);
+            services.AddSingleton(new Mock<IAudioEngine>().Object);
+            services.AddSingleton<IListeningStatsRepository>(new InMemoryListeningStatsRepositoryStub());
+            services.AddSingleton(recentRepoMock.Object);
+            services.AddSingleton(transcodeMock.Object);
+            services.AddSingleton(libraryService);
+            services.AddSingleton(lyricsService);
+            services.AddSingleton<ListeningStatsApplicationService>();
+            services.AddSingleton<PlayerControlViewModel>();
+            services.AddSingleton<LibraryViewModel>();
+            services.AddSingleton<AlbumDetailViewModel>();
+            services.AddSingleton<AllSongsViewModel>();
+            services.AddSingleton<ArtistsViewModel>();
+            services.AddSingleton<RecentViewModel>();
+            services.AddSingleton<LyricsViewModel>();
+            services.AddSingleton<ListeningStatsViewModel>();
+
+            using var provider = services.BuildServiceProvider();
+            App.ServiceProvider = provider;
+
+            using var sut = new MainViewModel();
+            await sut.WaitForPendingTabBackgroundLoadAsync();
+
+            // Act & Assert 1: Favorites 個別設定が全体共通設定より優先されること
+            sut.CurrentViewType = ViewType.Favorites;
+            await sut.WaitForPendingTabBackgroundLoadAsync();
+            Assert.True(sut.IsTabBackgroundVisible);
+            Assert.NotNull(sut.CurrentTabBackgroundImageSource);
+            Assert.Equal(0.8, sut.CurrentTabBackgroundOpacity);
+
+            // Act & Assert 2: Favorites 個別設定を外すと全体共通設定へフォールバックすること
+            sut.ApplyTabBackgroundSettings(
+                currentSettings.DefaultTabBackground,
+                new Dictionary<string, TabBackgroundConfig>
+                {
+                    [nameof(ViewType.Playlists)] = currentSettings.TabBackgrounds[nameof(ViewType.Playlists)]
+                });
+            await sut.WaitForPendingTabBackgroundLoadAsync();
+            Assert.True(sut.IsTabBackgroundVisible);
+            Assert.NotNull(sut.CurrentTabBackgroundImageSource);
+            Assert.Equal(0.5, sut.CurrentTabBackgroundOpacity);
+
+            // Act & Assert 3: 全体共通設定を Default にすると Favorites でも非表示になること
+            sut.ApplyTabBackgroundSettings(
+                new TabBackgroundConfig { BackgroundType = TabBackgroundType.Default },
+                new Dictionary<string, TabBackgroundConfig>
+                {
+                    [nameof(ViewType.Playlists)] = currentSettings.TabBackgrounds[nameof(ViewType.Playlists)]
+                });
+            await sut.WaitForPendingTabBackgroundLoadAsync();
+            Assert.False(sut.IsTabBackgroundVisible);
+            Assert.Null(sut.CurrentTabBackgroundImageSource);
+
+            // Act & Assert 4: PlaylistTracks は親タブ Playlists の AlbumArt 設定を継承すること
+            using var ms = new MemoryStream(pngBytes);
+            var albumArt = new BitmapImage();
+            albumArt.BeginInit();
+            albumArt.CacheOption = BitmapCacheOption.OnLoad;
+            albumArt.StreamSource = ms;
+            albumArt.EndInit();
+            albumArt.Freeze();
+
+            sut.NowPlayingImage = albumArt;
+            sut.CurrentViewType = ViewType.PlaylistTracks;
+            await sut.WaitForPendingTabBackgroundLoadAsync();
+            Assert.True(sut.IsTabBackgroundVisible);
+            Assert.Same(albumArt, sut.CurrentTabBackgroundImageSource);
+            Assert.Equal(0.4, sut.CurrentTabBackgroundOpacity);
+        }
+        finally
+        {
+            App.ServiceProvider = previousProvider;
+            if (File.Exists(commonPngPath))
+            {
+                File.Delete(commonPngPath);
+            }
+
+            if (File.Exists(favPngPath))
+            {
+                File.Delete(favPngPath);
+            }
+        }
+    }
 }

@@ -7,22 +7,12 @@
              xmlns:services="clr-namespace:AudioEffector.Presentation.AttachedProperties"
              mc:Ignorable="d" 
              d:DesignHeight="450" d:DesignWidth="800">
-            <Grid >
+            <Grid Background="Transparent">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
                     <RowDefinition Height="*"/>
                 </Grid.RowDefinitions>
 
-                <!-- Background Image (Blurred & Darkened) -->
-                <Grid Grid.RowSpan="2" ClipToBounds="True">
-                    <Image Source="{Binding PlaylistBackgroundImage}" Stretch="UniformToFill">
-                        <Image.Effect>
-                            <BlurEffect Radius="30"/>
-                        </Image.Effect>
-                    </Image>
-                    <Rectangle Fill="#66000000"/> <!-- Reduced opacity (40%) for better visibility -->
-                </Grid>
-                
                 <!-- Playlist Header -->
                 <!-- Playlist Header -->
                 <Grid Grid.Row="0" Background="{DynamicResource ControlBackgroundBrush}" Margin="0,0,0,10">
