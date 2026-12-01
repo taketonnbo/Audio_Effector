@@ -1,6 +1,8 @@
+using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Media;
 using System.Windows.Shell;
 using AudioEffector.Presentation.Views;
 using AudioEffector.Tests.Presentation.Diagnostics;
@@ -142,6 +144,76 @@ public sealed class TitleBarViewTests
                 Assert.Equal("最大化", normalToolTip);
                 Assert.Equal("元に戻す", maximizedToolTip);
                 Assert.False(listener.HasErrors, $"バインディングエラーが発生しました: {string.Join("; ", listener.Errors)}");
+            }
+            finally
+            {
+                hostWindow.Close();
+            }
+        });
+    }
+
+    /// <summary>
+    /// TitleBarIconToggleButtonStyle が IsChecked=True 時にアクティブ背景（TitleBarActiveIndicatorBrush）と
+    /// アクセント前景（NeonCyanBrush）を Style.Triggers 経由で適用し、ControlTemplate.Triggers での背景上書きを持たないこと、
+    /// および操作ボタン 3 スタイルすべてに IsKeyboardFocused トリガーが定義されていることを検証します。
+    /// </summary>
+    [Fact]
+    public void TitleBarResources_トグル選択状態とキーボードフォーカス_アクティブ配色維持とフォーカス枠トリガーが定義されていること()
+    {
+        WpfStaTestHelper.RunInStaThread(() =>
+        {
+            // Arrange
+            var themeDict = WpfStaTestHelper.CreateThemeDictionary("DarkTheme.xaml");
+            var titleBarDict = WpfStaTestHelper.CreateThemeDictionary("TitleBarResources.xaml");
+            var expectedActiveBg = Assert.IsType<SolidColorBrush>(themeDict["TitleBarActiveIndicatorBrush"]).Color;
+            var expectedAccentFg = Assert.IsType<SolidColorBrush>(themeDict["NeonCyanBrush"]).Color;
+
+            var menuStyle = Assert.IsType<Style>(titleBarDict["TitleBarMenuButtonStyle"]);
+            var iconStyle = Assert.IsType<Style>(titleBarDict["TitleBarIconButtonStyle"]);
+            var toggleStyle = Assert.IsType<Style>(titleBarDict["TitleBarIconToggleButtonStyle"]);
+
+            var sut = new ToggleButton
+            {
+                Style = toggleStyle,
+                IsChecked = true
+            };
+            var hostWindow = new Window
+            {
+                Width = 200,
+                Height = 100,
+                ShowInTaskbar = false,
+                WindowStyle = WindowStyle.None,
+                Left = -20000,
+                Top = -20000,
+                Content = sut
+            };
+            hostWindow.Resources.MergedDictionaries.Add(themeDict);
+            hostWindow.Resources.MergedDictionaries.Add(titleBarDict);
+
+            try
+            {
+                // Act
+                hostWindow.Show();
+                hostWindow.UpdateLayout();
+
+                var actualBg = Assert.IsType<SolidColorBrush>(sut.Background).Color;
+                var actualFg = Assert.IsType<SolidColorBrush>(sut.Foreground).Color;
+                var toggleTemplate = Assert.IsType<ControlTemplate>(
+                    toggleStyle.Setters.OfType<Setter>().Single(s => s.Property == Control.TemplateProperty).Value);
+
+                // Assert: 選択中アクティブ背景・前景が適用され、Template.Triggers での背景無条件上書きがないこと
+                Assert.Equal(expectedActiveBg, actualBg);
+                Assert.Equal(expectedAccentFg, actualFg);
+                Assert.Empty(toggleTemplate.Triggers);
+
+                // Assert: IDE 操作ボタン 3 スタイルすべてに IsKeyboardFocused=True の BorderBrush トリガーがあること
+                foreach (var style in new[] { menuStyle, iconStyle, toggleStyle })
+                {
+                    bool hasKeyboardFocusTrigger = style.Triggers
+                        .OfType<Trigger>()
+                        .Any(t => t.Property == UIElement.IsKeyboardFocusedProperty && Equals(t.Value, true));
+                    Assert.True(hasKeyboardFocusTrigger, $"IsKeyboardFocused トリガーが定義されていません: {style.TargetType?.Name}");
+                }
             }
             finally
             {
