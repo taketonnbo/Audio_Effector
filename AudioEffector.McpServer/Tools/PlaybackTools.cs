@@ -746,6 +746,32 @@ public sealed class PlaybackTools
         }
     }
 
+    /// <summary>
+    /// 起動中の Audio Effector で現在再生中または一時停止中の楽曲をお気に入り登録または解除します。
+    /// </summary>
+    /// <param name="isFavorite">設定するお気に入り状態（<see langword="true"/>: お気に入り登録 / <see langword="false"/>: お気に入り解除、既定値: <see langword="true"/>）。</param>
+    /// <param name="cancellationToken">キャンセル要求トークン。</param>
+    /// <returns>お気に入り設定結果および対象楽曲情報を含む統一 JSON 応答。</returns>
+    [McpServerTool(Name = "favorite_current_track")]
+    [Description("起動中の Audio Effector で現在再生中または一時停止中の楽曲をお気に入り登録（isFavorite: true）または解除（isFavorite: false）します。すでに期待する状態の場合は反転させず冪等に成功応答（changed: false）を返します。WPF 本体の再生バー・ミニプレイヤー・お気に入り一覧・全曲一覧へリアルタイム同期し、ウィンドウ状態や再生状態は変更しません。完全停止中（アクティブトラックなし）の場合はエラーを返します。Audio Effector 本体が未起動の場合は、先に launch_app（例: mode: \"mini_player\"）で起動してから再実行してください。")]
+    public async Task<CallToolResult> FavoriteCurrentTrackAsync(
+        [Description("設定するお気に入り状態（true: お気に入り登録 / false: お気に入り解除、既定値: true）")] bool isFavorite = true,
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            PlaybackControlResult<FavoriteTrackResponse> result = await _playbackGateway
+                .SetCurrentTrackFavoriteAsync(isFavorite, cancellationToken)
+                .ConfigureAwait(false);
+
+            return FormatGatewayResult(result);
+        }
+        catch (Exception ex)
+        {
+            return McpResponseFormatter.FromException(ex, _logger);
+        }
+    }
+
     private static bool TryValidateStartTrackParameters(
         string? startTrackId,
         int? startTrackIndex,

@@ -1,5 +1,6 @@
 using System;
 using System.Diagnostics.CodeAnalysis;
+using System.Linq;
 using System.Threading;
 using System.Windows;
 using AudioEffector.Application;
@@ -137,7 +138,29 @@ public partial class App : System.Windows.Application
             ServiceProvider.GetRequiredService<IAudioService>(),
             ServiceProvider.GetRequiredService<IUiDispatcher>(),
             ServiceProvider.GetRequiredService<PlaylistApplicationService>(),
-            ServiceProvider.GetRequiredService<EqualizerApplicationService>());
+            ServiceProvider.GetRequiredService<EqualizerApplicationService>(),
+            onFavoriteSynced: (track, isFavorite) =>
+            {
+                if (mainWindow.DataContext is AudioEffector.Presentation.ViewModels.MainViewModel vm)
+                {
+                    vm.Library?.ReloadFavoritesFromRepository();
+                    if (vm.IsFavoritesView)
+                    {
+                        if (isFavorite)
+                        {
+                            var matchedLibraryTrack = vm.Library?.Tracks.FirstOrDefault(t =>
+                                t.Id == track.Id
+                                || (!string.IsNullOrWhiteSpace(track.FilePath)
+                                    && string.Equals(t.FilePath, track.FilePath, StringComparison.OrdinalIgnoreCase)));
+                            vm.Playlist?.AddFavoriteTrack(matchedLibraryTrack ?? track);
+                        }
+                        else
+                        {
+                            vm.Playlist?.RemoveDisplayedTrack(track);
+                        }
+                    }
+                }
+            });
         _ipcServer = new AppIpcServer(ipcCommandHandler);
         _ipcServer.Start();
     }

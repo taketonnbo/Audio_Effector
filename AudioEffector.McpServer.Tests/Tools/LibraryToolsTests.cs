@@ -9,6 +9,8 @@ using AudioEffector.Domain.Repositories;
 using AudioEffector.Domain.ValueObjects;
 using AudioEffector.Infrastructure.Library;
 using AudioEffector.Infrastructure.Repository;
+using AudioEffector.McpServer.Dtos;
+using AudioEffector.McpServer.Gateways;
 using AudioEffector.McpServer.Protocol;
 using AudioEffector.McpServer.Tools;
 using Microsoft.Extensions.Logging;
@@ -948,6 +950,256 @@ public sealed class LibraryToolsTests
         loggerMock.Setup(l => l.IsEnabled(It.IsAny<LogLevel>())).Returns(true);
 
         return new LibraryTools(libraryService, loggerMock.Object);
+    }
+
+    /// <summary>
+    /// set_track_favorite が WPF 未起動時でも trackId 指定でお気に入り登録・冪等再登録・解除を行い、favorites.json へプロセス間ロック付きで永続化することを検証します。
+    /// </summary>
+    [Fact]
+    public async Task SetTrackFavoriteAsync_WPF未起動時にtrackId指定_登録と冪等再実行と解除が永続化される()
+    {
+        // Arrange
+        string tempDir = Path.Combine(Path.GetTempPath(), $"AudioEffectorLibFavTest_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var dataDirProvider = new StaticDataDirectoryProvider(tempDir, isCustomDirectory: true);
+            using var trackRepo = new JsonTrackRepository(dataDirProvider);
+            using var favRepo = new JsonFavoriteRepository(dataDirProvider);
+            var track = CreateTrack("Blue Note", "Miles Trio", "Midnight Sessions", "Jazz", filePath: @"C:\Music\Jazz\BlueNote.flac");
+            await trackRepo.SaveAsync(track);
+
+            var libraryService = new LibraryApplicationService(
+                trackRepo,
+                favRepo,
+                new Mock<IMetadataExtractor>().Object,
+                new Mock<IEventBus>().Object);
+
+            var gatewayMock = new Mock<IPlaybackControlGateway>();
+            var loggerMock = new Mock<ILogger<LibraryTools>>();
+            var sut = new LibraryTools(libraryService, loggerMock.Object, gatewayMock.Object, dataDirProvider);
+
+            // Act 1: 登録（false -> true）
+            CallToolResult addResult = await sut.SetTrackFavoriteAsync(trackId: track.Id.Value.ToString("D"), isFavorite: true);
+            // Act 2: 冪等再登録（true -> true）
+            CallToolResult idempotentResult = await sut.SetTrackFavoriteAsync(trackId: track.Id.Value.ToString("D"), isFavorite: true);
+            // Act 3: 解除（true -> false）
+            CallToolResult removeResult = await sut.SetTrackFavoriteAsync(trackId: track.Id.Value.ToString("D"), isFavorite: false);
+
+            // Assert
+            Assert.False(addResult.IsError ?? false);
+            using (JsonDocument doc1 = JsonDocument.Parse(GetSingleText(addResult)))
+            {
+                JsonElement data1 = doc1.RootElement.GetProperty("data");
+                Assert.True(data1.GetProperty("isFavorite").GetBoolean());
+                Assert.True(data1.GetProperty("changed").GetBoolean());
+                Assert.Equal(track.Id.Value, data1.GetProperty("track").GetProperty("id").GetGuid());
+            }
+
+            Assert.False(idempotentResult.IsError ?? false);
+            using (JsonDocument doc2 = JsonDocument.Parse(GetSingleText(idempotentResult)))
+            {
+                JsonElement data2 = doc2.RootElement.GetProperty("data");
+                Assert.True(data2.GetProperty("isFavorite").GetBoolean());
+                Assert.False(data2.GetProperty("changed").GetBoolean());
+            }
+
+            Assert.False(removeResult.IsError ?? false);
+            using (JsonDocument doc3 = JsonDocument.Parse(GetSingleText(removeResult)))
+            {
+                JsonElement data3 = doc3.RootElement.GetProperty("data");
+                Assert.False(data3.GetProperty("isFavorite").GetBoolean());
+                Assert.True(data3.GetProperty("changed").GetBoolean());
+            }
+
+            Assert.False(await favRepo.ContainsAsync(track));
+            // カスタム --data-dir 使用時は WPF 本体 IPC を呼ばない
+            gatewayMock.Verify(
+                g => g.SetTrackFavoriteAsync(It.IsAny<TrackId?>(), It.IsAny<string?>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()),
+                Times.Never);
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, recursive: true);
+            }
+        }
+    }
+
+    /// <summary>
+    /// set_track_favorite で既定データディレクトリかつ WPF 起動中の場合、IPC ゲートウェイ経由で実行・同期されることを検証します。
+    /// </summary>
+    [Fact]
+    public async Task SetTrackFavoriteAsync_既定ディレクトリかつWPF起動中_IPC経由で結果が返る()
+    {
+        // Arrange
+        var track = CreateTrack("Sync Song", "Artist", "Album", "Rock", filePath: @"C:\Music\Rock\sync.flac");
+        var trackRepoMock = new Mock<ITrackRepository>();
+        var favRepoMock = new Mock<IFavoriteRepository>();
+        var libraryService = new LibraryApplicationService(
+            trackRepoMock.Object,
+            favRepoMock.Object,
+            new Mock<IMetadataExtractor>().Object,
+            new Mock<IEventBus>().Object);
+
+        var gatewayMock = new Mock<IPlaybackControlGateway>();
+        gatewayMock
+            .Setup(g => g.SetTrackFavoriteAsync(
+                It.Is<TrackId?>(id => id.HasValue && id.Value == track.Id),
+                null,
+                true,
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(PlaybackControlResult<FavoriteTrackResponse>.Success(
+                new FavoriteTrackResponse(PlayedTrackDto.FromEntity(track), IsFavorite: true, Changed: true)));
+
+        var dataDirProvider = new StaticDataDirectoryProvider(@"C:\DefaultData", isCustomDirectory: false);
+        var sut = new LibraryTools(libraryService, new Mock<ILogger<LibraryTools>>().Object, gatewayMock.Object, dataDirProvider);
+
+        // Act
+        CallToolResult result = await sut.SetTrackFavoriteAsync(trackId: track.Id.Value.ToString("D"), isFavorite: true);
+
+        // Assert
+        Assert.False(result.IsError ?? false);
+        using JsonDocument doc = JsonDocument.Parse(GetSingleText(result));
+        Assert.True(doc.RootElement.GetProperty("ok").GetBoolean());
+        Assert.True(doc.RootElement.GetProperty("data").GetProperty("isFavorite").GetBoolean());
+        Assert.True(doc.RootElement.GetProperty("data").GetProperty("changed").GetBoolean());
+        gatewayMock.Verify(
+            g => g.SetTrackFavoriteAsync(It.Is<TrackId?>(id => id == track.Id), null, true, It.IsAny<CancellationToken>()),
+            Times.Once);
+    }
+
+    /// <summary>
+    /// set_track_favorite で既定データディレクトリかつ WPF 未起動（WPF_APP_NOT_RUNNING）の場合、ローカルの LibraryApplicationService へフォールバックして filePath 指定で登録できることを検証します。
+    /// </summary>
+    [Fact]
+    public async Task SetTrackFavoriteAsync_WPF未起動フォールバック時にfilePath指定_ローカル永続化が成功する()
+    {
+        // Arrange
+        const string filePath = @"C:\Music\Jazz\Fallback.flac";
+        var track = CreateTrack("Fallback Song", "Miles Trio", "Album", "Jazz", filePath: filePath);
+        var trackRepoMock = new Mock<ITrackRepository>();
+        trackRepoMock
+            .Setup(r => r.GetByPathAsync(It.Is<AudioPath>(p => p.Value == filePath), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(track);
+
+        var favRepoMock = new Mock<IFavoriteRepository>();
+        favRepoMock.Setup(r => r.ContainsAsync(track, It.IsAny<CancellationToken>())).ReturnsAsync(false);
+        favRepoMock.Setup(r => r.AddOrUpdateAsync(It.IsAny<FavoriteTrackEntry>(), It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
+
+        var libraryService = new LibraryApplicationService(
+            trackRepoMock.Object,
+            favRepoMock.Object,
+            new Mock<IMetadataExtractor>().Object,
+            new Mock<IEventBus>().Object);
+
+        var gatewayMock = new Mock<IPlaybackControlGateway>();
+        gatewayMock
+            .Setup(g => g.SetTrackFavoriteAsync(null, filePath, true, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(PlaybackControlResult<FavoriteTrackResponse>.Failure(
+                McpErrorCodes.WPF_APP_NOT_RUNNING,
+                McpErrorMapper.GetPublicMessage(McpErrorCodes.WPF_APP_NOT_RUNNING)));
+
+        var dataDirProvider = new StaticDataDirectoryProvider(@"C:\DefaultData", isCustomDirectory: false);
+        var sut = new LibraryTools(libraryService, new Mock<ILogger<LibraryTools>>().Object, gatewayMock.Object, dataDirProvider);
+
+        // Act
+        CallToolResult result = await sut.SetTrackFavoriteAsync(filePath: $"  {filePath}  ", isFavorite: true);
+
+        // Assert
+        Assert.False(result.IsError ?? false);
+        using JsonDocument doc = JsonDocument.Parse(GetSingleText(result));
+        Assert.True(doc.RootElement.GetProperty("ok").GetBoolean());
+        Assert.True(doc.RootElement.GetProperty("data").GetProperty("isFavorite").GetBoolean());
+        Assert.True(doc.RootElement.GetProperty("data").GetProperty("changed").GetBoolean());
+        favRepoMock.Verify(r => r.AddOrUpdateAsync(It.IsAny<FavoriteTrackEntry>(), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    /// <summary>
+    /// set_track_favorite で対象未指定・不正 GUID・相対パスの場合に INVALID_PARAMETER エラーを返すことを検証します。
+    /// </summary>
+    [Theory]
+    [InlineData(null, null)]
+    [InlineData("   ", "")]
+    [InlineData("not-a-guid", null)]
+    [InlineData("00000000-0000-0000-0000-000000000000", null)]
+    [InlineData(null, @"relative\song.flac")]
+    public async Task SetTrackFavoriteAsync_不正パラメータ時_INVALID_PARAMETERを返す(string? trackId, string? filePath)
+    {
+        // Arrange
+        var sut = CreateSut(out _, out _, out _);
+
+        // Act
+        CallToolResult result = await sut.SetTrackFavoriteAsync(trackId: trackId, filePath: filePath);
+
+        // Assert
+        Assert.True(result.IsError ?? false);
+        using JsonDocument doc = JsonDocument.Parse(GetSingleText(result));
+        Assert.False(doc.RootElement.GetProperty("ok").GetBoolean());
+        Assert.Equal(McpErrorCodes.INVALID_PARAMETER, doc.RootElement.GetProperty("error").GetProperty("code").GetString());
+    }
+
+    /// <summary>
+    /// set_track_favorite で存在しない trackId または存在しない filePath を指定した場合に NOT_FOUND / FILE_NOT_FOUND を返すことを検証します。
+    /// </summary>
+    [Fact]
+    public async Task SetTrackFavoriteAsync_未存在トラックや未存在ファイル指定時_対応エラーを返す()
+    {
+        // Arrange
+        var sut = CreateSut(out Mock<ITrackRepository> trackRepoMock, out _, out _);
+        trackRepoMock
+            .Setup(r => r.GetByIdAsync(It.IsAny<TrackId>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((Track?)null);
+        trackRepoMock
+            .Setup(r => r.GetByPathAsync(It.IsAny<AudioPath>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((Track?)null);
+
+        // Act
+        CallToolResult notFoundResult = await sut.SetTrackFavoriteAsync(trackId: Guid.NewGuid().ToString("D"));
+        CallToolResult fileNotFoundResult = await sut.SetTrackFavoriteAsync(filePath: @"C:\NotExisting\MissingSong_641.flac");
+
+        // Assert
+        Assert.True(notFoundResult.IsError ?? false);
+        using (JsonDocument doc1 = JsonDocument.Parse(GetSingleText(notFoundResult)))
+        {
+            Assert.Equal(McpErrorCodes.NOT_FOUND, doc1.RootElement.GetProperty("error").GetProperty("code").GetString());
+        }
+
+        Assert.True(fileNotFoundResult.IsError ?? false);
+        using (JsonDocument doc2 = JsonDocument.Parse(GetSingleText(fileNotFoundResult)))
+        {
+            Assert.Equal(McpErrorCodes.FILE_NOT_FOUND, doc2.RootElement.GetProperty("error").GetProperty("code").GetString());
+        }
+    }
+
+    private sealed class StaticDataDirectoryProvider : IDataDirectoryProvider
+    {
+        private readonly string _directory;
+
+        public StaticDataDirectoryProvider(string directory, bool isCustomDirectory)
+        {
+            _directory = directory;
+            IsCustomDirectory = isCustomDirectory;
+        }
+
+        public string DataDirectory => _directory;
+
+        public string DefaultDataDirectory => _directory;
+
+        public bool IsCustomDirectory { get; }
+
+        public event Action<string>? DataDirectoryChanged
+        {
+            add { }
+            remove { }
+        }
+
+        public string GetFilePath(string fileName) => Path.Combine(_directory, fileName);
+
+        public void UpdateDataDirectory(string? newDirectoryPath)
+        {
+        }
     }
 
     private static Track CreateTrack(
