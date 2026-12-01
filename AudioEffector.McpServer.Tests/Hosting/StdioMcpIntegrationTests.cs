@@ -130,6 +130,8 @@ public sealed class StdioMcpIntegrationTests : IDisposable
                 Assert.Contains("add_tags_to_tracks", toolNames);
                 Assert.Contains("remove_tags_from_tracks", toolNames);
                 Assert.Contains("generate_smart_mix", toolNames);
+                Assert.Contains("favorite_current_track", toolNames);
+                Assert.Contains("set_track_favorite", toolNames);
             }
 
             // Act & Assert 3: tools/call (ping)
