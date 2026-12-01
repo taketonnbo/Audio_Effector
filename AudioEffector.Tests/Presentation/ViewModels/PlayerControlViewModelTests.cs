@@ -1879,55 +1879,80 @@ public sealed class PlayerControlViewModelTests
     }
 
     /// <summary>
-    /// SpectrumBackgroundOpacity が起動時に復元され、変更時に 0.0〜1.0 へクランプ・オーバーレイ不透明度連動・
-    /// UpdateSettings 経由の永続化が正しく行われることを検証します。
+    /// SpectrumBackgroundOpacity が起動時に復元され、変更時に 0.0〜1.0 へクランプ・オーバーレイ不透明度即時連動・
+    /// 連続変更の非同期デバウンス集約保存（UpdateSettingsAsync）および Dispose 時フラッシュ（UpdateSettings）が正しく動作することを検証します。
     /// </summary>
     [Fact]
-    public void SpectrumBackgroundOpacity_起動時復元とクランプおよびオーバーレイ不透明度算出と永続化が正しく動作すること()
+    public async Task SpectrumBackgroundOpacity_起動時復元とクランプおよびオーバーレイ不透明度算出とデバウンス永続化が正しく動作すること()
     {
         // Arrange
         var storedSettings = new AppSettings
         {
             SpectrumBackgroundOpacity = 0.6
         };
+        int asyncSaveCount = 0;
+        var asyncSaveCompleted = new TaskCompletionSource<double>(TaskCreationOptions.RunContinuationsAsynchronously);
         var settingsMock = new Mock<ISettingsService>();
         settingsMock.Setup(s => s.LoadSettings()).Returns(() => storedSettings);
         settingsMock
             .Setup(s => s.UpdateSettings(It.IsAny<Action<AppSettings>>()))
             .Callback<Action<AppSettings>>(action => action(storedSettings));
+        settingsMock
+            .Setup(s => s.UpdateSettingsAsync(It.IsAny<Action<AppSettings>>(), It.IsAny<CancellationToken>()))
+            .Returns<Action<AppSettings>, CancellationToken>((action, _) =>
+            {
+                Interlocked.Increment(ref asyncSaveCount);
+                action(storedSettings);
+                asyncSaveCompleted.TrySetResult(storedSettings.SpectrumBackgroundOpacity);
+                return Task.CompletedTask;
+            });
 
-        using var sut = new PlayerControlViewModel(
+        var sut = new PlayerControlViewModel(
             _audioServiceMock.Object,
             _audioEngineMock.Object,
             _eventBus,
             settingsMock.Object);
 
-        var notifiedProperties = new List<string?>();
-        sut.PropertyChanged += (_, e) => notifiedProperties.Add(e.PropertyName);
+        try
+        {
+            var notifiedProperties = new List<string?>();
+            sut.PropertyChanged += (_, e) => notifiedProperties.Add(e.PropertyName);
 
-        // Assert 1: 起動時復元とオーバーレイ不透明度
-        Assert.Equal(0.6, sut.SpectrumBackgroundOpacity, precision: 6);
-        Assert.Equal(0.4, sut.SpectrumBackgroundOverlayOpacity, precision: 6);
+            // Assert 1: 起動時復元とオーバーレイ不透明度
+            Assert.Equal(0.6, sut.SpectrumBackgroundOpacity, precision: 6);
+            Assert.Equal(0.4, sut.SpectrumBackgroundOverlayOpacity, precision: 6);
 
-        // Act & Assert 2: 0.0（完全不透明オーバーレイ）への変更と永続化
-        sut.SpectrumBackgroundOpacity = -0.25;
-        Assert.Equal(0.0, sut.SpectrumBackgroundOpacity, precision: 6);
-        Assert.Equal(1.0, sut.SpectrumBackgroundOverlayOpacity, precision: 6);
-        Assert.Equal(0.0, storedSettings.SpectrumBackgroundOpacity, precision: 6);
-        Assert.Contains(nameof(PlayerControlViewModel.SpectrumBackgroundOpacity), notifiedProperties);
-        Assert.Contains(nameof(PlayerControlViewModel.SpectrumBackgroundOverlayOpacity), notifiedProperties);
+            // Act & Assert 2: 連続ドラッグ相当の更新で UI プロパティは即時反映・クランプされ、同期保存は発火せず非同期保存へ 1 回に集約されること
+            sut.SpectrumBackgroundOpacity = -0.25;
+            Assert.Equal(0.0, sut.SpectrumBackgroundOpacity, precision: 6);
+            Assert.Equal(1.0, sut.SpectrumBackgroundOverlayOpacity, precision: 6);
 
-        // Act & Assert 3: 1.0（最大透過）へのクランプと永続化
-        sut.SpectrumBackgroundOpacity = 1.5;
-        Assert.Equal(1.0, sut.SpectrumBackgroundOpacity, precision: 6);
-        Assert.Equal(0.0, sut.SpectrumBackgroundOverlayOpacity, precision: 6);
-        Assert.Equal(1.0, storedSettings.SpectrumBackgroundOpacity, precision: 6);
+            sut.SpectrumBackgroundOpacity = 0.45;
+            sut.SpectrumBackgroundOpacity = 0.85;
+            sut.SpectrumBackgroundOpacity = 1.5;
+            Assert.Equal(1.0, sut.SpectrumBackgroundOpacity, precision: 6);
+            Assert.Equal(0.0, sut.SpectrumBackgroundOverlayOpacity, precision: 6);
+            Assert.Contains(nameof(PlayerControlViewModel.SpectrumBackgroundOpacity), notifiedProperties);
+            Assert.Contains(nameof(PlayerControlViewModel.SpectrumBackgroundOverlayOpacity), notifiedProperties);
+            settingsMock.Verify(s => s.UpdateSettings(It.IsAny<Action<AppSettings>>()), Times.Never);
 
-        // Act & Assert 4: NaN 指定時は既定値へフォールバック
-        sut.SpectrumBackgroundOpacity = double.NaN;
-        Assert.Equal(AppSettings.DefaultSpectrumBackgroundOpacity, sut.SpectrumBackgroundOpacity, precision: 6);
-        Assert.Equal(1.0 - AppSettings.DefaultSpectrumBackgroundOpacity, sut.SpectrumBackgroundOverlayOpacity, precision: 6);
-        Assert.Equal(AppSettings.DefaultSpectrumBackgroundOpacity, storedSettings.SpectrumBackgroundOpacity, precision: 6);
+            double persistedValue = await asyncSaveCompleted.Task.WaitAsync(TimeSpan.FromSeconds(3));
+            Assert.Equal(1.0, persistedValue, precision: 6);
+            Assert.Equal(1, Volatile.Read(ref asyncSaveCount));
+
+            // Act & Assert 3: NaN 指定時は既定値へフォールバックし、デバウンス完了前に Dispose した場合は同期フラッシュで保存されること
+            sut.SpectrumBackgroundOpacity = double.NaN;
+            Assert.Equal(AppSettings.DefaultSpectrumBackgroundOpacity, sut.SpectrumBackgroundOpacity, precision: 6);
+            Assert.Equal(1.0 - AppSettings.DefaultSpectrumBackgroundOpacity, sut.SpectrumBackgroundOverlayOpacity, precision: 6);
+
+            sut.Dispose();
+            Assert.Equal(AppSettings.DefaultSpectrumBackgroundOpacity, storedSettings.SpectrumBackgroundOpacity, precision: 6);
+            settingsMock.Verify(s => s.UpdateSettings(It.IsAny<Action<AppSettings>>()), Times.Once);
+        }
+        finally
+        {
+            sut.Dispose();
+        }
     }
 
     private sealed class StubPullSpectrumAudioService : IAudioService

@@ -371,6 +371,7 @@ public sealed class MainWindowTests
         // Assert
         Assert.Equal("Transparent", (string?)rootGrid.Attribute("Background"));
         Assert.Equal("Transparent", (string?)slidePanel.Attribute("Background"));
+        Assert.Equal("#0A0D14", (string?)spectrumOverlay.Attribute("Background"));
         Assert.Equal("False", (string?)spectrumOverlay.Attribute("IsHitTestVisible"));
         Assert.Equal("{Binding PlayerControl.SpectrumBackgroundOpacity, Mode=TwoWay}", (string?)opacitySlider.Attribute("Value"));
         Assert.Equal("0", (string?)opacitySlider.Attribute("Minimum"));
