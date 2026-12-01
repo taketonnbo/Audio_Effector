@@ -776,6 +776,134 @@ public sealed class AudioServicePlaylistTests
         Assert.Equal(3, capturingGenerator.LastContext.PlayCounts[tracks[2].FilePath]);
     }
 
+    /// <summary>
+    /// FullCycle 再生途中で ApplyShuffleSettings を呼び出しても、既に消費済みの既再生曲が AlbumQueue へ復活せず一巡保証が維持されることを検証します。
+    /// </summary>
+    [Fact]
+    public async System.Threading.Tasks.Task FullCycle再生途中_ApplyShuffleSettings実行時_既再生曲がAlbumQueueへ復活しないこと()
+    {
+        // Arrange
+        var generator = new AudioEffector.Domain.Services.WeightedShuffleOrderGenerator(new Random(101));
+        using var sut = new AudioService(shuffleOrderGenerator: generator);
+        var tracks = CreateSampleTracks(6);
+        sut.IsShuffleEnabled = true;
+        sut.SetPlaylist(tracks, tracks[0]);
+
+        // 1曲進めて既再生曲を発生させる
+        Track firstQueued = sut.AlbumQueue[0];
+        await sut.NextAsync();
+        int remainingBeforeChange = sut.AlbumQueue.Count;
+
+        // Act: FullCycle のまま別パラメータへ設定変更
+        sut.ApplyShuffleSettings(new ShuffleSettings
+        {
+            Mode = ShuffleMode.FullCycle,
+            ArtistAffinity = -0.8,
+        });
+
+        // Assert: 未再生件数が維持され、初期再生曲や既に消費した曲が復活していないこと
+        Assert.Equal(remainingBeforeChange, sut.AlbumQueue.Count);
+        Assert.DoesNotContain(sut.AlbumQueue, t => t.FilePath == tracks[0].FilePath);
+        Assert.DoesNotContain(sut.AlbumQueue, t => t.FilePath == firstQueued.FilePath);
+    }
+
+    /// <summary>
+    /// Probabilistic モードで重複を含む先読みキューを展開した後にシャッフル OFF へ戻した場合、
+    /// AlbumQueue が重複のない元のアルバム順（現在曲の次以降）へ復元されることを検証します。
+    /// </summary>
+    [Fact]
+    public void ProbabilisticモードからシャッフルOFF復帰時_重複のない元のアルバム順へ復元されること()
+    {
+        // Arrange: 同じトラックばかり返すジェネレータで重複を含む先読みキューを確実に再現
+        var repeatingGenerator = new ConstantPickShuffleOrderGenerator(pickIndex: 2);
+        using var sut = new AudioService(shuffleOrderGenerator: repeatingGenerator);
+        var tracks = CreateSampleTracks(5); // song1..song5
+
+        sut.ApplyShuffleSettings(new ShuffleSettings { Mode = ShuffleMode.Probabilistic });
+        sut.IsShuffleEnabled = true;
+        sut.SetPlaylist(tracks, tracks[1]); // song2 を再生中、song3 が重複した先読みキューになる
+        Assert.All(sut.AlbumQueue, t => Assert.Equal(tracks[2].FilePath, t.FilePath));
+
+        // Act: シャッフル OFF へ復帰
+        sut.IsShuffleEnabled = false;
+
+        // Assert: song2 の次以降（song3, song4, song5）が重複なく元順序で復元されること
+        Assert.Equal(3, sut.AlbumQueue.Count);
+        Assert.Equal(tracks[2].FilePath, sut.AlbumQueue[0].FilePath);
+        Assert.Equal(tracks[3].FilePath, sut.AlbumQueue[1].FilePath);
+        Assert.Equal(tracks[4].FilePath, sut.AlbumQueue[2].FilePath);
+    }
+
+    /// <summary>
+    /// 起動直後（ApplyShuffleSettings 未呼び出し）の状態でシャッフル有効の SetPlaylist を実行した際、
+    /// ISettingsService に永続化された Probabilistic 設定および PlayCountBalance が初回から反映されることを検証します。
+    /// </summary>
+    [Fact]
+    public void 起動直後_SettingsServiceに永続化されたProbabilistic設定が初回シャッフルへ反映されること()
+    {
+        // Arrange
+        var tracks = CreateSampleTracks(4);
+        var persistedSettings = new AppSettings
+        {
+            ShuffleSettings = new ShuffleSettings
+            {
+                Mode = ShuffleMode.Probabilistic,
+                PlayCountBalance = 0.9,
+            }
+        };
+        var settingsService = new StubSettingsService(persistedSettings);
+        var capturingGenerator = new CapturingShuffleOrderGenerator();
+        var statsRepo = new StubListeningStatsRepository(new ListeningStatsData
+        {
+            TrackStats =
+            {
+                new TrackListeningStat(
+                    tracks[1].FilePath,
+                    tracks[1].Title,
+                    tracks[1].Artist,
+                    tracks[1].Album,
+                    tracks[1].Duration,
+                    playCount: 40,
+                    totalListeningDuration: TimeSpan.FromMinutes(120),
+                    lastPlayedAt: DateTime.UtcNow),
+            }
+        });
+
+        using var sut = new AudioService(
+            settingsService: settingsService,
+            shuffleOrderGenerator: capturingGenerator,
+            listeningStatsRepository: statsRepo);
+
+        // Act: ApplyShuffleSettings を呼ばずに直接シャッフル ON → SetPlaylist
+        sut.IsShuffleEnabled = true;
+        sut.SetPlaylist(tracks, tracks[0]);
+
+        // Assert
+        Assert.NotNull(capturingGenerator.LastContext);
+        Assert.Equal(ShuffleMode.Probabilistic, capturingGenerator.LastContext!.Settings.Mode);
+        Assert.Equal(0.9, capturingGenerator.LastContext.Settings.PlayCountBalance);
+        Assert.NotNull(capturingGenerator.LastContext.PlayCounts);
+        Assert.Equal(40, capturingGenerator.LastContext.PlayCounts![tracks[1].FilePath]);
+    }
+
+    private sealed class ConstantPickShuffleOrderGenerator : AudioEffector.Domain.Services.IShuffleOrderGenerator
+    {
+        private readonly int _pickIndex;
+
+        public ConstantPickShuffleOrderGenerator(int pickIndex)
+        {
+            _pickIndex = pickIndex;
+        }
+
+        public IReadOnlyList<Track> GenerateOrder(AudioEffector.Domain.Services.ShuffleContext context) =>
+            context.Candidates;
+
+        public Track? SelectNextTrack(AudioEffector.Domain.Services.ShuffleContext context) =>
+            context.Candidates.Count > _pickIndex
+                ? context.Candidates[_pickIndex]
+                : (context.Candidates.Count > 0 ? context.Candidates[0] : null);
+    }
+
     private sealed class CapturingShuffleOrderGenerator : AudioEffector.Domain.Services.IShuffleOrderGenerator
     {
         public AudioEffector.Domain.Services.ShuffleContext? LastContext { get; private set; }
