@@ -319,6 +319,7 @@ public class SettingsApplicationService : ISettingsService, IDisposable
             : new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase),
         DefaultTabBackground = source.DefaultTabBackground?.Clone() ?? new TabBackgroundConfig(),
         TabBackgrounds = CloneTabBackgrounds(source.TabBackgrounds),
+        ShuffleSettings = source.ShuffleSettings?.Clone() ?? new ShuffleSettings(),
         SpectrumDisplayMode = string.IsNullOrWhiteSpace(source.SpectrumDisplayMode) ? "Bars" : source.SpectrumDisplayMode,
         ShowSpectrumPeakHold = source.ShowSpectrumPeakHold,
         ShowSpectrumDbGrid = source.ShowSpectrumDbGrid,

@@ -1330,6 +1330,83 @@ public class SettingsViewModelTests
         Assert.Contains("WaveOut 互換モード", sut.OutputModeNoticeText);
     }
 
+    /// <summary>
+    /// シャッフル再生設定の初期ロード復元・モードおよび各スライダー変更時の永続化と AudioService 反映・
+    /// ResetShuffleSettingsCommand による既定値リセットを検証します。
+    /// </summary>
+    [Fact]
+    public void ShuffleSettings_初期復元および変更永続化とリセットコマンドが正しく動作すること()
+    {
+        // Arrange
+        var storedSettings = new AppSettings
+        {
+            ShuffleSettings = new ShuffleSettings
+            {
+                Mode = ShuffleMode.Probabilistic,
+                ArtistAffinity = -0.5,
+                AlbumAffinity = 0.2,
+                YearAffinity = -0.7,
+                PlayCountBalance = 0.6,
+            }
+        };
+        var settingsServiceMock = new Mock<ISettingsService>();
+        settingsServiceMock.Setup(s => s.LoadSettings()).Returns(() => storedSettings);
+        settingsServiceMock
+            .Setup(s => s.UpdateSettings(It.IsAny<Action<AppSettings>>()))
+            .Callback<Action<AppSettings>>(update => update(storedSettings));
+
+        var sut = new SettingsViewModel(settingsServiceMock.Object, _audioServiceMock.Object);
+
+        // Assert（初期復元）
+        Assert.Equal(ShuffleMode.Probabilistic, sut.SelectedShuffleMode);
+        Assert.Equal(-0.5, sut.ShuffleArtistAffinity);
+        Assert.Equal(0.2, sut.ShuffleAlbumAffinity);
+        Assert.Equal(-0.7, sut.ShuffleYearAffinity);
+        Assert.Equal(0.6, sut.ShufflePlayCountBalance);
+        Assert.True(sut.CanResetShuffleSettings);
+        Assert.True(sut.ResetShuffleSettingsCommand.CanExecute(null));
+        Assert.Contains("確率抽選", sut.ShuffleModeDescription);
+
+        // Act（各スライダーおよびモード変更）
+        sut.ShuffleArtistAffinity = -0.8;
+        sut.ShuffleAlbumAffinity = 0.9;
+        sut.ShuffleYearAffinity = 0.4;
+        sut.ShufflePlayCountBalance = -0.9;
+        sut.SelectedShuffleMode = ShuffleMode.FullCycle;
+
+        // Assert（永続化・AudioService 反映・表示テキスト更新）
+        Assert.Equal(ShuffleMode.FullCycle, storedSettings.ShuffleSettings.Mode);
+        Assert.Equal(-0.8, storedSettings.ShuffleSettings.ArtistAffinity);
+        Assert.Equal(0.9, storedSettings.ShuffleSettings.AlbumAffinity);
+        Assert.Equal(0.4, storedSettings.ShuffleSettings.YearAffinity);
+        Assert.Equal(-0.9, storedSettings.ShuffleSettings.PlayCountBalance);
+        Assert.Contains("-0.8", sut.ShuffleArtistAffinityDisplayText);
+        Assert.Contains("+0.9", sut.ShuffleAlbumAffinityDisplayText);
+        Assert.Contains("+0.4", sut.ShuffleYearAffinityDisplayText);
+        Assert.Contains("-0.9", sut.ShufflePlayCountBalanceDisplayText);
+        _audioServiceMock.Verify(
+            a => a.ApplyShuffleSettings(It.Is<ShuffleSettings>(s =>
+                s.Mode == ShuffleMode.FullCycle
+                && s.ArtistAffinity == -0.8
+                && s.AlbumAffinity == 0.9
+                && s.YearAffinity == 0.4
+                && s.PlayCountBalance == -0.9)),
+            Times.AtLeastOnce);
+
+        // Act（既定値リセット）
+        sut.ResetShuffleSettingsCommand.Execute(null);
+
+        // Assert（既定値へ復帰し CanResetShuffleSettings が false になること）
+        Assert.Equal(ShuffleMode.FullCycle, sut.SelectedShuffleMode);
+        Assert.Equal(0.0, sut.ShuffleArtistAffinity);
+        Assert.Equal(0.0, sut.ShuffleAlbumAffinity);
+        Assert.Equal(0.0, sut.ShuffleYearAffinity);
+        Assert.Equal(0.0, sut.ShufflePlayCountBalance);
+        Assert.True(storedSettings.ShuffleSettings.IsDefault);
+        Assert.False(sut.CanResetShuffleSettings);
+        Assert.False(sut.ResetShuffleSettingsCommand.CanExecute(null));
+    }
+
     private static byte[] CreateMinimalPngBytes()
     {
         return Convert.FromBase64String(

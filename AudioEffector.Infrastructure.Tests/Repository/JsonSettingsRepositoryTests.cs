@@ -373,6 +373,58 @@ public sealed class JsonSettingsRepositoryTests : IDisposable
         Assert.Equal("ValueToKeep", keepAfter);
     }
 
+    /// <summary>
+    /// SettingsApplicationService 経由で AppSettings.ShuffleSettings を保存・再読込した場合に値が復元され、
+    /// ShuffleSettings キーが存在しない旧形式の settings.json からも既定値で後方互換読み込みできることを検証します。
+    /// </summary>
+    [Fact]
+    public void SettingsApplicationService_ShuffleSettings保存復元および旧形式JSON読み込み_後方互換と永続化が正常に機能すること()
+    {
+        // Arrange
+        var dataDirectoryProvider = new AudioEffector.Application.Common.DataDirectoryProvider(_tempDirectory);
+        using var repo = CreateSut();
+        using var sut = new AudioEffector.Application.ApplicationServices.SettingsApplicationService(
+            repo,
+            dataDirectoryProvider,
+            JsonFileLockHelper.Default);
+
+        var settingsToSave = new AudioEffector.Domain.Entities.AppSettings
+        {
+            ShuffleSettings = new AudioEffector.Domain.Entities.ShuffleSettings
+            {
+                Mode = AudioEffector.Domain.Entities.ShuffleMode.Probabilistic,
+                ArtistAffinity = -0.6,
+                AlbumAffinity = 0.2,
+                YearAffinity = -0.4,
+                PlayCountBalance = 0.8,
+            }
+        };
+
+        // Act（保存→別インスタンスで再読込）
+        sut.SaveSettings(settingsToSave);
+        using var verifierRepo = CreateSut();
+        using var verifierService = new AudioEffector.Application.ApplicationServices.SettingsApplicationService(
+            verifierRepo,
+            dataDirectoryProvider,
+            JsonFileLockHelper.Default);
+        var restored = verifierService.LoadSettings();
+
+        // 旧形式 JSON（ShuffleSettings 欠落）を上書きして後方互換検証
+        File.WriteAllText(_testFilePath, "{\"Theme\":0,\"Volume\":0.5}");
+        using var legacyRepo = CreateSut();
+        using var legacyService = new AudioEffector.Application.ApplicationServices.SettingsApplicationService(
+            legacyRepo,
+            dataDirectoryProvider,
+            JsonFileLockHelper.Default);
+        var legacyRestored = legacyService.LoadSettings();
+
+        // Assert
+        Assert.Equal(settingsToSave.ShuffleSettings, restored.ShuffleSettings);
+        Assert.NotNull(legacyRestored.ShuffleSettings);
+        Assert.True(legacyRestored.ShuffleSettings.IsDefault);
+        Assert.Equal(0.5f, legacyRestored.Volume);
+    }
+
     private static List<string> DeserializeList(string? json)
     {
         if (string.IsNullOrWhiteSpace(json))

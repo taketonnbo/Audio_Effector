@@ -511,6 +511,158 @@
                                    Margin="20,0,0,15"
                                    TextWrapping="Wrap"/>
 
+                        <DockPanel Margin="0,10,0,10" LastChildFill="True">
+                            <Button x:Name="ResetShuffleSettingsButton"
+                                    DockPanel.Dock="Right"
+                                    Content="既定値に戻す"
+                                    Command="{Binding ResetShuffleSettingsCommand}"
+                                    Padding="12,5"
+                                    Background="{DynamicResource ControlBackgroundHighlightBrush}"
+                                    Foreground="{DynamicResource TextForegroundBrush}"
+                                    BorderThickness="0"
+                                    VerticalAlignment="Center"
+                                    ToolTip="シャッフル再生設定を既定値（一巡保証・全スライダー 0.0）へ戻します"/>
+                            <TextBlock x:Name="ShuffleSettingsHeaderTextBlock"
+                                       Text="シャッフル再生設定"
+                                       FontSize="18"
+                                       FontWeight="Bold"
+                                       VerticalAlignment="Center"
+                                       Foreground="{DynamicResource TextForegroundBrush}"/>
+                        </DockPanel>
+
+                        <TextBlock Text="シャッフル方式"
+                                   Margin="0,0,0,5"
+                                   Foreground="{DynamicResource SecondaryTextForegroundBrush}"/>
+                        <ComboBox x:Name="ShuffleModeComboBox"
+                                  ItemsSource="{Binding AvailableShuffleModes}"
+                                  SelectedValuePath="Mode"
+                                  DisplayMemberPath="DisplayName"
+                                  SelectedValue="{Binding SelectedShuffleMode, Mode=TwoWay}"
+                                  Height="34"
+                                  Margin="0,0,0,6"/>
+                        <TextBlock x:Name="ShuffleModeDescriptionTextBlock"
+                                   Text="{Binding ShuffleModeDescription, Mode=OneWay}"
+                                   FontSize="12"
+                                   Foreground="{DynamicResource SecondaryTextForegroundBrush}"
+                                   Margin="0,0,0,14"
+                                   TextWrapping="Wrap"/>
+
+                        <!-- アーティスト連続性・分散 -->
+                        <DockPanel Margin="0,0,0,4">
+                            <TextBlock x:Name="ShuffleArtistAffinityValueTextBlock"
+                                       DockPanel.Dock="Right"
+                                       Text="{Binding ShuffleArtistAffinityDisplayText, Mode=OneWay}"
+                                       FontSize="12"
+                                       FontWeight="SemiBold"
+                                       Foreground="{DynamicResource NeonCyanBrush}"/>
+                            <TextBlock Text="アーティストの連続性・分散"
+                                       Foreground="{DynamicResource TextForegroundBrush}"/>
+                        </DockPanel>
+                        <Slider x:Name="ShuffleArtistAffinitySlider"
+                                Minimum="-1"
+                                Maximum="1"
+                                TickFrequency="0.1"
+                                IsSnapToTickEnabled="True"
+                                Value="{Binding ShuffleArtistAffinity, Mode=TwoWay}"
+                                Margin="0,0,0,2"/>
+                        <Grid Margin="0,0,0,12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0" Text="分散（連続回避）" FontSize="11" Foreground="{DynamicResource SecondaryTextForegroundBrush}" HorizontalAlignment="Left"/>
+                            <TextBlock Grid.Column="1" Text="標準" FontSize="11" Foreground="{DynamicResource SecondaryTextForegroundBrush}" HorizontalAlignment="Center"/>
+                            <TextBlock Grid.Column="2" Text="連続しやすい" FontSize="11" Foreground="{DynamicResource SecondaryTextForegroundBrush}" HorizontalAlignment="Right"/>
+                        </Grid>
+
+                        <!-- アルバム連続性・分散 -->
+                        <DockPanel Margin="0,0,0,4">
+                            <TextBlock x:Name="ShuffleAlbumAffinityValueTextBlock"
+                                       DockPanel.Dock="Right"
+                                       Text="{Binding ShuffleAlbumAffinityDisplayText, Mode=OneWay}"
+                                       FontSize="12"
+                                       FontWeight="SemiBold"
+                                       Foreground="{DynamicResource NeonCyanBrush}"/>
+                            <TextBlock Text="アルバムの連続性・分散"
+                                       Foreground="{DynamicResource TextForegroundBrush}"/>
+                        </DockPanel>
+                        <Slider x:Name="ShuffleAlbumAffinitySlider"
+                                Minimum="-1"
+                                Maximum="1"
+                                TickFrequency="0.1"
+                                IsSnapToTickEnabled="True"
+                                Value="{Binding ShuffleAlbumAffinity, Mode=TwoWay}"
+                                Margin="0,0,0,2"/>
+                        <Grid Margin="0,0,0,12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0" Text="分散（連続回避）" FontSize="11" Foreground="{DynamicResource SecondaryTextForegroundBrush}" HorizontalAlignment="Left"/>
+                            <TextBlock Grid.Column="1" Text="標準" FontSize="11" Foreground="{DynamicResource SecondaryTextForegroundBrush}" HorizontalAlignment="Center"/>
+                            <TextBlock Grid.Column="2" Text="連続しやすい" FontSize="11" Foreground="{DynamicResource SecondaryTextForegroundBrush}" HorizontalAlignment="Right"/>
+                        </Grid>
+
+                        <!-- 年代連続性・分散 -->
+                        <DockPanel Margin="0,0,0,4">
+                            <TextBlock x:Name="ShuffleYearAffinityValueTextBlock"
+                                       DockPanel.Dock="Right"
+                                       Text="{Binding ShuffleYearAffinityDisplayText, Mode=OneWay}"
+                                       FontSize="12"
+                                       FontWeight="SemiBold"
+                                       Foreground="{DynamicResource NeonCyanBrush}"/>
+                            <TextBlock Text="年代（リリース年）の連続性・分散"
+                                       Foreground="{DynamicResource TextForegroundBrush}"/>
+                        </DockPanel>
+                        <Slider x:Name="ShuffleYearAffinitySlider"
+                                Minimum="-1"
+                                Maximum="1"
+                                TickFrequency="0.1"
+                                IsSnapToTickEnabled="True"
+                                Value="{Binding ShuffleYearAffinity, Mode=TwoWay}"
+                                Margin="0,0,0,2"/>
+                        <Grid Margin="0,0,0,12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0" Text="年代を分散" FontSize="11" Foreground="{DynamicResource SecondaryTextForegroundBrush}" HorizontalAlignment="Left"/>
+                            <TextBlock Grid.Column="1" Text="標準" FontSize="11" Foreground="{DynamicResource SecondaryTextForegroundBrush}" HorizontalAlignment="Center"/>
+                            <TextBlock Grid.Column="2" Text="近い年代を繋ぐ" FontSize="11" Foreground="{DynamicResource SecondaryTextForegroundBrush}" HorizontalAlignment="Right"/>
+                        </Grid>
+
+                        <!-- 再生回数バランス -->
+                        <DockPanel Margin="0,0,0,4">
+                            <TextBlock x:Name="ShufflePlayCountBalanceValueTextBlock"
+                                       DockPanel.Dock="Right"
+                                       Text="{Binding ShufflePlayCountBalanceDisplayText, Mode=OneWay}"
+                                       FontSize="12"
+                                       FontWeight="SemiBold"
+                                       Foreground="{DynamicResource NeonCyanBrush}"/>
+                            <TextBlock Text="再生回数バランス"
+                                       Foreground="{DynamicResource TextForegroundBrush}"/>
+                        </DockPanel>
+                        <Slider x:Name="ShufflePlayCountBalanceSlider"
+                                Minimum="-1"
+                                Maximum="1"
+                                TickFrequency="0.1"
+                                IsSnapToTickEnabled="True"
+                                Value="{Binding ShufflePlayCountBalance, Mode=TwoWay}"
+                                Margin="0,0,0,2"/>
+                        <Grid Margin="0,0,0,15">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0" Text="未再生・少なめ優先" FontSize="11" Foreground="{DynamicResource SecondaryTextForegroundBrush}" HorizontalAlignment="Left"/>
+                            <TextBlock Grid.Column="1" Text="均等" FontSize="11" Foreground="{DynamicResource SecondaryTextForegroundBrush}" HorizontalAlignment="Center"/>
+                            <TextBlock Grid.Column="2" Text="よく聴く曲優先" FontSize="11" Foreground="{DynamicResource SecondaryTextForegroundBrush}" HorizontalAlignment="Right"/>
+                        </Grid>
+
                         <TextBlock Text="歌詞作成（LRC 自動生成）設定" FontSize="18" FontWeight="Bold" Margin="0,20,0,10" Foreground="{DynamicResource TextForegroundBrush}"/>
 
                         <TextBlock Text="オフセットのデフォルト値" Margin="0,0,0,6" Foreground="{DynamicResource SecondaryTextForegroundBrush}"/>
