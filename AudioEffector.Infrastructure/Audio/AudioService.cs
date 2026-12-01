@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using AudioEffector.Application.ApplicationServices;
 using AudioEffector.Application.Common;
 using AudioEffector.Domain.Entities;
+using AudioEffector.Domain.Repositories;
 using AudioEffector.Domain.Services;
 using AudioEffector.Domain.ValueObjects;
 using NAudio.Dsp;
@@ -24,14 +25,20 @@ public class AudioService : IAudioService
     private static readonly Logger Logger = LogManager.GetCurrentClassLogger();
     private readonly object _lock = new();
     private readonly HashSet<string> _playedTrackPaths = new(StringComparer.OrdinalIgnoreCase);
+    private const int ProbabilisticLookaheadSize = 20;
+    private const int RecentShuffleHistoryCapacity = 5;
+
     private readonly IUiDispatcher _uiDispatcher;
     private readonly ISettingsService? _settingsService;
     private readonly IAudioOutputFactory _outputFactory;
     private readonly IShuffleOrderGenerator _shuffleOrderGenerator;
+    private readonly IListeningStatsRepository? _listeningStatsRepository;
     private readonly float[] _equalizerBandGains = new float[10];
+    private readonly List<Track> _recentShuffledTracks = new();
     private ShuffleSettings _shuffleSettings = new();
     private bool _hasExplicitShuffleSettings;
     private bool _hasLoadedShuffleSettings;
+    private bool _isProbabilisticAlbumQueue;
 
     /// <summary>
     /// AudioServiceの新しいインスタンスを初期化します
@@ -40,16 +47,19 @@ public class AudioService : IAudioService
     /// <param name="settingsService">設定サービス（未指定時は既定のJSONリポジトリから読み込み）</param>
     /// <param name="outputFactory">出力デバイス生成ファクトリ（未指定時は WASAPI 共有モード優先＋WaveOut フォールバックの既定実装を使用）</param>
     /// <param name="shuffleOrderGenerator">シャッフル順序生成器（未指定時は既定実装を使用）</param>
+    /// <param name="listeningStatsRepository">楽曲別再生回数取得用のリスニング統計リポジトリ（未指定時は再生回数なしとして動作）</param>
     public AudioService(
         IUiDispatcher? uiDispatcher = null,
         ISettingsService? settingsService = null,
         IAudioOutputFactory? outputFactory = null,
-        IShuffleOrderGenerator? shuffleOrderGenerator = null)
+        IShuffleOrderGenerator? shuffleOrderGenerator = null,
+        IListeningStatsRepository? listeningStatsRepository = null)
     {
         _uiDispatcher = uiDispatcher ?? ImmediateUiDispatcher.Instance;
         _settingsService = settingsService;
         _outputFactory = outputFactory ?? AudioOutputFactory.Instance;
         _shuffleOrderGenerator = shuffleOrderGenerator ?? new WeightedShuffleOrderGenerator();
+        _listeningStatsRepository = listeningStatsRepository;
     }
 
     private IWavePlayer? _outputDevice;
@@ -361,9 +371,11 @@ public class AudioService : IAudioService
         get => _isShuffleEnabled;
         set
         {
+            IReadOnlyDictionary<string, int>? playCounts = null;
             if (value)
             {
                 EnsureShuffleSettingsLoaded();
+                playCounts = TryLoadPlayCountSnapshot();
             }
 
             List<Track>? changedPlaylist = null;
@@ -376,7 +388,7 @@ public class AudioService : IAudioService
                     changed = true;
                     if (_isShuffleEnabled)
                     {
-                        ShufflePlaylist();
+                        ShufflePlaylist(playCounts);
                     }
                     else
                     {
@@ -419,15 +431,20 @@ public class AudioService : IAudioService
     /// <param name="settings">適用するシャッフル設定（<see langword="null"/> の場合は既定値を適用）</param>
     public void ApplyShuffleSettings(ShuffleSettings? settings)
     {
+        ShuffleSettings normalized = settings?.Clone() ?? new ShuffleSettings();
+        IReadOnlyDictionary<string, int>? playCounts = normalized.PlayCountBalance != 0.0
+            ? LoadPlayCountSnapshotDirect()
+            : null;
+
         List<Track>? changedPlaylist = null;
         lock (_lock)
         {
-            _shuffleSettings = settings?.Clone() ?? new ShuffleSettings();
+            _shuffleSettings = normalized;
             _hasExplicitShuffleSettings = true;
             _hasLoadedShuffleSettings = true;
-            if (_isShuffleEnabled && _albumQueue.Count > 1)
+            if (_isShuffleEnabled && (_albumQueue.Count > 0 || (_shuffleSettings.Mode == ShuffleMode.Probabilistic && _originalAlbumTracks.Count > 0)))
             {
-                ShufflePlaylist();
+                ShufflePlaylist(playCounts);
                 changedPlaylist = new List<Track>(_playlist);
             }
         }
@@ -435,6 +452,55 @@ public class AudioService : IAudioService
         if (changedPlaylist != null)
         {
             PlaylistChanged?.Invoke(changedPlaylist);
+        }
+    }
+
+    private Dictionary<string, int>? TryLoadPlayCountSnapshot()
+    {
+        if (_listeningStatsRepository == null)
+        {
+            return null;
+        }
+
+        double balance;
+        lock (_lock)
+        {
+            balance = _shuffleSettings.PlayCountBalance;
+        }
+
+        return balance != 0.0 ? LoadPlayCountSnapshotDirect() : null;
+    }
+
+    private Dictionary<string, int>? LoadPlayCountSnapshotDirect()
+    {
+        if (_listeningStatsRepository == null)
+        {
+            return null;
+        }
+
+        try
+        {
+            ListeningStatsData stats = _listeningStatsRepository.Load();
+            if (stats?.TrackStats == null || stats.TrackStats.Count == 0)
+            {
+                return null;
+            }
+
+            var map = new Dictionary<string, int>(stats.TrackStats.Count, StringComparer.OrdinalIgnoreCase);
+            foreach (TrackListeningStat stat in stats.TrackStats)
+            {
+                if (!string.IsNullOrWhiteSpace(stat.FilePath) && stat.PlayCount > 0)
+                {
+                    map[stat.FilePath] = stat.PlayCount;
+                }
+            }
+
+            return map;
+        }
+        catch (Exception ex)
+        {
+            Logger.Warn(ex, "シャッフル用再生回数スナップショットの読み込みに失敗したため再生回数なしで継続します。");
+            return null;
         }
     }
 
@@ -512,15 +578,18 @@ public class AudioService : IAudioService
     {
         bool isEmpty = (tracks == null || tracks.Count == 0);
         Track? endedTrack = null;
+        IReadOnlyDictionary<string, int>? playCounts = null;
         if (!isEmpty && _isShuffleEnabled)
         {
             EnsureShuffleSettingsLoaded();
+            playCounts = TryLoadPlayCountSnapshot();
         }
 
         lock (_lock)
         {
             endedTrack = CheckAndPreparePlaybackEnded(forceEnded: false);
             _playedTrackPaths.Clear();
+            _recentShuffledTracks.Clear();
             _lastPlayingTrack = null;
             _currentTrackReportedAsEnded = false;
             _userQueue.Clear();
@@ -533,21 +602,23 @@ public class AudioService : IAudioService
                 _currentlyPlayingTrack = null;
                 _finalTrackOfQueue = null;
                 _isCurrentlyPlayingFinalTrack = false;
+                _isProbabilisticAlbumQueue = false;
             }
             else
             {
                 _originalAlbumTracks = new List<Track>(tracks!);
                 var currentTrack = startTrack ?? tracks![0];
                 _currentlyPlayingTrack = currentTrack;
+                RecordRecentShuffleTrackLocked(currentTrack);
 
                 if (_isShuffleEnabled)
                 {
                     var remaining = tracks!.Where(t => !string.Equals(t.FilePath, currentTrack.FilePath, StringComparison.OrdinalIgnoreCase)).ToList();
-                    ShuffleTracksLocked(remaining, currentTrack);
-                    _albumQueue = remaining;
+                    _albumQueue = BuildShuffledAlbumQueueLocked(remaining, currentTrack, playCounts);
                 }
                 else
                 {
+                    _isProbabilisticAlbumQueue = false;
                     int startIdx = tracks!.FindIndex(t => string.Equals(t.FilePath, currentTrack.FilePath, StringComparison.OrdinalIgnoreCase));
                     if (startIdx >= 0)
                     {
@@ -592,9 +663,11 @@ public class AudioService : IAudioService
     public void EnqueueTracks(IReadOnlyList<Track> tracks, bool playNext)
     {
         if (tracks == null || tracks.Count == 0) return;
+        IReadOnlyDictionary<string, int>? playCounts = null;
         if (_isShuffleEnabled && tracks.Count > 1)
         {
             EnsureShuffleSettingsLoaded();
+            playCounts = TryLoadPlayCountSnapshot();
         }
 
         lock (_lock)
@@ -606,7 +679,7 @@ public class AudioService : IAudioService
                 if (_isShuffleEnabled && tracksToAdd.Count > 1)
                 {
                     // シャッフル中かつアルバム単位の場合、アルバム収録曲をシャッフルして追加
-                    ShuffleTracksLocked(tracksToAdd, _currentlyPlayingTrack);
+                    ShuffleTracksLocked(tracksToAdd, _currentlyPlayingTrack, playCounts);
                 }
                 _userQueue.InsertRange(0, tracksToAdd);
             }
@@ -622,7 +695,7 @@ public class AudioService : IAudioService
                 {
                     // アルバム単位の場合、アルバム収録曲をシャッフルして追加
                     Track? tailReference = _userQueue.Count > 0 ? _userQueue[^1] : _currentlyPlayingTrack;
-                    ShuffleTracksLocked(tracksToAdd, tailReference);
+                    ShuffleTracksLocked(tracksToAdd, tailReference, playCounts);
                 }
                 _userQueue.AddRange(tracksToAdd);
             }
@@ -669,21 +742,143 @@ public class AudioService : IAudioService
         }
     }
 
-    private void ShufflePlaylist(Track? keepFirstTrack = null)
+    private void ShufflePlaylist(IReadOnlyDictionary<string, int>? playCounts = null)
     {
-        // 仕様: シャッフルの適用範囲を「AlbumQueue」に限定
-        if (_albumQueue.Count > 1)
+        // 仕様: シャッフルの適用範囲を「AlbumQueue」に限定（UserQueue 非干渉）
+        if (_shuffleSettings.Mode == ShuffleMode.Probabilistic)
         {
-            ShuffleTracksLocked(_albumQueue, _currentlyPlayingTrack);
+            List<Track> population = _originalAlbumTracks.Count > 0
+                ? _originalAlbumTracks
+                : _albumQueue;
+            if (population.Count > 0)
+            {
+                int lookahead = Math.Min(population.Count, ProbabilisticLookaheadSize);
+                _albumQueue = BuildProbabilisticQueueLocked(population, _currentlyPlayingTrack, lookahead, playCounts);
+                _isProbabilisticAlbumQueue = true;
+            }
         }
+        else if (_isProbabilisticAlbumQueue && _originalAlbumTracks.Count > 0)
+        {
+            // Probabilistic → FullCycle 切替時は既再生曲と現在曲を除外して重複のない未再生一巡キューを再構成する
+            var remaining = _originalAlbumTracks
+                .Where(t =>
+                    (_currentlyPlayingTrack == null || !string.Equals(t.FilePath, _currentlyPlayingTrack.FilePath, StringComparison.OrdinalIgnoreCase))
+                    && !_playedTrackPaths.Contains(t.FilePath))
+                .ToList();
+            if (remaining.Count == 0 && _originalAlbumTracks.Count > 1)
+            {
+                // 全曲再生済みの場合は現在曲以外を次サイクル候補として構成
+                remaining = _currentlyPlayingTrack != null
+                    ? _originalAlbumTracks.Where(t => !string.Equals(t.FilePath, _currentlyPlayingTrack.FilePath, StringComparison.OrdinalIgnoreCase)).ToList()
+                    : new List<Track>(_originalAlbumTracks);
+            }
+
+            if (remaining.Count > 1)
+            {
+                ShuffleTracksLocked(remaining, _currentlyPlayingTrack, playCounts);
+            }
+
+            _albumQueue = remaining;
+            _isProbabilisticAlbumQueue = false;
+        }
+        else if (_albumQueue.Count > 1)
+        {
+            // FullCycle 維持時は未再生の _albumQueue のみを再シャッフルし、既再生曲を復活させない
+            ShuffleTracksLocked(_albumQueue, _currentlyPlayingTrack, playCounts);
+            _isProbabilisticAlbumQueue = false;
+        }
+        else
+        {
+            _isProbabilisticAlbumQueue = false;
+        }
+
         _playlist = _userQueue.Concat(_albumQueue).ToList();
-        if (_albumQueue.Count > 0)
-        {
-            _finalTrackOfQueue = _albumQueue[^1];
-        }
+        UpdateFinalTrackMarkerLocked();
     }
 
-    private void ShuffleTracksLocked(List<Track> list, Track? referenceTrack)
+    private List<Track> BuildShuffledAlbumQueueLocked(
+        List<Track> remainingForFullCycle,
+        Track? referenceTrack,
+        IReadOnlyDictionary<string, int>? playCounts)
+    {
+        if (_shuffleSettings.Mode == ShuffleMode.Probabilistic && _originalAlbumTracks.Count > 0)
+        {
+            int lookahead = Math.Min(_originalAlbumTracks.Count, ProbabilisticLookaheadSize);
+            _isProbabilisticAlbumQueue = true;
+            return BuildProbabilisticQueueLocked(_originalAlbumTracks, referenceTrack, lookahead, playCounts);
+        }
+
+        _isProbabilisticAlbumQueue = false;
+        var result = new List<Track>(remainingForFullCycle);
+        ShuffleTracksLocked(result, referenceTrack, playCounts);
+        return result;
+    }
+
+    private List<Track> BuildProbabilisticQueueLocked(
+        List<Track> population,
+        Track? referenceTrack,
+        int targetCount,
+        IReadOnlyDictionary<string, int>? playCounts)
+    {
+        var result = new List<Track>(targetCount);
+        if (population.Count == 0 || targetCount <= 0)
+        {
+            return result;
+        }
+
+        var simulatedHistory = new List<Track>(_recentShuffledTracks);
+        Track? currentRef = referenceTrack;
+        if (currentRef != null && (simulatedHistory.Count == 0 || !string.Equals(simulatedHistory[^1].FilePath, currentRef.FilePath, StringComparison.OrdinalIgnoreCase)))
+        {
+            AppendToHistoryWindow(simulatedHistory, currentRef);
+        }
+
+        for (int i = 0; i < targetCount; i++)
+        {
+            var context = new ShuffleContext(
+                candidates: population,
+                settings: _shuffleSettings,
+                currentTrack: currentRef,
+                recentHistory: simulatedHistory,
+                playCounts: playCounts);
+            Track? picked = _shuffleOrderGenerator.SelectNextTrack(context);
+            if (picked == null)
+            {
+                break;
+            }
+
+            result.Add(picked);
+            currentRef = picked;
+            AppendToHistoryWindow(simulatedHistory, picked);
+        }
+
+        return result;
+    }
+
+    private void RecordRecentShuffleTrackLocked(Track? track)
+    {
+        if (track == null)
+        {
+            return;
+        }
+
+        AppendToHistoryWindow(_recentShuffledTracks, track);
+    }
+
+    private static void AppendToHistoryWindow(List<Track> window, Track track)
+    {
+        if (window.Count >= RecentShuffleHistoryCapacity)
+        {
+            window.RemoveAt(0);
+        }
+
+        window.Add(track);
+    }
+
+    private void ShuffleTracksLocked(
+        List<Track> list,
+        Track? referenceTrack,
+        IReadOnlyDictionary<string, int>? playCounts = null)
     {
         if (list.Count <= 1)
         {
@@ -693,7 +888,9 @@ public class AudioService : IAudioService
         var context = new ShuffleContext(
             candidates: list,
             settings: _shuffleSettings,
-            currentTrack: referenceTrack);
+            currentTrack: referenceTrack,
+            recentHistory: _recentShuffledTracks,
+            playCounts: playCounts);
         IReadOnlyList<Track> shuffled = _shuffleOrderGenerator.GenerateOrder(context);
         list.Clear();
         list.AddRange(shuffled);
@@ -702,18 +899,34 @@ public class AudioService : IAudioService
     private void RestorePlaylist()
     {
         // 仕様: 予約キューはそのまま保持し、アルバム残り曲のみを元のアルバムトラック順序に復元
-        if (_albumQueue.Count > 1 && _originalAlbumTracks.Count > 0)
+        if (_isProbabilisticAlbumQueue && _originalAlbumTracks.Count > 0)
+        {
+            // 確率抽選の先読みキューには重複が含まれ得るため、元のアルバム順序から現在曲以降を重複なく復元する
+            int currentIdx = _currentlyPlayingTrack != null
+                ? _originalAlbumTracks.FindIndex(o => string.Equals(o.FilePath, _currentlyPlayingTrack.FilePath, StringComparison.OrdinalIgnoreCase))
+                : -1;
+            _albumQueue = currentIdx >= 0
+                ? _originalAlbumTracks.Skip(currentIdx + 1).ToList()
+                : _originalAlbumTracks
+                    .Where(o => _currentlyPlayingTrack == null || !string.Equals(o.FilePath, _currentlyPlayingTrack.FilePath, StringComparison.OrdinalIgnoreCase))
+                    .ToList();
+            _isProbabilisticAlbumQueue = false;
+        }
+        else if (_albumQueue.Count > 1 && _originalAlbumTracks.Count > 0)
         {
             _albumQueue = _albumQueue
                 .OrderBy(t => t.TrackNumber > 0 ? (int)t.TrackNumber : int.MaxValue)
                 .ThenBy(t => _originalAlbumTracks.FindIndex(o => string.Equals(o.FilePath, t.FilePath, StringComparison.OrdinalIgnoreCase)))
                 .ToList();
+            _isProbabilisticAlbumQueue = false;
         }
-        _playlist = _userQueue.Concat(_albumQueue).ToList();
-        if (_albumQueue.Count > 0)
+        else
         {
-            _finalTrackOfQueue = _albumQueue[^1];
+            _isProbabilisticAlbumQueue = false;
         }
+
+        _playlist = _userQueue.Concat(_albumQueue).ToList();
+        UpdateFinalTrackMarkerLocked();
     }
 
     /// <summary>
@@ -1095,6 +1308,12 @@ public class AudioService : IAudioService
                 prepared = activePrepared;
                 preparedOutputDevice = outputResult.OutputDevice;
                 preparedOutputDevice.PlaybackStopped += OnPlaybackStopped;
+                IReadOnlyDictionary<string, int>? playCounts = null;
+                if (playlistTracks != null && (shuffle ?? _isShuffleEnabled))
+                {
+                    EnsureShuffleSettingsLoaded();
+                    playCounts = TryLoadPlayCountSnapshot();
+                }
 
                 lock (_lock)
                 {
@@ -1141,11 +1360,13 @@ public class AudioService : IAudioService
 
                         endedTrack = CheckAndPreparePlaybackEnded(forceEnded: false);
                         _playedTrackPaths.Clear();
+                        _recentShuffledTracks.Clear();
                         _userQueue.Clear();
                         _originalAlbumTracks = new List<Track>(playlistTracks);
                         _currentlyPlayingTrack = trackToPlay;
                         _lastPlayingTrack = trackToPlay;
                         _currentTrackReportedAsEnded = false;
+                        RecordRecentShuffleTrackLocked(trackToPlay);
 
                         int startIdx = startTrackIndex.HasValue && startTrackIndex.Value >= 0 && startTrackIndex.Value < _originalAlbumTracks.Count
                             ? startTrackIndex.Value
@@ -1160,11 +1381,11 @@ public class AudioService : IAudioService
                             List<Track> remaining = startIdx >= 0
                                 ? _originalAlbumTracks.Where((_, idx) => idx != startIdx).ToList()
                                 : _originalAlbumTracks.Where(t => !string.Equals(t.FilePath, trackToPlay.FilePath, StringComparison.OrdinalIgnoreCase)).ToList();
-                            ShuffleTracksLocked(remaining, trackToPlay);
-                            _albumQueue = remaining;
+                            _albumQueue = BuildShuffledAlbumQueueLocked(remaining, trackToPlay, playCounts);
                         }
                         else
                         {
+                            _isProbabilisticAlbumQueue = false;
                             _albumQueue = startIdx >= 0
                                 ? _originalAlbumTracks.Skip(startIdx + 1).ToList()
                                 : _originalAlbumTracks.Where(t => !string.Equals(t.FilePath, trackToPlay.FilePath, StringComparison.OrdinalIgnoreCase)).ToList();
@@ -2208,6 +2429,13 @@ public class AudioService : IAudioService
         bool playlistEmpty = false;
         List<Track>? newPlaylist = null;
 
+        IReadOnlyDictionary<string, int>? playCounts = null;
+        if (_isShuffleEnabled)
+        {
+            EnsureShuffleSettingsLoaded();
+            playCounts = TryLoadPlayCountSnapshot();
+        }
+
         lock (_lock)
         {
             if (_stopRequested) return (null, false);
@@ -2226,6 +2454,7 @@ public class AudioService : IAudioService
                     string.Equals(endedTrack.FilePath, _finalTrackOfQueue.FilePath, StringComparison.OrdinalIgnoreCase);
             }
 
+            bool consumedFromAlbumQueue = false;
             if (_userQueue.Count > 0)
             {
                 nextTrack = _userQueue[0];
@@ -2235,6 +2464,34 @@ public class AudioService : IAudioService
             {
                 nextTrack = _albumQueue[0];
                 _albumQueue.RemoveAt(0);
+                consumedFromAlbumQueue = true;
+            }
+
+            if (nextTrack != null)
+            {
+                if (_currentlyPlayingTrack != null && !string.IsNullOrEmpty(_currentlyPlayingTrack.FilePath))
+                {
+                    _playedTrackPaths.Add(_currentlyPlayingTrack.FilePath);
+                }
+
+                RecordRecentShuffleTrackLocked(nextTrack);
+            }
+
+            // 確率抽選モードかつリピート有効時は先読みキューを途切れず補充する
+            if (consumedFromAlbumQueue
+                && _isShuffleEnabled
+                && _shuffleSettings.Mode == ShuffleMode.Probabilistic
+                && IsRepeatEnabled
+                && _originalAlbumTracks.Count > 0)
+            {
+                int targetLookahead = Math.Min(_originalAlbumTracks.Count, ProbabilisticLookaheadSize);
+                int missingCount = targetLookahead - _albumQueue.Count;
+                if (missingCount > 0)
+                {
+                    Track? tailReference = _albumQueue.Count > 0 ? _albumQueue[^1] : nextTrack;
+                    List<Track> replenished = BuildProbabilisticQueueLocked(_originalAlbumTracks, tailReference, missingCount, playCounts);
+                    _albumQueue.AddRange(replenished);
+                }
             }
 
             _playlist = _userQueue.Concat(_albumQueue).ToList();
@@ -2244,13 +2501,33 @@ public class AudioService : IAudioService
             {
                 if (IsRepeatEnabled && _originalAlbumTracks.Count > 0 && nextTrack == null)
                 {
-                    var repeatTracks = new List<Track>(_originalAlbumTracks);
-                    if (_isShuffleEnabled)
+                    if (_isShuffleEnabled && _shuffleSettings.Mode == ShuffleMode.Probabilistic)
                     {
-                        ShuffleTracksLocked(repeatTracks, _currentlyPlayingTrack);
+                        var singleContext = new ShuffleContext(
+                            candidates: _originalAlbumTracks,
+                            settings: _shuffleSettings,
+                            currentTrack: _currentlyPlayingTrack,
+                            recentHistory: _recentShuffledTracks,
+                            playCounts: playCounts);
+                        nextTrack = _shuffleOrderGenerator.SelectNextTrack(singleContext) ?? _originalAlbumTracks[0];
+                        RecordRecentShuffleTrackLocked(nextTrack);
+                        int lookahead = Math.Min(_originalAlbumTracks.Count, ProbabilisticLookaheadSize);
+                        _albumQueue = BuildProbabilisticQueueLocked(_originalAlbumTracks, nextTrack, lookahead, playCounts);
+                        _isProbabilisticAlbumQueue = true;
                     }
-                    nextTrack = repeatTracks[0];
-                    _albumQueue = repeatTracks.Skip(1).ToList();
+                    else
+                    {
+                        var repeatTracks = new List<Track>(_originalAlbumTracks);
+                        if (_isShuffleEnabled)
+                        {
+                            ShuffleTracksLocked(repeatTracks, _currentlyPlayingTrack, playCounts);
+                        }
+                        nextTrack = repeatTracks[0];
+                        RecordRecentShuffleTrackLocked(nextTrack);
+                        _albumQueue = repeatTracks.Skip(1).ToList();
+                        _isProbabilisticAlbumQueue = false;
+                    }
+
                     _playlist = _userQueue.Concat(_albumQueue).ToList();
                     newPlaylist = new List<Track>(_playlist);
                     _finalTrackOfQueue = _playlist.Count > 0 ? _playlist[^1] : nextTrack;
