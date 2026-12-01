@@ -190,6 +190,21 @@ public sealed class PlaybackIpcCommandHandler : IAppIpcCommandHandler
             return await HandlePreviousTrackAsync(request, cancellationToken).ConfigureAwait(false);
         }
 
+        if (string.Equals(request.Command, AppIpcServer.COMMAND_SET_VOLUME, StringComparison.OrdinalIgnoreCase))
+        {
+            return HandleSetVolume(request, cancellationToken);
+        }
+
+        if (string.Equals(request.Command, AppIpcServer.COMMAND_TOGGLE_MUTE, StringComparison.OrdinalIgnoreCase))
+        {
+            return HandleToggleMute(request, cancellationToken);
+        }
+
+        if (string.Equals(request.Command, AppIpcServer.COMMAND_SEEK_PLAYBACK, StringComparison.OrdinalIgnoreCase))
+        {
+            return HandleSeekPlayback(request, cancellationToken);
+        }
+
         if (string.Equals(request.Command, AppIpcServer.COMMAND_GET_EQUALIZER_STATE, StringComparison.OrdinalIgnoreCase))
         {
             return HandleGetEqualizerState(request, cancellationToken);
@@ -514,6 +529,7 @@ public sealed class PlaybackIpcCommandHandler : IAppIpcCommandHandler
             TimeSpan currentTime = _audioService.CurrentTime;
             TimeSpan totalTime = _audioService.TotalTime;
             float volume = _audioService.Volume;
+            bool isMuted = _audioService.IsMuted;
             bool isShuffleEnabled = _audioService.IsShuffleEnabled;
             bool isRepeatEnabled = _audioService.IsRepeatEnabled;
             int userQueueCount = _audioService.UserQueue?.Count ?? 0;
@@ -559,7 +575,8 @@ public sealed class PlaybackIpcCommandHandler : IAppIpcCommandHandler
                 isShuffleEnabled: isShuffleEnabled,
                 isRepeatEnabled: isRepeatEnabled,
                 userQueueCount: userQueueCount,
-                albumQueueCount: albumQueueCount);
+                albumQueueCount: albumQueueCount,
+                isMuted: isMuted);
         });
 
         if (aborted || snapshot is null)
@@ -568,6 +585,238 @@ public sealed class PlaybackIpcCommandHandler : IAppIpcCommandHandler
         }
 
         return snapshot;
+    }
+
+    private AppIpcResponse HandleSetVolume(AppIpcRequest request, CancellationToken cancellationToken)
+    {
+        ThrowIfCancelledOrExpired(request.DeadlineUtc, cancellationToken);
+
+        bool hasVolume = request.Volume.HasValue;
+        bool hasDelta = request.VolumeDelta.HasValue;
+
+        if (!hasVolume && !hasDelta)
+        {
+            return AppIpcResponse.Failure(
+                AppIpcErrorCodes.INVALID_PARAMETER,
+                "volume または volumeDelta のいずれかを指定してください。");
+        }
+
+        if (hasVolume && hasDelta)
+        {
+            return AppIpcResponse.Failure(
+                AppIpcErrorCodes.INVALID_PARAMETER,
+                "volume と volumeDelta は同時に指定できません。");
+        }
+
+        if (hasVolume)
+        {
+            float vol = request.Volume!.Value;
+            if (!float.IsFinite(vol) || vol < 0.0f || vol > 1.0f)
+            {
+                return AppIpcResponse.Failure(
+                    AppIpcErrorCodes.INVALID_PARAMETER,
+                    "volume は 0.0〜1.0 の範囲で指定してください。");
+            }
+        }
+
+        if (hasDelta)
+        {
+            float delta = request.VolumeDelta!.Value;
+            if (!float.IsFinite(delta) || delta < -1.0f || delta > 1.0f)
+            {
+                return AppIpcResponse.Failure(
+                    AppIpcErrorCodes.INVALID_PARAMETER,
+                    "volumeDelta は -1.0〜1.0 の範囲で指定してください。");
+            }
+        }
+
+        AppIpcResponse? response = null;
+        bool aborted = false;
+
+        _uiDispatcher.Invoke(() =>
+        {
+            if (cancellationToken.IsCancellationRequested || IsExpired(request.DeadlineUtc))
+            {
+                aborted = true;
+                return;
+            }
+
+            float previousRaw = Math.Clamp(_audioService.Volume, 0.0f, 1.0f);
+            float targetVolume = hasVolume
+                ? Math.Clamp(request.Volume!.Value, 0.0f, 1.0f)
+                : Math.Clamp(previousRaw + request.VolumeDelta!.Value, 0.0f, 1.0f);
+
+            _audioService.Volume = targetVolume;
+
+            double currentVolume = Math.Round(Math.Clamp((double)_audioService.Volume, 0.0, 1.0), 4);
+            double previousVolume = Math.Round((double)previousRaw, 4);
+            bool isMuted = _audioService.IsMuted;
+
+            response = AppIpcResponse.SuccessVolumeControl(
+                volume: currentVolume,
+                isMuted: isMuted,
+                previousVolume: previousVolume);
+        });
+
+        if (aborted || response is null)
+        {
+            throw new OperationCanceledException("要求期限を超過したため音量変更処理を中止しました。", cancellationToken);
+        }
+
+        return response;
+    }
+
+    private AppIpcResponse HandleToggleMute(AppIpcRequest request, CancellationToken cancellationToken)
+    {
+        ThrowIfCancelledOrExpired(request.DeadlineUtc, cancellationToken);
+
+        AppIpcResponse? response = null;
+        bool aborted = false;
+
+        _uiDispatcher.Invoke(() =>
+        {
+            if (cancellationToken.IsCancellationRequested || IsExpired(request.DeadlineUtc))
+            {
+                aborted = true;
+                return;
+            }
+
+            double previousVolume = Math.Round(Math.Clamp((double)_audioService.Volume, 0.0, 1.0), 4);
+
+            if (request.Muted.HasValue)
+            {
+                _audioService.SetMuted(request.Muted.Value);
+            }
+            else
+            {
+                _audioService.ToggleMute();
+            }
+
+            double currentVolume = Math.Round(Math.Clamp((double)_audioService.Volume, 0.0, 1.0), 4);
+            bool isMuted = _audioService.IsMuted;
+
+            response = AppIpcResponse.SuccessVolumeControl(
+                volume: currentVolume,
+                isMuted: isMuted,
+                previousVolume: previousVolume);
+        });
+
+        if (aborted || response is null)
+        {
+            throw new OperationCanceledException("要求期限を超過したためミュート切替処理を中止しました。", cancellationToken);
+        }
+
+        return response;
+    }
+
+    private AppIpcResponse HandleSeekPlayback(AppIpcRequest request, CancellationToken cancellationToken)
+    {
+        ThrowIfCancelledOrExpired(request.DeadlineUtc, cancellationToken);
+
+        int specifiedCount = (request.PositionSeconds.HasValue ? 1 : 0)
+            + (request.Percentage.HasValue ? 1 : 0)
+            + (request.OffsetSeconds.HasValue ? 1 : 0);
+
+        if (specifiedCount != 1)
+        {
+            return AppIpcResponse.Failure(
+                AppIpcErrorCodes.INVALID_PARAMETER,
+                "positionSeconds、percentage、offsetSeconds のいずれか 1 つを指定してください。");
+        }
+
+        if (request.PositionSeconds.HasValue)
+        {
+            double pos = request.PositionSeconds.Value;
+            if (!double.IsFinite(pos) || pos < 0.0)
+            {
+                return AppIpcResponse.Failure(
+                    AppIpcErrorCodes.INVALID_PARAMETER,
+                    "positionSeconds は 0.0 以上の有限数値で指定してください。");
+            }
+        }
+
+        if (request.Percentage.HasValue)
+        {
+            double pct = request.Percentage.Value;
+            if (!double.IsFinite(pct) || pct < 0.0 || pct > 1.0)
+            {
+                return AppIpcResponse.Failure(
+                    AppIpcErrorCodes.INVALID_PARAMETER,
+                    "percentage は 0.0〜1.0 の範囲で指定してください。");
+            }
+        }
+
+        if (request.OffsetSeconds.HasValue && !double.IsFinite(request.OffsetSeconds.Value))
+        {
+            return AppIpcResponse.Failure(
+                AppIpcErrorCodes.INVALID_PARAMETER,
+                "offsetSeconds は有限数値で指定してください。");
+        }
+
+        AppIpcResponse? response = null;
+        bool aborted = false;
+
+        _uiDispatcher.Invoke(() =>
+        {
+            if (cancellationToken.IsCancellationRequested || IsExpired(request.DeadlineUtc))
+            {
+                aborted = true;
+                return;
+            }
+
+            bool isPlaying = _audioService.IsPlaying;
+            bool isPaused = _audioService.IsPaused;
+            Track? currentTrack = _audioService.CurrentTrack;
+            TimeSpan totalTime = _audioService.TotalTime;
+            TimeSpan duration = totalTime > TimeSpan.Zero ? totalTime : (currentTrack?.Duration ?? TimeSpan.Zero);
+
+            if ((!isPlaying && !isPaused) || currentTrack is null || duration <= TimeSpan.Zero)
+            {
+                response = AppIpcResponse.Failure(
+                    AppIpcErrorCodes.NOT_FOUND,
+                    "現在再生中または一時停止中のトラックが存在しないためシークできません。",
+                    AppIpcErrorReasons.NO_ACTIVE_TRACK);
+                return;
+            }
+
+            double durationSeconds = duration.TotalSeconds;
+            double targetSeconds;
+            if (request.PositionSeconds.HasValue)
+            {
+                targetSeconds = Math.Clamp(request.PositionSeconds.Value, 0.0, durationSeconds);
+            }
+            else if (request.Percentage.HasValue)
+            {
+                targetSeconds = Math.Clamp(request.Percentage.Value, 0.0, 1.0) * durationSeconds;
+            }
+            else
+            {
+                double currentSeconds = _audioService.CurrentTime.TotalSeconds;
+                targetSeconds = Math.Clamp(currentSeconds + request.OffsetSeconds!.Value, 0.0, durationSeconds);
+            }
+
+            double targetPercentage = Math.Clamp(targetSeconds / durationSeconds, 0.0, 1.0);
+            _audioService.SeekTo(targetPercentage);
+
+            TimeSpan targetTime = TimeSpan.FromSeconds(targetSeconds);
+            string playbackState = isPlaying ? PLAYBACK_STATE_PLAYING : PLAYBACK_STATE_PAUSED;
+
+            response = AppIpcResponse.SuccessSeekPlayback(
+                playbackState: playbackState,
+                positionSeconds: Math.Round(targetSeconds, 3),
+                positionString: FormatDuration(targetTime),
+                durationSeconds: Math.Round(durationSeconds, 3),
+                durationString: FormatDuration(duration),
+                percentage: Math.Round(targetPercentage, 4),
+                track: CreateTrackInfo(currentTrack));
+        });
+
+        if (aborted || response is null)
+        {
+            throw new OperationCanceledException("要求期限を超過したためシーク処理を中止しました。", cancellationToken);
+        }
+
+        return response;
     }
 
     private AppIpcResponse HandleGetPlaybackQueue(AppIpcRequest request, CancellationToken cancellationToken)
