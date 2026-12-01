@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Threading;
@@ -727,5 +728,50 @@ public sealed class EqualizerViewModelTests
                 }
             }
         }
+    }
+
+    /// <summary>
+    /// ToggleBypassCommand 実行および SelectedPreset 変更時に、ヘッダー状態チップ用プロパティ（HeaderStatusText / HeaderStatusToolTip）が
+    /// PropertyChanged 通知付きで同期更新されることを検証します
+    /// </summary>
+    [Fact]
+    public void HeaderStatusTextとHeaderStatusToolTip_バイパス切替およびプリセット変更時_表示テキストとプリセット名が連動すること()
+    {
+        // Arrange
+        using var sut = new EqualizerViewModel(
+            _equalizerAppService,
+            _audioAppService,
+            _eventBus,
+            _settingsServiceMock.Object,
+            _legacyAudioServiceMock.Object);
+        var changedProperties = new List<string>();
+        sut.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName != null)
+            {
+                changedProperties.Add(e.PropertyName);
+            }
+        };
+
+        var rockPreset = EqualizerPreset.Create10Band("Rock", [4, 3, 2, 0, -1, 0, 2, 3, 4, 4]);
+
+        // Act 1: プリセット選択
+        sut.SelectedPreset = rockPreset;
+        string onText = sut.HeaderStatusText;
+        string onToolTip = sut.HeaderStatusToolTip;
+
+        // Act 2: ToggleBypassCommand でバイパス（OFF）へ切替
+        sut.ToggleBypassCommand.Execute(null);
+        string offText = sut.HeaderStatusText;
+        string offToolTip = sut.HeaderStatusToolTip;
+
+        // Assert
+        Assert.Equal("EQ ON", onText);
+        Assert.Contains("Rock", onToolTip, StringComparison.Ordinal);
+        Assert.Equal("EQ OFF", offText);
+        Assert.Contains("Rock", offToolTip, StringComparison.Ordinal);
+        Assert.False(sut.IsEqualizerEnabled);
+        Assert.Contains(nameof(EqualizerViewModel.HeaderStatusText), changedProperties);
+        Assert.Contains(nameof(EqualizerViewModel.HeaderStatusToolTip), changedProperties);
     }
 }

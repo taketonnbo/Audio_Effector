@@ -10,10 +10,10 @@
 
 ```text
 +--------------------------------------------------------------------------------------------------------------------+
-| [♪] [MenuBarHost]                             [CommandCenterHost: AudioEffector]     [ExtensionArea] [_] [口] [X]  |
+| [♪] [MenuBarHost]                       [CommandCenterHost: AudioEffector]  [● EQ ON] | [◧][⬓][◨][☰] [_] [口] [X] |
 +--------------------------------------------------------------------------------------------------------------------+
-  ^ 左ゾーン (Auto)                             ^ 中央ゾーン (*)                       ^ 右ゾーン (Auto)
-    AppIcon (18x18) + メニューホスト              検索/コマンドセンター(既定:タイトル)   拡張エリア + ウィンドウ操作 (各46x36px)
+  ^ 左ゾーン (Auto)                       ^ 中央ゾーン (*)                    ^ 右ゾーン (Auto)
+    AppIcon (18x18) + メニューホスト        検索/コマンドセンター(既定:タイトル) EQチップ + レイアウトトグル4種 + ウィンドウ操作 (各46x36px)
 ```
 
 ### 2.2 Figmaモックアップ
@@ -25,7 +25,7 @@
 
 - **左ゾーン（`Column 0`, `Auto`）**: `18×18px` アプリアイコン（左余白 `10px`, `IsHitTestVisible="False"`）およびメニューバー項目ホスト領域 `MenuBarHost`（`StackPanel`, `Margin="8,0,0,0"`）。
 - **中央ゾーン（`Column 1`, `*`）**: コマンドセンター／検索トリガーホスト領域 `CommandCenterHost`（`Grid`, `Margin="12,0"`）。未実装フェーズの既定表示として控えめなアプリタイトル `"AudioEffector"`（`IsHitTestVisible="False"`, `Window.Title` は `"Audio Effector"`）を中央配置する。
-- **右ゾーン（`Column 2`, `Auto`）**: 拡張アクション予約領域 `TitleBarExtensionArea`（`StackPanel`, `Margin="0,0,8,0"`, `WindowChrome.IsHitTestVisibleInChrome="True"`）および最小化・最大化／復元・閉じるの 3 ボタン（各 `46×36px`）。
+- **右ゾーン（`Column 2`, `Auto`）**: 拡張アクション領域 `TitleBarExtensionArea`（`StackPanel`, `Margin="0,0,8,0"`, `WindowChrome.IsHitTestVisibleInChrome="True"`）および最小化・最大化／復元・閉じるの 3 ボタン（各 `46×36px`）。`TitleBarExtensionArea` 内には左から **EQ 状態チップ（`EQ ON` / `EQ OFF` トグル）**、縦セパレータ（`1×14px`）、**クイックレイアウトトグル 4 種（左サイドバー固定・下部スペクトラム・右側情報パネル・再生キュー）** を配置する。
 
 ## 4. デザイントークンの適用
 
@@ -52,8 +52,14 @@
 `TitleBarResources.xaml`（`App.xaml` および `TitleBarView.xaml` へマージ）に共通スタイル群を集約する。
 
 - ウィンドウ制御ボタン: `TitleBarButtonStyle` を基に `TitleBarMinimizeButtonStyle` / `TitleBarMaximizeButtonStyle` / `TitleBarCloseButtonStyle` を構成し、最大化中はアイコンと `ToolTip` が「元に戻す」へ切り替わる。
-- IDE ヘッダー拡張用スタイル: `TitleBarMenuButtonStyle`・`TitleBarIconButtonStyle`・`TitleBarIconToggleButtonStyle`・`TitleBarDropdownBorderStyle` を定義し、全操作要素に `WindowChrome.IsHitTestVisibleInChrome="True"` を明示する。
-- 非操作領域（背景・アプリアイコン・`CommandCenterHost` の空きスペース・既定タイトル文字列）は `WindowChrome.IsHitTestVisibleInChrome="False"`（既定）とし、`WindowChrome` のドラッグ移動およびダブルクリック最大化を通す。
+- IDE ヘッダー拡張用スタイル: `TitleBarMenuButtonStyle`・`TitleBarIconButtonStyle`・`TitleBarIconToggleButtonStyle`・`TitleBarStatusChipToggleButtonStyle`・`TitleBarDropdownBorderStyle` を定義し、全操作要素に `WindowChrome.IsHitTestVisibleInChrome="True"` とキーボードフォーカス枠（`NeonCyanBrush`）を明示する。
+- EQ 状態チップ（`EqualizerStatusChipButton`）: `TitleBarStatusChipToggleButtonStyle` を適用し、`Equalizer.IsEqualizerEnabled`（`Mode=OneWay`）・`Equalizer.ToggleBypassCommand`・`Equalizer.HeaderStatusText`（`"EQ ON"` / `"EQ OFF"`）・`Equalizer.HeaderStatusToolTip`（現在のプリセット名 `SelectedPreset.Name` を含む）へバインドする。`Equalizer` 未接続時は非活性とする。
+- クイックレイアウトトグル 4 種（`TitleBarIconToggleButtonStyle`、ベクター `Path` `14×14px`、アクティブ時は `TitleBarActiveIndicatorBrush` 背景＋`NeonCyanBrush` 前景で強調、状態連動の動的 `ToolTip` 付き）:
+  1. `SidebarPinToggleButton`: 左サイドバー固定／解除（`IsSidebarPinned` / `ToggleSidebarPinCommand`）
+  2. `SpectrumToggleButton`: 下部スペクトラムアナライザ開閉（`PlayerControl.IsSpectrumVisible` / `PlayerControl.ToggleSpectrumCommand`）
+  3. `RightPanelToggleButton`: 右側情報パネル開閉（`IsRightPanelOpen` / `ToggleRightPanelCommand`）
+  4. `PlayQueueToggleButton`: 再生キュースライドパネル開閉（`IsPlayQueuePanelOpen` / `TogglePlayQueuePanelCommand`）
+- 非操作領域（背景・アプリアイコン・`CommandCenterHost` の空きスペース・既定タイトル文字列・縦セパレータ）は `WindowChrome.IsHitTestVisibleInChrome="False"`（既定）または `IsHitTestVisible="False"` とし、`WindowChrome` のドラッグ移動およびダブルクリック最大化を通す。
 
 ## 6. アニメーションとインタラクション
 
@@ -73,4 +79,4 @@
 - [デザイントークン](../../デザインシステム/01_デザイントークン仕様書.md)・[共通コントロール](../../デザインシステム/02_共通コントロールスタイル仕様書.md)
 - [コードビハインド](../../../AudioEffector/Presentation/Views/MainWindow.xaml.cs)
 - [MainViewModel](../../../AudioEffector/Presentation/ViewModels/MainViewModel.cs)
-- 関連Issue（設計経緯）: [#51](https://github.com/taketonnbo/Audio_Effector/issues/51)、[#165](https://github.com/taketonnbo/Audio_Effector/issues/165)、[#676](https://github.com/taketonnbo/Audio_Effector/issues/676)、[#677](https://github.com/taketonnbo/Audio_Effector/issues/677)
+- 関連Issue（設計経緯）: [#51](https://github.com/taketonnbo/Audio_Effector/issues/51)、[#165](https://github.com/taketonnbo/Audio_Effector/issues/165)、[#676](https://github.com/taketonnbo/Audio_Effector/issues/676)、[#677](https://github.com/taketonnbo/Audio_Effector/issues/677)、[#678](https://github.com/taketonnbo/Audio_Effector/issues/678)

@@ -80,39 +80,9 @@
             BorderBrush="{DynamicResource BorderBrush}" 
             BorderThickness="0,0,1,0"
             HorizontalAlignment="Left"
-            ClipToBounds="True">
-        
-        <!-- Animation Triggers -->
-        <Border.Triggers>
-            <EventTrigger RoutedEvent="MouseEnter">
-                <BeginStoryboard>
-                    <Storyboard>
-                        <DoubleAnimation Storyboard.TargetName="RootBorder" 
-                                         Storyboard.TargetProperty="Width"
-                                         To="200" 
-                                         Duration="0:0:0.2">
-                            <DoubleAnimation.EasingFunction>
-                                <QuadraticEase EasingMode="EaseOut"/>
-                            </DoubleAnimation.EasingFunction>
-                        </DoubleAnimation>
-                    </Storyboard>
-                </BeginStoryboard>
-            </EventTrigger>
-            <EventTrigger RoutedEvent="MouseLeave">
-                <BeginStoryboard>
-                    <Storyboard>
-                        <DoubleAnimation Storyboard.TargetName="RootBorder" 
-                                         Storyboard.TargetProperty="Width"
-                                         To="50" 
-                                         Duration="0:0:0.2">
-                            <DoubleAnimation.EasingFunction>
-                                <QuadraticEase EasingMode="EaseOut"/>
-                            </DoubleAnimation.EasingFunction>
-                        </DoubleAnimation>
-                    </Storyboard>
-                </BeginStoryboard>
-            </EventTrigger>
-        </Border.Triggers>
+            ClipToBounds="True"
+            MouseEnter="RootBorder_MouseEnter"
+            MouseLeave="RootBorder_MouseLeave">
 
         <Grid Margin="0,10,0,10" Width="200" HorizontalAlignment="Left">
             <Grid.RowDefinitions>

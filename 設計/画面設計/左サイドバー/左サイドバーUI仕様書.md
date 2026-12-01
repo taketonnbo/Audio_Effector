@@ -9,7 +9,7 @@
 ### 2.1 ASCIIモックアップ
 
 ```text
-【通常状態: 幅50px (縮小時)】     【展開状態: 幅200px (ホバー時オーバーレイ)】
+【通常状態: 幅50px (縮小時)】     【展開状態: 幅200px (ホバー時オーバーレイ / ピン留め固定時)】
 +----+                          +------------------------+
 | |  |                          | |                      |
 | |[♪|                          | | [♪] すべての曲       |  <- 選択中: 左端4pxシアンバー
@@ -42,7 +42,9 @@
 
 ## 3. 画面配置とペインレイアウト
 
-クライアント領域の左端に `Panel.ZIndex=10` で重ねる。`RootBorder` は通常幅50、展開時200。内側Gridは幅200、上下余白10、行は `Auto / * / Auto`。メイン本文の左余白は50のままなので、展開した150px分は本文に重なる。
+クライアント領域の左端に `Panel.ZIndex=10` で配置する。`RootBorder` は格納幅 `50px`、展開・固定幅 `200px`。内側 Grid は幅 `200px`、上下余白 `10px`、行は `Auto / * / Auto`。
+- **未固定時（`IsPinned = false`、既定）**: メイン本文の左余白は `50px` のままなので、ホバー展開した `150px` 分は本文にオーバーレイ表示される。
+- **固定表示時（`IsPinned = true`、`MainViewModel.IsSidebarPinned` 連動・`AppSettings.IsSidebarPinned` 永続化）**: `RootBorder` の幅を `200px` に固定し、`MainWindow.xaml` の本文ルート（`MainWorkspaceRootGrid`）の左余白も `200px` へ連動させることで、本文コンテンツと重ならずに常時展開表示する。
 
 ## 4. デザイントークンの適用
 
@@ -62,7 +64,7 @@
 
 ## 6. アニメーションとインタラクション
 
-`MouseEnter` で幅 `50` → `200`、`MouseLeave` で `200` → `50`、いずれも `200ms`・`QuadraticEase` (`EaseOut`)。各項目クリックで `SwitchViewCommand` に `ViewType` を渡す。設定ボタンは `ShowSettingsCommand` を実行する（サイドバーへのD&Dによるプレイリスト追加は Issue #71 にて構想）。
+未固定時（`IsPinned = false`）は `MouseEnter` で幅 `50` → `200`、`MouseLeave` で `200` → `50`、固定切替時（タイトルバー右上の `SidebarPinToggleButton` / `ToggleSidebarPinCommand`）も同様に `200ms`・`QuadraticEase` (`EaseOut`) でアニメーションする。`IsPinned = true` の間は `MouseLeave` が発生しても `200px` 固定を維持する。各項目クリックで `SwitchViewCommand` に `ViewType` を渡す。設定ボタンは `ShowSettingsCommand` を実行する（サイドバーへのD&Dによるプレイリスト追加は Issue #71 にて構想）。
 
 ## 7. パフォーマンス最適化要件
 
@@ -76,4 +78,4 @@
 - [デザイントークン](../../デザインシステム/01_デザイントークン仕様書.md)・[共通コントロール](../../デザインシステム/02_共通コントロールスタイル仕様書.md)
 - [コードビハインド](../../../AudioEffector/Presentation/Views/SidebarControl.xaml.cs)
 - [MainViewModel](../../../AudioEffector/Presentation/ViewModels/MainViewModel.cs)
-- 関連Issue（設計経緯）: [#65](https://github.com/taketonnbo/Audio_Effector/issues/65)、[#73](https://github.com/taketonnbo/Audio_Effector/issues/73)
+- 関連Issue（設計経緯）: [#65](https://github.com/taketonnbo/Audio_Effector/issues/65)、[#73](https://github.com/taketonnbo/Audio_Effector/issues/73)、[#678](https://github.com/taketonnbo/Audio_Effector/issues/678)
