@@ -1699,9 +1699,45 @@ public sealed class PlayerControlViewModelTests
             OutputModeLabel = "WASAPI Shared"
         };
 
+        var limiterOnlyInfo = bitExactInfo with
+        {
+            IsBitExact = false,
+            IsEqualizerActive = false,
+            EqualizerPreampDb = 0.0f,
+            IsLimiterEnabled = true,
+            IsPeakNormalizationActive = false
+        };
+
+        var normOnlyInfo = bitExactInfo with
+        {
+            IsBitExact = false,
+            IsEqualizerActive = false,
+            EqualizerPreampDb = 0.0f,
+            IsLimiterEnabled = false,
+            IsPeakNormalizationActive = true
+        };
+
+        var limiterAndNormInfo = bitExactInfo with
+        {
+            IsBitExact = false,
+            IsEqualizerActive = false,
+            EqualizerPreampDb = 0.0f,
+            IsLimiterEnabled = true,
+            IsPeakNormalizationActive = true
+        };
+
+        var dopInfo = bitExactInfo with
+        {
+            OutputModeLabel = "WASAPI DoP"
+        };
+
         // Act
         var resBitExact = PlayerControlViewModel.FormatSignalPathDisplay(bitExactInfo);
         var resResampled = PlayerControlViewModel.FormatSignalPathDisplay(resampledInfo);
+        var resLimiterOnly = PlayerControlViewModel.FormatSignalPathDisplay(limiterOnlyInfo);
+        var resNormOnly = PlayerControlViewModel.FormatSignalPathDisplay(normOnlyInfo);
+        var resLimiterAndNorm = PlayerControlViewModel.FormatSignalPathDisplay(limiterAndNormInfo);
+        var resDop = PlayerControlViewModel.FormatSignalPathDisplay(dopInfo);
         var resEmpty = PlayerControlViewModel.FormatSignalPathDisplay(AudioEffector.Domain.ValueObjects.AudioSignalPathInfo.Empty);
 
         // Assert
@@ -1719,8 +1755,63 @@ public sealed class PlayerControlViewModelTests
         Assert.False(resResampled.IsBitExact);
         Assert.True(resResampled.IsResampled);
 
+        Assert.Equal("Limiter", resLimiterOnly.DspLabel);
+        Assert.Equal("DSP", resLimiterOnly.BadgeText);
+
+        Assert.Equal("Norm", resNormOnly.DspLabel);
+        Assert.Equal("DSP", resNormOnly.BadgeText);
+
+        Assert.Equal("Lim+Norm", resLimiterAndNorm.DspLabel);
+        Assert.Equal("DSP", resLimiterAndNorm.BadgeText);
+
+        Assert.Equal("DoP Bypass", resDop.DspLabel);
+        Assert.Equal("DoP", resDop.OutputLabel);
+
         Assert.Equal("--", resEmpty.SourceLabel);
         Assert.Equal(string.Empty, resEmpty.BadgeText);
+    }
+
+    /// <summary>
+    /// リミッター GR の消費型 API が 10fps テキスト間引きフレーム中にピーク値を返した場合でも
+    /// 次のテキスト更新フレームへ最大減衰量が取りこぼされず反映され、その後リセットされることを検証します。
+    /// </summary>
+    [Fact]
+    public void PollSpectrumOnce_間引きフレーム中にGRピークが発生した場合_次回のテキスト更新へ取りこぼさず反映されること()
+    {
+        // Arrange
+        using var stubAudio = new StubPullSpectrumAudioService();
+        // フレーム0(テキスト更新): 0.0 -> フレーム1(間引き): -4.5 -> フレーム2(間引き): -1.2 -> フレーム3(テキスト更新): 0.0
+        stubAudio.SimulatedLimiterGrQueue.Enqueue(0.0f);
+        stubAudio.SimulatedLimiterGrQueue.Enqueue(-4.5f);
+        stubAudio.SimulatedLimiterGrQueue.Enqueue(-1.2f);
+        stubAudio.SimulatedLimiterGrQueue.Enqueue(0.0f);
+        stubAudio.SimulatedLimiterGrQueue.Enqueue(0.0f);
+        stubAudio.SimulatedLimiterGrQueue.Enqueue(0.0f);
+        stubAudio.SimulatedLimiterGrQueue.Enqueue(0.0f);
+
+        using var sut = new PlayerControlViewModel(
+            stubAudio,
+            _audioEngineMock.Object,
+            _eventBus,
+            _settingsServiceMock.Object)
+        {
+            IsPlaying = true,
+            IsSpectrumVisible = true
+        };
+
+        // Act & Assert
+        Assert.True(sut.PollSpectrumOnce()); // Frame 0 (text update)
+        Assert.Equal("0.0 dB", sut.LimiterGrText);
+
+        Assert.True(sut.PollSpectrumOnce()); // Frame 1 (throttled: -4.5 dB accumulated)
+        Assert.True(sut.PollSpectrumOnce()); // Frame 2 (throttled: -1.2 dB, min stays -4.5 dB)
+        Assert.True(sut.PollSpectrumOnce()); // Frame 3 (text update: reports -4.5 dB and clears accumulator)
+        Assert.Equal("-4.5 dB", sut.LimiterGrText);
+
+        Assert.True(sut.PollSpectrumOnce()); // Frame 4
+        Assert.True(sut.PollSpectrumOnce()); // Frame 5
+        Assert.True(sut.PollSpectrumOnce()); // Frame 6 (text update: returns to 0.0 dB)
+        Assert.Equal("0.0 dB", sut.LimiterGrText);
     }
 
     /// <summary>
@@ -1860,9 +1951,16 @@ public sealed class PlayerControlViewModelTests
             return true;
         }
 
+        public Queue<float> SimulatedLimiterGrQueue { get; } = new();
+
         public AudioEffector.Domain.ValueObjects.AudioSignalPathInfo GetCurrentSignalPathInfo()
         {
-            return AudioEffector.Domain.ValueObjects.AudioSignalPathInfo.Empty with { ClipCount = SimulatedClipCount };
+            float grDb = SimulatedLimiterGrQueue.Count > 0 ? SimulatedLimiterGrQueue.Dequeue() : 0.0f;
+            return AudioEffector.Domain.ValueObjects.AudioSignalPathInfo.Empty with
+            {
+                ClipCount = SimulatedClipCount,
+                LimiterGainReductionDb = grDb
+            };
         }
 
         public void ResetAudioClipCount()
