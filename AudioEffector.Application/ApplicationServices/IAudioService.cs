@@ -147,6 +147,20 @@ public interface IAudioService : IDisposable
     bool IsShuffleEnabled { get; set; }
 
     /// <summary>
+    /// 現在適用されているシャッフル再生のカスタマイズ設定を取得します
+    /// </summary>
+    ShuffleSettings ShuffleSettings => new();
+
+    /// <summary>
+    /// シャッフル再生のカスタマイズ設定を適用します
+    /// </summary>
+    /// <param name="settings">適用するシャッフル設定（<see langword="null"/> の場合は既定値を適用）</param>
+    [LogDescription("シャッフル再生のカスタマイズ設定を適用します")]
+    void ApplyShuffleSettings(ShuffleSettings settings)
+    {
+    }
+
+    /// <summary>
     /// リピート再生が有効かどうか
     /// </summary>
     bool IsRepeatEnabled { get; set; }
