@@ -232,14 +232,10 @@
 
                                 <Grid VerticalAlignment="Center">
                                     <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="Auto"/>
                                         <ColumnDefinition Width="24"/>
                                         <ColumnDefinition Width="*"/>
                                     </Grid.ColumnDefinitions>
-                                    <CheckBox Grid.Column="0" IsChecked="{Binding IsSelected}" VerticalAlignment="Center" Margin="0,0,4,0"
-                                              Visibility="{Binding DataContext.IsSelectionMode, ElementName=MainWindowRoot, Converter={StaticResource BoolToVis}}"
-                                              IsEnabled="{Binding DataContext.DeviceBrowser.IsTransferring, ElementName=MainWindowRoot, Converter={StaticResource InvertBool}}"/>
-                                    <TextBlock Grid.Column="1"
+                                    <TextBlock Grid.Column="0"
                                                Text="{Binding Tag, ElementName=SocketTrackRowRoot, Converter={StaticResource IndexConverter}, StringFormat='{}{0:00}.'}"
                                                Foreground="{DynamicResource AlwaysNeonCyanBrush}"
                                                FontSize="11"
@@ -247,7 +243,7 @@
                                                VerticalAlignment="Center"
                                                HorizontalAlignment="Left"
                                                Opacity="0.85"/>
-                                    <controls:MarqueeTextBlock Grid.Column="2"
+                                    <controls:MarqueeTextBlock Grid.Column="1"
                                                                Text="{Binding Title}"
                                                                Foreground="{DynamicResource SecondaryTextForegroundBrush}"
                                                                FontSize="11"
@@ -547,7 +543,9 @@
                                                     <RectangleGeometry Rect="0,0,40,40" RadiusX="2" RadiusY="2"/>
                                                 </Border.Clip>
                                                 <!-- Use AlbumArtLoader attached property -->
-                                                <Image services:AlbumArtLoader.SourcePath="{Binding RepresentativeTrackFilePath}" Stretch="UniformToFill"/>
+                                                <Image services:AlbumArtLoader.SourcePath="{Binding RepresentativeTrackFilePath}"
+                                                       RenderOptions.BitmapScalingMode="Fant"
+                                                       Stretch="UniformToFill"/>
                                             </Border>
                                             <!-- Play Overlay -->
                                             <Button Command="{Binding DataContext.PlayAlbumCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" 
@@ -984,7 +982,10 @@
                                                     SizeChanged="AlbumArtBorder_SizeChanged">
                                                 <Grid>
                                                     <!-- Use AlbumArtLoader attached property -->
-                                                    <Image services:AlbumArtLoader.SourcePath="{Binding RepresentativeTrackFilePath}" Stretch="UniformToFill"/>
+                                                    <Image services:AlbumArtLoader.SourcePath="{Binding RepresentativeTrackFilePath}"
+                                                           services:AlbumArtLoader.DecodePixelWidth="{Binding DataContext.AlbumArtDecodePixelWidth, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                           RenderOptions.BitmapScalingMode="Fant"
+                                                           Stretch="UniformToFill"/>
                                                     
                                                     <!-- Play Overlay (#506 非ホバー時Collapsed + GPU描画化) -->
                                                     <Button Command="{Binding DataContext.PlayAlbumCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" 

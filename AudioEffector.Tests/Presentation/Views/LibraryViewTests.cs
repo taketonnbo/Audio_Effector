@@ -958,11 +958,88 @@ public sealed class LibraryViewTests
             host.Arrange(new Rect(0, 0, 960, 640));
             host.UpdateLayout();
 
-            int expandedTrackRowCount = FindVisualChildren<Grid>(gridListBox).Count(g => g.Name == "SocketTrackRowRoot");
+            var expandedTrackRows = FindVisualChildren<Grid>(gridListBox).Where(g => g.Name == "SocketTrackRowRoot").ToList();
+            int expandedTrackRowCount = expandedTrackRows.Count;
+            int socketCheckBoxCount = expandedTrackRows.Sum(row => FindVisualChildren<CheckBox>(row).Count());
 
             // Assert 2
             Assert.False(listener.HasErrors, $"グリッド展開時にバインディングエラーが検出されました ({themeFileName}): {string.Join("; ", listener.Errors)}");
             Assert.Equal(5, expandedTrackRowCount);
+            Assert.Equal(0, socketCheckBoxCount);
+        });
+    }
+
+    /// <summary>
+    /// グリッド表示で機器選択モード（IsSelectionMode = true）かつ収録曲トレイ展開時でも、
+    /// ミニトラックリスト（SocketTrackRowRoot）配下に CheckBox が生成されず、
+    /// トラック番号と曲名が 2 列構成（Column 0 / Column 1）で表示されることを検証します。
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AlbumGridSocketTracks_選択モード有無にかかわらず_ミニトラックリストにCheckBoxが生成されないこと(bool isSelectionMode)
+    {
+        RunInStaThread(() =>
+        {
+            // Arrange
+            using var vm = CreateViewModel();
+            vm.IsGridView = true;
+
+            var album = new Album("Socket Album", "Socket Artist");
+            for (int i = 1; i <= 3; i++)
+            {
+                album.Tracks.Add(new Track
+                {
+                    Title = $"Track {i}",
+                    Artist = "Socket Artist",
+                    Album = "Socket Album",
+                    TrackNumber = (uint)i,
+                    FilePath = string.Empty
+                });
+            }
+
+            vm.Albums.Add(album);
+
+            using var listener = new BindingErrorTraceListener();
+            EnsureApplicationResources();
+            var host = new Grid
+            {
+                Name = "MainWindowRoot",
+                DataContext = new MainWindowHostStub { IsSelectionMode = isSelectionMode }
+            };
+            NameScope.SetNameScope(host, new NameScope());
+            host.RegisterName("MainWindowRoot", host);
+
+            var sut = new LibraryView { DataContext = vm };
+            AttachThemeResources(sut.Resources, "DarkTheme.xaml");
+            host.Children.Add(sut);
+
+            // Act
+            album.IsTracksExpanded = true;
+            host.Measure(new Size(960, 640));
+            host.Arrange(new Rect(0, 0, 960, 640));
+            host.UpdateLayout();
+
+            var gridListBox = FindVisualChildren<ListBox>(sut).Single(lb => lb.Name == "AlbumGridListBox");
+            var socketRows = FindVisualChildren<Grid>(gridListBox).Where(g => g.Name == "SocketTrackRowRoot").ToList();
+            int checkBoxCount = socketRows.Sum(row => FindVisualChildren<CheckBox>(row).Count());
+
+            // Assert
+            Assert.False(listener.HasErrors, $"ミニトラックリスト展開時にバインディングエラーが検出されました: {string.Join("; ", listener.Errors)}");
+            Assert.Equal(3, socketRows.Count);
+            Assert.Equal(0, checkBoxCount);
+
+            foreach (var row in socketRows)
+            {
+                var trackButton = FindVisualChildren<Button>(row).Single();
+                var contentGrid = Assert.IsType<Grid>(trackButton.Content);
+                Assert.Equal(2, contentGrid.ColumnDefinitions.Count);
+
+                var indexText = FindVisualChildren<TextBlock>(contentGrid).First();
+                var titleMarquee = FindVisualChildren<AudioEffector.Presentation.Controls.MarqueeTextBlock>(contentGrid).Single();
+                Assert.Equal(0, Grid.GetColumn(indexText));
+                Assert.Equal(1, Grid.GetColumn(titleMarquee));
+            }
         });
     }
 
@@ -1056,6 +1133,72 @@ public sealed class LibraryViewTests
             Point infoTopLeft = infoButton.TranslatePoint(new Point(0, 0), firstItem);
             Assert.True(toggleTopLeft.Y + tracksToggle.ActualHeight <= firstItem.RenderSize.Height + 0.5);
             Assert.True(infoTopLeft.Y + infoButton.ActualHeight <= firstItem.RenderSize.Height + 0.5);
+        });
+    }
+
+    /// <summary>
+    /// アルバム一覧グリッドのアルバムアート Image に高品質スケーリング（Fant）が適用され、
+    /// アートサイズ設定および DPI スケール更新に連動して AlbumArtLoader.DecodePixelWidth が切り替わることを検証します。
+    /// </summary>
+    [Theory]
+    [InlineData(AlbumArtGridSize.Small, 1.0, 150)]
+    [InlineData(AlbumArtGridSize.Medium, 1.0, 150)]
+    [InlineData(AlbumArtGridSize.Medium, 1.5, 300)]
+    [InlineData(AlbumArtGridSize.Large, 1.0, 300)]
+    [InlineData(AlbumArtGridSize.Large, 2.0, 440)]
+    [InlineData(AlbumArtGridSize.ExtraLarge, 1.0, 300)]
+    [InlineData(AlbumArtGridSize.ExtraLarge, 1.5, 440)]
+    public void AlbumGridArtImage_サイズとDPI連動時_Fantスケーリングと期待デコード解像度が適用されること(
+        AlbumArtGridSize targetSize,
+        double dpiScale,
+        int expectedDecodeWidth)
+    {
+        RunInStaThread(() =>
+        {
+            // Arrange
+            using var vm = CreateViewModel();
+            vm.IsGridView = true;
+
+            var album = new Album("HighRes Album", "HighRes Artist");
+            album.Tracks.Add(new Track
+            {
+                Title = "Track 1",
+                Artist = "HighRes Artist",
+                Album = "HighRes Album",
+                TrackNumber = 1,
+                FilePath = string.Empty
+            });
+            vm.Albums.Add(album);
+
+            using var listener = new BindingErrorTraceListener();
+            EnsureApplicationResources();
+            var host = new Grid
+            {
+                Name = "MainWindowRoot",
+                DataContext = new MainWindowHostStub()
+            };
+            NameScope.SetNameScope(host, new NameScope());
+            host.RegisterName("MainWindowRoot", host);
+
+            var sut = new LibraryView { DataContext = vm };
+            AttachThemeResources(sut.Resources, "DarkTheme.xaml");
+            host.Children.Add(sut);
+
+            // Act
+            vm.ApplyAlbumArtSize(targetSize);
+            vm.UpdateDpiScale(dpiScale);
+            host.Measure(new Size(960, 640));
+            host.Arrange(new Rect(0, 0, 960, 640));
+            host.UpdateLayout();
+
+            var gridListBox = FindVisualChildren<ListBox>(sut).Single(lb => lb.Name == "AlbumGridListBox");
+            var artImage = FindVisualChildren<Image>(gridListBox).First();
+
+            // Assert
+            Assert.False(listener.HasErrors, $"アルバムアート画像検証でバインディングエラーが検出されました: {string.Join("; ", listener.Errors)}");
+            Assert.Equal(BitmapScalingMode.Fant, RenderOptions.GetBitmapScalingMode(artImage));
+            Assert.Equal(expectedDecodeWidth, AudioEffector.Presentation.AttachedProperties.AlbumArtLoader.GetDecodePixelWidth(artImage));
+            Assert.Equal(expectedDecodeWidth, vm.AlbumArtDecodePixelWidth);
         });
     }
 }
