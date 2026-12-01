@@ -666,6 +666,58 @@ public sealed class SmartTagsViewModel : ViewModelBase, IDisposable
         _audioService.PlayTrack(firstTrack);
     }
 
+    /// <summary>
+    /// 現在のライブラリ楽曲に基づくタグクラウド集計スナップショット（使用件数降順）を取得します
+    /// </summary>
+    /// <returns>タグ名と該当曲数の集計一覧</returns>
+    public IReadOnlyList<TagSummary> GetTagCloudSnapshot()
+    {
+        if (_disposed)
+        {
+            return Array.Empty<TagSummary>();
+        }
+
+        List<Track> candidateTracks = GetLibraryTracksSnapshot();
+        return _tagsService.GetTagCloud(candidateTracks);
+    }
+
+    /// <summary>
+    /// 指定された単一タグのスマートミックスを即座に生成して再生開始します
+    /// </summary>
+    /// <param name="rawTag">対象タグ名</param>
+    /// <returns>該当楽曲が見つかり再生を開始した場合は <c>true</c></returns>
+    public bool PlaySmartMixForTag(string? rawTag)
+    {
+        if (_disposed)
+        {
+            return false;
+        }
+
+        string normalized = _tagsService.NormalizeTag(rawTag);
+        if (string.IsNullOrEmpty(normalized))
+        {
+            return false;
+        }
+
+        List<Track> candidateTracks = GetLibraryTracksSnapshot();
+        string[] tags = [normalized];
+        IReadOnlyList<Track> shuffled = _tagsService.GenerateShuffledMix(candidateTracks, tags, TagMatchMode.And);
+        if (shuffled.Count == 0)
+        {
+            return false;
+        }
+
+        string playlistName = _tagsService.BuildSmartMixPlaylistName(tags, TagMatchMode.And);
+        string subtitle = string.Format(CultureInfo.InvariantCulture, "スマートミックス • {0} 曲", shuffled.Count);
+        Track firstTrack = shuffled[0];
+
+        var playlistTracks = new List<Track>(shuffled);
+        _audioService.SetPlaylist(playlistTracks, firstTrack);
+        PlaybackRequested?.Invoke(playlistTracks, firstTrack, playlistName, subtitle);
+        _audioService.PlayTrack(firstTrack);
+        return true;
+    }
+
     private bool CanAddTag(string? explicitTag)
     {
         if (_targetTrack == null || string.IsNullOrWhiteSpace(_targetTrack.FilePath))
