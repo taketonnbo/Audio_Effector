@@ -125,6 +125,11 @@ public sealed class StdioMcpIntegrationTests : IDisposable
                 Assert.Contains("set_equalizer_bands", toolNames);
                 Assert.Contains("save_equalizer_preset", toolNames);
                 Assert.Contains("delete_equalizer_preset", toolNames);
+                Assert.Contains("list_tags", toolNames);
+                Assert.Contains("get_track_tags", toolNames);
+                Assert.Contains("add_tags_to_tracks", toolNames);
+                Assert.Contains("remove_tags_from_tracks", toolNames);
+                Assert.Contains("generate_smart_mix", toolNames);
             }
 
             // Act & Assert 3: tools/call (ping)
@@ -632,6 +637,125 @@ public sealed class StdioMcpIntegrationTests : IDisposable
                 using JsonDocument payloadDoc = JsonDocument.Parse(payloadText);
                 Assert.True(payloadDoc.RootElement.GetProperty("ok").GetBoolean());
                 Assert.True(payloadDoc.RootElement.GetProperty("data").GetProperty("deleted").GetBoolean());
+            }
+
+            // Act & Assert 4i: tools/call (add_tags_to_tracks → list_tags → get_track_tags → generate_smart_mix → remove_tags_from_tracks が WPF 未起動でも動作し stdout 非汚染であること)
+            string addTagsRequest = JsonSerializer.Serialize(new
+            {
+                jsonrpc = "2.0",
+                id = 52,
+                method = "tools/call",
+                @params = new
+                {
+                    name = "add_tags_to_tracks",
+                    arguments = new
+                    {
+                        tags = new[] { "#チル", "＃夜作業" },
+                        trackIds = new[] { firstTrackId },
+                    },
+                },
+            });
+            await SendJsonLineAsync(sut.StandardInput, addTagsRequest, timeoutCts.Token);
+
+            string addTagsLine = await ReadStdoutLineAsync(sut.StandardOutput, allStdoutLines, timeoutCts.Token);
+            using (JsonDocument addTagsDoc = JsonDocument.Parse(addTagsLine))
+            {
+                JsonElement result = addTagsDoc.RootElement.GetProperty("result");
+                Assert.False(result.TryGetProperty("isError", out JsonElement isErr) && isErr.GetBoolean());
+                string payloadText = result.GetProperty("content")[0].GetProperty("text").GetString()!;
+                using JsonDocument payloadDoc = JsonDocument.Parse(payloadText);
+                Assert.True(payloadDoc.RootElement.GetProperty("ok").GetBoolean());
+                Assert.Equal(2, payloadDoc.RootElement.GetProperty("data").GetProperty("changedCount").GetInt32());
+            }
+
+            await SendJsonLineAsync(
+                sut.StandardInput,
+                """{"jsonrpc":"2.0","id":53,"method":"tools/call","params":{"name":"list_tags","arguments":{"limit":10}}}""",
+                timeoutCts.Token);
+
+            string listTagsLine = await ReadStdoutLineAsync(sut.StandardOutput, allStdoutLines, timeoutCts.Token);
+            using (JsonDocument listTagsDoc = JsonDocument.Parse(listTagsLine))
+            {
+                JsonElement result = listTagsDoc.RootElement.GetProperty("result");
+                Assert.False(result.TryGetProperty("isError", out JsonElement isErr) && isErr.GetBoolean());
+                string payloadText = result.GetProperty("content")[0].GetProperty("text").GetString()!;
+                using JsonDocument payloadDoc = JsonDocument.Parse(payloadText);
+                Assert.True(payloadDoc.RootElement.GetProperty("ok").GetBoolean());
+                Assert.Equal(2, payloadDoc.RootElement.GetProperty("data").GetProperty("totalTagCount").GetInt32());
+            }
+
+            string getTrackTagsRequest = JsonSerializer.Serialize(new
+            {
+                jsonrpc = "2.0",
+                id = 54,
+                method = "tools/call",
+                @params = new
+                {
+                    name = "get_track_tags",
+                    arguments = new
+                    {
+                        trackId = firstTrackId,
+                    },
+                },
+            });
+            await SendJsonLineAsync(sut.StandardInput, getTrackTagsRequest, timeoutCts.Token);
+
+            string getTrackTagsLine = await ReadStdoutLineAsync(sut.StandardOutput, allStdoutLines, timeoutCts.Token);
+            using (JsonDocument getTrackTagsDoc = JsonDocument.Parse(getTrackTagsLine))
+            {
+                JsonElement result = getTrackTagsDoc.RootElement.GetProperty("result");
+                Assert.False(result.TryGetProperty("isError", out JsonElement isErr) && isErr.GetBoolean());
+                string payloadText = result.GetProperty("content")[0].GetProperty("text").GetString()!;
+                using JsonDocument payloadDoc = JsonDocument.Parse(payloadText);
+                Assert.True(payloadDoc.RootElement.GetProperty("ok").GetBoolean());
+                Assert.Equal(2, payloadDoc.RootElement.GetProperty("data").GetProperty("tagCount").GetInt32());
+            }
+
+            await SendJsonLineAsync(
+                sut.StandardInput,
+                """{"jsonrpc":"2.0","id":55,"method":"tools/call","params":{"name":"generate_smart_mix","arguments":{"includeTags":["#チル","夜作業"],"matchMode":"all","saveAsPlaylist":true}}}""",
+                timeoutCts.Token);
+
+            string smartMixLine = await ReadStdoutLineAsync(sut.StandardOutput, allStdoutLines, timeoutCts.Token);
+            using (JsonDocument smartMixDoc = JsonDocument.Parse(smartMixLine))
+            {
+                JsonElement result = smartMixDoc.RootElement.GetProperty("result");
+                Assert.False(result.TryGetProperty("isError", out JsonElement isErr) && isErr.GetBoolean());
+                string payloadText = result.GetProperty("content")[0].GetProperty("text").GetString()!;
+                using JsonDocument payloadDoc = JsonDocument.Parse(payloadText);
+                Assert.True(payloadDoc.RootElement.GetProperty("ok").GetBoolean());
+                JsonElement data = payloadDoc.RootElement.GetProperty("data");
+                Assert.Equal(1, data.GetProperty("count").GetInt32());
+                Assert.True(data.GetProperty("savedAsPlaylist").GetBoolean());
+                Assert.NotEqual(Guid.Empty, data.GetProperty("savedPlaylistId").GetGuid());
+            }
+
+            string removeTagsRequest = JsonSerializer.Serialize(new
+            {
+                jsonrpc = "2.0",
+                id = 56,
+                method = "tools/call",
+                @params = new
+                {
+                    name = "remove_tags_from_tracks",
+                    arguments = new
+                    {
+                        tags = new[] { "チル", "夜作業" },
+                        trackIds = new[] { firstTrackId },
+                    },
+                },
+            });
+            await SendJsonLineAsync(sut.StandardInput, removeTagsRequest, timeoutCts.Token);
+
+            string removeTagsLine = await ReadStdoutLineAsync(sut.StandardOutput, allStdoutLines, timeoutCts.Token);
+            using (JsonDocument removeTagsDoc = JsonDocument.Parse(removeTagsLine))
+            {
+                JsonElement result = removeTagsDoc.RootElement.GetProperty("result");
+                Assert.False(result.TryGetProperty("isError", out JsonElement isErr) && isErr.GetBoolean());
+                string payloadText = result.GetProperty("content")[0].GetProperty("text").GetString()!;
+                using JsonDocument payloadDoc = JsonDocument.Parse(payloadText);
+                Assert.True(payloadDoc.RootElement.GetProperty("ok").GetBoolean());
+                Assert.Equal(2, payloadDoc.RootElement.GetProperty("data").GetProperty("changedCount").GetInt32());
             }
 
             // Act & Assert 5: 存在しないツール呼び出し（エラー発生時も stdout が有効な JSON-RPC のみであること）

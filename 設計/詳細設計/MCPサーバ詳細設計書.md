@@ -1381,7 +1381,61 @@ Phase 1（#296）では、MCP 基盤・DI・リポジトリ疎通・エラーハ
 - 期限超過（`deadlineUtc`）またはキャンセル要求 → `OPERATION_CANCELLED`
 - その他の未捕捉例外 → `INTERNAL_ERROR`（内部診断非露出、詳細は `ILogger` へ記録）
 
-### 5.19 将来拡張候補カテゴリ一覧（Phase 2 以降の指針）
+### 5.19 スマートタグ管理・スマートミックス生成ツール仕様（Phase 2 #639 実装）
+
+`SmartTagTools`（`AudioEffector.McpServer/Tools/SmartTagTools.cs`）および `SmartTagDtos`（`AudioEffector.McpServer/Dtos/SmartTagDtos.cs`）に、カスタムスマートタグの参照・一括更新およびスマートミックス生成を行う 5 ツールを実装します。
+
+- **既存業務ロジックの再利用と WPF 未起動時動作**:
+  - `SmartTagsApplicationService`（`NormalizeTag`, `GetTagsForTrack`, `AddTagToTracks`, `RemoveTagFromTracks`, `GetTagCloud`, `FilterTracks`, `GenerateShuffledMix`, `BuildSmartMixPlaylistName`）および `ITrackRepository` / `PlaylistApplicationService` を直接利用し、業務ロジックを重複実装しません。
+  - タグ永続化は `JsonTagRepository`（`IDataDirectoryProvider` による動的パス解決、`IJsonFileLockHelper` によるプロセス間ファイルロック・原子的書き込み、`FileMetadataSnapshot` による外部更新鮮度検知・自動再読込）を経由するため、Audio Effector（WPF 本体）が未起動の状態でも安全に読み書きできます。
+
+#### 5.19.1 各ツールの入力パラメータ
+
+1. **`list_tags`**:
+   - `limit`（`int?`、任意）: 返却する最大タグ件数（`1`〜`200`、省略時は全件返却）。範囲外は `INVALID_PARAMETER`。
+2. **`get_track_tags`**:
+   - `trackId`（`string?`、条件付き必須）: 対象楽曲の GUID（`filePath` 未指定時は必須。両方指定時は `trackId` 優先、フォールバック禁止）。不正・空 GUID は `INVALID_PARAMETER`、未存在は `NOT_FOUND`。
+   - `filePath`（`string?`、条件付き必須）: 対象楽曲の音声ファイル絶対パス（`trackId` 未指定時は必須）。相対パスは `INVALID_PARAMETER`、未存在は `NOT_FOUND`。
+3. **`add_tags_to_tracks`** / **`remove_tags_from_tracks`**:
+   - `tags`（`string[]`、必須）: 追加／削除するスマートタグ名一覧（1 件以上、前後空白および先頭 `#` / `＃` を自動正規化、入力内重複は非区別で排除）。空配列または正規化後に空となる不正タグ（空白のみ・`#` のみ等）を含む場合は `INVALID_PARAMETER`。
+   - `trackIds`（`string[]?`、条件付き必須）: 対象トラック GUID 一覧（`filePaths` 未指定時は必須）。不正・空 GUID は `INVALID_PARAMETER`。
+   - `filePaths`（`string[]?`、条件付き必須）: 対象音声ファイル絶対パス一覧（`trackIds` 未指定時は必須）。空・相対パスは `INVALID_PARAMETER`。
+   - ※ 指定された `trackIds` / `filePaths` のうち 1 件でもライブラリに存在しない場合は、部分更新を行わず即座に `NOT_FOUND` を返す。
+4. **`generate_smart_mix`**:
+   - `includeTags`（`string[]`、必須）: 抽出対象スマートタグ一覧（1 件以上）。空配列・不正タグは `INVALID_PARAMETER`。
+   - `excludeTags`（`string[]?`、任意）: 除外スマートタグ一覧（いずれか 1 つでも付与されている楽曲を結果から除外）。不正タグを含む場合は `INVALID_PARAMETER`。
+   - `matchMode`（`string`、任意、既定 `"all"`）: `"all"`（AND）または `"any"`（OR、大文字・小文字非区別）。それ以外は `INVALID_PARAMETER`。
+   - `maxTracks`（`int`、任意、既定 `30`）: 返却・保存する最大楽曲数（`1`〜`200`）。範囲外は `INVALID_PARAMETER`。
+   - `saveAsPlaylist`（`bool`、任意、既定 `false`）: `true` の場合、抽出楽曲（1 件以上のとき）を `PlaylistApplicationService.CreatePlaylistWithTracksAsync` 経由でユーザープレイリストとして永続化する（一致 0 件時は保存せず `savedAsPlaylist: false` で正常応答）。
+   - `playlistName`（`string?`、任意）: `saveAsPlaylist: true` 時の保存プレイリスト名（省略時は `BuildSmartMixPlaylistName` で自動生成、最大 200 文字超過時は切り詰め）。明示指定時に空白のみまたは 200 文字超過の場合は `INVALID_PARAMETER`。
+
+#### 5.19.2 出力（`data`）JSON スキーマ例
+
+- **`ListTagsResponse`**（`list_tags`）:
+```json
+{
+  "totalTagCount": 12,
+  "count": 2,
+  "tags": [
+    { "tagName": "Chill", "trackCount": 18 },
+    { "tagName": "夜作業", "trackCount": 9 }
+  ]
+}
+```
+
+- **`GetTrackTagsResponse`**（`get_track_tags`）: `trackId`, `title`, `artist`, `filePath`, `tagCount`, `tags`。
+- **`UpdateTrackTagsResponse`**（`add_tags_to_tracks` / `remove_tags_from_tracks`）: `operation`（`"add_tags"` / `"remove_tags"`）, `targetTrackCount`, `normalizedTags`, `changedCount`, `skippedCount`。
+- **`GenerateSmartMixResponse`**（`generate_smart_mix`）: `matchMode`, `includeTags`, `excludeTags`, `totalMatchedCount`, `count`, `suggestedPlaylistName`, `savedAsPlaylist`, `savedPlaylistId`（保存時のみ）, `savedPlaylistName`（保存時のみ）, `tracks`（`TrackSummaryDto[]`）。
+
+#### 5.19.3 エラーケース
+
+- 空配列・不正タグ（空文字／空白のみ／`#` のみ）・対象未指定・不正／空 GUID・相対パス・`limit` / `maxTracks` 範囲外・不正 `matchMode`・空白のみまたは 200 文字超過の `playlistName` → `INVALID_PARAMETER`
+- 対象トラックが 1 件でもライブラリに存在しない → `NOT_FOUND`
+- `FileLockTimeoutException` → `CONFLICT_LOCK_TIMEOUT`
+- `OperationCanceledException` → `OPERATION_CANCELLED`
+- その他の未捕捉例外 → `INTERNAL_ERROR`（内部診断非露出、詳細は `ILogger` へ記録）
+
+### 5.20 将来拡張候補カテゴリ一覧（Phase 2 以降の指針）
 
 個別ツールの詳細スキーマ・バリデーション・実装仕様は Phase 2 親 Issue（#301）配下の各子 Issue にて順次策定し、実装に合わせて本設計書および機能仕様書へ追記します。
 
@@ -1390,6 +1444,7 @@ Phase 1（#296）では、MCP 基盤・DI・リポジトリ疎通・エラーハ
 | **アプリ起動・ライフサイクル** | `launch_app` | `IAppLauncher` → WPF `AudioEffector.exe` | #316（アプリの起動） |
 | **楽曲ライブラリ参照・検索** | `search_tracks`, `search_albums`, `get_track`, `list_artists`, `list_favorites`, `list_recent_tracks` | `LibraryApplicationService` | #305（曲の検索）, #331（アルバム・プレイリスト検索）ほか |
 | **プレイリスト管理** | `search_playlists`, `create_playlist`, `add_tracks_to_playlist`, `remove_tracks_from_playlist`, `reorder_playlist_track`, `rename_playlist`, `delete_playlist` | `PlaylistApplicationService` | #331（アルバム・プレイリスト検索）, #335（プレイリスト自動作成）, #336（プレイリスト自動編集）, #337（プレイリスト削除） |
+| **スマートタグ・スマートミックス** | `list_tags`, `get_track_tags`, `add_tags_to_tracks`, `remove_tags_from_tracks`, `generate_smart_mix` | `SmartTagsApplicationService` / `ITrackRepository` / `PlaylistApplicationService` | #639（スマートタグ管理・スマートミックス生成） |
 | **イコライザー・プリセット** | `list_equalizer_presets`, `get_equalizer_state`, `apply_equalizer_preset`, `set_equalizer_bands`, `save_equalizer_preset`, `delete_equalizer_preset` | `EqualizerApplicationService` / `IPlaybackControlGateway` | #637（イコライザー・プリセット制御） |
 | **アプリ設定** | `get_settings`, `update_settings` | `SettingsApplicationService` / `ISettingsService` | 順次起票 |
 | **再生制御・再生キュー連携** | `get_playback_state`, `get_playback_queue`, `enqueue_tracks`, `pause_playback`, `resume_playback`, `stop_playback`, `next_track`, `previous_track`, `set_volume`, `toggle_mute`, `seek_playback`, `play_track`, `play_album`, `play_playlist` | `IPlaybackControlGateway` → WPF `IAudioService` / `AudioApplicationService` | #306（曲の再生）, #328（再生状態の取得）, #329（基本再生制御）, #330（アルバム・プレイリスト再生）, #333（再生キューの参照）, #334（再生キューの追加）, #638（音量・ミュート・シーク）ほか |
@@ -1421,4 +1476,4 @@ Phase 1（#296）では、MCP 基盤・DI・リポジトリ疎通・エラーハ
   - [インフラストラクチャ層詳細設計書](アーキテクチャ/インフラストラクチャ層詳細設計書.md)
   - [プレゼンテーション層詳細設計書](アーキテクチャ/プレゼンテーション層詳細設計書.md)
   - [テスト方針書](テスト仕様/テスト方針書.md)
-- **関連 Issue**: [#294](https://github.com/taketonnbo/Audio_Effector/issues/294), [#295](https://github.com/taketonnbo/Audio_Effector/issues/295), [#296](https://github.com/taketonnbo/Audio_Effector/issues/296), [#298](https://github.com/taketonnbo/Audio_Effector/issues/298), [#301](https://github.com/taketonnbo/Audio_Effector/issues/301), [#303](https://github.com/taketonnbo/Audio_Effector/issues/303), [#305](https://github.com/taketonnbo/Audio_Effector/issues/305), [#306](https://github.com/taketonnbo/Audio_Effector/issues/306), [#308](https://github.com/taketonnbo/Audio_Effector/issues/308), [#309](https://github.com/taketonnbo/Audio_Effector/issues/309), [#310](https://github.com/taketonnbo/Audio_Effector/issues/310), [#311](https://github.com/taketonnbo/Audio_Effector/issues/311), [#316](https://github.com/taketonnbo/Audio_Effector/issues/316), [#328](https://github.com/taketonnbo/Audio_Effector/issues/328), [#329](https://github.com/taketonnbo/Audio_Effector/issues/329), [#330](https://github.com/taketonnbo/Audio_Effector/issues/330), [#331](https://github.com/taketonnbo/Audio_Effector/issues/331), [#333](https://github.com/taketonnbo/Audio_Effector/issues/333), [#334](https://github.com/taketonnbo/Audio_Effector/issues/334), [#335](https://github.com/taketonnbo/Audio_Effector/issues/335), [#336](https://github.com/taketonnbo/Audio_Effector/issues/336), [#337](https://github.com/taketonnbo/Audio_Effector/issues/337), [#637](https://github.com/taketonnbo/Audio_Effector/issues/637), [#638](https://github.com/taketonnbo/Audio_Effector/issues/638)
+- **関連 Issue**: [#294](https://github.com/taketonnbo/Audio_Effector/issues/294), [#295](https://github.com/taketonnbo/Audio_Effector/issues/295), [#296](https://github.com/taketonnbo/Audio_Effector/issues/296), [#298](https://github.com/taketonnbo/Audio_Effector/issues/298), [#301](https://github.com/taketonnbo/Audio_Effector/issues/301), [#303](https://github.com/taketonnbo/Audio_Effector/issues/303), [#305](https://github.com/taketonnbo/Audio_Effector/issues/305), [#306](https://github.com/taketonnbo/Audio_Effector/issues/306), [#308](https://github.com/taketonnbo/Audio_Effector/issues/308), [#309](https://github.com/taketonnbo/Audio_Effector/issues/309), [#310](https://github.com/taketonnbo/Audio_Effector/issues/310), [#311](https://github.com/taketonnbo/Audio_Effector/issues/311), [#316](https://github.com/taketonnbo/Audio_Effector/issues/316), [#328](https://github.com/taketonnbo/Audio_Effector/issues/328), [#329](https://github.com/taketonnbo/Audio_Effector/issues/329), [#330](https://github.com/taketonnbo/Audio_Effector/issues/330), [#331](https://github.com/taketonnbo/Audio_Effector/issues/331), [#333](https://github.com/taketonnbo/Audio_Effector/issues/333), [#334](https://github.com/taketonnbo/Audio_Effector/issues/334), [#335](https://github.com/taketonnbo/Audio_Effector/issues/335), [#336](https://github.com/taketonnbo/Audio_Effector/issues/336), [#337](https://github.com/taketonnbo/Audio_Effector/issues/337), [#637](https://github.com/taketonnbo/Audio_Effector/issues/637), [#638](https://github.com/taketonnbo/Audio_Effector/issues/638), [#639](https://github.com/taketonnbo/Audio_Effector/issues/639)
