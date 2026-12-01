@@ -10,10 +10,10 @@
 
 ```text
 +--------------------------------------------------------------------------------------------------------------------+
-| [♪]                                           AudioEffector                                       [_]  [口]  [X]   |
+| [♪] [MenuBarHost]                             [CommandCenterHost: AudioEffector]     [ExtensionArea] [_] [口] [X]  |
 +--------------------------------------------------------------------------------------------------------------------+
-  ^ AppIcon (18x18)                             ^ 中央タイトル表示 / ウィンドウドラッグ領域       ^ 最小化 / 最大化 / 閉じる
-                                                                                                    (各46x32px)
+  ^ 左ゾーン (Auto)                             ^ 中央ゾーン (*)                       ^ 右ゾーン (Auto)
+    AppIcon (18x18) + メニューホスト              検索/コマンドセンター(既定:タイトル)   拡張エリア + ウィンドウ操作 (各46x36px)
 ```
 
 ### 2.2 Figmaモックアップ
@@ -21,7 +21,11 @@
 
 ## 3. 画面配置とペインレイアウト
 
-ルート `Grid` の行0、高さ `32px`。左に `18×18px` のアプリアイコン（左余白 `10px`）、中央に全3列をまたぐ `"AudioEffector"` タイトルテキスト（`Window.Title` は `"Audio Effector"`）、右側に拡張アクション予約用の `TitleBarExtensionArea`（`StackPanel`、`Margin="0,0,12,0"`、`IsHitTestVisibleInChrome="True"`）および最小化・最大化／復元・閉じるの3ボタン（各 `46×32px`）を配置する。
+独立した `UserControl`（`TitleBarView.xaml`）として抽出し、`MainWindow.xaml` ルート `Grid` の行 0（高さ `36px`、下部 `1px` 境界線）に配置する。内部は IDE 風の **3 ゾーン構成（`Auto` / `*` / `Auto`）** とする。
+
+- **左ゾーン（`Column 0`, `Auto`）**: `18×18px` アプリアイコン（左余白 `10px`, `IsHitTestVisible="False"`）およびメニューバー項目ホスト領域 `MenuBarHost`（`StackPanel`, `Margin="8,0,0,0"`）。
+- **中央ゾーン（`Column 1`, `*`）**: コマンドセンター／検索トリガーホスト領域 `CommandCenterHost`（`Grid`, `Margin="12,0"`）。未実装フェーズの既定表示として控えめなアプリタイトル `"AudioEffector"`（`IsHitTestVisible="False"`, `Window.Title` は `"Audio Effector"`）を中央配置する。
+- **右ゾーン（`Column 2`, `Auto`）**: 拡張アクション予約領域 `TitleBarExtensionArea`（`StackPanel`, `Margin="0,0,8,0"`, `WindowChrome.IsHitTestVisibleInChrome="True"`）および最小化・最大化／復元・閉じるの 3 ボタン（各 `46×36px`）。
 
 ## 4. デザイントークンの適用
 
@@ -29,21 +33,31 @@
 | :--- | :---: | :--- | :--- |
 | `TitleBarBackgroundBrush` | <span style="background-color:#161920;color:#F0F4F8;padding:2px 8px;border-radius:3px;">■ #161920</span> | Dark `#161920` / Light `#F5F5F5` | タイトルバー背景 |
 | `TitleBarForegroundBrush` | <span style="background-color:#1B2028;color:#F0F4F8;padding:2px 8px;border-radius:3px;">■ #F0F4F8</span> | Dark `#F0F4F8` / Light `#1E1E1E` | タイトル文字・ボタンアイコン色 |
-| `TitleBarBorderBrush` | <span style="background-color:#2A323D;color:#F0F4F8;padding:2px 8px;border-radius:3px;">■ #2A323D</span> | Dark `#2A323D` / Light `#E2E8F0` | ウィンドウ外枠（通常時 1px） |
-| `TitleBarButtonHoverBrush` | <span style="background-color:#2A323D;color:#F0F4F8;padding:2px 8px;border-radius:3px;">■ #2A323D</span> | Dark `#2A323D` / Light `#E5E5E5` | 最小化・最大化ボタンホバー |
-| `TitleBarButtonPressedBrush` | <span style="background-color:#384454;color:#F0F4F8;padding:2px 8px;border-radius:3px;">■ #384454</span> | Dark `#384454` / Light `#CCCCCC` | 最小化・最大化ボタン押下 |
+| `TitleBarBorderBrush` | <span style="background-color:#2A323D;color:#F0F4F8;padding:2px 8px;border-radius:3px;">■ #2A323D</span> | Dark `#2A323D` / Light `#E2E8F0` | ウィンドウ外枠（通常時 1px）およびタイトルバー下部境界線 |
+| `TitleBarButtonHoverBrush` | <span style="background-color:#2A323D;color:#F0F4F8;padding:2px 8px;border-radius:3px;">■ #2A323D</span> | Dark `#2A323D` / Light `#E5E5E5` | タイトルバーボタンホバー |
+| `TitleBarButtonPressedBrush` | <span style="background-color:#384454;color:#F0F4F8;padding:2px 8px;border-radius:3px;">■ #384454</span> | Dark `#384454` / Light `#CCCCCC` | タイトルバーボタン押下 |
 | `TitleBarCloseButtonHoverBrush` | <span style="background-color:#E81123;color:#F0F4F8;padding:2px 8px;border-radius:3px;">■ #E81123</span> | `#E81123` | 閉じるボタンホバー |
 | `TitleBarCloseButtonPressedBrush` | <span style="background-color:#B2101E;color:#F0F4F8;padding:2px 8px;border-radius:3px;">■ #B2101E</span> | Dark `#B2101E` / Light `#C4101E` | 閉じるボタン押下 |
+| `TitleBarSurfaceBrush` | <span style="background-color:#1E242E;color:#F0F4F8;padding:2px 8px;border-radius:3px;">■ #1E242E</span> | Dark `#1E242E` / Light `#EAEAEA` | 検索トリガー・状態チップ背景 |
+| `TitleBarSurfaceHoverBrush` | <span style="background-color:#262E3B;color:#F0F4F8;padding:2px 8px;border-radius:3px;">■ #262E3B</span> | Dark `#262E3B` / Light `#E0E0E0` | 検索トリガー・状態チップホバー背景 |
+| `TitleBarDropdownBackgroundBrush` | <span style="background-color:#1B2028;color:#F0F4F8;padding:2px 8px;border-radius:3px;">■ #1B2028</span> | Dark `#1B2028` / Light `#FFFFFF` | メニュードロップダウン・ポップアップ背景 |
+| `TitleBarDropdownBorderBrush` | <span style="background-color:#343E4E;color:#F0F4F8;padding:2px 8px;border-radius:3px;">■ #343E4E</span> | Dark `#343E4E` / Light `#CBD5E1` | メニュードロップダウン外枠 |
+| `TitleBarDropdownItemHoverBrush` | <span style="background-color:#2A323D;color:#F0F4F8;padding:2px 8px;border-radius:3px;">■ #2A323D</span> | Dark `#2A323D` / Light `#E5E5E5` | ドロップダウン項目ホバー背景 |
+| `TitleBarActiveIndicatorBrush` | <span style="background-color:#1A3A44;color:#00FFFF;padding:2px 8px;border-radius:3px;">■ #2600FFFF</span> | Dark `#2600FFFF` / Light `#200078D7` | アクティブトグル・状態チップ強調背景 |
 
-アプリ名 `12pt / SemiBold`。タイトルボタン `46×32px`。通常表示時のルート `WindowRootBorder` は枠線 `1px`（`TitleBarBorderBrush`）、最大化時はDWMはみ出し防止のため枠線 `0px`・`Margin="7"` に切り替える。`WindowChrome` は `CaptionHeight="32"`, `ResizeBorderThickness="6"`。
+アプリ名 `12pt / SemiBold`。タイトルボタン `46×36px`。通常表示時のルート `WindowRootBorder` は枠線 `1px`（`TitleBarBorderBrush`）、最大化時は DWM はみ出し防止のため枠線 `0px`・`Margin="7"` に切り替える。`WindowChrome` は `CaptionHeight="36"`, `ResizeBorderThickness="6"`。
 
 ## 5. 構成要素と共通コントロール
 
-`TitleBarButtonStyle` を基に最小化・最大化・閉じるボタンを構成し、ホバーと押下に専用トークンを使用する。最大化中はアイコンと `ToolTip` が「元に戻す」へ切り替わる。タイトル文字列とアプリアイコンは `IsHitTestVisible="False"` とし、`WindowChrome` のドラッグ移動およびダブルクリック最大化を通す。
+`TitleBarResources.xaml`（`App.xaml` および `TitleBarView.xaml` へマージ）に共通スタイル群を集約する。
+
+- ウィンドウ制御ボタン: `TitleBarButtonStyle` を基に `TitleBarMinimizeButtonStyle` / `TitleBarMaximizeButtonStyle` / `TitleBarCloseButtonStyle` を構成し、最大化中はアイコンと `ToolTip` が「元に戻す」へ切り替わる。
+- IDE ヘッダー拡張用スタイル: `TitleBarMenuButtonStyle`・`TitleBarIconButtonStyle`・`TitleBarIconToggleButtonStyle`・`TitleBarDropdownBorderStyle` を定義し、全操作要素に `WindowChrome.IsHitTestVisibleInChrome="True"` を明示する。
+- 非操作領域（背景・アプリアイコン・`CommandCenterHost` の空きスペース・既定タイトル文字列）は `WindowChrome.IsHitTestVisibleInChrome="False"`（既定）とし、`WindowChrome` のドラッグ移動およびダブルクリック最大化を通す。
 
 ## 6. アニメーションとインタラクション
 
-各ボタンの `Click` から `SystemCommands` でウィンドウを操作する。最小化時は `MiniPlayerWindow` への移行が連動し、閉じる操作時は機器へのデータ転送中（`DeviceBrowser.IsTransferring`）であれば中断確認 `MessageBox` を表示する。
+`TitleBarView` の各ウィンドウ制御ボタン押下時は `MinimizeRequested` / `MaximizeRestoreRequested` / `CloseRequested` イベントを `MainWindow` へ移譲し（未購読時は親 `Window` へフォールバック）、`SystemCommands` でウィンドウを操作する。最小化時は `MiniPlayerWindow` への移行が連動し、閉じる操作時は機器へのデータ転送中（`DeviceBrowser.IsTransferring`）であれば中断確認 `MessageBox` を表示する。
 
 ## 7. パフォーマンス最適化要件
 
@@ -51,10 +65,12 @@
 
 ## 8. 関連Issue・仕様書
 
+- [TitleBarView.xaml](../../../AudioEffector/Presentation/Views/TitleBarView.xaml) / [TitleBarView.xaml.cs](../../../AudioEffector/Presentation/Views/TitleBarView.xaml.cs)
+- [TitleBarResources.xaml](../../../AudioEffector/Presentation/Themes/TitleBarResources.xaml)
 - [MainWindow.xaml](../../../AudioEffector/Presentation/Views/MainWindow.xaml)
 - [ユースケース](../../ユースケース/06_設定・カスタマイズ.md)
 - [主要オブジェクト一覧](../../主要オブジェクト/index.md)
 - [デザイントークン](../../デザインシステム/01_デザイントークン仕様書.md)・[共通コントロール](../../デザインシステム/02_共通コントロールスタイル仕様書.md)
 - [コードビハインド](../../../AudioEffector/Presentation/Views/MainWindow.xaml.cs)
 - [MainViewModel](../../../AudioEffector/Presentation/ViewModels/MainViewModel.cs)
-- 関連Issue（設計経緯）: [#51](https://github.com/taketonnbo/Audio_Effector/issues/51)、[#165](https://github.com/taketonnbo/Audio_Effector/issues/165)
+- 関連Issue（設計経緯）: [#51](https://github.com/taketonnbo/Audio_Effector/issues/51)、[#165](https://github.com/taketonnbo/Audio_Effector/issues/165)、[#676](https://github.com/taketonnbo/Audio_Effector/issues/676)、[#677](https://github.com/taketonnbo/Audio_Effector/issues/677)
