@@ -598,10 +598,9 @@
                                                 BorderBrush="{DynamicResource BorderBrush}"
                                                 BorderThickness="0,0,0,1"
                                                 Padding="0,5,6,5">
-                                            <Grid>
+                                            <Grid x:Name="ListTrackHeaderGrid">
                                                 <Grid.ColumnDefinitions>
                                                     <ColumnDefinition Width="4"/>
-                                                    <ColumnDefinition Width="Auto"/>
                                                     <ColumnDefinition Width="34"/>
                                                     <ColumnDefinition Width="30"/>
                                                     <ColumnDefinition Width="2.2*"/>
@@ -611,18 +610,12 @@
                                                     <ColumnDefinition Width="28"/>
                                                 </Grid.ColumnDefinitions>
 
-                                                <!-- 転送選択モード時のチェックボックス列スペーサー -->
-                                                <Border Grid.Column="1"
-                                                        Width="22"
-                                                        Margin="4,0,2,0"
-                                                        Visibility="{Binding DataContext.IsSelectionMode, ElementName=MainWindowRoot, Converter={StaticResource BoolToVis}}"/>
-
-                                                <TextBlock Grid.Column="2" Text="#" Style="{StaticResource ColumnHeaderTextStyle}" HorizontalAlignment="Center"/>
-                                                <TextBlock Grid.Column="3" Text="★" Style="{StaticResource ColumnHeaderTextStyle}" HorizontalAlignment="Center"/>
-                                                <TextBlock Grid.Column="4" Text="タイトル" Style="{StaticResource ColumnHeaderTextStyle}" Margin="6,0,4,0"/>
-                                                <TextBlock Grid.Column="5" Text="アーティスト" Style="{StaticResource ColumnHeaderTextStyle}" Margin="4,0"/>
-                                                <TextBlock Grid.Column="6" Text="形式" Style="{StaticResource ColumnHeaderTextStyle}" HorizontalAlignment="Center"/>
-                                                <TextBlock Grid.Column="7" Text="時間" Style="{StaticResource ColumnHeaderTextStyle}" HorizontalAlignment="Right" Margin="4,0,6,0"/>
+                                                <TextBlock Grid.Column="1" Text="#" Style="{StaticResource ColumnHeaderTextStyle}" HorizontalAlignment="Center"/>
+                                                <TextBlock Grid.Column="2" Text="★" Style="{StaticResource ColumnHeaderTextStyle}" HorizontalAlignment="Center"/>
+                                                <TextBlock Grid.Column="3" Text="タイトル" Style="{StaticResource ColumnHeaderTextStyle}" Margin="6,0,4,0"/>
+                                                <TextBlock Grid.Column="4" Text="アーティスト" Style="{StaticResource ColumnHeaderTextStyle}" Margin="4,0"/>
+                                                <TextBlock Grid.Column="5" Text="形式" Style="{StaticResource ColumnHeaderTextStyle}" HorizontalAlignment="Center"/>
+                                                <TextBlock Grid.Column="6" Text="時間" Style="{StaticResource ColumnHeaderTextStyle}" HorizontalAlignment="Right" Margin="4,0,6,0"/>
                                             </Grid>
                                         </Border>
 
@@ -682,7 +675,6 @@
                                                         <Grid>
                                                             <Grid.ColumnDefinitions>
                                                                 <ColumnDefinition Width="4"/>
-                                                                <ColumnDefinition Width="Auto"/>
                                                                 <ColumnDefinition Width="34"/>
                                                                 <ColumnDefinition Width="30"/>
                                                                 <ColumnDefinition Width="2.2*"/>
@@ -710,19 +702,9 @@
                                                                 </Border.Style>
                                                             </Border>
 
-                                                            <!-- 転送選択チェックボックス -->
-                                                            <CheckBox Grid.Column="1"
-                                                                      Width="22"
-                                                                      IsChecked="{Binding IsSelected}"
-                                                                      HorizontalAlignment="Center"
-                                                                      VerticalAlignment="Center"
-                                                                      Margin="4,0,2,0"
-                                                                      Visibility="{Binding DataContext.IsSelectionMode, ElementName=MainWindowRoot, Converter={StaticResource BoolToVis}}"
-                                                                      IsEnabled="{Binding DataContext.DeviceBrowser.IsTransferring, ElementName=MainWindowRoot, Converter={StaticResource InvertBool}}"/>
-
                                                             <!-- トラック番号 / 再生中インジケーター -->
                                                             <TextBlock x:Name="TrackNumberText"
-                                                                       Grid.Column="2"
+                                                                       Grid.Column="1"
                                                                        FontSize="11"
                                                                        HorizontalAlignment="Center"
                                                                        VerticalAlignment="Center">
@@ -746,7 +728,7 @@
 
                                                             <!-- お気に入りトグルボタン -->
                                                             <Button x:Name="FavoriteToggleButton"
-                                                                    Grid.Column="3"
+                                                                    Grid.Column="2"
                                                                     Command="{Binding DataContext.ToggleFavoriteCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                                                     CommandParameter="{Binding}"
                                                                     Style="{StaticResource ListTrackIconButtonStyle}"
@@ -770,7 +752,7 @@
 
                                                             <!-- 曲名 -->
                                                             <TextBlock x:Name="TrackTitleText"
-                                                                       Grid.Column="4"
+                                                                       Grid.Column="3"
                                                                        Text="{Binding Title}"
                                                                        ToolTip="{Binding Title}"
                                                                        FontSize="12"
@@ -793,7 +775,7 @@
 
                                                             <!-- アーティスト -->
                                                             <TextBlock x:Name="TrackArtistText"
-                                                                       Grid.Column="5"
+                                                                       Grid.Column="4"
                                                                        Text="{Binding Artist}"
                                                                        ToolTip="{Binding Artist}"
                                                                        Foreground="{DynamicResource SecondaryTextForegroundBrush}"
@@ -804,7 +786,7 @@
 
                                                             <!-- フォーマット / 音質バッジ -->
                                                             <StackPanel x:Name="TrackQualityPanel"
-                                                                        Grid.Column="6"
+                                                                        Grid.Column="5"
                                                                         Orientation="Horizontal"
                                                                         HorizontalAlignment="Center"
                                                                         VerticalAlignment="Center"
@@ -873,7 +855,7 @@
 
                                                             <!-- 再生時間 -->
                                                             <TextBlock x:Name="TrackDurationText"
-                                                                       Grid.Column="7"
+                                                                       Grid.Column="6"
                                                                        Text="{Binding DurationString}"
                                                                        Foreground="{DynamicResource MutedTextForegroundBrush}"
                                                                        FontSize="11"
@@ -883,7 +865,7 @@
 
                                                             <!-- プレイリスト追加ボタン -->
                                                             <Button x:Name="AddToPlaylistButton"
-                                                                    Grid.Column="8"
+                                                                    Grid.Column="7"
                                                                     Content="+"
                                                                     ToolTip="プレイリストに追加"
                                                                     Command="{Binding DataContext.Playlist.ShowAddToPlaylistDialogCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
