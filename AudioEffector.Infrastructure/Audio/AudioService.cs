@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using AudioEffector.Application.ApplicationServices;
 using AudioEffector.Application.Common;
 using AudioEffector.Domain.Entities;
+using AudioEffector.Domain.Services;
 using AudioEffector.Domain.ValueObjects;
 using NAudio.Dsp;
 using NAudio.Wave;
@@ -26,7 +27,11 @@ public class AudioService : IAudioService
     private readonly IUiDispatcher _uiDispatcher;
     private readonly ISettingsService? _settingsService;
     private readonly IAudioOutputFactory _outputFactory;
+    private readonly IShuffleOrderGenerator _shuffleOrderGenerator;
     private readonly float[] _equalizerBandGains = new float[10];
+    private ShuffleSettings _shuffleSettings = new();
+    private bool _hasExplicitShuffleSettings;
+    private bool _hasLoadedShuffleSettings;
 
     /// <summary>
     /// AudioServiceの新しいインスタンスを初期化します
@@ -34,14 +39,17 @@ public class AudioService : IAudioService
     /// <param name="uiDispatcher">UIスレッドへのディスパッチャー（未指定時はヘッドレス用既定実装を使用）</param>
     /// <param name="settingsService">設定サービス（未指定時は既定のJSONリポジトリから読み込み）</param>
     /// <param name="outputFactory">出力デバイス生成ファクトリ（未指定時は WASAPI 共有モード優先＋WaveOut フォールバックの既定実装を使用）</param>
+    /// <param name="shuffleOrderGenerator">シャッフル順序生成器（未指定時は既定実装を使用）</param>
     public AudioService(
         IUiDispatcher? uiDispatcher = null,
         ISettingsService? settingsService = null,
-        IAudioOutputFactory? outputFactory = null)
+        IAudioOutputFactory? outputFactory = null,
+        IShuffleOrderGenerator? shuffleOrderGenerator = null)
     {
         _uiDispatcher = uiDispatcher ?? ImmediateUiDispatcher.Instance;
         _settingsService = settingsService;
         _outputFactory = outputFactory ?? AudioOutputFactory.Instance;
+        _shuffleOrderGenerator = shuffleOrderGenerator ?? new WeightedShuffleOrderGenerator();
     }
 
     private IWavePlayer? _outputDevice;
@@ -386,6 +394,68 @@ public class AudioService : IAudioService
     }
 
     /// <summary>
+    /// 現在適用されているシャッフル再生のカスタマイズ設定を取得します
+    /// </summary>
+    public ShuffleSettings ShuffleSettings
+    {
+        get
+        {
+            lock (_lock)
+            {
+                EnsureShuffleSettingsLoadedLocked();
+                return _shuffleSettings.Clone();
+            }
+        }
+    }
+
+    /// <summary>
+    /// シャッフル再生のカスタマイズ設定を適用します
+    /// </summary>
+    /// <param name="settings">適用するシャッフル設定（<see langword="null"/> の場合は既定値を適用）</param>
+    public void ApplyShuffleSettings(ShuffleSettings settings)
+    {
+        List<Track>? changedPlaylist = null;
+        lock (_lock)
+        {
+            _shuffleSettings = settings?.Clone() ?? new ShuffleSettings();
+            _hasExplicitShuffleSettings = true;
+            _hasLoadedShuffleSettings = true;
+            if (_isShuffleEnabled && _albumQueue.Count > 1)
+            {
+                ShufflePlaylist();
+                changedPlaylist = new List<Track>(_playlist);
+            }
+        }
+
+        if (changedPlaylist != null)
+        {
+            PlaylistChanged?.Invoke(changedPlaylist);
+        }
+    }
+
+    private void EnsureShuffleSettingsLoadedLocked()
+    {
+        if (_hasExplicitShuffleSettings || _hasLoadedShuffleSettings || _settingsService == null)
+        {
+            return;
+        }
+
+        _hasLoadedShuffleSettings = true;
+        try
+        {
+            var loaded = _settingsService.LoadSettings();
+            if (loaded?.ShuffleSettings != null)
+            {
+                _shuffleSettings = loaded.ShuffleSettings.Clone();
+            }
+        }
+        catch (Exception ex)
+        {
+            Logger.Warn(ex, "初期シャッフル設定の読み込みに失敗したため既定値を使用します。");
+        }
+    }
+
+    /// <summary>
     /// リピート再生が有効かどうかを取得または設定します
     /// </summary>
     public bool IsRepeatEnabled
@@ -446,7 +516,7 @@ public class AudioService : IAudioService
                 if (_isShuffleEnabled)
                 {
                     var remaining = tracks!.Where(t => !string.Equals(t.FilePath, currentTrack.FilePath, StringComparison.OrdinalIgnoreCase)).ToList();
-                    ShuffleList(remaining);
+                    ShuffleTracksLocked(remaining, currentTrack);
                     _albumQueue = remaining;
                 }
                 else
@@ -505,7 +575,7 @@ public class AudioService : IAudioService
                 if (_isShuffleEnabled && tracksToAdd.Count > 1)
                 {
                     // シャッフル中かつアルバム単位の場合、アルバム収録曲をシャッフルして追加
-                    ShuffleList(tracksToAdd);
+                    ShuffleTracksLocked(tracksToAdd, _currentlyPlayingTrack);
                 }
                 _userQueue.InsertRange(0, tracksToAdd);
             }
@@ -520,7 +590,8 @@ public class AudioService : IAudioService
                 if (_isShuffleEnabled && tracksToAdd.Count > 1)
                 {
                     // アルバム単位の場合、アルバム収録曲をシャッフルして追加
-                    ShuffleList(tracksToAdd);
+                    Track? tailReference = _userQueue.Count > 0 ? _userQueue[^1] : _currentlyPlayingTrack;
+                    ShuffleTracksLocked(tracksToAdd, tailReference);
                 }
                 _userQueue.AddRange(tracksToAdd);
             }
@@ -572,7 +643,7 @@ public class AudioService : IAudioService
         // 仕様: シャッフルの適用範囲を「AlbumQueue」に限定
         if (_albumQueue.Count > 1)
         {
-            ShuffleList(_albumQueue);
+            ShuffleTracksLocked(_albumQueue, _currentlyPlayingTrack);
         }
         _playlist = _userQueue.Concat(_albumQueue).ToList();
         if (_albumQueue.Count > 0)
@@ -581,16 +652,21 @@ public class AudioService : IAudioService
         }
     }
 
-    private static void ShuffleList(List<Track> list)
+    private void ShuffleTracksLocked(List<Track> list, Track? referenceTrack)
     {
-        var rng = new Random();
-        int n = list.Count;
-        while (n > 1)
+        if (list.Count <= 1)
         {
-            n--;
-            int k = rng.Next(n + 1);
-            (list[k], list[n]) = (list[n], list[k]);
+            return;
         }
+
+        EnsureShuffleSettingsLoadedLocked();
+        var context = new ShuffleContext(
+            candidates: list,
+            settings: _shuffleSettings,
+            currentTrack: referenceTrack);
+        IReadOnlyList<Track> shuffled = _shuffleOrderGenerator.GenerateOrder(context);
+        list.Clear();
+        list.AddRange(shuffled);
     }
 
     private void RestorePlaylist()
@@ -1054,7 +1130,7 @@ public class AudioService : IAudioService
                             List<Track> remaining = startIdx >= 0
                                 ? _originalAlbumTracks.Where((_, idx) => idx != startIdx).ToList()
                                 : _originalAlbumTracks.Where(t => !string.Equals(t.FilePath, trackToPlay.FilePath, StringComparison.OrdinalIgnoreCase)).ToList();
-                            ShuffleList(remaining);
+                            ShuffleTracksLocked(remaining, trackToPlay);
                             _albumQueue = remaining;
                         }
                         else
@@ -1251,6 +1327,11 @@ public class AudioService : IAudioService
             effectiveOutputMode = _hasExplicitOutputSettings ? _outputMode : settings.AudioOutputMode;
             followSourceSampleRate = _hasExplicitOutputSettings ? _followSourceSampleRate : settings.FollowSourceSampleRate;
             effectiveDsdOutputMode = _hasExplicitOutputSettings ? _dsdOutputMode : settings.DsdOutputMode;
+            if (!_hasExplicitShuffleSettings && settings.ShuffleSettings != null)
+            {
+                _shuffleSettings = settings.ShuffleSettings.Clone();
+                _hasLoadedShuffleSettings = true;
+            }
         }
 
         // DoP (DSD over PCM) ネイティブ出力試行（WASAPI 排他モード時のみ）
@@ -2136,7 +2217,7 @@ public class AudioService : IAudioService
                     var repeatTracks = new List<Track>(_originalAlbumTracks);
                     if (_isShuffleEnabled)
                     {
-                        ShuffleList(repeatTracks);
+                        ShuffleTracksLocked(repeatTracks, _currentlyPlayingTrack);
                     }
                     nextTrack = repeatTracks[0];
                     _albumQueue = repeatTracks.Skip(1).ToList();
