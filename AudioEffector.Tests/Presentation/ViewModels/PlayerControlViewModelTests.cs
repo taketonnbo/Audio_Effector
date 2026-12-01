@@ -1519,6 +1519,43 @@ public sealed class PlayerControlViewModelTests
         Assert.Equal("CLIP 0", sut.ClipCountText);
     }
 
+    /// <summary>
+    /// 再生中から停止・一時停止（IsPlaying = false）へ遷移した際、TrackChanged を伴わなくても左ペインのメーター・数値・LUFS・ゴニオメーターが即座にリセットされることを検証します。
+    /// </summary>
+    [Fact]
+    public void IsPlaying_Falseへ遷移時_左ペインメーターとLUFSとResetRevisionがリセットされること()
+    {
+        // Arrange
+        using var stubAudio = new StubPullSpectrumAudioService();
+        using var sut = new PlayerControlViewModel(
+            stubAudio,
+            _audioEngineMock.Object,
+            _eventBus,
+            _settingsServiceMock.Object)
+        {
+            IsPlaying = true,
+            IsSpectrumVisible = true
+        };
+
+        Assert.True(sut.PollSpectrumOnce());
+        int resetRevisionBefore = sut.SpectrumResetRevision;
+        Assert.True(sut.PeakLeftScale > 0.0);
+        Assert.True(sut.PeakHoldLeftOffsetY < 0.0);
+
+        // Act: 一時停止・停止（PlaybackStateChanged(false) と同等）
+        sut.IsPlaying = false;
+
+        // Assert
+        Assert.Equal(0.0, sut.PeakLeftScale);
+        Assert.Equal(0.0, sut.PeakRightScale);
+        Assert.Equal(0.0, sut.PeakHoldLeftOffsetY);
+        Assert.Equal(0.0, sut.PeakHoldRightOffsetY);
+        Assert.Equal("+0.00", sut.PhaseCorrelationText);
+        Assert.Equal("-∞", sut.PeakDbText);
+        Assert.Equal("--.- LUFS", sut.MomentaryLufsText);
+        Assert.True(sut.SpectrumResetRevision > resetRevisionBefore);
+    }
+
     private sealed class StubPullSpectrumAudioService : IAudioService
     {
         public int PullCallCount { get; private set; }
