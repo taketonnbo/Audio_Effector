@@ -10,22 +10,22 @@ namespace AudioEffector.Presentation.Views;
 public partial class TitleBarView : UserControl
 {
     /// <summary>
-    /// 最小化ボタンがクリックされたときに発生します。
+    /// 最小化ボタンがクリックされたときに発生します
     /// </summary>
     public event EventHandler? MinimizeRequested;
 
     /// <summary>
-    /// 最大化／元に戻すボタンがクリックされたときに発生します。
+    /// 最大化／元に戻すボタンがクリックされたときに発生します
     /// </summary>
     public event EventHandler? MaximizeRestoreRequested;
 
     /// <summary>
-    /// 閉じるボタンがクリックされたときに発生します。
+    /// 閉じるボタンがクリックされたときに発生します
     /// </summary>
     public event EventHandler? CloseRequested;
 
     /// <summary>
-    /// <see cref="TitleBarView"/> の新しいインスタンスを初期化します。
+    /// <see cref="TitleBarView"/> の新しいインスタンスを初期化します
     /// </summary>
     public TitleBarView()
     {
