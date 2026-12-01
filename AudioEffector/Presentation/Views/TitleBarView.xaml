@@ -3,6 +3,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:vm="clr-namespace:AudioEffector.Presentation.ViewModels"
              mc:Ignorable="d"
              Height="36"
              d:DesignWidth="1000"
@@ -46,7 +47,191 @@
                             Orientation="Horizontal"
                             VerticalAlignment="Center"
                             Margin="8,0,0,0">
-                    <!-- メニューバー項目ホスト領域（後続 Issue で配置） -->
+                    <Menu x:Name="HeaderMenuBar"
+                          Style="{StaticResource TitleBarMenuStyle}"
+                          AutomationProperties.Name="アプリケーションメニューバー">
+                        <Menu.Resources>
+                            <Style TargetType="MenuItem" BasedOn="{StaticResource TitleBarMenuItemStyle}"/>
+                            <Style TargetType="Separator" BasedOn="{StaticResource TitleBarMenuSeparatorStyle}"/>
+                        </Menu.Resources>
+
+                        <!-- ファイル (File) -->
+                        <MenuItem x:Name="FileMenuItem" Header="ファイル(_F)">
+                            <MenuItem x:Name="FileScanFolderMenuItem"
+                                      Header="フォルダをスキャン..."
+                                      Command="{Binding ScanFolderCommand}"/>
+                            <MenuItem x:Name="FileCreatePlaylistMenuItem"
+                                      Header="新規プレイリスト作成..."
+                                      Command="{Binding CreatePlaylistCommand}"/>
+                            <MenuItem x:Name="FileOpenDataDirectoryMenuItem"
+                                      Header="データ保存先フォルダを開く"
+                                      Command="{Binding OpenDataDirectoryCommand}"/>
+                            <MenuItem x:Name="FileSettingsMenuItem"
+                                      Header="設定..."
+                                      Command="{Binding ShowSettingsCommand}"/>
+                            <Separator/>
+                            <MenuItem x:Name="FileExitMenuItem"
+                                      Header="アプリを終了"
+                                      Command="{Binding ExitApplicationCommand}"/>
+                        </MenuItem>
+
+                        <!-- 再生 (Playback) -->
+                        <MenuItem x:Name="PlaybackMenuItem" Header="再生(_P)">
+                            <MenuItem x:Name="PlaybackPlayPauseMenuItem"
+                                      Header="再生 / 一時停止"
+                                      Command="{Binding TogglePlayPauseCommand}"/>
+                            <MenuItem x:Name="PlaybackPreviousMenuItem"
+                                      Header="前の曲"
+                                      Command="{Binding PreviousCommand}"/>
+                            <MenuItem x:Name="PlaybackNextMenuItem"
+                                      Header="次の曲"
+                                      Command="{Binding NextCommand}"/>
+                            <Separator/>
+                            <MenuItem x:Name="PlaybackEqualizerEnabledMenuItem"
+                                      Header="イコライザー有効化"
+                                      IsChecked="{Binding Equalizer.IsEqualizerEnabled, Mode=OneWay, FallbackValue=False}"
+                                      Command="{Binding Equalizer.ToggleBypassCommand}"/>
+                            <MenuItem x:Name="PlaybackEqPresetsMenuItem"
+                                      Header="EQ プリセット"
+                                      ItemsSource="{Binding Equalizer.Presets}">
+                                <MenuItem.ItemContainerStyle>
+                                    <Style TargetType="MenuItem" BasedOn="{StaticResource TitleBarMenuItemStyle}">
+                                        <Setter Property="Header" Value="{Binding Name}"/>
+                                        <Setter Property="Command" Value="{Binding DataContext.Equalizer.SelectPresetCommand, RelativeSource={RelativeSource AncestorType=Menu}}"/>
+                                        <Setter Property="CommandParameter" Value="{Binding}"/>
+                                    </Style>
+                                </MenuItem.ItemContainerStyle>
+                            </MenuItem>
+                            <Separator/>
+                            <MenuItem x:Name="PlaybackShuffleMenuItem"
+                                      Header="シャッフル"
+                                      IsChecked="{Binding PlayerControl.IsShuffleEnabled, Mode=OneWay, FallbackValue=False}"
+                                      Command="{Binding ToggleShuffleCommand}"/>
+                            <MenuItem x:Name="PlaybackRepeatMenuItem"
+                                      Header="リピート"
+                                      IsChecked="{Binding PlayerControl.IsAlbumRepeat, Mode=OneWay, FallbackValue=False}"
+                                      Command="{Binding ToggleRepeatCommand}"/>
+                        </MenuItem>
+
+                        <!-- 表示 (View) -->
+                        <MenuItem x:Name="ViewMenuItem" Header="表示(_V)">
+                            <MenuItem x:Name="ViewCommandPaletteMenuItem"
+                                      Header="コマンドパレットを開く..."
+                                      InputGestureText="Ctrl+K"
+                                      Command="{Binding OpenCommandPaletteCommand}"/>
+                            <MenuItem x:Name="ViewBreadcrumbMenuItem"
+                                      Header="パンくずリストを表示"
+                                      IsChecked="{Binding IsBreadcrumbVisible, Mode=OneWay, FallbackValue=True}"
+                                      Command="{Binding ToggleBreadcrumbVisibilityCommand}"/>
+                            <Separator/>
+                            <MenuItem x:Name="ViewSidebarPinMenuItem"
+                                      Header="左サイドバーを固定展開"
+                                      IsChecked="{Binding IsSidebarPinned, Mode=OneWay, FallbackValue=False}"
+                                      Command="{Binding ToggleSidebarPinCommand}"/>
+                            <MenuItem x:Name="ViewRightPanelMenuItem"
+                                      Header="右側情報パネル"
+                                      IsChecked="{Binding IsRightPanelOpen, Mode=OneWay, FallbackValue=False}"
+                                      Command="{Binding ToggleRightPanelCommand}"/>
+                            <MenuItem x:Name="ViewRightExtensionTabsMenuItem"
+                                      Header="右側下部拡張タブ">
+                                <MenuItem x:Name="ViewRightExtensionLyricsMenuItem"
+                                          Header="歌詞"
+                                          IsChecked="{Binding IsLyricsViewVisible, Mode=OneWay, FallbackValue=False}"
+                                          Command="{Binding OpenRightExtensionTabCommand}"
+                                          CommandParameter="{x:Static vm:RightExtensionPanelType.Lyrics}"/>
+                                <MenuItem x:Name="ViewRightExtensionDashboardMenuItem"
+                                          Header="ダッシュボード"
+                                          IsChecked="{Binding IsDashboardViewVisible, Mode=OneWay, FallbackValue=False}"
+                                          Command="{Binding OpenRightExtensionTabCommand}"
+                                          CommandParameter="{x:Static vm:RightExtensionPanelType.Dashboard}"/>
+                                <MenuItem x:Name="ViewRightExtensionTagsMenuItem"
+                                          Header="タグ"
+                                          IsChecked="{Binding IsTagsViewVisible, Mode=OneWay, FallbackValue=False}"
+                                          Command="{Binding OpenRightExtensionTabCommand}"
+                                          CommandParameter="{x:Static vm:RightExtensionPanelType.Tags}"/>
+                                <MenuItem x:Name="ViewRightExtensionLrcEditorMenuItem"
+                                          Header="LRC エディタ"
+                                          IsChecked="{Binding IsLrcGeneratorViewVisible, Mode=OneWay, FallbackValue=False}"
+                                          Command="{Binding OpenRightExtensionTabCommand}"
+                                          CommandParameter="{x:Static vm:RightExtensionPanelType.LrcGenerator}"/>
+                            </MenuItem>
+                            <MenuItem x:Name="ViewPlayQueueMenuItem"
+                                      Header="再生キュースライドパネル"
+                                      IsChecked="{Binding IsPlayQueuePanelOpen, Mode=OneWay, FallbackValue=False}"
+                                      Command="{Binding TogglePlayQueuePanelCommand}"/>
+                            <MenuItem x:Name="ViewSpectrumMenuItem"
+                                      Header="下部スペクトラムアナライザ"
+                                      IsChecked="{Binding PlayerControl.IsSpectrumVisible, Mode=OneWay, FallbackValue=False}"
+                                      Command="{Binding PlayerControl.ToggleSpectrumCommand}"/>
+                            <Separator/>
+                            <MenuItem x:Name="ViewToggleThemeMenuItem"
+                                      Header="ダークテーマ"
+                                      IsChecked="{Binding IsDarkTheme, Mode=OneWay, FallbackValue=True}"
+                                      Command="{Binding ToggleThemeCommand}"/>
+                        </MenuItem>
+
+                        <!-- ウィンドウ (Window) -->
+                        <MenuItem x:Name="WindowMenuItem" Header="ウィンドウ(_W)">
+                            <MenuItem x:Name="WindowMiniPlayerMenuItem"
+                                      Header="ミニプレイヤーへ切替"
+                                      Command="{Binding SwitchToMiniPlayerCommand}"/>
+                            <MenuItem x:Name="WindowAlwaysOnTopMenuItem"
+                                      Header="常に手前に表示"
+                                      IsChecked="{Binding IsAlwaysOnTop, Mode=OneWay, FallbackValue=False}"
+                                      Command="{Binding ToggleAlwaysOnTopCommand}"/>
+                            <Separator/>
+                            <MenuItem x:Name="WindowResetLayoutMenuItem"
+                                      Header="レイアウトを初期状態にリセット"
+                                      Command="{Binding ResetLayoutCommand}"/>
+                        </MenuItem>
+
+                        <!-- ツール (Tools) -->
+                        <MenuItem x:Name="ToolsMenuItem" Header="ツール(_T)">
+                            <MenuItem x:Name="ToolsLrcGeneratorMenuItem"
+                                      Header="LRC 自動生成エディタを開く"
+                                      Command="{Binding OpenRightExtensionTabCommand}"
+                                      CommandParameter="{x:Static vm:RightExtensionPanelType.LrcGenerator}"/>
+                            <MenuItem x:Name="ToolsDeviceSyncMenuItem"
+                                      Header="機器転送画面へ移動"
+                                      Command="{Binding SwitchToDeviceSyncCommand}"/>
+                            <MenuItem x:Name="ToolsListeningStatsMenuItem"
+                                      Header="リスニング統計へ移動"
+                                      Command="{Binding SwitchViewCommand}"
+                                      CommandParameter="{x:Static vm:ViewType.ListeningStats}"/>
+                            <Separator/>
+                            <MenuItem x:Name="ToolsMcpStatusMenuItem"
+                                      Header="MCP サーバー状態表示..."
+                                      Command="{Binding ShowMcpServerStatusCommand}"/>
+                        </MenuItem>
+                    </Menu>
+
+                    <!-- Always on Top Pin Status Indicator (Visible only when IsAlwaysOnTop is True) -->
+                    <Button x:Name="AlwaysOnTopPinIndicator"
+                            Margin="6,0,0,0"
+                            Command="{Binding ToggleAlwaysOnTopCommand}"
+                            ToolTip="常に手前に表示中（クリックで解除）"
+                            AutomationProperties.Name="常に手前に表示ピン解除">
+                        <Button.Style>
+                            <Style TargetType="Button" BasedOn="{StaticResource TitleBarIconButtonStyle}">
+                                <Setter Property="Width" Value="24"/>
+                                <Setter Property="Height" Value="24"/>
+                                <Setter Property="Background" Value="{DynamicResource TitleBarActiveIndicatorBrush}"/>
+                                <Setter Property="Foreground" Value="{DynamicResource NeonCyanBrush}"/>
+                                <Setter Property="BorderBrush" Value="{DynamicResource NeonCyanBrush}"/>
+                                <Setter Property="Visibility" Value="Collapsed"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsAlwaysOnTop, FallbackValue=False}" Value="True">
+                                        <Setter Property="Visibility" Value="Visible"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Button.Style>
+                        <Path Data="M9,3 H15 L14,9 L17,12 V14 H13 V21 L12,22 L11,21 V14 H7 V12 L10,9 L9,3 Z"
+                              Width="12"
+                              Height="12"
+                              Stretch="Uniform"
+                              Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
+                    </Button>
                 </StackPanel>
             </StackPanel>
 

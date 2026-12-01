@@ -88,19 +88,54 @@ public partial class MainWindow : Window
             _subscribedViewModel = vm;
             _settingsUpdatedHandler = () => UpdateShortcuts(_settingsService.LoadSettings());
             _subscribedViewModel.SettingsUpdated += _settingsUpdatedHandler;
+            _subscribedViewModel.SwitchToMiniPlayerRequested += OnSwitchToMiniPlayerRequested;
+            _subscribedViewModel.ExitApplicationRequested += OnExitApplicationRequested;
         }
         UpdateShortcuts(appSettings);
     }
 
     private void DetachSettingsUpdatedHandler()
     {
-        if (_subscribedViewModel != null && _settingsUpdatedHandler != null)
+        if (_subscribedViewModel != null)
         {
-            _subscribedViewModel.SettingsUpdated -= _settingsUpdatedHandler;
+            if (_settingsUpdatedHandler != null)
+            {
+                _subscribedViewModel.SettingsUpdated -= _settingsUpdatedHandler;
+            }
+
+            _subscribedViewModel.SwitchToMiniPlayerRequested -= OnSwitchToMiniPlayerRequested;
+            _subscribedViewModel.ExitApplicationRequested -= OnExitApplicationRequested;
         }
 
         _subscribedViewModel = null;
         _settingsUpdatedHandler = null;
+    }
+
+    private void OnSwitchToMiniPlayerRequested(object? sender, EventArgs e)
+    {
+        SwitchToMiniPlayer();
+    }
+
+    private void OnExitApplicationRequested(object? sender, EventArgs e)
+    {
+        if (!_isClosed)
+        {
+            SystemCommands.CloseWindow(this);
+        }
+    }
+
+    /// <summary>
+    /// メインウィンドウを非表示にし、ミニプレイヤーへ切り替えます
+    /// </summary>
+    public void SwitchToMiniPlayer()
+    {
+        if (_isClosed)
+        {
+            return;
+        }
+
+        this.Hide();
+        ShowMiniPlayer();
     }
 
     private void UpdateShortcuts(AudioEffector.Domain.Entities.AppSettings settings)
