@@ -95,7 +95,8 @@
                 </Grid.ColumnDefinitions>
 
                 <!-- Left Header: FFT Spec + Dominant Peak Frequency -->
-                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Left">
+                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Left"
+                            Visibility="{Binding PlayerControl.ShowSpectrumHeaderTelemetry, Converter={StaticResource DrawerBoolToVis}}">
                     <TextBlock Text="{Binding PlayerControl.FftSpecText}"
                                Visibility="{Binding PlayerControl.ShowFftSpec, Converter={StaticResource DrawerBoolToVis}}"
                                FontSize="9.5" FontFamily="Consolas"
@@ -174,55 +175,102 @@
                     </StackPanel>
                 </StackPanel>
 
-                <!-- Right Header: Quick Option Toggles + LUFS / CLIP Indicators -->
+                <!-- Right Header: Quick Option Toggles + LUFS / CLIP Indicators + Settings Popup -->
                 <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Right"
                             Visibility="{Binding PlayerControl.IsSpectrumVisible, Converter={StaticResource DrawerBoolToVis}}">
                     <ToggleButton Content="PEAK" IsChecked="{Binding PlayerControl.ShowPeakHold}" Style="{StaticResource OptionChipToggleStyle}" ToolTip="ピークホールド表示切替"/>
                     <ToggleButton Content="dB" IsChecked="{Binding PlayerControl.ShowDbGrid}" Style="{StaticResource OptionChipToggleStyle}" ToolTip="dB 水平グリッド線表示切替"/>
-                    <Border Width="1" Height="11" Background="{DynamicResource BorderBrush}" Margin="6,0"/>
-                    <TextBlock Text="{Binding PlayerControl.MomentaryLufsText}"
-                               FontSize="9.5" FontFamily="Consolas" FontWeight="SemiBold"
-                               Foreground="{DynamicResource TextForegroundBrush}"
-                               Opacity="0.88" VerticalAlignment="Center" Margin="0,0,6,0"
-                               ToolTip="Momentary LUFS（簡易 K-weighting）"/>
-                    <Button Command="{Binding PlayerControl.ResetAudioClipCountCommand}"
-                            Content="{Binding PlayerControl.ClipCountText}"
-                            ToolTip="0 dBFS 超過クリップ回数（クリックでリセット）"
-                            FontSize="9" FontFamily="Consolas" FontWeight="Bold"
-                            Padding="6,1" Cursor="Hand">
-                        <Button.Template>
-                            <ControlTemplate TargetType="Button">
-                                <Border x:Name="ClipBorder"
-                                        Background="Transparent"
-                                        BorderBrush="{DynamicResource BorderBrush}"
-                                        BorderThickness="1"
-                                        CornerRadius="3"
-                                        Padding="{TemplateBinding Padding}">
-                                    <ContentPresenter x:Name="ClipText"
-                                                      HorizontalAlignment="Center" VerticalAlignment="Center"
-                                                      TextElement.Foreground="{DynamicResource MutedTextForegroundBrush}"/>
-                                </Border>
-                                <ControlTemplate.Triggers>
-                                    <Trigger Property="IsMouseOver" Value="True">
-                                        <Setter TargetName="ClipBorder" Property="Background" Value="{DynamicResource ControlBackgroundHighlightBrush}"/>
-                                    </Trigger>
-                                    <DataTrigger Binding="{Binding PlayerControl.HasAudioClip}" Value="True">
-                                        <Setter TargetName="ClipBorder" Property="Background" Value="#DC2626"/>
-                                        <Setter TargetName="ClipBorder" Property="BorderBrush" Value="#EF4444"/>
-                                        <Setter TargetName="ClipText" Property="TextElement.Foreground" Value="#FFFFFF"/>
-                                    </DataTrigger>
-                                    <MultiDataTrigger>
-                                        <MultiDataTrigger.Conditions>
-                                            <Condition Binding="{Binding PlayerControl.HasAudioClip}" Value="True"/>
-                                            <Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource Self}}" Value="True"/>
-                                        </MultiDataTrigger.Conditions>
-                                        <Setter TargetName="ClipBorder" Property="Background" Value="#B91C1C"/>
-                                        <Setter TargetName="ClipText" Property="TextElement.Foreground" Value="#FFFFFF"/>
-                                    </MultiDataTrigger>
-                                </ControlTemplate.Triggers>
-                            </ControlTemplate>
-                        </Button.Template>
-                    </Button>
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center"
+                                Visibility="{Binding PlayerControl.ShowSpectrumHeaderTelemetry, Converter={StaticResource DrawerBoolToVis}}">
+                        <Border Width="1" Height="11" Background="{DynamicResource BorderBrush}" Margin="6,0"/>
+                        <TextBlock Text="{Binding PlayerControl.MomentaryLufsText}"
+                                   FontSize="9.5" FontFamily="Consolas" FontWeight="SemiBold"
+                                   Foreground="{DynamicResource TextForegroundBrush}"
+                                   Opacity="0.88" VerticalAlignment="Center" Margin="0,0,6,0"
+                                   ToolTip="Momentary LUFS（簡易 K-weighting）"/>
+                        <Button Command="{Binding PlayerControl.ResetAudioClipCountCommand}"
+                                Content="{Binding PlayerControl.ClipCountText}"
+                                ToolTip="0 dBFS 超過クリップ回数（クリックでリセット）"
+                                FontSize="9" FontFamily="Consolas" FontWeight="Bold"
+                                Padding="6,1" Cursor="Hand">
+                            <Button.Template>
+                                <ControlTemplate TargetType="Button">
+                                    <Border x:Name="ClipBorder"
+                                            Background="Transparent"
+                                            BorderBrush="{DynamicResource BorderBrush}"
+                                            BorderThickness="1"
+                                            CornerRadius="3"
+                                            Padding="{TemplateBinding Padding}">
+                                        <ContentPresenter x:Name="ClipText"
+                                                          HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                          TextElement.Foreground="{DynamicResource MutedTextForegroundBrush}"/>
+                                    </Border>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsMouseOver" Value="True">
+                                            <Setter TargetName="ClipBorder" Property="Background" Value="{DynamicResource ControlBackgroundHighlightBrush}"/>
+                                        </Trigger>
+                                        <DataTrigger Binding="{Binding PlayerControl.HasAudioClip}" Value="True">
+                                            <Setter TargetName="ClipBorder" Property="Background" Value="#DC2626"/>
+                                            <Setter TargetName="ClipBorder" Property="BorderBrush" Value="#EF4444"/>
+                                            <Setter TargetName="ClipText" Property="TextElement.Foreground" Value="#FFFFFF"/>
+                                        </DataTrigger>
+                                        <MultiDataTrigger>
+                                            <MultiDataTrigger.Conditions>
+                                                <Condition Binding="{Binding PlayerControl.HasAudioClip}" Value="True"/>
+                                                <Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource Self}}" Value="True"/>
+                                            </MultiDataTrigger.Conditions>
+                                            <Setter TargetName="ClipBorder" Property="Background" Value="#B91C1C"/>
+                                            <Setter TargetName="ClipText" Property="TextElement.Foreground" Value="#FFFFFF"/>
+                                        </MultiDataTrigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </Button.Template>
+                        </Button>
+                    </StackPanel>
+
+                    <!-- Quick Settings Gear Button & Popup -->
+                    <ToggleButton x:Name="SpectrumSettingsButton"
+                                  IsChecked="{Binding PlayerControl.IsSpectrumSettingsPopupOpen, Mode=TwoWay}"
+                                  Style="{StaticResource OptionChipToggleStyle}"
+                                  Margin="6,0,0,0" Padding="5,1"
+                                  ToolTip="スペクトラムアナライザ表示カスタマイズ">
+                        <TextBlock Text="⚙" FontSize="10.5" VerticalAlignment="Center"/>
+                    </ToggleButton>
+                    <Popup IsOpen="{Binding PlayerControl.IsSpectrumSettingsPopupOpen, Mode=TwoWay}"
+                           PlacementTarget="{Binding ElementName=SpectrumSettingsButton}"
+                           Placement="Top"
+                           StaysOpen="False"
+                           AllowsTransparency="True">
+                        <Border Background="{DynamicResource PanelBackgroundBrush}"
+                                BorderBrush="{DynamicResource BorderBrush}"
+                                BorderThickness="1"
+                                CornerRadius="6"
+                                Padding="12,10"
+                                MinWidth="220">
+                            <StackPanel>
+                                <TextBlock Text="SPECTRUM DISPLAY SETTINGS" FontSize="9.5" FontWeight="Bold"
+                                           Foreground="{DynamicResource MutedTextForegroundBrush}" Margin="0,0,0,8"/>
+
+                                <TextBlock Text="中央表示モード" FontSize="10" Foreground="{DynamicResource TextForegroundBrush}" Margin="0,0,0,4"/>
+                                <UniformGrid Columns="3" Margin="0,0,0,8">
+                                    <Button Content="64-Bar" Command="{Binding PlayerControl.SetSpectrumDisplayModeCommand}" CommandParameter="Bars" Style="{StaticResource ModeChipButtonStyle}"/>
+                                    <Button Content="Mid/Side" Command="{Binding PlayerControl.SetSpectrumDisplayModeCommand}" CommandParameter="MidSide" Style="{StaticResource ModeChipButtonStyle}"/>
+                                    <Button Content="Waterfall" Command="{Binding PlayerControl.SetSpectrumDisplayModeCommand}" CommandParameter="Spectrogram" Style="{StaticResource ModeChipButtonStyle}"/>
+                                </UniformGrid>
+
+                                <CheckBox Content="ピークホールド表示" IsChecked="{Binding PlayerControl.ShowPeakHold}"
+                                          Foreground="{DynamicResource TextForegroundBrush}" FontSize="11" Margin="0,2"/>
+                                <CheckBox Content="dB 水平グリッド線" IsChecked="{Binding PlayerControl.ShowDbGrid}"
+                                          Foreground="{DynamicResource TextForegroundBrush}" FontSize="11" Margin="0,2"/>
+                                <CheckBox Content="ヘッダー計測表示 (FFT/Peak/LUFS)" IsChecked="{Binding PlayerControl.ShowSpectrumHeaderTelemetry}"
+                                          Foreground="{DynamicResource TextForegroundBrush}" FontSize="11" Margin="0,2"/>
+                                <CheckBox Content="左ペイン (位相・Peak/RMS・DR)" IsChecked="{Binding PlayerControl.ShowSpectrumLeftMeters}"
+                                          Foreground="{DynamicResource TextForegroundBrush}" FontSize="11" Margin="0,2"/>
+                                <CheckBox Content="右ペイン (シグナルパス・GR・帯域比)" IsChecked="{Binding PlayerControl.ShowSpectrumRightTelemetry}"
+                                          Foreground="{DynamicResource TextForegroundBrush}" FontSize="11" Margin="0,2"/>
+                            </StackPanel>
+                        </Border>
+                    </Popup>
                 </StackPanel>
             </Grid>
         </Border>
@@ -304,7 +352,7 @@
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition x:Name="LeftPaneColumn" Width="236"/>
                     <ColumnDefinition Width="*"/>
-                    <ColumnDefinition x:Name="RightPaneColumn" Width="240"/>
+                    <ColumnDefinition x:Name="RightPaneColumn" Width="252"/>
                 </Grid.ColumnDefinitions>
 
                 <!-- Left Pane: Goniometer / Phase Correlation / L-R Peak & RMS / Crest Factor (DR) -->
@@ -529,12 +577,134 @@
                                                     ResetRevision="{Binding PlayerControl.SpectrumResetRevision}"/>
                 </Grid>
 
-                <!-- Right Pane Slot (Step 5: #615 Signal Path / Limiter GR / Spectral Centroid & Band Ratio) -->
+                <!-- Right Pane: Signal Path / Limiter GR / Spectral Centroid / 3-Band Energy Ratio -->
                 <Border x:Name="RightTelemetryPane" Grid.Column="2"
                         BorderBrush="#22FFFFFF" BorderThickness="1,0,0,0"
-                        Padding="10,0,0,0" Margin="10,2,0,2">
-                    <Grid VerticalAlignment="Center" HorizontalAlignment="Center" Opacity="0.35">
-                        <TextBlock Text="SIGNAL PATH / DSP" FontSize="9" FontFamily="Consolas" Foreground="#CBD5E1"/>
+                        Padding="10,2,2,2" Margin="8,2,0,2">
+                    <Grid VerticalAlignment="Center">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/> <!-- SIGNAL PATH -->
+                            <RowDefinition Height="Auto"/> <!-- LIMITER GR & CENTROID -->
+                            <RowDefinition Height="Auto"/> <!-- 3-BAND ENERGY RATIO -->
+                        </Grid.RowDefinitions>
+
+                        <!-- Row 0: SIGNAL PATH Block -->
+                        <StackPanel Grid.Row="0" Margin="0,0,0,7" ToolTip="{Binding PlayerControl.SignalPathDetailToolTip}">
+                            <Grid Margin="0,0,0,3">
+                                <TextBlock Text="SIGNAL PATH" FontSize="8" FontFamily="Consolas" FontWeight="Bold" Foreground="#94A3B8" VerticalAlignment="Center"/>
+                                <Border HorizontalAlignment="Right" CornerRadius="3" Padding="4,1">
+                                    <Border.Style>
+                                        <Style TargetType="Border">
+                                            <Setter Property="Background" Value="#334155"/>
+                                            <Setter Property="Visibility" Value="Visible"/>
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding PlayerControl.SignalPathBadgeText}" Value="">
+                                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding PlayerControl.IsSignalPathBitExact}" Value="True">
+                                                    <Setter Property="Background" Value="#059669"/>
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding PlayerControl.IsSignalPathResampled}" Value="True">
+                                                    <Setter Property="Background" Value="#D97706"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Border.Style>
+                                    <TextBlock Text="{Binding PlayerControl.SignalPathBadgeText}" FontSize="7.5" FontFamily="Consolas" FontWeight="Bold" Foreground="#FFFFFF"/>
+                                </Border>
+                            </Grid>
+
+                            <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <Border Background="#22FFFFFF" CornerRadius="3" Padding="4,1" Margin="0,0,3,2">
+                                    <TextBlock Text="{Binding PlayerControl.SignalSourceLabel}" FontSize="8.5" FontFamily="Consolas" FontWeight="SemiBold" Foreground="#F1F5F9"/>
+                                </Border>
+                                <TextBlock Text="→" FontSize="8.5" Foreground="#64748B" VerticalAlignment="Center" Margin="0,0,3,2"/>
+                                <Border Background="#22FFFFFF" CornerRadius="3" Padding="4,1" Margin="0,0,3,2">
+                                    <TextBlock Text="{Binding PlayerControl.SignalDspLabel}" FontSize="8.5" FontFamily="Consolas" Foreground="#CBD5E1"/>
+                                </Border>
+                                <TextBlock Text="→" FontSize="8.5" Foreground="#64748B" VerticalAlignment="Center" Margin="0,0,3,2"/>
+                                <Border Background="#22FFFFFF" CornerRadius="3" Padding="4,1" Margin="0,0,0,2">
+                                    <TextBlock Text="{Binding PlayerControl.SignalOutputLabel}" FontSize="8.5" FontFamily="Consolas" FontWeight="SemiBold" Foreground="#38BDF8"/>
+                                </Border>
+                            </WrapPanel>
+                        </StackPanel>
+
+                        <!-- Row 1: LIMITER GR & SPECTRAL CENTROID -->
+                        <Grid Grid.Row="1" Margin="0,0,0,7">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="8"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+
+                            <!-- Left Card: Limiter GR -->
+                            <StackPanel Grid.Column="0">
+                                <Grid>
+                                    <TextBlock Text="LIMITER GR" FontSize="7.5" FontFamily="Consolas" Foreground="#94A3B8"/>
+                                    <TextBlock Text="{Binding PlayerControl.LimiterGrText}" HorizontalAlignment="Right"
+                                               FontSize="8.5" FontFamily="Consolas" FontWeight="SemiBold">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="Foreground" Value="#CBD5E1"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding PlayerControl.IsLimiterGrActive}" Value="True">
+                                                        <Setter Property="Foreground" Value="#F59E0B"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+                                </Grid>
+                                <Grid Height="5" Background="#22FFFFFF" Margin="0,3,0,0" ClipToBounds="True">
+                                    <Border Background="#F59E0B" RenderTransformOrigin="1,0.5">
+                                        <Border.RenderTransform>
+                                            <ScaleTransform ScaleX="{Binding PlayerControl.LimiterGrScale}"/>
+                                        </Border.RenderTransform>
+                                    </Border>
+                                </Grid>
+                            </StackPanel>
+
+                            <!-- Right Card: Spectral Centroid -->
+                            <StackPanel Grid.Column="2">
+                                <TextBlock Text="CENTROID" FontSize="7.5" FontFamily="Consolas" Foreground="#94A3B8"/>
+                                <TextBlock Text="{Binding PlayerControl.SpectralCentroidText}"
+                                           FontSize="10.5" FontFamily="Consolas" FontWeight="SemiBold" Foreground="#F1F5F9" Margin="0,1,0,0"/>
+                            </StackPanel>
+                        </Grid>
+
+                        <!-- Row 2: 3-Band Energy Ratio (LOW / MID / HIGH) -->
+                        <StackPanel Grid.Row="2">
+                            <Grid Margin="0,0,0,3">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0" Orientation="Horizontal">
+                                    <TextBlock Text="L " FontSize="8" FontFamily="Consolas" Foreground="#38BDF8" FontWeight="Bold"/>
+                                    <TextBlock Text="{Binding PlayerControl.LowBandPercentText}" FontSize="8" FontFamily="Consolas" Foreground="#CBD5E1"/>
+                                </StackPanel>
+                                <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Center">
+                                    <TextBlock Text="M " FontSize="8" FontFamily="Consolas" Foreground="#34D399" FontWeight="Bold"/>
+                                    <TextBlock Text="{Binding PlayerControl.MidBandPercentText}" FontSize="8" FontFamily="Consolas" Foreground="#CBD5E1"/>
+                                </StackPanel>
+                                <StackPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right">
+                                    <TextBlock Text="H " FontSize="8" FontFamily="Consolas" Foreground="#FBBF24" FontWeight="Bold"/>
+                                    <TextBlock Text="{Binding PlayerControl.HighBandPercentText}" FontSize="8" FontFamily="Consolas" Foreground="#CBD5E1"/>
+                                </StackPanel>
+                            </Grid>
+
+                            <Grid Height="6" Background="#22FFFFFF" ClipToBounds="True">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="{Binding PlayerControl.LowBandGridLength}"/>
+                                    <ColumnDefinition Width="{Binding PlayerControl.MidBandGridLength}"/>
+                                    <ColumnDefinition Width="{Binding PlayerControl.HighBandGridLength}"/>
+                                </Grid.ColumnDefinitions>
+                                <Border Grid.Column="0" Background="#38BDF8"/>
+                                <Border Grid.Column="1" Background="#34D399"/>
+                                <Border Grid.Column="2" Background="#FBBF24"/>
+                            </Grid>
+                        </StackPanel>
                     </Grid>
                 </Border>
             </Grid>
