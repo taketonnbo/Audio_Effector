@@ -235,7 +235,25 @@ AI アシスタントが楽曲の雰囲気や用途に応じてカスタムタ�
   - 「このアルバムの落ち着いた曲に `#チル` と `#夜作業` タグを付けて」（`add_tags_to_tracks`）
   - 「`#ドライブ` かつ `#アップテンポ`（ただし `#バラード` は除外）で 20 曲のスマートミックスを作ってプレイリスト保存して」（`generate_smart_mix(includeTags: ["ドライブ", "アップテンポ"], excludeTags: ["バラード"], matchMode: "all", maxTracks: 20, saveAsPlaylist: true)`）
 
-### 2.8 段階的に拡張される連携機能カテゴリ（Phase 2 以降）
+### 2.8 リスニング統計・ライブラリ統計機能（Phase 2 #640 提供）
+
+AI アシスタントがユーザーの再生履歴やライブラリ構成を分析し、傾向レポートの作成や好みに合わせたプレイリスト提案・楽曲レコメンドを行えるよう、読み取り専用の統計取得ツール 3 種を提供します。全ツールとも `ListeningStats.json`・`tracks.json`・`favorites.json` をプロセス間ファイルロックおよびファイル鮮度検知付きで参照するため、Audio Effector デスクトップアプリ本体が未起動の状態でも利用でき、デスクトップアプリ側で再生履歴が更新された直後でも MCP サーバを再起動せずに最新の統計データを参照できます。
+
+- **リスニング統計取得（`get_listening_stats`）**:
+  - `trackId`（GUID、優先）または `filePath` を指定すると、対象トラックの累計再生回数・累計再生時間・最終再生日時を取得できます（ライブラリ登録済みで未再生のトラックも 0 件の正常応答を返却）。
+  - 両方を省略すると、ライブラリ全体のリスニング統計サマリ（総再生回数・累計再生時間・再生履歴あり曲数・再生イベント件数・最終再生日時・直近再生トラック概要最大 10 件）を返却します。
+- **よく聴く曲ランキング取得（`get_top_played_tracks`）**:
+  - 累計再生回数降順でよく聴く曲ランキングを取得できます（`limit`: 既定 20 件・上限 100 件）。
+  - 任意で `albumId`（GUID）を指定すると、該当アルバム内に絞り込んだよく聴く曲ランキングを取得できます。
+  - 各アイテムに `trackId` を含むため、そのまま `play_track` / `enqueue_tracks` / `create_playlist` へ連携できます。
+- **ライブラリ全体統計取得（`get_library_stats`）**:
+  - ライブラリ全体の構成（総曲数・総アルバム数・総アーティスト数・お気に入り曲数・総再生時間・ジャンル分布・ハイレゾ／ロスレス音質分布・フォーマット分布）と、指定期間（`range`: `all` / `7d` / `30d` / `90d` / `365d` / `this_week` / `this_month` / `this_year`、既定 `all`）のリスニング統計サマリ・トップ曲／アーティスト／アルバム・ピーク時間帯／曜日を返却します。
+- **利用例**:
+  - 「最近よく聴いている曲 TOP 20 を教えて」（`get_top_played_tracks(limit: 20)`）
+  - 「ライブラリ全体のジャンル内訳とハイレゾ比率、直近 30 日間のリスニング傾向を分析して」（`get_library_stats(range: "30d")`）
+  - 「よく聴くアーティストの中でまだ再生回数が少ない曲を探してプレイリストを作って」（`get_library_stats` → `search_tracks` → `get_listening_stats` → `create_playlist`）
+
+### 2.9 段階的に拡張される連携機能カテゴリ（Phase 2 以降）
 
 Phase 2 では、共通の入出力規約のもとで以下の機能カテゴリを MCP ツール／リソースとして順次拡充していきます（個別ツールの詳細は各機能 Issue の実装時に本仕様書へ随時追記します）。
 
@@ -245,11 +263,12 @@ Phase 2 では、共通の入出力規約のもとで以下の機能カテゴリ
 | **楽曲ライブラリ参照・検索・お気に入り** | 曲名・アーティスト・アルバム・ジャンル・リリース年・お気に入り条件でライブラリを検索し、条件に合う楽曲一覧やアルバム一覧を取得する（`search_tracks`, `search_albums` 実装済み）。任意楽曲のお気に入り登録・解除（`set_track_favorite` 実装済み）も本体未起動時から利用可能 | #305（曲の検索）, #331（アルバム・プレイリスト検索）, #641（お気に入り登録・解除） |
 | **プレイリスト管理** | 既存プレイリストの一覧・内容を検索・確認し（`search_playlists` 実装済み）、AI が選んだ楽曲で新しいプレイリストを自動作成・永続化し（`create_playlist` 実装済み）、既存プレイリストの楽曲追加・削除・曲順並び替え・名称変更を行い（`add_tracks_to_playlist`, `remove_tracks_from_playlist`, `reorder_playlist_track`, `rename_playlist` 実装済み）、不要になったプレイリストを安全に削除する（`delete_playlist` 実装済み） | #331（アルバム・プレイリスト検索）, #335（プレイリスト自動作成）, #336（プレイリスト自動編集）, #337（プレイリスト削除） |
 | **スマートタグ・スマートミックス** | ライブラリ全体のタグクラウド参照（`list_tags` 実装済み）、楽曲別タグ参照（`get_track_tags` 実装済み）、複数曲への一括タグ付与・削除（`add_tags_to_tracks`, `remove_tags_from_tracks` 実装済み）、および AND/OR/除外タグ条件からのスマートミックス生成・プレイリスト保存（`generate_smart_mix` 実装済み）を実行する | #639（スマートタグ管理・スマートミックス生成） |
+| **リスニング統計・ライブラリ統計** | 全体／特定トラックのリスニング統計参照（`get_listening_stats` 実装済み）、全体／アルバム別のよく聴く曲ランキング取得（`get_top_played_tracks` 実装済み）、およびライブラリ構成・ジャンル分布・音質分布・期間別統計の取得（`get_library_stats` 実装済み）を実行する | #640（リスニング統計・ライブラリ統計） |
 | **イコライザー・プリセット** | 組み込み・カスタムプリセット一覧の参照（`list_equalizer_presets` 実装済み）、カスタムプリセットの保存・削除（`save_equalizer_preset`, `delete_equalizer_preset` 実装済み）、および起動中本体への現在状態参照・プリセット適用・バンド／バイパス／プリアンプ／リミッター調整（`get_equalizer_state`, `apply_equalizer_preset`, `set_equalizer_bands` 実装済み）を実行する | #637（イコライザー・プリセット制御） |
 | **アプリケーション設定** | 監視フォルダや表示設定などの現在値を確認・調整する | Phase 2 順次追加 |
 | **再生制御・再生キュー連携** | 現在の再生状態・再生中トラック・位置・音量・ミュート状態・キュー件数（`get_playback_state` 実装済み）および再生キュー内容（`get_playback_queue` 実装済み）を照会し、検索した楽曲・アルバム・プレイリストの再生開始（`play_track`, `play_album`, `play_playlist` 実装済み）、再生キューへの追加（`enqueue_tracks` 実装済み）、基本再生制御（`pause_playback`, `resume_playback`, `stop_playback`, `next_track`, `previous_track` 実装済み）、音量変更・ミュート切替・再生位置シーク（`set_volume`, `toggle_mute`, `seek_playback` 実装済み）、および再生中トラックのお気に入り登録・解除（`favorite_current_track` 実装済み）を実行する | #306（曲の再生）, #328（再生状態の取得）, #329（基本再生制御）, #330（アルバム・プレイリスト再生）, #333（再生キューの参照）, #334（再生キューの追加）, #638（音量・ミュート・シーク）, #641（お気に入り登録・解除）ほか |
 
-### 2.9 Audio Effector デスクトップアプリ本体との共存動作
+### 2.10 Audio Effector デスクトップアプリ本体との共存動作
 
 - **最新ライブラリ・設定の共有**:
   - Audio Effector デスクトップアプリ本体と MCP サーバは、同じユーザーデータ領域（`%APPDATA%\AudioEffector\`）を参照します。
@@ -260,7 +279,7 @@ Phase 2 では、共通の入出力規約のもとで以下の機能カテゴリ
   - 再生開始や一時停止などのリアルタイム再生操作は、起動中の Audio Effector デスクトップアプリ本体と連携して実行されるため、アプリ画面上の再生バー・ミニプレイヤー・スペクトラムアナライザ・再生キューと完全に同期します。
   - デスクトップアプリ本体が起動していない状態で再生操作を実行した場合は、意図しないバックグラウンド再生を防ぐため、「Audio Effector 本体を起動してから再試行してください」といった分かりやすい案内メッセージを返します。
 
-### 2.10 分かりやすいエラー通知と安全なログ出力
+### 2.11 分かりやすいエラー通知と安全なログ出力
 
 - **一貫したエラー案内**:
   - 指定したパラメータに誤りがある場合、対象の楽曲やファイルが見つからない場合、あるいはデスクトップアプリ本体が未起動の場合などに、原因と対処法が分かる構造化エラーメッセージを返却します。
@@ -304,4 +323,4 @@ Phase 2 では、共通の入出力規約のもとで以下の機能カテゴリ
   - 親 Epic: [#294](https://github.com/taketonnbo/Audio_Effector/issues/294)（C# による MCP サーバ機能の追加）
   - Phase 0（設計）: [#295](https://github.com/taketonnbo/Audio_Effector/issues/295), [#298](https://github.com/taketonnbo/Audio_Effector/issues/298), [#303](https://github.com/taketonnbo/Audio_Effector/issues/303)
   - Phase 1（基盤実装）: [#296](https://github.com/taketonnbo/Audio_Effector/issues/296)
-  - Phase 2（機能拡張）: [#301](https://github.com/taketonnbo/Audio_Effector/issues/301), [#305](https://github.com/taketonnbo/Audio_Effector/issues/305), [#306](https://github.com/taketonnbo/Audio_Effector/issues/306), [#316](https://github.com/taketonnbo/Audio_Effector/issues/316), [#318](https://github.com/taketonnbo/Audio_Effector/issues/318), [#328](https://github.com/taketonnbo/Audio_Effector/issues/328), [#329](https://github.com/taketonnbo/Audio_Effector/issues/329), [#330](https://github.com/taketonnbo/Audio_Effector/issues/330), [#331](https://github.com/taketonnbo/Audio_Effector/issues/331), [#333](https://github.com/taketonnbo/Audio_Effector/issues/333), [#334](https://github.com/taketonnbo/Audio_Effector/issues/334), [#335](https://github.com/taketonnbo/Audio_Effector/issues/335), [#336](https://github.com/taketonnbo/Audio_Effector/issues/336), [#337](https://github.com/taketonnbo/Audio_Effector/issues/337), [#637](https://github.com/taketonnbo/Audio_Effector/issues/637), [#638](https://github.com/taketonnbo/Audio_Effector/issues/638), [#639](https://github.com/taketonnbo/Audio_Effector/issues/639), [#641](https://github.com/taketonnbo/Audio_Effector/issues/641)
+  - Phase 2（機能拡張）: [#301](https://github.com/taketonnbo/Audio_Effector/issues/301), [#305](https://github.com/taketonnbo/Audio_Effector/issues/305), [#306](https://github.com/taketonnbo/Audio_Effector/issues/306), [#316](https://github.com/taketonnbo/Audio_Effector/issues/316), [#318](https://github.com/taketonnbo/Audio_Effector/issues/318), [#328](https://github.com/taketonnbo/Audio_Effector/issues/328), [#329](https://github.com/taketonnbo/Audio_Effector/issues/329), [#330](https://github.com/taketonnbo/Audio_Effector/issues/330), [#331](https://github.com/taketonnbo/Audio_Effector/issues/331), [#333](https://github.com/taketonnbo/Audio_Effector/issues/333), [#334](https://github.com/taketonnbo/Audio_Effector/issues/334), [#335](https://github.com/taketonnbo/Audio_Effector/issues/335), [#336](https://github.com/taketonnbo/Audio_Effector/issues/336), [#337](https://github.com/taketonnbo/Audio_Effector/issues/337), [#637](https://github.com/taketonnbo/Audio_Effector/issues/637), [#638](https://github.com/taketonnbo/Audio_Effector/issues/638), [#639](https://github.com/taketonnbo/Audio_Effector/issues/639), [#640](https://github.com/taketonnbo/Audio_Effector/issues/640), [#641](https://github.com/taketonnbo/Audio_Effector/issues/641)

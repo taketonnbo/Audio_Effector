@@ -130,6 +130,9 @@ public sealed class StdioMcpIntegrationTests : IDisposable
                 Assert.Contains("add_tags_to_tracks", toolNames);
                 Assert.Contains("remove_tags_from_tracks", toolNames);
                 Assert.Contains("generate_smart_mix", toolNames);
+                Assert.Contains("get_listening_stats", toolNames);
+                Assert.Contains("get_top_played_tracks", toolNames);
+                Assert.Contains("get_library_stats", toolNames);
                 Assert.Contains("favorite_current_track", toolNames);
                 Assert.Contains("set_track_favorite", toolNames);
             }
@@ -758,6 +761,57 @@ public sealed class StdioMcpIntegrationTests : IDisposable
                 using JsonDocument payloadDoc = JsonDocument.Parse(payloadText);
                 Assert.True(payloadDoc.RootElement.GetProperty("ok").GetBoolean());
                 Assert.Equal(2, payloadDoc.RootElement.GetProperty("data").GetProperty("changedCount").GetInt32());
+            }
+
+            // Act & Assert 4j: tools/call (get_listening_stats / get_top_played_tracks / get_library_stats が WPF 未起動でも動作し stdout 非汚染であること)
+            await SendJsonLineAsync(
+                sut.StandardInput,
+                """{"jsonrpc":"2.0","id":57,"method":"tools/call","params":{"name":"get_listening_stats","arguments":{}}}""",
+                timeoutCts.Token);
+
+            string listeningStatsLine = await ReadStdoutLineAsync(sut.StandardOutput, allStdoutLines, timeoutCts.Token);
+            using (JsonDocument listeningStatsDoc = JsonDocument.Parse(listeningStatsLine))
+            {
+                JsonElement result = listeningStatsDoc.RootElement.GetProperty("result");
+                Assert.False(result.TryGetProperty("isError", out JsonElement isErr) && isErr.GetBoolean());
+                string payloadText = result.GetProperty("content")[0].GetProperty("text").GetString()!;
+                using JsonDocument payloadDoc = JsonDocument.Parse(payloadText);
+                Assert.True(payloadDoc.RootElement.GetProperty("ok").GetBoolean());
+                Assert.Equal("overall", payloadDoc.RootElement.GetProperty("data").GetProperty("scope").GetString());
+            }
+
+            await SendJsonLineAsync(
+                sut.StandardInput,
+                """{"jsonrpc":"2.0","id":58,"method":"tools/call","params":{"name":"get_top_played_tracks","arguments":{"limit":10}}}""",
+                timeoutCts.Token);
+
+            string topPlayedLine = await ReadStdoutLineAsync(sut.StandardOutput, allStdoutLines, timeoutCts.Token);
+            using (JsonDocument topPlayedDoc = JsonDocument.Parse(topPlayedLine))
+            {
+                JsonElement result = topPlayedDoc.RootElement.GetProperty("result");
+                Assert.False(result.TryGetProperty("isError", out JsonElement isErr) && isErr.GetBoolean());
+                string payloadText = result.GetProperty("content")[0].GetProperty("text").GetString()!;
+                using JsonDocument payloadDoc = JsonDocument.Parse(payloadText);
+                Assert.True(payloadDoc.RootElement.GetProperty("ok").GetBoolean());
+                Assert.Equal("overall", payloadDoc.RootElement.GetProperty("data").GetProperty("scope").GetString());
+            }
+
+            await SendJsonLineAsync(
+                sut.StandardInput,
+                """{"jsonrpc":"2.0","id":59,"method":"tools/call","params":{"name":"get_library_stats","arguments":{"range":"30d"}}}""",
+                timeoutCts.Token);
+
+            string libraryStatsLine = await ReadStdoutLineAsync(sut.StandardOutput, allStdoutLines, timeoutCts.Token);
+            using (JsonDocument libraryStatsDoc = JsonDocument.Parse(libraryStatsLine))
+            {
+                JsonElement result = libraryStatsDoc.RootElement.GetProperty("result");
+                Assert.False(result.TryGetProperty("isError", out JsonElement isErr) && isErr.GetBoolean());
+                string payloadText = result.GetProperty("content")[0].GetProperty("text").GetString()!;
+                using JsonDocument payloadDoc = JsonDocument.Parse(payloadText);
+                Assert.True(payloadDoc.RootElement.GetProperty("ok").GetBoolean());
+                JsonElement data = payloadDoc.RootElement.GetProperty("data");
+                Assert.Equal("30d", data.GetProperty("range").GetString());
+                Assert.Equal(2, data.GetProperty("library").GetProperty("totalTrackCount").GetInt32());
             }
 
             // Act & Assert 5: 存在しないツール呼び出し（エラー発生時も stdout が有効な JSON-RPC のみであること）
