@@ -85,4 +85,4 @@
 - [コードビハインド](../../../AudioEffector/Presentation/Views/MainWindow.xaml.cs)
 - [MainViewModel](../../../AudioEffector/Presentation/ViewModels/MainViewModel.cs)（DSD `.dsf` / `.dff` 再生および埋め込みカバーアート表示対応、#542）
 - [再生キュースライドパネルUI仕様書](../再生キュースライドパネル/再生キュースライドパネルUI仕様書.md)（.NET 10 移行に伴う再生キュー D&D 互換対応、#622）
-- [スペクトラムアナライザUI仕様書](../スペクトラムアナライザ/スペクトラムアナライザUI仕様書.md)（`PlayerControlViewModel` 連携によるスペクトラム3ペイン計測器化および設定永続化、#613・#614・#615）
+- [スペクトラムアナライザUI仕様書](../スペクトラムアナライザ/スペクトラムアナライザUI仕様書.md)（`PlayerControlViewModel` 連携によるスペクトラム3ペイン計測器化・背景不透明度永続化、#613・#614・#615・#664）

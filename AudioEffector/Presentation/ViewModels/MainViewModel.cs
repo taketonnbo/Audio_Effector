@@ -812,26 +812,10 @@ namespace AudioEffector.Presentation.ViewModels
             }
         }
 
-        private BitmapImage? _defaultSpectrumImage;
         private BitmapImage? _defaultNowPlayingImage;
 
         private Track? _lastPlayedTrack;
         private Album? _lastPlayedAlbum;
-
-        private ImageSource? _spectrumBackgroundImage;
-
-        /// <summary>
-        /// スペクトラムアナライザーの背景画像。
-        /// </summary>
-        public ImageSource? SpectrumBackgroundImage
-        {
-            get => _spectrumBackgroundImage;
-            set
-            {
-                _spectrumBackgroundImage = value;
-                OnPropertyChanged();
-            }
-        }
 
         // ... (existing code) ...
 
@@ -1334,7 +1318,6 @@ namespace AudioEffector.Presentation.ViewModels
 
             LoadDefaultImages();
             NowPlayingImage = _defaultNowPlayingImage;
-            SpectrumBackgroundImage = _defaultSpectrumImage;
 
             Folder = Library != null
                 ? new FolderViewModel(_settingsService, Library)
@@ -1461,16 +1444,6 @@ namespace AudioEffector.Presentation.ViewModels
         {
             try
             {
-                // Load Spectrum Default
-                var uriSpectrum = new Uri("pack://application:,,,/Assets/Images/default_spectrum_bg.png");
-                var bitmapSpectrum = new BitmapImage();
-                bitmapSpectrum.BeginInit();
-                bitmapSpectrum.UriSource = uriSpectrum;
-                bitmapSpectrum.CacheOption = BitmapCacheOption.OnLoad;
-                bitmapSpectrum.EndInit();
-                bitmapSpectrum.Freeze();
-                _defaultSpectrumImage = bitmapSpectrum;
-
                 // Load Now Playing Default
                 var uriNowPlaying = new Uri("pack://application:,,,/Assets/Images/default_now_playing_bg.png");
                 var bitmapNowPlaying = new BitmapImage();
@@ -2467,36 +2440,6 @@ namespace AudioEffector.Presentation.ViewModels
 
 
 
-        private ImageSource? _spectrumBackgroundImageGray;
-
-        /// <summary>
-        /// スペクトラムアナライザーのグレースケール背景画像を取得または設定します
-        /// </summary>
-        public ImageSource? SpectrumBackgroundImageGray
-        {
-            get => _spectrumBackgroundImageGray;
-            set
-            {
-                _spectrumBackgroundImageGray = value;
-                OnPropertyChanged();
-            }
-        }
-
-        private bool _isDefaultSpectrumImage;
-
-        /// <summary>
-        /// スペクトラムアナライザーの背景画像がデフォルト画像かどうかを示す値を取得または設定します
-        /// </summary>
-        public bool IsDefaultSpectrumImage
-        {
-            get => _isDefaultSpectrumImage;
-            set
-            {
-                _isDefaultSpectrumImage = value;
-                OnPropertyChanged();
-            }
-        }
-
         private Brush? _spectrumBarBrush;
         /// <summary>
         /// スペクトラムアナライザーのバーのブラシ
@@ -2755,9 +2698,6 @@ namespace AudioEffector.Presentation.ViewModels
 
                     NowPlayingImage = _defaultNowPlayingImage;
                     MiniPlayerAlbumArtImage = null;
-                    SpectrumBackgroundImage = _defaultSpectrumImage;
-                    SpectrumBackgroundImageGray = null;
-                    IsDefaultSpectrumImage = true;
                 });
                 return;
             }
@@ -2802,9 +2742,6 @@ namespace AudioEffector.Presentation.ViewModels
 
                     NowPlayingImage = _defaultNowPlayingImage;
                     MiniPlayerAlbumArtImage = null;
-                    SpectrumBackgroundImage = _defaultSpectrumImage;
-                    SpectrumBackgroundImageGray = null;
-                    IsDefaultSpectrumImage = true;
                     ApplyDefaultSpectrumBrushes();
                 });
             }
@@ -2871,18 +2808,6 @@ namespace AudioEffector.Presentation.ViewModels
 
                             NowPlayingImage = image;
                             MiniPlayerAlbumArtImage = image;
-                            SpectrumBackgroundImage = image; // Keep Color
-
-                            // Create Grayscale version for Spectrum Background Overlay
-                            var grayImage = new FormatConvertedBitmap();
-                            grayImage.BeginInit();
-                            grayImage.Source = image;
-                            grayImage.DestinationFormat = PixelFormats.Gray8;
-                            grayImage.EndInit();
-                            grayImage.Freeze();
-
-                            SpectrumBackgroundImageGray = grayImage;
-                            IsDefaultSpectrumImage = false;
 
                             // Update Spectrum Bar Color
                             UpdateSpectrumBrush(image);
@@ -2897,8 +2822,6 @@ namespace AudioEffector.Presentation.ViewModels
                             // 画像デコード中断 (COMException E_ABORT) 等の例外を安全に無視・フォールバック
                             NowPlayingImage = _defaultNowPlayingImage;
                             MiniPlayerAlbumArtImage = null;
-                            SpectrumBackgroundImage = _defaultSpectrumImage;
-                            SpectrumBackgroundImageGray = null;
                         }
                     });
                 }
@@ -2915,8 +2838,6 @@ namespace AudioEffector.Presentation.ViewModels
                         {
                             NowPlayingImage = _defaultNowPlayingImage;
                             MiniPlayerAlbumArtImage = null;
-                            SpectrumBackgroundImage = _defaultSpectrumImage;
-                            SpectrumBackgroundImageGray = null;
 
                             // Border: Brighter (Lower Saturation), 100% Opacity
                             var borderColor = Color.FromRgb(204, 249, 255);
@@ -2948,8 +2869,6 @@ namespace AudioEffector.Presentation.ViewModels
 
                     NowPlayingImage = _defaultNowPlayingImage;
                     MiniPlayerAlbumArtImage = null;
-                    SpectrumBackgroundImage = _defaultSpectrumImage;
-                    SpectrumBackgroundImageGray = null;
                     ApplyDefaultSpectrumBrushes();
                 });
             }

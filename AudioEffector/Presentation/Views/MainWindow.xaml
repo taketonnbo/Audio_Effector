@@ -337,12 +337,37 @@
             <Grid Grid.Row="1">
                 <views:SidebarControl HorizontalAlignment="Left" Panel.ZIndex="10"/>
 
-        <Grid Margin="50,0,0,0">
+        <Grid x:Name="MainWorkspaceRootGrid" Margin="50,0,0,0">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto"/> <!-- Top Bar -->
                 <RowDefinition Height="*"/> <!-- Main Content -->
                 <RowDefinition Height="Auto"/> <!-- Spectrum Analyzer -->
             </Grid.RowDefinitions>
+
+            <!-- Row 1-2 Shared Base Background (Main Content + Bottom Spectrum Drawer) -->
+            <Border x:Name="WorkspaceBackgroundBase"
+                    Grid.Row="1"
+                    Grid.RowSpan="2"
+                    Panel.ZIndex="0"
+                    Background="{DynamicResource PanelBackgroundBrush}"
+                    IsHitTestVisible="False"/>
+
+            <!-- Shared Tab Background Layer across Main Content & Bottom Spectrum Drawer (Issue #130 / #579 / #580 / #664) -->
+            <Grid x:Name="TabBackgroundLayer"
+                  Grid.Row="1"
+                  Grid.RowSpan="2"
+                  Panel.ZIndex="0"
+                  IsHitTestVisible="False"
+                  ClipToBounds="True"
+                  CacheMode="BitmapCache"
+                  Visibility="{Binding IsTabBackgroundVisible, Converter={StaticResource BoolToVis}}">
+                <Image x:Name="TabBackgroundImage"
+                       Source="{Binding CurrentTabBackgroundImageSource}"
+                       Stretch="UniformToFill"
+                       Opacity="{Binding CurrentTabBackgroundOpacity}"
+                       IsHitTestVisible="False"
+                       RenderOptions.BitmapScalingMode="LowQuality"/>
+            </Grid>
 
             <!-- Top Bar (Compact Player) -->
             <Grid Grid.Row="0" Background="{DynamicResource PanelBackgroundBrush}" ClipToBounds="True">
@@ -531,7 +556,8 @@
             <!-- Main Content Area -->
             <Grid x:Name="MainContentPaneGrid"
                   Grid.Row="1"
-                  Background="{DynamicResource PanelBackgroundBrush}"
+                  Panel.ZIndex="1"
+                  Background="Transparent"
                   ClipToBounds="True">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="1*">
@@ -578,26 +604,15 @@
                     </ColumnDefinition>
                 </Grid.ColumnDefinitions>
 
-                <!-- Shared Tab Background Layer across Left & Right Panes (Issue #130 / #579 / #580: Pre-blurred Freeze image + BitmapCache; Collapsed when Default or no image) -->
-                <Grid x:Name="TabBackgroundLayer"
-                      Grid.Column="0"
-                      Grid.ColumnSpan="3"
-                      Panel.ZIndex="0"
-                      IsHitTestVisible="False"
-                      ClipToBounds="True"
-                      CacheMode="BitmapCache"
-                      Visibility="{Binding IsTabBackgroundVisible, Converter={StaticResource BoolToVis}}">
-                    <Image x:Name="TabBackgroundImage"
-                           Source="{Binding CurrentTabBackgroundImageSource}"
-                           Stretch="UniformToFill"
-                           Opacity="{Binding CurrentTabBackgroundOpacity}"
-                           IsHitTestVisible="False"
-                           RenderOptions.BitmapScalingMode="LowQuality"/>
-                    <Border x:Name="TabBackgroundOverlay"
-                            Background="{DynamicResource WindowBackgroundBrush}"
-                            Opacity="0.65"
-                            IsHitTestVisible="False"/>
-                </Grid>
+                <!-- Theme-linked Semi-Transparent Overlay for Main Content Area Only (Preserves main tab contrast while letting TabBackgroundLayer continue into bottom spectrum drawer) -->
+                <Border x:Name="TabBackgroundOverlay"
+                        Grid.Column="0"
+                        Grid.ColumnSpan="3"
+                        Panel.ZIndex="0"
+                        Background="{DynamicResource WindowBackgroundBrush}"
+                        Opacity="0.65"
+                        IsHitTestVisible="False"
+                        Visibility="{Binding IsTabBackgroundVisible, Converter={StaticResource BoolToVis}}"/>
 
         <!-- Left Column: Library -->
         <Grid x:Name="LeftPaneGrid" Grid.Column="0" Background="Transparent" ClipToBounds="True">
@@ -1658,7 +1673,7 @@
         </Grid>
 
         <!-- Full-Width Bottom Spectrum Analyzer Strip (3-Pane Instrument Drawer) -->
-        <views:SpectrumAnalyzerDrawerView Grid.Row="2"/>
+        <views:SpectrumAnalyzerDrawerView Grid.Row="2" Panel.ZIndex="1"/>
         </Grid>
 
         <!-- Right Slideout Panel: Play Queue (Overlay) -->

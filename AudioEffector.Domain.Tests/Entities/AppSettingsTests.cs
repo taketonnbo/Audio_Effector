@@ -504,4 +504,39 @@ public sealed class AppSettingsTests
         Assert.Equal(AudioOutputMode.WasapiShared, invalidRestored!.AudioOutputMode);
         Assert.Equal(DsdOutputMode.PcmConversion, invalidRestored.DsdOutputMode);
     }
+
+    /// <summary>
+    /// SpectrumBackgroundOpacity の既定値（0.35）、範囲外・NaN/Infinity のクランプおよびフォールバック、
+    /// JSON ラウンドトリップ、旧形式 JSON（キー欠落）からの後方互換復元を検証します。
+    /// </summary>
+    [Fact]
+    public void SpectrumBackgroundOpacity_既定値と範囲クランプおよびJSON後方互換_正しく正規化および復元されること()
+    {
+        // Arrange
+        var defaultSettings = new AppSettings();
+        var sut = new AppSettings { SpectrumBackgroundOpacity = 0.72 };
+        var underflow = new AppSettings { SpectrumBackgroundOpacity = -0.5 };
+        var overflow = new AppSettings { SpectrumBackgroundOpacity = 1.8 };
+        var nanSettings = new AppSettings { SpectrumBackgroundOpacity = double.NaN };
+        var posInfSettings = new AppSettings { SpectrumBackgroundOpacity = double.PositiveInfinity };
+        var negInfSettings = new AppSettings { SpectrumBackgroundOpacity = double.NegativeInfinity };
+
+        // Act
+        string json = JsonSerializer.Serialize(sut);
+        var restored = JsonSerializer.Deserialize<AppSettings>(json);
+        var legacyRestored = JsonSerializer.Deserialize<AppSettings>("{\"Theme\":0,\"SpectrumDisplayMode\":\"Bars\"}");
+
+        // Assert
+        Assert.Equal(AppSettings.DefaultSpectrumBackgroundOpacity, defaultSettings.SpectrumBackgroundOpacity);
+        Assert.Equal(0.0, underflow.SpectrumBackgroundOpacity);
+        Assert.Equal(1.0, overflow.SpectrumBackgroundOpacity);
+        Assert.Equal(AppSettings.DefaultSpectrumBackgroundOpacity, nanSettings.SpectrumBackgroundOpacity);
+        Assert.Equal(AppSettings.DefaultSpectrumBackgroundOpacity, posInfSettings.SpectrumBackgroundOpacity);
+        Assert.Equal(AppSettings.DefaultSpectrumBackgroundOpacity, negInfSettings.SpectrumBackgroundOpacity);
+
+        Assert.NotNull(restored);
+        Assert.Equal(0.72, restored!.SpectrumBackgroundOpacity, precision: 6);
+        Assert.NotNull(legacyRestored);
+        Assert.Equal(AppSettings.DefaultSpectrumBackgroundOpacity, legacyRestored!.SpectrumBackgroundOpacity, precision: 6);
+    }
 }

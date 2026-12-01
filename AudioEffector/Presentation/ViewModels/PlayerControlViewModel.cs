@@ -129,9 +129,14 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
     private string _momentaryLufsText = "--.- LUFS";
     private long _audioClipCount;
     private string _clipCountText = "CLIP 0";
+    private static readonly TimeSpan SpectrumBackgroundOpacityPersistDebounceDelay = TimeSpan.FromMilliseconds(200);
+    private readonly object _spectrumPersistLock = new();
+    private CancellationTokenSource? _spectrumPersistDebounceCts;
+    private bool _hasPendingSpectrumSettingsPersist;
     private bool _showSpectrumHeaderTelemetry = true;
     private bool _showSpectrumLeftMeters = true;
     private bool _showSpectrumRightTelemetry = true;
+    private double _spectrumBackgroundOpacity = AppSettings.DefaultSpectrumBackgroundOpacity;
     private bool _isSpectrumSettingsPopupOpen;
     private bool _isLoadingSpectrumSettings;
     private string _signalSourceLabel = "--";
@@ -1222,6 +1227,28 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
             }
         }
     }
+
+    /// <summary>
+    /// スペクトラムドロワー領域の背景画像不透明度（0.0〜1.0、既定: 0.35、永続化対象）
+    /// </summary>
+    public double SpectrumBackgroundOpacity
+    {
+        get => _spectrumBackgroundOpacity;
+        set
+        {
+            double normalized = AppSettings.NormalizeSpectrumBackgroundOpacity(value);
+            if (SetProperty(ref _spectrumBackgroundOpacity, normalized))
+            {
+                OnPropertyChanged(nameof(SpectrumBackgroundOverlayOpacity));
+                SchedulePersistSpectrumSettings();
+            }
+        }
+    }
+
+    /// <summary>
+    /// スペクトラムドロワー背景オーバーレイの不透明度（0.0〜1.0、背景不透明度 0% で 1.0、100% で 0.0）
+    /// </summary>
+    public double SpectrumBackgroundOverlayOpacity => Math.Clamp(1.0 - _spectrumBackgroundOpacity, 0.0, 1.0);
 
     /// <summary>
     /// ドロワーヘッダーのクイック設定ポップアップが開いているかどうか
@@ -2553,6 +2580,7 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
             _showSpectrumHeaderTelemetry = settings.ShowSpectrumHeaderTelemetry;
             _showSpectrumLeftMeters = settings.ShowSpectrumLeftMeters;
             _showSpectrumRightTelemetry = settings.ShowSpectrumRightTelemetry;
+            _spectrumBackgroundOpacity = AppSettings.NormalizeSpectrumBackgroundOpacity(settings.SpectrumBackgroundOpacity);
         }
         finally
         {
@@ -2560,11 +2588,63 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
         }
     }
 
-    private void PersistSpectrumSettings()
+    private void SchedulePersistSpectrumSettings()
+    {
+        if (_isLoadingSpectrumSettings || _disposed)
+        {
+            return;
+        }
+
+        CancellationToken token;
+        lock (_spectrumPersistLock)
+        {
+            _hasPendingSpectrumSettingsPersist = true;
+            _spectrumPersistDebounceCts?.Cancel();
+            _spectrumPersistDebounceCts?.Dispose();
+            _spectrumPersistDebounceCts = new CancellationTokenSource();
+            token = _spectrumPersistDebounceCts.Token;
+        }
+
+        _ = PersistSpectrumSettingsDebouncedAsync(token);
+    }
+
+    private async Task PersistSpectrumSettingsDebouncedAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            await Task.Delay(SpectrumBackgroundOpacityPersistDebounceDelay, cancellationToken).ConfigureAwait(false);
+            if (cancellationToken.IsCancellationRequested || _disposed)
+            {
+                return;
+            }
+
+            await PersistSpectrumSettingsAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            // 後続スライダー入力または Dispose によるキャンセル
+        }
+        catch
+        {
+            // 設定保存失敗時は再生・UI 更新を継続
+        }
+    }
+
+    private async Task PersistSpectrumSettingsAsync(CancellationToken cancellationToken)
     {
         if (_isLoadingSpectrumSettings)
         {
             return;
+        }
+
+        lock (_spectrumPersistLock)
+        {
+            if (!_hasPendingSpectrumSettingsPersist)
+            {
+                return;
+            }
+
+            _hasPendingSpectrumSettingsPersist = false;
         }
 
         try
@@ -2575,6 +2655,73 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
             bool headerTelemetry = _showSpectrumHeaderTelemetry;
             bool leftMeters = _showSpectrumLeftMeters;
             bool rightTelemetry = _showSpectrumRightTelemetry;
+            double backgroundOpacity = _spectrumBackgroundOpacity;
+
+            await _settingsService.UpdateSettingsAsync(
+                s =>
+                {
+                    s.SpectrumDisplayMode = modeName;
+                    s.ShowSpectrumPeakHold = peakHold;
+                    s.ShowSpectrumDbGrid = dbGrid;
+                    s.ShowSpectrumHeaderTelemetry = headerTelemetry;
+                    s.ShowSpectrumLeftMeters = leftMeters;
+                    s.ShowSpectrumRightTelemetry = rightTelemetry;
+                    s.SpectrumBackgroundOpacity = backgroundOpacity;
+                },
+                cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            // キャンセル時は安全に終了
+        }
+        catch
+        {
+            // 設定保存失敗時は再生・UI 更新を継続
+        }
+    }
+
+    private void FlushPendingSpectrumSettingsPersistence()
+    {
+        bool shouldFlush;
+        lock (_spectrumPersistLock)
+        {
+            _spectrumPersistDebounceCts?.Cancel();
+            _spectrumPersistDebounceCts?.Dispose();
+            _spectrumPersistDebounceCts = null;
+            shouldFlush = _hasPendingSpectrumSettingsPersist;
+            _hasPendingSpectrumSettingsPersist = false;
+        }
+
+        if (shouldFlush)
+        {
+            PersistSpectrumSettings();
+        }
+    }
+
+    private void PersistSpectrumSettings()
+    {
+        if (_isLoadingSpectrumSettings)
+        {
+            return;
+        }
+
+        lock (_spectrumPersistLock)
+        {
+            _spectrumPersistDebounceCts?.Cancel();
+            _spectrumPersistDebounceCts?.Dispose();
+            _spectrumPersistDebounceCts = null;
+            _hasPendingSpectrumSettingsPersist = false;
+        }
+
+        try
+        {
+            string modeName = _spectrumDisplayMode.ToString();
+            bool peakHold = _showPeakHold;
+            bool dbGrid = _showDbGrid;
+            bool headerTelemetry = _showSpectrumHeaderTelemetry;
+            bool leftMeters = _showSpectrumLeftMeters;
+            bool rightTelemetry = _showSpectrumRightTelemetry;
+            double backgroundOpacity = _spectrumBackgroundOpacity;
 
             _settingsService.UpdateSettings(s =>
             {
@@ -2584,6 +2731,7 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
                 s.ShowSpectrumHeaderTelemetry = headerTelemetry;
                 s.ShowSpectrumLeftMeters = leftMeters;
                 s.ShowSpectrumRightTelemetry = rightTelemetry;
+                s.SpectrumBackgroundOpacity = backgroundOpacity;
             });
         }
         catch
@@ -3001,6 +3149,7 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
     {
         if (_disposed) return;
         _disposed = true;
+        FlushPendingSpectrumSettingsPersistence();
 
         _timer.Stop();
         _timer.Tick -= OnTimerTick;

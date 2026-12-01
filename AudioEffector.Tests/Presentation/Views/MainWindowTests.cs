@@ -248,7 +248,7 @@ public sealed class MainWindowTests
         var backgroundImage = System.Linq.Enumerable.Single(
             backgroundLayer.Descendants(wpfn + "Image"));
         var backgroundOverlay = System.Linq.Enumerable.Single(
-            backgroundLayer.Descendants(wpfn + "Border"),
+            sut.Descendants(wpfn + "Border"),
             el => string.Equals((string?)el.Attribute(xNs + "Name"), "TabBackgroundOverlay", StringComparison.Ordinal));
         var blurEffects = System.Linq.Enumerable.ToList(
             backgroundLayer.Descendants(wpfn + "BlurEffect"));
@@ -264,11 +264,13 @@ public sealed class MainWindowTests
         Assert.Empty(blurEffects);
         Assert.Equal("{DynamicResource WindowBackgroundBrush}", (string?)backgroundOverlay.Attribute("Background"));
         Assert.Equal("False", (string?)backgroundOverlay.Attribute("IsHitTestVisible"));
+        Assert.Equal("{Binding IsTabBackgroundVisible, Converter={StaticResource BoolToVis}}", (string?)backgroundOverlay.Attribute("Visibility"));
     }
 
     /// <summary>
-    /// MainWindow.xaml の TabBackgroundLayer が左カラム内ではなく左右ペインを跨ぐ親 Grid（MainContentPaneGrid）の最背面に
-    /// Grid.Column="0" Grid.ColumnSpan="3" で配置され、左右カラムおよび右側拡張領域が Transparent で背景を遮らないことを検証します。
+    /// MainWindow.xaml の TabBackgroundLayer がメインコンテンツ領域（Row 1）と下部スペクトラムドロワー（Row 2）を跨ぐ
+    /// 親 Grid（MainWorkspaceRootGrid）の最背面へ Grid.Row="1" Grid.RowSpan="2" で配置され、
+    /// MainContentPaneGrid・左右カラム・右側拡張領域が Transparent で背景透過を妨げないことを検証します。
     /// </summary>
     [Fact]
     public void MainWindowXaml_タブ背景レイヤー配置_左右ペイン共通親Gridの背面に配置され左右カラムが透過構成であること()
@@ -282,12 +284,21 @@ public sealed class MainWindowTests
         XNamespace xNs = "http://schemas.microsoft.com/winfx/2006/xaml";
 
         // Act
+        var workspaceRootGrid = System.Linq.Enumerable.Single(
+            sut.Descendants(wpfn + "Grid"),
+            el => string.Equals((string?)el.Attribute(xNs + "Name"), "MainWorkspaceRootGrid", StringComparison.Ordinal));
+        var workspaceBackgroundBase = System.Linq.Enumerable.Single(
+            sut.Descendants(wpfn + "Border"),
+            el => string.Equals((string?)el.Attribute(xNs + "Name"), "WorkspaceBackgroundBase", StringComparison.Ordinal));
         var mainContentPaneGrid = System.Linq.Enumerable.Single(
             sut.Descendants(wpfn + "Grid"),
             el => string.Equals((string?)el.Attribute(xNs + "Name"), "MainContentPaneGrid", StringComparison.Ordinal));
         var backgroundLayer = System.Linq.Enumerable.Single(
             sut.Descendants(wpfn + "Grid"),
             el => string.Equals((string?)el.Attribute(xNs + "Name"), "TabBackgroundLayer", StringComparison.Ordinal));
+        var backgroundOverlay = System.Linq.Enumerable.Single(
+            sut.Descendants(wpfn + "Border"),
+            el => string.Equals((string?)el.Attribute(xNs + "Name"), "TabBackgroundOverlay", StringComparison.Ordinal));
         var leftPaneGrid = System.Linq.Enumerable.Single(
             sut.Descendants(wpfn + "Grid"),
             el => string.Equals((string?)el.Attribute(xNs + "Name"), "LeftPaneGrid", StringComparison.Ordinal));
@@ -299,20 +310,74 @@ public sealed class MainWindowTests
             el => string.Equals((string?)el.Attribute(xNs + "Name"), "RightExtensionAreaGrid", StringComparison.Ordinal));
 
         // Assert
-        Assert.Equal("{DynamicResource PanelBackgroundBrush}", (string?)mainContentPaneGrid.Attribute("Background"));
-        Assert.Equal("True", (string?)mainContentPaneGrid.Attribute("ClipToBounds"));
-        Assert.Same(mainContentPaneGrid, backgroundLayer.Parent);
+        Assert.Same(workspaceRootGrid, workspaceBackgroundBase.Parent);
+        Assert.Equal("{DynamicResource PanelBackgroundBrush}", (string?)workspaceBackgroundBase.Attribute("Background"));
+        Assert.Equal("1", (string?)workspaceBackgroundBase.Attribute("Grid.Row"));
+        Assert.Equal("2", (string?)workspaceBackgroundBase.Attribute("Grid.RowSpan"));
+        Assert.Same(workspaceRootGrid, backgroundLayer.Parent);
         Assert.NotSame(leftPaneGrid, backgroundLayer.Parent);
-        Assert.Equal("0", (string?)backgroundLayer.Attribute("Grid.Column"));
-        Assert.Equal("3", (string?)backgroundLayer.Attribute("Grid.ColumnSpan"));
+        Assert.Equal("1", (string?)backgroundLayer.Attribute("Grid.Row"));
+        Assert.Equal("2", (string?)backgroundLayer.Attribute("Grid.RowSpan"));
         Assert.Equal("0", (string?)backgroundLayer.Attribute("Panel.ZIndex"));
-        Assert.Null(backgroundLayer.Attribute("Grid.Row"));
-        Assert.Null(backgroundLayer.Attribute("Grid.RowSpan"));
+        Assert.Equal("Transparent", (string?)mainContentPaneGrid.Attribute("Background"));
+        Assert.Equal("True", (string?)mainContentPaneGrid.Attribute("ClipToBounds"));
+        Assert.Same(mainContentPaneGrid, backgroundOverlay.Parent);
+        Assert.Equal("0", (string?)backgroundOverlay.Attribute("Grid.Column"));
+        Assert.Equal("3", (string?)backgroundOverlay.Attribute("Grid.ColumnSpan"));
+        Assert.Equal("0", (string?)backgroundOverlay.Attribute("Panel.ZIndex"));
         Assert.Equal("0", (string?)leftPaneGrid.Attribute("Grid.Column"));
         Assert.Equal("Transparent", (string?)leftPaneGrid.Attribute("Background"));
         Assert.Equal("2", (string?)rightPaneGrid.Attribute("Grid.Column"));
         Assert.Equal("Transparent", (string?)rightPaneGrid.Attribute("Background"));
         Assert.Equal("Transparent", (string?)rightExtensionAreaGrid.Attribute("Background"));
+    }
+
+    /// <summary>
+    /// SpectrumAnalyzerDrawerView.xaml から旧アルバムアート背景・リアルタイム BlurEffect が撤去され、
+    /// 透過ルート構成および背景不透明度スライダーが PlayerControl.SpectrumBackgroundOpacity へバインドされていることを検証します。
+    /// </summary>
+    [Fact]
+    public void SpectrumAnalyzerDrawerViewXaml_背景構成と不透明度スライダー_独自BlurEffectが撤去され不透明度スライダーがバインドされていること()
+    {
+        // Arrange
+        string? repoRoot = FindRepositoryRoot(AppContext.BaseDirectory);
+        Assert.NotNull(repoRoot);
+        string drawerXamlPath = Path.Combine(repoRoot!, "AudioEffector", "Presentation", "Views", "SpectrumAnalyzerDrawerView.xaml");
+        var sut = XDocument.Load(drawerXamlPath);
+        XNamespace wpfn = "http://schemas.microsoft.com/winfx/2006/xaml/presentation";
+        XNamespace xNs = "http://schemas.microsoft.com/winfx/2006/xaml";
+
+        // Act
+        var rootGrid = System.Linq.Enumerable.First(sut.Root!.Elements(wpfn + "Grid"));
+        var slidePanel = System.Linq.Enumerable.Single(
+            sut.Descendants(wpfn + "Grid"),
+            el => string.Equals((string?)el.Attribute(xNs + "Name"), "SpectrumSlidePanel", StringComparison.Ordinal));
+        var spectrumOverlay = System.Linq.Enumerable.Single(
+            sut.Descendants(wpfn + "Border"),
+            el => string.Equals((string?)el.Attribute(xNs + "Name"), "SpectrumBackgroundOverlay", StringComparison.Ordinal));
+        var opacitySlider = System.Linq.Enumerable.Single(
+            sut.Descendants(wpfn + "Slider"),
+            el => string.Equals((string?)el.Attribute(xNs + "Name"), "SpectrumBackgroundOpacitySlider", StringComparison.Ordinal));
+        var blurEffects = System.Linq.Enumerable.ToList(sut.Descendants(wpfn + "BlurEffect"));
+        var legacyBgImages = System.Linq.Enumerable.ToList(
+            System.Linq.Enumerable.Where(
+                sut.Descendants(wpfn + "Image"),
+                img =>
+                {
+                    string? src = (string?)img.Attribute("Source");
+                    return src != null && (src.Contains("SpectrumBackgroundImage", StringComparison.Ordinal) || src.Contains("SpectrumBackgroundImageGray", StringComparison.Ordinal));
+                }));
+
+        // Assert
+        Assert.Equal("Transparent", (string?)rootGrid.Attribute("Background"));
+        Assert.Equal("Transparent", (string?)slidePanel.Attribute("Background"));
+        Assert.Equal("#0A0D14", (string?)spectrumOverlay.Attribute("Background"));
+        Assert.Equal("False", (string?)spectrumOverlay.Attribute("IsHitTestVisible"));
+        Assert.Equal("{Binding PlayerControl.SpectrumBackgroundOpacity, Mode=TwoWay}", (string?)opacitySlider.Attribute("Value"));
+        Assert.Equal("0", (string?)opacitySlider.Attribute("Minimum"));
+        Assert.Equal("1", (string?)opacitySlider.Attribute("Maximum"));
+        Assert.Empty(blurEffects);
+        Assert.Empty(legacyBgImages);
     }
 
     /// <summary>

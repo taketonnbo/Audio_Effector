@@ -81,7 +81,7 @@
     </UserControl.Resources>
 
     <!-- Full-Width Bottom Spectrum Analyzer Strip -->
-    <Grid Background="{DynamicResource PanelBackgroundBrush}">
+    <Grid Background="Transparent">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/> <!-- Header / Toggle Handle Bar -->
             <RowDefinition Height="Auto"/> <!-- Animated 3-Pane Spectrum Panel -->
@@ -304,6 +304,25 @@
                                           Foreground="{DynamicResource TextForegroundBrush}" FontSize="11" Margin="0,2"/>
                                 <CheckBox Content="右ペイン (シグナルパス・GR・帯域比)" IsChecked="{Binding PlayerControl.ShowSpectrumRightTelemetry}"
                                           Foreground="{DynamicResource TextForegroundBrush}" FontSize="11" Margin="0,2"/>
+
+                                <Border Height="1" Background="{DynamicResource BorderBrush}" Margin="0,6"/>
+                                <Grid Margin="0,2,0,2">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Text="背景の不透明度" FontSize="10.5"
+                                               Foreground="{DynamicResource TextForegroundBrush}" VerticalAlignment="Center"/>
+                                    <TextBlock x:Name="SpectrumBackgroundOpacityPercentText" Grid.Column="1"
+                                               Text="{Binding PlayerControl.SpectrumBackgroundOpacity, StringFormat={}{0:P0}}"
+                                               FontSize="10" FontFamily="Consolas"
+                                               Foreground="{DynamicResource MutedTextForegroundBrush}" VerticalAlignment="Center"/>
+                                </Grid>
+                                <Slider x:Name="SpectrumBackgroundOpacitySlider"
+                                        Minimum="0" Maximum="1" SmallChange="0.05" LargeChange="0.1" TickFrequency="0.05"
+                                        Value="{Binding PlayerControl.SpectrumBackgroundOpacity, Mode=TwoWay}"
+                                        Margin="0,2,0,0"
+                                        ToolTip="メインタブ背景画像のスペクトラム領域への透過不透明度を調整します"/>
                             </StackPanel>
                         </Border>
                     </Popup>
@@ -312,7 +331,7 @@
         </Border>
 
         <!-- Animated Spectrum Panel (Height: 140px) -->
-        <Grid Grid.Row="1" x:Name="SpectrumSlidePanel" ClipToBounds="True">
+        <Grid Grid.Row="1" x:Name="SpectrumSlidePanel" Background="Transparent" ClipToBounds="True">
             <Grid.Style>
                 <Style TargetType="Grid">
                     <Setter Property="Height" Value="140"/>
@@ -345,43 +364,19 @@
                 </Style>
             </Grid.Style>
 
-            <!-- Background Album Art & Dark Glow Overlay -->
-            <Grid>
-                <!-- Blurred Album Art -->
-                <Image Source="{Binding SpectrumBackgroundImage}" Stretch="UniformToFill" VerticalAlignment="Center">
-                    <Image.Effect>
-                        <BlurEffect Radius="30"/>
-                    </Image.Effect>
-                </Image>
-
-                <!-- Grayscale Overlay -->
-                <Image Source="{Binding SpectrumBackgroundImageGray}" Stretch="UniformToFill" VerticalAlignment="Center" Opacity="0.6">
-                    <Image.Effect>
-                        <BlurEffect Radius="30"/>
-                    </Image.Effect>
-                    <Image.Style>
-                        <Style TargetType="Image">
-                            <Setter Property="Visibility" Value="Visible"/>
-                            <Style.Triggers>
-                                <DataTrigger Binding="{Binding IsDefaultSpectrumImage}" Value="True">
-                                    <Setter Property="Visibility" Value="Collapsed"/>
-                                </DataTrigger>
-                            </Style.Triggers>
-                        </Style>
-                    </Image.Style>
-                </Image>
-
-                <!-- Dark Gradient Backdrop -->
-                <Rectangle Fill="#E60A0D14" Opacity="0.88"/>
-                <Rectangle>
-                    <Rectangle.Fill>
-                        <LinearGradientBrush StartPoint="0.5,0" EndPoint="0.5,1">
-                            <GradientStop Color="#40000000" Offset="0.0"/>
-                            <GradientStop Color="#B8000000" Offset="1.0"/>
-                        </LinearGradientBrush>
-                    </Rectangle.Fill>
-                </Rectangle>
-            </Grid>
+            <!-- Spectrum-only Dark Instrument Backdrop Overlay (#0A0D14 preserves meter legibility in both Dark & Light themes) -->
+            <Border x:Name="SpectrumBackgroundOverlay" Background="#0A0D14" IsHitTestVisible="False">
+                <Border.Style>
+                    <Style TargetType="Border">
+                        <Setter Property="Opacity" Value="{Binding PlayerControl.SpectrumBackgroundOverlayOpacity}"/>
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding IsTabBackgroundVisible}" Value="False">
+                                <Setter Property="Opacity" Value="1"/>
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Border.Style>
+            </Border>
 
             <!-- 3-Pane Instrument Layout (Left Slot / Center Spectrum / Right Slot) -->
             <Grid x:Name="ThreePaneGrid" Margin="10,4,10,6">
