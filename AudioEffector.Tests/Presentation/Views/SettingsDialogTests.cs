@@ -1040,4 +1040,62 @@ public sealed class SettingsDialogTests
             }
         });
     }
+
+    /// <summary>
+    /// 「エフェクト・再生」カテゴリ選択時にシャッフル再生設定の各コントロールが生成され、バインディングエラーなしで表示されることを検証します。
+    /// </summary>
+    [Fact]
+    public void エフェクト再生カテゴリ_シャッフル再生設定コントロールが生成されバインディングエラーが発生しないこと()
+    {
+        RunInStaThread(() =>
+        {
+            // Arrange
+            using var listener = new BindingErrorTraceListener();
+            var storedSettings = new AppSettings
+            {
+                ShuffleSettings = new ShuffleSettings
+                {
+                    Mode = ShuffleMode.Probabilistic,
+                    ArtistAffinity = -0.6,
+                    AlbumAffinity = 0.3,
+                    YearAffinity = 0.8,
+                    PlayCountBalance = -0.4,
+                }
+            };
+            var settingsServiceMock = new Mock<ISettingsService>();
+            settingsServiceMock.Setup(s => s.LoadSettings()).Returns(() => storedSettings);
+            settingsServiceMock
+                .Setup(s => s.UpdateSettings(It.IsAny<Action<AppSettings>>()))
+                .Callback<Action<AppSettings>>(update => update(storedSettings));
+            var audioServiceMock = new Mock<IAudioService>();
+            var vm = new SettingsViewModel(settingsServiceMock.Object, audioServiceMock.Object);
+            vm.SelectedCategory = "エフェクト・再生";
+
+            // Act
+            var sut = new SettingsDialog(vm);
+            var rootContent = Assert.IsAssignableFrom<FrameworkElement>(sut.Content);
+            rootContent.Measure(new Size(760, 560));
+            rootContent.Arrange(new Rect(0, 0, 760, 560));
+            rootContent.UpdateLayout();
+
+            var modeComboBox = Assert.IsType<ComboBox>(sut.FindName("ShuffleModeComboBox"));
+            var modeDescription = Assert.IsType<TextBlock>(sut.FindName("ShuffleModeDescriptionTextBlock"));
+            var artistSlider = Assert.IsType<Slider>(sut.FindName("ShuffleArtistAffinitySlider"));
+            var albumSlider = Assert.IsType<Slider>(sut.FindName("ShuffleAlbumAffinitySlider"));
+            var yearSlider = Assert.IsType<Slider>(sut.FindName("ShuffleYearAffinitySlider"));
+            var playCountSlider = Assert.IsType<Slider>(sut.FindName("ShufflePlayCountBalanceSlider"));
+            var resetButton = Assert.IsType<Button>(sut.FindName("ResetShuffleSettingsButton"));
+
+            // Assert
+            Assert.Equal(ShuffleMode.Probabilistic, modeComboBox.SelectedValue);
+            Assert.Contains("確率抽選", modeDescription.Text);
+            Assert.Equal(-0.6, artistSlider.Value);
+            Assert.Equal(0.3, albumSlider.Value);
+            Assert.Equal(0.8, yearSlider.Value);
+            Assert.Equal(-0.4, playCountSlider.Value);
+            Assert.NotNull(resetButton.Command);
+            Assert.True(resetButton.Command.CanExecute(null));
+            Assert.False(listener.HasErrors, $"バインディングエラーが発生しました: {string.Join("; ", listener.Errors)}");
+        });
+    }
 }
