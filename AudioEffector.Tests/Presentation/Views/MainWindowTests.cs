@@ -121,6 +121,53 @@ public sealed class MainWindowTests
     }
 
     /// <summary>
+    /// SpectrumAnalyzerDrawerView.UpdateResponsiveSidePanes が 1100px 境界で左右ペインを自動縮退／表示切替することを検証します。
+    /// </summary>
+    [Fact]
+    public void SpectrumAnalyzerDrawerView_幅1100px境界_左右ペインが自動縮退および展開されること()
+    {
+        // Arrange & Act
+        Exception? threadEx = null;
+        System.Windows.Visibility leftNarrow = System.Windows.Visibility.Visible;
+        System.Windows.Visibility rightNarrow = System.Windows.Visibility.Visible;
+        System.Windows.Visibility leftWide = System.Windows.Visibility.Collapsed;
+        System.Windows.Visibility rightWide = System.Windows.Visibility.Collapsed;
+
+        var staThread = new System.Threading.Thread(() =>
+        {
+            try
+            {
+                var sut = new AudioEffector.Presentation.Views.SpectrumAnalyzerDrawerView();
+                sut.UpdateResponsiveSidePanes(1099.0);
+                leftNarrow = sut.LeftMeterPane.Visibility;
+                rightNarrow = sut.RightTelemetryPane.Visibility;
+
+                sut.UpdateResponsiveSidePanes(1100.0);
+                leftWide = sut.LeftMeterPane.Visibility;
+                rightWide = sut.RightTelemetryPane.Visibility;
+            }
+            catch (Exception ex)
+            {
+                threadEx = ex;
+            }
+            finally
+            {
+                System.Windows.Threading.Dispatcher.CurrentDispatcher.InvokeShutdown();
+            }
+        });
+        staThread.SetApartmentState(System.Threading.ApartmentState.STA);
+        staThread.Start();
+        staThread.Join();
+
+        // Assert
+        Assert.Null(threadEx);
+        Assert.Equal(System.Windows.Visibility.Collapsed, leftNarrow);
+        Assert.Equal(System.Windows.Visibility.Collapsed, rightNarrow);
+        Assert.Equal(System.Windows.Visibility.Visible, leftWide);
+        Assert.Equal(System.Windows.Visibility.Visible, rightWide);
+    }
+
+    /// <summary>
     /// MainWindow.xaml の右側タブ右上に拡大／縮小の単一ボタン、コンパクト上部情報行へ干渉防止マージン、
     /// 下部拡張領域へ 3 タブバーおよび LyricsView / ListeningStatsView が仕様通り定義されていることを検証します。
     /// </summary>
