@@ -2412,6 +2412,240 @@ public sealed class PlaybackIpcCommandHandlerTests
         Assert.Equal(0, recordingDispatcher.InvokeCount);
     }
 
+    /// <summary>
+    /// set_favorite（現在トラック対象）で再生中トラックをお気に入り登録→冪等再登録→解除した際、永続化・UI スレッド同期・changed フラグが正しく動作することを検証します。
+    /// </summary>
+    [Fact]
+    public async Task HandleAsync_set_favorite_現在トラック対象_登録と冪等再登録と解除がUI同期される()
+    {
+        // Arrange
+        var track = CreateTrack(TrackId.New(), @"C:\Music\Jazz\Current.flac", "Current Song", "Miles Trio", "Midnight Sessions");
+        bool storedFavorite = false;
+        var favRepo = new Mock<IFavoriteRepository>();
+        favRepo.Setup(r => r.ContainsAsync(track, It.IsAny<CancellationToken>())).ReturnsAsync(() => storedFavorite);
+        favRepo.Setup(r => r.AddOrUpdateAsync(It.IsAny<FavoriteTrackEntry>(), It.IsAny<CancellationToken>()))
+            .Callback(() => storedFavorite = true)
+            .Returns(Task.CompletedTask);
+        favRepo.Setup(r => r.RemoveAsync(track, It.IsAny<CancellationToken>()))
+            .Callback(() => storedFavorite = false)
+            .Returns(Task.CompletedTask);
+
+        var trackRepo = new Mock<ITrackRepository>();
+        var libraryService = new LibraryApplicationService(
+            trackRepo.Object,
+            favRepo.Object,
+            new Mock<IMetadataExtractor>().Object,
+            new Mock<IEventBus>().Object);
+
+        var audioService = new Mock<IAudioService>();
+        audioService.SetupGet(a => a.IsPlaying).Returns(true);
+        audioService.SetupGet(a => a.CurrentTrack).Returns(track);
+
+        var recordingDispatcher = new RecordingUiDispatcher();
+        var syncedHistory = new List<(Track Track, bool IsFavorite)>();
+
+        var sut = new PlaybackIpcCommandHandler(
+            trackRepo.Object,
+            libraryService,
+            audioService.Object,
+            recordingDispatcher,
+            onFavoriteSynced: (t, fav) => syncedHistory.Add((t, fav)));
+
+        // Act
+        AppIpcResponse addRes = await sut.HandleAsync(new AppIpcRequest(
+            Command: AppIpcServer.COMMAND_SET_FAVORITE,
+            IsFavorite: true,
+            TargetCurrentTrack: true));
+        AppIpcResponse idemRes = await sut.HandleAsync(new AppIpcRequest(
+            Command: AppIpcServer.COMMAND_SET_FAVORITE,
+            IsFavorite: true,
+            TargetCurrentTrack: true));
+        AppIpcResponse removeRes = await sut.HandleAsync(new AppIpcRequest(
+            Command: AppIpcServer.COMMAND_SET_FAVORITE,
+            IsFavorite: false,
+            TargetCurrentTrack: true));
+
+        // Assert
+        Assert.True(addRes.Ok);
+        Assert.True(addRes.IsFavorite);
+        Assert.True(addRes.Changed);
+        Assert.Equal(track.Id.Value, addRes.Track!.Id);
+
+        Assert.True(idemRes.Ok);
+        Assert.True(idemRes.IsFavorite);
+        Assert.False(idemRes.Changed);
+
+        Assert.True(removeRes.Ok);
+        Assert.False(removeRes.IsFavorite);
+        Assert.True(removeRes.Changed);
+        Assert.False(track.IsFavorite);
+
+        Assert.True(recordingDispatcher.InvokeCount >= 6);
+        Assert.Equal(3, syncedHistory.Count);
+        favRepo.Verify(r => r.AddOrUpdateAsync(It.IsAny<FavoriteTrackEntry>(), It.IsAny<CancellationToken>()), Times.Once);
+        favRepo.Verify(r => r.RemoveAsync(track, It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    /// <summary>
+    /// set_favorite（現在トラック対象）で一時停止中のトラックもお気に入り設定できることを検証します。
+    /// </summary>
+    [Fact]
+    public async Task HandleAsync_set_favorite_一時停止中トラック対象_お気に入り登録が成功する()
+    {
+        // Arrange
+        var track = CreateTrack(TrackId.New(), @"C:\Music\Jazz\Paused.flac", "Paused Song", "Artist", "Album");
+        var favRepo = new Mock<IFavoriteRepository>();
+        favRepo.Setup(r => r.ContainsAsync(track, It.IsAny<CancellationToken>())).ReturnsAsync(false);
+        favRepo.Setup(r => r.AddOrUpdateAsync(It.IsAny<FavoriteTrackEntry>(), It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
+
+        var trackRepo = new Mock<ITrackRepository>();
+        var libraryService = new LibraryApplicationService(
+            trackRepo.Object,
+            favRepo.Object,
+            new Mock<IMetadataExtractor>().Object,
+            new Mock<IEventBus>().Object);
+
+        var audioService = new Mock<IAudioService>();
+        audioService.SetupGet(a => a.IsPlaying).Returns(false);
+        audioService.SetupGet(a => a.IsPaused).Returns(true);
+        audioService.SetupGet(a => a.CurrentTrack).Returns(track);
+
+        var sut = new PlaybackIpcCommandHandler(
+            trackRepo.Object,
+            libraryService,
+            audioService.Object,
+            new RecordingUiDispatcher());
+
+        // Act
+        AppIpcResponse response = await sut.HandleAsync(new AppIpcRequest(
+            Command: AppIpcServer.COMMAND_SET_FAVORITE,
+            IsFavorite: true,
+            TargetCurrentTrack: true));
+
+        // Assert
+        Assert.True(response.Ok);
+        Assert.True(response.IsFavorite);
+        Assert.True(response.Changed);
+        Assert.True(track.IsFavorite);
+    }
+
+    /// <summary>
+    /// set_favorite（現在トラック対象）で完全停止中の場合、NOT_FOUND（NO_ACTIVE_TRACK）エラーを返すことを検証します。
+    /// </summary>
+    [Fact]
+    public async Task HandleAsync_set_favorite_完全停止中_NO_ACTIVE_TRACKエラーを返す()
+    {
+        // Arrange
+        var trackRepo = new Mock<ITrackRepository>();
+        var libraryService = CreateLibraryService(trackRepo.Object);
+        var audioService = new Mock<IAudioService>();
+        audioService.SetupGet(a => a.IsPlaying).Returns(false);
+        audioService.SetupGet(a => a.IsPaused).Returns(false);
+        audioService.SetupGet(a => a.CurrentTrack).Returns((Track?)null);
+
+        var sut = new PlaybackIpcCommandHandler(
+            trackRepo.Object,
+            libraryService,
+            audioService.Object,
+            new RecordingUiDispatcher());
+
+        // Act
+        AppIpcResponse response = await sut.HandleAsync(new AppIpcRequest(
+            Command: AppIpcServer.COMMAND_SET_FAVORITE,
+            IsFavorite: true,
+            TargetCurrentTrack: true));
+
+        // Assert
+        Assert.False(response.Ok);
+        Assert.Equal(AppIpcErrorCodes.NOT_FOUND, response.ErrorCode);
+        Assert.Equal(AppIpcErrorReasons.NO_ACTIVE_TRACK, response.ErrorReason);
+    }
+
+    /// <summary>
+    /// set_favorite（trackId 指定）で登録した際、再生中トラックおよびキュー内の別インスタンスにも IsFavorite がリアルタイム同期されることを検証します。
+    /// </summary>
+    [Fact]
+    public async Task HandleAsync_set_favorite_trackId指定時_再生中とキュー内の同一トラックへIsFavoriteを同期する()
+    {
+        // Arrange
+        var sharedId = TrackId.New();
+        const string filePath = @"C:\Music\Jazz\Shared.flac";
+        var repoTrack = CreateTrack(sharedId, filePath, "Shared Song", "Artist", "Album");
+        var currentTrackInstance = CreateTrack(sharedId, filePath, "Shared Song", "Artist", "Album");
+        var queuedTrackInstance = CreateTrack(sharedId, filePath, "Shared Song", "Artist", "Album");
+
+        var trackRepo = new Mock<ITrackRepository>();
+        trackRepo.Setup(r => r.GetByIdAsync(sharedId, It.IsAny<CancellationToken>())).ReturnsAsync(repoTrack);
+
+        var favRepo = new Mock<IFavoriteRepository>();
+        favRepo.Setup(r => r.ContainsAsync(repoTrack, It.IsAny<CancellationToken>())).ReturnsAsync(false);
+        favRepo.Setup(r => r.AddOrUpdateAsync(It.IsAny<FavoriteTrackEntry>(), It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
+
+        var libraryService = new LibraryApplicationService(
+            trackRepo.Object,
+            favRepo.Object,
+            new Mock<IMetadataExtractor>().Object,
+            new Mock<IEventBus>().Object);
+
+        var audioService = new Mock<IAudioService>();
+        audioService.SetupGet(a => a.CurrentTrack).Returns(currentTrackInstance);
+        audioService.SetupGet(a => a.UserQueue).Returns(new[] { queuedTrackInstance });
+        audioService.SetupGet(a => a.AlbumQueue).Returns(Array.Empty<Track>());
+
+        var sut = new PlaybackIpcCommandHandler(
+            trackRepo.Object,
+            libraryService,
+            audioService.Object,
+            new RecordingUiDispatcher());
+
+        // Act
+        AppIpcResponse response = await sut.HandleAsync(new AppIpcRequest(
+            Command: AppIpcServer.COMMAND_SET_FAVORITE,
+            TrackId: sharedId.Value.ToString("D"),
+            IsFavorite: true,
+            TargetCurrentTrack: false));
+
+        // Assert
+        Assert.True(response.Ok);
+        Assert.True(response.IsFavorite);
+        Assert.True(response.Changed);
+        Assert.True(repoTrack.IsFavorite);
+        Assert.True(currentTrackInstance.IsFavorite);
+        Assert.True(queuedTrackInstance.IsFavorite);
+    }
+
+    /// <summary>
+    /// set_favorite で DeadlineUtc 超過時に OperationCanceledException をスローし UI ディスパッチャを呼ばないことを検証します。
+    /// </summary>
+    [Fact]
+    public async Task HandleAsync_set_favorite_DeadlineUtc超過時_OperationCanceledExceptionをスローする()
+    {
+        // Arrange
+        var trackRepo = new Mock<ITrackRepository>();
+        var libraryService = CreateLibraryService(trackRepo.Object);
+        var audioService = new Mock<IAudioService>();
+        var recordingDispatcher = new RecordingUiDispatcher();
+        DateTimeOffset now = new(2026, 4, 15, 12, 0, 0, TimeSpan.Zero);
+
+        var sut = new PlaybackIpcCommandHandler(
+            trackRepo.Object,
+            libraryService,
+            audioService.Object,
+            recordingDispatcher,
+            _ => true,
+            () => now);
+
+        var request = new AppIpcRequest(
+            Command: AppIpcServer.COMMAND_SET_FAVORITE,
+            DeadlineUtc: now.AddSeconds(-1),
+            IsFavorite: true,
+            TargetCurrentTrack: true);
+
+        // Act & Assert
+        await Assert.ThrowsAsync<OperationCanceledException>(() => sut.HandleAsync(request));
+        Assert.Equal(0, recordingDispatcher.InvokeCount);
+    }
+
     private static EqualizerApplicationService CreateEqualizerService(IAudioEngine? audioEngine = null)
     {
         IAudioEngine engine = audioEngine ?? new Mock<IAudioEngine>().Object;

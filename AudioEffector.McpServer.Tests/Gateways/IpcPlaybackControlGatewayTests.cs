@@ -1929,4 +1929,109 @@ public sealed class IpcPlaybackControlGatewayTests : IDisposable
         Assert.Equal("playing", result.Value.PlaybackState);
         Assert.Equal("Active Song", result.Value.Track!.Title);
     }
+
+    /// <summary>
+    /// set_favorite（現在再生中トラック）を起動中の AppIpcServer へ送信した際、FavoriteTrackResponse（登録→冪等再登録→解除）が正しく返却されることを検証します。
+    /// </summary>
+    [Fact]
+    public async Task SetCurrentTrackFavoriteAsync_IPCサーバ起動中で再生中時_登録と冪等と解除の応答を返す()
+    {
+        // Arrange
+        string pipeName = $"AudioEffector.Ipc.FavCurrent.{Guid.NewGuid():N}";
+        var activeTrack = new Track(
+            id: TrackId.New(),
+            filePath: AudioPath.Create(@"C:\Music\fav_active.flac"),
+            title: "Favorite Active Song",
+            artist: "Miles Trio",
+            album: "Midnight Sessions",
+            duration: TimeSpan.FromSeconds(210),
+            year: 2025,
+            trackNumber: 1,
+            bitrate: 1000,
+            sampleRate: 48000,
+            bitsPerSample: 24,
+            format: "FLAC",
+            genre: "Jazz");
+
+        bool storedFavorite = false;
+        var favRepo = new Mock<IFavoriteRepository>();
+        favRepo.Setup(r => r.ContainsAsync(activeTrack, It.IsAny<CancellationToken>())).ReturnsAsync(() => storedFavorite);
+        favRepo.Setup(r => r.AddOrUpdateAsync(It.IsAny<FavoriteTrackEntry>(), It.IsAny<CancellationToken>()))
+            .Callback(() => storedFavorite = true)
+            .Returns(Task.CompletedTask);
+        favRepo.Setup(r => r.RemoveAsync(activeTrack, It.IsAny<CancellationToken>()))
+            .Callback(() => storedFavorite = false)
+            .Returns(Task.CompletedTask);
+
+        var trackRepo = new Mock<ITrackRepository>();
+        var libraryService = new LibraryApplicationService(
+            trackRepo.Object,
+            favRepo.Object,
+            new Mock<IMetadataExtractor>().Object,
+            new Mock<IEventBus>().Object);
+        var audioService = new Mock<IAudioService>();
+        audioService.SetupGet(a => a.IsPlaying).Returns(true);
+        audioService.SetupGet(a => a.CurrentTrack).Returns(activeTrack);
+
+        int syncCallbackCount = 0;
+        var commandHandler = new PlaybackIpcCommandHandler(
+            trackRepo.Object,
+            libraryService,
+            audioService.Object,
+            ImmediateUiDispatcher.Instance,
+            onFavoriteSynced: (_, _) => syncCallbackCount++);
+
+        using var server = new AppIpcServer(pipeName, commandHandler);
+        server.Start();
+
+        var sut = new IpcPlaybackControlGateway(
+            pipeName,
+            commandTimeout: TimeSpan.FromSeconds(2),
+            connectTimeout: TimeSpan.FromMilliseconds(500),
+            NullLogger<IpcPlaybackControlGateway>.Instance);
+
+        // Act
+        PlaybackControlResult<FavoriteTrackResponse> addRes = await sut.SetCurrentTrackFavoriteAsync(isFavorite: true);
+        PlaybackControlResult<FavoriteTrackResponse> idemRes = await sut.SetCurrentTrackFavoriteAsync(isFavorite: true);
+        PlaybackControlResult<FavoriteTrackResponse> removeRes = await sut.SetCurrentTrackFavoriteAsync(isFavorite: false);
+
+        // Assert
+        Assert.True(addRes.IsSuccess);
+        Assert.True(addRes.Value!.IsFavorite);
+        Assert.True(addRes.Value.Changed);
+        Assert.Equal("Favorite Active Song", addRes.Value.Track.Title);
+
+        Assert.True(idemRes.IsSuccess);
+        Assert.True(idemRes.Value!.IsFavorite);
+        Assert.False(idemRes.Value.Changed);
+
+        Assert.True(removeRes.IsSuccess);
+        Assert.False(removeRes.Value!.IsFavorite);
+        Assert.True(removeRes.Value.Changed);
+        Assert.Equal(3, syncCallbackCount);
+    }
+
+    /// <summary>
+    /// SetCurrentTrackFavoriteAsync / SetTrackFavoriteAsync で IPC サーバ未起動時に WPF_APP_NOT_RUNNING を返すことを検証します。
+    /// </summary>
+    [Fact]
+    public async Task SetFavoriteCommands_IPCサーバ未起動時_WPF_APP_NOT_RUNNINGを返す()
+    {
+        // Arrange
+        var sut = new IpcPlaybackControlGateway(
+            $"AudioEffector.Ipc.MissingFav.{Guid.NewGuid():N}",
+            commandTimeout: TimeSpan.FromMilliseconds(300),
+            connectTimeout: TimeSpan.FromMilliseconds(100),
+            NullLogger<IpcPlaybackControlGateway>.Instance);
+
+        // Act
+        PlaybackControlResult<FavoriteTrackResponse> currentRes = await sut.SetCurrentTrackFavoriteAsync(isFavorite: true);
+        PlaybackControlResult<FavoriteTrackResponse> trackRes = await sut.SetTrackFavoriteAsync(TrackId.New(), filePath: null, isFavorite: true);
+
+        // Assert
+        Assert.False(currentRes.IsSuccess);
+        Assert.Equal(McpErrorCodes.WPF_APP_NOT_RUNNING, currentRes.ErrorCode);
+        Assert.False(trackRes.IsSuccess);
+        Assert.Equal(McpErrorCodes.WPF_APP_NOT_RUNNING, trackRes.ErrorCode);
+    }
 }

@@ -133,6 +133,8 @@ public sealed class StdioMcpIntegrationTests : IDisposable
                 Assert.Contains("get_listening_stats", toolNames);
                 Assert.Contains("get_top_played_tracks", toolNames);
                 Assert.Contains("get_library_stats", toolNames);
+                Assert.Contains("favorite_current_track", toolNames);
+                Assert.Contains("set_track_favorite", toolNames);
             }
 
             // Act & Assert 3: tools/call (ping)
