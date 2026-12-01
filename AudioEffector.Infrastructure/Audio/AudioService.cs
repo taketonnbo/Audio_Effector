@@ -361,6 +361,11 @@ public class AudioService : IAudioService
         get => _isShuffleEnabled;
         set
         {
+            if (value)
+            {
+                EnsureShuffleSettingsLoaded();
+            }
+
             List<Track>? changedPlaylist = null;
             bool changed = false;
             lock (_lock)
@@ -400,9 +405,9 @@ public class AudioService : IAudioService
     {
         get
         {
+            EnsureShuffleSettingsLoaded();
             lock (_lock)
             {
-                EnsureShuffleSettingsLoadedLocked();
                 return _shuffleSettings.Clone();
             }
         }
@@ -412,7 +417,7 @@ public class AudioService : IAudioService
     /// シャッフル再生のカスタマイズ設定を適用します
     /// </summary>
     /// <param name="settings">適用するシャッフル設定（<see langword="null"/> の場合は既定値を適用）</param>
-    public void ApplyShuffleSettings(ShuffleSettings settings)
+    public void ApplyShuffleSettings(ShuffleSettings? settings)
     {
         List<Track>? changedPlaylist = null;
         lock (_lock)
@@ -433,25 +438,43 @@ public class AudioService : IAudioService
         }
     }
 
-    private void EnsureShuffleSettingsLoadedLocked()
+    private void EnsureShuffleSettingsLoaded()
     {
-        if (_hasExplicitShuffleSettings || _hasLoadedShuffleSettings || _settingsService == null)
+        if (_settingsService == null)
         {
             return;
         }
 
-        _hasLoadedShuffleSettings = true;
+        lock (_lock)
+        {
+            if (_hasExplicitShuffleSettings || _hasLoadedShuffleSettings)
+            {
+                return;
+            }
+        }
+
+        ShuffleSettings? loadedShuffleSettings = null;
         try
         {
             var loaded = _settingsService.LoadSettings();
-            if (loaded?.ShuffleSettings != null)
-            {
-                _shuffleSettings = loaded.ShuffleSettings.Clone();
-            }
+            loadedShuffleSettings = loaded?.ShuffleSettings?.Clone();
         }
         catch (Exception ex)
         {
             Logger.Warn(ex, "初期シャッフル設定の読み込みに失敗したため既定値を使用します。");
+        }
+
+        lock (_lock)
+        {
+            if (!_hasExplicitShuffleSettings && !_hasLoadedShuffleSettings)
+            {
+                if (loadedShuffleSettings != null)
+                {
+                    _shuffleSettings = loadedShuffleSettings;
+                }
+
+                _hasLoadedShuffleSettings = true;
+            }
         }
     }
 
@@ -489,6 +512,10 @@ public class AudioService : IAudioService
     {
         bool isEmpty = (tracks == null || tracks.Count == 0);
         Track? endedTrack = null;
+        if (!isEmpty && _isShuffleEnabled)
+        {
+            EnsureShuffleSettingsLoaded();
+        }
 
         lock (_lock)
         {
@@ -565,6 +592,10 @@ public class AudioService : IAudioService
     public void EnqueueTracks(IReadOnlyList<Track> tracks, bool playNext)
     {
         if (tracks == null || tracks.Count == 0) return;
+        if (_isShuffleEnabled && tracks.Count > 1)
+        {
+            EnsureShuffleSettingsLoaded();
+        }
 
         lock (_lock)
         {
@@ -659,7 +690,6 @@ public class AudioService : IAudioService
             return;
         }
 
-        EnsureShuffleSettingsLoadedLocked();
         var context = new ShuffleContext(
             candidates: list,
             settings: _shuffleSettings,

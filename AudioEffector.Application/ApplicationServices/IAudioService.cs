@@ -156,7 +156,7 @@ public interface IAudioService : IDisposable
     /// </summary>
     /// <param name="settings">適用するシャッフル設定（<see langword="null"/> の場合は既定値を適用）</param>
     [LogDescription("シャッフル再生のカスタマイズ設定を適用します")]
-    void ApplyShuffleSettings(ShuffleSettings settings)
+    void ApplyShuffleSettings(ShuffleSettings? settings)
     {
     }
 
