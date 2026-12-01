@@ -26,6 +26,12 @@
     <Color x:Key="TitleBarButtonPressedColor">#384454</Color>
     <Color x:Key="TitleBarCloseButtonHoverColor">#E81123</Color>
     <Color x:Key="TitleBarCloseButtonPressedColor">#B2101E</Color>
+    <Color x:Key="TitleBarSurfaceColor">#1E242E</Color>
+    <Color x:Key="TitleBarSurfaceHoverColor">#262E3B</Color>
+    <Color x:Key="TitleBarDropdownBackgroundColor">#1B2028</Color>
+    <Color x:Key="TitleBarDropdownBorderColor">#343E4E</Color>
+    <Color x:Key="TitleBarDropdownItemHoverColor">#2A323D</Color>
+    <Color x:Key="TitleBarActiveIndicatorColor">#2600FFFF</Color>
 
     <!-- ScrollBar Colors -->
     <Color x:Key="ScrollBarTrackColor">#00000000</Color>
@@ -57,6 +63,12 @@
     <SolidColorBrush x:Key="TitleBarButtonPressedBrush" Color="{StaticResource TitleBarButtonPressedColor}"/>
     <SolidColorBrush x:Key="TitleBarCloseButtonHoverBrush" Color="{StaticResource TitleBarCloseButtonHoverColor}"/>
     <SolidColorBrush x:Key="TitleBarCloseButtonPressedBrush" Color="{StaticResource TitleBarCloseButtonPressedColor}"/>
+    <SolidColorBrush x:Key="TitleBarSurfaceBrush" Color="{StaticResource TitleBarSurfaceColor}"/>
+    <SolidColorBrush x:Key="TitleBarSurfaceHoverBrush" Color="{StaticResource TitleBarSurfaceHoverColor}"/>
+    <SolidColorBrush x:Key="TitleBarDropdownBackgroundBrush" Color="{StaticResource TitleBarDropdownBackgroundColor}"/>
+    <SolidColorBrush x:Key="TitleBarDropdownBorderBrush" Color="{StaticResource TitleBarDropdownBorderColor}"/>
+    <SolidColorBrush x:Key="TitleBarDropdownItemHoverBrush" Color="{StaticResource TitleBarDropdownItemHoverColor}"/>
+    <SolidColorBrush x:Key="TitleBarActiveIndicatorBrush" Color="{StaticResource TitleBarActiveIndicatorColor}"/>
 
     <!-- ScrollBar Brushes -->
     <SolidColorBrush x:Key="ScrollBarTrackBrush" Color="{StaticResource ScrollBarTrackColor}"/>
