@@ -189,9 +189,22 @@
 
             <!-- Row 1: Main Client Area -->
             <Grid Grid.Row="1">
-                <views:SidebarControl HorizontalAlignment="Left" Panel.ZIndex="10"/>
+                <views:SidebarControl x:Name="Sidebar"
+                                      HorizontalAlignment="Left"
+                                      Panel.ZIndex="10"
+                                      IsPinned="{Binding IsSidebarPinned, Mode=OneWay}"/>
 
-        <Grid x:Name="MainWorkspaceRootGrid" Margin="50,0,0,0">
+        <Grid x:Name="MainWorkspaceRootGrid">
+            <Grid.Style>
+                <Style TargetType="Grid">
+                    <Setter Property="Margin" Value="50,0,0,0"/>
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding IsSidebarPinned}" Value="True">
+                            <Setter Property="Margin" Value="200,0,0,0"/>
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </Grid.Style>
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto"/> <!-- Top Bar -->
                 <RowDefinition Height="*"/> <!-- Main Content -->

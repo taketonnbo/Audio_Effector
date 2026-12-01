@@ -1,9 +1,15 @@
+using System;
+using System.ComponentModel;
 using System.Linq;
+using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Shell;
+using AudioEffector.Presentation.ViewModels;
 using AudioEffector.Presentation.Views;
 using AudioEffector.Tests.Presentation.Diagnostics;
 using AudioEffector.Tests.Presentation.Helpers;
@@ -283,6 +289,165 @@ public sealed class TitleBarViewTests
     }
 
     /// <summary>
+    /// TitleBarView の右ゾーン拡張エリア（クイックレイアウトトグル 4 種および EQ 状態チップ）が、
+    /// Dark / Light 両テーマでバインディングエラー 0 件で描画され、1 クリックごとに ViewModel 状態・IsChecked・ToolTip・チップ表記が
+    /// 二重トグルせず正しく同期することを検証します
+    /// </summary>
+    [Fact]
+    public void TitleBarView_クイックレイアウトトグルおよびEQチップ_クリックで状態反転し両テーマでバインディングエラー0件であること()
+    {
+        WpfStaTestHelper.RunInStaThread(() =>
+        {
+            // Arrange
+            using var listener = new BindingErrorTraceListener();
+            var vm = new FakeTitleBarDataContext();
+            var sut = new TitleBarView { DataContext = vm };
+            var hostWindow = new Window
+            {
+                Width = 1000,
+                Height = 120,
+                ShowInTaskbar = false,
+                WindowStyle = WindowStyle.None,
+                Left = -20000,
+                Top = -20000,
+                Content = sut
+            };
+            hostWindow.Resources.MergedDictionaries.Add(WpfStaTestHelper.CreateThemeDictionary("DarkTheme.xaml"));
+
+            try
+            {
+                hostWindow.Show();
+                hostWindow.UpdateLayout();
+
+                var eqChip = Assert.IsType<ToggleButton>(sut.FindName("EqualizerStatusChipButton"));
+                var eqChipText = Assert.IsType<TextBlock>(sut.FindName("EqualizerStatusChipTextBlock"));
+                var sidebarPinBtn = Assert.IsType<ToggleButton>(sut.FindName("SidebarPinToggleButton"));
+                var spectrumBtn = Assert.IsType<ToggleButton>(sut.FindName("SpectrumToggleButton"));
+                var rightPanelBtn = Assert.IsType<ToggleButton>(sut.FindName("RightPanelToggleButton"));
+                var playQueueBtn = Assert.IsType<ToggleButton>(sut.FindName("PlayQueueToggleButton"));
+
+                // Assert: 初期状態
+                Assert.True(eqChip.IsChecked);
+                Assert.True(eqChip.IsEnabled);
+                Assert.Equal("EQ ON", eqChipText.Text);
+                Assert.Contains("Flat", eqChip.ToolTip as string ?? string.Empty, StringComparison.Ordinal);
+                Assert.False(sidebarPinBtn.IsChecked);
+                Assert.True(spectrumBtn.IsChecked);
+                Assert.False(rightPanelBtn.IsChecked);
+                Assert.False(playQueueBtn.IsChecked);
+
+                // Act 1: 各トグルを 1 回ずつクリック（UI Automation Invoke で実クリック相当を発火）
+                InvokeToggleButton(eqChip);
+                InvokeToggleButton(sidebarPinBtn);
+                InvokeToggleButton(spectrumBtn);
+                InvokeToggleButton(rightPanelBtn);
+                InvokeToggleButton(playQueueBtn);
+                hostWindow.UpdateLayout();
+
+                // Assert 1: すべて 1 回だけ反転（二重トグルしていないこと）
+                Assert.False(vm.Equalizer!.IsEqualizerEnabled);
+                Assert.False(eqChip.IsChecked);
+                Assert.Equal("EQ OFF", eqChipText.Text);
+
+                Assert.True(vm.IsSidebarPinned);
+                Assert.True(sidebarPinBtn.IsChecked);
+                Assert.Equal("左サイドバーの固定表示を解除", sidebarPinBtn.ToolTip as string);
+
+                Assert.False(vm.PlayerControl!.IsSpectrumVisible);
+                Assert.False(spectrumBtn.IsChecked);
+                Assert.Equal("スペクトラムアナライザを表示", spectrumBtn.ToolTip as string);
+
+                Assert.True(vm.IsRightPanelOpen);
+                Assert.True(rightPanelBtn.IsChecked);
+                Assert.Equal("右側情報パネルを閉じる", rightPanelBtn.ToolTip as string);
+
+                Assert.True(vm.IsPlayQueuePanelOpen);
+                Assert.True(playQueueBtn.IsChecked);
+                Assert.Equal("再生キューを閉じる", playQueueBtn.ToolTip as string);
+
+                // Act 2: Light テーマへ切替＋Equalizer を null にしたとき非活性になること
+                hostWindow.Resources.MergedDictionaries.Clear();
+                hostWindow.Resources.MergedDictionaries.Add(WpfStaTestHelper.CreateThemeDictionary("LightTheme.xaml"));
+                vm.Equalizer = null;
+                hostWindow.UpdateLayout();
+
+                // Assert 2
+                Assert.False(eqChip.IsEnabled);
+                Assert.False(listener.HasErrors, $"バインディングエラーが発生しました: {string.Join("; ", listener.Errors)}");
+            }
+            finally
+            {
+                hostWindow.Close();
+            }
+        });
+    }
+
+    /// <summary>
+    /// TitleBarStatusChipToggleButtonStyle が IsChecked=True 時にアクティブ背景・アクセント前景を適用し、
+    /// IsKeyboardFocused トリガーを持つことを検証します
+    /// </summary>
+    [Fact]
+    public void TitleBarResources_状態チップスタイル_アクティブ配色とフォーカス枠トリガーが定義されていること()
+    {
+        WpfStaTestHelper.RunInStaThread(() =>
+        {
+            // Arrange
+            var themeDict = WpfStaTestHelper.CreateThemeDictionary("LightTheme.xaml");
+            var titleBarDict = WpfStaTestHelper.CreateThemeDictionary("TitleBarResources.xaml");
+            var expectedActiveBg = Assert.IsType<SolidColorBrush>(themeDict["TitleBarActiveIndicatorBrush"]).Color;
+            var expectedAccentFg = Assert.IsType<SolidColorBrush>(themeDict["NeonCyanBrush"]).Color;
+            var chipStyle = Assert.IsType<Style>(titleBarDict["TitleBarStatusChipToggleButtonStyle"]);
+
+            var sut = new ToggleButton
+            {
+                Style = chipStyle,
+                IsChecked = true
+            };
+            var hostWindow = new Window
+            {
+                Width = 200,
+                Height = 100,
+                ShowInTaskbar = false,
+                WindowStyle = WindowStyle.None,
+                Left = -20000,
+                Top = -20000,
+                Content = sut
+            };
+            hostWindow.Resources.MergedDictionaries.Add(themeDict);
+            hostWindow.Resources.MergedDictionaries.Add(titleBarDict);
+
+            try
+            {
+                // Act
+                hostWindow.Show();
+                hostWindow.UpdateLayout();
+
+                var actualBg = Assert.IsType<SolidColorBrush>(sut.Background).Color;
+                var actualFg = Assert.IsType<SolidColorBrush>(sut.Foreground).Color;
+                bool hasKeyboardFocusTrigger = chipStyle.Triggers
+                    .OfType<Trigger>()
+                    .Any(t => t.Property == UIElement.IsKeyboardFocusedProperty && Equals(t.Value, true));
+
+                // Assert
+                Assert.Equal(expectedActiveBg, actualBg);
+                Assert.Equal(expectedAccentFg, actualFg);
+                Assert.True(hasKeyboardFocusTrigger);
+            }
+            finally
+            {
+                hostWindow.Close();
+            }
+        });
+    }
+
+    private static void InvokeToggleButton(ToggleButton button)
+    {
+        MethodInfo? onClick = typeof(ToggleButton).GetMethod("OnClick", BindingFlags.Instance | BindingFlags.NonPublic);
+        Assert.NotNull(onClick);
+        onClick!.Invoke(button, null);
+    }
+
+    /// <summary>
     /// 中央コマンドセンタートリガーのコマンドバインディング検証用スタブコンテキスト
     /// </summary>
     public sealed class CommandCenterStubContext
@@ -300,5 +465,153 @@ public sealed class TitleBarViewTests
         /// コマンドパレットを開くコマンド
         /// </summary>
         public System.Windows.Input.ICommand OpenCommandPaletteCommand { get; }
+    }
+
+    private sealed class FakeTitleBarDataContext : INotifyPropertyChanged
+    {
+        private bool _isSidebarPinned;
+        private bool _isRightPanelOpen;
+        private bool _isPlayQueuePanelOpen;
+        private FakeEqualizerState? _equalizer = new();
+
+        public event PropertyChangedEventHandler? PropertyChanged;
+
+        public FakeTitleBarDataContext()
+        {
+            PlayerControl = new FakePlayerControlState();
+            ToggleSidebarPinCommand = new RelayCommand(_ => IsSidebarPinned = !IsSidebarPinned);
+            ToggleRightPanelCommand = new RelayCommand(_ => IsRightPanelOpen = !IsRightPanelOpen);
+            TogglePlayQueuePanelCommand = new RelayCommand(_ => IsPlayQueuePanelOpen = !IsPlayQueuePanelOpen);
+            OpenCommandPaletteCommand = new RelayCommand(_ => { });
+        }
+
+        public bool IsSidebarPinned
+        {
+            get => _isSidebarPinned;
+            set
+            {
+                if (_isSidebarPinned != value)
+                {
+                    _isSidebarPinned = value;
+                    OnPropertyChanged();
+                }
+            }
+        }
+
+        public bool IsRightPanelOpen
+        {
+            get => _isRightPanelOpen;
+            set
+            {
+                if (_isRightPanelOpen != value)
+                {
+                    _isRightPanelOpen = value;
+                    OnPropertyChanged();
+                }
+            }
+        }
+
+        public bool IsPlayQueuePanelOpen
+        {
+            get => _isPlayQueuePanelOpen;
+            set
+            {
+                if (_isPlayQueuePanelOpen != value)
+                {
+                    _isPlayQueuePanelOpen = value;
+                    OnPropertyChanged();
+                }
+            }
+        }
+
+        public FakePlayerControlState? PlayerControl { get; }
+
+        public FakeEqualizerState? Equalizer
+        {
+            get => _equalizer;
+            set
+            {
+                if (!ReferenceEquals(_equalizer, value))
+                {
+                    _equalizer = value;
+                    OnPropertyChanged();
+                }
+            }
+        }
+
+        public ICommand ToggleSidebarPinCommand { get; }
+
+        public ICommand ToggleRightPanelCommand { get; }
+
+        public ICommand TogglePlayQueuePanelCommand { get; }
+
+        public ICommand OpenCommandPaletteCommand { get; }
+
+        private void OnPropertyChanged([CallerMemberName] string? propertyName = null)
+        {
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
+        }
+    }
+
+    private sealed class FakePlayerControlState : INotifyPropertyChanged
+    {
+        private bool _isSpectrumVisible = true;
+
+        public event PropertyChangedEventHandler? PropertyChanged;
+
+        public FakePlayerControlState()
+        {
+            ToggleSpectrumCommand = new RelayCommand(_ => IsSpectrumVisible = !IsSpectrumVisible);
+        }
+
+        public bool IsSpectrumVisible
+        {
+            get => _isSpectrumVisible;
+            set
+            {
+                if (_isSpectrumVisible != value)
+                {
+                    _isSpectrumVisible = value;
+                    PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsSpectrumVisible)));
+                }
+            }
+        }
+
+        public ICommand ToggleSpectrumCommand { get; }
+    }
+
+    private sealed class FakeEqualizerState : INotifyPropertyChanged
+    {
+        private bool _isEqualizerEnabled = true;
+
+        public event PropertyChangedEventHandler? PropertyChanged;
+
+        public FakeEqualizerState()
+        {
+            ToggleBypassCommand = new RelayCommand(_ => IsEqualizerEnabled = !IsEqualizerEnabled);
+        }
+
+        public bool IsEqualizerEnabled
+        {
+            get => _isEqualizerEnabled;
+            set
+            {
+                if (_isEqualizerEnabled != value)
+                {
+                    _isEqualizerEnabled = value;
+                    PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsEqualizerEnabled)));
+                    PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(HeaderStatusText)));
+                    PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(HeaderStatusToolTip)));
+                }
+            }
+        }
+
+        public string HeaderStatusText => _isEqualizerEnabled ? "EQ ON" : "EQ OFF";
+
+        public string HeaderStatusToolTip => _isEqualizerEnabled
+            ? "イコライザー: ON（プリセット: Flat）\nクリックでバイパス切替"
+            : "イコライザー: OFF（プリセット: Flat）\nクリックで有効化";
+
+        public ICommand ToggleBypassCommand { get; }
     }
 }

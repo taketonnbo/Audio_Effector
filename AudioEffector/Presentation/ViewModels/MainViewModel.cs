@@ -359,6 +359,29 @@ namespace AudioEffector.Presentation.ViewModels
         /// </summary>
         public ICommand BackToAlbumsCommand { get; }
 
+        private bool _isSidebarPinned;
+        /// <summary>
+        /// 左サイドバーが固定展開状態（200px）かどうかを示すプロパティ
+        /// </summary>
+        public bool IsSidebarPinned
+        {
+            get => _isSidebarPinned;
+            set
+            {
+                if (_isSidebarPinned != value)
+                {
+                    _isSidebarPinned = value;
+                    OnPropertyChanged();
+                    _settingsService.UpdateSettings(settings => settings.IsSidebarPinned = value);
+                }
+            }
+        }
+
+        /// <summary>
+        /// 左サイドバーの固定展開状態を切り替えるコマンドを取得します
+        /// </summary>
+        public ICommand ToggleSidebarPinCommand { get; }
+
         private bool _isRightPanelOpen;
         /// <summary>
         /// 右側タブパネルが開いているかどうかを示すプロパティ
@@ -1412,6 +1435,7 @@ namespace AudioEffector.Presentation.ViewModels
                 lrcParser: deviceLrcParser,
                 onLibraryImportCompleted: OnDeviceLibraryImportCompleted);
             ShowSettingsCommand = new RelayCommand(o => ShowSettings());
+            ToggleSidebarPinCommand = new RelayCommand(_ => IsSidebarPinned = !IsSidebarPinned);
             ToggleRightPanelCommand = new RelayCommand(o => IsRightPanelOpen = !IsRightPanelOpen);
             TogglePlayQueuePanelCommand = new RelayCommand(o => IsPlayQueuePanelOpen = !IsPlayQueuePanelOpen);
             ClosePlayQueuePanelCommand = new RelayCommand(o => IsPlayQueuePanelOpen = false);
@@ -1475,6 +1499,7 @@ namespace AudioEffector.Presentation.ViewModels
 
             var settings = _settingsService.LoadSettings();
             _autoPlayNextAlbum = settings.AutoPlayNextAlbum;
+            _isSidebarPinned = settings.IsSidebarPinned;
             ApplyTabBackgroundSettings(settings.DefaultTabBackground, settings.TabBackgrounds);
             if (settings.LeftColumnWidth > 0)
             {

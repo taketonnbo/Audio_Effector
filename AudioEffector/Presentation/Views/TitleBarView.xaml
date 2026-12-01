@@ -123,7 +123,134 @@
                             VerticalAlignment="Center"
                             Margin="0,0,8,0"
                             WindowChrome.IsHitTestVisibleInChrome="True">
-                    <!-- クイックレイアウトトグル・ステータスチップ等の拡張領域（後続 Issue で配置） -->
+                    <!-- EQ Status Chip (ON/OFF Toggle) -->
+                    <ToggleButton x:Name="EqualizerStatusChipButton"
+                                  IsChecked="{Binding Equalizer.IsEqualizerEnabled, Mode=OneWay, FallbackValue=False}"
+                                  Command="{Binding Equalizer.ToggleBypassCommand}"
+                                  ToolTip="{Binding Equalizer.HeaderStatusToolTip, FallbackValue='イコライザーの有効／バイパスを切替'}"
+                                  AutomationProperties.Name="イコライザー有効切替">
+                        <ToggleButton.Style>
+                            <Style TargetType="ToggleButton" BasedOn="{StaticResource TitleBarStatusChipToggleButtonStyle}">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding Equalizer}" Value="{x:Null}">
+                                        <Setter Property="IsEnabled" Value="False"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </ToggleButton.Style>
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Ellipse Width="6"
+                                     Height="6"
+                                     Margin="0,0,5,0"
+                                     VerticalAlignment="Center"
+                                     Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ToggleButton}}"/>
+                            <TextBlock x:Name="EqualizerStatusChipTextBlock"
+                                       Text="{Binding Equalizer.HeaderStatusText, FallbackValue='EQ OFF'}"
+                                       VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </ToggleButton>
+
+                    <!-- Visual Separator -->
+                    <Border Width="1"
+                            Height="14"
+                            Margin="6,0"
+                            VerticalAlignment="Center"
+                            Background="{DynamicResource TitleBarBorderBrush}"
+                            IsHitTestVisible="False"/>
+
+                    <!-- Quick Layout Toggle 1: Left Sidebar Pin -->
+                    <ToggleButton x:Name="SidebarPinToggleButton"
+                                  IsChecked="{Binding IsSidebarPinned, Mode=OneWay}"
+                                  Command="{Binding ToggleSidebarPinCommand}"
+                                  AutomationProperties.Name="左サイドバー固定切替">
+                        <ToggleButton.Style>
+                            <Style TargetType="ToggleButton" BasedOn="{StaticResource TitleBarIconToggleButtonStyle}">
+                                <Setter Property="ToolTip" Value="左サイドバーを固定表示"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsSidebarPinned}" Value="True">
+                                        <Setter Property="ToolTip" Value="左サイドバーの固定表示を解除"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </ToggleButton.Style>
+                        <Path Data="M3,4 H21 V20 H3 V4 Z M10,6 V18 H19 V6 H10 Z"
+                              Width="14"
+                              Height="14"
+                              Stretch="Uniform"
+                              Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ToggleButton}}"/>
+                    </ToggleButton>
+
+                    <!-- Quick Layout Toggle 2: Bottom Spectrum Analyzer -->
+                    <ToggleButton x:Name="SpectrumToggleButton"
+                                  Margin="2,0,0,0"
+                                  IsChecked="{Binding PlayerControl.IsSpectrumVisible, Mode=OneWay, FallbackValue=False}"
+                                  Command="{Binding PlayerControl.ToggleSpectrumCommand}"
+                                  AutomationProperties.Name="下部スペクトラムアナライザ開閉">
+                        <ToggleButton.Style>
+                            <Style TargetType="ToggleButton" BasedOn="{StaticResource TitleBarIconToggleButtonStyle}">
+                                <Setter Property="ToolTip" Value="スペクトラムアナライザを表示"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding PlayerControl.IsSpectrumVisible}" Value="True">
+                                        <Setter Property="ToolTip" Value="スペクトラムアナライザを非表示"/>
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding PlayerControl}" Value="{x:Null}">
+                                        <Setter Property="IsEnabled" Value="False"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </ToggleButton.Style>
+                        <Path Data="M3,4 H21 V20 H3 V4 Z M5,6 V13 H19 V6 H5 Z"
+                              Width="14"
+                              Height="14"
+                              Stretch="Uniform"
+                              Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ToggleButton}}"/>
+                    </ToggleButton>
+
+                    <!-- Quick Layout Toggle 3: Right Information Panel -->
+                    <ToggleButton x:Name="RightPanelToggleButton"
+                                  Margin="2,0,0,0"
+                                  IsChecked="{Binding IsRightPanelOpen, Mode=OneWay}"
+                                  Command="{Binding ToggleRightPanelCommand}"
+                                  AutomationProperties.Name="右側情報パネル開閉">
+                        <ToggleButton.Style>
+                            <Style TargetType="ToggleButton" BasedOn="{StaticResource TitleBarIconToggleButtonStyle}">
+                                <Setter Property="ToolTip" Value="右側情報パネルを開く"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsRightPanelOpen}" Value="True">
+                                        <Setter Property="ToolTip" Value="右側情報パネルを閉じる"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </ToggleButton.Style>
+                        <Path Data="M3,4 H21 V20 H3 V4 Z M5,6 V18 H14 V6 H5 Z"
+                              Width="14"
+                              Height="14"
+                              Stretch="Uniform"
+                              Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ToggleButton}}"/>
+                    </ToggleButton>
+
+                    <!-- Quick Layout Toggle 4: Play Queue Slide Panel -->
+                    <ToggleButton x:Name="PlayQueueToggleButton"
+                                  Margin="2,0,0,0"
+                                  IsChecked="{Binding IsPlayQueuePanelOpen, Mode=OneWay}"
+                                  Command="{Binding TogglePlayQueuePanelCommand}"
+                                  AutomationProperties.Name="再生キュー開閉">
+                        <ToggleButton.Style>
+                            <Style TargetType="ToggleButton" BasedOn="{StaticResource TitleBarIconToggleButtonStyle}">
+                                <Setter Property="ToolTip" Value="再生キューを開く"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsPlayQueuePanelOpen}" Value="True">
+                                        <Setter Property="ToolTip" Value="再生キューを閉じる"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </ToggleButton.Style>
+                        <Path Data="M3,6 H17 V8 H3 V6 M3,11 H17 V13 H3 V11 M3,16 H13 V18 H3 V16 M16,14 V20 L21,17 L16,14 Z"
+                              Width="14"
+                              Height="14"
+                              Stretch="Uniform"
+                              Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ToggleButton}}"/>
+                    </ToggleButton>
                 </StackPanel>
 
                 <StackPanel x:Name="WindowControlButtonsPanel"
