@@ -1501,6 +1501,40 @@ public sealed class PlayerControlViewModelTests
         Assert.Equal(40.0, sut.Progress, 3);
     }
 
+    /// <summary>
+    /// 再生停止またはトラック切替に伴う ResetSpectrum 実行時、現在バー・ピーク・Mid/Side 配列および PeakFrequencyText が初期化され SpectrumResetRevision が更新されることを検証します。
+    /// </summary>
+    [Fact]
+    public async Task ResetSpectrum_再生停止イベント受信時_バー配列とピークテキストがリセットされResetRevisionが更新されること()
+    {
+        // Arrange
+        using var stubAudio = new StubPullSpectrumAudioService();
+        using var sut = new PlayerControlViewModel(
+            stubAudio,
+            _audioEngineMock.Object,
+            _eventBus,
+            _settingsServiceMock.Object)
+        {
+            IsPlaying = true,
+            IsSpectrumVisible = true,
+            SpectrumDisplayMode = SpectrumDisplayMode.MidSide
+        };
+
+        Assert.True(sut.PollSpectrumOnce());
+        int resetRevisionBefore = sut.SpectrumResetRevision;
+        Assert.NotEqual("PEAK --", sut.PeakFrequencyText);
+        Assert.Contains(sut.SpectrumCurrentBars, v => v > 0.0);
+
+        // Act: トラック切替通知で ResetSpectrum を発火
+        await sut.HandleAsync(new AudioEffector.Domain.Events.TrackChangedEvent(new Track { FilePath = @"C:\Music\next.flac" }, TimeSpan.Zero));
+
+        // Assert
+        Assert.Equal("PEAK --", sut.PeakFrequencyText);
+        Assert.All(sut.SpectrumCurrentBars, v => Assert.Equal(0.0, v));
+        Assert.All(sut.SpectrumMidBars, v => Assert.Equal(0.0, v));
+        Assert.True(sut.SpectrumResetRevision > resetRevisionBefore);
+    }
+
     private sealed class StubPullSpectrumAudioService : IAudioService
     {
         public int PullCallCount { get; private set; }
