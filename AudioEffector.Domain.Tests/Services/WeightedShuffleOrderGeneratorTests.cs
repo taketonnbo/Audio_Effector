@@ -289,6 +289,126 @@ public sealed class WeightedShuffleOrderGeneratorTests
         Assert.True(stopwatch.ElapsedMilliseconds < 2000, $"5,000曲のシャッフル生成に {stopwatch.ElapsedMilliseconds}ms かかりました");
     }
 
+    /// <summary>
+    /// PlayCountBalance が正値の場合は高再生回数曲が前半に配置されやすく、負値の場合は未再生・低再生回数曲が前半に配置されやすいことを統計的に検証します。
+    /// </summary>
+    [Fact]
+    public void GenerateOrder_PlayCountBalance設定時_正値で高再生回数優先かつ負値で未再生優先となること()
+    {
+        // Arrange: 高再生回数(50回) 10曲 + 未再生(0回) 10曲 = 20曲
+        var tracks = Enumerable.Range(0, 20)
+            .Select(i => new Track
+            {
+                FilePath = $@"C:\Music\pc_{i}.mp3",
+                Title = $"Song {i}",
+                Artist = $"Artist {i}",
+                Album = $"Album {i}",
+                Year = 2020,
+            })
+            .ToList();
+        var playCounts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        for (int i = 0; i < 10; i++)
+        {
+            playCounts[tracks[i].FilePath] = 50;
+        }
+
+        // Act: 30試行で先頭5曲に含まれる高再生回数曲の平均数を比較
+        double favorHighCount = MeasureTopKHighPlayCount(tracks, playCounts, new ShuffleSettings { PlayCountBalance = 1.0 }, topK: 5, trials: 30);
+        double neutralCount = MeasureTopKHighPlayCount(tracks, playCounts, new ShuffleSettings { PlayCountBalance = 0.0 }, topK: 5, trials: 30);
+        double favorLowCount = MeasureTopKHighPlayCount(tracks, playCounts, new ShuffleSettings { PlayCountBalance = -1.0 }, topK: 5, trials: 30);
+
+        // Assert
+        Assert.True(favorHighCount > neutralCount, $"ヘビロテ設定({favorHighCount:F2})は均等({neutralCount:F2})より高再生回数曲が上位に来ること");
+        Assert.True(favorLowCount < neutralCount, $"発掘設定({favorLowCount:F2})は均等({neutralCount:F2})より未再生曲が上位に来ること");
+    }
+
+    /// <summary>
+    /// SelectNextTrack が母集団 2 曲以上で直前同一曲の即連続を回避し、PlayCountBalance の重みに応じて選出頻度が変化することを検証します。
+    /// </summary>
+    [Fact]
+    public void SelectNextTrack_母集団2曲以上時_同一曲即連続を回避しPlayCountBalanceが選出頻度に反映されること()
+    {
+        // Arrange
+        var tracks = Enumerable.Range(0, 6)
+            .Select(i => new Track
+            {
+                FilePath = $@"C:\Music\prob_{i}.mp3",
+                Title = $"Track {i}",
+                Artist = $"Artist {i}",
+                Album = $"Album {i}",
+                Year = 2020,
+            })
+            .ToList();
+        var playCounts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
+        {
+            [tracks[0].FilePath] = 100,
+            [tracks[1].FilePath] = 80,
+        };
+
+        var sutHigh = new WeightedShuffleOrderGenerator(new Random(3030));
+        var sutLow = new WeightedShuffleOrderGenerator(new Random(3030));
+
+        // Act: 120回連続抽選し、直前曲と同一曲が連続しないこと・高再生回数曲の出現回数を検証
+        int highPicksInFavorHigh = 0;
+        int highPicksInFavorLow = 0;
+        Track currentHigh = tracks[2];
+        Track currentLow = tracks[2];
+        var highSettings = new ShuffleSettings { Mode = ShuffleMode.Probabilistic, PlayCountBalance = 1.0 };
+        var lowSettings = new ShuffleSettings { Mode = ShuffleMode.Probabilistic, PlayCountBalance = -1.0 };
+
+        for (int i = 0; i < 120; i++)
+        {
+            Track? nextHigh = sutHigh.SelectNextTrack(new ShuffleContext(tracks, highSettings, currentTrack: currentHigh, playCounts: playCounts));
+            Assert.NotNull(nextHigh);
+            Assert.NotEqual(currentHigh.FilePath, nextHigh!.FilePath);
+            if (playCounts.ContainsKey(nextHigh.FilePath))
+            {
+                highPicksInFavorHigh++;
+            }
+
+            currentHigh = nextHigh;
+
+            Track? nextLow = sutLow.SelectNextTrack(new ShuffleContext(tracks, lowSettings, currentTrack: currentLow, playCounts: playCounts));
+            Assert.NotNull(nextLow);
+            Assert.NotEqual(currentLow.FilePath, nextLow!.FilePath);
+            if (playCounts.ContainsKey(nextLow.FilePath))
+            {
+                highPicksInFavorLow++;
+            }
+
+            currentLow = nextLow;
+        }
+
+        // Assert
+        Assert.True(highPicksInFavorHigh > highPicksInFavorLow,
+            $"ヘビロテ設定({highPicksInFavorHigh}回)は発掘設定({highPicksInFavorLow}回)より高再生回数曲の出現頻度が高いこと");
+    }
+
+    private static double MeasureTopKHighPlayCount(
+        List<Track> tracks,
+        Dictionary<string, int> playCounts,
+        ShuffleSettings settings,
+        int topK,
+        int trials)
+    {
+        int totalHighInTopK = 0;
+        for (int t = 0; t < trials; t++)
+        {
+            var sut = new WeightedShuffleOrderGenerator(new Random(5000 + t));
+            IReadOnlyList<Track> order = sut.GenerateOrder(new ShuffleContext(tracks, settings, playCounts: playCounts));
+            Assert.Equal(tracks.Count, order.Count);
+            for (int i = 0; i < Math.Min(topK, order.Count); i++)
+            {
+                if (playCounts.ContainsKey(order[i].FilePath))
+                {
+                    totalHighInTopK++;
+                }
+            }
+        }
+
+        return (double)totalHighInTopK / trials;
+    }
+
     private static double MeasureAverageAdjacentMatches(
         List<Track> tracks,
         ShuffleSettings settings,
