@@ -224,8 +224,8 @@ public sealed class AudioServicePlayTrackAsyncTests : IDisposable
         await Assert.ThrowsAsync<OperationCanceledException>(() => sut.PlayTrackAsync(trackB, cts.Token));
 
         // Assert: A が自然終了すると B がキューから消費されて再生へ遷移する
-        Task completed = await Task.WhenAny(nextTrackStarted.Task, Task.Delay(TimeSpan.FromSeconds(3)));
-        Assert.Same(nextTrackStarted.Task, completed);
+        Track startedTrack = await nextTrackStarted.Task.WaitAsync(TimeSpan.FromSeconds(3));
+        Assert.Same(trackB, startedTrack);
         Assert.Empty(sut.UserQueue);
     }
 
