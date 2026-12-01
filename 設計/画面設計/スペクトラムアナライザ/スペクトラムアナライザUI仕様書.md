@@ -36,8 +36,8 @@
 ## 3. 画面配置とペインレイアウト
 
 `MainWindow.xaml` の最下行（`Grid.Row="2"`）に専用 UserControl `SpectrumAnalyzerDrawerView.xaml` を配置する。
-- **ヘッダーバー（高さ `24px`）**: 左に FFT 解析スペック（`FftSpecText`）および支配周波数・音階名（`PeakFrequencyText`）、中央に開閉ハンドルボタン（`"SPECTRUM ANALYZER"`）と表示モード切替チップ（`BAR` / `M/S` / `SPEC`）、右にクイックオプション（`PEAK` / `dB`）および Momentary LUFS 数値・CLIP カウンタボタン（0 超過時は赤系警告ハイライト、クリックで `ResetAudioClipCountCommand`）を配置する。
-- **アニメーション開閉パネル (`SpectrumSlidePanel`)**: 高さ `0px`（格納時）／`140px`（展開時）。内部は 3 ペイン構成（左ペイン `236px`: `GoniometerControl` 96×96px 残像ベクトルスコープ・位相相関バー・L/R 縦型 Peak & RMS メーター・クレストファクター DR 数値＆状態バッジ、中央スペクトラム `* / MaxWidth=768px`、右ペインスロット `240px`）とし、コントロール幅が `1100px` 未満のときは左右ペインを自動で `Collapsed` に縮退して中央スペクトラムの視認性を保つ。
+- **ヘッダーバー（高さ `24px`）**: 左に FFT 解析スペック（`FftSpecText`）および支配周波数・音階名（`PeakFrequencyText`）、中央に開閉ハンドルボタン（`"SPECTRUM ANALYZER"`）と表示モード切替チップ（`BAR` / `M/S` / `SPEC`）、右にクイックオプション（`PEAK` / `dB`）・Momentary LUFS 数値・CLIP カウンタボタン（0 超過時は赤系警告ハイライト、クリックで `ResetAudioClipCountCommand`）・歯車クイック設定ポップアップ（各ペイン／オプション ON/OFF・モード切替を即時保存）を配置する。
+- **アニメーション開閉パネル (`SpectrumSlidePanel`)**: 高さ `0px`（格納時）／`140px`（展開時）。内部は 3 ペイン構成（左ペイン `236px`: `GoniometerControl` 96×96px 残像ベクトルスコープ・位相相関バー・L/R 縦型 Peak & RMS メーター・クレストファクター DR 数値＆状態バッジ、中央スペクトラム `* / MaxWidth=768px`、右ペイン `252px`: `SIGNAL PATH` 経路バッジ＆`BIT-EXACT`/`RESAMPLED` 状態バッジ・リミッター GR 減衰バー・スペクトル重心・3 帯域エネルギー比率スタックバー）とし、コントロール幅が `1100px` 未満のとき、または各ペイン表示設定 OFF 時は対象ペインを `Collapsed` にして中央スペクトラムの視認性を保つ。
 - **中央スペクトラム (`SpectrumCanvasControl`)**: 上部に 6 分割周波数ラベル（`60Hz`, `250Hz`, `500Hz`, `1kHz`, `4kHz`, `16kHz`／ハイレゾ時 `20kHz`）、その下にカスタム `FrameworkElement` 描画領域（dB 水平グリッド `0/-20/-40/-60dB`、ピークホールド残像キャップ、`Bars` / `MidSide` / `Spectrogram` 3 モード）を配置する。
 
 ## 4. デザイントークンの適用
