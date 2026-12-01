@@ -7,7 +7,6 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Input;
-using System.Windows.Media;
 using AudioEffector.Application.ApplicationServices;
 using AudioEffector.Application.Common;
 using AudioEffector.Domain.Entities;
@@ -32,7 +31,6 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
     private UserPlaylist? _selectedPlaylist;
     private Track? _selectedTrack;
     private string _currentPlaylistName = string.Empty;
-    private ImageSource? _playlistBackgroundImage;
     private bool _isFavoritesView;
     private bool _hasLoadError;
     private string? _lastErrorMessage;
@@ -80,15 +78,6 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
     {
         get => _currentPlaylistName;
         private set => SetProperty(ref _currentPlaylistName, value);
-    }
-
-    /// <summary>
-    /// プレイリスト画面の背景画像
-    /// </summary>
-    public ImageSource? PlaylistBackgroundImage
-    {
-        get => _playlistBackgroundImage;
-        private set => SetProperty(ref _playlistBackgroundImage, value);
     }
 
     /// <summary>
@@ -390,8 +379,7 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
     /// お気に入り一覧をプレイリスト用の共通ビューに表示します。
     /// </summary>
     /// <param name="tracks">表示するお気に入りトラック</param>
-    /// <param name="backgroundImage">背景画像</param>
-    public void ShowFavorites(IEnumerable<Track> tracks, ImageSource? backgroundImage)
+    public void ShowFavorites(IEnumerable<Track> tracks)
     {
         ArgumentNullException.ThrowIfNull(tracks);
         CancelPendingTrackLoad();
@@ -405,32 +393,7 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
 
         IsFavoritesView = true;
         CurrentPlaylistName = "Favorites";
-        PlaylistBackgroundImage = backgroundImage;
         ReplaceDisplayedTracks(tracks);
-    }
-
-    /// <summary>
-    /// 再生中のジャケットをプレイリスト背景へ反映します。
-    /// </summary>
-    /// <param name="image">背景画像</param>
-    public void SetBackgroundImage(ImageSource? image)
-    {
-        if (!IsFavoritesView)
-        {
-            PlaylistBackgroundImage = image;
-        }
-    }
-
-    /// <summary>
-    /// お気に入り表示中の背景画像を更新します。
-    /// </summary>
-    /// <param name="image">背景画像</param>
-    public void SetFavoritesBackgroundImage(ImageSource? image)
-    {
-        if (IsFavoritesView)
-        {
-            PlaylistBackgroundImage = image;
-        }
     }
 
     /// <summary>
