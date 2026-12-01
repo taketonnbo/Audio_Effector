@@ -282,8 +282,18 @@
                     </Grid.RowDefinitions>
 
                     <!-- 6-Band Frequency Indicator Labels -->
-                    <UniformGrid Grid.Row="0" Columns="6" Margin="28,0,4,0" VerticalAlignment="Center"
+                    <UniformGrid Grid.Row="0" Columns="6" VerticalAlignment="Center"
                                  Visibility="{Binding IsPlaying, Converter={StaticResource DrawerBoolToVis}}">
+                        <UniformGrid.Style>
+                            <Style TargetType="UniformGrid">
+                                <Setter Property="Margin" Value="32,0,4,0"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding PlayerControl.ShowDbGrid}" Value="False">
+                                        <Setter Property="Margin" Value="4,0,4,0"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </UniformGrid.Style>
                         <TextBlock Text="60Hz" FontSize="9.5" FontWeight="SemiBold" Foreground="{DynamicResource MutedTextForegroundBrush}" HorizontalAlignment="Center" Opacity="0.8"/>
                         <TextBlock Text="250Hz" FontSize="9.5" FontWeight="SemiBold" Foreground="{DynamicResource MutedTextForegroundBrush}" HorizontalAlignment="Center" Opacity="0.8"/>
                         <TextBlock Text="500Hz" FontSize="9.5" FontWeight="SemiBold" Foreground="{DynamicResource MutedTextForegroundBrush}" HorizontalAlignment="Center" Opacity="0.8"/>
@@ -293,8 +303,19 @@
                     </UniformGrid>
 
                     <!-- Glowing Baseline -->
-                    <Border Grid.Row="1" Height="1" VerticalAlignment="Bottom" Margin="32,0,4,2"
-                            Background="{Binding SpectrumBorderBrush}" Opacity="0.4"/>
+                    <Border Grid.Row="1" Height="1" VerticalAlignment="Bottom"
+                            Background="{Binding SpectrumBorderBrush}" Opacity="0.4">
+                        <Border.Style>
+                            <Style TargetType="Border">
+                                <Setter Property="Margin" Value="32,0,4,2"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding PlayerControl.ShowDbGrid}" Value="False">
+                                        <Setter Property="Margin" Value="4,0,4,2"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Border.Style>
+                    </Border>
 
                     <!-- High-Performance Custom Spectrum Canvas (64-Bar + Peak Hold / Mid-Side / Spectrogram) -->
                     <controls:SpectrumCanvasControl x:Name="SpectrumCanvas"
