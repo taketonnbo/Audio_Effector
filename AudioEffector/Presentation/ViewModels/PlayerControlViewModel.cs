@@ -132,6 +132,7 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
     private bool _showSpectrumHeaderTelemetry = true;
     private bool _showSpectrumLeftMeters = true;
     private bool _showSpectrumRightTelemetry = true;
+    private double _spectrumBackgroundOpacity = AppSettings.DefaultSpectrumBackgroundOpacity;
     private bool _isSpectrumSettingsPopupOpen;
     private bool _isLoadingSpectrumSettings;
     private string _signalSourceLabel = "--";
@@ -1222,6 +1223,28 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
             }
         }
     }
+
+    /// <summary>
+    /// スペクトラムドロワー領域の背景画像不透明度（0.0〜1.0、既定: 0.35、永続化対象）
+    /// </summary>
+    public double SpectrumBackgroundOpacity
+    {
+        get => _spectrumBackgroundOpacity;
+        set
+        {
+            double normalized = AppSettings.NormalizeSpectrumBackgroundOpacity(value);
+            if (SetProperty(ref _spectrumBackgroundOpacity, normalized))
+            {
+                OnPropertyChanged(nameof(SpectrumBackgroundOverlayOpacity));
+                PersistSpectrumSettings();
+            }
+        }
+    }
+
+    /// <summary>
+    /// スペクトラムドロワー背景オーバーレイの不透明度（0.0〜1.0、背景不透明度 0% で 1.0、100% で 0.0）
+    /// </summary>
+    public double SpectrumBackgroundOverlayOpacity => Math.Clamp(1.0 - _spectrumBackgroundOpacity, 0.0, 1.0);
 
     /// <summary>
     /// ドロワーヘッダーのクイック設定ポップアップが開いているかどうか
@@ -2553,6 +2576,7 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
             _showSpectrumHeaderTelemetry = settings.ShowSpectrumHeaderTelemetry;
             _showSpectrumLeftMeters = settings.ShowSpectrumLeftMeters;
             _showSpectrumRightTelemetry = settings.ShowSpectrumRightTelemetry;
+            _spectrumBackgroundOpacity = AppSettings.NormalizeSpectrumBackgroundOpacity(settings.SpectrumBackgroundOpacity);
         }
         finally
         {
@@ -2575,6 +2599,7 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
             bool headerTelemetry = _showSpectrumHeaderTelemetry;
             bool leftMeters = _showSpectrumLeftMeters;
             bool rightTelemetry = _showSpectrumRightTelemetry;
+            double backgroundOpacity = _spectrumBackgroundOpacity;
 
             _settingsService.UpdateSettings(s =>
             {
@@ -2584,6 +2609,7 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
                 s.ShowSpectrumHeaderTelemetry = headerTelemetry;
                 s.ShowSpectrumLeftMeters = leftMeters;
                 s.ShowSpectrumRightTelemetry = rightTelemetry;
+                s.SpectrumBackgroundOpacity = backgroundOpacity;
             });
         }
         catch
