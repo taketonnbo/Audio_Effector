@@ -96,6 +96,8 @@ public static class AppIpcErrorReasons
 /// <param name="PositionSeconds">シーク先の再生位置（秒、0 以上、任意）。</param>
 /// <param name="Percentage">シーク先の再生位置割合（0.0〜1.0、任意）。</param>
 /// <param name="OffsetSeconds">現在再生位置からの相対シーク秒数（正負可、任意）。</param>
+/// <param name="IsFavorite">お気に入り設定状態（<see langword="true"/>: 登録 / <see langword="false"/>: 解除、任意）。</param>
+/// <param name="TargetCurrentTrack"><see langword="true"/> の場合、現在再生中または一時停止中のトラックを対象とする（任意）。</param>
 public sealed record AppIpcRequest(
     string Command,
     string? TrackId = null,
@@ -129,7 +131,9 @@ public sealed record AppIpcRequest(
     bool? Muted = null,
     double? PositionSeconds = null,
     double? Percentage = null,
-    double? OffsetSeconds = null);
+    double? OffsetSeconds = null,
+    bool? IsFavorite = null,
+    bool? TargetCurrentTrack = null);
 
 /// <summary>
 /// Named Pipe IPC 応答で返却するイコライザーの 1 バンド情報です。
@@ -197,6 +201,8 @@ public sealed record AppIpcTrackInfo(
 /// <param name="IsMuted">現在のミュート状態（任意）。</param>
 /// <param name="PreviousVolume">音量・ミュート変更操作前の音量（0.0〜1.0、任意）。</param>
 /// <param name="Percentage">シーク後の再生位置割合（0.0〜1.0、任意）。</param>
+/// <param name="IsFavorite">更新後のお気に入り状態（任意）。</param>
+/// <param name="Changed">操作によってお気に入り状態が実際に変化したかどうか（任意）。</param>
 public sealed record AppIpcResponse(
     bool Ok,
     string? PlaybackState = null,
@@ -230,7 +236,9 @@ public sealed record AppIpcResponse(
     IReadOnlyList<AppIpcEqualizerBandInfo>? EqualizerBands = null,
     bool? IsMuted = null,
     double? PreviousVolume = null,
-    double? Percentage = null)
+    double? Percentage = null,
+    bool? IsFavorite = null,
+    bool? Changed = null)
 {
     /// <summary>
     /// 疎通確認（<c>ping</c>）の成功応答を生成します。
@@ -498,6 +506,27 @@ public sealed record AppIpcResponse(
             EqualizerPreampDb: preampDb,
             IsEqualizerLimiterEnabled: isLimiterEnabled,
             EqualizerBands: bands);
+    }
+
+    /// <summary>
+    /// お気に入り設定コマンド（<c>set_favorite</c>）の成功応答を生成します。
+    /// </summary>
+    /// <param name="track">お気に入り設定対象のトラック情報。</param>
+    /// <param name="isFavorite">更新後のお気に入り状態。</param>
+    /// <param name="changed">この操作によって状態が変化したかどうか。</param>
+    /// <returns>お気に入り設定結果を表す <see cref="AppIpcResponse"/>。</returns>
+    public static AppIpcResponse SuccessSetFavorite(
+        AppIpcTrackInfo track,
+        bool isFavorite,
+        bool changed)
+    {
+        ArgumentNullException.ThrowIfNull(track);
+
+        return new AppIpcResponse(
+            Ok: true,
+            Track: track,
+            IsFavorite: isFavorite,
+            Changed: changed);
     }
 
     /// <summary>
