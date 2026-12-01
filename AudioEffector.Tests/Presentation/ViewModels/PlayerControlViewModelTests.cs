@@ -1327,6 +1327,109 @@ public sealed class PlayerControlViewModelTests
         Assert.Contains(sut.SpectrumValues, bar => bar.Value > 0.0);
     }
 
+    /// <summary>
+    /// 実 AudioService と PlayerControlViewModel 間で音量変更・ミュート切替・ミュート解除時音量復元・ミュート中の音量変更が双方向リアルタイム同期され、無限ループが発生しないことを検証します。
+    /// </summary>
+    [Fact]
+    public void 実AudioService連携_音量変更とミュート切替_双方向リアルタイム同期され無限ループしない()
+    {
+        // Arrange
+        using var audioService = new AudioEffector.Infrastructure.Audio.AudioService();
+        using var sut = new PlayerControlViewModel(
+            audioService,
+            _audioEngineMock.Object,
+            _eventBus,
+            _settingsServiceMock.Object);
+
+        int volumeChangedNotifications = 0;
+        int mutedChangedNotifications = 0;
+        sut.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(PlayerControlViewModel.Volume))
+            {
+                volumeChangedNotifications++;
+            }
+            else if (e.PropertyName == nameof(PlayerControlViewModel.IsMuted))
+            {
+                mutedChangedNotifications++;
+            }
+        };
+
+        // Act & Assert 1: 外部（IPC 相当）からの音量変更が ViewModel へ即時同期される
+        audioService.Volume = 0.3f;
+        Assert.Equal(0.3f, sut.Volume, 3);
+        Assert.Equal("30%", sut.VolumePercent);
+        Assert.False(sut.IsMuted);
+        Assert.Equal(1, volumeChangedNotifications);
+
+        // Act & Assert 2: 外部からのミュート ON（冪等呼び出し含む）が ViewModel へ同期される
+        audioService.SetMuted(true);
+        Assert.True(sut.IsMuted);
+        Assert.Equal(0.0f, sut.Volume, 3);
+        Assert.Equal("0%", sut.VolumePercent);
+        Assert.Equal(1, mutedChangedNotifications);
+
+        audioService.SetMuted(true);
+        Assert.Equal(1, mutedChangedNotifications);
+
+        // Act & Assert 3: 外部からのミュート解除でミュート前音量が復元される
+        audioService.SetMuted(false);
+        Assert.False(sut.IsMuted);
+        Assert.Equal(0.3f, sut.Volume, 3);
+        Assert.Equal("30%", sut.VolumePercent);
+        Assert.Equal(2, mutedChangedNotifications);
+
+        // Act & Assert 4: 外部からの ToggleMute → ミュート中に 0 超の音量設定で自動ミュート解除
+        bool toggled = audioService.ToggleMute();
+        Assert.True(toggled);
+        Assert.True(sut.IsMuted);
+        Assert.Equal(0.0f, sut.Volume, 3);
+
+        audioService.Volume = 0.7f;
+        Assert.False(sut.IsMuted);
+        Assert.Equal(0.7f, sut.Volume, 3);
+        Assert.Equal("70%", sut.VolumePercent);
+
+        // Act & Assert 5: 逆に ViewModel 側からのミュート操作も AudioService へ同期される
+        sut.IsMuted = true;
+        Assert.True(audioService.IsMuted);
+        Assert.Equal(0.0f, audioService.Volume, 3);
+
+        sut.IsMuted = false;
+        Assert.False(audioService.IsMuted);
+        Assert.Equal(0.7f, audioService.Volume, 3);
+    }
+
+    /// <summary>
+    /// AudioService の PositionChanged イベント発火時、逆シークを発火せずに再生バー（Progress）と時間表示がリアルタイム同期されることを検証します。
+    /// </summary>
+    [Fact]
+    public void AudioServiceイベント_PositionChanged発火時_逆シークなしでProgressと時間表示が同期される()
+    {
+        // Arrange
+        _audioServiceMock.SetupGet(a => a.TotalTime).Returns(TimeSpan.FromSeconds(200));
+        using var sut = new PlayerControlViewModel(
+            _audioServiceMock.Object,
+            _audioEngineMock.Object,
+            _eventBus,
+            _settingsServiceMock.Object);
+
+        // Act
+        _audioServiceMock.Raise(a => a.PositionChanged += null, TimeSpan.FromSeconds(80));
+
+        // Assert
+        Assert.Equal("01:20", sut.CurrentTimeDisplay);
+        Assert.Equal("03:20", sut.TotalTimeDisplay);
+        Assert.Equal(40.0, sut.Progress, 3);
+        _audioServiceMock.Verify(a => a.SeekTo(It.IsAny<double>()), Times.Never);
+
+        // Act & Assert: ドラッグ操作中は外部イベントで上書きされない
+        sut.IsDraggingProgress = true;
+        _audioServiceMock.Raise(a => a.PositionChanged += null, TimeSpan.FromSeconds(10));
+        Assert.Equal("01:20", sut.CurrentTimeDisplay);
+        Assert.Equal(40.0, sut.Progress, 3);
+    }
+
     private sealed class StubPullSpectrumAudioService : IAudioService
     {
         public int PullCallCount { get; private set; }

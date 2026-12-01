@@ -1392,6 +1392,237 @@ public sealed class PlaybackToolsTests
         Assert.Contains("launch_app", description.Description, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// set_volume で絶対値および相対値を指定した際、成功応答 JSON が返却されることを検証します。
+    /// </summary>
+    [Fact]
+    public async Task SetVolumeAsync_絶対値および相対値指定時_成功応答JSONを返す()
+    {
+        // Arrange
+        var gateway = new Mock<IPlaybackControlGateway>();
+        gateway
+            .Setup(g => g.SetVolumeAsync(0.3f, null, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(PlaybackControlResult<VolumeActionResponse>.Success(
+                new VolumeActionResponse("set_volume", 0.3, false, 0.75)));
+
+        var sut = new PlaybackTools(gateway.Object, NullLogger<PlaybackTools>.Instance);
+
+        // Act
+        CallToolResult result = await sut.SetVolumeAsync(volume: 0.3f);
+
+        // Assert
+        Assert.False(result.IsError ?? false);
+        using JsonDocument doc = ParsePayload(result);
+        Assert.True(doc.RootElement.GetProperty("ok").GetBoolean());
+        JsonElement data = doc.RootElement.GetProperty("data");
+        Assert.Equal("set_volume", data.GetProperty("action").GetString());
+        Assert.Equal(0.3, data.GetProperty("volume").GetDouble(), 3);
+        Assert.False(data.GetProperty("isMuted").GetBoolean());
+        Assert.Equal(0.75, data.GetProperty("previousVolume").GetDouble(), 3);
+    }
+
+    /// <summary>
+    /// set_volume でパラメータ未指定・両方同時指定・範囲外・非有限値を渡した場合、INVALID_PARAMETER を返しゲートウェイを呼ばないことを検証します。
+    /// </summary>
+    [Theory]
+    [InlineData(null, null)]
+    [InlineData(0.5f, 0.1f)]
+    [InlineData(-0.01f, null)]
+    [InlineData(1.01f, null)]
+    [InlineData(null, -1.01f)]
+    [InlineData(null, 1.01f)]
+    [InlineData(float.NaN, null)]
+    [InlineData(null, float.PositiveInfinity)]
+    public async Task SetVolumeAsync_不正パラメータ時_INVALID_PARAMETERを返しゲートウェイを呼ばない(float? volume, float? delta)
+    {
+        // Arrange
+        var gateway = new Mock<IPlaybackControlGateway>();
+        var sut = new PlaybackTools(gateway.Object, NullLogger<PlaybackTools>.Instance);
+
+        // Act
+        CallToolResult result = await sut.SetVolumeAsync(volume: volume, delta: delta);
+
+        // Assert
+        Assert.True(result.IsError);
+        using JsonDocument doc = ParsePayload(result);
+        Assert.False(doc.RootElement.GetProperty("ok").GetBoolean());
+        Assert.Equal(McpErrorCodes.INVALID_PARAMETER, doc.RootElement.GetProperty("error").GetProperty("code").GetString());
+        gateway.Verify(g => g.SetVolumeAsync(It.IsAny<float?>(), It.IsAny<float?>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    /// <summary>
+    /// set_volume でゲートウェイが WPF_APP_NOT_RUNNING / IPC_CONNECTION_FAILED を返した際に対応するエラーコードを返すことを検証します。
+    /// </summary>
+    [Theory]
+    [InlineData(McpErrorCodes.WPF_APP_NOT_RUNNING)]
+    [InlineData(McpErrorCodes.IPC_CONNECTION_FAILED)]
+    public async Task SetVolumeAsync_ゲートウェイ失敗時_対応するエラーコードを返す(string errorCode)
+    {
+        // Arrange
+        var gateway = new Mock<IPlaybackControlGateway>();
+        gateway
+            .Setup(g => g.SetVolumeAsync(It.IsAny<float?>(), It.IsAny<float?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(PlaybackControlResult<VolumeActionResponse>.Failure(
+                errorCode,
+                McpErrorMapper.GetPublicMessage(errorCode)));
+
+        var sut = new PlaybackTools(gateway.Object, NullLogger<PlaybackTools>.Instance);
+
+        // Act
+        CallToolResult result = await sut.SetVolumeAsync(volume: 0.5f);
+
+        // Assert
+        Assert.True(result.IsError);
+        using JsonDocument doc = ParsePayload(result);
+        Assert.Equal(errorCode, doc.RootElement.GetProperty("error").GetProperty("code").GetString());
+    }
+
+    /// <summary>
+    /// toggle_mute で省略時および明示指定時に成功応答 JSON が返却されることを検証します。
+    /// </summary>
+    [Theory]
+    [InlineData(null, true, 0.0, 0.6)]
+    [InlineData(false, false, 0.6, 0.0)]
+    public async Task ToggleMuteAsync_正常時_成功応答JSONを返す(bool? inputMuted, bool expectedMuted, double expectedVolume, double previousVolume)
+    {
+        // Arrange
+        var gateway = new Mock<IPlaybackControlGateway>();
+        gateway
+            .Setup(g => g.ToggleMuteAsync(inputMuted, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(PlaybackControlResult<VolumeActionResponse>.Success(
+                new VolumeActionResponse("toggle_mute", expectedVolume, expectedMuted, previousVolume)));
+
+        var sut = new PlaybackTools(gateway.Object, NullLogger<PlaybackTools>.Instance);
+
+        // Act
+        CallToolResult result = await sut.ToggleMuteAsync(muted: inputMuted);
+
+        // Assert
+        Assert.False(result.IsError ?? false);
+        using JsonDocument doc = ParsePayload(result);
+        JsonElement data = doc.RootElement.GetProperty("data");
+        Assert.Equal("toggle_mute", data.GetProperty("action").GetString());
+        Assert.Equal(expectedMuted, data.GetProperty("isMuted").GetBoolean());
+        Assert.Equal(expectedVolume, data.GetProperty("volume").GetDouble(), 3);
+    }
+
+    /// <summary>
+    /// toggle_mute でゲートウェイが WPF_APP_NOT_RUNNING を返した際に対応するエラーコードを返すことを検証します。
+    /// </summary>
+    [Fact]
+    public async Task ToggleMuteAsync_WPF未起動時_WPF_APP_NOT_RUNNINGを返す()
+    {
+        // Arrange
+        var gateway = new Mock<IPlaybackControlGateway>();
+        gateway
+            .Setup(g => g.ToggleMuteAsync(It.IsAny<bool?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(PlaybackControlResult<VolumeActionResponse>.Failure(
+                McpErrorCodes.WPF_APP_NOT_RUNNING,
+                McpErrorMapper.GetPublicMessage(McpErrorCodes.WPF_APP_NOT_RUNNING)));
+
+        var sut = new PlaybackTools(gateway.Object, NullLogger<PlaybackTools>.Instance);
+
+        // Act
+        CallToolResult result = await sut.ToggleMuteAsync();
+
+        // Assert
+        Assert.True(result.IsError);
+        using JsonDocument doc = ParsePayload(result);
+        Assert.Equal(McpErrorCodes.WPF_APP_NOT_RUNNING, doc.RootElement.GetProperty("error").GetProperty("code").GetString());
+    }
+
+    /// <summary>
+    /// seek_playback で秒数指定時に成功応答 JSON が返却されることを検証します。
+    /// </summary>
+    [Fact]
+    public async Task SeekPlaybackAsync_秒数指定時_成功応答JSONを返す()
+    {
+        // Arrange
+        var trackDto = new PlayedTrackDto(Guid.NewGuid(), "Seek Song", "Artist", "Album", 200.0, "03:20", @"C:\Music\seek.flac");
+        var gateway = new Mock<IPlaybackControlGateway>();
+        gateway
+            .Setup(g => g.SeekPlaybackAsync(80.0, null, null, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(PlaybackControlResult<SeekPlaybackResponse>.Success(
+                new SeekPlaybackResponse(80.0, "01:20", 200.0, "03:20", 0.4, "playing", trackDto)));
+
+        var sut = new PlaybackTools(gateway.Object, NullLogger<PlaybackTools>.Instance);
+
+        // Act
+        CallToolResult result = await sut.SeekPlaybackAsync(positionSeconds: 80.0);
+
+        // Assert
+        Assert.False(result.IsError ?? false);
+        using JsonDocument doc = ParsePayload(result);
+        JsonElement data = doc.RootElement.GetProperty("data");
+        Assert.Equal(80.0, data.GetProperty("positionSeconds").GetDouble(), 3);
+        Assert.Equal("01:20", data.GetProperty("positionString").GetString());
+        Assert.Equal(0.4, data.GetProperty("percentage").GetDouble(), 4);
+        Assert.Equal("playing", data.GetProperty("playbackState").GetString());
+        Assert.Equal("Seek Song", data.GetProperty("track").GetProperty("title").GetString());
+    }
+
+    /// <summary>
+    /// seek_playback で不正なパラメータ指定時に INVALID_PARAMETER を返しゲートウェイを呼ばないことを検証します。
+    /// </summary>
+    [Theory]
+    [InlineData(null, null, null)]
+    [InlineData(10.0, 0.5, null)]
+    [InlineData(10.0, null, 5.0)]
+    [InlineData(null, 0.5, 5.0)]
+    [InlineData(-0.1, null, null)]
+    [InlineData(null, -0.01, null)]
+    [InlineData(null, 1.01, null)]
+    [InlineData(double.NaN, null, null)]
+    [InlineData(null, null, double.PositiveInfinity)]
+    public async Task SeekPlaybackAsync_不正パラメータ時_INVALID_PARAMETERを返しゲートウェイを呼ばない(
+        double? positionSeconds,
+        double? percentage,
+        double? offsetSeconds)
+    {
+        // Arrange
+        var gateway = new Mock<IPlaybackControlGateway>();
+        var sut = new PlaybackTools(gateway.Object, NullLogger<PlaybackTools>.Instance);
+
+        // Act
+        CallToolResult result = await sut.SeekPlaybackAsync(positionSeconds, percentage, offsetSeconds);
+
+        // Assert
+        Assert.True(result.IsError);
+        using JsonDocument doc = ParsePayload(result);
+        Assert.Equal(McpErrorCodes.INVALID_PARAMETER, doc.RootElement.GetProperty("error").GetProperty("code").GetString());
+        gateway.Verify(
+            g => g.SeekPlaybackAsync(It.IsAny<double?>(), It.IsAny<double?>(), It.IsAny<double?>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+    }
+
+    /// <summary>
+    /// seek_playback でゲートウェイが NOT_FOUND / WPF_APP_NOT_RUNNING / IPC_CONNECTION_FAILED を返した際に対応するエラーコードを返すことを検証します。
+    /// </summary>
+    [Theory]
+    [InlineData(McpErrorCodes.NOT_FOUND)]
+    [InlineData(McpErrorCodes.WPF_APP_NOT_RUNNING)]
+    [InlineData(McpErrorCodes.IPC_CONNECTION_FAILED)]
+    public async Task SeekPlaybackAsync_ゲートウェイ失敗時_対応するエラーコードを返す(string errorCode)
+    {
+        // Arrange
+        var gateway = new Mock<IPlaybackControlGateway>();
+        gateway
+            .Setup(g => g.SeekPlaybackAsync(It.IsAny<double?>(), It.IsAny<double?>(), It.IsAny<double?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(PlaybackControlResult<SeekPlaybackResponse>.Failure(
+                errorCode,
+                McpErrorMapper.GetPublicMessage(errorCode)));
+
+        var sut = new PlaybackTools(gateway.Object, NullLogger<PlaybackTools>.Instance);
+
+        // Act
+        CallToolResult result = await sut.SeekPlaybackAsync(offsetSeconds: 30.0);
+
+        // Assert
+        Assert.True(result.IsError);
+        using JsonDocument doc = ParsePayload(result);
+        Assert.Equal(errorCode, doc.RootElement.GetProperty("error").GetProperty("code").GetString());
+    }
+
     private static JsonDocument ParsePayload(CallToolResult result)
     {
         var textBlock = Assert.IsType<TextContentBlock>(Assert.Single(result.Content));
