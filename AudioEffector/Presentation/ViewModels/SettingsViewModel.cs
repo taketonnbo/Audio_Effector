@@ -66,6 +66,8 @@ public class SettingsViewModel : ViewModelBase
     private DispatcherTimer? _tabBackgroundSaveTimer;
     private DispatcherTimer? _tabBackgroundPreviewTimer;
     private bool _hasPendingTabBackgroundSave;
+    private DispatcherTimer? _shuffleSettingsSaveTimer;
+    private bool _hasPendingShuffleSettingsSave;
 
     /// <summary>
     /// データ保存先ディレクトリが正常に変更された際に発火するイベント
@@ -521,6 +523,202 @@ public class SettingsViewModel : ViewModelBase
     /// <param name="Mode">設定値</param>
     /// <param name="DisplayName">画面表示名</param>
     public sealed record DsdOutputModeOption(DsdOutputMode Mode, string DisplayName);
+
+    /// <summary>
+    /// シャッフル再生モードの表示用選択肢アイテム
+    /// </summary>
+    /// <param name="Mode">設定値</param>
+    /// <param name="DisplayName">画面表示名</param>
+    public sealed record ShuffleModeOption(ShuffleMode Mode, string DisplayName);
+
+    /// <summary>
+    /// 選択可能なシャッフル再生モード一覧を取得します
+    /// </summary>
+    public IReadOnlyList<ShuffleModeOption> AvailableShuffleModes { get; } =
+    [
+        new(ShuffleMode.FullCycle, "一巡保証モード（全曲を一巡してから再シャッフル）"),
+        new(ShuffleMode.Probabilistic, "確率抽選モード（重みに応じて毎曲抽選・ラジオ風）")
+    ];
+
+    /// <summary>
+    /// 選択されているシャッフル再生モードを取得または設定します
+    /// </summary>
+    public ShuffleMode SelectedShuffleMode
+    {
+        get => _appSettings.ShuffleSettings.Mode;
+        set
+        {
+            ShuffleMode normalized = Enum.IsDefined(value) ? value : ShuffleMode.FullCycle;
+            if (_appSettings.ShuffleSettings.Mode != normalized)
+            {
+                _appSettings.ShuffleSettings.Mode = normalized;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(ShuffleModeDescription));
+                OnPropertyChanged(nameof(CanResetShuffleSettings));
+                CommandManager.InvalidateRequerySuggested();
+                ApplyAndPersistShuffleSettings(debounce: false);
+            }
+        }
+    }
+
+    /// <summary>
+    /// 現在選択中のシャッフル方式に関する補足説明テキストを取得します
+    /// </summary>
+    public string ShuffleModeDescription => _appSettings.ShuffleSettings.Mode switch
+    {
+        ShuffleMode.Probabilistic => "重み・連続性スコアに応じて毎曲確率抽選します（2曲以上では同一曲の即連続を回避）。リピート ON 時は途切れず再生し続けます。",
+        _ => "すべての未再生曲を重複なく 1 回ずつ再生してから次サイクルへ進みます。スライダー設定に応じて並び順の傾向を調整します。"
+    };
+
+    /// <summary>
+    /// アーティストの連続性・分散パラメータ（-1.0〜+1.0）を取得または設定します
+    /// </summary>
+    public double ShuffleArtistAffinity
+    {
+        get => _appSettings.ShuffleSettings.ArtistAffinity;
+        set
+        {
+            double normalized = NormalizeShuffleSliderValue(value);
+            if (!normalized.Equals(_appSettings.ShuffleSettings.ArtistAffinity))
+            {
+                _appSettings.ShuffleSettings.ArtistAffinity = normalized;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(ShuffleArtistAffinityDisplayText));
+                OnPropertyChanged(nameof(CanResetShuffleSettings));
+                CommandManager.InvalidateRequerySuggested();
+                ApplyAndPersistShuffleSettings(debounce: true);
+            }
+        }
+    }
+
+    /// <summary>
+    /// アーティスト連続性・分散パラメータの表示テキストを取得します
+    /// </summary>
+    public string ShuffleArtistAffinityDisplayText => FormatAffinityDisplayText(
+        _appSettings.ShuffleSettings.ArtistAffinity,
+        strongNegative: "強く分散",
+        mildNegative: "やや分散",
+        neutral: "標準",
+        mildPositive: "やや連続",
+        strongPositive: "連続しやすい");
+
+    /// <summary>
+    /// アルバムの連続性・分散パラメータ（-1.0〜+1.0）を取得または設定します
+    /// </summary>
+    public double ShuffleAlbumAffinity
+    {
+        get => _appSettings.ShuffleSettings.AlbumAffinity;
+        set
+        {
+            double normalized = NormalizeShuffleSliderValue(value);
+            if (!normalized.Equals(_appSettings.ShuffleSettings.AlbumAffinity))
+            {
+                _appSettings.ShuffleSettings.AlbumAffinity = normalized;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(ShuffleAlbumAffinityDisplayText));
+                OnPropertyChanged(nameof(CanResetShuffleSettings));
+                CommandManager.InvalidateRequerySuggested();
+                ApplyAndPersistShuffleSettings(debounce: true);
+            }
+        }
+    }
+
+    /// <summary>
+    /// アルバム連続性・分散パラメータの表示テキストを取得します
+    /// </summary>
+    public string ShuffleAlbumAffinityDisplayText => FormatAffinityDisplayText(
+        _appSettings.ShuffleSettings.AlbumAffinity,
+        strongNegative: "強く分散",
+        mildNegative: "やや分散",
+        neutral: "標準",
+        mildPositive: "やや連続",
+        strongPositive: "連続しやすい");
+
+    /// <summary>
+    /// 年代の連続性・分散パラメータ（-1.0〜+1.0）を取得または設定します
+    /// </summary>
+    public double ShuffleYearAffinity
+    {
+        get => _appSettings.ShuffleSettings.YearAffinity;
+        set
+        {
+            double normalized = NormalizeShuffleSliderValue(value);
+            if (!normalized.Equals(_appSettings.ShuffleSettings.YearAffinity))
+            {
+                _appSettings.ShuffleSettings.YearAffinity = normalized;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(ShuffleYearAffinityDisplayText));
+                OnPropertyChanged(nameof(CanResetShuffleSettings));
+                CommandManager.InvalidateRequerySuggested();
+                ApplyAndPersistShuffleSettings(debounce: true);
+            }
+        }
+    }
+
+    /// <summary>
+    /// 年代連続性・分散パラメータの表示テキストを取得します
+    /// </summary>
+    public string ShuffleYearAffinityDisplayText => FormatAffinityDisplayText(
+        _appSettings.ShuffleSettings.YearAffinity,
+        strongNegative: "年代を強く分散",
+        mildNegative: "年代をやや分散",
+        neutral: "標準",
+        mildPositive: "近い年代をやや繋ぐ",
+        strongPositive: "近い年代を繋ぐ");
+
+    /// <summary>
+    /// 再生回数バランスパラメータ（-1.0〜+1.0）を取得または設定します
+    /// </summary>
+    public double ShufflePlayCountBalance
+    {
+        get => _appSettings.ShuffleSettings.PlayCountBalance;
+        set
+        {
+            double normalized = NormalizeShuffleSliderValue(value);
+            if (!normalized.Equals(_appSettings.ShuffleSettings.PlayCountBalance))
+            {
+                _appSettings.ShuffleSettings.PlayCountBalance = normalized;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(ShufflePlayCountBalanceDisplayText));
+                OnPropertyChanged(nameof(CanResetShuffleSettings));
+                CommandManager.InvalidateRequerySuggested();
+                ApplyAndPersistShuffleSettings(debounce: true);
+            }
+        }
+    }
+
+    /// <summary>
+    /// 再生回数バランスパラメータの表示テキストを取得します
+    /// </summary>
+    public string ShufflePlayCountBalanceDisplayText => FormatAffinityDisplayText(
+        _appSettings.ShuffleSettings.PlayCountBalance,
+        strongNegative: "未再生・少なめ優先",
+        mildNegative: "やや少なめ優先",
+        neutral: "均等",
+        mildPositive: "ややよく聴く曲優先",
+        strongPositive: "よく聴く曲優先");
+
+    /// <summary>
+    /// シャッフル再生設定が既定値から変更されておりリセット可能かどうかを取得します
+    /// </summary>
+    public bool CanResetShuffleSettings => !_appSettings.ShuffleSettings.IsDefault;
+
+    /// <summary>
+    /// シャッフル再生設定を既定値（一巡保証・全スライダー 0.0）へ戻すコマンドを取得します
+    /// </summary>
+    public ICommand ResetShuffleSettingsCommand { get; }
+
+    /// <summary>
+    /// スライダー操作でデバウンス中のシャッフル再生設定保存およびエンジン反映を即座に確定します
+    /// </summary>
+    public void FlushPendingShuffleSettingsSave()
+    {
+        _shuffleSettingsSaveTimer?.Stop();
+        if (_hasPendingShuffleSettingsSave)
+        {
+            PersistAndApplyShuffleSettingsCore();
+        }
+    }
 
     /// <summary>
     /// 選択可能なオーディオ出力モード一覧を取得します
@@ -1371,6 +1569,7 @@ public class SettingsViewModel : ViewModelBase
         ResetSelectedTabBackgroundCommand = new RelayCommand(_ => ResetSelectedTabBackground(), _ => CanResetSelectedTabBackground);
         AdjustLrcDefaultOffsetCommand = new RelayCommand(AdjustLrcDefaultOffset);
         ResetLrcDefaultOffsetCommand = new RelayCommand(_ => ResetLrcDefaultOffset(), _ => CanResetLrcDefaultOffset);
+        ResetShuffleSettingsCommand = new RelayCommand(_ => ResetShuffleSettings(), _ => CanResetShuffleSettings);
 
         Categories = new ObservableCollection<string>
         {
@@ -2061,6 +2260,104 @@ public class SettingsViewModel : ViewModelBase
             settings.DefaultTabBackground = defaultSnapshot.Clone();
             settings.TabBackgrounds = CloneTabBackgroundDictionary(tabsSnapshot);
         });
+    }
+
+    private static double NormalizeShuffleSliderValue(double value)
+    {
+        double normalized = ShuffleSettings.NormalizeParameter(value);
+        double rounded = Math.Round(normalized, 1, MidpointRounding.AwayFromZero);
+        return rounded == 0.0 ? 0.0 : rounded;
+    }
+
+    private static string FormatAffinityDisplayText(
+        double value,
+        string strongNegative,
+        string mildNegative,
+        string neutral,
+        string mildPositive,
+        string strongPositive)
+    {
+        string numericText = value > 0.0
+            ? $"+{value:0.0}"
+            : value.ToString("0.0", CultureInfo.InvariantCulture);
+
+        string label = value switch
+        {
+            <= -0.6 => strongNegative,
+            < 0.0 => mildNegative,
+            >= 0.6 => strongPositive,
+            > 0.0 => mildPositive,
+            _ => neutral
+        };
+
+        return $"{label} ({numericText})";
+    }
+
+    private void ResetShuffleSettings()
+    {
+        if (_appSettings.ShuffleSettings.IsDefault)
+        {
+            return;
+        }
+
+        _appSettings.ShuffleSettings.ResetToDefaults();
+        OnPropertyChanged(nameof(SelectedShuffleMode));
+        OnPropertyChanged(nameof(ShuffleModeDescription));
+        OnPropertyChanged(nameof(ShuffleArtistAffinity));
+        OnPropertyChanged(nameof(ShuffleArtistAffinityDisplayText));
+        OnPropertyChanged(nameof(ShuffleAlbumAffinity));
+        OnPropertyChanged(nameof(ShuffleAlbumAffinityDisplayText));
+        OnPropertyChanged(nameof(ShuffleYearAffinity));
+        OnPropertyChanged(nameof(ShuffleYearAffinityDisplayText));
+        OnPropertyChanged(nameof(ShufflePlayCountBalance));
+        OnPropertyChanged(nameof(ShufflePlayCountBalanceDisplayText));
+        OnPropertyChanged(nameof(CanResetShuffleSettings));
+        CommandManager.InvalidateRequerySuggested();
+        ApplyAndPersistShuffleSettings(debounce: false);
+    }
+
+    private void ApplyAndPersistShuffleSettings(bool debounce)
+    {
+        if (debounce && CanUseUiDebounceTimer())
+        {
+            _hasPendingShuffleSettingsSave = true;
+            EnsureShuffleSettingsSaveTimer();
+            _shuffleSettingsSaveTimer!.Stop();
+            _shuffleSettingsSaveTimer.Start();
+            return;
+        }
+
+        _shuffleSettingsSaveTimer?.Stop();
+        PersistAndApplyShuffleSettingsCore();
+    }
+
+    private void EnsureShuffleSettingsSaveTimer()
+    {
+        if (_shuffleSettingsSaveTimer != null)
+        {
+            return;
+        }
+
+        _shuffleSettingsSaveTimer = new DispatcherTimer
+        {
+            Interval = TimeSpan.FromMilliseconds(150)
+        };
+        _shuffleSettingsSaveTimer.Tick += (_, _) =>
+        {
+            _shuffleSettingsSaveTimer?.Stop();
+            if (_hasPendingShuffleSettingsSave)
+            {
+                PersistAndApplyShuffleSettingsCore();
+            }
+        };
+    }
+
+    private void PersistAndApplyShuffleSettingsCore()
+    {
+        _hasPendingShuffleSettingsSave = false;
+        ShuffleSettings snapshot = _appSettings.ShuffleSettings.Clone();
+        _settingsService.UpdateSettings(settings => settings.ShuffleSettings = snapshot.Clone());
+        _audioService?.ApplyShuffleSettings(snapshot);
     }
 
     private static Dictionary<string, TabBackgroundConfig> CloneTabBackgroundDictionary(
