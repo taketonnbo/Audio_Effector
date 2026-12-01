@@ -1878,6 +1878,58 @@ public sealed class PlayerControlViewModelTests
         Assert.True(storedSettings.ShowSpectrumRightTelemetry);
     }
 
+    /// <summary>
+    /// SpectrumBackgroundOpacity が起動時に復元され、変更時に 0.0〜1.0 へクランプ・オーバーレイ不透明度連動・
+    /// UpdateSettings 経由の永続化が正しく行われることを検証します。
+    /// </summary>
+    [Fact]
+    public void SpectrumBackgroundOpacity_起動時復元とクランプおよびオーバーレイ不透明度算出と永続化が正しく動作すること()
+    {
+        // Arrange
+        var storedSettings = new AppSettings
+        {
+            SpectrumBackgroundOpacity = 0.6
+        };
+        var settingsMock = new Mock<ISettingsService>();
+        settingsMock.Setup(s => s.LoadSettings()).Returns(() => storedSettings);
+        settingsMock
+            .Setup(s => s.UpdateSettings(It.IsAny<Action<AppSettings>>()))
+            .Callback<Action<AppSettings>>(action => action(storedSettings));
+
+        using var sut = new PlayerControlViewModel(
+            _audioServiceMock.Object,
+            _audioEngineMock.Object,
+            _eventBus,
+            settingsMock.Object);
+
+        var notifiedProperties = new List<string?>();
+        sut.PropertyChanged += (_, e) => notifiedProperties.Add(e.PropertyName);
+
+        // Assert 1: 起動時復元とオーバーレイ不透明度
+        Assert.Equal(0.6, sut.SpectrumBackgroundOpacity, precision: 6);
+        Assert.Equal(0.4, sut.SpectrumBackgroundOverlayOpacity, precision: 6);
+
+        // Act & Assert 2: 0.0（完全不透明オーバーレイ）への変更と永続化
+        sut.SpectrumBackgroundOpacity = -0.25;
+        Assert.Equal(0.0, sut.SpectrumBackgroundOpacity, precision: 6);
+        Assert.Equal(1.0, sut.SpectrumBackgroundOverlayOpacity, precision: 6);
+        Assert.Equal(0.0, storedSettings.SpectrumBackgroundOpacity, precision: 6);
+        Assert.Contains(nameof(PlayerControlViewModel.SpectrumBackgroundOpacity), notifiedProperties);
+        Assert.Contains(nameof(PlayerControlViewModel.SpectrumBackgroundOverlayOpacity), notifiedProperties);
+
+        // Act & Assert 3: 1.0（最大透過）へのクランプと永続化
+        sut.SpectrumBackgroundOpacity = 1.5;
+        Assert.Equal(1.0, sut.SpectrumBackgroundOpacity, precision: 6);
+        Assert.Equal(0.0, sut.SpectrumBackgroundOverlayOpacity, precision: 6);
+        Assert.Equal(1.0, storedSettings.SpectrumBackgroundOpacity, precision: 6);
+
+        // Act & Assert 4: NaN 指定時は既定値へフォールバック
+        sut.SpectrumBackgroundOpacity = double.NaN;
+        Assert.Equal(AppSettings.DefaultSpectrumBackgroundOpacity, sut.SpectrumBackgroundOpacity, precision: 6);
+        Assert.Equal(1.0 - AppSettings.DefaultSpectrumBackgroundOpacity, sut.SpectrumBackgroundOverlayOpacity, precision: 6);
+        Assert.Equal(AppSettings.DefaultSpectrumBackgroundOpacity, storedSettings.SpectrumBackgroundOpacity, precision: 6);
+    }
+
     private sealed class StubPullSpectrumAudioService : IAudioService
     {
         public int PullCallCount { get; private set; }
