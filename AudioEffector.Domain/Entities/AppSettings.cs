@@ -421,6 +421,36 @@ public class AppSettings
             _tabBackgrounds = normalized;
         }
     }
+
+    /// <summary>
+    /// スペクトラムアナライザ中央ペインの表示モード（Bars / MidSide / Spectrogram、既定: Bars）
+    /// </summary>
+    public string SpectrumDisplayMode { get; set; } = "Bars";
+
+    /// <summary>
+    /// スペクトラムアナライザのピークホールド残像キャップを表示するかどうか（既定: true）
+    /// </summary>
+    public bool ShowSpectrumPeakHold { get; set; } = true;
+
+    /// <summary>
+    /// スペクトラムアナライザの dB 水平グリッド線を表示するかどうか（既定: true）
+    /// </summary>
+    public bool ShowSpectrumDbGrid { get; set; } = true;
+
+    /// <summary>
+    /// スペクトラムドロワーのヘッダー計測表示（支配周波数・FFTスペック・LUFS/CLIP）を表示するかどうか（既定: true）
+    /// </summary>
+    public bool ShowSpectrumHeaderTelemetry { get; set; } = true;
+
+    /// <summary>
+    /// スペクトラムドロワー左ペイン（ゴニオメーター・位相相関・L/R Peak/RMS・クレストファクター）を表示するかどうか（既定: true）
+    /// </summary>
+    public bool ShowSpectrumLeftMeters { get; set; } = true;
+
+    /// <summary>
+    /// スペクトラムドロワー右ペイン（シグナルパス・リミッターGR・スペクトル重心・3帯域比率）を表示するかどうか（既定: true）
+    /// </summary>
+    public bool ShowSpectrumRightTelemetry { get; set; } = true;
 }
 
 /// <summary>

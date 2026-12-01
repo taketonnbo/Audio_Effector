@@ -420,6 +420,164 @@ public sealed class SampleAggregatorTests
         Assert.True(true);
     }
 
+    /// <summary>
+    /// ステレオ入力時に TryCopyLatestStereoSamples で L/R 両チャネルが正確に分離取得できることを検証します。
+    /// </summary>
+    [Fact]
+    public void TryCopyLatestStereoSamples_ステレオ入力時_LR両チャネルが正確に分離取得できること()
+    {
+        // Arrange
+        const int fftLength = 256;
+        const int totalFrames = 600; // ラップアラウンドを発生させるフレーム数
+        var stereoSamples = new float[totalFrames * 2];
+        for (int f = 0; f < totalFrames; f++)
+        {
+            stereoSamples[f * 2] = f * 0.001f;
+            stereoSamples[(f * 2) + 1] = -f * 0.002f;
+        }
+
+        var source = new TestSampleProvider(sampleRate: 48000, channels: 2, samples: stereoSamples);
+        var sut = new SampleAggregator(source, fftLength);
+        var readBuffer = new float[stereoSamples.Length];
+        var leftDest = new float[fftLength];
+        var rightDest = new float[fftLength];
+
+        // Act
+        sut.Read(readBuffer, 0, readBuffer.Length);
+        bool copied = sut.TryCopyLatestStereoSamples(leftDest, rightDest, out int sampleRate);
+
+        // Assert
+        Assert.True(copied);
+        Assert.Equal(48000, sampleRate);
+        int expectedStart = totalFrames - fftLength;
+        for (int i = 0; i < fftLength; i++)
+        {
+            int frame = expectedStart + i;
+            Assert.Equal(frame * 0.001f, leftDest[i], precision: 6);
+            Assert.Equal(-frame * 0.002f, rightDest[i], precision: 6);
+        }
+    }
+
+    /// <summary>
+    /// モノラル入力時に TryCopyLatestStereoSamples で L チャネル波形が R チャネルへ複製されることを検証します。
+    /// </summary>
+    [Fact]
+    public void TryCopyLatestStereoSamples_モノラル入力時_LチャネルがRチャネルへ複製されること()
+    {
+        // Arrange
+        const int fftLength = 256;
+        var monoSamples = new float[fftLength];
+        for (int i = 0; i < fftLength; i++)
+        {
+            monoSamples[i] = MathF.Sin(2.0f * MathF.PI * 440.0f * i / 44100.0f);
+        }
+
+        var source = new TestSampleProvider(sampleRate: 44100, channels: 1, samples: monoSamples);
+        var sut = new SampleAggregator(source, fftLength);
+        var readBuffer = new float[fftLength];
+        var leftDest = new float[fftLength];
+        var rightDest = new float[fftLength];
+
+        // Act
+        sut.Read(readBuffer, 0, readBuffer.Length);
+        bool copied = sut.TryCopyLatestStereoSamples(leftDest, rightDest, out int sampleRate);
+
+        // Assert
+        Assert.True(copied);
+        Assert.Equal(44100, sampleRate);
+        for (int i = 0; i < fftLength; i++)
+        {
+            Assert.Equal(monoSamples[i], leftDest[i], precision: 6);
+            Assert.Equal(monoSamples[i], rightDest[i], precision: 6);
+        }
+    }
+
+    /// <summary>
+    /// 同相ステレオ（L == R）入力時に TryCalculateMidSideFftMagnitudes の Mid にピークが現れ Side が極小となることを検証します。
+    /// </summary>
+    [Fact]
+    public void TryCalculateMidSideFftMagnitudes_同相ステレオ入力時_Midにピークが出てSideが極小となること()
+    {
+        // Arrange
+        const int fftLength = 1024;
+        const int sampleRate = 44100;
+        var stereoSamples = new float[fftLength * 2];
+        for (int f = 0; f < fftLength; f++)
+        {
+            float sample = MathF.Sin(2.0f * MathF.PI * 1000.0f * f / sampleRate);
+            stereoSamples[f * 2] = sample;
+            stereoSamples[(f * 2) + 1] = sample;
+        }
+
+        var source = new TestSampleProvider(sampleRate: sampleRate, channels: 2, samples: stereoSamples);
+        var sut = new SampleAggregator(source, fftLength);
+        var readBuffer = new float[stereoSamples.Length];
+        var midMags = new double[fftLength / 2];
+        var sideMags = new double[fftLength / 2];
+
+        // Act
+        sut.Read(readBuffer, 0, readBuffer.Length);
+        bool calculated = sut.TryCalculateMidSideFftMagnitudes(midMags, sideMags, out int actualSampleRate);
+
+        // Assert
+        Assert.True(calculated);
+        Assert.Equal(sampleRate, actualSampleRate);
+
+        double maxMid = 0.0;
+        double maxSide = 0.0;
+        for (int i = 0; i < midMags.Length; i++)
+        {
+            if (midMags[i] > maxMid) maxMid = midMags[i];
+            if (sideMags[i] > maxSide) maxSide = sideMags[i];
+        }
+
+        Assert.True(maxMid > 0.1, $"同相信号で Mid ピークが十分大きいこと (actual: {maxMid})");
+        Assert.True(maxSide < 1e-6, $"同相信号で Side 振幅が極小であること (actual: {maxSide})");
+    }
+
+    /// <summary>
+    /// 逆相ステレオ（L == -R）入力時に TryCalculateMidSideFftMagnitudes の Side にピークが現れ Mid が極小となることを検証します。
+    /// </summary>
+    [Fact]
+    public void TryCalculateMidSideFftMagnitudes_逆相ステレオ入力時_Sideにピークが出てMidが極小となること()
+    {
+        // Arrange
+        const int fftLength = 1024;
+        const int sampleRate = 44100;
+        var stereoSamples = new float[fftLength * 2];
+        for (int f = 0; f < fftLength; f++)
+        {
+            float sample = MathF.Sin(2.0f * MathF.PI * 1000.0f * f / sampleRate);
+            stereoSamples[f * 2] = sample;
+            stereoSamples[(f * 2) + 1] = -sample;
+        }
+
+        var source = new TestSampleProvider(sampleRate: sampleRate, channels: 2, samples: stereoSamples);
+        var sut = new SampleAggregator(source, fftLength);
+        var readBuffer = new float[stereoSamples.Length];
+        var midMags = new double[fftLength / 2];
+        var sideMags = new double[fftLength / 2];
+
+        // Act
+        sut.Read(readBuffer, 0, readBuffer.Length);
+        bool calculated = sut.TryCalculateMidSideFftMagnitudes(midMags, sideMags, out int actualSampleRate);
+
+        // Assert
+        Assert.True(calculated);
+        Assert.Equal(sampleRate, actualSampleRate);
+
+        double maxMid = 0.0;
+        double maxSide = 0.0;
+        for (int i = 0; i < midMags.Length; i++)
+        {
+            if (midMags[i] > maxMid) maxMid = midMags[i];
+            if (sideMags[i] > maxSide) maxSide = sideMags[i];
+        }
+
+        Assert.True(maxSide > 0.1, $"逆相信号で Side ピークが十分大きいこと (actual: {maxSide})");
+        Assert.True(maxMid < 1e-6, $"逆相信号で Mid 振幅が極小であること (actual: {maxMid})");
+    }
+
     private sealed class LoopingTestSampleProvider : ISampleProvider
     {
         private readonly float[] _samples;

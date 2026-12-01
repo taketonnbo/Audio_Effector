@@ -21,11 +21,13 @@ public class SampleAggregator : ISampleProvider
     private readonly int _ringMask;
     private readonly float[] _windowLut;
 
-    // オーディオスレッド書き込み用リングバッファ（SPSC）
-    private readonly float[] _ringBuffer;
+    // オーディオスレッド書き込み用ステレオリングバッファ（SPSC）
+    private readonly float[] _ringBufferL;
+    private readonly float[] _ringBufferR;
 
     // プル型（オンデマンド）読み取り側専用ワークバッファ
     private readonly float[] _pullSampleBuffer;
+    private readonly float[] _pullSampleBufferR;
     private readonly Complex[] _pullFftBuffer;
 
     // レガシーイベント購読時のみ使用するオーディオスレッド側ワークバッファ
@@ -85,8 +87,10 @@ public class SampleAggregator : ISampleProvider
             _windowLut[i] = (float)FastFourierTransform.HammingWindow(i, fftLength);
         }
 
-        _ringBuffer = new float[_ringLength];
+        _ringBufferL = new float[_ringLength];
+        _ringBufferR = new float[_ringLength];
         _pullSampleBuffer = new float[fftLength];
+        _pullSampleBufferR = new float[fftLength];
         _pullFftBuffer = new Complex[fftLength];
 
         _eventFftBuffer = new Complex[fftLength];
@@ -126,10 +130,25 @@ public class SampleAggregator : ISampleProvider
         // 1回のReadでリング長を超える場合（例: 192kHz再生）は最新末尾スライスのみをリングへ書き込む
         int startFrame = frameCount > _ringLength ? frameCount - _ringLength : 0;
         int writeIdx = _writeIndex;
-        for (int frame = startFrame; frame < frameCount; frame++)
+        if (channels == 1)
         {
-            _ringBuffer[writeIdx] = buffer[offset + (frame * channels)];
-            writeIdx = (writeIdx + 1) & _ringMask;
+            for (int frame = startFrame; frame < frameCount; frame++)
+            {
+                float sample = buffer[offset + frame];
+                _ringBufferL[writeIdx] = sample;
+                _ringBufferR[writeIdx] = sample;
+                writeIdx = (writeIdx + 1) & _ringMask;
+            }
+        }
+        else
+        {
+            for (int frame = startFrame; frame < frameCount; frame++)
+            {
+                int frameOffset = offset + (frame * channels);
+                _ringBufferL[writeIdx] = buffer[frameOffset];
+                _ringBufferR[writeIdx] = buffer[frameOffset + 1];
+                writeIdx = (writeIdx + 1) & _ringMask;
+            }
         }
 
         _writeIndex = writeIdx;
@@ -171,11 +190,46 @@ public class SampleAggregator : ISampleProvider
         int startIdx = (writeIdx - _fftLength) & _ringMask;
         int firstPart = Math.Min(_fftLength, _ringLength - startIdx);
 
-        _ringBuffer.AsSpan(startIdx, firstPart).CopyTo(destination);
+        _ringBufferL.AsSpan(startIdx, firstPart).CopyTo(destination);
         int remaining = _fftLength - firstPart;
         if (remaining > 0)
         {
-            _ringBuffer.AsSpan(0, remaining).CopyTo(destination.Slice(firstPart, remaining));
+            _ringBufferL.AsSpan(0, remaining).CopyTo(destination.Slice(firstPart, remaining));
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// 循環バッファから直近の <see cref="FftLength"/> フレーム分のL/Rステレオ波形をロックフリーかつゼロアロケーションでコピーします
+    /// </summary>
+    /// <param name="leftDest">左チャネルのコピー先バッファ（長さは <see cref="FftLength"/> 以上）</param>
+    /// <param name="rightDest">右チャネルのコピー先バッファ（長さは <see cref="FftLength"/> 以上）</param>
+    /// <param name="sampleRate">サンプリングレート（Hz）</param>
+    /// <returns>十分なサンプルが蓄積されておりコピーに成功した場合は <see langword="true"/></returns>
+    public bool TryCopyLatestStereoSamples(Span<float> leftDest, Span<float> rightDest, out int sampleRate)
+    {
+        if (leftDest.Length < _fftLength
+            || rightDest.Length < _fftLength
+            || Volatile.Read(ref _totalWrittenSamples) < _fftLength)
+        {
+            sampleRate = 0;
+            return false;
+        }
+
+        sampleRate = _source.WaveFormat.SampleRate;
+
+        int writeIdx = Volatile.Read(ref _publishedWriteIndex);
+        int startIdx = (writeIdx - _fftLength) & _ringMask;
+        int firstPart = Math.Min(_fftLength, _ringLength - startIdx);
+
+        _ringBufferL.AsSpan(startIdx, firstPart).CopyTo(leftDest);
+        _ringBufferR.AsSpan(startIdx, firstPart).CopyTo(rightDest);
+        int remaining = _fftLength - firstPart;
+        if (remaining > 0)
+        {
+            _ringBufferL.AsSpan(0, remaining).CopyTo(leftDest.Slice(firstPart, remaining));
+            _ringBufferR.AsSpan(0, remaining).CopyTo(rightDest.Slice(firstPart, remaining));
         }
 
         return true;
@@ -222,6 +276,80 @@ public class SampleAggregator : ISampleProvider
                 double real = _pullFftBuffer[i].X;
                 double imag = _pullFftBuffer[i].Y;
                 destination[i] = Math.Sqrt((real * real) + (imag * imag));
+            }
+
+            return true;
+        }
+        finally
+        {
+            Volatile.Write(ref _pullInProgress, 0);
+        }
+    }
+
+    /// <summary>
+    /// 最新のL/Rステレオ波形スナップショットに対して呼び出し側スレッドでMid/SideそれぞれのFFTを実行し、ナイキスト周波数までの振幅を書き込みます（ゼロアロケーション）
+    /// </summary>
+    /// <param name="midMagnitudes">Mid成分（(L+R)/2）の振幅書き込み先バッファ（長さは <see cref="FftLength"/> / 2 以上）</param>
+    /// <param name="sideMagnitudes">Side成分（(L-R)/2）の振幅書き込み先バッファ（長さは <see cref="FftLength"/> / 2 以上）</param>
+    /// <param name="sampleRate">サンプリングレート（Hz）</param>
+    /// <returns>振幅の算出に成功した場合は <see langword="true"/></returns>
+    public bool TryCalculateMidSideFftMagnitudes(
+        Span<double> midMagnitudes,
+        Span<double> sideMagnitudes,
+        out int sampleRate)
+    {
+        int halfLength = _fftLength / 2;
+        if (midMagnitudes.Length < halfLength || sideMagnitudes.Length < halfLength)
+        {
+            sampleRate = 0;
+            return false;
+        }
+
+        if (Interlocked.CompareExchange(ref _pullInProgress, 1, 0) != 0)
+        {
+            sampleRate = 0;
+            return false;
+        }
+
+        try
+        {
+            if (!TryCopyLatestStereoSamples(_pullSampleBuffer, _pullSampleBufferR, out sampleRate))
+            {
+                return false;
+            }
+
+            // Mid = (L + R) * 0.5
+            for (int i = 0; i < _fftLength; i++)
+            {
+                float mid = 0.5f * (_pullSampleBuffer[i] + _pullSampleBufferR[i]);
+                _pullFftBuffer[i].X = mid * _windowLut[i];
+                _pullFftBuffer[i].Y = 0f;
+            }
+
+            FastFourierTransform.FFT(true, _log2FftLength, _pullFftBuffer);
+
+            for (int i = 0; i < halfLength; i++)
+            {
+                double real = _pullFftBuffer[i].X;
+                double imag = _pullFftBuffer[i].Y;
+                midMagnitudes[i] = Math.Sqrt((real * real) + (imag * imag));
+            }
+
+            // Side = (L - R) * 0.5
+            for (int i = 0; i < _fftLength; i++)
+            {
+                float side = 0.5f * (_pullSampleBuffer[i] - _pullSampleBufferR[i]);
+                _pullFftBuffer[i].X = side * _windowLut[i];
+                _pullFftBuffer[i].Y = 0f;
+            }
+
+            FastFourierTransform.FFT(true, _log2FftLength, _pullFftBuffer);
+
+            for (int i = 0; i < halfLength; i++)
+            {
+                double real = _pullFftBuffer[i].X;
+                double imag = _pullFftBuffer[i].Y;
+                sideMagnitudes[i] = Math.Sqrt((real * real) + (imag * imag));
             }
 
             return true;

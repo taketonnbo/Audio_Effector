@@ -4,6 +4,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using AudioEffector.Application.Common;
 using AudioEffector.Domain.Entities;
+using AudioEffector.Domain.ValueObjects;
 
 namespace AudioEffector.Application.ApplicationServices;
 
@@ -417,5 +418,44 @@ public interface IAudioService : IDisposable
     {
         sampleRate = 0;
         return false;
+    }
+
+    /// <summary>
+    /// 最新の再生ステレオ波形（L/R）スナップショットをオンデマンドでコピーします（オーディオスレッド非干渉・ゼロアロケーション）
+    /// </summary>
+    /// <param name="leftDest">左チャネル波形の書き込み先バッファ（長さはFFT長以上、既定1024）</param>
+    /// <param name="rightDest">右チャネル波形の書き込み先バッファ（長さはFFT長以上、既定1024）</param>
+    /// <param name="sampleRate">サンプリングレート（Hz）</param>
+    /// <returns>コピーに成功した場合は <see langword="true"/>、未再生・サンプル不足時は <see langword="false"/></returns>
+    bool TryGetLatestStereoSamples(Span<float> leftDest, Span<float> rightDest, out int sampleRate)
+    {
+        sampleRate = 0;
+        return false;
+    }
+
+    /// <summary>
+    /// 最新の再生ステレオ波形スナップショットからオンデマンドでMid/SideそれぞれのFFT振幅を計算し、事前確保バッファへ書き込みます（オーディオスレッド非干渉・ゼロアロケーション）
+    /// </summary>
+    /// <param name="midDest">Mid成分のFFT振幅書き込み先バッファ（長さはFFT長の半分以上、既定512）</param>
+    /// <param name="sideDest">Side成分のFFT振幅書き込み先バッファ（長さはFFT長の半分以上、既定512）</param>
+    /// <param name="sampleRate">算出対象のサンプリングレート（Hz）</param>
+    /// <returns>算出に成功した場合は <see langword="true"/>、未再生・サンプル不足・競合スキップ時は <see langword="false"/></returns>
+    bool TryGetLatestMidSideFftMagnitudes(Span<double> midDest, Span<double> sideDest, out int sampleRate)
+    {
+        sampleRate = 0;
+        return false;
+    }
+
+    /// <summary>
+    /// 現在の再生パイプラインのシグナルパス情報および最新のDSPテレメトリ（リミッターGR・クリップ回数）をロックフリーで取得します
+    /// </summary>
+    /// <returns>現在のシグナルパス＆DSPテレメトリ（未再生時は <see cref="AudioSignalPathInfo.Empty"/>）</returns>
+    AudioSignalPathInfo GetCurrentSignalPathInfo() => AudioSignalPathInfo.Empty;
+
+    /// <summary>
+    /// 再生中のオーディオ出力における 0 dBFS 超過クリップカウンタを 0 にリセットします
+    /// </summary>
+    void ResetAudioClipCount()
+    {
     }
 }

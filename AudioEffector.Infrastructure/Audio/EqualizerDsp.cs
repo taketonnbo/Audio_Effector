@@ -51,6 +51,9 @@ public class EqualizerDsp : ISampleProvider
     private int _isLimiterEnabled;
     private float _lastPeakLevel;
     private float _peakHoldLevel;
+    private float _lastLimiterGainReductionDb;
+    private float _limiterGainReductionHoldDb;
+    private long _clipCount;
 
     /// <summary>
     /// 出力音声フォーマット
@@ -84,6 +87,16 @@ public class EqualizerDsp : ISampleProvider
     /// 直近の Read 処理で計測された出力最大絶対振幅（ロックフリー参照）
     /// </summary>
     public float LastPeakLevel => Volatile.Read(ref _lastPeakLevel);
+
+    /// <summary>
+    /// 直近の Read 処理でソフトリミッターが適用した最大ゲインリダクション量（dB、通常 0.0f 以下・ロックフリー参照）
+    /// </summary>
+    public float LastLimiterGainReductionDb => Volatile.Read(ref _lastLimiterGainReductionDb);
+
+    /// <summary>
+    /// 出力サンプルの絶対振幅が 1.0f（0 dBFS）を超過した累計クリップ回数（ロックフリー参照）
+    /// </summary>
+    public long ClipCount => Interlocked.Read(ref _clipCount);
 
     /// <summary>
     /// 現在の適用済みフィルタ状態がバイパス状態（無効、または全バンド0dB・プリアンプ0dB・リミッターOFF）かどうか
@@ -202,6 +215,23 @@ public class EqualizerDsp : ISampleProvider
         return Interlocked.Exchange(ref _peakHoldLevel, 0.0f);
     }
 
+    /// <summary>
+    /// 前回呼び出し以降にソフトリミッターが適用した最大ゲインリダクション量（dB、0.0f 以下）を取得し、保持値をリセットします（ロックフリー）
+    /// </summary>
+    /// <returns>最大ゲインリダクション量（dB、未作動時は 0.0f）</returns>
+    public float ConsumeLimiterGainReductionDb()
+    {
+        return Interlocked.Exchange(ref _limiterGainReductionHoldDb, 0.0f);
+    }
+
+    /// <summary>
+    /// 累計クリップ回数カウンタを 0 にリセットします（ロックフリー）
+    /// </summary>
+    public void ResetClipCount()
+    {
+        Interlocked.Exchange(ref _clipCount, 0L);
+    }
+
     private void RecordPeakLevel(float blockPeak)
     {
         Volatile.Write(ref _lastPeakLevel, blockPeak);
@@ -210,6 +240,23 @@ public class EqualizerDsp : ISampleProvider
         while (blockPeak > current)
         {
             float observed = Interlocked.CompareExchange(ref _peakHoldLevel, blockPeak, current);
+            if (observed == current)
+            {
+                break;
+            }
+
+            current = observed;
+        }
+    }
+
+    private void RecordLimiterGainReduction(float blockMinGrDb)
+    {
+        Volatile.Write(ref _lastLimiterGainReductionDb, blockMinGrDb);
+
+        float current = Volatile.Read(ref _limiterGainReductionHoldDb);
+        while (blockMinGrDb < current)
+        {
+            float observed = Interlocked.CompareExchange(ref _limiterGainReductionHoldDb, blockMinGrDb, current);
             if (observed == current)
             {
                 break;
@@ -301,6 +348,7 @@ public class EqualizerDsp : ISampleProvider
         if (!enabled || _channels <= 0 || (activeCount == 0 && !hasPreamp && !limiterEnabled))
         {
             float bypassPeak = 0.0f;
+            long bypassClips = 0;
             int end = offset + samplesRead;
             for (int i = offset; i < end; i++)
             {
@@ -309,13 +357,26 @@ public class EqualizerDsp : ISampleProvider
                 {
                     bypassPeak = abs;
                 }
+
+                if (abs > 1.0f)
+                {
+                    bypassClips++;
+                }
+            }
+
+            if (bypassClips > 0)
+            {
+                Interlocked.Add(ref _clipCount, bypassClips);
             }
 
             RecordPeakLevel(bypassPeak);
+            RecordLimiterGainReduction(0.0f);
             return samplesRead;
         }
 
         float maxPeak = 0.0f;
+        float minGrDb = 0.0f;
+        long blockClips = 0;
         for (int n = 0; n + _channels <= samplesRead; n += _channels)
         {
             int frameOffset = offset + n;
@@ -338,7 +399,20 @@ public class EqualizerDsp : ISampleProvider
 
                 if (limiterEnabled)
                 {
-                    sample = ApplySoftLimiter(sample);
+                    float preAbs = MathF.Abs(sample);
+                    if (preAbs > LIMITER_THRESHOLD)
+                    {
+                        sample = ApplySoftLimiter(sample);
+                        float postAbs = MathF.Abs(sample);
+                        if (postAbs > 0.0f)
+                        {
+                            float grDb = 20.0f * MathF.Log10(postAbs / preAbs);
+                            if (float.IsFinite(grDb) && grDb < minGrDb)
+                            {
+                                minGrDb = grDb;
+                            }
+                        }
+                    }
                 }
 
                 buffer[frameOffset + ch] = sample;
@@ -348,10 +422,21 @@ public class EqualizerDsp : ISampleProvider
                 {
                     maxPeak = abs;
                 }
+
+                if (abs > 1.0f)
+                {
+                    blockClips++;
+                }
             }
         }
 
+        if (blockClips > 0)
+        {
+            Interlocked.Add(ref _clipCount, blockClips);
+        }
+
         RecordPeakLevel(maxPeak);
+        RecordLimiterGainReduction(minGrDb);
         return samplesRead;
     }
 }
