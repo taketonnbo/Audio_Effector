@@ -19,7 +19,7 @@ public static class McpServiceCollectionExtensions
     public const string SERVER_NAME = "AudioEffector.McpServer";
 
     /// <summary>
-    /// AudioEffector のインフラ層・アプリケーション層および MCP サーバのツール／リソース自動登録を DI コンテナへ構成します。
+    /// AudioEffector のインフラ層・アプリケーション層および MCP サーバのツール／リソース／プロンプト自動登録を DI コンテナへ構成します。
     /// トランスポート（stdio / HTTP）の登録は呼び出し元のホストランナー側で行います。
     /// </summary>
     /// <param name="services">登録対象のサービスコレクション。</param>
@@ -54,7 +54,8 @@ public static class McpServiceCollectionExtensions
                 };
             })
             .WithToolsFromAssembly(mcpAssembly)
-            .WithResourcesFromAssembly(mcpAssembly);
+            .WithResourcesFromAssembly(mcpAssembly)
+            .WithPromptsFromAssembly(mcpAssembly);
 
         return services;
     }
