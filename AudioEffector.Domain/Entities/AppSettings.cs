@@ -422,6 +422,17 @@ public class AppSettings
         }
     }
 
+    private ShuffleSettings _shuffleSettings = new();
+
+    /// <summary>
+    /// シャッフル再生のカスタマイズ設定（モード、連続性・分散、再生回数バランス）
+    /// </summary>
+    public ShuffleSettings ShuffleSettings
+    {
+        get => _shuffleSettings;
+        set => _shuffleSettings = value ?? new ShuffleSettings();
+    }
+
     /// <summary>
     /// スペクトラムアナライザ中央ペインの表示モード（Bars / MidSide / Spectrogram、既定: Bars）
     /// </summary>
