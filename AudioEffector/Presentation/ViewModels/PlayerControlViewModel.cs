@@ -223,6 +223,16 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
             if (Math.Abs(_volume - value) > 0.0001f)
             {
                 _volume = value;
+                if (value > 0.0001f)
+                {
+                    _preMuteVolume = value;
+                    if (_isMuted)
+                    {
+                        _isMuted = false;
+                        OnPropertyChanged(nameof(IsMuted));
+                    }
+                }
+
                 _audioService.Volume = value;
                 OnPropertyChanged();
                 OnPropertyChanged(nameof(VolumePercent));
@@ -257,12 +267,26 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
             {
                 if (value)
                 {
-                    _preMuteVolume = Volume > 0 ? Volume : 1.0f;
-                    Volume = 0;
+                    _preMuteVolume = _volume > 0 ? _volume : (_preMuteVolume > 0 ? _preMuteVolume : 1.0f);
+                    _audioService.SetMuted(true);
+
+                    if (Math.Abs(_volume - 0f) > 0.0001f)
+                    {
+                        _volume = 0f;
+                        OnPropertyChanged(nameof(Volume));
+                        OnPropertyChanged(nameof(VolumePercent));
+                    }
                 }
                 else
                 {
-                    Volume = _preMuteVolume;
+                    _audioService.SetMuted(false);
+
+                    if (Math.Abs(_volume - _preMuteVolume) > 0.0001f)
+                    {
+                        _volume = _preMuteVolume;
+                        OnPropertyChanged(nameof(Volume));
+                        OnPropertyChanged(nameof(VolumePercent));
+                    }
                 }
             }
         }
@@ -784,6 +808,8 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
         _audioService.PlaybackStateChanged += OnAudioServicePlaybackStateChanged;
         _audioService.PlaylistChanged += OnAudioServicePlaylistChanged;
         _audioService.VolumeChanged += OnAudioServiceVolumeChanged;
+        _audioService.MutedChanged += OnAudioServiceMutedChanged;
+        _audioService.PositionChanged += OnAudioServicePositionChanged;
         _audioService.ShuffleChanged += OnAudioServiceShuffleChanged;
         _audioService.RepeatChanged += OnAudioServiceRepeatChanged;
         _audioService.QueueSourceNameChanged += OnAudioServiceQueueSourceNameChanged;
@@ -795,12 +821,16 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
         {
             var settings = _settingsService.LoadSettings();
             _volume = settings.Volume;
+            _preMuteVolume = settings.Volume > 0.0001f ? settings.Volume : 1.0f;
             _audioService.Volume = settings.Volume;
         }
         catch
         {
             _volume = 0.5f;
+            _preMuteVolume = 0.5f;
         }
+
+        _isMuted = _audioService.IsMuted;
 
         // 定期タイマーの初期化（500ms）
         _timer = new DispatcherTimer
@@ -1274,9 +1304,65 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
     {
         RunOnUiThread(() =>
         {
-            _volume = volume;
-            OnPropertyChanged(nameof(Volume));
-            OnPropertyChanged(nameof(VolumePercent));
+            if (Math.Abs(_volume - volume) > 0.0001f)
+            {
+                _volume = volume;
+                if (volume > 0.0001f)
+                {
+                    _preMuteVolume = volume;
+                }
+
+                OnPropertyChanged(nameof(Volume));
+                OnPropertyChanged(nameof(VolumePercent));
+            }
+        });
+    }
+
+    private void OnAudioServiceMutedChanged(bool isMuted)
+    {
+        RunOnUiThread(() =>
+        {
+            if (_isMuted != isMuted)
+            {
+                _isMuted = isMuted;
+                OnPropertyChanged(nameof(IsMuted));
+            }
+        });
+    }
+
+    private void OnAudioServicePositionChanged(TimeSpan position)
+    {
+        RunOnUiThread(() =>
+        {
+            if (_isDraggingProgress)
+            {
+                return;
+            }
+
+            TimeSpan total = _audioService.TotalTime;
+            if (total <= TimeSpan.Zero && _currentTrack != null)
+            {
+                total = _currentTrack.Duration;
+            }
+
+            TimeSpan clamped = position < TimeSpan.Zero
+                ? TimeSpan.Zero
+                : (total > TimeSpan.Zero && position > total ? total : position);
+
+            CurrentTimeDisplay = clamped.ToString(@"mm\:ss", System.Globalization.CultureInfo.InvariantCulture);
+            if (total > TimeSpan.Zero)
+            {
+                TotalTimeDisplay = total.ToString(@"mm\:ss", System.Globalization.CultureInfo.InvariantCulture);
+                _isUpdatingProgressInternally = true;
+                try
+                {
+                    Progress = (clamped.TotalSeconds / total.TotalSeconds) * 100.0;
+                }
+                finally
+                {
+                    _isUpdatingProgressInternally = false;
+                }
+            }
         });
     }
 
@@ -1729,6 +1815,8 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
         _audioService.PlaybackStateChanged -= OnAudioServicePlaybackStateChanged;
         _audioService.PlaylistChanged -= OnAudioServicePlaylistChanged;
         _audioService.VolumeChanged -= OnAudioServiceVolumeChanged;
+        _audioService.MutedChanged -= OnAudioServiceMutedChanged;
+        _audioService.PositionChanged -= OnAudioServicePositionChanged;
         _audioService.ShuffleChanged -= OnAudioServiceShuffleChanged;
         _audioService.RepeatChanged -= OnAudioServiceRepeatChanged;
         _audioService.QueueSourceNameChanged -= OnAudioServiceQueueSourceNameChanged;

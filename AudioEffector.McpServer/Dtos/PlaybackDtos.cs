@@ -18,6 +18,7 @@ namespace AudioEffector.McpServer.Dtos;
 /// <param name="IsRepeatEnabled">リピート再生の有効状態。</param>
 /// <param name="UserQueueCount">予約キューの件数。</param>
 /// <param name="AlbumQueueCount">アルバム残り曲キューの件数。</param>
+/// <param name="IsMuted">現在のミュート状態。</param>
 [SuppressMessage("StyleCop.CSharp.DocumentationRules", "SA1649:File name should match first type name", Justification = "カテゴリ単位の DTO 集約ファイル規約（MCPサーバ詳細設計書 5.1 準拠）")]
 public sealed record PlaybackStateResponse(
     string PlaybackState,
@@ -30,7 +31,8 @@ public sealed record PlaybackStateResponse(
     bool IsShuffleEnabled,
     bool IsRepeatEnabled,
     int UserQueueCount,
-    int AlbumQueueCount);
+    int AlbumQueueCount,
+    bool IsMuted = false);
 
 /// <summary>
 /// <c>get_playback_queue</c> ツールの応答データ DTO です。
@@ -72,6 +74,38 @@ public sealed record EnqueueTracksResponse(
 /// <param name="Track">操作実行後の現在トラック情報（停止時・次曲なし時は <see langword="null"/>）。</param>
 public sealed record PlaybackActionResponse(
     string Action,
+    string PlaybackState,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] PlayedTrackDto? Track);
+
+/// <summary>
+/// 音量・ミュート制御ツール（<c>set_volume</c>・<c>toggle_mute</c>）の応答データ DTO です。
+/// </summary>
+/// <param name="Action">実行された操作名（<c>set_volume</c> / <c>toggle_mute</c>）。</param>
+/// <param name="Volume">操作実行後の音量（0.0〜1.0）。</param>
+/// <param name="IsMuted">操作実行後のミュート状態。</param>
+/// <param name="PreviousVolume">操作実行前の音量（0.0〜1.0）。</param>
+public sealed record VolumeActionResponse(
+    string Action,
+    double Volume,
+    bool IsMuted,
+    double PreviousVolume);
+
+/// <summary>
+/// <c>seek_playback</c> ツールの応答データ DTO です。
+/// </summary>
+/// <param name="PositionSeconds">シーク後の再生位置（秒）。</param>
+/// <param name="PositionString">フォーマット済みシーク後再生位置文字列（例: <c>01:20</c>）。</param>
+/// <param name="DurationSeconds">総再生時間（秒）。</param>
+/// <param name="DurationString">フォーマット済み総再生時間文字列（例: <c>03:45</c>）。</param>
+/// <param name="Percentage">シーク後の再生位置割合（0.0〜1.0）。</param>
+/// <param name="PlaybackState">現在の再生状態（<c>playing</c> / <c>paused</c>）。</param>
+/// <param name="Track">シーク対象のトラック情報。</param>
+public sealed record SeekPlaybackResponse(
+    double PositionSeconds,
+    string PositionString,
+    double DurationSeconds,
+    string DurationString,
+    double Percentage,
     string PlaybackState,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] PlayedTrackDto? Track);
 
