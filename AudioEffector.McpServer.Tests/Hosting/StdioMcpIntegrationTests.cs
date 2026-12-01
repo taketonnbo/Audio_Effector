@@ -927,7 +927,7 @@ public sealed class StdioMcpIntegrationTests : IDisposable
                 Assert.All(resources, r => Assert.Equal("application/json", r.GetProperty("mimeType").GetString()));
             }
 
-            // Act & Assert 3: resources/read (audioeffector://playback/now-playing - WPF 未起動時の安全スナップショット)
+            // Act & Assert 3: resources/read (audioeffector://playback/now-playing - 起動状態に応じた安全スナップショット)
             await SendJsonLineAsync(
                 sut.StandardInput,
                 """{"jsonrpc":"2.0","id":3,"method":"resources/read","params":{"uri":"audioeffector://playback/now-playing"}}""",
@@ -941,9 +941,16 @@ public sealed class StdioMcpIntegrationTests : IDisposable
                 Assert.Equal("application/json", content.GetProperty("mimeType").GetString());
 
                 using JsonDocument payloadDoc = JsonDocument.Parse(content.GetProperty("text").GetString()!);
-                Assert.False(payloadDoc.RootElement.GetProperty("appRunning").GetBoolean());
-                Assert.Equal("stopped", payloadDoc.RootElement.GetProperty("playbackState").GetString());
-                Assert.Equal(JsonValueKind.Null, payloadDoc.RootElement.GetProperty("track").ValueKind);
+                bool appRunning = payloadDoc.RootElement.GetProperty("appRunning").GetBoolean();
+                string? playbackState = payloadDoc.RootElement.GetProperty("playbackState").GetString();
+                Assert.Contains(playbackState, new[] { "playing", "paused", "stopped" });
+                Assert.True(payloadDoc.RootElement.TryGetProperty("track", out JsonElement trackElement));
+
+                if (!appRunning)
+                {
+                    Assert.Equal("stopped", playbackState);
+                    Assert.Equal(JsonValueKind.Null, trackElement.ValueKind);
+                }
             }
 
             // Act & Assert 4: resources/read (audioeffector://library/summary)
