@@ -1,5 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Text.Json.Serialization;
+using AudioEffector.Domain.Entities;
 using AudioEffector.Infrastructure.Ipc;
 
 namespace AudioEffector.McpServer.Dtos;
@@ -140,6 +141,17 @@ public sealed record PlayCollectionResponse(
     PlayedTrackDto Track);
 
 /// <summary>
+/// <c>favorite_current_track</c> および <c>set_track_favorite</c> ツールの応答データ DTO です。
+/// </summary>
+/// <param name="Track">お気に入り設定の対象となった楽曲情報。</param>
+/// <param name="IsFavorite">更新後のお気に入り状態（<see langword="true"/>: お気に入り登録済み / <see langword="false"/>: 未登録）。</param>
+/// <param name="Changed">この操作によってお気に入り状態が実際に変化したかどうか（すでに期待状態だった場合は <see langword="false"/>）。</param>
+public sealed record FavoriteTrackResponse(
+    PlayedTrackDto Track,
+    bool IsFavorite,
+    bool Changed);
+
+/// <summary>
 /// 再生制御応答で返却する楽曲情報 DTO です。
 /// </summary>
 /// <param name="Id">一意のトラック ID（GUID）。</param>
@@ -173,6 +185,25 @@ public sealed record PlayedTrackDto(
             Artist: track.Artist,
             Album: track.Album,
             DurationSeconds: track.DurationSeconds,
+            DurationString: track.DurationString,
+            FilePath: track.FilePath);
+    }
+
+    /// <summary>
+    /// <see cref="Track"/> ドメインエンティティから <see cref="PlayedTrackDto"/> を生成します。
+    /// </summary>
+    /// <param name="track">変換元のトラックエンティティ。</param>
+    /// <returns>生成された DTO。</returns>
+    public static PlayedTrackDto FromEntity(Track track)
+    {
+        ArgumentNullException.ThrowIfNull(track);
+
+        return new PlayedTrackDto(
+            Id: track.Id.Value,
+            Title: track.Title,
+            Artist: track.Artist,
+            Album: track.Album,
+            DurationSeconds: Math.Round(track.Duration.TotalSeconds, 3),
             DurationString: track.DurationString,
             FilePath: track.FilePath);
     }

@@ -1623,6 +1623,77 @@ public sealed class PlaybackToolsTests
         Assert.Equal(errorCode, doc.RootElement.GetProperty("error").GetProperty("code").GetString());
     }
 
+    /// <summary>
+    /// favorite_current_track でお気に入り登録・解除・冪等呼び出しが成功した際、track・isFavorite・changed を含む統一 JSON 応答を返すことを検証します。
+    /// </summary>
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(false, false)]
+    public async Task FavoriteCurrentTrackAsync_正常系_お気に入り状態と変更有無JSONを返す(bool isFavorite, bool changed)
+    {
+        // Arrange
+        var trackGuid = Guid.NewGuid();
+        var trackDto = new PlayedTrackDto(
+            Id: trackGuid,
+            Title: "Blue Note Morning",
+            Artist: "Miles Trio",
+            Album: "Midnight Sessions",
+            DurationSeconds: 225.5,
+            DurationString: "03:45",
+            FilePath: @"C:\Music\Jazz\BlueNote.flac");
+        var gateway = new Mock<IPlaybackControlGateway>();
+        gateway
+            .Setup(g => g.SetCurrentTrackFavoriteAsync(isFavorite, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(PlaybackControlResult<FavoriteTrackResponse>.Success(
+                new FavoriteTrackResponse(trackDto, isFavorite, changed)));
+
+        var sut = new PlaybackTools(gateway.Object, NullLogger<PlaybackTools>.Instance);
+
+        // Act
+        CallToolResult result = await sut.FavoriteCurrentTrackAsync(isFavorite: isFavorite);
+
+        // Assert
+        Assert.False(result.IsError ?? false);
+        using JsonDocument doc = ParsePayload(result);
+        Assert.True(doc.RootElement.GetProperty("ok").GetBoolean());
+        JsonElement data = doc.RootElement.GetProperty("data");
+        Assert.Equal(isFavorite, data.GetProperty("isFavorite").GetBoolean());
+        Assert.Equal(changed, data.GetProperty("changed").GetBoolean());
+        Assert.Equal(trackGuid.ToString("D"), data.GetProperty("track").GetProperty("id").GetString());
+        Assert.Equal("Blue Note Morning", data.GetProperty("track").GetProperty("title").GetString());
+    }
+
+    /// <summary>
+    /// favorite_current_track でゲートウェイが完全停止中（NOT_FOUND）や WPF 未起動（WPF_APP_NOT_RUNNING）等を返した際、統一エラー応答を返すことを検証します。
+    /// </summary>
+    [Theory]
+    [InlineData(McpErrorCodes.NOT_FOUND)]
+    [InlineData(McpErrorCodes.WPF_APP_NOT_RUNNING)]
+    [InlineData(McpErrorCodes.IPC_CONNECTION_FAILED)]
+    public async Task FavoriteCurrentTrackAsync_ゲートウェイ失敗時_対応するエラーコードを返す(string errorCode)
+    {
+        // Arrange
+        var gateway = new Mock<IPlaybackControlGateway>();
+        gateway
+            .Setup(g => g.SetCurrentTrackFavoriteAsync(It.IsAny<bool>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(PlaybackControlResult<FavoriteTrackResponse>.Failure(
+                errorCode,
+                McpErrorMapper.GetPublicMessage(errorCode)));
+
+        var sut = new PlaybackTools(gateway.Object, NullLogger<PlaybackTools>.Instance);
+
+        // Act
+        CallToolResult result = await sut.FavoriteCurrentTrackAsync();
+
+        // Assert
+        Assert.True(result.IsError);
+        using JsonDocument doc = ParsePayload(result);
+        Assert.False(doc.RootElement.GetProperty("ok").GetBoolean());
+        Assert.Equal(errorCode, doc.RootElement.GetProperty("error").GetProperty("code").GetString());
+    }
+
     private static JsonDocument ParsePayload(CallToolResult result)
     {
         var textBlock = Assert.IsType<TextContentBlock>(Assert.Single(result.Content));

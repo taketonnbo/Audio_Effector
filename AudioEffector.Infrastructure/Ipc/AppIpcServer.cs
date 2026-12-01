@@ -104,6 +104,11 @@ public sealed class AppIpcServer : IDisposable
     /// </summary>
     public const string COMMAND_SET_EQUALIZER_BANDS = "set_equalizer_bands";
 
+    /// <summary>
+    /// お気に入り登録・解除（set_favorite）コマンド名。
+    /// </summary>
+    public const string COMMAND_SET_FAVORITE = "set_favorite";
+
     private static readonly Logger Logger = LogManager.GetCurrentClassLogger();
     private static readonly UTF8Encoding Utf8NoBom = new(encoderShouldEmitUTF8Identifier: false);
     private static readonly TimeSpan ClientRequestTimeout = TimeSpan.FromSeconds(5);

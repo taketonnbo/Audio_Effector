@@ -4,6 +4,7 @@ using AudioEffector.Application.ApplicationServices;
 using AudioEffector.Application.Common;
 using AudioEffector.Domain.Entities;
 using AudioEffector.Domain.Repositories;
+using AudioEffector.Domain.Services;
 using AudioEffector.Domain.ValueObjects;
 
 namespace AudioEffector.Infrastructure.Ipc;
@@ -72,6 +73,7 @@ public sealed class PlaybackIpcCommandHandler : IAppIpcCommandHandler
     private readonly IUiDispatcher _uiDispatcher;
     private readonly Func<string, bool> _fileExists;
     private readonly Func<DateTimeOffset> _utcNow;
+    private readonly Action<Track, bool>? _onFavoriteSynced;
 
     /// <summary>
     /// <see cref="PlaybackIpcCommandHandler"/> の新しいインスタンスを初期化します。
@@ -82,14 +84,16 @@ public sealed class PlaybackIpcCommandHandler : IAppIpcCommandHandler
     /// <param name="uiDispatcher">UI スレッドディスパッチャー。</param>
     /// <param name="playlistService">プレイリストアプリケーションサービス（<c>play_playlist</c> 対応時に指定）。</param>
     /// <param name="equalizerService">イコライザーアプリケーションサービス（イコライザー制御コマンド対応時に指定）。</param>
+    /// <param name="onFavoriteSynced">お気に入り状態更新後に UI スレッド上で実行される WPF 画面同期コールバック（任意）。</param>
     public PlaybackIpcCommandHandler(
         ITrackRepository trackRepository,
         LibraryApplicationService libraryService,
         IAudioService audioService,
         IUiDispatcher uiDispatcher,
         PlaylistApplicationService? playlistService = null,
-        EqualizerApplicationService? equalizerService = null)
-        : this(trackRepository, libraryService, audioService, uiDispatcher, File.Exists, static () => DateTimeOffset.UtcNow, playlistService, equalizerService)
+        EqualizerApplicationService? equalizerService = null,
+        Action<Track, bool>? onFavoriteSynced = null)
+        : this(trackRepository, libraryService, audioService, uiDispatcher, File.Exists, static () => DateTimeOffset.UtcNow, playlistService, equalizerService, onFavoriteSynced)
     {
     }
 
@@ -104,6 +108,7 @@ public sealed class PlaybackIpcCommandHandler : IAppIpcCommandHandler
     /// <param name="utcNow">現在 UTC 時刻取得デリゲート（省略時は <see cref="DateTimeOffset.UtcNow"/>）。</param>
     /// <param name="playlistService">プレイリストアプリケーションサービス（任意）。</param>
     /// <param name="equalizerService">イコライザーアプリケーションサービス（任意）。</param>
+    /// <param name="onFavoriteSynced">お気に入り状態更新後に UI スレッド上で実行される WPF 画面同期コールバック（任意）。</param>
     internal PlaybackIpcCommandHandler(
         ITrackRepository trackRepository,
         LibraryApplicationService libraryService,
@@ -112,7 +117,8 @@ public sealed class PlaybackIpcCommandHandler : IAppIpcCommandHandler
         Func<string, bool> fileExists,
         Func<DateTimeOffset>? utcNow = null,
         PlaylistApplicationService? playlistService = null,
-        EqualizerApplicationService? equalizerService = null)
+        EqualizerApplicationService? equalizerService = null,
+        Action<Track, bool>? onFavoriteSynced = null)
     {
         ArgumentNullException.ThrowIfNull(trackRepository);
         ArgumentNullException.ThrowIfNull(libraryService);
@@ -128,6 +134,7 @@ public sealed class PlaybackIpcCommandHandler : IAppIpcCommandHandler
         _uiDispatcher = uiDispatcher;
         _fileExists = fileExists;
         _utcNow = utcNow ?? (static () => DateTimeOffset.UtcNow);
+        _onFavoriteSynced = onFavoriteSynced;
     }
 
     /// <inheritdoc />
@@ -218,6 +225,11 @@ public sealed class PlaybackIpcCommandHandler : IAppIpcCommandHandler
         if (string.Equals(request.Command, AppIpcServer.COMMAND_SET_EQUALIZER_BANDS, StringComparison.OrdinalIgnoreCase))
         {
             return await HandleSetEqualizerBandsAsync(request, cancellationToken).ConfigureAwait(false);
+        }
+
+        if (string.Equals(request.Command, AppIpcServer.COMMAND_SET_FAVORITE, StringComparison.OrdinalIgnoreCase))
+        {
+            return await HandleSetFavoriteAsync(request, cancellationToken).ConfigureAwait(false);
         }
 
         return AppIpcResponse.Failure(AppIpcErrorCodes.UNSUPPORTED_COMMAND, "unsupported_command");
@@ -1955,6 +1967,198 @@ public sealed class PlaybackIpcCommandHandler : IAppIpcCommandHandler
         }
 
         return snapshot;
+    }
+
+    private async Task<AppIpcResponse> HandleSetFavoriteAsync(AppIpcRequest request, CancellationToken cancellationToken)
+    {
+        ThrowIfCancelledOrExpired(request.DeadlineUtc, cancellationToken);
+
+        bool isFavorite = request.IsFavorite ?? true;
+        bool targetCurrentTrack = request.TargetCurrentTrack ?? false;
+        Track? targetTrack = null;
+
+        if (targetCurrentTrack)
+        {
+            AppIpcResponse? errorResponse = null;
+            bool aborted = false;
+
+            _uiDispatcher.Invoke(() =>
+            {
+                if (cancellationToken.IsCancellationRequested || IsExpired(request.DeadlineUtc))
+                {
+                    aborted = true;
+                    return;
+                }
+
+                bool isPlaying = _audioService.IsPlaying;
+                bool isPaused = _audioService.IsPaused;
+                Track? currentTrack = _audioService.CurrentTrack;
+
+                if ((!isPlaying && !isPaused) || currentTrack is null)
+                {
+                    errorResponse = AppIpcResponse.Failure(
+                        AppIpcErrorCodes.NOT_FOUND,
+                        "現在再生中または一時停止中のトラックが存在しないため、お気に入り設定を変更できません。",
+                        AppIpcErrorReasons.NO_ACTIVE_TRACK);
+                    return;
+                }
+
+                targetTrack = currentTrack;
+            });
+
+            if (aborted)
+            {
+                throw new OperationCanceledException("要求期限を超過したためお気に入り設定処理を中止しました。", cancellationToken);
+            }
+
+            if (errorResponse is not null)
+            {
+                return errorResponse;
+            }
+        }
+        else
+        {
+            bool hasTrackId = !string.IsNullOrWhiteSpace(request.TrackId);
+            bool hasFilePath = !string.IsNullOrWhiteSpace(request.FilePath);
+
+            if (!hasTrackId && !hasFilePath)
+            {
+                return AppIpcResponse.Failure(
+                    AppIpcErrorCodes.INVALID_PARAMETER,
+                    "trackId または filePath のいずれかを指定してください。");
+            }
+
+            if (hasTrackId)
+            {
+                if (!Guid.TryParse(request.TrackId!.Trim(), out Guid parsedGuid) || parsedGuid == Guid.Empty)
+                {
+                    return AppIpcResponse.Failure(
+                        AppIpcErrorCodes.INVALID_PARAMETER,
+                        "trackId には有効な GUID 文字列を指定してください。");
+                }
+
+                targetTrack = await _trackRepository
+                    .GetByIdAsync(TrackId.From(parsedGuid), cancellationToken)
+                    .ConfigureAwait(false);
+
+                if (targetTrack is null)
+                {
+                    return AppIpcResponse.Failure(
+                        AppIpcErrorCodes.NOT_FOUND,
+                        "指定された trackId に一致するトラックが見つかりません。");
+                }
+            }
+            else
+            {
+                string trimmedPath = request.FilePath!.Trim();
+                if (!Path.IsPathFullyQualified(trimmedPath))
+                {
+                    return AppIpcResponse.Failure(
+                        AppIpcErrorCodes.INVALID_PARAMETER,
+                        "filePath には絶対パスを指定してください。");
+                }
+
+                targetTrack = await _libraryService
+                    .GetRegisteredTrackByPathAsync(trimmedPath, cancellationToken)
+                    .ConfigureAwait(false);
+
+                if (targetTrack is null)
+                {
+                    if (!_fileExists(trimmedPath))
+                    {
+                        return AppIpcResponse.Failure(
+                            AppIpcErrorCodes.FILE_NOT_FOUND,
+                            "指定された音声ファイルが見つかりません。");
+                    }
+
+                    targetTrack = await _libraryService
+                        .GetTrackByPathAsync(trimmedPath, cancellationToken)
+                        .ConfigureAwait(false);
+
+                    if (targetTrack is null)
+                    {
+                        return AppIpcResponse.Failure(
+                            AppIpcErrorCodes.NOT_FOUND,
+                            "指定された音声ファイルのメタデータを解決できませんでした。");
+                    }
+                }
+            }
+        }
+
+        if (targetTrack is null)
+        {
+            throw new OperationCanceledException("要求期限を超過したためお気に入り設定処理を中止しました。", cancellationToken);
+        }
+
+        ThrowIfCancelledOrExpired(request.DeadlineUtc, cancellationToken);
+
+        bool changed = await _libraryService
+            .SetFavoriteStateAsync(targetTrack, isFavorite, cancellationToken)
+            .ConfigureAwait(false);
+
+        ThrowIfCancelledOrExpired(request.DeadlineUtc, cancellationToken);
+
+        bool abortedDuringSync = false;
+        _uiDispatcher.Invoke(() =>
+        {
+            if (cancellationToken.IsCancellationRequested || IsExpired(request.DeadlineUtc))
+            {
+                abortedDuringSync = true;
+                return;
+            }
+
+            SyncFavoriteStateOnUiThread(targetTrack, isFavorite);
+        });
+
+        if (abortedDuringSync)
+        {
+            throw new OperationCanceledException("要求期限を超過したためお気に入り表示同期を中止しました。", cancellationToken);
+        }
+
+        return AppIpcResponse.SuccessSetFavorite(CreateTrackInfo(targetTrack), isFavorite, changed);
+    }
+
+    private void SyncFavoriteStateOnUiThread(Track targetTrack, bool isFavorite)
+    {
+        targetTrack.SetFavorite(isFavorite);
+
+        var referenceEntry = FavoriteTrackEntry.FromTrack(targetTrack);
+
+        void SyncIfMatching(Track? candidate)
+        {
+            if (candidate is null || ReferenceEquals(candidate, targetTrack))
+            {
+                return;
+            }
+
+            if (candidate.Id == targetTrack.Id
+                || (!string.IsNullOrWhiteSpace(targetTrack.FilePath)
+                    && string.Equals(candidate.FilePath, targetTrack.FilePath, StringComparison.OrdinalIgnoreCase))
+                || FavoriteTrackMatcher.IsMatchForRemoval(referenceEntry, candidate))
+            {
+                candidate.SetFavorite(isFavorite);
+            }
+        }
+
+        SyncIfMatching(_audioService.CurrentTrack);
+
+        if (_audioService.UserQueue is { Count: > 0 } userQueue)
+        {
+            foreach (Track queuedTrack in userQueue)
+            {
+                SyncIfMatching(queuedTrack);
+            }
+        }
+
+        if (_audioService.AlbumQueue is { Count: > 0 } albumQueue)
+        {
+            foreach (Track queuedTrack in albumQueue)
+            {
+                SyncIfMatching(queuedTrack);
+            }
+        }
+
+        _onFavoriteSynced?.Invoke(targetTrack, isFavorite);
     }
 
     private static List<AppIpcEqualizerBandInfo> CreateEqualizerBandInfos(EqualizerPreset preset)
