@@ -4,12 +4,14 @@
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:controls="clr-namespace:AudioEffector.Presentation.Controls"
+             xmlns:converters="clr-namespace:AudioEffector.Presentation.Converters"
              xmlns:vm="clr-namespace:AudioEffector.Presentation.ViewModels"
              mc:Ignorable="d"
              d:DataContext="{d:DesignInstance Type=vm:MainViewModel}"
              SizeChanged="OnDrawerSizeChanged">
     <UserControl.Resources>
         <BooleanToVisibilityConverter x:Key="DrawerBoolToVis"/>
+        <converters:InvertBoolConverter x:Key="DrawerInvertBool"/>
 
         <Style x:Key="ModeChipButtonStyle" TargetType="Button">
             <Setter Property="Background" Value="Transparent"/>
@@ -231,7 +233,7 @@
                     <!-- Quick Settings Gear Button & Popup -->
                     <ToggleButton x:Name="SpectrumSettingsButton"
                                   IsChecked="{Binding PlayerControl.IsSpectrumSettingsPopupOpen, Mode=TwoWay}"
-                                  IsHitTestVisible="{Binding PlayerControl.IsSpectrumSettingsPopupOpen, Converter={StaticResource InvertBool}}"
+                                  IsHitTestVisible="{Binding PlayerControl.IsSpectrumSettingsPopupOpen, Converter={StaticResource DrawerInvertBool}}"
                                   Style="{StaticResource OptionChipToggleStyle}"
                                   Margin="6,0,0,0" Padding="5,1"
                                   ToolTip="スペクトラムアナライザ表示カスタマイズ">
