@@ -37,7 +37,7 @@ public partial class SpectrumAnalyzerDrawerView : UserControl
 
         LeftMeterPane.Visibility = showSidePanes ? Visibility.Visible : Visibility.Collapsed;
         RightTelemetryPane.Visibility = showSidePanes ? Visibility.Visible : Visibility.Collapsed;
-        LeftPaneColumn.Width = showSidePanes ? new GridLength(220) : new GridLength(0);
+        LeftPaneColumn.Width = showSidePanes ? new GridLength(236) : new GridLength(0);
         RightPaneColumn.Width = showSidePanes ? new GridLength(240) : new GridLength(0);
     }
 }

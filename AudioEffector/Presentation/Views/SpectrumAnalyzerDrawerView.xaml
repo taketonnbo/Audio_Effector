@@ -174,13 +174,35 @@
                     </StackPanel>
                 </StackPanel>
 
-                <!-- Right Header: Quick Option Toggles + LUFS/CLIP Slot -->
+                <!-- Right Header: Quick Option Toggles + LUFS / CLIP Indicators -->
                 <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Right"
                             Visibility="{Binding PlayerControl.IsSpectrumVisible, Converter={StaticResource DrawerBoolToVis}}">
                     <ToggleButton Content="PEAK" IsChecked="{Binding PlayerControl.ShowPeakHold}" Style="{StaticResource OptionChipToggleStyle}" ToolTip="ピークホールド表示切替"/>
                     <ToggleButton Content="dB" IsChecked="{Binding PlayerControl.ShowDbGrid}" Style="{StaticResource OptionChipToggleStyle}" ToolTip="dB 水平グリッド線表示切替"/>
-                    <!-- Step 4 (#614) LUFS / CLIP 拡張スロット -->
-                    <ContentPresenter x:Name="HeaderTelemetrySlot" Margin="6,0,0,0" VerticalAlignment="Center"/>
+                    <Border Width="1" Height="11" Background="{DynamicResource BorderBrush}" Margin="6,0"/>
+                    <TextBlock Text="{Binding PlayerControl.MomentaryLufsText}"
+                               FontSize="9.5" FontFamily="Consolas" FontWeight="SemiBold"
+                               Foreground="{DynamicResource TextForegroundBrush}"
+                               Opacity="0.88" VerticalAlignment="Center" Margin="0,0,6,0"
+                               ToolTip="Momentary LUFS（簡易 K-weighting）"/>
+                    <Button Command="{Binding PlayerControl.ResetAudioClipCountCommand}"
+                            Content="{Binding PlayerControl.ClipCountText}"
+                            ToolTip="0 dBFS 超過クリップ回数（クリックでリセット）"
+                            FontSize="9" FontFamily="Consolas" FontWeight="Bold"
+                            Padding="6,1" Cursor="Hand">
+                        <Button.Style>
+                            <Style TargetType="Button" BasedOn="{StaticResource ModeChipButtonStyle}">
+                                <Setter Property="Background" Value="#22FFFFFF"/>
+                                <Setter Property="Foreground" Value="#CBD5E1"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding PlayerControl.HasAudioClip}" Value="True">
+                                        <Setter Property="Background" Value="#DC2626"/>
+                                        <Setter Property="Foreground" Value="#FFFFFF"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Button.Style>
+                    </Button>
                 </StackPanel>
             </Grid>
         </Border>
@@ -260,17 +282,172 @@
             <!-- 3-Pane Instrument Layout (Left Slot / Center Spectrum / Right Slot) -->
             <Grid x:Name="ThreePaneGrid" Margin="10,4,10,6">
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition x:Name="LeftPaneColumn" Width="220"/>
+                    <ColumnDefinition x:Name="LeftPaneColumn" Width="236"/>
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition x:Name="RightPaneColumn" Width="240"/>
                 </Grid.ColumnDefinitions>
 
-                <!-- Left Pane Slot (Step 4: #614 Goniometer / Phase / Peak-RMS / Crest / LUFS) -->
+                <!-- Left Pane: Goniometer / Phase Correlation / L-R Peak & RMS / Crest Factor (DR) -->
                 <Border x:Name="LeftMeterPane" Grid.Column="0"
                         BorderBrush="#22FFFFFF" BorderThickness="0,0,1,0"
-                        Padding="0,0,10,0" Margin="0,2,10,2">
-                    <Grid VerticalAlignment="Center" HorizontalAlignment="Center" Opacity="0.35">
-                        <TextBlock Text="STEREO / DYNAMICS" FontSize="9" FontFamily="Consolas" Foreground="#CBD5E1"/>
+                        Padding="0,0,8,0" Margin="0,2,8,2">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="96"/>
+                            <ColumnDefinition Width="34"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+
+                        <!-- Column 0: Goniometer + Phase Correlation Bar -->
+                        <Grid Grid.Column="0">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="92"/>
+                                <RowDefinition Height="Auto"/>
+                            </Grid.RowDefinitions>
+
+                            <controls:GoniometerControl x:Name="Goniometer"
+                                                        Grid.Row="0"
+                                                        Width="88" Height="88"
+                                                        HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                        LeftSamples="{Binding PlayerControl.StereoLeftSamples}"
+                                                        RightSamples="{Binding PlayerControl.StereoRightSamples}"
+                                                        IsPlaying="{Binding IsPlaying}"
+                                                        AccentBrush="{Binding SpectrumBorderBrush}"
+                                                        FrameRevision="{Binding PlayerControl.SpectrumFrameRevision}"
+                                                        ResetRevision="{Binding PlayerControl.SpectrumResetRevision}"/>
+
+                            <!-- Phase Correlation Meter (-1.0 .. 0 .. +1.0) -->
+                            <StackPanel Grid.Row="1" Margin="2,2,2,0">
+                                <Grid Height="5" Background="#26FFFFFF">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="1"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <!-- Negative Phase (Warning Red, grows left from center) -->
+                                    <Border Grid.Column="0" Background="#EF4444" RenderTransformOrigin="1,0.5">
+                                        <Border.RenderTransform>
+                                            <ScaleTransform ScaleX="{Binding PlayerControl.PhaseNegativeScale}"/>
+                                        </Border.RenderTransform>
+                                    </Border>
+                                    <Rectangle Grid.Column="1" Fill="#88FFFFFF"/>
+                                    <!-- Positive Phase (Emerald, grows right from center) -->
+                                    <Border Grid.Column="2" Background="#10B981" RenderTransformOrigin="0,0.5">
+                                        <Border.RenderTransform>
+                                            <ScaleTransform ScaleX="{Binding PlayerControl.PhasePositiveScale}"/>
+                                        </Border.RenderTransform>
+                                    </Border>
+                                </Grid>
+                                <Grid Margin="0,2,0,0">
+                                    <TextBlock Text="-1" FontSize="8" FontFamily="Consolas" Foreground="#94A3B8" HorizontalAlignment="Left"/>
+                                    <TextBlock Text="{Binding PlayerControl.PhaseCorrelationText}" FontSize="8.5" FontFamily="Consolas" FontWeight="SemiBold" HorizontalAlignment="Center">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="Foreground" Value="#34D399"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding PlayerControl.IsPhaseNegative}" Value="True">
+                                                        <Setter Property="Foreground" Value="#F87171"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+                                    <TextBlock Text="+1" FontSize="8" FontFamily="Consolas" Foreground="#94A3B8" HorizontalAlignment="Right"/>
+                                </Grid>
+                            </StackPanel>
+                        </Grid>
+
+                        <!-- Column 1: L / R Independent Vertical Peak & RMS Meters -->
+                        <Grid Grid.Column="1" Margin="4,4,4,4">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="*"/>
+                                <RowDefinition Height="Auto"/>
+                            </Grid.RowDefinitions>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+
+                            <!-- L Meter -->
+                            <Grid Grid.Row="0" Grid.Column="0" Width="8" HorizontalAlignment="Center" Background="#22FFFFFF">
+                                <Border VerticalAlignment="Bottom" Height="100" RenderTransformOrigin="0.5,1"
+                                        Background="{Binding SpectrumBarBrush}" Opacity="0.92">
+                                    <Border.RenderTransform>
+                                        <ScaleTransform ScaleY="{Binding PlayerControl.PeakLeftScale}"/>
+                                    </Border.RenderTransform>
+                                </Border>
+                                <Border VerticalAlignment="Bottom" Height="100" RenderTransformOrigin="0.5,1"
+                                        Background="#80F8FAFC">
+                                    <Border.RenderTransform>
+                                        <ScaleTransform ScaleY="{Binding PlayerControl.RmsLeftScale}"/>
+                                    </Border.RenderTransform>
+                                </Border>
+                                <Border VerticalAlignment="Bottom" Height="100" RenderTransformOrigin="0.5,1"
+                                        BorderBrush="#F8FAFC" BorderThickness="0,2,0,0" Background="Transparent">
+                                    <Border.RenderTransform>
+                                        <ScaleTransform ScaleY="{Binding PlayerControl.PeakHoldLeftScale}"/>
+                                    </Border.RenderTransform>
+                                </Border>
+                            </Grid>
+
+                            <!-- R Meter -->
+                            <Grid Grid.Row="0" Grid.Column="1" Width="8" HorizontalAlignment="Center" Background="#22FFFFFF">
+                                <Border VerticalAlignment="Bottom" Height="100" RenderTransformOrigin="0.5,1"
+                                        Background="{Binding SpectrumBarBrush}" Opacity="0.92">
+                                    <Border.RenderTransform>
+                                        <ScaleTransform ScaleY="{Binding PlayerControl.PeakRightScale}"/>
+                                    </Border.RenderTransform>
+                                </Border>
+                                <Border VerticalAlignment="Bottom" Height="100" RenderTransformOrigin="0.5,1"
+                                        Background="#80F8FAFC">
+                                    <Border.RenderTransform>
+                                        <ScaleTransform ScaleY="{Binding PlayerControl.RmsRightScale}"/>
+                                    </Border.RenderTransform>
+                                </Border>
+                                <Border VerticalAlignment="Bottom" Height="100" RenderTransformOrigin="0.5,1"
+                                        BorderBrush="#F8FAFC" BorderThickness="0,2,0,0" Background="Transparent">
+                                    <Border.RenderTransform>
+                                        <ScaleTransform ScaleY="{Binding PlayerControl.PeakHoldRightScale}"/>
+                                    </Border.RenderTransform>
+                                </Border>
+                            </Grid>
+
+                            <TextBlock Grid.Row="1" Grid.Column="0" Text="L" FontSize="8.5" FontFamily="Consolas" Foreground="#94A3B8" HorizontalAlignment="Center" Margin="0,2,0,0"/>
+                            <TextBlock Grid.Row="1" Grid.Column="1" Text="R" FontSize="8.5" FontFamily="Consolas" Foreground="#94A3B8" HorizontalAlignment="Center" Margin="0,2,0,0"/>
+                        </Grid>
+
+                        <!-- Column 2: Numeric Cards (PEAK / RMS dBFS + Crest Factor DR + Status Badge) -->
+                        <StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="4,0,0,0">
+                            <TextBlock Text="PEAK dBFS" FontSize="8" FontFamily="Consolas" Foreground="#94A3B8"/>
+                            <TextBlock Text="{Binding PlayerControl.PeakDbText}" FontSize="11" FontFamily="Consolas" FontWeight="SemiBold" Foreground="#F1F5F9" Margin="0,0,0,4"/>
+
+                            <TextBlock Text="RMS dBFS" FontSize="8" FontFamily="Consolas" Foreground="#94A3B8"/>
+                            <TextBlock Text="{Binding PlayerControl.RmsDbText}" FontSize="11" FontFamily="Consolas" FontWeight="SemiBold" Foreground="#CBD5E1" Margin="0,0,0,6"/>
+
+                            <TextBlock Text="CREST (DR)" FontSize="8" FontFamily="Consolas" Foreground="#94A3B8"/>
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,1,0,0">
+                                <TextBlock Text="{Binding PlayerControl.CrestFactorText}" FontSize="10.5" FontFamily="Consolas" FontWeight="Bold" Foreground="#F8FAFC" VerticalAlignment="Center"/>
+                                <Border CornerRadius="3" Padding="4,1" Margin="5,0,0,0" VerticalAlignment="Center">
+                                    <Border.Style>
+                                        <Style TargetType="Border">
+                                            <Setter Property="Background" Value="#334155"/>
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding PlayerControl.CrestFactorStatus}" Value="WIDE">
+                                                    <Setter Property="Background" Value="#059669"/>
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding PlayerControl.CrestFactorStatus}" Value="NORM">
+                                                    <Setter Property="Background" Value="#0284C7"/>
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding PlayerControl.CrestFactorStatus}" Value="LOUD">
+                                                    <Setter Property="Background" Value="#D97706"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Border.Style>
+                                    <TextBlock Text="{Binding PlayerControl.CrestFactorStatus}" FontSize="8" FontFamily="Consolas" FontWeight="Bold" Foreground="#FFFFFF"/>
+                                </Border>
+                            </StackPanel>
+                        </StackPanel>
                     </Grid>
                 </Border>
 
