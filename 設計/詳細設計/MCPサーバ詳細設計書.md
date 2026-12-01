@@ -101,9 +101,10 @@ flowchart TD
     HttpHost --> CommonReg
 
     subgraph SharedCore["トランスポート非依存コア (AudioEffector.McpServer)"]
-        CommonReg --> AutoReg["属性ベース自動登録<br/>WithToolsFromAssembly / WithResourcesFromAssembly"]
+        CommonReg --> AutoReg["属性ベース自動登録<br/>WithToolsFromAssembly / WithResourcesFromAssembly / WithPromptsFromAssembly"]
         AutoReg --> Tools["Tools/*<br/>(SystemTools, LibraryTools, PlaybackTools 等)"]
-        AutoReg --> Resources["Resources/*<br/>(LibraryResources 等)"]
+        AutoReg --> Resources["Resources/*<br/>(AudioEffectorResources)"]
+        AutoReg --> Prompts["Prompts/*<br/>(AudioEffectorPrompts)"]
         Tools --> Formatter["McpResponseFormatter / McpErrorMapper<br/>(Result・例外 → 統一JSON/MCPエラー変換)"]
         Resources --> Formatter
     end
@@ -173,7 +174,7 @@ classDiagram
 | `McpServerOptions` / `McpTransportMode` | `Configuration/McpServerOptions.cs` | `stdio` / `http` 双方の起動設定を保持する将来互換設定モデル。 |
 | `IMcpHostRunner` / `StdioMcpHostRunner` | `Hosting/StdioMcpHostRunner.cs` | Generic Host を構築し、`stderr` 専用ロギング、`AddAudioEffectorMcpCore()`、および `WithStdioServerTransport()` を構成して実行する。 |
 | `HttpMcpHostRunner`（Phase 3 拡張点） | `Hosting/HttpMcpHostRunner.cs` | Phase 1 では未実装スタブ（明確なエラーメッセージ＋終了コード `2`）とし、Phase 3 で ASP.NET Core + `ModelContextProtocol.AspNetCore`（`MapMcp()`）へ差し替える。 |
-| `McpServiceCollectionExtensions` | `DependencyInjection/McpServiceCollectionExtensions.cs` | `AddInfrastructureServices()` + `AddApplicationServices()` + `AddMcpServer().WithToolsFromAssembly().WithResourcesFromAssembly()` を一括登録。`IUiDispatcher` は既定の `ImmediateUiDispatcher` を利用。 |
+| `McpServiceCollectionExtensions` | `DependencyInjection/McpServiceCollectionExtensions.cs` | `AddInfrastructureServices()` + `AddApplicationServices()` + `AddMcpServer().WithToolsFromAssembly().WithResourcesFromAssembly().WithPromptsFromAssembly()` を一括登録。`IUiDispatcher` は既定の `ImmediateUiDispatcher` を利用。 |
 | `McpJsonOptions` / `McpErrorCodes` | `Protocol/McpJsonOptions.cs`, `Protocol/McpErrorCodes.cs` | 共通 `JsonSerializerOptions`（`camelCase` / `null` 省略 / `JsonStringEnumConverter` / 日本語非エスケープ）および標準エラーコード定数を定義。 |
 | `McpResponseFormatter` / `McpErrorMapper` | `Protocol/McpResponseFormatter.cs`, `Protocol/McpErrorMapper.cs` | 正常応答 JSON のシリアライズ、`Result` / `Result<T>` 失敗および例外の統一エラーコード変換・機密詳細の非露出とログ記録を担当。 |
 | `SystemTools` / `SystemDtos` | `Tools/SystemTools.cs`, `Dtos/SystemDtos.cs` | Phase 1 の疎通確認用リファレンス実装（`ping`, `get_server_info`）および応答 DTO。 |
@@ -185,6 +186,8 @@ classDiagram
 | `IIpcReadinessProbe` / `NamedPipeIpcReadinessProbe` | `Gateways/IIpcReadinessProbe.cs`, `Gateways/NamedPipeIpcReadinessProbe.cs` | Named Pipe IPC（`AudioEffector.Ipc.v1.<CurrentUserSidHash>.s<SessionId>`）へ `ping` を送信し、WPF 本体の待受準備完了を確認するプローブ。 |
 | `PlaybackTools` / `PlaybackDtos` | `Tools/PlaybackTools.cs`, `Dtos/PlaybackDtos.cs` | Phase 2 の再生状態・キュー参照・再生制御ツール（`get_playback_state`, `get_playback_queue`, `enqueue_tracks`, `pause_playback`, `resume_playback`, `stop_playback`, `next_track`, `previous_track`, `play_track`, `play_album`, `play_playlist`）および応答 DTO（`PlaybackStateResponse`, `PlaybackQueueResponse`, `EnqueueTracksResponse`, `PlaybackActionResponse`, `PlayTrackResponse`, `PlayCollectionResponse`, `PlayedTrackDto`）。 |
 | `EqualizerTools` / `EqualizerDtos` | `Tools/EqualizerTools.cs`, `Dtos/EqualizerDtos.cs` | Phase 2 のイコライザー・プリセット制御ツール（`list_equalizer_presets`, `get_equalizer_state`, `apply_equalizer_preset`, `set_equalizer_bands`, `save_equalizer_preset`, `delete_equalizer_preset`）および応答 DTO（`EqualizerBandDto`, `EqualizerPresetSummaryDto`, `ListEqualizerPresetsResponse`, `EqualizerStateResponse`, `SaveEqualizerPresetResponse`, `DeleteEqualizerPresetResponse`）。 |
+| `AudioEffectorResources` / `ResourceDtos` | `Resources/AudioEffectorResources.cs`, `Dtos/ResourceDtos.cs` | Phase 2 の読み取り専用 JSON リソース群（`audioeffector://playback/now-playing`, `audioeffector://library/summary`, `audioeffector://tags/cloud`, `audioeffector://playlists/list`）および応答 DTO（`NowPlayingResourceDto`, `LibrarySummaryResourceDto`, `TagCloudResourceDto`, `PlaylistListResourceDto`）。 |
+| `AudioEffectorPrompts` | `Prompts/AudioEffectorPrompts.cs` | Phase 2 の定型ワークフロープロンプト群（`create_mood_playlist`, `analyze_listening_habits`, `tune_equalizer_for_current_track`）。 |
 | `IPlaybackControlGateway` / `IpcPlaybackControlGateway` | `Gateways/IPlaybackControlGateway.cs`, `Gateways/IpcPlaybackControlGateway.cs` | Named Pipe IPC 経由で起動中 WPF 本体へ再生制御・イコライザー制御コマンドを送信する抽象化ゲートウェイおよび実装。 |
 
 ### 3.3 CLI オプション・設定モデル（将来互換インターフェース）
@@ -327,8 +330,8 @@ Phase 2（#301）以降で機能カテゴリごとに子 Issue（#305, #306 等�
   - `AudioEffector.McpServer/Prompts/<Category>Prompts.cs`
   - `AudioEffector.McpServer/Dtos/<Category>Dtos.cs`
 - **属性ベース自動検出＋DI 注入**:
-  - クラスへ `[McpServerToolType]`（リソースは `[McpServerResourceType]`）、公開メソッドへ `[McpServerTool(Name = "...")]` と `[Description("...")]` を付与する。
-  - `McpServiceCollectionExtensions` の `WithToolsFromAssembly()` / `WithResourcesFromAssembly()` により自動検出されるため、**新規ツール追加時に `Program.cs` やトランスポート層の修正は一切不要**とする。
+  - クラスへ `[McpServerToolType]`（リソースは `[McpServerResourceType]`、プロンプトは `[McpServerPromptType]`）、公開メソッドへ `[McpServerTool(Name = "...")]` / `[McpServerResource(UriTemplate = "...", MimeType = "application/json")]` / `[McpServerPrompt(Name = "...")]` と `[Description("...")]` を付与する。
+  - `McpServiceCollectionExtensions` の `WithToolsFromAssembly()` / `WithResourcesFromAssembly()` / `WithPromptsFromAssembly()` により自動検出されるため、**新規ツール／リソース／プロンプト追加時に `Program.cs` やトランスポート層の修正は一切不要**とする。
   - ツールクラスはインスタンスクラスとして定義し、コンストラクタインジェクション（または SDK のメソッド引数 DI）で `LibraryApplicationService` 等のアプリケーションサービスや `IPlaybackControlGateway`、`ILogger<T>` を受け取る。
   - 業務ロジックはツールクラス内に重複実装せず、必ず `AudioEffector.Application` のサービス層またはゲートウェイへ委譲する。
 
@@ -337,7 +340,8 @@ Phase 2（#301）以降で機能カテゴリごとに子 Issue（#305, #306 等�
 | 項目 | 規約 | 例 |
 | :--- | :--- | :--- |
 | **Tool 名** | `snake_case`（小文字英数字＋`_`）。原則 `<verb>_<noun>` 形式（例外: `ping`）。 | `ping`, `get_server_info`, `search_tracks`, `play_track`, `list_playlists`, `create_playlist` |
-| **Resource URI** | `audioeffector://<category>/<resource>` | `audioeffector://library/summary`, `audioeffector://playback/status`, `audioeffector://settings/current` |
+| **Resource URI** | `audioeffector://<category>/<resource>` | `audioeffector://playback/now-playing`, `audioeffector://library/summary`, `audioeffector://tags/cloud`, `audioeffector://playlists/list` |
+| **Prompt 名** | `snake_case`（小文字英数字＋`_`） | `create_mood_playlist`, `analyze_listening_habits`, `tune_equalizer_for_current_track` |
 | **入力パラメータ名** | `camelCase`（C# 引数名と JSON スキーマを一致） | `keyword`, `artist`, `isFavoriteOnly`, `trackId`, `filePath`, `limit`, `offset` |
 | **説明文属性** | 全 Tool メソッドおよび全引数へ `[Description("...")]` を必須付与。既定値・許容範囲・単位を明記。 | `[Description("返却する最大件数（1〜200、既定値: 50）")]` |
 | **非同期・キャンセル** | I/O やサービス呼び出しを行う全 Tool は `async Task<...>` とし、末尾に `CancellationToken cancellationToken = default` を受け取る。 | `SearchTracksAsync(..., CancellationToken cancellationToken = default)` |
@@ -1556,7 +1560,42 @@ Phase 1（#296）では、MCP 基盤・DI・リポジトリ疎通・エラーハ
 - 期限超過（`deadlineUtc`）またはキャンセル要求 → `OPERATION_CANCELLED`
 - その他の未捕捉例外 → `INTERNAL_ERROR`（内部診断非露出、詳細は `ILogger` へ記録）
 
-### 5.22 将来拡張候補カテゴリ一覧（Phase 2 以降の指針）
+### 5.22 MCP Resources / Prompts 仕様（Phase 2 #642 実装）
+
+`McpServiceCollectionExtensions.AddAudioEffectorMcpCore` へ `.WithPromptsFromAssembly(mcpAssembly)` を追加し、`Tools` / `Resources` / `Prompts` の 3 要素すべてをトランスポート非依存（`stdio` / 将来 `HTTP` 両対応）で自動登録します。
+
+#### 5.22.1 MCP Resources（`AudioEffectorResources` / `ResourceDtos`）
+
+`AudioEffector.McpServer/Resources/AudioEffectorResources.cs`（`[McpServerResourceType]`）および `AudioEffector.McpServer/Dtos/ResourceDtos.cs` に、読み取り専用・副作用なし・`mimeType: "application/json"`・`McpJsonOptions.Default` 統一フォーマットの 4 リソースを実装します。すべてのメソッドは `Task<ResourceContents>`（実体は `TextResourceContents`）を返却します。
+
+| URI | Name | 主な接続先 | WPF 未起動時の挙動 |
+| :--- | :--- | :--- | :--- |
+| `audioeffector://playback/now-playing` | `now_playing` | `IPlaybackControlGateway.GetPlaybackStateAsync` | エラー終了せず `{ "appRunning": false, "playbackState": "stopped", "track": null }` の安全スナップショットを返却（予期しない例外時もログ記録の上で同スナップショットへフォールバック、`OperationCanceledException` は伝播） |
+| `audioeffector://library/summary` | `library_summary` | `ITrackRepository`, `LibraryApplicationService`, `LibraryStatsApplicationService` | そのまま利用可能（総曲数・総アルバム数・アーティスト数・お気に入り曲数・総再生時間・ハイレゾ／ロスレス曲数・累計再生概要・上位 10 ジャンル） |
+| `audioeffector://tags/cloud` | `tags_cloud` | `ITrackRepository`, `SmartTagsApplicationService.GetTagCloud` | そのまま利用可能（`totalTagCount` および使用件数降順の `tags`） |
+| `audioeffector://playlists/list` | `playlists_list` | `PlaylistApplicationService.GetAllPlaylistsAsync` | そのまま利用可能（`totalCount` および `UpdatedAt` 降順・`Name` 昇順の `playlists`） |
+
+- **`audioeffector://playback/now-playing` の出力例（WPF 未起動時）**:
+```json
+{
+  "appRunning": false,
+  "playbackState": "stopped",
+  "track": null
+}
+```
+※ `NowPlayingResourceDto.Track` には `[JsonIgnore(Condition = JsonIgnoreCondition.Never)]` を付与し、`McpJsonOptions.Default` の `WhenWritingNull` 設定下でも `track: null` を明示出力します。WPF 起動中は `appRunning: true` に加え `positionSeconds`, `positionString`, `durationSeconds`, `durationString`, `volume`, `isMuted`, `isShuffleEnabled`, `isRepeatEnabled`, `userQueueCount`, `albumQueueCount` を含みます。
+
+#### 5.22.2 MCP Prompts（`AudioEffectorPrompts`）
+
+`AudioEffector.McpServer/Prompts/AudioEffectorPrompts.cs`（`[McpServerPromptType]`）に、定型ワークフローを呼び出せる 3 種のプロンプトテンプレートを実装します。すべて `PromptMessage`（`Role = Role.User`, `TextContentBlock`）を返却し、不正／省略引数時も例外を投げず安全な既定値へフォールバックします。
+
+| Prompt 名 | 引数 | ワークフロー概要 |
+| :--- | :--- | :--- |
+| `create_mood_playlist` | `mood`（必須、空白時は `"おまかせの気分"` へフォールバック）, `trackCount`（任意、文字列、既定 `"15"`、`1`〜`200` 範囲外・非数値は `15` へフォールバック） | `audioeffector://library/summary`・`audioeffector://tags/cloud`・`search_tracks`・`list_tags` で探索 → 候補選定 → `create_playlist` → 必要に応じ `launch_app` & `play_playlist` |
+| `analyze_listening_habits` | `focus`（任意、例: `"隠れた名曲の発掘"`, `"ジャンル偏り分析"`） | `audioeffector://library/summary`・`audioeffector://playlists/list`・`get_library_stats`・`get_top_played_tracks`・`get_listening_stats` で傾向分析レポートおよびおすすめプレイリスト案を提示 |
+| `tune_equalizer_for_current_track` | `preference`（任意、例: `"低音重視"`, `"ボーカル明瞭"`, `"深夜リスニング"`） | `audioeffector://playback/now-playing` で再生中トラックと起動状態を確認 → `list_equalizer_presets` / `get_equalizer_state` 参照 → 10 バンド EQ 設定提案および `apply_equalizer_preset` / `set_equalizer_bands` / `save_equalizer_preset` による適用 |
+
+### 5.23 将来拡張候補カテゴリ一覧（Phase 2 以降の指針）
 
 個別ツールの詳細スキーマ・バリデーション・実装仕様は Phase 2 親 Issue（#301）配下の各子 Issue にて順次策定し、実装に合わせて本設計書および機能仕様書へ追記します。
 
@@ -1568,6 +1607,7 @@ Phase 1（#296）では、MCP 基盤・DI・リポジトリ疎通・エラーハ
 | **スマートタグ・スマートミックス** | `list_tags`, `get_track_tags`, `add_tags_to_tracks`, `remove_tags_from_tracks`, `generate_smart_mix` | `SmartTagsApplicationService` / `ITrackRepository` / `PlaylistApplicationService` | #639（スマートタグ管理・スマートミックス生成） |
 | **リスニング統計・ライブラリ統計** | `get_listening_stats`, `get_top_played_tracks`, `get_library_stats` | `ListeningStatsApplicationService` / `LibraryStatsApplicationService` / `LibraryApplicationService` / `ITrackRepository` | #640（リスニング統計・ライブラリ統計） |
 | **イコライザー・プリセット** | `list_equalizer_presets`, `get_equalizer_state`, `apply_equalizer_preset`, `set_equalizer_bands`, `save_equalizer_preset`, `delete_equalizer_preset` | `EqualizerApplicationService` / `IPlaybackControlGateway` | #637（イコライザー・プリセット制御） |
+| **MCP Resources / Prompts** | `audioeffector://playback/now-playing`, `audioeffector://library/summary`, `audioeffector://tags/cloud`, `audioeffector://playlists/list`, `create_mood_playlist`, `analyze_listening_habits`, `tune_equalizer_for_current_track` | `AudioEffectorResources` / `AudioEffectorPrompts` | #642（MCP Resources / Prompts 導入） |
 | **アプリ設定** | `get_settings`, `update_settings` | `SettingsApplicationService` / `ISettingsService` | 順次起票 |
 | **再生制御・再生キュー連携** | `get_playback_state`, `get_playback_queue`, `enqueue_tracks`, `pause_playback`, `resume_playback`, `stop_playback`, `next_track`, `previous_track`, `set_volume`, `toggle_mute`, `seek_playback`, `favorite_current_track`, `play_track`, `play_album`, `play_playlist` | `IPlaybackControlGateway` → WPF `IAudioService` / `AudioApplicationService` / `LibraryApplicationService` | #306（曲の再生）, #328（再生状態の取得）, #329（基本再生制御）, #330（アルバム・プレイリスト再生）, #333（再生キューの参照）, #334（再生キューの追加）, #638（音量・ミュート・シーク）, #641（お気に入り登録・解除）ほか |
 
@@ -1598,4 +1638,4 @@ Phase 1（#296）では、MCP 基盤・DI・リポジトリ疎通・エラーハ
   - [インフラストラクチャ層詳細設計書](アーキテクチャ/インフラストラクチャ層詳細設計書.md)
   - [プレゼンテーション層詳細設計書](アーキテクチャ/プレゼンテーション層詳細設計書.md)
   - [テスト方針書](テスト仕様/テスト方針書.md)
-- **関連 Issue**: [#294](https://github.com/taketonnbo/Audio_Effector/issues/294), [#295](https://github.com/taketonnbo/Audio_Effector/issues/295), [#296](https://github.com/taketonnbo/Audio_Effector/issues/296), [#298](https://github.com/taketonnbo/Audio_Effector/issues/298), [#301](https://github.com/taketonnbo/Audio_Effector/issues/301), [#303](https://github.com/taketonnbo/Audio_Effector/issues/303), [#305](https://github.com/taketonnbo/Audio_Effector/issues/305), [#306](https://github.com/taketonnbo/Audio_Effector/issues/306), [#308](https://github.com/taketonnbo/Audio_Effector/issues/308), [#309](https://github.com/taketonnbo/Audio_Effector/issues/309), [#310](https://github.com/taketonnbo/Audio_Effector/issues/310), [#311](https://github.com/taketonnbo/Audio_Effector/issues/311), [#316](https://github.com/taketonnbo/Audio_Effector/issues/316), [#328](https://github.com/taketonnbo/Audio_Effector/issues/328), [#329](https://github.com/taketonnbo/Audio_Effector/issues/329), [#330](https://github.com/taketonnbo/Audio_Effector/issues/330), [#331](https://github.com/taketonnbo/Audio_Effector/issues/331), [#333](https://github.com/taketonnbo/Audio_Effector/issues/333), [#334](https://github.com/taketonnbo/Audio_Effector/issues/334), [#335](https://github.com/taketonnbo/Audio_Effector/issues/335), [#336](https://github.com/taketonnbo/Audio_Effector/issues/336), [#337](https://github.com/taketonnbo/Audio_Effector/issues/337), [#637](https://github.com/taketonnbo/Audio_Effector/issues/637), [#638](https://github.com/taketonnbo/Audio_Effector/issues/638), [#639](https://github.com/taketonnbo/Audio_Effector/issues/639), [#640](https://github.com/taketonnbo/Audio_Effector/issues/640), [#641](https://github.com/taketonnbo/Audio_Effector/issues/641)
+- **関連 Issue**: [#294](https://github.com/taketonnbo/Audio_Effector/issues/294), [#295](https://github.com/taketonnbo/Audio_Effector/issues/295), [#296](https://github.com/taketonnbo/Audio_Effector/issues/296), [#298](https://github.com/taketonnbo/Audio_Effector/issues/298), [#301](https://github.com/taketonnbo/Audio_Effector/issues/301), [#303](https://github.com/taketonnbo/Audio_Effector/issues/303), [#305](https://github.com/taketonnbo/Audio_Effector/issues/305), [#306](https://github.com/taketonnbo/Audio_Effector/issues/306), [#308](https://github.com/taketonnbo/Audio_Effector/issues/308), [#309](https://github.com/taketonnbo/Audio_Effector/issues/309), [#310](https://github.com/taketonnbo/Audio_Effector/issues/310), [#311](https://github.com/taketonnbo/Audio_Effector/issues/311), [#316](https://github.com/taketonnbo/Audio_Effector/issues/316), [#328](https://github.com/taketonnbo/Audio_Effector/issues/328), [#329](https://github.com/taketonnbo/Audio_Effector/issues/329), [#330](https://github.com/taketonnbo/Audio_Effector/issues/330), [#331](https://github.com/taketonnbo/Audio_Effector/issues/331), [#333](https://github.com/taketonnbo/Audio_Effector/issues/333), [#334](https://github.com/taketonnbo/Audio_Effector/issues/334), [#335](https://github.com/taketonnbo/Audio_Effector/issues/335), [#336](https://github.com/taketonnbo/Audio_Effector/issues/336), [#337](https://github.com/taketonnbo/Audio_Effector/issues/337), [#637](https://github.com/taketonnbo/Audio_Effector/issues/637), [#638](https://github.com/taketonnbo/Audio_Effector/issues/638), [#639](https://github.com/taketonnbo/Audio_Effector/issues/639), [#640](https://github.com/taketonnbo/Audio_Effector/issues/640), [#641](https://github.com/taketonnbo/Audio_Effector/issues/641), [#642](https://github.com/taketonnbo/Audio_Effector/issues/642)
