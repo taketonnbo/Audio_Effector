@@ -364,15 +364,13 @@
                 </Style>
             </Grid.Style>
 
-            <!-- Spectrum-only Theme Backdrop Overlay (Controls transparency of shared TabBackgroundLayer beneath; solid theme backdrop when no tab background is visible) -->
-            <Border x:Name="SpectrumBackgroundOverlay" IsHitTestVisible="False">
+            <!-- Spectrum-only Dark Instrument Backdrop Overlay (#0A0D14 preserves meter legibility in both Dark & Light themes) -->
+            <Border x:Name="SpectrumBackgroundOverlay" Background="#0A0D14" IsHitTestVisible="False">
                 <Border.Style>
                     <Style TargetType="Border">
-                        <Setter Property="Background" Value="{DynamicResource WindowBackgroundBrush}"/>
                         <Setter Property="Opacity" Value="{Binding PlayerControl.SpectrumBackgroundOverlayOpacity}"/>
                         <Style.Triggers>
                             <DataTrigger Binding="{Binding IsTabBackgroundVisible}" Value="False">
-                                <Setter Property="Background" Value="{DynamicResource PanelBackgroundBrush}"/>
                                 <Setter Property="Opacity" Value="1"/>
                             </DataTrigger>
                         </Style.Triggers>
