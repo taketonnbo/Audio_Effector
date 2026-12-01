@@ -209,6 +209,30 @@ public interface IPlaybackControlGateway
         float? preampDb,
         bool? isLimiterEnabled,
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// 起動中の Audio Effector 本体で現在再生中または一時停止中の楽曲をお気に入り登録または解除します。
+    /// </summary>
+    /// <param name="isFavorite">設定するお気に入り状態（<see langword="true"/>: 登録 / <see langword="false"/>: 解除）。</param>
+    /// <param name="cancellationToken">キャンセル要求トークン。</param>
+    /// <returns>お気に入り設定結果または標準エラーコードを含む処理結果。</returns>
+    Task<PlaybackControlResult<FavoriteTrackResponse>> SetCurrentTrackFavoriteAsync(
+        bool isFavorite,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// 起動中の Audio Effector 本体へ指定トラックのお気に入り設定コマンドを送信し、永続化と WPF 画面同期を行います。
+    /// </summary>
+    /// <param name="trackId">対象トラックの ID（省略可。<paramref name="filePath"/> と両方指定時は優先）。</param>
+    /// <param name="filePath">対象音声ファイルの絶対パス（<paramref name="trackId"/> 未指定時に使用）。</param>
+    /// <param name="isFavorite">設定するお気に入り状態（<see langword="true"/>: 登録 / <see langword="false"/>: 解除）。</param>
+    /// <param name="cancellationToken">キャンセル要求トークン。</param>
+    /// <returns>お気に入り設定結果または標準エラーコードを含む処理結果。</returns>
+    Task<PlaybackControlResult<FavoriteTrackResponse>> SetTrackFavoriteAsync(
+        TrackId? trackId,
+        string? filePath,
+        bool isFavorite,
+        CancellationToken cancellationToken = default);
 }
 
 /// <summary>
