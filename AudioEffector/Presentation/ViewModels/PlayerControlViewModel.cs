@@ -207,6 +207,11 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
             if (SetProperty(ref _isPlaying, value))
             {
                 UpdateSpectrumTimerState();
+                if (!value)
+                {
+                    ResetSpectrum();
+                }
+
                 PlaybackStateChanged?.Invoke(value);
             }
         }
@@ -1039,6 +1044,16 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
         get => _peakHoldRightScale;
         private set => SetProperty(ref _peakHoldRightScale, value);
     }
+
+    /// <summary>
+    /// 左チャネルピークホールド水平ライン（2px）の Y オフセット（96px メータートラック基準）
+    /// </summary>
+    public double PeakHoldLeftOffsetY => -(_peakHoldLeftScale * 94.0);
+
+    /// <summary>
+    /// 右チャネルピークホールド水平ライン（2px）の Y オフセット（96px メータートラック基準）
+    /// </summary>
+    public double PeakHoldRightOffsetY => -(_peakHoldRightScale * 94.0);
 
     /// <summary>
     /// 最新ピークレベル表示テキスト（dBFS）
@@ -2168,8 +2183,8 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
         PeakRightScale = SmoothMeter(PeakRightScale, targetPeakR);
         RmsLeftScale = SmoothMeter(RmsLeftScale, targetRmsL);
         RmsRightScale = SmoothMeter(RmsRightScale, targetRmsR);
-        UpdatePeakHold(PeakLeftScale, ref _peakHoldLeftScale, ref _peakHoldLeftCount, nameof(PeakHoldLeftScale));
-        UpdatePeakHold(PeakRightScale, ref _peakHoldRightScale, ref _peakHoldRightCount, nameof(PeakHoldRightScale));
+        UpdatePeakHold(PeakLeftScale, ref _peakHoldLeftScale, ref _peakHoldLeftCount, nameof(PeakHoldLeftScale), nameof(PeakHoldLeftOffsetY));
+        UpdatePeakHold(PeakRightScale, ref _peakHoldRightScale, ref _peakHoldRightCount, nameof(PeakHoldRightScale), nameof(PeakHoldRightOffsetY));
 
         double smoothedPhase = _phaseCorrelation + ((snapshot.PhaseCorrelation - _phaseCorrelation) * 0.35);
         PhaseCorrelation = smoothedPhase;
@@ -2211,7 +2226,7 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
             : current - ((current - target) * 0.14);
     }
 
-    private void UpdatePeakHold(double currentLevel, ref double holdValue, ref int holdFrames, string propertyName)
+    private void UpdatePeakHold(double currentLevel, ref double holdValue, ref int holdFrames, string scalePropertyName, string offsetPropertyName)
     {
         double nextHold = holdValue;
         if (currentLevel >= holdValue)
@@ -2231,7 +2246,8 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
         if (Math.Abs(nextHold - holdValue) > 1e-4)
         {
             holdValue = nextHold;
-            OnPropertyChanged(propertyName);
+            OnPropertyChanged(scalePropertyName);
+            OnPropertyChanged(offsetPropertyName);
         }
     }
 
@@ -2405,6 +2421,8 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
             _peakHoldRightCount = 0;
             OnPropertyChanged(nameof(PeakHoldLeftScale));
             OnPropertyChanged(nameof(PeakHoldRightScale));
+            OnPropertyChanged(nameof(PeakHoldLeftOffsetY));
+            OnPropertyChanged(nameof(PeakHoldRightOffsetY));
             PeakDbText = "-∞";
             RmsDbText = "-∞";
             CrestFactorDb = 0.0;
