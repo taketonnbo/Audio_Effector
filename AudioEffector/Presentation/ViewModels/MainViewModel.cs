@@ -812,7 +812,6 @@ namespace AudioEffector.Presentation.ViewModels
             }
         }
 
-        private BitmapImage? _favoritesImage;
         private BitmapImage? _defaultNowPlayingImage;
 
         private Track? _lastPlayedTrack;
@@ -908,10 +907,6 @@ namespace AudioEffector.Presentation.ViewModels
                 Playlist.ViewRequested += viewType =>
                 {
                     CurrentViewType = viewType;
-                    if (viewType == ViewType.PlaylistTracks)
-                    {
-                        Playlist.SetBackgroundImage(NowPlayingImage ?? _defaultNowPlayingImage);
-                    }
                 };
                 Playlist.PlaybackRequested += (tracks, name, subtitle) =>
                 {
@@ -1458,16 +1453,6 @@ namespace AudioEffector.Presentation.ViewModels
                 bitmapNowPlaying.EndInit();
                 bitmapNowPlaying.Freeze();
                 _defaultNowPlayingImage = bitmapNowPlaying;
-
-                // Load Favorites Image (Phase 8)
-                var uriFav = new Uri("pack://application:,,,/Assets/Images/favorites_bg.png");
-                var bitmapFav = new BitmapImage();
-                bitmapFav.BeginInit();
-                bitmapFav.UriSource = uriFav;
-                bitmapFav.CacheOption = BitmapCacheOption.OnLoad;
-                bitmapFav.EndInit();
-                bitmapFav.Freeze();
-                _favoritesImage = bitmapFav;
             }
             catch (Exception ex)
             {
@@ -2741,16 +2726,6 @@ namespace AudioEffector.Presentation.ViewModels
                 });
             }
 
-            // Phase 9: Logic Update
-            // If viewing Favorites, FORCE Background to Galaxy.
-            if (IsFavoritesView && _favoritesImage != null)
-            {
-                Playlist?.SetFavoritesBackgroundImage(_favoritesImage);
-            }
-            // If viewing anything else (Playlist), use Track Art (NowPlayingImage).
-            // But NowPlayingImage is not yet updated here (async).
-            // So we wait for async block below.
-
             var customArtworkLoader = TrackArtworkBytesLoader;
             if (track != null && (customArtworkLoader != null || File.Exists(track.FilePath)))
             {
@@ -2833,12 +2808,6 @@ namespace AudioEffector.Presentation.ViewModels
 
                             NowPlayingImage = image;
                             MiniPlayerAlbumArtImage = image;
-
-                            // Phase 9: Update PlaylistBackgroundImage if NOT favorites view
-                            if (!IsFavoritesView)
-                            {
-                                Playlist?.SetBackgroundImage(image);
-                            }
 
                             // Update Spectrum Bar Color
                             UpdateSpectrumBrush(image);
@@ -3534,7 +3503,7 @@ namespace AudioEffector.Presentation.ViewModels
         {
             CurrentViewType = ViewType.Favorites;
             var favoriteTracks = Library?.GetFavoriteTracks(path => LoadTrack(path, resolveFavoriteState: false)) ?? Array.Empty<Track>();
-            Playlist?.ShowFavorites(favoriteTracks, _favoritesImage);
+            Playlist?.ShowFavorites(favoriteTracks);
         }
 
         private void ShowLibrary()

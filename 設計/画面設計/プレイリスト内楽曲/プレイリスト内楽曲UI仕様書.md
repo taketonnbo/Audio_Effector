@@ -35,7 +35,7 @@
 
 ## 3. 画面配置とペインレイアウト
 
-`CurrentViewType = PlaylistTracks`、`DataContext` は `MainViewModel.Playlist`（`PlaylistViewModel`）。行0がヘッダー（`Auto`：2×2分割サムネイル、`CurrentPlaylistName`、右端の閉じるボタン `X`）、行1が仮想化楽曲 `ListBox`（`*`）の2行構成。背景には再生中アルバムアート（`BlurEffect`＋半透明暗幕）を両行にまたがって透過配置する。
+`CurrentViewType = PlaylistTracks`、`DataContext` は `MainViewModel.Playlist`（`PlaylistViewModel`）。ルート `Grid` は透過背景（`Transparent`）とし、`MainWindow.xaml` 背面の共通タブ背景レイヤー（`TabBackgroundLayer`：プレイリスト個別設定 → すべてのタブ共通設定）の上に、行0がヘッダー（`Auto`：2×2分割サムネイル、`CurrentPlaylistName`、右端の閉じるボタン `X`）、行1が仮想化楽曲 `ListBox`（`*`）の2行構成とする（#666）。
 
 ## 4. デザイントークンの適用
 
@@ -64,7 +64,7 @@
 
 ## 7. パフォーマンス最適化要件
 
-楽曲ListBoxはIsVirtualizing=True、Recycling、Pixel、CanContentScroll=Trueの4条件を指定し、親ScrollViewerは置かない。静的背景にBlurEffectを使用する。アートは非同期取得、表示切替は親のContentTemplateで行う。
+楽曲ListBoxはIsVirtualizing=True、Recycling、Pixel、CanContentScroll=Trueの4条件を指定し、親ScrollViewerは置かない。独自背景レイヤーおよびリアルタイム `BlurEffect` は撤去済みであり、事前ブラー・キャッシュ機構を備えた共通タブ背景レイヤー（`TabBackgroundLayer`）を透過表示する（#666）。アートは非同期取得、表示切替は親のContentTemplateで行う。
 
 共通要件は[共通パフォーマンス設計方針](../../詳細設計/速度改善/00_共通パフォーマンス設計方針.md)および[UI スレッド・非同期制御・コレクション更新最適化詳細設計書](../../詳細設計/速度改善/03_UIスレッド・非同期制御・コレクション更新最適化.md)に従う。プレイリスト一覧の読み込みは初回表示時の `EnsurePlaylistsLoadedAsync()` で遅延実行し、起動時の同期 I/O を回避する（#510）。多数の項目の標準指定は `IsVirtualizing=True / VirtualizationMode=Recycling / ScrollUnit=Pixel / CanContentScroll=True`。上記の個別構成と区別して適用範囲を判断する。
 
@@ -78,3 +78,4 @@
 - [ライブラリ全体リスニング統計UI仕様書](../ライブラリ全体リスニング統計/ライブラリ全体リスニング統計UI仕様書.md)
 - [コードビハインド](../../../AudioEffector/Presentation/Views/PlaylistTracksView.xaml.cs)
 - [PlaylistViewModel](../../../AudioEffector/Presentation/ViewModels/PlaylistViewModel.cs)
+- 関連Issue: [#666](https://github.com/taketonnbo/Audio_Effector/issues/666)（独自背景・リアルタイム `BlurEffect` 撤去と共通タブ背景レイヤー連動）

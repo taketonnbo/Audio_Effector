@@ -1201,4 +1201,95 @@ public sealed class LibraryViewTests
             Assert.Equal(expectedDecodeWidth, vm.AlbumArtDecodePixelWidth);
         });
     }
+
+    /// <summary>
+    /// リスト表示で機器選択モードの有無（IsSelectionMode = false / true）にかかわらず、
+    /// Expander 展開後の列ヘッダーと展開楽曲行（TrackRowBorder）配下に CheckBox やスペーサーが生成されず、
+    /// 8 列構成で整列しかつバインディングエラーが 0 件であることを検証します。
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ListView展開楽曲リスト_選択モード有無にかかわらず_CheckBoxが生成されず8列構成でバインディングエラーが0件であること(bool isSelectionMode)
+    {
+        RunInStaThread(() =>
+        {
+            // Arrange
+            using var vm = CreateViewModel();
+            vm.IsGridView = false;
+
+            var album = new Album("List Album", "List Artist");
+            for (int i = 1; i <= 3; i++)
+            {
+                album.Tracks.Add(new Track(
+                    TrackId.New(),
+                    AudioPath.Create($@"C:\Music\list_{i}.flac"),
+                    $"List Track {i}",
+                    "List Artist",
+                    "List Album",
+                    TimeSpan.FromMinutes(3) + TimeSpan.FromSeconds(i * 10),
+                    trackNumber: (uint)i,
+                    format: "FLAC")
+                {
+                    FilePath = string.Empty
+                });
+            }
+
+            vm.Albums.Add(album);
+
+            using var listener = new BindingErrorTraceListener();
+            EnsureApplicationResources();
+            var host = new Grid
+            {
+                Name = "MainWindowRoot",
+                DataContext = new MainWindowHostStub { IsSelectionMode = isSelectionMode }
+            };
+            NameScope.SetNameScope(host, new NameScope());
+            host.RegisterName("MainWindowRoot", host);
+
+            var sut = new LibraryView { DataContext = vm };
+            AttachThemeResources(sut.Resources, "DarkTheme.xaml");
+            host.Children.Add(sut);
+
+            // Act
+            host.Measure(new Size(960, 640));
+            host.Arrange(new Rect(0, 0, 960, 640));
+            host.UpdateLayout();
+
+            var expander = FindVisualChildren<Expander>(sut).First();
+            expander.IsExpanded = true;
+            host.Measure(new Size(960, 640));
+            host.Arrange(new Rect(0, 0, 960, 640));
+            host.UpdateLayout();
+
+            var headerGrid = FindVisualChildren<Grid>(expander).Single(g => g.Name == "ListTrackHeaderGrid");
+            var trackRows = FindVisualChildren<Border>(expander).Where(b => b.Name == "TrackRowBorder").ToList();
+            int trackRowCheckBoxCount = trackRows.Sum(row => FindVisualChildren<CheckBox>(row).Count());
+
+            // Assert
+            Assert.False(listener.HasErrors, $"リスト展開楽曲リスト検証でバインディングエラーが検出されました: {string.Join("; ", listener.Errors)}");
+            Assert.Equal(8, headerGrid.ColumnDefinitions.Count);
+            Assert.Empty(FindVisualChildren<Border>(headerGrid));
+            Assert.Equal(3, trackRows.Count);
+            Assert.Equal(0, trackRowCheckBoxCount);
+
+            foreach (var row in trackRows)
+            {
+                var rowGrid = Assert.IsType<Grid>(row.Child);
+                Assert.Equal(8, rowGrid.ColumnDefinitions.Count);
+                for (int col = 0; col < 8; col++)
+                {
+                    Assert.Equal(headerGrid.ColumnDefinitions[col].Width, rowGrid.ColumnDefinitions[col].Width);
+                }
+
+                Assert.Equal(1, Grid.GetColumn(FindVisualChildren<TextBlock>(rowGrid).Single(tb => tb.Name == "TrackNumberText")));
+                Assert.Equal(2, Grid.GetColumn(FindVisualChildren<Button>(rowGrid).Single(b => b.Name == "FavoriteToggleButton")));
+                Assert.Equal(3, Grid.GetColumn(FindVisualChildren<TextBlock>(rowGrid).Single(tb => tb.Name == "TrackTitleText")));
+                Assert.Equal(4, Grid.GetColumn(FindVisualChildren<TextBlock>(rowGrid).Single(tb => tb.Name == "TrackArtistText")));
+                Assert.Equal(5, Grid.GetColumn(FindVisualChildren<StackPanel>(rowGrid).Single(sp => sp.Name == "TrackQualityPanel")));
+                Assert.Equal(6, Grid.GetColumn(FindVisualChildren<TextBlock>(rowGrid).Single(tb => tb.Name == "TrackDurationText")));
+                Assert.Equal(7, Grid.GetColumn(FindVisualChildren<Button>(rowGrid).Single(b => b.Name == "AddToPlaylistButton")));
+            }
+        });
+    }
 }
