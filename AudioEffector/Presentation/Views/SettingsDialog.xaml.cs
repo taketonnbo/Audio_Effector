@@ -26,6 +26,7 @@ public partial class SettingsDialog : Window
         if (DataContext is SettingsViewModel viewModel)
         {
             viewModel.FlushPendingTabBackgroundSave();
+            viewModel.FlushPendingShuffleSettingsSave();
         }
 
         base.OnClosed(e);
