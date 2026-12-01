@@ -272,6 +272,16 @@ public class AudioService : IAudioService
     public event Action<float>? VolumeChanged;
 
     /// <summary>
+    /// ミュート状態が変更された際に発生するイベント
+    /// </summary>
+    public event Action<bool>? MutedChanged;
+
+    /// <summary>
+    /// シーク操作により再生位置が明示的に変更された際に発生するイベント
+    /// </summary>
+    public event Action<TimeSpan>? PositionChanged;
+
+    /// <summary>
     /// シャッフル再生の有効状態が変更された際に発生するイベント
     /// </summary>
     public event Action<bool>? ShuffleChanged;
@@ -2139,6 +2149,7 @@ public class AudioService : IAudioService
     /// <param name="percentage">シーク位置（0.0〜1.0）</param>
     public void SeekTo(double percentage)
     {
+        TimeSpan? seekedTime = null;
         lock (_lock)
         {
             if (_audioFile != null)
@@ -2153,12 +2164,19 @@ public class AudioService : IAudioService
                     _audioFile.CurrentTime = targetTime;
                 }
                 Volatile.Read(ref _positionTracker)?.ResetPosition(targetTime.Ticks);
+                seekedTime = targetTime;
             }
             else if (_dopProvider != null)
             {
                 var targetTime = TimeSpan.FromSeconds(_dopProvider.TotalTime.TotalSeconds * Math.Clamp(percentage, 0.0, 1.0));
                 _dopProvider.CurrentTime = targetTime;
+                seekedTime = targetTime;
             }
+        }
+
+        if (seekedTime.HasValue)
+        {
+            PositionChanged?.Invoke(seekedTime.Value);
         }
     }
 
@@ -2302,19 +2320,38 @@ public class AudioService : IAudioService
     }
 
     private float _volume = 1.0f;
+    private bool _isMuted;
+    private float _preMuteVolume = 1.0f;
 
     /// <summary>
     /// 音量値（0.0〜1.0）
     /// </summary>
     public float Volume
     {
-        get => _volume;
+        get
+        {
+            lock (_lock)
+            {
+                return _volume;
+            }
+        }
         set
         {
             float newVol;
+            bool? mutedChangedTo = null;
             lock (_lock)
             {
-                _volume = Math.Min(1.0f, Math.Max(0.0f, value));
+                float clamped = Math.Min(1.0f, Math.Max(0.0f, value));
+                _volume = clamped;
+                if (clamped > 0.0f)
+                {
+                    _preMuteVolume = clamped;
+                    if (_isMuted)
+                    {
+                        _isMuted = false;
+                        mutedChangedTo = false;
+                    }
+                }
                 if (_masterVolumeProvider != null)
                 {
                     _masterVolumeProvider.Volume = _volume;
@@ -2322,7 +2359,130 @@ public class AudioService : IAudioService
                 newVol = _volume;
             }
             VolumeChanged?.Invoke(newVol);
+            if (mutedChangedTo.HasValue)
+            {
+                MutedChanged?.Invoke(mutedChangedTo.Value);
+            }
         }
+    }
+
+    /// <summary>
+    /// 現在ミュート状態かどうかを取得します
+    /// </summary>
+    public bool IsMuted
+    {
+        get
+        {
+            lock (_lock)
+            {
+                return _isMuted;
+            }
+        }
+    }
+
+    /// <summary>
+    /// ミュート状態を設定します（解除時はミュート前の音量へ復元します）
+    /// </summary>
+    /// <param name="muted">ミュートする場合は <see langword="true"/>、解除する場合は <see langword="false"/></param>
+    public void SetMuted(bool muted)
+    {
+        float? changedVolume = null;
+        bool stateChanged = false;
+
+        lock (_lock)
+        {
+            if (_isMuted == muted)
+            {
+                return;
+            }
+
+            _isMuted = muted;
+            stateChanged = true;
+
+            if (muted)
+            {
+                if (_volume > 0.0f)
+                {
+                    _preMuteVolume = _volume;
+                }
+                else if (_preMuteVolume <= 0.0f)
+                {
+                    _preMuteVolume = 1.0f;
+                }
+
+                _volume = 0.0f;
+            }
+            else
+            {
+                _volume = _preMuteVolume > 0.0f ? _preMuteVolume : 1.0f;
+            }
+
+            if (_masterVolumeProvider != null)
+            {
+                _masterVolumeProvider.Volume = _volume;
+            }
+
+            changedVolume = _volume;
+        }
+
+        if (changedVolume.HasValue)
+        {
+            VolumeChanged?.Invoke(changedVolume.Value);
+        }
+
+        if (stateChanged)
+        {
+            MutedChanged?.Invoke(muted);
+        }
+    }
+
+    /// <summary>
+    /// ミュート状態を反転します
+    /// </summary>
+    /// <returns>切り替え後のミュート状態</returns>
+    public bool ToggleMute()
+    {
+        bool targetMuted;
+        float? changedVolume = null;
+
+        lock (_lock)
+        {
+            targetMuted = !_isMuted;
+            _isMuted = targetMuted;
+
+            if (targetMuted)
+            {
+                if (_volume > 0.0f)
+                {
+                    _preMuteVolume = _volume;
+                }
+                else if (_preMuteVolume <= 0.0f)
+                {
+                    _preMuteVolume = 1.0f;
+                }
+
+                _volume = 0.0f;
+            }
+            else
+            {
+                _volume = _preMuteVolume > 0.0f ? _preMuteVolume : 1.0f;
+            }
+
+            if (_masterVolumeProvider != null)
+            {
+                _masterVolumeProvider.Volume = _volume;
+            }
+
+            changedVolume = _volume;
+        }
+
+        if (changedVolume.HasValue)
+        {
+            VolumeChanged?.Invoke(changedVolume.Value);
+        }
+
+        MutedChanged?.Invoke(targetMuted);
+        return targetMuted;
     }
 
     /// <summary>

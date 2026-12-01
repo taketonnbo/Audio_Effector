@@ -90,6 +90,12 @@ public static class AppIpcErrorReasons
 /// <param name="IsEqualizerEnabled">イコライザー有効状態（<see langword="false"/> でバイパス、任意）。</param>
 /// <param name="PreampDb">プリアンプゲイン（dB、-12.0〜+12.0、任意）。</param>
 /// <param name="IsLimiterEnabled">ソフトリミッター有効状態（任意）。</param>
+/// <param name="Volume">設定する音量値（0.0〜1.0、絶対指定、任意）。</param>
+/// <param name="VolumeDelta">現在音量からの相対増減値（-1.0〜+1.0、任意）。</param>
+/// <param name="Muted">設定するミュート状態（省略時はトグル、任意）。</param>
+/// <param name="PositionSeconds">シーク先の再生位置（秒、0 以上、任意）。</param>
+/// <param name="Percentage">シーク先の再生位置割合（0.0〜1.0、任意）。</param>
+/// <param name="OffsetSeconds">現在再生位置からの相対シーク秒数（正負可、任意）。</param>
 public sealed record AppIpcRequest(
     string Command,
     string? TrackId = null,
@@ -117,7 +123,13 @@ public sealed record AppIpcRequest(
     float? BandGainDb = null,
     bool? IsEqualizerEnabled = null,
     float? PreampDb = null,
-    bool? IsLimiterEnabled = null);
+    bool? IsLimiterEnabled = null,
+    float? Volume = null,
+    float? VolumeDelta = null,
+    bool? Muted = null,
+    double? PositionSeconds = null,
+    double? Percentage = null,
+    double? OffsetSeconds = null);
 
 /// <summary>
 /// Named Pipe IPC 応答で返却するイコライザーの 1 バンド情報です。
@@ -182,6 +194,9 @@ public sealed record AppIpcTrackInfo(
 /// <param name="EqualizerPreampDb">現在のプリアンプゲイン（dB、任意）。</param>
 /// <param name="IsEqualizerLimiterEnabled">ソフトリミッター有効状態（任意）。</param>
 /// <param name="EqualizerBands">10 バンドイコライザーの各バンド周波数・ゲイン一覧（任意）。</param>
+/// <param name="IsMuted">現在のミュート状態（任意）。</param>
+/// <param name="PreviousVolume">音量・ミュート変更操作前の音量（0.0〜1.0、任意）。</param>
+/// <param name="Percentage">シーク後の再生位置割合（0.0〜1.0、任意）。</param>
 public sealed record AppIpcResponse(
     bool Ok,
     string? PlaybackState = null,
@@ -212,7 +227,10 @@ public sealed record AppIpcResponse(
     bool? IsEqualizerEnabled = null,
     float? EqualizerPreampDb = null,
     bool? IsEqualizerLimiterEnabled = null,
-    IReadOnlyList<AppIpcEqualizerBandInfo>? EqualizerBands = null)
+    IReadOnlyList<AppIpcEqualizerBandInfo>? EqualizerBands = null,
+    bool? IsMuted = null,
+    double? PreviousVolume = null,
+    double? Percentage = null)
 {
     /// <summary>
     /// 疎通確認（<c>ping</c>）の成功応答を生成します。
@@ -259,6 +277,7 @@ public sealed record AppIpcResponse(
     /// <param name="isRepeatEnabled">リピート再生の有効状態。</param>
     /// <param name="userQueueCount">予約キュー件数。</param>
     /// <param name="albumQueueCount">アルバム残り曲キュー件数。</param>
+    /// <param name="isMuted">現在のミュート状態。</param>
     /// <returns>再生状態スナップショットを表す <see cref="AppIpcResponse"/>。</returns>
     public static AppIpcResponse SuccessPlaybackState(
         string playbackState,
@@ -271,7 +290,8 @@ public sealed record AppIpcResponse(
         bool isShuffleEnabled,
         bool isRepeatEnabled,
         int userQueueCount,
-        int albumQueueCount)
+        int albumQueueCount,
+        bool isMuted = false)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(playbackState);
         ArgumentException.ThrowIfNullOrWhiteSpace(positionString);
@@ -291,7 +311,63 @@ public sealed record AppIpcResponse(
             DurationString: durationString,
             Volume: volume,
             UserQueueCount: userQueueCount,
-            AlbumQueueCount: albumQueueCount);
+            AlbumQueueCount: albumQueueCount,
+            IsMuted: isMuted);
+    }
+
+    /// <summary>
+    /// 音量・ミュート制御コマンド（<c>set_volume</c>・<c>toggle_mute</c>）の成功応答を生成します。
+    /// </summary>
+    /// <param name="volume">操作後の音量（0.0〜1.0）。</param>
+    /// <param name="isMuted">操作後のミュート状態。</param>
+    /// <param name="previousVolume">操作前の音量（0.0〜1.0）。</param>
+    /// <returns>音量・ミュート制御結果を表す <see cref="AppIpcResponse"/>。</returns>
+    public static AppIpcResponse SuccessVolumeControl(
+        double volume,
+        bool isMuted,
+        double previousVolume)
+    {
+        return new AppIpcResponse(
+            Ok: true,
+            Volume: volume,
+            IsMuted: isMuted,
+            PreviousVolume: previousVolume);
+    }
+
+    /// <summary>
+    /// 再生位置シークコマンド（<c>seek_playback</c>）の成功応答を生成します。
+    /// </summary>
+    /// <param name="playbackState">現在の再生状態（<c>playing</c> / <c>paused</c>）。</param>
+    /// <param name="positionSeconds">シーク後の再生位置（秒）。</param>
+    /// <param name="positionString">フォーマット済みシーク後再生位置文字列。</param>
+    /// <param name="durationSeconds">総再生時間（秒）。</param>
+    /// <param name="durationString">フォーマット済み総再生時間文字列。</param>
+    /// <param name="percentage">シーク後の再生位置割合（0.0〜1.0）。</param>
+    /// <param name="track">シーク対象トラック情報。</param>
+    /// <returns>シーク結果を表す <see cref="AppIpcResponse"/>。</returns>
+    public static AppIpcResponse SuccessSeekPlayback(
+        string playbackState,
+        double positionSeconds,
+        string positionString,
+        double durationSeconds,
+        string durationString,
+        double percentage,
+        AppIpcTrackInfo track)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(playbackState);
+        ArgumentException.ThrowIfNullOrWhiteSpace(positionString);
+        ArgumentException.ThrowIfNullOrWhiteSpace(durationString);
+        ArgumentNullException.ThrowIfNull(track);
+
+        return new AppIpcResponse(
+            Ok: true,
+            PlaybackState: playbackState,
+            Track: track,
+            PositionSeconds: positionSeconds,
+            PositionString: positionString,
+            DurationSeconds: durationSeconds,
+            DurationString: durationString,
+            Percentage: percentage);
     }
 
     /// <summary>

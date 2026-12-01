@@ -83,6 +83,42 @@ public interface IPlaybackControlGateway
         CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// 起動中の Audio Effector 本体の音量を絶対値または相対増減値で変更します。
+    /// </summary>
+    /// <param name="volume">設定する音量値（0.0〜1.0、絶対指定。<paramref name="delta"/> と排他）。</param>
+    /// <param name="delta">現在音量からの相対増減値（-1.0〜+1.0。<paramref name="volume"/> と排他）。</param>
+    /// <param name="cancellationToken">キャンセル要求トークン。</param>
+    /// <returns>変更後の音量・ミュート状態または標準エラーコードを含む処理結果。</returns>
+    Task<PlaybackControlResult<VolumeActionResponse>> SetVolumeAsync(
+        float? volume,
+        float? delta,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// 起動中の Audio Effector 本体のミュート状態を設定または反転します。
+    /// </summary>
+    /// <param name="muted">設定するミュート状態（<see langword="null"/> の場合は現在状態を反転）。</param>
+    /// <param name="cancellationToken">キャンセル要求トークン。</param>
+    /// <returns>変更後の音量・ミュート状態または標準エラーコードを含む処理結果。</returns>
+    Task<PlaybackControlResult<VolumeActionResponse>> ToggleMuteAsync(
+        bool? muted,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// 起動中の Audio Effector 本体の再生位置を秒数・割合・相対オフセットのいずれかでシークします。
+    /// </summary>
+    /// <param name="positionSeconds">シーク先の再生位置（秒、0 以上。他 2 パラメータと排他）。</param>
+    /// <param name="percentage">シーク先の再生位置割合（0.0〜1.0。他 2 パラメータと排他）。</param>
+    /// <param name="offsetSeconds">現在位置からの相対シーク秒数（正負可。他 2 パラメータと排他）。</param>
+    /// <param name="cancellationToken">キャンセル要求トークン。</param>
+    /// <returns>シーク後の再生位置・トラック情報または標準エラーコードを含む処理結果。</returns>
+    Task<PlaybackControlResult<SeekPlaybackResponse>> SeekPlaybackAsync(
+        double? positionSeconds,
+        double? percentage,
+        double? offsetSeconds,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// 指定されたトラック ID または音声ファイルパスの楽曲を Audio Effector 本体で再生開始します。
     /// </summary>
     /// <param name="trackId">再生対象トラックの ID（省略可）。</param>

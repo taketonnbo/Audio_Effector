@@ -25,6 +25,8 @@ public sealed class PlaybackTools
     private static readonly string[] RequiredAlbumParameters = ["albumId", "albumName"];
     private static readonly string[] RequiredPlaylistParameters = ["playlistId", "playlistName"];
     private static readonly string[] RequiredEnqueueParameters = ["trackIds", "filePaths", "albumId"];
+    private static readonly string[] RequiredVolumeParameters = ["volume", "delta"];
+    private static readonly string[] RequiredSeekParameters = ["positionSeconds", "percentage", "offsetSeconds"];
     private static readonly string[] ValidQueuePositions = [QUEUE_POSITION_NEXT, QUEUE_POSITION_LAST];
 
     private readonly IPlaybackControlGateway _playbackGateway;
@@ -52,7 +54,7 @@ public sealed class PlaybackTools
     /// <param name="cancellationToken">キャンセル要求トークン。</param>
     /// <returns>現在の再生状態スナップショットを含む統一 JSON 応答。</returns>
     [McpServerTool(Name = "get_playback_state")]
-    [Description("起動中の Audio Effector の現在の再生状態（playing / paused / stopped）、再生中または一時停止中のトラック情報、現在再生位置、総再生時間、音量、シャッフル・リピート状態、再生キュー件数を取得します（読み取り専用・副作用なし）。Audio Effector 本体が未起動の場合は、先に launch_app（例: mode: \"mini_player\"）で起動してから再実行してください。")]
+    [Description("起動中の Audio Effector の現在の再生状態（playing / paused / stopped）、再生中または一時停止中のトラック情報、現在再生位置、総再生時間、音量、ミュート状態、シャッフル・リピート状態、再生キュー件数を取得します（読み取り専用・副作用なし）。Audio Effector 本体が未起動の場合は、先に launch_app（例: mode: \"mini_player\"）で起動してから再実行してください。")]
     public async Task<CallToolResult> GetPlaybackStateAsync(CancellationToken cancellationToken = default)
     {
         try
@@ -339,6 +341,185 @@ public sealed class PlaybackTools
         {
             PlaybackControlResult<PlaybackActionResponse> result = await _playbackGateway
                 .PreviousTrackAsync(cancellationToken)
+                .ConfigureAwait(false);
+
+            return FormatGatewayResult(result);
+        }
+        catch (Exception ex)
+        {
+            return McpResponseFormatter.FromException(ex, _logger);
+        }
+    }
+
+    /// <summary>
+    /// 起動中の Audio Effector の音量を絶対値または相対増減値で変更します。
+    /// </summary>
+    /// <param name="volume">設定する音量値（0.0〜1.0、絶対指定。<paramref name="delta"/> と排他）。</param>
+    /// <param name="delta">現在音量からの相対増減値（-1.0〜+1.0、結果は 0.0〜1.0 にクランプ。<paramref name="volume"/> と排他）。</param>
+    /// <param name="cancellationToken">キャンセル要求トークン。</param>
+    /// <returns>変更後の音量・ミュート状態を含む統一 JSON 応答。</returns>
+    [McpServerTool(Name = "set_volume")]
+    [Description("起動中の Audio Effector の音量を絶対値（volume: 0.0〜1.0）または相対増減値（delta: -1.0〜+1.0、結果は 0.0〜1.0 にクランプ）で変更します。ミュート中に 0 より大きい音量を設定した場合はミュートを自動解除し、WPF 本体の音量スライダー・音声出力へリアルタイム同期します。ウィンドウ状態は変更しません。Audio Effector 本体が未起動の場合は、先に launch_app（例: mode: \"mini_player\"）で起動してから再実行してください。")]
+    public async Task<CallToolResult> SetVolumeAsync(
+        [Description("設定する音量値（0.0〜1.0、絶対指定。delta と同時指定不可）")] float? volume = null,
+        [Description("現在音量からの相対増減値（-1.0〜+1.0、結果は 0.0〜1.0 にクランプ。volume と同時指定不可）")] float? delta = null,
+        CancellationToken cancellationToken = default)
+    {
+        bool hasVolume = volume.HasValue;
+        bool hasDelta = delta.HasValue;
+
+        if (!hasVolume && !hasDelta)
+        {
+            return McpResponseFormatter.Error(
+                McpErrorCodes.INVALID_PARAMETER,
+                "volume または delta のいずれかを指定してください。",
+                new { parameters = RequiredVolumeParameters });
+        }
+
+        if (hasVolume && hasDelta)
+        {
+            return McpResponseFormatter.Error(
+                McpErrorCodes.INVALID_PARAMETER,
+                "volume と delta は同時に指定できません。いずれか一方のみを指定してください。",
+                new { parameters = RequiredVolumeParameters });
+        }
+
+        if (hasVolume)
+        {
+            float vol = volume!.Value;
+            if (!float.IsFinite(vol) || vol < 0.0f || vol > 1.0f)
+            {
+                return McpResponseFormatter.Error(
+                    McpErrorCodes.INVALID_PARAMETER,
+                    "volume は 0.0〜1.0 の範囲で指定してください。",
+                    new { parameter = "volume", min = 0.0f, max = 1.0f });
+            }
+        }
+
+        if (hasDelta)
+        {
+            float d = delta!.Value;
+            if (!float.IsFinite(d) || d < -1.0f || d > 1.0f)
+            {
+                return McpResponseFormatter.Error(
+                    McpErrorCodes.INVALID_PARAMETER,
+                    "delta は -1.0〜1.0 の範囲で指定してください。",
+                    new { parameter = "delta", min = -1.0f, max = 1.0f });
+            }
+        }
+
+        try
+        {
+            PlaybackControlResult<VolumeActionResponse> result = await _playbackGateway
+                .SetVolumeAsync(volume, delta, cancellationToken)
+                .ConfigureAwait(false);
+
+            return FormatGatewayResult(result);
+        }
+        catch (Exception ex)
+        {
+            return McpResponseFormatter.FromException(ex, _logger);
+        }
+    }
+
+    /// <summary>
+    /// 起動中の Audio Effector のミュート状態を設定または反転します。
+    /// </summary>
+    /// <param name="muted">設定するミュート状態（<see langword="true"/>: ミュート / <see langword="false"/>: 解除 / 省略時: 現在の状態を反転）。</param>
+    /// <param name="cancellationToken">キャンセル要求トークン。</param>
+    /// <returns>変更後の音量・ミュート状態を含む統一 JSON 応答。</returns>
+    [McpServerTool(Name = "toggle_mute")]
+    [Description("起動中の Audio Effector のミュート状態を切り替えます。muted を指定した場合はその状態へ冪等に設定し、省略した場合は現在のミュート状態を反転します。ミュート解除時はミュート前の音量を復元し、WPF 本体のミュートボタン・音量スライダーへリアルタイム同期します。ウィンドウ状態は変更しません。Audio Effector 本体が未起動の場合は、先に launch_app（例: mode: \"mini_player\"）で起動してから再実行してください。")]
+    public async Task<CallToolResult> ToggleMuteAsync(
+        [Description("設定するミュート状態（true: ミュート / false: ミュート解除 / 省略時: トグル）")] bool? muted = null,
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            PlaybackControlResult<VolumeActionResponse> result = await _playbackGateway
+                .ToggleMuteAsync(muted, cancellationToken)
+                .ConfigureAwait(false);
+
+            return FormatGatewayResult(result);
+        }
+        catch (Exception ex)
+        {
+            return McpResponseFormatter.FromException(ex, _logger);
+        }
+    }
+
+    /// <summary>
+    /// 起動中の Audio Effector の再生位置を秒数・割合・相対オフセットのいずれかでシークします。
+    /// </summary>
+    /// <param name="positionSeconds">シーク先の再生位置（秒、0 以上。他 2 パラメータと排他）。</param>
+    /// <param name="percentage">シーク先の再生位置割合（0.0〜1.0。他 2 パラメータと排他）。</param>
+    /// <param name="offsetSeconds">現在再生位置からの相対シーク秒数（正負可。他 2 パラメータと排他）。</param>
+    /// <param name="cancellationToken">キャンセル要求トークン。</param>
+    /// <returns>シーク後の再生位置・トラック情報を含む統一 JSON 応答。</returns>
+    [McpServerTool(Name = "seek_playback")]
+    [Description("起動中の Audio Effector の再生位置をシークします。positionSeconds（秒数指定・0 以上）、percentage（割合指定・0.0〜1.0）、offsetSeconds（現在位置からの相対秒数・正負可）のいずれか 1 つのみを指定してください（曲の範囲外は 0〜総再生時間へクランプ）。再生バー・再生位置表示へリアルタイム同期し、ウィンドウ状態は変更しません。停止中（アクティブトラックなし）の場合はエラーを返します。Audio Effector 本体が未起動の場合は、先に launch_app（例: mode: \"mini_player\"）で起動してから再実行してください。")]
+    public async Task<CallToolResult> SeekPlaybackAsync(
+        [Description("シーク先の再生位置（秒、0 以上。percentage / offsetSeconds と同時指定不可）")] double? positionSeconds = null,
+        [Description("シーク先の再生位置割合（0.0〜1.0。positionSeconds / offsetSeconds と同時指定不可）")] double? percentage = null,
+        [Description("現在位置からの相対シーク秒数（正負可、例: 30 / -15。positionSeconds / percentage と同時指定不可）")] double? offsetSeconds = null,
+        CancellationToken cancellationToken = default)
+    {
+        int specifiedCount = (positionSeconds.HasValue ? 1 : 0)
+            + (percentage.HasValue ? 1 : 0)
+            + (offsetSeconds.HasValue ? 1 : 0);
+
+        if (specifiedCount == 0)
+        {
+            return McpResponseFormatter.Error(
+                McpErrorCodes.INVALID_PARAMETER,
+                "positionSeconds、percentage、offsetSeconds のいずれか 1 つを指定してください。",
+                new { parameters = RequiredSeekParameters });
+        }
+
+        if (specifiedCount > 1)
+        {
+            return McpResponseFormatter.Error(
+                McpErrorCodes.INVALID_PARAMETER,
+                "positionSeconds、percentage、offsetSeconds は同時に指定できません。いずれか 1 つのみを指定してください。",
+                new { parameters = RequiredSeekParameters });
+        }
+
+        if (positionSeconds.HasValue)
+        {
+            double pos = positionSeconds.Value;
+            if (!double.IsFinite(pos) || pos < 0.0)
+            {
+                return McpResponseFormatter.Error(
+                    McpErrorCodes.INVALID_PARAMETER,
+                    "positionSeconds は 0.0 以上の有限数値で指定してください。",
+                    new { parameter = "positionSeconds", min = 0.0 });
+            }
+        }
+
+        if (percentage.HasValue)
+        {
+            double pct = percentage.Value;
+            if (!double.IsFinite(pct) || pct < 0.0 || pct > 1.0)
+            {
+                return McpResponseFormatter.Error(
+                    McpErrorCodes.INVALID_PARAMETER,
+                    "percentage は 0.0〜1.0 の範囲で指定してください。",
+                    new { parameter = "percentage", min = 0.0, max = 1.0 });
+            }
+        }
+
+        if (offsetSeconds.HasValue && !double.IsFinite(offsetSeconds.Value))
+        {
+            return McpResponseFormatter.Error(
+                McpErrorCodes.INVALID_PARAMETER,
+                "offsetSeconds は有限数値で指定してください。",
+                new { parameter = "offsetSeconds" });
+        }
+
+        try
+        {
+            PlaybackControlResult<SeekPlaybackResponse> result = await _playbackGateway
+                .SeekPlaybackAsync(positionSeconds, percentage, offsetSeconds, cancellationToken)
                 .ConfigureAwait(false);
 
             return FormatGatewayResult(result);

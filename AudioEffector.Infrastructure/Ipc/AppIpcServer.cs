@@ -75,6 +75,21 @@ public sealed class AppIpcServer : IDisposable
     public const string COMMAND_PREVIOUS_TRACK = "previous_track";
 
     /// <summary>
+    /// 音量変更（set_volume）コマンド名。
+    /// </summary>
+    public const string COMMAND_SET_VOLUME = "set_volume";
+
+    /// <summary>
+    /// ミュート切替（toggle_mute）コマンド名。
+    /// </summary>
+    public const string COMMAND_TOGGLE_MUTE = "toggle_mute";
+
+    /// <summary>
+    /// 再生位置シーク（seek_playback）コマンド名。
+    /// </summary>
+    public const string COMMAND_SEEK_PLAYBACK = "seek_playback";
+
+    /// <summary>
     /// イコライザー現在状態取得（get_equalizer_state）コマンド名。
     /// </summary>
     public const string COMMAND_GET_EQUALIZER_STATE = "get_equalizer_state";
