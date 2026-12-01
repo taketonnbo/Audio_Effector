@@ -34,6 +34,11 @@ public class AppSettings
     public double LeftColumnWidth { get; set; } = 300;
 
     /// <summary>
+    /// 左サイドバーを常時展開状態（200px）で固定表示するかどうか（既定: false）
+    /// </summary>
+    public bool IsSidebarPinned { get; set; }
+
+    /// <summary>
     /// マスター音量（0.0〜1.0）
     /// </summary>
     public float Volume { get; set; } = 1.0f;

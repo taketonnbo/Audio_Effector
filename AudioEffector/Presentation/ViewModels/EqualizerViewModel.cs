@@ -100,10 +100,14 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
         get => _selectedPreset;
         set
         {
-            if (SetProperty(ref _selectedPreset, value) && value != null)
+            if (SetProperty(ref _selectedPreset, value))
             {
-                _ = ApplyPresetAsync(value);
-                _settingsService.UpdateSettings(settings => settings.LastUsedEffectPreset = value.Name);
+                OnPropertyChanged(nameof(HeaderStatusToolTip));
+                if (value != null)
+                {
+                    _ = ApplyPresetAsync(value);
+                    _settingsService.UpdateSettings(settings => settings.LastUsedEffectPreset = value.Name);
+                }
             }
         }
     }
@@ -145,6 +149,8 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
             if (SetProperty(ref _isEqualizerEnabled, value))
             {
                 OnPropertyChanged(nameof(BypassStatusText));
+                OnPropertyChanged(nameof(HeaderStatusText));
+                OnPropertyChanged(nameof(HeaderStatusToolTip));
                 NotifyCurveUpdated();
                 _ = ApplyAudioParameterFromUiAsync(() => _equalizerService.SetEnabledAsync(value));
                 _settingsService.UpdateSettings(settings => settings.IsEqualizerEnabled = value);
@@ -156,6 +162,25 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
     /// バイパストグルボタン表示テキスト
     /// </summary>
     public string BypassStatusText => _isEqualizerEnabled ? "EQ ON" : "BYPASS";
+
+    /// <summary>
+    /// タイトルバー状態チップ表示テキスト
+    /// </summary>
+    public string HeaderStatusText => _isEqualizerEnabled ? "EQ ON" : "EQ OFF";
+
+    /// <summary>
+    /// タイトルバー状態チップのツールチップテキスト（現在プリセット名を含む）
+    /// </summary>
+    public string HeaderStatusToolTip
+    {
+        get
+        {
+            string presetName = string.IsNullOrWhiteSpace(_selectedPreset?.Name) ? "未選択" : _selectedPreset.Name;
+            return _isEqualizerEnabled
+                ? $"イコライザー: ON（プリセット: {presetName}）\nクリックでバイパス切替"
+                : $"イコライザー: OFF（プリセット: {presetName}）\nクリックで有効化";
+        }
+    }
 
     /// <summary>
     /// 現在選択中の A/B 比較スロット（"A" または "B"）
@@ -1226,6 +1251,7 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
         {
             _selectedPreset = first.Preset;
             OnPropertyChanged(nameof(SelectedPreset));
+            OnPropertyChanged(nameof(HeaderStatusToolTip));
             _settingsService.UpdateSettings(settings => settings.LastUsedEffectPreset = first.Preset.Name);
         });
         await ApplyPresetAsync(first.Preset, first.PreampDb);
@@ -1273,6 +1299,7 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
             AddOrReplacePresetInCollection(parsed.Preset);
             _selectedPreset = parsed.Preset;
             OnPropertyChanged(nameof(SelectedPreset));
+            OnPropertyChanged(nameof(HeaderStatusToolTip));
             _settingsService.UpdateSettings(settings => settings.LastUsedEffectPreset = parsed.Preset.Name);
 
             _isApplyingPreset = true;
@@ -1488,6 +1515,7 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
                 {
                     _selectedPreset = matchingPreset;
                     OnPropertyChanged(nameof(SelectedPreset));
+                    OnPropertyChanged(nameof(HeaderStatusToolTip));
                 }
 
                 IsCustom = domainEvent.Preset.IsCustom;
@@ -1528,6 +1556,8 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
                 _isEqualizerEnabled = domainEvent.IsEnabled;
                 OnPropertyChanged(nameof(IsEqualizerEnabled));
                 OnPropertyChanged(nameof(BypassStatusText));
+                OnPropertyChanged(nameof(HeaderStatusText));
+                OnPropertyChanged(nameof(HeaderStatusToolTip));
             }
 
             float normalizedPreamp = AppSettings.NormalizeEqualizerPreampDb(domainEvent.PreampDb);
