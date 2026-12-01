@@ -325,6 +325,7 @@ public class SettingsApplicationService : ISettingsService, IDisposable
         ShowSpectrumHeaderTelemetry = source.ShowSpectrumHeaderTelemetry,
         ShowSpectrumLeftMeters = source.ShowSpectrumLeftMeters,
         ShowSpectrumRightTelemetry = source.ShowSpectrumRightTelemetry,
+        SpectrumBackgroundOpacity = source.SpectrumBackgroundOpacity,
     };
 
     private static Dictionary<string, TabBackgroundConfig> CloneTabBackgrounds(Dictionary<string, TabBackgroundConfig>? source)

@@ -448,9 +448,50 @@ public class AppSettings
     public bool ShowSpectrumLeftMeters { get; set; } = true;
 
     /// <summary>
+    /// スペクトラムドロワー背景不透明度の最小値
+    /// </summary>
+    public const double MinSpectrumBackgroundOpacity = 0.0;
+
+    /// <summary>
+    /// スペクトラムドロワー背景不透明度の最大値
+    /// </summary>
+    public const double MaxSpectrumBackgroundOpacity = 1.0;
+
+    /// <summary>
+    /// スペクトラムドロワー背景不透明度の既定値
+    /// </summary>
+    public const double DefaultSpectrumBackgroundOpacity = 0.35;
+
+    private double _spectrumBackgroundOpacity = DefaultSpectrumBackgroundOpacity;
+
+    /// <summary>
     /// スペクトラムドロワー右ペイン（シグナルパス・リミッターGR・スペクトル重心・3帯域比率）を表示するかどうか（既定: true）
     /// </summary>
     public bool ShowSpectrumRightTelemetry { get; set; } = true;
+
+    /// <summary>
+    /// スペクトラムドロワー領域の背景画像不透明度（0.0〜1.0、既定: 0.35）
+    /// </summary>
+    public double SpectrumBackgroundOpacity
+    {
+        get => _spectrumBackgroundOpacity;
+        set => _spectrumBackgroundOpacity = NormalizeSpectrumBackgroundOpacity(value);
+    }
+
+    /// <summary>
+    /// スペクトラム背景不透明度を有効範囲（0.0〜1.0）へ正規化します
+    /// </summary>
+    /// <param name="value">正規化対象の不透明度</param>
+    /// <returns>正規化済みの不透明度（NaN / Infinity は既定値 0.35）</returns>
+    public static double NormalizeSpectrumBackgroundOpacity(double value)
+    {
+        if (!double.IsFinite(value))
+        {
+            return DefaultSpectrumBackgroundOpacity;
+        }
+
+        return Math.Clamp(value, MinSpectrumBackgroundOpacity, MaxSpectrumBackgroundOpacity);
+    }
 }
 
 /// <summary>
