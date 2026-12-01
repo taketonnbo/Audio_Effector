@@ -54,7 +54,7 @@
 
 - `PlayerControl.IsSpectrumVisible` でパネルを開閉し、`IsPlaying = True` のときバーを表示する。
 - 背景には現在再生中アートワーク（`SpectrumBackgroundImage` に `BlurEffect Radius="30"`、グレースケール画像 `SpectrumBackgroundImageGray`、および暗色グラデーション `#E60A0D14`）を配置する。
-- 各バーは固定高 `80px` + `RenderTransformOrigin="0.5,1"` に対して `SpectrumBarItem.ScaleY`（`0.0〜1.0` の正規化スケール値）を `ScaleTransform` へバインドし、不透明度は `ScaleY` の `ZeroToTransparent` コンバータで制御する。塗りはアルバムアートのドミナントカラーから動的生成された `SpectrumBarBrush`、枠線は `SpectrumBorderBrush` を使用する。
+- 各バー・ピークホールド・Mid/Side 重ね合わせ・ウォーターフォールはカスタム `FrameworkElement`（`SpectrumCanvasControl`）の `OnRender(DrawingContext)` と事前フリーズ済み `Pen`/`Brush`（アルバムアートのドミナントカラーから動的生成された `SpectrumBarBrush` / `SpectrumBorderBrush` を連動）および `WriteableBitmap` 行シフトで描画する。
 
 ## 6. アニメーションとインタラクション
 
@@ -64,7 +64,7 @@
 
 ## 7. パフォーマンス最適化要件
 
-64本の固定要素であるためコレクションのUI仮想化は対象外。FFT更新は `PlayerControlViewModel` で約30fps（`1000 / 30 ms`）にスロットリングし、`SpectrumBarItem` は変化量が `0.5` を超える場合（および `0.0` リセット時）のみ静的キャッシュ済みの `PropertyChangedEventArgs` で変更通知を発火する。各バーの伸縮は `Height` バインディングではなく `ScaleTransform.ScaleY`（GPU 合成・レイアウト再計算 0 回）で行い、`DropShadowEffect` や `BlurEffect`、`VisualBrush`（水面反射）は一切使用しない（詳細: [02_WPF仮想化・レンダリング軽量化.md](../../詳細設計/速度改善/02_WPF仮想化・レンダリング軽量化.md)）。
+64本の固定要素であるためコレクションのUI仮想化は対象外。FFT更新は `PlayerControlViewModel` で約30fps（`1000 / 30 ms`）にスロットリングし、非表示・停止・最小化時は解析を完全休止する。中央描画は `SpectrumCanvasControl` による単一要素 `OnRender` 描画とし、事前確保配列・DPI別キャッシュ済み `FormattedText`・フリーズ済み `Pen`/`Brush`・`WriteableBitmap` 行シフトを用いて 30fps 更新時のレイアウト再計算および GC 発生を極小化するとともに、`DropShadowEffect` や `VisualBrush`（水面反射）は一切使用しない（詳細: [02_WPF仮想化・レンダリング軽量化.md](../../詳細設計/速度改善/02_WPF仮想化・レンダリング軽量化.md)）。
 
 ## 8. 関連Issue・仕様書
 
