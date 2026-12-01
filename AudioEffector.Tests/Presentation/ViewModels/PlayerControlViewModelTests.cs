@@ -1533,12 +1533,101 @@ public sealed class PlayerControlViewModelTests
         Assert.All(sut.SpectrumCurrentBars, v => Assert.Equal(0.0, v));
         Assert.All(sut.SpectrumMidBars, v => Assert.Equal(0.0, v));
         Assert.True(sut.SpectrumResetRevision > resetRevisionBefore);
+        Assert.Equal("+0.00", sut.PhaseCorrelationText);
+        Assert.Equal("-∞", sut.PeakDbText);
+        Assert.Equal("-- dB", sut.CrestFactorText);
+        Assert.Equal("--", sut.CrestFactorStatus);
+        Assert.Equal("--.- LUFS", sut.MomentaryLufsText);
+    }
+
+    /// <summary>
+    /// ClassifyCrestFactorStatus が WIDE / NORM / LOUD / -- を仕様境界通りに判定することを検証します。
+    /// </summary>
+    [Theory]
+    [InlineData(12.2, true, "WIDE")]
+    [InlineData(11.0, true, "WIDE")]
+    [InlineData(10.9, true, "NORM")]
+    [InlineData(8.0, true, "NORM")]
+    [InlineData(7.9, true, "LOUD")]
+    [InlineData(3.0, true, "LOUD")]
+    [InlineData(12.0, false, "--")]
+    [InlineData(0.0, true, "--")]
+    public void ClassifyCrestFactorStatus_境界値入力時_期待する状態バッジを返すこと(double crestDb, bool isActive, string expected)
+    {
+        // Act
+        string actual = PlayerControlViewModel.ClassifyCrestFactorStatus(crestDb, isActive);
+
+        // Assert
+        Assert.Equal(expected, actual);
+    }
+
+    /// <summary>
+    /// FormatPhaseCorrelation が符号付き小数 2 桁の等幅表示文字列へ整形されることを検証します。
+    /// </summary>
+    [Theory]
+    [InlineData(0.78, "+0.78")]
+    [InlineData(-0.42, "-0.42")]
+    [InlineData(0.0, "+0.00")]
+    [InlineData(1.5, "+1.00")]
+    [InlineData(-1.5, "-1.00")]
+    [InlineData(double.NaN, "+0.00")]
+    public void FormatPhaseCorrelation_各種相関値入力時_期待する符号付き文字列を返すこと(double correlation, string expected)
+    {
+        // Act
+        string actual = PlayerControlViewModel.FormatPhaseCorrelation(correlation);
+
+        // Assert
+        Assert.Equal(expected, actual);
+    }
+
+    /// <summary>
+    /// PollSpectrumOnce で左ペイン計測値および LUFS/CLIP が更新され、ResetAudioClipCountCommand で CLIP カウンタが 0 にリセットされることを検証します。
+    /// </summary>
+    [Fact]
+    public void LeftPaneMetersAndClipReset_再生ポーリングとリセットコマンド実行時_計測値更新とCLIPリセットが動作すること()
+    {
+        // Arrange
+        using var stubAudio = new StubPullSpectrumAudioService { SimulatedClipCount = 4 };
+        using var sut = new PlayerControlViewModel(
+            stubAudio,
+            _audioEngineMock.Object,
+            _eventBus,
+            _settingsServiceMock.Object)
+        {
+            IsPlaying = true,
+            IsSpectrumVisible = true
+        };
+
+        // Act: 1 フレーム目（_telemetryTextThrottleCounter == 0 でテキスト即時更新）
+        Assert.True(sut.PollSpectrumOnce());
+
+        // Assert: 左ペイン計測値およびヘッダー LUFS / CLIP が反映されること
+        Assert.True(sut.PeakLeftScale > 0.0);
+        Assert.True(sut.PeakRightScale > 0.0);
+        Assert.True(sut.RmsLeftScale > 0.0);
+        Assert.True(sut.PhasePositiveScale > 0.0);
+        Assert.NotEqual("-∞", sut.PeakDbText);
+        Assert.NotEqual("--.- LUFS", sut.MomentaryLufsText);
+        Assert.Equal(4L, sut.AudioClipCount);
+        Assert.True(sut.HasAudioClip);
+        Assert.Equal("CLIP 4", sut.ClipCountText);
+
+        // Act: CLIP リセットコマンド実行
+        sut.ResetAudioClipCountCommand.Execute(null);
+
+        // Assert
+        Assert.Equal(1, stubAudio.ResetClipCallCount);
+        Assert.Equal(0L, sut.AudioClipCount);
+        Assert.False(sut.HasAudioClip);
+        Assert.Equal("CLIP 0", sut.ClipCountText);
     }
 
     private sealed class StubPullSpectrumAudioService : IAudioService
     {
         public int PullCallCount { get; private set; }
         public int MidSidePullCallCount { get; private set; }
+        public int ResetClipCallCount { get; private set; }
+        public long SimulatedClipCount { get; set; }
 
         public event Action<Track?>? TrackChanged { add { } remove { } }
         public event Action<bool>? PlaybackStateChanged { add { } remove { } }
@@ -1590,6 +1679,31 @@ public sealed class PlayerControlViewModelTests
             }
 
             return true;
+        }
+
+        public bool TryGetLatestStereoSamples(Span<float> leftDest, Span<float> rightDest, out int sampleRate)
+        {
+            sampleRate = 44100;
+            int len = Math.Min(leftDest.Length, rightDest.Length);
+            for (int i = 0; i < len; i++)
+            {
+                float s = 0.8f * MathF.Sin(2.0f * MathF.PI * 1000.0f * i / sampleRate);
+                leftDest[i] = s;
+                rightDest[i] = s;
+            }
+
+            return true;
+        }
+
+        public AudioEffector.Domain.ValueObjects.AudioSignalPathInfo GetCurrentSignalPathInfo()
+        {
+            return AudioEffector.Domain.ValueObjects.AudioSignalPathInfo.Empty with { ClipCount = SimulatedClipCount };
+        }
+
+        public void ResetAudioClipCount()
+        {
+            ResetClipCallCount++;
+            SimulatedClipCount = 0;
         }
 
         public void ClearUserQueue() { }
