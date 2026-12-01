@@ -1866,6 +1866,794 @@ public sealed class PlaybackIpcCommandHandlerTests
         Assert.Equal(0, recordingDispatcher.InvokeCount);
     }
 
+    /// <summary>
+    /// get_equalizer_state コマンドで EqualizerApplicationService が注入されている場合、IUiDispatcher 経由で現在のイコライザー状態を返すことを検証します。
+    /// </summary>
+    [Fact]
+    public async Task HandleAsync_get_equalizer_state正常時_UiDispatcher経由で現在のイコライザー状態を返す()
+    {
+        // Arrange
+        var trackRepo = new Mock<ITrackRepository>();
+        var audioService = new Mock<IAudioService>();
+        EqualizerApplicationService eqService = CreateEqualizerService();
+        await eqService.SetEnabledAsync(false);
+        await eqService.SetPreampAsync(-3.0f);
+        await eqService.SetLimiterEnabledAsync(false);
+
+        var recordingDispatcher = new RecordingUiDispatcher();
+        var sut = new PlaybackIpcCommandHandler(
+            trackRepo.Object,
+            CreateLibraryService(trackRepo.Object),
+            audioService.Object,
+            recordingDispatcher,
+            fileExists: _ => true,
+            equalizerService: eqService);
+
+        var request = new AppIpcRequest(AppIpcServer.COMMAND_GET_EQUALIZER_STATE);
+
+        // Act
+        AppIpcResponse response = await sut.HandleAsync(request);
+
+        // Assert
+        Assert.True(response.Ok);
+        Assert.Equal(1, recordingDispatcher.InvokeCount);
+        Assert.Equal("Flat", response.EqualizerPresetName);
+        Assert.False(response.IsEqualizerCustom);
+        Assert.False(response.IsEqualizerEnabled);
+        Assert.Equal(-3.0f, response.EqualizerPreampDb);
+        Assert.False(response.IsEqualizerLimiterEnabled);
+        Assert.NotNull(response.EqualizerBands);
+        Assert.Equal(10, response.EqualizerBands.Count);
+    }
+
+    /// <summary>
+    /// EqualizerApplicationService 未注入時にイコライザー系コマンドを受信した場合、UNSUPPORTED_COMMAND を返すことを検証します。
+    /// </summary>
+    [Fact]
+    public async Task HandleAsync_EqualizerService未注入時_UNSUPPORTED_COMMANDを返す()
+    {
+        // Arrange
+        var trackRepo = new Mock<ITrackRepository>();
+        var audioService = new Mock<IAudioService>();
+        var sut = new PlaybackIpcCommandHandler(
+            trackRepo.Object,
+            CreateLibraryService(trackRepo.Object),
+            audioService.Object,
+            ImmediateUiDispatcher.Instance,
+            fileExists: _ => true);
+
+        // Act
+        AppIpcResponse response = await sut.HandleAsync(new AppIpcRequest(AppIpcServer.COMMAND_GET_EQUALIZER_STATE));
+
+        // Assert
+        Assert.False(response.Ok);
+        Assert.Equal(AppIpcErrorCodes.UNSUPPORTED_COMMAND, response.ErrorCode);
+    }
+
+    /// <summary>
+    /// apply_equalizer_preset コマンドで存在する組み込みプリセット名を大文字小文字無視で指定した場合、EqualizerApplicationService へ適用され最新状態を返すことを検証します。
+    /// </summary>
+    [Fact]
+    public async Task HandleAsync_apply_equalizer_preset有効名指定時_プリセット適用し最新状態を返す()
+    {
+        // Arrange
+        var trackRepo = new Mock<ITrackRepository>();
+        var audioService = new Mock<IAudioService>();
+        var audioEngine = new Mock<IAudioEngine>();
+        EqualizerApplicationService eqService = CreateEqualizerService(audioEngine.Object);
+
+        var recordingDispatcher = new RecordingUiDispatcher();
+        var sut = new PlaybackIpcCommandHandler(
+            trackRepo.Object,
+            CreateLibraryService(trackRepo.Object),
+            audioService.Object,
+            recordingDispatcher,
+            fileExists: _ => true,
+            equalizerService: eqService);
+
+        var request = new AppIpcRequest(AppIpcServer.COMMAND_APPLY_EQUALIZER_PRESET, PresetName: "jazz");
+
+        // Act
+        AppIpcResponse response = await sut.HandleAsync(request);
+
+        // Assert
+        Assert.True(response.Ok);
+        Assert.Equal("Jazz", response.EqualizerPresetName);
+        Assert.False(response.IsEqualizerCustom);
+        Assert.Equal(3.0f, response.EqualizerBands![0].GainDb);
+        audioEngine.Verify(e => e.SetEqualizerAllGainsAsync(It.IsAny<float[]>(), It.IsAny<CancellationToken>()), Times.Once);
+        audioService.Verify(a => a.Stop(It.IsAny<bool>()), Times.Never);
+    }
+
+    /// <summary>
+    /// apply_equalizer_preset コマンドで存在しないプリセット名を指定した場合、NOT_FOUND を返すことを検証します。
+    /// </summary>
+    [Fact]
+    public async Task HandleAsync_apply_equalizer_preset未存在名指定時_NOT_FOUNDを返す()
+    {
+        // Arrange
+        var trackRepo = new Mock<ITrackRepository>();
+        var audioService = new Mock<IAudioService>();
+        EqualizerApplicationService eqService = CreateEqualizerService();
+
+        var sut = new PlaybackIpcCommandHandler(
+            trackRepo.Object,
+            CreateLibraryService(trackRepo.Object),
+            audioService.Object,
+            ImmediateUiDispatcher.Instance,
+            fileExists: _ => true,
+            equalizerService: eqService);
+
+        var request = new AppIpcRequest(AppIpcServer.COMMAND_APPLY_EQUALIZER_PRESET, PresetName: "UnknownPreset");
+
+        // Act
+        AppIpcResponse response = await sut.HandleAsync(request);
+
+        // Assert
+        Assert.False(response.Ok);
+        Assert.Equal(AppIpcErrorCodes.NOT_FOUND, response.ErrorCode);
+    }
+
+    /// <summary>
+    /// set_equalizer_bands コマンドで 10 バンドゲイン・有効状態・プリアンプ・リミッターを一括設定した場合、全パラメータが適用され最新状態を返すことを検証します。
+    /// </summary>
+    [Fact]
+    public async Task HandleAsync_set_equalizer_bands全パラメータ指定時_全設定を適用し最新状態を返す()
+    {
+        // Arrange
+        var trackRepo = new Mock<ITrackRepository>();
+        var audioService = new Mock<IAudioService>();
+        var audioEngine = new Mock<IAudioEngine>();
+        EqualizerApplicationService eqService = CreateEqualizerService(audioEngine.Object);
+
+        var sut = new PlaybackIpcCommandHandler(
+            trackRepo.Object,
+            CreateLibraryService(trackRepo.Object),
+            audioService.Object,
+            ImmediateUiDispatcher.Instance,
+            fileExists: _ => true,
+            equalizerService: eqService);
+
+        float[] gains = [5.0f, 4.0f, 2.0f, 0.0f, 0.0f, -1.0f, -2.0f, -3.0f, -4.0f, -5.0f];
+        var request = new AppIpcRequest(
+            AppIpcServer.COMMAND_SET_EQUALIZER_BANDS,
+            BandGains: gains,
+            IsEqualizerEnabled: true,
+            PreampDb: -4.0f,
+            IsLimiterEnabled: false);
+
+        // Act
+        AppIpcResponse response = await sut.HandleAsync(request);
+
+        // Assert
+        Assert.True(response.Ok);
+        Assert.Equal("Custom", response.EqualizerPresetName);
+        Assert.True(response.IsEqualizerCustom);
+        Assert.True(response.IsEqualizerEnabled);
+        Assert.Equal(-4.0f, response.EqualizerPreampDb);
+        Assert.False(response.IsEqualizerLimiterEnabled);
+        Assert.Equal(5.0f, response.EqualizerBands![0].GainDb);
+        Assert.Equal(-5.0f, response.EqualizerBands[9].GainDb);
+    }
+
+    /// <summary>
+    /// set_equalizer_bands コマンドで単一バンド（bandIndex + bandGainDb）を指定した場合、他バンドを維持しつつ対象バンドのみ更新されることを検証します。
+    /// </summary>
+    [Fact]
+    public async Task HandleAsync_set_equalizer_bands単一バンド指定時_他バンドを維持し指定バンドのみ更新する()
+    {
+        // Arrange
+        var trackRepo = new Mock<ITrackRepository>();
+        var audioService = new Mock<IAudioService>();
+        EqualizerApplicationService eqService = CreateEqualizerService();
+        IReadOnlyList<EqualizerPreset> presets = await eqService.GetPresetsAsync();
+        await eqService.ApplyPresetAsync(presets.First(p => p.Name == "Rock"));
+
+        var sut = new PlaybackIpcCommandHandler(
+            trackRepo.Object,
+            CreateLibraryService(trackRepo.Object),
+            audioService.Object,
+            ImmediateUiDispatcher.Instance,
+            fileExists: _ => true,
+            equalizerService: eqService);
+
+        var request = new AppIpcRequest(
+            AppIpcServer.COMMAND_SET_EQUALIZER_BANDS,
+            BandIndex: 3,
+            BandGainDb: 6.5f);
+
+        // Act
+        AppIpcResponse response = await sut.HandleAsync(request);
+
+        // Assert
+        Assert.True(response.Ok);
+        Assert.Equal(4.0f, response.EqualizerBands![0].GainDb);
+        Assert.Equal(6.5f, response.EqualizerBands[3].GainDb);
+        Assert.Equal(4.5f, response.EqualizerBands[9].GainDb);
+    }
+
+    /// <summary>
+    /// set_equalizer_bands コマンドで DeadlineUtc が超過している場合に OperationCanceledException を送出することを検証します。
+    /// </summary>
+    [Fact]
+    public async Task HandleAsync_set_equalizer_bands期限超過時_OperationCanceledExceptionを送出する()
+    {
+        // Arrange
+        var trackRepo = new Mock<ITrackRepository>();
+        var audioService = new Mock<IAudioService>();
+        EqualizerApplicationService eqService = CreateEqualizerService();
+        DateTimeOffset now = new(2026, 11, 27, 12, 0, 5, TimeSpan.Zero);
+        DateTimeOffset expiredDeadline = new(2026, 11, 27, 12, 0, 0, TimeSpan.Zero);
+        var recordingDispatcher = new RecordingUiDispatcher();
+
+        var sut = new PlaybackIpcCommandHandler(
+            trackRepo.Object,
+            CreateLibraryService(trackRepo.Object),
+            audioService.Object,
+            recordingDispatcher,
+            fileExists: _ => true,
+            utcNow: () => now,
+            equalizerService: eqService);
+
+        var request = new AppIpcRequest(
+            AppIpcServer.COMMAND_SET_EQUALIZER_BANDS,
+            IsEqualizerEnabled: false,
+            DeadlineUtc: expiredDeadline);
+
+        // Act & Assert
+        await Assert.ThrowsAsync<OperationCanceledException>(() => sut.HandleAsync(request));
+        Assert.Equal(0, recordingDispatcher.InvokeCount);
+    }
+
+    /// <summary>
+    /// get_playback_state でミュート中の場合、IsMuted が true で返却されることを検証します。
+    /// </summary>
+    [Fact]
+    public async Task HandleAsync_GetPlaybackStateでミュート中時_IsMutedがTrueで返却される()
+    {
+        // Arrange
+        var trackRepo = new Mock<ITrackRepository>();
+        var libraryService = CreateLibraryService(trackRepo.Object);
+        var audioService = new Mock<IAudioService>();
+        audioService.SetupGet(a => a.IsPlaying).Returns(false);
+        audioService.SetupGet(a => a.IsPaused).Returns(false);
+        audioService.SetupGet(a => a.Volume).Returns(0.0f);
+        audioService.SetupGet(a => a.IsMuted).Returns(true);
+        audioService.SetupGet(a => a.UserQueue).Returns(Array.Empty<Track>());
+        audioService.SetupGet(a => a.AlbumQueue).Returns(Array.Empty<Track>());
+
+        var sut = new PlaybackIpcCommandHandler(
+            trackRepo.Object,
+            libraryService,
+            audioService.Object,
+            ImmediateUiDispatcher.Instance);
+
+        // Act
+        AppIpcResponse response = await sut.HandleAsync(new AppIpcRequest(AppIpcServer.COMMAND_GET_PLAYBACK_STATE));
+
+        // Assert
+        Assert.True(response.Ok);
+        Assert.Equal(true, response.IsMuted);
+        Assert.Equal(0.0, response.Volume);
+    }
+
+    /// <summary>
+    /// set_volume で絶対値指定および相対値指定（クランプ含む）を実行した際、実 AudioService へ反映されミュート中なら解除されることを検証します。
+    /// </summary>
+    [Fact]
+    public async Task HandleAsync_SetVolumeで絶対値および相対値指定時_クランプとミュート解除が正しく反映される()
+    {
+        // Arrange
+        var trackRepo = new Mock<ITrackRepository>();
+        var libraryService = CreateLibraryService(trackRepo.Object);
+        using var audioService = new AudioEffector.Infrastructure.Audio.AudioService();
+        audioService.Volume = 0.6f;
+        audioService.SetMuted(true);
+
+        var sut = new PlaybackIpcCommandHandler(
+            trackRepo.Object,
+            libraryService,
+            audioService,
+            ImmediateUiDispatcher.Instance);
+
+        // Act 1: ミュート中に絶対値 0.35 を指定 → ミュート解除される
+        AppIpcResponse res1 = await sut.HandleAsync(new AppIpcRequest(AppIpcServer.COMMAND_SET_VOLUME, Volume: 0.35f));
+
+        // Assert 1
+        Assert.True(res1.Ok);
+        Assert.Equal(0.35, res1.Volume!.Value, 3);
+        Assert.Equal(0.0, res1.PreviousVolume!.Value, 3);
+        Assert.False(res1.IsMuted!.Value);
+        Assert.False(audioService.IsMuted);
+
+        // Act 2: 相対値 +0.9 → 上限 1.0 にクランプ
+        AppIpcResponse res2 = await sut.HandleAsync(new AppIpcRequest(AppIpcServer.COMMAND_SET_VOLUME, VolumeDelta: 0.9f));
+
+        // Assert 2
+        Assert.True(res2.Ok);
+        Assert.Equal(1.0, res2.Volume!.Value, 3);
+        Assert.Equal(0.35, res2.PreviousVolume!.Value, 3);
+
+        // Act 3: 相対値 -1.0 → 下限 0.0 にクランプ
+        AppIpcResponse res3 = await sut.HandleAsync(new AppIpcRequest(AppIpcServer.COMMAND_SET_VOLUME, VolumeDelta: -1.0f));
+
+        // Assert 3
+        Assert.True(res3.Ok);
+        Assert.Equal(0.0, res3.Volume!.Value, 3);
+        Assert.Equal(1.0, res3.PreviousVolume!.Value, 3);
+    }
+
+    /// <summary>
+    /// set_volume でパラメータ未指定・両方同時指定・範囲外指定の場合に INVALID_PARAMETER を返すことを検証します。
+    /// </summary>
+    [Theory]
+    [InlineData(null, null)]
+    [InlineData(0.5f, 0.1f)]
+    [InlineData(-0.1f, null)]
+    [InlineData(1.1f, null)]
+    [InlineData(null, -1.1f)]
+    [InlineData(null, 1.1f)]
+    public async Task HandleAsync_SetVolumeで不正パラメータ時_INVALID_PARAMETERを返す(float? volume, float? delta)
+    {
+        // Arrange
+        var trackRepo = new Mock<ITrackRepository>();
+        var libraryService = CreateLibraryService(trackRepo.Object);
+        var audioService = new Mock<IAudioService>();
+        var sut = new PlaybackIpcCommandHandler(
+            trackRepo.Object,
+            libraryService,
+            audioService.Object,
+            ImmediateUiDispatcher.Instance);
+
+        // Act
+        AppIpcResponse response = await sut.HandleAsync(new AppIpcRequest(
+            AppIpcServer.COMMAND_SET_VOLUME,
+            Volume: volume,
+            VolumeDelta: delta));
+
+        // Assert
+        Assert.False(response.Ok);
+        Assert.Equal(AppIpcErrorCodes.INVALID_PARAMETER, response.ErrorCode);
+    }
+
+    /// <summary>
+    /// toggle_mute で省略時トグル・明示指定時の冪等設定・解除時のミュート前音量復元が正しく動作することを検証します。
+    /// </summary>
+    [Fact]
+    public async Task HandleAsync_ToggleMute実行時_トグル冪等設定と音量復元が正しく動作する()
+    {
+        // Arrange
+        var trackRepo = new Mock<ITrackRepository>();
+        var libraryService = CreateLibraryService(trackRepo.Object);
+        using var audioService = new AudioEffector.Infrastructure.Audio.AudioService();
+        audioService.Volume = 0.72f;
+
+        var sut = new PlaybackIpcCommandHandler(
+            trackRepo.Object,
+            libraryService,
+            audioService,
+            ImmediateUiDispatcher.Instance);
+
+        // Act 1: 省略時トグル（false → true）
+        AppIpcResponse res1 = await sut.HandleAsync(new AppIpcRequest(AppIpcServer.COMMAND_TOGGLE_MUTE));
+        Assert.True(res1.Ok);
+        Assert.True(res1.IsMuted!.Value);
+        Assert.Equal(0.0, res1.Volume!.Value, 3);
+        Assert.Equal(0.72, res1.PreviousVolume!.Value, 3);
+
+        // Act 2: 明示的に muted: true（冪等）
+        AppIpcResponse res2 = await sut.HandleAsync(new AppIpcRequest(AppIpcServer.COMMAND_TOGGLE_MUTE, Muted: true));
+        Assert.True(res2.Ok);
+        Assert.True(res2.IsMuted!.Value);
+        Assert.Equal(0.0, res2.Volume!.Value, 3);
+
+        // Act 3: 明示的に muted: false（0.72 に復元）
+        AppIpcResponse res3 = await sut.HandleAsync(new AppIpcRequest(AppIpcServer.COMMAND_TOGGLE_MUTE, Muted: false));
+        Assert.True(res3.Ok);
+        Assert.False(res3.IsMuted!.Value);
+        Assert.Equal(0.72, res3.Volume!.Value, 3);
+        Assert.Equal(0.0, res3.PreviousVolume!.Value, 3);
+    }
+
+    /// <summary>
+    /// seek_playback で秒数・割合・相対オフセット指定がそれぞれ 0〜総再生時間へクランプされて SeekTo が呼ばれることを検証します。
+    /// </summary>
+    [Fact]
+    public async Task HandleAsync_SeekPlaybackで秒数割合オフセット指定時_クランプされてSeekToが呼ばれる()
+    {
+        // Arrange
+        var trackRepo = new Mock<ITrackRepository>();
+        var libraryService = CreateLibraryService(trackRepo.Object);
+        Track activeTrack = CreateTrack(TrackId.New(), @"C:\Music\seek.flac", "Seek Song", "Artist", "Album");
+        double? lastSeekedPercentage = null;
+        var audioService = new Mock<IAudioService>();
+        audioService.SetupGet(a => a.IsPlaying).Returns(true);
+        audioService.SetupGet(a => a.IsPaused).Returns(false);
+        audioService.SetupGet(a => a.CurrentTrack).Returns(activeTrack);
+        audioService.SetupGet(a => a.TotalTime).Returns(TimeSpan.FromSeconds(200));
+        audioService.SetupGet(a => a.CurrentTime).Returns(TimeSpan.FromSeconds(50));
+        audioService.Setup(a => a.SeekTo(It.IsAny<double>())).Callback<double>(p => lastSeekedPercentage = p);
+
+        var sut = new PlaybackIpcCommandHandler(
+            trackRepo.Object,
+            libraryService,
+            audioService.Object,
+            ImmediateUiDispatcher.Instance);
+
+        // Act 1: positionSeconds = 80（40%）
+        AppIpcResponse res1 = await sut.HandleAsync(new AppIpcRequest(AppIpcServer.COMMAND_SEEK_PLAYBACK, PositionSeconds: 80.0));
+        Assert.True(res1.Ok);
+        Assert.Equal(80.0, res1.PositionSeconds!.Value, 3);
+        Assert.Equal("01:20", res1.PositionString);
+        Assert.Equal(0.4, res1.Percentage!.Value, 4);
+        Assert.Equal(0.4, lastSeekedPercentage!.Value, 4);
+        Assert.Equal(PlaybackIpcCommandHandler.PLAYBACK_STATE_PLAYING, res1.PlaybackState);
+
+        // Act 2: percentage = 0.75（150 秒）
+        AppIpcResponse res2 = await sut.HandleAsync(new AppIpcRequest(AppIpcServer.COMMAND_SEEK_PLAYBACK, Percentage: 0.75));
+        Assert.True(res2.Ok);
+        Assert.Equal(150.0, res2.PositionSeconds!.Value, 3);
+        Assert.Equal("02:30", res2.PositionString);
+        Assert.Equal(0.75, lastSeekedPercentage!.Value, 4);
+
+        // Act 3: offsetSeconds = -100（現在 50 秒 - 100 → 0 秒にクランプ）
+        AppIpcResponse res3 = await sut.HandleAsync(new AppIpcRequest(AppIpcServer.COMMAND_SEEK_PLAYBACK, OffsetSeconds: -100.0));
+        Assert.True(res3.Ok);
+        Assert.Equal(0.0, res3.PositionSeconds!.Value, 3);
+        Assert.Equal("00:00", res3.PositionString);
+        Assert.Equal(0.0, lastSeekedPercentage!.Value, 4);
+
+        // Act 4: positionSeconds = 999（200 秒にクランプ）
+        AppIpcResponse res4 = await sut.HandleAsync(new AppIpcRequest(AppIpcServer.COMMAND_SEEK_PLAYBACK, PositionSeconds: 999.0));
+        Assert.True(res4.Ok);
+        Assert.Equal(200.0, res4.PositionSeconds!.Value, 3);
+        Assert.Equal(1.0, lastSeekedPercentage!.Value, 4);
+    }
+
+    /// <summary>
+    /// seek_playback で停止中（アクティブトラックなし）の場合に NOT_FOUND と NO_ACTIVE_TRACK を返すことを検証します。
+    /// </summary>
+    [Fact]
+    public async Task HandleAsync_SeekPlaybackで停止中時_NOT_FOUNDとNO_ACTIVE_TRACKを返す()
+    {
+        // Arrange
+        var trackRepo = new Mock<ITrackRepository>();
+        var libraryService = CreateLibraryService(trackRepo.Object);
+        var audioService = new Mock<IAudioService>();
+        audioService.SetupGet(a => a.IsPlaying).Returns(false);
+        audioService.SetupGet(a => a.IsPaused).Returns(false);
+        audioService.SetupGet(a => a.CurrentTrack).Returns((Track?)null);
+
+        var sut = new PlaybackIpcCommandHandler(
+            trackRepo.Object,
+            libraryService,
+            audioService.Object,
+            ImmediateUiDispatcher.Instance);
+
+        // Act
+        AppIpcResponse response = await sut.HandleAsync(new AppIpcRequest(AppIpcServer.COMMAND_SEEK_PLAYBACK, PositionSeconds: 30.0));
+
+        // Assert
+        Assert.False(response.Ok);
+        Assert.Equal(AppIpcErrorCodes.NOT_FOUND, response.ErrorCode);
+        Assert.Equal(AppIpcErrorReasons.NO_ACTIVE_TRACK, response.ErrorReason);
+        audioService.Verify(a => a.SeekTo(It.IsAny<double>()), Times.Never);
+    }
+
+    /// <summary>
+    /// seek_playback で不正なパラメータ指定時に INVALID_PARAMETER を返すことを検証します。
+    /// </summary>
+    [Theory]
+    [InlineData(null, null, null)]
+    [InlineData(10.0, 0.5, null)]
+    [InlineData(-1.0, null, null)]
+    [InlineData(null, -0.1, null)]
+    [InlineData(null, 1.1, null)]
+    public async Task HandleAsync_SeekPlaybackで不正パラメータ時_INVALID_PARAMETERを返す(
+        double? positionSeconds,
+        double? percentage,
+        double? offsetSeconds)
+    {
+        // Arrange
+        var trackRepo = new Mock<ITrackRepository>();
+        var libraryService = CreateLibraryService(trackRepo.Object);
+        var audioService = new Mock<IAudioService>();
+        var sut = new PlaybackIpcCommandHandler(
+            trackRepo.Object,
+            libraryService,
+            audioService.Object,
+            ImmediateUiDispatcher.Instance);
+
+        // Act
+        AppIpcResponse response = await sut.HandleAsync(new AppIpcRequest(
+            AppIpcServer.COMMAND_SEEK_PLAYBACK,
+            PositionSeconds: positionSeconds,
+            Percentage: percentage,
+            OffsetSeconds: offsetSeconds));
+
+        // Assert
+        Assert.False(response.Ok);
+        Assert.Equal(AppIpcErrorCodes.INVALID_PARAMETER, response.ErrorCode);
+    }
+
+    /// <summary>
+    /// set_volume / toggle_mute / seek_playback で DeadlineUtc 超過時に OperationCanceledException をスローし UI ディスパッチャを呼ばないことを検証します。
+    /// </summary>
+    [Theory]
+    [InlineData(AppIpcServer.COMMAND_SET_VOLUME)]
+    [InlineData(AppIpcServer.COMMAND_TOGGLE_MUTE)]
+    [InlineData(AppIpcServer.COMMAND_SEEK_PLAYBACK)]
+    public async Task HandleAsync_音量ミュートシークでDeadlineUtc超過時_OperationCanceledExceptionをスローする(string command)
+    {
+        // Arrange
+        var trackRepo = new Mock<ITrackRepository>();
+        var libraryService = CreateLibraryService(trackRepo.Object);
+        var audioService = new Mock<IAudioService>();
+        var recordingDispatcher = new RecordingUiDispatcher();
+        DateTimeOffset now = new(2026, 4, 15, 12, 0, 0, TimeSpan.Zero);
+
+        var sut = new PlaybackIpcCommandHandler(
+            trackRepo.Object,
+            libraryService,
+            audioService.Object,
+            recordingDispatcher,
+            _ => true,
+            () => now);
+
+        AppIpcRequest request = command switch
+        {
+            AppIpcServer.COMMAND_SET_VOLUME => new AppIpcRequest(command, DeadlineUtc: now.AddSeconds(-1), Volume: 0.5f),
+            AppIpcServer.COMMAND_TOGGLE_MUTE => new AppIpcRequest(command, DeadlineUtc: now.AddSeconds(-1), Muted: true),
+            _ => new AppIpcRequest(command, DeadlineUtc: now.AddSeconds(-1), PositionSeconds: 10.0),
+        };
+
+        // Act & Assert
+        await Assert.ThrowsAsync<OperationCanceledException>(() => sut.HandleAsync(request));
+        Assert.Equal(0, recordingDispatcher.InvokeCount);
+    }
+
+    /// <summary>
+    /// set_favorite（現在トラック対象）で再生中トラックをお気に入り登録→冪等再登録→解除した際、永続化・UI スレッド同期・changed フラグが正しく動作することを検証します。
+    /// </summary>
+    [Fact]
+    public async Task HandleAsync_set_favorite_現在トラック対象_登録と冪等再登録と解除がUI同期される()
+    {
+        // Arrange
+        var track = CreateTrack(TrackId.New(), @"C:\Music\Jazz\Current.flac", "Current Song", "Miles Trio", "Midnight Sessions");
+        bool storedFavorite = false;
+        var favRepo = new Mock<IFavoriteRepository>();
+        favRepo.Setup(r => r.ContainsAsync(track, It.IsAny<CancellationToken>())).ReturnsAsync(() => storedFavorite);
+        favRepo.Setup(r => r.AddOrUpdateAsync(It.IsAny<FavoriteTrackEntry>(), It.IsAny<CancellationToken>()))
+            .Callback(() => storedFavorite = true)
+            .Returns(Task.CompletedTask);
+        favRepo.Setup(r => r.RemoveAsync(track, It.IsAny<CancellationToken>()))
+            .Callback(() => storedFavorite = false)
+            .Returns(Task.CompletedTask);
+
+        var trackRepo = new Mock<ITrackRepository>();
+        var libraryService = new LibraryApplicationService(
+            trackRepo.Object,
+            favRepo.Object,
+            new Mock<IMetadataExtractor>().Object,
+            new Mock<IEventBus>().Object);
+
+        var audioService = new Mock<IAudioService>();
+        audioService.SetupGet(a => a.IsPlaying).Returns(true);
+        audioService.SetupGet(a => a.CurrentTrack).Returns(track);
+
+        var recordingDispatcher = new RecordingUiDispatcher();
+        var syncedHistory = new List<(Track Track, bool IsFavorite)>();
+
+        var sut = new PlaybackIpcCommandHandler(
+            trackRepo.Object,
+            libraryService,
+            audioService.Object,
+            recordingDispatcher,
+            onFavoriteSynced: (t, fav) => syncedHistory.Add((t, fav)));
+
+        // Act
+        AppIpcResponse addRes = await sut.HandleAsync(new AppIpcRequest(
+            Command: AppIpcServer.COMMAND_SET_FAVORITE,
+            IsFavorite: true,
+            TargetCurrentTrack: true));
+        AppIpcResponse idemRes = await sut.HandleAsync(new AppIpcRequest(
+            Command: AppIpcServer.COMMAND_SET_FAVORITE,
+            IsFavorite: true,
+            TargetCurrentTrack: true));
+        AppIpcResponse removeRes = await sut.HandleAsync(new AppIpcRequest(
+            Command: AppIpcServer.COMMAND_SET_FAVORITE,
+            IsFavorite: false,
+            TargetCurrentTrack: true));
+
+        // Assert
+        Assert.True(addRes.Ok);
+        Assert.True(addRes.IsFavorite);
+        Assert.True(addRes.Changed);
+        Assert.Equal(track.Id.Value, addRes.Track!.Id);
+
+        Assert.True(idemRes.Ok);
+        Assert.True(idemRes.IsFavorite);
+        Assert.False(idemRes.Changed);
+
+        Assert.True(removeRes.Ok);
+        Assert.False(removeRes.IsFavorite);
+        Assert.True(removeRes.Changed);
+        Assert.False(track.IsFavorite);
+
+        Assert.True(recordingDispatcher.InvokeCount >= 6);
+        Assert.Equal(3, syncedHistory.Count);
+        favRepo.Verify(r => r.AddOrUpdateAsync(It.IsAny<FavoriteTrackEntry>(), It.IsAny<CancellationToken>()), Times.Once);
+        favRepo.Verify(r => r.RemoveAsync(track, It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    /// <summary>
+    /// set_favorite（現在トラック対象）で一時停止中のトラックもお気に入り設定できることを検証します。
+    /// </summary>
+    [Fact]
+    public async Task HandleAsync_set_favorite_一時停止中トラック対象_お気に入り登録が成功する()
+    {
+        // Arrange
+        var track = CreateTrack(TrackId.New(), @"C:\Music\Jazz\Paused.flac", "Paused Song", "Artist", "Album");
+        var favRepo = new Mock<IFavoriteRepository>();
+        favRepo.Setup(r => r.ContainsAsync(track, It.IsAny<CancellationToken>())).ReturnsAsync(false);
+        favRepo.Setup(r => r.AddOrUpdateAsync(It.IsAny<FavoriteTrackEntry>(), It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
+
+        var trackRepo = new Mock<ITrackRepository>();
+        var libraryService = new LibraryApplicationService(
+            trackRepo.Object,
+            favRepo.Object,
+            new Mock<IMetadataExtractor>().Object,
+            new Mock<IEventBus>().Object);
+
+        var audioService = new Mock<IAudioService>();
+        audioService.SetupGet(a => a.IsPlaying).Returns(false);
+        audioService.SetupGet(a => a.IsPaused).Returns(true);
+        audioService.SetupGet(a => a.CurrentTrack).Returns(track);
+
+        var sut = new PlaybackIpcCommandHandler(
+            trackRepo.Object,
+            libraryService,
+            audioService.Object,
+            new RecordingUiDispatcher());
+
+        // Act
+        AppIpcResponse response = await sut.HandleAsync(new AppIpcRequest(
+            Command: AppIpcServer.COMMAND_SET_FAVORITE,
+            IsFavorite: true,
+            TargetCurrentTrack: true));
+
+        // Assert
+        Assert.True(response.Ok);
+        Assert.True(response.IsFavorite);
+        Assert.True(response.Changed);
+        Assert.True(track.IsFavorite);
+    }
+
+    /// <summary>
+    /// set_favorite（現在トラック対象）で完全停止中の場合、NOT_FOUND（NO_ACTIVE_TRACK）エラーを返すことを検証します。
+    /// </summary>
+    [Fact]
+    public async Task HandleAsync_set_favorite_完全停止中_NO_ACTIVE_TRACKエラーを返す()
+    {
+        // Arrange
+        var trackRepo = new Mock<ITrackRepository>();
+        var libraryService = CreateLibraryService(trackRepo.Object);
+        var audioService = new Mock<IAudioService>();
+        audioService.SetupGet(a => a.IsPlaying).Returns(false);
+        audioService.SetupGet(a => a.IsPaused).Returns(false);
+        audioService.SetupGet(a => a.CurrentTrack).Returns((Track?)null);
+
+        var sut = new PlaybackIpcCommandHandler(
+            trackRepo.Object,
+            libraryService,
+            audioService.Object,
+            new RecordingUiDispatcher());
+
+        // Act
+        AppIpcResponse response = await sut.HandleAsync(new AppIpcRequest(
+            Command: AppIpcServer.COMMAND_SET_FAVORITE,
+            IsFavorite: true,
+            TargetCurrentTrack: true));
+
+        // Assert
+        Assert.False(response.Ok);
+        Assert.Equal(AppIpcErrorCodes.NOT_FOUND, response.ErrorCode);
+        Assert.Equal(AppIpcErrorReasons.NO_ACTIVE_TRACK, response.ErrorReason);
+    }
+
+    /// <summary>
+    /// set_favorite（trackId 指定）で登録した際、再生中トラックおよびキュー内の別インスタンスにも IsFavorite がリアルタイム同期されることを検証します。
+    /// </summary>
+    [Fact]
+    public async Task HandleAsync_set_favorite_trackId指定時_再生中とキュー内の同一トラックへIsFavoriteを同期する()
+    {
+        // Arrange
+        var sharedId = TrackId.New();
+        const string filePath = @"C:\Music\Jazz\Shared.flac";
+        var repoTrack = CreateTrack(sharedId, filePath, "Shared Song", "Artist", "Album");
+        var currentTrackInstance = CreateTrack(sharedId, filePath, "Shared Song", "Artist", "Album");
+        var queuedTrackInstance = CreateTrack(sharedId, filePath, "Shared Song", "Artist", "Album");
+
+        var trackRepo = new Mock<ITrackRepository>();
+        trackRepo.Setup(r => r.GetByIdAsync(sharedId, It.IsAny<CancellationToken>())).ReturnsAsync(repoTrack);
+
+        var favRepo = new Mock<IFavoriteRepository>();
+        favRepo.Setup(r => r.ContainsAsync(repoTrack, It.IsAny<CancellationToken>())).ReturnsAsync(false);
+        favRepo.Setup(r => r.AddOrUpdateAsync(It.IsAny<FavoriteTrackEntry>(), It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
+
+        var libraryService = new LibraryApplicationService(
+            trackRepo.Object,
+            favRepo.Object,
+            new Mock<IMetadataExtractor>().Object,
+            new Mock<IEventBus>().Object);
+
+        var audioService = new Mock<IAudioService>();
+        audioService.SetupGet(a => a.CurrentTrack).Returns(currentTrackInstance);
+        audioService.SetupGet(a => a.UserQueue).Returns(new[] { queuedTrackInstance });
+        audioService.SetupGet(a => a.AlbumQueue).Returns(Array.Empty<Track>());
+
+        var sut = new PlaybackIpcCommandHandler(
+            trackRepo.Object,
+            libraryService,
+            audioService.Object,
+            new RecordingUiDispatcher());
+
+        // Act
+        AppIpcResponse response = await sut.HandleAsync(new AppIpcRequest(
+            Command: AppIpcServer.COMMAND_SET_FAVORITE,
+            TrackId: sharedId.Value.ToString("D"),
+            IsFavorite: true,
+            TargetCurrentTrack: false));
+
+        // Assert
+        Assert.True(response.Ok);
+        Assert.True(response.IsFavorite);
+        Assert.True(response.Changed);
+        Assert.True(repoTrack.IsFavorite);
+        Assert.True(currentTrackInstance.IsFavorite);
+        Assert.True(queuedTrackInstance.IsFavorite);
+    }
+
+    /// <summary>
+    /// set_favorite で DeadlineUtc 超過時に OperationCanceledException をスローし UI ディスパッチャを呼ばないことを検証します。
+    /// </summary>
+    [Fact]
+    public async Task HandleAsync_set_favorite_DeadlineUtc超過時_OperationCanceledExceptionをスローする()
+    {
+        // Arrange
+        var trackRepo = new Mock<ITrackRepository>();
+        var libraryService = CreateLibraryService(trackRepo.Object);
+        var audioService = new Mock<IAudioService>();
+        var recordingDispatcher = new RecordingUiDispatcher();
+        DateTimeOffset now = new(2026, 4, 15, 12, 0, 0, TimeSpan.Zero);
+
+        var sut = new PlaybackIpcCommandHandler(
+            trackRepo.Object,
+            libraryService,
+            audioService.Object,
+            recordingDispatcher,
+            _ => true,
+            () => now);
+
+        var request = new AppIpcRequest(
+            Command: AppIpcServer.COMMAND_SET_FAVORITE,
+            DeadlineUtc: now.AddSeconds(-1),
+            IsFavorite: true,
+            TargetCurrentTrack: true);
+
+        // Act & Assert
+        await Assert.ThrowsAsync<OperationCanceledException>(() => sut.HandleAsync(request));
+        Assert.Equal(0, recordingDispatcher.InvokeCount);
+    }
+
+    private static EqualizerApplicationService CreateEqualizerService(IAudioEngine? audioEngine = null)
+    {
+        IAudioEngine engine = audioEngine ?? new Mock<IAudioEngine>().Object;
+        var settingsRepo = new Mock<ISettingsRepository>();
+        var eventBus = new Mock<IEventBus>();
+        return new EqualizerApplicationService(engine, settingsRepo.Object, eventBus.Object);
+    }
+
     private static LibraryApplicationService CreateLibraryService(
         ITrackRepository trackRepository,
         IMetadataExtractor? metadataExtractor = null)

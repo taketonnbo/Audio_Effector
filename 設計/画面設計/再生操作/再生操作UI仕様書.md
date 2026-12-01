@@ -58,14 +58,14 @@
 
 - 曲情報は `CurrentTrack`（`Title`, `Artist`）と `NowPlayingImage` を表示する。
 - 操作ボタン群はシャッフル（`IsShuffleEnabled`）、前の曲、再生/一時停止（`IsPlaying` に応じて `▶` / `⏸` アイコン切替）、次の曲、リピート（`IsAlbumRepeat`：全曲リピート ON / OFF の2値トグル）、再生キュー開閉（`TogglePlayQueuePanelCommand`）を備える。
-- 右パネル側にはさらにプレイリスト追加（`+`）およびお気に入りトグルボタンを配置し、上部プレイヤーバー右端にはミュート切替ボタン（`ToggleMuteCommand`、ミュート前音量を `_preMuteVolume` に保持）を配置する。
+- 右パネル側にはさらにプレイリスト追加（`+`）およびお気に入りトグルボタンを配置し、上部プレイヤーバー右端にはミュート切替ボタン（`ToggleMuteCommand`、`IAudioService.IsMuted` / `MutedChanged` と双方向同期しミュート前音量を復元）を配置する。
 
 ## 6. アニメーションとインタラクション
 
 - `TogglePlayPauseCommand`, `PreviousCommand`, `NextCommand`, `ToggleShuffleCommand`, `ToggleRepeatCommand` を実行する。
-- **シーク制御**: `500ms` 周期の進捗タイマー更新中は内部更新フラグ（`_isUpdatingProgressInternally`）で逆シーク発火を防止し、ユーザーのスライダードラッグ中は `_isDraggingProgress` フラグを立てて完了位置へシークする。
-- **音量・ショートカット・メディアキー制御**:
-  - 音量は `0.0`〜`1.0` の範囲で `AppSettings.Volume` に永続化され、ショートカットキー（`IncreaseVolumeCommand` / `DecreaseVolumeCommand`）により `±5%`（`0.05`）刻みで増減できる。
+- **シーク制御**: `500ms` 周期の進捗タイマー更新中および `IAudioService.PositionChanged` イベントによる外部シーク（MCP 連携等）の即時同期中は内部更新フラグ（`_isUpdatingProgressInternally`）で逆シーク発火を防止し、ユーザーのスライダードラッグ中は `_isDraggingProgress` フラグを立てて完了位置へシークする。
+- **音量・ミュート・ショートカット・メディアキー制御**:
+  - 音量は `0.0`〜`1.0` の範囲で `AppSettings.Volume` に永続化され、ショートカットキー（`IncreaseVolumeCommand` / `DecreaseVolumeCommand`）により `±5%`（`0.05`）刻みで増減できる。また、`IAudioService.VolumeChanged` / `MutedChanged` イベント経由で MCP 連携等の外部操作とも無限ループなく双方向リアルタイム同期する（ミュート中に 0 超の音量を設定した場合は自動的にミュート解除）。
   - ハードウェアメディアキー（`F4` 再生/一時停止、停止、次/前トラック）は `Key.Media*` および Win32 `WM_APPCOMMAND` の双方に標準対応し、両方送出される環境では二重発火を抑止する（同一メディアキーを別機能へ明示割り当てしている場合はユーザー設定を優先）。なお、ハードウェアのミュート・音量上げ/下げキーは OS のシステムオーディオ操作に委譲（システムミュートとアプリミュートの不一致防止）し、アプリ側独立ボリュームおよびミュートは画面ボタン・スライダーおよびカスタムショートカット（`MuteShortcut` / `VolumeUpShortcut` / `VolumeDownShortcut`）で操作する。
   - カスタムショートカットは `PreviewKeyDown`（トンネリング）で判定し、ボタン・リスト等へのフォーカス時でも確実に発火させる。編集可能な `TextBox` フォーカス中は修飾キーなし／`Shift` のみの入力・`Space`・矢印キーの発火をスキップして文字入力を保護する（ハードウェアメディアキーはテキスト入力中も有効）。
 

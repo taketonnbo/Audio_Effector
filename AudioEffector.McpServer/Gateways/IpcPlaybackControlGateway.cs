@@ -339,6 +339,66 @@ public sealed class IpcPlaybackControlGateway : IPlaybackControlGateway
         return SendPlaybackActionAsync(AppIpcServer.COMMAND_PREVIOUS_TRACK, cancellationToken);
     }
 
+    /// <inheritdoc />
+    public async Task<PlaybackControlResult<VolumeActionResponse>> SetVolumeAsync(
+        float? volume,
+        float? delta,
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var request = new AppIpcRequest(
+            Command: AppIpcServer.COMMAND_SET_VOLUME,
+            DeadlineUtc: DateTimeOffset.UtcNow + _commandTimeout,
+            Volume: volume,
+            VolumeDelta: delta);
+
+        return await SendCommandAsync(
+            request,
+            response => MapVolumeActionSuccessResponse(AppIpcServer.COMMAND_SET_VOLUME, response),
+            cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    public async Task<PlaybackControlResult<VolumeActionResponse>> ToggleMuteAsync(
+        bool? muted,
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var request = new AppIpcRequest(
+            Command: AppIpcServer.COMMAND_TOGGLE_MUTE,
+            DeadlineUtc: DateTimeOffset.UtcNow + _commandTimeout,
+            Muted: muted);
+
+        return await SendCommandAsync(
+            request,
+            response => MapVolumeActionSuccessResponse(AppIpcServer.COMMAND_TOGGLE_MUTE, response),
+            cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    public async Task<PlaybackControlResult<SeekPlaybackResponse>> SeekPlaybackAsync(
+        double? positionSeconds,
+        double? percentage,
+        double? offsetSeconds,
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var request = new AppIpcRequest(
+            Command: AppIpcServer.COMMAND_SEEK_PLAYBACK,
+            DeadlineUtc: DateTimeOffset.UtcNow + _commandTimeout,
+            PositionSeconds: positionSeconds,
+            Percentage: percentage,
+            OffsetSeconds: offsetSeconds);
+
+        return await SendCommandAsync(
+            request,
+            MapSeekPlaybackSuccessResponse,
+            cancellationToken).ConfigureAwait(false);
+    }
+
     private async Task<PlaybackControlResult<PlaybackActionResponse>> SendPlaybackActionAsync(
         string command,
         CancellationToken cancellationToken)
@@ -509,6 +569,111 @@ public sealed class IpcPlaybackControlGateway : IPlaybackControlGateway
         return await SendCommandAsync(
             request,
             response => MapCollectionSuccessResponse(response, localTracks: null),
+            cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    public async Task<PlaybackControlResult<EqualizerStateResponse>> GetEqualizerStateAsync(
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var request = new AppIpcRequest(
+            Command: AppIpcServer.COMMAND_GET_EQUALIZER_STATE,
+            DeadlineUtc: DateTimeOffset.UtcNow + _commandTimeout);
+
+        return await SendCommandAsync(
+            request,
+            MapEqualizerStateSuccessResponse,
+            cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    public async Task<PlaybackControlResult<EqualizerStateResponse>> ApplyEqualizerPresetAsync(
+        string presetName,
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        ArgumentException.ThrowIfNullOrWhiteSpace(presetName);
+
+        var request = new AppIpcRequest(
+            Command: AppIpcServer.COMMAND_APPLY_EQUALIZER_PRESET,
+            DeadlineUtc: DateTimeOffset.UtcNow + _commandTimeout,
+            PresetName: presetName.Trim());
+
+        return await SendCommandAsync(
+            request,
+            MapEqualizerStateSuccessResponse,
+            cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    public async Task<PlaybackControlResult<EqualizerStateResponse>> SetEqualizerBandsAsync(
+        IReadOnlyList<float>? bandGains,
+        int? bandIndex,
+        float? bandGainDb,
+        bool? isEnabled,
+        float? preampDb,
+        bool? isLimiterEnabled,
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var request = new AppIpcRequest(
+            Command: AppIpcServer.COMMAND_SET_EQUALIZER_BANDS,
+            DeadlineUtc: DateTimeOffset.UtcNow + _commandTimeout,
+            BandGains: bandGains,
+            BandIndex: bandIndex,
+            BandGainDb: bandGainDb,
+            IsEqualizerEnabled: isEnabled,
+            PreampDb: preampDb,
+            IsLimiterEnabled: isLimiterEnabled);
+
+        return await SendCommandAsync(
+            request,
+            MapEqualizerStateSuccessResponse,
+            cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    public async Task<PlaybackControlResult<FavoriteTrackResponse>> SetCurrentTrackFavoriteAsync(
+        bool isFavorite,
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var request = new AppIpcRequest(
+            Command: AppIpcServer.COMMAND_SET_FAVORITE,
+            DeadlineUtc: DateTimeOffset.UtcNow + _commandTimeout,
+            IsFavorite: isFavorite,
+            TargetCurrentTrack: true);
+
+        return await SendCommandAsync(
+            request,
+            MapFavoriteTrackSuccessResponse,
+            cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    public async Task<PlaybackControlResult<FavoriteTrackResponse>> SetTrackFavoriteAsync(
+        TrackId? trackId,
+        string? filePath,
+        bool isFavorite,
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var request = new AppIpcRequest(
+            Command: AppIpcServer.COMMAND_SET_FAVORITE,
+            TrackId: trackId?.Value.ToString("D"),
+            FilePath: string.IsNullOrWhiteSpace(filePath) ? null : filePath.Trim(),
+            DeadlineUtc: DateTimeOffset.UtcNow + _commandTimeout,
+            IsFavorite: isFavorite,
+            TargetCurrentTrack: false);
+
+        return await SendCommandAsync(
+            request,
+            MapFavoriteTrackSuccessResponse,
             cancellationToken).ConfigureAwait(false);
     }
 
@@ -784,9 +949,64 @@ public sealed class IpcPlaybackControlGateway : IPlaybackControlGateway
             IsShuffleEnabled: response.IsShuffleEnabled.Value,
             IsRepeatEnabled: response.IsRepeatEnabled.Value,
             UserQueueCount: response.UserQueueCount.Value,
-            AlbumQueueCount: response.AlbumQueueCount.Value);
+            AlbumQueueCount: response.AlbumQueueCount.Value,
+            IsMuted: response.IsMuted ?? false);
 
         return PlaybackControlResult<PlaybackStateResponse>.Success(dto);
+    }
+
+    private PlaybackControlResult<VolumeActionResponse> MapVolumeActionSuccessResponse(
+        string action,
+        AppIpcResponse response)
+    {
+        if (!response.Volume.HasValue
+            || !response.IsMuted.HasValue
+            || !response.PreviousVolume.HasValue)
+        {
+            LogIpcCommunicationFailedDelegate(_logger, _pipeName, null);
+            return PlaybackControlResult<VolumeActionResponse>.Failure(
+                McpErrorCodes.IPC_CONNECTION_FAILED,
+                McpErrorMapper.GetPublicMessage(McpErrorCodes.IPC_CONNECTION_FAILED));
+        }
+
+        var dto = new VolumeActionResponse(
+            Action: action,
+            Volume: response.Volume.Value,
+            IsMuted: response.IsMuted.Value,
+            PreviousVolume: response.PreviousVolume.Value);
+
+        return PlaybackControlResult<VolumeActionResponse>.Success(dto);
+    }
+
+    private PlaybackControlResult<SeekPlaybackResponse> MapSeekPlaybackSuccessResponse(AppIpcResponse response)
+    {
+        bool isActiveState = string.Equals(response.PlaybackState, PlaybackIpcCommandHandler.PLAYBACK_STATE_PLAYING, StringComparison.Ordinal)
+            || string.Equals(response.PlaybackState, PlaybackIpcCommandHandler.PLAYBACK_STATE_PAUSED, StringComparison.Ordinal);
+
+        if (!isActiveState
+            || response.Track is null
+            || !response.PositionSeconds.HasValue
+            || string.IsNullOrWhiteSpace(response.PositionString)
+            || !response.DurationSeconds.HasValue
+            || string.IsNullOrWhiteSpace(response.DurationString)
+            || !response.Percentage.HasValue)
+        {
+            LogIpcCommunicationFailedDelegate(_logger, _pipeName, null);
+            return PlaybackControlResult<SeekPlaybackResponse>.Failure(
+                McpErrorCodes.IPC_CONNECTION_FAILED,
+                McpErrorMapper.GetPublicMessage(McpErrorCodes.IPC_CONNECTION_FAILED));
+        }
+
+        var dto = new SeekPlaybackResponse(
+            PositionSeconds: response.PositionSeconds.Value,
+            PositionString: response.PositionString,
+            DurationSeconds: response.DurationSeconds.Value,
+            DurationString: response.DurationString,
+            Percentage: response.Percentage.Value,
+            PlaybackState: response.PlaybackState!,
+            Track: PlayedTrackDto.FromIpcTrackInfo(response.Track));
+
+        return PlaybackControlResult<SeekPlaybackResponse>.Success(dto);
     }
 
     private PlaybackControlResult<PlaybackQueueResponse> MapPlaybackQueueSuccessResponse(
@@ -950,6 +1170,57 @@ public sealed class IpcPlaybackControlGateway : IPlaybackControlGateway
             Track: trackDto);
 
         return PlaybackControlResult<PlayCollectionResponse>.Success(dto);
+    }
+
+    private PlaybackControlResult<EqualizerStateResponse> MapEqualizerStateSuccessResponse(AppIpcResponse response)
+    {
+        if (string.IsNullOrWhiteSpace(response.EqualizerPresetName)
+            || !response.IsEqualizerCustom.HasValue
+            || !response.IsEqualizerEnabled.HasValue
+            || !response.EqualizerPreampDb.HasValue
+            || !response.IsEqualizerLimiterEnabled.HasValue
+            || response.EqualizerBands is null
+            || response.EqualizerBands.Count == 0)
+        {
+            LogIpcCommunicationFailedDelegate(_logger, _pipeName, null);
+            return PlaybackControlResult<EqualizerStateResponse>.Failure(
+                McpErrorCodes.IPC_CONNECTION_FAILED,
+                McpErrorMapper.GetPublicMessage(McpErrorCodes.IPC_CONNECTION_FAILED));
+        }
+
+        List<EqualizerBandDto> bands = response.EqualizerBands
+            .Select(EqualizerBandDto.FromIpcBandInfo)
+            .ToList();
+
+        var dto = new EqualizerStateResponse(
+            PresetName: response.EqualizerPresetName,
+            IsCustom: response.IsEqualizerCustom.Value,
+            IsEnabled: response.IsEqualizerEnabled.Value,
+            PreampDb: response.EqualizerPreampDb.Value,
+            IsLimiterEnabled: response.IsEqualizerLimiterEnabled.Value,
+            Bands: bands);
+
+        return PlaybackControlResult<EqualizerStateResponse>.Success(dto);
+    }
+
+    private PlaybackControlResult<FavoriteTrackResponse> MapFavoriteTrackSuccessResponse(AppIpcResponse response)
+    {
+        if (response.Track is null
+            || !response.IsFavorite.HasValue
+            || !response.Changed.HasValue)
+        {
+            LogIpcCommunicationFailedDelegate(_logger, _pipeName, null);
+            return PlaybackControlResult<FavoriteTrackResponse>.Failure(
+                McpErrorCodes.IPC_CONNECTION_FAILED,
+                McpErrorMapper.GetPublicMessage(McpErrorCodes.IPC_CONNECTION_FAILED));
+        }
+
+        var dto = new FavoriteTrackResponse(
+            Track: PlayedTrackDto.FromIpcTrackInfo(response.Track),
+            IsFavorite: response.IsFavorite.Value,
+            Changed: response.Changed.Value);
+
+        return PlaybackControlResult<FavoriteTrackResponse>.Success(dto);
     }
 
     private async Task<PlaybackControlResult<T>> SendCommandAsync<T>(

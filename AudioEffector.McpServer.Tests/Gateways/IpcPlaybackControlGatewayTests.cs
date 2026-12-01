@@ -1645,4 +1645,393 @@ public sealed class IpcPlaybackControlGatewayTests : IDisposable
         Assert.False(result.IsSuccess);
         Assert.Equal(McpErrorCodes.IPC_CONNECTION_FAILED, result.ErrorCode);
     }
+
+    /// <summary>
+    /// 起動中の AppIpcServer と PlaybackIpcCommandHandler（EqualizerApplicationService 注入済み）を経由して、get_equalizer_state・apply_equalizer_preset・set_equalizer_bands が正常往復することを検証します。
+    /// </summary>
+    [Fact]
+    public async Task EqualizerCommands_IPCサーバ起動中_状態取得とプリセット適用とバンド設定が往復成功する()
+    {
+        // Arrange
+        string pipeName = $"AudioEffector.Ipc.Equalizer.{Guid.NewGuid():N}";
+        var trackRepo = new Mock<ITrackRepository>();
+        var libraryService = new LibraryApplicationService(
+            trackRepo.Object,
+            new Mock<IFavoriteRepository>().Object,
+            new Mock<IMetadataExtractor>().Object,
+            new Mock<IEventBus>().Object);
+        var audioService = new Mock<IAudioService>();
+        var eqService = new EqualizerApplicationService(
+            new Mock<IAudioEngine>().Object,
+            new Mock<ISettingsRepository>().Object,
+            new Mock<IEventBus>().Object);
+
+        var commandHandler = new PlaybackIpcCommandHandler(
+            trackRepo.Object,
+            libraryService,
+            audioService.Object,
+            ImmediateUiDispatcher.Instance,
+            equalizerService: eqService);
+
+        using var server = new AppIpcServer(pipeName, commandHandler);
+        server.Start();
+
+        var sut = new IpcPlaybackControlGateway(
+            pipeName,
+            commandTimeout: TimeSpan.FromSeconds(2),
+            connectTimeout: TimeSpan.FromMilliseconds(500),
+            NullLogger<IpcPlaybackControlGateway>.Instance);
+
+        // Act
+        PlaybackControlResult<EqualizerStateResponse> initial = await sut.GetEqualizerStateAsync();
+        PlaybackControlResult<EqualizerStateResponse> applied = await sut.ApplyEqualizerPresetAsync("Jazz");
+        PlaybackControlResult<EqualizerStateResponse> updated = await sut.SetEqualizerBandsAsync(
+            bandGains: [2.0f, 1.5f, 1.0f, 0.0f, 0.0f, -1.0f, -1.5f, -2.0f, -2.5f, -3.0f],
+            bandIndex: null,
+            bandGainDb: null,
+            isEnabled: true,
+            preampDb: -2.0f,
+            isLimiterEnabled: false);
+
+        // Assert
+        Assert.True(initial.IsSuccess);
+        Assert.Equal("Flat", initial.Value!.PresetName);
+        Assert.Equal(10, initial.Value.Bands.Count);
+
+        Assert.True(applied.IsSuccess);
+        Assert.Equal("Jazz", applied.Value!.PresetName);
+        Assert.Equal(3.0f, applied.Value.Bands[0].GainDb);
+
+        Assert.True(updated.IsSuccess);
+        Assert.Equal("Custom", updated.Value!.PresetName);
+        Assert.True(updated.Value.IsCustom);
+        Assert.Equal(-2.0f, updated.Value.PreampDb);
+        Assert.False(updated.Value.IsLimiterEnabled);
+        Assert.Equal(2.0f, updated.Value.Bands[0].GainDb);
+        Assert.Equal(-3.0f, updated.Value.Bands[9].GainDb);
+    }
+
+    /// <summary>
+    /// WPF 本体の IPC サーバが未起動の状態でイコライザー制御コマンドを呼び出した場合、WPF_APP_NOT_RUNNING を返すことを検証します。
+    /// </summary>
+    [Fact]
+    public async Task EqualizerCommands_IPCサーバ未起動時_WPF_APP_NOT_RUNNINGを返す()
+    {
+        // Arrange
+        var sut = new IpcPlaybackControlGateway(
+            $"AudioEffector.Ipc.MissingEq.{Guid.NewGuid():N}",
+            commandTimeout: TimeSpan.FromMilliseconds(300),
+            connectTimeout: TimeSpan.FromMilliseconds(100),
+            NullLogger<IpcPlaybackControlGateway>.Instance);
+
+        // Act
+        PlaybackControlResult<EqualizerStateResponse> getRes = await sut.GetEqualizerStateAsync();
+        PlaybackControlResult<EqualizerStateResponse> applyRes = await sut.ApplyEqualizerPresetAsync("Jazz");
+        PlaybackControlResult<EqualizerStateResponse> setRes = await sut.SetEqualizerBandsAsync(
+            bandGains: null,
+            bandIndex: null,
+            bandGainDb: null,
+            isEnabled: false,
+            preampDb: null,
+            isLimiterEnabled: null);
+
+        // Assert
+        foreach (PlaybackControlResult<EqualizerStateResponse> res in new[] { getRes, applyRes, setRes })
+        {
+            Assert.False(res.IsSuccess);
+            Assert.Equal(McpErrorCodes.WPF_APP_NOT_RUNNING, res.ErrorCode);
+            Assert.Contains("launch_app", res.ErrorMessage ?? string.Empty, StringComparison.Ordinal);
+        }
+    }
+
+    /// <summary>
+    /// get_equalizer_state の IPC 成功応答で必須フィールドが欠損している場合に IPC_CONNECTION_FAILED を返すことを検証します。
+    /// </summary>
+    [Fact]
+    public async Task GetEqualizerStateAsync_IPC成功応答の必須フィールド欠損時_IPC_CONNECTION_FAILEDを返す()
+    {
+        // Arrange
+        string pipeName = $"AudioEffector.Ipc.MalformedEq.{Guid.NewGuid():N}";
+        var handler = new Mock<IAppIpcCommandHandler>();
+        handler
+            .Setup(h => h.HandleAsync(It.IsAny<AppIpcRequest>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new AppIpcResponse(Ok: true, EqualizerPresetName: "Flat", EqualizerBands: null));
+
+        using var server = new AppIpcServer(pipeName, handler.Object);
+        server.Start();
+
+        var sut = new IpcPlaybackControlGateway(
+            pipeName,
+            commandTimeout: TimeSpan.FromSeconds(2),
+            connectTimeout: TimeSpan.FromMilliseconds(500),
+            NullLogger<IpcPlaybackControlGateway>.Instance);
+
+        // Act
+        PlaybackControlResult<EqualizerStateResponse> result = await sut.GetEqualizerStateAsync();
+
+        // Assert
+        Assert.False(result.IsSuccess);
+        Assert.Equal(McpErrorCodes.IPC_CONNECTION_FAILED, result.ErrorCode);
+    }
+
+    /// <summary>
+    /// 起動中の AppIpcServer と PlaybackIpcCommandHandler を経由して、set_volume・toggle_mute・get_playback_state（isMuted 反映）・seek_playback が往復成功することを検証します。
+    /// </summary>
+    [Fact]
+    public async Task VolumeMuteSeekCommands_IPCサーバ起動中_往復成功しGetPlaybackStateのisMutedに反映される()
+    {
+        // Arrange
+        string pipeName = $"AudioEffector.Ipc.VolMuteSeek.{Guid.NewGuid():N}";
+        var trackRepo = new Mock<ITrackRepository>();
+        var libraryService = new LibraryApplicationService(
+            trackRepo.Object,
+            new Mock<IFavoriteRepository>().Object,
+            new Mock<IMetadataExtractor>().Object,
+            new Mock<IEventBus>().Object);
+        using var audioService = new AudioEffector.Infrastructure.Audio.AudioService();
+        audioService.Volume = 0.6f;
+
+        var commandHandler = new PlaybackIpcCommandHandler(
+            trackRepo.Object,
+            libraryService,
+            audioService,
+            ImmediateUiDispatcher.Instance);
+
+        using var server = new AppIpcServer(pipeName, commandHandler);
+        server.Start();
+
+        var sut = new IpcPlaybackControlGateway(
+            pipeName,
+            commandTimeout: TimeSpan.FromSeconds(2),
+            connectTimeout: TimeSpan.FromMilliseconds(500),
+            NullLogger<IpcPlaybackControlGateway>.Instance);
+
+        // Act & Assert 1: set_volume（絶対値 0.4）
+        PlaybackControlResult<VolumeActionResponse> volRes = await sut.SetVolumeAsync(volume: 0.4f, delta: null);
+        Assert.True(volRes.IsSuccess);
+        Assert.Equal(0.4, volRes.Value!.Volume, 3);
+        Assert.Equal(0.6, volRes.Value.PreviousVolume, 3);
+        Assert.False(volRes.Value.IsMuted);
+
+        // Act & Assert 2: toggle_mute（ミュート ON → get_playback_state の isMuted が true）
+        PlaybackControlResult<VolumeActionResponse> muteOnRes = await sut.ToggleMuteAsync(muted: null);
+        Assert.True(muteOnRes.IsSuccess);
+        Assert.True(muteOnRes.Value!.IsMuted);
+        Assert.Equal(0.0, muteOnRes.Value.Volume, 3);
+
+        PlaybackControlResult<PlaybackStateResponse> stateWhileMuted = await sut.GetPlaybackStateAsync();
+        Assert.True(stateWhileMuted.IsSuccess);
+        Assert.True(stateWhileMuted.Value!.IsMuted);
+
+        // Act & Assert 3: toggle_mute（muted: false で 0.4 に復元）
+        PlaybackControlResult<VolumeActionResponse> muteOffRes = await sut.ToggleMuteAsync(muted: false);
+        Assert.True(muteOffRes.IsSuccess);
+        Assert.False(muteOffRes.Value!.IsMuted);
+        Assert.Equal(0.4, muteOffRes.Value.Volume, 3);
+
+        // Act & Assert 4: 停止中の seek_playback → NOT_FOUND (NO_ACTIVE_TRACK)
+        PlaybackControlResult<SeekPlaybackResponse> seekStoppedRes = await sut.SeekPlaybackAsync(positionSeconds: 30.0, percentage: null, offsetSeconds: null);
+        Assert.False(seekStoppedRes.IsSuccess);
+        Assert.Equal(McpErrorCodes.NOT_FOUND, seekStoppedRes.ErrorCode);
+    }
+
+    /// <summary>
+    /// WPF 本体の IPC サーバが未起動の状態で音量・ミュート・シーク制御コマンドを呼び出した場合、WPF_APP_NOT_RUNNING を返すことを検証します。
+    /// </summary>
+    [Fact]
+    public async Task VolumeMuteSeekCommands_IPCサーバ未起動時_WPF_APP_NOT_RUNNINGを返す()
+    {
+        // Arrange
+        var sut = new IpcPlaybackControlGateway(
+            $"AudioEffector.Ipc.MissingVol.{Guid.NewGuid():N}",
+            commandTimeout: TimeSpan.FromMilliseconds(300),
+            connectTimeout: TimeSpan.FromMilliseconds(100),
+            NullLogger<IpcPlaybackControlGateway>.Instance);
+
+        // Act
+        PlaybackControlResult<VolumeActionResponse> volRes = await sut.SetVolumeAsync(0.5f, null);
+        PlaybackControlResult<VolumeActionResponse> muteRes = await sut.ToggleMuteAsync(null);
+        PlaybackControlResult<SeekPlaybackResponse> seekRes = await sut.SeekPlaybackAsync(10.0, null, null);
+
+        // Assert
+        Assert.False(volRes.IsSuccess);
+        Assert.Equal(McpErrorCodes.WPF_APP_NOT_RUNNING, volRes.ErrorCode);
+        Assert.False(muteRes.IsSuccess);
+        Assert.Equal(McpErrorCodes.WPF_APP_NOT_RUNNING, muteRes.ErrorCode);
+        Assert.False(seekRes.IsSuccess);
+        Assert.Equal(McpErrorCodes.WPF_APP_NOT_RUNNING, seekRes.ErrorCode);
+    }
+
+    /// <summary>
+    /// seek_playback で再生中トラックがある IPC サーバへ送信した際、SeekPlaybackResponse が正しく返却されることを検証します。
+    /// </summary>
+    [Fact]
+    public async Task SeekPlaybackAsync_IPCサーバ起動中で再生中時_SeekPlaybackResponseを返す()
+    {
+        // Arrange
+        string pipeName = $"AudioEffector.Ipc.SeekActive.{Guid.NewGuid():N}";
+        var activeTrack = new Track(
+            id: TrackId.New(),
+            filePath: AudioPath.Create(@"C:\Music\active.flac"),
+            title: "Active Song",
+            artist: "Artist",
+            album: "Album",
+            duration: TimeSpan.FromSeconds(240),
+            year: 2025,
+            trackNumber: 1,
+            bitrate: 1000,
+            sampleRate: 48000,
+            bitsPerSample: 24,
+            format: "FLAC",
+            genre: "Jazz");
+
+        var trackRepo = new Mock<ITrackRepository>();
+        var libraryService = new LibraryApplicationService(
+            trackRepo.Object,
+            new Mock<IFavoriteRepository>().Object,
+            new Mock<IMetadataExtractor>().Object,
+            new Mock<IEventBus>().Object);
+        var audioService = new Mock<IAudioService>();
+        audioService.SetupGet(a => a.IsPlaying).Returns(true);
+        audioService.SetupGet(a => a.CurrentTrack).Returns(activeTrack);
+        audioService.SetupGet(a => a.TotalTime).Returns(TimeSpan.FromSeconds(240));
+        audioService.SetupGet(a => a.CurrentTime).Returns(TimeSpan.FromSeconds(60));
+
+        var commandHandler = new PlaybackIpcCommandHandler(
+            trackRepo.Object,
+            libraryService,
+            audioService.Object,
+            ImmediateUiDispatcher.Instance);
+
+        using var server = new AppIpcServer(pipeName, commandHandler);
+        server.Start();
+
+        var sut = new IpcPlaybackControlGateway(
+            pipeName,
+            commandTimeout: TimeSpan.FromSeconds(2),
+            connectTimeout: TimeSpan.FromMilliseconds(500),
+            NullLogger<IpcPlaybackControlGateway>.Instance);
+
+        // Act
+        PlaybackControlResult<SeekPlaybackResponse> result = await sut.SeekPlaybackAsync(
+            positionSeconds: null,
+            percentage: null,
+            offsetSeconds: 30.0);
+
+        // Assert
+        Assert.True(result.IsSuccess);
+        Assert.NotNull(result.Value);
+        Assert.Equal(90.0, result.Value.PositionSeconds, 3);
+        Assert.Equal("01:30", result.Value.PositionString);
+        Assert.Equal(240.0, result.Value.DurationSeconds, 3);
+        Assert.Equal("04:00", result.Value.DurationString);
+        Assert.Equal(0.375, result.Value.Percentage, 4);
+        Assert.Equal("playing", result.Value.PlaybackState);
+        Assert.Equal("Active Song", result.Value.Track!.Title);
+    }
+
+    /// <summary>
+    /// set_favorite（現在再生中トラック）を起動中の AppIpcServer へ送信した際、FavoriteTrackResponse（登録→冪等再登録→解除）が正しく返却されることを検証します。
+    /// </summary>
+    [Fact]
+    public async Task SetCurrentTrackFavoriteAsync_IPCサーバ起動中で再生中時_登録と冪等と解除の応答を返す()
+    {
+        // Arrange
+        string pipeName = $"AudioEffector.Ipc.FavCurrent.{Guid.NewGuid():N}";
+        var activeTrack = new Track(
+            id: TrackId.New(),
+            filePath: AudioPath.Create(@"C:\Music\fav_active.flac"),
+            title: "Favorite Active Song",
+            artist: "Miles Trio",
+            album: "Midnight Sessions",
+            duration: TimeSpan.FromSeconds(210),
+            year: 2025,
+            trackNumber: 1,
+            bitrate: 1000,
+            sampleRate: 48000,
+            bitsPerSample: 24,
+            format: "FLAC",
+            genre: "Jazz");
+
+        bool storedFavorite = false;
+        var favRepo = new Mock<IFavoriteRepository>();
+        favRepo.Setup(r => r.ContainsAsync(activeTrack, It.IsAny<CancellationToken>())).ReturnsAsync(() => storedFavorite);
+        favRepo.Setup(r => r.AddOrUpdateAsync(It.IsAny<FavoriteTrackEntry>(), It.IsAny<CancellationToken>()))
+            .Callback(() => storedFavorite = true)
+            .Returns(Task.CompletedTask);
+        favRepo.Setup(r => r.RemoveAsync(activeTrack, It.IsAny<CancellationToken>()))
+            .Callback(() => storedFavorite = false)
+            .Returns(Task.CompletedTask);
+
+        var trackRepo = new Mock<ITrackRepository>();
+        var libraryService = new LibraryApplicationService(
+            trackRepo.Object,
+            favRepo.Object,
+            new Mock<IMetadataExtractor>().Object,
+            new Mock<IEventBus>().Object);
+        var audioService = new Mock<IAudioService>();
+        audioService.SetupGet(a => a.IsPlaying).Returns(true);
+        audioService.SetupGet(a => a.CurrentTrack).Returns(activeTrack);
+
+        int syncCallbackCount = 0;
+        var commandHandler = new PlaybackIpcCommandHandler(
+            trackRepo.Object,
+            libraryService,
+            audioService.Object,
+            ImmediateUiDispatcher.Instance,
+            onFavoriteSynced: (_, _) => syncCallbackCount++);
+
+        using var server = new AppIpcServer(pipeName, commandHandler);
+        server.Start();
+
+        var sut = new IpcPlaybackControlGateway(
+            pipeName,
+            commandTimeout: TimeSpan.FromSeconds(2),
+            connectTimeout: TimeSpan.FromMilliseconds(500),
+            NullLogger<IpcPlaybackControlGateway>.Instance);
+
+        // Act
+        PlaybackControlResult<FavoriteTrackResponse> addRes = await sut.SetCurrentTrackFavoriteAsync(isFavorite: true);
+        PlaybackControlResult<FavoriteTrackResponse> idemRes = await sut.SetCurrentTrackFavoriteAsync(isFavorite: true);
+        PlaybackControlResult<FavoriteTrackResponse> removeRes = await sut.SetCurrentTrackFavoriteAsync(isFavorite: false);
+
+        // Assert
+        Assert.True(addRes.IsSuccess);
+        Assert.True(addRes.Value!.IsFavorite);
+        Assert.True(addRes.Value.Changed);
+        Assert.Equal("Favorite Active Song", addRes.Value.Track.Title);
+
+        Assert.True(idemRes.IsSuccess);
+        Assert.True(idemRes.Value!.IsFavorite);
+        Assert.False(idemRes.Value.Changed);
+
+        Assert.True(removeRes.IsSuccess);
+        Assert.False(removeRes.Value!.IsFavorite);
+        Assert.True(removeRes.Value.Changed);
+        Assert.Equal(3, syncCallbackCount);
+    }
+
+    /// <summary>
+    /// SetCurrentTrackFavoriteAsync / SetTrackFavoriteAsync で IPC サーバ未起動時に WPF_APP_NOT_RUNNING を返すことを検証します。
+    /// </summary>
+    [Fact]
+    public async Task SetFavoriteCommands_IPCサーバ未起動時_WPF_APP_NOT_RUNNINGを返す()
+    {
+        // Arrange
+        var sut = new IpcPlaybackControlGateway(
+            $"AudioEffector.Ipc.MissingFav.{Guid.NewGuid():N}",
+            commandTimeout: TimeSpan.FromMilliseconds(300),
+            connectTimeout: TimeSpan.FromMilliseconds(100),
+            NullLogger<IpcPlaybackControlGateway>.Instance);
+
+        // Act
+        PlaybackControlResult<FavoriteTrackResponse> currentRes = await sut.SetCurrentTrackFavoriteAsync(isFavorite: true);
+        PlaybackControlResult<FavoriteTrackResponse> trackRes = await sut.SetTrackFavoriteAsync(TrackId.New(), filePath: null, isFavorite: true);
+
+        // Assert
+        Assert.False(currentRes.IsSuccess);
+        Assert.Equal(McpErrorCodes.WPF_APP_NOT_RUNNING, currentRes.ErrorCode);
+        Assert.False(trackRes.IsSuccess);
+        Assert.Equal(McpErrorCodes.WPF_APP_NOT_RUNNING, trackRes.ErrorCode);
+    }
 }

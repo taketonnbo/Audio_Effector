@@ -113,9 +113,28 @@ public sealed class StdioMcpIntegrationTests : IDisposable
                 Assert.Contains("stop_playback", toolNames);
                 Assert.Contains("next_track", toolNames);
                 Assert.Contains("previous_track", toolNames);
+                Assert.Contains("set_volume", toolNames);
+                Assert.Contains("toggle_mute", toolNames);
+                Assert.Contains("seek_playback", toolNames);
                 Assert.Contains("play_track", toolNames);
                 Assert.Contains("play_album", toolNames);
                 Assert.Contains("play_playlist", toolNames);
+                Assert.Contains("list_equalizer_presets", toolNames);
+                Assert.Contains("get_equalizer_state", toolNames);
+                Assert.Contains("apply_equalizer_preset", toolNames);
+                Assert.Contains("set_equalizer_bands", toolNames);
+                Assert.Contains("save_equalizer_preset", toolNames);
+                Assert.Contains("delete_equalizer_preset", toolNames);
+                Assert.Contains("list_tags", toolNames);
+                Assert.Contains("get_track_tags", toolNames);
+                Assert.Contains("add_tags_to_tracks", toolNames);
+                Assert.Contains("remove_tags_from_tracks", toolNames);
+                Assert.Contains("generate_smart_mix", toolNames);
+                Assert.Contains("get_listening_stats", toolNames);
+                Assert.Contains("get_top_played_tracks", toolNames);
+                Assert.Contains("get_library_stats", toolNames);
+                Assert.Contains("favorite_current_track", toolNames);
+                Assert.Contains("set_track_favorite", toolNames);
             }
 
             // Act & Assert 3: tools/call (ping)
@@ -570,6 +589,231 @@ public sealed class StdioMcpIntegrationTests : IDisposable
                 Assert.Equal("INVALID_PARAMETER", payloadDoc.RootElement.GetProperty("error").GetProperty("code").GetString());
             }
 
+            // Act & Assert 4h: tools/call (save_equalizer_preset → list_equalizer_presets → delete_equalizer_preset が WPF 未起動でも動作し stdout 非汚染であること)
+            await SendJsonLineAsync(
+                sut.StandardInput,
+                """{"jsonrpc":"2.0","id":49,"method":"tools/call","params":{"name":"save_equalizer_preset","arguments":{"name":"stdioカスタムEQ","bandGains":[3.0,2.0,1.0,0.0,0.0,-1.0,-2.0,-2.0,-3.0,-3.0]}}}""",
+                timeoutCts.Token);
+
+            string saveEqLine = await ReadStdoutLineAsync(sut.StandardOutput, allStdoutLines, timeoutCts.Token);
+            using (JsonDocument saveEqDoc = JsonDocument.Parse(saveEqLine))
+            {
+                JsonElement result = saveEqDoc.RootElement.GetProperty("result");
+                Assert.False(result.TryGetProperty("isError", out JsonElement isErr) && isErr.GetBoolean());
+                string payloadText = result.GetProperty("content")[0].GetProperty("text").GetString()!;
+
+                using JsonDocument payloadDoc = JsonDocument.Parse(payloadText);
+                Assert.True(payloadDoc.RootElement.GetProperty("ok").GetBoolean());
+                Assert.False(payloadDoc.RootElement.GetProperty("data").GetProperty("overwritten").GetBoolean());
+                Assert.Equal("stdioカスタムEQ", payloadDoc.RootElement.GetProperty("data").GetProperty("preset").GetProperty("name").GetString());
+            }
+
+            await SendJsonLineAsync(
+                sut.StandardInput,
+                """{"jsonrpc":"2.0","id":50,"method":"tools/call","params":{"name":"list_equalizer_presets","arguments":{}}}""",
+                timeoutCts.Token);
+
+            string listEqLine = await ReadStdoutLineAsync(sut.StandardOutput, allStdoutLines, timeoutCts.Token);
+            using (JsonDocument listEqDoc = JsonDocument.Parse(listEqLine))
+            {
+                JsonElement result = listEqDoc.RootElement.GetProperty("result");
+                Assert.False(result.TryGetProperty("isError", out JsonElement isErr) && isErr.GetBoolean());
+                string payloadText = result.GetProperty("content")[0].GetProperty("text").GetString()!;
+
+                using JsonDocument payloadDoc = JsonDocument.Parse(payloadText);
+                Assert.True(payloadDoc.RootElement.GetProperty("ok").GetBoolean());
+                JsonElement data = payloadDoc.RootElement.GetProperty("data");
+                Assert.Equal(10, data.GetProperty("totalCount").GetInt32());
+                Assert.Equal(1, data.GetProperty("customCount").GetInt32());
+            }
+
+            await SendJsonLineAsync(
+                sut.StandardInput,
+                """{"jsonrpc":"2.0","id":51,"method":"tools/call","params":{"name":"delete_equalizer_preset","arguments":{"name":"stdioカスタムEQ"}}}""",
+                timeoutCts.Token);
+
+            string deleteEqLine = await ReadStdoutLineAsync(sut.StandardOutput, allStdoutLines, timeoutCts.Token);
+            using (JsonDocument deleteEqDoc = JsonDocument.Parse(deleteEqLine))
+            {
+                JsonElement result = deleteEqDoc.RootElement.GetProperty("result");
+                Assert.False(result.TryGetProperty("isError", out JsonElement isErr) && isErr.GetBoolean());
+                string payloadText = result.GetProperty("content")[0].GetProperty("text").GetString()!;
+
+                using JsonDocument payloadDoc = JsonDocument.Parse(payloadText);
+                Assert.True(payloadDoc.RootElement.GetProperty("ok").GetBoolean());
+                Assert.True(payloadDoc.RootElement.GetProperty("data").GetProperty("deleted").GetBoolean());
+            }
+
+            // Act & Assert 4i: tools/call (add_tags_to_tracks → list_tags → get_track_tags → generate_smart_mix → remove_tags_from_tracks が WPF 未起動でも動作し stdout 非汚染であること)
+            string addTagsRequest = JsonSerializer.Serialize(new
+            {
+                jsonrpc = "2.0",
+                id = 52,
+                method = "tools/call",
+                @params = new
+                {
+                    name = "add_tags_to_tracks",
+                    arguments = new
+                    {
+                        tags = new[] { "#チル", "＃夜作業" },
+                        trackIds = new[] { firstTrackId },
+                    },
+                },
+            });
+            await SendJsonLineAsync(sut.StandardInput, addTagsRequest, timeoutCts.Token);
+
+            string addTagsLine = await ReadStdoutLineAsync(sut.StandardOutput, allStdoutLines, timeoutCts.Token);
+            using (JsonDocument addTagsDoc = JsonDocument.Parse(addTagsLine))
+            {
+                JsonElement result = addTagsDoc.RootElement.GetProperty("result");
+                Assert.False(result.TryGetProperty("isError", out JsonElement isErr) && isErr.GetBoolean());
+                string payloadText = result.GetProperty("content")[0].GetProperty("text").GetString()!;
+                using JsonDocument payloadDoc = JsonDocument.Parse(payloadText);
+                Assert.True(payloadDoc.RootElement.GetProperty("ok").GetBoolean());
+                Assert.Equal(2, payloadDoc.RootElement.GetProperty("data").GetProperty("changedCount").GetInt32());
+            }
+
+            await SendJsonLineAsync(
+                sut.StandardInput,
+                """{"jsonrpc":"2.0","id":53,"method":"tools/call","params":{"name":"list_tags","arguments":{"limit":10}}}""",
+                timeoutCts.Token);
+
+            string listTagsLine = await ReadStdoutLineAsync(sut.StandardOutput, allStdoutLines, timeoutCts.Token);
+            using (JsonDocument listTagsDoc = JsonDocument.Parse(listTagsLine))
+            {
+                JsonElement result = listTagsDoc.RootElement.GetProperty("result");
+                Assert.False(result.TryGetProperty("isError", out JsonElement isErr) && isErr.GetBoolean());
+                string payloadText = result.GetProperty("content")[0].GetProperty("text").GetString()!;
+                using JsonDocument payloadDoc = JsonDocument.Parse(payloadText);
+                Assert.True(payloadDoc.RootElement.GetProperty("ok").GetBoolean());
+                Assert.Equal(2, payloadDoc.RootElement.GetProperty("data").GetProperty("totalTagCount").GetInt32());
+            }
+
+            string getTrackTagsRequest = JsonSerializer.Serialize(new
+            {
+                jsonrpc = "2.0",
+                id = 54,
+                method = "tools/call",
+                @params = new
+                {
+                    name = "get_track_tags",
+                    arguments = new
+                    {
+                        trackId = firstTrackId,
+                    },
+                },
+            });
+            await SendJsonLineAsync(sut.StandardInput, getTrackTagsRequest, timeoutCts.Token);
+
+            string getTrackTagsLine = await ReadStdoutLineAsync(sut.StandardOutput, allStdoutLines, timeoutCts.Token);
+            using (JsonDocument getTrackTagsDoc = JsonDocument.Parse(getTrackTagsLine))
+            {
+                JsonElement result = getTrackTagsDoc.RootElement.GetProperty("result");
+                Assert.False(result.TryGetProperty("isError", out JsonElement isErr) && isErr.GetBoolean());
+                string payloadText = result.GetProperty("content")[0].GetProperty("text").GetString()!;
+                using JsonDocument payloadDoc = JsonDocument.Parse(payloadText);
+                Assert.True(payloadDoc.RootElement.GetProperty("ok").GetBoolean());
+                Assert.Equal(2, payloadDoc.RootElement.GetProperty("data").GetProperty("tagCount").GetInt32());
+            }
+
+            await SendJsonLineAsync(
+                sut.StandardInput,
+                """{"jsonrpc":"2.0","id":55,"method":"tools/call","params":{"name":"generate_smart_mix","arguments":{"includeTags":["#チル","夜作業"],"matchMode":"all","saveAsPlaylist":true}}}""",
+                timeoutCts.Token);
+
+            string smartMixLine = await ReadStdoutLineAsync(sut.StandardOutput, allStdoutLines, timeoutCts.Token);
+            using (JsonDocument smartMixDoc = JsonDocument.Parse(smartMixLine))
+            {
+                JsonElement result = smartMixDoc.RootElement.GetProperty("result");
+                Assert.False(result.TryGetProperty("isError", out JsonElement isErr) && isErr.GetBoolean());
+                string payloadText = result.GetProperty("content")[0].GetProperty("text").GetString()!;
+                using JsonDocument payloadDoc = JsonDocument.Parse(payloadText);
+                Assert.True(payloadDoc.RootElement.GetProperty("ok").GetBoolean());
+                JsonElement data = payloadDoc.RootElement.GetProperty("data");
+                Assert.Equal(1, data.GetProperty("count").GetInt32());
+                Assert.True(data.GetProperty("savedAsPlaylist").GetBoolean());
+                Assert.NotEqual(Guid.Empty, data.GetProperty("savedPlaylistId").GetGuid());
+            }
+
+            string removeTagsRequest = JsonSerializer.Serialize(new
+            {
+                jsonrpc = "2.0",
+                id = 56,
+                method = "tools/call",
+                @params = new
+                {
+                    name = "remove_tags_from_tracks",
+                    arguments = new
+                    {
+                        tags = new[] { "チル", "夜作業" },
+                        trackIds = new[] { firstTrackId },
+                    },
+                },
+            });
+            await SendJsonLineAsync(sut.StandardInput, removeTagsRequest, timeoutCts.Token);
+
+            string removeTagsLine = await ReadStdoutLineAsync(sut.StandardOutput, allStdoutLines, timeoutCts.Token);
+            using (JsonDocument removeTagsDoc = JsonDocument.Parse(removeTagsLine))
+            {
+                JsonElement result = removeTagsDoc.RootElement.GetProperty("result");
+                Assert.False(result.TryGetProperty("isError", out JsonElement isErr) && isErr.GetBoolean());
+                string payloadText = result.GetProperty("content")[0].GetProperty("text").GetString()!;
+                using JsonDocument payloadDoc = JsonDocument.Parse(payloadText);
+                Assert.True(payloadDoc.RootElement.GetProperty("ok").GetBoolean());
+                Assert.Equal(2, payloadDoc.RootElement.GetProperty("data").GetProperty("changedCount").GetInt32());
+            }
+
+            // Act & Assert 4j: tools/call (get_listening_stats / get_top_played_tracks / get_library_stats が WPF 未起動でも動作し stdout 非汚染であること)
+            await SendJsonLineAsync(
+                sut.StandardInput,
+                """{"jsonrpc":"2.0","id":57,"method":"tools/call","params":{"name":"get_listening_stats","arguments":{}}}""",
+                timeoutCts.Token);
+
+            string listeningStatsLine = await ReadStdoutLineAsync(sut.StandardOutput, allStdoutLines, timeoutCts.Token);
+            using (JsonDocument listeningStatsDoc = JsonDocument.Parse(listeningStatsLine))
+            {
+                JsonElement result = listeningStatsDoc.RootElement.GetProperty("result");
+                Assert.False(result.TryGetProperty("isError", out JsonElement isErr) && isErr.GetBoolean());
+                string payloadText = result.GetProperty("content")[0].GetProperty("text").GetString()!;
+                using JsonDocument payloadDoc = JsonDocument.Parse(payloadText);
+                Assert.True(payloadDoc.RootElement.GetProperty("ok").GetBoolean());
+                Assert.Equal("overall", payloadDoc.RootElement.GetProperty("data").GetProperty("scope").GetString());
+            }
+
+            await SendJsonLineAsync(
+                sut.StandardInput,
+                """{"jsonrpc":"2.0","id":58,"method":"tools/call","params":{"name":"get_top_played_tracks","arguments":{"limit":10}}}""",
+                timeoutCts.Token);
+
+            string topPlayedLine = await ReadStdoutLineAsync(sut.StandardOutput, allStdoutLines, timeoutCts.Token);
+            using (JsonDocument topPlayedDoc = JsonDocument.Parse(topPlayedLine))
+            {
+                JsonElement result = topPlayedDoc.RootElement.GetProperty("result");
+                Assert.False(result.TryGetProperty("isError", out JsonElement isErr) && isErr.GetBoolean());
+                string payloadText = result.GetProperty("content")[0].GetProperty("text").GetString()!;
+                using JsonDocument payloadDoc = JsonDocument.Parse(payloadText);
+                Assert.True(payloadDoc.RootElement.GetProperty("ok").GetBoolean());
+                Assert.Equal("overall", payloadDoc.RootElement.GetProperty("data").GetProperty("scope").GetString());
+            }
+
+            await SendJsonLineAsync(
+                sut.StandardInput,
+                """{"jsonrpc":"2.0","id":59,"method":"tools/call","params":{"name":"get_library_stats","arguments":{"range":"30d"}}}""",
+                timeoutCts.Token);
+
+            string libraryStatsLine = await ReadStdoutLineAsync(sut.StandardOutput, allStdoutLines, timeoutCts.Token);
+            using (JsonDocument libraryStatsDoc = JsonDocument.Parse(libraryStatsLine))
+            {
+                JsonElement result = libraryStatsDoc.RootElement.GetProperty("result");
+                Assert.False(result.TryGetProperty("isError", out JsonElement isErr) && isErr.GetBoolean());
+                string payloadText = result.GetProperty("content")[0].GetProperty("text").GetString()!;
+                using JsonDocument payloadDoc = JsonDocument.Parse(payloadText);
+                Assert.True(payloadDoc.RootElement.GetProperty("ok").GetBoolean());
+                JsonElement data = payloadDoc.RootElement.GetProperty("data");
+                Assert.Equal("30d", data.GetProperty("range").GetString());
+                Assert.Equal(2, data.GetProperty("library").GetProperty("totalTrackCount").GetInt32());
+            }
+
             // Act & Assert 5: 存在しないツール呼び出し（エラー発生時も stdout が有効な JSON-RPC のみであること）
             await SendJsonLineAsync(
                 sut.StandardInput,
@@ -612,6 +856,242 @@ public sealed class StdioMcpIntegrationTests : IDisposable
             }
 
             // Debug レベル起動時のホストログは stderr 側へ分離出力されていること（stdout 非汚染の補完確認）
+            Assert.False(string.IsNullOrWhiteSpace(stderrOutput));
+        }
+        finally
+        {
+            if (!sut.HasExited)
+            {
+                sut.Kill(entireProcessTree: true);
+            }
+        }
+    }
+
+    /// <summary>
+    /// AudioEffector.McpServer を stdio モードで実プロセス起動し、resources/list・resources/read（4 種）・prompts/list・prompts/get（3 種）の JSON-RPC 往復および stdout 非汚染を検証します。
+    /// </summary>
+    [Fact]
+    public async Task Stdio通信_ResourcesとPromptsの一覧取得および読み取り_JSONRPC往復が成功しstdoutが汚染されない()
+    {
+        // Arrange: 隔離データディレクトリへ楽曲・お気に入り・プレイリスト・スマートタグを事前登録する
+        await SeedTracksAsync(_tempDataDir, 2);
+
+        using Process sut = StartMcpServerProcess(_tempDataDir);
+        var stderrTask = sut.StandardError.ReadToEndAsync();
+        var allStdoutLines = new List<string>();
+
+        try
+        {
+            using var timeoutCts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+
+            // Act & Assert 1: initialize → notifications/initialized
+            await SendJsonLineAsync(
+                sut.StandardInput,
+                """{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"AudioEffector.Tests","version":"1.0.0"}}}""",
+                timeoutCts.Token);
+
+            string initLine = await ReadStdoutLineAsync(sut.StandardOutput, allStdoutLines, timeoutCts.Token);
+            using (JsonDocument initDoc = JsonDocument.Parse(initLine))
+            {
+                JsonElement capabilities = initDoc.RootElement.GetProperty("result").GetProperty("capabilities");
+                Assert.True(capabilities.TryGetProperty("resources", out _));
+                Assert.True(capabilities.TryGetProperty("prompts", out _));
+            }
+
+            await SendJsonLineAsync(
+                sut.StandardInput,
+                """{"jsonrpc":"2.0","method":"notifications/initialized"}""",
+                timeoutCts.Token);
+
+            // Act & Assert 2: resources/list（4 種の audioeffector://* リソースが公開されていること）
+            await SendJsonLineAsync(
+                sut.StandardInput,
+                """{"jsonrpc":"2.0","id":2,"method":"resources/list","params":{}}""",
+                timeoutCts.Token);
+
+            string resourcesListLine = await ReadStdoutLineAsync(sut.StandardOutput, allStdoutLines, timeoutCts.Token);
+            using (JsonDocument resourcesListDoc = JsonDocument.Parse(resourcesListLine))
+            {
+                Assert.Equal(2, resourcesListDoc.RootElement.GetProperty("id").GetInt32());
+                List<JsonElement> resources = resourcesListDoc.RootElement
+                    .GetProperty("result")
+                    .GetProperty("resources")
+                    .EnumerateArray()
+                    .ToList();
+                List<string?> uris = resources.Select(r => r.GetProperty("uri").GetString()).ToList();
+
+                Assert.Contains("audioeffector://playback/now-playing", uris);
+                Assert.Contains("audioeffector://library/summary", uris);
+                Assert.Contains("audioeffector://tags/cloud", uris);
+                Assert.Contains("audioeffector://playlists/list", uris);
+                Assert.All(resources, r => Assert.Equal("application/json", r.GetProperty("mimeType").GetString()));
+            }
+
+            // Act & Assert 3: resources/read (audioeffector://playback/now-playing - 起動状態に応じた安全スナップショット)
+            await SendJsonLineAsync(
+                sut.StandardInput,
+                """{"jsonrpc":"2.0","id":3,"method":"resources/read","params":{"uri":"audioeffector://playback/now-playing"}}""",
+                timeoutCts.Token);
+
+            string nowPlayingLine = await ReadStdoutLineAsync(sut.StandardOutput, allStdoutLines, timeoutCts.Token);
+            using (JsonDocument nowPlayingDoc = JsonDocument.Parse(nowPlayingLine))
+            {
+                JsonElement content = Assert.Single(nowPlayingDoc.RootElement.GetProperty("result").GetProperty("contents").EnumerateArray());
+                Assert.Equal("audioeffector://playback/now-playing", content.GetProperty("uri").GetString());
+                Assert.Equal("application/json", content.GetProperty("mimeType").GetString());
+
+                using JsonDocument payloadDoc = JsonDocument.Parse(content.GetProperty("text").GetString()!);
+                bool appRunning = payloadDoc.RootElement.GetProperty("appRunning").GetBoolean();
+                string? playbackState = payloadDoc.RootElement.GetProperty("playbackState").GetString();
+                Assert.Contains(playbackState, new[] { "playing", "paused", "stopped" });
+                Assert.True(payloadDoc.RootElement.TryGetProperty("track", out JsonElement trackElement));
+
+                if (!appRunning)
+                {
+                    Assert.Equal("stopped", playbackState);
+                    Assert.Equal(JsonValueKind.Null, trackElement.ValueKind);
+                }
+            }
+
+            // Act & Assert 4: resources/read (audioeffector://library/summary)
+            await SendJsonLineAsync(
+                sut.StandardInput,
+                """{"jsonrpc":"2.0","id":4,"method":"resources/read","params":{"uri":"audioeffector://library/summary"}}""",
+                timeoutCts.Token);
+
+            string librarySummaryLine = await ReadStdoutLineAsync(sut.StandardOutput, allStdoutLines, timeoutCts.Token);
+            using (JsonDocument librarySummaryDoc = JsonDocument.Parse(librarySummaryLine))
+            {
+                JsonElement content = Assert.Single(librarySummaryDoc.RootElement.GetProperty("result").GetProperty("contents").EnumerateArray());
+                Assert.Equal("audioeffector://library/summary", content.GetProperty("uri").GetString());
+                using JsonDocument payloadDoc = JsonDocument.Parse(content.GetProperty("text").GetString()!);
+                Assert.Equal(2, payloadDoc.RootElement.GetProperty("totalTrackCount").GetInt32());
+                Assert.Equal(1, payloadDoc.RootElement.GetProperty("totalAlbumCount").GetInt32());
+                Assert.Equal(1, payloadDoc.RootElement.GetProperty("favoriteTrackCount").GetInt32());
+            }
+
+            // Act & Assert 5: resources/read (audioeffector://tags/cloud)
+            await SendJsonLineAsync(
+                sut.StandardInput,
+                """{"jsonrpc":"2.0","id":5,"method":"resources/read","params":{"uri":"audioeffector://tags/cloud"}}""",
+                timeoutCts.Token);
+
+            string tagsCloudLine = await ReadStdoutLineAsync(sut.StandardOutput, allStdoutLines, timeoutCts.Token);
+            using (JsonDocument tagsCloudDoc = JsonDocument.Parse(tagsCloudLine))
+            {
+                JsonElement content = Assert.Single(tagsCloudDoc.RootElement.GetProperty("result").GetProperty("contents").EnumerateArray());
+                Assert.Equal("audioeffector://tags/cloud", content.GetProperty("uri").GetString());
+                using JsonDocument payloadDoc = JsonDocument.Parse(content.GetProperty("text").GetString()!);
+                Assert.Equal(0, payloadDoc.RootElement.GetProperty("totalTagCount").GetInt32());
+                Assert.Empty(payloadDoc.RootElement.GetProperty("tags").EnumerateArray());
+            }
+
+            // Act & Assert 6: resources/read (audioeffector://playlists/list)
+            await SendJsonLineAsync(
+                sut.StandardInput,
+                """{"jsonrpc":"2.0","id":6,"method":"resources/read","params":{"uri":"audioeffector://playlists/list"}}""",
+                timeoutCts.Token);
+
+            string playlistsListLine = await ReadStdoutLineAsync(sut.StandardOutput, allStdoutLines, timeoutCts.Token);
+            using (JsonDocument playlistsListDoc = JsonDocument.Parse(playlistsListLine))
+            {
+                JsonElement content = Assert.Single(playlistsListDoc.RootElement.GetProperty("result").GetProperty("contents").EnumerateArray());
+                Assert.Equal("audioeffector://playlists/list", content.GetProperty("uri").GetString());
+                using JsonDocument payloadDoc = JsonDocument.Parse(content.GetProperty("text").GetString()!);
+                Assert.Equal(1, payloadDoc.RootElement.GetProperty("totalCount").GetInt32());
+                JsonElement playlist = Assert.Single(payloadDoc.RootElement.GetProperty("playlists").EnumerateArray());
+                Assert.Equal("WPF保存プレイリスト", playlist.GetProperty("name").GetString());
+                Assert.Equal(2, playlist.GetProperty("trackCount").GetInt32());
+            }
+
+            // Act & Assert 7: prompts/list（3 種の定型プロンプトが公開されていること）
+            await SendJsonLineAsync(
+                sut.StandardInput,
+                """{"jsonrpc":"2.0","id":7,"method":"prompts/list","params":{}}""",
+                timeoutCts.Token);
+
+            string promptsListLine = await ReadStdoutLineAsync(sut.StandardOutput, allStdoutLines, timeoutCts.Token);
+            using (JsonDocument promptsListDoc = JsonDocument.Parse(promptsListLine))
+            {
+                Assert.Equal(7, promptsListDoc.RootElement.GetProperty("id").GetInt32());
+                List<string?> promptNames = promptsListDoc.RootElement
+                    .GetProperty("result")
+                    .GetProperty("prompts")
+                    .EnumerateArray()
+                    .Select(p => p.GetProperty("name").GetString())
+                    .ToList();
+
+                Assert.Contains("create_mood_playlist", promptNames);
+                Assert.Contains("analyze_listening_habits", promptNames);
+                Assert.Contains("tune_equalizer_for_current_track", promptNames);
+            }
+
+            // Act & Assert 8: prompts/get (create_mood_playlist)
+            await SendJsonLineAsync(
+                sut.StandardInput,
+                """{"jsonrpc":"2.0","id":8,"method":"prompts/get","params":{"name":"create_mood_playlist","arguments":{"mood":"夜のドライブ","trackCount":"12"}}}""",
+                timeoutCts.Token);
+
+            string moodPromptLine = await ReadStdoutLineAsync(sut.StandardOutput, allStdoutLines, timeoutCts.Token);
+            using (JsonDocument moodPromptDoc = JsonDocument.Parse(moodPromptLine))
+            {
+                JsonElement message = Assert.Single(moodPromptDoc.RootElement.GetProperty("result").GetProperty("messages").EnumerateArray());
+                Assert.Equal("user", message.GetProperty("role").GetString());
+                string text = message.GetProperty("content").GetProperty("text").GetString()!;
+                Assert.Contains("夜のドライブ", text);
+                Assert.Contains("12 曲", text);
+            }
+
+            // Act & Assert 9: prompts/get (analyze_listening_habits - 引数省略)
+            await SendJsonLineAsync(
+                sut.StandardInput,
+                """{"jsonrpc":"2.0","id":9,"method":"prompts/get","params":{"name":"analyze_listening_habits","arguments":{}}}""",
+                timeoutCts.Token);
+
+            string habitsPromptLine = await ReadStdoutLineAsync(sut.StandardOutput, allStdoutLines, timeoutCts.Token);
+            using (JsonDocument habitsPromptDoc = JsonDocument.Parse(habitsPromptLine))
+            {
+                JsonElement message = Assert.Single(habitsPromptDoc.RootElement.GetProperty("result").GetProperty("messages").EnumerateArray());
+                string text = message.GetProperty("content").GetProperty("text").GetString()!;
+                Assert.Contains("audioeffector://library/summary", text);
+            }
+
+            // Act & Assert 10: prompts/get (tune_equalizer_for_current_track)
+            await SendJsonLineAsync(
+                sut.StandardInput,
+                """{"jsonrpc":"2.0","id":10,"method":"prompts/get","params":{"name":"tune_equalizer_for_current_track","arguments":{"preference":"低音重視"}}}""",
+                timeoutCts.Token);
+
+            string eqPromptLine = await ReadStdoutLineAsync(sut.StandardOutput, allStdoutLines, timeoutCts.Token);
+            using (JsonDocument eqPromptDoc = JsonDocument.Parse(eqPromptLine))
+            {
+                JsonElement message = Assert.Single(eqPromptDoc.RootElement.GetProperty("result").GetProperty("messages").EnumerateArray());
+                string text = message.GetProperty("content").GetProperty("text").GetString()!;
+                Assert.Contains("低音重視", text);
+                Assert.Contains("audioeffector://playback/now-playing", text);
+            }
+
+            // Act & Assert 11: グレースフルシャットダウンと全 stdout 行の JSON-RPC 2.0 非汚染検証
+            sut.StandardInput.Close();
+            while (await sut.StandardOutput.ReadLineAsync(timeoutCts.Token) is { } trailingLine)
+            {
+                allStdoutLines.Add(trailingLine);
+            }
+
+            await sut.WaitForExitAsync(timeoutCts.Token);
+            string stderrOutput = await stderrTask;
+
+            Assert.Equal(0, sut.ExitCode);
+            Assert.NotEmpty(allStdoutLines);
+
+            foreach (string line in allStdoutLines)
+            {
+                Assert.False(string.IsNullOrWhiteSpace(line), "stdout に空行または空白行が混入しました。");
+                using JsonDocument doc = JsonDocument.Parse(line);
+                Assert.Equal(JsonValueKind.Object, doc.RootElement.ValueKind);
+                Assert.Equal("2.0", doc.RootElement.GetProperty("jsonrpc").GetString());
+            }
+
             Assert.False(string.IsNullOrWhiteSpace(stderrOutput));
         }
         finally

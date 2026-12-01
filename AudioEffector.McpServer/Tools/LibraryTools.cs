@@ -1,6 +1,10 @@
 using System.ComponentModel;
 using AudioEffector.Application.ApplicationServices;
+using AudioEffector.Application.Common;
+using AudioEffector.Domain.Entities;
+using AudioEffector.Domain.ValueObjects;
 using AudioEffector.McpServer.Dtos;
+using AudioEffector.McpServer.Gateways;
 using AudioEffector.McpServer.Protocol;
 using Microsoft.Extensions.Logging;
 using ModelContextProtocol.Protocol;
@@ -9,28 +13,59 @@ using ModelContextProtocol.Server;
 namespace AudioEffector.McpServer.Tools;
 
 /// <summary>
-/// 楽曲ライブラリの参照・検索機能を提供する MCP ツール群です。
+/// 楽曲ライブラリの参照・検索およびお気に入り管理機能を提供する MCP ツール群です。
 /// </summary>
 [McpServerToolType]
 public sealed class LibraryTools
 {
+    private static readonly string[] RequiredFavoriteTargetParameters = ["trackId", "filePath"];
+
     private readonly LibraryApplicationService _libraryService;
     private readonly ILogger<LibraryTools> _logger;
+    private readonly IPlaybackControlGateway? _playbackGateway;
+    private readonly IDataDirectoryProvider? _dataDirectoryProvider;
+    private readonly Func<string, bool> _fileExists;
 
     /// <summary>
     /// <see cref="LibraryTools"/> の新しいインスタンスを初期化します。
     /// </summary>
     /// <param name="libraryService">楽曲ライブラリアプリケーションサービス。</param>
     /// <param name="logger">診断ロガー。</param>
+    /// <param name="playbackGateway">起動中 WPF 本体とのリアルタイム同期用再生制御ゲートウェイ（任意）。</param>
+    /// <param name="dataDirectoryProvider">データディレクトリ解決プロバイダ（カスタム <c>--data-dir</c> 判定用、任意）。</param>
     public LibraryTools(
         LibraryApplicationService libraryService,
-        ILogger<LibraryTools> logger)
+        ILogger<LibraryTools> logger,
+        IPlaybackControlGateway? playbackGateway = null,
+        IDataDirectoryProvider? dataDirectoryProvider = null)
+        : this(libraryService, logger, playbackGateway, dataDirectoryProvider, File.Exists)
+    {
+    }
+
+    /// <summary>
+    /// ファイル存在確認デリゲートを差し替え可能なコンストラクタ（単体テスト用）。
+    /// </summary>
+    /// <param name="libraryService">楽曲ライブラリアプリケーションサービス。</param>
+    /// <param name="logger">診断ロガー。</param>
+    /// <param name="playbackGateway">起動中 WPF 本体とのリアルタイム同期用再生制御ゲートウェイ（任意）。</param>
+    /// <param name="dataDirectoryProvider">データディレクトリ解決プロバイダ（任意）。</param>
+    /// <param name="fileExists">ファイル存在確認デリゲート。</param>
+    internal LibraryTools(
+        LibraryApplicationService libraryService,
+        ILogger<LibraryTools> logger,
+        IPlaybackControlGateway? playbackGateway,
+        IDataDirectoryProvider? dataDirectoryProvider,
+        Func<string, bool> fileExists)
     {
         ArgumentNullException.ThrowIfNull(libraryService);
         ArgumentNullException.ThrowIfNull(logger);
+        ArgumentNullException.ThrowIfNull(fileExists);
 
         _libraryService = libraryService;
         _logger = logger;
+        _playbackGateway = playbackGateway;
+        _dataDirectoryProvider = dataDirectoryProvider;
+        _fileExists = fileExists;
     }
 
     /// <summary>
@@ -204,6 +239,144 @@ public sealed class LibraryTools
                 Albums: albumDtos);
 
             return McpResponseFormatter.Success(response);
+        }
+        catch (Exception ex)
+        {
+            return McpResponseFormatter.FromException(ex, _logger);
+        }
+    }
+
+    /// <summary>
+    /// 指定された楽曲（トラック ID または音声ファイルパス）をお気に入り登録または解除します。
+    /// Audio Effector 本体が起動中（既定データディレクトリ使用時）は IPC 経由で WPF 画面へリアルタイム同期し、
+    /// 未起動時またはカスタムデータディレクトリ使用時もプロセス間ファイルロック付きで <c>favorites.json</c> へ安全に永続化します。
+    /// </summary>
+    /// <param name="trackId">対象トラックの ID（GUID 文字列。<paramref name="filePath"/> 未指定時は必須、両方指定時は優先）。</param>
+    /// <param name="filePath">対象音声ファイルの絶対パス（<paramref name="trackId"/> 未指定時は必須）。</param>
+    /// <param name="isFavorite">設定するお気に入り状態（<see langword="true"/>: お気に入り登録 / <see langword="false"/>: お気に入り解除、既定値: <see langword="true"/>）。</param>
+    /// <param name="cancellationToken">キャンセル要求トークン。</param>
+    /// <returns>お気に入り設定結果および対象楽曲情報を含む統一 JSON 応答。</returns>
+    [McpServerTool(Name = "set_track_favorite")]
+    [Description("指定した楽曲（trackId または filePath）をお気に入り登録（isFavorite: true）または解除（isFavorite: false）します。すでに期待する状態の場合は反転させず冪等に成功応答（changed: false）を返します。Audio Effector 本体が起動中（既定データディレクトリ使用時）は IPC 経由で WPF 画面へリアルタイム同期し、未起動時もプロセス間ファイルロック付きで favorites.json へ安全に永続化します。")]
+    public async Task<CallToolResult> SetTrackFavoriteAsync(
+        [Description("対象トラックの TrackId（GUID 文字列。filePath 未指定時は必須、両方指定時は trackId 優先）")] string? trackId = null,
+        [Description("対象音声ファイルの絶対パス（trackId 未指定時は必須）")] string? filePath = null,
+        [Description("設定するお気に入り状態（true: お気に入り登録 / false: お気に入り解除、既定値: true）")] bool isFavorite = true,
+        CancellationToken cancellationToken = default)
+    {
+        bool hasTrackId = !string.IsNullOrWhiteSpace(trackId);
+        bool hasFilePath = !string.IsNullOrWhiteSpace(filePath);
+
+        if (!hasTrackId && !hasFilePath)
+        {
+            return McpResponseFormatter.Error(
+                McpErrorCodes.INVALID_PARAMETER,
+                "trackId または filePath のいずれかを指定してください。",
+                new { parameters = RequiredFavoriteTargetParameters });
+        }
+
+        TrackId? parsedTrackId = null;
+        if (hasTrackId)
+        {
+            if (!Guid.TryParse(trackId!.Trim(), out Guid parsedGuid) || parsedGuid == Guid.Empty)
+            {
+                return McpResponseFormatter.Error(
+                    McpErrorCodes.INVALID_PARAMETER,
+                    "trackId には有効な GUID 文字列を指定してください。",
+                    new { parameter = "trackId" });
+            }
+
+            parsedTrackId = TrackId.From(parsedGuid);
+        }
+
+        string? normalizedFilePath = hasFilePath ? filePath!.Trim() : null;
+        if (!hasTrackId && normalizedFilePath is not null && !Path.IsPathFullyQualified(normalizedFilePath))
+        {
+            return McpResponseFormatter.Error(
+                McpErrorCodes.INVALID_PARAMETER,
+                "filePath には絶対パスを指定してください。",
+                new { parameter = "filePath" });
+        }
+
+        try
+        {
+            // 既定データディレクトリ使用かつ IPC ゲートウェイ利用可能時は、起動中 WPF 本体経由で永続化および UI 同期を試みる
+            if (_playbackGateway is not null && _dataDirectoryProvider is not { IsCustomDirectory: true })
+            {
+                PlaybackControlResult<FavoriteTrackResponse> ipcResult = await _playbackGateway
+                    .SetTrackFavoriteAsync(parsedTrackId, normalizedFilePath, isFavorite, cancellationToken)
+                    .ConfigureAwait(false);
+
+                if (ipcResult.IsSuccess && ipcResult.Value is not null)
+                {
+                    return McpResponseFormatter.Success(ipcResult.Value);
+                }
+
+                if (!string.Equals(ipcResult.ErrorCode, McpErrorCodes.WPF_APP_NOT_RUNNING, StringComparison.Ordinal))
+                {
+                    string errorCode = string.IsNullOrWhiteSpace(ipcResult.ErrorCode)
+                        ? McpErrorCodes.INTERNAL_ERROR
+                        : ipcResult.ErrorCode;
+                    string errorMessage = string.IsNullOrWhiteSpace(ipcResult.ErrorMessage)
+                        ? McpErrorMapper.GetPublicMessage(errorCode)
+                        : ipcResult.ErrorMessage;
+                    return McpResponseFormatter.Error(errorCode, errorMessage, ipcResult.Details);
+                }
+            }
+
+            // WPF 未起動時またはカスタム --data-dir 使用時は MCP 側から直接 favorites.json をプロセス間ロック付きで更新する
+            Track? resolvedTrack;
+            if (parsedTrackId.HasValue)
+            {
+                resolvedTrack = await _libraryService
+                    .GetTrackByIdAsync(parsedTrackId.Value, cancellationToken)
+                    .ConfigureAwait(false);
+
+                if (resolvedTrack is null)
+                {
+                    return McpResponseFormatter.Error(
+                        McpErrorCodes.NOT_FOUND,
+                        McpErrorMapper.GetPublicMessage(McpErrorCodes.NOT_FOUND));
+                }
+            }
+            else
+            {
+                resolvedTrack = await _libraryService
+                    .GetRegisteredTrackByPathAsync(normalizedFilePath!, cancellationToken)
+                    .ConfigureAwait(false);
+
+                if (resolvedTrack is null)
+                {
+                    if (!_fileExists(normalizedFilePath!))
+                    {
+                        return McpResponseFormatter.Error(
+                            McpErrorCodes.FILE_NOT_FOUND,
+                            McpErrorMapper.GetPublicMessage(McpErrorCodes.FILE_NOT_FOUND));
+                    }
+
+                    resolvedTrack = await _libraryService
+                        .GetTrackByPathAsync(normalizedFilePath!, cancellationToken)
+                        .ConfigureAwait(false);
+
+                    if (resolvedTrack is null)
+                    {
+                        return McpResponseFormatter.Error(
+                            McpErrorCodes.NOT_FOUND,
+                            McpErrorMapper.GetPublicMessage(McpErrorCodes.NOT_FOUND));
+                    }
+                }
+            }
+
+            bool changed = await _libraryService
+                .SetFavoriteStateAsync(resolvedTrack, isFavorite, cancellationToken)
+                .ConfigureAwait(false);
+
+            var favoriteResponse = new FavoriteTrackResponse(
+                Track: PlayedTrackDto.FromEntity(resolvedTrack),
+                IsFavorite: isFavorite,
+                Changed: changed);
+
+            return McpResponseFormatter.Success(favoriteResponse);
         }
         catch (Exception ex)
         {

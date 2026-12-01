@@ -1,5 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Text.Json.Serialization;
+using AudioEffector.Domain.Entities;
 using AudioEffector.Infrastructure.Ipc;
 
 namespace AudioEffector.McpServer.Dtos;
@@ -18,6 +19,7 @@ namespace AudioEffector.McpServer.Dtos;
 /// <param name="IsRepeatEnabled">リピート再生の有効状態。</param>
 /// <param name="UserQueueCount">予約キューの件数。</param>
 /// <param name="AlbumQueueCount">アルバム残り曲キューの件数。</param>
+/// <param name="IsMuted">現在のミュート状態。</param>
 [SuppressMessage("StyleCop.CSharp.DocumentationRules", "SA1649:File name should match first type name", Justification = "カテゴリ単位の DTO 集約ファイル規約（MCPサーバ詳細設計書 5.1 準拠）")]
 public sealed record PlaybackStateResponse(
     string PlaybackState,
@@ -30,7 +32,8 @@ public sealed record PlaybackStateResponse(
     bool IsShuffleEnabled,
     bool IsRepeatEnabled,
     int UserQueueCount,
-    int AlbumQueueCount);
+    int AlbumQueueCount,
+    bool IsMuted = false);
 
 /// <summary>
 /// <c>get_playback_queue</c> ツールの応答データ DTO です。
@@ -76,6 +79,38 @@ public sealed record PlaybackActionResponse(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] PlayedTrackDto? Track);
 
 /// <summary>
+/// 音量・ミュート制御ツール（<c>set_volume</c>・<c>toggle_mute</c>）の応答データ DTO です。
+/// </summary>
+/// <param name="Action">実行された操作名（<c>set_volume</c> / <c>toggle_mute</c>）。</param>
+/// <param name="Volume">操作実行後の音量（0.0〜1.0）。</param>
+/// <param name="IsMuted">操作実行後のミュート状態。</param>
+/// <param name="PreviousVolume">操作実行前の音量（0.0〜1.0）。</param>
+public sealed record VolumeActionResponse(
+    string Action,
+    double Volume,
+    bool IsMuted,
+    double PreviousVolume);
+
+/// <summary>
+/// <c>seek_playback</c> ツールの応答データ DTO です。
+/// </summary>
+/// <param name="PositionSeconds">シーク後の再生位置（秒）。</param>
+/// <param name="PositionString">フォーマット済みシーク後再生位置文字列（例: <c>01:20</c>）。</param>
+/// <param name="DurationSeconds">総再生時間（秒）。</param>
+/// <param name="DurationString">フォーマット済み総再生時間文字列（例: <c>03:45</c>）。</param>
+/// <param name="Percentage">シーク後の再生位置割合（0.0〜1.0）。</param>
+/// <param name="PlaybackState">現在の再生状態（<c>playing</c> / <c>paused</c>）。</param>
+/// <param name="Track">シーク対象のトラック情報。</param>
+public sealed record SeekPlaybackResponse(
+    double PositionSeconds,
+    string PositionString,
+    double DurationSeconds,
+    string DurationString,
+    double Percentage,
+    string PlaybackState,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] PlayedTrackDto? Track);
+
+/// <summary>
 /// <c>play_track</c> ツールの応答データ DTO です。
 /// </summary>
 /// <param name="PlaybackState">現在の再生状態（例: <c>playing</c>）。</param>
@@ -104,6 +139,17 @@ public sealed record PlayCollectionResponse(
     bool IsShuffleEnabled,
     bool IsRepeatEnabled,
     PlayedTrackDto Track);
+
+/// <summary>
+/// <c>favorite_current_track</c> および <c>set_track_favorite</c> ツールの応答データ DTO です。
+/// </summary>
+/// <param name="Track">お気に入り設定の対象となった楽曲情報。</param>
+/// <param name="IsFavorite">更新後のお気に入り状態（<see langword="true"/>: お気に入り登録済み / <see langword="false"/>: 未登録）。</param>
+/// <param name="Changed">この操作によってお気に入り状態が実際に変化したかどうか（すでに期待状態だった場合は <see langword="false"/>）。</param>
+public sealed record FavoriteTrackResponse(
+    PlayedTrackDto Track,
+    bool IsFavorite,
+    bool Changed);
 
 /// <summary>
 /// 再生制御応答で返却する楽曲情報 DTO です。
@@ -139,6 +185,25 @@ public sealed record PlayedTrackDto(
             Artist: track.Artist,
             Album: track.Album,
             DurationSeconds: track.DurationSeconds,
+            DurationString: track.DurationString,
+            FilePath: track.FilePath);
+    }
+
+    /// <summary>
+    /// <see cref="Track"/> ドメインエンティティから <see cref="PlayedTrackDto"/> を生成します。
+    /// </summary>
+    /// <param name="track">変換元のトラックエンティティ。</param>
+    /// <returns>生成された DTO。</returns>
+    public static PlayedTrackDto FromEntity(Track track)
+    {
+        ArgumentNullException.ThrowIfNull(track);
+
+        return new PlayedTrackDto(
+            Id: track.Id.Value,
+            Title: track.Title,
+            Artist: track.Artist,
+            Album: track.Album,
+            DurationSeconds: Math.Round(track.Duration.TotalSeconds, 3),
             DurationString: track.DurationString,
             FilePath: track.FilePath);
     }

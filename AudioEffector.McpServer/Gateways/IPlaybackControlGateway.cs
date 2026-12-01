@@ -83,6 +83,42 @@ public interface IPlaybackControlGateway
         CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// 起動中の Audio Effector 本体の音量を絶対値または相対増減値で変更します。
+    /// </summary>
+    /// <param name="volume">設定する音量値（0.0〜1.0、絶対指定。<paramref name="delta"/> と排他）。</param>
+    /// <param name="delta">現在音量からの相対増減値（-1.0〜+1.0。<paramref name="volume"/> と排他）。</param>
+    /// <param name="cancellationToken">キャンセル要求トークン。</param>
+    /// <returns>変更後の音量・ミュート状態または標準エラーコードを含む処理結果。</returns>
+    Task<PlaybackControlResult<VolumeActionResponse>> SetVolumeAsync(
+        float? volume,
+        float? delta,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// 起動中の Audio Effector 本体のミュート状態を設定または反転します。
+    /// </summary>
+    /// <param name="muted">設定するミュート状態（<see langword="null"/> の場合は現在状態を反転）。</param>
+    /// <param name="cancellationToken">キャンセル要求トークン。</param>
+    /// <returns>変更後の音量・ミュート状態または標準エラーコードを含む処理結果。</returns>
+    Task<PlaybackControlResult<VolumeActionResponse>> ToggleMuteAsync(
+        bool? muted,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// 起動中の Audio Effector 本体の再生位置を秒数・割合・相対オフセットのいずれかでシークします。
+    /// </summary>
+    /// <param name="positionSeconds">シーク先の再生位置（秒、0 以上。他 2 パラメータと排他）。</param>
+    /// <param name="percentage">シーク先の再生位置割合（0.0〜1.0。他 2 パラメータと排他）。</param>
+    /// <param name="offsetSeconds">現在位置からの相対シーク秒数（正負可。他 2 パラメータと排他）。</param>
+    /// <param name="cancellationToken">キャンセル要求トークン。</param>
+    /// <returns>シーク後の再生位置・トラック情報または標準エラーコードを含む処理結果。</returns>
+    Task<PlaybackControlResult<SeekPlaybackResponse>> SeekPlaybackAsync(
+        double? positionSeconds,
+        double? percentage,
+        double? offsetSeconds,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// 指定されたトラック ID または音声ファイルパスの楽曲を Audio Effector 本体で再生開始します。
     /// </summary>
     /// <param name="trackId">再生対象トラックの ID（省略可）。</param>
@@ -134,6 +170,68 @@ public interface IPlaybackControlGateway
         int? startTrackIndex,
         bool? shuffle,
         bool? repeat,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// 起動中の Audio Effector 本体から現在のイコライザー状態（適用中プリセット・10 バンド・有効状態・プリアンプ・リミッター）を取得します。
+    /// </summary>
+    /// <param name="cancellationToken">キャンセル要求トークン。</param>
+    /// <returns>現在のイコライザー状態または標準エラーコードを含む処理結果。</returns>
+    Task<PlaybackControlResult<EqualizerStateResponse>> GetEqualizerStateAsync(
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// 指定されたプリセット名を起動中の Audio Effector 本体へリアルタイム適用します。
+    /// </summary>
+    /// <param name="presetName">適用対象のプリセット名（大文字・小文字区別なし完全一致）。</param>
+    /// <param name="cancellationToken">キャンセル要求トークン。</param>
+    /// <returns>適用後のイコライザー状態または標準エラーコードを含む処理結果。</returns>
+    Task<PlaybackControlResult<EqualizerStateResponse>> ApplyEqualizerPresetAsync(
+        string presetName,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// 起動中の Audio Effector 本体へ 10 バンドゲイン・単一バンドゲイン・バイパス・プリアンプ・リミッター設定をリアルタイム適用します。
+    /// </summary>
+    /// <param name="bandGains">10 バンドすべてのゲイン値一覧（dB、-12.0〜+12.0、省略可）。</param>
+    /// <param name="bandIndex">単一バンド調整時のバンドインデックス（0〜9、省略可）。</param>
+    /// <param name="bandGainDb">単一バンド調整時のゲイン値（dB、-12.0〜+12.0、省略可）。</param>
+    /// <param name="isEnabled">イコライザー有効状態（<see langword="false"/> でバイパス、省略時は現在値を維持）。</param>
+    /// <param name="preampDb">プリアンプゲイン（dB、-12.0〜+12.0、省略時は現在値を維持）。</param>
+    /// <param name="isLimiterEnabled">ソフトリミッター有効状態（省略時は現在値を維持）。</param>
+    /// <param name="cancellationToken">キャンセル要求トークン。</param>
+    /// <returns>適用後のイコライザー状態または標準エラーコードを含む処理結果。</returns>
+    Task<PlaybackControlResult<EqualizerStateResponse>> SetEqualizerBandsAsync(
+        IReadOnlyList<float>? bandGains,
+        int? bandIndex,
+        float? bandGainDb,
+        bool? isEnabled,
+        float? preampDb,
+        bool? isLimiterEnabled,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// 起動中の Audio Effector 本体で現在再生中または一時停止中の楽曲をお気に入り登録または解除します。
+    /// </summary>
+    /// <param name="isFavorite">設定するお気に入り状態（<see langword="true"/>: 登録 / <see langword="false"/>: 解除）。</param>
+    /// <param name="cancellationToken">キャンセル要求トークン。</param>
+    /// <returns>お気に入り設定結果または標準エラーコードを含む処理結果。</returns>
+    Task<PlaybackControlResult<FavoriteTrackResponse>> SetCurrentTrackFavoriteAsync(
+        bool isFavorite,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// 起動中の Audio Effector 本体へ指定トラックのお気に入り設定コマンドを送信し、永続化と WPF 画面同期を行います。
+    /// </summary>
+    /// <param name="trackId">対象トラックの ID（省略可。<paramref name="filePath"/> と両方指定時は優先）。</param>
+    /// <param name="filePath">対象音声ファイルの絶対パス（<paramref name="trackId"/> 未指定時に使用）。</param>
+    /// <param name="isFavorite">設定するお気に入り状態（<see langword="true"/>: 登録 / <see langword="false"/>: 解除）。</param>
+    /// <param name="cancellationToken">キャンセル要求トークン。</param>
+    /// <returns>お気に入り設定結果または標準エラーコードを含む処理結果。</returns>
+    Task<PlaybackControlResult<FavoriteTrackResponse>> SetTrackFavoriteAsync(
+        TrackId? trackId,
+        string? filePath,
+        bool isFavorite,
         CancellationToken cancellationToken = default);
 }
 

@@ -24,6 +24,7 @@ namespace AudioEffector.Presentation.ViewModels;
 /// </summary>
 public class EqualizerViewModel : ViewModelBase, IDisposable,
     IHandle<EqualizerPresetChangedEvent>,
+    IHandle<EqualizerParametersChangedEvent>,
     IHandle<VolumeChangedEvent>
 {
     private const float CLIP_WARNING_THRESHOLD = 0.98f;
@@ -57,6 +58,7 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
     private bool _isCustom;
     private bool _isApplyingPreset;
     private int _suppressSelfPresetEventCount;
+    private int _suppressSelfParameterEventCount;
     private double _volume;
     private bool _isEqualizerEnabled = true;
     private string _activeSlot = "A";
@@ -144,7 +146,7 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
             {
                 OnPropertyChanged(nameof(BypassStatusText));
                 NotifyCurveUpdated();
-                _ = _equalizerService.SetEnabledAsync(value);
+                _ = ApplyAudioParameterFromUiAsync(() => _equalizerService.SetEnabledAsync(value));
                 _settingsService.UpdateSettings(settings => settings.IsEqualizerEnabled = value);
             }
         }
@@ -203,7 +205,7 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
             if (SetProperty(ref _preampDb, normalized))
             {
                 OnPropertyChanged(nameof(PreampDbText));
-                _ = _equalizerService.SetPreampAsync(normalized);
+                _ = ApplyAudioParameterFromUiAsync(() => _equalizerService.SetPreampAsync(normalized));
                 _settingsService.UpdateSettings(settings => settings.EqualizerPreampDb = normalized);
             }
         }
@@ -243,7 +245,7 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
         {
             if (SetProperty(ref _isLimiterEnabled, value))
             {
-                _ = _equalizerService.SetLimiterEnabledAsync(value);
+                _ = ApplyAudioParameterFromUiAsync(() => _equalizerService.SetLimiterEnabledAsync(value));
                 _settingsService.UpdateSettings(settings => settings.EnableEqualizerLimiter = value);
             }
         }
@@ -607,6 +609,7 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
         DecreaseVolumeCommand = new RelayCommand(_ => Volume -= 0.05);
 
         _eventBus.Subscribe<EqualizerPresetChangedEvent>(HandleAsync);
+        _eventBus.Subscribe<EqualizerParametersChangedEvent>(HandleAsync);
         _eventBus.Subscribe<VolumeChangedEvent>(HandleAsync);
         _legacyAudioService.VolumeChanged += OnLegacyVolumeChanged;
         if (_autoSwitchService != null)
@@ -631,9 +634,25 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
 
     private async Task InitializeAudioParametersAsync()
     {
-        await _equalizerService.SetEnabledAsync(_isEqualizerEnabled);
-        await _equalizerService.SetPreampAsync(_preampDb);
-        await _equalizerService.SetLimiterEnabledAsync(_isLimiterEnabled);
+        await ApplyAudioParameterFromUiAsync(async () =>
+        {
+            await _equalizerService.SetEnabledAsync(_isEqualizerEnabled);
+            await _equalizerService.SetPreampAsync(_preampDb);
+            await _equalizerService.SetLimiterEnabledAsync(_isLimiterEnabled);
+        });
+    }
+
+    private async Task ApplyAudioParameterFromUiAsync(Func<Task> applyAction)
+    {
+        Interlocked.Increment(ref _suppressSelfParameterEventCount);
+        try
+        {
+            await applyAction();
+        }
+        finally
+        {
+            Interlocked.Decrement(ref _suppressSelfParameterEventCount);
+        }
     }
 
     private void StartPeakMeterTimerIfUiAvailable()
@@ -1459,14 +1478,16 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
                     UpdateActiveSlotGain(i, gain);
                 }
 
-                if (!string.Equals(_selectedPreset?.Name, domainEvent.Preset.Name, StringComparison.OrdinalIgnoreCase))
+                if (domainEvent.Preset.IsCustom && !IsTemporaryPresetName(domainEvent.Preset.Name))
                 {
-                    var matchingPreset = Presets.FirstOrDefault(p => string.Equals(p.Name, domainEvent.Preset.Name, StringComparison.OrdinalIgnoreCase));
-                    if (matchingPreset != null)
-                    {
-                        _selectedPreset = matchingPreset;
-                        OnPropertyChanged(nameof(SelectedPreset));
-                    }
+                    AddOrReplacePresetInCollection(domainEvent.Preset);
+                }
+
+                var matchingPreset = Presets.FirstOrDefault(p => string.Equals(p.Name, domainEvent.Preset.Name, StringComparison.OrdinalIgnoreCase));
+                if (matchingPreset != null && !ReferenceEquals(_selectedPreset, matchingPreset))
+                {
+                    _selectedPreset = matchingPreset;
+                    OnPropertyChanged(nameof(SelectedPreset));
                 }
 
                 IsCustom = domainEvent.Preset.IsCustom;
@@ -1484,6 +1505,59 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
             NotifyCurveUpdated();
         });
         return Task.CompletedTask;
+    }
+
+    /// <summary>
+    /// イコライザーの有効／バイパス・プリアンプ・ソフトリミッター変更イベントを受信して画面表示をリアルタイム同期します
+    /// </summary>
+    /// <param name="domainEvent">イコライザーパラメータ変更イベント</param>
+    /// <param name="cancellationToken">キャンセレーショントークン</param>
+    /// <returns>非同期タスク</returns>
+    public Task HandleAsync(EqualizerParametersChangedEvent domainEvent, CancellationToken cancellationToken = default)
+    {
+        RunOnUiThread(() =>
+        {
+            if (_disposed || Volatile.Read(ref _suppressSelfParameterEventCount) > 0)
+            {
+                return;
+            }
+
+            bool enabledChanged = _isEqualizerEnabled != domainEvent.IsEnabled;
+            if (enabledChanged)
+            {
+                _isEqualizerEnabled = domainEvent.IsEnabled;
+                OnPropertyChanged(nameof(IsEqualizerEnabled));
+                OnPropertyChanged(nameof(BypassStatusText));
+            }
+
+            float normalizedPreamp = AppSettings.NormalizeEqualizerPreampDb(domainEvent.PreampDb);
+            if (!EqualityComparer<float>.Default.Equals(_preampDb, normalizedPreamp))
+            {
+                _preampDb = normalizedPreamp;
+                OnPropertyChanged(nameof(PreampDb));
+                OnPropertyChanged(nameof(PreampDbText));
+            }
+
+            if (_isLimiterEnabled != domainEvent.IsLimiterEnabled)
+            {
+                _isLimiterEnabled = domainEvent.IsLimiterEnabled;
+                OnPropertyChanged(nameof(IsLimiterEnabled));
+            }
+
+            if (enabledChanged)
+            {
+                NotifyCurveUpdated();
+            }
+        });
+        return Task.CompletedTask;
+    }
+
+    private static bool IsTemporaryPresetName(string? name)
+    {
+        return string.IsNullOrWhiteSpace(name)
+            || string.Equals(name, "Custom", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(name, "Slot A", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(name, "Slot B", StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>
@@ -1554,6 +1628,7 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
 
         _legacyAudioService.VolumeChanged -= OnLegacyVolumeChanged;
         _eventBus.Unsubscribe<EqualizerPresetChangedEvent>(HandleAsync);
+        _eventBus.Unsubscribe<EqualizerParametersChangedEvent>(HandleAsync);
         _eventBus.Unsubscribe<VolumeChangedEvent>(HandleAsync);
         GC.SuppressFinalize(this);
     }
