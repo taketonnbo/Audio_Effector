@@ -14,6 +14,7 @@ using AudioEffector.Domain.Events;
 using AudioEffector.Domain.Services;
 using AudioEffector.Presentation.Services;
 using AudioEffector.Presentation.Views;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace AudioEffector.Presentation.ViewModels;
 
@@ -27,6 +28,7 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
     private readonly IAudioService _audioService;
     private readonly IEventBus _eventBus;
     private readonly IDialogService _dialogService;
+    private readonly IToastService? _toastService;
     private readonly bool _hasExplicitDialogService;
     private readonly object _playlistsLoadLock = new();
     private CancellationTokenSource? _trackLoadCancellation;
@@ -166,12 +168,14 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
     /// <param name="audioService">既存再生サービス</param>
     /// <param name="eventBus">イベントバス</param>
     /// <param name="dialogService">共通カスタムダイアログサービス（任意）</param>
+    /// <param name="toastService">トースト通知サービス（任意）</param>
     public PlaylistViewModel(
         PlaylistApplicationService playlistService,
         LibraryApplicationService libraryService,
         IAudioService audioService,
         IEventBus eventBus,
-        IDialogService? dialogService = null)
+        IDialogService? dialogService = null,
+        IToastService? toastService = null)
     {
         _playlistService = playlistService ?? throw new ArgumentNullException(nameof(playlistService));
         _libraryService = libraryService ?? throw new ArgumentNullException(nameof(libraryService));
@@ -179,6 +183,7 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
         _eventBus = eventBus ?? throw new ArgumentNullException(nameof(eventBus));
         _hasExplicitDialogService = dialogService != null;
         _dialogService = dialogService ?? new DialogService();
+        _toastService = toastService ?? App.ServiceProvider?.GetService<IToastService>();
 
         CreatePlaylistCommand = new RelayCommand(CreatePlaylist);
         DeletePlaylistCommand = new RelayCommand(DeletePlaylist);
@@ -559,6 +564,7 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
         }
 
         UserPlaylists.Add(playlist);
+        _toastService?.ShowSuccess($"プレイリスト「{playlist.Name}」を作成しました");
     }
 
     /// <summary>
@@ -629,6 +635,8 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
             _ = SelectPlaylistAsync(null);
             ViewRequested?.Invoke(ViewType.Playlists);
         }
+
+        _toastService?.ShowInfo($"プレイリスト「{playlist.Name}」を削除しました");
     }
 
     private void RenamePlaylist(object? parameter)
@@ -646,16 +654,32 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
             return;
         }
 
+        RenamePlaylistCore(playlist, inputBox.InputText);
+    }
+
+    /// <summary>
+    /// 指定されたプレイリストの名称を変更し、永続化およびトースト通知を行います。
+    /// </summary>
+    /// <param name="playlist">対象のプレイリスト</param>
+    /// <param name="newName">新しいプレイリスト名</param>
+    /// <returns>名称変更に成功した場合は <see langword="true"/></returns>
+    internal bool RenamePlaylistCore(UserPlaylist playlist, string newName)
+    {
+        if (playlist == null || string.IsNullOrWhiteSpace(newName))
+        {
+            return false;
+        }
+
         string previousName = playlist.Name;
         DateTime previousUpdatedAt = playlist.UpdatedAt;
-        playlist.Name = inputBox.InputText.Trim();
+        playlist.Name = newName.Trim();
         playlist.UpdatedAt = DateTime.UtcNow;
 
         if (!TryPersistPlaylist(playlist))
         {
             playlist.Name = previousName;
             playlist.UpdatedAt = previousUpdatedAt;
-            return;
+            return false;
         }
 
         int index = UserPlaylists.IndexOf(playlist);
@@ -668,6 +692,9 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
         {
             CurrentPlaylistName = playlist.Name;
         }
+
+        _toastService?.ShowSuccess($"プレイリスト名を「{playlist.Name}」に変更しました");
+        return true;
     }
 
     private async Task PlayPlaylistAsync(UserPlaylist? requestedPlaylist, bool shuffle)
@@ -748,6 +775,7 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
 
         PlaylistTracks.RemoveAt(index);
         UpdatePlaylistThumbnails(playlist);
+        _toastService?.ShowInfo($"「{track.Title}」を「{playlist.Name}」から除外しました");
         await Task.CompletedTask;
     }
 
@@ -789,25 +817,45 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
         }
 
         int addedCount = AddTracks(dialog.SelectedPlaylist, tracks);
-        if (tracks.Count == 1)
-        {
-            string message = addedCount == 1
-                ? $"Added '{tracks[0].Title}' to '{dialog.SelectedPlaylist.Name}'"
-                : $"'{tracks[0].Title}' is already in '{dialog.SelectedPlaylist.Name}'";
-            MessageBox.Show(message, addedCount == 1 ? "Track Added" : "Already Added");
-        }
-        else
-        {
-            MessageBox.Show(
-                addedCount > 0
-                    ? $"Added {addedCount} tracks to '{dialog.SelectedPlaylist.Name}'"
-                    : "All selected tracks are already in the playlist.",
-                addedCount > 0 ? "Tracks Added" : "No Tracks Added");
-        }
+        NotifyAddTracksResult(dialog.SelectedPlaylist, tracks, addedCount);
 
         foreach (var track in tracks)
         {
             track.IsSelected = false;
+        }
+    }
+
+    /// <summary>
+    /// プレイリストへの楽曲追加結果をトースト通知で案内します。
+    /// </summary>
+    /// <param name="playlist">追加先のプレイリスト</param>
+    /// <param name="requestedTracks">追加を要求した楽曲一覧</param>
+    /// <param name="addedCount">実際に新規追加された曲数</param>
+    internal void NotifyAddTracksResult(UserPlaylist playlist, IReadOnlyList<Track> requestedTracks, int addedCount)
+    {
+        if (playlist == null || requestedTracks == null || requestedTracks.Count == 0)
+        {
+            return;
+        }
+
+        if (requestedTracks.Count == 1)
+        {
+            if (addedCount == 1)
+            {
+                _toastService?.ShowSuccess($"「{requestedTracks[0].Title}」を「{playlist.Name}」に追加しました");
+            }
+            else
+            {
+                _toastService?.ShowInfo($"「{requestedTracks[0].Title}」は既に「{playlist.Name}」に追加されています");
+            }
+        }
+        else if (addedCount > 0)
+        {
+            _toastService?.ShowSuccess($"{addedCount} 曲を「{playlist.Name}」に追加しました");
+        }
+        else
+        {
+            _toastService?.ShowInfo($"選択した曲はすべて既に「{playlist.Name}」に追加されています");
         }
     }
 

@@ -9,6 +9,7 @@ using System.Windows.Input;
 using AudioEffector.Application.ApplicationServices;
 using AudioEffector.Application.Common;
 using AudioEffector.Domain.Entities;
+using AudioEffector.Presentation.Services;
 using AudioEffector.Presentation.Views;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -32,6 +33,7 @@ public sealed class LibraryStatsViewModel : ViewModelBase, IDisposable
     private readonly IAudioService _audioService;
     private readonly IUiDispatcher _uiDispatcher;
     private readonly PlaylistViewModel? _playlistViewModel;
+    private readonly IToastService? _toastService;
     private readonly Func<string, string?> _playlistNamePrompt;
     private readonly Action<string, string, bool> _messageNotifier;
 
@@ -366,6 +368,7 @@ public sealed class LibraryStatsViewModel : ViewModelBase, IDisposable
     /// <param name="audioService">音声再生サービス</param>
     /// <param name="uiDispatcher">UI スレッドディスパッチャー</param>
     /// <param name="playlistViewModel">プレイリスト ViewModel（任意）</param>
+    /// <param name="toastService">トースト通知サービス（任意）</param>
     [ActivatorUtilitiesConstructor]
     public LibraryStatsViewModel(
         LibraryStatsApplicationService libraryStatsService,
@@ -373,7 +376,8 @@ public sealed class LibraryStatsViewModel : ViewModelBase, IDisposable
         LibraryViewModel libraryViewModel,
         IAudioService audioService,
         IUiDispatcher uiDispatcher,
-        PlaylistViewModel? playlistViewModel = null)
+        PlaylistViewModel? playlistViewModel = null,
+        IToastService? toastService = null)
         : this(
             libraryStatsService,
             listeningStatsService,
@@ -382,7 +386,8 @@ public sealed class LibraryStatsViewModel : ViewModelBase, IDisposable
             uiDispatcher,
             playlistViewModel,
             playlistNamePrompt: null,
-            messageNotifier: null)
+            messageNotifier: null,
+            toastService: toastService)
     {
     }
 
@@ -397,6 +402,7 @@ public sealed class LibraryStatsViewModel : ViewModelBase, IDisposable
     /// <param name="playlistViewModel">プレイリスト ViewModel（任意）</param>
     /// <param name="playlistNamePrompt">新規プレイリスト名入力プロンプト（任意）</param>
     /// <param name="messageNotifier">完了・エラー通知デリゲート（任意）</param>
+    /// <param name="toastService">トースト通知サービス（任意）</param>
     internal LibraryStatsViewModel(
         LibraryStatsApplicationService libraryStatsService,
         ListeningStatsApplicationService listeningStatsService,
@@ -405,7 +411,8 @@ public sealed class LibraryStatsViewModel : ViewModelBase, IDisposable
         IUiDispatcher uiDispatcher,
         PlaylistViewModel? playlistViewModel,
         Func<string, string?>? playlistNamePrompt,
-        Action<string, string, bool>? messageNotifier)
+        Action<string, string, bool>? messageNotifier,
+        IToastService? toastService = null)
     {
         _libraryStatsService = libraryStatsService ?? throw new ArgumentNullException(nameof(libraryStatsService));
         _listeningStatsService = listeningStatsService ?? throw new ArgumentNullException(nameof(listeningStatsService));
@@ -413,6 +420,7 @@ public sealed class LibraryStatsViewModel : ViewModelBase, IDisposable
         _audioService = audioService ?? throw new ArgumentNullException(nameof(audioService));
         _uiDispatcher = uiDispatcher ?? throw new ArgumentNullException(nameof(uiDispatcher));
         _playlistViewModel = playlistViewModel;
+        _toastService = toastService ?? App.ServiceProvider?.GetService<IToastService>();
         _playlistNamePrompt = playlistNamePrompt ?? ShowDefaultPlaylistNamePrompt;
         _messageNotifier = messageNotifier ?? ShowDefaultMessage;
 
@@ -1011,16 +1019,15 @@ public sealed class LibraryStatsViewModel : ViewModelBase, IDisposable
         return inputBox.ShowDialog() == true ? inputBox.InputText : null;
     }
 
-    private static void ShowDefaultMessage(string message, string title, bool isError)
+    private void ShowDefaultMessage(string message, string title, bool isError)
     {
-        var app = System.Windows.Application.Current;
-        if (app != null && app.Dispatcher.CheckAccess() && app.MainWindow is { IsVisible: true })
+        if (isError)
         {
-            MessageBox.Show(
-                message,
-                title,
-                MessageBoxButton.OK,
-                isError ? MessageBoxImage.Warning : MessageBoxImage.Information);
+            _toastService?.ShowWarning(message);
+        }
+        else
+        {
+            _toastService?.ShowSuccess(message);
         }
     }
 
