@@ -1,4 +1,6 @@
 ﻿using System.Collections.ObjectModel;
+using System.ComponentModel;
+using System.Runtime.CompilerServices;
 using System.Windows;
 using AudioEffector.Domain.Entities;
 
@@ -7,8 +9,15 @@ namespace AudioEffector.Presentation.Views;
 /// <summary>
 /// トラックをプレイリストに追加する際に使用する選択ダイアログ
 /// </summary>
-public partial class PlaylistSelectionDialog : Window
+public partial class PlaylistSelectionDialog : Window, INotifyPropertyChanged
 {
+    private UserPlaylist? _selectedPlaylist;
+
+    /// <summary>
+    /// プロパティ値の変更を通知するイベント
+    /// </summary>
+    public event PropertyChangedEventHandler? PropertyChanged;
+
     /// <summary>
     /// 選択可能なプレイリスト一覧
     /// </summary>
@@ -17,7 +26,30 @@ public partial class PlaylistSelectionDialog : Window
     /// <summary>
     /// ユーザーによって選択されたプレイリスト
     /// </summary>
-    public UserPlaylist? SelectedPlaylist { get; set; }
+    public UserPlaylist? SelectedPlaylist
+    {
+        get => _selectedPlaylist;
+        set
+        {
+            if (!ReferenceEquals(_selectedPlaylist, value))
+            {
+                _selectedPlaylist = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(CanAdd));
+                OnPropertyChanged(nameof(AddButtonToolTip));
+            }
+        }
+    }
+
+    /// <summary>
+    /// ADD ボタンが実行可能かどうか（プレイリスト選択済みの場合に true）
+    /// </summary>
+    public bool CanAdd => _selectedPlaylist != null;
+
+    /// <summary>
+    /// ADD ボタン無効時に理由を示すツールチップ文言
+    /// </summary>
+    public string? AddButtonToolTip => CanAdd ? null : "追加先のプレイリストを選択してください";
 
     /// <summary>
     /// 追加対象のトラック
@@ -43,9 +75,10 @@ public partial class PlaylistSelectionDialog : Window
         {
             DialogResult = true;
         }
-        else
-        {
-            MessageBox.Show("プレイリストを選択してください", "No Selection", MessageBoxButton.OK, MessageBoxImage.Warning);
-        }
+    }
+
+    private void OnPropertyChanged([CallerMemberName] string? propertyName = null)
+    {
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
     }
 }

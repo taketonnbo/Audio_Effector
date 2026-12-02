@@ -204,21 +204,25 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
             IsFavoritesView = false;
             ViewRequested?.Invoke(ViewType.Playlists);
         });
-        ShowAddToPlaylistDialogCommand = new RelayCommand(parameter =>
-        {
-            if (parameter is Track track)
+        ShowAddToPlaylistDialogCommand = new RelayCommand(
+            parameter =>
             {
-                ShowAddTracksDialog([track]);
-            }
-        });
-        AddSelectedToPlaylistCommand = new RelayCommand(AddSelectedTracksToPlaylist);
-        ShowAddAlbumToPlaylistDialogCommand = new RelayCommand(parameter =>
-        {
-            if (parameter is Album album && album.Tracks.Count > 0)
+                if (parameter is Track track)
+                {
+                    ShowAddTracksDialog([track]);
+                }
+            },
+            parameter => parameter is Track);
+        AddSelectedToPlaylistCommand = new RelayCommand(AddSelectedTracksToPlaylist, CanAddSelectedTracksToPlaylist);
+        ShowAddAlbumToPlaylistDialogCommand = new RelayCommand(
+            parameter =>
             {
-                ShowAddTracksDialog(album.Tracks);
-            }
-        });
+                if (parameter is Album album && album.Tracks.Count > 0)
+                {
+                    ShowAddTracksDialog(album.Tracks);
+                }
+            },
+            parameter => parameter is Album album && album.Tracks.Count > 0);
 
         _eventBus.Subscribe<PlaylistUpdatedEvent>(HandleAsync);
     }
@@ -779,6 +783,17 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
         await Task.CompletedTask;
     }
 
+    private bool CanAddSelectedTracksToPlaylist(object? parameter)
+    {
+        return parameter switch
+        {
+            Track => true,
+            Album album => album.Tracks.Count > 0,
+            IEnumerable<Track> trackList => trackList.Any(),
+            _ => PlaylistTracks.Any(track => track.IsSelected)
+        };
+    }
+
     private void AddSelectedTracksToPlaylist(object? parameter)
     {
         IEnumerable<Track> tracks = parameter switch
@@ -792,7 +807,6 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
         var selectedTracks = tracks.Distinct().ToList();
         if (selectedTracks.Count == 0)
         {
-            MessageBox.Show("No tracks selected.", "Add to Playlist");
             return;
         }
 
