@@ -321,6 +321,34 @@ public partial class MainWindow : Window
         return false;
     }
 
+    /// <summary>
+    /// 指定されたフォーカス要素がインライン編集中の入力欄（例: LRC エディタ行編集）かどうかを判定します
+    /// </summary>
+    /// <param name="focused">現在キーボードフォーカスを持つ要素</param>
+    /// <returns>インライン編集中で <c>Esc</c> キャンセルを優先すべき場合は <c>true</c></returns>
+    internal static bool IsInlineEditFocused(DependencyObject? focused)
+    {
+        DependencyObject? current = focused;
+        while (current != null)
+        {
+            if (current is TextBox { DataContext: LrcPreviewLineViewModel { IsEditing: true } })
+            {
+                return true;
+            }
+
+            if (current is Visual or System.Windows.Media.Media3D.Visual3D)
+            {
+                current = VisualTreeHelper.GetParent(current);
+            }
+            else
+            {
+                current = LogicalTreeHelper.GetParent(current);
+            }
+        }
+
+        return false;
+    }
+
     private bool HasBlockingOverlayOrDialog()
     {
         if (System.Windows.Application.Current != null)
@@ -347,6 +375,11 @@ public partial class MainWindow : Window
 
         if (Keyboard.FocusedElement is DependencyObject focused)
         {
+            if (IsInlineEditFocused(focused))
+            {
+                return true;
+            }
+
             DependencyObject? current = focused;
             while (current != null)
             {
