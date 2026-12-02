@@ -65,6 +65,7 @@ public partial class MainWindow : Window
     public MainWindow(MainViewModel viewModel)
     {
         InitializeComponent();
+        AttachSeekSliderHandlers();
         DataContext = viewModel;
 
         _settingsService = (App.ServiceProvider != null
@@ -441,6 +442,26 @@ public partial class MainWindow : Window
         (DataContext as MainViewModel)?.Cleanup();
     }
 
+    private void AttachSeekSliderHandlers()
+    {
+        AttachSeekSliderHandler(TopSeekSlider);
+        AttachSeekSliderHandler(NowPlayingSeekSlider);
+        AttachSeekSliderHandler(CompactSeekSlider);
+    }
+
+    private void AttachSeekSliderHandler(Slider? slider)
+    {
+        if (slider == null)
+        {
+            return;
+        }
+
+        SeekSliderInteractionController.AttachClickHandlers(
+            slider,
+            Slider_PreviewMouseLeftButtonDown,
+            Slider_PreviewMouseLeftButtonUp);
+    }
+
     private void DetachSeekSliderHandlers()
     {
         DetachSeekSliderHandler(TopSeekSlider);
@@ -457,8 +478,10 @@ public partial class MainWindow : Window
 
         slider.RemoveHandler(Thumb.DragStartedEvent, new DragStartedEventHandler(Slider_DragStarted));
         slider.RemoveHandler(Thumb.DragCompletedEvent, new DragCompletedEventHandler(Slider_DragCompleted));
-        slider.PreviewMouseLeftButtonDown -= Slider_PreviewMouseLeftButtonDown;
-        slider.PreviewMouseLeftButtonUp -= Slider_PreviewMouseLeftButtonUp;
+        SeekSliderInteractionController.DetachClickHandlers(
+            slider,
+            Slider_PreviewMouseLeftButtonDown,
+            Slider_PreviewMouseLeftButtonUp);
         slider.LostMouseCapture -= Slider_LostMouseCapture;
         slider.MouseLeave -= Slider_MouseLeave;
     }

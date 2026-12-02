@@ -522,7 +522,6 @@
                         <TextBlock Grid.Column="0" Text="{Binding CurrentTimeDisplay}" Foreground="{DynamicResource MutedTextForegroundBrush}" FontSize="11" Margin="0,0,10,0" VerticalAlignment="Center"/>
                         <Slider x:Name="TopSeekSlider" Grid.Column="1" Value="{Binding Progress, Mode=TwoWay}" Maximum="100" IsMoveToPointEnabled="True"
                                 Thumb.DragStarted="Slider_DragStarted" Thumb.DragCompleted="Slider_DragCompleted"
-                                PreviewMouseLeftButtonDown="Slider_PreviewMouseLeftButtonDown" PreviewMouseLeftButtonUp="Slider_PreviewMouseLeftButtonUp"
                                 LostMouseCapture="Slider_LostMouseCapture" MouseLeave="Slider_MouseLeave"
                                 Style="{StaticResource NeonSliderStyle}" VerticalAlignment="Center"/>
                         <TextBlock Grid.Column="2" Text="{Binding TotalTimeDisplay}" Foreground="{DynamicResource MutedTextForegroundBrush}" FontSize="11" Margin="10,0,0,0" VerticalAlignment="Center"/>
@@ -1100,8 +1099,6 @@
                                         IsMoveToPointEnabled="True"
                                         Thumb.DragStarted="Slider_DragStarted"
                                         Thumb.DragCompleted="Slider_DragCompleted"
-                                        PreviewMouseLeftButtonDown="Slider_PreviewMouseLeftButtonDown"
-                                        PreviewMouseLeftButtonUp="Slider_PreviewMouseLeftButtonUp"
                                         LostMouseCapture="Slider_LostMouseCapture"
                                         MouseLeave="Slider_MouseLeave"
                                         Style="{StaticResource NeonSliderStyle}"
@@ -1465,8 +1462,6 @@
                                     IsMoveToPointEnabled="True"
                                     Thumb.DragStarted="Slider_DragStarted"
                                     Thumb.DragCompleted="Slider_DragCompleted"
-                                    PreviewMouseLeftButtonDown="Slider_PreviewMouseLeftButtonDown"
-                                    PreviewMouseLeftButtonUp="Slider_PreviewMouseLeftButtonUp"
                                     LostMouseCapture="Slider_LostMouseCapture"
                                     MouseLeave="Slider_MouseLeave"
                                     Style="{StaticResource NeonSliderStyle}"/>
