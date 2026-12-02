@@ -17,7 +17,7 @@ public sealed class DialogService : IDialogService
     private readonly Func<DialogRequest, DialogResultType> _dialogPresenter;
 
     /// <summary>
-    /// 現在の WPF アプリケーションの <see cref="Dispatcher"/> とアクティブウィンドウ解決を用いるインスタンスを初期化します。
+    /// 現在の WPF アプリケーションの <see cref="Dispatcher"/> とアクティブウィンドウ解決を用いるインスタンスを初期化します
     /// </summary>
     public DialogService()
         : this(
@@ -27,10 +27,10 @@ public sealed class DialogService : IDialogService
     }
 
     /// <summary>
-    /// 任意の <see cref="Dispatcher"/> プロバイダとダイアログ表示デリゲートを指定してインスタンスを初期化します（単体テスト用）。
+    /// 任意の <see cref="Dispatcher"/> プロバイダとダイアログ表示デリゲートを指定してインスタンスを初期化します（単体テスト用）
     /// </summary>
-    /// <param name="dispatcherProvider">ディスパッチャー取得デリゲート。</param>
-    /// <param name="dialogPresenter">ダイアログ表示および結果返却を行うデリゲート。</param>
+    /// <param name="dispatcherProvider">ディスパッチャー取得デリゲート</param>
+    /// <param name="dialogPresenter">ダイアログ表示および結果返却を行うデリゲート</param>
     internal DialogService(
         Func<Dispatcher?> dispatcherProvider,
         Func<DialogRequest, DialogResultType> dialogPresenter)
@@ -164,11 +164,11 @@ public sealed class DialogService : IDialogService
     }
 
     /// <summary>
-    /// リクエストおよび解決済みオーナーウィンドウに基づき <see cref="CommonMessageDialog"/> インスタンスを生成・設定します。
+    /// リクエストおよび解決済みオーナーウィンドウに基づき <see cref="CommonMessageDialog"/> インスタンスを生成・設定します
     /// </summary>
-    /// <param name="request">ダイアログ表示リクエスト。</param>
-    /// <param name="owner">解決済みオーナーウィンドウ（未取得時は <see langword="null"/>）。</param>
-    /// <returns>構成済みの <see cref="CommonMessageDialog"/>。</returns>
+    /// <param name="request">ダイアログ表示リクエスト</param>
+    /// <param name="owner">解決済みオーナーウィンドウ（未取得時は <see langword="null"/>）</param>
+    /// <returns>構成済みの <see cref="CommonMessageDialog"/></returns>
     internal static CommonMessageDialog CreateConfiguredDialog(DialogRequest request, Window? owner)
     {
         var dialog = new CommonMessageDialog(
@@ -181,23 +181,28 @@ public sealed class DialogService : IDialogService
 
         if (owner != null && !ReferenceEquals(owner, dialog))
         {
-            dialog.Owner = owner;
-            dialog.WindowStartupLocation = WindowStartupLocation.CenterOwner;
-            dialog.ShowInTaskbar = false;
-        }
-        else
-        {
-            dialog.WindowStartupLocation = WindowStartupLocation.CenterScreen;
-            dialog.ShowInTaskbar = true;
+            try
+            {
+                dialog.Owner = owner;
+                dialog.WindowStartupLocation = WindowStartupLocation.CenterOwner;
+                dialog.ShowInTaskbar = false;
+                return dialog;
+            }
+            catch (InvalidOperationException)
+            {
+                // 未表示または終了処理中のオーナーウィンドウ指定時は CenterScreen へ安全フォールバックする
+            }
         }
 
+        dialog.WindowStartupLocation = WindowStartupLocation.CenterScreen;
+        dialog.ShowInTaskbar = true;
         return dialog;
     }
 
     /// <summary>
-    /// 現在の WPF アプリケーションから最適なオーナーウィンドウ（アクティブウィンドウ優先、フォールバックは MainWindow）を解決します。
+    /// 現在の WPF アプリケーションから最適なオーナーウィンドウ（アクティブウィンドウ優先、フォールバックは MainWindow）を解決します
     /// </summary>
-    /// <returns>有効なオーナーウィンドウ。取得できない場合は <see langword="null"/>。</returns>
+    /// <returns>有効なオーナーウィンドウ（取得できない場合は <see langword="null"/>）</returns>
     internal static Window? ResolveOwnerWindow()
     {
         var app = System.Windows.Application.Current;
@@ -211,11 +216,11 @@ public sealed class DialogService : IDialogService
     }
 
     /// <summary>
-    /// 候補ウィンドウ群とメインウィンドウから最適なオーナーウィンドウを選定します。
+    /// 候補ウィンドウ群とメインウィンドウから最適なオーナーウィンドウを選定します
     /// </summary>
-    /// <param name="windows">現在開いているウィンドウ一覧。</param>
-    /// <param name="mainWindow">アプリケーションのメインウィンドウ。</param>
-    /// <returns>有効なオーナーウィンドウ。該当がない場合は <see langword="null"/>。</returns>
+    /// <param name="windows">現在開いているウィンドウ一覧</param>
+    /// <param name="mainWindow">アプリケーションのメインウィンドウ</param>
+    /// <returns>有効なオーナーウィンドウ（該当がない場合は <see langword="null"/>）</returns>
     internal static Window? ResolveOwnerWindowFromCandidates(IEnumerable<Window> windows, Window? mainWindow)
     {
         Window? activeWindow = windows.FirstOrDefault(w => w.IsActive && w.IsLoaded && w.IsVisible);
@@ -233,10 +238,10 @@ public sealed class DialogService : IDialogService
     }
 
     /// <summary>
-    /// ヘッドレス環境やシャットダウン時などダイアログを表示できない場合の安全側フォールバック結果を返します。
+    /// ヘッドレス環境やシャットダウン時などダイアログを表示できない場合の安全側フォールバック結果を返します
     /// </summary>
-    /// <param name="buttons">要求されたボタン構成。</param>
-    /// <returns>安全側のダイアログ結果。</returns>
+    /// <param name="buttons">要求されたボタン構成</param>
+    /// <returns>安全側のダイアログ結果</returns>
     internal static DialogResultType GetSafeFallbackResult(DialogButtons buttons)
     {
         return buttons switch
@@ -255,12 +260,12 @@ public sealed class DialogService : IDialogService
     /// <summary>
     /// ダイアログ表示パラメータをまとめる内部リクエストレコード
     /// </summary>
-    /// <param name="Message">本文メッセージ。</param>
-    /// <param name="Title">タイトル。</param>
-    /// <param name="Buttons">ボタン構成。</param>
-    /// <param name="Icon">アイコン種別。</param>
-    /// <param name="Details">詳細情報。</param>
-    /// <param name="IsDestructive">破壊的操作確認フラグ。</param>
+    /// <param name="Message">本文メッセージ</param>
+    /// <param name="Title">タイトル</param>
+    /// <param name="Buttons">ボタン構成</param>
+    /// <param name="Icon">アイコン種別</param>
+    /// <param name="Details">詳細情報</param>
+    /// <param name="IsDestructive">破壊的操作確認フラグ</param>
     internal sealed record DialogRequest(
         string Message,
         string Title,
