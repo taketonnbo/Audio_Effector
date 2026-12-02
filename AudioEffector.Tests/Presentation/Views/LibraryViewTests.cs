@@ -1292,4 +1292,130 @@ public sealed class LibraryViewTests
             }
         });
     }
+
+    /// <summary>
+    /// 上部ツールバーがダーク・ライト両テーマで統一コンテナ・NeonComboBoxStyle・ツールバーボタンスタイル・テーマ連動アイコン色で描画され、バインディングエラーが0件であることを検証します。
+    /// </summary>
+    [Theory]
+    [InlineData("DarkTheme.xaml")]
+    [InlineData("LightTheme.xaml")]
+    public void Toolbar_ダークライト両テーマ_統一コンテナとNeonComboBoxStyleおよびテーマ連動アイコンが適用されること(string themeFileName)
+    {
+        RunInStaThread(() =>
+        {
+            // Arrange
+            using var vm = CreateViewModel();
+            using var listener = new BindingErrorTraceListener();
+            EnsureApplicationResources();
+
+            var host = new Grid
+            {
+                Name = "MainWindowRoot",
+                DataContext = new MainWindowHostStub()
+            };
+            NameScope.SetNameScope(host, new NameScope());
+            host.RegisterName("MainWindowRoot", host);
+
+            var expectedComboStyle = new Style(typeof(ComboBox));
+            var sut = new LibraryView { DataContext = vm };
+            AttachThemeResources(sut.Resources, themeFileName);
+            sut.Resources["NeonComboBoxStyle"] = expectedComboStyle;
+            host.Children.Add(sut);
+
+            // Act
+            host.Measure(new Size(960, 640));
+            host.Arrange(new Rect(0, 0, 960, 640));
+            host.UpdateLayout();
+
+            var toolbarBorder = FindVisualChildren<Border>(sut).Single(b => b.Name == "ToolbarBorder");
+            var toolbarGrid = FindVisualChildren<Grid>(toolbarBorder).Single(g => g.Name == "ToolbarGrid");
+            var sortComboBox = FindVisualChildren<ComboBox>(toolbarBorder).Single(cb => cb.Name == "SortComboBox");
+            var sortDirectionButton = FindVisualChildren<Button>(toolbarBorder).Single(b => b.Name == "ToggleSortDirectionButton");
+            var toggleToGridButton = FindVisualChildren<Button>(toolbarBorder).Single(b => b.Name == "ToggleToGridViewButton");
+            var toggleToListButton = FindVisualChildren<Button>(toolbarBorder).Single(b => b.Name == "ToggleToListViewButton");
+
+            var expectedPanelBrush = Assert.IsAssignableFrom<Brush>(sut.FindResource("PanelBackgroundBrush"));
+            var expectedBorderBrush = Assert.IsAssignableFrom<Brush>(sut.FindResource("BorderBrush"));
+            var expectedTextBrush = Assert.IsAssignableFrom<Brush>(sut.FindResource("TextForegroundBrush"));
+            var expectedButtonStyle = Assert.IsType<Style>(sut.Resources["ToolbarSecondaryButtonStyle"]);
+
+            // Assert
+            Assert.False(listener.HasErrors, $"ツールバー描画検証でバインディングエラーが検出されました: {string.Join("; ", listener.Errors)}");
+            Assert.Equal(expectedPanelBrush, toolbarBorder.Background);
+            Assert.Equal(expectedBorderBrush, toolbarBorder.BorderBrush);
+            Assert.Equal(new Thickness(0, 0, 0, 1), toolbarBorder.BorderThickness);
+            Assert.Equal(new Thickness(12, 10, 12, 10), toolbarBorder.Padding);
+
+            Assert.Equal(3, toolbarGrid.ColumnDefinitions.Count);
+            Assert.True(toolbarGrid.ColumnDefinitions[0].Width.IsAuto);
+            Assert.True(toolbarGrid.ColumnDefinitions[1].Width.IsStar);
+            Assert.True(toolbarGrid.ColumnDefinitions[2].Width.IsAuto);
+
+            Assert.Same(expectedComboStyle, sortComboBox.Style);
+            Assert.Equal(140, sortComboBox.Width);
+            Assert.Equal(28, sortComboBox.Height);
+            Assert.True(sortComboBox.ActualWidth <= 140.1, $"SortComboBox が横幅いっぱいに引き伸ばされています (ActualWidth={sortComboBox.ActualWidth})");
+
+            Assert.Same(expectedButtonStyle, sortDirectionButton.Style);
+            Assert.Same(expectedButtonStyle, toggleToGridButton.Style);
+            Assert.Same(expectedButtonStyle, toggleToListButton.Style);
+            Assert.Equal(28, sortDirectionButton.Height);
+            Assert.Equal(28, toggleToGridButton.Height);
+            Assert.Equal(28, toggleToListButton.Height);
+
+            var sortPath = Assert.IsType<System.Windows.Shapes.Path>(sortDirectionButton.Content);
+            var gridPath = Assert.IsType<System.Windows.Shapes.Path>(toggleToGridButton.Content);
+            var listPath = Assert.IsType<System.Windows.Shapes.Path>(toggleToListButton.Content);
+            Assert.Equal(expectedTextBrush, sortPath.Fill);
+            Assert.Equal(expectedTextBrush, gridPath.Fill);
+            Assert.Equal(expectedTextBrush, listPath.Fill);
+        });
+    }
+
+    /// <summary>
+    /// グリッド表示とリスト表示を切り替えた際、表示切替ボタンが排他的に表示・非表示となることを検証します。
+    /// </summary>
+    [Fact]
+    public void Toolbar_表示切替時_グリッドとリスト切替ボタンが排他的に表示されること()
+    {
+        RunInStaThread(() =>
+        {
+            // Arrange
+            using var vm = CreateViewModel();
+            EnsureApplicationResources();
+
+            var host = new Grid
+            {
+                Name = "MainWindowRoot",
+                DataContext = new MainWindowHostStub()
+            };
+            NameScope.SetNameScope(host, new NameScope());
+            host.RegisterName("MainWindowRoot", host);
+
+            var sut = new LibraryView { DataContext = vm };
+            AttachThemeResources(sut.Resources, "DarkTheme.xaml");
+            host.Children.Add(sut);
+
+            host.Measure(new Size(960, 640));
+            host.Arrange(new Rect(0, 0, 960, 640));
+            host.UpdateLayout();
+
+            var toggleToGridButton = FindVisualChildren<Button>(sut).Single(b => b.Name == "ToggleToGridViewButton");
+            var toggleToListButton = FindVisualChildren<Button>(sut).Single(b => b.Name == "ToggleToListViewButton");
+
+            // Assert (初期: GridView)
+            Assert.True(vm.IsGridView);
+            Assert.Equal(Visibility.Collapsed, toggleToGridButton.Visibility);
+            Assert.Equal(Visibility.Visible, toggleToListButton.Visibility);
+
+            // Act (ListView へ切替)
+            vm.ToggleViewCommand.Execute(null);
+            host.UpdateLayout();
+
+            // Assert (ListView)
+            Assert.False(vm.IsGridView);
+            Assert.Equal(Visibility.Visible, toggleToGridButton.Visibility);
+            Assert.Equal(Visibility.Collapsed, toggleToListButton.Visibility);
+        });
+    }
 }
