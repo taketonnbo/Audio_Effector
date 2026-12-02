@@ -490,6 +490,10 @@
                 <RowDefinition Height="*"/>
             </Grid.RowDefinitions>
 
+            <views:BreadcrumbBarView x:Name="WorkspaceBreadcrumbBar"
+                                     Grid.Row="0"
+                                     DataContext="{Binding BreadcrumbBar}"/>
+
             <controls:CachedViewHost x:Name="LeftViewHost" Grid.Row="2" CurrentViewType="{Binding CurrentViewType}">
                 <controls:CachedViewEntry ViewType="{x:Static vm:ViewType.AllSongs}">
                     <DataTemplate>

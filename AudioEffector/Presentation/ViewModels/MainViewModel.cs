@@ -407,7 +407,7 @@ namespace AudioEffector.Presentation.ViewModels
 
         private bool _isBreadcrumbVisible = true;
         /// <summary>
-        /// パンくずリストを表示するかどうかを取得または設定します（後続 Sub Issue 連携用フック）
+        /// パンくずリストを表示するかどうかを取得または設定します
         /// </summary>
         public bool IsBreadcrumbVisible
         {
@@ -418,14 +418,20 @@ namespace AudioEffector.Presentation.ViewModels
                 {
                     _isBreadcrumbVisible = value;
                     OnPropertyChanged();
+                    _settingsService.UpdateSettings(settings => settings.IsBreadcrumbBarVisible = value);
                 }
             }
         }
 
         /// <summary>
-        /// パンくずリストの表示 ON/OFF を切り替えるコマンドを取得します（後続 Sub Issue 連携用フック）
+        /// パンくずリストの表示 ON/OFF を切り替えるコマンドを取得します
         /// </summary>
         public ICommand ToggleBreadcrumbVisibilityCommand { get; }
+
+        /// <summary>
+        /// 中央ワークスペース上部のパンくずリストを管理するViewModelを取得します
+        /// </summary>
+        public BreadcrumbBarViewModel BreadcrumbBar { get; }
 
         private bool _isDarkTheme = true;
         /// <summary>
@@ -1618,7 +1624,9 @@ namespace AudioEffector.Presentation.ViewModels
             _autoPlayNextAlbum = settings.AutoPlayNextAlbum;
             _isSidebarPinned = settings.IsSidebarPinned;
             _isAlwaysOnTop = settings.IsAlwaysOnTop;
+            _isBreadcrumbVisible = settings.IsBreadcrumbBarVisible;
             _isDarkTheme = AudioEffector.Presentation.Themes.ThemeManager.ResolveEffectiveTheme(settings.Theme) == ThemeType.Dark;
+            BreadcrumbBar = new BreadcrumbBarViewModel(this);
             ApplyTabBackgroundSettings(settings.DefaultTabBackground, settings.TabBackgrounds);
             if (settings.LeftColumnWidth > 0)
             {
@@ -4756,6 +4764,7 @@ namespace AudioEffector.Presentation.ViewModels
                     {
                         _lifecycleCts.Dispose();
                     }
+                    BreadcrumbBar?.Dispose();
                     if (Library != null)
                     {
                         Library.AlbumDetailRequested -= OnLibraryAlbumDetailRequested;
