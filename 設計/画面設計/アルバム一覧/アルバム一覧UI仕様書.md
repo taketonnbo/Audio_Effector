@@ -61,10 +61,10 @@
 | トークン名 | カラー見本 (Preview) | カラーコード | 用途 |
 | :--- | :---: | :--- | :--- |
 | `WindowBackgroundBrush` | <span style="background-color:#161920;color:#F0F4F8;padding:2px 8px;border-radius:3px;">■ #161920</span> | `#161920` | 画面背景 |
-| `PanelBackgroundBrush` | <span style="background-color:#1C2029;color:#F0F4F8;padding:2px 8px;border-radius:3px;">■ #1C2029</span> | `#1C2029` | 上部ツールバー背景 |
-| `BorderBrush` | <span style="background-color:#2D3748;color:#F0F4F8;padding:2px 8px;border-radius:3px;">■ #2D3748</span> | `#2D3748` | ツールバー下部ボーダー・コントロール枠線 |
+| `PanelBackgroundBrush` | <span style="background-color:#1B2028;color:#F0F4F8;padding:2px 8px;border-radius:3px;">■ #1B2028</span> | `#1B2028` | 上部ツールバー背景 |
+| `BorderBrush` | <span style="background-color:#343E4E;color:#F0F4F8;padding:2px 8px;border-radius:3px;">■ #343E4E</span> | `#343E4E` | ツールバー下部ボーダー・コントロール枠線 |
 | `ControlBackgroundBrush` | <span style="background-color:#232934;color:#F0F4F8;padding:2px 8px;border-radius:3px;">■ #232934</span> | `#232934` | カード・トレイ・コントロール背景 |
-| `ControlBackgroundHighlightBrush` | <span style="background-color:#2D3544;color:#F0F4F8;padding:2px 8px;border-radius:3px;">■ #2D3544</span> | `#2D3544` | ツールバーボタン・ドロップダウン項目ホバー背景 |
+| `ControlBackgroundHighlightBrush` | <span style="background-color:#2F3746;color:#F0F4F8;padding:2px 8px;border-radius:3px;">■ #2F3746</span> | `#2F3746` | ツールバーボタン・ドロップダウン項目ホバー背景 |
 | `TextForegroundBrush` | <span style="background-color:#F0F4F8;color:#161920;padding:2px 8px;border-radius:3px;">■ #F0F4F8</span> | `#F0F4F8` | アルバム名・曲名テキスト・ツールバーアイコン |
 | `SecondaryTextForegroundBrush` | <span style="background-color:#A0AEC0;color:#161920;padding:2px 8px;border-radius:3px;">■ #A0AEC0</span> | `#A0AEC0` | アーティスト名 |
 | `MutedTextForegroundBrush` | <span style="background-color:#718096;color:#161920;padding:2px 8px;border-radius:3px;">■ #718096</span> | `#718096` | 補助テキスト・トラック番号 |
