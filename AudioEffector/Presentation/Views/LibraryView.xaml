@@ -422,6 +422,39 @@
                 </Setter.Value>
             </Setter>
         </Style>
+
+        <!-- Toolbar Secondary Button Style (#200) -->
+        <Style x:Key="ToolbarSecondaryButtonStyle" TargetType="Button">
+            <Setter Property="Background" Value="{DynamicResource ControlBackgroundBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextForegroundBrush}"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Padding" Value="10,6"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="RootBorder"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="4"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="RootBorder" Property="Background" Value="{DynamicResource ControlBackgroundHighlightBrush}"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="RootBorder" Property="Opacity" Value="0.4"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
     </UserControl.Resources>
 
     <Grid>
@@ -429,39 +462,79 @@
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
-                    <Grid Grid.Row="0">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*"/>
-                            <ColumnDefinition Width="Auto"/>
-                            <ColumnDefinition Width="Auto"/>
-                        </Grid.ColumnDefinitions>
-                        <ComboBox Grid.Column="0" ItemsSource="{Binding SortOptions}" SelectedItem="{Binding SelectedSortOption}" 
-                                  Height="25" VerticalContentAlignment="Center" Margin="0,0,5,0"/>
-                        
-                        <Button Grid.Column="1" Command="{Binding ToggleSortDirectionCommand}" Width="30" Height="25" ToolTip="Toggle Sort Direction" Margin="0,0,5,0">
-                            <Path Fill="White" Stretch="Uniform" Width="10" Height="10">
-                                <Path.Style>
-                                    <Style TargetType="Path">
-                                        <Setter Property="Data" Value="M7,10L12,15L17,10H7Z"/> 
-                                        <Style.Triggers>
-                                            <DataTrigger Binding="{Binding IsAscending}" Value="True">
-                                                <Setter Property="Data" Value="M7,14L12,9L17,14H7Z"/> 
-                                            </DataTrigger>
-                                        </Style.Triggers>
-                                    </Style>
-                                </Path.Style>
-                            </Path>
-                        </Button>
 
-                        <Button Grid.Column="2" Command="{Binding ToggleViewCommand}" Width="30" Height="25" ToolTip="Toggle View">
-                            <Path Data="M4,4H8V8H4V4M10,4H14V8H10V4M16,4H20V8H16V4M4,10H8V14H4V10M10,10H14V14H10V10M16,10H20V14H16V10M4,16H8V20H4V16M10,16H14V20H10V16M16,16H20V20H16V16" 
-                                  Fill="White" Stretch="Uniform" Margin="5" Visibility="{Binding IsGridView, Converter={StaticResource BoolToVis}, ConverterParameter=Invert}"/>
-                        </Button>
-                        <Button Grid.Column="2" Command="{Binding ToggleViewCommand}" Width="30" Height="25" ToolTip="Toggle View" Visibility="{Binding IsGridView, Converter={StaticResource BoolToVis}}">
-                             <Path Data="M4,5H20V19H4V5M4,5H20V7H4V5M4,9H20V11H4V9M4,13H20V15H4V13M4,17H20V19H4V17" 
-                                   Fill="White" Stretch="Uniform" Margin="5"/>
-                        </Button>
-                    </Grid>
+        <!-- Row 0: Toolbar (#200) -->
+        <Border x:Name="ToolbarBorder"
+                Grid.Row="0"
+                Background="{DynamicResource PanelBackgroundBrush}"
+                BorderBrush="{DynamicResource BorderBrush}"
+                BorderThickness="0,0,0,1"
+                Padding="12,10">
+            <Grid x:Name="ToolbarGrid">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+
+                <!-- Sort & View Controls -->
+                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,12,0">
+                    <ComboBox x:Name="SortComboBox"
+                              ItemsSource="{Binding SortOptions}"
+                              SelectedItem="{Binding SelectedSortOption}"
+                              Style="{DynamicResource NeonComboBoxStyle}"
+                              Width="140"
+                              Height="28"
+                              VerticalContentAlignment="Center"
+                              Margin="0,0,4,0"/>
+
+                    <Button x:Name="ToggleSortDirectionButton"
+                            Command="{Binding ToggleSortDirectionCommand}"
+                            Style="{StaticResource ToolbarSecondaryButtonStyle}"
+                            Width="30"
+                            Height="28"
+                            Padding="0"
+                            Margin="0,0,8,0"
+                            ToolTip="昇順 / 降順を切り替え">
+                        <Path Fill="{DynamicResource TextForegroundBrush}" Stretch="Uniform" Width="10" Height="10">
+                            <Path.Style>
+                                <Style TargetType="Path">
+                                    <Setter Property="Data" Value="M7,10L12,15L17,10H7Z"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsAscending}" Value="True">
+                                            <Setter Property="Data" Value="M7,14L12,9L17,14H7Z"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Path.Style>
+                        </Path>
+                    </Button>
+
+                    <Button x:Name="ToggleToGridViewButton"
+                            Command="{Binding ToggleViewCommand}"
+                            Style="{StaticResource ToolbarSecondaryButtonStyle}"
+                            Width="30"
+                            Height="28"
+                            Padding="0"
+                            ToolTip="グリッド表示に切り替え"
+                            Visibility="{Binding IsGridView, Converter={StaticResource BoolToVis}, ConverterParameter=Invert}">
+                        <Path Data="M4,4H8V8H4V4M10,4H14V8H10V4M16,4H20V8H16V4M4,10H8V14H4V10M10,10H14V14H10V10M16,10H20V14H16V10M4,16H8V20H4V16M10,16H14V20H10V16M16,16H20V20H16V16"
+                              Fill="{DynamicResource TextForegroundBrush}" Stretch="Uniform" Width="14" Height="14"/>
+                    </Button>
+                    <Button x:Name="ToggleToListViewButton"
+                            Command="{Binding ToggleViewCommand}"
+                            Style="{StaticResource ToolbarSecondaryButtonStyle}"
+                            Width="30"
+                            Height="28"
+                            Padding="0"
+                            ToolTip="リスト表示に切り替え"
+                            Visibility="{Binding IsGridView, Converter={StaticResource BoolToVis}}">
+                        <Path Data="M4,5H20V19H4V5M4,5H20V7H4V5M4,9H20V11H4V9M4,13H20V15H4V13M4,17H20V19H4V17"
+                              Fill="{DynamicResource TextForegroundBrush}" Stretch="Uniform" Width="14" Height="14"/>
+                    </Button>
+                </StackPanel>
+            </Grid>
+        </Border>
             <Grid Grid.Row="1">
                 <ListBox x:Name="AlbumListBox"
                          ItemsSource="{Binding Albums}" 
