@@ -326,4 +326,51 @@ public sealed class StatusBarViewModelTests
         // Assert: ステータスバーのプロパティ変更通知は一切発生しない
         Assert.Empty(notifiedProperties);
     }
+
+    /// <summary>
+    /// Dispose 呼び出し後に購読元（MainViewModel / CurrentTrack / Library / Equalizer / RefreshMcpStatus）が変化しても
+    /// PropertyChanged が発火せず例外も発生しないことを検証します
+    /// </summary>
+    [Fact]
+    public void Dispose_破棄後は購読元イベントやRefreshMcpStatusでPropertyChangedが発火しないこと()
+    {
+        // Arrange
+        using var scope = new MainViewModelTestScope();
+        var sut = scope.MainViewModel.StatusBar;
+        var track = new Track
+        {
+            Title = "Before Dispose",
+            Artist = "Artist",
+            Format = "FLAC",
+            SampleRate = 44100,
+            BitsPerSample = 16
+        };
+        scope.MainViewModel.CurrentTrack = track;
+
+        var notifiedProperties = new List<string>();
+        sut.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName != null)
+            {
+                notifiedProperties.Add(e.PropertyName);
+            }
+        };
+
+        // Act
+        sut.Dispose();
+        scope.MainViewModel.IsPlaying = true;
+        scope.MainViewModel.IsStatusBarVisible = false;
+        scope.MainViewModel.IsDeviceConnected = true;
+        track.Title = "After Dispose";
+        track.Format = "WAV";
+        scope.MainViewModel.CurrentTrack = null;
+        scope.MainViewModel.Library!.Tracks.Add(new Track { Title = "New Track" });
+        scope.MainViewModel.Library.Albums.Add(new Album { Title = "New Album" });
+        scope.MainViewModel.Equalizer!.IsEqualizerEnabled = !scope.MainViewModel.Equalizer.IsEqualizerEnabled;
+        scope.MainViewModel.McpServerStatusProviderOverride = () => (true, "AudioEffector.McpIpc.Disposed");
+        sut.RefreshMcpStatus();
+
+        // Assert
+        Assert.Empty(notifiedProperties);
+    }
 }

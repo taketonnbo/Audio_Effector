@@ -120,6 +120,7 @@ public sealed class StatusBarViewTests
                     BitsPerSample = 24
                 };
                 mainVm.IsPlaying = true;
+                mainVm.DeviceConnectionProbeOverride = () => true;
                 mainVm.IsDeviceConnected = true;
                 mainVm.McpServerStatusProviderOverride = () => (true, "AudioEffector.McpIpc.Test");
                 mainVm.StatusBar.RefreshMcpStatus();
@@ -203,6 +204,72 @@ public sealed class StatusBarViewTests
 
                 // Assert
                 Assert.Equal(Visibility.Collapsed, sut.Visibility);
+            }
+            finally
+            {
+                hostWindow?.Close();
+                App.ServiceProvider = previousProvider;
+            }
+        });
+    }
+
+    /// <summary>
+    /// 初期未接続（IsDeviceConnected=false）で実 WPF 描画した後に外部デバイスが後付け接続された際、
+    /// ConnectedDeviceButton.IsEnabled が即座に true へ切り替わり、切断時に false へ戻ることを検証します
+    /// </summary>
+    [Fact]
+    public void StatusBarView_外部デバイス後付け接続時_ConnectedDeviceButtonが即座に有効化されること()
+    {
+        WpfStaTestHelper.RunInStaThread(() =>
+        {
+            // Arrange
+            using var converterScope = WpfStaTestHelper.EnsureAppConverterResources();
+            IServiceProvider? previousProvider = App.ServiceProvider;
+            using var provider = CreateServiceProvider();
+            App.ServiceProvider = provider;
+
+            Window? hostWindow = null;
+            using var mainVm = new MainViewModel();
+            try
+            {
+                mainVm.DeviceConnectionProbeOverride = () => false;
+                mainVm.IsDeviceConnected = false;
+
+                var sut = new StatusBarView { DataContext = mainVm.StatusBar };
+                hostWindow = new Window
+                {
+                    Width = 900,
+                    Height = 120,
+                    WindowStyle = WindowStyle.None,
+                    ShowInTaskbar = false,
+                    Left = -10000,
+                    Top = -10000,
+                    Content = sut
+                };
+                hostWindow.Resources.MergedDictionaries.Add(WpfStaTestHelper.CreateThemeDictionary("DarkTheme.xaml"));
+                hostWindow.Show();
+                hostWindow.UpdateLayout();
+
+                var deviceButton = Assert.IsType<Button>(sut.FindName("ConnectedDeviceButton"));
+                Assert.False(deviceButton.IsEnabled);
+
+                // Act 1: 外部デバイス後付け接続
+                mainVm.DeviceConnectionProbeOverride = () => true;
+                mainVm.IsDeviceConnected = true;
+                hostWindow.UpdateLayout();
+
+                // Assert 1
+                Assert.True(mainVm.StatusBar.IsDeviceConnected);
+                Assert.True(mainVm.StatusBar.NavigateToDeviceSyncCommand.CanExecute(null));
+                Assert.True(deviceButton.IsEnabled);
+
+                // Act 2: 外部デバイス切断
+                mainVm.DeviceConnectionProbeOverride = () => false;
+                mainVm.IsDeviceConnected = false;
+                hostWindow.UpdateLayout();
+
+                // Assert 2
+                Assert.False(deviceButton.IsEnabled);
             }
             finally
             {
