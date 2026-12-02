@@ -7,7 +7,9 @@ using AudioEffector.Domain.Entities;
 using AudioEffector.Domain.Repositories;
 using AudioEffector.Domain.Services;
 using AudioEffector.Domain.ValueObjects;
+using AudioEffector.Presentation.Services;
 using AudioEffector.Presentation.ViewModels;
+using AudioEffector.Tests.Presentation.Helpers;
 using Moq;
 using Xunit;
 
@@ -320,5 +322,44 @@ public sealed class SmartTagsViewModelTests
         Assert.Equal(0, targetTagCountAfterCtor);
         Assert.Single(sut.TagCloudItems);
         Assert.Equal(["NightDrive"], sut.TargetTrackTags.ToArray());
+    }
+
+    /// <summary>
+    /// スマートミックス生成および単一タグからのスマートミックス再生開始時に IToastService.ShowSuccess が発行されることを検証します。
+    /// </summary>
+    [Fact]
+    public void GenerateSmartMixおよびPlaySmartMixForTag_再生開始時_IToastServiceでSuccessトーストが発行されること()
+    {
+        // Arrange
+        Track track = CreateTrack("Drive Song", @"C:\Music\drive.flac");
+        var audioService = new Mock<IAudioService>();
+        audioService.SetupGet(a => a.CurrentTrack).Returns(track);
+        var tagService = new SmartTagsApplicationService(new InMemoryTagRepository());
+        tagService.AddTagToTrack(track.FilePath, "NightDrive");
+        using var toastService = new FakeToastService();
+
+        using var sut = new SmartTagsViewModel(
+            tagService,
+            audioService.Object,
+            new ImmediateUiDispatcherStub(),
+            toastService: toastService);
+        sut.IsActiveView = true;
+
+        // Act 1: タグ選択してスマートミックス生成・再生
+        sut.ToggleTagSelectionCommand.Execute("NightDrive");
+        sut.GenerateSmartMix();
+
+        // Act 2: 単一タグ即時再生
+        bool played = sut.PlaySmartMixForTag("NightDrive");
+
+        // Assert
+        Assert.True(played);
+        Assert.Equal(2, toastService.Calls.Count);
+        Assert.All(toastService.Calls, c =>
+        {
+            Assert.Equal(ToastType.Success, c.Type);
+            Assert.Contains("スマートミックス", c.Message);
+            Assert.Contains("1 曲", c.Message);
+        });
     }
 }

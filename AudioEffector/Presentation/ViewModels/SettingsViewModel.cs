@@ -51,6 +51,7 @@ public class SettingsViewModel : ViewModelBase
     private readonly ILogConfigurationManager? _logConfigurationManager;
     private readonly ListeningStatsApplicationService? _listeningStatsService;
     private readonly IDialogService _dialogService;
+    private readonly IToastService? _toastService;
     private readonly Func<string?, string, string?> _folderPicker;
     private readonly Func<string, string, bool, DataMigrationChoice> _migrationPrompt;
     private readonly Func<string, string, bool> _resetConfirmationPrompt;
@@ -1483,6 +1484,7 @@ public class SettingsViewModel : ViewModelBase
     /// <param name="logConfigurationManager">ログ出力構成マネージャ（任意）</param>
     /// <param name="listeningStatsService">リスニング統計アプリケーションサービス（任意）</param>
     /// <param name="dialogService">共通カスタムダイアログサービス（任意）</param>
+    /// <param name="toastService">トースト通知サービス（任意）</param>
     [ActivatorUtilitiesConstructor]
     public SettingsViewModel(
         ISettingsService settingsService,
@@ -1491,7 +1493,8 @@ public class SettingsViewModel : ViewModelBase
         IDataDirectoryMigrationService? dataDirectoryMigrationService = null,
         ILogConfigurationManager? logConfigurationManager = null,
         ListeningStatsApplicationService? listeningStatsService = null,
-        IDialogService? dialogService = null)
+        IDialogService? dialogService = null,
+        IToastService? toastService = null)
         : this(
             settingsService,
             audioService,
@@ -1506,7 +1509,8 @@ public class SettingsViewModel : ViewModelBase
             resetConfirmationPrompt: null,
             imageFilePicker: null,
             currentAlbumArtProvider: null,
-            dialogService: dialogService)
+            dialogService: dialogService,
+            toastService: toastService)
     {
     }
 
@@ -1527,6 +1531,7 @@ public class SettingsViewModel : ViewModelBase
     /// <param name="imageFilePicker">背景画像ファイル選択ダイアログデリゲート（任意）</param>
     /// <param name="currentAlbumArtProvider">再生中アルバムアート取得デリゲート（任意）</param>
     /// <param name="dialogService">共通カスタムダイアログサービス（任意）</param>
+    /// <param name="toastService">トースト通知サービス（任意）</param>
     internal SettingsViewModel(
         ISettingsService settingsService,
         IAudioService audioService,
@@ -1541,7 +1546,8 @@ public class SettingsViewModel : ViewModelBase
         Func<string, string, bool>? resetConfirmationPrompt = null,
         Func<string?, string?>? imageFilePicker = null,
         Func<ImageSource?>? currentAlbumArtProvider = null,
-        IDialogService? dialogService = null)
+        IDialogService? dialogService = null,
+        IToastService? toastService = null)
     {
         _settingsService = settingsService;
         _audioService = audioService;
@@ -1550,6 +1556,7 @@ public class SettingsViewModel : ViewModelBase
         _logConfigurationManager = logConfigurationManager;
         _listeningStatsService = listeningStatsService;
         _dialogService = dialogService ?? new DialogService();
+        _toastService = toastService ?? App.ServiceProvider?.GetService<IToastService>();
         _folderPicker = folderPicker != null
             ? (initialDir, _) => folderPicker(initialDir)
             : ShowDefaultFolderPicker;
@@ -1716,6 +1723,10 @@ public class SettingsViewModel : ViewModelBase
                 {
                     _messageNotifier(result.ErrorMessage, "データ保存先の変更", false);
                 }
+                else
+                {
+                    _toastService?.ShowSuccess($"データ保存先を変更しました（{result.EffectivePath}）");
+                }
             }
 
             return;
@@ -1742,6 +1753,7 @@ public class SettingsViewModel : ViewModelBase
         OnPropertyChanged(nameof(IsCustomDataDirectory));
         CommandManager.InvalidateRequerySuggested();
         DataDirectoryChanged?.Invoke();
+        _toastService?.ShowSuccess($"データ保存先を変更しました（{DataDirectoryPath}）");
     }
 
     private static string? ShowDefaultFolderPicker(string? initialDirectory, string title)
@@ -1972,7 +1984,7 @@ public class SettingsViewModel : ViewModelBase
         }
         else
         {
-            MessageBox.Show(completionMessage, completionTitle, MessageBoxButton.OK, MessageBoxImage.Information);
+            _toastService?.ShowSuccess(completionMessage);
         }
     }
 

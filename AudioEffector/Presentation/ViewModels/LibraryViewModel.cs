@@ -17,6 +17,7 @@ using AudioEffector.Domain.ValueObjects;
 using AudioEffector.Infrastructure.Library;
 using AudioEffector.Presentation.Collections;
 using AudioEffector.Presentation.Services;
+using Microsoft.Extensions.DependencyInjection;
 using PresentationAlbumArtLoader = AudioEffector.Presentation.AttachedProperties.AlbumArtLoader;
 
 namespace AudioEffector.Presentation.ViewModels;
@@ -38,6 +39,7 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
     private readonly IAudioService _audioService;
     private readonly ISettingsService _settingsService;
     private readonly IDialogService _dialogService;
+    private readonly IToastService? _toastService;
     private readonly Func<string, Track> _trackMetadataLoader;
     private readonly Func<string, IEnumerable<string>> _fileEnumerator;
     private readonly object _favoritesLock = new();
@@ -498,14 +500,16 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
     /// <param name="settingsService">設定サービス</param>
     /// <param name="playlistViewModel">プレイリスト専用ViewModel</param>
     /// <param name="dialogService">共通カスタムダイアログサービス（任意）</param>
+    /// <param name="toastService">トースト通知サービス（任意）</param>
     [Microsoft.Extensions.DependencyInjection.ActivatorUtilitiesConstructor]
     public LibraryViewModel(
         LibraryApplicationService libraryService,
         IAudioService audioService,
         ISettingsService settingsService,
         PlaylistViewModel? playlistViewModel = null,
-        IDialogService? dialogService = null)
-        : this(libraryService, audioService, settingsService, playlistViewModel, trackMetadataLoader: null, fileEnumerator: null, dialogService: dialogService)
+        IDialogService? dialogService = null,
+        IToastService? toastService = null)
+        : this(libraryService, audioService, settingsService, playlistViewModel, trackMetadataLoader: null, fileEnumerator: null, dialogService: dialogService, toastService: toastService)
     {
     }
 
@@ -519,6 +523,7 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
     /// <param name="trackMetadataLoader">ファイルパスからTrackを生成するメタデータローダー（省略時はTagLibを使用）</param>
     /// <param name="fileEnumerator">フォルダー配下のファイルパスを列挙するデリゲート（省略時は <see cref="Directory.GetFiles(string, string, SearchOption)"/> を使用）</param>
     /// <param name="dialogService">共通カスタムダイアログサービス（任意）</param>
+    /// <param name="toastService">トースト通知サービス（任意）</param>
     public LibraryViewModel(
         LibraryApplicationService libraryService,
         IAudioService audioService,
@@ -526,12 +531,14 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
         PlaylistViewModel? playlistViewModel,
         Func<string, Track>? trackMetadataLoader,
         Func<string, IEnumerable<string>>? fileEnumerator = null,
-        IDialogService? dialogService = null)
+        IDialogService? dialogService = null,
+        IToastService? toastService = null)
     {
         _libraryService = libraryService ?? throw new ArgumentNullException(nameof(libraryService));
         _audioService = audioService ?? throw new ArgumentNullException(nameof(audioService));
         _settingsService = settingsService ?? throw new ArgumentNullException(nameof(settingsService));
         _dialogService = dialogService ?? new DialogService();
+        _toastService = toastService ?? App.ServiceProvider?.GetService<IToastService>();
         _trackMetadataLoader = trackMetadataLoader ?? ExtractTrackFromFile;
         _fileEnumerator = fileEnumerator ?? (folder => Directory.GetFiles(folder, "*.*", SearchOption.AllDirectories));
         Playlist = playlistViewModel;
@@ -1100,6 +1107,7 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
                         TotalAlbumCount: Albums.Count);
                     LastSyncResult = syncResult;
                     LibrarySynced?.Invoke(syncResult);
+                    NotifyLibrarySyncResult(syncResult);
                 });
 
                 _libraryService.SaveFavoriteMetadata(changes);
@@ -1693,6 +1701,7 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
         if (parameter is Album album && album.Tracks.Count > 0)
         {
             EnqueueRequested?.Invoke(album.Tracks, true);
+            _toastService?.ShowInfo($"アルバム「{album.Title}」を次に再生に追加しました（{album.Tracks.Count} 曲）");
         }
     }
 
@@ -1704,6 +1713,7 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
         if (parameter is Album album && album.Tracks.Count > 0)
         {
             EnqueueRequested?.Invoke(album.Tracks, false);
+            _toastService?.ShowInfo($"アルバム「{album.Title}」を再生キューに追加しました（{album.Tracks.Count} 曲）");
         }
     }
 
@@ -1827,6 +1837,7 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
         if (parameter is Track track)
         {
             EnqueueRequested?.Invoke([track], true);
+            _toastService?.ShowInfo($"「{track.Title}」を次に再生に追加しました");
         }
     }
 
@@ -1838,6 +1849,40 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
         if (parameter is Track track)
         {
             EnqueueRequested?.Invoke([track], false);
+            _toastService?.ShowInfo($"「{track.Title}」を再生キューに追加しました");
+        }
+    }
+
+    private void NotifyLibrarySyncResult(LibrarySyncResult syncResult)
+    {
+        if (_toastService == null)
+        {
+            return;
+        }
+
+        var parts = new List<string>(3);
+        if (syncResult.AddedCount > 0)
+        {
+            parts.Add($"新規 {syncResult.AddedCount} 曲");
+        }
+
+        if (syncResult.UpdatedCount > 0)
+        {
+            parts.Add($"更新 {syncResult.UpdatedCount} 曲");
+        }
+
+        if (syncResult.RemovedCount > 0)
+        {
+            parts.Add($"削除 {syncResult.RemovedCount} 曲");
+        }
+
+        if (parts.Count > 0)
+        {
+            _toastService.ShowSuccess($"ライブラリスキャン完了（{string.Join(" / ", parts)}）");
+        }
+        else
+        {
+            _toastService.ShowInfo($"ライブラリスキャン完了（全 {syncResult.TotalTrackCount} 曲・変更なし）");
         }
     }
 

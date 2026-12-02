@@ -15,6 +15,7 @@ using AudioEffector.Domain.Services;
 using AudioEffector.Domain.ValueObjects;
 using AudioEffector.Presentation.Services;
 using AudioEffector.Presentation.Views;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Win32;
 using VolumeValue = AudioEffector.Domain.ValueObjects.Volume;
 
@@ -46,6 +47,7 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
     private readonly ITagRepository? _tagRepository;
     private readonly ITrackRepository? _trackRepository;
     private readonly IDialogService _dialogService;
+    private readonly IToastService? _toastService;
     private readonly float[] _slotAGains = new float[EqualizerPreset.STANDARD_10_BAND_FREQUENCIES.Length];
     private readonly float[] _slotBGains = new float[EqualizerPreset.STANDARD_10_BAND_FREQUENCIES.Length];
     private readonly SpectrumCalculator _spectrumCalculator = new();
@@ -553,6 +555,7 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
     /// <param name="tagRepository">カスタムタグリポジトリ（任意）</param>
     /// <param name="trackRepository">トラックリポジトリ（任意）</param>
     /// <param name="dialogService">共通カスタムダイアログサービス（任意）</param>
+    /// <param name="toastService">トースト通知サービス（任意）</param>
     public EqualizerViewModel(
         EqualizerApplicationService equalizerService,
         AudioApplicationService audioService,
@@ -562,7 +565,8 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
         EqualizerAutoSwitchService? autoSwitchService = null,
         ITagRepository? tagRepository = null,
         ITrackRepository? trackRepository = null,
-        IDialogService? dialogService = null)
+        IDialogService? dialogService = null,
+        IToastService? toastService = null)
     {
         _equalizerService = equalizerService ?? throw new ArgumentNullException(nameof(equalizerService));
         _audioService = audioService ?? throw new ArgumentNullException(nameof(audioService));
@@ -573,6 +577,7 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
         _tagRepository = tagRepository;
         _trackRepository = trackRepository;
         _dialogService = dialogService ?? new DialogService();
+        _toastService = toastService ?? App.ServiceProvider?.GetService<IToastService>();
 
         var initialSettings = settingsService.LoadSettings();
         _volume = initialSettings.Volume;
@@ -1148,6 +1153,7 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
         }
 
         SelectedPreset = customPreset;
+        _toastService?.ShowSuccess($"プリセット「{name}」を保存しました");
     }
 
     /// <summary>
@@ -1182,6 +1188,7 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
         {
             Presets.Remove(preset);
             SelectedPreset = Presets.FirstOrDefault();
+            _toastService?.ShowInfo($"プリセット「{preset.Name}」を削除しました");
         }
     }
 
@@ -1227,7 +1234,13 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
                 Gain.FromDecibels(b.Gain))),
             isCustom: true);
 
-        return await _equalizerService.ExportPresetToJsonAsync(currentPreset, filePath, PreampDb);
+        Result exportResult = await _equalizerService.ExportPresetToJsonAsync(currentPreset, filePath, PreampDb);
+        if (exportResult.IsSuccess)
+        {
+            _toastService?.ShowSuccess($"プリセット「{presetName}」をエクスポートしました");
+        }
+
+        return exportResult;
     }
 
     private async Task ImportPresetsWithDialogAsync()
@@ -1281,6 +1294,7 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
             _settingsService.UpdateSettings(settings => settings.LastUsedEffectPreset = first.Preset.Name);
         });
         await ApplyPresetAsync(first.Preset, first.PreampDb);
+        _toastService?.ShowSuccess($"{importedList.Count} 件のプリセットをインポートしました");
 
         return Result.Success(importedList.Count);
     }
@@ -1364,6 +1378,7 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
             NotifyCurveUpdated();
         });
 
+        _toastService?.ShowSuccess($"AutoEQ プリセット「{parsed.Preset.Name}」を取り込みました");
         return result;
     }
 

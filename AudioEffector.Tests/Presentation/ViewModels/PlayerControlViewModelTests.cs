@@ -3,7 +3,9 @@ using System.Collections.ObjectModel;
 using AudioEffector.Application.ApplicationServices;
 using AudioEffector.Application.Common;
 using AudioEffector.Domain.Entities;
+using AudioEffector.Presentation.Services;
 using AudioEffector.Presentation.ViewModels;
+using AudioEffector.Tests.Presentation.Helpers;
 using Moq;
 using Xunit;
 
@@ -2113,6 +2115,36 @@ public sealed class PlayerControlViewModelTests
         // Assert
         Assert.Equal(40.0, sut.Progress, precision: 6);
         _audioServiceMock.Verify(a => a.SeekTo(It.IsAny<double>()), Times.Never);
+    }
+
+    /// <summary>
+    /// PlayNext および EnqueueTrack 実行時に、IToastService.ShowInfo でキュー追加フィードバックが発行されることを検証します。
+    /// </summary>
+    [Fact]
+    public void PlayNextおよびEnqueueTrack_トラック指定時_IToastServiceでInfoトーストが発行されること()
+    {
+        // Arrange
+        using var toastService = new FakeToastService();
+        using var sut = new PlayerControlViewModel(
+            _audioServiceMock.Object,
+            _audioEngineMock.Object,
+            _eventBus,
+            _settingsServiceMock.Object,
+            toastService: toastService);
+        var track = new Track { Title = "Next Song", FilePath = @"C:\Music\next.flac" };
+
+        // Act
+        sut.PlayNext(track);
+        sut.EnqueueTrack(track);
+
+        // Assert
+        Assert.Equal(2, toastService.Calls.Count);
+        Assert.Equal(ToastType.Info, toastService.Calls[0].Type);
+        Assert.Contains("Next Song", toastService.Calls[0].Message);
+        Assert.Contains("次に再生", toastService.Calls[0].Message);
+        Assert.Equal(ToastType.Info, toastService.Calls[1].Type);
+        Assert.Contains("Next Song", toastService.Calls[1].Message);
+        Assert.Contains("再生キュー", toastService.Calls[1].Message);
     }
 
     private sealed class StubPullSpectrumAudioService : IAudioService

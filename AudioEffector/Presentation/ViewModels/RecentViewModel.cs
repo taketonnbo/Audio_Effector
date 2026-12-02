@@ -10,6 +10,7 @@ using System.Windows.Threading;
 using AudioEffector.Application.ApplicationServices;
 using AudioEffector.Domain.Entities;
 using AudioEffector.Domain.Repositories;
+using AudioEffector.Presentation.Services;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace AudioEffector.Presentation.ViewModels;
@@ -30,6 +31,7 @@ public sealed class RecentViewModel : ViewModelBase, IDisposable
     private readonly ListeningStatsApplicationService? _listeningStatsService;
     private readonly LibraryViewModel _libraryViewModel;
     private readonly IAudioService _audioService;
+    private readonly IToastService? _toastService;
     private readonly Func<DateTime> _clock;
     private readonly List<RecentTrackEntry> _allEntries = new();
 
@@ -186,14 +188,16 @@ public sealed class RecentViewModel : ViewModelBase, IDisposable
     /// <param name="audioService">音声再生サービス</param>
     /// <param name="clock">現在時刻プロバイダ（テスト用、省略時はDateTime.Now）</param>
     /// <param name="listeningStatsService">全リセット通知を購読するリスニング統計アプリケーションサービス（任意）</param>
+    /// <param name="toastService">トースト通知サービス（任意）</param>
     [ActivatorUtilitiesConstructor]
     public RecentViewModel(
         IListeningStatsRepository statsRepository,
         LibraryViewModel libraryViewModel,
         IAudioService audioService,
         Func<DateTime>? clock = null,
-        ListeningStatsApplicationService? listeningStatsService = null)
-        : this(null, statsRepository ?? throw new ArgumentNullException(nameof(statsRepository)), libraryViewModel, audioService, clock, listeningStatsService)
+        ListeningStatsApplicationService? listeningStatsService = null,
+        IToastService? toastService = null)
+        : this(null, statsRepository ?? throw new ArgumentNullException(nameof(statsRepository)), libraryViewModel, audioService, clock, listeningStatsService, toastService)
     {
     }
 
@@ -205,13 +209,15 @@ public sealed class RecentViewModel : ViewModelBase, IDisposable
     /// <param name="audioService">音声再生サービス</param>
     /// <param name="clock">現在時刻プロバイダ（テスト用、省略時はDateTime.Now）</param>
     /// <param name="listeningStatsService">全リセット通知を購読するリスニング統計アプリケーションサービス（任意）</param>
+    /// <param name="toastService">トースト通知サービス（任意）</param>
     internal RecentViewModel(
         IRecentTrackRepository repository,
         LibraryViewModel libraryViewModel,
         IAudioService audioService,
         Func<DateTime>? clock = null,
-        ListeningStatsApplicationService? listeningStatsService = null)
-        : this(repository ?? throw new ArgumentNullException(nameof(repository)), null, libraryViewModel, audioService, clock, listeningStatsService)
+        ListeningStatsApplicationService? listeningStatsService = null,
+        IToastService? toastService = null)
+        : this(repository ?? throw new ArgumentNullException(nameof(repository)), null, libraryViewModel, audioService, clock, listeningStatsService, toastService)
     {
     }
 
@@ -221,13 +227,15 @@ public sealed class RecentViewModel : ViewModelBase, IDisposable
         LibraryViewModel libraryViewModel,
         IAudioService audioService,
         Func<DateTime>? clock,
-        ListeningStatsApplicationService? listeningStatsService)
+        ListeningStatsApplicationService? listeningStatsService,
+        IToastService? toastService)
     {
         _repository = repository;
         _statsRepository = statsRepository;
         _listeningStatsService = listeningStatsService;
         _libraryViewModel = libraryViewModel ?? throw new ArgumentNullException(nameof(libraryViewModel));
         _audioService = audioService ?? throw new ArgumentNullException(nameof(audioService));
+        _toastService = toastService ?? App.ServiceProvider?.GetService<IToastService>();
         _clock = clock ?? (() => DateTime.Now);
 
         PlayFromHistoryCommand = new RelayCommand(_ => PlayFromHistory(), _ => FilteredEntries.Count > 0);
@@ -476,6 +484,8 @@ public sealed class RecentViewModel : ViewModelBase, IDisposable
             {
                 UpdateHistory(entries => entries.Clear());
             }
+
+            _toastService?.ShowInfo("再生履歴をクリアしました");
         });
     }
 

@@ -8,6 +8,8 @@ using System.Windows.Input;
 using AudioEffector.Application.ApplicationServices;
 using AudioEffector.Application.Common;
 using AudioEffector.Domain.Entities;
+using AudioEffector.Presentation.Services;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace AudioEffector.Presentation.ViewModels;
 
@@ -22,6 +24,7 @@ public sealed class SmartTagsViewModel : ViewModelBase, IDisposable
     private readonly IAudioService _audioService;
     private readonly IUiDispatcher _uiDispatcher;
     private readonly LibraryViewModel? _libraryViewModel;
+    private readonly IToastService? _toastService;
 
     private readonly SmartTagsCommand _returnToPlayingTrackCommand;
     private readonly SmartTagsCommand _addTagCommand;
@@ -395,16 +398,19 @@ public sealed class SmartTagsViewModel : ViewModelBase, IDisposable
     /// <param name="audioService">音声再生サービス</param>
     /// <param name="uiDispatcher">UI スレッドディスパッチャー</param>
     /// <param name="libraryViewModel">ライブラリ楽曲・アルバム解決に用いる ViewModel（任意）</param>
+    /// <param name="toastService">トースト通知サービス（任意）</param>
     public SmartTagsViewModel(
         SmartTagsApplicationService tagsService,
         IAudioService audioService,
         IUiDispatcher uiDispatcher,
-        LibraryViewModel? libraryViewModel = null)
+        LibraryViewModel? libraryViewModel = null,
+        IToastService? toastService = null)
     {
         _tagsService = tagsService ?? throw new ArgumentNullException(nameof(tagsService));
         _audioService = audioService ?? throw new ArgumentNullException(nameof(audioService));
         _uiDispatcher = uiDispatcher ?? throw new ArgumentNullException(nameof(uiDispatcher));
         _libraryViewModel = libraryViewModel;
+        _toastService = toastService ?? App.ServiceProvider?.GetService<IToastService>();
 
         _returnToPlayingTrackCommand = new SmartTagsCommand(
             _ => ReturnToPlayingTrack(),
@@ -664,6 +670,7 @@ public sealed class SmartTagsViewModel : ViewModelBase, IDisposable
         _audioService.SetPlaylist(playlistTracks, firstTrack);
         PlaybackRequested?.Invoke(playlistTracks, firstTrack, playlistName, subtitle);
         _audioService.PlayTrack(firstTrack);
+        _toastService?.ShowSuccess($"スマートミックス「{playlistName}」を再生開始しました（{playlistTracks.Count} 曲）");
     }
 
     /// <summary>
@@ -715,6 +722,7 @@ public sealed class SmartTagsViewModel : ViewModelBase, IDisposable
         _audioService.SetPlaylist(playlistTracks, firstTrack);
         PlaybackRequested?.Invoke(playlistTracks, firstTrack, playlistName, subtitle);
         _audioService.PlayTrack(firstTrack);
+        _toastService?.ShowSuccess($"スマートミックス「{playlistName}」を再生開始しました（{playlistTracks.Count} 曲）");
         return true;
     }
 
