@@ -39,8 +39,9 @@ public sealed class ToastService : IToastService
     private readonly TimeSpan _debounceWindow;
     private readonly TimeSpan _fadeOutDuration;
     private readonly object _sync = new();
-    private readonly Dictionary<Guid, Timer> _timers = new();
+    private readonly Dictionary<Guid, (Timer Timer, long Generation)> _timers = new();
     private readonly Dictionary<(ToastType Type, string Message), (Guid Id, DateTimeOffset LastShownAt)> _recentByKey = new();
+    private long _nextTimerGeneration;
     private bool _disposed;
 
     /// <inheritdoc />
@@ -141,7 +142,12 @@ public sealed class ToastService : IToastService
             }
 
             _disposed = true;
-            timersToDispose = new List<Timer>(_timers.Values);
+            timersToDispose = new List<Timer>(_timers.Count);
+            foreach (var entry in _timers.Values)
+            {
+                timersToDispose.Add(entry.Timer);
+            }
+
             _timers.Clear();
             _recentByKey.Clear();
         }
@@ -236,7 +242,11 @@ public sealed class ToastService : IToastService
                 if (existing != null && !existing.IsClosing)
                 {
                     _recentByKey[key] = (existing.Id, now);
-                    previousTimerToDispose = ReplaceTimerUnlocked(existing.Id, CreateAutoDismissTimer(existing.Id, effectiveDuration));
+                    long nextGeneration = ++_nextTimerGeneration;
+                    previousTimerToDispose = ReplaceTimerUnlocked(
+                        existing.Id,
+                        CreateAutoDismissTimer(existing.Id, effectiveDuration, nextGeneration),
+                        nextGeneration);
                     notificationId = existing.Id;
                     goto CleanupTimers;
                 }
@@ -248,17 +258,18 @@ public sealed class ToastService : IToastService
                 ToastNotification oldest = Notifications[0];
                 Notifications.RemoveAt(0);
                 RemoveRecentEntryIfMatchesUnlocked(oldest);
-                if (_timers.Remove(oldest.Id, out Timer? oldestTimer))
+                if (_timers.Remove(oldest.Id, out var oldestEntry))
                 {
                     evictedTimersToDispose ??= new List<Timer>();
-                    evictedTimersToDispose.Add(oldestTimer);
+                    evictedTimersToDispose.Add(oldestEntry.Timer);
                 }
             }
 
             var notification = new ToastNotification(Guid.NewGuid(), normalizedMessage, type, now, effectiveDuration);
             Notifications.Add(notification);
             _recentByKey[key] = (notification.Id, now);
-            _timers[notification.Id] = CreateAutoDismissTimer(notification.Id, effectiveDuration);
+            long generation = ++_nextTimerGeneration;
+            _timers[notification.Id] = (CreateAutoDismissTimer(notification.Id, effectiveDuration, generation), generation);
             notificationId = notification.Id;
         }
 
@@ -279,31 +290,57 @@ public sealed class ToastService : IToastService
         return notificationId;
     }
 
-    private Timer CreateAutoDismissTimer(Guid notificationId, TimeSpan dueTime)
+    /// <summary>
+    /// 指定された通知 ID に紐づく現行タイマー世代番号を取得します（単体テスト検証用）
+    /// </summary>
+    /// <param name="notificationId">対象通知 ID</param>
+    /// <param name="generation">現行世代番号</param>
+    /// <returns>タイマーが存在する場合は <see langword="true"/></returns>
+    internal bool TryGetTimerGeneration(Guid notificationId, out long generation)
+    {
+        lock (_sync)
+        {
+            if (_timers.TryGetValue(notificationId, out var entry))
+            {
+                generation = entry.Generation;
+                return true;
+            }
+
+            generation = 0;
+            return false;
+        }
+    }
+
+    private Timer CreateAutoDismissTimer(Guid notificationId, TimeSpan dueTime, long generation)
     {
         return new Timer(
             static state =>
             {
-                var (service, id) = ((ToastService Service, Guid Id))state!;
-                service.OnAutoDismissTimerElapsed(id);
+                var (service, id, gen) = ((ToastService Service, Guid Id, long Generation))state!;
+                service.OnAutoDismissTimerElapsed(id, gen);
             },
-            (this, notificationId),
+            (this, notificationId, generation),
             dueTime,
             Timeout.InfiniteTimeSpan);
     }
 
-    private void OnAutoDismissTimerElapsed(Guid notificationId)
+    /// <summary>
+    /// 自動消去タイマー発火時のコールバックを処理します（古い世代の遅延コールバックは無視されます）
+    /// </summary>
+    /// <param name="notificationId">対象通知 ID</param>
+    /// <param name="expectedGeneration">発火元タイマーの世代番号</param>
+    internal void OnAutoDismissTimerElapsed(Guid notificationId, long expectedGeneration)
     {
         if (_fadeOutDuration <= TimeSpan.Zero)
         {
-            ExecuteOnUiThread(() => DismissInternal(notificationId), synchronous: false);
+            ExecuteOnUiThread(() => DismissInternal(notificationId, expectedGeneration), synchronous: false);
             return;
         }
 
-        ExecuteOnUiThread(() => BeginFadeOutAndScheduleRemoval(notificationId), synchronous: false);
+        ExecuteOnUiThread(() => BeginFadeOutAndScheduleRemoval(notificationId, expectedGeneration), synchronous: false);
     }
 
-    private void BeginFadeOutAndScheduleRemoval(Guid notificationId)
+    private void BeginFadeOutAndScheduleRemoval(Guid notificationId, long expectedGeneration)
     {
         Timer? previousTimerToDispose = null;
 
@@ -314,24 +351,31 @@ public sealed class ToastService : IToastService
                 return;
             }
 
+            if (!_timers.TryGetValue(notificationId, out var currentEntry)
+                || currentEntry.Generation != expectedGeneration)
+            {
+                return;
+            }
+
             ToastNotification? target = FindNotificationUnlocked(notificationId);
-            if (target == null)
+            if (target == null || target.IsClosing)
             {
                 return;
             }
 
             target.IsClosing = true;
+            long removalGeneration = ++_nextTimerGeneration;
             var removalTimer = new Timer(
                 static state =>
                 {
-                    var (service, id) = ((ToastService Service, Guid Id))state!;
-                    service.ExecuteOnUiThread(() => service.DismissInternal(id), synchronous: false);
+                    var (service, id, gen) = ((ToastService Service, Guid Id, long Generation))state!;
+                    service.ExecuteOnUiThread(() => service.DismissInternal(id, gen), synchronous: false);
                 },
-                (this, notificationId),
+                (this, notificationId, removalGeneration),
                 _fadeOutDuration,
                 Timeout.InfiniteTimeSpan);
 
-            previousTimerToDispose = ReplaceTimerUnlocked(notificationId, removalTimer);
+            previousTimerToDispose = ReplaceTimerUnlocked(notificationId, removalTimer, removalGeneration);
         }
 
         if (previousTimerToDispose != null)
@@ -340,27 +384,42 @@ public sealed class ToastService : IToastService
         }
     }
 
-    private void DismissInternal(Guid id)
+    private void DismissInternal(Guid id, long? expectedGeneration = null)
     {
         Timer? timerToDispose = null;
 
-        try
+        lock (_sync)
         {
-            lock (_sync)
+            if (_disposed)
             {
-                _ = _timers.Remove(id, out timerToDispose);
+                return;
+            }
 
-                ToastNotification? target = FindNotificationUnlocked(id);
-                if (target != null)
+            if (expectedGeneration.HasValue)
+            {
+                if (!_timers.TryGetValue(id, out var currentEntry)
+                    || currentEntry.Generation != expectedGeneration.Value)
                 {
-                    Notifications.Remove(target);
-                    RemoveRecentEntryIfMatchesUnlocked(target);
+                    return;
                 }
             }
+
+            if (_timers.Remove(id, out var removedEntry))
+            {
+                timerToDispose = removedEntry.Timer;
+            }
+
+            ToastNotification? target = FindNotificationUnlocked(id);
+            if (target != null)
+            {
+                Notifications.Remove(target);
+                RemoveRecentEntryIfMatchesUnlocked(target);
+            }
         }
-        finally
+
+        if (timerToDispose != null)
         {
-            timerToDispose?.Dispose();
+            DisposeTimerSafe(timerToDispose);
         }
     }
 
@@ -369,7 +428,17 @@ public sealed class ToastService : IToastService
         List<Timer> timersToDispose;
         lock (_sync)
         {
-            timersToDispose = new List<Timer>(_timers.Values);
+            if (_disposed)
+            {
+                return;
+            }
+
+            timersToDispose = new List<Timer>(_timers.Count);
+            foreach (var entry in _timers.Values)
+            {
+                timersToDispose.Add(entry.Timer);
+            }
+
             _timers.Clear();
             _recentByKey.Clear();
             Notifications.Clear();
@@ -437,10 +506,10 @@ public sealed class ToastService : IToastService
         return null;
     }
 
-    private Timer? ReplaceTimerUnlocked(Guid id, Timer newTimer)
+    private Timer? ReplaceTimerUnlocked(Guid id, Timer newTimer, long generation)
     {
-        _timers.TryGetValue(id, out Timer? previous);
-        _timers[id] = newTimer;
+        Timer? previous = _timers.TryGetValue(id, out var existing) ? existing.Timer : null;
+        _timers[id] = (newTimer, generation);
         return previous;
     }
 
