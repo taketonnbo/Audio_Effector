@@ -47,22 +47,25 @@
 +--------------------------------------------------------------------------------------------------------------------+
 ```
 
-> **構想要素に関する注記**: モックアップ内のアルバム検索ボックス・作品数サマリーは拡張構想（関連Issue: #200）です。リスト表示の展開楽曲リスト詳細列（トラック番号、再生中インジケーター、お気に入りトグル、アーティスト、形式/音質バッジ、再生時間）は Issue #264 にて実装済みです。
+> **構想要素に関する注記**: ツールバーの統一デザイン化（`PanelBackgroundBrush` パネル、`NeonComboBoxStyle`、ツールバーボタン統一、ダーク／ライト両テーマ対応）は Issue #200 にて実装済みです。モックアップ内のアルバム検索ボックス（#687）・作品数サマリー（#688）は拡張構想（親 Epic: #686）です。リスト表示の展開楽曲リスト詳細列（トラック番号、再生中インジケーター、お気に入りトグル、アーティスト、形式/音質バッジ、再生時間）は Issue #264 にて実装済みです。
 
 ### 2.2 Figmaモックアップ
 - [Figmaデザイン（準備中 / 別タスクにて作成予定）](#)
 
 ## 3. 画面配置とペインレイアウト
 
-`CurrentViewType = Albums`（起動時初期画面）、`DataContext` は `MainViewModel.Library`（`LibraryViewModel`）。2行 `Grid` の上部がソート基準 `ComboBox`（`Artist` / `Album`）、昇降順トグルボタン、表示切替ボタン（グリッド / リスト）、下部がアルバム一覧。`IsListView` では縦 `ListBox`、`IsGridView` では `ListBox` + `VirtualizingWrapPanel`（仮想化対応・中央揃え）のカード配置を使用する。
+`CurrentViewType = Albums`（起動時初期画面）、`DataContext` は `MainViewModel.Library`（`LibraryViewModel`）。2行 `Grid` の上部ツールバー（`PanelBackgroundBrush`＋下部 `BorderBrush` 1px、`Padding="12,10"` の `Border` コンテナ、3列 `Grid` の `Auto` / `*` / `Auto` 構成）に左寄せのソート基準 `ComboBox`（`Artist` / `Album`、`NeonComboBoxStyle`、幅 `140px`・高さ `28px`）、昇降順トグルボタン、表示切替ボタン（グリッド / リスト、高さ `28px`・`ToolbarSecondaryButtonStyle`）、下部がアルバム一覧。`IsListView` では縦 `ListBox`、`IsGridView` では `ListBox` + `VirtualizingWrapPanel`（仮想化対応・中央揃え）のカード配置を使用する。
 
 ## 4. デザイントークンの適用
 
 | トークン名 | カラー見本 (Preview) | カラーコード | 用途 |
 | :--- | :---: | :--- | :--- |
 | `WindowBackgroundBrush` | <span style="background-color:#161920;color:#F0F4F8;padding:2px 8px;border-radius:3px;">■ #161920</span> | `#161920` | 画面背景 |
+| `PanelBackgroundBrush` | <span style="background-color:#1C2029;color:#F0F4F8;padding:2px 8px;border-radius:3px;">■ #1C2029</span> | `#1C2029` | 上部ツールバー背景 |
+| `BorderBrush` | <span style="background-color:#2D3748;color:#F0F4F8;padding:2px 8px;border-radius:3px;">■ #2D3748</span> | `#2D3748` | ツールバー下部ボーダー・コントロール枠線 |
 | `ControlBackgroundBrush` | <span style="background-color:#232934;color:#F0F4F8;padding:2px 8px;border-radius:3px;">■ #232934</span> | `#232934` | カード・トレイ・コントロール背景 |
-| `TextForegroundBrush` | <span style="background-color:#F0F4F8;color:#161920;padding:2px 8px;border-radius:3px;">■ #F0F4F8</span> | `#F0F4F8` | アルバム名・曲名テキスト |
+| `ControlBackgroundHighlightBrush` | <span style="background-color:#2D3544;color:#F0F4F8;padding:2px 8px;border-radius:3px;">■ #2D3544</span> | `#2D3544` | ツールバーボタン・ドロップダウン項目ホバー背景 |
+| `TextForegroundBrush` | <span style="background-color:#F0F4F8;color:#161920;padding:2px 8px;border-radius:3px;">■ #F0F4F8</span> | `#F0F4F8` | アルバム名・曲名テキスト・ツールバーアイコン |
 | `SecondaryTextForegroundBrush` | <span style="background-color:#A0AEC0;color:#161920;padding:2px 8px;border-radius:3px;">■ #A0AEC0</span> | `#A0AEC0` | アーティスト名 |
 | `MutedTextForegroundBrush` | <span style="background-color:#718096;color:#161920;padding:2px 8px;border-radius:3px;">■ #718096</span> | `#718096` | 補助テキスト・トラック番号 |
 | `NeonCyanBrush` | <span style="background-color:#00FFFF;color:#161920;padding:2px 8px;border-radius:3px;">■ #00FFFF</span> | `#00FFFF` | テーマ連動アクセント |
@@ -112,4 +115,4 @@
 - [デザイントークン](../../デザインシステム/01_デザイントークン仕様書.md)・[共通コントロール](../../デザインシステム/02_共通コントロールスタイル仕様書.md)
 - [コードビハインド](../../../AudioEffector/Presentation/Views/LibraryView.xaml.cs)
 - [LibraryViewModel](../../../AudioEffector/Presentation/ViewModels/LibraryViewModel.cs)
-- 関連Issue（設計経緯）: [#166](https://github.com/taketonnbo/Audio_Effector/issues/166)、[#167](https://github.com/taketonnbo/Audio_Effector/issues/167)、[#168](https://github.com/taketonnbo/Audio_Effector/issues/168)、[#190](https://github.com/taketonnbo/Audio_Effector/issues/190)、[#264](https://github.com/taketonnbo/Audio_Effector/issues/264)、[#291](https://github.com/taketonnbo/Audio_Effector/issues/291)、[#509](https://github.com/taketonnbo/Audio_Effector/issues/509)、[#510](https://github.com/taketonnbo/Audio_Effector/issues/510)、[#554](https://github.com/taketonnbo/Audio_Effector/issues/554)（グリッド収録曲トレイの不要 CheckBox 削除）、[#578](https://github.com/taketonnbo/Audio_Effector/issues/578)、[#608](https://github.com/taketonnbo/Audio_Effector/issues/608)（アルバム一覧グリッドの高解像度デコード・サイズ/DPI連動キャッシュ・`Fant` 高品質スケーリング）、[#542](https://github.com/taketonnbo/Audio_Effector/issues/542)（DSD `.dsf`/`.dff` の取り込み・音質バッジおよび `QualityInfo` 表示対応）、[#562](https://github.com/taketonnbo/Audio_Effector/issues/562)（`AudioPath` / `AudioQualityClassifier` による拡張子・ALAC/WMA Lossless・Hi-Res 判定一元化）、[#665](https://github.com/taketonnbo/Audio_Effector/issues/665)（リスト表示展開楽曲リストの不要 CheckBox 削除）
+- 関連Issue（設計経緯）: [#166](https://github.com/taketonnbo/Audio_Effector/issues/166)、[#167](https://github.com/taketonnbo/Audio_Effector/issues/167)、[#168](https://github.com/taketonnbo/Audio_Effector/issues/168)、[#190](https://github.com/taketonnbo/Audio_Effector/issues/190)、[#200](https://github.com/taketonnbo/Audio_Effector/issues/200)（ツールバーの統一デザイン化・`NeonComboBoxStyle`・テーマ対応）、[#264](https://github.com/taketonnbo/Audio_Effector/issues/264)、[#291](https://github.com/taketonnbo/Audio_Effector/issues/291)、[#509](https://github.com/taketonnbo/Audio_Effector/issues/509)、[#510](https://github.com/taketonnbo/Audio_Effector/issues/510)、[#554](https://github.com/taketonnbo/Audio_Effector/issues/554)（グリッド収録曲トレイの不要 CheckBox 削除）、[#578](https://github.com/taketonnbo/Audio_Effector/issues/578)、[#608](https://github.com/taketonnbo/Audio_Effector/issues/608)（アルバム一覧グリッドの高解像度デコード・サイズ/DPI連動キャッシュ・`Fant` 高品質スケーリング）、[#542](https://github.com/taketonnbo/Audio_Effector/issues/542)（DSD `.dsf`/`.dff` の取り込み・音質バッジおよび `QualityInfo` 表示対応）、[#562](https://github.com/taketonnbo/Audio_Effector/issues/562)（`AudioPath` / `AudioQualityClassifier` による拡張子・ALAC/WMA Lossless・Hi-Res 判定一元化）、[#665](https://github.com/taketonnbo/Audio_Effector/issues/665)（リスト表示展開楽曲リストの不要 CheckBox 削除）
