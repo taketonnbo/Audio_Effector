@@ -24,7 +24,7 @@
 独立した `UserControl`（`TitleBarView.xaml`）として抽出し、`MainWindow.xaml` ルート `Grid` の行 0（高さ `36px`、下部 `1px` 境界線）に配置する。内部は IDE 風の **3 ゾーン構成（`Auto` / `*` / `Auto`）** とする。
 
 - **左ゾーン（`Column 0`, `Auto`）**: `18×18px` アプリアイコン（左余白 `10px`, `IsHitTestVisible="False"`）およびメニューバー項目ホスト領域 `MenuBarHost`（`StackPanel`, `Margin="8,0,0,0"`）。
-- **中央ゾーン（`Column 1`, `*`）**: コマンドセンター／検索トリガーホスト領域 `CommandCenterHost`（`Grid`, `Margin="12,0"`）。中央に検索バー風トリガーボタン `CommandCenterTriggerButton`（`TitleBarCommandCenterTriggerStyle`、高さ `24px`、幅 `220〜420px`、虫眼鏡アイコン＋`"AudioEffector を検索..."`＋`Ctrl+K` ヒントバッジ、`WindowChrome.IsHitTestVisibleInChrome="True"`）を配置し、左右の余白はドラッグ移動可能領域として保持する。
+- **中央ゾーン（`Column 1`, `*`）**: コマンドセンター／検索トリガーホスト領域 `CommandCenterHost`（`Grid`, `Margin="12,0"`）。中央に検索バー風トリガーボタン `CommandCenterTriggerButton`（`TitleBarCommandCenterTriggerStyle`、高さ `24px`、幅 `220〜360px` のレスポンシブ伸縮、虫眼鏡アイコン＋`"AudioEffector を検索..."`＋`Ctrl+K` ヒントバッジ、`WindowChrome.IsHitTestVisibleInChrome="True"`）を配置し、左右の余白はドラッグ移動可能領域として保持する。
 - **右ゾーン（`Column 2`, `Auto`）**: 拡張アクション領域 `TitleBarExtensionArea`（`StackPanel`, `Margin="0,0,8,0"`, `WindowChrome.IsHitTestVisibleInChrome="True"`）および最小化・最大化／復元・閉じるの 3 ボタン（各 `46×36px`）。`TitleBarExtensionArea` 内には左から **EQ 状態チップ（`EQ ON` / `EQ OFF` トグル）**、縦セパレータ（`1×14px`）、**クイックレイアウトトグル 4 種（左サイドバー固定・下部スペクトラム・右側情報パネル・再生キュー）** を配置する。
 
 ## 4. デザイントークンの適用
