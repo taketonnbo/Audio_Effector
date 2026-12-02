@@ -63,7 +63,7 @@
 ## 6. アニメーションとインタラクション
 
 - `TogglePlayPauseCommand`, `PreviousCommand`, `NextCommand`, `ToggleShuffleCommand`, `ToggleRepeatCommand` を実行する。
-- **シーク制御**: `500ms` 周期の進捗タイマー更新中および `IAudioService.PositionChanged` イベントによる外部シーク（MCP 連携等）の即時同期中は内部更新フラグ（`_isUpdatingProgressInternally`）で逆シーク発火を防止し、ユーザーのスライダードラッグ中は `_isDraggingProgress` フラグを立てて完了位置へシークする。
+- **シーク制御**: `500ms` 周期の進捗タイマー更新中および `IAudioService.PositionChanged` イベントによる外部シーク（MCP 連携等）の即時同期中は内部更新フラグ（`_isUpdatingProgressInternally`）で逆シーク発火を防止する。ユーザーのスライダードラッグ中は `_isDraggingProgress` フラグを立てて完了位置へシークし、全 3 箇所のシークバー（上部プレイヤーバー・Now Playing・右下コンパクトプレイヤー）ではつまみドラッグを経由しないトラック直接クリック操作も `PreviewMouseLeftButtonDown` / `PreviewMouseLeftButtonUp` で検知して確実にシークを実行する（ドラッグ状態との排他制御およびマウスキャプチャ喪失・ウィンドウ終了時の状態リセットを実施）。
 - **音量・ミュート・ショートカット・メディアキー制御**:
   - 音量は `0.0`〜`1.0` の範囲で `AppSettings.Volume` に永続化され、ショートカットキー（`IncreaseVolumeCommand` / `DecreaseVolumeCommand`）により `±5%`（`0.05`）刻みで増減できる。また、`IAudioService.VolumeChanged` / `MutedChanged` イベント経由で MCP 連携等の外部操作とも無限ループなく双方向リアルタイム同期する（ミュート中に 0 超の音量を設定した場合は自動的にミュート解除）。
   - ハードウェアメディアキー（`F4` 再生/一時停止、停止、次/前トラック）は `Key.Media*` および Win32 `WM_APPCOMMAND` の双方に標準対応し、両方送出される環境では二重発火を抑止する（同一メディアキーを別機能へ明示割り当てしている場合はユーザー設定を優先）。なお、ハードウェアのミュート・音量上げ/下げキーは OS のシステムオーディオ操作に委譲（システムミュートとアプリミュートの不一致防止）し、アプリ側独立ボリュームおよびミュートは画面ボタン・スライダーおよびカスタムショートカット（`MuteShortcut` / `VolumeUpShortcut` / `VolumeDownShortcut`）で操作する。

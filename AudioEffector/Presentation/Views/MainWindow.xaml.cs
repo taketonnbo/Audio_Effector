@@ -1,6 +1,7 @@
 using System;
 using System.ComponentModel;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Interop;
@@ -41,6 +42,7 @@ public partial class MainWindow : Window
 
     private readonly ISettingsService _settingsService;
     private readonly WindowShortcutHandler _shortcutHandler = new();
+    private readonly SeekSliderInteractionController _seekSliderController = new();
     private MainViewModel? _subscribedViewModel;
     private Action? _settingsUpdatedHandler;
     private HwndSource? _hwndSource;
@@ -63,6 +65,7 @@ public partial class MainWindow : Window
     public MainWindow(MainViewModel viewModel)
     {
         InitializeComponent();
+        AttachSeekSliderHandlers();
         DataContext = viewModel;
 
         _settingsService = (App.ServiceProvider != null
@@ -419,6 +422,8 @@ public partial class MainWindow : Window
     protected override void OnClosed(System.EventArgs e)
     {
         _isClosed = true;
+        DetachSeekSliderHandlers();
+        _seekSliderController.ResetOnClose(EndSeekDrag);
         DetachSettingsUpdatedHandler();
 
         if (_hwndSource != null)
@@ -437,11 +442,51 @@ public partial class MainWindow : Window
         (DataContext as MainViewModel)?.Cleanup();
     }
 
-    /// <summary>
-    /// スライダーのドラッグ開始時のイベントハンドラ
-    /// 再生を一時停止します
-    /// </summary>
-    private void Slider_DragStarted(object sender, DragStartedEventArgs e)
+    private void AttachSeekSliderHandlers()
+    {
+        AttachSeekSliderHandler(TopSeekSlider);
+        AttachSeekSliderHandler(NowPlayingSeekSlider);
+        AttachSeekSliderHandler(CompactSeekSlider);
+    }
+
+    private void AttachSeekSliderHandler(Slider? slider)
+    {
+        if (slider == null)
+        {
+            return;
+        }
+
+        SeekSliderInteractionController.AttachClickHandlers(
+            slider,
+            Slider_PreviewMouseLeftButtonDown,
+            Slider_PreviewMouseLeftButtonUp);
+    }
+
+    private void DetachSeekSliderHandlers()
+    {
+        DetachSeekSliderHandler(TopSeekSlider);
+        DetachSeekSliderHandler(NowPlayingSeekSlider);
+        DetachSeekSliderHandler(CompactSeekSlider);
+    }
+
+    private void DetachSeekSliderHandler(Slider? slider)
+    {
+        if (slider == null)
+        {
+            return;
+        }
+
+        slider.RemoveHandler(Thumb.DragStartedEvent, new DragStartedEventHandler(Slider_DragStarted));
+        slider.RemoveHandler(Thumb.DragCompletedEvent, new DragCompletedEventHandler(Slider_DragCompleted));
+        SeekSliderInteractionController.DetachClickHandlers(
+            slider,
+            Slider_PreviewMouseLeftButtonDown,
+            Slider_PreviewMouseLeftButtonUp);
+        slider.LostMouseCapture -= Slider_LostMouseCapture;
+        slider.MouseLeave -= Slider_MouseLeave;
+    }
+
+    private void BeginSeekDrag()
     {
         var vm = DataContext as MainViewModel;
         if (vm != null)
@@ -458,11 +503,7 @@ public partial class MainWindow : Window
         }
     }
 
-    /// <summary>
-    /// スライダーのドラッグ終了時のイベントハンドラ
-    /// 再生を再開します
-    /// </summary>
-    private void Slider_DragCompleted(object sender, DragCompletedEventArgs e)
+    private void EndSeekDrag()
     {
         var vm = DataContext as MainViewModel;
         if (vm != null)
@@ -477,6 +518,71 @@ public partial class MainWindow : Window
                 vm.AudioService.ResumeAfterSeek(); // シーク後に再生を再開する
             }
         }
+    }
+
+    /// <summary>
+    /// スライダーのドラッグ開始時のイベントハンドラ
+    /// 再生を一時停止します
+    /// </summary>
+    private void Slider_DragStarted(object sender, DragStartedEventArgs e)
+    {
+        if (_isClosed)
+        {
+            return;
+        }
+
+        _seekSliderController.OnDragStarted(BeginSeekDrag);
+    }
+
+    /// <summary>
+    /// スライダーのドラッグ終了時のイベントハンドラ
+    /// 再生を再開します
+    /// </summary>
+    private void Slider_DragCompleted(object sender, DragCompletedEventArgs e)
+    {
+        if (_isClosed)
+        {
+            _seekSliderController.ResetOnClose(EndSeekDrag);
+            return;
+        }
+
+        _seekSliderController.OnDragCompleted(EndSeekDrag);
+    }
+
+    private void Slider_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (_isClosed)
+        {
+            return;
+        }
+
+        _seekSliderController.OnPreviewMouseLeftButtonDown(sender as Slider);
+    }
+
+    private void Slider_PreviewMouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+    {
+        if (_isClosed)
+        {
+            return;
+        }
+
+        _seekSliderController.OnPreviewMouseLeftButtonUp(sender as Slider, value =>
+        {
+            if (DataContext is MainViewModel vm)
+            {
+                vm.Seek(value);
+            }
+        });
+    }
+
+    private void Slider_LostMouseCapture(object sender, MouseEventArgs e)
+    {
+        _seekSliderController.OnLostMouseCapture(sender as Slider);
+    }
+
+    private void Slider_MouseLeave(object sender, MouseEventArgs e)
+    {
+        _seekSliderController.OnMouseLeave(sender as Slider, Mouse.LeftButton == MouseButtonState.Released);
     }
 
     /// <summary>
