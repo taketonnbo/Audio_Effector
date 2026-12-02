@@ -257,6 +257,11 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
         get => _progress;
         set
         {
+            if (double.IsNaN(value))
+            {
+                return;
+            }
+
             if (SetProperty(ref _progress, value))
             {
                 // ドラッグ操作中かつ内部タイマー更新でない場合のみ即時シーク
@@ -1918,6 +1923,11 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
     /// <param name="percentage">シーク先位置（0.0〜100.0）</param>
     public void Seek(double percentage)
     {
+        if (double.IsNaN(percentage))
+        {
+            return;
+        }
+
         var clampedPercentage = Math.Clamp(percentage, 0.0, 100.0);
         _isUpdatingProgressInternally = true;
         try

@@ -2327,6 +2327,11 @@ namespace AudioEffector.Presentation.ViewModels
             get => PlayerControl?.Progress ?? _progress;
             set
             {
+                if (double.IsNaN(value))
+                {
+                    return;
+                }
+
                 _progress = value;
                 if (PlayerControl != null)
                 {
@@ -2362,6 +2367,11 @@ namespace AudioEffector.Presentation.ViewModels
         /// <param name="percentage">シーク位置（0-100）</param>
         public void Seek(double percentage)
         {
+            if (double.IsNaN(percentage))
+            {
+                return;
+            }
+
             if (PlayerControl != null)
             {
                 PlayerControl.Seek(percentage);
