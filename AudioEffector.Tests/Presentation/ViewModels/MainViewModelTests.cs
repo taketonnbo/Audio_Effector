@@ -2181,6 +2181,402 @@ public sealed class MainViewModelTests
         }
     }
 
+    /// <summary>
+    /// Zen Mode の開始から終了までを往復した際、開始前の全ペイン状態（サイドバー固定・右パネル・最大化/拡張タブ・再生キュー・スペクトラム・パンくず）が
+    /// 完全に復元され、ユーザーの永続サイドバー固定設定およびパンくず表示設定も破壊されないことを検証します
+    /// </summary>
+    [Fact]
+    public void ToggleZenModeCommand_開始と終了を往復した場合_退避した全ペイン状態が完全に復元されること()
+    {
+        // Arrange
+        IServiceProvider? previousProvider = App.ServiceProvider;
+        var storedSettings = new AppSettings { IsSidebarPinned = true, IsBreadcrumbBarVisible = true };
+        var settingsMock = new Mock<ISettingsService>();
+        settingsMock.Setup(s => s.LoadSettings()).Returns(() => storedSettings);
+        settingsMock
+            .Setup(s => s.UpdateSettings(It.IsAny<Action<AppSettings>>()))
+            .Callback<Action<AppSettings>>(update => update(storedSettings));
+
+        using var provider = CreateMinimalMenuTestServiceProvider(settingsMock.Object);
+        try
+        {
+            App.ServiceProvider = provider;
+            using var sut = new MainViewModel();
+            var sampleTrack = new Track
+            {
+                Title = "Zen Test Track",
+                Artist = "Test Artist",
+                Album = "Test Album",
+                FilePath = @"C:\music\zen_test.flac"
+            };
+            sut.CurrentTrack = sampleTrack;
+            sut.IsSidebarPinned = true;
+            sut.IsRightPanelOpen = true;
+            sut.ActiveRightExtensionPanel = RightExtensionPanelType.Tags;
+            sut.IsAlbumViewMaximized = false;
+            sut.IsPlayQueuePanelOpen = true;
+            sut.PlayerControl!.IsSpectrumVisible = true;
+            sut.IsBreadcrumbVisible = true;
+
+            // Act 1: Zen Mode 開始
+            sut.ToggleZenModeCommand.Execute(null);
+
+            // Assert 1: 周辺ペインが格納され、退避スナップショットが保持され、永続ピン設定・パンくず設定は維持されること
+            Assert.True(sut.IsZenMode);
+            Assert.NotNull(sut.ZenModeSavedLayout);
+            Assert.False(sut.IsSidebarPinned);
+            Assert.False(sut.IsPlayQueuePanelOpen);
+            Assert.False(sut.PlayerControl.IsSpectrumVisible);
+            Assert.False(sut.IsBreadcrumbVisible);
+            Assert.True(sut.IsRightPanelOpen);
+            Assert.False(sut.IsAlbumViewMaximized);
+            Assert.True(storedSettings.IsSidebarPinned);
+            Assert.True(storedSettings.IsBreadcrumbBarVisible);
+
+            // Act 2: Zen Mode 終了（ExitZenModeCommand 経由）
+            sut.ExitZenModeCommand.Execute(null);
+
+            // Assert 2: 退避していた全ペイン状態が完全復元されること
+            Assert.False(sut.IsZenMode);
+            Assert.Null(sut.ZenModeSavedLayout);
+            Assert.True(sut.IsSidebarPinned);
+            Assert.True(sut.IsRightPanelOpen);
+            Assert.False(sut.IsAlbumViewMaximized);
+            Assert.Equal(RightExtensionPanelType.Tags, sut.ActiveRightExtensionPanel);
+            Assert.True(sut.IsPlayQueuePanelOpen);
+            Assert.True(sut.PlayerControl.IsSpectrumVisible);
+            Assert.True(sut.IsBreadcrumbVisible);
+            Assert.True(storedSettings.IsBreadcrumbBarVisible);
+        }
+        finally
+        {
+            App.ServiceProvider = previousProvider;
+        }
+    }
+
+    /// <summary>
+    /// すでに Zen Mode 有効中に EnterZenMode を再呼び出ししても初回退避スナップショットが上書きされず、
+    /// 終了時に初回開始前のペイン状態へ復帰できることを検証します
+    /// </summary>
+    [Fact]
+    public void EnterZenMode_すでにZenMode有効時に再呼び出しした場合_初回退避スナップショットが上書きされないこと()
+    {
+        // Arrange
+        IServiceProvider? previousProvider = App.ServiceProvider;
+        var storedSettings = new AppSettings { IsSidebarPinned = true };
+        var settingsMock = new Mock<ISettingsService>();
+        settingsMock.Setup(s => s.LoadSettings()).Returns(() => storedSettings);
+        settingsMock
+            .Setup(s => s.UpdateSettings(It.IsAny<Action<AppSettings>>()))
+            .Callback<Action<AppSettings>>(update => update(storedSettings));
+
+        using var provider = CreateMinimalMenuTestServiceProvider(settingsMock.Object);
+        try
+        {
+            App.ServiceProvider = provider;
+            using var sut = new MainViewModel();
+            sut.IsSidebarPinned = true;
+            sut.IsPlayQueuePanelOpen = true;
+            sut.PlayerControl!.IsSpectrumVisible = true;
+            sut.IsBreadcrumbVisible = true;
+
+            // Act
+            sut.EnterZenMode();
+            sut.EnterZenMode();
+            sut.ExitZenMode();
+
+            // Assert
+            Assert.False(sut.IsZenMode);
+            Assert.True(sut.IsSidebarPinned);
+            Assert.True(sut.IsPlayQueuePanelOpen);
+            Assert.True(sut.PlayerControl.IsSpectrumVisible);
+            Assert.True(sut.IsBreadcrumbVisible);
+        }
+        finally
+        {
+            App.ServiceProvider = previousProvider;
+        }
+    }
+
+    /// <summary>
+    /// ApplyLayoutPresetCommand に鑑賞モード・歌詞/タグ編集モード・初期レイアウトを適用した際、
+    /// それぞれの仕様通りのペイン構成へ一括切替され、Zen Mode 中であれば解除されることを検証します
+    /// </summary>
+    [Fact]
+    public void ApplyLayoutPresetCommand_各レイアウトプリセット適用時_仕様通りのペイン構成へ一括切替されること()
+    {
+        // Arrange
+        IServiceProvider? previousProvider = App.ServiceProvider;
+        var storedSettings = new AppSettings();
+        var settingsMock = new Mock<ISettingsService>();
+        settingsMock.Setup(s => s.LoadSettings()).Returns(() => storedSettings);
+        settingsMock
+            .Setup(s => s.UpdateSettings(It.IsAny<Action<AppSettings>>()))
+            .Callback<Action<AppSettings>>(update => update(storedSettings));
+
+        using var provider = CreateMinimalMenuTestServiceProvider(settingsMock.Object);
+        try
+        {
+            App.ServiceProvider = provider;
+            using var sut = new MainViewModel();
+            sut.CurrentTrack = new Track
+            {
+                Title = "Preset Test Track",
+                Artist = "Test Artist",
+                Album = "Test Album",
+                FilePath = @"C:\music\preset_test.flac"
+            };
+            int resetCount = 0;
+            sut.LayoutResetRequested += (_, _) => resetCount++;
+
+            // Act 1: Zen Mode 中から鑑賞モード（文字列パラメータ）を適用
+            sut.EnterZenMode();
+            sut.IsPlayQueuePanelOpen = true;
+            sut.ApplyLayoutPresetCommand.Execute("Listening");
+
+            // Assert 1: 鑑賞モード（左サイドバー格納・右パネル開最大化・スペクトラム開・再生キュー閉・ZenMode解除）
+            Assert.False(sut.IsZenMode);
+            Assert.False(sut.IsSidebarPinned);
+            Assert.True(sut.IsRightPanelOpen);
+            Assert.True(sut.IsAlbumViewMaximized);
+            Assert.True(sut.PlayerControl!.IsSpectrumVisible);
+            Assert.False(sut.IsPlayQueuePanelOpen);
+
+            // Act 2: 歌詞・タグ編集モード（Enum パラメータ）を適用
+            sut.ApplyLayoutPresetCommand.Execute(WorkspaceLayoutPreset.Editing);
+
+            // Assert 2: 編集モード（左サイドバー固定・右パネル開コンパクト＋拡張タブ表示・スペクトラム閉・再生キュー閉）
+            Assert.False(sut.IsZenMode);
+            Assert.True(sut.IsSidebarPinned);
+            Assert.True(sut.IsRightPanelOpen);
+            Assert.False(sut.IsAlbumViewMaximized);
+            Assert.True(sut.IsRightExtensionAreaVisible);
+            Assert.NotEqual(RightExtensionPanelType.None, sut.ActiveRightExtensionPanel);
+            Assert.False(sut.PlayerControl.IsSpectrumVisible);
+            Assert.False(sut.IsPlayQueuePanelOpen);
+
+            // Act 3: 初期レイアウトを適用
+            sut.ApplyLayoutPresetCommand.Execute(WorkspaceLayoutPreset.Default);
+
+            // Assert 3: 規定の初期状態へリセットされ LayoutResetRequested が発火すること
+            Assert.False(sut.IsZenMode);
+            Assert.False(sut.IsSidebarPinned);
+            Assert.False(sut.IsRightPanelOpen);
+            Assert.True(sut.IsAlbumViewMaximized);
+            Assert.False(sut.IsPlayQueuePanelOpen);
+            Assert.True(sut.PlayerControl.IsSpectrumVisible);
+            Assert.True(sut.IsBreadcrumbVisible);
+            Assert.Equal(1, resetCount);
+        }
+        finally
+        {
+            App.ServiceProvider = previousProvider;
+        }
+    }
+
+    /// <summary>
+    /// 楽曲未再生時に Editing プリセットを適用しても例外を発生させず、
+    /// 既存の拡張領域未再生ガードを尊重しつつサイドバー固定・右パネル開・スペクトラム閉が適用されることを検証します
+    /// </summary>
+    [Fact]
+    public void ApplyLayoutPreset_楽曲未再生時にEditing適用時_ガードを尊重しつつペイン構成が適用されること()
+    {
+        // Arrange
+        IServiceProvider? previousProvider = App.ServiceProvider;
+        var storedSettings = new AppSettings();
+        var settingsMock = new Mock<ISettingsService>();
+        settingsMock.Setup(s => s.LoadSettings()).Returns(() => storedSettings);
+        settingsMock
+            .Setup(s => s.UpdateSettings(It.IsAny<Action<AppSettings>>()))
+            .Callback<Action<AppSettings>>(update => update(storedSettings));
+
+        using var provider = CreateMinimalMenuTestServiceProvider(settingsMock.Object);
+        try
+        {
+            App.ServiceProvider = provider;
+            using var sut = new MainViewModel();
+            sut.PlayerControl!.IsSpectrumVisible = true;
+
+            // Act
+            sut.ApplyLayoutPreset(WorkspaceLayoutPreset.Editing);
+
+            // Assert
+            Assert.True(sut.IsSidebarPinned);
+            Assert.True(sut.IsRightPanelOpen);
+            Assert.True(sut.IsAlbumViewMaximized);
+            Assert.False(sut.PlayerControl.IsSpectrumVisible);
+            Assert.False(sut.IsPlayQueuePanelOpen);
+        }
+        finally
+        {
+            App.ServiceProvider = previousProvider;
+        }
+    }
+
+    /// <summary>
+    /// コマンドパレットのコマンドモード（&gt;）から Zen Mode 切替および各レイアウトプリセット（Listening / Editing / Default）が
+    /// 検索・実行できることを検証します
+    /// </summary>
+    [Fact]
+    public void CommandPalette_コマンドモード実行時_ZenModeとレイアウトプリセット3種が検索および実行できること()
+    {
+        // Arrange
+        IServiceProvider? previousProvider = App.ServiceProvider;
+        var storedSettings = new AppSettings();
+        var settingsMock = new Mock<ISettingsService>();
+        settingsMock.Setup(s => s.LoadSettings()).Returns(() => storedSettings);
+        settingsMock
+            .Setup(s => s.UpdateSettings(It.IsAny<Action<AppSettings>>()))
+            .Callback<Action<AppSettings>>(update => update(storedSettings));
+
+        using var provider = CreateMinimalMenuTestServiceProvider(settingsMock.Object);
+        try
+        {
+            App.ServiceProvider = provider;
+            using var sut = new MainViewModel();
+
+            // Act 1: コマンドパレットをコマンドモードで開き Zen Mode コマンドを実行
+            sut.CommandPalette.Open(CommandPaletteMode.Command);
+            var zenItem = sut.CommandPalette.Results.Single(i => i.Id == "cmd:toggle-zen-mode");
+            var listeningItem = sut.CommandPalette.Results.Single(i => i.Id == "cmd:preset-listening");
+            var editingItem = sut.CommandPalette.Results.Single(i => i.Id == "cmd:preset-editing");
+            var defaultItem = sut.CommandPalette.Results.Single(i => i.Id == "cmd:preset-default");
+
+            Assert.True(sut.CommandPalette.ExecuteItem(zenItem));
+            Assert.True(sut.IsZenMode);
+
+            // Act 2: 鑑賞モードプリセットをコマンドパレットから実行
+            Assert.True(sut.CommandPalette.ExecuteItem(listeningItem));
+            Assert.False(sut.IsZenMode);
+            Assert.True(sut.IsRightPanelOpen);
+            Assert.True(sut.IsAlbumViewMaximized);
+
+            // Act 3: 編集モード・初期レイアウトも実行可能であること
+            Assert.True(sut.CommandPalette.ExecuteItem(editingItem));
+            Assert.True(sut.IsSidebarPinned);
+            Assert.True(sut.CommandPalette.ExecuteItem(defaultItem));
+            Assert.False(sut.IsSidebarPinned);
+            Assert.False(sut.IsRightPanelOpen);
+        }
+        finally
+        {
+            App.ServiceProvider = previousProvider;
+        }
+    }
+
+    /// <summary>
+    /// Zen Mode 中から Listening / Editing プリセットを直接適用した場合、Zen Mode による一時非表示の副作用を受けていた
+    /// IsBreadcrumbVisible が退避前の状態へ復元され、開始前から非表示だった場合は非表示を維持することを検証します
+    /// </summary>
+    [Fact]
+    public void ApplyLayoutPreset_ZenMode中からListeningおよびEditing適用時_パンくず表示が退避前の状態へ復元されること()
+    {
+        // Arrange
+        IServiceProvider? previousProvider = App.ServiceProvider;
+        var storedSettings = new AppSettings();
+        var settingsMock = new Mock<ISettingsService>();
+        settingsMock.Setup(s => s.LoadSettings()).Returns(() => storedSettings);
+        settingsMock
+            .Setup(s => s.UpdateSettings(It.IsAny<Action<AppSettings>>()))
+            .Callback<Action<AppSettings>>(update => update(storedSettings));
+
+        using var provider = CreateMinimalMenuTestServiceProvider(settingsMock.Object);
+        try
+        {
+            App.ServiceProvider = provider;
+            using var sut = new MainViewModel();
+
+            // Act & Assert 1: IsBreadcrumbVisible=true → Zen Mode → Listening 適用で true へ復帰
+            sut.IsBreadcrumbVisible = true;
+            sut.EnterZenMode();
+            Assert.False(sut.IsBreadcrumbVisible);
+
+            sut.ApplyLayoutPreset(WorkspaceLayoutPreset.Listening);
+            Assert.False(sut.IsZenMode);
+            Assert.True(sut.IsBreadcrumbVisible);
+
+            // Act & Assert 2: IsBreadcrumbVisible=true → Zen Mode → Editing 適用で true へ復帰
+            sut.EnterZenMode();
+            Assert.False(sut.IsBreadcrumbVisible);
+
+            sut.ApplyLayoutPreset(WorkspaceLayoutPreset.Editing);
+            Assert.False(sut.IsZenMode);
+            Assert.True(sut.IsBreadcrumbVisible);
+
+            // Act & Assert 3: 開始前から手動で IsBreadcrumbVisible=false → Zen Mode → Listening 適用で false を維持
+            sut.IsBreadcrumbVisible = false;
+            sut.EnterZenMode();
+            sut.ApplyLayoutPreset(WorkspaceLayoutPreset.Listening);
+            Assert.False(sut.IsZenMode);
+            Assert.False(sut.IsBreadcrumbVisible);
+        }
+        finally
+        {
+            App.ServiceProvider = previousProvider;
+        }
+    }
+
+    /// <summary>
+    /// サイドバー固定（IsSidebarPinned=true）の状態で Zen Mode へ移行した後、Zen Mode 中のまま ResetLayout または
+    /// ApplyLayoutPreset(Listening) を実行した場合に、AppSettings.IsSidebarPinned も確実に false へ永続同期されることを検証します
+    /// </summary>
+    [Fact]
+    public void ZenMode中からのResetLayoutおよびListening適用_サイドバー固定の永続設定がFalseへ同期されること()
+    {
+        // Arrange
+        IServiceProvider? previousProvider = App.ServiceProvider;
+        var storedSettings = new AppSettings { IsSidebarPinned = true };
+        int updateCount = 0;
+        var settingsMock = new Mock<ISettingsService>();
+        settingsMock.Setup(s => s.LoadSettings()).Returns(() => storedSettings);
+        settingsMock
+            .Setup(s => s.UpdateSettings(It.IsAny<Action<AppSettings>>()))
+            .Callback<Action<AppSettings>>(update =>
+            {
+                updateCount++;
+                update(storedSettings);
+            });
+
+        using var provider = CreateMinimalMenuTestServiceProvider(settingsMock.Object);
+        try
+        {
+            App.ServiceProvider = provider;
+            using var sut = new MainViewModel();
+            Assert.True(sut.IsSidebarPinned);
+            Assert.True(storedSettings.IsSidebarPinned);
+
+            // Act 1: Zen Mode 開始（永続設定は書き換えない）→ ResetLayout() で永続設定も false へ同期
+            sut.EnterZenMode();
+            Assert.False(sut.IsSidebarPinned);
+            Assert.True(storedSettings.IsSidebarPinned);
+
+            sut.ResetLayout();
+            Assert.False(sut.IsZenMode);
+            Assert.False(sut.IsSidebarPinned);
+            Assert.False(storedSettings.IsSidebarPinned);
+
+            // Act 2: 通常時の同値代入では不要なディスク書き込みが発生しないこと
+            int countBeforeNoOp = updateCount;
+            sut.IsSidebarPinned = false;
+            Assert.Equal(countBeforeNoOp, updateCount);
+
+            // Act 3: 再度サイドバー固定 → Zen Mode → Listening 適用で永続設定も false へ同期
+            sut.IsSidebarPinned = true;
+            Assert.True(storedSettings.IsSidebarPinned);
+            sut.EnterZenMode();
+            Assert.True(storedSettings.IsSidebarPinned);
+
+            sut.ApplyLayoutPreset(WorkspaceLayoutPreset.Listening);
+            Assert.False(sut.IsZenMode);
+            Assert.False(sut.IsSidebarPinned);
+            Assert.False(storedSettings.IsSidebarPinned);
+        }
+        finally
+        {
+            App.ServiceProvider = previousProvider;
+        }
+    }
+
     private static ServiceProvider CreateMinimalMenuTestServiceProvider(ISettingsService settingsService)
     {
         var audioServiceMock = new Mock<IAudioService>();

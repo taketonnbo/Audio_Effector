@@ -376,14 +376,21 @@ namespace AudioEffector.Presentation.ViewModels
         public bool IsSidebarPinned
         {
             get => _isSidebarPinned;
-            set
+            set => SetSidebarPinned(value, persist: true);
+        }
+
+        private void SetSidebarPinned(bool value, bool persist, bool forcePersist = false)
+        {
+            bool changed = _isSidebarPinned != value;
+            if (changed)
             {
-                if (_isSidebarPinned != value)
-                {
-                    _isSidebarPinned = value;
-                    OnPropertyChanged();
-                    _settingsService.UpdateSettings(settings => settings.IsSidebarPinned = value);
-                }
+                _isSidebarPinned = value;
+                OnPropertyChanged(nameof(IsSidebarPinned));
+            }
+
+            if (persist && (changed || forcePersist))
+            {
+                _settingsService.UpdateSettings(settings => settings.IsSidebarPinned = value);
             }
         }
 
@@ -391,6 +398,45 @@ namespace AudioEffector.Presentation.ViewModels
         /// 左サイドバーの固定展開状態を切り替えるコマンドを取得します
         /// </summary>
         public ICommand ToggleSidebarPinCommand { get; }
+
+        private bool _isZenMode;
+        private WorkspaceLayoutSnapshot? _zenModeSavedLayout;
+
+        /// <summary>
+        /// フォーカスモード（Zen Mode）が有効かどうかを取得します
+        /// </summary>
+        public bool IsZenMode
+        {
+            get => _isZenMode;
+            private set
+            {
+                if (_isZenMode != value)
+                {
+                    _isZenMode = value;
+                    OnPropertyChanged();
+                }
+            }
+        }
+
+        /// <summary>
+        /// フォーカスモード開始前に退避されたワークスペースペイン状態スナップショットを取得します
+        /// </summary>
+        internal WorkspaceLayoutSnapshot? ZenModeSavedLayout => _zenModeSavedLayout;
+
+        /// <summary>
+        /// フォーカスモード（Zen Mode）の有効／解除を切り替えるコマンドを取得します
+        /// </summary>
+        public ICommand ToggleZenModeCommand { get; }
+
+        /// <summary>
+        /// フォーカスモード（Zen Mode）を終了し直前のペイン状態へ復帰するコマンドを取得します
+        /// </summary>
+        public ICommand ExitZenModeCommand { get; }
+
+        /// <summary>
+        /// ワークスペースのレイアウトプリセット（鑑賞モード／歌詞・タグ編集モード／初期レイアウト）を適用するコマンドを取得します
+        /// </summary>
+        public ICommand ApplyLayoutPresetCommand { get; }
 
         private bool _isAlwaysOnTop;
         /// <summary>
@@ -422,12 +468,17 @@ namespace AudioEffector.Presentation.ViewModels
         public bool IsBreadcrumbVisible
         {
             get => _isBreadcrumbVisible;
-            set
+            set => SetBreadcrumbVisible(value, persist: true);
+        }
+
+        private void SetBreadcrumbVisible(bool value, bool persist)
+        {
+            if (_isBreadcrumbVisible != value)
             {
-                if (_isBreadcrumbVisible != value)
+                _isBreadcrumbVisible = value;
+                OnPropertyChanged(nameof(IsBreadcrumbVisible));
+                if (persist)
                 {
-                    _isBreadcrumbVisible = value;
-                    OnPropertyChanged();
                     _settingsService.UpdateSettings(settings => settings.IsBreadcrumbBarVisible = value);
                 }
             }
@@ -1593,6 +1644,15 @@ namespace AudioEffector.Presentation.ViewModels
             ExitApplicationCommand = new RelayCommand(_ => ExitApplicationRequested?.Invoke(this, EventArgs.Empty));
             SwitchToMiniPlayerCommand = new RelayCommand(_ => SwitchToMiniPlayerRequested?.Invoke(this, EventArgs.Empty));
             ResetLayoutCommand = new RelayCommand(_ => ResetLayout());
+            ToggleZenModeCommand = new RelayCommand(_ => ToggleZenMode());
+            ExitZenModeCommand = new RelayCommand(_ => ExitZenMode());
+            ApplyLayoutPresetCommand = new RelayCommand(param =>
+            {
+                if (TryParseLayoutPreset(param, out WorkspaceLayoutPreset preset))
+                {
+                    ApplyLayoutPreset(preset);
+                }
+            });
             OpenRightExtensionTabCommand = new RelayCommand(param =>
             {
                 if (param is RightExtensionPanelType tab)
@@ -4160,7 +4220,10 @@ namespace AudioEffector.Presentation.ViewModels
         /// </summary>
         public void ResetLayout()
         {
-            IsSidebarPinned = false;
+            WorkspaceLayoutSnapshot? savedZenLayout = _zenModeSavedLayout;
+            _zenModeSavedLayout = null;
+            IsZenMode = false;
+            SetSidebarPinned(false, persist: true, forcePersist: savedZenLayout?.IsSidebarPinned == true);
             IsRightPanelOpen = false;
             IsPlayQueuePanelOpen = false;
             IsAlbumViewMaximized = true;
@@ -4173,6 +4236,167 @@ namespace AudioEffector.Presentation.ViewModels
             }
 
             LayoutResetRequested?.Invoke(this, EventArgs.Empty);
+        }
+
+        /// <summary>
+        /// フォーカスモード（Zen Mode）の有効／解除を切り替えます
+        /// </summary>
+        public void ToggleZenMode()
+        {
+            if (IsZenMode)
+            {
+                ExitZenMode();
+            }
+            else
+            {
+                EnterZenMode();
+            }
+        }
+
+        /// <summary>
+        /// 現在のペイン開閉状態をスナップショットへ退避し、フォーカスモード（Zen Mode）へ移行します
+        /// </summary>
+        public void EnterZenMode()
+        {
+            if (IsZenMode)
+            {
+                return;
+            }
+
+            _zenModeSavedLayout = CaptureWorkspaceLayoutSnapshot();
+
+            // 周辺ペインを一時格納してワークスペース／再生情報へ集中表示する（ユーザーの永続ピン設定は書き換えない）
+            SetSidebarPinned(false, persist: false);
+            IsPlayQueuePanelOpen = false;
+            if (PlayerControl != null)
+            {
+                PlayerControl.IsSpectrumVisible = false;
+            }
+
+            SetBreadcrumbVisible(false, persist: false);
+            IsZenMode = true;
+        }
+
+        /// <summary>
+        /// フォーカスモード（Zen Mode）を終了し、開始前に退避したペイン状態を完全復元します
+        /// </summary>
+        public void ExitZenMode()
+        {
+            if (!IsZenMode)
+            {
+                return;
+            }
+
+            WorkspaceLayoutSnapshot? saved = _zenModeSavedLayout;
+            _zenModeSavedLayout = null;
+            IsZenMode = false;
+
+            if (saved.HasValue)
+            {
+                RestoreWorkspaceLayoutSnapshot(saved.Value);
+            }
+        }
+
+        /// <summary>
+        /// 指定されたワークスペース・レイアウトプリセットへ各ペイン構成を一括切替します
+        /// </summary>
+        /// <param name="preset">適用するレイアウトプリセット種別</param>
+        public void ApplyLayoutPreset(WorkspaceLayoutPreset preset)
+        {
+            if (preset == WorkspaceLayoutPreset.Default)
+            {
+                ResetLayout();
+                return;
+            }
+
+            // プリセット適用時はフォーカスモードを明示解除し、Zen Mode による一時的なパンくず非表示を退避前状態へ戻す
+            WorkspaceLayoutSnapshot? savedZenLayout = _zenModeSavedLayout;
+            _zenModeSavedLayout = null;
+            IsZenMode = false;
+            if (savedZenLayout.HasValue)
+            {
+                SetBreadcrumbVisible(savedZenLayout.Value.IsBreadcrumbVisible, persist: false);
+            }
+
+            switch (preset)
+            {
+                case WorkspaceLayoutPreset.Listening:
+                    SetSidebarPinned(false, persist: true, forcePersist: savedZenLayout?.IsSidebarPinned == true);
+                    IsPlayQueuePanelOpen = false;
+                    IsRightPanelOpen = true;
+                    IsAlbumViewMaximized = true;
+                    if (PlayerControl != null)
+                    {
+                        PlayerControl.IsSpectrumVisible = true;
+                    }
+                    break;
+
+                case WorkspaceLayoutPreset.Editing:
+                    IsSidebarPinned = true;
+                    IsPlayQueuePanelOpen = false;
+                    IsRightPanelOpen = true;
+                    if (HasRightExtensionTarget)
+                    {
+                        if (ActiveRightExtensionPanel == RightExtensionPanelType.None)
+                        {
+                            ActiveRightExtensionPanel = RightExtensionPanelType.Lyrics;
+                        }
+
+                        IsAlbumViewMaximized = false;
+                    }
+
+                    if (PlayerControl != null)
+                    {
+                        PlayerControl.IsSpectrumVisible = false;
+                    }
+                    break;
+            }
+        }
+
+        /// <summary>
+        /// 現在の各ペイン開閉状態を <see cref="WorkspaceLayoutSnapshot"/> として取得します
+        /// </summary>
+        /// <returns>現在のレイアウトスナップショット</returns>
+        internal WorkspaceLayoutSnapshot CaptureWorkspaceLayoutSnapshot() => new(
+            IsSidebarPinned: IsSidebarPinned,
+            IsRightPanelOpen: IsRightPanelOpen,
+            IsAlbumViewMaximized: IsAlbumViewMaximized,
+            ActiveRightExtensionPanel: ActiveRightExtensionPanel,
+            IsPlayQueuePanelOpen: IsPlayQueuePanelOpen,
+            IsSpectrumVisible: PlayerControl?.IsSpectrumVisible ?? false,
+            IsBreadcrumbVisible: IsBreadcrumbVisible);
+
+        private void RestoreWorkspaceLayoutSnapshot(WorkspaceLayoutSnapshot snapshot)
+        {
+            SetSidebarPinned(snapshot.IsSidebarPinned, persist: false);
+            IsPlayQueuePanelOpen = snapshot.IsPlayQueuePanelOpen;
+            if (PlayerControl != null)
+            {
+                PlayerControl.IsSpectrumVisible = snapshot.IsSpectrumVisible;
+            }
+
+            SetBreadcrumbVisible(snapshot.IsBreadcrumbVisible, persist: false);
+            IsRightPanelOpen = snapshot.IsRightPanelOpen;
+            ActiveRightExtensionPanel = snapshot.ActiveRightExtensionPanel;
+            IsAlbumViewMaximized = snapshot.IsAlbumViewMaximized;
+        }
+
+        private static bool TryParseLayoutPreset(object? parameter, out WorkspaceLayoutPreset preset)
+        {
+            if (parameter is WorkspaceLayoutPreset typedPreset)
+            {
+                preset = typedPreset;
+                return true;
+            }
+
+            if (parameter is string text && Enum.TryParse(text, ignoreCase: true, out WorkspaceLayoutPreset parsed))
+            {
+                preset = parsed;
+                return true;
+            }
+
+            preset = WorkspaceLayoutPreset.Default;
+            return false;
         }
 
         private void ScanFolderFromMenu()
@@ -4781,6 +5005,39 @@ namespace AudioEffector.Presentation.ViewModels
         {
             var actions = new List<CommandPaletteActionDescriptor>
             {
+                new()
+                {
+                    Id = "cmd:toggle-zen-mode",
+                    Title = IsZenMode ? "フォーカスモード (Zen Mode) を終了" : "フォーカスモード (Zen Mode) を開始",
+                    Subtitle = "レイアウト • 周辺ペインを格納して表示に集中 (Esc で復帰)",
+                    ShortcutHint = IsZenMode ? "Esc" : string.Empty,
+                    Keywords = "zen focus フォーカス 集中 モード レイアウト",
+                    Execute = ToggleZenMode
+                },
+                new()
+                {
+                    Id = "cmd:preset-listening",
+                    Title = "レイアウトプリセット: 鑑賞モード",
+                    Subtitle = "レイアウト • 右側最大化パネル＋スペクトラム表示へ一括切替",
+                    Keywords = "preset listening プリセット 鑑賞 音楽 レイアウト",
+                    Execute = () => ApplyLayoutPreset(WorkspaceLayoutPreset.Listening)
+                },
+                new()
+                {
+                    Id = "cmd:preset-editing",
+                    Title = "レイアウトプリセット: 歌詞・タグ編集モード",
+                    Subtitle = "レイアウト • 左サイドバー固定＋右側拡張タブ表示へ一括切替",
+                    Keywords = "preset editing lyrics tags プリセット 歌詞 タグ 編集 レイアウト",
+                    Execute = () => ApplyLayoutPreset(WorkspaceLayoutPreset.Editing)
+                },
+                new()
+                {
+                    Id = "cmd:preset-default",
+                    Title = "レイアウトプリセット: 初期状態にリセット",
+                    Subtitle = "レイアウト • 全ペインを規定の初期配置へ復元",
+                    Keywords = "preset default reset プリセット 初期 リセット レイアウト",
+                    Execute = () => ApplyLayoutPreset(WorkspaceLayoutPreset.Default)
+                },
                 new()
                 {
                     Id = "cmd:toggle-right-panel",

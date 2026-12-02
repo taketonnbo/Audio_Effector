@@ -1552,6 +1552,79 @@
         <Grid HorizontalAlignment="Right" Width="360" ClipToBounds="True" Panel.ZIndex="30">
             <views:PlayQueueSidePanel HorizontalAlignment="Right"/>
         </Grid>
+
+        <!-- Zen Mode Floating Exit Button (Visible only when IsZenMode == true) -->
+        <Button x:Name="ZenModeExitButton"
+                HorizontalAlignment="Right"
+                VerticalAlignment="Top"
+                Panel.ZIndex="40"
+                Command="{Binding ExitZenModeCommand}"
+                Visibility="{Binding IsZenMode, Converter={StaticResource BoolToVis}, FallbackValue=Collapsed}"
+                ToolTip="フォーカスモードを終了 (Esc)"
+                AutomationProperties.Name="フォーカスモードを終了">
+            <Button.Style>
+                <Style TargetType="Button">
+                    <Setter Property="Margin" Value="0,12,16,0"/>
+                    <Setter Property="Padding" Value="10,5"/>
+                    <Setter Property="Background" Value="{DynamicResource TitleBarDropdownBackgroundBrush}"/>
+                    <Setter Property="Foreground" Value="{DynamicResource TextForegroundBrush}"/>
+                    <Setter Property="BorderBrush" Value="{DynamicResource TitleBarDropdownBorderBrush}"/>
+                    <Setter Property="BorderThickness" Value="1"/>
+                    <Setter Property="Opacity" Value="0.88"/>
+                    <Setter Property="Cursor" Value="Hand"/>
+                    <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+                    <Setter Property="Template">
+                        <Setter.Value>
+                            <ControlTemplate TargetType="Button">
+                                <Border x:Name="ExitPillBorder"
+                                        Background="{TemplateBinding Background}"
+                                        BorderBrush="{TemplateBinding BorderBrush}"
+                                        BorderThickness="{TemplateBinding BorderThickness}"
+                                        CornerRadius="14"
+                                        Padding="{TemplateBinding Padding}"
+                                        SnapsToDevicePixels="True">
+                                    <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                </Border>
+                            </ControlTemplate>
+                        </Setter.Value>
+                    </Setter>
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding IsRightPanelOpen}" Value="True">
+                            <Setter Property="Margin" Value="0,12,52,0"/>
+                        </DataTrigger>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter Property="Opacity" Value="1.0"/>
+                            <Setter Property="Background" Value="{DynamicResource TitleBarDropdownItemHoverBrush}"/>
+                            <Setter Property="BorderBrush" Value="{DynamicResource NeonCyanBrush}"/>
+                        </Trigger>
+                        <Trigger Property="IsPressed" Value="True">
+                            <Setter Property="Opacity" Value="0.95"/>
+                            <Setter Property="Background" Value="{DynamicResource TitleBarButtonPressedBrush}"/>
+                            <Setter Property="BorderBrush" Value="{DynamicResource NeonCyanBrush}"/>
+                        </Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter Property="Opacity" Value="1.0"/>
+                            <Setter Property="BorderBrush" Value="{DynamicResource NeonCyanBrush}"/>
+                        </Trigger>
+                    </Style.Triggers>
+                </Style>
+            </Button.Style>
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <Path Data="M5,16 H8 V19 H10 V14 H5 V16 Z M8,8 H5 V10 H10 V5 H8 V8 Z M14,19 H16 V16 H19 V14 H14 V19 Z M16,8 V5 H14 V10 H19 V8 H16 Z"
+                      Width="12"
+                      Height="12"
+                      Stretch="Uniform"
+                      Margin="0,0,6,0"
+                      VerticalAlignment="Center"
+                      Fill="{DynamicResource NeonCyanBrush}"
+                      IsHitTestVisible="False"/>
+                <TextBlock Text="フォーカスモードを終了 (Esc)"
+                           FontSize="11"
+                           FontWeight="SemiBold"
+                           VerticalAlignment="Center"
+                           IsHitTestVisible="False"/>
+            </StackPanel>
+        </Button>
     </Grid>
 
             <!-- Global Search / Command Palette Overlay (Covers TitleBar + Main Client Area) -->
