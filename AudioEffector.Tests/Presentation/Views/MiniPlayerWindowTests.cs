@@ -1919,7 +1919,7 @@ public sealed class MiniPlayerWindowTests
 
                     // Assert 2
                     Assert.False(mainVm.IsDraggingProgress);
-                    audioServiceMock.Verify(a => a.SeekTo(0.45), Times.AtLeastOnce);
+                    audioServiceMock.Verify(a => a.SeekTo(0.45), Times.Once);
                     audioServiceMock.Verify(a => a.ResumeAfterSeek(), Times.Once);
 
                     // Act 3: Thumb ドラッグを経由しないトラック直接クリックシーク
