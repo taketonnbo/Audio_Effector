@@ -716,7 +716,25 @@
             </ComboBox>
             <Button Content="SAVE" Command="{Binding SavePresetCommand}" Width="72" Height="30" Margin="0,0,6,0" Background="{DynamicResource ControlBackgroundHighlightBrush}"/>
             <Button Content="RESET" Command="{Binding ResetPresetCommand}" Width="72" Height="30" Margin="0,0,6,0" Background="{DynamicResource ControlBackgroundHighlightBrush}"/>
-            <Button Content="DELETE" Command="{Binding DeletePresetCommand}" Width="72" Height="30" Margin="0,0,10,0" Background="#8B0000"/>
+            <Button x:Name="DeletePresetButton"
+                    Content="DELETE"
+                    Command="{Binding DeletePresetCommand}"
+                    ToolTip="{Binding DeletePresetToolTip}"
+                    ToolTipService.ShowOnDisabled="True"
+                    Width="72"
+                    Height="30"
+                    Margin="0,0,10,0">
+                <Button.Style>
+                    <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+                        <Setter Property="Background" Value="#8B0000"/>
+                        <Style.Triggers>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.45"/>
+                            </Trigger>
+                        </Style.Triggers>
+                    </Style>
+                </Button.Style>
+            </Button>
             <Button Content="IMPORT" Command="{Binding ImportPresetsCommand}" Width="72" Height="30" Margin="0,0,6,0" Background="{DynamicResource ControlBackgroundHighlightBrush}" ToolTip="JSON ファイルからプリセットを取り込みます"/>
             <Button Content="EXPORT" Command="{Binding ExportPresetCommand}" Width="72" Height="30" Margin="0,0,6,0" Background="{DynamicResource ControlBackgroundHighlightBrush}" ToolTip="現在のプリセットを JSON ファイルへ書き出します"/>
             <Button Content="AutoEQ" Command="{Binding ImportAutoEqCommand}" Width="76" Height="30" Background="{DynamicResource ControlBackgroundHighlightBrush}" ToolTip="AutoEQ（Equalizer APO 形式）プロファイルを取り込みます"/>

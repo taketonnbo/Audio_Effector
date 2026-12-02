@@ -48,6 +48,7 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
     private readonly Dictionary<string, long> _fileSizeCache = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<Album> _subscribedAlbums = new();
     private readonly HashSet<Track> _subscribedTracks = new();
+    private readonly ExplicitRelayCommand _transferSelectedCommand;
     private readonly ExplicitRelayCommand _cancelTransferCommand;
     private Dictionary<string, string>? _defaultFoldersCache;
     private CancellationTokenSource? _checkDeviceAlbumsCts;
@@ -282,6 +283,8 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
                     CheckDeviceAlbums();
                     UpdateSelectionSummary();
                 }
+
+                NotifyTransferGuardStateChanged();
             }
         }
     }
@@ -412,6 +415,7 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
                 _currentDevicePath = value;
                 OnPropertyChanged();
                 UpdateDefaultFolderState();
+                NotifyTransferGuardStateChanged();
             }
         }
     }
@@ -430,6 +434,33 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
             OnPropertyChanged();
         }
     }
+
+    /// <summary>
+    /// 選択済み楽曲の転送を実行可能かどうかを取得します
+    /// </summary>
+    public bool CanTransferSelected => GetTransferGuardState().CanTransfer;
+
+    /// <summary>
+    /// 転送ボタン無効時の理由を示すインラインヒント文言を取得します（転送可能または転送中は空文字）
+    /// </summary>
+    public string TransferDisabledHint => GetTransferGuardState().Hint;
+
+    /// <summary>
+    /// 転送ボタン無効時に表示するツールチップ文言を取得します（不要時は null）
+    /// </summary>
+    public string? TransferDisabledToolTip
+    {
+        get
+        {
+            string hint = TransferDisabledHint;
+            return string.IsNullOrEmpty(hint) ? null : hint;
+        }
+    }
+
+    /// <summary>
+    /// 転送ボタン無効理由のインラインヒントを表示するかどうかを取得します
+    /// </summary>
+    public bool HasTransferDisabledHint => !string.IsNullOrEmpty(TransferDisabledHint);
 
     /// <summary>
     /// 選択された楽曲を外部デバイスへ転送するコマンドを取得します
@@ -601,7 +632,8 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
         UpdateSelectionSummary();
 
         RefreshDrivesCommand = new RelayCommand(o => RefreshDrives());
-        TransferSelectedCommand = new RelayCommand(o => TransferSelected());
+        _transferSelectedCommand = new ExplicitRelayCommand(TransferSelected, () => CanTransferSelected);
+        TransferSelectedCommand = _transferSelectedCommand;
         _cancelTransferCommand = new ExplicitRelayCommand(() => CancelTransfer(), () => IsTransferring && !IsCancelling);
         CancelTransferCommand = _cancelTransferCommand;
         NavigateDirectoryCommand = new RelayCommand(o => NavigateDirectory(o as MainViewModel.DirectoryItem));
@@ -1918,6 +1950,7 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
             totalBytes,
             hasStorageInfo,
             isInsufficient);
+        NotifyTransferGuardStateChanged();
     }
 
     private void ScheduleSelectionSummaryUpdate()
@@ -2735,9 +2768,74 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
         });
     }
 
+    private (bool CanTransfer, string Hint) GetTransferGuardState()
+    {
+        if (IsTransferring)
+        {
+            return (false, string.Empty);
+        }
+
+        if (SelectedDevice == null)
+        {
+            return (false, "転送先の接続機器を選択してください");
+        }
+
+        string destinationFolder = !string.IsNullOrEmpty(CurrentDevicePath) ? CurrentDevicePath : SelectedDevice.RootPath;
+        if (SelectedDevice.Type == MainViewModel.DeviceType.FileSystem
+            && (string.IsNullOrEmpty(SelectedDevice.RootPath)
+                || !destinationFolder.StartsWith(SelectedDevice.RootPath, StringComparison.OrdinalIgnoreCase)))
+        {
+            return (false, "現在のフォルダは選択中のドライブ外のため転送できません");
+        }
+
+        if (SelectedDevice.Type == MainViewModel.DeviceType.MTP)
+        {
+            var mtpClient = _resolveMtpClient(SelectedDevice);
+            if (mtpClient == null || !mtpClient.IsConnected)
+            {
+                return (false, "選択中の MTP デバイスが接続されていません");
+            }
+        }
+
+        if (SelectedTrackCount <= 0 && CollectTransferTargetTracks(_getAlbums()).Count == 0)
+        {
+            return (false, "転送するアルバムまたは楽曲を選択してください");
+        }
+
+        return (true, string.Empty);
+    }
+
+    /// <summary>
+    /// 転送ボタンの活性状態およびインラインヒント表示を再評価して UI へ通知します。
+    /// </summary>
+    public void RefreshTransferGuardState()
+    {
+        NotifyTransferGuardStateChanged();
+    }
+
+    private void NotifyTransferGuardStateChanged()
+    {
+        RunOnUiThread(() =>
+        {
+            OnPropertyChanged(nameof(CanTransferSelected));
+            OnPropertyChanged(nameof(TransferDisabledHint));
+            OnPropertyChanged(nameof(TransferDisabledToolTip));
+            OnPropertyChanged(nameof(HasTransferDisabledHint));
+            _transferSelectedCommand?.RaiseCanExecuteChanged();
+        });
+    }
+
     private void InvalidateCommandRequery()
     {
-        RunOnUiThread(() => _cancelTransferCommand?.RaiseCanExecuteChanged());
+        RunOnUiThread(() =>
+        {
+            _cancelTransferCommand?.RaiseCanExecuteChanged();
+            OnPropertyChanged(nameof(CanTransferSelected));
+            OnPropertyChanged(nameof(TransferDisabledHint));
+            OnPropertyChanged(nameof(TransferDisabledToolTip));
+            OnPropertyChanged(nameof(HasTransferDisabledHint));
+            _transferSelectedCommand?.RaiseCanExecuteChanged();
+        });
     }
 
     /// <summary>
@@ -2761,15 +2859,17 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
 
         if (SelectedDevice == null)
         {
-            _showMessage("Please select a device first.", "No Device Selected");
+            NotifyTransferGuardStateChanged();
             return;
         }
 
         string destinationFolder = !string.IsNullOrEmpty(CurrentDevicePath) ? CurrentDevicePath : SelectedDevice.RootPath;
 
-        if (SelectedDevice.Type == MainViewModel.DeviceType.FileSystem && !destinationFolder.StartsWith(SelectedDevice.RootPath, StringComparison.OrdinalIgnoreCase))
+        if (SelectedDevice.Type == MainViewModel.DeviceType.FileSystem
+            && (string.IsNullOrEmpty(SelectedDevice.RootPath)
+                || !destinationFolder.StartsWith(SelectedDevice.RootPath, StringComparison.OrdinalIgnoreCase)))
         {
-            _showMessage("現在のフォルダは選択されたドライブ上にありません。", "エラー");
+            NotifyTransferGuardStateChanged();
             return;
         }
 
@@ -2779,7 +2879,7 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
             mtpClient = _resolveMtpClient(SelectedDevice);
             if (mtpClient == null || !mtpClient.IsConnected)
             {
-                _showMessage("MTP デバイスが接続されていません。", "エラー");
+                NotifyTransferGuardStateChanged();
                 return;
             }
         }
@@ -2789,7 +2889,7 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
 
         if (tracksToTransfer.Count == 0)
         {
-            _showMessage("Please select at least one album or track to transfer.", "No Items Selected");
+            NotifyTransferGuardStateChanged();
             return;
         }
 

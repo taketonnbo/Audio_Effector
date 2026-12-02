@@ -55,6 +55,7 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
     private readonly double[] _rawSpectrumBars = new double[SpectrumCalculator.DEFAULT_BAR_COUNT];
     private readonly double[] _smoothedSpectrumBars = new double[SpectrumCalculator.DEFAULT_BAR_COUNT];
     private readonly object _spectrumLock = new();
+    private readonly ExplicitRelayCommand _deletePresetCommand;
     private Timer? _peakMeterTimer;
     private int _timerCallbackActive;
 
@@ -107,6 +108,7 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
             if (SetProperty(ref _selectedPreset, value))
             {
                 OnPropertyChanged(nameof(HeaderStatusToolTip));
+                NotifyDeletePresetStateChanged();
                 if (value != null)
                 {
                     _ = ApplyPresetAsync(value);
@@ -115,6 +117,18 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
             }
         }
     }
+
+    /// <summary>
+    /// 選択中のプリセットが削除可能なカスタムプリセットかどうかを取得します
+    /// </summary>
+    public bool CanDeleteSelectedPreset => _selectedPreset?.IsCustom == true;
+
+    /// <summary>
+    /// プリセット削除ボタンのツールチップ文言を取得します
+    /// </summary>
+    public string DeletePresetToolTip => CanDeleteSelectedPreset
+        ? "選択中のカスタムプリセットを削除します"
+        : "デフォルトプリセットは削除できません";
 
     /// <summary>
     /// カスタム設定かどうか
@@ -647,7 +661,8 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
         });
 
         SavePresetCommand = new RelayCommand(async name => await SavePresetAsync(name as string));
-        DeletePresetCommand = new RelayCommand(async _ => await DeleteSelectedPresetAsync());
+        _deletePresetCommand = new ExplicitRelayCommand(async () => await DeleteSelectedPresetAsync(), () => CanDeleteSelectedPreset);
+        DeletePresetCommand = _deletePresetCommand;
         ExportPresetCommand = new RelayCommand(async _ => await ExportPresetWithDialogAsync());
         ImportPresetsCommand = new RelayCommand(async _ => await ImportPresetsWithDialogAsync());
         ImportAutoEqCommand = new RelayCommand(async _ => await ImportAutoEqWithDialogAsync());
@@ -1170,7 +1185,6 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
 
         if (!preset.IsCustom)
         {
-            MessageBox.Show($"'{preset.Name}' is a default preset and cannot be deleted.", "Cannot Delete", MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
 
@@ -1291,6 +1305,7 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
             _selectedPreset = first.Preset;
             OnPropertyChanged(nameof(SelectedPreset));
             OnPropertyChanged(nameof(HeaderStatusToolTip));
+            NotifyDeletePresetStateChanged();
             _settingsService.UpdateSettings(settings => settings.LastUsedEffectPreset = first.Preset.Name);
         });
         await ApplyPresetAsync(first.Preset, first.PreampDb);
@@ -1340,6 +1355,7 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
             _selectedPreset = parsed.Preset;
             OnPropertyChanged(nameof(SelectedPreset));
             OnPropertyChanged(nameof(HeaderStatusToolTip));
+            NotifyDeletePresetStateChanged();
             _settingsService.UpdateSettings(settings => settings.LastUsedEffectPreset = parsed.Preset.Name);
 
             _isApplyingPreset = true;
@@ -1557,6 +1573,7 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
                     _selectedPreset = matchingPreset;
                     OnPropertyChanged(nameof(SelectedPreset));
                     OnPropertyChanged(nameof(HeaderStatusToolTip));
+                    NotifyDeletePresetStateChanged();
                 }
 
                 IsCustom = domainEvent.Preset.IsCustom;
@@ -1677,6 +1694,36 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
                 action();
             }
         }
+    }
+
+    private void NotifyDeletePresetStateChanged()
+    {
+        RunOnUiThread(() =>
+        {
+            OnPropertyChanged(nameof(CanDeleteSelectedPreset));
+            OnPropertyChanged(nameof(DeletePresetToolTip));
+            _deletePresetCommand?.RaiseCanExecuteChanged();
+        });
+    }
+
+    private sealed class ExplicitRelayCommand : ICommand
+    {
+        private readonly Action _execute;
+        private readonly Func<bool> _canExecute;
+
+        public ExplicitRelayCommand(Action execute, Func<bool> canExecute)
+        {
+            _execute = execute ?? throw new ArgumentNullException(nameof(execute));
+            _canExecute = canExecute ?? throw new ArgumentNullException(nameof(canExecute));
+        }
+
+        public event EventHandler? CanExecuteChanged;
+
+        public bool CanExecute(object? parameter) => _canExecute();
+
+        public void Execute(object? parameter) => _execute();
+
+        public void RaiseCanExecuteChanged() => CanExecuteChanged?.Invoke(this, EventArgs.Empty);
     }
 
     /// <summary>
