@@ -379,16 +379,18 @@ namespace AudioEffector.Presentation.ViewModels
             set => SetSidebarPinned(value, persist: true);
         }
 
-        private void SetSidebarPinned(bool value, bool persist)
+        private void SetSidebarPinned(bool value, bool persist, bool forcePersist = false)
         {
-            if (_isSidebarPinned != value)
+            bool changed = _isSidebarPinned != value;
+            if (changed)
             {
                 _isSidebarPinned = value;
                 OnPropertyChanged(nameof(IsSidebarPinned));
-                if (persist)
-                {
-                    _settingsService.UpdateSettings(settings => settings.IsSidebarPinned = value);
-                }
+            }
+
+            if (persist && (changed || forcePersist))
+            {
+                _settingsService.UpdateSettings(settings => settings.IsSidebarPinned = value);
             }
         }
 
@@ -4205,9 +4207,10 @@ namespace AudioEffector.Presentation.ViewModels
         /// </summary>
         public void ResetLayout()
         {
+            WorkspaceLayoutSnapshot? savedZenLayout = _zenModeSavedLayout;
             _zenModeSavedLayout = null;
             IsZenMode = false;
-            IsSidebarPinned = false;
+            SetSidebarPinned(false, persist: true, forcePersist: savedZenLayout?.IsSidebarPinned == true);
             IsRightPanelOpen = false;
             IsPlayQueuePanelOpen = false;
             IsAlbumViewMaximized = true;
@@ -4293,14 +4296,19 @@ namespace AudioEffector.Presentation.ViewModels
                 return;
             }
 
-            // プリセット適用時はフォーカスモードを明示解除し、退避スナップショットを破棄する
+            // プリセット適用時はフォーカスモードを明示解除し、Zen Mode による一時的なパンくず非表示を退避前状態へ戻す
+            WorkspaceLayoutSnapshot? savedZenLayout = _zenModeSavedLayout;
             _zenModeSavedLayout = null;
             IsZenMode = false;
+            if (savedZenLayout.HasValue)
+            {
+                IsBreadcrumbVisible = savedZenLayout.Value.IsBreadcrumbVisible;
+            }
 
             switch (preset)
             {
                 case WorkspaceLayoutPreset.Listening:
-                    IsSidebarPinned = false;
+                    SetSidebarPinned(false, persist: true, forcePersist: savedZenLayout?.IsSidebarPinned == true);
                     IsPlayQueuePanelOpen = false;
                     IsRightPanelOpen = true;
                     IsAlbumViewMaximized = true;
