@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
+using System.Windows.Markup;
 using System.Xml.Linq;
 using AudioEffector.Domain.Entities;
 using AudioEffector.Presentation.Views;
@@ -537,6 +538,128 @@ public sealed class MainWindowTests
         Assert.Null(slider.Attribute("PreviewMouseLeftButtonUp"));
         Assert.Equal("Slider_LostMouseCapture", (string?)slider.Attribute("LostMouseCapture"));
         Assert.Equal("Slider_MouseLeave", (string?)slider.Attribute("MouseLeave"));
+    }
+
+    /// <summary>
+    /// NeonSliderStyle が拡大ヒット領域（MinHeight=18、透明背景 Grid、カスタム RepeatButton テンプレート、16x16 Thumb）、
+    /// ホバー／ドラッグ時の視覚フィードバック（Cursor=Hand、Ellipse 10px→12px）を備え、
+    /// DropShadowEffect / BlurEffect を使用していないことを検証します。
+    /// </summary>
+    [Fact]
+    public void MainWindowXaml_NeonSliderStyle_拡大ヒット領域と操作フィードバックがあり高負荷エフェクトがないこと()
+    {
+        // Arrange
+        string? repoRoot = FindRepositoryRoot(AppContext.BaseDirectory);
+        Assert.NotNull(repoRoot);
+        string mainWindowXamlPath = Path.Combine(repoRoot!, "AudioEffector", "Presentation", "Views", "MainWindow.xaml");
+        var sut = XDocument.Load(mainWindowXamlPath);
+        XNamespace wpfn = "http://schemas.microsoft.com/winfx/2006/xaml/presentation";
+        XNamespace xNs = "http://schemas.microsoft.com/winfx/2006/xaml";
+
+        // Act
+        var style = System.Linq.Enumerable.Single(
+            sut.Descendants(wpfn + "Style"),
+            el => string.Equals((string?)el.Attribute(xNs + "Key"), "NeonSliderStyle", StringComparison.Ordinal));
+        var setters = System.Linq.Enumerable.ToList(style.Elements(wpfn + "Setter"));
+        var template = System.Linq.Enumerable.First(style.Descendants(wpfn + "ControlTemplate"));
+        var rootGrid = System.Linq.Enumerable.First(template.Elements(wpfn + "Grid"));
+        var decreaseBtn = System.Linq.Enumerable.Single(template.Descendants(wpfn + "Track.DecreaseRepeatButton")).Element(wpfn + "RepeatButton");
+        var increaseBtn = System.Linq.Enumerable.Single(template.Descendants(wpfn + "Track.IncreaseRepeatButton")).Element(wpfn + "RepeatButton");
+        var thumb = System.Linq.Enumerable.Single(template.Descendants(wpfn + "Track.Thumb")).Element(wpfn + "Thumb");
+        var thumbEllipse = System.Linq.Enumerable.Single(
+            thumb!.Descendants(wpfn + "Ellipse"),
+            el => string.Equals((string?)el.Attribute(xNs + "Name"), "ThumbEllipse", StringComparison.Ordinal));
+        var dropShadows = System.Linq.Enumerable.ToList(style.Descendants(wpfn + "DropShadowEffect"));
+        var blurEffects = System.Linq.Enumerable.ToList(style.Descendants(wpfn + "BlurEffect"));
+
+        // Assert
+        Assert.Contains(setters, s => (string?)s.Attribute("Property") == "Cursor" && (string?)s.Attribute("Value") == "Hand");
+        Assert.Contains(setters, s => (string?)s.Attribute("Property") == "MinHeight" && (string?)s.Attribute("Value") == "18");
+        Assert.Equal("Transparent", (string?)rootGrid.Attribute("Background"));
+        Assert.NotNull(decreaseBtn?.Element(wpfn + "RepeatButton.Template"));
+        Assert.NotNull(increaseBtn?.Element(wpfn + "RepeatButton.Template"));
+        Assert.Equal("16", (string?)thumb.Attribute("Width"));
+        Assert.Equal("16", (string?)thumb.Attribute("Height"));
+        Assert.Equal("10", (string?)thumbEllipse.Attribute("Width"));
+        Assert.Equal("10", (string?)thumbEllipse.Attribute("Height"));
+        Assert.Contains(thumb.Descendants(wpfn + "Setter"), s => (string?)s.Attribute("TargetName") == "ThumbEllipse" && (string?)s.Attribute("Property") == "Width" && (string?)s.Attribute("Value") == "12");
+        Assert.Empty(dropShadows);
+        Assert.Empty(blurEffects);
+    }
+
+    /// <summary>
+    /// NeonSliderStyle を実 WPF Slider へ適用した際、ThumbEllipse.StrokeThickness が型不一致なく 1.5 に解決され、
+    /// ProgressTrackBar の左マージンが TrackBackground と一致（8px）することを検証します。
+    /// </summary>
+    [Fact]
+    public void MainWindowXaml_NeonSliderStyle実テンプレート適用時_StrokeThicknessと進捗バー左端が正しく解決されること()
+    {
+        WpfStaTestHelper.RunInStaThread(() =>
+        {
+            // Arrange
+            string? repoRoot = FindRepositoryRoot(AppContext.BaseDirectory);
+            Assert.NotNull(repoRoot);
+            string mainWindowXamlPath = Path.Combine(repoRoot!, "AudioEffector", "Presentation", "Views", "MainWindow.xaml");
+            var doc = XDocument.Load(mainWindowXamlPath);
+            XNamespace wpfn = "http://schemas.microsoft.com/winfx/2006/xaml/presentation";
+            XNamespace xNs = "http://schemas.microsoft.com/winfx/2006/xaml";
+
+            var styleElement = System.Linq.Enumerable.Single(
+                doc.Descendants(wpfn + "Style"),
+                el => string.Equals((string?)el.Attribute(xNs + "Key"), "NeonSliderStyle", StringComparison.Ordinal));
+            string wrappedXaml = $"<ResourceDictionary xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\">{styleElement}</ResourceDictionary>";
+            var dict = (ResourceDictionary)XamlReader.Parse(wrappedXaml);
+            var neonStyle = (Style)dict["NeonSliderStyle"];
+
+            var slider = new Slider
+            {
+                Minimum = 0,
+                Maximum = 100,
+                Value = 50,
+                Width = 200,
+                Style = neonStyle
+            };
+
+            var hostWindow = new Window
+            {
+                Width = 240,
+                Height = 80,
+                Left = -10000,
+                Top = -10000,
+                ShowInTaskbar = false,
+                WindowStyle = WindowStyle.None,
+                Content = slider
+            };
+
+            try
+            {
+                // Act
+                hostWindow.Show();
+                slider.ApplyTemplate();
+                slider.UpdateLayout();
+
+                var track = slider.Template.FindName("PART_Track", slider) as System.Windows.Controls.Primitives.Track;
+                Assert.NotNull(track);
+                Assert.NotNull(track!.Thumb);
+                Assert.NotNull(track.DecreaseRepeatButton);
+
+                track.Thumb.ApplyTemplate();
+                track.DecreaseRepeatButton.ApplyTemplate();
+
+                var thumbEllipse = track.Thumb.Template.FindName("ThumbEllipse", track.Thumb) as System.Windows.Shapes.Ellipse;
+                var progressTrackBar = track.DecreaseRepeatButton.Template.FindName("ProgressTrackBar", track.DecreaseRepeatButton) as Border;
+
+                // Assert
+                Assert.NotNull(thumbEllipse);
+                Assert.NotNull(progressTrackBar);
+                Assert.Equal(1.5, thumbEllipse!.StrokeThickness, precision: 6);
+                Assert.Equal(8.0, progressTrackBar!.Margin.Left, precision: 6);
+            }
+            finally
+            {
+                hostWindow.Close();
+            }
+        });
     }
 
     /// <summary>

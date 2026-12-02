@@ -159,10 +159,13 @@
 
         <!-- Slider Style -->
         <Style x:Key="NeonSliderStyle" TargetType="Slider">
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="MinHeight" Value="18"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Slider">
-                        <Grid>
+                        <Grid Background="Transparent" MinHeight="{TemplateBinding MinHeight}" VerticalAlignment="Center">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto"/>
                                 <ColumnDefinition Width="*" MinWidth="{TemplateBinding MinWidth}"/>
@@ -170,19 +173,50 @@
                             </Grid.ColumnDefinitions>
                             <TickBar x:Name="TopTick" Visibility="Collapsed" Fill="{TemplateBinding Foreground}" Placement="Top" Height="4" Grid.ColumnSpan="3"/>
                             <TickBar x:Name="BottomTick" Visibility="Collapsed" Fill="{TemplateBinding Foreground}" Placement="Bottom" Height="4" Grid.ColumnSpan="3"/>
-                            <Border x:Name="TrackBackground" Background="{DynamicResource ControlBackgroundHighlightBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="2" Margin="5,0" VerticalAlignment="Center" Height="4.0" Grid.Column="1"/>
-                            <Track x:Name="PART_Track" Grid.Column="1">
+                            <Border x:Name="TrackBackground" Background="{DynamicResource ControlBackgroundHighlightBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="2" Margin="8,0" VerticalAlignment="Center" Height="4.0" Grid.Column="1"/>
+                            <Track x:Name="PART_Track" Grid.Column="1" VerticalAlignment="Center">
                                 <Track.DecreaseRepeatButton>
-                                    <RepeatButton Command="{x:Static Slider.DecreaseLarge}" Background="{StaticResource NeonCyanBrush}" Opacity="0.5" BorderThickness="0" Height="4" VerticalAlignment="Center"/>
+                                    <RepeatButton Command="{x:Static Slider.DecreaseLarge}" Cursor="Hand" Focusable="False" MinHeight="18" VerticalAlignment="Stretch">
+                                        <RepeatButton.Template>
+                                            <ControlTemplate TargetType="RepeatButton">
+                                                <Grid Background="Transparent">
+                                                    <Border x:Name="ProgressTrackBar" Background="{DynamicResource NeonCyanBrush}" Opacity="0.75" CornerRadius="2" Height="4" Margin="8,0,0,0" VerticalAlignment="Center"/>
+                                                </Grid>
+                                                <ControlTemplate.Triggers>
+                                                    <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=Slider}}" Value="True">
+                                                        <Setter TargetName="ProgressTrackBar" Property="Opacity" Value="1.0"/>
+                                                    </DataTrigger>
+                                                </ControlTemplate.Triggers>
+                                            </ControlTemplate>
+                                        </RepeatButton.Template>
+                                    </RepeatButton>
                                 </Track.DecreaseRepeatButton>
                                 <Track.IncreaseRepeatButton>
-                                    <RepeatButton Command="{x:Static Slider.IncreaseLarge}" Background="Transparent" BorderThickness="0" Height="4" VerticalAlignment="Center"/>
+                                    <RepeatButton Command="{x:Static Slider.IncreaseLarge}" Cursor="Hand" Focusable="False" MinHeight="18" VerticalAlignment="Stretch">
+                                        <RepeatButton.Template>
+                                            <ControlTemplate TargetType="RepeatButton">
+                                                <Border Background="Transparent"/>
+                                            </ControlTemplate>
+                                        </RepeatButton.Template>
+                                    </RepeatButton>
                                 </Track.IncreaseRepeatButton>
                                 <Track.Thumb>
-                                    <Thumb Width="10" Height="10" Background="White" BorderBrush="{StaticResource NeonCyanBrush}" BorderThickness="1">
+                                    <Thumb Width="16" Height="16" Cursor="Hand" Focusable="False" Background="White" BorderBrush="{DynamicResource NeonCyanBrush}">
                                         <Thumb.Template>
                                             <ControlTemplate TargetType="Thumb">
-                                                <Ellipse Fill="{TemplateBinding Background}" Stroke="{TemplateBinding BorderBrush}" StrokeThickness="1"/>
+                                                <Grid Background="Transparent" Width="16" Height="16">
+                                                    <Ellipse x:Name="ThumbEllipse" Width="10" Height="10" Fill="{TemplateBinding Background}" Stroke="{TemplateBinding BorderBrush}" StrokeThickness="1.5" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                </Grid>
+                                                <ControlTemplate.Triggers>
+                                                    <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=Slider}}" Value="True">
+                                                        <Setter TargetName="ThumbEllipse" Property="Width" Value="12"/>
+                                                        <Setter TargetName="ThumbEllipse" Property="Height" Value="12"/>
+                                                    </DataTrigger>
+                                                    <Trigger Property="IsDragging" Value="True">
+                                                        <Setter TargetName="ThumbEllipse" Property="Width" Value="12"/>
+                                                        <Setter TargetName="ThumbEllipse" Property="Height" Value="12"/>
+                                                    </Trigger>
+                                                </ControlTemplate.Triggers>
                                             </ControlTemplate>
                                         </Thumb.Template>
                                     </Thumb>
