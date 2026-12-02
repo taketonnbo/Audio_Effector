@@ -1481,6 +1481,80 @@ public class SettingsViewModelTests
         Assert.Equal(DialogIcon.Error, call.Icon);
     }
 
+    /// <summary>
+    /// 統計リセット承認時（カスタム通知デリゲート未指定時）に MessageBox ではなく IToastService.ShowSuccess が呼ばれることを検証します。
+    /// </summary>
+    [Fact]
+    public void ResetListeningStatsCommand_承認かつ既定通知経路時_IToastServiceで完了トーストが発行されること()
+    {
+        // Arrange
+        var statsRepo = new InMemoryListeningStatsRepository();
+        var track = new Track
+        {
+            FilePath = @"C:\Music\reset_toast.flac",
+            Title = "Reset Target",
+            Artist = "Artist",
+            Album = "Album",
+            Duration = TimeSpan.FromMinutes(3),
+        };
+        using var statsService = new ListeningStatsApplicationService(statsRepo, _audioServiceMock.Object);
+        statsService.RecordPlaybackCompleted(track);
+        var dialogService = new FakeDialogService { ConfirmationResult = true };
+        using var toastService = new FakeToastService();
+        var sut = new SettingsViewModel(
+            _settingsServiceMock.Object,
+            _audioServiceMock.Object,
+            listeningStatsService: statsService,
+            dialogService: dialogService,
+            toastService: toastService);
+
+        // Act
+        sut.ResetListeningStatsCommand.Execute(null);
+
+        // Assert
+        Assert.Empty(statsRepo.Load().TrackStats);
+        var toast = Assert.Single(toastService.Calls);
+        Assert.Equal(ToastType.Success, toast.Type);
+        Assert.Contains("リセットしました", toast.Message);
+    }
+
+    /// <summary>
+    /// データ保存先の移行・切替完了時に IToastService.ShowSuccess で完了トーストが発行されることを検証します。
+    /// </summary>
+    [Fact]
+    public void BrowseDataDirectoryCommand_保存先移行成功時_IToastServiceで完了トーストが発行されること()
+    {
+        // Arrange
+        string targetDir = Path.Combine(Path.GetTempPath(), $"AE_ToastDataDir_{Guid.NewGuid():N}");
+        var providerMock = new Mock<AudioEffector.Application.Common.IDataDirectoryProvider>();
+        providerMock.SetupGet(p => p.DataDirectory).Returns(@"C:\OldData");
+        providerMock.SetupGet(p => p.DefaultDataDirectory).Returns(@"C:\DefaultData");
+        var migrationMock = new Mock<IDataDirectoryMigrationService>();
+        migrationMock.Setup(m => m.IsSameDirectory(It.IsAny<string?>(), It.IsAny<string?>())).Returns(false);
+        migrationMock.Setup(m => m.HasExistingDataFiles(It.IsAny<string>())).Returns(false);
+        migrationMock.Setup(m => m.ChangeDataDirectory(targetDir, DataMigrationMode.None))
+            .Returns(new DataDirectoryChangeResult(true, true, targetDir, 0));
+        using var toastService = new FakeToastService();
+        var sut = new SettingsViewModel(
+            _settingsServiceMock.Object,
+            _audioServiceMock.Object,
+            dataDirectoryProvider: providerMock.Object,
+            dataDirectoryMigrationService: migrationMock.Object,
+            folderPicker: _ => targetDir,
+            migrationPrompt: null,
+            messageNotifier: null,
+            toastService: toastService);
+
+        // Act
+        sut.BrowseDataDirectoryCommand.Execute(null);
+
+        // Assert
+        var toast = Assert.Single(toastService.Calls);
+        Assert.Equal(ToastType.Success, toast.Type);
+        Assert.Contains("データ保存先を変更しました", toast.Message);
+        Assert.Contains(targetDir, toast.Message);
+    }
+
     private static byte[] CreateMinimalPngBytes()
     {
         return Convert.FromBase64String(

@@ -2613,4 +2613,75 @@ public sealed class LibraryViewModelTests : IDisposable
         Assert.Contains("ディスク上の音楽ファイルは削除されません", call.Message);
         Assert.True(call.IsDestructive);
     }
+
+    /// <summary>
+    /// 曲・アルバムの「次に再生」および「キュー末尾に追加」操作時に IToastService.ShowInfo が発行されることを検証します。
+    /// </summary>
+    [Fact]
+    public void Enqueue系コマンド_曲およびアルバム追加時_IToastServiceでInfoトーストが発行されること()
+    {
+        // Arrange
+        using var toastService = new FakeToastService();
+        using var sut = new LibraryViewModel(_libraryAppService, _audioServiceMock.Object, _settingsServiceMock.Object, toastService: toastService);
+        var track = new Track { Title = "Track Z", FilePath = @"C:\Music\z.flac" };
+        var album = new Album("Album Z", "Artist Z");
+        album.Tracks.Add(track);
+
+        // Act
+        sut.PlayNextCommand.Execute(track);
+        sut.EnqueueTrackCommand.Execute(track);
+        sut.PlayNextAlbumCommand.Execute(album);
+        sut.EnqueueAlbumCommand.Execute(album);
+
+        // Assert
+        Assert.Equal(4, toastService.Calls.Count);
+        Assert.All(toastService.Calls, c => Assert.Equal(ToastType.Info, c.Type));
+        Assert.Contains("Track Z", toastService.Calls[0].Message);
+        Assert.Contains("次に再生", toastService.Calls[0].Message);
+        Assert.Contains("Track Z", toastService.Calls[1].Message);
+        Assert.Contains("再生キュー", toastService.Calls[1].Message);
+        Assert.Contains("Album Z", toastService.Calls[2].Message);
+        Assert.Contains("Album Z", toastService.Calls[3].Message);
+    }
+
+    /// <summary>
+    /// ライブラリスキャン完了時、新規追加ありでは Success、変更なしの再スキャンでは Info のトーストが発行されることを検証します。
+    /// </summary>
+    [Fact]
+    public async Task LoadLibraryAsync_スキャン完了時_差分有無に応じたトースト通知が発行されること()
+    {
+        // Arrange
+        string musicDir = Path.Combine(_tempDirectory.FullName, $"ScanToast_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(musicDir);
+        string file1 = Path.Combine(musicDir, "song1.flac");
+        await File.WriteAllTextAsync(file1, "dummy");
+
+        _trackRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Array.Empty<Track>());
+        _favoriteRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Array.Empty<FavoriteTrackEntry>());
+
+        using var toastService = new FakeToastService();
+        using var sut = new LibraryViewModel(
+            _libraryAppService,
+            _audioServiceMock.Object,
+            _settingsServiceMock.Object,
+            playlistViewModel: null,
+            trackMetadataLoader: file => new Track { FilePath = file, Title = "Song 1", Artist = "Artist", Album = "Album" },
+            fileEnumerator: _ => [file1],
+            toastService: toastService);
+
+        // Act 1: 初回スキャン（新規 1 曲）
+        await sut.LoadLibraryAsync(musicDir);
+
+        // Act 2: 再スキャン（変更なし）
+        await sut.LoadLibraryAsync(musicDir);
+
+        // Assert
+        Assert.Equal(2, toastService.Calls.Count);
+        Assert.Equal(ToastType.Success, toastService.Calls[0].Type);
+        Assert.Contains("新規 1 曲", toastService.Calls[0].Message);
+        Assert.Equal(ToastType.Info, toastService.Calls[1].Type);
+        Assert.Contains("変更なし", toastService.Calls[1].Message);
+    }
 }

@@ -9,7 +9,9 @@ using AudioEffector.Domain.Entities;
 using AudioEffector.Domain.Repositories;
 using AudioEffector.Domain.ValueObjects;
 using AudioEffector.Infrastructure.Library;
+using AudioEffector.Presentation.Services;
 using AudioEffector.Presentation.ViewModels;
+using AudioEffector.Tests.Presentation.Helpers;
 using Xunit;
 
 namespace AudioEffector.Tests.Presentation.ViewModels;
@@ -686,5 +688,32 @@ public sealed class RecentViewModelTests
             sutPreRecord.Dispose();
             libPreRecord.Dispose();
         }
+    }
+
+    /// <summary>
+    /// ClearHistory 実行時に再生履歴が空になり、IToastService.ShowInfo でクリア完了トーストが発行されることを検証します。
+    /// </summary>
+    [Fact]
+    public void ClearHistory_履歴クリア完了時_IToastServiceでInfoトーストが発行されること()
+    {
+        // Arrange
+        var track = CreateTrack("Played Song");
+        var repo = new InMemoryRecentRepository();
+        repo.Save([new RecentTrackEntry(track, new DateTime(2026, 9, 10, 12, 0, 0))]);
+        using var audio = new StubAudioService();
+        using var toastService = new FakeToastService();
+        var (_, _, _, libraryVm) = CreateSut(isActiveView: false);
+        using var _libDisposable = libraryVm;
+        using var sut = new RecentViewModel(repo, libraryVm, audio, () => new DateTime(2026, 9, 10, 12, 0, 0), toastService: toastService);
+        sut.IsActiveView = true;
+
+        // Act
+        sut.ClearHistory();
+
+        // Assert
+        Assert.Empty(sut.FilteredEntries);
+        var toast = Assert.Single(toastService.Calls);
+        Assert.Equal(ToastType.Info, toast.Type);
+        Assert.Contains("再生履歴をクリアしました", toast.Message);
     }
 }

@@ -12,7 +12,9 @@ using AudioEffector.Domain.Repositories;
 using AudioEffector.Domain.Services;
 using AudioEffector.Domain.ValueObjects;
 using AudioEffector.Infrastructure.Library;
+using AudioEffector.Presentation.Services;
 using AudioEffector.Presentation.ViewModels;
+using AudioEffector.Tests.Presentation.Helpers;
 using Microsoft.Extensions.DependencyInjection;
 using Moq;
 using Xunit;
@@ -62,6 +64,8 @@ public sealed class MainViewModelDeviceDetectionTests
         private readonly ServiceProvider _provider;
         private readonly string _tempDir;
 
+        public FakeToastService ToastService { get; } = new();
+
         public IsolatedMainViewModelScope()
         {
             _previous = App.ServiceProvider;
@@ -69,6 +73,7 @@ public sealed class MainViewModelDeviceDetectionTests
             Directory.CreateDirectory(_tempDir);
 
             var services = new ServiceCollection();
+            services.AddSingleton<IToastService>(ToastService);
             var eventBus = new InMemoryEventBus();
             var dispatcher = new ImmediateDispatcherStub();
 
@@ -417,6 +422,53 @@ public sealed class MainViewModelDeviceDetectionTests
         // Assert
         Assert.Equal(1, Volatile.Read(ref resetCount));
         Assert.True(sut.IsDeviceConnected);
+    }
+
+    /// <summary>
+    /// 外部機器の検出時、機器転送画面表示中の切断による自動退避時、および他画面表示中の切断時に
+    /// それぞれ期待される種別のトースト通知が発行されることを検証します。
+    /// </summary>
+    [Fact]
+    public async Task CheckConnectedDevicesAsync_機器検出および切断自動退避時_期待されるトースト通知が発行されること()
+    {
+        // Arrange
+        using var scope = new IsolatedMainViewModelScope();
+        using var sut = new MainViewModel();
+        bool isConnected = false;
+        string signature = string.Empty;
+        sut.DeviceConnectionProbeOverride = () => isConnected;
+        sut.DeviceSignatureProbeOverride = () => signature;
+
+        // Act 1: 機器検出
+        isConnected = true;
+        signature = @"fs:E:\";
+        await sut.CheckConnectedDevicesAsync();
+
+        // Act 2: 機器転送画面へ移動してから切断 → 自動退避
+        sut.CurrentViewType = ViewType.DeviceSync;
+        isConnected = false;
+        signature = string.Empty;
+        await sut.CheckConnectedDevicesAsync();
+
+        // Act 3: 再接続してから Albums 画面のまま切断
+        isConnected = true;
+        signature = @"fs:E:\";
+        await sut.CheckConnectedDevicesAsync();
+        isConnected = false;
+        signature = string.Empty;
+        await sut.CheckConnectedDevicesAsync();
+
+        // Assert
+        Assert.Equal(ViewType.Albums, sut.CurrentViewType);
+        Assert.Equal(4, scope.ToastService.Calls.Count);
+        Assert.Equal(ToastType.Info, scope.ToastService.Calls[0].Type);
+        Assert.Contains("外部機器を検出しました", scope.ToastService.Calls[0].Message);
+        Assert.Equal(ToastType.Warning, scope.ToastService.Calls[1].Type);
+        Assert.Contains("ライブラリ画面へ戻りました", scope.ToastService.Calls[1].Message);
+        Assert.Equal(ToastType.Info, scope.ToastService.Calls[2].Type);
+        Assert.Contains("外部機器を検出しました", scope.ToastService.Calls[2].Message);
+        Assert.Equal(ToastType.Info, scope.ToastService.Calls[3].Type);
+        Assert.Contains("接続が解除されました", scope.ToastService.Calls[3].Message);
     }
 
     private static async Task<bool> WaitUntilAsync(Func<bool> condition, int timeoutMs)

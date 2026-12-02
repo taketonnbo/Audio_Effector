@@ -12,7 +12,9 @@ using AudioEffector.Domain.Events;
 using AudioEffector.Domain.Services;
 using AudioEffector.Domain.ValueObjects;
 using AudioEffector.Infrastructure;
+using AudioEffector.Presentation.Services;
 using AudioEffector.Presentation.ViewModels;
+using AudioEffector.Tests.Presentation.Helpers;
 using Microsoft.Extensions.DependencyInjection;
 using Moq;
 using Xunit;
@@ -2000,5 +2002,44 @@ public sealed class LrcGeneratorViewModelTests
         Assert.Equal(0.0, sut.TotalOffsetSeconds);
         Assert.Equal("補正: +0.0s", sut.OffsetDisplayText);
         Assert.Equal(TimeSpan.FromSeconds(3.0), sut.PreviewLines[0].Timestamp);
+    }
+
+    /// <summary>
+    /// LRC ファイルの保存完了時に IToastService.ShowSuccess で保存完了トーストが発行されることを検証します。
+    /// </summary>
+    [Fact]
+    public async Task ExecuteSaveAsync_保存成功時_IToastServiceでSuccessトーストが発行されること()
+    {
+        // Arrange
+        var engine = new FakeAlignmentEngine();
+        var textSvc = new FakeTextEncodingService();
+        var modelMgr = new FakeModelManager { IsAvailable = true };
+        var lyricsSvc = new LyricsApplicationService(new StubLyricsProvider(), new InMemoryEventBus());
+        var genSvc = new LrcGenerationApplicationService(engine, textSvc, modelMgr, new StubLrcParser(), lyricsSvc);
+        var audioMock = new Mock<IAudioService>();
+        using var toastService = new FakeToastService();
+
+        using var sut = new LrcGeneratorViewModel(
+            genSvc,
+            audioMock.Object,
+            new ImmediateDispatcherStub(),
+            selectTextFileFunc: () => null,
+            selectModelFileFunc: () => null,
+            openFolderAction: _ => { },
+            fileExistsFunc: _ => true,
+            settingsService: new FakeSettingsService(hasAcceptedLrcCopyrightGuideline: true),
+            toastService: toastService);
+
+        sut.SetTargetTrack(new Track { FilePath = @"C:\Music\ToastSong.flac", Title = "ToastSong" });
+        await sut.TranscribeFromAudioAsync();
+
+        // Act
+        await sut.ExecuteSaveAsync(overwrite: true);
+
+        // Assert
+        var toast = Assert.Single(toastService.Calls);
+        Assert.Equal(ToastType.Success, toast.Type);
+        Assert.Contains("LRC ファイルを保存しました", toast.Message);
+        Assert.Contains("ToastSong.lrc", toast.Message);
     }
 }
