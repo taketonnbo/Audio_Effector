@@ -705,8 +705,7 @@ public partial class MiniPlayerWindow : Window
         }
 
         double value = sender is Slider slider ? slider.Value : SquareSeekSlider.Value;
-        SeekToProgress(this.DataContext, value);
-        EndSeekDrag(this.DataContext);
+        CompleteSeekDrag(this.DataContext, value);
     }
 
     private void SquareSeekSlider_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
@@ -774,6 +773,35 @@ public partial class MiniPlayerWindow : Window
         }
     }
 
+    private void CompleteSeekDrag(object? dataContext, double finalProgress)
+    {
+        if (!_isSeekDragging)
+        {
+            SeekToProgress(dataContext, finalProgress);
+            return;
+        }
+
+        _isSeekDragging = false;
+        if (dataContext is MainViewModel mainVm)
+        {
+            if (mainVm.PlayerControl != null)
+            {
+                mainVm.PlayerControl.StopDragging(finalProgress);
+                mainVm.IsDraggingProgress = false;
+            }
+            else
+            {
+                mainVm.Seek(Math.Clamp(finalProgress, 0.0, 100.0));
+                mainVm.IsDraggingProgress = false;
+                mainVm.AudioService.ResumeAfterSeek();
+            }
+        }
+        else if (dataContext is PlayerControlViewModel playerVm)
+        {
+            playerVm.StopDragging(finalProgress);
+        }
+    }
+
     private void EndSeekDrag(object? dataContext)
     {
         if (!_isSeekDragging)
@@ -784,19 +812,20 @@ public partial class MiniPlayerWindow : Window
         _isSeekDragging = false;
         if (dataContext is MainViewModel mainVm)
         {
-            mainVm.IsDraggingProgress = false;
             if (mainVm.PlayerControl != null)
             {
-                mainVm.PlayerControl.StopDragging();
+                mainVm.PlayerControl.CancelDragging();
+                mainVm.IsDraggingProgress = false;
             }
             else
             {
+                mainVm.IsDraggingProgress = false;
                 mainVm.AudioService.ResumeAfterSeek();
             }
         }
         else if (dataContext is PlayerControlViewModel playerVm)
         {
-            playerVm.StopDragging();
+            playerVm.CancelDragging();
         }
     }
 

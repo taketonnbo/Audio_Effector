@@ -706,7 +706,7 @@ public partial class MainWindow : Window
     {
         _isClosed = true;
         DetachSeekSliderHandlers();
-        _seekSliderController.ResetOnClose(EndSeekDrag);
+        _seekSliderController.ResetOnClose(CancelSeekDrag);
         DetachSettingsUpdatedHandler();
 
         if (_hwndSource != null)
@@ -786,19 +786,43 @@ public partial class MainWindow : Window
         }
     }
 
-    private void EndSeekDrag()
+    private void CompleteSeekDrag(double? finalProgress)
     {
         var vm = DataContext as MainViewModel;
         if (vm != null)
         {
-            vm.IsDraggingProgress = false;
             if (vm.PlayerControl != null)
             {
-                vm.PlayerControl.StopDragging();
+                vm.PlayerControl.StopDragging(finalProgress);
+                vm.IsDraggingProgress = false;
             }
             else
             {
+                if (finalProgress.HasValue)
+                {
+                    vm.Seek(finalProgress.Value);
+                }
+
+                vm.IsDraggingProgress = false;
                 vm.AudioService.ResumeAfterSeek(); // シーク後に再生を再開する
+            }
+        }
+    }
+
+    private void CancelSeekDrag()
+    {
+        var vm = DataContext as MainViewModel;
+        if (vm != null)
+        {
+            if (vm.PlayerControl != null)
+            {
+                vm.PlayerControl.CancelDragging();
+                vm.IsDraggingProgress = false;
+            }
+            else
+            {
+                vm.IsDraggingProgress = false;
+                vm.AudioService.ResumeAfterSeek();
             }
         }
     }
@@ -819,17 +843,18 @@ public partial class MainWindow : Window
 
     /// <summary>
     /// スライダーのドラッグ終了時のイベントハンドラ
-    /// 再生を再開します
+    /// 最終位置へ 1 回だけシークしてから再生を再開します
     /// </summary>
     private void Slider_DragCompleted(object sender, DragCompletedEventArgs e)
     {
         if (_isClosed)
         {
-            _seekSliderController.ResetOnClose(EndSeekDrag);
+            _seekSliderController.ResetOnClose(CancelSeekDrag);
             return;
         }
 
-        _seekSliderController.OnDragCompleted(EndSeekDrag);
+        double? finalProgress = sender is Slider slider ? slider.Value : null;
+        _seekSliderController.OnDragCompleted(() => CompleteSeekDrag(finalProgress));
     }
 
     private void Slider_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
