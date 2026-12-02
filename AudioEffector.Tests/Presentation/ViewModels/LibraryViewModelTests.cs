@@ -2500,4 +2500,54 @@ public sealed class LibraryViewModelTests : IDisposable
         Assert.Equal("Discovery", sut.FilteredAlbums[0].Title);
         Assert.False(sut.IsAlbumSearchEmpty);
     }
+
+    /// <summary>
+    /// AlbumSummaryText が初期状態・追加・1,000件以上の3桁カンマ区切り・検索絞り込み・クリア・削除の各経路で正確に更新されることを検証します。
+    /// </summary>
+    [Fact]
+    public void AlbumSummaryText_初期状態と追加と検索絞り込みと削除と3桁区切り_正確に更新されること()
+    {
+        // Arrange
+        using var sut = CreateViewModel();
+        sut.AlbumSearchDebounceDelay = TimeSpan.Zero;
+
+        // Assert 1: 初期状態
+        Assert.Equal("全 0 作品", sut.AlbumSummaryText);
+
+        // Act 2: アルバム追加
+        var album1 = new Album("Discovery", "Daft Punk");
+        var album2 = new Album("Random Access Memories", "Daft Punk");
+        var album3 = new Album("Currents", "Tame Impala");
+        sut.Albums.Add(album1);
+        sut.Albums.Add(album2);
+        sut.Albums.Add(album3);
+
+        // Assert 2: 通常表示
+        Assert.Equal("全 3 作品", sut.AlbumSummaryText);
+
+        // Act 3: 検索絞り込み（2 件一致）
+        sut.AlbumSearchKeyword = "Daft";
+        Assert.Equal("2 / 3 作品", sut.AlbumSummaryText);
+
+        // Act 4: 検索絞り込み（0 件一致）
+        sut.AlbumSearchKeyword = "NoMatchKeyword";
+        Assert.Equal("0 / 3 作品", sut.AlbumSummaryText);
+
+        // Act 5: 検索クリア
+        sut.ClearAlbumSearchCommand.Execute(null);
+        Assert.Equal("全 3 作品", sut.AlbumSummaryText);
+
+        // Act 6: アルバム削除
+        sut.Albums.Remove(album3);
+        Assert.Equal("全 2 作品", sut.AlbumSummaryText);
+
+        // Act 7: 1,234 作品時の 3 桁カンマ区切り
+        for (int i = 3; i <= 1234; i++)
+        {
+            sut.Albums.Add(new Album($"Album {i}", $"Artist {i}"));
+        }
+
+        // Assert 7
+        Assert.Equal("全 1,234 作品", sut.AlbumSummaryText);
+    }
 }

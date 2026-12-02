@@ -1494,4 +1494,66 @@ public sealed class LibraryViewTests
             Assert.False(listener.HasErrors, $"検索クリア後にバインディングエラーが検出されました: {string.Join("; ", listener.Errors)}");
         });
     }
+
+    /// <summary>
+    /// ツールバー右端の作品数サマリー（AlbumSummaryTextBlock）がダーク・ライト両テーマで
+    /// SecondaryTextForegroundBrush 適用・バインディングエラー 0 件で描画され、追加・検索・クリアに即時連動することを検証します。
+    /// </summary>
+    [Theory]
+    [InlineData("DarkTheme.xaml")]
+    [InlineData("LightTheme.xaml")]
+    public void Toolbar_作品数サマリー_ダークライト両テーマで描画され追加と検索絞り込みに連動すること(string themeFileName)
+    {
+        RunInStaThread(() =>
+        {
+            // Arrange
+            using var vm = CreateViewModel();
+            vm.AlbumSearchDebounceDelay = TimeSpan.Zero;
+            using var listener = new BindingErrorTraceListener();
+            EnsureApplicationResources();
+
+            var host = new Grid
+            {
+                Name = "MainWindowRoot",
+                DataContext = new MainWindowHostStub()
+            };
+            NameScope.SetNameScope(host, new NameScope());
+            host.RegisterName("MainWindowRoot", host);
+
+            var sut = new LibraryView { DataContext = vm };
+            AttachThemeResources(sut.Resources, themeFileName);
+            host.Children.Add(sut);
+
+            host.Measure(new Size(960, 640));
+            host.Arrange(new Rect(0, 0, 960, 640));
+            host.UpdateLayout();
+
+            var summaryBlock = FindVisualChildren<TextBlock>(sut).Single(tb => tb.Name == "AlbumSummaryTextBlock");
+            var expectedSecondaryBrush = Assert.IsAssignableFrom<Brush>(sut.FindResource("SecondaryTextForegroundBrush"));
+
+            // Assert (初期)
+            Assert.False(listener.HasErrors, $"作品数サマリー描画でバインディングエラーが検出されました: {string.Join("; ", listener.Errors)}");
+            Assert.Equal(2, Grid.GetColumn(summaryBlock));
+            Assert.Equal(12, summaryBlock.FontSize);
+            Assert.Equal(expectedSecondaryBrush, summaryBlock.Foreground);
+            Assert.Equal("全 0 作品", summaryBlock.Text);
+
+            // Act 1: アルバム追加
+            vm.Albums.Add(new Album("Discovery", "Daft Punk"));
+            vm.Albums.Add(new Album("Currents", "Tame Impala"));
+            host.UpdateLayout();
+            Assert.Equal("全 2 作品", summaryBlock.Text);
+
+            // Act 2: 検索絞り込み
+            vm.AlbumSearchKeyword = "Daft";
+            host.UpdateLayout();
+            Assert.Equal("1 / 2 作品", summaryBlock.Text);
+
+            // Act 3: 検索クリア
+            vm.ClearAlbumSearchCommand.Execute(null);
+            host.UpdateLayout();
+            Assert.Equal("全 2 作品", summaryBlock.Text);
+            Assert.False(listener.HasErrors, $"作品数サマリー更新後にバインディングエラーが検出されました: {string.Join("; ", listener.Errors)}");
+        });
+    }
 }
