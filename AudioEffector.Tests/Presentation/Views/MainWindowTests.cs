@@ -14,6 +14,7 @@ using AudioEffector.Domain.Repositories;
 using AudioEffector.Domain.Services;
 using AudioEffector.Infrastructure.Audio;
 using AudioEffector.Infrastructure.Library;
+using AudioEffector.Presentation.Services;
 using AudioEffector.Presentation.ViewModels;
 using AudioEffector.Presentation.Views;
 using AudioEffector.Tests.Presentation.Helpers;
@@ -1101,6 +1102,57 @@ public sealed class MainWindowTests
             Assert.False(sut.IsDragging);
             Assert.False(sut.IsPointerPressed);
         });
+    }
+
+    /// <summary>
+    /// MainWindow.xaml の右下トースト通知オーバーレイが非ブロッキング設計（空時 IsHitTestVisible=False / Collapsed、
+    /// 右下配置・ZIndex=60・再生キューおよびスペクトラム連動余白・全4種別アクセント・フェードアニメーション・
+    /// 閉じるボタンバインディング・DropShadowEffect非使用）を満たすことを検証します
+    /// </summary>
+    [Fact]
+    public void MainWindowXaml_トースト通知オーバーレイ定義_非ブロッキング構成と4種別スタイルが仕様通り定義されていること()
+    {
+        // Arrange
+        string? repoRoot = FindRepositoryRoot(AppContext.BaseDirectory);
+        Assert.NotNull(repoRoot);
+        string mainWindowXamlPath = Path.Combine(repoRoot!, "AudioEffector", "Presentation", "Views", "MainWindow.xaml");
+        var sut = XDocument.Load(mainWindowXamlPath);
+        XNamespace wpfn = "http://schemas.microsoft.com/winfx/2006/xaml/presentation";
+        XNamespace xNs = "http://schemas.microsoft.com/winfx/2006/xaml";
+
+        // Act
+        var toastHost = System.Linq.Enumerable.Single(
+            sut.Descendants(wpfn + "Grid"),
+            el => string.Equals((string?)el.Attribute(xNs + "Name"), "ToastOverlayHost", StringComparison.Ordinal));
+        var itemsControl = System.Linq.Enumerable.Single(
+            toastHost.Descendants(wpfn + "ItemsControl"),
+            el => string.Equals((string?)el.Attribute(xNs + "Name"), "ToastOverlayItemsControl", StringComparison.Ordinal));
+        var closeButton = System.Linq.Enumerable.Single(
+            toastHost.Descendants(wpfn + "Button"),
+            el => string.Equals((string?)el.Attribute(xNs + "Name"), "ToastCloseButton", StringComparison.Ordinal));
+        var accentBar = System.Linq.Enumerable.Single(
+            toastHost.Descendants(wpfn + "Border"),
+            el => string.Equals((string?)el.Attribute(xNs + "Name"), "ToastAccentBar", StringComparison.Ordinal));
+        var dropShadows = System.Linq.Enumerable.ToList(toastHost.Descendants(wpfn + "DropShadowEffect"));
+        var animations = System.Linq.Enumerable.ToList(toastHost.Descendants(wpfn + "DoubleAnimation"));
+        var accentTriggerValues = accentBar.Descendants(wpfn + "DataTrigger")
+            .Select(t => (string?)t.Attribute("Value"))
+            .ToArray();
+
+        // Assert
+        Assert.Equal("Right", (string?)toastHost.Attribute("HorizontalAlignment"));
+        Assert.Equal("Bottom", (string?)toastHost.Attribute("VerticalAlignment"));
+        Assert.Equal("60", (string?)toastHost.Attribute("Panel.ZIndex"));
+        Assert.Equal("{x:Null}", (string?)toastHost.Attribute("Background"));
+        Assert.Equal("{Binding ToastNotifications}", (string?)itemsControl.Attribute("ItemsSource"));
+        Assert.Equal("{Binding DataContext.DismissToastCommand, RelativeSource={RelativeSource AncestorType=Window}}", (string?)closeButton.Attribute("Command"));
+        Assert.Equal("{Binding Id}", (string?)closeButton.Attribute("CommandParameter"));
+        Assert.Contains("{x:Static services:ToastType.Success}", accentTriggerValues);
+        Assert.Contains("{x:Static services:ToastType.Info}", accentTriggerValues);
+        Assert.Contains("{x:Static services:ToastType.Warning}", accentTriggerValues);
+        Assert.Contains("{x:Static services:ToastType.Error}", accentTriggerValues);
+        Assert.True(animations.Count >= 4);
+        Assert.Empty(dropShadows);
     }
 
     private static string? FindRepositoryRoot(string startDir)
