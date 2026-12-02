@@ -1937,10 +1937,27 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
     }
 
     /// <summary>
-    /// シーク確定を行わずにドラッグ状態のみを解除し再生状態を復元します（ウィンドウ終了・切替時用）
+    /// シーク確定を行わずにドラッグ状態のみを解除し、再生位置表示を実位置へ復元して再生状態を再開します（ウィンドウ終了・切替時用）
     /// </summary>
     public void CancelDragging()
     {
+        var total = _audioService.TotalTime;
+        if (total.TotalSeconds > 0)
+        {
+            var current = _audioService.CurrentTime;
+            _isUpdatingProgressInternally = true;
+            try
+            {
+                Progress = Math.Clamp((current.TotalSeconds / total.TotalSeconds) * 100.0, 0.0, 100.0);
+            }
+            finally
+            {
+                _isUpdatingProgressInternally = false;
+            }
+
+            CurrentTimeDisplay = current.ToString(@"mm\:ss", System.Globalization.CultureInfo.InvariantCulture);
+        }
+
         IsDraggingProgress = false;
         _audioService.ResumeAfterSeek();
     }
