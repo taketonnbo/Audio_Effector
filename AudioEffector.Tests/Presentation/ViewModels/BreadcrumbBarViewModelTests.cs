@@ -343,6 +343,7 @@ public sealed class BreadcrumbBarViewModelTests
         // Arrange
         int factoryCallCount = 0;
         var notifiedProperties = new List<string?>();
+        int siblingCountAtDropDownOpenNotification = -1;
         var sut = new BreadcrumbItemViewModel(
             label: "Album Alpha",
             isCurrent: true,
@@ -352,7 +353,14 @@ public sealed class BreadcrumbBarViewModelTests
                 factoryCallCount++;
                 return [new BreadcrumbSiblingItemViewModel("Album Alpha", () => { }, isSelected: true)];
             });
-        sut.PropertyChanged += (_, e) => notifiedProperties.Add(e.PropertyName);
+        sut.PropertyChanged += (_, e) =>
+        {
+            notifiedProperties.Add(e.PropertyName);
+            if (e.PropertyName == nameof(BreadcrumbItemViewModel.IsDropDownOpen) && sut.IsDropDownOpen && siblingCountAtDropDownOpenNotification < 0)
+            {
+                siblingCountAtDropDownOpenNotification = sut.SiblingItems.Count;
+            }
+        };
 
         // Act 1: 展開前に SiblingItems を参照（WPF バインディング評価相当）
         var beforeOpen = sut.SiblingItems;
@@ -370,7 +378,8 @@ public sealed class BreadcrumbBarViewModelTests
         sut.IsDropDownOpen = true;
         var afterSecondOpen = sut.SiblingItems;
 
-        // Assert 2: ファクトリは初回 1 回のみ実行され、SiblingItems 変更通知が発火していること
+        // Assert 2: IsDropDownOpen 通知時点で既に SiblingItems がロード済みであり、ファクトリは初回 1 回のみ実行されること
+        Assert.Equal(1, siblingCountAtDropDownOpenNotification);
         Assert.Equal(1, factoryCallCount);
         Assert.Single(afterFirstOpen);
         Assert.Same(afterFirstOpen, afterSecondOpen);
