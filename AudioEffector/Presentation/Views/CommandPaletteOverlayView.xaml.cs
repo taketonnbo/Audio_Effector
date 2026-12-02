@@ -96,6 +96,12 @@ public partial class CommandPaletteOverlayView : UserControl
                 return typed;
             }
 
+            if (current is not Visual && current is not System.Windows.Media.Media3D.Visual3D)
+            {
+                current = LogicalTreeHelper.GetParent(current);
+                continue;
+            }
+
             current = VisualTreeHelper.GetParent(current);
         }
 

@@ -348,8 +348,8 @@
         <Setter Property="WindowChrome.IsHitTestVisibleInChrome" Value="True"/>
         <Setter Property="Height" Value="24"/>
         <Setter Property="MinWidth" Value="220"/>
-        <Setter Property="MaxWidth" Value="420"/>
-        <Setter Property="HorizontalAlignment" Value="Center"/>
+        <Setter Property="MaxWidth" Value="360"/>
+        <Setter Property="HorizontalAlignment" Value="Stretch"/>
         <Setter Property="VerticalAlignment" Value="Center"/>
         <Setter Property="Padding" Value="10,0"/>
         <Setter Property="Background" Value="{DynamicResource TitleBarSurfaceBrush}"/>

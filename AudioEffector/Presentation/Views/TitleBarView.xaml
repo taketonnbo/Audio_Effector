@@ -61,7 +61,7 @@
                         Command="{Binding OpenCommandPaletteCommand}"
                         ToolTip="グローバル検索・コマンドパレット (Ctrl+K / Ctrl+Shift+P)"
                         AutomationProperties.Name="グローバル検索とコマンドパレットを開く">
-                    <Grid Width="300">
+                    <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto"/>
                             <ColumnDefinition Width="*"/>
