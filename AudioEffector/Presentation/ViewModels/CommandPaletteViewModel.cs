@@ -449,7 +449,7 @@ public sealed class CommandPaletteViewModel : ViewModelBase, IDisposable
     public static CommandPaletteMode ParseQuery(string? rawQuery, out string keyword)
     {
         string trimmedStart = (rawQuery ?? string.Empty).TrimStart();
-        if (trimmedStart.StartsWith('>'))
+        if (trimmedStart.StartsWith('>') || trimmedStart.StartsWith('＞'))
         {
             keyword = trimmedStart.Substring(1).Trim();
             return CommandPaletteMode.Command;
@@ -514,6 +514,9 @@ public sealed class CommandPaletteViewModel : ViewModelBase, IDisposable
         if (mode == CommandPaletteMode.Command)
         {
             IReadOnlyList<CommandPaletteActionDescriptor> commands = _commandsProvider() ?? Array.Empty<CommandPaletteActionDescriptor>();
+            CommandPaletteActionDescriptor[] executableCommands = commands
+                .Where(c => c.CanExecute == null || c.CanExecute())
+                .ToArray();
             return new SearchSnapshot(
                 mode,
                 keyword,
@@ -521,7 +524,7 @@ public sealed class CommandPaletteViewModel : ViewModelBase, IDisposable
                 Array.Empty<Album>(),
                 Array.Empty<UserPlaylist>(),
                 Array.Empty<(string, int)>(),
-                commands.ToArray());
+                executableCommands);
         }
 
         if (mode == CommandPaletteMode.Tag)
@@ -574,11 +577,6 @@ public sealed class CommandPaletteViewModel : ViewModelBase, IDisposable
 
         foreach (CommandPaletteActionDescriptor command in commands)
         {
-            if (command.CanExecute != null && !command.CanExecute())
-            {
-                continue;
-            }
-
             string searchable = string.Concat(command.Title, " ", command.Subtitle, " ", command.Keywords);
             if (!TryScoreMatch(command.Title, searchable, tokens, out int score))
             {

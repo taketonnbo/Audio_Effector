@@ -133,7 +133,8 @@ public partial class MainWindow : Window
             CommandPaletteKeyHandlingResult paletteResult = HandleCommandPaletteKeyInput(
                 resolvedKey,
                 Keyboard.Modifiers,
-                vm.CommandPalette);
+                vm.CommandPalette,
+                isImeProcessed: e.Key == Key.ImeProcessed);
 
             if (paletteResult == CommandPaletteKeyHandlingResult.Handled)
             {
@@ -185,11 +186,13 @@ public partial class MainWindow : Window
     /// <param name="key">解決済みキー</param>
     /// <param name="modifiers">修飾キー</param>
     /// <param name="palette">コマンドパレットViewModel</param>
+    /// <param name="isImeProcessed">IME 変換処理中のキー入力（<see cref="Key.ImeProcessed"/>）かどうか</param>
     /// <returns>処理結果</returns>
     internal static CommandPaletteKeyHandlingResult HandleCommandPaletteKeyInput(
         Key key,
         ModifierKeys modifiers,
-        CommandPaletteViewModel? palette)
+        CommandPaletteViewModel? palette,
+        bool isImeProcessed = false)
     {
         if (palette == null)
         {
@@ -211,6 +214,12 @@ public partial class MainWindow : Window
         if (!palette.IsOpen)
         {
             return CommandPaletteKeyHandlingResult.NotHandled;
+        }
+
+        if (isImeProcessed && modifiers == ModifierKeys.None)
+        {
+            // 日本語 IME 変換中の Enter / ↑ / ↓ / Esc を横取りせず IME 確定・候補操作へそのまま通過させる
+            return CommandPaletteKeyHandlingResult.PassToTextInput;
         }
 
         if (modifiers == ModifierKeys.None)
