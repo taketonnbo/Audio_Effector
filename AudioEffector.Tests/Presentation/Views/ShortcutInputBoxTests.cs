@@ -207,4 +207,112 @@ public sealed class ShortcutInputBoxTests
             }
         });
     }
+
+    private sealed class DuplicateShortcutContext
+    {
+        public ShortcutKeyConfig PlayPause { get; set; } = ShortcutKeyHelper.CreateConfig(Key.P, ModifierKeys.Control);
+        public ShortcutKeyConfig NextTrack { get; set; } = ShortcutKeyHelper.CreateConfig(Key.N, ModifierKeys.Control);
+    }
+
+    /// <summary>
+    /// アプリ内の他機能と重複するショートカットを入力した場合、MessageBox を出さずインライン警告が表示され、
+    /// 有効な別キー入力で警告が自動クリアされることを検証します。
+    /// </summary>
+    [Fact]
+    public void TryAssignShortcut_アプリ内重複キー入力時_インライン警告が表示され有効キー入力でクリアされること()
+    {
+        RunInStaThread(() =>
+        {
+            // Arrange
+            var context = new DuplicateShortcutContext();
+            var sut = new ShortcutInputBox
+            {
+                DataContext = context,
+                Shortcut = context.NextTrack,
+                ExternalShortcutInUseChecker = (_, _) => false
+            };
+            var warningTextBlock = Assert.IsType<TextBlock>(sut.FindName("WarningTextBlock"));
+
+            // Act 1: PlayPause と重複する Ctrl+P を割り当て試行
+            bool duplicateAssigned = sut.TryAssignShortcut(Key.P, ModifierKeys.Control);
+
+            // Assert 1: 拒否されインライン警告が表示されること
+            Assert.False(duplicateAssigned);
+            Assert.True(sut.HasWarning);
+            Assert.Contains("既に別の機能に割り当てられています", sut.WarningMessage);
+            Assert.Equal(Visibility.Visible, warningTextBlock.Visibility);
+            Assert.Equal(sut.WarningMessage, warningTextBlock.Text);
+
+            // Act 2: 重複しない Ctrl+K を割り当て
+            bool validAssigned = sut.TryAssignShortcut(Key.K, ModifierKeys.Control);
+
+            // Assert 2: 成功しインライン警告がクリアされること
+            Assert.True(validAssigned);
+            Assert.False(sut.HasWarning);
+            Assert.Equal(string.Empty, sut.WarningMessage);
+            Assert.Equal(Visibility.Collapsed, warningTextBlock.Visibility);
+        });
+    }
+
+    /// <summary>
+    /// 他アプリ・システムと競合するショートカットを入力した場合、MessageBox を出さずインライン警告が表示され、
+    /// Delete キーによるクリア操作で警告が消えることを検証します。
+    /// </summary>
+    [Fact]
+    public void TryAssignShortcut_他アプリ競合キー入力時_インライン警告が表示されクリア操作で消えること()
+    {
+        RunInStaThread(() =>
+        {
+            // Arrange
+            var sut = new ShortcutInputBox
+            {
+                ExternalShortcutInUseChecker = (key, modifiers) => key == Key.F12 && modifiers == ModifierKeys.Control
+            };
+            var hostWindow = new Window
+            {
+                Content = sut,
+                Width = 320,
+                Height = 140,
+                WindowStartupLocation = WindowStartupLocation.Manual,
+                Left = -2000,
+                Top = -2000,
+                ShowInTaskbar = false
+            };
+
+            try
+            {
+                hostWindow.Show();
+                var warningTextBlock = Assert.IsType<TextBlock>(sut.FindName("WarningTextBlock"));
+                var inputBox = Assert.IsType<TextBox>(sut.FindName("InputTextBox"));
+                var presentationSource = PresentationSource.FromVisual(hostWindow);
+                Assert.NotNull(presentationSource);
+
+                // Act 1: 他アプリ競合キーを割り当て試行
+                bool assigned = sut.TryAssignShortcut(Key.F12, ModifierKeys.Control);
+
+                // Assert 1: 拒否されインライン警告が表示されること
+                Assert.False(assigned);
+                Assert.True(sut.HasWarning);
+                Assert.Contains("他のアプリまたはシステムで既に使われている", sut.WarningMessage);
+                Assert.Equal(Visibility.Visible, warningTextBlock.Visibility);
+
+                // Act 2: Delete キーでクリア
+                var deleteArgs = new KeyEventArgs(Keyboard.PrimaryDevice, presentationSource!, 0, Key.Delete)
+                {
+                    RoutedEvent = Keyboard.PreviewKeyDownEvent
+                };
+                inputBox.RaiseEvent(deleteArgs);
+
+                // Assert 2: 警告が非表示・空にクリアされること
+                Assert.True(deleteArgs.Handled);
+                Assert.False(sut.HasWarning);
+                Assert.Equal(string.Empty, sut.WarningMessage);
+                Assert.Equal(Visibility.Collapsed, warningTextBlock.Visibility);
+            }
+            finally
+            {
+                hostWindow.Close();
+            }
+        });
+    }
 }

@@ -644,4 +644,36 @@ public sealed class PlaylistViewModelTests
         Assert.Equal(ToastType.Info, toastService.Calls[3].Type);
         Assert.Contains("Night Drive", toastService.Calls[3].Message);
     }
+
+    /// <summary>
+    /// プレイリスト追加系コマンドがトラック未選択時は CanExecute=false、選択または有効パラメーター指定時は CanExecute=true となることを検証します。
+    /// </summary>
+    [Fact]
+    public void プレイリスト追加コマンド_トラック選択状態とパラメーター有無_CanExecuteが正しく切り替わること()
+    {
+        // Arrange
+        var service = new PlaylistApplicationService(_playlistRepoMock.Object, _trackRepoMock.Object, _eventBus);
+        using var sut = new PlaylistViewModel(service, _libraryAppService, _audioServiceMock.Object, _eventBus);
+        var track = new Track { Title = "Track A", FilePath = @"C:\Music\a.mp3" };
+        var emptyAlbum = new Album("Empty", "Artist", 2024, Array.Empty<Track>());
+        var filledAlbum = new Album("Filled", "Artist", 2024, [track]);
+        sut.PlaylistTracks.Add(track);
+
+        // Act & Assert 1: 未選択・null パラメーター時はすべて実行不可
+        Assert.False(sut.AddSelectedToPlaylistCommand.CanExecute(null));
+        Assert.False(sut.AddSelectedToPlaylistCommand.CanExecute(Array.Empty<Track>()));
+        Assert.False(sut.AddSelectedToPlaylistCommand.CanExecute(emptyAlbum));
+        Assert.False(sut.ShowAddToPlaylistDialogCommand.CanExecute(null));
+        Assert.False(sut.ShowAddAlbumToPlaylistDialogCommand.CanExecute(null));
+        Assert.False(sut.ShowAddAlbumToPlaylistDialogCommand.CanExecute(emptyAlbum));
+
+        // Act & Assert 2: 選択後および有効パラメーター指定時は実行可能
+        track.IsSelected = true;
+        Assert.True(sut.AddSelectedToPlaylistCommand.CanExecute(null));
+        Assert.True(sut.AddSelectedToPlaylistCommand.CanExecute(track));
+        Assert.True(sut.AddSelectedToPlaylistCommand.CanExecute(filledAlbum));
+        Assert.True(sut.AddSelectedToPlaylistCommand.CanExecute(new[] { track }));
+        Assert.True(sut.ShowAddToPlaylistDialogCommand.CanExecute(track));
+        Assert.True(sut.ShowAddAlbumToPlaylistDialogCommand.CanExecute(filledAlbum));
+    }
 }
