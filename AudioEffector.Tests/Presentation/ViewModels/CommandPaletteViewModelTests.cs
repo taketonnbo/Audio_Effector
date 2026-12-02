@@ -82,10 +82,12 @@ public sealed class CommandPaletteViewModelTests
     }
 
     /// <summary>
-    /// コマンドモード（&gt; プレフィックス）で実行可能コマンドのみが絞り込まれ、確定時にアクションが実行されることを検証します
+    /// コマンドモード（&gt; / ＞ プレフィックス）で実行可能コマンドのみが絞り込まれ、確定時にアクションが実行されることを検証します
     /// </summary>
-    [Fact]
-    public void コマンドモード_プレフィックス入力と確定実行_該当コマンドが絞り込み実行され実行不可コマンドは除外されること()
+    [Theory]
+    [InlineData(">テーマ")]
+    [InlineData("＞テーマ")]
+    public void コマンドモード_プレフィックス入力と確定実行_該当コマンドが絞り込み実行され実行不可コマンドは除外されること(string query)
     {
         // Arrange
         int themeToggleCount = 0;
@@ -126,7 +128,7 @@ public sealed class CommandPaletteViewModelTests
 
         // Act
         sut.Open(CommandPaletteMode.Command);
-        sut.QueryText = ">テーマ";
+        sut.QueryText = query;
 
         // Assert
         Assert.Equal(CommandPaletteMode.Command, sut.CurrentMode);
@@ -403,5 +405,109 @@ public sealed class CommandPaletteViewModelTests
             MainWindow.CommandPaletteKeyHandlingResult.Handled,
             MainWindow.HandleCommandPaletteKeyInput(Key.Escape, ModifierKeys.None, sut));
         Assert.False(sut.IsOpen);
+    }
+
+    /// <summary>
+    /// 日本語 IME 変換処理中（isImeProcessed=true）の Enter / 上下矢印 / Esc がコマンドパレットに横取りされず、
+    /// 候補誤実行・選択移動・クローズが発生しないことを検証します
+    /// </summary>
+    [Theory]
+    [InlineData(Key.Enter)]
+    [InlineData(Key.Down)]
+    [InlineData(Key.Up)]
+    [InlineData(Key.Escape)]
+    public void HandleCommandPaletteKeyInput_IME変換処理中キー入力時_横取りせず文字入力へ通過すること(Key imeResolvedKey)
+    {
+        // Arrange
+        int executedCount = 0;
+        CommandPaletteActionDescriptor[] commands =
+        [
+            new() { Id = "cmd:1", Title = "First Command", Execute = () => executedCount++ },
+            new() { Id = "cmd:2", Title = "Second Command", Execute = () => executedCount += 10 }
+        ];
+
+        using var sut = new CommandPaletteViewModel(
+            tracksProvider: () => Array.Empty<Track>(),
+            albumsProvider: () => Array.Empty<Album>(),
+            playlistsProvider: () => Array.Empty<UserPlaylist>(),
+            tagsProvider: () => Array.Empty<(string, int)>(),
+            commandsProvider: () => commands,
+            onTrackSelected: _ => { },
+            onAlbumSelected: _ => { },
+            onArtistSelected: _ => { },
+            onPlaylistSelected: _ => { },
+            onTagSelected: _ => { },
+            searchDebounceDelay: TimeSpan.Zero);
+
+        sut.Open(CommandPaletteMode.Command);
+        Assert.True(sut.IsOpen);
+        Assert.Equal(0, sut.SelectedIndex);
+
+        // Act
+        MainWindow.CommandPaletteKeyHandlingResult result = MainWindow.HandleCommandPaletteKeyInput(
+            imeResolvedKey,
+            ModifierKeys.None,
+            sut,
+            isImeProcessed: true);
+
+        // Assert
+        Assert.Equal(MainWindow.CommandPaletteKeyHandlingResult.PassToTextInput, result);
+        Assert.True(sut.IsOpen);
+        Assert.Equal(0, sut.SelectedIndex);
+        Assert.Equal(0, executedCount);
+    }
+
+    /// <summary>
+    /// デバウンス付き非同期コマンド検索時に CanExecute がバックグラウンドスレッドではなく呼び出し元スレッドで事前評価されることを検証します
+    /// </summary>
+    [Fact]
+    public async Task デバウンスコマンド検索_非同期実行時_CanExecuteが呼び出し元スレッドで事前評価されること()
+    {
+        // Arrange
+        int callingThreadId = Environment.CurrentManagedThreadId;
+        var evaluatedThreadIds = new List<int>();
+        CommandPaletteActionDescriptor[] commands =
+        [
+            new()
+            {
+                Id = "cmd:theme",
+                Title = "テーマ切替",
+                CanExecute = () =>
+                {
+                    evaluatedThreadIds.Add(Environment.CurrentManagedThreadId);
+                    return true;
+                },
+                Execute = () => { }
+            }
+        ];
+
+        using var sut = new CommandPaletteViewModel(
+            tracksProvider: () => Array.Empty<Track>(),
+            albumsProvider: () => Array.Empty<Album>(),
+            playlistsProvider: () => Array.Empty<UserPlaylist>(),
+            tagsProvider: () => Array.Empty<(string, int)>(),
+            commandsProvider: () => commands,
+            onTrackSelected: _ => { },
+            onAlbumSelected: _ => { },
+            onArtistSelected: _ => { },
+            onPlaylistSelected: _ => { },
+            onTagSelected: _ => { },
+            searchDebounceDelay: TimeSpan.FromMilliseconds(20));
+
+        // Act
+        sut.Open(CommandPaletteMode.Command);
+        evaluatedThreadIds.Clear();
+        sut.QueryText = ">テーマ";
+
+        var deadline = DateTime.UtcNow.AddSeconds(3);
+        while (DateTime.UtcNow < deadline && sut.Results.Count != 1)
+        {
+            await Task.Delay(15);
+        }
+
+        // Assert
+        Assert.Single(sut.Results);
+        Assert.NotEmpty(evaluatedThreadIds);
+        Assert.All(evaluatedThreadIds, id => Assert.Equal(callingThreadId, id));
     }
 }

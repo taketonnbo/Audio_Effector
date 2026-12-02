@@ -83,6 +83,10 @@ public sealed class CommandPaletteOverlayViewTests
                 Assert.Equal(Visibility.Visible, sut.Visibility);
 
                 var listBox = Assert.IsType<ListBox>(sut.FindName("ResultsListBox"));
+                var backdropBorder = Assert.IsType<Border>(sut.FindName("BackdropBorder"));
+                var paletteCardBorder = Assert.IsType<Border>(sut.FindName("PaletteCardBorder"));
+                Assert.True(System.Windows.Shell.WindowChrome.GetIsHitTestVisibleInChrome(backdropBorder));
+                Assert.True(System.Windows.Shell.WindowChrome.GetIsHitTestVisibleInChrome(paletteCardBorder));
                 Assert.True(VirtualizingPanel.GetIsVirtualizing(listBox));
                 Assert.Equal(VirtualizationMode.Recycling, VirtualizingPanel.GetVirtualizationMode(listBox));
                 Assert.Equal(ScrollUnit.Pixel, VirtualizingPanel.GetScrollUnit(listBox));
