@@ -22,6 +22,9 @@ public static class DependencyInjection
         // UI スレッドディスパッチャー（Infrastructure層のヘッドレス既定実装をWPF実装で上書き）
         services.Replace(ServiceDescriptor.Singleton<IUiDispatcher, WpfUiDispatcher>());
 
+        // 共通カスタムダイアログサービス
+        services.AddSingleton<IDialogService, DialogService>();
+
         // 状態保持および画面間共有のため各ViewModelはSingleton登録
         services.AddSingleton<PlayerControlViewModel>();
         services.AddSingleton<LibraryViewModel>();
