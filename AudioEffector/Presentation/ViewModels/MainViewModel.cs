@@ -1249,7 +1249,8 @@ namespace AudioEffector.Presentation.ViewModels
                     _audioService,
                     new Infrastructure.Audio.NAudioPlaybackEngine(),
                     new Application.Common.InMemoryEventBus(),
-                    _settingsService);
+                    _settingsService,
+                    toastService: _toastService);
 #pragma warning restore CA2000 // オブジェクトの破棄
             }
 
@@ -1302,7 +1303,8 @@ namespace AudioEffector.Presentation.ViewModels
                         new InMemoryEventBus()),
                     _audioService,
                     _settingsService,
-                    Playlist);
+                    Playlist,
+                    toastService: _toastService);
 #pragma warning restore CA2000 // オブジェクトの破棄
             }
 
@@ -1446,7 +1448,8 @@ namespace AudioEffector.Presentation.ViewModels
                         sharedStatsRepo,
                         Library!,
                         _audioService,
-                        listeningStatsService: sharedListeningStatsService);
+                        listeningStatsService: sharedListeningStatsService,
+                        toastService: _toastService);
                 }
                 else
                 {
@@ -1457,7 +1460,8 @@ namespace AudioEffector.Presentation.ViewModels
                             recentRepo,
                             Library!,
                             _audioService,
-                            listeningStatsService: sharedListeningStatsService);
+                            listeningStatsService: sharedListeningStatsService,
+                            toastService: _toastService);
                     }
                     else
                     {
@@ -1468,7 +1472,8 @@ namespace AudioEffector.Presentation.ViewModels
                             sharedStatsRepo,
                             Library!,
                             _audioService,
-                            listeningStatsService: sharedListeningStatsService);
+                            listeningStatsService: sharedListeningStatsService,
+                            toastService: _toastService);
                     }
                 }
                 _ownsRecent = true;
@@ -1535,7 +1540,8 @@ namespace AudioEffector.Presentation.ViewModels
                     lrcGenAppService,
                     _audioService,
                     sharedUiDispatcher,
-                    _settingsService);
+                    _settingsService,
+                    _toastService);
                 _ownsLrcGenerator = true;
             }
 
@@ -1584,7 +1590,8 @@ namespace AudioEffector.Presentation.ViewModels
                     sharedSmartTagsService,
                     _audioService,
                     sharedUiDispatcher,
-                    Library);
+                    Library,
+                    _toastService);
                 _ownsSmartTags = true;
             }
 
@@ -1613,7 +1620,8 @@ namespace AudioEffector.Presentation.ViewModels
                     Library!,
                     _audioService,
                     sharedUiDispatcher,
-                    Playlist);
+                    Playlist,
+                    _toastService);
                 _ownsLibraryStats = true;
             }
 
@@ -1708,7 +1716,8 @@ namespace AudioEffector.Presentation.ViewModels
                 settingsService: _settingsService,
                 audioTranscodeService: transcodeService,
                 lrcParser: deviceLrcParser,
-                onLibraryImportCompleted: OnDeviceLibraryImportCompleted);
+                onLibraryImportCompleted: OnDeviceLibraryImportCompleted,
+                toastService: _toastService);
             ShowSettingsCommand = new RelayCommand(o => ShowSettings());
             ToggleSidebarPinCommand = new RelayCommand(_ => IsSidebarPinned = !IsSidebarPinned);
             ToggleAlwaysOnTopCommand = new RelayCommand(_ => IsAlwaysOnTop = !IsAlwaysOnTop);
@@ -3686,6 +3695,7 @@ namespace AudioEffector.Presentation.ViewModels
 
                 bool changed = _isDeviceConnected != snapshot.IsConnected;
                 bool topologyChanged = !string.Equals(_lastDeviceSignature, snapshot.Signature, StringComparison.OrdinalIgnoreCase);
+                bool wasInDeviceSync = CurrentViewType == ViewType.DeviceSync;
                 _lastDeviceSignature = snapshot.Signature;
 
                 ConnectedDeviceDisplayText = snapshot.IsConnected ? snapshot.DisplayName : string.Empty;
@@ -3699,9 +3709,18 @@ namespace AudioEffector.Presentation.ViewModels
                     DeviceBrowser.RefreshDrives();
                 }
 
-                if (!IsDeviceConnected && CurrentViewType == ViewType.DeviceSync)
+                if (!IsDeviceConnected && (wasInDeviceSync || CurrentViewType == ViewType.DeviceSync))
                 {
                     CurrentViewType = ViewType.Albums;
+                    _toastService.ShowWarning("接続機器が切断されたため、ライブラリ画面へ戻りました");
+                }
+                else if (changed && snapshot.IsConnected)
+                {
+                    _toastService.ShowInfo("外部機器を検出しました");
+                }
+                else if (changed && !snapshot.IsConnected)
+                {
+                    _toastService.ShowInfo("外部機器の接続が解除されました");
                 }
             }
 
@@ -4292,7 +4311,8 @@ namespace AudioEffector.Presentation.ViewModels
                 listeningStatsService: _listeningStatsService,
                 resetConfirmationPrompt: null,
                 imageFilePicker: null,
-                currentAlbumArtProvider: GetActiveAlbumArtForTabBackground);
+                currentAlbumArtProvider: GetActiveAlbumArtForTabBackground,
+                toastService: _toastService);
 
             void OnDataDirectoryChanged() => ReloadDataAfterDirectoryChange();
             void OnAlbumArtSizeChanged(AlbumArtGridSize size) => Library?.ApplyAlbumArtSize(size);
@@ -4777,9 +4797,33 @@ namespace AudioEffector.Presentation.ViewModels
             PlayerControl?.SetPlaybackList(tracks, name, subtitle, updateAudioService: false);
         }
 
-        private void OnAllSongsEnqueueRequested(IReadOnlyList<Track> tracks, bool playNext)
+        private void EnqueueTracksAndNotify(IReadOnlyList<Track> tracks, bool playNext)
         {
             _audioService.EnqueueTracks(tracks, playNext);
+            if (tracks == null || tracks.Count == 0)
+            {
+                return;
+            }
+
+            if (tracks.Count == 1)
+            {
+                string message = playNext
+                    ? $"「{tracks[0].Title}」を次に再生に追加しました"
+                    : $"「{tracks[0].Title}」を再生キューに追加しました";
+                _toastService.ShowInfo(message);
+            }
+            else
+            {
+                string message = playNext
+                    ? $"{tracks.Count} 曲を次に再生に追加しました"
+                    : $"{tracks.Count} 曲を再生キューに追加しました";
+                _toastService.ShowInfo(message);
+            }
+        }
+
+        private void OnAllSongsEnqueueRequested(IReadOnlyList<Track> tracks, bool playNext)
+        {
+            EnqueueTracksAndNotify(tracks, playNext);
         }
 
         private void OnArtistsPlaybackRequested(IReadOnlyList<Track> tracks, Track? startTrack, string name, string subtitle)
@@ -4792,7 +4836,7 @@ namespace AudioEffector.Presentation.ViewModels
 
         private void OnArtistsEnqueueRequested(IReadOnlyList<Track> tracks, bool playNext)
         {
-            _audioService.EnqueueTracks(tracks, playNext);
+            EnqueueTracksAndNotify(tracks, playNext);
         }
 
         private void OnRecentPlaybackRequested(IReadOnlyList<Track> tracks, Track? startTrack, string name, string subtitle)
@@ -4818,7 +4862,7 @@ namespace AudioEffector.Presentation.ViewModels
 
         private void OnAlbumDetailEnqueueRequested(IReadOnlyList<Track> tracks, bool playNext)
         {
-            _audioService.EnqueueTracks(tracks, playNext);
+            EnqueueTracksAndNotify(tracks, playNext);
         }
 
         private void OnAlbumDetailBackRequested()
@@ -5121,7 +5165,7 @@ namespace AudioEffector.Presentation.ViewModels
 
         private void OnRecentEnqueueRequested(IReadOnlyList<Track> tracks, bool playNext)
         {
-            _audioService.EnqueueTracks(tracks, playNext);
+            EnqueueTracksAndNotify(tracks, playNext);
         }
 
         private void OnLibraryStatsPlaybackRequested(IReadOnlyList<Track> tracks, Track? startTrack, string name, string subtitle)
@@ -5134,7 +5178,7 @@ namespace AudioEffector.Presentation.ViewModels
 
         private void OnLibraryStatsEnqueueRequested(IReadOnlyList<Track> tracks, bool playNext)
         {
-            _audioService.EnqueueTracks(tracks, playNext);
+            EnqueueTracksAndNotify(tracks, playNext);
         }
 
         private void OnLibraryStatsArtistNavigationRequested(string artistName)
