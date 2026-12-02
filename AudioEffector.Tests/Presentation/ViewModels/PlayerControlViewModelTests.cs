@@ -2062,12 +2062,14 @@ public sealed class PlayerControlViewModelTests
 
     /// <summary>
     /// CancelDragging 実行時は AudioService.SeekTo を呼ばずに IsDraggingProgress を解除し、
-    /// ResumeAfterSeek のみ呼ばれることを検証します。
+    /// Progress と CurrentTimeDisplay を実再生位置へ復元したうえで ResumeAfterSeek のみ呼ばれることを検証します。
     /// </summary>
     [Fact]
-    public void CancelDragging_キャンセル時_SeekToを呼ばずドラッグ解除とResumeAfterSeekのみ実行される()
+    public void CancelDragging_キャンセル時_SeekToを呼ばず実位置復元とドラッグ解除およびResumeAfterSeekのみ実行される()
     {
         // Arrange
+        _audioServiceMock.Setup(a => a.TotalTime).Returns(TimeSpan.FromSeconds(200));
+        _audioServiceMock.Setup(a => a.CurrentTime).Returns(TimeSpan.FromSeconds(40));
         using var sut = new PlayerControlViewModel(
             _audioServiceMock.Object,
             _audioEngineMock.Object,
@@ -2075,12 +2077,15 @@ public sealed class PlayerControlViewModelTests
             _settingsServiceMock.Object);
         sut.StartDragging();
         sut.Progress = 60.0;
+        Assert.Equal("02:00", sut.CurrentTimeDisplay);
 
         // Act
         sut.CancelDragging();
 
         // Assert
         Assert.False(sut.IsDraggingProgress);
+        Assert.Equal(20.0, sut.Progress, precision: 6);
+        Assert.Equal("00:40", sut.CurrentTimeDisplay);
         _audioServiceMock.Verify(a => a.SeekTo(It.IsAny<double>()), Times.Never);
         _audioServiceMock.Verify(a => a.ResumeAfterSeek(), Times.Once);
     }
