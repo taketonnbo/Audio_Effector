@@ -1,5 +1,8 @@
 using System;
 using System.IO;
+using System.Threading;
+using System.Windows.Controls;
+using System.Windows.Threading;
 using System.Xml.Linq;
 using AudioEffector.Domain.Entities;
 using AudioEffector.Presentation.Views;
@@ -499,6 +502,169 @@ public sealed class MainWindowTests
         Assert.Equal("Transparent", (string?)rootGrid.Attribute("Background"));
         Assert.Empty(blurEffects);
         Assert.Empty(legacyBgImages);
+    }
+
+    /// <summary>
+    /// MainWindow.xaml の全 3 箇所のシークバー（上部・Now Playing・右下コンパクト）に、
+    /// トラック直接クリックシークおよびドラッグ排他用ハンドラが漏れなく設定されていることを検証します。
+    /// </summary>
+    [Theory]
+    [InlineData("TopSeekSlider")]
+    [InlineData("NowPlayingSeekSlider")]
+    [InlineData("CompactSeekSlider")]
+    public void MainWindowXaml_全3箇所のシークバー_クリックシークとドラッグ排他ハンドラが接続されていること(string sliderName)
+    {
+        // Arrange
+        string? repoRoot = FindRepositoryRoot(AppContext.BaseDirectory);
+        Assert.NotNull(repoRoot);
+        string mainWindowXamlPath = Path.Combine(repoRoot!, "AudioEffector", "Presentation", "Views", "MainWindow.xaml");
+        var sut = XDocument.Load(mainWindowXamlPath);
+        XNamespace wpfn = "http://schemas.microsoft.com/winfx/2006/xaml/presentation";
+        XNamespace xNs = "http://schemas.microsoft.com/winfx/2006/xaml";
+
+        // Act
+        var slider = System.Linq.Enumerable.Single(
+            sut.Descendants(wpfn + "Slider"),
+            el => string.Equals((string?)el.Attribute(xNs + "Name"), sliderName, StringComparison.Ordinal));
+
+        // Assert
+        Assert.Equal("True", (string?)slider.Attribute("IsMoveToPointEnabled"));
+        Assert.Equal("Slider_DragStarted", (string?)slider.Attribute("Thumb.DragStarted"));
+        Assert.Equal("Slider_DragCompleted", (string?)slider.Attribute("Thumb.DragCompleted"));
+        Assert.Equal("Slider_PreviewMouseLeftButtonDown", (string?)slider.Attribute("PreviewMouseLeftButtonDown"));
+        Assert.Equal("Slider_PreviewMouseLeftButtonUp", (string?)slider.Attribute("PreviewMouseLeftButtonUp"));
+        Assert.Equal("Slider_LostMouseCapture", (string?)slider.Attribute("LostMouseCapture"));
+        Assert.Equal("Slider_MouseLeave", (string?)slider.Attribute("MouseLeave"));
+    }
+
+    /// <summary>
+    /// Thumb ドラッグを経由しないトラック直接クリック操作で、Seek コールバックが 1 回だけ正確な値で呼ばれることを検証します。
+    /// </summary>
+    [Fact]
+    public void SeekSliderInteractionController_トラック直接クリック時_Seekが1回発火すること()
+    {
+        RunInStaThread(() =>
+        {
+            // Arrange
+            var sut = new SeekSliderInteractionController();
+            var slider = new Slider { Minimum = 0, Maximum = 100 };
+            double? seekedValue = null;
+            int seekCount = 0;
+
+            // Act
+            sut.OnPreviewMouseLeftButtonDown(slider);
+            slider.Value = 62.5;
+            sut.OnPreviewMouseLeftButtonUp(slider, v =>
+            {
+                seekCount++;
+                seekedValue = v;
+            });
+
+            // Assert
+            Assert.Equal(1, seekCount);
+            Assert.Equal(62.5, seekedValue);
+            Assert.False(sut.IsDragging);
+            Assert.False(sut.IsPointerPressed);
+        });
+    }
+
+    /// <summary>
+    /// Thumb ドラッグ開始から完了までのシーケンスで、PreviewMouseLeftButtonUp による二重シークが発生せず、
+    /// 開始・完了コールバックがそれぞれ 1 回ずつ呼ばれることを検証します。
+    /// </summary>
+    [Fact]
+    public void SeekSliderInteractionController_Thumbドラッグ操作時_二重シークせず開始と完了が正常に呼ばれること()
+    {
+        RunInStaThread(() =>
+        {
+            // Arrange
+            var sut = new SeekSliderInteractionController();
+            var slider = new Slider { Minimum = 0, Maximum = 100 };
+            int beginCount = 0;
+            int endCount = 0;
+            int clickSeekCount = 0;
+
+            // Act
+            sut.OnPreviewMouseLeftButtonDown(slider);
+            sut.OnDragStarted(() => beginCount++);
+            slider.Value = 48.0;
+            sut.OnPreviewMouseLeftButtonUp(slider, _ => clickSeekCount++);
+            sut.OnDragCompleted(() => endCount++);
+
+            // Assert
+            Assert.Equal(1, beginCount);
+            Assert.Equal(1, endCount);
+            Assert.Equal(0, clickSeekCount);
+            Assert.False(sut.IsDragging);
+            Assert.False(sut.IsPointerPressed);
+        });
+    }
+
+    /// <summary>
+    /// マウスキャプチャ喪失・マウス離脱・別スライダーでの解放およびウィンドウ終了時に、
+    /// 誤シークが発生せずドラッグ状態が安全にリセットされることを検証します。
+    /// </summary>
+    [Fact]
+    public void SeekSliderInteractionController_キャプチャ喪失および終了時_状態が安全にリセットされること()
+    {
+        RunInStaThread(() =>
+        {
+            // Arrange
+            var sut = new SeekSliderInteractionController();
+            var sliderA = new Slider { Minimum = 0, Maximum = 100 };
+            var sliderB = new Slider { Minimum = 0, Maximum = 100 };
+            int clickSeekCount = 0;
+            int endCount = 0;
+
+            // Act 1: マウスキャプチャ喪失後にマウスアップしても誤シークしない
+            sut.OnPreviewMouseLeftButtonDown(sliderA);
+            sut.OnLostMouseCapture(sliderA);
+            sliderA.Value = 80.0;
+            sut.OnPreviewMouseLeftButtonUp(sliderA, _ => clickSeekCount++);
+
+            // Act 2: 別スライダーでマウスアップしても誤シークしない
+            sut.OnPreviewMouseLeftButtonDown(sliderA);
+            sliderB.Value = 20.0;
+            sut.OnPreviewMouseLeftButtonUp(sliderB, _ => clickSeekCount++);
+
+            // Act 3: ドラッグ中にウィンドウ終了時リセットが呼ばれた場合
+            sut.OnDragStarted(() => { });
+            sut.ResetOnClose(() => endCount++);
+
+            // Assert
+            Assert.Equal(0, clickSeekCount);
+            Assert.Equal(1, endCount);
+            Assert.False(sut.IsDragging);
+            Assert.False(sut.IsPointerPressed);
+        });
+    }
+
+    private static void RunInStaThread(Action action)
+    {
+        Exception? captured = null;
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                action();
+            }
+            catch (Exception ex)
+            {
+                captured = ex;
+            }
+            finally
+            {
+                Dispatcher.CurrentDispatcher.InvokeShutdown();
+            }
+        });
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        thread.Join();
+
+        if (captured != null)
+        {
+            throw new InvalidOperationException("STA スレッド内テストで例外が発生しました。", captured);
+        }
     }
 
     private static string? FindRepositoryRoot(string startDir)
