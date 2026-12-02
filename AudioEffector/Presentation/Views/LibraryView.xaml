@@ -533,11 +533,80 @@
                               Fill="{DynamicResource TextForegroundBrush}" Stretch="Uniform" Width="14" Height="14"/>
                     </Button>
                 </StackPanel>
+
+                <!-- Search Box (#687) -->
+                <Border x:Name="AlbumSearchBoxBorder"
+                        Grid.Column="1"
+                        Background="{DynamicResource ControlBackgroundBrush}"
+                        BorderBrush="{DynamicResource BorderBrush}"
+                        BorderThickness="1"
+                        CornerRadius="4"
+                        Margin="0,0,12,0"
+                        MaxWidth="360"
+                        MinWidth="180"
+                        HorizontalAlignment="Left">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBox x:Name="AlbumSearchTextBox"
+                                 Grid.Column="0"
+                                 Text="{Binding AlbumSearchKeyword, UpdateSourceTrigger=PropertyChanged}"
+                                 Background="Transparent"
+                                 Foreground="{DynamicResource TextForegroundBrush}"
+                                 CaretBrush="{DynamicResource NeonCyanBrush}"
+                                 BorderThickness="0"
+                                 Padding="8,5"
+                                 FontSize="12"
+                                 VerticalContentAlignment="Center"/>
+                        <TextBlock x:Name="AlbumSearchPlaceholder"
+                                   Grid.Column="0"
+                                   Text="アルバムを検索..."
+                                   Foreground="{DynamicResource MutedTextForegroundBrush}"
+                                   FontSize="11"
+                                   Margin="10,0,0,0"
+                                   VerticalAlignment="Center"
+                                   IsHitTestVisible="False">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding AlbumSearchKeyword}" Value="">
+                                            <Setter Property="Visibility" Value="Visible"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                        <Button x:Name="ClearAlbumSearchButton"
+                                Grid.Column="1"
+                                Content="✕"
+                                Command="{Binding ClearAlbumSearchCommand}"
+                                Background="Transparent"
+                                Foreground="{DynamicResource MutedTextForegroundBrush}"
+                                BorderThickness="0"
+                                Width="26" Height="26"
+                                Cursor="Hand"
+                                ToolTip="検索をクリア">
+                            <Button.Style>
+                                <Style TargetType="Button">
+                                    <Setter Property="Visibility" Value="Visible"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding AlbumSearchKeyword}" Value="">
+                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
+                        </Button>
+                    </Grid>
+                </Border>
             </Grid>
         </Border>
             <Grid Grid.Row="1">
                 <ListBox x:Name="AlbumListBox"
-                         ItemsSource="{Binding Albums}" 
+                         ItemsSource="{Binding FilteredAlbums}" 
                          Visibility="{Binding IsListView, Converter={StaticResource BoolToVis}}"
                          ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                          ScrollViewer.CanContentScroll="True"
@@ -960,7 +1029,7 @@
                 </ListBox>
 
                 <ListBox x:Name="AlbumGridListBox"
-                         ItemsSource="{Binding Albums}"
+                         ItemsSource="{Binding FilteredAlbums}"
                          Visibility="{Binding IsGridView, Converter={StaticResource BoolToVis}}"
                          PreviewMouseDown="AlbumGridListBox_PreviewMouseDown"
                          Background="Transparent"
@@ -1159,6 +1228,16 @@
                             </DataTemplate>
                     </ListBox.ItemTemplate>
                 </ListBox>
+
+                <!-- Empty Search Result Message (#687) -->
+                <TextBlock x:Name="EmptyAlbumSearchMessage"
+                           Text="一致するアルバムが見つかりません"
+                           Foreground="{DynamicResource MutedTextForegroundBrush}"
+                           FontSize="13"
+                           HorizontalAlignment="Center"
+                           VerticalAlignment="Center"
+                           IsHitTestVisible="False"
+                           Visibility="{Binding IsAlbumSearchEmpty, Converter={StaticResource BoolToVis}}"/>
 
             </Grid>
     </Grid>
