@@ -17,6 +17,7 @@ public sealed class StatusBarViewModel : ViewModelBase, IDisposable
     private readonly MainViewModel _mainViewModel;
     private readonly LibraryViewModel? _library;
     private readonly EqualizerViewModel? _equalizer;
+    private readonly NotifyingCommand _navigateToDeviceSyncCommand;
     private Track? _subscribedTrack;
     private bool _disposed;
 
@@ -56,9 +57,10 @@ public sealed class StatusBarViewModel : ViewModelBase, IDisposable
             _ => _equalizer != null);
         NavigateToEqualizerCommand = new RelayCommand(_ => _mainViewModel.CurrentViewType = ViewType.Equalizer);
         NavigateToLibraryCommand = new RelayCommand(_ => _mainViewModel.CurrentViewType = ViewType.AllSongs);
-        NavigateToDeviceSyncCommand = new RelayCommand(
-            _ => ExecuteNavigateToDeviceSync(),
-            _ => _mainViewModel.IsDeviceConnected);
+        _navigateToDeviceSyncCommand = new NotifyingCommand(
+            ExecuteNavigateToDeviceSync,
+            () => _mainViewModel.IsDeviceConnected);
+        NavigateToDeviceSyncCommand = _navigateToDeviceSyncCommand;
         ShowMcpServerStatusCommand = new RelayCommand(_ => ExecuteShowMcpServerStatus());
 
         _mainViewModel.PropertyChanged += OnMainViewModelPropertyChanged;
@@ -652,7 +654,13 @@ public sealed class StatusBarViewModel : ViewModelBase, IDisposable
     private void UpdateDeviceStatus()
     {
         bool connected = _mainViewModel.IsDeviceConnected;
+        bool wasConnected = _isDeviceConnected;
         IsDeviceConnected = connected;
+
+        if (wasConnected != connected)
+        {
+            _navigateToDeviceSyncCommand.RaiseCanExecuteChanged();
+        }
 
         if (!connected)
         {
@@ -716,5 +724,34 @@ public sealed class StatusBarViewModel : ViewModelBase, IDisposable
         {
             _equalizer.PropertyChanged -= OnEqualizerPropertyChanged;
         }
+    }
+
+    /// <summary>
+    /// 実行可否変更を明示的に通知できる軽量 <see cref="ICommand"/> 実装（WPF の CommandManager 非依存）
+    /// </summary>
+    private sealed class NotifyingCommand : ICommand
+    {
+        private readonly Action _execute;
+        private readonly Func<bool> _canExecute;
+
+        public NotifyingCommand(Action execute, Func<bool> canExecute)
+        {
+            _execute = execute;
+            _canExecute = canExecute;
+        }
+
+        public event EventHandler? CanExecuteChanged;
+
+        public bool CanExecute(object? parameter) => _canExecute();
+
+        public void Execute(object? parameter)
+        {
+            if (CanExecute(parameter))
+            {
+                _execute();
+            }
+        }
+
+        public void RaiseCanExecuteChanged() => CanExecuteChanged?.Invoke(this, EventArgs.Empty);
     }
 }
