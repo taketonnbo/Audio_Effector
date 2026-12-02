@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.Collections.Specialized;
 using System.IO;
 using System.Linq;
 using System.Threading;
@@ -28,6 +29,7 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
     /// </summary>
     public const long ScanProgressThrottleMs = 40;
 
+    private static readonly TimeSpan DefaultAlbumSearchDebounceDelay = TimeSpan.FromMilliseconds(200);
     private static readonly int MaxMetadataParseParallelism = Math.Clamp(Environment.ProcessorCount / 2, 2, 4);
 
     private readonly LibraryApplicationService _libraryService;
@@ -42,6 +44,7 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
     private readonly Dictionary<string, long> _trackFileSizes = new(StringComparer.OrdinalIgnoreCase);
     private readonly BulkObservableCollection<Track> _tracks = new();
     private readonly BulkObservableCollection<Album> _albums = new();
+    private readonly BulkObservableCollection<Album> _filteredAlbums = new();
 
     private bool _favoritesLoaded;
     private Task? _favoritesLoadTask;
@@ -53,6 +56,11 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
     /// テスト用設定：スキャン進捗通知のスロットリング間隔（ミリ秒）を取得または設定します
     /// </summary>
     internal long ScanProgressThrottleIntervalMs { get; set; } = ScanProgressThrottleMs;
+
+    /// <summary>
+    /// テスト用設定：アルバム検索デバウンス遅延時間を取得または設定します
+    /// </summary>
+    internal TimeSpan AlbumSearchDebounceDelay { get; set; } = DefaultAlbumSearchDebounceDelay;
 
     /// <summary>
     /// お気に入りエントリの初回読み込みが完了しているかどうかを取得します
@@ -72,6 +80,7 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
     private Album? _selectedAlbum;
     private Album? _expandedAlbum;
     private string _searchKeyword = string.Empty;
+    private string _albumSearchKeyword = string.Empty;
     private string? _currentLibraryPath;
     private LibrarySyncResult? _lastSyncResult;
     private bool _isLoading;
@@ -82,6 +91,7 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
     private AlbumArtGridSize _albumArtSize = AlbumArtGridSize.Medium;
     private double _dpiScale = 1.0;
     private CancellationTokenSource? _loadCts;
+    private CancellationTokenSource? _albumSearchDebounceCts;
 
     /// <summary>
     /// 全楽曲コレクション
@@ -89,9 +99,14 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
     public ObservableCollection<Track> Tracks => _tracks;
 
     /// <summary>
-    /// アルバムコレクション
+    /// アルバムコレクション（全アルバムの元データ）
     /// </summary>
     public ObservableCollection<Album> Albums => _albums;
+
+    /// <summary>
+    /// アルバム検索フィルタ適用後の表示用アルバムコレクション
+    /// </summary>
+    public ObservableCollection<Album> FilteredAlbums => _filteredAlbums;
 
     /// <summary>
     /// プレイリスト専用ViewModelへの参照（ダイアログ呼び出し等用）
@@ -126,7 +141,7 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
     }
 
     /// <summary>
-    /// 検索キーワード
+    /// 検索キーワード（楽曲検索用）
     /// </summary>
     public string SearchKeyword
     {
@@ -139,6 +154,28 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
             }
         }
     }
+
+    /// <summary>
+    /// アルバム一覧ツールバーの検索キーワード（アルバム名・アーティスト名・収録曲名によるリアルタイム絞り込み）
+    /// </summary>
+    public string AlbumSearchKeyword
+    {
+        get => _albumSearchKeyword;
+        set
+        {
+            string normalized = value ?? string.Empty;
+            if (SetProperty(ref _albumSearchKeyword, normalized))
+            {
+                CloseExpandedAlbum();
+                ScheduleAlbumSearchRefresh();
+            }
+        }
+    }
+
+    /// <summary>
+    /// アルバム検索キーワードが入力されており、かつ一致するアルバムが 0 件かどうか
+    /// </summary>
+    public bool IsAlbumSearchEmpty => !string.IsNullOrWhiteSpace(_albumSearchKeyword) && _filteredAlbums.Count == 0;
 
     /// <summary>
     /// ライブラリ読み込み・スキャン中かどうか
@@ -376,6 +413,9 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
     /// <summary>ソート昇順/降順切り替えコマンド</summary>
     public ICommand ToggleSortDirectionCommand { get; }
 
+    /// <summary>アルバム検索キーワードをクリアするコマンド</summary>
+    public ICommand ClearAlbumSearchCommand { get; }
+
     /// <summary>アルバム全体再生コマンド</summary>
     public ICommand PlayAlbumCommand { get; }
 
@@ -493,6 +533,8 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
 
         ToggleViewCommand = new RelayCommand(_ => IsGridView = !IsGridView);
         ToggleSortDirectionCommand = new RelayCommand(_ => IsAscending = !IsAscending);
+        ClearAlbumSearchCommand = new RelayCommand(_ => ClearAlbumSearch());
+        _albums.CollectionChanged += OnAlbumsCollectionChanged;
 
         PlayAlbumCommand = new RelayCommand(PlayAlbum);
         ToggleAlbumTracksCommand = new RelayCommand(param =>
@@ -1320,6 +1362,11 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
         {
             _albums.ReplaceAll(sortedAlbums);
         }
+        else if (!string.IsNullOrWhiteSpace(_albumSearchKeyword))
+        {
+            // 既存 Album の Title / Artist / Tracks が in-place 更新された場合も検索結果を再評価する
+            ApplyAlbumFilter();
+        }
 
         foreach (var emptyAlbum in albumsToRemove)
         {
@@ -1418,6 +1465,161 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
         {
             _albums.ReplaceAll(sorted);
         }
+    }
+
+    private void OnAlbumsCollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        ApplyAlbumFilter();
+    }
+
+    private void ClearAlbumSearch()
+    {
+        CancelPendingAlbumSearchDebounce();
+        if (string.IsNullOrEmpty(_albumSearchKeyword))
+        {
+            return;
+        }
+
+        _albumSearchKeyword = string.Empty;
+        OnPropertyChanged(nameof(AlbumSearchKeyword));
+        CloseExpandedAlbum();
+        ApplyAlbumFilter();
+    }
+
+    private void ScheduleAlbumSearchRefresh()
+    {
+        CancelPendingAlbumSearchDebounce();
+        if (_disposed)
+        {
+            return;
+        }
+
+        if (AlbumSearchDebounceDelay <= TimeSpan.Zero || string.IsNullOrEmpty(_albumSearchKeyword))
+        {
+            ApplyAlbumFilter();
+            return;
+        }
+
+        var cts = new CancellationTokenSource();
+        _albumSearchDebounceCts = cts;
+        var token = cts.Token;
+        var delay = AlbumSearchDebounceDelay;
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await Task.Delay(delay, token).ConfigureAwait(false);
+                if (token.IsCancellationRequested || _disposed)
+                {
+                    return;
+                }
+
+                void ApplyIfStillActive()
+                {
+                    if (!token.IsCancellationRequested && !_disposed)
+                    {
+                        ApplyAlbumFilter();
+                    }
+                }
+
+                Dispatcher? dispatcher = GetActiveUiDispatcher();
+                if (dispatcher == null)
+                {
+                    ApplyIfStillActive();
+                }
+                else
+                {
+                    _ = dispatcher.InvokeAsync(ApplyIfStillActive, DispatcherPriority.Normal, CancellationToken.None);
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                // キャンセル時は正常終了
+            }
+            catch (ObjectDisposedException)
+            {
+                // 破棄時は正常終了
+            }
+            finally
+            {
+                if (ReferenceEquals(Interlocked.CompareExchange(ref _albumSearchDebounceCts, null, cts), cts))
+                {
+                    cts.Dispose();
+                }
+            }
+        }, CancellationToken.None);
+    }
+
+    private void CancelPendingAlbumSearchDebounce()
+    {
+        var previous = Interlocked.Exchange(ref _albumSearchDebounceCts, null);
+        if (previous == null)
+        {
+            return;
+        }
+
+        try
+        {
+            previous.Cancel();
+        }
+        catch (ObjectDisposedException)
+        {
+            // 既に破棄済み
+        }
+        finally
+        {
+            previous.Dispose();
+        }
+    }
+
+    private void ApplyAlbumFilter()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        List<Album> filtered;
+        if (string.IsNullOrWhiteSpace(_albumSearchKeyword))
+        {
+            filtered = _albums.ToList();
+        }
+        else
+        {
+            string[] tokens = _albumSearchKeyword.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+            filtered = _albums.Where(album => MatchesAlbumSearch(album, tokens)).ToList();
+        }
+
+        if (!AreAlbumListsIdentical(_filteredAlbums, filtered))
+        {
+            _filteredAlbums.ReplaceAll(filtered);
+        }
+
+        OnPropertyChanged(nameof(IsAlbumSearchEmpty));
+    }
+
+    private static bool MatchesAlbumSearch(Album album, string[] tokens)
+    {
+        foreach (string token in tokens)
+        {
+            bool matched =
+                (!string.IsNullOrEmpty(album.Title) && album.Title.Contains(token, StringComparison.OrdinalIgnoreCase)) ||
+                (!string.IsNullOrEmpty(album.Artist) && album.Artist.Contains(token, StringComparison.OrdinalIgnoreCase)) ||
+                album.Tracks.Any(t => !string.IsNullOrEmpty(t.Title) && t.Title.Contains(token, StringComparison.OrdinalIgnoreCase));
+
+            if (!matched)
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /// <summary>
@@ -2120,7 +2322,7 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
         }
     }
 
-    private bool _disposed;
+    private volatile bool _disposed;
 
     /// <summary>
     /// アンマネージ リソースの解放および破棄を行います。
@@ -2132,10 +2334,12 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
             return;
         }
 
+        _disposed = true;
+        _albums.CollectionChanged -= OnAlbumsCollectionChanged;
+        CancelPendingAlbumSearchDebounce();
         _loadCts?.Cancel();
         _loadCts?.Dispose();
         _loadCts = null;
-        _disposed = true;
     }
 }
 

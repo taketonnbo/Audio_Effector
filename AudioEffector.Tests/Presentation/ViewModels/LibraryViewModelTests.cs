@@ -2243,4 +2243,261 @@ public sealed class LibraryViewModelTests : IDisposable
         Assert.Equal(0.0, afterCanceled, precision: 3);
         Assert.Equal(0.30, afterActive, precision: 3);
     }
+
+    /// <summary>
+    /// AlbumSearchKeyword によりアルバム名・アーティスト名・収録曲名の大文字小文字非区別の部分一致および空白区切りAND検索ができ、
+    /// 元コレクション Albums が破壊されないことを検証します。
+    /// </summary>
+    [Fact]
+    public void AlbumSearchKeyword_アルバム名アーティスト名収録曲名とAND検索_大文字小文字非区別で絞り込まれ元Albumsは破壊されないこと()
+    {
+        // Arrange
+        using var sut = CreateViewModel();
+        sut.AlbumSearchDebounceDelay = TimeSpan.Zero;
+
+        var album1 = new Album("Random Access Memories", "Daft Punk");
+        album1.Tracks.Add(new Track { FilePath = @"C:\Music\daft1.flac", Title = "Instant Crush" });
+        var album2 = new Album("Discovery", "Daft Punk");
+        album2.Tracks.Add(new Track { FilePath = @"C:\Music\daft2.flac", Title = "One More Time" });
+        var album3 = new Album("Currents", "Tame Impala");
+        album3.Tracks.Add(new Track { FilePath = @"C:\Music\tame1.flac", Title = "Let It Happen" });
+
+        sut.Albums.Add(album1);
+        sut.Albums.Add(album2);
+        sut.Albums.Add(album3);
+
+        // Act & Assert 1: アーティスト名（大文字小文字非区別）
+        sut.AlbumSearchKeyword = "daft";
+        Assert.Equal(2, sut.FilteredAlbums.Count);
+        Assert.Equal(3, sut.Albums.Count);
+        Assert.False(sut.IsAlbumSearchEmpty);
+
+        // Act & Assert 2: 空白区切り AND 検索（アーティスト名 + アルバム名）
+        sut.AlbumSearchKeyword = "daft memories";
+        Assert.Single(sut.FilteredAlbums);
+        Assert.Same(album1, sut.FilteredAlbums[0]);
+        Assert.Equal(3, sut.Albums.Count);
+
+        // Act & Assert 3: 収録曲名での検索
+        sut.AlbumSearchKeyword = "HAPPEN";
+        Assert.Single(sut.FilteredAlbums);
+        Assert.Same(album3, sut.FilteredAlbums[0]);
+
+        // Act & Assert 4: 一致 0 件時
+        sut.AlbumSearchKeyword = "NoSuchAlbumKeyword";
+        Assert.Empty(sut.FilteredAlbums);
+        Assert.True(sut.IsAlbumSearchEmpty);
+        Assert.Equal(3, sut.Albums.Count);
+    }
+
+    /// <summary>
+    /// ClearAlbumSearchCommand 実行時に検索キーワードがクリアされ、全アルバム表示へ復元されることを検証します。
+    /// </summary>
+    [Fact]
+    public void ClearAlbumSearchCommand_検索適用中に実行_キーワードがクリアされ全アルバムが復元されること()
+    {
+        // Arrange
+        using var sut = CreateViewModel();
+        sut.AlbumSearchDebounceDelay = TimeSpan.Zero;
+        sut.Albums.Add(new Album("Album A", "Artist 1"));
+        sut.Albums.Add(new Album("Album B", "Artist 2"));
+        sut.AlbumSearchKeyword = "Artist 1";
+        Assert.Single(sut.FilteredAlbums);
+
+        // Act
+        sut.ClearAlbumSearchCommand.Execute(null);
+
+        // Assert
+        Assert.Equal(string.Empty, sut.AlbumSearchKeyword);
+        Assert.Equal(2, sut.FilteredAlbums.Count);
+        Assert.False(sut.IsAlbumSearchEmpty);
+    }
+
+    /// <summary>
+    /// 検索適用状態でソート基準切替・昇降順切替およびライブラリ再同期を行っても、絞り込み条件が維持されることを検証します。
+    /// </summary>
+    [Fact]
+    public async Task AlbumSearchKeyword_検索適用中にソート切替と再同期を実行_絞り込み条件が維持され元Albums件数が保たれること()
+    {
+        // Arrange
+        string musicDir = Path.Combine(_tempDirectory.FullName, $"SearchSync_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(musicDir);
+        string file1 = Path.Combine(musicDir, "a1.flac");
+        string file2 = Path.Combine(musicDir, "a2.flac");
+        string file3 = Path.Combine(musicDir, "b1.flac");
+        await File.WriteAllTextAsync(file1, "dummy");
+        await File.WriteAllTextAsync(file2, "dummy");
+        await File.WriteAllTextAsync(file3, "dummy");
+
+        _trackRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Array.Empty<Track>());
+        _favoriteRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Array.Empty<FavoriteTrackEntry>());
+
+        using var sut = new LibraryViewModel(
+            _libraryAppService,
+            _audioServiceMock.Object,
+            _settingsServiceMock.Object,
+            playlistViewModel: null,
+            trackMetadataLoader: file =>
+            {
+                if (string.Equals(file, file1, StringComparison.OrdinalIgnoreCase))
+                {
+                    return new Track { FilePath = file, Artist = "Daft Punk", Album = "Discovery", Title = "One More Time", TrackNumber = 1 };
+                }
+
+                if (string.Equals(file, file2, StringComparison.OrdinalIgnoreCase))
+                {
+                    return new Track { FilePath = file, Artist = "Daft Punk", Album = "Homework", Title = "Around the World", TrackNumber = 1 };
+                }
+
+                return new Track { FilePath = file, Artist = "M83", Album = "Hurry Up", Title = "Midnight City", TrackNumber = 1 };
+            },
+            fileEnumerator: _ => [file1, file2, file3]);
+        sut.AlbumSearchDebounceDelay = TimeSpan.Zero;
+
+        await sut.LoadLibraryAsync(musicDir);
+        sut.AlbumSearchKeyword = "Daft";
+        Assert.Equal(2, sut.FilteredAlbums.Count);
+
+        // Act 1: ソート基準を Album 降順へ切替
+        sut.SelectedSortOption = "Album";
+        sut.IsAscending = false;
+
+        // Assert 1
+        Assert.Equal(["Homework", "Discovery"], sut.FilteredAlbums.Select(a => a.Title).ToArray());
+        Assert.Equal(3, sut.Albums.Count);
+
+        // Act 2: ライブラリ再同期
+        await sut.LoadLibraryAsync(musicDir);
+
+        // Assert 2: 絞り込み条件・ソート順が維持され、元 Albums は全 3 件のまま
+        Assert.Equal(["Homework", "Discovery"], sut.FilteredAlbums.Select(a => a.Title).ToArray());
+        Assert.Equal(3, sut.Albums.Count);
+    }
+
+    /// <summary>
+    /// 検索キーワード変更時に展開中のアルバム収録曲トレイが自動的に閉じられることを検証します。
+    /// </summary>
+    [Fact]
+    public void AlbumSearchKeyword_変更時に展開中アルバムが存在する場合_収録曲トレイが自動クローズされること()
+    {
+        // Arrange
+        using var sut = CreateViewModel();
+        sut.AlbumSearchDebounceDelay = TimeSpan.Zero;
+        var album = new Album("Discovery", "Daft Punk");
+        sut.Albums.Add(album);
+        sut.ToggleAlbumTracksCommand.Execute(album);
+        Assert.True(album.IsTracksExpanded);
+        Assert.Same(album, sut.ExpandedAlbum);
+
+        // Act
+        sut.AlbumSearchKeyword = "Daft";
+
+        // Assert
+        Assert.False(album.IsTracksExpanded);
+        Assert.Null(sut.ExpandedAlbum);
+    }
+
+    /// <summary>
+    /// デバウンス遅延が有効な状態で検索キーワードを変更した際に遅延後に絞り込まれ、
+    /// Dispose 呼び出し時に進行中のデバウンス処理が安全にキャンセルされることを検証します。
+    /// </summary>
+    [Fact]
+    public async Task AlbumSearchKeyword_デバウンス有効時_遅延後に絞り込まれDisposeで安全にキャンセルされること()
+    {
+        // Arrange
+        using var sut = CreateViewModel();
+        sut.AlbumSearchDebounceDelay = TimeSpan.FromMilliseconds(40);
+        sut.Albums.Add(new Album("Discovery", "Daft Punk"));
+        sut.Albums.Add(new Album("Currents", "Tame Impala"));
+
+        var filterApplied = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        sut.FilteredAlbums.CollectionChanged += (_, _) =>
+        {
+            if (sut.FilteredAlbums.Count == 1 && sut.FilteredAlbums[0].Title == "Discovery")
+            {
+                filterApplied.TrySetResult(true);
+            }
+        };
+
+        // Act 1: デバウンス後に反映されることを確認（固定待機ではなくイベント駆動＋タイムアウトで待機）
+        sut.AlbumSearchKeyword = "Daft";
+        bool completed = await filterApplied.Task.WaitAsync(TimeSpan.FromSeconds(3));
+
+        // Assert 1
+        Assert.True(completed);
+        Assert.Single(sut.FilteredAlbums);
+        Assert.Equal("Discovery", sut.FilteredAlbums[0].Title);
+
+        // Act 2: デバウンス待機中に Dispose しても例外が発生しないこと
+        sut.AlbumSearchDebounceDelay = TimeSpan.FromSeconds(5);
+        sut.AlbumSearchKeyword = "Tame";
+        sut.Dispose();
+        await Task.Delay(20);
+
+        // Assert 2: 破棄後に反映されないこと
+        Assert.Single(sut.FilteredAlbums);
+    }
+
+    /// <summary>
+    /// 検索適用中に差分同期で既存アルバムの収録曲タイトルが in-place 更新された場合でも、
+    /// アルバム順序やインスタンスが変わらなくても FilteredAlbums が再評価されることを検証します。
+    /// </summary>
+    [Fact]
+    public async Task AlbumSearchKeyword_差分同期で既存アルバム収録曲タイトルがインプレース更新時_FilteredAlbumsが再評価されること()
+    {
+        // Arrange
+        string musicDir = Path.Combine(_tempDirectory.FullName, $"InPlaceSearch_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(musicDir);
+        string file1 = Path.Combine(musicDir, "track1.flac");
+        await File.WriteAllTextAsync(file1, "v1");
+
+        string currentTitle = "Initial Song";
+        var initialTime = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+        File.SetLastWriteTimeUtc(file1, initialTime);
+
+        var localSettingsMock = new Mock<ISettingsService>();
+        localSettingsMock.Setup(s => s.LoadSettings()).Returns(new AppSettings
+        {
+            LastLibraryPath = musicDir,
+            DetectMetadataChangesOnRescan = true
+        });
+        _trackRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Array.Empty<Track>());
+        _favoriteRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Array.Empty<FavoriteTrackEntry>());
+
+        using var sut = new LibraryViewModel(
+            _libraryAppService,
+            _audioServiceMock.Object,
+            localSettingsMock.Object,
+            playlistViewModel: null,
+            trackMetadataLoader: file => new Track
+            {
+                FilePath = file,
+                Artist = "Daft Punk",
+                Album = "Discovery",
+                Title = currentTitle,
+                TrackNumber = 1
+            },
+            fileEnumerator: _ => [file1]);
+        sut.AlbumSearchDebounceDelay = TimeSpan.Zero;
+
+        await sut.LoadLibraryAsync(musicDir);
+        sut.AlbumSearchKeyword = "UpdatedSecretTitle";
+        Assert.Empty(sut.FilteredAlbums);
+        Assert.True(sut.IsAlbumSearchEmpty);
+
+        // Act: ファイル更新を模擬して収録曲タイトルのみ変更し再スキャン（Album インスタンス・順序は同一）
+        currentTitle = "UpdatedSecretTitle";
+        File.SetLastWriteTimeUtc(file1, initialTime.AddMinutes(5));
+        LibrarySyncResult syncResult = await sut.RescanCurrentFolderAsync();
+
+        // Assert: in-place 更新でも検索結果へ即時反映される
+        Assert.Equal(1, syncResult.UpdatedCount);
+        Assert.Single(sut.FilteredAlbums);
+        Assert.Equal("Discovery", sut.FilteredAlbums[0].Title);
+        Assert.False(sut.IsAlbumSearchEmpty);
+    }
 }
