@@ -125,7 +125,9 @@ public partial class BreadcrumbBarView : UserControl
                 return typed;
             }
 
-            current = VisualTreeHelper.GetParent(current);
+            current = current is Visual or System.Windows.Media.Media3D.Visual3D
+                ? VisualTreeHelper.GetParent(current)
+                : LogicalTreeHelper.GetParent(current);
         }
 
         return null;

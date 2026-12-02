@@ -86,6 +86,7 @@
                     </MultiDataTrigger.Conditions>
                     <Setter Property="Background" Value="{DynamicResource TitleBarActiveIndicatorBrush}"/>
                     <Setter Property="Foreground" Value="{DynamicResource TextForegroundBrush}"/>
+                    <Setter Property="IsHitTestVisible" Value="False"/>
                 </MultiDataTrigger>
             </Style.Triggers>
         </Style>
@@ -126,6 +127,7 @@
                 <DataTrigger Binding="{Binding IsDropDownOpen}" Value="True">
                     <Setter Property="Background" Value="{DynamicResource TitleBarActiveIndicatorBrush}"/>
                     <Setter Property="Foreground" Value="{DynamicResource TextForegroundBrush}"/>
+                    <Setter Property="IsHitTestVisible" Value="False"/>
                 </DataTrigger>
             </Style.Triggers>
         </Style>
