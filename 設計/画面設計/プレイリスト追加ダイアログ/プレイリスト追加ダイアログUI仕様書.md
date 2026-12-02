@@ -58,8 +58,9 @@
 ## 6. アニメーションとインタラクション
 
 - **確定 (`ADD`)**:
-  - プレイリスト未選択のまま `"ADD"` を押下した場合は、選択を促す警告 `MessageBox` を表示する。
-  - プレイリストを選択して `"ADD"` を押下すると `DialogResult = true` で閉じ、呼び出し元（`PlaylistViewModel`）が対象トラック群を追加する。
+  - プレイリスト未選択時は `"ADD"` ボタン（`OkButton`）を無効化（`IsEnabled="{Binding CanAdd}"`）し、ツールチップ（`ToolTipService.ShowOnDisabled="True"`）で「追加先のプレイリストを選択してください」と案内する（未選択時の警告 `MessageBox` は廃止、#715）。
+  - プレイリストを選択すると `"ADD"` ボタンが即座に有効化され、押下すると `DialogResult = true` で閉じ、呼び出し元（`PlaylistViewModel`）が対象トラック群を追加する。
+  - なお呼び出し元（`PlaylistViewModel`）の「プレイリストに追加」系コマンド（`AddSelectedToPlaylistCommand` / `ShowAddToPlaylistDialogCommand` / `ShowAddAlbumToPlaylistDialogCommand`）もトラック未選択時は `CanExecute = false` で事前ガードし、未選択警告 `MessageBox` を表示しない（#715）。
 - **重複スキップと結果通知 (`PlaylistViewModel`)**:
   - 対象プレイリスト内に同一 `FilePath`（大文字小文字無視）の楽曲が既に存在する場合は重複登録をスキップする。
   - 追加完了時はモーダル `MessageBox` を出さず、非ブロッキングの日本語トースト通知（`IToastService`: 1 曲／複数曲の新規追加成功時は `ShowSuccess`、既存重複のみで追加 0 件時は `ShowInfo`）を発行し、対象トラックの `IsSelected` フラグリセット、2×2サムネイル更新、現在表示中プレイリストへの即時反映、および `playlists.json` 保存を実行する（#714）。保存失敗時は共通カスタムダイアログ（`IDialogService` / `CommonMessageDialog`）で日本語の警告通知を表示する。
