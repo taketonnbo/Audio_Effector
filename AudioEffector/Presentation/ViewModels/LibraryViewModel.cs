@@ -1362,6 +1362,11 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
         {
             _albums.ReplaceAll(sortedAlbums);
         }
+        else if (!string.IsNullOrWhiteSpace(_albumSearchKeyword))
+        {
+            // 既存 Album の Title / Artist / Tracks が in-place 更新された場合も検索結果を再評価する
+            ApplyAlbumFilter();
+        }
 
         foreach (var emptyAlbum in albumsToRemove)
         {
@@ -1515,13 +1520,23 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
                     return;
                 }
 
-                RunOnUiThread(() =>
+                void ApplyIfStillActive()
                 {
                     if (!token.IsCancellationRequested && !_disposed)
                     {
                         ApplyAlbumFilter();
                     }
-                });
+                }
+
+                Dispatcher? dispatcher = GetActiveUiDispatcher();
+                if (dispatcher == null)
+                {
+                    ApplyIfStillActive();
+                }
+                else
+                {
+                    _ = dispatcher.InvokeAsync(ApplyIfStillActive, DispatcherPriority.Normal, CancellationToken.None);
+                }
             }
             catch (OperationCanceledException)
             {
@@ -1531,7 +1546,14 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
             {
                 // 破棄時は正常終了
             }
-        }, token);
+            finally
+            {
+                if (ReferenceEquals(Interlocked.CompareExchange(ref _albumSearchDebounceCts, null, cts), cts))
+                {
+                    cts.Dispose();
+                }
+            }
+        }, CancellationToken.None);
     }
 
     private void CancelPendingAlbumSearchDebounce()
@@ -2300,7 +2322,7 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
         }
     }
 
-    private bool _disposed;
+    private volatile bool _disposed;
 
     /// <summary>
     /// アンマネージ リソースの解放および破棄を行います。
@@ -2312,12 +2334,12 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
             return;
         }
 
+        _disposed = true;
         _albums.CollectionChanged -= OnAlbumsCollectionChanged;
         CancelPendingAlbumSearchDebounce();
         _loadCts?.Cancel();
         _loadCts?.Dispose();
         _loadCts = null;
-        _disposed = true;
     }
 }
 
