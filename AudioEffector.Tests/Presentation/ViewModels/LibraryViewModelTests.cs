@@ -2412,11 +2412,21 @@ public sealed class LibraryViewModelTests : IDisposable
         sut.Albums.Add(new Album("Discovery", "Daft Punk"));
         sut.Albums.Add(new Album("Currents", "Tame Impala"));
 
-        // Act 1: デバウンス後に反映されることを確認
+        var filterApplied = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        sut.FilteredAlbums.CollectionChanged += (_, _) =>
+        {
+            if (sut.FilteredAlbums.Count == 1 && sut.FilteredAlbums[0].Title == "Discovery")
+            {
+                filterApplied.TrySetResult(true);
+            }
+        };
+
+        // Act 1: デバウンス後に反映されることを確認（固定待機ではなくイベント駆動＋タイムアウトで待機）
         sut.AlbumSearchKeyword = "Daft";
-        await Task.Delay(150);
+        bool completed = await filterApplied.Task.WaitAsync(TimeSpan.FromSeconds(3));
 
         // Assert 1
+        Assert.True(completed);
         Assert.Single(sut.FilteredAlbums);
         Assert.Equal("Discovery", sut.FilteredAlbums[0].Title);
 
@@ -2428,5 +2438,66 @@ public sealed class LibraryViewModelTests : IDisposable
 
         // Assert 2: 破棄後に反映されないこと
         Assert.Single(sut.FilteredAlbums);
+    }
+
+    /// <summary>
+    /// 検索適用中に差分同期で既存アルバムの収録曲タイトルが in-place 更新された場合でも、
+    /// アルバム順序やインスタンスが変わらなくても FilteredAlbums が再評価されることを検証します。
+    /// </summary>
+    [Fact]
+    public async Task AlbumSearchKeyword_差分同期で既存アルバム収録曲タイトルがインプレース更新時_FilteredAlbumsが再評価されること()
+    {
+        // Arrange
+        string musicDir = Path.Combine(_tempDirectory.FullName, $"InPlaceSearch_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(musicDir);
+        string file1 = Path.Combine(musicDir, "track1.flac");
+        await File.WriteAllTextAsync(file1, "v1");
+
+        string currentTitle = "Initial Song";
+        var initialTime = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+        File.SetLastWriteTimeUtc(file1, initialTime);
+
+        var localSettingsMock = new Mock<ISettingsService>();
+        localSettingsMock.Setup(s => s.LoadSettings()).Returns(new AppSettings
+        {
+            LastLibraryPath = musicDir,
+            DetectMetadataChangesOnRescan = true
+        });
+        _trackRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Array.Empty<Track>());
+        _favoriteRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Array.Empty<FavoriteTrackEntry>());
+
+        using var sut = new LibraryViewModel(
+            _libraryAppService,
+            _audioServiceMock.Object,
+            localSettingsMock.Object,
+            playlistViewModel: null,
+            trackMetadataLoader: file => new Track
+            {
+                FilePath = file,
+                Artist = "Daft Punk",
+                Album = "Discovery",
+                Title = currentTitle,
+                TrackNumber = 1
+            },
+            fileEnumerator: _ => [file1]);
+        sut.AlbumSearchDebounceDelay = TimeSpan.Zero;
+
+        await sut.LoadLibraryAsync(musicDir);
+        sut.AlbumSearchKeyword = "UpdatedSecretTitle";
+        Assert.Empty(sut.FilteredAlbums);
+        Assert.True(sut.IsAlbumSearchEmpty);
+
+        // Act: ファイル更新を模擬して収録曲タイトルのみ変更し再スキャン（Album インスタンス・順序は同一）
+        currentTitle = "UpdatedSecretTitle";
+        File.SetLastWriteTimeUtc(file1, initialTime.AddMinutes(5));
+        LibrarySyncResult syncResult = await sut.RescanCurrentFolderAsync();
+
+        // Assert: in-place 更新でも検索結果へ即時反映される
+        Assert.Equal(1, syncResult.UpdatedCount);
+        Assert.Single(sut.FilteredAlbums);
+        Assert.Equal("Discovery", sut.FilteredAlbums[0].Title);
+        Assert.False(sut.IsAlbumSearchEmpty);
     }
 }
