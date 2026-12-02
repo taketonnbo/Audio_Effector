@@ -113,6 +113,11 @@ public partial class AutoEqImportDialog : Window
 
     private void ClearInlineError()
     {
+        if (ErrorBannerBorder == null || ErrorBannerTextBlock == null)
+        {
+            return;
+        }
+
         if (string.IsNullOrEmpty(ErrorMessage) && ErrorBannerBorder.Visibility == Visibility.Collapsed)
         {
             return;
