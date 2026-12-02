@@ -257,12 +257,17 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
         get => _progress;
         set
         {
+            if (double.IsNaN(value))
+            {
+                return;
+            }
+
             if (SetProperty(ref _progress, value))
             {
                 // ドラッグ操作中かつ内部タイマー更新でない場合のみ即時シーク
                 if (_isDraggingProgress && !_isUpdatingProgressInternally)
                 {
-                    _audioService.SeekTo(value);
+                    _audioService.SeekTo(Math.Clamp(value / 100.0, 0.0, 1.0));
                 }
             }
         }
@@ -1918,16 +1923,22 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
     /// <param name="percentage">シーク先位置（0.0〜100.0）</param>
     public void Seek(double percentage)
     {
+        if (double.IsNaN(percentage))
+        {
+            return;
+        }
+
+        var clampedPercentage = Math.Clamp(percentage, 0.0, 100.0);
         _isUpdatingProgressInternally = true;
         try
         {
-            Progress = percentage;
+            Progress = clampedPercentage;
         }
         finally
         {
             _isUpdatingProgressInternally = false;
         }
-        _audioService.SeekTo(percentage);
+        _audioService.SeekTo(Math.Clamp(clampedPercentage / 100.0, 0.0, 1.0));
     }
 
     private void OnTimerTick(object? sender, EventArgs e)
