@@ -1,0 +1,312 @@
+<UserControl x:Class="AudioEffector.Presentation.Views.CommandPaletteOverlayView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:vm="clr-namespace:AudioEffector.Presentation.ViewModels"
+             mc:Ignorable="d"
+             d:DataContext="{d:DesignInstance vm:CommandPaletteViewModel}"
+             d:DesignWidth="1000"
+             d:DesignHeight="650"
+             Visibility="{Binding IsOpen, Converter={StaticResource BoolToVis}}">
+
+    <UserControl.Resources>
+        <Style x:Key="CommandPaletteListBoxItemStyle" TargetType="ListBoxItem">
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+            <Setter Property="Padding" Value="0"/>
+            <Setter Property="Margin" Value="0,1"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextForegroundBrush}"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListBoxItem">
+                        <Border x:Name="ItemBorder"
+                                Background="{TemplateBinding Background}"
+                                CornerRadius="4"
+                                SnapsToDevicePixels="True">
+                            <Grid>
+                                <Border x:Name="AccentBar"
+                                        Width="3"
+                                        HorizontalAlignment="Left"
+                                        VerticalAlignment="Stretch"
+                                        Margin="0,3"
+                                        CornerRadius="1.5"
+                                        Background="{DynamicResource NeonCyanBrush}"
+                                        Visibility="Collapsed"/>
+                                <ContentPresenter Margin="10,7,12,7"
+                                                  HorizontalAlignment="Stretch"
+                                                  VerticalAlignment="Center"/>
+                            </Grid>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="AccentBar" Property="Visibility" Value="Visible"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <MultiTrigger>
+                    <MultiTrigger.Conditions>
+                        <Condition Property="IsSelected" Value="False"/>
+                        <Condition Property="IsMouseOver" Value="True"/>
+                    </MultiTrigger.Conditions>
+                    <Setter Property="Background" Value="{DynamicResource TitleBarDropdownItemHoverBrush}"/>
+                </MultiTrigger>
+                <Trigger Property="IsSelected" Value="True">
+                    <Setter Property="Background" Value="{DynamicResource TitleBarActiveIndicatorBrush}"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+    </UserControl.Resources>
+
+    <Grid x:Name="CommandPaletteOverlayRoot">
+        <!-- Semi-transparent Backdrop (Click to Close) -->
+        <Border x:Name="BackdropBorder"
+                Background="#80000000"
+                WindowChrome.IsHitTestVisibleInChrome="True"
+                MouseLeftButtonDown="BackdropBorder_MouseLeftButtonDown"/>
+
+        <!-- Floating Palette Card (Top-Center) -->
+        <Border x:Name="PaletteCardBorder"
+                Width="620"
+                MaxHeight="480"
+                HorizontalAlignment="Center"
+                VerticalAlignment="Top"
+                Margin="0,48,0,0"
+                WindowChrome.IsHitTestVisibleInChrome="True"
+                Background="{DynamicResource TitleBarDropdownBackgroundBrush}"
+                BorderBrush="{DynamicResource TitleBarDropdownBorderBrush}"
+                BorderThickness="1"
+                CornerRadius="8"
+                SnapsToDevicePixels="True">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+
+                <!-- Row 0: Search Input Header -->
+                <Border Grid.Row="0"
+                        BorderBrush="{DynamicResource TitleBarBorderBrush}"
+                        BorderThickness="0,0,0,1"
+                        Padding="12,10">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+
+                        <!-- Mode Badge -->
+                        <Border x:Name="ModeBadgeBorder"
+                                Grid.Column="0"
+                                Background="{DynamicResource TitleBarActiveIndicatorBrush}"
+                                BorderBrush="{DynamicResource NeonCyanBrush}"
+                                BorderThickness="1"
+                                CornerRadius="4"
+                                Padding="7,2"
+                                Margin="0,0,10,0"
+                                VerticalAlignment="Center">
+                            <TextBlock x:Name="ModeBadgeTextBlock"
+                                       Text="{Binding ModeBadgeText}"
+                                       Foreground="{DynamicResource NeonCyanBrush}"
+                                       FontSize="11"
+                                       FontWeight="SemiBold"/>
+                        </Border>
+
+                        <!-- Search TextBox with Placeholder -->
+                        <Grid Grid.Column="1" VerticalAlignment="Center">
+                            <TextBlock x:Name="PlaceholderTextBlock"
+                                       Text="{Binding PlaceholderText}"
+                                       Foreground="{DynamicResource MutedTextForegroundBrush}"
+                                       FontSize="13"
+                                       VerticalAlignment="Center"
+                                       Margin="2,0,0,0"
+                                       IsHitTestVisible="False"
+                                       Visibility="{Binding IsPlaceholderVisible, Converter={StaticResource BoolToVis}}"/>
+                            <TextBox x:Name="SearchInputTextBox"
+                                     Text="{Binding QueryText, UpdateSourceTrigger=PropertyChanged}"
+                                     Background="Transparent"
+                                     Foreground="{DynamicResource TextForegroundBrush}"
+                                     CaretBrush="{DynamicResource NeonCyanBrush}"
+                                     SelectionBrush="{DynamicResource NeonCyanBrush}"
+                                     BorderThickness="0"
+                                     FontSize="13"
+                                     VerticalContentAlignment="Center"
+                                     AutomationProperties.Name="コマンドパレット検索入力"/>
+                        </Grid>
+
+                        <!-- Esc Close Hint Button -->
+                        <Button x:Name="CloseHintButton"
+                                Grid.Column="2"
+                                Command="{Binding CloseCommand}"
+                                Background="{DynamicResource ControlBackgroundBrush}"
+                                Foreground="{DynamicResource MutedTextForegroundBrush}"
+                                BorderBrush="{DynamicResource TitleBarBorderBrush}"
+                                BorderThickness="1"
+                                Padding="6,2"
+                                Margin="8,0,0,0"
+                                FontSize="10"
+                                Cursor="Hand"
+                                FocusVisualStyle="{x:Null}"
+                                ToolTip="閉じる (Esc)"
+                                AutomationProperties.Name="コマンドパレットを閉じる">
+                            <Button.Template>
+                                <ControlTemplate TargetType="Button">
+                                    <Border Background="{TemplateBinding Background}"
+                                            BorderBrush="{TemplateBinding BorderBrush}"
+                                            BorderThickness="{TemplateBinding BorderThickness}"
+                                            CornerRadius="4"
+                                            Padding="{TemplateBinding Padding}">
+                                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                    </Border>
+                                </ControlTemplate>
+                            </Button.Template>
+                            <TextBlock Text="Esc" FontSize="10" FontWeight="SemiBold"/>
+                        </Button>
+                    </Grid>
+                </Border>
+
+                <!-- Row 1: Virtualized Results List & Empty State -->
+                <Grid Grid.Row="1" MinHeight="120" MaxHeight="360">
+                    <ListBox x:Name="ResultsListBox"
+                             ItemsSource="{Binding Results}"
+                             SelectedItem="{Binding SelectedItem, Mode=TwoWay}"
+                             SelectedIndex="{Binding SelectedIndex, Mode=TwoWay}"
+                             ItemContainerStyle="{StaticResource CommandPaletteListBoxItemStyle}"
+                             Background="Transparent"
+                             BorderThickness="0"
+                             Padding="6,6"
+                             VirtualizingPanel.IsVirtualizing="True"
+                             VirtualizingPanel.VirtualizationMode="Recycling"
+                             VirtualizingPanel.ScrollUnit="Pixel"
+                             ScrollViewer.CanContentScroll="True"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                             ScrollViewer.VerticalScrollBarVisibility="Auto"
+                             SelectionChanged="ResultsListBox_SelectionChanged"
+                             MouseLeftButtonUp="ResultsListBox_MouseLeftButtonUp"
+                             AutomationProperties.Name="コマンドパレット候補一覧">
+                        <ListBox.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <VirtualizingStackPanel IsVirtualizing="True"
+                                                        VirtualizationMode="Recycling"/>
+                            </ItemsPanelTemplate>
+                        </ListBox.ItemsPanel>
+                        <ListBox.ItemTemplate>
+                            <DataTemplate DataType="{x:Type vm:CommandPaletteItem}">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+
+                                    <!-- Badge Icon -->
+                                    <Border Grid.Column="0"
+                                            Width="26"
+                                            Height="26"
+                                            CornerRadius="4"
+                                            Background="{DynamicResource ControlBackgroundBrush}"
+                                            BorderBrush="{DynamicResource TitleBarBorderBrush}"
+                                            BorderThickness="1"
+                                            Margin="0,0,10,0"
+                                            VerticalAlignment="Center">
+                                        <TextBlock Text="{Binding BadgeText}"
+                                                   Foreground="{DynamicResource NeonCyanBrush}"
+                                                   FontSize="12"
+                                                   FontWeight="Bold"
+                                                   HorizontalAlignment="Center"
+                                                   VerticalAlignment="Center"/>
+                                    </Border>
+
+                                    <!-- Title & Subtitle -->
+                                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                        <TextBlock Text="{Binding Title}"
+                                                   Foreground="{DynamicResource TextForegroundBrush}"
+                                                   FontSize="13"
+                                                   FontWeight="SemiBold"
+                                                   TextTrimming="CharacterEllipsis"/>
+                                        <TextBlock Text="{Binding Subtitle}"
+                                                   Foreground="{DynamicResource MutedTextForegroundBrush}"
+                                                   FontSize="11"
+                                                   TextTrimming="CharacterEllipsis"
+                                                   Visibility="{Binding HasSubtitle, Converter={StaticResource BoolToVis}}"/>
+                                    </StackPanel>
+
+                                    <!-- Category & Shortcut Hint -->
+                                    <StackPanel Grid.Column="2"
+                                                Orientation="Horizontal"
+                                                VerticalAlignment="Center"
+                                                Margin="10,0,0,0">
+                                        <Border Background="{DynamicResource ControlBackgroundBrush}"
+                                                BorderBrush="{DynamicResource TitleBarBorderBrush}"
+                                                BorderThickness="1"
+                                                CornerRadius="3"
+                                                Padding="6,1"
+                                                Margin="0,0,4,0"
+                                                Visibility="{Binding HasShortcutHint, Converter={StaticResource BoolToVis}}">
+                                            <TextBlock Text="{Binding ShortcutHint}"
+                                                       Foreground="{DynamicResource SecondaryTextForegroundBrush}"
+                                                       FontSize="10"
+                                                       FontWeight="SemiBold"/>
+                                        </Border>
+                                        <Border Background="{DynamicResource TitleBarSurfaceBrush}"
+                                                CornerRadius="3"
+                                                Padding="6,1">
+                                            <TextBlock Text="{Binding CategoryLabel}"
+                                                       Foreground="{DynamicResource MutedTextForegroundBrush}"
+                                                       FontSize="10"/>
+                                        </Border>
+                                    </StackPanel>
+                                </Grid>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+
+                    <!-- Empty State Message -->
+                    <TextBlock x:Name="EmptyStateTextBlock"
+                               Text="{Binding EmptyStateMessage}"
+                               Foreground="{DynamicResource MutedTextForegroundBrush}"
+                               FontSize="13"
+                               HorizontalAlignment="Center"
+                               VerticalAlignment="Center"
+                               Margin="16"
+                               IsHitTestVisible="False"
+                               Visibility="{Binding IsEmptyStateVisible, Converter={StaticResource BoolToVis}}"/>
+                </Grid>
+
+                <!-- Row 2: Footer Status & Shortcut Hints -->
+                <Border Grid.Row="2"
+                        Background="{DynamicResource TitleBarSurfaceBrush}"
+                        BorderBrush="{DynamicResource TitleBarBorderBrush}"
+                        BorderThickness="0,1,0,0"
+                        CornerRadius="0,0,8,8"
+                        Padding="12,6">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock x:Name="StatusSummaryTextBlock"
+                                   Grid.Column="0"
+                                   Text="{Binding StatusSummaryText}"
+                                   Foreground="{DynamicResource MutedTextForegroundBrush}"
+                                   FontSize="11"
+                                   VerticalAlignment="Center"/>
+                        <TextBlock Grid.Column="1"
+                                   Text="↑↓ 選択   Enter 実行   Esc 閉じる   &gt; コマンド   # タグ"
+                                   Foreground="{DynamicResource MutedTextForegroundBrush}"
+                                   FontSize="11"
+                                   HorizontalAlignment="Right"
+                                   VerticalAlignment="Center"/>
+                    </Grid>
+                </Border>
+            </Grid>
+        </Border>
+    </Grid>
+</UserControl>
