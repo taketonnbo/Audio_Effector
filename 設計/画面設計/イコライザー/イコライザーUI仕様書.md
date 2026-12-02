@@ -61,7 +61,8 @@
 - **ゲイン・音量変更**: スライダー操作または `＋`／`－` ボタン押下（増減幅 `±0.05`）によりリアルタイムでDSPへ反映。
 - **保存 (`SAVE`)**: `SavePresetCommand` により `InputBox` ダイアログ（初期値 `"User Preset MM-dd HH:mm"`）を表示し、カスタムプリセットとして `presets.json` に保存する（既存の同名カスタムプリセットがある場合は上書き更新）。保存完了時は非ブロッキングの成功トースト通知（`IToastService.ShowSuccess`）を発行する。
 - **リセット (`RESET`)**: `ResetCommand` により全バンドを `0 dB`（Flat）に戻す。
-- **削除 (`DELETE`)**: `DeletePresetCommand` を実行。組み込みプリセットが選択されている場合は削除不可の警告 `MessageBox` を表示し、カスタムプリセットの場合は共通カスタムダイアログ（`IDialogService` / `CommonMessageDialog`、破壊的操作確認として安全側「いいえ」既定）を経て削除・保存する（削除完了時は情報トースト `IToastService.ShowInfo` を発行する）。なお、JSON エクスポート／インポート・AutoEQ 取込の完了時は成功トースト通知（`IToastService.ShowSuccess`）を発行し、エラー通知は `IDialogService` 経由で表示する（#714）。
+- **削除 (`DELETE`)**: `DeletePresetCommand` を実行。組み込み（デフォルト）プリセットが選択されている場合（`!preset.IsCustom`）は `DeletePresetCommand` の `CanExecute` を `false` にして `DELETE` ボタンを無効化し、ツールチップ（`ToolTipService.ShowOnDisabled="True"`）で「デフォルトプリセットは削除できません」と案内する（削除不可警告 `MessageBox` は廃止、#715）。カスタムプリセット選択時は即時有効化され、共通カスタムダイアログ（`IDialogService` / `CommonMessageDialog`、破壊的操作確認として安全側「いいえ」既定）を経て削除・保存する（削除完了時は情報トースト `IToastService.ShowInfo` を発行する）。
+- **AutoEQ 取込 (`AutoEqImportDialog`)**: ファイルサイズ上限超過（1MB 超）・ファイル読込失敗・プロファイル解析失敗時はモーダル `MessageBox` を重ねず、入力欄直下のインラインエラーバナー（`ErrorBannerBorder` / `ErrorBannerTextBlock`）へエラー内容を表示する。プリセット名／プロファイルテキストの再入力または別ファイル選択時にエラーバナーを自動クリアする（#715）。なお、JSON エクスポート／インポート・AutoEQ 取込の完了時は成功トースト通知（`IToastService.ShowSuccess`）を発行し、エラー通知は `IDialogService` 経由で表示する（#714）。
 - **外部連携からのリアルタイム同期**: MCP ツール（IPC 経由）や自動切替など画面外から `EqualizerPresetChangedEvent` / `EqualizerParametersChangedEvent` が発行された場合、10 バンドスライダー・周波数特性カーブ・EQ ON/OFF バイパス・プリアンプ・リミッター状態を UI スレッド上で即時同期する。保存済みカスタムプリセットが適用された場合は `Presets` 一覧と `SelectedPreset` へ反映し、手動調整や A/B スロット用の一時名（`"Custom"`, `"Slot A"`, `"Slot B"`）は一覧へ混入させない。また、タイトルバー上部メニューバーの「再生 → EQ プリセット」サブメニューから `SelectPresetCommand` 経由でプリセットを選択・適用できる。
 
 ## 7. パフォーマンス最適化要件

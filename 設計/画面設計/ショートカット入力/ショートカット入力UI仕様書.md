@@ -67,9 +67,10 @@
   - `PreviewKeyDown` では `Key.System`・`Key.ImeProcessed`・`Key.DeadCharProcessed` を実キーへ解決し、日本語IME有効時でも正しいキーとして割り当てられる。
   - 修飾キーなしの単一キー（`A`〜`Z`, `D0`〜`D9`, `Space` 等）やハードウェアメディアキー（`Key.MediaPlayPause` 等）も制約なく割り当て可能とする。
   - 入力欄のキーボードフォーカス中のみ `HwndSource` フックで Win32 `WM_APPCOMMAND` を受信し、`WM_KEYDOWN` を送出しないドライバ環境のメディアキー（`F4` 再生/一時停止等）も割り当て可能とする（フォーカス喪失および `Unloaded` 時にフックを確実に解除）。
-- **2段階の検証と警告**:
-  1. **アプリ内他機能との重複**: 重複警告 `MessageBox` を表示して割り当てを拒否する（`WarningTextBlock` は表示しない）。
-  2. **OS／他アプリとの競合検知**: ハードウェアメディアキー以外のキーに対して Win32 API `RegisterHotKey` / `UnregisterHotKey` によるテスト登録を行い、失敗した場合に `WarningTextBlock`（「⚠️ このショートカットは他のアプリで既に使われています。」）を `Visible` にして注意喚起する。
+- **2段階の検証とインライン警告（二重モーダル廃止、#715）**:
+  1. **アプリ内他機能との重複**: 重複警告 `MessageBox` は表示せず、`WarningMessage` / `WarningTextBlock` へ警告アイコン付きのインライン警告（「⚠️ このショートカットは既に別の機能に割り当てられています。重複するショートカットは設定できません。」）を `Visible` 表示して割り当てを拒否する。
+  2. **OS／他アプリとの競合検知**: ハードウェアメディアキー以外のキーに対して Win32 API `RegisterHotKey` / `UnregisterHotKey` によるテスト登録を行い、失敗した場合も競合警告 `MessageBox` は表示せず、`WarningTextBlock`（「⚠️ このショートカットは他のアプリまたはシステムで既に使われているため、別のキーの組み合わせをお試しください。」）を `Visible` にして注意喚起する。
+  3. **自動クリア**: 有効なキー割り当て成功時および `Delete` / `BackSpace` によるクリア操作時は `WarningMessage` を空にし、`WarningTextBlock` を自動的に `Collapsed` へ戻す。
 - フォーカスを外すと現在の `Shortcut` の表示文字列へ戻す。
 
 ## 7. パフォーマンス最適化要件
