@@ -1418,4 +1418,80 @@ public sealed class LibraryViewTests
             Assert.Equal(Visibility.Collapsed, toggleToListButton.Visibility);
         });
     }
+
+    /// <summary>
+    /// ツールバーのアルバム検索ボックス・プレースホルダー・クリアボタン・空状態メッセージが
+    /// ダーク・ライト両テーマでバインディングエラー 0 件で描画され、入力とクリアに連動することを検証します。
+    /// </summary>
+    [Theory]
+    [InlineData("DarkTheme.xaml")]
+    [InlineData("LightTheme.xaml")]
+    public void Toolbar_検索ボックス_ダークライト両テーマで描画されキーワード入力とクリアと空状態メッセージが連動すること(string themeFileName)
+    {
+        RunInStaThread(() =>
+        {
+            // Arrange
+            using var vm = CreateViewModel();
+            vm.AlbumSearchDebounceDelay = TimeSpan.Zero;
+            vm.Albums.Add(new Album("Discovery", "Daft Punk"));
+            vm.Albums.Add(new Album("Currents", "Tame Impala"));
+
+            using var listener = new BindingErrorTraceListener();
+            EnsureApplicationResources();
+
+            var host = new Grid
+            {
+                Name = "MainWindowRoot",
+                DataContext = new MainWindowHostStub()
+            };
+            NameScope.SetNameScope(host, new NameScope());
+            host.RegisterName("MainWindowRoot", host);
+
+            var sut = new LibraryView { DataContext = vm };
+            AttachThemeResources(sut.Resources, themeFileName);
+            host.Children.Add(sut);
+
+            host.Measure(new Size(960, 640));
+            host.Arrange(new Rect(0, 0, 960, 640));
+            host.UpdateLayout();
+
+            var searchTextBox = FindVisualChildren<TextBox>(sut).Single(tb => tb.Name == "AlbumSearchTextBox");
+            var placeholder = FindVisualChildren<TextBlock>(sut).Single(tb => tb.Name == "AlbumSearchPlaceholder");
+            var clearButton = FindVisualChildren<Button>(sut).Single(b => b.Name == "ClearAlbumSearchButton");
+            var emptyMessage = FindVisualChildren<TextBlock>(sut).Single(tb => tb.Name == "EmptyAlbumSearchMessage");
+            var gridListBox = FindVisualChildren<ListBox>(sut).Single(lb => lb.Name == "AlbumGridListBox");
+            var listListBox = FindVisualChildren<ListBox>(sut).Single(lb => lb.Name == "AlbumListBox");
+
+            // Assert (初期状態: キーワード空)
+            Assert.False(listener.HasErrors, $"検索ボックス描画でバインディングエラーが検出されました: {string.Join("; ", listener.Errors)}");
+            Assert.Same(vm.FilteredAlbums, gridListBox.ItemsSource);
+            Assert.Same(vm.FilteredAlbums, listListBox.ItemsSource);
+            Assert.Equal(Visibility.Visible, placeholder.Visibility);
+            Assert.Equal(Visibility.Collapsed, clearButton.Visibility);
+            Assert.Equal(Visibility.Collapsed, emptyMessage.Visibility);
+
+            // Act 1: 一致しないキーワードを入力
+            searchTextBox.Text = "NotFoundAlbum";
+            host.UpdateLayout();
+
+            // Assert 1
+            Assert.Equal("NotFoundAlbum", vm.AlbumSearchKeyword);
+            Assert.Empty(vm.FilteredAlbums);
+            Assert.Equal(Visibility.Collapsed, placeholder.Visibility);
+            Assert.Equal(Visibility.Visible, clearButton.Visibility);
+            Assert.Equal(Visibility.Visible, emptyMessage.Visibility);
+
+            // Act 2: クリアボタンのコマンドを実行
+            clearButton.Command.Execute(null);
+            host.UpdateLayout();
+
+            // Assert 2
+            Assert.Equal(string.Empty, vm.AlbumSearchKeyword);
+            Assert.Equal(2, vm.FilteredAlbums.Count);
+            Assert.Equal(Visibility.Visible, placeholder.Visibility);
+            Assert.Equal(Visibility.Collapsed, clearButton.Visibility);
+            Assert.Equal(Visibility.Collapsed, emptyMessage.Visibility);
+            Assert.False(listener.HasErrors, $"検索クリア後にバインディングエラーが検出されました: {string.Join("; ", listener.Errors)}");
+        });
+    }
 }
