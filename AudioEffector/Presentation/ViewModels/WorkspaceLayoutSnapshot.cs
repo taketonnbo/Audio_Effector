@@ -10,6 +10,7 @@ namespace AudioEffector.Presentation.ViewModels;
 /// <param name="IsPlayQueuePanelOpen">再生キュースライドパネルの開閉状態</param>
 /// <param name="IsSpectrumVisible">下部スペクトラムアナライザの表示状態</param>
 /// <param name="IsBreadcrumbVisible">パンくずリストの表示状態</param>
+/// <param name="IsStatusBarVisible">下部ステータスバーの表示状態</param>
 public readonly record struct WorkspaceLayoutSnapshot(
     bool IsSidebarPinned,
     bool IsRightPanelOpen,
@@ -17,4 +18,5 @@ public readonly record struct WorkspaceLayoutSnapshot(
     RightExtensionPanelType ActiveRightExtensionPanel,
     bool IsPlayQueuePanelOpen,
     bool IsSpectrumVisible,
-    bool IsBreadcrumbVisible);
+    bool IsBreadcrumbVisible,
+    bool IsStatusBarVisible = true);

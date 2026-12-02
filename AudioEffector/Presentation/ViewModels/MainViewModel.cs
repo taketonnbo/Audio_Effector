@@ -265,7 +265,7 @@ namespace AudioEffector.Presentation.ViewModels
         /// <returns>進行中のタブ背景読み込みタスク</returns>
         internal Task WaitForPendingTabBackgroundLoadAsync() => _pendingTabBackgroundLoadTask;
 
-        private readonly record struct DeviceConnectionSnapshot(bool IsConnected, string Signature);
+        private readonly record struct DeviceConnectionSnapshot(bool IsConnected, string Signature, string DisplayName = "");
 
         /// <summary>
         /// テスト用フック：外部デバイス接続判定（DriveInfo / MTP 列挙）を差し替えます
@@ -493,6 +493,39 @@ namespace AudioEffector.Presentation.ViewModels
         /// 中央ワークスペース上部のパンくずリストを管理するViewModelを取得します
         /// </summary>
         public BreadcrumbBarViewModel BreadcrumbBar { get; }
+
+        private bool _isStatusBarVisible = true;
+        /// <summary>
+        /// メインウィンドウ最下端のステータスバー（フッター）を表示するかどうかを取得または設定します
+        /// </summary>
+        public bool IsStatusBarVisible
+        {
+            get => _isStatusBarVisible;
+            set => SetStatusBarVisible(value, persist: true);
+        }
+
+        private void SetStatusBarVisible(bool value, bool persist)
+        {
+            if (_isStatusBarVisible != value)
+            {
+                _isStatusBarVisible = value;
+                OnPropertyChanged(nameof(IsStatusBarVisible));
+                if (persist)
+                {
+                    _settingsService.UpdateSettings(settings => settings.IsStatusBarVisible = value);
+                }
+            }
+        }
+
+        /// <summary>
+        /// 下部ステータスバーの表示 ON/OFF を切り替えるコマンドを取得します
+        /// </summary>
+        public ICommand ToggleStatusBarCommand { get; }
+
+        /// <summary>
+        /// メインウィンドウ最下端の IDE 風ステータスバーを管理するViewModelを取得します
+        /// </summary>
+        public StatusBarViewModel StatusBar { get; }
 
         private bool _isDarkTheme = true;
         /// <summary>
@@ -1637,6 +1670,7 @@ namespace AudioEffector.Presentation.ViewModels
             ToggleSidebarPinCommand = new RelayCommand(_ => IsSidebarPinned = !IsSidebarPinned);
             ToggleAlwaysOnTopCommand = new RelayCommand(_ => IsAlwaysOnTop = !IsAlwaysOnTop);
             ToggleBreadcrumbVisibilityCommand = new RelayCommand(_ => IsBreadcrumbVisible = !IsBreadcrumbVisible);
+            ToggleStatusBarCommand = new RelayCommand(_ => IsStatusBarVisible = !IsStatusBarVisible);
             ToggleThemeCommand = new RelayCommand(_ => ToggleTheme());
             ScanFolderCommand = new RelayCommand(_ => ScanFolderFromMenu());
             CreatePlaylistCommand = new RelayCommand(_ => CreatePlaylistFromMenu());
@@ -1728,8 +1762,10 @@ namespace AudioEffector.Presentation.ViewModels
             _isSidebarPinned = settings.IsSidebarPinned;
             _isAlwaysOnTop = settings.IsAlwaysOnTop;
             _isBreadcrumbVisible = settings.IsBreadcrumbBarVisible;
+            _isStatusBarVisible = settings.IsStatusBarVisible;
             _isDarkTheme = AudioEffector.Presentation.Themes.ThemeManager.ResolveEffectiveTheme(settings.Theme) == ThemeType.Dark;
             BreadcrumbBar = new BreadcrumbBarViewModel(this);
+            StatusBar = new StatusBarViewModel(this);
             ApplyTabBackgroundSettings(settings.DefaultTabBackground, settings.TabBackgrounds);
             if (settings.LeftColumnWidth > 0)
             {
@@ -2406,6 +2442,23 @@ namespace AudioEffector.Presentation.ViewModels
         // コマンド定義
 
         private bool _isDeviceConnected;
+        private string _connectedDeviceDisplayText = string.Empty;
+
+        /// <summary>
+        /// 接続中の外部デバイスの表示名（未接続時は空文字）を取得します
+        /// </summary>
+        public string ConnectedDeviceDisplayText
+        {
+            get => _connectedDeviceDisplayText;
+            private set
+            {
+                if (!string.Equals(_connectedDeviceDisplayText, value, StringComparison.Ordinal))
+                {
+                    _connectedDeviceDisplayText = value;
+                    OnPropertyChanged();
+                }
+            }
+        }
 
         /// <summary>
         /// 外部デバイスが接続されているかどうかを示す値を取得または設定します
@@ -2423,9 +2476,13 @@ namespace AudioEffector.Presentation.ViewModels
                     {
                         DeviceBrowser.RefreshDrives();
                     }
-                    else if (CurrentViewType == ViewType.DeviceSync)
+                    else
                     {
-                        CurrentViewType = ViewType.Albums;
+                        ConnectedDeviceDisplayText = string.Empty;
+                        if (CurrentViewType == ViewType.DeviceSync)
+                        {
+                            CurrentViewType = ViewType.Albums;
+                        }
                     }
                 }
             }
@@ -3514,6 +3571,7 @@ namespace AudioEffector.Presentation.ViewModels
             }
 
             var deviceKeys = new List<string>();
+            var deviceNames = new List<string>();
             try
             {
                 foreach (var drive in DriveInfo.GetDrives())
@@ -3521,6 +3579,20 @@ namespace AudioEffector.Presentation.ViewModels
                     if (drive.DriveType == DriveType.Removable && drive.IsReady)
                     {
                         deviceKeys.Add($"fs:{drive.Name}");
+                        string driveLabel = drive.Name.TrimEnd('\\');
+                        try
+                        {
+                            if (!string.IsNullOrWhiteSpace(drive.VolumeLabel))
+                            {
+                                driveLabel = $"{drive.VolumeLabel} ({driveLabel})";
+                            }
+                        }
+                        catch
+                        {
+                            // VolumeLabel 取得失敗時はドライブ文字のみを使用
+                        }
+
+                        deviceNames.Add(driveLabel);
                     }
                 }
             }
@@ -3537,6 +3609,10 @@ namespace AudioEffector.Presentation.ViewModels
                         ? device.DeviceId
                         : (device.FriendlyName ?? device.Description ?? "mtp");
                     deviceKeys.Add($"mtp:{key}");
+                    string displayName = !string.IsNullOrWhiteSpace(device.FriendlyName)
+                        ? device.FriendlyName
+                        : (!string.IsNullOrWhiteSpace(device.Description) ? device.Description : "MTP デバイス");
+                    deviceNames.Add(displayName);
                 }
             }
             catch
@@ -3546,11 +3622,14 @@ namespace AudioEffector.Presentation.ViewModels
 
             if (deviceKeys.Count == 0)
             {
-                return new DeviceConnectionSnapshot(false, string.Empty);
+                return new DeviceConnectionSnapshot(false, string.Empty, string.Empty);
             }
 
             deviceKeys.Sort(StringComparer.OrdinalIgnoreCase);
-            return new DeviceConnectionSnapshot(true, string.Join("|", deviceKeys));
+            string summaryName = deviceNames.Count == 1
+                ? deviceNames[0]
+                : $"{deviceNames[0]} (+{deviceNames.Count - 1})";
+            return new DeviceConnectionSnapshot(true, string.Join("|", deviceKeys), summaryName);
         }
 
         private Task ApplyDeviceConnectionStateAsync(DeviceConnectionSnapshot snapshot)
@@ -3565,6 +3644,8 @@ namespace AudioEffector.Presentation.ViewModels
                 bool changed = _isDeviceConnected != snapshot.IsConnected;
                 bool topologyChanged = !string.Equals(_lastDeviceSignature, snapshot.Signature, StringComparison.OrdinalIgnoreCase);
                 _lastDeviceSignature = snapshot.Signature;
+
+                ConnectedDeviceDisplayText = snapshot.IsConnected ? snapshot.DisplayName : string.Empty;
 
                 if (changed)
                 {
@@ -4244,6 +4325,7 @@ namespace AudioEffector.Presentation.ViewModels
             IsPlayQueuePanelOpen = false;
             IsAlbumViewMaximized = true;
             IsBreadcrumbVisible = true;
+            IsStatusBarVisible = true;
             LeftColumnWidth = new GridLength(300);
 
             if (PlayerControl != null)
@@ -4290,6 +4372,7 @@ namespace AudioEffector.Presentation.ViewModels
             }
 
             SetBreadcrumbVisible(false, persist: false);
+            SetStatusBarVisible(false, persist: false);
             IsZenMode = true;
         }
 
@@ -4332,6 +4415,7 @@ namespace AudioEffector.Presentation.ViewModels
             if (savedZenLayout.HasValue)
             {
                 SetBreadcrumbVisible(savedZenLayout.Value.IsBreadcrumbVisible, persist: false);
+                SetStatusBarVisible(savedZenLayout.Value.IsStatusBarVisible, persist: false);
             }
 
             switch (preset)
@@ -4380,7 +4464,8 @@ namespace AudioEffector.Presentation.ViewModels
             ActiveRightExtensionPanel: ActiveRightExtensionPanel,
             IsPlayQueuePanelOpen: IsPlayQueuePanelOpen,
             IsSpectrumVisible: PlayerControl?.IsSpectrumVisible ?? false,
-            IsBreadcrumbVisible: IsBreadcrumbVisible);
+            IsBreadcrumbVisible: IsBreadcrumbVisible,
+            IsStatusBarVisible: IsStatusBarVisible);
 
         private void RestoreWorkspaceLayoutSnapshot(WorkspaceLayoutSnapshot snapshot)
         {
@@ -4392,6 +4477,7 @@ namespace AudioEffector.Presentation.ViewModels
             }
 
             SetBreadcrumbVisible(snapshot.IsBreadcrumbVisible, persist: false);
+            SetStatusBarVisible(snapshot.IsStatusBarVisible, persist: false);
             IsRightPanelOpen = snapshot.IsRightPanelOpen;
             ActiveRightExtensionPanel = snapshot.ActiveRightExtensionPanel;
             IsAlbumViewMaximized = snapshot.IsAlbumViewMaximized;
@@ -4491,25 +4577,29 @@ namespace AudioEffector.Presentation.ViewModels
             }
         }
 
-        private void ShowMcpServerStatus()
+        /// <summary>
+        /// MCP サーバーの現在の稼働状態と IPC パイプ名のスナップショットを取得します
+        /// </summary>
+        /// <returns>稼働中フラグと IPC パイプ名のタプル</returns>
+        internal (bool IsRunning, string? PipeName) GetMcpServerStatusSnapshot()
         {
-            bool isRunning;
-            string? pipeName;
-
             if (McpServerStatusProviderOverride != null)
             {
-                (isRunning, pipeName) = McpServerStatusProviderOverride();
+                return McpServerStatusProviderOverride();
             }
-            else if (System.Windows.Application.Current is App app)
+
+            if (System.Windows.Application.Current is App app)
             {
-                isRunning = app.IsMcpIpcServerRunning;
-                pipeName = app.McpIpcPipeName;
+                return (app.IsMcpIpcServerRunning, app.McpIpcPipeName);
             }
-            else
-            {
-                isRunning = false;
-                pipeName = null;
-            }
+
+            return (false, null);
+        }
+
+        private void ShowMcpServerStatus()
+        {
+            var (isRunning, pipeName) = GetMcpServerStatusSnapshot();
+            StatusBar?.RefreshMcpStatus();
 
             string statusText = isRunning ? "稼働中（Named Pipe IPC 待受中）" : "停止中";
             string pipeDisplay = string.IsNullOrWhiteSpace(pipeName) ? "未接続" : pipeName;
@@ -5087,6 +5177,14 @@ namespace AudioEffector.Presentation.ViewModels
                 },
                 new()
                 {
+                    Id = "cmd:toggle-status-bar",
+                    Title = IsStatusBarVisible ? "下部ステータスバーを非表示にする" : "下部ステータスバーを表示する",
+                    Subtitle = "レイアウト • 画面最下端のステータスバー（フッター）の表示を切替",
+                    Keywords = "status bar footer ステータスバー フッター 下部 レイアウト",
+                    Execute = () => IsStatusBarVisible = !IsStatusBarVisible
+                },
+                new()
+                {
                     Id = "cmd:toggle-theme",
                     Title = "テーマを切り替え (Dark / Light)",
                     Subtitle = "外観 • ダークテーマとライトテーマを即時切替",
@@ -5385,6 +5483,7 @@ namespace AudioEffector.Presentation.ViewModels
                         _lifecycleCts.Dispose();
                     }
                     BreadcrumbBar?.Dispose();
+                    StatusBar?.Dispose();
                     if (Library != null)
                     {
                         Library.AlbumDetailRequested -= OnLibraryAlbumDetailRequested;

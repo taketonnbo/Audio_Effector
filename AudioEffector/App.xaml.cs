@@ -173,6 +173,10 @@ public partial class App : System.Windows.Application
             });
         _ipcServer = new AppIpcServer(ipcCommandHandler);
         _ipcServer.Start();
+        if (mainWindow.DataContext is AudioEffector.Presentation.ViewModels.MainViewModel startedMainViewModel)
+        {
+            startedMainViewModel.StatusBar.RefreshMcpStatus();
+        }
     }
 
     /// <summary>
