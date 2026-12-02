@@ -967,4 +967,48 @@ public sealed class EqualizerViewModelTests
             }
         }
     }
+
+    /// <summary>
+    /// デフォルトプリセット選択時は DeletePresetCommand.CanExecute が false かつ説明ツールチップが表示され、
+    /// カスタムプリセット選択時は true に切り替わることを検証します。
+    /// </summary>
+    [Fact]
+    public async Task DeletePresetCommand_デフォルトとカスタムプリセット切替時_CanExecuteとツールチップが正しく切り替わること()
+    {
+        // Arrange
+        var dialogService = new FakeDialogService { ConfirmationResult = true };
+        using var sut = new EqualizerViewModel(
+            _equalizerAppService,
+            _audioAppService,
+            _eventBus,
+            _settingsServiceMock.Object,
+            _legacyAudioServiceMock.Object,
+            dialogService: dialogService);
+        var defaultPreset = EqualizerPreset.CreateFlat();
+        var customPreset = EqualizerPreset.Create10Band("User EQ", [1, 0, 0, 0, 0, 0, 0, 0, 0, 1], isCustom: true);
+        sut.Presets.Add(defaultPreset);
+        sut.Presets.Add(customPreset);
+
+        int canExecuteChangedCount = 0;
+        sut.DeletePresetCommand.CanExecuteChanged += (_, _) => canExecuteChangedCount++;
+
+        // Act 1: デフォルトプリセットを選択
+        sut.SelectedPreset = defaultPreset;
+
+        // Assert 1: 削除不可・理由ツールチップ表示・直接呼び出しでも確認ダイアログなし
+        Assert.False(sut.CanDeleteSelectedPreset);
+        Assert.False(sut.DeletePresetCommand.CanExecute(null));
+        Assert.Equal("デフォルトプリセットは削除できません", sut.DeletePresetToolTip);
+        await sut.DeleteSelectedPresetAsync();
+        Assert.Empty(dialogService.Calls);
+
+        // Act 2: カスタムプリセットを選択
+        sut.SelectedPreset = customPreset;
+
+        // Assert 2: 削除可能・CanExecuteChanged 発火
+        Assert.True(sut.CanDeleteSelectedPreset);
+        Assert.True(sut.DeletePresetCommand.CanExecute(null));
+        Assert.Contains("削除", sut.DeletePresetToolTip);
+        Assert.True(canExecuteChangedCount >= 1);
+    }
 }

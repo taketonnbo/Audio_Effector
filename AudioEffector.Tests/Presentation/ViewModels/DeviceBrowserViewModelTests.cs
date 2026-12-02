@@ -1355,11 +1355,11 @@ public sealed class DeviceBrowserViewModelTests
     }
 
     /// <summary>
-    /// 未接続状態の MTP 機器に対して TransferSelectedAsync を実行した場合、誤って成功通知を行わずエラー通知で終了することを検証します。
+    /// 未接続状態の MTP 機器に対して転送コマンドが無効化され、TransferSelectedAsync を直接呼び出しても通知・転送を行わず安全に終了することを検証します。
     /// </summary>
     /// <returns>非同期タスク</returns>
     [Fact]
-    public async Task TransferSelectedAsync_未接続のMTP機器で実行時_成功通知せずエラー通知で終了すること()
+    public async Task TransferSelectedAsync_未接続のMTP機器で実行時_転送コマンド無効かつ通知や転送を行わず安全に終了すること()
     {
         // Arrange
         string tempRoot = Path.Combine(Path.GetTempPath(), $"AE_MtpDisconnected_{Guid.NewGuid():N}");
@@ -1393,14 +1393,20 @@ public sealed class DeviceBrowserViewModelTests
                 RootPath = @"\"
             };
             sut.SelectedDevice = mtpDevice;
+            await sut.CheckDeviceAlbumsAsync();
+            await sut.RefreshSelectedDeviceStorageAsync();
             fakeMtp.Disconnect();
+            sut.RefreshTransferGuardState();
 
             // Act
+            bool canExecute = sut.TransferSelectedCommand.CanExecute(null);
             await sut.TransferSelectedAsync();
 
             // Assert
-            Assert.Single(notifications);
-            Assert.Equal("エラー", notifications[0].Caption);
+            Assert.False(canExecute);
+            Assert.False(sut.CanTransferSelected);
+            Assert.Contains("MTP", sut.TransferDisabledHint);
+            Assert.Empty(notifications);
             Assert.False(fakeMtp.FileExists(@"\Artist A\Album A\01.mp3"));
             Assert.False(track.IsOnDevice);
             Assert.False(sut.IsTransferring);
@@ -4586,11 +4592,11 @@ public sealed class DeviceBrowserViewModelTests
     }
 
     /// <summary>
-    /// showMessage 未指定かつ IDialogService 注入時に MTP 未接続状態で転送を実行した場合、
-    /// IDialogService 経由で日本語エラーダイアログが表示されることを検証します。
+    /// showMessage 未指定かつ IDialogService 注入時に MTP 未接続状態となった場合、
+    /// 事前チェック用の不要なエラーダイアログを表示せず、転送コマンド無効化とインラインヒントで案内されることを検証します。
     /// </summary>
     [Fact]
-    public async Task TransferSelectedAsync_IDialogService注入でMTP未接続時_日本語エラーダイアログが表示されること()
+    public async Task TransferSelectedAsync_IDialogService注入でMTP未接続時_エラーダイアログを出さず転送無効とインラインヒントになること()
     {
         // Arrange
         var track = new Track
@@ -4627,16 +4633,16 @@ public sealed class DeviceBrowserViewModelTests
         };
         await sut.CheckDeviceAlbumsAsync();
         fakeMtp.Disconnect();
+        sut.RefreshTransferGuardState();
 
         // Act
         await sut.TransferSelectedAsync();
 
         // Assert
-        var call = Assert.Single(dialogService.Calls);
-        Assert.Equal(nameof(IDialogService.ShowMessage), call.MethodName);
-        Assert.Equal("エラー", call.Title);
-        Assert.Contains("MTP デバイスが接続されていません", call.Message);
-        Assert.Equal(DialogIcon.Error, call.Icon);
+        Assert.False(sut.CanTransferSelected);
+        Assert.False(sut.TransferSelectedCommand.CanExecute(null));
+        Assert.Contains("MTP デバイスが接続されていません", sut.TransferDisabledHint);
+        Assert.Empty(dialogService.Calls);
     }
 
     /// <summary>
@@ -4736,6 +4742,89 @@ public sealed class DeviceBrowserViewModelTests
             Assert.Equal(ToastType.Success, toast.Type);
             Assert.Contains("1 曲", toast.Message);
             Assert.Contains("転送が完了しました", toast.Message);
+        }
+        finally
+        {
+            if (Directory.Exists(tempRoot))
+            {
+                Directory.Delete(tempRoot, recursive: true);
+            }
+        }
+    }
+
+    /// <summary>
+    /// 機器未選択・ドライブ外パス・トラック未選択・転送可能の各状態において、TransferSelectedCommand.CanExecute とインラインヒントが正しく遷移することを検証します。
+    /// </summary>
+    [Fact]
+    public async Task TransferSelectedCommand_事前条件の状態遷移時_CanExecuteとインラインヒントが正しく切り替わること()
+    {
+        // Arrange
+        string tempRoot = Path.Combine(Path.GetTempPath(), $"AE_TransferGuard_{Guid.NewGuid():N}");
+        string deviceDir = Path.Combine(tempRoot, "Drive");
+        Directory.CreateDirectory(deviceDir);
+
+        var track = new Track { Title = "Song", Artist = "Artist A", Album = "Album A", FilePath = Path.Combine(tempRoot, "01.mp3") };
+        var album = new Album("Album A", "Artist A", 2024, [track]) { IsSelected = false };
+        var albums = new ObservableCollection<Album> { album };
+        var notifications = new List<(string Message, string Caption)>();
+
+        try
+        {
+            using var sut = new DeviceBrowserViewModel(
+                albums,
+                () => albums,
+                () => { },
+                getFileSizeBytes: _ => 1024L,
+                readDeviceStorageSpace: (_, _) => (true, 1024L * 1024L, 1024L * 1024L * 10L),
+                settingsService: null,
+                audioTranscodeService: null,
+                resolveMtpClient: null,
+                showMessage: (msg, caption) => notifications.Add((msg, caption)));
+
+            int canExecuteChangedCount = 0;
+            sut.TransferSelectedCommand.CanExecuteChanged += (_, _) => canExecuteChangedCount++;
+
+            // Assert 1: 初期状態（機器未選択）
+            Assert.False(sut.TransferSelectedCommand.CanExecute(null));
+            Assert.True(sut.HasTransferDisabledHint);
+            Assert.Contains("接続機器を選択", sut.TransferDisabledHint);
+
+            // Act 2: 機器選択（トラック未選択）
+            sut.SelectedDevice = new MainViewModel.DeviceViewModel
+            {
+                Name = "Test USB",
+                Type = MainViewModel.DeviceType.FileSystem,
+                RootPath = deviceDir
+            };
+            await sut.CheckDeviceAlbumsAsync();
+            await sut.RefreshSelectedDeviceStorageAsync();
+
+            // Assert 2: トラック未選択ヒント
+            Assert.False(sut.TransferSelectedCommand.CanExecute(null));
+            Assert.True(sut.HasTransferDisabledHint);
+            Assert.Contains("アルバムまたは楽曲を選択", sut.TransferDisabledHint);
+
+            // Act 3: 楽曲選択
+            album.IsSelected = true;
+            sut.UpdateSelectionSummary();
+
+            // Assert 3: 転送可能状態
+            Assert.True(sut.TransferSelectedCommand.CanExecute(null));
+            Assert.False(sut.HasTransferDisabledHint);
+            Assert.Equal(string.Empty, sut.TransferDisabledHint);
+            Assert.Null(sut.TransferDisabledToolTip);
+            Assert.True(canExecuteChangedCount > 0);
+
+            // Act 4: ドライブ外パスへ変更
+            sut.CurrentDevicePath = @"Z:\OutsideDrive";
+
+            // Assert 4: ドライブ外のため再び無効化
+            Assert.False(sut.TransferSelectedCommand.CanExecute(null));
+            Assert.Contains("ドライブ外", sut.TransferDisabledHint);
+
+            // 事前チェック用の _showMessage は呼ばれないこと
+            await sut.TransferSelectedAsync();
+            Assert.Empty(notifications);
         }
         finally
         {
