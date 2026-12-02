@@ -52,7 +52,7 @@
 | `MutedTextForegroundBrush` | <span style="background-color:#718096;color:#161920;padding:2px 8px;border-radius:3px;">■ #718096</span> | `#718096` | 経過・総再生時間、非アクティブボタン |
 | `NeonCyanBrush` | <span style="background-color:#00FFFF;color:#161920;padding:2px 8px;border-radius:3px;">■ #00FFFF</span> | `#00FFFF` | 再生ボタン・シークバー・有効トグル強調 |
 
-上部の曲名 `14pt / SemiBold`、アーティスト `12pt`（いずれも `MarqueeTextBlock` でホバー連動ループスクロールに対応）。シークバーは `NeonSliderStyle`（レール高 `4px`、つまみ `10px`）。最大化右パネルのPlayer Pod再生ボタンは `48×48px`、コンパクト時は `30×30px`。
+上部の曲名 `14pt / SemiBold`、アーティスト `12pt`（いずれも `MarqueeTextBlock` でホバー連動ループスクロールに対応）。シークバーは `NeonSliderStyle`（操作高さ `MinHeight="18"`・`Cursor="Hand"`・透明背景の拡大ヒット領域を持ち、視覚的なレール高は `4px`、つまみヒット領域は `16×16px`・視覚サイズは通常 `10px`／ホバー・ドラッグ時 `12px` 拡大、`DropShadowEffect` / `BlurEffect` 不使用）。最大化右パネルのPlayer Pod再生ボタンは `48×48px`、コンパクト時は `30×30px`。
 
 ## 5. 構成要素と共通コントロール
 
