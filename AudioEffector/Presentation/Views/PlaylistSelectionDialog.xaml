@@ -15,8 +15,8 @@
         <TextBlock Grid.Row="0" Text="{Binding Track.Title, StringFormat='Add &quot;{0}&quot; to:'}" 
                    Foreground="{DynamicResource TextForegroundBrush}" FontSize="14" Margin="0,0,0,10" TextTrimming="CharacterEllipsis"/>
 
-        <ListBox Grid.Row="1" ItemsSource="{Binding Playlists}" 
-                 SelectedItem="{Binding SelectedPlaylist}"
+        <ListBox x:Name="PlaylistsListBox" Grid.Row="1" ItemsSource="{Binding Playlists}" 
+                 SelectedItem="{Binding SelectedPlaylist, Mode=TwoWay}"
                  Background="{DynamicResource ControlBackgroundBrush}" Foreground="{DynamicResource TextForegroundBrush}" BorderThickness="0">
             <ListBox.ItemContainerStyle>
                 <Style TargetType="ListBoxItem">
@@ -43,7 +43,24 @@
 
         <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,15,0,0">
             <Button x:Name="OkButton" Content="ADD" Click="OkButton_Click" Width="80" Height="30" 
-                    Background="#00FFFF" Foreground="Black" BorderThickness="0" Margin="0,0,10,0" FontWeight="Bold"/>
+                    IsEnabled="{Binding CanAdd}"
+                    ToolTip="{Binding AddButtonToolTip}"
+                    ToolTipService.ShowOnDisabled="True"
+                    BorderThickness="0" Margin="0,0,10,0" FontWeight="Bold">
+                <Button.Style>
+                    <Style TargetType="Button">
+                        <Setter Property="Background" Value="#00FFFF"/>
+                        <Setter Property="Foreground" Value="Black"/>
+                        <Style.Triggers>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Background" Value="{DynamicResource ControlBackgroundHighlightBrush}"/>
+                                <Setter Property="Foreground" Value="{DynamicResource MutedTextForegroundBrush}"/>
+                                <Setter Property="Opacity" Value="0.6"/>
+                            </Trigger>
+                        </Style.Triggers>
+                    </Style>
+                </Button.Style>
+            </Button>
             <Button Content="CANCEL" IsCancel="True" Width="80" Height="30" 
                     Background="{DynamicResource ControlBackgroundHighlightBrush}" Foreground="{DynamicResource TextForegroundBrush}" BorderThickness="0"/>
         </StackPanel>
