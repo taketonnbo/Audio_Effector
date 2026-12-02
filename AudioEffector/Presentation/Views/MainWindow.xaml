@@ -388,8 +388,11 @@
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
                         <TextBlock Grid.Column="0" Text="{Binding CurrentTimeDisplay}" Foreground="{DynamicResource MutedTextForegroundBrush}" FontSize="11" Margin="0,0,10,0" VerticalAlignment="Center"/>
-                        <Slider Grid.Column="1" Value="{Binding Progress, Mode=TwoWay}" Maximum="100" IsMoveToPointEnabled="True"
-                                Thumb.DragStarted="Slider_DragStarted" Thumb.DragCompleted="Slider_DragCompleted" Style="{StaticResource NeonSliderStyle}" VerticalAlignment="Center"/>
+                        <Slider x:Name="TopSeekSlider" Grid.Column="1" Value="{Binding Progress, Mode=TwoWay}" Maximum="100" IsMoveToPointEnabled="True"
+                                Thumb.DragStarted="Slider_DragStarted" Thumb.DragCompleted="Slider_DragCompleted"
+                                PreviewMouseLeftButtonDown="Slider_PreviewMouseLeftButtonDown" PreviewMouseLeftButtonUp="Slider_PreviewMouseLeftButtonUp"
+                                LostMouseCapture="Slider_LostMouseCapture" MouseLeave="Slider_MouseLeave"
+                                Style="{StaticResource NeonSliderStyle}" VerticalAlignment="Center"/>
                         <TextBlock Grid.Column="2" Text="{Binding TotalTimeDisplay}" Foreground="{DynamicResource MutedTextForegroundBrush}" FontSize="11" Margin="10,0,0,0" VerticalAlignment="Center"/>
                     </Grid>
                 </StackPanel>
@@ -965,10 +968,14 @@
                                 </StackPanel>
 
                                 <!-- Row 3: Extended Full-Width Seekbar -->
-                                <Slider Grid.Row="3" Value="{Binding Progress, Mode=TwoWay}" Maximum="100" VerticalAlignment="Center" 
+                                <Slider x:Name="NowPlayingSeekSlider" Grid.Row="3" Value="{Binding Progress, Mode=TwoWay}" Maximum="100" VerticalAlignment="Center" 
                                         IsMoveToPointEnabled="True"
                                         Thumb.DragStarted="Slider_DragStarted"
                                         Thumb.DragCompleted="Slider_DragCompleted"
+                                        PreviewMouseLeftButtonDown="Slider_PreviewMouseLeftButtonDown"
+                                        PreviewMouseLeftButtonUp="Slider_PreviewMouseLeftButtonUp"
+                                        LostMouseCapture="Slider_LostMouseCapture"
+                                        MouseLeave="Slider_MouseLeave"
                                         Style="{StaticResource NeonSliderStyle}"
                                         Margin="0,0,0,6"/>
 
@@ -1326,10 +1333,14 @@
                             </Grid.ColumnDefinitions>
                             <TextBlock Grid.Column="0" Text="{Binding CurrentTimeDisplay}" Foreground="{DynamicResource MutedTextForegroundBrush}" FontSize="10" VerticalAlignment="Center" Margin="0,0,6,0"/>
                             
-                            <Slider Grid.Column="1" Value="{Binding Progress, Mode=TwoWay}" Maximum="100" VerticalAlignment="Center" 
+                            <Slider x:Name="CompactSeekSlider" Grid.Column="1" Value="{Binding Progress, Mode=TwoWay}" Maximum="100" VerticalAlignment="Center" 
                                     IsMoveToPointEnabled="True"
                                     Thumb.DragStarted="Slider_DragStarted"
                                     Thumb.DragCompleted="Slider_DragCompleted"
+                                    PreviewMouseLeftButtonDown="Slider_PreviewMouseLeftButtonDown"
+                                    PreviewMouseLeftButtonUp="Slider_PreviewMouseLeftButtonUp"
+                                    LostMouseCapture="Slider_LostMouseCapture"
+                                    MouseLeave="Slider_MouseLeave"
                                     Style="{StaticResource NeonSliderStyle}"/>
                                     
                             <TextBlock Grid.Column="2" Text="{Binding TotalTimeDisplay}" Foreground="{DynamicResource MutedTextForegroundBrush}" FontSize="10" VerticalAlignment="Center" Margin="6,0,0,0"/>
