@@ -16,7 +16,9 @@ using AudioEffector.Domain.Entities;
 using AudioEffector.Domain.Events;
 using AudioEffector.Domain.Services;
 using AudioEffector.Domain.ValueObjects;
+using AudioEffector.Presentation.Services;
 using AudioEffector.Presentation.Views;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace AudioEffector.Presentation.ViewModels;
 
@@ -36,6 +38,7 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
     private readonly ISpectrumCalculator _spectrumCalculator;
     private readonly IAudioAnalysisCalculator _audioAnalysisCalculator;
     private readonly AudioApplicationService? _appAudioService;
+    private readonly IToastService? _toastService;
 
     // タイマーおよびシーク制御
     private readonly DispatcherTimer _timer;
@@ -1456,6 +1459,7 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
     /// <param name="appAudioService">アプリケーションオーディオサービス（オプション）</param>
     /// <param name="spectrumCalculator">スペクトラム計算機（オプション）</param>
     /// <param name="audioAnalysisCalculator">高度オーディオ解析計算機（オプション）</param>
+    /// <param name="toastService">トースト通知サービス（オプション）</param>
     public PlayerControlViewModel(
         IAudioService audioService,
         IAudioEngine audioEngine,
@@ -1463,7 +1467,8 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
         ISettingsService settingsService,
         AudioApplicationService? appAudioService = null,
         ISpectrumCalculator? spectrumCalculator = null,
-        IAudioAnalysisCalculator? audioAnalysisCalculator = null)
+        IAudioAnalysisCalculator? audioAnalysisCalculator = null,
+        IToastService? toastService = null)
     {
         _audioService = audioService ?? throw new ArgumentNullException(nameof(audioService));
         _audioEngine = audioEngine ?? throw new ArgumentNullException(nameof(audioEngine));
@@ -1472,6 +1477,7 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
         _appAudioService = appAudioService;
         _spectrumCalculator = spectrumCalculator ?? new SpectrumCalculator();
         _audioAnalysisCalculator = audioAnalysisCalculator ?? new AudioAnalysisCalculator();
+        _toastService = toastService ?? App.ServiceProvider?.GetService<IToastService>();
 
         // 64バンドのスペクトラムバッファ初期化
         for (int i = 0; i < SpectrumCalculator.DEFAULT_BAR_COUNT; i++)
@@ -1701,6 +1707,7 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
     {
         if (obj is not Track track) return;
         _audioService.EnqueueTracks(new[] { track }, playNext: true);
+        _toastService?.ShowInfo($"「{track.Title}」を次に再生に追加しました");
     }
 
     /// <summary>
@@ -1711,6 +1718,7 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
     {
         if (obj is not Track track) return;
         _audioService.EnqueueTracks(new[] { track }, playNext: false);
+        _toastService?.ShowInfo($"「{track.Title}」を再生キューに追加しました");
     }
 
     /// <summary>
