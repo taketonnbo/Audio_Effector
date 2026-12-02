@@ -291,6 +291,57 @@ public sealed class ToastServiceTests
         Assert.Empty(sut.Notifications);
     }
 
+    /// <summary>
+    /// デバウンス延長後に古い世代の自動消去タイマーコールバックが遅延実行された場合でも、
+    /// フェードアウトあり・なしの両経路で延長済み通知が誤消去されず、現行世代でのみ消去されることを検証します
+    /// </summary>
+    [Theory]
+    [InlineData(0)]
+    [InlineData(50)]
+    public void デバウンス延長と遅延タイマー_古い世代のタイマーコールバックが遅延実行された場合_延長済み通知が誤消去されないこと(int fadeOutMs)
+    {
+        // Arrange
+        DateTimeOffset currentTime = new(2026, 12, 2, 12, 0, 0, TimeSpan.Zero);
+        using var sut = new ToastService(
+            dispatcherProvider: () => null,
+            maxVisibleCount: 3,
+            defaultDuration: TimeSpan.FromSeconds(30),
+            debounceWindow: TimeSpan.FromMilliseconds(500),
+            fadeOutDuration: TimeSpan.FromMilliseconds(fadeOutMs),
+            clock: () => currentTime);
+
+        Guid id = sut.ShowSuccess("保存しました");
+        Assert.True(sut.TryGetTimerGeneration(id, out long oldGeneration));
+
+        // デバウンス時間内に同一メッセージを再発行し、タイマーを新世代へ延長
+        currentTime = currentTime.AddMilliseconds(200);
+        Guid extendedId = sut.ShowSuccess("保存しました");
+        Assert.Equal(id, extendedId);
+        Assert.True(sut.TryGetTimerGeneration(id, out long newGeneration));
+        Assert.True(newGeneration > oldGeneration);
+
+        // Act 1: 旧世代タイマーの遅延コールバックが到着しても無視されること
+        sut.OnAutoDismissTimerElapsed(id, oldGeneration);
+
+        // Assert 1
+        Assert.Single(sut.Notifications);
+        Assert.False(sut.Notifications[0].IsClosing);
+
+        // Act 2: 新世代タイマーのコールバックでは期待通り遷移（即時消去または IsClosing = true）すること
+        sut.OnAutoDismissTimerElapsed(id, newGeneration);
+
+        // Assert 2
+        if (fadeOutMs == 0)
+        {
+            Assert.Empty(sut.Notifications);
+        }
+        else
+        {
+            Assert.Single(sut.Notifications);
+            Assert.True(sut.Notifications[0].IsClosing);
+        }
+    }
+
     private static async Task<bool> WaitUntilAsync(Func<bool> condition, TimeSpan timeout)
     {
         var deadline = DateTime.UtcNow + timeout;
