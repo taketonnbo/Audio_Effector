@@ -9,6 +9,7 @@
         xmlns:controls="clr-namespace:AudioEffector.Presentation.Controls"
         mc:Ignorable="d"
         Title="Audio Effector" Height="650" Width="1000"
+        Topmost="{Binding IsAlwaysOnTop, Mode=OneWay}"
         Icon="pack://application:,,,/Audio_Effector_icon_1.0.1.ico"
         Background="{DynamicResource WindowBackgroundBrush}"
         WindowStartupLocation="CenterScreen"

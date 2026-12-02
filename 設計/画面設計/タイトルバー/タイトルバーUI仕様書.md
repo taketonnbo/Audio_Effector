@@ -10,10 +10,10 @@
 
 ```text
 +--------------------------------------------------------------------------------------------------------------------+
-| [♪] [MenuBarHost]      [ 🔍 AudioEffector を検索... Ctrl+K ]      [● EQ ON] | [◧][⬓][◨][☰] [_] [口] [X] |
+| [♪] ファイル 再生 表示 ウィンドウ ツール [📌] [ 🔍 AudioEffector を検索... Ctrl+K ] [● EQ ON] | [◧][⬓][◨][☰] [_][口][X] |
 +--------------------------------------------------------------------------------------------------------------------+
-  ^ 左ゾーン (Auto)       ^ 中央ゾーン (*)                           ^ 右ゾーン (Auto)
-    AppIcon + メニュー      検索＆コマンドパレット (CommandCenterHost)  EQチップ + レイアウトトグル4種 + ウィンドウ操作 (各46x36px)
+  ^ 左ゾーン (Auto)                             ^ 中央ゾーン (*)                       ^ 右ゾーン (Auto)
+    AppIcon (18x18) + 上部メニューバー + ピン表示  検索＆コマンドパレット (CommandCenter)  EQチップ + レイアウトトグル4種 + ウィンドウ操作 (各46x36px)
 ```
 
 ### 2.2 Figmaモックアップ
@@ -23,7 +23,7 @@
 
 独立した `UserControl`（`TitleBarView.xaml`）として抽出し、`MainWindow.xaml` ルート `Grid` の行 0（高さ `36px`、下部 `1px` 境界線）に配置する。内部は IDE 風の **3 ゾーン構成（`Auto` / `*` / `Auto`）** とする。
 
-- **左ゾーン（`Column 0`, `Auto`）**: `18×18px` アプリアイコン（左余白 `10px`, `IsHitTestVisible="False"`）およびメニューバー項目ホスト領域 `MenuBarHost`（`StackPanel`, `Margin="8,0,0,0"`）。
+- **左ゾーン（`Column 0`, `Auto`）**: `18×18px` アプリアイコン（左余白 `10px`, `IsHitTestVisible="False"`）およびメニューバーホスト領域 `MenuBarHost`（`StackPanel`, `Margin="8,0,0,0"`）。`MenuBarHost` 内には IDE 風の上部メニューバー `HeaderMenuBar`（`ファイル` / `再生` / `表示` / `ウィンドウ` / `ツール` の 5 トップレベルメニュー、`WindowChrome.IsHitTestVisibleInChrome="True"`）および、`IsAlwaysOnTop = True` 時のみ表示される「常に手前に表示」ピン状態インジケータボタン（`AlwaysOnTopPinIndicator`、クリックで解除可能）を配置する。
 - **中央ゾーン（`Column 1`, `*`）**: コマンドセンター／検索トリガーホスト領域 `CommandCenterHost`（`Grid`, `Margin="12,0"`）。中央に検索バー風トリガーボタン `CommandCenterTriggerButton`（`TitleBarCommandCenterTriggerStyle`、高さ `24px`、幅 `220〜360px` のレスポンシブ伸縮、虫眼鏡アイコン＋`"AudioEffector を検索..."`＋`Ctrl+K` ヒントバッジ、`WindowChrome.IsHitTestVisibleInChrome="True"`）を配置し、左右の余白はドラッグ移動可能領域として保持する。
 - **右ゾーン（`Column 2`, `Auto`）**: 拡張アクション領域 `TitleBarExtensionArea`（`StackPanel`, `Margin="0,0,8,0"`, `WindowChrome.IsHitTestVisibleInChrome="True"`）および最小化・最大化／復元・閉じるの 3 ボタン（各 `46×36px`）。`TitleBarExtensionArea` 内には左から **EQ 状態チップ（`EQ ON` / `EQ OFF` トグル）**、縦セパレータ（`1×14px`）、**クイックレイアウトトグル 4 種（左サイドバー固定・下部スペクトラム・右側情報パネル・再生キュー）** を配置する。
 
@@ -52,8 +52,14 @@
 `TitleBarResources.xaml`（`App.xaml` および `TitleBarView.xaml` へマージ）に共通スタイル群を集約する。
 
 - ウィンドウ制御ボタン: `TitleBarButtonStyle` を基に `TitleBarMinimizeButtonStyle` / `TitleBarMaximizeButtonStyle` / `TitleBarCloseButtonStyle` を構成し、最大化中はアイコンと `ToolTip` が「元に戻す」へ切り替わる。
-- IDE ヘッダー拡張用スタイル: `TitleBarMenuButtonStyle`・`TitleBarIconButtonStyle`・`TitleBarIconToggleButtonStyle`・`TitleBarStatusChipToggleButtonStyle`・`TitleBarDropdownBorderStyle`・`TitleBarCommandCenterTriggerStyle` を定義し、全操作要素に `WindowChrome.IsHitTestVisibleInChrome="True"` とキーボードフォーカス枠（`NeonCyanBrush`）を明示する。
-- コマンドパレットオーバーレイ（`CommandPaletteOverlayView`）: `CommandCenterTriggerButton` クリック、または `Ctrl+K`（通常検索モード）／`Ctrl+Shift+P`（コマンドモード `>`）でウィンドウ上部中央にモーダル風オーバーレイを表示する。入力先頭プレフィックスに応じて通常検索（楽曲・アルバム・アーティスト・プレイリスト横断検索）、`>`（登録済みアプリコマンド実行）、`#`（スマートタグ検索・スマートミックス即時起動）の 3 モードをリアルタイム切替し、候補リストは `VirtualizingStackPanel`（`IsVirtualizing="True"`, `VirtualizationMode="Recycling"`, `ScrollUnit="Pixel"`, `CanContentScroll="True"`）および上位 50 件上限で描画する。
+- IDE ヘッダー拡張用スタイル: `TitleBarMenuButtonStyle`・`TitleBarIconButtonStyle`・`TitleBarIconToggleButtonStyle`・`TitleBarStatusChipToggleButtonStyle`・`TitleBarDropdownBorderStyle`・`TitleBarCommandCenterTriggerStyle` に加え、上部メニューバー用の `TitleBarMenuStyle`・`TitleBarMenuItemStyle`（トップレベル／サブメニューヘッダー／サブメニュー項目テンプレート）・`TitleBarMenuSeparatorStyle` を定義し、全操作要素に `WindowChrome.IsHitTestVisibleInChrome="True"` とキーボードフォーカス枠（`NeonCyanBrush`）を明示する。
+- コマンドパレットオーバーレイ（`CommandPaletteOverlayView`）: `CommandCenterTriggerButton` クリック、「表示 → コマンドパレットを開く」、または `Ctrl+K`（通常検索モード）／`Ctrl+Shift+P`（コマンドモード `>`）でウィンドウ上部中央にモーダル風オーバーレイを表示する。入力先頭プレフィックスに応じて通常検索（楽曲・アルバム・アーティスト・プレイリスト横断検索）、`>` / `＞`（登録済みアプリコマンド実行）、`#` / `＃`（スマートタグ検索・スマートミックス即時起動）の 3 モードをリアルタイム切替し、候補リストは `VirtualizingStackPanel`（`IsVirtualizing="True"`, `VirtualizationMode="Recycling"`, `ScrollUnit="Pixel"`, `CanContentScroll="True"`）および上位 50 件上限で描画する。
+- 上部メニューバー（`HeaderMenuBar`）の 5 トップレベルメニュー構成:
+  1. **ファイル（`_F`）**: フォルダをスキャン（`ScanFolderCommand`）、新規プレイリスト作成（`CreatePlaylistCommand`）、データ保存先フォルダを開く（`OpenDataDirectoryCommand`）、設定（`ShowSettingsCommand`）、アプリを終了（`ExitApplicationCommand` → `MainWindow` の `OnClosing` 経由）
+  2. **再生（`_P`）**: 再生 / 一時停止（`TogglePlayPauseCommand`）、前の曲（`PreviousCommand`）、次の曲（`NextCommand`）、イコライザー有効化（`Equalizer.IsEqualizerEnabled` チェック連動 / `Equalizer.ToggleBypassCommand`）、EQ プリセットサブメニュー（`Equalizer.Presets` 動的バインド / `Equalizer.SelectPresetCommand`）、シャッフル（`PlayerControl.IsShuffleEnabled` チェック連動 / `ToggleShuffleCommand`）、リピート（`PlayerControl.IsAlbumRepeat` チェック連動 / `ToggleRepeatCommand`）
+  3. **表示（`_V`）**: コマンドパレットを開く（`OpenCommandPaletteCommand`）、パンくずリストを表示（`IsBreadcrumbVisible` チェック連動 / `ToggleBreadcrumbVisibilityCommand`、後続 Sub Issue 連携フック）、左サイドバーを固定展開（`IsSidebarPinned`）、右側情報パネル（`IsRightPanelOpen`）、右側下部拡張タブサブメニュー（歌詞・ダッシュボード・タグ・LRC エディタへ `OpenRightExtensionTabCommand` で直接遷移）、再生キュースライドパネル（`IsPlayQueuePanelOpen`）、下部スペクトラムアナライザ（`PlayerControl.IsSpectrumVisible`）、ダークテーマ切替（`IsDarkTheme` / `ToggleThemeCommand`）
+  4. **ウィンドウ（`_W`）**: ミニプレイヤーへ切替（`SwitchToMiniPlayerCommand` → `MainWindow.SwitchToMiniPlayer()`）、常に手前に表示（`IsAlwaysOnTop` チェック連動＋`MainWindow.Topmost` バインド＋`AlwaysOnTopPinIndicator` ピン表示 / `ToggleAlwaysOnTopCommand`）、レイアウトを初期状態にリセット（`ResetLayoutCommand`、後続 Zen Mode・プリセット連携用 `LayoutResetRequested` フック付き）
+  5. **ツール（`_T`）**: LRC 自動生成エディタを開く（`OpenRightExtensionTabCommand`）、機器転送画面へ移動（`SwitchToDeviceSyncCommand`）、リスニング統計へ移動（`SwitchViewCommand`）、MCP サーバー状態表示（`ShowMcpServerStatusCommand`）
 - EQ 状態チップ（`EqualizerStatusChipButton`）: `TitleBarStatusChipToggleButtonStyle` を適用し、`Equalizer.IsEqualizerEnabled`（`Mode=OneWay`）・`Equalizer.ToggleBypassCommand`・`Equalizer.HeaderStatusText`（`"EQ ON"` / `"EQ OFF"`）・`Equalizer.HeaderStatusToolTip`（現在のプリセット名 `SelectedPreset.Name` を含む）へバインドする。`Equalizer` 未接続時は非活性とする。
 - クイックレイアウトトグル 4 種（`TitleBarIconToggleButtonStyle`、ベクター `Path` `14×14px`、アクティブ時は `TitleBarActiveIndicatorBrush` 背景＋`NeonCyanBrush` 前景で強調、状態連動の動的 `ToolTip` 付き）:
   1. `SidebarPinToggleButton`: 左サイドバー固定／解除（`IsSidebarPinned` / `ToggleSidebarPinCommand`）
@@ -84,4 +90,4 @@
 - [デザイントークン](../../デザインシステム/01_デザイントークン仕様書.md)・[共通コントロール](../../デザインシステム/02_共通コントロールスタイル仕様書.md)
 - [コードビハインド](../../../AudioEffector/Presentation/Views/MainWindow.xaml.cs)
 - [MainViewModel](../../../AudioEffector/Presentation/ViewModels/MainViewModel.cs)
-- 関連Issue（設計経緯）: [#51](https://github.com/taketonnbo/Audio_Effector/issues/51)、[#165](https://github.com/taketonnbo/Audio_Effector/issues/165)、[#676](https://github.com/taketonnbo/Audio_Effector/issues/676)、[#677](https://github.com/taketonnbo/Audio_Effector/issues/677)、[#678](https://github.com/taketonnbo/Audio_Effector/issues/678)、[#681](https://github.com/taketonnbo/Audio_Effector/issues/681)
+- 関連Issue（設計経緯）: [#51](https://github.com/taketonnbo/Audio_Effector/issues/51)、[#165](https://github.com/taketonnbo/Audio_Effector/issues/165)、[#676](https://github.com/taketonnbo/Audio_Effector/issues/676)、[#677](https://github.com/taketonnbo/Audio_Effector/issues/677)、[#678](https://github.com/taketonnbo/Audio_Effector/issues/678)、[#679](https://github.com/taketonnbo/Audio_Effector/issues/679)、[#681](https://github.com/taketonnbo/Audio_Effector/issues/681)

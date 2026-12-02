@@ -419,6 +419,11 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
     public ICommand ToggleBypassCommand { get; }
 
     /// <summary>
+    /// 指定されたイコライザープリセットを選択・適用するコマンド
+    /// </summary>
+    public ICommand SelectPresetCommand { get; }
+
+    /// <summary>
     /// A/B 比較スロット切替コマンド（パラメータ: "A" または "B"）
     /// </summary>
     public ICommand SelectSlotCommand { get; }
@@ -613,6 +618,13 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
         }
 
         ToggleBypassCommand = new RelayCommand(_ => IsEqualizerEnabled = !IsEqualizerEnabled);
+        SelectPresetCommand = new RelayCommand(param =>
+        {
+            if (param is EqualizerPreset preset)
+            {
+                SelectedPreset = preset;
+            }
+        });
         SelectSlotCommand = new RelayCommand(async slot => await SelectSlotAsync(slot as string));
         CopySlotCommand = new RelayCommand(async direction => await CopySlotAsync(direction as string));
         SelectTabCommand = new RelayCommand(tab => SelectedTab = tab as string ?? "Sliders");

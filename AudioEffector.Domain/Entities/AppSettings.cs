@@ -39,6 +39,11 @@ public class AppSettings
     public bool IsSidebarPinned { get; set; }
 
     /// <summary>
+    /// メインウィンドウを常に最前面（Always on Top）に表示するかどうか（既定: false）
+    /// </summary>
+    public bool IsAlwaysOnTop { get; set; }
+
+    /// <summary>
     /// マスター音量（0.0〜1.0）
     /// </summary>
     public float Volume { get; set; } = 1.0f;

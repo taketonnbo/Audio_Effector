@@ -43,7 +43,6 @@ public partial class MainWindow : Window
     private readonly WindowShortcutHandler _shortcutHandler = new();
     private MainViewModel? _subscribedViewModel;
     private Action? _settingsUpdatedHandler;
-    private Action? _miniPlayerRequestedHandler;
     private HwndSource? _hwndSource;
     private MiniPlayerWindow? _miniPlayer;
     private bool _isRestoringFromMiniPlayer;
@@ -88,9 +87,9 @@ public partial class MainWindow : Window
             DetachSettingsUpdatedHandler();
             _subscribedViewModel = vm;
             _settingsUpdatedHandler = () => UpdateShortcuts(_settingsService.LoadSettings());
-            _miniPlayerRequestedHandler = () => SystemCommands.MinimizeWindow(this);
             _subscribedViewModel.SettingsUpdated += _settingsUpdatedHandler;
-            _subscribedViewModel.MiniPlayerRequested += _miniPlayerRequestedHandler;
+            _subscribedViewModel.SwitchToMiniPlayerRequested += OnSwitchToMiniPlayerRequested;
+            _subscribedViewModel.ExitApplicationRequested += OnExitApplicationRequested;
         }
         UpdateShortcuts(appSettings);
     }
@@ -104,15 +103,39 @@ public partial class MainWindow : Window
                 _subscribedViewModel.SettingsUpdated -= _settingsUpdatedHandler;
             }
 
-            if (_miniPlayerRequestedHandler != null)
-            {
-                _subscribedViewModel.MiniPlayerRequested -= _miniPlayerRequestedHandler;
-            }
+            _subscribedViewModel.SwitchToMiniPlayerRequested -= OnSwitchToMiniPlayerRequested;
+            _subscribedViewModel.ExitApplicationRequested -= OnExitApplicationRequested;
         }
 
         _subscribedViewModel = null;
         _settingsUpdatedHandler = null;
-        _miniPlayerRequestedHandler = null;
+    }
+
+    private void OnSwitchToMiniPlayerRequested(object? sender, EventArgs e)
+    {
+        SwitchToMiniPlayer();
+    }
+
+    private void OnExitApplicationRequested(object? sender, EventArgs e)
+    {
+        if (!_isClosed)
+        {
+            SystemCommands.CloseWindow(this);
+        }
+    }
+
+    /// <summary>
+    /// メインウィンドウを非表示にし、ミニプレイヤーへ切り替えます
+    /// </summary>
+    public void SwitchToMiniPlayer()
+    {
+        if (_isClosed)
+        {
+            return;
+        }
+
+        this.Hide();
+        ShowMiniPlayer();
     }
 
     private void UpdateShortcuts(AudioEffector.Domain.Entities.AppSettings settings)
