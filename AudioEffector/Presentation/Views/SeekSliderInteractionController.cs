@@ -1,5 +1,7 @@
 using System;
+using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 
 namespace AudioEffector.Presentation.Views;
 
@@ -21,6 +23,32 @@ internal sealed class SeekSliderInteractionController
     /// 現在シークバー上で左ボタン押下中かどうかを取得します。
     /// </summary>
     public bool IsPointerPressed => _isPointerPressed;
+
+    /// <summary>
+    /// <see cref="Slider"/> にクリックシーク用トンネリングハンドラを <c>handledEventsToo: true</c> で登録します。
+    /// <c>IsMoveToPointEnabled="True"</c> の WPF <see cref="Slider"/> は内部クラスハンドラで
+    /// <see cref="UIElement.PreviewMouseLeftButtonDownEvent"/> を処理済みにするため、明示的な <c>AddHandler</c> が必要です。
+    /// </summary>
+    /// <param name="slider">ハンドラを登録するシークバー。</param>
+    /// <param name="downHandler">押下時のイベントハンドラ。</param>
+    /// <param name="upHandler">解放時のイベントハンドラ。</param>
+    public static void AttachClickHandlers(Slider slider, MouseButtonEventHandler downHandler, MouseButtonEventHandler upHandler)
+    {
+        slider.AddHandler(UIElement.PreviewMouseLeftButtonDownEvent, downHandler, handledEventsToo: true);
+        slider.AddHandler(UIElement.PreviewMouseLeftButtonUpEvent, upHandler, handledEventsToo: true);
+    }
+
+    /// <summary>
+    /// <see cref="AttachClickHandlers"/> で登録したクリックシーク用ハンドラを解除します。
+    /// </summary>
+    /// <param name="slider">ハンドラを解除するシークバー。</param>
+    /// <param name="downHandler">押下時のイベントハンドラ。</param>
+    /// <param name="upHandler">解放時のイベントハンドラ。</param>
+    public static void DetachClickHandlers(Slider slider, MouseButtonEventHandler downHandler, MouseButtonEventHandler upHandler)
+    {
+        slider.RemoveHandler(UIElement.PreviewMouseLeftButtonDownEvent, downHandler);
+        slider.RemoveHandler(UIElement.PreviewMouseLeftButtonUpEvent, upHandler);
+    }
 
     /// <summary>
     /// シークバー上でマウス左ボタンが押下された際の処理を行います。
