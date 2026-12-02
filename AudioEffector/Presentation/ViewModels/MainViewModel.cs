@@ -87,7 +87,7 @@ namespace AudioEffector.Presentation.ViewModels
         public event Action? SettingsUpdated;
 
         /// <summary>
-        /// コマンドパレットの表示が要求された際に発生するイベント（後続 Sub Issue 連携用フック）
+        /// コマンドパレットの表示が要求された際に発生するイベント
         /// </summary>
         public event EventHandler? OpenCommandPaletteRequested;
 
@@ -190,6 +190,16 @@ namespace AudioEffector.Presentation.ViewModels
         /// デバイスブラウズ・転送専用ViewModel
         /// </summary>
         public DeviceBrowserViewModel DeviceBrowser { get; }
+
+        /// <summary>
+        /// グローバル検索・コマンドパレット専用ViewModel
+        /// </summary>
+        public CommandPaletteViewModel CommandPalette { get; }
+
+        /// <summary>
+        /// コマンドパレットをコマンド実行モード（&gt;）で開くコマンド
+        /// </summary>
+        public ICommand OpenCommandPaletteCommandsCommand { get; }
 
         /// <summary>
         /// コードビハインドからAudioServiceへアクセスするためのプロパティ
@@ -1571,7 +1581,6 @@ namespace AudioEffector.Presentation.ViewModels
             ToggleAlwaysOnTopCommand = new RelayCommand(_ => IsAlwaysOnTop = !IsAlwaysOnTop);
             ToggleBreadcrumbVisibilityCommand = new RelayCommand(_ => IsBreadcrumbVisible = !IsBreadcrumbVisible);
             ToggleThemeCommand = new RelayCommand(_ => ToggleTheme());
-            OpenCommandPaletteCommand = new RelayCommand(_ => OpenCommandPaletteRequested?.Invoke(this, EventArgs.Empty));
             ScanFolderCommand = new RelayCommand(_ => ScanFolderFromMenu());
             CreatePlaylistCommand = new RelayCommand(_ => CreatePlaylistFromMenu());
             OpenDataDirectoryCommand = new RelayCommand(_ => OpenDataDirectory());
@@ -1611,6 +1620,40 @@ namespace AudioEffector.Presentation.ViewModels
             ReturnTagsToPlayingTrackCommand = _returnTagsToPlayingTrackCommand;
             OpenLrcGeneratorCommand = new RelayCommand(param => OpenLrcGenerator(param as Track ?? CurrentTrack));
             UpdateRightExtensionActiveViewStates();
+
+            CommandPalette = new CommandPaletteViewModel(
+                tracksProvider: () => Library?.Tracks.ToArray() ?? Array.Empty<Track>(),
+                albumsProvider: () => Library?.Albums.ToArray() ?? Array.Empty<Album>(),
+                playlistsProvider: () =>
+                {
+                    if (Playlist != null && !Playlist.IsPlaylistsLoaded)
+                    {
+                        _ = Playlist.EnsurePlaylistsLoadedAsync();
+                    }
+
+                    return Playlist?.UserPlaylists.ToArray() ?? Array.Empty<UserPlaylist>();
+                },
+                tagsProvider: () => SmartTags?.GetTagCloudSnapshot()
+                    .Select(t => (t.TagName, t.TrackCount))
+                    .ToArray() ?? Array.Empty<(string, int)>(),
+                commandsProvider: BuildCommandPaletteActions,
+                onTrackSelected: PlayTrackFromPalette,
+                onAlbumSelected: NavigateToAlbumDetail,
+                onArtistSelected: SelectArtistFromPalette,
+                onPlaylistSelected: OpenPlaylistFromPalette,
+                onTagSelected: ExecuteTagFromPalette,
+                uiDispatcher: _uiDispatcher);
+            OpenCommandPaletteCommand = new RelayCommand(_ =>
+            {
+                if (Playlist != null && !Playlist.IsPlaylistsLoaded)
+                {
+                    _ = Playlist.EnsurePlaylistsLoadedAsync();
+                }
+
+                CommandPalette.Open(CommandPaletteMode.Search);
+                OpenCommandPaletteRequested?.Invoke(this, EventArgs.Empty);
+            });
+            OpenCommandPaletteCommandsCommand = new RelayCommand(_ => CommandPalette.Open(CommandPaletteMode.Command));
 
             _audioService.PlaylistEnded += OnPlaylistEnded;
 
@@ -4726,6 +4769,310 @@ namespace AudioEffector.Presentation.ViewModels
             NavigateToAlbumDetail(album);
         }
 
+        private List<CommandPaletteActionDescriptor> BuildCommandPaletteActions()
+        {
+            var actions = new List<CommandPaletteActionDescriptor>
+            {
+                new()
+                {
+                    Id = "cmd:toggle-right-panel",
+                    Title = IsRightPanelOpen ? "右側情報パネルを閉じる" : "右側情報パネルを開く",
+                    Subtitle = "レイアウト • アルバム情報・歌詞・タグパネルの表示を切替",
+                    Keywords = "right panel pane サイドパネル 右パネル レイアウト",
+                    Execute = () => IsRightPanelOpen = !IsRightPanelOpen
+                },
+                new()
+                {
+                    Id = "cmd:toggle-play-queue",
+                    Title = IsPlayQueuePanelOpen ? "再生キューパネルを閉じる" : "再生キューパネルを開く",
+                    Subtitle = "レイアウト • 再生リスト・履歴スライドパネルの表示を切替",
+                    Keywords = "queue 再生キュー キュー リスト 履歴",
+                    Execute = () => IsPlayQueuePanelOpen = !IsPlayQueuePanelOpen
+                },
+                new()
+                {
+                    Id = "cmd:toggle-spectrum",
+                    Title = PlayerControl?.IsSpectrumVisible == true ? "スペクトラムアナライザを閉じる" : "スペクトラムアナライザを開く",
+                    Subtitle = "レイアウト • 下部スペクトラムドロワーの表示を切替",
+                    Keywords = "spectrum analyzer スペクトラム 下部パネル ドロワー",
+                    CanExecute = () => PlayerControl != null,
+                    Execute = () =>
+                    {
+                        if (PlayerControl != null)
+                        {
+                            PlayerControl.IsSpectrumVisible = !PlayerControl.IsSpectrumVisible;
+                        }
+                    }
+                },
+                new()
+                {
+                    Id = "cmd:toggle-theme",
+                    Title = "テーマを切り替え (Dark / Light)",
+                    Subtitle = "外観 • ダークテーマとライトテーマを即時切替",
+                    Keywords = "theme dark light テーマ ダーク ライト 外観",
+                    Execute = ToggleTheme
+                },
+                new()
+                {
+                    Id = "cmd:toggle-eq",
+                    Title = Equalizer?.IsEqualizerEnabled == true ? "イコライザーを OFF (BYPASS) にする" : "イコライザーを ON にする",
+                    Subtitle = "オーディオ • 10バンドイコライザーの有効／バイパスを切替",
+                    Keywords = "eq equalizer bypass イコライザー バイパス",
+                    CanExecute = () => Equalizer != null,
+                    Execute = () =>
+                    {
+                        if (Equalizer != null)
+                        {
+                            Equalizer.IsEqualizerEnabled = !Equalizer.IsEqualizerEnabled;
+                        }
+                    }
+                },
+                new()
+                {
+                    Id = "cmd:play-pause",
+                    Title = IsPlaying ? "再生を一時停止" : "再生を開始 / 再開",
+                    Subtitle = "再生制御 • 再生と一時停止を切替",
+                    Keywords = "play pause 再生 一時停止",
+                    Execute = () =>
+                    {
+                        if (TogglePlayPauseCommand.CanExecute(null))
+                        {
+                            TogglePlayPauseCommand.Execute(null);
+                        }
+                    }
+                },
+                new()
+                {
+                    Id = "cmd:next-track",
+                    Title = "次の曲へスキップ",
+                    Subtitle = "再生制御 • 再生キューの次の楽曲へ移動",
+                    Keywords = "next skip 次 曲",
+                    Execute = () =>
+                    {
+                        if (NextCommand.CanExecute(null))
+                        {
+                            NextCommand.Execute(null);
+                        }
+                    }
+                },
+                new()
+                {
+                    Id = "cmd:prev-track",
+                    Title = "前の曲へ戻る",
+                    Subtitle = "再生制御 • 再生キューの前の楽曲へ移動",
+                    Keywords = "previous prev back 前 曲",
+                    Execute = () =>
+                    {
+                        if (PreviousCommand.CanExecute(null))
+                        {
+                            PreviousCommand.Execute(null);
+                        }
+                    }
+                },
+                new()
+                {
+                    Id = "cmd:toggle-mute",
+                    Title = IsMuted ? "ミュートを解除" : "ミュートにする",
+                    Subtitle = "再生制御 • 音声出力のミュート状態を切替",
+                    Keywords = "mute volume ミュート 消音 音量",
+                    Execute = () =>
+                    {
+                        if (ToggleMuteCommand.CanExecute(null))
+                        {
+                            ToggleMuteCommand.Execute(null);
+                        }
+                    }
+                },
+                new()
+                {
+                    Id = "cmd:toggle-shuffle",
+                    Title = IsShuffleEnabled ? "シャッフル再生を OFF にする" : "シャッフル再生を ON にする",
+                    Subtitle = "再生制御 • シャッフル再生モードを切替",
+                    Keywords = "shuffle シャッフル ランダム",
+                    Execute = () =>
+                    {
+                        if (ToggleShuffleCommand.CanExecute(null))
+                        {
+                            ToggleShuffleCommand.Execute(null);
+                        }
+                    }
+                },
+                new()
+                {
+                    Id = "cmd:toggle-repeat",
+                    Title = "リピートモードを切り替え",
+                    Subtitle = "再生制御 • リピート設定を切替",
+                    Keywords = "repeat リピート 繰り返し",
+                    Execute = () =>
+                    {
+                        if (ToggleRepeatCommand.CanExecute(null))
+                        {
+                            ToggleRepeatCommand.Execute(null);
+                        }
+                    }
+                },
+                new()
+                {
+                    Id = "cmd:mini-player",
+                    Title = "ミニプレイヤーへ切り替え",
+                    Subtitle = "ウィンドウ • コンパクトなミニプレイヤー表示へ移行",
+                    Keywords = "mini player compact ミニプレイヤー 最小化",
+                    Execute = () => SwitchToMiniPlayerRequested?.Invoke(this, EventArgs.Empty)
+                },
+                new()
+                {
+                    Id = "cmd:open-tags-search",
+                    Title = "スマートタグ・スマートミックスを検索 (#)",
+                    Subtitle = "タグ • タグ検索モードへ切り替え",
+                    ShortcutHint = "#",
+                    Keywords = "tag smart mix タグ スマートミックス",
+                    Execute = () => CommandPalette.Open(CommandPaletteMode.Tag)
+                },
+                new()
+                {
+                    Id = "cmd:nav-all-songs",
+                    Title = "画面移動: すべての曲",
+                    Subtitle = "ナビゲーション • 全曲一覧ビューを表示",
+                    Keywords = "all songs tracks すべての曲 全曲 画面",
+                    Execute = () => SwitchViewCommand.Execute(ViewType.AllSongs)
+                },
+                new()
+                {
+                    Id = "cmd:nav-albums",
+                    Title = "画面移動: アルバム一覧",
+                    Subtitle = "ナビゲーション • アルバムグリッド／リストを表示",
+                    Keywords = "albums library アルバム ライブラリ 画面",
+                    Execute = () => SwitchViewCommand.Execute(ViewType.Albums)
+                },
+                new()
+                {
+                    Id = "cmd:nav-artists",
+                    Title = "画面移動: アーティスト一覧",
+                    Subtitle = "ナビゲーション • アーティスト別一覧を表示",
+                    Keywords = "artists アーティスト 画面",
+                    Execute = () => SwitchViewCommand.Execute(ViewType.Artists)
+                },
+                new()
+                {
+                    Id = "cmd:nav-folders",
+                    Title = "画面移動: フォルダ",
+                    Subtitle = "ナビゲーション • フォルダ構成ビューを表示",
+                    Keywords = "folders フォルダ 画面",
+                    Execute = () => SwitchViewCommand.Execute(ViewType.Folders)
+                },
+                new()
+                {
+                    Id = "cmd:nav-favorites",
+                    Title = "画面移動: お気に入り",
+                    Subtitle = "ナビゲーション • お気に入り楽曲一覧を表示",
+                    Keywords = "favorites お気に入り 画面",
+                    Execute = () => SwitchViewCommand.Execute(ViewType.Favorites)
+                },
+                new()
+                {
+                    Id = "cmd:nav-playlists",
+                    Title = "画面移動: プレイリスト",
+                    Subtitle = "ナビゲーション • プレイリスト一覧を表示",
+                    Keywords = "playlists プレイリスト 画面",
+                    Execute = () => SwitchViewCommand.Execute(ViewType.Playlists)
+                },
+                new()
+                {
+                    Id = "cmd:nav-recent",
+                    Title = "画面移動: 最近再生した曲",
+                    Subtitle = "ナビゲーション • 最近の再生履歴ビューを表示",
+                    Keywords = "recent history 最近 履歴 画面",
+                    Execute = () => SwitchViewCommand.Execute(ViewType.Recent)
+                },
+                new()
+                {
+                    Id = "cmd:nav-stats",
+                    Title = "画面移動: リスニング統計",
+                    Subtitle = "ナビゲーション • ライブラリ全体の統計ビューを表示",
+                    Keywords = "stats statistics リスニング 統計 画面",
+                    Execute = () => SwitchViewCommand.Execute(ViewType.ListeningStats)
+                },
+                new()
+                {
+                    Id = "cmd:nav-equalizer",
+                    Title = "画面移動: イコライザー",
+                    Subtitle = "ナビゲーション • 10バンドイコライザー設定画面を表示",
+                    Keywords = "equalizer eq イコライザー 画面",
+                    Execute = () => SwitchViewCommand.Execute(ViewType.Equalizer)
+                },
+                new()
+                {
+                    Id = "cmd:nav-device-sync",
+                    Title = "画面移動: 機器転送",
+                    Subtitle = "ナビゲーション • USB/MTP 機器転送画面を表示",
+                    Keywords = "device sync mtp 機器 転送 同期 画面",
+                    Execute = () => SwitchViewCommand.Execute(ViewType.DeviceSync)
+                },
+                new()
+                {
+                    Id = "cmd:open-settings",
+                    Title = "設定を開く",
+                    Subtitle = "アプリケーション設定ダイアログを表示",
+                    Keywords = "settings preferences config 設定",
+                    Execute = ShowSettings
+                }
+            };
+
+            return actions;
+        }
+
+        private void PlayTrackFromPalette(Track track)
+        {
+            ArgumentNullException.ThrowIfNull(track);
+
+            if (PlayTrackCommand.CanExecute(track))
+            {
+                PlayTrackCommand.Execute(track);
+                return;
+            }
+
+            _audioService.PlayTrack(track);
+        }
+
+        private void SelectArtistFromPalette(string artistName)
+        {
+            if (string.IsNullOrWhiteSpace(artistName))
+            {
+                return;
+            }
+
+            CurrentViewType = ViewType.Artists;
+            Artists?.SelectArtistByName(artistName);
+        }
+
+        private void OpenPlaylistFromPalette(UserPlaylist playlist)
+        {
+            ArgumentNullException.ThrowIfNull(playlist);
+            CurrentViewType = ViewType.PlaylistTracks;
+            if (Playlist != null)
+            {
+                _ = Playlist.SelectPlaylistAsync(playlist);
+            }
+        }
+
+        private void ExecuteTagFromPalette(string tagName)
+        {
+            if (string.IsNullOrWhiteSpace(tagName))
+            {
+                return;
+            }
+
+            if (SmartTags?.PlaySmartMixForTag(tagName) == true)
+            {
+                return;
+            }
+
+            if (CurrentTrack != null)
+            {
+                OpenTrackTags(CurrentTrack);
+            }
+        }
+
         /// <summary>
         /// アンマネージドリソースおよびマネージドリソースを解放します
         /// </summary>
@@ -4848,6 +5195,7 @@ namespace AudioEffector.Presentation.ViewModels
                         }
                     }
                     _fallbackListeningStatsService?.Dispose();
+                    CommandPalette?.Dispose();
                     Folder?.Dispose();
                     DeviceBrowser?.Dispose();
                     _fallbackAudioService?.Dispose();

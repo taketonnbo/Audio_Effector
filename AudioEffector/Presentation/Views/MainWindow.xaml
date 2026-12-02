@@ -1549,6 +1549,13 @@
             <views:PlayQueueSidePanel HorizontalAlignment="Right"/>
         </Grid>
     </Grid>
+
+            <!-- Global Search / Command Palette Overlay (Covers TitleBar + Main Client Area) -->
+            <views:CommandPaletteOverlayView x:Name="CommandPaletteOverlay"
+                                             Grid.Row="0"
+                                             Grid.RowSpan="2"
+                                             Panel.ZIndex="100"
+                                             DataContext="{Binding CommandPalette}"/>
     </Grid>
     </Border>
 </Window>

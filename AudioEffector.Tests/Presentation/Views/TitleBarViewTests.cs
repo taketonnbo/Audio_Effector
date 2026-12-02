@@ -231,6 +231,66 @@ public sealed class TitleBarViewTests
     }
 
     /// <summary>
+    /// 中央 CommandCenterHost 内の検索トリガーボタンに WindowChrome.IsHitTestVisibleInChrome=True が設定され、
+    /// 周囲余白のドラッグ領域を保持したままクリックでコマンドが実行されることを検証します
+    /// </summary>
+    [Fact]
+    public void TitleBarView_中央コマンドセンタートリガー_ヒットテスト設定とコマンド実行が仕様通りであること()
+    {
+        WpfStaTestHelper.RunInStaThread(() =>
+        {
+            // Arrange
+            int openCount = 0;
+            var context = new CommandCenterStubContext(() => openCount++);
+            var sut = new TitleBarView
+            {
+                DataContext = context
+            };
+            var hostWindow = new Window
+            {
+                Width = 1000,
+                Height = 120,
+                ShowInTaskbar = false,
+                WindowStyle = WindowStyle.None,
+                Left = -20000,
+                Top = -20000,
+                Content = sut
+            };
+            hostWindow.Resources.MergedDictionaries.Add(WpfStaTestHelper.CreateThemeDictionary("DarkTheme.xaml"));
+
+            try
+            {
+                hostWindow.Show();
+                hostWindow.UpdateLayout();
+
+                var commandCenterHost = Assert.IsType<Grid>(sut.FindName("CommandCenterHost"));
+                var triggerButton = Assert.IsType<Button>(sut.FindName("CommandCenterTriggerButton"));
+
+                // Act
+                Assert.NotNull(triggerButton.Command);
+                var invokeProvider = Assert.IsAssignableFrom<System.Windows.Automation.Provider.IInvokeProvider>(
+                    new System.Windows.Automation.Peers.ButtonAutomationPeer(triggerButton)
+                        .GetPattern(System.Windows.Automation.Peers.PatternInterface.Invoke));
+                invokeProvider.Invoke();
+                var frame = new System.Windows.Threading.DispatcherFrame();
+                System.Windows.Threading.Dispatcher.CurrentDispatcher.BeginInvoke(
+                    System.Windows.Threading.DispatcherPriority.Background,
+                    new System.Action(() => frame.Continue = false));
+                System.Windows.Threading.Dispatcher.PushFrame(frame);
+
+                // Assert
+                Assert.False(WindowChrome.GetIsHitTestVisibleInChrome(commandCenterHost));
+                Assert.True(WindowChrome.GetIsHitTestVisibleInChrome(triggerButton));
+                Assert.Equal(1, openCount);
+            }
+            finally
+            {
+                hostWindow.Close();
+            }
+        });
+    }
+
+    /// <summary>
     /// TitleBarView の右ゾーン拡張エリア（クイックレイアウトトグル 4 種および EQ 状態チップ）が、
     /// Dark / Light 両テーマでバインディングエラー 0 件で描画され、1 クリックごとに ViewModel 状態・IsChecked・ToolTip・チップ表記が
     /// 二重トグルせず正しく同期することを検証します
@@ -537,6 +597,26 @@ public sealed class TitleBarViewTests
         onClick!.Invoke(button, null);
     }
 
+    /// <summary>
+    /// 中央コマンドセンタートリガーのコマンドバインディング検証用スタブコンテキスト
+    /// </summary>
+    public sealed class CommandCenterStubContext
+    {
+        /// <summary>
+        /// スタブコンテキストを初期化します
+        /// </summary>
+        /// <param name="onOpen">コマンド実行時コールバック</param>
+        public CommandCenterStubContext(System.Action onOpen)
+        {
+            OpenCommandPaletteCommand = new AudioEffector.Presentation.ViewModels.RelayCommand(_ => onOpen());
+        }
+
+        /// <summary>
+        /// コマンドパレットを開くコマンド
+        /// </summary>
+        public System.Windows.Input.ICommand OpenCommandPaletteCommand { get; }
+    }
+
     private static void InvokeMenuItem(MenuItem menuItem)
     {
         MethodInfo? onClick = typeof(MenuItem).GetMethod("OnClick", BindingFlags.Instance | BindingFlags.NonPublic);
@@ -781,7 +861,6 @@ public sealed class TitleBarViewTests
         public ICommand SwitchViewCommand { get; }
 
         public ICommand ShowMcpServerStatusCommand { get; }
-
         private void OnPropertyChanged([CallerMemberName] string? propertyName = null)
         {
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
