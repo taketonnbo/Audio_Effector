@@ -2026,7 +2026,7 @@ namespace AudioEffector.Presentation.ViewModels
                 }
                 else if (_isDraggingProgress)
                 {
-                    _audioService.SeekTo(value);
+                    _audioService.SeekTo(Math.Clamp(value / 100.0, 0.0, 1.0));
                 }
                 OnPropertyChanged();
             }
@@ -2060,9 +2060,10 @@ namespace AudioEffector.Presentation.ViewModels
             }
             else
             {
-                _progress = percentage;
+                var clampedPercentage = Math.Clamp(percentage, 0.0, 100.0);
+                _progress = clampedPercentage;
                 OnPropertyChanged(nameof(Progress));
-                _audioService.SeekTo(percentage);
+                _audioService.SeekTo(Math.Clamp(clampedPercentage / 100.0, 0.0, 1.0));
             }
         }
 
