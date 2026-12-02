@@ -15,6 +15,7 @@ using AudioEffector.Application.Common;
 using AudioEffector.Domain.Entities;
 using AudioEffector.Infrastructure.Audio;
 using AudioEffector.Infrastructure.Logging;
+using AudioEffector.Presentation.Services;
 using AudioEffector.Presentation.Views;
 using MediaDevices;
 using Microsoft.Win32;
@@ -47,6 +48,8 @@ namespace AudioEffector.Presentation.ViewModels
         private readonly bool _ownsListeningStats;
         private readonly bool _ownsSmartTags;
         private readonly bool _ownsLibraryStats;
+        private readonly IToastService _toastService;
+        private readonly bool _ownsToastService;
         private readonly TabBackgroundImageLoader _tabBackgroundImageLoader = new();
         private readonly IUiDispatcher? _uiDispatcher;
         private readonly object _deviceDebounceLock = new();
@@ -200,6 +203,21 @@ namespace AudioEffector.Presentation.ViewModels
         /// コマンドパレットをコマンド実行モード（&gt;）で開くコマンド
         /// </summary>
         public ICommand OpenCommandPaletteCommandsCommand { get; }
+
+        /// <summary>
+        /// 非ブロッキング トースト通知サービス
+        /// </summary>
+        public IToastService ToastService => _toastService;
+
+        /// <summary>
+        /// 現在表示中のトースト通知一覧（<see cref="Views.MainWindow"/> のオーバーレイへバインド）
+        /// </summary>
+        public ObservableCollection<ToastNotification> ToastNotifications => _toastService.Notifications;
+
+        /// <summary>
+        /// 指定された ID またはインスタンスのトースト通知を閉じるコマンド
+        /// </summary>
+        public ICommand DismissToastCommand { get; }
 
         /// <summary>
         /// コードビハインドからAudioServiceへアクセスするためのプロパティ
@@ -1126,6 +1144,31 @@ namespace AudioEffector.Presentation.ViewModels
                 ?? (App.ServiceProvider != null
                     ? Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetService<ILogConfigurationManager>(App.ServiceProvider)
                     : null);
+
+            var resolvedToastService = App.ServiceProvider != null
+                ? Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetService<IToastService>(App.ServiceProvider)
+                : null;
+            if (resolvedToastService != null)
+            {
+                _toastService = resolvedToastService;
+            }
+            else
+            {
+                _toastService = new ToastService();
+                _ownsToastService = true;
+            }
+
+            DismissToastCommand = new RelayCommand(parameter =>
+            {
+                if (parameter is Guid id)
+                {
+                    _toastService.Dismiss(id);
+                }
+                else if (parameter is ToastNotification notification)
+                {
+                    _toastService.Dismiss(notification.Id);
+                }
+            });
 
             if (App.ServiceProvider != null)
             {
@@ -5576,6 +5619,10 @@ namespace AudioEffector.Presentation.ViewModels
                         }
                     }
                     _fallbackListeningStatsService?.Dispose();
+                    if (_ownsToastService)
+                    {
+                        _toastService.Dispose();
+                    }
                     CommandPalette?.Dispose();
                     Folder?.Dispose();
                     DeviceBrowser?.Dispose();

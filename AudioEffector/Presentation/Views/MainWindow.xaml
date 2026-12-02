@@ -7,6 +7,7 @@
         xmlns:vm="clr-namespace:AudioEffector.Presentation.ViewModels"
         xmlns:views="clr-namespace:AudioEffector.Presentation.Views"
         xmlns:controls="clr-namespace:AudioEffector.Presentation.Controls"
+        xmlns:services="clr-namespace:AudioEffector.Presentation.Services"
         mc:Ignorable="d"
         Title="Audio Effector" Height="650" Width="1000"
         Topmost="{Binding IsAlwaysOnTop, Mode=OneWay}"
@@ -1666,6 +1667,290 @@
                            IsHitTestVisible="False"/>
             </StackPanel>
         </Button>
+
+        <!-- Non-blocking Toast Notification Overlay (Bottom-Right, ZIndex 60) -->
+        <Grid x:Name="ToastOverlayHost"
+              HorizontalAlignment="Right"
+              VerticalAlignment="Bottom"
+              Panel.ZIndex="60"
+              Background="{x:Null}">
+            <Grid.Style>
+                <Style TargetType="Grid">
+                    <Setter Property="Margin" Value="0,0,16,32"/>
+                    <Setter Property="IsHitTestVisible" Value="True"/>
+                    <Setter Property="Visibility" Value="Visible"/>
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding ToastNotifications.Count}" Value="0">
+                            <Setter Property="IsHitTestVisible" Value="False"/>
+                            <Setter Property="Visibility" Value="Collapsed"/>
+                        </DataTrigger>
+                        <MultiDataTrigger>
+                            <MultiDataTrigger.Conditions>
+                                <Condition Binding="{Binding PlayerControl.IsSpectrumVisible}" Value="True"/>
+                                <Condition Binding="{Binding IsPlayQueuePanelOpen}" Value="False"/>
+                            </MultiDataTrigger.Conditions>
+                            <Setter Property="Margin" Value="0,0,16,172"/>
+                        </MultiDataTrigger>
+                        <MultiDataTrigger>
+                            <MultiDataTrigger.Conditions>
+                                <Condition Binding="{Binding PlayerControl.IsSpectrumVisible}" Value="False"/>
+                                <Condition Binding="{Binding IsPlayQueuePanelOpen}" Value="True"/>
+                            </MultiDataTrigger.Conditions>
+                            <Setter Property="Margin" Value="0,0,376,32"/>
+                        </MultiDataTrigger>
+                        <MultiDataTrigger>
+                            <MultiDataTrigger.Conditions>
+                                <Condition Binding="{Binding PlayerControl.IsSpectrumVisible}" Value="True"/>
+                                <Condition Binding="{Binding IsPlayQueuePanelOpen}" Value="True"/>
+                            </MultiDataTrigger.Conditions>
+                            <Setter Property="Margin" Value="0,0,376,172"/>
+                        </MultiDataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </Grid.Style>
+
+            <ItemsControl x:Name="ToastOverlayItemsControl"
+                          ItemsSource="{Binding ToastNotifications}"
+                          Background="{x:Null}"
+                          BorderThickness="0"
+                          Focusable="False">
+                <ItemsControl.Template>
+                    <ControlTemplate TargetType="ItemsControl">
+                        <ItemsPresenter/>
+                    </ControlTemplate>
+                </ItemsControl.Template>
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <StackPanel Orientation="Vertical" Background="{x:Null}"/>
+                    </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate DataType="{x:Type services:ToastNotification}">
+                        <Border x:Name="ToastCardBorder"
+                                Width="320"
+                                Margin="0,8,0,0"
+                                Background="{DynamicResource ControlBackgroundBrush}"
+                                BorderBrush="{DynamicResource BorderBrush}"
+                                BorderThickness="1"
+                                CornerRadius="6"
+                                Opacity="0"
+                                SnapsToDevicePixels="True">
+                            <Border.RenderTransform>
+                                <TranslateTransform Y="10"/>
+                            </Border.RenderTransform>
+                            <Border.Triggers>
+                                <EventTrigger RoutedEvent="FrameworkElement.Loaded">
+                                    <BeginStoryboard>
+                                        <Storyboard>
+                                            <DoubleAnimation Storyboard.TargetProperty="Opacity"
+                                                             From="0"
+                                                             To="1"
+                                                             Duration="0:0:0.2">
+                                                <DoubleAnimation.EasingFunction>
+                                                    <CubicEase EasingMode="EaseOut"/>
+                                                </DoubleAnimation.EasingFunction>
+                                            </DoubleAnimation>
+                                            <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.Y)"
+                                                             From="10"
+                                                             To="0"
+                                                             Duration="0:0:0.2">
+                                                <DoubleAnimation.EasingFunction>
+                                                    <CubicEase EasingMode="EaseOut"/>
+                                                </DoubleAnimation.EasingFunction>
+                                            </DoubleAnimation>
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </EventTrigger>
+                            </Border.Triggers>
+                            <Border.Style>
+                                <Style TargetType="Border">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsClosing}" Value="True">
+                                            <DataTrigger.EnterActions>
+                                                <BeginStoryboard>
+                                                    <Storyboard>
+                                                        <DoubleAnimation Storyboard.TargetProperty="Opacity"
+                                                                         To="0"
+                                                                         Duration="0:0:0.2">
+                                                            <DoubleAnimation.EasingFunction>
+                                                                <CubicEase EasingMode="EaseIn"/>
+                                                            </DoubleAnimation.EasingFunction>
+                                                        </DoubleAnimation>
+                                                        <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.Y)"
+                                                                         To="6"
+                                                                         Duration="0:0:0.2">
+                                                            <DoubleAnimation.EasingFunction>
+                                                                <CubicEase EasingMode="EaseIn"/>
+                                                            </DoubleAnimation.EasingFunction>
+                                                        </DoubleAnimation>
+                                                    </Storyboard>
+                                                </BeginStoryboard>
+                                            </DataTrigger.EnterActions>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Border.Style>
+
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="4"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+
+                                <!-- Left Type Accent Bar -->
+                                <Border x:Name="ToastAccentBar"
+                                        Grid.Column="0"
+                                        CornerRadius="5,0,0,5"
+                                        IsHitTestVisible="False">
+                                    <Border.Style>
+                                        <Style TargetType="Border">
+                                            <Setter Property="Background" Value="{DynamicResource NeonCyanBrush}"/>
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding Type}" Value="{x:Static services:ToastType.Success}">
+                                                    <Setter Property="Background" Value="#22C55E"/>
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding Type}" Value="{x:Static services:ToastType.Info}">
+                                                    <Setter Property="Background" Value="{DynamicResource NeonCyanBrush}"/>
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding Type}" Value="{x:Static services:ToastType.Warning}">
+                                                    <Setter Property="Background" Value="#D69E2E"/>
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding Type}" Value="{x:Static services:ToastType.Error}">
+                                                    <Setter Property="Background" Value="#E53E3E"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Border.Style>
+                                </Border>
+
+                                <!-- Type Icon Badge -->
+                                <Border x:Name="ToastIconBadge"
+                                        Grid.Column="1"
+                                        Width="22"
+                                        Height="22"
+                                        CornerRadius="11"
+                                        Margin="10,10,0,10"
+                                        VerticalAlignment="Center"
+                                        Background="{DynamicResource PanelBackgroundBrush}"
+                                        BorderThickness="1.5"
+                                        IsHitTestVisible="False">
+                                    <Border.Style>
+                                        <Style TargetType="Border">
+                                            <Setter Property="BorderBrush" Value="{DynamicResource NeonCyanBrush}"/>
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding Type}" Value="{x:Static services:ToastType.Success}">
+                                                    <Setter Property="BorderBrush" Value="#22C55E"/>
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding Type}" Value="{x:Static services:ToastType.Info}">
+                                                    <Setter Property="BorderBrush" Value="{DynamicResource NeonCyanBrush}"/>
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding Type}" Value="{x:Static services:ToastType.Warning}">
+                                                    <Setter Property="BorderBrush" Value="#D69E2E"/>
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding Type}" Value="{x:Static services:ToastType.Error}">
+                                                    <Setter Property="BorderBrush" Value="#E53E3E"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Border.Style>
+                                    <TextBlock x:Name="ToastIconGlyph"
+                                               FontSize="12"
+                                               FontWeight="Bold"
+                                               HorizontalAlignment="Center"
+                                               VerticalAlignment="Center"
+                                               IsHitTestVisible="False">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="Text" Value="i"/>
+                                                <Setter Property="Foreground" Value="{DynamicResource NeonCyanBrush}"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding Type}" Value="{x:Static services:ToastType.Success}">
+                                                        <Setter Property="Text" Value="✓"/>
+                                                        <Setter Property="Foreground" Value="#22C55E"/>
+                                                    </DataTrigger>
+                                                    <DataTrigger Binding="{Binding Type}" Value="{x:Static services:ToastType.Info}">
+                                                        <Setter Property="Text" Value="i"/>
+                                                        <Setter Property="Foreground" Value="{DynamicResource NeonCyanBrush}"/>
+                                                    </DataTrigger>
+                                                    <DataTrigger Binding="{Binding Type}" Value="{x:Static services:ToastType.Warning}">
+                                                        <Setter Property="Text" Value="!"/>
+                                                        <Setter Property="Foreground" Value="#D69E2E"/>
+                                                    </DataTrigger>
+                                                    <DataTrigger Binding="{Binding Type}" Value="{x:Static services:ToastType.Error}">
+                                                        <Setter Property="Text" Value="×"/>
+                                                        <Setter Property="Foreground" Value="#E53E3E"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+                                </Border>
+
+                                <!-- Message Text -->
+                                <TextBlock x:Name="ToastMessageTextBlock"
+                                           Grid.Column="2"
+                                           Text="{Binding Message}"
+                                           Foreground="{DynamicResource TextForegroundBrush}"
+                                           FontSize="12.5"
+                                           LineHeight="18"
+                                           TextWrapping="Wrap"
+                                           VerticalAlignment="Center"
+                                           Margin="10,10,6,10"
+                                           IsHitTestVisible="False"/>
+
+                                <!-- Dismiss Button -->
+                                <Button x:Name="ToastCloseButton"
+                                        Grid.Column="3"
+                                        Width="24"
+                                        Height="24"
+                                        Margin="0,6,6,6"
+                                        VerticalAlignment="Top"
+                                        Command="{Binding DataContext.DismissToastCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                        CommandParameter="{Binding Id}"
+                                        ToolTip="通知を閉じる"
+                                        AutomationProperties.Name="通知を閉じる"
+                                        FocusVisualStyle="{x:Null}"
+                                        Cursor="Hand">
+                                    <Button.Style>
+                                        <Style TargetType="Button">
+                                            <Setter Property="Background" Value="Transparent"/>
+                                            <Setter Property="Foreground" Value="{DynamicResource MutedTextForegroundBrush}"/>
+                                            <Setter Property="BorderThickness" Value="0"/>
+                                            <Setter Property="Template">
+                                                <Setter.Value>
+                                                    <ControlTemplate TargetType="Button">
+                                                        <Border x:Name="CloseButtonBorder"
+                                                                Background="{TemplateBinding Background}"
+                                                                CornerRadius="4">
+                                                            <TextBlock Text="✕"
+                                                                       FontSize="11"
+                                                                       HorizontalAlignment="Center"
+                                                                       VerticalAlignment="Center"
+                                                                       Foreground="{TemplateBinding Foreground}"/>
+                                                        </Border>
+                                                        <ControlTemplate.Triggers>
+                                                            <Trigger Property="IsMouseOver" Value="True">
+                                                                <Setter TargetName="CloseButtonBorder" Property="Background" Value="{DynamicResource ControlBackgroundHighlightBrush}"/>
+                                                                <Setter Property="Foreground" Value="{DynamicResource TextForegroundBrush}"/>
+                                                            </Trigger>
+                                                            <Trigger Property="IsPressed" Value="True">
+                                                                <Setter TargetName="CloseButtonBorder" Property="Opacity" Value="0.75"/>
+                                                            </Trigger>
+                                                        </ControlTemplate.Triggers>
+                                                    </ControlTemplate>
+                                                </Setter.Value>
+                                            </Setter>
+                                        </Style>
+                                    </Button.Style>
+                                </Button>
+                            </Grid>
+                        </Border>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </Grid>
     </Grid>
 
             <!-- Row 2: IDE Status Bar (Footer, Height: 24) -->
