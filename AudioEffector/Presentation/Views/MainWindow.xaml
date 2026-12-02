@@ -213,6 +213,7 @@
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto"/> <!-- Row 0: Custom Title Bar -->
                 <RowDefinition Height="*"/>    <!-- Row 1: Main Client Area -->
+                <RowDefinition Height="Auto"/> <!-- Row 2: IDE Status Bar (Footer) -->
             </Grid.RowDefinitions>
 
             <!-- Row 0: Custom Title Bar (Height: 36) -->
@@ -1667,10 +1668,15 @@
         </Button>
     </Grid>
 
-            <!-- Global Search / Command Palette Overlay (Covers TitleBar + Main Client Area) -->
+            <!-- Row 2: IDE Status Bar (Footer, Height: 24) -->
+            <views:StatusBarView x:Name="StatusBar"
+                                 Grid.Row="2"
+                                 DataContext="{Binding StatusBar}"/>
+
+            <!-- Global Search / Command Palette Overlay (Covers TitleBar + Main Client Area + StatusBar) -->
             <views:CommandPaletteOverlayView x:Name="CommandPaletteOverlay"
                                              Grid.Row="0"
-                                             Grid.RowSpan="2"
+                                             Grid.RowSpan="3"
                                              Panel.ZIndex="100"
                                              DataContext="{Binding CommandPalette}"/>
     </Grid>

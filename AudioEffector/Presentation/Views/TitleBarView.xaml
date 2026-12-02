@@ -123,6 +123,10 @@
                                       Header="パンくずリストを表示"
                                       IsChecked="{Binding IsBreadcrumbVisible, Mode=OneWay, FallbackValue=True}"
                                       Command="{Binding ToggleBreadcrumbVisibilityCommand}"/>
+                            <MenuItem x:Name="ViewStatusBarMenuItem"
+                                      Header="下部ステータスバーを表示"
+                                      IsChecked="{Binding IsStatusBarVisible, Mode=OneWay, FallbackValue=True}"
+                                      Command="{Binding ToggleStatusBarCommand}"/>
                             <Separator/>
                             <MenuItem x:Name="ViewSidebarPinMenuItem"
                                       Header="左サイドバーを固定展開"
