@@ -242,4 +242,100 @@ public sealed class DialogServiceTests
             }
         });
     }
+
+    /// <summary>
+    /// 未表示ウィンドウなど Owner 設定時に InvalidOperationException が発生するオーナーが渡された場合でも、
+    /// 例外を送出せず CenterScreen かつ ShowInTaskbar=true へ安全フォールバックすることを検証します。
+    /// </summary>
+    [Fact]
+    public void ダイアログ構成_未表示ウィンドウをOwner指定時_例外なくCenterScreenへフォールバックすること()
+    {
+        WpfStaTestHelper.RunInStaThread(() =>
+        {
+            // Arrange
+            var request = new DialogService.DialogRequest("本文", "タイトル", DialogButtons.Ok, DialogIcon.Warning, null, false);
+            var unshownOwner = new Window
+            {
+                Width = 200,
+                Height = 150
+            };
+
+            // Act
+            var sut = DialogService.CreateConfiguredDialog(request, unshownOwner);
+
+            // Assert
+            Assert.Null(sut.Owner);
+            Assert.Equal(WindowStartupLocation.CenterScreen, sut.WindowStartupLocation);
+            Assert.True(sut.ShowInTaskbar);
+        });
+    }
+
+    /// <summary>
+    /// ResolveOwnerWindowFromCandidates が「アクティブ可視ウィンドウ優先 → 可視 MainWindow フォールバック →
+    /// その他の可視ウィンドウフォールバック → 全非可視時 null」の優先順位でオーナーを選定することを検証します。
+    /// </summary>
+    [Fact]
+    public void オーナー解決_複数ウィンドウ候補存在時_アクティブ優先およびMainWindowフォールバック順で選定されること()
+    {
+        WpfStaTestHelper.RunInStaThread(() =>
+        {
+            // Arrange
+            var mainWindow = CreateOffscreenWindow();
+            var secondaryWindow = CreateOffscreenWindow();
+            var hiddenWindow = new Window { Width = 100, Height = 100 };
+
+            try
+            {
+                mainWindow.Show();
+                secondaryWindow.Show();
+
+                // Act
+                // 1) 非アクティブ想定（ShowActivated=false）の可視ウィンドウ群では MainWindow が優先される
+                Window? resolvedMain = DialogService.ResolveOwnerWindowFromCandidates(
+                    new[] { hiddenWindow, secondaryWindow, mainWindow },
+                    mainWindow);
+
+                // 2) MainWindow が非可視の場合は、その他の可視ウィンドウへフォールバックする
+                Window? resolvedFallback = DialogService.ResolveOwnerWindowFromCandidates(
+                    new[] { hiddenWindow, secondaryWindow },
+                    hiddenWindow);
+
+                // 3) すべての候補が非可視の場合は null を返す
+                Window? resolvedNone = DialogService.ResolveOwnerWindowFromCandidates(
+                    new[] { hiddenWindow },
+                    hiddenWindow);
+
+                // 4) いずれかがアクティブな場合はアクティブな可視ウィンドウが最優先される
+                _ = secondaryWindow.Activate();
+                Window? resolvedWhenActivated = DialogService.ResolveOwnerWindowFromCandidates(
+                    new[] { mainWindow, secondaryWindow },
+                    mainWindow);
+
+                // Assert
+                Assert.Same(mainWindow, resolvedMain);
+                Assert.Same(secondaryWindow, resolvedFallback);
+                Assert.Null(resolvedNone);
+                Assert.Same(secondaryWindow.IsActive ? secondaryWindow : mainWindow, resolvedWhenActivated);
+            }
+            finally
+            {
+                secondaryWindow.Close();
+                mainWindow.Close();
+            }
+        });
+    }
+
+    private static Window CreateOffscreenWindow()
+    {
+        return new Window
+        {
+            Width = 160,
+            Height = 120,
+            Left = -20000,
+            Top = -20000,
+            ShowInTaskbar = false,
+            ShowActivated = false,
+            WindowStyle = WindowStyle.None
+        };
+    }
 }
