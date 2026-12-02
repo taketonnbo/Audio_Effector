@@ -898,6 +898,21 @@
       "related_specs": [
         "設計/詳細設計/速度改善/00_共通パフォーマンス設計方針.md"
       ]
+    },
+    {
+      "id": "common-dialog-service",
+      "name": "共通カスタムダイアログ・ダイアログサービス基盤",
+      "code_patterns": [
+        "AudioEffector/Presentation/Services/*DialogService*",
+        "AudioEffector/Presentation/Views/CommonMessageDialog*"
+      ],
+      "primary_specs": [
+        "設計/デザインシステム/02_共通コントロールスタイル仕様書.md",
+        "設計/詳細設計/アーキテクチャ/プレゼンテーション層詳細設計書.md"
+      ],
+      "related_specs": [
+        "設計/詳細設計/アーキテクチャ/アーキテクチャ全体設計書.md"
+      ]
     }
   ]
 }
