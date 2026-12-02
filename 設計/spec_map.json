@@ -913,6 +913,21 @@
       "related_specs": [
         "設計/詳細設計/アーキテクチャ/アーキテクチャ全体設計書.md"
       ]
+    },
+    {
+      "id": "toast-notification-service",
+      "name": "非ブロッキング トースト通知基盤",
+      "code_patterns": [
+        "AudioEffector/Presentation/Services/*Toast*"
+      ],
+      "primary_specs": [
+        "設計/画面設計/全体レイアウト・ペイン構成/全体レイアウト・ペイン構成UI仕様書.md",
+        "設計/デザインシステム/02_共通コントロールスタイル仕様書.md",
+        "設計/詳細設計/アーキテクチャ/プレゼンテーション層詳細設計書.md"
+      ],
+      "related_specs": [
+        "設計/詳細設計/アーキテクチャ/アーキテクチャ全体設計書.md"
+      ]
     }
   ]
 }
