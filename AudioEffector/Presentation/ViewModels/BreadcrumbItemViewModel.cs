@@ -53,16 +53,9 @@ public sealed class BreadcrumbItemViewModel : ViewModelBase
     public bool HasSiblings { get; }
 
     /// <summary>
-    /// 兄弟ドロップダウン候補一覧を取得します（初回アクセス時に遅延生成されます）
+    /// 兄弟ドロップダウン候補一覧を取得します（ドロップダウン展開時または EnsureSiblingsLoaded 呼び出し時に遅延生成されます）
     /// </summary>
-    public IReadOnlyList<BreadcrumbSiblingItemViewModel> SiblingItems
-    {
-        get
-        {
-            EnsureSiblingsLoaded();
-            return _cachedSiblings ?? EmptySiblings;
-        }
-    }
+    public IReadOnlyList<BreadcrumbSiblingItemViewModel> SiblingItems => _cachedSiblings ?? EmptySiblings;
 
     /// <summary>
     /// 兄弟ドロップダウンが開いているかどうかを取得または設定します
