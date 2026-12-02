@@ -12,6 +12,7 @@ using AudioEffector.Application.Common;
 using AudioEffector.Domain.Entities;
 using AudioEffector.Domain.Events;
 using AudioEffector.Domain.Services;
+using AudioEffector.Presentation.Services;
 using AudioEffector.Presentation.Views;
 
 namespace AudioEffector.Presentation.ViewModels;
@@ -25,6 +26,8 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
     private readonly LibraryApplicationService _libraryService;
     private readonly IAudioService _audioService;
     private readonly IEventBus _eventBus;
+    private readonly IDialogService _dialogService;
+    private readonly bool _hasExplicitDialogService;
     private readonly object _playlistsLoadLock = new();
     private CancellationTokenSource? _trackLoadCancellation;
     private long _trackLoadVersion;
@@ -162,16 +165,20 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
     /// <param name="libraryService">ライブラリアプリケーションサービス</param>
     /// <param name="audioService">既存再生サービス</param>
     /// <param name="eventBus">イベントバス</param>
+    /// <param name="dialogService">共通カスタムダイアログサービス（任意）</param>
     public PlaylistViewModel(
         PlaylistApplicationService playlistService,
         LibraryApplicationService libraryService,
         IAudioService audioService,
-        IEventBus eventBus)
+        IEventBus eventBus,
+        IDialogService? dialogService = null)
     {
         _playlistService = playlistService ?? throw new ArgumentNullException(nameof(playlistService));
         _libraryService = libraryService ?? throw new ArgumentNullException(nameof(libraryService));
         _audioService = audioService ?? throw new ArgumentNullException(nameof(audioService));
         _eventBus = eventBus ?? throw new ArgumentNullException(nameof(eventBus));
+        _hasExplicitDialogService = dialogService != null;
+        _dialogService = dialogService ?? new DialogService();
 
         CreatePlaylistCommand = new RelayCommand(CreatePlaylist);
         DeletePlaylistCommand = new RelayCommand(DeletePlaylist);
@@ -598,7 +605,12 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
     {
         var playlist = parameter as UserPlaylist ?? SelectedPlaylist;
         if (playlist == null ||
-            MessageBox.Show($"Are you sure you want to delete playlist '{playlist.Name}'?", "Delete Playlist", MessageBoxButton.YesNo) != MessageBoxResult.Yes)
+            !_dialogService.ShowConfirmation(
+                $"プレイリスト '{playlist.Name}' を削除しますか？",
+                "プレイリストの削除",
+                DialogIcon.Warning,
+                DialogButtons.YesNo,
+                isDestructive: true))
         {
             return;
         }
@@ -680,7 +692,12 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
         _audioService.PlayTrack(tracks[0]);
     }
 
-    private async Task RemoveTrackAsync(Track? track)
+    /// <summary>
+    /// 指定されたトラックを確認のうえ現在のプレイリストから除外します。
+    /// </summary>
+    /// <param name="track">除外対象のトラック。</param>
+    /// <returns>除外処理の完了を表すタスク。</returns>
+    internal async Task RemoveTrackAsync(Track? track)
     {
         if (track == null)
         {
@@ -695,7 +712,12 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
 
         var playlist = SelectedPlaylist;
         if (playlist == null ||
-            MessageBox.Show($"Remove '{track.Title}' from playlist?", "Remove Song", MessageBoxButton.YesNo) != MessageBoxResult.Yes)
+            !_dialogService.ShowConfirmation(
+                $"'{track.Title}' をプレイリストから除外しますか？",
+                "曲の除外確認",
+                DialogIcon.Question,
+                DialogButtons.YesNo,
+                isDestructive: true))
         {
             return;
         }
@@ -851,10 +873,16 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
         }
 
         System.Diagnostics.Trace.TraceWarning(errorMessage);
+        if (_hasExplicitDialogService)
+        {
+            _dialogService.ShowMessage(errorMessage, "プレイリスト保存エラー", DialogButtons.Ok, DialogIcon.Warning);
+            return;
+        }
+
         var app = System.Windows.Application.Current;
         if (app != null && app.Dispatcher.CheckAccess() && app.MainWindow is { IsVisible: true })
         {
-            MessageBox.Show(errorMessage, "Playlist Save Error", MessageBoxButton.OK, MessageBoxImage.Warning);
+            _dialogService.ShowMessage(errorMessage, "プレイリスト保存エラー", DialogButtons.Ok, DialogIcon.Warning);
         }
     }
 

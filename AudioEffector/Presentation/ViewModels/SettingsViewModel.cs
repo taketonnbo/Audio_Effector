@@ -12,6 +12,7 @@ using AudioEffector.Application.ApplicationServices;
 using AudioEffector.Application.Common;
 using AudioEffector.Domain.Entities;
 using AudioEffector.Infrastructure.Windows;
+using AudioEffector.Presentation.Services;
 using AudioEffector.Presentation.Themes;
 using AudioEffector.Presentation.Views;
 using Microsoft.Extensions.DependencyInjection;
@@ -49,6 +50,7 @@ public class SettingsViewModel : ViewModelBase
     private readonly IDataDirectoryMigrationService? _dataDirectoryMigrationService;
     private readonly ILogConfigurationManager? _logConfigurationManager;
     private readonly ListeningStatsApplicationService? _listeningStatsService;
+    private readonly IDialogService _dialogService;
     private readonly Func<string?, string, string?> _folderPicker;
     private readonly Func<string, string, bool, DataMigrationChoice> _migrationPrompt;
     private readonly Func<string, string, bool> _resetConfirmationPrompt;
@@ -1480,6 +1482,7 @@ public class SettingsViewModel : ViewModelBase
     /// <param name="dataDirectoryMigrationService">データディレクトリ変更・移行サービス（任意）</param>
     /// <param name="logConfigurationManager">ログ出力構成マネージャ（任意）</param>
     /// <param name="listeningStatsService">リスニング統計アプリケーションサービス（任意）</param>
+    /// <param name="dialogService">共通カスタムダイアログサービス（任意）</param>
     [ActivatorUtilitiesConstructor]
     public SettingsViewModel(
         ISettingsService settingsService,
@@ -1487,7 +1490,8 @@ public class SettingsViewModel : ViewModelBase
         IDataDirectoryProvider? dataDirectoryProvider = null,
         IDataDirectoryMigrationService? dataDirectoryMigrationService = null,
         ILogConfigurationManager? logConfigurationManager = null,
-        ListeningStatsApplicationService? listeningStatsService = null)
+        ListeningStatsApplicationService? listeningStatsService = null,
+        IDialogService? dialogService = null)
         : this(
             settingsService,
             audioService,
@@ -1499,7 +1503,10 @@ public class SettingsViewModel : ViewModelBase
             logConfigurationManager: logConfigurationManager,
             folderOpener: null,
             listeningStatsService: listeningStatsService,
-            resetConfirmationPrompt: null)
+            resetConfirmationPrompt: null,
+            imageFilePicker: null,
+            currentAlbumArtProvider: null,
+            dialogService: dialogService)
     {
     }
 
@@ -1519,6 +1526,7 @@ public class SettingsViewModel : ViewModelBase
     /// <param name="resetConfirmationPrompt">統計全リセット確認ダイアログデリゲート（任意）</param>
     /// <param name="imageFilePicker">背景画像ファイル選択ダイアログデリゲート（任意）</param>
     /// <param name="currentAlbumArtProvider">再生中アルバムアート取得デリゲート（任意）</param>
+    /// <param name="dialogService">共通カスタムダイアログサービス（任意）</param>
     internal SettingsViewModel(
         ISettingsService settingsService,
         IAudioService audioService,
@@ -1532,7 +1540,8 @@ public class SettingsViewModel : ViewModelBase
         ListeningStatsApplicationService? listeningStatsService = null,
         Func<string, string, bool>? resetConfirmationPrompt = null,
         Func<string?, string?>? imageFilePicker = null,
-        Func<ImageSource?>? currentAlbumArtProvider = null)
+        Func<ImageSource?>? currentAlbumArtProvider = null,
+        IDialogService? dialogService = null)
     {
         _settingsService = settingsService;
         _audioService = audioService;
@@ -1540,6 +1549,7 @@ public class SettingsViewModel : ViewModelBase
         _dataDirectoryMigrationService = dataDirectoryMigrationService;
         _logConfigurationManager = logConfigurationManager;
         _listeningStatsService = listeningStatsService;
+        _dialogService = dialogService ?? new DialogService();
         _folderPicker = folderPicker != null
             ? (initialDir, _) => folderPicker(initialDir)
             : ShowDefaultFolderPicker;
@@ -1765,13 +1775,13 @@ public class SettingsViewModel : ViewModelBase
         return dialog.SelectedChoice;
     }
 
-    private static void ShowDefaultMessage(string message, string title, bool isError)
+    private void ShowDefaultMessage(string message, string title, bool isError)
     {
-        MessageBox.Show(
+        _dialogService.ShowMessage(
             message,
             title,
-            MessageBoxButton.OK,
-            isError ? MessageBoxImage.Error : MessageBoxImage.Warning);
+            DialogButtons.Ok,
+            isError ? DialogIcon.Error : DialogIcon.Warning);
     }
 
     private string NormalizeLogLevel(string? logLevel)
@@ -1966,14 +1976,14 @@ public class SettingsViewModel : ViewModelBase
         }
     }
 
-    private static bool ShowDefaultResetConfirmationPrompt(string message, string title)
+    private bool ShowDefaultResetConfirmationPrompt(string message, string title)
     {
-        return MessageBox.Show(
+        return _dialogService.ShowConfirmation(
             message,
             title,
-            MessageBoxButton.YesNo,
-            MessageBoxImage.Warning,
-            MessageBoxResult.No) == MessageBoxResult.Yes;
+            DialogIcon.Warning,
+            DialogButtons.YesNo,
+            isDestructive: true);
     }
 
     private TabBackgroundConfig GetCurrentEditableOrEffectiveTabBackground()

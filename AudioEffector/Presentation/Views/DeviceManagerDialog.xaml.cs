@@ -1,7 +1,9 @@
 ﻿using System;
 using System.ComponentModel;
 using System.Windows;
+using AudioEffector.Presentation.Services;
 using AudioEffector.Presentation.ViewModels;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace AudioEffector.Presentation.Views;
 
@@ -10,14 +12,20 @@ namespace AudioEffector.Presentation.Views;
 /// </summary>
 public partial class DeviceManagerDialog : Window
 {
+    private readonly IDialogService _dialogService;
+
     /// <summary>
     /// ViewModelを使用してインスタンスを初期化します
     /// </summary>
     /// <param name="viewModel">デバイス管理用ViewModel</param>
-    public DeviceManagerDialog(DeviceManagerViewModel viewModel)
+    /// <param name="dialogService">共通カスタムダイアログサービス（任意）</param>
+    public DeviceManagerDialog(DeviceManagerViewModel viewModel, IDialogService? dialogService = null)
     {
         InitializeComponent();
         DataContext = viewModel;
+        _dialogService = dialogService
+            ?? App.ServiceProvider?.GetService<IDialogService>()
+            ?? new DialogService();
     }
 
     private void CloseButton_Click(object sender, RoutedEventArgs e)
@@ -33,12 +41,13 @@ public partial class DeviceManagerDialog : Window
     {
         if (DataContext is DeviceManagerViewModel vm && vm.IsImporting)
         {
-            var result = MessageBox.Show(
+            bool shouldClose = _dialogService.ShowConfirmation(
                 "現在、接続機器から PC への楽曲取り込みを実行中です。中止してダイアログを閉じますか？",
                 "取り込み中止の確認",
-                MessageBoxButton.YesNo,
-                MessageBoxImage.Warning);
-            if (result == MessageBoxResult.No)
+                DialogIcon.Warning,
+                DialogButtons.YesNo,
+                isDestructive: true);
+            if (!shouldClose)
             {
                 e.Cancel = true;
                 return;

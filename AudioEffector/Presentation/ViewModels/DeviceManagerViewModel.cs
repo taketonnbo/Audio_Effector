@@ -11,6 +11,8 @@ using AudioEffector.Application.ApplicationServices;
 using AudioEffector.Application.Common;
 using AudioEffector.Domain.Entities;
 using AudioEffector.Domain.Entities.DataTransfer;
+using AudioEffector.Presentation.Services;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Win32;
 
 namespace AudioEffector.Presentation.ViewModels;
@@ -26,6 +28,7 @@ public class DeviceManagerViewModel : ViewModelBase, IDisposable
     private readonly Func<MainViewModel.DeviceViewModel, DeviceBrowserViewModel.IMtpDeviceClient?> _resolveMtpClient;
     private readonly Func<string?, string?> _selectDestinationFolder;
     private readonly Action<TransferResultSummary> _showImportResult;
+    private readonly IDialogService _dialogService;
     private readonly ExplicitImportRelayCommand _cancelImportCommand;
     private MainViewModel.DeviceViewModel _currentDevice;
     private string _basePath;
@@ -212,12 +215,14 @@ public class DeviceManagerViewModel : ViewModelBase, IDisposable
     /// <param name="pcAlbums">PC側のアルバム一覧</param>
     /// <param name="settingsService">アプリケーション設定サービス（既定保存先・ライブラリフォルダ参照用）</param>
     /// <param name="onLibraryRefreshRequested">ライブラリフォルダ配下へ取り込み完了した際に再スキャンを要求するコールバック</param>
+    /// <param name="dialogService">共通カスタムダイアログサービス（任意）</param>
     public DeviceManagerViewModel(
         MainViewModel.DeviceViewModel device,
         string basePath,
         List<Album> pcAlbums,
         ISettingsService? settingsService = null,
-        Action<string>? onLibraryRefreshRequested = null)
+        Action<string>? onLibraryRefreshRequested = null,
+        IDialogService? dialogService = null)
         : this(
             device,
             basePath,
@@ -226,7 +231,8 @@ public class DeviceManagerViewModel : ViewModelBase, IDisposable
             onLibraryRefreshRequested,
             resolveMtpClient: null,
             selectDestinationFolder: null,
-            showImportResult: null)
+            showImportResult: null,
+            dialogService: dialogService)
     {
     }
 
@@ -241,6 +247,7 @@ public class DeviceManagerViewModel : ViewModelBase, IDisposable
     /// <param name="resolveMtpClient">MTP クライアント解決関数</param>
     /// <param name="selectDestinationFolder">保存先フォルダ選択関数</param>
     /// <param name="showImportResult">逆転送結果サマリ表示関数</param>
+    /// <param name="dialogService">共通カスタムダイアログサービス（任意）</param>
     internal DeviceManagerViewModel(
         MainViewModel.DeviceViewModel device,
         string basePath,
@@ -249,7 +256,8 @@ public class DeviceManagerViewModel : ViewModelBase, IDisposable
         Action<string>? onLibraryRefreshRequested,
         Func<MainViewModel.DeviceViewModel, DeviceBrowserViewModel.IMtpDeviceClient?>? resolveMtpClient,
         Func<string?, string?>? selectDestinationFolder = null,
-        Action<TransferResultSummary>? showImportResult = null)
+        Action<TransferResultSummary>? showImportResult = null,
+        IDialogService? dialogService = null)
     {
         _currentDevice = device;
         _basePath = basePath;
@@ -259,6 +267,9 @@ public class DeviceManagerViewModel : ViewModelBase, IDisposable
         _resolveMtpClient = resolveMtpClient ?? DeviceBrowserViewModel.DefaultResolveMtpClient;
         _selectDestinationFolder = selectDestinationFolder ?? DefaultSelectDestinationFolder;
         _showImportResult = showImportResult ?? DefaultShowImportResult;
+        _dialogService = dialogService
+            ?? App.ServiceProvider?.GetService<IDialogService>()
+            ?? new DialogService();
 
         DeleteTrackCommand = new RelayCommand(ExecuteDeleteTrack, _ => !IsImporting);
         DeleteAlbumCommand = new RelayCommand(ExecuteDeleteAlbum, _ => !IsImporting);
@@ -311,10 +322,9 @@ public class DeviceManagerViewModel : ViewModelBase, IDisposable
             }
             catch (Exception ex)
             {
-                System.Windows.Application.Current?.Dispatcher.Invoke(() =>
-                {
-                    MessageBox.Show($"Error loading device albums: {ex.Message}");
-                });
+                _dialogService.ShowError(
+                    $"デバイス内のアルバム読み込みに失敗しました: {ex.Message}",
+                    "読み込みエラー");
             }
         });
 
@@ -1076,10 +1086,25 @@ public class DeviceManagerViewModel : ViewModelBase, IDisposable
 
     private async void ExecuteDeleteTrack(object? parameter)
     {
+        await ExecuteDeleteTrackAsync(parameter);
+    }
+
+    /// <summary>
+    /// 指定されたデバイストラックを確認のうえ削除します
+    /// </summary>
+    /// <param name="parameter">削除対象の <see cref="DeviceTrack"/></param>
+    /// <returns>削除処理の完了を表すタスク</returns>
+    internal async Task ExecuteDeleteTrackAsync(object? parameter)
+    {
         if (parameter is DeviceTrack track)
         {
-            var result = MessageBox.Show($"Are you sure you want to delete '{track.Title}'?", "Confirm Delete", MessageBoxButton.YesNo, MessageBoxImage.Warning);
-            if (result == MessageBoxResult.Yes)
+            bool confirmed = _dialogService.ShowConfirmation(
+                $"'{track.Title}' をデバイスから削除しますか？\nこの操作は元に戻せません。",
+                "トラック削除の確認",
+                DialogIcon.Warning,
+                DialogButtons.YesNo,
+                isDestructive: true);
+            if (confirmed)
             {
                 IsLoading = true;
                 bool deleteSuccess = false;
@@ -1100,7 +1125,9 @@ public class DeviceManagerViewModel : ViewModelBase, IDisposable
                     }
                     catch (Exception ex)
                     {
-                        System.Windows.Application.Current.Dispatcher.Invoke(() => MessageBox.Show($"Error deleting file: {ex.Message}"));
+                        _dialogService.ShowError(
+                            $"ファイルの削除に失敗しました: {ex.Message}",
+                            "削除エラー");
                     }
                 });
 
@@ -1129,14 +1156,25 @@ public class DeviceManagerViewModel : ViewModelBase, IDisposable
         await ExecuteDeleteAlbum(parameter, false);
     }
 
-    private async Task ExecuteDeleteAlbum(object? parameter, bool skipConfirm)
+    /// <summary>
+    /// 指定されたデバイスアルバムを確認のうえ削除します。
+    /// </summary>
+    /// <param name="parameter">削除対象の <see cref="DeviceAlbum"/>。</param>
+    /// <param name="skipConfirm">確認ダイアログを省略するかどうか。</param>
+    /// <returns>削除処理の完了を表すタスク。</returns>
+    internal async Task ExecuteDeleteAlbum(object? parameter, bool skipConfirm)
     {
         if (parameter is DeviceAlbum album)
         {
             if (!skipConfirm)
             {
-                var result = MessageBox.Show($"Are you sure you want to delete the entire album '{album.Title}'?", "Confirm Delete", MessageBoxButton.YesNo, MessageBoxImage.Warning);
-                if (result != MessageBoxResult.Yes) return;
+                bool confirmed = _dialogService.ShowConfirmation(
+                    $"アルバム '{album.Title}' 内のすべてのファイルをデバイスから削除しますか？\nこの操作は元に戻せません。",
+                    "アルバム削除の確認",
+                    DialogIcon.Warning,
+                    DialogButtons.YesNo,
+                    isDestructive: true);
+                if (!confirmed) return;
             }
 
             IsLoading = true;
@@ -1186,7 +1224,9 @@ public class DeviceManagerViewModel : ViewModelBase, IDisposable
                 }
                 catch (Exception ex)
                 {
-                    System.Windows.Application.Current.Dispatcher.Invoke(() => MessageBox.Show($"Error deleting album: {ex.Message}"));
+                    _dialogService.ShowError(
+                        $"アルバムの削除に失敗しました: {ex.Message}",
+                        "削除エラー");
                 }
             });
 

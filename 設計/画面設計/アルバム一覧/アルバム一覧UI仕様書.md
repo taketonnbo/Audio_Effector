@@ -96,7 +96,7 @@
 - **コンテキストメニュー**:
   - アルバム: 「再生」「次に再生」「最後に再生」「アルバム詳細情報を表示」「お気に入りに追加/解除」「プレイリストに追加...」「削除」
   - トラック: 「再生」「次に再生」「最後に再生」「お気に入りに追加/解除」「プレイリストに追加...」「プロパティ」「ファイルの場所を開く」「削除」
-- **削除確認**: `DeleteAlbumCommand` / `DeleteTrackCommand` は確認 `MessageBox` を表示し、ライブラリおよびお気に入り（`favorites.json`）から除外する（ディスク上の実ファイルは削除しない）。
+- **削除確認**: `DeleteAlbumCommand` / `DeleteTrackCommand` は共通カスタムダイアログ（`IDialogService` / `CommonMessageDialog`、破壊的操作確認として安全側「いいえ」既定）を表示し、ライブラリおよびお気に入り（`favorites.json`）から除外する（ディスク上の実ファイルは削除しない）。
 - **データ保存先変更時の再同期 (Issue #45)**: 設定画面でデータ保存先ディレクトリが変更された場合、`ReloadFavoritesFromRepository()` により新しい保存先の `favorites.json` を再読み込みし、表示中トラックのお気に入り状態（`IsFavorite`）を即時同期する。
 - **アルバムアートサイズ設定のリアルタイム反映 (Issue #190)**: 設定画面で `SelectedAlbumArtSize` を変更すると、`SettingsViewModel.AlbumArtSizeChanged` 経由で `LibraryViewModel.ApplyAlbumArtSize()` が即時呼ばれ、グリッド表示のカード・アート・ソケットトレイ・再生アイコンがリアルタイムにスケーリングされる（設定ダイアログ終了時も `ReloadAlbumArtSize()` で整合を維持）。
 - **詳細情報画面への遷移**: グリッド表示カードの右下アルバム情報ボタン（`…`、三点リーダーボタン、`ShowAlbumInfoCommand`）およびグリッド／リスト表示のアルバム右クリックコンテキストメニュー「アルバム詳細情報を表示」により、中央ワークスペースを `ViewType.AlbumDetail`（[アルバム情報UI仕様書](../アルバム情報/アルバム情報UI仕様書.md)）へ遷移させる。

@@ -4,7 +4,9 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using AudioEffector.Domain.Entities;
+using AudioEffector.Presentation.Services;
 using AudioEffector.Presentation.ViewModels;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace AudioEffector.Presentation.Views;
 
@@ -16,6 +18,11 @@ public partial class RecentView : UserControl
     private const double DefaultVerticalScrollBarWidth = 8.0;
 
     private ScrollViewer? _recentScrollViewer;
+
+    /// <summary>
+    /// テスト差し替え用の共通カスタムダイアログサービス（未設定時は DI コンテナまたは既定実装を使用）
+    /// </summary>
+    internal IDialogService? DialogService { get; set; }
 
     /// <summary>
     /// インスタンスを初期化します
@@ -119,13 +126,18 @@ public partial class RecentView : UserControl
             return;
         }
 
-        var result = MessageBox.Show(
+        IDialogService dialogService = DialogService
+            ?? App.ServiceProvider?.GetService<IDialogService>()
+            ?? new DialogService();
+
+        bool confirmed = dialogService.ShowConfirmation(
             "最近再生した曲の履歴をすべて削除しますか？",
             "履歴のクリア",
-            MessageBoxButton.YesNo,
-            MessageBoxImage.Question);
+            DialogIcon.Warning,
+            DialogButtons.YesNo,
+            isDestructive: true);
 
-        if (result == MessageBoxResult.Yes)
+        if (confirmed)
         {
             viewModel.ClearHistory();
         }

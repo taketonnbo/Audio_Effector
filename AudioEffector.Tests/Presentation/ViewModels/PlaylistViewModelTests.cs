@@ -12,7 +12,9 @@ using AudioEffector.Domain.ValueObjects;
 using AudioEffector.Infrastructure.Audio;
 using AudioEffector.Infrastructure.Library;
 using AudioEffector.Infrastructure.Repository;
+using AudioEffector.Presentation.Services;
 using AudioEffector.Presentation.ViewModels;
+using AudioEffector.Tests.Presentation.Helpers;
 using Moq;
 using Xunit;
 
@@ -470,5 +472,96 @@ public sealed class PlaylistViewModelTests
         Assert.True(sut.IsPlaylistsLoaded);
         Assert.Equal("Shared Playlist", Assert.Single(sut.UserPlaylists).Name);
         repoMock.Verify(r => r.GetAllAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    /// <summary>
+    /// プレイリスト削除確認で「いいえ」または「はい」を選択した場合の分岐と日本語確認ダイアログ呼び出しを検証します。
+    /// </summary>
+    [Theory]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    public void DeletePlaylistCommand_確認ダイアログの応答に応じて_削除実行有無が切り替わること(bool confirmed, bool expectedRemains)
+    {
+        // Arrange
+        var dialogService = new FakeDialogService { ConfirmationResult = confirmed };
+        var repoMock = new Mock<IPlaylistRepository>();
+        repoMock.Setup(r => r.DeleteAsync(It.IsAny<PlaylistId>(), It.IsAny<CancellationToken>()))
+            .Returns(Task.CompletedTask);
+        var service = new PlaylistApplicationService(repoMock.Object, _trackRepoMock.Object, _eventBus);
+        using var sut = new PlaylistViewModel(service, _libraryAppService, _audioServiceMock.Object, _eventBus, dialogService);
+        var playlist = new UserPlaylist { Name = "Chill Mix" };
+        sut.UserPlaylists.Add(playlist);
+
+        // Act
+        sut.DeletePlaylistCommand.Execute(playlist);
+
+        // Assert
+        Assert.Equal(expectedRemains, sut.UserPlaylists.Contains(playlist));
+        var call = Assert.Single(dialogService.Calls);
+        Assert.Equal(nameof(IDialogService.ShowConfirmation), call.MethodName);
+        Assert.Equal("プレイリストの削除", call.Title);
+        Assert.Contains("Chill Mix", call.Message);
+        Assert.True(call.IsDestructive);
+    }
+
+    /// <summary>
+    /// プレイリストからの曲除外確認で「いいえ」または「はい」を選択した場合の分岐と日本語確認ダイアログ呼び出しを検証します。
+    /// </summary>
+    [Theory]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    public async Task RemoveTrackAsync_確認ダイアログの応答に応じて_曲除外有無が切り替わること(bool confirmed, bool expectedRemains)
+    {
+        // Arrange
+        var dialogService = new FakeDialogService { ConfirmationResult = confirmed };
+        var repoMock = new Mock<IPlaylistRepository>();
+        repoMock.Setup(r => r.SaveAsync(It.IsAny<UserPlaylist>(), It.IsAny<CancellationToken>()))
+            .Returns(Task.CompletedTask);
+        var service = new PlaylistApplicationService(repoMock.Object, _trackRepoMock.Object, _eventBus);
+        using var sut = new PlaylistViewModel(service, _libraryAppService, _audioServiceMock.Object, _eventBus, dialogService);
+
+        var track = new Track { Title = "Track X", FilePath = @"C:\Music\x.mp3" };
+        var playlist = new UserPlaylist { Name = "My List" };
+        playlist.ReplaceTracks([track.Id], [track.FilePath]);
+        await sut.SelectPlaylistAsync(playlist);
+        sut.PlaylistTracks.Clear();
+        sut.PlaylistTracks.Add(track);
+
+        // Act
+        await sut.RemoveTrackAsync(track);
+
+        // Assert
+        Assert.Equal(expectedRemains, sut.PlaylistTracks.Contains(track));
+        var call = Assert.Single(dialogService.Calls);
+        Assert.Equal(nameof(IDialogService.ShowConfirmation), call.MethodName);
+        Assert.Equal("曲の除外確認", call.Title);
+        Assert.Contains("Track X", call.Message);
+        Assert.True(call.IsDestructive);
+    }
+
+    /// <summary>
+    /// プレイリスト保存失敗時、IDialogService 経由で日本語の保存エラー警告ダイアログが表示されることを検証します。
+    /// </summary>
+    [Fact]
+    public void CreatePlaylistWithTracks_リポジトリ保存失敗時_IDialogServiceで日本語警告ダイアログが表示されること()
+    {
+        // Arrange
+        var dialogService = new FakeDialogService();
+        var repoMock = new Mock<IPlaylistRepository>();
+        repoMock.Setup(r => r.SaveAsync(It.IsAny<UserPlaylist>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new IOException("disk full"));
+        var service = new PlaylistApplicationService(repoMock.Object, _trackRepoMock.Object, _eventBus);
+        using var sut = new PlaylistViewModel(service, _libraryAppService, _audioServiceMock.Object, _eventBus, dialogService);
+        var track = new Track { Title = "Track Y", FilePath = @"C:\Music\y.mp3" };
+
+        // Act
+        UserPlaylist? created = sut.CreatePlaylistWithTracks("Failed List", [track]);
+
+        // Assert
+        Assert.Null(created);
+        var call = Assert.Single(dialogService.Calls);
+        Assert.Equal(nameof(IDialogService.ShowMessage), call.MethodName);
+        Assert.Equal("プレイリスト保存エラー", call.Title);
+        Assert.Equal(DialogIcon.Warning, call.Icon);
     }
 }

@@ -4,7 +4,9 @@ using System.IO;
 using AudioEffector.Application.ApplicationServices;
 using AudioEffector.Domain.Entities;
 using AudioEffector.Domain.Repositories;
+using AudioEffector.Presentation.Services;
 using AudioEffector.Presentation.ViewModels;
+using AudioEffector.Tests.Presentation.Helpers;
 using Moq;
 using Xunit;
 
@@ -1405,6 +1407,78 @@ public class SettingsViewModelTests
         Assert.True(storedSettings.ShuffleSettings.IsDefault);
         Assert.False(sut.CanResetShuffleSettings);
         Assert.False(sut.ResetShuffleSettingsCommand.CanExecute(null));
+    }
+
+    /// <summary>
+    /// IDialogService を直接注入した状態で統計リセットを実行し「いいえ」を選択した場合、
+    /// 破壊的操作確認ダイアログが呼び出され統計データが保持されることを検証します。
+    /// </summary>
+    [Fact]
+    public void ResetListeningStatsCommand_IDialogService経由でいいえ選択時_統計が保持されること()
+    {
+        // Arrange
+        var statsRepo = new InMemoryListeningStatsRepository();
+        var track = new Track
+        {
+            FilePath = @"C:\Music\sample.flac",
+            Title = "Sample",
+            Artist = "Artist",
+            Album = "Album",
+            Duration = TimeSpan.FromMinutes(3),
+        };
+        using var statsService = new ListeningStatsApplicationService(statsRepo, _audioServiceMock.Object);
+        statsService.RecordPlaybackCompleted(track);
+        var dialogService = new FakeDialogService { ConfirmationResult = false };
+        var sut = new SettingsViewModel(
+            _settingsServiceMock.Object,
+            _audioServiceMock.Object,
+            listeningStatsService: statsService,
+            dialogService: dialogService);
+
+        // Act
+        sut.ResetListeningStatsCommand.Execute(null);
+
+        // Assert
+        Assert.Single(statsRepo.Load().TrackStats);
+        Assert.Single(statsRepo.Load().PlayEvents);
+        var call = Assert.Single(dialogService.Calls);
+        Assert.Equal(nameof(IDialogService.ShowConfirmation), call.MethodName);
+        Assert.Equal("再生履歴・リスニング統計のリセット確認", call.Title);
+        Assert.Contains("元に戻せません", call.Message);
+        Assert.True(call.IsDestructive);
+        Assert.Equal(DialogIcon.Warning, call.Icon);
+    }
+
+    /// <summary>
+    /// IDialogService を直接注入した状態でログフォルダを開く際に例外が発生した場合、
+    /// エラーアイコン付きの共通ダイアログが表示されることを検証します。
+    /// </summary>
+    [Fact]
+    public void OpenLogFolderCommand_例外発生時_IDialogServiceでエラーダイアログが表示されること()
+    {
+        // Arrange
+        var dialogService = new FakeDialogService();
+        var sut = new SettingsViewModel(
+            _settingsServiceMock.Object,
+            _audioServiceMock.Object,
+            dataDirectoryProvider: null,
+            dataDirectoryMigrationService: null,
+            folderPicker: null,
+            migrationPrompt: null,
+            messageNotifier: null,
+            logConfigurationManager: null,
+            folderOpener: _ => throw new InvalidOperationException("open failed"),
+            dialogService: dialogService);
+
+        // Act
+        sut.OpenLogFolderCommand.Execute(null);
+
+        // Assert
+        var call = Assert.Single(dialogService.Calls);
+        Assert.Equal(nameof(IDialogService.ShowMessage), call.MethodName);
+        Assert.Equal("ログフォルダを開くエラー", call.Title);
+        Assert.Contains("open failed", call.Message);
+        Assert.Equal(DialogIcon.Error, call.Icon);
     }
 
     private static byte[] CreateMinimalPngBytes()
