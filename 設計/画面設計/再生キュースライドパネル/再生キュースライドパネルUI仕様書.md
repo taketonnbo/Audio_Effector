@@ -79,7 +79,7 @@
   - **セクション内並び替え**: `予約キュー` 内（`MoveUserQueueItem`）および `アルバムの残り曲` 内（`MoveAlbumQueueItem`）の順序変更に対応。
   - **セクション間移動ルール**: `アルバムの残り曲` → `予約キュー` へのドロップは予約キューへの昇格移動（`MoveAlbumQueueItemToUserQueue`）として許可し、逆方向（`予約キュー` → `アルバムの残り曲`）は移動不可（`DragDropEffects.None`）とする。予約キューが空（0件）の状態で `アルバムの残り曲` をドラッグ開始した場合は、上部に一時的なドロップ領域（「ここにドロップして予約キューへ追加」）を表示し、空状態からの昇格移動を可能とする。
   - ドロップ完了時に即座に `IAudioService` の内部キュー（`_userQueue` / `_albumQueue` / `_playlist`）へ単一情報源（SSOT）で同期され、現在再生中の楽曲には影響を与えずに次曲遷移へ反映される。
-- **履歴操作**: アイテムクリックまたは右クリック「再生」で `PlayFromHistoryCommand`（対象曲を再生開始し、自動的にタブ0「再生リスト」へ切り替え）。右クリック「次に再生」「最後に再生」「履歴から削除」（`RemoveFromHistoryCommand`）に対応。
+- **履歴操作**: アイテムクリックまたは右クリック「再生」で `PlayFromHistoryCommand`（対象曲を再生開始し、自動的にタブ0「再生リスト」へ切り替え）。右クリック「次に再生」「最後に再生」（実行時は情報トースト `IToastService.ShowInfo` を発行、#714）「履歴から削除」（`RemoveFromHistoryCommand`）に対応。
 - **現在タブ全クリア**: ヘッダー右上のゴミ箱ボタン（`ClearCurrentTabCommand`）は、タブ0選択時は `ClearQueue()`（全キュー消去＋再生停止）、タブ1選択時は `ClearHistory()`（履歴全消去）を実行する。
 
 ## 7. パフォーマンス最適化要件
