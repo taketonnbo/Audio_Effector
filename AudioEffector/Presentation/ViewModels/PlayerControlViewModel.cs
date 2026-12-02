@@ -264,10 +264,10 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
 
             if (SetProperty(ref _progress, value))
             {
-                // ドラッグ操作中かつ内部タイマー更新でない場合のみ即時シーク
+                // ドラッグ操作中は実シークを連打せず、経過時間表示のみリアルタイムプレビュー更新する
                 if (_isDraggingProgress && !_isUpdatingProgressInternally)
                 {
-                    _audioService.SeekTo(Math.Clamp(value / 100.0, 0.0, 1.0));
+                    UpdatePreviewCurrentTimeDisplay(value);
                 }
             }
         }
@@ -1909,12 +1909,53 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
     }
 
     /// <summary>
-    /// スライダーのドラッグ操作を完了し再生を再開します
+    /// スライダーのドラッグ操作を完了し、最終位置へ 1 回だけシークしてから再生を再開します
     /// </summary>
-    public void StopDragging()
+    /// <param name="finalProgress">確定するシーク位置（0.0〜100.0）。省略時は現在の <see cref="Progress"/> を使用します</param>
+    public void StopDragging(double? finalProgress = null)
+    {
+        double targetProgress = finalProgress ?? _progress;
+        if (!double.IsNaN(targetProgress))
+        {
+            double clampedPercentage = Math.Clamp(targetProgress, 0.0, 100.0);
+            _isUpdatingProgressInternally = true;
+            try
+            {
+                Progress = clampedPercentage;
+            }
+            finally
+            {
+                _isUpdatingProgressInternally = false;
+            }
+
+            UpdatePreviewCurrentTimeDisplay(clampedPercentage);
+            _audioService.SeekTo(Math.Clamp(clampedPercentage / 100.0, 0.0, 1.0));
+        }
+
+        IsDraggingProgress = false;
+        _audioService.ResumeAfterSeek();
+    }
+
+    /// <summary>
+    /// シーク確定を行わずにドラッグ状態のみを解除し再生状態を復元します（ウィンドウ終了・切替時用）
+    /// </summary>
+    public void CancelDragging()
     {
         IsDraggingProgress = false;
         _audioService.ResumeAfterSeek();
+    }
+
+    private void UpdatePreviewCurrentTimeDisplay(double progressPercentage)
+    {
+        var total = _audioService.TotalTime;
+        if (total.TotalSeconds <= 0)
+        {
+            return;
+        }
+
+        double ratio = Math.Clamp(progressPercentage / 100.0, 0.0, 1.0);
+        var previewTime = TimeSpan.FromSeconds(total.TotalSeconds * ratio);
+        CurrentTimeDisplay = previewTime.ToString(@"mm\:ss", System.Globalization.CultureInfo.InvariantCulture);
     }
 
     /// <summary>
@@ -1962,7 +2003,11 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
         var current = _audioService.CurrentTime;
         var total = _audioService.TotalTime;
 
-        CurrentTimeDisplay = current.ToString(@"mm\:ss", System.Globalization.CultureInfo.InvariantCulture);
+        if (!_isDraggingProgress)
+        {
+            CurrentTimeDisplay = current.ToString(@"mm\:ss", System.Globalization.CultureInfo.InvariantCulture);
+        }
+
         TotalTimeDisplay = total.ToString(@"mm\:ss", System.Globalization.CultureInfo.InvariantCulture);
 
         if (total.TotalSeconds > 0 && !_isDraggingProgress)

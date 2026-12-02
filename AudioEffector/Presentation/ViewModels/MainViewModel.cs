@@ -2031,7 +2031,12 @@ namespace AudioEffector.Presentation.ViewModels
                 }
                 else if (_isDraggingProgress)
                 {
-                    _audioService.SeekTo(Math.Clamp(value / 100.0, 0.0, 1.0));
+                    var total = _audioService.TotalTime;
+                    if (total.TotalSeconds > 0)
+                    {
+                        var previewTime = TimeSpan.FromSeconds(total.TotalSeconds * Math.Clamp(value / 100.0, 0.0, 1.0));
+                        CurrentTimeDisplay = previewTime.ToString(@"mm\:ss", System.Globalization.CultureInfo.InvariantCulture);
+                    }
                 }
                 OnPropertyChanged();
             }
