@@ -707,6 +707,7 @@ public sealed class TitleBarViewTests
         private bool _isAlwaysOnTop;
         private bool _isZenMode;
         private bool _isBreadcrumbVisible = true;
+        private bool _isStatusBarVisible = true;
         private bool _isDarkTheme = true;
         private bool _isLyricsViewVisible;
         private bool _isDashboardViewVisible;
@@ -732,6 +733,7 @@ public sealed class TitleBarViewTests
                 }
             });
             ToggleBreadcrumbVisibilityCommand = new RelayCommand(_ => IsBreadcrumbVisible = !IsBreadcrumbVisible);
+            ToggleStatusBarCommand = new RelayCommand(_ => IsStatusBarVisible = !IsStatusBarVisible);
             ToggleThemeCommand = new RelayCommand(_ => IsDarkTheme = !IsDarkTheme);
             OpenCommandPaletteCommand = new RelayCommand(_ => { });
             ScanFolderCommand = new RelayCommand(_ => { });
@@ -832,6 +834,19 @@ public sealed class TitleBarViewTests
             }
         }
 
+        public bool IsStatusBarVisible
+        {
+            get => _isStatusBarVisible;
+            set
+            {
+                if (_isStatusBarVisible != value)
+                {
+                    _isStatusBarVisible = value;
+                    OnPropertyChanged();
+                }
+            }
+        }
+
         public bool IsDarkTheme
         {
             get => _isDarkTheme;
@@ -925,6 +940,8 @@ public sealed class TitleBarViewTests
         public ICommand ApplyLayoutPresetCommand { get; }
 
         public ICommand ToggleBreadcrumbVisibilityCommand { get; }
+
+        public ICommand ToggleStatusBarCommand { get; }
 
         public ICommand ToggleThemeCommand { get; }
 

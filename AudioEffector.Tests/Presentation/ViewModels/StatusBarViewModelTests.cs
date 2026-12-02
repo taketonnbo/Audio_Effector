@@ -1,0 +1,329 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading;
+using AudioEffector.Application.ApplicationServices;
+using AudioEffector.Application.Common;
+using AudioEffector.Domain.Entities;
+using AudioEffector.Domain.Events;
+using AudioEffector.Domain.Repositories;
+using AudioEffector.Domain.Services;
+using AudioEffector.Domain.ValueObjects;
+using AudioEffector.Infrastructure.Library;
+using AudioEffector.Presentation.ViewModels;
+using Microsoft.Extensions.DependencyInjection;
+using Moq;
+using Xunit;
+
+namespace AudioEffector.Tests.Presentation.ViewModels;
+
+/// <summary>
+/// <see cref="StatusBarViewModel"/> の各ステータス表示更新・インタラクション・高頻度更新抑止・リソース解放を検証する単体テスト
+/// </summary>
+public sealed class StatusBarViewModelTests
+{
+    private sealed class ImmediateDispatcherStub : IUiDispatcher
+    {
+        public void Invoke(Action action) => action();
+
+        public void BeginInvoke(Action action) => action();
+    }
+
+    private sealed class EmptyLyricsProviderStub : ILyricsProvider
+    {
+        public System.Threading.Tasks.Task<LyricsDocument?> LoadLyricsAsync(
+            Track track,
+            CancellationToken cancellationToken = default)
+        {
+            return System.Threading.Tasks.Task.FromResult<LyricsDocument?>(null);
+        }
+    }
+
+    private sealed class InMemoryListeningStatsRepositoryStub : IListeningStatsRepository
+    {
+        private ListeningStatsData _data = new();
+
+        public ListeningStatsData Load() => _data.Clone();
+
+        public void Save(ListeningStatsData data) => _data = data.Clone();
+
+        public ListeningStatsData Update(Action<ListeningStatsData> update)
+        {
+            ListeningStatsData working = _data.Clone();
+            update(working);
+            _data = working.Clone();
+            return _data.Clone();
+        }
+
+        public void ClearAll() => _data = new ListeningStatsData();
+    }
+
+    private sealed class MainViewModelTestScope : IDisposable
+    {
+        private readonly IServiceProvider? _previousProvider;
+        private readonly ServiceProvider _provider;
+
+        public MainViewModel MainViewModel { get; }
+
+        public MainViewModelTestScope(AppSettings? initialSettings = null)
+        {
+            _previousProvider = App.ServiceProvider;
+            var settings = initialSettings ?? new AppSettings();
+
+            var settingsMock = new Mock<ISettingsService>();
+            settingsMock.Setup(s => s.LoadSettings()).Returns(settings);
+            settingsMock.Setup(s => s.UpdateSettings(It.IsAny<Action<AppSettings>>()))
+                .Callback<Action<AppSettings>>(update => update(settings));
+
+            var audioServiceMock = new Mock<IAudioService>();
+            audioServiceMock.Setup(a => a.UserQueue).Returns(Array.Empty<Track>());
+            audioServiceMock.Setup(a => a.AlbumQueue).Returns(Array.Empty<Track>());
+
+            var trackRepoMock = new Mock<ITrackRepository>();
+            trackRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>())).ReturnsAsync(Array.Empty<Track>());
+            var favoriteRepoMock = new Mock<IFavoriteRepository>();
+            favoriteRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>())).ReturnsAsync(Array.Empty<FavoriteTrackEntry>());
+            var recentRepoMock = new Mock<IRecentTrackRepository>();
+            recentRepoMock.Setup(r => r.Load()).Returns(Array.Empty<RecentTrackEntry>());
+
+            var eventBus = new InMemoryEventBus();
+            var libraryService = new LibraryApplicationService(
+                trackRepoMock.Object,
+                favoriteRepoMock.Object,
+                new TagLibMetadataExtractor(),
+                eventBus);
+            var lyricsService = new LyricsApplicationService(new EmptyLyricsProviderStub(), eventBus);
+
+            var settingsRepoMock = new Mock<ISettingsRepository>();
+            settingsRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new Dictionary<string, string>());
+
+            var audioEngineMock = new Mock<IAudioEngine>();
+
+            var services = new ServiceCollection();
+            services.AddSingleton<IEventBus>(eventBus);
+            services.AddSingleton<IUiDispatcher>(new ImmediateDispatcherStub());
+            services.AddSingleton(settingsMock.Object);
+            services.AddSingleton(settingsRepoMock.Object);
+            services.AddSingleton(trackRepoMock.Object);
+            services.AddSingleton(audioServiceMock.Object);
+            services.AddSingleton(audioEngineMock.Object);
+            services.AddSingleton<IListeningStatsRepository>(new InMemoryListeningStatsRepositoryStub());
+            services.AddSingleton(recentRepoMock.Object);
+            services.AddSingleton(new Mock<IAudioTranscodeService>().Object);
+            services.AddSingleton(libraryService);
+            services.AddSingleton(lyricsService);
+            services.AddSingleton<AudioApplicationService>();
+            services.AddSingleton<EqualizerApplicationService>();
+            services.AddSingleton<ListeningStatsApplicationService>();
+            services.AddSingleton<PlayerControlViewModel>();
+            services.AddSingleton<EqualizerViewModel>();
+
+            _provider = services.BuildServiceProvider();
+            App.ServiceProvider = _provider;
+
+            MainViewModel = new MainViewModel();
+        }
+
+        public void Dispose()
+        {
+            MainViewModel.Dispose();
+            App.ServiceProvider = _previousProvider;
+            _provider.Dispose();
+        }
+    }
+
+    /// <summary>
+    /// 再生中トラックおよび再生状態の遷移に応じて PlaybackStatusText が Stopped / Playing / Paused へ更新されることを検証します
+    /// </summary>
+    [Fact]
+    public void PlaybackStatusText_再生状態の遷移に応じてStoppedPlayingPausedが更新されること()
+    {
+        // Arrange
+        using var scope = new MainViewModelTestScope();
+        var sut = scope.MainViewModel.StatusBar;
+
+        Assert.Equal("Stopped", sut.PlaybackStatusText);
+        Assert.False(sut.IsPlaybackPlaying);
+        Assert.False(sut.IsPlaybackPaused);
+
+        var track = new Track
+        {
+            Title = "Test Song",
+            Artist = "Test Artist",
+            Format = "FLAC",
+            SampleRate = 96000,
+            BitsPerSample = 24
+        };
+
+        // Act & Assert: Playing
+        scope.MainViewModel.CurrentTrack = track;
+        scope.MainViewModel.IsPlaying = true;
+        Assert.Equal("Playing", sut.PlaybackStatusText);
+        Assert.True(sut.IsPlaybackPlaying);
+        Assert.False(sut.IsPlaybackPaused);
+
+        // Act & Assert: Paused
+        scope.MainViewModel.IsPlaying = false;
+        Assert.Equal("Paused", sut.PlaybackStatusText);
+        Assert.False(sut.IsPlaybackPlaying);
+        Assert.True(sut.IsPlaybackPaused);
+
+        // Act & Assert: Stopped
+        scope.MainViewModel.CurrentTrack = null;
+        Assert.Equal("Stopped", sut.PlaybackStatusText);
+        Assert.False(sut.IsPlaybackPlaying);
+        Assert.False(sut.IsPlaybackPaused);
+    }
+
+    /// <summary>
+    /// ライブラリの Tracks / Albums コレクション増減に連動して総曲数・総アルバム数サマリがリアルタイム更新されることを検証します
+    /// </summary>
+    [Fact]
+    public void LibrarySummaryText_曲数とアルバム数の増減にリアルタイム連動すること()
+    {
+        // Arrange
+        using var scope = new MainViewModelTestScope();
+        var sut = scope.MainViewModel.StatusBar;
+        Assert.Equal("0 曲 · 0 アルバム", sut.LibrarySummaryText);
+
+        // Act
+        scope.MainViewModel.Library!.Tracks.Add(new Track { Title = "Track 1" });
+        scope.MainViewModel.Library.Tracks.Add(new Track { Title = "Track 2" });
+        scope.MainViewModel.Library.Albums.Add(new Album { Title = "Album 1" });
+
+        // Assert
+        Assert.Equal(2, sut.TotalTracksCount);
+        Assert.Equal(1, sut.TotalAlbumsCount);
+        Assert.Equal("2 曲 · 1 アルバム", sut.LibrarySummaryText);
+    }
+
+    /// <summary>
+    /// イコライザー状態・プリセット名の反映とクリック時のバイパス切替・EQ画面遷移コマンドを検証します
+    /// </summary>
+    [Fact]
+    public void EqualizerStatus_プリセット名とONOFF切替および画面遷移コマンドが機能すること()
+    {
+        // Arrange
+        using var scope = new MainViewModelTestScope();
+        var sut = scope.MainViewModel.StatusBar;
+        var eq = scope.MainViewModel.Equalizer!;
+        eq.IsEqualizerEnabled = true;
+        eq.SelectedPreset = new EqualizerPreset(
+            "Rock",
+            EqualizerPreset.STANDARD_10_BAND_FREQUENCIES.Select(f => new FrequencyBand(f, Gain.Zero)));
+
+        // Assert: ON + Preset Name
+        Assert.True(sut.IsEqualizerEnabled);
+        Assert.Equal("EQ: Rock", sut.EqualizerStatusText);
+
+        // Act: Toggle bypass
+        sut.ToggleEqualizerCommand.Execute(null);
+        Assert.False(sut.IsEqualizerEnabled);
+        Assert.Equal("EQ: OFF", sut.EqualizerStatusText);
+
+        // Act: Navigate to Equalizer view
+        sut.NavigateToEqualizerCommand.Execute(null);
+        Assert.Equal(ViewType.Equalizer, scope.MainViewModel.CurrentViewType);
+    }
+
+    /// <summary>
+    /// 音源フォーマットおよび AudioQualityClassifier 連携の音質バッジが各形式（Hi-Res FLAC / Lossless / DSD64 / MP3）で正しく整形されることを検証します
+    /// </summary>
+    [Theory]
+    [InlineData("FLAC", "test.flac", 96000, 24, 0, "FLAC 96kHz / 24bit", "Hi-Res")]
+    [InlineData("FLAC", "test.flac", 44100, 16, 0, "FLAC 44.1kHz / 16bit", "Lossless")]
+    [InlineData("DSF", "test.dsf", 2822400, 1, 0, "DSD64", "Hi-Res")]
+    [InlineData("DSF", "test.dsf", 5644800, 1, 0, "DSD128", "Hi-Res")]
+    [InlineData("MP3", "test.mp3", 44100, 0, 320, "MP3 44.1kHz / 320kbps", "")]
+    public void FormatAudioFormatSummary_各音源フォーマットと音質バッジを正しく整形すること(
+        string format,
+        string filePath,
+        int sampleRate,
+        int bitsPerSample,
+        int bitrate,
+        string expectedFormatText,
+        string expectedBadge)
+    {
+        // Arrange
+        var track = new Track
+        {
+            Format = format,
+            FilePath = filePath,
+            SampleRate = sampleRate,
+            BitsPerSample = bitsPerSample,
+            Bitrate = bitrate
+        };
+
+        // Act
+        string actualFormat = StatusBarViewModel.FormatAudioFormatSummary(track);
+        string actualBadge = StatusBarViewModel.ResolveQualityBadge(track);
+
+        // Assert
+        Assert.Equal(expectedFormatText, actualFormat);
+        Assert.Equal(expectedBadge, actualBadge);
+    }
+
+    /// <summary>
+    /// 接続中デバイスの表示切替とクリック時の DeviceSync 画面遷移、および MCP 稼働状態更新を検証します
+    /// </summary>
+    [Fact]
+    public void DeviceAndMcpStatus_接続機器遷移とMCP稼働状態表示が正しく連動すること()
+    {
+        // Arrange
+        using var scope = new MainViewModelTestScope();
+        var sut = scope.MainViewModel.StatusBar;
+
+        Assert.False(sut.IsDeviceConnected);
+        Assert.False(sut.NavigateToDeviceSyncCommand.CanExecute(null));
+
+        // Act 1: Device connected -> navigate to DeviceSync
+        scope.MainViewModel.IsDeviceConnected = true;
+        Assert.True(sut.IsDeviceConnected);
+        Assert.True(sut.NavigateToDeviceSyncCommand.CanExecute(null));
+
+        sut.NavigateToDeviceSyncCommand.Execute(null);
+        Assert.Equal(ViewType.DeviceSync, scope.MainViewModel.CurrentViewType);
+
+        // Act 2: MCP status provider override -> RefreshMcpStatus & ShowMcpServerStatusCommand
+        string? capturedMessage = null;
+        scope.MainViewModel.McpServerStatusProviderOverride = () => (true, "AudioEffector.McpIpc.Test");
+        scope.MainViewModel.StatusDialogNotifierOverride = (_, message) => capturedMessage = message;
+
+        sut.ShowMcpServerStatusCommand.Execute(null);
+
+        // Assert
+        Assert.True(sut.IsMcpServerRunning);
+        Assert.Equal("MCP: ON", sut.McpStatusText);
+        Assert.NotNull(capturedMessage);
+        Assert.Contains("AudioEffector.McpIpc.Test", capturedMessage, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// 高頻度の再生位置（Progress）更新時に StatusBarViewModel へ不要な PropertyChanged 通知が発生しないことを検証します
+    /// </summary>
+    [Fact]
+    public void StatusBarViewModel_高頻度のProgress更新時にPropertyChangedを発火しないこと()
+    {
+        // Arrange
+        using var scope = new MainViewModelTestScope();
+        var sut = scope.MainViewModel.StatusBar;
+        var notifiedProperties = new List<string>();
+        sut.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName != null)
+            {
+                notifiedProperties.Add(e.PropertyName);
+            }
+        };
+
+        // Act: 再生位置を連続更新
+        for (int i = 1; i <= 20; i++)
+        {
+            scope.MainViewModel.Progress = i * 4.0;
+        }
+
+        // Assert: ステータスバーのプロパティ変更通知は一切発生しない
+        Assert.Empty(notifiedProperties);
+    }
+}

@@ -2577,6 +2577,67 @@ public sealed class MainViewModelTests
         }
     }
 
+    /// <summary>
+    /// 下部ステータスバーの表示 ON/OFF が設定から復元・切替・永続化され、Zen Mode や ResetLayout とも連動することを検証します
+    /// </summary>
+    [Fact]
+    public void IsStatusBarVisible_トグルとZenModeおよびResetLayoutで期待どおりに永続化および復元されること()
+    {
+        // Arrange
+        var storedSettings = new AppSettings { IsStatusBarVisible = false };
+        var settingsMock = new Mock<ISettingsService>();
+        settingsMock.Setup(s => s.LoadSettings()).Returns(() => storedSettings);
+        settingsMock.Setup(s => s.UpdateSettings(It.IsAny<Action<AppSettings>>()))
+            .Callback<Action<AppSettings>>(update => update(storedSettings));
+
+        IServiceProvider? previousProvider = App.ServiceProvider;
+        using var provider = CreateMinimalMenuTestServiceProvider(settingsMock.Object);
+        App.ServiceProvider = provider;
+
+        try
+        {
+            using var sut = new MainViewModel();
+
+            // Assert (初期値復元)
+            Assert.False(sut.IsStatusBarVisible);
+            Assert.False(sut.StatusBar.IsVisible);
+
+            // Act 1: ToggleStatusBarCommand で ON 切替・永続化
+            sut.ToggleStatusBarCommand.Execute(null);
+            Assert.True(sut.IsStatusBarVisible);
+            Assert.True(sut.StatusBar.IsVisible);
+            Assert.True(storedSettings.IsStatusBarVisible);
+
+            // Act 2: Zen Mode 開始で一時非表示（永続設定は変更しない）→ 終了で復元
+            sut.EnterZenMode();
+            Assert.False(sut.IsStatusBarVisible);
+            Assert.False(sut.StatusBar.IsVisible);
+            Assert.True(storedSettings.IsStatusBarVisible);
+
+            sut.ExitZenMode();
+            Assert.True(sut.IsStatusBarVisible);
+            Assert.True(sut.StatusBar.IsVisible);
+
+            // Act 3: コマンドパレットから非表示切替 → ResetLayout で初期値 true へ復元
+            sut.CommandPalette.Open(CommandPaletteMode.Command);
+            CommandPaletteItem statusBarCommand = Assert.Single(
+                sut.CommandPalette.Results,
+                item => item.Id == "cmd:toggle-status-bar");
+            sut.CommandPalette.ExecuteSelectedCommand.Execute(statusBarCommand);
+
+            Assert.False(sut.IsStatusBarVisible);
+            Assert.False(storedSettings.IsStatusBarVisible);
+
+            sut.ResetLayout();
+            Assert.True(sut.IsStatusBarVisible);
+            Assert.True(storedSettings.IsStatusBarVisible);
+        }
+        finally
+        {
+            App.ServiceProvider = previousProvider;
+        }
+    }
+
     private static ServiceProvider CreateMinimalMenuTestServiceProvider(ISettingsService settingsService)
     {
         var audioServiceMock = new Mock<IAudioService>();
