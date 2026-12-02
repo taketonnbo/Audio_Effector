@@ -58,6 +58,8 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
     private volatile bool _isDisposed;
     private volatile bool _suppressTransferResultNotification;
     private int _isSelectionSummaryPending;
+    private bool _canTransferSelected;
+    private string _transferDisabledHint = string.Empty;
 
     private static IReadOnlySet<string> SupportedAudioExtensions => AudioEffector.Domain.ValueObjects.AudioPath.SupportedExtensions;
 
@@ -438,29 +440,22 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
     /// <summary>
     /// 選択済み楽曲の転送を実行可能かどうかを取得します
     /// </summary>
-    public bool CanTransferSelected => GetTransferGuardState().CanTransfer;
+    public bool CanTransferSelected => _canTransferSelected;
 
     /// <summary>
     /// 転送ボタン無効時の理由を示すインラインヒント文言を取得します（転送可能または転送中は空文字）
     /// </summary>
-    public string TransferDisabledHint => GetTransferGuardState().Hint;
+    public string TransferDisabledHint => _transferDisabledHint;
 
     /// <summary>
     /// 転送ボタン無効時に表示するツールチップ文言を取得します（不要時は null）
     /// </summary>
-    public string? TransferDisabledToolTip
-    {
-        get
-        {
-            string hint = TransferDisabledHint;
-            return string.IsNullOrEmpty(hint) ? null : hint;
-        }
-    }
+    public string? TransferDisabledToolTip => string.IsNullOrEmpty(_transferDisabledHint) ? null : _transferDisabledHint;
 
     /// <summary>
     /// 転送ボタン無効理由のインラインヒントを表示するかどうかを取得します
     /// </summary>
-    public bool HasTransferDisabledHint => !string.IsNullOrEmpty(TransferDisabledHint);
+    public bool HasTransferDisabledHint => !string.IsNullOrEmpty(_transferDisabledHint);
 
     /// <summary>
     /// 選択された楽曲を外部デバイスへ転送するコマンドを取得します
@@ -643,6 +638,7 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
         SetDefaultFolderCommand = new RelayCommand(o => SetCurrentFolderAsDefault());
         ClearDefaultFolderCommand = new RelayCommand(o => ClearDefaultFolderForSelectedDevice());
         ToggleDefaultFolderCommand = new RelayCommand(o => ToggleDefaultFolderForCurrentPath());
+        NotifyTransferGuardStateChanged();
     }
 
     /// <summary>
@@ -2768,6 +2764,61 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
         });
     }
 
+    /// <summary>
+    /// 指定された転送先パスがデバイスのルートパス配下（または一致）であるかをディレクトリ境界を考慮して判定します。
+    /// </summary>
+    /// <param name="destinationFolder">検証対象の転送先フォルダパス</param>
+    /// <param name="rootPath">デバイスのルートパス</param>
+    /// <returns>ルートパス配下または一致する場合は true</returns>
+    internal static bool IsDestinationWithinRootPath(string destinationFolder, string? rootPath)
+    {
+        if (string.IsNullOrWhiteSpace(destinationFolder) || string.IsNullOrWhiteSpace(rootPath))
+        {
+            return false;
+        }
+
+        string normalizedDestination = Path.TrimEndingDirectorySeparator(destinationFolder.Trim());
+        string normalizedRoot = Path.TrimEndingDirectorySeparator(rootPath.Trim());
+        if (string.Equals(normalizedDestination, normalizedRoot, StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        if (normalizedRoot.EndsWith(Path.DirectorySeparatorChar) || normalizedRoot.EndsWith(Path.AltDirectorySeparatorChar))
+        {
+            return normalizedDestination.StartsWith(normalizedRoot, StringComparison.OrdinalIgnoreCase);
+        }
+
+        return normalizedDestination.Length > normalizedRoot.Length
+            && normalizedDestination.StartsWith(normalizedRoot, StringComparison.OrdinalIgnoreCase)
+            && (normalizedDestination[normalizedRoot.Length] == Path.DirectorySeparatorChar
+                || normalizedDestination[normalizedRoot.Length] == Path.AltDirectorySeparatorChar);
+    }
+
+    private static bool HasAnyTransferTargetTrack(IReadOnlyList<Album> albums)
+    {
+        for (int i = 0; i < albums.Count; i++)
+        {
+            var album = albums[i];
+            if (album.Tracks == null || album.Tracks.Count == 0)
+            {
+                continue;
+            }
+
+            bool albumSelected = album.IsSelected && !album.IsOnDevice;
+            for (int j = 0; j < album.Tracks.Count; j++)
+            {
+                var track = album.Tracks[j];
+                if (!track.IsOnDevice && (albumSelected || track.IsSelected))
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
     private (bool CanTransfer, string Hint) GetTransferGuardState()
     {
         if (IsTransferring)
@@ -2782,8 +2833,7 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
 
         string destinationFolder = !string.IsNullOrEmpty(CurrentDevicePath) ? CurrentDevicePath : SelectedDevice.RootPath;
         if (SelectedDevice.Type == MainViewModel.DeviceType.FileSystem
-            && (string.IsNullOrEmpty(SelectedDevice.RootPath)
-                || !destinationFolder.StartsWith(SelectedDevice.RootPath, StringComparison.OrdinalIgnoreCase)))
+            && !IsDestinationWithinRootPath(destinationFolder, SelectedDevice.RootPath))
         {
             return (false, "現在のフォルダは選択中のドライブ外のため転送できません");
         }
@@ -2797,7 +2847,7 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
             }
         }
 
-        if (SelectedTrackCount <= 0 && CollectTransferTargetTracks(_getAlbums()).Count == 0)
+        if (SelectedTrackCount <= 0 && !HasAnyTransferTargetTrack(_getAlbums()))
         {
             return (false, "転送するアルバムまたは楽曲を選択してください");
         }
@@ -2817,11 +2867,30 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
     {
         RunOnUiThread(() =>
         {
-            OnPropertyChanged(nameof(CanTransferSelected));
-            OnPropertyChanged(nameof(TransferDisabledHint));
-            OnPropertyChanged(nameof(TransferDisabledToolTip));
-            OnPropertyChanged(nameof(HasTransferDisabledHint));
-            _transferSelectedCommand?.RaiseCanExecuteChanged();
+            var (canTransfer, hint) = GetTransferGuardState();
+            bool canTransferChanged = _canTransferSelected != canTransfer;
+            bool hintChanged = !string.Equals(_transferDisabledHint, hint, StringComparison.Ordinal);
+
+            if (!canTransferChanged && !hintChanged)
+            {
+                return;
+            }
+
+            _canTransferSelected = canTransfer;
+            _transferDisabledHint = hint;
+
+            if (canTransferChanged)
+            {
+                OnPropertyChanged(nameof(CanTransferSelected));
+                _transferSelectedCommand?.RaiseCanExecuteChanged();
+            }
+
+            if (hintChanged)
+            {
+                OnPropertyChanged(nameof(TransferDisabledHint));
+                OnPropertyChanged(nameof(TransferDisabledToolTip));
+                OnPropertyChanged(nameof(HasTransferDisabledHint));
+            }
         });
     }
 
@@ -2830,11 +2899,7 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
         RunOnUiThread(() =>
         {
             _cancelTransferCommand?.RaiseCanExecuteChanged();
-            OnPropertyChanged(nameof(CanTransferSelected));
-            OnPropertyChanged(nameof(TransferDisabledHint));
-            OnPropertyChanged(nameof(TransferDisabledToolTip));
-            OnPropertyChanged(nameof(HasTransferDisabledHint));
-            _transferSelectedCommand?.RaiseCanExecuteChanged();
+            NotifyTransferGuardStateChanged();
         });
     }
 
@@ -2866,8 +2931,7 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
         string destinationFolder = !string.IsNullOrEmpty(CurrentDevicePath) ? CurrentDevicePath : SelectedDevice.RootPath;
 
         if (SelectedDevice.Type == MainViewModel.DeviceType.FileSystem
-            && (string.IsNullOrEmpty(SelectedDevice.RootPath)
-                || !destinationFolder.StartsWith(SelectedDevice.RootPath, StringComparison.OrdinalIgnoreCase)))
+            && !IsDestinationWithinRootPath(destinationFolder, SelectedDevice.RootPath))
         {
             NotifyTransferGuardStateChanged();
             return;
