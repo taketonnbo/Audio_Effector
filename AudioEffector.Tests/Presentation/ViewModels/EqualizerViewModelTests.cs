@@ -871,4 +871,100 @@ public sealed class EqualizerViewModelTests
         Assert.DoesNotContain(customPreset, sut.Presets);
         Assert.Single(dialogService.Calls);
     }
+
+    /// <summary>
+    /// EQ プリセットの保存・エクスポート・インポート・AutoEQ 取込・削除の各完了時に適切なトースト通知が発行されることを検証します。
+    /// </summary>
+    [Fact]
+    public async Task プリセット操作_保存エクスポートインポートAutoEQ削除時_各トースト通知が発行されること()
+    {
+        // Arrange
+        var storedValues = new Dictionary<string, string>(StringComparer.Ordinal);
+        var settingsRepoMock = new Mock<ISettingsRepository>();
+        settingsRepoMock.Setup(r => r.GetValueAsync(It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((string key, string? defaultValue, CancellationToken _) =>
+                storedValues.TryGetValue(key, out string? value) ? value : defaultValue);
+        settingsRepoMock.Setup(r => r.SetValueAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .Callback((string key, string value, CancellationToken _) => storedValues[key] = value)
+            .Returns(Task.CompletedTask);
+        settingsRepoMock.Setup(r => r.UpdateValueAsync(It.IsAny<string>(), It.IsAny<Func<string?, string?>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((string key, Func<string?, string?> updater, CancellationToken _) =>
+            {
+                storedValues.TryGetValue(key, out string? current);
+                string? next = updater(current);
+                if (string.Equals(current, next, StringComparison.Ordinal))
+                {
+                    return false;
+                }
+
+                if (next == null)
+                {
+                    storedValues.Remove(key);
+                }
+                else
+                {
+                    storedValues[key] = next;
+                }
+
+                return true;
+            });
+
+        var equalizerAppService = new EqualizerApplicationService(
+            _audioEngineMock.Object,
+            settingsRepoMock.Object,
+            _eventBus,
+            _legacyAudioServiceMock.Object);
+        var dialogService = new FakeDialogService { ConfirmationResult = true };
+        using var toastService = new FakeToastService();
+
+        using var sut = new EqualizerViewModel(
+            equalizerAppService,
+            _audioAppService,
+            _eventBus,
+            _settingsServiceMock.Object,
+            _legacyAudioServiceMock.Object,
+            dialogService: dialogService,
+            toastService: toastService);
+
+        string tempFile = Path.Combine(Path.GetTempPath(), $"eq_toast_test_{Guid.NewGuid():N}.json");
+        try
+        {
+            // Act 1: 保存
+            sut.SavePresetCommand.Execute("My Toast EQ");
+            await Task.Delay(50);
+
+            // Act 2: エクスポート
+            Result exportRes = await sut.ExportCurrentPresetToFileAsync(tempFile);
+
+            // Act 3: インポート
+            Result<int> importRes = await sut.ImportPresetsFromFileAsync(tempFile);
+
+            // Act 4: AutoEQ 取込
+            const string autoEqText = """
+                Preamp: -2.0 dB
+                GraphicEQ: 31 1.0; 62 0.5; 125 0.0; 250 0.0; 500 0.0; 1000 0.0; 2000 0.5; 4000 1.0; 8000 1.5; 16000 1.0
+                """;
+            Result<AutoEqParseResult> autoEqRes = await sut.ImportAutoEqProfileTextAsync(autoEqText, "ToastAutoEQ");
+
+            // Act 5: 削除
+            await sut.DeleteSelectedPresetAsync();
+
+            // Assert
+            Assert.True(exportRes.IsSuccess);
+            Assert.True(importRes.IsSuccess);
+            Assert.True(autoEqRes.IsSuccess);
+            Assert.Contains(toastService.Calls, c => c.Type == ToastType.Success && c.Message.Contains("保存しました"));
+            Assert.Contains(toastService.Calls, c => c.Type == ToastType.Success && c.Message.Contains("エクスポートしました"));
+            Assert.Contains(toastService.Calls, c => c.Type == ToastType.Success && c.Message.Contains("インポートしました"));
+            Assert.Contains(toastService.Calls, c => c.Type == ToastType.Success && c.Message.Contains("ToastAutoEQ"));
+            Assert.Contains(toastService.Calls, c => c.Type == ToastType.Info && c.Message.Contains("削除しました"));
+        }
+        finally
+        {
+            if (File.Exists(tempFile))
+            {
+                File.Delete(tempFile);
+            }
+        }
+    }
 }

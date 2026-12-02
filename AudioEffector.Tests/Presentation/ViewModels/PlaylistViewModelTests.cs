@@ -564,4 +564,84 @@ public sealed class PlaylistViewModelTests
         Assert.Equal("プレイリスト保存エラー", call.Title);
         Assert.Equal(DialogIcon.Warning, call.Icon);
     }
+
+    /// <summary>
+    /// プレイリスト追加結果のトースト通知が単曲・複数曲・重複の各ケースで日本語かつ適切な種別で発行されることを検証します。
+    /// </summary>
+    [Theory]
+    [InlineData(1, 1, ToastType.Success, "に追加しました")]
+    [InlineData(1, 0, ToastType.Info, "は既に")]
+    [InlineData(3, 2, ToastType.Success, "2 曲を")]
+    [InlineData(3, 0, ToastType.Info, "すべて既に")]
+    public void NotifyAddTracksResult_単曲および複数曲の追加結果_期待される種別と日本語トーストが発行されること(
+        int requestedCount,
+        int addedCount,
+        ToastType expectedType,
+        string expectedSubstring)
+    {
+        // Arrange
+        using var toastService = new FakeToastService();
+        var service = new PlaylistApplicationService(_playlistRepoMock.Object, _trackRepoMock.Object, _eventBus);
+        using var sut = new PlaylistViewModel(service, _libraryAppService, _audioServiceMock.Object, _eventBus, toastService: toastService);
+        var playlist = new UserPlaylist { Name = "Favorite Mix" };
+        var tracks = Enumerable.Range(1, requestedCount)
+            .Select(i => new Track { Title = $"Song {i}", FilePath = $@"C:\Music\s{i}.mp3" })
+            .ToList();
+
+        // Act
+        sut.NotifyAddTracksResult(playlist, tracks, addedCount);
+
+        // Assert
+        var call = Assert.Single(toastService.Calls);
+        Assert.Equal(expectedType, call.Type);
+        Assert.Contains("Favorite Mix", call.Message);
+        Assert.Contains(expectedSubstring, call.Message);
+    }
+
+    /// <summary>
+    /// プレイリストの作成・名称変更・削除・曲除外の各完了時に適切なトースト通知が発行されることを検証します。
+    /// </summary>
+    [Fact]
+    public async Task プレイリスト管理操作_作成リネーム曲除外削除の完了時_各トースト通知が発行されること()
+    {
+        // Arrange
+        var dialogService = new FakeDialogService { ConfirmationResult = true };
+        using var toastService = new FakeToastService();
+        var repoMock = new Mock<IPlaylistRepository>();
+        repoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>())).ReturnsAsync(Array.Empty<UserPlaylist>());
+        repoMock.Setup(r => r.SaveAsync(It.IsAny<UserPlaylist>(), It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
+        repoMock.Setup(r => r.DeleteAsync(It.IsAny<PlaylistId>(), It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
+        var service = new PlaylistApplicationService(repoMock.Object, _trackRepoMock.Object, _eventBus);
+        using var sut = new PlaylistViewModel(service, _libraryAppService, _audioServiceMock.Object, _eventBus, dialogService, toastService);
+
+        // Act 1: 作成
+        sut.CreatePlaylistCommand.Execute("Drive Mix");
+        var created = Assert.Single(sut.UserPlaylists);
+
+        // Act 2: 名称変更
+        bool renamed = sut.RenamePlaylistCore(created, "Night Drive");
+
+        // Act 3: 曲除外
+        var track = new Track { Title = "Track A", FilePath = @"C:\Music\a.mp3" };
+        created.ReplaceTracks([track.Id], [track.FilePath]);
+        await sut.SelectPlaylistAsync(created);
+        sut.PlaylistTracks.Clear();
+        sut.PlaylistTracks.Add(track);
+        await sut.RemoveTrackAsync(track);
+
+        // Act 4: 削除
+        sut.DeletePlaylistCommand.Execute(created);
+
+        // Assert
+        Assert.True(renamed);
+        Assert.Equal(4, toastService.Calls.Count);
+        Assert.Equal(ToastType.Success, toastService.Calls[0].Type);
+        Assert.Contains("Drive Mix", toastService.Calls[0].Message);
+        Assert.Equal(ToastType.Success, toastService.Calls[1].Type);
+        Assert.Contains("Night Drive", toastService.Calls[1].Message);
+        Assert.Equal(ToastType.Info, toastService.Calls[2].Type);
+        Assert.Contains("Track A", toastService.Calls[2].Message);
+        Assert.Equal(ToastType.Info, toastService.Calls[3].Type);
+        Assert.Contains("Night Drive", toastService.Calls[3].Message);
+    }
 }

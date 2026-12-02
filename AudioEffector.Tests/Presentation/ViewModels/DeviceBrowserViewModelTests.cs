@@ -4638,4 +4638,111 @@ public sealed class DeviceBrowserViewModelTests
         Assert.Contains("MTP デバイスが接続されていません", call.Message);
         Assert.Equal(DialogIcon.Error, call.Icon);
     }
+
+    /// <summary>
+    /// 転送結果サマリに対して完全成功時はモーダルダイアログ不要（トーストのみ）、
+    /// スキップ・失敗・キャンセル・致命的エラー・成功0件時は結果ダイアログ表示となることを検証します。
+    /// </summary>
+    [Theory]
+    [InlineData(3, 0, 0, false, false, false)]
+    [InlineData(2, 1, 0, false, false, true)]
+    [InlineData(2, 0, 1, false, false, true)]
+    [InlineData(1, 0, 0, true, false, true)]
+    [InlineData(1, 0, 0, false, true, true)]
+    [InlineData(0, 0, 0, false, false, true)]
+    public void ShouldShowTransferResultDialog_各種転送結果サマリ_条件付き切替方針通りに判定されること(
+        int successCount,
+        int skippedCount,
+        int failedCount,
+        bool wasCancelled,
+        bool wasAbortedByFatalError,
+        bool expectedShowDialog)
+    {
+        // Arrange
+        var failedItems = Enumerable.Range(1, failedCount)
+            .Select(i => new TransferFailedItem($"Track {i}", $@"C:\Music\{i}.mp3", "error"))
+            .ToList();
+        var summary = new TransferResultSummary(
+            successCount: successCount,
+            skippedCount: skippedCount,
+            failedItems: failedItems,
+            wasCancelled: wasCancelled,
+            wasAbortedByFatalError: wasAbortedByFatalError);
+
+        // Act
+        bool actual = DeviceBrowserViewModel.ShouldShowTransferResultDialog(summary);
+
+        // Assert
+        Assert.Equal(expectedShowDialog, actual);
+    }
+
+    /// <summary>
+    /// 失敗・スキップ 0 件の完全成功で転送が完了した場合、モーダル結果ダイアログを開かず IToastService.ShowSuccess で通知されることを検証します。
+    /// </summary>
+    [Fact]
+    public async Task TransferSelectedAsync_完全成功かつIToastService注入時_結果ダイアログを開かずSuccessトーストが発行されること()
+    {
+        // Arrange
+        string tempRoot = Path.Combine(Path.GetTempPath(), $"AE_ToastTransfer_{Guid.NewGuid():N}");
+        string sourceDir = Path.Combine(tempRoot, "Source");
+        string deviceDir = Path.Combine(tempRoot, "Device");
+        Directory.CreateDirectory(sourceDir);
+        Directory.CreateDirectory(deviceDir);
+        string trackPath = Path.Combine(sourceDir, "01.mp3");
+        File.WriteAllText(trackPath, "mp3-bytes");
+
+        try
+        {
+            var track = new Track
+            {
+                Title = "Toast Track",
+                Artist = "Artist T",
+                Album = "Album T",
+                FilePath = trackPath,
+                IsSelected = true
+            };
+            var album = new Album("Album T", "Artist T", 2026, [track]);
+            var albums = new ObservableCollection<Album> { album };
+            using var toastService = new FakeToastService();
+
+            using var sut = new DeviceBrowserViewModel(
+                albums,
+                () => albums,
+                () => { },
+                getFileSizeBytes: _ => 1024L,
+                readDeviceStorageSpace: (_, _) => (true, 1024L * 1024L, 1024L * 1024L),
+                settingsService: null,
+                audioTranscodeService: null,
+                resolveMtpClient: null,
+                showMessage: null,
+                confirmTransfer: _ => true,
+                showTransferResult: null,
+                toastService: toastService);
+
+            sut.SelectedDevice = new MainViewModel.DeviceViewModel
+            {
+                Name = "Test USB",
+                Type = MainViewModel.DeviceType.FileSystem,
+                RootPath = deviceDir
+            };
+            await sut.CheckDeviceAlbumsAsync();
+            await sut.RefreshSelectedDeviceStorageAsync();
+
+            // Act
+            await sut.TransferSelectedAsync();
+
+            // Assert
+            var toast = Assert.Single(toastService.Calls);
+            Assert.Equal(ToastType.Success, toast.Type);
+            Assert.Contains("1 曲", toast.Message);
+            Assert.Contains("転送が完了しました", toast.Message);
+        }
+        finally
+        {
+            if (Directory.Exists(tempRoot))
+            {
+                Directory.Delete(tempRoot, recursive: true);
+            }
+        }
+    }
 }

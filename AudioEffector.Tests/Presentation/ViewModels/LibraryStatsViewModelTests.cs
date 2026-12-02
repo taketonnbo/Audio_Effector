@@ -7,7 +7,9 @@ using AudioEffector.Application.Common;
 using AudioEffector.Domain.Entities;
 using AudioEffector.Domain.Repositories;
 using AudioEffector.Domain.ValueObjects;
+using AudioEffector.Presentation.Services;
 using AudioEffector.Presentation.ViewModels;
+using AudioEffector.Tests.Presentation.Helpers;
 using Moq;
 using Xunit;
 
@@ -642,5 +644,52 @@ public sealed class LibraryStatsViewModelTests
         Assert.Equal(0, topTracksAfterCtor);
         Assert.Equal(1, sut.TotalPlayCount);
         Assert.Single(sut.TopTracks);
+    }
+
+    /// <summary>
+    /// 統計画面からプレイリスト作成完了時および未解決曲の追加失敗時に、MessageBox ではなく IToastService 経由で通知されることを検証します。
+    /// </summary>
+    [Fact]
+    public void CreateTopTracksPlaylist_および未解決曲追加試行時_IToastService経由で成功および警告トーストが発行されること()
+    {
+        // Arrange
+        var now = new DateTime(2026, 5, 13, 18, 0, 0);
+        Track t1 = CreateTrack("Top Song 1", "Artist 1", "Album 1", @"C:\music\top1.mp3");
+        Track missingTrack = CreateTrack("Missing Song", "Artist X", "Album X", @"C:\music\missing.mp3");
+        var data = new ListeningStatsData();
+        data.PlayEvents.Add(TrackPlayEvent.FromTrack(t1, now.AddMinutes(-10)));
+        var repo = new InMemoryListeningStatsRepository(data);
+        var audioMock = new Mock<IAudioService>();
+        var (libraryVm, playlistVm, _) = CreateLibraryAndPlaylist(audioMock.Object, [t1]);
+        using var _playlistDisposable = playlistVm;
+        using var listeningSvc = new ListeningStatsApplicationService(repo, audioMock.Object, () => now);
+        var libraryStatsSvc = new LibraryStatsApplicationService(repo, () => now);
+        using var toastService = new FakeToastService();
+
+        using var sut = new LibraryStatsViewModel(
+            libraryStatsSvc,
+            listeningSvc,
+            libraryVm,
+            audioMock.Object,
+            new ImmediateDispatcherStub(),
+            playlistVm,
+            playlistNamePrompt: _ => "統計プレイリスト",
+            messageNotifier: null,
+            toastService: toastService);
+        sut.IsActiveView = true;
+
+        // Act 1: TOP 10 からプレイリスト作成
+        UserPlaylist? created = sut.CreateTopTracksPlaylist();
+
+        // Act 2: ライブラリに存在しない曲のプレイリスト追加試行
+        sut.AddTrackToPlaylistCommand.Execute(missingTrack);
+
+        // Assert
+        Assert.NotNull(created);
+        Assert.Equal(2, toastService.Calls.Count);
+        Assert.Equal(ToastType.Success, toastService.Calls[0].Type);
+        Assert.Contains("統計プレイリスト", toastService.Calls[0].Message);
+        Assert.Equal(ToastType.Warning, toastService.Calls[1].Type);
+        Assert.Contains("見つからない", toastService.Calls[1].Message);
     }
 }

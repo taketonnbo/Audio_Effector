@@ -1572,4 +1572,66 @@ public sealed class DeviceManagerViewModelTests
             }
         }
     }
+
+    /// <summary>
+    /// PC 逆転送が失敗・スキップ 0 件で完全成功した場合、結果ダイアログを開かず IToastService.ShowSuccess で通知されることを検証します。
+    /// </summary>
+    [Fact]
+    public async Task ExecuteImportTrackAsync_完全成功かつIToastService注入時_Successトーストが発行されること()
+    {
+        // Arrange
+        string tempRoot = Path.Combine(Path.GetTempPath(), $"ae-devmgr-toast-{Guid.NewGuid():N}");
+        string deviceDir = Path.Combine(tempRoot, "Device");
+        string albumDir = Path.Combine(deviceDir, "Artist T", "Album T");
+        string destDir = Path.Combine(tempRoot, "PC");
+        Directory.CreateDirectory(albumDir);
+        Directory.CreateDirectory(destDir);
+        string trackFile = Path.Combine(albumDir, "01.mp3");
+        File.WriteAllText(trackFile, "mp3-bytes");
+
+        try
+        {
+            var device = new MainViewModel.DeviceViewModel
+            {
+                Name = "Test USB",
+                Type = MainViewModel.DeviceType.FileSystem,
+                RootPath = deviceDir
+            };
+            using var toastService = new FakeToastService();
+            using var sut = new DeviceManagerViewModel(
+                device,
+                deviceDir,
+                new List<Album>(),
+                settingsService: null,
+                onLibraryRefreshRequested: null,
+                resolveMtpClient: null,
+                selectDestinationFolder: _ => destDir,
+                showImportResult: null,
+                toastService: toastService);
+            await sut.InitialLoadTask;
+
+            var deviceAlbum = new DeviceAlbum("Album T", "Artist T", albumDir);
+            deviceAlbum.Tracks.Add(new DeviceTrack("01.mp3", "Artist T", "Album T", trackFile));
+
+            // Act
+            TransferResultSummary? summary = await sut.ImportAlbumAsync(deviceAlbum);
+
+            // Assert
+            Assert.NotNull(summary);
+            Assert.Equal(1, summary!.SuccessCount);
+            Assert.Equal(0, summary.SkippedCount);
+            Assert.Equal(0, summary.FailedCount);
+            var toast = Assert.Single(toastService.Calls);
+            Assert.Equal(ToastType.Success, toast.Type);
+            Assert.Contains("1 曲", toast.Message);
+            Assert.Contains("取り込みが完了しました", toast.Message);
+        }
+        finally
+        {
+            if (Directory.Exists(tempRoot))
+            {
+                Directory.Delete(tempRoot, recursive: true);
+            }
+        }
+    }
 }
