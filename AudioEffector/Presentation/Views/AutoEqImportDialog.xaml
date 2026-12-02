@@ -17,6 +17,7 @@
             <RowDefinition Height="*"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
         <!-- Preset Name & File Load -->
@@ -40,7 +41,8 @@
                      Foreground="{DynamicResource TextForegroundBrush}"
                      BorderBrush="{DynamicResource BorderBrush}"
                      CaretBrush="{DynamicResource TextForegroundBrush}"
-                     Margin="0,0,8,0"/>
+                     Margin="0,0,8,0"
+                     TextChanged="OnPresetNameTextChanged"/>
             <Button x:Name="BrowseFileButton"
                     Grid.Column="2"
                     Content=".txt ファイル読込..."
@@ -75,8 +77,25 @@
                  CaretBrush="{DynamicResource TextForegroundBrush}"
                  TextChanged="OnProfileTextChanged"/>
 
+        <!-- Inline Error Banner -->
+        <Border x:Name="ErrorBannerBorder"
+                Grid.Row="3"
+                Visibility="Collapsed"
+                Background="#26E05252"
+                BorderBrush="#E05252"
+                BorderThickness="1"
+                CornerRadius="4"
+                Padding="10,6"
+                Margin="0,8,0,0">
+            <TextBlock x:Name="ErrorBannerTextBlock"
+                       Foreground="#E05252"
+                       FontSize="12"
+                       FontWeight="SemiBold"
+                       TextWrapping="Wrap"/>
+        </Border>
+
         <!-- Preview Area -->
-        <Border Grid.Row="3"
+        <Border Grid.Row="4"
                 Background="{DynamicResource PanelBackgroundBrush}"
                 BorderBrush="{DynamicResource BorderBrush}"
                 BorderThickness="1"
@@ -101,7 +120,7 @@
         </Border>
 
         <!-- Action Buttons -->
-        <StackPanel Grid.Row="4" Orientation="Horizontal" HorizontalAlignment="Right">
+        <StackPanel Grid.Row="5" Orientation="Horizontal" HorizontalAlignment="Right">
             <Button Content="キャンセル"
                     Width="96"
                     Height="30"

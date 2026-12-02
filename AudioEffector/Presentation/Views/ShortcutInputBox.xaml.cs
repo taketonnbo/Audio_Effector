@@ -60,6 +60,35 @@ public partial class ShortcutInputBox : UserControl
     }
 
     /// <summary>
+    /// 入力ボックス直下に表示するインライン警告メッセージを表す依存関係プロパティ
+    /// </summary>
+    public static readonly DependencyProperty WarningMessageProperty =
+        DependencyProperty.Register(
+            nameof(WarningMessage),
+            typeof(string),
+            typeof(ShortcutInputBox),
+            new PropertyMetadata(string.Empty, OnWarningMessageChanged));
+
+    /// <summary>
+    /// 入力ボックス直下に表示するインライン警告メッセージを取得または設定します
+    /// </summary>
+    public string WarningMessage
+    {
+        get => (string)GetValue(WarningMessageProperty);
+        set => SetValue(WarningMessageProperty, value);
+    }
+
+    /// <summary>
+    /// インライン警告が表示されているかどうかを取得します
+    /// </summary>
+    public bool HasWarning => !string.IsNullOrEmpty(WarningMessage);
+
+    /// <summary>
+    /// 他アプリ競合チェックの差し替えフック（単体テスト用）
+    /// </summary>
+    internal Func<Key, ModifierKeys, bool>? ExternalShortcutInUseChecker { get; set; }
+
+    /// <summary>
     /// インスタンスを初期化します
     /// </summary>
     public ShortcutInputBox()
@@ -72,6 +101,16 @@ public partial class ShortcutInputBox : UserControl
     {
         var control = (ShortcutInputBox)d;
         control.UpdateDisplayText();
+    }
+
+    private static void OnWarningMessageChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        var control = (ShortcutInputBox)d;
+        string message = e.NewValue as string ?? string.Empty;
+        control.WarningTextBlock.Text = message;
+        control.WarningTextBlock.Visibility = string.IsNullOrEmpty(message)
+            ? Visibility.Collapsed
+            : Visibility.Visible;
     }
 
     private void ShortcutInputBox_Unloaded(object sender, RoutedEventArgs e)
@@ -165,7 +204,7 @@ public partial class ShortcutInputBox : UserControl
         if (key == Key.Delete || key == Key.Back)
         {
             Shortcut = ShortcutKeyHelper.CreateConfig(Key.None, ModifierKeys.None);
-            WarningTextBlock.Visibility = Visibility.Collapsed;
+            WarningMessage = string.Empty;
             UpdateDisplayText();
             e.Handled = true;
             return;
@@ -223,11 +262,7 @@ public partial class ShortcutInputBox : UserControl
 
         if (isInternalDuplicate)
         {
-            System.Windows.MessageBox.Show(
-                "このショートカットは既に別の機能に割り当てられています。\n重複するショートカットは設定できません。",
-                "ショートカットの重複エラー",
-                System.Windows.MessageBoxButton.OK,
-                System.Windows.MessageBoxImage.Warning);
+            WarningMessage = "⚠️ このショートカットは既に別の機能に割り当てられています。重複するショートカットは設定できません。";
             return false;
         }
 
@@ -237,33 +272,29 @@ public partial class ShortcutInputBox : UserControl
         {
             try
             {
-                if (IsShortcutInUse(key, modifiers))
+                bool isInUse = ExternalShortcutInUseChecker != null
+                    ? ExternalShortcutInUseChecker(key, modifiers)
+                    : IsShortcutInUse(key, modifiers);
+
+                if (isInUse)
                 {
-                    System.Windows.MessageBox.Show(
-                        "このショートカットは他のアプリまたはシステムで既に使われているため、正しく動作しない可能性があります。\n別のキーの組み合わせをお試しください。",
-                        "ショートカットの競合警告",
-                        System.Windows.MessageBoxButton.OK,
-                        System.Windows.MessageBoxImage.Warning);
-
-                    WarningTextBlock.Text = "⚠️ このショートカットは他のアプリで既に使われています。";
-                    WarningTextBlock.Visibility = System.Windows.Visibility.Visible;
-
+                    WarningMessage = "⚠️ このショートカットは他のアプリまたはシステムで既に使われているため、別のキーの組み合わせをお試しください。";
                     return false;
                 }
                 else
                 {
-                    WarningTextBlock.Visibility = System.Windows.Visibility.Collapsed;
+                    WarningMessage = string.Empty;
                 }
             }
             catch
             {
                 // Ignore PInvoke exceptions
-                WarningTextBlock.Visibility = Visibility.Collapsed;
+                WarningMessage = string.Empty;
             }
         }
         else
         {
-            WarningTextBlock.Visibility = Visibility.Collapsed;
+            WarningMessage = string.Empty;
         }
 
         // ViewModelのsetterを確実に発火させるため新しいインスタンスを生成する
