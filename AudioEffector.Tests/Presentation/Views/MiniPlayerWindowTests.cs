@@ -1919,7 +1919,7 @@ public sealed class MiniPlayerWindowTests
 
                     // Assert 2
                     Assert.False(mainVm.IsDraggingProgress);
-                    audioServiceMock.Verify(a => a.SeekTo(45.0), Times.AtLeastOnce);
+                    audioServiceMock.Verify(a => a.SeekTo(0.45), Times.AtLeastOnce);
                     audioServiceMock.Verify(a => a.ResumeAfterSeek(), Times.Once);
 
                     // Act 3: Thumb ドラッグを経由しないトラック直接クリックシーク
@@ -1937,7 +1937,7 @@ public sealed class MiniPlayerWindowTests
 
                     // Assert 3
                     Assert.False(mainVm.IsDraggingProgress);
-                    audioServiceMock.Verify(a => a.SeekTo(72.5), Times.Once);
+                    audioServiceMock.Verify(a => a.SeekTo(0.725), Times.Once);
                 }
                 finally
                 {
@@ -2125,7 +2125,7 @@ public sealed class MiniPlayerWindowTests
                     });
 
                     // Assert 1: 誤シークが発生しないこと
-                    audioServiceMock.Verify(a => a.SeekTo(88.0), Times.Never);
+                    audioServiceMock.Verify(a => a.SeekTo(It.IsAny<double>()), Times.Never);
 
                     // Act 2: ドラッグ開始状態で横長デザインへ切替
                     seekSlider.RaiseEvent(new DragStartedEventArgs(0, 0)

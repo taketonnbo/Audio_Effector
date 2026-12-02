@@ -1955,6 +1955,69 @@ public sealed class PlayerControlViewModelTests
         }
     }
 
+    /// <summary>
+    /// Seek 呼び出し時に 0〜100 のパーセンテージ値が Progress へクランプ保持され、
+    /// AudioService.SeekTo には 0.0〜1.0 の正規化比率が渡されることを検証します。
+    /// </summary>
+    [Theory]
+    [InlineData(0.0, 0.0, 0.0)]
+    [InlineData(50.0, 50.0, 0.5)]
+    [InlineData(100.0, 100.0, 1.0)]
+    [InlineData(-10.0, 0.0, 0.0)]
+    [InlineData(150.0, 100.0, 1.0)]
+    public void Seek_パーセンテージ指定時_0から1の正規化比率でAudioServiceのSeekToが呼ばれる(
+        double inputPercentage,
+        double expectedProgress,
+        double expectedRatio)
+    {
+        // Arrange
+        using var sut = new PlayerControlViewModel(
+            _audioServiceMock.Object,
+            _audioEngineMock.Object,
+            _eventBus,
+            _settingsServiceMock.Object);
+
+        // Act
+        sut.Seek(inputPercentage);
+
+        // Assert
+        Assert.Equal(expectedProgress, sut.Progress, precision: 6);
+        _audioServiceMock.Verify(
+            a => a.SeekTo(It.Is<double>(r => Math.Abs(r - expectedRatio) < 1e-6)),
+            Times.Once);
+    }
+
+    /// <summary>
+    /// ドラッグ中（IsDraggingProgress == true）に Progress を更新した際、
+    /// AudioService.SeekTo には 0.0〜1.0 の正規化比率が渡されることを検証します。
+    /// </summary>
+    [Theory]
+    [InlineData(25.0, 0.25)]
+    [InlineData(75.0, 0.75)]
+    [InlineData(100.0, 1.0)]
+    [InlineData(-5.0, 0.0)]
+    [InlineData(120.0, 1.0)]
+    public void Progress_ドラッグ中の更新時_0から1の正規化比率でAudioServiceのSeekToが呼ばれる(
+        double inputProgress,
+        double expectedRatio)
+    {
+        // Arrange
+        using var sut = new PlayerControlViewModel(
+            _audioServiceMock.Object,
+            _audioEngineMock.Object,
+            _eventBus,
+            _settingsServiceMock.Object);
+        sut.IsDraggingProgress = true;
+
+        // Act
+        sut.Progress = inputProgress;
+
+        // Assert
+        _audioServiceMock.Verify(
+            a => a.SeekTo(It.Is<double>(r => Math.Abs(r - expectedRatio) < 1e-6)),
+            Times.Once);
+    }
+
     private sealed class StubPullSpectrumAudioService : IAudioService
     {
         public int PullCallCount { get; private set; }
