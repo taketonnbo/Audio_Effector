@@ -180,7 +180,7 @@
                                         <RepeatButton.Template>
                                             <ControlTemplate TargetType="RepeatButton">
                                                 <Grid Background="Transparent">
-                                                    <Border x:Name="ProgressTrackBar" Background="{DynamicResource NeonCyanBrush}" Opacity="0.75" CornerRadius="2" Height="4" VerticalAlignment="Center"/>
+                                                    <Border x:Name="ProgressTrackBar" Background="{DynamicResource NeonCyanBrush}" Opacity="0.75" CornerRadius="2" Height="4" Margin="8,0,0,0" VerticalAlignment="Center"/>
                                                 </Grid>
                                                 <ControlTemplate.Triggers>
                                                     <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=Slider}}" Value="True">
@@ -201,11 +201,11 @@
                                     </RepeatButton>
                                 </Track.IncreaseRepeatButton>
                                 <Track.Thumb>
-                                    <Thumb Width="16" Height="16" Cursor="Hand" Focusable="False" Background="White" BorderBrush="{DynamicResource NeonCyanBrush}" BorderThickness="1.5">
+                                    <Thumb Width="16" Height="16" Cursor="Hand" Focusable="False" Background="White" BorderBrush="{DynamicResource NeonCyanBrush}">
                                         <Thumb.Template>
                                             <ControlTemplate TargetType="Thumb">
                                                 <Grid Background="Transparent" Width="16" Height="16">
-                                                    <Ellipse x:Name="ThumbEllipse" Width="10" Height="10" Fill="{TemplateBinding Background}" Stroke="{TemplateBinding BorderBrush}" StrokeThickness="{TemplateBinding BorderThickness}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                    <Ellipse x:Name="ThumbEllipse" Width="10" Height="10" Fill="{TemplateBinding Background}" Stroke="{TemplateBinding BorderBrush}" StrokeThickness="1.5" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                                                 </Grid>
                                                 <ControlTemplate.Triggers>
                                                     <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=Slider}}" Value="True">
