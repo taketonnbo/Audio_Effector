@@ -1,9 +1,11 @@
 using System;
 using System.ComponentModel;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Interop;
+using System.Windows.Media;
 using System.Windows.Threading;
 using AudioEffector.Application.ApplicationServices;
 using AudioEffector.Domain.Entities;
@@ -178,6 +180,17 @@ public partial class MainWindow : Window
                 base.OnPreviewKeyDown(e);
                 return;
             }
+
+            if (HandleZenModeKeyInput(
+                    resolvedKey,
+                    Keyboard.Modifiers,
+                    vm,
+                    isImeProcessed: e.Key == Key.ImeProcessed,
+                    hasBlockingOverlayOrDialog: HasBlockingOverlayOrDialog()))
+            {
+                e.Handled = true;
+                return;
+            }
         }
 
         if (!_isClosed && _shortcutHandler.HandlePreviewKeyDown(e, DataContext as IShortcutCommandTarget, Keyboard.FocusedElement))
@@ -265,6 +278,100 @@ public partial class MainWindow : Window
         }
 
         return CommandPaletteKeyHandlingResult.PassToTextInput;
+    }
+
+    /// <summary>
+    /// フォーカスモード（Zen Mode）中の <c>Esc</c> キーによる解除判定を行います
+    /// コマンドパレット・モーダルダイアログ・メニュー／ポップアップ表示中や IME 変換中の <c>Esc</c> は横取りしません
+    /// </summary>
+    /// <param name="key">解決済みキー</param>
+    /// <param name="modifiers">修飾キー</param>
+    /// <param name="viewModel">メインViewModel</param>
+    /// <param name="isImeProcessed">IME 変換処理中のキー入力（<see cref="Key.ImeProcessed"/>）かどうか</param>
+    /// <param name="hasBlockingOverlayOrDialog">ダイアログ・メニュー・ポップアップ等の優先モーダル要素が開いているかどうか</param>
+    /// <returns>Zen Mode を解除してキーイベントを消費した場合は <c>true</c></returns>
+    internal static bool HandleZenModeKeyInput(
+        Key key,
+        ModifierKeys modifiers,
+        MainViewModel? viewModel,
+        bool isImeProcessed = false,
+        bool hasBlockingOverlayOrDialog = false)
+    {
+        if (viewModel == null || !viewModel.IsZenMode)
+        {
+            return false;
+        }
+
+        if (isImeProcessed || hasBlockingOverlayOrDialog)
+        {
+            return false;
+        }
+
+        if (viewModel.CommandPalette.IsOpen)
+        {
+            return false;
+        }
+
+        if (key == Key.Escape && modifiers == ModifierKeys.None)
+        {
+            viewModel.ExitZenMode();
+            return true;
+        }
+
+        return false;
+    }
+
+    private bool HasBlockingOverlayOrDialog()
+    {
+        if (System.Windows.Application.Current != null)
+        {
+            foreach (Window window in System.Windows.Application.Current.Windows)
+            {
+                if (!ReferenceEquals(window, this) && window.IsVisible)
+                {
+                    return true;
+                }
+            }
+        }
+
+        if (TitleBar?.FindName("HeaderMenuBar") is Menu headerMenu)
+        {
+            foreach (object item in headerMenu.Items)
+            {
+                if (item is MenuItem menuItem && menuItem.IsSubmenuOpen)
+                {
+                    return true;
+                }
+            }
+        }
+
+        if (Keyboard.FocusedElement is DependencyObject focused)
+        {
+            DependencyObject? current = focused;
+            while (current != null)
+            {
+                if (current is MenuBase or Popup)
+                {
+                    return true;
+                }
+
+                if (current is ComboBox comboBox && comboBox.IsDropDownOpen)
+                {
+                    return true;
+                }
+
+                if (current is Visual or System.Windows.Media.Media3D.Visual3D)
+                {
+                    current = VisualTreeHelper.GetParent(current);
+                }
+                else
+                {
+                    current = LogicalTreeHelper.GetParent(current);
+                }
+            }
+        }
+
+        return false;
     }
 
     /// <summary>
