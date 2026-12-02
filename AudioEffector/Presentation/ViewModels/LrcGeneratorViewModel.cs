@@ -12,6 +12,7 @@ using AudioEffector.Application.ApplicationServices;
 using AudioEffector.Application.Common;
 using AudioEffector.Domain.Entities;
 using AudioEffector.Domain.ValueObjects;
+using AudioEffector.Presentation.Services;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Win32;
 using NLog;
@@ -32,6 +33,7 @@ public sealed class LrcGeneratorViewModel : ViewModelBase, IDisposable
     private readonly IAudioService _audioService;
     private readonly IUiDispatcher _uiDispatcher;
     private readonly ISettingsService? _settingsService;
+    private readonly IToastService? _toastService;
     private readonly Func<string?> _selectTextFileFunc;
     private readonly Func<string?> _selectModelFileFunc;
     private readonly Action<string> _openFolderAction;
@@ -788,13 +790,15 @@ public sealed class LrcGeneratorViewModel : ViewModelBase, IDisposable
     /// <param name="audioService">オーディオ再生サービス（プレビュー行クリックシーク連携用）</param>
     /// <param name="uiDispatcher">UI スレッドディスパッチャー</param>
     /// <param name="settingsService">アプリケーション設定サービス（著作権ガイドライン承諾状態およびデフォルトオフセット設定の読み込み・永続化用）</param>
+    /// <param name="toastService">トースト通知サービス（任意）</param>
     [ActivatorUtilitiesConstructor]
     public LrcGeneratorViewModel(
         LrcGenerationApplicationService generationService,
         IAudioService audioService,
         IUiDispatcher uiDispatcher,
-        ISettingsService? settingsService)
-        : this(generationService, audioService, uiDispatcher, null, null, null, null, settingsService)
+        ISettingsService? settingsService,
+        IToastService? toastService = null)
+        : this(generationService, audioService, uiDispatcher, null, null, null, null, settingsService, toastService)
     {
     }
 
@@ -809,6 +813,7 @@ public sealed class LrcGeneratorViewModel : ViewModelBase, IDisposable
     /// <param name="openFolderAction">保存先フォルダを開くアクション（任意）</param>
     /// <param name="fileExistsFunc">音声ファイル存在確認デリゲート（任意・既定 <see cref="File.Exists"/>）</param>
     /// <param name="settingsService">アプリケーション設定サービス（任意）</param>
+    /// <param name="toastService">トースト通知サービス（任意）</param>
     internal LrcGeneratorViewModel(
         LrcGenerationApplicationService generationService,
         IAudioService audioService,
@@ -817,12 +822,14 @@ public sealed class LrcGeneratorViewModel : ViewModelBase, IDisposable
         Func<string?>? selectModelFileFunc,
         Action<string>? openFolderAction,
         Func<string, bool>? fileExistsFunc = null,
-        ISettingsService? settingsService = null)
+        ISettingsService? settingsService = null,
+        IToastService? toastService = null)
     {
         _generationService = generationService ?? throw new ArgumentNullException(nameof(generationService));
         _audioService = audioService ?? throw new ArgumentNullException(nameof(audioService));
         _uiDispatcher = uiDispatcher ?? throw new ArgumentNullException(nameof(uiDispatcher));
         _settingsService = settingsService;
+        _toastService = toastService ?? App.ServiceProvider?.GetService<IToastService>();
         _selectTextFileFunc = selectTextFileFunc ?? ShowSelectTextFileDialog;
         _selectModelFileFunc = selectModelFileFunc ?? ShowSelectModelFileDialog;
         _openFolderAction = openFolderAction ?? OpenFolderInExplorer;
@@ -1361,6 +1368,7 @@ public sealed class LrcGeneratorViewModel : ViewModelBase, IDisposable
                 SavedFilePath = saveResult.Value;
                 SaveCompletedMessage = $"保存しました: {Path.GetFileName(saveResult.Value)}";
                 LrcSaved?.Invoke(saveResult.Value);
+                _toastService?.ShowSuccess($"LRC ファイルを保存しました: {Path.GetFileName(saveResult.Value)}");
             });
         }
         catch (OperationCanceledException)
