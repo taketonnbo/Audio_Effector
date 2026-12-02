@@ -198,6 +198,132 @@ public sealed class BreadcrumbBarViewTests
         });
     }
 
+    /// <summary>
+    /// ドロップダウン展開中はトリガーボタン（現在階層の SegmentButton および非現在階層の SiblingChevronButton）の IsHitTestVisible が False になり、再クリック時の再オープンを防止できることを検証します
+    /// </summary>
+    [Fact]
+    public void BreadcrumbBarView_ドロップダウン展開中_対象トリガーボタンのIsHitTestVisibleがFalseとなり再オープンを防止すること()
+    {
+        WpfStaTestHelper.RunInStaThread(() =>
+        {
+            // Arrange
+            using var converterScope = WpfStaTestHelper.EnsureAppConverterResources();
+            var walkman = new MainViewModel.DeviceViewModel
+            {
+                Name = "WALKMAN",
+                DeviceKey = "mtp-1",
+                Type = MainViewModel.DeviceType.MTP,
+                RootPath = @"\"
+            };
+            var usb = new MainViewModel.DeviceViewModel
+            {
+                Name = "USB (E:\\)",
+                DeviceKey = "usb-1",
+                Type = MainViewModel.DeviceType.FileSystem,
+                RootPath = @"E:\"
+            };
+            var album1 = new Album { Title = "Album One", Artist = "Artist 1" };
+            var album2 = new Album { Title = "Album Two", Artist = "Artist 2" };
+            var context = new StaticViewTestContext
+            {
+                CurrentViewType = ViewType.AlbumDetail,
+                IsBreadcrumbVisible = true,
+                CurrentAlbum = album1,
+                Albums = [album1, album2],
+                SelectedDevice = walkman,
+                ConnectedDevices = [walkman, usb],
+                CurrentDevicePath = @"\Music\Rock"
+            };
+
+            Window? hostWindow = null;
+            using var vm = new BreadcrumbBarViewModel(context);
+            try
+            {
+                var sut = new BreadcrumbBarView { DataContext = vm };
+                hostWindow = new Window
+                {
+                    Width = 900,
+                    Height = 200,
+                    WindowStyle = WindowStyle.None,
+                    ShowInTaskbar = false,
+                    Left = -10000,
+                    Top = -10000,
+                    Content = sut
+                };
+                hostWindow.Resources.MergedDictionaries.Add(WpfStaTestHelper.CreateThemeDictionary("DarkTheme.xaml"));
+                hostWindow.Show();
+                hostWindow.UpdateLayout();
+
+                var itemsControl = Assert.IsType<ItemsControl>(sut.FindName("BreadcrumbItemsControl"));
+
+                // Act & Assert 1: 現在階層 SegmentButton の IsHitTestVisible ガード
+                var albumLeafContainer = itemsControl.ItemContainerGenerator.ContainerFromIndex(2);
+                Assert.NotNull(albumLeafContainer);
+                var segmentButton = FindVisualChildByName<Button>(albumLeafContainer, "SegmentButton");
+                Assert.NotNull(segmentButton);
+                Assert.True(segmentButton.IsHitTestVisible);
+
+                vm.Items[2].IsDropDownOpen = true;
+                hostWindow.UpdateLayout();
+                Assert.False(segmentButton.IsHitTestVisible);
+
+                vm.Items[2].IsDropDownOpen = false;
+                hostWindow.UpdateLayout();
+                Assert.True(segmentButton.IsHitTestVisible);
+
+                // Act & Assert 2: 非現在階層 SiblingChevronButton の IsHitTestVisible ガード（DeviceSync 複数デバイス）
+                context.CurrentViewType = ViewType.DeviceSync;
+                context.NotifyStateChanged();
+                hostWindow.UpdateLayout();
+
+                var deviceContainer = itemsControl.ItemContainerGenerator.ContainerFromIndex(1);
+                Assert.NotNull(deviceContainer);
+                var chevronButton = FindVisualChildByName<Button>(deviceContainer, "SiblingChevronButton");
+                Assert.NotNull(chevronButton);
+                Assert.True(chevronButton.IsHitTestVisible);
+
+                vm.Items[1].IsDropDownOpen = true;
+                hostWindow.UpdateLayout();
+                Assert.False(chevronButton.IsHitTestVisible);
+
+                vm.Items[1].IsDropDownOpen = false;
+                hostWindow.UpdateLayout();
+                Assert.True(chevronButton.IsHitTestVisible);
+            }
+            finally
+            {
+                hostWindow?.Close();
+            }
+        });
+    }
+
+    private static T? FindVisualChildByName<T>(DependencyObject? root, string name)
+        where T : FrameworkElement
+    {
+        if (root == null)
+        {
+            return null;
+        }
+
+        int count = VisualTreeHelper.GetChildrenCount(root);
+        for (int i = 0; i < count; i++)
+        {
+            var child = VisualTreeHelper.GetChild(root, i);
+            if (child is T typed && string.Equals(typed.Name, name, StringComparison.Ordinal))
+            {
+                return typed;
+            }
+
+            var nested = FindVisualChildByName<T>(child, name);
+            if (nested != null)
+            {
+                return nested;
+            }
+        }
+
+        return null;
+    }
+
     private static T? FindVisualChild<T>(DependencyObject? root) where T : DependencyObject
     {
         if (root == null)

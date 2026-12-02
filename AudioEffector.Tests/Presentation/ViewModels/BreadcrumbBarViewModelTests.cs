@@ -121,6 +121,7 @@ public sealed class BreadcrumbBarViewModelTests
         Assert.True(context.ShowPlaylistSelectorCalled);
 
         // Act 2: 兄弟ドロップダウンで別プレイリストへ切替
+        sut.Items[2].ToggleDropDownCommand.Execute(null);
         sut.Items[2].SiblingItems[1].SelectCommand.Execute(null);
 
         // Assert 2
@@ -155,6 +156,7 @@ public sealed class BreadcrumbBarViewModelTests
         Assert.True(sut.Items[2].HasSiblings);
 
         // Act 2: 兄弟ドロップダウンから別アーティストへ切替
+        sut.Items[2].ToggleDropDownCommand.Execute(null);
         sut.Items[2].SiblingItems[1].SelectCommand.Execute(null);
         Assert.Same(artist2, context.LastSelectedArtist);
 
@@ -259,6 +261,7 @@ public sealed class BreadcrumbBarViewModelTests
         Assert.Equal(@"\", context.LastNavigatedDevicePath);
 
         // Act 3: デバイス兄弟ドロップダウンから USB デバイスへ切替
+        sut.Items[1].ToggleDropDownCommand.Execute(null);
         sut.Items[1].SiblingItems[1].SelectCommand.Execute(null);
         Assert.Same(usbDrive, context.LastSelectedDevice);
     }
@@ -285,6 +288,7 @@ public sealed class BreadcrumbBarViewModelTests
         Assert.True(sut.Items[2].HasSiblings);
 
         // Act
+        sut.Items[2].ToggleDropDownCommand.Execute(null);
         sut.Items[2].SiblingItems[1].SelectCommand.Execute(null);
 
         // Assert
@@ -328,6 +332,49 @@ public sealed class BreadcrumbBarViewModelTests
 
         // Assert
         Assert.Equal(new[] { "ライブラリ", "アルバム" }, sut.Items.Select(i => i.Label).ToArray());
+    }
+
+    /// <summary>
+    /// SiblingItems の getter 参照のみでは遅延ファクトリが実行されず、ドロップダウン展開時（または EnsureSiblingsLoaded 時）に初回のみ生成・通知されることを検証します
+    /// </summary>
+    [Fact]
+    public void BreadcrumbItemViewModel_SiblingItems参照のみでは遅延ファクトリが実行されず_ドロップダウン展開時に初回のみ生成通知されること()
+    {
+        // Arrange
+        int factoryCallCount = 0;
+        var notifiedProperties = new List<string?>();
+        var sut = new BreadcrumbItemViewModel(
+            label: "Album Alpha",
+            isCurrent: true,
+            hasSiblings: true,
+            siblingsFactory: () =>
+            {
+                factoryCallCount++;
+                return [new BreadcrumbSiblingItemViewModel("Album Alpha", () => { }, isSelected: true)];
+            });
+        sut.PropertyChanged += (_, e) => notifiedProperties.Add(e.PropertyName);
+
+        // Act 1: 展開前に SiblingItems を参照（WPF バインディング評価相当）
+        var beforeOpen = sut.SiblingItems;
+
+        // Assert 1: ファクトリ未実行・空一覧返却
+        Assert.Equal(0, factoryCallCount);
+        Assert.Empty(beforeOpen);
+
+        // Act 2: ドロップダウン展開で遅延生成発火
+        sut.IsDropDownOpen = true;
+        var afterFirstOpen = sut.SiblingItems;
+
+        // Act 3: 閉じて再展開してもキャッシュを再利用
+        sut.IsDropDownOpen = false;
+        sut.IsDropDownOpen = true;
+        var afterSecondOpen = sut.SiblingItems;
+
+        // Assert 2: ファクトリは初回 1 回のみ実行され、SiblingItems 変更通知が発火していること
+        Assert.Equal(1, factoryCallCount);
+        Assert.Single(afterFirstOpen);
+        Assert.Same(afterFirstOpen, afterSecondOpen);
+        Assert.Contains(nameof(BreadcrumbItemViewModel.SiblingItems), notifiedProperties);
     }
 
     private static ArtistGroup CreateArtistGroup(string artistName)
