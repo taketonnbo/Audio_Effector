@@ -19,6 +19,7 @@
                  LostKeyboardFocus="InputTextBox_LostKeyboardFocus"
                  ToolTip="ここをクリックしてキーボードを入力するとショートカットを割り当てます。Delete/BackSpaceでクリア。"/>
         <TextBlock x:Name="WarningTextBlock" 
+                   Text="{Binding WarningMessage, ElementName=root}"
                    Foreground="#FFAA00" 
                    FontSize="12" 
                    Margin="0,5,0,0" 
