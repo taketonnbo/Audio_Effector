@@ -70,7 +70,7 @@
 
 1. **ツールバー領域**:
    - `RecentPrimaryButtonStyle`: 「▶ 履歴から再生」（表示中の履歴リスト先頭から連続再生。リスト空時は非活性）。
-   - `RecentSecondaryButtonStyle`: 「履歴をクリア」（`HasHistory == False` 時は非活性。押下時に Yes/No 確認 `MessageBox` を表示）。
+   - `RecentSecondaryButtonStyle`: 「履歴をクリア」（`HasHistory == False` 時は非活性。押下時に共通カスタムダイアログ `IDialogService` / `CommonMessageDialog` による Yes/No 確認を表示。安全側「いいえ」既定）。
    - 検索ボックス: 曲名・アーティスト・アルバムの3項目横断インクリメンタルフィルタ＋クリアボタン `✕`。
    - サマリー表示: `最近再生した N 曲`。
 2. **リスト列構成 (`RecentTrackEntry`)**:

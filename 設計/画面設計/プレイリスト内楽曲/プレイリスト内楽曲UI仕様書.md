@@ -57,7 +57,7 @@
 
 - **楽曲再生**: 行のクリックで親ウィンドウ（`MainViewModel`）の `PlayTrackCommand` を実行し、再生を開始する。
 - **プレイリストからの除外 vs ライブラリからの削除の区別**:
-  - **行右端の「`-`」ボタン (`PlaylistViewModel.RemoveFromPlaylistCommand`)**: 確認 `MessageBox` を表示した上で、**現在のプレイリストからのみ該当曲を除外**し、2×2サムネイルを再計算して `playlists.json` を即時保存する（ライブラリ本体からは削除されない）。
+  - **行右端の「`-`」ボタン (`PlaylistViewModel.RemoveFromPlaylistCommand`)**: 共通カスタムダイアログ（`IDialogService` / `CommonMessageDialog`、破壊的操作確認として安全側「いいえ」既定）を表示した上で、**現在のプレイリストからのみ該当曲を除外**し、2×2サムネイルを再計算して `playlists.json` を即時保存する（ライブラリ本体からは削除されない。保存失敗時の警告通知も `IDialogService` 経由で表示する）。
   - **右クリックメニューの「削除」 (`MainViewModel.DeleteTrackCommand`)**: ライブラリ全体（およびお気に入り）から該当曲を除外する。
 - **その他の右クリックメニュー**: 「再生 / 停止」「次に再生」「最後に再生」「お気に入りに追加 / 解除」「プレイリストに追加...」「プロパティ」「ファイルの場所を開く」。
 - **一覧へ戻る**: ヘッダー右上の `X` ボタンは `ShowPlaylistSelectorCommand` を実行し、`PlaylistSelectorView`（プレイリスト一覧）へ戻る。
