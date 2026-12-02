@@ -40,6 +40,7 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
     private readonly Func<MainViewModel.DeviceViewModel, string, (bool HasInfo, long TotalBytes, long FreeBytes)> _readDeviceStorageSpace;
     private readonly Func<MainViewModel.DeviceViewModel, IMtpDeviceClient?> _resolveMtpClient;
     private readonly IDialogService _dialogService;
+    private readonly IToastService? _toastService;
     private readonly Action<string, string> _showMessage;
     private readonly Func<TransferConfirmationRequest, bool> _confirmTransfer;
     private readonly Action<TransferResultSummary> _showTransferResult;
@@ -499,6 +500,7 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
     /// <param name="lrcParser">`.lrc` 生成元種別判別に使用するパーサー（省略時は LRC 同梱無効）</param>
     /// <param name="onLibraryImportCompleted">機器からの逆転送完了時に PC ライブラリ再反映を要求するコールバック（引数は保存先フォルダパス）</param>
     /// <param name="dialogService">共通カスタムダイアログサービス（任意）</param>
+    /// <param name="toastService">トースト通知サービス（任意）</param>
     public DeviceBrowserViewModel(
         ObservableCollection<Album> albumsRef,
         Func<IReadOnlyList<Album>> getAlbums,
@@ -509,7 +511,8 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
         IAudioTranscodeService? audioTranscodeService = null,
         ILrcParser? lrcParser = null,
         Action<string>? onLibraryImportCompleted = null,
-        IDialogService? dialogService = null)
+        IDialogService? dialogService = null,
+        IToastService? toastService = null)
         : this(
             albumsRef,
             getAlbums,
@@ -524,7 +527,8 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
             confirmTransfer: null,
             showTransferResult: null,
             onLibraryImportCompleted: onLibraryImportCompleted,
-            dialogService: dialogService)
+            dialogService: dialogService,
+            toastService: toastService)
     {
     }
 
@@ -545,6 +549,7 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
     /// <param name="showTransferResult">転送結果サマリダイアログ表示関数（省略時は既定のダイアログまたは showMessage へ委譲）</param>
     /// <param name="onLibraryImportCompleted">機器からの逆転送完了時に PC ライブラリ再反映を要求するコールバック</param>
     /// <param name="dialogService">共通カスタムダイアログサービス（任意）</param>
+    /// <param name="toastService">トースト通知サービス（任意）</param>
     internal DeviceBrowserViewModel(
         ObservableCollection<Album> albumsRef,
         Func<IReadOnlyList<Album>> getAlbums,
@@ -559,7 +564,8 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
         Func<TransferConfirmationRequest, bool>? confirmTransfer = null,
         Action<TransferResultSummary>? showTransferResult = null,
         Action<string>? onLibraryImportCompleted = null,
-        IDialogService? dialogService = null)
+        IDialogService? dialogService = null,
+        IToastService? toastService = null)
     {
         _albumsRef = albumsRef ?? throw new ArgumentNullException(nameof(albumsRef));
         _getAlbums = getAlbums ?? throw new ArgumentNullException(nameof(getAlbums));
@@ -573,6 +579,7 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
         _dialogService = dialogService
             ?? App.ServiceProvider?.GetService<IDialogService>()
             ?? new DialogService();
+        _toastService = toastService ?? App.ServiceProvider?.GetService<IToastService>();
         _showMessage = showMessage ?? DefaultShowMessage;
         _confirmTransfer = confirmTransfer ?? DefaultConfirmTransfer;
         _onLibraryImportCompleted = onLibraryImportCompleted;
@@ -3666,7 +3673,8 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
             settingsService: _settingsService,
             onLibraryRefreshRequested: _onLibraryImportCompleted,
             resolveMtpClient: _resolveMtpClient,
-            dialogService: _dialogService);
+            dialogService: _dialogService,
+            toastService: _toastService);
         var dialog = new DeviceManagerDialog(dialogViewModel, _dialogService);
         var mainWindow = System.Windows.Application.Current?.MainWindow;
         if (mainWindow != null && mainWindow.IsVisible)
@@ -3804,8 +3812,30 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
         return confirmed;
     }
 
-    private static void DefaultShowTransferResult(TransferResultSummary summary)
+    /// <summary>
+    /// 転送結果サマリに対してモーダル結果ダイアログを表示すべきかどうかを判定します。
+    /// 失敗・スキップ 0 件かつキャンセル／致命的エラー中断なしの完全成功時はトースト通知のみで完了とし、false を返します。
+    /// </summary>
+    /// <param name="summary">転送結果サマリ</param>
+    /// <returns>結果ダイアログを表示すべき場合は <see langword="true"/></returns>
+    internal static bool ShouldShowTransferResultDialog(TransferResultSummary summary)
     {
+        ArgumentNullException.ThrowIfNull(summary);
+        return summary.WasCancelled
+            || summary.WasAbortedByFatalError
+            || summary.HasFailedItems
+            || summary.SkippedCount > 0
+            || summary.SuccessCount == 0;
+    }
+
+    private void DefaultShowTransferResult(TransferResultSummary summary)
+    {
+        if (!ShouldShowTransferResultDialog(summary) && _toastService != null)
+        {
+            _toastService.ShowSuccess($"{summary.SuccessCount} 曲の{summary.OperationLabel}が完了しました");
+            return;
+        }
+
         var dispatcher = System.Windows.Application.Current?.Dispatcher;
         if (dispatcher == null || dispatcher.HasShutdownStarted || dispatcher.HasShutdownFinished)
         {

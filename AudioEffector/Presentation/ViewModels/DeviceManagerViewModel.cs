@@ -29,6 +29,7 @@ public class DeviceManagerViewModel : ViewModelBase, IDisposable
     private readonly Func<string?, string?> _selectDestinationFolder;
     private readonly Action<TransferResultSummary> _showImportResult;
     private readonly IDialogService _dialogService;
+    private readonly IToastService? _toastService;
     private readonly ExplicitImportRelayCommand _cancelImportCommand;
     private MainViewModel.DeviceViewModel _currentDevice;
     private string _basePath;
@@ -216,13 +217,15 @@ public class DeviceManagerViewModel : ViewModelBase, IDisposable
     /// <param name="settingsService">アプリケーション設定サービス（既定保存先・ライブラリフォルダ参照用）</param>
     /// <param name="onLibraryRefreshRequested">ライブラリフォルダ配下へ取り込み完了した際に再スキャンを要求するコールバック</param>
     /// <param name="dialogService">共通カスタムダイアログサービス（任意）</param>
+    /// <param name="toastService">トースト通知サービス（任意）</param>
     public DeviceManagerViewModel(
         MainViewModel.DeviceViewModel device,
         string basePath,
         List<Album> pcAlbums,
         ISettingsService? settingsService = null,
         Action<string>? onLibraryRefreshRequested = null,
-        IDialogService? dialogService = null)
+        IDialogService? dialogService = null,
+        IToastService? toastService = null)
         : this(
             device,
             basePath,
@@ -232,7 +235,8 @@ public class DeviceManagerViewModel : ViewModelBase, IDisposable
             resolveMtpClient: null,
             selectDestinationFolder: null,
             showImportResult: null,
-            dialogService: dialogService)
+            dialogService: dialogService,
+            toastService: toastService)
     {
     }
 
@@ -248,6 +252,7 @@ public class DeviceManagerViewModel : ViewModelBase, IDisposable
     /// <param name="selectDestinationFolder">保存先フォルダ選択関数</param>
     /// <param name="showImportResult">逆転送結果サマリ表示関数</param>
     /// <param name="dialogService">共通カスタムダイアログサービス（任意）</param>
+    /// <param name="toastService">トースト通知サービス（任意）</param>
     internal DeviceManagerViewModel(
         MainViewModel.DeviceViewModel device,
         string basePath,
@@ -257,7 +262,8 @@ public class DeviceManagerViewModel : ViewModelBase, IDisposable
         Func<MainViewModel.DeviceViewModel, DeviceBrowserViewModel.IMtpDeviceClient?>? resolveMtpClient,
         Func<string?, string?>? selectDestinationFolder = null,
         Action<TransferResultSummary>? showImportResult = null,
-        IDialogService? dialogService = null)
+        IDialogService? dialogService = null,
+        IToastService? toastService = null)
     {
         _currentDevice = device;
         _basePath = basePath;
@@ -270,6 +276,7 @@ public class DeviceManagerViewModel : ViewModelBase, IDisposable
         _dialogService = dialogService
             ?? App.ServiceProvider?.GetService<IDialogService>()
             ?? new DialogService();
+        _toastService = toastService ?? App.ServiceProvider?.GetService<IToastService>();
 
         DeleteTrackCommand = new RelayCommand(ExecuteDeleteTrack, _ => !IsImporting);
         DeleteAlbumCommand = new RelayCommand(ExecuteDeleteAlbum, _ => !IsImporting);
@@ -1973,8 +1980,14 @@ public class DeviceManagerViewModel : ViewModelBase, IDisposable
         return selectedPath;
     }
 
-    private static void DefaultShowImportResult(TransferResultSummary summary)
+    private void DefaultShowImportResult(TransferResultSummary summary)
     {
+        if (!DeviceBrowserViewModel.ShouldShowTransferResultDialog(summary) && _toastService != null)
+        {
+            _toastService.ShowSuccess($"{summary.SuccessCount} 曲の{summary.OperationLabel}が完了しました");
+            return;
+        }
+
         var dispatcher = System.Windows.Application.Current?.Dispatcher;
         if (dispatcher == null || dispatcher.HasShutdownStarted || dispatcher.HasShutdownFinished)
         {
