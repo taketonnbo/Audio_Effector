@@ -13,6 +13,7 @@ using AudioEffector.Domain.Events;
 using AudioEffector.Domain.Repositories;
 using AudioEffector.Domain.Services;
 using AudioEffector.Domain.ValueObjects;
+using AudioEffector.Presentation.Services;
 using AudioEffector.Presentation.Views;
 using Microsoft.Win32;
 using VolumeValue = AudioEffector.Domain.ValueObjects.Volume;
@@ -44,6 +45,7 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
     private readonly EqualizerAutoSwitchService? _autoSwitchService;
     private readonly ITagRepository? _tagRepository;
     private readonly ITrackRepository? _trackRepository;
+    private readonly IDialogService _dialogService;
     private readonly float[] _slotAGains = new float[EqualizerPreset.STANDARD_10_BAND_FREQUENCIES.Length];
     private readonly float[] _slotBGains = new float[EqualizerPreset.STANDARD_10_BAND_FREQUENCIES.Length];
     private readonly SpectrumCalculator _spectrumCalculator = new();
@@ -550,6 +552,7 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
     /// <param name="autoSwitchService">イコライザー自動切替サービス（任意）</param>
     /// <param name="tagRepository">カスタムタグリポジトリ（任意）</param>
     /// <param name="trackRepository">トラックリポジトリ（任意）</param>
+    /// <param name="dialogService">共通カスタムダイアログサービス（任意）</param>
     public EqualizerViewModel(
         EqualizerApplicationService equalizerService,
         AudioApplicationService audioService,
@@ -558,7 +561,8 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
         IAudioService legacyAudioService,
         EqualizerAutoSwitchService? autoSwitchService = null,
         ITagRepository? tagRepository = null,
-        ITrackRepository? trackRepository = null)
+        ITrackRepository? trackRepository = null,
+        IDialogService? dialogService = null)
     {
         _equalizerService = equalizerService ?? throw new ArgumentNullException(nameof(equalizerService));
         _audioService = audioService ?? throw new ArgumentNullException(nameof(audioService));
@@ -568,6 +572,7 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
         _autoSwitchService = autoSwitchService;
         _tagRepository = tagRepository;
         _trackRepository = trackRepository;
+        _dialogService = dialogService ?? new DialogService();
 
         var initialSettings = settingsService.LoadSettings();
         _volume = initialSettings.Volume;
@@ -1145,7 +1150,11 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
         SelectedPreset = customPreset;
     }
 
-    private async Task DeleteSelectedPresetAsync()
+    /// <summary>
+    /// 選択中のカスタムプリセットを確認ダイアログのうえ削除します。
+    /// </summary>
+    /// <returns>削除処理の完了を表すタスク。</returns>
+    internal async Task DeleteSelectedPresetAsync()
     {
         var preset = SelectedPreset;
         if (preset == null)
@@ -1159,7 +1168,12 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
             return;
         }
 
-        if (MessageBox.Show($"Are you sure you want to delete '{preset.Name}'?", "Delete Preset", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+        if (!_dialogService.ShowConfirmation(
+                $"プリセット '{preset.Name}' を削除しますか？",
+                "プリセットの削除",
+                DialogIcon.Warning,
+                DialogButtons.YesNo,
+                isDestructive: true))
         {
             return;
         }
@@ -1194,7 +1208,7 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
         Result result = await ExportCurrentPresetToFileAsync(dialog.FileName);
         if (!result.IsSuccess)
         {
-            MessageBox.Show(result.ErrorMessage ?? "エクスポートに失敗しました。", "エクスポートエラー", MessageBoxButton.OK, MessageBoxImage.Error);
+            _dialogService.ShowError(result.ErrorMessage ?? "エクスポートに失敗しました。", "エクスポートエラー");
         }
     }
 
@@ -1232,7 +1246,7 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
         Result<int> result = await ImportPresetsFromFileAsync(dialog.FileName);
         if (!result.IsSuccess)
         {
-            MessageBox.Show(result.ErrorMessage ?? "インポートに失敗しました。", "インポートエラー", MessageBoxButton.OK, MessageBoxImage.Warning);
+            _dialogService.ShowMessage(result.ErrorMessage ?? "インポートに失敗しました。", "インポートエラー", DialogButtons.Ok, DialogIcon.Warning);
         }
     }
 
@@ -1287,7 +1301,7 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
         Result<AutoEqParseResult> result = await ImportAutoEqProfileTextAsync(dialog.ProfileText, dialog.PresetName);
         if (!result.IsSuccess)
         {
-            MessageBox.Show(result.ErrorMessage ?? "AutoEQ プロファイルの取り込みに失敗しました。", "AutoEQ 取込エラー", MessageBoxButton.OK, MessageBoxImage.Warning);
+            _dialogService.ShowMessage(result.ErrorMessage ?? "AutoEQ プロファイルの取り込みに失敗しました。", "AutoEQ 取込エラー", DialogButtons.Ok, DialogIcon.Warning);
         }
     }
 

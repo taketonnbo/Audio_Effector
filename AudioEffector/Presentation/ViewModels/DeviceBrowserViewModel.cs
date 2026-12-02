@@ -2,8 +2,10 @@ using AudioEffector.Application.ApplicationServices;
 using AudioEffector.Application.Common;
 using AudioEffector.Domain.Entities;
 using AudioEffector.Domain.Services;
+using AudioEffector.Presentation.Services;
 using AudioEffector.Presentation.Views;
 using MediaDevices;
+using Microsoft.Extensions.DependencyInjection;
 using NLog;
 using System;
 using System.Collections.Generic;
@@ -37,6 +39,7 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
     private readonly Func<string, long> _getFileSizeBytes;
     private readonly Func<MainViewModel.DeviceViewModel, string, (bool HasInfo, long TotalBytes, long FreeBytes)> _readDeviceStorageSpace;
     private readonly Func<MainViewModel.DeviceViewModel, IMtpDeviceClient?> _resolveMtpClient;
+    private readonly IDialogService _dialogService;
     private readonly Action<string, string> _showMessage;
     private readonly Func<TransferConfirmationRequest, bool> _confirmTransfer;
     private readonly Action<TransferResultSummary> _showTransferResult;
@@ -238,7 +241,7 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
                                 CurrentDevicePath = string.Empty;
                                 UpdateDefaultFolderState();
                                 CheckDeviceAlbums();
-                                _showMessage($"Failed to connect to device: {ex.Message}", string.Empty);
+                                _showMessage($"デバイスへの接続に失敗しました: {ex.Message}", "接続エラー");
                             }
                         }
                     }
@@ -495,6 +498,7 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
     /// <param name="audioTranscodeService">転送時の音声フォーマット変換サービス（省略時は変換なしのパススルー動作）</param>
     /// <param name="lrcParser">`.lrc` 生成元種別判別に使用するパーサー（省略時は LRC 同梱無効）</param>
     /// <param name="onLibraryImportCompleted">機器からの逆転送完了時に PC ライブラリ再反映を要求するコールバック（引数は保存先フォルダパス）</param>
+    /// <param name="dialogService">共通カスタムダイアログサービス（任意）</param>
     public DeviceBrowserViewModel(
         ObservableCollection<Album> albumsRef,
         Func<IReadOnlyList<Album>> getAlbums,
@@ -504,7 +508,8 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
         ISettingsService? settingsService = null,
         IAudioTranscodeService? audioTranscodeService = null,
         ILrcParser? lrcParser = null,
-        Action<string>? onLibraryImportCompleted = null)
+        Action<string>? onLibraryImportCompleted = null,
+        IDialogService? dialogService = null)
         : this(
             albumsRef,
             getAlbums,
@@ -518,7 +523,8 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
             lrcParser: lrcParser,
             confirmTransfer: null,
             showTransferResult: null,
-            onLibraryImportCompleted: onLibraryImportCompleted)
+            onLibraryImportCompleted: onLibraryImportCompleted,
+            dialogService: dialogService)
     {
     }
 
@@ -538,6 +544,7 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
     /// <param name="confirmTransfer">転送開始前の確認・警告ダイアログ表示関数（省略時は既定のダイアログを使用）</param>
     /// <param name="showTransferResult">転送結果サマリダイアログ表示関数（省略時は既定のダイアログまたは showMessage へ委譲）</param>
     /// <param name="onLibraryImportCompleted">機器からの逆転送完了時に PC ライブラリ再反映を要求するコールバック</param>
+    /// <param name="dialogService">共通カスタムダイアログサービス（任意）</param>
     internal DeviceBrowserViewModel(
         ObservableCollection<Album> albumsRef,
         Func<IReadOnlyList<Album>> getAlbums,
@@ -551,7 +558,8 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
         ILrcParser? lrcParser = null,
         Func<TransferConfirmationRequest, bool>? confirmTransfer = null,
         Action<TransferResultSummary>? showTransferResult = null,
-        Action<string>? onLibraryImportCompleted = null)
+        Action<string>? onLibraryImportCompleted = null,
+        IDialogService? dialogService = null)
     {
         _albumsRef = albumsRef ?? throw new ArgumentNullException(nameof(albumsRef));
         _getAlbums = getAlbums ?? throw new ArgumentNullException(nameof(getAlbums));
@@ -562,6 +570,9 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
         _audioTranscodeService = audioTranscodeService ?? PassthroughAudioTranscodeService.Instance;
         _lrcParser = lrcParser;
         _resolveMtpClient = resolveMtpClient ?? DefaultResolveMtpClient;
+        _dialogService = dialogService
+            ?? App.ServiceProvider?.GetService<IDialogService>()
+            ?? new DialogService();
         _showMessage = showMessage ?? DefaultShowMessage;
         _confirmTransfer = confirmTransfer ?? DefaultConfirmTransfer;
         _onLibraryImportCompleted = onLibraryImportCompleted;
@@ -742,7 +753,7 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
             System.Diagnostics.Debug.WriteLine($"Error loading directories: {ex.Message}");
             if (showErrorMessage)
             {
-                _showMessage($"Error loading directory: {ex.Message}", string.Empty);
+                _showMessage($"フォルダの読み込みに失敗しました: {ex.Message}", "読み込みエラー");
             }
         }
     }
@@ -2751,7 +2762,7 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
 
         if (SelectedDevice.Type == MainViewModel.DeviceType.FileSystem && !destinationFolder.StartsWith(SelectedDevice.RootPath, StringComparison.OrdinalIgnoreCase))
         {
-            _showMessage("Current folder is not on the selected drive.", "Error");
+            _showMessage("現在のフォルダは選択されたドライブ上にありません。", "エラー");
             return;
         }
 
@@ -2761,7 +2772,7 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
             mtpClient = _resolveMtpClient(SelectedDevice);
             if (mtpClient == null || !mtpClient.IsConnected)
             {
-                _showMessage("MTP device is not connected.", "Error");
+                _showMessage("MTP デバイスが接続されていません。", "エラー");
                 return;
             }
         }
@@ -2882,7 +2893,7 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
 
             if (!_isDisposed && !_suppressTransferResultNotification)
             {
-                _showMessage($"Transfer failed: {ex.Message}", "Error");
+                _showMessage($"転送に失敗しました: {ex.Message}", "転送エラー");
             }
         }
         finally
@@ -3654,8 +3665,9 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
             albums.ToList(),
             settingsService: _settingsService,
             onLibraryRefreshRequested: _onLibraryImportCompleted,
-            resolveMtpClient: _resolveMtpClient);
-        var dialog = new DeviceManagerDialog(dialogViewModel);
+            resolveMtpClient: _resolveMtpClient,
+            dialogService: _dialogService);
+        var dialog = new DeviceManagerDialog(dialogViewModel, _dialogService);
         var mainWindow = System.Windows.Application.Current?.MainWindow;
         if (mainWindow != null && mainWindow.IsVisible)
         {
@@ -3827,16 +3839,19 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
         }
     }
 
-    private static void DefaultShowMessage(string message, string caption)
+    private void DefaultShowMessage(string message, string caption)
     {
-        if (string.IsNullOrEmpty(caption))
+        if (string.IsNullOrWhiteSpace(caption))
         {
-            MessageBox.Show(message);
+            _dialogService.ShowError(message, "エラー");
+            return;
         }
-        else
-        {
-            MessageBox.Show(message, caption);
-        }
+
+        DialogIcon icon = caption.Contains("エラー", StringComparison.Ordinal)
+            || caption.Contains("Error", StringComparison.OrdinalIgnoreCase)
+            ? DialogIcon.Error
+            : DialogIcon.Warning;
+        _dialogService.ShowMessage(message, caption, DialogButtons.Ok, icon);
     }
 
     /// <summary>
