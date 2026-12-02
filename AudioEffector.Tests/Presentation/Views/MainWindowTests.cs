@@ -540,6 +540,53 @@ public sealed class MainWindowTests
     }
 
     /// <summary>
+    /// NeonSliderStyle が拡大ヒット領域（MinHeight=18、透明背景 Grid、カスタム RepeatButton テンプレート、16x16 Thumb）、
+    /// ホバー／ドラッグ時の視覚フィードバック（Cursor=Hand、Ellipse 10px→12px）を備え、
+    /// DropShadowEffect / BlurEffect を使用していないことを検証します。
+    /// </summary>
+    [Fact]
+    public void MainWindowXaml_NeonSliderStyle_拡大ヒット領域と操作フィードバックがあり高負荷エフェクトがないこと()
+    {
+        // Arrange
+        string? repoRoot = FindRepositoryRoot(AppContext.BaseDirectory);
+        Assert.NotNull(repoRoot);
+        string mainWindowXamlPath = Path.Combine(repoRoot!, "AudioEffector", "Presentation", "Views", "MainWindow.xaml");
+        var sut = XDocument.Load(mainWindowXamlPath);
+        XNamespace wpfn = "http://schemas.microsoft.com/winfx/2006/xaml/presentation";
+        XNamespace xNs = "http://schemas.microsoft.com/winfx/2006/xaml";
+
+        // Act
+        var style = System.Linq.Enumerable.Single(
+            sut.Descendants(wpfn + "Style"),
+            el => string.Equals((string?)el.Attribute(xNs + "Key"), "NeonSliderStyle", StringComparison.Ordinal));
+        var setters = System.Linq.Enumerable.ToList(style.Elements(wpfn + "Setter"));
+        var template = System.Linq.Enumerable.First(style.Descendants(wpfn + "ControlTemplate"));
+        var rootGrid = System.Linq.Enumerable.First(template.Elements(wpfn + "Grid"));
+        var decreaseBtn = System.Linq.Enumerable.Single(template.Descendants(wpfn + "Track.DecreaseRepeatButton")).Element(wpfn + "RepeatButton");
+        var increaseBtn = System.Linq.Enumerable.Single(template.Descendants(wpfn + "Track.IncreaseRepeatButton")).Element(wpfn + "RepeatButton");
+        var thumb = System.Linq.Enumerable.Single(template.Descendants(wpfn + "Track.Thumb")).Element(wpfn + "Thumb");
+        var thumbEllipse = System.Linq.Enumerable.Single(
+            thumb!.Descendants(wpfn + "Ellipse"),
+            el => string.Equals((string?)el.Attribute(xNs + "Name"), "ThumbEllipse", StringComparison.Ordinal));
+        var dropShadows = System.Linq.Enumerable.ToList(style.Descendants(wpfn + "DropShadowEffect"));
+        var blurEffects = System.Linq.Enumerable.ToList(style.Descendants(wpfn + "BlurEffect"));
+
+        // Assert
+        Assert.Contains(setters, s => (string?)s.Attribute("Property") == "Cursor" && (string?)s.Attribute("Value") == "Hand");
+        Assert.Contains(setters, s => (string?)s.Attribute("Property") == "MinHeight" && (string?)s.Attribute("Value") == "18");
+        Assert.Equal("Transparent", (string?)rootGrid.Attribute("Background"));
+        Assert.NotNull(decreaseBtn?.Element(wpfn + "RepeatButton.Template"));
+        Assert.NotNull(increaseBtn?.Element(wpfn + "RepeatButton.Template"));
+        Assert.Equal("16", (string?)thumb.Attribute("Width"));
+        Assert.Equal("16", (string?)thumb.Attribute("Height"));
+        Assert.Equal("10", (string?)thumbEllipse.Attribute("Width"));
+        Assert.Equal("10", (string?)thumbEllipse.Attribute("Height"));
+        Assert.Contains(thumb.Descendants(wpfn + "Setter"), s => (string?)s.Attribute("TargetName") == "ThumbEllipse" && (string?)s.Attribute("Property") == "Width" && (string?)s.Attribute("Value") == "12");
+        Assert.Empty(dropShadows);
+        Assert.Empty(blurEffects);
+    }
+
+    /// <summary>
     /// 実 WPF Slider（IsMoveToPointEnabled=True）のトラック上クリックでクラスハンドラが
     /// PreviewMouseLeftButtonDown を処理済み（Handled=true）にした場合でも、
     /// AttachClickHandlers（handledEventsToo: true）経由で Seek が 1 回発火することを検証します。
