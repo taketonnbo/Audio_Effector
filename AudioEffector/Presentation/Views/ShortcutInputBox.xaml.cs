@@ -107,7 +107,6 @@ public partial class ShortcutInputBox : UserControl
     {
         var control = (ShortcutInputBox)d;
         string message = e.NewValue as string ?? string.Empty;
-        control.WarningTextBlock.Text = message;
         control.WarningTextBlock.Visibility = string.IsNullOrEmpty(message)
             ? Visibility.Collapsed
             : Visibility.Visible;
