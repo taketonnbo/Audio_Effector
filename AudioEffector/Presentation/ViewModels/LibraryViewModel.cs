@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Collections.Specialized;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Threading;
@@ -81,6 +82,7 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
     private Album? _expandedAlbum;
     private string _searchKeyword = string.Empty;
     private string _albumSearchKeyword = string.Empty;
+    private string _albumSummaryText = "全 0 作品";
     private string? _currentLibraryPath;
     private LibrarySyncResult? _lastSyncResult;
     private bool _isLoading;
@@ -176,6 +178,15 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
     /// アルバム検索キーワードが入力されており、かつ一致するアルバムが 0 件かどうか
     /// </summary>
     public bool IsAlbumSearchEmpty => !string.IsNullOrWhiteSpace(_albumSearchKeyword) && _filteredAlbums.Count == 0;
+
+    /// <summary>
+    /// アルバム一覧ツールバー右端に表示する作品数サマリー文字列（通常時: 全 N 作品 / 検索時: M / N 作品）
+    /// </summary>
+    public string AlbumSummaryText
+    {
+        get => _albumSummaryText;
+        private set => SetProperty(ref _albumSummaryText, value);
+    }
 
     /// <summary>
     /// ライブラリ読み込み・スキャン中かどうか
@@ -1602,6 +1613,14 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
         }
 
         OnPropertyChanged(nameof(IsAlbumSearchEmpty));
+        UpdateAlbumSummaryText();
+    }
+
+    private void UpdateAlbumSummaryText()
+    {
+        AlbumSummaryText = string.IsNullOrWhiteSpace(_albumSearchKeyword)
+            ? string.Format(CultureInfo.InvariantCulture, "全 {0:N0} 作品", _albums.Count)
+            : string.Format(CultureInfo.InvariantCulture, "{0:N0} / {1:N0} 作品", _filteredAlbums.Count, _albums.Count);
     }
 
     private static bool MatchesAlbumSearch(Album album, string[] tokens)
