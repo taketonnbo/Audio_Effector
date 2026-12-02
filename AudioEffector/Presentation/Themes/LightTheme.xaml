@@ -33,6 +33,14 @@
     <Color x:Key="TitleBarDropdownItemHoverColor">#E5E5E5</Color>
     <Color x:Key="TitleBarActiveIndicatorColor">#200078D7</Color>
 
+    <!-- Status Bar Colors -->
+    <Color x:Key="StatusBarBackgroundColor">#E4E8EE</Color>
+    <Color x:Key="StatusBarForegroundColor">#475569</Color>
+    <Color x:Key="StatusBarBorderColor">#CBD5E1</Color>
+    <Color x:Key="StatusBarItemHoverColor">#D5DCE6</Color>
+    <Color x:Key="StatusBarItemPressedColor">#C4CDD9</Color>
+    <Color x:Key="StatusBarActiveIndicatorColor">#200078D7</Color>
+
     <!-- ScrollBar Colors -->
     <Color x:Key="ScrollBarTrackColor">#00000000</Color>
     <Color x:Key="ScrollBarThumbColor">#CBD5E1</Color>
@@ -69,6 +77,14 @@
     <SolidColorBrush x:Key="TitleBarDropdownBorderBrush" Color="{StaticResource TitleBarDropdownBorderColor}"/>
     <SolidColorBrush x:Key="TitleBarDropdownItemHoverBrush" Color="{StaticResource TitleBarDropdownItemHoverColor}"/>
     <SolidColorBrush x:Key="TitleBarActiveIndicatorBrush" Color="{StaticResource TitleBarActiveIndicatorColor}"/>
+
+    <!-- Status Bar Brushes -->
+    <SolidColorBrush x:Key="StatusBarBackgroundBrush" Color="{StaticResource StatusBarBackgroundColor}"/>
+    <SolidColorBrush x:Key="StatusBarForegroundBrush" Color="{StaticResource StatusBarForegroundColor}"/>
+    <SolidColorBrush x:Key="StatusBarBorderBrush" Color="{StaticResource StatusBarBorderColor}"/>
+    <SolidColorBrush x:Key="StatusBarItemHoverBrush" Color="{StaticResource StatusBarItemHoverColor}"/>
+    <SolidColorBrush x:Key="StatusBarItemPressedBrush" Color="{StaticResource StatusBarItemPressedColor}"/>
+    <SolidColorBrush x:Key="StatusBarActiveIndicatorBrush" Color="{StaticResource StatusBarActiveIndicatorColor}"/>
 
     <!-- ScrollBar Brushes -->
     <SolidColorBrush x:Key="ScrollBarTrackBrush" Color="{StaticResource ScrollBarTrackColor}"/>

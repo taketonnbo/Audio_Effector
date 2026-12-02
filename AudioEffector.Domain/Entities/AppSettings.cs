@@ -49,6 +49,11 @@ public class AppSettings
     public bool IsBreadcrumbBarVisible { get; set; } = true;
 
     /// <summary>
+    /// メインウィンドウ最下端のステータスバー（フッター）を表示するかどうか（既定: true）
+    /// </summary>
+    public bool IsStatusBarVisible { get; set; } = true;
+
+    /// <summary>
     /// マスター音量（0.0〜1.0）
     /// </summary>
     public float Volume { get; set; } = 1.0f;
