@@ -2018,6 +2018,31 @@ public sealed class PlayerControlViewModelTests
             Times.Once);
     }
 
+    /// <summary>
+    /// Seek およびドラッグ中の Progress 更新に double.NaN を渡した場合、
+    /// Progress が汚染されず AudioService.SeekTo も呼ばれないことを検証します。
+    /// </summary>
+    [Fact]
+    public void SeekおよびProgress_NaN入力時_状態を変更せずSeekToを呼ばない()
+    {
+        // Arrange
+        using var sut = new PlayerControlViewModel(
+            _audioServiceMock.Object,
+            _audioEngineMock.Object,
+            _eventBus,
+            _settingsServiceMock.Object);
+        sut.Progress = 40.0;
+        sut.IsDraggingProgress = true;
+
+        // Act
+        sut.Seek(double.NaN);
+        sut.Progress = double.NaN;
+
+        // Assert
+        Assert.Equal(40.0, sut.Progress, precision: 6);
+        _audioServiceMock.Verify(a => a.SeekTo(It.IsAny<double>()), Times.Never);
+    }
+
     private sealed class StubPullSpectrumAudioService : IAudioService
     {
         public int PullCallCount { get; private set; }
