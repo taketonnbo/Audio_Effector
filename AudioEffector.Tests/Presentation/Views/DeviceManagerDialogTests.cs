@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Windows;
 using System.Windows.Controls;
 using AudioEffector.Domain.Entities;
+using AudioEffector.Presentation.Services;
 using AudioEffector.Presentation.ViewModels;
 using AudioEffector.Presentation.Views;
 using AudioEffector.Tests.Presentation.Diagnostics;
@@ -98,6 +99,64 @@ public sealed class DeviceManagerDialogTests
             finally
             {
                 vm.IsCancellingImport = false;
+                vm.IsImporting = false;
+                sut.Close();
+            }
+        });
+    }
+
+    /// <summary>
+    /// 逆転送実行中にダイアログを閉じようとした際、IDialogService 経由の確認で「いいえ」を選択すると
+    /// クローズがキャンセルされダイアログが開いたまま維持されることを検証します。
+    /// </summary>
+    [Fact]
+    public void OnClosing_逆転送中にIDialogServiceでいいえ選択時_ダイアログクローズがキャンセルされること()
+    {
+        WpfStaTestHelper.RunInStaThread(() =>
+        {
+            // Arrange
+            var themeDict = WpfStaTestHelper.CreateThemeDictionary("Presentation/Themes/DarkTheme.xaml");
+            var device = new MainViewModel.DeviceViewModel
+            {
+                Name = "Test USB",
+                Type = MainViewModel.DeviceType.FileSystem,
+                RootPath = string.Empty
+            };
+            var dialogService = new FakeDialogService { ConfirmationResult = false };
+
+            using var vm = new DeviceManagerViewModel(device, string.Empty, new List<Album>(), dialogService: dialogService);
+            WpfStaTestHelper.WaitForTaskWithDispatcherPump(
+                vm.InitialLoadTask,
+                TimeSpan.FromSeconds(5),
+                "DeviceManagerViewModel.InitialLoadTask がタイムアウト内に完了しませんでした。");
+
+            var sut = new DeviceManagerDialog(vm, dialogService)
+            {
+                ShowInTaskbar = false,
+                WindowStyle = WindowStyle.None,
+                AllowsTransparency = true,
+                Opacity = 0
+            };
+            sut.Resources.MergedDictionaries.Add(themeDict);
+
+            try
+            {
+                sut.Show();
+                vm.IsImporting = true;
+
+                // Act
+                sut.Close();
+
+                // Assert
+                Assert.True(sut.IsVisible);
+                var call = Assert.Single(dialogService.Calls);
+                Assert.Equal(nameof(IDialogService.ShowConfirmation), call.MethodName);
+                Assert.Equal("取り込み中止の確認", call.Title);
+                Assert.True(call.IsDestructive);
+                Assert.Equal(DialogIcon.Warning, call.Icon);
+            }
+            finally
+            {
                 vm.IsImporting = false;
                 sut.Close();
             }

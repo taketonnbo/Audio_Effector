@@ -14,7 +14,9 @@ using AudioEffector.Domain.ValueObjects;
 using AudioEffector.Infrastructure.Audio;
 using AudioEffector.Infrastructure.Library;
 using AudioEffector.Infrastructure.Repository;
+using AudioEffector.Presentation.Services;
 using AudioEffector.Presentation.ViewModels;
+using AudioEffector.Tests.Presentation.Helpers;
 using Moq;
 using Xunit;
 
@@ -2549,5 +2551,66 @@ public sealed class LibraryViewModelTests : IDisposable
 
         // Assert 7
         Assert.Equal("全 1,234 作品", sut.AlbumSummaryText);
+    }
+
+    /// <summary>
+    /// アルバムのライブラリ除外確認で「いいえ」または「はい」を選択した場合の分岐と日本語確認ダイアログ呼び出しを検証します。
+    /// </summary>
+    [Theory]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    public void DeleteAlbumCommand_確認ダイアログの応答に応じて_除外実行有無が切り替わること(bool confirmed, bool expectedRemains)
+    {
+        // Arrange
+        var dialogService = new FakeDialogService { ConfirmationResult = confirmed };
+        using var sut = new LibraryViewModel(_libraryAppService, _audioServiceMock.Object, _settingsServiceMock.Object, dialogService: dialogService);
+        var track = new Track { Title = "Track A", FilePath = @"C:\Music\a.mp3" };
+        var album = new Album("Sample Album", "Artist");
+        album.Tracks.Add(track);
+        sut.Albums.Add(album);
+        sut.Tracks.Add(track);
+
+        // Act
+        sut.DeleteAlbumCommand.Execute(album);
+
+        // Assert
+        Assert.Equal(expectedRemains, sut.Albums.Contains(album));
+        Assert.Equal(expectedRemains, sut.Tracks.Contains(track));
+        var call = Assert.Single(dialogService.Calls);
+        Assert.Equal(nameof(IDialogService.ShowConfirmation), call.MethodName);
+        Assert.Equal("ライブラリからの除外確認", call.Title);
+        Assert.Contains("Sample Album", call.Message);
+        Assert.Contains("ディスク上の音楽ファイルは削除されません", call.Message);
+        Assert.True(call.IsDestructive);
+    }
+
+    /// <summary>
+    /// 曲のライブラリ除外確認で「いいえ」または「はい」を選択した場合の分岐と日本語確認ダイアログ呼び出しを検証します。
+    /// </summary>
+    [Theory]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    public void DeleteTrackCommand_確認ダイアログの応答に応じて_除外実行有無が切り替わること(bool confirmed, bool expectedRemains)
+    {
+        // Arrange
+        var dialogService = new FakeDialogService { ConfirmationResult = confirmed };
+        using var sut = new LibraryViewModel(_libraryAppService, _audioServiceMock.Object, _settingsServiceMock.Object, dialogService: dialogService);
+        var track = new Track { Title = "Track A", FilePath = @"C:\Music\a.mp3" };
+        var album = new Album("Sample Album", "Artist");
+        album.Tracks.Add(track);
+        sut.Albums.Add(album);
+        sut.Tracks.Add(track);
+
+        // Act
+        sut.DeleteTrackCommand.Execute(track);
+
+        // Assert
+        Assert.Equal(expectedRemains, sut.Tracks.Contains(track));
+        var call = Assert.Single(dialogService.Calls);
+        Assert.Equal(nameof(IDialogService.ShowConfirmation), call.MethodName);
+        Assert.Equal("ライブラリからの除外確認", call.Title);
+        Assert.Contains("Track A", call.Message);
+        Assert.Contains("ディスク上の音楽ファイルは削除されません", call.Message);
+        Assert.True(call.IsDestructive);
     }
 }
