@@ -236,12 +236,13 @@ public sealed class ShortcutInputBoxTests
             // Act 1: PlayPause と重複する Ctrl+P を割り当て試行
             bool duplicateAssigned = sut.TryAssignShortcut(Key.P, ModifierKeys.Control);
 
-            // Assert 1: 拒否されインライン警告が表示されること
+            // Assert 1: 拒否されインライン警告が表示され、XAML バインディングが維持されること
             Assert.False(duplicateAssigned);
             Assert.True(sut.HasWarning);
             Assert.Contains("既に別の機能に割り当てられています", sut.WarningMessage);
             Assert.Equal(Visibility.Visible, warningTextBlock.Visibility);
             Assert.Equal(sut.WarningMessage, warningTextBlock.Text);
+            Assert.NotNull(System.Windows.Data.BindingOperations.GetBinding(warningTextBlock, TextBlock.TextProperty));
 
             // Act 2: 重複しない Ctrl+K を割り当て
             bool validAssigned = sut.TryAssignShortcut(Key.K, ModifierKeys.Control);

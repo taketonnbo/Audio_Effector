@@ -4834,4 +4834,29 @@ public sealed class DeviceBrowserViewModelTests
             }
         }
     }
+
+    /// <summary>
+    /// IsDestinationWithinRootPath がドライブルート・末尾セパレータ有無・兄弟プレフィックスディレクトリを正しく判定することを検証します。
+    /// </summary>
+    [Theory]
+    [InlineData(@"D:\", @"D:\", true)]
+    [InlineData(@"D:\Music", @"D:\", true)]
+    [InlineData(@"D:\Music", @"D:\Music", true)]
+    [InlineData(@"D:\Music\", @"D:\Music", true)]
+    [InlineData(@"D:\Music\Rock", @"D:\Music", true)]
+    [InlineData(@"D:\Music2", @"D:\Music", false)]
+    [InlineData(@"D:\Music2\Rock", @"D:\Music", false)]
+    [InlineData(@"E:\Music", @"D:\Music", false)]
+    [InlineData(@"", @"D:\", false)]
+    public void IsDestinationWithinRootPath_兄弟プレフィックスやドライブルート境界_ディレクトリ境界を正しく判定すること(
+        string destinationFolder,
+        string rootPath,
+        bool expected)
+    {
+        // Arrange & Act
+        bool actual = DeviceBrowserViewModel.IsDestinationWithinRootPath(destinationFolder, rootPath);
+
+        // Assert
+        Assert.Equal(expected, actual);
+    }
 }
