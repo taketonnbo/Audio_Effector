@@ -2097,15 +2097,100 @@ public sealed class MainViewModelTests
     }
 
     /// <summary>
+    /// IsBreadcrumbVisible の初期値が AppSettings.IsBreadcrumbBarVisible から復元され、トグル切替時に設定へ永続化されて BreadcrumbBar へ連動することを検証します
+    /// </summary>
+    [Fact]
+    public void IsBreadcrumbVisible_設定読み込みとトグル切替時_AppSettingsへ永続化されBreadcrumbBarへ連動すること()
+    {
+        // Arrange
+        IServiceProvider? previousProvider = App.ServiceProvider;
+        var storedSettings = new AppSettings { IsBreadcrumbBarVisible = false };
+        var settingsMock = new Mock<ISettingsService>();
+        settingsMock.Setup(s => s.LoadSettings()).Returns(() => storedSettings);
+        settingsMock
+            .Setup(s => s.UpdateSettings(It.IsAny<Action<AppSettings>>()))
+            .Callback<Action<AppSettings>>(update => update(storedSettings));
+
+        using var provider = CreateMinimalMenuTestServiceProvider(settingsMock.Object);
+        try
+        {
+            App.ServiceProvider = provider;
+            using var sut = new MainViewModel();
+
+            // Assert: 初期設定復元
+            Assert.False(sut.IsBreadcrumbVisible);
+            Assert.False(sut.BreadcrumbBar.IsVisible);
+
+            // Act: トグルコマンド実行
+            sut.ToggleBreadcrumbVisibilityCommand.Execute(null);
+
+            // Assert: 永続化と BreadcrumbBar 連動
+            Assert.True(sut.IsBreadcrumbVisible);
+            Assert.True(storedSettings.IsBreadcrumbBarVisible);
+            Assert.True(sut.BreadcrumbBar.IsVisible);
+        }
+        finally
+        {
+            App.ServiceProvider = previousProvider;
+        }
+    }
+
+    /// <summary>
+    /// MainViewModel 経由でアルバム詳細へ遷移した際に BreadcrumbBar が 3 階層へ追従し、親階層クリックでアルバム一覧へ戻れることを検証します
+    /// </summary>
+    [Fact]
+    public void BreadcrumbBar_MainViewModelのアルバム詳細遷移時_階層追従と親クリック戻りが連動すること()
+    {
+        // Arrange
+        IServiceProvider? previousProvider = App.ServiceProvider;
+        var storedSettings = new AppSettings();
+        var settingsMock = new Mock<ISettingsService>();
+        settingsMock.Setup(s => s.LoadSettings()).Returns(() => storedSettings);
+        settingsMock
+            .Setup(s => s.UpdateSettings(It.IsAny<Action<AppSettings>>()))
+            .Callback<Action<AppSettings>>(update => update(storedSettings));
+
+        using var provider = CreateMinimalMenuTestServiceProvider(settingsMock.Object);
+        try
+        {
+            App.ServiceProvider = provider;
+            using var sut = new MainViewModel();
+            var album = new Album { Title = "Test Symphony", Artist = "Test Orchestra" };
+            sut.Albums.Add(album);
+
+            // Act 1: アルバム詳細へ遷移
+            sut.NavigateToAlbumDetail(album);
+
+            // Assert 1
+            Assert.Equal(ViewType.AlbumDetail, sut.CurrentViewType);
+            Assert.Equal(3, sut.BreadcrumbBar.Items.Count);
+            Assert.Equal("Test Symphony", sut.BreadcrumbBar.Items[2].Label);
+            Assert.True(sut.BreadcrumbBar.Items[2].HasSiblings);
+
+            // Act 2: 親階層「アルバム」クリックで戻る
+            sut.BreadcrumbBar.Items[1].NavigateCommand!.Execute(null);
+
+            // Assert 2
+            Assert.Equal(ViewType.Albums, sut.CurrentViewType);
+            Assert.Equal(2, sut.BreadcrumbBar.Items.Count);
+            Assert.Equal("アルバム", sut.BreadcrumbBar.Items[1].Label);
+        }
+        finally
+        {
+            App.ServiceProvider = previousProvider;
+        }
+    }
+
+    /// <summary>
     /// Zen Mode の開始から終了までを往復した際、開始前の全ペイン状態（サイドバー固定・右パネル・最大化/拡張タブ・再生キュー・スペクトラム・パンくず）が
-    /// 完全に復元され、ユーザーの永続サイドバー固定設定も破壊されないことを検証します
+    /// 完全に復元され、ユーザーの永続サイドバー固定設定およびパンくず表示設定も破壊されないことを検証します
     /// </summary>
     [Fact]
     public void ToggleZenModeCommand_開始と終了を往復した場合_退避した全ペイン状態が完全に復元されること()
     {
         // Arrange
         IServiceProvider? previousProvider = App.ServiceProvider;
-        var storedSettings = new AppSettings { IsSidebarPinned = true };
+        var storedSettings = new AppSettings { IsSidebarPinned = true, IsBreadcrumbBarVisible = true };
         var settingsMock = new Mock<ISettingsService>();
         settingsMock.Setup(s => s.LoadSettings()).Returns(() => storedSettings);
         settingsMock
@@ -2136,7 +2221,7 @@ public sealed class MainViewModelTests
             // Act 1: Zen Mode 開始
             sut.ToggleZenModeCommand.Execute(null);
 
-            // Assert 1: 周辺ペインが格納され、退避スナップショットが保持され、永続ピン設定は維持されること
+            // Assert 1: 周辺ペインが格納され、退避スナップショットが保持され、永続ピン設定・パンくず設定は維持されること
             Assert.True(sut.IsZenMode);
             Assert.NotNull(sut.ZenModeSavedLayout);
             Assert.False(sut.IsSidebarPinned);
@@ -2146,6 +2231,7 @@ public sealed class MainViewModelTests
             Assert.True(sut.IsRightPanelOpen);
             Assert.False(sut.IsAlbumViewMaximized);
             Assert.True(storedSettings.IsSidebarPinned);
+            Assert.True(storedSettings.IsBreadcrumbBarVisible);
 
             // Act 2: Zen Mode 終了（ExitZenModeCommand 経由）
             sut.ExitZenModeCommand.Execute(null);
@@ -2160,6 +2246,7 @@ public sealed class MainViewModelTests
             Assert.True(sut.IsPlayQueuePanelOpen);
             Assert.True(sut.PlayerControl.IsSpectrumVisible);
             Assert.True(sut.IsBreadcrumbVisible);
+            Assert.True(storedSettings.IsBreadcrumbBarVisible);
         }
         finally
         {

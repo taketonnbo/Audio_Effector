@@ -44,6 +44,11 @@ public class AppSettings
     public bool IsAlwaysOnTop { get; set; }
 
     /// <summary>
+    /// 中央ワークスペース上部のパンくずリストを表示するかどうか（既定: true）
+    /// </summary>
+    public bool IsBreadcrumbBarVisible { get; set; } = true;
+
+    /// <summary>
     /// マスター音量（0.0〜1.0）
     /// </summary>
     public float Volume { get; set; } = 1.0f;

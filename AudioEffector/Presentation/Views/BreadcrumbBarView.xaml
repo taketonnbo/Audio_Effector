@@ -1,0 +1,343 @@
+<UserControl x:Class="AudioEffector.Presentation.Views.BreadcrumbBarView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:vm="clr-namespace:AudioEffector.Presentation.ViewModels"
+             mc:Ignorable="d"
+             d:DataContext="{d:DesignInstance vm:BreadcrumbBarViewModel}"
+             d:DesignWidth="800"
+             d:DesignHeight="28"
+             Visibility="{Binding IsVisible, Converter={StaticResource BoolToVis}, FallbackValue=Visible}">
+
+    <UserControl.Resources>
+        <BooleanToVisibilityConverter x:Key="LocalBoolToVis"/>
+
+        <!-- Keyboard Focus Visual Style -->
+        <Style x:Key="BreadcrumbFocusVisualStyle">
+            <Setter Property="Control.Template">
+                <Setter.Value>
+                    <ControlTemplate>
+                        <Rectangle Margin="0"
+                                   RadiusX="4"
+                                   RadiusY="4"
+                                   StrokeThickness="1"
+                                   Stroke="{DynamicResource NeonCyanBrush}"
+                                   SnapsToDevicePixels="True"/>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Breadcrumb Segment Button Style -->
+        <Style x:Key="BreadcrumbSegmentButtonStyle" TargetType="Button">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Foreground" Value="{DynamicResource SecondaryTextForegroundBrush}"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Padding" Value="6,2"/>
+            <Setter Property="Height" Value="22"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+            <Setter Property="HorizontalContentAlignment" Value="Center"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="FontWeight" Value="Normal"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Focusable" Value="True"/>
+            <Setter Property="FocusVisualStyle" Value="{StaticResource BreadcrumbFocusVisualStyle}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="RootBorder"
+                                Background="{TemplateBinding Background}"
+                                CornerRadius="4"
+                                Padding="{TemplateBinding Padding}"
+                                SnapsToDevicePixels="True">
+                            <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                              VerticalAlignment="{TemplateBinding VerticalContentAlignment}"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="RootBorder" Property="Opacity" Value="0.8"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsCurrent}" Value="True">
+                    <Setter Property="Foreground" Value="{DynamicResource TextForegroundBrush}"/>
+                    <Setter Property="FontWeight" Value="SemiBold"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding IsInteractive}" Value="False">
+                    <Setter Property="Cursor" Value="Arrow"/>
+                    <Setter Property="Focusable" Value="False"/>
+                </DataTrigger>
+                <MultiDataTrigger>
+                    <MultiDataTrigger.Conditions>
+                        <Condition Binding="{Binding IsInteractive}" Value="True"/>
+                        <Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource Self}}" Value="True"/>
+                    </MultiDataTrigger.Conditions>
+                    <Setter Property="Background" Value="{DynamicResource ControlBackgroundHighlightBrush}"/>
+                    <Setter Property="Foreground" Value="{DynamicResource TextForegroundBrush}"/>
+                </MultiDataTrigger>
+                <MultiDataTrigger>
+                    <MultiDataTrigger.Conditions>
+                        <Condition Binding="{Binding IsDropDownOpen}" Value="True"/>
+                        <Condition Binding="{Binding IsCurrent}" Value="True"/>
+                    </MultiDataTrigger.Conditions>
+                    <Setter Property="Background" Value="{DynamicResource TitleBarActiveIndicatorBrush}"/>
+                    <Setter Property="Foreground" Value="{DynamicResource TextForegroundBrush}"/>
+                    <Setter Property="IsHitTestVisible" Value="False"/>
+                </MultiDataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <!-- Breadcrumb Chevron Button Style (for non-current segments with siblings) -->
+        <Style x:Key="BreadcrumbChevronButtonStyle" TargetType="Button">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Foreground" Value="{DynamicResource SecondaryTextForegroundBrush}"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Padding" Value="4,2"/>
+            <Setter Property="Height" Value="22"/>
+            <Setter Property="MinWidth" Value="18"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FocusVisualStyle" Value="{StaticResource BreadcrumbFocusVisualStyle}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="ChevronBorder"
+                                Background="{TemplateBinding Background}"
+                                CornerRadius="4"
+                                Padding="{TemplateBinding Padding}"
+                                SnapsToDevicePixels="True">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="ChevronBorder" Property="Opacity" Value="0.8"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="{DynamicResource ControlBackgroundHighlightBrush}"/>
+                    <Setter Property="Foreground" Value="{DynamicResource TextForegroundBrush}"/>
+                </Trigger>
+                <DataTrigger Binding="{Binding IsDropDownOpen}" Value="True">
+                    <Setter Property="Background" Value="{DynamicResource TitleBarActiveIndicatorBrush}"/>
+                    <Setter Property="Foreground" Value="{DynamicResource TextForegroundBrush}"/>
+                    <Setter Property="IsHitTestVisible" Value="False"/>
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <!-- Sibling Dropdown ListBoxItem Style -->
+        <Style x:Key="BreadcrumbSiblingItemStyle" TargetType="ListBoxItem">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextForegroundBrush}"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Padding" Value="0"/>
+            <Setter Property="Margin" Value="0,1"/>
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FocusVisualStyle" Value="{StaticResource BreadcrumbFocusVisualStyle}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListBoxItem">
+                        <Border x:Name="ItemBorder"
+                                Background="{TemplateBinding Background}"
+                                CornerRadius="4"
+                                SnapsToDevicePixels="True">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="3"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <Border x:Name="ActiveBar"
+                                        Grid.Column="0"
+                                        Background="{DynamicResource NeonCyanBrush}"
+                                        CornerRadius="2"
+                                        Margin="0,3"
+                                        Visibility="Collapsed"/>
+                                <ContentPresenter Grid.Column="1"
+                                                  Margin="8,5,10,5"
+                                                  VerticalAlignment="Center"/>
+                            </Grid>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                                <Setter TargetName="ActiveBar" Property="Visibility" Value="Visible"/>
+                            </DataTrigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                    <Setter Property="Background" Value="{DynamicResource TitleBarActiveIndicatorBrush}"/>
+                    <Setter Property="FontWeight" Value="SemiBold"/>
+                </DataTrigger>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="{DynamicResource TitleBarDropdownItemHoverBrush}"/>
+                </Trigger>
+                <Trigger Property="IsKeyboardFocused" Value="True">
+                    <Setter Property="Background" Value="{DynamicResource TitleBarDropdownItemHoverBrush}"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+    </UserControl.Resources>
+
+    <Border x:Name="BreadcrumbRootBorder"
+            Height="28"
+            Background="{DynamicResource TitleBarSurfaceBrush}"
+            BorderBrush="{DynamicResource BorderBrush}"
+            BorderThickness="0,0,0,1"
+            Padding="10,0"
+            SnapsToDevicePixels="True"
+            AutomationProperties.Name="パンくずリスト">
+        <ItemsControl x:Name="BreadcrumbItemsControl"
+                      ItemsSource="{Binding Items}"
+                      VerticalAlignment="Center"
+                      Focusable="False">
+            <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center"/>
+                </ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+                <DataTemplate DataType="{x:Type vm:BreadcrumbItemViewModel}">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Grid x:Name="SegmentAnchor" VerticalAlignment="Center">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <Button x:Name="SegmentButton"
+                                        Style="{StaticResource BreadcrumbSegmentButtonStyle}"
+                                        Command="{Binding PrimaryClickCommand}"
+                                        IsEnabled="{Binding IsInteractive}"
+                                        ToolTip="{Binding ToolTipText}"
+                                        AutomationProperties.Name="{Binding Label}">
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <TextBlock Text="{Binding Label}"
+                                                   MaxWidth="220"
+                                                   TextTrimming="CharacterEllipsis"
+                                                   VerticalAlignment="Center"/>
+                                        <TextBlock Text="▾"
+                                                   FontSize="10"
+                                                   Margin="5,0,0,0"
+                                                   VerticalAlignment="Center"
+                                                   Foreground="{DynamicResource MutedTextForegroundBrush}">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                                    <Style.Triggers>
+                                                        <MultiDataTrigger>
+                                                            <MultiDataTrigger.Conditions>
+                                                                <Condition Binding="{Binding IsCurrent}" Value="True"/>
+                                                                <Condition Binding="{Binding HasSiblings}" Value="True"/>
+                                                            </MultiDataTrigger.Conditions>
+                                                            <Setter Property="Visibility" Value="Visible"/>
+                                                        </MultiDataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                    </StackPanel>
+                                </Button>
+
+                                <!-- Independent chevron button for non-current segments that also have siblings -->
+                                <Button x:Name="SiblingChevronButton"
+                                        Command="{Binding ToggleDropDownCommand}"
+                                        ToolTip="切り替え候補を表示"
+                                        AutomationProperties.Name="切り替え候補を表示">
+                                    <Button.Style>
+                                        <Style TargetType="Button" BasedOn="{StaticResource BreadcrumbChevronButtonStyle}">
+                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                            <Style.Triggers>
+                                                <MultiDataTrigger>
+                                                    <MultiDataTrigger.Conditions>
+                                                        <Condition Binding="{Binding IsCurrent}" Value="False"/>
+                                                        <Condition Binding="{Binding HasSiblings}" Value="True"/>
+                                                    </MultiDataTrigger.Conditions>
+                                                    <Setter Property="Visibility" Value="Visible"/>
+                                                </MultiDataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Button.Style>
+                                    <TextBlock Text="▾"
+                                               FontSize="10"
+                                               VerticalAlignment="Center"
+                                               HorizontalAlignment="Center"/>
+                                </Button>
+                            </StackPanel>
+
+                            <!-- Sibling Dropdown Popup -->
+                            <Popup x:Name="SiblingPopup"
+                                   IsOpen="{Binding IsDropDownOpen, Mode=TwoWay}"
+                                   PlacementTarget="{Binding ElementName=SegmentAnchor}"
+                                   Placement="Bottom"
+                                   VerticalOffset="2"
+                                   StaysOpen="False"
+                                   AllowsTransparency="True"
+                                   Opened="SiblingPopup_Opened">
+                                <Border Background="{DynamicResource TitleBarDropdownBackgroundBrush}"
+                                        BorderBrush="{DynamicResource TitleBarDropdownBorderBrush}"
+                                        BorderThickness="1"
+                                        CornerRadius="6"
+                                        Padding="4"
+                                        MinWidth="180"
+                                        MaxWidth="360"
+                                        SnapsToDevicePixels="True">
+                                    <ListBox x:Name="SiblingListBox"
+                                             ItemsSource="{Binding SiblingItems}"
+                                             ItemContainerStyle="{StaticResource BreadcrumbSiblingItemStyle}"
+                                             Background="Transparent"
+                                             BorderThickness="0"
+                                             MaxHeight="320"
+                                             ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                             ScrollViewer.VerticalScrollBarVisibility="Auto"
+                                             ScrollViewer.CanContentScroll="True"
+                                             VirtualizingPanel.IsVirtualizing="True"
+                                             VirtualizingPanel.VirtualizationMode="Recycling"
+                                             VirtualizingPanel.ScrollUnit="Pixel"
+                                             PreviewMouseLeftButtonUp="SiblingListBox_PreviewMouseLeftButtonUp"
+                                             PreviewKeyDown="SiblingListBox_PreviewKeyDown"
+                                             AutomationProperties.Name="兄弟要素の切り替え一覧">
+                                        <ListBox.ItemsPanel>
+                                            <ItemsPanelTemplate>
+                                                <VirtualizingStackPanel IsVirtualizing="True"
+                                                                        VirtualizationMode="Recycling"/>
+                                            </ItemsPanelTemplate>
+                                        </ListBox.ItemsPanel>
+                                        <ListBox.ItemTemplate>
+                                            <DataTemplate DataType="{x:Type vm:BreadcrumbSiblingItemViewModel}">
+                                                <StackPanel Orientation="Vertical">
+                                                    <TextBlock Text="{Binding Label}"
+                                                               FontSize="12"
+                                                               TextTrimming="CharacterEllipsis"/>
+                                                    <TextBlock Text="{Binding SubLabel}"
+                                                               FontSize="11"
+                                                               Foreground="{DynamicResource MutedTextForegroundBrush}"
+                                                               TextTrimming="CharacterEllipsis"
+                                                               Visibility="{Binding HasSubLabel, Converter={StaticResource LocalBoolToVis}}"/>
+                                                </StackPanel>
+                                            </DataTemplate>
+                                        </ListBox.ItemTemplate>
+                                    </ListBox>
+                                </Border>
+                            </Popup>
+                        </Grid>
+
+                        <!-- Separator -->
+                        <TextBlock Text="›"
+                                   Margin="2,0"
+                                   FontSize="12"
+                                   VerticalAlignment="Center"
+                                   Foreground="{DynamicResource MutedTextForegroundBrush}"
+                                   IsHitTestVisible="False"
+                                   Visibility="{Binding ShowSeparator, Converter={StaticResource LocalBoolToVis}}"/>
+                    </StackPanel>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+    </Border>
+</UserControl>
