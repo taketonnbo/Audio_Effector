@@ -1988,18 +1988,84 @@ public sealed class PlayerControlViewModelTests
     }
 
     /// <summary>
-    /// ドラッグ中（IsDraggingProgress == true）に Progress を更新した際、
-    /// AudioService.SeekTo には 0.0〜1.0 の正規化比率が渡されることを検証します。
+    /// StartDragging 後に Progress を複数回変更しても、ドラッグ中は AudioService.SeekTo が連打されず、
+    /// CurrentTimeDisplay が TotalTime に基づきリアルタイムプレビュー更新されることを検証します。
+    /// </summary>
+    [Fact]
+    public void StartDragging_ドラッグ中のProgress連続更新時_SeekToは呼ばれず経過時間がリアルタイムプレビュー更新される()
+    {
+        // Arrange
+        _audioServiceMock.Setup(a => a.TotalTime).Returns(TimeSpan.FromSeconds(200));
+        using var sut = new PlayerControlViewModel(
+            _audioServiceMock.Object,
+            _audioEngineMock.Object,
+            _eventBus,
+            _settingsServiceMock.Object);
+
+        // Act & Assert
+        sut.StartDragging();
+        _audioServiceMock.Verify(a => a.PauseForSeek(), Times.Once);
+
+        sut.Progress = 25.0;
+        Assert.Equal("00:50", sut.CurrentTimeDisplay);
+
+        sut.Progress = 75.0;
+        Assert.Equal("02:30", sut.CurrentTimeDisplay);
+
+        sut.Progress = 120.0;
+        Assert.Equal("03:20", sut.CurrentTimeDisplay);
+
+        sut.Progress = -5.0;
+        Assert.Equal("00:00", sut.CurrentTimeDisplay);
+
+        _audioServiceMock.Verify(a => a.SeekTo(It.IsAny<double>()), Times.Never);
+    }
+
+    /// <summary>
+    /// StopDragging 実行時に最終位置の 0.0〜1.0 正規化比率で AudioService.SeekTo が 1 回だけ呼ばれ、
+    /// IsDraggingProgress が false となり ResumeAfterSeek が呼ばれることを検証します。
     /// </summary>
     [Theory]
-    [InlineData(25.0, 0.25)]
-    [InlineData(75.0, 0.75)]
-    [InlineData(100.0, 1.0)]
-    [InlineData(-5.0, 0.0)]
-    [InlineData(120.0, 1.0)]
-    public void Progress_ドラッグ中の更新時_0から1の正規化比率でAudioServiceのSeekToが呼ばれる(
-        double inputProgress,
+    [InlineData(25.0, 25.0, 0.25)]
+    [InlineData(75.0, 75.0, 0.75)]
+    [InlineData(100.0, 100.0, 1.0)]
+    [InlineData(-5.0, 0.0, 0.0)]
+    [InlineData(120.0, 100.0, 1.0)]
+    public void StopDragging_ドラッグ完了時_最終位置の正規化比率で1回だけSeekToしResumeAfterSeekが呼ばれる(
+        double finalProgress,
+        double expectedProgress,
         double expectedRatio)
+    {
+        // Arrange
+        _audioServiceMock.Setup(a => a.TotalTime).Returns(TimeSpan.FromSeconds(200));
+        using var sut = new PlayerControlViewModel(
+            _audioServiceMock.Object,
+            _audioEngineMock.Object,
+            _eventBus,
+            _settingsServiceMock.Object);
+        sut.StartDragging();
+        sut.Progress = 10.0;
+        sut.Progress = 40.0;
+
+        // Act
+        sut.StopDragging(finalProgress);
+
+        // Assert
+        Assert.False(sut.IsDraggingProgress);
+        Assert.Equal(expectedProgress, sut.Progress, precision: 6);
+        _audioServiceMock.Verify(
+            a => a.SeekTo(It.Is<double>(r => Math.Abs(r - expectedRatio) < 1e-6)),
+            Times.Once);
+        _audioServiceMock.Verify(a => a.SeekTo(It.IsAny<double>()), Times.Once);
+        _audioServiceMock.Verify(a => a.ResumeAfterSeek(), Times.Once);
+    }
+
+    /// <summary>
+    /// CancelDragging 実行時は AudioService.SeekTo を呼ばずに IsDraggingProgress を解除し、
+    /// ResumeAfterSeek のみ呼ばれることを検証します。
+    /// </summary>
+    [Fact]
+    public void CancelDragging_キャンセル時_SeekToを呼ばずドラッグ解除とResumeAfterSeekのみ実行される()
     {
         // Arrange
         using var sut = new PlayerControlViewModel(
@@ -2007,15 +2073,16 @@ public sealed class PlayerControlViewModelTests
             _audioEngineMock.Object,
             _eventBus,
             _settingsServiceMock.Object);
-        sut.IsDraggingProgress = true;
+        sut.StartDragging();
+        sut.Progress = 60.0;
 
         // Act
-        sut.Progress = inputProgress;
+        sut.CancelDragging();
 
         // Assert
-        _audioServiceMock.Verify(
-            a => a.SeekTo(It.Is<double>(r => Math.Abs(r - expectedRatio) < 1e-6)),
-            Times.Once);
+        Assert.False(sut.IsDraggingProgress);
+        _audioServiceMock.Verify(a => a.SeekTo(It.IsAny<double>()), Times.Never);
+        _audioServiceMock.Verify(a => a.ResumeAfterSeek(), Times.Once);
     }
 
     /// <summary>
