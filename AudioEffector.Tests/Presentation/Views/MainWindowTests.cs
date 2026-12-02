@@ -2,8 +2,10 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Threading;
+using System.Windows.Controls;
 using System.Windows.Input;
 using System.Xml.Linq;
+using AudioEffector.Tests.Presentation.Helpers;
 using AudioEffector.Application.ApplicationServices;
 using AudioEffector.Application.Common;
 using AudioEffector.Domain.Entities;
@@ -691,6 +693,37 @@ public sealed class MainWindowTests
         {
             App.ServiceProvider = previousProvider;
         }
+    }
+
+    /// <summary>
+    /// LrcPreviewLineViewModel がインライン編集中の TextBox にフォーカスがある場合は IsInlineEditFocused が true を返し、
+    /// Zen Mode 中の Esc で編集キャンセルが優先保護されること、および編集終了後や通常 TextBox では false を返すことを検証します
+    /// </summary>
+    [Fact]
+    public void IsInlineEditFocused_LrcPreviewLine編集中TextBoxの場合_Trueを返し非編集中や通常TextBoxではFalseを返すこと()
+    {
+        WpfStaTestHelper.RunInStaThread(() =>
+        {
+            // Arrange
+            var lineVm = new LrcPreviewLineViewModel(0, TimeSpan.FromSeconds(1), "Sample lyric");
+            var lrcEditBox = new TextBox { DataContext = lineVm };
+            var normalTextBox = new TextBox();
+
+            // Act & Assert 1: 編集開始前は false
+            Assert.False(MainWindow.IsInlineEditFocused(lrcEditBox));
+            Assert.False(MainWindow.IsInlineEditFocused(normalTextBox));
+            Assert.False(MainWindow.IsInlineEditFocused(null));
+
+            // Act & Assert 2: インライン編集中は true（Esc による Zen Mode 誤解除を抑止できる）
+            lineVm.BeginEditCommand.Execute(null);
+            Assert.True(lineVm.IsEditing);
+            Assert.True(MainWindow.IsInlineEditFocused(lrcEditBox));
+
+            // Act & Assert 3: 編集キャンセル後は false に戻る
+            lineVm.CancelEditCommand.Execute(null);
+            Assert.False(lineVm.IsEditing);
+            Assert.False(MainWindow.IsInlineEditFocused(lrcEditBox));
+        });
     }
 
     private static ServiceProvider CreateMinimalZenModeTestServiceProvider(ISettingsService settingsService)

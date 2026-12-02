@@ -2377,6 +2377,119 @@ public sealed class MainViewModelTests
         }
     }
 
+    /// <summary>
+    /// Zen Mode 中から Listening / Editing プリセットを直接適用した場合、Zen Mode による一時非表示の副作用を受けていた
+    /// IsBreadcrumbVisible が退避前の状態へ復元され、開始前から非表示だった場合は非表示を維持することを検証します
+    /// </summary>
+    [Fact]
+    public void ApplyLayoutPreset_ZenMode中からListeningおよびEditing適用時_パンくず表示が退避前の状態へ復元されること()
+    {
+        // Arrange
+        IServiceProvider? previousProvider = App.ServiceProvider;
+        var storedSettings = new AppSettings();
+        var settingsMock = new Mock<ISettingsService>();
+        settingsMock.Setup(s => s.LoadSettings()).Returns(() => storedSettings);
+        settingsMock
+            .Setup(s => s.UpdateSettings(It.IsAny<Action<AppSettings>>()))
+            .Callback<Action<AppSettings>>(update => update(storedSettings));
+
+        using var provider = CreateMinimalMenuTestServiceProvider(settingsMock.Object);
+        try
+        {
+            App.ServiceProvider = provider;
+            using var sut = new MainViewModel();
+
+            // Act & Assert 1: IsBreadcrumbVisible=true → Zen Mode → Listening 適用で true へ復帰
+            sut.IsBreadcrumbVisible = true;
+            sut.EnterZenMode();
+            Assert.False(sut.IsBreadcrumbVisible);
+
+            sut.ApplyLayoutPreset(WorkspaceLayoutPreset.Listening);
+            Assert.False(sut.IsZenMode);
+            Assert.True(sut.IsBreadcrumbVisible);
+
+            // Act & Assert 2: IsBreadcrumbVisible=true → Zen Mode → Editing 適用で true へ復帰
+            sut.EnterZenMode();
+            Assert.False(sut.IsBreadcrumbVisible);
+
+            sut.ApplyLayoutPreset(WorkspaceLayoutPreset.Editing);
+            Assert.False(sut.IsZenMode);
+            Assert.True(sut.IsBreadcrumbVisible);
+
+            // Act & Assert 3: 開始前から手動で IsBreadcrumbVisible=false → Zen Mode → Listening 適用で false を維持
+            sut.IsBreadcrumbVisible = false;
+            sut.EnterZenMode();
+            sut.ApplyLayoutPreset(WorkspaceLayoutPreset.Listening);
+            Assert.False(sut.IsZenMode);
+            Assert.False(sut.IsBreadcrumbVisible);
+        }
+        finally
+        {
+            App.ServiceProvider = previousProvider;
+        }
+    }
+
+    /// <summary>
+    /// サイドバー固定（IsSidebarPinned=true）の状態で Zen Mode へ移行した後、Zen Mode 中のまま ResetLayout または
+    /// ApplyLayoutPreset(Listening) を実行した場合に、AppSettings.IsSidebarPinned も確実に false へ永続同期されることを検証します
+    /// </summary>
+    [Fact]
+    public void ZenMode中からのResetLayoutおよびListening適用_サイドバー固定の永続設定がFalseへ同期されること()
+    {
+        // Arrange
+        IServiceProvider? previousProvider = App.ServiceProvider;
+        var storedSettings = new AppSettings { IsSidebarPinned = true };
+        int updateCount = 0;
+        var settingsMock = new Mock<ISettingsService>();
+        settingsMock.Setup(s => s.LoadSettings()).Returns(() => storedSettings);
+        settingsMock
+            .Setup(s => s.UpdateSettings(It.IsAny<Action<AppSettings>>()))
+            .Callback<Action<AppSettings>>(update =>
+            {
+                updateCount++;
+                update(storedSettings);
+            });
+
+        using var provider = CreateMinimalMenuTestServiceProvider(settingsMock.Object);
+        try
+        {
+            App.ServiceProvider = provider;
+            using var sut = new MainViewModel();
+            Assert.True(sut.IsSidebarPinned);
+            Assert.True(storedSettings.IsSidebarPinned);
+
+            // Act 1: Zen Mode 開始（永続設定は書き換えない）→ ResetLayout() で永続設定も false へ同期
+            sut.EnterZenMode();
+            Assert.False(sut.IsSidebarPinned);
+            Assert.True(storedSettings.IsSidebarPinned);
+
+            sut.ResetLayout();
+            Assert.False(sut.IsZenMode);
+            Assert.False(sut.IsSidebarPinned);
+            Assert.False(storedSettings.IsSidebarPinned);
+
+            // Act 2: 通常時の同値代入では不要なディスク書き込みが発生しないこと
+            int countBeforeNoOp = updateCount;
+            sut.IsSidebarPinned = false;
+            Assert.Equal(countBeforeNoOp, updateCount);
+
+            // Act 3: 再度サイドバー固定 → Zen Mode → Listening 適用で永続設定も false へ同期
+            sut.IsSidebarPinned = true;
+            Assert.True(storedSettings.IsSidebarPinned);
+            sut.EnterZenMode();
+            Assert.True(storedSettings.IsSidebarPinned);
+
+            sut.ApplyLayoutPreset(WorkspaceLayoutPreset.Listening);
+            Assert.False(sut.IsZenMode);
+            Assert.False(sut.IsSidebarPinned);
+            Assert.False(storedSettings.IsSidebarPinned);
+        }
+        finally
+        {
+            App.ServiceProvider = previousProvider;
+        }
+    }
+
     private static ServiceProvider CreateMinimalMenuTestServiceProvider(ISettingsService settingsService)
     {
         var audioServiceMock = new Mock<IAudioService>();
