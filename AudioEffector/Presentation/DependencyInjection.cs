@@ -25,6 +25,9 @@ public static class DependencyInjection
         // 共通カスタムダイアログサービス
         services.AddSingleton<IDialogService, DialogService>();
 
+        // 非ブロッキング トースト通知サービス
+        services.AddSingleton<IToastService, ToastService>();
+
         // 状態保持および画面間共有のため各ViewModelはSingleton登録
         services.AddSingleton<PlayerControlViewModel>();
         services.AddSingleton<LibraryViewModel>();

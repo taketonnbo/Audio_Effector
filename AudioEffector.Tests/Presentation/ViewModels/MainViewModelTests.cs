@@ -13,6 +13,7 @@ using AudioEffector.Domain.Repositories;
 using AudioEffector.Domain.Services;
 using AudioEffector.Domain.ValueObjects;
 using AudioEffector.Infrastructure.Library;
+using AudioEffector.Presentation.Services;
 using AudioEffector.Presentation.ViewModels;
 using Microsoft.Extensions.DependencyInjection;
 using Moq;
@@ -2575,6 +2576,135 @@ public sealed class MainViewModelTests
         {
             App.ServiceProvider = previousProvider;
         }
+    }
+
+    /// <summary>
+    /// DI 登録経路で MainViewModel を構築した場合、共有 IToastService が接続され
+    /// ToastNotifications と DismissToastCommand が機能し、MainViewModel 破棄後も共有 IToastService が維持されることを検証します
+    /// </summary>
+    [Fact]
+    public void トースト連携_DI登録経路でMainViewModel構築時_共有IToastServiceへ接続されDismissToastCommandが機能すること()
+    {
+        // Arrange
+        var previousProvider = App.ServiceProvider;
+        var storedSettings = new AppSettings();
+        var settingsMock = new Mock<ISettingsService>();
+        settingsMock.Setup(s => s.LoadSettings()).Returns(() => storedSettings);
+        settingsMock.Setup(s => s.SaveSettings(It.IsAny<AppSettings>())).Callback<AppSettings>(s => storedSettings = s);
+
+        using var sharedToast = new ToastService(() => null, defaultDuration: TimeSpan.FromSeconds(10), debounceWindow: TimeSpan.Zero, fadeOutDuration: TimeSpan.Zero);
+        using var provider = CreateMinimalMenuTestServiceProviderWithToast(settingsMock.Object, sharedToast);
+        App.ServiceProvider = provider;
+
+        try
+        {
+            // Act
+            Guid notificationId;
+            using (var sut = new MainViewModel())
+            {
+                Assert.Same(sharedToast, sut.ToastService);
+                Assert.Same(sharedToast.Notifications, sut.ToastNotifications);
+
+                notificationId = sharedToast.ShowSuccess("保存しました");
+                Assert.Single(sut.ToastNotifications);
+
+                sut.DismissToastCommand.Execute(notificationId);
+                Assert.Empty(sut.ToastNotifications);
+            }
+
+            // MainViewModel 破棄後も DI 共有 IToastService は使用可能であること
+            Guid afterDisposeId = sharedToast.ShowInfo("共有インスタンス継続");
+
+            // Assert
+            Assert.NotEqual(Guid.Empty, notificationId);
+            Assert.NotEqual(Guid.Empty, afterDisposeId);
+            Assert.Single(sharedToast.Notifications);
+        }
+        finally
+        {
+            App.ServiceProvider = previousProvider;
+        }
+    }
+
+    /// <summary>
+    /// 非 DI フォールバック経路（IToastService 未登録）で MainViewModel を構築した場合、
+    /// 独自の ToastService が生成・接続され、MainViewModel.Dispose 時に破棄されることを検証します
+    /// </summary>
+    [Fact]
+    public void トースト連携_非DIフォールバック経路でMainViewModel構築時_独自ToastServiceが生成されDisposeで解放されること()
+    {
+        // Arrange
+        var previousProvider = App.ServiceProvider;
+        var storedSettings = new AppSettings();
+        var settingsMock = new Mock<ISettingsService>();
+        settingsMock.Setup(s => s.LoadSettings()).Returns(() => storedSettings);
+        settingsMock.Setup(s => s.SaveSettings(It.IsAny<AppSettings>())).Callback<AppSettings>(s => storedSettings = s);
+
+        using var provider = CreateMinimalMenuTestServiceProvider(settingsMock.Object);
+        App.ServiceProvider = provider;
+
+        try
+        {
+            // Act
+            IToastService fallbackToast;
+            using (var sut = new MainViewModel())
+            {
+                fallbackToast = sut.ToastService;
+                Guid id = fallbackToast.ShowInfo("フォールバック通知", TimeSpan.FromSeconds(10));
+                Assert.NotEqual(Guid.Empty, id);
+                Assert.Single(sut.ToastNotifications);
+            }
+
+            // MainViewModel.Dispose でフォールバック所有 ToastService も破棄済みとなること
+            Guid afterDisposeId = fallbackToast.ShowInfo("破棄後");
+
+            // Assert
+            Assert.Equal(Guid.Empty, afterDisposeId);
+            Assert.Empty(fallbackToast.Notifications);
+        }
+        finally
+        {
+            App.ServiceProvider = previousProvider;
+        }
+    }
+
+    private static ServiceProvider CreateMinimalMenuTestServiceProviderWithToast(ISettingsService settingsService, IToastService toastService)
+    {
+        var audioServiceMock = new Mock<IAudioService>();
+        audioServiceMock.Setup(a => a.UserQueue).Returns(Array.Empty<Track>());
+        audioServiceMock.Setup(a => a.AlbumQueue).Returns(Array.Empty<Track>());
+
+        var trackRepoMock = new Mock<ITrackRepository>();
+        trackRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>())).ReturnsAsync(Array.Empty<Track>());
+        var favoriteRepoMock = new Mock<IFavoriteRepository>();
+        favoriteRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>())).ReturnsAsync(Array.Empty<FavoriteTrackEntry>());
+        var recentRepoMock = new Mock<IRecentTrackRepository>();
+        recentRepoMock.Setup(r => r.Load()).Returns(Array.Empty<RecentTrackEntry>());
+
+        var eventBus = new InMemoryEventBus();
+        var libraryService = new LibraryApplicationService(
+            trackRepoMock.Object,
+            favoriteRepoMock.Object,
+            new TagLibMetadataExtractor(),
+            eventBus);
+        var lyricsService = new LyricsApplicationService(new EmptyLyricsProviderStub(), eventBus);
+
+        var services = new ServiceCollection();
+        services.AddSingleton<IEventBus>(eventBus);
+        services.AddSingleton<IUiDispatcher>(new ImmediateDispatcherStub());
+        services.AddSingleton(settingsService);
+        services.AddSingleton(audioServiceMock.Object);
+        services.AddSingleton(new Mock<IAudioEngine>().Object);
+        services.AddSingleton<IListeningStatsRepository>(new InMemoryListeningStatsRepositoryStub());
+        services.AddSingleton(recentRepoMock.Object);
+        services.AddSingleton(new Mock<IAudioTranscodeService>().Object);
+        services.AddSingleton(libraryService);
+        services.AddSingleton(lyricsService);
+        services.AddSingleton<ListeningStatsApplicationService>();
+        services.AddSingleton<PlayerControlViewModel>();
+        services.AddSingleton(toastService);
+
+        return services.BuildServiceProvider();
     }
 
     private static ServiceProvider CreateMinimalMenuTestServiceProvider(ISettingsService settingsService)
