@@ -8,7 +8,9 @@ using AudioEffector.Application.ApplicationServices;
 using AudioEffector.Application.Common;
 using AudioEffector.Domain.Entities;
 using AudioEffector.Domain.Entities.DataTransfer;
+using AudioEffector.Presentation.Services;
 using AudioEffector.Presentation.ViewModels;
+using AudioEffector.Tests.Presentation.Helpers;
 using Xunit;
 
 namespace AudioEffector.Tests.Presentation.ViewModels;
@@ -1414,6 +1416,160 @@ public sealed class DeviceManagerViewModelTests
 
             byte[] bytes = System.Text.Encoding.UTF8.GetBytes(content);
             outputStream.Write(bytes, 0, bytes.Length);
+        }
+    }
+
+    /// <summary>
+    /// トラック削除確認ダイアログで「いいえ」を選択した場合、日本語の破壊的操作確認が表示されファイルと一覧が保持されることを検証します。
+    /// </summary>
+    [Fact]
+    public async Task ExecuteDeleteTrackAsync_確認ダイアログでいいえ選択時_ファイルも一覧も削除されないこと()
+    {
+        // Arrange
+        string tempRoot = Path.Combine(Path.GetTempPath(), $"ae-devmgr-del-{Guid.NewGuid():N}");
+        string albumDir = Path.Combine(tempRoot, "Artist", "Album");
+        Directory.CreateDirectory(albumDir);
+        string trackFile = Path.Combine(albumDir, "01.mp3");
+        File.WriteAllText(trackFile, "dummy");
+
+        try
+        {
+            var device = new MainViewModel.DeviceViewModel
+            {
+                Name = "Test USB",
+                Type = MainViewModel.DeviceType.FileSystem,
+                RootPath = tempRoot
+            };
+            var dialogService = new FakeDialogService { ConfirmationResult = false };
+            using var sut = new DeviceManagerViewModel(device, tempRoot, new List<Album>(), dialogService: dialogService);
+            await sut.InitialLoadTask;
+
+            var track = new DeviceTrack { Title = "Track 1", Path = trackFile };
+            var album = new DeviceAlbum { Title = "Album", Artist = "Artist", Tracks = [track] };
+            sut.DeviceAlbums.Clear();
+            sut.DeviceAlbums.Add(album);
+
+            // Act
+            await sut.ExecuteDeleteTrackAsync(track);
+
+            // Assert
+            Assert.True(File.Exists(trackFile));
+            Assert.Single(album.Tracks);
+            var call = Assert.Single(dialogService.Calls);
+            Assert.Equal(nameof(IDialogService.ShowConfirmation), call.MethodName);
+            Assert.Equal("トラック削除の確認", call.Title);
+            Assert.Contains("Track 1", call.Message);
+            Assert.True(call.IsDestructive);
+            Assert.Equal(DialogIcon.Warning, call.Icon);
+        }
+        finally
+        {
+            if (Directory.Exists(tempRoot))
+            {
+                Directory.Delete(tempRoot, recursive: true);
+            }
+        }
+    }
+
+    /// <summary>
+    /// トラック削除確認ダイアログで「はい」を選択した場合、ファイルおよび一覧から削除されることを検証します。
+    /// </summary>
+    [Fact]
+    public async Task ExecuteDeleteTrackAsync_確認ダイアログではい選択時_ファイルと一覧が削除されること()
+    {
+        // Arrange
+        string tempRoot = Path.Combine(Path.GetTempPath(), $"ae-devmgr-del-{Guid.NewGuid():N}");
+        string albumDir = Path.Combine(tempRoot, "Artist", "Album");
+        Directory.CreateDirectory(albumDir);
+        string trackFile1 = Path.Combine(albumDir, "01.mp3");
+        string trackFile2 = Path.Combine(albumDir, "02.mp3");
+        File.WriteAllText(trackFile1, "dummy1");
+        File.WriteAllText(trackFile2, "dummy2");
+
+        try
+        {
+            var device = new MainViewModel.DeviceViewModel
+            {
+                Name = "Test USB",
+                Type = MainViewModel.DeviceType.FileSystem,
+                RootPath = tempRoot
+            };
+            var dialogService = new FakeDialogService { ConfirmationResult = true };
+            using var sut = new DeviceManagerViewModel(device, tempRoot, new List<Album>(), dialogService: dialogService);
+            await sut.InitialLoadTask;
+
+            var track1 = new DeviceTrack { Title = "Track 1", Path = trackFile1 };
+            var track2 = new DeviceTrack { Title = "Track 2", Path = trackFile2 };
+            var album = new DeviceAlbum { Title = "Album", Artist = "Artist", Tracks = [track1, track2] };
+            sut.DeviceAlbums.Clear();
+            sut.DeviceAlbums.Add(album);
+
+            // Act
+            await sut.ExecuteDeleteTrackAsync(track1);
+
+            // Assert
+            Assert.False(File.Exists(trackFile1));
+            Assert.True(File.Exists(trackFile2));
+            Assert.Single(album.Tracks);
+            Assert.Single(dialogService.Calls);
+        }
+        finally
+        {
+            if (Directory.Exists(tempRoot))
+            {
+                Directory.Delete(tempRoot, recursive: true);
+            }
+        }
+    }
+
+    /// <summary>
+    /// アルバム削除確認ダイアログで「いいえ」を選択した場合、日本語確認が表示されアルバムが削除されないことを検証します。
+    /// </summary>
+    [Fact]
+    public async Task ExecuteDeleteAlbum_確認ダイアログでいいえ選択時_アルバムが削除されないこと()
+    {
+        // Arrange
+        string tempRoot = Path.Combine(Path.GetTempPath(), $"ae-devmgr-albdel-{Guid.NewGuid():N}");
+        string albumDir = Path.Combine(tempRoot, "Artist", "Album");
+        Directory.CreateDirectory(albumDir);
+        string trackFile = Path.Combine(albumDir, "01.mp3");
+        File.WriteAllText(trackFile, "dummy");
+
+        try
+        {
+            var device = new MainViewModel.DeviceViewModel
+            {
+                Name = "Test USB",
+                Type = MainViewModel.DeviceType.FileSystem,
+                RootPath = tempRoot
+            };
+            var dialogService = new FakeDialogService { ConfirmationResult = false };
+            using var sut = new DeviceManagerViewModel(device, tempRoot, new List<Album>(), dialogService: dialogService);
+            await sut.InitialLoadTask;
+
+            var track = new DeviceTrack { Title = "Track 1", Path = trackFile };
+            var album = new DeviceAlbum { Title = "Target Album", Artist = "Artist", Tracks = [track] };
+            sut.DeviceAlbums.Clear();
+            sut.DeviceAlbums.Add(album);
+
+            // Act
+            await sut.ExecuteDeleteAlbum(album, skipConfirm: false);
+
+            // Assert
+            Assert.True(Directory.Exists(albumDir));
+            Assert.Single(sut.DeviceAlbums);
+            var call = Assert.Single(dialogService.Calls);
+            Assert.Equal(nameof(IDialogService.ShowConfirmation), call.MethodName);
+            Assert.Equal("アルバム削除の確認", call.Title);
+            Assert.Contains("Target Album", call.Message);
+            Assert.True(call.IsDestructive);
+        }
+        finally
+        {
+            if (Directory.Exists(tempRoot))
+            {
+                Directory.Delete(tempRoot, recursive: true);
+            }
         }
     }
 }

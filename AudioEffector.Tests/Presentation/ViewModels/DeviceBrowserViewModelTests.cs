@@ -9,7 +9,9 @@ using AudioEffector.Application.Common;
 using AudioEffector.Domain.Entities;
 using AudioEffector.Domain.Services;
 using AudioEffector.Presentation.Collections;
+using AudioEffector.Presentation.Services;
 using AudioEffector.Presentation.ViewModels;
+using AudioEffector.Tests.Presentation.Helpers;
 using Xunit;
 
 namespace AudioEffector.Tests.Presentation.ViewModels;
@@ -1398,7 +1400,7 @@ public sealed class DeviceBrowserViewModelTests
 
             // Assert
             Assert.Single(notifications);
-            Assert.Equal("Error", notifications[0].Caption);
+            Assert.Equal("エラー", notifications[0].Caption);
             Assert.False(fakeMtp.FileExists(@"\Artist A\Album A\01.mp3"));
             Assert.False(track.IsOnDevice);
             Assert.False(sut.IsTransferring);
@@ -4581,5 +4583,59 @@ public sealed class DeviceBrowserViewModelTests
                 wasTranscoded: true,
                 temporaryDirectoryPath: tempDir));
         }
+    }
+
+    /// <summary>
+    /// showMessage 未指定かつ IDialogService 注入時に MTP 未接続状態で転送を実行した場合、
+    /// IDialogService 経由で日本語エラーダイアログが表示されることを検証します。
+    /// </summary>
+    [Fact]
+    public async Task TransferSelectedAsync_IDialogService注入でMTP未接続時_日本語エラーダイアログが表示されること()
+    {
+        // Arrange
+        var track = new Track
+        {
+            Title = "Song 1",
+            Artist = "Artist A",
+            Album = "Album A",
+            FilePath = @"C:\Music\01.mp3",
+            IsSelected = true
+        };
+        var album = new Album("Album A", "Artist A");
+        album.Tracks.Add(track);
+        var albums = new ObservableCollection<Album> { album };
+        var fakeMtp = new FakeMtpDeviceClient();
+        var dialogService = new FakeDialogService();
+
+        using var sut = new DeviceBrowserViewModel(
+            albums,
+            () => albums,
+            () => { },
+            getFileSizeBytes: null,
+            readDeviceStorageSpace: (_, _) => (false, 0L, 0L),
+            settingsService: null,
+            audioTranscodeService: null,
+            resolveMtpClient: _ => fakeMtp,
+            showMessage: null,
+            dialogService: dialogService);
+
+        sut.SelectedDevice = new MainViewModel.DeviceViewModel
+        {
+            Name = "Disconnected MTP",
+            Type = MainViewModel.DeviceType.MTP,
+            RootPath = @"\"
+        };
+        await sut.CheckDeviceAlbumsAsync();
+        fakeMtp.Disconnect();
+
+        // Act
+        await sut.TransferSelectedAsync();
+
+        // Assert
+        var call = Assert.Single(dialogService.Calls);
+        Assert.Equal(nameof(IDialogService.ShowMessage), call.MethodName);
+        Assert.Equal("エラー", call.Title);
+        Assert.Contains("MTP デバイスが接続されていません", call.Message);
+        Assert.Equal(DialogIcon.Error, call.Icon);
     }
 }

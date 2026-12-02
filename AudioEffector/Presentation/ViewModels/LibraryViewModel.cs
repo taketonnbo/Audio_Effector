@@ -16,6 +16,7 @@ using AudioEffector.Domain.Services;
 using AudioEffector.Domain.ValueObjects;
 using AudioEffector.Infrastructure.Library;
 using AudioEffector.Presentation.Collections;
+using AudioEffector.Presentation.Services;
 using PresentationAlbumArtLoader = AudioEffector.Presentation.AttachedProperties.AlbumArtLoader;
 
 namespace AudioEffector.Presentation.ViewModels;
@@ -36,6 +37,7 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
     private readonly LibraryApplicationService _libraryService;
     private readonly IAudioService _audioService;
     private readonly ISettingsService _settingsService;
+    private readonly IDialogService _dialogService;
     private readonly Func<string, Track> _trackMetadataLoader;
     private readonly Func<string, IEnumerable<string>> _fileEnumerator;
     private readonly object _favoritesLock = new();
@@ -495,13 +497,15 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
     /// <param name="audioService">再生制御サービス</param>
     /// <param name="settingsService">設定サービス</param>
     /// <param name="playlistViewModel">プレイリスト専用ViewModel</param>
+    /// <param name="dialogService">共通カスタムダイアログサービス（任意）</param>
     [Microsoft.Extensions.DependencyInjection.ActivatorUtilitiesConstructor]
     public LibraryViewModel(
         LibraryApplicationService libraryService,
         IAudioService audioService,
         ISettingsService settingsService,
-        PlaylistViewModel? playlistViewModel = null)
-        : this(libraryService, audioService, settingsService, playlistViewModel, trackMetadataLoader: null)
+        PlaylistViewModel? playlistViewModel = null,
+        IDialogService? dialogService = null)
+        : this(libraryService, audioService, settingsService, playlistViewModel, trackMetadataLoader: null, fileEnumerator: null, dialogService: dialogService)
     {
     }
 
@@ -514,17 +518,20 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
     /// <param name="playlistViewModel">プレイリスト専用ViewModel</param>
     /// <param name="trackMetadataLoader">ファイルパスからTrackを生成するメタデータローダー（省略時はTagLibを使用）</param>
     /// <param name="fileEnumerator">フォルダー配下のファイルパスを列挙するデリゲート（省略時は <see cref="Directory.GetFiles(string, string, SearchOption)"/> を使用）</param>
+    /// <param name="dialogService">共通カスタムダイアログサービス（任意）</param>
     public LibraryViewModel(
         LibraryApplicationService libraryService,
         IAudioService audioService,
         ISettingsService settingsService,
         PlaylistViewModel? playlistViewModel,
         Func<string, Track>? trackMetadataLoader,
-        Func<string, IEnumerable<string>>? fileEnumerator = null)
+        Func<string, IEnumerable<string>>? fileEnumerator = null,
+        IDialogService? dialogService = null)
     {
         _libraryService = libraryService ?? throw new ArgumentNullException(nameof(libraryService));
         _audioService = audioService ?? throw new ArgumentNullException(nameof(audioService));
         _settingsService = settingsService ?? throw new ArgumentNullException(nameof(settingsService));
+        _dialogService = dialogService ?? new DialogService();
         _trackMetadataLoader = trackMetadataLoader ?? ExtractTrackFromFile;
         _fileEnumerator = fileEnumerator ?? (folder => Directory.GetFiles(folder, "*.*", SearchOption.AllDirectories));
         Playlist = playlistViewModel;
@@ -1754,13 +1761,14 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
     {
         if (parameter is Album album)
         {
-            var result = MessageBox.Show(
-                $"Remove album '{album.Title}' from Library?\n(Files will NOT be deleted from disk)",
-                "Confirm",
-                MessageBoxButton.YesNo,
-                MessageBoxImage.Question);
+            bool confirmed = _dialogService.ShowConfirmation(
+                $"アルバム '{album.Title}' をライブラリから除外しますか？\n（ディスク上の音楽ファイルは削除されません）",
+                "ライブラリからの除外確認",
+                DialogIcon.Question,
+                DialogButtons.YesNo,
+                isDestructive: true);
 
-            if (result == MessageBoxResult.Yes)
+            if (confirmed)
             {
                 var tracksToRemove = album.Tracks.ToList();
                 _albums.Remove(album);
@@ -2147,13 +2155,14 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
     {
         if (parameter is Track track)
         {
-            var result = MessageBox.Show(
-                $"Remove '{track.Title}' from Library?\n(File will NOT be deleted from disk)",
-                "Confirm",
-                MessageBoxButton.YesNo,
-                MessageBoxImage.Question);
+            bool confirmed = _dialogService.ShowConfirmation(
+                $"'{track.Title}' をライブラリから除外しますか？\n（ディスク上の音楽ファイルは削除されません）",
+                "ライブラリからの除外確認",
+                DialogIcon.Question,
+                DialogButtons.YesNo,
+                isDestructive: true);
 
-            if (result == MessageBoxResult.Yes)
+            if (confirmed)
             {
                 var album = Albums.FirstOrDefault(a => a.Tracks.Contains(track));
                 if (album != null)

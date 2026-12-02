@@ -10,6 +10,7 @@ using AudioEffector.Domain.Repositories;
 using AudioEffector.Infrastructure;
 using AudioEffector.Infrastructure.Ipc;
 using AudioEffector.Presentation;
+using AudioEffector.Presentation.Services;
 using AudioEffector.Presentation.Views;
 using Microsoft.Extensions.DependencyInjection;
 using NLog;
@@ -219,6 +220,21 @@ public partial class App : System.Windows.Application
     }
 
     /// <summary>
+    /// 未処理例外ダイアログに表示する日本語メッセージ・タイトル・詳細情報を構築します
+    /// </summary>
+    /// <param name="exception">発生した例外</param>
+    /// <returns>メッセージ本文・タイトル・詳細情報（例外型・メッセージ・スタックトレース）のタプル</returns>
+    internal static (string Message, string Title, string Details) BuildUnhandledExceptionDialogContent(Exception exception)
+    {
+        ArgumentNullException.ThrowIfNull(exception);
+
+        string message = $"予期しないエラーが発生しました。\n{exception.Message}";
+        const string title = "予期しないエラー";
+        string details = exception.ToString();
+        return (message, title, details);
+    }
+
+    /// <summary>
     /// アプリケーション全体で発生した未処理の例外を処理します
     /// </summary>
     /// <param name="sender">イベントのソース</param>
@@ -226,7 +242,17 @@ public partial class App : System.Windows.Application
     private void App_DispatcherUnhandledException(object sender, System.Windows.Threading.DispatcherUnhandledExceptionEventArgs e)
     {
         Logger.Fatal(e.Exception, "未処理の例外が発生しました。");
-        MessageBox.Show($"An unhandled exception occurred: {e.Exception.Message}\n\nStack Trace:\n{e.Exception.StackTrace}", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+        var (message, title, details) = BuildUnhandledExceptionDialogContent(e.Exception);
+        try
+        {
+            IDialogService dialogService = ServiceProvider?.GetService<IDialogService>() ?? new DialogService();
+            dialogService.ShowError(message, title, details);
+        }
+        catch (Exception dialogException)
+        {
+            Logger.Error(dialogException, "共通エラーダイアログの表示に失敗しました。");
+        }
+
         e.Handled = true;
     }
 }

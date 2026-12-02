@@ -12,7 +12,9 @@ using AudioEffector.Domain.Repositories;
 using AudioEffector.Domain.ValueObjects;
 using AudioEffector.Infrastructure.Ipc;
 using AudioEffector.Infrastructure.Repository;
+using AudioEffector.Presentation.Services;
 using AudioEffector.Presentation.ViewModels;
+using AudioEffector.Tests.Presentation.Helpers;
 using Moq;
 using Xunit;
 
@@ -773,5 +775,100 @@ public sealed class EqualizerViewModelTests
         Assert.False(sut.IsEqualizerEnabled);
         Assert.Contains(nameof(EqualizerViewModel.HeaderStatusText), changedProperties);
         Assert.Contains(nameof(EqualizerViewModel.HeaderStatusToolTip), changedProperties);
+    }
+
+    /// <summary>
+    /// カスタムプリセット削除確認で「いいえ」を選択した場合、日本語の破壊的操作確認が表示されプリセットが削除されないことを検証します。
+    /// </summary>
+    [Fact]
+    public async Task DeleteSelectedPresetAsync_確認ダイアログでいいえ選択時_カスタムプリセットが削除されないこと()
+    {
+        // Arrange
+        var dialogService = new FakeDialogService { ConfirmationResult = false };
+        using var sut = new EqualizerViewModel(
+            _equalizerAppService,
+            _audioAppService,
+            _eventBus,
+            _settingsServiceMock.Object,
+            _legacyAudioServiceMock.Object,
+            dialogService: dialogService);
+        var customPreset = EqualizerPreset.Create10Band("My Custom", [1, 0, 0, 0, 0, 0, 0, 0, 0, 1], isCustom: true);
+        sut.Presets.Add(customPreset);
+        sut.SelectedPreset = customPreset;
+
+        // Act
+        await sut.DeleteSelectedPresetAsync();
+
+        // Assert
+        Assert.Contains(customPreset, sut.Presets);
+        var call = Assert.Single(dialogService.Calls);
+        Assert.Equal(nameof(IDialogService.ShowConfirmation), call.MethodName);
+        Assert.Equal("プリセットの削除", call.Title);
+        Assert.Contains("My Custom", call.Message);
+        Assert.True(call.IsDestructive);
+        Assert.Equal(DialogIcon.Warning, call.Icon);
+    }
+
+    /// <summary>
+    /// カスタムプリセット削除確認で「はい」を選択した場合、カスタムプリセットが削除されることを検証します。
+    /// </summary>
+    [Fact]
+    public async Task DeleteSelectedPresetAsync_確認ダイアログではい選択時_カスタムプリセットが削除されること()
+    {
+        // Arrange
+        var storedValues = new Dictionary<string, string>(StringComparer.Ordinal);
+        var settingsRepoMock = new Mock<ISettingsRepository>();
+        settingsRepoMock.Setup(r => r.GetValueAsync(It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((string key, string? defaultValue, CancellationToken _) =>
+                storedValues.TryGetValue(key, out string? value) ? value : defaultValue);
+        settingsRepoMock.Setup(r => r.SetValueAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .Callback((string key, string value, CancellationToken _) => storedValues[key] = value)
+            .Returns(Task.CompletedTask);
+        settingsRepoMock.Setup(r => r.UpdateValueAsync(It.IsAny<string>(), It.IsAny<Func<string?, string?>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((string key, Func<string?, string?> updater, CancellationToken _) =>
+            {
+                storedValues.TryGetValue(key, out string? current);
+                string? next = updater(current);
+                if (string.Equals(current, next, StringComparison.Ordinal))
+                {
+                    return false;
+                }
+
+                if (next == null)
+                {
+                    storedValues.Remove(key);
+                }
+                else
+                {
+                    storedValues[key] = next;
+                }
+
+                return true;
+            });
+        var equalizerAppService = new EqualizerApplicationService(
+            _audioEngineMock.Object,
+            settingsRepoMock.Object,
+            _eventBus,
+            _legacyAudioServiceMock.Object);
+
+        var dialogService = new FakeDialogService { ConfirmationResult = true };
+        using var sut = new EqualizerViewModel(
+            equalizerAppService,
+            _audioAppService,
+            _eventBus,
+            _settingsServiceMock.Object,
+            _legacyAudioServiceMock.Object,
+            dialogService: dialogService);
+        var customPreset = EqualizerPreset.Create10Band("My Custom", [1, 0, 0, 0, 0, 0, 0, 0, 0, 1], isCustom: true);
+        await equalizerAppService.SaveCustomPresetAsync(customPreset);
+        sut.Presets.Add(customPreset);
+        sut.SelectedPreset = customPreset;
+
+        // Act
+        await sut.DeleteSelectedPresetAsync();
+
+        // Assert
+        Assert.DoesNotContain(customPreset, sut.Presets);
+        Assert.Single(dialogService.Calls);
     }
 }

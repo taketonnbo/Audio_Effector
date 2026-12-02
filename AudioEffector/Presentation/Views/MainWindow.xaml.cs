@@ -9,6 +9,7 @@ using System.Windows.Media;
 using System.Windows.Threading;
 using AudioEffector.Application.ApplicationServices;
 using AudioEffector.Domain.Entities;
+using AudioEffector.Presentation.Services;
 using AudioEffector.Presentation.ViewModels;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -42,6 +43,7 @@ public partial class MainWindow : Window
     private const int SIZE_MAXIMIZED = 2;
 
     private readonly ISettingsService _settingsService;
+    private readonly IDialogService _dialogService;
     private readonly WindowShortcutHandler _shortcutHandler = new();
     private readonly SeekSliderInteractionController _seekSliderController = new();
     private MainViewModel? _subscribedViewModel;
@@ -55,7 +57,10 @@ public partial class MainWindow : Window
     /// <summary>
     /// インスタンスを初期化します
     /// </summary>
-    public MainWindow() : this(App.ServiceProvider?.GetService<MainViewModel>() ?? new MainViewModel())
+    public MainWindow()
+        : this(
+            App.ServiceProvider?.GetService<MainViewModel>() ?? new MainViewModel(),
+            App.ServiceProvider?.GetService<IDialogService>())
     {
     }
 
@@ -63,7 +68,9 @@ public partial class MainWindow : Window
     /// ViewModelを指定してインスタンスを初期化します
     /// </summary>
     /// <param name="viewModel">メインViewModel</param>
-    public MainWindow(MainViewModel viewModel)
+    /// <param name="dialogService">共通カスタムダイアログサービス（任意）</param>
+    [ActivatorUtilitiesConstructor]
+    public MainWindow(MainViewModel viewModel, IDialogService? dialogService = null)
     {
         InitializeComponent();
         AttachSeekSliderHandlers();
@@ -73,6 +80,9 @@ public partial class MainWindow : Window
             ? Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetService<ISettingsService>(App.ServiceProvider)
             : null)
             ?? viewModel.SettingsService;
+        _dialogService = dialogService
+            ?? App.ServiceProvider?.GetService<IDialogService>()
+            ?? new DialogService();
 
         _shortcutHandler.UpdateSettings(_settingsService.LoadSettings());
         this.Loaded += MainWindow_Loaded;
@@ -685,8 +695,13 @@ public partial class MainWindow : Window
     {
         if (DataContext is MainViewModel vm && vm.DeviceBrowser.IsTransferring)
         {
-            var result = MessageBox.Show("現在データ転送中です。本当にアプリを終了してよろしいですか？\n（終了すると転送が中断されます）", "終了確認", MessageBoxButton.YesNo, MessageBoxImage.Warning);
-            if (result == MessageBoxResult.No)
+            bool shouldExit = _dialogService.ShowConfirmation(
+                "現在データ転送中です。本当にアプリを終了してよろしいですか？\n（終了すると転送が中断されます）",
+                "終了確認",
+                DialogIcon.Warning,
+                DialogButtons.YesNo,
+                isDestructive: true);
+            if (!shouldExit)
             {
                 e.Cancel = true;
                 return;
