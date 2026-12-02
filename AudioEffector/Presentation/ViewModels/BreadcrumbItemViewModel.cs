@@ -70,11 +70,13 @@ public sealed class BreadcrumbItemViewModel : ViewModelBase
                 return;
             }
 
-            if (SetProperty(ref _isDropDownOpen, value) && value)
+            if (value && !_isDropDownOpen)
             {
                 _onDropDownOpening?.Invoke(this);
                 EnsureSiblingsLoaded();
             }
+
+            SetProperty(ref _isDropDownOpen, value);
         }
     }
 
