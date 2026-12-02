@@ -382,10 +382,30 @@
                 </StackPanel>
             </Border>
 
-            <Button Command="{Binding TransferSelectedCommand}" Height="50" Background="#00FFFF" IsEnabled="{Binding IsTransferring, Converter={StaticResource InvertBool}}">
+            <TextBlock x:Name="TransferDisabledHintTextBlock"
+                       Text="{Binding TransferDisabledHint}"
+                       Visibility="{Binding HasTransferDisabledHint, Converter={StaticResource BoolToVis}}"
+                       Foreground="{DynamicResource MutedTextForegroundBrush}"
+                       FontSize="12"
+                       HorizontalAlignment="Center"
+                       TextAlignment="Center"
+                       TextWrapping="Wrap"
+                       Margin="0,0,0,6"/>
+
+            <Button x:Name="TransferSelectedButton"
+                    Command="{Binding TransferSelectedCommand}"
+                    Height="50"
+                    ToolTip="{Binding TransferDisabledToolTip}"
+                    ToolTipService.ShowOnDisabled="True">
                 <Button.Style>
                     <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+                        <Setter Property="Background" Value="#00FFFF"/>
                         <Style.Triggers>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Background" Value="#404040"/>
+                                <Setter Property="Foreground" Value="#AAAAAA"/>
+                                <Setter Property="Opacity" Value="0.75"/>
+                            </Trigger>
                             <DataTrigger Binding="{Binding IsTransferring}" Value="True">
                                 <Setter Property="Background" Value="#404040"/>
                                 <Setter Property="Foreground" Value="#AAAAAA"/>
@@ -394,7 +414,18 @@
                     </Style>
                 </Button.Style>
                 <Grid>
-                    <TextBlock Text="TRANSFER SELECTED" FontWeight="Bold" FontSize="16" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="{Binding IsTransferring, Converter={StaticResource BoolToVis}, ConverterParameter=Invert}" Foreground="#000000"/>
+                    <TextBlock Text="TRANSFER SELECTED" FontWeight="Bold" FontSize="16" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="{Binding IsTransferring, Converter={StaticResource BoolToVis}, ConverterParameter=Invert}">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="Foreground" Value="#000000"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding CanTransferSelected}" Value="False">
+                                        <Setter Property="Foreground" Value="#CCCCCC"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
                     <TextBlock Text="TRANSFERRING..." FontWeight="Bold" FontSize="16" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="{Binding IsTransferring, Converter={StaticResource BoolToVis}}" Foreground="#FFFFFF"/>
                 </Grid>
             </Button>
