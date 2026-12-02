@@ -23,46 +23,45 @@ public partial class CommonMessageDialog : Window
     private DialogResultType _negativeResult;
 
     /// <summary>
-    /// ユーザーが選択したダイアログ結果を取得します。
-    /// ウィンドウの閉じる操作等で明示的なボタン押下なしに閉じられた場合は、安全側の既定結果を返します。
+    /// ユーザーが選択したダイアログ結果を取得します
+    /// ウィンドウの閉じる操作等で明示的なボタン押下なしに閉じられた場合は安全側の既定結果を返します
     /// </summary>
     public DialogResultType Result { get; private set; }
 
     /// <summary>
-    /// 表示対象のアイコン種別を取得します。
+    /// 表示対象のアイコン種別を取得します
     /// </summary>
     public DialogIcon DialogIcon { get; }
 
     /// <summary>
-    /// 表示対象のボタン構成を取得します。
+    /// 表示対象のボタン構成を取得します
     /// </summary>
     public DialogButtons DialogButtons => _buttons;
 
     /// <summary>
-    /// 破壊的操作の確認ダイアログとして構成されているかどうかを取得します。
+    /// 破壊的操作の確認ダイアログとして構成されているかどうかを取得します
     /// </summary>
     public bool IsDestructive { get; }
 
     /// <summary>
-    /// 詳細情報テキストを取得します。
+    /// 詳細情報テキストを取得します
     /// </summary>
     public string? Details { get; }
 
     /// <summary>
-    /// 単体テスト用にクリップボード書き込み処理を差し替えるための内部フック。
-    /// 未設定時は <see cref="Clipboard.SetText(string)"/> を使用します。
+    /// 単体テスト用にクリップボード書き込み処理を差し替えるための内部フック（未設定時は <see cref="Clipboard.SetText(string)"/> を使用）
     /// </summary>
     internal Func<string, bool>? ClipboardWriter { get; set; }
 
     /// <summary>
-    /// 指定されたメッセージ・タイトル・ボタン構成・アイコンで共通ダイアログを初期化します。
+    /// 指定されたメッセージ・タイトル・ボタン構成・アイコンで共通ダイアログを初期化します
     /// </summary>
-    /// <param name="message">本文メッセージ。</param>
-    /// <param name="title">ダイアログタイトル。</param>
-    /// <param name="buttons">表示するボタン構成。</param>
-    /// <param name="icon">表示するアイコン種別。</param>
-    /// <param name="details">折りたたみ表示する詳細情報（未指定時は非表示）。</param>
-    /// <param name="isDestructive">破壊的操作の確認かどうか。<see langword="true"/> の場合は否定側ボタンを既定フォーカスにします。</param>
+    /// <param name="message">本文メッセージ</param>
+    /// <param name="title">ダイアログタイトル</param>
+    /// <param name="buttons">表示するボタン構成</param>
+    /// <param name="icon">表示するアイコン種別</param>
+    /// <param name="details">折りたたみ表示する詳細情報（未指定時は非表示）</param>
+    /// <param name="isDestructive">破壊的操作の確認かどうか（<see langword="true"/> の場合は否定側ボタンを既定フォーカスとする）</param>
     public CommonMessageDialog(
         string message,
         string title,
