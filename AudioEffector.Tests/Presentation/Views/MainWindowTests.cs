@@ -1,8 +1,22 @@
 using System;
 using System.IO;
+using System.Linq;
+using System.Threading;
+using System.Windows.Controls;
+using System.Windows.Input;
 using System.Xml.Linq;
+using AudioEffector.Tests.Presentation.Helpers;
+using AudioEffector.Application.ApplicationServices;
+using AudioEffector.Application.Common;
 using AudioEffector.Domain.Entities;
+using AudioEffector.Domain.Repositories;
+using AudioEffector.Domain.Services;
+using AudioEffector.Infrastructure.Audio;
+using AudioEffector.Infrastructure.Library;
+using AudioEffector.Presentation.ViewModels;
 using AudioEffector.Presentation.Views;
+using Microsoft.Extensions.DependencyInjection;
+using Moq;
 using Xunit;
 
 namespace AudioEffector.Tests.Presentation.Views;
@@ -568,6 +582,193 @@ public sealed class MainWindowTests
         Assert.Equal("{Binding IsSidebarPinned, Mode=OneWay}", (string?)sidebar.Attribute("IsPinned"));
         Assert.Null(workspaceGrid.Attribute("Margin"));
         Assert.Equal("200,0,0,0", (string?)pinnedMarginSetter.Attribute("Value"));
+    }
+
+    /// <summary>
+    /// MainWindow.xaml の Zen Mode 解除フロートボタン（ZenModeExitButton）が
+    /// IsZenMode 連動の Collapsed 可視性・Panel.ZIndex="40"・ExitZenModeCommand・キーボードフォーカス枠トリガー・
+    /// リアルタイムエフェクト非使用で定義されていることを検証します
+    /// </summary>
+    [Fact]
+    public void MainWindowXaml_ZenMode解除フロートボタン定義_ZIndexと可視性バインドとフォーカス枠トリガーが仕様通りであること()
+    {
+        // Arrange
+        string? repoRoot = FindRepositoryRoot(AppContext.BaseDirectory);
+        Assert.NotNull(repoRoot);
+        string mainWindowXamlPath = Path.Combine(repoRoot!, "AudioEffector", "Presentation", "Views", "MainWindow.xaml");
+        var sut = XDocument.Load(mainWindowXamlPath);
+        XNamespace wpfn = "http://schemas.microsoft.com/winfx/2006/xaml/presentation";
+        XNamespace xNs = "http://schemas.microsoft.com/winfx/2006/xaml";
+
+        // Act
+        var exitButton = Enumerable.Single(
+            sut.Descendants(wpfn + "Button"),
+            el => string.Equals((string?)el.Attribute(xNs + "Name"), "ZenModeExitButton", StringComparison.Ordinal));
+        var focusTrigger = Enumerable.Single(
+            exitButton.Descendants(wpfn + "Trigger"),
+            t => string.Equals((string?)t.Attribute("Property"), "IsKeyboardFocused", StringComparison.Ordinal)
+                && string.Equals((string?)t.Attribute("Value"), "True", StringComparison.Ordinal));
+        var rightPanelShiftTrigger = Enumerable.Single(
+            exitButton.Descendants(wpfn + "DataTrigger"),
+            dt => string.Equals((string?)dt.Attribute("Binding"), "{Binding IsRightPanelOpen}", StringComparison.Ordinal)
+                && string.Equals((string?)dt.Attribute("Value"), "True", StringComparison.Ordinal));
+        var dropShadows = Enumerable.ToList(exitButton.Descendants(wpfn + "DropShadowEffect"));
+        var blurEffects = Enumerable.ToList(exitButton.Descendants(wpfn + "BlurEffect"));
+
+        // Assert
+        Assert.Equal("40", (string?)exitButton.Attribute("Panel.ZIndex"));
+        Assert.Equal("{Binding ExitZenModeCommand}", (string?)exitButton.Attribute("Command"));
+        Assert.Equal("{Binding IsZenMode, Converter={StaticResource BoolToVis}, FallbackValue=Collapsed}", (string?)exitButton.Attribute("Visibility"));
+        Assert.Equal("Right", (string?)exitButton.Attribute("HorizontalAlignment"));
+        Assert.Equal("Top", (string?)exitButton.Attribute("VerticalAlignment"));
+        Assert.NotNull(focusTrigger);
+        Assert.NotNull(rightPanelShiftTrigger);
+        Assert.Empty(dropShadows);
+        Assert.Empty(blurEffects);
+    }
+
+    /// <summary>
+    /// Zen Mode 中にコマンドパレットを開いて Esc を押した場合はまずコマンドパレットのみが閉じて Zen Mode は維持され、
+    /// 次の Esc で Zen Mode が解除されること、および IME 変換中やモーダル／メニュー表示中の Esc で誤解除されないことを検証します
+    /// </summary>
+    [Fact]
+    public void HandleZenModeKeyInput_ZenMode中のEscキー入力_モーダルやIME変換を優先保護し通常Escのみ解除すること()
+    {
+        // Arrange
+        IServiceProvider? previousProvider = App.ServiceProvider;
+        var storedSettings = new AppSettings { IsSidebarPinned = true };
+        var settingsMock = new Mock<ISettingsService>();
+        settingsMock.Setup(s => s.LoadSettings()).Returns(() => storedSettings);
+        settingsMock
+            .Setup(s => s.UpdateSettings(It.IsAny<Action<AppSettings>>()))
+            .Callback<Action<AppSettings>>(update => update(storedSettings));
+
+        using var provider = CreateMinimalZenModeTestServiceProvider(settingsMock.Object);
+        try
+        {
+            App.ServiceProvider = provider;
+            using var vm = new MainViewModel();
+            vm.IsSidebarPinned = true;
+            vm.IsPlayQueuePanelOpen = true;
+            vm.EnterZenMode();
+            Assert.True(vm.IsZenMode);
+
+            // Act & Assert 1: Zen Mode 中にコマンドパレットを開いて Esc → まずコマンドパレットのみ閉じる
+            vm.CommandPalette.Open(CommandPaletteMode.Search);
+            Assert.True(vm.CommandPalette.IsOpen);
+
+            var paletteEscResult = MainWindow.HandleCommandPaletteKeyInput(Key.Escape, ModifierKeys.None, vm.CommandPalette);
+            Assert.Equal(MainWindow.CommandPaletteKeyHandlingResult.Handled, paletteEscResult);
+            Assert.False(vm.CommandPalette.IsOpen);
+            Assert.True(vm.IsZenMode);
+
+            // Act & Assert 2: コマンドパレットが開いたまま HandleZenModeKeyInput を直接呼んでも解除しない（二重防御）
+            vm.CommandPalette.Open(CommandPaletteMode.Command);
+            Assert.False(MainWindow.HandleZenModeKeyInput(Key.Escape, ModifierKeys.None, vm));
+            Assert.True(vm.IsZenMode);
+            vm.CommandPalette.Close();
+
+            // Act & Assert 3: IME 変換中の Esc は横取りせず Zen Mode を維持する
+            Assert.False(MainWindow.HandleZenModeKeyInput(Key.Escape, ModifierKeys.None, vm, isImeProcessed: true));
+            Assert.True(vm.IsZenMode);
+
+            // Act & Assert 4: モーダルダイアログ／メニュー展開中の Esc は横取りせず Zen Mode を維持する
+            Assert.False(MainWindow.HandleZenModeKeyInput(Key.Escape, ModifierKeys.None, vm, hasBlockingOverlayOrDialog: true));
+            Assert.True(vm.IsZenMode);
+
+            // Act & Assert 5: 修飾キー付き Esc（Ctrl+Esc）では解除しない
+            Assert.False(MainWindow.HandleZenModeKeyInput(Key.Escape, ModifierKeys.Control, vm));
+            Assert.True(vm.IsZenMode);
+
+            // Act & Assert 6: 通常の Esc で Zen Mode が解除され直前のペイン状態へ復元されること
+            Assert.True(MainWindow.HandleZenModeKeyInput(Key.Escape, ModifierKeys.None, vm));
+            Assert.False(vm.IsZenMode);
+            Assert.True(vm.IsSidebarPinned);
+            Assert.True(vm.IsPlayQueuePanelOpen);
+
+            // Act & Assert 7: Zen Mode オフ時の Esc は false を返すこと
+            Assert.False(MainWindow.HandleZenModeKeyInput(Key.Escape, ModifierKeys.None, vm));
+        }
+        finally
+        {
+            App.ServiceProvider = previousProvider;
+        }
+    }
+
+    /// <summary>
+    /// LrcPreviewLineViewModel がインライン編集中の TextBox にフォーカスがある場合は IsInlineEditFocused が true を返し、
+    /// Zen Mode 中の Esc で編集キャンセルが優先保護されること、および編集終了後や通常 TextBox では false を返すことを検証します
+    /// </summary>
+    [Fact]
+    public void IsInlineEditFocused_LrcPreviewLine編集中TextBoxの場合_Trueを返し非編集中や通常TextBoxではFalseを返すこと()
+    {
+        WpfStaTestHelper.RunInStaThread(() =>
+        {
+            // Arrange
+            var lineVm = new LrcPreviewLineViewModel(0, TimeSpan.FromSeconds(1), "Sample lyric");
+            var lrcEditBox = new TextBox { DataContext = lineVm };
+            var normalTextBox = new TextBox();
+
+            // Act & Assert 1: 編集開始前は false
+            Assert.False(MainWindow.IsInlineEditFocused(lrcEditBox));
+            Assert.False(MainWindow.IsInlineEditFocused(normalTextBox));
+            Assert.False(MainWindow.IsInlineEditFocused(null));
+
+            // Act & Assert 2: インライン編集中は true（Esc による Zen Mode 誤解除を抑止できる）
+            lineVm.BeginEditCommand.Execute(null);
+            Assert.True(lineVm.IsEditing);
+            Assert.True(MainWindow.IsInlineEditFocused(lrcEditBox));
+
+            // Act & Assert 3: 編集キャンセル後は false に戻る
+            lineVm.CancelEditCommand.Execute(null);
+            Assert.False(lineVm.IsEditing);
+            Assert.False(MainWindow.IsInlineEditFocused(lrcEditBox));
+        });
+    }
+
+    private static ServiceProvider CreateMinimalZenModeTestServiceProvider(ISettingsService settingsService)
+    {
+        var audioServiceMock = new Mock<IAudioService>();
+        audioServiceMock.Setup(a => a.UserQueue).Returns(Array.Empty<Track>());
+        audioServiceMock.Setup(a => a.AlbumQueue).Returns(Array.Empty<Track>());
+
+        var trackRepoMock = new Mock<ITrackRepository>();
+        trackRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>())).ReturnsAsync(Array.Empty<Track>());
+        var favoriteRepoMock = new Mock<IFavoriteRepository>();
+        favoriteRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>())).ReturnsAsync(Array.Empty<FavoriteTrackEntry>());
+        var recentRepoMock = new Mock<IRecentTrackRepository>();
+        recentRepoMock.Setup(r => r.Load()).Returns(Array.Empty<RecentTrackEntry>());
+        var statsRepoMock = new Mock<IListeningStatsRepository>();
+        statsRepoMock.Setup(r => r.Load()).Returns(new ListeningStatsData());
+        var lyricsProviderMock = new Mock<ILyricsProvider>();
+
+        var eventBus = new InMemoryEventBus();
+        var libraryService = new LibraryApplicationService(
+            trackRepoMock.Object,
+            favoriteRepoMock.Object,
+            new TagLibMetadataExtractor(),
+            eventBus);
+        var lyricsService = new LyricsApplicationService(lyricsProviderMock.Object, eventBus);
+
+        var uiDispatcherMock = new Mock<IUiDispatcher>();
+        uiDispatcherMock.Setup(d => d.Invoke(It.IsAny<Action>())).Callback<Action>(a => a());
+        uiDispatcherMock.Setup(d => d.BeginInvoke(It.IsAny<Action>())).Callback<Action>(a => a());
+
+        var services = new ServiceCollection();
+        services.AddSingleton<IEventBus>(eventBus);
+        services.AddSingleton(uiDispatcherMock.Object);
+        services.AddSingleton(settingsService);
+        services.AddSingleton(audioServiceMock.Object);
+        services.AddSingleton(new Mock<IAudioEngine>().Object);
+        services.AddSingleton(statsRepoMock.Object);
+        services.AddSingleton(recentRepoMock.Object);
+        services.AddSingleton(new Mock<IAudioTranscodeService>().Object);
+        services.AddSingleton(libraryService);
+        services.AddSingleton(lyricsService);
+        services.AddSingleton<ListeningStatsApplicationService>();
+        services.AddSingleton<PlayerControlViewModel>();
+
+        return services.BuildServiceProvider();
     }
 
     private static string? FindRepositoryRoot(string startDir)

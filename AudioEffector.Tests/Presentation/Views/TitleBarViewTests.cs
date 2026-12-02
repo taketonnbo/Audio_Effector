@@ -590,6 +590,78 @@ public sealed class TitleBarViewTests
         });
     }
 
+    /// <summary>
+    /// ウィンドウメニューのフォーカスモード（Zen Mode）およびレイアウトプリセット 3 種（鑑賞／歌詞・タグ編集／初期状態）が
+    /// クリックで正しくコマンド実行・チェック状態連動し、Dark / Light 両テーマでバインディングエラー 0 件であることを検証します
+    /// </summary>
+    [Fact]
+    public void TitleBarView_ウィンドウメニューのZenModeとレイアウトプリセット_クリックで連動し両テーマでエラー0件であること()
+    {
+        WpfStaTestHelper.RunInStaThread(() =>
+        {
+            // Arrange
+            using var listener = new BindingErrorTraceListener();
+            var vm = new FakeTitleBarDataContext();
+            var sut = new TitleBarView { DataContext = vm };
+            var hostWindow = new Window
+            {
+                Width = 1000,
+                Height = 120,
+                ShowInTaskbar = false,
+                WindowStyle = WindowStyle.None,
+                Left = -20000,
+                Top = -20000,
+                Content = sut
+            };
+            hostWindow.Resources.MergedDictionaries.Add(WpfStaTestHelper.CreateThemeDictionary("DarkTheme.xaml"));
+
+            try
+            {
+                hostWindow.Show();
+                hostWindow.UpdateLayout();
+
+                var zenItem = Assert.IsType<MenuItem>(sut.FindName("WindowZenModeMenuItem"));
+                var presetsSubmenu = Assert.IsType<MenuItem>(sut.FindName("WindowLayoutPresetsMenuItem"));
+                var listeningItem = Assert.IsType<MenuItem>(sut.FindName("WindowPresetListeningMenuItem"));
+                var editingItem = Assert.IsType<MenuItem>(sut.FindName("WindowPresetEditingMenuItem"));
+                var defaultItem = Assert.IsType<MenuItem>(sut.FindName("WindowPresetDefaultMenuItem"));
+
+                Assert.NotNull(presetsSubmenu);
+                Assert.False(zenItem.IsChecked);
+
+                // Act 1: Zen Mode 切替
+                InvokeMenuItem(zenItem);
+                hostWindow.UpdateLayout();
+
+                // Assert 1
+                Assert.True(vm.IsZenMode);
+                Assert.True(zenItem.IsChecked);
+
+                // Act 2: 各レイアウトプリセットをクリック実行
+                InvokeMenuItem(listeningItem);
+                Assert.Equal(WorkspaceLayoutPreset.Listening, vm.LastAppliedPreset);
+
+                InvokeMenuItem(editingItem);
+                Assert.Equal(WorkspaceLayoutPreset.Editing, vm.LastAppliedPreset);
+
+                InvokeMenuItem(defaultItem);
+                Assert.Equal(WorkspaceLayoutPreset.Default, vm.LastAppliedPreset);
+
+                // Act 3: Light テーマへ切替
+                hostWindow.Resources.MergedDictionaries.Clear();
+                hostWindow.Resources.MergedDictionaries.Add(WpfStaTestHelper.CreateThemeDictionary("LightTheme.xaml"));
+                hostWindow.UpdateLayout();
+
+                // Assert 3
+                Assert.False(listener.HasErrors, $"バインディングエラーが発生しました: {string.Join("; ", listener.Errors)}");
+            }
+            finally
+            {
+                hostWindow.Close();
+            }
+        });
+    }
+
     private static void InvokeToggleButton(ToggleButton button)
     {
         MethodInfo? onClick = typeof(ToggleButton).GetMethod("OnClick", BindingFlags.Instance | BindingFlags.NonPublic);
@@ -633,6 +705,7 @@ public sealed class TitleBarViewTests
         private bool _isRightPanelOpen;
         private bool _isPlayQueuePanelOpen;
         private bool _isAlwaysOnTop;
+        private bool _isZenMode;
         private bool _isBreadcrumbVisible = true;
         private bool _isDarkTheme = true;
         private bool _isLyricsViewVisible;
@@ -650,6 +723,14 @@ public sealed class TitleBarViewTests
             ToggleRightPanelCommand = new RelayCommand(_ => IsRightPanelOpen = !IsRightPanelOpen);
             TogglePlayQueuePanelCommand = new RelayCommand(_ => IsPlayQueuePanelOpen = !IsPlayQueuePanelOpen);
             ToggleAlwaysOnTopCommand = new RelayCommand(_ => IsAlwaysOnTop = !IsAlwaysOnTop);
+            ToggleZenModeCommand = new RelayCommand(_ => IsZenMode = !IsZenMode);
+            ApplyLayoutPresetCommand = new RelayCommand(param =>
+            {
+                if (param is WorkspaceLayoutPreset preset)
+                {
+                    LastAppliedPreset = preset;
+                }
+            });
             ToggleBreadcrumbVisibilityCommand = new RelayCommand(_ => IsBreadcrumbVisible = !IsBreadcrumbVisible);
             ToggleThemeCommand = new RelayCommand(_ => IsDarkTheme = !IsDarkTheme);
             OpenCommandPaletteCommand = new RelayCommand(_ => { });
@@ -722,6 +803,21 @@ public sealed class TitleBarViewTests
                 }
             }
         }
+
+        public bool IsZenMode
+        {
+            get => _isZenMode;
+            set
+            {
+                if (_isZenMode != value)
+                {
+                    _isZenMode = value;
+                    OnPropertyChanged();
+                }
+            }
+        }
+
+        public WorkspaceLayoutPreset? LastAppliedPreset { get; private set; }
 
         public bool IsBreadcrumbVisible
         {
@@ -823,6 +919,10 @@ public sealed class TitleBarViewTests
         public ICommand TogglePlayQueuePanelCommand { get; }
 
         public ICommand ToggleAlwaysOnTopCommand { get; }
+
+        public ICommand ToggleZenModeCommand { get; }
+
+        public ICommand ApplyLayoutPresetCommand { get; }
 
         public ICommand ToggleBreadcrumbVisibilityCommand { get; }
 

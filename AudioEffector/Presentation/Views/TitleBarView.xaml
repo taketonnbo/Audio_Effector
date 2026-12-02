@@ -180,6 +180,27 @@
                                       IsChecked="{Binding IsAlwaysOnTop, Mode=OneWay, FallbackValue=False}"
                                       Command="{Binding ToggleAlwaysOnTopCommand}"/>
                             <Separator/>
+                            <MenuItem x:Name="WindowZenModeMenuItem"
+                                      Header="フォーカスモード (Zen Mode)"
+                                      IsChecked="{Binding IsZenMode, Mode=OneWay, FallbackValue=False}"
+                                      Command="{Binding ToggleZenModeCommand}"/>
+                            <MenuItem x:Name="WindowLayoutPresetsMenuItem"
+                                      Header="レイアウトプリセット">
+                                <MenuItem x:Name="WindowPresetListeningMenuItem"
+                                          Header="鑑賞モード"
+                                          Command="{Binding ApplyLayoutPresetCommand}"
+                                          CommandParameter="{x:Static vm:WorkspaceLayoutPreset.Listening}"/>
+                                <MenuItem x:Name="WindowPresetEditingMenuItem"
+                                          Header="歌詞・タグ編集モード"
+                                          Command="{Binding ApplyLayoutPresetCommand}"
+                                          CommandParameter="{x:Static vm:WorkspaceLayoutPreset.Editing}"/>
+                                <Separator/>
+                                <MenuItem x:Name="WindowPresetDefaultMenuItem"
+                                          Header="初期状態にリセット"
+                                          Command="{Binding ApplyLayoutPresetCommand}"
+                                          CommandParameter="{x:Static vm:WorkspaceLayoutPreset.Default}"/>
+                            </MenuItem>
+                            <Separator/>
                             <MenuItem x:Name="WindowResetLayoutMenuItem"
                                       Header="レイアウトを初期状態にリセット"
                                       Command="{Binding ResetLayoutCommand}"/>
