@@ -518,7 +518,10 @@ public sealed class FolderViewModelTests : IDisposable
             {
                 if (System.Windows.Application.Current == null)
                 {
-                    _ = new System.Windows.Application();
+                    _ = new System.Windows.Application
+                    {
+                        ShutdownMode = ShutdownMode.OnExplicitShutdown,
+                    };
                 }
 
                 // Arrange
@@ -572,5 +575,163 @@ public sealed class FolderViewModelTests : IDisposable
         {
             throw threadEx;
         }
+    }
+
+    /// <summary>
+    /// 履歴クリア確認ダイアログでキャンセルされた場合、履歴が削除されず保持されることを検証します
+    /// </summary>
+    [Fact]
+    public void ClearRecentFoldersCommand_確認ダイアログがキャンセルされた場合_履歴が保持されること()
+    {
+        // Arrange
+        _settings.RecentScannedFolders = new()
+        {
+            new RecentScannedFolderEntry { Path = _tempDir, LastScannedAtUtc = DateTime.UtcNow },
+        };
+        var dialogMock = new Mock<IDialogService>();
+        dialogMock
+            .Setup(d => d.ShowConfirmation(
+                It.IsAny<string>(),
+                It.IsAny<string>(),
+                It.IsAny<DialogIcon>(),
+                It.IsAny<DialogButtons>(),
+                true))
+            .Returns(false);
+
+        using var sut = new FolderViewModel(
+            _settingsServiceMock.Object,
+            _ => { },
+            dialogService: dialogMock.Object);
+
+        // Act
+        sut.ClearRecentFoldersCommand.Execute(null);
+
+        // Assert
+        Assert.True(sut.HasRecentScannedFolders);
+        Assert.Single(sut.RecentScannedFolders);
+        Assert.Single(_settings.RecentScannedFolders);
+    }
+
+    /// <summary>
+    /// クイックアクセス名称変更で空白のみが入力された場合、警告表示となり元の名称が維持されることを検証します
+    /// </summary>
+    [Fact]
+    public void RenameQuickAccessFolderCommand_空白のみ入力された場合_元の名称が維持され警告メッセージが表示されること()
+    {
+        // Arrange
+        _settings.QuickAccessFolders = new()
+        {
+            new QuickAccessFolderEntry { Name = "元の名前", Path = _tempDir },
+        };
+        using var sut = new FolderViewModel(
+            _settingsServiceMock.Object,
+            _ => { },
+            promptNameDialog: (_, _) => "   ");
+
+        // Act
+        sut.RenameQuickAccessFolderCommand.Execute(sut.QuickAccessFolders[0]);
+
+        // Assert
+        Assert.Equal("元の名前", sut.QuickAccessFolders[0].DisplayName);
+        Assert.Equal("元の名前", _settings.QuickAccessFolders[0].Name);
+        Assert.Contains("空にできません", sut.ScanStatusText);
+    }
+
+    /// <summary>
+    /// ViewModel 経由で上限件数（10件）を超えるフォルダを順次スキャンした場合、古い履歴が自動トリミングされることを検証します
+    /// </summary>
+    [Fact]
+    public void ScanNewFolderCommand_上限件数を超えてスキャンした場合_最新10件のみ保持されること()
+    {
+        // Arrange
+        string nextPath = string.Empty;
+        using var sut = new FolderViewModel(
+            _settingsServiceMock.Object,
+            _ => { },
+            selectFolderDialog: _ => nextPath);
+
+        int totalFolders = AppSettings.MaxRecentScannedFolders + 3;
+
+        // Act
+        for (int i = 0; i < totalFolders; i++)
+        {
+            string dir = Path.Combine(_tempDir, $"Folder_{i:D2}");
+            Directory.CreateDirectory(dir);
+            nextPath = dir;
+            sut.ScanNewFolderCommand.Execute(null);
+        }
+
+        // Assert
+        Assert.Equal(AppSettings.MaxRecentScannedFolders, sut.RecentScannedFolders.Count);
+        Assert.Equal(AppSettings.MaxRecentScannedFolders, _settings.RecentScannedFolders.Count);
+        Assert.EndsWith($"Folder_{totalFolders - 1:D2}", sut.RecentScannedFolders[0].Path);
+        Assert.EndsWith("Folder_03", sut.RecentScannedFolders[^1].Path);
+    }
+
+    /// <summary>
+    /// LibraryViewModel がスキャン中（IsLoading == true）の間、新規追加したスキャン・登録系コマンドの CanExecute が false になることを検証します
+    /// </summary>
+    [Fact]
+    public async Task IsScanningがtrueの間_新規スキャンおよび登録系コマンドのCanExecuteがfalseになること()
+    {
+        // Arrange
+        string file1 = Path.Combine(_tempDir, "slow_song.mp3");
+        File.WriteAllText(file1, "dummy");
+        _settings.LastLibraryPath = _tempDir;
+        _settings.QuickAccessFolders = new()
+        {
+            new QuickAccessFolderEntry { Name = "テスト", Path = _tempDir },
+        };
+        _settings.RecentScannedFolders = new()
+        {
+            new RecentScannedFolderEntry { Path = _tempDir, LastScannedAtUtc = DateTime.UtcNow },
+        };
+
+        using var enteredLoadGate = new ManualResetEventSlim(false);
+        using var releaseLoadGate = new ManualResetEventSlim(false);
+
+        using var libraryVm = new LibraryViewModel(
+            _libraryAppService,
+            _audioServiceMock.Object,
+            _settingsServiceMock.Object,
+            playlistViewModel: null,
+            trackMetadataLoader: path =>
+            {
+                enteredLoadGate.Set();
+                releaseLoadGate.Wait(TimeSpan.FromSeconds(5));
+                return new Track
+                {
+                    FilePath = path,
+                    Title = "Slow Song",
+                    Artist = "Artist",
+                    Album = "Album",
+                };
+            });
+
+        using var sut = new FolderViewModel(_settingsServiceMock.Object, libraryVm);
+
+        // Act
+        Task loadTask = libraryVm.LoadLibraryAsync(_tempDir);
+        Assert.True(enteredLoadGate.Wait(TimeSpan.FromSeconds(5)));
+
+        bool canAddQuickAccess = sut.AddQuickAccessFolderCommand.CanExecute(null);
+        bool canPinCurrent = sut.PinCurrentFolderToQuickAccessCommand.CanExecute(null);
+        bool canPinRecent = sut.PinRecentFolderToQuickAccessCommand.CanExecute(sut.RecentScannedFolders[0]);
+        bool canScanQuickAccess = sut.ScanQuickAccessFolderCommand.CanExecute(sut.QuickAccessFolders[0]);
+        bool canScanRecent = sut.ScanRecentFolderCommand.CanExecute(sut.RecentScannedFolders[0]);
+
+        releaseLoadGate.Set();
+        await loadTask;
+
+        // Assert
+        Assert.False(canAddQuickAccess);
+        Assert.False(canPinCurrent);
+        Assert.False(canPinRecent);
+        Assert.False(canScanQuickAccess);
+        Assert.False(canScanRecent);
+        Assert.False(sut.IsScanning);
+        Assert.True(sut.AddQuickAccessFolderCommand.CanExecute(null));
+        Assert.True(sut.ScanQuickAccessFolderCommand.CanExecute(sut.QuickAccessFolders[0]));
+        Assert.True(sut.ScanRecentFolderCommand.CanExecute(sut.RecentScannedFolders[0]));
     }
 }
