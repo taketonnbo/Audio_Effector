@@ -9,7 +9,7 @@
         mc:Ignorable="d"
         Title="Device Storage Manager" Height="640" Width="820"
         WindowStartupLocation="CenterOwner" Background="{DynamicResource WindowBackgroundBrush}" Foreground="{DynamicResource TextForegroundBrush}"
-        FontFamily="Segoe UI" Style="{DynamicResource CustomWindowStyle}">
+        FontFamily="Segoe UI">
     
     <Window.Resources>
         <converters:BoolToVisConverter x:Key="BoolToVis"/>
