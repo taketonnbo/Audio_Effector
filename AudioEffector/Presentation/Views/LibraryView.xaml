@@ -475,10 +475,7 @@
                 <!-- Search Box (#687) -->
                 <Border x:Name="AlbumSearchBoxBorder"
                         Grid.Column="1"
-                        Background="{DynamicResource ControlBackgroundBrush}"
-                        BorderBrush="{DynamicResource BorderBrush}"
-                        BorderThickness="1"
-                        CornerRadius="4"
+                        Style="{DynamicResource SearchBoxBorderStyle}"
                         Margin="0,0,12,0"
                         MaxWidth="360"
                         MinWidth="140"
@@ -490,14 +487,8 @@
                         </Grid.ColumnDefinitions>
                         <TextBox x:Name="AlbumSearchTextBox"
                                  Grid.Column="0"
-                                 Text="{Binding AlbumSearchKeyword, UpdateSourceTrigger=PropertyChanged}"
-                                 Background="Transparent"
-                                 Foreground="{DynamicResource TextForegroundBrush}"
-                                 CaretBrush="{DynamicResource NeonCyanBrush}"
-                                 BorderThickness="0"
-                                 Padding="8,5"
-                                 FontSize="12"
-                                 VerticalContentAlignment="Center"/>
+                                 Style="{DynamicResource SearchBoxTextBoxStyle}"
+                                 Text="{Binding AlbumSearchKeyword, UpdateSourceTrigger=PropertyChanged}"/>
                         <TextBlock x:Name="AlbumSearchPlaceholder"
                                    Grid.Column="0"
                                    Text="アルバムを検索..."

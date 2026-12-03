@@ -49,10 +49,7 @@
 
                 <!-- Search Box -->
                 <Border Grid.Column="1"
-                        Background="{DynamicResource ControlBackgroundBrush}"
-                        BorderBrush="{DynamicResource BorderBrush}"
-                        BorderThickness="1"
-                        CornerRadius="4"
+                        Style="{DynamicResource SearchBoxBorderStyle}"
                         Margin="0,0,12,0"
                         MaxWidth="360"
                         HorizontalAlignment="Stretch">
@@ -62,14 +59,8 @@
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
                         <TextBox Grid.Column="0"
-                                 Text="{Binding SearchKeyword, UpdateSourceTrigger=PropertyChanged}"
-                                 Background="Transparent"
-                                 Foreground="{DynamicResource TextForegroundBrush}"
-                                 CaretBrush="{DynamicResource NeonCyanBrush}"
-                                 BorderThickness="0"
-                                 Padding="8,5"
-                                 FontSize="12"
-                                 VerticalContentAlignment="Center"/>
+                                 Style="{DynamicResource SearchBoxTextBoxStyle}"
+                                 Text="{Binding SearchKeyword, UpdateSourceTrigger=PropertyChanged}"/>
                         <TextBlock Grid.Column="0"
                                    Text="楽曲を検索（曲名・アーティスト・アルバム・ジャンル）..."
                                    Foreground="{DynamicResource MutedTextForegroundBrush}"

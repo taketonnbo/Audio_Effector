@@ -95,3 +95,4 @@
 - 関連Issue: [#710](https://github.com/taketonnbo/Audio_Effector/issues/710), [#725](https://github.com/taketonnbo/Audio_Effector/issues/725)
 - テーマトークン同期（#746）: `InputBox.xaml` のバリデーションエラー枠線・文言色を `DangerBrush` へ統一。
 - 共通スタイル同期（#750）: `InputBox.xaml` の重複ボタンスタイルを撤去し、`PrimaryButtonStyle` / `SecondaryButtonStyle` へ統一。
+- 共通スタイル同期（#751）: InputBox.xaml のローカル InputDialogTextBoxStyle を撤去して StandardTextBoxStyle へ統一（バリデーションエラー時は DangerBrush 枠線を維持）。

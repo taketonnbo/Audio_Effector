@@ -1388,6 +1388,287 @@ public class ThemeResourceTests
         Assert.DoesNotContain("TextForegroundBrush", buttonXml, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// CommonControlStyles.xaml に NeonComboBoxStyle / StandardTextBoxStyle / SearchBoxBorderStyle / SearchBoxTextBoxStyle が定義され、
+    /// App.xaml から NeonComboBoxStyle の重複定義が撤去されていることを検証します（Issue #751）。
+    /// </summary>
+    [Fact]
+    public void CommonControlStyles_共通入力スタイル確認_NeonComboBoxとTextBoxとSearchBoxが定義されAppからNeonComboBoxが撤去されていること()
+    {
+        RunInStaThread(() =>
+        {
+            // Arrange
+            string rootDir = FindWorkspaceRoot();
+            string appXaml = File.ReadAllText(Path.Combine(rootDir, "AudioEffector", "App.xaml"));
+            var darkDict = new ResourceDictionary
+            {
+                Source = new Uri("pack://application:,,,/AudioEffector;component/Presentation/Themes/DarkTheme.xaml")
+            };
+            var lightDict = new ResourceDictionary
+            {
+                Source = new Uri("pack://application:,,,/AudioEffector;component/Presentation/Themes/LightTheme.xaml")
+            };
+
+            // Act
+            var sut = new ResourceDictionary
+            {
+                Source = new Uri("pack://application:,,,/AudioEffector;component/Presentation/Themes/CommonControlStyles.xaml")
+            };
+            HashSet<string> appDefinedKeys = ExtractDefinedResourceKeys(appXaml);
+
+            // Assert
+            Assert.DoesNotContain("NeonComboBoxStyle", appDefinedKeys);
+
+            Assert.True(sut.Contains("NeonComboBoxStyle"));
+            Assert.Equal(typeof(System.Windows.Controls.ComboBox), Assert.IsType<Style>(sut["NeonComboBoxStyle"]).TargetType);
+
+            Assert.True(sut.Contains("StandardTextBoxStyle"));
+            Assert.Equal(typeof(System.Windows.Controls.TextBox), Assert.IsType<Style>(sut["StandardTextBoxStyle"]).TargetType);
+
+            Assert.True(sut.Contains("SearchBoxBorderStyle"));
+            Assert.Equal(typeof(System.Windows.Controls.Border), Assert.IsType<Style>(sut["SearchBoxBorderStyle"]).TargetType);
+
+            Assert.True(sut.Contains("SearchBoxTextBoxStyle"));
+            Assert.Equal(typeof(System.Windows.Controls.TextBox), Assert.IsType<Style>(sut["SearchBoxTextBoxStyle"]).TargetType);
+
+            string commonStylesXaml = File.ReadAllText(Path.Combine(rootDir, "AudioEffector", "Presentation", "Themes", "CommonControlStyles.xaml"));
+            var referencedKeys = Regex
+                .Matches(commonStylesXaml, @"\{DynamicResource\s+([A-Za-z0-9_]+)\}")
+                .Cast<Match>()
+                .Select(m => m.Groups[1].Value)
+                .Distinct(StringComparer.Ordinal)
+                .ToList();
+
+            foreach (string key in referencedKeys)
+            {
+                Assert.True(darkDict.Contains(key), $"DarkTheme.xaml に未定義のリソース '{key}' が CommonControlStyles.xaml で参照されています。");
+                Assert.True(lightDict.Contains(key), $"LightTheme.xaml に未定義のリソース '{key}' が CommonControlStyles.xaml で参照されています。");
+            }
+        });
+    }
+
+    /// <summary>
+    /// NeonComboBoxStyle の PART_Popup 内 dropDownBorder が {TemplateBinding Background} 依存を解消し、
+    /// 不透明専用ブラシ（TitleBarDropdownBackgroundBrush / TitleBarDropdownBorderBrush）へ分離され、
+    /// キーボードフォーカス時の視覚的変化トリガーを備えていることを検証します（Issue #751）。
+    /// </summary>
+    [Fact]
+    public void CommonControlStyles_NeonComboBoxStyle_ドロップダウン枠が不透明専用ブラシへ分離されフォーカス時枠線トリガーを備えること()
+    {
+        RunInStaThread(() =>
+        {
+            // Arrange
+            string rootDir = FindWorkspaceRoot();
+            string commonStylesPath = Path.Combine(rootDir, "AudioEffector", "Presentation", "Themes", "CommonControlStyles.xaml");
+            var doc = XDocument.Parse(File.ReadAllText(commonStylesPath));
+            var darkDict = new ResourceDictionary
+            {
+                Source = new Uri("pack://application:,,,/AudioEffector;component/Presentation/Themes/DarkTheme.xaml")
+            };
+            var lightDict = new ResourceDictionary
+            {
+                Source = new Uri("pack://application:,,,/AudioEffector;component/Presentation/Themes/LightTheme.xaml")
+            };
+
+            // Act
+            var sut = doc.Descendants()
+                .Single(e => e.Name.LocalName == "Style" &&
+                    string.Equals(e.Attribute(XamlNamespace + "Key")?.Value, "NeonComboBoxStyle", StringComparison.Ordinal));
+            var dropDownBorder = sut.Descendants()
+                .Single(e => e.Name.LocalName == "Border" &&
+                    string.Equals(e.Attribute(XamlNamespace + "Name")?.Value, "dropDownBorder", StringComparison.Ordinal));
+            var keyboardFocusedTrigger = sut.Descendants()
+                .FirstOrDefault(e => e.Name.LocalName == "Trigger" &&
+                    string.Equals(e.Attribute("Property")?.Value, "IsKeyboardFocused", StringComparison.Ordinal) &&
+                    string.Equals(e.Attribute("Value")?.Value, "True", StringComparison.Ordinal));
+            var keyboardFocusWithinTrigger = sut.Descendants()
+                .FirstOrDefault(e => e.Name.LocalName == "Trigger" &&
+                    string.Equals(e.Attribute("Property")?.Value, "IsKeyboardFocusWithin", StringComparison.Ordinal) &&
+                    string.Equals(e.Attribute("Value")?.Value, "True", StringComparison.Ordinal));
+
+            // Assert
+            Assert.Equal("{DynamicResource TitleBarDropdownBackgroundBrush}", dropDownBorder.Attribute("Background")?.Value);
+            Assert.Equal("{DynamicResource TitleBarDropdownBorderBrush}", dropDownBorder.Attribute("BorderBrush")?.Value);
+            Assert.DoesNotContain("TemplateBinding Background", dropDownBorder.ToString(), StringComparison.Ordinal);
+
+            var darkDropdownBg = Assert.IsType<SolidColorBrush>(darkDict["TitleBarDropdownBackgroundBrush"]);
+            var lightDropdownBg = Assert.IsType<SolidColorBrush>(lightDict["TitleBarDropdownBackgroundBrush"]);
+            Assert.Equal(255, darkDropdownBg.Color.A);
+            Assert.Equal(255, lightDropdownBg.Color.A);
+
+            Assert.NotNull(keyboardFocusedTrigger);
+            Assert.Contains("{DynamicResource NeonCyanBrush}", keyboardFocusedTrigger!.ToString(), StringComparison.Ordinal);
+            Assert.NotNull(keyboardFocusWithinTrigger);
+            Assert.Contains("{DynamicResource NeonCyanBrush}", keyboardFocusWithinTrigger!.ToString(), StringComparison.Ordinal);
+        });
+    }
+
+    /// <summary>
+    /// StandardTextBoxStyle および SearchBoxBorderStyle が不透明背景（ControlBackgroundBrush）・CornerRadius=4・
+    /// キーボードフォーカス時の NeonCyanBrush 枠線変化を備えていることを検証します（Issue #751）。
+    /// </summary>
+    [Fact]
+    public void CommonControlStyles_StandardTextBoxとSearchBoxBorder_不透明背景とキーボードフォーカス時枠線変化を備えること()
+    {
+        RunInStaThread(() =>
+        {
+            // Arrange
+            string rootDir = FindWorkspaceRoot();
+            string commonStylesPath = Path.Combine(rootDir, "AudioEffector", "Presentation", "Themes", "CommonControlStyles.xaml");
+            var doc = XDocument.Parse(File.ReadAllText(commonStylesPath));
+            var darkDict = new ResourceDictionary
+            {
+                Source = new Uri("pack://application:,,,/AudioEffector;component/Presentation/Themes/DarkTheme.xaml")
+            };
+            var lightDict = new ResourceDictionary
+            {
+                Source = new Uri("pack://application:,,,/AudioEffector;component/Presentation/Themes/LightTheme.xaml")
+            };
+
+            // Act
+            var sutTextBox = doc.Descendants()
+                .Single(e => e.Name.LocalName == "Style" &&
+                    string.Equals(e.Attribute(XamlNamespace + "Key")?.Value, "StandardTextBoxStyle", StringComparison.Ordinal));
+            var sutSearchBorder = doc.Descendants()
+                .Single(e => e.Name.LocalName == "Style" &&
+                    string.Equals(e.Attribute(XamlNamespace + "Key")?.Value, "SearchBoxBorderStyle", StringComparison.Ordinal));
+
+            var textBoxRootBorder = sutTextBox.Descendants()
+                .Single(e => e.Name.LocalName == "Border" &&
+                    string.Equals(e.Attribute(XamlNamespace + "Name")?.Value, "RootBorder", StringComparison.Ordinal));
+            var contentHost = sutTextBox.Descendants()
+                .Single(e => e.Name.LocalName == "ScrollViewer" &&
+                    string.Equals(e.Attribute(XamlNamespace + "Name")?.Value, "PART_ContentHost", StringComparison.Ordinal));
+
+            // Assert: StandardTextBoxStyle
+            Assert.Equal("{DynamicResource ControlBackgroundBrush}", sutTextBox.Elements().Single(e => e.Name.LocalName == "Setter" && e.Attribute("Property")?.Value == "Background").Attribute("Value")?.Value);
+            Assert.Equal("4", textBoxRootBorder.Attribute("CornerRadius")?.Value);
+            Assert.Equal("{TemplateBinding ScrollViewer.VerticalScrollBarVisibility}", contentHost.Attribute("VerticalScrollBarVisibility")?.Value);
+            Assert.Contains("Property=\"IsKeyboardFocused\" Value=\"True\"", sutTextBox.ToString(), StringComparison.Ordinal);
+            Assert.Contains("{DynamicResource NeonCyanBrush}", sutTextBox.ToString(), StringComparison.Ordinal);
+            Assert.Contains("Property=\"Validation.HasError\" Value=\"True\"", sutTextBox.ToString(), StringComparison.Ordinal);
+
+            // Assert: SearchBoxBorderStyle
+            Assert.Equal("{DynamicResource ControlBackgroundBrush}", sutSearchBorder.Elements().Single(e => e.Name.LocalName == "Setter" && e.Attribute("Property")?.Value == "Background").Attribute("Value")?.Value);
+            Assert.Equal("4", sutSearchBorder.Elements().Single(e => e.Name.LocalName == "Setter" && e.Attribute("Property")?.Value == "CornerRadius").Attribute("Value")?.Value);
+            var searchFocusTrigger = sutSearchBorder.Descendants()
+                .Single(e => e.Name.LocalName == "Trigger" &&
+                    string.Equals(e.Attribute("Property")?.Value, "IsKeyboardFocusWithin", StringComparison.Ordinal) &&
+                    string.Equals(e.Attribute("Value")?.Value, "True", StringComparison.Ordinal));
+            Assert.Contains("{DynamicResource NeonCyanBrush}", searchFocusTrigger.ToString(), StringComparison.Ordinal);
+
+            // 両テーマの ControlBackgroundBrush が不透明であること
+            Assert.Equal(255, Assert.IsType<SolidColorBrush>(darkDict["ControlBackgroundBrush"]).Color.A);
+            Assert.Equal(255, Assert.IsType<SolidColorBrush>(lightDict["ControlBackgroundBrush"]).Color.A);
+        });
+    }
+
+    /// <summary>
+    /// Presentation/Views 配下の全 ComboBox（全 22 箇所）が NeonComboBoxStyle を DynamicResource 参照しており、
+    /// DeviceSyncView.xaml および EqualizerView.xaml に冗長なローカル ComboBoxItem スタイルが残存していないことを検証します（Issue #751）。
+    /// </summary>
+    [Fact]
+    public void Views_全ComboBox統一確認_全22箇所がNeonComboBoxStyleを参照し冗長なローカルComboBoxItemスタイルが残存していないこと()
+    {
+        // Arrange
+        string rootDir = FindWorkspaceRoot();
+        string viewsDir = Path.Combine(rootDir, "AudioEffector", "Presentation", "Views");
+        var viewFiles = Directory.GetFiles(viewsDir, "*.xaml", SearchOption.AllDirectories)
+            .OrderBy(p => p, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        // Act
+        int totalComboBoxCount = 0;
+        var unstyledComboBoxes = new List<string>();
+        foreach (string file in viewFiles)
+        {
+            var doc = XDocument.Parse(File.ReadAllText(file), LoadOptions.SetLineInfo);
+            foreach (XElement comboBox in doc.Descendants().Where(e => e.Name.LocalName == "ComboBox"))
+            {
+                totalComboBoxCount++;
+                string? styleAttr = comboBox.Attribute("Style")?.Value;
+                if (!string.Equals(styleAttr, "{DynamicResource NeonComboBoxStyle}", StringComparison.Ordinal))
+                {
+                    string fileName = Path.GetFileName(file);
+                    int line = GetLineNumber(comboBox);
+                    unstyledComboBoxes.Add($"{fileName}({line}): Style='{styleAttr ?? "(未指定)"}'");
+                }
+            }
+        }
+
+        string deviceSyncXaml = File.ReadAllText(Path.Combine(viewsDir, "DeviceSyncView.xaml"));
+        string equalizerXaml = File.ReadAllText(Path.Combine(viewsDir, "EqualizerView.xaml"));
+
+        // Assert
+        Assert.True(totalComboBoxCount >= 22, $"ComboBox 総数が想定（22箇所以上）を下回っています: {totalComboBoxCount}");
+        Assert.True(
+            unstyledComboBoxes.Count == 0,
+            $"NeonComboBoxStyle 未適用の ComboBox が {unstyledComboBoxes.Count} 件あります:{Environment.NewLine}{string.Join(Environment.NewLine, unstyledComboBoxes)}");
+        Assert.DoesNotContain("TargetType=\"ComboBoxItem\"", deviceSyncXaml, StringComparison.Ordinal);
+        Assert.DoesNotContain("TargetType=\"ComboBoxItem\"", equalizerXaml, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// Presentation/Views 配下の全 TextBox（全 19 箇所）が StandardTextBoxStyle または SearchBoxTextBoxStyle を
+    /// DynamicResource 参照しており、InputBox.xaml からローカル InputDialogTextBoxStyle が撤去され、
+    /// 各検索ボックス外枠が SearchBoxBorderStyle で統一されていることを検証します（Issue #751）。
+    /// </summary>
+    [Fact]
+    public void Views_全TextBoxおよび検索ボックス統一確認_全19箇所が共通入力スタイルを参照しローカル定義が撤去されていること()
+    {
+        // Arrange
+        string rootDir = FindWorkspaceRoot();
+        string viewsDir = Path.Combine(rootDir, "AudioEffector", "Presentation", "Views");
+        var viewFiles = Directory.GetFiles(viewsDir, "*.xaml", SearchOption.AllDirectories)
+            .OrderBy(p => p, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        string[] searchBoxViews =
+        [
+            "AllSongsView.xaml",
+            "ArtistsView.xaml",
+            "LibraryView.xaml",
+            "RecentView.xaml",
+            "SmartTagsView.xaml"
+        ];
+
+        // Act
+        int totalTextBoxCount = 0;
+        var unstyledTextBoxes = new List<string>();
+        foreach (string file in viewFiles)
+        {
+            var doc = XDocument.Parse(File.ReadAllText(file), LoadOptions.SetLineInfo);
+            foreach (XElement textBox in doc.Descendants().Where(e => e.Name.LocalName == "TextBox"))
+            {
+                totalTextBoxCount++;
+                string? styleAttr = textBox.Attribute("Style")?.Value;
+                bool isStandard = string.Equals(styleAttr, "{DynamicResource StandardTextBoxStyle}", StringComparison.Ordinal);
+                bool isSearchInner = string.Equals(styleAttr, "{DynamicResource SearchBoxTextBoxStyle}", StringComparison.Ordinal);
+                if (!isStandard && !isSearchInner)
+                {
+                    string fileName = Path.GetFileName(file);
+                    int line = GetLineNumber(textBox);
+                    unstyledTextBoxes.Add($"{fileName}({line}): Style='{styleAttr ?? "(未指定)"}'");
+                }
+            }
+        }
+
+        string inputBoxXaml = File.ReadAllText(Path.Combine(viewsDir, "InputBox.xaml"));
+        HashSet<string> inputBoxLocalKeys = ExtractDefinedResourceKeys(inputBoxXaml);
+
+        // Assert
+        Assert.True(totalTextBoxCount >= 19, $"TextBox 総数が想定（19箇所以上）を下回っています: {totalTextBoxCount}");
+        Assert.True(
+            unstyledTextBoxes.Count == 0,
+            $"共通スタイル未適用の TextBox が {unstyledTextBoxes.Count} 件あります:{Environment.NewLine}{string.Join(Environment.NewLine, unstyledTextBoxes)}");
+        Assert.DoesNotContain("InputDialogTextBoxStyle", inputBoxLocalKeys);
+
+        foreach (string searchView in searchBoxViews)
+        {
+            string content = File.ReadAllText(Path.Combine(viewsDir, searchView));
+            Assert.Contains("{DynamicResource SearchBoxBorderStyle}", content, StringComparison.Ordinal);
+        }
+    }
+
     private static readonly XNamespace XamlNamespace = "http://schemas.microsoft.com/winfx/2006/xaml";
 
     private static readonly HashSet<string> DisallowedNamedColors = typeof(Colors)

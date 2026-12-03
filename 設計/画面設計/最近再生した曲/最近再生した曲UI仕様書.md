@@ -129,3 +129,4 @@
 - 関連Issue: [#105](https://github.com/taketonnbo/Audio_Effector/issues/105), [#510](https://github.com/taketonnbo/Audio_Effector/issues/510)
 - 共通スタイル同期（#749）: RecentView.xaml のツールバー・カラムヘッダへ SurfacePanelBorderStyle を適用。
 - 共通スタイル同期（#750）: `RecentView.xaml` の重複ボタンスタイルを撤去し、`PrimaryButtonStyle` / `SecondaryButtonStyle` へ統一。
+- 共通スタイル同期（#751）: RecentView.xaml の履歴検索バーを SearchBoxBorderStyle / SearchBoxTextBoxStyle へ統一。

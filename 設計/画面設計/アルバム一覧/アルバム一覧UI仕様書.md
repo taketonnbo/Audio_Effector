@@ -123,3 +123,4 @@
 - テーマトークン同期（#746）: `LibraryView.xaml` の暗幕・ソケットトレイ・ホバー色直書きを `OverlayBackdropBrush` / `OverlaySurfaceBrush` / `OverlayBorderBrush` / `AccentHoverBackgroundBrush` / `AccentSelectedBackgroundBrush` へ統一。
 - 共通スタイル同期（#749）: LibraryView.xaml の上部ツールバーおよび展開トラック枠へ SurfacePanelBorderStyle を適用。
 - 共通スタイル同期（#750）: `LibraryView.xaml` のツールバーボタンおよびトラック行アイコンボタンを `SecondaryButtonStyle` / `IconButtonStyle` へ統一。
+- 共通スタイル同期（#751）: LibraryView.xaml のアルバム検索バーを SearchBoxBorderStyle / SearchBoxTextBoxStyle へ統一。

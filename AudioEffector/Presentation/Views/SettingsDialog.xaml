@@ -85,7 +85,7 @@
                         <TextBlock Text="一般設定" FontSize="20" FontWeight="Bold" Margin="0,0,0,20"/>
 
                         <TextBlock Text="UI テーマ" Margin="0,0,0,5" Foreground="{DynamicResource SecondaryTextForegroundBrush}"/>
-                        <ComboBox ItemsSource="{Binding AvailableThemes}" SelectedItem="{Binding SelectedTheme, Mode=TwoWay}" Width="200" HorizontalAlignment="Left" Padding="5">
+                        <ComboBox ItemsSource="{Binding AvailableThemes}" SelectedItem="{Binding SelectedTheme, Mode=TwoWay}" Style="{DynamicResource NeonComboBoxStyle}" Width="200" HorizontalAlignment="Left" Padding="8,5">
                             <ComboBox.ItemTemplate>
                                 <DataTemplate>
                                     <TextBlock Text="{Binding}"/>
@@ -102,7 +102,8 @@
                         <ComboBox x:Name="McpDefaultLaunchModeComboBox"
                                   ItemsSource="{Binding AvailableMcpLaunchModes}"
                                   SelectedItem="{Binding SelectedMcpLaunchMode, Mode=TwoWay}"
-                                  Width="250" HorizontalAlignment="Left" Padding="5" Margin="0,0,0,5">
+                                  Style="{DynamicResource NeonComboBoxStyle}"
+                                  Width="250" HorizontalAlignment="Left" Padding="8,5" Margin="0,0,0,5">
                             <ComboBox.ItemTemplate>
                                 <DataTemplate>
                                     <TextBlock Text="{Binding}"/>
@@ -119,7 +120,7 @@
                         <TextBlock Text="ミニプレイヤー設定" FontSize="18" FontWeight="Bold" Margin="0,20,0,10" Foreground="{DynamicResource TextForegroundBrush}"/>
 
                         <TextBlock Text="最前面表示の挙動" Margin="0,0,0,5" Foreground="{DynamicResource SecondaryTextForegroundBrush}"/>
-                        <ComboBox ItemsSource="{Binding AvailableTopmostBehaviors}" SelectedItem="{Binding SelectedTopmostBehavior, Mode=TwoWay}" Width="250" HorizontalAlignment="Left" Padding="5" Margin="0,0,0,10">
+                        <ComboBox ItemsSource="{Binding AvailableTopmostBehaviors}" SelectedItem="{Binding SelectedTopmostBehavior, Mode=TwoWay}" Style="{DynamicResource NeonComboBoxStyle}" Width="250" HorizontalAlignment="Left" Padding="8,5" Margin="0,0,0,10">
                             <ComboBox.ItemTemplate>
                                 <DataTemplate>
                                     <TextBlock Text="{Binding}"/>
@@ -137,7 +138,8 @@
                         <ComboBox x:Name="MiniPlayerDesignStyleComboBox"
                                   ItemsSource="{Binding AvailableMiniPlayerDesignStyles}"
                                   SelectedItem="{Binding SelectedMiniPlayerDesignStyle, Mode=TwoWay}"
-                                  Width="250" HorizontalAlignment="Left" Padding="5" Margin="0,0,0,10">
+                                  Style="{DynamicResource NeonComboBoxStyle}"
+                                  Width="250" HorizontalAlignment="Left" Padding="8,5" Margin="0,0,0,10">
                             <ComboBox.ItemTemplate>
                                 <DataTemplate>
                                     <TextBlock Text="{Binding}"/>
@@ -164,7 +166,8 @@
                         <ComboBox x:Name="AlbumArtSizeComboBox"
                                   ItemsSource="{Binding AvailableAlbumArtSizes}"
                                   SelectedItem="{Binding SelectedAlbumArtSize, Mode=TwoWay}"
-                                  Width="250" HorizontalAlignment="Left" Padding="5" Margin="0,0,0,10">
+                                  Style="{DynamicResource NeonComboBoxStyle}"
+                                  Width="250" HorizontalAlignment="Left" Padding="8,5" Margin="0,0,0,10">
                             <ComboBox.ItemTemplate>
                                 <DataTemplate>
                                     <TextBlock Text="{Binding}"/>
@@ -195,9 +198,10 @@
                                       ItemsSource="{Binding AvailableTabBackgroundTargets}"
                                       SelectedItem="{Binding SelectedTabBackgroundTarget, Mode=TwoWay}"
                                       DisplayMemberPath="DisplayName"
+                                      Style="{DynamicResource NeonComboBoxStyle}"
                                       Width="250"
                                       HorizontalAlignment="Left"
-                                      Padding="5"
+                                      Padding="8,5"
                                       Margin="0,0,10,0"/>
                             <Button x:Name="ResetTabBackgroundButton"
                                     Content="共通設定に戻す"
@@ -216,9 +220,10 @@
                         <ComboBox x:Name="TabBackgroundTypeComboBox"
                                   ItemsSource="{Binding AvailableTabBackgroundTypes}"
                                   SelectedItem="{Binding SelectedTabBackgroundType, Mode=TwoWay}"
+                                  Style="{DynamicResource NeonComboBoxStyle}"
                                   Width="250"
                                   HorizontalAlignment="Left"
-                                  Padding="5"
+                                  Padding="8,5"
                                   Margin="0,0,0,15">
                             <ComboBox.ItemTemplate>
                                 <DataTemplate>
@@ -236,16 +241,12 @@
                             </Grid.ColumnDefinitions>
                             <TextBox x:Name="TabBackgroundImagePathTextBox"
                                      Grid.Column="0"
+                                     Style="{DynamicResource StandardTextBoxStyle}"
                                      Text="{Binding SelectedTabBackgroundImagePath, Mode=OneWay}"
                                      IsReadOnly="True"
                                      IsEnabled="{Binding IsCustomImageBackgroundSelected}"
-                                     VerticalContentAlignment="Center"
                                      Padding="6,4"
-                                     Margin="0,0,8,0"
-                                     Background="{DynamicResource ControlBackgroundBrush}"
-                                     Foreground="{DynamicResource TextForegroundBrush}"
-                                     BorderBrush="{DynamicResource BorderBrush}"
-                                     BorderThickness="1"/>
+                                     Margin="0,0,8,0"/>
                             <Button x:Name="BrowseTabBackgroundImageButton"
                                     Grid.Column="1"
                                     Content="参照..."
@@ -399,9 +400,10 @@
                                   SelectedValue="{Binding SelectedAudioOutputMode, Mode=TwoWay}"
                                   SelectedValuePath="Mode"
                                   DisplayMemberPath="DisplayName"
+                                  Style="{DynamicResource NeonComboBoxStyle}"
                                   Width="340"
                                   HorizontalAlignment="Left"
-                                  Padding="5"
+                                  Padding="8,5"
                                   Margin="0,0,0,10"/>
 
                         <CheckBox Content="楽曲のサンプリングレートに自動追従する（リサンプリングをバイパス）"
@@ -420,9 +422,10 @@
                                 <ComboBox ItemsSource="{Binding AvailableSampleRates}"
                                           SelectedItem="{Binding SelectedSampleRate, Mode=TwoWay}"
                                           IsEnabled="{Binding IsManualSampleRateEnabled}"
+                                          Style="{DynamicResource NeonComboBoxStyle}"
                                           Width="200"
                                           HorizontalAlignment="Left"
-                                          Padding="5">
+                                          Padding="8,5">
                                     <ComboBox.ItemTemplate>
                                         <DataTemplate>
                                             <TextBlock Text="{Binding StringFormat='{}{0} Hz'}"/>
@@ -434,9 +437,10 @@
                                 <TextBlock Text="バッファサイズ (レイテンシ)" Margin="0,0,0,4" Foreground="{DynamicResource SecondaryTextForegroundBrush}"/>
                                 <ComboBox ItemsSource="{Binding AvailableBufferSizes}"
                                           SelectedItem="{Binding SelectedBufferSize, Mode=TwoWay}"
+                                          Style="{DynamicResource NeonComboBoxStyle}"
                                           Width="200"
                                           HorizontalAlignment="Left"
-                                          Padding="5">
+                                          Padding="8,5">
                                     <ComboBox.ItemTemplate>
                                         <DataTemplate>
                                             <TextBlock Text="{Binding StringFormat='{}{0} ms'}"/>
@@ -451,9 +455,10 @@
                                   SelectedValue="{Binding SelectedDsdOutputMode, Mode=TwoWay}"
                                   SelectedValuePath="Mode"
                                   DisplayMemberPath="DisplayName"
+                                  Style="{DynamicResource NeonComboBoxStyle}"
                                   Width="360"
                                   HorizontalAlignment="Left"
-                                  Padding="5"
+                                  Padding="8,5"
                                   Margin="0,0,0,8"/>
 
                         <TextBlock Text="{Binding OutputModeNoticeText}"
@@ -530,6 +535,7 @@
                                   SelectedValuePath="Mode"
                                   DisplayMemberPath="DisplayName"
                                   SelectedValue="{Binding SelectedShuffleMode, Mode=TwoWay}"
+                                  Style="{DynamicResource NeonComboBoxStyle}"
                                   Height="34"
                                   Margin="0,0,0,6"/>
                         <TextBlock x:Name="ShuffleModeDescriptionTextBlock"
@@ -771,15 +777,11 @@
                             </Grid.ColumnDefinitions>
                             <TextBox x:Name="DataDirectoryPathTextBox"
                                      Grid.Column="0"
+                                     Style="{DynamicResource StandardTextBoxStyle}"
                                      Text="{Binding DataDirectoryPath, Mode=OneWay}"
                                      IsReadOnly="True"
-                                     VerticalContentAlignment="Center"
                                      Padding="6,4"
-                                     Margin="0,0,8,0"
-                                     Background="{DynamicResource ControlBackgroundBrush}"
-                                     Foreground="{DynamicResource TextForegroundBrush}"
-                                     BorderBrush="{DynamicResource BorderBrush}"
-                                     BorderThickness="1"/>
+                                     Margin="0,0,8,0"/>
                             <Button x:Name="BrowseDataDirectoryButton"
                                     Grid.Column="1"
                                     Content="参照..."
@@ -806,9 +808,10 @@
                         <ComboBox x:Name="LogLevelComboBox"
                                   ItemsSource="{Binding AvailableLogLevels}"
                                   SelectedItem="{Binding SelectedLogLevel, Mode=TwoWay}"
+                                  Style="{DynamicResource NeonComboBoxStyle}"
                                   Width="200"
                                   HorizontalAlignment="Left"
-                                  Padding="5"
+                                  Padding="8,5"
                                   Margin="0,0,0,12">
                             <ComboBox.ItemTemplate>
                                 <DataTemplate>
@@ -827,15 +830,11 @@
                             </Grid.ColumnDefinitions>
                             <TextBox x:Name="LogDirectoryPathTextBox"
                                      Grid.Column="0"
+                                     Style="{DynamicResource StandardTextBoxStyle}"
                                      Text="{Binding LogDirectoryPath, Mode=OneWay}"
                                      IsReadOnly="True"
-                                     VerticalContentAlignment="Center"
                                      Padding="6,4"
-                                     Margin="0,0,8,0"
-                                     Background="{DynamicResource ControlBackgroundBrush}"
-                                     Foreground="{DynamicResource TextForegroundBrush}"
-                                     BorderBrush="{DynamicResource BorderBrush}"
-                                     BorderThickness="1"/>
+                                     Margin="0,0,8,0"/>
                             <Button x:Name="BrowseLogDirectoryButton"
                                     Grid.Column="1"
                                     Content="参照..."

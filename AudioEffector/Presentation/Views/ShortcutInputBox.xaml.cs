@@ -125,7 +125,7 @@ public partial class ShortcutInputBox : UserControl
 
     private void InputTextBox_GotKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)
     {
-        InputTextBox.Background = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromArgb(30, 0, 120, 215));
+        InputTextBox.SetResourceReference(Control.BackgroundProperty, "ControlBackgroundHighlightBrush");
         InputTextBox.Text = "キーを入力してください...";
         AttachAppCommandHook();
     }
@@ -133,7 +133,7 @@ public partial class ShortcutInputBox : UserControl
     private void InputTextBox_LostKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)
     {
         DetachAppCommandHook();
-        InputTextBox.Background = System.Windows.Media.Brushes.Transparent;
+        InputTextBox.ClearValue(Control.BackgroundProperty);
         UpdateDisplayText();
     }
 

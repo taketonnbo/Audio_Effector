@@ -8,6 +8,7 @@ using System.Windows.Interop;
 using System.Windows.Threading;
 using AudioEffector.Domain.Entities;
 using AudioEffector.Presentation.Views;
+using AudioEffector.Tests.Presentation.Helpers;
 using Xunit;
 
 namespace AudioEffector.Tests.Presentation.Views;
@@ -309,6 +310,78 @@ public sealed class ShortcutInputBoxTests
                 Assert.False(sut.HasWarning);
                 Assert.Equal(string.Empty, sut.WarningMessage);
                 Assert.Equal(Visibility.Collapsed, warningTextBlock.Visibility);
+            }
+            finally
+            {
+                hostWindow.Close();
+            }
+        });
+    }
+
+    /// <summary>
+    /// ダーク・ライト両テーマおよび CommonControlStyles 適用時、ShortcutInputBox の InputTextBox が
+    /// 通常時は不透明 ControlBackgroundBrush、フォーカス取得時は ControlBackgroundHighlightBrush、
+    /// フォーカス喪失時は ControlBackgroundBrush へ戻ることを検証します（Issue #751）。
+    /// </summary>
+    [Theory]
+    [InlineData("Presentation/Themes/DarkTheme.xaml")]
+    [InlineData("Presentation/Themes/LightTheme.xaml")]
+    public void テーマ適用_ダークおよびライトテーマでStandardTextBoxStyle適用時_フォーカス遷移で背景ブラシがテーマトークンへ切り替わること(string themePath)
+    {
+        WpfStaTestHelper.RunInStaThread(() =>
+        {
+            // Arrange
+            var themeDict = WpfStaTestHelper.CreateThemeDictionary(themePath);
+            var commonStylesDict = WpfStaTestHelper.CreateThemeDictionary("Presentation/Themes/CommonControlStyles.xaml");
+            var sut = new ShortcutInputBox { Label = "再生 / 一時停止" };
+            var focusSink = new Button { Content = "Other" };
+            var panel = new StackPanel();
+            panel.Children.Add(sut);
+            panel.Children.Add(focusSink);
+
+            var hostWindow = new Window
+            {
+                Content = panel,
+                Width = 340,
+                Height = 160,
+                WindowStartupLocation = WindowStartupLocation.Manual,
+                Left = -2000,
+                Top = -2000,
+                ShowInTaskbar = false
+            };
+            hostWindow.Resources.MergedDictionaries.Add(themeDict);
+            hostWindow.Resources.MergedDictionaries.Add(commonStylesDict);
+
+            try
+            {
+                hostWindow.Show();
+                hostWindow.UpdateLayout();
+                var inputBox = Assert.IsType<TextBox>(sut.FindName("InputTextBox"));
+
+                // Assert 1: 初期状態は不透明 ControlBackgroundBrush と TextForegroundBrush
+                Assert.Same(themeDict["ControlBackgroundBrush"], inputBox.Background);
+                Assert.Same(themeDict["TextForegroundBrush"], inputBox.Foreground);
+
+                // Act 2: キーボードフォーカス取得（ショートカット入力待ち）
+                inputBox.RaiseEvent(new KeyboardFocusChangedEventArgs(Keyboard.PrimaryDevice, 0, null, inputBox)
+                {
+                    RoutedEvent = UIElement.GotKeyboardFocusEvent
+                });
+                hostWindow.UpdateLayout();
+
+                // Assert 2: テーマ準拠の ControlBackgroundHighlightBrush へ切り替わること
+                Assert.Same(themeDict["ControlBackgroundHighlightBrush"], inputBox.Background);
+                Assert.Equal("キーを入力してください...", inputBox.Text);
+
+                // Act 3: キーボードフォーカス喪失
+                inputBox.RaiseEvent(new KeyboardFocusChangedEventArgs(Keyboard.PrimaryDevice, 0, inputBox, focusSink)
+                {
+                    RoutedEvent = UIElement.LostKeyboardFocusEvent
+                });
+                hostWindow.UpdateLayout();
+
+                // Assert 3: 透明ではなく StandardTextBoxStyle の ControlBackgroundBrush へ戻ること
+                Assert.Same(themeDict["ControlBackgroundBrush"], inputBox.Background);
             }
             finally
             {

@@ -86,3 +86,4 @@ PC側アルバム一覧 `ListBox` には `VirtualizingStackPanel.IsVirtualizing=
 - テーマトークン同期（#746）: `DeviceSyncView.xaml` の ComboBox・GridSplitter・フォルダアイコン・容量不足警告・転送ボタン色直書きを `ControlBackgroundBrush` / `BorderBrush` / `HiResBadgeBrush` / `DangerBrush` / `NeonCyanBrush` / `InverseTextForegroundBrush` 等へ統一。
 - 共通スタイル同期（#749）: DeviceSyncView.xaml のエンプティ状態カード・進捗パネルへ SurfaceCardBorderStyle（角丸 8px 統一）を適用。
 - 共通スタイル同期（#750）: `DeviceSyncView.xaml` のインラインボタンを `PrimaryButtonStyle` / `SecondaryButtonStyle` へ統一。
+- 共通スタイル同期（#751）: DeviceSyncView.xaml の接続機器選択 ComboBox からローカルスタイル・インライン色指定を撤去し NeonComboBoxStyle へ統一。
