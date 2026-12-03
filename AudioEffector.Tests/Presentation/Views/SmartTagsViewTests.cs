@@ -224,7 +224,8 @@ public sealed class SmartTagsViewTests
     }
 
     /// <summary>
-    /// MatchModeSegmentButtonStyle が選択中ホバー時に背景を無条件上書きせず、AND/OR ボタン側でホバー視認性を制御していることを検証します。
+    /// AND/OR セグメントボタンが共通の SegmentToggleButtonStyle を参照し、
+    /// 選択中ホバー時に背景を無条件上書きせず MultiDataTrigger でホバー視認性を制御していることを検証します。
     /// </summary>
     [Fact]
     public void SmartTagsViewXaml_ANDORセグメントボタン_選択中ホバーで視認性を損なう無条件背景上書きが存在しないこと()
@@ -233,28 +234,38 @@ public sealed class SmartTagsViewTests
         string? repoRoot = FindRepositoryRoot(AppContext.BaseDirectory);
         Assert.NotNull(repoRoot);
         string xamlPath = Path.Combine(repoRoot!, "AudioEffector", "Presentation", "Views", "SmartTagsView.xaml");
+        string commonStylesPath = Path.Combine(repoRoot!, "AudioEffector", "Presentation", "Themes", "CommonControlStyles.xaml");
         XDocument sut = XDocument.Load(xamlPath);
+        XDocument commonStyles = XDocument.Load(commonStylesPath);
         XNamespace xNs = "http://schemas.microsoft.com/winfx/2006/xaml";
 
         // Act
         XElement segmentStyle = System.Linq.Enumerable.Single(
-            sut.Descendants(),
-            el => el.Name.LocalName == "Style" && string.Equals((string?)el.Attribute(xNs + "Key"), "MatchModeSegmentButtonStyle", StringComparison.Ordinal));
+            commonStyles.Descendants(),
+            el => el.Name.LocalName == "Style" && string.Equals((string?)el.Attribute(xNs + "Key"), "SegmentToggleButtonStyle", StringComparison.Ordinal));
         bool hasUnconditionalHoverBackgroundInTemplate = System.Linq.Enumerable.Any(
             segmentStyle.Descendants(),
             el => el.Name.LocalName == "Trigger"
                 && string.Equals((string?)el.Attribute("Property"), "IsMouseOver", StringComparison.Ordinal));
+        int hoverMultiDataTriggerCount = System.Linq.Enumerable.Count(
+            segmentStyle.Descendants(),
+            el => el.Name.LocalName == "MultiDataTrigger"
+                && el.ToString().Contains("IsMouseOver", StringComparison.Ordinal));
 
         XElement andButton = System.Linq.Enumerable.Single(
             sut.Descendants(),
             el => el.Name.LocalName == "Button" && string.Equals((string?)el.Attribute(xNs + "Name"), "MatchModeAndButton", StringComparison.Ordinal));
-        int andMultiDataTriggerCount = System.Linq.Enumerable.Count(
-            andButton.Descendants(),
-            el => el.Name.LocalName == "MultiDataTrigger");
+        XElement orButton = System.Linq.Enumerable.Single(
+            sut.Descendants(),
+            el => el.Name.LocalName == "Button" && string.Equals((string?)el.Attribute(xNs + "Name"), "MatchModeOrButton", StringComparison.Ordinal));
 
         // Assert
         Assert.False(hasUnconditionalHoverBackgroundInTemplate);
-        Assert.Equal(2, andMultiDataTriggerCount);
+        Assert.Equal(2, hoverMultiDataTriggerCount);
+        Assert.Equal("{DynamicResource SegmentToggleButtonStyle}", (string?)andButton.Attribute("Style"));
+        Assert.Equal("{DynamicResource SegmentToggleButtonStyle}", (string?)orButton.Attribute("Style"));
+        Assert.Equal("{Binding IsAndMatchMode}", (string?)andButton.Attribute("Tag"));
+        Assert.Equal("{Binding IsOrMatchMode}", (string?)orButton.Attribute("Tag"));
     }
 
     private static string? FindRepositoryRoot(string startDir)
