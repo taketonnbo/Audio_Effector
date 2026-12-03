@@ -387,35 +387,103 @@ namespace AudioEffector.Presentation.ViewModels
         /// </summary>
         public ICommand BackToAlbumsCommand { get; }
 
-        private bool _isSidebarPinned;
+        private SidebarDisplayMode _sidebarMode = SidebarDisplayMode.AutoExpand;
+        /// <summary>
+        /// 左サイドバーの表示・固定モード（自動展開 / 常時展開 / 常時閉）を取得または設定します
+        /// </summary>
+        public SidebarDisplayMode SidebarMode
+        {
+            get => _sidebarMode;
+            set => SetSidebarMode(value, persist: true);
+        }
+
         /// <summary>
         /// 左サイドバーが固定展開状態（200px）かどうかを示すプロパティ
         /// </summary>
         public bool IsSidebarPinned
         {
-            get => _isSidebarPinned;
-            set => SetSidebarPinned(value, persist: true);
+            get => _sidebarMode == SidebarDisplayMode.PinnedExpanded;
+            set => SetSidebarMode(
+                value ? SidebarDisplayMode.PinnedExpanded : SidebarDisplayMode.AutoExpand,
+                persist: true);
         }
 
-        private void SetSidebarPinned(bool value, bool persist, bool forcePersist = false)
+        /// <summary>
+        /// 左サイドバーが自動展開モード（ホバー展開）かどうかを取得します
+        /// </summary>
+        public bool IsSidebarAutoExpand => _sidebarMode == SidebarDisplayMode.AutoExpand;
+
+        /// <summary>
+        /// 左サイドバーが常時閉（折りたたみ固定）モードかどうかを取得します
+        /// </summary>
+        public bool IsSidebarCollapsedPinned => _sidebarMode == SidebarDisplayMode.PinnedCollapsed;
+
+        /// <summary>
+        /// 左サイドバーが何らかの固定モード（常時展開または常時閉）かどうかを取得します
+        /// </summary>
+        public bool IsSidebarPinActive => _sidebarMode != SidebarDisplayMode.AutoExpand;
+
+        private void SetSidebarMode(SidebarDisplayMode value, bool persist, bool forcePersist = false)
         {
-            bool changed = _isSidebarPinned != value;
+            SidebarDisplayMode normalized = Enum.IsDefined(value)
+                ? value
+                : SidebarDisplayMode.AutoExpand;
+            bool changed = _sidebarMode != normalized;
             if (changed)
             {
-                _isSidebarPinned = value;
+                _sidebarMode = normalized;
+                OnPropertyChanged(nameof(SidebarMode));
                 OnPropertyChanged(nameof(IsSidebarPinned));
+                OnPropertyChanged(nameof(IsSidebarAutoExpand));
+                OnPropertyChanged(nameof(IsSidebarCollapsedPinned));
+                OnPropertyChanged(nameof(IsSidebarPinActive));
             }
 
             if (persist && (changed || forcePersist))
             {
-                _settingsService.UpdateSettings(settings => settings.IsSidebarPinned = value);
+                _settingsService.UpdateSettings(settings => settings.SetSidebarMode(normalized));
             }
         }
 
+        private void CycleSidebarMode()
+        {
+            SidebarMode = _sidebarMode switch
+            {
+                SidebarDisplayMode.AutoExpand => SidebarDisplayMode.PinnedExpanded,
+                SidebarDisplayMode.PinnedExpanded => SidebarDisplayMode.PinnedCollapsed,
+                SidebarDisplayMode.PinnedCollapsed => SidebarDisplayMode.AutoExpand,
+                _ => SidebarDisplayMode.AutoExpand
+            };
+        }
+
+        private static bool TryParseSidebarDisplayMode(object? parameter, out SidebarDisplayMode mode)
+        {
+            if (parameter is SidebarDisplayMode typed)
+            {
+                mode = typed;
+                return Enum.IsDefined(typed);
+            }
+
+            if (parameter is string text && Enum.TryParse(text, ignoreCase: true, out SidebarDisplayMode parsed)
+                && Enum.IsDefined(parsed))
+            {
+                mode = parsed;
+                return true;
+            }
+
+            mode = SidebarDisplayMode.AutoExpand;
+            return false;
+        }
+
         /// <summary>
-        /// 左サイドバーの固定展開状態を切り替えるコマンドを取得します
+        /// 左サイドバーの表示・固定モードを循環切替（自動展開 → 常時展開 → 常時閉）するコマンドを取得します
         /// </summary>
         public ICommand ToggleSidebarPinCommand { get; }
+
+        /// <summary>
+        /// 左サイドバーの表示・固定モードを指定値へ直接切り替えるコマンドを取得します
+        /// </summary>
+        public ICommand SetSidebarModeCommand { get; }
 
         private bool _isZenMode;
         private WorkspaceLayoutSnapshot? _zenModeSavedLayout;
@@ -1724,7 +1792,14 @@ namespace AudioEffector.Presentation.ViewModels
                 onLibraryImportCompleted: OnDeviceLibraryImportCompleted,
                 toastService: _toastService);
             ShowSettingsCommand = new RelayCommand(o => ShowSettings());
-            ToggleSidebarPinCommand = new RelayCommand(_ => IsSidebarPinned = !IsSidebarPinned);
+            ToggleSidebarPinCommand = new RelayCommand(_ => CycleSidebarMode());
+            SetSidebarModeCommand = new RelayCommand(param =>
+            {
+                if (TryParseSidebarDisplayMode(param, out SidebarDisplayMode mode))
+                {
+                    SidebarMode = mode;
+                }
+            });
             ToggleAlwaysOnTopCommand = new RelayCommand(_ => IsAlwaysOnTop = !IsAlwaysOnTop);
             ToggleBreadcrumbVisibilityCommand = new RelayCommand(_ => IsBreadcrumbVisible = !IsBreadcrumbVisible);
             ToggleStatusBarCommand = new RelayCommand(_ => IsStatusBarVisible = !IsStatusBarVisible);
@@ -1816,7 +1891,7 @@ namespace AudioEffector.Presentation.ViewModels
 
             var settings = _settingsService.LoadSettings();
             _autoPlayNextAlbum = settings.AutoPlayNextAlbum;
-            _isSidebarPinned = settings.IsSidebarPinned;
+            _sidebarMode = settings.GetEffectiveSidebarMode();
             _isAlwaysOnTop = settings.IsAlwaysOnTop;
             _isBreadcrumbVisible = settings.IsBreadcrumbBarVisible;
             _isStatusBarVisible = settings.IsStatusBarVisible;
@@ -4388,7 +4463,10 @@ namespace AudioEffector.Presentation.ViewModels
             WorkspaceLayoutSnapshot? savedZenLayout = _zenModeSavedLayout;
             _zenModeSavedLayout = null;
             IsZenMode = false;
-            SetSidebarPinned(false, persist: true, forcePersist: savedZenLayout?.IsSidebarPinned == true);
+            SetSidebarMode(
+                SidebarDisplayMode.AutoExpand,
+                persist: true,
+                forcePersist: savedZenLayout.HasValue && savedZenLayout.Value.EffectiveSidebarMode != SidebarDisplayMode.AutoExpand);
             IsRightPanelOpen = false;
             IsPlayQueuePanelOpen = false;
             IsAlbumViewMaximized = true;
@@ -4432,7 +4510,10 @@ namespace AudioEffector.Presentation.ViewModels
             _zenModeSavedLayout = CaptureWorkspaceLayoutSnapshot();
 
             // 周辺ペインを一時格納してワークスペース／再生情報へ集中表示する（ユーザーの永続ピン設定は書き換えない）
-            SetSidebarPinned(false, persist: false);
+            if (_sidebarMode == SidebarDisplayMode.PinnedExpanded)
+            {
+                SetSidebarMode(SidebarDisplayMode.AutoExpand, persist: false);
+            }
             IsPlayQueuePanelOpen = false;
             if (PlayerControl != null)
             {
@@ -4489,7 +4570,10 @@ namespace AudioEffector.Presentation.ViewModels
             switch (preset)
             {
                 case WorkspaceLayoutPreset.Listening:
-                    SetSidebarPinned(false, persist: true, forcePersist: savedZenLayout?.IsSidebarPinned == true);
+                    SetSidebarMode(
+                        SidebarDisplayMode.AutoExpand,
+                        persist: true,
+                        forcePersist: savedZenLayout.HasValue && savedZenLayout.Value.EffectiveSidebarMode != SidebarDisplayMode.AutoExpand);
                     IsPlayQueuePanelOpen = false;
                     IsRightPanelOpen = true;
                     IsAlbumViewMaximized = true;
@@ -4500,7 +4584,7 @@ namespace AudioEffector.Presentation.ViewModels
                     break;
 
                 case WorkspaceLayoutPreset.Editing:
-                    IsSidebarPinned = true;
+                    SidebarMode = SidebarDisplayMode.PinnedExpanded;
                     IsPlayQueuePanelOpen = false;
                     IsRightPanelOpen = true;
                     if (HasRightExtensionTarget)
@@ -4533,11 +4617,12 @@ namespace AudioEffector.Presentation.ViewModels
             IsPlayQueuePanelOpen: IsPlayQueuePanelOpen,
             IsSpectrumVisible: PlayerControl?.IsSpectrumVisible ?? false,
             IsBreadcrumbVisible: IsBreadcrumbVisible,
-            IsStatusBarVisible: IsStatusBarVisible);
+            IsStatusBarVisible: IsStatusBarVisible,
+            SidebarMode: SidebarMode);
 
         private void RestoreWorkspaceLayoutSnapshot(WorkspaceLayoutSnapshot snapshot)
         {
-            SetSidebarPinned(snapshot.IsSidebarPinned, persist: false);
+            SetSidebarMode(snapshot.EffectiveSidebarMode, persist: false);
             IsPlayQueuePanelOpen = snapshot.IsPlayQueuePanelOpen;
             if (PlayerControl != null)
             {
@@ -5278,6 +5363,30 @@ namespace AudioEffector.Presentation.ViewModels
                     Subtitle = "レイアウト • 全ペインを規定の初期配置へ復元",
                     Keywords = "preset default reset プリセット 初期 リセット レイアウト",
                     Execute = () => ApplyLayoutPreset(WorkspaceLayoutPreset.Default)
+                },
+                new()
+                {
+                    Id = "cmd:sidebar-mode-auto",
+                    Title = "左サイドバー: 自動展開（ホバー時に展開）",
+                    Subtitle = "レイアウト • 通常 50px、マウスホバーで 200px へ一時展開",
+                    Keywords = "sidebar left auto hover サイドバー 左 自動展開 ホバー レイアウト",
+                    Execute = () => SidebarMode = SidebarDisplayMode.AutoExpand
+                },
+                new()
+                {
+                    Id = "cmd:sidebar-mode-expanded",
+                    Title = "左サイドバー: 常時展開（固定）",
+                    Subtitle = "レイアウト • 左サイドバーを 200px で常時固定表示",
+                    Keywords = "sidebar left pin expand サイドバー 左 固定 常時展開 レイアウト",
+                    Execute = () => SidebarMode = SidebarDisplayMode.PinnedExpanded
+                },
+                new()
+                {
+                    Id = "cmd:sidebar-mode-collapsed",
+                    Title = "左サイドバー: 常時閉（折りたたみ固定）",
+                    Subtitle = "レイアウト • 左サイドバーを 50px で固定しホバー展開を無効化",
+                    Keywords = "sidebar left pin collapse close サイドバー 左 常時閉 折りたたみ 固定 レイアウト",
+                    Execute = () => SidebarMode = SidebarDisplayMode.PinnedCollapsed
                 },
                 new()
                 {
