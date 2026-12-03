@@ -320,13 +320,10 @@
                                        IsHitTestVisible="False"/>
                         </StackPanel>
                         <Border Grid.Column="2"
-                                Background="{DynamicResource ControlBackgroundBrush}"
+                                Style="{DynamicResource FormatBadgeBorderStyle}"
                                 BorderBrush="{DynamicResource TitleBarBorderBrush}"
-                                BorderThickness="1"
-                                CornerRadius="3"
                                 Padding="5,1"
                                 Margin="8,0,0,0"
-                                VerticalAlignment="Center"
                                 IsHitTestVisible="False">
                             <TextBlock Text="Ctrl+K"
                                        Foreground="{DynamicResource MutedTextForegroundBrush}"

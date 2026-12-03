@@ -161,13 +161,9 @@
                                        Foreground="{DynamicResource SecondaryTextForegroundBrush}"
                                        VerticalAlignment="Center"
                                        Margin="0,0,8,0"/>
-                            <Border Background="{DynamicResource ControlBackgroundBrush}"
-                                    BorderBrush="{DynamicResource BorderBrush}"
-                                    BorderThickness="1"
-                                    CornerRadius="4"
+                            <Border Style="{DynamicResource FormatBadgeBorderStyle}"
                                     Padding="8,2"
-                                    Margin="0,0,12,0"
-                                    VerticalAlignment="Center">
+                                    Margin="0,0,12,0">
                                 <TextBlock Text="{Binding ModelStatusBadgeText}"
                                            FontSize="9"
                                            FontWeight="Bold"
@@ -694,55 +690,34 @@
                          ScrollViewer.CanContentScroll="True"
                          VirtualizingPanel.IsVirtualizing="True"
                          VirtualizingPanel.VirtualizationMode="Recycling"
-                         VirtualizingPanel.ScrollUnit="Pixel">
-                    <ListBox.ItemContainerStyle>
-                        <Style TargetType="ListBoxItem">
-                            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
-                            <Setter Property="Padding" Value="0"/>
-                            <Setter Property="Margin" Value="0"/>
-                            <Setter Property="Background" Value="Transparent"/>
-                            <Setter Property="BorderThickness" Value="0"/>
-                            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
-                            <Setter Property="Template">
-                                <Setter.Value>
-                                    <ControlTemplate TargetType="ListBoxItem">
-                                        <Border x:Name="RowBorder"
-                                                Background="{TemplateBinding Background}"
-                                                CornerRadius="4"
-                                                Margin="8,2"
-                                                MouseLeftButtonUp="PreviewLineBorder_MouseLeftButtonUp">
-                                            <Grid>
-                                                <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="3"/>
-                                                    <ColumnDefinition Width="*"/>
-                                                </Grid.ColumnDefinitions>
-                                                <Border x:Name="AccentBar"
-                                                        Grid.Column="0"
-                                                        Background="Transparent"
-                                                        CornerRadius="2"/>
-                                                <ContentPresenter Grid.Column="1" Margin="8,6"/>
-                                            </Grid>
-                                        </Border>
-                                        <ControlTemplate.Triggers>
-                                            <Trigger Property="ItemsControl.AlternationIndex" Value="1">
-                                                <Setter TargetName="RowBorder" Property="Background" Value="{DynamicResource ZebraOddBackgroundBrush}"/>
-                                            </Trigger>
-                                            <Trigger Property="IsMouseOver" Value="True">
-                                                <Setter TargetName="RowBorder" Property="Background" Value="{DynamicResource ControlBackgroundHighlightBrush}"/>
-                                            </Trigger>
-                                            <Trigger Property="IsSelected" Value="True">
-                                                <Setter TargetName="AccentBar" Property="Background" Value="{DynamicResource NeonCyanBrush}"/>
-                                                <Setter TargetName="RowBorder" Property="Background" Value="{DynamicResource ControlBackgroundHighlightBrush}"/>
-                                            </Trigger>
-                                        </ControlTemplate.Triggers>
-                                    </ControlTemplate>
-                                </Setter.Value>
-                            </Setter>
-                        </Style>
-                    </ListBox.ItemContainerStyle>
+                         VirtualizingPanel.ScrollUnit="Pixel"
+                         ItemContainerStyle="{DynamicResource StandardListBoxItemStyle}">
                     <ListBox.ItemTemplate>
                         <DataTemplate DataType="{x:Type vm:LrcPreviewLineViewModel}">
-                            <Grid>
+                            <Border x:Name="RowBorder"
+                                    Background="Transparent"
+                                    Margin="8,2"
+                                    MouseLeftButtonUp="PreviewLineBorder_MouseLeftButtonUp">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="3"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <Border x:Name="AccentBar"
+                                            Grid.Column="0"
+                                            CornerRadius="2">
+                                        <Border.Style>
+                                            <Style TargetType="Border">
+                                                <Setter Property="Background" Value="Transparent"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
+                                                        <Setter Property="Background" Value="{DynamicResource NeonCyanBrush}"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Border.Style>
+                                    </Border>
+                                    <Grid Grid.Column="1" Margin="8,6">
                                 <!-- 通常表示行 -->
                                 <Grid Visibility="{Binding IsEditing, Converter={StaticResource BoolToVis}, ConverterParameter=Invert}">
                                     <Grid.ColumnDefinitions>
@@ -812,9 +787,11 @@
                                                FontSize="11"
                                                Foreground="{DynamicResource NeonCyanBrush}"
                                                Margin="0,4,0,0"
-                                               Visibility="{Binding HasEditError, Converter={StaticResource BoolToVis}}"/>
-                                </StackPanel>
-                            </Grid>
+                                                Visibility="{Binding HasEditError, Converter={StaticResource BoolToVis}}"/>
+                                    </StackPanel>
+                                    </Grid>
+                                </Grid>
+                            </Border>
                         </DataTemplate>
                     </ListBox.ItemTemplate>
                 </ListBox>

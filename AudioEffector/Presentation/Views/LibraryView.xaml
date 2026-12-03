@@ -374,12 +374,7 @@
         </Style>
 
         <!-- Column Header Text Style (#264, aligned with AllSongsView) -->
-        <Style x:Key="ColumnHeaderTextStyle" TargetType="TextBlock">
-            <Setter Property="Foreground" Value="{DynamicResource MutedTextForegroundBrush}"/>
-            <Setter Property="FontSize" Value="11"/>
-            <Setter Property="FontWeight" Value="SemiBold"/>
-            <Setter Property="VerticalAlignment" Value="Center"/>
-        </Style>
+        <!-- 展開楽曲リスト用列ヘッダは CommonControlStyles.xaml の ColumnHeaderTextStyle を参照 -->
 
         <!-- List View Expanded Track Row Container Style (#264) -->
         <Style x:Key="ListTrackRowBorderStyle" TargetType="Border">
@@ -688,12 +683,12 @@
                                                     <ColumnDefinition Width="28"/>
                                                 </Grid.ColumnDefinitions>
 
-                                                <TextBlock Grid.Column="1" Text="#" Style="{StaticResource ColumnHeaderTextStyle}" HorizontalAlignment="Center"/>
-                                                <TextBlock Grid.Column="2" Text="★" Style="{StaticResource ColumnHeaderTextStyle}" HorizontalAlignment="Center"/>
-                                                <TextBlock Grid.Column="3" Text="タイトル" Style="{StaticResource ColumnHeaderTextStyle}" Margin="6,0,4,0"/>
-                                                <TextBlock Grid.Column="4" Text="アーティスト" Style="{StaticResource ColumnHeaderTextStyle}" Margin="4,0"/>
-                                                <TextBlock Grid.Column="5" Text="形式" Style="{StaticResource ColumnHeaderTextStyle}" HorizontalAlignment="Center"/>
-                                                <TextBlock Grid.Column="6" Text="時間" Style="{StaticResource ColumnHeaderTextStyle}" HorizontalAlignment="Right" Margin="4,0,6,0"/>
+                                                <TextBlock Grid.Column="1" Text="#" Style="{DynamicResource ColumnHeaderTextStyle}" HorizontalAlignment="Center"/>
+                                                <TextBlock Grid.Column="2" Text="★" Style="{DynamicResource ColumnHeaderTextStyle}" HorizontalAlignment="Center"/>
+                                                <TextBlock Grid.Column="3" Text="タイトル" Style="{DynamicResource ColumnHeaderTextStyle}" Margin="6,0,4,0"/>
+                                                <TextBlock Grid.Column="4" Text="アーティスト" Style="{DynamicResource ColumnHeaderTextStyle}" Margin="4,0"/>
+                                                <TextBlock Grid.Column="5" Text="形式" Style="{DynamicResource ColumnHeaderTextStyle}" HorizontalAlignment="Center"/>
+                                                <TextBlock Grid.Column="6" Text="時間" Style="{DynamicResource ColumnHeaderTextStyle}" HorizontalAlignment="Right" Margin="4,0,6,0"/>
                                             </Grid>
                                         </Border>
 
@@ -870,22 +865,9 @@
                                                                         VerticalAlignment="Center"
                                                                         ToolTip="{Binding QualityInfo}">
                                                                 <Border x:Name="TrackFormatBadge"
-                                                                        Background="{DynamicResource ControlBackgroundBrush}"
-                                                                        BorderBrush="{DynamicResource BorderBrush}"
-                                                                        BorderThickness="1"
-                                                                        CornerRadius="3"
-                                                                        Padding="4,1"
-                                                                        VerticalAlignment="Center">
-                                                                    <Border.Style>
-                                                                        <Style TargetType="Border">
-                                                                            <Setter Property="Visibility" Value="Visible"/>
-                                                                            <Style.Triggers>
-                                                                                <DataTrigger Binding="{Binding Format}" Value="">
-                                                                                    <Setter Property="Visibility" Value="Collapsed"/>
-                                                                                </DataTrigger>
-                                                                            </Style.Triggers>
-                                                                        </Style>
-                                                                    </Border.Style>
+                                                                        Style="{DynamicResource FormatBadgeBorderStyle}"
+                                                                        Tag="{Binding Format, TargetNullValue=''}"
+                                                                        Padding="4,1">
                                                                     <TextBlock x:Name="TrackFormatText"
                                                                                Text="{Binding Format}"
                                                                                Foreground="{DynamicResource SecondaryTextForegroundBrush}"
@@ -893,7 +875,7 @@
                                                                                FontWeight="SemiBold"/>
                                                                 </Border>
                                                                 <Border x:Name="TrackQualityBadge"
-                                                                        CornerRadius="3"
+                                                                        CornerRadius="4"
                                                                         BorderThickness="1"
                                                                         Padding="4,1"
                                                                         Margin="4,0,0,0"

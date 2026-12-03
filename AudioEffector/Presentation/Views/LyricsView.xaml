@@ -126,13 +126,9 @@
 
                         <!-- ソース・同期種別バッジ -->
                         <Border x:Name="SourceTypeBadge"
-                                Background="{DynamicResource ControlBackgroundBrush}"
-                                BorderBrush="{DynamicResource BorderBrush}"
-                                BorderThickness="1"
-                                CornerRadius="4"
+                                Style="{DynamicResource FormatBadgeBorderStyle}"
                                 Padding="8,2"
                                 Margin="8,0,0,0"
-                                VerticalAlignment="Center"
                                 Visibility="{Binding HasSourceBadge, Converter={StaticResource BoolToVis}}">
                             <TextBlock x:Name="SourceTypeBadgeText"
                                        Text="{Binding SourceBadgeText}"

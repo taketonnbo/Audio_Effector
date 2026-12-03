@@ -6,14 +6,6 @@
              xmlns:services="clr-namespace:AudioEffector.Presentation.AttachedProperties"
              mc:Ignorable="d"
              d:DesignHeight="600" d:DesignWidth="900">
-    <UserControl.Resources>
-        <Style x:Key="RecentHeaderTextStyle" TargetType="TextBlock">
-            <Setter Property="Foreground" Value="{DynamicResource MutedTextForegroundBrush}"/>
-            <Setter Property="FontSize" Value="11"/>
-            <Setter Property="FontWeight" Value="SemiBold"/>
-            <Setter Property="VerticalAlignment" Value="Center"/>
-        </Style>
-    </UserControl.Resources>
 
     <Grid Background="Transparent">
         <Grid.RowDefinitions>
@@ -129,12 +121,12 @@
                     <ColumnDefinition Width="64"/>
                 </Grid.ColumnDefinitions>
 
-                <TextBlock Grid.Column="2" Text="再生日時" Style="{StaticResource RecentHeaderTextStyle}" Margin="4,0"/>
-                <TextBlock Grid.Column="3" Text="★" Style="{StaticResource RecentHeaderTextStyle}" HorizontalAlignment="Center"/>
-                <TextBlock Grid.Column="4" Text="タイトル" Style="{StaticResource RecentHeaderTextStyle}" Margin="8,0,4,0"/>
-                <TextBlock Grid.Column="5" Text="アーティスト" Style="{StaticResource RecentHeaderTextStyle}" Margin="4,0"/>
-                <TextBlock Grid.Column="6" Text="アルバム" Style="{StaticResource RecentHeaderTextStyle}" Margin="4,0"/>
-                <TextBlock Grid.Column="7" Text="時間" Style="{StaticResource RecentHeaderTextStyle}" HorizontalAlignment="Right" Margin="4,0,12,0"/>
+                <TextBlock Grid.Column="2" Text="再生日時" Style="{DynamicResource ColumnHeaderTextStyle}" Margin="4,0"/>
+                <TextBlock Grid.Column="3" Text="★" Style="{DynamicResource ColumnHeaderTextStyle}" HorizontalAlignment="Center"/>
+                <TextBlock Grid.Column="4" Text="タイトル" Style="{DynamicResource ColumnHeaderTextStyle}" Margin="8,0,4,0"/>
+                <TextBlock Grid.Column="5" Text="アーティスト" Style="{DynamicResource ColumnHeaderTextStyle}" Margin="4,0"/>
+                <TextBlock Grid.Column="6" Text="アルバム" Style="{DynamicResource ColumnHeaderTextStyle}" Margin="4,0"/>
+                <TextBlock Grid.Column="7" Text="時間" Style="{DynamicResource ColumnHeaderTextStyle}" HorizontalAlignment="Right" Margin="4,0,12,0"/>
             </Grid>
         </Border>
 
@@ -152,73 +144,47 @@
                      VirtualizingPanel.IsVirtualizing="True"
                      VirtualizingPanel.VirtualizationMode="Recycling"
                      VirtualizingPanel.ScrollUnit="Pixel"
+                     ItemContainerStyle="{DynamicResource StandardListBoxItemStyle}"
                      MouseDoubleClick="RecentListBox_MouseDoubleClick">
-                <ListBox.ItemContainerStyle>
-                    <Style TargetType="ListBoxItem">
-                        <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
-                        <Setter Property="Padding" Value="0"/>
-                        <Setter Property="Background" Value="Transparent"/>
-                        <Setter Property="BorderThickness" Value="0"/>
-                        <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
-                        <Setter Property="Template">
-                            <Setter.Value>
-                                <ControlTemplate TargetType="ListBoxItem">
-                                    <Border x:Name="RowBorder"
-                                            Height="36"
-                                            Background="Transparent"
-                                            Tag="{Binding DataContext, RelativeSource={RelativeSource AncestorType=UserControl}}">
-                                        <Border.ContextMenu>
-                                            <ContextMenu>
-                                                <MenuItem Header="再生"
-                                                          Command="{Binding PlacementTarget.Tag.PlayEntryCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}, FallbackValue={x:Null}}"
-                                                          CommandParameter="{Binding}"/>
-                                                <MenuItem Header="次に再生"
-                                                          Command="{Binding PlacementTarget.Tag.PlayNextCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}, FallbackValue={x:Null}}"
-                                                          CommandParameter="{Binding}"/>
-                                                <MenuItem Header="最後に再生（キューに追加）"
-                                                          Command="{Binding PlacementTarget.Tag.EnqueueTrackCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}, FallbackValue={x:Null}}"
-                                                          CommandParameter="{Binding}"/>
-                                                <Separator/>
-                                                <MenuItem Command="{Binding PlacementTarget.Tag.ToggleFavoriteCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}, FallbackValue={x:Null}}"
-                                                          CommandParameter="{Binding}">
-                                                    <MenuItem.Style>
-                                                        <Style TargetType="MenuItem">
-                                                            <Setter Property="Header" Value="お気に入りに追加"/>
-                                                            <Style.Triggers>
-                                                                <DataTrigger Binding="{Binding Track.IsFavorite}" Value="True">
-                                                                    <Setter Property="Header" Value="お気に入りから解除"/>
-                                                                </DataTrigger>
-                                                            </Style.Triggers>
-                                                        </Style>
-                                                    </MenuItem.Style>
-                                                </MenuItem>
-                                                <MenuItem Header="プレイリストに追加..."
-                                                          Command="{Binding PlacementTarget.Tag.Playlist.ShowAddToPlaylistDialogCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}, FallbackValue={x:Null}}"
-                                                          CommandParameter="{Binding Track}"/>
-                                                <Separator/>
-                                                <MenuItem Header="履歴から削除"
-                                                          Command="{Binding PlacementTarget.Tag.RemoveEntryCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}, FallbackValue={x:Null}}"
-                                                          CommandParameter="{Binding}"/>
-                                            </ContextMenu>
-                                        </Border.ContextMenu>
-                                        <ContentPresenter/>
-                                    </Border>
-                                    <ControlTemplate.Triggers>
-                                        <Trigger Property="IsMouseOver" Value="True">
-                                            <Setter TargetName="RowBorder" Property="Background" Value="{DynamicResource ControlBackgroundHighlightBrush}"/>
-                                        </Trigger>
-                                        <Trigger Property="IsSelected" Value="True">
-                                            <Setter TargetName="RowBorder" Property="Background" Value="{DynamicResource ControlBackgroundHighlightBrush}"/>
-                                        </Trigger>
-                                    </ControlTemplate.Triggers>
-                                </ControlTemplate>
-                            </Setter.Value>
-                        </Setter>
-                    </Style>
-                </ListBox.ItemContainerStyle>
                 <ListBox.ItemTemplate>
                     <DataTemplate>
-                        <Grid Height="36">
+                        <Grid Height="36"
+                              Background="Transparent"
+                              Tag="{Binding DataContext, RelativeSource={RelativeSource AncestorType=UserControl}}">
+                            <Grid.ContextMenu>
+                                <ContextMenu>
+                                    <MenuItem Header="再生"
+                                              Command="{Binding PlacementTarget.Tag.PlayEntryCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}, FallbackValue={x:Null}}"
+                                              CommandParameter="{Binding}"/>
+                                    <MenuItem Header="次に再生"
+                                              Command="{Binding PlacementTarget.Tag.PlayNextCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}, FallbackValue={x:Null}}"
+                                              CommandParameter="{Binding}"/>
+                                    <MenuItem Header="最後に再生（キューに追加）"
+                                              Command="{Binding PlacementTarget.Tag.EnqueueTrackCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}, FallbackValue={x:Null}}"
+                                              CommandParameter="{Binding}"/>
+                                    <Separator/>
+                                    <MenuItem Command="{Binding PlacementTarget.Tag.ToggleFavoriteCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}, FallbackValue={x:Null}}"
+                                              CommandParameter="{Binding}">
+                                        <MenuItem.Style>
+                                            <Style TargetType="MenuItem">
+                                                <Setter Property="Header" Value="お気に入りに追加"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding Track.IsFavorite}" Value="True">
+                                                        <Setter Property="Header" Value="お気に入りから解除"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </MenuItem.Style>
+                                    </MenuItem>
+                                    <MenuItem Header="プレイリストに追加..."
+                                              Command="{Binding PlacementTarget.Tag.Playlist.ShowAddToPlaylistDialogCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}, FallbackValue={x:Null}}"
+                                              CommandParameter="{Binding Track}"/>
+                                    <Separator/>
+                                    <MenuItem Header="履歴から削除"
+                                              Command="{Binding PlacementTarget.Tag.RemoveEntryCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}, FallbackValue={x:Null}}"
+                                              CommandParameter="{Binding}"/>
+                                </ContextMenu>
+                            </Grid.ContextMenu>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="4"/>
                                 <ColumnDefinition Width="32"/>
