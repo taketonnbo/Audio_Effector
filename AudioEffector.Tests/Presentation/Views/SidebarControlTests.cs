@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using AudioEffector.Domain.Entities;
 using AudioEffector.Presentation.Views;
 using AudioEffector.Tests.Presentation.Helpers;
 using Xunit;
@@ -68,6 +69,76 @@ public sealed class SidebarControlTests
 
             // Assert
             Assert.Equal(SidebarControl.ExpandedWidth, rootBorder.Width);
+        });
+    }
+
+    /// <summary>
+    /// DisplayMode が PinnedCollapsed（常時閉）のときは幅が 50px に固定され、MouseEnter が発生しても展開されないこと、
+    /// および PinnedExpanded から PinnedCollapsed へ切り替えると 50px へ格納され、常時閉時のみ項目 ToolTip が有効化されることを検証します
+    /// </summary>
+    [Fact]
+    public void SidebarControl_常時閉モード_MouseEnterでも展開されず常時閉時のみToolTipが有効になること()
+    {
+        WpfStaTestHelper.RunInStaThread(() =>
+        {
+            // Arrange
+            using var _ = WpfStaTestHelper.EnsureAppConverterResources();
+            var sut = new SidebarControl();
+            var rootBorder = Assert.IsType<Border>(sut.FindName("RootBorder"));
+            var listeningStatsRadio = Assert.IsType<RadioButton>(sut.FindName("ListeningStatsSidebarRadioButton"));
+            var settingsButton = Assert.IsType<Button>(sut.FindName("SettingsSidebarButton"));
+
+            var hostWindow = new Window
+            {
+                Width = 300,
+                Height = 600,
+                ShowInTaskbar = false,
+                WindowStyle = WindowStyle.None,
+                Left = -20000,
+                Top = -20000,
+                Content = sut
+            };
+
+            try
+            {
+                hostWindow.Show();
+                hostWindow.UpdateLayout();
+
+                // Assert: 自動展開時は ToolTip 無効
+                Assert.Equal(SidebarDisplayMode.AutoExpand, sut.DisplayMode);
+                Assert.False(ToolTipService.GetIsEnabled(listeningStatsRadio));
+                Assert.False(ToolTipService.GetIsEnabled(settingsButton));
+
+                // Act 1: 常時展開 -> 常時閉へ切替
+                sut.DisplayMode = SidebarDisplayMode.PinnedExpanded;
+                Assert.True(sut.IsPinned);
+
+                sut.DisplayMode = SidebarDisplayMode.PinnedCollapsed;
+                hostWindow.UpdateLayout();
+
+                // Assert 1: 常時閉時は IsPinned=false、ToolTip が有効化されること
+                Assert.False(sut.IsPinned);
+                Assert.True(ToolTipService.GetIsEnabled(listeningStatsRadio));
+                Assert.True(ToolTipService.GetIsEnabled(settingsButton));
+                Assert.Equal("リスニング統計", listeningStatsRadio.ToolTip as string);
+                Assert.Equal("設定", settingsButton.ToolTip as string);
+            }
+            finally
+            {
+                hostWindow.Close();
+            }
+
+            // 未ロード状態（アニメーションなし）で幅固定と MouseEnter 抑止を厳密検証
+            var unloadedSut = new SidebarControl();
+            var unloadedRootBorder = Assert.IsType<Border>(unloadedSut.FindName("RootBorder"));
+            unloadedSut.DisplayMode = SidebarDisplayMode.PinnedExpanded;
+            Assert.Equal(SidebarControl.ExpandedWidth, unloadedRootBorder.Width);
+
+            unloadedSut.DisplayMode = SidebarDisplayMode.PinnedCollapsed;
+            Assert.Equal(SidebarControl.CollapsedWidth, unloadedRootBorder.Width);
+
+            unloadedRootBorder.RaiseEvent(new MouseEventArgs(Mouse.PrimaryDevice, 0) { RoutedEvent = UIElement.MouseEnterEvent });
+            Assert.Equal(SidebarControl.CollapsedWidth, unloadedRootBorder.Width);
         });
     }
 }

@@ -583,6 +583,7 @@ public sealed class MainWindowTests
 
         // Assert
         Assert.Equal("{Binding IsSidebarPinned, Mode=OneWay}", (string?)sidebar.Attribute("IsPinned"));
+        Assert.Equal("{Binding SidebarMode, Mode=OneWay}", (string?)sidebar.Attribute("DisplayMode"));
         Assert.Null(workspaceGrid.Attribute("Margin"));
         Assert.Equal("200,0,0,0", (string?)pinnedMarginSetter.Attribute("Value"));
     }
