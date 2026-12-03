@@ -20,7 +20,7 @@
                  ToolTip="ここをクリックしてキーボードを入力するとショートカットを割り当てます。Delete/BackSpaceでクリア。"/>
         <TextBlock x:Name="WarningTextBlock" 
                    Text="{Binding WarningMessage, ElementName=root}"
-                   Foreground="#FFAA00" 
+                   Foreground="{DynamicResource WarningBrush}" 
                    FontSize="12" 
                    Margin="0,5,0,0" 
                    Visibility="Collapsed" 

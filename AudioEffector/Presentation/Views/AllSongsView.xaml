@@ -379,7 +379,7 @@
                                 <Border Width="24" Height="24" CornerRadius="3" ClipToBounds="True" Background="{DynamicResource ControlBackgroundBrush}">
                                     <Image services:AlbumArtLoader.SourcePath="{Binding Track.FilePath}" Stretch="UniformToFill"/>
                                 </Border>
-                                <Border Width="24" Height="24" CornerRadius="3" Background="#B0161920"
+                                <Border Width="24" Height="24" CornerRadius="3" Background="{DynamicResource OverlaySurfaceBrush}"
                                         Visibility="{Binding Track.IsPlaying, Converter={StaticResource BoolToVis}}">
                                     <TextBlock Text="▶"
                                                Foreground="{DynamicResource AlwaysNeonCyanBrush}"

@@ -1,8 +1,11 @@
 using System;
 using System.IO;
+using System.Reflection;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Windows;
 using System.Windows.Media;
+using System.Xml;
 using System.Xml.Linq;
 using Xunit;
 
@@ -90,11 +93,11 @@ public class ThemeResourceTests
     }
 
     /// <summary>
-    /// MainWindow.xamlのリソース定義において、右側パネルやプレイヤー操作系の配色を維持するNeonCyanBrushが水色(#00FFFF)として定義されていることを検証します。
-    /// （リグレッション再発防止）
+    /// MainWindow.xaml において、ローカルの NeonCyanColor/NeonCyanBrush 直書き定義が廃止され、
+    /// テーマトークン（DynamicResource NeonCyanBrush / AlwaysNeonCyanBrush）を参照してテーマ切替に追従できることを検証します。
     /// </summary>
     [Fact]
-    public void MainWindow_リソース定義確認_右側パネルとプレイヤー用のNeonCyanBrushが水色として定義されていること()
+    public void MainWindow_リソース参照確認_ローカルNeonCyan直書きが廃止されDynamicResourceでテーマ追従していること()
     {
         // Arrange
         var rootDir = FindWorkspaceRoot();
@@ -106,20 +109,23 @@ public class ThemeResourceTests
         var sut = XDocument.Parse(xamlContent);
 
         // Assert
-        // MainWindow.xaml の <Window.Resources> 内に NeonCyanColor (#00FFFF) および NeonCyanBrush が定義されていること
         var resourcesElement = sut.Root?.Elements().FirstOrDefault(e => e.Name.LocalName == "Window.Resources");
         Assert.NotNull(resourcesElement);
 
-        var colorElement = resourcesElement.Elements().FirstOrDefault(e =>
+        // ローカルの色直書き定義が除去されていること
+        var localColorElement = resourcesElement.Elements().FirstOrDefault(e =>
             e.Name.LocalName == "Color" &&
             e.Attributes().Any(a => a.Name.LocalName == "Key" && a.Value == "NeonCyanColor"));
-        Assert.NotNull(colorElement);
-        Assert.Equal("#00FFFF", colorElement.Value.Trim());
+        Assert.Null(localColorElement);
 
-        var brushElement = resourcesElement.Elements().FirstOrDefault(e =>
+        var localBrushElement = resourcesElement.Elements().FirstOrDefault(e =>
             e.Name.LocalName == "SolidColorBrush" &&
             e.Attributes().Any(a => a.Name.LocalName == "Key" && a.Value == "NeonCyanBrush"));
-        Assert.NotNull(brushElement);
+        Assert.Null(localBrushElement);
+
+        // テーマ動的参照へ統一されていること
+        Assert.Contains("{DynamicResource NeonCyanBrush}", xamlContent);
+        Assert.DoesNotContain("{StaticResource NeonCyanBrush}", xamlContent);
     }
 
     /// <summary>
@@ -139,10 +145,10 @@ public class ThemeResourceTests
         var sut = XDocument.Parse(xamlContent);
 
         // Assert
-        // ListView側(#80000000)およびGridView側(#60000000)のPlay Overlay（背景が黒半透明のGrid）を取得
+        // ListView側およびGridView側のPlay Overlay（背景がOverlayBackdropBrushのGrid）を取得
         var overlayGrids = sut.Descendants()
             .Where(e => e.Name.LocalName == "Grid" &&
-                e.Attributes().Any(a => a.Name.LocalName == "Background" && (a.Value == "#80000000" || a.Value == "#60000000")))
+                e.Attributes().Any(a => a.Name.LocalName == "Background" && a.Value == "{DynamicResource OverlayBackdropBrush}"))
             .ToList();
 
         Assert.Equal(2, overlayGrids.Count);
@@ -262,7 +268,7 @@ public class ThemeResourceTests
         // Assert
         var overlayBorders = sut.Descendants()
             .Where(e => e.Name.LocalName == "Border" &&
-                e.Attributes().Any(a => a.Name.LocalName == "Background" && a.Value == "#B0161920"))
+                e.Attributes().Any(a => a.Name.LocalName == "Background" && a.Value == "{DynamicResource OverlaySurfaceBrush}"))
             .ToList();
 
         Assert.Single(overlayBorders);
@@ -320,9 +326,9 @@ public class ThemeResourceTests
             Assert.DoesNotContain("AlwaysNeonCyanBrush", standardXml);
             Assert.Contains("{DynamicResource NeonCyanBrush}", standardXml);
 
-            // 正方形暗幕オーバーレイ（#B3161920）上では両テーマ共通の AlwaysNeonCyanBrush を使用する
+            // 正方形暗幕オーバーレイ（OverlaySurfaceBrush）上では両テーマ共通の AlwaysNeonCyanBrush を使用する
             var overlayBorder = Assert.Single(overlayBorders);
-            Assert.Equal("#B3161920", overlayBorder.Attributes().First(a => a.Name.LocalName == "Background").Value);
+            Assert.Equal("{DynamicResource OverlaySurfaceBrush}", overlayBorder.Attributes().First(a => a.Name.LocalName == "Background").Value);
             var overlayXml = overlayBorder.ToString();
             Assert.Contains("{DynamicResource AlwaysNeonCyanBrush}", overlayXml);
             Assert.DoesNotContain("NeonCyanBrush", overlayXml.Replace("AlwaysNeonCyanBrush", ""));
@@ -377,10 +383,13 @@ public class ThemeResourceTests
                 "TitleBarMinimizeButtonStyle",
                 "TitleBarMaximizeButtonStyle",
                 "TitleBarCloseButtonStyle",
-                "TitleBarMenuButtonStyle",
                 "TitleBarIconButtonStyle",
                 "TitleBarIconToggleButtonStyle",
-                "TitleBarDropdownBorderStyle"
+                "TitleBarStatusChipToggleButtonStyle",
+                "TitleBarDropdownBorderStyle",
+                "TitleBarCommandCenterTriggerStyle",
+                "TitleBarMenuStyle",
+                "TitleBarMenuItemStyle"
             ];
 
             // Act
@@ -416,7 +425,1013 @@ public class ThemeResourceTests
                 Assert.True(darkDict.Contains(key), $"DarkTheme.xaml に未定義のリソース '{key}' が TitleBarResources.xaml で参照されています。");
                 Assert.True(lightDict.Contains(key), $"LightTheme.xaml に未定義のリソース '{key}' が TitleBarResources.xaml で参照されています。");
             }
+
+            Assert.False(sut.Contains("TitleBarMenuButtonStyle"), "未使用スタイル TitleBarMenuButtonStyle が TitleBarResources.xaml に残存しています。");
         });
+    }
+
+    /// <summary>
+    /// DarkTheme.xaml と LightTheme.xaml の定義済みリソースキー集合が完全に一致していることを検証します。
+    /// 不一致時は不足キー・余剰キーを明確に出力します。
+    /// </summary>
+    [Fact]
+    public void Theme_キー集合比較_DarkThemeとLightThemeのリソースキーが完全に一致すること()
+    {
+        RunInStaThread(() =>
+        {
+            // Arrange
+            var rootDir = FindWorkspaceRoot();
+            var darkPath = Path.Combine(rootDir, "AudioEffector", "Presentation", "Themes", "DarkTheme.xaml");
+            var lightPath = Path.Combine(rootDir, "AudioEffector", "Presentation", "Themes", "LightTheme.xaml");
+            var darkUri = new Uri("pack://application:,,,/AudioEffector;component/Presentation/Themes/DarkTheme.xaml");
+            var lightUri = new Uri("pack://application:,,,/AudioEffector;component/Presentation/Themes/LightTheme.xaml");
+
+            // Act
+            var sut = new ResourceDictionary { Source = darkUri };
+            var lightDict = new ResourceDictionary { Source = lightUri };
+            var runtimeDarkKeys = sut.Keys.Cast<object>().Select(k => k.ToString()!).ToList();
+            var runtimeLightKeys = lightDict.Keys.Cast<object>().Select(k => k.ToString()!).ToList();
+            var runtimeDiff = CompareThemeResourceKeys(runtimeDarkKeys, runtimeLightKeys);
+
+            var xamlDarkKeys = ExtractDefinedResourceKeys(File.ReadAllText(darkPath));
+            var xamlLightKeys = ExtractDefinedResourceKeys(File.ReadAllText(lightPath));
+            var xamlDiff = CompareThemeResourceKeys(xamlDarkKeys, xamlLightKeys);
+
+            // Assert
+            Assert.NotEmpty(runtimeDarkKeys);
+            Assert.True(
+                runtimeDiff.IsMatch,
+                $"ResourceDictionary ロード結果のキー集合が不一致です。{Environment.NewLine}{runtimeDiff.FormatMessage()}");
+            Assert.True(
+                xamlDiff.IsMatch,
+                $"XAML 定義の x:Key 集合が不一致です。{Environment.NewLine}{xamlDiff.FormatMessage()}");
+        });
+    }
+
+    /// <summary>
+    /// Issue #745 で拡張されたセマンティック・バッジ色、オーバーレイ色、アクセント半透明・スライダー色、
+    /// および透過サーフェス分離用トークン（Color および SolidColorBrush）が DarkTheme / LightTheme 両方に定義され、
+    /// Phase 1 初期値として透過サーフェス用トークンが既存不透明サーフェス値と整合していることを検証します。
+    /// </summary>
+    [Fact]
+    public void Theme_拡張デザイントークン確認_全トークンが両テーマに定義され透過サーフェス初期値が既存不透明値と一致すること()
+    {
+        RunInStaThread(() =>
+        {
+            // Arrange
+            var darkUri = new Uri("pack://application:,,,/AudioEffector;component/Presentation/Themes/DarkTheme.xaml");
+            var lightUri = new Uri("pack://application:,,,/AudioEffector;component/Presentation/Themes/LightTheme.xaml");
+            string[] tokenBaseNames =
+            [
+                "Danger",
+                "DangerSurface",
+                "Warning",
+                "Success",
+                "FavoriteAccent",
+                "HiResBadge",
+                "OverlayBackdrop",
+                "OverlaySurface",
+                "OverlayForeground",
+                "OverlayBorder",
+                "AccentHoverBackground",
+                "AccentSelectedBackground",
+                "SliderThumb",
+                "SurfaceCard",
+                "SurfaceCardBorder",
+                "SurfacePanel",
+                "SurfacePanelBorder"
+            ];
+
+            // Act
+            var sut = new ResourceDictionary { Source = darkUri };
+            var lightDict = new ResourceDictionary { Source = lightUri };
+
+            // Assert
+            foreach (string baseName in tokenBaseNames)
+            {
+                string colorKey = $"{baseName}Color";
+                string brushKey = $"{baseName}Brush";
+
+                Assert.True(sut.Contains(colorKey), $"DarkTheme.xaml に '{colorKey}' が定義されていません。");
+                Assert.True(lightDict.Contains(colorKey), $"LightTheme.xaml に '{colorKey}' が定義されていません。");
+                Assert.True(sut.Contains(brushKey), $"DarkTheme.xaml に '{brushKey}' が定義されていません。");
+                Assert.True(lightDict.Contains(brushKey), $"LightTheme.xaml に '{brushKey}' が定義されていません。");
+
+                var darkColor = Assert.IsType<Color>(sut[colorKey]);
+                var lightColor = Assert.IsType<Color>(lightDict[colorKey]);
+                var darkBrush = Assert.IsType<SolidColorBrush>(sut[brushKey]);
+                var lightBrush = Assert.IsType<SolidColorBrush>(lightDict[brushKey]);
+
+                Assert.Equal(darkColor, darkBrush.Color);
+                Assert.Equal(lightColor, lightBrush.Color);
+            }
+
+            // Phase 1 時点では透過サーフェス分離用トークンは既存サーフェスと同等の不透明初期値とする
+            Assert.Equal((Color)sut["ControlBackgroundColor"], (Color)sut["SurfaceCardColor"]);
+            Assert.Equal((Color)sut["BorderColor"], (Color)sut["SurfaceCardBorderColor"]);
+            Assert.Equal((Color)sut["PanelBackgroundColor"], (Color)sut["SurfacePanelColor"]);
+            Assert.Equal((Color)sut["BorderColor"], (Color)sut["SurfacePanelBorderColor"]);
+
+            Assert.Equal((Color)lightDict["ControlBackgroundColor"], (Color)lightDict["SurfaceCardColor"]);
+            Assert.Equal((Color)lightDict["BorderColor"], (Color)lightDict["SurfaceCardBorderColor"]);
+            Assert.Equal((Color)lightDict["PanelBackgroundColor"], (Color)lightDict["SurfacePanelColor"]);
+            Assert.Equal((Color)lightDict["BorderColor"], (Color)lightDict["SurfacePanelBorderColor"]);
+        });
+    }
+
+    /// <summary>
+    /// 未定義リソース参照（ControlBorderBrush, CustomWindowStyle）および整理済みの未使用リソース
+    /// （MainWindow.xaml のローカルスライダースタイル、App.xaml の未使用コンバーター登録）が除去されていることを検証します。
+    /// </summary>
+    [Fact]
+    public void ViewsおよびApp_未定義および未使用リソース整理確認_対象キーが残存していないこと()
+    {
+        // Arrange
+        var rootDir = FindWorkspaceRoot();
+        var mainWindowXaml = File.ReadAllText(Path.Combine(rootDir, "AudioEffector", "Presentation", "Views", "MainWindow.xaml"));
+        var playQueueXaml = File.ReadAllText(Path.Combine(rootDir, "AudioEffector", "Presentation", "Views", "PlayQueueSidePanel.xaml"));
+        var deviceManagerXaml = File.ReadAllText(Path.Combine(rootDir, "AudioEffector", "Presentation", "Views", "DeviceManagerDialog.xaml"));
+        var appXaml = File.ReadAllText(Path.Combine(rootDir, "AudioEffector", "App.xaml"));
+
+        // Act
+        var sut = new[] { mainWindowXaml, playQueueXaml, deviceManagerXaml, appXaml };
+
+        // Assert
+        Assert.DoesNotContain("ControlBorderBrush", sut[0]);
+        Assert.DoesNotContain("NeonVerticalSliderStyle", sut[0]);
+        Assert.DoesNotContain("NeonVolumeSliderStyle", sut[0]);
+        Assert.DoesNotContain("ControlBorderBrush", sut[1]);
+        Assert.DoesNotContain("CustomWindowStyle", sut[2]);
+        Assert.DoesNotContain("IndexToZebraBackgroundConverter", sut[3]);
+        Assert.DoesNotContain("ZeroToTransparent", sut[3]);
+        Assert.DoesNotContain("HeightToBorderThickness", sut[3]);
+    }
+
+    /// <summary>
+    /// SpectrumAnalyzerResources.xaml が正常にロードされ、SpectrumAnalyzerDrawerView.xaml の単独インスタンス化および
+    /// DarkTheme / LightTheme 両方との組み合わせで全計器リソースが解決できることを検証します。
+    /// </summary>
+    [Fact]
+    public void SpectrumAnalyzerResources_リソース読み込みと単独生成時_全計器リソースが解決できること()
+    {
+        RunInStaThread(() =>
+        {
+            // Arrange
+            var rootDir = FindWorkspaceRoot();
+            var drawerPath = Path.Combine(rootDir, "AudioEffector", "Presentation", "Views", "SpectrumAnalyzerDrawerView.xaml");
+            Assert.True(File.Exists(drawerPath), $"SpectrumAnalyzerDrawerView.xaml が見つかりません: {drawerPath}");
+
+            string drawerXaml = File.ReadAllText(drawerPath);
+            var darkDict = new ResourceDictionary { Source = new Uri("pack://application:,,,/AudioEffector;component/Presentation/Themes/DarkTheme.xaml") };
+            var lightDict = new ResourceDictionary { Source = new Uri("pack://application:,,,/AudioEffector;component/Presentation/Themes/LightTheme.xaml") };
+
+            // Act
+            var sut = new ResourceDictionary
+            {
+                Source = new Uri("pack://application:,,,/AudioEffector;component/Presentation/Themes/SpectrumAnalyzerResources.xaml")
+            };
+            var drawerView = new AudioEffector.Presentation.Views.SpectrumAnalyzerDrawerView();
+
+            var referencedKeys = System.Text.RegularExpressions.Regex
+                .Matches(drawerXaml, @"\{DynamicResource\s+([A-Za-z0-9_]+)\}")
+                .Select(m => m.Groups[1].Value)
+                .Distinct()
+                .ToList();
+
+            // Assert
+            Assert.NotEmpty(sut.Keys);
+            Assert.True(sut.Contains("SpectrumBackdropBrush"));
+            Assert.True(sut.Contains("SpectrumClipBackgroundBrush"));
+            Assert.True(sut.Contains("SpectrumLowBandBrush"));
+            Assert.True(sut.Contains("SpectrumMidBandBrush"));
+            Assert.True(sut.Contains("SpectrumHighBandBrush"));
+            Assert.IsType<SolidColorBrush>(drawerView.TryFindResource("SpectrumBackdropBrush"));
+
+            Assert.NotEmpty(referencedKeys);
+            foreach (string key in referencedKeys)
+            {
+                bool inDark = darkDict.Contains(key) || sut.Contains(key);
+                bool inLight = lightDict.Contains(key) || sut.Contains(key);
+                Assert.True(inDark, $"DarkTheme + SpectrumAnalyzerResources に未定義のリソース '{key}' が SpectrumAnalyzerDrawerView.xaml で参照されています。");
+                Assert.True(inLight, $"LightTheme + SpectrumAnalyzerResources に未定義のリソース '{key}' が SpectrumAnalyzerDrawerView.xaml で参照されています。");
+            }
+        });
+    }
+
+    /// <summary>
+    /// AudioEffector/App.xaml および Presentation/Views 配下の全 XAML において、
+    /// HEX カラーおよび名前付き色（Transparent 除く）の直書きが 0 件であることを検証します。
+    /// 違反時はファイル名・行番号・該当値・テーマトークン利用案内を出力します。
+    /// （Issue #746, #747 再発防止）
+    /// </summary>
+    [Fact]
+    public void ViewsおよびApp_ハードコード色検証_HEXおよび名前付き色の直書きが0件であること()
+    {
+        // Arrange
+        var rootDir = FindWorkspaceRoot();
+        var xamlFiles = GetTargetViewAndAppXamlFiles(rootDir);
+        Assert.NotEmpty(xamlFiles);
+
+        // Act
+        var sut = new List<string>();
+        foreach (string file in xamlFiles)
+        {
+            string relativePath = Path.GetRelativePath(rootDir, file).Replace('\\', '/');
+            string content = File.ReadAllText(file);
+            sut.AddRange(FindHardcodedColorViolations(relativePath, content));
+        }
+
+        // Assert
+        Assert.True(
+            sut.Count == 0,
+            $"ハードコード色が {sut.Count} 件検出されました:{Environment.NewLine}{string.Join(Environment.NewLine, sut)}");
+    }
+
+    /// <summary>
+    /// AudioEffector/App.xaml および Presentation/Views 配下の全 XAML において、
+    /// すべての {DynamicResource} / {StaticResource} 参照が共通リソース辞書群または当該ファイル内ローカルリソースに定義されていることを検証します。
+    /// （Issue #747 再発防止）
+    /// </summary>
+    [Fact]
+    public void ViewsおよびApp_未定義リソース参照検証_全DynamicResourceおよびStaticResourceが定義済みであること()
+    {
+        // Arrange
+        var rootDir = FindWorkspaceRoot();
+        var xamlFiles = GetTargetViewAndAppXamlFiles(rootDir);
+        var sharedDefinedKeys = CollectSharedDefinedResourceKeys(rootDir);
+        Assert.NotEmpty(xamlFiles);
+        Assert.NotEmpty(sharedDefinedKeys);
+
+        // Act
+        var sut = new List<string>();
+        foreach (string file in xamlFiles)
+        {
+            string relativePath = Path.GetRelativePath(rootDir, file).Replace('\\', '/');
+            string content = File.ReadAllText(file);
+            sut.AddRange(FindUndefinedResourceReferences(relativePath, content, sharedDefinedKeys));
+        }
+
+        // Assert
+        Assert.True(
+            sut.Count == 0,
+            $"未定義のリソース参照が {sut.Count} 件検出されました:{Environment.NewLine}{string.Join(Environment.NewLine, sut)}");
+    }
+
+    /// <summary>
+    /// PlaylistSelectionDialog.xaml の ListBoxItem スタイルにおいて、ホバー背景トリガーが非選択時限定（MultiTrigger）となっており、
+    /// 選択中アイテムへのホバー時に InverseTextForegroundBrush とのコントラスト破綻が起きないことを検証します。
+    /// </summary>
+    [Fact]
+    public void PlaylistSelectionDialog_ListBoxItemトリガー確認_ホバー背景が非選択時限定のMultiTriggerであること()
+    {
+        // Arrange
+        var rootDir = FindWorkspaceRoot();
+        var xamlPath = Path.Combine(rootDir, "AudioEffector", "Presentation", "Views", "PlaylistSelectionDialog.xaml");
+        Assert.True(File.Exists(xamlPath), $"PlaylistSelectionDialog.xaml が見つかりません: {xamlPath}");
+
+        // Act
+        var sut = XDocument.Parse(File.ReadAllText(xamlPath));
+        var listBoxItemStyle = sut.Descendants()
+            .FirstOrDefault(e => e.Name.LocalName == "Style" &&
+                string.Equals(e.Attribute("TargetType")?.Value, "ListBoxItem", StringComparison.Ordinal));
+
+        // Assert
+        Assert.NotNull(listBoxItemStyle);
+
+        // 無条件の IsMouseOver 単独 Trigger が存在しないこと
+        var unconditionalHoverTrigger = listBoxItemStyle!.Descendants()
+            .FirstOrDefault(e => e.Name.LocalName == "Trigger" &&
+                string.Equals(e.Attribute("Property")?.Value, "IsMouseOver", StringComparison.Ordinal));
+        Assert.Null(unconditionalHoverTrigger);
+
+        // IsMouseOver=True かつ IsSelected=False の MultiTrigger が存在すること
+        var multiHoverTrigger = listBoxItemStyle.Descendants()
+            .FirstOrDefault(e => e.Name.LocalName == "MultiTrigger" &&
+                e.Descendants().Any(c => c.Name.LocalName == "Condition" && c.Attribute("Property")?.Value == "IsMouseOver" && c.Attribute("Value")?.Value == "True") &&
+                e.Descendants().Any(c => c.Name.LocalName == "Condition" && c.Attribute("Property")?.Value == "IsSelected" && c.Attribute("Value")?.Value == "False"));
+        Assert.NotNull(multiHoverTrigger);
+    }
+
+    /// <summary>
+    /// FindHardcodedColorViolations において、属性値・Setter・Color 要素に直書きされた HEX カラー
+    /// （#RGB, #ARGB, #RRGGBB, #AARRGGBB）がすべて検出され、ファイル名・行番号・該当値・テーマトークン案内が出力されることを検証します。
+    /// </summary>
+    [Fact]
+    public void FindHardcodedColorViolations_HEX直書きがある場合_ファイル名と行番号と該当値およびトークン案内付きで検出すること()
+    {
+        // Arrange
+        const string samplePath = "AudioEffector/Presentation/Views/SampleHexView.xaml";
+        const string xaml = """
+            <UserControl xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+                <UserControl.Resources>
+                    <Color x:Key="InlineColor">#00FF00</Color>
+                    <Style x:Key="BadStyle" TargetType="Border">
+                        <Setter Property="Background" Value="#FF00FF" />
+                    </Style>
+                </UserControl.Resources>
+                <Grid Background="#FFF">
+                    <Border BorderBrush="#80FF"
+                            Background="#1A2B3C">
+                        <Rectangle Fill="#CC112233" />
+                    </Border>
+                </Grid>
+            </UserControl>
+            """;
+
+        // Act
+        var sut = FindHardcodedColorViolations(samplePath, xaml);
+
+        // Assert
+        Assert.Equal(6, sut.Count);
+        Assert.Contains(sut, v => v.Contains($"{samplePath}(4):", StringComparison.Ordinal) && v.Contains("'#00FF00'", StringComparison.Ordinal) && v.Contains("テーマトークン", StringComparison.Ordinal));
+        Assert.Contains(sut, v => v.Contains($"{samplePath}(6):", StringComparison.Ordinal) && v.Contains("'#FF00FF'", StringComparison.Ordinal) && v.Contains("DynamicResource", StringComparison.Ordinal));
+        Assert.Contains(sut, v => v.Contains($"{samplePath}(9):", StringComparison.Ordinal) && v.Contains("'#FFF'", StringComparison.Ordinal));
+        Assert.Contains(sut, v => v.Contains($"{samplePath}(10):", StringComparison.Ordinal) && v.Contains("'#80FF'", StringComparison.Ordinal));
+        Assert.Contains(sut, v => v.Contains($"{samplePath}(11):", StringComparison.Ordinal) && v.Contains("'#1A2B3C'", StringComparison.Ordinal));
+        Assert.Contains(sut, v => v.Contains($"{samplePath}(12):", StringComparison.Ordinal) && v.Contains("'#CC112233'", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// FindHardcodedColorViolations において、Transparent・XMLコメント・通常テキスト属性は誤検出せず通過し、
+    /// White や Red などの名前付き色直書き（大文字小文字不問・Setter・Color 要素含む）を正確に検出することを検証します。
+    /// </summary>
+    [Fact]
+    public void FindHardcodedColorViolations_名前付き色直書きがある場合_Transparentは通過しWhiteやRed等を検出すること()
+    {
+        // Arrange
+        const string samplePath = "AudioEffector/Presentation/Views/SampleNamedColorView.xaml";
+        const string xaml = """
+            <UserControl xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+                <!-- <Border Background="#FF0000" Foreground="White" /> -->
+                <UserControl.Resources>
+                    <Color x:Key="NamedColor">Yellow</Color>
+                    <Style x:Key="NamedStyle" TargetType="TextBlock">
+                        <Setter Property="Control.Foreground" Value="Blue" />
+                        <Setter Property="Background" Value="Transparent" />
+                    </Style>
+                </UserControl.Resources>
+                <Grid Background="Transparent">
+                    <TextBlock Text="Red" ToolTip="#123456" Foreground="White" />
+                    <Rectangle Stroke="Red" Fill="{DynamicResource WindowBackgroundBrush}" />
+                    <Border BorderBrush="black" />
+                </Grid>
+            </UserControl>
+            """;
+
+        // Act
+        var sut = FindHardcodedColorViolations(samplePath, xaml);
+
+        // Assert
+        Assert.Equal(5, sut.Count);
+        Assert.Contains(sut, v => v.Contains($"{samplePath}(5):", StringComparison.Ordinal) && v.Contains("'Yellow'", StringComparison.Ordinal) && v.Contains("テーマトークン", StringComparison.Ordinal));
+        Assert.Contains(sut, v => v.Contains($"{samplePath}(7):", StringComparison.Ordinal) && v.Contains("'Blue'", StringComparison.Ordinal));
+        Assert.Contains(sut, v => v.Contains($"{samplePath}(12):", StringComparison.Ordinal) && v.Contains("'White'", StringComparison.Ordinal));
+        Assert.Contains(sut, v => v.Contains($"{samplePath}(13):", StringComparison.Ordinal) && v.Contains("'Red'", StringComparison.Ordinal));
+        Assert.Contains(sut, v => v.Contains($"{samplePath}(14):", StringComparison.Ordinal) && v.Contains("'black'", StringComparison.Ordinal));
+        Assert.DoesNotContain(sut, v => v.Contains("Transparent", StringComparison.OrdinalIgnoreCase));
+        Assert.DoesNotContain(sut, v => v.Contains("#FF0000", StringComparison.Ordinal));
+        Assert.DoesNotContain(sut, v => v.Contains("#123456", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// FindUndefinedResourceReferences において、通常の {DynamicResource} / {StaticResource}、
+    /// ResourceKey= 指定形式、およびマークアップ拡張内ネスト参照の未定義キーが
+    /// ファイル名・行番号・未定義キー名付きで検出されることを検証します。
+    /// </summary>
+    [Fact]
+    public void FindUndefinedResourceReferences_未定義リソース参照がある場合_形式やネストを問わずファイル名と行番号とキー名付きで検出すること()
+    {
+        // Arrange
+        const string samplePath = "AudioEffector/Presentation/Views/SampleUndefinedResourceView.xaml";
+        var sharedKeys = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "WindowBackgroundBrush",
+            "BoolToVis"
+        };
+        const string xaml = """
+            <UserControl xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+                <Grid Background="{DynamicResource MissingDynamicBrush}">
+                    <Button Style="{StaticResource MissingStaticStyle}"
+                            Foreground="{DynamicResource ResourceKey=MissingExplicitKey}"
+                            Visibility="{Binding IsEnabled, Converter={StaticResource MissingConverter}}" />
+                </Grid>
+            </UserControl>
+            """;
+
+        // Act
+        var sut = FindUndefinedResourceReferences(samplePath, xaml, sharedKeys);
+
+        // Assert
+        Assert.Equal(4, sut.Count);
+        Assert.Contains(sut, v => v.Contains($"{samplePath}(3):", StringComparison.Ordinal) && v.Contains("'MissingDynamicBrush'", StringComparison.Ordinal));
+        Assert.Contains(sut, v => v.Contains($"{samplePath}(4):", StringComparison.Ordinal) && v.Contains("'MissingStaticStyle'", StringComparison.Ordinal));
+        Assert.Contains(sut, v => v.Contains($"{samplePath}(5):", StringComparison.Ordinal) && v.Contains("'MissingExplicitKey'", StringComparison.Ordinal));
+        Assert.Contains(sut, v => v.Contains($"{samplePath}(6):", StringComparison.Ordinal) && v.Contains("'MissingConverter'", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// FindUndefinedResourceReferences において、共通定義キー・同一ファイル内ローカル定義キー・
+    /// {x:Static ...} や {x:Type ...} などのシステム/型キー参照が誤検出されず通過することを検証します。
+    /// </summary>
+    [Fact]
+    public void FindUndefinedResourceReferences_定義済みリソースおよびシステムキー参照の場合_誤検出せず通過すること()
+    {
+        // Arrange
+        const string samplePath = "AudioEffector/Presentation/Views/SampleValidResourceView.xaml";
+        var sharedKeys = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "WindowBackgroundBrush",
+            "BoolToVis"
+        };
+        const string xaml = """
+            <UserControl xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+                <UserControl.Resources>
+                    <Style x:Key="LocalButtonStyle" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}" />
+                </UserControl.Resources>
+                <Grid Background="{DynamicResource WindowBackgroundBrush}"
+                      MinWidth="{DynamicResource {x:Static SystemParameters.VerticalScrollBarWidthKey}}">
+                    <Button Style="{StaticResource LocalButtonStyle}"
+                            Foreground="{DynamicResource {x:Static SystemColors.HighlightBrushKey}}"
+                            Visibility="{Binding IsVisible, Converter={StaticResource BoolToVis}}" />
+                </Grid>
+            </UserControl>
+            """;
+
+        // Act
+        var sut = FindUndefinedResourceReferences(samplePath, xaml, sharedKeys);
+
+        // Assert
+        Assert.Empty(sut);
+    }
+
+    /// <summary>
+    /// FindUndefinedResourceReferences において、KeyBinding の Key 属性など x:Key 以外の Key 属性が
+    /// ローカル定義済みリソースとして誤登録されず、同名の未定義リソース参照が確実に検出されることを検証します。
+    /// </summary>
+    [Fact]
+    public void FindUndefinedResourceReferences_KeyBindingのKey属性がある場合_ローカルリソースとして誤登録せず未定義検出すること()
+    {
+        // Arrange
+        const string samplePath = "AudioEffector/Presentation/Views/SampleKeyBindingView.xaml";
+        var sharedKeys = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "WindowBackgroundBrush"
+        };
+        const string xaml = """
+            <UserControl xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+                <UserControl.InputBindings>
+                    <KeyBinding Key="Return" Command="{Binding AddTagCommand}" />
+                </UserControl.InputBindings>
+                <Grid Background="{DynamicResource Return}" />
+            </UserControl>
+            """;
+
+        // Act
+        var sut = FindUndefinedResourceReferences(samplePath, xaml, sharedKeys);
+
+        // Assert
+        var violation = Assert.Single(sut);
+        Assert.Contains($"{samplePath}(6):", violation, StringComparison.Ordinal);
+        Assert.Contains("'Return'", violation, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// FindUndefinedResourceReferences において、要素構文の省略名（DynamicResource / StaticResource）および
+    /// 完全名（DynamicResourceExtension / StaticResourceExtension）の未定義キーが検出されることを検証します。
+    /// </summary>
+    [Fact]
+    public void FindUndefinedResourceReferences_要素構文の省略名と完全名がある場合_未定義キーをすべて検出すること()
+    {
+        // Arrange
+        const string samplePath = "AudioEffector/Presentation/Views/SampleElementSyntaxView.xaml";
+        var sharedKeys = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "WindowBackgroundBrush"
+        };
+        const string xaml = """
+            <UserControl xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+                <Grid>
+                    <Grid.Background>
+                        <DynamicResource ResourceKey="MissingElementDynamic" />
+                    </Grid.Background>
+                    <Border>
+                        <Border.BorderBrush>
+                            <StaticResource ResourceKey="MissingElementStatic" />
+                        </Border.BorderBrush>
+                        <Border.Background>
+                            <DynamicResourceExtension ResourceKey="MissingElementDynamicExt" />
+                        </Border.Background>
+                    </Border>
+                    <Rectangle>
+                        <Rectangle.Fill>
+                            <StaticResourceExtension ResourceKey="MissingElementStaticExt" />
+                        </Rectangle.Fill>
+                    </Rectangle>
+                    <Canvas>
+                        <Canvas.Background>
+                            <DynamicResource ResourceKey="WindowBackgroundBrush" />
+                        </Canvas.Background>
+                    </Canvas>
+                </Grid>
+            </UserControl>
+            """;
+
+        // Act
+        var sut = FindUndefinedResourceReferences(samplePath, xaml, sharedKeys);
+
+        // Assert
+        Assert.Equal(4, sut.Count);
+        Assert.Contains(sut, v => v.Contains($"{samplePath}(5):", StringComparison.Ordinal) && v.Contains("'MissingElementDynamic'", StringComparison.Ordinal));
+        Assert.Contains(sut, v => v.Contains($"{samplePath}(9):", StringComparison.Ordinal) && v.Contains("'MissingElementStatic'", StringComparison.Ordinal));
+        Assert.Contains(sut, v => v.Contains($"{samplePath}(12):", StringComparison.Ordinal) && v.Contains("'MissingElementDynamicExt'", StringComparison.Ordinal));
+        Assert.Contains(sut, v => v.Contains($"{samplePath}(17):", StringComparison.Ordinal) && v.Contains("'MissingElementStaticExt'", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// CompareThemeResourceKeys において、DarkTheme / LightTheme のキー不一致時に
+    /// 不足キー・余剰キーが明確に出力され、完全一致時は一致と判定されることを検証します。
+    /// </summary>
+    [Fact]
+    public void CompareThemeResourceKeys_キー集合に不一致がある場合_不足キーと余剰キーを明確に出力すること()
+    {
+        // Arrange
+        string[] darkKeys = ["CommonBrush", "DarkOnlyBrush", "AnotherDarkOnlyColor"];
+        string[] lightKeys = ["CommonBrush", "LightOnlyBrush"];
+        string[] matchingLightKeys = ["AnotherDarkOnlyColor", "CommonBrush", "DarkOnlyBrush"];
+
+        // Act
+        var sut = CompareThemeResourceKeys(darkKeys, lightKeys);
+        var matchingResult = CompareThemeResourceKeys(darkKeys, matchingLightKeys);
+        string formattedMessage = sut.FormatMessage();
+
+        // Assert
+        Assert.False(sut.IsMatch);
+        Assert.Equal(["AnotherDarkOnlyColor", "DarkOnlyBrush"], sut.OnlyInDark);
+        Assert.Equal(["LightOnlyBrush"], sut.OnlyInLight);
+        Assert.Contains("DarkTheme.xaml にのみ存在", formattedMessage, StringComparison.Ordinal);
+        Assert.Contains("DarkOnlyBrush", formattedMessage, StringComparison.Ordinal);
+        Assert.Contains("LightTheme.xaml にのみ存在", formattedMessage, StringComparison.Ordinal);
+        Assert.Contains("LightOnlyBrush", formattedMessage, StringComparison.Ordinal);
+
+        Assert.True(matchingResult.IsMatch);
+        Assert.Empty(matchingResult.OnlyInDark);
+        Assert.Empty(matchingResult.OnlyInLight);
+        Assert.Equal(string.Empty, matchingResult.FormatMessage());
+    }
+
+    private static readonly XNamespace XamlNamespace = "http://schemas.microsoft.com/winfx/2006/xaml";
+
+    private static readonly HashSet<string> DisallowedNamedColors = typeof(Colors)
+        .GetProperties(BindingFlags.Public | BindingFlags.Static)
+        .Select(p => p.Name)
+        .Where(name => !string.Equals(name, nameof(Colors.Transparent), StringComparison.Ordinal))
+        .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+    private static readonly Regex HexColorValueRegex = new(
+        @"^#(?:[0-9A-Fa-f]{3}|[0-9A-Fa-f]{4}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$",
+        RegexOptions.Compiled);
+
+    private static readonly Regex ResourceExtensionStartRegex = new(
+        @"\{\s*(DynamicResource|StaticResource)(?=\s|\{)",
+        RegexOptions.Compiled);
+
+    private static readonly HashSet<string> ColorPropertyNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Background",
+        "Foreground",
+        "BorderBrush",
+        "Fill",
+        "Stroke",
+        "Color",
+        "CaretBrush",
+        "SelectionBrush",
+        "OpacityMask",
+        "To",
+        "From"
+    };
+
+    private static readonly string[] ColorPropertySuffixes =
+    [
+        "Brush",
+        "Color",
+        "Background",
+        "Foreground",
+        "Fill",
+        "Stroke"
+    ];
+
+    private static readonly HashSet<string> NonColorTextAttributeNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Text",
+        "ToolTip",
+        "Content",
+        "Header",
+        "Tag",
+        "CommandParameter",
+        "StringFormat",
+        "Data",
+        "Name",
+        "Key",
+        "Title"
+    };
+
+    internal sealed record ThemeKeyComparisonResult(
+        IReadOnlyList<string> OnlyInDark,
+        IReadOnlyList<string> OnlyInLight)
+    {
+        public bool IsMatch => OnlyInDark.Count == 0 && OnlyInLight.Count == 0;
+
+        public string FormatMessage()
+        {
+            var lines = new List<string>();
+            if (OnlyInDark.Count > 0)
+            {
+                lines.Add($"DarkTheme.xaml にのみ存在（LightTheme.xaml に不足）[{OnlyInDark.Count}件]: {string.Join(", ", OnlyInDark)}");
+            }
+
+            if (OnlyInLight.Count > 0)
+            {
+                lines.Add($"LightTheme.xaml にのみ存在（DarkTheme.xaml に不足）[{OnlyInLight.Count}件]: {string.Join(", ", OnlyInLight)}");
+            }
+
+            return string.Join(Environment.NewLine, lines);
+        }
+    }
+
+    internal static IReadOnlyList<string> FindHardcodedColorViolations(string filePath, string xamlContent)
+    {
+        var doc = XDocument.Parse(xamlContent, LoadOptions.SetLineInfo);
+        var violations = new List<string>();
+
+        foreach (XElement element in doc.Descendants())
+        {
+            string elementName = element.Name.LocalName;
+
+            if ((string.Equals(elementName, "Color", StringComparison.Ordinal) ||
+                 string.Equals(elementName, "SolidColorBrush", StringComparison.Ordinal)) &&
+                !element.HasElements)
+            {
+                string textValue = element.Value.Trim();
+                if (TryClassifyHardcodedColor(textValue, out string colorKind))
+                {
+                    int line = GetLineNumber(element);
+                    violations.Add(
+                        $"{filePath}({line}): <{elementName}> 要素にハードコード色（{colorKind}） '{textValue}' が直書きされています。DarkTheme.xaml / LightTheme.xaml のテーマトークン（{{DynamicResource ...}}）を使用してください。");
+                }
+            }
+
+            string? setterProperty = string.Equals(elementName, "Setter", StringComparison.Ordinal)
+                ? element.Attribute("Property")?.Value
+                : null;
+
+            foreach (XAttribute attr in element.Attributes())
+            {
+                if (attr.IsNamespaceDeclaration)
+                {
+                    continue;
+                }
+
+                string attrName = attr.Name.LocalName;
+                string rawValue = attr.Value.Trim();
+                if (string.IsNullOrEmpty(rawValue) || rawValue.StartsWith('{'))
+                {
+                    continue;
+                }
+
+                bool isSetterValue = string.Equals(elementName, "Setter", StringComparison.Ordinal) &&
+                    string.Equals(attrName, "Value", StringComparison.Ordinal);
+
+                bool checkNamedColor;
+                bool checkHexColor;
+                string targetLabel;
+
+                if (isSetterValue)
+                {
+                    bool isColorSetter = !string.IsNullOrEmpty(setterProperty) && IsColorPropertyName(setterProperty);
+                    checkNamedColor = isColorSetter;
+                    checkHexColor = true;
+                    targetLabel = string.IsNullOrEmpty(setterProperty)
+                        ? "Setter.Value"
+                        : $"Setter[Property={setterProperty}].Value";
+                }
+                else if (IsColorPropertyName(attrName))
+                {
+                    checkNamedColor = true;
+                    checkHexColor = true;
+                    targetLabel = $"{elementName}.{attrName}";
+                }
+                else
+                {
+                    checkNamedColor = false;
+                    checkHexColor = !NonColorTextAttributeNames.Contains(attrName);
+                    targetLabel = $"{elementName}.{attrName}";
+                }
+
+                if (TryClassifyHardcodedColor(rawValue, out string colorKind, checkHexColor, checkNamedColor))
+                {
+                    int line = GetLineNumber(attr, element);
+                    violations.Add(
+                        $"{filePath}({line}): 属性 {targetLabel} にハードコード色（{colorKind}） '{rawValue}' が直書きされています。DarkTheme.xaml / LightTheme.xaml のテーマトークン（{{DynamicResource ...}}）を使用してください。");
+                }
+            }
+        }
+
+        return violations;
+    }
+
+    internal static IReadOnlyList<string> FindUndefinedResourceReferences(
+        string filePath,
+        string xamlContent,
+        IReadOnlySet<string> sharedDefinedKeys)
+    {
+        var doc = XDocument.Parse(xamlContent, LoadOptions.SetLineInfo);
+        var availableKeys = new HashSet<string>(sharedDefinedKeys, StringComparer.Ordinal);
+        foreach (string localKey in ExtractDefinedResourceKeys(doc))
+        {
+            availableKeys.Add(localKey);
+        }
+
+        var violations = new List<string>();
+
+        foreach (XElement element in doc.Descendants())
+        {
+            string elementName = element.Name.LocalName;
+            if (string.Equals(elementName, "DynamicResource", StringComparison.Ordinal) ||
+                string.Equals(elementName, "DynamicResourceExtension", StringComparison.Ordinal) ||
+                string.Equals(elementName, "StaticResource", StringComparison.Ordinal) ||
+                string.Equals(elementName, "StaticResourceExtension", StringComparison.Ordinal))
+            {
+                string refKind = elementName.StartsWith("Dynamic", StringComparison.Ordinal)
+                    ? "DynamicResource"
+                    : "StaticResource";
+                string? key = element.Attribute("ResourceKey")?.Value.Trim();
+                if (!string.IsNullOrEmpty(key) && !key.StartsWith('{') && !availableKeys.Contains(key))
+                {
+                    int line = GetLineNumber(element);
+                    violations.Add(
+                        $"{filePath}({line}): 未定義の {refKind} キー '{key}' が参照されています。テーマ辞書・共通リソース辞書またはローカルリソースに定義してください。");
+                }
+            }
+
+            foreach (XAttribute attr in element.Attributes())
+            {
+                if (attr.IsNamespaceDeclaration)
+                {
+                    continue;
+                }
+
+                string value = attr.Value;
+                if (!value.Contains("Resource", StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                foreach (var (refKind, key) in ExtractResourceReferencesFromMarkup(value))
+                {
+                    if (!availableKeys.Contains(key))
+                    {
+                        int line = GetLineNumber(attr, element);
+                        violations.Add(
+                            $"{filePath}({line}): 未定義の {refKind} キー '{key}' が参照されています（属性: {elementName}.{attr.Name.LocalName}）。テーマ辞書・共通リソース辞書またはローカルリソースに定義してください。");
+                    }
+                }
+            }
+        }
+
+        return violations;
+    }
+
+    internal static ThemeKeyComparisonResult CompareThemeResourceKeys(
+        IReadOnlyCollection<string> darkKeys,
+        IReadOnlyCollection<string> lightKeys)
+    {
+        var darkSet = new HashSet<string>(darkKeys, StringComparer.Ordinal);
+        var lightSet = new HashSet<string>(lightKeys, StringComparer.Ordinal);
+
+        var onlyInDark = darkSet
+            .Except(lightSet, StringComparer.Ordinal)
+            .OrderBy(k => k, StringComparer.Ordinal)
+            .ToList();
+        var onlyInLight = lightSet
+            .Except(darkSet, StringComparer.Ordinal)
+            .OrderBy(k => k, StringComparer.Ordinal)
+            .ToList();
+
+        return new ThemeKeyComparisonResult(onlyInDark, onlyInLight);
+    }
+
+    internal static HashSet<string> ExtractDefinedResourceKeys(string xamlContent)
+    {
+        return ExtractDefinedResourceKeys(XDocument.Parse(xamlContent, LoadOptions.None));
+    }
+
+    private static HashSet<string> ExtractDefinedResourceKeys(XDocument doc)
+    {
+        var keys = new HashSet<string>(StringComparer.Ordinal);
+        foreach (XElement element in doc.Descendants())
+        {
+            foreach (XAttribute attr in element.Attributes())
+            {
+                if (attr.Name == XamlNamespace + "Key")
+                {
+                    string key = attr.Value.Trim();
+                    if (!string.IsNullOrEmpty(key) && !key.StartsWith('{'))
+                    {
+                        keys.Add(key);
+                    }
+                }
+            }
+        }
+
+        return keys;
+    }
+
+    private static List<(string ReferenceKind, string Key)> ExtractResourceReferencesFromMarkup(string attributeValue)
+    {
+        var results = new List<(string ReferenceKind, string Key)>();
+        foreach (Match match in ResourceExtensionStartRegex.Matches(attributeValue))
+        {
+            string refKind = match.Groups[1].Value;
+            int index = match.Index + match.Length;
+
+            while (index < attributeValue.Length && char.IsWhiteSpace(attributeValue[index]))
+            {
+                index++;
+            }
+
+            if (index >= attributeValue.Length)
+            {
+                continue;
+            }
+
+            // {DynamicResource {x:Static ...}} / {StaticResource {x:Type ...}} 等のネスト式キーはシステム/型参照のため除外
+            if (attributeValue[index] == '{')
+            {
+                continue;
+            }
+
+            // ResourceKey=... 形式に対応
+            const string resourceKeyPrefix = "ResourceKey";
+            if (attributeValue.AsSpan(index).StartsWith(resourceKeyPrefix, StringComparison.Ordinal))
+            {
+                int afterPrefix = index + resourceKeyPrefix.Length;
+                while (afterPrefix < attributeValue.Length && char.IsWhiteSpace(attributeValue[afterPrefix]))
+                {
+                    afterPrefix++;
+                }
+
+                if (afterPrefix < attributeValue.Length && attributeValue[afterPrefix] == '=')
+                {
+                    index = afterPrefix + 1;
+                    while (index < attributeValue.Length && char.IsWhiteSpace(attributeValue[index]))
+                    {
+                        index++;
+                    }
+
+                    if (index >= attributeValue.Length || attributeValue[index] == '{')
+                    {
+                        continue;
+                    }
+                }
+            }
+
+            string key;
+            if (attributeValue[index] == '\'' || attributeValue[index] == '"')
+            {
+                char quote = attributeValue[index];
+                index++;
+                int start = index;
+                while (index < attributeValue.Length && attributeValue[index] != quote)
+                {
+                    index++;
+                }
+
+                key = attributeValue[start..index].Trim();
+            }
+            else
+            {
+                int start = index;
+                while (index < attributeValue.Length &&
+                       attributeValue[index] != '}' &&
+                       attributeValue[index] != ',' &&
+                       !char.IsWhiteSpace(attributeValue[index]))
+                {
+                    index++;
+                }
+
+                key = attributeValue[start..index].Trim();
+            }
+
+            if (!string.IsNullOrEmpty(key))
+            {
+                results.Add((refKind, key));
+            }
+        }
+
+        return results;
+    }
+
+    private static bool TryClassifyHardcodedColor(
+        string value,
+        out string colorKind,
+        bool checkHex = true,
+        bool checkNamed = true)
+    {
+        if (checkHex && HexColorValueRegex.IsMatch(value))
+        {
+            colorKind = "HEX";
+            return true;
+        }
+
+        if (checkNamed && DisallowedNamedColors.Contains(value))
+        {
+            colorKind = "名前付き色";
+            return true;
+        }
+
+        colorKind = string.Empty;
+        return false;
+    }
+
+    private static bool IsColorPropertyName(string propertyName)
+    {
+        string shortName = propertyName;
+        int lastDot = propertyName.LastIndexOf('.');
+        if (lastDot >= 0 && lastDot < propertyName.Length - 1)
+        {
+            shortName = propertyName[(lastDot + 1)..];
+        }
+
+        if (ColorPropertyNames.Contains(shortName))
+        {
+            return true;
+        }
+
+        foreach (string suffix in ColorPropertySuffixes)
+        {
+            if (shortName.EndsWith(suffix, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static int GetLineNumber(IXmlLineInfo primary, IXmlLineInfo? fallback = null)
+    {
+        if (primary.HasLineInfo())
+        {
+            return primary.LineNumber;
+        }
+
+        if (fallback != null && fallback.HasLineInfo())
+        {
+            return fallback.LineNumber;
+        }
+
+        return 0;
+    }
+
+    private static List<string> GetTargetViewAndAppXamlFiles(string rootDir)
+    {
+        var appDir = Path.Combine(rootDir, "AudioEffector");
+        return new[] { Path.Combine(appDir, "App.xaml") }
+            .Concat(Directory.GetFiles(Path.Combine(appDir, "Presentation", "Views"), "*.xaml", SearchOption.AllDirectories))
+            .OrderBy(p => p, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+    }
+
+    private static HashSet<string> CollectSharedDefinedResourceKeys(string rootDir)
+    {
+        var appDir = Path.Combine(rootDir, "AudioEffector");
+        string[] sharedResourceFiles =
+        [
+            Path.Combine(appDir, "Presentation", "Themes", "DarkTheme.xaml"),
+            Path.Combine(appDir, "Presentation", "Themes", "LightTheme.xaml"),
+            Path.Combine(appDir, "App.xaml"),
+            Path.Combine(appDir, "Presentation", "Themes", "ScrollBarResources.xaml"),
+            Path.Combine(appDir, "Presentation", "Themes", "TitleBarResources.xaml"),
+            Path.Combine(appDir, "Presentation", "Themes", "SpectrumAnalyzerResources.xaml")
+        ];
+
+        var keys = new HashSet<string>(StringComparer.Ordinal);
+        foreach (string file in sharedResourceFiles)
+        {
+            Assert.True(File.Exists(file), $"共通リソース辞書が見つかりません: {file}");
+            foreach (string key in ExtractDefinedResourceKeys(File.ReadAllText(file)))
+            {
+                keys.Add(key);
+            }
+        }
+
+        return keys;
     }
 
     private static string FindWorkspaceRoot()

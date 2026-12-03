@@ -13,7 +13,7 @@
              HorizontalAlignment="Right"
              VerticalAlignment="Stretch"
              Background="{DynamicResource WindowBackgroundBrush}"
-             BorderBrush="{DynamicResource ControlBorderBrush}"
+             BorderBrush="{DynamicResource BorderBrush}"
              BorderThickness="1,0,0,0">
 
     <UserControl.RenderTransform>
@@ -157,7 +157,7 @@
         </Grid.RowDefinitions>
 
         <!-- Header -->
-        <Border Grid.Row="0" Background="{DynamicResource PanelBackgroundBrush}" BorderBrush="{DynamicResource ControlBorderBrush}" BorderThickness="0,0,0,1" Padding="14,10">
+        <Border Grid.Row="0" Background="{DynamicResource PanelBackgroundBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Padding="14,10">
             <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*"/>
@@ -227,7 +227,7 @@
         </Border>
 
         <!-- Tabs (Queue / History) -->
-        <Border Grid.Row="1" Background="{DynamicResource PanelBackgroundBrush}" BorderBrush="{DynamicResource ControlBorderBrush}" BorderThickness="0,0,0,1" Padding="14,0">
+        <Border Grid.Row="1" Background="{DynamicResource PanelBackgroundBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Padding="14,0">
             <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*"/>

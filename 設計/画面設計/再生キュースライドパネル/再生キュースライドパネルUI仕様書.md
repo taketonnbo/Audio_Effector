@@ -51,6 +51,7 @@
 | トークン名 | カラー見本 (Preview) | カラーコード | 用途 |
 | :--- | :---: | :--- | :--- |
 | `WindowBackgroundBrush` | <span style="background-color:#161920;color:#F0F4F8;padding:2px 8px;border-radius:3px;">■ #161920</span> | `#161920` | パネル背景 |
+| `BorderBrush` | <span style="background-color:#1B2028;color:#343E4E;padding:2px 8px;border-radius:3px;border:1px solid #343E4E;">■ #343E4E</span> | Dark `#343E4E` / Light `#CCCCCC` | パネル左端外枠・ヘッダー／タブ下端境界線（#745 で未定義 `ControlBorderBrush` を統一） |
 | `ControlBackgroundBrush` | <span style="background-color:#232934;color:#F0F4F8;padding:2px 8px;border-radius:3px;">■ #232934</span> | `#232934` | セクションヘッダー背景 |
 | `TextForegroundBrush` | <span style="background-color:#F0F4F8;color:#161920;padding:2px 8px;border-radius:3px;">■ #F0F4F8</span> | `#F0F4F8` | 主テキスト |
 | `MutedTextForegroundBrush` | <span style="background-color:#718096;color:#161920;padding:2px 8px;border-radius:3px;">■ #718096</span> | `#718096` | 非選択タブ・再生時間・空状態テキスト |
@@ -98,3 +99,4 @@
 - [PlayerControlViewModel](../../../AudioEffector/Presentation/ViewModels/PlayerControlViewModel.cs)
 - [リアルタイム音声コールバック軽量化 詳細設計書](../../詳細設計/速度改善/04_リアルタイム音声コールバック軽量化.md)
 - 関連Issue（設計経緯）: [#211](https://github.com/taketonnbo/Audio_Effector/issues/211)、[#216](https://github.com/taketonnbo/Audio_Effector/issues/216)、[#217](https://github.com/taketonnbo/Audio_Effector/issues/217)、[#225](https://github.com/taketonnbo/Audio_Effector/issues/225)、[#542](https://github.com/taketonnbo/Audio_Effector/issues/542)（DSD 音源の再生・アートワーク連携対応）、[#622](https://github.com/taketonnbo/Audio_Effector/issues/622)（.NET 10 移行に伴う D&D の BinaryFormatter 非依存化対応）、[#638](https://github.com/taketonnbo/Audio_Effector/issues/638)（MCP 音量変更・ミュート切替・シーク連携時の `PlayerControlViewModel` 双方向同期・再生キュー非干渉）、[#613](https://github.com/taketonnbo/Audio_Effector/issues/613)・[#614](https://github.com/taketonnbo/Audio_Effector/issues/614)・[#615](https://github.com/taketonnbo/Audio_Effector/issues/615)・[#664](https://github.com/taketonnbo/Audio_Effector/issues/664)（`PlayerControlViewModel` 共有に伴うスペクトラム3ペイン計測器化・背景不透明度永続化・キュー動作影響なし確認）、[#715](https://github.com/taketonnbo/Audio_Effector/issues/715)（`ShortcutInputBox` の警告インライン表示化に伴う再生キュー動作影響なし確認）、[#724](https://github.com/taketonnbo/Audio_Effector/issues/724)（再生キュー全クリア操作に対する事前確認ガード追加）
+- テーマトークン同期（#746）: 全 View ハードコード色廃止に伴う再生キュースライドパネル UI への影響なし確認。

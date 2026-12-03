@@ -56,7 +56,7 @@
 
         <Style TargetType="Button" x:Key="SquareOverlayIconButtonStyle">
             <Setter Property="Background" Value="Transparent"/>
-            <Setter Property="Foreground" Value="#F0F4F8"/>
+            <Setter Property="Foreground" Value="{DynamicResource OverlayForegroundBrush}"/>
             <Setter Property="BorderThickness" Value="0"/>
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="Focusable" Value="False"/>
@@ -71,7 +71,7 @@
             </Setter>
             <Style.Triggers>
                 <Trigger Property="IsMouseOver" Value="True">
-                    <Setter Property="Background" Value="#38FFFFFF"/>
+                    <Setter Property="Background" Value="{DynamicResource OverlayBorderBrush}"/>
                 </Trigger>
             </Style.Triggers>
         </Style>
@@ -210,7 +210,7 @@
                             </MenuItem.Style>
                         </MenuItem>
                         <Separator />
-                        <MenuItem Header="削除" Command="{Binding DeleteTrackCommand}" CommandParameter="{Binding CurrentTrack}" Foreground="#FF4444" />
+                        <MenuItem Header="削除" Command="{Binding DeleteTrackCommand}" CommandParameter="{Binding CurrentTrack}" Foreground="{DynamicResource DangerBrush}" />
                     </ContextMenu>
                 </Grid.ContextMenu>
 
@@ -383,7 +383,7 @@
                             <Button x:Name="SquareRestoreButton"
                                     Click="RestoreButton_Click"
                                     Style="{StaticResource SquareOverlayIconButtonStyle}"
-                                    Background="#99161920"
+                                    Background="{DynamicResource OverlaySurfaceBrush}"
                                     Width="26"
                                     Height="26"
                                     Margin="0,8,8,0"
@@ -391,7 +391,7 @@
                                     VerticalAlignment="Top"
                                     ToolTip="元に戻す">
                                 <TextBlock Text="⤢"
-                                           Foreground="#F0F4F8"
+                                           Foreground="{DynamicResource OverlayForegroundBrush}"
                                            FontSize="13"
                                            HorizontalAlignment="Center"
                                            VerticalAlignment="Center"/>
@@ -401,8 +401,8 @@
                             <Border x:Name="SquarePlaybackControlsOverlay"
                                     HorizontalAlignment="Center"
                                     VerticalAlignment="Center"
-                                    Background="#B3161920"
-                                    BorderBrush="#40FFFFFF"
+                                    Background="{DynamicResource OverlaySurfaceBrush}"
+                                    BorderBrush="{DynamicResource OverlayBorderBrush}"
                                     BorderThickness="1"
                                     CornerRadius="22"
                                     Padding="6,4">
@@ -412,7 +412,7 @@
                                             Style="{StaticResource SquareOverlayIconButtonStyle}"
                                             Width="30" Height="30"
                                             ToolTip="前の曲">
-                                        <TextBlock Text="⏮" Foreground="#F0F4F8" FontSize="15" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                        <TextBlock Text="⏮" Foreground="{DynamicResource OverlayForegroundBrush}" FontSize="15" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                                     </Button>
                                     <Button x:Name="SquarePlayPauseButton"
                                             Command="{Binding TogglePlayPauseCommand}"
@@ -441,7 +441,7 @@
                                             Style="{StaticResource SquareOverlayIconButtonStyle}"
                                             Width="30" Height="30"
                                             ToolTip="次の曲">
-                                        <TextBlock Text="⏭" Foreground="#F0F4F8" FontSize="15" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                        <TextBlock Text="⏭" Foreground="{DynamicResource OverlayForegroundBrush}" FontSize="15" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                                     </Button>
                                 </StackPanel>
                             </Border>

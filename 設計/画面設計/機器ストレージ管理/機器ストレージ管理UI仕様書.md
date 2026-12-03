@@ -78,9 +78,10 @@
 
 ## 8. 関連Issue・仕様書
 
-- [DeviceManagerDialog.xaml](../../../AudioEffector/Presentation/Views/DeviceManagerDialog.xaml)
+- [DeviceManagerDialog.xaml](../../../AudioEffector/Presentation/Views/DeviceManagerDialog.xaml)（未定義 `CustomWindowStyle` 参照の除去による標準ウィンドウ属性整合、#745）
 - [ユースケース](../../ユースケース/05_機器転送・同期.md)
 - [主要オブジェクト一覧](../../主要オブジェクト/index.md)
 - [デザイントークン](../../デザインシステム/01_デザイントークン仕様書.md)・[共通コントロール](../../デザインシステム/02_共通コントロールスタイル仕様書.md)
 - [コードビハインド](../../../AudioEffector/Presentation/Views/DeviceManagerDialog.xaml.cs)
 - [DeviceManagerViewModel](../../../AudioEffector/Presentation/ViewModels/DeviceManagerViewModel.cs)（`AudioPath.SupportedExtensions` 一元参照による `.aif`・`.opus`・`.dsf`・`.dff` 含む全対応音声認識、#542 / #562）
+- テーマトークン同期（#746）: `DeviceManagerDialog.xaml` のアルバム／トラック削除ボタン前景色直書きを `DangerBrush` へ統一。

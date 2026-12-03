@@ -163,7 +163,7 @@ public sealed class TitleBarViewTests
     /// <summary>
     /// TitleBarIconToggleButtonStyle が IsChecked=True 時にアクティブ背景（TitleBarActiveIndicatorBrush）と
     /// アクセント前景（NeonCyanBrush）を Style.Triggers 経由で適用し、ControlTemplate.Triggers での背景上書きを持たないこと、
-    /// および操作ボタン 3 スタイルすべてに IsKeyboardFocused トリガーが定義されていることを検証します。
+    /// および IDE 操作ボタンスタイルすべてに IsKeyboardFocused トリガーが定義されていることを検証します。
     /// </summary>
     [Fact]
     public void TitleBarResources_トグル選択状態とキーボードフォーカス_アクティブ配色維持とフォーカス枠トリガーが定義されていること()
@@ -176,9 +176,10 @@ public sealed class TitleBarViewTests
             var expectedActiveBg = Assert.IsType<SolidColorBrush>(themeDict["TitleBarActiveIndicatorBrush"]).Color;
             var expectedAccentFg = Assert.IsType<SolidColorBrush>(themeDict["NeonCyanBrush"]).Color;
 
-            var menuStyle = Assert.IsType<Style>(titleBarDict["TitleBarMenuButtonStyle"]);
             var iconStyle = Assert.IsType<Style>(titleBarDict["TitleBarIconButtonStyle"]);
             var toggleStyle = Assert.IsType<Style>(titleBarDict["TitleBarIconToggleButtonStyle"]);
+            var statusChipStyle = Assert.IsType<Style>(titleBarDict["TitleBarStatusChipToggleButtonStyle"]);
+            var commandCenterStyle = Assert.IsType<Style>(titleBarDict["TitleBarCommandCenterTriggerStyle"]);
 
             var sut = new ToggleButton
             {
@@ -214,8 +215,8 @@ public sealed class TitleBarViewTests
                 Assert.Equal(expectedAccentFg, actualFg);
                 Assert.Empty(toggleTemplate.Triggers);
 
-                // Assert: IDE 操作ボタン 3 スタイルすべてに IsKeyboardFocused=True の BorderBrush トリガーがあること
-                foreach (var style in new[] { menuStyle, iconStyle, toggleStyle })
+                // Assert: IDE 操作ボタンスタイルすべてに IsKeyboardFocused=True の BorderBrush トリガーがあること
+                foreach (var style in new[] { iconStyle, toggleStyle, statusChipStyle, commandCenterStyle })
                 {
                     bool hasKeyboardFocusTrigger = style.Triggers
                         .OfType<Trigger>()

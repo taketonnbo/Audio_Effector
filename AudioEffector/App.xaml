@@ -9,23 +9,21 @@
                 <ResourceDictionary Source="pack://application:,,,/AudioEffector;component/Presentation/Themes/DarkTheme.xaml" />
                 <ResourceDictionary Source="pack://application:,,,/AudioEffector;component/Presentation/Themes/ScrollBarResources.xaml" />
                 <ResourceDictionary Source="pack://application:,,,/AudioEffector;component/Presentation/Themes/TitleBarResources.xaml" />
+                <ResourceDictionary Source="pack://application:,,,/AudioEffector;component/Presentation/Themes/SpectrumAnalyzerResources.xaml" />
             </ResourceDictionary.MergedDictionaries>
             
             <!-- Global Converters -->
             <converters:BoolToVisConverter x:Key="BoolToVis"/>
             <converters:InvertBoolConverter x:Key="InvertBool"/>
             <converters:IndexConverter x:Key="IndexConverter"/>
-            <converters:IndexToZebraBackgroundConverter x:Key="IndexToZebraBackgroundConverter"/>
             <converters:IndexIsOddConverter x:Key="IndexIsOddConverter"/>
-            <converters:ZeroToTransparentConverter x:Key="ZeroToTransparent"/>
-            <converters:HeightToBorderThicknessConverter x:Key="HeightToBorderThickness"/>
             <converters:EnumToBoolConverter x:Key="EnumToBool"/>
             <converters:NullToVisConverter x:Key="NullToVis"/>
             
         <!-- Vertical Slider Style for EQ -->
         <Style x:Key="NeonVerticalSliderStyle" TargetType="Slider">
             <Setter Property="Orientation" Value="Vertical"/>
-            <Setter Property="Foreground" Value="{StaticResource NeonCyanBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource NeonCyanBrush}"/>
             <Setter Property="Background" Value="{DynamicResource ControlBackgroundBrush}"/>
             <Setter Property="Width" Value="80"/>
             <Setter Property="Template">
@@ -42,7 +40,7 @@
                                     <RepeatButton Command="Slider.DecreaseLarge">
                                         <RepeatButton.Template>
                                             <ControlTemplate TargetType="RepeatButton">
-                                                <Border Background="{StaticResource DarkNeonCyanBrush}" 
+                                                <Border Background="{DynamicResource DarkNeonCyanBrush}" 
                                                         CornerRadius="12" Width="24" 
                                                         HorizontalAlignment="Center"/>
                                             </ControlTemplate>
@@ -57,11 +55,11 @@
                                         <Thumb.Template>
                                             <ControlTemplate>
                                                 <Grid>
-                                                    <Ellipse Fill="{StaticResource NeonCyanBrush}" 
+                                                    <Ellipse Fill="{DynamicResource NeonCyanBrush}" 
                                                              Width="48" Height="48" 
-                                                             Stroke="#FFFFFF" StrokeThickness="3">
+                                                             Stroke="{DynamicResource SliderThumbBrush}" StrokeThickness="3">
                                                         <Ellipse.Effect>
-                                                            <DropShadowEffect Color="#00E5FF" BlurRadius="15" ShadowDepth="0" Opacity="0.6"/>
+                                                            <DropShadowEffect Color="{DynamicResource DarkNeonCyanColor}" BlurRadius="15" ShadowDepth="0" Opacity="0.6"/>
                                                         </Ellipse.Effect>
                                                     </Ellipse>
                                                 </Grid>

@@ -80,3 +80,4 @@
 - [コードビハインド](../../../AudioEffector/Presentation/Views/SidebarControl.xaml.cs)
 - [MainViewModel](../../../AudioEffector/Presentation/ViewModels/MainViewModel.cs)
 - 関連Issue（設計経緯）: [#65](https://github.com/taketonnbo/Audio_Effector/issues/65)、[#73](https://github.com/taketonnbo/Audio_Effector/issues/73)、[#678](https://github.com/taketonnbo/Audio_Effector/issues/678)、[#731](https://github.com/taketonnbo/Audio_Effector/issues/731)
+- テーマトークン同期（#746）: `SidebarControl.xaml` のアクセントライン・選択／ホバー前景色直書きを `NeonCyanBrush` へ統一。
