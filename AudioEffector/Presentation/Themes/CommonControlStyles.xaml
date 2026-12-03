@@ -1026,7 +1026,11 @@
                                 <Thumb x:Name="SliderThumb" Width="10" Height="10" Background="{DynamicResource SliderThumbBrush}" BorderBrush="{DynamicResource DarkNeonCyanBrush}" BorderThickness="1">
                                     <Thumb.Template>
                                         <ControlTemplate TargetType="Thumb">
-                                            <Ellipse Fill="{TemplateBinding Background}" Stroke="{TemplateBinding BorderBrush}" StrokeThickness="1"/>
+                                            <Border CornerRadius="5"
+                                                    Background="{TemplateBinding Background}"
+                                                    BorderBrush="{TemplateBinding BorderBrush}"
+                                                    BorderThickness="{TemplateBinding BorderThickness}"
+                                                    SnapsToDevicePixels="True"/>
                                         </ControlTemplate>
                                     </Thumb.Template>
                                 </Thumb>
