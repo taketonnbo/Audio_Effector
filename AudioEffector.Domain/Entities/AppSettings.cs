@@ -24,6 +24,104 @@ public class AppSettings
     public string? LastLibraryPath { get; set; }
 
     /// <summary>
+    /// 最近スキャンしたフォルダ履歴の最大保持件数
+    /// </summary>
+    public const int MaxRecentScannedFolders = 10;
+
+    private List<QuickAccessFolderEntry> _quickAccessFolders = new();
+    private List<RecentScannedFolderEntry> _recentScannedFolders = new();
+
+    /// <summary>
+    /// フォルダ管理画面に登録されたクイックアクセスフォルダ一覧
+    /// </summary>
+    public List<QuickAccessFolderEntry> QuickAccessFolders
+    {
+        get => _quickAccessFolders;
+        set => _quickAccessFolders = NormalizeQuickAccessFolders(value);
+    }
+
+    /// <summary>
+    /// 最近スキャンしたフォルダの履歴一覧（新しい順、最大 <see cref="MaxRecentScannedFolders"/> 件）
+    /// </summary>
+    public List<RecentScannedFolderEntry> RecentScannedFolders
+    {
+        get => _recentScannedFolders;
+        set => _recentScannedFolders = NormalizeRecentScannedFolders(value);
+    }
+
+    private static List<QuickAccessFolderEntry> NormalizeQuickAccessFolders(List<QuickAccessFolderEntry>? source)
+    {
+        var result = new List<QuickAccessFolderEntry>();
+        if (source is null)
+        {
+            return result;
+        }
+
+        var seenPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var entry in source)
+        {
+            if (entry is null)
+            {
+                continue;
+            }
+
+            string normalizedPath = QuickAccessFolderEntry.NormalizeFolderPath(entry.Path);
+            if (string.IsNullOrEmpty(normalizedPath) || !seenPaths.Add(normalizedPath))
+            {
+                continue;
+            }
+
+            string trimmedName = entry.Name?.Trim() ?? string.Empty;
+            result.Add(new QuickAccessFolderEntry
+            {
+                Name = string.IsNullOrEmpty(trimmedName)
+                    ? QuickAccessFolderEntry.GetFallbackFolderName(normalizedPath)
+                    : trimmedName,
+                Path = normalizedPath,
+            });
+        }
+
+        return result;
+    }
+
+    private static List<RecentScannedFolderEntry> NormalizeRecentScannedFolders(List<RecentScannedFolderEntry>? source)
+    {
+        var result = new List<RecentScannedFolderEntry>();
+        if (source is null)
+        {
+            return result;
+        }
+
+        var seenPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var entry in source)
+        {
+            if (entry is null)
+            {
+                continue;
+            }
+
+            string normalizedPath = QuickAccessFolderEntry.NormalizeFolderPath(entry.Path);
+            if (string.IsNullOrEmpty(normalizedPath) || !seenPaths.Add(normalizedPath))
+            {
+                continue;
+            }
+
+            result.Add(new RecentScannedFolderEntry
+            {
+                Path = normalizedPath,
+                LastScannedAtUtc = entry.LastScannedAtUtc,
+            });
+
+            if (result.Count >= MaxRecentScannedFolders)
+            {
+                break;
+            }
+        }
+
+        return result;
+    }
+
+    /// <summary>
     /// 再スキャン時に更新日時が変更された既存ファイルのメタデータを再解析するかどうか
     /// </summary>
     public bool DetectMetadataChangesOnRescan { get; set; }

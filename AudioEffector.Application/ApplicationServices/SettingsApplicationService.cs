@@ -277,6 +277,8 @@ public class SettingsApplicationService : ISettingsService, IDisposable
         Theme = source.Theme,
         AlbumArtSize = source.AlbumArtSize,
         LastLibraryPath = source.LastLibraryPath,
+        QuickAccessFolders = CloneQuickAccessFolders(source.QuickAccessFolders),
+        RecentScannedFolders = CloneRecentScannedFolders(source.RecentScannedFolders),
         DetectMetadataChangesOnRescan = source.DetectMetadataChangesOnRescan,
         LeftColumnWidth = source.LeftColumnWidth,
         Volume = source.Volume,
@@ -328,6 +330,40 @@ public class SettingsApplicationService : ISettingsService, IDisposable
         ShowSpectrumRightTelemetry = source.ShowSpectrumRightTelemetry,
         SpectrumBackgroundOpacity = source.SpectrumBackgroundOpacity,
     };
+
+    private static List<QuickAccessFolderEntry> CloneQuickAccessFolders(List<QuickAccessFolderEntry>? source)
+    {
+        var cloned = new List<QuickAccessFolderEntry>();
+        if (source is not null)
+        {
+            foreach (var entry in source)
+            {
+                if (entry is not null)
+                {
+                    cloned.Add(entry.Clone());
+                }
+            }
+        }
+
+        return cloned;
+    }
+
+    private static List<RecentScannedFolderEntry> CloneRecentScannedFolders(List<RecentScannedFolderEntry>? source)
+    {
+        var cloned = new List<RecentScannedFolderEntry>();
+        if (source is not null)
+        {
+            foreach (var entry in source)
+            {
+                if (entry is not null)
+                {
+                    cloned.Add(entry.Clone());
+                }
+            }
+        }
+
+        return cloned;
+    }
 
     private static Dictionary<string, TabBackgroundConfig> CloneTabBackgrounds(Dictionary<string, TabBackgroundConfig>? source)
     {
