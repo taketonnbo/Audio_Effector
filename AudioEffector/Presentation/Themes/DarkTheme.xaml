@@ -67,9 +67,9 @@
     <Color x:Key="SliderThumbColor">#FFFFFF</Color>
 
     <!-- Translucent Surface Colors (Phase 3: Dark Smoke Glassmorphism & 1px Highlight Border) -->
-    <Color x:Key="SurfaceCardColor">#99181D26</Color>
+    <Color x:Key="SurfaceCardColor">#A6181D26</Color>
     <Color x:Key="SurfaceCardBorderColor">#24FFFFFF</Color>
-    <Color x:Key="SurfacePanelColor">#BF141820</Color>
+    <Color x:Key="SurfacePanelColor">#CC141820</Color>
     <Color x:Key="SurfacePanelBorderColor">#24FFFFFF</Color>
 
     <!-- Brushes -->
@@ -148,9 +148,9 @@
 
     <!-- Metallic Card Background & Border Brushes (Translucent gradient preserving backdrop hue) -->
     <LinearGradientBrush x:Key="MetallicCardBackgroundBrush" StartPoint="0,0" EndPoint="1,1">
-        <GradientStop Color="#AD2C3545" Offset="0.0"/>
-        <GradientStop Color="#B8202734" Offset="0.45"/>
-        <GradientStop Color="#C7161A22" Offset="1.0"/>
+        <GradientStop Color="#BD2C3545" Offset="0.0"/>
+        <GradientStop Color="#C4202734" Offset="0.45"/>
+        <GradientStop Color="#D1161A22" Offset="1.0"/>
     </LinearGradientBrush>
 
     <LinearGradientBrush x:Key="MetallicCardBorderBrush" StartPoint="0,0" EndPoint="1,1">
