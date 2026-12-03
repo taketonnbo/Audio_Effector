@@ -68,37 +68,6 @@
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="FontWeight" Value="Normal"/>
         </Style>
-
-        <Style x:Key="SectionCardBorderStyle" TargetType="Border">
-            <Setter Property="Background" Value="{DynamicResource PanelBackgroundBrush}"/>
-            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}"/>
-            <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="CornerRadius" Value="6"/>
-            <Setter Property="Padding" Value="14,10"/>
-            <Setter Property="Margin" Value="0,0,0,12"/>
-        </Style>
-
-        <Style x:Key="SectionHeaderTextStyle" TargetType="TextBlock">
-            <Setter Property="FontSize" Value="12"/>
-            <Setter Property="FontWeight" Value="SemiBold"/>
-            <Setter Property="Foreground" Value="{DynamicResource NeonCyanBrush}"/>
-            <Setter Property="Margin" Value="0,0,0,8"/>
-        </Style>
-
-        <Style x:Key="PropertyLabelTextStyle" TargetType="TextBlock">
-            <Setter Property="FontSize" Value="12"/>
-            <Setter Property="Foreground" Value="{DynamicResource SecondaryTextForegroundBrush}"/>
-            <Setter Property="VerticalAlignment" Value="Top"/>
-            <Setter Property="Margin" Value="0,3,12,3"/>
-        </Style>
-
-        <Style x:Key="PropertyValueTextStyle" TargetType="TextBlock">
-            <Setter Property="FontSize" Value="12.5"/>
-            <Setter Property="Foreground" Value="{DynamicResource TextForegroundBrush}"/>
-            <Setter Property="TextWrapping" Value="Wrap"/>
-            <Setter Property="VerticalAlignment" Value="Top"/>
-            <Setter Property="Margin" Value="0,3,0,3"/>
-        </Style>
     </Window.Resources>
 
     <Grid>
@@ -159,9 +128,9 @@
             </Grid>
 
             <!-- 基本メタデータ -->
-            <Border Grid.Row="1" Style="{StaticResource SectionCardBorderStyle}">
+            <Border Grid.Row="1" Style="{DynamicResource DialogSectionCardStyle}">
                 <StackPanel>
-                    <TextBlock Text="基本情報" Style="{StaticResource SectionHeaderTextStyle}"/>
+                    <TextBlock Text="基本情報" Style="{DynamicResource DialogSectionHeaderTextStyle}"/>
                     <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="120"/>
@@ -177,34 +146,34 @@
                             <RowDefinition Height="Auto"/>
                         </Grid.RowDefinitions>
 
-                        <TextBlock Grid.Row="0" Grid.Column="0" Text="タイトル" Style="{StaticResource PropertyLabelTextStyle}"/>
-                        <TextBlock x:Name="TitleValueTextBlock" Grid.Row="0" Grid.Column="1" Style="{StaticResource PropertyValueTextStyle}"/>
+                        <TextBlock Grid.Row="0" Grid.Column="0" Text="タイトル" Style="{DynamicResource DialogPropertyLabelTextStyle}" VerticalAlignment="Top"/>
+                        <TextBlock x:Name="TitleValueTextBlock" Grid.Row="0" Grid.Column="1" Style="{DynamicResource DialogPropertyValueTextStyle}" VerticalAlignment="Top"/>
 
-                        <TextBlock Grid.Row="1" Grid.Column="0" Text="アーティスト" Style="{StaticResource PropertyLabelTextStyle}"/>
-                        <TextBlock x:Name="ArtistValueTextBlock" Grid.Row="1" Grid.Column="1" Style="{StaticResource PropertyValueTextStyle}"/>
+                        <TextBlock Grid.Row="1" Grid.Column="0" Text="アーティスト" Style="{DynamicResource DialogPropertyLabelTextStyle}" VerticalAlignment="Top"/>
+                        <TextBlock x:Name="ArtistValueTextBlock" Grid.Row="1" Grid.Column="1" Style="{DynamicResource DialogPropertyValueTextStyle}" VerticalAlignment="Top"/>
 
-                        <TextBlock Grid.Row="2" Grid.Column="0" Text="アルバム" Style="{StaticResource PropertyLabelTextStyle}"/>
-                        <TextBlock x:Name="AlbumValueTextBlock" Grid.Row="2" Grid.Column="1" Style="{StaticResource PropertyValueTextStyle}"/>
+                        <TextBlock Grid.Row="2" Grid.Column="0" Text="アルバム" Style="{DynamicResource DialogPropertyLabelTextStyle}" VerticalAlignment="Top"/>
+                        <TextBlock x:Name="AlbumValueTextBlock" Grid.Row="2" Grid.Column="1" Style="{DynamicResource DialogPropertyValueTextStyle}" VerticalAlignment="Top"/>
 
-                        <TextBlock Grid.Row="3" Grid.Column="0" Text="ジャンル" Style="{StaticResource PropertyLabelTextStyle}"/>
-                        <TextBlock x:Name="GenreValueTextBlock" Grid.Row="3" Grid.Column="1" Style="{StaticResource PropertyValueTextStyle}"/>
+                        <TextBlock Grid.Row="3" Grid.Column="0" Text="ジャンル" Style="{DynamicResource DialogPropertyLabelTextStyle}" VerticalAlignment="Top"/>
+                        <TextBlock x:Name="GenreValueTextBlock" Grid.Row="3" Grid.Column="1" Style="{DynamicResource DialogPropertyValueTextStyle}" VerticalAlignment="Top"/>
 
-                        <TextBlock Grid.Row="4" Grid.Column="0" Text="リリース年" Style="{StaticResource PropertyLabelTextStyle}"/>
-                        <TextBlock x:Name="YearValueTextBlock" Grid.Row="4" Grid.Column="1" Style="{StaticResource PropertyValueTextStyle}"/>
+                        <TextBlock Grid.Row="4" Grid.Column="0" Text="リリース年" Style="{DynamicResource DialogPropertyLabelTextStyle}" VerticalAlignment="Top"/>
+                        <TextBlock x:Name="YearValueTextBlock" Grid.Row="4" Grid.Column="1" Style="{DynamicResource DialogPropertyValueTextStyle}" VerticalAlignment="Top"/>
 
-                        <TextBlock Grid.Row="5" Grid.Column="0" Text="トラック番号" Style="{StaticResource PropertyLabelTextStyle}"/>
-                        <TextBlock x:Name="TrackNumberValueTextBlock" Grid.Row="5" Grid.Column="1" Style="{StaticResource PropertyValueTextStyle}"/>
+                        <TextBlock Grid.Row="5" Grid.Column="0" Text="トラック番号" Style="{DynamicResource DialogPropertyLabelTextStyle}" VerticalAlignment="Top"/>
+                        <TextBlock x:Name="TrackNumberValueTextBlock" Grid.Row="5" Grid.Column="1" Style="{DynamicResource DialogPropertyValueTextStyle}" VerticalAlignment="Top"/>
 
-                        <TextBlock Grid.Row="6" Grid.Column="0" Text="再生時間" Style="{StaticResource PropertyLabelTextStyle}"/>
-                        <TextBlock x:Name="DurationValueTextBlock" Grid.Row="6" Grid.Column="1" Style="{StaticResource PropertyValueTextStyle}"/>
+                        <TextBlock Grid.Row="6" Grid.Column="0" Text="再生時間" Style="{DynamicResource DialogPropertyLabelTextStyle}" VerticalAlignment="Top"/>
+                        <TextBlock x:Name="DurationValueTextBlock" Grid.Row="6" Grid.Column="1" Style="{DynamicResource DialogPropertyValueTextStyle}" VerticalAlignment="Top"/>
                     </Grid>
                 </StackPanel>
             </Border>
 
             <!-- 音質・フォーマット情報 -->
-            <Border Grid.Row="2" Style="{StaticResource SectionCardBorderStyle}">
+            <Border Grid.Row="2" Style="{DynamicResource DialogSectionCardStyle}">
                 <StackPanel>
-                    <TextBlock Text="音質・フォーマット" Style="{StaticResource SectionHeaderTextStyle}"/>
+                    <TextBlock Text="音質・フォーマット" Style="{DynamicResource DialogSectionHeaderTextStyle}"/>
                     <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="120"/>
@@ -218,28 +187,28 @@
                             <RowDefinition Height="Auto"/>
                         </Grid.RowDefinitions>
 
-                        <TextBlock Grid.Row="0" Grid.Column="0" Text="フォーマット" Style="{StaticResource PropertyLabelTextStyle}"/>
-                        <TextBlock x:Name="FormatValueTextBlock" Grid.Row="0" Grid.Column="1" Style="{StaticResource PropertyValueTextStyle}"/>
+                        <TextBlock Grid.Row="0" Grid.Column="0" Text="フォーマット" Style="{DynamicResource DialogPropertyLabelTextStyle}" VerticalAlignment="Top"/>
+                        <TextBlock x:Name="FormatValueTextBlock" Grid.Row="0" Grid.Column="1" Style="{DynamicResource DialogPropertyValueTextStyle}" VerticalAlignment="Top"/>
 
-                        <TextBlock Grid.Row="1" Grid.Column="0" Text="音質ラベル" Style="{StaticResource PropertyLabelTextStyle}"/>
-                        <TextBlock x:Name="QualityLabelValueTextBlock" Grid.Row="1" Grid.Column="1" Style="{StaticResource PropertyValueTextStyle}"/>
+                        <TextBlock Grid.Row="1" Grid.Column="0" Text="音質ラベル" Style="{DynamicResource DialogPropertyLabelTextStyle}" VerticalAlignment="Top"/>
+                        <TextBlock x:Name="QualityLabelValueTextBlock" Grid.Row="1" Grid.Column="1" Style="{DynamicResource DialogPropertyValueTextStyle}" VerticalAlignment="Top"/>
 
-                        <TextBlock Grid.Row="2" Grid.Column="0" Text="サンプルレート" Style="{StaticResource PropertyLabelTextStyle}"/>
-                        <TextBlock x:Name="SampleRateValueTextBlock" Grid.Row="2" Grid.Column="1" Style="{StaticResource PropertyValueTextStyle}"/>
+                        <TextBlock Grid.Row="2" Grid.Column="0" Text="サンプルレート" Style="{DynamicResource DialogPropertyLabelTextStyle}" VerticalAlignment="Top"/>
+                        <TextBlock x:Name="SampleRateValueTextBlock" Grid.Row="2" Grid.Column="1" Style="{DynamicResource DialogPropertyValueTextStyle}" VerticalAlignment="Top"/>
 
-                        <TextBlock Grid.Row="3" Grid.Column="0" Text="量子化ビット数" Style="{StaticResource PropertyLabelTextStyle}"/>
-                        <TextBlock x:Name="BitsPerSampleValueTextBlock" Grid.Row="3" Grid.Column="1" Style="{StaticResource PropertyValueTextStyle}"/>
+                        <TextBlock Grid.Row="3" Grid.Column="0" Text="量子化ビット数" Style="{DynamicResource DialogPropertyLabelTextStyle}" VerticalAlignment="Top"/>
+                        <TextBlock x:Name="BitsPerSampleValueTextBlock" Grid.Row="3" Grid.Column="1" Style="{DynamicResource DialogPropertyValueTextStyle}" VerticalAlignment="Top"/>
 
-                        <TextBlock Grid.Row="4" Grid.Column="0" Text="ビットレート" Style="{StaticResource PropertyLabelTextStyle}"/>
-                        <TextBlock x:Name="BitrateValueTextBlock" Grid.Row="4" Grid.Column="1" Style="{StaticResource PropertyValueTextStyle}"/>
+                        <TextBlock Grid.Row="4" Grid.Column="0" Text="ビットレート" Style="{DynamicResource DialogPropertyLabelTextStyle}" VerticalAlignment="Top"/>
+                        <TextBlock x:Name="BitrateValueTextBlock" Grid.Row="4" Grid.Column="1" Style="{DynamicResource DialogPropertyValueTextStyle}" VerticalAlignment="Top"/>
                     </Grid>
                 </StackPanel>
             </Border>
 
             <!-- ファイル情報 -->
-            <Border Grid.Row="3" Style="{StaticResource SectionCardBorderStyle}" Margin="0,0,0,10">
+            <Border Grid.Row="3" Style="{DynamicResource DialogSectionCardStyle}" Margin="0,0,0,10">
                 <StackPanel>
-                    <TextBlock Text="ファイル情報" Style="{StaticResource SectionHeaderTextStyle}"/>
+                    <TextBlock Text="ファイル情報" Style="{DynamicResource DialogSectionHeaderTextStyle}"/>
                     <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="120"/>
@@ -250,10 +219,10 @@
                             <RowDefinition Height="Auto"/>
                         </Grid.RowDefinitions>
 
-                        <TextBlock Grid.Row="0" Grid.Column="0" Text="ファイルサイズ" Style="{StaticResource PropertyLabelTextStyle}"/>
-                        <TextBlock x:Name="FileSizeValueTextBlock" Grid.Row="0" Grid.Column="1" Style="{StaticResource PropertyValueTextStyle}"/>
+                        <TextBlock Grid.Row="0" Grid.Column="0" Text="ファイルサイズ" Style="{DynamicResource DialogPropertyLabelTextStyle}" VerticalAlignment="Top"/>
+                        <TextBlock x:Name="FileSizeValueTextBlock" Grid.Row="0" Grid.Column="1" Style="{DynamicResource DialogPropertyValueTextStyle}" VerticalAlignment="Top"/>
 
-                        <TextBlock Grid.Row="1" Grid.Column="0" Text="ファイルパス" Style="{StaticResource PropertyLabelTextStyle}" Margin="0,6,12,3"/>
+                        <TextBlock Grid.Row="1" Grid.Column="0" Text="ファイルパス" Style="{DynamicResource DialogPropertyLabelTextStyle}" VerticalAlignment="Top" Margin="0,6,12,3"/>
                         <TextBox x:Name="FilePathTextBox"
                                  Grid.Row="1"
                                  Grid.Column="1"

@@ -78,8 +78,7 @@
 
         <!-- Row 0: Toolbar -->
         <Border Grid.Row="0"
-                Background="{DynamicResource PanelBackgroundBrush}"
-                BorderBrush="{DynamicResource BorderBrush}"
+                Style="{DynamicResource SurfacePanelBorderStyle}"
                 BorderThickness="0,0,0,1"
                 Padding="12,10">
             <Grid>
@@ -210,8 +209,8 @@
 
             <!-- Left Pane: Artist List (Virtualized) -->
             <Border Grid.Column="0"
-                    Background="{DynamicResource PanelBackgroundBrush}"
-                    BorderBrush="{DynamicResource BorderBrush}"
+                    Background="{DynamicResource SurfacePanelBrush}"
+                    BorderBrush="{DynamicResource SurfacePanelBorderBrush}"
                     BorderThickness="0,0,1,0">
                 <Border.Style>
                     <Style TargetType="Border">
@@ -347,8 +346,7 @@
 
                 <!-- Artist Header -->
                 <Border Grid.Row="0"
-                        Background="{DynamicResource PanelBackgroundBrush}"
-                        BorderBrush="{DynamicResource BorderBrush}"
+                        Style="{DynamicResource SurfacePanelBorderStyle}"
                         BorderThickness="0,0,0,1"
                         Padding="16,14">
                     <Grid>

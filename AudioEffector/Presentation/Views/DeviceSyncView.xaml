@@ -139,7 +139,7 @@
             </ListBox>
 
             <!-- 機器未接続時のエンプティ状態案内 -->
-            <Border Grid.Row="2" Background="{DynamicResource ControlBackgroundBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="4" Margin="0,0,0,5" Padding="16"
+            <Border Grid.Row="2" Style="{DynamicResource SurfaceCardBorderStyle}" Margin="0,0,0,5" Padding="16"
                     Visibility="{Binding HasConnectedDevices, Converter={StaticResource BoolToVis}, ConverterParameter=Invert}">
                 <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
                     <TextBlock Text="接続された機器が見つかりません" Foreground="{DynamicResource TextForegroundBrush}" FontSize="14" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,0,0,6"/>
@@ -302,10 +302,7 @@
             <!-- 転送中の詳細進捗パネル（プログレスバー・件数・現在ファイル名・フェーズ・中止ボタン） -->
             <Border x:Name="TransferProgressPanel"
                     Visibility="{Binding IsTransferring, Converter={StaticResource BoolToVis}}"
-                    Background="{DynamicResource ControlBackgroundBrush}"
-                    BorderBrush="{DynamicResource BorderBrush}"
-                    BorderThickness="1"
-                    CornerRadius="4"
+                    Style="{DynamicResource SurfaceCardBorderStyle}"
                     Padding="10,8"
                     Margin="0,0,0,8">
                 <StackPanel>

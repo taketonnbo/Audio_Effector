@@ -985,6 +985,199 @@ public class ThemeResourceTests
         Assert.Equal(string.Empty, matchingResult.FormatMessage());
     }
 
+    /// <summary>
+    /// CommonControlStyles.xaml が App.xaml の MergedDictionaries に登録され、必須スタイルが定義されており、
+    /// 参照する全 DynamicResource キーが DarkTheme / LightTheme 双方に存在することを検証します（Issue #749）。
+    /// </summary>
+    [Fact]
+    public void CommonControlStyles_リソース読み込み時_必須スタイル定義とApp登録および両テーマ解決が成立すること()
+    {
+        RunInStaThread(() =>
+        {
+            // Arrange
+            string rootDir = FindWorkspaceRoot();
+            string appXamlPath = Path.Combine(rootDir, "AudioEffector", "App.xaml");
+            string commonStylesPath = Path.Combine(rootDir, "AudioEffector", "Presentation", "Themes", "CommonControlStyles.xaml");
+            Assert.True(File.Exists(appXamlPath), $"App.xaml が見つかりません: {appXamlPath}");
+            Assert.True(File.Exists(commonStylesPath), $"CommonControlStyles.xaml が見つかりません: {commonStylesPath}");
+
+            string appXaml = File.ReadAllText(appXamlPath);
+            string commonStylesXaml = File.ReadAllText(commonStylesPath);
+
+            var darkDict = new ResourceDictionary
+            {
+                Source = new Uri("pack://application:,,,/AudioEffector;component/Presentation/Themes/DarkTheme.xaml")
+            };
+            var lightDict = new ResourceDictionary
+            {
+                Source = new Uri("pack://application:,,,/AudioEffector;component/Presentation/Themes/LightTheme.xaml")
+            };
+
+            // Act
+            var sut = new ResourceDictionary
+            {
+                Source = new Uri("pack://application:,,,/AudioEffector;component/Presentation/Themes/CommonControlStyles.xaml")
+            };
+            var referencedKeys = Regex
+                .Matches(commonStylesXaml, @"\{DynamicResource\s+([A-Za-z0-9_]+)\}")
+                .Cast<Match>()
+                .Select(m => m.Groups[1].Value)
+                .Distinct(StringComparer.Ordinal)
+                .ToList();
+
+            // Assert
+            Assert.Contains("Presentation/Themes/CommonControlStyles.xaml", appXaml, StringComparison.Ordinal);
+
+            string[] requiredStyles =
+            [
+                "SurfaceCardBorderStyle",
+                "SurfacePanelBorderStyle",
+                "DialogSectionCardStyle",
+                "DialogSectionHeaderTextStyle",
+                "DialogPropertyLabelTextStyle",
+                "DialogPropertyValueTextStyle"
+            ];
+            foreach (string styleKey in requiredStyles)
+            {
+                Assert.True(sut.Contains(styleKey), $"CommonControlStyles.xaml に '{styleKey}' が定義されていません。");
+                Assert.IsType<Style>(sut[styleKey]);
+            }
+
+            Assert.NotEmpty(referencedKeys);
+            foreach (string key in referencedKeys)
+            {
+                Assert.True(darkDict.Contains(key), $"DarkTheme.xaml に未定義のリソース '{key}' が CommonControlStyles.xaml で参照されています。");
+                Assert.True(lightDict.Contains(key), $"LightTheme.xaml に未定義のリソース '{key}' が CommonControlStyles.xaml で参照されています。");
+            }
+        });
+    }
+
+    /// <summary>
+    /// 透過対象の各画面ビューが SurfaceCardBorderStyle / SurfacePanelBorderStyle または Surface* ブラシを参照していることを検証します（Issue #749）。
+    /// </summary>
+    [Theory]
+    [InlineData("LibraryStatsView.xaml", "SurfaceCardBorderStyle")]
+    [InlineData("LibraryStatsView.xaml", "SurfacePanelBorderStyle")]
+    [InlineData("ListeningStatsView.xaml", "SurfaceCardBorderStyle")]
+    [InlineData("SmartTagsView.xaml", "SurfaceCardBorderStyle")]
+    [InlineData("FolderView.xaml", "SurfacePanelBorderStyle")]
+    [InlineData("FolderView.xaml", "SurfaceCardBorderStyle")]
+    [InlineData("EqualizerView.xaml", "SurfacePanelBorderStyle")]
+    [InlineData("LrcGeneratorView.xaml", "SurfaceCardBorderStyle")]
+    [InlineData("LrcGeneratorView.xaml", "SurfacePanelBorderStyle")]
+    [InlineData("DeviceSyncView.xaml", "SurfaceCardBorderStyle")]
+    [InlineData("SidebarControl.xaml", "SurfacePanelBorderStyle")]
+    [InlineData("MainWindow.xaml", "SurfacePanelBrush")]
+    [InlineData("AllSongsView.xaml", "SurfacePanelBorderStyle")]
+    [InlineData("ArtistsView.xaml", "SurfacePanelBorderStyle")]
+    [InlineData("AlbumDetailView.xaml", "SurfacePanelBorderStyle")]
+    [InlineData("LibraryView.xaml", "SurfacePanelBorderStyle")]
+    [InlineData("RecentView.xaml", "SurfacePanelBorderStyle")]
+    [InlineData("PlayQueueSidePanel.xaml", "SurfacePanelBorderStyle")]
+    public void CommonControlStyles_透過対象ビュー_SurfaceスタイルまたはSurfaceブラシを参照していること(string viewFileName, string expectedToken)
+    {
+        // Arrange
+        string rootDir = FindWorkspaceRoot();
+        string xamlPath = Path.Combine(rootDir, "AudioEffector", "Presentation", "Views", viewFileName);
+        Assert.True(File.Exists(xamlPath), $"対象ビューが見つかりません: {xamlPath}");
+
+        // Act
+        string sut = File.ReadAllText(xamlPath);
+
+        // Assert
+        Assert.Contains($"{{DynamicResource {expectedToken}}}", sut, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// McpServerStatusDialog および TrackPropertiesDialog で重複定義されていた SectionCardBorderStyle 等が撤去され、
+    /// CommonControlStyles.xaml の DialogSectionCardStyle 等へ統一されていることを検証します（Issue #749）。
+    /// </summary>
+    [Theory]
+    [InlineData("McpServerStatusDialog.xaml")]
+    [InlineData("TrackPropertiesDialog.xaml")]
+    public void CommonControlStyles_ダイアログ共通スタイル統一_重複SectionCardBorderStyleが撤去されDialogSectionCardStyleを参照していること(string dialogFileName)
+    {
+        // Arrange
+        string rootDir = FindWorkspaceRoot();
+        string xamlPath = Path.Combine(rootDir, "AudioEffector", "Presentation", "Views", dialogFileName);
+        Assert.True(File.Exists(xamlPath), $"対象ダイアログが見つかりません: {xamlPath}");
+
+        // Act
+        string sut = File.ReadAllText(xamlPath);
+        HashSet<string> localDefinedKeys = ExtractDefinedResourceKeys(sut);
+
+        // Assert
+        Assert.DoesNotContain("SectionCardBorderStyle", localDefinedKeys);
+        Assert.DoesNotContain("SectionHeaderTextStyle", localDefinedKeys);
+        Assert.DoesNotContain("PropertyLabelTextStyle", localDefinedKeys);
+        Assert.DoesNotContain("PropertyValueTextStyle", localDefinedKeys);
+        Assert.DoesNotContain("{StaticResource SectionCardBorderStyle}", sut, StringComparison.Ordinal);
+        Assert.DoesNotContain("{StaticResource SectionHeaderTextStyle}", sut, StringComparison.Ordinal);
+        Assert.DoesNotContain("{StaticResource PropertyLabelTextStyle}", sut, StringComparison.Ordinal);
+        Assert.DoesNotContain("{StaticResource PropertyValueTextStyle}", sut, StringComparison.Ordinal);
+        Assert.Contains("{DynamicResource DialogSectionCardStyle}", sut, StringComparison.Ordinal);
+        Assert.Contains("{DynamicResource DialogSectionHeaderTextStyle}", sut, StringComparison.Ordinal);
+        Assert.Contains("{DynamicResource DialogPropertyLabelTextStyle}", sut, StringComparison.Ordinal);
+        Assert.Contains("{DynamicResource DialogPropertyValueTextStyle}", sut, StringComparison.Ordinal);
+        Assert.DoesNotContain("SurfaceCard", sut, StringComparison.Ordinal);
+        Assert.DoesNotContain("SurfacePanel", sut, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// 不透明維持対象のダイアログ・ポップアップ・トースト・オートコンプリート候補パネルに
+    /// 透過対象（Surface*）トークン・スタイルが混入していないことを検証します（Issue #749）。
+    /// </summary>
+    [Fact]
+    public void CommonControlStyles_不透明維持領域_Surfaceトークンが混入せず既存不透明トークンを維持していること()
+    {
+        // Arrange
+        string rootDir = FindWorkspaceRoot();
+        string viewsDir = Path.Combine(rootDir, "AudioEffector", "Presentation", "Views");
+        string[] opaqueDialogFiles =
+        [
+            "CommonMessageDialog.xaml",
+            "DeviceManagerDialog.xaml",
+            "DataMigrationDialog.xaml",
+            "AutoEqImportDialog.xaml",
+            "TransferConfirmationDialog.xaml",
+            "TransferResultDialog.xaml",
+            "McpServerStatusDialog.xaml",
+            "TrackPropertiesDialog.xaml"
+        ];
+
+        // Act & Assert: 不透明維持ダイアログ全体で Surface* 参照が 0 件であること
+        foreach (string dialogFile in opaqueDialogFiles)
+        {
+            string dialogXaml = File.ReadAllText(Path.Combine(viewsDir, dialogFile));
+            Assert.DoesNotContain("SurfaceCard", dialogXaml, StringComparison.Ordinal);
+            Assert.DoesNotContain("SurfacePanel", dialogXaml, StringComparison.Ordinal);
+        }
+
+        // Act & Assert: MainWindow.xaml の ToastCardBorder は不透明維持トークンであること
+        var mainWindowDoc = XDocument.Parse(File.ReadAllText(Path.Combine(viewsDir, "MainWindow.xaml")));
+        var toastCard = mainWindowDoc.Descendants()
+            .Single(e => e.Name.LocalName == "Border" &&
+                string.Equals(e.Attribute(XamlNamespace + "Name")?.Value, "ToastCardBorder", StringComparison.Ordinal));
+        Assert.Equal("{DynamicResource ControlBackgroundBrush}", toastCard.Attribute("Background")?.Value);
+        Assert.Equal("{DynamicResource BorderBrush}", toastCard.Attribute("BorderBrush")?.Value);
+
+        // Act & Assert: SpectrumAnalyzerDrawerView.xaml の Popup 内部は不透明維持トークンであること
+        var spectrumDoc = XDocument.Parse(File.ReadAllText(Path.Combine(viewsDir, "SpectrumAnalyzerDrawerView.xaml")));
+        var popup = spectrumDoc.Descendants().Single(e => e.Name.LocalName == "Popup");
+        string popupXml = popup.ToString();
+        Assert.Contains("{DynamicResource PanelBackgroundBrush}", popupXml, StringComparison.Ordinal);
+        Assert.DoesNotContain("SurfaceCard", popupXml, StringComparison.Ordinal);
+        Assert.DoesNotContain("SurfacePanel", popupXml, StringComparison.Ordinal);
+
+        // Act & Assert: SmartTagsView.xaml の AutocompleteSuggestionsPanel は不透明維持トークンであること
+        var smartTagsDoc = XDocument.Parse(File.ReadAllText(Path.Combine(viewsDir, "SmartTagsView.xaml")));
+        var autocompletePanel = smartTagsDoc.Descendants()
+            .Single(e => e.Name.LocalName == "Border" &&
+                string.Equals(e.Attribute(XamlNamespace + "Name")?.Value, "AutocompleteSuggestionsPanel", StringComparison.Ordinal));
+        Assert.Equal("{DynamicResource PanelBackgroundBrush}", autocompletePanel.Attribute("Background")?.Value);
+        Assert.Equal("{DynamicResource BorderBrush}", autocompletePanel.Attribute("BorderBrush")?.Value);
+    }
+
     private static readonly XNamespace XamlNamespace = "http://schemas.microsoft.com/winfx/2006/xaml";
 
     private static readonly HashSet<string> DisallowedNamedColors = typeof(Colors)
@@ -1416,6 +1609,7 @@ public class ThemeResourceTests
             Path.Combine(appDir, "Presentation", "Themes", "DarkTheme.xaml"),
             Path.Combine(appDir, "Presentation", "Themes", "LightTheme.xaml"),
             Path.Combine(appDir, "App.xaml"),
+            Path.Combine(appDir, "Presentation", "Themes", "CommonControlStyles.xaml"),
             Path.Combine(appDir, "Presentation", "Themes", "ScrollBarResources.xaml"),
             Path.Combine(appDir, "Presentation", "Themes", "TitleBarResources.xaml"),
             Path.Combine(appDir, "Presentation", "Themes", "SpectrumAnalyzerResources.xaml")

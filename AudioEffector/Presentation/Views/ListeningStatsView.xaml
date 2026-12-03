@@ -112,10 +112,7 @@
                       Padding="16,12">
             <StackPanel>
                 <!-- 1. 対象楽曲ヘッダーカード -->
-                <Border Background="{DynamicResource ControlBackgroundBrush}"
-                        BorderBrush="{DynamicResource BorderBrush}"
-                        BorderThickness="1"
-                        CornerRadius="8"
+                <Border Style="{DynamicResource SurfaceCardBorderStyle}"
                         Padding="12,10"
                         Margin="0,0,0,12">
                     <Grid>
@@ -178,10 +175,7 @@
                 <!-- 2. 対象楽曲の KPI サマリカード (3 カラム) -->
                 <UniformGrid Columns="3" Margin="0,0,0,14">
                     <!-- 累計再生回数 -->
-                    <Border Background="{DynamicResource ControlBackgroundBrush}"
-                            BorderBrush="{DynamicResource BorderBrush}"
-                            BorderThickness="1"
-                            CornerRadius="8"
+                    <Border Style="{DynamicResource SurfaceCardBorderStyle}"
                             Padding="10,10"
                             Margin="0,0,6,0">
                         <StackPanel>
@@ -199,10 +193,7 @@
                     </Border>
 
                     <!-- 累計再生時間 -->
-                    <Border Background="{DynamicResource ControlBackgroundBrush}"
-                            BorderBrush="{DynamicResource BorderBrush}"
-                            BorderThickness="1"
-                            CornerRadius="8"
+                    <Border Style="{DynamicResource SurfaceCardBorderStyle}"
                             Padding="10,10"
                             Margin="3,0,3,0">
                         <StackPanel>
@@ -220,10 +211,7 @@
                     </Border>
 
                     <!-- 最終再生日時 -->
-                    <Border Background="{DynamicResource ControlBackgroundBrush}"
-                            BorderBrush="{DynamicResource BorderBrush}"
-                            BorderThickness="1"
-                            CornerRadius="8"
+                    <Border Style="{DynamicResource SurfaceCardBorderStyle}"
                             Padding="10,10"
                             Margin="6,0,0,0">
                         <StackPanel>
@@ -242,10 +230,7 @@
                 </UniformGrid>
 
                 <!-- 3. アルバム内でよく聴く曲 TOP 5 -->
-                <Border Background="{DynamicResource ControlBackgroundBrush}"
-                        BorderBrush="{DynamicResource BorderBrush}"
-                        BorderThickness="1"
-                        CornerRadius="8"
+                <Border Style="{DynamicResource SurfaceCardBorderStyle}"
                         Padding="12,10">
                     <StackPanel>
                         <Grid Margin="0,0,0,8">

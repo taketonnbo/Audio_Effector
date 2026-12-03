@@ -179,8 +179,7 @@
                        Margin="0,0,0,20"/>
 
             <!-- Current Folder Card -->
-            <Border Background="{DynamicResource PanelBackgroundBrush}"
-                    BorderBrush="{DynamicResource BorderBrush}"
+            <Border Style="{DynamicResource SurfacePanelBorderStyle}"
                     BorderThickness="1"
                     CornerRadius="8"
                     Padding="16"
@@ -235,8 +234,7 @@
             </Border>
 
             <!-- Scan Action Buttons -->
-            <Border Background="{DynamicResource PanelBackgroundBrush}"
-                    BorderBrush="{DynamicResource BorderBrush}"
+            <Border Style="{DynamicResource SurfacePanelBorderStyle}"
                     BorderThickness="1"
                     CornerRadius="8"
                     Padding="16"
@@ -276,8 +274,7 @@
 
             <!-- Scan Progress Indicator & Status Area -->
             <Border x:Name="ScanProgressPanel"
-                    Background="{DynamicResource PanelBackgroundBrush}"
-                    BorderBrush="{DynamicResource BorderBrush}"
+                    Style="{DynamicResource SurfacePanelBorderStyle}"
                     BorderThickness="1"
                     CornerRadius="8"
                     Padding="16"
@@ -316,10 +313,7 @@
 
             <!-- Status Message Banner -->
             <Border x:Name="ScanStatusBanner"
-                    Background="{DynamicResource ControlBackgroundBrush}"
-                    BorderBrush="{DynamicResource BorderBrush}"
-                    BorderThickness="1"
-                    CornerRadius="4"
+                    Style="{DynamicResource SurfaceCardBorderStyle}"
                     Padding="12,8"
                     Margin="0,0,0,16"
                     Visibility="{Binding ScanStatusText, Converter={StaticResource NullToVis}}">
@@ -332,8 +326,7 @@
 
             <!-- Quick Access Folders Card -->
             <Border x:Name="QuickAccessCard"
-                    Background="{DynamicResource PanelBackgroundBrush}"
-                    BorderBrush="{DynamicResource BorderBrush}"
+                    Style="{DynamicResource SurfacePanelBorderStyle}"
                     BorderThickness="1"
                     CornerRadius="8"
                     Padding="16"
@@ -386,14 +379,14 @@
                                   Visibility="{Binding HasQuickAccessFolders, Converter={StaticResource BoolToVis}}">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
-                                <Border Background="{DynamicResource ControlBackgroundBrush}"
+                                <Border Background="{DynamicResource SurfaceCardBrush}"
                                         BorderThickness="1"
                                         CornerRadius="6"
                                         Padding="0"
                                         Margin="0,0,0,8">
                                     <Border.Style>
                                         <Style TargetType="Border">
-                                            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}"/>
+                                            <Setter Property="BorderBrush" Value="{DynamicResource SurfaceCardBorderBrush}"/>
                                             <Style.Triggers>
                                                 <DataTrigger Binding="{Binding IsCurrent}" Value="True">
                                                     <Setter Property="BorderBrush" Value="{DynamicResource NeonCyanBrush}"/>
@@ -471,8 +464,7 @@
 
             <!-- Recent Scanned Folders Card -->
             <Border x:Name="RecentScannedCard"
-                    Background="{DynamicResource PanelBackgroundBrush}"
-                    BorderBrush="{DynamicResource BorderBrush}"
+                    Style="{DynamicResource SurfacePanelBorderStyle}"
                     BorderThickness="1"
                     CornerRadius="8"
                     Padding="16"
@@ -525,9 +517,7 @@
                                   Visibility="{Binding HasRecentScannedFolders, Converter={StaticResource BoolToVis}}">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
-                                <Border Background="{DynamicResource ControlBackgroundBrush}"
-                                        BorderBrush="{DynamicResource BorderBrush}"
-                                        BorderThickness="1"
+                                <Border Style="{DynamicResource SurfaceCardBorderStyle}"
                                         CornerRadius="6"
                                         Padding="0"
                                         Margin="0,0,0,8">

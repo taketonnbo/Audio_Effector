@@ -130,6 +130,10 @@ public sealed class LibraryViewTests
         });
         target.MergedDictionaries.Add(new ResourceDictionary
         {
+            Source = new Uri("pack://application:,,,/AudioEffector;component/Presentation/Themes/CommonControlStyles.xaml")
+        });
+        target.MergedDictionaries.Add(new ResourceDictionary
+        {
             Source = new Uri("pack://application:,,,/AudioEffector;component/Presentation/Themes/ScrollBarResources.xaml")
         });
         target["BoolToVis"] = new BoolToVisConverter();
@@ -1334,8 +1338,8 @@ public sealed class LibraryViewTests
             var toggleToGridButton = FindVisualChildren<Button>(toolbarBorder).Single(b => b.Name == "ToggleToGridViewButton");
             var toggleToListButton = FindVisualChildren<Button>(toolbarBorder).Single(b => b.Name == "ToggleToListViewButton");
 
-            var expectedPanelBrush = Assert.IsAssignableFrom<Brush>(sut.FindResource("PanelBackgroundBrush"));
-            var expectedBorderBrush = Assert.IsAssignableFrom<Brush>(sut.FindResource("BorderBrush"));
+            var expectedPanelBrush = Assert.IsAssignableFrom<Brush>(sut.FindResource("SurfacePanelBrush"));
+            var expectedBorderBrush = Assert.IsAssignableFrom<Brush>(sut.FindResource("SurfacePanelBorderBrush"));
             var expectedTextBrush = Assert.IsAssignableFrom<Brush>(sut.FindResource("TextForegroundBrush"));
             var expectedButtonStyle = Assert.IsType<Style>(sut.Resources["ToolbarSecondaryButtonStyle"]);
 

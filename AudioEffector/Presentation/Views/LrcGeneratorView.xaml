@@ -497,10 +497,7 @@
                     <StackPanel Margin="16">
                         <!-- 初回未承諾時の著作権・利用ガイドライン警告・確認カード -->
                         <Border x:Name="CopyrightGuidelineAcceptBanner"
-                                Background="{DynamicResource ControlBackgroundBrush}"
-                                BorderBrush="{DynamicResource BorderBrush}"
-                                BorderThickness="1"
-                                CornerRadius="8"
+                                Style="{DynamicResource SurfaceCardBorderStyle}"
                                 Margin="0,0,0,12"
                                 Visibility="{Binding NeedsCopyrightGuidelineAcceptance, Converter={StaticResource BoolToVis}}">
                             <Grid>
@@ -553,10 +550,7 @@
 
                         <!-- 承諾後の常設・控えめなガイドライン注意表示 -->
                         <Border x:Name="CopyrightGuidelineNoticeBar"
-                                Background="{DynamicResource ControlBackgroundBrush}"
-                                BorderBrush="{DynamicResource BorderBrush}"
-                                BorderThickness="1"
-                                CornerRadius="8"
+                                Style="{DynamicResource SurfaceCardBorderStyle}"
                                 Padding="10,6"
                                 Margin="0,0,0,12"
                                 Visibility="{Binding HasAcceptedCopyrightGuideline, Converter={StaticResource BoolToVis}}">
@@ -629,10 +623,7 @@
 
                         <!-- .txt ドロップゾーン -->
                         <Border x:Name="TextFileDropZone"
-                                Background="{DynamicResource ControlBackgroundBrush}"
-                                BorderBrush="{DynamicResource BorderBrush}"
-                                BorderThickness="1"
-                                CornerRadius="8"
+                                Style="{DynamicResource SurfaceCardBorderStyle}"
                                 Padding="12"
                                 AllowDrop="True"
                                 Cursor="Hand"
@@ -693,10 +684,7 @@
 
                         <!-- 対象楽曲の音声ファイル欠損通知（インライン・テキスト選択エラーとは独立） -->
                         <Border x:Name="TargetAudioMissingBanner"
-                                Background="{DynamicResource ControlBackgroundBrush}"
-                                BorderBrush="{DynamicResource BorderBrush}"
-                                BorderThickness="1"
-                                CornerRadius="8"
+                                Style="{DynamicResource SurfaceCardBorderStyle}"
                                 Padding="12,8"
                                 Margin="0,8,0,0"
                                 Visibility="{Binding IsTargetAudioMissing, Converter={StaticResource BoolToVis}}">
@@ -707,10 +695,7 @@
                         </Border>
 
                         <!-- 開始前バリデーション通知（インライン） -->
-                        <Border Background="{DynamicResource ControlBackgroundBrush}"
-                                BorderBrush="{DynamicResource BorderBrush}"
-                                BorderThickness="1"
-                                CornerRadius="8"
+                        <Border Style="{DynamicResource SurfaceCardBorderStyle}"
                                 Padding="12,8"
                                 Margin="0,8,0,0"
                                 Visibility="{Binding HasValidationError, Converter={StaticResource BoolToVis}}">
@@ -722,10 +707,7 @@
 
                         <!-- 非 UTF-8 警告・変換承諾インラインバー（ドロップゾーン直下に併存） -->
                         <Border x:Name="EncodingWarningBanner"
-                                Background="{DynamicResource ControlBackgroundBrush}"
-                                BorderBrush="{DynamicResource BorderBrush}"
-                                BorderThickness="1"
-                                CornerRadius="8"
+                                Style="{DynamicResource SurfaceCardBorderStyle}"
                                 Margin="0,8,0,0"
                                 Visibility="{Binding IsEncodingWarningVisible, Converter={StaticResource BoolToVis}}">
                             <Grid>
@@ -1034,8 +1016,7 @@
                         Visibility="{Binding IsPreviewState, Converter={StaticResource BoolToVis}}">
                 <!-- 既存 .lrc 上書き確認インラインバー -->
                 <Border x:Name="OverwriteConfirmBanner"
-                        Background="{DynamicResource ControlBackgroundBrush}"
-                        BorderBrush="{DynamicResource BorderBrush}"
+                        Style="{DynamicResource SurfacePanelBorderStyle}"
                         BorderThickness="0,1,0,0"
                         Visibility="{Binding IsOverwriteConfirmVisible, Converter={StaticResource BoolToVis}}">
                     <Grid>
@@ -1065,8 +1046,7 @@
 
                 <!-- 保存失敗エラーインラインバー -->
                 <Border x:Name="SaveErrorBanner"
-                        Background="{DynamicResource ControlBackgroundBrush}"
-                        BorderBrush="{DynamicResource BorderBrush}"
+                        Style="{DynamicResource SurfacePanelBorderStyle}"
                         BorderThickness="0,1,0,0"
                         Visibility="{Binding HasSaveError, Converter={StaticResource BoolToVis}}">
                     <Grid>

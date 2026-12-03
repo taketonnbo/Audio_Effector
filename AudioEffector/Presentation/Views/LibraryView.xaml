@@ -466,8 +466,7 @@
         <!-- Row 0: Toolbar (#200) -->
         <Border x:Name="ToolbarBorder"
                 Grid.Row="0"
-                Background="{DynamicResource PanelBackgroundBrush}"
-                BorderBrush="{DynamicResource BorderBrush}"
+                Style="{DynamicResource SurfacePanelBorderStyle}"
                 BorderThickness="0,0,0,1"
                 Padding="12,10">
             <Grid x:Name="ToolbarGrid">
@@ -732,10 +731,9 @@
                                     </Grid>
                                 </Expander.Header>
                                 <Border Margin="20,4,4,6"
-                                        Background="{DynamicResource PanelBackgroundBrush}"
-                                        BorderBrush="{DynamicResource BorderBrush}"
+                                        Style="{DynamicResource SurfacePanelBorderStyle}"
                                         BorderThickness="1"
-                                        CornerRadius="6"
+                                        CornerRadius="8"
                                         Padding="0,0,0,2">
                                     <Grid>
                                         <Grid.RowDefinitions>
