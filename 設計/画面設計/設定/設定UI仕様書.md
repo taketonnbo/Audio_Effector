@@ -69,6 +69,14 @@
 
 保存・キャンセルボタンは設けず、各項目変更時に即時保存して下端の「閉じる」ボタンで終了する（追加設定項目は関連 Issue にて順次拡張計画）。
 
+### 5.1 適用する共通コントロールスタイル (`CommonControlStyles.xaml`)
+本ダイアログは不透明維持サーフェスとして設計し、全主要コントロールへ `CommonControlStyles.xaml` の共通スタイルを `{DynamicResource}` 参照で統一適用する：
+- **コンボボックス（全 13 箇所）**: `NeonComboBoxStyle`（`PART_Popup` 不透明分離・フォーカス／展開時 `NeonCyanBrush` 枠線）
+- **テキスト入力欄（全 3 箇所）**: `StandardTextBoxStyle`（不透明 `ControlBackgroundBrush`・読み取り専用パス表示含む）
+- **操作ボタン・閉じるボタン**: `SecondaryButtonStyle`（参照、リセット、フォルダを開く、微調整ボタン、閉じる等）
+- **破壊的操作ボタン**: `DestructiveButtonStyle`（`ResetListeningStatsButton`: 再生履歴・リスニング統計をすべてリセット）
+- **左カテゴリナビゲーション項目**: `StandardListBoxItemStyle`（選択・ホバー・フォーカス枠統一）
+
 ## 6. アニメーションとインタラクション
 
 各入力は `TwoWay` バインディングで `SettingsViewModel` のプロパティSetterへ即時反映され、`settings.json` へ保存されると同時に以下の副作用がリアルタイム実行される：
@@ -103,6 +111,6 @@
 - [コードビハインド](../../../AudioEffector/Presentation/Views/SettingsDialog.xaml.cs)
 - [SettingsViewModel](../../../AudioEffector/Presentation/ViewModels/SettingsViewModel.cs)
 - [イコライザーUI仕様書](../イコライザー/イコライザーUI仕様書.md)（イコライザー自動切替ルール設定ダイアログ `EqualizerAutoSwitchSettingsDialog.xaml` は `AppSettings` へ統合永続化）
-- 共通スタイル同期（#750）: `SettingsDialog.xaml` / `DataMigrationDialog.xaml` / `EqualizerAutoSwitchSettingsDialog.xaml` のインラインボタンを `PrimaryButtonStyle` / `SecondaryButtonStyle` / `DestructiveButtonStyle`（統計リセット）へ統一。
-- 共通スタイル同期（#751）: SettingsDialog.xaml の全 13 個の ComboBox を NeonComboBoxStyle、全 3 個の TextBox を StandardTextBoxStyle へ統一。
+- 共通スタイル同期（#750）: `SettingsDialog.xaml`（`SecondaryButtonStyle` / `DestructiveButtonStyle`）・`DataMigrationDialog.xaml`・`EqualizerAutoSwitchSettingsDialog.xaml` のインラインボタンを共通ボタンスタイルへ統一。
+- 共通スタイル同期（#751）: `SettingsDialog.xaml` の全 13 個の `ComboBox` を `NeonComboBoxStyle`、全 3 個の `TextBox` を `StandardTextBoxStyle` へ統一。
 - 共通スタイル同期（#752）: `SettingsDialog.xaml` のカテゴリナビゲーション行コンテナを `StandardListBoxItemStyle` へ統一。
