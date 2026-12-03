@@ -20,60 +20,6 @@
             <converters:IndexIsOddConverter x:Key="IndexIsOddConverter"/>
             <converters:EnumToBoolConverter x:Key="EnumToBool"/>
             <converters:NullToVisConverter x:Key="NullToVis"/>
-            
-        <!-- Vertical Slider Style for EQ -->
-        <Style x:Key="NeonVerticalSliderStyle" TargetType="Slider">
-            <Setter Property="Orientation" Value="Vertical"/>
-            <Setter Property="Foreground" Value="{DynamicResource NeonCyanBrush}"/>
-            <Setter Property="Background" Value="{DynamicResource ControlBackgroundBrush}"/>
-            <Setter Property="Width" Value="80"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Slider">
-                        <Grid>
-                            <!-- Background Track -->
-                            <Border Background="{DynamicResource ControlBackgroundHighlightBrush}" 
-                                    CornerRadius="12" Width="24" 
-                                    HorizontalAlignment="Center"/>
-                            
-                            <Track x:Name="PART_Track">
-                                <Track.DecreaseRepeatButton>
-                                    <RepeatButton Command="Slider.DecreaseLarge">
-                                        <RepeatButton.Template>
-                                            <ControlTemplate TargetType="RepeatButton">
-                                                <Border Background="{DynamicResource DarkNeonCyanBrush}" 
-                                                        CornerRadius="12" Width="24" 
-                                                        HorizontalAlignment="Center"/>
-                                            </ControlTemplate>
-                                        </RepeatButton.Template>
-                                    </RepeatButton>
-                                </Track.DecreaseRepeatButton>
-                                <Track.IncreaseRepeatButton>
-                                    <RepeatButton Command="Slider.IncreaseLarge" Opacity="0"/>
-                                </Track.IncreaseRepeatButton>
-                                <Track.Thumb>
-                                    <Thumb Width="48" Height="48">
-                                        <Thumb.Template>
-                                            <ControlTemplate>
-                                                <Grid>
-                                                    <Ellipse Fill="{DynamicResource NeonCyanBrush}" 
-                                                             Width="48" Height="48" 
-                                                             Stroke="{DynamicResource SliderThumbBrush}" StrokeThickness="3">
-                                                        <Ellipse.Effect>
-                                                            <DropShadowEffect Color="{DynamicResource DarkNeonCyanColor}" BlurRadius="15" ShadowDepth="0" Opacity="0.6"/>
-                                                        </Ellipse.Effect>
-                                                    </Ellipse>
-                                                </Grid>
-                                            </ControlTemplate>
-                                        </Thumb.Template>
-                                    </Thumb>
-                                </Track.Thumb>
-                            </Track>
-                        </Grid>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
         </ResourceDictionary>
     </Application.Resources>
 </Application>
