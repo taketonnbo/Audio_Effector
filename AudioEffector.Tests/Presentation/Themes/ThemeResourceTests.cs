@@ -377,10 +377,13 @@ public class ThemeResourceTests
                 "TitleBarMinimizeButtonStyle",
                 "TitleBarMaximizeButtonStyle",
                 "TitleBarCloseButtonStyle",
-                "TitleBarMenuButtonStyle",
                 "TitleBarIconButtonStyle",
                 "TitleBarIconToggleButtonStyle",
-                "TitleBarDropdownBorderStyle"
+                "TitleBarStatusChipToggleButtonStyle",
+                "TitleBarDropdownBorderStyle",
+                "TitleBarCommandCenterTriggerStyle",
+                "TitleBarMenuStyle",
+                "TitleBarMenuItemStyle"
             ];
 
             // Act
@@ -416,7 +419,132 @@ public class ThemeResourceTests
                 Assert.True(darkDict.Contains(key), $"DarkTheme.xaml に未定義のリソース '{key}' が TitleBarResources.xaml で参照されています。");
                 Assert.True(lightDict.Contains(key), $"LightTheme.xaml に未定義のリソース '{key}' が TitleBarResources.xaml で参照されています。");
             }
+
+            Assert.False(sut.Contains("TitleBarMenuButtonStyle"), "未使用スタイル TitleBarMenuButtonStyle が TitleBarResources.xaml に残存しています。");
         });
+    }
+
+    /// <summary>
+    /// DarkTheme.xaml と LightTheme.xaml の定義済みリソースキー集合が完全に一致していることを検証します。
+    /// </summary>
+    [Fact]
+    public void Theme_キー集合比較_DarkThemeとLightThemeのリソースキーが完全に一致すること()
+    {
+        RunInStaThread(() =>
+        {
+            // Arrange
+            var darkUri = new Uri("pack://application:,,,/AudioEffector;component/Presentation/Themes/DarkTheme.xaml");
+            var lightUri = new Uri("pack://application:,,,/AudioEffector;component/Presentation/Themes/LightTheme.xaml");
+
+            // Act
+            var sut = new ResourceDictionary { Source = darkUri };
+            var lightDict = new ResourceDictionary { Source = lightUri };
+            var darkKeys = sut.Keys.Cast<object>().Select(k => k.ToString()!).OrderBy(k => k, StringComparer.Ordinal).ToList();
+            var lightKeys = lightDict.Keys.Cast<object>().Select(k => k.ToString()!).OrderBy(k => k, StringComparer.Ordinal).ToList();
+
+            // Assert
+            Assert.NotEmpty(darkKeys);
+            Assert.Equal(darkKeys, lightKeys);
+        });
+    }
+
+    /// <summary>
+    /// Issue #745 で拡張されたセマンティック・バッジ色、オーバーレイ色、アクセント半透明・スライダー色、
+    /// および透過サーフェス分離用トークン（Color および SolidColorBrush）が DarkTheme / LightTheme 両方に定義され、
+    /// Phase 1 初期値として透過サーフェス用トークンが既存不透明サーフェス値と整合していることを検証します。
+    /// </summary>
+    [Fact]
+    public void Theme_拡張デザイントークン確認_全トークンが両テーマに定義され透過サーフェス初期値が既存不透明値と一致すること()
+    {
+        RunInStaThread(() =>
+        {
+            // Arrange
+            var darkUri = new Uri("pack://application:,,,/AudioEffector;component/Presentation/Themes/DarkTheme.xaml");
+            var lightUri = new Uri("pack://application:,,,/AudioEffector;component/Presentation/Themes/LightTheme.xaml");
+            string[] tokenBaseNames =
+            [
+                "Danger",
+                "DangerSurface",
+                "Warning",
+                "Success",
+                "FavoriteAccent",
+                "HiResBadge",
+                "OverlayBackdrop",
+                "OverlaySurface",
+                "OverlayForeground",
+                "OverlayBorder",
+                "AccentHoverBackground",
+                "AccentSelectedBackground",
+                "SliderThumb",
+                "SurfaceCard",
+                "SurfaceCardBorder",
+                "SurfacePanel",
+                "SurfacePanelBorder"
+            ];
+
+            // Act
+            var sut = new ResourceDictionary { Source = darkUri };
+            var lightDict = new ResourceDictionary { Source = lightUri };
+
+            // Assert
+            foreach (string baseName in tokenBaseNames)
+            {
+                string colorKey = $"{baseName}Color";
+                string brushKey = $"{baseName}Brush";
+
+                Assert.True(sut.Contains(colorKey), $"DarkTheme.xaml に '{colorKey}' が定義されていません。");
+                Assert.True(lightDict.Contains(colorKey), $"LightTheme.xaml に '{colorKey}' が定義されていません。");
+                Assert.True(sut.Contains(brushKey), $"DarkTheme.xaml に '{brushKey}' が定義されていません。");
+                Assert.True(lightDict.Contains(brushKey), $"LightTheme.xaml に '{brushKey}' が定義されていません。");
+
+                var darkColor = Assert.IsType<Color>(sut[colorKey]);
+                var lightColor = Assert.IsType<Color>(lightDict[colorKey]);
+                var darkBrush = Assert.IsType<SolidColorBrush>(sut[brushKey]);
+                var lightBrush = Assert.IsType<SolidColorBrush>(lightDict[brushKey]);
+
+                Assert.Equal(darkColor, darkBrush.Color);
+                Assert.Equal(lightColor, lightBrush.Color);
+            }
+
+            // Phase 1 時点では透過サーフェス分離用トークンは既存サーフェスと同等の不透明初期値とする
+            Assert.Equal((Color)sut["ControlBackgroundColor"], (Color)sut["SurfaceCardColor"]);
+            Assert.Equal((Color)sut["BorderColor"], (Color)sut["SurfaceCardBorderColor"]);
+            Assert.Equal((Color)sut["PanelBackgroundColor"], (Color)sut["SurfacePanelColor"]);
+            Assert.Equal((Color)sut["BorderColor"], (Color)sut["SurfacePanelBorderColor"]);
+
+            Assert.Equal((Color)lightDict["ControlBackgroundColor"], (Color)lightDict["SurfaceCardColor"]);
+            Assert.Equal((Color)lightDict["BorderColor"], (Color)lightDict["SurfaceCardBorderColor"]);
+            Assert.Equal((Color)lightDict["PanelBackgroundColor"], (Color)lightDict["SurfacePanelColor"]);
+            Assert.Equal((Color)lightDict["BorderColor"], (Color)lightDict["SurfacePanelBorderColor"]);
+        });
+    }
+
+    /// <summary>
+    /// 未定義リソース参照（ControlBorderBrush, CustomWindowStyle）および整理済みの未使用リソース
+    /// （MainWindow.xaml のローカルスライダースタイル、App.xaml の未使用コンバーター登録）が除去されていることを検証します。
+    /// </summary>
+    [Fact]
+    public void ViewsおよびApp_未定義および未使用リソース整理確認_対象キーが残存していないこと()
+    {
+        // Arrange
+        var rootDir = FindWorkspaceRoot();
+        var mainWindowXaml = File.ReadAllText(Path.Combine(rootDir, "AudioEffector", "Presentation", "Views", "MainWindow.xaml"));
+        var playQueueXaml = File.ReadAllText(Path.Combine(rootDir, "AudioEffector", "Presentation", "Views", "PlayQueueSidePanel.xaml"));
+        var deviceManagerXaml = File.ReadAllText(Path.Combine(rootDir, "AudioEffector", "Presentation", "Views", "DeviceManagerDialog.xaml"));
+        var appXaml = File.ReadAllText(Path.Combine(rootDir, "AudioEffector", "App.xaml"));
+
+        // Act
+        var sut = new[] { mainWindowXaml, playQueueXaml, deviceManagerXaml, appXaml };
+
+        // Assert
+        Assert.DoesNotContain("ControlBorderBrush", sut[0]);
+        Assert.DoesNotContain("NeonVerticalSliderStyle", sut[0]);
+        Assert.DoesNotContain("NeonVolumeSliderStyle", sut[0]);
+        Assert.DoesNotContain("ControlBorderBrush", sut[1]);
+        Assert.DoesNotContain("CustomWindowStyle", sut[2]);
+        Assert.DoesNotContain("IndexToZebraBackgroundConverter", sut[3]);
+        Assert.DoesNotContain("ZeroToTransparent", sut[3]);
+        Assert.DoesNotContain("HeightToBorderThickness", sut[3]);
     }
 
     private static string FindWorkspaceRoot()

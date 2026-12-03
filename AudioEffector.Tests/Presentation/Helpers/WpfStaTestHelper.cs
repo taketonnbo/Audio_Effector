@@ -157,10 +157,7 @@ internal static class WpfStaTestHelper
             ("BoolToVis", () => new BoolToVisConverter()),
             ("InvertBool", () => new InvertBoolConverter()),
             ("IndexConverter", () => new IndexConverter()),
-            ("IndexToZebraBackgroundConverter", () => new IndexToZebraBackgroundConverter()),
             ("IndexIsOddConverter", () => new IndexIsOddConverter()),
-            ("ZeroToTransparent", () => new ZeroToTransparentConverter()),
-            ("HeightToBorderThickness", () => new HeightToBorderThicknessConverter()),
             ("EnumToBool", () => new EnumToBoolConverter()),
             ("NullToVis", () => new NullToVisConverter())
         };
