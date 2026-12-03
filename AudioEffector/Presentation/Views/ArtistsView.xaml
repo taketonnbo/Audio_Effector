@@ -166,10 +166,10 @@
                          MouseDoubleClick="ArtistsListBox_MouseDoubleClick">
                     <ListBox.ItemTemplate>
                         <DataTemplate>
-                            <Grid Margin="8,8"
-                                  Background="Transparent"
-                                  Tag="{Binding DataContext, RelativeSource={RelativeSource AncestorType=UserControl}}">
-                                <Grid.ContextMenu>
+                            <Border Padding="8,8"
+                                    Background="Transparent"
+                                    Tag="{Binding DataContext, RelativeSource={RelativeSource AncestorType=UserControl}}">
+                                <Border.ContextMenu>
                                     <ContextMenu>
                                         <MenuItem Header="アーティスト全曲を再生"
                                                   Command="{Binding PlacementTarget.Tag.PlayArtistCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}, FallbackValue={x:Null}}"
@@ -185,52 +185,54 @@
                                                   Command="{Binding PlacementTarget.Tag.EnqueueArtistCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}, FallbackValue={x:Null}}"
                                                   CommandParameter="{Binding}"/>
                                     </ContextMenu>
-                                </Grid.ContextMenu>
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="4"/>
-                                    <ColumnDefinition Width="44"/>
-                                    <ColumnDefinition Width="*"/>
-                                </Grid.ColumnDefinitions>
+                                </Border.ContextMenu>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="4"/>
+                                        <ColumnDefinition Width="44"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
 
-                                <!-- Selection Accent Bar -->
-                                <Border Grid.Column="0" Width="3" HorizontalAlignment="Left" CornerRadius="1.5" Background="{DynamicResource NeonCyanBrush}">
-                                    <Border.Style>
-                                        <Style TargetType="Border">
-                                            <Setter Property="Opacity" Value="0"/>
-                                            <Style.Triggers>
-                                                <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
-                                                    <Setter Property="Opacity" Value="1"/>
-                                                </DataTrigger>
-                                            </Style.Triggers>
-                                        </Style>
-                                    </Border.Style>
-                                </Border>
+                                    <!-- Selection Accent Bar -->
+                                    <Border Grid.Column="0" Width="3" HorizontalAlignment="Left" CornerRadius="1.5" Background="{DynamicResource NeonCyanBrush}">
+                                        <Border.Style>
+                                            <Style TargetType="Border">
+                                                <Setter Property="Opacity" Value="0"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
+                                                        <Setter Property="Opacity" Value="1"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Border.Style>
+                                    </Border>
 
-                                <!-- Circular Avatar -->
-                                <Border Grid.Column="1" Width="36" Height="36" CornerRadius="18"
-                                        Background="{DynamicResource ControlBackgroundBrush}"
-                                        BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1">
-                                    <Image services:AlbumArtLoader.SourcePath="{Binding RepresentativeTrackFilePath}" Stretch="UniformToFill">
-                                        <Image.Clip>
-                                            <EllipseGeometry Center="17,17" RadiusX="17" RadiusY="17"/>
-                                        </Image.Clip>
-                                    </Image>
-                                </Border>
+                                    <!-- Circular Avatar -->
+                                    <Border Grid.Column="1" Width="36" Height="36" CornerRadius="18"
+                                            Background="{DynamicResource ControlBackgroundBrush}"
+                                            BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1">
+                                        <Image services:AlbumArtLoader.SourcePath="{Binding RepresentativeTrackFilePath}" Stretch="UniformToFill">
+                                            <Image.Clip>
+                                                <EllipseGeometry Center="17,17" RadiusX="17" RadiusY="17"/>
+                                            </Image.Clip>
+                                        </Image>
+                                    </Border>
 
-                                <!-- Name & Summary -->
-                                <StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="6,0,0,0">
-                                    <TextBlock Text="{Binding Name}"
-                                               Foreground="{DynamicResource TextForegroundBrush}"
-                                               FontSize="13"
-                                               FontWeight="SemiBold"
-                                               TextTrimming="CharacterEllipsis"/>
-                                    <TextBlock Text="{Binding SummaryText}"
-                                               Foreground="{DynamicResource MutedTextForegroundBrush}"
-                                               FontSize="11"
-                                               TextTrimming="CharacterEllipsis"
-                                               Margin="0,2,0,0"/>
-                                </StackPanel>
-                            </Grid>
+                                    <!-- Name & Summary -->
+                                    <StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="6,0,0,0">
+                                        <TextBlock Text="{Binding Name}"
+                                                   Foreground="{DynamicResource TextForegroundBrush}"
+                                                   FontSize="13"
+                                                   FontWeight="SemiBold"
+                                                   TextTrimming="CharacterEllipsis"/>
+                                        <TextBlock Text="{Binding SummaryText}"
+                                                   Foreground="{DynamicResource MutedTextForegroundBrush}"
+                                                   FontSize="11"
+                                                   TextTrimming="CharacterEllipsis"
+                                                   Margin="0,2,0,0"/>
+                                    </StackPanel>
+                                </Grid>
+                            </Border>
                         </DataTemplate>
                     </ListBox.ItemTemplate>
                 </ListBox>
