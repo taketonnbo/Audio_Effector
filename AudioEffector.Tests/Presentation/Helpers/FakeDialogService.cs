@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using AudioEffector.Presentation.Services;
@@ -20,9 +21,24 @@ internal sealed class FakeDialogService : IDialogService
     public DialogResultType MessageResult { get; set; } = DialogResultType.Ok;
 
     /// <summary>
+    /// 文字入力ダイアログ呼び出し時に返す既定の戻り値（<see langword="null"/> でキャンセル扱い）。
+    /// </summary>
+    public string? InputResult { get; set; }
+
+    /// <summary>
+    /// 文字入力ダイアログ呼び出し時の戻り値を動的に決定するコールバック（設定時は <see cref="InputResult"/> より優先）。
+    /// </summary>
+    public Func<InputDialogCallRecord, string?>? InputHandler { get; set; }
+
+    /// <summary>
     /// 記録されたダイアログ呼び出し履歴。
     /// </summary>
     public List<DialogCallRecord> Calls { get; } = new();
+
+    /// <summary>
+    /// 記録された文字入力ダイアログ呼び出し履歴。
+    /// </summary>
+    public List<InputDialogCallRecord> InputCalls { get; } = new();
 
     /// <inheritdoc />
     public DialogResultType ShowMessage(
@@ -91,6 +107,33 @@ internal sealed class FakeDialogService : IDialogService
         return Task.CompletedTask;
     }
 
+    /// <inheritdoc />
+    public string? ShowInput(
+        string message,
+        string title = "入力",
+        string defaultText = "",
+        int maxLength = 100,
+        Func<string, string?>? validator = null)
+    {
+        var record = new InputDialogCallRecord(nameof(ShowInput), message, title, defaultText, maxLength, validator);
+        InputCalls.Add(record);
+        return InputHandler != null ? InputHandler(record) : InputResult;
+    }
+
+    /// <inheritdoc />
+    public Task<string?> ShowInputAsync(
+        string message,
+        string title = "入力",
+        string defaultText = "",
+        int maxLength = 100,
+        Func<string, string?>? validator = null)
+    {
+        var record = new InputDialogCallRecord(nameof(ShowInputAsync), message, title, defaultText, maxLength, validator);
+        InputCalls.Add(record);
+        string? result = InputHandler != null ? InputHandler(record) : InputResult;
+        return Task.FromResult(result);
+    }
+
     /// <summary>
     /// <see cref="IDialogService"/> の 1 回の呼び出し引数を保持するレコード。
     /// </summary>
@@ -109,4 +152,21 @@ internal sealed class FakeDialogService : IDialogService
         DialogIcon Icon,
         string? Details,
         bool IsDestructive);
+
+    /// <summary>
+    /// <see cref="IDialogService.ShowInput"/> / <see cref="IDialogService.ShowInputAsync"/> の 1 回の呼び出し引数を保持するレコード。
+    /// </summary>
+    /// <param name="MethodName">呼び出されたメソッド名。</param>
+    /// <param name="Message">プロンプトメッセージ。</param>
+    /// <param name="Title">ダイアログタイトル。</param>
+    /// <param name="DefaultText">初期入力値。</param>
+    /// <param name="MaxLength">最大文字数。</param>
+    /// <param name="Validator">渡されたカスタム検証デリゲート。</param>
+    internal sealed record InputDialogCallRecord(
+        string MethodName,
+        string Message,
+        string Title,
+        string DefaultText,
+        int MaxLength,
+        Func<string, string?>? Validator);
 }
