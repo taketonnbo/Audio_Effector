@@ -73,6 +73,13 @@ description: Audio EffectorにおけるUI仕様書作成ルール。デザイン
 ### 3.1 デザイントークンの適用 (`01_デザイントークン仕様書.md`)
 - **任意カラーコードの直書き禁止**:
   - UI仕様書内で色を指定する際は、必ず定義済みのデザイントークン名（`WindowBackgroundBrush`, `PanelBackgroundBrush`, `NeonCyanBrush`, `BorderBrush`, `TextForegroundBrush` 等）を主キーとして記述してください。
+- **XAML 実装における色直書き禁止・リソース整合性ルール（自動検証ガード）**:
+  - **`Presentation/Views/` 配下および `App.xaml` での色直書き禁止**: HEX カラー（`#RGB`, `#ARGB`, `#RRGGBB`, `#AARRGGBB`）および名前付き色（`Transparent` を除く `White`, `Black`, `Red` 等）を属性値・`Setter`・`<Color>` 要素へ直書きしてはなりません。必ず `{DynamicResource <トークン名>}` を使用してください。
+  - **未定義リソース参照禁止**: すべての `{DynamicResource}` / `{StaticResource}` 参照（属性構文・要素構文を含む）は、共通リソース辞書群（`DarkTheme.xaml` / `LightTheme.xaml` / `ScrollBarResources.xaml` / `TitleBarResources.xaml` / `SpectrumAnalyzerResources.xaml` / `App.xaml`）または当該 XAML ファイル内のローカルリソースに定義済みでなければなりません。
+  - **Dark / Light キー一致要件**: `DarkTheme.xaml` と `LightTheme.xaml` のリソースキー集合（ランタイムロード結果および XAML `x:Key` 定義の双方）は完全に一致させる必要があります。
+  - **透過対象サーフェスと不透明維持サーフェスの分離**: カード・パネル等の透過対象サーフェスには `SurfaceCardBrush` / `SurfaceCardBorderBrush` / `SurfacePanelBrush` / `SurfacePanelBorderBrush` を使用し、入力欄・ドロップダウン・ポップアップ・コンテキストメニュー・ダイアログ・タイトルバー・ステータスバーには不透明維持サーフェス（`ControlBackgroundBrush` / `BorderBrush` / `PanelBackgroundBrush` / `TitleBar*Brush` 等）を使用してください（詳細は [01_デザイントークン仕様書.md](../../設計/デザインシステム/01_デザイントークン仕様書.md) 参照）。
+  - **例外辞書（計器専用固定パレット）**: スペクトラムアナライザの暗色計器コンソール固定色は [`SpectrumAnalyzerResources.xaml`](../../AudioEffector/Presentation/Themes/SpectrumAnalyzerResources.xaml) に分離して管理し、通常 UI 画面への流用を禁止します。
+  - **自動検証ガード**: 上記規約は [`ThemeResourceTests.cs`](../../AudioEffector.Tests/Presentation/Themes/ThemeResourceTests.cs)（`ViewsおよびApp_ハードコード色検証_HEXおよび名前付き色の直書きが0件であること`、`ViewsおよびApp_未定義リソース参照検証_全DynamicResourceおよびStaticResourceが定義済みであること`、`Theme_キー集合比較_DarkThemeとLightThemeのリソースキーが完全に一致すること` 等）により `dotnet test` 実行時に自動検証されます。
 - **実色カラー見本（プレビュー）の記載義務**:
   - 色を扱うテーブルには、必ず「カラー見本 (Preview)」列を設け、HTMLインラインスタイルによるカラースウォッチを記載してください。
   ```markdown
