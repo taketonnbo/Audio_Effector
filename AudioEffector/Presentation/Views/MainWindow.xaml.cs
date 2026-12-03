@@ -688,27 +688,91 @@ public partial class MainWindow : Window
     }
 
     /// <summary>
+    /// アプリ終了確認ダイアログを表示する必要があるかどうか、および表示する確認メッセージを解決します。
+    /// </summary>
+    /// <param name="isTransferring">機器へのデータ転送が進行中か</param>
+    /// <param name="hasUnsavedLrcEdits">LRC 自動生成画面に未保存の編集が存在するか</param>
+    /// <returns>確認不要の場合は <see langword="null"/>、確認が必要な場合はダイアログ本文メッセージ</returns>
+    internal static string? BuildClosingConfirmationMessage(bool isTransferring, bool hasUnsavedLrcEdits)
+    {
+        if (isTransferring && hasUnsavedLrcEdits)
+        {
+            return "現在データ転送中であり、LRC 編集内容に未保存の変更があります。本当にアプリを終了してよろしいですか？\n（終了すると転送が中断され、未保存の LRC 編集内容は破棄されます）";
+        }
+
+        if (isTransferring)
+        {
+            return "現在データ転送中です。本当にアプリを終了してよろしいですか？\n（終了すると転送が中断されます）";
+        }
+
+        if (hasUnsavedLrcEdits)
+        {
+            return "LRC 編集内容に未保存の変更があります。本当にアプリを終了してよろしいですか？\n（終了すると未保存の編集内容は破棄されます）";
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// アプリ終了前の確認ガードを実行し、終了を許可する場合は <see langword="true"/>、キャンセルする場合は <see langword="false"/> を返します。
+    /// </summary>
+    /// <param name="isTransferring">機器へのデータ転送が進行中か</param>
+    /// <param name="hasUnsavedLrcEdits">LRC 自動生成画面に未保存の編集が存在するか</param>
+    /// <param name="dialogService">確認ダイアログ表示サービス</param>
+    /// <param name="cancelTransferAction">終了確定時に進行中の転送をキャンセルするコールバック</param>
+    /// <returns>終了を許可する場合は <see langword="true"/>、終了をキャンセルする場合は <see langword="false"/></returns>
+    internal static bool ConfirmClosing(
+        bool isTransferring,
+        bool hasUnsavedLrcEdits,
+        IDialogService dialogService,
+        Action? cancelTransferAction = null)
+    {
+        string? message = BuildClosingConfirmationMessage(isTransferring, hasUnsavedLrcEdits);
+        if (message is null)
+        {
+            return true;
+        }
+
+        bool shouldExit = dialogService.ShowConfirmation(
+            message,
+            "終了確認",
+            DialogIcon.Warning,
+            DialogButtons.YesNo,
+            isDestructive: true);
+        if (!shouldExit)
+        {
+            return false;
+        }
+
+        if (isTransferring)
+        {
+            cancelTransferAction?.Invoke();
+        }
+
+        return true;
+    }
+
+    /// <summary>
     /// ウィンドウが閉じられようとしている際の処理を行います
     /// </summary>
     /// <param name="e">キャンセル可能なイベントデータ</param>
     protected override void OnClosing(CancelEventArgs e)
     {
-        if (DataContext is MainViewModel vm && vm.DeviceBrowser.IsTransferring)
+        if (DataContext is MainViewModel vm)
         {
-            bool shouldExit = _dialogService.ShowConfirmation(
-                "現在データ転送中です。本当にアプリを終了してよろしいですか？\n（終了すると転送が中断されます）",
-                "終了確認",
-                DialogIcon.Warning,
-                DialogButtons.YesNo,
-                isDestructive: true);
-            if (!shouldExit)
+            bool isTransferring = vm.DeviceBrowser.IsTransferring;
+            bool hasUnsavedLrcEdits = vm.LrcGenerator?.HasUnsavedEdits == true;
+            if (!ConfirmClosing(
+                isTransferring,
+                hasUnsavedLrcEdits,
+                _dialogService,
+                () => vm.DeviceBrowser.CancelTransfer(suppressResultDialog: true)))
             {
                 e.Cancel = true;
                 return;
             }
-
-            vm.DeviceBrowser.CancelTransfer(suppressResultDialog: true);
         }
+
         base.OnClosing(e);
     }
 
