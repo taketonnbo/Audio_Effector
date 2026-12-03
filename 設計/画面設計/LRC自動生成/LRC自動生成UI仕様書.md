@@ -355,8 +355,8 @@ flowchart TD
   - プレビュー表示中に通常表示状態のプレビュー行をクリックすると、現在再生中の対象楽曲をその行のタイムスタンプへシークしてタイミングを耳で確認できる（対象楽曲が再生中楽曲と一致する場合）。個別行インライン編集モード中の行ではクリックシークを抑止し、編集操作との競合を防ぐ。
 - **保存完了後の即時反映**:
   - 保存成功時に `LyricsUpdatedEvent`（歌詞更新通知）が発行される。保存対象が現在再生中楽曲であればパネルヘッダーの「← 歌詞へ戻る」操作で即座に新しい同期歌詞が表示され、別楽曲であれば対象楽曲の次回再生時に自動適用される。
-- **未保存編集時のアプリ終了確認ガード（#724）**:
-  - プレビュー行のタイムスタンプ／歌詞テキスト編集や全体オフセット調整などの未保存変更が存在する場合、`LrcGeneratorViewModel.HasUnsavedEdits` が `true` となり（保存成功・再生成リセット・既存 LRC 読込完了で `false` に戻る）、`MainWindow.OnClosing` で共通確認ダイアログ（`IDialogService.ShowConfirmation`, `Warning`, `YesNo`, `isDestructive: true`）による終了確認を行う。機器転送中と同時該当する場合は両方の状態を明示した単一の確認ダイアログを表示し、「いいえ」選択時は終了をキャンセルする。
+- **LRC 処理中・未保存状態時のアプリ終了確認ガード（#724）**:
+  - LRC 自動生成中（`LrcGeneratorViewModel.IsGenerating`）、Whisper モデルダウンロード中（`LrcGeneratorViewModel.IsModelDownloading`）、または未保存の生成結果（未保存プレビュー）・未保存編集が存在する場合（`LrcGeneratorViewModel.HasUnsavedLrcChanges`：`HasUnsavedEdits || (HasResult && !HasSavedFile)`）、`MainWindow.OnClosing` で共通確認ダイアログ（`IDialogService.ShowConfirmation`, `Warning`, `YesNo`, `isDestructive: true`）による終了確認を行う。機器転送中を含む複数条件が同時該当する場合は全状態を明示した単一の確認ダイアログを表示し、「いいえ」選択時は終了をキャンセル、「はい」選択時は進行中の LRC 生成／モデルダウンロードを `CancelActiveOperation()` で安全にキャンセルする。
 - **表示・非表示トランジション**:
   - パネル切替時は即座に `Visibility="Visible"` として `Opacity` を `0 → 1`（`Motion.Normal 200ms`, `Easing.Enter` `CubicEase EaseOut`）でフェードインし、非表示時は `Visibility="Collapsed"` として描画・レイアウト負荷を遮断する。
 - **アクセシビリティ**:

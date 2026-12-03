@@ -465,6 +465,7 @@ public sealed class LrcGeneratorViewModel : ViewModelBase, IDisposable
             if (SetProperty(ref _generatedDocument, value))
             {
                 OnPropertyChanged(nameof(HasResult));
+                OnPropertyChanged(nameof(HasUnsavedLrcChanges));
                 NotifyVisualStatesChanged();
             }
         }
@@ -538,6 +539,7 @@ public sealed class LrcGeneratorViewModel : ViewModelBase, IDisposable
             if (SetProperty(ref _savedFilePath, value))
             {
                 OnPropertyChanged(nameof(HasSavedFile));
+                OnPropertyChanged(nameof(HasUnsavedLrcChanges));
                 InvalidateAllCommands();
             }
         }
@@ -554,8 +556,19 @@ public sealed class LrcGeneratorViewModel : ViewModelBase, IDisposable
     public bool HasUnsavedEdits
     {
         get => _hasUnsavedEdits;
-        private set => SetProperty(ref _hasUnsavedEdits, value);
+        private set
+        {
+            if (SetProperty(ref _hasUnsavedEdits, value))
+            {
+                OnPropertyChanged(nameof(HasUnsavedLrcChanges));
+            }
+        }
     }
+
+    /// <summary>
+    /// 未保存の LRC 生成結果（プレビュー未保存）または未保存編集が存在するかどうかを取得します
+    /// </summary>
+    public bool HasUnsavedLrcChanges => _hasUnsavedEdits || (HasResult && !HasSavedFile);
 
     /// <summary>
     /// 保存完了メッセージを取得します
@@ -1898,7 +1911,10 @@ public sealed class LrcGeneratorViewModel : ViewModelBase, IDisposable
         RefreshModelInfo();
     }
 
-    private void CancelActiveOperation()
+    /// <summary>
+    /// 進行中の LRC 生成または Whisper モデルダウンロード処理を安全にキャンセルします
+    /// </summary>
+    internal void CancelActiveOperation()
     {
         CancellationTokenSource? cts;
         lock (_ctsLock)

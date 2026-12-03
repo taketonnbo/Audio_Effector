@@ -688,46 +688,98 @@ public partial class MainWindow : Window
     }
 
     /// <summary>
-    /// アプリ終了確認ダイアログを表示する必要があるかどうか、および表示する確認メッセージを解決します。
+    /// アプリ終了確認ダイアログを表示する必要があるかどうか、および表示する確認メッセージを解決します
     /// </summary>
     /// <param name="isTransferring">機器へのデータ転送が進行中か</param>
-    /// <param name="hasUnsavedLrcEdits">LRC 自動生成画面に未保存の編集が存在するか</param>
+    /// <param name="hasUnsavedLrcEdits">LRC 自動生成画面に未保存の生成結果または編集が存在するか</param>
+    /// <param name="isLrcGenerating">LRC 自動生成処理が進行中か</param>
+    /// <param name="isLrcModelDownloading">Whisper モデルのダウンロード処理が進行中か</param>
     /// <returns>確認不要の場合は <see langword="null"/>、確認が必要な場合はダイアログ本文メッセージ</returns>
-    internal static string? BuildClosingConfirmationMessage(bool isTransferring, bool hasUnsavedLrcEdits)
+    internal static string? BuildClosingConfirmationMessage(
+        bool isTransferring,
+        bool hasUnsavedLrcEdits,
+        bool isLrcGenerating = false,
+        bool isLrcModelDownloading = false)
     {
-        if (isTransferring && hasUnsavedLrcEdits)
-        {
-            return "現在データ転送中であり、LRC 編集内容に未保存の変更があります。本当にアプリを終了してよろしいですか？\n（終了すると転送が中断され、未保存の LRC 編集内容は破棄されます）";
-        }
-
+        var activeReasons = new System.Collections.Generic.List<string>(4);
         if (isTransferring)
         {
-            return "現在データ転送中です。本当にアプリを終了してよろしいですか？\n（終了すると転送が中断されます）";
+            activeReasons.Add("・機器へのデータ転送中");
+        }
+
+        if (isLrcGenerating)
+        {
+            activeReasons.Add("・LRC 自動生成中");
+        }
+
+        if (isLrcModelDownloading)
+        {
+            activeReasons.Add("・Whisper モデルダウンロード中");
         }
 
         if (hasUnsavedLrcEdits)
         {
-            return "LRC 編集内容に未保存の変更があります。本当にアプリを終了してよろしいですか？\n（終了すると未保存の編集内容は破棄されます）";
+            activeReasons.Add("・未保存の LRC 生成結果・編集内容あり");
         }
 
-        return null;
+        if (activeReasons.Count == 0)
+        {
+            return null;
+        }
+
+        if (activeReasons.Count == 1)
+        {
+            if (isTransferring)
+            {
+                return "現在データ転送中です。本当にアプリを終了してよろしいですか？\n（終了すると転送が中断されます）";
+            }
+
+            if (isLrcGenerating)
+            {
+                return "現在 LRC を自動生成中です。本当にアプリを終了してよろしいですか？\n（終了すると生成処理が中断されます）";
+            }
+
+            if (isLrcModelDownloading)
+            {
+                return "現在 Whisper モデルをダウンロード中です。本当にアプリを終了してよろしいですか？\n（終了するとダウンロードが中断されます）";
+            }
+
+            return "未保存の LRC 生成結果・編集内容があります。本当にアプリを終了してよろしいですか？\n（終了すると未保存の LRC 内容は破棄されます）";
+        }
+
+        bool hasRunningOperation = isTransferring || isLrcGenerating || isLrcModelDownloading;
+        string impactNote = hasRunningOperation && hasUnsavedLrcEdits
+            ? "（終了すると進行中の処理が中断され、未保存の LRC 内容は破棄されます）"
+            : "（終了すると進行中の処理が中断されます）";
+
+        return $"以下の処理または未保存データがあります。本当にアプリを終了してよろしいですか？\n{string.Join("\n", activeReasons)}\n{impactNote}";
     }
 
     /// <summary>
-    /// アプリ終了前の確認ガードを実行し、終了を許可する場合は <see langword="true"/>、キャンセルする場合は <see langword="false"/> を返します。
+    /// アプリ終了前の確認ガードを実行し、終了を許可する場合は <see langword="true"/>、キャンセルする場合は <see langword="false"/> を返します
     /// </summary>
     /// <param name="isTransferring">機器へのデータ転送が進行中か</param>
-    /// <param name="hasUnsavedLrcEdits">LRC 自動生成画面に未保存の編集が存在するか</param>
+    /// <param name="hasUnsavedLrcEdits">LRC 自動生成画面に未保存の生成結果または編集が存在するか</param>
     /// <param name="dialogService">確認ダイアログ表示サービス</param>
     /// <param name="cancelTransferAction">終了確定時に進行中の転送をキャンセルするコールバック</param>
+    /// <param name="isLrcGenerating">LRC 自動生成処理が進行中か</param>
+    /// <param name="isLrcModelDownloading">Whisper モデルのダウンロード処理が進行中か</param>
+    /// <param name="cancelLrcOperationAction">終了確定時に進行中の LRC 生成・モデルダウンロードをキャンセルするコールバック</param>
     /// <returns>終了を許可する場合は <see langword="true"/>、終了をキャンセルする場合は <see langword="false"/></returns>
     internal static bool ConfirmClosing(
         bool isTransferring,
         bool hasUnsavedLrcEdits,
         IDialogService dialogService,
-        Action? cancelTransferAction = null)
+        Action? cancelTransferAction = null,
+        bool isLrcGenerating = false,
+        bool isLrcModelDownloading = false,
+        Action? cancelLrcOperationAction = null)
     {
-        string? message = BuildClosingConfirmationMessage(isTransferring, hasUnsavedLrcEdits);
+        string? message = BuildClosingConfirmationMessage(
+            isTransferring,
+            hasUnsavedLrcEdits,
+            isLrcGenerating,
+            isLrcModelDownloading);
         if (message is null)
         {
             return true;
@@ -749,6 +801,11 @@ public partial class MainWindow : Window
             cancelTransferAction?.Invoke();
         }
 
+        if (isLrcGenerating || isLrcModelDownloading)
+        {
+            cancelLrcOperationAction?.Invoke();
+        }
+
         return true;
     }
 
@@ -761,12 +818,17 @@ public partial class MainWindow : Window
         if (DataContext is MainViewModel vm)
         {
             bool isTransferring = vm.DeviceBrowser.IsTransferring;
-            bool hasUnsavedLrcEdits = vm.LrcGenerator?.HasUnsavedEdits == true;
+            bool hasUnsavedLrcChanges = vm.LrcGenerator?.HasUnsavedLrcChanges == true;
+            bool isLrcGenerating = vm.LrcGenerator?.IsGenerating == true;
+            bool isLrcModelDownloading = vm.LrcGenerator?.IsModelDownloading == true;
             if (!ConfirmClosing(
                 isTransferring,
-                hasUnsavedLrcEdits,
+                hasUnsavedLrcChanges,
                 _dialogService,
-                () => vm.DeviceBrowser.CancelTransfer(suppressResultDialog: true)))
+                () => vm.DeviceBrowser.CancelTransfer(suppressResultDialog: true),
+                isLrcGenerating,
+                isLrcModelDownloading,
+                () => vm.LrcGenerator?.CancelActiveOperation()))
             {
                 e.Cancel = true;
                 return;

@@ -2101,4 +2101,64 @@ public sealed class LrcGeneratorViewModelTests
 
         Assert.Equal([true, false, true, false], observedStates);
     }
+
+    /// <summary>
+    /// 生成直後の未保存プレビュー・保存成功・再編集・リセットに伴う HasUnsavedLrcChanges の遷移と PropertyChanged 通知を検証します
+    /// </summary>
+    [Fact]
+    public async Task HasUnsavedLrcChanges_未保存プレビュー生成と保存および再編集時_期待通り遷移しPropertyChangedが発火すること()
+    {
+        // Arrange
+        var engine = new FakeAlignmentEngine();
+        var textSvc = new FakeTextEncodingService();
+        var modelMgr = new FakeModelManager { IsAvailable = true };
+        var lyricsSvc = new LyricsApplicationService(new StubLyricsProvider(), new InMemoryEventBus());
+        var genSvc = new LrcGenerationApplicationService(engine, textSvc, modelMgr, new StubLrcParser(), lyricsSvc);
+        var audioMock = new Mock<IAudioService>();
+
+        using var sut = new LrcGeneratorViewModel(
+            genSvc,
+            audioMock.Object,
+            new ImmediateDispatcherStub(),
+            selectTextFileFunc: () => null,
+            selectModelFileFunc: () => null,
+            openFolderAction: _ => { },
+            fileExistsFunc: _ => true,
+            settingsService: new FakeSettingsService(hasAcceptedLrcCopyrightGuideline: true));
+
+        var observedStates = new List<bool>();
+        sut.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(LrcGeneratorViewModel.HasUnsavedLrcChanges))
+            {
+                observedStates.Add(sut.HasUnsavedLrcChanges);
+            }
+        };
+
+        Assert.False(sut.HasUnsavedLrcChanges);
+
+        // Act & Assert 1: 生成完了直後（未保存プレビュー）は編集前でも true
+        sut.SetTargetTrack(new Track { FilePath = @"C:\Music\UnsavedPreviewSong.flac", Title = "UnsavedPreviewSong" });
+        await sut.TranscribeFromAudioAsync();
+        Assert.True(sut.HasResult);
+        Assert.False(sut.HasSavedFile);
+        Assert.False(sut.HasUnsavedEdits);
+        Assert.True(sut.HasUnsavedLrcChanges);
+
+        // Act & Assert 2: 保存成功で false
+        await sut.ExecuteSaveAsync(overwrite: true);
+        Assert.True(sut.HasSavedFile);
+        Assert.False(sut.HasUnsavedLrcChanges);
+
+        // Act & Assert 3: 保存後にオフセット編集で再び true
+        sut.AdjustOffsetCommand.Execute("0.5");
+        Assert.True(sut.HasUnsavedLrcChanges);
+
+        // Act & Assert 4: 再生成リセットで false
+        sut.RegenerateCommand.Execute(null);
+        Assert.False(sut.HasUnsavedLrcChanges);
+
+        Assert.Contains(true, observedStates);
+        Assert.Contains(false, observedStates);
+    }
 }
