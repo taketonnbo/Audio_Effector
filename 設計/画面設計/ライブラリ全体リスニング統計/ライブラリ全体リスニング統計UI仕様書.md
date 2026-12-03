@@ -51,13 +51,15 @@
 
 ## 4. デザイントークンの適用
 
-| トークン名 | カラー見本 (Preview) | カラーコード | 用途 |
+| トークン名 | カラー見本 (Preview) | カラーコード (Dark / Light) | 用途 |
 | :--- | :---: | :--- | :--- |
-| `WindowBackgroundBrush` | <span style="background-color:#161920;color:#F0F4F8;padding:2px 8px;border-radius:3px;">■ #161920</span> | `#161920` | 背面ワークスペースおよびタブ背景オーバーレイ（ルート `Grid` は `Transparent` とし Issue #130 のタブ背景レイヤーを透過表示） |
-| `PanelBackgroundBrush` | <span style="background-color:#1B2028;color:#F0F4F8;padding:2px 8px;border-radius:3px;">■ #1B2028</span> | `#1B2028` | ヘッダー背景・グラフプロット背景・ゲージトラック背景 |
-| `ControlBackgroundBrush` | <span style="background-color:#232934;color:#F0F4F8;padding:2px 8px;border-radius:3px;">■ #232934</span> | `#232934` | KPI カード・ランキングカード・グラフカード背景 |
-| `ControlBackgroundHighlightBrush` | <span style="background-color:#2F3746;color:#F0F4F8;padding:2px 8px;border-radius:3px;">■ #2F3746</span> | `#2F3746` | ランキング行およびセカンダリボタンのホバー背景 |
-| `BorderBrush` | <span style="background-color:#343E4E;color:#F0F4F8;padding:2px 8px;border-radius:3px;">■ #343E4E</span> | `#343E4E` | カード枠線・0 件バー表示 |
+| `WindowBackgroundBrush` | <span style="background-color:#161920;color:#F0F4F8;padding:2px 8px;border-radius:3px;">■ #161920</span> | `#161920` / `#F5F5F5` | 背面ワークスペースおよびタブ背景オーバーレイ（ルート `Grid` は `Transparent` とし共通タブ背景レイヤーを透過表示） |
+| `SurfacePanelBrush` | <span style="background-color:#141820;color:#F0F4F8;padding:2px 8px;border-radius:3px;border:1px solid #343E4E;">■ #CC141820</span> | `#CC141820` / `#CCFFFFFF` | 上部ヘッダー（`SurfacePanelBorderStyle`）の半透明パネル背景（#754, #755） |
+| `SurfaceCardBrush` | <span style="background-color:#181D26;color:#F0F4F8;padding:2px 8px;border-radius:3px;border:1px solid #343E4E;">■ #A6181D26</span> | `#A6181D26` / `#B8FFFFFF` | KPI カード・ランキングカード・グラフカード・エンプティ状態カード（`SurfaceCardBorderStyle`）の半透明背景（#754, #755） |
+| `SurfaceCardBorderBrush` | <span style="background-color:#181D26;color:#F0F4F8;padding:2px 8px;border-radius:3px;border:1px solid #607088;">■ #24FFFFFF</span> | `#24FFFFFF` / `#1F000000` | カード外枠およびグラフ内枠・ピークインサイトバナーの 1px 半透明境界線 |
+| `ZebraOddBackgroundBrush` | <span style="background-color:#232934;color:#F0F4F8;padding:2px 8px;border-radius:3px;">■ #12FFFFFF</span> | `#12FFFFFF` / `#0C000000` | グラフ内プロット枠およびピークインサイトバナーの軽量インセット背景（カード内での二重透過を防止、#755） |
+| `ControlBackgroundHighlightBrush` | <span style="background-color:#2F3746;color:#F0F4F8;padding:2px 8px;border-radius:3px;">■ #2F3746</span> | `#2F3746` / `#F0F0F0` | ランキング行およびセカンダリボタンのホバー背景 |
+| `BorderBrush` | <span style="background-color:#343E4E;color:#F0F4F8;padding:2px 8px;border-radius:3px;">■ #343E4E</span> | `#343E4E` / `#CCCCCC` | 操作ボタン枠線・0 件バー表示 |
 | `NeonCyanBrush` | <span style="background-color:#00FFFF;color:#161920;padding:2px 8px;border-radius:3px;font-weight:bold;">■ #00FFFF</span> | `#00FFFF` | 選択中フィルタ・主要ボタン・順位・ゲージ・ピークバー・インサイト文言 |
 | `DarkNeonCyanBrush` | <span style="background-color:#00E5FF;color:#161920;padding:2px 8px;border-radius:3px;">■ #00E5FF</span> | `#00E5FF` | 通常グラフバー |
 | `TextForegroundBrush` | <span style="background-color:#F0F4F8;color:#161920;padding:2px 8px;border-radius:3px;">■ #F0F4F8</span> | `#F0F4F8` | 画面見出し・カード見出し・主要値・項目タイトル |
@@ -71,12 +73,12 @@
 
 ## 5. 構成要素と共通コントロール
 
-- **期間フィルタセグメント（`StatsSegmentRadioButtonStyle`）**: `今週` / `今月` / `今年` / `全期間` の 4 排他ボタン。`IsChecked` で `NeonCyanBrush` 背景＋`InverseTextForegroundBrush` 文字へ切り替わる。
+- **期間フィルタセグメント（`SegmentToggleRadioButtonStyle`）**: `今週` / `今月` / `今年` / `全期間` の 4 排他ボタン。`IsChecked` で `NeonCyanBrush` 背景＋`InverseTextForegroundBrush` 文字へ切り替わる。
 - **クイックアクションボタン**:
-  - `▶ TOP 10 を再生`（`StatsPrimaryButtonStyle`、`PlayTopTracksCommand`）
-  - `＋ プレイリスト化`（`StatsSecondaryButtonStyle`、`CreateTopTracksPlaylistCommand`）
-  - データ 0 件時は `IsEnabled = false`（`Opacity = 0.4`）で非活性化。
-- **ランキング行（`StatsRankingRowButtonStyle`）**: 順位（`#1`〜`#10`）、`AlbumArtLoader.SourcePath` サムネイル（`30×30`）、名称・副情報、再生回数、`StatsGaugeProgressBarStyle`（`Value="{Binding RatioPercent, Mode=OneWay}"`）。
+  - `▶ TOP 10 を再生`（`PrimaryButtonStyle`、`PlayTopTracksCommand`）
+  - `＋ プレイリスト化`（`SecondaryButtonStyle`、`CreateTopTracksPlaylistCommand`）
+  - データ 0 件時は `IsEnabled = false`（`Opacity = 0.45`）で非活性化。
+- **ランキング行（`RankingRowButtonStyle`）**: 順位（`#1`〜`#10`）、`AlbumArtLoader.SourcePath` サムネイル（`30×30`）、名称・副情報、再生回数、`CompactGaugeProgressBarStyle`（`Value="{Binding RatioPercent, Mode=OneWay}"`）。
 - **バーチャート（`UniformGrid Rows="1"`）**: 各バケットを `Border`（`Height="{Binding BarHeight}"`、`VerticalAlignment="Bottom"`、`Margin="0.5,0"`）で軽量描画し、ピークバーは `NeonCyanBrush`、通常バーは `DarkNeonCyanBrush`、0 件バーは `BorderBrush` で色分けする。15 本超の日別推移（5 日おき）および 24 本の時間帯別傾向（3 時間おき）は横軸ラベルを間引き表示して判読性を維持し、全バケットの詳細情報をツールチップで提供する。
 
 ## 6. アニメーションとインタラクション
