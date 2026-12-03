@@ -901,6 +901,59 @@ public class ThemeResourceTests
     }
 
     /// <summary>
+    /// FindUndefinedResourceReferences において、要素構文の省略名（DynamicResource / StaticResource）および
+    /// 完全名（DynamicResourceExtension / StaticResourceExtension）の未定義キーが検出されることを検証します。
+    /// </summary>
+    [Fact]
+    public void FindUndefinedResourceReferences_要素構文の省略名と完全名がある場合_未定義キーをすべて検出すること()
+    {
+        // Arrange
+        const string samplePath = "AudioEffector/Presentation/Views/SampleElementSyntaxView.xaml";
+        var sharedKeys = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "WindowBackgroundBrush"
+        };
+        const string xaml = """
+            <UserControl xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+                <Grid>
+                    <Grid.Background>
+                        <DynamicResource ResourceKey="MissingElementDynamic" />
+                    </Grid.Background>
+                    <Border>
+                        <Border.BorderBrush>
+                            <StaticResource ResourceKey="MissingElementStatic" />
+                        </Border.BorderBrush>
+                        <Border.Background>
+                            <DynamicResourceExtension ResourceKey="MissingElementDynamicExt" />
+                        </Border.Background>
+                    </Border>
+                    <Rectangle>
+                        <Rectangle.Fill>
+                            <StaticResourceExtension ResourceKey="MissingElementStaticExt" />
+                        </Rectangle.Fill>
+                    </Rectangle>
+                    <Canvas>
+                        <Canvas.Background>
+                            <DynamicResource ResourceKey="WindowBackgroundBrush" />
+                        </Canvas.Background>
+                    </Canvas>
+                </Grid>
+            </UserControl>
+            """;
+
+        // Act
+        var sut = FindUndefinedResourceReferences(samplePath, xaml, sharedKeys);
+
+        // Assert
+        Assert.Equal(4, sut.Count);
+        Assert.Contains(sut, v => v.Contains($"{samplePath}(5):", StringComparison.Ordinal) && v.Contains("'MissingElementDynamic'", StringComparison.Ordinal));
+        Assert.Contains(sut, v => v.Contains($"{samplePath}(9):", StringComparison.Ordinal) && v.Contains("'MissingElementStatic'", StringComparison.Ordinal));
+        Assert.Contains(sut, v => v.Contains($"{samplePath}(12):", StringComparison.Ordinal) && v.Contains("'MissingElementDynamicExt'", StringComparison.Ordinal));
+        Assert.Contains(sut, v => v.Contains($"{samplePath}(17):", StringComparison.Ordinal) && v.Contains("'MissingElementStaticExt'", StringComparison.Ordinal));
+    }
+
+    /// <summary>
     /// CompareThemeResourceKeys において、DarkTheme / LightTheme のキー不一致時に
     /// 不足キー・余剰キーが明確に出力され、完全一致時は一致と判定されることを検証します。
     /// </summary>
@@ -1109,7 +1162,9 @@ public class ThemeResourceTests
         foreach (XElement element in doc.Descendants())
         {
             string elementName = element.Name.LocalName;
-            if (string.Equals(elementName, "DynamicResourceExtension", StringComparison.Ordinal) ||
+            if (string.Equals(elementName, "DynamicResource", StringComparison.Ordinal) ||
+                string.Equals(elementName, "DynamicResourceExtension", StringComparison.Ordinal) ||
+                string.Equals(elementName, "StaticResource", StringComparison.Ordinal) ||
                 string.Equals(elementName, "StaticResourceExtension", StringComparison.Ordinal))
             {
                 string refKind = elementName.StartsWith("Dynamic", StringComparison.Ordinal)
