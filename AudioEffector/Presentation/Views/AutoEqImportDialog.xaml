@@ -46,11 +46,9 @@
             <Button x:Name="BrowseFileButton"
                     Grid.Column="2"
                     Content=".txt ファイル読込..."
+                    Style="{DynamicResource SecondaryButtonStyle}"
                     Padding="10,4"
                     Height="28"
-                    Background="{DynamicResource ControlBackgroundHighlightBrush}"
-                    Foreground="{DynamicResource TextForegroundBrush}"
-                    BorderBrush="{DynamicResource BorderBrush}"
                     Click="OnBrowseFileClick"/>
         </Grid>
 
@@ -122,21 +120,18 @@
         <!-- Action Buttons -->
         <StackPanel Grid.Row="5" Orientation="Horizontal" HorizontalAlignment="Right">
             <Button Content="キャンセル"
+                    Style="{DynamicResource SecondaryButtonStyle}"
                     Width="96"
                     Height="30"
+                    Padding="0"
                     Margin="0,0,8,0"
-                    Background="{DynamicResource ControlBackgroundBrush}"
-                    Foreground="{DynamicResource TextForegroundBrush}"
-                    BorderBrush="{DynamicResource BorderBrush}"
                     IsCancel="True"/>
             <Button x:Name="ImportApplyButton"
                     Content="取り込んで適用"
+                    Style="{DynamicResource PrimaryButtonStyle}"
                     Width="130"
                     Height="30"
-                    Background="{DynamicResource DarkNeonCyanBrush}"
-                    Foreground="{DynamicResource InverseTextForegroundBrush}"
-                    BorderBrush="{DynamicResource NeonCyanBrush}"
-                    FontWeight="SemiBold"
+                    Padding="0"
                     IsEnabled="False"
                     Click="OnImportApplyClick"/>
         </StackPanel>

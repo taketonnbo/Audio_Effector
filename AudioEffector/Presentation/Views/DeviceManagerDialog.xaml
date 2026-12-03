@@ -61,13 +61,15 @@
                                     </StackPanel>
 
                                     <!-- Import Entire Album to PC Button -->
-                                    <Button Grid.Column="1" Content="⬇" ToolTip="このアルバムを PC へ取り込む（インポート）" Background="Transparent" BorderThickness="0" Margin="6,0,0,0"
+                                    <Button Grid.Column="1" Content="⬇" ToolTip="このアルバムを PC へ取り込む（インポート）"
+                                            Style="{DynamicResource IconButtonStyle}" Margin="6,0,0,0"
                                             Command="{Binding DataContext.ImportAlbumCommand, RelativeSource={RelativeSource AncestorType={x:Type local:DeviceManagerDialog}}}"
                                             CommandParameter="{Binding}"
                                             Width="30" Height="30" FontSize="15" Foreground="{DynamicResource NeonCyanBrush}" VerticalAlignment="Center"/>
 
                                     <!-- Delete Entire Album Button -->
-                                    <Button Grid.Column="2" Content="🗑" ToolTip="Delete Album" Background="Transparent" BorderThickness="0" Margin="4,0,0,0" 
+                                    <Button Grid.Column="2" Content="🗑" ToolTip="Delete Album"
+                                            Style="{DynamicResource IconButtonStyle}" Margin="4,0,0,0"
                                             Command="{Binding DataContext.DeleteAlbumCommand, RelativeSource={RelativeSource AncestorType=Window}}"
                                             CommandParameter="{Binding}"
                                             Width="30" Height="30" FontSize="16" Foreground="{DynamicResource DangerBrush}" VerticalAlignment="Center"/>
@@ -87,15 +89,17 @@
                                             
                                             <!-- Import Track to PC Button -->
                                             <Button Grid.Column="1" Content="⬇" ToolTip="この曲を PC へ取り込む（インポート）"
+                                                    Style="{DynamicResource IconButtonStyle}"
                                                     Command="{Binding DataContext.ImportTrackCommand, RelativeSource={RelativeSource AncestorType={x:Type local:DeviceManagerDialog}}}"
                                                     CommandParameter="{Binding}"
-                                                    Width="24" Height="24" Foreground="{DynamicResource NeonCyanBrush}" Background="Transparent" BorderThickness="0" Margin="4,0,2,0"/>
+                                                    Width="24" Height="24" Foreground="{DynamicResource NeonCyanBrush}" Margin="4,0,2,0"/>
 
                                             <!-- Delete Track Button -->
                                             <Button Grid.Column="2" Content="✖" ToolTip="Delete Track"
+                                                    Style="{DynamicResource IconButtonStyle}"
                                                     Command="{Binding DataContext.DeleteTrackCommand, RelativeSource={RelativeSource AncestorType=Window}}"
                                                     CommandParameter="{Binding}"
-                                                    Width="24" Height="24" Foreground="{DynamicResource DangerBrush}" Background="Transparent" BorderThickness="0"/>
+                                                    Width="24" Height="24" Foreground="{DynamicResource DangerBrush}"/>
                                         </Grid>
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
@@ -192,9 +196,7 @@
 
         <!-- Bottom Actions -->
         <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
-            <Button Content="Close" Click="CloseButton_Click" Width="100" Height="30"
-                    Background="{DynamicResource ControlBackgroundHighlightBrush}" Foreground="{DynamicResource TextForegroundBrush}"
-                    BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1"/>
+            <Button Content="Close" Click="CloseButton_Click" Style="{DynamicResource SecondaryButtonStyle}" Width="100" Height="30" Padding="0"/>
         </StackPanel>
     </Grid>
 </Window>

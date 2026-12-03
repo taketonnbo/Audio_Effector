@@ -201,11 +201,9 @@
                                       Margin="0,0,10,0"/>
                             <Button x:Name="ResetTabBackgroundButton"
                                     Content="共通設定に戻す"
+                                    Style="{DynamicResource SecondaryButtonStyle}"
                                     Command="{Binding ResetSelectedTabBackgroundCommand}"
-                                    Padding="12,5"
-                                    Background="{DynamicResource ControlBackgroundHighlightBrush}"
-                                    Foreground="{DynamicResource TextForegroundBrush}"
-                                    BorderThickness="0"/>
+                                    Padding="12,5"/>
                         </StackPanel>
                         <TextBlock x:Name="TabBackgroundStatusTextBlock"
                                    Text="{Binding SelectedTabBackgroundStatusText, Mode=OneWay}"
@@ -251,20 +249,16 @@
                             <Button x:Name="BrowseTabBackgroundImageButton"
                                     Grid.Column="1"
                                     Content="参照..."
+                                    Style="{DynamicResource SecondaryButtonStyle}"
                                     Command="{Binding BrowseTabBackgroundImageCommand}"
                                     Padding="12,5"
-                                    Margin="0,0,8,0"
-                                    Background="{DynamicResource ControlBackgroundHighlightBrush}"
-                                    Foreground="{DynamicResource TextForegroundBrush}"
-                                    BorderThickness="0"/>
+                                    Margin="0,0,8,0"/>
                             <Button x:Name="ClearTabBackgroundImageButton"
                                     Grid.Column="2"
                                     Content="クリア"
+                                    Style="{DynamicResource SecondaryButtonStyle}"
                                     Command="{Binding ClearTabBackgroundImageCommand}"
-                                    Padding="12,5"
-                                    Background="{DynamicResource ControlBackgroundHighlightBrush}"
-                                    Foreground="{DynamicResource TextForegroundBrush}"
-                                    BorderThickness="0"/>
+                                    Padding="12,5"/>
                         </Grid>
                         <TextBlock Text="※PNG / JPEG / BMP / WebP 形式の画像ファイルを選択できます。画像が見つからない場合や読み込みに失敗した場合は安全に標準背景へフォールバックします。"
                                    FontSize="12"
@@ -515,11 +509,9 @@
                             <Button x:Name="ResetShuffleSettingsButton"
                                     DockPanel.Dock="Right"
                                     Content="既定値に戻す"
+                                    Style="{DynamicResource SecondaryButtonStyle}"
                                     Command="{Binding ResetShuffleSettingsCommand}"
                                     Padding="12,5"
-                                    Background="{DynamicResource ControlBackgroundHighlightBrush}"
-                                    Foreground="{DynamicResource TextForegroundBrush}"
-                                    BorderThickness="0"
                                     VerticalAlignment="Center"
                                     ToolTip="シャッフル再生設定を既定値（一巡保証・全スライダー 0.0）へ戻します"/>
                             <TextBlock x:Name="ShuffleSettingsHeaderTextBlock"
@@ -685,52 +677,42 @@
                             </Border>
                             <Button x:Name="LrcDefaultOffsetMinusHalfButton"
                                     Content="-0.5s"
+                                    Style="{DynamicResource SecondaryButtonStyle}"
                                     Command="{Binding AdjustLrcDefaultOffsetCommand}"
                                     CommandParameter="-0.5"
                                     Padding="10,5"
                                     Margin="0,0,6,6"
-                                    Background="{DynamicResource ControlBackgroundHighlightBrush}"
-                                    Foreground="{DynamicResource TextForegroundBrush}"
-                                    BorderThickness="0"
                                     ToolTip="デフォルトオフセットを 0.5 秒早める"/>
                             <Button x:Name="LrcDefaultOffsetMinusTenthButton"
                                     Content="-0.1s"
+                                    Style="{DynamicResource SecondaryButtonStyle}"
                                     Command="{Binding AdjustLrcDefaultOffsetCommand}"
                                     CommandParameter="-0.1"
                                     Padding="10,5"
                                     Margin="0,0,6,6"
-                                    Background="{DynamicResource ControlBackgroundHighlightBrush}"
-                                    Foreground="{DynamicResource TextForegroundBrush}"
-                                    BorderThickness="0"
                                     ToolTip="デフォルトオフセットを 0.1 秒早める"/>
                             <Button x:Name="LrcDefaultOffsetPlusTenthButton"
                                     Content="+0.1s"
+                                    Style="{DynamicResource SecondaryButtonStyle}"
                                     Command="{Binding AdjustLrcDefaultOffsetCommand}"
                                     CommandParameter="0.1"
                                     Padding="10,5"
                                     Margin="0,0,6,6"
-                                    Background="{DynamicResource ControlBackgroundHighlightBrush}"
-                                    Foreground="{DynamicResource TextForegroundBrush}"
-                                    BorderThickness="0"
                                     ToolTip="デフォルトオフセットを 0.1 秒遅らせる"/>
                             <Button x:Name="LrcDefaultOffsetPlusHalfButton"
                                     Content="+0.5s"
+                                    Style="{DynamicResource SecondaryButtonStyle}"
                                     Command="{Binding AdjustLrcDefaultOffsetCommand}"
                                     CommandParameter="0.5"
                                     Padding="10,5"
                                     Margin="0,0,10,6"
-                                    Background="{DynamicResource ControlBackgroundHighlightBrush}"
-                                    Foreground="{DynamicResource TextForegroundBrush}"
-                                    BorderThickness="0"
                                     ToolTip="デフォルトオフセットを 0.5 秒遅らせる"/>
                             <Button x:Name="ResetLrcDefaultOffsetButton"
                                     Content="リセット (0.0s)"
+                                    Style="{DynamicResource SecondaryButtonStyle}"
                                     Command="{Binding ResetLrcDefaultOffsetCommand}"
                                     Padding="12,5"
                                     Margin="0,0,0,6"
-                                    Background="{DynamicResource ControlBackgroundHighlightBrush}"
-                                    Foreground="{DynamicResource TextForegroundBrush}"
-                                    BorderThickness="0"
                                     ToolTip="デフォルトオフセットを 0.0 秒へ戻す"/>
                         </WrapPanel>
                         <TextBlock x:Name="LrcDefaultOffsetNoteTextBlock"
@@ -801,20 +783,16 @@
                             <Button x:Name="BrowseDataDirectoryButton"
                                     Grid.Column="1"
                                     Content="参照..."
+                                    Style="{DynamicResource SecondaryButtonStyle}"
                                     Command="{Binding BrowseDataDirectoryCommand}"
                                     Padding="12,5"
-                                    Margin="0,0,8,0"
-                                    Background="{DynamicResource ControlBackgroundHighlightBrush}"
-                                    Foreground="{DynamicResource TextForegroundBrush}"
-                                    BorderThickness="0"/>
+                                    Margin="0,0,8,0"/>
                             <Button x:Name="ResetDataDirectoryButton"
                                     Grid.Column="2"
                                     Content="リセット"
+                                    Style="{DynamicResource SecondaryButtonStyle}"
                                     Command="{Binding ResetDataDirectoryCommand}"
-                                    Padding="12,5"
-                                    Background="{DynamicResource ControlBackgroundHighlightBrush}"
-                                    Foreground="{DynamicResource TextForegroundBrush}"
-                                    BorderThickness="0"/>
+                                    Padding="12,5"/>
                         </Grid>
                         <TextBlock Text="※ユーザープリセット・プレイリスト・お気に入り・再生履歴・ライブラリデータ（JSON）の保存先です。アプリ設定（settings.json）は既定フォルダに保持されます。"
                                    FontSize="12"
@@ -861,29 +839,23 @@
                             <Button x:Name="BrowseLogDirectoryButton"
                                     Grid.Column="1"
                                     Content="参照..."
+                                    Style="{DynamicResource SecondaryButtonStyle}"
                                     Command="{Binding BrowseLogDirectoryCommand}"
                                     Padding="12,5"
-                                    Margin="0,0,8,0"
-                                    Background="{DynamicResource ControlBackgroundHighlightBrush}"
-                                    Foreground="{DynamicResource TextForegroundBrush}"
-                                    BorderThickness="0"/>
+                                    Margin="0,0,8,0"/>
                             <Button x:Name="ResetLogDirectoryButton"
                                     Grid.Column="2"
                                     Content="リセット"
+                                    Style="{DynamicResource SecondaryButtonStyle}"
                                     Command="{Binding ResetLogDirectoryCommand}"
                                     Padding="12,5"
-                                    Margin="0,0,8,0"
-                                    Background="{DynamicResource ControlBackgroundHighlightBrush}"
-                                    Foreground="{DynamicResource TextForegroundBrush}"
-                                    BorderThickness="0"/>
+                                    Margin="0,0,8,0"/>
                             <Button x:Name="OpenLogFolderButton"
                                     Grid.Column="3"
                                     Content="フォルダを開く"
+                                    Style="{DynamicResource SecondaryButtonStyle}"
                                     Command="{Binding OpenLogFolderCommand}"
-                                    Padding="12,5"
-                                    Background="{DynamicResource ControlBackgroundHighlightBrush}"
-                                    Foreground="{DynamicResource TextForegroundBrush}"
-                                    BorderThickness="0"/>
+                                    Padding="12,5"/>
                         </Grid>
                         <TextBlock Text="※トラブルシューティング時に Debug / Trace へ切り替えると詳細な動作ログが出力されます（日次ローテーション・最大7世代）。書き込み不可のフォルダが指定された場合は既定フォルダへフォールバックします。"
                                    FontSize="12"
@@ -908,15 +880,11 @@
 
                         <Button x:Name="ResetListeningStatsButton"
                                 Content="再生履歴・リスニング統計をすべてリセット"
+                                Style="{DynamicResource DestructiveButtonStyle}"
                                 Command="{Binding ResetListeningStatsCommand}"
                                 HorizontalAlignment="Left"
                                 Padding="14,6"
-                                Margin="0,0,0,6"
-                                Background="{DynamicResource ControlBackgroundHighlightBrush}"
-                                Foreground="{DynamicResource TextForegroundBrush}"
-                                BorderBrush="{DynamicResource BorderBrush}"
-                                BorderThickness="1"
-                                Cursor="Hand"/>
+                                Margin="0,0,0,6"/>
                         <TextBlock x:Name="ResetListeningStatsNoteTextBlock"
                                    Text="※すべての再生履歴（最近再生した曲）・曲別統計・ライブラリ全体ランキングおよび日時毎の推移データが初期化され、元に戻せません。音楽ファイル本体・プレイリスト・お気に入りには影響しません。"
                                    FontSize="12"
@@ -1013,7 +981,7 @@
 
         <!-- Bottom Actions -->
         <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,20,0,0">
-            <Button Content="閉じる" Click="CloseButton_Click" Width="100" Height="30" Background="{DynamicResource ControlBackgroundHighlightBrush}" Foreground="{DynamicResource TextForegroundBrush}" BorderThickness="0"/>
+            <Button Content="閉じる" Click="CloseButton_Click" Style="{DynamicResource SecondaryButtonStyle}" Width="100" Height="30" Padding="0"/>
         </StackPanel>
     </Grid>
 </Window>

@@ -176,18 +176,18 @@ public partial class CommonMessageDialog : Window
         if (preferNegativeDefault)
         {
             PositiveButton.IsDefault = false;
-            PositiveButton.Style = (Style)Resources["DialogDestructiveButtonStyle"];
+            PositiveButton.SetResourceReference(StyleProperty, "DestructiveButtonStyle");
 
             NegativeButton.IsDefault = true;
-            NegativeButton.Style = (Style)Resources["DialogPrimaryButtonStyle"];
+            NegativeButton.SetResourceReference(StyleProperty, "PrimaryButtonStyle");
         }
         else
         {
             PositiveButton.IsDefault = true;
-            PositiveButton.Style = (Style)Resources["DialogPrimaryButtonStyle"];
+            PositiveButton.SetResourceReference(StyleProperty, "PrimaryButtonStyle");
 
             NegativeButton.IsDefault = false;
-            NegativeButton.Style = (Style)Resources["DialogSecondaryButtonStyle"];
+            NegativeButton.SetResourceReference(StyleProperty, "SecondaryButtonStyle");
         }
     }
 
