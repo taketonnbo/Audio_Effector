@@ -118,3 +118,4 @@
 - [再生キューダイアログUI仕様書](../再生キューダイアログ/再生キューダイアログUI仕様書.md)
 - [コードビハインド](../../../AudioEffector/Presentation/Views/MiniPlayerWindow.xaml.cs)
 - [PlayerControlViewModel](../../../AudioEffector/Presentation/ViewModels/PlayerControlViewModel.cs)
+- テーマトークン同期（#746）: `MiniPlayerWindow.xaml` の正方形暗幕オーバーレイ・ボタン・削除メニュー色直書きを `OverlaySurfaceBrush` / `OverlayForegroundBrush` / `OverlayBorderBrush` / `DangerBrush` へ統一。
