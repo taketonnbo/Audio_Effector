@@ -195,4 +195,54 @@ public sealed class InputBoxTests
             Assert.False(listener.HasErrors, $"バインディングエラーが発生しました: {string.Join("; ", listener.Errors)}");
         });
     }
+
+    /// <summary>
+    /// ダーク・ライト両テーマで StandardTextBoxStyle が適用された InputTextBox において、
+    /// 通常時は ControlBackgroundBrush / BorderBrush、バリデーションエラー時は DangerBrush 枠線へ切り替わることを検証します（Issue #751）。
+    /// </summary>
+    [Theory]
+    [InlineData("Presentation/Themes/DarkTheme.xaml")]
+    [InlineData("Presentation/Themes/LightTheme.xaml")]
+    public void テーマ適用_StandardTextBoxStyleおよびバリデーションエラー時_通常枠線とDangerBrushが両テーマで正しく切り替わること(string themePath)
+    {
+        WpfStaTestHelper.RunInStaThread(() =>
+        {
+            // Arrange
+            using var listener = new BindingErrorTraceListener();
+            var themeDict = WpfStaTestHelper.CreateThemeDictionary(themePath);
+            var sut = new InputBox("名前を入力してください:", "有効な入力", "入力確認");
+            sut.Resources.MergedDictionaries.Add(themeDict);
+            sut.Resources.MergedDictionaries.Add(WpfStaTestHelper.CreateThemeDictionary("Presentation/Themes/CommonControlStyles.xaml"));
+
+            var rootContent = Assert.IsAssignableFrom<FrameworkElement>(sut.Content);
+            var inputTextBox = Assert.IsType<TextBox>(sut.FindName("InputTextBox"));
+
+            // Act 1: 有効入力状態
+            rootContent.Measure(new Size(440, 300));
+            rootContent.Arrange(new Rect(0, 0, 440, 300));
+            rootContent.UpdateLayout();
+
+            // Assert 1
+            Assert.Same(themeDict["ControlBackgroundBrush"], inputTextBox.Background);
+            Assert.Same(themeDict["TextForegroundBrush"], inputTextBox.Foreground);
+            Assert.Same(themeDict["BorderBrush"], inputTextBox.BorderBrush);
+
+            // Act 2: 空文字にしてバリデーションエラーを発生させる
+            sut.InputText = string.Empty;
+            rootContent.UpdateLayout();
+
+            // Assert 2: エラー時は DangerBrush 枠線へ切り替わる
+            Assert.True(sut.HasValidationError);
+            Assert.Same(themeDict["DangerBrush"], inputTextBox.BorderBrush);
+
+            // Act 3: 有効入力へ復帰させる
+            sut.InputText = "復帰入力";
+            rootContent.UpdateLayout();
+
+            // Assert 3: 通常枠線へ戻る
+            Assert.False(sut.HasValidationError);
+            Assert.Same(themeDict["BorderBrush"], inputTextBox.BorderBrush);
+            Assert.False(listener.HasErrors, $"バインディングエラーが発生しました: {string.Join("; ", listener.Errors)}");
+        });
+    }
 }
