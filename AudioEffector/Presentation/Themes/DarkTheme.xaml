@@ -66,11 +66,11 @@
     <Color x:Key="AccentSelectedBackgroundColor">#3500FFFF</Color>
     <Color x:Key="SliderThumbColor">#FFFFFF</Color>
 
-    <!-- Translucent-Ready Surface Colors (Opaque initial values in Phase 1) -->
-    <Color x:Key="SurfaceCardColor">#232934</Color>
-    <Color x:Key="SurfaceCardBorderColor">#343E4E</Color>
-    <Color x:Key="SurfacePanelColor">#1B2028</Color>
-    <Color x:Key="SurfacePanelBorderColor">#343E4E</Color>
+    <!-- Translucent Surface Colors (Phase 3: Dark Smoke Glassmorphism & 1px Highlight Border) -->
+    <Color x:Key="SurfaceCardColor">#99181D26</Color>
+    <Color x:Key="SurfaceCardBorderColor">#24FFFFFF</Color>
+    <Color x:Key="SurfacePanelColor">#BF141820</Color>
+    <Color x:Key="SurfacePanelBorderColor">#24FFFFFF</Color>
 
     <!-- Brushes -->
     <SolidColorBrush x:Key="WindowBackgroundBrush" Color="{StaticResource WindowBackgroundColor}"/>
@@ -136,7 +136,7 @@
     <SolidColorBrush x:Key="AccentSelectedBackgroundBrush" Color="{StaticResource AccentSelectedBackgroundColor}"/>
     <SolidColorBrush x:Key="SliderThumbBrush" Color="{StaticResource SliderThumbColor}"/>
 
-    <!-- Translucent-Ready Surface Brushes (Opaque initial values in Phase 1) -->
+    <!-- Translucent Surface Brushes (Phase 3: Dark Smoke Glassmorphism & 1px Highlight Border) -->
     <SolidColorBrush x:Key="SurfaceCardBrush" Color="{StaticResource SurfaceCardColor}"/>
     <SolidColorBrush x:Key="SurfaceCardBorderBrush" Color="{StaticResource SurfaceCardBorderColor}"/>
     <SolidColorBrush x:Key="SurfacePanelBrush" Color="{StaticResource SurfacePanelColor}"/>
@@ -146,11 +146,11 @@
     <Color x:Key="AlwaysNeonCyanColor">#00FFFF</Color>
     <SolidColorBrush x:Key="AlwaysNeonCyanBrush" Color="{StaticResource AlwaysNeonCyanColor}"/>
 
-    <!-- Metallic Card Background & Border Brushes (Top-Left Light, Bottom-Right Dark) -->
+    <!-- Metallic Card Background & Border Brushes (Translucent gradient preserving backdrop hue) -->
     <LinearGradientBrush x:Key="MetallicCardBackgroundBrush" StartPoint="0,0" EndPoint="1,1">
-        <GradientStop Color="#2C3545" Offset="0.0"/>
-        <GradientStop Color="#202734" Offset="0.45"/>
-        <GradientStop Color="#161A22" Offset="1.0"/>
+        <GradientStop Color="#AD2C3545" Offset="0.0"/>
+        <GradientStop Color="#B8202734" Offset="0.45"/>
+        <GradientStop Color="#C7161A22" Offset="1.0"/>
     </LinearGradientBrush>
 
     <LinearGradientBrush x:Key="MetallicCardBorderBrush" StartPoint="0,0" EndPoint="1,1">

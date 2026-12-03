@@ -469,12 +469,12 @@ public class ThemeResourceTests
     }
 
     /// <summary>
-    /// Issue #745 で拡張されたセマンティック・バッジ色、オーバーレイ色、アクセント半透明・スライダー色、
-    /// および透過サーフェス分離用トークン（Color および SolidColorBrush）が DarkTheme / LightTheme 両方に定義され、
-    /// Phase 1 初期値として透過サーフェス用トークンが既存不透明サーフェス値と整合していることを検証します。
+    /// 拡張デザイントークン（セマンティック・バッジ色、オーバーレイ色、アクセント半透明・スライダー色、
+    /// および透過サーフェス分離用トークン）が DarkTheme / LightTheme 両方に定義され、
+    /// Phase 3（#754）の半透明サーフェス配色および不透明維持トークンのアルファ値仕様と整合していることを検証します。
     /// </summary>
     [Fact]
-    public void Theme_拡張デザイントークン確認_全トークンが両テーマに定義され透過サーフェス初期値が既存不透明値と一致すること()
+    public void Theme_拡張デザイントークン確認_全トークンが両テーマに定義され透過サーフェスが半透明かつ不透明トークンがFFを維持すること()
     {
         RunInStaThread(() =>
         {
@@ -502,6 +502,19 @@ public class ThemeResourceTests
                 "SurfacePanelBorder"
             ];
 
+            string[] opaqueColorKeys =
+            [
+                "WindowBackgroundColor",
+                "PanelBackgroundColor",
+                "ControlBackgroundColor",
+                "ControlBackgroundHighlightColor",
+                "BorderColor",
+                "TitleBarBackgroundColor",
+                "TitleBarDropdownBackgroundColor",
+                "TitleBarDropdownBorderColor",
+                "StatusBarBackgroundColor"
+            ];
+
             // Act
             var sut = new ResourceDictionary { Source = darkUri };
             var lightDict = new ResourceDictionary { Source = lightUri };
@@ -526,16 +539,34 @@ public class ThemeResourceTests
                 Assert.Equal(lightColor, lightBrush.Color);
             }
 
-            // Phase 1 時点では透過サーフェス分離用トークンは既存サーフェスと同等の不透明初期値とする
-            Assert.Equal((Color)sut["ControlBackgroundColor"], (Color)sut["SurfaceCardColor"]);
-            Assert.Equal((Color)sut["BorderColor"], (Color)sut["SurfaceCardBorderColor"]);
-            Assert.Equal((Color)sut["PanelBackgroundColor"], (Color)sut["SurfacePanelColor"]);
-            Assert.Equal((Color)sut["BorderColor"], (Color)sut["SurfacePanelBorderColor"]);
+            // Phase 3 (#754): DarkTheme の透過サーフェス・1pxハイライト枠線トークン
+            Assert.Equal(Color.FromArgb(0x99, 0x18, 0x1D, 0x26), (Color)sut["SurfaceCardColor"]);
+            Assert.Equal(Color.FromArgb(0x24, 0xFF, 0xFF, 0xFF), (Color)sut["SurfaceCardBorderColor"]);
+            Assert.Equal(Color.FromArgb(0xBF, 0x14, 0x18, 0x20), (Color)sut["SurfacePanelColor"]);
+            Assert.Equal(Color.FromArgb(0x24, 0xFF, 0xFF, 0xFF), (Color)sut["SurfacePanelBorderColor"]);
 
-            Assert.Equal((Color)lightDict["ControlBackgroundColor"], (Color)lightDict["SurfaceCardColor"]);
-            Assert.Equal((Color)lightDict["BorderColor"], (Color)lightDict["SurfaceCardBorderColor"]);
-            Assert.Equal((Color)lightDict["PanelBackgroundColor"], (Color)lightDict["SurfacePanelColor"]);
-            Assert.Equal((Color)lightDict["BorderColor"], (Color)lightDict["SurfacePanelBorderColor"]);
+            // Phase 3 (#754): LightTheme のフロストホワイト透過サーフェス・繊細ダーク枠線トークン
+            Assert.Equal(Color.FromArgb(0xB8, 0xFF, 0xFF, 0xFF), (Color)lightDict["SurfaceCardColor"]);
+            Assert.Equal(Color.FromArgb(0x1F, 0x00, 0x00, 0x00), (Color)lightDict["SurfaceCardBorderColor"]);
+            Assert.Equal(Color.FromArgb(0xCC, 0xFF, 0xFF, 0xFF), (Color)lightDict["SurfacePanelColor"]);
+            Assert.Equal(Color.FromArgb(0x1F, 0x00, 0x00, 0x00), (Color)lightDict["SurfacePanelBorderColor"]);
+
+            // MetallicCardBackgroundBrush が両テーマで半透明グラデーションであること
+            var darkMetallic = Assert.IsType<LinearGradientBrush>(sut["MetallicCardBackgroundBrush"]);
+            var lightMetallic = Assert.IsType<LinearGradientBrush>(lightDict["MetallicCardBackgroundBrush"]);
+            Assert.Equal(3, darkMetallic.GradientStops.Count);
+            Assert.Equal(3, lightMetallic.GradientStops.Count);
+            Assert.All(darkMetallic.GradientStops, stop => Assert.InRange(stop.Color.A, (byte)0x80, (byte)0xDF));
+            Assert.All(lightMetallic.GradientStops, stop => Assert.InRange(stop.Color.A, (byte)0x90, (byte)0xDF));
+
+            // 不透明維持トークン（入力欄・ポップアップ・ダイアログ・タイトルバー・ステータスバー用）は完全不透明(0xFF)を維持
+            foreach (string key in opaqueColorKeys)
+            {
+                var darkOpaque = Assert.IsType<Color>(sut[key]);
+                var lightOpaque = Assert.IsType<Color>(lightDict[key]);
+                Assert.Equal(0xFF, darkOpaque.A);
+                Assert.Equal(0xFF, lightOpaque.A);
+            }
         });
     }
 
