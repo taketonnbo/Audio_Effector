@@ -610,4 +610,70 @@ public sealed class AppSettingsTests
         Assert.NotNull(legacyRestored);
         Assert.False(legacyRestored!.IsSidebarPinned);
     }
+
+    /// <summary>
+    /// QuickAccessFolders および RecentScannedFolders の既定値、パス正規化・重複排除・上限件数制御、
+    /// JSON ラウンドトリップ、および旧形式 JSON からの後方互換読み込みを検証します
+    /// </summary>
+    [Fact]
+    public void QuickAccessおよびRecentScannedFolders_正規化とJSON往復および後方互換が正しく動作すること()
+    {
+        // Arrange
+        var defaultSettings = new AppSettings();
+        var recentList = new List<RecentScannedFolderEntry>();
+        for (int i = 0; i < AppSettings.MaxRecentScannedFolders + 3; i++)
+        {
+            recentList.Add(new RecentScannedFolderEntry
+            {
+                Path = $@"C:\Music\Folder{i}\",
+                LastScannedAtUtc = new DateTime(2026, 12, 3, 10, i, 0, DateTimeKind.Utc),
+            });
+        }
+        // 大文字小文字違いの重複パスを混在
+        recentList.Insert(1, new RecentScannedFolderEntry
+        {
+            Path = @"c:\music\folder0",
+            LastScannedAtUtc = new DateTime(2026, 12, 3, 9, 0, 0, DateTimeKind.Utc),
+        });
+
+        var sut = new AppSettings
+        {
+            QuickAccessFolders = new List<QuickAccessFolderEntry>
+            {
+                new() { Name = " ハイレゾ音源 ", Path = @"D:\Audio\HiRes\" },
+                new() { Name = "重複扱い", Path = @"d:\audio\hires" },
+                new() { Name = "   ", Path = @"E:\Library\Rock" },
+                new() { Name = "無効パス", Path = "   " },
+            },
+            RecentScannedFolders = recentList,
+        };
+
+        // Act
+        string json = JsonSerializer.Serialize(sut);
+        var restored = JsonSerializer.Deserialize<AppSettings>(json);
+        var legacyRestored = JsonSerializer.Deserialize<AppSettings>("{\"Theme\":0,\"LastLibraryPath\":\"C:\\\\Music\"}");
+
+        // Assert
+        Assert.Empty(defaultSettings.QuickAccessFolders);
+        Assert.Empty(defaultSettings.RecentScannedFolders);
+
+        Assert.Equal(2, sut.QuickAccessFolders.Count);
+        Assert.Equal("ハイレゾ音源", sut.QuickAccessFolders[0].Name);
+        Assert.Equal(@"D:\Audio\HiRes", sut.QuickAccessFolders[0].Path);
+        Assert.Equal("Rock", sut.QuickAccessFolders[1].Name);
+        Assert.Equal(@"E:\Library\Rock", sut.QuickAccessFolders[1].Path);
+
+        Assert.Equal(AppSettings.MaxRecentScannedFolders, sut.RecentScannedFolders.Count);
+        Assert.Equal(@"C:\Music\Folder0", sut.RecentScannedFolders[0].Path);
+        Assert.Equal(@"C:\Music\Folder1", sut.RecentScannedFolders[1].Path);
+
+        Assert.NotNull(restored);
+        Assert.Equal(2, restored!.QuickAccessFolders.Count);
+        Assert.Equal("ハイレゾ音源", restored.QuickAccessFolders[0].DisplayName);
+        Assert.Equal(AppSettings.MaxRecentScannedFolders, restored.RecentScannedFolders.Count);
+
+        Assert.NotNull(legacyRestored);
+        Assert.Empty(legacyRestored!.QuickAccessFolders);
+        Assert.Empty(legacyRestored.RecentScannedFolders);
+    }
 }
