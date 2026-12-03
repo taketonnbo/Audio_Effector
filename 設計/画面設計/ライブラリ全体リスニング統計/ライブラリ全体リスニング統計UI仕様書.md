@@ -113,3 +113,4 @@
 - 共通スタイル同期（#749）: LibraryStatsView.xaml のヘッダ・サブパネルへ SurfacePanelBorderStyle、KPI・ランキング・グラフカードへ SurfaceCardBorderStyle を適用。
 - 共通スタイル同期（#750）: `LibraryStatsView.xaml` の重複ボタンスタイルを撤去し、`PrimaryButtonStyle` / `SecondaryButtonStyle` / `RankingRowButtonStyle` へ統一。
 - 共通スタイル同期（#752）: `LibraryStatsView.xaml` の期間・カード切替ラジオボタンを `SegmentToggleRadioButtonStyle`、軽量ゲージバーを `CompactGaugeProgressBarStyle` へ統一。
+- 二重透過解消同期（#755）: `LibraryStatsView.xaml` のグラフ内枠およびピークインサイトバナーの入れ子 `SurfacePanelBorderStyle` を `ZebraOddBackgroundBrush`＋`SurfaceCardBorderBrush` へ変更し、二重透過を解消。

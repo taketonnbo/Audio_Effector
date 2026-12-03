@@ -124,3 +124,4 @@
 - [共通パフォーマンス設計方針](../../詳細設計/速度改善/00_共通パフォーマンス設計方針.md)
 - 共通スタイル同期（#749）: FolderView.xaml の設定カード・進捗パネルへ SurfacePanelBorderStyle、バナー・履歴行へ SurfaceCardBorderStyle を適用。
 - 共通スタイル同期（#750）: `FolderView.xaml` の重複ボタンスタイルを撤去し、`PrimaryButtonStyle` / `SecondaryButtonStyle` / `AccentOutlineButtonStyle` へ統一。
+- 二重透過解消同期（#755）: `FolderView.xaml` のクイックアクセス／最近スキャン履歴行における入れ子透過サーフェスを `ZebraOddBackgroundBrush`＋`SurfaceCardBorderBrush` へ変更し、二重透過による過度な暗転・白飛びを防止。
