@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media.Animation;
+using AudioEffector.Domain.Entities;
 
 namespace AudioEffector.Presentation.Views;
 
@@ -22,6 +23,25 @@ public partial class SidebarControl : UserControl
     public const double ExpandedWidth = 200.0;
 
     private static readonly Duration WidthAnimationDuration = new(TimeSpan.FromMilliseconds(200));
+    private bool _isSyncingMode;
+
+    /// <summary>
+    /// <see cref="DisplayMode"/> 依存関係プロパティ
+    /// </summary>
+    public static readonly DependencyProperty DisplayModeProperty = DependencyProperty.Register(
+        nameof(DisplayMode),
+        typeof(SidebarDisplayMode),
+        typeof(SidebarControl),
+        new PropertyMetadata(SidebarDisplayMode.AutoExpand, OnDisplayModeChanged));
+
+    /// <summary>
+    /// 左サイドバーの表示・固定モード（自動展開 / 常時展開 / 常時閉）を取得または設定します
+    /// </summary>
+    public SidebarDisplayMode DisplayMode
+    {
+        get => (SidebarDisplayMode)GetValue(DisplayModeProperty);
+        set => SetValue(DisplayModeProperty, value);
+    }
 
     /// <summary>
     /// <see cref="IsPinned"/> 依存関係プロパティ
@@ -50,10 +70,58 @@ public partial class SidebarControl : UserControl
         Loaded += SidebarControl_Loaded;
     }
 
+    private static void OnDisplayModeChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is SidebarControl sidebar)
+        {
+            if (!sidebar._isSyncingMode)
+            {
+                sidebar._isSyncingMode = true;
+                try
+                {
+                    bool shouldPin = sidebar.DisplayMode == SidebarDisplayMode.PinnedExpanded;
+                    if (sidebar.IsPinned != shouldPin)
+                    {
+                        sidebar.SetCurrentValue(IsPinnedProperty, shouldPin);
+                    }
+                }
+                finally
+                {
+                    sidebar._isSyncingMode = false;
+                }
+            }
+
+            sidebar.UpdateSidebarWidth(animate: sidebar.IsLoaded);
+        }
+    }
+
     private static void OnIsPinnedChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         if (d is SidebarControl sidebar)
         {
+            if (!sidebar._isSyncingMode)
+            {
+                sidebar._isSyncingMode = true;
+                try
+                {
+                    if (sidebar.IsPinned)
+                    {
+                        if (sidebar.DisplayMode != SidebarDisplayMode.PinnedExpanded)
+                        {
+                            sidebar.SetCurrentValue(DisplayModeProperty, SidebarDisplayMode.PinnedExpanded);
+                        }
+                    }
+                    else if (sidebar.DisplayMode == SidebarDisplayMode.PinnedExpanded)
+                    {
+                        sidebar.SetCurrentValue(DisplayModeProperty, SidebarDisplayMode.AutoExpand);
+                    }
+                }
+                finally
+                {
+                    sidebar._isSyncingMode = false;
+                }
+            }
+
             sidebar.UpdateSidebarWidth(animate: sidebar.IsLoaded);
         }
     }
@@ -65,7 +133,7 @@ public partial class SidebarControl : UserControl
 
     private void RootBorder_MouseEnter(object sender, MouseEventArgs e)
     {
-        if (!IsPinned)
+        if (DisplayMode == SidebarDisplayMode.AutoExpand)
         {
             UpdateSidebarWidth(animate: IsLoaded, isHovered: true);
         }
@@ -73,7 +141,7 @@ public partial class SidebarControl : UserControl
 
     private void RootBorder_MouseLeave(object sender, MouseEventArgs e)
     {
-        if (!IsPinned)
+        if (DisplayMode == SidebarDisplayMode.AutoExpand)
         {
             UpdateSidebarWidth(animate: IsLoaded, isHovered: false);
         }
@@ -81,7 +149,12 @@ public partial class SidebarControl : UserControl
 
     private void UpdateSidebarWidth(bool animate, bool? isHovered = null)
     {
-        bool shouldExpand = IsPinned || (isHovered ?? RootBorder.IsMouseOver);
+        bool shouldExpand = DisplayMode switch
+        {
+            SidebarDisplayMode.PinnedExpanded => true,
+            SidebarDisplayMode.PinnedCollapsed => false,
+            _ => isHovered ?? RootBorder.IsMouseOver
+        };
         double targetWidth = shouldExpand ? ExpandedWidth : CollapsedWidth;
 
         if (!animate)
