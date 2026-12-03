@@ -2684,4 +2684,70 @@ public sealed class LibraryViewModelTests : IDisposable
         Assert.Equal(ToastType.Info, toastService.Calls[1].Type);
         Assert.Contains("変更なし", toastService.Calls[1].Message);
     }
+
+    /// <summary>
+    /// ShowTrackPropertiesCommand 実行時に、対象 Track と IToastService がプロパティダイアログ表示フックへ渡され、
+    /// Track 以外のパラメータでは呼び出されないことを検証します。
+    /// </summary>
+    [Fact]
+    public void ShowTrackPropertiesCommand_Track指定時および非Track時_対象TrackとToastServiceが渡されること()
+    {
+        // Arrange
+        using var toastService = new FakeToastService();
+        using var sut = new LibraryViewModel(_libraryAppService, _audioServiceMock.Object, _settingsServiceMock.Object, toastService: toastService);
+        Track? presentedTrack = null;
+        IToastService? presentedToast = null;
+        int callCount = 0;
+
+        sut.TrackPropertiesDialogPresenter = (track, toast) =>
+        {
+            callCount++;
+            presentedTrack = track;
+            presentedToast = toast;
+        };
+
+        var targetTrack = new Track
+        {
+            Title = "Properties Target",
+            Artist = "Target Artist",
+            FilePath = @"C:\Music\target.flac"
+        };
+
+        // Act
+        sut.ShowTrackPropertiesCommand.Execute(null);
+        sut.ShowTrackPropertiesCommand.Execute("not a track");
+        sut.ShowTrackPropertiesCommand.Execute(targetTrack);
+
+        // Assert
+        Assert.Equal(1, callCount);
+        Assert.Same(targetTrack, presentedTrack);
+        Assert.Same(toastService, presentedToast);
+    }
+
+    /// <summary>
+    /// CreateConfiguredTrackPropertiesDialog がオーナーウィンドウ未指定時に CenterScreen / ShowInTaskbar=true へ
+    /// 安全フォールバックすることを検証します。
+    /// </summary>
+    [Fact]
+    public void CreateConfiguredTrackPropertiesDialog_オーナー未指定時_CenterScreenへ安全フォールバックすること()
+    {
+        WpfStaTestHelper.RunInStaThread(() =>
+        {
+            // Arrange
+            using var toastService = new FakeToastService();
+            var track = new Track
+            {
+                Title = "Fallback Owner Track",
+                FilePath = @"C:\Music\fallback.mp3"
+            };
+
+            // Act
+            var dialog = LibraryViewModel.CreateConfiguredTrackPropertiesDialog(track, toastService, owner: null);
+
+            // Assert
+            Assert.Same(track, dialog.Track);
+            Assert.Equal(System.Windows.WindowStartupLocation.CenterScreen, dialog.WindowStartupLocation);
+            Assert.True(dialog.ShowInTaskbar);
+        });
+    }
 }
