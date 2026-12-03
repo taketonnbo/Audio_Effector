@@ -5,6 +5,7 @@ using System.ComponentModel;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using System.Windows;
 using System.Windows.Input;
 using AudioEffector.Application.ApplicationServices;
@@ -33,6 +34,7 @@ public class FolderViewModel : ViewModelBase, IDisposable
     private readonly IToastService? _toastService;
 
     private string _currentFolderPath = string.Empty;
+    private string? _lastInitiatedScanPath;
     private bool _isScanning;
     private double _scanProgress;
     private string _scanStatusText = string.Empty;
@@ -770,6 +772,7 @@ public class FolderViewModel : ViewModelBase, IDisposable
             return;
         }
 
+        _lastInitiatedScanPath = normalizedPath;
         RecordRecentScannedFolder(normalizedPath, persistLastLibraryPath);
         ScanStatusText = "フォルダをスキャンしています...";
 
@@ -779,6 +782,7 @@ public class FolderViewModel : ViewModelBase, IDisposable
         }
         else if (_loadLibraryCallback != null)
         {
+            _lastInitiatedScanPath = null;
             _loadLibraryCallback(normalizedPath);
             ScanStatusText = "スキャンを実行しました。";
         }
@@ -791,26 +795,34 @@ public class FolderViewModel : ViewModelBase, IDisposable
             return;
         }
 
-        if (e.PropertyName == nameof(LibraryViewModel.IsLoading) ||
-            e.PropertyName == nameof(LibraryViewModel.IsScanning))
+        RunOnUiThread(() =>
         {
-            IsScanning = _libraryViewModel.IsLoading;
-            if (IsScanning && string.IsNullOrWhiteSpace(ScanStatusText))
+            if (_disposed || _libraryViewModel == null)
             {
-                ScanStatusText = "フォルダをスキャンしています...";
+                return;
             }
-        }
-        else if (e.PropertyName == nameof(LibraryViewModel.ScanProgress))
-        {
-            ScanProgress = _libraryViewModel.ScanProgress;
-        }
-        else if (e.PropertyName == nameof(LibraryViewModel.CurrentLibraryPath))
-        {
-            if (!string.IsNullOrWhiteSpace(_libraryViewModel.CurrentLibraryPath))
+
+            if (e.PropertyName == nameof(LibraryViewModel.IsLoading) ||
+                e.PropertyName == nameof(LibraryViewModel.IsScanning))
             {
-                CurrentFolderPath = _libraryViewModel.CurrentLibraryPath;
+                IsScanning = _libraryViewModel.IsLoading;
+                if (IsScanning && string.IsNullOrWhiteSpace(ScanStatusText))
+                {
+                    ScanStatusText = "フォルダをスキャンしています...";
+                }
             }
-        }
+            else if (e.PropertyName == nameof(LibraryViewModel.ScanProgress))
+            {
+                ScanProgress = _libraryViewModel.ScanProgress;
+            }
+            else if (e.PropertyName == nameof(LibraryViewModel.CurrentLibraryPath))
+            {
+                if (!string.IsNullOrWhiteSpace(_libraryViewModel.CurrentLibraryPath))
+                {
+                    CurrentFolderPath = _libraryViewModel.CurrentLibraryPath;
+                }
+            }
+        });
     }
 
     private void OnLibrarySynced(LibrarySyncResult result)
@@ -820,43 +832,58 @@ public class FolderViewModel : ViewModelBase, IDisposable
             return;
         }
 
-        string? syncedPath = !string.IsNullOrWhiteSpace(_libraryViewModel?.CurrentLibraryPath)
-            ? _libraryViewModel.CurrentLibraryPath
-            : CurrentFolderPath;
-        if (!string.IsNullOrWhiteSpace(syncedPath))
+        RunOnUiThread(() =>
         {
-            RecordRecentScannedFolder(syncedPath);
-        }
+            if (_disposed)
+            {
+                return;
+            }
 
-        if (result.AddedCount == 0 && result.RemovedCount == 0 && result.UpdatedCount == 0)
-        {
-            ScanStatusText = string.Format(
-                CultureInfo.InvariantCulture,
-                "同期完了：変更はありません（全 {0:N0} 曲 / {1:N0} アルバム）",
-                result.TotalTrackCount,
-                result.TotalAlbumCount);
-        }
-        else if (result.UpdatedCount > 0)
-        {
-            ScanStatusText = string.Format(
-                CultureInfo.InvariantCulture,
-                "同期完了：追加 +{0:N0} 曲 / 削除 -{1:N0} 曲 / 更新 {2:N0} 曲（全 {3:N0} 曲 / {4:N0} アルバム）",
-                result.AddedCount,
-                result.RemovedCount,
-                result.UpdatedCount,
-                result.TotalTrackCount,
-                result.TotalAlbumCount);
-        }
-        else
-        {
-            ScanStatusText = string.Format(
-                CultureInfo.InvariantCulture,
-                "同期完了：追加 +{0:N0} 曲 / 削除 -{1:N0} 曲（全 {2:N0} 曲 / {3:N0} アルバム）",
-                result.AddedCount,
-                result.RemovedCount,
-                result.TotalTrackCount,
-                result.TotalAlbumCount);
-        }
+            string? syncedPath = !string.IsNullOrWhiteSpace(_libraryViewModel?.CurrentLibraryPath)
+                ? _libraryViewModel.CurrentLibraryPath
+                : CurrentFolderPath;
+            if (!string.IsNullOrWhiteSpace(syncedPath))
+            {
+                if (ArePathsEqual(syncedPath, _lastInitiatedScanPath))
+                {
+                    _lastInitiatedScanPath = null;
+                }
+                else
+                {
+                    RecordRecentScannedFolder(syncedPath);
+                }
+            }
+
+            if (result.AddedCount == 0 && result.RemovedCount == 0 && result.UpdatedCount == 0)
+            {
+                ScanStatusText = string.Format(
+                    CultureInfo.InvariantCulture,
+                    "同期完了：変更はありません（全 {0:N0} 曲 / {1:N0} アルバム）",
+                    result.TotalTrackCount,
+                    result.TotalAlbumCount);
+            }
+            else if (result.UpdatedCount > 0)
+            {
+                ScanStatusText = string.Format(
+                    CultureInfo.InvariantCulture,
+                    "同期完了：追加 +{0:N0} 曲 / 削除 -{1:N0} 曲 / 更新 {2:N0} 曲（全 {3:N0} 曲 / {4:N0} アルバム）",
+                    result.AddedCount,
+                    result.RemovedCount,
+                    result.UpdatedCount,
+                    result.TotalTrackCount,
+                    result.TotalAlbumCount);
+            }
+            else
+            {
+                ScanStatusText = string.Format(
+                    CultureInfo.InvariantCulture,
+                    "同期完了：追加 +{0:N0} 曲 / 削除 -{1:N0} 曲（全 {2:N0} 曲 / {3:N0} アルバム）",
+                    result.AddedCount,
+                    result.RemovedCount,
+                    result.TotalTrackCount,
+                    result.TotalAlbumCount);
+            }
+        });
     }
 
     private static bool ArePathsEqual(string? left, string? right)
@@ -871,6 +898,9 @@ public class FolderViewModel : ViewModelBase, IDisposable
     {
         var dispatcher = System.Windows.Application.Current?.Dispatcher;
         if (dispatcher is not null
+            && dispatcher.Thread.IsAlive
+            && dispatcher.Thread.GetApartmentState() == ApartmentState.STA
+            && !dispatcher.Thread.IsThreadPoolThread
             && !dispatcher.HasShutdownStarted
             && !dispatcher.HasShutdownFinished
             && !dispatcher.CheckAccess())
