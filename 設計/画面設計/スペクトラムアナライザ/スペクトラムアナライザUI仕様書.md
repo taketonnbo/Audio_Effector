@@ -42,18 +42,39 @@
 
 ## 4. デザイントークンの適用
 
-| トークン名 | カラー見本 (Preview) | カラーコード | 用途 |
+スペクトラムアナライザは、**テーマ連動する外殻 UI（ヘッダーバー・クイック設定ポップアップ）**に標準テーマトークンを、**テーマ非追従の暗色計器コンソール（展開パネル内の計測器・警告バッジ）**に専用リソース辞書 [`SpectrumAnalyzerResources.xaml`](../../../AudioEffector/Presentation/Themes/SpectrumAnalyzerResources.xaml) を適用します。
+
+### 4.1 テーマ連動トークン（ヘッダーバー・クイック設定ポップアップ）
+
+| トークン名 | カラー見本 (Preview / Dark) | Dark Hex | Light Hex | 用途 |
+| :--- | :---: | :--- | :--- | :--- |
+| `ControlBackgroundBrush` | <span style="background-color:#232934;color:#F0F4F8;padding:2px 8px;border-radius:3px;">■ #232934</span> | `#232934` | `#FFFFFF` | 開閉ハンドルヘッダーバー背景 |
+| `PanelBackgroundBrush` | <span style="background-color:#1B2028;color:#F0F4F8;padding:2px 8px;border-radius:3px;">■ #1B2028</span> | `#1B2028` | `#EAEAEA` | クイック設定ポップアップ背景 |
+| `ControlBackgroundHighlightBrush` | <span style="background-color:#2F3746;color:#F0F4F8;padding:2px 8px;border-radius:3px;">■ #2F3746</span> | `#2F3746` | `#F0F0F0` | モード切替チップホバー・オプションチップ選択背景 |
+| `BorderBrush` | <span style="background-color:#1B2028;color:#343E4E;padding:2px 8px;border-radius:3px;border:2px solid #343E4E;">■ #343E4E</span> | `#343E4E` | `#CCCCCC` | ヘッダーバー上端境界線・ポップアップ外枠 |
+| `TextForegroundBrush` | <span style="background-color:#1B2028;color:#F0F4F8;padding:2px 8px;border-radius:3px;">■ #F0F4F8</span> | `#F0F4F8` | `#1E1E1E` | 支配周波数テキスト・選択中チップ・ポップアップ本文 |
+| `MutedTextForegroundBrush` | <span style="background-color:#1B2028;color:#718096;padding:2px 8px;border-radius:3px;">■ #718096</span> | `#718096` | `#606060` | 開閉ハンドル文字・FFTスペック・非選択チップ文字 |
+
+### 4.2 計器専用固定トークン（`SpectrumAnalyzerResources.xaml`）
+
+暗色計器コンソール内の計測視認性を Dark / Light 両テーマで一定に保つため、`SpectrumAnalyzerDrawerView.xaml` および `App.xaml` にマージした [`SpectrumAnalyzerResources.xaml`](../../../AudioEffector/Presentation/Themes/SpectrumAnalyzerResources.xaml) から全 30 ペア（Color / Brush）の専用トークンを参照します（全件定義は [01_デザイントークン仕様書.md](../../デザインシステム/01_デザイントークン仕様書.md) 2.3 節を参照）。
+
+| 代表トークン名 | カラー見本 (Preview) | 固定 Hex | 用途 |
 | :--- | :---: | :--- | :--- |
-| `PanelBackgroundBrush` | <span style="background-color:#1B2028;color:#F0F4F8;padding:2px 8px;border-radius:3px;">■ #1B2028</span> | `#1B2028` | 開閉ハンドルバー背景 |
-| `MutedTextForegroundBrush` | <span style="background-color:#718096;color:#161920;padding:2px 8px;border-radius:3px;">■ #718096</span> | `#718096` | ハンドル文字・周波数ラベル |
-| `NeonCyanBrush` | <span style="background-color:#00FFFF;color:#161920;padding:2px 8px;border-radius:3px;">■ #00FFFF</span> | `#00FFFF` | ハンドルホバー時の文字・矢印アクセント |
+| `SpectrumBackdropBrush` | <span style="background-color:#0A0D14;color:#F1F5F9;padding:2px 8px;border-radius:3px;border:1px solid #334155;">■ #0A0D14</span> | `#0A0D14` | 計器パネル背面オーバーレイ (`SpectrumBackgroundOverlay`) |
+| `SpectrumClipBackgroundBrush` | <span style="background-color:#DC2626;color:#FFFFFF;padding:2px 8px;border-radius:3px;">■ #DC2626</span> | `#DC2626` | CLIP 警告ボタン背景 |
+| `SpectrumPhasePositiveBarBrush` | <span style="background-color:#10B981;color:#0A0D14;padding:2px 8px;border-radius:3px;">■ #10B981</span> | `#10B981` | 位相相関プラス側（同相）バー |
+| `SpectrumPhaseNegativeBarBrush` | <span style="background-color:#EF4444;color:#FFFFFF;padding:2px 8px;border-radius:3px;">■ #EF4444</span> | `#EF4444` | 位相相関マイナス側（逆相警告）バー |
+| `SpectrumLimiterActiveBrush` | <span style="background-color:#F59E0B;color:#0A0D14;padding:2px 8px;border-radius:3px;">■ #F59E0B</span> | `#F59E0B` | リミッター GR 減衰バー・作動インジケータ |
+| `SpectrumLowBandBrush` / `SpectrumMidBandBrush` / `SpectrumHighBandBrush` | <span style="background-color:#38BDF8;color:#0A0D14;padding:2px 6px;border-radius:3px;">■ LOW</span> <span style="background-color:#34D399;color:#0A0D14;padding:2px 6px;border-radius:3px;">■ MID</span> <span style="background-color:#FBBF24;color:#0A0D14;padding:2px 6px;border-radius:3px;">■ HIGH</span> | `#38BDF8` / `#34D399` / `#FBBF24` | 3 帯域エネルギー比率スタックバー・凡例 |
+| `SpectrumLabelForegroundBrush` / `SpectrumValuePrimaryForegroundBrush` | <span style="background-color:#0A0D14;color:#94A3B8;padding:2px 6px;border-radius:3px;">■ #94A3B8</span> <span style="background-color:#0A0D14;color:#F1F5F9;padding:2px 6px;border-radius:3px;">■ #F1F5F9</span> | `#94A3B8` / `#F1F5F9` | 計器ラベル・主要計測数値テキスト |
 
 開閉ラベル `"SPECTRUM ANALYZER"` は `9pt / Bold`、周波数ラベルは `10pt / SemiBold`。バーは幅 `6px`、最小高 `3px`、最大高 `80px`（クランプ上限 `78.0`）、角丸 `3,3,1,1`、枠線 `1px`。
 
 ## 5. 構成要素と共通コントロール
 
 - `PlayerControl.IsSpectrumVisible` でパネルを開閉し、`IsPlaying = True` のときバーを表示する。
-- 背景は独自のアルバムアート固定レイヤーおよびリアルタイム `BlurEffect Radius="30"` を撤去し、ルート `Grid` および `SpectrumSlidePanel` を `Transparent` とする（#664）。`MainWindow.xaml` の共通タブ背景レイヤー（`TabBackgroundLayer`、`Grid.Row="1" Grid.RowSpan="2"`）の下部分がシームレスに連続表示され、`SpectrumSlidePanel` 背面の `SpectrumBackgroundOverlay`（暗色計測器サーフェス `#0A0D14`、不透明度 `PlayerControl.SpectrumBackgroundOverlayOpacity = 1.0 - SpectrumBackgroundOpacity`）で透過度を制御する（メインタブ背景非表示 `IsTabBackgroundVisible == False` 時も `#0A0D14` 不透明とし、ダーク／ライト両テーマで左右計測パネルおよびバーの視認性を保護）。
+- 背景は独自のアルバムアート固定レイヤーおよびリアルタイム `BlurEffect Radius="30"` を撤去し、ルート `Grid` および `SpectrumSlidePanel` を `Transparent` とする（#664）。`MainWindow.xaml` の共通タブ背景レイヤー（`TabBackgroundLayer`、`Grid.Row="1" Grid.RowSpan="2"`）の下部分がシームレスに連続表示され、`SpectrumSlidePanel` 背面の `SpectrumBackgroundOverlay`（計器専用トークン `SpectrumBackdropBrush` / `#0A0D14`、不透明度 `PlayerControl.SpectrumBackgroundOverlayOpacity = 1.0 - SpectrumBackgroundOpacity`）で透過度を制御する（メインタブ背景非表示 `IsTabBackgroundVisible == False` 時も `SpectrumBackdropBrush` 不透明とし、ダーク／ライト両テーマで左右計測パネルおよびバーの視認性を保護）。
 - 各バー・ピークホールド・Mid/Side 重ね合わせ・ウォーターフォールはカスタム `FrameworkElement`（`SpectrumCanvasControl`）の `OnRender(DrawingContext)` と事前フリーズ済み `Pen`/`Brush`（アルバムアートのドミナントカラーから動的生成された `SpectrumBarBrush` / `SpectrumBorderBrush` を連動）および `WriteableBitmap` 行シフトで描画する。
 
 ## 6. アニメーションとインタラクション
@@ -68,11 +89,12 @@
 
 ## 8. 関連Issue・仕様書
 
+- [SpectrumAnalyzerDrawerView.xaml](../../../AudioEffector/Presentation/Views/SpectrumAnalyzerDrawerView.xaml)
+- [SpectrumAnalyzerResources.xaml](../../../AudioEffector/Presentation/Themes/SpectrumAnalyzerResources.xaml)
 - [MainWindow.xaml](../../../AudioEffector/Presentation/Views/MainWindow.xaml)
 - [ユースケース](../../ユースケース/01_楽曲再生・再生制御.md)
 - [主要オブジェクト一覧](../../主要オブジェクト/index.md)
 - [デザイントークン](../../デザインシステム/01_デザイントークン仕様書.md)・[共通コントロール](../../デザインシステム/02_共通コントロールスタイル仕様書.md)
 - [コードビハインド](../../../AudioEffector/Presentation/Views/MainWindow.xaml.cs)
 - [MainViewModel](../../../AudioEffector/Presentation/ViewModels/MainViewModel.cs)
-- 関連Issue（設計経緯）: [#51](https://github.com/taketonnbo/Audio_Effector/issues/51)、[#87](https://github.com/taketonnbo/Audio_Effector/issues/87)、[#664](https://github.com/taketonnbo/Audio_Effector/issues/664)（メインタブ共通背景レイヤーの下部連動・リアルタイム `BlurEffect` 撤去・背景不透明度スライダー追加）
-- テーマトークン同期（#746）: `SpectrumAnalyzerDrawerView.xaml` 内の計器コンソール固定色 65 件を専用リソース辞書 `SpectrumAnalyzerResources.xaml`（`SpectrumBackdropBrush` 等）へ分離し、同 View および `App.xaml` へマージ。
+- 関連Issue（設計経緯）: [#51](https://github.com/taketonnbo/Audio_Effector/issues/51)、[#87](https://github.com/taketonnbo/Audio_Effector/issues/87)、[#664](https://github.com/taketonnbo/Audio_Effector/issues/664)（メインタブ共通背景レイヤーの下部連動・リアルタイム `BlurEffect` 撤去・背景不透明度スライダー追加）、[#746](https://github.com/taketonnbo/Audio_Effector/issues/746)（計器専用リソース辞書 `SpectrumAnalyzerResources.xaml` への分離）、[#748](https://github.com/taketonnbo/Audio_Effector/issues/748)（デザイントークン仕様書および UI 仕様書の同期）
