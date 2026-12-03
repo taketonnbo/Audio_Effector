@@ -47,6 +47,31 @@
     <Color x:Key="ScrollBarThumbHoverColor">#607088</Color>
     <Color x:Key="ScrollBarThumbDraggingColor">#00FFFF</Color>
 
+    <!-- Semantic & Badge Colors -->
+    <Color x:Key="DangerColor">#E53E3E</Color>
+    <Color x:Key="DangerSurfaceColor">#26E53E3E</Color>
+    <Color x:Key="WarningColor">#D69E2E</Color>
+    <Color x:Key="SuccessColor">#22C55E</Color>
+    <Color x:Key="FavoriteAccentColor">#FF4081</Color>
+    <Color x:Key="HiResBadgeColor">#FFD700</Color>
+
+    <!-- Overlay Colors -->
+    <Color x:Key="OverlayBackdropColor">#80000000</Color>
+    <Color x:Key="OverlaySurfaceColor">#B3161920</Color>
+    <Color x:Key="OverlayForegroundColor">#F0F4F8</Color>
+    <Color x:Key="OverlayBorderColor">#40FFFFFF</Color>
+
+    <!-- Accent Translucent & Slider Colors -->
+    <Color x:Key="AccentHoverBackgroundColor">#2200FFFF</Color>
+    <Color x:Key="AccentSelectedBackgroundColor">#3500FFFF</Color>
+    <Color x:Key="SliderThumbColor">#FFFFFF</Color>
+
+    <!-- Translucent-Ready Surface Colors (Opaque initial values in Phase 1) -->
+    <Color x:Key="SurfaceCardColor">#232934</Color>
+    <Color x:Key="SurfaceCardBorderColor">#343E4E</Color>
+    <Color x:Key="SurfacePanelColor">#1B2028</Color>
+    <Color x:Key="SurfacePanelBorderColor">#343E4E</Color>
+
     <!-- Brushes -->
     <SolidColorBrush x:Key="WindowBackgroundBrush" Color="{StaticResource WindowBackgroundColor}"/>
     <SolidColorBrush x:Key="PanelBackgroundBrush" Color="{StaticResource PanelBackgroundColor}"/>
@@ -91,6 +116,31 @@
     <SolidColorBrush x:Key="ScrollBarThumbBrush" Color="{StaticResource ScrollBarThumbColor}"/>
     <SolidColorBrush x:Key="ScrollBarThumbHoverBrush" Color="{StaticResource ScrollBarThumbHoverColor}"/>
     <SolidColorBrush x:Key="ScrollBarThumbDraggingBrush" Color="{StaticResource ScrollBarThumbDraggingColor}"/>
+
+    <!-- Semantic & Badge Brushes -->
+    <SolidColorBrush x:Key="DangerBrush" Color="{StaticResource DangerColor}"/>
+    <SolidColorBrush x:Key="DangerSurfaceBrush" Color="{StaticResource DangerSurfaceColor}"/>
+    <SolidColorBrush x:Key="WarningBrush" Color="{StaticResource WarningColor}"/>
+    <SolidColorBrush x:Key="SuccessBrush" Color="{StaticResource SuccessColor}"/>
+    <SolidColorBrush x:Key="FavoriteAccentBrush" Color="{StaticResource FavoriteAccentColor}"/>
+    <SolidColorBrush x:Key="HiResBadgeBrush" Color="{StaticResource HiResBadgeColor}"/>
+
+    <!-- Overlay Brushes -->
+    <SolidColorBrush x:Key="OverlayBackdropBrush" Color="{StaticResource OverlayBackdropColor}"/>
+    <SolidColorBrush x:Key="OverlaySurfaceBrush" Color="{StaticResource OverlaySurfaceColor}"/>
+    <SolidColorBrush x:Key="OverlayForegroundBrush" Color="{StaticResource OverlayForegroundColor}"/>
+    <SolidColorBrush x:Key="OverlayBorderBrush" Color="{StaticResource OverlayBorderColor}"/>
+
+    <!-- Accent Translucent & Slider Brushes -->
+    <SolidColorBrush x:Key="AccentHoverBackgroundBrush" Color="{StaticResource AccentHoverBackgroundColor}"/>
+    <SolidColorBrush x:Key="AccentSelectedBackgroundBrush" Color="{StaticResource AccentSelectedBackgroundColor}"/>
+    <SolidColorBrush x:Key="SliderThumbBrush" Color="{StaticResource SliderThumbColor}"/>
+
+    <!-- Translucent-Ready Surface Brushes (Opaque initial values in Phase 1) -->
+    <SolidColorBrush x:Key="SurfaceCardBrush" Color="{StaticResource SurfaceCardColor}"/>
+    <SolidColorBrush x:Key="SurfaceCardBorderBrush" Color="{StaticResource SurfaceCardBorderColor}"/>
+    <SolidColorBrush x:Key="SurfacePanelBrush" Color="{StaticResource SurfacePanelColor}"/>
+    <SolidColorBrush x:Key="SurfacePanelBorderBrush" Color="{StaticResource SurfacePanelBorderColor}"/>
 
     <!-- Constant Accent Colors (for Dark Surfaces like Album Art Overlay) -->
     <Color x:Key="AlwaysNeonCyanColor">#00FFFF</Color>
