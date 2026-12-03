@@ -628,6 +628,11 @@ namespace AudioEffector.Presentation.ViewModels
         internal Action<string, string>? StatusDialogNotifierOverride { get; set; }
 
         /// <summary>
+        /// テスト用フック：MCP サーバー状態確認専用ダイアログの表示処理を差し替えます
+        /// </summary>
+        internal Action<Views.McpServerStatusSnapshot, Func<Views.McpServerStatusSnapshot>>? McpServerStatusDialogOpenerOverride { get; set; }
+
+        /// <summary>
         /// テスト用フック：MCP IPC サーバーの稼働状態とパイプ名取得処理を差し替えます
         /// </summary>
         internal Func<(bool IsRunning, string? PipeName)>? McpServerStatusProviderOverride { get; set; }
@@ -4582,18 +4587,25 @@ namespace AudioEffector.Presentation.ViewModels
             }
         }
 
-        private void OpenDataDirectory()
+        private string ResolveDataDirectoryPath(AppSettings? loadedSettings = null)
         {
             string? targetDir = _dataDirectoryProvider?.DataDirectory;
             if (string.IsNullOrWhiteSpace(targetDir))
             {
-                var settings = _settingsService.LoadSettings();
+                var settings = loadedSettings ?? _settingsService.LoadSettings();
                 targetDir = !string.IsNullOrWhiteSpace(settings.DataDirectoryPath)
                     ? settings.DataDirectoryPath
                     : Path.Combine(
                         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
                         "AudioEffector");
             }
+
+            return targetDir;
+        }
+
+        private void OpenDataDirectory()
+        {
+            string targetDir = ResolveDataDirectoryPath();
 
             if (FolderOpenerOverride != null)
             {
@@ -4659,22 +4671,58 @@ namespace AudioEffector.Presentation.ViewModels
             return (false, null);
         }
 
-        private void ShowMcpServerStatus()
+        /// <summary>
+        /// MCP サーバー状態確認ダイアログ表示用の最新スナップショットを構築し、下部ステータスバーの表示も同期します
+        /// </summary>
+        /// <returns>最新の MCP サーバー状態スナップショット</returns>
+        internal Views.McpServerStatusSnapshot BuildMcpServerStatusSnapshot()
         {
             var (isRunning, pipeName) = GetMcpServerStatusSnapshot();
             StatusBar?.RefreshMcpStatus();
 
-            string statusText = isRunning ? "稼働中（Named Pipe IPC 待受中）" : "停止中";
-            string pipeDisplay = string.IsNullOrWhiteSpace(pipeName) ? "未接続" : pipeName;
-            string message = $"MCP サーバー連携状態: {statusText}\nIPC パイプ名: {pipeDisplay}";
+            var settings = _settingsService.LoadSettings();
+            string dataDirectoryPath = ResolveDataDirectoryPath(settings);
+
+            return new Views.McpServerStatusSnapshot(
+                isRunning,
+                pipeName,
+                settings.McpDefaultLaunchMode,
+                dataDirectoryPath);
+        }
+
+        private void ShowMcpServerStatus()
+        {
+            Views.McpServerStatusSnapshot snapshot = BuildMcpServerStatusSnapshot();
+
+            if (McpServerStatusDialogOpenerOverride != null)
+            {
+                McpServerStatusDialogOpenerOverride(snapshot, BuildMcpServerStatusSnapshot);
+                return;
+            }
 
             if (StatusDialogNotifierOverride != null)
             {
+                string statusText = snapshot.IsRunning
+                    ? Views.McpServerStatusDialog.RunningStatusLabel
+                    : Views.McpServerStatusDialog.StoppedStatusLabel;
+                string pipeDisplay = string.IsNullOrWhiteSpace(snapshot.PipeName)
+                    ? Views.McpServerStatusDialog.DisconnectedPipeFallback
+                    : snapshot.PipeName;
+                string message = $"MCP サーバー連携状態: {statusText}\nIPC パイプ名: {pipeDisplay}";
                 StatusDialogNotifierOverride("MCP サーバー状態", message);
                 return;
             }
 
-            MessageBox.Show(message, "MCP サーバー状態", MessageBoxButton.OK, MessageBoxImage.Information);
+            var dialog = new Views.McpServerStatusDialog(
+                snapshot,
+                refreshSnapshotProvider: BuildMcpServerStatusSnapshot,
+                toastService: _toastService);
+            if (System.Windows.Application.Current?.MainWindow != null)
+            {
+                dialog.Owner = System.Windows.Application.Current.MainWindow;
+            }
+
+            dialog.ShowDialog();
         }
 
         /// <summary>
