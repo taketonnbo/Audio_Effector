@@ -83,3 +83,4 @@ PC側アルバム一覧 `ListBox` には `VirtualizingStackPanel.IsVirtualizing=
 - [機器ストレージ管理UI仕様書](../機器ストレージ管理/機器ストレージ管理UI仕様書.md)
 - [コードビハインド](../../../AudioEffector/Presentation/Views/DeviceSyncView.xaml.cs)
 - [DeviceBrowserViewModel](../../../AudioEffector/Presentation/ViewModels/DeviceBrowserViewModel.cs)（対応拡張子定義を `AudioPath.SupportedExtensions` へ一元化、#562）
+- テーマトークン同期（#746）: `DeviceSyncView.xaml` の ComboBox・GridSplitter・フォルダアイコン・容量不足警告・転送ボタン色直書きを `ControlBackgroundBrush` / `BorderBrush` / `HiResBadgeBrush` / `DangerBrush` / `NeonCyanBrush` / `InverseTextForegroundBrush` 等へ統一。

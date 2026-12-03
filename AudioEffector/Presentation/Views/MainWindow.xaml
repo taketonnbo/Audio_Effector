@@ -38,10 +38,6 @@
             </Style.Triggers>
         </Style>
 
-        <Color x:Key="NeonCyanColor">#00FFFF</Color>
-        <SolidColorBrush x:Key="NeonCyanBrush" Color="{StaticResource NeonCyanColor}"/>
-
-
         <!-- Button Style -->
         <Style TargetType="Button">
             <Setter Property="Background" Value="Transparent"/>
@@ -103,7 +99,7 @@
                                     </RepeatButton>
                                 </Track.IncreaseRepeatButton>
                                 <Track.Thumb>
-                                    <Thumb Width="16" Height="16" Cursor="Hand" Focusable="False" Background="White" BorderBrush="{DynamicResource NeonCyanBrush}">
+                                    <Thumb Width="16" Height="16" Cursor="Hand" Focusable="False" Background="{DynamicResource SliderThumbBrush}" BorderBrush="{DynamicResource NeonCyanBrush}">
                                         <Thumb.Template>
                                             <ControlTemplate TargetType="Thumb">
                                                 <Grid Background="Transparent" Width="16" Height="16">
@@ -272,10 +268,10 @@
                                               Stretch="Uniform" Width="18" Height="18" HorizontalAlignment="Center" VerticalAlignment="Center">
                                             <Path.Style>
                                                 <Style TargetType="Path">
-                                                    <Setter Property="Fill" Value="#606060"/>
+                                                    <Setter Property="Fill" Value="{DynamicResource MutedTextForegroundBrush}"/>
                                                     <Style.Triggers>
                                                         <DataTrigger Binding="{Binding IsShuffleEnabled}" Value="True">
-                                                            <Setter Property="Fill" Value="{StaticResource NeonCyanBrush}"/>
+                                                            <Setter Property="Fill" Value="{DynamicResource NeonCyanBrush}"/>
                                                         </DataTrigger>
                                                     </Style.Triggers>
                                                 </Style>
@@ -289,20 +285,20 @@
                         <Button Command="{Binding PreviousCommand}" Width="24" Height="24" Margin="0,0,15,0">
                             <Path Data="M6,6h2v12H6V6z M9.5,12l8.5,6V6L9.5,12z" Fill="{DynamicResource TextForegroundBrush}" Stretch="Uniform"/>
                         </Button>
-                        <Button Command="{Binding TogglePlayPauseCommand}" Width="32" Height="32" Background="{StaticResource NeonCyanBrush}" Foreground="White" Margin="0,0,15,0">
+                        <Button Command="{Binding TogglePlayPauseCommand}" Width="32" Height="32" Background="{DynamicResource NeonCyanBrush}" Foreground="{DynamicResource InverseTextForegroundBrush}" Margin="0,0,15,0">
                             <ContentControl>
                                 <ContentControl.Style>
                                     <Style TargetType="ContentControl">
                                         <Setter Property="Content">
                                             <Setter.Value>
-                                                <Path Data="M8,5.14V19.14L19,12.14L8,5.14Z" Fill="White" Stretch="Uniform" Width="14" Height="14" Margin="2,0,0,0"/>
+                                                <Path Data="M8,5.14V19.14L19,12.14L8,5.14Z" Fill="{DynamicResource InverseTextForegroundBrush}" Stretch="Uniform" Width="14" Height="14" Margin="2,0,0,0"/>
                                             </Setter.Value>
                                         </Setter>
                                         <Style.Triggers>
                                             <DataTrigger Binding="{Binding IsPlaying}" Value="True">
                                                 <Setter Property="Content">
                                                     <Setter.Value>
-                                                        <Path Data="M14,19H18V5H14M6,19H10V5H6V19Z" Fill="White" Stretch="Uniform" Width="12" Height="14"/>
+                                                        <Path Data="M14,19H18V5H14M6,19H10V5H6V19Z" Fill="{DynamicResource InverseTextForegroundBrush}" Stretch="Uniform" Width="12" Height="14"/>
                                                     </Setter.Value>
                                                 </Setter>
                                             </DataTrigger>
@@ -322,10 +318,10 @@
                                         <Path Data="M7,7h10v3l4-4l-4-4v3H5v6h2V7z M17,17H7v-3l-4,4l4,4v-3h12v-6h-2V17z" Stretch="Uniform" Width="16" Height="16" HorizontalAlignment="Center" VerticalAlignment="Center">
                                             <Path.Style>
                                                 <Style TargetType="Path">
-                                                    <Setter Property="Fill" Value="#606060"/>
+                                                    <Setter Property="Fill" Value="{DynamicResource MutedTextForegroundBrush}"/>
                                                     <Style.Triggers>
                                                         <DataTrigger Binding="{Binding IsAlbumRepeat}" Value="True">
-                                                            <Setter Property="Fill" Value="{StaticResource NeonCyanBrush}"/>
+                                                            <Setter Property="Fill" Value="{DynamicResource NeonCyanBrush}"/>
                                                         </DataTrigger>
                                                     </Style.Triggers>
                                                 </Style>
@@ -337,7 +333,7 @@
                         </ToggleButton>
 
                         <Button Command="{Binding TogglePlayQueuePanelCommand}" ToolTip="Play Queue" Background="Transparent" BorderThickness="0" Width="16" Height="16">
-                            <Path Data="M3,6H21V8H3V6M3,11H21V13H3V11M3,16H21V18H3V16Z" Fill="{StaticResource NeonCyanBrush}" Stretch="Uniform"/>
+                            <Path Data="M3,6H21V8H3V6M3,11H21V13H3V11M3,16H21V18H3V16Z" Fill="{DynamicResource NeonCyanBrush}" Stretch="Uniform"/>
                         </Button>
                     </StackPanel>
 
@@ -519,9 +515,9 @@
                 </controls:CachedViewEntry>
             </controls:CachedViewHost>
             
-            <Grid Grid.Row="0" Grid.RowSpan="3" Background="#80000000" Visibility="{Binding IsMainLoadingOverlayVisible, Converter={StaticResource BoolToVis}}">
+            <Grid Grid.Row="0" Grid.RowSpan="3" Background="{DynamicResource OverlayBackdropBrush}" Visibility="{Binding IsMainLoadingOverlayVisible, Converter={StaticResource BoolToVis}}">
                 <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
-                    <TextBlock Text="LOADING..." Foreground="{StaticResource NeonCyanBrush}" FontSize="20" FontWeight="Bold" HorizontalAlignment="Center"/>
+                    <TextBlock Text="LOADING..." Foreground="{DynamicResource AlwaysNeonCyanBrush}" FontSize="20" FontWeight="Bold" HorizontalAlignment="Center"/>
                     <!-- Simple spinner animation could be added here, using text for now -->
                 </StackPanel>
             </Grid>
@@ -550,14 +546,14 @@
                             <Setter.Value>
                                 <ControlTemplate TargetType="ToggleButton">
                                     <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="8">
-                                        <Path x:Name="IconPath" Data="M10,6l-4,4l4,4" Stroke="{StaticResource NeonCyanBrush}" StrokeThickness="2" Stretch="None" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                        <Path x:Name="IconPath" Data="M10,6l-4,4l4,4" Stroke="{DynamicResource NeonCyanBrush}" StrokeThickness="2" Stretch="None" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                                     </Border>
                                     <ControlTemplate.Triggers>
                                         <Trigger Property="IsChecked" Value="True">
                                             <Setter TargetName="IconPath" Property="Data" Value="M6,6l4,4l-4,4"/>
                                         </Trigger>
                                         <Trigger Property="IsMouseOver" Value="True">
-                                            <Setter Property="Background" Value="#404040"/>
+                                            <Setter Property="Background" Value="{DynamicResource ControlBackgroundHighlightBrush}"/>
                                         </Trigger>
                                     </ControlTemplate.Triggers>
                                 </ControlTemplate>
@@ -788,7 +784,7 @@
                                             </Style.Triggers>
                                         </Style>
                                     </Border.Style>
-                                    <TextBlock Text="{Binding CurrentTrack.QualityLabel}" FontSize="9" Foreground="#FFD700" FontWeight="Bold"/>
+                                    <TextBlock Text="{Binding CurrentTrack.QualityLabel}" FontSize="9" Foreground="{DynamicResource HiResBadgeBrush}" FontWeight="Bold"/>
                                 </Border>
                                 <TextBlock Text="{Binding CurrentTrack.QualityInfo}" FontSize="10" Foreground="{DynamicResource MutedTextForegroundBrush}" VerticalAlignment="Center" FontFamily="Consolas"/>
                             </StackPanel>
@@ -808,7 +804,7 @@
 
                                 <!-- Row 0: Current Track Title (1.2x Font: 16pt, Full Width with Ellipsis) -->
                                 <controls:MarqueeTextBlock Grid.Row="0" Text="{Binding CurrentTrack.Title, FallbackValue='No Track Selected'}" 
-                                                           FontWeight="SemiBold" FontSize="16" Foreground="{StaticResource NeonCyanBrush}" 
+                                                           FontWeight="SemiBold" FontSize="16" Foreground="{DynamicResource NeonCyanBrush}" 
                                                            VerticalAlignment="Center" Margin="0,0,0,8"/>
 
                                 <!-- Row 1: Quick Actions (Queue, Add to Playlist, Favorite - Right Aligned below Track Title with 1.5x spacing) -->
@@ -827,10 +823,10 @@
                                               Width="14" Height="14" Stretch="Uniform">
                                             <Path.Style>
                                                 <Style TargetType="Path">
-                                                    <Setter Property="Fill" Value="#606060"/>
+                                                    <Setter Property="Fill" Value="{DynamicResource MutedTextForegroundBrush}"/>
                                                     <Style.Triggers>
                                                         <DataTrigger Binding="{Binding CurrentTrack.IsFavorite}" Value="True">
-                                                            <Setter Property="Fill" Value="#FF4081"/>
+                                                            <Setter Property="Fill" Value="{DynamicResource FavoriteAccentBrush}"/>
                                                         </DataTrigger>
                                                     </Style.Triggers>
                                                 </Style>
@@ -850,10 +846,10 @@
                                                           Width="14" Height="14" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center">
                                                         <Path.Style>
                                                             <Style TargetType="Path">
-                                                                <Setter Property="Fill" Value="#606060"/>
+                                                                <Setter Property="Fill" Value="{DynamicResource MutedTextForegroundBrush}"/>
                                                                 <Style.Triggers>
                                                                     <DataTrigger Binding="{Binding IsShuffleEnabled}" Value="True">
-                                                                        <Setter Property="Fill" Value="{StaticResource NeonCyanBrush}"/>
+                                                                        <Setter Property="Fill" Value="{DynamicResource NeonCyanBrush}"/>
                                                                     </DataTrigger>
                                                                 </Style.Triggers>
                                                             </Style>
@@ -866,7 +862,7 @@
 
                                     <!-- Prev -->
                                     <Button Command="{Binding PreviousCommand}" Margin="0,0,16,0" ToolTip="Previous" Background="Transparent" BorderThickness="0">
-                                        <Path Data="M6,6h2v12H6V6z M9.5,12l8.5,6V6L9.5,12z" Fill="{StaticResource NeonCyanBrush}" Width="16" Height="16" Stretch="Uniform"/>
+                                        <Path Data="M6,6h2v12H6V6z M9.5,12l8.5,6V6L9.5,12z" Fill="{DynamicResource NeonCyanBrush}" Width="16" Height="16" Stretch="Uniform"/>
                                     </Button>
                                     
                                     <!-- Play/Pause (Enhanced Prominent Circle Accent Button: 48x48px with Glow) -->
@@ -874,16 +870,16 @@
                                         <Button.Template>
                                             <ControlTemplate TargetType="Button">
                                                 <Grid HorizontalAlignment="Center" VerticalAlignment="Center">
-                                                    <Ellipse x:Name="PlayEllipse" Width="48" Height="48" Fill="{StaticResource NeonCyanBrush}">
+                                                    <Ellipse x:Name="PlayEllipse" Width="48" Height="48" Fill="{DynamicResource NeonCyanBrush}">
                                                         <Ellipse.Effect>
-                                                            <DropShadowEffect Color="#00FFFF" BlurRadius="12" ShadowDepth="0" Opacity="0.55"/>
+                                                            <DropShadowEffect Color="{DynamicResource NeonCyanColor}" BlurRadius="12" ShadowDepth="0" Opacity="0.55"/>
                                                         </Ellipse.Effect>
                                                     </Ellipse>
                                                     <!-- Play Icon (Centered Triangle ▶) -->
-                                                    <Path x:Name="PlayIcon" Data="M8,5.14V19.14L19,12.14L8,5.14Z" Fill="#0D1117" Width="16" Height="16" Stretch="Uniform" Margin="3,0,0,0"
+                                                    <Path x:Name="PlayIcon" Data="M8,5.14V19.14L19,12.14L8,5.14Z" Fill="{DynamicResource InverseTextForegroundBrush}" Width="16" Height="16" Stretch="Uniform" Margin="3,0,0,0"
                                                           Visibility="{Binding IsPlaying, Converter={StaticResource BoolToVis}, ConverterParameter=Invert}"/>
                                                     <!-- Pause Icon (Centered Bars ⏸) -->
-                                                    <Path x:Name="PauseIcon" Data="M6,19h4V5H6V19z M14,5v14h4V5H14z" Fill="#0D1117" Width="15" Height="16" Stretch="Uniform"
+                                                    <Path x:Name="PauseIcon" Data="M6,19h4V5H6V19z M14,5v14h4V5H14z" Fill="{DynamicResource InverseTextForegroundBrush}" Width="15" Height="16" Stretch="Uniform"
                                                           Visibility="{Binding IsPlaying, Converter={StaticResource BoolToVis}}"/>
                                                 </Grid>
                                                 <ControlTemplate.Triggers>
@@ -900,7 +896,7 @@
 
                                     <!-- Next -->
                                     <Button Command="{Binding NextCommand}" Margin="0,0,16,0" ToolTip="Next" Background="Transparent" BorderThickness="0">
-                                        <Path Data="M6,18l8.5-6L6,6V18z M16,6v12h2V6H16z" Fill="{StaticResource NeonCyanBrush}" Width="16" Height="16" Stretch="Uniform"/>
+                                        <Path Data="M6,18l8.5-6L6,6V18z M16,6v12h2V6H16z" Fill="{DynamicResource NeonCyanBrush}" Width="16" Height="16" Stretch="Uniform"/>
                                     </Button>
 
                                     <!-- Repeat -->
@@ -911,10 +907,10 @@
                                                     <Path Data="M7,7h10v3l4-4l-4-4v3H5v6h2V7z M17,17H7v-3l-4,4l4,4v-3h12v-6h-2V17z" Stretch="Uniform" Width="14" Height="14">
                                                         <Path.Style>
                                                             <Style TargetType="Path">
-                                                                <Setter Property="Fill" Value="#606060"/>
+                                                                <Setter Property="Fill" Value="{DynamicResource MutedTextForegroundBrush}"/>
                                                                 <Style.Triggers>
                                                                     <DataTrigger Binding="{Binding IsAlbumRepeat}" Value="True">
-                                                                        <Setter Property="Fill" Value="{StaticResource NeonCyanBrush}"/>
+                                                                        <Setter Property="Fill" Value="{DynamicResource NeonCyanBrush}"/>
                                                                     </DataTrigger>
                                                                 </Style.Triggers>
                                                             </Style>
@@ -963,7 +959,7 @@
 
                                 <!-- Left: Playlist Prefix + Truncated Album Title -->
                                 <TextBlock Grid.Column="0" FontSize="15" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="0,0,10,0">
-                                    <Run Text="Playlist: " FontWeight="SemiBold" Foreground="{StaticResource NeonCyanBrush}"/>
+                                    <Run Text="Playlist: " FontWeight="SemiBold" Foreground="{DynamicResource NeonCyanBrush}"/>
                                     <Run Text="{Binding PlaybackListName, FallbackValue='No Album Selected'}" FontWeight="Bold" Foreground="{DynamicResource TextForegroundBrush}"/>
                                 </TextBlock>
 
@@ -1030,10 +1026,10 @@
                                                             </Border>
                                                             <ControlTemplate.Triggers>
                                                                 <Trigger Property="IsMouseOver" Value="True">
-                                                                    <Setter TargetName="TrackHoverBorder" Property="Background" Value="#2200FFFF"/>
+                                                                    <Setter TargetName="TrackHoverBorder" Property="Background" Value="{DynamicResource AccentHoverBackgroundBrush}"/>
                                                                 </Trigger>
                                                                 <DataTrigger Binding="{Binding IsPlaying}" Value="True">
-                                                                    <Setter TargetName="TrackHoverBorder" Property="Background" Value="#3500FFFF"/>
+                                                                    <Setter TargetName="TrackHoverBorder" Property="Background" Value="{DynamicResource AccentSelectedBackgroundBrush}"/>
                                                                 </DataTrigger>
                                                             </ControlTemplate.Triggers>
                                                         </ControlTemplate>
@@ -1080,7 +1076,7 @@
                                                         </TextBlock>
 
                                                         <!-- Playing Indicator (Triangle ▶, 再生中のみ表示) -->
-                                                        <Path Grid.Column="0" Data="M8,5.14V19.14L19,12.14L8,5.14Z" Fill="{StaticResource NeonCyanBrush}" Width="10" Height="10" Stretch="Uniform" VerticalAlignment="Center" HorizontalAlignment="Left">
+                                                        <Path Grid.Column="0" Data="M8,5.14V19.14L19,12.14L8,5.14Z" Fill="{DynamicResource NeonCyanBrush}" Width="10" Height="10" Stretch="Uniform" VerticalAlignment="Center" HorizontalAlignment="Left">
                                                             <Path.Style>
                                                                 <Style TargetType="Path">
                                                                     <Setter Property="Visibility" Value="Collapsed"/>
@@ -1098,7 +1094,7 @@
                                                         </Path>
 
                                                         <!-- Paused Indicator (Pause Bars ⏸, 一時停止中のみ表示) -->
-                                                        <Path Grid.Column="0" Data="M6,19h4V5H6V19z M14,5v14h4V5H14z" Fill="{StaticResource NeonCyanBrush}" Width="10" Height="10" Stretch="Uniform" VerticalAlignment="Center" HorizontalAlignment="Left">
+                                                        <Path Grid.Column="0" Data="M6,19h4V5H6V19z M14,5v14h4V5H14z" Fill="{DynamicResource NeonCyanBrush}" Width="10" Height="10" Stretch="Uniform" VerticalAlignment="Center" HorizontalAlignment="Left">
                                                             <Path.Style>
                                                                 <Style TargetType="Path">
                                                                     <Setter Property="Visibility" Value="Collapsed"/>
@@ -1123,11 +1119,11 @@
                                                                     <Setter Property="Foreground" Value="{DynamicResource TextForegroundBrush}"/>
                                                                     <Style.Triggers>
                                                                         <DataTrigger Binding="{Binding IsPlaying}" Value="True">
-                                                                            <Setter Property="Foreground" Value="{StaticResource NeonCyanBrush}"/>
+                                                                            <Setter Property="Foreground" Value="{DynamicResource NeonCyanBrush}"/>
                                                                             <Setter Property="FontWeight" Value="SemiBold"/>
                                                                         </DataTrigger>
                                                                         <DataTrigger Binding="{Binding IsSelected}" Value="True">
-                                                                            <Setter Property="Foreground" Value="{StaticResource NeonCyanBrush}"/>
+                                                                            <Setter Property="Foreground" Value="{DynamicResource NeonCyanBrush}"/>
                                                                         </DataTrigger>
                                                                     </Style.Triggers>
                                                                 </Style>
@@ -1198,7 +1194,7 @@
                                             </Style.Triggers>
                                         </Style>
                                     </Border.Style>
-                                    <TextBlock Text="{Binding CurrentTrack.QualityLabel}" FontSize="8" Foreground="#FFD700" FontWeight="Bold"/>
+                                    <TextBlock Text="{Binding CurrentTrack.QualityLabel}" FontSize="8" Foreground="{DynamicResource HiResBadgeBrush}" FontWeight="Bold"/>
                                 </Border>
                                 <TextBlock Text="{Binding CurrentTrack.QualityInfo}" FontSize="9" Foreground="{DynamicResource MutedTextForegroundBrush}" VerticalAlignment="Center" FontFamily="Consolas"/>
                             </StackPanel>
@@ -1223,10 +1219,10 @@
                                                   Width="14" Height="14" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center">
                                                 <Path.Style>
                                                     <Style TargetType="Path">
-                                                        <Setter Property="Fill" Value="#606060"/>
+                                                        <Setter Property="Fill" Value="{DynamicResource MutedTextForegroundBrush}"/>
                                                         <Style.Triggers>
                                                             <DataTrigger Binding="{Binding IsShuffleEnabled}" Value="True">
-                                                                <Setter Property="Fill" Value="{StaticResource NeonCyanBrush}"/>
+                                                                <Setter Property="Fill" Value="{DynamicResource NeonCyanBrush}"/>
                                                             </DataTrigger>
                                                         </Style.Triggers>
                                                     </Style>
@@ -1238,21 +1234,21 @@
                             </ToggleButton>
 
                             <Button Command="{Binding PreviousCommand}" Margin="0,0,8,0" ToolTip="Previous" Background="Transparent" BorderThickness="0">
-                                <Path Data="M6,6h2v12H6V6z M9.5,12l8.5,6V6L9.5,12z" Fill="{StaticResource NeonCyanBrush}" Width="12" Height="12" Stretch="Uniform"/>
+                                <Path Data="M6,6h2v12H6V6z M9.5,12l8.5,6V6L9.5,12z" Fill="{DynamicResource NeonCyanBrush}" Width="12" Height="12" Stretch="Uniform"/>
                             </Button>
                             
                             <Button Command="{Binding TogglePlayPauseCommand}" Width="30" Height="30" Margin="0,0,8,0" ToolTip="Play/Pause">
                                 <Grid>
-                                    <Ellipse Stroke="{StaticResource NeonCyanBrush}" StrokeThickness="1.5" Fill="Transparent"/>
-                                    <Path Data="M8,5.14V19.14L19,12.14L8,5.14Z" Fill="White" Width="10" Height="10" Stretch="Uniform" Margin="2,0,0,0"
+                                    <Ellipse Stroke="{DynamicResource NeonCyanBrush}" StrokeThickness="1.5" Fill="Transparent"/>
+                                    <Path Data="M8,5.14V19.14L19,12.14L8,5.14Z" Fill="{DynamicResource TextForegroundBrush}" Width="10" Height="10" Stretch="Uniform" Margin="2,0,0,0"
                                           Visibility="{Binding IsPlaying, Converter={StaticResource BoolToVis}, ConverterParameter=Invert}"/>
-                                    <Path Data="M6,19h4V5H6V19z M14,5v14h4V5H14z" Fill="White" Width="10" Height="10" Stretch="Uniform"
+                                    <Path Data="M6,19h4V5H6V19z M14,5v14h4V5H14z" Fill="{DynamicResource TextForegroundBrush}" Width="10" Height="10" Stretch="Uniform"
                                           Visibility="{Binding IsPlaying, Converter={StaticResource BoolToVis}}"/>
                                 </Grid>
                             </Button>
 
                             <Button Command="{Binding NextCommand}" Margin="0,0,8,0" ToolTip="Next" Background="Transparent" BorderThickness="0">
-                                <Path Data="M6,18l8.5-6L6,6V18z M16,6v12h2V6H16z" Fill="{StaticResource NeonCyanBrush}" Width="12" Height="12" Stretch="Uniform"/>
+                                <Path Data="M6,18l8.5-6L6,6V18z M16,6v12h2V6H16z" Fill="{DynamicResource NeonCyanBrush}" Width="12" Height="12" Stretch="Uniform"/>
                             </Button>
 
                             <ToggleButton Command="{Binding ToggleRepeatCommand}" IsChecked="{Binding IsAlbumRepeat, Mode=OneWay}" Width="14" Height="14" Margin="0,0,8,0" Background="Transparent" BorderThickness="0" ToolTip="Repeat">
@@ -1262,10 +1258,10 @@
                                             <Path Data="M7,7h10v3l4-4l-4-4v3H5v6h2V7z M17,17H7v-3l-4,4l4,4v-3h12v-6h-2V17z" Stretch="Uniform" Width="13" Height="13">
                                                 <Path.Style>
                                                     <Style TargetType="Path">
-                                                        <Setter Property="Fill" Value="#606060"/>
+                                                        <Setter Property="Fill" Value="{DynamicResource MutedTextForegroundBrush}"/>
                                                         <Style.Triggers>
                                                             <DataTrigger Binding="{Binding IsAlbumRepeat}" Value="True">
-                                                                <Setter Property="Fill" Value="{StaticResource NeonCyanBrush}"/>
+                                                                <Setter Property="Fill" Value="{DynamicResource NeonCyanBrush}"/>
                                                             </DataTrigger>
                                                         </Style.Triggers>
                                                     </Style>
@@ -1277,7 +1273,7 @@
                             </ToggleButton>
                             
                             <Button Command="{Binding TogglePlayQueuePanelCommand}" ToolTip="Play Queue" Background="Transparent" BorderThickness="0" Width="14" Height="14">
-                                <Path Data="M3,6H21V8H3V6M3,11H21V13H3V11M3,16H21V18H3V16Z" Fill="{StaticResource NeonCyanBrush}" Stretch="Uniform"/>
+                                <Path Data="M3,6H21V8H3V6M3,11H21V13H3V11M3,16H21V18H3V16Z" Fill="{DynamicResource NeonCyanBrush}" Stretch="Uniform"/>
                             </Button>
                         </StackPanel>
 
@@ -1311,10 +1307,10 @@
                                       Width="14" Height="14" Stretch="Uniform">
                                     <Path.Style>
                                         <Style TargetType="Path">
-                                            <Setter Property="Fill" Value="#606060"/>
+                                            <Setter Property="Fill" Value="{DynamicResource MutedTextForegroundBrush}"/>
                                             <Style.Triggers>
                                                 <DataTrigger Binding="{Binding CurrentTrack.IsFavorite}" Value="True">
-                                                    <Setter Property="Fill" Value="#FF4081"/>
+                                                    <Setter Property="Fill" Value="{DynamicResource FavoriteAccentBrush}"/>
                                                 </DataTrigger>
                                             </Style.Triggers>
                                         </Style>
@@ -1733,16 +1729,16 @@
                                             <Setter Property="Background" Value="{DynamicResource NeonCyanBrush}"/>
                                             <Style.Triggers>
                                                 <DataTrigger Binding="{Binding Type}" Value="{x:Static services:ToastType.Success}">
-                                                    <Setter Property="Background" Value="#22C55E"/>
+                                                    <Setter Property="Background" Value="{DynamicResource SuccessBrush}"/>
                                                 </DataTrigger>
                                                 <DataTrigger Binding="{Binding Type}" Value="{x:Static services:ToastType.Info}">
                                                     <Setter Property="Background" Value="{DynamicResource NeonCyanBrush}"/>
                                                 </DataTrigger>
                                                 <DataTrigger Binding="{Binding Type}" Value="{x:Static services:ToastType.Warning}">
-                                                    <Setter Property="Background" Value="#D69E2E"/>
+                                                    <Setter Property="Background" Value="{DynamicResource WarningBrush}"/>
                                                 </DataTrigger>
                                                 <DataTrigger Binding="{Binding Type}" Value="{x:Static services:ToastType.Error}">
-                                                    <Setter Property="Background" Value="#E53E3E"/>
+                                                    <Setter Property="Background" Value="{DynamicResource DangerBrush}"/>
                                                 </DataTrigger>
                                             </Style.Triggers>
                                         </Style>
@@ -1765,16 +1761,16 @@
                                             <Setter Property="BorderBrush" Value="{DynamicResource NeonCyanBrush}"/>
                                             <Style.Triggers>
                                                 <DataTrigger Binding="{Binding Type}" Value="{x:Static services:ToastType.Success}">
-                                                    <Setter Property="BorderBrush" Value="#22C55E"/>
+                                                    <Setter Property="BorderBrush" Value="{DynamicResource SuccessBrush}"/>
                                                 </DataTrigger>
                                                 <DataTrigger Binding="{Binding Type}" Value="{x:Static services:ToastType.Info}">
                                                     <Setter Property="BorderBrush" Value="{DynamicResource NeonCyanBrush}"/>
                                                 </DataTrigger>
                                                 <DataTrigger Binding="{Binding Type}" Value="{x:Static services:ToastType.Warning}">
-                                                    <Setter Property="BorderBrush" Value="#D69E2E"/>
+                                                    <Setter Property="BorderBrush" Value="{DynamicResource WarningBrush}"/>
                                                 </DataTrigger>
                                                 <DataTrigger Binding="{Binding Type}" Value="{x:Static services:ToastType.Error}">
-                                                    <Setter Property="BorderBrush" Value="#E53E3E"/>
+                                                    <Setter Property="BorderBrush" Value="{DynamicResource DangerBrush}"/>
                                                 </DataTrigger>
                                             </Style.Triggers>
                                         </Style>
@@ -1792,7 +1788,7 @@
                                                 <Style.Triggers>
                                                     <DataTrigger Binding="{Binding Type}" Value="{x:Static services:ToastType.Success}">
                                                         <Setter Property="Text" Value="✓"/>
-                                                        <Setter Property="Foreground" Value="#22C55E"/>
+                                                        <Setter Property="Foreground" Value="{DynamicResource SuccessBrush}"/>
                                                     </DataTrigger>
                                                     <DataTrigger Binding="{Binding Type}" Value="{x:Static services:ToastType.Info}">
                                                         <Setter Property="Text" Value="i"/>
@@ -1800,11 +1796,11 @@
                                                     </DataTrigger>
                                                     <DataTrigger Binding="{Binding Type}" Value="{x:Static services:ToastType.Warning}">
                                                         <Setter Property="Text" Value="!"/>
-                                                        <Setter Property="Foreground" Value="#D69E2E"/>
+                                                        <Setter Property="Foreground" Value="{DynamicResource WarningBrush}"/>
                                                     </DataTrigger>
                                                     <DataTrigger Binding="{Binding Type}" Value="{x:Static services:ToastType.Error}">
                                                         <Setter Property="Text" Value="×"/>
-                                                        <Setter Property="Foreground" Value="#E53E3E"/>
+                                                        <Setter Property="Foreground" Value="{DynamicResource DangerBrush}"/>
                                                     </DataTrigger>
                                                 </Style.Triggers>
                                             </Style>

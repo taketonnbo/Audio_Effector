@@ -86,3 +86,4 @@
 - [設定UI仕様書](../設定/設定UI仕様書.md)
 - [コードビハインド](../../../AudioEffector/Presentation/Views/ShortcutInputBox.xaml.cs)
 - [文字入力ダイアログUI仕様書](../文字入力ダイアログ/文字入力ダイアログUI仕様書.md)（`InputBox` の刷新・`IDialogService` 統合に伴う `ShortcutInputBox` への影響なし確認、#725）
+- テーマトークン同期（#746）: `ShortcutInputBox.xaml` の重複・競合警告前景色を `WarningBrush` へ統一。

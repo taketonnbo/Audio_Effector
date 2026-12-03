@@ -20,7 +20,7 @@
                 <Setter.Value>
                     <ControlTemplate TargetType="RadioButton">
                         <Grid Background="{TemplateBinding Background}">
-                            <Border x:Name="AccentLine" Width="4" HorizontalAlignment="Left" Background="#00FFFF" Opacity="0"/>
+                            <Border x:Name="AccentLine" Width="4" HorizontalAlignment="Left" Background="{DynamicResource NeonCyanBrush}" Opacity="0"/>
                             <ContentPresenter HorizontalAlignment="Left" VerticalAlignment="Center" Margin="15,0,0,0"/>
                         </Grid>
                         <ControlTemplate.Triggers>
@@ -30,7 +30,7 @@
                             <Trigger Property="IsChecked" Value="True">
                                 <Setter Property="Background" Value="{DynamicResource ControlBackgroundHighlightBrush}"/>
                                 <Setter TargetName="AccentLine" Property="Opacity" Value="1"/>
-                                <Setter Property="Foreground" Value="#00FFFF"/>
+                                <Setter Property="Foreground" Value="{DynamicResource NeonCyanBrush}"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -60,7 +60,7 @@
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter Property="Background" Value="{DynamicResource ControlBackgroundHighlightBrush}"/>
-                                <Setter Property="Foreground" Value="#00FFFF"/>
+                                <Setter Property="Foreground" Value="{DynamicResource NeonCyanBrush}"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>

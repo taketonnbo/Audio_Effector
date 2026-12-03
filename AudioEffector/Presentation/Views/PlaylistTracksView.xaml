@@ -54,7 +54,7 @@
                     <!-- Close Button (X) -->
                     <Button Grid.Column="2" Content="X" Command="{Binding ShowPlaylistSelectorCommand}"
                             Width="40" Height="40" Background="Transparent" BorderThickness="0" 
-                            Foreground="{StaticResource NeonCyanBrush}" FontSize="18" FontWeight="Bold" ToolTip="Close Playlist"/>
+                            Foreground="{DynamicResource NeonCyanBrush}" FontSize="18" FontWeight="Bold" ToolTip="Close Playlist"/>
                 </Grid>
 
                 <ListBox Grid.Row="1"
@@ -169,7 +169,7 @@
                                             Command="{Binding DataContext.RemoveFromPlaylistCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                             CommandParameter="{Binding}"
                                             Width="40" Height="40" FontSize="24" FontWeight="Bold"
-                                            Background="Transparent" Foreground="#FF4040" BorderThickness="0" Padding="0" Margin="0"/>
+                                            Background="Transparent" Foreground="{DynamicResource DangerBrush}" BorderThickness="0" Padding="0" Margin="0"/>
                                 </Grid>
                             </Button>
                         </DataTemplate>

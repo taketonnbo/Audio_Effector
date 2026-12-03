@@ -75,3 +75,4 @@
 - [コードビハインド](../../../AudioEffector/Presentation/Views/MainWindow.xaml.cs)
 - [MainViewModel](../../../AudioEffector/Presentation/ViewModels/MainViewModel.cs)
 - 関連Issue（設計経緯）: [#51](https://github.com/taketonnbo/Audio_Effector/issues/51)、[#87](https://github.com/taketonnbo/Audio_Effector/issues/87)、[#664](https://github.com/taketonnbo/Audio_Effector/issues/664)（メインタブ共通背景レイヤーの下部連動・リアルタイム `BlurEffect` 撤去・背景不透明度スライダー追加）
+- テーマトークン同期（#746）: `SpectrumAnalyzerDrawerView.xaml` 内の計器コンソール固定色 65 件を専用リソース辞書 `SpectrumAnalyzerResources.xaml`（`SpectrumBackdropBrush` 等）へ分離し、同 View および `App.xaml` へマージ。

@@ -37,7 +37,7 @@
                 Grid.Row="1"
                 Visibility="{Binding IsInsufficientSpace, Converter={StaticResource BoolToVis}}"
                 Background="{DynamicResource ControlBackgroundBrush}"
-                BorderBrush="#E53E3E"
+                BorderBrush="{DynamicResource DangerBrush}"
                 BorderThickness="1"
                 CornerRadius="4"
                 Padding="12"
@@ -47,7 +47,7 @@
                     <TextBlock Text="⚠"
                                FontSize="15"
                                FontWeight="Bold"
-                               Foreground="#E53E3E"
+                               Foreground="{DynamicResource DangerBrush}"
                                Margin="0,0,6,0"
                                VerticalAlignment="Center"/>
                     <TextBlock Text="接続機器の空き容量が不足しています"
@@ -85,7 +85,7 @@
                     <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding FreeSpaceText}" FontSize="12" Foreground="{DynamicResource TextForegroundBrush}" Margin="0,2"/>
 
                     <TextBlock Grid.Row="3" Grid.Column="0" Text="不足容量:" FontSize="12" Foreground="{DynamicResource SecondaryTextForegroundBrush}" Margin="0,2"/>
-                    <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding ShortageSizeText}" FontSize="12" FontWeight="Bold" Foreground="#E53E3E" Margin="0,2"/>
+                    <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding ShortageSizeText}" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource DangerBrush}" Margin="0,2"/>
                 </Grid>
 
                 <TextBlock x:Name="EstimatedSizeNoteTextBlock"

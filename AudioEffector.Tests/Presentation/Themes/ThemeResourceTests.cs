@@ -90,11 +90,11 @@ public class ThemeResourceTests
     }
 
     /// <summary>
-    /// MainWindow.xamlのリソース定義において、右側パネルやプレイヤー操作系の配色を維持するNeonCyanBrushが水色(#00FFFF)として定義されていることを検証します。
-    /// （リグレッション再発防止）
+    /// MainWindow.xaml において、ローカルの NeonCyanColor/NeonCyanBrush 直書き定義が廃止され、
+    /// テーマトークン（DynamicResource NeonCyanBrush / AlwaysNeonCyanBrush）を参照してテーマ切替に追従できることを検証します。
     /// </summary>
     [Fact]
-    public void MainWindow_リソース定義確認_右側パネルとプレイヤー用のNeonCyanBrushが水色として定義されていること()
+    public void MainWindow_リソース参照確認_ローカルNeonCyan直書きが廃止されDynamicResourceでテーマ追従していること()
     {
         // Arrange
         var rootDir = FindWorkspaceRoot();
@@ -106,20 +106,23 @@ public class ThemeResourceTests
         var sut = XDocument.Parse(xamlContent);
 
         // Assert
-        // MainWindow.xaml の <Window.Resources> 内に NeonCyanColor (#00FFFF) および NeonCyanBrush が定義されていること
         var resourcesElement = sut.Root?.Elements().FirstOrDefault(e => e.Name.LocalName == "Window.Resources");
         Assert.NotNull(resourcesElement);
 
-        var colorElement = resourcesElement.Elements().FirstOrDefault(e =>
+        // ローカルの色直書き定義が除去されていること
+        var localColorElement = resourcesElement.Elements().FirstOrDefault(e =>
             e.Name.LocalName == "Color" &&
             e.Attributes().Any(a => a.Name.LocalName == "Key" && a.Value == "NeonCyanColor"));
-        Assert.NotNull(colorElement);
-        Assert.Equal("#00FFFF", colorElement.Value.Trim());
+        Assert.Null(localColorElement);
 
-        var brushElement = resourcesElement.Elements().FirstOrDefault(e =>
+        var localBrushElement = resourcesElement.Elements().FirstOrDefault(e =>
             e.Name.LocalName == "SolidColorBrush" &&
             e.Attributes().Any(a => a.Name.LocalName == "Key" && a.Value == "NeonCyanBrush"));
-        Assert.NotNull(brushElement);
+        Assert.Null(localBrushElement);
+
+        // テーマ動的参照へ統一されていること
+        Assert.Contains("{DynamicResource NeonCyanBrush}", xamlContent);
+        Assert.DoesNotContain("{StaticResource NeonCyanBrush}", xamlContent);
     }
 
     /// <summary>
@@ -139,10 +142,10 @@ public class ThemeResourceTests
         var sut = XDocument.Parse(xamlContent);
 
         // Assert
-        // ListView側(#80000000)およびGridView側(#60000000)のPlay Overlay（背景が黒半透明のGrid）を取得
+        // ListView側およびGridView側のPlay Overlay（背景がOverlayBackdropBrushのGrid）を取得
         var overlayGrids = sut.Descendants()
             .Where(e => e.Name.LocalName == "Grid" &&
-                e.Attributes().Any(a => a.Name.LocalName == "Background" && (a.Value == "#80000000" || a.Value == "#60000000")))
+                e.Attributes().Any(a => a.Name.LocalName == "Background" && a.Value == "{DynamicResource OverlayBackdropBrush}"))
             .ToList();
 
         Assert.Equal(2, overlayGrids.Count);
@@ -262,7 +265,7 @@ public class ThemeResourceTests
         // Assert
         var overlayBorders = sut.Descendants()
             .Where(e => e.Name.LocalName == "Border" &&
-                e.Attributes().Any(a => a.Name.LocalName == "Background" && a.Value == "#B0161920"))
+                e.Attributes().Any(a => a.Name.LocalName == "Background" && a.Value == "{DynamicResource OverlaySurfaceBrush}"))
             .ToList();
 
         Assert.Single(overlayBorders);
@@ -320,9 +323,9 @@ public class ThemeResourceTests
             Assert.DoesNotContain("AlwaysNeonCyanBrush", standardXml);
             Assert.Contains("{DynamicResource NeonCyanBrush}", standardXml);
 
-            // 正方形暗幕オーバーレイ（#B3161920）上では両テーマ共通の AlwaysNeonCyanBrush を使用する
+            // 正方形暗幕オーバーレイ（OverlaySurfaceBrush）上では両テーマ共通の AlwaysNeonCyanBrush を使用する
             var overlayBorder = Assert.Single(overlayBorders);
-            Assert.Equal("#B3161920", overlayBorder.Attributes().First(a => a.Name.LocalName == "Background").Value);
+            Assert.Equal("{DynamicResource OverlaySurfaceBrush}", overlayBorder.Attributes().First(a => a.Name.LocalName == "Background").Value);
             var overlayXml = overlayBorder.ToString();
             Assert.Contains("{DynamicResource AlwaysNeonCyanBrush}", overlayXml);
             Assert.DoesNotContain("NeonCyanBrush", overlayXml.Replace("AlwaysNeonCyanBrush", ""));
@@ -545,6 +548,145 @@ public class ThemeResourceTests
         Assert.DoesNotContain("IndexToZebraBackgroundConverter", sut[3]);
         Assert.DoesNotContain("ZeroToTransparent", sut[3]);
         Assert.DoesNotContain("HeightToBorderThickness", sut[3]);
+    }
+
+    /// <summary>
+    /// SpectrumAnalyzerResources.xaml が正常にロードされ、SpectrumAnalyzerDrawerView.xaml の単独インスタンス化および
+    /// DarkTheme / LightTheme 両方との組み合わせで全計器リソースが解決できることを検証します。
+    /// </summary>
+    [Fact]
+    public void SpectrumAnalyzerResources_リソース読み込みと単独生成時_全計器リソースが解決できること()
+    {
+        RunInStaThread(() =>
+        {
+            // Arrange
+            var rootDir = FindWorkspaceRoot();
+            var drawerPath = Path.Combine(rootDir, "AudioEffector", "Presentation", "Views", "SpectrumAnalyzerDrawerView.xaml");
+            Assert.True(File.Exists(drawerPath), $"SpectrumAnalyzerDrawerView.xaml が見つかりません: {drawerPath}");
+
+            string drawerXaml = File.ReadAllText(drawerPath);
+            var darkDict = new ResourceDictionary { Source = new Uri("pack://application:,,,/AudioEffector;component/Presentation/Themes/DarkTheme.xaml") };
+            var lightDict = new ResourceDictionary { Source = new Uri("pack://application:,,,/AudioEffector;component/Presentation/Themes/LightTheme.xaml") };
+
+            // Act
+            var sut = new ResourceDictionary
+            {
+                Source = new Uri("pack://application:,,,/AudioEffector;component/Presentation/Themes/SpectrumAnalyzerResources.xaml")
+            };
+            var drawerView = new AudioEffector.Presentation.Views.SpectrumAnalyzerDrawerView();
+
+            var referencedKeys = System.Text.RegularExpressions.Regex
+                .Matches(drawerXaml, @"\{DynamicResource\s+([A-Za-z0-9_]+)\}")
+                .Select(m => m.Groups[1].Value)
+                .Distinct()
+                .ToList();
+
+            // Assert
+            Assert.NotEmpty(sut.Keys);
+            Assert.True(sut.Contains("SpectrumBackdropBrush"));
+            Assert.True(sut.Contains("SpectrumClipBackgroundBrush"));
+            Assert.True(sut.Contains("SpectrumLowBandBrush"));
+            Assert.True(sut.Contains("SpectrumMidBandBrush"));
+            Assert.True(sut.Contains("SpectrumHighBandBrush"));
+            Assert.IsType<SolidColorBrush>(drawerView.TryFindResource("SpectrumBackdropBrush"));
+
+            Assert.NotEmpty(referencedKeys);
+            foreach (string key in referencedKeys)
+            {
+                bool inDark = darkDict.Contains(key) || sut.Contains(key);
+                bool inLight = lightDict.Contains(key) || sut.Contains(key);
+                Assert.True(inDark, $"DarkTheme + SpectrumAnalyzerResources に未定義のリソース '{key}' が SpectrumAnalyzerDrawerView.xaml で参照されています。");
+                Assert.True(inLight, $"LightTheme + SpectrumAnalyzerResources に未定義のリソース '{key}' が SpectrumAnalyzerDrawerView.xaml で参照されています。");
+            }
+        });
+    }
+
+    /// <summary>
+    /// AudioEffector/App.xaml および Presentation/Views 配下の全 XAML において、
+    /// HEX カラーおよび名前付き色（Transparent 除く）の直書きが 0 件であることを検証します。
+    /// （Issue #746 再発防止）
+    /// </summary>
+    [Fact]
+    public void ViewsおよびApp_ハードコード色検証_HEXおよび名前付き色の直書きが0件であること()
+    {
+        // Arrange
+        var rootDir = FindWorkspaceRoot();
+        var appDir = Path.Combine(rootDir, "AudioEffector");
+        var xamlFiles = new[] { Path.Combine(appDir, "App.xaml") }
+            .Concat(Directory.GetFiles(Path.Combine(appDir, "Presentation", "Views"), "*.xaml", SearchOption.AllDirectories))
+            .OrderBy(p => p, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        var namedColors = typeof(Colors)
+            .GetProperties(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static)
+            .Select(p => p.Name)
+            .Where(name => !string.Equals(name, "Transparent", StringComparison.Ordinal))
+            .ToHashSet(StringComparer.Ordinal);
+
+        var commentRegex = new System.Text.RegularExpressions.Regex(@"<!--.*?-->", System.Text.RegularExpressions.RegexOptions.Singleline);
+        var hexRegex = new System.Text.RegularExpressions.Regex("\"(#[0-9A-Fa-f]{3,8})\"|>(#[0-9A-Fa-f]{3,8})<");
+        var attrColorRegex = new System.Text.RegularExpressions.Regex(@"(?:Background|Foreground|BorderBrush|Fill|Stroke|Color|Value|OpacityMask|CaretBrush|SelectionBrush|To|From)=""([A-Za-z]+)""");
+
+        // Act
+        var sut = new List<string>();
+        foreach (string file in xamlFiles)
+        {
+            string content = commentRegex.Replace(File.ReadAllText(file), string.Empty);
+            string relativePath = Path.GetRelativePath(rootDir, file);
+
+            foreach (System.Text.RegularExpressions.Match match in hexRegex.Matches(content))
+            {
+                string value = !string.IsNullOrEmpty(match.Groups[1].Value) ? match.Groups[1].Value : match.Groups[2].Value;
+                sut.Add($"{relativePath}: HEX '{value}'");
+            }
+
+            foreach (System.Text.RegularExpressions.Match match in attrColorRegex.Matches(content))
+            {
+                string value = match.Groups[1].Value;
+                if (namedColors.Contains(value))
+                {
+                    sut.Add($"{relativePath}: NamedColor '{value}'");
+                }
+            }
+        }
+
+        // Assert
+        Assert.True(sut.Count == 0, $"ハードコード色が残存しています:{Environment.NewLine}{string.Join(Environment.NewLine, sut)}");
+    }
+
+    /// <summary>
+    /// PlaylistSelectionDialog.xaml の ListBoxItem スタイルにおいて、ホバー背景トリガーが非選択時限定（MultiTrigger）となっており、
+    /// 選択中アイテムへのホバー時に InverseTextForegroundBrush とのコントラスト破綻が起きないことを検証します。
+    /// </summary>
+    [Fact]
+    public void PlaylistSelectionDialog_ListBoxItemトリガー確認_ホバー背景が非選択時限定のMultiTriggerであること()
+    {
+        // Arrange
+        var rootDir = FindWorkspaceRoot();
+        var xamlPath = Path.Combine(rootDir, "AudioEffector", "Presentation", "Views", "PlaylistSelectionDialog.xaml");
+        Assert.True(File.Exists(xamlPath), $"PlaylistSelectionDialog.xaml が見つかりません: {xamlPath}");
+
+        // Act
+        var sut = XDocument.Parse(File.ReadAllText(xamlPath));
+        var listBoxItemStyle = sut.Descendants()
+            .FirstOrDefault(e => e.Name.LocalName == "Style" &&
+                string.Equals(e.Attribute("TargetType")?.Value, "ListBoxItem", StringComparison.Ordinal));
+
+        // Assert
+        Assert.NotNull(listBoxItemStyle);
+
+        // 無条件の IsMouseOver 単独 Trigger が存在しないこと
+        var unconditionalHoverTrigger = listBoxItemStyle!.Descendants()
+            .FirstOrDefault(e => e.Name.LocalName == "Trigger" &&
+                string.Equals(e.Attribute("Property")?.Value, "IsMouseOver", StringComparison.Ordinal));
+        Assert.Null(unconditionalHoverTrigger);
+
+        // IsMouseOver=True かつ IsSelected=False の MultiTrigger が存在すること
+        var multiHoverTrigger = listBoxItemStyle.Descendants()
+            .FirstOrDefault(e => e.Name.LocalName == "MultiTrigger" &&
+                e.Descendants().Any(c => c.Name.LocalName == "Condition" && c.Attribute("Property")?.Value == "IsMouseOver" && c.Attribute("Value")?.Value == "True") &&
+                e.Descendants().Any(c => c.Name.LocalName == "Condition" && c.Attribute("Property")?.Value == "IsSelected" && c.Attribute("Value")?.Value == "False"));
+        Assert.NotNull(multiHoverTrigger);
     }
 
     private static string FindWorkspaceRoot()
