@@ -6,10 +6,11 @@
              xmlns:local="clr-namespace:AudioEffector.Presentation.Views"
              xmlns:converters="clr-namespace:AudioEffector.Presentation.Converters"
              mc:Ignorable="d"
-             d:DesignHeight="450" d:DesignWidth="800">
+             d:DesignHeight="720" d:DesignWidth="800">
     <UserControl.Resources>
         <converters:BoolToVisConverter x:Key="BoolToVis"/>
         <converters:NullToVisConverter x:Key="NullToVis"/>
+
         <!-- Primary Action Button Style (Neon Cyan Filled) -->
         <Style x:Key="FolderPrimaryButtonStyle" TargetType="Button">
             <Setter Property="Background" Value="{DynamicResource NeonCyanBrush}"/>
@@ -109,17 +110,69 @@
                 </Setter.Value>
             </Setter>
         </Style>
+
+        <!-- Compact Inline Action Button Style -->
+        <Style x:Key="FolderCompactButtonStyle" TargetType="Button">
+            <Setter Property="Background" Value="{DynamicResource ControlBackgroundBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextForegroundBrush}"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="Padding" Value="10,5"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="RootBorder"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="4"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="RootBorder" Property="Background" Value="{DynamicResource ControlBackgroundHighlightBrush}"/>
+                                <Setter TargetName="RootBorder" Property="BorderBrush" Value="{DynamicResource NeonCyanBrush}"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="RootBorder" Property="Opacity" Value="0.4"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Compact Primary Action Button Style -->
+        <Style x:Key="FolderCompactPrimaryButtonStyle" TargetType="Button" BasedOn="{StaticResource FolderCompactButtonStyle}">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Foreground" Value="{DynamicResource NeonCyanBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource NeonCyanBrush}"/>
+        </Style>
+
+        <!-- Empty State TextBlock Style -->
+        <Style x:Key="EmptyStateMessageStyle" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource MutedTextForegroundBrush}"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+            <Setter Property="Margin" Value="0,4,0,0"/>
+        </Style>
     </UserControl.Resources>
 
-    <Grid Background="Transparent">
-        <StackPanel Margin="24" MaxWidth="720" HorizontalAlignment="Stretch" VerticalAlignment="Top">
+    <ScrollViewer Background="Transparent"
+                  VerticalScrollBarVisibility="Auto"
+                  HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Margin="24" MaxWidth="760" HorizontalAlignment="Stretch" VerticalAlignment="Top">
             <!-- Header -->
             <TextBlock Text="フォルダ管理・ライブラリ同期"
                        Foreground="{DynamicResource TextForegroundBrush}"
                        FontSize="20"
                        FontWeight="Bold"
                        Margin="0,0,0,4"/>
-            <TextBlock Text="音楽フォルダを選択または再スキャンし、追加・削除されたアルバムや楽曲をライブラリに同期します。"
+            <TextBlock Text="音楽フォルダを選択・クイックアクセス登録・再スキャンし、追加・削除されたアルバムや楽曲をライブラリに同期します。"
                        Foreground="{DynamicResource MutedTextForegroundBrush}"
                        FontSize="12"
                        TextWrapping="Wrap"
@@ -154,12 +207,30 @@
                                    VerticalAlignment="Center"/>
                     </Border>
 
-                    <Button x:Name="SelectFolderButton"
-                            Content="SELECT FOLDER"
-                            Command="{Binding OpenFolderCommand}"
-                            Style="{StaticResource FolderOutlineButtonStyle}"
-                            HorizontalAlignment="Stretch"
-                            ToolTip="スキャン対象フォルダを選択・変更します"/>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="12"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+
+                        <Button x:Name="SelectFolderButton"
+                                Grid.Column="0"
+                                Content="SELECT FOLDER"
+                                Command="{Binding OpenFolderCommand}"
+                                Style="{StaticResource FolderOutlineButtonStyle}"
+                                HorizontalAlignment="Stretch"
+                                ToolTip="スキャン対象フォルダを選択・変更します"/>
+
+                        <Button x:Name="PinCurrentFolderButton"
+                                Grid.Column="2"
+                                Content="クイックアクセスに登録"
+                                Command="{Binding PinCurrentFolderToQuickAccessCommand}"
+                                Style="{StaticResource FolderSecondaryButtonStyle}"
+                                Padding="14,8"
+                                FontSize="12"
+                                ToolTip="現在指定されているフォルダに名前を付けてクイックアクセスへ登録します"/>
+                    </Grid>
                 </StackPanel>
             </Border>
 
@@ -250,6 +321,7 @@
                     BorderThickness="1"
                     CornerRadius="4"
                     Padding="12,8"
+                    Margin="0,0,0,16"
                     Visibility="{Binding ScanStatusText, Converter={StaticResource NullToVis}}">
                 <TextBlock x:Name="ScanStatusTextBlock"
                            Text="{Binding ScanStatusText, Mode=OneWay}"
@@ -257,6 +329,291 @@
                            FontSize="12"
                            TextWrapping="Wrap"/>
             </Border>
+
+            <!-- Quick Access Folders Card -->
+            <Border x:Name="QuickAccessCard"
+                    Background="{DynamicResource PanelBackgroundBrush}"
+                    BorderBrush="{DynamicResource BorderBrush}"
+                    BorderThickness="1"
+                    CornerRadius="8"
+                    Padding="16"
+                    Margin="0,0,0,16">
+                <StackPanel>
+                    <Grid Margin="0,0,0,12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+
+                        <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                            <TextBlock Text="クイックアクセスフォルダ"
+                                       Foreground="{DynamicResource TextForegroundBrush}"
+                                       FontSize="14"
+                                       FontWeight="SemiBold"/>
+                            <TextBlock Text="複数の音楽フォルダに分かりやすい名前を付けて登録し、ワンクリックで切り替え・スキャンできます。"
+                                       Foreground="{DynamicResource MutedTextForegroundBrush}"
+                                       FontSize="11"
+                                       TextWrapping="Wrap"
+                                       Margin="0,2,12,0"/>
+                        </StackPanel>
+
+                        <Button x:Name="AddQuickAccessButton"
+                                Grid.Column="1"
+                                Content="＋ フォルダを追加"
+                                Command="{Binding AddQuickAccessFolderCommand}"
+                                Style="{StaticResource FolderCompactPrimaryButtonStyle}"
+                                VerticalAlignment="Center"
+                                ToolTip="フォルダを選択して名前を付け、クイックアクセスへ登録します"/>
+                    </Grid>
+
+                    <!-- Empty State -->
+                    <TextBlock Text="クイックアクセスフォルダはまだ登録されていません。「＋ フォルダを追加」または現在のフォルダから登録できます。">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock" BasedOn="{StaticResource EmptyStateMessageStyle}">
+                                <Setter Property="Visibility" Value="Visible"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding HasQuickAccessFolders}" Value="True">
+                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+
+                    <!-- Quick Access Items -->
+                    <ItemsControl x:Name="QuickAccessItemsControl"
+                                  ItemsSource="{Binding QuickAccessFolders}"
+                                  Visibility="{Binding HasQuickAccessFolders, Converter={StaticResource BoolToVis}}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Border Background="{DynamicResource ControlBackgroundBrush}"
+                                        BorderThickness="1"
+                                        CornerRadius="6"
+                                        Padding="0"
+                                        Margin="0,0,0,8">
+                                    <Border.Style>
+                                        <Style TargetType="Border">
+                                            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}"/>
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding IsCurrent}" Value="True">
+                                                    <Setter Property="BorderBrush" Value="{DynamicResource NeonCyanBrush}"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Border.Style>
+
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="4"/>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+
+                                        <!-- Active Indicator Bar -->
+                                        <Border Grid.Column="0" CornerRadius="6,0,0,6">
+                                            <Border.Style>
+                                                <Style TargetType="Border">
+                                                    <Setter Property="Background" Value="Transparent"/>
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsCurrent}" Value="True">
+                                                            <Setter Property="Background" Value="{DynamicResource NeonCyanBrush}"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Border.Style>
+                                        </Border>
+
+                                        <!-- Name & Path -->
+                                        <StackPanel Grid.Column="1" Margin="12,10" VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding DisplayName, Mode=OneWay}"
+                                                       Foreground="{DynamicResource TextForegroundBrush}"
+                                                       FontSize="13"
+                                                       FontWeight="SemiBold"
+                                                       TextTrimming="CharacterEllipsis"/>
+                                            <TextBlock Text="{Binding Path, Mode=OneWay}"
+                                                       ToolTip="{Binding Path, Mode=OneWay}"
+                                                       Foreground="{DynamicResource MutedTextForegroundBrush}"
+                                                       FontSize="11"
+                                                       TextTrimming="CharacterEllipsis"
+                                                       Margin="0,2,0,0"/>
+                                        </StackPanel>
+
+                                        <!-- Row Actions -->
+                                        <StackPanel Grid.Column="2"
+                                                    Orientation="Horizontal"
+                                                    VerticalAlignment="Center"
+                                                    Margin="4,8,10,8">
+                                            <Button Content="スキャン"
+                                                    Command="{Binding DataContext.ScanQuickAccessFolderCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                    CommandParameter="{Binding}"
+                                                    Style="{StaticResource FolderCompactPrimaryButtonStyle}"
+                                                    Margin="0,0,6,0"
+                                                    ToolTip="このフォルダへ切り替えてスキャンを実行します"/>
+                                            <Button Content="名前変更"
+                                                    Command="{Binding DataContext.RenameQuickAccessFolderCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                    CommandParameter="{Binding}"
+                                                    Style="{StaticResource FolderCompactButtonStyle}"
+                                                    Margin="0,0,6,0"
+                                                    ToolTip="このクイックアクセスフォルダの表示名を変更します"/>
+                                            <Button Content="削除"
+                                                    Command="{Binding DataContext.RemoveQuickAccessFolderCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                    CommandParameter="{Binding}"
+                                                    Style="{StaticResource FolderCompactButtonStyle}"
+                                                    ToolTip="このフォルダをクイックアクセスから削除します（実ファイルは削除されません）"/>
+                                        </StackPanel>
+                                    </Grid>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </Border>
+
+            <!-- Recent Scanned Folders Card -->
+            <Border x:Name="RecentScannedCard"
+                    Background="{DynamicResource PanelBackgroundBrush}"
+                    BorderBrush="{DynamicResource BorderBrush}"
+                    BorderThickness="1"
+                    CornerRadius="8"
+                    Padding="16"
+                    Margin="0,0,0,8">
+                <StackPanel>
+                    <Grid Margin="0,0,0,12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+
+                        <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                            <TextBlock Text="最近スキャンしたフォルダ"
+                                       Foreground="{DynamicResource TextForegroundBrush}"
+                                       FontSize="14"
+                                       FontWeight="SemiBold"/>
+                            <TextBlock Text="最近スキャンしたフォルダの履歴から再スキャンやクイックアクセス登録ができます。"
+                                       Foreground="{DynamicResource MutedTextForegroundBrush}"
+                                       FontSize="11"
+                                       TextWrapping="Wrap"
+                                       Margin="0,2,12,0"/>
+                        </StackPanel>
+
+                        <Button x:Name="ClearRecentFoldersButton"
+                                Grid.Column="1"
+                                Content="履歴をクリア"
+                                Command="{Binding ClearRecentFoldersCommand}"
+                                Style="{StaticResource FolderCompactButtonStyle}"
+                                VerticalAlignment="Center"
+                                ToolTip="最近スキャンしたフォルダの履歴をすべて削除します"/>
+                    </Grid>
+
+                    <!-- Empty State -->
+                    <TextBlock Text="最近スキャンしたフォルダの履歴はまだありません。フォルダをスキャンすると自動的に記録されます。">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock" BasedOn="{StaticResource EmptyStateMessageStyle}">
+                                <Setter Property="Visibility" Value="Visible"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding HasRecentScannedFolders}" Value="True">
+                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+
+                    <!-- Recent Scanned Items -->
+                    <ItemsControl x:Name="RecentScannedItemsControl"
+                                  ItemsSource="{Binding RecentScannedFolders}"
+                                  Visibility="{Binding HasRecentScannedFolders, Converter={StaticResource BoolToVis}}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Border Background="{DynamicResource ControlBackgroundBrush}"
+                                        BorderBrush="{DynamicResource BorderBrush}"
+                                        BorderThickness="1"
+                                        CornerRadius="6"
+                                        Padding="0"
+                                        Margin="0,0,0,8">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="4"/>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+
+                                        <!-- Active Indicator Bar -->
+                                        <Border Grid.Column="0" CornerRadius="6,0,0,6">
+                                            <Border.Style>
+                                                <Style TargetType="Border">
+                                                    <Setter Property="Background" Value="Transparent"/>
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsCurrent}" Value="True">
+                                                            <Setter Property="Background" Value="{DynamicResource NeonCyanBrush}"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Border.Style>
+                                        </Border>
+
+                                        <!-- Folder Name, Last Scanned Time & Full Path -->
+                                        <StackPanel Grid.Column="1" Margin="12,10" VerticalAlignment="Center">
+                                            <DockPanel>
+                                                <TextBlock DockPanel.Dock="Right"
+                                                           Text="{Binding FormattedLastScannedAt, Mode=OneWay}"
+                                                           Foreground="{DynamicResource MutedTextForegroundBrush}"
+                                                           FontSize="11"
+                                                           Margin="8,0,0,0"
+                                                           VerticalAlignment="Center"/>
+                                                <TextBlock Text="{Binding DisplayName, Mode=OneWay}"
+                                                           Foreground="{DynamicResource TextForegroundBrush}"
+                                                           FontSize="13"
+                                                           FontWeight="SemiBold"
+                                                           TextTrimming="CharacterEllipsis"/>
+                                            </DockPanel>
+                                            <TextBlock Text="{Binding Path, Mode=OneWay}"
+                                                       ToolTip="{Binding Path, Mode=OneWay}"
+                                                       Foreground="{DynamicResource MutedTextForegroundBrush}"
+                                                       FontSize="11"
+                                                       TextTrimming="CharacterEllipsis"
+                                                       Margin="0,2,0,0"/>
+                                        </StackPanel>
+
+                                        <!-- Row Actions -->
+                                        <StackPanel Grid.Column="2"
+                                                    Orientation="Horizontal"
+                                                    VerticalAlignment="Center"
+                                                    Margin="4,8,10,8">
+                                            <Button Content="スキャン"
+                                                    Command="{Binding DataContext.ScanRecentFolderCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                    CommandParameter="{Binding}"
+                                                    Style="{StaticResource FolderCompactPrimaryButtonStyle}"
+                                                    Margin="0,0,6,0"
+                                                    ToolTip="このフォルダへ切り替えて再スキャンを実行します"/>
+                                            <Button Command="{Binding DataContext.PinRecentFolderToQuickAccessCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                    CommandParameter="{Binding}"
+                                                    Margin="0,0,6,0"
+                                                    ToolTip="このフォルダに名前を付けてクイックアクセスへ登録します">
+                                                <Button.Style>
+                                                    <Style TargetType="Button" BasedOn="{StaticResource FolderCompactButtonStyle}">
+                                                        <Setter Property="Content" Value="登録"/>
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding IsPinned}" Value="True">
+                                                                <Setter Property="Content" Value="登録済み"/>
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </Button.Style>
+                                            </Button>
+                                            <Button Content="削除"
+                                                    Command="{Binding DataContext.RemoveRecentFolderCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                    CommandParameter="{Binding}"
+                                                    Style="{StaticResource FolderCompactButtonStyle}"
+                                                    ToolTip="このフォルダをスキャン履歴から削除します"/>
+                                        </StackPanel>
+                                    </Grid>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </Border>
         </StackPanel>
-    </Grid>
+    </ScrollViewer>
 </UserControl>
