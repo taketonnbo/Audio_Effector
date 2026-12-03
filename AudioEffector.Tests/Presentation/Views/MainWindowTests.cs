@@ -1155,6 +1155,164 @@ public sealed class MainWindowTests
         Assert.Empty(dropShadows);
     }
 
+    /// <summary>
+    /// 機器転送中でも LRC 未保存編集中でもない場合、ConfirmClosing が確認ダイアログを表示せず終了を許可することを検証します。
+    /// </summary>
+    [Fact]
+    public void ConfirmClosing_転送中でもLRC未保存でもない場合_確認ダイアログを表示せず終了を許可する()
+    {
+        // Arrange
+        var dialogService = new FakeDialogService { ConfirmationResult = false };
+        bool cancelTransferCalled = false;
+
+        // Act
+        bool result = MainWindow.ConfirmClosing(
+            isTransferring: false,
+            hasUnsavedLrcEdits: false,
+            dialogService,
+            () => cancelTransferCalled = true);
+
+        // Assert
+        Assert.True(result);
+        Assert.Empty(dialogService.Calls);
+        Assert.False(cancelTransferCalled);
+    }
+
+    /// <summary>
+    /// 機器転送中のみの場合、ConfirmClosing が転送中断確認ダイアログ（破壊的操作）を表示し、キャンセル時に終了を中断することを検証します。
+    /// </summary>
+    [Fact]
+    public void ConfirmClosing_機器転送中のみの場合_転送中断確認ダイアログを表示しキャンセル時は終了しない()
+    {
+        // Arrange
+        var dialogService = new FakeDialogService { ConfirmationResult = false };
+        bool cancelTransferCalled = false;
+
+        // Act
+        bool result = MainWindow.ConfirmClosing(
+            isTransferring: true,
+            hasUnsavedLrcEdits: false,
+            dialogService,
+            () => cancelTransferCalled = true);
+
+        // Assert
+        Assert.False(result);
+        var call = Assert.Single(dialogService.Calls);
+        Assert.Equal("終了確認", call.Title);
+        Assert.Equal(DialogIcon.Warning, call.Icon);
+        Assert.Equal(DialogButtons.YesNo, call.Buttons);
+        Assert.True(call.IsDestructive);
+        Assert.Contains("データ転送中", call.Message);
+        Assert.DoesNotContain("LRC", call.Message);
+        Assert.False(cancelTransferCalled);
+    }
+
+    /// <summary>
+    /// LRC 未保存編集のみの場合、ConfirmClosing が未保存破棄確認ダイアログ（破壊的操作）を表示し、キャンセル時に終了を中断することを検証します。
+    /// </summary>
+    [Fact]
+    public void ConfirmClosing_LRC未保存編集のみの場合_未保存破棄確認ダイアログを表示しキャンセル時は終了しない()
+    {
+        // Arrange
+        var dialogService = new FakeDialogService { ConfirmationResult = false };
+        bool cancelTransferCalled = false;
+
+        // Act
+        bool result = MainWindow.ConfirmClosing(
+            isTransferring: false,
+            hasUnsavedLrcEdits: true,
+            dialogService,
+            () => cancelTransferCalled = true);
+
+        // Assert
+        Assert.False(result);
+        var call = Assert.Single(dialogService.Calls);
+        Assert.Equal("終了確認", call.Title);
+        Assert.Equal(DialogIcon.Warning, call.Icon);
+        Assert.Equal(DialogButtons.YesNo, call.Buttons);
+        Assert.True(call.IsDestructive);
+        Assert.Contains("LRC", call.Message);
+        Assert.Contains("未保存", call.Message);
+        Assert.DoesNotContain("データ転送", call.Message);
+        Assert.False(cancelTransferCalled);
+    }
+
+    /// <summary>
+    /// LRC 未保存編集のみでユーザーが終了を承諾した場合、転送キャンセルを呼ばずに終了を許可することを検証します。
+    /// </summary>
+    [Fact]
+    public void ConfirmClosing_LRC未保存編集のみで終了承諾時_転送キャンセルは呼ばず終了を許可する()
+    {
+        // Arrange
+        var dialogService = new FakeDialogService { ConfirmationResult = true };
+        bool cancelTransferCalled = false;
+
+        // Act
+        bool result = MainWindow.ConfirmClosing(
+            isTransferring: false,
+            hasUnsavedLrcEdits: true,
+            dialogService,
+            () => cancelTransferCalled = true);
+
+        // Assert
+        Assert.True(result);
+        Assert.Single(dialogService.Calls);
+        Assert.False(cancelTransferCalled);
+    }
+
+    /// <summary>
+    /// 機器転送中と LRC 未保存編集が同時に発生している場合、両方の状態を明示した単一確認ダイアログを表示し、承諾時に転送キャンセルを実行することを検証します。
+    /// </summary>
+    [Fact]
+    public void ConfirmClosing_機器転送中とLRC未保存編集が同時の場合_両方の状態を明示した単一確認ダイアログを表示し承諾時に転送キャンセルする()
+    {
+        // Arrange
+        var dialogService = new FakeDialogService { ConfirmationResult = true };
+        bool cancelTransferCalled = false;
+
+        // Act
+        bool result = MainWindow.ConfirmClosing(
+            isTransferring: true,
+            hasUnsavedLrcEdits: true,
+            dialogService,
+            () => cancelTransferCalled = true);
+
+        // Assert
+        Assert.True(result);
+        var call = Assert.Single(dialogService.Calls);
+        Assert.Equal("終了確認", call.Title);
+        Assert.Equal(DialogIcon.Warning, call.Icon);
+        Assert.Equal(DialogButtons.YesNo, call.Buttons);
+        Assert.True(call.IsDestructive);
+        Assert.Contains("データ転送中", call.Message);
+        Assert.Contains("LRC", call.Message);
+        Assert.Contains("未保存", call.Message);
+        Assert.True(cancelTransferCalled);
+    }
+
+    /// <summary>
+    /// 機器転送中と LRC 未保存編集が同時に発生しキャンセルされた場合、転送キャンセルを呼ばず終了を中断することを検証します。
+    /// </summary>
+    [Fact]
+    public void ConfirmClosing_機器転送中とLRC未保存編集が同時でキャンセル時_転送キャンセルを呼ばず終了を中断する()
+    {
+        // Arrange
+        var dialogService = new FakeDialogService { ConfirmationResult = false };
+        bool cancelTransferCalled = false;
+
+        // Act
+        bool result = MainWindow.ConfirmClosing(
+            isTransferring: true,
+            hasUnsavedLrcEdits: true,
+            dialogService,
+            () => cancelTransferCalled = true);
+
+        // Assert
+        Assert.False(result);
+        Assert.Single(dialogService.Calls);
+        Assert.False(cancelTransferCalled);
+    }
+
     private static string? FindRepositoryRoot(string startDir)
     {
         var dir = new DirectoryInfo(startDir);
