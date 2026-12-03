@@ -75,3 +75,4 @@ ListBox内のWrapPanelは仮想化パネルではない。標準の大量コレ�
 - [PlaylistViewModel](../../../AudioEffector/Presentation/ViewModels/PlaylistViewModel.cs)
 - 関連Issue: [#666](https://github.com/taketonnbo/Audio_Effector/issues/666)（遷移先 `PlaylistTracksView` の独自背景撤去・`Playlists` 共通タブ背景設定への統一連動）、[#715](https://github.com/taketonnbo/Audio_Effector/issues/715)（`PlaylistViewModel` のプレイリスト追加系コマンド `CanExecute` 事前ガード化および `PlaylistSelectionDialog` 未選択時 `ADD` ボタン無効化・本一覧画面のレイアウト影響なし）、[#725](https://github.com/taketonnbo/Audio_Effector/issues/725)（プレイリスト新規作成・名称変更時の入力ダイアログを `IDialogService.ShowInput` 経由の日本語 UI・重複名インラインバリデーション対応へ統合）
 - テーマトークン同期（#746）: `PlaylistSelectorView.xaml` の削除ボタン・ホバー背景直書きを `DangerBrush` / `ControlBackgroundHighlightBrush` へ統一。
+- 共通スタイル同期（#750）: `PlaylistSelectionDialog.xaml` の追加・キャンセルボタンを `PrimaryButtonStyle` / `SecondaryButtonStyle` へ統一。

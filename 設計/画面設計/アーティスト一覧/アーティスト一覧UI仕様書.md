@@ -121,3 +121,4 @@
 - [デザイントークン仕様書](../../デザインシステム/01_デザイントークン仕様書.md)
 - [共通コントロールスタイル仕様書](../../デザインシステム/02_共通コントロールスタイル仕様書.md)
 - 共通スタイル同期（#749）: ArtistsView.xaml のツールバー・ヘッダへ SurfacePanelBorderStyle、左ペインへ SurfacePanelBrush / SurfacePanelBorderBrush を適用。
+- 共通スタイル同期（#750）: `ArtistsView.xaml` の重複ボタンスタイルを撤去し、`PrimaryButtonStyle` / `SecondaryButtonStyle` へ統一。

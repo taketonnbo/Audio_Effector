@@ -108,3 +108,4 @@
 | 右側プレイリスト右クリック → 「タグを表示」 | 選択曲を対象として「タグ」タブを開き、再生中以外の曲表示バナーと「再生中の曲に戻す」ボタンを表示する |
 | コマンドパレットで `#<タグ名>` を選択・確定 | 選択タグのスマートミックスをシャッフル生成して即座に再生開始するとともに成功トースト通知を発行する（該当曲なし時は再生中曲の「タグ」タブを開く） |
 - 共通スタイル同期（#749）: SmartTagsView.xaml の 2 カードへ SurfaceCardBorderStyle を適用し、AutocompleteSuggestionsPanel は不透明維持トークンを継続。
+- 共通スタイル同期（#750）: `SmartTagsView.xaml` の重複ボタンスタイルを撤去し、`PrimaryButtonStyle` / `AccentOutlineButtonStyle` へ統一。

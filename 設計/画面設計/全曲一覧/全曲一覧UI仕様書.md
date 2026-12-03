@@ -124,3 +124,4 @@
 - [共通パフォーマンス設計方針](../../詳細設計/速度改善/00_共通パフォーマンス設計方針.md)
 - テーマトークン同期（#746）: `AllSongsView.xaml` の再生中サムネイル暗幕オーバーレイ背景を `OverlaySurfaceBrush` へ統一。
 - 共通スタイル同期（#749）: AllSongsView.xaml のツールバー・カラムヘッダへ SurfacePanelBorderStyle を適用。
+- 共通スタイル同期（#750）: `AllSongsView.xaml` の重複ボタンスタイルを撤去し、`PrimaryButtonStyle` / `SecondaryButtonStyle` へ統一。

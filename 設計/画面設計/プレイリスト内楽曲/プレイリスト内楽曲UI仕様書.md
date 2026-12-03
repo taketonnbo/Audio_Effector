@@ -80,3 +80,4 @@
 - [PlaylistViewModel](../../../AudioEffector/Presentation/ViewModels/PlaylistViewModel.cs)
 - 関連Issue: [#666](https://github.com/taketonnbo/Audio_Effector/issues/666)（独自背景・リアルタイム `BlurEffect` 撤去と共通タブ背景レイヤー連動）、[#715](https://github.com/taketonnbo/Audio_Effector/issues/715)（`PlaylistViewModel` のプレイリスト追加系コマンド `CanExecute` 事前ガード化により未選択警告 `MessageBox` を廃止）、[#725](https://github.com/taketonnbo/Audio_Effector/issues/725)（`PlaylistViewModel` の新規作成・リネーム入力を `IDialogService.ShowInput` へ統合・本画面レイアウト影響なし）
 - テーマトークン同期（#746）: `PlaylistTracksView.xaml` の削除ボタン前景色直書きを `DangerBrush` へ統一。
+- 共通スタイル同期（#750）: `PlaylistSelectionDialog.xaml` の追加・キャンセルボタンを `PrimaryButtonStyle` / `SecondaryButtonStyle` へ統一。

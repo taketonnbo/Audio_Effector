@@ -123,3 +123,4 @@
 - [共通コントロールスタイル仕様書](../../デザインシステム/02_共通コントロールスタイル仕様書.md)
 - [共通パフォーマンス設計方針](../../詳細設計/速度改善/00_共通パフォーマンス設計方針.md)
 - 共通スタイル同期（#749）: FolderView.xaml の設定カード・進捗パネルへ SurfacePanelBorderStyle、バナー・履歴行へ SurfaceCardBorderStyle を適用。
+- 共通スタイル同期（#750）: `FolderView.xaml` の重複ボタンスタイルを撤去し、`PrimaryButtonStyle` / `SecondaryButtonStyle` / `AccentOutlineButtonStyle` へ統一。
