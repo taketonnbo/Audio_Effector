@@ -466,6 +466,7 @@ public sealed class TrackPropertiesDialogTests
 
             var sut = new TrackPropertiesDialog(track, null, _ => true, _ => 10_485_760, null, null);
             sut.Resources.MergedDictionaries.Add(themeDict);
+            sut.Resources.MergedDictionaries.Add(WpfStaTestHelper.CreateThemeDictionary("Presentation/Themes/CommonControlStyles.xaml"));
             var rootContent = Assert.IsAssignableFrom<FrameworkElement>(sut.Content);
 
             // Act

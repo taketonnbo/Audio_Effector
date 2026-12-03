@@ -215,8 +215,10 @@ public sealed class CommonMessageDialogTests
             // Arrange
             using var listener = new BindingErrorTraceListener();
             var themeDict = WpfStaTestHelper.CreateThemeDictionary(themePath);
+            var commonStylesDict = WpfStaTestHelper.CreateThemeDictionary("Presentation/Themes/CommonControlStyles.xaml");
             var sut = new CommonMessageDialog("テーマ連動確認", "通知", DialogButtons.OkCancel, DialogIcon.Info, details: "詳細ログ");
             sut.Resources.MergedDictionaries.Add(themeDict);
+            sut.Resources.MergedDictionaries.Add(commonStylesDict);
 
             var rootContent = Assert.IsAssignableFrom<FrameworkElement>(sut.Content);
 
@@ -234,6 +236,50 @@ public sealed class CommonMessageDialogTests
             Assert.Same(themeDict["InverseTextForegroundBrush"], positiveButton.Foreground);
             Assert.Same(themeDict["ControlBackgroundBrush"], negativeButton.Background);
             Assert.Same(themeDict["TextForegroundBrush"], negativeButton.Foreground);
+            Assert.False(listener.HasErrors, $"バインディングエラーが発生しました: {string.Join("; ", listener.Errors)}");
+        });
+    }
+
+    /// <summary>
+    /// 破壊的確認ダイアログ（isDestructive=true）において、CommonControlStyles.xaml の
+    /// DestructiveButtonStyle / PrimaryButtonStyle が動的解決され、危険色ブラシおよび反転文字色が適用されることを検証します（Issue #750）。
+    /// </summary>
+    [Theory]
+    [InlineData("Presentation/Themes/DarkTheme.xaml")]
+    [InlineData("Presentation/Themes/LightTheme.xaml")]
+    public void 共通ボタンスタイル動的解決_破壊的確認ダイアログ描画時_DestructiveとPrimaryが適用されること(string themePath)
+    {
+        WpfStaTestHelper.RunInStaThread(() =>
+        {
+            // Arrange
+            using var listener = new BindingErrorTraceListener();
+            var themeDict = WpfStaTestHelper.CreateThemeDictionary(themePath);
+            var commonStylesDict = WpfStaTestHelper.CreateThemeDictionary("Presentation/Themes/CommonControlStyles.xaml");
+            var sut = new CommonMessageDialog(
+                "削除しますか？",
+                "削除確認",
+                DialogButtons.YesNo,
+                DialogIcon.Warning,
+                details: null,
+                isDestructive: true);
+            sut.Resources.MergedDictionaries.Add(themeDict);
+            sut.Resources.MergedDictionaries.Add(commonStylesDict);
+
+            var rootContent = Assert.IsAssignableFrom<FrameworkElement>(sut.Content);
+
+            // Act
+            rootContent.Measure(new Size(460, 400));
+            rootContent.Arrange(new Rect(0, 0, 460, 400));
+            rootContent.UpdateLayout();
+
+            var positiveButton = Assert.IsType<Button>(sut.FindName("PositiveButton"));
+            var negativeButton = Assert.IsType<Button>(sut.FindName("NegativeButton"));
+
+            // Assert
+            Assert.Same(commonStylesDict["DestructiveButtonStyle"], positiveButton.Style);
+            Assert.Same(commonStylesDict["PrimaryButtonStyle"], negativeButton.Style);
+            Assert.Same(themeDict["DangerBrush"], positiveButton.Foreground);
+            Assert.Same(themeDict["NeonCyanBrush"], negativeButton.Background);
             Assert.False(listener.HasErrors, $"バインディングエラーが発生しました: {string.Join("; ", listener.Errors)}");
         });
     }

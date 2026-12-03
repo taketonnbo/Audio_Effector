@@ -1178,6 +1178,145 @@ public class ThemeResourceTests
         Assert.Equal("{DynamicResource BorderBrush}", autocompletePanel.Attribute("BorderBrush")?.Value);
     }
 
+    /// <summary>
+    /// CommonControlStyles.xaml に全 7 種の共通ボタンスタイルが TargetType=Button として定義されており、
+    /// 参照する全 DynamicResource キーが DarkTheme / LightTheme 双方に存在することを検証します（Issue #750）。
+    /// </summary>
+    [Fact]
+    public void CommonControlStyles_共通ボタンスタイル確認_全7種の共通ボタンスタイルが定義され両テーマで解決できること()
+    {
+        RunInStaThread(() =>
+        {
+            // Arrange
+            var darkDict = new ResourceDictionary
+            {
+                Source = new Uri("pack://application:,,,/AudioEffector;component/Presentation/Themes/DarkTheme.xaml")
+            };
+            var lightDict = new ResourceDictionary
+            {
+                Source = new Uri("pack://application:,,,/AudioEffector;component/Presentation/Themes/LightTheme.xaml")
+            };
+            string[] expectedButtonStyleKeys =
+            [
+                "PrimaryButtonStyle",
+                "SecondaryButtonStyle",
+                "AccentOutlineButtonStyle",
+                "DestructiveButtonStyle",
+                "SubtleButtonStyle",
+                "IconButtonStyle",
+                "RankingRowButtonStyle"
+            ];
+
+            // Act
+            var sut = new ResourceDictionary
+            {
+                Source = new Uri("pack://application:,,,/AudioEffector;component/Presentation/Themes/CommonControlStyles.xaml")
+            };
+
+            // Assert
+            foreach (string styleKey in expectedButtonStyleKeys)
+            {
+                Assert.True(sut.Contains(styleKey), $"CommonControlStyles.xaml に '{styleKey}' が定義されていません。");
+                var style = Assert.IsType<Style>(sut[styleKey]);
+                Assert.Equal(typeof(System.Windows.Controls.Button), style.TargetType);
+            }
+
+            string rootDir = FindWorkspaceRoot();
+            string commonStylesXaml = File.ReadAllText(Path.Combine(rootDir, "AudioEffector", "Presentation", "Themes", "CommonControlStyles.xaml"));
+            var referencedKeys = Regex
+                .Matches(commonStylesXaml, @"\{DynamicResource\s+([A-Za-z0-9_]+)\}")
+                .Cast<Match>()
+                .Select(m => m.Groups[1].Value)
+                .Distinct(StringComparer.Ordinal)
+                .ToList();
+
+            foreach (string key in referencedKeys)
+            {
+                Assert.True(darkDict.Contains(key), $"DarkTheme.xaml に未定義のリソース '{key}' が CommonControlStyles.xaml で参照されています。");
+                Assert.True(lightDict.Contains(key), $"LightTheme.xaml に未定義のリソース '{key}' が CommonControlStyles.xaml で参照されています。");
+            }
+        });
+    }
+
+    /// <summary>
+    /// 対象各 View / Dialog から重複ローカルボタンスタイル定義が撤去され、
+    /// CommonControlStyles.xaml の共通ボタンスタイルを DynamicResource で参照していることを検証します（Issue #750）。
+    /// </summary>
+    [Theory]
+    [InlineData("AllSongsView.xaml", "ToolbarPrimaryButtonStyle,ToolbarSecondaryButtonStyle", "PrimaryButtonStyle,SecondaryButtonStyle")]
+    [InlineData("ArtistsView.xaml", "ArtistPrimaryButtonStyle,ArtistSecondaryButtonStyle", "PrimaryButtonStyle,SecondaryButtonStyle")]
+    [InlineData("LibraryStatsView.xaml", "StatsPrimaryButtonStyle,StatsSecondaryButtonStyle,StatsRankingRowButtonStyle", "PrimaryButtonStyle,SecondaryButtonStyle,RankingRowButtonStyle")]
+    [InlineData("RecentView.xaml", "RecentPrimaryButtonStyle,RecentSecondaryButtonStyle", "PrimaryButtonStyle,SecondaryButtonStyle")]
+    [InlineData("SmartTagsView.xaml", "TagsPrimaryButtonStyle,TagsSecondaryButtonStyle", "PrimaryButtonStyle,AccentOutlineButtonStyle")]
+    [InlineData("AlbumDetailView.xaml", "AlbumDetailSubtleButtonStyle,AlbumDetailPrimaryButtonStyle,AlbumDetailSecondaryButtonStyle,TrackRowIconButtonStyle", "SubtleButtonStyle,PrimaryButtonStyle,SecondaryButtonStyle,DestructiveButtonStyle,IconButtonStyle")]
+    [InlineData("LrcGeneratorView.xaml", "LrcPrimaryButtonStyle,LrcSecondaryButtonStyle,LrcAccentSecondaryButtonStyle,LrcSubtleButtonStyle,LrcOffsetButtonStyle", "PrimaryButtonStyle,SecondaryButtonStyle,AccentOutlineButtonStyle,SubtleButtonStyle")]
+    [InlineData("LyricsView.xaml", "LyricsHeaderIconButtonStyle,LyricsPrimaryButtonStyle,LyricsSecondaryButtonStyle,LyricsSubtleTextButtonStyle", "IconButtonStyle,PrimaryButtonStyle,SecondaryButtonStyle,SubtleButtonStyle")]
+    [InlineData("FolderView.xaml", "FolderPrimaryButtonStyle,FolderSecondaryButtonStyle,FolderOutlineButtonStyle,FolderCompactButtonStyle,FolderCompactPrimaryButtonStyle", "PrimaryButtonStyle,SecondaryButtonStyle,AccentOutlineButtonStyle")]
+    [InlineData("LibraryView.xaml", "ListTrackIconButtonStyle,ToolbarSecondaryButtonStyle", "IconButtonStyle,SecondaryButtonStyle")]
+    [InlineData("EqualizerView.xaml", "EqToolbarActionButtonStyle", "SecondaryButtonStyle,DestructiveButtonStyle,IconButtonStyle")]
+    [InlineData("ListeningStatsView.xaml", "DashboardSecondaryButtonStyle,TopTrackRowButtonStyle", "AccentOutlineButtonStyle,RankingRowButtonStyle")]
+    [InlineData("CommonMessageDialog.xaml", "DialogActionButtonBaseStyle,DialogPrimaryButtonStyle,DialogSecondaryButtonStyle,DialogDestructiveButtonStyle", "PrimaryButtonStyle,SecondaryButtonStyle")]
+    [InlineData("InputBox.xaml", "DialogActionButtonBaseStyle,DialogPrimaryButtonStyle,DialogSecondaryButtonStyle", "PrimaryButtonStyle,SecondaryButtonStyle")]
+    [InlineData("McpServerStatusDialog.xaml", "DialogActionButtonBaseStyle,DialogPrimaryButtonStyle,DialogSecondaryButtonStyle", "PrimaryButtonStyle,SecondaryButtonStyle")]
+    [InlineData("TrackPropertiesDialog.xaml", "DialogActionButtonBaseStyle,DialogPrimaryButtonStyle,DialogSecondaryButtonStyle", "PrimaryButtonStyle,SecondaryButtonStyle")]
+    public void CommonControlStyles_ボタンスタイル統一_各Viewから重複ローカル定義が撤去され共通スタイルを参照していること(
+        string viewFileName,
+        string removedLocalKeysCsv,
+        string expectedCommonStylesCsv)
+    {
+        // Arrange
+        string rootDir = FindWorkspaceRoot();
+        string xamlPath = Path.Combine(rootDir, "AudioEffector", "Presentation", "Views", viewFileName);
+        Assert.True(File.Exists(xamlPath), $"対象ビューが見つかりません: {xamlPath}");
+
+        // Act
+        string sut = File.ReadAllText(xamlPath);
+        HashSet<string> localDefinedKeys = ExtractDefinedResourceKeys(sut);
+
+        // Assert
+        foreach (string removedKey in removedLocalKeysCsv.Split(',', StringSplitOptions.RemoveEmptyEntries))
+        {
+            Assert.DoesNotContain(removedKey, localDefinedKeys);
+        }
+
+        foreach (string expectedStyle in expectedCommonStylesCsv.Split(',', StringSplitOptions.RemoveEmptyEntries))
+        {
+            Assert.Contains($"{{DynamicResource {expectedStyle}}}", sut, StringComparison.Ordinal);
+        }
+    }
+
+    /// <summary>
+    /// インラインボタン統一対象の各ダイアログ・ビューが共通ボタンスタイルを DynamicResource で参照していることを検証します（Issue #750）。
+    /// </summary>
+    [Theory]
+    [InlineData("SettingsDialog.xaml", "SecondaryButtonStyle,DestructiveButtonStyle")]
+    [InlineData("DeviceSyncView.xaml", "PrimaryButtonStyle,SecondaryButtonStyle")]
+    [InlineData("DeviceManagerDialog.xaml", "IconButtonStyle,SecondaryButtonStyle")]
+    [InlineData("AutoEqImportDialog.xaml", "PrimaryButtonStyle,SecondaryButtonStyle")]
+    [InlineData("DataMigrationDialog.xaml", "PrimaryButtonStyle,SecondaryButtonStyle")]
+    [InlineData("TransferConfirmationDialog.xaml", "PrimaryButtonStyle,SecondaryButtonStyle")]
+    [InlineData("TransferResultDialog.xaml", "PrimaryButtonStyle")]
+    [InlineData("PlaylistSelectionDialog.xaml", "PrimaryButtonStyle,SecondaryButtonStyle")]
+    [InlineData("EqualizerAutoSwitchSettingsDialog.xaml", "PrimaryButtonStyle,SecondaryButtonStyle")]
+    public void CommonControlStyles_インラインボタン統一_対象ダイアログおよびビューが共通ボタンスタイルを参照していること(
+        string viewFileName,
+        string expectedCommonStylesCsv)
+    {
+        // Arrange
+        string rootDir = FindWorkspaceRoot();
+        string xamlPath = Path.Combine(rootDir, "AudioEffector", "Presentation", "Views", viewFileName);
+        Assert.True(File.Exists(xamlPath), $"対象ビューが見つかりません: {xamlPath}");
+
+        // Act
+        string sut = File.ReadAllText(xamlPath);
+
+        // Assert
+        foreach (string expectedStyle in expectedCommonStylesCsv.Split(',', StringSplitOptions.RemoveEmptyEntries))
+        {
+            Assert.Contains($"{{DynamicResource {expectedStyle}}}", sut, StringComparison.Ordinal);
+        }
+    }
+
     private static readonly XNamespace XamlNamespace = "http://schemas.microsoft.com/winfx/2006/xaml";
 
     private static readonly HashSet<string> DisallowedNamedColors = typeof(Colors)

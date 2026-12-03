@@ -79,9 +79,11 @@ public sealed class DataMigrationDialogTests
             // Arrange
             using var listener = new BindingErrorTraceListener();
             var themeDict = WpfStaTestHelper.CreateThemeDictionary(themePath);
+            var commonStylesDict = WpfStaTestHelper.CreateThemeDictionary("Presentation/Themes/CommonControlStyles.xaml");
 
             var sut = new DataMigrationDialog(@"C:\SourceData", @"D:\TargetData", destinationHasExistingData: false);
             sut.Resources.MergedDictionaries.Add(themeDict);
+            sut.Resources.MergedDictionaries.Add(commonStylesDict);
 
             var rootContent = Assert.IsAssignableFrom<FrameworkElement>(sut.Content);
 

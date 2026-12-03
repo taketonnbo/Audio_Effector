@@ -313,6 +313,7 @@ public sealed class McpServerStatusDialogTests
 
             var sut = new McpServerStatusDialog(snapshot);
             sut.Resources.MergedDictionaries.Add(themeDict);
+            sut.Resources.MergedDictionaries.Add(WpfStaTestHelper.CreateThemeDictionary("Presentation/Themes/CommonControlStyles.xaml"));
             var rootContent = Assert.IsAssignableFrom<FrameworkElement>(sut.Content);
 
             // Act
