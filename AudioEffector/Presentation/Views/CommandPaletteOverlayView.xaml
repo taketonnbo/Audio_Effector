@@ -130,14 +130,10 @@
                                        IsHitTestVisible="False"
                                        Visibility="{Binding IsPlaceholderVisible, Converter={StaticResource BoolToVis}}"/>
                             <TextBox x:Name="SearchInputTextBox"
+                                     Style="{DynamicResource SearchBoxTextBoxStyle}"
                                      Text="{Binding QueryText, UpdateSourceTrigger=PropertyChanged}"
-                                     Background="Transparent"
-                                     Foreground="{DynamicResource TextForegroundBrush}"
-                                     CaretBrush="{DynamicResource NeonCyanBrush}"
-                                     SelectionBrush="{DynamicResource NeonCyanBrush}"
-                                     BorderThickness="0"
+                                     Padding="0"
                                      FontSize="13"
-                                     VerticalContentAlignment="Center"
                                      AutomationProperties.Name="コマンドパレット検索入力"/>
                         </Grid>
 

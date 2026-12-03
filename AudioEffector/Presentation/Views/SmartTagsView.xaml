@@ -302,19 +302,10 @@
                             </Grid.ColumnDefinitions>
 
                             <Border Grid.Column="0"
-                                    Background="{DynamicResource PanelBackgroundBrush}"
-                                    BorderBrush="{DynamicResource BorderBrush}"
-                                    BorderThickness="1"
-                                    CornerRadius="6">
+                                    Style="{DynamicResource SearchBoxBorderStyle}">
                                 <TextBox x:Name="TagInputTextBox"
+                                         Style="{DynamicResource SearchBoxTextBoxStyle}"
                                          Text="{Binding TagInputText, UpdateSourceTrigger=PropertyChanged}"
-                                         Background="Transparent"
-                                         Foreground="{DynamicResource TextForegroundBrush}"
-                                         CaretBrush="{DynamicResource NeonCyanBrush}"
-                                         BorderThickness="0"
-                                         Padding="8,5"
-                                         FontSize="12"
-                                         VerticalContentAlignment="Center"
                                          AutomationProperties.Name="カスタムタグ入力">
                                     <TextBox.InputBindings>
                                         <KeyBinding Key="Return" Command="{Binding AddTagCommand}"/>
