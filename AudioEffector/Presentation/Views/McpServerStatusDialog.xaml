@@ -68,37 +68,6 @@
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="FontWeight" Value="Normal"/>
         </Style>
-
-        <Style x:Key="SectionCardBorderStyle" TargetType="Border">
-            <Setter Property="Background" Value="{DynamicResource PanelBackgroundBrush}"/>
-            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}"/>
-            <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="CornerRadius" Value="6"/>
-            <Setter Property="Padding" Value="14,10"/>
-            <Setter Property="Margin" Value="0,0,0,12"/>
-        </Style>
-
-        <Style x:Key="SectionHeaderTextStyle" TargetType="TextBlock">
-            <Setter Property="FontSize" Value="12"/>
-            <Setter Property="FontWeight" Value="SemiBold"/>
-            <Setter Property="Foreground" Value="{DynamicResource NeonCyanBrush}"/>
-            <Setter Property="Margin" Value="0,0,0,8"/>
-        </Style>
-
-        <Style x:Key="PropertyLabelTextStyle" TargetType="TextBlock">
-            <Setter Property="FontSize" Value="12"/>
-            <Setter Property="Foreground" Value="{DynamicResource SecondaryTextForegroundBrush}"/>
-            <Setter Property="VerticalAlignment" Value="Center"/>
-            <Setter Property="Margin" Value="0,3,12,3"/>
-        </Style>
-
-        <Style x:Key="PropertyValueTextStyle" TargetType="TextBlock">
-            <Setter Property="FontSize" Value="12.5"/>
-            <Setter Property="Foreground" Value="{DynamicResource TextForegroundBrush}"/>
-            <Setter Property="TextWrapping" Value="Wrap"/>
-            <Setter Property="VerticalAlignment" Value="Center"/>
-            <Setter Property="Margin" Value="0,3,0,3"/>
-        </Style>
     </Window.Resources>
 
     <Grid>
@@ -167,9 +136,9 @@
             </Grid>
 
             <!-- 接続状態・IPC パイプ名 -->
-            <Border Grid.Row="1" Style="{StaticResource SectionCardBorderStyle}">
+            <Border Grid.Row="1" Style="{DynamicResource DialogSectionCardStyle}">
                 <StackPanel>
-                    <TextBlock Text="接続状態" Style="{StaticResource SectionHeaderTextStyle}"/>
+                    <TextBlock Text="接続状態" Style="{DynamicResource DialogSectionHeaderTextStyle}"/>
                     <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="116"/>
@@ -180,10 +149,10 @@
                             <RowDefinition Height="Auto"/>
                         </Grid.RowDefinitions>
 
-                        <TextBlock Grid.Row="0" Grid.Column="0" Text="稼働ステータス" Style="{StaticResource PropertyLabelTextStyle}"/>
-                        <TextBlock x:Name="StatusDetailTextBlock" Grid.Row="0" Grid.Column="1" Style="{StaticResource PropertyValueTextStyle}"/>
+                        <TextBlock Grid.Row="0" Grid.Column="0" Text="稼働ステータス" Style="{DynamicResource DialogPropertyLabelTextStyle}"/>
+                        <TextBlock x:Name="StatusDetailTextBlock" Grid.Row="0" Grid.Column="1" Style="{DynamicResource DialogPropertyValueTextStyle}"/>
 
-                        <TextBlock Grid.Row="1" Grid.Column="0" Text="IPC パイプ名" Style="{StaticResource PropertyLabelTextStyle}" Margin="0,8,12,3"/>
+                        <TextBlock Grid.Row="1" Grid.Column="0" Text="IPC パイプ名" Style="{DynamicResource DialogPropertyLabelTextStyle}" Margin="0,8,12,3"/>
                         <Grid Grid.Row="1" Grid.Column="1" Margin="0,6,0,0">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*"/>
@@ -217,9 +186,9 @@
             </Border>
 
             <!-- 連携設定サマリ -->
-            <Border Grid.Row="2" Style="{StaticResource SectionCardBorderStyle}" Margin="0,0,0,10">
+            <Border Grid.Row="2" Style="{DynamicResource DialogSectionCardStyle}" Margin="0,0,0,10">
                 <StackPanel>
-                    <TextBlock Text="連携設定サマリ" Style="{StaticResource SectionHeaderTextStyle}"/>
+                    <TextBlock Text="連携設定サマリ" Style="{DynamicResource DialogSectionHeaderTextStyle}"/>
                     <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="116"/>
@@ -230,10 +199,10 @@
                             <RowDefinition Height="Auto"/>
                         </Grid.RowDefinitions>
 
-                        <TextBlock Grid.Row="0" Grid.Column="0" Text="既定起動モード" Style="{StaticResource PropertyLabelTextStyle}"/>
-                        <TextBlock x:Name="LaunchModeValueTextBlock" Grid.Row="0" Grid.Column="1" Style="{StaticResource PropertyValueTextStyle}"/>
+                        <TextBlock Grid.Row="0" Grid.Column="0" Text="既定起動モード" Style="{DynamicResource DialogPropertyLabelTextStyle}"/>
+                        <TextBlock x:Name="LaunchModeValueTextBlock" Grid.Row="0" Grid.Column="1" Style="{DynamicResource DialogPropertyValueTextStyle}"/>
 
-                        <TextBlock Grid.Row="1" Grid.Column="0" Text="データ保存先" Style="{StaticResource PropertyLabelTextStyle}" VerticalAlignment="Top" Margin="0,8,12,3"/>
+                        <TextBlock Grid.Row="1" Grid.Column="0" Text="データ保存先" Style="{DynamicResource DialogPropertyLabelTextStyle}" VerticalAlignment="Top" Margin="0,8,12,3"/>
                         <TextBox x:Name="DataDirectoryTextBox"
                                  Grid.Row="1"
                                  Grid.Column="1"
