@@ -33,6 +33,7 @@ public sealed class LibraryStatsViewModel : ViewModelBase, IDisposable
     private readonly IAudioService _audioService;
     private readonly IUiDispatcher _uiDispatcher;
     private readonly PlaylistViewModel? _playlistViewModel;
+    private readonly IDialogService _dialogService;
     private readonly IToastService? _toastService;
     private readonly Func<string, string?> _playlistNamePrompt;
     private readonly Action<string, string, bool> _messageNotifier;
@@ -369,6 +370,7 @@ public sealed class LibraryStatsViewModel : ViewModelBase, IDisposable
     /// <param name="uiDispatcher">UI スレッドディスパッチャー</param>
     /// <param name="playlistViewModel">プレイリスト ViewModel（任意）</param>
     /// <param name="toastService">トースト通知サービス（任意）</param>
+    /// <param name="dialogService">共通カスタムダイアログサービス（任意）</param>
     [ActivatorUtilitiesConstructor]
     public LibraryStatsViewModel(
         LibraryStatsApplicationService libraryStatsService,
@@ -377,7 +379,8 @@ public sealed class LibraryStatsViewModel : ViewModelBase, IDisposable
         IAudioService audioService,
         IUiDispatcher uiDispatcher,
         PlaylistViewModel? playlistViewModel = null,
-        IToastService? toastService = null)
+        IToastService? toastService = null,
+        IDialogService? dialogService = null)
         : this(
             libraryStatsService,
             listeningStatsService,
@@ -387,7 +390,8 @@ public sealed class LibraryStatsViewModel : ViewModelBase, IDisposable
             playlistViewModel,
             playlistNamePrompt: null,
             messageNotifier: null,
-            toastService: toastService)
+            toastService: toastService,
+            dialogService: dialogService)
     {
     }
 
@@ -403,6 +407,7 @@ public sealed class LibraryStatsViewModel : ViewModelBase, IDisposable
     /// <param name="playlistNamePrompt">新規プレイリスト名入力プロンプト（任意）</param>
     /// <param name="messageNotifier">完了・エラー通知デリゲート（任意）</param>
     /// <param name="toastService">トースト通知サービス（任意）</param>
+    /// <param name="dialogService">共通カスタムダイアログサービス（任意）</param>
     internal LibraryStatsViewModel(
         LibraryStatsApplicationService libraryStatsService,
         ListeningStatsApplicationService listeningStatsService,
@@ -412,7 +417,8 @@ public sealed class LibraryStatsViewModel : ViewModelBase, IDisposable
         PlaylistViewModel? playlistViewModel,
         Func<string, string?>? playlistNamePrompt,
         Action<string, string, bool>? messageNotifier,
-        IToastService? toastService = null)
+        IToastService? toastService = null,
+        IDialogService? dialogService = null)
     {
         _libraryStatsService = libraryStatsService ?? throw new ArgumentNullException(nameof(libraryStatsService));
         _listeningStatsService = listeningStatsService ?? throw new ArgumentNullException(nameof(listeningStatsService));
@@ -420,6 +426,7 @@ public sealed class LibraryStatsViewModel : ViewModelBase, IDisposable
         _audioService = audioService ?? throw new ArgumentNullException(nameof(audioService));
         _uiDispatcher = uiDispatcher ?? throw new ArgumentNullException(nameof(uiDispatcher));
         _playlistViewModel = playlistViewModel;
+        _dialogService = dialogService ?? App.ServiceProvider?.GetService<IDialogService>() ?? new DialogService();
         _toastService = toastService ?? App.ServiceProvider?.GetService<IToastService>();
         _playlistNamePrompt = playlistNamePrompt ?? ShowDefaultPlaylistNamePrompt;
         _messageNotifier = messageNotifier ?? ShowDefaultMessage;
@@ -1008,15 +1015,19 @@ public sealed class LibraryStatsViewModel : ViewModelBase, IDisposable
         CommandManager.InvalidateRequerySuggested();
     }
 
-    private static string? ShowDefaultPlaylistNamePrompt(string defaultName)
+    private string? ShowDefaultPlaylistNamePrompt(string defaultName)
     {
-        var inputBox = new InputBox("新規プレイリスト名を入力してください:", defaultName);
-        if (System.Windows.Application.Current?.MainWindow is { IsVisible: true } owner && !ReferenceEquals(owner, inputBox))
-        {
-            inputBox.Owner = owner;
-        }
+        PlaylistViewModel? playlistVm = Playlist;
+        playlistVm?.EnsurePlaylistsLoaded();
 
-        return inputBox.ShowDialog() == true ? inputBox.InputText : null;
+        return _dialogService.ShowInput(
+            message: "新規プレイリスト名を入力してください:",
+            title: "新規プレイリスト",
+            defaultText: defaultName,
+            maxLength: PlaylistViewModel.PlaylistNameMaxLength,
+            validator: playlistVm != null
+                ? input => playlistVm.ValidatePlaylistName(input)
+                : null);
     }
 
     private void ShowDefaultMessage(string message, string title, bool isError)

@@ -676,4 +676,55 @@ public sealed class PlaylistViewModelTests
         Assert.True(sut.ShowAddToPlaylistDialogCommand.CanExecute(track));
         Assert.True(sut.ShowAddAlbumToPlaylistDialogCommand.CanExecute(filledAlbum));
     }
+
+    /// <summary>
+    /// CreatePlaylistCommand および RenamePlaylistCommand が IDialogService.ShowInput を日本語タイトル・プロンプトで呼び出し、
+    /// 空文字・文字数上限・重複名バリデーションおよびキャンセル時未変更が正しく機能することを検証します。
+    /// </summary>
+    [Fact]
+    public void プレイリスト作成とリネーム_IDialogServiceのShowInput経由実行時_日本語UIと重複バリデーションが機能すること()
+    {
+        // Arrange
+        var dialogService = new FakeDialogService();
+        var repoMock = new Mock<IPlaylistRepository>();
+        repoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>())).ReturnsAsync(Array.Empty<UserPlaylist>());
+        repoMock.Setup(r => r.SaveAsync(It.IsAny<UserPlaylist>(), It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
+        var service = new PlaylistApplicationService(repoMock.Object, _trackRepoMock.Object, _eventBus);
+        using var sut = new PlaylistViewModel(service, _libraryAppService, _audioServiceMock.Object, _eventBus, dialogService);
+        sut.CreatePlaylistCommand.Execute("Existing Mix");
+        var existing = Assert.Single(sut.UserPlaylists);
+
+        // Act 1: キャンセル時は追加されない
+        dialogService.InputResult = null;
+        sut.CreatePlaylistCommand.Execute(null);
+        Assert.Single(sut.UserPlaylists);
+
+        // Act 2: 確定時は新規追加され、日本語タイトル・プロンプトおよび重複バリデーションが渡される
+        dialogService.InputResult = "New Drive";
+        sut.CreatePlaylistCommand.Execute(null);
+        var createCall = dialogService.InputCalls[1];
+
+        // Act 3: リネーム時は初期値に既存名が渡され、自身は許可・他プレイリスト重複は拒否される
+        dialogService.InputResult = "Renamed Mix";
+        sut.RenamePlaylistCommand.Execute(existing);
+        var renameCall = dialogService.InputCalls[2];
+
+        // Assert
+        Assert.Equal(2, sut.UserPlaylists.Count);
+        Assert.Equal("新規プレイリスト", createCall.Title);
+        Assert.Equal("プレイリスト名を入力してください:", createCall.Message);
+        Assert.NotNull(createCall.Validator);
+        Assert.NotNull(createCall.Validator!("   "));
+        Assert.NotNull(createCall.Validator!(new string('a', PlaylistViewModel.PlaylistNameMaxLength + 1)));
+        Assert.NotNull(createCall.Validator!("new drive"));
+        Assert.Null(createCall.Validator!("Unique List"));
+
+        Assert.Equal("プレイリスト名の変更", renameCall.Title);
+        Assert.Equal("新しいプレイリスト名を入力してください:", renameCall.Message);
+        Assert.Equal("Existing Mix", renameCall.DefaultText);
+        Assert.NotNull(renameCall.Validator);
+        Assert.Null(renameCall.Validator!("Renamed Mix"));
+        Assert.NotNull(renameCall.Validator!("NEW DRIVE"));
+        Assert.Equal("Renamed Mix", existing.Name);
+    }
 }

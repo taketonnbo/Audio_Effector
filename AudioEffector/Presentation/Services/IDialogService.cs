@@ -1,3 +1,4 @@
+using System;
 using System.Threading.Tasks;
 
 namespace AudioEffector.Presentation.Services;
@@ -170,4 +171,36 @@ public interface IDialogService
         string message,
         string title = "エラー",
         string? details = null);
+
+    /// <summary>
+    /// 汎用文字入力ダイアログを同期表示し、確定された入力文字列を返します（キャンセルまたは表示不可時は <see langword="null"/>）
+    /// </summary>
+    /// <param name="message">入力欄上部に表示するプロンプトメッセージ</param>
+    /// <param name="title">ダイアログタイトル（既定値: 「入力」）</param>
+    /// <param name="defaultText">テキストボックスの初期値</param>
+    /// <param name="maxLength">入力可能な最大文字数（0 以下の場合は上限なし）</param>
+    /// <param name="validator">追加のカスタム検証デリゲート（エラー時はメッセージ文字列、正常時は <see langword="null"/> または空文字を返却）</param>
+    /// <returns>確定された入力文字列。キャンセルまたは表示不可時は <see langword="null"/></returns>
+    string? ShowInput(
+        string message,
+        string title = "入力",
+        string defaultText = "",
+        int maxLength = 100,
+        Func<string, string?>? validator = null);
+
+    /// <summary>
+    /// 汎用文字入力ダイアログを非同期表示し、確定された入力文字列を返します（キャンセルまたは表示不可時は <see langword="null"/>）
+    /// </summary>
+    /// <param name="message">入力欄上部に表示するプロンプトメッセージ</param>
+    /// <param name="title">ダイアログタイトル（既定値: 「入力」）</param>
+    /// <param name="defaultText">テキストボックスの初期値</param>
+    /// <param name="maxLength">入力可能な最大文字数（0 以下の場合は上限なし）</param>
+    /// <param name="validator">追加のカスタム検証デリゲート（エラー時はメッセージ文字列、正常時は <see langword="null"/> または空文字を返却）</param>
+    /// <returns>確定された入力文字列を返すタスク。キャンセルまたは表示不可時は <see langword="null"/></returns>
+    Task<string?> ShowInputAsync(
+        string message,
+        string title = "入力",
+        string defaultText = "",
+        int maxLength = 100,
+        Func<string, string?>? validator = null);
 }

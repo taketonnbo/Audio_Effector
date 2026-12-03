@@ -692,4 +692,60 @@ public sealed class LibraryStatsViewModelTests
         Assert.Equal(ToastType.Warning, toastService.Calls[1].Type);
         Assert.Contains("見つからない", toastService.Calls[1].Message);
     }
+
+    /// <summary>
+    /// 既定プロンプト経路で CreateTopTracksPlaylist を実行した際、IDialogService.ShowInput が日本語タイトル・重複チェック付きで呼び出され、
+    /// キャンセル時未作成・確定時作成が正しく動作することを検証します。
+    /// </summary>
+    [Fact]
+    public void CreateTopTracksPlaylist_既定プロンプト経路実行時_IDialogServiceのShowInputと重複バリデーションが機能すること()
+    {
+        // Arrange
+        var now = new DateTime(2026, 5, 13, 18, 0, 0);
+        Track t1 = CreateTrack("Top Song 1", "Artist 1", "Album 1", @"C:\music\top1.mp3");
+        var data = new ListeningStatsData();
+        data.PlayEvents.Add(TrackPlayEvent.FromTrack(t1, now.AddMinutes(-10)));
+        var repo = new InMemoryListeningStatsRepository(data);
+        var audioMock = new Mock<IAudioService>();
+        var (libraryVm, playlistVm, _) = CreateLibraryAndPlaylist(audioMock.Object, [t1]);
+        using var _playlistDisposable = playlistVm;
+        playlistVm.CreatePlaylistCommand.Execute("既存リスト");
+
+        using var listeningSvc = new ListeningStatsApplicationService(repo, audioMock.Object, () => now);
+        var libraryStatsSvc = new LibraryStatsApplicationService(repo, () => now);
+        var dialogService = new FakeDialogService { InputResult = null };
+        using var toastService = new FakeToastService();
+
+        using var sut = new LibraryStatsViewModel(
+            libraryStatsSvc,
+            listeningSvc,
+            libraryVm,
+            audioMock.Object,
+            new ImmediateDispatcherStub(),
+            playlistVm,
+            toastService: toastService,
+            dialogService: dialogService);
+        sut.IsActiveView = true;
+
+        // Act 1: キャンセル時は作成されない
+        UserPlaylist? cancelled = sut.CreateTopTracksPlaylist();
+
+        // Act 2: 確定時は作成される
+        dialogService.InputResult = "統計からの新規リスト";
+        UserPlaylist? created = sut.CreateTopTracksPlaylist();
+
+        // Assert
+        Assert.Null(cancelled);
+        Assert.NotNull(created);
+        Assert.Equal("統計からの新規リスト", created!.Name);
+        Assert.Equal(2, dialogService.InputCalls.Count);
+        var call = dialogService.InputCalls[1];
+        Assert.Equal("新規プレイリスト", call.Title);
+        Assert.Equal("新規プレイリスト名を入力してください:", call.Message);
+        Assert.Contains("よく聴く曲 TOP 1", call.DefaultText);
+        Assert.NotNull(call.Validator);
+        Assert.NotNull(call.Validator!("既存リスト"));
+        Assert.NotNull(call.Validator!("   "));
+        Assert.Null(call.Validator!("別名リスト"));
+    }
 }
