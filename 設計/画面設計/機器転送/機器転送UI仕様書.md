@@ -84,3 +84,4 @@ PC側アルバム一覧 `ListBox` には `VirtualizingStackPanel.IsVirtualizing=
 - [コードビハインド](../../../AudioEffector/Presentation/Views/DeviceSyncView.xaml.cs)
 - [DeviceBrowserViewModel](../../../AudioEffector/Presentation/ViewModels/DeviceBrowserViewModel.cs)（対応拡張子定義を `AudioPath.SupportedExtensions` へ一元化、#562）
 - テーマトークン同期（#746）: `DeviceSyncView.xaml` の ComboBox・GridSplitter・フォルダアイコン・容量不足警告・転送ボタン色直書きを `ControlBackgroundBrush` / `BorderBrush` / `HiResBadgeBrush` / `DangerBrush` / `NeonCyanBrush` / `InverseTextForegroundBrush` 等へ統一。
+- 共通スタイル同期（#749）: DeviceSyncView.xaml のエンプティ状態カード・進捗パネルへ SurfaceCardBorderStyle（角丸 8px 統一）を適用。
