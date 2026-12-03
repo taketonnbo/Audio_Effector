@@ -25,11 +25,11 @@
                     <Setter Property="Padding" Value="10,8"/>
                     <Style.Triggers>
                         <Trigger Property="IsSelected" Value="True">
-                            <Setter Property="Background" Value="#00FFFF"/>
-                            <Setter Property="Foreground" Value="Black"/>
+                            <Setter Property="Background" Value="{DynamicResource NeonCyanBrush}"/>
+                            <Setter Property="Foreground" Value="{DynamicResource InverseTextForegroundBrush}"/>
                         </Trigger>
                         <Trigger Property="IsMouseOver" Value="True">
-                            <Setter Property="Background" Value="#303030"/>
+                            <Setter Property="Background" Value="{DynamicResource ControlBackgroundHighlightBrush}"/>
                         </Trigger>
                     </Style.Triggers>
                 </Style>
@@ -49,8 +49,8 @@
                     BorderThickness="0" Margin="0,0,10,0" FontWeight="Bold">
                 <Button.Style>
                     <Style TargetType="Button">
-                        <Setter Property="Background" Value="#00FFFF"/>
-                        <Setter Property="Foreground" Value="Black"/>
+                        <Setter Property="Background" Value="{DynamicResource NeonCyanBrush}"/>
+                        <Setter Property="Foreground" Value="{DynamicResource InverseTextForegroundBrush}"/>
                         <Style.Triggers>
                             <Trigger Property="IsEnabled" Value="False">
                                 <Setter Property="Background" Value="{DynamicResource ControlBackgroundHighlightBrush}"/>

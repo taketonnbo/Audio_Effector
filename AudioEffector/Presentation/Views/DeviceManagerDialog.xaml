@@ -70,7 +70,7 @@
                                     <Button Grid.Column="2" Content="🗑" ToolTip="Delete Album" Background="Transparent" BorderThickness="0" Margin="4,0,0,0" 
                                             Command="{Binding DataContext.DeleteAlbumCommand, RelativeSource={RelativeSource AncestorType=Window}}"
                                             CommandParameter="{Binding}"
-                                            Width="30" Height="30" FontSize="16" Foreground="#FF4040" VerticalAlignment="Center"/>
+                                            Width="30" Height="30" FontSize="16" Foreground="{DynamicResource DangerBrush}" VerticalAlignment="Center"/>
                                 </Grid>
                             </Expander.Header>
                             
@@ -95,7 +95,7 @@
                                             <Button Grid.Column="2" Content="✖" ToolTip="Delete Track"
                                                     Command="{Binding DataContext.DeleteTrackCommand, RelativeSource={RelativeSource AncestorType=Window}}"
                                                     CommandParameter="{Binding}"
-                                                    Width="24" Height="24" Foreground="#FF6060" Background="Transparent" BorderThickness="0"/>
+                                                    Width="24" Height="24" Foreground="{DynamicResource DangerBrush}" Background="Transparent" BorderThickness="0"/>
                                         </Grid>
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>

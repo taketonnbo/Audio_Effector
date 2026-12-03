@@ -71,8 +71,8 @@
 
         <Style x:Key="DialogDestructiveButtonStyle" TargetType="Button" BasedOn="{StaticResource DialogActionButtonBaseStyle}">
             <Setter Property="Background" Value="{DynamicResource ControlBackgroundBrush}"/>
-            <Setter Property="Foreground" Value="#E53E3E"/>
-            <Setter Property="BorderBrush" Value="#E53E3E"/>
+            <Setter Property="Foreground" Value="{DynamicResource DangerBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource DangerBrush}"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
         </Style>
