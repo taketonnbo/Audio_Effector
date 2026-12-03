@@ -17,6 +17,7 @@ using AudioEffector.Domain.ValueObjects;
 using AudioEffector.Infrastructure.Library;
 using AudioEffector.Presentation.Collections;
 using AudioEffector.Presentation.Services;
+using AudioEffector.Presentation.Views;
 using Microsoft.Extensions.DependencyInjection;
 using PresentationAlbumArtLoader = AudioEffector.Presentation.AttachedProperties.AlbumArtLoader;
 
@@ -66,6 +67,11 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
     /// テスト用設定：アルバム検索デバウンス遅延時間を取得または設定します
     /// </summary>
     internal TimeSpan AlbumSearchDebounceDelay { get; set; } = DefaultAlbumSearchDebounceDelay;
+
+    /// <summary>
+    /// 単体テスト用に楽曲プロパティダイアログ表示処理を差し替えるための内部フック（未設定時は <see cref="TrackPropertiesDialog"/> を表示）
+    /// </summary>
+    internal Action<Track, IToastService?>? TrackPropertiesDialogPresenter { get; set; }
 
     /// <summary>
     /// お気に入りエントリの初回読み込みが完了しているかどうかを取得します
@@ -2228,29 +2234,55 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
         }
     }
 
-    private static void ShowTrackProperties(object? parameter)
+    private void ShowTrackProperties(object? parameter)
     {
-        if (parameter is Track track)
+        if (parameter is not Track track)
         {
-            long fileSize = 0;
+            return;
+        }
+
+        if (TrackPropertiesDialogPresenter != null)
+        {
+            TrackPropertiesDialogPresenter(track, _toastService);
+            return;
+        }
+
+        var dialog = CreateConfiguredTrackPropertiesDialog(track, _toastService, DialogService.ResolveOwnerWindow());
+        _ = dialog.ShowDialog();
+    }
+
+    /// <summary>
+    /// 対象楽曲・トースト通知サービス・オーナーウィンドウに基づき構成済みの <see cref="TrackPropertiesDialog"/> を生成します
+    /// </summary>
+    /// <param name="track">表示対象の楽曲</param>
+    /// <param name="toastService">トースト通知サービス（任意）</param>
+    /// <param name="owner">オーナーウィンドウ（未取得時は <see langword="null"/>）</param>
+    /// <returns>構成済みの <see cref="TrackPropertiesDialog"/></returns>
+    internal static TrackPropertiesDialog CreateConfiguredTrackPropertiesDialog(
+        Track track,
+        IToastService? toastService,
+        Window? owner)
+    {
+        var dialog = new TrackPropertiesDialog(track, toastService);
+
+        if (owner != null && !ReferenceEquals(owner, dialog))
+        {
             try
             {
-                if (File.Exists(track.FilePath))
-                {
-                    fileSize = new FileInfo(track.FilePath).Length;
-                }
+                dialog.Owner = owner;
+                dialog.WindowStartupLocation = WindowStartupLocation.CenterOwner;
+                dialog.ShowInTaskbar = false;
+                return dialog;
             }
-            catch { }
-
-            var info = $"Title: {track.Title}\n" +
-                       $"Artist: {track.Artist}\n" +
-                       $"Album: {track.Album}\n" +
-                       $"Duration: {track.Duration}\n" +
-                       $"File Size: {fileSize / 1024 / 1024.0:F2} MB\n\n" +
-                       $"File Path:\n{track.FilePath}";
-
-            MessageBox.Show(info, "Track Properties", MessageBoxButton.OK, MessageBoxImage.Information);
+            catch (InvalidOperationException)
+            {
+                // 未表示または終了処理中のオーナーウィンドウ指定時は CenterScreen へ安全フォールバックする
+            }
         }
+
+        dialog.WindowStartupLocation = WindowStartupLocation.CenterScreen;
+        dialog.ShowInTaskbar = true;
+        return dialog;
     }
 
     private static void OpenFileLocation(object? parameter)
