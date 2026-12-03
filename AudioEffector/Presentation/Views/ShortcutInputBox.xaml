@@ -8,9 +8,10 @@
              x:Name="root">
     <StackPanel Margin="0,0,0,15">
         <TextBlock Text="{Binding Label, ElementName=root}" Margin="0,0,0,5" Foreground="{DynamicResource SecondaryTextForegroundBrush}"/>
-        <TextBox x:Name="InputTextBox" 
-                 Width="250" HorizontalAlignment="Left" Padding="5" 
-                 IsReadOnly="True" 
+        <TextBox x:Name="InputTextBox"
+                 Style="{DynamicResource StandardTextBoxStyle}"
+                 Width="250" HorizontalAlignment="Left" Padding="8,5"
+                 IsReadOnly="True"
                  Focusable="True"
                  Cursor="Hand"
                  PreviewKeyDown="InputTextBox_PreviewKeyDown"

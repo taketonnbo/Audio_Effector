@@ -784,25 +784,17 @@
                                             <ColumnDefinition Width="Auto"/>
                                         </Grid.ColumnDefinitions>
                                         <TextBox Grid.Column="0"
+                                                 Style="{DynamicResource StandardTextBoxStyle}"
                                                  Text="{Binding EditingTimestampText, UpdateSourceTrigger=PropertyChanged}"
                                                  FontFamily="Consolas"
                                                  FontSize="11"
-                                                 Background="{DynamicResource ControlBackgroundBrush}"
-                                                 Foreground="{DynamicResource TextForegroundBrush}"
-                                                 CaretBrush="{DynamicResource NeonCyanBrush}"
-                                                 BorderBrush="{DynamicResource BorderBrush}"
-                                                 BorderThickness="1"
                                                  Padding="4,3"
                                                  Margin="0,0,6,0"
                                                  KeyDown="EditTextBox_KeyDown"/>
                                         <TextBox Grid.Column="1"
+                                                 Style="{DynamicResource StandardTextBoxStyle}"
                                                  Text="{Binding EditingLyricText, UpdateSourceTrigger=PropertyChanged}"
                                                  FontSize="13"
-                                                 Background="{DynamicResource ControlBackgroundBrush}"
-                                                 Foreground="{DynamicResource TextForegroundBrush}"
-                                                 CaretBrush="{DynamicResource NeonCyanBrush}"
-                                                 BorderBrush="{DynamicResource BorderBrush}"
-                                                 BorderThickness="1"
                                                  Padding="6,3"
                                                  Margin="0,0,6,0"
                                                  KeyDown="EditTextBox_KeyDown"/>

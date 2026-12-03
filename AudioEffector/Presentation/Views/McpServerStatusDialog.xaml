@@ -105,16 +105,12 @@
 
                             <TextBox x:Name="PipeNameTextBox"
                                      Grid.Column="0"
+                                     Style="{DynamicResource StandardTextBoxStyle}"
                                      IsReadOnly="True"
                                      TextWrapping="NoWrap"
-                                     VerticalContentAlignment="Center"
                                      FontFamily="Consolas"
                                      FontSize="11.5"
-                                     Padding="8,5"
-                                     Background="{DynamicResource ControlBackgroundBrush}"
-                                     Foreground="{DynamicResource TextForegroundBrush}"
-                                     BorderBrush="{DynamicResource BorderBrush}"
-                                     BorderThickness="1"/>
+                                     Padding="8,5"/>
 
                             <Button x:Name="CopyPipeNameButton"
                                     Grid.Column="1"
@@ -150,19 +146,17 @@
                         <TextBox x:Name="DataDirectoryTextBox"
                                  Grid.Row="1"
                                  Grid.Column="1"
+                                 Style="{DynamicResource StandardTextBoxStyle}"
                                  IsReadOnly="True"
                                  TextWrapping="Wrap"
+                                 VerticalContentAlignment="Top"
                                  MaxHeight="68"
                                  VerticalScrollBarVisibility="Auto"
                                  HorizontalScrollBarVisibility="Disabled"
                                  FontFamily="Consolas"
                                  FontSize="11.5"
                                  Padding="8,5"
-                                 Margin="0,6,0,0"
-                                 Background="{DynamicResource ControlBackgroundBrush}"
-                                 Foreground="{DynamicResource TextForegroundBrush}"
-                                 BorderBrush="{DynamicResource BorderBrush}"
-                                 BorderThickness="1"/>
+                                 Margin="0,6,0,0"/>
                     </Grid>
                 </StackPanel>
             </Border>

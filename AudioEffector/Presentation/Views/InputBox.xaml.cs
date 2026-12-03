@@ -209,6 +209,20 @@ public partial class InputBox : Window, INotifyPropertyChanged
             _canConfirm = canConfirm;
             OnPropertyChanged(nameof(CanConfirm));
         }
+
+        UpdateInputBorderBrush();
+    }
+
+    private void UpdateInputBorderBrush()
+    {
+        if (HasValidationError)
+        {
+            InputTextBox.SetResourceReference(System.Windows.Controls.Control.BorderBrushProperty, "DangerBrush");
+        }
+        else
+        {
+            InputTextBox.ClearValue(System.Windows.Controls.Control.BorderBrushProperty);
+        }
     }
 
     private string? EvaluateValidationError(string value)

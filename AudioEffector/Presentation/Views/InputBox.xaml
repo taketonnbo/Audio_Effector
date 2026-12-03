@@ -14,21 +14,6 @@
         Foreground="{DynamicResource TextForegroundBrush}"
         FontFamily="Segoe UI">
     <Window.Resources>
-        <Style x:Key="InputDialogTextBoxStyle" TargetType="TextBox">
-            <Setter Property="Background" Value="{DynamicResource ControlBackgroundBrush}"/>
-            <Setter Property="Foreground" Value="{DynamicResource TextForegroundBrush}"/>
-            <Setter Property="CaretBrush" Value="{DynamicResource TextForegroundBrush}"/>
-            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}"/>
-            <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="Padding" Value="8,6"/>
-            <Setter Property="FontSize" Value="13"/>
-            <Style.Triggers>
-                <DataTrigger Binding="{Binding HasValidationError}" Value="True">
-                    <Setter Property="BorderBrush" Value="{DynamicResource DangerBrush}"/>
-                </DataTrigger>
-            </Style.Triggers>
-        </Style>
-
         <Style x:Key="ValidationErrorTextStyle" TargetType="TextBlock">
             <Setter Property="Foreground" Value="{DynamicResource DangerBrush}"/>
             <Setter Property="FontSize" Value="12"/>
@@ -87,7 +72,9 @@
             <TextBox x:Name="InputTextBox"
                      Grid.Row="2"
                      Text="{Binding InputText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                     Style="{StaticResource InputDialogTextBoxStyle}"/>
+                     Style="{DynamicResource StandardTextBoxStyle}"
+                     Padding="8,6"
+                     FontSize="13"/>
 
             <!-- インラインバリデーションエラー -->
             <TextBlock x:Name="ValidationErrorTextBlock"

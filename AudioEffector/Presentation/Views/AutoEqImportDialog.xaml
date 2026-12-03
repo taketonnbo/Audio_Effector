@@ -34,13 +34,9 @@
                        Margin="0,0,8,0"/>
             <TextBox x:Name="PresetNameTextBox"
                      Grid.Column="1"
+                     Style="{DynamicResource StandardTextBoxStyle}"
                      Height="28"
-                     VerticalContentAlignment="Center"
                      Padding="6,2"
-                     Background="{DynamicResource ControlBackgroundBrush}"
-                     Foreground="{DynamicResource TextForegroundBrush}"
-                     BorderBrush="{DynamicResource BorderBrush}"
-                     CaretBrush="{DynamicResource TextForegroundBrush}"
                      Margin="0,0,8,0"
                      TextChanged="OnPresetNameTextChanged"/>
             <Button x:Name="BrowseFileButton"
@@ -63,16 +59,14 @@
         <!-- Profile Text Input -->
         <TextBox x:Name="ProfileTextBox"
                  Grid.Row="2"
+                 Style="{DynamicResource StandardTextBoxStyle}"
                  AcceptsReturn="True"
+                 VerticalContentAlignment="Top"
                  VerticalScrollBarVisibility="Auto"
                  HorizontalScrollBarVisibility="Auto"
                  FontFamily="Consolas"
                  FontSize="12"
                  Padding="8"
-                 Background="{DynamicResource ControlBackgroundBrush}"
-                 Foreground="{DynamicResource TextForegroundBrush}"
-                 BorderBrush="{DynamicResource BorderBrush}"
-                 CaretBrush="{DynamicResource TextForegroundBrush}"
                  TextChanged="OnProfileTextChanged"/>
 
         <!-- Inline Error Banner -->

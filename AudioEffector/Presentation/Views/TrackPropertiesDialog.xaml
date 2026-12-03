@@ -170,19 +170,17 @@
                         <TextBox x:Name="FilePathTextBox"
                                  Grid.Row="1"
                                  Grid.Column="1"
+                                 Style="{DynamicResource StandardTextBoxStyle}"
                                  IsReadOnly="True"
                                  TextWrapping="Wrap"
+                                 VerticalContentAlignment="Top"
                                  MaxHeight="68"
                                  VerticalScrollBarVisibility="Auto"
                                  HorizontalScrollBarVisibility="Disabled"
                                  FontFamily="Consolas"
                                  FontSize="11.5"
                                  Padding="8,5"
-                                 Margin="0,4,0,0"
-                                 Background="{DynamicResource ControlBackgroundBrush}"
-                                 Foreground="{DynamicResource TextForegroundBrush}"
-                                 BorderBrush="{DynamicResource BorderBrush}"
-                                 BorderThickness="1"/>
+                                 Margin="0,4,0,0"/>
                     </Grid>
                 </StackPanel>
             </Border>

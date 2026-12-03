@@ -31,20 +31,14 @@
                         <ColumnDefinition Width="Auto"/>
                         <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
-                    <ComboBox Grid.Column="0" ItemsSource="{Binding RemovableDrives}" SelectedItem="{Binding SelectedDevice}" 
-                              Height="30"
-                              Background="{DynamicResource ControlBackgroundHighlightBrush}" Foreground="{DynamicResource TextForegroundBrush}" BorderThickness="0" VerticalContentAlignment="Center" Padding="5,0">
+                    <ComboBox Grid.Column="0" ItemsSource="{Binding RemovableDrives}" SelectedItem="{Binding SelectedDevice}"
+                              Style="{DynamicResource NeonComboBoxStyle}"
+                              Height="30">
                         <ComboBox.ItemTemplate>
                             <DataTemplate>
                                 <TextBlock Text="{Binding Name}" Foreground="{DynamicResource TextForegroundBrush}"/>
                             </DataTemplate>
                         </ComboBox.ItemTemplate>
-                        <ComboBox.Resources>
-                            <Style TargetType="ComboBoxItem">
-                                <Setter Property="Background" Value="{DynamicResource ControlBackgroundBrush}"/>
-                                <Setter Property="Foreground" Value="{DynamicResource TextForegroundBrush}"/>
-                            </Style>
-                        </ComboBox.Resources>
                     </ComboBox>
 
                     <Button Grid.Column="1" Content="↻ 機器を再検出" Command="{Binding RefreshDrivesCommand}"
