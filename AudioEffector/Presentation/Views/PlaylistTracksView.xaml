@@ -54,7 +54,7 @@
                     <!-- Close Button (X) -->
                     <Button Grid.Column="2" Content="X" Command="{Binding ShowPlaylistSelectorCommand}"
                             Width="40" Height="40" Background="Transparent" BorderThickness="0" 
-                            Foreground="{StaticResource NeonCyanBrush}" FontSize="18" FontWeight="Bold" ToolTip="Close Playlist"/>
+                            Foreground="{DynamicResource NeonCyanBrush}" FontSize="18" FontWeight="Bold" ToolTip="Close Playlist"/>
                 </Grid>
 
                 <ListBox Grid.Row="1"
