@@ -770,20 +770,11 @@
                             
                             <!-- Quality Info (Hi-Res Text Badge without extra icons) -->
                             <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
-                                <Border Background="{DynamicResource ControlBackgroundBrush}" CornerRadius="3" Padding="5,1" Margin="0,0,6,0" VerticalAlignment="Center">
-                                    <Border.Style>
-                                        <Style TargetType="Border">
-                                            <Setter Property="Visibility" Value="Visible"/>
-                                            <Style.Triggers>
-                                                <DataTrigger Binding="{Binding CurrentTrack.QualityLabel}" Value="">
-                                                    <Setter Property="Visibility" Value="Collapsed"/>
-                                                </DataTrigger>
-                                                <DataTrigger Binding="{Binding CurrentTrack.QualityLabel}" Value="{x:Null}">
-                                                    <Setter Property="Visibility" Value="Collapsed"/>
-                                                </DataTrigger>
-                                            </Style.Triggers>
-                                        </Style>
-                                    </Border.Style>
+                                <Border Style="{DynamicResource FormatBadgeBorderStyle}"
+                                        Tag="{Binding CurrentTrack.QualityLabel, TargetNullValue='', FallbackValue=''}"
+                                        BorderThickness="0"
+                                        Padding="5,1"
+                                        Margin="0,0,6,0">
                                     <TextBlock Text="{Binding CurrentTrack.QualityLabel}" FontSize="9" Foreground="{DynamicResource HiResBadgeBrush}" FontWeight="Bold"/>
                                 </Border>
                                 <TextBlock Text="{Binding CurrentTrack.QualityInfo}" FontSize="10" Foreground="{DynamicResource MutedTextForegroundBrush}" VerticalAlignment="Center" FontFamily="Consolas"/>
@@ -1180,20 +1171,11 @@
                             
                             <!-- Quality Info -->
                             <StackPanel Orientation="Horizontal" Margin="0,3,0,0">
-                                <Border Background="{DynamicResource ControlBackgroundBrush}" CornerRadius="3" Padding="4,1" Margin="0,0,6,0" VerticalAlignment="Center">
-                                    <Border.Style>
-                                        <Style TargetType="Border">
-                                            <Setter Property="Visibility" Value="Visible"/>
-                                            <Style.Triggers>
-                                                <DataTrigger Binding="{Binding CurrentTrack.QualityLabel}" Value="">
-                                                    <Setter Property="Visibility" Value="Collapsed"/>
-                                                </DataTrigger>
-                                                <DataTrigger Binding="{Binding CurrentTrack.QualityLabel}" Value="{x:Null}">
-                                                    <Setter Property="Visibility" Value="Collapsed"/>
-                                                </DataTrigger>
-                                            </Style.Triggers>
-                                        </Style>
-                                    </Border.Style>
+                                <Border Style="{DynamicResource FormatBadgeBorderStyle}"
+                                        Tag="{Binding CurrentTrack.QualityLabel, TargetNullValue='', FallbackValue=''}"
+                                        BorderThickness="0"
+                                        Padding="4,1"
+                                        Margin="0,0,6,0">
                                     <TextBlock Text="{Binding CurrentTrack.QualityLabel}" FontSize="8" Foreground="{DynamicResource HiResBadgeBrush}" FontWeight="Bold"/>
                                 </Border>
                                 <TextBlock Text="{Binding CurrentTrack.QualityInfo}" FontSize="9" Foreground="{DynamicResource MutedTextForegroundBrush}" VerticalAlignment="Center" FontFamily="Consolas"/>
@@ -1342,140 +1324,29 @@
                         <!-- 歌詞タブ -->
                         <Button x:Name="RightExtensionLyricsTabButton"
                                 Content="歌詞"
+                                Style="{DynamicResource UnderlineTabButtonStyle}"
+                                Tag="{Binding IsLyricsTabSelected}"
                                 Command="{Binding SelectRightExtensionTabCommand}"
                                 CommandParameter="{x:Static vm:RightExtensionPanelType.Lyrics}"
-                                Cursor="Hand"
-                                FocusVisualStyle="{x:Null}"
-                                AutomationProperties.Name="歌詞タブ">
-                            <Button.Style>
-                                <Style TargetType="Button">
-                                    <Setter Property="Height" Value="34"/>
-                                    <Setter Property="Background" Value="Transparent"/>
-                                    <Setter Property="Foreground" Value="{DynamicResource SecondaryTextForegroundBrush}"/>
-                                    <Setter Property="BorderBrush" Value="Transparent"/>
-                                    <Setter Property="BorderThickness" Value="0,0,0,2"/>
-                                    <Setter Property="FontSize" Value="12"/>
-                                    <Setter Property="FontWeight" Value="Normal"/>
-                                    <Setter Property="Template">
-                                        <Setter.Value>
-                                            <ControlTemplate TargetType="Button">
-                                                <Border x:Name="TabBorder"
-                                                        Background="{TemplateBinding Background}"
-                                                        BorderBrush="{TemplateBinding BorderBrush}"
-                                                        BorderThickness="{TemplateBinding BorderThickness}">
-                                                    <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                                                </Border>
-                                                <ControlTemplate.Triggers>
-                                                    <Trigger Property="IsMouseOver" Value="True">
-                                                        <Setter TargetName="TabBorder" Property="Background" Value="{DynamicResource ControlBackgroundHighlightBrush}"/>
-                                                        <Setter Property="Foreground" Value="{DynamicResource TextForegroundBrush}"/>
-                                                    </Trigger>
-                                                </ControlTemplate.Triggers>
-                                            </ControlTemplate>
-                                        </Setter.Value>
-                                    </Setter>
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding IsLyricsTabSelected}" Value="True">
-                                            <Setter Property="Foreground" Value="{DynamicResource NeonCyanBrush}"/>
-                                            <Setter Property="BorderBrush" Value="{DynamicResource NeonCyanBrush}"/>
-                                            <Setter Property="FontWeight" Value="SemiBold"/>
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </Button.Style>
-                        </Button>
+                                AutomationProperties.Name="歌詞タブ"/>
 
                         <!-- ダッシュボードタブ -->
                         <Button x:Name="RightExtensionDashboardTabButton"
                                 Content="ダッシュボード"
+                                Style="{DynamicResource UnderlineTabButtonStyle}"
+                                Tag="{Binding IsDashboardTabSelected}"
                                 Command="{Binding SelectRightExtensionTabCommand}"
                                 CommandParameter="{x:Static vm:RightExtensionPanelType.Dashboard}"
-                                Cursor="Hand"
-                                FocusVisualStyle="{x:Null}"
-                                AutomationProperties.Name="ダッシュボードタブ">
-                            <Button.Style>
-                                <Style TargetType="Button">
-                                    <Setter Property="Height" Value="34"/>
-                                    <Setter Property="Background" Value="Transparent"/>
-                                    <Setter Property="Foreground" Value="{DynamicResource SecondaryTextForegroundBrush}"/>
-                                    <Setter Property="BorderBrush" Value="Transparent"/>
-                                    <Setter Property="BorderThickness" Value="0,0,0,2"/>
-                                    <Setter Property="FontSize" Value="12"/>
-                                    <Setter Property="FontWeight" Value="Normal"/>
-                                    <Setter Property="Template">
-                                        <Setter.Value>
-                                            <ControlTemplate TargetType="Button">
-                                                <Border x:Name="TabBorder"
-                                                        Background="{TemplateBinding Background}"
-                                                        BorderBrush="{TemplateBinding BorderBrush}"
-                                                        BorderThickness="{TemplateBinding BorderThickness}">
-                                                    <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                                                </Border>
-                                                <ControlTemplate.Triggers>
-                                                    <Trigger Property="IsMouseOver" Value="True">
-                                                        <Setter TargetName="TabBorder" Property="Background" Value="{DynamicResource ControlBackgroundHighlightBrush}"/>
-                                                        <Setter Property="Foreground" Value="{DynamicResource TextForegroundBrush}"/>
-                                                    </Trigger>
-                                                </ControlTemplate.Triggers>
-                                            </ControlTemplate>
-                                        </Setter.Value>
-                                    </Setter>
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding IsDashboardTabSelected}" Value="True">
-                                            <Setter Property="Foreground" Value="{DynamicResource NeonCyanBrush}"/>
-                                            <Setter Property="BorderBrush" Value="{DynamicResource NeonCyanBrush}"/>
-                                            <Setter Property="FontWeight" Value="SemiBold"/>
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </Button.Style>
-                        </Button>
+                                AutomationProperties.Name="ダッシュボードタブ"/>
 
                         <!-- タグタブ -->
                         <Button x:Name="RightExtensionTagsTabButton"
                                 Content="タグ"
+                                Style="{DynamicResource UnderlineTabButtonStyle}"
+                                Tag="{Binding IsTagsTabSelected}"
                                 Command="{Binding SelectRightExtensionTabCommand}"
                                 CommandParameter="{x:Static vm:RightExtensionPanelType.Tags}"
-                                Cursor="Hand"
-                                FocusVisualStyle="{x:Null}"
-                                AutomationProperties.Name="タグタブ">
-                            <Button.Style>
-                                <Style TargetType="Button">
-                                    <Setter Property="Height" Value="34"/>
-                                    <Setter Property="Background" Value="Transparent"/>
-                                    <Setter Property="Foreground" Value="{DynamicResource SecondaryTextForegroundBrush}"/>
-                                    <Setter Property="BorderBrush" Value="Transparent"/>
-                                    <Setter Property="BorderThickness" Value="0,0,0,2"/>
-                                    <Setter Property="FontSize" Value="12"/>
-                                    <Setter Property="FontWeight" Value="Normal"/>
-                                    <Setter Property="Template">
-                                        <Setter.Value>
-                                            <ControlTemplate TargetType="Button">
-                                                <Border x:Name="TabBorder"
-                                                        Background="{TemplateBinding Background}"
-                                                        BorderBrush="{TemplateBinding BorderBrush}"
-                                                        BorderThickness="{TemplateBinding BorderThickness}">
-                                                    <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                                                </Border>
-                                                <ControlTemplate.Triggers>
-                                                    <Trigger Property="IsMouseOver" Value="True">
-                                                        <Setter TargetName="TabBorder" Property="Background" Value="{DynamicResource ControlBackgroundHighlightBrush}"/>
-                                                        <Setter Property="Foreground" Value="{DynamicResource TextForegroundBrush}"/>
-                                                    </Trigger>
-                                                </ControlTemplate.Triggers>
-                                            </ControlTemplate>
-                                        </Setter.Value>
-                                    </Setter>
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding IsTagsTabSelected}" Value="True">
-                                            <Setter Property="Foreground" Value="{DynamicResource NeonCyanBrush}"/>
-                                            <Setter Property="BorderBrush" Value="{DynamicResource NeonCyanBrush}"/>
-                                            <Setter Property="FontWeight" Value="SemiBold"/>
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </Button.Style>
-                        </Button>
+                                AutomationProperties.Name="タグタブ"/>
                     </UniformGrid>
                 </Border>
 

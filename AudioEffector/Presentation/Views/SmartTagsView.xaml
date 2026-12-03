@@ -12,35 +12,6 @@
     <UserControl.Resources>
         <BooleanToVisibilityConverter x:Key="LocalBoolToVis"/>
 
-        <!-- AND / OR セグメントボタン -->
-        <Style x:Key="MatchModeSegmentButtonStyle" TargetType="Button">
-            <Setter Property="Background" Value="Transparent"/>
-            <Setter Property="Foreground" Value="{DynamicResource SecondaryTextForegroundBrush}"/>
-            <Setter Property="BorderThickness" Value="0"/>
-            <Setter Property="FontSize" Value="11"/>
-            <Setter Property="FontWeight" Value="SemiBold"/>
-            <Setter Property="Padding" Value="10,4"/>
-            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
-            <Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border x:Name="SegmentBorder"
-                                Background="{TemplateBinding Background}"
-                                CornerRadius="4"
-                                Padding="{TemplateBinding Padding}">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="SegmentBorder" Property="Opacity" Value="0.82"/>
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-
         <!-- タグ削除ミニボタン (×) -->
         <Style x:Key="TagChipRemoveButtonStyle" TargetType="Button">
             <Setter Property="Background" Value="Transparent"/>
@@ -184,13 +155,9 @@
                                 <ColumnDefinition Width="Auto"/>
                             </Grid.ColumnDefinitions>
                             <Border Grid.Column="0"
-                                    Background="{DynamicResource ControlBackgroundHighlightBrush}"
-                                    BorderBrush="{DynamicResource NeonCyanBrush}"
-                                    BorderThickness="1"
-                                    CornerRadius="4"
+                                    Style="{DynamicResource StatusBadgeBorderStyle}"
                                     Padding="8,3"
-                                    HorizontalAlignment="Left"
-                                    VerticalAlignment="Center">
+                                    HorizontalAlignment="Left">
                                 <TextBlock Text="選択中の曲を表示中"
                                            FontSize="10"
                                            FontWeight="SemiBold"
@@ -251,11 +218,7 @@
                             </ItemsControl.ItemsPanel>
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
-                                    <Border Background="{DynamicResource PanelBackgroundBrush}"
-                                            BorderBrush="{DynamicResource NeonCyanBrush}"
-                                            BorderThickness="1"
-                                            CornerRadius="12"
-                                            Padding="8,3"
+                                    <Border Style="{DynamicResource TagChipBorderStyle}"
                                             Margin="0,0,6,6">
                                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                             <TextBlock Text="{Binding StringFormat='#{0}'}"
@@ -388,68 +351,26 @@
                             <StackPanel Orientation="Horizontal">
                                 <Button x:Name="MatchModeAndButton"
                                         Content="AND"
+                                        Style="{DynamicResource SegmentToggleButtonStyle}"
+                                        Tag="{Binding IsAndMatchMode}"
+                                        Background="Transparent"
+                                        BorderBrush="Transparent"
+                                        FontSize="11"
+                                        Padding="10,4"
                                         Command="{Binding SetMatchModeCommand}"
                                         CommandParameter="{x:Static domain:TagMatchMode.And}"
-                                        AutomationProperties.Name="AND 条件に切り替え">
-                                    <Button.Style>
-                                        <Style TargetType="Button" BasedOn="{StaticResource MatchModeSegmentButtonStyle}">
-                                            <Style.Triggers>
-                                                <MultiDataTrigger>
-                                                    <MultiDataTrigger.Conditions>
-                                                        <Condition Binding="{Binding IsAndMatchMode}" Value="False"/>
-                                                        <Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource Self}}" Value="True"/>
-                                                    </MultiDataTrigger.Conditions>
-                                                    <Setter Property="Background" Value="{DynamicResource ControlBackgroundHighlightBrush}"/>
-                                                    <Setter Property="Foreground" Value="{DynamicResource TextForegroundBrush}"/>
-                                                </MultiDataTrigger>
-                                                <DataTrigger Binding="{Binding IsAndMatchMode}" Value="True">
-                                                    <Setter Property="Background" Value="{DynamicResource NeonCyanBrush}"/>
-                                                    <Setter Property="Foreground" Value="{DynamicResource InverseTextForegroundBrush}"/>
-                                                </DataTrigger>
-                                                <MultiDataTrigger>
-                                                    <MultiDataTrigger.Conditions>
-                                                        <Condition Binding="{Binding IsAndMatchMode}" Value="True"/>
-                                                        <Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource Self}}" Value="True"/>
-                                                    </MultiDataTrigger.Conditions>
-                                                    <Setter Property="Background" Value="{DynamicResource DarkNeonCyanBrush}"/>
-                                                    <Setter Property="Foreground" Value="{DynamicResource InverseTextForegroundBrush}"/>
-                                                </MultiDataTrigger>
-                                            </Style.Triggers>
-                                        </Style>
-                                    </Button.Style>
-                                </Button>
+                                        AutomationProperties.Name="AND 条件に切り替え"/>
                                 <Button x:Name="MatchModeOrButton"
                                         Content="OR"
+                                        Style="{DynamicResource SegmentToggleButtonStyle}"
+                                        Tag="{Binding IsOrMatchMode}"
+                                        Background="Transparent"
+                                        BorderBrush="Transparent"
+                                        FontSize="11"
+                                        Padding="10,4"
                                         Command="{Binding SetMatchModeCommand}"
                                         CommandParameter="{x:Static domain:TagMatchMode.Or}"
-                                        AutomationProperties.Name="OR 条件に切り替え">
-                                    <Button.Style>
-                                        <Style TargetType="Button" BasedOn="{StaticResource MatchModeSegmentButtonStyle}">
-                                            <Style.Triggers>
-                                                <MultiDataTrigger>
-                                                    <MultiDataTrigger.Conditions>
-                                                        <Condition Binding="{Binding IsOrMatchMode}" Value="False"/>
-                                                        <Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource Self}}" Value="True"/>
-                                                    </MultiDataTrigger.Conditions>
-                                                    <Setter Property="Background" Value="{DynamicResource ControlBackgroundHighlightBrush}"/>
-                                                    <Setter Property="Foreground" Value="{DynamicResource TextForegroundBrush}"/>
-                                                </MultiDataTrigger>
-                                                <DataTrigger Binding="{Binding IsOrMatchMode}" Value="True">
-                                                    <Setter Property="Background" Value="{DynamicResource NeonCyanBrush}"/>
-                                                    <Setter Property="Foreground" Value="{DynamicResource InverseTextForegroundBrush}"/>
-                                                </DataTrigger>
-                                                <MultiDataTrigger>
-                                                    <MultiDataTrigger.Conditions>
-                                                        <Condition Binding="{Binding IsOrMatchMode}" Value="True"/>
-                                                        <Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource Self}}" Value="True"/>
-                                                    </MultiDataTrigger.Conditions>
-                                                    <Setter Property="Background" Value="{DynamicResource DarkNeonCyanBrush}"/>
-                                                    <Setter Property="Foreground" Value="{DynamicResource InverseTextForegroundBrush}"/>
-                                                </MultiDataTrigger>
-                                            </Style.Triggers>
-                                        </Style>
-                                    </Button.Style>
-                                </Button>
+                                        AutomationProperties.Name="OR 条件に切り替え"/>
                             </StackPanel>
                         </Border>
 
