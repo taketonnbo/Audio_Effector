@@ -558,6 +558,73 @@ public sealed class SettingsApplicationServiceTests
         }
     }
 
+    /// <summary>
+    /// QuickAccessFolders と RecentScannedFolders の永続化・再読み込み・キャッシュクローン独立性・旧 settings.json 後方互換を検証します
+    /// </summary>
+    [Fact]
+    public void LoadAndSaveSettings_クイックアクセスと最近スキャン履歴が永続化されクローン独立性が保たれること()
+    {
+        // Arrange
+        string tempDir = CreateTempDir();
+        try
+        {
+            using var lockHelper = new CountingFileLockHelper();
+            var dataDirProvider = new StubDataDirectoryProvider(tempDir);
+            string settingsPath = Path.Combine(tempDir, "settings.json");
+            File.WriteAllText(settingsPath, "{\"Theme\":0,\"LastLibraryPath\":\"C:\\\\Music\"}");
+
+            using var sut = new SettingsApplicationService(Mock.Of<ISettingsRepository>(), dataDirProvider, lockHelper);
+            DateTime scannedAt = new(2026, 12, 3, 10, 30, 0, DateTimeKind.Utc);
+
+            // Act 1: 旧 JSON 読み込み
+            AppSettings legacy = sut.LoadSettings();
+
+            // Assert 1
+            Assert.Empty(legacy.QuickAccessFolders);
+            Assert.Empty(legacy.RecentScannedFolders);
+
+            // Act 2: 更新して保存
+            sut.UpdateSettings(s =>
+            {
+                s.QuickAccessFolders = new()
+                {
+                    new QuickAccessFolderEntry { Name = "お気に入りFLAC", Path = @"D:\FLAC" },
+                };
+                s.RecentScannedFolders = new()
+                {
+                    new RecentScannedFolderEntry { Path = @"D:\FLAC", LastScannedAtUtc = scannedAt },
+                };
+            });
+
+            // キャッシュから返却されたインスタンスを破壊しても内部キャッシュへ波及しないことを確認
+            AppSettings cachedCopy = sut.LoadSettings();
+            cachedCopy.QuickAccessFolders[0].Name = "書き換え";
+            cachedCopy.RecentScannedFolders.Clear();
+
+            AppSettings secondCachedCopy = sut.LoadSettings();
+
+            // 別インスタンスでディスクから再読み込み
+            using var reloadedSut = new SettingsApplicationService(Mock.Of<ISettingsRepository>(), dataDirProvider, lockHelper);
+            AppSettings persisted = reloadedSut.LoadSettings();
+
+            // Assert 2
+            Assert.Single(secondCachedCopy.QuickAccessFolders);
+            Assert.Equal("お気に入りFLAC", secondCachedCopy.QuickAccessFolders[0].Name);
+            Assert.Single(secondCachedCopy.RecentScannedFolders);
+
+            Assert.Single(persisted.QuickAccessFolders);
+            Assert.Equal("お気に入りFLAC", persisted.QuickAccessFolders[0].Name);
+            Assert.Equal(@"D:\FLAC", persisted.QuickAccessFolders[0].Path);
+            Assert.Single(persisted.RecentScannedFolders);
+            Assert.Equal(@"D:\FLAC", persisted.RecentScannedFolders[0].Path);
+            Assert.Equal(scannedAt, persisted.RecentScannedFolders[0].LastScannedAtUtc);
+        }
+        finally
+        {
+            CleanupDir(tempDir);
+        }
+    }
+
     private static string CreateTempDir()
     {
         string dir = Path.Combine(Path.GetTempPath(), $"SettingsCacheTest_{Guid.NewGuid():N}");

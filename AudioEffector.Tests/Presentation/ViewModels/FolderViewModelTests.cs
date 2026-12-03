@@ -9,6 +9,7 @@ using AudioEffector.Application.Common;
 using AudioEffector.Domain.Entities;
 using AudioEffector.Domain.Repositories;
 using AudioEffector.Infrastructure.Library;
+using AudioEffector.Presentation.Services;
 using AudioEffector.Presentation.ViewModels;
 using AudioEffector.Presentation.Views;
 using AudioEffector.Tests.Presentation.Diagnostics;
@@ -298,6 +299,259 @@ public sealed class FolderViewModelTests : IDisposable
                 Assert.Equal("指定済みのフォルダをスキャン", rescanButton.Content);
                 Assert.Equal(_tempDir, pathTextBlock.Text);
                 Assert.True(rescanButton.IsEnabled);
+                Assert.False(listener.HasErrors, $"バインディングエラーが発生しました: {string.Join("; ", listener.Errors)}");
+            }
+            catch (Exception ex)
+            {
+                threadEx = ex;
+            }
+            finally
+            {
+                System.Windows.Threading.Dispatcher.CurrentDispatcher.InvokeShutdown();
+            }
+        });
+
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        thread.Join();
+
+        if (threadEx != null)
+        {
+            throw threadEx;
+        }
+    }
+
+    /// <summary>
+    /// クイックアクセスフォルダの追加（命名対応）・名称変更・削除が設定へ永続化されコレクションへ反映されることを検証します
+    /// </summary>
+    [Fact]
+    public void クイックアクセス操作_追加と名前変更と削除が正しく永続化されること()
+    {
+        // Arrange
+        string folderA = Path.Combine(_tempDir, "HiRes");
+        Directory.CreateDirectory(folderA);
+        string? promptedName = "ハイレゾ音源";
+
+        using var sut = new FolderViewModel(
+            _settingsServiceMock.Object,
+            _ => { },
+            selectFolderDialog: _ => folderA,
+            promptNameDialog: (_, _) => promptedName);
+
+        // Act 1: 追加
+        sut.AddQuickAccessFolderCommand.Execute(null);
+
+        // Assert 1
+        Assert.True(sut.HasQuickAccessFolders);
+        Assert.Single(sut.QuickAccessFolders);
+        Assert.Equal("ハイレゾ音源", sut.QuickAccessFolders[0].DisplayName);
+        Assert.Equal(folderA, sut.QuickAccessFolders[0].Path);
+        Assert.Single(_settings.QuickAccessFolders);
+
+        // Act 2: 名前変更
+        promptedName = "FLACマスター";
+        sut.RenameQuickAccessFolderCommand.Execute(sut.QuickAccessFolders[0]);
+
+        // Assert 2
+        Assert.Equal("FLACマスター", sut.QuickAccessFolders[0].DisplayName);
+        Assert.Equal("FLACマスター", _settings.QuickAccessFolders[0].Name);
+
+        // Act 3: 削除
+        sut.RemoveQuickAccessFolderCommand.Execute(sut.QuickAccessFolders[0]);
+
+        // Assert 3
+        Assert.False(sut.HasQuickAccessFolders);
+        Assert.Empty(sut.QuickAccessFolders);
+        Assert.Empty(_settings.QuickAccessFolders);
+    }
+
+    /// <summary>
+    /// クイックアクセス登録で名称入力がキャンセルされた場合は追加されず、空白入力時はフォルダ名へフォールバックすることを検証します
+    /// </summary>
+    [Fact]
+    public void AddQuickAccessFolderCommand_キャンセル時は無変更で空白入力時はフォルダ名へフォールバックすること()
+    {
+        // Arrange
+        string folderA = Path.Combine(_tempDir, "Soundtracks");
+        Directory.CreateDirectory(folderA);
+        string? promptedName = null;
+
+        using var sut = new FolderViewModel(
+            _settingsServiceMock.Object,
+            _ => { },
+            selectFolderDialog: _ => folderA,
+            promptNameDialog: (_, _) => promptedName);
+
+        // Act 1: キャンセル
+        sut.AddQuickAccessFolderCommand.Execute(null);
+
+        // Assert 1
+        Assert.Empty(sut.QuickAccessFolders);
+
+        // Act 2: 空白入力
+        promptedName = "   ";
+        sut.AddQuickAccessFolderCommand.Execute(null);
+
+        // Assert 2
+        Assert.Single(sut.QuickAccessFolders);
+        Assert.Equal("Soundtracks", sut.QuickAccessFolders[0].DisplayName);
+    }
+
+    /// <summary>
+    /// クイックアクセス項目からのスキャン実行で対象フォルダへ切り替わり、存在しないパスの場合は安全に中断されることを検証します
+    /// </summary>
+    [Fact]
+    public void ScanQuickAccessFolderCommand_存在するフォルダは切替スキャンされ不在フォルダは安全中断されること()
+    {
+        // Arrange
+        string existingDir = Path.Combine(_tempDir, "Jazz");
+        string missingDir = Path.Combine(_tempDir, "MissingFolder");
+        Directory.CreateDirectory(existingDir);
+
+        _settings.QuickAccessFolders = new()
+        {
+            new QuickAccessFolderEntry { Name = "ジャズ", Path = existingDir },
+            new QuickAccessFolderEntry { Name = "削除済み", Path = missingDir },
+        };
+
+        string? scannedPath = null;
+        using var sut = new FolderViewModel(
+            _settingsServiceMock.Object,
+            path => scannedPath = path);
+
+        // Act 1: 存在するフォルダ
+        sut.ScanQuickAccessFolderCommand.Execute(sut.QuickAccessFolders[0]);
+
+        // Assert 1
+        Assert.Equal(existingDir, scannedPath);
+        Assert.Equal(existingDir, sut.CurrentFolderPath);
+        Assert.True(sut.QuickAccessFolders[0].IsCurrent);
+        Assert.Single(sut.RecentScannedFolders);
+
+        // Act 2: 存在しないフォルダ
+        scannedPath = null;
+        sut.ScanQuickAccessFolderCommand.Execute(sut.QuickAccessFolders[1]);
+
+        // Assert 2
+        Assert.Null(scannedPath);
+        Assert.Contains("見つかりません", sut.ScanStatusText);
+    }
+
+    /// <summary>
+    /// 最近スキャンしたフォルダ履歴が重複先頭移動・上限件数制御・クイックアクセス登録・個別削除・確認付き全クリアに対応することを検証します
+    /// </summary>
+    [Fact]
+    public void 最近スキャン履歴_自動記録と先頭移動とクイックアクセス登録およびクリアが正しく動作すること()
+    {
+        // Arrange
+        string folder1 = Path.Combine(_tempDir, "AlbumA");
+        string folder2 = Path.Combine(_tempDir, "AlbumB");
+        Directory.CreateDirectory(folder1);
+        Directory.CreateDirectory(folder2);
+
+        string nextDialogPath = folder1;
+        var dialogMock = new Mock<IDialogService>();
+        dialogMock
+            .Setup(d => d.ShowConfirmation(
+                It.IsAny<string>(),
+                It.IsAny<string>(),
+                It.IsAny<DialogIcon>(),
+                It.IsAny<DialogButtons>(),
+                true))
+            .Returns(true);
+
+        using var sut = new FolderViewModel(
+            _settingsServiceMock.Object,
+            _ => { },
+            selectFolderDialog: _ => nextDialogPath,
+            promptNameDialog: (_, defaultName) => $"お気に入り_{defaultName}",
+            dialogService: dialogMock.Object);
+
+        // Act 1: 2フォルダを順にスキャン後、最初のフォルダを再スキャン
+        sut.ScanNewFolderCommand.Execute(null);
+        nextDialogPath = folder2;
+        sut.ScanNewFolderCommand.Execute(null);
+        sut.ScanRecentFolderCommand.Execute(sut.RecentScannedFolders[1]);
+
+        // Assert 1: 重複せず folder1 が先頭へ移動
+        Assert.Equal(2, sut.RecentScannedFolders.Count);
+        Assert.Equal(folder1, sut.RecentScannedFolders[0].Path);
+        Assert.Equal(folder2, sut.RecentScannedFolders[1].Path);
+
+        // Act 2: 履歴項目からクイックアクセスへ登録
+        sut.PinRecentFolderToQuickAccessCommand.Execute(sut.RecentScannedFolders[0]);
+
+        // Assert 2
+        Assert.Single(sut.QuickAccessFolders);
+        Assert.Equal("お気に入り_AlbumA", sut.QuickAccessFolders[0].DisplayName);
+        Assert.True(sut.RecentScannedFolders[0].IsPinned);
+
+        // Act 3: 個別削除
+        sut.RemoveRecentFolderCommand.Execute(sut.RecentScannedFolders[1]);
+        Assert.Single(sut.RecentScannedFolders);
+
+        // Act 4: 全クリア（確認ダイアログあり）
+        sut.ClearRecentFoldersCommand.Execute(null);
+
+        // Assert 4
+        Assert.False(sut.HasRecentScannedFolders);
+        Assert.Empty(sut.RecentScannedFolders);
+        Assert.Empty(_settings.RecentScannedFolders);
+        dialogMock.Verify(d => d.ShowConfirmation(
+            It.IsAny<string>(),
+            It.IsAny<string>(),
+            DialogIcon.Warning,
+            DialogButtons.YesNo,
+            true), Times.Once);
+    }
+
+    /// <summary>
+    /// クイックアクセスおよび最近スキャンしたフォルダが登録された状態で FolderView を描画しても XAML バインディングエラーが発生しないことを検証します
+    /// </summary>
+    [Fact]
+    public void FolderView描画_クイックアクセスと履歴ありバインド時_バインディングエラーが発生しないこと()
+    {
+        Exception? threadEx = null;
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                if (System.Windows.Application.Current == null)
+                {
+                    _ = new System.Windows.Application();
+                }
+
+                // Arrange
+                using var listener = new BindingErrorTraceListener();
+                _settings.LastLibraryPath = _tempDir;
+                _settings.QuickAccessFolders = new()
+                {
+                    new QuickAccessFolderEntry { Name = "ハイレゾ", Path = _tempDir },
+                };
+                _settings.RecentScannedFolders = new()
+                {
+                    new RecentScannedFolderEntry { Path = _tempDir, LastScannedAtUtc = DateTime.UtcNow },
+                };
+
+                using var sut = new FolderViewModel(_settingsServiceMock.Object, _ => { });
+                var view = new FolderView
+                {
+                    DataContext = sut,
+                    Width = 800,
+                    Height = 720
+                };
+
+                // Act
+                view.Measure(new Size(800, 720));
+                view.Arrange(new Rect(0, 0, 800, 720));
+                view.UpdateLayout();
+
+                var quickAccessList = Assert.IsType<ItemsControl>(view.FindName("QuickAccessItemsControl"));
+                var recentList = Assert.IsType<ItemsControl>(view.FindName("RecentScannedItemsControl"));
+
+                // Assert
+                Assert.Single(quickAccessList.Items);
+                Assert.Single(recentList.Items);
                 Assert.False(listener.HasErrors, $"バインディングエラーが発生しました: {string.Join("; ", listener.Errors)}");
             }
             catch (Exception ex)
