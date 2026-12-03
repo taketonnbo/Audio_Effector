@@ -1317,6 +1317,77 @@ public class ThemeResourceTests
         }
     }
 
+    /// <summary>
+    /// DestructiveButtonStyle において、IsKeyboardFocused=True トリガーが通常枠線色（DangerBrush）と異なる
+    /// フォーカス枠線色（TextForegroundBrush）へ切り替わることを検証します（PR #767 レビュー指摘再発防止）。
+    /// </summary>
+    [Fact]
+    public void CommonControlStyles_DestructiveButtonStyle_キーボードフォーカス時に通常枠線色と異なるフォーカス表示へ変化すること()
+    {
+        // Arrange
+        string rootDir = FindWorkspaceRoot();
+        string xamlPath = Path.Combine(rootDir, "AudioEffector", "Presentation", "Themes", "CommonControlStyles.xaml");
+        Assert.True(File.Exists(xamlPath), $"CommonControlStyles.xaml が見つかりません: {xamlPath}");
+        var doc = XDocument.Parse(File.ReadAllText(xamlPath));
+
+        // Act
+        var sut = doc.Descendants()
+            .Single(e => e.Name.LocalName == "Style" &&
+                string.Equals(e.Attribute(XamlNamespace + "Key")?.Value, "DestructiveButtonStyle", StringComparison.Ordinal));
+
+        var defaultBorderBrushSetter = sut.Elements()
+            .Single(e => e.Name.LocalName == "Setter" &&
+                string.Equals(e.Attribute("Property")?.Value, "BorderBrush", StringComparison.Ordinal));
+
+        var focusTrigger = sut.Descendants()
+            .Single(e => e.Name.LocalName == "Trigger" &&
+                string.Equals(e.Attribute("Property")?.Value, "IsKeyboardFocused", StringComparison.Ordinal) &&
+                string.Equals(e.Attribute("Value")?.Value, "True", StringComparison.Ordinal));
+
+        var focusBorderBrushSetter = focusTrigger.Elements()
+            .Single(e => e.Name.LocalName == "Setter" &&
+                string.Equals(e.Attribute("Property")?.Value, "BorderBrush", StringComparison.Ordinal));
+
+        // Assert
+        Assert.Equal("{DynamicResource DangerBrush}", defaultBorderBrushSetter.Attribute("Value")?.Value);
+        Assert.Equal("{DynamicResource TextForegroundBrush}", focusBorderBrushSetter.Attribute("Value")?.Value);
+        Assert.NotEqual(defaultBorderBrushSetter.Attribute("Value")?.Value, focusBorderBrushSetter.Attribute("Value")?.Value);
+    }
+
+    /// <summary>
+    /// DeviceSyncView.xaml の TransferSelectedButton が PrimaryButtonStyle の反転文字色（InverseTextForegroundBrush）を継承し、
+    /// 無効時・転送中にコントラスト破綻を招く独自 Foreground 上書きが残存していないことを検証します（PR #767 レビュー指摘再発防止）。
+    /// </summary>
+    [Fact]
+    public void DeviceSyncView_TransferSelectedButton_PrimaryButtonStyleの反転文字色を継承し独自Foreground上書きが残存していないこと()
+    {
+        // Arrange
+        string rootDir = FindWorkspaceRoot();
+        string xamlPath = Path.Combine(rootDir, "AudioEffector", "Presentation", "Views", "DeviceSyncView.xaml");
+        Assert.True(File.Exists(xamlPath), $"DeviceSyncView.xaml が見つかりません: {xamlPath}");
+        var doc = XDocument.Parse(File.ReadAllText(xamlPath));
+
+        // Act
+        var sut = doc.Descendants()
+            .Single(e => e.Name.LocalName == "Button" &&
+                string.Equals(e.Attribute(XamlNamespace + "Name")?.Value, "TransferSelectedButton", StringComparison.Ordinal));
+        var innerTextBlocks = sut.Descendants()
+            .Where(e => e.Name.LocalName == "TextBlock")
+            .ToList();
+        string buttonXml = sut.ToString();
+
+        // Assert
+        Assert.Equal("{DynamicResource PrimaryButtonStyle}", sut.Attribute("Style")?.Value);
+        Assert.Equal(2, innerTextBlocks.Count);
+        foreach (var textBlock in innerTextBlocks)
+        {
+            Assert.Null(textBlock.Attribute("Foreground"));
+        }
+
+        Assert.DoesNotContain("MutedTextForegroundBrush", buttonXml, StringComparison.Ordinal);
+        Assert.DoesNotContain("TextForegroundBrush", buttonXml, StringComparison.Ordinal);
+    }
+
     private static readonly XNamespace XamlNamespace = "http://schemas.microsoft.com/winfx/2006/xaml";
 
     private static readonly HashSet<string> DisallowedNamedColors = typeof(Colors)
