@@ -1,8 +1,11 @@
 using System;
 using System.IO;
+using System.Reflection;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Windows;
 using System.Windows.Media;
+using System.Xml;
 using System.Xml.Linq;
 using Xunit;
 
@@ -429,6 +432,7 @@ public class ThemeResourceTests
 
     /// <summary>
     /// DarkTheme.xaml と LightTheme.xaml の定義済みリソースキー集合が完全に一致していることを検証します。
+    /// 不一致時は不足キー・余剰キーを明確に出力します。
     /// </summary>
     [Fact]
     public void Theme_キー集合比較_DarkThemeとLightThemeのリソースキーが完全に一致すること()
@@ -436,18 +440,31 @@ public class ThemeResourceTests
         RunInStaThread(() =>
         {
             // Arrange
+            var rootDir = FindWorkspaceRoot();
+            var darkPath = Path.Combine(rootDir, "AudioEffector", "Presentation", "Themes", "DarkTheme.xaml");
+            var lightPath = Path.Combine(rootDir, "AudioEffector", "Presentation", "Themes", "LightTheme.xaml");
             var darkUri = new Uri("pack://application:,,,/AudioEffector;component/Presentation/Themes/DarkTheme.xaml");
             var lightUri = new Uri("pack://application:,,,/AudioEffector;component/Presentation/Themes/LightTheme.xaml");
 
             // Act
             var sut = new ResourceDictionary { Source = darkUri };
             var lightDict = new ResourceDictionary { Source = lightUri };
-            var darkKeys = sut.Keys.Cast<object>().Select(k => k.ToString()!).OrderBy(k => k, StringComparer.Ordinal).ToList();
-            var lightKeys = lightDict.Keys.Cast<object>().Select(k => k.ToString()!).OrderBy(k => k, StringComparer.Ordinal).ToList();
+            var runtimeDarkKeys = sut.Keys.Cast<object>().Select(k => k.ToString()!).ToList();
+            var runtimeLightKeys = lightDict.Keys.Cast<object>().Select(k => k.ToString()!).ToList();
+            var runtimeDiff = CompareThemeResourceKeys(runtimeDarkKeys, runtimeLightKeys);
+
+            var xamlDarkKeys = ExtractDefinedResourceKeys(File.ReadAllText(darkPath));
+            var xamlLightKeys = ExtractDefinedResourceKeys(File.ReadAllText(lightPath));
+            var xamlDiff = CompareThemeResourceKeys(xamlDarkKeys, xamlLightKeys);
 
             // Assert
-            Assert.NotEmpty(darkKeys);
-            Assert.Equal(darkKeys, lightKeys);
+            Assert.NotEmpty(runtimeDarkKeys);
+            Assert.True(
+                runtimeDiff.IsMatch,
+                $"ResourceDictionary ロード結果のキー集合が不一致です。{Environment.NewLine}{runtimeDiff.FormatMessage()}");
+            Assert.True(
+                xamlDiff.IsMatch,
+                $"XAML 定義の x:Key 集合が不一致です。{Environment.NewLine}{xamlDiff.FormatMessage()}");
         });
     }
 
@@ -604,54 +621,60 @@ public class ThemeResourceTests
     /// <summary>
     /// AudioEffector/App.xaml および Presentation/Views 配下の全 XAML において、
     /// HEX カラーおよび名前付き色（Transparent 除く）の直書きが 0 件であることを検証します。
-    /// （Issue #746 再発防止）
+    /// 違反時はファイル名・行番号・該当値・テーマトークン利用案内を出力します。
+    /// （Issue #746, #747 再発防止）
     /// </summary>
     [Fact]
     public void ViewsおよびApp_ハードコード色検証_HEXおよび名前付き色の直書きが0件であること()
     {
         // Arrange
         var rootDir = FindWorkspaceRoot();
-        var appDir = Path.Combine(rootDir, "AudioEffector");
-        var xamlFiles = new[] { Path.Combine(appDir, "App.xaml") }
-            .Concat(Directory.GetFiles(Path.Combine(appDir, "Presentation", "Views"), "*.xaml", SearchOption.AllDirectories))
-            .OrderBy(p => p, StringComparer.OrdinalIgnoreCase)
-            .ToList();
-
-        var namedColors = typeof(Colors)
-            .GetProperties(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static)
-            .Select(p => p.Name)
-            .Where(name => !string.Equals(name, "Transparent", StringComparison.Ordinal))
-            .ToHashSet(StringComparer.Ordinal);
-
-        var commentRegex = new System.Text.RegularExpressions.Regex(@"<!--.*?-->", System.Text.RegularExpressions.RegexOptions.Singleline);
-        var hexRegex = new System.Text.RegularExpressions.Regex("\"(#[0-9A-Fa-f]{3,8})\"|>(#[0-9A-Fa-f]{3,8})<");
-        var attrColorRegex = new System.Text.RegularExpressions.Regex(@"(?:Background|Foreground|BorderBrush|Fill|Stroke|Color|Value|OpacityMask|CaretBrush|SelectionBrush|To|From)=""([A-Za-z]+)""");
+        var xamlFiles = GetTargetViewAndAppXamlFiles(rootDir);
+        Assert.NotEmpty(xamlFiles);
 
         // Act
         var sut = new List<string>();
         foreach (string file in xamlFiles)
         {
-            string content = commentRegex.Replace(File.ReadAllText(file), string.Empty);
-            string relativePath = Path.GetRelativePath(rootDir, file);
-
-            foreach (System.Text.RegularExpressions.Match match in hexRegex.Matches(content))
-            {
-                string value = !string.IsNullOrEmpty(match.Groups[1].Value) ? match.Groups[1].Value : match.Groups[2].Value;
-                sut.Add($"{relativePath}: HEX '{value}'");
-            }
-
-            foreach (System.Text.RegularExpressions.Match match in attrColorRegex.Matches(content))
-            {
-                string value = match.Groups[1].Value;
-                if (namedColors.Contains(value))
-                {
-                    sut.Add($"{relativePath}: NamedColor '{value}'");
-                }
-            }
+            string relativePath = Path.GetRelativePath(rootDir, file).Replace('\\', '/');
+            string content = File.ReadAllText(file);
+            sut.AddRange(FindHardcodedColorViolations(relativePath, content));
         }
 
         // Assert
-        Assert.True(sut.Count == 0, $"ハードコード色が残存しています:{Environment.NewLine}{string.Join(Environment.NewLine, sut)}");
+        Assert.True(
+            sut.Count == 0,
+            $"ハードコード色が {sut.Count} 件検出されました:{Environment.NewLine}{string.Join(Environment.NewLine, sut)}");
+    }
+
+    /// <summary>
+    /// AudioEffector/App.xaml および Presentation/Views 配下の全 XAML において、
+    /// すべての {DynamicResource} / {StaticResource} 参照が共通リソース辞書群または当該ファイル内ローカルリソースに定義されていることを検証します。
+    /// （Issue #747 再発防止）
+    /// </summary>
+    [Fact]
+    public void ViewsおよびApp_未定義リソース参照検証_全DynamicResourceおよびStaticResourceが定義済みであること()
+    {
+        // Arrange
+        var rootDir = FindWorkspaceRoot();
+        var xamlFiles = GetTargetViewAndAppXamlFiles(rootDir);
+        var sharedDefinedKeys = CollectSharedDefinedResourceKeys(rootDir);
+        Assert.NotEmpty(xamlFiles);
+        Assert.NotEmpty(sharedDefinedKeys);
+
+        // Act
+        var sut = new List<string>();
+        foreach (string file in xamlFiles)
+        {
+            string relativePath = Path.GetRelativePath(rootDir, file).Replace('\\', '/');
+            string content = File.ReadAllText(file);
+            sut.AddRange(FindUndefinedResourceReferences(relativePath, content, sharedDefinedKeys));
+        }
+
+        // Assert
+        Assert.True(
+            sut.Count == 0,
+            $"未定義のリソース参照が {sut.Count} 件検出されました:{Environment.NewLine}{string.Join(Environment.NewLine, sut)}");
     }
 
     /// <summary>
@@ -687,6 +710,451 @@ public class ThemeResourceTests
                 e.Descendants().Any(c => c.Name.LocalName == "Condition" && c.Attribute("Property")?.Value == "IsMouseOver" && c.Attribute("Value")?.Value == "True") &&
                 e.Descendants().Any(c => c.Name.LocalName == "Condition" && c.Attribute("Property")?.Value == "IsSelected" && c.Attribute("Value")?.Value == "False"));
         Assert.NotNull(multiHoverTrigger);
+    }
+
+    private static readonly HashSet<string> DisallowedNamedColors = typeof(Colors)
+        .GetProperties(BindingFlags.Public | BindingFlags.Static)
+        .Select(p => p.Name)
+        .Where(name => !string.Equals(name, nameof(Colors.Transparent), StringComparison.Ordinal))
+        .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+    private static readonly Regex HexColorValueRegex = new(
+        @"^#(?:[0-9A-Fa-f]{3}|[0-9A-Fa-f]{4}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$",
+        RegexOptions.Compiled);
+
+    private static readonly Regex ResourceExtensionStartRegex = new(
+        @"\{\s*(DynamicResource|StaticResource)(?=\s|\{)",
+        RegexOptions.Compiled);
+
+    private static readonly HashSet<string> ColorPropertyNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Background",
+        "Foreground",
+        "BorderBrush",
+        "Fill",
+        "Stroke",
+        "Color",
+        "CaretBrush",
+        "SelectionBrush",
+        "OpacityMask",
+        "To",
+        "From"
+    };
+
+    private static readonly string[] ColorPropertySuffixes =
+    [
+        "Brush",
+        "Color",
+        "Background",
+        "Foreground",
+        "Fill",
+        "Stroke"
+    ];
+
+    private static readonly HashSet<string> NonColorTextAttributeNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Text",
+        "ToolTip",
+        "Content",
+        "Header",
+        "Tag",
+        "CommandParameter",
+        "StringFormat",
+        "Data",
+        "Name",
+        "Key",
+        "Title"
+    };
+
+    internal sealed record ThemeKeyComparisonResult(
+        IReadOnlyList<string> OnlyInDark,
+        IReadOnlyList<string> OnlyInLight)
+    {
+        public bool IsMatch => OnlyInDark.Count == 0 && OnlyInLight.Count == 0;
+
+        public string FormatMessage()
+        {
+            var lines = new List<string>();
+            if (OnlyInDark.Count > 0)
+            {
+                lines.Add($"DarkTheme.xaml にのみ存在（LightTheme.xaml に不足）[{OnlyInDark.Count}件]: {string.Join(", ", OnlyInDark)}");
+            }
+
+            if (OnlyInLight.Count > 0)
+            {
+                lines.Add($"LightTheme.xaml にのみ存在（DarkTheme.xaml に不足）[{OnlyInLight.Count}件]: {string.Join(", ", OnlyInLight)}");
+            }
+
+            return string.Join(Environment.NewLine, lines);
+        }
+    }
+
+    internal static IReadOnlyList<string> FindHardcodedColorViolations(string filePath, string xamlContent)
+    {
+        var doc = XDocument.Parse(xamlContent, LoadOptions.SetLineInfo);
+        var violations = new List<string>();
+
+        foreach (XElement element in doc.Descendants())
+        {
+            string elementName = element.Name.LocalName;
+
+            if ((string.Equals(elementName, "Color", StringComparison.Ordinal) ||
+                 string.Equals(elementName, "SolidColorBrush", StringComparison.Ordinal)) &&
+                !element.HasElements)
+            {
+                string textValue = element.Value.Trim();
+                if (TryClassifyHardcodedColor(textValue, out string colorKind))
+                {
+                    int line = GetLineNumber(element);
+                    violations.Add(
+                        $"{filePath}({line}): <{elementName}> 要素にハードコード色（{colorKind}） '{textValue}' が直書きされています。DarkTheme.xaml / LightTheme.xaml のテーマトークン（{{DynamicResource ...}}）を使用してください。");
+                }
+            }
+
+            string? setterProperty = string.Equals(elementName, "Setter", StringComparison.Ordinal)
+                ? element.Attribute("Property")?.Value
+                : null;
+
+            foreach (XAttribute attr in element.Attributes())
+            {
+                if (attr.IsNamespaceDeclaration)
+                {
+                    continue;
+                }
+
+                string attrName = attr.Name.LocalName;
+                string rawValue = attr.Value.Trim();
+                if (string.IsNullOrEmpty(rawValue) || rawValue.StartsWith('{'))
+                {
+                    continue;
+                }
+
+                bool isSetterValue = string.Equals(elementName, "Setter", StringComparison.Ordinal) &&
+                    string.Equals(attrName, "Value", StringComparison.Ordinal);
+
+                bool checkNamedColor;
+                bool checkHexColor;
+                string targetLabel;
+
+                if (isSetterValue)
+                {
+                    bool isColorSetter = !string.IsNullOrEmpty(setterProperty) && IsColorPropertyName(setterProperty);
+                    checkNamedColor = isColorSetter;
+                    checkHexColor = true;
+                    targetLabel = string.IsNullOrEmpty(setterProperty)
+                        ? "Setter.Value"
+                        : $"Setter[Property={setterProperty}].Value";
+                }
+                else if (IsColorPropertyName(attrName))
+                {
+                    checkNamedColor = true;
+                    checkHexColor = true;
+                    targetLabel = $"{elementName}.{attrName}";
+                }
+                else
+                {
+                    checkNamedColor = false;
+                    checkHexColor = !NonColorTextAttributeNames.Contains(attrName);
+                    targetLabel = $"{elementName}.{attrName}";
+                }
+
+                if (TryClassifyHardcodedColor(rawValue, out string colorKind, checkHexColor, checkNamedColor))
+                {
+                    int line = GetLineNumber(attr, element);
+                    violations.Add(
+                        $"{filePath}({line}): 属性 {targetLabel} にハードコード色（{colorKind}） '{rawValue}' が直書きされています。DarkTheme.xaml / LightTheme.xaml のテーマトークン（{{DynamicResource ...}}）を使用してください。");
+                }
+            }
+        }
+
+        return violations;
+    }
+
+    internal static IReadOnlyList<string> FindUndefinedResourceReferences(
+        string filePath,
+        string xamlContent,
+        IReadOnlySet<string> sharedDefinedKeys)
+    {
+        var doc = XDocument.Parse(xamlContent, LoadOptions.SetLineInfo);
+        var availableKeys = new HashSet<string>(sharedDefinedKeys, StringComparer.Ordinal);
+        foreach (string localKey in ExtractDefinedResourceKeys(doc))
+        {
+            availableKeys.Add(localKey);
+        }
+
+        var violations = new List<string>();
+
+        foreach (XElement element in doc.Descendants())
+        {
+            string elementName = element.Name.LocalName;
+            if (string.Equals(elementName, "DynamicResourceExtension", StringComparison.Ordinal) ||
+                string.Equals(elementName, "StaticResourceExtension", StringComparison.Ordinal))
+            {
+                string refKind = elementName.StartsWith("Dynamic", StringComparison.Ordinal)
+                    ? "DynamicResource"
+                    : "StaticResource";
+                string? key = element.Attribute("ResourceKey")?.Value.Trim();
+                if (!string.IsNullOrEmpty(key) && !key.StartsWith('{') && !availableKeys.Contains(key))
+                {
+                    int line = GetLineNumber(element);
+                    violations.Add(
+                        $"{filePath}({line}): 未定義の {refKind} キー '{key}' が参照されています。テーマ辞書・共通リソース辞書またはローカルリソースに定義してください。");
+                }
+            }
+
+            foreach (XAttribute attr in element.Attributes())
+            {
+                if (attr.IsNamespaceDeclaration)
+                {
+                    continue;
+                }
+
+                string value = attr.Value;
+                if (!value.Contains("Resource", StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                foreach (var (refKind, key) in ExtractResourceReferencesFromMarkup(value))
+                {
+                    if (!availableKeys.Contains(key))
+                    {
+                        int line = GetLineNumber(attr, element);
+                        violations.Add(
+                            $"{filePath}({line}): 未定義の {refKind} キー '{key}' が参照されています（属性: {elementName}.{attr.Name.LocalName}）。テーマ辞書・共通リソース辞書またはローカルリソースに定義してください。");
+                    }
+                }
+            }
+        }
+
+        return violations;
+    }
+
+    internal static ThemeKeyComparisonResult CompareThemeResourceKeys(
+        IReadOnlyCollection<string> darkKeys,
+        IReadOnlyCollection<string> lightKeys)
+    {
+        var darkSet = new HashSet<string>(darkKeys, StringComparer.Ordinal);
+        var lightSet = new HashSet<string>(lightKeys, StringComparer.Ordinal);
+
+        var onlyInDark = darkSet
+            .Except(lightSet, StringComparer.Ordinal)
+            .OrderBy(k => k, StringComparer.Ordinal)
+            .ToList();
+        var onlyInLight = lightSet
+            .Except(darkSet, StringComparer.Ordinal)
+            .OrderBy(k => k, StringComparer.Ordinal)
+            .ToList();
+
+        return new ThemeKeyComparisonResult(onlyInDark, onlyInLight);
+    }
+
+    internal static HashSet<string> ExtractDefinedResourceKeys(string xamlContent)
+    {
+        return ExtractDefinedResourceKeys(XDocument.Parse(xamlContent, LoadOptions.None));
+    }
+
+    private static HashSet<string> ExtractDefinedResourceKeys(XDocument doc)
+    {
+        var keys = new HashSet<string>(StringComparer.Ordinal);
+        foreach (XElement element in doc.Descendants())
+        {
+            foreach (XAttribute attr in element.Attributes())
+            {
+                if (string.Equals(attr.Name.LocalName, "Key", StringComparison.Ordinal))
+                {
+                    string key = attr.Value.Trim();
+                    if (!string.IsNullOrEmpty(key) && !key.StartsWith('{'))
+                    {
+                        keys.Add(key);
+                    }
+                }
+            }
+        }
+
+        return keys;
+    }
+
+    private static List<(string ReferenceKind, string Key)> ExtractResourceReferencesFromMarkup(string attributeValue)
+    {
+        var results = new List<(string ReferenceKind, string Key)>();
+        foreach (Match match in ResourceExtensionStartRegex.Matches(attributeValue))
+        {
+            string refKind = match.Groups[1].Value;
+            int index = match.Index + match.Length;
+
+            while (index < attributeValue.Length && char.IsWhiteSpace(attributeValue[index]))
+            {
+                index++;
+            }
+
+            if (index >= attributeValue.Length)
+            {
+                continue;
+            }
+
+            // {DynamicResource {x:Static ...}} / {StaticResource {x:Type ...}} 等のネスト式キーはシステム/型参照のため除外
+            if (attributeValue[index] == '{')
+            {
+                continue;
+            }
+
+            // ResourceKey=... 形式に対応
+            const string resourceKeyPrefix = "ResourceKey";
+            if (attributeValue.AsSpan(index).StartsWith(resourceKeyPrefix, StringComparison.Ordinal))
+            {
+                int afterPrefix = index + resourceKeyPrefix.Length;
+                while (afterPrefix < attributeValue.Length && char.IsWhiteSpace(attributeValue[afterPrefix]))
+                {
+                    afterPrefix++;
+                }
+
+                if (afterPrefix < attributeValue.Length && attributeValue[afterPrefix] == '=')
+                {
+                    index = afterPrefix + 1;
+                    while (index < attributeValue.Length && char.IsWhiteSpace(attributeValue[index]))
+                    {
+                        index++;
+                    }
+
+                    if (index >= attributeValue.Length || attributeValue[index] == '{')
+                    {
+                        continue;
+                    }
+                }
+            }
+
+            string key;
+            if (attributeValue[index] == '\'' || attributeValue[index] == '"')
+            {
+                char quote = attributeValue[index];
+                index++;
+                int start = index;
+                while (index < attributeValue.Length && attributeValue[index] != quote)
+                {
+                    index++;
+                }
+
+                key = attributeValue[start..index].Trim();
+            }
+            else
+            {
+                int start = index;
+                while (index < attributeValue.Length &&
+                       attributeValue[index] != '}' &&
+                       attributeValue[index] != ',' &&
+                       !char.IsWhiteSpace(attributeValue[index]))
+                {
+                    index++;
+                }
+
+                key = attributeValue[start..index].Trim();
+            }
+
+            if (!string.IsNullOrEmpty(key))
+            {
+                results.Add((refKind, key));
+            }
+        }
+
+        return results;
+    }
+
+    private static bool TryClassifyHardcodedColor(
+        string value,
+        out string colorKind,
+        bool checkHex = true,
+        bool checkNamed = true)
+    {
+        if (checkHex && HexColorValueRegex.IsMatch(value))
+        {
+            colorKind = "HEX";
+            return true;
+        }
+
+        if (checkNamed && DisallowedNamedColors.Contains(value))
+        {
+            colorKind = "名前付き色";
+            return true;
+        }
+
+        colorKind = string.Empty;
+        return false;
+    }
+
+    private static bool IsColorPropertyName(string propertyName)
+    {
+        string shortName = propertyName;
+        int lastDot = propertyName.LastIndexOf('.');
+        if (lastDot >= 0 && lastDot < propertyName.Length - 1)
+        {
+            shortName = propertyName[(lastDot + 1)..];
+        }
+
+        if (ColorPropertyNames.Contains(shortName))
+        {
+            return true;
+        }
+
+        foreach (string suffix in ColorPropertySuffixes)
+        {
+            if (shortName.EndsWith(suffix, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static int GetLineNumber(IXmlLineInfo primary, IXmlLineInfo? fallback = null)
+    {
+        if (primary.HasLineInfo())
+        {
+            return primary.LineNumber;
+        }
+
+        if (fallback != null && fallback.HasLineInfo())
+        {
+            return fallback.LineNumber;
+        }
+
+        return 0;
+    }
+
+    private static List<string> GetTargetViewAndAppXamlFiles(string rootDir)
+    {
+        var appDir = Path.Combine(rootDir, "AudioEffector");
+        return new[] { Path.Combine(appDir, "App.xaml") }
+            .Concat(Directory.GetFiles(Path.Combine(appDir, "Presentation", "Views"), "*.xaml", SearchOption.AllDirectories))
+            .OrderBy(p => p, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+    }
+
+    private static HashSet<string> CollectSharedDefinedResourceKeys(string rootDir)
+    {
+        var appDir = Path.Combine(rootDir, "AudioEffector");
+        string[] sharedResourceFiles =
+        [
+            Path.Combine(appDir, "Presentation", "Themes", "DarkTheme.xaml"),
+            Path.Combine(appDir, "Presentation", "Themes", "LightTheme.xaml"),
+            Path.Combine(appDir, "App.xaml"),
+            Path.Combine(appDir, "Presentation", "Themes", "ScrollBarResources.xaml"),
+            Path.Combine(appDir, "Presentation", "Themes", "TitleBarResources.xaml"),
+            Path.Combine(appDir, "Presentation", "Themes", "SpectrumAnalyzerResources.xaml")
+        ];
+
+        var keys = new HashSet<string>(StringComparer.Ordinal);
+        foreach (string file in sharedResourceFiles)
+        {
+            Assert.True(File.Exists(file), $"共通リソース辞書が見つかりません: {file}");
+            foreach (string key in ExtractDefinedResourceKeys(File.ReadAllText(file)))
+            {
+                keys.Add(key);
+            }
+        }
+
+        return keys;
     }
 
     private static string FindWorkspaceRoot()
