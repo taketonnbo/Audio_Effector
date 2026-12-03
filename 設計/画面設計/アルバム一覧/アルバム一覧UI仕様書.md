@@ -124,3 +124,4 @@
 - 共通スタイル同期（#749）: LibraryView.xaml の上部ツールバーおよび展開トラック枠へ SurfacePanelBorderStyle を適用。
 - 共通スタイル同期（#750）: `LibraryView.xaml` のツールバーボタンおよびトラック行アイコンボタンを `SecondaryButtonStyle` / `IconButtonStyle` へ統一。
 - 共通スタイル同期（#751）: LibraryView.xaml のアルバム検索バーを SearchBoxBorderStyle / SearchBoxTextBoxStyle へ統一。
+- 共通スタイル同期（#752）: `LibraryView.xaml` の展開楽曲リスト列ヘッダを `ColumnHeaderTextStyle`、形式バッジを `FormatBadgeBorderStyle`（角丸 4 統一）へ統一。

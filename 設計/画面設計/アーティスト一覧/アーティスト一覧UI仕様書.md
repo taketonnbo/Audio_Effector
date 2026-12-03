@@ -123,3 +123,4 @@
 - 共通スタイル同期（#749）: ArtistsView.xaml のツールバー・ヘッダへ SurfacePanelBorderStyle、左ペインへ SurfacePanelBrush / SurfacePanelBorderBrush を適用。
 - 共通スタイル同期（#750）: `ArtistsView.xaml` の重複ボタンスタイルを撤去し、`PrimaryButtonStyle` / `SecondaryButtonStyle` へ統一。
 - 共通スタイル同期（#751）: ArtistsView.xaml のアーティスト検索バーを SearchBoxBorderStyle / SearchBoxTextBoxStyle へ統一。
+- 共通スタイル同期（#752）: `ArtistsView.xaml` のアーティスト一覧および楽曲一覧の行コンテナを `StandardListBoxItemStyle`（角丸 4 統一）へ統一。

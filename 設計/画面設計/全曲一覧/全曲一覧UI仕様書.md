@@ -126,3 +126,4 @@
 - 共通スタイル同期（#749）: AllSongsView.xaml のツールバー・カラムヘッダへ SurfacePanelBorderStyle を適用。
 - 共通スタイル同期（#750）: `AllSongsView.xaml` の重複ボタンスタイルを撤去し、`PrimaryButtonStyle` / `SecondaryButtonStyle` へ統一。
 - 共通スタイル同期（#751）: AllSongsView.xaml の検索バーを SearchBoxBorderStyle / SearchBoxTextBoxStyle へ統一。
+- 共通スタイル同期（#752）: `AllSongsView.xaml` の列ヘッダを `ColumnHeaderTextStyle`、形式バッジを `FormatBadgeBorderStyle`、トラック一覧行を `StandardListBoxItemStyle` へ統一。

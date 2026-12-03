@@ -403,3 +403,4 @@ flowchart TD
 - 共通スタイル同期（#749）: LrcGeneratorView.xaml のバナー・ドロップゾーンへ SurfaceCardBorderStyle、フッター上インラインバーへ SurfacePanelBorderStyle を適用。
 - 共通スタイル同期（#750）: `LrcGeneratorView.xaml` の重複ローカルボタンスタイルを撤去し、共通ボタンスタイル群（`PrimaryButtonStyle` / `SecondaryButtonStyle` / `AccentOutlineButtonStyle` / `SubtleButtonStyle`）へ統一。
 - 共通スタイル同期（#751）: LrcGeneratorView.xaml のインライン編集 TextBox を StandardTextBoxStyle へ統一。
+- 共通スタイル同期（#752）: `LrcGeneratorView.xaml` のモデル状態バッジを `FormatBadgeBorderStyle`、プレビュー行コンテナを `StandardListBoxItemStyle` へ統一。

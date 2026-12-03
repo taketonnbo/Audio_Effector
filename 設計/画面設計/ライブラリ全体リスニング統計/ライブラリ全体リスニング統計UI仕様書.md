@@ -112,3 +112,4 @@
 - 関連 UI 仕様書: [左サイドバーUI仕様書.md](../左サイドバー/左サイドバーUI仕様書.md), [全体レイアウト・ペイン構成UI仕様書.md](../全体レイアウト・ペイン構成/全体レイアウト・ペイン構成UI仕様書.md), [画面遷移・ナビゲーション設計書.md](../画面遷移・ナビゲーション設計書.md), [リスニング統計ダッシュボードUI仕様書.md](../リスニング統計ダッシュボード/リスニング統計ダッシュボードUI仕様書.md), [文字入力ダイアログUI仕様書.md](../文字入力ダイアログ/文字入力ダイアログUI仕様書.md)（#725: TOP 10 からのプレイリスト作成時の名称入力を `IDialogService.ShowInput` 経由・重複名バリデーション対応へ統合）
 - 共通スタイル同期（#749）: LibraryStatsView.xaml のヘッダ・サブパネルへ SurfacePanelBorderStyle、KPI・ランキング・グラフカードへ SurfaceCardBorderStyle を適用。
 - 共通スタイル同期（#750）: `LibraryStatsView.xaml` の重複ボタンスタイルを撤去し、`PrimaryButtonStyle` / `SecondaryButtonStyle` / `RankingRowButtonStyle` へ統一。
+- 共通スタイル同期（#752）: `LibraryStatsView.xaml` の期間・カード切替ラジオボタンを `SegmentToggleRadioButtonStyle`、軽量ゲージバーを `CompactGaugeProgressBarStyle` へ統一。

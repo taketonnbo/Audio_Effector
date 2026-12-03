@@ -91,3 +91,4 @@
 - [コードビハインド](../../../AudioEffector/Presentation/Views/MainWindow.xaml.cs)
 - [MainViewModel](../../../AudioEffector/Presentation/ViewModels/MainViewModel.cs)
 - 関連Issue（設計経緯）: [#51](https://github.com/taketonnbo/Audio_Effector/issues/51)、[#165](https://github.com/taketonnbo/Audio_Effector/issues/165)、[#676](https://github.com/taketonnbo/Audio_Effector/issues/676)、[#677](https://github.com/taketonnbo/Audio_Effector/issues/677)、[#678](https://github.com/taketonnbo/Audio_Effector/issues/678)、[#679](https://github.com/taketonnbo/Audio_Effector/issues/679)、[#681](https://github.com/taketonnbo/Audio_Effector/issues/681)、[#682](https://github.com/taketonnbo/Audio_Effector/issues/682)、[#683](https://github.com/taketonnbo/Audio_Effector/issues/683)、[#731](https://github.com/taketonnbo/Audio_Effector/issues/731)
+- 共通スタイル同期（#752）: `TitleBarView.xaml` の `Ctrl+K` ショートカットヒントバッジを `FormatBadgeBorderStyle`（角丸 4 統一）へ統一。
