@@ -17,7 +17,7 @@
 >   4. `PlaylistTracksView.xaml`: プレイリスト内楽曲リスト、およびお気に入り楽曲リスト
 >   5. `PlayQueueSidePanel.xaml` / `MiniPlayerWindow.xaml`: 再生キュー（予約キュー・アルバムの残り曲・ミニプレイヤー下部連結キュー）および再生履歴タブ
 >   6. `RecentView.xaml`: 最近再生した曲一覧（`RecentTrackEntry` として再生日時 `PlayedAt` とともに永続化・表示）
-> - **シングル表示**: メイン画面右側パネルの楽曲情報・Player Pod、上部プレイヤーバー、ミニプレイヤー（`MiniPlayerWindow.xaml`）、およびプロパティ表示ダイアログ（`ShowTrackPropertiesCommand`）として提供されます。
+> - **シングル表示**: メイン画面右側パネルの楽曲情報・Player Pod、上部プレイヤーバー、ミニプレイヤー（`MiniPlayerWindow.xaml`）、およびテーマ準拠の楽曲プロパティ専用ダイアログ（`TrackPropertiesDialog.xaml` / `ShowTrackPropertiesCommand`、#723）として提供されます。
 
 ## 3. 属性（プロパティ）定義
 
@@ -55,7 +55,7 @@
 | **最後に再生** | Enqueue | 楽曲右クリック「最後に再生」 | 再生キューの末尾へ追加 | 実装済み | `EnqueueTrackCommand` |
 | **お気に入り切替** | Toggle Favorite | お気に入りボタン、または右クリック「お気に入りに追加/解除」 | `IsFavorite` の反転と `favorites.json` へのメタデータ保存 | 実装済み | `ToggleFavoriteCommand` ([LibraryViewModel.cs](../../AudioEffector/Presentation/ViewModels/LibraryViewModel.cs)) |
 | **プレイリスト追加** | Add to Playlist | `+` ボタン、または右クリック「プレイリストに追加...」 | プレイリスト選択ダイアログから対象リストへ楽曲を追加 | 実装済み | `ShowAddToPlaylistDialogCommand` ([PlaylistViewModel.cs](../../AudioEffector/Presentation/ViewModels/PlaylistViewModel.cs)) |
-| **プロパティ表示** | Properties | 楽曲右クリック「プロパティ」 | 楽曲プロパティ情報ダイアログ表示 | 実装済み | `ShowTrackPropertiesCommand` ([MainViewModel.cs](../../AudioEffector/Presentation/ViewModels/MainViewModel.cs)) |
+| **プロパティ表示** | Properties | 楽曲右クリック「プロパティ」／ミニプレイヤー「プロパティ表示」 | テーマ準拠の `TrackPropertiesDialog` を表示し、基本メタデータ（タイトル・アーティスト・アルバム・ジャンル・リリース年・トラック番号・再生時間）・音質詳細（フォーマット・音質ラベル／バッジ・サンプルレート・量子化ビット数・ビットレート）・ファイルサイズ・ファイルパスを表示。ダイアログ内から「パスをコピー」（`IToastService` 連携＋インラインフィードバック）・「ファイルの場所を開く」（存在チェック付き）・「閉じる」／`Esc` を提供（#723） | 実装済み | `ShowTrackPropertiesCommand` ([LibraryViewModel.cs](../../AudioEffector/Presentation/ViewModels/LibraryViewModel.cs) / [TrackPropertiesDialog.xaml](../../AudioEffector/Presentation/Views/TrackPropertiesDialog.xaml)) |
 | **ファイルの場所** | Open Location | 楽曲右クリック「ファイルの場所を開く」 | エクスプローラーで該当ファイルを選択表示 | 実装済み | `OpenFileLocationCommand` |
 | **削除する** | Delete | 楽曲右クリック「削除」 | 確認ダイアログのうえライブラリおよびお気に入りから除外（実ファイルは非削除） | 実装済み | `DeleteTrackCommand` |
 | **複数選択一括操作 / D&D / Undo** | Bulk / D&D / Undo | 複数行選択後のD&D投入、一括タグ編集、`Ctrl+Z` 取り消し | キュー・プレイリストへの直接D&D投入および操作復元 | 拡張構想 (#233) | — |
