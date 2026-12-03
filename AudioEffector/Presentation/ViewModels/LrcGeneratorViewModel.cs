@@ -549,6 +549,15 @@ public sealed class LrcGeneratorViewModel : ViewModelBase, IDisposable
     public bool HasSavedFile => !string.IsNullOrWhiteSpace(_savedFilePath);
 
     /// <summary>
+    /// 未保存のプレビュー編集（行タイムスタンプ・歌詞テキスト編集や全体オフセット調整）が存在するかどうかを取得します
+    /// </summary>
+    public bool HasUnsavedEdits
+    {
+        get => _hasUnsavedEdits;
+        private set => SetProperty(ref _hasUnsavedEdits, value);
+    }
+
+    /// <summary>
     /// 保存完了メッセージを取得します
     /// </summary>
     public string SaveCompletedMessage
@@ -1019,7 +1028,7 @@ public sealed class LrcGeneratorViewModel : ViewModelBase, IDisposable
                 OnPreviewLineEdited));
         }
 
-        _hasUnsavedEdits = false;
+        HasUnsavedEdits = false;
         TotalOffsetSeconds = 0.0;
         // [offset:] を各行の実効タイムスタンプへ正規化したドキュメントを保持し、編集・再保存時のタイミング消失を防ぐ
         LyricsDocument normalizedDocument = new(
@@ -1364,7 +1373,7 @@ public sealed class LrcGeneratorViewModel : ViewModelBase, IDisposable
                 }
 
                 SaveErrorMessage = string.Empty;
-                _hasUnsavedEdits = false;
+                HasUnsavedEdits = false;
                 SavedFilePath = saveResult.Value;
                 SaveCompletedMessage = $"保存しました: {Path.GetFileName(saveResult.Value)}";
                 LrcSaved?.Invoke(saveResult.Value);
@@ -1663,7 +1672,7 @@ public sealed class LrcGeneratorViewModel : ViewModelBase, IDisposable
         }
 
         double defaultOffset = LoadLrcDefaultOffsetSeconds();
-        _hasUnsavedEdits = false;
+        HasUnsavedEdits = false;
         TotalOffsetSeconds = defaultOffset;
         GeneratedDocument = result.Document;
         PreviewLrcText = result.LrcContent;
@@ -1679,8 +1688,7 @@ public sealed class LrcGeneratorViewModel : ViewModelBase, IDisposable
                 line.ApplyGlobalOffset(defaultOffset);
             }
 
-            RefreshGeneratedDocumentFromPreviewLines();
-            _hasUnsavedEdits = false;
+            RefreshGeneratedDocumentFromPreviewLines(markAsUnsaved: false);
         }
     }
 
@@ -1727,11 +1735,14 @@ public sealed class LrcGeneratorViewModel : ViewModelBase, IDisposable
         RefreshGeneratedDocumentFromPreviewLines();
     }
 
-    private void RefreshGeneratedDocumentFromPreviewLines()
+    private void RefreshGeneratedDocumentFromPreviewLines(bool markAsUnsaved = true)
     {
         LyricsDocument updated = RebuildDocumentFromPreviewLines();
         _generatedDocument = updated;
-        _hasUnsavedEdits = true;
+        if (markAsUnsaved)
+        {
+            HasUnsavedEdits = true;
+        }
         OnPropertyChanged(nameof(GeneratedDocument));
         PreviewLrcText = _generationService.FormatDocument(updated);
         SaveCompletedMessage = string.Empty;
@@ -1792,7 +1803,7 @@ public sealed class LrcGeneratorViewModel : ViewModelBase, IDisposable
 
     private void ClearResultState()
     {
-        _hasUnsavedEdits = false;
+        HasUnsavedEdits = false;
         PreviewLines.Clear();
         TotalOffsetSeconds = 0.0;
         GeneratedDocument = null;
