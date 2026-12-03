@@ -246,7 +246,7 @@
                                   Visibility="{Binding HasQuickAccessFolders, Converter={StaticResource BoolToVis}}">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
-                                <Border Background="{DynamicResource SurfaceCardBrush}"
+                                <Border Background="{DynamicResource ZebraOddBackgroundBrush}"
                                         BorderThickness="1"
                                         CornerRadius="6"
                                         Padding="0"
@@ -395,7 +395,9 @@
                                   Visibility="{Binding HasRecentScannedFolders, Converter={StaticResource BoolToVis}}">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
-                                <Border Style="{DynamicResource SurfaceCardBorderStyle}"
+                                <Border Background="{DynamicResource ZebraOddBackgroundBrush}"
+                                        BorderBrush="{DynamicResource SurfaceCardBorderBrush}"
+                                        BorderThickness="1"
                                         CornerRadius="6"
                                         Padding="0"
                                         Margin="0,0,0,8">

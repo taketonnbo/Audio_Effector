@@ -572,7 +572,8 @@
                                     </StackPanel>
                                 </Grid>
 
-                                <Border Style="{DynamicResource SurfacePanelBorderStyle}"
+                                <Border Background="{DynamicResource ZebraOddBackgroundBrush}"
+                                        BorderBrush="{DynamicResource SurfaceCardBorderBrush}"
                                         BorderThickness="1"
                                         CornerRadius="6"
                                         Padding="10,12,10,8">
@@ -659,7 +660,8 @@
                                     </StackPanel>
                                 </Grid>
 
-                                <Border Style="{DynamicResource SurfacePanelBorderStyle}"
+                                <Border Background="{DynamicResource ZebraOddBackgroundBrush}"
+                                        BorderBrush="{DynamicResource SurfaceCardBorderBrush}"
                                         BorderThickness="1"
                                         CornerRadius="6"
                                         Padding="10,12,10,8">
@@ -712,7 +714,8 @@
                                 </Border>
 
                                 <!-- ピークインサイトバナー -->
-                                <Border Style="{DynamicResource SurfacePanelBorderStyle}"
+                                <Border Background="{DynamicResource ZebraOddBackgroundBrush}"
+                                        BorderBrush="{DynamicResource SurfaceCardBorderBrush}"
                                         BorderThickness="1"
                                         CornerRadius="6"
                                         Padding="10,7"
