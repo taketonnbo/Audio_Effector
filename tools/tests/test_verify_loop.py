@@ -115,6 +115,19 @@ class VerifyLoopParallelWorktreeTests(unittest.TestCase):
     def tearDown(self) -> None:
         self._tmp.cleanup()
 
+    def _create_minimal_local_repo(self, name: str = "minimal_repo") -> Path:
+        """origin や linked worktree を伴わない最小ローカル git リポジトリを作成する。"""
+        repo_dir = self.base_dir / name
+        repo_dir.mkdir(parents=True, exist_ok=True)
+        _run_git(["init", "-b", "develop"], cwd=repo_dir)
+        _run_git(["config", "user.name", "Test User"], cwd=repo_dir)
+        _run_git(["config", "user.email", "test@example.com"], cwd=repo_dir)
+        (repo_dir / "file.txt").write_text("v1\n", encoding="utf-8")
+        _run_git(["add", "."], cwd=repo_dir)
+        _run_git(["commit", "-m", "chore: init"], cwd=repo_dir)
+        _run_git(["checkout", "-b", "feat/min-test"], cwd=repo_dir)
+        return repo_dir
+
     def _create_diverged_origin_sandbox(self) -> dict[str, Path | str]:
         """ローカル develop が古く、origin/develop が 1 コミット進んだサンドボックスとワークツリーを構築する。"""
         origin_dir = self.base_dir / "origin.git"
@@ -178,7 +191,7 @@ class VerifyLoopParallelWorktreeTests(unittest.TestCase):
         self.assertIn("\r\n", decoded, "verify_loop.ps1 は CRLF で保存されている必要があります。")
         self.assertNotIn("\n", decoded.replace("\r\n", ""), "verify_loop.ps1 に LF のみの行が混在しています。")
 
-        # Act: PowerShell 5.1 AST パーサーで構文エラーとパラメータ定義を検証
+        # Act: PowerShell 5.1 AST パーサーで構文エラーとパラメータ定義・ヘルプを検証
         escaped_path = str(VERIFY_LOOP).replace("'", "''")
         ps_script = f"""
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
@@ -189,10 +202,18 @@ $params = @{{}}
 foreach ($p in $ast.ParamBlock.Parameters) {{
     $params[$p.Name.VariablePath.UserPath] = if ($null -ne $p.DefaultValue) {{ $p.DefaultValue.Extent.Text }} else {{ $null }}
 }}
+$pyGateFunc = $ast.FindAll({{ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Invoke-PythonToolsTestGate' }}, $false) | Select-Object -First 1
+$pyGateParams = @{{}}
+if ($null -ne $pyGateFunc -and $null -ne $pyGateFunc.Body.ParamBlock) {{
+    foreach ($p in $pyGateFunc.Body.ParamBlock.Parameters) {{
+        $pyGateParams[$p.Name.VariablePath.UserPath] = if ($null -ne $p.DefaultValue) {{ $p.DefaultValue.Extent.Text }} else {{ $null }}
+    }}
+}}
 [PSCustomObject]@{{
-    error_count = $errors.Count
-    errors      = @($errors | ForEach-Object {{ $_.Message }})
-    params      = $params
+    error_count    = $errors.Count
+    errors         = @($errors | ForEach-Object {{ $_.Message }})
+    params         = $params
+    py_gate_params = $pyGateParams
 }} | ConvertTo-Json -Depth 4
 """
         res = _run_ps_command(ps_script, cwd=REPO_ROOT)
@@ -205,6 +226,8 @@ foreach ($p in $ast.ParamBlock.Parameters) {{
         for expected in (
             "PreferOriginBase",
             "FetchBase",
+            "TestTimeoutSeconds",
+            "BuildTimeoutSeconds",
             "BuildLockTimeoutSeconds",
             "NoBuildLock",
             "PythonTestTimeoutSeconds",
@@ -212,8 +235,16 @@ foreach ($p in $ast.ParamBlock.Parameters) {{
             "StrictAllLicenses",
         ):
             self.assertIn(expected, params, msg=f"パラメータ -{expected} が未定義です。")
+        self.assertEqual(params["TestTimeoutSeconds"], "300")
+        self.assertEqual(params["BuildTimeoutSeconds"], "180")
         self.assertEqual(params["BuildLockTimeoutSeconds"], "300")
-        self.assertEqual(params["PythonTestTimeoutSeconds"], "240")
+        self.assertEqual(params["PythonTestTimeoutSeconds"], "360")
+        self.assertEqual(data["py_gate_params"].get("TimeoutSeconds"), "360")
+
+        # Assert: コメントベースヘルプ (.PARAMETER) の既定値記載が実装値と一致すること
+        self.assertIn(".PARAMETER TestTimeoutSeconds\r\n    dotnet test のタイムアウト秒数 (既定: 300)", decoded)
+        self.assertIn(".PARAMETER BuildTimeoutSeconds\r\n    dotnet build のタイムアウト秒数 (既定: 180)", decoded)
+        self.assertIn(".PARAMETER PythonTestTimeoutSeconds\r\n    Python ツール単体テスト (Gate 5) のタイムアウト秒数 (既定: 360)", decoded)
 
     def test_比較ベース解決が通常リポジトリとワークツリーおよびフォールバックで正しく動作すること(self) -> None:
         # Arrange
@@ -564,18 +595,30 @@ $res | ConvertTo-Json -Depth 4
             VERIFY_LOOP,
             ["Stop-ProcessTree", "Invoke-ExternalCommand", "Test-IsGitWorktree", "Resolve-BaseMergeCommit"],
         )
+        escaped_wt_epic = str(wt_epic).replace("'", "''")
         ps_script = loader + f"""
-$res = Resolve-BaseMergeCommit -BaseRef 'epic/401-lyrics' -PreferOriginBase -FetchBase -WorkingDirectory '{str(wt_epic).replace("'", "''")}'
-$res | ConvertTo-Json -Depth 4
+$rMain     = Resolve-BaseMergeCommit -BaseRef 'epic/401-lyrics' -PreferOriginBase -FetchBase -WorkingDirectory '{escaped_wt_epic}'
+$rPrefixed = Resolve-BaseMergeCommit -BaseRef '  refs/heads/epic/401-lyrics  ' -PreferOriginBase -FetchBase -WorkingDirectory '{escaped_wt_epic}'
+$rBlank    = Resolve-BaseMergeCommit -BaseRef '   ' -PreferOriginBase -FetchBase -WorkingDirectory '{escaped_wt_epic}'
+[PSCustomObject]@{{
+    main     = $rMain
+    prefixed = $rPrefixed
+    blank    = $rBlank
+}} | ConvertTo-Json -Depth 4
 """
-        # Act 1: -FetchBase 付きで origin/epic/401-lyrics が最新化され、マージベースが epic_c1 に解決されること
+        # Act 1 & 3: -FetchBase 付きで origin/epic/401-lyrics が最新化され、正規化・空白拒否も一貫動作すること
         res = _run_ps_command(ps_script, cwd=REPO_ROOT)
         self.assertEqual(res.returncode, 0, msg=res.stdout + "\n" + res.stderr)
-        data = json.loads(res.stdout)
+        all_data = json.loads(res.stdout)
+        data = all_data["main"]
         self.assertTrue(data["Success"], msg=data.get("Error"))
         self.assertEqual(data["ResolvedRef"], "origin/epic/401-lyrics")
         self.assertEqual(data["MergeBase"], epic_c1)
         self.assertEqual(_run_git(["rev-parse", "origin/epic/401-lyrics"], cwd=wt_epic).stdout.strip(), epic_c2)
+        self.assertTrue(all_data["prefixed"]["Success"], msg=all_data["prefixed"].get("Error"))
+        self.assertEqual(all_data["prefixed"]["ResolvedRef"], "origin/epic/401-lyrics")
+        self.assertEqual(all_data["prefixed"]["MergeBase"], epic_c1)
+        self.assertFalse(all_data["blank"]["Success"])
 
         # Act 2: ワークツリー内の verify_loop.ps1 エンドツーエンド実行で -BaseBranch "epic/401-lyrics" がレポートに記録されること
         wt_tools = wt_epic / "tools"
@@ -594,23 +637,6 @@ $res | ConvertTo-Json -Depth 4
         self.assertEqual(report["base_branch"], "epic/401-lyrics")
         self.assertEqual(report["resolved_base_ref"], "origin/epic/401-lyrics")
         self.assertEqual(report["resolved_base_commit"], epic_c1)
-
-        # Act 3: refs/heads/ プレフィックス・前後空白付きの指定でも origin/epic/401-lyrics へ一貫正規化され、空白のみは失敗すること
-        ps_norm_script = loader + f"""
-$rPrefixed = Resolve-BaseMergeCommit -BaseRef '  refs/heads/epic/401-lyrics  ' -PreferOriginBase -FetchBase -WorkingDirectory '{str(wt_epic).replace("'", "''")}'
-$rBlank    = Resolve-BaseMergeCommit -BaseRef '   ' -PreferOriginBase -FetchBase -WorkingDirectory '{str(wt_epic).replace("'", "''")}'
-[PSCustomObject]@{{
-    prefixed = $rPrefixed
-    blank    = $rBlank
-}} | ConvertTo-Json -Depth 4
-"""
-        norm_res = _run_ps_command(ps_norm_script, cwd=REPO_ROOT)
-        self.assertEqual(norm_res.returncode, 0, msg=norm_res.stdout + "\n" + norm_res.stderr)
-        norm_data = json.loads(norm_res.stdout)
-        self.assertTrue(norm_data["prefixed"]["Success"], msg=norm_data["prefixed"].get("Error"))
-        self.assertEqual(norm_data["prefixed"]["ResolvedRef"], "origin/epic/401-lyrics")
-        self.assertEqual(norm_data["prefixed"]["MergeBase"], epic_c1)
-        self.assertFalse(norm_data["blank"]["Success"])
 
     def test_ライセンス同期ゲートが差分違反検出と正常合格およびJSON出力を行えること(self) -> None:
         # Arrange: サンドボックスリポジトリへ check_license_sync.py と製品 .csproj・THIRD-PARTY-NOTICES.md を配置
@@ -642,51 +668,7 @@ $rBlank    = Resolve-BaseMergeCommit -BaseRef '   ' -PreferOriginBase -FetchBase
         base_commit = _run_git(["rev-parse", "HEAD"], cwd=lic_repo).stdout.strip()
         _run_git(["checkout", "-b", "feat/437-lic-gate"], cwd=lic_repo)
 
-        loader = _ps_loader_snippet(
-            VERIFY_LOOP,
-            ["Stop-ProcessTree", "Invoke-ExternalCommand", "New-GateResult", "Invoke-LicenseSyncGate"],
-        )
-        escaped_repo = str(lic_repo).replace("'", "''")
-
-        # Act 1: 変更なし -Full 実行で PASSED ＆ Report が返ること
-        ps_pass = loader + f"""
-$res = Invoke-LicenseSyncGate -RepoRootPath '{escaped_repo}' -BaseCommit '{base_commit}' -ChangedFiles @() -Full
-$res | ConvertTo-Json -Depth 6
-"""
-        res_pass = _run_ps_command(ps_pass, cwd=REPO_ROOT)
-        self.assertEqual(res_pass.returncode, 0, msg=res_pass.stdout + "\n" + res_pass.stderr)
-        pass_data = json.loads(res_pass.stdout)
-        self.assertTrue(pass_data["Passed"])
-        self.assertEqual(pass_data["GateResult"]["name"], "license_sync")
-        self.assertEqual(pass_data["GateResult"]["status"], "PASSED")
-        self.assertIsNotNone(pass_data["Report"])
-        self.assertFalse(pass_data["Report"]["needs_update"])
-
-        # Act 2: 新規パッケージ追加（THIRD-PARTY-NOTICES.md 未更新）で FAILED になること
-        infra_csproj.write_text(
-            "<Project Sdk=\"Microsoft.NET.Sdk\">\n"
-            "  <ItemGroup>\n"
-            "    <PackageReference Include=\"NAudio\" Version=\"2.2.1\" />\n"
-            "    <PackageReference Include=\"Whisper.net\" Version=\"1.9.0\" />\n"
-            "  </ItemGroup>\n"
-            "</Project>\n",
-            encoding="utf-8",
-        )
-        ps_fail = loader + f"""
-$res = Invoke-LicenseSyncGate -RepoRootPath '{escaped_repo}' -BaseCommit '{base_commit}' -ChangedFiles @('AudioEffector.Infrastructure/AudioEffector.Infrastructure.csproj') -Full
-$res | ConvertTo-Json -Depth 6
-"""
-        res_fail = _run_ps_command(ps_fail, cwd=REPO_ROOT)
-        self.assertEqual(res_fail.returncode, 0, msg=res_fail.stdout + "\n" + res_fail.stderr)
-        fail_data = json.loads(res_fail.stdout)
-        self.assertFalse(fail_data["Passed"])
-        self.assertEqual(fail_data["GateResult"]["status"], "FAILED")
-        self.assertGreaterEqual(fail_data["GateResult"]["error_count"], 1)
-        self.assertTrue(fail_data["Report"]["needs_update"])
-        self.assertIn("Whisper.net", fail_data["Report"]["missing_packages"])
-
-        # Act 3: スキップ分岐・非-Full 対象外ファイル・-Full -SkipLicenseSync 併用・-StrictAllLicenses の検証
-        # ベースコミットへ既存未記載パッケージ (NLog) を含めたブランチを作成して -StrictAllLicenses も同時検証
+        # ベースコミットへ既存未記載パッケージ (NLog) を含めたブランチを作成し、全ケースを 1 回の PowerShell 起動で検証
         _run_git(["checkout", "develop"], cwd=lic_repo)
         infra_csproj.write_text(
             "<Project Sdk=\"Microsoft.NET.Sdk\">\n"
@@ -702,13 +684,40 @@ $res | ConvertTo-Json -Depth 6
         base_with_debt = _run_git(["rev-parse", "HEAD"], cwd=lic_repo).stdout.strip()
         _run_git(["checkout", "-b", "feat/437-branches"], cwd=lic_repo)
 
-        ps_branches = loader + f"""
+        loader = _ps_loader_snippet(
+            VERIFY_LOOP,
+            ["Stop-ProcessTree", "Invoke-ExternalCommand", "New-GateResult", "Invoke-LicenseSyncGate"],
+        )
+        escaped_repo = str(lic_repo).replace("'", "''")
+        escaped_csproj = str(infra_csproj).replace("'", "''")
+        whisper_csproj = (
+            "<Project Sdk=\"Microsoft.NET.Sdk\">\n"
+            "  <ItemGroup>\n"
+            "    <PackageReference Include=\"NAudio\" Version=\"2.2.1\" />\n"
+            "    <PackageReference Include=\"Whisper.net\" Version=\"1.9.0\" />\n"
+            "  </ItemGroup>\n"
+            "</Project>\n"
+        )
+        escaped_whisper = whisper_csproj.replace("'", "''")
+
+        ps_all = loader + f"""
+# Act 3 (feat/437-branches 上): スキップ分岐・非-Full 対象外ファイル・-Full -SkipLicenseSync 併用・-StrictAllLicenses
 $rSkipOnly      = Invoke-LicenseSyncGate -RepoRootPath '{escaped_repo}' -BaseCommit '{base_with_debt}' -ChangedFiles @('AudioEffector.Infrastructure/AudioEffector.Infrastructure.csproj') -SkipLicenseSync
 $rFullOverrides = Invoke-LicenseSyncGate -RepoRootPath '{escaped_repo}' -BaseCommit '{base_with_debt}' -ChangedFiles @() -Full -SkipLicenseSync
 $rUnrelatedSkip = Invoke-LicenseSyncGate -RepoRootPath '{escaped_repo}' -BaseCommit '{base_with_debt}' -ChangedFiles @('README.md')
 $rTargetExec    = Invoke-LicenseSyncGate -RepoRootPath '{escaped_repo}' -BaseCommit '{base_with_debt}' -ChangedFiles @('AudioEffector.Infrastructure/AudioEffector.Infrastructure.csproj')
 $rStrictAll     = Invoke-LicenseSyncGate -RepoRootPath '{escaped_repo}' -BaseCommit '{base_with_debt}' -ChangedFiles @() -Full -StrictAllLicenses
+
+# feat/437-lic-gate へ切替えて Act 1 (変更なし合格) & Act 2 (新規パッケージ追加違反)
+& git -C '{escaped_repo}' checkout --quiet feat/437-lic-gate
+if ($LASTEXITCODE -ne 0) {{ throw "git checkout feat/437-lic-gate failed" }}
+$rPass = Invoke-LicenseSyncGate -RepoRootPath '{escaped_repo}' -BaseCommit '{base_commit}' -ChangedFiles @() -Full
+[System.IO.File]::WriteAllText('{escaped_csproj}', '{escaped_whisper}', (New-Object System.Text.UTF8Encoding($false)))
+$rFail = Invoke-LicenseSyncGate -RepoRootPath '{escaped_repo}' -BaseCommit '{base_commit}' -ChangedFiles @('AudioEffector.Infrastructure/AudioEffector.Infrastructure.csproj') -Full
+
 [PSCustomObject]@{{
+    pass_case      = $rPass
+    fail_case      = $rFail
     skip_only      = $rSkipOnly
     full_overrides = $rFullOverrides
     unrelated_skip = $rUnrelatedSkip
@@ -716,67 +725,115 @@ $rStrictAll     = Invoke-LicenseSyncGate -RepoRootPath '{escaped_repo}' -BaseCom
     strict_all     = $rStrictAll
 }} | ConvertTo-Json -Depth 6
 """
-        res_branches = _run_ps_command(ps_branches, cwd=REPO_ROOT)
-        self.assertEqual(res_branches.returncode, 0, msg=res_branches.stdout + "\n" + res_branches.stderr)
-        b_data = json.loads(res_branches.stdout)
+        res_all = _run_ps_command(ps_all, cwd=REPO_ROOT, timeout=60)
+        self.assertEqual(res_all.returncode, 0, msg=res_all.stdout + "\n" + res_all.stderr)
+        all_data = json.loads(res_all.stdout)
 
-        self.assertTrue(b_data["skip_only"]["Passed"])
-        self.assertEqual(b_data["skip_only"]["GateResult"]["status"], "SKIPPED")
-        self.assertTrue(b_data["full_overrides"]["Passed"])
-        self.assertEqual(b_data["full_overrides"]["GateResult"]["status"], "PASSED")
-        self.assertTrue(b_data["unrelated_skip"]["Passed"])
-        self.assertEqual(b_data["unrelated_skip"]["GateResult"]["status"], "SKIPPED")
-        self.assertTrue(b_data["target_exec"]["Passed"])
-        self.assertEqual(b_data["target_exec"]["GateResult"]["status"], "PASSED")
-        self.assertFalse(b_data["strict_all"]["Passed"])
-        self.assertEqual(b_data["strict_all"]["GateResult"]["status"], "FAILED")
-        self.assertTrue(b_data["strict_all"]["Report"]["needs_update"])
+        # Assert Act 1: 変更なし -Full 実行で PASSED ＆ Report が返ること
+        pass_data = all_data["pass_case"]
+        self.assertTrue(pass_data["Passed"])
+        self.assertEqual(pass_data["GateResult"]["name"], "license_sync")
+        self.assertEqual(pass_data["GateResult"]["status"], "PASSED")
+        self.assertIsNotNone(pass_data["Report"])
+        self.assertFalse(pass_data["Report"]["needs_update"])
 
-    def test_BuildTimeoutSecondsの既定値が180であり0以下指定でPreflightエラーとなること(self) -> None:
-        # Arrange & Act 1: PowerShell AST から既定値を検証
-        escaped_path = str(VERIFY_LOOP).replace("'", "''")
-        ps_script = f"""
-[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
-$tokens = $null
-$errors = $null
-$ast = [System.Management.Automation.Language.Parser]::ParseFile('{escaped_path}', [ref]$tokens, [ref]$errors)
-$params = @{{}}
-foreach ($p in $ast.ParamBlock.Parameters) {{
-    $params[$p.Name.VariablePath.UserPath] = if ($null -ne $p.DefaultValue) {{ $p.DefaultValue.Extent.Text }} else {{ $null }}
-}}
-$params | ConvertTo-Json -Depth 4
-"""
-        ast_res = _run_ps_command(ps_script, cwd=REPO_ROOT)
-        self.assertEqual(ast_res.returncode, 0, msg=ast_res.stdout + "\n" + ast_res.stderr)
-        params = json.loads(ast_res.stdout)
-        self.assertEqual(params["BuildTimeoutSeconds"], "180")
-        self.assertEqual(params["TestTimeoutSeconds"], "180")
+        # Assert Act 2: 新規パッケージ追加（THIRD-PARTY-NOTICES.md 未更新）で FAILED になること
+        fail_data = all_data["fail_case"]
+        self.assertFalse(fail_data["Passed"])
+        self.assertEqual(fail_data["GateResult"]["status"], "FAILED")
+        self.assertGreaterEqual(fail_data["GateResult"]["error_count"], 1)
+        self.assertTrue(fail_data["Report"]["needs_update"])
+        self.assertIn("Whisper.net", fail_data["Report"]["missing_packages"])
 
-        # Arrange 2: サンドボックスのワークツリーに verify_loop.ps1 を配置して Preflight 検証
-        sb = self._create_diverged_origin_sandbox()
-        wt_dir = Path(sb["wt_dir"])
+        # Assert Act 3
+        self.assertTrue(all_data["skip_only"]["Passed"])
+        self.assertEqual(all_data["skip_only"]["GateResult"]["status"], "SKIPPED")
+        self.assertTrue(all_data["full_overrides"]["Passed"])
+        self.assertEqual(all_data["full_overrides"]["GateResult"]["status"], "PASSED")
+        self.assertTrue(all_data["unrelated_skip"]["Passed"])
+        self.assertEqual(all_data["unrelated_skip"]["GateResult"]["status"], "SKIPPED")
+        self.assertTrue(all_data["target_exec"]["Passed"])
+        self.assertEqual(all_data["target_exec"]["GateResult"]["status"], "PASSED")
+        self.assertFalse(all_data["strict_all"]["Passed"])
+        self.assertEqual(all_data["strict_all"]["GateResult"]["status"], "FAILED")
+        self.assertTrue(all_data["strict_all"]["Report"]["needs_update"])
+
+    def test_タイムアウトパラメータ既定値が正しく0以下指定でPreflightエラーとなること(self) -> None:
+        # Arrange: 最小ローカルリポジトリに verify_loop.ps1 を配置し、AST 検証＋Preflight 検証を 1 回の PowerShell 起動で実行
+        wt_dir = self._create_minimal_local_repo("preflight_timeout_repo")
         wt_tools = wt_dir / "tools"
         wt_tools.mkdir(parents=True, exist_ok=True)
         wt_script = wt_tools / "verify_loop.ps1"
         shutil.copy2(VERIFY_LOOP, wt_script)
 
         invalid_cases = [
-            ("build_zero", ["-BuildTimeoutSeconds", "0"], "-BuildTimeoutSeconds"),
-            ("build_negative", ["-BuildTimeoutSeconds", "-5"], "-BuildTimeoutSeconds"),
-            ("test_zero", ["-TestTimeoutSeconds", "0"], "-TestTimeoutSeconds"),
-            ("test_negative", ["-TestTimeoutSeconds", "-1"], "-TestTimeoutSeconds"),
+            ("build_zero", "-BuildTimeoutSeconds", 0),
+            ("build_negative", "-BuildTimeoutSeconds", -5),
+            ("test_zero", "-TestTimeoutSeconds", 0),
+            ("test_negative", "-TestTimeoutSeconds", -1),
+            ("python_test_zero", "-PythonTestTimeoutSeconds", 0),
+            ("python_test_negative", "-PythonTestTimeoutSeconds", -1),
         ]
 
-        for case_name, extra_args, expected_param in invalid_cases:
+        escaped_verify = str(VERIFY_LOOP).replace("'", "''")
+        escaped_wt_script = str(wt_script).replace("'", "''")
+        summary_json = self.base_dir / "preflight_timeout_summary.json"
+        escaped_summary = str(summary_json).replace("'", "''")
+
+        case_blocks: list[str] = []
+        for case_name, param_name, param_val in invalid_cases:
+            json_out = self.base_dir / f"preflight_{case_name}.json"
+            escaped_json_out = str(json_out).replace("'", "''")
+            case_blocks.append(
+                f"""
+$out_{case_name} = (& '{escaped_wt_script}' {param_name} {param_val} -JsonOut '{escaped_json_out}' *>&1 | Out-String)
+$ec_{case_name} = $LASTEXITCODE
+$caseResults['{case_name}'] = [PSCustomObject]@{{ exit_code = $ec_{case_name}; output = $out_{case_name} }}
+"""
+            )
+
+        ps_script = (
+            f"""
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+$tokens = $null
+$errors = $null
+$ast = [System.Management.Automation.Language.Parser]::ParseFile('{escaped_verify}', [ref]$tokens, [ref]$errors)
+$params = @{{}}
+foreach ($p in $ast.ParamBlock.Parameters) {{
+    $params[$p.Name.VariablePath.UserPath] = if ($null -ne $p.DefaultValue) {{ $p.DefaultValue.Extent.Text }} else {{ $null }}
+}}
+$caseResults = @{{}}
+"""
+            + "\n".join(case_blocks)
+            + f"""
+$payload = [PSCustomObject]@{{
+    params = $params
+    cases  = $caseResults
+}}
+$utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+[System.IO.File]::WriteAllText('{escaped_summary}', ($payload | ConvertTo-Json -Depth 5), $utf8NoBom)
+"""
+        )
+
+        # Act
+        res = _run_ps_command(ps_script, cwd=wt_dir, timeout=60)
+        self.assertEqual(res.returncode, 0, msg=res.stdout + "\n" + res.stderr)
+        self.assertTrue(summary_json.is_file(), msg=f"サマリ JSON が生成されていません: {summary_json}")
+        summary = json.loads(summary_json.read_text(encoding="utf-8"))
+
+        # Assert 1: 既定タイムアウト値
+        params = summary["params"]
+        self.assertEqual(params["BuildTimeoutSeconds"], "180")
+        self.assertEqual(params["TestTimeoutSeconds"], "300")
+        self.assertEqual(params["PythonTestTimeoutSeconds"], "360")
+
+        # Assert 2: 各タイムアウトの 0 以下指定で Preflight エラーとなること
+        for case_name, expected_param, _ in invalid_cases:
             with self.subTest(case=case_name):
+                case_res = summary["cases"][case_name]
+                self.assertEqual(case_res["exit_code"], 1, msg=case_res["output"])
+                self.assertIn(expected_param, case_res["output"])
                 json_out = self.base_dir / f"preflight_{case_name}.json"
-                run_res = _run_ps1_file(
-                    wt_script,
-                    [*extra_args, "-JsonOut", str(json_out)],
-                    cwd=wt_dir,
-                )
-                self.assertEqual(run_res.returncode, 1, msg=run_res.stdout + "\n" + run_res.stderr)
-                self.assertIn(expected_param, run_res.stdout)
                 self.assertTrue(json_out.is_file(), msg=f"JSON レポートが生成されていません: {json_out}")
                 report = json.loads(json_out.read_text(encoding="utf-8"))
                 self.assertFalse(report["overall_passed"])
@@ -817,9 +874,8 @@ $res | ConvertTo-Json -Depth 4
             self.assertIn(f"ERR_LINE_{i:02d}", data["StdErr"])
 
     def test_Gate1ビルドタイムアウト時に標準出力とJSONレポートdetailsへ直前ビルド出力末尾が記録されること(self) -> None:
-        # Arrange: サンドボックスワークツリーに verify_loop.ps1 とタイムアウト再現用スタブソリューションを配置
-        sb = self._create_diverged_origin_sandbox()
-        wt_dir = Path(sb["wt_dir"])
+        # Arrange: 最小ローカルリポジトリに verify_loop.ps1 とタイムアウト再現用スタブソリューションを配置
+        wt_dir = self._create_minimal_local_repo("gate1_timeout_repo")
         wt_tools = wt_dir / "tools"
         wt_tools.mkdir(parents=True, exist_ok=True)
         wt_script = wt_tools / "verify_loop.ps1"
@@ -925,54 +981,59 @@ $res | ConvertTo-Json -Depth 4
             ["Stop-ProcessTree", "Invoke-ExternalCommand", "New-GateResult", "Invoke-CommitMessageGate"],
         )
         escaped_repo = str(commit_repo).replace("'", "''")
+        escaped_ok_file = str(commit_repo / "ok.txt").replace("'", "''")
+        escaped_ng_file = str(commit_repo / "ng.txt").replace("'", "''")
 
-        # Act 1: 対象コミット 0 件 -> PASS
-        ps_zero = loader + f"""
+        # Act 1〜3 を 1 回の PowerShell 起動（AST パース 1 回）で順次実行
+        ps_all = loader + f"""
+$utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+
+# Act 1: 対象コミット 0 件 -> PASS
 $rZero = Invoke-CommitMessageGate -RepoRootPath '{escaped_repo}' -BaseCommit '{base_sha}' -Full
-$rZero | ConvertTo-Json -Depth 6
+
+# Act 2: 正常コミット追加 -> PASS
+[System.IO.File]::WriteAllText('{escaped_ok_file}', "ok`n", $utf8NoBom)
+& git -C '{escaped_repo}' add ok.txt
+if ($LASTEXITCODE -ne 0) {{ throw "git add ok.txt failed" }}
+& git -C '{escaped_repo}' commit -m "feat: ✨ #483 コミット規約ゲートを追加する" | Out-Null
+if ($LASTEXITCODE -ne 0) {{ throw "git commit ok.txt failed" }}
+$rOk = Invoke-CommitMessageGate -RepoRootPath '{escaped_repo}' -BaseCommit '{base_sha}' -Full
+
+# Act 3: 違反コミット追加 -> FAIL（-SkipCommitMessageCheck のみで SKIP、-Full 併用で強制実行 FAIL）
+[System.IO.File]::WriteAllText('{escaped_ng_file}', "ng`n", $utf8NoBom)
+& git -C '{escaped_repo}' add ng.txt
+if ($LASTEXITCODE -ne 0) {{ throw "git add ng.txt failed" }}
+& git -C '{escaped_repo}' commit -m "Feat: #483 Invalid English commit" | Out-Null
+if ($LASTEXITCODE -ne 0) {{ throw "git commit ng.txt failed" }}
+$rSkip = Invoke-CommitMessageGate -RepoRootPath '{escaped_repo}' -BaseCommit '{base_sha}' -SkipCommitMessageCheck
+$rFullOverride = Invoke-CommitMessageGate -RepoRootPath '{escaped_repo}' -BaseCommit '{base_sha}' -Full -SkipCommitMessageCheck
+
+[PSCustomObject]@{{
+    zero          = $rZero
+    ok            = $rOk
+    skip_only     = $rSkip
+    full_override = $rFullOverride
+}} | ConvertTo-Json -Depth 6
 """
-        res_zero = _run_ps_command(ps_zero, cwd=REPO_ROOT, timeout=60)
-        self.assertEqual(res_zero.returncode, 0, msg=res_zero.stdout + "\n" + res_zero.stderr)
-        data_zero = json.loads(res_zero.stdout)
+        res_all = _run_ps_command(ps_all, cwd=REPO_ROOT, timeout=60)
+        self.assertEqual(res_all.returncode, 0, msg=res_all.stdout + "\n" + res_all.stderr)
+        all_data = json.loads(res_all.stdout)
+
+        data_zero = all_data["zero"]
         self.assertTrue(data_zero["Passed"])
         self.assertEqual(data_zero["GateResult"]["status"], "PASSED")
         self.assertEqual(data_zero["Report"]["checked_count"], 0)
 
-        # Act 2: 正常コミット追加 -> PASS
-        (commit_repo / "ok.txt").write_text("ok\n", encoding="utf-8")
-        _run_git(["add", "ok.txt"], cwd=commit_repo)
-        _run_git(["commit", "-m", "feat: ✨ #483 コミット規約ゲートを追加する"], cwd=commit_repo)
-        ps_ok = loader + f"""
-$rOk = Invoke-CommitMessageGate -RepoRootPath '{escaped_repo}' -BaseCommit '{base_sha}' -Full
-$rOk | ConvertTo-Json -Depth 6
-"""
-        res_ok = _run_ps_command(ps_ok, cwd=REPO_ROOT, timeout=60)
-        self.assertEqual(res_ok.returncode, 0, msg=res_ok.stdout + "\n" + res_ok.stderr)
-        data_ok = json.loads(res_ok.stdout)
+        data_ok = all_data["ok"]
         self.assertTrue(data_ok["Passed"])
         self.assertEqual(data_ok["GateResult"]["status"], "PASSED")
         self.assertEqual(data_ok["Report"]["checked_count"], 1)
 
-        # Act 3: 違反コミット追加 -> FAIL（-SkipCommitMessageCheck のみで SKIP、-Full 併用で強制実行 FAIL）
-        (commit_repo / "ng.txt").write_text("ng\n", encoding="utf-8")
-        _run_git(["add", "ng.txt"], cwd=commit_repo)
-        _run_git(["commit", "-m", "Feat: #483 Invalid English commit"], cwd=commit_repo)
-        ps_ng = loader + f"""
-$rSkip = Invoke-CommitMessageGate -RepoRootPath '{escaped_repo}' -BaseCommit '{base_sha}' -SkipCommitMessageCheck
-$rFullOverride = Invoke-CommitMessageGate -RepoRootPath '{escaped_repo}' -BaseCommit '{base_sha}' -Full -SkipCommitMessageCheck
-[PSCustomObject]@{{
-    skip_only = $rSkip
-    full_override = $rFullOverride
-}} | ConvertTo-Json -Depth 6
-"""
-        res_ng = _run_ps_command(ps_ng, cwd=REPO_ROOT, timeout=60)
-        self.assertEqual(res_ng.returncode, 0, msg=res_ng.stdout + "\n" + res_ng.stderr)
-        data_ng = json.loads(res_ng.stdout)
-        self.assertTrue(data_ng["skip_only"]["Passed"])
-        self.assertEqual(data_ng["skip_only"]["GateResult"]["status"], "SKIPPED")
-        self.assertFalse(data_ng["full_override"]["Passed"])
-        self.assertEqual(data_ng["full_override"]["GateResult"]["status"], "FAILED")
-        self.assertGreaterEqual(data_ng["full_override"]["GateResult"]["error_count"], 1)
+        self.assertTrue(all_data["skip_only"]["Passed"])
+        self.assertEqual(all_data["skip_only"]["GateResult"]["status"], "SKIPPED")
+        self.assertFalse(all_data["full_override"]["Passed"])
+        self.assertEqual(all_data["full_override"]["GateResult"]["status"], "FAILED")
+        self.assertGreaterEqual(all_data["full_override"]["GateResult"]["error_count"], 1)
 
     def test_InvokeExternalCommandがStreamProgressとHeartbeatで進捗出力しつつStdOutとStdErrを完全回収すること(self) -> None:
         # Arrange: stdout/stderr への行出力と未改行テキスト＋スリープを行うスクリプトを 1 秒ハートビート付きで実行
@@ -1036,28 +1097,7 @@ $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
             "        self.assertTrue(True)\n",
             encoding="utf-8",
         )
-        pass_json = self.base_dir / "py_gate_pass.json"
-        ps_pass = loader + f"""
-$res = Invoke-PythonToolsTestGate -RepoRootPath '{str(pass_repo).replace("'", "''")}' -ChangedFiles @('tools/verify_loop.ps1') -TimeoutSeconds 20 -StreamProgress $true -HeartbeatIntervalSeconds 1
-$utf8NoBom = New-Object System.Text.UTF8Encoding($false)
-[System.IO.File]::WriteAllText('{str(pass_json).replace("'", "''")}', ($res | ConvertTo-Json -Depth 6), $utf8NoBom)
-"""
-        res_pass = _run_ps_command(ps_pass, cwd=REPO_ROOT, timeout=30)
-        self.assertEqual(res_pass.returncode, 0, msg=res_pass.stdout + "\n" + res_pass.stderr)
-        pass_data = json.loads(pass_json.read_text(encoding="utf-8"))
-
-        self.assertTrue(pass_data["Passed"])
-        self.assertFalse(pass_data["TimedOut"])
-        self.assertEqual(pass_data["RanCount"], 2)
-        self.assertEqual(pass_data["GateResult"]["name"], "python_tools_test")
-        self.assertEqual(pass_data["GateResult"]["status"], "PASSED")
-        self.assertIn("-B -u -m unittest discover -s tools/tests -v", pass_data["Command"])
-        self.assertIn("実行: 2件", pass_data["GateResult"]["summary"])
-        self.assertIn("[PROGRESS]", res_pass.stdout)
-        self.assertIn("test_01_fast", res_pass.stdout)
-        self.assertIn("実行中...", res_pass.stdout)
-
-        # Case 2: タイムアウト時に直前出力末尾（最大 20 行）が details に記録され停止テストを特定できること
+        # Case 2 用リポジトリ: タイムアウト時に直前出力末尾（最大 20 行）が details に記録され停止テストを特定できること
         timeout_repo = self.base_dir / "py_gate_timeout_repo"
         timeout_tests_dir = timeout_repo / "tools" / "tests"
         timeout_tests_dir.mkdir(parents=True, exist_ok=True)
@@ -1073,16 +1113,49 @@ $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
             "        time.sleep(30)\n",
             encoding="utf-8",
         )
-        timeout_json = self.base_dir / "py_gate_timeout.json"
-        ps_timeout = loader + f"""
-$res = Invoke-PythonToolsTestGate -RepoRootPath '{str(timeout_repo).replace("'", "''")}' -Full -TimeoutSeconds 3 -StreamProgress $true -HeartbeatIntervalSeconds 1
-$utf8NoBom = New-Object System.Text.UTF8Encoding($false)
-[System.IO.File]::WriteAllText('{str(timeout_json).replace("'", "''")}', ($res | ConvertTo-Json -Depth 6), $utf8NoBom)
-"""
-        res_timeout = _run_ps_command(ps_timeout, cwd=REPO_ROOT, timeout=30)
-        self.assertEqual(res_timeout.returncode, 0, msg=res_timeout.stdout + "\n" + res_timeout.stderr)
-        timeout_data = json.loads(timeout_json.read_text(encoding="utf-8"))
 
+        # Case 3 用リポジトリ: スキップ分岐（tools/tests 不在・非 -Full で tools/ 変更なし）
+        empty_repo = self.base_dir / "py_gate_empty_repo"
+        empty_repo.mkdir(parents=True, exist_ok=True)
+
+        # Act: Case 1〜3 を 1 回の PowerShell 起動（AST パース 1 回）で順次実行
+        all_json = self.base_dir / "py_gate_all.json"
+        ps_all = loader + f"""
+$rPass    = Invoke-PythonToolsTestGate -RepoRootPath '{str(pass_repo).replace("'", "''")}' -ChangedFiles @('tools/verify_loop.ps1') -TimeoutSeconds 20 -StreamProgress $true -HeartbeatIntervalSeconds 1
+Write-Host "=== CASE1_END ==="
+$rTimeout = Invoke-PythonToolsTestGate -RepoRootPath '{str(timeout_repo).replace("'", "''")}' -Full -TimeoutSeconds 3 -StreamProgress $true -HeartbeatIntervalSeconds 1
+$rMissing = Invoke-PythonToolsTestGate -RepoRootPath '{str(empty_repo).replace("'", "''")}' -Full
+$rNoTools = Invoke-PythonToolsTestGate -RepoRootPath '{str(pass_repo).replace("'", "''")}' -ChangedFiles @('README.md')
+$payload = [PSCustomObject]@{{
+    pass_case   = $rPass
+    timeout     = $rTimeout
+    missing_dir = $rMissing
+    no_tools    = $rNoTools
+}}
+$utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+[System.IO.File]::WriteAllText('{str(all_json).replace("'", "''")}', ($payload | ConvertTo-Json -Depth 6), $utf8NoBom)
+"""
+        res_all = _run_ps_command(ps_all, cwd=REPO_ROOT, timeout=60)
+        self.assertEqual(res_all.returncode, 0, msg=res_all.stdout + "\n" + res_all.stderr)
+        all_data = json.loads(all_json.read_text(encoding="utf-8"))
+
+        # Assert Case 1（区切りマーカーより前の Case 1 単独出力を検証し、Case 2 の出力混在を防ぐ）
+        self.assertIn("=== CASE1_END ===", res_all.stdout)
+        case1_stdout = res_all.stdout.split("=== CASE1_END ===", 1)[0]
+        pass_data = all_data["pass_case"]
+        self.assertTrue(pass_data["Passed"])
+        self.assertFalse(pass_data["TimedOut"])
+        self.assertEqual(pass_data["RanCount"], 2)
+        self.assertEqual(pass_data["GateResult"]["name"], "python_tools_test")
+        self.assertEqual(pass_data["GateResult"]["status"], "PASSED")
+        self.assertIn("-B -u -m unittest discover -s tools/tests -v", pass_data["Command"])
+        self.assertIn("実行: 2件", pass_data["GateResult"]["summary"])
+        self.assertIn("[PROGRESS]", case1_stdout)
+        self.assertIn("test_01_fast", case1_stdout)
+        self.assertIn("実行中...", case1_stdout)
+
+        # Assert Case 2
+        timeout_data = all_data["timeout"]
         self.assertFalse(timeout_data["Passed"])
         self.assertTrue(timeout_data["TimedOut"])
         self.assertEqual(timeout_data["GateResult"]["status"], "FAILED")
@@ -1096,24 +1169,11 @@ $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
         self.assertIn("test_25_fast", joined_details)
         self.assertNotIn("test_01_fast", joined_details)
 
-        # Case 3: スキップ分岐（tools/tests 不在・非 -Full で tools/ 変更なし）
-        empty_repo = self.base_dir / "py_gate_empty_repo"
-        empty_repo.mkdir(parents=True, exist_ok=True)
-        ps_skip = loader + f"""
-$rMissing = Invoke-PythonToolsTestGate -RepoRootPath '{str(empty_repo).replace("'", "''")}' -Full
-$rNoTools = Invoke-PythonToolsTestGate -RepoRootPath '{str(pass_repo).replace("'", "''")}' -ChangedFiles @('README.md')
-[PSCustomObject]@{{
-    missing_dir = $rMissing
-    no_tools    = $rNoTools
-}} | ConvertTo-Json -Depth 6
-"""
-        res_skip = _run_ps_command(ps_skip, cwd=REPO_ROOT, timeout=30)
-        self.assertEqual(res_skip.returncode, 0, msg=res_skip.stdout + "\n" + res_skip.stderr)
-        skip_data = json.loads(res_skip.stdout)
-        self.assertTrue(skip_data["missing_dir"]["Passed"])
-        self.assertEqual(skip_data["missing_dir"]["GateResult"]["status"], "SKIPPED")
-        self.assertTrue(skip_data["no_tools"]["Passed"])
-        self.assertEqual(skip_data["no_tools"]["GateResult"]["status"], "SKIPPED")
+        # Assert Case 3
+        self.assertTrue(all_data["missing_dir"]["Passed"])
+        self.assertEqual(all_data["missing_dir"]["GateResult"]["status"], "SKIPPED")
+        self.assertTrue(all_data["no_tools"]["Passed"])
+        self.assertEqual(all_data["no_tools"]["GateResult"]["status"], "SKIPPED")
 
 
 if __name__ == "__main__":
