@@ -15,10 +15,7 @@
             <converters:BoolToVisConverter x:Key="BoolToVis"/>
             <converters:InvertBoolConverter x:Key="InvertBool"/>
             <converters:IndexConverter x:Key="IndexConverter"/>
-            <converters:IndexToZebraBackgroundConverter x:Key="IndexToZebraBackgroundConverter"/>
             <converters:IndexIsOddConverter x:Key="IndexIsOddConverter"/>
-            <converters:ZeroToTransparentConverter x:Key="ZeroToTransparent"/>
-            <converters:HeightToBorderThicknessConverter x:Key="HeightToBorderThickness"/>
             <converters:EnumToBoolConverter x:Key="EnumToBool"/>
             <converters:NullToVisConverter x:Key="NullToVis"/>
             
