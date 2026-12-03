@@ -291,10 +291,9 @@
 
         <!-- Top Toolbar: Bypass & A/B Comparison -->
         <Border Grid.Row="0"
-                Background="{DynamicResource PanelBackgroundBrush}"
-                BorderBrush="{DynamicResource BorderBrush}"
+                Style="{DynamicResource SurfacePanelBorderStyle}"
                 BorderThickness="1"
-                CornerRadius="6"
+                CornerRadius="8"
                 Padding="12,8"
                 Margin="0,0,0,12">
             <DockPanel LastChildFill="False">
@@ -342,10 +341,9 @@
 
         <!-- Smart Auto-Switch Status Bar -->
         <Border Grid.Row="1"
-                Background="{DynamicResource PanelBackgroundBrush}"
-                BorderBrush="{DynamicResource BorderBrush}"
+                Style="{DynamicResource SurfacePanelBorderStyle}"
                 BorderThickness="1"
-                CornerRadius="6"
+                CornerRadius="8"
                 Padding="12,6"
                 Margin="0,0,0,12">
             <DockPanel LastChildFill="True">
@@ -402,10 +400,9 @@
 
             <!-- Preamp, Peak Meter, Auto Gain & Limiter -->
             <Border Grid.Column="0"
-                    Background="{DynamicResource PanelBackgroundBrush}"
-                    BorderBrush="{DynamicResource BorderBrush}"
+                    Style="{DynamicResource SurfacePanelBorderStyle}"
                     BorderThickness="1"
-                    CornerRadius="6"
+                    CornerRadius="8"
                     Padding="10,8"
                     Margin="0,0,16,0"
                     VerticalAlignment="Center">

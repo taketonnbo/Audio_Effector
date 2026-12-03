@@ -248,10 +248,7 @@
 
             <!-- 上部: ① この曲のタグ編集 -->
             <Border Grid.Row="0"
-                    Background="{DynamicResource ControlBackgroundBrush}"
-                    BorderBrush="{DynamicResource BorderBrush}"
-                    BorderThickness="1"
-                    CornerRadius="8"
+                    Style="{DynamicResource SurfaceCardBorderStyle}"
                     Padding="12,10">
                 <ScrollViewer VerticalScrollBarVisibility="Auto"
                               HorizontalScrollBarVisibility="Disabled">
@@ -438,10 +435,7 @@
 
             <!-- 下部: ② タグクラウド＆スマートミックス -->
             <Border Grid.Row="2"
-                    Background="{DynamicResource ControlBackgroundBrush}"
-                    BorderBrush="{DynamicResource BorderBrush}"
-                    BorderThickness="1"
-                    CornerRadius="8"
+                    Style="{DynamicResource SurfaceCardBorderStyle}"
                     Padding="12,10">
                 <Grid>
                     <Grid.RowDefinitions>

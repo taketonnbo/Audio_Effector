@@ -194,7 +194,7 @@
             </Grid>
 
             <!-- Top Bar (Compact Player) -->
-            <Grid Grid.Row="0" Background="{DynamicResource PanelBackgroundBrush}" ClipToBounds="True">
+            <Grid Grid.Row="0" Background="{DynamicResource SurfacePanelBrush}" ClipToBounds="True">
                 <Grid.Style>
                     <Style TargetType="Grid">
                         <Setter Property="Height" Value="60"/>

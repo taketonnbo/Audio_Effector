@@ -86,8 +86,7 @@
 
         <!-- Row 0: Toolbar -->
         <Border Grid.Row="0"
-                Background="{DynamicResource PanelBackgroundBrush}"
-                BorderBrush="{DynamicResource BorderBrush}"
+                Style="{DynamicResource SurfacePanelBorderStyle}"
                 BorderThickness="0,0,0,1"
                 Padding="12,10">
             <Grid>
@@ -186,8 +185,7 @@
 
         <!-- Row 1: Column Header -->
         <Border Grid.Row="1"
-                Background="{DynamicResource PanelBackgroundBrush}"
-                BorderBrush="{DynamicResource BorderBrush}"
+                Style="{DynamicResource SurfacePanelBorderStyle}"
                 BorderThickness="0,0,0,1"
                 Height="30">
             <Grid x:Name="ColumnHeaderGrid">

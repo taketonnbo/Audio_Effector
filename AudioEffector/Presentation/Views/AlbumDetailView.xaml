@@ -166,7 +166,7 @@
 
         <!-- Row 0: 上部ナビゲーションバー -->
         <Border Grid.Row="0"
-                Background="{DynamicResource PanelBackgroundBrush}"
+                Style="{DynamicResource SurfacePanelBorderStyle}"
                 Padding="16,12,16,8">
             <Button x:Name="BackToAlbumsButton"
                     Content="← アルバム一覧に戻る"
@@ -177,8 +177,7 @@
 
         <!-- Row 1: Hero セクション -->
         <Border Grid.Row="1"
-                Background="{DynamicResource PanelBackgroundBrush}"
-                BorderBrush="{DynamicResource BorderBrush}"
+                Style="{DynamicResource SurfacePanelBorderStyle}"
                 BorderThickness="0,0,0,1"
                 Padding="16,8,16,16">
             <Grid>
@@ -369,8 +368,7 @@
 
             <!-- 固定列ヘッダー行 -->
             <Border Grid.Row="0"
-                    Background="{DynamicResource PanelBackgroundBrush}"
-                    BorderBrush="{DynamicResource BorderBrush}"
+                    Style="{DynamicResource SurfacePanelBorderStyle}"
                     BorderThickness="0,0,0,1"
                     Height="32"
                     Padding="0">
