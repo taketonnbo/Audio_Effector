@@ -119,12 +119,12 @@ flowchart TD
 
 ### Phase 3: ローカル Merge Queue（統合ブランチへの直列マージ）・追従同期・次サイクル遷移
 1. 承認済み（`ready_to_merge`、かつ `base_branch` が `<統合ブランチ>` と一致）の子 Issue PR は、複数同時マージを行わず **必ず 1 件ずつ直列** で以下の手順を実施する：
-   - **マージ前追従同期・再検証**: 対象 PR のワークツリー上で `.\tools\sync_branch.ps1 -BaseBranch "<統合ブランチ>" -Json` を実行する。`MERGED`（先行子 Issue PR 取り込みあり）となった場合は、`.\tools\verify_loop.ps1 -Full -BaseBranch "<統合ブランチ>" -PreferOriginBase` の全 6 ゲート合格を確認したうえで通常 Push する（`CONFLICT` 時は `loop_engineering_rules.md` Section 4 の自動解消基準または `-Abort` エスカレーションを適用）。
+   - **マージ前追従同期・再検証**: 対象 PR のワークツリー上で `.\tools\sync_branch.ps1 -BaseBranch "<統合ブランチ>" -Json` を実行する。`MERGED`（先行子 Issue PR 取り込みあり）となった場合は、`.\tools\verify_loop.ps1 -Full -BaseBranch "<統合ブランチ>" -PreferOriginBase` の全 7 ゲート合格を確認したうえで通常 Push する（`CONFLICT` 時は `loop_engineering_rules.md` Section 4 の自動解消基準または `-Abort` エスカレーションを適用）。
    - **統合ブランチへのマージ実行とワークツリー後始末（`--delete-branch` 禁止・安全順序の厳守）**:
      - 対象作業ブランチが `.agent_worktrees/issue-<子Issue番号>` でチェックアウトされた状態のまま `gh pr merge <PR番号> --merge --delete-branch` を実行すると、GitHub 上のマージは成功する一方でローカルブランチ削除がエラー（終了コード `1`）となり後続の自動化処理が中断する。また、対象ワークツリー配下にカレントディレクトリがあるままだと削除時のディレクトリロックやチェックアウト競合で失敗する。
      - そのため、以下の 4 ステップの順序を標準手順とする（Windows PowerShell 5.1 互換のため `&&` は使用せず、`if ($?)` または `$LASTEXITCODE` で制御すること）：
        1. 親リポジトリルートへ戻る（`Set-Location -LiteralPath "<親リポジトリルート>"`）
-       2. `gh pr merge <PR番号> --merge`（**`--delete-branch` なし**）で GitHub 上の **Epic 統合ブランチ** へのマージを実行する
+       2. `gh pr merge <PR番号> --merge`（**`--delete-branch` なし**）で GitHub 上の **Epic 統合ブランチ** へのマージを実行する。なお、追従同期 Push 直後は GitHub 側の同期反映待ちにより `Base branch was modified` や `Pull Request is not mergeable` 等で一時失敗する場合があるため、**最大 3 回・3 秒間隔**の短いリトライを行う
        3. `.\tools\worktree_manager.ps1 -Action remove -IssueNumber <子Issue番号> -Force -Json` でワークツリーを削除する
         4. `git branch -D "<作業ブランチ名>"` でローカル作業ブランチを削除し、必要に応じてリモート作業ブランチ削除（`git push origin --delete "<作業ブランチ名>"`）および `git fetch origin --prune`（単一ブランチ指定なし：削除済みリモート作業ブランチ参照の整理と `origin/<統合ブランチ>` 更新を両立）を実行する。ローカル統合ブランチ参照を更新する場合は、**親リポジトリの HEAD を強制切替する `git checkout` を行わず**、親リポジトリおよび他ワークツリーで `<統合ブランチ>` がチェックアウト中でないことを確認したうえで `git branch -f "<統合ブランチ>" "origin/<統合ブランチ>"` により非破壊更新する
       ```powershell
@@ -133,8 +133,21 @@ flowchart TD
           $prevEap = $ErrorActionPreference
           $ErrorActionPreference = "Continue"
           try {
-              gh pr merge <PR番号> --merge
-              if ($LASTEXITCODE -ne 0) { throw "gh pr merge に失敗しました (exit=$LASTEXITCODE)" }
+              # 追従同期 Push 直後の GitHub 同期反映待ち（Base branch was modified / not mergeable 等）に備え最大 3 回・3 秒間隔でリトライ
+              $mergeSuccess = $false
+              $mergeOut = @()
+              for ($attempt = 1; $attempt -le 3; $attempt++) {
+                  $mergeOut = gh pr merge <PR番号> --merge 2>&1
+                  if ($LASTEXITCODE -eq 0) {
+                      $mergeSuccess = $true
+                      break
+                  }
+                  if ($attempt -lt 3) {
+                      Write-Warning "gh pr merge が一時失敗しました (試行 $attempt/3, exit=$LASTEXITCODE)。3 秒待機後にリトライします: $($mergeOut -join ' ')"
+                      Start-Sleep -Seconds 3
+                  }
+              }
+              if (-not $mergeSuccess) { throw "gh pr merge に失敗しました (exit=$LASTEXITCODE): $($mergeOut -join ' ')" }
               .\tools\worktree_manager.ps1 -Action remove -IssueNumber <子Issue番号> -Force -Json
               if (-not $? -or $LASTEXITCODE -ne 0) { throw "worktree 削除に失敗しました (exit=$LASTEXITCODE)" }
               git branch -D "<作業ブランチ名>"
@@ -217,7 +230,7 @@ flowchart TD
    ```
    - `sync_branch.ps1` で `CONFLICT`（終了コード `2`）が発生した場合は、`loop_engineering_rules.md` Section 4 の基準に従い一時ワークツリー内で対応し、ロジック衝突や再検証連続 2 回失敗時は `.\tools\sync_branch.ps1 -BaseBranch "develop" -Abort -Json` でロールバックしたうえで一時ワークツリーを削除し、ユーザーへエスカレーションする。
    - 万一最終統合検証が失敗した場合は、統合 PR を作成せず直ちに停止して原因と影響範囲をユーザーへ報告する。
-3. 検証合格後、Epic 統合ブランチから **`develop` 向けの統合 PR** を作成する（本文は一時ファイルに書き出し、使用後に削除）：
+3. 検証合格後、Epic 統合ブランチから **`develop` 向けの統合 PR** を作成する（本文は [issue_pr_rules.md](../../rules/issue_pr_rules.md) Section 3 に従い `@'...'@` またはリテラル書き込みで UTF-8 一時ファイルへ書き出し、使用後に削除）：
    ```powershell
    gh pr create --base develop --head "<統合ブランチ>" --title "[Epic] <Epicタイトル> (#<Epic番号>)" --body-file "<一時ファイル>"
    ```
@@ -226,7 +239,7 @@ flowchart TD
 4. **Epic 横断振り返りの `#371` 要確認集約およびユーザーへの最終マージ判断依頼（自動マージ禁止）**:
    - **エージェントが統合 PR を `develop` へ自動マージしてはならない。**
    - **Epic 横断振り返りの集約・足切り・`#371` への要確認登録（`loop_engineering_rules.md` Section 6 準拠）**:
-     1. 全子 Issue（各子 Issue から引き継いだ振り返り知見を含む）・並列実行・ローカル Merge Queue・統合検証を通して得られた Epic 横断の基盤改善候補（既存ルールのスリム化・重複統合候補を含む）を集約する。
+     1. 全子 Issue（各子 Issue から引き継いだ振り返り知見を含む）・並列実行・ローカル Merge Queue・統合検証を通して得られた Epic 横断の基盤改善候補（今回触った範囲で気づいた明確な陳腐化・重複メモを含む）を集約する。なお、全量横断の陳腐化・冗長化棚卸しは毎 Epic では行わず、ユーザー指示または `#371` 改善 Round の節目に [audit-loop-infra](../audit-loop-infra/SKILL.md) を用いて実施する（ハイブリッド運用）。
      2. `loop_engineering_rules.md` Section 6 の **足切り基準**（静的解析アナライザや既存自動テストで即検知可能な個別事象、特定 1 画面・1 機能固有の局所的知見は対象外）および **`#371` 本文（`gh issue view 371`）・既存 Issue（`gh issue list --state all`）・現行 `.agents/` / `tools/` との重複・対応済みチェック** を実施し、対象外・既存済み・見送り済みの候補はスルーする。
      3. 有効な候補のみ、**推奨度（高／中／低）** と **見送り時の影響（1 行）** を整理したうえでハイブリッド基準に従って `#371` へ集約する（対象 Epic 自体が `#371` の場合も同様とし、新規候補 0 件なら追記なし。また `.agents/rules/`・`.agents/skills/`・`tools/` の無断直接改変は禁止し、GitHub Issue 操作時は UTF-8 の一時ファイルと `--body-file` で文字化けを防止する）：
         - **推奨度：高（実害・自動検証の明確な穴がある項目）**: `generate-detailed-issue` スキルの規約に従って `#371` 配下のサブ Issue を起票し、状態を **`要確認`**（確定タスク `未着手` とは分離し、ユーザー承認まで自動着手禁止）として `#371` 本文へ追記する。
