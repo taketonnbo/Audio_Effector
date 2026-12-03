@@ -46,11 +46,21 @@
 
 ## 4. デザイントークンの適用
 
-| トークン名 | カラー見本 (Preview) | カラーコード | 用途 |
+| トークン名 | カラー見本 (Preview) | カラーコード (Dark / Light) | 用途 |
 | :--- | :---: | :--- | :--- |
-| `WindowBackgroundBrush` | <span style="background-color:#161920;color:#F0F4F8;padding:2px 8px;border-radius:3px;">■ #161920</span> | `#161920` | 画面背景 |
-| `PanelBackgroundBrush` | <span style="background-color:#1B2028;color:#F0F4F8;padding:2px 8px;border-radius:3px;">■ #1B2028</span> | `#1B2028` | ペイン背景 |
-| `NeonCyanBrush` | <span style="background-color:#00FFFF;color:#161920;padding:2px 8px;border-radius:3px;">■ #00FFFF</span> | `#00FFFF` | 操作アクセント |
+| `WindowBackgroundBrush` | <span style="background-color:#161920;color:#F0F4F8;padding:2px 8px;border-radius:3px;">■ #161920</span> | `#161920` / `#F5F5F5` | 画面ベース背景・`TabBackgroundOverlay`（`Opacity="0.45"`）暗幕ベース |
+| `PanelBackgroundBrush` | <span style="background-color:#1B2028;color:#F0F4F8;padding:2px 8px;border-radius:3px;">■ #1B2028</span> | `#1B2028` / `#EAEAEA` | `WorkspaceBackgroundBase`（背景画像未設定時の既定背面ベース・不透明維持） |
+| `SurfacePanelBrush` | <span style="background-color:#141820;color:#F0F4F8;padding:2px 8px;border-radius:3px;border:1px solid #343E4E;">■ #CC141820</span> | `#CC141820` / `#CCFFFFFF` | 上部コンパクトプレイヤーバー・左サイドバーの半透明パネル背景（#754, #755） |
+| `SurfaceCardBrush` | <span style="background-color:#181D26;color:#F0F4F8;padding:2px 8px;border-radius:3px;border:1px solid #343E4E;">■ #A6181D26</span> | `#A6181D26` / `#B8FFFFFF` | 各ビュー内コンテンツカードの半透明背景（1px 枠線 `SurfaceCardBorderBrush`: Dark `#24FFFFFF` / Light `#1F000000`） |
+| `MetallicCardBackgroundBrush` | <span style="background-color:#202734;color:#F0F4F8;padding:2px 8px;border-radius:3px;">■ グラデーション</span> | `#BD2C3545`→`#D1161A22` / `#C7FFFFFF`→`#CCDFE3E8` | 右側 Player Pod カードの半透明メタリックグラデーション背景（#754, #755） |
+| `NeonCyanBrush` | <span style="background-color:#00FFFF;color:#161920;padding:2px 8px;border-radius:3px;">■ #00FFFF</span> | `#00FFFF` / `#0078D7` | 操作アクセント |
+
+**透過レイヤー構成（Z-Order / 背面→前面、#754, #755, #756）**:
+1. `WorkspaceBackgroundBase`（`Row 1..2`, `ZIndex="0"`、`PanelBackgroundBrush` 不透明ベース）
+2. `TabBackgroundLayer`（`Row 1..2`, `ZIndex="0"`、`CacheMode="BitmapCache"`、カスタム画像または再生中アルバムアート）
+3. `TabBackgroundOverlay`（`MainContentPaneGrid` 内 `ZIndex="0"`、`WindowBackgroundBrush` × `Opacity="0.45"`）
+4. 左右ワークスペース各ビューの透過サーフェス（`SurfaceCardBrush` / `SurfacePanelBrush` / `MetallicCardBackgroundBrush`）
+5. 不透明維持の操作・浮遊層（タイトルバー・ステータスバー・入力欄・ドロップダウン・トースト通知 `ZIndex="60"`・コマンドパレット `ZIndex="100"`）
 
 上部プレイヤーの格納条件は `IsRightPanelOpen = True` で、右側パネル内の最大化/コンパクト表示モードには依存しない。
 

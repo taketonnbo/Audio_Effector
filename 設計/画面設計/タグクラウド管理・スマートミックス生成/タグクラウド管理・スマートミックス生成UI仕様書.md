@@ -73,12 +73,14 @@
 
 ## 4. デザイントークンの適用
 
-| トークン名 | カラー見本 (Preview) | カラーコード | 用途 |
+| トークン名 | カラー見本 (Preview) | カラーコード (Dark / Light) | 用途 |
 | :--- | :---: | :--- | :--- |
-| `PanelBackgroundBrush` | <span style="background-color:#1B2028;color:#F0F4F8;padding:2px 8px;border-radius:3px;">■ #1B2028</span> | `#1B2028` | 親ペイン既定背景・入力欄背景・非選択チップ背景（ルート `Border` は `Transparent` で親共通背景レイヤーを透過し、背景未設定時に本トークンを表示、#580） |
-| `ControlBackgroundBrush` | <span style="background-color:#232934;color:#F0F4F8;padding:2px 8px;border-radius:3px;">■ #232934</span> | `#232934` | 上部カード・下部カード・セカンダリボタン背景 |
-| `ControlBackgroundHighlightBrush` | <span style="background-color:#2F3746;color:#F0F4F8;padding:2px 8px;border-radius:3px;">■ #2F3746</span> | `#2F3746` | 候補行ホバー背景・非活性プライマリボタン背景・選択曲バッジ背景 |
-| `BorderBrush` | <span style="background-color:#343E4E;color:#F0F4F8;padding:2px 8px;border-radius:3px;">■ #343E4E</span> | `#343E4E` | カード枠線・入力欄枠線・非選択チップ枠線 |
+| `SurfaceCardBrush` | <span style="background-color:#181D26;color:#F0F4F8;padding:2px 8px;border-radius:3px;border:1px solid #343E4E;">■ #A6181D26</span> | `#A6181D26` / `#B8FFFFFF` | 上部カード（タグ編集）・下部カード（タグクラウド＆スマートミックス）の半透明背景（`SurfaceCardBorderStyle`、#754, #755） |
+| `SurfaceCardBorderBrush` | <span style="background-color:#181D26;color:#F0F4F8;padding:2px 8px;border-radius:3px;border:1px solid #607088;">■ #24FFFFFF</span> | `#24FFFFFF` / `#1F000000` | 上下カードの 1px 半透明ハイライト枠線 |
+| `PanelBackgroundBrush` | <span style="background-color:#1B2028;color:#F0F4F8;padding:2px 8px;border-radius:3px;">■ #1B2028</span> | `#1B2028` / `#EAEAEA` | 親ペイン既定背景・オートコンプリート候補パネル背景（不透明維持）・非選択チップ背景 |
+| `ControlBackgroundBrush` | <span style="background-color:#232934;color:#F0F4F8;padding:2px 8px;border-radius:3px;">■ #232934</span> | `#232934` / `#FFFFFF` | タグ入力欄（`SearchBoxBorderStyle`）・セカンダリボタン背景（不透明維持） |
+| `ControlBackgroundHighlightBrush` | <span style="background-color:#2F3746;color:#F0F4F8;padding:2px 8px;border-radius:3px;">■ #2F3746</span> | `#2F3746` / `#F0F0F0` | 候補行ホバー背景・非活性プライマリボタン背景・選択曲バッジ背景 |
+| `BorderBrush` | <span style="background-color:#343E4E;color:#F0F4F8;padding:2px 8px;border-radius:3px;">■ #343E4E</span> | `#343E4E` / `#CCCCCC` | 入力欄枠線・オートコンプリート候補枠線・非選択チップ枠線（不透明維持） |
 | `NeonCyanBrush` | <span style="background-color:#00FFFF;color:#161920;padding:2px 8px;border-radius:3px;">■ #00FFFF</span> | `#00FFFF` | 選択中タグチップ・アクティブ AND/OR・プライマリボタン・一致曲数強調 |
 | `DarkNeonCyanBrush` | <span style="background-color:#00E5FF;color:#161920;padding:2px 8px;border-radius:3px;">■ #00E5FF</span> | `#00E5FF` | プライマリボタンホバー背景 |
 | `TextForegroundBrush` | <span style="background-color:#F0F4F8;color:#161920;padding:2px 8px;border-radius:3px;">■ #F0F4F8</span> | `#F0F4F8` | 曲名・見出し・入力文字・非選択チップ文字 |

@@ -49,11 +49,12 @@
 
 ## 4. デザイントークンの適用
 
-| トークン名 | カラー見本 (Preview) | カラーコード | 用途 |
+| トークン名 | カラー見本 (Preview) | カラーコード (Dark / Light) | 用途 |
 | :--- | :---: | :--- | :--- |
-| `PanelBackgroundBrush` | <span style="background-color:#1B2028;color:#F0F4F8;padding:2px 8px;border-radius:3px;">■ #1B2028</span> | `#1B2028` | ペイン背景 |
-| `ControlBackgroundHighlightBrush` | <span style="background-color:#2F3746;color:#F0F4F8;padding:2px 8px;border-radius:3px;">■ #2F3746</span> | `#2F3746` | ホバー・選択背景 |
-| `NeonCyanBrush` | <span style="background-color:#00FFFF;color:#161920;padding:2px 8px;border-radius:3px;">■ #00FFFF</span> | `#00FFFF` | 操作アクセント |
+| `SurfacePanelBrush` | <span style="background-color:#141820;color:#F0F4F8;padding:2px 8px;border-radius:3px;border:1px solid #343E4E;">■ #CC141820</span> | `#CC141820` / `#CCFFFFFF` | サイドバー `RootBorder`（`SurfacePanelBorderStyle`）の半透明パネル背景（ホバー展開時に背後コンテンツ・背景画像を上品に透過、#754, #755） |
+| `SurfacePanelBorderBrush` | <span style="background-color:#141820;color:#F0F4F8;padding:2px 8px;border-radius:3px;border:1px solid #607088;">■ #24FFFFFF</span> | `#24FFFFFF` / `#1F000000` | 右端 `1px`（`BorderThickness="0,0,1,0"`）の繊細な半透明ハイライト境界線 |
+| `ControlBackgroundHighlightBrush` | <span style="background-color:#2F3746;color:#F0F4F8;padding:2px 8px;border-radius:3px;">■ #2F3746</span> | `#2F3746` / `#F0F0F0` | ナビゲーション項目のホバー・選択背景（不透明維持） |
+| `NeonCyanBrush` | <span style="background-color:#00FFFF;color:#161920;padding:2px 8px;border-radius:3px;">■ #00FFFF</span> | `#00FFFF` / `#0078D7` | 選択中左端 `4px` アクセントバーおよびアクティブ文字・アイコン |
 
 行高40、アイコン20×20、文字14、文字左余白15。
 
