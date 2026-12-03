@@ -175,37 +175,6 @@
             </Style.Triggers>
         </Style>
 
-        <!-- Toolbar Compact Action Button Style -->
-        <Style x:Key="EqToolbarActionButtonStyle" TargetType="Button">
-            <Setter Property="Foreground" Value="{DynamicResource TextForegroundBrush}"/>
-            <Setter Property="Background" Value="{DynamicResource ControlBackgroundBrush}"/>
-            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}"/>
-            <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="Padding" Value="8,4"/>
-            <Setter Property="Height" Value="28"/>
-            <Setter Property="FontSize" Value="11"/>
-            <Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border x:Name="Bd"
-                                Background="{TemplateBinding Background}"
-                                BorderBrush="{TemplateBinding BorderBrush}"
-                                BorderThickness="{TemplateBinding BorderThickness}"
-                                CornerRadius="4"
-                                Padding="{TemplateBinding Padding}">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ControlBackgroundHighlightBrush}"/>
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-
         <!-- Vertical Slider Style -->
         <Style x:Key="NeonVerticalSliderStyle" TargetType="Slider">
             <Setter Property="Template">
@@ -325,13 +294,19 @@
                             Margin="0,0,10,0"
                             ToolTip="比較スロット B へ切り替え"/>
                     <Button Content="A→B"
-                            Style="{StaticResource EqToolbarActionButtonStyle}"
+                            Style="{DynamicResource SecondaryButtonStyle}"
+                            Padding="8,4"
+                            Height="28"
+                            FontSize="11"
                             Command="{Binding CopySlotCommand}"
                             CommandParameter="AtoB"
                             Margin="0,0,4,0"
                             ToolTip="スロット A の設定をスロット B へコピー"/>
                     <Button Content="B→A"
-                            Style="{StaticResource EqToolbarActionButtonStyle}"
+                            Style="{DynamicResource SecondaryButtonStyle}"
+                            Padding="8,4"
+                            Height="28"
+                            FontSize="11"
                             Command="{Binding CopySlotCommand}"
                             CommandParameter="BtoA"
                             ToolTip="スロット B の設定をスロット A へコピー"/>
@@ -359,7 +334,10 @@
 
                 <Button DockPanel.Dock="Right"
                         Content="自動切替ルール設定"
-                        Style="{StaticResource EqToolbarActionButtonStyle}"
+                        Style="{DynamicResource SecondaryButtonStyle}"
+                            Padding="8,4"
+                            Height="28"
+                            FontSize="11"
                         Command="{Binding OpenAutoSwitchSettingsCommand}"
                         Margin="10,0,0,0"
                         ToolTip="出力デバイス・スマートタグ・ジャンルとプリセットの紐づけを設定します"/>
@@ -659,13 +637,15 @@
                 <TextBlock Grid.Row="0" Text="VOL" HorizontalAlignment="Center" Foreground="{DynamicResource MutedTextForegroundBrush}" FontSize="12" Margin="0,0,0,10"/>
 
                 <StackPanel Grid.Row="2" Grid.RowSpan="3" VerticalAlignment="Center">
-                    <Button Command="{Binding IncreaseVolumeCommand}" Content="+" Width="30" Height="30" 
-                            Background="Transparent" Foreground="{DynamicResource DarkNeonCyanBrush}" FontSize="18" FontWeight="Bold" Margin="0,0,0,5"/>
+                    <Button Command="{Binding IncreaseVolumeCommand}" Content="+" Width="30" Height="30"
+                            Style="{DynamicResource IconButtonStyle}"
+                            Foreground="{DynamicResource DarkNeonCyanBrush}" FontSize="18" FontWeight="Bold" Margin="0,0,0,5"/>
                     
                     <Slider Style="{StaticResource NeonVolumeSliderStyle}" Orientation="Vertical" Minimum="0" Maximum="1" Value="{Binding Volume}" MinHeight="250" Margin="0,5"/>
 
-                    <Button Command="{Binding DecreaseVolumeCommand}" Content="-" Width="30" Height="30" 
-                            Background="Transparent" Foreground="{DynamicResource DarkNeonCyanBrush}" FontSize="18" FontWeight="Bold" Margin="0,5,0,0"/>
+                    <Button Command="{Binding DecreaseVolumeCommand}" Content="-" Width="30" Height="30"
+                            Style="{DynamicResource IconButtonStyle}"
+                            Foreground="{DynamicResource DarkNeonCyanBrush}" FontSize="18" FontWeight="Bold" Margin="0,5,0,0"/>
                 </StackPanel>
             </Grid>
         </Grid>
@@ -708,31 +688,20 @@
                     </Style>
                 </ComboBox.Resources>
             </ComboBox>
-            <Button Content="SAVE" Command="{Binding SavePresetCommand}" Width="72" Height="30" Margin="0,0,6,0" Background="{DynamicResource ControlBackgroundHighlightBrush}"/>
-            <Button Content="RESET" Command="{Binding ResetPresetCommand}" Width="72" Height="30" Margin="0,0,6,0" Background="{DynamicResource ControlBackgroundHighlightBrush}"/>
+            <Button Content="SAVE" Command="{Binding SavePresetCommand}" Style="{DynamicResource SecondaryButtonStyle}" Width="72" Height="30" Padding="0" Margin="0,0,6,0"/>
+            <Button Content="RESET" Command="{Binding ResetPresetCommand}" Style="{DynamicResource SecondaryButtonStyle}" Width="72" Height="30" Padding="0" Margin="0,0,6,0"/>
             <Button x:Name="DeletePresetButton"
                     Content="DELETE"
                     Command="{Binding DeletePresetCommand}"
+                    Style="{DynamicResource DestructiveButtonStyle}"
                     ToolTip="{Binding DeletePresetToolTip}"
-                    ToolTipService.ShowOnDisabled="True"
                     Width="72"
                     Height="30"
-                    Margin="0,0,10,0">
-                <Button.Style>
-                    <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
-                        <Setter Property="Background" Value="{DynamicResource DangerBrush}"/>
-                        <Setter Property="Foreground" Value="{DynamicResource OverlayForegroundBrush}"/>
-                        <Style.Triggers>
-                            <Trigger Property="IsEnabled" Value="False">
-                                <Setter Property="Opacity" Value="0.45"/>
-                            </Trigger>
-                        </Style.Triggers>
-                    </Style>
-                </Button.Style>
-            </Button>
-            <Button Content="IMPORT" Command="{Binding ImportPresetsCommand}" Width="72" Height="30" Margin="0,0,6,0" Background="{DynamicResource ControlBackgroundHighlightBrush}" ToolTip="JSON ファイルからプリセットを取り込みます"/>
-            <Button Content="EXPORT" Command="{Binding ExportPresetCommand}" Width="72" Height="30" Margin="0,0,6,0" Background="{DynamicResource ControlBackgroundHighlightBrush}" ToolTip="現在のプリセットを JSON ファイルへ書き出します"/>
-            <Button Content="AutoEQ" Command="{Binding ImportAutoEqCommand}" Width="76" Height="30" Background="{DynamicResource ControlBackgroundHighlightBrush}" ToolTip="AutoEQ（Equalizer APO 形式）プロファイルを取り込みます"/>
+                    Padding="0"
+                    Margin="0,0,10,0"/>
+            <Button Content="IMPORT" Command="{Binding ImportPresetsCommand}" Style="{DynamicResource SecondaryButtonStyle}" Width="72" Height="30" Padding="0" Margin="0,0,6,0" ToolTip="JSON ファイルからプリセットを取り込みます"/>
+            <Button Content="EXPORT" Command="{Binding ExportPresetCommand}" Style="{DynamicResource SecondaryButtonStyle}" Width="72" Height="30" Padding="0" Margin="0,0,6,0" ToolTip="現在のプリセットを JSON ファイルへ書き出します"/>
+            <Button Content="AutoEQ" Command="{Binding ImportAutoEqCommand}" Style="{DynamicResource SecondaryButtonStyle}" Width="76" Height="30" Padding="0" ToolTip="AutoEQ（Equalizer APO 形式）プロファイルを取り込みます"/>
         </StackPanel>
     </Grid>
 </UserControl>

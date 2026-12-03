@@ -394,67 +394,6 @@
                 </Trigger>
             </Style.Triggers>
         </Style>
-
-        <!-- Flat Icon Button Style for List Track Row Actions (#264) -->
-        <Style x:Key="ListTrackIconButtonStyle" TargetType="Button">
-            <Setter Property="Background" Value="Transparent"/>
-            <Setter Property="BorderThickness" Value="0"/>
-            <Setter Property="Padding" Value="0"/>
-            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
-            <Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border x:Name="IconButtonBorder"
-                                Background="{TemplateBinding Background}"
-                                CornerRadius="4">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="IconButtonBorder" Property="Background" Value="{DynamicResource ControlBackgroundBrush}"/>
-                            </Trigger>
-                            <Trigger Property="IsEnabled" Value="False">
-                                <Setter TargetName="IconButtonBorder" Property="Opacity" Value="0.4"/>
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-
-        <!-- Toolbar Secondary Button Style (#200) -->
-        <Style x:Key="ToolbarSecondaryButtonStyle" TargetType="Button">
-            <Setter Property="Background" Value="{DynamicResource ControlBackgroundBrush}"/>
-            <Setter Property="Foreground" Value="{DynamicResource TextForegroundBrush}"/>
-            <Setter Property="FontSize" Value="12"/>
-            <Setter Property="Padding" Value="10,6"/>
-            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}"/>
-            <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border x:Name="RootBorder"
-                                Background="{TemplateBinding Background}"
-                                BorderBrush="{TemplateBinding BorderBrush}"
-                                BorderThickness="{TemplateBinding BorderThickness}"
-                                CornerRadius="4"
-                                Padding="{TemplateBinding Padding}">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="RootBorder" Property="Background" Value="{DynamicResource ControlBackgroundHighlightBrush}"/>
-                            </Trigger>
-                            <Trigger Property="IsEnabled" Value="False">
-                                <Setter TargetName="RootBorder" Property="Opacity" Value="0.4"/>
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
     </UserControl.Resources>
 
     <Grid>
@@ -489,7 +428,7 @@
 
                     <Button x:Name="ToggleSortDirectionButton"
                             Command="{Binding ToggleSortDirectionCommand}"
-                            Style="{StaticResource ToolbarSecondaryButtonStyle}"
+                            Style="{DynamicResource SecondaryButtonStyle}"
                             Width="30"
                             Height="28"
                             Padding="0"
@@ -511,7 +450,7 @@
 
                     <Button x:Name="ToggleToGridViewButton"
                             Command="{Binding ToggleViewCommand}"
-                            Style="{StaticResource ToolbarSecondaryButtonStyle}"
+                            Style="{DynamicResource SecondaryButtonStyle}"
                             Width="30"
                             Height="28"
                             Padding="0"
@@ -522,7 +461,7 @@
                     </Button>
                     <Button x:Name="ToggleToListViewButton"
                             Command="{Binding ToggleViewCommand}"
-                            Style="{StaticResource ToolbarSecondaryButtonStyle}"
+                            Style="{DynamicResource SecondaryButtonStyle}"
                             Width="30"
                             Height="28"
                             Padding="0"
@@ -879,7 +818,7 @@
                                                                     Grid.Column="2"
                                                                     Command="{Binding DataContext.ToggleFavoriteCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                                                     CommandParameter="{Binding}"
-                                                                    Style="{StaticResource ListTrackIconButtonStyle}"
+                                                                    Style="{DynamicResource IconButtonStyle}"
                                                                     Width="26" Height="26"
                                                                     ToolTip="お気に入り切り替え">
                                                                 <TextBlock HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="13">
@@ -1018,7 +957,7 @@
                                                                     ToolTip="プレイリストに追加"
                                                                     Command="{Binding DataContext.Playlist.ShowAddToPlaylistDialogCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                                                     CommandParameter="{Binding}"
-                                                                    Style="{StaticResource ListTrackIconButtonStyle}"
+                                                                    Style="{DynamicResource IconButtonStyle}"
                                                                     Width="24" Height="24"
                                                                     FontSize="14" FontWeight="Bold"
                                                                     Foreground="{DynamicResource NeonCyanBrush}"/>

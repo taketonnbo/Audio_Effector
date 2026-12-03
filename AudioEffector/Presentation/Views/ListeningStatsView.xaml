@@ -11,76 +11,6 @@
     <UserControl.Resources>
         <BooleanToVisibilityConverter x:Key="LocalBoolToVis"/>
 
-        <!-- セカンダリボタン（再生中の曲に戻す等） -->
-        <Style x:Key="DashboardSecondaryButtonStyle" TargetType="Button">
-            <Setter Property="Background" Value="{DynamicResource ControlBackgroundBrush}"/>
-            <Setter Property="Foreground" Value="{DynamicResource NeonCyanBrush}"/>
-            <Setter Property="BorderBrush" Value="{DynamicResource NeonCyanBrush}"/>
-            <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="FontSize" Value="11"/>
-            <Setter Property="FontWeight" Value="SemiBold"/>
-            <Setter Property="Padding" Value="10,4"/>
-            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
-            <Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border x:Name="RootBorder"
-                                Background="{TemplateBinding Background}"
-                                BorderBrush="{TemplateBinding BorderBrush}"
-                                BorderThickness="{TemplateBinding BorderThickness}"
-                                CornerRadius="4"
-                                Padding="{TemplateBinding Padding}">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="RootBorder" Property="Background" Value="{DynamicResource NeonCyanBrush}"/>
-                                <Setter Property="Foreground" Value="{DynamicResource InverseTextForegroundBrush}"/>
-                            </Trigger>
-                            <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="RootBorder" Property="Opacity" Value="0.82"/>
-                            </Trigger>
-                            <Trigger Property="IsEnabled" Value="False">
-                                <Setter TargetName="RootBorder" Property="Opacity" Value="0.4"/>
-                                <Setter Property="Cursor" Value="Arrow"/>
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-
-        <!-- TOP N 行クリック用スタイル -->
-        <Style x:Key="TopTrackRowButtonStyle" TargetType="Button">
-            <Setter Property="Background" Value="Transparent"/>
-            <Setter Property="BorderThickness" Value="0"/>
-            <Setter Property="Padding" Value="8,6"/>
-            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
-            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
-            <Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border x:Name="RowBorder"
-                                Background="{TemplateBinding Background}"
-                                CornerRadius="6"
-                                Padding="{TemplateBinding Padding}">
-                            <ContentPresenter HorizontalAlignment="Stretch" VerticalAlignment="Center"/>
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="RowBorder" Property="Background" Value="{DynamicResource ControlBackgroundHighlightBrush}"/>
-                            </Trigger>
-                            <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="RowBorder" Property="Opacity" Value="0.85"/>
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-
         <!-- 軽量フラットプログレスバー -->
         <Style x:Key="TopTrackProgressBarStyle" TargetType="ProgressBar">
             <Setter Property="Height" Value="4"/>
@@ -147,7 +77,9 @@
                                     Grid.Column="1"
                                     Content="再生中の曲に戻す"
                                     Command="{Binding ReturnToPlayingTrackCommand}"
-                                    Style="{StaticResource DashboardSecondaryButtonStyle}"
+                                    Style="{DynamicResource AccentOutlineButtonStyle}"
+                                    FontSize="11"
+                                    Padding="10,4"
                                     Visibility="{Binding CanReturnToPlayingTrack, Converter={StaticResource LocalBoolToVis}}"
                                     AutomationProperties.Name="再生中の曲に戻す"/>
                         </Grid>
@@ -285,7 +217,7 @@
                                 <DataTemplate DataType="{x:Type vm:TopPlayedTrackItemViewModel}">
                                     <Button Command="{Binding DataContext.SelectTopTrackCommand, ElementName=ListeningStatsViewRoot}"
                                             CommandParameter="{Binding}"
-                                            Style="{StaticResource TopTrackRowButtonStyle}"
+                                            Style="{DynamicResource RankingRowButtonStyle}"
                                             Margin="0,0,0,4">
                                         <Grid>
                                             <Grid.ColumnDefinitions>

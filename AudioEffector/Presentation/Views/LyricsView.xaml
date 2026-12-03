@@ -10,158 +10,6 @@
              d:DesignHeight="360" d:DesignWidth="420"
              d:DataContext="{d:DesignInstance vm:LyricsViewModel}">
     <UserControl.Resources>
-        <!-- ヘッダーアイコンボタン（28x28px / SubtleButton） -->
-        <Style x:Key="LyricsHeaderIconButtonStyle" TargetType="Button">
-            <Setter Property="Width" Value="28"/>
-            <Setter Property="Height" Value="28"/>
-            <Setter Property="Background" Value="Transparent"/>
-            <Setter Property="Foreground" Value="{DynamicResource MutedTextForegroundBrush}"/>
-            <Setter Property="BorderThickness" Value="0"/>
-            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
-            <Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="ToolTipService.ShowOnDisabled" Value="True"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border x:Name="RootBorder"
-                                Background="{TemplateBinding Background}"
-                                CornerRadius="4">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="RootBorder" Property="Background" Value="{DynamicResource ControlBackgroundHighlightBrush}"/>
-                                <Setter Property="Foreground" Value="{DynamicResource TextForegroundBrush}"/>
-                            </Trigger>
-                            <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="RootBorder" Property="Opacity" Value="0.8"/>
-                                <Setter Property="Foreground" Value="{DynamicResource NeonCyanBrush}"/>
-                            </Trigger>
-                            <Trigger Property="IsEnabled" Value="False">
-                                <Setter TargetName="RootBorder" Property="Opacity" Value="0.4"/>
-                                <Setter Property="Cursor" Value="Arrow"/>
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-
-        <!-- PrimaryButton（LRC 自動生成導線） -->
-        <Style x:Key="LyricsPrimaryButtonStyle" TargetType="Button">
-            <Setter Property="Background" Value="{DynamicResource NeonCyanBrush}"/>
-            <Setter Property="Foreground" Value="{DynamicResource InverseTextForegroundBrush}"/>
-            <Setter Property="FontSize" Value="13"/>
-            <Setter Property="FontWeight" Value="SemiBold"/>
-            <Setter Property="Padding" Value="12,8"/>
-            <Setter Property="BorderThickness" Value="0"/>
-            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
-            <Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="ToolTipService.ShowOnDisabled" Value="True"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border x:Name="RootBorder"
-                                Background="{TemplateBinding Background}"
-                                CornerRadius="4"
-                                Padding="{TemplateBinding Padding}">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="RootBorder" Property="Background" Value="{DynamicResource DarkNeonCyanBrush}"/>
-                            </Trigger>
-                            <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="RootBorder" Property="Opacity" Value="0.82"/>
-                            </Trigger>
-                            <Trigger Property="IsEnabled" Value="False">
-                                <Setter TargetName="RootBorder" Property="Opacity" Value="0.4"/>
-                                <Setter Property="Cursor" Value="Arrow"/>
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-
-        <!-- SecondaryButton（再読み込み導線） -->
-        <Style x:Key="LyricsSecondaryButtonStyle" TargetType="Button">
-            <Setter Property="Background" Value="{DynamicResource ControlBackgroundBrush}"/>
-            <Setter Property="Foreground" Value="{DynamicResource TextForegroundBrush}"/>
-            <Setter Property="FontSize" Value="13"/>
-            <Setter Property="FontWeight" Value="Normal"/>
-            <Setter Property="Padding" Value="12,8"/>
-            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}"/>
-            <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
-            <Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="ToolTipService.ShowOnDisabled" Value="True"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border x:Name="RootBorder"
-                                Background="{TemplateBinding Background}"
-                                BorderBrush="{TemplateBinding BorderBrush}"
-                                BorderThickness="{TemplateBinding BorderThickness}"
-                                CornerRadius="4"
-                                Padding="{TemplateBinding Padding}">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="RootBorder" Property="Background" Value="{DynamicResource ControlBackgroundHighlightBrush}"/>
-                            </Trigger>
-                            <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="RootBorder" Property="Opacity" Value="0.82"/>
-                            </Trigger>
-                            <Trigger Property="IsEnabled" Value="False">
-                                <Setter TargetName="RootBorder" Property="Opacity" Value="0.4"/>
-                                <Setter Property="Cursor" Value="Arrow"/>
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-
-        <!-- SubtleButton（エラー時 LRC 生成補助導線） -->
-        <Style x:Key="LyricsSubtleTextButtonStyle" TargetType="Button">
-            <Setter Property="Background" Value="Transparent"/>
-            <Setter Property="Foreground" Value="{DynamicResource SecondaryTextForegroundBrush}"/>
-            <Setter Property="FontSize" Value="13"/>
-            <Setter Property="FontWeight" Value="Normal"/>
-            <Setter Property="Padding" Value="12,8"/>
-            <Setter Property="BorderThickness" Value="0"/>
-            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
-            <Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="ToolTipService.ShowOnDisabled" Value="True"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border x:Name="RootBorder"
-                                Background="{TemplateBinding Background}"
-                                CornerRadius="4"
-                                Padding="{TemplateBinding Padding}">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="RootBorder" Property="Background" Value="{DynamicResource ControlBackgroundHighlightBrush}"/>
-                                <Setter Property="Foreground" Value="{DynamicResource TextForegroundBrush}"/>
-                            </Trigger>
-                            <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="RootBorder" Property="Opacity" Value="0.8"/>
-                            </Trigger>
-                            <Trigger Property="IsEnabled" Value="False">
-                                <Setter TargetName="RootBorder" Property="Opacity" Value="0.4"/>
-                                <Setter Property="Cursor" Value="Arrow"/>
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-
         <!-- フローティング「現在の再生行へ戻る」ピルボタン（DropShadowEffect 不使用） -->
         <Style x:Key="LyricsFloatingResumeButtonStyle" TargetType="Button">
             <Setter Property="Background" Value="{DynamicResource ControlBackgroundBrush}"/>
@@ -308,7 +156,9 @@
                     <!-- 右側: アクションボタン群（再読み込み / LRC 自動生成 / 閉じる） -->
                     <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                         <Button x:Name="HeaderReloadButton"
-                                Style="{StaticResource LyricsHeaderIconButtonStyle}"
+                                Style="{DynamicResource IconButtonStyle}"
+                                Width="28"
+                                Height="28"
                                 Command="{Binding ReloadLyricsCommand}"
                                 IsEnabled="{Binding CanReloadLyrics}"
                                 Margin="0,0,4,0"
@@ -320,7 +170,9 @@
                         </Button>
 
                         <Button x:Name="HeaderGenerateLrcButton"
-                                Style="{StaticResource LyricsHeaderIconButtonStyle}"
+                                Style="{DynamicResource IconButtonStyle}"
+                                Width="28"
+                                Height="28"
                                 Command="{Binding RequestGenerateLrcCommand}"
                                 IsEnabled="{Binding CanGenerateLrc}"
                                 Margin="0,0,4,0"
@@ -332,7 +184,9 @@
                         </Button>
 
                         <Button x:Name="HeaderCloseButton"
-                                Style="{StaticResource LyricsHeaderIconButtonStyle}"
+                                Style="{DynamicResource IconButtonStyle}"
+                                Width="28"
+                                Height="28"
                                 Command="{Binding ClosePanelCommand}"
                                 ToolTip="歌詞を閉じる"
                                 AutomationProperties.Name="歌詞を閉じる">
@@ -606,7 +460,9 @@
                             </StackPanel.Style>
 
                             <Button x:Name="EmptyGenerateLrcButton"
-                                    Style="{StaticResource LyricsPrimaryButtonStyle}"
+                                    Style="{DynamicResource PrimaryButtonStyle}"
+                                Padding="12,8"
+                                FontSize="13"
                                     Command="{Binding RequestGenerateLrcCommand}"
                                     IsEnabled="{Binding CanGenerateLrc}"
                                     ToolTip="{Binding GenerateLrcToolTip}"
@@ -616,7 +472,9 @@
                             </Button>
 
                             <Button x:Name="EmptyReloadButton"
-                                    Style="{StaticResource LyricsSecondaryButtonStyle}"
+                                    Style="{DynamicResource SecondaryButtonStyle}"
+                                Padding="12,8"
+                                FontSize="13"
                                     Command="{Binding ReloadLyricsCommand}"
                                     IsEnabled="{Binding CanReloadLyrics}"
                                     ToolTip="歌詞を再読み込み"
@@ -778,7 +636,9 @@
                             </StackPanel.Style>
 
                             <Button x:Name="ErrorReloadButton"
-                                    Style="{StaticResource LyricsSecondaryButtonStyle}"
+                                    Style="{DynamicResource SecondaryButtonStyle}"
+                                Padding="12,8"
+                                FontSize="13"
                                     Command="{Binding ReloadLyricsCommand}"
                                     IsEnabled="{Binding CanReloadLyrics}"
                                     ToolTip="歌詞を再読み込み"
@@ -788,7 +648,9 @@
                             </Button>
 
                             <Button x:Name="ErrorGenerateLrcButton"
-                                    Style="{StaticResource LyricsSubtleTextButtonStyle}"
+                                    Style="{DynamicResource SubtleButtonStyle}"
+                                Padding="12,8"
+                                FontSize="13"
                                     Command="{Binding RequestGenerateLrcCommand}"
                                     IsEnabled="{Binding CanGenerateLrc}"
                                     ToolTip="{Binding GenerateLrcToolTip}"
