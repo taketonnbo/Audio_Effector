@@ -1122,6 +1122,7 @@ $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
         all_json = self.base_dir / "py_gate_all.json"
         ps_all = loader + f"""
 $rPass    = Invoke-PythonToolsTestGate -RepoRootPath '{str(pass_repo).replace("'", "''")}' -ChangedFiles @('tools/verify_loop.ps1') -TimeoutSeconds 20 -StreamProgress $true -HeartbeatIntervalSeconds 1
+Write-Host "=== CASE1_END ==="
 $rTimeout = Invoke-PythonToolsTestGate -RepoRootPath '{str(timeout_repo).replace("'", "''")}' -Full -TimeoutSeconds 3 -StreamProgress $true -HeartbeatIntervalSeconds 1
 $rMissing = Invoke-PythonToolsTestGate -RepoRootPath '{str(empty_repo).replace("'", "''")}' -Full
 $rNoTools = Invoke-PythonToolsTestGate -RepoRootPath '{str(pass_repo).replace("'", "''")}' -ChangedFiles @('README.md')
@@ -1138,7 +1139,9 @@ $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
         self.assertEqual(res_all.returncode, 0, msg=res_all.stdout + "\n" + res_all.stderr)
         all_data = json.loads(all_json.read_text(encoding="utf-8"))
 
-        # Assert Case 1
+        # Assert Case 1（区切りマーカーより前の Case 1 単独出力を検証し、Case 2 の出力混在を防ぐ）
+        self.assertIn("=== CASE1_END ===", res_all.stdout)
+        case1_stdout = res_all.stdout.split("=== CASE1_END ===", 1)[0]
         pass_data = all_data["pass_case"]
         self.assertTrue(pass_data["Passed"])
         self.assertFalse(pass_data["TimedOut"])
@@ -1147,9 +1150,9 @@ $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
         self.assertEqual(pass_data["GateResult"]["status"], "PASSED")
         self.assertIn("-B -u -m unittest discover -s tools/tests -v", pass_data["Command"])
         self.assertIn("実行: 2件", pass_data["GateResult"]["summary"])
-        self.assertIn("[PROGRESS]", res_all.stdout)
-        self.assertIn("test_01_fast", res_all.stdout)
-        self.assertIn("実行中...", res_all.stdout)
+        self.assertIn("[PROGRESS]", case1_stdout)
+        self.assertIn("test_01_fast", case1_stdout)
+        self.assertIn("実行中...", case1_stdout)
 
         # Assert Case 2
         timeout_data = all_data["timeout"]
