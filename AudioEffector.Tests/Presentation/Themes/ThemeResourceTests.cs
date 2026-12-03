@@ -654,6 +654,41 @@ public class ThemeResourceTests
         Assert.True(sut.Count == 0, $"ハードコード色が残存しています:{Environment.NewLine}{string.Join(Environment.NewLine, sut)}");
     }
 
+    /// <summary>
+    /// PlaylistSelectionDialog.xaml の ListBoxItem スタイルにおいて、ホバー背景トリガーが非選択時限定（MultiTrigger）となっており、
+    /// 選択中アイテムへのホバー時に InverseTextForegroundBrush とのコントラスト破綻が起きないことを検証します。
+    /// </summary>
+    [Fact]
+    public void PlaylistSelectionDialog_ListBoxItemトリガー確認_ホバー背景が非選択時限定のMultiTriggerであること()
+    {
+        // Arrange
+        var rootDir = FindWorkspaceRoot();
+        var xamlPath = Path.Combine(rootDir, "AudioEffector", "Presentation", "Views", "PlaylistSelectionDialog.xaml");
+        Assert.True(File.Exists(xamlPath), $"PlaylistSelectionDialog.xaml が見つかりません: {xamlPath}");
+
+        // Act
+        var sut = XDocument.Parse(File.ReadAllText(xamlPath));
+        var listBoxItemStyle = sut.Descendants()
+            .FirstOrDefault(e => e.Name.LocalName == "Style" &&
+                string.Equals(e.Attribute("TargetType")?.Value, "ListBoxItem", StringComparison.Ordinal));
+
+        // Assert
+        Assert.NotNull(listBoxItemStyle);
+
+        // 無条件の IsMouseOver 単独 Trigger が存在しないこと
+        var unconditionalHoverTrigger = listBoxItemStyle!.Descendants()
+            .FirstOrDefault(e => e.Name.LocalName == "Trigger" &&
+                string.Equals(e.Attribute("Property")?.Value, "IsMouseOver", StringComparison.Ordinal));
+        Assert.Null(unconditionalHoverTrigger);
+
+        // IsMouseOver=True かつ IsSelected=False の MultiTrigger が存在すること
+        var multiHoverTrigger = listBoxItemStyle.Descendants()
+            .FirstOrDefault(e => e.Name.LocalName == "MultiTrigger" &&
+                e.Descendants().Any(c => c.Name.LocalName == "Condition" && c.Attribute("Property")?.Value == "IsMouseOver" && c.Attribute("Value")?.Value == "True") &&
+                e.Descendants().Any(c => c.Name.LocalName == "Condition" && c.Attribute("Property")?.Value == "IsSelected" && c.Attribute("Value")?.Value == "False"));
+        Assert.NotNull(multiHoverTrigger);
+    }
+
     private static string FindWorkspaceRoot()
     {
         var current = AppDomain.CurrentDomain.BaseDirectory;
