@@ -88,3 +88,4 @@
 - [文字入力ダイアログUI仕様書](../文字入力ダイアログ/文字入力ダイアログUI仕様書.md)（`InputBox` の刷新・`IDialogService` 統合に伴う `ShortcutInputBox` への影響なし確認、#725）
 - テーマトークン同期（#746）: `ShortcutInputBox.xaml` の重複・競合警告前景色を `WarningBrush` へ統一。
 - 共通スタイル同期（#750）: `InputBox.xaml` のダイアログアクションボタンを `PrimaryButtonStyle` / `SecondaryButtonStyle` へ統一。
+- 共通スタイル同期（#751）: ShortcutInputBox.xaml を StandardTextBoxStyle へ統一し、フォーカス時の直書き色を撤去してテーマトークン（ControlBackgroundHighlightBrush）へ移行。

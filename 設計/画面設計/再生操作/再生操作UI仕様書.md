@@ -89,3 +89,4 @@
 - [ショートカット入力UI仕様書](../ショートカット入力/ショートカット入力UI仕様書.md)（`ShortcutInputBox` の重複・競合警告インライン表示化に伴う再生操作 UI 影響なし確認、#715）
 - [デザイントークン仕様書](../../デザインシステム/01_デザイントークン仕様書.md)（`MainWindow.xaml` 再生操作ボタン・バッジ・アイコンのテーマトークン統一、#746）
 - 共通スタイル同期（#749）: PlayQueueSidePanel.xaml のヘッダ・タブバーへ SurfacePanelBorderStyle を適用（再生操作仕様への変更なし）。
+- 共通スタイル同期（#751）: ShortcutInputBox.xaml の共通入力スタイル（StandardTextBoxStyle）統一およびフォーカス背景トークン化を反映。

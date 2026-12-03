@@ -104,3 +104,4 @@
 - [SettingsViewModel](../../../AudioEffector/Presentation/ViewModels/SettingsViewModel.cs)
 - [イコライザーUI仕様書](../イコライザー/イコライザーUI仕様書.md)（イコライザー自動切替ルール設定ダイアログ `EqualizerAutoSwitchSettingsDialog.xaml` は `AppSettings` へ統合永続化）
 - 共通スタイル同期（#750）: `SettingsDialog.xaml` / `DataMigrationDialog.xaml` / `EqualizerAutoSwitchSettingsDialog.xaml` のインラインボタンを `PrimaryButtonStyle` / `SecondaryButtonStyle` / `DestructiveButtonStyle`（統計リセット）へ統一。
+- 共通スタイル同期（#751）: SettingsDialog.xaml の全 13 個の ComboBox を NeonComboBoxStyle、全 3 個の TextBox を StandardTextBoxStyle へ統一。
