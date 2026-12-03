@@ -436,7 +436,7 @@
                         Grid.ColumnSpan="3"
                         Panel.ZIndex="0"
                         Background="{DynamicResource WindowBackgroundBrush}"
-                        Opacity="0.65"
+                        Opacity="0.40"
                         IsHitTestVisible="False"
                         Visibility="{Binding IsTabBackgroundVisible, Converter={StaticResource BoolToVis}}"/>
 
