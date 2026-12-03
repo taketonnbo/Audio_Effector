@@ -77,3 +77,4 @@
 - [デザイントークン](../../デザインシステム/01_デザイントークン仕様書.md)・[共通コントロール](../../デザインシステム/02_共通コントロールスタイル仕様書.md)
 - [コードビハインド](../../../AudioEffector/Presentation/Views/EqualizerView.xaml.cs)
 - [EqualizerViewModel](../../../AudioEffector/Presentation/ViewModels/EqualizerViewModel.cs)
+- 関連Issue: [#725](https://github.com/taketonnbo/Audio_Effector/issues/725)（プリセット保存時の名称入力を `IDialogService.ShowInput` 経由の日本語 UI・組み込みプリセット名衝突インラインバリデーション対応へ統合）

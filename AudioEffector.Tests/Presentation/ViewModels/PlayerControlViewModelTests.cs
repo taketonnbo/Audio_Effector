@@ -280,17 +280,19 @@ public sealed class PlayerControlViewModelTests
     }
 
     /// <summary>
-    /// ClearQueue呼び出し時、キューの全曲が削除されAudioServiceに空リストが渡されることを検証します。
+    /// ClearQueue呼び出し時、確認ダイアログ承諾後にキューの全曲が削除されAudioServiceに空リストが渡されることを検証します。
     /// </summary>
     [Fact]
     public void ClearQueue_キューに曲が存在する場合_全曲削除されAudioServiceに空リストが設定される()
     {
         // Arrange
+        var dialogService = new FakeDialogService { ConfirmationResult = true };
         using var sut = new PlayerControlViewModel(
             _audioServiceMock.Object,
             _audioEngineMock.Object,
             _eventBus,
-            _settingsServiceMock.Object);
+            _settingsServiceMock.Object,
+            dialogService: dialogService);
 
         var track1 = new Track { FilePath = @"C:\Music\song1.mp3", Title = "Song 1" };
         var track2 = new Track { FilePath = @"C:\Music\song2.mp3", Title = "Song 2" };
@@ -300,6 +302,11 @@ public sealed class PlayerControlViewModelTests
         sut.ClearQueueCommand.Execute(null);
 
         // Assert
+        var call = Assert.Single(dialogService.Calls);
+        Assert.Equal(nameof(IDialogService.ShowConfirmation), call.MethodName);
+        Assert.Equal(DialogIcon.Warning, call.Icon);
+        Assert.Equal(DialogButtons.YesNo, call.Buttons);
+        Assert.True(call.IsDestructive);
         Assert.Empty(sut.PlayQueue);
         _audioServiceMock.Verify(a => a.SetPlaylist(It.Is<List<Track>>(l => l.Count == 0), It.IsAny<Track?>()), Times.Once);
     }
@@ -683,17 +690,19 @@ public sealed class PlayerControlViewModelTests
     }
 
     /// <summary>
-    /// ClearCurrentTabCommand実行時、タブ0ならキューがクリアされ、タブ1なら履歴がクリアされることを検証します。
+    /// ClearCurrentTabCommand実行時、タブ0なら確認後にキューがクリアされ、タブ1なら確認なしで履歴がクリアされることを検証します。
     /// </summary>
     [Fact]
     public void ClearCurrentTabCommand_選択中タブに応じて適切なクリアが実行される()
     {
         // Arrange
+        var dialogService = new FakeDialogService { ConfirmationResult = true };
         using var sut = new PlayerControlViewModel(
             _audioServiceMock.Object,
             _audioEngineMock.Object,
             _eventBus,
-            _settingsServiceMock.Object);
+            _settingsServiceMock.Object,
+            dialogService: dialogService);
 
         sut.PlayQueue.Add(new Track { FilePath = @"C:\Music\queue.mp3", Title = "Queue Track" });
         sut.PlayHistory.Add(new Track { FilePath = @"C:\Music\history.mp3", Title = "History Track" });
@@ -702,7 +711,8 @@ public sealed class PlayerControlViewModelTests
         sut.SelectedQueueTabIndex = 0;
         sut.ClearCurrentTabCommand.Execute(null);
 
-        // Assert 1 - キューのみクリアされ、履歴は残る
+        // Assert 1 - 確認ダイアログ後にキューのみクリアされ、履歴は残る
+        Assert.Single(dialogService.Calls);
         Assert.Empty(sut.PlayQueue);
         Assert.Single(sut.PlayHistory);
 
@@ -711,7 +721,8 @@ public sealed class PlayerControlViewModelTests
         sut.SelectedQueueTabIndex = 1;
         sut.ClearCurrentTabCommand.Execute(null);
 
-        // Assert 2 - 履歴がクリアされ、キューは残る
+        // Assert 2 - 確認ダイアログは増えず、履歴がクリアされキューは残る
+        Assert.Single(dialogService.Calls);
         Assert.Empty(sut.PlayHistory);
         Assert.Single(sut.PlayQueue);
     }
@@ -2263,6 +2274,122 @@ public sealed class PlayerControlViewModelTests
         public void SetGain(int bandIndex, float gain) { }
         public void UpdateAudioProperties(int sampleRate, int bufferSizeMs) { }
         public void Dispose() { }
+    }
+
+    /// <summary>
+    /// キューが空かつ再生中トラックも存在しない場合、ClearQueueCommand 実行時に確認ダイアログを表示せずスキップすることを検証します。
+    /// </summary>
+    [Fact]
+    public void ClearQueueCommand_キューが空かつ再生中トラックなしの場合_確認ダイアログを表示せずスキップする()
+    {
+        // Arrange
+        var dialogService = new FakeDialogService { ConfirmationResult = true };
+        using var sut = new PlayerControlViewModel(
+            _audioServiceMock.Object,
+            _audioEngineMock.Object,
+            _eventBus,
+            _settingsServiceMock.Object,
+            dialogService: dialogService);
+
+        // Act
+        sut.ClearQueueCommand.Execute(null);
+
+        // Assert
+        Assert.Empty(dialogService.Calls);
+        _audioServiceMock.Verify(a => a.Stop(It.IsAny<bool>()), Times.Never);
+        _audioServiceMock.Verify(a => a.SetPlaylist(It.IsAny<List<Track>>(), It.IsAny<Track?>()), Times.Never);
+    }
+
+    /// <summary>
+    /// 再生キュー全クリアの確認ダイアログでキャンセル（いいえ）を選択した場合、キューおよび再生中トラックが保持されることを検証します。
+    /// </summary>
+    [Fact]
+    public void ClearQueueCommand_確認ダイアログでキャンセル時_キューと再生状態が保持される()
+    {
+        // Arrange
+        var dialogService = new FakeDialogService { ConfirmationResult = false };
+        using var sut = new PlayerControlViewModel(
+            _audioServiceMock.Object,
+            _audioEngineMock.Object,
+            _eventBus,
+            _settingsServiceMock.Object,
+            dialogService: dialogService);
+
+        var track1 = new Track { FilePath = @"C:\Music\keep1.mp3", Title = "Keep 1" };
+        var track2 = new Track { FilePath = @"C:\Music\keep2.mp3", Title = "Keep 2" };
+        sut.PlayQueue = new ObservableCollection<Track> { track1, track2 };
+        sut.CurrentTrack = track1;
+
+        // Act
+        sut.ClearQueueCommand.Execute(null);
+
+        // Assert
+        var call = Assert.Single(dialogService.Calls);
+        Assert.Equal(nameof(IDialogService.ShowConfirmation), call.MethodName);
+        Assert.Equal("再生キューをすべてクリアしますか？", call.Message);
+        Assert.Equal("再生キューのクリア", call.Title);
+        Assert.Equal(DialogIcon.Warning, call.Icon);
+        Assert.Equal(DialogButtons.YesNo, call.Buttons);
+        Assert.True(call.IsDestructive);
+        Assert.Equal(2, sut.PlayQueue.Count);
+        Assert.Same(track1, sut.CurrentTrack);
+        _audioServiceMock.Verify(a => a.Stop(It.IsAny<bool>()), Times.Never);
+        _audioServiceMock.Verify(a => a.SetPlaylist(It.IsAny<List<Track>>(), It.IsAny<Track?>()), Times.Never);
+    }
+
+    /// <summary>
+    /// PlayQueue が空でも CurrentTrack が存在する場合、ClearQueueCommand 実行時に確認ダイアログが表示され、承諾時のみクリアされることを検証します。
+    /// </summary>
+    [Fact]
+    public void ClearQueueCommand_キュー空でも再生中トラックが存在する場合_確認ダイアログを表示し承諾時のみクリアする()
+    {
+        // Arrange
+        var dialogService = new FakeDialogService { ConfirmationResult = true };
+        using var sut = new PlayerControlViewModel(
+            _audioServiceMock.Object,
+            _audioEngineMock.Object,
+            _eventBus,
+            _settingsServiceMock.Object,
+            dialogService: dialogService);
+
+        sut.CurrentTrack = new Track { FilePath = @"C:\Music\playing.mp3", Title = "Playing" };
+
+        // Act
+        sut.ClearQueueCommand.Execute(null);
+
+        // Assert
+        var call = Assert.Single(dialogService.Calls);
+        Assert.True(call.IsDestructive);
+        Assert.Null(sut.CurrentTrack);
+        _audioServiceMock.Verify(a => a.Stop(false), Times.Once);
+    }
+
+    /// <summary>
+    /// 再生キュータブ選択中に ClearCurrentTabCommand を実行し確認ダイアログでキャンセルした場合、キューが保持されることを検証します。
+    /// </summary>
+    [Fact]
+    public void ClearCurrentTabCommand_再生キュータブで確認ダイアログキャンセル時_キューが保持される()
+    {
+        // Arrange
+        var dialogService = new FakeDialogService { ConfirmationResult = false };
+        using var sut = new PlayerControlViewModel(
+            _audioServiceMock.Object,
+            _audioEngineMock.Object,
+            _eventBus,
+            _settingsServiceMock.Object,
+            dialogService: dialogService);
+
+        sut.SelectedQueueTabIndex = 0;
+        sut.PlayQueue.Add(new Track { FilePath = @"C:\Music\tab0.mp3", Title = "Tab0 Track" });
+
+        // Act
+        sut.ClearCurrentTabCommand.Execute(null);
+
+        // Assert
+        var call = Assert.Single(dialogService.Calls);
+        Assert.Equal("再生キューのクリア", call.Title);
+        Assert.True(call.IsDestructive);
+        Assert.Single(sut.PlayQueue);
     }
 }
 

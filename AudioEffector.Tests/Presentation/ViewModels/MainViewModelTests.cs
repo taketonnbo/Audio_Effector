@@ -15,6 +15,7 @@ using AudioEffector.Domain.ValueObjects;
 using AudioEffector.Infrastructure.Library;
 using AudioEffector.Presentation.Services;
 using AudioEffector.Presentation.ViewModels;
+using AudioEffector.Presentation.Views;
 using Microsoft.Extensions.DependencyInjection;
 using Moq;
 using Xunit;
@@ -2090,6 +2091,74 @@ public sealed class MainViewModelTests
             Assert.Equal("MCP サーバー状態", notifiedTitle);
             Assert.Contains("稼働中", notifiedMessage ?? string.Empty, StringComparison.Ordinal);
             Assert.Contains("AudioEffector.Mcp.TestPipe", notifiedMessage ?? string.Empty, StringComparison.Ordinal);
+        }
+        finally
+        {
+            App.ServiceProvider = previousProvider;
+        }
+    }
+
+    /// <summary>
+    /// ShowMcpServerStatusCommand 実行時に McpServerStatusDialog 用スナップショット（稼働状態・IPC パイプ名・
+    /// 既定起動モード・データ保存先）が構築され、更新コールバック実行で最新状態と StatusBar 表示が同期されることを検証します
+    /// </summary>
+    [Fact]
+    public void ShowMcpServerStatusCommand_専用ダイアログ表示と更新コールバック実行時_スナップショット構築とステータスバー同期が行われること()
+    {
+        // Arrange
+        IServiceProvider? previousProvider = App.ServiceProvider;
+        var storedSettings = new AppSettings
+        {
+            McpDefaultLaunchMode = McpLaunchMode.Normal,
+            DataDirectoryPath = @"C:\CustomMcpDataDir"
+        };
+        var settingsMock = new Mock<ISettingsService>();
+        settingsMock.Setup(s => s.LoadSettings()).Returns(() => storedSettings);
+
+        using var provider = CreateMinimalMenuTestServiceProvider(settingsMock.Object);
+        try
+        {
+            App.ServiceProvider = provider;
+            using var sut = new MainViewModel();
+
+            bool isRunning = false;
+            string? pipeName = null;
+            McpServerStatusSnapshot? capturedInitial = null;
+            Func<McpServerStatusSnapshot>? capturedRefresher = null;
+
+            sut.McpServerStatusProviderOverride = () => (isRunning, pipeName);
+            sut.McpServerStatusDialogOpenerOverride = (snapshot, refresher) =>
+            {
+                capturedInitial = snapshot;
+                capturedRefresher = refresher;
+            };
+
+            // Act 1: 停止中状態でダイアログ起動
+            sut.ShowMcpServerStatusCommand.Execute(null);
+
+            // Assert 1
+            Assert.NotNull(capturedInitial);
+            Assert.False(capturedInitial!.IsRunning);
+            Assert.Null(capturedInitial.PipeName);
+            Assert.Equal(McpLaunchMode.Normal, capturedInitial.DefaultLaunchMode);
+            Assert.Equal(@"C:\CustomMcpDataDir", capturedInitial.DataDirectoryPath);
+            Assert.False(sut.StatusBar.IsMcpServerRunning);
+            Assert.Equal("MCP: OFF", sut.StatusBar.McpStatusText);
+            Assert.NotNull(capturedRefresher);
+
+            // Act 2: 稼働中へ状態変化後にリフレッシュコールバック実行
+            isRunning = true;
+            pipeName = "AudioEffector.McpIpc.Live";
+            storedSettings.McpDefaultLaunchMode = McpLaunchMode.MiniPlayer;
+            McpServerStatusSnapshot refreshed = capturedRefresher!();
+
+            // Assert 2
+            Assert.True(refreshed.IsRunning);
+            Assert.Equal("AudioEffector.McpIpc.Live", refreshed.PipeName);
+            Assert.Equal(McpLaunchMode.MiniPlayer, refreshed.DefaultLaunchMode);
+            Assert.Equal(@"C:\CustomMcpDataDir", refreshed.DataDirectoryPath);
+            Assert.True(sut.StatusBar.IsMcpServerRunning);
+            Assert.Equal("MCP: ON", sut.StatusBar.McpStatusText);
         }
         finally
         {

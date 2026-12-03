@@ -39,6 +39,7 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
     private readonly IAudioAnalysisCalculator _audioAnalysisCalculator;
     private readonly AudioApplicationService? _appAudioService;
     private readonly IToastService? _toastService;
+    private readonly IDialogService _dialogService;
 
     // タイマーおよびシーク制御
     private readonly DispatcherTimer _timer;
@@ -1460,6 +1461,7 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
     /// <param name="spectrumCalculator">スペクトラム計算機（オプション）</param>
     /// <param name="audioAnalysisCalculator">高度オーディオ解析計算機（オプション）</param>
     /// <param name="toastService">トースト通知サービス（オプション）</param>
+    /// <param name="dialogService">共通カスタムダイアログサービス（オプション）</param>
     public PlayerControlViewModel(
         IAudioService audioService,
         IAudioEngine audioEngine,
@@ -1468,7 +1470,8 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
         AudioApplicationService? appAudioService = null,
         ISpectrumCalculator? spectrumCalculator = null,
         IAudioAnalysisCalculator? audioAnalysisCalculator = null,
-        IToastService? toastService = null)
+        IToastService? toastService = null,
+        IDialogService? dialogService = null)
     {
         _audioService = audioService ?? throw new ArgumentNullException(nameof(audioService));
         _audioEngine = audioEngine ?? throw new ArgumentNullException(nameof(audioEngine));
@@ -1478,6 +1481,9 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
         _spectrumCalculator = spectrumCalculator ?? new SpectrumCalculator();
         _audioAnalysisCalculator = audioAnalysisCalculator ?? new AudioAnalysisCalculator();
         _toastService = toastService ?? App.ServiceProvider?.GetService<IToastService>();
+        _dialogService = dialogService
+            ?? App.ServiceProvider?.GetService<IDialogService>()
+            ?? new DialogService();
 
         // 64バンドのスペクトラムバッファ初期化
         for (int i = 0; i < SpectrumCalculator.DEFAULT_BAR_COUNT; i++)
@@ -1502,13 +1508,13 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
         ToggleMiniPlayerQueueCommand = new RelayCommand(_ => IsMiniPlayerQueueOpen = !IsMiniPlayerQueueOpen);
         CloseMiniPlayerQueueCommand = new RelayCommand(_ => IsMiniPlayerQueueOpen = false);
         RemoveFromQueueCommand = new RelayCommand(o => RemoveFromQueue(o));
-        ClearQueueCommand = new RelayCommand(_ => ClearQueue());
+        ClearQueueCommand = new RelayCommand(_ => ClearQueueWithConfirmation());
         ClearUserQueueCommand = new RelayCommand(_ => ClearUserQueue());
         PlayLastCommand = new RelayCommand(o => EnqueueTrack(o));
         ClearHistoryCommand = new RelayCommand(_ => ClearHistory());
         RemoveFromHistoryCommand = new RelayCommand(o => RemoveFromHistory(o));
         PlayFromHistoryCommand = new RelayCommand(o => PlayFromHistory(o));
-        ClearCurrentTabCommand = new RelayCommand(_ => ClearCurrentTab());
+        ClearCurrentTabCommand = new RelayCommand(_ => ClearCurrentTabWithConfirmation());
         SelectQueueTabCommand = new RelayCommand(p =>
         {
             if (p != null && int.TryParse(p.ToString(), out int index))
@@ -1768,6 +1774,31 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
     }
 
     /// <summary>
+    /// 確認ダイアログを表示し、ユーザーが承諾した場合のみ再生キューを全クリアします。
+    /// キューが空かつ再生中トラックが存在しない場合は確認ダイアログを表示せずスキップします。
+    /// </summary>
+    public void ClearQueueWithConfirmation()
+    {
+        if (PlayQueue.Count == 0 && CurrentTrack == null)
+        {
+            return;
+        }
+
+        bool confirmed = _dialogService.ShowConfirmation(
+            "再生キューをすべてクリアしますか？",
+            "再生キューのクリア",
+            DialogIcon.Warning,
+            DialogButtons.YesNo,
+            isDestructive: true);
+        if (!confirmed)
+        {
+            return;
+        }
+
+        ClearQueue();
+    }
+
+    /// <summary>
     /// 再生キューを全クリアします
     /// </summary>
     public void ClearQueue()
@@ -1855,6 +1886,22 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
 
         SelectedQueueTabIndex = 0;
         _audioService.PlayTrack(track, insertAtBeginning: true);
+    }
+
+    /// <summary>
+    /// 選択中のタブ（0: 再生キュー, 1: 履歴）に応じて全クリアを実行します。
+    /// 再生キュータブ選択時は確認ダイアログ経由で全クリアを実行します。
+    /// </summary>
+    public void ClearCurrentTabWithConfirmation()
+    {
+        if (SelectedQueueTabIndex == 1)
+        {
+            ClearHistory();
+        }
+        else
+        {
+            ClearQueueWithConfirmation();
+        }
     }
 
     /// <summary>

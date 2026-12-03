@@ -465,6 +465,7 @@ public sealed class LrcGeneratorViewModel : ViewModelBase, IDisposable
             if (SetProperty(ref _generatedDocument, value))
             {
                 OnPropertyChanged(nameof(HasResult));
+                OnPropertyChanged(nameof(HasUnsavedLrcChanges));
                 NotifyVisualStatesChanged();
             }
         }
@@ -538,6 +539,7 @@ public sealed class LrcGeneratorViewModel : ViewModelBase, IDisposable
             if (SetProperty(ref _savedFilePath, value))
             {
                 OnPropertyChanged(nameof(HasSavedFile));
+                OnPropertyChanged(nameof(HasUnsavedLrcChanges));
                 InvalidateAllCommands();
             }
         }
@@ -547,6 +549,26 @@ public sealed class LrcGeneratorViewModel : ViewModelBase, IDisposable
     /// 保存済みファイルが存在するかどうかを取得します
     /// </summary>
     public bool HasSavedFile => !string.IsNullOrWhiteSpace(_savedFilePath);
+
+    /// <summary>
+    /// 未保存のプレビュー編集（行タイムスタンプ・歌詞テキスト編集や全体オフセット調整）が存在するかどうかを取得します
+    /// </summary>
+    public bool HasUnsavedEdits
+    {
+        get => _hasUnsavedEdits;
+        private set
+        {
+            if (SetProperty(ref _hasUnsavedEdits, value))
+            {
+                OnPropertyChanged(nameof(HasUnsavedLrcChanges));
+            }
+        }
+    }
+
+    /// <summary>
+    /// 未保存の LRC 生成結果（プレビュー未保存）または未保存編集が存在するかどうかを取得します
+    /// </summary>
+    public bool HasUnsavedLrcChanges => _hasUnsavedEdits || (HasResult && !HasSavedFile);
 
     /// <summary>
     /// 保存完了メッセージを取得します
@@ -1019,7 +1041,7 @@ public sealed class LrcGeneratorViewModel : ViewModelBase, IDisposable
                 OnPreviewLineEdited));
         }
 
-        _hasUnsavedEdits = false;
+        HasUnsavedEdits = false;
         TotalOffsetSeconds = 0.0;
         // [offset:] を各行の実効タイムスタンプへ正規化したドキュメントを保持し、編集・再保存時のタイミング消失を防ぐ
         LyricsDocument normalizedDocument = new(
@@ -1364,7 +1386,7 @@ public sealed class LrcGeneratorViewModel : ViewModelBase, IDisposable
                 }
 
                 SaveErrorMessage = string.Empty;
-                _hasUnsavedEdits = false;
+                HasUnsavedEdits = false;
                 SavedFilePath = saveResult.Value;
                 SaveCompletedMessage = $"保存しました: {Path.GetFileName(saveResult.Value)}";
                 LrcSaved?.Invoke(saveResult.Value);
@@ -1663,7 +1685,7 @@ public sealed class LrcGeneratorViewModel : ViewModelBase, IDisposable
         }
 
         double defaultOffset = LoadLrcDefaultOffsetSeconds();
-        _hasUnsavedEdits = false;
+        HasUnsavedEdits = false;
         TotalOffsetSeconds = defaultOffset;
         GeneratedDocument = result.Document;
         PreviewLrcText = result.LrcContent;
@@ -1679,8 +1701,7 @@ public sealed class LrcGeneratorViewModel : ViewModelBase, IDisposable
                 line.ApplyGlobalOffset(defaultOffset);
             }
 
-            RefreshGeneratedDocumentFromPreviewLines();
-            _hasUnsavedEdits = false;
+            RefreshGeneratedDocumentFromPreviewLines(markAsUnsaved: false);
         }
     }
 
@@ -1727,11 +1748,14 @@ public sealed class LrcGeneratorViewModel : ViewModelBase, IDisposable
         RefreshGeneratedDocumentFromPreviewLines();
     }
 
-    private void RefreshGeneratedDocumentFromPreviewLines()
+    private void RefreshGeneratedDocumentFromPreviewLines(bool markAsUnsaved = true)
     {
         LyricsDocument updated = RebuildDocumentFromPreviewLines();
         _generatedDocument = updated;
-        _hasUnsavedEdits = true;
+        if (markAsUnsaved)
+        {
+            HasUnsavedEdits = true;
+        }
         OnPropertyChanged(nameof(GeneratedDocument));
         PreviewLrcText = _generationService.FormatDocument(updated);
         SaveCompletedMessage = string.Empty;
@@ -1792,7 +1816,7 @@ public sealed class LrcGeneratorViewModel : ViewModelBase, IDisposable
 
     private void ClearResultState()
     {
-        _hasUnsavedEdits = false;
+        HasUnsavedEdits = false;
         PreviewLines.Clear();
         TotalOffsetSeconds = 0.0;
         GeneratedDocument = null;
@@ -1887,7 +1911,10 @@ public sealed class LrcGeneratorViewModel : ViewModelBase, IDisposable
         RefreshModelInfo();
     }
 
-    private void CancelActiveOperation()
+    /// <summary>
+    /// 進行中の LRC 生成または Whisper モデルダウンロード処理を安全にキャンセルします
+    /// </summary>
+    internal void CancelActiveOperation()
     {
         CancellationTokenSource? cts;
         lock (_ctsLock)

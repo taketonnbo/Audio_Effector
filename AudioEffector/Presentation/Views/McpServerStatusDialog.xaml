@@ -1,0 +1,295 @@
+<Window x:Class="AudioEffector.Presentation.Views.McpServerStatusDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="MCP サーバー状態"
+        Width="520"
+        MinWidth="440"
+        MaxWidth="620"
+        SizeToContent="Height"
+        ResizeMode="NoResize"
+        WindowStartupLocation="CenterOwner"
+        ShowInTaskbar="False"
+        UseLayoutRounding="True"
+        Background="{DynamicResource WindowBackgroundBrush}"
+        Foreground="{DynamicResource TextForegroundBrush}"
+        FontFamily="Segoe UI">
+    <Window.Resources>
+        <Style x:Key="DialogActionButtonBaseStyle" TargetType="Button">
+            <Setter Property="MinWidth" Value="92"/>
+            <Setter Property="Padding" Value="14,7"/>
+            <Setter Property="FontSize" Value="12.5"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="ButtonBorder"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="4"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center"
+                                              VerticalAlignment="Center"
+                                              RecognizesAccessKey="True"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="ButtonBorder" Property="Opacity" Value="0.88"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="ButtonBorder" Property="Opacity" Value="0.76"/>
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="ButtonBorder" Property="BorderBrush" Value="{DynamicResource NeonCyanBrush}"/>
+                                <Setter TargetName="ButtonBorder" Property="BorderThickness" Value="1.5"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="ButtonBorder" Property="Opacity" Value="0.4"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="DialogPrimaryButtonStyle" TargetType="Button" BasedOn="{StaticResource DialogActionButtonBaseStyle}">
+            <Setter Property="Background" Value="{DynamicResource NeonCyanBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource InverseTextForegroundBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource NeonCyanBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+        </Style>
+
+        <Style x:Key="DialogSecondaryButtonStyle" TargetType="Button" BasedOn="{StaticResource DialogActionButtonBaseStyle}">
+            <Setter Property="Background" Value="{DynamicResource ControlBackgroundBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextForegroundBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="FontWeight" Value="Normal"/>
+        </Style>
+
+        <Style x:Key="SectionCardBorderStyle" TargetType="Border">
+            <Setter Property="Background" Value="{DynamicResource PanelBackgroundBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="6"/>
+            <Setter Property="Padding" Value="14,10"/>
+            <Setter Property="Margin" Value="0,0,0,12"/>
+        </Style>
+
+        <Style x:Key="SectionHeaderTextStyle" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Foreground" Value="{DynamicResource NeonCyanBrush}"/>
+            <Setter Property="Margin" Value="0,0,0,8"/>
+        </Style>
+
+        <Style x:Key="PropertyLabelTextStyle" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Foreground" Value="{DynamicResource SecondaryTextForegroundBrush}"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="Margin" Value="0,3,12,3"/>
+        </Style>
+
+        <Style x:Key="PropertyValueTextStyle" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="12.5"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextForegroundBrush}"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="Margin" Value="0,3,0,3"/>
+        </Style>
+    </Window.Resources>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="3"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <!-- 上部アクセントバー -->
+        <Border x:Name="AccentTopBar"
+                Grid.Row="0"
+                Background="{DynamicResource NeonCyanBrush}"/>
+
+        <Grid Grid.Row="1" Margin="20,16,20,18">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+
+            <!-- ヘッダー（タイトル・説明・稼働ステータスバッジ） -->
+            <Grid Grid.Row="0" Margin="0,0,0,14">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+
+                <StackPanel Grid.Column="0" Margin="0,0,12,0">
+                    <TextBlock x:Name="HeaderTitleTextBlock"
+                               Text="MCP サーバー状態"
+                               FontSize="16"
+                               FontWeight="Bold"
+                               Foreground="{DynamicResource TextForegroundBrush}"
+                               TextWrapping="Wrap"/>
+                    <TextBlock Text="Named Pipe IPC 連携の稼働状態と関連設定を確認できます"
+                               FontSize="12"
+                               Foreground="{DynamicResource SecondaryTextForegroundBrush}"
+                               TextWrapping="Wrap"
+                               Margin="0,3,0,0"/>
+                </StackPanel>
+
+                <Border x:Name="StatusBadgeBorder"
+                        Grid.Column="1"
+                        VerticalAlignment="Top"
+                        Background="{DynamicResource ControlBackgroundBrush}"
+                        BorderBrush="{DynamicResource NeonCyanBrush}"
+                        BorderThickness="1.2"
+                        CornerRadius="4"
+                        Padding="8,4"
+                        Margin="0,2,0,0">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Ellipse x:Name="StatusIndicatorDot"
+                                 Width="8"
+                                 Height="8"
+                                 Margin="0,0,6,0"
+                                 VerticalAlignment="Center"
+                                 Fill="{DynamicResource NeonCyanBrush}"/>
+                        <TextBlock x:Name="StatusBadgeTextBlock"
+                                   FontSize="11.5"
+                                   FontWeight="Bold"
+                                   VerticalAlignment="Center"
+                                   Foreground="{DynamicResource NeonCyanBrush}"/>
+                    </StackPanel>
+                </Border>
+            </Grid>
+
+            <!-- 接続状態・IPC パイプ名 -->
+            <Border Grid.Row="1" Style="{StaticResource SectionCardBorderStyle}">
+                <StackPanel>
+                    <TextBlock Text="接続状態" Style="{StaticResource SectionHeaderTextStyle}"/>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="116"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+
+                        <TextBlock Grid.Row="0" Grid.Column="0" Text="稼働ステータス" Style="{StaticResource PropertyLabelTextStyle}"/>
+                        <TextBlock x:Name="StatusDetailTextBlock" Grid.Row="0" Grid.Column="1" Style="{StaticResource PropertyValueTextStyle}"/>
+
+                        <TextBlock Grid.Row="1" Grid.Column="0" Text="IPC パイプ名" Style="{StaticResource PropertyLabelTextStyle}" Margin="0,8,12,3"/>
+                        <Grid Grid.Row="1" Grid.Column="1" Margin="0,6,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+
+                            <TextBox x:Name="PipeNameTextBox"
+                                     Grid.Column="0"
+                                     IsReadOnly="True"
+                                     TextWrapping="NoWrap"
+                                     VerticalContentAlignment="Center"
+                                     FontFamily="Consolas"
+                                     FontSize="11.5"
+                                     Padding="8,5"
+                                     Background="{DynamicResource ControlBackgroundBrush}"
+                                     Foreground="{DynamicResource TextForegroundBrush}"
+                                     BorderBrush="{DynamicResource BorderBrush}"
+                                     BorderThickness="1"/>
+
+                            <Button x:Name="CopyPipeNameButton"
+                                    Grid.Column="1"
+                                    Content="コピー"
+                                    MinWidth="74"
+                                    Padding="12,5"
+                                    Margin="8,0,0,0"
+                                    Style="{StaticResource DialogSecondaryButtonStyle}"
+                                    Click="CopyPipeNameButton_Click"/>
+                        </Grid>
+                    </Grid>
+                </StackPanel>
+            </Border>
+
+            <!-- 連携設定サマリ -->
+            <Border Grid.Row="2" Style="{StaticResource SectionCardBorderStyle}" Margin="0,0,0,10">
+                <StackPanel>
+                    <TextBlock Text="連携設定サマリ" Style="{StaticResource SectionHeaderTextStyle}"/>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="116"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+
+                        <TextBlock Grid.Row="0" Grid.Column="0" Text="既定起動モード" Style="{StaticResource PropertyLabelTextStyle}"/>
+                        <TextBlock x:Name="LaunchModeValueTextBlock" Grid.Row="0" Grid.Column="1" Style="{StaticResource PropertyValueTextStyle}"/>
+
+                        <TextBlock Grid.Row="1" Grid.Column="0" Text="データ保存先" Style="{StaticResource PropertyLabelTextStyle}" VerticalAlignment="Top" Margin="0,8,12,3"/>
+                        <TextBox x:Name="DataDirectoryTextBox"
+                                 Grid.Row="1"
+                                 Grid.Column="1"
+                                 IsReadOnly="True"
+                                 TextWrapping="Wrap"
+                                 MaxHeight="68"
+                                 VerticalScrollBarVisibility="Auto"
+                                 HorizontalScrollBarVisibility="Disabled"
+                                 FontFamily="Consolas"
+                                 FontSize="11.5"
+                                 Padding="8,5"
+                                 Margin="0,6,0,0"
+                                 Background="{DynamicResource ControlBackgroundBrush}"
+                                 Foreground="{DynamicResource TextForegroundBrush}"
+                                 BorderBrush="{DynamicResource BorderBrush}"
+                                 BorderThickness="1"/>
+                    </Grid>
+                </StackPanel>
+            </Border>
+
+            <!-- フィードバック & アクションボタン -->
+            <Grid Grid.Row="3" Margin="0,4,0,0">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+
+                <TextBlock x:Name="ActionFeedbackTextBlock"
+                           Grid.Row="0"
+                           Visibility="Collapsed"
+                           FontSize="12"
+                           Foreground="{DynamicResource NeonCyanBrush}"
+                           Margin="0,0,0,8"/>
+
+                <Grid Grid.Row="1">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+
+                    <Button x:Name="RefreshStatusButton"
+                            Grid.Column="0"
+                            HorizontalAlignment="Left"
+                            Content="最新の状態に更新"
+                            Style="{StaticResource DialogSecondaryButtonStyle}"
+                            Click="RefreshStatusButton_Click"/>
+
+                    <Button x:Name="CloseButton"
+                            Grid.Column="1"
+                            Content="閉じる"
+                            IsDefault="True"
+                            IsCancel="True"
+                            Style="{StaticResource DialogPrimaryButtonStyle}"
+                            Click="CloseButton_Click"/>
+                </Grid>
+            </Grid>
+        </Grid>
+    </Grid>
+</Window>
