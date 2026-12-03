@@ -338,4 +338,162 @@ public sealed class DialogServiceTests
             WindowStyle = WindowStyle.None
         };
     }
+
+    /// <summary>
+    /// ShowInput および ShowInputAsync がバックグラウンドスレッドから呼ばれた場合も UI スレッドで実行され、
+    /// 引数転送・確定文字列返却・キャンセル時 null 返却が正しく動作することを検証します。
+    /// </summary>
+    [Fact]
+    public async Task 文字入力ダイアログ_バックグラウンドスレッドから同期および非同期呼び出し時_UIスレッド実行と結果返却が動作すること()
+    {
+        // Arrange
+        var readyTcs = new TaskCompletionSource<(Dispatcher Dispatcher, int ThreadId)>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var uiThread = new Thread(() =>
+        {
+            var dispatcher = Dispatcher.CurrentDispatcher;
+            readyTcs.TrySetResult((dispatcher, Environment.CurrentManagedThreadId));
+            Dispatcher.Run();
+        });
+        uiThread.SetApartmentState(ApartmentState.STA);
+        uiThread.Start();
+
+        var (uiDispatcher, uiThreadId) = await readyTcs.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        try
+        {
+            int syncExecutedThreadId = -1;
+            int asyncExecutedThreadId = -1;
+            DialogService.InputDialogRequest? capturedSyncRequest = null;
+            int callIndex = 0;
+
+            var sut = new DialogService(
+                () => uiDispatcher,
+                _ => DialogResultType.Ok,
+                req =>
+                {
+                    int current = Environment.CurrentManagedThreadId;
+                    if (Interlocked.Increment(ref callIndex) == 1)
+                    {
+                        syncExecutedThreadId = current;
+                        capturedSyncRequest = req;
+                        return "確定テキスト";
+                    }
+
+                    asyncExecutedThreadId = current;
+                    return null;
+                });
+
+            Func<string, string?> validator = v => string.IsNullOrWhiteSpace(v) ? "必須" : null;
+
+            // Act
+            string? syncResult = await Task.Run(() => sut.ShowInput("名前を入力:", "新規作成", "既定値", 40, validator));
+            string? asyncResult = await Task.Run(() => sut.ShowInputAsync("キャンセル確認:", "入力"));
+
+            // Assert
+            Assert.Equal("確定テキスト", syncResult);
+            Assert.Null(asyncResult);
+            Assert.Equal(uiThreadId, syncExecutedThreadId);
+            Assert.Equal(uiThreadId, asyncExecutedThreadId);
+            Assert.NotNull(capturedSyncRequest);
+            Assert.Equal("名前を入力:", capturedSyncRequest!.Message);
+            Assert.Equal("新規作成", capturedSyncRequest.Title);
+            Assert.Equal("既定値", capturedSyncRequest.DefaultText);
+            Assert.Equal(40, capturedSyncRequest.MaxLength);
+            Assert.Same(validator, capturedSyncRequest.Validator);
+        }
+        finally
+        {
+            uiDispatcher.InvokeShutdown();
+            uiThread.Join(TimeSpan.FromSeconds(5));
+        }
+    }
+
+    /// <summary>
+    /// Dispatcher が null またはシャットダウン済みの場合、ShowInput / ShowInputAsync は例外を送出せず null を返すことを検証します。
+    /// </summary>
+    [Fact]
+    public async Task 文字入力ダイアログ_Dispatcherがnullまたはシャットダウン済みの場合_例外なくnullを返すこと()
+    {
+        // Arrange
+        bool presenterCalled = false;
+        var headlessSut = new DialogService(
+            () => null,
+            _ => DialogResultType.Ok,
+            _ =>
+            {
+                presenterCalled = true;
+                return "unexpected";
+            });
+
+        Dispatcher? shutdownDispatcher = null;
+        var thread = new Thread(() =>
+        {
+            shutdownDispatcher = Dispatcher.CurrentDispatcher;
+            shutdownDispatcher.InvokeShutdown();
+        });
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        thread.Join();
+
+        var shutdownSut = new DialogService(
+            () => shutdownDispatcher,
+            _ => DialogResultType.Ok,
+            _ =>
+            {
+                presenterCalled = true;
+                return "unexpected";
+            });
+
+        // Act
+        string? headlessSync = headlessSut.ShowInput("入力:", "タイトル");
+        string? headlessAsync = await headlessSut.ShowInputAsync("入力:", "タイトル");
+        string? shutdownSync = shutdownSut.ShowInput("入力:", "タイトル");
+        string? shutdownAsync = await shutdownSut.ShowInputAsync("入力:", "タイトル");
+
+        // Assert
+        Assert.False(presenterCalled);
+        Assert.Null(headlessSync);
+        Assert.Null(headlessAsync);
+        Assert.Null(shutdownSync);
+        Assert.Null(shutdownAsync);
+    }
+
+    /// <summary>
+    /// CreateConfiguredInputDialog がオーナー有無に応じた StartupLocation・ShowInTaskbar および入力パラメータを設定することを検証します。
+    /// </summary>
+    [Fact]
+    public void 文字入力ダイアログ構成_オーナー有無に応じたStartupLocationと入力パラメータが設定されること()
+    {
+        WpfStaTestHelper.RunInStaThread(() =>
+        {
+            // Arrange
+            var request = new DialogService.InputDialogRequest("プロンプト:", "タイトル", "初期文字列", 32, null);
+            var ownerWindow = CreateOffscreenWindow();
+
+            try
+            {
+                ownerWindow.Show();
+
+                // Act
+                var withOwner = DialogService.CreateConfiguredInputDialog(request, ownerWindow);
+                var withoutOwner = DialogService.CreateConfiguredInputDialog(request, owner: null);
+
+                // Assert
+                Assert.Same(ownerWindow, withOwner.Owner);
+                Assert.Equal(WindowStartupLocation.CenterOwner, withOwner.WindowStartupLocation);
+                Assert.False(withOwner.ShowInTaskbar);
+                Assert.Equal("タイトル", withOwner.DialogTitle);
+                Assert.Equal("プロンプト:", withOwner.Message);
+                Assert.Equal("初期文字列", withOwner.InputText);
+                Assert.Equal(32, withOwner.MaxLength);
+
+                Assert.Null(withoutOwner.Owner);
+                Assert.Equal(WindowStartupLocation.CenterScreen, withoutOwner.WindowStartupLocation);
+                Assert.True(withoutOwner.ShowInTaskbar);
+            }
+            finally
+            {
+                ownerWindow.Close();
+            }
+        });
+    }
 }

@@ -1129,23 +1129,56 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
         });
     }
 
+    /// <summary>
+    /// プリセット名の最大文字数
+    /// </summary>
+    internal const int PresetNameMaxLength = InputBox.DefaultMaxLength;
+
+    /// <summary>
+    /// プリセット名の空文字・文字数上限・組み込みプリセットとの重複を検証し、エラーメッセージを返します（正常時は <see langword="null"/>）
+    /// </summary>
+    /// <param name="input">入力されたプリセット名</param>
+    /// <returns>エラーメッセージ。有効な場合は <see langword="null"/></returns>
+    internal string? ValidatePresetName(string? input)
+    {
+        string trimmed = (input ?? string.Empty).Trim();
+        if (string.IsNullOrEmpty(trimmed))
+        {
+            return "プリセット名を入力してください。";
+        }
+
+        if (trimmed.Length > PresetNameMaxLength)
+        {
+            return $"プリセット名は {PresetNameMaxLength} 文字以内で入力してください。";
+        }
+
+        bool conflictsWithBuiltIn = Presets.Any(p =>
+            !p.IsCustom
+            && string.Equals(p.Name.Trim(), trimmed, StringComparison.OrdinalIgnoreCase));
+
+        if (conflictsWithBuiltIn)
+        {
+            return "組み込みプリセットと同じ名前は使用できません。";
+        }
+
+        return null;
+    }
+
     private async Task SavePresetAsync(string? requestedName)
     {
         string? name = requestedName;
         if (string.IsNullOrWhiteSpace(name))
         {
-            var inputBox = new InputBox("Enter Preset Name:", $"User Preset {DateTime.Now:MM-dd HH:mm}");
-            if (System.Windows.Application.Current?.MainWindow != null)
-            {
-                inputBox.Owner = System.Windows.Application.Current.MainWindow;
-            }
-
-            if (inputBox.ShowDialog() != true)
+            name = _dialogService.ShowInput(
+                message: "プリセット名を入力してください:",
+                title: "プリセットの保存",
+                defaultText: $"User Preset {DateTime.Now:MM-dd HH:mm}",
+                maxLength: PresetNameMaxLength,
+                validator: ValidatePresetName);
+            if (string.IsNullOrWhiteSpace(name))
             {
                 return;
             }
-
-            name = inputBox.InputText;
         }
 
         name = string.IsNullOrWhiteSpace(name) ? "Untitled Preset" : name.Trim();
