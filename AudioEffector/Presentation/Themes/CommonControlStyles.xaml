@@ -1,0 +1,67 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <!-- ======================================================================
+         共通コントロールスタイル辞書 (CommonControlStyles.xaml)
+         ======================================================================
+         角丸スケール標準:
+           - カード (SurfaceCardBorderStyle): CornerRadius="8"
+           - ダイアログ内セクション (DialogSectionCardStyle): CornerRadius="6"
+           - コントロール (ボタン・入力欄・バッジ等): CornerRadius="4"
+
+         サーフェス分離原則:
+           - 透過対象カード／パネル: SurfaceCardBrush / SurfacePanelBrush を参照
+           - 不透明維持（ダイアログ・ポップアップ・トースト・入力欄）:
+             PanelBackgroundBrush / ControlBackgroundBrush / BorderBrush を参照
+         ====================================================================== -->
+
+    <!-- 透過対象カード（KPIカード・ランキングカード・編集カード・ドロップゾーン・バナー等） -->
+    <Style x:Key="SurfaceCardBorderStyle" TargetType="Border">
+        <Setter Property="Background" Value="{DynamicResource SurfaceCardBrush}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource SurfaceCardBorderBrush}"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="CornerRadius" Value="8"/>
+    </Style>
+
+    <!-- 透過対象パネル（ツールバー・ヘッダバー・サイドバー・セクションパネル等） -->
+    <Style x:Key="SurfacePanelBorderStyle" TargetType="Border">
+        <Setter Property="Background" Value="{DynamicResource SurfacePanelBrush}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource SurfacePanelBorderBrush}"/>
+    </Style>
+
+    <!-- 不透明維持のダイアログ内セクションカード -->
+    <Style x:Key="DialogSectionCardStyle" TargetType="Border">
+        <Setter Property="Background" Value="{DynamicResource PanelBackgroundBrush}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="CornerRadius" Value="6"/>
+        <Setter Property="Padding" Value="14,10"/>
+        <Setter Property="Margin" Value="0,0,0,12"/>
+    </Style>
+
+    <!-- ダイアログ内セクション見出しテキスト -->
+    <Style x:Key="DialogSectionHeaderTextStyle" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="12"/>
+        <Setter Property="FontWeight" Value="SemiBold"/>
+        <Setter Property="Foreground" Value="{DynamicResource NeonCyanBrush}"/>
+        <Setter Property="Margin" Value="0,0,0,8"/>
+    </Style>
+
+    <!-- ダイアログ内プロパティ項目ラベル -->
+    <Style x:Key="DialogPropertyLabelTextStyle" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="12"/>
+        <Setter Property="Foreground" Value="{DynamicResource SecondaryTextForegroundBrush}"/>
+        <Setter Property="VerticalAlignment" Value="Center"/>
+        <Setter Property="Margin" Value="0,3,12,3"/>
+    </Style>
+
+    <!-- ダイアログ内プロパティ項目値 -->
+    <Style x:Key="DialogPropertyValueTextStyle" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="12.5"/>
+        <Setter Property="Foreground" Value="{DynamicResource TextForegroundBrush}"/>
+        <Setter Property="TextWrapping" Value="Wrap"/>
+        <Setter Property="VerticalAlignment" Value="Center"/>
+        <Setter Property="Margin" Value="0,3,0,3"/>
+    </Style>
+
+</ResourceDictionary>
