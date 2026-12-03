@@ -1,3 +1,5 @@
+using AudioEffector.Domain.Entities;
+
 namespace AudioEffector.Presentation.ViewModels;
 
 /// <summary>
@@ -11,6 +13,7 @@ namespace AudioEffector.Presentation.ViewModels;
 /// <param name="IsSpectrumVisible">下部スペクトラムアナライザの表示状態</param>
 /// <param name="IsBreadcrumbVisible">パンくずリストの表示状態</param>
 /// <param name="IsStatusBarVisible">下部ステータスバーの表示状態</param>
+/// <param name="SidebarMode">左サイドバーの表示・固定モード（未指定時は <paramref name="IsSidebarPinned"/> から解決）</param>
 public readonly record struct WorkspaceLayoutSnapshot(
     bool IsSidebarPinned,
     bool IsRightPanelOpen,
@@ -19,4 +22,12 @@ public readonly record struct WorkspaceLayoutSnapshot(
     bool IsPlayQueuePanelOpen,
     bool IsSpectrumVisible,
     bool IsBreadcrumbVisible,
-    bool IsStatusBarVisible = true);
+    bool IsStatusBarVisible = true,
+    SidebarDisplayMode? SidebarMode = null)
+{
+    /// <summary>
+    /// 退避時点の有効な左サイドバー表示モードを取得します
+    /// </summary>
+    public SidebarDisplayMode EffectiveSidebarMode =>
+        SidebarMode ?? (IsSidebarPinned ? SidebarDisplayMode.PinnedExpanded : SidebarDisplayMode.AutoExpand);
+}

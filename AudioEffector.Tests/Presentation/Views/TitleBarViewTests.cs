@@ -352,8 +352,23 @@ public sealed class TitleBarViewTests
                 Assert.Equal("EQ OFF", eqChipText.Text);
 
                 Assert.True(vm.IsSidebarPinned);
+                Assert.Equal(SidebarDisplayMode.PinnedExpanded, vm.SidebarMode);
                 Assert.True(sidebarPinBtn.IsChecked);
-                Assert.Equal("左サイドバーの固定表示を解除", sidebarPinBtn.ToolTip as string);
+                Assert.Equal("左サイドバー: 常時展開（クリックで常時閉）", sidebarPinBtn.ToolTip as string);
+
+                // Act 1.5: サイドバー固定トグルをもう 1 回クリック -> 常時閉、さらにもう 1 回 -> 自動展開
+                InvokeToggleButton(sidebarPinBtn);
+                hostWindow.UpdateLayout();
+                Assert.Equal(SidebarDisplayMode.PinnedCollapsed, vm.SidebarMode);
+                Assert.True(vm.IsSidebarCollapsedPinned);
+                Assert.True(sidebarPinBtn.IsChecked);
+                Assert.Equal("左サイドバー: 常時閉（クリックで自動展開）", sidebarPinBtn.ToolTip as string);
+
+                InvokeToggleButton(sidebarPinBtn);
+                hostWindow.UpdateLayout();
+                Assert.Equal(SidebarDisplayMode.AutoExpand, vm.SidebarMode);
+                Assert.False(sidebarPinBtn.IsChecked);
+                Assert.Equal("左サイドバー: 自動展開（クリックで常時展開）", sidebarPinBtn.ToolTip as string);
 
                 Assert.False(vm.PlayerControl!.IsSpectrumVisible);
                 Assert.False(spectrumBtn.IsChecked);
@@ -482,6 +497,9 @@ public sealed class TitleBarViewTests
                 var pinIndicator = Assert.IsType<Button>(sut.FindName("AlwaysOnTopPinIndicator"));
 
                 var viewSidebarItem = Assert.IsType<MenuItem>(sut.FindName("ViewSidebarPinMenuItem"));
+                var viewSidebarAutoItem = Assert.IsType<MenuItem>(sut.FindName("ViewSidebarModeAutoMenuItem"));
+                var viewSidebarExpandedItem = Assert.IsType<MenuItem>(sut.FindName("ViewSidebarModeExpandedMenuItem"));
+                var viewSidebarCollapsedItem = Assert.IsType<MenuItem>(sut.FindName("ViewSidebarModeCollapsedMenuItem"));
                 var viewRightPanelItem = Assert.IsType<MenuItem>(sut.FindName("ViewRightPanelMenuItem"));
                 var viewPlayQueueItem = Assert.IsType<MenuItem>(sut.FindName("ViewPlayQueueMenuItem"));
                 var viewSpectrumItem = Assert.IsType<MenuItem>(sut.FindName("ViewSpectrumMenuItem"));
@@ -501,7 +519,10 @@ public sealed class TitleBarViewTests
                 Assert.Equal(2, eqPresetsItem.Items.Count);
 
                 // Assert: 初期チェック状態とピンインジケータ非表示
-                Assert.False(viewSidebarItem.IsChecked);
+                Assert.Equal(3, viewSidebarItem.Items.Count);
+                Assert.True(viewSidebarAutoItem.IsChecked);
+                Assert.False(viewSidebarExpandedItem.IsChecked);
+                Assert.False(viewSidebarCollapsedItem.IsChecked);
                 Assert.False(viewRightPanelItem.IsChecked);
                 Assert.False(viewPlayQueueItem.IsChecked);
                 Assert.True(viewSpectrumItem.IsChecked);
@@ -512,8 +533,10 @@ public sealed class TitleBarViewTests
 
                 // Act: ドロップダウンを開いてメニュー項目クリックで状態トグル
                 viewMenu.IsSubmenuOpen = true;
+                viewSidebarItem.IsSubmenuOpen = true;
                 hostWindow.UpdateLayout();
-                InvokeMenuItem(viewSidebarItem);
+                InvokeMenuItem(viewSidebarExpandedItem);
+                viewSidebarItem.IsSubmenuOpen = false;
                 InvokeMenuItem(viewRightPanelItem);
                 InvokeMenuItem(viewPlayQueueItem);
                 InvokeMenuItem(viewSpectrumItem);
@@ -529,7 +552,24 @@ public sealed class TitleBarViewTests
 
                 // Assert: 二重トグルなく 1 回反転し、ピンインジケータが表示されること
                 Assert.True(vm.IsSidebarPinned);
-                Assert.True(viewSidebarItem.IsChecked);
+                Assert.Equal(SidebarDisplayMode.PinnedExpanded, vm.SidebarMode);
+                Assert.False(viewSidebarAutoItem.IsChecked);
+                Assert.True(viewSidebarExpandedItem.IsChecked);
+                Assert.False(viewSidebarCollapsedItem.IsChecked);
+
+                // Act: 表示サブメニューから「常時閉」を選択
+                viewMenu.IsSubmenuOpen = true;
+                viewSidebarItem.IsSubmenuOpen = true;
+                hostWindow.UpdateLayout();
+                InvokeMenuItem(viewSidebarCollapsedItem);
+                viewSidebarItem.IsSubmenuOpen = false;
+                viewMenu.IsSubmenuOpen = false;
+                hostWindow.UpdateLayout();
+
+                Assert.Equal(SidebarDisplayMode.PinnedCollapsed, vm.SidebarMode);
+                Assert.False(viewSidebarAutoItem.IsChecked);
+                Assert.False(viewSidebarExpandedItem.IsChecked);
+                Assert.True(viewSidebarCollapsedItem.IsChecked);
                 Assert.True(vm.IsRightPanelOpen);
                 Assert.True(viewRightPanelItem.IsChecked);
                 Assert.True(vm.IsPlayQueuePanelOpen);
@@ -701,7 +741,7 @@ public sealed class TitleBarViewTests
 
     private sealed class FakeTitleBarDataContext : INotifyPropertyChanged
     {
-        private bool _isSidebarPinned;
+        private SidebarDisplayMode _sidebarMode = SidebarDisplayMode.AutoExpand;
         private bool _isRightPanelOpen;
         private bool _isPlayQueuePanelOpen;
         private bool _isAlwaysOnTop;
@@ -720,7 +760,19 @@ public sealed class TitleBarViewTests
         public FakeTitleBarDataContext()
         {
             PlayerControl = new FakePlayerControlState();
-            ToggleSidebarPinCommand = new RelayCommand(_ => IsSidebarPinned = !IsSidebarPinned);
+            ToggleSidebarPinCommand = new RelayCommand(_ => SidebarMode = _sidebarMode switch
+            {
+                SidebarDisplayMode.AutoExpand => SidebarDisplayMode.PinnedExpanded,
+                SidebarDisplayMode.PinnedExpanded => SidebarDisplayMode.PinnedCollapsed,
+                _ => SidebarDisplayMode.AutoExpand
+            });
+            SetSidebarModeCommand = new RelayCommand(param =>
+            {
+                if (param is SidebarDisplayMode mode)
+                {
+                    SidebarMode = mode;
+                }
+            });
             ToggleRightPanelCommand = new RelayCommand(_ => IsRightPanelOpen = !IsRightPanelOpen);
             TogglePlayQueuePanelCommand = new RelayCommand(_ => IsPlayQueuePanelOpen = !IsPlayQueuePanelOpen);
             ToggleAlwaysOnTopCommand = new RelayCommand(_ => IsAlwaysOnTop = !IsAlwaysOnTop);
@@ -754,18 +806,34 @@ public sealed class TitleBarViewTests
             ShowMcpServerStatusCommand = new RelayCommand(_ => { });
         }
 
-        public bool IsSidebarPinned
+        public SidebarDisplayMode SidebarMode
         {
-            get => _isSidebarPinned;
+            get => _sidebarMode;
             set
             {
-                if (_isSidebarPinned != value)
+                if (_sidebarMode != value)
                 {
-                    _isSidebarPinned = value;
+                    _sidebarMode = value;
                     OnPropertyChanged();
+                    OnPropertyChanged(nameof(IsSidebarPinned));
+                    OnPropertyChanged(nameof(IsSidebarAutoExpand));
+                    OnPropertyChanged(nameof(IsSidebarCollapsedPinned));
+                    OnPropertyChanged(nameof(IsSidebarPinActive));
                 }
             }
         }
+
+        public bool IsSidebarPinned
+        {
+            get => _sidebarMode == SidebarDisplayMode.PinnedExpanded;
+            set => SidebarMode = value ? SidebarDisplayMode.PinnedExpanded : SidebarDisplayMode.AutoExpand;
+        }
+
+        public bool IsSidebarAutoExpand => _sidebarMode == SidebarDisplayMode.AutoExpand;
+
+        public bool IsSidebarCollapsedPinned => _sidebarMode == SidebarDisplayMode.PinnedCollapsed;
+
+        public bool IsSidebarPinActive => _sidebarMode != SidebarDisplayMode.AutoExpand;
 
         public bool IsRightPanelOpen
         {
@@ -928,6 +996,8 @@ public sealed class TitleBarViewTests
         }
 
         public ICommand ToggleSidebarPinCommand { get; }
+
+        public ICommand SetSidebarModeCommand { get; }
 
         public ICommand ToggleRightPanelCommand { get; }
 

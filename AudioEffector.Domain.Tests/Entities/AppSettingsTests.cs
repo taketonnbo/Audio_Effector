@@ -676,4 +676,47 @@ public sealed class AppSettingsTests
         Assert.Empty(legacyRestored!.QuickAccessFolders);
         Assert.Empty(legacyRestored.RecentScannedFolders);
     }
+
+    /// <summary>
+    /// SidebarMode の既定値（AutoExpand）、3 状態（AutoExpand / PinnedExpanded / PinnedCollapsed）の JSON シリアライズ／デシリアライズ、
+    /// および旧形式 JSON（SidebarMode 欠落かつ IsSidebarPinned=true）からの後方互換復元を検証します
+    /// </summary>
+    [Fact]
+    public void SidebarMode_JSONシリアライズおよび旧形式後方互換_3状態復元とIsSidebarPinned同期が正しく動作すること()
+    {
+        // Arrange
+        var defaultSettings = new AppSettings();
+        var collapsedSettings = new AppSettings();
+        collapsedSettings.SetSidebarMode(SidebarDisplayMode.PinnedCollapsed);
+        var expandedSettings = new AppSettings();
+        expandedSettings.SetSidebarMode(SidebarDisplayMode.PinnedExpanded);
+
+        // Act
+        string collapsedJson = JsonSerializer.Serialize(collapsedSettings);
+        string expandedJson = JsonSerializer.Serialize(expandedSettings);
+        var restoredCollapsed = JsonSerializer.Deserialize<AppSettings>(collapsedJson);
+        var restoredExpanded = JsonSerializer.Deserialize<AppSettings>(expandedJson);
+        var legacyPinnedTrue = JsonSerializer.Deserialize<AppSettings>("{\"IsSidebarPinned\":true}");
+        var legacyPinnedFalse = JsonSerializer.Deserialize<AppSettings>("{\"IsSidebarPinned\":false}");
+        var invalidMode = JsonSerializer.Deserialize<AppSettings>("{\"SidebarMode\":999,\"IsSidebarPinned\":true}");
+
+        // Assert
+        Assert.Equal(SidebarDisplayMode.AutoExpand, defaultSettings.GetEffectiveSidebarMode());
+        Assert.NotNull(restoredCollapsed);
+        Assert.Equal(SidebarDisplayMode.PinnedCollapsed, restoredCollapsed!.GetEffectiveSidebarMode());
+        Assert.False(restoredCollapsed.IsSidebarPinned);
+
+        Assert.NotNull(restoredExpanded);
+        Assert.Equal(SidebarDisplayMode.PinnedExpanded, restoredExpanded!.GetEffectiveSidebarMode());
+        Assert.True(restoredExpanded.IsSidebarPinned);
+
+        Assert.NotNull(legacyPinnedTrue);
+        Assert.Equal(SidebarDisplayMode.PinnedExpanded, legacyPinnedTrue!.GetEffectiveSidebarMode());
+
+        Assert.NotNull(legacyPinnedFalse);
+        Assert.Equal(SidebarDisplayMode.AutoExpand, legacyPinnedFalse!.GetEffectiveSidebarMode());
+
+        Assert.NotNull(invalidMode);
+        Assert.Equal(SidebarDisplayMode.PinnedExpanded, invalidMode!.GetEffectiveSidebarMode());
+    }
 }

@@ -3,6 +3,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:domain="clr-namespace:AudioEffector.Domain.Entities;assembly=AudioEffector.Domain"
              xmlns:vm="clr-namespace:AudioEffector.Presentation.ViewModels"
              mc:Ignorable="d"
              Height="36"
@@ -129,9 +130,23 @@
                                       Command="{Binding ToggleStatusBarCommand}"/>
                             <Separator/>
                             <MenuItem x:Name="ViewSidebarPinMenuItem"
-                                      Header="左サイドバーを固定展開"
-                                      IsChecked="{Binding IsSidebarPinned, Mode=OneWay, FallbackValue=False}"
-                                      Command="{Binding ToggleSidebarPinCommand}"/>
+                                      Header="左サイドバーの表示">
+                                <MenuItem x:Name="ViewSidebarModeAutoMenuItem"
+                                          Header="自動展開（ホバー時に展開）"
+                                          IsChecked="{Binding IsSidebarAutoExpand, Mode=OneWay, FallbackValue=True}"
+                                          Command="{Binding SetSidebarModeCommand}"
+                                          CommandParameter="{x:Static domain:SidebarDisplayMode.AutoExpand}"/>
+                                <MenuItem x:Name="ViewSidebarModeExpandedMenuItem"
+                                          Header="常時展開（固定）"
+                                          IsChecked="{Binding IsSidebarPinned, Mode=OneWay, FallbackValue=False}"
+                                          Command="{Binding SetSidebarModeCommand}"
+                                          CommandParameter="{x:Static domain:SidebarDisplayMode.PinnedExpanded}"/>
+                                <MenuItem x:Name="ViewSidebarModeCollapsedMenuItem"
+                                          Header="常時閉（折りたたみ固定）"
+                                          IsChecked="{Binding IsSidebarCollapsedPinned, Mode=OneWay, FallbackValue=False}"
+                                          Command="{Binding SetSidebarModeCommand}"
+                                          CommandParameter="{x:Static domain:SidebarDisplayMode.PinnedCollapsed}"/>
+                            </MenuItem>
                             <MenuItem x:Name="ViewRightPanelMenuItem"
                                       Header="右側情報パネル"
                                       IsChecked="{Binding IsRightPanelOpen, Mode=OneWay, FallbackValue=False}"
@@ -368,26 +383,40 @@
                             Background="{DynamicResource TitleBarBorderBrush}"
                             IsHitTestVisible="False"/>
 
-                    <!-- Quick Layout Toggle 1: Left Sidebar Pin -->
+                    <!-- Quick Layout Toggle 1: Left Sidebar Display Mode (AutoExpand -> PinnedExpanded -> PinnedCollapsed) -->
                     <ToggleButton x:Name="SidebarPinToggleButton"
-                                  IsChecked="{Binding IsSidebarPinned, Mode=OneWay}"
+                                  IsChecked="{Binding IsSidebarPinActive, Mode=OneWay, FallbackValue=False}"
                                   Command="{Binding ToggleSidebarPinCommand}"
                                   AutomationProperties.Name="左サイドバー固定切替">
                         <ToggleButton.Style>
                             <Style TargetType="ToggleButton" BasedOn="{StaticResource TitleBarIconToggleButtonStyle}">
-                                <Setter Property="ToolTip" Value="左サイドバーを固定表示"/>
+                                <Setter Property="ToolTip" Value="左サイドバー: 自動展開（クリックで常時展開）"/>
                                 <Style.Triggers>
-                                    <DataTrigger Binding="{Binding IsSidebarPinned}" Value="True">
-                                        <Setter Property="ToolTip" Value="左サイドバーの固定表示を解除"/>
+                                    <DataTrigger Binding="{Binding SidebarMode}" Value="{x:Static domain:SidebarDisplayMode.PinnedExpanded}">
+                                        <Setter Property="ToolTip" Value="左サイドバー: 常時展開（クリックで常時閉）"/>
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding SidebarMode}" Value="{x:Static domain:SidebarDisplayMode.PinnedCollapsed}">
+                                        <Setter Property="ToolTip" Value="左サイドバー: 常時閉（クリックで自動展開）"/>
                                     </DataTrigger>
                                 </Style.Triggers>
                             </Style>
                         </ToggleButton.Style>
-                        <Path Data="M3,4 H21 V20 H3 V4 Z M10,6 V18 H19 V6 H10 Z"
+                        <Path x:Name="SidebarPinToggleIcon"
                               Width="14"
                               Height="14"
                               Stretch="Uniform"
-                              Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ToggleButton}}"/>
+                              Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ToggleButton}}">
+                            <Path.Style>
+                                <Style TargetType="Path">
+                                    <Setter Property="Data" Value="M3,4 H21 V20 H3 V4 Z M10,6 V18 H19 V6 H10 Z"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding SidebarMode}" Value="{x:Static domain:SidebarDisplayMode.PinnedCollapsed}">
+                                            <Setter Property="Data" Value="M3,4 H21 V20 H3 V4 Z M7,6 V18 H19 V6 H7 Z M15,9 L11,12 L15,15 V9 Z"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Path.Style>
+                        </Path>
                     </ToggleButton>
 
                     <!-- Quick Layout Toggle 2: Bottom Spectrum Analyzer -->

@@ -132,9 +132,42 @@ public class AppSettings
     public double LeftColumnWidth { get; set; } = 300;
 
     /// <summary>
-    /// 左サイドバーを常時展開状態（200px）で固定表示するかどうか（既定: false）
+    /// 左サイドバーを常時展開状態（200px）で固定表示するかどうか（既定: false、後方互換プロパティ）
     /// </summary>
     public bool IsSidebarPinned { get; set; }
+
+    /// <summary>
+    /// 左サイドバーの表示・固定モード（未設定時は <see cref="IsSidebarPinned"/> から後方互換解決）
+    /// </summary>
+    public SidebarDisplayMode? SidebarMode { get; set; }
+
+    /// <summary>
+    /// 後方互換性（旧 <see cref="IsSidebarPinned"/> 設定のみ保存された JSON）を考慮して、
+    /// 有効な左サイドバー表示モードを解決します
+    /// </summary>
+    /// <returns>有効な左サイドバー表示モード</returns>
+    public SidebarDisplayMode GetEffectiveSidebarMode()
+    {
+        if (SidebarMode.HasValue && Enum.IsDefined(SidebarMode.Value))
+        {
+            return SidebarMode.Value;
+        }
+
+        return IsSidebarPinned ? SidebarDisplayMode.PinnedExpanded : SidebarDisplayMode.AutoExpand;
+    }
+
+    /// <summary>
+    /// 左サイドバー表示モードと後方互換プロパティ <see cref="IsSidebarPinned"/> を同期して設定します
+    /// </summary>
+    /// <param name="mode">設定する左サイドバー表示モード</param>
+    public void SetSidebarMode(SidebarDisplayMode mode)
+    {
+        SidebarDisplayMode normalized = Enum.IsDefined(mode)
+            ? mode
+            : SidebarDisplayMode.AutoExpand;
+        SidebarMode = normalized;
+        IsSidebarPinned = normalized == SidebarDisplayMode.PinnedExpanded;
+    }
 
     /// <summary>
     /// メインウィンドウを常に最前面（Always on Top）に表示するかどうか（既定: false）
@@ -744,4 +777,19 @@ public enum DsdOutputMode
 
     /// <summary>DoP (DSD over PCM v1.1) ネイティブ出力（WASAPI 排他モード時のみ有効。EQ・ソフト音量を自動バイパス）</summary>
     DoP = 1
+}
+
+/// <summary>
+/// 左サイドバーの表示・固定モード
+/// </summary>
+public enum SidebarDisplayMode
+{
+    /// <summary>自動展開（通常 50px、マウスホバーで 200px へ一時展開）</summary>
+    AutoExpand = 0,
+
+    /// <summary>常時展開固定（常に 200px、本文左余白も 200px へ連動）</summary>
+    PinnedExpanded = 1,
+
+    /// <summary>常時閉・折りたたみ固定（常に 50px、マウスホバーしても展開しない）</summary>
+    PinnedCollapsed = 2
 }

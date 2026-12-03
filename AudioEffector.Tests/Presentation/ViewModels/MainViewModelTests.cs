@@ -1801,13 +1801,118 @@ public sealed class MainViewModelTests
             // Act 2: 再起動相当で別インスタンスを初期化
             using var restored = new MainViewModel();
 
-            // Assert 2: 永続化されていた true が初期状態として復元されること
+            // Assert 2: 永続化されていた true (PinnedExpanded) が初期状態として復元されること
             Assert.True(restored.IsSidebarPinned);
+            Assert.Equal(SidebarDisplayMode.PinnedExpanded, restored.SidebarMode);
 
-            // Act 3: 再度トグルで解除
+            // Act 3: 再度トグルで常時閉（PinnedCollapsed）へ遷移し永続化されること
             restored.ToggleSidebarPinCommand.Execute(null);
             Assert.False(restored.IsSidebarPinned);
+            Assert.True(restored.IsSidebarCollapsedPinned);
+            Assert.Equal(SidebarDisplayMode.PinnedCollapsed, restored.SidebarMode);
             Assert.False(storedSettings.IsSidebarPinned);
+            Assert.Equal(SidebarDisplayMode.PinnedCollapsed, storedSettings.GetEffectiveSidebarMode());
+
+            // Act 4: 再起動相当で PinnedCollapsed が復元され、さらにトグルで AutoExpand へ戻ること
+            using var restoredCollapsed = new MainViewModel();
+            Assert.Equal(SidebarDisplayMode.PinnedCollapsed, restoredCollapsed.SidebarMode);
+            Assert.True(restoredCollapsed.IsSidebarCollapsedPinned);
+            Assert.False(restoredCollapsed.IsSidebarPinned);
+
+            restoredCollapsed.ToggleSidebarPinCommand.Execute(null);
+            Assert.Equal(SidebarDisplayMode.AutoExpand, restoredCollapsed.SidebarMode);
+            Assert.True(restoredCollapsed.IsSidebarAutoExpand);
+            Assert.Equal(SidebarDisplayMode.AutoExpand, storedSettings.GetEffectiveSidebarMode());
+        }
+        finally
+        {
+            App.ServiceProvider = previousProvider;
+        }
+    }
+
+    /// <summary>
+    /// SetSidebarModeCommand による直接切替、常時閉（PinnedCollapsed）状態での Zen Mode 退避・復元、
+    /// および ResetLayout による AutoExpand への永続リセットを検証します
+    /// </summary>
+    [Fact]
+    public void SetSidebarModeCommand_ZenModeおよびResetLayout_常時閉モードの直接切替と退避復元およびリセットが正しく動作すること()
+    {
+        // Arrange
+        IServiceProvider? previousProvider = App.ServiceProvider;
+        var storedSettings = new AppSettings();
+        var settingsMock = new Mock<ISettingsService>();
+        settingsMock.Setup(s => s.LoadSettings()).Returns(() => storedSettings);
+        settingsMock
+            .Setup(s => s.UpdateSettings(It.IsAny<Action<AppSettings>>()))
+            .Callback<Action<AppSettings>>(update => update(storedSettings));
+
+        var audioServiceMock = new Mock<IAudioService>();
+        audioServiceMock.Setup(a => a.UserQueue).Returns(Array.Empty<Track>());
+        audioServiceMock.Setup(a => a.AlbumQueue).Returns(Array.Empty<Track>());
+
+        var trackRepoMock = new Mock<ITrackRepository>();
+        trackRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>())).ReturnsAsync(Array.Empty<Track>());
+        var favoriteRepoMock = new Mock<IFavoriteRepository>();
+        favoriteRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>())).ReturnsAsync(Array.Empty<FavoriteTrackEntry>());
+        var recentRepoMock = new Mock<IRecentTrackRepository>();
+        recentRepoMock.Setup(r => r.Load()).Returns(Array.Empty<RecentTrackEntry>());
+
+        var eventBus = new InMemoryEventBus();
+        var libraryService = new LibraryApplicationService(
+            trackRepoMock.Object,
+            favoriteRepoMock.Object,
+            new TagLibMetadataExtractor(),
+            eventBus);
+        var lyricsService = new LyricsApplicationService(new EmptyLyricsProviderStub(), eventBus);
+
+        var services = new ServiceCollection();
+        services.AddSingleton<IEventBus>(eventBus);
+        services.AddSingleton<IUiDispatcher>(new ImmediateDispatcherStub());
+        services.AddSingleton(settingsMock.Object);
+        services.AddSingleton(audioServiceMock.Object);
+        services.AddSingleton(new Mock<IAudioEngine>().Object);
+        services.AddSingleton<IListeningStatsRepository>(new InMemoryListeningStatsRepositoryStub());
+        services.AddSingleton(recentRepoMock.Object);
+        services.AddSingleton(new Mock<IAudioTranscodeService>().Object);
+        services.AddSingleton(libraryService);
+        services.AddSingleton(lyricsService);
+        services.AddSingleton<ListeningStatsApplicationService>();
+        services.AddSingleton<PlayerControlViewModel>();
+
+        try
+        {
+            using var provider = services.BuildServiceProvider();
+            App.ServiceProvider = provider;
+
+            using var sut = new MainViewModel();
+
+            // Act 1: SetSidebarModeCommand で常時閉へ直接切替
+            sut.SetSidebarModeCommand.Execute(SidebarDisplayMode.PinnedCollapsed);
+
+            // Assert 1
+            Assert.Equal(SidebarDisplayMode.PinnedCollapsed, sut.SidebarMode);
+            Assert.True(sut.IsSidebarCollapsedPinned);
+            Assert.True(sut.IsSidebarPinActive);
+            Assert.False(sut.IsSidebarPinned);
+            Assert.Equal(SidebarDisplayMode.PinnedCollapsed, storedSettings.GetEffectiveSidebarMode());
+
+            // Act 2: Zen Mode 突入・解除で常時閉が維持・復元されること
+            sut.EnterZenMode();
+            Assert.Equal(SidebarDisplayMode.PinnedCollapsed, sut.SidebarMode);
+            Assert.Equal(SidebarDisplayMode.PinnedCollapsed, storedSettings.GetEffectiveSidebarMode());
+
+            sut.ExitZenMode();
+            Assert.Equal(SidebarDisplayMode.PinnedCollapsed, sut.SidebarMode);
+
+            // Act 3: Zen Mode 中の ResetLayout で AutoExpand へ永続リセットされること
+            sut.EnterZenMode();
+            sut.ResetLayout();
+
+            // Assert 3
+            Assert.Equal(SidebarDisplayMode.AutoExpand, sut.SidebarMode);
+            Assert.True(sut.IsSidebarAutoExpand);
+            Assert.False(sut.IsSidebarPinActive);
+            Assert.Equal(SidebarDisplayMode.AutoExpand, storedSettings.GetEffectiveSidebarMode());
         }
         finally
         {

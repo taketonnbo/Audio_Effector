@@ -42,9 +42,10 @@
 
 ## 3. 画面配置とペインレイアウト
 
-クライアント領域の左端に `Panel.ZIndex=10` で配置する。`RootBorder` は格納幅 `50px`、展開・固定幅 `200px`。内側 Grid は幅 `200px`、上下余白 `10px`、行は `Auto / * / Auto`。
-- **未固定時（`IsPinned = false`、既定）**: メイン本文の左余白は `50px` のままなので、ホバー展開した `150px` 分は本文にオーバーレイ表示される。
-- **固定表示時（`IsPinned = true`、`MainViewModel.IsSidebarPinned` 連動・`AppSettings.IsSidebarPinned` 永続化）**: `RootBorder` の幅を `200px` に固定し、`MainWindow.xaml` の本文ルート（`MainWorkspaceRootGrid`）の左余白も `200px` へ連動させることで、本文コンテンツと重ならずに常時展開表示する。
+クライアント領域の左端に `Panel.ZIndex=10` で配置する。`RootBorder` は格納幅 `50px`、展開・固定幅 `200px`。内側 Grid は幅 `200px`、上下余白 `10px`、行は `Auto / * / Auto`。表示・固定モードは `SidebarDisplayMode`（`DisplayMode` / `MainViewModel.SidebarMode` 連動・`AppSettings.SidebarMode` 永続化・旧 `AppSettings.IsSidebarPinned` 後方互換対応）の 3 状態で制御する（#678 / #731）：
+- **自動展開（`AutoExpand`、既定）**: メイン本文の左余白は `50px` のままなので、ホバー展開した `150px` 分は本文にオーバーレイ表示される。
+- **常時展開（`PinnedExpanded`、`IsSidebarPinned = true`）**: `RootBorder` の幅を `200px` に固定し、`MainWindow.xaml` の本文ルート（`MainWorkspaceRootGrid`）の左余白も `200px` へ連動させることで、本文コンテンツと重ならずに常時展開表示する。
+- **常時閉（`PinnedCollapsed`、折りたたみ固定）**: `RootBorder` の幅を `50px` に固定し、`MainWorkspaceRootGrid` の左余白は `50px` のまま、マウスホバーしても自動展開しない。アイコンのみ表示されるため、このモード中のみ各ナビゲーション項目・設定ボタンの `ToolTip`（項目名）を有効化する。
 
 ## 4. デザイントークンの適用
 
@@ -64,7 +65,7 @@
 
 ## 6. アニメーションとインタラクション
 
-未固定時（`IsPinned = false`）は `MouseEnter` で幅 `50` → `200`、`MouseLeave` で `200` → `50`、固定切替時（タイトルバー右上の `SidebarPinToggleButton` / `ToggleSidebarPinCommand`）も同様に `200ms`・`QuadraticEase` (`EaseOut`) でアニメーションする。`IsPinned = true` の間は `MouseLeave` が発生しても `200px` 固定を維持する。各項目クリックで `SwitchViewCommand` に `ViewType` を渡す。設定ボタンは `ShowSettingsCommand` を実行する（サイドバーへのD&Dによるプレイリスト追加は Issue #71 にて構想）。
+自動展開時（`DisplayMode = AutoExpand`）は `MouseEnter` で幅 `50` → `200`、`MouseLeave` で `200` → `50`、モード切替時（タイトルバー右上の `SidebarPinToggleButton` / `ToggleSidebarPinCommand`、表示メニューのサブメニュー / `SetSidebarModeCommand`、コマンドパレット）も同様に `200ms`・`QuadraticEase` (`EaseOut`) でアニメーションする。`PinnedExpanded` の間は `MouseLeave` が発生しても `200px` 固定を維持し、`PinnedCollapsed` の間は `MouseEnter` が発生しても `50px` 固定を維持する（各項目ホバー時は `ToolTip` を表示）。各項目クリックで `SwitchViewCommand` に `ViewType` を渡す。設定ボタンは `ShowSettingsCommand` を実行する（サイドバーへのD&Dによるプレイリスト追加は Issue #71 にて構想）。
 
 ## 7. パフォーマンス最適化要件
 
@@ -78,4 +79,4 @@
 - [デザイントークン](../../デザインシステム/01_デザイントークン仕様書.md)・[共通コントロール](../../デザインシステム/02_共通コントロールスタイル仕様書.md)
 - [コードビハインド](../../../AudioEffector/Presentation/Views/SidebarControl.xaml.cs)
 - [MainViewModel](../../../AudioEffector/Presentation/ViewModels/MainViewModel.cs)
-- 関連Issue（設計経緯）: [#65](https://github.com/taketonnbo/Audio_Effector/issues/65)、[#73](https://github.com/taketonnbo/Audio_Effector/issues/73)、[#678](https://github.com/taketonnbo/Audio_Effector/issues/678)
+- 関連Issue（設計経緯）: [#65](https://github.com/taketonnbo/Audio_Effector/issues/65)、[#73](https://github.com/taketonnbo/Audio_Effector/issues/73)、[#678](https://github.com/taketonnbo/Audio_Effector/issues/678)、[#731](https://github.com/taketonnbo/Audio_Effector/issues/731)

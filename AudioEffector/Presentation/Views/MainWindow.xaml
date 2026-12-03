@@ -229,7 +229,8 @@
                 <views:SidebarControl x:Name="Sidebar"
                                       HorizontalAlignment="Left"
                                       Panel.ZIndex="10"
-                                      IsPinned="{Binding IsSidebarPinned, Mode=OneWay}"/>
+                                      IsPinned="{Binding IsSidebarPinned, Mode=OneWay}"
+                                      DisplayMode="{Binding SidebarMode, Mode=OneWay}"/>
 
         <Grid x:Name="MainWorkspaceRootGrid">
             <Grid.Style>
