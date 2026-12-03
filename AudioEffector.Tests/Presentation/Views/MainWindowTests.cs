@@ -1313,6 +1313,145 @@ public sealed class MainWindowTests
         Assert.False(cancelTransferCalled);
     }
 
+    /// <summary>
+    /// LRC 自動生成中の場合、ConfirmClosing が生成中断確認ダイアログを表示し、キャンセル時は LRC キャンセルを呼ばず終了を中断することを検証します
+    /// </summary>
+    [Fact]
+    public void ConfirmClosing_LRC生成中でキャンセル時_生成中断確認ダイアログを表示し終了を中断する()
+    {
+        // Arrange
+        var dialogService = new FakeDialogService { ConfirmationResult = false };
+        bool cancelTransferCalled = false;
+        bool cancelLrcCalled = false;
+
+        // Act
+        bool result = MainWindow.ConfirmClosing(
+            isTransferring: false,
+            hasUnsavedLrcEdits: false,
+            dialogService,
+            () => cancelTransferCalled = true,
+            isLrcGenerating: true,
+            isLrcModelDownloading: false,
+            () => cancelLrcCalled = true);
+
+        // Assert
+        Assert.False(result);
+        var call = Assert.Single(dialogService.Calls);
+        Assert.Equal("終了確認", call.Title);
+        Assert.Equal(DialogIcon.Warning, call.Icon);
+        Assert.Equal(DialogButtons.YesNo, call.Buttons);
+        Assert.True(call.IsDestructive);
+        Assert.Contains("LRC を自動生成中", call.Message);
+        Assert.False(cancelTransferCalled);
+        Assert.False(cancelLrcCalled);
+    }
+
+    /// <summary>
+    /// LRC 自動生成中でユーザーが終了を承諾した場合、LRC 進行中処理のキャンセルを呼び出して終了を許可することを検証します
+    /// </summary>
+    [Fact]
+    public void ConfirmClosing_LRC生成中で終了承諾時_LRCキャンセルを呼び終了を許可する()
+    {
+        // Arrange
+        var dialogService = new FakeDialogService { ConfirmationResult = true };
+        bool cancelTransferCalled = false;
+        bool cancelLrcCalled = false;
+
+        // Act
+        bool result = MainWindow.ConfirmClosing(
+            isTransferring: false,
+            hasUnsavedLrcEdits: false,
+            dialogService,
+            () => cancelTransferCalled = true,
+            isLrcGenerating: true,
+            isLrcModelDownloading: false,
+            () => cancelLrcCalled = true);
+
+        // Assert
+        Assert.True(result);
+        Assert.Single(dialogService.Calls);
+        Assert.False(cancelTransferCalled);
+        Assert.True(cancelLrcCalled);
+    }
+
+    /// <summary>
+    /// Whisper モデルダウンロード中の場合、ConfirmClosing がダウンロード中断確認ダイアログを表示し、承諾時のみ LRC キャンセルを呼び出すことを検証します
+    /// </summary>
+    [Fact]
+    public void ConfirmClosing_Whisperモデルダウンロード中_キャンセル時は中断し承諾時はLRCキャンセルを呼び終了を許可する()
+    {
+        // Arrange
+        var cancelDialog = new FakeDialogService { ConfirmationResult = false };
+        bool cancelCalledOnNo = false;
+
+        // Act 1: キャンセル
+        bool resultOnNo = MainWindow.ConfirmClosing(
+            isTransferring: false,
+            hasUnsavedLrcEdits: false,
+            cancelDialog,
+            cancelTransferAction: null,
+            isLrcGenerating: false,
+            isLrcModelDownloading: true,
+            cancelLrcOperationAction: () => cancelCalledOnNo = true);
+
+        // Assert 1
+        Assert.False(resultOnNo);
+        var call = Assert.Single(cancelDialog.Calls);
+        Assert.Contains("Whisper モデルをダウンロード中", call.Message);
+        Assert.True(call.IsDestructive);
+        Assert.False(cancelCalledOnNo);
+
+        // Arrange 2
+        var confirmDialog = new FakeDialogService { ConfirmationResult = true };
+        bool cancelCalledOnYes = false;
+
+        // Act 2: 承諾
+        bool resultOnYes = MainWindow.ConfirmClosing(
+            isTransferring: false,
+            hasUnsavedLrcEdits: false,
+            confirmDialog,
+            cancelTransferAction: null,
+            isLrcGenerating: false,
+            isLrcModelDownloading: true,
+            cancelLrcOperationAction: () => cancelCalledOnYes = true);
+
+        // Assert 2
+        Assert.True(resultOnYes);
+        Assert.Single(confirmDialog.Calls);
+        Assert.True(cancelCalledOnYes);
+    }
+
+    /// <summary>
+    /// 機器転送中・LRC 生成中・未保存 LRC が同時該当する場合、単一の確認ダイアログに全状態を列挙し、承諾時に両方キャンセルすることを検証します
+    /// </summary>
+    [Fact]
+    public void ConfirmClosing_複数条件が同時該当する場合_単一確認ダイアログを表示し承諾時に進行中処理をすべてキャンセルする()
+    {
+        // Arrange
+        var dialogService = new FakeDialogService { ConfirmationResult = true };
+        bool cancelTransferCalled = false;
+        bool cancelLrcCalled = false;
+
+        // Act
+        bool result = MainWindow.ConfirmClosing(
+            isTransferring: true,
+            hasUnsavedLrcEdits: true,
+            dialogService,
+            () => cancelTransferCalled = true,
+            isLrcGenerating: true,
+            isLrcModelDownloading: false,
+            () => cancelLrcCalled = true);
+
+        // Assert
+        Assert.True(result);
+        var call = Assert.Single(dialogService.Calls);
+        Assert.Contains("データ転送中", call.Message);
+        Assert.Contains("LRC 自動生成中", call.Message);
+        Assert.Contains("未保存", call.Message);
+        Assert.True(cancelTransferCalled);
+        Assert.True(cancelLrcCalled);
+    }
+
     private static string? FindRepositoryRoot(string startDir)
     {
         var dir = new DirectoryInfo(startDir);
