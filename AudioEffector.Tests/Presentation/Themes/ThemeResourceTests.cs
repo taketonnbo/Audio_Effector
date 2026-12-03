@@ -539,10 +539,10 @@ public class ThemeResourceTests
                 Assert.Equal(lightColor, lightBrush.Color);
             }
 
-            // Phase 3 (#754): DarkTheme の透過サーフェス・1pxハイライト枠線トークン
-            Assert.Equal(Color.FromArgb(0x99, 0x18, 0x1D, 0x26), (Color)sut["SurfaceCardColor"]);
+            // Phase 3 (#754, #755): DarkTheme の透過サーフェス・1pxハイライト枠線トークン
+            Assert.Equal(Color.FromArgb(0xA6, 0x18, 0x1D, 0x26), (Color)sut["SurfaceCardColor"]);
             Assert.Equal(Color.FromArgb(0x24, 0xFF, 0xFF, 0xFF), (Color)sut["SurfaceCardBorderColor"]);
-            Assert.Equal(Color.FromArgb(0xBF, 0x14, 0x18, 0x20), (Color)sut["SurfacePanelColor"]);
+            Assert.Equal(Color.FromArgb(0xCC, 0x14, 0x18, 0x20), (Color)sut["SurfacePanelColor"]);
             Assert.Equal(Color.FromArgb(0x24, 0xFF, 0xFF, 0xFF), (Color)sut["SurfacePanelBorderColor"]);
 
             // Phase 3 (#754): LightTheme のフロストホワイト透過サーフェス・繊細ダーク枠線トークン
@@ -2400,6 +2400,187 @@ public class ThemeResourceTests
         }
 
         return keys;
+    }
+
+    /// <summary>
+    /// Dark / Light 両テーマにおいて、背景なし・明背景・暗背景・高彩度背景と TabBackgroundOverlay(0.45) の合成下で、
+    /// SurfaceCardBrush / SurfacePanelBrush / MetallicCardBackgroundBrush 上の文字およびアクセント色の WCAG コントラスト比が
+    /// 実用的な視認性基準を満たしていることを検証します（Issue #755）。
+    /// </summary>
+    [Fact]
+    public void Theme_透過サーフェスコントラスト検証_DarkおよびLight両テーマで明暗および高彩度背景上の可読性基準を満たすこと()
+    {
+        RunInStaThread(() =>
+        {
+            // Arrange
+            var darkDict = new ResourceDictionary { Source = new Uri("pack://application:,,,/AudioEffector;component/Presentation/Themes/DarkTheme.xaml") };
+            var lightDict = new ResourceDictionary { Source = new Uri("pack://application:,,,/AudioEffector;component/Presentation/Themes/LightTheme.xaml") };
+            const double overlayOpacity = 0.45;
+
+            Color?[] backdrops =
+            [
+                null,                                // 背景画像なし（PanelBackgroundColor ベース）
+                Color.FromRgb(0xFF, 0xFF, 0xFF),     // 明背景
+                Color.FromRgb(0x00, 0x00, 0x00),     // 暗背景
+                Color.FromRgb(0x00, 0xE5, 0xFF),     // 高彩度シアン背景
+                Color.FromRgb(0xFF, 0xE6, 0x00)      // 高彩度イエロー背景
+            ];
+
+            (string Name, ResourceDictionary Dict)[] themes =
+            [
+                ("Dark", darkDict),
+                ("Light", lightDict)
+            ];
+
+            // Act & Assert
+            foreach (var (themeName, dict) in themes)
+            {
+                var windowBg = (Color)dict["WindowBackgroundColor"];
+                var panelBase = (Color)dict["PanelBackgroundColor"];
+                var textColor = (Color)dict["TextForegroundColor"];
+                var secondaryColor = (Color)dict["SecondaryTextForegroundColor"];
+                var accentColor = (Color)dict["NeonCyanColor"];
+
+                var metallic = Assert.IsType<LinearGradientBrush>(dict["MetallicCardBackgroundBrush"]);
+                (string SurfaceName, Color SurfaceColor)[] surfaces =
+                [
+                    ("SurfaceCardColor", (Color)dict["SurfaceCardColor"]),
+                    ("SurfacePanelColor", (Color)dict["SurfacePanelColor"]),
+                    ("MetallicCardTopStop", metallic.GradientStops[0].Color)
+                ];
+
+                var overlayColor = Color.FromArgb((byte)Math.Round(overlayOpacity * 255.0), windowBg.R, windowBg.G, windowBg.B);
+
+                foreach (Color? backdrop in backdrops)
+                {
+                    Color baseBg = backdrop.HasValue ? AlphaBlend(overlayColor, backdrop.Value) : panelBase;
+                    foreach (var (surfaceName, surfaceColor) in surfaces)
+                    {
+                        Color effectiveBg = AlphaBlend(surfaceColor, baseBg);
+                        double textContrast = CalculateContrastRatio(textColor, effectiveBg);
+                        double secondaryContrast = CalculateContrastRatio(secondaryColor, effectiveBg);
+                        double accentContrast = CalculateContrastRatio(accentColor, effectiveBg);
+
+                        string backdropLabel = backdrop.HasValue
+                            ? backdrop.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)
+                            : "None";
+
+                        Assert.True(
+                            textContrast >= 7.0,
+                            $"{themeName} / {surfaceName} / backdrop={backdropLabel} の主要文字コントラスト比が不足しています ({textContrast:F2})。");
+                        Assert.True(
+                            secondaryContrast >= 3.5,
+                            $"{themeName} / {surfaceName} / backdrop={backdropLabel} の補足文字コントラスト比が不足しています ({secondaryContrast:F2})。");
+                        Assert.True(
+                            accentContrast >= 3.0,
+                            $"{themeName} / {surfaceName} / backdrop={backdropLabel} のアクセント色コントラスト比が不足しています ({accentContrast:F2})。");
+                    }
+                }
+            }
+        });
+    }
+
+    /// <summary>
+    /// 全 View XAML において、透過サーフェス（SurfaceCardBorderStyle / SurfacePanelBorderStyle / SurfaceCardBrush /
+    /// SurfacePanelBrush / MetallicCardBackgroundBrush）の親子二重入れ子（二重透過）が 0 件であり、
+    /// かつ描画負荷の高いリアルタイム BlurEffect / BitmapEffect が使用されていないことを検証します（Issue #755）。
+    /// </summary>
+    [Fact]
+    public void Views_二重透過および過重描画エフェクト検証_透過サーフェスの親子入れ子とBlurEffectが0件であること()
+    {
+        // Arrange
+        var rootDir = FindWorkspaceRoot();
+        var viewFiles = Directory.GetFiles(Path.Combine(rootDir, "AudioEffector", "Presentation", "Views"), "*.xaml");
+        Assert.NotEmpty(viewFiles);
+
+        string[] translucentTokens =
+        [
+            "SurfaceCardBorderStyle",
+            "SurfacePanelBorderStyle",
+            "SurfaceCardBrush",
+            "SurfacePanelBrush",
+            "MetallicCardBackgroundBrush"
+        ];
+
+        // Act
+        var sut = new List<string>();
+        foreach (string file in viewFiles)
+        {
+            string fileName = Path.GetFileName(file);
+            var doc = XDocument.Load(file);
+            if (doc.Root != null)
+            {
+                InspectNestedTranslucentSurfacesAndEffects(fileName, doc.Root, null, translucentTokens, sut);
+            }
+        }
+
+        // Assert
+        Assert.True(
+            sut.Count == 0,
+            $"二重透過または過重描画エフェクトが {sut.Count} 件検出されました:{Environment.NewLine}{string.Join(Environment.NewLine, sut)}");
+    }
+
+    private static void InspectNestedTranslucentSurfacesAndEffects(
+        string fileName,
+        XElement element,
+        string? ancestorSurface,
+        string[] translucentTokens,
+        List<string> violations)
+    {
+        string localName = element.Name.LocalName;
+        if (string.Equals(localName, "BlurEffect", StringComparison.Ordinal) ||
+            string.Equals(localName, "BitmapEffect", StringComparison.Ordinal))
+        {
+            violations.Add($"{fileName}: 過重描画エフェクト <{localName}> が検出されました。");
+        }
+
+        string? currentSurface = null;
+        foreach (XAttribute attr in element.Attributes())
+        {
+            if (translucentTokens.Any(tok => attr.Value.Contains(tok, StringComparison.Ordinal)))
+            {
+                currentSurface = $"{localName}({attr.Name.LocalName}={attr.Value})";
+                break;
+            }
+        }
+
+        if (currentSurface != null && ancestorSurface != null)
+        {
+            violations.Add($"{fileName}: 二重透過ネスト検出 {ancestorSurface} -> {currentSurface}");
+        }
+
+        string? nextAncestor = currentSurface ?? ancestorSurface;
+        foreach (XElement child in element.Elements())
+        {
+            InspectNestedTranslucentSurfacesAndEffects(fileName, child, nextAncestor, translucentTokens, violations);
+        }
+    }
+
+    private static Color AlphaBlend(Color fg, Color bg)
+    {
+        double a = fg.A / 255.0;
+        byte r = (byte)Math.Round(fg.R * a + bg.R * (1.0 - a));
+        byte g = (byte)Math.Round(fg.G * a + bg.G * (1.0 - a));
+        byte b = (byte)Math.Round(fg.B * a + bg.B * (1.0 - a));
+        return Color.FromRgb(r, g, b);
+    }
+
+    private static double CalculateContrastRatio(Color c1, Color c2)
+    {
+        double l1 = CalculateRelativeLuminance(c1);
+        double l2 = CalculateRelativeLuminance(c2);
+        return (Math.Max(l1, l2) + 0.05) / (Math.Min(l1, l2) + 0.05);
+    }
+
+    private static double CalculateRelativeLuminance(Color c)
+    {
+        static double Linearize(byte channel)
+        {
+            double s = channel / 255.0;
+            return s <= 0.03928 ? s / 12.92 : Math.Pow((s + 0.055) / 1.055, 2.4);
+        }
+
+        return 0.2126 * Linearize(c.R) + 0.7152 * Linearize(c.G) + 0.0722 * Linearize(c.B);
     }
 
     private static string FindWorkspaceRoot()

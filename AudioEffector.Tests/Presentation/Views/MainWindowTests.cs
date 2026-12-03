@@ -280,7 +280,7 @@ public sealed class MainWindowTests
         Assert.Equal("{Binding CurrentTabBackgroundOpacity}", (string?)backgroundImage.Attribute("Opacity"));
         Assert.Empty(blurEffects);
         Assert.Equal("{DynamicResource WindowBackgroundBrush}", (string?)backgroundOverlay.Attribute("Background"));
-        Assert.Equal("0.40", (string?)backgroundOverlay.Attribute("Opacity"));
+        Assert.Equal("0.45", (string?)backgroundOverlay.Attribute("Opacity"));
         Assert.Equal("False", (string?)backgroundOverlay.Attribute("IsHitTestVisible"));
         Assert.Equal("{Binding IsTabBackgroundVisible, Converter={StaticResource BoolToVis}}", (string?)backgroundOverlay.Attribute("Visibility"));
     }
