@@ -56,12 +56,10 @@
 
                 <Border x:Name="QualityBadgeBorder"
                         Grid.Column="1"
+                        Style="{DynamicResource StatusBadgeBorderStyle}"
                         VerticalAlignment="Top"
                         Visibility="Collapsed"
-                        Background="{DynamicResource ControlBackgroundBrush}"
-                        BorderBrush="{DynamicResource NeonCyanBrush}"
                         BorderThickness="1.2"
-                        CornerRadius="4"
                         Padding="8,3"
                         Margin="0,2,0,0">
                     <TextBlock x:Name="QualityBadgeTextBlock"

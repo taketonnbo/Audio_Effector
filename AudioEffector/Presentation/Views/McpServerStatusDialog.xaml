@@ -56,11 +56,9 @@
 
                 <Border x:Name="StatusBadgeBorder"
                         Grid.Column="1"
+                        Style="{DynamicResource StatusBadgeBorderStyle}"
                         VerticalAlignment="Top"
-                        Background="{DynamicResource ControlBackgroundBrush}"
-                        BorderBrush="{DynamicResource NeonCyanBrush}"
                         BorderThickness="1.2"
-                        CornerRadius="4"
                         Padding="8,4"
                         Margin="0,2,0,0">
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">

@@ -10,30 +10,6 @@
              d:DataContext="{d:DesignInstance vm:ListeningStatsViewModel}">
     <UserControl.Resources>
         <BooleanToVisibilityConverter x:Key="LocalBoolToVis"/>
-
-        <!-- 軽量フラットプログレスバー -->
-        <Style x:Key="TopTrackProgressBarStyle" TargetType="ProgressBar">
-            <Setter Property="Height" Value="4"/>
-            <Setter Property="Minimum" Value="0"/>
-            <Setter Property="Maximum" Value="100"/>
-            <Setter Property="Background" Value="{DynamicResource PanelBackgroundBrush}"/>
-            <Setter Property="Foreground" Value="{DynamicResource NeonCyanBrush}"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="ProgressBar">
-                        <Grid>
-                            <Border x:Name="PART_Track"
-                                    Background="{TemplateBinding Background}"
-                                    CornerRadius="2"/>
-                            <Border x:Name="PART_Indicator"
-                                    Background="{TemplateBinding Foreground}"
-                                    CornerRadius="2"
-                                    HorizontalAlignment="Left"/>
-                        </Grid>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
     </UserControl.Resources>
 
     <Border Background="Transparent">
@@ -61,13 +37,9 @@
                                 <ColumnDefinition Width="Auto"/>
                             </Grid.ColumnDefinitions>
                             <Border Grid.Column="0"
-                                    Background="{DynamicResource ControlBackgroundHighlightBrush}"
-                                    BorderBrush="{DynamicResource NeonCyanBrush}"
-                                    BorderThickness="1"
-                                    CornerRadius="4"
+                                    Style="{DynamicResource StatusBadgeBorderStyle}"
                                     Padding="8,3"
-                                    HorizontalAlignment="Left"
-                                    VerticalAlignment="Center">
+                                    HorizontalAlignment="Left">
                                 <TextBlock Text="選択中の曲を表示中"
                                            FontSize="10"
                                            FontWeight="SemiBold"
@@ -263,7 +235,7 @@
                                             <ProgressBar Grid.Column="1" Grid.ColumnSpan="2" Grid.Row="1"
                                                          Margin="0,5,0,0"
                                                          Value="{Binding PlayCountPercent, Mode=OneWay}"
-                                                         Style="{StaticResource TopTrackProgressBarStyle}"/>
+                                                         Style="{DynamicResource CompactGaugeProgressBarStyle}"/>
                                         </Grid>
                                     </Button>
                                 </DataTemplate>

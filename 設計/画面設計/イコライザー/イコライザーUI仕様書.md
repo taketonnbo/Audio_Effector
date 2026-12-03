@@ -82,3 +82,4 @@
 - 共通スタイル同期（#749）: EqualizerView.xaml の 3 セクションパネルへ SurfacePanelBorderStyle（角丸 8px 統一）を適用。
 - 共通スタイル同期（#750）: `EqualizerView.xaml` / `AutoEqImportDialog.xaml` / `EqualizerAutoSwitchSettingsDialog.xaml` のボタンを共通ボタンスタイル群（`PrimaryButtonStyle` / `SecondaryButtonStyle` / `DestructiveButtonStyle` / `IconButtonStyle`）へ統一。
 - 共通スタイル同期（#751）: EqualizerView.xaml の冗長 ComboBoxItem ローカルスタイルを撤去し、AutoEqImportDialog.xaml の入力欄を StandardTextBoxStyle へ統一。
+- 共通スタイル同期（#752）: `EqualizerView.xaml` の A/B スロット・スライダー/カーブタブを `SegmentToggleButtonStyle`、縦スライダーを `CommonControlStyles.xaml` の `NeonVerticalSliderStyle` へ統一。

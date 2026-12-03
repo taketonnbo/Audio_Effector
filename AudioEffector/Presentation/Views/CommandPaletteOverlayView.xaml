@@ -105,13 +105,10 @@
                         <!-- Mode Badge -->
                         <Border x:Name="ModeBadgeBorder"
                                 Grid.Column="0"
+                                Style="{DynamicResource StatusBadgeBorderStyle}"
                                 Background="{DynamicResource TitleBarActiveIndicatorBrush}"
-                                BorderBrush="{DynamicResource NeonCyanBrush}"
-                                BorderThickness="1"
-                                CornerRadius="4"
                                 Padding="7,2"
-                                Margin="0,0,10,0"
-                                VerticalAlignment="Center">
+                                Margin="0,0,10,0">
                             <TextBlock x:Name="ModeBadgeTextBlock"
                                        Text="{Binding ModeBadgeText}"
                                        Foreground="{DynamicResource NeonCyanBrush}"
@@ -239,10 +236,8 @@
                                                 Orientation="Horizontal"
                                                 VerticalAlignment="Center"
                                                 Margin="10,0,0,0">
-                                        <Border Background="{DynamicResource ControlBackgroundBrush}"
+                                        <Border Style="{DynamicResource FormatBadgeBorderStyle}"
                                                 BorderBrush="{DynamicResource TitleBarBorderBrush}"
-                                                BorderThickness="1"
-                                                CornerRadius="3"
                                                 Padding="6,1"
                                                 Margin="0,0,4,0"
                                                 Visibility="{Binding HasShortcutHint, Converter={StaticResource BoolToVis}}">
@@ -251,8 +246,9 @@
                                                        FontSize="10"
                                                        FontWeight="SemiBold"/>
                                         </Border>
-                                        <Border Background="{DynamicResource TitleBarSurfaceBrush}"
-                                                CornerRadius="3"
+                                        <Border Style="{DynamicResource FormatBadgeBorderStyle}"
+                                                Background="{DynamicResource TitleBarSurfaceBrush}"
+                                                BorderThickness="0"
                                                 Padding="6,1">
                                             <TextBlock Text="{Binding CategoryLabel}"
                                                        Foreground="{DynamicResource MutedTextForegroundBrush}"

@@ -687,15 +687,20 @@ public class ThemeResourceTests
         // Arrange
         var rootDir = FindWorkspaceRoot();
         var xamlPath = Path.Combine(rootDir, "AudioEffector", "Presentation", "Views", "PlaylistSelectionDialog.xaml");
+        var commonStylesPath = Path.Combine(rootDir, "AudioEffector", "Presentation", "Themes", "CommonControlStyles.xaml");
         Assert.True(File.Exists(xamlPath), $"PlaylistSelectionDialog.xaml が見つかりません: {xamlPath}");
+        Assert.True(File.Exists(commonStylesPath), $"CommonControlStyles.xaml が見つかりません: {commonStylesPath}");
 
         // Act
         var sut = XDocument.Parse(File.ReadAllText(xamlPath));
-        var listBoxItemStyle = sut.Descendants()
+        var listBox = sut.Descendants().Single(e => e.Name.LocalName == "ListBox");
+        var commonDoc = XDocument.Parse(File.ReadAllText(commonStylesPath));
+        var listBoxItemStyle = commonDoc.Descendants()
             .FirstOrDefault(e => e.Name.LocalName == "Style" &&
-                string.Equals(e.Attribute("TargetType")?.Value, "ListBoxItem", StringComparison.Ordinal));
+                string.Equals(e.Attribute(XamlNamespace + "Key")?.Value, "StandardListBoxItemStyle", StringComparison.Ordinal));
 
         // Assert
+        Assert.Equal("{DynamicResource StandardListBoxItemStyle}", listBox.Attribute("ItemContainerStyle")?.Value);
         Assert.NotNull(listBoxItemStyle);
 
         // 無条件の IsMouseOver 単独 Trigger が存在しないこと
@@ -1666,6 +1671,253 @@ public class ThemeResourceTests
         {
             string content = File.ReadAllText(Path.Combine(viewsDir, searchView));
             Assert.Contains("{DynamicResource SearchBoxBorderStyle}", content, StringComparison.Ordinal);
+        }
+    }
+
+    /// <summary>
+    /// CommonControlStyles.xaml にバッジ・タグチップ・タブバー・セグメント切替・リストアイテム行・重複ユーティリティの
+    /// 共通 10 スタイルが定義され、Dark/Light 両テーマで解決でき、角丸・フォーカス・無効状態・トリガー条件を満たすことを検証します（Issue #752）。
+    /// </summary>
+    [Fact]
+    public void CommonControlStyles_バッジタブセグメントリスト行ユーティリティ10スタイル_両テーマで解決でき仕様通り定義されていること()
+    {
+        // Arrange
+        string rootDir = FindWorkspaceRoot();
+        string commonStylesPath = Path.Combine(rootDir, "AudioEffector", "Presentation", "Themes", "CommonControlStyles.xaml");
+        XDocument commonDoc = XDocument.Parse(File.ReadAllText(commonStylesPath));
+        string[] expectedKeys =
+        [
+            "FormatBadgeBorderStyle",
+            "StatusBadgeBorderStyle",
+            "TagChipBorderStyle",
+            "UnderlineTabButtonStyle",
+            "SegmentToggleRadioButtonStyle",
+            "SegmentToggleButtonStyle",
+            "StandardListBoxItemStyle",
+            "ColumnHeaderTextStyle",
+            "CompactGaugeProgressBarStyle",
+            "NeonVerticalSliderStyle"
+        ];
+
+        // Act & Assert
+        RunInStaThread(() =>
+        {
+            var darkDict = new ResourceDictionary
+            {
+                Source = new Uri("pack://application:,,,/AudioEffector;component/Presentation/Themes/DarkTheme.xaml", UriKind.Absolute)
+            };
+            var lightDict = new ResourceDictionary
+            {
+                Source = new Uri("pack://application:,,,/AudioEffector;component/Presentation/Themes/LightTheme.xaml", UriKind.Absolute)
+            };
+            var sut = new ResourceDictionary
+            {
+                Source = new Uri("pack://application:,,,/AudioEffector;component/Presentation/Themes/CommonControlStyles.xaml", UriKind.Absolute)
+            };
+
+            foreach (string key in expectedKeys)
+            {
+                Assert.True(sut.Contains(key), $"CommonControlStyles.xaml に '{key}' が定義されていません。");
+                Assert.IsType<Style>(sut[key]);
+            }
+
+            // 角丸規約確認（標準 4、ピル型タグチップ 12）
+            XElement formatBadge = commonDoc.Descendants().Single(e => e.Name.LocalName == "Style" && e.Attribute(XamlNamespace + "Key")?.Value == "FormatBadgeBorderStyle");
+            XElement statusBadge = commonDoc.Descendants().Single(e => e.Name.LocalName == "Style" && e.Attribute(XamlNamespace + "Key")?.Value == "StatusBadgeBorderStyle");
+            XElement tagChip = commonDoc.Descendants().Single(e => e.Name.LocalName == "Style" && e.Attribute(XamlNamespace + "Key")?.Value == "TagChipBorderStyle");
+            Assert.Equal("4", formatBadge.Elements().Single(e => e.Name.LocalName == "Setter" && e.Attribute("Property")?.Value == "CornerRadius").Attribute("Value")?.Value);
+            Assert.Equal("4", statusBadge.Elements().Single(e => e.Name.LocalName == "Setter" && e.Attribute("Property")?.Value == "CornerRadius").Attribute("Value")?.Value);
+            Assert.Equal("12", tagChip.Elements().Single(e => e.Name.LocalName == "Setter" && e.Attribute("Property")?.Value == "CornerRadius").Attribute("Value")?.Value);
+
+            // インタラクティブスタイルに IsKeyboardFocused / IsEnabled="False" トリガーが存在すること
+            string[] interactiveKeys =
+            [
+                "UnderlineTabButtonStyle",
+                "SegmentToggleRadioButtonStyle",
+                "SegmentToggleButtonStyle",
+                "StandardListBoxItemStyle",
+                "NeonVerticalSliderStyle"
+            ];
+            foreach (string key in interactiveKeys)
+            {
+                XElement styleEl = commonDoc.Descendants().Single(e => e.Name.LocalName == "Style" && e.Attribute(XamlNamespace + "Key")?.Value == key);
+                string xml = styleEl.ToString();
+                Assert.Contains("IsKeyboardFocused", xml, StringComparison.Ordinal);
+                Assert.Contains("IsEnabled", xml, StringComparison.Ordinal);
+            }
+
+            // StandardListBoxItemStyle の基本属性と角丸 4・ゼブラ/ホバー/選択トリガー検証
+            XElement listItemStyle = commonDoc.Descendants().Single(e => e.Name.LocalName == "Style" && e.Attribute(XamlNamespace + "Key")?.Value == "StandardListBoxItemStyle");
+            Assert.Equal("Stretch", listItemStyle.Elements().Single(e => e.Name.LocalName == "Setter" && e.Attribute("Property")?.Value == "HorizontalContentAlignment").Attribute("Value")?.Value);
+            Assert.Contains("CornerRadius=\"4\"", listItemStyle.ToString(), StringComparison.Ordinal);
+            Assert.Contains("AlternationIndex", listItemStyle.ToString(), StringComparison.Ordinal);
+            Assert.Contains("IsMouseOver", listItemStyle.ToString(), StringComparison.Ordinal);
+            Assert.Contains("IsSelected", listItemStyle.ToString(), StringComparison.Ordinal);
+
+            // 両テーマでステータスバッジ用の主要ブラシが解決できること
+            Assert.IsType<SolidColorBrush>(darkDict["ControlBackgroundBrush"]);
+            Assert.IsType<SolidColorBrush>(darkDict["NeonCyanBrush"]);
+            Assert.IsType<SolidColorBrush>(lightDict["ControlBackgroundBrush"]);
+            Assert.IsType<SolidColorBrush>(lightDict["NeonCyanBrush"]);
+
+            // FormatBadgeBorderStyle の空文字 Tag 時自動非表示（Visibility.Collapsed）検証
+            var merged = new ResourceDictionary();
+            merged.MergedDictionaries.Add(darkDict);
+            merged.MergedDictionaries.Add(sut);
+            var badge = new System.Windows.Controls.Border
+            {
+                Resources = merged,
+                Style = (Style)sut["FormatBadgeBorderStyle"],
+                Tag = string.Empty
+            };
+            Assert.Equal(Visibility.Collapsed, badge.Visibility);
+            badge.Tag = "FLAC";
+            Assert.Equal(Visibility.Visible, badge.Visibility);
+
+            // NeonVerticalSliderStyle の Thumb テンプレートが BorderThickness を TemplateBinding していること（PR #769 レビュー指摘回帰検証）
+            XElement sliderStyle = commonDoc.Descendants().Single(e => e.Name.LocalName == "Style" && e.Attribute(XamlNamespace + "Key")?.Value == "NeonVerticalSliderStyle");
+            XElement thumbTemplate = sliderStyle.Descendants().Single(e => e.Name.LocalName == "ControlTemplate" && e.Attribute("TargetType")?.Value == "Thumb");
+            XElement thumbBorder = thumbTemplate.Descendants().Single(e => e.Name.LocalName == "Border");
+            Assert.Equal("{TemplateBinding BorderThickness}", thumbBorder.Attribute("BorderThickness")?.Value);
+
+            // UnderlineTabButtonStyle / SegmentToggleButtonStyle の Tag=bool 実 WPF トリガー切替検証（PR #769 レビュー指摘回帰検証）
+            var expectedSecondary = (SolidColorBrush)darkDict["SecondaryTextForegroundBrush"];
+            var expectedNeonCyan = (SolidColorBrush)darkDict["NeonCyanBrush"];
+            var expectedInverse = (SolidColorBrush)darkDict["InverseTextForegroundBrush"];
+            var expectedControlBg = (SolidColorBrush)darkDict["ControlBackgroundBrush"];
+
+            var underlineTab = new System.Windows.Controls.Button
+            {
+                Resources = merged,
+                Style = (Style)sut["UnderlineTabButtonStyle"],
+                Tag = false
+            };
+            Assert.True(underlineTab.ApplyTemplate());
+            Assert.Equal(expectedSecondary.Color, Assert.IsType<SolidColorBrush>(underlineTab.Foreground).Color);
+            underlineTab.Tag = true;
+            Assert.Equal(expectedNeonCyan.Color, Assert.IsType<SolidColorBrush>(underlineTab.Foreground).Color);
+            Assert.Equal(expectedNeonCyan.Color, Assert.IsType<SolidColorBrush>(underlineTab.BorderBrush).Color);
+
+            var segmentButton = new System.Windows.Controls.Button
+            {
+                Resources = merged,
+                Style = (Style)sut["SegmentToggleButtonStyle"],
+                Tag = false
+            };
+            Assert.True(segmentButton.ApplyTemplate());
+            var segmentRootBorder = Assert.IsType<System.Windows.Controls.Border>(segmentButton.Template.FindName("RootBorder", segmentButton));
+            Assert.Equal(expectedControlBg.Color, Assert.IsType<SolidColorBrush>(segmentRootBorder.Background).Color);
+            Assert.Equal(expectedSecondary.Color, Assert.IsType<SolidColorBrush>(segmentButton.Foreground).Color);
+            segmentButton.Tag = true;
+            Assert.Equal(expectedNeonCyan.Color, Assert.IsType<SolidColorBrush>(segmentRootBorder.Background).Color);
+            Assert.Equal(expectedNeonCyan.Color, Assert.IsType<SolidColorBrush>(segmentRootBorder.BorderBrush).Color);
+            Assert.Equal(expectedInverse.Color, Assert.IsType<SolidColorBrush>(segmentButton.Foreground).Color);
+        });
+    }
+
+    /// <summary>
+    /// バッジ・タグチップ・タブバー・セグメント切替・リストアイテム行・重複ユーティリティスタイルが
+    /// 各 View/Dialog から DynamicResource で統一参照され、重複ローカル定義が撤去されていることを検証します（Issue #752）。
+    /// </summary>
+    [Fact]
+    public void Views_Issue752共通スタイル統一確認_重複定義が撤去され対象画面がDynamicResourceで共通スタイルを参照していること()
+    {
+        // Arrange
+        string rootDir = FindWorkspaceRoot();
+        string appDir = Path.Combine(rootDir, "AudioEffector");
+        string viewsDir = Path.Combine(appDir, "Presentation", "Views");
+
+        // Act
+        string appXaml = File.ReadAllText(Path.Combine(appDir, "App.xaml"));
+        string equalizerXaml = File.ReadAllText(Path.Combine(viewsDir, "EqualizerView.xaml"));
+        string mainWindowXaml = File.ReadAllText(Path.Combine(viewsDir, "MainWindow.xaml"));
+        string libraryStatsXaml = File.ReadAllText(Path.Combine(viewsDir, "LibraryStatsView.xaml"));
+        string listeningStatsXaml = File.ReadAllText(Path.Combine(viewsDir, "ListeningStatsView.xaml"));
+        string smartTagsXaml = File.ReadAllText(Path.Combine(viewsDir, "SmartTagsView.xaml"));
+
+        // Assert: 重複ユーティリティのローカル定義撤去と DynamicResource 参照
+        Assert.DoesNotContain("NeonVerticalSliderStyle", ExtractDefinedResourceKeys(appXaml));
+        Assert.DoesNotContain("NeonVerticalSliderStyle", ExtractDefinedResourceKeys(equalizerXaml));
+        Assert.Contains("{DynamicResource NeonVerticalSliderStyle}", equalizerXaml, StringComparison.Ordinal);
+
+        string[] columnHeaderViews = ["AlbumDetailView.xaml", "AllSongsView.xaml", "LibraryView.xaml", "RecentView.xaml"];
+        foreach (string view in columnHeaderViews)
+        {
+            string content = File.ReadAllText(Path.Combine(viewsDir, view));
+            HashSet<string> localKeys = ExtractDefinedResourceKeys(content);
+            Assert.DoesNotContain("ColumnHeaderTextStyle", localKeys);
+            Assert.DoesNotContain("RecentHeaderTextStyle", localKeys);
+            Assert.Contains("{DynamicResource ColumnHeaderTextStyle}", content, StringComparison.Ordinal);
+        }
+
+        Assert.DoesNotContain("StatsGaugeProgressBarStyle", ExtractDefinedResourceKeys(libraryStatsXaml));
+        Assert.DoesNotContain("TopTrackProgressBarStyle", ExtractDefinedResourceKeys(listeningStatsXaml));
+        Assert.Contains("{DynamicResource CompactGaugeProgressBarStyle}", libraryStatsXaml, StringComparison.Ordinal);
+        Assert.Contains("{DynamicResource CompactGaugeProgressBarStyle}", listeningStatsXaml, StringComparison.Ordinal);
+
+        // Assert: タブバー・セグメント切替の統一
+        Assert.Contains("{DynamicResource UnderlineTabButtonStyle}", mainWindowXaml, StringComparison.Ordinal);
+        Assert.DoesNotContain("StatsSegmentRadioButtonStyle", ExtractDefinedResourceKeys(libraryStatsXaml));
+        Assert.DoesNotContain("StatsCompactToggleRadioButtonStyle", ExtractDefinedResourceKeys(libraryStatsXaml));
+        Assert.Contains("{DynamicResource SegmentToggleRadioButtonStyle}", libraryStatsXaml, StringComparison.Ordinal);
+        Assert.DoesNotContain("MatchModeSegmentButtonStyle", ExtractDefinedResourceKeys(smartTagsXaml));
+        Assert.Contains("{DynamicResource SegmentToggleButtonStyle}", smartTagsXaml, StringComparison.Ordinal);
+        Assert.DoesNotContain("EqTabButtonBaseStyle", ExtractDefinedResourceKeys(equalizerXaml));
+        Assert.DoesNotContain("EqSlotButtonBaseStyle", ExtractDefinedResourceKeys(equalizerXaml));
+        Assert.Contains("{DynamicResource SegmentToggleButtonStyle}", equalizerXaml, StringComparison.Ordinal);
+
+        // Assert: バッジ・タグチップの統一
+        string[] formatBadgeViews =
+        [
+            "AllSongsView.xaml",
+            "AlbumDetailView.xaml",
+            "LibraryView.xaml",
+            "LyricsView.xaml",
+            "LrcGeneratorView.xaml",
+            "MainWindow.xaml",
+            "TitleBarView.xaml",
+            "CommandPaletteOverlayView.xaml"
+        ];
+        foreach (string view in formatBadgeViews)
+        {
+            string content = File.ReadAllText(Path.Combine(viewsDir, view));
+            Assert.Contains("{DynamicResource FormatBadgeBorderStyle}", content, StringComparison.Ordinal);
+        }
+
+        string[] statusBadgeViews =
+        [
+            "StatusBarView.xaml",
+            "CommandPaletteOverlayView.xaml",
+            "TrackPropertiesDialog.xaml",
+            "McpServerStatusDialog.xaml",
+            "ListeningStatsView.xaml",
+            "SmartTagsView.xaml",
+            "DeviceSyncView.xaml"
+        ];
+        foreach (string view in statusBadgeViews)
+        {
+            string content = File.ReadAllText(Path.Combine(viewsDir, view));
+            Assert.Contains("{DynamicResource StatusBadgeBorderStyle}", content, StringComparison.Ordinal);
+        }
+
+        Assert.Contains("{DynamicResource TagChipBorderStyle}", smartTagsXaml, StringComparison.Ordinal);
+
+        // Assert: リストアイテム行の統一
+        string[] listItemViews =
+        [
+            "AlbumDetailView.xaml",
+            "AllSongsView.xaml",
+            "ArtistsView.xaml",
+            "RecentView.xaml",
+            "LrcGeneratorView.xaml",
+            "SettingsDialog.xaml",
+            "PlaylistSelectionDialog.xaml",
+            "DeviceSyncView.xaml"
+        ];
+        foreach (string view in listItemViews)
+        {
+            string content = File.ReadAllText(Path.Combine(viewsDir, view));
+            Assert.Contains("{DynamicResource StandardListBoxItemStyle}", content, StringComparison.Ordinal);
         }
     }
 

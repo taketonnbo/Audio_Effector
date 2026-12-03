@@ -12,76 +12,6 @@
              d:DataContext="{d:DesignInstance vm:LibraryStatsViewModel}">
     <UserControl.Resources>
         <BooleanToVisibilityConverter x:Key="LocalBoolToVis"/>
-
-        <!-- セグメント切替ラジオボタンスタイル -->
-        <Style x:Key="StatsSegmentRadioButtonStyle" TargetType="RadioButton">
-            <Setter Property="Background" Value="{DynamicResource ControlBackgroundBrush}"/>
-            <Setter Property="Foreground" Value="{DynamicResource SecondaryTextForegroundBrush}"/>
-            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}"/>
-            <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="FontSize" Value="12"/>
-            <Setter Property="FontWeight" Value="SemiBold"/>
-            <Setter Property="Padding" Value="12,5"/>
-            <Setter Property="Margin" Value="0,0,6,0"/>
-            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
-            <Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="RadioButton">
-                        <Border x:Name="RootBorder"
-                                Background="{TemplateBinding Background}"
-                                BorderBrush="{TemplateBinding BorderBrush}"
-                                BorderThickness="{TemplateBinding BorderThickness}"
-                                CornerRadius="4"
-                                Padding="{TemplateBinding Padding}">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="RootBorder" Property="Background" Value="{DynamicResource ControlBackgroundHighlightBrush}"/>
-                                <Setter Property="Foreground" Value="{DynamicResource TextForegroundBrush}"/>
-                            </Trigger>
-                            <Trigger Property="IsChecked" Value="True">
-                                <Setter TargetName="RootBorder" Property="Background" Value="{DynamicResource NeonCyanBrush}"/>
-                                <Setter TargetName="RootBorder" Property="BorderBrush" Value="{DynamicResource NeonCyanBrush}"/>
-                                <Setter Property="Foreground" Value="{DynamicResource InverseTextForegroundBrush}"/>
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-
-        <!-- カード内コンパクト切替ラジオボタンスタイル -->
-        <Style x:Key="StatsCompactToggleRadioButtonStyle" TargetType="RadioButton" BasedOn="{StaticResource StatsSegmentRadioButtonStyle}">
-            <Setter Property="FontSize" Value="11"/>
-            <Setter Property="Padding" Value="10,4"/>
-            <Setter Property="Margin" Value="0,0,4,0"/>
-        </Style>
-
-        <!-- 軽量フラットゲージバー -->
-        <Style x:Key="StatsGaugeProgressBarStyle" TargetType="ProgressBar">
-            <Setter Property="Height" Value="4"/>
-            <Setter Property="Minimum" Value="0"/>
-            <Setter Property="Maximum" Value="100"/>
-            <Setter Property="Background" Value="{DynamicResource PanelBackgroundBrush}"/>
-            <Setter Property="Foreground" Value="{DynamicResource NeonCyanBrush}"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="ProgressBar">
-                        <Grid>
-                            <Border x:Name="PART_Track"
-                                    Background="{TemplateBinding Background}"
-                                    CornerRadius="2"/>
-                            <Border x:Name="PART_Indicator"
-                                    Background="{TemplateBinding Foreground}"
-                                    CornerRadius="2"
-                                    HorizontalAlignment="Left"/>
-                        </Grid>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
     </UserControl.Resources>
 
     <Grid Background="Transparent">
@@ -115,28 +45,28 @@
                     <RadioButton x:Name="PeriodThisWeekButton"
                                  Content="今週"
                                  GroupName="LibraryStatsPeriodFilter"
-                                 Style="{StaticResource StatsSegmentRadioButtonStyle}"
+                                 Style="{DynamicResource SegmentToggleRadioButtonStyle}" Margin="0,0,6,0"
                                  IsChecked="{Binding IsThisWeekSelected, Mode=OneWay}"
                                  Command="{Binding SelectPeriodFilterCommand}"
                                  CommandParameter="{x:Static domain:StatsPeriodFilter.ThisWeek}"/>
                     <RadioButton x:Name="PeriodThisMonthButton"
                                  Content="今月"
                                  GroupName="LibraryStatsPeriodFilter"
-                                 Style="{StaticResource StatsSegmentRadioButtonStyle}"
+                                 Style="{DynamicResource SegmentToggleRadioButtonStyle}" Margin="0,0,6,0"
                                  IsChecked="{Binding IsThisMonthSelected, Mode=OneWay}"
                                  Command="{Binding SelectPeriodFilterCommand}"
                                  CommandParameter="{x:Static domain:StatsPeriodFilter.ThisMonth}"/>
                     <RadioButton x:Name="PeriodThisYearButton"
                                  Content="今年"
                                  GroupName="LibraryStatsPeriodFilter"
-                                 Style="{StaticResource StatsSegmentRadioButtonStyle}"
+                                 Style="{DynamicResource SegmentToggleRadioButtonStyle}" Margin="0,0,6,0"
                                  IsChecked="{Binding IsThisYearSelected, Mode=OneWay}"
                                  Command="{Binding SelectPeriodFilterCommand}"
                                  CommandParameter="{x:Static domain:StatsPeriodFilter.ThisYear}"/>
                     <RadioButton x:Name="PeriodAllTimeButton"
                                  Content="全期間"
                                  GroupName="LibraryStatsPeriodFilter"
-                                 Style="{StaticResource StatsSegmentRadioButtonStyle}"
+                                 Style="{DynamicResource SegmentToggleRadioButtonStyle}"
                                  IsChecked="{Binding IsAllTimeSelected, Mode=OneWay}"
                                  Command="{Binding SelectPeriodFilterCommand}"
                                  CommandParameter="{x:Static domain:StatsPeriodFilter.AllTime}"
@@ -407,7 +337,7 @@
                                                     <ProgressBar Grid.Column="2" Grid.ColumnSpan="2" Grid.Row="1"
                                                                  Margin="4,4,0,0"
                                                                  Value="{Binding RatioPercent, Mode=OneWay}"
-                                                                 Style="{StaticResource StatsGaugeProgressBarStyle}"/>
+                                                                 Style="{DynamicResource CompactGaugeProgressBarStyle}"/>
                                                 </Grid>
                                             </Button>
                                         </DataTemplate>
@@ -446,13 +376,13 @@
                                         <RadioButton x:Name="ArtistRankingTabButton"
                                                      Content="アーティスト"
                                                      GroupName="LibraryStatsRightRanking"
-                                                     Style="{StaticResource StatsCompactToggleRadioButtonStyle}"
+                                                     Style="{DynamicResource SegmentToggleRadioButtonStyle}" FontSize="11" Padding="10,4" Margin="0,0,4,0"
                                                      IsChecked="{Binding IsArtistRankingSelected, Mode=OneWay}"
                                                      Command="{Binding SelectArtistRankingCommand}"/>
                                         <RadioButton x:Name="AlbumRankingTabButton"
                                                      Content="アルバム"
                                                      GroupName="LibraryStatsRightRanking"
-                                                     Style="{StaticResource StatsCompactToggleRadioButtonStyle}"
+                                                     Style="{DynamicResource SegmentToggleRadioButtonStyle}" FontSize="11" Padding="10,4"
                                                      IsChecked="{Binding IsAlbumRankingSelected, Mode=OneWay}"
                                                      Command="{Binding SelectAlbumRankingCommand}"
                                                      Margin="0"/>
@@ -521,7 +451,7 @@
                                                     <ProgressBar Grid.Column="2" Grid.ColumnSpan="2" Grid.Row="1"
                                                                  Margin="4,4,0,0"
                                                                  Value="{Binding RatioPercent, Mode=OneWay}"
-                                                                 Style="{StaticResource StatsGaugeProgressBarStyle}"/>
+                                                                 Style="{DynamicResource CompactGaugeProgressBarStyle}"/>
                                                 </Grid>
                                             </Button>
                                         </DataTemplate>
@@ -590,7 +520,7 @@
                                                     <ProgressBar Grid.Column="2" Grid.ColumnSpan="2" Grid.Row="1"
                                                                  Margin="4,4,0,0"
                                                                  Value="{Binding RatioPercent, Mode=OneWay}"
-                                                                 Style="{StaticResource StatsGaugeProgressBarStyle}"/>
+                                                                 Style="{DynamicResource CompactGaugeProgressBarStyle}"/>
                                                 </Grid>
                                             </Button>
                                         </DataTemplate>
@@ -629,13 +559,13 @@
                                         <RadioButton x:Name="DailyTrendTabButton"
                                                      Content="日別"
                                                      GroupName="LibraryStatsTrendGranularity"
-                                                     Style="{StaticResource StatsCompactToggleRadioButtonStyle}"
+                                                     Style="{DynamicResource SegmentToggleRadioButtonStyle}" FontSize="11" Padding="10,4" Margin="0,0,4,0"
                                                      IsChecked="{Binding IsDailyTrendSelected, Mode=OneWay}"
                                                      Command="{Binding SelectDailyTrendCommand}"/>
                                         <RadioButton x:Name="MonthlyTrendTabButton"
                                                      Content="月別"
                                                      GroupName="LibraryStatsTrendGranularity"
-                                                     Style="{StaticResource StatsCompactToggleRadioButtonStyle}"
+                                                     Style="{DynamicResource SegmentToggleRadioButtonStyle}" FontSize="11" Padding="10,4"
                                                      IsChecked="{Binding IsMonthlyTrendSelected, Mode=OneWay}"
                                                      Command="{Binding SelectMonthlyTrendCommand}"
                                                      Margin="0"/>
@@ -716,13 +646,13 @@
                                         <RadioButton x:Name="HourlyHabitTabButton"
                                                      Content="時間帯別"
                                                      GroupName="LibraryStatsHabitAxis"
-                                                     Style="{StaticResource StatsCompactToggleRadioButtonStyle}"
+                                                     Style="{DynamicResource SegmentToggleRadioButtonStyle}" FontSize="11" Padding="10,4" Margin="0,0,4,0"
                                                      IsChecked="{Binding IsHourlyHabitSelected, Mode=OneWay}"
                                                      Command="{Binding SelectHourlyHabitCommand}"/>
                                         <RadioButton x:Name="DayOfWeekHabitTabButton"
                                                      Content="曜日別"
                                                      GroupName="LibraryStatsHabitAxis"
-                                                     Style="{StaticResource StatsCompactToggleRadioButtonStyle}"
+                                                     Style="{DynamicResource SegmentToggleRadioButtonStyle}" FontSize="11" Padding="10,4"
                                                      IsChecked="{Binding IsDayOfWeekHabitSelected, Mode=OneWay}"
                                                      Command="{Binding SelectDayOfWeekHabitCommand}"
                                                      Margin="0"/>

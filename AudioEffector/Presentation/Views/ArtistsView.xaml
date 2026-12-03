@@ -162,103 +162,77 @@
                          VirtualizingPanel.IsVirtualizing="True"
                          VirtualizingPanel.VirtualizationMode="Recycling"
                          VirtualizingPanel.ScrollUnit="Pixel"
+                         ItemContainerStyle="{DynamicResource StandardListBoxItemStyle}"
                          MouseDoubleClick="ArtistsListBox_MouseDoubleClick">
-                    <ListBox.ItemContainerStyle>
-                        <Style TargetType="ListBoxItem">
-                            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
-                            <Setter Property="Padding" Value="0"/>
-                            <Setter Property="Margin" Value="0,2"/>
-                            <Setter Property="Background" Value="Transparent"/>
-                            <Setter Property="BorderThickness" Value="0"/>
-                            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
-                            <Setter Property="Template">
-                                <Setter.Value>
-                                    <ControlTemplate TargetType="ListBoxItem">
-                                        <Border x:Name="CardBorder"
-                                                Background="Transparent"
-                                                CornerRadius="6"
-                                                Padding="8,6"
-                                                Tag="{Binding DataContext, RelativeSource={RelativeSource AncestorType=UserControl}}">
-                                            <Border.ContextMenu>
-                                                <ContextMenu>
-                                                    <MenuItem Header="アーティスト全曲を再生"
-                                                              Command="{Binding PlacementTarget.Tag.PlayArtistCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}, FallbackValue={x:Null}}"
-                                                              CommandParameter="{Binding}"/>
-                                                    <MenuItem Header="シャッフル再生"
-                                                              Command="{Binding PlacementTarget.Tag.ShuffleArtistCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}, FallbackValue={x:Null}}"
-                                                              CommandParameter="{Binding}"/>
-                                                    <Separator/>
-                                                    <MenuItem Header="次に再生"
-                                                              Command="{Binding PlacementTarget.Tag.PlayNextArtistCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}, FallbackValue={x:Null}}"
-                                                              CommandParameter="{Binding}"/>
-                                                    <MenuItem Header="最後に再生（キューに追加）"
-                                                              Command="{Binding PlacementTarget.Tag.EnqueueArtistCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}, FallbackValue={x:Null}}"
-                                                              CommandParameter="{Binding}"/>
-                                                </ContextMenu>
-                                            </Border.ContextMenu>
-                                            <ContentPresenter/>
-                                        </Border>
-                                        <ControlTemplate.Triggers>
-                                            <Trigger Property="IsMouseOver" Value="True">
-                                                <Setter TargetName="CardBorder" Property="Background" Value="{DynamicResource ControlBackgroundHighlightBrush}"/>
-                                            </Trigger>
-                                            <Trigger Property="IsSelected" Value="True">
-                                                <Setter TargetName="CardBorder" Property="Background" Value="{DynamicResource ControlBackgroundHighlightBrush}"/>
-                                            </Trigger>
-                                        </ControlTemplate.Triggers>
-                                    </ControlTemplate>
-                                </Setter.Value>
-                            </Setter>
-                        </Style>
-                    </ListBox.ItemContainerStyle>
                     <ListBox.ItemTemplate>
                         <DataTemplate>
-                            <Grid>
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="4"/>
-                                    <ColumnDefinition Width="44"/>
-                                    <ColumnDefinition Width="*"/>
-                                </Grid.ColumnDefinitions>
+                            <Border Padding="8,8"
+                                    Background="Transparent"
+                                    Tag="{Binding DataContext, RelativeSource={RelativeSource AncestorType=UserControl}}">
+                                <Border.ContextMenu>
+                                    <ContextMenu>
+                                        <MenuItem Header="アーティスト全曲を再生"
+                                                  Command="{Binding PlacementTarget.Tag.PlayArtistCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}, FallbackValue={x:Null}}"
+                                                  CommandParameter="{Binding}"/>
+                                        <MenuItem Header="シャッフル再生"
+                                                  Command="{Binding PlacementTarget.Tag.ShuffleArtistCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}, FallbackValue={x:Null}}"
+                                                  CommandParameter="{Binding}"/>
+                                        <Separator/>
+                                        <MenuItem Header="次に再生"
+                                                  Command="{Binding PlacementTarget.Tag.PlayNextArtistCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}, FallbackValue={x:Null}}"
+                                                  CommandParameter="{Binding}"/>
+                                        <MenuItem Header="最後に再生（キューに追加）"
+                                                  Command="{Binding PlacementTarget.Tag.EnqueueArtistCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}, FallbackValue={x:Null}}"
+                                                  CommandParameter="{Binding}"/>
+                                    </ContextMenu>
+                                </Border.ContextMenu>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="4"/>
+                                        <ColumnDefinition Width="44"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
 
-                                <!-- Selection Accent Bar -->
-                                <Border Grid.Column="0" Width="3" HorizontalAlignment="Left" CornerRadius="1.5" Background="{DynamicResource NeonCyanBrush}">
-                                    <Border.Style>
-                                        <Style TargetType="Border">
-                                            <Setter Property="Opacity" Value="0"/>
-                                            <Style.Triggers>
-                                                <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
-                                                    <Setter Property="Opacity" Value="1"/>
-                                                </DataTrigger>
-                                            </Style.Triggers>
-                                        </Style>
-                                    </Border.Style>
-                                </Border>
+                                    <!-- Selection Accent Bar -->
+                                    <Border Grid.Column="0" Width="3" HorizontalAlignment="Left" CornerRadius="1.5" Background="{DynamicResource NeonCyanBrush}">
+                                        <Border.Style>
+                                            <Style TargetType="Border">
+                                                <Setter Property="Opacity" Value="0"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
+                                                        <Setter Property="Opacity" Value="1"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Border.Style>
+                                    </Border>
 
-                                <!-- Circular Avatar -->
-                                <Border Grid.Column="1" Width="36" Height="36" CornerRadius="18"
-                                        Background="{DynamicResource ControlBackgroundBrush}"
-                                        BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1">
-                                    <Image services:AlbumArtLoader.SourcePath="{Binding RepresentativeTrackFilePath}" Stretch="UniformToFill">
-                                        <Image.Clip>
-                                            <EllipseGeometry Center="17,17" RadiusX="17" RadiusY="17"/>
-                                        </Image.Clip>
-                                    </Image>
-                                </Border>
+                                    <!-- Circular Avatar -->
+                                    <Border Grid.Column="1" Width="36" Height="36" CornerRadius="18"
+                                            Background="{DynamicResource ControlBackgroundBrush}"
+                                            BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1">
+                                        <Image services:AlbumArtLoader.SourcePath="{Binding RepresentativeTrackFilePath}" Stretch="UniformToFill">
+                                            <Image.Clip>
+                                                <EllipseGeometry Center="17,17" RadiusX="17" RadiusY="17"/>
+                                            </Image.Clip>
+                                        </Image>
+                                    </Border>
 
-                                <!-- Name & Summary -->
-                                <StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="6,0,0,0">
-                                    <TextBlock Text="{Binding Name}"
-                                               Foreground="{DynamicResource TextForegroundBrush}"
-                                               FontSize="13"
-                                               FontWeight="SemiBold"
-                                               TextTrimming="CharacterEllipsis"/>
-                                    <TextBlock Text="{Binding SummaryText}"
-                                               Foreground="{DynamicResource MutedTextForegroundBrush}"
-                                               FontSize="11"
-                                               TextTrimming="CharacterEllipsis"
-                                               Margin="0,2,0,0"/>
-                                </StackPanel>
-                            </Grid>
+                                    <!-- Name & Summary -->
+                                    <StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="6,0,0,0">
+                                        <TextBlock Text="{Binding Name}"
+                                                   Foreground="{DynamicResource TextForegroundBrush}"
+                                                   FontSize="13"
+                                                   FontWeight="SemiBold"
+                                                   TextTrimming="CharacterEllipsis"/>
+                                        <TextBlock Text="{Binding SummaryText}"
+                                                   Foreground="{DynamicResource MutedTextForegroundBrush}"
+                                                   FontSize="11"
+                                                   TextTrimming="CharacterEllipsis"
+                                                   Margin="0,2,0,0"/>
+                                    </StackPanel>
+                                </Grid>
+                            </Border>
                         </DataTemplate>
                     </ListBox.ItemTemplate>
                 </ListBox>
@@ -451,81 +425,54 @@
                              VirtualizingPanel.IsVirtualizing="True"
                              VirtualizingPanel.VirtualizationMode="Recycling"
                              VirtualizingPanel.ScrollUnit="Pixel"
+                             ItemContainerStyle="{DynamicResource StandardListBoxItemStyle}"
                              MouseDoubleClick="ArtistTracksListBox_MouseDoubleClick">
-                        <ListBox.ItemContainerStyle>
-                            <Style TargetType="ListBoxItem">
-                                <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
-                                <Setter Property="Padding" Value="0"/>
-                                <Setter Property="Background" Value="Transparent"/>
-                                <Setter Property="BorderThickness" Value="0"/>
-                                <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
-                                <Setter Property="Template">
-                                    <Setter.Value>
-                                        <ControlTemplate TargetType="ListBoxItem">
-                                            <Border x:Name="TrackRow"
-                                                    Height="36"
-                                                    CornerRadius="4"
-                                                    Background="Transparent"
-                                                    Tag="{Binding DataContext, RelativeSource={RelativeSource AncestorType=UserControl}}">
-                                                <Border.ContextMenu>
-                                                    <ContextMenu>
-                                                        <MenuItem Header="再生"
-                                                                  Command="{Binding PlacementTarget.Tag.PlayTrackCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}, FallbackValue={x:Null}}"
-                                                                  CommandParameter="{Binding}"/>
-                                                        <MenuItem Header="次に再生"
-                                                                  Command="{Binding PlacementTarget.Tag.PlayNextTrackCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}, FallbackValue={x:Null}}"
-                                                                  CommandParameter="{Binding}"/>
-                                                        <MenuItem Header="最後に再生（キューに追加）"
-                                                                  Command="{Binding PlacementTarget.Tag.EnqueueTrackCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}, FallbackValue={x:Null}}"
-                                                                  CommandParameter="{Binding}"/>
-                                                        <Separator/>
-                                                        <MenuItem Command="{Binding PlacementTarget.Tag.ToggleFavoriteCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}, FallbackValue={x:Null}}"
-                                                                  CommandParameter="{Binding}">
-                                                            <MenuItem.Style>
-                                                                <Style TargetType="MenuItem">
-                                                                    <Setter Property="Header" Value="お気に入りに追加"/>
-                                                                    <Style.Triggers>
-                                                                        <DataTrigger Binding="{Binding IsFavorite}" Value="True">
-                                                                            <Setter Property="Header" Value="お気に入りから解除"/>
-                                                                        </DataTrigger>
-                                                                    </Style.Triggers>
-                                                                </Style>
-                                                            </MenuItem.Style>
-                                                        </MenuItem>
-                                                        <MenuItem Header="プレイリストに追加..."
-                                                                  Command="{Binding PlacementTarget.Tag.Playlist.ShowAddToPlaylistDialogCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}, FallbackValue={x:Null}}"
-                                                                  CommandParameter="{Binding}"/>
-                                                        <Separator/>
-                                                        <MenuItem Header="プロパティ"
-                                                                  Command="{Binding PlacementTarget.Tag.ShowTrackPropertiesCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}, FallbackValue={x:Null}}"
-                                                                  CommandParameter="{Binding}"/>
-                                                        <MenuItem Header="ファイルの場所を開く"
-                                                                  Command="{Binding PlacementTarget.Tag.OpenFileLocationCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}, FallbackValue={x:Null}}"
-                                                                  CommandParameter="{Binding}"/>
-                                                        <Separator/>
-                                                        <MenuItem Header="ライブラリから削除"
-                                                                  Command="{Binding PlacementTarget.Tag.DeleteTrackCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}, FallbackValue={x:Null}}"
-                                                                  CommandParameter="{Binding}"/>
-                                                    </ContextMenu>
-                                                </Border.ContextMenu>
-                                                <ContentPresenter/>
-                                            </Border>
-                                            <ControlTemplate.Triggers>
-                                                <Trigger Property="IsMouseOver" Value="True">
-                                                    <Setter TargetName="TrackRow" Property="Background" Value="{DynamicResource ControlBackgroundHighlightBrush}"/>
-                                                </Trigger>
-                                                <Trigger Property="IsSelected" Value="True">
-                                                    <Setter TargetName="TrackRow" Property="Background" Value="{DynamicResource ControlBackgroundHighlightBrush}"/>
-                                                </Trigger>
-                                            </ControlTemplate.Triggers>
-                                        </ControlTemplate>
-                                    </Setter.Value>
-                                </Setter>
-                            </Style>
-                        </ListBox.ItemContainerStyle>
                         <ListBox.ItemTemplate>
                             <DataTemplate>
-                                <Grid Height="36">
+                                <Grid Height="36"
+                                      Background="Transparent"
+                                      Tag="{Binding DataContext, RelativeSource={RelativeSource AncestorType=UserControl}}">
+                                    <Grid.ContextMenu>
+                                        <ContextMenu>
+                                            <MenuItem Header="再生"
+                                                      Command="{Binding PlacementTarget.Tag.PlayTrackCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}, FallbackValue={x:Null}}"
+                                                      CommandParameter="{Binding}"/>
+                                            <MenuItem Header="次に再生"
+                                                      Command="{Binding PlacementTarget.Tag.PlayNextTrackCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}, FallbackValue={x:Null}}"
+                                                      CommandParameter="{Binding}"/>
+                                            <MenuItem Header="最後に再生（キューに追加）"
+                                                      Command="{Binding PlacementTarget.Tag.EnqueueTrackCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}, FallbackValue={x:Null}}"
+                                                      CommandParameter="{Binding}"/>
+                                            <Separator/>
+                                            <MenuItem Command="{Binding PlacementTarget.Tag.ToggleFavoriteCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}, FallbackValue={x:Null}}"
+                                                      CommandParameter="{Binding}">
+                                                <MenuItem.Style>
+                                                    <Style TargetType="MenuItem">
+                                                        <Setter Property="Header" Value="お気に入りに追加"/>
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding IsFavorite}" Value="True">
+                                                                <Setter Property="Header" Value="お気に入りから解除"/>
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </MenuItem.Style>
+                                            </MenuItem>
+                                            <MenuItem Header="プレイリストに追加..."
+                                                      Command="{Binding PlacementTarget.Tag.Playlist.ShowAddToPlaylistDialogCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}, FallbackValue={x:Null}}"
+                                                      CommandParameter="{Binding}"/>
+                                            <Separator/>
+                                            <MenuItem Header="プロパティ"
+                                                      Command="{Binding PlacementTarget.Tag.ShowTrackPropertiesCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}, FallbackValue={x:Null}}"
+                                                      CommandParameter="{Binding}"/>
+                                            <MenuItem Header="ファイルの場所を開く"
+                                                      Command="{Binding PlacementTarget.Tag.OpenFileLocationCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}, FallbackValue={x:Null}}"
+                                                      CommandParameter="{Binding}"/>
+                                            <Separator/>
+                                            <MenuItem Header="ライブラリから削除"
+                                                      Command="{Binding PlacementTarget.Tag.DeleteTrackCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}, FallbackValue={x:Null}}"
+                                                      CommandParameter="{Binding}"/>
+                                        </ContextMenu>
+                                    </Grid.ContextMenu>
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="32"/>
                                         <ColumnDefinition Width="30"/>

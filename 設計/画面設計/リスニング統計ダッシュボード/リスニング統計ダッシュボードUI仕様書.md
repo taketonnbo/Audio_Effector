@@ -105,3 +105,4 @@
 - 関連 Issue: [#121](https://github.com/taketonnbo/Audio_Effector/issues/121), [#123](https://github.com/taketonnbo/Audio_Effector/issues/123), [#470](https://github.com/taketonnbo/Audio_Effector/issues/470), [#510](https://github.com/taketonnbo/Audio_Effector/issues/510), [#580](https://github.com/taketonnbo/Audio_Effector/issues/580)
 - 共通スタイル同期（#749）: ListeningStatsView.xaml の対象曲ヘッダ・KPI・TOP5 カードへ SurfaceCardBorderStyle を適用。
 - 共通スタイル同期（#750）: `ListeningStatsView.xaml` の重複ボタンスタイルを撤去し、`AccentOutlineButtonStyle` / `RankingRowButtonStyle` へ統一。
+- 共通スタイル同期（#752）: `ListeningStatsView.xaml` の非再生曲表示中バッジを `StatusBadgeBorderStyle`、トップ楽曲ゲージバーを `CompactGaugeProgressBarStyle` へ統一。
