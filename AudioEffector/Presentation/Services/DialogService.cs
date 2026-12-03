@@ -15,6 +15,7 @@ public sealed class DialogService : IDialogService
 {
     private readonly Func<Dispatcher?> _dispatcherProvider;
     private readonly Func<DialogRequest, DialogResultType> _dialogPresenter;
+    private readonly Func<InputDialogRequest, string?> _inputDialogPresenter;
 
     /// <summary>
     /// 現在の WPF アプリケーションの <see cref="Dispatcher"/> とアクティブウィンドウ解決を用いるインスタンスを初期化します
@@ -22,7 +23,8 @@ public sealed class DialogService : IDialogService
     public DialogService()
         : this(
             () => System.Windows.Application.Current?.Dispatcher,
-            PresentWithCommonMessageDialog)
+            PresentWithCommonMessageDialog,
+            PresentWithInputBox)
     {
     }
 
@@ -31,12 +33,15 @@ public sealed class DialogService : IDialogService
     /// </summary>
     /// <param name="dispatcherProvider">ディスパッチャー取得デリゲート</param>
     /// <param name="dialogPresenter">ダイアログ表示および結果返却を行うデリゲート</param>
+    /// <param name="inputDialogPresenter">文字入力ダイアログ表示および結果返却を行うデリゲート（省略時は既定実装）</param>
     internal DialogService(
         Func<Dispatcher?> dispatcherProvider,
-        Func<DialogRequest, DialogResultType> dialogPresenter)
+        Func<DialogRequest, DialogResultType> dialogPresenter,
+        Func<InputDialogRequest, string?>? inputDialogPresenter = null)
     {
         _dispatcherProvider = dispatcherProvider ?? throw new ArgumentNullException(nameof(dispatcherProvider));
         _dialogPresenter = dialogPresenter ?? throw new ArgumentNullException(nameof(dialogPresenter));
+        _inputDialogPresenter = inputDialogPresenter ?? PresentWithInputBox;
     }
 
     /// <inheritdoc />
@@ -108,6 +113,40 @@ public sealed class DialogService : IDialogService
         return ShowMessageAsync(message, title, DialogButtons.Ok, DialogIcon.Error, details, isDestructive: false);
     }
 
+    /// <inheritdoc />
+    public string? ShowInput(
+        string message,
+        string title = "入力",
+        string defaultText = "",
+        int maxLength = 100,
+        Func<string, string?>? validator = null)
+    {
+        var request = new InputDialogRequest(
+            message ?? string.Empty,
+            string.IsNullOrWhiteSpace(title) ? "入力" : title,
+            defaultText ?? string.Empty,
+            maxLength,
+            validator);
+        return ExecuteInputOnUiThread(request);
+    }
+
+    /// <inheritdoc />
+    public Task<string?> ShowInputAsync(
+        string message,
+        string title = "入力",
+        string defaultText = "",
+        int maxLength = 100,
+        Func<string, string?>? validator = null)
+    {
+        var request = new InputDialogRequest(
+            message ?? string.Empty,
+            string.IsNullOrWhiteSpace(title) ? "入力" : title,
+            defaultText ?? string.Empty,
+            maxLength,
+            validator);
+        return ExecuteInputOnUiThreadAsync(request);
+    }
+
     private DialogResultType ExecuteOnUiThread(DialogRequest request)
     {
         Dispatcher? dispatcher = _dispatcherProvider();
@@ -156,11 +195,65 @@ public sealed class DialogService : IDialogService
         }
     }
 
+    private string? ExecuteInputOnUiThread(InputDialogRequest request)
+    {
+        Dispatcher? dispatcher = _dispatcherProvider();
+        if (dispatcher == null || dispatcher.HasShutdownStarted || dispatcher.HasShutdownFinished)
+        {
+            return null;
+        }
+
+        if (dispatcher.CheckAccess())
+        {
+            return _inputDialogPresenter(request);
+        }
+
+        try
+        {
+            return dispatcher.Invoke(() => _inputDialogPresenter(request));
+        }
+        catch (TaskCanceledException)
+        {
+            // アプリケーション終了処理中のキャンセルは安全側フォールバック（null）を返す
+            return null;
+        }
+    }
+
+    private async Task<string?> ExecuteInputOnUiThreadAsync(InputDialogRequest request)
+    {
+        Dispatcher? dispatcher = _dispatcherProvider();
+        if (dispatcher == null || dispatcher.HasShutdownStarted || dispatcher.HasShutdownFinished)
+        {
+            return null;
+        }
+
+        if (dispatcher.CheckAccess())
+        {
+            return _inputDialogPresenter(request);
+        }
+
+        try
+        {
+            return await dispatcher.InvokeAsync(() => _inputDialogPresenter(request)).Task.ConfigureAwait(false);
+        }
+        catch (TaskCanceledException)
+        {
+            // アプリケーション終了処理中のキャンセルは安全側フォールバック（null）を返す
+            return null;
+        }
+    }
+
     private static DialogResultType PresentWithCommonMessageDialog(DialogRequest request)
     {
         var dialog = CreateConfiguredDialog(request, ResolveOwnerWindow());
         _ = dialog.ShowDialog();
         return dialog.Result;
+    }
+
+    private static string? PresentWithInputBox(InputDialogRequest request)
+    {
+        var dialog = CreateConfiguredInputDialog(request, ResolveOwnerWindow());
+        return dialog.ShowDialog() == true ? dialog.InputText : null;
     }
 
     /// <summary>
@@ -179,6 +272,31 @@ public sealed class DialogService : IDialogService
             request.Details,
             request.IsDestructive);
 
+        ApplyOwnerWindow(dialog, owner);
+        return dialog;
+    }
+
+    /// <summary>
+    /// リクエストおよび解決済みオーナーウィンドウに基づき <see cref="InputBox"/> インスタンスを生成・設定します
+    /// </summary>
+    /// <param name="request">文字入力ダイアログ表示リクエスト</param>
+    /// <param name="owner">解決済みオーナーウィンドウ（未取得時は <see langword="null"/>）</param>
+    /// <returns>構成済みの <see cref="InputBox"/></returns>
+    internal static InputBox CreateConfiguredInputDialog(InputDialogRequest request, Window? owner)
+    {
+        var dialog = new InputBox(
+            request.Message,
+            request.DefaultText,
+            request.Title,
+            request.MaxLength,
+            request.Validator);
+
+        ApplyOwnerWindow(dialog, owner);
+        return dialog;
+    }
+
+    private static void ApplyOwnerWindow(Window dialog, Window? owner)
+    {
         if (owner != null && !ReferenceEquals(owner, dialog))
         {
             try
@@ -186,7 +304,7 @@ public sealed class DialogService : IDialogService
                 dialog.Owner = owner;
                 dialog.WindowStartupLocation = WindowStartupLocation.CenterOwner;
                 dialog.ShowInTaskbar = false;
-                return dialog;
+                return;
             }
             catch (InvalidOperationException)
             {
@@ -196,7 +314,6 @@ public sealed class DialogService : IDialogService
 
         dialog.WindowStartupLocation = WindowStartupLocation.CenterScreen;
         dialog.ShowInTaskbar = true;
-        return dialog;
     }
 
     /// <summary>
@@ -273,4 +390,19 @@ public sealed class DialogService : IDialogService
         DialogIcon Icon,
         string? Details,
         bool IsDestructive);
+
+    /// <summary>
+    /// 文字入力ダイアログ表示パラメータをまとめる内部リクエストレコード
+    /// </summary>
+    /// <param name="Message">プロンプトメッセージ</param>
+    /// <param name="Title">タイトル</param>
+    /// <param name="DefaultText">初期入力値</param>
+    /// <param name="MaxLength">最大文字数（0 以下は無制限）</param>
+    /// <param name="Validator">カスタム検証デリゲート</param>
+    internal sealed record InputDialogRequest(
+        string Message,
+        string Title,
+        string DefaultText,
+        int MaxLength,
+        Func<string, string?>? Validator);
 }
