@@ -1773,6 +1773,45 @@ public class ThemeResourceTests
             Assert.Equal(Visibility.Collapsed, badge.Visibility);
             badge.Tag = "FLAC";
             Assert.Equal(Visibility.Visible, badge.Visibility);
+
+            // NeonVerticalSliderStyle の Thumb テンプレートが BorderThickness を TemplateBinding していること（PR #769 レビュー指摘回帰検証）
+            XElement sliderStyle = commonDoc.Descendants().Single(e => e.Name.LocalName == "Style" && e.Attribute(XamlNamespace + "Key")?.Value == "NeonVerticalSliderStyle");
+            XElement thumbTemplate = sliderStyle.Descendants().Single(e => e.Name.LocalName == "ControlTemplate" && e.Attribute("TargetType")?.Value == "Thumb");
+            XElement thumbBorder = thumbTemplate.Descendants().Single(e => e.Name.LocalName == "Border");
+            Assert.Equal("{TemplateBinding BorderThickness}", thumbBorder.Attribute("BorderThickness")?.Value);
+
+            // UnderlineTabButtonStyle / SegmentToggleButtonStyle の Tag=bool 実 WPF トリガー切替検証（PR #769 レビュー指摘回帰検証）
+            var expectedSecondary = (SolidColorBrush)darkDict["SecondaryTextForegroundBrush"];
+            var expectedNeonCyan = (SolidColorBrush)darkDict["NeonCyanBrush"];
+            var expectedInverse = (SolidColorBrush)darkDict["InverseTextForegroundBrush"];
+            var expectedControlBg = (SolidColorBrush)darkDict["ControlBackgroundBrush"];
+
+            var underlineTab = new System.Windows.Controls.Button
+            {
+                Resources = merged,
+                Style = (Style)sut["UnderlineTabButtonStyle"],
+                Tag = false
+            };
+            Assert.True(underlineTab.ApplyTemplate());
+            Assert.Equal(expectedSecondary.Color, Assert.IsType<SolidColorBrush>(underlineTab.Foreground).Color);
+            underlineTab.Tag = true;
+            Assert.Equal(expectedNeonCyan.Color, Assert.IsType<SolidColorBrush>(underlineTab.Foreground).Color);
+            Assert.Equal(expectedNeonCyan.Color, Assert.IsType<SolidColorBrush>(underlineTab.BorderBrush).Color);
+
+            var segmentButton = new System.Windows.Controls.Button
+            {
+                Resources = merged,
+                Style = (Style)sut["SegmentToggleButtonStyle"],
+                Tag = false
+            };
+            Assert.True(segmentButton.ApplyTemplate());
+            var segmentRootBorder = Assert.IsType<System.Windows.Controls.Border>(segmentButton.Template.FindName("RootBorder", segmentButton));
+            Assert.Equal(expectedControlBg.Color, Assert.IsType<SolidColorBrush>(segmentRootBorder.Background).Color);
+            Assert.Equal(expectedSecondary.Color, Assert.IsType<SolidColorBrush>(segmentButton.Foreground).Color);
+            segmentButton.Tag = true;
+            Assert.Equal(expectedNeonCyan.Color, Assert.IsType<SolidColorBrush>(segmentRootBorder.Background).Color);
+            Assert.Equal(expectedNeonCyan.Color, Assert.IsType<SolidColorBrush>(segmentRootBorder.BorderBrush).Color);
+            Assert.Equal(expectedInverse.Color, Assert.IsType<SolidColorBrush>(segmentButton.Foreground).Color);
         });
     }
 
