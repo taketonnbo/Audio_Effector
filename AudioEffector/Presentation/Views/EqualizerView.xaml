@@ -8,10 +8,7 @@
              mc:Ignorable="d" 
              d:DesignHeight="600" d:DesignWidth="800">
     <UserControl.Resources>
-        <!-- Color definitions (Theme NeonCyanBrush / DarkNeonCyanBrush are resolved dynamically from active theme) -->
-        <Color x:Key="NeonVolumeColor">#008B8B</Color>
-        <SolidColorBrush x:Key="NeonVolumeBrush" Color="{StaticResource NeonVolumeColor}"/>
-        <SolidColorBrush x:Key="ClipWarningBrush" Color="#E53E3E"/>
+        <!-- Theme tokens (NeonCyanBrush / DarkNeonCyanBrush / DangerBrush) are resolved dynamically from active theme -->
 
         <!-- Bypass ToggleButton Style -->
         <Style x:Key="EqBypassToggleButtonStyle" TargetType="ToggleButton">
@@ -231,7 +228,7 @@
                                     <RepeatButton Command="{x:Static Slider.IncreaseLarge}" Background="{DynamicResource DarkNeonCyanBrush}" Opacity="0.5" BorderThickness="0" Width="4" HorizontalAlignment="Center"/>
                                 </Track.IncreaseRepeatButton>
                                 <Track.Thumb>
-                                    <Thumb Width="10" Height="10" Background="White" BorderBrush="{DynamicResource DarkNeonCyanBrush}" BorderThickness="1">
+                                    <Thumb Width="10" Height="10" Background="{DynamicResource SliderThumbBrush}" BorderBrush="{DynamicResource DarkNeonCyanBrush}" BorderThickness="1">
                                         <Thumb.Template>
                                             <ControlTemplate TargetType="Thumb">
                                                 <Ellipse Fill="{TemplateBinding Background}" Stroke="{TemplateBinding BorderBrush}" StrokeThickness="1"/>
@@ -265,10 +262,10 @@
                                     <RepeatButton Command="{x:Static Slider.DecreaseLarge}" Background="Transparent" BorderThickness="0" Width="4" HorizontalAlignment="Center"/>
                                 </Track.DecreaseRepeatButton>
                                 <Track.IncreaseRepeatButton>
-                                    <RepeatButton Command="{x:Static Slider.IncreaseLarge}" Background="{StaticResource NeonVolumeBrush}" Opacity="0.5" BorderThickness="0" Width="4" HorizontalAlignment="Center"/>
+                                    <RepeatButton Command="{x:Static Slider.IncreaseLarge}" Background="{DynamicResource DarkNeonCyanBrush}" Opacity="0.5" BorderThickness="0" Width="4" HorizontalAlignment="Center"/>
                                 </Track.IncreaseRepeatButton>
                                 <Track.Thumb>
-                                    <Thumb Width="10" Height="10" Background="White" BorderBrush="{StaticResource NeonVolumeBrush}" BorderThickness="1">
+                                    <Thumb Width="10" Height="10" Background="{DynamicResource SliderThumbBrush}" BorderBrush="{DynamicResource DarkNeonCyanBrush}" BorderThickness="1">
                                         <Thumb.Template>
                                             <ControlTemplate TargetType="Thumb">
                                                 <Ellipse Fill="{TemplateBinding Background}" Stroke="{TemplateBinding BorderBrush}" StrokeThickness="1"/>
@@ -467,7 +464,7 @@
                                         <Setter Property="Foreground" Value="{DynamicResource DarkNeonCyanBrush}"/>
                                         <Style.Triggers>
                                             <DataTrigger Binding="{Binding IsClipping}" Value="True">
-                                                <Setter Property="Foreground" Value="{StaticResource ClipWarningBrush}"/>
+                                                <Setter Property="Foreground" Value="{DynamicResource DangerBrush}"/>
                                             </DataTrigger>
                                         </Style.Triggers>
                                     </Style>
@@ -483,7 +480,7 @@
                                         <Setter Property="Opacity" Value="0.45"/>
                                         <Style.Triggers>
                                             <DataTrigger Binding="{Binding IsClipping}" Value="True">
-                                                <Setter Property="Background" Value="{StaticResource ClipWarningBrush}"/>
+                                                <Setter Property="Background" Value="{DynamicResource DangerBrush}"/>
                                                 <Setter Property="Opacity" Value="1.0"/>
                                             </DataTrigger>
                                         </Style.Triggers>
@@ -497,7 +494,7 @@
                                             <Setter Property="Foreground" Value="{DynamicResource MutedTextForegroundBrush}"/>
                                             <Style.Triggers>
                                                 <DataTrigger Binding="{Binding IsClipping}" Value="True">
-                                                    <Setter Property="Foreground" Value="White"/>
+                                                    <Setter Property="Foreground" Value="{DynamicResource OverlayForegroundBrush}"/>
                                                 </DataTrigger>
                                             </Style.Triggers>
                                         </Style>
@@ -666,12 +663,12 @@
 
                 <StackPanel Grid.Row="2" Grid.RowSpan="3" VerticalAlignment="Center">
                     <Button Command="{Binding IncreaseVolumeCommand}" Content="+" Width="30" Height="30" 
-                            Background="Transparent" Foreground="{StaticResource NeonVolumeBrush}" FontSize="18" FontWeight="Bold" Margin="0,0,0,5"/>
+                            Background="Transparent" Foreground="{DynamicResource DarkNeonCyanBrush}" FontSize="18" FontWeight="Bold" Margin="0,0,0,5"/>
                     
                     <Slider Style="{StaticResource NeonVolumeSliderStyle}" Orientation="Vertical" Minimum="0" Maximum="1" Value="{Binding Volume}" MinHeight="250" Margin="0,5"/>
 
                     <Button Command="{Binding DecreaseVolumeCommand}" Content="-" Width="30" Height="30" 
-                            Background="Transparent" Foreground="{StaticResource NeonVolumeBrush}" FontSize="18" FontWeight="Bold" Margin="0,5,0,0"/>
+                            Background="Transparent" Foreground="{DynamicResource DarkNeonCyanBrush}" FontSize="18" FontWeight="Bold" Margin="0,5,0,0"/>
                 </StackPanel>
             </Grid>
         </Grid>
@@ -690,7 +687,7 @@
                         <Setter Property="SnapsToDevicePixels" Value="True"/>
                         <Setter Property="HorizontalContentAlignment" Value="Left"/>
                         <Setter Property="VerticalContentAlignment" Value="Center"/>
-                        <Setter Property="Background" Value="#404040"/>
+                        <Setter Property="Background" Value="{DynamicResource ControlBackgroundBrush}"/>
                         <Setter Property="Foreground" Value="{DynamicResource TextForegroundBrush}"/>
                         <Setter Property="BorderThickness" Value="0"/>
                         <Setter Property="Template">
@@ -701,11 +698,11 @@
                                     </Border>
                                     <ControlTemplate.Triggers>
                                         <Trigger Property="IsHighlighted" Value="True">
-                                            <Setter TargetName="Bd" Property="Background" Value="#606060"/>
+                                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ControlBackgroundHighlightBrush}"/>
                                             <Setter Property="Foreground" Value="{DynamicResource TextForegroundBrush}"/>
                                         </Trigger>
                                         <Trigger Property="IsEnabled" Value="False">
-                                            <Setter Property="Foreground" Value="#888888"/>
+                                            <Setter Property="Foreground" Value="{DynamicResource MutedTextForegroundBrush}"/>
                                         </Trigger>
                                     </ControlTemplate.Triggers>
                                 </ControlTemplate>
@@ -726,7 +723,8 @@
                     Margin="0,0,10,0">
                 <Button.Style>
                     <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
-                        <Setter Property="Background" Value="#8B0000"/>
+                        <Setter Property="Background" Value="{DynamicResource DangerBrush}"/>
+                        <Setter Property="Foreground" Value="{DynamicResource OverlayForegroundBrush}"/>
                         <Style.Triggers>
                             <Trigger Property="IsEnabled" Value="False">
                                 <Setter Property="Opacity" Value="0.45"/>

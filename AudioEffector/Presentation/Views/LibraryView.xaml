@@ -81,7 +81,7 @@
                                         Width="{Binding DataContext.AlbumCardWidth, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                         Height="140"
                                         CornerRadius="8"
-                                        Background="#E60D1522"
+                                        Background="{DynamicResource OverlaySurfaceBrush}"
                                         BorderBrush="{DynamicResource AlwaysNeonCyanBrush}"
                                         BorderThickness="1"
                                         Visibility="Collapsed"
@@ -101,7 +101,7 @@
                                         <Border CornerRadius="7" BorderBrush="{DynamicResource AlwaysNeonCyanBrush}" BorderThickness="1" Opacity="0.25" IsHitTestVisible="False" Grid.RowSpan="2"/>
 
                                         <!-- ヘッダー: 曲数表示（B案・TrackListテキスト不要） -->
-                                        <Border Grid.Row="0" Height="24" Margin="6,2,6,2" Padding="0" BorderThickness="0,0,0,1" BorderBrush="#3000FFFF">
+                                        <Border Grid.Row="0" Height="24" Margin="6,2,6,2" Padding="0" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource AccentSelectedBackgroundBrush}">
                                             <TextBlock Text="{Binding TrackCount, StringFormat='{}{0} Tracks'}"
                                                        Foreground="{DynamicResource AlwaysNeonCyanBrush}"
                                                        FontSize="10"
@@ -191,7 +191,7 @@
                                                     </Border>
                                                     <ControlTemplate.Triggers>
                                                         <Trigger Property="IsMouseOver" Value="True">
-                                                            <Setter TargetName="TrackRowBorder" Property="Background" Value="#2500FFFF"/>
+                                                            <Setter TargetName="TrackRowBorder" Property="Background" Value="{DynamicResource AccentHoverBackgroundBrush}"/>
                                                         </Trigger>
                                                     </ControlTemplate.Triggers>
                                                 </ControlTemplate>
@@ -260,8 +260,8 @@
         <!-- Album Tracks Toggle Button Style (#166) -->
         <Style x:Key="AlbumTracksToggleButtonStyle" TargetType="ToggleButton">
             <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
-            <Setter Property="Background" Value="#80000000"/>
-            <Setter Property="BorderBrush" Value="#30FFFFFF"/>
+            <Setter Property="Background" Value="{DynamicResource OverlayBackdropBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource OverlayBorderBrush}"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="Width" Value="20"/>
             <Setter Property="Height" Value="20"/>
@@ -288,7 +288,7 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="ToggleBorder" Property="Background" Value="#B3000000"/>
+                                <Setter TargetName="ToggleBorder" Property="Background" Value="{DynamicResource OverlaySurfaceBrush}"/>
                                 <Setter TargetName="ToggleBorder" Property="BorderBrush" Value="{DynamicResource AlwaysNeonCyanBrush}"/>
                                 <Setter TargetName="ChevronIcon" Property="Fill" Value="{DynamicResource AlwaysNeonCyanBrush}"/>
                                 <Setter TargetName="ToggleBorder" Property="Effect">
@@ -326,8 +326,8 @@
         <!-- Album Info Button Style (#168) Three-dots icon matching AlbumTracksToggleButtonStyle -->
         <Style x:Key="AlbumInfoButtonStyle" TargetType="Button">
             <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
-            <Setter Property="Background" Value="#80000000"/>
-            <Setter Property="BorderBrush" Value="#30FFFFFF"/>
+            <Setter Property="Background" Value="{DynamicResource OverlayBackdropBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource OverlayBorderBrush}"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="Width" Value="20"/>
             <Setter Property="Height" Value="20"/>
@@ -352,7 +352,7 @@
                         <ControlTemplate.Triggers>
                             <!-- ボタンホバー時: 左下収録曲リストボタンと同調した水色ハイライト＆ネオングロー -->
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="InfoBorder" Property="Background" Value="#B3000000"/>
+                                <Setter TargetName="InfoBorder" Property="Background" Value="{DynamicResource OverlaySurfaceBrush}"/>
                                 <Setter TargetName="InfoBorder" Property="BorderBrush" Value="{DynamicResource AlwaysNeonCyanBrush}"/>
                                 <Setter TargetName="DotsIcon" Property="Fill" Value="{DynamicResource AlwaysNeonCyanBrush}"/>
                                 <Setter TargetName="InfoBorder" Property="Effect">
@@ -711,7 +711,7 @@
                                                         </Style.Triggers>
                                                     </Style>
                                                 </Button.Style>
-                                                <Grid Background="#80000000">
+                                                <Grid Background="{DynamicResource OverlayBackdropBrush}">
                                                     <Path Data="M8,5.14V19.14L19,12.14L8,5.14Z" Fill="{DynamicResource AlwaysNeonCyanBrush}" Stretch="Uniform" Width="20" Height="20">
                                                         <Path.Effect>
                                                             <DropShadowEffect Color="{DynamicResource AlwaysNeonCyanColor}" BlurRadius="10" ShadowDepth="0" Opacity="0.8"/>
@@ -1144,7 +1144,7 @@
                                                                 </Style.Triggers>
                                                             </Style>
                                                         </Button.Style>
-                                                        <Grid Background="#80000000">
+                                                        <Grid Background="{DynamicResource OverlayBackdropBrush}">
                                                             <!-- 外側グロー（GPU描画 / #506 + #190 動的サイズ連動） -->
                                                             <Path Data="M8,5.14V19.14L19,12.14L8,5.14Z"
                                                                   Fill="Transparent"

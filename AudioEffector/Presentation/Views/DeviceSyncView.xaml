@@ -41,7 +41,7 @@
                         </ComboBox.ItemTemplate>
                         <ComboBox.Resources>
                             <Style TargetType="ComboBoxItem">
-                                <Setter Property="Background" Value="#303030"/>
+                                <Setter Property="Background" Value="{DynamicResource ControlBackgroundBrush}"/>
                                 <Setter Property="Foreground" Value="{DynamicResource TextForegroundBrush}"/>
                             </Style>
                         </ComboBox.Resources>
@@ -127,7 +127,7 @@
                                 <MouseBinding Gesture="LeftDoubleClick" Command="{Binding DataContext.NavigateDirectoryCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"/>
                             </Grid.InputBindings>
                             <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="📁" Foreground="#FFD700" Margin="0,0,5,0" 
+                                <TextBlock Text="📁" Foreground="{DynamicResource HiResBadgeBrush}" Margin="0,0,5,0" 
                                            Visibility="{Binding IsFolder, Converter={StaticResource BoolToVis}}"/>
                                 <TextBlock Text="📄" Foreground="{DynamicResource SecondaryTextForegroundBrush}" Margin="0,0,5,0" 
                                            Visibility="{Binding IsFolder, Converter={StaticResource BoolToVis}, ConverterParameter=Invert}"/>
@@ -152,7 +152,7 @@
         </Grid>
 
         <!-- Splitter -->
-        <GridSplitter Grid.Row="1" Height="5" HorizontalAlignment="Stretch" VerticalAlignment="Center" Background="#404040" Margin="0,5"/>
+        <GridSplitter Grid.Row="1" Height="5" HorizontalAlignment="Stretch" VerticalAlignment="Center" Background="{DynamicResource BorderBrush}" Margin="0,5"/>
 
         <!-- Bottom: PC Albums Selection -->
         <Grid Grid.Row="2" Margin="0,5,0,10">
@@ -172,7 +172,7 @@
                             <Setter Property="Foreground" Value="{DynamicResource SecondaryTextForegroundBrush}"/>
                             <Style.Triggers>
                                 <DataTrigger Binding="{Binding IsInsufficientSpace}" Value="True">
-                                    <Setter Property="Foreground" Value="#FF6B6B"/>
+                                    <Setter Property="Foreground" Value="{DynamicResource DangerBrush}"/>
                                     <Setter Property="FontWeight" Value="Bold"/>
                                 </DataTrigger>
                             </Style.Triggers>
@@ -399,16 +399,16 @@
                     ToolTipService.ShowOnDisabled="True">
                 <Button.Style>
                     <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
-                        <Setter Property="Background" Value="#00FFFF"/>
+                        <Setter Property="Background" Value="{DynamicResource NeonCyanBrush}"/>
                         <Style.Triggers>
                             <Trigger Property="IsEnabled" Value="False">
-                                <Setter Property="Background" Value="#404040"/>
-                                <Setter Property="Foreground" Value="#AAAAAA"/>
+                                <Setter Property="Background" Value="{DynamicResource ControlBackgroundHighlightBrush}"/>
+                                <Setter Property="Foreground" Value="{DynamicResource MutedTextForegroundBrush}"/>
                                 <Setter Property="Opacity" Value="0.75"/>
                             </Trigger>
                             <DataTrigger Binding="{Binding IsTransferring}" Value="True">
-                                <Setter Property="Background" Value="#404040"/>
-                                <Setter Property="Foreground" Value="#AAAAAA"/>
+                                <Setter Property="Background" Value="{DynamicResource ControlBackgroundHighlightBrush}"/>
+                                <Setter Property="Foreground" Value="{DynamicResource MutedTextForegroundBrush}"/>
                             </DataTrigger>
                         </Style.Triggers>
                     </Style>
@@ -417,16 +417,16 @@
                     <TextBlock Text="TRANSFER SELECTED" FontWeight="Bold" FontSize="16" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="{Binding IsTransferring, Converter={StaticResource BoolToVis}, ConverterParameter=Invert}">
                         <TextBlock.Style>
                             <Style TargetType="TextBlock">
-                                <Setter Property="Foreground" Value="#000000"/>
+                                <Setter Property="Foreground" Value="{DynamicResource InverseTextForegroundBrush}"/>
                                 <Style.Triggers>
                                     <DataTrigger Binding="{Binding CanTransferSelected}" Value="False">
-                                        <Setter Property="Foreground" Value="#CCCCCC"/>
+                                        <Setter Property="Foreground" Value="{DynamicResource MutedTextForegroundBrush}"/>
                                     </DataTrigger>
                                 </Style.Triggers>
                             </Style>
                         </TextBlock.Style>
                     </TextBlock>
-                    <TextBlock Text="TRANSFERRING..." FontWeight="Bold" FontSize="16" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="{Binding IsTransferring, Converter={StaticResource BoolToVis}}" Foreground="#FFFFFF"/>
+                    <TextBlock Text="TRANSFERRING..." FontWeight="Bold" FontSize="16" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="{Binding IsTransferring, Converter={StaticResource BoolToVis}}" Foreground="{DynamicResource TextForegroundBrush}"/>
                 </Grid>
             </Button>
         </StackPanel>
