@@ -11,148 +11,6 @@
         <converters:BoolToVisConverter x:Key="BoolToVis"/>
         <converters:NullToVisConverter x:Key="NullToVis"/>
 
-        <!-- Primary Action Button Style (Neon Cyan Filled) -->
-        <Style x:Key="FolderPrimaryButtonStyle" TargetType="Button">
-            <Setter Property="Background" Value="{DynamicResource NeonCyanBrush}"/>
-            <Setter Property="Foreground" Value="{DynamicResource InverseTextForegroundBrush}"/>
-            <Setter Property="FontWeight" Value="SemiBold"/>
-            <Setter Property="FontSize" Value="13"/>
-            <Setter Property="Padding" Value="16,10"/>
-            <Setter Property="BorderThickness" Value="0"/>
-            <Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border x:Name="RootBorder"
-                                Background="{TemplateBinding Background}"
-                                CornerRadius="4"
-                                Padding="{TemplateBinding Padding}">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="RootBorder" Property="Background" Value="{DynamicResource DarkNeonCyanBrush}"/>
-                            </Trigger>
-                            <Trigger Property="IsEnabled" Value="False">
-                                <Setter TargetName="RootBorder" Property="Opacity" Value="0.4"/>
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-
-        <!-- Secondary Action Button Style (Surface with Border & Cyan Hover) -->
-        <Style x:Key="FolderSecondaryButtonStyle" TargetType="Button">
-            <Setter Property="Background" Value="{DynamicResource ControlBackgroundBrush}"/>
-            <Setter Property="Foreground" Value="{DynamicResource TextForegroundBrush}"/>
-            <Setter Property="FontWeight" Value="SemiBold"/>
-            <Setter Property="FontSize" Value="13"/>
-            <Setter Property="Padding" Value="16,10"/>
-            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}"/>
-            <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border x:Name="RootBorder"
-                                Background="{TemplateBinding Background}"
-                                BorderBrush="{TemplateBinding BorderBrush}"
-                                BorderThickness="{TemplateBinding BorderThickness}"
-                                CornerRadius="4"
-                                Padding="{TemplateBinding Padding}">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="RootBorder" Property="Background" Value="{DynamicResource ControlBackgroundHighlightBrush}"/>
-                                <Setter TargetName="RootBorder" Property="BorderBrush" Value="{DynamicResource NeonCyanBrush}"/>
-                            </Trigger>
-                            <Trigger Property="IsEnabled" Value="False">
-                                <Setter TargetName="RootBorder" Property="Opacity" Value="0.4"/>
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-
-        <!-- Outline Neon Button Style (SELECT FOLDER) -->
-        <Style x:Key="FolderOutlineButtonStyle" TargetType="Button">
-            <Setter Property="Background" Value="Transparent"/>
-            <Setter Property="Foreground" Value="{DynamicResource NeonCyanBrush}"/>
-            <Setter Property="FontWeight" Value="SemiBold"/>
-            <Setter Property="FontSize" Value="12"/>
-            <Setter Property="Padding" Value="16,8"/>
-            <Setter Property="BorderBrush" Value="{DynamicResource NeonCyanBrush}"/>
-            <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border x:Name="RootBorder"
-                                Background="{TemplateBinding Background}"
-                                BorderBrush="{TemplateBinding BorderBrush}"
-                                BorderThickness="{TemplateBinding BorderThickness}"
-                                CornerRadius="4"
-                                Padding="{TemplateBinding Padding}">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="RootBorder" Property="Background" Value="{DynamicResource ControlBackgroundHighlightBrush}"/>
-                            </Trigger>
-                            <Trigger Property="IsEnabled" Value="False">
-                                <Setter TargetName="RootBorder" Property="Opacity" Value="0.4"/>
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-
-        <!-- Compact Inline Action Button Style -->
-        <Style x:Key="FolderCompactButtonStyle" TargetType="Button">
-            <Setter Property="Background" Value="{DynamicResource ControlBackgroundBrush}"/>
-            <Setter Property="Foreground" Value="{DynamicResource TextForegroundBrush}"/>
-            <Setter Property="FontWeight" Value="SemiBold"/>
-            <Setter Property="FontSize" Value="11"/>
-            <Setter Property="Padding" Value="10,5"/>
-            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}"/>
-            <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border x:Name="RootBorder"
-                                Background="{TemplateBinding Background}"
-                                BorderBrush="{TemplateBinding BorderBrush}"
-                                BorderThickness="{TemplateBinding BorderThickness}"
-                                CornerRadius="4"
-                                Padding="{TemplateBinding Padding}">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="RootBorder" Property="Background" Value="{DynamicResource ControlBackgroundHighlightBrush}"/>
-                                <Setter TargetName="RootBorder" Property="BorderBrush" Value="{DynamicResource NeonCyanBrush}"/>
-                            </Trigger>
-                            <Trigger Property="IsEnabled" Value="False">
-                                <Setter TargetName="RootBorder" Property="Opacity" Value="0.4"/>
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-
-        <!-- Compact Primary Action Button Style -->
-        <Style x:Key="FolderCompactPrimaryButtonStyle" TargetType="Button" BasedOn="{StaticResource FolderCompactButtonStyle}">
-            <Setter Property="Background" Value="Transparent"/>
-            <Setter Property="Foreground" Value="{DynamicResource NeonCyanBrush}"/>
-            <Setter Property="BorderBrush" Value="{DynamicResource NeonCyanBrush}"/>
-        </Style>
-
         <!-- Empty State TextBlock Style -->
         <Style x:Key="EmptyStateMessageStyle" TargetType="TextBlock">
             <Setter Property="Foreground" Value="{DynamicResource MutedTextForegroundBrush}"/>
@@ -217,7 +75,8 @@
                                 Grid.Column="0"
                                 Content="SELECT FOLDER"
                                 Command="{Binding OpenFolderCommand}"
-                                Style="{StaticResource FolderOutlineButtonStyle}"
+                                Style="{DynamicResource AccentOutlineButtonStyle}"
+                                Padding="16,8"
                                 HorizontalAlignment="Stretch"
                                 ToolTip="スキャン対象フォルダを選択・変更します"/>
 
@@ -225,7 +84,8 @@
                                 Grid.Column="2"
                                 Content="クイックアクセスに登録"
                                 Command="{Binding PinCurrentFolderToQuickAccessCommand}"
-                                Style="{StaticResource FolderSecondaryButtonStyle}"
+                                Style="{DynamicResource SecondaryButtonStyle}"
+                                FontWeight="SemiBold"
                                 Padding="14,8"
                                 FontSize="12"
                                 ToolTip="現在指定されているフォルダに名前を付けてクイックアクセスへ登録します"/>
@@ -257,7 +117,10 @@
                                 Grid.Column="0"
                                 Content="フォルダを指定してスキャン"
                                 Command="{Binding ScanNewFolderCommand}"
-                                Style="{StaticResource FolderSecondaryButtonStyle}"
+                                Style="{DynamicResource SecondaryButtonStyle}"
+                                FontSize="13"
+                                FontWeight="SemiBold"
+                                Padding="16,10"
                                 HorizontalAlignment="Stretch"
                                 ToolTip="フォルダ選択ダイアログを開き、新たに指定したフォルダをスキャン・登録します"/>
 
@@ -265,7 +128,9 @@
                                 Grid.Column="2"
                                 Content="指定済みのフォルダをスキャン"
                                 Command="{Binding RescanCurrentFolderCommand}"
-                                Style="{StaticResource FolderPrimaryButtonStyle}"
+                                Style="{DynamicResource PrimaryButtonStyle}"
+                                FontSize="13"
+                                Padding="16,10"
                                 HorizontalAlignment="Stretch"
                                 ToolTip="現在指定されているフォルダを再スキャンし、追加・削除された楽曲を同期します"/>
                     </Grid>
@@ -354,7 +219,9 @@
                                 Grid.Column="1"
                                 Content="＋ フォルダを追加"
                                 Command="{Binding AddQuickAccessFolderCommand}"
-                                Style="{StaticResource FolderCompactPrimaryButtonStyle}"
+                                Style="{DynamicResource AccentOutlineButtonStyle}"
+                                                    FontSize="11"
+                                                    Padding="10,5"
                                 VerticalAlignment="Center"
                                 ToolTip="フォルダを選択して名前を付け、クイックアクセスへ登録します"/>
                     </Grid>
@@ -439,19 +306,27 @@
                                             <Button Content="スキャン"
                                                     Command="{Binding DataContext.ScanQuickAccessFolderCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                                     CommandParameter="{Binding}"
-                                                    Style="{StaticResource FolderCompactPrimaryButtonStyle}"
+                                                    Style="{DynamicResource AccentOutlineButtonStyle}"
+                                                    FontSize="11"
+                                                    Padding="10,5"
                                                     Margin="0,0,6,0"
                                                     ToolTip="このフォルダへ切り替えてスキャンを実行します"/>
                                             <Button Content="名前変更"
                                                     Command="{Binding DataContext.RenameQuickAccessFolderCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                                     CommandParameter="{Binding}"
-                                                    Style="{StaticResource FolderCompactButtonStyle}"
+                                                    Style="{DynamicResource SecondaryButtonStyle}"
+                                                    FontSize="11"
+                                                    FontWeight="SemiBold"
+                                                    Padding="10,5"
                                                     Margin="0,0,6,0"
                                                     ToolTip="このクイックアクセスフォルダの表示名を変更します"/>
                                             <Button Content="削除"
                                                     Command="{Binding DataContext.RemoveQuickAccessFolderCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                                     CommandParameter="{Binding}"
-                                                    Style="{StaticResource FolderCompactButtonStyle}"
+                                                    Style="{DynamicResource SecondaryButtonStyle}"
+                                                    FontSize="11"
+                                                    FontWeight="SemiBold"
+                                                    Padding="10,5"
                                                     ToolTip="このフォルダをクイックアクセスから削除します（実ファイルは削除されません）"/>
                                         </StackPanel>
                                     </Grid>
@@ -492,7 +367,10 @@
                                 Grid.Column="1"
                                 Content="履歴をクリア"
                                 Command="{Binding ClearRecentFoldersCommand}"
-                                Style="{StaticResource FolderCompactButtonStyle}"
+                                Style="{DynamicResource SecondaryButtonStyle}"
+                                                    FontSize="11"
+                                                    FontWeight="SemiBold"
+                                                    Padding="10,5"
                                 VerticalAlignment="Center"
                                 ToolTip="最近スキャンしたフォルダの履歴をすべて削除します"/>
                     </Grid>
@@ -573,28 +451,39 @@
                                             <Button Content="スキャン"
                                                     Command="{Binding DataContext.ScanRecentFolderCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                                     CommandParameter="{Binding}"
-                                                    Style="{StaticResource FolderCompactPrimaryButtonStyle}"
+                                                    Style="{DynamicResource AccentOutlineButtonStyle}"
+                                                    FontSize="11"
+                                                    Padding="10,5"
                                                     Margin="0,0,6,0"
                                                     ToolTip="このフォルダへ切り替えて再スキャンを実行します"/>
                                             <Button Command="{Binding DataContext.PinRecentFolderToQuickAccessCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                                     CommandParameter="{Binding}"
+                                                    Style="{DynamicResource SecondaryButtonStyle}"
+                                                    FontSize="11"
+                                                    FontWeight="SemiBold"
+                                                    Padding="10,5"
                                                     Margin="0,0,6,0"
                                                     ToolTip="このフォルダに名前を付けてクイックアクセスへ登録します">
-                                                <Button.Style>
-                                                    <Style TargetType="Button" BasedOn="{StaticResource FolderCompactButtonStyle}">
-                                                        <Setter Property="Content" Value="登録"/>
-                                                        <Style.Triggers>
-                                                            <DataTrigger Binding="{Binding IsPinned}" Value="True">
-                                                                <Setter Property="Content" Value="登録済み"/>
-                                                            </DataTrigger>
-                                                        </Style.Triggers>
-                                                    </Style>
-                                                </Button.Style>
+                                                <TextBlock>
+                                                    <TextBlock.Style>
+                                                        <Style TargetType="TextBlock">
+                                                            <Setter Property="Text" Value="登録"/>
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding IsPinned}" Value="True">
+                                                                    <Setter Property="Text" Value="登録済み"/>
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </TextBlock.Style>
+                                                </TextBlock>
                                             </Button>
                                             <Button Content="削除"
                                                     Command="{Binding DataContext.RemoveRecentFolderCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                                     CommandParameter="{Binding}"
-                                                    Style="{StaticResource FolderCompactButtonStyle}"
+                                                    Style="{DynamicResource SecondaryButtonStyle}"
+                                                    FontSize="11"
+                                                    FontWeight="SemiBold"
+                                                    Padding="10,5"
                                                     ToolTip="このフォルダをスキャン履歴から削除します"/>
                                         </StackPanel>
                                     </Grid>

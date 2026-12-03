@@ -132,6 +132,7 @@ public sealed class TransferConfirmationDialogTests
 
             var sut = new TransferConfirmationDialog(request);
             sut.Resources.MergedDictionaries.Add(themeDict);
+            sut.Resources.MergedDictionaries.Add(WpfStaTestHelper.CreateThemeDictionary("Presentation/Themes/CommonControlStyles.xaml"));
 
             var rootContent = Assert.IsAssignableFrom<FrameworkElement>(sut.Content);
 
@@ -175,6 +176,7 @@ public sealed class TransferConfirmationDialogTests
 
             var sut = new TransferConfirmationDialog(request);
             sut.Resources.MergedDictionaries.Add(themeDict);
+            sut.Resources.MergedDictionaries.Add(WpfStaTestHelper.CreateThemeDictionary("Presentation/Themes/CommonControlStyles.xaml"));
 
             var rootContent = Assert.IsAssignableFrom<FrameworkElement>(sut.Content);
 

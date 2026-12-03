@@ -139,23 +139,17 @@
         <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,4,0,0">
             <Button x:Name="ProceedButton"
                     Content="{Binding PrimaryActionText}"
+                    Style="{DynamicResource PrimaryButtonStyle}"
                     IsDefault="True"
                     Click="ProceedButton_Click"
                     Padding="14,7"
-                    Margin="0,0,8,0"
-                    Background="{DynamicResource NeonCyanBrush}"
-                    Foreground="{DynamicResource InverseTextForegroundBrush}"
-                    FontWeight="SemiBold"
-                    BorderThickness="0"/>
+                    Margin="0,0,8,0"/>
             <Button x:Name="CancelButton"
                     Content="キャンセル"
+                    Style="{DynamicResource SecondaryButtonStyle}"
                     IsCancel="True"
                     Click="CancelButton_Click"
-                    Padding="14,7"
-                    Background="{DynamicResource ControlBackgroundBrush}"
-                    Foreground="{DynamicResource TextForegroundBrush}"
-                    BorderBrush="{DynamicResource BorderBrush}"
-                    BorderThickness="1"/>
+                    Padding="14,7"/>
         </StackPanel>
     </Grid>
 </Window>

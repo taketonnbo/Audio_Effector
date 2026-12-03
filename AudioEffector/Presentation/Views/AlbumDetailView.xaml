@@ -8,146 +8,6 @@
              d:DesignHeight="640" d:DesignWidth="960"
              d:DataContext="{d:DesignInstance vm:AlbumDetailViewModel}">
     <UserControl.Resources>
-        <!-- SubtleButton Style (Back Navigation) -->
-        <Style x:Key="AlbumDetailSubtleButtonStyle" TargetType="Button">
-            <Setter Property="Background" Value="Transparent"/>
-            <Setter Property="Foreground" Value="{DynamicResource SecondaryTextForegroundBrush}"/>
-            <Setter Property="FontSize" Value="13"/>
-            <Setter Property="FontWeight" Value="SemiBold"/>
-            <Setter Property="Padding" Value="8,6"/>
-            <Setter Property="BorderThickness" Value="0"/>
-            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
-            <Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border x:Name="RootBorder"
-                                Background="{TemplateBinding Background}"
-                                CornerRadius="4"
-                                Padding="{TemplateBinding Padding}">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="RootBorder" Property="Background" Value="{DynamicResource ControlBackgroundHighlightBrush}"/>
-                                <Setter Property="Foreground" Value="{DynamicResource TextForegroundBrush}"/>
-                            </Trigger>
-                            <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="RootBorder" Property="Opacity" Value="0.8"/>
-                            </Trigger>
-                            <Trigger Property="IsEnabled" Value="False">
-                                <Setter TargetName="RootBorder" Property="Opacity" Value="0.4"/>
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-
-        <!-- PrimaryButton Style (Play All) -->
-        <Style x:Key="AlbumDetailPrimaryButtonStyle" TargetType="Button">
-            <Setter Property="Background" Value="{DynamicResource NeonCyanBrush}"/>
-            <Setter Property="Foreground" Value="{DynamicResource InverseTextForegroundBrush}"/>
-            <Setter Property="FontSize" Value="13"/>
-            <Setter Property="FontWeight" Value="SemiBold"/>
-            <Setter Property="Padding" Value="12,8"/>
-            <Setter Property="BorderThickness" Value="0"/>
-            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
-            <Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border x:Name="RootBorder"
-                                Background="{TemplateBinding Background}"
-                                CornerRadius="4"
-                                Padding="{TemplateBinding Padding}">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="RootBorder" Property="Background" Value="{DynamicResource DarkNeonCyanBrush}"/>
-                            </Trigger>
-                            <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="RootBorder" Property="Opacity" Value="0.82"/>
-                            </Trigger>
-                            <Trigger Property="IsEnabled" Value="False">
-                                <Setter TargetName="RootBorder" Property="Opacity" Value="0.4"/>
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-
-        <!-- SecondaryButton Style (Quick Actions) -->
-        <Style x:Key="AlbumDetailSecondaryButtonStyle" TargetType="Button">
-            <Setter Property="Background" Value="{DynamicResource ControlBackgroundBrush}"/>
-            <Setter Property="Foreground" Value="{DynamicResource TextForegroundBrush}"/>
-            <Setter Property="FontSize" Value="13"/>
-            <Setter Property="FontWeight" Value="Normal"/>
-            <Setter Property="Padding" Value="12,8"/>
-            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}"/>
-            <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
-            <Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border x:Name="RootBorder"
-                                Background="{TemplateBinding Background}"
-                                BorderBrush="{TemplateBinding BorderBrush}"
-                                BorderThickness="{TemplateBinding BorderThickness}"
-                                CornerRadius="4"
-                                Padding="{TemplateBinding Padding}">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="RootBorder" Property="Background" Value="{DynamicResource ControlBackgroundHighlightBrush}"/>
-                            </Trigger>
-                            <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="RootBorder" Property="Opacity" Value="0.82"/>
-                            </Trigger>
-                            <Trigger Property="IsEnabled" Value="False">
-                                <Setter TargetName="RootBorder" Property="Opacity" Value="0.4"/>
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-
-        <!-- Track Row Icon Button Style -->
-        <Style x:Key="TrackRowIconButtonStyle" TargetType="Button">
-            <Setter Property="Background" Value="Transparent"/>
-            <Setter Property="BorderThickness" Value="0"/>
-            <Setter Property="Padding" Value="0"/>
-            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
-            <Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border x:Name="IconButtonBorder"
-                                Background="{TemplateBinding Background}"
-                                CornerRadius="4">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="IconButtonBorder" Property="Background" Value="{DynamicResource ControlBackgroundBrush}"/>
-                            </Trigger>
-                            <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="IconButtonBorder" Property="Opacity" Value="0.75"/>
-                            </Trigger>
-                            <Trigger Property="IsEnabled" Value="False">
-                                <Setter TargetName="IconButtonBorder" Property="Opacity" Value="0.4"/>
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-
         <!-- Column Header Text Style -->
         <Style x:Key="ColumnHeaderTextStyle" TargetType="TextBlock">
             <Setter Property="Foreground" Value="{DynamicResource MutedTextForegroundBrush}"/>
@@ -170,7 +30,10 @@
                 Padding="16,12,16,8">
             <Button x:Name="BackToAlbumsButton"
                     Content="← アルバム一覧に戻る"
-                    Style="{StaticResource AlbumDetailSubtleButtonStyle}"
+                    Style="{DynamicResource SubtleButtonStyle}"
+                    FontSize="13"
+                    FontWeight="SemiBold"
+                    Padding="8,6"
                     Command="{Binding BackToAlbumsCommand}"
                     HorizontalAlignment="Left"/>
         </Border>
@@ -324,34 +187,46 @@
                     <WrapPanel Orientation="Horizontal">
                         <Button x:Name="PlayAllButton"
                                 Content="▶ 全曲再生"
-                                Style="{StaticResource AlbumDetailPrimaryButtonStyle}"
+                                Style="{DynamicResource PrimaryButtonStyle}"
+                                FontSize="13"
+                                Padding="12,8"
                                 Command="{Binding PlayAllCommand}"
                                 Margin="0,0,8,8"/>
                         <Button x:Name="ShufflePlayButton"
                                 Content="🔀 シャッフル"
-                                Style="{StaticResource AlbumDetailSecondaryButtonStyle}"
+                                Style="{DynamicResource SecondaryButtonStyle}"
+                                FontSize="13"
+                                Padding="12,8"
                                 Command="{Binding ShufflePlayCommand}"
                                 Margin="0,0,8,8"/>
                         <Button x:Name="PlayNextAlbumButton"
                                 Content="⏭ 次に再生"
-                                Style="{StaticResource AlbumDetailSecondaryButtonStyle}"
+                                Style="{DynamicResource SecondaryButtonStyle}"
+                                FontSize="13"
+                                Padding="12,8"
                                 Command="{Binding PlayNextAlbumCommand}"
                                 Margin="0,0,8,8"/>
                         <Button x:Name="EnqueueAlbumButton"
                                 Content="＋ 最後に再生"
-                                Style="{StaticResource AlbumDetailSecondaryButtonStyle}"
+                                Style="{DynamicResource SecondaryButtonStyle}"
+                                FontSize="13"
+                                Padding="12,8"
                                 Command="{Binding EnqueueAlbumCommand}"
                                 Margin="0,0,8,8"/>
                         <Button x:Name="AddAlbumToPlaylistButton"
                                 Content="＋ プレイリストに追加"
-                                Style="{StaticResource AlbumDetailSecondaryButtonStyle}"
+                                Style="{DynamicResource SecondaryButtonStyle}"
+                                FontSize="13"
+                                Padding="12,8"
                                 Command="{Binding Playlist.ShowAddAlbumToPlaylistDialogCommand, FallbackValue={x:Null}}"
                                 CommandParameter="{Binding CurrentAlbum}"
                                 IsEnabled="{Binding HasTracks}"
                                 Margin="0,0,8,8"/>
                         <Button x:Name="DeleteAlbumButton"
                                 Content="🗑 削除"
-                                Style="{StaticResource AlbumDetailSecondaryButtonStyle}"
+                                Style="{DynamicResource DestructiveButtonStyle}"
+                                FontSize="13"
+                                Padding="12,8"
                                 Command="{Binding DeleteAlbumCommand}"
                                 Margin="0,0,0,8"/>
                     </WrapPanel>
@@ -593,7 +468,7 @@
                                     Grid.Column="3"
                                     Command="{Binding DataContext.ToggleFavoriteTrackCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                     CommandParameter="{Binding}"
-                                    Style="{StaticResource TrackRowIconButtonStyle}"
+                                    Style="{DynamicResource IconButtonStyle}"
                                     Width="28" Height="28"
                                     ToolTip="お気に入り切り替え">
                                 <TextBlock HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="13">
@@ -733,7 +608,7 @@
                                     ToolTip="プレイリストに追加"
                                     Command="{Binding DataContext.Playlist.ShowAddToPlaylistDialogCommand, RelativeSource={RelativeSource AncestorType=UserControl}, FallbackValue={x:Null}}"
                                     CommandParameter="{Binding}"
-                                    Style="{StaticResource TrackRowIconButtonStyle}"
+                                    Style="{DynamicResource IconButtonStyle}"
                                     Width="28" Height="28"
                                     FontSize="14" FontWeight="Bold"
                                     Foreground="{DynamicResource NeonCyanBrush}"/>

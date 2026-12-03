@@ -78,39 +78,29 @@
         <WrapPanel Grid.Row="4" HorizontalAlignment="Right">
             <Button x:Name="CopyButton"
                     Content="コピーして切り替え"
+                    Style="{DynamicResource PrimaryButtonStyle}"
                     IsDefault="True"
                     Click="CopyButton_Click"
                     Padding="12,6"
-                    Margin="0,0,8,0"
-                    Background="{DynamicResource NeonCyanBrush}"
-                    Foreground="{DynamicResource InverseTextForegroundBrush}"
-                    FontWeight="SemiBold"
-                    BorderThickness="0"/>
+                    Margin="0,0,8,0"/>
             <Button x:Name="MoveButton"
                     Content="移動して切り替え"
+                    Style="{DynamicResource SecondaryButtonStyle}"
                     Click="MoveButton_Click"
                     Padding="12,6"
-                    Margin="0,0,8,0"
-                    Background="{DynamicResource ControlBackgroundHighlightBrush}"
-                    Foreground="{DynamicResource TextForegroundBrush}"
-                    BorderThickness="0"/>
+                    Margin="0,0,8,0"/>
             <Button x:Name="SwitchOnlyButton"
                     Content="移行せず切り替え"
+                    Style="{DynamicResource SecondaryButtonStyle}"
                     Click="SwitchOnlyButton_Click"
                     Padding="12,6"
-                    Margin="0,0,8,0"
-                    Background="{DynamicResource ControlBackgroundHighlightBrush}"
-                    Foreground="{DynamicResource TextForegroundBrush}"
-                    BorderThickness="0"/>
+                    Margin="0,0,8,0"/>
             <Button x:Name="CancelButton"
                     Content="キャンセル"
+                    Style="{DynamicResource SecondaryButtonStyle}"
                     IsCancel="True"
                     Click="CancelButton_Click"
-                    Padding="12,6"
-                    Background="{DynamicResource ControlBackgroundBrush}"
-                    Foreground="{DynamicResource TextForegroundBrush}"
-                    BorderBrush="{DynamicResource BorderBrush}"
-                    BorderThickness="1"/>
+                    Padding="12,6"/>
         </WrapPanel>
     </Grid>
 </Window>

@@ -80,6 +80,7 @@ public sealed class TransferResultDialogTests
 
             var sut = new TransferResultDialog(summary);
             sut.Resources.MergedDictionaries.Add(themeDict);
+            sut.Resources.MergedDictionaries.Add(WpfStaTestHelper.CreateThemeDictionary("Presentation/Themes/CommonControlStyles.xaml"));
             var rootContent = Assert.IsAssignableFrom<FrameworkElement>(sut.Content);
 
             // Act

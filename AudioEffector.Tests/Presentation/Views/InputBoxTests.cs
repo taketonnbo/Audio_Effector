@@ -174,6 +174,7 @@ public sealed class InputBoxTests
             var themeDict = WpfStaTestHelper.CreateThemeDictionary(themePath);
             var sut = new InputBox("プリセット名を入力してください:", "User Preset", "プリセットの保存");
             sut.Resources.MergedDictionaries.Add(themeDict);
+            sut.Resources.MergedDictionaries.Add(WpfStaTestHelper.CreateThemeDictionary("Presentation/Themes/CommonControlStyles.xaml"));
 
             var rootContent = Assert.IsAssignableFrom<FrameworkElement>(sut.Content);
 

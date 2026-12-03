@@ -13,70 +13,6 @@
         Background="{DynamicResource WindowBackgroundBrush}"
         Foreground="{DynamicResource TextForegroundBrush}"
         FontFamily="Segoe UI">
-    <Window.Resources>
-        <Style x:Key="DialogActionButtonBaseStyle" TargetType="Button">
-            <Setter Property="MinWidth" Value="92"/>
-            <Setter Property="Padding" Value="16,7"/>
-            <Setter Property="FontSize" Value="13"/>
-            <Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border x:Name="ButtonBorder"
-                                Background="{TemplateBinding Background}"
-                                BorderBrush="{TemplateBinding BorderBrush}"
-                                BorderThickness="{TemplateBinding BorderThickness}"
-                                CornerRadius="4"
-                                Padding="{TemplateBinding Padding}">
-                            <ContentPresenter HorizontalAlignment="Center"
-                                              VerticalAlignment="Center"
-                                              RecognizesAccessKey="True"/>
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="ButtonBorder" Property="Opacity" Value="0.88"/>
-                            </Trigger>
-                            <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="ButtonBorder" Property="Opacity" Value="0.76"/>
-                            </Trigger>
-                            <Trigger Property="IsKeyboardFocused" Value="True">
-                                <Setter TargetName="ButtonBorder" Property="BorderBrush" Value="{DynamicResource NeonCyanBrush}"/>
-                                <Setter TargetName="ButtonBorder" Property="BorderThickness" Value="1.5"/>
-                            </Trigger>
-                            <Trigger Property="IsEnabled" Value="False">
-                                <Setter TargetName="ButtonBorder" Property="Opacity" Value="0.4"/>
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-
-        <Style x:Key="DialogPrimaryButtonStyle" TargetType="Button" BasedOn="{StaticResource DialogActionButtonBaseStyle}">
-            <Setter Property="Background" Value="{DynamicResource NeonCyanBrush}"/>
-            <Setter Property="Foreground" Value="{DynamicResource InverseTextForegroundBrush}"/>
-            <Setter Property="BorderBrush" Value="{DynamicResource NeonCyanBrush}"/>
-            <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="FontWeight" Value="SemiBold"/>
-        </Style>
-
-        <Style x:Key="DialogSecondaryButtonStyle" TargetType="Button" BasedOn="{StaticResource DialogActionButtonBaseStyle}">
-            <Setter Property="Background" Value="{DynamicResource ControlBackgroundBrush}"/>
-            <Setter Property="Foreground" Value="{DynamicResource TextForegroundBrush}"/>
-            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}"/>
-            <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="FontWeight" Value="Normal"/>
-        </Style>
-
-        <Style x:Key="DialogDestructiveButtonStyle" TargetType="Button" BasedOn="{StaticResource DialogActionButtonBaseStyle}">
-            <Setter Property="Background" Value="{DynamicResource ControlBackgroundBrush}"/>
-            <Setter Property="Foreground" Value="{DynamicResource DangerBrush}"/>
-            <Setter Property="BorderBrush" Value="{DynamicResource DangerBrush}"/>
-            <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="FontWeight" Value="SemiBold"/>
-        </Style>
-    </Window.Resources>
 
     <Grid>
         <Grid.RowDefinitions>
@@ -183,7 +119,7 @@
                                        Margin="0,0,10,0"/>
                             <Button x:Name="CopyDetailsButton"
                                     Content="詳細をコピー"
-                                    Style="{StaticResource DialogSecondaryButtonStyle}"
+                                    Style="{DynamicResource SecondaryButtonStyle}"
                                     MinWidth="104"
                                     Padding="12,5"
                                     FontSize="12"
@@ -200,11 +136,17 @@
                         Margin="0,18,0,0">
                 <Button x:Name="PositiveButton"
                         Content="OK"
-                        Style="{StaticResource DialogPrimaryButtonStyle}"
+                        Style="{DynamicResource PrimaryButtonStyle}"
+                        MinWidth="92"
+                        Padding="16,7"
+                        FontSize="13"
                         Click="PositiveButton_Click"/>
                 <Button x:Name="NegativeButton"
                         Content="キャンセル"
-                        Style="{StaticResource DialogSecondaryButtonStyle}"
+                        Style="{DynamicResource SecondaryButtonStyle}"
+                        MinWidth="92"
+                        Padding="16,7"
+                        FontSize="13"
                         Margin="8,0,0,0"
                         Visibility="Collapsed"
                         Click="NegativeButton_Click"/>

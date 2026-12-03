@@ -94,3 +94,4 @@
 - [ショートカット入力UI仕様書](../ショートカット入力/ショートカット入力UI仕様書.md)（`ShortcutInputBox` の警告インライン表示化に伴う文字入力ダイアログ影響なし確認、#715）
 - 関連Issue: [#710](https://github.com/taketonnbo/Audio_Effector/issues/710), [#725](https://github.com/taketonnbo/Audio_Effector/issues/725)
 - テーマトークン同期（#746）: `InputBox.xaml` のバリデーションエラー枠線・文言色を `DangerBrush` へ統一。
+- 共通スタイル同期（#750）: `InputBox.xaml` の重複ボタンスタイルを撤去し、`PrimaryButtonStyle` / `SecondaryButtonStyle` へ統一。

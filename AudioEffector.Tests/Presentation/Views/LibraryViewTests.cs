@@ -1341,7 +1341,7 @@ public sealed class LibraryViewTests
             var expectedPanelBrush = Assert.IsAssignableFrom<Brush>(sut.FindResource("SurfacePanelBrush"));
             var expectedBorderBrush = Assert.IsAssignableFrom<Brush>(sut.FindResource("SurfacePanelBorderBrush"));
             var expectedTextBrush = Assert.IsAssignableFrom<Brush>(sut.FindResource("TextForegroundBrush"));
-            var expectedButtonStyle = Assert.IsType<Style>(sut.Resources["ToolbarSecondaryButtonStyle"]);
+            var expectedButtonStyle = Assert.IsType<Style>(sut.FindResource("SecondaryButtonStyle"));
 
             // Assert
             Assert.False(listener.HasErrors, $"ツールバー描画検証でバインディングエラーが検出されました: {string.Join("; ", listener.Errors)}");

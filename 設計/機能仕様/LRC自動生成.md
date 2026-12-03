@@ -163,3 +163,4 @@
 - [インフラストラクチャ層詳細設計書](../詳細設計/アーキテクチャ/インフラストラクチャ層詳細設計書.md)（`WhisperLocalAlignmentEngine`・`WhisperModelManager`・`TextEncodingService`・`AudioPcmDecoder`）
 - [プレゼンテーション層詳細設計書](../詳細設計/アーキテクチャ/プレゼンテーション層詳細設計書.md)（`LrcGeneratorViewModel`・`LrcPreviewLineViewModel`・`LrcGeneratorView`・`RightExtensionPanelType.LrcGenerator`）
 - 補足（#749）: LRC 自動生成ビュー（LrcGeneratorView.xaml）のバナー・ドロップゾーンを CommonControlStyles.xaml の共通サーフェススタイル（SurfaceCardBorderStyle / SurfacePanelBorderStyle）へ統一しました（機能仕様への変更なし）。
+- 共通スタイル同期（#750）: `LrcGeneratorView.xaml` の重複ボタンスタイルを `CommonControlStyles.xaml` の共通ボタンスタイル群へ統一。

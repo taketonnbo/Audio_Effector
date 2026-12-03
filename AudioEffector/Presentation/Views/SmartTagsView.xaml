@@ -12,83 +12,6 @@
     <UserControl.Resources>
         <BooleanToVisibilityConverter x:Key="LocalBoolToVis"/>
 
-        <!-- セカンダリボタン（再生中の曲に戻す・選択クリア等） -->
-        <Style x:Key="TagsSecondaryButtonStyle" TargetType="Button">
-            <Setter Property="Background" Value="{DynamicResource ControlBackgroundBrush}"/>
-            <Setter Property="Foreground" Value="{DynamicResource NeonCyanBrush}"/>
-            <Setter Property="BorderBrush" Value="{DynamicResource NeonCyanBrush}"/>
-            <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="FontSize" Value="11"/>
-            <Setter Property="FontWeight" Value="SemiBold"/>
-            <Setter Property="Padding" Value="8,4"/>
-            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
-            <Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border x:Name="RootBorder"
-                                Background="{TemplateBinding Background}"
-                                BorderBrush="{TemplateBinding BorderBrush}"
-                                BorderThickness="{TemplateBinding BorderThickness}"
-                                CornerRadius="4"
-                                Padding="{TemplateBinding Padding}">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="RootBorder" Property="Background" Value="{DynamicResource NeonCyanBrush}"/>
-                                <Setter Property="Foreground" Value="{DynamicResource InverseTextForegroundBrush}"/>
-                            </Trigger>
-                            <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="RootBorder" Property="Opacity" Value="0.82"/>
-                            </Trigger>
-                            <Trigger Property="IsEnabled" Value="False">
-                                <Setter TargetName="RootBorder" Property="Opacity" Value="0.38"/>
-                                <Setter Property="Cursor" Value="Arrow"/>
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-
-        <!-- プライマリボタン（追加・スマートミックスを再生） -->
-        <Style x:Key="TagsPrimaryButtonStyle" TargetType="Button">
-            <Setter Property="Background" Value="{DynamicResource NeonCyanBrush}"/>
-            <Setter Property="Foreground" Value="{DynamicResource InverseTextForegroundBrush}"/>
-            <Setter Property="BorderThickness" Value="0"/>
-            <Setter Property="FontSize" Value="12"/>
-            <Setter Property="FontWeight" Value="SemiBold"/>
-            <Setter Property="Padding" Value="12,6"/>
-            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
-            <Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border x:Name="RootBorder"
-                                Background="{TemplateBinding Background}"
-                                CornerRadius="6"
-                                Padding="{TemplateBinding Padding}">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="RootBorder" Property="Background" Value="{DynamicResource DarkNeonCyanBrush}"/>
-                            </Trigger>
-                            <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="RootBorder" Property="Opacity" Value="0.82"/>
-                            </Trigger>
-                            <Trigger Property="IsEnabled" Value="False">
-                                <Setter TargetName="RootBorder" Property="Background" Value="{DynamicResource ControlBackgroundHighlightBrush}"/>
-                                <Setter Property="Foreground" Value="{DynamicResource MutedTextForegroundBrush}"/>
-                                <Setter Property="Cursor" Value="Arrow"/>
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-
         <!-- AND / OR セグメントボタン -->
         <Style x:Key="MatchModeSegmentButtonStyle" TargetType="Button">
             <Setter Property="Background" Value="Transparent"/>
@@ -277,7 +200,9 @@
                                     Grid.Column="1"
                                     Content="再生中の曲に戻す"
                                     Command="{Binding ReturnToPlayingTrackCommand}"
-                                    Style="{StaticResource TagsSecondaryButtonStyle}"
+                                    Style="{DynamicResource AccentOutlineButtonStyle}"
+                                    FontSize="11"
+                                    Padding="8,4"
                                     Visibility="{Binding CanReturnToPlayingTrack, Converter={StaticResource LocalBoolToVis}}"
                                     AutomationProperties.Name="再生中の曲に戻す"/>
                         </Grid>
@@ -401,7 +326,7 @@
                                     Grid.Column="2"
                                     Content="追加"
                                     Command="{Binding AddTagCommand}"
-                                    Style="{StaticResource TagsPrimaryButtonStyle}"
+                                    Style="{DynamicResource PrimaryButtonStyle}"
                                     Padding="12,5"
                                     FontSize="11"
                                     AutomationProperties.Name="タグを追加"/>
@@ -541,7 +466,9 @@
                                 Grid.Column="2"
                                 Content="クリア"
                                 Command="{Binding ClearSelectedTagsCommand}"
-                                Style="{StaticResource TagsSecondaryButtonStyle}"
+                                Style="{DynamicResource AccentOutlineButtonStyle}"
+                                    FontSize="11"
+                                    Padding="8,4"
                                 AutomationProperties.Name="選択中タグをクリア"/>
                     </Grid>
 
@@ -625,7 +552,7 @@
                             Grid.Row="3"
                             Content="スマートミックスを再生"
                             Command="{Binding GenerateSmartMixCommand}"
-                            Style="{StaticResource TagsPrimaryButtonStyle}"
+                            Style="{DynamicResource PrimaryButtonStyle}"
                             HorizontalAlignment="Stretch"
                             AutomationProperties.Name="スマートミックスを再生"/>
                 </Grid>

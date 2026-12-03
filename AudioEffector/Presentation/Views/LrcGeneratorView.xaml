@@ -12,161 +12,6 @@
              d:DesignWidth="440"
              d:DataContext="{d:DesignInstance vm:LrcGeneratorViewModel}">
     <UserControl.Resources>
-        <!-- PrimaryButton -->
-        <Style x:Key="LrcPrimaryButtonStyle" TargetType="Button">
-            <Setter Property="Background" Value="{DynamicResource NeonCyanBrush}"/>
-            <Setter Property="Foreground" Value="{DynamicResource InverseTextForegroundBrush}"/>
-            <Setter Property="FontSize" Value="13"/>
-            <Setter Property="FontWeight" Value="SemiBold"/>
-            <Setter Property="Padding" Value="12,8"/>
-            <Setter Property="BorderThickness" Value="0"/>
-            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
-            <Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="ToolTipService.ShowOnDisabled" Value="True"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border x:Name="RootBorder"
-                                Background="{TemplateBinding Background}"
-                                CornerRadius="4"
-                                Padding="{TemplateBinding Padding}">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="RootBorder" Property="Background" Value="{DynamicResource DarkNeonCyanBrush}"/>
-                            </Trigger>
-                            <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="RootBorder" Property="Opacity" Value="0.85"/>
-                            </Trigger>
-                            <Trigger Property="IsEnabled" Value="False">
-                                <Setter TargetName="RootBorder" Property="Opacity" Value="0.4"/>
-                                <Setter Property="Cursor" Value="Arrow"/>
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-
-        <!-- SecondaryButton -->
-        <Style x:Key="LrcSecondaryButtonStyle" TargetType="Button">
-            <Setter Property="Background" Value="{DynamicResource ControlBackgroundBrush}"/>
-            <Setter Property="Foreground" Value="{DynamicResource TextForegroundBrush}"/>
-            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}"/>
-            <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="FontSize" Value="13"/>
-            <Setter Property="FontWeight" Value="Normal"/>
-            <Setter Property="Padding" Value="12,8"/>
-            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
-            <Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="ToolTipService.ShowOnDisabled" Value="True"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border x:Name="RootBorder"
-                                Background="{TemplateBinding Background}"
-                                BorderBrush="{TemplateBinding BorderBrush}"
-                                BorderThickness="{TemplateBinding BorderThickness}"
-                                CornerRadius="4"
-                                Padding="{TemplateBinding Padding}">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="RootBorder" Property="Background" Value="{DynamicResource ControlBackgroundHighlightBrush}"/>
-                            </Trigger>
-                            <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="RootBorder" Property="Opacity" Value="0.85"/>
-                            </Trigger>
-                            <Trigger Property="IsEnabled" Value="False">
-                                <Setter TargetName="RootBorder" Property="Opacity" Value="0.4"/>
-                                <Setter Property="Cursor" Value="Arrow"/>
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-
-        <!-- AccentOutlineButton（音声から直接文字起こし用独立ボタン） -->
-        <Style x:Key="LrcAccentSecondaryButtonStyle" TargetType="Button" BasedOn="{StaticResource LrcSecondaryButtonStyle}">
-            <Setter Property="BorderBrush" Value="{DynamicResource NeonCyanBrush}"/>
-            <Setter Property="FontWeight" Value="SemiBold"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border x:Name="RootBorder"
-                                Background="{TemplateBinding Background}"
-                                BorderBrush="{TemplateBinding BorderBrush}"
-                                BorderThickness="{TemplateBinding BorderThickness}"
-                                CornerRadius="4"
-                                Padding="{TemplateBinding Padding}">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="RootBorder" Property="Background" Value="{DynamicResource ControlBackgroundHighlightBrush}"/>
-                                <Setter Property="Foreground" Value="{DynamicResource NeonCyanBrush}"/>
-                            </Trigger>
-                            <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="RootBorder" Property="Opacity" Value="0.85"/>
-                            </Trigger>
-                            <Trigger Property="IsEnabled" Value="False">
-                                <Setter TargetName="RootBorder" Property="Opacity" Value="0.4"/>
-                                <Setter Property="Cursor" Value="Arrow"/>
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-
-        <!-- SubtleButton -->
-        <Style x:Key="LrcSubtleButtonStyle" TargetType="Button">
-            <Setter Property="Background" Value="Transparent"/>
-            <Setter Property="Foreground" Value="{DynamicResource MutedTextForegroundBrush}"/>
-            <Setter Property="FontSize" Value="11"/>
-            <Setter Property="Padding" Value="8,4"/>
-            <Setter Property="BorderThickness" Value="0"/>
-            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
-            <Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="ToolTipService.ShowOnDisabled" Value="True"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border x:Name="RootBorder"
-                                Background="{TemplateBinding Background}"
-                                CornerRadius="4"
-                                Padding="{TemplateBinding Padding}">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="RootBorder" Property="Background" Value="{DynamicResource ControlBackgroundHighlightBrush}"/>
-                                <Setter Property="Foreground" Value="{DynamicResource TextForegroundBrush}"/>
-                            </Trigger>
-                            <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="RootBorder" Property="Opacity" Value="0.85"/>
-                                <Setter Property="Foreground" Value="{DynamicResource NeonCyanBrush}"/>
-                            </Trigger>
-                            <Trigger Property="IsEnabled" Value="False">
-                                <Setter TargetName="RootBorder" Property="Opacity" Value="0.4"/>
-                                <Setter Property="Cursor" Value="Arrow"/>
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-
-        <!-- オフセット調整用コンパクトボタン -->
-        <Style x:Key="LrcOffsetButtonStyle" TargetType="Button" BasedOn="{StaticResource LrcSecondaryButtonStyle}">
-            <Setter Property="FontSize" Value="11"/>
-            <Setter Property="Padding" Value="8,4"/>
-            <Setter Property="Margin" Value="0,0,4,0"/>
-        </Style>
-
         <!-- 進捗バー（角丸 4px・確定／不定両モード対応） -->
         <Style x:Key="LrcProgressBarStyle" TargetType="ProgressBar">
             <Setter Property="Height" Value="6"/>
@@ -277,7 +122,7 @@
                     <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
                         <Button x:Name="BackToLyricsButton"
                                 Content="← 歌詞へ戻る"
-                                Style="{StaticResource LrcSubtleButtonStyle}"
+                                Style="{DynamicResource SubtleButtonStyle}"
                                 Command="{Binding BackToLyricsCommand}"
                                 Height="28"
                                 Margin="0,0,4,0"
@@ -285,7 +130,7 @@
                                 AutomationProperties.Name="同期歌詞表示へ戻る"/>
                         <Button x:Name="CloseGeneratorButton"
                                 Content="✕"
-                                Style="{StaticResource LrcSubtleButtonStyle}"
+                                Style="{DynamicResource SubtleButtonStyle}"
                                 Command="{Binding CloseGeneratorCommand}"
                                 Width="28"
                                 Height="28"
@@ -347,12 +192,12 @@
 
                         <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                             <Button Content="モデル指定"
-                                    Style="{StaticResource LrcSubtleButtonStyle}"
+                                    Style="{DynamicResource SubtleButtonStyle}"
                                     Command="{Binding SelectCustomModelFileCommand}"
                                     ToolTip="配置済みのローカルモデルファイル (.bin) を指定"
                                     AutomationProperties.Name="ローカルモデルファイル指定"/>
                             <Button Content="再DL"
-                                    Style="{StaticResource LrcSubtleButtonStyle}"
+                                    Style="{DynamicResource SubtleButtonStyle}"
                                     Command="{Binding DownloadDefaultModelCommand}"
                                     ToolTip="無料の標準 Whisper モデル (base) をダウンロード"
                                     AutomationProperties.Name="標準モデルを再ダウンロード"/>
@@ -378,11 +223,11 @@
                                        Foreground="{DynamicResource SecondaryTextForegroundBrush}"
                                        VerticalAlignment="Center"
                                        Margin="0,0,8,0"/>
-                            <Button Content="-0.5s" Style="{StaticResource LrcOffsetButtonStyle}" Command="{Binding AdjustOffsetCommand}" CommandParameter="-0.5"/>
-                            <Button Content="-0.1s" Style="{StaticResource LrcOffsetButtonStyle}" Command="{Binding AdjustOffsetCommand}" CommandParameter="-0.1"/>
-                            <Button Content="+0.1s" Style="{StaticResource LrcOffsetButtonStyle}" Command="{Binding AdjustOffsetCommand}" CommandParameter="0.1"/>
-                            <Button Content="+0.5s" Style="{StaticResource LrcOffsetButtonStyle}" Command="{Binding AdjustOffsetCommand}" CommandParameter="0.5"/>
-                            <Button Content="リセット" Style="{StaticResource LrcOffsetButtonStyle}" Command="{Binding ResetOffsetCommand}"/>
+                            <Button Content="-0.5s" Style="{DynamicResource SecondaryButtonStyle}" FontSize="11" Padding="8,4" Margin="0,0,4,0" Command="{Binding AdjustOffsetCommand}" CommandParameter="-0.5"/>
+                            <Button Content="-0.1s" Style="{DynamicResource SecondaryButtonStyle}" FontSize="11" Padding="8,4" Margin="0,0,4,0" Command="{Binding AdjustOffsetCommand}" CommandParameter="-0.1"/>
+                            <Button Content="+0.1s" Style="{DynamicResource SecondaryButtonStyle}" FontSize="11" Padding="8,4" Margin="0,0,4,0" Command="{Binding AdjustOffsetCommand}" CommandParameter="0.1"/>
+                            <Button Content="+0.5s" Style="{DynamicResource SecondaryButtonStyle}" FontSize="11" Padding="8,4" Margin="0,0,4,0" Command="{Binding AdjustOffsetCommand}" CommandParameter="0.5"/>
+                            <Button Content="リセット" Style="{DynamicResource SecondaryButtonStyle}" FontSize="11" Padding="8,4" Margin="0,0,4,0" Command="{Binding ResetOffsetCommand}"/>
                             <TextBlock Text="{Binding OffsetDisplayText}"
                                        FontFamily="Consolas"
                                        FontSize="11"
@@ -394,7 +239,7 @@
                         <Button x:Name="RegenerateButton"
                                 Grid.Column="1"
                                 Content="↺ 再生成"
-                                Style="{StaticResource LrcSubtleButtonStyle}"
+                                Style="{DynamicResource SubtleButtonStyle}"
                                 Command="{Binding RegenerateCommand}"
                                 VerticalAlignment="Center"
                                 ToolTip="テキストファイルまたは音声文字起こしから LRC を一から再生成する"
@@ -433,12 +278,12 @@
 
                         <WrapPanel HorizontalAlignment="Center">
                             <Button Content="標準モデルをダウンロード"
-                                    Style="{StaticResource LrcPrimaryButtonStyle}"
+                                    Style="{DynamicResource PrimaryButtonStyle}"
                                     Command="{Binding DownloadDefaultModelCommand}"
                                     Margin="0,0,8,8"
                                     AutomationProperties.Name="標準Whisperモデルをダウンロード"/>
                             <Button Content="配置済みモデル (.bin) を指定"
-                                    Style="{StaticResource LrcSecondaryButtonStyle}"
+                                    Style="{DynamicResource SecondaryButtonStyle}"
                                     Command="{Binding SelectCustomModelFileCommand}"
                                     Margin="0,0,0,8"
                                     AutomationProperties.Name="配置済みモデルファイルを指定"/>
@@ -468,7 +313,7 @@
                                    HorizontalAlignment="Center"
                                    Margin="0,0,0,16"/>
                         <Button x:Name="CancelModelDownloadButton"
-                                Style="{StaticResource LrcSecondaryButtonStyle}"
+                                Style="{DynamicResource SecondaryButtonStyle}"
                                 Command="{Binding CancelModelDownloadCommand}"
                                 HorizontalAlignment="Center"
                                 AutomationProperties.Name="モデルダウンロードをキャンセル">
@@ -535,7 +380,7 @@
                                                Margin="0,0,0,10"/>
                                     <WrapPanel HorizontalAlignment="Right">
                                         <Button x:Name="AcceptCopyrightGuidelineButton"
-                                                Style="{StaticResource LrcPrimaryButtonStyle}"
+                                                Style="{DynamicResource PrimaryButtonStyle}"
                                                 Command="{Binding AcceptCopyrightGuidelineCommand}"
                                                 ToolTip="著作権・利用ガイドラインに同意し、LRC 自動生成機能を有効化します"
                                                 AutomationProperties.Name="著作権・利用ガイドラインを確認して利用する">
@@ -570,7 +415,7 @@
                                                Margin="0,0,8,0"/>
                                     <Button x:Name="ToggleCopyrightGuidelineButton"
                                             Grid.Column="1"
-                                            Style="{StaticResource LrcSubtleButtonStyle}"
+                                            Style="{DynamicResource SubtleButtonStyle}"
                                             Command="{Binding ToggleCopyrightGuidelineCommand}"
                                             VerticalAlignment="Center"
                                             ToolTip="著作権・利用ガイドラインの詳細を表示または折りたたみます"
@@ -666,11 +511,11 @@
                                     </StackPanel>
                                     <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                                         <Button Content="変更"
-                                                Style="{StaticResource LrcSubtleButtonStyle}"
+                                                Style="{DynamicResource SubtleButtonStyle}"
                                                 Command="{Binding SelectTextFileCommand}"
                                                 Margin="4,0,0,0"/>
                                         <Button Content="✕"
-                                                Style="{StaticResource LrcSubtleButtonStyle}"
+                                                Style="{DynamicResource SubtleButtonStyle}"
                                                 Command="{Binding ClearTextFileCommand}"
                                                 Width="24"
                                                 Height="24"
@@ -730,12 +575,12 @@
                                     <WrapPanel HorizontalAlignment="Right">
                                         <Button x:Name="ConfirmEncodingButton"
                                                 Content="UTF-8 に変換して続行"
-                                                Style="{StaticResource LrcPrimaryButtonStyle}"
+                                                Style="{DynamicResource PrimaryButtonStyle}"
                                                 Command="{Binding ConfirmEncodingConversionCommand}"
                                                 Margin="0,0,8,0"/>
                                         <Button x:Name="CancelEncodingButton"
                                                 Content="キャンセル"
-                                                Style="{StaticResource LrcSecondaryButtonStyle}"
+                                                Style="{DynamicResource SecondaryButtonStyle}"
                                                 Command="{Binding CancelEncodingConversionCommand}"/>
                                     </WrapPanel>
                                 </StackPanel>
@@ -746,7 +591,7 @@
                         <WrapPanel Margin="0,12,0,0">
                             <Button x:Name="GenerateFromTextButton"
                                     Content="テキストから LRC を生成"
-                                    Style="{StaticResource LrcPrimaryButtonStyle}"
+                                    Style="{DynamicResource PrimaryButtonStyle}"
                                     Command="{Binding GenerateLrcCommand}"
                                     ToolTip="選択した歌詞テキストと楽曲音声を自動同期して LRC を生成します"
                                     AutomationProperties.Name="テキストからLRCを生成"/>
@@ -775,7 +620,7 @@
                         <WrapPanel>
                             <Button x:Name="TranscribeAudioButton"
                                     Content="音声から文字起こしして LRC を生成"
-                                    Style="{StaticResource LrcAccentSecondaryButtonStyle}"
+                                    Style="{DynamicResource AccentOutlineButtonStyle}"
                                     Command="{Binding TranscribeAudioCommand}"
                                     ToolTip="テキストファイルを使わず楽曲音声から直接文字起こしして LRC を生成します（AI 文字起こしのため誤認識・誤表現が含まれる場合があります）"
                                     AutomationProperties.Name="音声から文字起こししてLRCを生成"/>
@@ -813,7 +658,7 @@
                                    TextAlignment="Center"
                                    Margin="0,0,0,16"/>
                         <Button x:Name="CancelGenerationButton"
-                                Style="{StaticResource LrcSecondaryButtonStyle}"
+                                Style="{DynamicResource SecondaryButtonStyle}"
                                 Command="{Binding CancelGenerationCommand}"
                                 HorizontalAlignment="Center"
                                 AutomationProperties.Name="LRC生成をキャンセル">
@@ -920,7 +765,7 @@
                                                VerticalAlignment="Center"/>
                                     <Button Grid.Column="2"
                                             Content="✎"
-                                            Style="{StaticResource LrcSubtleButtonStyle}"
+                                            Style="{DynamicResource SubtleButtonStyle}"
                                             Command="{Binding BeginEditCommand}"
                                             Width="24"
                                             Height="24"
@@ -963,11 +808,11 @@
                                                  KeyDown="EditTextBox_KeyDown"/>
                                         <StackPanel Grid.Column="2" Orientation="Horizontal">
                                             <Button Content="確定"
-                                                    Style="{StaticResource LrcSubtleButtonStyle}"
+                                                    Style="{DynamicResource SubtleButtonStyle}"
                                                     Command="{Binding CommitEditCommand}"
                                                     Margin="0,0,4,0"/>
                                             <Button Content="取消"
-                                                    Style="{StaticResource LrcSubtleButtonStyle}"
+                                                    Style="{DynamicResource SubtleButtonStyle}"
                                                     Command="{Binding CancelEditCommand}"/>
                                         </StackPanel>
                                     </Grid>
@@ -1000,11 +845,11 @@
                                    Margin="0,0,0,16"/>
                         <WrapPanel HorizontalAlignment="Center">
                             <Button Content="再試行"
-                                    Style="{StaticResource LrcPrimaryButtonStyle}"
+                                    Style="{DynamicResource PrimaryButtonStyle}"
                                     Command="{Binding RetryErrorCommand}"
                                     Margin="0,0,8,0"/>
                             <Button Content="戻る"
-                                    Style="{StaticResource LrcSecondaryButtonStyle}"
+                                    Style="{DynamicResource SecondaryButtonStyle}"
                                     Command="{Binding ReturnFromErrorCommand}"/>
                         </WrapPanel>
                     </StackPanel>
@@ -1033,11 +878,11 @@
                                        Margin="0,0,0,8"/>
                             <WrapPanel HorizontalAlignment="Right">
                                 <Button Content="上書き保存する"
-                                        Style="{StaticResource LrcPrimaryButtonStyle}"
+                                        Style="{DynamicResource PrimaryButtonStyle}"
                                         Command="{Binding ConfirmOverwriteSaveCommand}"
                                         Margin="0,0,8,0"/>
                                 <Button Content="キャンセル"
-                                        Style="{StaticResource LrcSecondaryButtonStyle}"
+                                        Style="{DynamicResource SecondaryButtonStyle}"
                                         Command="{Binding CancelOverwriteSaveCommand}"/>
                             </WrapPanel>
                         </StackPanel>
@@ -1093,13 +938,13 @@
                         <WrapPanel>
                             <Button x:Name="SaveLrcButton"
                                     Content="LRC を保存"
-                                    Style="{StaticResource LrcPrimaryButtonStyle}"
+                                    Style="{DynamicResource PrimaryButtonStyle}"
                                     Command="{Binding SaveLrcCommand}"
                                     Margin="0,0,8,4"
                                     AutomationProperties.Name="LRCファイルを保存"/>
                             <Button x:Name="OpenSavedFolderButton"
                                     Content="保存先フォルダを開く"
-                                    Style="{StaticResource LrcSecondaryButtonStyle}"
+                                    Style="{DynamicResource SecondaryButtonStyle}"
                                     Command="{Binding OpenSavedFolderCommand}"
                                     Margin="0,0,0,4"
                                     AutomationProperties.Name="保存先フォルダを開く"/>
