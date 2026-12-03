@@ -10,8 +10,13 @@
              d:DataContext="{d:DesignInstance Type=vm:MainViewModel}"
              SizeChanged="OnDrawerSizeChanged">
     <UserControl.Resources>
-        <BooleanToVisibilityConverter x:Key="DrawerBoolToVis"/>
-        <converters:InvertBoolConverter x:Key="DrawerInvertBool"/>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="pack://application:,,,/AudioEffector;component/Presentation/Themes/SpectrumAnalyzerResources.xaml"/>
+            </ResourceDictionary.MergedDictionaries>
+
+            <BooleanToVisibilityConverter x:Key="DrawerBoolToVis"/>
+            <converters:InvertBoolConverter x:Key="DrawerInvertBool"/>
 
         <Style x:Key="ModeChipButtonStyle" TargetType="Button">
             <Setter Property="Background" Value="Transparent"/>
@@ -78,6 +83,7 @@
                 </Setter.Value>
             </Setter>
         </Style>
+        </ResourceDictionary>
     </UserControl.Resources>
 
     <!-- Full-Width Bottom Spectrum Analyzer Strip -->
@@ -212,17 +218,17 @@
                                             <Setter TargetName="ClipBorder" Property="Background" Value="{DynamicResource ControlBackgroundHighlightBrush}"/>
                                         </Trigger>
                                         <DataTrigger Binding="{Binding PlayerControl.HasAudioClip}" Value="True">
-                                            <Setter TargetName="ClipBorder" Property="Background" Value="#DC2626"/>
-                                            <Setter TargetName="ClipBorder" Property="BorderBrush" Value="#EF4444"/>
-                                            <Setter TargetName="ClipText" Property="TextElement.Foreground" Value="#FFFFFF"/>
+                                            <Setter TargetName="ClipBorder" Property="Background" Value="{DynamicResource SpectrumClipBackgroundBrush}"/>
+                                            <Setter TargetName="ClipBorder" Property="BorderBrush" Value="{DynamicResource SpectrumClipBorderBrush}"/>
+                                            <Setter TargetName="ClipText" Property="TextElement.Foreground" Value="{DynamicResource SpectrumBadgeForegroundBrush}"/>
                                         </DataTrigger>
                                         <MultiDataTrigger>
                                             <MultiDataTrigger.Conditions>
                                                 <Condition Binding="{Binding PlayerControl.HasAudioClip}" Value="True"/>
                                                 <Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource Self}}" Value="True"/>
                                             </MultiDataTrigger.Conditions>
-                                            <Setter TargetName="ClipBorder" Property="Background" Value="#B91C1C"/>
-                                            <Setter TargetName="ClipText" Property="TextElement.Foreground" Value="#FFFFFF"/>
+                                            <Setter TargetName="ClipBorder" Property="Background" Value="{DynamicResource SpectrumClipHoverBackgroundBrush}"/>
+                                            <Setter TargetName="ClipText" Property="TextElement.Foreground" Value="{DynamicResource SpectrumBadgeForegroundBrush}"/>
                                         </MultiDataTrigger>
                                     </ControlTemplate.Triggers>
                                 </ControlTemplate>
@@ -364,8 +370,8 @@
                 </Style>
             </Grid.Style>
 
-            <!-- Spectrum-only Dark Instrument Backdrop Overlay (#0A0D14 preserves meter legibility in both Dark & Light themes) -->
-            <Border x:Name="SpectrumBackgroundOverlay" Background="#0A0D14" IsHitTestVisible="False">
+            <!-- Spectrum-only Dark Instrument Backdrop Overlay (preserves meter legibility in both Dark & Light themes) -->
+            <Border x:Name="SpectrumBackgroundOverlay" Background="{DynamicResource SpectrumBackdropBrush}" IsHitTestVisible="False">
                 <Border.Style>
                     <Style TargetType="Border">
                         <Setter Property="Opacity" Value="{Binding PlayerControl.SpectrumBackgroundOverlayOpacity}"/>
@@ -388,7 +394,7 @@
 
                 <!-- Left Pane: Goniometer / Phase Correlation / L-R Peak & RMS / Crest Factor (DR) -->
                 <Border x:Name="LeftMeterPane" Grid.Column="0"
-                        BorderBrush="#22FFFFFF" BorderThickness="0,0,1,0"
+                        BorderBrush="{DynamicResource SpectrumDividerBrush}" BorderThickness="0,0,1,0"
                         Padding="0,0,8,0" Margin="0,2,8,2">
                     <Grid>
                         <Grid.ColumnDefinitions>
@@ -417,41 +423,41 @@
 
                             <!-- Phase Correlation Meter (-1.0 .. 0 .. +1.0) -->
                             <StackPanel Grid.Row="1" Margin="2,2,2,0">
-                                <Grid Height="5" Background="#26FFFFFF">
+                                <Grid Height="5" Background="{DynamicResource SpectrumPhaseTrackBrush}">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*"/>
                                         <ColumnDefinition Width="1"/>
                                         <ColumnDefinition Width="*"/>
                                     </Grid.ColumnDefinitions>
                                     <!-- Negative Phase (Warning Red, grows left from center) -->
-                                    <Border Grid.Column="0" Background="#EF4444" RenderTransformOrigin="1,0.5">
+                                    <Border Grid.Column="0" Background="{DynamicResource SpectrumPhaseNegativeBarBrush}" RenderTransformOrigin="1,0.5">
                                         <Border.RenderTransform>
                                             <ScaleTransform ScaleX="{Binding PlayerControl.PhaseNegativeScale}"/>
                                         </Border.RenderTransform>
                                     </Border>
-                                    <Rectangle Grid.Column="1" Fill="#88FFFFFF"/>
+                                    <Rectangle Grid.Column="1" Fill="{DynamicResource SpectrumPhaseCenterLineBrush}"/>
                                     <!-- Positive Phase (Emerald, grows right from center) -->
-                                    <Border Grid.Column="2" Background="#10B981" RenderTransformOrigin="0,0.5">
+                                    <Border Grid.Column="2" Background="{DynamicResource SpectrumPhasePositiveBarBrush}" RenderTransformOrigin="0,0.5">
                                         <Border.RenderTransform>
                                             <ScaleTransform ScaleX="{Binding PlayerControl.PhasePositiveScale}"/>
                                         </Border.RenderTransform>
                                     </Border>
                                 </Grid>
                                 <Grid Margin="0,2,0,0">
-                                    <TextBlock Text="-1" FontSize="8" FontFamily="Consolas" Foreground="#94A3B8" HorizontalAlignment="Left"/>
+                                    <TextBlock Text="-1" FontSize="8" FontFamily="Consolas" Foreground="{DynamicResource SpectrumLabelForegroundBrush}" HorizontalAlignment="Left"/>
                                     <TextBlock Text="{Binding PlayerControl.PhaseCorrelationText}" FontSize="8.5" FontFamily="Consolas" FontWeight="SemiBold" HorizontalAlignment="Center">
                                         <TextBlock.Style>
                                             <Style TargetType="TextBlock">
-                                                <Setter Property="Foreground" Value="#34D399"/>
+                                                <Setter Property="Foreground" Value="{DynamicResource SpectrumPhasePositiveTextBrush}"/>
                                                 <Style.Triggers>
                                                     <DataTrigger Binding="{Binding PlayerControl.IsPhaseNegative}" Value="True">
-                                                        <Setter Property="Foreground" Value="#F87171"/>
+                                                        <Setter Property="Foreground" Value="{DynamicResource SpectrumPhaseNegativeTextBrush}"/>
                                                     </DataTrigger>
                                                 </Style.Triggers>
                                             </Style>
                                         </TextBlock.Style>
                                     </TextBlock>
-                                    <TextBlock Text="+1" FontSize="8" FontFamily="Consolas" Foreground="#94A3B8" HorizontalAlignment="Right"/>
+                                    <TextBlock Text="+1" FontSize="8" FontFamily="Consolas" Foreground="{DynamicResource SpectrumLabelForegroundBrush}" HorizontalAlignment="Right"/>
                                 </Grid>
                             </StackPanel>
                         </Grid>
@@ -468,7 +474,7 @@
                             </Grid.ColumnDefinitions>
 
                             <!-- L Meter (96px fixed track, TranslateTransform 2px peak hold line) -->
-                            <Grid Grid.Row="0" Grid.Column="0" Width="8" Height="96" VerticalAlignment="Bottom" HorizontalAlignment="Center" Background="#22FFFFFF" ClipToBounds="True">
+                            <Grid Grid.Row="0" Grid.Column="0" Width="8" Height="96" VerticalAlignment="Bottom" HorizontalAlignment="Center" Background="{DynamicResource SpectrumMeterTrackBrush}" ClipToBounds="True">
                                 <Border VerticalAlignment="Bottom" Height="96" RenderTransformOrigin="0.5,1"
                                         Background="{Binding SpectrumBarBrush}" Opacity="0.92">
                                     <Border.RenderTransform>
@@ -476,12 +482,12 @@
                                     </Border.RenderTransform>
                                 </Border>
                                 <Border VerticalAlignment="Bottom" Height="96" RenderTransformOrigin="0.5,1"
-                                        Background="#80F8FAFC">
+                                        Background="{DynamicResource SpectrumRmsOverlayBrush}">
                                     <Border.RenderTransform>
                                         <ScaleTransform ScaleY="{Binding PlayerControl.RmsLeftScale}"/>
                                     </Border.RenderTransform>
                                 </Border>
-                                <Rectangle VerticalAlignment="Bottom" Height="2" Fill="#F8FAFC">
+                                <Rectangle VerticalAlignment="Bottom" Height="2" Fill="{DynamicResource SpectrumPeakHoldLineBrush}">
                                     <Rectangle.RenderTransform>
                                         <TranslateTransform Y="{Binding PlayerControl.PeakHoldLeftOffsetY}"/>
                                     </Rectangle.RenderTransform>
@@ -489,7 +495,7 @@
                             </Grid>
 
                             <!-- R Meter (96px fixed track, TranslateTransform 2px peak hold line) -->
-                            <Grid Grid.Row="0" Grid.Column="1" Width="8" Height="96" VerticalAlignment="Bottom" HorizontalAlignment="Center" Background="#22FFFFFF" ClipToBounds="True">
+                            <Grid Grid.Row="0" Grid.Column="1" Width="8" Height="96" VerticalAlignment="Bottom" HorizontalAlignment="Center" Background="{DynamicResource SpectrumMeterTrackBrush}" ClipToBounds="True">
                                 <Border VerticalAlignment="Bottom" Height="96" RenderTransformOrigin="0.5,1"
                                         Background="{Binding SpectrumBarBrush}" Opacity="0.92">
                                     <Border.RenderTransform>
@@ -497,51 +503,51 @@
                                     </Border.RenderTransform>
                                 </Border>
                                 <Border VerticalAlignment="Bottom" Height="96" RenderTransformOrigin="0.5,1"
-                                        Background="#80F8FAFC">
+                                        Background="{DynamicResource SpectrumRmsOverlayBrush}">
                                     <Border.RenderTransform>
                                         <ScaleTransform ScaleY="{Binding PlayerControl.RmsRightScale}"/>
                                     </Border.RenderTransform>
                                 </Border>
-                                <Rectangle VerticalAlignment="Bottom" Height="2" Fill="#F8FAFC">
+                                <Rectangle VerticalAlignment="Bottom" Height="2" Fill="{DynamicResource SpectrumPeakHoldLineBrush}">
                                     <Rectangle.RenderTransform>
                                         <TranslateTransform Y="{Binding PlayerControl.PeakHoldRightOffsetY}"/>
                                     </Rectangle.RenderTransform>
                                 </Rectangle>
                             </Grid>
 
-                            <TextBlock Grid.Row="1" Grid.Column="0" Text="L" FontSize="8.5" FontFamily="Consolas" Foreground="#94A3B8" HorizontalAlignment="Center" Margin="0,2,0,0"/>
-                            <TextBlock Grid.Row="1" Grid.Column="1" Text="R" FontSize="8.5" FontFamily="Consolas" Foreground="#94A3B8" HorizontalAlignment="Center" Margin="0,2,0,0"/>
+                            <TextBlock Grid.Row="1" Grid.Column="0" Text="L" FontSize="8.5" FontFamily="Consolas" Foreground="{DynamicResource SpectrumLabelForegroundBrush}" HorizontalAlignment="Center" Margin="0,2,0,0"/>
+                            <TextBlock Grid.Row="1" Grid.Column="1" Text="R" FontSize="8.5" FontFamily="Consolas" Foreground="{DynamicResource SpectrumLabelForegroundBrush}" HorizontalAlignment="Center" Margin="0,2,0,0"/>
                         </Grid>
 
                         <!-- Column 2: Numeric Cards (PEAK / RMS dBFS + Crest Factor DR + Status Badge) -->
                         <StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="4,0,0,0">
-                            <TextBlock Text="PEAK dBFS" FontSize="8" FontFamily="Consolas" Foreground="#94A3B8"/>
-                            <TextBlock Text="{Binding PlayerControl.PeakDbText}" FontSize="11" FontFamily="Consolas" FontWeight="SemiBold" Foreground="#F1F5F9" Margin="0,0,0,4"/>
+                            <TextBlock Text="PEAK dBFS" FontSize="8" FontFamily="Consolas" Foreground="{DynamicResource SpectrumLabelForegroundBrush}"/>
+                            <TextBlock Text="{Binding PlayerControl.PeakDbText}" FontSize="11" FontFamily="Consolas" FontWeight="SemiBold" Foreground="{DynamicResource SpectrumValuePrimaryForegroundBrush}" Margin="0,0,0,4"/>
 
-                            <TextBlock Text="RMS dBFS" FontSize="8" FontFamily="Consolas" Foreground="#94A3B8"/>
-                            <TextBlock Text="{Binding PlayerControl.RmsDbText}" FontSize="11" FontFamily="Consolas" FontWeight="SemiBold" Foreground="#CBD5E1" Margin="0,0,0,6"/>
+                            <TextBlock Text="RMS dBFS" FontSize="8" FontFamily="Consolas" Foreground="{DynamicResource SpectrumLabelForegroundBrush}"/>
+                            <TextBlock Text="{Binding PlayerControl.RmsDbText}" FontSize="11" FontFamily="Consolas" FontWeight="SemiBold" Foreground="{DynamicResource SpectrumValueSecondaryForegroundBrush}" Margin="0,0,0,6"/>
 
-                            <TextBlock Text="CREST (DR)" FontSize="8" FontFamily="Consolas" Foreground="#94A3B8"/>
+                            <TextBlock Text="CREST (DR)" FontSize="8" FontFamily="Consolas" Foreground="{DynamicResource SpectrumLabelForegroundBrush}"/>
                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,1,0,0">
-                                <TextBlock Text="{Binding PlayerControl.CrestFactorText}" FontSize="10.5" FontFamily="Consolas" FontWeight="Bold" Foreground="#F8FAFC" VerticalAlignment="Center"/>
+                                <TextBlock Text="{Binding PlayerControl.CrestFactorText}" FontSize="10.5" FontFamily="Consolas" FontWeight="Bold" Foreground="{DynamicResource SpectrumValueHighlightForegroundBrush}" VerticalAlignment="Center"/>
                                 <Border CornerRadius="3" Padding="4,1" Margin="5,0,0,0" VerticalAlignment="Center">
                                     <Border.Style>
                                         <Style TargetType="Border">
-                                            <Setter Property="Background" Value="#334155"/>
+                                            <Setter Property="Background" Value="{DynamicResource SpectrumStatusNeutralBadgeBrush}"/>
                                             <Style.Triggers>
                                                 <DataTrigger Binding="{Binding PlayerControl.CrestFactorStatus}" Value="WIDE">
-                                                    <Setter Property="Background" Value="#059669"/>
+                                                    <Setter Property="Background" Value="{DynamicResource SpectrumStatusGoodBadgeBrush}"/>
                                                 </DataTrigger>
                                                 <DataTrigger Binding="{Binding PlayerControl.CrestFactorStatus}" Value="NORM">
-                                                    <Setter Property="Background" Value="#0284C7"/>
+                                                    <Setter Property="Background" Value="{DynamicResource SpectrumStatusNormalBadgeBrush}"/>
                                                 </DataTrigger>
                                                 <DataTrigger Binding="{Binding PlayerControl.CrestFactorStatus}" Value="LOUD">
-                                                    <Setter Property="Background" Value="#D97706"/>
+                                                    <Setter Property="Background" Value="{DynamicResource SpectrumStatusWarnBadgeBrush}"/>
                                                 </DataTrigger>
                                             </Style.Triggers>
                                         </Style>
                                     </Border.Style>
-                                    <TextBlock Text="{Binding PlayerControl.CrestFactorStatus}" FontSize="8" FontFamily="Consolas" FontWeight="Bold" Foreground="#FFFFFF"/>
+                                    <TextBlock Text="{Binding PlayerControl.CrestFactorStatus}" FontSize="8" FontFamily="Consolas" FontWeight="Bold" Foreground="{DynamicResource SpectrumBadgeForegroundBrush}"/>
                                 </Border>
                             </StackPanel>
                         </StackPanel>
@@ -610,7 +616,7 @@
 
                 <!-- Right Pane: Signal Path / Limiter GR / Spectral Centroid / 3-Band Energy Ratio -->
                 <Border x:Name="RightTelemetryPane" Grid.Column="2"
-                        BorderBrush="#22FFFFFF" BorderThickness="1,0,0,0"
+                        BorderBrush="{DynamicResource SpectrumDividerBrush}" BorderThickness="1,0,0,0"
                         Padding="10,2,2,2" Margin="8,2,0,2">
                     <Grid VerticalAlignment="Center">
                         <Grid.RowDefinitions>
@@ -622,40 +628,40 @@
                         <!-- Row 0: SIGNAL PATH Block -->
                         <StackPanel Grid.Row="0" Margin="0,0,0,7" ToolTip="{Binding PlayerControl.SignalPathDetailToolTip}">
                             <Grid Margin="0,0,0,3">
-                                <TextBlock Text="SIGNAL PATH" FontSize="8" FontFamily="Consolas" FontWeight="Bold" Foreground="#94A3B8" VerticalAlignment="Center"/>
+                                <TextBlock Text="SIGNAL PATH" FontSize="8" FontFamily="Consolas" FontWeight="Bold" Foreground="{DynamicResource SpectrumLabelForegroundBrush}" VerticalAlignment="Center"/>
                                 <Border HorizontalAlignment="Right" CornerRadius="3" Padding="4,1">
                                     <Border.Style>
                                         <Style TargetType="Border">
-                                            <Setter Property="Background" Value="#334155"/>
+                                            <Setter Property="Background" Value="{DynamicResource SpectrumStatusNeutralBadgeBrush}"/>
                                             <Setter Property="Visibility" Value="Visible"/>
                                             <Style.Triggers>
                                                 <DataTrigger Binding="{Binding PlayerControl.SignalPathBadgeText}" Value="">
                                                     <Setter Property="Visibility" Value="Collapsed"/>
                                                 </DataTrigger>
                                                 <DataTrigger Binding="{Binding PlayerControl.IsSignalPathBitExact}" Value="True">
-                                                    <Setter Property="Background" Value="#059669"/>
+                                                    <Setter Property="Background" Value="{DynamicResource SpectrumStatusGoodBadgeBrush}"/>
                                                 </DataTrigger>
                                                 <DataTrigger Binding="{Binding PlayerControl.IsSignalPathResampled}" Value="True">
-                                                    <Setter Property="Background" Value="#D97706"/>
+                                                    <Setter Property="Background" Value="{DynamicResource SpectrumStatusWarnBadgeBrush}"/>
                                                 </DataTrigger>
                                             </Style.Triggers>
                                         </Style>
                                     </Border.Style>
-                                    <TextBlock Text="{Binding PlayerControl.SignalPathBadgeText}" FontSize="7.5" FontFamily="Consolas" FontWeight="Bold" Foreground="#FFFFFF"/>
+                                    <TextBlock Text="{Binding PlayerControl.SignalPathBadgeText}" FontSize="7.5" FontFamily="Consolas" FontWeight="Bold" Foreground="{DynamicResource SpectrumBadgeForegroundBrush}"/>
                                 </Border>
                             </Grid>
 
                             <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                <Border Background="#22FFFFFF" CornerRadius="3" Padding="4,1" Margin="0,0,3,2">
-                                    <TextBlock Text="{Binding PlayerControl.SignalSourceLabel}" FontSize="8.5" FontFamily="Consolas" FontWeight="SemiBold" Foreground="#F1F5F9"/>
+                                <Border Background="{DynamicResource SpectrumChipBackgroundBrush}" CornerRadius="3" Padding="4,1" Margin="0,0,3,2">
+                                    <TextBlock Text="{Binding PlayerControl.SignalSourceLabel}" FontSize="8.5" FontFamily="Consolas" FontWeight="SemiBold" Foreground="{DynamicResource SpectrumValuePrimaryForegroundBrush}"/>
                                 </Border>
-                                <TextBlock Text="→" FontSize="8.5" Foreground="#64748B" VerticalAlignment="Center" Margin="0,0,3,2"/>
-                                <Border Background="#22FFFFFF" CornerRadius="3" Padding="4,1" Margin="0,0,3,2">
-                                    <TextBlock Text="{Binding PlayerControl.SignalDspLabel}" FontSize="8.5" FontFamily="Consolas" Foreground="#CBD5E1"/>
+                                <TextBlock Text="→" FontSize="8.5" Foreground="{DynamicResource SpectrumArrowForegroundBrush}" VerticalAlignment="Center" Margin="0,0,3,2"/>
+                                <Border Background="{DynamicResource SpectrumChipBackgroundBrush}" CornerRadius="3" Padding="4,1" Margin="0,0,3,2">
+                                    <TextBlock Text="{Binding PlayerControl.SignalDspLabel}" FontSize="8.5" FontFamily="Consolas" Foreground="{DynamicResource SpectrumValueSecondaryForegroundBrush}"/>
                                 </Border>
-                                <TextBlock Text="→" FontSize="8.5" Foreground="#64748B" VerticalAlignment="Center" Margin="0,0,3,2"/>
-                                <Border Background="#22FFFFFF" CornerRadius="3" Padding="4,1" Margin="0,0,0,2">
-                                    <TextBlock Text="{Binding PlayerControl.SignalOutputLabel}" FontSize="8.5" FontFamily="Consolas" FontWeight="SemiBold" Foreground="#38BDF8"/>
+                                <TextBlock Text="→" FontSize="8.5" Foreground="{DynamicResource SpectrumArrowForegroundBrush}" VerticalAlignment="Center" Margin="0,0,3,2"/>
+                                <Border Background="{DynamicResource SpectrumChipBackgroundBrush}" CornerRadius="3" Padding="4,1" Margin="0,0,0,2">
+                                    <TextBlock Text="{Binding PlayerControl.SignalOutputLabel}" FontSize="8.5" FontFamily="Consolas" FontWeight="SemiBold" Foreground="{DynamicResource SpectrumSignalOutputForegroundBrush}"/>
                                 </Border>
                             </WrapPanel>
                         </StackPanel>
@@ -671,23 +677,23 @@
                             <!-- Left Card: Limiter GR -->
                             <StackPanel Grid.Column="0">
                                 <Grid>
-                                    <TextBlock Text="LIMITER GR" FontSize="7.5" FontFamily="Consolas" Foreground="#94A3B8"/>
+                                    <TextBlock Text="LIMITER GR" FontSize="7.5" FontFamily="Consolas" Foreground="{DynamicResource SpectrumLabelForegroundBrush}"/>
                                     <TextBlock Text="{Binding PlayerControl.LimiterGrText}" HorizontalAlignment="Right"
                                                FontSize="8.5" FontFamily="Consolas" FontWeight="SemiBold">
                                         <TextBlock.Style>
                                             <Style TargetType="TextBlock">
-                                                <Setter Property="Foreground" Value="#CBD5E1"/>
+                                                <Setter Property="Foreground" Value="{DynamicResource SpectrumValueSecondaryForegroundBrush}"/>
                                                 <Style.Triggers>
                                                     <DataTrigger Binding="{Binding PlayerControl.IsLimiterGrActive}" Value="True">
-                                                        <Setter Property="Foreground" Value="#F59E0B"/>
+                                                        <Setter Property="Foreground" Value="{DynamicResource SpectrumLimiterActiveBrush}"/>
                                                     </DataTrigger>
                                                 </Style.Triggers>
                                             </Style>
                                         </TextBlock.Style>
                                     </TextBlock>
                                 </Grid>
-                                <Grid Height="5" Background="#22FFFFFF" Margin="0,3,0,0" ClipToBounds="True">
-                                    <Border Background="#F59E0B" RenderTransformOrigin="1,0.5">
+                                <Grid Height="5" Background="{DynamicResource SpectrumMeterTrackBrush}" Margin="0,3,0,0" ClipToBounds="True">
+                                    <Border Background="{DynamicResource SpectrumLimiterActiveBrush}" RenderTransformOrigin="1,0.5">
                                         <Border.RenderTransform>
                                             <ScaleTransform ScaleX="{Binding PlayerControl.LimiterGrScale}"/>
                                         </Border.RenderTransform>
@@ -697,9 +703,9 @@
 
                             <!-- Right Card: Spectral Centroid -->
                             <StackPanel Grid.Column="2">
-                                <TextBlock Text="CENTROID" FontSize="7.5" FontFamily="Consolas" Foreground="#94A3B8"/>
+                                <TextBlock Text="CENTROID" FontSize="7.5" FontFamily="Consolas" Foreground="{DynamicResource SpectrumLabelForegroundBrush}"/>
                                 <TextBlock Text="{Binding PlayerControl.SpectralCentroidText}"
-                                           FontSize="10.5" FontFamily="Consolas" FontWeight="SemiBold" Foreground="#F1F5F9" Margin="0,1,0,0"/>
+                                           FontSize="10.5" FontFamily="Consolas" FontWeight="SemiBold" Foreground="{DynamicResource SpectrumValuePrimaryForegroundBrush}" Margin="0,1,0,0"/>
                             </StackPanel>
                         </Grid>
 
@@ -712,28 +718,28 @@
                                     <ColumnDefinition Width="*"/>
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Grid.Column="0" Orientation="Horizontal">
-                                    <TextBlock Text="L " FontSize="8" FontFamily="Consolas" Foreground="#38BDF8" FontWeight="Bold"/>
-                                    <TextBlock Text="{Binding PlayerControl.LowBandPercentText}" FontSize="8" FontFamily="Consolas" Foreground="#CBD5E1"/>
+                                    <TextBlock Text="L " FontSize="8" FontFamily="Consolas" Foreground="{DynamicResource SpectrumLowBandBrush}" FontWeight="Bold"/>
+                                    <TextBlock Text="{Binding PlayerControl.LowBandPercentText}" FontSize="8" FontFamily="Consolas" Foreground="{DynamicResource SpectrumValueSecondaryForegroundBrush}"/>
                                 </StackPanel>
                                 <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Center">
-                                    <TextBlock Text="M " FontSize="8" FontFamily="Consolas" Foreground="#34D399" FontWeight="Bold"/>
-                                    <TextBlock Text="{Binding PlayerControl.MidBandPercentText}" FontSize="8" FontFamily="Consolas" Foreground="#CBD5E1"/>
+                                    <TextBlock Text="M " FontSize="8" FontFamily="Consolas" Foreground="{DynamicResource SpectrumMidBandBrush}" FontWeight="Bold"/>
+                                    <TextBlock Text="{Binding PlayerControl.MidBandPercentText}" FontSize="8" FontFamily="Consolas" Foreground="{DynamicResource SpectrumValueSecondaryForegroundBrush}"/>
                                 </StackPanel>
                                 <StackPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right">
-                                    <TextBlock Text="H " FontSize="8" FontFamily="Consolas" Foreground="#FBBF24" FontWeight="Bold"/>
-                                    <TextBlock Text="{Binding PlayerControl.HighBandPercentText}" FontSize="8" FontFamily="Consolas" Foreground="#CBD5E1"/>
+                                    <TextBlock Text="H " FontSize="8" FontFamily="Consolas" Foreground="{DynamicResource SpectrumHighBandBrush}" FontWeight="Bold"/>
+                                    <TextBlock Text="{Binding PlayerControl.HighBandPercentText}" FontSize="8" FontFamily="Consolas" Foreground="{DynamicResource SpectrumValueSecondaryForegroundBrush}"/>
                                 </StackPanel>
                             </Grid>
 
-                            <Grid Height="6" Background="#22FFFFFF" ClipToBounds="True">
+                            <Grid Height="6" Background="{DynamicResource SpectrumMeterTrackBrush}" ClipToBounds="True">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="{Binding PlayerControl.LowBandGridLength}"/>
                                     <ColumnDefinition Width="{Binding PlayerControl.MidBandGridLength}"/>
                                     <ColumnDefinition Width="{Binding PlayerControl.HighBandGridLength}"/>
                                 </Grid.ColumnDefinitions>
-                                <Border Grid.Column="0" Background="#38BDF8"/>
-                                <Border Grid.Column="1" Background="#34D399"/>
-                                <Border Grid.Column="2" Background="#FBBF24"/>
+                                <Border Grid.Column="0" Background="{DynamicResource SpectrumLowBandBrush}"/>
+                                <Border Grid.Column="1" Background="{DynamicResource SpectrumMidBandBrush}"/>
+                                <Border Grid.Column="2" Background="{DynamicResource SpectrumHighBandBrush}"/>
                             </Grid>
                         </StackPanel>
                     </Grid>
