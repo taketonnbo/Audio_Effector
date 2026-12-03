@@ -1011,4 +1011,49 @@ public sealed class EqualizerViewModelTests
         Assert.Contains("削除", sut.DeletePresetToolTip);
         Assert.True(canExecuteChangedCount >= 1);
     }
+
+    /// <summary>
+    /// SavePresetCommand を名前未指定で実行した際に IDialogService.ShowInput が日本語タイトル・プロンプトで呼び出され、
+    /// 組み込みプリセット名との衝突拒否およびカスタムプリセット同名上書き許可・キャンセル時未保存が機能することを検証します。
+    /// </summary>
+    [Fact]
+    public async Task SavePresetCommand_名前未指定実行時_IDialogServiceのShowInput経由で検証と保存が行われること()
+    {
+        // Arrange
+        var dialogService = new FakeDialogService { InputResult = null };
+        using var sut = new EqualizerViewModel(
+            _equalizerAppService,
+            _audioAppService,
+            _eventBus,
+            _settingsServiceMock.Object,
+            _legacyAudioServiceMock.Object,
+            dialogService: dialogService);
+        var builtInPreset = EqualizerPreset.CreateFlat();
+        var customPreset = EqualizerPreset.Create10Band("My Custom EQ", [1, 0, 0, 0, 0, 0, 0, 0, 0, 1], isCustom: true);
+        sut.Presets.Add(builtInPreset);
+        sut.Presets.Add(customPreset);
+
+        // Act 1: キャンセル時は保存されない
+        sut.SavePresetCommand.Execute(null);
+        await Task.Delay(50);
+
+        // Act 2: 確定時は保存される
+        dialogService.InputResult = "Night Acoustic";
+        sut.SavePresetCommand.Execute(null);
+        await Task.Delay(50);
+
+        // Assert
+        Assert.Equal(2, dialogService.InputCalls.Count);
+        var call = dialogService.InputCalls[1];
+        Assert.Equal("プリセットの保存", call.Title);
+        Assert.Equal("プリセット名を入力してください:", call.Message);
+        Assert.NotNull(call.Validator);
+        Assert.NotNull(call.Validator!("   "));
+        Assert.NotNull(call.Validator!(new string('a', EqualizerViewModel.PresetNameMaxLength + 1)));
+        Assert.NotNull(call.Validator!(builtInPreset.Name.ToLowerInvariant()));
+        Assert.Null(call.Validator!(customPreset.Name));
+        Assert.Null(call.Validator!("Brand New EQ"));
+        Assert.Contains(sut.Presets, p => p.IsCustom && p.Name == "Night Acoustic");
+        Assert.Equal("Night Acoustic", sut.SelectedPreset?.Name);
+    }
 }

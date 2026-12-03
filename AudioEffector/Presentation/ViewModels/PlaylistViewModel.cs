@@ -539,19 +539,27 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
         return tracks;
     }
 
+    /// <summary>
+    /// プレイリスト名の最大文字数
+    /// </summary>
+    internal const int PlaylistNameMaxLength = InputBox.DefaultMaxLength;
+
     private void CreatePlaylist(object? parameter)
     {
         string? name = parameter as string;
         if (string.IsNullOrWhiteSpace(name))
         {
-            var inputBox = new InputBox("Enter playlist name:");
-            SetDialogOwner(inputBox);
-            if (inputBox.ShowDialog() != true)
+            EnsurePlaylistsLoaded();
+            name = _dialogService.ShowInput(
+                message: "プレイリスト名を入力してください:",
+                title: "新規プレイリスト",
+                defaultText: string.Empty,
+                maxLength: PlaylistNameMaxLength,
+                validator: input => ValidatePlaylistName(input));
+            if (string.IsNullOrWhiteSpace(name))
             {
                 return;
             }
-
-            name = inputBox.InputText;
         }
 
         if (string.IsNullOrWhiteSpace(name))
@@ -651,14 +659,52 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
             return;
         }
 
-        var inputBox = new InputBox("新しい名前を入力してください:", playlist.Name);
-        SetDialogOwner(inputBox);
-        if (inputBox.ShowDialog() != true || string.IsNullOrWhiteSpace(inputBox.InputText))
+        EnsurePlaylistsLoaded();
+        string? newName = _dialogService.ShowInput(
+            message: "新しいプレイリスト名を入力してください:",
+            title: "プレイリスト名の変更",
+            defaultText: playlist.Name,
+            maxLength: PlaylistNameMaxLength,
+            validator: input => ValidatePlaylistName(input, excludingPlaylist: playlist));
+        if (string.IsNullOrWhiteSpace(newName))
         {
             return;
         }
 
-        RenamePlaylistCore(playlist, inputBox.InputText);
+        RenamePlaylistCore(playlist, newName);
+    }
+
+    /// <summary>
+    /// プレイリスト名の空文字・文字数上限・重複を検証し、エラーメッセージを返します（正常時は <see langword="null"/>）
+    /// </summary>
+    /// <param name="input">入力されたプレイリスト名</param>
+    /// <param name="excludingPlaylist">重複判定から除外する自身のプレイリスト（リネーム時）</param>
+    /// <returns>エラーメッセージ。有効な場合は <see langword="null"/></returns>
+    internal string? ValidatePlaylistName(string? input, UserPlaylist? excludingPlaylist = null)
+    {
+        string trimmed = (input ?? string.Empty).Trim();
+        if (string.IsNullOrEmpty(trimmed))
+        {
+            return "プレイリスト名を入力してください。";
+        }
+
+        if (trimmed.Length > PlaylistNameMaxLength)
+        {
+            return $"プレイリスト名は {PlaylistNameMaxLength} 文字以内で入力してください。";
+        }
+
+        EnsurePlaylistsLoaded();
+        bool isDuplicate = UserPlaylists.Any(p =>
+            !ReferenceEquals(p, excludingPlaylist)
+            && (excludingPlaylist == null || p.Id != excludingPlaylist.Id)
+            && string.Equals(p.Name.Trim(), trimmed, StringComparison.OrdinalIgnoreCase));
+
+        if (isDuplicate)
+        {
+            return "同じ名前のプレイリストが既に存在します。";
+        }
+
+        return null;
     }
 
     /// <summary>
