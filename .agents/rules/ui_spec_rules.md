@@ -75,7 +75,7 @@ description: Audio EffectorにおけるUI仕様書作成ルール。デザイン
   - UI仕様書内で色を指定する際は、必ず定義済みのデザイントークン名（`WindowBackgroundBrush`, `PanelBackgroundBrush`, `NeonCyanBrush`, `BorderBrush`, `TextForegroundBrush` 等）を主キーとして記述してください。
 - **XAML 実装における色直書き禁止・リソース整合性ルール（自動検証ガード）**:
   - **`Presentation/Views/` 配下および `App.xaml` での色直書き禁止**: HEX カラー（`#RGB`, `#ARGB`, `#RRGGBB`, `#AARRGGBB`）および名前付き色（`Transparent` を除く `White`, `Black`, `Red` 等）を属性値・`Setter`・`<Color>` 要素へ直書きしてはなりません。必ず `{DynamicResource <トークン名>}` を使用してください。
-  - **未定義リソース参照禁止**: すべての `{DynamicResource}` / `{StaticResource}` 参照（属性構文・要素構文を含む）は、共通リソース辞書群（`DarkTheme.xaml` / `LightTheme.xaml` / `ScrollBarResources.xaml` / `TitleBarResources.xaml` / `SpectrumAnalyzerResources.xaml` / `App.xaml`）または当該 XAML ファイル内のローカルリソースに定義済みでなければなりません。
+  - **未定義リソース参照禁止**: すべての `{DynamicResource}` / `{StaticResource}` 参照（属性構文・要素構文を含む）は、共通リソース辞書群（`DarkTheme.xaml` / `LightTheme.xaml` / `CommonControlStyles.xaml` / `ScrollBarResources.xaml` / `TitleBarResources.xaml` / `SpectrumAnalyzerResources.xaml` / `App.xaml`）または当該 XAML ファイル内のローカルリソースに定義済みでなければなりません。
   - **Dark / Light キー一致要件**: `DarkTheme.xaml` と `LightTheme.xaml` のリソースキー集合（ランタイムロード結果および XAML `x:Key` 定義の双方）は完全に一致させる必要があります。
   - **透過対象サーフェスと不透明維持サーフェスの分離**: カード・パネル等の透過対象サーフェスには `SurfaceCardBrush` / `SurfaceCardBorderBrush` / `SurfacePanelBrush` / `SurfacePanelBorderBrush` を使用し、入力欄・ドロップダウン・ポップアップ・コンテキストメニュー・ダイアログ・タイトルバー・ステータスバーには不透明維持サーフェス（`ControlBackgroundBrush` / `BorderBrush` / `PanelBackgroundBrush` / `TitleBar*Brush` 等）を使用してください（詳細は [01_デザイントークン仕様書.md](../../設計/デザインシステム/01_デザイントークン仕様書.md) 参照）。
   - **例外辞書（計器専用固定パレット）**: スペクトラムアナライザの暗色計器コンソール固定色は [`SpectrumAnalyzerResources.xaml`](../../AudioEffector/Presentation/Themes/SpectrumAnalyzerResources.xaml) に分離して管理し、通常 UI 画面への流用を禁止します。
@@ -91,12 +91,20 @@ description: Audio EffectorにおけるUI仕様書作成ルール。デザイン
   - フォントサイズはデザイントークンのスケール（`Display: 24pt`, `Header1: 20pt`, `Header2: 16pt`, `Subheader: 14pt`, `Body: 13pt`, `Caption: 11pt`, `Micro: 9pt`）から選択し、中途半端な独自サイズ（例: 13.5pt, 15ptなど）を新設しないでください。
 - **4pxグリッド・スペーシングの遵守**:
   - 余白（Padding, Margin, Gap）は `4pxベースグリッド`（2px, 4px, 8px, 12px, 16px, 24px, 32px）を遵守してください。
-- **角丸トークンの遵守**:
-  - コントロールには `Radius.Small (4px)`、カード・パネルには `Radius.Medium (8px)`、円形ボタン・バブルには `Radius.Pill (9999px)` を適用してください。
+- **標準角丸スケールの遵守（4 / 6 / 8 / 12）**:
+  - 標準コントロール（ボタン・入力欄・検索ボックス・コンボボックス・バッジ・リスト行）には `4px`、ダイアログ内セクション・行ボタン・浮遊パネル・トースト通知には `6px`、コンテンツカードには `8px`、ピル型タグチップ・状態トグル・主要カードには `12px`、円形ボタン・バブルには `Radius.Pill (9999px)` を適用してください。
 
-### 3.2 共通コントロールスタイルの適用 (`02_共通コントロールスタイル仕様書.md`)
-- コントロールの記述には、共通仕様書で標準化されたバリアント（PrimaryButton, SecondaryButton, SubtleButton, SearchBox, NeonSliderStyle, VirtualizedListBox 等）を明記してください。
-- リスト項目には、行選択時の**「左端ネオンシアンアクセント縦バー（幅3px）」**およびホバーハイライト仕様を漏れなく定義してください。
+### 3.2 共通コントロールスタイルの優先利用ルール (`02_共通コントロールスタイル仕様書.md`)
+- **`CommonControlStyles.xaml` の優先利用とローカル重複スタイル禁止**:
+  - 新規画面の作成および既存画面の改修時は、View 内に同等機能のローカルスタイルを重複定義せず、必ず [`CommonControlStyles.xaml`](../../AudioEffector/Presentation/Themes/CommonControlStyles.xaml) に定義された共通スタイル群（サーフェス・ダイアログ・ボタン・入力欄・コンボボックス・バッジ/タグチップ・タブ/セグメント・リスト行・列ヘッダ・進捗ゲージ・縦スライダーの全 27 キー）を優先利用してください。
+- **`{DynamicResource}` 参照の必須化と要素属性による微調整**:
+  - 共通スタイルはテーマ切替へ動的追従させるため必ず `Style="{DynamicResource <StyleKey>}"` で参照してください。
+  - 幅・高さ・余白・配置等の画面固有調整は、共通スタイルを適用した上で要素属性（`Width` / `Height` / `Padding` / `Margin` 等）の個別指定で対応します（WPF の仕様上 `Style.BasedOn` に `DynamicResource` は使用できません）。
+- **透過サーフェスと不透明維持スタイルの厳格な使い分け**:
+  - ワークスペース内の透過対象カード・パネルには `SurfaceCardBorderStyle` / `SurfacePanelBorderStyle` を適用し、ダイアログ・入力欄・コンボボックス・ポップアップ・トースト通知等の不透明維持領域には `DialogSectionCardStyle` / `StandardTextBoxStyle` / `SearchBoxBorderStyle` / `NeonComboBoxStyle` 等の不透明維持スタイルを適用してください。
+- **仕様書へのスタイルキー明記**:
+  - UI 仕様書のコントロール一覧には、適用する共通スタイルキー（例: `PrimaryButtonStyle`, `SecondaryButtonStyle`, `StandardTextBoxStyle`, `NeonComboBoxStyle`, `SurfaceCardBorderStyle`, `StandardListBoxItemStyle` 等）を明記してください。
+  - 楽曲・コレクション系のリスト項目には、行選択時の**「左端ネオンシアンアクセント縦バー（幅 3px）」**およびホバーハイライト仕様を漏れなく定義してください。
 
 ### 3.3 選択状態を持つ WPF ボタンのホバー配色・トリガー設計規約
 選択状態（`IsSelected` / `IsChecked` / モード選択等）を持つ WPF ボタン（セグメントボタン・トグルボタン・タグチップ等）を設計・実装する際は、Dark / Light 両テーマでの視認性破綻を防ぐため、以下の規約を厳守してください：
