@@ -869,6 +869,38 @@ public class ThemeResourceTests
     }
 
     /// <summary>
+    /// FindUndefinedResourceReferences において、KeyBinding の Key 属性など x:Key 以外の Key 属性が
+    /// ローカル定義済みリソースとして誤登録されず、同名の未定義リソース参照が確実に検出されることを検証します。
+    /// </summary>
+    [Fact]
+    public void FindUndefinedResourceReferences_KeyBindingのKey属性がある場合_ローカルリソースとして誤登録せず未定義検出すること()
+    {
+        // Arrange
+        const string samplePath = "AudioEffector/Presentation/Views/SampleKeyBindingView.xaml";
+        var sharedKeys = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "WindowBackgroundBrush"
+        };
+        const string xaml = """
+            <UserControl xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+                <UserControl.InputBindings>
+                    <KeyBinding Key="Return" Command="{Binding AddTagCommand}" />
+                </UserControl.InputBindings>
+                <Grid Background="{DynamicResource Return}" />
+            </UserControl>
+            """;
+
+        // Act
+        var sut = FindUndefinedResourceReferences(samplePath, xaml, sharedKeys);
+
+        // Assert
+        var violation = Assert.Single(sut);
+        Assert.Contains($"{samplePath}(6):", violation, StringComparison.Ordinal);
+        Assert.Contains("'Return'", violation, StringComparison.Ordinal);
+    }
+
+    /// <summary>
     /// CompareThemeResourceKeys において、DarkTheme / LightTheme のキー不一致時に
     /// 不足キー・余剰キーが明確に出力され、完全一致時は一致と判定されることを検証します。
     /// </summary>
@@ -899,6 +931,8 @@ public class ThemeResourceTests
         Assert.Empty(matchingResult.OnlyInLight);
         Assert.Equal(string.Empty, matchingResult.FormatMessage());
     }
+
+    private static readonly XNamespace XamlNamespace = "http://schemas.microsoft.com/winfx/2006/xaml";
 
     private static readonly HashSet<string> DisallowedNamedColors = typeof(Colors)
         .GetProperties(BindingFlags.Public | BindingFlags.Static)
@@ -1149,7 +1183,7 @@ public class ThemeResourceTests
         {
             foreach (XAttribute attr in element.Attributes())
             {
-                if (string.Equals(attr.Name.LocalName, "Key", StringComparison.Ordinal))
+                if (attr.Name == XamlNamespace + "Key")
                 {
                     string key = attr.Value.Trim();
                     if (!string.IsNullOrEmpty(key) && !key.StartsWith('{'))
