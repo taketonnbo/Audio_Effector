@@ -126,7 +126,7 @@ public sealed class LibraryApplicationServiceTests : IDisposable
 
         // Assert
         Assert.Equal(2, actual.Count);
-        mockTrackRepo.Verify(r => r.SaveRangeAsync(It.Is<IEnumerable<Track>>(ts => ts.Count() == 2), It.IsAny<CancellationToken>()), Times.Once);
+        mockTrackRepo.Verify(r => r.SyncAvailabilityAsync(It.Is<IEnumerable<Track>>(ts => ts.Count() == 2), It.IsAny<CancellationToken>()), Times.Once);
     }
 
     /// <summary>
@@ -221,7 +221,7 @@ public sealed class LibraryApplicationServiceTests : IDisposable
         var t3 = CreateSampleTrack("Track 3", "Artist B", "Album Y", filePath: @"D:\Moved\Track3.flac");
 
         var mockTrackRepo = new Mock<ITrackRepository>();
-        mockTrackRepo.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+        mockTrackRepo.Setup(r => r.GetAvailableAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync([t1, t2, t3]);
 
         var mockFavRepo = new Mock<IFavoriteRepository>();
@@ -315,7 +315,7 @@ public sealed class LibraryApplicationServiceTests : IDisposable
         // Arrange
         var editedTrack = CreateSampleTrack("Updated Title", "Updated Artist", "Updated Album", filePath: @"D:\Music\Track.flac");
         var mockTrackRepo = new Mock<ITrackRepository>();
-        mockTrackRepo.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+        mockTrackRepo.Setup(r => r.GetAvailableAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync([editedTrack]);
 
         var mockFavRepo = new Mock<IFavoriteRepository>();
@@ -354,7 +354,7 @@ public sealed class LibraryApplicationServiceTests : IDisposable
         var track3 = new Track(TrackId.New(), AudioPath.Create(@"C:\Music\3.flac"), "Track 3", "Artist A", "Album X", TimeSpan.FromSeconds(220), trackNumber: 3, genre: "Rock");
 
         var mockTrackRepo = new Mock<ITrackRepository>();
-        mockTrackRepo.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+        mockTrackRepo.Setup(r => r.GetAvailableAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync([track2, track3, track1]);
 
         var mockFavRepo = new Mock<IFavoriteRepository>();
@@ -447,7 +447,7 @@ public sealed class LibraryApplicationServiceTests : IDisposable
             addedAt: DateTime.UtcNow);
 
         var mockTrackRepo = new Mock<ITrackRepository>();
-        mockTrackRepo.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+        mockTrackRepo.Setup(r => r.GetAvailableAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync([renamedTrack, originalTrack]);
 
         var mockFavRepo = new Mock<IFavoriteRepository>();
@@ -505,41 +505,46 @@ public sealed class LibraryApplicationServiceTests : IDisposable
     }
 
     /// <summary>
-    /// SyncLibraryTracksAsync が同一パスの既存 TrackId を維持したうえで、更新・新規追加・削除を ReplaceAllAsync で一括同期することを検証します。
+    /// SyncLibraryTracksAsync が既存トラックとの多段照合で TrackId を維持したうえで、SyncAvailabilityAsync へ渡すことを検証します。
     /// </summary>
     [Fact]
-    public async Task SyncLibraryTracksAsync_既存トラック更新と追加削除_既存IDを維持してReplaceAllAsyncへ渡されること()
+    public async Task SyncLibraryTracksAsync_既存トラック更新と移動追加_多段照合で既存IDを維持してSyncAvailabilityAsyncへ渡されること()
     {
         // Arrange
         var existingId = TrackId.New();
+        var movedId = TrackId.New();
+        var sharedHash = AudioContentHash.From(new string('c', 64));
         var existingTrack = new Track(existingId, AudioPath.Create(@"C:\Music\keep.mp4"), "Old Title", "Old Artist", "Album", TimeSpan.FromSeconds(180));
-        var removedTrack = new Track(TrackId.New(), AudioPath.Create(@"C:\Music\removed.mp3"), "Removed", "Artist", "Album", TimeSpan.FromSeconds(120));
+        var movedExistingTrack = new Track(movedId, AudioPath.Create(@"C:\Music\old\moved.flac"), "Moved Song", "Artist", "Album", TimeSpan.FromSeconds(120), contentHash: sharedHash, isAvailable: false);
 
         var updatedKeepTrack = new Track(TrackId.New(), AudioPath.Create(@"C:\Music\keep.mp4"), "New Title", "New Artist", "Album", TimeSpan.FromSeconds(180));
+        var movedNewTrack = new Track(TrackId.New(), AudioPath.Create(@"D:\NewFolder\moved_renamed.flac"), "Moved Song", "Artist", "Album", TimeSpan.FromSeconds(120), contentHash: sharedHash);
         var addedTrack = new Track(TrackId.New(), AudioPath.Create(@"C:\Music\added.flac"), "Added", "Artist B", "Album B", TimeSpan.FromSeconds(200));
 
         var mockTrackRepo = new Mock<ITrackRepository>();
         mockTrackRepo.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
-            .ReturnsAsync([existingTrack, removedTrack]);
+            .ReturnsAsync([existingTrack, movedExistingTrack]);
 
-        List<Track>? replacedTracks = null;
-        mockTrackRepo.Setup(r => r.ReplaceAllAsync(It.IsAny<IEnumerable<Track>>(), It.IsAny<CancellationToken>()))
-            .Callback<IEnumerable<Track>, CancellationToken>((ts, _) => replacedTracks = ts.ToList())
+        List<Track>? syncedTracks = null;
+        mockTrackRepo.Setup(r => r.SyncAvailabilityAsync(It.IsAny<IEnumerable<Track>>(), It.IsAny<CancellationToken>()))
+            .Callback<IEnumerable<Track>, CancellationToken>((ts, _) => syncedTracks = ts.ToList())
             .Returns(Task.CompletedTask);
 
         var sut = new LibraryApplicationService(mockTrackRepo.Object, new Mock<IFavoriteRepository>().Object, new FakeMetadataExtractor(), new Mock<IEventBus>().Object);
 
         // Act
-        await sut.SyncLibraryTracksAsync([updatedKeepTrack, addedTrack]);
+        await sut.SyncLibraryTracksAsync([updatedKeepTrack, movedNewTrack, addedTrack]);
 
         // Assert
-        Assert.NotNull(replacedTracks);
-        Assert.Equal(2, replacedTracks.Count);
-        Track syncedKeep = Assert.Single(replacedTracks, t => t.FilePath == @"C:\Music\keep.mp4");
+        Assert.NotNull(syncedTracks);
+        Assert.Equal(3, syncedTracks.Count);
+        Track syncedKeep = Assert.Single(syncedTracks, t => t.FilePath == @"C:\Music\keep.mp4");
         Assert.Equal(existingId, syncedKeep.Id);
         Assert.Equal("New Title", syncedKeep.Title);
-        Assert.Contains(replacedTracks, t => t.Id == addedTrack.Id && t.Title == "Added");
-        Assert.DoesNotContain(replacedTracks, t => t.FilePath == @"C:\Music\removed.mp3");
+        Track syncedMoved = Assert.Single(syncedTracks, t => t.FilePath == @"D:\NewFolder\moved_renamed.flac");
+        Assert.Equal(movedId, syncedMoved.Id);
+        Assert.True(syncedMoved.IsAvailable);
+        Assert.Contains(syncedTracks, t => t.Id == addedTrack.Id && t.Title == "Added");
     }
 
     /// <summary>
@@ -554,7 +559,7 @@ public sealed class LibraryApplicationServiceTests : IDisposable
         var t3 = CreateSampleTrack("Song 1", "Artist B", "Greatest Hits", trackNumber: 1, filePath: @"C:\Music\ArtistB\b1.mp3");
 
         var mockTrackRepo = new Mock<ITrackRepository>();
-        mockTrackRepo.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+        mockTrackRepo.Setup(r => r.GetAvailableAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync([t2, t3, t1]);
 
         var mockFavRepo = new Mock<IFavoriteRepository>();
@@ -590,7 +595,7 @@ public sealed class LibraryApplicationServiceTests : IDisposable
         var other = CreateSampleTrack("Track 1", "Artist B", "Same Title", trackNumber: 1, filePath: @"C:\Music\ArtistB\b1.flac");
 
         var mockTrackRepo = new Mock<ITrackRepository>();
-        mockTrackRepo.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+        mockTrackRepo.Setup(r => r.GetAvailableAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync([t2, other, t1]);
 
         var sut = new LibraryApplicationService(mockTrackRepo.Object, new Mock<IFavoriteRepository>().Object, new FakeMetadataExtractor(), new Mock<IEventBus>().Object);
@@ -615,7 +620,7 @@ public sealed class LibraryApplicationServiceTests : IDisposable
         // Arrange
         var track = CreateSampleTrack("Track 1", "Artist A", "Album A");
         var mockTrackRepo = new Mock<ITrackRepository>();
-        mockTrackRepo.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+        mockTrackRepo.Setup(r => r.GetAvailableAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync([track]);
 
         var sut = new LibraryApplicationService(mockTrackRepo.Object, new Mock<IFavoriteRepository>().Object, new FakeMetadataExtractor(), new Mock<IEventBus>().Object);
@@ -642,7 +647,7 @@ public sealed class LibraryApplicationServiceTests : IDisposable
         t2.AlbumId = targetAlbumId;
 
         var mockTrackRepo = new Mock<ITrackRepository>();
-        mockTrackRepo.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+        mockTrackRepo.Setup(r => r.GetAvailableAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync([t1, t2]);
 
         var mockFavRepo = new Mock<IFavoriteRepository>();
@@ -680,7 +685,7 @@ public sealed class LibraryApplicationServiceTests : IDisposable
         var t6 = new Track(TrackId.New(), AudioPath.Create(@"C:\Music\d1.flac"), title: "D1", artist: "Other Artist", album: "Rock Album", duration: TimeSpan.FromSeconds(180), year: 2024, trackNumber: 1, genre: "Rock");
 
         var mockTrackRepo = new Mock<ITrackRepository>();
-        mockTrackRepo.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+        mockTrackRepo.Setup(r => r.GetAvailableAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync([t1, t2, t3, t4, t5, t6]);
 
         var mockFavRepo = new Mock<IFavoriteRepository>();
@@ -749,7 +754,7 @@ public sealed class LibraryApplicationServiceTests : IDisposable
         // Arrange
         var t1 = new Track(TrackId.New(), AudioPath.Create(@"C:\Music\only.flac"), title: "T1", artist: "Artist A", album: "Album A", duration: TimeSpan.FromSeconds(180), year: 2024, trackNumber: 1, genre: "Jazz");
         var mockTrackRepo = new Mock<ITrackRepository>();
-        mockTrackRepo.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+        mockTrackRepo.Setup(r => r.GetAvailableAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync([t1]);
 
         var mockFavRepo = new Mock<IFavoriteRepository>();

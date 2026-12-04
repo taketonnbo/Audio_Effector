@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json;
 using AudioEffector.Domain.Entities;
 using AudioEffector.Domain.Repositories;
+using AudioEffector.Domain.ValueObjects;
 using AudioEffector.Infrastructure;
 using AudioEffector.McpServer.DependencyInjection;
 using AudioEffector.McpServer.Tools;
@@ -1126,16 +1127,12 @@ public sealed class StdioMcpIntegrationTests : IDisposable
         IFavoriteRepository favoriteRepo = provider.GetRequiredService<IFavoriteRepository>();
         await favoriteRepo.AddOrUpdateAsync(FavoriteTrackEntry.FromTrack(tracks[0]));
 
-        // 旧 WPF 保存形式（Name と TrackPaths のみ、Id 欠落）で playlists.json を書き出す
-        string playlistsJson = JsonSerializer.Serialize(new[]
-        {
-            new
-            {
-                Name = "WPF保存プレイリスト",
-                TrackPaths = new[] { tracks[1].FilePath, tracks[0].FilePath },
-            },
-        });
-        await File.WriteAllTextAsync(Path.Combine(dataDirectory, "playlists.json"), playlistsJson);
+        // TrackIds ベースの playlists.json を書き出す
+        IPlaylistRepository playlistRepo = provider.GetRequiredService<IPlaylistRepository>();
+        await playlistRepo.SaveAsync(new UserPlaylist(
+            PlaylistId.New(),
+            "WPF保存プレイリスト",
+            [tracks[1].Id, tracks[0].Id]));
     }
 
     private static Process StartMcpServerProcess(string dataDirectory)

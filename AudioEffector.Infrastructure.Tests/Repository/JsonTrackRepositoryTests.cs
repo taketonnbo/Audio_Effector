@@ -555,13 +555,13 @@ public sealed class JsonTrackRepositoryTests : IDisposable
     }
 
     /// <summary>
-    /// ReplaceAllAsync のファイル書き込みが IOException または OperationCanceledException で失敗した場合、
+    /// SyncAvailabilityAsync のファイル書き込みが IOException または OperationCanceledException で失敗した場合、
     /// 同一インスタンスのキャッシュと別インスタンスの双方で以前のトラック一覧が維持されることを検証します。
     /// </summary>
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task ReplaceAllAsync_書き込みがIOExceptionまたはキャンセルで失敗した場合_同一インスタンスと別インスタンスの両方で以前の一覧が読めること(bool failWithCancellation)
+    public async Task SyncAvailabilityAsync_書き込みがIOExceptionまたはキャンセルで失敗した場合_同一インスタンスと別インスタンスの両方で以前の一覧が読めること(bool failWithCancellation)
     {
         // Arrange
         var failingLockHelper = new FailOnWriteFileLockHelper(JsonFileLockHelper.Default);
@@ -569,7 +569,7 @@ public sealed class JsonTrackRepositoryTests : IDisposable
         Track originalTrack = CreateSampleTrack("Original Track", "Original Artist", "Original Album");
         Track replacementTrack = CreateSampleTrack("Replacement Track", "New Artist", "New Album");
 
-        await sut.ReplaceAllAsync([originalTrack]);
+        await sut.SyncAvailabilityAsync([originalTrack]);
         // 事前に GetAllAsync を呼んで読み込み済み（_isLoaded == true, _lastLoadedMetadata 同期済み）にする
         Assert.Equal(originalTrack.Id, Assert.Single(await sut.GetAllAsync()).Id);
 
@@ -580,11 +580,11 @@ public sealed class JsonTrackRepositoryTests : IDisposable
         // Act
         if (failWithCancellation)
         {
-            await Assert.ThrowsAsync<OperationCanceledException>(() => sut.ReplaceAllAsync([replacementTrack]));
+            await Assert.ThrowsAsync<OperationCanceledException>(() => sut.SyncAvailabilityAsync([replacementTrack]));
         }
         else
         {
-            await Assert.ThrowsAsync<IOException>(() => sut.ReplaceAllAsync([replacementTrack]));
+            await Assert.ThrowsAsync<IOException>(() => sut.SyncAvailabilityAsync([replacementTrack]));
         }
 
         // Assert: 同一インスタンスでも保存されなかった新一覧へ切り替わらず以前の一覧を返すこと
@@ -606,12 +606,12 @@ public sealed class JsonTrackRepositoryTests : IDisposable
     /// キャッシュが呼び出し元オブジェクトから独立しており、同一インスタンスと別インスタンスの両方で更新前タイトルが読めることを検証します。
     /// </summary>
     [Fact]
-    public async Task ReplaceAllAsync_同一オブジェクトのタグ更新後に書き込み失敗した場合_同一インスタンスと別インスタンスの両方で更新前タイトルが読めること()
+    public async Task SyncAvailabilityAsync_同一オブジェクトのタグ更新後に書き込み失敗した場合_同一インスタンスと別インスタンスの両方で更新前タイトルが読めること()
     {
         // Arrange
         using var sut = CreateSut();
         Track track = CreateSampleTrack("Before", "Artist A", "Album A");
-        await sut.ReplaceAllAsync([track]);
+        await sut.SyncAvailabilityAsync([track]);
         Assert.Equal("Before", Assert.Single(await sut.GetAllAsync()).Title);
 
         // 呼び出し元が保持する同一オブジェクトのタグを直接更新（WPF の CopyTrackMetadata 相当）
@@ -620,7 +620,7 @@ public sealed class JsonTrackRepositoryTests : IDisposable
         // Act: 対象 JSON ファイルを FileShare.Read で保持して原子的ファイル置換を失敗させる
         using (var blockingReadStream = new FileStream(_testFilePath, FileMode.Open, FileAccess.Read, FileShare.Read))
         {
-            Exception? ex = await Record.ExceptionAsync(() => sut.ReplaceAllAsync([track]));
+            Exception? ex = await Record.ExceptionAsync(() => sut.SyncAvailabilityAsync([track]));
             Assert.NotNull(ex);
             Assert.True(ex is IOException or UnauthorizedAccessException, $"予期しない例外型です: {ex.GetType().FullName}");
         }
@@ -658,7 +658,7 @@ public sealed class JsonTrackRepositoryTests : IDisposable
 
         using (var writer = CreateSut())
         {
-            await writer.ReplaceAllAsync([track]);
+            await writer.SyncAvailabilityAsync([track]);
         }
 
         // Act: 新規インスタンスから復元
@@ -695,10 +695,10 @@ public sealed class JsonTrackRepositoryTests : IDisposable
     }
 
     /// <summary>
-    /// ReplaceAllAsyncへキャッシュ済み内容と完全一致するトラック群を渡した場合、不要なファイル書き込みがスキップされることを検証します
+    /// SyncAvailabilityAsyncへキャッシュ済み内容と完全一致するトラック群を渡した場合、不要なファイル書き込みがスキップされることを検証します
     /// </summary>
     [Fact]
-    public async Task ReplaceAllAsync_内容に差分がない場合_不要な原子的ファイル書き込みをスキップすること()
+    public async Task SyncAvailabilityAsync_内容に差分がない場合_不要な原子的ファイル書き込みをスキップすること()
     {
         // Arrange
         var countingHelper = new CountingWriteFileLockHelper(JsonFileLockHelper.Default);
@@ -713,23 +713,23 @@ public sealed class JsonTrackRepositoryTests : IDisposable
             fileSizeBytes: 5_000_000L);
 
         using var sut = new JsonTrackRepository(_testFilePath, countingHelper);
-        await sut.ReplaceAllAsync([track]);
+        await sut.SyncAvailabilityAsync([track]);
         Assert.Equal(1, countingHelper.WriteCount);
 
         var loaded = await sut.GetAllAsync();
 
-        // Act: 同一内容で再度 ReplaceAllAsync を呼び出す
-        await sut.ReplaceAllAsync(loaded);
+        // Act: 同一内容で再度 SyncAvailabilityAsync を呼び出す
+        await sut.SyncAvailabilityAsync(loaded);
 
         // Assert: 書き込み回数は増えないこと
         Assert.Equal(1, countingHelper.WriteCount);
     }
 
     /// <summary>
-    /// GetAllAsyncが返却したTrackインスタンスをインプレース更新した後にReplaceAllAsyncを呼んだ場合、書き込みが誤スキップされず永続化されることを検証します
+    /// GetAllAsyncが返却したTrackインスタンスをインプレース更新した後にSyncAvailabilityAsyncを呼んだ場合、書き込みが誤スキップされず永続化されることを検証します
     /// </summary>
     [Fact]
-    public async Task ReplaceAllAsync_取得済みTrackをインプレース更新した場合_誤スキップされずディスクへ永続化されること()
+    public async Task SyncAvailabilityAsync_取得済みTrackをインプレース更新した場合_誤スキップされずディスクへ永続化されること()
     {
         // Arrange
         var countingHelper = new CountingWriteFileLockHelper(JsonFileLockHelper.Default);
@@ -744,20 +744,53 @@ public sealed class JsonTrackRepositoryTests : IDisposable
             fileSizeBytes: 5_000_000L);
 
         using var sut = new JsonTrackRepository(_testFilePath, countingHelper);
-        await sut.ReplaceAllAsync([track]);
+        await sut.SyncAvailabilityAsync([track]);
         Assert.Equal(1, countingHelper.WriteCount);
 
         IReadOnlyList<Track> loaded = await sut.GetAllAsync();
         loaded[0].Title = "After InPlace Update";
 
         // Act
-        await sut.ReplaceAllAsync(loaded);
+        await sut.SyncAvailabilityAsync(loaded);
 
         // Assert: 書き込みがスキップされず、別インスタンスから新値が復元されること
         Assert.Equal(2, countingHelper.WriteCount);
         using var verifier = CreateSut();
         Track persisted = Assert.Single(await verifier.GetAllAsync());
         Assert.Equal("After InPlace Update", persisted.Title);
+    }
+
+    /// <summary>
+    /// SyncAvailabilityAsyncで別フォルダへ切り替えた際に既存トラックが物理削除されずIsAvailable=falseで保持され、
+    /// GetAvailableAsyncには現在利用可能なトラックのみ返却されることを検証します
+    /// </summary>
+    [Fact]
+    public async Task SyncAvailabilityAsync_別フォルダ切替時_既存トラックはオフライン保持されGetAvailableAsyncは利用可能のみ返すこと()
+    {
+        // Arrange
+        var hashA = AudioContentHash.From(new string('a', 64));
+        var hashB = AudioContentHash.From(new string('b', 64));
+        var folderATrack = new Track(TrackId.New(), AudioPath.Create(@"C:\FolderA\a.flac"), "Song A", "Artist A", "Album A", TimeSpan.FromSeconds(180), contentHash: hashA);
+        var folderBTrack = new Track(TrackId.New(), AudioPath.Create(@"C:\FolderB\b.flac"), "Song B", "Artist B", "Album B", TimeSpan.FromSeconds(200), contentHash: hashB);
+
+        using var sut = CreateSut();
+        await sut.SyncAvailabilityAsync([folderATrack]);
+
+        // Act: フォルダBへ切り替え
+        await sut.SyncAvailabilityAsync([folderBTrack]);
+
+        // Assert: GetAllAsync はオフライン含む 2 件、GetAvailableAsync はフォルダ B の 1 件のみ
+        var all = await sut.GetAllAsync();
+        var available = await sut.GetAvailableAsync();
+        Assert.Equal(2, all.Count);
+        Assert.False(Assert.Single(all, t => t.Id == folderATrack.Id).IsAvailable);
+        Assert.Equal(hashA, Assert.Single(all, t => t.Id == folderATrack.Id).ContentHash);
+        Assert.True(Assert.Single(all, t => t.Id == folderBTrack.Id).IsAvailable);
+
+        Track onlyAvailable = Assert.Single(available);
+        Assert.Equal(folderBTrack.Id, onlyAvailable.Id);
+        Assert.Equal(1, await sut.GetVerifiedAvailableCountAsync());
+        Assert.Equal(2, await sut.GetVerifiedCountAsync());
     }
 
     /// <summary>

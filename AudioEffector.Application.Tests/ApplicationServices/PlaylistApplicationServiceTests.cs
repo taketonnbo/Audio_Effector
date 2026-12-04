@@ -83,10 +83,10 @@ public sealed class PlaylistApplicationServiceTests
     }
 
     /// <summary>
-    /// CreatePlaylistAsync に初期トラック ID 一覧を指定した場合、TrackIds と TrackPaths の整合性を保って保存されイベントが発行されることを検証します。
+    /// CreatePlaylistAsync に初期トラック ID 一覧を指定した場合、TrackIds の順序を保って保存されイベントが発行されることを検証します。
     /// </summary>
     [Fact]
-    public async Task CreatePlaylistAsync_初期トラックID一覧指定_順序とTrackPaths整合性を保って保存されること()
+    public async Task CreatePlaylistAsync_初期トラックID一覧指定_TrackIdsの順序を保って保存されること()
     {
         // Arrange
         var track1 = new Track(TrackId.New(), AudioPath.Create(@"C:\Music\track1.flac"), title: "Song 1", artist: "Artist", album: "Album", duration: TimeSpan.FromSeconds(180));
@@ -105,7 +105,6 @@ public sealed class PlaylistApplicationServiceTests
         // Assert
         Assert.Equal("ドライブBGM", actual.Name);
         Assert.Equal([track2.Id, track1.Id], actual.TrackIds.ToArray());
-        Assert.Equal([track2.FilePath, track1.FilePath], actual.TrackPaths.ToArray());
         Assert.Equal(2, actual.TrackCount);
         mockPlaylistRepo.Verify(r => r.SaveAsync(actual, It.IsAny<CancellationToken>()), Times.Once);
         mockEventBus.Verify(b => b.PublishAsync(It.Is<PlaylistUpdatedEvent>(e => e.Playlist == actual), It.IsAny<CancellationToken>()), Times.Once);
@@ -137,7 +136,6 @@ public sealed class PlaylistApplicationServiceTests
         // Assert
         Assert.Equal("Night Mix", actual.Playlist.Name);
         Assert.Equal([track1.Id, track2.Id], actual.Playlist.TrackIds.ToArray());
-        Assert.Equal([track1.FilePath, track2.FilePath], actual.Playlist.TrackPaths.ToArray());
         Assert.Equal([track1.Id, track2.Id], actual.Tracks.Select(t => t.Id).ToArray());
         Assert.Equal(2, actual.SkippedItems.Count);
         Assert.Equal(track1.Id.ToString(), actual.SkippedItems[0]);
@@ -476,10 +474,10 @@ public sealed class PlaylistApplicationServiceTests
     }
 
     /// <summary>
-    /// ResolvePlaylistTracksAsync が TrackIds による順序解決および旧互換 TrackPaths フォールバック解決を正しく行うことを検証します。
+    /// ResolvePlaylistTracksAsync が TrackIds による順序解決を行い未登録 ID をスキップすることを検証します。
     /// </summary>
     [Fact]
-    public async Task ResolvePlaylistTracksAsync_TrackIdsと旧互換TrackPaths指定_順序通りにトラック詳細を解決すること()
+    public async Task ResolvePlaylistTracksAsync_TrackIds指定_順序通りにトラック詳細を解決すること()
     {
         // Arrange
         var track1 = new Track(TrackId.New(), AudioPath.Create(@"C:\Music\first.flac"), title: "First", artist: "Artist", album: "Album", duration: TimeSpan.FromSeconds(180));
@@ -487,10 +485,6 @@ public sealed class PlaylistApplicationServiceTests
         var missingId = TrackId.New();
 
         var idBasedPlaylist = new UserPlaylist(PlaylistId.New(), "ByIds", [track2.Id, missingId, track1.Id]);
-        var pathBasedPlaylist = new UserPlaylist(PlaylistId.New(), "ByPaths")
-        {
-            TrackPaths = [@"c:\music\second.flac", @"C:\Music\missing.flac", @"C:\Music\first.flac"],
-        };
 
         var mockTrackRepo = new Mock<ITrackRepository>();
         mockTrackRepo.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
@@ -503,24 +497,22 @@ public sealed class PlaylistApplicationServiceTests
 
         // Act
         IReadOnlyList<Track> resolvedByIds = await sut.ResolvePlaylistTracksAsync(idBasedPlaylist);
-        IReadOnlyList<Track> resolvedByPaths = await sut.ResolvePlaylistTracksAsync(pathBasedPlaylist);
 
         // Assert
         Assert.Equal([track2.Id, track1.Id], resolvedByIds.Select(t => t.Id).ToArray());
-        Assert.Equal([track2.Id, track1.Id], resolvedByPaths.Select(t => t.Id).ToArray());
     }
 
     /// <summary>
-    /// AddTracksAsync で複数トラック ID とファイルパスを一括追加した際、1 回の更新で重複を除外しつつ TrackIds と TrackPaths が整合して永続化されることを検証します。
+    /// AddTracksAsync で複数トラック ID とファイルパスを一括追加した際、1 回の更新で重複を除外しつつ TrackIds が整合して永続化されることを検証します。
     /// </summary>
     [Fact]
-    public async Task AddTracksAsync_複数トラックIDとファイルパス一括追加_重複スキップとTrackPaths整合性を維持すること()
+    public async Task AddTracksAsync_複数トラックIDとファイルパス一括追加_重複スキップとTrackIds整合性を維持すること()
     {
         // Arrange
         var t1 = new Track(TrackId.New(), AudioPath.Create(@"C:\Music\track1.flac"), title: "T1", artist: "A", album: "Al", duration: TimeSpan.FromSeconds(180));
         var t2 = new Track(TrackId.New(), AudioPath.Create(@"C:\Music\track2.flac"), title: "T2", artist: "A", album: "Al", duration: TimeSpan.FromSeconds(180));
         var t3 = new Track(TrackId.New(), AudioPath.Create(@"C:\Music\track3.flac"), title: "T3", artist: "A", album: "Al", duration: TimeSpan.FromSeconds(180));
-        var playlist = new UserPlaylist(PlaylistId.New(), "Drive", [t1.Id]) { TrackPaths = [t1.FilePath] };
+        var playlist = new UserPlaylist(PlaylistId.New(), "Drive", [t1.Id]);
 
         var mockPlaylistRepo = new Mock<IPlaylistRepository>();
         mockPlaylistRepo.Setup(r => r.UpdateAsync(playlist.Id, It.IsAny<Func<UserPlaylist, bool>>(), It.IsAny<CancellationToken>()))
@@ -545,7 +537,6 @@ public sealed class PlaylistApplicationServiceTests
         Assert.Equal(2, actual.ChangedCount);
         Assert.Equal([t1.Id.ToString(), @"c:\music\track2.flac"], actual.SkippedItems.ToArray());
         Assert.Equal([t1.Id, t2.Id, t3.Id], actual.Playlist.TrackIds.ToArray());
-        Assert.Equal([t1.FilePath, t2.FilePath, t3.FilePath], actual.Playlist.TrackPaths.ToArray());
         Assert.Equal([t1.Id, t2.Id, t3.Id], actual.Tracks.Select(t => t.Id).ToArray());
         mockPlaylistRepo.Verify(r => r.UpdateAsync(playlist.Id, It.IsAny<Func<UserPlaylist, bool>>(), It.IsAny<CancellationToken>()), Times.Once);
         mockEventBus.Verify(b => b.PublishAsync(It.Is<PlaylistUpdatedEvent>(e => e.Playlist == playlist), It.IsAny<CancellationToken>()), Times.Once);
@@ -605,10 +596,7 @@ public sealed class PlaylistApplicationServiceTests
         var t1 = new Track(TrackId.New(), AudioPath.Create(@"C:\Music\t1.flac"), title: "T1", artist: "A", album: "Al", duration: TimeSpan.FromSeconds(100));
         var t2 = new Track(TrackId.New(), AudioPath.Create(@"C:\Music\t2.flac"), title: "T2", artist: "A", album: "Al", duration: TimeSpan.FromSeconds(100));
         var t3 = new Track(TrackId.New(), AudioPath.Create(@"C:\Music\t3.flac"), title: "T3", artist: "A", album: "Al", duration: TimeSpan.FromSeconds(100));
-        var playlist = new UserPlaylist(PlaylistId.New(), "Mix", [t0.Id, t1.Id, t2.Id, t3.Id])
-        {
-            TrackPaths = [t0.FilePath, t1.FilePath, t2.FilePath, t3.FilePath],
-        };
+        var playlist = new UserPlaylist(PlaylistId.New(), "Mix", [t0.Id, t1.Id, t2.Id, t3.Id]);
 
         var mockPlaylistRepo = new Mock<IPlaylistRepository>();
         mockPlaylistRepo.Setup(r => r.UpdateAsync(playlist.Id, It.IsAny<Func<UserPlaylist, bool>>(), It.IsAny<CancellationToken>()))
@@ -626,7 +614,6 @@ public sealed class PlaylistApplicationServiceTests
         Assert.NotNull(actual);
         Assert.Equal(2, actual.ChangedCount);
         Assert.Equal([t1.Id, t3.Id], actual.Playlist.TrackIds.ToArray());
-        Assert.Equal([t1.FilePath, t3.FilePath], actual.Playlist.TrackPaths.ToArray());
         Assert.Equal([t1.Id, t3.Id], actual.Tracks.Select(t => t.Id).ToArray());
         mockEventBus.Verify(b => b.PublishAsync(It.Is<PlaylistUpdatedEvent>(e => e.Playlist == playlist), It.IsAny<CancellationToken>()), Times.Once);
     }
@@ -641,7 +628,7 @@ public sealed class PlaylistApplicationServiceTests
         var t0 = new Track(TrackId.New(), AudioPath.Create(@"C:\Music\t0.flac"), title: "T0", artist: "A", album: "Al", duration: TimeSpan.FromSeconds(100));
         var t1 = new Track(TrackId.New(), AudioPath.Create(@"C:\Music\t1.flac"), title: "T1", artist: "A", album: "Al", duration: TimeSpan.FromSeconds(100));
         var absentId = TrackId.New();
-        var playlist = new UserPlaylist(PlaylistId.New(), "Mix", [t0.Id, t1.Id]) { TrackPaths = [t0.FilePath, t1.FilePath] };
+        var playlist = new UserPlaylist(PlaylistId.New(), "Mix", [t0.Id, t1.Id]);
 
         var mockPlaylistRepo = new Mock<IPlaylistRepository>();
         mockPlaylistRepo.Setup(r => r.UpdateAsync(playlist.Id, It.IsAny<Func<UserPlaylist, bool>>(), It.IsAny<CancellationToken>()))
@@ -659,7 +646,6 @@ public sealed class PlaylistApplicationServiceTests
         Assert.Equal(1, actual.ChangedCount);
         Assert.Equal([absentId.ToString()], actual.SkippedItems.ToArray());
         Assert.Equal([t1.Id], actual.Playlist.TrackIds.ToArray());
-        Assert.Equal([t1.FilePath], actual.Playlist.TrackPaths.ToArray());
     }
 
     /// <summary>
@@ -686,19 +672,16 @@ public sealed class PlaylistApplicationServiceTests
     }
 
     /// <summary>
-    /// ReorderPlaylistTrackAsync で有効なインデックスを指定した際、TrackIds と TrackPaths の双方が整合して並び替わることを検証します。
+    /// ReorderPlaylistTrackAsync で有効なインデックスを指定した際、TrackIds が並び替わることを検証します。
     /// </summary>
     [Fact]
-    public async Task ReorderPlaylistTrackAsync_有効インデックス指定_TrackIdsとTrackPathsが整合して並び替わること()
+    public async Task ReorderPlaylistTrackAsync_有効インデックス指定_TrackIdsが並び替わること()
     {
         // Arrange
         var t0 = new Track(TrackId.New(), AudioPath.Create(@"C:\Music\t0.flac"), title: "T0", artist: "A", album: "Al", duration: TimeSpan.FromSeconds(100));
         var t1 = new Track(TrackId.New(), AudioPath.Create(@"C:\Music\t1.flac"), title: "T1", artist: "A", album: "Al", duration: TimeSpan.FromSeconds(100));
         var t2 = new Track(TrackId.New(), AudioPath.Create(@"C:\Music\t2.flac"), title: "T2", artist: "A", album: "Al", duration: TimeSpan.FromSeconds(100));
-        var playlist = new UserPlaylist(PlaylistId.New(), "Order", [t0.Id, t1.Id, t2.Id])
-        {
-            TrackPaths = [t0.FilePath, t1.FilePath, t2.FilePath],
-        };
+        var playlist = new UserPlaylist(PlaylistId.New(), "Order", [t0.Id, t1.Id, t2.Id]);
 
         var mockPlaylistRepo = new Mock<IPlaylistRepository>();
         mockPlaylistRepo.Setup(r => r.UpdateAsync(playlist.Id, It.IsAny<Func<UserPlaylist, bool>>(), It.IsAny<CancellationToken>()))
@@ -716,7 +699,6 @@ public sealed class PlaylistApplicationServiceTests
         Assert.NotNull(actual);
         Assert.Equal(1, actual.ChangedCount);
         Assert.Equal([t2.Id, t0.Id, t1.Id], actual.Playlist.TrackIds.ToArray());
-        Assert.Equal([t2.FilePath, t0.FilePath, t1.FilePath], actual.Playlist.TrackPaths.ToArray());
         mockEventBus.Verify(b => b.PublishAsync(It.Is<PlaylistUpdatedEvent>(e => e.Playlist == playlist), It.IsAny<CancellationToken>()), Times.Once);
     }
 

@@ -1017,10 +1017,12 @@ public sealed class LibraryViewModelTests : IDisposable
         File.Delete(songPath);
         await sut.LoadLibraryAsync(musicDir);
 
-        // Assert
+        // Assert: UI と利用可能トラック一覧は 0 件となり、既存トラックはオフライン（IsAvailable = false）として ID 保持されること
         Assert.Empty(sut.Tracks);
         using var verifyRepo = new JsonTrackRepository(tracksJsonPath);
-        Assert.Empty(await verifyRepo.GetAllAsync());
+        Assert.Empty(await verifyRepo.GetAvailableAsync());
+        Track offlineTrack = Assert.Single(await verifyRepo.GetAllAsync());
+        Assert.False(offlineTrack.IsAvailable);
     }
 
     /// <summary>
@@ -1653,13 +1655,16 @@ public sealed class LibraryViewModelTests : IDisposable
             Assert.Equal("update_v2", Assert.Single(sut.Tracks, t => t.FilePath == updatePath).Title);
             Assert.Equal("added_v2", Assert.Single(sut.Tracks, t => t.FilePath == addedPath).Title);
 
-            // tracks.json 再読込検証
+            // tracks.json 再読込検証（利用可能トラックは 3 件、削除された remove.flac はオフライン保持で全件は 4 件）
             using var verifyRepo = new JsonTrackRepository(tracksJsonPath);
-            IReadOnlyList<Track> persistedTracks = await verifyRepo.GetAllAsync();
-            Assert.Equal(3, persistedTracks.Count);
-            Assert.Equal("update_v2", Assert.Single(persistedTracks, t => t.FilePath == updatePath).Title);
-            Assert.Equal("added_v2", Assert.Single(persistedTracks, t => t.FilePath == addedPath).Title);
-            Assert.DoesNotContain(persistedTracks, t => t.FilePath == removePath);
+            IReadOnlyList<Track> availableTracks = await verifyRepo.GetAvailableAsync();
+            Assert.Equal(3, availableTracks.Count);
+            Assert.Equal("update_v2", Assert.Single(availableTracks, t => t.FilePath == updatePath).Title);
+            IReadOnlyList<Track> allPersistedTracks = await verifyRepo.GetAllAsync();
+            Assert.Equal(4, allPersistedTracks.Count);
+            Assert.False(Assert.Single(allPersistedTracks, t => t.FilePath == removePath).IsAvailable);
+            Assert.Equal("added_v2", Assert.Single(availableTracks, t => t.FilePath == addedPath).Title);
+            Assert.DoesNotContain(availableTracks, t => t.FilePath == removePath);
         }
         finally
         {
@@ -3082,5 +3087,79 @@ public sealed class LibraryViewModelTests : IDisposable
         // Assert: バックフィルにより smallFile(100B) < largeFile(5000B) へ再ソートされる
         Assert.Equal(["Small Album", "Large Album"], sut.Albums.Select(a => a.Title).ToArray());
         Assert.Equal(["Small Album", "Large Album"], sut.FilteredAlbums.Select(a => a.Title).ToArray());
+    }
+
+    /// <summary>
+    /// 楽曲ファイルの移動・リネームおよび別フォルダ切替後の元フォルダ復帰時にも同一のTrackIdが維持されることを検証します。
+    /// </summary>
+    [Fact]
+    public async Task LoadLibraryAsync_ファイル移動およびフォルダ切替復帰時_同一TrackIdが維持されること()
+    {
+        // Arrange
+        string rootDir = Path.Combine(_tempDirectory.FullName, $"track_id_persist_{Guid.NewGuid():N}");
+        string folderA = Path.Combine(rootDir, "FolderA");
+        string folderB = Path.Combine(rootDir, "FolderB");
+        string subDir = Path.Combine(folderA, "MovedSub");
+        string dataDir = Path.Combine(rootDir, "Data");
+        Directory.CreateDirectory(folderA);
+        Directory.CreateDirectory(folderB);
+        Directory.CreateDirectory(subDir);
+        Directory.CreateDirectory(dataDir);
+
+        string originalFile = Path.Combine(folderA, "song_a.flac");
+        string movedFile = Path.Combine(subDir, "song_a_renamed.flac");
+        string otherFile = Path.Combine(folderB, "song_b.flac");
+
+        var contentA = new byte[256 * 1024];
+        new Random(101).NextBytes(contentA);
+        var contentB = new byte[256 * 1024];
+        new Random(202).NextBytes(contentB);
+        await File.WriteAllBytesAsync(originalFile, contentA);
+        await File.WriteAllBytesAsync(otherFile, contentB);
+
+        string tracksJsonPath = Path.Combine(dataDir, "tracks.json");
+        var hashCalc = new FastAudioContentHashCalculator();
+        using var trackRepo = new JsonTrackRepository(tracksJsonPath);
+        _favoriteRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Array.Empty<FavoriteTrackEntry>());
+        var appService = new LibraryApplicationService(trackRepo, _favoriteRepoMock.Object, _metadataExtractor, _eventBus);
+
+        using var sut = new LibraryViewModel(
+            appService,
+            _audioServiceMock.Object,
+            _settingsServiceMock.Object,
+            playlistViewModel: null,
+            trackMetadataLoader: file => new Track
+            {
+                FilePath = file,
+                Title = Path.GetFileNameWithoutExtension(file),
+                Artist = "Artist",
+                Album = "Album",
+                Duration = TimeSpan.FromSeconds(210),
+                ContentHash = hashCalc.ComputeHash(AudioPath.Create(file)),
+            });
+
+        // Act 1: フォルダ A を初回読み込み
+        await sut.LoadLibraryAsync(folderA);
+        TrackId initialId = Assert.Single(sut.Tracks).Id;
+
+        // Act 2: ファイルをサブフォルダへ移動・リネームして再読み込み
+        File.Move(originalFile, movedFile);
+        await sut.LoadLibraryAsync(folderA);
+        Track afterMove = Assert.Single(sut.Tracks);
+
+        // Act 3: 別フォルダ B へ切り替え後、再びフォルダ A へ復帰
+        await sut.LoadLibraryAsync(folderB);
+        Track folderBTrack = Assert.Single(sut.Tracks);
+        Assert.NotEqual(initialId, folderBTrack.Id);
+
+        await sut.LoadLibraryAsync(folderA);
+        Track afterReturn = Assert.Single(sut.Tracks);
+
+        // Assert
+        Assert.Equal(initialId, afterMove.Id);
+        Assert.Equal(movedFile, afterMove.FilePath);
+        Assert.Equal(initialId, afterReturn.Id);
+        Assert.Equal(movedFile, afterReturn.FilePath);
     }
 }

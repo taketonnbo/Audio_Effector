@@ -360,4 +360,24 @@ public class UserPlaylistTests
         Assert.Contains(nameof(UserPlaylist.Thumbnail3), notifiedProperties);
         Assert.Contains(nameof(UserPlaylist.Thumbnail4), notifiedProperties);
     }
+
+    /// <summary>
+    /// ReplaceTracksを呼び出した場合、TrackIdsとTrackCountが指定順序で置換されることを検証します。
+    /// </summary>
+    [Fact]
+    public void ReplaceTracks_新しいTrackId一覧を指定した場合_順序を保って置換されること()
+    {
+        // Arrange
+        var id1 = TrackId.New();
+        var id2 = TrackId.New();
+        var id3 = TrackId.New();
+        var sut = new UserPlaylist(PlaylistId.New(), "List", [id1]);
+
+        // Act
+        sut.ReplaceTracks([id3, id2]);
+
+        // Assert
+        Assert.Equal(2, sut.TrackCount);
+        Assert.Equal([id3, id2], sut.TrackIds);
+    }
 }
