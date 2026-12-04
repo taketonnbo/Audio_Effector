@@ -124,6 +124,127 @@ class CheckDddArchitectureUnitTests(unittest.TestCase):
         self.assertTrue(report["passed"], msg=report)
         self.assertEqual(report["total_violations"], 0)
 
+    def test_CSharp逐語的補間文字列と補間式および生文字列リテラルを正確に解析できること(self) -> None:
+        # Arrange:
+        # 1) @$"..." / $@"..." で末尾バックスラッシュや "" エスケープ後に続く違反を見逃さないこと
+        self._write(
+            "AudioEffector.Domain/Entities/VerbatimInterpolated.cs",
+            'public class VerbatimInterpolated\n'
+            '{\n'
+            '    public string Dir1 = @$"C:\\temp\\";\n'
+            '    public string Dir2 = $@"C:\\""quoted""\\";\n'
+            '    public ObservableCollection<string> Leak { get; } = new();\n'
+            '}\n',
+        )
+        # 2) 補間文字列内のコード式 {...} の違反を検知し、リテラル部・{{...}} は誤検知しないこと
+        self._write(
+            "AudioEffector/Presentation/ViewModels/InterpolatedExprViewModel.cs",
+            'public class InterpolatedExprViewModel\n'
+            '{\n'
+            '    public string Safe = $"{{TagLib.File.Create(p)}} TagLib.File";\n'
+            '    public string Leak1(string p) => $"Title: {TagLib.File.Create(p).Tag.Title}";\n'
+            '    public string Leak2() => $@"Count: {new JsonTrackRepository().GetAll().Count}";\n'
+            '}\n',
+        )
+        # 3) C# 11+ 生文字列リテラル """...""" 内の偽陽性防止と $"""...""" 補間式の検知
+        self._write(
+            "AudioEffector.Domain/Entities/RawStringSample.cs",
+            'public class RawStringSample\n'
+            '{\n'
+            '    public string Json = """\n'
+            '        { "type": "INotifyPropertyChanged", "note": "System.Windows" }\n'
+            '        """;\n'
+            '    public string RawInterpolated = $"""\n'
+            '        { "ignored": "ObservableCollection" }\n'
+            '        value = {typeof(ObservableCollection<int>).Name}\n'
+            '        """;\n'
+            '}\n',
+        )
+
+        # Act
+        report = checker.run_check(repo_root=self.repo_dir, strict_all=True)
+
+        # Assert
+        self.assertFalse(report["passed"])
+        by_file: dict[str, list[dict[str, object]]] = {}
+        for v in report["blocking_violations"]:
+            by_file.setdefault(v["file"], []).append(v)
+
+        # 1) VerbatimInterpolated.cs: ObservableCollection の 1 件のみ検知
+        self.assertEqual(len(by_file.get("AudioEffector.Domain/Entities/VerbatimInterpolated.cs", [])), 1)
+        self.assertEqual(by_file["AudioEffector.Domain/Entities/VerbatimInterpolated.cs"][0]["line"], 5)
+
+        # 2) InterpolatedExprViewModel.cs: Leak1 (L4) と Leak2 (L5) の 2 件のみ検知（Safe L3 は誤検知しない）
+        vm_hits = by_file.get("AudioEffector/Presentation/ViewModels/InterpolatedExprViewModel.cs", [])
+        self.assertEqual([h["line"] for h in vm_hits], [4, 5])
+
+        # 3) RawStringSample.cs: """...""" 内 L4 は誤検知せず、$"""...""" の補間式 L8 のみ検知
+        raw_hits = by_file.get("AudioEffector.Domain/Entities/RawStringSample.cs", [])
+        self.assertEqual([h["line"] for h in raw_hits], [8])
+
+    def test_異常系レポートが全16キーを備えload_baselineが不正入力を拒否すること(self) -> None:
+        expected_keys = {
+            "passed",
+            "mode",
+            "error_message",
+            "resolved_base_ref",
+            "resolved_base_commit",
+            "baseline_used",
+            "baseline_total",
+            "scanned_file_count",
+            "checked_diff_files",
+            "total_violations",
+            "blocking_count",
+            "blocking_violations",
+            "ratchet_candidates",
+            "warnings",
+            "all_violations",
+            "summary",
+        }
+
+        # Case 1: 破損ベースライン JSON
+        broken_bl = self._write("tools/ddd_architecture_baseline.json", "{ broken json")
+        rep_broken = checker.run_check(repo_root=self.repo_dir, baseline_path=broken_bl)
+        self.assertFalse(rep_broken["passed"])
+        self.assertEqual(set(rep_broken.keys()), expected_keys)
+        self.assertFalse(rep_broken["baseline_used"])
+        self.assertEqual(rep_broken["baseline_total"], 0)
+
+        # Case 2: 不正な --base 参照
+        self._init_git_repo()
+        self._write("README.md", "init\n")
+        _run_git(["add", "README.md"], cwd=self.repo_dir)
+        _run_git(["commit", "-m", "chore: init"], cwd=self.repo_dir)
+        rep_bad_base = checker.run_check(repo_root=self.repo_dir, base_ref="nonexistent-branch-xyz", use_baseline=False)
+        self.assertFalse(rep_bad_base["passed"])
+        self.assertEqual(set(rep_bad_base.keys()), expected_keys)
+
+        # Case 3: load_baseline() で bool count / 未知 rule_id / 重複キーを拒否すること
+        for name, payload in (
+            (
+                "bool_count",
+                {"entries": [{"file": "AudioEffector.Domain/A.cs", "rule_id": "DOMAIN_UI_DEPENDENCY", "count": True}]},
+            ),
+            (
+                "unknown_rule",
+                {"entries": [{"file": "AudioEffector.Domain/A.cs", "rule_id": "UNKNOWN_RULE", "count": 1}]},
+            ),
+            (
+                "duplicate_key",
+                {
+                    "entries": [
+                        {"file": "AudioEffector.Domain/A.cs", "rule_id": "DOMAIN_UI_DEPENDENCY", "count": 1},
+                        {"file": "AudioEffector.Domain/A.cs", "rule_id": "DOMAIN_UI_DEPENDENCY", "count": 2},
+                    ]
+                },
+            ),
+        ):
+            with self.subTest(case=name):
+                bl_file = self._write(f"tools/bl_{name}.json", json.dumps(payload))
+                entries, err = checker.load_baseline(bl_file)
+                self.assertIsNone(entries)
+                self.assertIsNotNone(err)
+
     def test_Domain層のUI依存をすべて検知できること(self) -> None:
         # Arrange
         self._write(

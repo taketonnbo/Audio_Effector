@@ -153,97 +153,238 @@ def applicable_rules_for_file(rel_path: str) -> List[ArchitectureRule]:
     return matched
 
 
-def strip_csharp_comments_and_strings(source: str) -> str:
-    """C# のコメントおよび文字列リテラルの中身を空白に置換し、行番号を保持した文字列を返す。"""
-    out: List[str] = []
+def _strip_interpolation_expr(source: str, start: int, close_braces: int, out: List[str]) -> int:
+    """補間文字列内のコード式 `{...}` を再帰走査し、コードを残しつつ内包文字列・コメントを空白化する。"""
     n = len(source)
-    i = 0
+    i = start
+    brace_depth = 0
     while i < n:
+        # 閉じ波括弧（ネスト外で close_braces 個連続した場合に式終了）
+        if brace_depth == 0 and source[i:i + close_braces] == "}" * close_braces:
+            out.append(" " * close_braces)
+            return i + close_braces
+
         ch = source[i]
-        nxt = source[i + 1] if i + 1 < n else ""
-
-        # 単一行コメント // ...
-        if ch == "/" and nxt == "/":
-            out.append("  ")
-            i += 2
-            while i < n and source[i] not in ("\r", "\n"):
-                out.append(" ")
-                i += 1
-            continue
-
-        # ブロックコメント /* ... */
-        if ch == "/" and nxt == "*":
-            out.append("  ")
-            i += 2
-            while i < n:
-                if source[i] == "*" and i + 1 < n and source[i + 1] == "/":
-                    out.append("  ")
-                    i += 2
-                    break
-                out.append(source[i] if source[i] in ("\r", "\n") else " ")
-                i += 1
-            continue
-
-        # 逐語的文字列 @"..."
-        if ch == "@" and nxt == '"':
-            out.append("  ")
-            i += 2
-            while i < n:
-                if source[i] == '"':
-                    if i + 1 < n and source[i + 1] == '"':
-                        out.append("  ")
-                        i += 2
-                        continue
-                    out.append(" ")
-                    i += 1
-                    break
-                out.append(source[i] if source[i] in ("\r", "\n") else " ")
-                i += 1
-            continue
-
-        # 通常文字列 "..."
-        if ch == '"':
-            out.append(" ")
+        if ch == "{":
+            brace_depth += 1
+            out.append(ch)
             i += 1
-            while i < n:
-                if source[i] == "\\":
-                    out.append(" ")
-                    i += 1
-                    if i < n:
-                        out.append(source[i] if source[i] in ("\r", "\n") else " ")
-                        i += 1
-                    continue
-                if source[i] == '"':
-                    out.append(" ")
-                    i += 1
-                    break
-                out.append(source[i] if source[i] in ("\r", "\n") else " ")
-                i += 1
+            continue
+        if ch == "}":
+            if brace_depth > 0:
+                brace_depth -= 1
+            out.append(ch)
+            i += 1
             continue
 
-        # 文字リテラル '...'
-        if ch == "'":
-            out.append(" ")
-            i += 1
-            while i < n:
-                if source[i] == "\\":
-                    out.append(" ")
-                    i += 1
-                    if i < n:
-                        out.append(source[i] if source[i] in ("\r", "\n") else " ")
-                        i += 1
-                    continue
-                if source[i] == "'":
-                    out.append(" ")
-                    i += 1
-                    break
-                out.append(source[i] if source[i] in ("\r", "\n") else " ")
-                i += 1
+        consumed = _consume_comment_or_string(source, i, out)
+        if consumed > i:
+            i = consumed
             continue
 
         out.append(ch)
         i += 1
+    return i
 
+
+def _consume_comment_or_string(source: str, i: int, out: List[str]) -> int:
+    """位置 i から始まる C# コメント・文字列・文字リテラルを空白化して終了位置を返す。非該当時は i を返す。"""
+    n = len(source)
+    ch = source[i]
+    nxt = source[i + 1] if i + 1 < n else ""
+
+    # 1. 単一行コメント // ...
+    if ch == "/" and nxt == "/":
+        out.append("  ")
+        i += 2
+        while i < n and source[i] not in ("\r", "\n"):
+            out.append(" ")
+            i += 1
+        return i
+
+    # 2. ブロックコメント /* ... */
+    if ch == "/" and nxt == "*":
+        out.append("  ")
+        i += 2
+        while i < n:
+            if source[i] == "*" and i + 1 < n and source[i + 1] == "/":
+                out.append("  ")
+                i += 2
+                break
+            out.append(source[i] if source[i] in ("\r", "\n") else " ")
+            i += 1
+        return i
+
+    # 3. C# 11+ 生文字列リテラル（"""...""" および $"""...""" / $$"""..."""）
+    if ch == "$" or ch == '"':
+        j = i
+        dollar_count = 0
+        while j < n and source[j] == "$":
+            dollar_count += 1
+            j += 1
+        quote_start = j
+        while j < n and source[j] == '"':
+            j += 1
+        quote_count = j - quote_start
+        if quote_count >= 3:
+            out.append(" " * (j - i))
+            i = j
+            close_quotes = '"' * quote_count
+            while i < n:
+                if source[i:i + quote_count] == close_quotes:
+                    out.append(" " * quote_count)
+                    return i + quote_count
+                if dollar_count > 0 and source[i] == "{":
+                    # 連続する '{' の個数を数える
+                    k = i
+                    while k < n and source[k] == "{":
+                        k += 1
+                    run_len = k - i
+                    if run_len >= dollar_count:
+                        # 補間式の開始（余剰の '{' はリテラル扱い）
+                        out.append(" " * run_len)
+                        i = _strip_interpolation_expr(source, k, dollar_count, out)
+                        continue
+                    out.append(" " * run_len)
+                    i = k
+                    continue
+                out.append(source[i] if source[i] in ("\r", "\n") else " ")
+                i += 1
+            return i
+
+    # 4. 逐語的補間文字列 (@$"..." / $@"...")
+    if i + 2 < n and source[i:i + 3] in ('@$"', '$@"'):
+        out.append("   ")
+        i += 3
+        while i < n:
+            c = source[i]
+            if c == '"':
+                if i + 1 < n and source[i + 1] == '"':
+                    out.append("  ")
+                    i += 2
+                    continue
+                out.append(" ")
+                return i + 1
+            if c == "{":
+                if i + 1 < n and source[i + 1] == "{":
+                    out.append("  ")
+                    i += 2
+                    continue
+                out.append(" ")
+                i = _strip_interpolation_expr(source, i + 1, 1, out)
+                continue
+            if c == "}" and i + 1 < n and source[i + 1] == "}":
+                out.append("  ")
+                i += 2
+                continue
+            out.append(c if c in ("\r", "\n") else " ")
+            i += 1
+        return i
+
+    # 5. 通常補間文字列 ($"...")
+    if ch == "$" and nxt == '"':
+        out.append("  ")
+        i += 2
+        while i < n:
+            c = source[i]
+            if c == "\\":
+                out.append(" ")
+                i += 1
+                if i < n:
+                    out.append(source[i] if source[i] in ("\r", "\n") else " ")
+                    i += 1
+                continue
+            if c == '"':
+                out.append(" ")
+                return i + 1
+            if c == "{":
+                if i + 1 < n and source[i + 1] == "{":
+                    out.append("  ")
+                    i += 2
+                    continue
+                out.append(" ")
+                i = _strip_interpolation_expr(source, i + 1, 1, out)
+                continue
+            if c == "}" and i + 1 < n and source[i + 1] == "}":
+                out.append("  ")
+                i += 2
+                continue
+            out.append(c if c in ("\r", "\n") else " ")
+            i += 1
+        return i
+
+    # 6. 逐語的文字列 (@"...")
+    if ch == "@" and nxt == '"':
+        out.append("  ")
+        i += 2
+        while i < n:
+            c = source[i]
+            if c == '"':
+                if i + 1 < n and source[i + 1] == '"':
+                    out.append("  ")
+                    i += 2
+                    continue
+                out.append(" ")
+                return i + 1
+            out.append(c if c in ("\r", "\n") else " ")
+            i += 1
+        return i
+
+    # 7. 通常文字列 ("...")
+    if ch == '"':
+        out.append(" ")
+        i += 1
+        while i < n:
+            c = source[i]
+            if c == "\\":
+                out.append(" ")
+                i += 1
+                if i < n:
+                    out.append(source[i] if source[i] in ("\r", "\n") else " ")
+                    i += 1
+                continue
+            if c == '"':
+                out.append(" ")
+                return i + 1
+            out.append(c if c in ("\r", "\n") else " ")
+            i += 1
+        return i
+
+    # 8. 文字リテラル ('...')
+    if ch == "'":
+        out.append(" ")
+        i += 1
+        while i < n:
+            c = source[i]
+            if c == "\\":
+                out.append(" ")
+                i += 1
+                if i < n:
+                    out.append(source[i] if source[i] in ("\r", "\n") else " ")
+                    i += 1
+                continue
+            if c == "'":
+                out.append(" ")
+                return i + 1
+            out.append(c if c in ("\r", "\n") else " ")
+            i += 1
+        return i
+
+    return i
+
+
+def strip_csharp_comments_and_strings(source: str) -> str:
+    """C# のコメントおよび文字列リテラルの中身を空白に置換し、補間式内コードと行番号を保持した文字列を返す。"""
+    out: List[str] = []
+    n = len(source)
+    i = 0
+    while i < n:
+        consumed = _consume_comment_or_string(source, i, out)
+        if consumed > i:
+            i = consumed
+            continue
+        out.append(source[i])
+        i += 1
     return "".join(out)
 
 
@@ -458,8 +599,12 @@ def load_baseline(baseline_path: Path) -> Tuple[Optional[Dict[Tuple[str, str], i
         f = normalize_rel_path(str(item.get("file", "")))
         r = str(item.get("rule_id", "")).strip()
         c = item.get("count")
-        if not f or not r or not isinstance(c, int) or c < 0:
+        if not f or not r or isinstance(c, bool) or not isinstance(c, int) or c < 0:
             return None, f"ベースラインファイル '{baseline_path}' に不正なエントリが含まれています: {item}"
+        if r not in RULES_BY_ID:
+            return None, f"ベースラインファイル '{baseline_path}' に未知の rule_id '{r}' が含まれています。"
+        if (f, r) in entries:
+            return None, f"ベースラインファイル '{baseline_path}' に重複エントリ ({f}, {r}) が含まれています。"
         entries[(f, r)] = c
     return entries, None
 
@@ -480,6 +625,47 @@ def save_baseline(baseline_path: Path, counts: Counter[Tuple[str, str]]) -> Dict
     baseline_path.parent.mkdir(parents=True, exist_ok=True)
     baseline_path.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     return payload
+
+
+def _build_report(
+    *,
+    passed: bool,
+    mode: str,
+    summary: str,
+    scanned_file_count: int,
+    all_violations: List[Dict[str, Any]],
+    error_message: str = "",
+    resolved_base_ref: str = "",
+    resolved_base_commit: str = "",
+    baseline_used: bool = False,
+    baseline_total: int = 0,
+    checked_diff_files: Optional[List[str]] = None,
+    blocking_violations: Optional[List[Dict[str, Any]]] = None,
+    blocking_count: Optional[int] = None,
+    ratchet_candidates: Optional[List[Dict[str, Any]]] = None,
+    warnings: Optional[List[str]] = None,
+) -> Dict[str, Any]:
+    """正常系・異常系で共通の 16 キー構造化レポート辞書を生成する。"""
+    b_violations = blocking_violations if blocking_violations is not None else []
+    b_count = blocking_count if blocking_count is not None else len(b_violations)
+    return {
+        "passed": passed,
+        "mode": mode,
+        "error_message": error_message,
+        "resolved_base_ref": resolved_base_ref,
+        "resolved_base_commit": resolved_base_commit,
+        "baseline_used": baseline_used,
+        "baseline_total": baseline_total,
+        "scanned_file_count": scanned_file_count,
+        "checked_diff_files": checked_diff_files if checked_diff_files is not None else [],
+        "total_violations": len(all_violations),
+        "blocking_count": b_count,
+        "blocking_violations": b_violations,
+        "ratchet_candidates": ratchet_candidates if ratchet_candidates is not None else [],
+        "warnings": warnings if warnings is not None else [],
+        "all_violations": all_violations,
+        "summary": summary,
+    }
 
 
 def run_check(
@@ -518,20 +704,15 @@ def run_check(
         if use_baseline and baseline_path is not None and baseline_path.is_file():
             baseline_map, bl_err = load_baseline(baseline_path)
             if bl_err:
-                error_message = bl_err
-                return {
-                    "passed": False,
-                    "mode": mode,
-                    "error_message": error_message,
-                    "scanned_file_count": len(target_files),
-                    "total_violations": len(current_violations),
-                    "blocking_count": 1,
-                    "blocking_violations": [],
-                    "ratchet_candidates": [],
-                    "warnings": [],
-                    "all_violations": current_violations,
-                    "summary": error_message,
-                }
+                return _build_report(
+                    passed=False,
+                    mode=mode,
+                    summary=bl_err,
+                    scanned_file_count=len(target_files),
+                    all_violations=current_violations,
+                    error_message=bl_err,
+                    blocking_count=1,
+                )
             if baseline_map is not None:
                 baseline_used = True
                 baseline_total = sum(baseline_map.values())
@@ -543,20 +724,18 @@ def run_check(
                 repo_root, base_ref, prefer_origin_base=prefer_origin_base
             )
             if res_err or not mb_commit:
-                error_message = res_err or f"比較元 '{base_ref}' の解決に失敗しました。"
-                return {
-                    "passed": False,
-                    "mode": mode,
-                    "error_message": error_message,
-                    "scanned_file_count": len(target_files),
-                    "total_violations": len(current_violations),
-                    "blocking_count": 1,
-                    "blocking_violations": [],
-                    "ratchet_candidates": [],
-                    "warnings": [],
-                    "all_violations": current_violations,
-                    "summary": error_message,
-                }
+                err_msg = res_err or f"比較元 '{base_ref}' の解決に失敗しました。"
+                return _build_report(
+                    passed=False,
+                    mode=mode,
+                    summary=err_msg,
+                    scanned_file_count=len(target_files),
+                    all_violations=current_violations,
+                    error_message=err_msg,
+                    baseline_used=baseline_used,
+                    baseline_total=baseline_total,
+                    blocking_count=1,
+                )
             resolved_base_commit = mb_commit
             resolved_base_ref = res_ref or base_ref
 
@@ -565,20 +744,20 @@ def run_check(
             else:
                 changed_all, diff_err = get_changed_files_from_base(repo_root, resolved_base_commit)
                 if diff_err or changed_all is None:
-                    error_message = diff_err or "変更ファイルの取得に失敗しました。"
-                    return {
-                        "passed": False,
-                        "mode": mode,
-                        "error_message": error_message,
-                        "scanned_file_count": len(target_files),
-                        "total_violations": len(current_violations),
-                        "blocking_count": 1,
-                        "blocking_violations": [],
-                        "ratchet_candidates": [],
-                        "warnings": [],
-                        "all_violations": current_violations,
-                        "summary": error_message,
-                    }
+                    err_msg = diff_err or "変更ファイルの取得に失敗しました。"
+                    return _build_report(
+                        passed=False,
+                        mode=mode,
+                        summary=err_msg,
+                        scanned_file_count=len(target_files),
+                        all_violations=current_violations,
+                        error_message=err_msg,
+                        resolved_base_ref=resolved_base_ref,
+                        resolved_base_commit=resolved_base_commit,
+                        baseline_used=baseline_used,
+                        baseline_total=baseline_total,
+                        blocking_count=1,
+                    )
                 candidate_diff_files = [f for f in changed_all if applicable_rules_for_file(f)]
 
             checked_diff_files = sorted(candidate_diff_files)
@@ -681,24 +860,22 @@ def run_check(
             f"リポジトリ合計: {len(current_violations)}件)。"
         )
 
-    return {
-        "passed": passed,
-        "mode": mode,
-        "error_message": error_message,
-        "resolved_base_ref": resolved_base_ref,
-        "resolved_base_commit": resolved_base_commit,
-        "baseline_used": baseline_used,
-        "baseline_total": baseline_total,
-        "scanned_file_count": len(target_files),
-        "checked_diff_files": checked_diff_files,
-        "total_violations": len(current_violations),
-        "blocking_count": len(blocking_violations),
-        "blocking_violations": blocking_violations,
-        "ratchet_candidates": ratchet_candidates,
-        "warnings": warnings,
-        "all_violations": current_violations,
-        "summary": summary,
-    }
+    return _build_report(
+        passed=passed,
+        mode=mode,
+        summary=summary,
+        scanned_file_count=len(target_files),
+        all_violations=current_violations,
+        error_message=error_message,
+        resolved_base_ref=resolved_base_ref,
+        resolved_base_commit=resolved_base_commit,
+        baseline_used=baseline_used,
+        baseline_total=baseline_total,
+        checked_diff_files=checked_diff_files,
+        blocking_violations=blocking_violations,
+        ratchet_candidates=ratchet_candidates,
+        warnings=warnings,
+    )
 
 
 def _format_human_report(report: Dict[str, Any]) -> str:
