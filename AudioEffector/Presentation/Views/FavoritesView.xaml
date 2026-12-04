@@ -167,12 +167,243 @@
                         Visibility="{Binding DataContext.IsSelectionMode, RelativeSource={RelativeSource AncestorType=Window}, FallbackValue=Collapsed, Converter={StaticResource BoolToVis}}"/>
                 <TextBlock Grid.Column="3" Text="#" Style="{DynamicResource ColumnHeaderTextStyle}" HorizontalAlignment="Center"/>
                 <TextBlock Grid.Column="4" Text="★" Style="{DynamicResource ColumnHeaderTextStyle}" HorizontalAlignment="Center"/>
-                <TextBlock Grid.Column="5" Text="タイトル" Style="{DynamicResource ColumnHeaderTextStyle}" Margin="8,0,4,0"/>
-                <TextBlock Grid.Column="6" Text="アーティスト" Style="{DynamicResource ColumnHeaderTextStyle}" Margin="4,0"/>
-                <TextBlock Grid.Column="7" Text="アルバム" Style="{DynamicResource ColumnHeaderTextStyle}" Margin="4,0"/>
-                <TextBlock Grid.Column="8" Text="時間" Style="{DynamicResource ColumnHeaderTextStyle}" HorizontalAlignment="Right" Margin="4,0,8,0"/>
+                <Button x:Name="TitleColumnHeaderButton"
+                        Grid.Column="5"
+                        Style="{DynamicResource SortableColumnHeaderButtonStyle}"
+                        Command="{Binding SortByColumnCommand}"
+                        CommandParameter="Title"
+                        Padding="8,0,4,0"
+                        ToolTip="タイトルでソート">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock Text="タイトル" VerticalAlignment="Center">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding SelectedSortOption}" Value="Title">
+                                            <Setter Property="Foreground" Value="{DynamicResource NeonCyanBrush}"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                        <TextBlock x:Name="TitleSortIndicator" Margin="4,0,0,0" FontSize="9" VerticalAlignment="Center" Foreground="{DynamicResource NeonCyanBrush}">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                    <Setter Property="Text" Value=""/>
+                                    <Style.Triggers>
+                                        <MultiDataTrigger>
+                                            <MultiDataTrigger.Conditions>
+                                                <Condition Binding="{Binding SelectedSortOption}" Value="Title"/>
+                                                <Condition Binding="{Binding IsAscending}" Value="True"/>
+                                            </MultiDataTrigger.Conditions>
+                                            <Setter Property="Visibility" Value="Visible"/>
+                                            <Setter Property="Text" Value="▲"/>
+                                        </MultiDataTrigger>
+                                        <MultiDataTrigger>
+                                            <MultiDataTrigger.Conditions>
+                                                <Condition Binding="{Binding SelectedSortOption}" Value="Title"/>
+                                                <Condition Binding="{Binding IsAscending}" Value="False"/>
+                                            </MultiDataTrigger.Conditions>
+                                            <Setter Property="Visibility" Value="Visible"/>
+                                            <Setter Property="Text" Value="▼"/>
+                                        </MultiDataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                    </StackPanel>
+                </Button>
+                <Button x:Name="ArtistColumnHeaderButton"
+                        Grid.Column="6"
+                        Style="{DynamicResource SortableColumnHeaderButtonStyle}"
+                        Command="{Binding SortByColumnCommand}"
+                        CommandParameter="Artist"
+                        Padding="4,0"
+                        ToolTip="アーティストでソート">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock Text="アーティスト" VerticalAlignment="Center">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding SelectedSortOption}" Value="Artist">
+                                            <Setter Property="Foreground" Value="{DynamicResource NeonCyanBrush}"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                        <TextBlock x:Name="ArtistSortIndicator" Margin="4,0,0,0" FontSize="9" VerticalAlignment="Center" Foreground="{DynamicResource NeonCyanBrush}">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                    <Setter Property="Text" Value=""/>
+                                    <Style.Triggers>
+                                        <MultiDataTrigger>
+                                            <MultiDataTrigger.Conditions>
+                                                <Condition Binding="{Binding SelectedSortOption}" Value="Artist"/>
+                                                <Condition Binding="{Binding IsAscending}" Value="True"/>
+                                            </MultiDataTrigger.Conditions>
+                                            <Setter Property="Visibility" Value="Visible"/>
+                                            <Setter Property="Text" Value="▲"/>
+                                        </MultiDataTrigger>
+                                        <MultiDataTrigger>
+                                            <MultiDataTrigger.Conditions>
+                                                <Condition Binding="{Binding SelectedSortOption}" Value="Artist"/>
+                                                <Condition Binding="{Binding IsAscending}" Value="False"/>
+                                            </MultiDataTrigger.Conditions>
+                                            <Setter Property="Visibility" Value="Visible"/>
+                                            <Setter Property="Text" Value="▼"/>
+                                        </MultiDataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                    </StackPanel>
+                </Button>
+                <Button x:Name="AlbumColumnHeaderButton"
+                        Grid.Column="7"
+                        Style="{DynamicResource SortableColumnHeaderButtonStyle}"
+                        Command="{Binding SortByColumnCommand}"
+                        CommandParameter="Album"
+                        Padding="4,0"
+                        ToolTip="アルバムでソート">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock Text="アルバム" VerticalAlignment="Center">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding SelectedSortOption}" Value="Album">
+                                            <Setter Property="Foreground" Value="{DynamicResource NeonCyanBrush}"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                        <TextBlock x:Name="AlbumSortIndicator" Margin="4,0,0,0" FontSize="9" VerticalAlignment="Center" Foreground="{DynamicResource NeonCyanBrush}">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                    <Setter Property="Text" Value=""/>
+                                    <Style.Triggers>
+                                        <MultiDataTrigger>
+                                            <MultiDataTrigger.Conditions>
+                                                <Condition Binding="{Binding SelectedSortOption}" Value="Album"/>
+                                                <Condition Binding="{Binding IsAscending}" Value="True"/>
+                                            </MultiDataTrigger.Conditions>
+                                            <Setter Property="Visibility" Value="Visible"/>
+                                            <Setter Property="Text" Value="▲"/>
+                                        </MultiDataTrigger>
+                                        <MultiDataTrigger>
+                                            <MultiDataTrigger.Conditions>
+                                                <Condition Binding="{Binding SelectedSortOption}" Value="Album"/>
+                                                <Condition Binding="{Binding IsAscending}" Value="False"/>
+                                            </MultiDataTrigger.Conditions>
+                                            <Setter Property="Visibility" Value="Visible"/>
+                                            <Setter Property="Text" Value="▼"/>
+                                        </MultiDataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                    </StackPanel>
+                </Button>
+                <Button x:Name="DurationColumnHeaderButton"
+                        Grid.Column="8"
+                        Style="{DynamicResource SortableColumnHeaderButtonStyle}"
+                        Command="{Binding SortByColumnCommand}"
+                        CommandParameter="Duration"
+                        HorizontalContentAlignment="Right"
+                        Padding="4,0,8,0"
+                        ToolTip="時間でソート">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock Text="時間" VerticalAlignment="Center">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding SelectedSortOption}" Value="Duration">
+                                            <Setter Property="Foreground" Value="{DynamicResource NeonCyanBrush}"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                        <TextBlock x:Name="DurationSortIndicator" Margin="4,0,0,0" FontSize="9" VerticalAlignment="Center" Foreground="{DynamicResource NeonCyanBrush}">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                    <Setter Property="Text" Value=""/>
+                                    <Style.Triggers>
+                                        <MultiDataTrigger>
+                                            <MultiDataTrigger.Conditions>
+                                                <Condition Binding="{Binding SelectedSortOption}" Value="Duration"/>
+                                                <Condition Binding="{Binding IsAscending}" Value="True"/>
+                                            </MultiDataTrigger.Conditions>
+                                            <Setter Property="Visibility" Value="Visible"/>
+                                            <Setter Property="Text" Value="▲"/>
+                                        </MultiDataTrigger>
+                                        <MultiDataTrigger>
+                                            <MultiDataTrigger.Conditions>
+                                                <Condition Binding="{Binding SelectedSortOption}" Value="Duration"/>
+                                                <Condition Binding="{Binding IsAscending}" Value="False"/>
+                                            </MultiDataTrigger.Conditions>
+                                            <Setter Property="Visibility" Value="Visible"/>
+                                            <Setter Property="Text" Value="▼"/>
+                                        </MultiDataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                    </StackPanel>
+                </Button>
                 <TextBlock Grid.Column="9" Text="形式" Style="{DynamicResource ColumnHeaderTextStyle}" HorizontalAlignment="Center"/>
-                <TextBlock Grid.Column="10" Text="ジャンル" Style="{DynamicResource ColumnHeaderTextStyle}" Margin="4,0,12,0"/>
+                <Button x:Name="GenreColumnHeaderButton"
+                        Grid.Column="10"
+                        Style="{DynamicResource SortableColumnHeaderButtonStyle}"
+                        Command="{Binding SortByColumnCommand}"
+                        CommandParameter="Genre"
+                        Padding="4,0,12,0"
+                        ToolTip="ジャンルでソート">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock Text="ジャンル" VerticalAlignment="Center">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding SelectedSortOption}" Value="Genre">
+                                            <Setter Property="Foreground" Value="{DynamicResource NeonCyanBrush}"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                        <TextBlock x:Name="GenreSortIndicator" Margin="4,0,0,0" FontSize="9" VerticalAlignment="Center" Foreground="{DynamicResource NeonCyanBrush}">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                    <Setter Property="Text" Value=""/>
+                                    <Style.Triggers>
+                                        <MultiDataTrigger>
+                                            <MultiDataTrigger.Conditions>
+                                                <Condition Binding="{Binding SelectedSortOption}" Value="Genre"/>
+                                                <Condition Binding="{Binding IsAscending}" Value="True"/>
+                                            </MultiDataTrigger.Conditions>
+                                            <Setter Property="Visibility" Value="Visible"/>
+                                            <Setter Property="Text" Value="▲"/>
+                                        </MultiDataTrigger>
+                                        <MultiDataTrigger>
+                                            <MultiDataTrigger.Conditions>
+                                                <Condition Binding="{Binding SelectedSortOption}" Value="Genre"/>
+                                                <Condition Binding="{Binding IsAscending}" Value="False"/>
+                                            </MultiDataTrigger.Conditions>
+                                            <Setter Property="Visibility" Value="Visible"/>
+                                            <Setter Property="Text" Value="▼"/>
+                                        </MultiDataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                    </StackPanel>
+                </Button>
             </Grid>
         </Border>
 
