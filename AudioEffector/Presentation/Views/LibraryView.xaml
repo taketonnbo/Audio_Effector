@@ -414,12 +414,19 @@
                 <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,12,0">
                     <ComboBox x:Name="SortComboBox"
                               ItemsSource="{Binding SortOptions}"
-                              SelectedItem="{Binding SelectedSortOption}"
+                              SelectedItem="{Binding SelectedSortOptionItem, Mode=TwoWay}"
                               Style="{DynamicResource NeonComboBoxStyle}"
-                              Width="140"
+                              Width="160"
                               Height="28"
                               VerticalContentAlignment="Center"
-                              Margin="0,0,4,0"/>
+                              Margin="0,0,4,0">
+                        <ComboBox.ItemTemplate>
+                            <DataTemplate>
+                                <TextBlock Text="{Binding DisplayName}"
+                                           Foreground="{DynamicResource TextForegroundBrush}"/>
+                            </DataTemplate>
+                        </ComboBox.ItemTemplate>
+                    </ComboBox>
 
                     <Button x:Name="ToggleSortDirectionButton"
                             Command="{Binding ToggleSortDirectionCommand}"

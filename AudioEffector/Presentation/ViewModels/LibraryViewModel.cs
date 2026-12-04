@@ -100,6 +100,7 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
     private bool _isGridView = true;
     private bool _isAscending = true;
     private string _selectedSortOption = "Artist";
+    private AlbumSortOption _selectedSortOptionItem;
     private AlbumArtGridSize _albumArtSize = AlbumArtGridSize.Medium;
     private double _dpiScale = 1.0;
     private CancellationTokenSource? _loadCts;
@@ -405,19 +406,77 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
     }
 
     /// <summary>
-    /// ソート順選択肢一覧
+    /// ソート順の選択肢一覧（内部キーと日本語表示ラベルのペア）
     /// </summary>
-    public List<string> SortOptions { get; } = new() { "Artist", "Album" };
+    public IReadOnlyList<AlbumSortOption> SortOptions { get; } =
+    [
+        new("Artist", "アーティスト"),
+        new("Album", "アルバム名"),
+        new("ReleaseYear", "リリース年"),
+        new("TrackCount", "収録数"),
+        new("TotalDuration", "収録時間"),
+        new("AudioQuality", "ハイレゾ・ロスレス"),
+        new("DataSize", "データサイズ"),
+    ];
 
     /// <summary>
-    /// 選択中のソート順（Artist / Album）
+    /// 選択中のソート基準キー（Artist / Album / ReleaseYear / TrackCount / TotalDuration / AudioQuality / DataSize）
     /// </summary>
     public string SelectedSortOption
     {
         get => _selectedSortOption;
         set
         {
-            if (SetProperty(ref _selectedSortOption, value))
+            var matched = SortOptions.FirstOrDefault(o => string.Equals(o.Key, value, StringComparison.Ordinal))
+                ?? SortOptions[0];
+            var normalized = matched.Key;
+            var changed = false;
+
+            if (SetProperty(ref _selectedSortOption, normalized))
+            {
+                changed = true;
+            }
+
+            if (!Equals(_selectedSortOptionItem, matched))
+            {
+                _selectedSortOptionItem = matched;
+                OnPropertyChanged(nameof(SelectedSortOptionItem));
+                changed = true;
+            }
+
+            if (changed)
+            {
+                SortLibrary();
+            }
+        }
+    }
+
+    /// <summary>
+    /// 選択中のソート選択肢アイテム（ComboBox の SelectedItem バインド用）
+    /// </summary>
+    public AlbumSortOption SelectedSortOptionItem
+    {
+        get => _selectedSortOptionItem;
+        set
+        {
+            var matched = value != null
+                ? SortOptions.FirstOrDefault(o => string.Equals(o.Key, value.Key, StringComparison.Ordinal)) ?? SortOptions[0]
+                : SortOptions[0];
+            var changed = false;
+
+            if (SetProperty(ref _selectedSortOptionItem, matched))
+            {
+                changed = true;
+            }
+
+            if (!string.Equals(_selectedSortOption, matched.Key, StringComparison.Ordinal))
+            {
+                _selectedSortOption = matched.Key;
+                OnPropertyChanged(nameof(SelectedSortOption));
+                changed = true;
+            }
+
+            if (changed)
             {
                 SortLibrary();
             }
@@ -553,6 +612,7 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
         _albumArtSize = initialSettings != null && Enum.IsDefined(initialSettings.AlbumArtSize)
             ? initialSettings.AlbumArtSize
             : AlbumArtGridSize.Medium;
+        _selectedSortOptionItem = SortOptions[0];
 
         ScanFolderCommand = new RelayCommand(folder =>
         {
@@ -1462,6 +1522,21 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
         return true;
     }
 
+    private static int GetAudioQualityRank(Album album)
+    {
+        if (album.ContainsHiRes)
+        {
+            return 2;
+        }
+
+        if (album.ContainsLossless)
+        {
+            return 1;
+        }
+
+        return 0;
+    }
+
     private List<Album> GetSortedAlbumList(IEnumerable<Album> source)
     {
         return SelectedSortOption switch
@@ -1479,6 +1554,53 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
                         .ToList()
                 : source.OrderByDescending(a => a.Title, StringComparer.OrdinalIgnoreCase)
                         .ThenBy(a => a.Artist, StringComparer.OrdinalIgnoreCase)
+                        .ToList(),
+            "ReleaseYear" => IsAscending
+                ? source.OrderBy(a => a.Year == 0 ? 1 : 0)
+                        .ThenBy(a => a.Year)
+                        .ThenBy(a => a.Artist, StringComparer.OrdinalIgnoreCase)
+                        .ThenBy(a => a.Title, StringComparer.OrdinalIgnoreCase)
+                        .ToList()
+                : source.OrderBy(a => a.Year == 0 ? 1 : 0)
+                        .ThenByDescending(a => a.Year)
+                        .ThenBy(a => a.Artist, StringComparer.OrdinalIgnoreCase)
+                        .ThenBy(a => a.Title, StringComparer.OrdinalIgnoreCase)
+                        .ToList(),
+            "TrackCount" => IsAscending
+                ? source.OrderBy(a => a.TrackCount)
+                        .ThenBy(a => a.Artist, StringComparer.OrdinalIgnoreCase)
+                        .ThenBy(a => a.Title, StringComparer.OrdinalIgnoreCase)
+                        .ToList()
+                : source.OrderByDescending(a => a.TrackCount)
+                        .ThenBy(a => a.Artist, StringComparer.OrdinalIgnoreCase)
+                        .ThenBy(a => a.Title, StringComparer.OrdinalIgnoreCase)
+                        .ToList(),
+            "TotalDuration" => IsAscending
+                ? source.OrderBy(a => a.TotalDuration)
+                        .ThenBy(a => a.Artist, StringComparer.OrdinalIgnoreCase)
+                        .ThenBy(a => a.Title, StringComparer.OrdinalIgnoreCase)
+                        .ToList()
+                : source.OrderByDescending(a => a.TotalDuration)
+                        .ThenBy(a => a.Artist, StringComparer.OrdinalIgnoreCase)
+                        .ThenBy(a => a.Title, StringComparer.OrdinalIgnoreCase)
+                        .ToList(),
+            "AudioQuality" => IsAscending
+                ? source.OrderBy(GetAudioQualityRank)
+                        .ThenBy(a => a.Artist, StringComparer.OrdinalIgnoreCase)
+                        .ThenBy(a => a.Title, StringComparer.OrdinalIgnoreCase)
+                        .ToList()
+                : source.OrderByDescending(GetAudioQualityRank)
+                        .ThenBy(a => a.Artist, StringComparer.OrdinalIgnoreCase)
+                        .ThenBy(a => a.Title, StringComparer.OrdinalIgnoreCase)
+                        .ToList(),
+            "DataSize" => IsAscending
+                ? source.OrderBy(a => a.TotalFileSizeBytes)
+                        .ThenBy(a => a.Artist, StringComparer.OrdinalIgnoreCase)
+                        .ThenBy(a => a.Title, StringComparer.OrdinalIgnoreCase)
+                        .ToList()
+                : source.OrderByDescending(a => a.TotalFileSizeBytes)
+                        .ThenBy(a => a.Artist, StringComparer.OrdinalIgnoreCase)
+                        .ThenBy(a => a.Title, StringComparer.OrdinalIgnoreCase)
                         .ToList(),
             _ => source.ToList()
         };
