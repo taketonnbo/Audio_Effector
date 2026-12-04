@@ -58,7 +58,7 @@
 
 - 曲情報は `CurrentTrack`（`Title`, `Artist`）と `NowPlayingImage` を表示する。
 - 操作ボタン群はシャッフル（`IsShuffleEnabled`）、前の曲、再生/一時停止（`IsPlaying` に応じて `▶` / `⏸` アイコン切替）、次の曲、リピート（`IsAlbumRepeat`：全曲リピート ON / OFF の2値トグル）、再生キュー開閉（`TogglePlayQueuePanelCommand`）を備える。
-- 右パネル側にはさらにプレイリスト追加（`+`）およびお気に入りトグルボタンを配置し、上部プレイヤーバー右端にはミュート切替ボタン（`ToggleMuteCommand`、`IAudioService.IsMuted` / `MutedChanged` と双方向同期しミュート前音量を復元）を配置する。
+- 右パネル側（大サイズ・コンパクトサイズ両方）にはさらにプレイリスト追加（`+`）および星型お気に入りトグルボタン（`ToolTip="お気に入り切り替え"`、登録済み時 `NeonCyanBrush`・未登録時 `MutedTextForegroundBrush`、#734）を配置し、上部プレイヤーバー右端にはミュート切替ボタン（`ToggleMuteCommand`、`IAudioService.IsMuted` / `MutedChanged` と双方向同期しミュート前音量を復元）を配置する。
 
 ## 6. アニメーションとインタラクション
 
@@ -90,3 +90,4 @@
 - [デザイントークン仕様書](../../デザインシステム/01_デザイントークン仕様書.md)（`MainWindow.xaml` 再生操作ボタン・バッジ・アイコンのテーマトークン統一、#746）
 - 共通スタイル同期（#749）: PlayQueueSidePanel.xaml のヘッダ・タブバーへ SurfacePanelBorderStyle を適用（再生操作仕様への変更なし）。
 - 共通スタイル同期（#751）: ShortcutInputBox.xaml の共通入力スタイル（StandardTextBoxStyle）統一およびフォーカス背景トークン化を反映。
+- アイコン統一（#734）: 右パネル大サイズ・コンパクトサイズのお気に入りボタンをハート型＋`FavoriteAccentBrush` から星型ベクター `Path`＋`NeonCyanBrush`／日本語 `ToolTip="お気に入り切り替え"` へ統一。

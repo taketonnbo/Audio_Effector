@@ -1,73 +1,204 @@
 <UserControl x:Class="AudioEffector.Presentation.Views.PlaylistSelectorView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" 
-             xmlns:d="http://schemas.microsoft.com/expression/blend/2008" 
-             xmlns:local="clr-namespace:AudioEffector.Presentation.Views"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:services="clr-namespace:AudioEffector.Presentation.AttachedProperties"
-             mc:Ignorable="d" 
-             d:DesignHeight="450" d:DesignWidth="800">
-            <Grid >
-                 <Grid.RowDefinitions>
-                     <RowDefinition Height="Auto"/>
-                     <RowDefinition Height="*"/>
-                 </Grid.RowDefinitions>
-                 <Button Grid.Row="0" Content="+ NEW PLAYLIST" Command="{Binding CreatePlaylistCommand}" 
-                         HorizontalAlignment="Stretch" Margin="10,0,10,10" Background="{DynamicResource ControlBackgroundBrush}" Height="30"/>
-                 <ListBox Grid.Row="1" ItemsSource="{Binding UserPlaylists}" Background="Transparent" BorderThickness="0" Margin="10,0"
-                          ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                          Tag="{Binding DataContext, RelativeSource={RelativeSource AncestorType=UserControl}}">
-                     <ListBox.ContextMenu>
-                         <ContextMenu>
-                             <MenuItem Header="新規プレイリスト作成" Command="{Binding PlacementTarget.Tag.CreatePlaylistCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}, FallbackValue={x:Null}}"/>
-                         </ContextMenu>
-                     </ListBox.ContextMenu>
-                     <ListBox.ItemsPanel>
-                         <ItemsPanelTemplate>
-                             <WrapPanel Orientation="Horizontal" HorizontalAlignment="Center"/>
-                         </ItemsPanelTemplate>
-                     </ListBox.ItemsPanel>
-                     <ListBox.ItemContainerStyle>
-                         <Style TargetType="ListBoxItem">
-                             <Setter Property="Padding" Value="0"/>
-                             <Setter Property="Margin" Value="10"/>
-                             <Setter Property="Background" Value="Transparent"/>
-                             <Setter Property="Template">
-                                 <Setter.Value>
-                                     <ControlTemplate TargetType="ListBoxItem">
-                                         <ContentPresenter/>
-                                     </ControlTemplate>
-                                 </Setter.Value>
-                             </Setter>
-                         </Style>
-                     </ListBox.ItemContainerStyle>
-                     <ListBox.ItemTemplate>
-                         <DataTemplate>
-                             <Button Tag="{Binding DataContext, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                     Command="{Binding DataContext.ShowPlaylistCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                     CommandParameter="{Binding}"
-                                     Width="160" Height="200" Background="{DynamicResource ControlBackgroundBrush}" BorderThickness="0" Margin="0">
-                                 <Button.ContextMenu>
-                                     <ContextMenu>
-                                         <MenuItem Header="再生" Command="{Binding PlacementTarget.Tag.PlayPlaylistCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}, FallbackValue={x:Null}}" CommandParameter="{Binding}"/>
-                                         <MenuItem Header="シャッフル再生" Command="{Binding PlacementTarget.Tag.ShufflePlayPlaylistCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}, FallbackValue={x:Null}}" CommandParameter="{Binding}"/>
-                                         <Separator/>
-                                         <MenuItem Header="名前の変更" Command="{Binding PlacementTarget.Tag.RenamePlaylistCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}, FallbackValue={x:Null}}" CommandParameter="{Binding}"/>
-                                         <Separator/>
-                                         <MenuItem Header="削除" Command="{Binding PlacementTarget.Tag.DeletePlaylistCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}, FallbackValue={x:Null}}" CommandParameter="{Binding}"/>
-                                     </ContextMenu>
-                                 </Button.ContextMenu>
-                                 <Button.Template>
-                                     <ControlTemplate TargetType="Button">
-                                         <Border Background="{TemplateBinding Background}" CornerRadius="8" ClipToBounds="True">
-                                             <Grid>
-                                                 <Grid.RowDefinitions>
-                                                     <RowDefinition Height="160"/> <!-- Thumbnails (Square) -->
-                                                     <RowDefinition Height="*"/>    <!-- Info -->
-                                                 </Grid.RowDefinitions>
+             mc:Ignorable="d"
+             d:DesignHeight="600" d:DesignWidth="960">
 
-                                                 <!-- 2x2 Thumbnail Grid (Clockwise: TL->TR->BR->BL) -->
-                                                 <Grid Grid.Row="0">
+    <Grid Background="Transparent">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="260" MinWidth="200" MaxWidth="420"/>
+            <ColumnDefinition Width="4"/>
+            <ColumnDefinition Width="*"/>
+        </Grid.ColumnDefinitions>
+
+        <!-- Left Pane: Master Playlist List -->
+        <Border Grid.Column="0"
+                Background="{DynamicResource SurfacePanelBrush}"
+                BorderBrush="{DynamicResource SurfacePanelBorderBrush}"
+                BorderThickness="0,0,1,0">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+
+                <!-- Left Header: Create + Search + Sort -->
+                <StackPanel Grid.Row="0" Margin="10,10,10,8">
+                    <Button Content="＋ 新規プレイリスト作成"
+                            Style="{DynamicResource PrimaryButtonStyle}"
+                            Command="{Binding CreatePlaylistCommand}"
+                            HorizontalAlignment="Stretch"
+                            Height="32"
+                            Margin="0,0,0,8"/>
+
+                    <!-- Playlist Search Box -->
+                    <Border Style="{DynamicResource SearchBoxBorderStyle}" Margin="0,0,0,8">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBox Grid.Column="0"
+                                     Style="{DynamicResource SearchBoxTextBoxStyle}"
+                                     Text="{Binding PlaylistSearchKeyword, UpdateSourceTrigger=PropertyChanged}"/>
+                            <TextBlock Grid.Column="0"
+                                       Text="プレイリストを検索..."
+                                       Foreground="{DynamicResource MutedTextForegroundBrush}"
+                                       FontSize="11"
+                                       Margin="10,0,0,0"
+                                       VerticalAlignment="Center"
+                                       IsHitTestVisible="False">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding PlaylistSearchKeyword}" Value="">
+                                                <Setter Property="Visibility" Value="Visible"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                            <Button Grid.Column="1"
+                                    Content="✕"
+                                    Command="{Binding ClearPlaylistSearchCommand}"
+                                    Background="Transparent"
+                                    Foreground="{DynamicResource MutedTextForegroundBrush}"
+                                    BorderThickness="0"
+                                    Width="26" Height="26"
+                                    Cursor="Hand"
+                                    ToolTip="検索をクリア">
+                                <Button.Style>
+                                    <Style TargetType="Button">
+                                        <Setter Property="Visibility" Value="Visible"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding PlaylistSearchKeyword}" Value="">
+                                                <Setter Property="Visibility" Value="Collapsed"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Button.Style>
+                            </Button>
+                        </Grid>
+                    </Border>
+
+                    <!-- Sort Controls -->
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <ComboBox x:Name="PlaylistSortComboBox"
+                                  Grid.Column="0"
+                                  ItemsSource="{Binding PlaylistSortOptions}"
+                                  SelectedItem="{Binding SelectedPlaylistSortOptionItem, Mode=TwoWay}"
+                                  Style="{DynamicResource NeonComboBoxStyle}"
+                                  Height="28"
+                                  VerticalContentAlignment="Center"
+                                  Margin="0,0,4,0">
+                            <ComboBox.ItemTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding DisplayName}"
+                                               Foreground="{DynamicResource TextForegroundBrush}"/>
+                                </DataTemplate>
+                            </ComboBox.ItemTemplate>
+                        </ComboBox>
+                        <Button Grid.Column="1"
+                                Command="{Binding TogglePlaylistSortDirectionCommand}"
+                                Style="{DynamicResource SecondaryButtonStyle}"
+                                Width="30"
+                                Height="28"
+                                Padding="0"
+                                ToolTip="昇順 / 降順を切り替え">
+                            <TextBlock HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="11">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Text" Value="▲"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsPlaylistSortAscending}" Value="False">
+                                                <Setter Property="Text" Value="▼"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                        </Button>
+                    </Grid>
+                </StackPanel>
+
+                <!-- Left ListBox: Virtualized Playlist Items -->
+                <Grid Grid.Row="1">
+                    <ListBox x:Name="PlaylistsListBox"
+                             ItemsSource="{Binding FilteredPlaylists}"
+                             SelectedItem="{Binding SelectedPlaylist, Mode=TwoWay}"
+                             Background="Transparent"
+                             BorderThickness="0"
+                             Padding="4,0"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                             ScrollViewer.VerticalScrollBarVisibility="Auto"
+                             ScrollViewer.CanContentScroll="True"
+                             VirtualizingPanel.IsVirtualizing="True"
+                             VirtualizingPanel.VirtualizationMode="Recycling"
+                             VirtualizingPanel.ScrollUnit="Pixel"
+                             ItemContainerStyle="{DynamicResource StandardListBoxItemStyle}">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <Border Padding="6,6"
+                                        Background="Transparent"
+                                        Tag="{Binding DataContext, RelativeSource={RelativeSource AncestorType=UserControl}}">
+                                    <Border.ContextMenu>
+                                        <ContextMenu>
+                                            <MenuItem Header="再生"
+                                                      Command="{Binding PlacementTarget.Tag.PlayPlaylistCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}, FallbackValue={x:Null}}"
+                                                      CommandParameter="{Binding}"/>
+                                            <MenuItem Header="シャッフル再生"
+                                                      Command="{Binding PlacementTarget.Tag.ShufflePlayPlaylistCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}, FallbackValue={x:Null}}"
+                                                      CommandParameter="{Binding}"/>
+                                            <Separator/>
+                                            <MenuItem Header="名前の変更"
+                                                      Command="{Binding PlacementTarget.Tag.RenamePlaylistCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}, FallbackValue={x:Null}}"
+                                                      CommandParameter="{Binding}"/>
+                                            <MenuItem Header="削除"
+                                                      Command="{Binding PlacementTarget.Tag.DeletePlaylistCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}, FallbackValue={x:Null}}"
+                                                      CommandParameter="{Binding}"/>
+                                        </ContextMenu>
+                                    </Border.ContextMenu>
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="4"/>
+                                            <ColumnDefinition Width="46"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+
+                                        <!-- Selection Accent Bar -->
+                                        <Border Grid.Column="0" Width="3" HorizontalAlignment="Left" CornerRadius="1.5" Background="{DynamicResource NeonCyanBrush}">
+                                            <Border.Style>
+                                                <Style TargetType="Border">
+                                                    <Setter Property="Opacity" Value="0"/>
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
+                                                            <Setter Property="Opacity" Value="1"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Border.Style>
+                                        </Border>
+
+                                        <!-- 40x40 2x2 Thumbnail Grid with Fallback -->
+                                        <Border Grid.Column="1" Width="40" Height="40" CornerRadius="4" ClipToBounds="True"
+                                                Background="{DynamicResource ControlBackgroundBrush}"
+                                                BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1">
+                                            <Grid>
+                                                <TextBlock Text="♪"
+                                                           Foreground="{DynamicResource MutedTextForegroundBrush}"
+                                                           FontSize="16"
+                                                           HorizontalAlignment="Center"
+                                                           VerticalAlignment="Center"/>
+                                                <Grid>
                                                     <Grid.RowDefinitions>
                                                         <RowDefinition Height="*"/>
                                                         <RowDefinition Height="*"/>
@@ -76,46 +207,551 @@
                                                         <ColumnDefinition Width="*"/>
                                                         <ColumnDefinition Width="*"/>
                                                     </Grid.ColumnDefinitions>
-                                                    
-                                                    <!-- Index 0: TL -->
                                                     <Image Grid.Row="0" Grid.Column="0" services:AlbumArtLoader.SourcePath="{Binding Thumbnail1}" Stretch="UniformToFill"/>
-                                                    <!-- Index 1: TR -->
                                                     <Image Grid.Row="0" Grid.Column="1" services:AlbumArtLoader.SourcePath="{Binding Thumbnail2}" Stretch="UniformToFill"/>
-                                                    <!-- Index 2: BR -->
                                                     <Image Grid.Row="1" Grid.Column="1" services:AlbumArtLoader.SourcePath="{Binding Thumbnail3}" Stretch="UniformToFill"/>
-                                                    <!-- Index 3: BL -->
                                                     <Image Grid.Row="1" Grid.Column="0" services:AlbumArtLoader.SourcePath="{Binding Thumbnail4}" Stretch="UniformToFill"/>
-                                                 </Grid>
+                                                </Grid>
+                                            </Grid>
+                                        </Border>
 
-                                                 <!-- Info Area -->
-                                                 <Grid Grid.Row="1" Margin="10,0">
-                                                     <Grid.ColumnDefinitions>
-                                                         <ColumnDefinition Width="*"/>
-                                                         <ColumnDefinition Width="Auto"/>
-                                                     </Grid.ColumnDefinitions>
-                                                     <TextBlock Text="{Binding Name}" Foreground="{DynamicResource TextForegroundBrush}" FontSize="14" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
-                                                     
-                                                     <!-- Delete Button (-) -->
-                                                     <Button Grid.Column="1" Content="-" 
-                                                             Command="{Binding DataContext.DeletePlaylistCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                                             CommandParameter="{Binding}"
-                                                             Width="20" Height="20" Background="Transparent" Foreground="{DynamicResource DangerBrush}" 
-                                                             FontSize="18" FontWeight="Bold" Margin="5,0,0,0" BorderThickness="0" Padding="0"/>
-                                                 </Grid>
-                                             </Grid>
-                                         </Border>
-                                         <ControlTemplate.Triggers>
-                                             <Trigger Property="IsMouseOver" Value="True">
-                                                 <Setter Property="Background" Value="{DynamicResource ControlBackgroundHighlightBrush}"/>
-                                             </Trigger>
-                                         </ControlTemplate.Triggers>
-                                     </ControlTemplate>
-                                 </Button.Template>
-                             </Button>
-                         </DataTemplate>
-                     </ListBox.ItemTemplate>
-                 </ListBox>
+                                        <!-- Playlist Name & Track Count -->
+                                        <StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="6,0,4,0">
+                                            <TextBlock Text="{Binding Name}"
+                                                       Foreground="{DynamicResource TextForegroundBrush}"
+                                                       FontSize="13"
+                                                       FontWeight="SemiBold"
+                                                       TextTrimming="CharacterEllipsis"/>
+                                            <TextBlock Text="{Binding TrackCount, StringFormat='{}{0} 曲'}"
+                                                       Foreground="{DynamicResource MutedTextForegroundBrush}"
+                                                       FontSize="11"
+                                                       Margin="0,2,0,0"/>
+                                        </StackPanel>
+                                    </Grid>
+                                </Border>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+
+                    <!-- Left Pane Empty State -->
+                    <StackPanel HorizontalAlignment="Center"
+                                VerticalAlignment="Center"
+                                Margin="16"
+                                Visibility="{Binding IsPlaylistListEmpty, Converter={StaticResource BoolToVis}}">
+                        <TextBlock Text="{Binding PlaylistListEmptyTitle}"
+                                   Foreground="{DynamicResource SecondaryTextForegroundBrush}"
+                                   FontSize="13"
+                                   FontWeight="SemiBold"
+                                   TextAlignment="Center"
+                                   TextWrapping="Wrap"/>
+                        <TextBlock Text="{Binding PlaylistListEmptySubtitle}"
+                                   Foreground="{DynamicResource MutedTextForegroundBrush}"
+                                   FontSize="11"
+                                   Margin="0,6,0,0"
+                                   TextAlignment="Center"
+                                   TextWrapping="Wrap"/>
+                    </StackPanel>
+                </Grid>
+
+                <!-- Left Footer: Total Count -->
+                <Border Grid.Row="2"
+                        BorderBrush="{DynamicResource BorderBrush}"
+                        BorderThickness="0,1,0,0"
+                        Padding="12,8">
+                    <TextBlock Text="{Binding PlaylistCountSummaryText}"
+                               Foreground="{DynamicResource SecondaryTextForegroundBrush}"
+                               FontSize="11"/>
+                </Border>
             </Grid>
+        </Border>
 
+        <!-- Resizable Splitter -->
+        <GridSplitter Grid.Column="1"
+                      Width="4"
+                      HorizontalAlignment="Stretch"
+                      VerticalAlignment="Stretch"
+                      Background="Transparent"
+                      ResizeBehavior="PreviousAndNext"
+                      Cursor="SizeWE"/>
 
+        <!-- Right Pane: Selected Playlist Detail -->
+        <Grid Grid.Column="2" Background="Transparent">
+            <!-- No Playlist Selected Empty State -->
+            <StackPanel HorizontalAlignment="Center"
+                        VerticalAlignment="Center"
+                        Margin="24"
+                        Visibility="{Binding HasSelectedPlaylist, Converter={StaticResource BoolToVis}, ConverterParameter=Invert}">
+                <TextBlock Text="プレイリストを選択してください"
+                           Foreground="{DynamicResource SecondaryTextForegroundBrush}"
+                           FontSize="16"
+                           FontWeight="SemiBold"
+                           HorizontalAlignment="Center"/>
+                <TextBlock Text="左の一覧からプレイリストを選択するか、新規プレイリストを作成してください"
+                           Foreground="{DynamicResource MutedTextForegroundBrush}"
+                           FontSize="12"
+                           Margin="0,6,0,0"
+                           HorizontalAlignment="Center"/>
+            </StackPanel>
+
+            <!-- Selected Playlist Content -->
+            <Grid Visibility="{Binding HasSelectedPlaylist, Converter={StaticResource BoolToVis}}">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+
+                <!-- Row 0: Compact Hero Header -->
+                <Border Grid.Row="0"
+                        Style="{DynamicResource SurfacePanelBorderStyle}"
+                        BorderThickness="0,0,0,1"
+                        Padding="16,12">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+
+                        <!-- 84x84 2x2 Cover Art with Fallback -->
+                        <Border Grid.Column="0" Width="84" Height="84" CornerRadius="6" ClipToBounds="True"
+                                Margin="0,0,16,0"
+                                Background="{DynamicResource ControlBackgroundBrush}"
+                                BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1">
+                            <Grid>
+                                <TextBlock Text="♪"
+                                           Foreground="{DynamicResource MutedTextForegroundBrush}"
+                                           FontSize="28"
+                                           HorizontalAlignment="Center"
+                                           VerticalAlignment="Center"/>
+                                <Grid>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="*"/>
+                                        <RowDefinition Height="*"/>
+                                    </Grid.RowDefinitions>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <Image Grid.Row="0" Grid.Column="0" services:AlbumArtLoader.SourcePath="{Binding CurrentViewingPlaylist.Thumbnail1}" Stretch="UniformToFill"/>
+                                    <Image Grid.Row="0" Grid.Column="1" services:AlbumArtLoader.SourcePath="{Binding CurrentViewingPlaylist.Thumbnail2}" Stretch="UniformToFill"/>
+                                    <Image Grid.Row="1" Grid.Column="1" services:AlbumArtLoader.SourcePath="{Binding CurrentViewingPlaylist.Thumbnail3}" Stretch="UniformToFill"/>
+                                    <Image Grid.Row="1" Grid.Column="0" services:AlbumArtLoader.SourcePath="{Binding CurrentViewingPlaylist.Thumbnail4}" Stretch="UniformToFill"/>
+                                </Grid>
+                            </Grid>
+                        </Border>
+
+                        <!-- Title, Summary, Actions & Track Search -->
+                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                            <TextBlock Text="{Binding CurrentPlaylistName}"
+                                       Foreground="{DynamicResource TextForegroundBrush}"
+                                       FontSize="20"
+                                       FontWeight="Bold"
+                                       TextTrimming="CharacterEllipsis"/>
+                            <TextBlock Text="{Binding SelectedPlaylistSummaryText}"
+                                       Foreground="{DynamicResource SecondaryTextForegroundBrush}"
+                                       FontSize="12"
+                                       Margin="0,3,0,10"/>
+
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+
+                                <!-- Quick Action Buttons -->
+                                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,12,0">
+                                    <Button Content="▶ すべて再生"
+                                            Style="{DynamicResource PrimaryButtonStyle}"
+                                            Command="{Binding PlayPlaylistCommand}"
+                                            CommandParameter="{Binding SelectedPlaylist}"
+                                            Margin="0,0,8,0"/>
+                                    <Button Content="シャッフル"
+                                            Style="{DynamicResource SecondaryButtonStyle}"
+                                            Command="{Binding ShufflePlayPlaylistCommand}"
+                                            CommandParameter="{Binding SelectedPlaylist}"
+                                            Margin="0,0,8,0"/>
+                                    <Button Content="名前変更"
+                                            Style="{DynamicResource SecondaryButtonStyle}"
+                                            Command="{Binding RenamePlaylistCommand}"
+                                            CommandParameter="{Binding SelectedPlaylist}"
+                                            Margin="0,0,8,0"/>
+                                    <Button Content="削除"
+                                            Style="{DynamicResource DestructiveButtonStyle}"
+                                            Command="{Binding DeletePlaylistCommand}"
+                                            CommandParameter="{Binding SelectedPlaylist}"/>
+                                </StackPanel>
+
+                                <!-- Track Search Box -->
+                                <Border Grid.Column="1"
+                                        Style="{DynamicResource SearchBoxBorderStyle}"
+                                        MaxWidth="280"
+                                        HorizontalAlignment="Right"
+                                        MinWidth="160">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBox Grid.Column="0"
+                                                 Style="{DynamicResource SearchBoxTextBoxStyle}"
+                                                 Text="{Binding TrackSearchKeyword, UpdateSourceTrigger=PropertyChanged}"/>
+                                        <TextBlock Grid.Column="0"
+                                                   Text="プレイリスト内を検索..."
+                                                   Foreground="{DynamicResource MutedTextForegroundBrush}"
+                                                   FontSize="11"
+                                                   Margin="10,0,0,0"
+                                                   VerticalAlignment="Center"
+                                                   IsHitTestVisible="False">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding TrackSearchKeyword}" Value="">
+                                                            <Setter Property="Visibility" Value="Visible"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                        <Button Grid.Column="1"
+                                                Content="✕"
+                                                Command="{Binding ClearTrackSearchCommand}"
+                                                Background="Transparent"
+                                                Foreground="{DynamicResource MutedTextForegroundBrush}"
+                                                BorderThickness="0"
+                                                Width="26" Height="26"
+                                                Cursor="Hand"
+                                                ToolTip="検索をクリア">
+                                            <Button.Style>
+                                                <Style TargetType="Button">
+                                                    <Setter Property="Visibility" Value="Visible"/>
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding TrackSearchKeyword}" Value="">
+                                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Button.Style>
+                                        </Button>
+                                    </Grid>
+                                </Border>
+                            </Grid>
+                        </StackPanel>
+                    </Grid>
+                </Border>
+
+                <!-- Row 1: Fixed Column Header -->
+                <Border Grid.Row="1"
+                        Style="{DynamicResource SurfacePanelBorderStyle}"
+                        BorderThickness="0,0,0,1"
+                        Height="30"
+                        Padding="0">
+                    <Grid x:Name="ColumnHeaderGrid">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="4"/>
+                            <ColumnDefinition Width="24"/>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="32"/>
+                            <ColumnDefinition Width="34"/>
+                            <ColumnDefinition Width="32"/>
+                            <ColumnDefinition Width="2.4*"/>
+                            <ColumnDefinition Width="1.5*"/>
+                            <ColumnDefinition Width="1.4*"/>
+                            <ColumnDefinition Width="58"/>
+                            <ColumnDefinition Width="60"/>
+                            <ColumnDefinition Width="38"/>
+                        </Grid.ColumnDefinitions>
+
+                        <Border Grid.Column="2"
+                                Width="26"
+                                Visibility="{Binding DataContext.IsSelectionMode, RelativeSource={RelativeSource AncestorType=Window}, FallbackValue=Collapsed, Converter={StaticResource BoolToVis}}"/>
+                        <TextBlock Grid.Column="4" Text="#" Style="{DynamicResource ColumnHeaderTextStyle}" HorizontalAlignment="Center"/>
+                        <TextBlock Grid.Column="5" Text="★" Style="{DynamicResource ColumnHeaderTextStyle}" HorizontalAlignment="Center"/>
+                        <TextBlock Grid.Column="6" Text="タイトル" Style="{DynamicResource ColumnHeaderTextStyle}" Margin="8,0,4,0"/>
+                        <TextBlock Grid.Column="7" Text="アーティスト" Style="{DynamicResource ColumnHeaderTextStyle}" Margin="4,0"/>
+                        <TextBlock Grid.Column="8" Text="アルバム" Style="{DynamicResource ColumnHeaderTextStyle}" Margin="4,0"/>
+                        <TextBlock Grid.Column="9" Text="時間" Style="{DynamicResource ColumnHeaderTextStyle}" HorizontalAlignment="Right" Margin="4,0,8,0"/>
+                        <TextBlock Grid.Column="10" Text="形式" Style="{DynamicResource ColumnHeaderTextStyle}" HorizontalAlignment="Center"/>
+                        <TextBlock Grid.Column="11" Text="除外" Style="{DynamicResource ColumnHeaderTextStyle}" HorizontalAlignment="Center"/>
+                    </Grid>
+                </Border>
+
+                <!-- Row 2: Virtualized Track List & Empty State -->
+                <Grid Grid.Row="2">
+                    <ListBox x:Name="PlaylistTracksListBox"
+                             ItemsSource="{Binding DisplayPlaylistTracks}"
+                             SelectedItem="{Binding SelectedTrackItem, Mode=TwoWay}"
+                             Background="Transparent"
+                             BorderThickness="0"
+                             Padding="0"
+                             AllowDrop="True"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                             ScrollViewer.VerticalScrollBarVisibility="Auto"
+                             ScrollViewer.CanContentScroll="True"
+                             VirtualizingPanel.IsVirtualizing="True"
+                             VirtualizingPanel.VirtualizationMode="Recycling"
+                             VirtualizingPanel.ScrollUnit="Pixel"
+                             ItemContainerStyle="{DynamicResource StandardListBoxItemStyle}"
+                             MouseDoubleClick="PlaylistTracksListBox_MouseDoubleClick"
+                             PreviewMouseLeftButtonDown="PlaylistTracksListBox_PreviewMouseLeftButtonDown"
+                             PreviewMouseMove="PlaylistTracksListBox_PreviewMouseMove"
+                             PreviewMouseLeftButtonUp="PlaylistTracksListBox_PreviewMouseLeftButtonUp"
+                             DragOver="PlaylistTracksListBox_DragOver"
+                             DragLeave="PlaylistTracksListBox_DragLeave"
+                             Drop="PlaylistTracksListBox_Drop">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <Grid Height="36"
+                                      Background="Transparent"
+                                      Tag="{Binding DataContext, RelativeSource={RelativeSource AncestorType=Window}}">
+                                    <Grid.ContextMenu>
+                                        <ContextMenu>
+                                            <MenuItem Header="再生"
+                                                      Command="{Binding PlacementTarget.Tag.Playlist.PlayTrackFromPlaylistCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}, FallbackValue={x:Null}}"
+                                                      CommandParameter="{Binding Track}"/>
+                                            <MenuItem Header="次に再生"
+                                                      Command="{Binding PlacementTarget.Tag.PlayNextCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}, FallbackValue={x:Null}}"
+                                                      CommandParameter="{Binding Track}"/>
+                                            <MenuItem Header="最後に再生（キューに追加）"
+                                                      Command="{Binding PlacementTarget.Tag.EnqueueTrackCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}, FallbackValue={x:Null}}"
+                                                      CommandParameter="{Binding Track}"/>
+                                            <Separator/>
+                                            <MenuItem Command="{Binding PlacementTarget.Tag.ToggleFavoriteCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}, FallbackValue={x:Null}}"
+                                                      CommandParameter="{Binding Track}">
+                                                <MenuItem.Style>
+                                                    <Style TargetType="MenuItem">
+                                                        <Setter Property="Header" Value="お気に入りに追加"/>
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding Track.IsFavorite}" Value="True">
+                                                                <Setter Property="Header" Value="お気に入りから解除"/>
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </MenuItem.Style>
+                                            </MenuItem>
+                                            <MenuItem Header="プレイリストに追加..."
+                                                      Command="{Binding PlacementTarget.Tag.Playlist.ShowAddToPlaylistDialogCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}, FallbackValue={x:Null}}"
+                                                      CommandParameter="{Binding Track}"/>
+                                            <MenuItem Header="プレイリストから除外"
+                                                      Command="{Binding PlacementTarget.Tag.Playlist.RemoveFromPlaylistCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}, FallbackValue={x:Null}}"
+                                                      CommandParameter="{Binding Track}"/>
+                                            <Separator/>
+                                            <MenuItem Header="プロパティ"
+                                                      Command="{Binding PlacementTarget.Tag.ShowTrackPropertiesCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}, FallbackValue={x:Null}}"
+                                                      CommandParameter="{Binding Track}"/>
+                                            <MenuItem Header="ファイルの場所を開く"
+                                                      Command="{Binding PlacementTarget.Tag.OpenFileLocationCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}, FallbackValue={x:Null}}"
+                                                      CommandParameter="{Binding Track}"/>
+                                            <Separator/>
+                                            <MenuItem Header="ライブラリから削除"
+                                                      Command="{Binding PlacementTarget.Tag.DeleteTrackCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}, FallbackValue={x:Null}}"
+                                                      CommandParameter="{Binding Track}"/>
+                                        </ContextMenu>
+                                    </Grid.ContextMenu>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="4"/>
+                                        <ColumnDefinition Width="24"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="32"/>
+                                        <ColumnDefinition Width="34"/>
+                                        <ColumnDefinition Width="32"/>
+                                        <ColumnDefinition Width="2.4*"/>
+                                        <ColumnDefinition Width="1.5*"/>
+                                        <ColumnDefinition Width="1.4*"/>
+                                        <ColumnDefinition Width="58"/>
+                                        <ColumnDefinition Width="60"/>
+                                        <ColumnDefinition Width="38"/>
+                                    </Grid.ColumnDefinitions>
+
+                                    <!-- Left 3px Accent Bar -->
+                                    <Border Grid.Column="0" Width="3" HorizontalAlignment="Left" Background="{DynamicResource NeonCyanBrush}">
+                                        <Border.Style>
+                                            <Style TargetType="Border">
+                                                <Setter Property="Opacity" Value="0"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
+                                                        <Setter Property="Opacity" Value="1"/>
+                                                    </DataTrigger>
+                                                    <DataTrigger Binding="{Binding Track.IsPlaying}" Value="True">
+                                                        <Setter Property="Opacity" Value="1"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Border.Style>
+                                    </Border>
+
+                                    <!-- Drag Handle -->
+                                    <TextBlock Grid.Column="1"
+                                               Text="≡"
+                                               FontSize="13"
+                                               Foreground="{DynamicResource MutedTextForegroundBrush}"
+                                               HorizontalAlignment="Center"
+                                               VerticalAlignment="Center"
+                                               ToolTip="{Binding DataContext.ReorderHandleToolTip, RelativeSource={RelativeSource AncestorType=UserControl}}">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="Cursor" Value="SizeNS"/>
+                                                <Setter Property="Opacity" Value="0.85"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding DataContext.CanReorderTracks, RelativeSource={RelativeSource AncestorType=UserControl}}" Value="False">
+                                                        <Setter Property="Cursor" Value="Arrow"/>
+                                                        <Setter Property="Opacity" Value="0.3"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+
+                                    <!-- Device Sync Selection Checkbox -->
+                                    <CheckBox Grid.Column="2"
+                                              Width="26"
+                                              IsChecked="{Binding Track.IsSelected}"
+                                              HorizontalAlignment="Center"
+                                              VerticalAlignment="Center"
+                                              Visibility="{Binding DataContext.IsSelectionMode, RelativeSource={RelativeSource AncestorType=Window}, FallbackValue=Collapsed, Converter={StaticResource BoolToVis}}"
+                                              IsEnabled="{Binding DataContext.DeviceBrowser.IsTransferring, RelativeSource={RelativeSource AncestorType=Window}, FallbackValue=True, Converter={StaticResource InvertBool}}"/>
+
+                                    <!-- 24x24 Thumbnail & Playing Overlay -->
+                                    <Grid Grid.Column="3" VerticalAlignment="Center" HorizontalAlignment="Center">
+                                        <Border Width="24" Height="24" CornerRadius="3" ClipToBounds="True" Background="{DynamicResource ControlBackgroundBrush}">
+                                            <Image services:AlbumArtLoader.SourcePath="{Binding Track.FilePath}" Stretch="UniformToFill"/>
+                                        </Border>
+                                        <Border Width="24" Height="24" CornerRadius="3" Background="{DynamicResource OverlaySurfaceBrush}"
+                                                Visibility="{Binding Track.IsPlaying, Converter={StaticResource BoolToVis}}">
+                                            <TextBlock Text="▶"
+                                                       Foreground="{DynamicResource AlwaysNeonCyanBrush}"
+                                                       FontSize="10"
+                                                       HorizontalAlignment="Center"
+                                                       VerticalAlignment="Center"/>
+                                        </Border>
+                                    </Grid>
+
+                                    <!-- Row Number -->
+                                    <TextBlock Grid.Column="4"
+                                               Text="{Binding DisplayNumber}"
+                                               Foreground="{DynamicResource MutedTextForegroundBrush}"
+                                               FontSize="11"
+                                               HorizontalAlignment="Center"
+                                               VerticalAlignment="Center"/>
+
+                                    <!-- Favorite Star Toggle -->
+                                    <Button Grid.Column="5"
+                                            Command="{Binding DataContext.ToggleFavoriteCommand, RelativeSource={RelativeSource AncestorType=Window}, FallbackValue={x:Null}}"
+                                            CommandParameter="{Binding Track}"
+                                            Background="Transparent"
+                                            BorderThickness="0"
+                                            Width="28" Height="28"
+                                            Cursor="Hand"
+                                            ToolTip="お気に入り切り替え">
+                                        <TextBlock HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="13">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <Setter Property="Text" Value="☆"/>
+                                                    <Setter Property="Foreground" Value="{DynamicResource MutedTextForegroundBrush}"/>
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding Track.IsFavorite}" Value="True">
+                                                            <Setter Property="Text" Value="★"/>
+                                                            <Setter Property="Foreground" Value="{DynamicResource NeonCyanBrush}"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                    </Button>
+
+                                    <!-- Title -->
+                                    <TextBlock Grid.Column="6"
+                                               Text="{Binding Track.Title}"
+                                               FontSize="13"
+                                               FontWeight="SemiBold"
+                                               TextTrimming="CharacterEllipsis"
+                                               VerticalAlignment="Center"
+                                               Margin="8,0,4,0">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="Foreground" Value="{DynamicResource TextForegroundBrush}"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding Track.IsPlaying}" Value="True">
+                                                        <Setter Property="Foreground" Value="{DynamicResource NeonCyanBrush}"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+
+                                    <!-- Artist -->
+                                    <TextBlock Grid.Column="7"
+                                               Text="{Binding Track.Artist}"
+                                               Foreground="{DynamicResource SecondaryTextForegroundBrush}"
+                                               FontSize="11"
+                                               TextTrimming="CharacterEllipsis"
+                                               VerticalAlignment="Center"
+                                               Margin="4,0"/>
+
+                                    <!-- Album -->
+                                    <TextBlock Grid.Column="8"
+                                               Text="{Binding Track.Album}"
+                                               Foreground="{DynamicResource MutedTextForegroundBrush}"
+                                               FontSize="11"
+                                               TextTrimming="CharacterEllipsis"
+                                               VerticalAlignment="Center"
+                                               Margin="4,0"/>
+
+                                    <!-- Duration -->
+                                    <TextBlock Grid.Column="9"
+                                               Text="{Binding Track.DurationString}"
+                                               Foreground="{DynamicResource MutedTextForegroundBrush}"
+                                               FontSize="11"
+                                               HorizontalAlignment="Right"
+                                               VerticalAlignment="Center"
+                                               Margin="4,0,8,0"/>
+
+                                    <!-- Format Badge -->
+                                    <Border Grid.Column="10"
+                                            Style="{DynamicResource FormatBadgeBorderStyle}"
+                                            Padding="5,1"
+                                            HorizontalAlignment="Center">
+                                        <TextBlock Text="{Binding Track.Format}"
+                                                   Foreground="{DynamicResource SecondaryTextForegroundBrush}"
+                                                   FontSize="10"
+                                                   FontWeight="SemiBold"/>
+                                    </Border>
+
+                                    <!-- Remove From Playlist Button -->
+                                    <Button Grid.Column="11"
+                                            Content="✕"
+                                            Command="{Binding DataContext.RemoveFromPlaylistCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                            CommandParameter="{Binding Track}"
+                                            Background="Transparent"
+                                            Foreground="{DynamicResource DangerBrush}"
+                                            BorderThickness="0"
+                                            Width="28" Height="28"
+                                            FontSize="12"
+                                            Cursor="Hand"
+                                            ToolTip="プレイリストから除外"/>
+                                </Grid>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+
+                    <!-- Track List Empty State -->
+                    <StackPanel HorizontalAlignment="Center"
+                                VerticalAlignment="Center"
+                                Margin="24"
+                                Visibility="{Binding IsTrackListEmpty, Converter={StaticResource BoolToVis}}">
+                        <TextBlock Text="{Binding TrackListEmptyTitle}"
+                                   Foreground="{DynamicResource SecondaryTextForegroundBrush}"
+                                   FontSize="15"
+                                   FontWeight="SemiBold"
+                                   HorizontalAlignment="Center"/>
+                        <TextBlock Text="{Binding TrackListEmptySubtitle}"
+                                   Foreground="{DynamicResource MutedTextForegroundBrush}"
+                                   FontSize="12"
+                                   Margin="0,6,0,0"
+                                   HorizontalAlignment="Center"/>
+                    </StackPanel>
+                </Grid>
+            </Grid>
+        </Grid>
+    </Grid>
 </UserControl>

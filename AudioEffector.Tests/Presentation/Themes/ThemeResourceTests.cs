@@ -487,7 +487,6 @@ public class ThemeResourceTests
                 "DangerSurface",
                 "Warning",
                 "Success",
-                "FavoriteAccent",
                 "HiResBadge",
                 "OverlayBackdrop",
                 "OverlaySurface",
@@ -1105,6 +1104,8 @@ public class ThemeResourceTests
     [InlineData("SidebarControl.xaml", "SurfacePanelBorderStyle")]
     [InlineData("MainWindow.xaml", "SurfacePanelBrush")]
     [InlineData("AllSongsView.xaml", "SurfacePanelBorderStyle")]
+    [InlineData("FavoritesView.xaml", "SurfacePanelBorderStyle")]
+    [InlineData("PlaylistSelectorView.xaml", "SurfacePanelBorderStyle")]
     [InlineData("ArtistsView.xaml", "SurfacePanelBorderStyle")]
     [InlineData("AlbumDetailView.xaml", "SurfacePanelBorderStyle")]
     [InlineData("LibraryView.xaml", "SurfacePanelBorderStyle")]
@@ -1178,7 +1179,8 @@ public class ThemeResourceTests
             "TransferConfirmationDialog.xaml",
             "TransferResultDialog.xaml",
             "McpServerStatusDialog.xaml",
-            "TrackPropertiesDialog.xaml"
+            "TrackPropertiesDialog.xaml",
+            "PlaylistSelectionDialog.xaml"
         ];
 
         // Act & Assert: 不透明維持ダイアログ全体で Surface* 参照が 0 件であること
@@ -1661,6 +1663,9 @@ public class ThemeResourceTests
         string[] searchBoxViews =
         [
             "AllSongsView.xaml",
+            "FavoritesView.xaml",
+            "PlaylistSelectorView.xaml",
+            "PlaylistSelectionDialog.xaml",
             "ArtistsView.xaml",
             "LibraryView.xaml",
             "RecentView.xaml",
@@ -1871,7 +1876,7 @@ public class ThemeResourceTests
         Assert.DoesNotContain("NeonVerticalSliderStyle", ExtractDefinedResourceKeys(equalizerXaml));
         Assert.Contains("{DynamicResource NeonVerticalSliderStyle}", equalizerXaml, StringComparison.Ordinal);
 
-        string[] columnHeaderViews = ["AlbumDetailView.xaml", "AllSongsView.xaml", "LibraryView.xaml", "RecentView.xaml"];
+        string[] columnHeaderViews = ["AlbumDetailView.xaml", "AllSongsView.xaml", "FavoritesView.xaml", "PlaylistSelectorView.xaml", "LibraryView.xaml", "RecentView.xaml"];
         foreach (string view in columnHeaderViews)
         {
             string content = File.ReadAllText(Path.Combine(viewsDir, view));
@@ -1901,6 +1906,8 @@ public class ThemeResourceTests
         string[] formatBadgeViews =
         [
             "AllSongsView.xaml",
+            "FavoritesView.xaml",
+            "PlaylistSelectorView.xaml",
             "AlbumDetailView.xaml",
             "LibraryView.xaml",
             "LyricsView.xaml",
@@ -1938,11 +1945,13 @@ public class ThemeResourceTests
         [
             "AlbumDetailView.xaml",
             "AllSongsView.xaml",
+            "FavoritesView.xaml",
+            "PlaylistSelectorView.xaml",
+            "PlaylistSelectionDialog.xaml",
             "ArtistsView.xaml",
             "RecentView.xaml",
             "LrcGeneratorView.xaml",
             "SettingsDialog.xaml",
-            "PlaylistSelectionDialog.xaml",
             "DeviceSyncView.xaml"
         ];
         foreach (string view in listItemViews)
@@ -2581,6 +2590,69 @@ public class ThemeResourceTests
         }
 
         return 0.2126 * Linearize(c.R) + 0.7152 * Linearize(c.G) + 0.0722 * Linearize(c.B);
+    }
+
+    /// <summary>
+    /// アプリ全体のお気に入りアイコンが星型（★/☆）デザインへ統一されており、
+    /// ハート型ベクター Path および廃止済み FavoriteAccentBrush が残存していないことを検証します（#734）。
+    /// </summary>
+    [Fact]
+    public void Views_お気に入りアイコン星型統一確認_ハート型PathおよびFavoriteAccentBrushが残存せず星型PathとNeonCyanBrushおよび日本語ToolTipで統一されていること()
+    {
+        // Arrange
+        const string heartPathPrefix = "M12,21.35";
+        const string starPathData = "M12,17.27L18.18,21L16.54,13.97L22,9.24L14.81,8.62L12,2L9.19,8.62L2,9.24L7.45,13.97L5.82,21L12,17.27Z";
+        string viewsDir = Path.Combine(FindWorkspaceRoot(), "AudioEffector", "Presentation", "Views");
+        string[] xamlFiles = Directory.GetFiles(viewsDir, "*.xaml", SearchOption.AllDirectories);
+
+        // Act
+        var heartViolations = new List<string>();
+        var favoriteAccentViolations = new List<string>();
+        foreach (string file in xamlFiles)
+        {
+            string content = File.ReadAllText(file);
+            string fileName = Path.GetFileName(file);
+            if (content.Contains(heartPathPrefix, StringComparison.Ordinal))
+            {
+                heartViolations.Add(fileName);
+            }
+            if (content.Contains("FavoriteAccentBrush", StringComparison.Ordinal))
+            {
+                favoriteAccentViolations.Add(fileName);
+            }
+        }
+
+        string sidebarXaml = File.ReadAllText(Path.Combine(viewsDir, "SidebarControl.xaml"));
+        string mainWindowXaml = File.ReadAllText(Path.Combine(viewsDir, "MainWindow.xaml"));
+        var mainWindowDoc = XDocument.Parse(mainWindowXaml);
+        XNamespace wpfNs = "http://schemas.microsoft.com/winfx/2006/xaml/presentation";
+        List<XElement> favoriteButtons = mainWindowDoc
+            .Descendants(wpfNs + "Button")
+            .Where(b => string.Equals(b.Attribute("Command")?.Value, "{Binding ToggleFavoriteCommand}", StringComparison.Ordinal))
+            .ToList();
+
+        // Assert
+        Assert.Empty(heartViolations);
+        Assert.Empty(favoriteAccentViolations);
+        Assert.Contains(starPathData, sidebarXaml, StringComparison.Ordinal);
+        Assert.DoesNotContain("ToolTip=\"Favorite\"", mainWindowXaml, StringComparison.Ordinal);
+        Assert.Equal(2, favoriteButtons.Count);
+        foreach (XElement button in favoriteButtons)
+        {
+            Assert.Equal("お気に入り切り替え", button.Attribute("ToolTip")?.Value);
+            XElement? path = button.Descendants(wpfNs + "Path").FirstOrDefault();
+            Assert.NotNull(path);
+            Assert.Equal(starPathData, path.Attribute("Data")?.Value);
+
+            bool hasNeonCyanActiveTrigger = path
+                .Descendants(wpfNs + "DataTrigger")
+                .Where(dt => string.Equals(dt.Attribute("Binding")?.Value, "{Binding CurrentTrack.IsFavorite}", StringComparison.Ordinal)
+                    && string.Equals(dt.Attribute("Value")?.Value, "True", StringComparison.Ordinal))
+                .SelectMany(dt => dt.Elements(wpfNs + "Setter"))
+                .Any(s => string.Equals(s.Attribute("Property")?.Value, "Fill", StringComparison.Ordinal)
+                    && string.Equals(s.Attribute("Value")?.Value, "{DynamicResource NeonCyanBrush}", StringComparison.Ordinal));
+            Assert.True(hasNeonCyanActiveTrigger);
+        }
     }
 
     private static string FindWorkspaceRoot()

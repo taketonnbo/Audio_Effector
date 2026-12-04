@@ -123,30 +123,6 @@ public sealed class PlaylistViewModelTests
     }
 
     /// <summary>
-    /// ShowFavorites呼び出し時、お気に入りビュー状態になり指定トラックが表示されることを検証します。
-    /// </summary>
-    [Fact]
-    public void ShowFavorites_呼び出し時_お気に入りビューになり指定トラックが表示される()
-    {
-        // Arrange
-        using var sut = new PlaylistViewModel(
-            _playlistAppService,
-            _libraryAppService,
-            _audioServiceMock.Object,
-            _eventBus);
-
-        var favoriteTrack = new Track { FilePath = @"C:\Music\fav.mp3", Title = "Fav Song" };
-
-        // Act
-        sut.ShowFavorites(new[] { favoriteTrack });
-
-        // Assert
-        Assert.True(sut.IsFavoritesView);
-        Assert.Equal("Favorites", sut.CurrentPlaylistName);
-        Assert.Contains(sut.PlaylistTracks, t => t.FilePath == favoriteTrack.FilePath);
-    }
-
-    /// <summary>
     /// プレイリスト読み込み失敗時、HasLoadError と LastErrorMessage が設定され既存の表示一覧が消去されないことを検証します。
     /// </summary>
     [Fact]
@@ -726,5 +702,347 @@ public sealed class PlaylistViewModelTests
         Assert.Null(renameCall.Validator!("Renamed Mix"));
         Assert.NotNull(renameCall.Validator!("NEW DRIVE"));
         Assert.Equal("Renamed Mix", existing.Name);
+    }
+
+    /// <summary>
+    /// 左ペインのプレイリスト検索・ソート（名前順・曲数順・昇降順）・検索クリアおよび Empty State 出し分けを検証します（#736）。
+    /// </summary>
+    [Fact]
+    public void TwoPane_プレイリスト検索とソートおよびEmptyState_正しく動作すること()
+    {
+        // Arrange
+        var plA = new UserPlaylist { Name = "Beta Mix", TrackPaths = [@"C:\a.mp3", @"C:\b.mp3"] };
+        var plB = new UserPlaylist { Name = "Alpha Chill", TrackPaths = [@"C:\c.mp3"] };
+        using var sut = new PlaylistViewModel(_playlistAppService, _libraryAppService, _audioServiceMock.Object, _eventBus);
+        sut.UserPlaylists.Add(plA);
+        sut.UserPlaylists.Add(plB);
+
+        // Act & Assert: 名前順昇順
+        sut.SelectedPlaylistSortOption = "Name";
+        sut.IsPlaylistSortAscending = true;
+        Assert.Equal("Alpha Chill", sut.FilteredPlaylists[0].Name);
+        Assert.Equal("Beta Mix", sut.FilteredPlaylists[1].Name);
+        Assert.Equal("全 2 件のプレイリスト", sut.PlaylistCountSummaryText);
+
+        // Act & Assert: 曲数順降順
+        sut.SelectedPlaylistSortOption = "TrackCount";
+        sut.IsPlaylistSortAscending = false;
+        Assert.Equal("Beta Mix", sut.FilteredPlaylists[0].Name);
+
+        // Act & Assert: 検索フィルタ＆0件 Empty State
+        sut.PlaylistSearchKeyword = "Alpha";
+        Assert.Single(sut.FilteredPlaylists);
+        Assert.False(sut.IsPlaylistListEmpty);
+
+        sut.PlaylistSearchKeyword = "NotFound";
+        Assert.True(sut.IsPlaylistListEmpty);
+        Assert.False(sut.HasNoPlaylists);
+        Assert.Equal("該当するプレイリストがありません", sut.PlaylistListEmptyTitle);
+
+        sut.ClearPlaylistSearchCommand.Execute(null);
+        Assert.Equal(2, sut.FilteredPlaylists.Count);
+    }
+
+    /// <summary>
+    /// 右ペインの楽曲内検索・連番付与・サマリー表示・初期自動選択が正しく動作することを検証します（#736）。
+    /// </summary>
+    [Fact]
+    public async Task TwoPane_楽曲検索と初期選択およびサマリー_正しく反映されること()
+    {
+        // Arrange
+        var t1 = new Track { Title = "Midnight City", Artist = "M83", Album = "Hurry", Genre = "Synth", Duration = TimeSpan.FromSeconds(180), FilePath = @"C:\t1.flac" };
+        var t2 = new Track { Title = "Get Lucky", Artist = "Daft Punk", Album = "RAM", Genre = "Funk", Duration = TimeSpan.FromSeconds(240), FilePath = @"C:\t2.flac" };
+        var pl = new UserPlaylist { Name = "Drive", TrackPaths = [t1.FilePath, t2.FilePath] };
+        _trackRepoMock.Setup(r => r.GetByPathAsync(It.IsAny<AudioPath>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((AudioPath p, CancellationToken _) => p.Value == t1.FilePath ? t1 : t2);
+
+        using var sut = new PlaylistViewModel(_playlistAppService, _libraryAppService, _audioServiceMock.Object, _eventBus);
+        sut.UserPlaylists.Add(pl);
+
+        // Act: 初期選択およびトラック読み込み
+        sut.EnsureInitialPlaylistSelected();
+        await sut.SelectPlaylistAsync(pl);
+
+        // Assert
+        Assert.True(sut.HasSelectedPlaylist);
+        Assert.Equal(2, sut.DisplayPlaylistTracks.Count);
+        Assert.Equal(1, sut.DisplayPlaylistTracks[0].DisplayNumber);
+        Assert.Equal(2, sut.DisplayPlaylistTracks[1].DisplayNumber);
+        Assert.Contains("2 曲", sut.SelectedPlaylistSummaryText);
+        Assert.Contains("7 分", sut.SelectedPlaylistSummaryText);
+
+        // Act: 楽曲内検索
+        sut.TrackSearchKeyword = "Daft";
+        Assert.Single(sut.DisplayPlaylistTracks);
+        Assert.Same(t2, sut.DisplayPlaylistTracks[0].Track);
+
+        sut.TrackSearchKeyword = "Missing";
+        Assert.True(sut.IsTrackListEmpty);
+        Assert.Equal("条件に一致する楽曲がありません", sut.TrackListEmptyTitle);
+
+        sut.ClearTrackSearchCommand.Execute(null);
+        Assert.Equal(2, sut.DisplayPlaylistTracks.Count);
+    }
+
+    /// <summary>
+    /// 初回表示時に非同期ロード完了前でも EnsureInitialPlaylistSelected() を予約しておけば、
+    /// EnsurePlaylistsLoadedAsync() 完了後に先頭プレイリストが自動選択されることを検証します（#736）。
+    /// </summary>
+    [Fact]
+    public async Task EnsureInitialPlaylistSelected_非同期ロード前呼び出し_ロード完了後に先頭プレイリストが自動選択されること()
+    {
+        // Arrange
+        var pl1 = new UserPlaylist { Name = "First Mix", UpdatedAt = DateTime.UtcNow };
+        var pl2 = new UserPlaylist { Name = "Second Mix", UpdatedAt = DateTime.UtcNow.AddMinutes(-10) };
+        _playlistRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>())).ReturnsAsync([pl1, pl2]);
+        using var sut = new PlaylistViewModel(_playlistAppService, _libraryAppService, _audioServiceMock.Object, _eventBus);
+
+        // Act: ロード前に初回選択を要求し、その後非同期ロードを実行
+        sut.EnsureInitialPlaylistSelected();
+        Assert.Null(sut.SelectedPlaylist);
+        await sut.EnsurePlaylistsLoadedAsync();
+
+        // Assert
+        Assert.NotNull(sut.SelectedPlaylist);
+        Assert.Equal("First Mix", sut.SelectedPlaylist.Name);
+        Assert.True(sut.HasSelectedPlaylist);
+    }
+
+    /// <summary>
+    /// 実 PlaylistSelectorView に楽曲を含む選択済み PlaylistViewModel をバインドした際に、
+    /// 右ペイン Hero ヘッダーおよび楽曲行テンプレートまで含めて XAML バインディングエラーが 0 件であることを検証します（#736）。
+    /// </summary>
+    [Fact]
+    public void PlaylistSelectorView_実ビューへのバインド_バインディングエラーが0件であること()
+    {
+        Exception? threadEx = null;
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                if (System.Windows.Application.Current == null)
+                {
+                    _ = new System.Windows.Application
+                    {
+                        ShutdownMode = System.Windows.ShutdownMode.OnExplicitShutdown,
+                    };
+                }
+
+                var appResources = System.Windows.Application.Current?.Resources;
+                if (appResources != null)
+                {
+                    if (!appResources.Contains("BoolToVis"))
+                    {
+                        appResources["BoolToVis"] = new AudioEffector.Presentation.Converters.BoolToVisConverter();
+                    }
+
+                    if (!appResources.Contains("InvertBool"))
+                    {
+                        appResources["InvertBool"] = new AudioEffector.Presentation.Converters.InvertBoolConverter();
+                    }
+                }
+
+                var track = new Track
+                {
+                    Title = "Bind Track",
+                    Artist = "Bind Artist",
+                    Album = "Bind Album",
+                    Genre = "Rock",
+                    Format = "FLAC",
+                    Duration = TimeSpan.FromSeconds(185),
+                    FilePath = string.Empty,
+                };
+                var pl = new UserPlaylist { Name = "Bind Test" };
+                using var sut = new PlaylistViewModel(_playlistAppService, _libraryAppService, _audioServiceMock.Object, _eventBus);
+                sut.UserPlaylists.Add(pl);
+                sut.SelectPlaylistAsync(pl).GetAwaiter().GetResult();
+                sut.PlaylistTracks.Add(track);
+
+                using var listener = new AudioEffector.Tests.Presentation.Diagnostics.BindingErrorTraceListener();
+                var view = new AudioEffector.Presentation.Views.PlaylistSelectorView();
+                view.Resources.MergedDictionaries.Add(new System.Windows.ResourceDictionary
+                {
+                    Source = new Uri("pack://application:,,,/AudioEffector;component/Presentation/Themes/DarkTheme.xaml"),
+                });
+                view.Resources.MergedDictionaries.Add(new System.Windows.ResourceDictionary
+                {
+                    Source = new Uri("pack://application:,,,/AudioEffector;component/Presentation/Themes/ScrollBarResources.xaml"),
+                });
+                view.Resources.MergedDictionaries.Add(new System.Windows.ResourceDictionary
+                {
+                    Source = new Uri("pack://application:,,,/AudioEffector;component/Presentation/Themes/CommonControlStyles.xaml"),
+                });
+                view.DataContext = sut;
+
+                var hostWindow = new System.Windows.Window
+                {
+                    DataContext = new
+                    {
+                        IsSelectionMode = false,
+                        DeviceBrowser = new { IsTransferring = false },
+                        Playlist = sut,
+                        ToggleFavoriteCommand = new RelayCommand(_ => { }),
+                    },
+                    Content = view,
+                };
+
+                // Act
+                hostWindow.Measure(new System.Windows.Size(960, 600));
+                hostWindow.Arrange(new System.Windows.Rect(0, 0, 960, 600));
+                hostWindow.UpdateLayout();
+
+                // Assert
+                Assert.False(listener.HasErrors, $"PlaylistSelectorView でバインディングエラーが検出されました: {string.Join("; ", listener.Errors)}");
+                Assert.Empty(listener.Errors);
+            }
+            catch (Exception ex)
+            {
+                threadEx = ex;
+            }
+            finally
+            {
+                System.Windows.Threading.Dispatcher.CurrentDispatcher.InvokeShutdown();
+            }
+        });
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        thread.Join();
+
+        if (threadEx != null)
+        {
+            throw threadEx;
+        }
+    }
+
+    /// <summary>
+    /// ReorderTrackAsync の正常並び替え時、表示順・連番・TrackIds・TrackPaths・サムネイルが更新され永続化されることを検証します（#737）。
+    /// </summary>
+    [Fact]
+    public async Task ReorderTrackAsync_正常並び替え_順序と行番号とサムネイルが更新され永続化されること()
+    {
+        // Arrange
+        var t1 = new Track { Title = "Track 1", FilePath = @"C:\Music\AlbumA\01.flac" };
+        var t2 = new Track { Title = "Track 2", FilePath = @"C:\Music\AlbumB\02.flac" };
+        var t3 = new Track { Title = "Track 3", FilePath = @"C:\Music\AlbumC\03.flac" };
+        var pl = new UserPlaylist(PlaylistId.New(), "Reorder Mix");
+        pl.ReplaceTracks([t1.Id, t2.Id, t3.Id], [t1.FilePath, t2.FilePath, t3.FilePath]);
+
+        _trackRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync([t1, t2, t3]);
+
+        using var sut = new PlaylistViewModel(_playlistAppService, _libraryAppService, _audioServiceMock.Object, _eventBus);
+        sut.UserPlaylists.Add(pl);
+        await sut.SelectPlaylistAsync(pl);
+
+        // Act: 先頭(0)を末尾(2)へ移動
+        bool moved = await sut.ReorderTrackAsync(0, 2);
+
+        // Assert
+        Assert.True(moved);
+        Assert.True(sut.CanReorderTracks);
+        Assert.Equal([t2.Title, t3.Title, t1.Title], sut.DisplayPlaylistTracks.Select(r => r.Track.Title).ToArray());
+        Assert.Equal([1, 2, 3], sut.DisplayPlaylistTracks.Select(r => r.DisplayNumber).ToArray());
+        Assert.Equal([t2.Id, t3.Id, t1.Id], pl.TrackIds.ToArray());
+        Assert.Equal([t2.FilePath, t3.FilePath, t1.FilePath], pl.TrackPaths.ToArray());
+        Assert.Equal(t2.FilePath, pl.Thumbnail1);
+        _playlistRepoMock.Verify(r => r.SaveAsync(pl, It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    /// <summary>
+    /// 境界外・同一インデックス・検索フィルタ適用中は並び替えが無効化され順序が変化しないことを検証します（#737）。
+    /// </summary>
+    [Fact]
+    public async Task ReorderTrackAsync_境界外または検索フィルタ中_Falseを返し順序を変更しないこと()
+    {
+        // Arrange
+        var t1 = new Track { Title = "Alpha", FilePath = @"C:\Music\1.flac" };
+        var t2 = new Track { Title = "Beta", FilePath = @"C:\Music\2.flac" };
+        var pl = new UserPlaylist(PlaylistId.New(), "Guard Mix");
+        pl.ReplaceTracks([t1.Id, t2.Id], [t1.FilePath, t2.FilePath]);
+        _trackRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync([t1, t2]);
+
+        using var sut = new PlaylistViewModel(_playlistAppService, _libraryAppService, _audioServiceMock.Object, _eventBus);
+        sut.UserPlaylists.Add(pl);
+        await sut.SelectPlaylistAsync(pl);
+
+        // Act & Assert: 境界外・同一インデックス
+        Assert.False(await sut.ReorderTrackAsync(-1, 1));
+        Assert.False(await sut.ReorderTrackAsync(0, 5));
+        Assert.False(await sut.ReorderTrackAsync(1, 1));
+
+        // Act & Assert: 検索フィルタ適用中
+        sut.TrackSearchKeyword = "Alpha";
+        Assert.False(sut.CanReorderTracks);
+        Assert.False(await sut.ReorderTrackAsync(0, 1));
+        Assert.Equal([t1.Id, t2.Id], pl.TrackIds.ToArray());
+        _playlistRepoMock.Verify(r => r.SaveAsync(It.IsAny<UserPlaylist>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    /// <summary>
+    /// 並び替え永続化に失敗した場合、変更前の順序へロールバックされエラーメッセージが記録されることを検証します（#737）。
+    /// </summary>
+    [Fact]
+    public async Task ReorderTrackAsync_永続化失敗時_変更前順序へロールバックされエラーが記録されること()
+    {
+        // Arrange
+        var t1 = new Track { Title = "First", FilePath = @"C:\Music\1.flac" };
+        var t2 = new Track { Title = "Second", FilePath = @"C:\Music\2.flac" };
+        var pl = new UserPlaylist(PlaylistId.New(), "Rollback Mix");
+        pl.ReplaceTracks([t1.Id, t2.Id], [t1.FilePath, t2.FilePath]);
+        _trackRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync([t1, t2]);
+
+        var failingRepoMock = new Mock<IPlaylistRepository>();
+        failingRepoMock.Setup(r => r.SaveAsync(It.IsAny<UserPlaylist>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new IOException("Disk full"));
+        var failingService = new PlaylistApplicationService(failingRepoMock.Object, _trackRepoMock.Object, _eventBus);
+        var dialogService = new FakeDialogService();
+
+        using var sut = new PlaylistViewModel(failingService, _libraryAppService, _audioServiceMock.Object, _eventBus, dialogService);
+        sut.UserPlaylists.Add(pl);
+        await sut.SelectPlaylistAsync(pl);
+
+        // Act
+        bool moved = await sut.ReorderTrackAsync(0, 1);
+
+        // Assert
+        Assert.False(moved);
+        Assert.Equal([t1.Id, t2.Id], pl.TrackIds.ToArray());
+        Assert.Equal([t1.FilePath, t2.FilePath], pl.TrackPaths.ToArray());
+        Assert.Equal(["First", "Second"], sut.DisplayPlaylistTracks.Select(r => r.Track.Title).ToArray());
+        Assert.False(string.IsNullOrWhiteSpace(sut.LastErrorMessage));
+    }
+
+    /// <summary>
+    /// 未解決トラック参照を含むプレイリストで並び替えを行った場合、未解決エントリを保持したまま解決済みトラックが並び替わることを検証します（#737）。
+    /// </summary>
+    [Fact]
+    public async Task ReorderTrackAsync_未解決トラック参照を含むプレイリスト_未解決エントリを消失させず並び替えできること()
+    {
+        // Arrange
+        var t1 = new Track { Title = "Track 1", FilePath = @"C:\Music\1.flac" };
+        var missingId = TrackId.New();
+        var t2 = new Track { Title = "Track 2", FilePath = @"C:\Music\2.flac" };
+        var pl = new UserPlaylist(PlaylistId.New(), "Partial Mix");
+        pl.ReplaceTracks([t1.Id, missingId, t2.Id], [t1.FilePath, @"D:\Missing\x.flac", t2.FilePath]);
+
+        _trackRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync([t1, t2]);
+
+        using var sut = new PlaylistViewModel(_playlistAppService, _libraryAppService, _audioServiceMock.Object, _eventBus);
+        sut.UserPlaylists.Add(pl);
+        await sut.SelectPlaylistAsync(pl);
+        Assert.Equal(2, sut.PlaylistTracks.Count);
+
+        // Act: 解決済みインデックス 0 (t1) を 1 (t2) へ移動
+        bool moved = await sut.ReorderTrackAsync(0, 1);
+
+        // Assert: 未解決 ID が保持されたまま t1 と t2 が並び替わる
+        Assert.True(moved);
+        Assert.Contains(missingId, pl.TrackIds);
+        Assert.Equal(3, pl.TrackIds.Count);
+        Assert.Equal([missingId, t2.Id, t1.Id], pl.TrackIds.ToArray());
+        Assert.Equal(["Track 2", "Track 1"], sut.DisplayPlaylistTracks.Select(r => r.Track.Title).ToArray());
     }
 }
