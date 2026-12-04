@@ -6,7 +6,7 @@ namespace AudioEffector.Presentation.ViewModels;
 public record AllSongsSortOption
 {
     /// <summary>
-    /// ソート処理で使用する内部キー（Title / Artist / Album / Duration / Genre）
+    /// ソート処理で使用する内部キー（Title / Artist / Album / Duration / Format / Genre）
     /// </summary>
     public string Key { get; }
 
