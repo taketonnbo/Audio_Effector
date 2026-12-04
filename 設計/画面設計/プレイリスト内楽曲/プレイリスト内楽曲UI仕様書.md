@@ -35,7 +35,7 @@
 
 ## 3. 画面配置とペインレイアウト
 
-`CurrentViewType = PlaylistTracks`、`DataContext` は `MainViewModel.Playlist`（`PlaylistViewModel`）。ルート `Grid` は透過背景（`Transparent`）とし、`MainWindow.xaml` 背面の共通タブ背景レイヤー（`TabBackgroundLayer`：プレイリスト個別設定 → すべてのタブ共通設定）の上に、行0がヘッダー（`Auto`：2×2分割サムネイル、`CurrentPlaylistName`、右端の閉じるボタン `X`）、行1が仮想化楽曲 `ListBox`（`*`）の2行構成とする（#666）。
+2ペイン統合ビュー `PlaylistSelectorView.xaml`（`DataContext = MainViewModel.Playlist` / `PlaylistViewModel`）の右ペインとして表示する（`ViewType.Playlists` / `ViewType.PlaylistTracks` とも `CacheKey="Playlists"` で共有、旧 `PlaylistTracksView` は廃止、#736）。ルート `Grid` は透過背景（`Transparent`）とし、`MainWindow.xaml` 背面の共通タブ背景レイヤー（`TabBackgroundLayer`：プレイリスト個別設定 → すべてのタブ共通設定）の上に、Row 0（コンパクト Hero ヘッダー `Auto`、`SurfacePanelBorderStyle`）・Row 1（固定列ヘッダー `Auto`、`SurfacePanelBorderStyle`）・Row 2（仮想化楽曲 `ListBox` `*`＋Empty State）の 3 行構成とする（#666, #736）。
 
 ## 4. デザイントークンの適用
 
