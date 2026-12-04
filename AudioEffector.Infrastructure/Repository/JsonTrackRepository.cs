@@ -248,7 +248,9 @@ public class JsonTrackRepository : ITrackRepository, IDisposable
                 || orig.IsLossless != cand.IsLossless
                 || orig.IsHiRes != cand.IsHiRes
                 || orig.FileLastWriteTimeUtc?.ToUniversalTime().Ticks != cand.FileLastWriteTimeUtc?.ToUniversalTime().Ticks
-                || orig.FileSizeBytes != cand.FileSizeBytes)
+                || orig.FileSizeBytes != cand.FileSizeBytes
+                || orig.ContentHash != cand.ContentHash
+                || orig.IsAvailable != cand.IsAvailable)
             {
                 return false;
             }
@@ -277,7 +279,9 @@ public class JsonTrackRepository : ITrackRepository, IDisposable
         albumId: source.AlbumId,
         albumArtist: source.AlbumArtist,
         fileLastWriteTimeUtc: source.FileLastWriteTimeUtc,
-        fileSizeBytes: source.FileSizeBytes);
+        fileSizeBytes: source.FileSizeBytes,
+        contentHash: source.ContentHash,
+        isAvailable: source.IsAvailable);
 
     /// <summary>
     /// 指定されたIDのトラックを取得します
@@ -313,7 +317,10 @@ public class JsonTrackRepository : ITrackRepository, IDisposable
         {
             string targetFilePath = _filePathResolver();
             await EnsureLoadedAsync(targetFilePath, cancellationToken).ConfigureAwait(false);
-            var matched = _tracks.Values.FirstOrDefault(t => string.Equals(t.FilePath, filePath.Value, StringComparison.OrdinalIgnoreCase));
+            var matched = _tracks.Values.FirstOrDefault(t =>
+                    t.IsAvailable && string.Equals(t.FilePath, filePath.Value, StringComparison.OrdinalIgnoreCase))
+                ?? _tracks.Values.FirstOrDefault(t =>
+                    string.Equals(t.FilePath, filePath.Value, StringComparison.OrdinalIgnoreCase));
             return matched is not null ? CloneTrack(matched) : null;
         }
         finally
@@ -323,7 +330,7 @@ public class JsonTrackRepository : ITrackRepository, IDisposable
     }
 
     /// <summary>
-    /// 登録されているすべてのトラックを取得します
+    /// 登録されているすべてのトラック（オフライン含む全件）を取得します
     /// </summary>
     /// <param name="cancellationToken">キャンセレーショントークン</param>
     /// <returns>全トラックのリスト</returns>
@@ -343,7 +350,27 @@ public class JsonTrackRepository : ITrackRepository, IDisposable
     }
 
     /// <summary>
-    /// 永続化ファイルの整合性を検証したうえで登録トラック件数を取得します。
+    /// 現在ライブラリ上に実在する利用可能なトラックのみを取得します
+    /// </summary>
+    /// <param name="cancellationToken">キャンセレーショントークン</param>
+    /// <returns>利用可能なトラックのリスト</returns>
+    public async Task<IReadOnlyList<Track>> GetAvailableAsync(CancellationToken cancellationToken = default)
+    {
+        await _semaphore.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            string filePath = _filePathResolver();
+            await EnsureLoadedAsync(filePath, cancellationToken).ConfigureAwait(false);
+            return _tracks.Values.Where(t => t.IsAvailable).Select(CloneTrack).ToList();
+        }
+        finally
+        {
+            _semaphore.Release();
+        }
+    }
+
+    /// <summary>
+    /// 永続化ファイルの整合性を検証したうえで登録トラック件数（オフライン含む全件）を取得します。
     /// ファイル未作成時は正常な空ライブラリとして 0 を返し、JSON 破損や読み込み異常時は例外を伝播させます。
     /// </summary>
     /// <param name="cancellationToken">キャンセレーショントークン</param>
@@ -368,7 +395,32 @@ public class JsonTrackRepository : ITrackRepository, IDisposable
     }
 
     /// <summary>
-    /// キーワードでトラックを検索します
+    /// 永続化ファイルの整合性を検証したうえで現在利用可能なトラック件数を取得します。
+    /// ファイル未作成時は正常な空ライブラリとして 0 を返し、JSON 破損や読み込み異常時は例外を伝播させます。
+    /// </summary>
+    /// <param name="cancellationToken">キャンセレーショントークン</param>
+    /// <returns>現在利用可能なトラック件数</returns>
+    public async Task<int> GetVerifiedAvailableCountAsync(CancellationToken cancellationToken = default)
+    {
+        await _semaphore.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            string filePath = _filePathResolver();
+            using IDisposable fileLock = await _fileLockHelper
+                .AcquireLockAsync(filePath, cancellationToken: cancellationToken)
+                .ConfigureAwait(false);
+
+            await ReloadFromDiskCoreAsync(filePath, forceReload: true, cancellationToken).ConfigureAwait(false);
+            return _tracks.Values.Count(t => t.IsAvailable);
+        }
+        finally
+        {
+            _semaphore.Release();
+        }
+    }
+
+    /// <summary>
+    /// キーワードで利用可能なトラックを検索します
     /// </summary>
     /// <param name="keyword">検索キーワード</param>
     /// <param name="cancellationToken">キャンセレーショントークン</param>
@@ -377,7 +429,7 @@ public class JsonTrackRepository : ITrackRepository, IDisposable
     {
         if (string.IsNullOrWhiteSpace(keyword))
         {
-            return await GetAllAsync(cancellationToken).ConfigureAwait(false);
+            return await GetAvailableAsync(cancellationToken).ConfigureAwait(false);
         }
 
         await _semaphore.WaitAsync(cancellationToken).ConfigureAwait(false);
@@ -386,9 +438,10 @@ public class JsonTrackRepository : ITrackRepository, IDisposable
             string filePath = _filePathResolver();
             await EnsureLoadedAsync(filePath, cancellationToken).ConfigureAwait(false);
             return _tracks.Values
-                .Where(t => t.Title.Contains(keyword, StringComparison.OrdinalIgnoreCase) ||
+                .Where(t => t.IsAvailable &&
+                           (t.Title.Contains(keyword, StringComparison.OrdinalIgnoreCase) ||
                             t.Artist.Contains(keyword, StringComparison.OrdinalIgnoreCase) ||
-                            t.Album.Contains(keyword, StringComparison.OrdinalIgnoreCase))
+                            t.Album.Contains(keyword, StringComparison.OrdinalIgnoreCase)))
                 .Select(CloneTrack)
                 .ToList();
         }
@@ -463,16 +516,16 @@ public class JsonTrackRepository : ITrackRepository, IDisposable
     }
 
     /// <summary>
-    /// リポジトリ内の全トラックを指定されたコレクションで完全に置き換えます
+    /// 指定されたトラック群を既存レコードへ差分マージ（追加・更新）します。含まれない既存トラックは削除せず保持します
     /// </summary>
-    /// <param name="tracks">同期後の全トラックコレクション</param>
+    /// <param name="tracks">追加または更新するトラックコレクション</param>
     /// <param name="cancellationToken">キャンセレーショントークン</param>
     /// <returns>非同期タスク</returns>
-    public async Task ReplaceAllAsync(IEnumerable<Track> tracks, CancellationToken cancellationToken = default)
+    public async Task UpsertRangeAsync(IEnumerable<Track> tracks, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(tracks);
 
-        var trackList = tracks.ToList();
+        var trackList = tracks.Where(t => t != null).ToList();
         await _semaphore.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
@@ -481,10 +534,71 @@ public class JsonTrackRepository : ITrackRepository, IDisposable
                 .AcquireLockAsync(filePath, cancellationToken: cancellationToken)
                 .ConfigureAwait(false);
 
-            var candidateTracks = new Dictionary<TrackId, Track>(trackList.Count);
+            await ReloadFromDiskCoreAsync(filePath, forceReload: true, cancellationToken).ConfigureAwait(false);
+
+            var candidateTracks = new Dictionary<TrackId, Track>(_tracks.Count + trackList.Count);
+            foreach (var kvp in _tracks)
+            {
+                candidateTracks[kvp.Key] = CloneTrack(kvp.Value);
+            }
+
             foreach (var track in trackList)
             {
-                candidateTracks[track.Id] = track;
+                candidateTracks[track.Id] = CloneTrack(track);
+            }
+
+            FileMetadataSnapshot currentMetadata = _fileLockHelper.GetFileMetadata(filePath);
+            if (currentMetadata.Exists
+                && IsCacheFresh(filePath, currentMetadata)
+                && AreTrackSnapshotsEquivalent(_tracks, candidateTracks))
+            {
+                return;
+            }
+
+            await SaveCandidateTracksCoreAsync(filePath, candidateTracks, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            _semaphore.Release();
+        }
+    }
+
+    /// <summary>
+    /// スキャン結果の利用可能トラック一覧をリポジトリへ同期します。
+    /// 一覧に含まれるトラックは利用可能（IsAvailable = true）として追加・更新し、
+    /// 一覧に含まれない既存トラックは物理削除せず利用不可（IsAvailable = false）として保持します
+    /// </summary>
+    /// <param name="availableTracks">現在利用可能な確定済みトラックコレクション</param>
+    /// <param name="cancellationToken">キャンセレーショントークン</param>
+    /// <returns>非同期タスク</returns>
+    public async Task SyncAvailabilityAsync(IEnumerable<Track> availableTracks, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(availableTracks);
+
+        var availableList = availableTracks.Where(t => t != null).ToList();
+        await _semaphore.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            string filePath = _filePathResolver();
+            using IDisposable fileLock = await _fileLockHelper
+                .AcquireLockAsync(filePath, cancellationToken: cancellationToken)
+                .ConfigureAwait(false);
+
+            await ReloadFromDiskCoreAsync(filePath, forceReload: true, cancellationToken).ConfigureAwait(false);
+
+            var candidateTracks = new Dictionary<TrackId, Track>(_tracks.Count + availableList.Count);
+            foreach (var kvp in _tracks)
+            {
+                var offlineClone = CloneTrack(kvp.Value);
+                offlineClone.MarkUnavailable();
+                candidateTracks[kvp.Key] = offlineClone;
+            }
+
+            foreach (var track in availableList)
+            {
+                var availableClone = CloneTrack(track);
+                availableClone.MarkAvailable();
+                candidateTracks[track.Id] = availableClone;
             }
 
             FileMetadataSnapshot currentMetadata = _fileLockHelper.GetFileMetadata(filePath);
@@ -584,6 +698,8 @@ public class JsonTrackRepository : ITrackRepository, IDisposable
         public long? FileLastWriteTimeUtcTicks { get; set; }
         [JsonConverter(typeof(LenientNullableInt64JsonConverter))]
         public long? FileSizeBytes { get; set; }
+        public string? ContentHash { get; set; }
+        public bool IsAvailable { get; set; } = true;
 
         public static TrackDto FromEntity(Track track) => new()
         {
@@ -606,7 +722,9 @@ public class JsonTrackRepository : ITrackRepository, IDisposable
             IsLossless = track.IsLossless,
             IsHiRes = track.IsHiRes,
             FileLastWriteTimeUtcTicks = track.FileLastWriteTimeUtc?.ToUniversalTime().Ticks,
-            FileSizeBytes = track.FileSizeBytes
+            FileSizeBytes = track.FileSizeBytes,
+            ContentHash = track.ContentHash?.Value,
+            IsAvailable = track.IsAvailable
         };
 
         public Track ToEntity(AlbumId? parsedAlbumId = null) => new(
@@ -629,7 +747,9 @@ public class JsonTrackRepository : ITrackRepository, IDisposable
             albumId: parsedAlbumId ?? TryParseAlbumId(AlbumId),
             albumArtist: AlbumArtist ?? string.Empty,
             fileLastWriteTimeUtc: TryCreateUtcDateTime(FileLastWriteTimeUtcTicks),
-            fileSizeBytes: FileSizeBytes >= 0 ? FileSizeBytes : null);
+            fileSizeBytes: FileSizeBytes >= 0 ? FileSizeBytes : null,
+            contentHash: AudioContentHash.TryParse(ContentHash),
+            isAvailable: IsAvailable);
 
         private static DateTime? TryCreateUtcDateTime(long? ticks)
         {

@@ -2,8 +2,6 @@
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Security.Cryptography;
-using System.Text;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
@@ -25,7 +23,6 @@ public class JsonPlaylistRepository : IPlaylistRepository, IDisposable
         PropertyNameCaseInsensitive = true,
     };
 
-    private static readonly string _legacyPlaylistIdNamespace = "AudioEffector.Playlist.Legacy.v1";
     private readonly Func<string> _filePathResolver;
     private readonly IJsonFileLockHelper _fileLockHelper;
     private readonly Dictionary<PlaylistId, UserPlaylist> _playlists = new();
@@ -119,7 +116,6 @@ public class JsonPlaylistRepository : IPlaylistRepository, IDisposable
                 DateTime fallbackTimestampUtc = currentMetadata.LastWriteTimeUtc > DateTime.MinValue
                     ? DateTime.SpecifyKind(currentMetadata.LastWriteTimeUtc, DateTimeKind.Utc)
                     : DateTime.UtcNow;
-                var legacyFingerprintCounts = new Dictionary<string, int>(StringComparer.Ordinal);
 
                 foreach (var dto in dtos)
                 {
@@ -128,7 +124,7 @@ public class JsonPlaylistRepository : IPlaylistRepository, IDisposable
                         continue;
                     }
 
-                    var playlist = dto.ToEntity(fallbackTimestampUtc, legacyFingerprintCounts);
+                    var playlist = dto.ToEntity(fallbackTimestampUtc);
                     _playlists[playlist.Id] = playlist;
                 }
             }
@@ -395,7 +391,6 @@ public class JsonPlaylistRepository : IPlaylistRepository, IDisposable
         public Guid Id { get; set; }
         public string Name { get; set; } = string.Empty;
         public List<Guid>? TrackIds { get; set; } = [];
-        public List<string>? TrackPaths { get; set; } = [];
         public DateTime CreatedAt { get; set; }
         public DateTime UpdatedAt { get; set; }
 
@@ -404,16 +399,12 @@ public class JsonPlaylistRepository : IPlaylistRepository, IDisposable
             Id = entity.Id.Value,
             Name = entity.Name,
             TrackIds = entity.TrackIds.Select(t => t.Value).ToList(),
-            TrackPaths = entity.TrackPaths?.Where(p => !string.IsNullOrWhiteSpace(p)).ToList() ?? [],
             CreatedAt = entity.CreatedAt,
             UpdatedAt = entity.UpdatedAt,
         };
 
-        public UserPlaylist ToEntity(DateTime fallbackTimestampUtc, Dictionary<string, int> legacyFingerprintCounts)
+        public UserPlaylist ToEntity(DateTime fallbackTimestampUtc)
         {
-            List<string> normalizedPaths = TrackPaths?
-                .Where(p => !string.IsNullOrWhiteSpace(p))
-                .ToList() ?? [];
             List<TrackId> normalizedTrackIds = TrackIds?
                 .Where(g => g != Guid.Empty)
                 .Select(TrackId.From)
@@ -421,48 +412,17 @@ public class JsonPlaylistRepository : IPlaylistRepository, IDisposable
 
             PlaylistId playlistId = Id != Guid.Empty
                 ? PlaylistId.From(Id)
-                : CreateDeterministicLegacyId(Name, normalizedPaths, legacyFingerprintCounts);
+                : PlaylistId.New();
 
             DateTime createdAt = CreatedAt == default ? fallbackTimestampUtc : CreatedAt;
             DateTime updatedAt = UpdatedAt == default ? createdAt : UpdatedAt;
 
-            var playlist = new UserPlaylist(
+            return new UserPlaylist(
                 id: playlistId,
                 name: Name,
                 trackIds: normalizedTrackIds,
                 createdAt: createdAt,
-                updatedAt: updatedAt)
-            {
-                TrackPaths = normalizedPaths,
-            };
-
-            return playlist;
-        }
-
-        private static PlaylistId CreateDeterministicLegacyId(
-            string? name,
-            IReadOnlyList<string> trackPaths,
-            Dictionary<string, int> legacyFingerprintCounts)
-        {
-            string normalizedName = string.IsNullOrWhiteSpace(name) ? "New Playlist" : name.Trim();
-            string baseKey = string.Join(
-                "\n",
-                [_legacyPlaylistIdNamespace, normalizedName, .. trackPaths.Select(p => p.Trim())]);
-
-            legacyFingerprintCounts.TryGetValue(baseKey, out int occurrence);
-            legacyFingerprintCounts[baseKey] = occurrence + 1;
-
-            string uniqueKey = occurrence == 0 ? baseKey : $"{baseKey}\n#{occurrence}";
-            byte[] hash = SHA256.HashData(Encoding.UTF8.GetBytes(uniqueKey));
-            byte[] guidBytes = new byte[16];
-            Array.Copy(hash, guidBytes, 16);
-
-            // RFC 4122 Version 5 / Variant 1 準拠ビットを設定
-            guidBytes[6] = (byte)((guidBytes[6] & 0x0F) | 0x50);
-            guidBytes[8] = (byte)((guidBytes[8] & 0x3F) | 0x80);
-
-            var guid = new Guid(guidBytes);
-            return PlaylistId.From(guid);
+                updatedAt: updatedAt);
         }
     }
 }

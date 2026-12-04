@@ -39,8 +39,10 @@ public static class DependencyInjection
         services.AddSingleton<AudioEffector.Application.ApplicationServices.IAudioService, AudioService>();
         services.TryAddSingleton<IAudioAnalysisCalculator, AudioAnalysisCalculator>();
 
-        // メタデータ抽出および画像ローダー・サムネイルディスクキャッシュ
-        services.AddSingleton<TagLibMetadataExtractor>();
+        // メタデータ抽出・音声コンテンツハッシュ計算および画像ローダー・サムネイルディスクキャッシュ
+        services.TryAddSingleton<IAudioContentHashCalculator>(FastAudioContentHashCalculator.Instance);
+        services.AddSingleton<TagLibMetadataExtractor>(sp => new TagLibMetadataExtractor(
+            sp.GetRequiredService<IAudioContentHashCalculator>()));
         services.AddSingleton<IMetadataExtractor>(sp => sp.GetRequiredService<TagLibMetadataExtractor>());
         services.AddSingleton<IAlbumArtDiskCache, AlbumArtDiskCache>();
         services.AddSingleton<AlbumArtLoader>();
