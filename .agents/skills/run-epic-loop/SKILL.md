@@ -8,17 +8,14 @@ description: Epic Issue 配下の複数子 Issue を依存関係・並列グル�
 このスキルは、Audio Effector リポジトリにおいて **複数の子 Issue を束ねる Epic Issue 全体** を、単一 Issue 用の自律開発ループ（Inner Loop: `run-dev-loop`）を土台として安全かつ再現可能に完遂させるための **外側ループ（Outer Loop）** 手順を定義します。
 
 本スキルを実行する際は、必ず以下の前提ルールおよび連携スキルを遵守してください：
-- **必須ルール**: `.agents/rules/loop_engineering_rules.md`（特に Section 5「コンテキスト分離の原則」および Section 7「Epic 運用ルール」）
-- **関連ルール**: `.agents/rules/branch_operation_rules.md`, `git_operation_rules.md`, `build_rules.md`, `test_rules.md`, `issue_pr_rules.md`
+- **必須ルール**: [loop_engineering_rules.md](../../rules/loop_engineering_rules.md)（特に Section 4・5・6・7）
+- **関連ルール**: [branch_operation_rules.md](../../rules/branch_operation_rules.md), [git_operation_rules.md](../../rules/git_operation_rules.md), [build_rules.md](../../rules/build_rules.md), [test_rules.md](../../rules/test_rules.md), [issue_pr_rules.md](../../rules/issue_pr_rules.md)
 - **連携ツール・スキル**:
-  - 進捗・依存関係・並列スロットトラッカー: `tools/epic_tracker.py`（`--integration-branch` 対応、統合ブランチ・統合 PR 追跡、状態スナップショット: `.agent_logs/epic_<番号>_state.json` ※親オーケストレーター単独書き込み）
-  - ワークツリー管理ツール: `tools/worktree_manager.ps1`（`.agent_worktrees/issue-<番号>` および Epic 統合検証用 `.agent_worktrees/epic-<番号>` の作成・一覧・削除・整理、`-BaseBranch "<統合ブランチ>"` / `-EpicNumber` および最大 3 並列上限ガード）
-  - ブランチ最新化・コンフリクト検知ツール: `tools/sync_branch.ps1`（`-BaseBranch "<統合ブランチ>"` / `develop` 非破壊マージ・コンフリクト検知 exit 2・`-DryRun`・`-Abort`）
-  - 統合検証ハーネス: `tools/verify_loop.ps1`（`-BaseBranch "<統合ブランチ>"` / `develop`・`origin/<BaseBranch>` 自動優先解決・名前付き Mutex ビルド保護・ワークツリーレポート拡張）
-  - Inner Loop: `run-dev-loop`（実装・検証・分割コミット・PR 作成・レビュー指摘対応・最新化同期）
-  - 公式 PR レビュー: `review-pr`（※必ず実装とは独立したコンテキストで実行）
-  - レビュー指摘対応: `address-pr-review`
-  - 詳細 Issue 起票・更新: `generate-detailed-issue`（Phase 4 で推奨度：高の振り返り候補を `#371` 配下の `要確認` サブ Issue として起票する際に参照）
+  - `tools/epic_tracker.py`（進捗・依存・並列スロット追跡、`.agent_logs/epic_<番号>_state.json` は親オーケストレーター単独書き込み）
+  - `tools/worktree_manager.ps1`（`.agent_worktrees/issue-<番号>` / `epic-<番号>` の一元管理、最大 3 並列上限）
+  - `tools/sync_branch.ps1`（非破壊マージ同期・コンフリクト検知 exit 2・`-Abort`）
+  - `tools/verify_loop.ps1`（全 7 ゲート統合検証ハーネス）
+  - 連携スキル: `run-dev-loop`, `review-pr`（独立コンテキスト必須）, `address-pr-review`, `generate-detailed-issue`, [audit-loop-infra](../audit-loop-infra/SKILL.md)
 
 ---
 
@@ -74,17 +71,12 @@ flowchart TD
    ```powershell
    python tools/epic_tracker.py --epic <Epic番号> --integration-branch "epic/<Epic番号>-<説明>" --max-parallel 3
    ```
-   - 状態スナップショットは `.agent_logs/epic_<Epic番号>_state.json` へ自動保存され、統合ブランチ名も記録されるため、セッションを跨いでも `--offline` または再実行で進捗を引き継げる（このファイルの更新は親オーケストレーター専用とする）。
-3. ユーザーと以下の **運用モード** を確定する（未指定の場合は安全な既定値を採用する）：
+   - 状態スナップショット（`.agent_logs/epic_<Epic番号>_state.json`）は親オーケストレーター単独で管理する（正本: [loop_engineering_rules.md](../../rules/loop_engineering_rules.md) Section 7.1）。
+3. ユーザーと **運用モード** を確定する（未指定時は安全な既定値を採用）：
    - **最大並列数**: 既定 `3`（上限 `3`、最小 `1`）。
-   - **レビュー運用モード**:
-     - **半自動（既定）**: PR 作成後、人間または別セッションでの `review-pr` 実施を待つ。
-     - **自動**: 実装セッションとは**完全に独立したコンテキストの新規サブエージェント**を起動して `review-pr` を実行する（実装コンテキストを共有しない）。
-   - **子 Issue PR → Epic 統合ブランチのマージ方針**:
-     - **手動マージ（既定）**: 独立レビュー完了後、ユーザーが GitHub 上で Epic 統合ブランチへマージする。
-     - **条件付き自動マージ**: ユーザーが明示承認した場合のみ、**独立コンテキストでの `review-pr` 完了済み**、かつ未解決レビュー指摘 0 件、かつ最新 `origin/<統合ブランチ>` 同期後の `tools/verify_loop.ps1 -Full -BaseBranch "<統合ブランチ>" -PreferOriginBase` 合格済みの子 Issue PR を **ローカル Merge Queue で 1 件ずつ直列に** Epic 統合ブランチへマージする。
-   - **Epic 統合ブランチ → `develop` の最終マージ方針（固定・変更不可）**:
-     - **常にユーザー判断（自動マージ禁止）**: 全子 Issue が統合ブランチへマージ完了し、統合 PR（`<統合ブランチ> -> develop`）を作成した後、**`develop` への最終マージは必ずユーザーによる手動確認・承認・マージを待つ**。
+   - **レビュー運用モード**: 半自動（既定：人間／別セッション待機）または 自動（独立コンテキストの新規サブエージェントで `review-pr` 実行）。
+   - **子 Issue PR → 統合ブランチのマージ方針**: 手動マージ（既定）または 条件付き自動マージ（ユーザー明示承認時のみ：独立レビュー完了・未解決指摘 0 件・最新統合ブランチ同期後 `verify_loop.ps1 -Full` 合格済みの PR を直列マージ）。
+   - **統合ブランチ → `develop` の最終マージ方針（固定）**: 常にユーザー判断（自動マージ禁止、Section 7.0 準拠）。
 4. **事前コンフリクト回避チェック（事前スコープ分離）**:
    - 同一順序グループに複数の `pending` 子 Issue が存在する場合、並列着手前に各子 Issue の変更対象ファイルを確認する。
    - 以下の **ホットスポットファイル** に複数子 Issue の大規模変更が重複する見込みが高い場合は、無理に並列化せず直列実行へ切り替えるか、変更責務を明確に分離してから着手する：
@@ -98,20 +90,16 @@ flowchart TD
    ```powershell
    python tools/epic_tracker.py --epic <Epic番号> --next --max-parallel 3 --json
    ```
-2. `epic_tracker.py`（`compute_next_actions()`）の優先順位（`create_integration_branch` [priority 1] / `fix_pr_base` [priority 1] / `sync_branch` [コンフリクト: priority 1] > `sync_branch` [追従: priority 2] / `fix_review` [priority 2] > `ready_to_merge` [priority 3] > `review_pr` [priority 4] > `resume_implementing` [priority 5] > `start_issue` [priority 6]）と並列スロット残数（`available_slots = max(0, max_parallel - active_slots)`）に従ってディスパッチする：
-   - **単一 `pending` 子 Issue / 複数並列 `pending` 子 Issue 共通（専用ワークツリー標準運用・上限 3 並列）**:
-     - ブランチ名指定前に `.agents/rules/branch_operation_rules.md` の許可 `<Type>` 一覧（標準: `feat|fix|docs|refactor|test|chore`、許容: `style|feature`）を確認し、`[パフォーマンス改善]`・`[UI改修]`・`[機能改善]` 等でも `perf/*` 等の未許可 Type を避けて推奨 Type（`fix/*` または `feat/*` 等）を選定する。
-     - マルチセッション競合防止のため、**単一の `pending` 子 Issue に着手する場合も親リポジトリ直下では作業せず**、必ず親オーケストレーターが `tools/worktree_manager.ps1` に **`-BaseBranch "<統合ブランチ>"`** を指定して子 Issue ごとに `.agent_worktrees/issue-<子Issue番号>` を作成する（複数並列の場合は最大 `available_slots` 件、上限 3 並列）：
-       ```powershell
-       .\tools\worktree_manager.ps1 -Action create -IssueNumber <子Issue番号> -BranchName "<Type>/<子Issue番号>-<説明>" -BaseBranch "<統合ブランチ>" -MaxParallel 3 -Json
-       ```
-     - 各ワーカー（単一・並列を問わず）には **自担当ワークツリーパス（`.agent_worktrees/issue-<子Issue番号>`）内のみでの編集・ビルド・テスト・コミット・Push・PR 作成（`--base "<統合ブランチ>"`）** を厳命し、自ワークツリー配下の `.agent_logs/verify_issue_<子Issue番号>.json` のみ出力させる（親リポジトリ直下・他ワークツリー・`.agent_logs/epic_<番号>_state.json` への書き込み禁止）。
-     - 同一の作業ディレクトリ上で複数子 Issue の編集・ビルド・テストを同時実行してはならない。
+2. `epic_tracker.py`（`compute_next_actions()`）の優先順位（`create_integration_branch` / `fix_pr_base` / `sync_branch` [コンフリクト] > `sync_branch` [追従] / `fix_review` > `ready_to_merge` > `review_pr` > `resume_implementing` > `start_issue`）と並列スロット残数（最大 3 並列、[loop_engineering_rules.md](../../rules/loop_engineering_rules.md) Section 7.2 準拠）に従ってディスパッチする：
+   - [branch_operation_rules.md](../../rules/branch_operation_rules.md) の許可 `<Type>`（標準: `feat|fix|docs|refactor|test|chore`、許容: `style|feature`）でブランチ名を選定し、単一・並列を問わず親オーケストレーターが `-BaseBranch "<統合ブランチ>"` 付きで専用ワークツリーを作成する：
+     ```powershell
+     .\tools\worktree_manager.ps1 -Action create -IssueNumber <子Issue番号> -BranchName "<Type>/<子Issue番号>-<説明>" -BaseBranch "<統合ブランチ>" -MaxParallel 3 -Json
+     ```
+   - 各ワーカーには **自担当ワークツリー（`.agent_worktrees/issue-<子Issue番号>`）内のみでの全作業・PR 作成（`--base "<統合ブランチ>"`）・自ワークツリー配下 `.agent_logs/verify_issue_<子Issue番号>.json` 出力** を厳命し、親リポジトリ直下・他ワークツリー・`.agent_logs/epic_<番号>_state.json` への干渉を禁止する。
 
 ### Phase 2: 別セッションレビュー連携・指摘対応
-1. `in_review` 状態になった子 Issue PR（Base: `<統合ブランチ>`）について、Phase 0 で確定したレビュー運用モードに従って `review-pr` を実施する：
-   - **コンテキスト分離の厳守**: Outer Loop のオーケストレーター自身や実装担当セッション自身が直接 `review-pr` コメントを投稿してはならない。必ず別セッション、または実装コンテキストを引き継がない新規独立サブエージェントへ PR 番号・URL・対象 Epic 統合ブランチ・変更概要・重点確認観点を渡して実施する。
-   - **独立レビュー時の親リポジトリ非干渉指示（必須）**: 独立レビュー用サブエージェント（`review-pr`）を起動する際は、**「親リポジトリでの `git checkout`・ファイル変更禁止、対象ワークツリー（`.agent_worktrees/issue-<子Issue番号>`）または `gh pr diff` のみ参照」**を必ず明示指示する。
+1. `in_review` 状態になった子 Issue PR（Base: `<統合ブランチ>`）について、[loop_engineering_rules.md](../../rules/loop_engineering_rules.md) Section 5・7.3 のコンテキスト分離原則に従い、実装とは独立した別セッションまたは新規サブエージェントで `review-pr` を実施する。
+   - 独立レビュー用サブエージェントには、**「親リポジトリでの `git checkout`・ファイル変更禁止、対象ワークツリー（`.agent_worktrees/issue-<子Issue番号>`）または `gh pr diff` のみ参照」**を必ず明示指示する。
 2. レビュー結果により `fixing_review`（未解決レビュー指摘あり / `CHANGES_REQUESTED` / CI 失敗）となった子 Issue PR は、実装側コンテキストで `run-dev-loop` の **Phase 5** を実行する：
    - `address-pr-review` スキルに従い全指摘の妥当性判定 → 修正 → **`.\tools\verify_loop.ps1 -Full -BaseBranch "<統合ブランチ>" -PreferOriginBase -JsonOut ".agent_logs\verify_review.json"`** → 分割追加コミット＆通常 Push（`--force` 禁止）→ 各コメント返信を行う。
    - 追従同期が必要な場合は `.\tools\sync_branch.ps1 -BaseBranch "<統合ブランチ>" -Json` を用いる。
@@ -180,8 +168,7 @@ flowchart TD
      ```powershell
      python tools/epic_tracker.py --epic <Epic番号> --mark-blocked <子Issue番号> --reason "<停止理由>"
      ```
-   - 該当子 Issue に依存する後続 Issue のみを保留（`waiting_deps`）とし、独立した他タスクがある場合は継続可否を判断したうえでユーザーへエスカレーションする。
-   - **Epic 停止条件**: **連続して 2 つ以上の子 Issue（または未解消の `blocked` が 2 件以上）** が `blocked` となった場合は、Outer Loop 全体を一時停止し、原因・影響範囲・再開選択肢を添えてユーザーへ報告する。
+   - 該当子 Issue に依存する後続 Issue のみを保留（`waiting_deps`）とし、連続または累計 **2 件以上 `blocked`** となった場合は [loop_engineering_rules.md](../../rules/loop_engineering_rules.md) Section 7.5 に従い Outer Loop 全体を一時停止してユーザーへエスカレーションする。
 
 ### Phase 4: Epic 統合検証（一時ワークツリー）・`develop` 向け統合 PR 作成・ユーザー判断待ち
 1. `tools/epic_tracker.py --epic <Epic番号>` で全子 Issue が統合ブランチへ `merged` になり、次アクションが `create_integration_pr` となったことを確認する。
@@ -237,13 +224,8 @@ flowchart TD
    - 統合 PR 本文には、Epic 全体の `origin/develop` 差分に対するサードパーティライセンス記載（`THIRD-PARTY-NOTICES.md`）更新要否の確認結果（更新済み一覧または更新不要の理由、`check_license_sync.py` 検証結果）を必ず明記する。
    - 統合 PR 作成後に `origin/develop` が進んで `BEHIND` / `CONFLICTING` となった場合は、`epic_tracker.py` の `sync_integration_branch` 案内に従い、上記 2 の同期・検証・Push を再実施する。
 4. **Epic 横断振り返りの `#371` 要確認集約およびユーザーへの最終マージ判断依頼（自動マージ禁止）**:
-   - **エージェントが統合 PR を `develop` へ自動マージしてはならない。**
-   - **Epic 横断振り返りの集約・足切り・`#371` への要確認登録（`loop_engineering_rules.md` Section 6 準拠）**:
-     1. 全子 Issue（各子 Issue から引き継いだ振り返り知見を含む）・並列実行・ローカル Merge Queue・統合検証を通して得られた Epic 横断の基盤改善候補（今回触った範囲で気づいた明確な陳腐化・重複メモを含む）を集約する。なお、全量横断の陳腐化・冗長化棚卸しは毎 Epic では行わず、ユーザー指示または `#371` 改善 Round の節目に [audit-loop-infra](../audit-loop-infra/SKILL.md) を用いて実施する（ハイブリッド運用）。
-     2. `loop_engineering_rules.md` Section 6 の **足切り基準**（静的解析アナライザや既存自動テストで即検知可能な個別事象、特定 1 画面・1 機能固有の局所的知見は対象外）および **`#371` 本文（`gh issue view 371`）・既存 Issue（`gh issue list --state all`）・現行 `.agents/` / `tools/` との重複・対応済みチェック** を実施し、対象外・既存済み・見送り済みの候補はスルーする。
-     3. 有効な候補のみ、**推奨度（高／中／低）** と **見送り時の影響（1 行）** を整理したうえでハイブリッド基準に従って `#371` へ集約する（対象 Epic 自体が `#371` の場合も同様とし、新規候補 0 件なら追記なし。また `.agents/rules/`・`.agents/skills/`・`tools/` の無断直接改変は禁止し、GitHub Issue 操作時は UTF-8 の一時ファイルと `--body-file` で文字化けを防止する）：
-        - **推奨度：高（実害・自動検証の明確な穴がある項目）**: `generate-detailed-issue` スキルの規約に従って `#371` 配下のサブ Issue を起票し、状態を **`要確認`**（確定タスク `未着手` とは分離し、ユーザー承認まで自動着手禁止）として `#371` 本文へ追記する。
-        - **推奨度：中〜低（ルール・スキルへの軽い追記提案や要判断事項）**: サブ Issue は起票せず、`#371` 本文の「要確認候補（トリアージ待ち）」セクションへ 1 行サマリ（推奨度・見送り時の影響付き）として追記する。
+   - **エージェントが統合 PR を `develop` へ自動マージしてはならない**（[loop_engineering_rules.md](../../rules/loop_engineering_rules.md) Section 7.0）。
+   - **Epic 横断振り返りの `#371` 要確認集約**: 全子 Issue から引き継いだ振り返り知見・今回触った範囲の陳腐化／重複メモをまとめ、[loop_engineering_rules.md](../../rules/loop_engineering_rules.md) Section 6（足切り基準・`gh issue view 371` / `gh issue list --state all` / 現行 `.agents/`・`tools/` との重複確認・ハイブリッド基準・`要確認` 分離・無断直接改変禁止）に従って `#371` へ一括集約する（新規候補 0 件なら追記なし、GitHub Issue 操作時は [issue_pr_rules.md](../../rules/issue_pr_rules.md) Section 3 の UTF-8 `--body-file` を使用。全量横断棚卸しは節目で [audit-loop-infra](../audit-loop-infra/SKILL.md) を使用）。
    - 以下の情報を添えて、ユーザーへ統合 PR の確認および `develop` マージ判断を依頼する：
      - 統合 PR URL・全子 Issue と紐づく子 Issue PR の完了サマリ
      - 最終統合検証（`verify_loop.ps1 -Full -BaseBranch develop -PreferOriginBase`）の結果サマリ（サードパーティライセンス記載更新要否の確認結果を含む）
