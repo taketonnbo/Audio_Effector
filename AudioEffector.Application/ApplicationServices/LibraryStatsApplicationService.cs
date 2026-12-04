@@ -7,6 +7,7 @@ using System.Linq;
 using System.Text.Json;
 using AudioEffector.Domain.Entities;
 using AudioEffector.Domain.Repositories;
+using AudioEffector.Domain.ValueObjects;
 
 namespace AudioEffector.Application.ApplicationServices;
 
@@ -24,6 +25,7 @@ public sealed class LibraryStatsApplicationService
     private const int DefaultRecentDailyDays = 14;
     private const int DefaultRecentMonthlyMonths = 12;
     private const int MaxMonthlyTrendBuckets = 24;
+    private const string UnknownTitleName = "Unknown Track";
     private const string UnknownArtistName = "Unknown Artist";
     private const string UnknownAlbumName = "Unknown Album";
 
@@ -39,6 +41,7 @@ public sealed class LibraryStatsApplicationService
     ];
 
     private readonly IListeningStatsRepository _repository;
+    private readonly ITrackRepository? _trackRepository;
     private readonly Func<DateTime> _clock;
 
     /// <summary>
@@ -46,12 +49,15 @@ public sealed class LibraryStatsApplicationService
     /// </summary>
     /// <param name="repository">リスニング統計リポジトリ</param>
     /// <param name="clock">現在時刻プロバイダ（省略時は <see cref="DateTime.Now"/>）</param>
+    /// <param name="trackRepository">楽曲メタデータ解決用のトラックリポジトリ（任意）</param>
     public LibraryStatsApplicationService(
         IListeningStatsRepository repository,
-        Func<DateTime>? clock = null)
+        Func<DateTime>? clock = null,
+        ITrackRepository? trackRepository = null)
     {
         _repository = repository ?? throw new ArgumentNullException(nameof(repository));
         _clock = clock ?? (() => DateTime.Now);
+        _trackRepository = trackRepository;
     }
 
     /// <summary>
@@ -96,7 +102,8 @@ public sealed class LibraryStatsApplicationService
     {
         int effectiveTopCount = Math.Max(0, topCount);
         ListeningStatsData data = LoadDataSafe();
-        Dictionary<string, Track> libraryTrackMap = BuildLibraryTrackMap(libraryTracks);
+        IReadOnlyCollection<Track>? resolvedTracks = libraryTracks ?? LoadTracksFromRepositorySafe();
+        Dictionary<TrackId, Track> libraryTrackMap = BuildLibraryTrackMap(resolvedTracks);
 
         List<NormalizedPlayRecord> records = data.PlayEvents
             .Where(ev => dateRange.Contains(ev.PlayedAt))
@@ -150,9 +157,27 @@ public sealed class LibraryStatsApplicationService
         }
     }
 
-    private static Dictionary<string, Track> BuildLibraryTrackMap(IReadOnlyCollection<Track>? libraryTracks)
+    private IReadOnlyCollection<Track>? LoadTracksFromRepositorySafe()
     {
-        var map = new Dictionary<string, Track>(StringComparer.OrdinalIgnoreCase);
+        if (_trackRepository == null)
+        {
+            return null;
+        }
+
+        try
+        {
+            return _trackRepository.GetAllAsync().GetAwaiter().GetResult();
+        }
+        catch (Exception ex) when (IsStorageUnavailable(ex))
+        {
+            Trace.TraceWarning($"統計用トラックメタデータの読み込みに失敗しました: {ex.Message}");
+            return null;
+        }
+    }
+
+    private static Dictionary<TrackId, Track> BuildLibraryTrackMap(IReadOnlyCollection<Track>? libraryTracks)
+    {
+        var map = new Dictionary<TrackId, Track>();
         if (libraryTracks == null)
         {
             return map;
@@ -160,9 +185,9 @@ public sealed class LibraryStatsApplicationService
 
         foreach (Track track in libraryTracks)
         {
-            if (track != null && !string.IsNullOrWhiteSpace(track.FilePath))
+            if (track != null && track.Id.Value != Guid.Empty)
             {
-                map.TryAdd(track.FilePath, track);
+                map.TryAdd(track.Id, track);
             }
         }
 
@@ -171,34 +196,36 @@ public sealed class LibraryStatsApplicationService
 
     private static NormalizedPlayRecord NormalizePlayEvent(
         TrackPlayEvent ev,
-        Dictionary<string, Track> libraryTrackMap)
+        Dictionary<TrackId, Track> libraryTrackMap)
     {
-        libraryTrackMap.TryGetValue(ev.FilePath, out Track? libraryTrack);
+        libraryTrackMap.TryGetValue(ev.TrackId, out Track? libraryTrack);
 
-        string title = ChooseNonEmpty(libraryTrack?.Title, ev.Title, Path.GetFileNameWithoutExtension(ev.FilePath));
-        string artist = ChooseNonEmpty(libraryTrack?.Artist, ev.Artist, UnknownArtistName);
-        string album = ChooseNonEmpty(libraryTrack?.Album, ev.Album, UnknownAlbumName);
+        string filePath = libraryTrack?.FilePath ?? string.Empty;
+        string title = ChooseNonEmpty(libraryTrack?.Title, null, UnknownTitleName);
+        string artist = ChooseNonEmpty(libraryTrack?.Artist, null, UnknownArtistName);
+        string album = ChooseNonEmpty(libraryTrack?.Album, null, UnknownAlbumName);
         TimeSpan duration = ev.PlayedDuration > TimeSpan.Zero
             ? ev.PlayedDuration
             : (libraryTrack != null && libraryTrack.Duration > TimeSpan.Zero ? libraryTrack.Duration : TimeSpan.Zero);
 
-        return new NormalizedPlayRecord(ev.PlayedAt, ev.FilePath, title, artist, album, duration);
+        return new NormalizedPlayRecord(ev.PlayedAt, ev.TrackId, filePath, title, artist, album, duration);
     }
 
     private static LibraryStatsSnapshot BuildFallbackSnapshotFromTrackStats(
         StatsDateRange dateRange,
         List<TrackListeningStat> positiveStats,
-        Dictionary<string, Track> libraryTrackMap,
+        Dictionary<TrackId, Track> libraryTrackMap,
         int topCount,
         DateTime now)
     {
         var normalizedStats = positiveStats.Select(stat =>
         {
-            libraryTrackMap.TryGetValue(stat.FilePath, out Track? libraryTrack);
-            string title = ChooseNonEmpty(libraryTrack?.Title, stat.Title, Path.GetFileNameWithoutExtension(stat.FilePath));
-            string artist = ChooseNonEmpty(libraryTrack?.Artist, stat.Artist, UnknownArtistName);
-            string album = ChooseNonEmpty(libraryTrack?.Album, stat.Album, UnknownAlbumName);
-            return (stat.FilePath, Title: title, Artist: artist, Album: album, stat.PlayCount, stat.TotalListeningDuration, stat.LastPlayedAt);
+            libraryTrackMap.TryGetValue(stat.TrackId, out Track? libraryTrack);
+            string filePath = libraryTrack?.FilePath ?? string.Empty;
+            string title = ChooseNonEmpty(libraryTrack?.Title, null, UnknownTitleName);
+            string artist = ChooseNonEmpty(libraryTrack?.Artist, null, UnknownArtistName);
+            string album = ChooseNonEmpty(libraryTrack?.Album, null, UnknownAlbumName);
+            return (stat.TrackId, FilePath: filePath, Title: title, Artist: artist, Album: album, stat.PlayCount, stat.TotalListeningDuration, stat.LastPlayedAt);
         }).ToList();
 
         var orderedTracks = normalizedStats
@@ -206,7 +233,7 @@ public sealed class LibraryStatsApplicationService
             .ThenByDescending(x => x.TotalListeningDuration)
             .ThenByDescending(x => x.LastPlayedAt)
             .ThenBy(x => x.Title, StringComparer.OrdinalIgnoreCase)
-            .ThenBy(x => x.FilePath, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(x => x.TrackId.Value)
             .Take(topCount)
             .ToList();
 
@@ -214,6 +241,7 @@ public sealed class LibraryStatsApplicationService
         var topTracks = orderedTracks
             .Select((item, idx) => new RankedTrackStat(
                 idx + 1,
+                item.TrackId,
                 item.FilePath,
                 item.Title,
                 item.Artist,
@@ -340,12 +368,13 @@ public sealed class LibraryStatsApplicationService
         }
 
         var grouped = records
-            .GroupBy(r => r.FilePath, StringComparer.OrdinalIgnoreCase)
+            .GroupBy(r => r.TrackId)
             .Select(g =>
             {
                 NormalizedPlayRecord latest = g.OrderByDescending(r => r.PlayedAt).First();
                 return new
                 {
+                    latest.TrackId,
                     latest.FilePath,
                     latest.Title,
                     latest.Artist,
@@ -359,7 +388,7 @@ public sealed class LibraryStatsApplicationService
             .ThenByDescending(x => x.TotalDuration)
             .ThenByDescending(x => x.LastPlayedAt)
             .ThenBy(x => x.Title, StringComparer.OrdinalIgnoreCase)
-            .ThenBy(x => x.FilePath, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(x => x.TrackId.Value)
             .Take(topCount)
             .ToList();
 
@@ -367,6 +396,7 @@ public sealed class LibraryStatsApplicationService
         return grouped
             .Select((item, idx) => new RankedTrackStat(
                 idx + 1,
+                item.TrackId,
                 item.FilePath,
                 item.Title,
                 item.Artist,
@@ -392,16 +422,17 @@ public sealed class LibraryStatsApplicationService
             .Select(g =>
             {
                 var repTrack = g
-                    .GroupBy(r => r.FilePath, StringComparer.OrdinalIgnoreCase)
+                    .GroupBy(r => r.TrackId)
                     .Select(tg => new
                     {
+                        TrackId = tg.Key,
                         FilePath = tg.First().FilePath,
                         Count = tg.Count(),
                         Latest = tg.Max(r => r.PlayedAt),
                     })
                     .OrderByDescending(x => x.Count)
                     .ThenByDescending(x => x.Latest)
-                    .ThenBy(x => x.FilePath, StringComparer.OrdinalIgnoreCase)
+                    .ThenBy(x => x.TrackId.Value)
                     .First();
 
                 string displayArtist = g.OrderByDescending(r => r.PlayedAt).First().Artist;
@@ -410,7 +441,7 @@ public sealed class LibraryStatsApplicationService
                     ArtistName = displayArtist,
                     PlayCount = g.Count(),
                     TotalDuration = SumDurations(g.Select(r => r.Duration)),
-                    UniqueTrackCount = g.Select(r => r.FilePath).Distinct(StringComparer.OrdinalIgnoreCase).Count(),
+                    UniqueTrackCount = g.Select(r => r.TrackId).Distinct().Count(),
                     RepresentativeFilePath = repTrack.FilePath,
                 };
             })
@@ -447,16 +478,17 @@ public sealed class LibraryStatsApplicationService
             .Select(g =>
             {
                 var repTrack = g
-                    .GroupBy(r => r.FilePath, StringComparer.OrdinalIgnoreCase)
+                    .GroupBy(r => r.TrackId)
                     .Select(tg => new
                     {
+                        TrackId = tg.Key,
                         FilePath = tg.First().FilePath,
                         Count = tg.Count(),
                         Latest = tg.Max(r => r.PlayedAt),
                     })
                     .OrderByDescending(x => x.Count)
                     .ThenByDescending(x => x.Latest)
-                    .ThenBy(x => x.FilePath, StringComparer.OrdinalIgnoreCase)
+                    .ThenBy(x => x.TrackId.Value)
                     .First();
 
                 NormalizedPlayRecord latest = g.OrderByDescending(r => r.PlayedAt).First();
@@ -466,7 +498,7 @@ public sealed class LibraryStatsApplicationService
                     ArtistName = latest.Artist,
                     PlayCount = g.Count(),
                     TotalDuration = SumDurations(g.Select(r => r.Duration)),
-                    UniqueTrackCount = g.Select(r => r.FilePath).Distinct(StringComparer.OrdinalIgnoreCase).Count(),
+                    UniqueTrackCount = g.Select(r => r.TrackId).Distinct().Count(),
                     RepresentativeFilePath = repTrack.FilePath,
                 };
             })
@@ -504,7 +536,7 @@ public sealed class LibraryStatsApplicationService
 
         int totalPlays = records.Count;
         TimeSpan totalDuration = SumDurations(records.Select(r => r.Duration));
-        int uniqueTracks = records.Select(r => r.FilePath).Distinct(StringComparer.OrdinalIgnoreCase).Count();
+        int uniqueTracks = records.Select(r => r.TrackId).Distinct().Count();
         int uniqueArtists = records.Select(r => r.Artist).Distinct(StringComparer.OrdinalIgnoreCase).Count();
         int uniqueAlbums = records.Select(r => new AlbumGroupKey(r.Album, r.Artist)).Distinct().Count();
 
@@ -860,6 +892,7 @@ public sealed class LibraryStatsApplicationService
 
     private readonly record struct NormalizedPlayRecord(
         DateTime PlayedAt,
+        TrackId TrackId,
         string FilePath,
         string Title,
         string Artist,
