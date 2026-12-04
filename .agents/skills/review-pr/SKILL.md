@@ -97,6 +97,9 @@ python tools/check_license_sync.py --base origin/<baseRefName> --strict
 
 # 6. コミットメッセージ規約チェック（小文字 Type・日本語現在形 Subject・Merge/Revert 免除の機械検証）
 python tools/check_commit_messages.py --base origin/<baseRefName>
+
+# 7. DDD・レイヤー境界順守チェック（Domain 層の UI/シリアライズ/外部層依存および Presentation 層の Infrastructure 直接依存を機械検証）
+python tools/check_ddd_architecture.py --base origin/<baseRefName>
 ```
 
 > **注意**: テストがバックグラウンド実行になった場合は長時間放置せずログ進行を監視し、ハング時は速やかに中断して原因を報告します。また、未コミット変更がある状態では勝手に `git checkout` を行わないでください。
@@ -114,6 +117,12 @@ python tools/check_commit_messages.py --base origin/<baseRefName>
    - **PR メタデータ**: タイトル `[種別]`、本文必須項目（`Closes #N` / `Resolves #N`、概要、対応内容、確認事項）、不要ファイル混入なしを確認する。
 2. **アーキテクチャ・DI・イベント整合性**:
    - 4 層単方向依存、DI 登録、`MainViewModel.cs` における共有リポジトリ／サービスの解決・フォールバック生成順序（Step 2 項目 4 参照）。
+   - **DDD 順守チェック観点**（機械検証は Step 3 の `check_ddd_architecture.py` と併用）：
+     - エンティティの同一性判定が強型付け ID のみで行われているか（`FilePath` や可変 `Name` に依存していないか）
+     - 集約間の参照が ID 経由で行われているか（ファイルパスリストや他集約インスタンスの直接保持をしていないか）
+     - Domain 層に UI 一時状態・表示整形・`INotifyPropertyChanged`・`[JsonIgnore]`・`SchemaVersion` が混入していないか
+     - エンティティの不変条件がドメインメソッドで守られているか（不要な `public set` や可変コレクション露出がないか）
+     - Presentation 層から Infrastructure 層・`TagLib`・直接ファイル I/O へ依存していないか
    - 新規 JSON 永続化リポジトリ／データファイル追加時の 4 点セット片落ちチェック（Step 2 項目 5 参照）。
    - イベント購読による単一通知経路と明示リフレッシュ呼び出しの重複による二重リフレッシュ防止、購読解除・`Dispose` 漏れ。
    - スレッド境界とデッドロック防止：`lock` 保持中の同期 `_uiDispatcher.Invoke(...)` 等を禁止し、ロック解放後ディスパッチ・`BeginInvoke`・`volatile` 等のスレッド安全設計を確認する。
