@@ -72,7 +72,7 @@
 ## 7. パフォーマンス最適化要件
 
 - 固定数のプレイヤーコントロールで構成されるためUI仮想化は対象外。
-- 時間・進捗・再生状態は `PlayerControlViewModel`（500msタイマーおよびイベント通知）で更新し、スペクトラムアナライザは表示中かつ再生中（非最小化時）のみ 30fps タイマーでオンデマンド（Pull 型）更新する。シークバー等の動的更新要素には `DropShadowEffect` / `BlurEffect` を適用しない。
+- 時間・進捗・再生状態は `PlayerControlViewModel`（500msタイマーおよびイベント通知）で更新し、スペクトラムアナライザは分離された `SpectrumAnalyzerViewModel`（#774）が表示中かつ再生中（非最小化時）のみ 30fps タイマーでオンデマンド（Pull 型）更新する。シークバー等の動的更新要素には `DropShadowEffect` / `BlurEffect` を適用しない。
 
 ## 8. 関連Issue・仕様書
 
@@ -85,7 +85,7 @@
 - [コードビハインド](../../../AudioEffector/Presentation/Views/MainWindow.xaml.cs)
 - [MainViewModel](../../../AudioEffector/Presentation/ViewModels/MainViewModel.cs)（DSD `.dsf` / `.dff` 再生および埋め込みカバーアート表示対応、#542）
 - [再生キュースライドパネルUI仕様書](../再生キュースライドパネル/再生キュースライドパネルUI仕様書.md)（.NET 10 移行に伴う再生キュー D&D 互換対応、#622／「次に再生」「再生キューに追加」実行時の情報トースト通知追加、#714／再生キュー全クリア操作の破壊的確認ダイアログ追加、#724／未定義 `ControlBorderBrush` の `BorderBrush` 統一に伴う再生操作 UI 影響なし確認、#745）
-- [スペクトラムアナライザUI仕様書](../スペクトラムアナライザ/スペクトラムアナライザUI仕様書.md)（`PlayerControlViewModel` 連携によるスペクトラム3ペイン計測器化・背景不透明度永続化、#613・#614・#615・#664）
+- [スペクトラムアナライザUI仕様書](../スペクトラムアナライザ/スペクトラムアナライザUI仕様書.md)（#774 にて `SpectrumAnalyzerViewModel` へ責務分離し、`PlayerControlViewModel` からは再生状態変化・トラック切替時のリセット通知のみを疎結合連携）
 - [ショートカット入力UI仕様書](../ショートカット入力/ショートカット入力UI仕様書.md)（`ShortcutInputBox` の重複・競合警告インライン表示化に伴う再生操作 UI 影響なし確認、#715）
 - [デザイントークン仕様書](../../デザインシステム/01_デザイントークン仕様書.md)（`MainWindow.xaml` 再生操作ボタン・バッジ・アイコンのテーマトークン統一、#746）
 - 共通スタイル同期（#749）: PlayQueueSidePanel.xaml のヘッダ・タブバーへ SurfacePanelBorderStyle を適用（再生操作仕様への変更なし）。

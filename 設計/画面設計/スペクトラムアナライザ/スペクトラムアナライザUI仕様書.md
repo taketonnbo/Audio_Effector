@@ -2,7 +2,7 @@
 
 ## 1. 概要 (Overview)
 
-再生音声の周波数帯域ごとの強度を下部に表示する。対象はPlayerControl.SpectrumValues。
+再生音声の周波数帯域ごとの強度を下部に表示する。対象は `SpectrumAnalyzer.SpectrumValues`（#774 で `PlayerControlViewModel` から `SpectrumAnalyzerViewModel` へ責務分離）。
 
 ## 2. 実装イメージ（モックアップ）
 
@@ -73,19 +73,19 @@
 
 ## 5. 構成要素と共通コントロール
 
-- `PlayerControl.IsSpectrumVisible` でパネルを開閉し、`IsPlaying = True` のときバーを表示する。
-- 背景は独自のアルバムアート固定レイヤーおよびリアルタイム `BlurEffect Radius="30"` を撤去し、ルート `Grid` および `SpectrumSlidePanel` を `Transparent` とする（#664）。`MainWindow.xaml` の共通タブ背景レイヤー（`TabBackgroundLayer`、`Grid.Row="1" Grid.RowSpan="2"`）の下部分がシームレスに連続表示され、`SpectrumSlidePanel` 背面の `SpectrumBackgroundOverlay`（計器専用トークン `SpectrumBackdropBrush` / `#0A0D14`、不透明度 `PlayerControl.SpectrumBackgroundOverlayOpacity = 1.0 - SpectrumBackgroundOpacity`）で透過度を制御する（メインタブ背景非表示 `IsTabBackgroundVisible == False` 時も `SpectrumBackdropBrush` 不透明とし、ダーク／ライト両テーマで左右計測パネルおよびバーの視認性を保護）。
+- `SpectrumAnalyzer.IsSpectrumVisible` でパネルを開閉し、`IsPlaying = True` のときバーを表示する。
+- 背景は独自のアルバムアート固定レイヤーおよびリアルタイム `BlurEffect Radius="30"` を撤去し、ルート `Grid` および `SpectrumSlidePanel` を `Transparent` とする（#664）。`MainWindow.xaml` の共通タブ背景レイヤー（`TabBackgroundLayer`、`Grid.Row="1" Grid.RowSpan="2"`）の下部分がシームレスに連続表示され、`SpectrumSlidePanel` 背面の `SpectrumBackgroundOverlay`（計器専用トークン `SpectrumBackdropBrush` / `#0A0D14`、不透明度 `SpectrumAnalyzer.SpectrumBackgroundOverlayOpacity = 1.0 - SpectrumBackgroundOpacity`）で透過度を制御する（メインタブ背景非表示 `IsTabBackgroundVisible == False` 時も `SpectrumBackdropBrush` 不透明とし、ダーク／ライト両テーマで左右計測パネルおよびバーの視認性を保護）。
 - 各バー・ピークホールド・Mid/Side 重ね合わせ・ウォーターフォールはカスタム `FrameworkElement`（`SpectrumCanvasControl`）の `OnRender(DrawingContext)` と事前フリーズ済み `Pen`/`Brush`（アルバムアートのドミナントカラーから動的生成された `SpectrumBarBrush` / `SpectrumBorderBrush` を連動）および `WriteableBitmap` 行シフトで描画する。
 
 ## 6. アニメーションとインタラクション
 
-- ハンドルクリックで `PlayerControl.ToggleSpectrumCommand` を実行。開く際は `300ms`、閉じる際は `250ms` の高さアニメーションを行う。
+- ハンドルクリックで `SpectrumAnalyzer.ToggleSpectrumCommand` を実行。開く際は `300ms`、閉じる際は `250ms` の高さアニメーションを行う。
 - 右側パネルが最大化表示されている場合は、スペクトラムの開閉に連動して右側アルバムアートの寸法（`260px` ⇔ `330px`）および左カラム幅（`340px` ⇔ `380px`）もアニメーション追従する。
 - 機器転送画面（`ViewType.DeviceSync`）へ遷移した際は、自動的に `IsSpectrumVisible = false` となって格納される。
 
 ## 7. パフォーマンス最適化要件
 
-64本の固定要素であるためコレクションのUI仮想化は対象外。FFT更新は `PlayerControlViewModel` で約30fps（`1000 / 30 ms`）にスロットリングし、非表示・停止・最小化時は解析を完全休止する。中央描画は `SpectrumCanvasControl` による単一要素 `OnRender` 描画とし、事前確保配列・DPI別キャッシュ済み `FormattedText`・フリーズ済み `Pen`/`Brush`・`WriteableBitmap` 行シフトを用いて 30fps 更新時のレイアウト再計算および GC 発生を極小化するとともに、`DropShadowEffect` や `VisualBrush`（水面反射）は一切使用しない（詳細: [02_WPF仮想化・レンダリング軽量化.md](../../詳細設計/速度改善/02_WPF仮想化・レンダリング軽量化.md)）。
+64本の固定要素であるためコレクションのUI仮想化は対象外。FFT更新は `SpectrumAnalyzerViewModel` で約30fps（`1000 / 30 ms`）にスロットリングし、非表示・停止・最小化時は解析を完全休止する。中央描画は `SpectrumCanvasControl` による単一要素 `OnRender` 描画とし、事前確保配列・DPI別キャッシュ済み `FormattedText`・フリーズ済み `Pen`/`Brush`・`WriteableBitmap` 行シフトを用いて 30fps 更新時のレイアウト再計算および GC 発生を極小化するとともに、`DropShadowEffect` や `VisualBrush`（水面反射）は一切使用しない（詳細: [02_WPF仮想化・レンダリング軽量化.md](../../詳細設計/速度改善/02_WPF仮想化・レンダリング軽量化.md)）。
 
 ## 8. 関連Issue・仕様書
 
@@ -96,5 +96,5 @@
 - [主要オブジェクト一覧](../../主要オブジェクト/index.md)
 - [デザイントークン](../../デザインシステム/01_デザイントークン仕様書.md)・[共通コントロール](../../デザインシステム/02_共通コントロールスタイル仕様書.md)
 - [コードビハインド](../../../AudioEffector/Presentation/Views/MainWindow.xaml.cs)
-- [MainViewModel](../../../AudioEffector/Presentation/ViewModels/MainViewModel.cs)
-- 関連Issue（設計経緯）: [#51](https://github.com/taketonnbo/Audio_Effector/issues/51)、[#87](https://github.com/taketonnbo/Audio_Effector/issues/87)、[#664](https://github.com/taketonnbo/Audio_Effector/issues/664)（メインタブ共通背景レイヤーの下部連動・リアルタイム `BlurEffect` 撤去・背景不透明度スライダー追加）、[#746](https://github.com/taketonnbo/Audio_Effector/issues/746)（計器専用リソース辞書 `SpectrumAnalyzerResources.xaml` への分離）、[#748](https://github.com/taketonnbo/Audio_Effector/issues/748)（デザイントークン仕様書および UI 仕様書の同期）
+- [MainViewModel](../../../AudioEffector/Presentation/ViewModels/MainViewModel.cs) / [SpectrumAnalyzerViewModel](../../../AudioEffector/Presentation/ViewModels/SpectrumAnalyzerViewModel.cs)
+- 関連Issue（設計経緯）: [#51](https://github.com/taketonnbo/Audio_Effector/issues/51)、[#87](https://github.com/taketonnbo/Audio_Effector/issues/87)、[#664](https://github.com/taketonnbo/Audio_Effector/issues/664)（メインタブ共通背景レイヤーの下部連動・リアルタイム `BlurEffect` 撤去・背景不透明度スライダー追加）、[#746](https://github.com/taketonnbo/Audio_Effector/issues/746)（計器専用リソース辞書 `SpectrumAnalyzerResources.xaml` への分離）、[#748](https://github.com/taketonnbo/Audio_Effector/issues/748)（デザイントークン仕様書および UI 仕様書の同期）、[#774](https://github.com/taketonnbo/Audio_Effector/issues/774)（`SpectrumAnalyzerViewModel` への責務分離）

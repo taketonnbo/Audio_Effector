@@ -130,9 +130,9 @@ public sealed class MainWindowTests
 
         // Assert
         Assert.Equal("2", (string?)drawerElement.Attribute("Grid.Row"));
-        Assert.Equal("{Binding PlayerControl.SpectrumDisplayMode}", (string?)spectrumCanvas.Attribute("DisplayMode"));
-        Assert.Equal("{Binding PlayerControl.ShowPeakHold}", (string?)spectrumCanvas.Attribute("ShowPeakHold"));
-        Assert.Equal("{Binding PlayerControl.ShowDbGrid}", (string?)spectrumCanvas.Attribute("ShowDbGrid"));
+        Assert.Equal("{Binding SpectrumAnalyzer.SpectrumDisplayMode}", (string?)spectrumCanvas.Attribute("DisplayMode"));
+        Assert.Equal("{Binding SpectrumAnalyzer.ShowPeakHold}", (string?)spectrumCanvas.Attribute("ShowPeakHold"));
+        Assert.Equal("{Binding SpectrumAnalyzer.ShowDbGrid}", (string?)spectrumCanvas.Attribute("ShowDbGrid"));
         Assert.Empty(dropShadows);
         Assert.Empty(visualBrushes);
     }
@@ -352,7 +352,7 @@ public sealed class MainWindowTests
 
     /// <summary>
     /// SpectrumAnalyzerDrawerView.xaml から旧アルバムアート背景・リアルタイム BlurEffect が撤去され、
-    /// 透過ルート構成および背景不透明度スライダーが PlayerControl.SpectrumBackgroundOpacity へバインドされていることを検証します。
+    /// 透過ルート構成および背景不透明度スライダーが SpectrumAnalyzer.SpectrumBackgroundOpacity へバインドされていることを検証します。
     /// </summary>
     [Fact]
     public void SpectrumAnalyzerDrawerViewXaml_背景構成と不透明度スライダー_独自BlurEffectが撤去され不透明度スライダーがバインドされていること()
@@ -391,7 +391,7 @@ public sealed class MainWindowTests
         Assert.Equal("Transparent", (string?)slidePanel.Attribute("Background"));
         Assert.Equal("{DynamicResource SpectrumBackdropBrush}", (string?)spectrumOverlay.Attribute("Background"));
         Assert.Equal("False", (string?)spectrumOverlay.Attribute("IsHitTestVisible"));
-        Assert.Equal("{Binding PlayerControl.SpectrumBackgroundOpacity, Mode=TwoWay}", (string?)opacitySlider.Attribute("Value"));
+        Assert.Equal("{Binding SpectrumAnalyzer.SpectrumBackgroundOpacity, Mode=TwoWay}", (string?)opacitySlider.Attribute("Value"));
         Assert.Equal("0", (string?)opacitySlider.Attribute("Minimum"));
         Assert.Equal("1", (string?)opacitySlider.Attribute("Maximum"));
         Assert.Empty(blurEffects);

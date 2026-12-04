@@ -102,3 +102,4 @@
 - テーマトークン同期（#746）: 全 View ハードコード色廃止に伴う再生キュースライドパネル UI への影響なし確認。
 - 共通スタイル同期（#749）: PlayQueueSidePanel.xaml のヘッダ・タブバーへ SurfacePanelBorderStyle を適用。
 - 共通スタイル同期（#751）: ShortcutInputBox.xaml の共通入力スタイル（StandardTextBoxStyle）統一およびフォーカス背景トークン化を反映。
+- 責務分離同期（#774）: `PlayerControlViewModel` からスペクトラムアナライザ責務を `SpectrumAnalyzerViewModel` へ分離（再生キュースライドパネル UI およびキュー操作仕様への変更なし）。

@@ -187,6 +187,7 @@ public partial class App : System.Windows.Application
     protected override void OnExit(ExitEventArgs e)
     {
         Logger.Info("アプリケーションを終了します。");
+        ServiceProvider?.GetService<AudioEffector.Presentation.ViewModels.SpectrumAnalyzerViewModel>()?.Dispose();
         ServiceProvider?.GetService<IToastService>()?.Dispose();
         _ipcServer?.Dispose();
         _ipcServer = null;

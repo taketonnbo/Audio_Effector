@@ -1375,13 +1375,17 @@ public sealed class MiniPlayerWindowTests
             new AudioEffector.Infrastructure.Repository.JsonRecentTrackRepository(Path.Combine(historyDirectory.FullName, "RecentTracks.json")));
         services.AddSingleton(settingsServiceMock.Object);
         services.AddSingleton(audioServiceMock.Object);
-        services.AddSingleton(_ => new PlayerControlViewModel(
+        services.AddSingleton(_ => new SpectrumAnalyzerViewModel(
+            audioServiceMock.Object,
+            audioEngineMock.Object,
+            settingsServiceMock.Object,
+            spectrumCalculatorMock.Object));
+        services.AddSingleton(sp => new PlayerControlViewModel(
             audioServiceMock.Object,
             audioEngineMock.Object,
             eventBusMock.Object,
             settingsServiceMock.Object,
-            null,
-            spectrumCalculatorMock.Object));
+            spectrumAnalyzer: sp.GetRequiredService<SpectrumAnalyzerViewModel>()));
 
         var provider = services.BuildServiceProvider();
         var previousProvider = App.ServiceProvider;

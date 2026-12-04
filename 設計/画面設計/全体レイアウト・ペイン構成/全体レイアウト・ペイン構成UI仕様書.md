@@ -111,3 +111,4 @@
 - テーマトークン同期（#746）: `MainWindow.xaml` のローカル `NeonCyanColor`/`NeonCyanBrush` 直書き定義およびステータス・アイコン・オーバーレイ直書きを全廃し、`DynamicResource` テーマトークン参照へ統一。
 - 共通スタイル同期（#749）: MainWindow.xaml のコンパクトプレイヤーバーへ SurfacePanelBrush を適用し、ToastCardBorder は不透明維持トークンを継続。
 - 共通スタイル同期（#752）: `MainWindow.xaml` の右ペイン 3 タブを `UnderlineTabButtonStyle`、音質バッジを `FormatBadgeBorderStyle` へ統一。
+- 責務分離同期（#774）: 下部スペクトラムドロワーのバインディングおよび `MainViewModel` 連携先を `PlayerControl.IsSpectrumVisible` から専用 `SpectrumAnalyzer.IsSpectrumVisible`（`SpectrumAnalyzerViewModel`）へ分離（レイアウト・開閉仕様への変更なし）。
