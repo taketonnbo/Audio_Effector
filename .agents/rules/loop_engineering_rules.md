@@ -31,7 +31,7 @@ description: AI エージェントによる自律開発ループ（ループエ�
   - 失敗したテストケースの削除、`Skip` 属性の付与、アサーション条件の弱体化・コメントアウトを行ってはなりません。
   - テストを通す目的で、仕様に反する形へプロダクションコードや既存テストの期待値を書き換えてはなりません（[test_rules.md](test_rules.md) 準拠）。
 - **検証ハーネスの改ざん禁止**:
-  - タスクのスコープ外で `tools/verify_loop.ps1`、`tools/check_spec_sync.py`、`tools/check_equivalence.py`、`tools/check_license_sync.py` の判定基準（警告 0 必須、Primary 仕様書チェック、ライセンス記載同期チェック、エラー終了コード等）を緩和・無効化してはなりません。
+  - タスクのスコープ外で `tools/verify_loop.ps1`、`tools/check_spec_sync.py`、`tools/check_equivalence.py`、`tools/check_license_sync.py`、`tools/check_commit_messages.py` の判定基準（警告 0 必須、Primary 仕様書チェック、ライセンス記載同期チェック、コミットメッセージ規約検証、エラー終了コード等）を緩和・無効化してはなりません。
 - **静的解析・コンパイラ警告の安易な抑制禁止**:
   - 根本原因を解消せず `#pragma warning disable` や `SuppressMessage` で警告を握りつぶしてはなりません（設計上やむを得ない場合は根拠を明記してレビュー対象とします）。
 
@@ -63,7 +63,7 @@ description: AI エージェントによる自律開発ループ（ループエ�
   - 意味のある単位（例: ドメイン実装、ViewModel 実装、UI 実装、テスト追加）で検証が通った段階で小さくコミットし、失敗時に直前の安定状態へ安全に巻き戻せる状態を保ちます。
   - 既にリモートへプッシュ済みかつレビューコメントが紐づく PR では、履歴書き換え（`git push --force`）を行わず、追加コミットで修正を積みます。
 - **ハング防止と一時ファイル管理**:
-  - ビルド・テストの長時間ハングを防ぐため、[build_rules.md](build_rules.md) のタイムアウト管理・即時 `kill` ルールを厳守します。`tools/verify_loop.ps1` のタイムアウト保護（`-BuildTimeoutSeconds` / `-TestTimeoutSeconds`）および並列ビルド競合保護 Mutex（`-BuildLockTimeoutSeconds`、通常の検証での `-NoBuildLock` 指定禁止）を無効化してはなりません。
+  - ビルド・テストの長時間ハングを防ぐため、[build_rules.md](build_rules.md) のタイムアウト管理・即時 `kill` ルールを厳守します。`tools/verify_loop.ps1` のタイムアウト保護（`-BuildTimeoutSeconds` / `-TestTimeoutSeconds` / `-PythonTestTimeoutSeconds`）および並列ビルド競合保護 Mutex（`-BuildLockTimeoutSeconds`、通常の検証での `-NoBuildLock` 指定禁止）を無効化してはなりません。
   - 実行終了後（正常・異常問わず）に `.agent_build/` が残留していないことを確認します。
   - ループ実行時のログや JSON レポートは `.gitignore` 登録済みの `.agent_logs/` 配下にのみ保存し、`git status` やコミットへ混入させてはなりません。
 - **ブランチ最新化と自動コンフリクト解消基準**:
