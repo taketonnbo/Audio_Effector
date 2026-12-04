@@ -785,16 +785,10 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
                 await InitializeFavoritesAsync(token).ConfigureAwait(false);
                 if (token.IsCancellationRequested) return;
 
-                var persistedIdentitiesByPath = new Dictionary<string, (TrackId TrackId, AlbumId AlbumId)>(persistedTracks.Count, StringComparer.OrdinalIgnoreCase);
                 var persistedAlbumIdsByKey = new Dictionary<(string NormalizedAlbum, string NormalizedArtist), AlbumId>();
                 var persistedResolved = AlbumGroupingResolver.Resolve(persistedTracks);
                 foreach (var persistedTrack in persistedTracks)
                 {
-                    if (!string.IsNullOrWhiteSpace(persistedTrack.FilePath))
-                    {
-                        persistedIdentitiesByPath.TryAdd(persistedTrack.FilePath, (persistedTrack.Id, persistedTrack.AlbumId));
-                    }
-
                     if (persistedResolved.TryGetValue(persistedTrack.Id, out var identity))
                     {
                         persistedAlbumIdsByKey.TryAdd(
@@ -812,7 +806,8 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
                     var seenPhase1Paths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                     foreach (var persistedTrack in persistedTracks)
                     {
-                        if (!string.IsNullOrWhiteSpace(persistedTrack.FilePath) &&
+                        if (persistedTrack.IsAvailable &&
+                            !string.IsNullOrWhiteSpace(persistedTrack.FilePath) &&
                             IsPathUnderFolder(persistedTrack.FilePath, rootFolder) &&
                             seenPhase1Paths.Add(persistedTrack.FilePath))
                         {
@@ -987,19 +982,38 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
 
                 if (token.IsCancellationRequested) return;
 
-                var addedTracks = new List<Track>(addedPaths.Count);
+                var rawAddedTracks = new List<Track>(addedPaths.Count);
                 foreach (string path in addedPaths)
                 {
                     if (parsedTracksByPath.TryGetValue(path, out var addedTrack))
                     {
-                        if (persistedIdentitiesByPath.TryGetValue(addedTrack.FilePath, out var existingIdentity) &&
-                            (!addedTrack.Id.Equals(existingIdentity.TrackId) || !addedTrack.AlbumId.Equals(existingIdentity.AlbumId)))
-                        {
-                            addedTrack = CloneTrackWithIds(addedTrack, existingIdentity.TrackId, existingIdentity.AlbumId);
-                        }
-
-                        addedTracks.Add(addedTrack);
+                        rawAddedTracks.Add(addedTrack);
                     }
+                }
+
+                List<Track> addedTracks;
+                if (rawAddedTracks.Count > 0)
+                {
+                    var removedIdSet = removedTracks.Count > 0
+                        ? removedTracks.Select(t => t.Id).ToHashSet()
+                        : null;
+                    var preClaimedIds = new HashSet<TrackId>(existingTracksByPath.Count);
+                    foreach (var existingTrack in existingTracksByPath.Values)
+                    {
+                        if (removedIdSet is null || !removedIdSet.Contains(existingTrack.Id))
+                        {
+                            preClaimedIds.Add(existingTrack.Id);
+                        }
+                    }
+
+                    IReadOnlyList<Track> resolvedAdded = await _libraryService
+                        .ResolveTrackIdentitiesAsync(rawAddedTracks, preClaimedIds, token)
+                        .ConfigureAwait(false);
+                    addedTracks = resolvedAdded.ToList();
+                }
+                else
+                {
+                    addedTracks = [];
                 }
 
                 bool hasDiff = removedTracks.Count > 0 || addedTracks.Count > 0 || modifiedPaths.Count > 0 || metadataBackfillPaths.Count > 0;
@@ -1239,7 +1253,9 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
             FilePath = file,
             Title = Path.GetFileNameWithoutExtension(file),
             Artist = "Unknown Artist",
-            Album = "Unknown Album"
+            Album = "Unknown Album",
+            ContentHash = FastAudioContentHashCalculator.Instance.ComputeHash(AudioPath.Create(file)),
+            IsAvailable = true
         };
 
         try
@@ -1323,31 +1339,8 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
         destination.IsHiRes = source.IsHiRes;
         destination.FileLastWriteTimeUtc = source.FileLastWriteTimeUtc;
         destination.FileSizeBytes = source.FileSizeBytes;
-    }
-
-    private static Track CloneTrackWithIds(Track source, TrackId id, AlbumId albumId)
-    {
-        return new Track(
-            id: id,
-            filePath: Domain.ValueObjects.AudioPath.Create(source.FilePath),
-            title: source.Title,
-            artist: source.Artist,
-            album: source.Album,
-            duration: source.Duration,
-            year: source.Year,
-            trackNumber: source.TrackNumber,
-            bitrate: source.Bitrate,
-            sampleRate: source.SampleRate,
-            bitsPerSample: source.BitsPerSample,
-            format: source.Format,
-            genre: source.Genre,
-            isFavorite: source.IsFavorite,
-            isLossless: source.IsLossless,
-            isHiRes: source.IsHiRes,
-            albumId: albumId,
-            albumArtist: source.AlbumArtist,
-            fileLastWriteTimeUtc: source.FileLastWriteTimeUtc,
-            fileSizeBytes: source.FileSizeBytes);
+        destination.ContentHash = source.ContentHash;
+        destination.IsAvailable = source.IsAvailable;
     }
 
     private void SyncAlbumsFromTracks(

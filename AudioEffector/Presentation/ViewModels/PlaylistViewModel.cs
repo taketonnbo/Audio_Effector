@@ -13,6 +13,7 @@ using AudioEffector.Application.ApplicationServices;
 using AudioEffector.Application.Common;
 using AudioEffector.Domain.Entities;
 using AudioEffector.Domain.Events;
+using AudioEffector.Domain.ValueObjects;
 using AudioEffector.Domain.Services;
 using AudioEffector.Presentation.Collections;
 using AudioEffector.Presentation.Services;
@@ -593,6 +594,12 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
         }
 
         var loadedPlaylists = loadResult.Value;
+        Dictionary<TrackId, string>? trackPathsById = null;
+        if (loadedPlaylists.Any(p => p.TrackIds.Count > 0))
+        {
+            trackPathsById = BuildTrackPathLookupSafe();
+        }
+
         RunOnUiThread(() =>
         {
             if (_disposed || (onlyIfNotLoaded && _isPlaylistsLoaded))
@@ -608,7 +615,7 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
                 UserPlaylists.Clear();
                 foreach (var playlist in loadedPlaylists)
                 {
-                    UpdatePlaylistThumbnails(playlist);
+                    UpdatePlaylistThumbnails(playlist, trackPathsById);
                     UserPlaylists.Add(playlist);
                 }
             }
@@ -839,7 +846,6 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
         }
 
         var previousIds = playlist.TrackIds.ToList();
-        var previousPaths = playlist.TrackPaths.ToList();
         DateTime previousUpdatedAt = playlist.UpdatedAt;
 
         var reorderedTracks = PlaylistTracks.ToList();
@@ -850,10 +856,6 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
         if (playlist.TrackIds.Count == PlaylistTracks.Count)
         {
             playlist.Reorder(oldIndex, newIndex);
-            playlist.TrackPaths = reorderedTracks
-                .Select(t => t.FilePath)
-                .Where(p => !string.IsNullOrWhiteSpace(p))
-                .ToList();
         }
         else if (playlist.TrackIds.Count > 0)
         {
@@ -880,14 +882,7 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
                 return Task.FromResult(false);
             }
 
-            bool pathsAligned = playlist.TrackPaths.Count == playlist.TrackIds.Count;
             playlist.Reorder(sourceIdIndex, targetIdIndex);
-            if (pathsAligned)
-            {
-                string movedPath = playlist.TrackPaths[sourceIdIndex];
-                playlist.TrackPaths.RemoveAt(sourceIdIndex);
-                playlist.TrackPaths.Insert(targetIdIndex, movedPath);
-            }
         }
         else
         {
@@ -897,7 +892,7 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
 
         if (!TryPersistPlaylist(playlist))
         {
-            playlist.ReplaceTracks(previousIds, previousPaths);
+            playlist.ReplaceTracks(previousIds);
             playlist.UpdatedAt = previousUpdatedAt;
             return Task.FromResult(false);
         }
@@ -905,7 +900,7 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
         RunOnUiThread(() =>
         {
             ReplaceDisplayedTracks(reorderedTracks);
-            UpdatePlaylistThumbnails(playlist);
+            UpdatePlaylistThumbnails(playlist, BuildTrackPathLookupFromTracks(reorderedTracks));
             RefreshFilteredPlaylists();
         });
 
@@ -1070,29 +1065,12 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
 
     private async Task<IReadOnlyList<Track>> ResolveTracksAsync(UserPlaylist playlist, CancellationToken cancellationToken)
     {
-        // TrackIds が正本として存在する場合は、MCP 側と同一の ID ベース解決を使用する
         if (playlist.TrackIds.Count > 0)
         {
             return await _playlistService.ResolvePlaylistTracksAsync(playlist, cancellationToken);
         }
 
-        if (playlist.TrackPaths.Count == 0)
-        {
-            return await _playlistService.GetPlaylistTracksAsync(playlist.Id, cancellationToken);
-        }
-
-        var tracks = new List<Track>(playlist.TrackPaths.Count);
-        foreach (string path in playlist.TrackPaths)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            var track = await _libraryService.GetTrackByPathAsync(path, cancellationToken);
-            if (track != null)
-            {
-                tracks.Add(track);
-            }
-        }
-
-        return tracks;
+        return await _playlistService.GetPlaylistTracksAsync(playlist.Id, cancellationToken);
     }
 
     /// <summary>
@@ -1171,7 +1149,7 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
             return null;
         }
 
-        UpdatePlaylistThumbnails(playlist);
+        UpdatePlaylistThumbnails(playlist, BuildTrackPathLookupFromTracks(trackList));
         RunOnUiThread(() => UserPlaylists.Add(playlist));
         return playlist;
     }
@@ -1368,7 +1346,6 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
         }
 
         var previousIds = playlist.TrackIds.ToList();
-        var previousPaths = playlist.TrackPaths.ToList();
         DateTime previousUpdatedAt = playlist.UpdatedAt;
 
         if (!PlaylistApplicationService.RemoveTrackPreservingUnresolved(playlist, track))
@@ -1380,13 +1357,13 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
 
         if (!TryPersistPlaylist(playlist))
         {
-            playlist.ReplaceTracks(previousIds, previousPaths);
+            playlist.ReplaceTracks(previousIds);
             playlist.UpdatedAt = previousUpdatedAt;
             return;
         }
 
         PlaylistTracks.RemoveAt(index);
-        UpdatePlaylistThumbnails(playlist);
+        UpdatePlaylistThumbnails(playlist, BuildTrackPathLookupFromTracks(PlaylistTracks));
         RefreshFilteredPlaylists();
         _toastService?.ShowInfo($"「{track.Title}」を「{playlist.Name}」から除外しました");
         await Task.CompletedTask;
@@ -1485,13 +1462,12 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
     private int AddTracks(UserPlaylist playlist, IEnumerable<Track> requestedTracks)
     {
         var previousIds = playlist.TrackIds.ToList();
-        var previousPaths = playlist.TrackPaths.ToList();
         DateTime previousUpdatedAt = playlist.UpdatedAt;
 
         Result<IReadOnlyList<Track>> addResult = _playlistService.TryAddTracksPreservingOrder(playlist, requestedTracks);
         if (addResult.IsFailure)
         {
-            playlist.ReplaceTracks(previousIds, previousPaths);
+            playlist.ReplaceTracks(previousIds);
             playlist.UpdatedAt = previousUpdatedAt;
             ReportPersistenceFailure(addResult.ErrorMessage);
             return 0;
@@ -1505,7 +1481,7 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
 
         if (!TryPersistPlaylist(playlist))
         {
-            playlist.ReplaceTracks(previousIds, previousPaths);
+            playlist.ReplaceTracks(previousIds);
             playlist.UpdatedAt = previousUpdatedAt;
             return 0;
         }
@@ -1528,7 +1504,16 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
             RefreshDisplayPlaylistTracks();
         }
 
-        UpdatePlaylistThumbnails(playlist);
+        var pathLookup = BuildTrackPathLookupSafe();
+        foreach (Track track in addedTracks)
+        {
+            if (!string.IsNullOrWhiteSpace(track.FilePath))
+            {
+                pathLookup[track.Id] = track.FilePath;
+            }
+        }
+
+        UpdatePlaylistThumbnails(playlist, pathLookup);
         RefreshFilteredPlaylists();
         return addedTracks.Count;
     }
@@ -1571,9 +1556,65 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
     private static bool PathsEqual(string left, string right) =>
         string.Equals(left, right, StringComparison.OrdinalIgnoreCase);
 
-    private void UpdatePlaylistThumbnails(UserPlaylist playlist)
+    private Dictionary<TrackId, string> BuildTrackPathLookupSafe()
     {
-        var thumbnailPaths = playlist.TrackPaths
+        var result = new Dictionary<TrackId, string>();
+        try
+        {
+            var tracks = _libraryService.GetPersistedTracksAsync().GetAwaiter().GetResult();
+            foreach (var track in tracks)
+            {
+                if (!string.IsNullOrWhiteSpace(track.FilePath))
+                {
+                    result.TryAdd(track.Id, track.FilePath);
+                }
+            }
+        }
+        catch
+        {
+            // サムネイル解決失敗時は既存表示を維持
+        }
+
+        return result;
+    }
+
+    private static Dictionary<TrackId, string> BuildTrackPathLookupFromTracks(IEnumerable<Track> tracks)
+    {
+        var result = new Dictionary<TrackId, string>();
+        foreach (var track in tracks)
+        {
+            if (track != null && !string.IsNullOrWhiteSpace(track.FilePath))
+            {
+                result.TryAdd(track.Id, track.FilePath);
+            }
+        }
+
+        return result;
+    }
+
+    private void UpdatePlaylistThumbnails(UserPlaylist playlist, IReadOnlyDictionary<TrackId, string>? trackPathsById = null)
+    {
+        IReadOnlyDictionary<TrackId, string>? lookup = trackPathsById;
+        if (lookup is null && playlist.TrackIds.Count > 0)
+        {
+            lookup = ReferenceEquals(SelectedPlaylist, playlist) && PlaylistTracks.Count > 0
+                ? BuildTrackPathLookupFromTracks(PlaylistTracks)
+                : BuildTrackPathLookupSafe();
+        }
+
+        var resolvedPaths = new List<string>();
+        if (lookup is not null)
+        {
+            foreach (TrackId trackId in playlist.TrackIds)
+            {
+                if (lookup.TryGetValue(trackId, out string? path) && !string.IsNullOrWhiteSpace(path))
+                {
+                    resolvedPaths.Add(path);
+                }
+            }
+        }
+
+        var thumbnailPaths = resolvedPaths
             .Select(path => new { Path = path, Directory = SafeGetDirectoryName(path) })
             .Where(item => !string.IsNullOrWhiteSpace(item.Directory))
             .GroupBy(item => item.Directory!, StringComparer.OrdinalIgnoreCase)
