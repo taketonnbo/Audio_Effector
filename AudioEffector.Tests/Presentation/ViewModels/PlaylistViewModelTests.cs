@@ -1013,4 +1013,36 @@ public sealed class PlaylistViewModelTests
         Assert.Equal(["First", "Second"], sut.DisplayPlaylistTracks.Select(r => r.Track.Title).ToArray());
         Assert.False(string.IsNullOrWhiteSpace(sut.LastErrorMessage));
     }
+
+    /// <summary>
+    /// 未解決トラック参照を含むプレイリストで並び替えを行った場合、未解決エントリを保持したまま解決済みトラックが並び替わることを検証します（#737）。
+    /// </summary>
+    [Fact]
+    public async Task ReorderTrackAsync_未解決トラック参照を含むプレイリスト_未解決エントリを消失させず並び替えできること()
+    {
+        // Arrange
+        var t1 = new Track { Title = "Track 1", FilePath = @"C:\Music\1.flac" };
+        var missingId = TrackId.New();
+        var t2 = new Track { Title = "Track 2", FilePath = @"C:\Music\2.flac" };
+        var pl = new UserPlaylist(PlaylistId.New(), "Partial Mix");
+        pl.ReplaceTracks([t1.Id, missingId, t2.Id], [t1.FilePath, @"D:\Missing\x.flac", t2.FilePath]);
+
+        _trackRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync([t1, t2]);
+
+        using var sut = new PlaylistViewModel(_playlistAppService, _libraryAppService, _audioServiceMock.Object, _eventBus);
+        sut.UserPlaylists.Add(pl);
+        await sut.SelectPlaylistAsync(pl);
+        Assert.Equal(2, sut.PlaylistTracks.Count);
+
+        // Act: 解決済みインデックス 0 (t1) を 1 (t2) へ移動
+        bool moved = await sut.ReorderTrackAsync(0, 1);
+
+        // Assert: 未解決 ID が保持されたまま t1 と t2 が並び替わる
+        Assert.True(moved);
+        Assert.Contains(missingId, pl.TrackIds);
+        Assert.Equal(3, pl.TrackIds.Count);
+        Assert.Equal([missingId, t2.Id, t1.Id], pl.TrackIds.ToArray());
+        Assert.Equal(["Track 2", "Track 1"], sut.DisplayPlaylistTracks.Select(r => r.Track.Title).ToArray());
+    }
 }
