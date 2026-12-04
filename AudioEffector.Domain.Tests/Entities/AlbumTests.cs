@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using AudioEffector.Domain.Entities;
 using AudioEffector.Domain.ValueObjects;
 using Xunit;
@@ -267,5 +268,67 @@ public sealed class AlbumTests
         Assert.True(track2.IsOnDevice);
         Assert.True(sut.IsOnDevice);
         Assert.Equal(1, albumIsOnDeviceNotifyCount);
+    }
+
+    /// <summary>
+    /// TotalFileSizeBytes が FileSizeBytes が null のトラックを含んでいても例外なく合算し、空の場合は 0 を返すことを検証します。
+    /// </summary>
+    [Fact]
+    public void TotalFileSizeBytes_nullトラック混在時と空アルバム時_安全に合算されること()
+    {
+        // Arrange
+        var emptyAlbum = new Album("Empty", "Artist");
+        var sut = new Album("Mixed", "Artist", 2024, new[]
+        {
+            new Track { Title = "Track 1", FileSizeBytes = 10_000_000L },
+            new Track { Title = "Track 2", FileSizeBytes = null },
+            new Track { Title = "Track 3", FileSizeBytes = 25_500_000L },
+        });
+
+        // Act
+        long emptyTotal = emptyAlbum.TotalFileSizeBytes;
+        long mixedTotal = sut.TotalFileSizeBytes;
+
+        // Assert
+        Assert.Equal(0L, emptyTotal);
+        Assert.Equal(35_500_000L, mixedTotal);
+    }
+
+    /// <summary>
+    /// Tracks の差し替え、AddTrack、RemoveTrack の各操作で TotalFileSizeBytes の PropertyChanged 通知が発行されることを検証します。
+    /// </summary>
+    [Fact]
+    public void TotalFileSizeBytes_Tracks設定とAddTrackとRemoveTrack時_PropertyChanged通知が発行されること()
+    {
+        // Arrange
+        var sut = new Album("Discovery", "Daft Punk");
+        var notifiedProperties = new List<string?>();
+        sut.PropertyChanged += (_, e) => notifiedProperties.Add(e.PropertyName);
+
+        var track1 = new Track { Title = "Track 1", FileSizeBytes = 1_000L };
+        var track2 = new Track { Title = "Track 2", FileSizeBytes = 2_000L };
+
+        // Act 1: Tracks 設定
+        sut.Tracks = new List<Track> { track1 };
+        long afterSetTracks = sut.TotalFileSizeBytes;
+        int notifyCountAfterSetTracks = notifiedProperties.Count(p => p == nameof(Album.TotalFileSizeBytes));
+
+        // Act 2: AddTrack
+        sut.AddTrack(track2);
+        long afterAddTrack = sut.TotalFileSizeBytes;
+        int notifyCountAfterAddTrack = notifiedProperties.Count(p => p == nameof(Album.TotalFileSizeBytes));
+
+        // Act 3: RemoveTrack
+        sut.RemoveTrack(track1);
+        long afterRemoveTrack = sut.TotalFileSizeBytes;
+        int notifyCountAfterRemoveTrack = notifiedProperties.Count(p => p == nameof(Album.TotalFileSizeBytes));
+
+        // Assert
+        Assert.Equal(1_000L, afterSetTracks);
+        Assert.Equal(1, notifyCountAfterSetTracks);
+        Assert.Equal(3_000L, afterAddTrack);
+        Assert.Equal(2, notifyCountAfterAddTrack);
+        Assert.Equal(2_000L, afterRemoveTrack);
+        Assert.Equal(3, notifyCountAfterRemoveTrack);
     }
 }

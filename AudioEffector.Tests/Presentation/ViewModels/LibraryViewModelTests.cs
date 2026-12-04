@@ -2750,4 +2750,293 @@ public sealed class LibraryViewModelTests : IDisposable
             Assert.True(dialog.ShowInTaskbar);
         });
     }
+
+    /// <summary>
+    /// SortOptions が 7 種類のソート基準（キーおよび日本語ラベル）を期待順で提供し、初期選択が Artist であることを検証します。
+    /// </summary>
+    [Fact]
+    public void SortOptions_初期化時_7種類のキーと日本語ラベルが提供されること()
+    {
+        // Arrange
+        using var sut = CreateViewModel();
+
+        // Act
+        var options = sut.SortOptions;
+
+        // Assert
+        Assert.Equal(
+            [
+                ("Artist", "アーティスト"),
+                ("Album", "アルバム名"),
+                ("ReleaseYear", "リリース年"),
+                ("TrackCount", "収録数"),
+                ("TotalDuration", "収録時間"),
+                ("AudioQuality", "ハイレゾ・ロスレス"),
+                ("DataSize", "データサイズ"),
+            ],
+            options.Select(o => (o.Key, o.DisplayName)).ToArray());
+        Assert.Equal("Artist", sut.SelectedSortOption);
+        Assert.Equal(options[0], sut.SelectedSortOptionItem);
+    }
+
+    /// <summary>
+    /// SelectedSortOption と SelectedSortOptionItem が双方向に同期し、未知キーまたは null 設定時は Artist へフォールバックすることを検証します。
+    /// </summary>
+    [Fact]
+    public void SelectedSortOptionとSelectedSortOptionItem_双方向同期および未知キーフォールバックが機能すること()
+    {
+        // Arrange
+        using var sut = CreateViewModel();
+
+        // Act 1: 文字列キーで変更
+        sut.SelectedSortOption = "DataSize";
+
+        // Assert 1
+        Assert.Equal("DataSize", sut.SelectedSortOption);
+        Assert.Equal("データサイズ", sut.SelectedSortOptionItem.DisplayName);
+
+        // Act 2: アイテムで変更
+        sut.SelectedSortOptionItem = sut.SortOptions.Single(o => o.Key == "AudioQuality");
+
+        // Assert 2
+        Assert.Equal("AudioQuality", sut.SelectedSortOption);
+        Assert.Equal("ハイレゾ・ロスレス", sut.SelectedSortOptionItem.DisplayName);
+
+        // Act 3: 未知キー設定時は Artist へフォールバック
+        sut.SelectedSortOption = "UnknownSortKey";
+
+        // Assert 3
+        Assert.Equal("Artist", sut.SelectedSortOption);
+        Assert.Equal("アーティスト", sut.SelectedSortOptionItem.DisplayName);
+
+        // Act 4: Item に null 設定時も Artist へフォールバック
+        sut.SelectedSortOption = "TrackCount";
+        sut.SelectedSortOptionItem = null!;
+
+        // Assert 4
+        Assert.Equal("Artist", sut.SelectedSortOption);
+        Assert.Equal("アーティスト", sut.SelectedSortOptionItem.DisplayName);
+    }
+
+    /// <summary>
+    /// 全 7 種類のソート基準それぞれで昇順・降順および決定論的タイブレーク（Artist → Title）が正しく機能することを検証します。
+    /// </summary>
+    [Theory]
+    [InlineData("Artist", true, new[] { "Beta", "Gamma", "Alpha", "Delta" })]
+    [InlineData("Artist", false, new[] { "Delta", "Alpha", "Beta", "Gamma" })]
+    [InlineData("Album", true, new[] { "Alpha", "Beta", "Delta", "Gamma" })]
+    [InlineData("Album", false, new[] { "Gamma", "Delta", "Beta", "Alpha" })]
+    [InlineData("TrackCount", true, new[] { "Delta", "Beta", "Alpha", "Gamma" })]
+    [InlineData("TrackCount", false, new[] { "Gamma", "Beta", "Alpha", "Delta" })]
+    [InlineData("TotalDuration", true, new[] { "Delta", "Beta", "Alpha", "Gamma" })]
+    [InlineData("TotalDuration", false, new[] { "Gamma", "Beta", "Alpha", "Delta" })]
+    public void SortLibrary_基本および数値系ソート基準_昇順降順とタイブレークが正しく適用されること(
+        string sortKey,
+        bool isAscending,
+        string[] expectedTitles)
+    {
+        // Arrange
+        using var sut = CreateViewModel();
+        var albumBeta = new Album("Beta", "Artist A", 2020, new[]
+        {
+            new Track { Title = "T1", Duration = TimeSpan.FromMinutes(3) },
+            new Track { Title = "T2", Duration = TimeSpan.FromMinutes(3) },
+        });
+        var albumGamma = new Album("Gamma", "Artist A", 2022, new[]
+        {
+            new Track { Title = "T3", Duration = TimeSpan.FromMinutes(4) },
+            new Track { Title = "T4", Duration = TimeSpan.FromMinutes(4) },
+            new Track { Title = "T5", Duration = TimeSpan.FromMinutes(4) },
+        });
+        var albumAlpha = new Album("Alpha", "Artist B", 2020, new[]
+        {
+            new Track { Title = "T6", Duration = TimeSpan.FromMinutes(3) },
+            new Track { Title = "T7", Duration = TimeSpan.FromMinutes(3) },
+        });
+        var albumDelta = new Album("Delta", "Artist C", 2018, new[]
+        {
+            new Track { Title = "T8", Duration = TimeSpan.FromMinutes(2) },
+        });
+
+        sut.Albums.Add(albumDelta);
+        sut.Albums.Add(albumGamma);
+        sut.Albums.Add(albumAlpha);
+        sut.Albums.Add(albumBeta);
+
+        // Act
+        sut.SelectedSortOption = sortKey;
+        sut.IsAscending = isAscending;
+        sut.SortLibrary();
+
+        // Assert
+        Assert.Equal(expectedTitles, sut.Albums.Select(a => a.Title).ToArray());
+        Assert.Equal(expectedTitles, sut.FilteredAlbums.Select(a => a.Title).ToArray());
+    }
+
+    /// <summary>
+    /// リリース年ソート時、リリース年未設定（Year == 0）のアルバムが昇順・降順にかかわらず常に末尾に配置され、同年は Artist → Title でタイブレークされることを検証します。
+    /// </summary>
+    [Fact]
+    public void SortLibrary_ReleaseYearソート時_Year0は昇順降順とも末尾に配置され同年はタイブレークされること()
+    {
+        // Arrange
+        using var sut = CreateViewModel();
+        var albumUnknownB = new Album("Unknown B", "Artist B", year: 0);
+        var albumUnknownA = new Album("Unknown A", "Artist A", year: 0);
+        var album2020B = new Album("Album 2020 B", "Artist B", year: 2020);
+        var album2020A = new Album("Album 2020 A", "Artist A", year: 2020);
+        var album1999 = new Album("Classic", "Artist Z", year: 1999);
+        var album2024 = new Album("Latest", "Artist C", year: 2024);
+
+        sut.Albums.Add(albumUnknownB);
+        sut.Albums.Add(album2024);
+        sut.Albums.Add(album2020B);
+        sut.Albums.Add(albumUnknownA);
+        sut.Albums.Add(album1999);
+        sut.Albums.Add(album2020A);
+
+        // Act 1: 昇順（古い年 → 新しい年 → Year==0 末尾）
+        sut.SelectedSortOption = "ReleaseYear";
+        sut.IsAscending = true;
+
+        // Assert 1
+        Assert.Equal(
+            ["Classic", "Album 2020 A", "Album 2020 B", "Latest", "Unknown A", "Unknown B"],
+            sut.Albums.Select(a => a.Title).ToArray());
+
+        // Act 2: 降順（新しい年 → 古い年 → Year==0 末尾）
+        sut.IsAscending = false;
+
+        // Assert 2
+        Assert.Equal(
+            ["Latest", "Album 2020 A", "Album 2020 B", "Classic", "Unknown A", "Unknown B"],
+            sut.Albums.Select(a => a.Title).ToArray());
+    }
+
+    /// <summary>
+    /// ハイレゾ・ロスレスソート時、Hi-Res（Hi-ResかつLossless含む）＞ Lossless ＞ 標準の 3 段階ランクで並び替わり、同ランク内は Artist → Title でタイブレークされることを検証します。
+    /// </summary>
+    [Fact]
+    public void SortLibrary_AudioQualityソート時_3段階音質ランクとタイブレークで正しく並び替わること()
+    {
+        // Arrange
+        using var sut = CreateViewModel();
+        var albumLossyB = new Album("Lossy B", "Artist B", tracks: new[] { new Track { Title = "T1", IsHiRes = false, IsLossless = false } });
+        var albumLosslessA = new Album("Lossless A", "Artist A", tracks: new[] { new Track { Title = "T2", IsHiRes = false, IsLossless = true } });
+        var albumHiResAndLosslessB = new Album("HiRes B", "Artist B", tracks: new[] { new Track { Title = "T3", IsHiRes = true, IsLossless = true } });
+        var albumHiResA = new Album("HiRes A", "Artist A", tracks: new[] { new Track { Title = "T4", IsHiRes = true, IsLossless = false } });
+        var albumLossyA = new Album("Lossy A", "Artist A", tracks: new[] { new Track { Title = "T5", IsHiRes = false, IsLossless = false } });
+
+        sut.Albums.Add(albumHiResAndLosslessB);
+        sut.Albums.Add(albumLossyB);
+        sut.Albums.Add(albumLosslessA);
+        sut.Albums.Add(albumLossyA);
+        sut.Albums.Add(albumHiResA);
+
+        // Act 1: 昇順（標準 → ロスレス → ハイレゾ）
+        sut.SelectedSortOption = "AudioQuality";
+        sut.IsAscending = true;
+
+        // Assert 1
+        Assert.Equal(
+            ["Lossy A", "Lossy B", "Lossless A", "HiRes A", "HiRes B"],
+            sut.Albums.Select(a => a.Title).ToArray());
+
+        // Act 2: 降順（ハイレゾ → ロスレス → 標準）
+        sut.IsAscending = false;
+
+        // Assert 2
+        Assert.Equal(
+            ["HiRes A", "HiRes B", "Lossless A", "Lossy A", "Lossy B"],
+            sut.Albums.Select(a => a.Title).ToArray());
+    }
+
+    /// <summary>
+    /// データサイズソート時、FileSizeBytes が null のトラックが混在しても例外なく合算サイズで並び替わり、同サイズは Artist → Title でタイブレークされることを検証します。
+    /// </summary>
+    [Fact]
+    public void SortLibrary_DataSizeソート時_nullサイズ混在でも安全に並び替わりタイブレークされること()
+    {
+        // Arrange
+        using var sut = CreateViewModel();
+        var albumZero = new Album("Null Size", "Artist C", tracks: new[] { new Track { Title = "T1", FileSizeBytes = null } });
+        var albumMediumB = new Album("Medium B", "Artist B", tracks: new[]
+        {
+            new Track { Title = "T2", FileSizeBytes = 10_000L },
+            new Track { Title = "T3", FileSizeBytes = null },
+        });
+        var albumMediumA = new Album("Medium A", "Artist A", tracks: new[]
+        {
+            new Track { Title = "T4", FileSizeBytes = 4_000L },
+            new Track { Title = "T5", FileSizeBytes = 6_000L },
+        });
+        var albumLarge = new Album("Large", "Artist Z", tracks: new[]
+        {
+            new Track { Title = "T6", FileSizeBytes = 50_000L },
+        });
+
+        sut.Albums.Add(albumLarge);
+        sut.Albums.Add(albumMediumB);
+        sut.Albums.Add(albumZero);
+        sut.Albums.Add(albumMediumA);
+
+        // Act 1: 昇順（小さい順）
+        sut.SelectedSortOption = "DataSize";
+        sut.IsAscending = true;
+
+        // Assert 1
+        Assert.Equal(
+            ["Null Size", "Medium A", "Medium B", "Large"],
+            sut.Albums.Select(a => a.Title).ToArray());
+
+        // Act 2: 降順（大きい順）
+        sut.IsAscending = false;
+
+        // Assert 2
+        Assert.Equal(
+            ["Large", "Medium A", "Medium B", "Null Size"],
+            sut.Albums.Select(a => a.Title).ToArray());
+    }
+
+    /// <summary>
+    /// 検索キーワード（AlbumSearchKeyword）併用中および収録曲トレイ展開中にソート基準・昇降順を切り替えた際、
+    /// FilteredAlbums にソートが反映され、展開中トレイが自動クローズされることを検証します。
+    /// </summary>
+    [Fact]
+    public void SelectedSortOptionItem_検索併用中およびトレイ展開中の切替時_FilteredAlbums更新とトレイ自動クローズが行われること()
+    {
+        // Arrange
+        using var sut = CreateViewModel();
+        sut.AlbumSearchDebounceDelay = TimeSpan.Zero;
+
+        var albumOld = new Album("Discovery", "Daft Punk", year: 2001);
+        var albumNew = new Album("Random Access Memories", "Daft Punk", year: 2013);
+        var albumOther = new Album("Currents", "Tame Impala", year: 2015);
+        sut.Albums.Add(albumNew);
+        sut.Albums.Add(albumOld);
+        sut.Albums.Add(albumOther);
+
+        sut.AlbumSearchKeyword = "Daft";
+        sut.ToggleAlbumTracksCommand.Execute(albumOld);
+        Assert.True(albumOld.IsTracksExpanded);
+        Assert.Same(albumOld, sut.ExpandedAlbum);
+
+        // Act 1: リリース年（昇順）へ変更
+        sut.SelectedSortOptionItem = sut.SortOptions.Single(o => o.Key == "ReleaseYear");
+
+        // Assert 1
+        Assert.False(albumOld.IsTracksExpanded);
+        Assert.Null(sut.ExpandedAlbum);
+        Assert.Equal(["Discovery", "Random Access Memories"], sut.FilteredAlbums.Select(a => a.Title).ToArray());
+
+        // Act 2: トレイ再展開後、降順へ切替
+        sut.ToggleAlbumTracksCommand.Execute(albumNew);
+        Assert.True(albumNew.IsTracksExpanded);
+        sut.ToggleSortDirectionCommand.Execute(null);
+
+        // Assert 2
+        Assert.False(albumNew.IsTracksExpanded);
+        Assert.Null(sut.ExpandedAlbum);
+        Assert.Equal(["Random Access Memories", "Discovery"], sut.FilteredAlbums.Select(a => a.Title).ToArray());
+    }
 }

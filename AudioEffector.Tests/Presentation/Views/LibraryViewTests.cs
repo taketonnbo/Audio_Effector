@@ -1356,9 +1356,9 @@ public sealed class LibraryViewTests
             Assert.True(toolbarGrid.ColumnDefinitions[2].Width.IsAuto);
 
             Assert.Same(expectedComboStyle, sortComboBox.Style);
-            Assert.Equal(140, sortComboBox.Width);
+            Assert.Equal(160, sortComboBox.Width);
             Assert.Equal(28, sortComboBox.Height);
-            Assert.True(sortComboBox.ActualWidth <= 140.1, $"SortComboBox が横幅いっぱいに引き伸ばされています (ActualWidth={sortComboBox.ActualWidth})");
+            Assert.True(sortComboBox.ActualWidth <= 160.1, $"SortComboBox が横幅いっぱいに引き伸ばされています (ActualWidth={sortComboBox.ActualWidth})");
 
             Assert.Same(expectedButtonStyle, sortDirectionButton.Style);
             Assert.Same(expectedButtonStyle, toggleToGridButton.Style);
@@ -1558,6 +1558,80 @@ public sealed class LibraryViewTests
             host.UpdateLayout();
             Assert.Equal("全 2 作品", summaryBlock.Text);
             Assert.False(listener.HasErrors, $"作品数サマリー更新後にバインディングエラーが検出されました: {string.Join("; ", listener.Errors)}");
+        });
+    }
+
+    /// <summary>
+    /// SortComboBox に 7 種類の日本語ラベルがバインドされ、選択変更により並び順が切り替わること、および両テーマでバインディングエラーが 0 件であることを検証します。
+    /// </summary>
+    [Theory]
+    [InlineData("DarkTheme.xaml")]
+    [InlineData("LightTheme.xaml")]
+    public void Toolbar_SortComboBox_7種類の日本語ラベルが表示され選択変更で並び順が切り替わること(string themeFileName)
+    {
+        RunInStaThread(() =>
+        {
+            // Arrange
+            using var vm = CreateViewModel();
+            var albumOldSmall = new Album("Alpha", "Artist B", year: 2001, tracks: new[]
+            {
+                new Track { Title = "T1", FilePath = string.Empty, Duration = TimeSpan.FromMinutes(3), FileSizeBytes = 5_000_000L }
+            });
+            var albumNewLarge = new Album("Beta", "Artist A", year: 2024, tracks: new[]
+            {
+                new Track { Title = "T2", FilePath = string.Empty, Duration = TimeSpan.FromMinutes(6), FileSizeBytes = 50_000_000L, IsHiRes = true, IsLossless = true },
+                new Track { Title = "T3", FilePath = string.Empty, Duration = TimeSpan.FromMinutes(4), FileSizeBytes = 40_000_000L }
+            });
+            vm.Albums.Add(albumNewLarge);
+            vm.Albums.Add(albumOldSmall);
+
+            using var listener = new BindingErrorTraceListener();
+            EnsureApplicationResources();
+
+            var host = new Grid
+            {
+                Name = "MainWindowRoot",
+                DataContext = new MainWindowHostStub()
+            };
+            NameScope.SetNameScope(host, new NameScope());
+            host.RegisterName("MainWindowRoot", host);
+
+            var sut = new LibraryView { DataContext = vm };
+            AttachThemeResources(sut.Resources, themeFileName);
+            host.Children.Add(sut);
+
+            host.Measure(new Size(960, 640));
+            host.Arrange(new Rect(0, 0, 960, 640));
+            host.UpdateLayout();
+
+            var sortComboBox = FindVisualChildren<ComboBox>(sut).Single(cb => cb.Name == "SortComboBox");
+            var options = sortComboBox.Items.Cast<AlbumSortOption>().ToArray();
+
+            // Assert (初期: 7項目日本語ラベル & Artist 選択)
+            Assert.False(listener.HasErrors, $"SortComboBox 描画でバインディングエラーが検出されました: {string.Join("; ", listener.Errors)}");
+            Assert.Equal(
+                ["アーティスト", "アルバム名", "リリース年", "収録数", "収録時間", "ハイレゾ・ロスレス", "データサイズ"],
+                options.Select(o => o.DisplayName).ToArray());
+            Assert.Equal("Artist", Assert.IsType<AlbumSortOption>(sortComboBox.SelectedItem).Key);
+
+            // Act 1: リリース年（昇順）へ変更 → 2001 (Alpha) → 2024 (Beta)
+            sortComboBox.SelectedItem = options.Single(o => o.Key == "ReleaseYear");
+            host.UpdateLayout();
+
+            // Assert 1
+            Assert.Equal("ReleaseYear", vm.SelectedSortOption);
+            Assert.Equal(["Alpha", "Beta"], vm.FilteredAlbums.Select(a => a.Title).ToArray());
+
+            // Act 2: データサイズ（降順）へ変更 → Beta (90MB) → Alpha (5MB)
+            sortComboBox.SelectedItem = options.Single(o => o.Key == "DataSize");
+            vm.ToggleSortDirectionCommand.Execute(null);
+            host.UpdateLayout();
+
+            // Assert 2
+            Assert.Equal("DataSize", vm.SelectedSortOption);
+            Assert.False(vm.IsAscending);
+            Assert.Equal(["Beta", "Alpha"], vm.FilteredAlbums.Select(a => a.Title).ToArray());
+            Assert.False(listener.HasErrors, $"SortComboBox 操作後にバインディングエラーが検出されました: {string.Join("; ", listener.Errors)}");
         });
     }
 }
