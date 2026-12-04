@@ -85,6 +85,7 @@ public sealed class FavoritesViewModel : ViewModelBase, IDisposable
         new("Artist", "アーティスト"),
         new("Album", "アルバム"),
         new("Duration", "時間"),
+        new("Format", "形式"),
         new("Genre", "ジャンル"),
     ];
 
@@ -104,7 +105,7 @@ public sealed class FavoritesViewModel : ViewModelBase, IDisposable
     }
 
     /// <summary>
-    /// 選択中のソート基準キー（Registered / Title / Artist / Album / Duration / Genre）
+    /// 選択中のソート基準キー（Registered / Title / Artist / Album / Duration / Format / Genre）
     /// </summary>
     public string SelectedSortOption
     {
@@ -355,7 +356,7 @@ public sealed class FavoritesViewModel : ViewModelBase, IDisposable
     /// 列ヘッダークリック時にソート基準の切り替えまたは昇降順トグルを行います。
     /// 現在選択中と同一の列キーが指定された場合は昇降順を反転し、異なる列キーが指定された場合はその列の昇順へ切り替えます。
     /// </summary>
-    /// <param name="sortKey">ソート基準キー（Title / Artist / Album / Duration / Genre 等）</param>
+    /// <param name="sortKey">ソート基準キー（Title / Artist / Album / Duration / Format / Genre 等）</param>
     public void SortByColumn(string? sortKey)
     {
         if (string.IsNullOrWhiteSpace(sortKey))
@@ -605,6 +606,13 @@ public sealed class FavoritesViewModel : ViewModelBase, IDisposable
             "Duration" => isAscending
                 ? tracks.OrderBy(t => t.Duration).ThenBy(t => t.Title, StringComparer.OrdinalIgnoreCase)
                 : tracks.OrderByDescending(t => t.Duration).ThenBy(t => t.Title, StringComparer.OrdinalIgnoreCase),
+            "Format" => isAscending
+                ? tracks.OrderBy(t => t.Format, StringComparer.OrdinalIgnoreCase)
+                        .ThenBy(t => t.Title, StringComparer.OrdinalIgnoreCase)
+                        .ThenBy(t => t.Artist, StringComparer.OrdinalIgnoreCase)
+                : tracks.OrderByDescending(t => t.Format, StringComparer.OrdinalIgnoreCase)
+                        .ThenBy(t => t.Title, StringComparer.OrdinalIgnoreCase)
+                        .ThenBy(t => t.Artist, StringComparer.OrdinalIgnoreCase),
             "Genre" => isAscending
                 ? tracks.OrderBy(t => t.Genre, StringComparer.OrdinalIgnoreCase).ThenBy(t => t.Title, StringComparer.OrdinalIgnoreCase)
                 : tracks.OrderByDescending(t => t.Genre, StringComparer.OrdinalIgnoreCase).ThenBy(t => t.Title, StringComparer.OrdinalIgnoreCase),
