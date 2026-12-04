@@ -247,7 +247,7 @@ public sealed class LibraryStatsViewModelTests
         Assert.NotNull(created);
         Assert.Equal("マイTOP10", created!.Name);
         Assert.Single(savedPlaylists);
-        Assert.Equal(2, created.TrackPaths.Count);
+        Assert.Equal(2, created.TrackIds.Count);
         Assert.Equal("プレイリスト作成完了", notifiedTitle);
     }
 

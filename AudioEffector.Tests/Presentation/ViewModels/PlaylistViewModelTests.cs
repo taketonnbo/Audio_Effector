@@ -61,21 +61,20 @@ public sealed class PlaylistViewModelTests
         var secondTrack = new Track { FilePath = @"C:\Music\second.mp3", Title = "Second" };
 
         var firstRequestStarted = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var firstResult = new TaskCompletionSource<Track?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var firstResult = new TaskCompletionSource<IReadOnlyList<Track>>(TaskCreationOptions.RunContinuationsAsynchronously);
 
-        _trackRepoMock.Setup(r => r.GetByPathAsync(
-                It.Is<AudioPath>(p => p.Value == firstTrack.FilePath),
-                It.IsAny<CancellationToken>()))
+        int getAllCallCount = 0;
+        _trackRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
             .Returns(() =>
             {
-                firstRequestStarted.TrySetResult(true);
-                return firstResult.Task;
-            });
+                if (System.Threading.Interlocked.Increment(ref getAllCallCount) == 1)
+                {
+                    firstRequestStarted.TrySetResult(true);
+                    return firstResult.Task;
+                }
 
-        _trackRepoMock.Setup(r => r.GetByPathAsync(
-                It.Is<AudioPath>(p => p.Value == secondTrack.FilePath),
-                It.IsAny<CancellationToken>()))
-            .ReturnsAsync(secondTrack);
+                return Task.FromResult<IReadOnlyList<Track>>([firstTrack, secondTrack]);
+            });
 
         using var sut = new PlaylistViewModel(
             _playlistAppService,
@@ -83,8 +82,8 @@ public sealed class PlaylistViewModelTests
             _audioServiceMock.Object,
             _eventBus);
 
-        var firstPlaylist = new UserPlaylist { Name = "First", TrackPaths = [firstTrack.FilePath] };
-        var secondPlaylist = new UserPlaylist { Name = "Second", TrackPaths = [secondTrack.FilePath] };
+        var firstPlaylist = new UserPlaylist(PlaylistId.New(), "First", [firstTrack.Id]);
+        var secondPlaylist = new UserPlaylist(PlaylistId.New(), "Second", [secondTrack.Id]);
 
         // Act
         Task firstLoad = sut.SelectPlaylistAsync(firstPlaylist);
@@ -93,7 +92,7 @@ public sealed class PlaylistViewModelTests
         Task secondLoad = sut.SelectPlaylistAsync(secondPlaylist);
         await secondLoad;
 
-        firstResult.TrySetResult(firstTrack);
+        firstResult.TrySetResult([firstTrack, secondTrack]);
         await firstLoad;
 
         // Assert
@@ -498,7 +497,7 @@ public sealed class PlaylistViewModelTests
 
         var track = new Track { Title = "Track X", FilePath = @"C:\Music\x.mp3" };
         var playlist = new UserPlaylist { Name = "My List" };
-        playlist.ReplaceTracks([track.Id], [track.FilePath]);
+        playlist.ReplaceTracks([track.Id]);
         await sut.SelectPlaylistAsync(playlist);
         sut.PlaylistTracks.Clear();
         sut.PlaylistTracks.Add(track);
@@ -599,7 +598,7 @@ public sealed class PlaylistViewModelTests
 
         // Act 3: 曲除外
         var track = new Track { Title = "Track A", FilePath = @"C:\Music\a.mp3" };
-        created.ReplaceTracks([track.Id], [track.FilePath]);
+        created.ReplaceTracks([track.Id]);
         await sut.SelectPlaylistAsync(created);
         sut.PlaylistTracks.Clear();
         sut.PlaylistTracks.Add(track);
@@ -711,8 +710,8 @@ public sealed class PlaylistViewModelTests
     public void TwoPane_プレイリスト検索とソートおよびEmptyState_正しく動作すること()
     {
         // Arrange
-        var plA = new UserPlaylist { Name = "Beta Mix", TrackPaths = [@"C:\a.mp3", @"C:\b.mp3"] };
-        var plB = new UserPlaylist { Name = "Alpha Chill", TrackPaths = [@"C:\c.mp3"] };
+        var plA = new UserPlaylist(PlaylistId.New(), "Beta Mix", [TrackId.New(), TrackId.New()]);
+        var plB = new UserPlaylist(PlaylistId.New(), "Alpha Chill", [TrackId.New()]);
         using var sut = new PlaylistViewModel(_playlistAppService, _libraryAppService, _audioServiceMock.Object, _eventBus);
         sut.UserPlaylists.Add(plA);
         sut.UserPlaylists.Add(plB);
@@ -752,9 +751,9 @@ public sealed class PlaylistViewModelTests
         // Arrange
         var t1 = new Track { Title = "Midnight City", Artist = "M83", Album = "Hurry", Genre = "Synth", Duration = TimeSpan.FromSeconds(180), FilePath = @"C:\t1.flac" };
         var t2 = new Track { Title = "Get Lucky", Artist = "Daft Punk", Album = "RAM", Genre = "Funk", Duration = TimeSpan.FromSeconds(240), FilePath = @"C:\t2.flac" };
-        var pl = new UserPlaylist { Name = "Drive", TrackPaths = [t1.FilePath, t2.FilePath] };
-        _trackRepoMock.Setup(r => r.GetByPathAsync(It.IsAny<AudioPath>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync((AudioPath p, CancellationToken _) => p.Value == t1.FilePath ? t1 : t2);
+        var pl = new UserPlaylist(PlaylistId.New(), "Drive", [t1.Id, t2.Id]);
+        _trackRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync([t1, t2]);
 
         using var sut = new PlaylistViewModel(_playlistAppService, _libraryAppService, _audioServiceMock.Object, _eventBus);
         sut.UserPlaylists.Add(pl);
@@ -925,7 +924,7 @@ public sealed class PlaylistViewModelTests
         var t2 = new Track { Title = "Track 2", FilePath = @"C:\Music\AlbumB\02.flac" };
         var t3 = new Track { Title = "Track 3", FilePath = @"C:\Music\AlbumC\03.flac" };
         var pl = new UserPlaylist(PlaylistId.New(), "Reorder Mix");
-        pl.ReplaceTracks([t1.Id, t2.Id, t3.Id], [t1.FilePath, t2.FilePath, t3.FilePath]);
+        pl.ReplaceTracks([t1.Id, t2.Id, t3.Id]);
 
         _trackRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync([t1, t2, t3]);
@@ -943,7 +942,6 @@ public sealed class PlaylistViewModelTests
         Assert.Equal([t2.Title, t3.Title, t1.Title], sut.DisplayPlaylistTracks.Select(r => r.Track.Title).ToArray());
         Assert.Equal([1, 2, 3], sut.DisplayPlaylistTracks.Select(r => r.DisplayNumber).ToArray());
         Assert.Equal([t2.Id, t3.Id, t1.Id], pl.TrackIds.ToArray());
-        Assert.Equal([t2.FilePath, t3.FilePath, t1.FilePath], pl.TrackPaths.ToArray());
         Assert.Equal(t2.FilePath, pl.Thumbnail1);
         _playlistRepoMock.Verify(r => r.SaveAsync(pl, It.IsAny<CancellationToken>()), Times.Once);
     }
@@ -958,7 +956,7 @@ public sealed class PlaylistViewModelTests
         var t1 = new Track { Title = "Alpha", FilePath = @"C:\Music\1.flac" };
         var t2 = new Track { Title = "Beta", FilePath = @"C:\Music\2.flac" };
         var pl = new UserPlaylist(PlaylistId.New(), "Guard Mix");
-        pl.ReplaceTracks([t1.Id, t2.Id], [t1.FilePath, t2.FilePath]);
+        pl.ReplaceTracks([t1.Id, t2.Id]);
         _trackRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync([t1, t2]);
 
@@ -989,7 +987,7 @@ public sealed class PlaylistViewModelTests
         var t1 = new Track { Title = "First", FilePath = @"C:\Music\1.flac" };
         var t2 = new Track { Title = "Second", FilePath = @"C:\Music\2.flac" };
         var pl = new UserPlaylist(PlaylistId.New(), "Rollback Mix");
-        pl.ReplaceTracks([t1.Id, t2.Id], [t1.FilePath, t2.FilePath]);
+        pl.ReplaceTracks([t1.Id, t2.Id]);
         _trackRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync([t1, t2]);
 
@@ -1009,7 +1007,6 @@ public sealed class PlaylistViewModelTests
         // Assert
         Assert.False(moved);
         Assert.Equal([t1.Id, t2.Id], pl.TrackIds.ToArray());
-        Assert.Equal([t1.FilePath, t2.FilePath], pl.TrackPaths.ToArray());
         Assert.Equal(["First", "Second"], sut.DisplayPlaylistTracks.Select(r => r.Track.Title).ToArray());
         Assert.False(string.IsNullOrWhiteSpace(sut.LastErrorMessage));
     }
@@ -1025,7 +1022,7 @@ public sealed class PlaylistViewModelTests
         var missingId = TrackId.New();
         var t2 = new Track { Title = "Track 2", FilePath = @"C:\Music\2.flac" };
         var pl = new UserPlaylist(PlaylistId.New(), "Partial Mix");
-        pl.ReplaceTracks([t1.Id, missingId, t2.Id], [t1.FilePath, @"D:\Missing\x.flac", t2.FilePath]);
+        pl.ReplaceTracks([t1.Id, missingId, t2.Id]);
 
         _trackRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync([t1, t2]);

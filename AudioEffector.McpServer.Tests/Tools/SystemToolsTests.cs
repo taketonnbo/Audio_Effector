@@ -85,7 +85,7 @@ public sealed class SystemToolsTests
             new() { Title = "Track 3", FilePath = @"C:\Music\3.wav" },
         };
         trackRepoMock
-            .Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+            .Setup(r => r.GetAvailableAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(tracks);
 
         // Act
@@ -116,7 +116,7 @@ public sealed class SystemToolsTests
         CancellationToken passedToken = default;
 
         trackRepoMock
-            .Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+            .Setup(r => r.GetAvailableAsync(It.IsAny<CancellationToken>()))
             .Callback<CancellationToken>(ct => passedToken = ct)
             .ThrowsAsync(new OperationCanceledException(cts.Token));
 
@@ -140,7 +140,7 @@ public sealed class SystemToolsTests
         // Arrange
         var sut = CreateSut(out Mock<ITrackRepository> trackRepoMock, out Mock<ILogger<SystemTools>> loggerMock);
         trackRepoMock
-            .Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+            .Setup(r => r.GetAvailableAsync(It.IsAny<CancellationToken>()))
             .ThrowsAsync(new InvalidOperationException("SECRET_REPO_INTERNAL_ERROR"));
 
         // Act
@@ -174,7 +174,7 @@ public sealed class SystemToolsTests
         // Arrange
         var sut = CreateSut(out Mock<ITrackRepository> trackRepoMock, out _);
         trackRepoMock
-            .Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+            .Setup(r => r.GetAvailableAsync(It.IsAny<CancellationToken>()))
             .ThrowsAsync(new FileLockTimeoutException(@"C:\SecretPath\tracks.json", TimeSpan.FromSeconds(5)));
 
         // Act

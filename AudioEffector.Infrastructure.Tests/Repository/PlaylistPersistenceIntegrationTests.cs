@@ -128,7 +128,6 @@ public sealed class PlaylistPersistenceIntegrationTests
                 UserPlaylist reloaded = Assert.Single(await verifyService.GetAllPlaylistsAsync());
                 IReadOnlyList<Track> mcpResolved = await verifyService.ResolvePlaylistTracksAsync(reloaded);
 
-                Assert.Equal([trackA.FilePath, trackB.FilePath], reloaded.TrackPaths);
                 Assert.Equal([trackA.Id, trackB.Id], reloaded.TrackIds);
                 Assert.Equal([trackA.Id, trackB.Id], mcpResolved.Select(t => t.Id).ToArray());
 
@@ -144,7 +143,6 @@ public sealed class PlaylistPersistenceIntegrationTests
             UserPlaylist afterDelete = Assert.Single(await finalService.GetAllPlaylistsAsync());
             IReadOnlyList<Track> finalResolved = await finalService.ResolvePlaylistTracksAsync(afterDelete);
 
-            Assert.Equal([trackB.FilePath], afterDelete.TrackPaths);
             Assert.Equal([trackB.Id], afterDelete.TrackIds);
             Assert.Equal([trackB.Id], finalResolved.Select(t => t.Id).ToArray());
         }
@@ -158,10 +156,10 @@ public sealed class PlaylistPersistenceIntegrationTests
     }
 
     /// <summary>
-    /// 旧 WPF 形式のプレイリストにライブラリ未登録のトラック X を含む状態で曲 B を追記しても X が消失せず、再起動・X 再登録後にも [A, X, B] の順序で復元できることを検証します。
+    /// プレイリストにライブラリ未登録（オフライン）のトラック ID X を含む状態で曲 B を追記しても X が消失せず、再起動・X 再登録後にも [A, X, B] の順序で復元できることを検証します。
     /// </summary>
     [Fact]
-    public async Task AddTracksPreservingOrder_旧形式に未解決トラックを含む場合_未解決参照を保持し再登録後にA_X_B順で復元できること()
+    public async Task AddTracksPreservingOrder_未解決TrackIdを含む場合_未解決参照を保持し再登録後にA_X_B順で復元できること()
     {
         // Arrange
         string tempDir = Path.Combine(Path.GetTempPath(), $"AudioEffectorPlaylistUnresolvedKeep_{Guid.NewGuid():N}");
@@ -181,16 +179,11 @@ public sealed class PlaylistPersistenceIntegrationTests
 
             // ライブラリには A と B のみ登録（X は未登録）
             using (var seedTrackRepo = new JsonTrackRepository(tracksPath))
+            using (var seedPlaylistRepo = new JsonPlaylistRepository(playlistsPath))
             {
                 await seedTrackRepo.SaveRangeAsync([trackA, trackB]);
+                await seedPlaylistRepo.SaveAsync(new UserPlaylist(PlaylistId.New(), "Partial List", [trackA.Id, trackX.Id]));
             }
-
-            // 旧 WPF 形式で [A, X] を保存
-            string legacyJson = System.Text.Json.JsonSerializer.Serialize(new[]
-            {
-                new { Name = "Legacy Partial", TrackPaths = new[] { pathA, pathX } },
-            });
-            await File.WriteAllTextAsync(playlistsPath, legacyJson);
 
             // Act 1: B を追記して保存
             using (var editTrackRepo = new JsonTrackRepository(tracksPath))
@@ -204,15 +197,14 @@ public sealed class PlaylistPersistenceIntegrationTests
                 Assert.True(editService.TrySavePlaylist(loaded).IsSuccess);
             }
 
-            // Assert 1: 再起動相当（別インスタンス）で読み直しても TrackPaths は [A, X, B] を保持している
+            // Assert 1: 再起動相当（別インスタンス）で読み直しても TrackIds は [A, X, B] を保持している
             using (var checkPlaylistRepo = new JsonPlaylistRepository(playlistsPath))
             {
                 UserPlaylist reloaded = Assert.Single(await checkPlaylistRepo.GetAllAsync());
-                Assert.Equal([pathA, pathX, pathB], reloaded.TrackPaths);
-                Assert.Empty(reloaded.TrackIds);
+                Assert.Equal([trackA.Id, trackX.Id, trackB.Id], reloaded.TrackIds);
             }
 
-            // Act 2: 後から X をライブラリへ再登録し、別インスタンスで収録曲を解決
+            // Act 2: 後から X をライブラリへ再登録（移動先パス）し、別インスタンスで収録曲を解決
             using (var reregisterTrackRepo = new JsonTrackRepository(tracksPath))
             {
                 await reregisterTrackRepo.SaveAsync(trackX);
@@ -328,17 +320,18 @@ public sealed class PlaylistPersistenceIntegrationTests
             Assert.True(existingAddResult.IsSuccess);
             Assert.Equal([track1.Id, track2.Id], existingPlaylist.TrackIds);
 
-            // Act 2: トラック読み取り自体がロックタイムアウトした場合は未処理例外にならず Failure を返す
+            // Act 2: TrackId 一本化により TryAddTracksPreservingOrder は tracks.json 読み取りにも依存せず重複スキップで成功すること
             var failingTrackRepo = new Mock<ITrackRepository>();
             failingTrackRepo.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
                 .ThrowsAsync(new FileLockTimeoutException(tracksPath, TimeSpan.FromMilliseconds(100)));
-            var failingSut = new PlaylistApplicationService(playlistRepo, failingTrackRepo.Object, new Mock<IEventBus>().Object, favRepo);
+            var independentSut = new PlaylistApplicationService(playlistRepo, failingTrackRepo.Object, new Mock<IEventBus>().Object, favRepo);
 
-            Result<IReadOnlyList<Track>> failedResult = failingSut.TryAddTracksPreservingOrder(existingPlaylist, [track2]);
+            Result<IReadOnlyList<Track>> duplicateAddResult = independentSut.TryAddTracksPreservingOrder(existingPlaylist, [track2]);
 
-            // Assert 2
-            Assert.True(failedResult.IsFailure);
-            Assert.False(string.IsNullOrWhiteSpace(failedResult.ErrorMessage));
+            // Assert 2: トラックリポジトリへアクセスせず成功し、重複曲は追加されない
+            Assert.True(duplicateAddResult.IsSuccess);
+            Assert.Empty(duplicateAddResult.Value);
+            failingTrackRepo.Verify(r => r.GetAllAsync(It.IsAny<CancellationToken>()), Times.Never);
         }
         finally
         {

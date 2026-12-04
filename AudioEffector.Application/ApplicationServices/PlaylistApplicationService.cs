@@ -161,7 +161,7 @@ public class PlaylistApplicationService
     }
 
     /// <summary>
-    /// プレイリストの既存収録曲（<see cref="UserPlaylist.TrackIds"/> および <see cref="UserPlaylist.TrackPaths"/>）の順序と未解決参照を保持したまま、
+    /// プレイリストの既存収録曲（<see cref="UserPlaylist.TrackIds"/>）の順序と未解決参照を保持したまま、
     /// 指定された楽曲を重複なく末尾へ追加します。お気に入りリポジトリにはアクセスせず、読み取りエラー時は <see cref="Result{T}"/> で失敗を返します。
     /// </summary>
     /// <param name="playlist">編集対象のプレイリスト。</param>
@@ -191,8 +191,8 @@ public class PlaylistApplicationService
     }
 
     /// <summary>
-    /// プレイリストの既存収録曲（<see cref="UserPlaylist.TrackIds"/> および <see cref="UserPlaylist.TrackPaths"/>）の順序と未解決参照を保持したまま、
-    /// 指定された楽曲を重複なく末尾へ追加します。編集時の参照解決はお気に入り照合から独立して実行されます。
+    /// プレイリストの既存収録曲（<see cref="UserPlaylist.TrackIds"/>）の順序と未解決参照を保持したまま、
+    /// 指定された楽曲を重複なく末尾へ追加します。
     /// </summary>
     /// <param name="playlist">編集対象のプレイリスト。</param>
     /// <param name="tracksToAdd">追加する楽曲一覧。</param>
@@ -208,141 +208,30 @@ public class PlaylistApplicationService
             return Array.Empty<Track>();
         }
 
-        bool hasExistingIds = playlist.TrackIds.Count > 0;
-        bool hasExistingPaths = playlist.TrackPaths is { Count: > 0 };
+        var mergedIds = new List<TrackId>(playlist.TrackIds.Count + candidatesToAdd.Count);
+        var existingIdSet = new HashSet<TrackId>(playlist.TrackIds.Count + candidatesToAdd.Count);
 
-        // 既存要素がある場合のみ、お気に入り照合を行わずにトラック一覧から ID/パス対応を引く
-        Dictionary<TrackId, Track>? tracksById = null;
-        Dictionary<string, Track>? tracksByPath = null;
-        if (hasExistingIds || hasExistingPaths)
+        foreach (TrackId existingId in playlist.TrackIds)
         {
-            IReadOnlyList<Track> allTracks = _trackRepository.GetAllAsync().GetAwaiter().GetResult()
-                ?? Array.Empty<Track>();
-            tracksById = new Dictionary<TrackId, Track>(allTracks.Count);
-            tracksByPath = new Dictionary<string, Track>(allTracks.Count, StringComparer.OrdinalIgnoreCase);
-
-            foreach (Track track in allTracks)
-            {
-                tracksById.TryAdd(track.Id, track);
-                if (!string.IsNullOrWhiteSpace(track.FilePath))
-                {
-                    tracksByPath.TryAdd(track.FilePath, track);
-                }
-            }
-        }
-
-        var mergedIds = new List<TrackId>();
-        var mergedPaths = new List<string>();
-        var existingIdSet = new HashSet<TrackId>();
-        var existingPathSet = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        bool keepPathAsSourceOfTruth = false;
-
-        if (hasExistingIds)
-        {
-            bool pathsAligned = hasExistingPaths && playlist.TrackPaths.Count == playlist.TrackIds.Count;
-            bool allIdsHavePath = true;
-            for (int i = 0; i < playlist.TrackIds.Count; i++)
-            {
-                TrackId existingId = playlist.TrackIds[i];
-                mergedIds.Add(existingId);
-                existingIdSet.Add(existingId);
-
-                if (tracksById != null && tracksById.TryGetValue(existingId, out Track? resolved)
-                    && !string.IsNullOrWhiteSpace(resolved.FilePath))
-                {
-                    mergedPaths.Add(resolved.FilePath);
-                    existingPathSet.Add(resolved.FilePath);
-                }
-                else if (pathsAligned && !string.IsNullOrWhiteSpace(playlist.TrackPaths[i]))
-                {
-                    mergedPaths.Add(playlist.TrackPaths[i]);
-                    existingPathSet.Add(playlist.TrackPaths[i]);
-                }
-                else
-                {
-                    allIdsHavePath = false;
-                }
-            }
-
-            // ID が正本で全曲分のパスを確定できない場合は、不完全なパス列を残さない（TrackIds を正本として維持する）
-            if (!allIdsHavePath)
-            {
-                mergedPaths.Clear();
-            }
-        }
-        else if (hasExistingPaths)
-        {
-            // 旧 WPF 形式（TrackPaths のみ）：全件の ID を確定できない場合はパス列を正本として未解決参照と収録順を保持する
-            var resolvedIdsForAllPaths = new List<TrackId>(playlist.TrackPaths.Count);
-            bool allPathsResolved = true;
-
-            foreach (string rawPath in playlist.TrackPaths)
-            {
-                if (string.IsNullOrWhiteSpace(rawPath))
-                {
-                    continue;
-                }
-
-                mergedPaths.Add(rawPath);
-                existingPathSet.Add(rawPath);
-
-                if (tracksByPath != null && tracksByPath.TryGetValue(rawPath, out Track? resolved))
-                {
-                    resolvedIdsForAllPaths.Add(resolved.Id);
-                    existingIdSet.Add(resolved.Id);
-                }
-                else
-                {
-                    allPathsResolved = false;
-                }
-            }
-
-            if (allPathsResolved)
-            {
-                mergedIds.AddRange(resolvedIdsForAllPaths);
-            }
-            else
-            {
-                keepPathAsSourceOfTruth = true;
-            }
+            mergedIds.Add(existingId);
+            existingIdSet.Add(existingId);
         }
 
         var addedTracks = new List<Track>();
         foreach (Track track in candidatesToAdd)
         {
-            bool duplicateById = existingIdSet.Contains(track.Id);
-            bool duplicateByPath = !string.IsNullOrWhiteSpace(track.FilePath) && existingPathSet.Contains(track.FilePath);
-            if (duplicateById || duplicateByPath)
+            if (!existingIdSet.Add(track.Id))
             {
                 continue;
             }
 
-            if (!keepPathAsSourceOfTruth)
-            {
-                mergedIds.Add(track.Id);
-            }
-
-            existingIdSet.Add(track.Id);
-            if (!string.IsNullOrWhiteSpace(track.FilePath))
-            {
-                existingPathSet.Add(track.FilePath);
-                if (keepPathAsSourceOfTruth || !hasExistingIds || mergedPaths.Count == mergedIds.Count - 1)
-                {
-                    mergedPaths.Add(track.FilePath);
-                }
-            }
-
+            mergedIds.Add(track.Id);
             addedTracks.Add(track);
         }
 
         if (addedTracks.Count > 0)
         {
-            if (hasExistingIds && mergedPaths.Count != mergedIds.Count)
-            {
-                mergedPaths.Clear();
-            }
-
-            playlist.ReplaceTracks(mergedIds, mergedPaths);
+            playlist.ReplaceTracks(mergedIds);
         }
 
         return addedTracks;
@@ -360,57 +249,19 @@ public class PlaylistApplicationService
         ArgumentNullException.ThrowIfNull(trackToRemove);
 
         var updatedIds = playlist.TrackIds.ToList();
-        var updatedPaths = playlist.TrackPaths?.ToList() ?? new List<string>();
-        bool removed = false;
-
-        if (updatedIds.Count > 0)
+        int idIndex = updatedIds.FindIndex(id => id == trackToRemove.Id);
+        if (idIndex < 0)
         {
-            int idIndex = updatedIds.FindIndex(id => id == trackToRemove.Id);
-            if (idIndex >= 0)
-            {
-                bool pathsAligned = updatedPaths.Count == updatedIds.Count;
-                updatedIds.RemoveAt(idIndex);
-                if (pathsAligned)
-                {
-                    updatedPaths.RemoveAt(idIndex);
-                }
-                else if (!string.IsNullOrWhiteSpace(trackToRemove.FilePath))
-                {
-                    int pathIndex = updatedPaths.FindIndex(p => string.Equals(p, trackToRemove.FilePath, StringComparison.OrdinalIgnoreCase));
-                    if (pathIndex >= 0)
-                    {
-                        updatedPaths.RemoveAt(pathIndex);
-                    }
-                }
-
-                removed = true;
-            }
-        }
-        else if (updatedPaths.Count > 0 && !string.IsNullOrWhiteSpace(trackToRemove.FilePath))
-        {
-            int pathIndex = updatedPaths.FindIndex(p => string.Equals(p, trackToRemove.FilePath, StringComparison.OrdinalIgnoreCase));
-            if (pathIndex >= 0)
-            {
-                updatedPaths.RemoveAt(pathIndex);
-                removed = true;
-            }
+            return false;
         }
 
-        if (removed)
-        {
-            if (updatedIds.Count > 0 && updatedPaths.Count != updatedIds.Count)
-            {
-                updatedPaths.Clear();
-            }
-
-            playlist.ReplaceTracks(updatedIds, updatedPaths);
-        }
-
-        return removed;
+        updatedIds.RemoveAt(idIndex);
+        playlist.ReplaceTracks(updatedIds);
+        return true;
     }
 
     /// <summary>
-    /// 指定された楽曲一覧からプレイリストの <see cref="UserPlaylist.TrackIds"/> と <see cref="UserPlaylist.TrackPaths"/> を順序通りに同期更新します。
+    /// 指定された楽曲一覧からプレイリストの <see cref="UserPlaylist.TrackIds"/> を順序通りに同期更新します。
     /// </summary>
     /// <param name="playlist">更新対象のプレイリスト。</param>
     /// <param name="tracks">確定済みの収録楽曲一覧。</param>
@@ -420,9 +271,7 @@ public class PlaylistApplicationService
         ArgumentNullException.ThrowIfNull(tracks);
 
         var trackList = tracks.Where(t => t != null).ToList();
-        playlist.ReplaceTracks(
-            trackList.Select(t => t.Id),
-            trackList.Where(t => !string.IsNullOrWhiteSpace(t.FilePath)).Select(t => t.FilePath));
+        playlist.ReplaceTracks(trackList.Select(t => t.Id));
     }
 
     /// <summary>
@@ -571,11 +420,6 @@ public class PlaylistApplicationService
             trackIds: resolvedTracks.Select(t => t.Id),
             createdAt: nowUtc,
             updatedAt: nowUtc);
-
-        if (resolvedTracks.Count > 0 && resolvedTracks.All(t => !string.IsNullOrWhiteSpace(t.FilePath)))
-        {
-            playlist.TrackPaths = resolvedTracks.Select(t => t.FilePath).ToList();
-        }
 
         await _playlistRepository.SaveAsync(playlist, cancellationToken).ConfigureAwait(false);
         await _eventBus.PublishAsync(new PlaylistUpdatedEvent(playlist), cancellationToken).ConfigureAwait(false);
@@ -783,109 +627,24 @@ public class PlaylistApplicationService
                 addedCount = 0;
                 skippedItems.Clear();
 
-                bool hasExistingIds = current.TrackIds.Count > 0;
-                bool hasExistingPaths = current.TrackPaths is { Count: > 0 };
+                var mergedIds = new List<TrackId>(current.TrackIds.Count + candidates.Count);
+                var existingIdSet = new HashSet<TrackId>(current.TrackIds.Count + candidates.Count);
 
-                var mergedIds = new List<TrackId>();
-                var mergedPaths = new List<string>();
-                var existingIdSet = new HashSet<TrackId>();
-                var existingPathSet = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-                bool keepPathAsSourceOfTruth = false;
-
-                if (hasExistingIds)
+                foreach (TrackId existingId in current.TrackIds)
                 {
-                    bool pathsAligned = hasExistingPaths && current.TrackPaths.Count == current.TrackIds.Count;
-                    bool allIdsHavePath = true;
-                    for (int i = 0; i < current.TrackIds.Count; i++)
-                    {
-                        TrackId existingId = current.TrackIds[i];
-                        mergedIds.Add(existingId);
-                        existingIdSet.Add(existingId);
-
-                        if (tracksById.TryGetValue(existingId, out Track? resolved)
-                            && !string.IsNullOrWhiteSpace(resolved.FilePath))
-                        {
-                            mergedPaths.Add(resolved.FilePath);
-                            existingPathSet.Add(resolved.FilePath);
-                        }
-                        else if (pathsAligned && !string.IsNullOrWhiteSpace(current.TrackPaths[i]))
-                        {
-                            mergedPaths.Add(current.TrackPaths[i]);
-                            existingPathSet.Add(current.TrackPaths[i]);
-                        }
-                        else
-                        {
-                            allIdsHavePath = false;
-                        }
-                    }
-
-                    if (!allIdsHavePath)
-                    {
-                        mergedPaths.Clear();
-                    }
-                }
-                else if (hasExistingPaths)
-                {
-                    var resolvedIdsForAllPaths = new List<TrackId>(current.TrackPaths.Count);
-                    bool allPathsResolved = true;
-
-                    foreach (string rawPath in current.TrackPaths)
-                    {
-                        if (string.IsNullOrWhiteSpace(rawPath))
-                        {
-                            continue;
-                        }
-
-                        mergedPaths.Add(rawPath);
-                        existingPathSet.Add(rawPath);
-
-                        if (tracksByPath.TryGetValue(rawPath, out Track? resolved))
-                        {
-                            resolvedIdsForAllPaths.Add(resolved.Id);
-                            existingIdSet.Add(resolved.Id);
-                        }
-                        else
-                        {
-                            allPathsResolved = false;
-                        }
-                    }
-
-                    if (allPathsResolved)
-                    {
-                        mergedIds.AddRange(resolvedIdsForAllPaths);
-                    }
-                    else
-                    {
-                        keepPathAsSourceOfTruth = true;
-                    }
+                    mergedIds.Add(existingId);
+                    existingIdSet.Add(existingId);
                 }
 
                 foreach ((Track track, string rawIdentifier) in candidates)
                 {
-                    bool duplicateById = existingIdSet.Contains(track.Id);
-                    bool duplicateByPath = !string.IsNullOrWhiteSpace(track.FilePath)
-                        && existingPathSet.Contains(track.FilePath);
-                    if (duplicateById || duplicateByPath)
+                    if (!existingIdSet.Add(track.Id))
                     {
                         skippedItems.Add(rawIdentifier);
                         continue;
                     }
 
-                    if (!keepPathAsSourceOfTruth)
-                    {
-                        mergedIds.Add(track.Id);
-                    }
-
-                    existingIdSet.Add(track.Id);
-                    if (!string.IsNullOrWhiteSpace(track.FilePath))
-                    {
-                        existingPathSet.Add(track.FilePath);
-                        if (keepPathAsSourceOfTruth || !hasExistingIds || mergedPaths.Count == mergedIds.Count - 1)
-                        {
-                            mergedPaths.Add(track.FilePath);
-                        }
-                    }
-
+                    mergedIds.Add(track.Id);
                     addedCount++;
                 }
 
@@ -894,12 +653,7 @@ public class PlaylistApplicationService
                     return false;
                 }
 
-                if (!keepPathAsSourceOfTruth && mergedPaths.Count != mergedIds.Count)
-                {
-                    mergedPaths.Clear();
-                }
-
-                current.ReplaceTracks(mergedIds, mergedPaths);
+                current.ReplaceTracks(mergedIds);
                 return true;
             },
             cancellationToken).ConfigureAwait(false);
@@ -914,7 +668,7 @@ public class PlaylistApplicationService
             await _eventBus.PublishAsync(new PlaylistUpdatedEvent(updatedPlaylist), cancellationToken).ConfigureAwait(false);
         }
 
-        IReadOnlyList<Track> resolvedTracks = ResolveTracksFromLookups(updatedPlaylist, tracksById, tracksByPath);
+        IReadOnlyList<Track> resolvedTracks = ResolveTracksFromLookups(updatedPlaylist, tracksById);
         return PlaylistUpdateResult.Create(updatedPlaylist, resolvedTracks, addedCount, skippedItems);
     }
 
@@ -951,7 +705,7 @@ public class PlaylistApplicationService
             }
         }
 
-        (Dictionary<TrackId, Track> tracksById, Dictionary<string, Track> tracksByPath) =
+        (Dictionary<TrackId, Track> tracksById, _) =
             await LoadTrackLookupsAsync(cancellationToken).ConfigureAwait(false);
 
         int removedCount = 0;
@@ -964,8 +718,7 @@ public class PlaylistApplicationService
                 removedCount = 0;
                 skippedItems.Clear();
 
-                bool hasIds = current.TrackIds.Count > 0;
-                int currentCount = hasIds ? current.TrackIds.Count : (current.TrackPaths?.Count ?? 0);
+                int currentCount = current.TrackIds.Count;
 
                 if (hasIndices)
                 {
@@ -981,120 +734,46 @@ public class PlaylistApplicationService
                     }
                 }
 
-                if (hasIds)
+                var updatedIds = current.TrackIds.ToList();
+
+                if (hasIndices)
                 {
-                    var updatedIds = current.TrackIds.ToList();
-                    var updatedPaths = current.TrackPaths?.ToList() ?? new List<string>();
-                    bool pathsAligned = updatedPaths.Count == updatedIds.Count;
-
-                    if (hasIndices)
+                    foreach (int index in indices!.Distinct().OrderByDescending(i => i))
                     {
-                        foreach (int index in indices!.Distinct().OrderByDescending(i => i))
-                        {
-                            updatedIds.RemoveAt(index);
-                            if (pathsAligned)
-                            {
-                                updatedPaths.RemoveAt(index);
-                            }
-
-                            removedCount++;
-                        }
+                        updatedIds.RemoveAt(index);
+                        removedCount++;
                     }
-
-                    if (hasTrackIds)
-                    {
-                        foreach (TrackId targetId in trackIds!)
-                        {
-                            bool matchedAny = false;
-                            for (int i = updatedIds.Count - 1; i >= 0; i--)
-                            {
-                                if (updatedIds[i] == targetId)
-                                {
-                                    updatedIds.RemoveAt(i);
-                                    if (pathsAligned)
-                                    {
-                                        updatedPaths.RemoveAt(i);
-                                    }
-
-                                    removedCount++;
-                                    matchedAny = true;
-                                }
-                            }
-
-                            if (!matchedAny)
-                            {
-                                skippedItems.Add(targetId.ToString());
-                            }
-                        }
-                    }
-
-                    if (removedCount == 0)
-                    {
-                        return false;
-                    }
-
-                    if (updatedIds.Count == 0)
-                    {
-                        updatedPaths.Clear();
-                    }
-                    else if (!pathsAligned || updatedPaths.Count != updatedIds.Count)
-                    {
-                        updatedPaths.Clear();
-                    }
-
-                    current.ReplaceTracks(updatedIds, updatedPaths);
-                    return true;
                 }
-                else
+
+                if (hasTrackIds)
                 {
-                    var updatedPaths = current.TrackPaths?.ToList() ?? new List<string>();
-
-                    if (hasIndices)
+                    foreach (TrackId targetId in trackIds!)
                     {
-                        foreach (int index in indices!.Distinct().OrderByDescending(i => i))
+                        bool matchedAny = false;
+                        for (int i = updatedIds.Count - 1; i >= 0; i--)
                         {
-                            updatedPaths.RemoveAt(index);
-                            removedCount++;
-                        }
-                    }
-
-                    if (hasTrackIds)
-                    {
-                        foreach (TrackId targetId in trackIds!)
-                        {
-                            if (!tracksById.TryGetValue(targetId, out Track? resolved)
-                                || string.IsNullOrWhiteSpace(resolved.FilePath))
+                            if (updatedIds[i] == targetId)
                             {
-                                skippedItems.Add(targetId.ToString());
-                                continue;
-                            }
-
-                            bool matchedAny = false;
-                            for (int i = updatedPaths.Count - 1; i >= 0; i--)
-                            {
-                                if (string.Equals(updatedPaths[i], resolved.FilePath, StringComparison.OrdinalIgnoreCase))
-                                {
-                                    updatedPaths.RemoveAt(i);
-                                    removedCount++;
-                                    matchedAny = true;
-                                }
-                            }
-
-                            if (!matchedAny)
-                            {
-                                skippedItems.Add(targetId.ToString());
+                                updatedIds.RemoveAt(i);
+                                removedCount++;
+                                matchedAny = true;
                             }
                         }
-                    }
 
-                    if (removedCount == 0)
-                    {
-                        return false;
+                        if (!matchedAny)
+                        {
+                            skippedItems.Add(targetId.ToString());
+                        }
                     }
-
-                    current.ReplaceTracks(Array.Empty<TrackId>(), updatedPaths);
-                    return true;
                 }
+
+                if (removedCount == 0)
+                {
+                    return false;
+                }
+
+                current.ReplaceTracks(updatedIds);
+                return true;
             },
             cancellationToken).ConfigureAwait(false);
 
@@ -1108,12 +787,12 @@ public class PlaylistApplicationService
             await _eventBus.PublishAsync(new PlaylistUpdatedEvent(updatedPlaylist), cancellationToken).ConfigureAwait(false);
         }
 
-        IReadOnlyList<Track> resolvedTracks = ResolveTracksFromLookups(updatedPlaylist, tracksById, tracksByPath);
+        IReadOnlyList<Track> resolvedTracks = ResolveTracksFromLookups(updatedPlaylist, tracksById);
         return PlaylistUpdateResult.Create(updatedPlaylist, resolvedTracks, removedCount, skippedItems);
     }
 
     /// <summary>
-    /// プレイリスト内のトラック順序を並び替え、<see cref="UserPlaylist.TrackIds"/> と <see cref="UserPlaylist.TrackPaths"/> の整合性を維持して永続化します。
+    /// プレイリスト内のトラック順序を並び替え、永続化します。
     /// 範囲外インデックスが指定された場合は <see cref="ArgumentOutOfRangeException"/> をスローします。
     /// </summary>
     /// <param name="playlistId">編集対象のプレイリスト ID。</param>
@@ -1144,8 +823,7 @@ public class PlaylistApplicationService
             current =>
             {
                 movedCount = 0;
-                bool hasIds = current.TrackIds.Count > 0;
-                int currentCount = hasIds ? current.TrackIds.Count : (current.TrackPaths?.Count ?? 0);
+                int currentCount = current.TrackIds.Count;
 
                 if (fromIndex >= currentCount)
                 {
@@ -1168,38 +846,7 @@ public class PlaylistApplicationService
                     return false;
                 }
 
-                if (hasIds)
-                {
-                    var updatedIds = current.TrackIds.ToList();
-                    var updatedPaths = current.TrackPaths?.ToList() ?? new List<string>();
-                    bool pathsAligned = updatedPaths.Count == updatedIds.Count;
-
-                    TrackId movedId = updatedIds[fromIndex];
-                    updatedIds.RemoveAt(fromIndex);
-                    updatedIds.Insert(toIndex, movedId);
-
-                    if (pathsAligned)
-                    {
-                        string movedPath = updatedPaths[fromIndex];
-                        updatedPaths.RemoveAt(fromIndex);
-                        updatedPaths.Insert(toIndex, movedPath);
-                    }
-                    else
-                    {
-                        updatedPaths.Clear();
-                    }
-
-                    current.ReplaceTracks(updatedIds, updatedPaths);
-                }
-                else
-                {
-                    var updatedPaths = current.TrackPaths!.ToList();
-                    string movedPath = updatedPaths[fromIndex];
-                    updatedPaths.RemoveAt(fromIndex);
-                    updatedPaths.Insert(toIndex, movedPath);
-                    current.ReplaceTracks(Array.Empty<TrackId>(), updatedPaths);
-                }
-
+                current.Reorder(fromIndex, toIndex);
                 movedCount = 1;
                 return true;
             },
@@ -1298,29 +945,15 @@ public class PlaylistApplicationService
 
     private static List<Track> ResolveTracksFromLookups(
         UserPlaylist playlist,
-        Dictionary<TrackId, Track> tracksById,
-        Dictionary<string, Track> tracksByPath)
+        Dictionary<TrackId, Track> tracksById)
     {
-        var resolved = new List<Track>();
+        var resolved = new List<Track>(playlist.TrackIds.Count);
 
-        if (playlist.TrackIds.Count > 0)
+        foreach (TrackId trackId in playlist.TrackIds)
         {
-            foreach (TrackId trackId in playlist.TrackIds)
+            if (tracksById.TryGetValue(trackId, out Track? track))
             {
-                if (tracksById.TryGetValue(trackId, out Track? track))
-                {
-                    resolved.Add(track);
-                }
-            }
-        }
-        else if (playlist.TrackPaths is { Count: > 0 })
-        {
-            foreach (string trackPath in playlist.TrackPaths)
-            {
-                if (!string.IsNullOrWhiteSpace(trackPath) && tracksByPath.TryGetValue(trackPath, out Track? track))
-                {
-                    resolved.Add(track);
-                }
+                resolved.Add(track);
             }
         }
 
@@ -1403,7 +1036,7 @@ public class PlaylistApplicationService
     }
 
     /// <summary>
-    /// 指定されたプレイリストの <see cref="UserPlaylist.TrackIds"/>（未設定時は旧互換 <see cref="UserPlaylist.TrackPaths"/>）から収録トラック詳細を順序通りに解決します。
+    /// 指定されたプレイリストの <see cref="UserPlaylist.TrackIds"/> から収録トラック詳細を順序通りに解決します。
     /// </summary>
     /// <param name="playlist">対象のプレイリスト。</param>
     /// <param name="cancellationToken">キャンセレーショントークン。</param>
@@ -1455,43 +1088,14 @@ public class PlaylistApplicationService
         }
 
         var tracksById = new Dictionary<TrackId, Track>(allTracks.Count);
-        var tracksByPath = new Dictionary<string, Track>(allTracks.Count, StringComparer.OrdinalIgnoreCase);
-
         foreach (Track track in allTracks)
         {
             tracksById.TryAdd(track.Id, track);
-            if (!string.IsNullOrWhiteSpace(track.FilePath))
-            {
-                tracksByPath.TryAdd(track.FilePath, track);
-            }
         }
 
         foreach (UserPlaylist playlist in playlists)
         {
-            var resolved = new List<Track>();
-
-            if (playlist.TrackIds.Count > 0)
-            {
-                foreach (TrackId trackId in playlist.TrackIds)
-                {
-                    if (tracksById.TryGetValue(trackId, out Track? track))
-                    {
-                        resolved.Add(track);
-                    }
-                }
-            }
-            else if (playlist.TrackPaths is { Count: > 0 })
-            {
-                foreach (string trackPath in playlist.TrackPaths)
-                {
-                    if (!string.IsNullOrWhiteSpace(trackPath) && tracksByPath.TryGetValue(trackPath, out Track? track))
-                    {
-                        resolved.Add(track);
-                    }
-                }
-            }
-
-            result[playlist.Id] = resolved;
+            result[playlist.Id] = ResolveTracksFromLookups(playlist, tracksById);
         }
 
         return result;

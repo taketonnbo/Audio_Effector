@@ -480,7 +480,7 @@ public sealed class IpcPlaybackControlGatewayTests : IDisposable
 
         var trackRepo = new Mock<ITrackRepository>();
         trackRepo
-            .Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+            .Setup(r => r.GetAvailableAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync([track1]);
 
         var libraryService = new LibraryApplicationService(
@@ -859,7 +859,7 @@ public sealed class IpcPlaybackControlGatewayTests : IDisposable
 
         var trackRepo = new Mock<ITrackRepository>();
         trackRepo
-            .Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+            .Setup(r => r.GetAvailableAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync([trackA, trackB]);
         var libraryService = new LibraryApplicationService(
             trackRepo.Object,

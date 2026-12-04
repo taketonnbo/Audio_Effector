@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using System.Windows.Input;
 using AudioEffector.Domain.Entities;
+using AudioEffector.Domain.ValueObjects;
 using AudioEffector.Presentation.ViewModels;
 using AudioEffector.Presentation.Views;
 using Xunit;
@@ -24,7 +25,7 @@ public sealed class CommandPaletteViewModelTests
         // Arrange
         var track = new Track { Title = "Midnight Jazz", Artist = "Blue Quartet", Album = "Night Session", FilePath = @"C:\music\midnight.flac" };
         var album = new Album { Title = "Night Session", Artist = "Blue Quartet", Tracks = new() { track } };
-        var playlist = new UserPlaylist { Name = "Night Drive Mix", TrackPaths = new() { track.FilePath } };
+        var playlist = new UserPlaylist(PlaylistId.New(), "Night Drive Mix", [track.Id]);
 
         Track? selectedTrack = null;
         Album? selectedAlbum = null;

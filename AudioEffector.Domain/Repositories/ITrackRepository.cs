@@ -28,11 +28,18 @@ public interface ITrackRepository
     Task<Track?> GetByPathAsync(AudioPath filePath, CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// 登録されているすべてのトラックを非同期で取得します
+    /// 登録されているすべてのトラック（オフライン含む全件）を非同期で取得します
     /// </summary>
     /// <param name="cancellationToken">キャンセレーショントークン</param>
     /// <returns>全トラックの読み取り専用コレクション</returns>
     Task<IReadOnlyList<Track>> GetAllAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// 現在ライブラリ上に実在する利用可能なトラックのみを非同期で取得します
+    /// </summary>
+    /// <param name="cancellationToken">キャンセレーショントークン</param>
+    /// <returns>利用可能なトラックの読み取り専用コレクション</returns>
+    Task<IReadOnlyList<Track>> GetAvailableAsync(CancellationToken cancellationToken = default);
 
     /// <summary>
     /// キーワード（タイトル・アーティスト・アルバム）でトラックを検索します
@@ -59,12 +66,22 @@ public interface ITrackRepository
     Task SaveRangeAsync(IEnumerable<Track> tracks, CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// リポジトリ内の全トラックを指定されたコレクションで完全に置き換えます（追加・更新・削除・フォルダ切替の一括同期用）
+    /// 指定されたトラック群を既存レコードへ差分マージ（追加・更新）します。含まれない既存トラックは削除せず保持します
     /// </summary>
-    /// <param name="tracks">同期後の全トラックコレクション</param>
+    /// <param name="tracks">追加または更新するトラックコレクション</param>
     /// <param name="cancellationToken">キャンセレーショントークン</param>
     /// <returns>非同期タスク</returns>
-    Task ReplaceAllAsync(IEnumerable<Track> tracks, CancellationToken cancellationToken = default);
+    Task UpsertRangeAsync(IEnumerable<Track> tracks, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// スキャン結果の利用可能トラック一覧をリポジトリへ同期します。
+    /// 一覧に含まれるトラックは利用可能（IsAvailable = true）として追加・更新し、
+    /// 一覧に含まれない既存トラックは物理削除せず利用不可（IsAvailable = false）として保持します
+    /// </summary>
+    /// <param name="availableTracks">現在利用可能な確定済みトラックコレクション</param>
+    /// <param name="cancellationToken">キャンセレーショントークン</param>
+    /// <returns>非同期タスク</returns>
+    Task SyncAvailabilityAsync(IEnumerable<Track> availableTracks, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// 指定されたIDのトラックを削除します

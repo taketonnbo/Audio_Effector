@@ -164,7 +164,7 @@ public sealed class AudioEffectorResources
         cancellationToken.ThrowIfCancellationRequested();
 
         IReadOnlyList<Track> allTracks = await _trackRepository
-            .GetAllAsync(cancellationToken)
+            .GetAvailableAsync(cancellationToken)
             .ConfigureAwait(false)
             ?? Array.Empty<Track>();
 
@@ -202,7 +202,7 @@ public sealed class AudioEffectorResources
         cancellationToken.ThrowIfCancellationRequested();
 
         IReadOnlyList<Track> allTracks = await _trackRepository
-            .GetAllAsync(cancellationToken)
+            .GetAvailableAsync(cancellationToken)
             .ConfigureAwait(false)
             ?? Array.Empty<Track>();
 

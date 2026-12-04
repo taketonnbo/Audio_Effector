@@ -361,19 +361,13 @@ public sealed class AudioEffectorResourcesTests : IDisposable
             "Morning Coffee",
             [track1.Id],
             createdAt: new DateTime(2026, 5, 1, 8, 0, 0, DateTimeKind.Utc),
-            updatedAt: new DateTime(2026, 5, 1, 8, 0, 0, DateTimeKind.Utc))
-        {
-            TrackPaths = [track1.FilePath],
-        };
+            updatedAt: new DateTime(2026, 5, 1, 8, 0, 0, DateTimeKind.Utc));
         var newer = new UserPlaylist(
             PlaylistId.New(),
             "Night Drive",
             [track1.Id, track2.Id],
             createdAt: new DateTime(2026, 5, 10, 22, 0, 0, DateTimeKind.Utc),
-            updatedAt: new DateTime(2026, 5, 20, 22, 0, 0, DateTimeKind.Utc))
-        {
-            TrackPaths = [track1.FilePath, track2.FilePath],
-        };
+            updatedAt: new DateTime(2026, 5, 20, 22, 0, 0, DateTimeKind.Utc));
         await _playlistRepository.SaveAsync(older);
         await _playlistRepository.SaveAsync(newer);
 

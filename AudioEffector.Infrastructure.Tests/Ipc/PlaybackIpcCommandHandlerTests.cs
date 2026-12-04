@@ -506,7 +506,7 @@ public sealed class PlaybackIpcCommandHandlerTests
 
         var trackRepo = new Mock<ITrackRepository>();
         trackRepo
-            .Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+            .Setup(r => r.GetAvailableAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync([track2, missingTrack, track1]);
 
         var audioService = new Mock<IAudioService>();
@@ -570,7 +570,7 @@ public sealed class PlaybackIpcCommandHandlerTests
 
         var trackRepo = new Mock<ITrackRepository>();
         trackRepo
-            .Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+            .Setup(r => r.GetAvailableAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync([trackA, trackB]);
 
         var audioService = new Mock<IAudioService>();
@@ -610,7 +610,7 @@ public sealed class PlaybackIpcCommandHandlerTests
 
         var trackRepo = new Mock<ITrackRepository>();
         trackRepo
-            .Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+            .Setup(r => r.GetAvailableAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync([trackA1, trackB1, trackB2]);
 
         var audioService = new Mock<IAudioService>();
@@ -771,7 +771,7 @@ public sealed class PlaybackIpcCommandHandlerTests
 
         var trackRepo = new Mock<ITrackRepository>();
         trackRepo
-            .Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+            .Setup(r => r.GetAvailableAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync([track]);
 
         var audioService = new Mock<IAudioService>();
@@ -1695,7 +1695,7 @@ public sealed class PlaybackIpcCommandHandlerTests
 
         var trackRepo = new Mock<ITrackRepository>();
         trackRepo
-            .Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+            .Setup(r => r.GetAvailableAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(new[] { track2, track1 });
 
         IReadOnlyList<Track>? enqueuedTracks = null;

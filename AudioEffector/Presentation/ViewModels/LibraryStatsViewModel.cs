@@ -534,7 +534,7 @@ public sealed class LibraryStatsViewModel : ViewModelBase, IDisposable
         UserPlaylist? created = playlistVm.CreatePlaylistWithTracks(playlistName.Trim(), tracks);
         if (created != null)
         {
-            int registeredCount = created.TrackIds.Count > 0 ? created.TrackIds.Count : created.TrackPaths.Count;
+            int registeredCount = created.TrackCount;
             _messageNotifier(
                 string.Format(CultureInfo.InvariantCulture, "プレイリスト「{0}」を作成しました（{1} 曲）。", created.Name, registeredCount),
                 "プレイリスト作成完了",
