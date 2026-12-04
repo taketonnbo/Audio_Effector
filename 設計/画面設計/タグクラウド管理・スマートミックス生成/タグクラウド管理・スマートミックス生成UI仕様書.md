@@ -113,3 +113,4 @@
 - 共通スタイル同期（#750）: `SmartTagsView.xaml` の重複ボタンスタイルを撤去し、`PrimaryButtonStyle` / `AccentOutlineButtonStyle` へ統一。
 - 共通スタイル同期（#751）: SmartTagsView.xaml のタグ入力欄を SearchBoxBorderStyle（CornerRadius=4・不透明）および SearchBoxTextBoxStyle へ統一。
 - 共通スタイル同期（#752）: `SmartTagsView.xaml` のステータスバッジを `StatusBadgeBorderStyle`、タグチップを `TagChipBorderStyle`、AND/OR セグメント切替を `SegmentToggleButtonStyle` へ統一。
+- 参照キー統一同期（#810）: `SmartTagsViewModel` のタグ取得・付与・解除およびアルバム解決を `TrackId` ベースへ統一（UI レイアウト・操作仕様への変更なし）。

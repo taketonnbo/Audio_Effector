@@ -480,7 +480,7 @@ public sealed class IpcPlaybackControlGatewayTests : IDisposable
 
         var trackRepo = new Mock<ITrackRepository>();
         trackRepo
-            .Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+            .Setup(r => r.GetAvailableAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync([track1]);
 
         var libraryService = new LibraryApplicationService(
@@ -859,7 +859,7 @@ public sealed class IpcPlaybackControlGatewayTests : IDisposable
 
         var trackRepo = new Mock<ITrackRepository>();
         trackRepo
-            .Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+            .Setup(r => r.GetAvailableAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync([trackA, trackB]);
         var libraryService = new LibraryApplicationService(
             trackRepo.Object,
@@ -1955,11 +1955,11 @@ public sealed class IpcPlaybackControlGatewayTests : IDisposable
 
         bool storedFavorite = false;
         var favRepo = new Mock<IFavoriteRepository>();
-        favRepo.Setup(r => r.ContainsAsync(activeTrack, It.IsAny<CancellationToken>())).ReturnsAsync(() => storedFavorite);
-        favRepo.Setup(r => r.AddOrUpdateAsync(It.IsAny<FavoriteTrackEntry>(), It.IsAny<CancellationToken>()))
+        favRepo.Setup(r => r.ContainsAsync(activeTrack.Id, It.IsAny<CancellationToken>())).ReturnsAsync(() => storedFavorite);
+        favRepo.Setup(r => r.AddAsync(activeTrack.Id, It.IsAny<CancellationToken>()))
             .Callback(() => storedFavorite = true)
             .Returns(Task.CompletedTask);
-        favRepo.Setup(r => r.RemoveAsync(activeTrack, It.IsAny<CancellationToken>()))
+        favRepo.Setup(r => r.RemoveAsync(activeTrack.Id, It.IsAny<CancellationToken>()))
             .Callback(() => storedFavorite = false)
             .Returns(Task.CompletedTask);
 

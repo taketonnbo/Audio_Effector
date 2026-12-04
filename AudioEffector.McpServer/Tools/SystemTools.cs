@@ -96,8 +96,8 @@ public sealed class SystemTools
         try
         {
             int trackCount = _trackRepository is JsonTrackRepository jsonTrackRepository
-                ? await jsonTrackRepository.GetVerifiedCountAsync(cancellationToken).ConfigureAwait(false)
-                : (await _trackRepository.GetAllAsync(cancellationToken).ConfigureAwait(false)).Count;
+                ? await jsonTrackRepository.GetVerifiedAvailableCountAsync(cancellationToken).ConfigureAwait(false)
+                : (await _trackRepository.GetAvailableAsync(cancellationToken).ConfigureAwait(false)).Count;
             var response = new ServerInfoResponse(
                 ServerName: McpServiceCollectionExtensions.SERVER_NAME,
                 Version: _serverVersion,

@@ -51,7 +51,7 @@ public sealed class LibraryToolsTests
         var sut = CreateSut(out Mock<ITrackRepository> trackRepoMock, out Mock<IFavoriteRepository> favRepoMock, out _);
 
         trackRepoMock
-            .Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+            .Setup(r => r.GetAvailableAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync([track]);
         favRepoMock
             .Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
@@ -105,7 +105,7 @@ public sealed class LibraryToolsTests
 
         var sut = CreateSut(out Mock<ITrackRepository> trackRepoMock, out Mock<IFavoriteRepository> favRepoMock, out _);
         trackRepoMock
-            .Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+            .Setup(r => r.GetAvailableAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync([track3, track1, track4, track5, track2]);
         favRepoMock
             .Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
@@ -150,7 +150,7 @@ public sealed class LibraryToolsTests
         // Arrange
         var sut = CreateSut(out Mock<ITrackRepository> trackRepoMock, out _, out _);
         trackRepoMock
-            .Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+            .Setup(r => r.GetAvailableAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(Array.Empty<Track>());
 
         // Act
@@ -196,7 +196,7 @@ public sealed class LibraryToolsTests
         Assert.Equal(TrackSearchQuery.MIN_LIMIT, details.GetProperty("min").GetInt32());
         Assert.Equal(TrackSearchQuery.MAX_LIMIT, details.GetProperty("max").GetInt32());
 
-        trackRepoMock.Verify(r => r.GetAllAsync(It.IsAny<CancellationToken>()), Times.Never);
+        trackRepoMock.Verify(r => r.GetAvailableAsync(It.IsAny<CancellationToken>()), Times.Never);
         trackRepoMock.Verify(r => r.SearchAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
@@ -225,7 +225,7 @@ public sealed class LibraryToolsTests
         Assert.Equal("offset", details.GetProperty("parameter").GetString());
         Assert.Equal(TrackSearchQuery.DEFAULT_OFFSET, details.GetProperty("min").GetInt32());
 
-        trackRepoMock.Verify(r => r.GetAllAsync(It.IsAny<CancellationToken>()), Times.Never);
+        trackRepoMock.Verify(r => r.GetAvailableAsync(It.IsAny<CancellationToken>()), Times.Never);
     }
 
     /// <summary>
@@ -237,7 +237,7 @@ public sealed class LibraryToolsTests
         // Arrange
         var sut = CreateSut(out Mock<ITrackRepository> trackRepoMock, out _, out Mock<ILogger<LibraryTools>> loggerMock);
         trackRepoMock
-            .Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+            .Setup(r => r.GetAvailableAsync(It.IsAny<CancellationToken>()))
             .ThrowsAsync(new InvalidOperationException("SECRET_SEARCH_EXCEPTION"));
 
         // Act
@@ -271,7 +271,7 @@ public sealed class LibraryToolsTests
         // Arrange
         var sut = CreateSut(out Mock<ITrackRepository> trackRepoMock, out _, out _);
         trackRepoMock
-            .Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+            .Setup(r => r.GetAvailableAsync(It.IsAny<CancellationToken>()))
             .ThrowsAsync(new FileLockTimeoutException(@"C:\SecretDir\tracks.json", TimeSpan.FromSeconds(5)));
 
         // Act
@@ -298,7 +298,7 @@ public sealed class LibraryToolsTests
         CancellationToken passedToken = default;
 
         trackRepoMock
-            .Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+            .Setup(r => r.GetAvailableAsync(It.IsAny<CancellationToken>()))
             .Callback<CancellationToken>(ct => passedToken = ct)
             .ThrowsAsync(new OperationCanceledException(cts.Token));
 
@@ -350,7 +350,7 @@ public sealed class LibraryToolsTests
             using var wpfFavRepo = new JsonFavoriteRepository(favoritesPath);
             var newTrack = CreateTrack("Nocturne Op.9", "Chopin", "Classic Selection", "Classical", filePath: @"C:\Music\nocturne.flac");
             await wpfTrackRepo.SaveAsync(newTrack);
-            await wpfFavRepo.AddOrUpdateAsync(FavoriteTrackEntry.FromTrack(newTrack));
+            await wpfFavRepo.AddAsync(newTrack.Id);
 
             // Act: MCP 側インスタンスを再生成せずに検索
             CallToolResult updatedResult = await sut.SearchTracksAsync(keyword: "nocturne", isFavoriteOnly: true);
@@ -406,14 +406,7 @@ public sealed class LibraryToolsTests
                 filePath: Path.Combine(tempDir, "another_path.flac"));
 
             await trackRepo.SaveRangeAsync([renamedTrack, originalTrack]);
-            await favRepo.AddOrUpdateAsync(new FavoriteTrackEntry(
-                title: "Original",
-                artist: "Artist A",
-                album: "Album A",
-                trackNumber: 1,
-                durationSeconds: 180.0,
-                lastKnownFilePath: renamedTrack.FilePath,
-                addedAt: DateTime.UtcNow));
+            await favRepo.AddAsync(originalTrack.Id);
 
             var libraryService = new LibraryApplicationService(
                 trackRepo,
@@ -513,7 +506,7 @@ public sealed class LibraryToolsTests
                 }
 
                 await service.SyncLibraryTracksAsync(scanned);
-                return await repo.GetAllAsync();
+                return await repo.GetAvailableAsync();
             }
 
             // Act 1: フォルダ A の MP4 をスキャン・同期
@@ -648,7 +641,7 @@ public sealed class LibraryToolsTests
 
         var sut = CreateSut(out Mock<ITrackRepository> trackRepoMock, out Mock<IFavoriteRepository> favRepoMock, out _);
         trackRepoMock
-            .Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+            .Setup(r => r.GetAvailableAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync([track2, otherAlbumTrack, track1]);
         favRepoMock
             .Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
@@ -702,7 +695,7 @@ public sealed class LibraryToolsTests
         var track = CreateTrack("Song 1", "Artist A", "Album A", "Pop");
         var sut = CreateSut(out Mock<ITrackRepository> trackRepoMock, out _, out _);
         trackRepoMock
-            .Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+            .Setup(r => r.GetAvailableAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync([track]);
 
         // Act
@@ -724,7 +717,7 @@ public sealed class LibraryToolsTests
         // Arrange
         var sut = CreateSut(out Mock<ITrackRepository> trackRepoMock, out _, out _);
         trackRepoMock
-            .Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+            .Setup(r => r.GetAvailableAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(Array.Empty<Track>());
 
         // Act
@@ -767,7 +760,7 @@ public sealed class LibraryToolsTests
         Assert.Equal(McpErrorCodes.INVALID_PARAMETER, error.GetProperty("code").GetString());
         Assert.Equal(expectedParam, error.GetProperty("details").GetProperty("parameter").GetString());
 
-        trackRepoMock.Verify(r => r.GetAllAsync(It.IsAny<CancellationToken>()), Times.Never);
+        trackRepoMock.Verify(r => r.GetAvailableAsync(It.IsAny<CancellationToken>()), Times.Never);
     }
 
     /// <summary>
@@ -779,7 +772,7 @@ public sealed class LibraryToolsTests
         // Arrange
         var sut = CreateSut(out Mock<ITrackRepository> trackRepoMock, out _, out Mock<ILogger<LibraryTools>> loggerMock);
         trackRepoMock
-            .Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+            .Setup(r => r.GetAvailableAsync(It.IsAny<CancellationToken>()))
             .ThrowsAsync(new InvalidOperationException("SECRET_ALBUM_ERROR"));
 
         // Act
@@ -1012,7 +1005,7 @@ public sealed class LibraryToolsTests
                 Assert.True(data3.GetProperty("changed").GetBoolean());
             }
 
-            Assert.False(await favRepo.ContainsAsync(track));
+            Assert.False(await favRepo.ContainsAsync(track.Id));
             // カスタム --data-dir 使用時は WPF 本体 IPC を呼ばない
             gatewayMock.Verify(
                 g => g.SetTrackFavoriteAsync(It.IsAny<TrackId?>(), It.IsAny<string?>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()),
@@ -1085,8 +1078,8 @@ public sealed class LibraryToolsTests
             .ReturnsAsync(track);
 
         var favRepoMock = new Mock<IFavoriteRepository>();
-        favRepoMock.Setup(r => r.ContainsAsync(track, It.IsAny<CancellationToken>())).ReturnsAsync(false);
-        favRepoMock.Setup(r => r.AddOrUpdateAsync(It.IsAny<FavoriteTrackEntry>(), It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
+        favRepoMock.Setup(r => r.ContainsAsync(track.Id, It.IsAny<CancellationToken>())).ReturnsAsync(false);
+        favRepoMock.Setup(r => r.AddAsync(track.Id, It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
 
         var libraryService = new LibraryApplicationService(
             trackRepoMock.Object,
@@ -1113,7 +1106,7 @@ public sealed class LibraryToolsTests
         Assert.True(doc.RootElement.GetProperty("ok").GetBoolean());
         Assert.True(doc.RootElement.GetProperty("data").GetProperty("isFavorite").GetBoolean());
         Assert.True(doc.RootElement.GetProperty("data").GetProperty("changed").GetBoolean());
-        favRepoMock.Verify(r => r.AddOrUpdateAsync(It.IsAny<FavoriteTrackEntry>(), It.IsAny<CancellationToken>()), Times.Once);
+        favRepoMock.Verify(r => r.AddAsync(track.Id, It.IsAny<CancellationToken>()), Times.Once);
     }
 
     /// <summary>

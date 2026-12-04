@@ -36,10 +36,17 @@ public sealed class RecentViewModelTests
     private static (RecentViewModel Sut, InMemoryRecentRepository Repo, StubAudioService Audio, LibraryViewModel Library) CreateSut(
         Func<DateTime>? clock = null,
         IEnumerable<RecentTrackEntry>? initialEntries = null,
-        bool isActiveView = true)
+        bool isActiveView = true,
+        IEnumerable<Track>? initialTracks = null)
     {
+        var trackRepo = new InMemoryTrackRepository();
+        if (initialTracks != null)
+        {
+            trackRepo.SaveRangeAsync(initialTracks).GetAwaiter().GetResult();
+        }
+
         var libraryService = new LibraryApplicationService(
-            new InMemoryTrackRepository(),
+            trackRepo,
             new InMemoryFavoriteRepository(),
             new TagLibMetadataExtractor(),
             new InMemoryEventBus());
@@ -52,7 +59,7 @@ public sealed class RecentViewModelTests
             repo.Save(initialEntries.ToList());
         }
 
-        var sut = new RecentViewModel(repo, library, audio, clock ?? (() => new DateTime(2026, 9, 11, 21, 0, 0)));
+        var sut = new RecentViewModel(repo, library, audio, clock ?? (() => new DateTime(2026, 9, 11, 21, 0, 0)), trackRepository: trackRepo);
         if (isActiveView)
         {
             sut.IsActiveView = true;
@@ -163,7 +170,7 @@ public sealed class RecentViewModelTests
             // Act
             sut.RemoveEntry(sut.FilteredEntries[0]);
             int afterSingleRemove = sut.FilteredEntries.Count;
-            RecentTrackEntry? selectedAfterRemove = sut.SelectedEntry;
+            RecentTrackItemViewModel? selectedAfterRemove = sut.SelectedEntry;
             sut.ClearHistory();
 
             // Assert
@@ -317,14 +324,20 @@ public sealed class RecentViewModelTests
         // Arrange
         var persistedTrack = CreateTrack("Midnight City", "M83", "Hurry Up");
         var playedAt = new DateTime(2026, 9, 11, 21, 15, 0);
-        var initialEntry = new RecentTrackEntry(persistedTrack, playedAt);
-        var (sut, _, _, library) = CreateSut(initialEntries: new[] { initialEntry });
+        var initialEntry = new RecentTrackEntry(persistedTrack.Id, playedAt);
+        var (sut, _, _, library) = CreateSut(initialEntries: new[] { initialEntry }, initialTracks: new[] { persistedTrack });
         try
         {
             var beforeEntry = sut.FilteredEntries[0];
             sut.SelectedEntry = beforeEntry;
 
-            var libraryTrack = CreateTrack("Midnight City", "M83", "Hurry Up");
+            var libraryTrack = new Track(
+                id: persistedTrack.Id,
+                filePath: AudioPath.Create(@"D:\Moved\Midnight City.flac"),
+                title: "Midnight City",
+                artist: "M83",
+                album: "Hurry Up",
+                duration: TimeSpan.FromMinutes(3));
             libraryTrack.IsFavorite = true;
 
             // Act
@@ -361,7 +374,7 @@ public sealed class RecentViewModelTests
             var repository = new AudioEffector.Infrastructure.Repository.JsonRecentTrackRepository(path);
             using var sut = new RecentViewModel(repository, library, audio);
             var other = new AudioEffector.Infrastructure.Repository.JsonRecentTrackRepository(path);
-            var external = new RecentTrackEntry(CreateTrack("External"), DateTime.Now);
+            var external = new RecentTrackEntry(CreateTrack("External").Id, DateTime.Now);
             other.Save([external]);
 
             // Act
@@ -370,7 +383,7 @@ public sealed class RecentViewModelTests
             sut.RemoveEntry(local);
 
             // Assert
-            Assert.Equal(external.FilePath, Assert.Single(other.Load()).FilePath);
+            Assert.Equal(external.TrackId, Assert.Single(other.Load()).TrackId);
             sut.ClearHistory();
             Assert.Empty(other.Load());
         }
@@ -421,7 +434,7 @@ public sealed class RecentViewModelTests
             statsRepo.Update(data =>
             {
                 var stat = TrackListeningStat.FromTrack(firstTrack);
-                stat.RecordPlaybackCompleted(firstTrack, baseTime, firstTrack.Duration);
+                stat.RecordPlaybackCompleted(baseTime, firstTrack.Duration);
                 data.TrackStats.Add(stat);
                 data.PlayEvents.Add(TrackPlayEvent.FromTrack(firstTrack, baseTime));
             });
@@ -429,7 +442,8 @@ public sealed class RecentViewModelTests
             using var sut = new RecentViewModel((IListeningStatsRepository)statsRepo, library, audio, () => baseTime.AddMinutes(++tick));
 
             // Act 1: 105曲を記録（表示は100件に絞られる）
-            for (int i = 1; i <= 105; i++)
+            sut.RecordTrack(firstTrack);
+            for (int i = 2; i <= 105; i++)
             {
                 sut.RecordTrack(CreateTrack($"StatTrack {i}"));
             }
@@ -438,7 +452,7 @@ public sealed class RecentViewModelTests
             Assert.Equal(RecentViewModel.MaxHistoryCount, sut.FilteredEntries.Count);
             ListeningStatsData afterRecord = statsRepo.Load();
             Assert.Equal(105, afterRecord.TrackStats.Count);
-            Assert.Equal(1, afterRecord.FindTrackStat(firstTrack.FilePath)!.PlayCount);
+            Assert.Equal(1, afterRecord.FindTrackStat(firstTrack.Id)!.PlayCount);
             Assert.Single(afterRecord.PlayEvents);
 
             // Act 2: 履歴クリア
@@ -448,7 +462,7 @@ public sealed class RecentViewModelTests
             Assert.Empty(sut.FilteredEntries);
             ListeningStatsData afterClear = statsRepo.Load();
             Assert.Equal(105, afterClear.TrackStats.Count);
-            Assert.Equal(1, afterClear.FindTrackStat(firstTrack.FilePath)!.PlayCount);
+            Assert.Equal(1, afterClear.FindTrackStat(firstTrack.Id)!.PlayCount);
             Assert.Single(afterClear.PlayEvents);
         }
         finally
@@ -517,11 +531,13 @@ public sealed class RecentViewModelTests
     {
         private readonly List<Track> _tracks = new();
         public Task<IReadOnlyList<Track>> GetAllAsync(CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<Track>>(_tracks);
+        public Task<IReadOnlyList<Track>> GetAvailableAsync(CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<Track>>(_tracks.Where(t => t.IsAvailable).ToList());
         public Task<Track?> GetByIdAsync(TrackId id, CancellationToken cancellationToken = default) => Task.FromResult(_tracks.FirstOrDefault(t => t.Id.Equals(id)));
         public Task<Track?> GetByPathAsync(AudioPath path, CancellationToken cancellationToken = default) => Task.FromResult(_tracks.FirstOrDefault(t => string.Equals(t.FilePath, path.Value, StringComparison.OrdinalIgnoreCase)));
         public Task SaveAsync(Track track, CancellationToken cancellationToken = default) { _tracks.Add(track); return Task.CompletedTask; }
         public Task SaveRangeAsync(IEnumerable<Track> tracks, CancellationToken cancellationToken = default) { _tracks.AddRange(tracks); return Task.CompletedTask; }
-        public Task ReplaceAllAsync(IEnumerable<Track> tracks, CancellationToken cancellationToken = default) { _tracks.Clear(); _tracks.AddRange(tracks); return Task.CompletedTask; }
+        public Task UpsertRangeAsync(IEnumerable<Track> tracks, CancellationToken cancellationToken = default) { foreach (var t in tracks) { _tracks.RemoveAll(x => x.Id.Equals(t.Id)); _tracks.Add(t); } return Task.CompletedTask; }
+        public Task SyncAvailabilityAsync(IEnumerable<Track> availableTracks, CancellationToken cancellationToken = default) { foreach (var t in _tracks) t.MarkUnavailable(); foreach (var t in availableTracks) { t.MarkAvailable(); _tracks.RemoveAll(x => x.Id.Equals(t.Id)); _tracks.Add(t); } return Task.CompletedTask; }
         public Task DeleteAsync(TrackId id, CancellationToken cancellationToken = default) { _tracks.RemoveAll(t => t.Id.Equals(id)); return Task.CompletedTask; }
         public Task ClearAsync(CancellationToken cancellationToken = default) { _tracks.Clear(); return Task.CompletedTask; }
         public Task<IReadOnlyList<Track>> SearchAsync(string keyword, CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<Track>>(_tracks);
@@ -531,15 +547,10 @@ public sealed class RecentViewModelTests
     {
         private readonly List<FavoriteTrackEntry> _entries = new();
         public Task<IReadOnlyList<FavoriteTrackEntry>> GetAllAsync(CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<FavoriteTrackEntry>>(_entries.ToList());
-        public Task AddOrUpdateAsync(FavoriteTrackEntry entry, CancellationToken cancellationToken = default) { _entries.Add(entry); return Task.CompletedTask; }
-        public Task RemoveAsync(Track track, CancellationToken cancellationToken = default) { _entries.RemoveAll(e => AudioEffector.Domain.Services.FavoriteTrackMatcher.IsMatchForRemoval(e, track)); return Task.CompletedTask; }
-        public Task UpdateMetadataAsync(IReadOnlyList<FavoriteMetadataChange> changes, CancellationToken cancellationToken = default)
-        {
-            FavoriteMetadataChange.ApplyTo(_entries, changes);
-            return Task.CompletedTask;
-        }
+        public Task AddAsync(TrackId trackId, CancellationToken cancellationToken = default) { if (!_entries.Any(e => e.TrackId == trackId)) _entries.Add(new FavoriteTrackEntry(trackId)); return Task.CompletedTask; }
+        public Task RemoveAsync(TrackId trackId, CancellationToken cancellationToken = default) { _entries.RemoveAll(e => e.TrackId == trackId); return Task.CompletedTask; }
         public Task SaveAllAsync(IReadOnlyList<FavoriteTrackEntry> entries, CancellationToken cancellationToken = default) { _entries.Clear(); _entries.AddRange(entries); return Task.CompletedTask; }
-        public Task<bool> ContainsAsync(Track track, CancellationToken cancellationToken = default) => Task.FromResult(AudioEffector.Domain.Services.FavoriteTrackMatcher.FindBestMatchingEntry(track, _entries) != null);
+        public Task<bool> ContainsAsync(TrackId trackId, CancellationToken cancellationToken = default) => Task.FromResult(_entries.Any(e => e.TrackId == trackId));
     }
 
     private sealed class StubSettingsService : ISettingsService
@@ -657,10 +668,10 @@ public sealed class RecentViewModelTests
         // Arrange
         var existingTrack = CreateTrack("Old Track");
         var newTrack = CreateTrack("New Track");
-        var initial = new[] { new RecentTrackEntry(existingTrack, new DateTime(2026, 9, 10, 12, 0, 0)) };
+        var initial = new[] { new RecentTrackEntry(existingTrack.Id, new DateTime(2026, 9, 10, 12, 0, 0)) };
 
-        var (sutLazy, _, _, libLazy) = CreateSut(initialEntries: initial, isActiveView: false);
-        var (sutPreRecord, repoPreRecord, audioPreRecord, libPreRecord) = CreateSut(initialEntries: initial, isActiveView: false);
+        var (sutLazy, _, _, libLazy) = CreateSut(initialEntries: initial, isActiveView: false, initialTracks: [existingTrack]);
+        var (sutPreRecord, repoPreRecord, audioPreRecord, libPreRecord) = CreateSut(initialEntries: initial, isActiveView: false, initialTracks: [existingTrack]);
         try
         {
             // Assert 1: コンストラクタ直後は未ロード・空表示であること
@@ -679,7 +690,7 @@ public sealed class RecentViewModelTests
             // Assert 2
             Assert.True(sutPreRecord.IsLoaded);
             Assert.Equal(["New Track", "Old Track"], sutPreRecord.FilteredEntries.Select(e => e.Title).ToArray());
-            Assert.Equal(["New Track", "Old Track"], repoPreRecord.SavedEntries.Select(e => e.Title).ToArray());
+            Assert.Equal([newTrack.Id, existingTrack.Id], repoPreRecord.SavedEntries.Select(e => e.TrackId).ToArray());
         }
         finally
         {
@@ -699,10 +710,11 @@ public sealed class RecentViewModelTests
         // Arrange
         var track = CreateTrack("Played Song");
         var repo = new InMemoryRecentRepository();
-        repo.Save([new RecentTrackEntry(track, new DateTime(2026, 9, 10, 12, 0, 0))]);
+        repo.Save([new RecentTrackEntry(track.Id, new DateTime(2026, 9, 10, 12, 0, 0))]);
         using var audio = new StubAudioService();
         using var toastService = new FakeToastService();
         var (_, _, _, libraryVm) = CreateSut(isActiveView: false);
+        libraryVm.Tracks.Add(track);
         using var _libDisposable = libraryVm;
         using var sut = new RecentViewModel(repo, libraryVm, audio, () => new DateTime(2026, 9, 10, 12, 0, 0), toastService: toastService);
         sut.IsActiveView = true;

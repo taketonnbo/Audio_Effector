@@ -735,20 +735,12 @@ public sealed class AudioServicePlaylistTests
             TrackStats =
             {
                 new TrackListeningStat(
-                    tracks[1].FilePath,
-                    tracks[1].Title,
-                    tracks[1].Artist,
-                    tracks[1].Album,
-                    tracks[1].Duration,
+                    tracks[1].Id,
                     playCount: 25,
                     totalListeningDuration: TimeSpan.FromMinutes(75),
                     lastPlayedAt: DateTime.UtcNow),
                 new TrackListeningStat(
-                    tracks[2].FilePath,
-                    tracks[2].Title,
-                    tracks[2].Artist,
-                    tracks[2].Album,
-                    tracks[2].Duration,
+                    tracks[2].Id,
                     playCount: 3,
                     totalListeningDuration: TimeSpan.FromMinutes(9),
                     lastPlayedAt: DateTime.UtcNow),
@@ -772,8 +764,8 @@ public sealed class AudioServicePlaylistTests
         // Assert
         Assert.NotNull(capturingGenerator.LastContext);
         Assert.NotNull(capturingGenerator.LastContext!.PlayCounts);
-        Assert.Equal(25, capturingGenerator.LastContext.PlayCounts![tracks[1].FilePath]);
-        Assert.Equal(3, capturingGenerator.LastContext.PlayCounts[tracks[2].FilePath]);
+        Assert.Equal(25, capturingGenerator.LastContext.PlayCounts![tracks[1].Id]);
+        Assert.Equal(3, capturingGenerator.LastContext.PlayCounts[tracks[2].Id]);
     }
 
     /// <summary>
@@ -858,11 +850,7 @@ public sealed class AudioServicePlaylistTests
             TrackStats =
             {
                 new TrackListeningStat(
-                    tracks[1].FilePath,
-                    tracks[1].Title,
-                    tracks[1].Artist,
-                    tracks[1].Album,
-                    tracks[1].Duration,
+                    tracks[1].Id,
                     playCount: 40,
                     totalListeningDuration: TimeSpan.FromMinutes(120),
                     lastPlayedAt: DateTime.UtcNow),
@@ -883,7 +871,7 @@ public sealed class AudioServicePlaylistTests
         Assert.Equal(ShuffleMode.Probabilistic, capturingGenerator.LastContext!.Settings.Mode);
         Assert.Equal(0.9, capturingGenerator.LastContext.Settings.PlayCountBalance);
         Assert.NotNull(capturingGenerator.LastContext.PlayCounts);
-        Assert.Equal(40, capturingGenerator.LastContext.PlayCounts![tracks[1].FilePath]);
+        Assert.Equal(40, capturingGenerator.LastContext.PlayCounts![tracks[1].Id]);
     }
 
     private sealed class ConstantPickShuffleOrderGenerator : AudioEffector.Domain.Services.IShuffleOrderGenerator

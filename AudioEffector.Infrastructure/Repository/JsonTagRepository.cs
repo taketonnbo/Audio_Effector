@@ -5,11 +5,12 @@ using System.Text.Json;
 using AudioEffector.Application.Common;
 using AudioEffector.Domain.Entities;
 using AudioEffector.Domain.Repositories;
+using AudioEffector.Domain.ValueObjects;
 
 namespace AudioEffector.Infrastructure.Repository;
 
 /// <summary>
-/// 楽曲単位のカスタムタグデータをローカル JSON ファイル（TrackTags.json）へ永続化するリポジトリ実装。
+/// 楽曲単位（<see cref="TrackId"/> キー）のカスタムタグデータをローカル JSON ファイル（TrackTags.json）へ永続化するリポジトリ実装。
 /// データディレクトリ動的変更追従、プロセス間ファイルロック、外部更新鮮度検知、および原子的書き込みを提供します。
 /// </summary>
 public sealed class JsonTagRepository : ITagRepository
@@ -147,14 +148,17 @@ public sealed class JsonTagRepository : ITagRepository
             {
                 foreach (KeyValuePair<string, List<string?>?> entry in dto.TrackTags)
                 {
-                    if (string.IsNullOrWhiteSpace(entry.Key) || entry.Value == null)
+                    if (entry.Value == null ||
+                        !Guid.TryParse(entry.Key, out Guid parsedGuid) ||
+                        parsedGuid == Guid.Empty)
                     {
                         continue;
                     }
 
+                    TrackId trackId = TrackId.From(parsedGuid);
                     foreach (string? rawTag in entry.Value)
                     {
-                        data.AddTag(entry.Key, rawTag);
+                        data.AddTag(trackId, rawTag);
                     }
                 }
             }
@@ -170,9 +174,14 @@ public sealed class JsonTagRepository : ITagRepository
     private void WriteDataLocked(string filePath, TrackTagData data)
     {
         var dtoTrackTags = new Dictionary<string, List<string?>?>(StringComparer.OrdinalIgnoreCase);
-        foreach (KeyValuePair<string, List<string>> entry in data.TrackTags)
+        var normalizedSnapshot = new TrackTagData
         {
-            if (string.IsNullOrWhiteSpace(entry.Key) || entry.Value == null || entry.Value.Count == 0)
+            SchemaVersion = data.SchemaVersion > 0 ? data.SchemaVersion : TrackTagData.CurrentSchemaVersion,
+        };
+
+        foreach (KeyValuePair<TrackId, List<string>> entry in data.TrackTags)
+        {
+            if (entry.Key.Value == Guid.Empty || entry.Value == null || entry.Value.Count == 0)
             {
                 continue;
             }
@@ -185,37 +194,24 @@ public sealed class JsonTagRepository : ITagRepository
                     !cleaned.Exists(existing => string.Equals(existing, normalized, StringComparison.OrdinalIgnoreCase)))
                 {
                     cleaned.Add(normalized);
+                    normalizedSnapshot.AddTag(entry.Key, normalized);
                 }
             }
 
             if (cleaned.Count > 0)
             {
-                dtoTrackTags[entry.Key] = cleaned;
+                dtoTrackTags[entry.Key.ToString()] = cleaned;
             }
         }
 
         var dto = new TrackTagsFileDto
         {
-            SchemaVersion = data.SchemaVersion > 0 ? data.SchemaVersion : TrackTagData.CurrentSchemaVersion,
+            SchemaVersion = normalizedSnapshot.SchemaVersion,
             TrackTags = dtoTrackTags,
         };
 
         string json = JsonSerializer.Serialize(dto, JsonOptions);
         _fileLockHelper.WriteAllTextAtomic(filePath, json);
-
-        var normalizedSnapshot = new TrackTagData { SchemaVersion = dto.SchemaVersion };
-        foreach (KeyValuePair<string, List<string?>?> entry in dtoTrackTags)
-        {
-            if (entry.Value == null)
-            {
-                continue;
-            }
-
-            foreach (string? tag in entry.Value)
-            {
-                normalizedSnapshot.AddTag(entry.Key, tag);
-            }
-        }
 
         _cachedData = normalizedSnapshot;
         _lastLoadedFilePath = filePath;

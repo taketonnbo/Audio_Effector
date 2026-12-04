@@ -107,14 +107,15 @@ public class TrackTests
     }
 
     /// <summary>
-    /// 同一のFilePathを持つTrack同士が等価と判定されるかを検証します。
+    /// 同一のTrackIdを持つTrack同士はFilePathが異なっても等価と判定され、同一ハッシュコードを返すことを検証します。
     /// </summary>
     [Fact]
-    public void Track_同一FilePath_等価と判定される()
+    public void Track_同一TrackId_FilePathが異なっても等価と判定される()
     {
         // Arrange
-        var track1 = new Track { FilePath = @"C:\Music\song.mp3", Title = "Song 1" };
-        var track2 = new Track { FilePath = @"C:\Music\song.mp3", Title = "Song 1 (Copy)" };
+        var sharedId = TrackId.New();
+        var track1 = new Track(sharedId, AudioPath.Create(@"C:\Music\old\song.mp3"), "Song 1", "Artist", "Album", TimeSpan.FromMinutes(3));
+        var track2 = new Track(sharedId, AudioPath.Create(@"C:\Music\new\song.mp3"), "Song 1 (Renamed)", "Artist", "Album", TimeSpan.FromMinutes(3));
 
         // Act & Assert
         Assert.True(track1.Equals(track2));
@@ -124,19 +125,63 @@ public class TrackTests
     }
 
     /// <summary>
-    /// 異なるFilePathを持つTrack同士が不等価と判定されるかを検証します。
+    /// 異なるTrackIdを持つTrack同士はFilePathが同一でも不等価と判定されることを検証します。
     /// </summary>
     [Fact]
-    public void Track_異なるFilePath_不等価と判定される()
+    public void Track_異なるTrackId_同一FilePathでも不等価と判定される()
     {
         // Arrange
-        var track1 = new Track { FilePath = @"C:\Music\song1.mp3", Title = "Song 1" };
-        var track2 = new Track { FilePath = @"C:\Music\song2.mp3", Title = "Song 2" };
+        var track1 = new Track { FilePath = @"C:\Music\song.mp3", Title = "Song 1" };
+        var track2 = new Track { FilePath = @"C:\Music\song.mp3", Title = "Song 1" };
 
         // Act & Assert
         Assert.False(track1.Equals(track2));
         Assert.False(track1 == track2);
         Assert.True(track1 != track2);
+    }
+
+    /// <summary>
+    /// FilePath変更前後でTrackのハッシュコードが変化せずHashSet上で参照が維持されることを検証します。
+    /// </summary>
+    [Fact]
+    public void Relocate_ファイルパス移動後_ハッシュコードが変化せずIsAvailableがTrueへ復帰すること()
+    {
+        // Arrange
+        var sut = new Track(TrackId.New(), AudioPath.Create(@"C:\Music\old.mp3"), "Song", "Artist", "Album", TimeSpan.FromMinutes(3), isAvailable: false);
+        var set = new HashSet<Track> { sut };
+        int hashBefore = sut.GetHashCode();
+
+        // Act
+        sut.Relocate(AudioPath.Create(@"C:\Music\moved\new.mp3"));
+
+        // Assert
+        Assert.Equal(@"C:\Music\moved\new.mp3", sut.FilePath);
+        Assert.True(sut.IsAvailable);
+        Assert.Equal(hashBefore, sut.GetHashCode());
+        Assert.Contains(sut, set);
+    }
+
+    /// <summary>
+    /// MarkUnavailableおよびMarkAvailableによりIsAvailableが適切に遷移しPropertyChangedが通知されることを検証します。
+    /// </summary>
+    [Fact]
+    public void MarkUnavailableとMarkAvailable_状態遷移時_IsAvailableとPropertyChangedが正しく更新されること()
+    {
+        // Arrange
+        var sut = new Track();
+        var notified = new List<string?>();
+        sut.PropertyChanged += (_, e) => notified.Add(e.PropertyName);
+
+        // Act
+        sut.MarkUnavailable();
+        bool afterUnavailable = sut.IsAvailable;
+        sut.MarkAvailable();
+        bool afterAvailable = sut.IsAvailable;
+
+        // Assert
+        Assert.False(afterUnavailable);
+        Assert.True(afterAvailable);
+        Assert.Contains(nameof(Track.IsAvailable), notified);
     }
 
     /// <summary>

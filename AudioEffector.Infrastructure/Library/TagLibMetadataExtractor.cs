@@ -19,6 +19,16 @@ namespace AudioEffector.Infrastructure.Library;
 public class TagLibMetadataExtractor : IMetadataExtractor
 {
     private static readonly Logger Logger = LogManager.GetCurrentClassLogger();
+    private readonly IAudioContentHashCalculator _contentHashCalculator;
+
+    /// <summary>
+    /// TagLibMetadataExtractor を初期化します
+    /// </summary>
+    /// <param name="contentHashCalculator">音声コンテンツハッシュ計算器（未指定時は既定実装）</param>
+    public TagLibMetadataExtractor(IAudioContentHashCalculator? contentHashCalculator = null)
+    {
+        _contentHashCalculator = contentHashCalculator ?? FastAudioContentHashCalculator.Instance;
+    }
     /// <summary>
     /// TagLibのタグ情報から表示・識別用の基本メタデータ（タイトル・アーティスト・アルバム・ジャンル）を統一ルールで抽出します
     /// </summary>
@@ -166,9 +176,12 @@ public class TagLibMetadataExtractor : IMetadataExtractor
             var (title, artist, album, genre) = ExtractDisplayTags(id3Tag, filePath);
             string albumArtist = ExtractAlbumArtist(id3Tag);
 
+            var audioPath = AudioPath.Create(filePath);
+            AudioContentHash? contentHash = FastAudioContentHashCalculator.Instance.ComputeHash(audioPath);
+
             return new Track(
                 id: TrackId.New(),
-                filePath: AudioPath.Create(filePath),
+                filePath: audioPath,
                 title: title,
                 artist: artist,
                 album: album,
@@ -183,7 +196,8 @@ public class TagLibMetadataExtractor : IMetadataExtractor
                 isFavorite: false,
                 isLossless: true,
                 isHiRes: true,
-                albumArtist: albumArtist);
+                albumArtist: albumArtist,
+                contentHash: contentHash);
         }
         catch (Exception ex)
         {
@@ -242,9 +256,16 @@ public class TagLibMetadataExtractor : IMetadataExtractor
                 Track? dsdTrack = TryExtractDsdMetadata(filePath.Value);
                 if (dsdTrack != null)
                 {
+                    if (!dsdTrack.ContentHash.HasValue)
+                    {
+                        dsdTrack.ContentHash = _contentHashCalculator.ComputeHash(filePath);
+                    }
+
                     return dsdTrack;
                 }
             }
+
+            AudioContentHash? contentHash = _contentHashCalculator.ComputeHash(filePath);
 
             try
             {
@@ -283,7 +304,8 @@ public class TagLibMetadataExtractor : IMetadataExtractor
                     isFavorite: false,
                     isLossless: isLossless,
                     isHiRes: isHiRes,
-                    albumArtist: albumArtist);
+                    albumArtist: albumArtist,
+                    contentHash: contentHash);
 
                 return track;
             }
@@ -296,7 +318,8 @@ public class TagLibMetadataExtractor : IMetadataExtractor
                     title: filePath.FileName,
                     artist: "Unknown Artist",
                     album: "Unknown Album",
-                    duration: TimeSpan.Zero);
+                    duration: TimeSpan.Zero,
+                    contentHash: contentHash);
             }
         }, cancellationToken);
     }

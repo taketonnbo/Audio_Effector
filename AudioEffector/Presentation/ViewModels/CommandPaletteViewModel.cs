@@ -670,7 +670,7 @@ public sealed class CommandPaletteViewModel : ViewModelBase, IDisposable
             string subtitle = string.Format(
                 CultureInfo.InvariantCulture,
                 "プレイリスト • {0} 曲",
-                playlist.TrackPaths?.Count ?? 0);
+                playlist.TrackCount);
 
             scored.Add((
                 score + 15,

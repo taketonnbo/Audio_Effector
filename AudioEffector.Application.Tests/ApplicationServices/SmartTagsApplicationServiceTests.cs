@@ -65,11 +65,14 @@ public sealed class SmartTagsApplicationServiceTests
         int changedCount = 0;
         sut.TagsChanged += () => changedCount++;
 
+        var trackId1 = TrackId.New();
+        var trackId2 = TrackId.New();
+
         // Act
-        bool added1 = sut.AddTagToTrack(@"C:\Music\1.flac", " #Chill ");
-        bool added2 = sut.AddTagToTrack(@"C:\Music\2.flac", "chill");
-        bool duplicate = sut.AddTagToTrack(@"C:\Music\1.flac", "CHILL");
-        bool removed = sut.RemoveTagFromTrack(@"C:\Music\1.flac", "#chill");
+        bool added1 = sut.AddTagToTrack(trackId1, " #Chill ");
+        bool added2 = sut.AddTagToTrack(trackId2, "chill");
+        bool duplicate = sut.AddTagToTrack(trackId1, "CHILL");
+        bool removed = sut.RemoveTagFromTrack(trackId1, "#chill");
 
         // Assert
         Assert.True(added1);
@@ -77,8 +80,8 @@ public sealed class SmartTagsApplicationServiceTests
         Assert.False(duplicate);
         Assert.True(removed);
         Assert.Equal(3, changedCount);
-        Assert.Empty(sut.GetTagsForTrack(@"C:\Music\1.flac"));
-        Assert.Equal(["Chill"], sut.GetTagsForTrack(@"C:\Music\2.flac"));
+        Assert.Empty(sut.GetTagsForTrack(trackId1));
+        Assert.Equal(["Chill"], sut.GetTagsForTrack(trackId2));
     }
 
     /// <summary>
@@ -90,16 +93,16 @@ public sealed class SmartTagsApplicationServiceTests
         // Arrange
         var repo = new InMemoryTagRepository();
         var sut = new SmartTagsApplicationService(repo);
-        string[] albumPaths = [@"C:\Music\a1.flac", @"C:\Music\a2.flac", @"C:\Music\a3.flac"];
+        TrackId[] albumTrackIds = [TrackId.New(), TrackId.New(), TrackId.New()];
 
         // Act
-        int addedCount = sut.AddTagToTracks(albumPaths, "#LateNight");
-        int removedCount = sut.RemoveTagFromTracks(albumPaths, "LateNight");
+        int addedCount = sut.AddTagToTracks(albumTrackIds, "#LateNight");
+        int removedCount = sut.RemoveTagFromTracks(albumTrackIds, "LateNight");
 
         // Assert
         Assert.Equal(3, addedCount);
         Assert.Equal(3, removedCount);
-        Assert.All(albumPaths, p => Assert.Empty(sut.GetTagsForTrack(p)));
+        Assert.All(albumTrackIds, id => Assert.Empty(sut.GetTagsForTrack(id)));
     }
 
     /// <summary>
@@ -111,10 +114,13 @@ public sealed class SmartTagsApplicationServiceTests
         // Arrange
         var repo = new InMemoryTagRepository();
         var sut = new SmartTagsApplicationService(repo);
-        sut.AddTagToTracks([@"C:\Music\1.flac", @"C:\Music\2.flac", @"C:\Music\3.flac"], "MyChill");
-        sut.AddTagToTracks([@"C:\Music\1.flac", @"C:\Music\2.flac"], "Chillout");
-        sut.AddTagToTrack(@"C:\Music\1.flac", "Chill");
-        sut.AddTagToTrack(@"C:\Music\1.flac", "Rock");
+        TrackId id1 = TrackId.New();
+        TrackId id2 = TrackId.New();
+        TrackId id3 = TrackId.New();
+        sut.AddTagToTracks([id1, id2, id3], "MyChill");
+        sut.AddTagToTracks([id1, id2], "Chillout");
+        sut.AddTagToTrack(id1, "Chill");
+        sut.AddTagToTrack(id1, "Rock");
 
         // Act
         IReadOnlyList<string> suggestions = sut.GetAutocompleteSuggestions("#ch", excludeTags: ["Chill"]);
@@ -136,9 +142,9 @@ public sealed class SmartTagsApplicationServiceTests
         var sut = new SmartTagsApplicationService(repo);
         Track t1 = CreateTrack("T1", @"C:\Music\1.flac");
         Track t2 = CreateTrack("T2", @"C:\Music\2.flac");
-        sut.AddTagToTracks([t1.FilePath, t2.FilePath], "Chill");
-        sut.AddTagToTrack(t1.FilePath, "Night");
-        sut.AddTagToTrack(@"C:\Music\removed.flac", "OrphanTag");
+        sut.AddTagToTracks([t1.Id, t2.Id], "Chill");
+        sut.AddTagToTrack(t1.Id, "Night");
+        sut.AddTagToTrack(TrackId.New(), "OrphanTag");
 
         // Act
         IReadOnlyList<TagSummary> cloud = sut.GetTagCloud([t1, t2]);
@@ -163,10 +169,10 @@ public sealed class SmartTagsApplicationServiceTests
         Track t3 = CreateTrack("T3", @"C:\Music\3.flac");
         Track[] library = [t1, t2, t3];
 
-        sut.AddTagToTrack(t1.FilePath, "Chill");
-        sut.AddTagToTrack(t1.FilePath, "Night");
-        sut.AddTagToTrack(t2.FilePath, "Chill");
-        sut.AddTagToTrack(t3.FilePath, "Drive");
+        sut.AddTagToTrack(t1.Id, "Chill");
+        sut.AddTagToTrack(t1.Id, "Night");
+        sut.AddTagToTrack(t2.Id, "Chill");
+        sut.AddTagToTrack(t3.Id, "Drive");
 
         // Act
         IReadOnlyList<Track> andMatched = sut.FilterTracks(library, ["Chill", "Night"], TagMatchMode.And);
@@ -193,7 +199,7 @@ public sealed class SmartTagsApplicationServiceTests
         Track t2 = CreateTrack("T2", @"C:\Music\2.flac");
         Track t3 = CreateTrack("T3", @"C:\Music\3.flac");
         Track[] library = [t1, t2, t3];
-        sut.AddTagToTracks(library.Select(t => t.FilePath), "Chill");
+        sut.AddTagToTracks(library.Select(t => t.Id), "Chill");
 
         // Act
         IReadOnlyList<Track> shuffled = sut.GenerateShuffledMix(library, ["Chill"], TagMatchMode.And);

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using AudioEffector.Application.ApplicationServices;
 using AudioEffector.Domain.Entities;
 using AudioEffector.Domain.Repositories;
+using AudioEffector.Domain.ValueObjects;
 using Moq;
 using Xunit;
 
@@ -72,7 +73,7 @@ public sealed class ListeningStatsApplicationServiceTests
         audioMock.Raise(a => a.TrackPlaybackEnded += null, track);
 
         // Assert
-        TrackListeningStat? stat = sut.GetTrackStat(track.FilePath);
+        TrackListeningStat? stat = sut.GetTrackStat(track.Id);
         Assert.NotNull(stat);
         Assert.Equal(2, stat!.PlayCount);
         Assert.Equal(TimeSpan.FromSeconds(360), stat.TotalListeningDuration);
@@ -116,10 +117,10 @@ public sealed class ListeningStatsApplicationServiceTests
 
         // Assert
         Assert.Equal(2, top2.Count);
-        Assert.Equal("Gamma", top2[0].Title);
-        Assert.Equal("Beta", top2[1].Title);
+        Assert.Equal(trackC.Id, top2[0].TrackId);
+        Assert.Equal(trackB.Id, top2[1].TrackId);
         Assert.Equal(3, top5.Count);
-        Assert.DoesNotContain(top5, s => s.Title == "Zero");
+        Assert.DoesNotContain(top5, s => s.TrackId == zeroPlayTrack.Id);
     }
 
     /// <summary>
@@ -154,101 +155,38 @@ public sealed class ListeningStatsApplicationServiceTests
         sut.RecordPlaybackCompleted(albumTrack5);
         sut.RecordPlaybackCompleted(albumTrack6);
 
-        var targetAlbumPaths = new[]
+        var targetAlbumTrackIds = new[]
         {
-            albumTrack1.FilePath,
-            albumTrack2.FilePath,
-            albumTrack3.FilePath,
-            albumTrack4.FilePath,
-            albumTrack5.FilePath,
-            albumTrack6.FilePath,
-            zeroPlayAlbumTrack.FilePath,
+            albumTrack1.Id,
+            albumTrack2.Id,
+            albumTrack3.Id,
+            albumTrack4.Id,
+            albumTrack5.Id,
+            albumTrack6.Id,
+            zeroPlayAlbumTrack.Id,
         };
 
         // Act
         IReadOnlyList<TrackListeningStat> result = sut.GetTopPlayedTracksForAlbum(
-            targetAlbumPaths,
-            albumName: "Greatest Hits",
-            artistName: "Artist A",
+            targetAlbumTrackIds,
             count: 5);
 
         // Assert
         Assert.Equal(5, result.Count);
-        Assert.Equal("Track 2", result[0].Title); // コンピレーションの別アーティスト曲もパス集合指定により含まれる
-        Assert.Equal("Track 3", result[1].Title);
-        Assert.Equal("Track 4", result[2].Title); // 同率2回では累計再生時間(380s > 360s)が大きい順
-        Assert.Equal("Track 1", result[3].Title);
-        Assert.Equal("Track 5", result[4].Title); // 同率1回では累計再生時間(170s > 160s)が大きい順
-        Assert.DoesNotContain(result, s => s.FilePath == otherSameNameAlbumTrack.FilePath);
-        Assert.DoesNotContain(result, s => s.FilePath == zeroPlayAlbumTrack.FilePath);
+        Assert.Equal(albumTrack2.Id, result[0].TrackId); // コンピレーションの別アーティスト曲も TrackId 集合指定により含まれる
+        Assert.Equal(albumTrack3.Id, result[1].TrackId);
+        Assert.Equal(albumTrack4.Id, result[2].TrackId); // 同率2回では累計再生時間(380s > 360s)が大きい順
+        Assert.Equal(albumTrack1.Id, result[3].TrackId);
+        Assert.Equal(albumTrack5.Id, result[4].TrackId); // 同率1回では累計再生時間(170s > 160s)が大きい順
+        Assert.DoesNotContain(result, s => s.TrackId == otherSameNameAlbumTrack.Id);
+        Assert.DoesNotContain(result, s => s.TrackId == zeroPlayAlbumTrack.Id);
     }
 
     /// <summary>
-    /// GetTopPlayedTracksForAlbum がファイルパス集合未指定のフォールバック時に、
-    /// アルバム名とアーティスト名の両一致で同名別アーティストアルバムの混入を防ぐことを検証します。
+    /// GetTopPlayedTracksForAlbum が null または空の TrackId 集合を指定された場合に空一覧を返すことを検証します。
     /// </summary>
     [Fact]
-    public void GetTopPlayedTracksForAlbum_パス未指定のフォールバック時_同名別アーティストの楽曲が混入しないこと()
-    {
-        // Arrange
-        var repository = new InMemoryListeningStatsRepository();
-        var audioMock = new Mock<IAudioService>();
-        var now = new DateTime(2026, 11, 29, 13, 30, 0);
-        using var sut = new ListeningStatsApplicationService(repository, audioMock.Object, () => now);
-
-        var artistATrack = CreateTrack("Song A", 200, "Artist A", "Greatest Hits", @"C:\Music\A\song.flac");
-        var artistBTrack = CreateTrack("Song B", 250, "Artist B", "Greatest Hits", @"C:\Music\B\song.flac");
-
-        sut.RecordPlaybackCompleted(artistATrack);
-        for (int i = 0; i < 5; i++) sut.RecordPlaybackCompleted(artistBTrack);
-
-        // Act
-        IReadOnlyList<TrackListeningStat> result = sut.GetTopPlayedTracksForAlbum(
-            albumTrackFilePaths: null,
-            albumName: "Greatest Hits",
-            artistName: "Artist A",
-            count: 5);
-
-        // Assert
-        Assert.Single(result);
-        Assert.Equal("Song A", result[0].Title);
-        Assert.Equal("Artist A", result[0].Artist);
-    }
-
-    /// <summary>
-    /// GetTopPlayedTracksForAlbum がファイルパス集合未指定かつアルバム名が空または既定不明値の場合に、
-    /// 誤混入防止のため空一覧を返すことを検証します。
-    /// </summary>
-    [Theory]
-    [InlineData(null)]
-    [InlineData("")]
-    [InlineData("   ")]
-    [InlineData("Unknown Album")]
-    public void GetTopPlayedTracksForAlbum_パス未指定かつアルバム名不明時_空一覧を返すこと(string? albumName)
-    {
-        // Arrange
-        var repository = new InMemoryListeningStatsRepository();
-        var audioMock = new Mock<IAudioService>();
-        using var sut = new ListeningStatsApplicationService(repository, audioMock.Object);
-        sut.RecordPlaybackCompleted(CreateTrack("Unknown Song", 180, "Artist A", "Unknown Album", @"C:\Music\u.flac"));
-
-        // Act
-        IReadOnlyList<TrackListeningStat> result = sut.GetTopPlayedTracksForAlbum(
-            albumTrackFilePaths: null,
-            albumName: albumName,
-            artistName: "Artist A",
-            count: 5);
-
-        // Assert
-        Assert.Empty(result);
-    }
-
-    /// <summary>
-    /// GetTopPlayedTracksForAlbum が非 null の空ファイルパス集合を指定された場合に、
-    /// メタデータフォールバックへ落ちず空一覧を返すことを検証します。
-    /// </summary>
-    [Fact]
-    public void GetTopPlayedTracksForAlbum_非null空ファイルパス集合指定時_フォールバックせず空一覧を返すこと()
+    public void GetTopPlayedTracksForAlbum_nullまたは空のTrackId集合指定時_空一覧を返すこと()
     {
         // Arrange
         var repository = new InMemoryListeningStatsRepository();
@@ -257,50 +195,54 @@ public sealed class ListeningStatsApplicationServiceTests
         sut.RecordPlaybackCompleted(CreateTrack("Song A", 200, "Artist A", "Greatest Hits", @"C:\Music\A\song.flac"));
 
         // Act
-        IReadOnlyList<TrackListeningStat> result = sut.GetTopPlayedTracksForAlbum(
-            albumTrackFilePaths: Array.Empty<string>(),
-            albumName: "Greatest Hits",
-            artistName: "Artist A",
-            count: 5);
+        IReadOnlyList<TrackListeningStat> resultNull = sut.GetTopPlayedTracksForAlbum(albumTrackIds: null, count: 5);
+        IReadOnlyList<TrackListeningStat> resultEmpty = sut.GetTopPlayedTracksForAlbum(albumTrackIds: Array.Empty<TrackId>(), count: 5);
 
         // Assert
-        Assert.Empty(result);
+        Assert.Empty(resultNull);
+        Assert.Empty(resultEmpty);
     }
 
     /// <summary>
-    /// GetTopPlayedTracksForAlbum がメタデータフォールバック時にアーティスト名が空または不明値の場合、
-    /// 別アーティスト作品の同名アルバム曲を混入させず、不明アーティスト曲のみ一致させることを検証します。
+    /// 楽曲ファイルを別フォルダへ移動・リネームしても、同一 TrackId を保持していれば累計再生回数および再生履歴が継続合算されることを検証します。
     /// </summary>
-    [Theory]
-    [InlineData(null)]
-    [InlineData("")]
-    [InlineData("   ")]
-    [InlineData("Unknown Artist")]
-    public void GetTopPlayedTracksForAlbum_フォールバック時にアーティスト不明の場合_別アーティスト同名アルバム曲が混入しないこと(string? artistName)
+    [Fact]
+    public void RecordPlaybackCompleted_ファイル移動後に同一TrackIdで再生完了時_累計再生回数と履歴が維持合算されること()
     {
         // Arrange
         var repository = new InMemoryListeningStatsRepository();
         var audioMock = new Mock<IAudioService>();
-        var now = new DateTime(2026, 11, 29, 13, 45, 0);
+        var now = new DateTime(2026, 11, 29, 14, 0, 0);
         using var sut = new ListeningStatsApplicationService(repository, audioMock.Object, () => now);
-
-        var namedArtistTrack = CreateTrack("Named Artist Hit", 200, "Artist A", "Greatest Hits", @"C:\Music\A\named.flac");
-        var unknownArtistTrack = CreateTrack("Unknown Artist Track", 180, "Unknown Artist", "Greatest Hits", @"C:\Music\U\unknown.flac");
-
-        for (int i = 0; i < 5; i++) sut.RecordPlaybackCompleted(namedArtistTrack);
-        sut.RecordPlaybackCompleted(unknownArtistTrack);
+        var originalTrack = CreateTrack("Moved Song", 200, filePath: @"C:\Music\OldFolder\song.flac");
+        var movedTrack = new Track(
+            id: originalTrack.Id,
+            filePath: AudioPath.Create(@"D:\Archive\Renamed\song_moved.flac"),
+            title: "Moved Song",
+            artist: "Artist A",
+            album: "Album A",
+            duration: TimeSpan.FromSeconds(200),
+            year: 2026,
+            trackNumber: 1,
+            bitrate: 1000,
+            sampleRate: 48000,
+            bitsPerSample: 24,
+            format: "FLAC",
+            genre: "Pop",
+            isFavorite: false,
+            isLossless: true,
+            isHiRes: true);
 
         // Act
-        IReadOnlyList<TrackListeningStat> result = sut.GetTopPlayedTracksForAlbum(
-            albumTrackFilePaths: null,
-            albumName: "Greatest Hits",
-            artistName: artistName,
-            count: 5);
+        sut.RecordPlaybackCompleted(originalTrack);
+        sut.RecordPlaybackCompleted(movedTrack);
 
         // Assert
-        Assert.Single(result);
-        Assert.Equal("Unknown Artist Track", result[0].Title);
-        Assert.DoesNotContain(result, s => s.Artist == "Artist A");
+        TrackListeningStat? stat = sut.GetTrackStat(originalTrack.Id);
+        Assert.NotNull(stat);
+        Assert.Equal(2, stat!.PlayCount);
+        Assert.Equal(TimeSpan.FromSeconds(400), stat.TotalListeningDuration);
+        Assert.Equal(2, sut.GetAllStatsSnapshot().PlayEvents.Count);
     }
 
     /// <summary>

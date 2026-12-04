@@ -2,6 +2,7 @@
 using System.Threading;
 using System.Threading.Tasks;
 using AudioEffector.Domain.Entities;
+using AudioEffector.Domain.ValueObjects;
 
 namespace AudioEffector.Domain.Repositories;
 
@@ -18,20 +19,20 @@ public interface IFavoriteRepository
     Task<IReadOnlyList<FavoriteTrackEntry>> GetAllAsync(CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// 指定されたお気に入りエントリを追加または更新します（重複登録は抑止されます）
+    /// 指定されたトラックIDをお気に入りに追加します（既に登録済みの場合は重複登録しません）
     /// </summary>
-    /// <param name="entry">追加または更新対象のお気に入りエントリ</param>
+    /// <param name="trackId">追加対象のトラックID</param>
     /// <param name="cancellationToken">キャンセレーショントークン</param>
     /// <returns>非同期タスク</returns>
-    Task AddOrUpdateAsync(FavoriteTrackEntry entry, CancellationToken cancellationToken = default);
+    Task AddAsync(TrackId trackId, CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// 指定されたトラックに一致するお気に入りエントリを削除します
+    /// 指定されたトラックIDに一致するお気に入りエントリを削除します
     /// </summary>
-    /// <param name="track">削除対象のトラック</param>
+    /// <param name="trackId">削除対象のトラックID</param>
     /// <param name="cancellationToken">キャンセレーショントークン</param>
     /// <returns>非同期タスク</returns>
-    Task RemoveAsync(Track track, CancellationToken cancellationToken = default);
+    Task RemoveAsync(TrackId trackId, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// お気に入りエントリ一覧全体を上書き保存します
@@ -42,16 +43,10 @@ public interface IFavoriteRepository
     Task SaveAllAsync(IReadOnlyList<FavoriteTrackEntry> entries, CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// 指定されたトラックがお気に入りに登録されているかを確認します
+    /// 指定されたトラックIDがお気に入りに登録されているかを確認します
     /// </summary>
-    /// <param name="track">確認対象のトラック</param>
+    /// <param name="trackId">確認対象のトラックID</param>
     /// <param name="cancellationToken">キャンセレーショントークン</param>
     /// <returns>登録されている場合はtrue、それ以外はfalse</returns>
-    Task<bool> ContainsAsync(Track track, CancellationToken cancellationToken = default);
-
-    /// <summary>再照合で変化した項目だけを最新のお気に入りへ反映します</summary>
-    /// <param name="changes">照合時と照合後の項目の組</param>
-    /// <param name="cancellationToken">キャンセレーショントークン</param>
-    /// <returns>更新処理を表すタスク</returns>
-    Task UpdateMetadataAsync(IReadOnlyList<FavoriteMetadataChange> changes, CancellationToken cancellationToken = default);
+    Task<bool> ContainsAsync(TrackId trackId, CancellationToken cancellationToken = default);
 }

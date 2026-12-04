@@ -2122,8 +2122,6 @@ public sealed class PlaybackIpcCommandHandler : IAppIpcCommandHandler
     {
         targetTrack.SetFavorite(isFavorite);
 
-        var referenceEntry = FavoriteTrackEntry.FromTrack(targetTrack);
-
         void SyncIfMatching(Track? candidate)
         {
             if (candidate is null || ReferenceEquals(candidate, targetTrack))
@@ -2131,10 +2129,7 @@ public sealed class PlaybackIpcCommandHandler : IAppIpcCommandHandler
                 return;
             }
 
-            if (candidate.Id == targetTrack.Id
-                || (!string.IsNullOrWhiteSpace(targetTrack.FilePath)
-                    && string.Equals(candidate.FilePath, targetTrack.FilePath, StringComparison.OrdinalIgnoreCase))
-                || FavoriteTrackMatcher.IsMatchForRemoval(referenceEntry, candidate))
+            if (candidate.Id == targetTrack.Id)
             {
                 candidate.SetFavorite(isFavorite);
             }

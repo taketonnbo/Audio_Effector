@@ -1,4 +1,5 @@
 using AudioEffector.Domain.Entities;
+using AudioEffector.Domain.ValueObjects;
 using Xunit;
 
 namespace AudioEffector.Domain.Tests.Entities;
@@ -36,20 +37,20 @@ public sealed class TrackTagDataTests
     {
         // Arrange
         var sut = new TrackTagData();
-        const string filePath = @"C:\Music\track1.flac";
+        var trackId = TrackId.New();
 
         // Act
-        bool first = sut.AddTag(filePath, "  #Chill ");
-        bool second = sut.AddTag(filePath, "chill");
-        bool third = sut.AddTag(filePath, "#CHILL");
-        bool fourth = sut.AddTag(filePath, "Night");
+        bool first = sut.AddTag(trackId, "  #Chill ");
+        bool second = sut.AddTag(trackId, "chill");
+        bool third = sut.AddTag(trackId, "#CHILL");
+        bool fourth = sut.AddTag(trackId, "Night");
 
         // Assert
         Assert.True(first);
         Assert.False(second);
         Assert.False(third);
         Assert.True(fourth);
-        Assert.Equal(["Chill", "Night"], sut.GetTags(filePath));
+        Assert.Equal(["Chill", "Night"], sut.GetTags(trackId));
     }
 
     /// <summary>
@@ -60,16 +61,16 @@ public sealed class TrackTagDataTests
     {
         // Arrange
         var sut = new TrackTagData();
-        const string filePath = @"C:\Music\track1.flac";
-        sut.AddTag(filePath, "Chill");
+        var trackId = TrackId.New();
+        sut.AddTag(trackId, "Chill");
 
         // Act
-        bool removed = sut.RemoveTag(filePath, "#chill");
+        bool removed = sut.RemoveTag(trackId, "#chill");
 
         // Assert
         Assert.True(removed);
-        Assert.Empty(sut.GetTags(filePath));
-        Assert.False(sut.TrackTags.ContainsKey(filePath));
+        Assert.Empty(sut.GetTags(trackId));
+        Assert.False(sut.TrackTags.ContainsKey(trackId));
     }
 
     /// <summary>
@@ -80,15 +81,15 @@ public sealed class TrackTagDataTests
     {
         // Arrange
         var sut = new TrackTagData();
-        const string filePath = @"C:\Music\track1.flac";
-        sut.AddTag(filePath, "Chill");
+        var trackId = TrackId.New();
+        sut.AddTag(trackId, "Chill");
 
         // Act
         TrackTagData clone = sut.Clone();
-        clone.AddTag(filePath, "Night");
+        clone.AddTag(trackId, "Night");
 
         // Assert
-        Assert.Equal(["Chill"], sut.GetTags(filePath));
-        Assert.Equal(["Chill", "Night"], clone.GetTags(filePath));
+        Assert.Equal(["Chill"], sut.GetTags(trackId));
+        Assert.Equal(["Chill", "Night"], clone.GetTags(trackId));
     }
 }

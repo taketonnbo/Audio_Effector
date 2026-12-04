@@ -747,11 +747,13 @@ public sealed class ArtistsViewModelTests
     {
         private readonly List<Track> _tracks = new();
         public Task<IReadOnlyList<Track>> GetAllAsync(CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<Track>>(_tracks);
+        public Task<IReadOnlyList<Track>> GetAvailableAsync(CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<Track>>(_tracks.Where(t => t.IsAvailable).ToList());
         public Task<Track?> GetByIdAsync(TrackId id, CancellationToken cancellationToken = default) => Task.FromResult(_tracks.FirstOrDefault(t => t.Id.Equals(id)));
         public Task<Track?> GetByPathAsync(AudioPath path, CancellationToken cancellationToken = default) => Task.FromResult(_tracks.FirstOrDefault(t => string.Equals(t.FilePath, path.Value, StringComparison.OrdinalIgnoreCase)));
         public Task SaveAsync(Track track, CancellationToken cancellationToken = default) { _tracks.Add(track); return Task.CompletedTask; }
         public Task SaveRangeAsync(IEnumerable<Track> tracks, CancellationToken cancellationToken = default) { _tracks.AddRange(tracks); return Task.CompletedTask; }
-        public Task ReplaceAllAsync(IEnumerable<Track> tracks, CancellationToken cancellationToken = default) { _tracks.Clear(); _tracks.AddRange(tracks); return Task.CompletedTask; }
+        public Task UpsertRangeAsync(IEnumerable<Track> tracks, CancellationToken cancellationToken = default) { foreach (var t in tracks) { _tracks.RemoveAll(x => x.Id.Equals(t.Id)); _tracks.Add(t); } return Task.CompletedTask; }
+        public Task SyncAvailabilityAsync(IEnumerable<Track> availableTracks, CancellationToken cancellationToken = default) { foreach (var t in _tracks) t.MarkUnavailable(); foreach (var t in availableTracks) { t.MarkAvailable(); _tracks.RemoveAll(x => x.Id.Equals(t.Id)); _tracks.Add(t); } return Task.CompletedTask; }
         public Task DeleteAsync(TrackId id, CancellationToken cancellationToken = default) { _tracks.RemoveAll(t => t.Id.Equals(id)); return Task.CompletedTask; }
         public Task ClearAsync(CancellationToken cancellationToken = default) { _tracks.Clear(); return Task.CompletedTask; }
         public Task<IReadOnlyList<Track>> SearchAsync(string keyword, CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<Track>>(_tracks);
@@ -761,15 +763,10 @@ public sealed class ArtistsViewModelTests
     {
         private readonly List<FavoriteTrackEntry> _entries = new();
         public Task<IReadOnlyList<FavoriteTrackEntry>> GetAllAsync(CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<FavoriteTrackEntry>>(_entries.ToList());
-        public Task AddOrUpdateAsync(FavoriteTrackEntry entry, CancellationToken cancellationToken = default) { _entries.Add(entry); return Task.CompletedTask; }
-        public Task RemoveAsync(Track track, CancellationToken cancellationToken = default) { _entries.RemoveAll(e => AudioEffector.Domain.Services.FavoriteTrackMatcher.IsMatchForRemoval(e, track)); return Task.CompletedTask; }
-        public Task UpdateMetadataAsync(IReadOnlyList<FavoriteMetadataChange> changes, CancellationToken cancellationToken = default)
-        {
-            FavoriteMetadataChange.ApplyTo(_entries, changes);
-            return Task.CompletedTask;
-        }
+        public Task AddAsync(TrackId trackId, CancellationToken cancellationToken = default) { if (!_entries.Any(e => e.TrackId == trackId)) _entries.Add(new FavoriteTrackEntry(trackId)); return Task.CompletedTask; }
+        public Task RemoveAsync(TrackId trackId, CancellationToken cancellationToken = default) { _entries.RemoveAll(e => e.TrackId == trackId); return Task.CompletedTask; }
         public Task SaveAllAsync(IReadOnlyList<FavoriteTrackEntry> entries, CancellationToken cancellationToken = default) { _entries.Clear(); _entries.AddRange(entries); return Task.CompletedTask; }
-        public Task<bool> ContainsAsync(Track track, CancellationToken cancellationToken = default) => Task.FromResult(AudioEffector.Domain.Services.FavoriteTrackMatcher.FindBestMatchingEntry(track, _entries) != null);
+        public Task<bool> ContainsAsync(TrackId trackId, CancellationToken cancellationToken = default) => Task.FromResult(_entries.Any(e => e.TrackId == trackId));
     }
 
     private sealed class StubSettingsService : ISettingsService

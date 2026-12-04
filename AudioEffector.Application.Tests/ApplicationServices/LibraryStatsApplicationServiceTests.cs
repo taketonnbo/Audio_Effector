@@ -2,9 +2,12 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 using AudioEffector.Application.ApplicationServices;
 using AudioEffector.Domain.Entities;
 using AudioEffector.Domain.Repositories;
+using AudioEffector.Domain.ValueObjects;
 
 namespace AudioEffector.Application.Tests.ApplicationServices;
 
@@ -37,6 +40,46 @@ public sealed class LibraryStatsApplicationServiceTests
         public void ClearAll() => _data = new ListeningStatsData();
     }
 
+    private sealed class CountingTrackRepository : ITrackRepository
+    {
+        private readonly IReadOnlyList<Track> _tracks;
+
+        public CountingTrackRepository(IReadOnlyList<Track> tracks)
+        {
+            _tracks = tracks;
+        }
+
+        public int GetAllCallCount { get; private set; }
+
+        public Task<Track?> GetByIdAsync(TrackId id, CancellationToken cancellationToken = default)
+            => Task.FromResult(_tracks.FirstOrDefault(t => t.Id == id));
+
+        public Task<Track?> GetByPathAsync(AudioPath filePath, CancellationToken cancellationToken = default)
+            => Task.FromResult(_tracks.FirstOrDefault(t => string.Equals(t.FilePath, filePath.Value, StringComparison.OrdinalIgnoreCase)));
+
+        public Task<IReadOnlyList<Track>> GetAllAsync(CancellationToken cancellationToken = default)
+        {
+            GetAllCallCount++;
+            return Task.FromResult(_tracks);
+        }
+
+        public Task<IReadOnlyList<Track>> GetAvailableAsync(CancellationToken cancellationToken = default)
+            => Task.FromResult<IReadOnlyList<Track>>(_tracks.Where(t => t.IsAvailable).ToList());
+
+        public Task<IReadOnlyList<Track>> SearchAsync(string keyword, CancellationToken cancellationToken = default)
+            => Task.FromResult<IReadOnlyList<Track>>([]);
+
+        public Task SaveAsync(Track track, CancellationToken cancellationToken = default) => Task.CompletedTask;
+
+        public Task SaveRangeAsync(IEnumerable<Track> tracks, CancellationToken cancellationToken = default) => Task.CompletedTask;
+
+        public Task UpsertRangeAsync(IEnumerable<Track> tracks, CancellationToken cancellationToken = default) => Task.CompletedTask;
+
+        public Task SyncAvailabilityAsync(IEnumerable<Track> scannedTracks, CancellationToken cancellationToken = default) => Task.CompletedTask;
+
+        public Task DeleteAsync(TrackId id, CancellationToken cancellationToken = default) => Task.CompletedTask;
+    }
+
     private sealed class ThrowingListeningStatsRepository : IListeningStatsRepository
     {
         public ListeningStatsData Load() => throw new IOException("disk unavailable");
@@ -56,26 +99,31 @@ public sealed class LibraryStatsApplicationServiceTests
     {
         // Arrange（基準日: 2026/05/13 水曜）
         var now = new DateTime(2026, 5, 13, 18, 0, 0);
+        var trackA = new Track { FilePath = @"C:\music\a.mp3", Title = "Song A", Artist = "Artist 1", Album = "Album 1", Duration = TimeSpan.FromMinutes(3) };
+        var trackB = new Track { FilePath = @"C:\music\b.mp3", Title = "Song B", Artist = "Artist 2", Album = "Album 2", Duration = TimeSpan.FromMinutes(4) };
+        var trackC = new Track { FilePath = @"C:\music\c.mp3", Title = "Song C", Artist = "Artist 3", Album = "Album 3", Duration = TimeSpan.FromMinutes(5) };
+        var trackD = new Track { FilePath = @"C:\music\d.mp3", Title = "Song D", Artist = "Artist 4", Album = "Album 4", Duration = TimeSpan.FromMinutes(6) };
+        var libraryTracks = new List<Track> { trackA, trackB, trackC, trackD };
         var data = new ListeningStatsData();
         // 今週（5/11〜5/17）: 2回
-        data.PlayEvents.Add(new TrackPlayEvent(new DateTime(2026, 5, 12, 21, 10, 0), @"C:\music\a.mp3", "Song A", "Artist 1", "Album 1", TimeSpan.FromMinutes(3)));
-        data.PlayEvents.Add(new TrackPlayEvent(new DateTime(2026, 5, 13, 21, 20, 0), @"C:\music\a.mp3", "Song A", "Artist 1", "Album 1", TimeSpan.FromMinutes(3)));
+        data.PlayEvents.Add(TrackPlayEvent.FromTrack(trackA, new DateTime(2026, 5, 12, 21, 10, 0)));
+        data.PlayEvents.Add(TrackPlayEvent.FromTrack(trackA, new DateTime(2026, 5, 13, 21, 20, 0)));
         // 今月（5/1〜5/10）: 1回
-        data.PlayEvents.Add(new TrackPlayEvent(new DateTime(2026, 5, 2, 10, 0, 0), @"C:\music\b.mp3", "Song B", "Artist 2", "Album 2", TimeSpan.FromMinutes(4)));
+        data.PlayEvents.Add(TrackPlayEvent.FromTrack(trackB, new DateTime(2026, 5, 2, 10, 0, 0)));
         // 今年（2月）: 1回
-        data.PlayEvents.Add(new TrackPlayEvent(new DateTime(2026, 2, 15, 8, 0, 0), @"C:\music\c.mp3", "Song C", "Artist 3", "Album 3", TimeSpan.FromMinutes(5)));
+        data.PlayEvents.Add(TrackPlayEvent.FromTrack(trackC, new DateTime(2026, 2, 15, 8, 0, 0)));
         // 昨年（2025年）: 1回
-        data.PlayEvents.Add(new TrackPlayEvent(new DateTime(2025, 11, 20, 22, 0, 0), @"C:\music\d.mp3", "Song D", "Artist 4", "Album 4", TimeSpan.FromMinutes(6)));
+        data.PlayEvents.Add(TrackPlayEvent.FromTrack(trackD, new DateTime(2025, 11, 20, 22, 0, 0)));
 
         var repo = new InMemoryListeningStatsRepository(data);
         var sut = new LibraryStatsApplicationService(repo, () => now);
 
         // Act
-        LibraryStatsSnapshot week = sut.GetStats(StatsPeriodFilter.ThisWeek);
-        LibraryStatsSnapshot month = sut.GetStats(StatsPeriodFilter.ThisMonth);
-        LibraryStatsSnapshot year = sut.GetStats(StatsPeriodFilter.ThisYear);
-        LibraryStatsSnapshot allTime = sut.GetStats(StatsPeriodFilter.AllTime);
-        LibraryStatsSnapshot feb2026 = sut.GetStatsForRange(StatsDateRange.ForSpecificMonth(2026, 2));
+        LibraryStatsSnapshot week = sut.GetStats(StatsPeriodFilter.ThisWeek, libraryTracks: libraryTracks);
+        LibraryStatsSnapshot month = sut.GetStats(StatsPeriodFilter.ThisMonth, libraryTracks: libraryTracks);
+        LibraryStatsSnapshot year = sut.GetStats(StatsPeriodFilter.ThisYear, libraryTracks: libraryTracks);
+        LibraryStatsSnapshot allTime = sut.GetStats(StatsPeriodFilter.AllTime, libraryTracks: libraryTracks);
+        LibraryStatsSnapshot feb2026 = sut.GetStatsForRange(StatsDateRange.ForSpecificMonth(2026, 2), libraryTracks: libraryTracks);
 
         // Assert
         Assert.Equal(2, week.Summary.TotalPlayCount);
@@ -108,26 +156,30 @@ public sealed class LibraryStatsApplicationServiceTests
         // Arrange
         var now = new DateTime(2026, 5, 13, 12, 0, 0);
         var data = new ListeningStatsData();
+        var libraryTracks = new List<Track>();
         for (int i = 1; i <= 12; i++)
         {
             int plays = i <= 2 ? 5 : (13 - i); // Track 1 と Track 2 は同率 5 回、再生時間で Track 2 が上
             TimeSpan duration = i == 2 ? TimeSpan.FromMinutes(5) : TimeSpan.FromMinutes(3);
+            var track = new Track
+            {
+                FilePath = $@"C:\music\track_{i:00}.mp3",
+                Title = $"Track {i:00}",
+                Artist = $"Artist {i:00}",
+                Album = $"Album {i:00}",
+                Duration = duration,
+            };
+            libraryTracks.Add(track);
             for (int p = 0; p < plays; p++)
             {
-                data.PlayEvents.Add(new TrackPlayEvent(
-                    now.AddMinutes(-(i * 10) - p),
-                    $@"C:\music\track_{i:00}.mp3",
-                    $"Track {i:00}",
-                    $"Artist {i:00}",
-                    $"Album {i:00}",
-                    duration));
+                data.PlayEvents.Add(TrackPlayEvent.FromTrack(track, now.AddMinutes(-(i * 10) - p), duration));
             }
         }
 
         var sut = new LibraryStatsApplicationService(new InMemoryListeningStatsRepository(data), () => now);
 
         // Act
-        LibraryStatsSnapshot snapshot = sut.GetStats(StatsPeriodFilter.AllTime);
+        LibraryStatsSnapshot snapshot = sut.GetStats(StatsPeriodFilter.AllTime, libraryTracks: libraryTracks);
 
         // Assert
         Assert.Equal(10, snapshot.TopTracks.Count);
@@ -151,19 +203,22 @@ public sealed class LibraryStatsApplicationServiceTests
     {
         // Arrange（2026/05/16 は土曜日）
         var now = new DateTime(2026, 5, 16, 23, 0, 0);
+        var t1 = new Track { FilePath = @"C:\m\1.mp3", Title = "T1", Artist = "A1", Album = "Al1", Duration = TimeSpan.FromMinutes(3) };
+        var t2 = new Track { FilePath = @"C:\m\2.mp3", Title = "T2", Artist = "A1", Album = "Al1", Duration = TimeSpan.FromMinutes(4) };
+        var libraryTracks = new List<Track> { t1, t2 };
         var data = new ListeningStatsData();
         // 土曜 21時台に 3 回
-        data.PlayEvents.Add(new TrackPlayEvent(new DateTime(2026, 5, 16, 21, 5, 0), @"C:\m\1.mp3", "T1", "A1", "Al1", TimeSpan.FromMinutes(3)));
-        data.PlayEvents.Add(new TrackPlayEvent(new DateTime(2026, 5, 16, 21, 20, 0), @"C:\m\1.mp3", "T1", "A1", "Al1", TimeSpan.FromMinutes(3)));
-        data.PlayEvents.Add(new TrackPlayEvent(new DateTime(2026, 5, 16, 21, 45, 0), @"C:\m\2.mp3", "T2", "A1", "Al1", TimeSpan.FromMinutes(4)));
+        data.PlayEvents.Add(TrackPlayEvent.FromTrack(t1, new DateTime(2026, 5, 16, 21, 5, 0)));
+        data.PlayEvents.Add(TrackPlayEvent.FromTrack(t1, new DateTime(2026, 5, 16, 21, 20, 0)));
+        data.PlayEvents.Add(TrackPlayEvent.FromTrack(t2, new DateTime(2026, 5, 16, 21, 45, 0)));
         // 水曜 9時台に 1 回
-        data.PlayEvents.Add(new TrackPlayEvent(new DateTime(2026, 5, 13, 9, 10, 0), @"C:\m\2.mp3", "T2", "A1", "Al1", TimeSpan.FromMinutes(4)));
+        data.PlayEvents.Add(TrackPlayEvent.FromTrack(t2, new DateTime(2026, 5, 13, 9, 10, 0)));
 
         var sut = new LibraryStatsApplicationService(new InMemoryListeningStatsRepository(data), () => now);
 
         // Act
-        LibraryStatsSnapshot week = sut.GetStats(StatsPeriodFilter.ThisWeek);
-        LibraryStatsSnapshot year = sut.GetStats(StatsPeriodFilter.ThisYear);
+        LibraryStatsSnapshot week = sut.GetStats(StatsPeriodFilter.ThisWeek, libraryTracks: libraryTracks);
+        LibraryStatsSnapshot year = sut.GetStats(StatsPeriodFilter.ThisYear, libraryTracks: libraryTracks);
 
         // Assert
         Assert.Equal(7, week.DailyTrends.Count);
@@ -193,19 +248,29 @@ public sealed class LibraryStatsApplicationServiceTests
     {
         // Arrange
         var now = new DateTime(2026, 5, 13, 12, 0, 0);
+        var trackId = TrackId.New();
         var data = new ListeningStatsData();
-        data.PlayEvents.Add(new TrackPlayEvent(now.AddHours(-1), @"C:\music\song.flac", "Old Title", "Old Artist", "Old Album", TimeSpan.FromMinutes(4)));
+        data.PlayEvents.Add(new TrackPlayEvent(now.AddHours(-1), trackId, TimeSpan.FromMinutes(4)));
 
         var libraryTracks = new List<Track>
         {
-            new Track
-            {
-                FilePath = @"C:\music\song.flac",
-                Title = "Updated Title",
-                Artist = "Updated Artist",
-                Album = "Updated Album",
-                Duration = TimeSpan.FromMinutes(4),
-            },
+            new Track(
+                id: trackId,
+                filePath: AudioPath.Create(@"D:\Moved\song_renamed.flac"),
+                title: "Updated Title",
+                artist: "Updated Artist",
+                album: "Updated Album",
+                duration: TimeSpan.FromMinutes(4),
+                year: 2026,
+                trackNumber: 1,
+                bitrate: 1000,
+                sampleRate: 48000,
+                bitsPerSample: 24,
+                format: "FLAC",
+                genre: "Pop",
+                isFavorite: false,
+                isLossless: true,
+                isHiRes: true),
         };
 
         var sut = new LibraryStatsApplicationService(new InMemoryListeningStatsRepository(data), () => now);
@@ -259,16 +324,19 @@ public sealed class LibraryStatsApplicationServiceTests
     {
         // Arrange
         var now = new DateTime(2026, 5, 13, 12, 0, 0);
+        var oldTrack = new Track { FilePath = @"C:\m\old1.mp3", Title = "Old 1", Artist = "Past Artist", Album = "Past Album", Duration = TimeSpan.FromMinutes(3) };
+        var newTrack = new Track { FilePath = @"C:\m\new1.mp3", Title = "New 1", Artist = "Current Artist", Album = "Current Album", Duration = TimeSpan.FromMinutes(4) };
+        var libraryTracks = new List<Track> { oldTrack, newTrack };
         var data = new ListeningStatsData();
-        data.PlayEvents.Add(new TrackPlayEvent(new DateTime(2024, 12, 20, 20, 0, 0), @"C:\m\old1.mp3", "Old 1", "Past Artist", "Past Album", TimeSpan.FromMinutes(3)));
-        data.PlayEvents.Add(new TrackPlayEvent(new DateTime(2024, 12, 25, 21, 0, 0), @"C:\m\old1.mp3", "Old 1", "Past Artist", "Past Album", TimeSpan.FromMinutes(3)));
-        data.PlayEvents.Add(new TrackPlayEvent(new DateTime(2026, 5, 10, 10, 0, 0), @"C:\m\new1.mp3", "New 1", "Current Artist", "Current Album", TimeSpan.FromMinutes(4)));
+        data.PlayEvents.Add(TrackPlayEvent.FromTrack(oldTrack, new DateTime(2024, 12, 20, 20, 0, 0)));
+        data.PlayEvents.Add(TrackPlayEvent.FromTrack(oldTrack, new DateTime(2024, 12, 25, 21, 0, 0)));
+        data.PlayEvents.Add(TrackPlayEvent.FromTrack(newTrack, new DateTime(2026, 5, 10, 10, 0, 0)));
 
         var sut = new LibraryStatsApplicationService(new InMemoryListeningStatsRepository(data), () => now);
 
         // Act
-        LibraryStatsSnapshot endOnly = sut.GetStatsForRange(new StatsDateRange(null, new DateTime(2025, 1, 1)), topCount: 0);
-        LibraryStatsSnapshot startOnly = sut.GetStatsForRange(new StatsDateRange(new DateTime(2026, 5, 1), null));
+        LibraryStatsSnapshot endOnly = sut.GetStatsForRange(new StatsDateRange(null, new DateTime(2025, 1, 1)), topCount: 0, libraryTracks: libraryTracks);
+        LibraryStatsSnapshot startOnly = sut.GetStatsForRange(new StatsDateRange(new DateTime(2026, 5, 1), null), libraryTracks: libraryTracks);
 
         // Assert
         Assert.Equal(2, endOnly.Summary.TotalPlayCount);
@@ -293,15 +361,18 @@ public sealed class LibraryStatsApplicationServiceTests
     {
         // Arrange
         var now = new DateTime(2026, 5, 13, 12, 0, 0);
+        var trackA = new Track { FilePath = @"C:\m\a.mp3", Title = "A", Artist = "Artist A", Album = "Greatest Hits", Duration = TimeSpan.FromMinutes(3) };
+        var trackB = new Track { FilePath = @"C:\m\b.mp3", Title = "B", Artist = "Artist B", Album = "Greatest Hits", Duration = TimeSpan.FromMinutes(4) };
+        var libraryTracks = new List<Track> { trackA, trackB };
         var legacyData = new ListeningStatsData();
-        legacyData.TrackStats.Add(new TrackListeningStat(@"C:\m\a.mp3", "A", "Artist A", "Greatest Hits", TimeSpan.FromMinutes(3), playCount: 4, totalListeningDuration: TimeSpan.FromMinutes(12), lastPlayedAt: now.AddDays(-2)));
-        legacyData.TrackStats.Add(new TrackListeningStat(@"C:\m\b.mp3", "B", "Artist B", "Greatest Hits", TimeSpan.FromMinutes(4), playCount: 2, totalListeningDuration: TimeSpan.FromMinutes(8), lastPlayedAt: now.AddDays(-1)));
+        legacyData.TrackStats.Add(new TrackListeningStat(trackA.Id, playCount: 4, totalListeningDuration: TimeSpan.FromMinutes(12), lastPlayedAt: now.AddDays(-2)));
+        legacyData.TrackStats.Add(new TrackListeningStat(trackB.Id, playCount: 2, totalListeningDuration: TimeSpan.FromMinutes(8), lastPlayedAt: now.AddDays(-1)));
 
         var sut = new LibraryStatsApplicationService(new InMemoryListeningStatsRepository(legacyData), () => now);
 
         // Act
-        LibraryStatsSnapshot allTime = sut.GetStats(StatsPeriodFilter.AllTime);
-        LibraryStatsSnapshot summaryOnly = sut.GetStats(StatsPeriodFilter.AllTime, topCount: 0);
+        LibraryStatsSnapshot allTime = sut.GetStats(StatsPeriodFilter.AllTime, libraryTracks: libraryTracks);
+        LibraryStatsSnapshot summaryOnly = sut.GetStats(StatsPeriodFilter.AllTime, topCount: 0, libraryTracks: libraryTracks);
 
         // Assert
         Assert.True(allTime.HasData);
@@ -312,5 +383,150 @@ public sealed class LibraryStatsApplicationServiceTests
         Assert.Equal("Artist B", allTime.TopAlbums[1].ArtistName);
         Assert.Equal("Artist A", summaryOnly.Summary.TopArtistName);
         Assert.Equal(4, summaryOnly.Summary.TopArtistPlayCount);
+    }
+
+    /// <summary>
+    /// libraryTracks が空または一部（オンライン曲のみ）の場合に未解決の TrackId（オフライン曲等）のみ ITrackRepository から補完され、全件解決済み時は追加 I/O が発生しないことを検証します。
+    /// </summary>
+    [Fact]
+    public void GetStats_空または一部のみのライブラリ実体指定時_未解決曲のみITrackRepositoryから補完し全件解決済み時は追加IOを行わないこと()
+    {
+        // Arrange
+        var now = new DateTime(2026, 5, 13, 12, 0, 0);
+        var onlineTrack = new Track(
+            id: TrackId.New(),
+            filePath: AudioPath.Create(@"C:\Music\online.flac"),
+            title: "Online Latest Title",
+            artist: "Online Artist",
+            album: "Online Album",
+            duration: TimeSpan.FromMinutes(3),
+            year: 2026,
+            trackNumber: 1,
+            bitrate: 1000,
+            sampleRate: 48000,
+            bitsPerSample: 24,
+            format: "FLAC",
+            genre: "Rock",
+            isFavorite: false,
+            isLossless: true,
+            isHiRes: true,
+            isAvailable: true);
+        var onlineRepoCopy = new Track(
+            id: onlineTrack.Id,
+            filePath: AudioPath.Create(@"C:\Music\online.flac"),
+            title: "Online Repo Older Title",
+            artist: "Online Artist",
+            album: "Online Album",
+            duration: TimeSpan.FromMinutes(3),
+            year: 2026,
+            trackNumber: 1,
+            bitrate: 1000,
+            sampleRate: 48000,
+            bitsPerSample: 24,
+            format: "FLAC",
+            genre: "Rock",
+            isFavorite: false,
+            isLossless: true,
+            isHiRes: true,
+            isAvailable: true);
+        var offlineTrack = new Track(
+            id: TrackId.New(),
+            filePath: AudioPath.Create(@"D:\External\offline.flac"),
+            title: "Offline Song",
+            artist: "Offline Artist",
+            album: "Offline Album",
+            duration: TimeSpan.FromMinutes(4),
+            year: 2025,
+            trackNumber: 2,
+            bitrate: 900,
+            sampleRate: 44100,
+            bitsPerSample: 16,
+            format: "FLAC",
+            genre: "Jazz",
+            isFavorite: false,
+            isLossless: true,
+            isHiRes: false,
+            isAvailable: false);
+
+        var data = new ListeningStatsData();
+        data.PlayEvents.Add(new TrackPlayEvent(now.AddHours(-2), onlineTrack.Id, TimeSpan.FromMinutes(3)));
+        data.PlayEvents.Add(new TrackPlayEvent(now.AddHours(-1), offlineTrack.Id, TimeSpan.FromMinutes(4)));
+        data.PlayEvents.Add(new TrackPlayEvent(now.AddMinutes(-30), offlineTrack.Id, TimeSpan.FromMinutes(4)));
+
+        var trackRepo = new CountingTrackRepository([onlineRepoCopy, offlineTrack]);
+        var sut = new LibraryStatsApplicationService(new InMemoryListeningStatsRepository(data), () => now, trackRepo);
+
+        // Act 1: 空配列を渡した場合（未ロード状態想定）→ ITrackRepository から全件補完されること
+        LibraryStatsSnapshot emptyArgSnapshot = sut.GetStats(StatsPeriodFilter.AllTime, libraryTracks: Array.Empty<Track>());
+
+        // Act 2: オンライン曲のみ渡した場合 → 渡されたオンライン曲メタデータを優先しつつ、オフライン曲のみリポジトリから補完されること
+        LibraryStatsSnapshot partialArgSnapshot = sut.GetStats(StatsPeriodFilter.AllTime, libraryTracks: [onlineTrack]);
+
+        // Act 3: 全件解決済みの配列を渡した場合 → 追加の GetAllAsync が呼ばれないこと
+        int callCountBeforeFull = trackRepo.GetAllCallCount;
+        LibraryStatsSnapshot fullArgSnapshot = sut.GetStats(StatsPeriodFilter.AllTime, libraryTracks: [onlineTrack, offlineTrack]);
+
+        // Assert
+        Assert.Equal(2, callCountBeforeFull);
+        Assert.Equal(callCountBeforeFull, trackRepo.GetAllCallCount);
+
+        Assert.Equal(2, emptyArgSnapshot.TopTracks.Count);
+        Assert.Equal("Offline Song", emptyArgSnapshot.TopTracks[0].Title);
+        Assert.Equal("Offline Artist", emptyArgSnapshot.TopTracks[0].Artist);
+        Assert.Equal("Offline Album", emptyArgSnapshot.TopTracks[0].Album);
+
+        Assert.Equal(2, partialArgSnapshot.TopTracks.Count);
+        Assert.Equal("Offline Song", partialArgSnapshot.TopTracks[0].Title);
+        Assert.Equal("Online Latest Title", partialArgSnapshot.TopTracks[1].Title);
+        Assert.DoesNotContain(partialArgSnapshot.TopArtists, a => a.ArtistName == "Unknown Artist");
+        Assert.DoesNotContain(partialArgSnapshot.TopAlbums, a => a.AlbumTitle == "Unknown Album");
+
+        Assert.Equal(2, fullArgSnapshot.TopTracks.Count);
+        Assert.Equal("Offline Song", fullArgSnapshot.TopTracks[0].Title);
+        Assert.Equal("Online Latest Title", fullArgSnapshot.TopTracks[1].Title);
+    }
+
+    /// <summary>
+    /// PlayEvents が空で TrackStats のみ存在するフォールバック経路でも、一部未解決の TrackId が ITrackRepository から補完されることを検証します。
+    /// </summary>
+    [Fact]
+    public void GetStats_TrackStatsフォールバック時に空または一部ライブラリ実体指定時_ITrackRepositoryから補完すること()
+    {
+        // Arrange
+        var now = new DateTime(2026, 5, 13, 12, 0, 0);
+        var offlineTrack = new Track(
+            id: TrackId.New(),
+            filePath: AudioPath.Create(@"D:\External\legacy_offline.flac"),
+            title: "Legacy Offline",
+            artist: "Legacy Artist",
+            album: "Legacy Album",
+            duration: TimeSpan.FromMinutes(5),
+            year: 2024,
+            trackNumber: 1,
+            bitrate: 800,
+            sampleRate: 44100,
+            bitsPerSample: 16,
+            format: "FLAC",
+            genre: "Ambient",
+            isFavorite: false,
+            isLossless: true,
+            isHiRes: false,
+            isAvailable: false);
+
+        var legacyData = new ListeningStatsData();
+        legacyData.TrackStats.Add(new TrackListeningStat(offlineTrack.Id, playCount: 3, totalListeningDuration: TimeSpan.FromMinutes(15), lastPlayedAt: now.AddDays(-1)));
+
+        var trackRepo = new CountingTrackRepository([offlineTrack]);
+        var sut = new LibraryStatsApplicationService(new InMemoryListeningStatsRepository(legacyData), () => now, trackRepo);
+
+        // Act
+        LibraryStatsSnapshot snapshot = sut.GetStats(StatsPeriodFilter.AllTime, libraryTracks: Array.Empty<Track>());
+
+        // Assert
+        Assert.Equal(1, trackRepo.GetAllCallCount);
+        Assert.Single(snapshot.TopTracks);
+        Assert.Equal("Legacy Offline", snapshot.TopTracks[0].Title);
+        Assert.Equal("Legacy Artist", snapshot.TopTracks[0].Artist);
+        Assert.Equal("Legacy Album", snapshot.TopTracks[0].Album);
     }
 }

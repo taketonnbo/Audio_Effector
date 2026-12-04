@@ -261,10 +261,10 @@ public sealed class PlaylistToolsTests
     }
 
     /// <summary>
-    /// WPF 側の保存経路（PlaylistApplicationService.SavePlaylists）および旧 WPF 形式 JSON（Name / TrackPaths のみ）から、別インスタンスの search_playlists で収録順・ID・お気に入り状態を正しく取得できることを検証します。
+    /// WPF 側の保存経路（PlaylistApplicationService.SavePlaylists）および TrackIds ベースの playlists.json から、別インスタンスの search_playlists で収録順・ID・お気に入り状態を正しく取得できることを検証します。
     /// </summary>
     [Fact]
-    public async Task SearchPlaylistsAsync_WPF保存経路と旧形式JSONおよび初回お気に入り照合_ID維持と最新isFavoriteで検索できる()
+    public async Task SearchPlaylistsAsync_WPF保存経路とTrackIds形式および初回お気に入り照合_ID維持と最新isFavoriteで検索できる()
     {
         // Arrange
         string tempDir = Path.Combine(Path.GetTempPath(), $"AudioEffectorPlaylistWpfCompat_{Guid.NewGuid():N}");
@@ -281,22 +281,18 @@ public sealed class PlaylistToolsTests
             var track2 = CreateTrack("Second Song", "Artist A", "Album A", path2);
 
             // tracks.json 側では IsFavorite=false、favorites.json に track2 のみ登録
+            var playlistId = PlaylistId.New();
             using (var seedTrackRepo = new JsonTrackRepository(tracksPath))
             using (var seedFavRepo = new JsonFavoriteRepository(favoritesPath))
+            using (var seedPlaylistRepo = new JsonPlaylistRepository(playlistsPath))
             {
                 await seedTrackRepo.SaveRangeAsync([track1, track2]);
-                await seedFavRepo.AddOrUpdateAsync(FavoriteTrackEntry.FromTrack(track2));
+                await seedFavRepo.AddAsync(track2.Id);
+                await seedPlaylistRepo.SaveAsync(new UserPlaylist(playlistId, "WPF TrackId List", [track2.Id, track1.Id]));
             }
 
-            // 1) 旧 WPF 形式（Id 欠落・Name / TrackPaths のみ）の playlists.json を作成
-            string legacyJson = JsonSerializer.Serialize(new[]
-            {
-                new { Name = "WPF Legacy List", TrackPaths = new[] { path2, path1 } },
-            });
-            await File.WriteAllTextAsync(playlistsPath, legacyJson);
-
             // Act 1: サーバ起動直後（search_albums 未実行）の初回 search_playlists(includeTracks: true)
-            Guid legacyAssignedId;
+            Guid savedPlaylistId;
             using (var mcpPlaylistRepo1 = new JsonPlaylistRepository(playlistsPath))
             using (var mcpTrackRepo1 = new JsonTrackRepository(tracksPath))
             using (var mcpFavRepo1 = new JsonFavoriteRepository(favoritesPath))
@@ -304,12 +300,12 @@ public sealed class PlaylistToolsTests
                 var service1 = new PlaylistApplicationService(mcpPlaylistRepo1, mcpTrackRepo1, new Mock<IEventBus>().Object, mcpFavRepo1);
                 var sut1 = new PlaylistTools(service1, new Mock<ILogger<PlaylistTools>>().Object);
 
-                CallToolResult res1 = await sut1.SearchPlaylistsAsync(keyword: "WPF Legacy", includeTracks: true);
+                CallToolResult res1 = await sut1.SearchPlaylistsAsync(keyword: "WPF TrackId", includeTracks: true);
                 Assert.False(res1.IsError ?? false);
                 using JsonDocument doc1 = JsonDocument.Parse(GetSingleText(res1));
                 JsonElement playlistJson = Assert.Single(doc1.RootElement.GetProperty("data").GetProperty("playlists").EnumerateArray());
-                legacyAssignedId = playlistJson.GetProperty("id").GetGuid();
-                Assert.NotEqual(Guid.Empty, legacyAssignedId);
+                savedPlaylistId = playlistJson.GetProperty("id").GetGuid();
+                Assert.Equal(playlistId.Value, savedPlaylistId);
                 Assert.Equal(2, playlistJson.GetProperty("trackCount").GetInt32());
 
                 List<JsonElement> tracks = playlistJson.GetProperty("tracks").EnumerateArray().ToList();
@@ -327,7 +323,7 @@ public sealed class PlaylistToolsTests
                 var wpfService = new PlaylistApplicationService(wpfPlaylistRepo, wpfTrackRepo, new Mock<IEventBus>().Object);
                 List<UserPlaylist> loaded = wpfService.LoadPlaylists();
                 UserPlaylist single = Assert.Single(loaded);
-                Assert.Equal(legacyAssignedId, single.Id.Value);
+                Assert.Equal(savedPlaylistId, single.Id.Value);
                 wpfService.SavePlaylists(loaded);
             }
 
@@ -344,7 +340,7 @@ public sealed class PlaylistToolsTests
                 JsonElement playlistJson2 = Assert.Single(doc2.RootElement.GetProperty("data").GetProperty("playlists").EnumerateArray());
 
                 // Assert
-                Assert.Equal(legacyAssignedId, playlistJson2.GetProperty("id").GetGuid());
+                Assert.Equal(savedPlaylistId, playlistJson2.GetProperty("id").GetGuid());
                 List<JsonElement> tracks2 = playlistJson2.GetProperty("tracks").EnumerateArray().ToList();
                 Assert.Equal(new string?[] { "Second Song", "First Song" }, tracks2.Select(t => t.GetProperty("title").GetString()));
                 Assert.True(tracks2[0].GetProperty("isFavorite").GetBoolean());
@@ -436,8 +432,7 @@ public sealed class PlaylistToolsTests
                     p.Name == "Night Jazz"
                     && p.TrackIds.Count == 2
                     && p.TrackIds[0] == track2.Id
-                    && p.TrackIds[1] == track1.Id
-                    && p.TrackPaths.Count == 2),
+                    && p.TrackIds[1] == track1.Id),
                 It.IsAny<CancellationToken>()),
             Times.Once);
     }
@@ -650,7 +645,7 @@ public sealed class PlaylistToolsTests
             using (var seedFavRepo = new JsonFavoriteRepository(favoritesPath))
             {
                 await seedTrackRepo.SaveRangeAsync([track1, track2]);
-                await seedFavRepo.AddOrUpdateAsync(FavoriteTrackEntry.FromTrack(track2));
+                await seedFavRepo.AddAsync(track2.Id);
             }
 
             using var mcpPlaylistRepo = new JsonPlaylistRepository(playlistsPath);
@@ -700,7 +695,6 @@ public sealed class PlaylistToolsTests
             Assert.Equal(createdId, wpfPlaylist.Id.Value);
             Assert.Equal("AI 自動作成ドライブ", wpfPlaylist.Name);
             Assert.Equal([track2.Id, track1.Id], wpfPlaylist.TrackIds.ToArray());
-            Assert.Equal([track2.FilePath, track1.FilePath], wpfPlaylist.TrackPaths.ToArray());
         }
         finally
         {
@@ -721,7 +715,7 @@ public sealed class PlaylistToolsTests
         var track1 = CreateTrack("Song 1", "Artist", "Album", @"C:\Music\s1.flac");
         var track2 = CreateTrack("Song 2", "Artist", "Album", @"C:\Music\s2.flac");
         var track3 = CreateTrack("Song 3", "Artist", "Album", @"C:\Music\s3.flac");
-        var playlist = new UserPlaylist(PlaylistId.New(), "Night Mix", [track1.Id]) { TrackPaths = [track1.FilePath] };
+        var playlist = new UserPlaylist(PlaylistId.New(), "Night Mix", [track1.Id]);
 
         var sut = CreateSut(out Mock<IPlaylistRepository> playlistRepoMock, out Mock<ITrackRepository> trackRepoMock, out _);
         trackRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>())).ReturnsAsync([track1, track2, track3]);
@@ -798,10 +792,7 @@ public sealed class PlaylistToolsTests
         var t0 = CreateTrack("S0", "Artist", "Album", @"C:\Music\s0.flac");
         var t1 = CreateTrack("S1", "Artist", "Album", @"C:\Music\s1.flac");
         var t2 = CreateTrack("S2", "Artist", "Album", @"C:\Music\s2.flac");
-        var playlist = new UserPlaylist(PlaylistId.New(), "Edit Target", [t0.Id, t1.Id, t2.Id])
-        {
-            TrackPaths = [t0.FilePath, t1.FilePath, t2.FilePath],
-        };
+        var playlist = new UserPlaylist(PlaylistId.New(), "Edit Target", [t0.Id, t1.Id, t2.Id]);
 
         var sut = CreateSut(out Mock<IPlaylistRepository> playlistRepoMock, out Mock<ITrackRepository> trackRepoMock, out _);
         trackRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>())).ReturnsAsync([t0, t1, t2]);
@@ -872,7 +863,7 @@ public sealed class PlaylistToolsTests
         // Arrange
         var t0 = CreateTrack("S0", "Artist", "Album", @"C:\Music\s0.flac");
         var t1 = CreateTrack("S1", "Artist", "Album", @"C:\Music\s1.flac");
-        var playlist = new UserPlaylist(PlaylistId.New(), "Reorder", [t0.Id, t1.Id]) { TrackPaths = [t0.FilePath, t1.FilePath] };
+        var playlist = new UserPlaylist(PlaylistId.New(), "Reorder", [t0.Id, t1.Id]);
 
         var sut = CreateSut(out Mock<IPlaylistRepository> playlistRepoMock, out Mock<ITrackRepository> trackRepoMock, out _);
         trackRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>())).ReturnsAsync([t0, t1]);
@@ -1053,7 +1044,6 @@ public sealed class PlaylistToolsTests
             Assert.Equal("Edited Final", loaded.Name);
             // [t1, t2, t3] -> reorder(2->0): [t3, t1, t2] -> remove(1): [t3, t2]
             Assert.Equal([t3.Id, t2.Id], loaded.TrackIds.ToArray());
-            Assert.Equal([t3.FilePath, t2.FilePath], loaded.TrackPaths.ToArray());
         }
         finally
         {

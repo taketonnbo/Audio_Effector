@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using AudioEffector.Application.Common;
 using AudioEffector.Domain.Entities;
+using AudioEffector.Domain.ValueObjects;
 using AudioEffector.Infrastructure.Repository;
 using Xunit;
 
@@ -48,9 +49,11 @@ public sealed class JsonTagRepositoryTests : IDisposable
         var writer = new JsonTagRepository(filePath);
         var sut = new JsonTagRepository(filePath);
         var data = new TrackTagData();
-        data.AddTag(@"C:\Music\a.flac", "#Chill");
-        data.AddTag(@"C:\Music\a.flac", "Night");
-        data.AddTag(@"C:\Music\b.mp3", "Drive");
+        var trackIdA = TrackId.New();
+        var trackIdB = TrackId.New();
+        data.AddTag(trackIdA, "#Chill");
+        data.AddTag(trackIdA, "Night");
+        data.AddTag(trackIdB, "Drive");
 
         // Act
         writer.Save(data);
@@ -58,8 +61,8 @@ public sealed class JsonTagRepositoryTests : IDisposable
 
         // Assert
         Assert.True(File.Exists(filePath));
-        Assert.Equal(["Chill", "Night"], loaded.GetTags(@"C:\Music\a.flac"));
-        Assert.Equal(["Drive"], loaded.GetTags(@"C:\Music\b.mp3"));
+        Assert.Equal(["Chill", "Night"], loaded.GetTags(trackIdA));
+        Assert.Equal(["Drive"], loaded.GetTags(trackIdB));
     }
 
     /// <summary>
@@ -94,12 +97,14 @@ public sealed class JsonTagRepositoryTests : IDisposable
         var sut = new JsonTagRepository(filePath);
         Assert.Empty(sut.Load().TrackTags);
 
+        var syncTrackId = TrackId.New();
+
         // Act
-        writer.Update(d => d.AddTag(@"C:\Music\sync.flac", "Study"));
+        writer.Update(d => d.AddTag(syncTrackId, "Study"));
         TrackTagData actual = sut.Load();
 
         // Assert
-        Assert.Equal(["Study"], actual.GetTags(@"C:\Music\sync.flac"));
+        Assert.Equal(["Study"], actual.GetTags(syncTrackId));
     }
 
     /// <summary>
@@ -111,12 +116,13 @@ public sealed class JsonTagRepositoryTests : IDisposable
         // Arrange
         string filePath = Path.Combine(_tempDirectory, "concurrent_tags.json");
         const int totalWrites = 12;
+        TrackId[] trackIds = Enumerable.Range(0, totalWrites).Select(_ => TrackId.New()).ToArray();
 
         // Act
         Task[] tasks = Enumerable.Range(0, totalWrites).Select(i => Task.Run(() =>
         {
             var repo = new JsonTagRepository(filePath);
-            repo.Update(d => d.AddTag($@"C:\Music\track_{i:D2}.flac", $"Tag_{i:D2}"));
+            repo.Update(d => d.AddTag(trackIds[i], $"Tag_{i:D2}"));
         })).ToArray();
 
         await Task.WhenAll(tasks);
@@ -128,7 +134,7 @@ public sealed class JsonTagRepositoryTests : IDisposable
         Assert.Equal(totalWrites, actual.TrackTags.Count);
         for (int i = 0; i < totalWrites; i++)
         {
-            Assert.Equal([$"Tag_{i:D2}"], actual.GetTags($@"C:\Music\track_{i:D2}.flac"));
+            Assert.Equal([$"Tag_{i:D2}"], actual.GetTags(trackIds[i]));
         }
     }
 
@@ -146,16 +152,19 @@ public sealed class JsonTagRepositoryTests : IDisposable
         var provider = new DataDirectoryProvider(dirA);
         var sut = new JsonTagRepository(provider);
 
+        var trackIdA = TrackId.New();
+        var trackIdB = TrackId.New();
+
         // Act
-        sut.Update(d => d.AddTag(@"C:\Music\a.flac", "DirATag"));
+        sut.Update(d => d.AddTag(trackIdA, "DirATag"));
         provider.UpdateDataDirectory(dirB);
         TrackTagData inDirB = sut.Load();
-        sut.Update(d => d.AddTag(@"C:\Music\b.flac", "DirBTag"));
+        sut.Update(d => d.AddTag(trackIdB, "DirBTag"));
 
         // Assert
         Assert.Empty(inDirB.TrackTags);
         Assert.True(File.Exists(Path.Combine(dirA, "TrackTags.json")));
         Assert.True(File.Exists(Path.Combine(dirB, "TrackTags.json")));
-        Assert.Equal(["DirBTag"], sut.Load().GetTags(@"C:\Music\b.flac"));
+        Assert.Equal(["DirBTag"], sut.Load().GetTags(trackIdB));
     }
 }

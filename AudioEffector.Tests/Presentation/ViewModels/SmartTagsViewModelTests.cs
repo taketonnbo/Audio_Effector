@@ -119,16 +119,16 @@ public sealed class SmartTagsViewModelTests
         sut.AddTagCommand.Execute(null);
 
         // Assert (追加)
-        Assert.Equal(["Solo", "AlbumWide"], tagService.GetTagsForTrack(track1.FilePath));
-        Assert.Equal(["AlbumWide"], tagService.GetTagsForTrack(track2.FilePath));
+        Assert.Equal(["Solo", "AlbumWide"], tagService.GetTagsForTrack(track1.Id));
+        Assert.Equal(["AlbumWide"], tagService.GetTagsForTrack(track2.Id));
         Assert.Equal(string.Empty, sut.TagInputText);
 
         // Act: アルバム全曲スコープで一括解除
         sut.RemoveTagCommand.Execute("AlbumWide");
 
         // Assert (解除)
-        Assert.Equal(["Solo"], tagService.GetTagsForTrack(track1.FilePath));
-        Assert.Empty(tagService.GetTagsForTrack(track2.FilePath));
+        Assert.Equal(["Solo"], tagService.GetTagsForTrack(track1.Id));
+        Assert.Empty(tagService.GetTagsForTrack(track2.Id));
     }
 
     /// <summary>
@@ -144,8 +144,8 @@ public sealed class SmartTagsViewModelTests
         audioService.SetupGet(a => a.CurrentTrack).Returns(track1);
 
         var tagService = new SmartTagsApplicationService(new InMemoryTagRepository());
-        tagService.AddTagToTrack(track2.FilePath, "Chillout");
-        tagService.AddTagToTrack(track2.FilePath, "Classic");
+        tagService.AddTagToTrack(track2.Id, "Chillout");
+        tagService.AddTagToTrack(track2.Id, "Classic");
 
         using var sut = new SmartTagsViewModel(tagService, audioService.Object, new ImmediateUiDispatcherStub());
 
@@ -180,9 +180,9 @@ public sealed class SmartTagsViewModelTests
 
         using var libraryVm = CreateLibraryWithAlbums(audioService.Object, album);
         var tagService = new SmartTagsApplicationService(new InMemoryTagRepository(), _ => 0);
-        tagService.AddTagToTrack(track1.FilePath, "Chill");
-        tagService.AddTagToTrack(track2.FilePath, "Night");
-        tagService.AddTagToTrack(track3.FilePath, "Drive");
+        tagService.AddTagToTrack(track1.Id, "Chill");
+        tagService.AddTagToTrack(track2.Id, "Night");
+        tagService.AddTagToTrack(track3.Id, "Drive");
 
         using var sut = new SmartTagsViewModel(tagService, audioService.Object, new ImmediateUiDispatcherStub(), libraryVm);
 
@@ -250,8 +250,8 @@ public sealed class SmartTagsViewModelTests
         Assert.Same(selectedTrack, sut.TargetTrack);
         Assert.True(sut.IsShowingNonPlayingTrack);
         Assert.True(sut.CanReturnToPlayingTrack);
-        Assert.Equal(["Focus"], tagService.GetTagsForTrack(selectedTrack.FilePath));
-        Assert.Empty(tagService.GetTagsForTrack(playingTrack.FilePath));
+        Assert.Equal(["Focus"], tagService.GetTagsForTrack(selectedTrack.Id));
+        Assert.Empty(tagService.GetTagsForTrack(playingTrack.Id));
 
         // Act: 再生中の曲に戻す
         sut.ReturnToPlayingTrackCommand.Execute(null);
@@ -307,7 +307,7 @@ public sealed class SmartTagsViewModelTests
         var audioService = new Mock<IAudioService>();
         audioService.SetupGet(a => a.CurrentTrack).Returns(track);
         var tagService = new SmartTagsApplicationService(new InMemoryTagRepository());
-        tagService.AddTagToTrack(track.FilePath, "NightDrive");
+        tagService.AddTagToTrack(track.Id, "NightDrive");
 
         // Act 1: コンストラクタ直後はタグクラウド・対象曲タグとも未集計であること
         using var sut = new SmartTagsViewModel(tagService, audioService.Object, new ImmediateUiDispatcherStub());
@@ -335,7 +335,7 @@ public sealed class SmartTagsViewModelTests
         var audioService = new Mock<IAudioService>();
         audioService.SetupGet(a => a.CurrentTrack).Returns(track);
         var tagService = new SmartTagsApplicationService(new InMemoryTagRepository());
-        tagService.AddTagToTrack(track.FilePath, "NightDrive");
+        tagService.AddTagToTrack(track.Id, "NightDrive");
         using var toastService = new FakeToastService();
 
         using var sut = new SmartTagsViewModel(

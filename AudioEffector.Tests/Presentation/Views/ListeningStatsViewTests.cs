@@ -6,6 +6,7 @@ using AudioEffector.Application.ApplicationServices;
 using AudioEffector.Application.Common;
 using AudioEffector.Domain.Entities;
 using AudioEffector.Domain.Repositories;
+using AudioEffector.Domain.Services;
 using AudioEffector.Presentation.ViewModels;
 using AudioEffector.Presentation.Views;
 using AudioEffector.Tests.Presentation.Diagnostics;
@@ -182,10 +183,30 @@ public sealed class ListeningStatsViewTests
                 statsService.RecordPlaybackCompleted(selectedOtherAlbumTrack);
             }
 
+            var album1 = new Album("Album 1", "Artist 1", 2026, [playingTrack, sameAlbumTopTrack]);
+            var album2 = new Album("Album 2", "Artist 2", 2026, [selectedOtherAlbumTrack]);
+            var album3 = new Album("Album 3", "Artist 3", 2026, [unplayedAlbumTrack]);
+            var settingsMock = new Mock<ISettingsService>();
+            settingsMock.Setup(s => s.LoadSettings()).Returns(new AppSettings());
+            var libraryService = new LibraryApplicationService(
+                new Mock<ITrackRepository>().Object,
+                new Mock<IFavoriteRepository>().Object,
+                new Mock<IMetadataExtractor>().Object,
+                new InMemoryEventBus());
+            using var libraryViewModel = new LibraryViewModel(libraryService, audioMock.Object, settingsMock.Object);
+            libraryViewModel.Albums.Add(album1);
+            libraryViewModel.Albums.Add(album2);
+            libraryViewModel.Albums.Add(album3);
+            libraryViewModel.Tracks.Add(playingTrack);
+            libraryViewModel.Tracks.Add(sameAlbumTopTrack);
+            libraryViewModel.Tracks.Add(selectedOtherAlbumTrack);
+            libraryViewModel.Tracks.Add(unplayedAlbumTrack);
+
             using var viewModel = new ListeningStatsViewModel(
                 statsService,
                 audioMock.Object,
-                new DispatcherUiDispatcherStub(System.Windows.Threading.Dispatcher.CurrentDispatcher))
+                new DispatcherUiDispatcherStub(System.Windows.Threading.Dispatcher.CurrentDispatcher),
+                libraryViewModel)
             {
                 IsActiveView = true,
             };

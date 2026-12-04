@@ -95,7 +95,7 @@
   - 推移グラフの「日別 / 月別」切替、傾向グラフの「時間帯別 / 曜日別」切替に即時追従し、各バーへのホバーで詳細期間・再生回数・累計再生時間をツールチップ表示する。
 - **設定画面からの全リセット同期・プレイリスト作成通知**:
   - 設定画面で「再生履歴・リスニング統計をすべてリセット」を実行すると、`StatsReset` イベントにより非表示状態を含めて即座に 0 件のエンプティ状態へ同期される。
-  - 「＋ プレイリスト化」の完了通知はモーダル `MessageBox` ではなく非ブロッキングの成功トースト（`IToastService.ShowSuccess`）で表示し、未解決曲の追加不可エラー時は警告トースト（`IToastService.ShowWarning`）で通知する（#714）。
+  - 「＋ プレイリスト化」の完了通知はモーダル `MessageBox` ではなく非ブロッキングの成功トースト（`IToastService.ShowSuccess`、登録曲数は `UserPlaylist.TrackCount` 基準、#809）で表示し、未解決曲の追加不可エラー時は警告トースト（`IToastService.ShowWarning`）で通知する（#714）。
 
 ## 7. パフォーマンス最適化要件
 
@@ -116,3 +116,4 @@
 - 共通スタイル同期（#750）: `LibraryStatsView.xaml` の重複ボタンスタイルを撤去し、`PrimaryButtonStyle` / `SecondaryButtonStyle` / `RankingRowButtonStyle` へ統一。
 - 共通スタイル同期（#752）: `LibraryStatsView.xaml` の期間・カード切替ラジオボタンを `SegmentToggleRadioButtonStyle`、軽量ゲージバーを `CompactGaugeProgressBarStyle` へ統一。
 - 二重透過解消同期（#755）: `LibraryStatsView.xaml` のグラフ内枠およびピークインサイトバナーの入れ子 `SurfacePanelBorderStyle` を `ZebraOddBackgroundBrush`＋`SurfaceCardBorderBrush` へ変更し、二重透過を解消。
+- 参照キー統一同期（#810）: `LibraryStatsViewModel` の TOP 10 ランキング楽曲解決を `RankedTrackStat.TrackId` ベースへ統一（UI レイアウト・操作仕様への変更なし）。

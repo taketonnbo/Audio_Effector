@@ -9,6 +9,7 @@ using System.Windows.Input;
 using AudioEffector.Application.ApplicationServices;
 using AudioEffector.Application.Common;
 using AudioEffector.Domain.Entities;
+using AudioEffector.Domain.ValueObjects;
 using AudioEffector.Presentation.Services;
 using AudioEffector.Presentation.Views;
 using Microsoft.Extensions.DependencyInjection;
@@ -534,7 +535,7 @@ public sealed class LibraryStatsViewModel : ViewModelBase, IDisposable
         UserPlaylist? created = playlistVm.CreatePlaylistWithTracks(playlistName.Trim(), tracks);
         if (created != null)
         {
-            int registeredCount = created.TrackIds.Count > 0 ? created.TrackIds.Count : created.TrackPaths.Count;
+            int registeredCount = created.TrackCount;
             _messageNotifier(
                 string.Format(CultureInfo.InvariantCulture, "プレイリスト「{0}」を作成しました（{1} 曲）。", created.Name, registeredCount),
                 "プレイリスト作成完了",
@@ -694,7 +695,7 @@ public sealed class LibraryStatsViewModel : ViewModelBase, IDisposable
         var tracks = new List<Track>(TopTracks.Count);
         foreach (LibraryStatsTrackItemViewModel item in TopTracks)
         {
-            Track? resolved = ResolveTrackFromLibrary(item.FilePath);
+            Track? resolved = ResolveTrackFromLibrary(item.Stat.TrackId);
             if (resolved != null)
             {
                 tracks.Add(resolved);
@@ -708,8 +709,8 @@ public sealed class LibraryStatsViewModel : ViewModelBase, IDisposable
     {
         return parameter switch
         {
-            LibraryStatsTrackItemViewModel item => ResolveTrackFromLibrary(item.FilePath),
-            Track track => ResolveTrackFromLibrary(track.FilePath),
+            LibraryStatsTrackItemViewModel item => ResolveTrackFromLibrary(item.Stat.TrackId),
+            Track track => ResolveTrackFromLibrary(track.Id),
             _ => null,
         };
     }
@@ -719,7 +720,11 @@ public sealed class LibraryStatsViewModel : ViewModelBase, IDisposable
         var tracks = new List<Track>(TopTracks.Count);
         foreach (LibraryStatsTrackItemViewModel item in TopTracks)
         {
-            tracks.Add(ResolveTrackFromLibrary(item.FilePath) ?? CreateTrackFromRankedStat(item.Stat));
+            Track? resolved = ResolveTrackFromLibrary(item.Stat.TrackId);
+            if (resolved != null)
+            {
+                tracks.Add(resolved);
+            }
         }
 
         return tracks;
@@ -729,22 +734,20 @@ public sealed class LibraryStatsViewModel : ViewModelBase, IDisposable
     {
         return parameter switch
         {
-            LibraryStatsTrackItemViewModel item => ResolveTrackFromLibrary(item.FilePath) ?? CreateTrackFromRankedStat(item.Stat),
+            LibraryStatsTrackItemViewModel item => ResolveTrackFromLibrary(item.Stat.TrackId),
             Track track => track,
             _ => null,
         };
     }
 
-    private Track? ResolveTrackFromLibrary(string? filePath)
+    private Track? ResolveTrackFromLibrary(TrackId trackId)
     {
-        if (string.IsNullOrWhiteSpace(filePath))
+        if (trackId.Value == Guid.Empty)
         {
             return null;
         }
 
-        Track? matched = _libraryViewModel.Tracks.FirstOrDefault(
-            t => !string.IsNullOrWhiteSpace(t.FilePath)
-                 && string.Equals(t.FilePath, filePath, StringComparison.OrdinalIgnoreCase));
+        Track? matched = _libraryViewModel.Tracks.FirstOrDefault(t => t.Id == trackId);
         if (matched != null)
         {
             return matched;
@@ -752,9 +755,7 @@ public sealed class LibraryStatsViewModel : ViewModelBase, IDisposable
 
         foreach (Album album in _libraryViewModel.Albums)
         {
-            matched = album.Tracks.FirstOrDefault(
-                t => !string.IsNullOrWhiteSpace(t.FilePath)
-                     && string.Equals(t.FilePath, filePath, StringComparison.OrdinalIgnoreCase));
+            matched = album.Tracks.FirstOrDefault(t => t.Id == trackId);
             if (matched != null)
             {
                 return matched;
@@ -782,22 +783,6 @@ public sealed class LibraryStatsViewModel : ViewModelBase, IDisposable
         return _libraryViewModel.Albums.FirstOrDefault(a =>
             string.Equals(a.Title, albumItem.AlbumTitle, StringComparison.OrdinalIgnoreCase)
             && string.Equals(a.Artist, albumItem.ArtistName, StringComparison.OrdinalIgnoreCase));
-    }
-
-    private static Track CreateTrackFromRankedStat(RankedTrackStat stat)
-    {
-        TimeSpan estimatedDuration = stat.PlayCount > 0 && stat.TotalListeningDuration > TimeSpan.Zero
-            ? TimeSpan.FromTicks(stat.TotalListeningDuration.Ticks / stat.PlayCount)
-            : TimeSpan.Zero;
-
-        return new Track
-        {
-            FilePath = stat.FilePath,
-            Title = stat.Title,
-            Artist = stat.Artist,
-            Album = stat.Album,
-            Duration = estimatedDuration,
-        };
     }
 
     private void OnStatsUpdated(TrackListeningStat updatedStat)

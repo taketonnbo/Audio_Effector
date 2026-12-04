@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using AudioEffector.Domain.ValueObjects;
 
 namespace AudioEffector.Domain.Entities;
 
@@ -96,6 +97,9 @@ public sealed class RankedTrackStat
     /// <summary>順位（1 始まり）</summary>
     public int Rank { get; }
 
+    /// <summary>楽曲の一意識別ID</summary>
+    public TrackId TrackId { get; }
+
     /// <summary>音声ファイルパス</summary>
     public string FilePath { get; }
 
@@ -124,6 +128,7 @@ public sealed class RankedTrackStat
     /// <see cref="RankedTrackStat"/> を初期化します
     /// </summary>
     /// <param name="rank">順位（1 始まり）</param>
+    /// <param name="trackId">楽曲の一意識別ID</param>
     /// <param name="filePath">音声ファイルパス</param>
     /// <param name="title">楽曲タイトル</param>
     /// <param name="artist">アーティスト名</param>
@@ -134,6 +139,7 @@ public sealed class RankedTrackStat
     /// <param name="ratioPercent">1 位対比の再生回数比率（0〜100）</param>
     public RankedTrackStat(
         int rank,
+        TrackId trackId,
         string filePath,
         string title,
         string artist,
@@ -144,6 +150,7 @@ public sealed class RankedTrackStat
         double ratioPercent)
     {
         Rank = Math.Max(1, rank);
+        TrackId = trackId;
         FilePath = filePath ?? string.Empty;
         Title = title ?? string.Empty;
         Artist = artist ?? string.Empty;

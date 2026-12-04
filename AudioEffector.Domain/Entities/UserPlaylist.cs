@@ -23,7 +23,6 @@ public class UserPlaylist : INotifyPropertyChanged, IEquatable<UserPlaylist>
     /// <summary>
     /// 一意のプレイリストID
     /// </summary>
-    [System.Text.Json.Serialization.JsonIgnore]
     public PlaylistId Id { get; }
 
     /// <summary>
@@ -32,14 +31,8 @@ public class UserPlaylist : INotifyPropertyChanged, IEquatable<UserPlaylist>
     public string Name { get; set; }
 
     /// <summary>
-    /// プレイリストに含まれるトラックのファイルパスリスト（旧互換プロパティ）
+    /// サムネイル表示用のトラックパスリスト（UIバインディング用）
     /// </summary>
-    public List<string> TrackPaths { get; set; } = [];
-
-    /// <summary>
-    /// サムネイル表示用のトラックパリスト（シリアライズ対象外・UIバインディング用）
-    /// </summary>
-    [System.Text.Json.Serialization.JsonIgnore]
     public ObservableCollection<string> ThumbnailTrackPaths
     {
         get => _thumbnailTrackPaths;
@@ -59,25 +52,21 @@ public class UserPlaylist : INotifyPropertyChanged, IEquatable<UserPlaylist>
     /// <summary>
     /// サムネイル1曲目のファイルパス（存在しない場合はnull）
     /// </summary>
-    [System.Text.Json.Serialization.JsonIgnore]
     public string? Thumbnail1 => _thumbnailTrackPaths.Count > 0 ? _thumbnailTrackPaths[0] : null;
 
     /// <summary>
     /// サムネイル2曲目のファイルパス（存在しない場合はnull）
     /// </summary>
-    [System.Text.Json.Serialization.JsonIgnore]
     public string? Thumbnail2 => _thumbnailTrackPaths.Count > 1 ? _thumbnailTrackPaths[1] : null;
 
     /// <summary>
     /// サムネイル3曲目のファイルパス（存在しない場合はnull）
     /// </summary>
-    [System.Text.Json.Serialization.JsonIgnore]
     public string? Thumbnail3 => _thumbnailTrackPaths.Count > 2 ? _thumbnailTrackPaths[2] : null;
 
     /// <summary>
     /// サムネイル4曲目のファイルパス（存在しない場合はnull）
     /// </summary>
-    [System.Text.Json.Serialization.JsonIgnore]
     public string? Thumbnail4 => _thumbnailTrackPaths.Count > 3 ? _thumbnailTrackPaths[3] : null;
 
     private void OnThumbnailTrackPathsChanged(object? sender, EventArgs e)
@@ -100,25 +89,21 @@ public class UserPlaylist : INotifyPropertyChanged, IEquatable<UserPlaylist>
     /// <summary>
     /// プレイリストに含まれるトラックIDのコレクション（順序保持）
     /// </summary>
-    [System.Text.Json.Serialization.JsonIgnore]
     public IReadOnlyList<TrackId> TrackIds => _trackIds.AsReadOnly();
 
     /// <summary>
     /// トラック数
     /// </summary>
-    [System.Text.Json.Serialization.JsonIgnore]
-    public int TrackCount => Math.Max(_trackIds.Count, TrackPaths.Count);
+    public int TrackCount => _trackIds.Count;
 
     /// <summary>
     /// 作成日時
     /// </summary>
-    [System.Text.Json.Serialization.JsonIgnore]
     public DateTime CreatedAt { get; }
 
     /// <summary>
     /// 最終更新日時
     /// </summary>
-    [System.Text.Json.Serialization.JsonIgnore]
     public DateTime UpdatedAt { get; set; }
 
     /// <summary>
@@ -244,26 +229,19 @@ public class UserPlaylist : INotifyPropertyChanged, IEquatable<UserPlaylist>
     public void Clear()
     {
         _trackIds.Clear();
-        TrackPaths.Clear();
         UpdatedAt = DateTime.UtcNow;
     }
 
     /// <summary>
-    /// プレイリスト内の収録トラック ID およびファイルパス一覧を順序を保って一括置換します
+    /// プレイリスト内の収録トラック ID 一覧を順序を保って一括置換します
     /// </summary>
     /// <param name="trackIds">新しいトラック ID 一覧</param>
-    /// <param name="trackPaths">新しいファイルパス一覧</param>
-    public void ReplaceTracks(IEnumerable<TrackId> trackIds, IEnumerable<string> trackPaths)
+    public void ReplaceTracks(IEnumerable<TrackId> trackIds)
     {
         ArgumentNullException.ThrowIfNull(trackIds);
-        ArgumentNullException.ThrowIfNull(trackPaths);
 
         _trackIds.Clear();
         _trackIds.AddRange(trackIds);
-
-        TrackPaths = trackPaths is List<string> list
-            ? new List<string>(list)
-            : new List<string>(trackPaths);
 
         UpdatedAt = DateTime.UtcNow;
     }

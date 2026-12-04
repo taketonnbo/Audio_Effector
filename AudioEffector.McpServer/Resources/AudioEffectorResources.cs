@@ -164,7 +164,7 @@ public sealed class AudioEffectorResources
         cancellationToken.ThrowIfCancellationRequested();
 
         IReadOnlyList<Track> allTracks = await _trackRepository
-            .GetAllAsync(cancellationToken)
+            .GetAvailableAsync(cancellationToken)
             .ConfigureAwait(false)
             ?? Array.Empty<Track>();
 
@@ -173,7 +173,7 @@ public sealed class AudioEffectorResources
             IReadOnlyList<FavoriteTrackEntry> favoriteEntries = await _libraryService
                 .GetFavoriteEntriesAsync(cancellationToken)
                 .ConfigureAwait(false);
-            FavoriteTrackMatcher.Reconcile(favoriteEntries, allTracks);
+            LibraryApplicationService.ApplyFavorites(favoriteEntries, allTracks);
             AlbumGroupingResolver.ResolveAndApply(allTracks);
         }
 
@@ -202,7 +202,7 @@ public sealed class AudioEffectorResources
         cancellationToken.ThrowIfCancellationRequested();
 
         IReadOnlyList<Track> allTracks = await _trackRepository
-            .GetAllAsync(cancellationToken)
+            .GetAvailableAsync(cancellationToken)
             .ConfigureAwait(false)
             ?? Array.Empty<Track>();
 

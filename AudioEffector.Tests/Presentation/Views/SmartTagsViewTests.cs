@@ -160,7 +160,7 @@ public sealed class SmartTagsViewTests
             audioService.SetupGet(a => a.CurrentTrack).Returns(track);
 
             var tagService = new SmartTagsApplicationService(new InMemoryTagRepository());
-            tagService.AddTagToTrack(track.FilePath, "Chill");
+            tagService.AddTagToTrack(track.Id, "Chill");
 
             var dispatcherStub = new DispatcherUiDispatcherStub(System.Windows.Threading.Dispatcher.CurrentDispatcher);
             using var vm = new SmartTagsViewModel(tagService, audioService.Object, dispatcherStub);

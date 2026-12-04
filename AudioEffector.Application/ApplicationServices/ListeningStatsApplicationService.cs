@@ -6,11 +6,12 @@ using System.Linq;
 using System.Text.Json;
 using AudioEffector.Domain.Entities;
 using AudioEffector.Domain.Repositories;
+using AudioEffector.Domain.ValueObjects;
 
 namespace AudioEffector.Application.ApplicationServices;
 
 /// <summary>
-/// 楽曲の再生完了イベントを購読して累計統計・日時毎再生履歴を永続化し、
+/// 楽曲の再生完了イベントを購読して累計統計・日時毎再生履歴を <see cref="TrackId"/> ベースで永続化し、
 /// 楽曲別統計および全体・アルバム別のよく聴く曲 TOP N を提供するアプリケーションサービスです。
 /// </summary>
 public sealed class ListeningStatsApplicationService : IDisposable
@@ -19,9 +20,6 @@ public sealed class ListeningStatsApplicationService : IDisposable
     /// よく聴く曲ランキングの既定表示件数
     /// </summary>
     public const int DefaultTopCount = 5;
-
-    private const string UnknownAlbumName = "Unknown Album";
-    private const string UnknownArtistName = "Unknown Artist";
 
     private readonly IListeningStatsRepository _repository;
     private readonly IAudioService _audioService;
@@ -63,7 +61,7 @@ public sealed class ListeningStatsApplicationService : IDisposable
     /// <returns>更新後の楽曲統計（対象外または永続化不可時は null）</returns>
     public TrackListeningStat? RecordPlaybackCompleted(Track? track)
     {
-        if (_disposed || track == null || string.IsNullOrWhiteSpace(track.FilePath))
+        if (_disposed || track == null || track.Id.Value == Guid.Empty)
         {
             return null;
         }
@@ -76,14 +74,14 @@ public sealed class ListeningStatsApplicationService : IDisposable
         {
             _repository.Update(data =>
             {
-                TrackListeningStat? existing = data.FindTrackStat(track.FilePath);
+                TrackListeningStat? existing = data.FindTrackStat(track.Id);
                 if (existing == null)
                 {
                     existing = TrackListeningStat.FromTrack(track);
                     data.TrackStats.Add(existing);
                 }
 
-                existing.RecordPlaybackCompleted(track, playedAt, playedDuration);
+                existing.RecordPlaybackCompleted(playedAt, playedDuration);
                 data.PlayEvents.Add(TrackPlayEvent.FromTrack(track, playedAt, playedDuration));
                 updatedStat = existing.Clone();
             });
@@ -103,13 +101,13 @@ public sealed class ListeningStatsApplicationService : IDisposable
     }
 
     /// <summary>
-    /// 指定されたファイルパスに紐づく楽曲の累計統計を取得します
+    /// 指定されたトラックIDに紐づく楽曲の累計統計を取得します
     /// </summary>
-    /// <param name="filePath">検索対象の音声ファイルパス</param>
+    /// <param name="trackId">検索対象のトラックID</param>
     /// <returns>該当楽曲の累計統計（未記録またはファイル読込失敗時は null）</returns>
-    public TrackListeningStat? GetTrackStat(string? filePath)
+    public TrackListeningStat? GetTrackStat(TrackId trackId)
     {
-        if (string.IsNullOrWhiteSpace(filePath))
+        if (trackId.Value == Guid.Empty)
         {
             return null;
         }
@@ -117,7 +115,7 @@ public sealed class ListeningStatsApplicationService : IDisposable
         try
         {
             ListeningStatsData data = _repository.Load();
-            return data.FindTrackStat(filePath)?.Clone();
+            return data.FindTrackStat(trackId)?.Clone();
         }
         catch (Exception ex) when (IsStorageUnavailable(ex))
         {
@@ -151,85 +149,40 @@ public sealed class ListeningStatsApplicationService : IDisposable
     }
 
     /// <summary>
-    /// 指定されたアルバムに属する楽曲のみを対象として、累計再生回数降順でよく聴く曲 TOP N を取得します
+    /// 指定されたアルバムに属する楽曲ID一覧を対象として、累計再生回数降順でよく聴く曲 TOP N を取得します
     /// </summary>
-    /// <param name="albumTrackFilePaths">
-    /// 対象アルバムに属する全楽曲のファイルパス一覧（非 null の場合は厳密パス一致のみで絞り込み、有効パス 0 件なら空一覧を返します。null の場合のみメタデータ一致へフォールバックします）
-    /// </param>
-    /// <param name="albumName">
-    /// ファイルパス一覧を解決できない場合のフォールバック用アルバム名（空または既定の不明アルバム名は無効）
-    /// </param>
-    /// <param name="artistName">
-    /// フォールバック時に同名別アーティストのアルバム混入を防ぐためのアーティスト名（空または既定の不明アーティスト名の場合は同様に不明アーティスト曲のみ一致）
-    /// </param>
+    /// <param name="albumTrackIds">対象アルバムに属する全楽曲のトラックID一覧</param>
     /// <param name="count">取得件数上限（1 以上、既定 5 件）</param>
     /// <returns>対象アルバム内で再生回数降順に並んだ楽曲統計一覧</returns>
     public IReadOnlyList<TrackListeningStat> GetTopPlayedTracksForAlbum(
-        IReadOnlyCollection<string>? albumTrackFilePaths,
-        string? albumName = null,
-        string? artistName = null,
+        IReadOnlyCollection<TrackId>? albumTrackIds,
         int count = DefaultTopCount)
     {
-        if (count <= 0)
+        if (count <= 0 || albumTrackIds == null || albumTrackIds.Count == 0)
         {
             return Array.Empty<TrackListeningStat>();
         }
 
-        if (albumTrackFilePaths != null)
+        var idSet = new HashSet<TrackId>(albumTrackIds.Count);
+        foreach (TrackId id in albumTrackIds)
         {
-            var pathSet = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            foreach (string path in albumTrackFilePaths)
+            if (id.Value != Guid.Empty)
             {
-                if (!string.IsNullOrWhiteSpace(path))
-                {
-                    pathSet.Add(path);
-                }
-            }
-
-            if (pathSet.Count == 0)
-            {
-                return Array.Empty<TrackListeningStat>();
-            }
-
-            try
-            {
-                ListeningStatsData data = _repository.Load();
-                return SelectTopPlayed(
-                    data.TrackStats.Where(stat => pathSet.Contains(stat.FilePath)),
-                    count);
-            }
-            catch (Exception ex) when (IsStorageUnavailable(ex))
-            {
-                Trace.TraceWarning($"アルバム内よく聴く曲ランキングの取得に失敗しました: {ex.Message}");
-                return Array.Empty<TrackListeningStat>();
+                idSet.Add(id);
             }
         }
 
-        string? normalizedAlbum = NormalizeMeaningfulMetadata(albumName, UnknownAlbumName);
-        if (normalizedAlbum == null)
+        if (idSet.Count == 0)
         {
             return Array.Empty<TrackListeningStat>();
         }
-
-        string? normalizedArtist = NormalizeMeaningfulMetadata(artistName, UnknownArtistName);
 
         try
         {
             ListeningStatsData data = _repository.Load();
-            IEnumerable<TrackListeningStat> filtered = data.TrackStats.Where(stat =>
-            {
-                if (!string.Equals(stat.Album?.Trim(), normalizedAlbum, StringComparison.OrdinalIgnoreCase))
-                {
-                    return false;
-                }
-
-                string? statArtist = NormalizeMeaningfulMetadata(stat.Artist, UnknownArtistName);
-                return normalizedArtist == null
-                    ? statArtist == null
-                    : string.Equals(statArtist, normalizedArtist, StringComparison.OrdinalIgnoreCase);
-            });
-
-            return SelectTopPlayed(filtered, count);
+            return SelectTopPlayed(
+                data.TrackStats.Where(stat => idSet.Contains(stat.TrackId)),
+                count);
         }
         catch (Exception ex) when (IsStorageUnavailable(ex))
         {
@@ -247,23 +200,10 @@ public sealed class ListeningStatsApplicationService : IDisposable
             .OrderByDescending(stat => stat.PlayCount)
             .ThenByDescending(stat => stat.TotalListeningDuration)
             .ThenByDescending(stat => stat.LastPlayedAt)
-            .ThenBy(stat => stat.Title, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(stat => stat.TrackId.Value)
             .Take(count)
             .Select(stat => stat.Clone())
             .ToList();
-    }
-
-    private static string? NormalizeMeaningfulMetadata(string? value, string unknownSentinel)
-    {
-        if (string.IsNullOrWhiteSpace(value))
-        {
-            return null;
-        }
-
-        string trimmed = value.Trim();
-        return string.Equals(trimmed, unknownSentinel, StringComparison.OrdinalIgnoreCase)
-            ? null
-            : trimmed;
     }
 
     /// <summary>

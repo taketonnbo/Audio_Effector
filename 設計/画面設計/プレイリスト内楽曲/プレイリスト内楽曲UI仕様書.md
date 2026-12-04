@@ -57,7 +57,7 @@
 
 - **楽曲再生**: 行のクリックで親ウィンドウ（`MainViewModel`）の `PlayTrackCommand` を実行し、再生を開始する。
 - **プレイリストからの除外 vs ライブラリからの削除の区別**:
-  - **行右端の「`-`」ボタン (`PlaylistViewModel.RemoveFromPlaylistCommand`)**: 共通カスタムダイアログ（`IDialogService` / `CommonMessageDialog`、破壊的操作確認として安全側「いいえ」既定）を表示した上で、**現在のプレイリストからのみ該当曲を除外**し、2×2サムネイルを再計算して `playlists.json` を即時保存するとともに情報トースト通知（`IToastService.ShowInfo`）を発行する（ライブラリ本体からは削除されない。保存失敗時の警告通知も `IDialogService` 経由で表示する、#714）。
+  - **行右端の「`-`」ボタン (`PlaylistViewModel.RemoveFromPlaylistCommand`)**: 共通カスタムダイアログ（`IDialogService` / `CommonMessageDialog`、破壊的操作確認として安全側「いいえ」既定）を表示した上で、**現在のプレイリストからのみ該当曲（`TrackId`）を除外**し、2×2サムネイルを再計算して `playlists.json`（`TrackIds` 一本化形式、#809）を即時保存するとともに情報トースト通知（`IToastService.ShowInfo`）を発行する（ライブラリ本体からは削除されない。保存失敗時の警告通知も `IDialogService` 経由で表示する、#714）。
   - **右クリックメニューの「削除」 (`MainViewModel.DeleteTrackCommand`)**: ライブラリ全体（およびお気に入り）から該当曲を除外する。
 - **その他の右クリックメニュー**: 「再生 / 停止」「次に再生」「最後に再生」「お気に入りに追加 / 解除」「プレイリストに追加...」「プロパティ」「ファイルの場所を開く」。
 - **一覧へ戻る**: ヘッダー右上の `X` ボタンは `ShowPlaylistSelectorCommand` を実行し、`PlaylistSelectorView`（プレイリスト一覧）へ戻る。
@@ -86,3 +86,4 @@
 - 2ペイン右ペイン統合刷新（#736）: 旧 `PlaylistTracksView.xaml` を廃止し、`PlaylistSelectorView.xaml` の右ペイン（コンパクト Hero ヘッダー・一括再生/シャッフル/名前変更/削除・楽曲内検索・固定列ヘッダー・仮想化楽曲テーブル・星アイコンお気に入りトグル・除外 `✕` ボタン・Empty State）へ統合。
 - D&D曲順並び替え実装（#737）: 右ペイン楽曲行左端にドラッグハンドル（`≡`）と `QueueInsertionAdorner`（`NeonCyanBrush` 水平ライン）による D&D 曲順並び替え・`PlaylistViewModel.ReorderTrackAsync`（即時永続化・サムネイル再計算・失敗時ロールバック・検索フィルタ中無効化）を実装。
 - 追加ダイアログ連携同期（#738）: `PlaylistViewModel.ShowAddTracksDialog` から複数曲追加時の件数（`tracks.Count`）を `PlaylistSelectionDialog` へ渡すよう更新。
+- 参照キー統一同期（#810）: `PlaylistViewModel` のお気に入り状態適用を `TrackId` ベースへ統一（UI レイアウト・操作仕様への変更なし）。
