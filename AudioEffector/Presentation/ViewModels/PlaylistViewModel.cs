@@ -1432,7 +1432,7 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
 
         EnsurePlaylistsLoaded();
 
-        var dialog = new PlaylistSelectionDialog(UserPlaylists, tracks[0]);
+        var dialog = new PlaylistSelectionDialog(UserPlaylists, tracks[0], tracks.Count);
         SetDialogOwner(dialog);
         if (dialog.ShowDialog() != true || dialog.SelectedPlaylist == null)
         {
