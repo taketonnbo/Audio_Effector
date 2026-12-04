@@ -8,6 +8,7 @@ using AudioEffector.Application.Common;
 using AudioEffector.Domain.Entities;
 using AudioEffector.Domain.Repositories;
 using AudioEffector.Presentation.ViewModels;
+using AudioEffector.Tests.Presentation.Helpers;
 using Moq;
 using Xunit;
 
@@ -380,5 +381,220 @@ public class FavoritesViewModelTests
         {
             throw threadEx;
         }
+    }
+
+    /// <summary>
+    /// SortByColumnCommand に 5 カラムのキーを指定した際、対象カラムの昇順へ切り替わり SelectedSortOptionItem と同期することを検証します。
+    /// </summary>
+    [Theory]
+    [InlineData("Title", "タイトル")]
+    [InlineData("Artist", "アーティスト")]
+    [InlineData("Album", "アルバム")]
+    [InlineData("Genre", "ジャンル")]
+    [InlineData("Duration", "時間")]
+    public void SortByColumnCommand_5カラムそれぞれの指定時_対象カラム昇順へ切り替わりツールバー選択項目と同期する(
+        string sortKey,
+        string expectedDisplayName)
+    {
+        // Arrange
+        // 5 カラムすべてで互いに異なる昇順順序となるようデータを構成する
+        var trackC = CreateTrack("Charlie", "Amy", "Moon", "Jazz", 300, @"C:\Music\c.flac");
+        var trackA = CreateTrack("Alpha", "Ken", "Sun", "Ambient", 240, @"C:\Music\a.flac");
+        var trackB = CreateTrack("Bravo", "Zed", "Earth", "Rock", 120, @"C:\Music\b.flac");
+        var (library, audioMock, _) = CreateTestContext([trackC, trackA, trackB], [trackC, trackA, trackB]);
+        using var sut = new FavoritesViewModel(library, audioMock.Object, TimeSpan.Zero);
+        sut.IsActiveView = true;
+
+        // Act
+        sut.SortByColumnCommand.Execute(sortKey);
+
+        // Assert
+        Assert.Equal(sortKey, sut.SelectedSortOption);
+        Assert.Equal(sortKey, sut.SelectedSortOptionItem.Key);
+        Assert.Equal(expectedDisplayName, sut.SelectedSortOptionItem.DisplayName);
+        Assert.True(sut.IsAscending);
+        string[] expectedTitles = sortKey switch
+        {
+            "Title" => ["Alpha", "Bravo", "Charlie"],
+            "Artist" => ["Charlie", "Alpha", "Bravo"],
+            "Album" => ["Bravo", "Charlie", "Alpha"],
+            "Genre" => ["Alpha", "Charlie", "Bravo"],
+            "Duration" => ["Bravo", "Alpha", "Charlie"],
+            _ => throw new InvalidOperationException(),
+        };
+        Assert.Equal(expectedTitles, sut.FilteredTracks.Select(t => t.Title).ToArray());
+    }
+
+    /// <summary>
+    /// 現在ソート中の同一カラムを SortByColumnCommand で再クリックした際、昇順と降順が交互に切り替わることを検証します。
+    /// </summary>
+    [Fact]
+    public void SortByColumnCommand_同一カラム再クリック時_昇順と降順が交互に切り替わる()
+    {
+        // Arrange
+        var track1 = CreateTrack("Beta", "Artist", "Album", "Pop", 300, @"C:\Music\b.flac");
+        var track2 = CreateTrack("Alpha", "Artist", "Album", "Pop", 120, @"C:\Music\a.flac");
+        var (library, audioMock, _) = CreateTestContext([track1, track2], [track1, track2]);
+        using var sut = new FavoritesViewModel(library, audioMock.Object, TimeSpan.Zero);
+        sut.IsActiveView = true;
+        sut.SortByColumnCommand.Execute("Duration");
+        Assert.True(sut.IsAscending);
+        Assert.Equal(["Alpha", "Beta"], sut.FilteredTracks.Select(t => t.Title).ToArray());
+
+        // Act 1: 同一列再クリックで降順へ
+        sut.SortByColumnCommand.Execute("Duration");
+        var descendingTitles = sut.FilteredTracks.Select(t => t.Title).ToArray();
+        bool isAscendingAfterSecondClick = sut.IsAscending;
+
+        // Act 2: 再クリックで昇順へ戻る
+        sut.SortByColumnCommand.Execute("Duration");
+        var ascendingTitles = sut.FilteredTracks.Select(t => t.Title).ToArray();
+        bool isAscendingAfterThirdClick = sut.IsAscending;
+
+        // Assert
+        Assert.False(isAscendingAfterSecondClick);
+        Assert.Equal(["Beta", "Alpha"], descendingTitles);
+        Assert.True(isAscendingAfterThirdClick);
+        Assert.Equal(["Alpha", "Beta"], ascendingTitles);
+    }
+
+    /// <summary>
+    /// 降順ソート中に別カラムへ切り替えた際、昇順へリセットされつつ FilteredTracks の再構築が 1 回のみ実行されることを検証します。
+    /// </summary>
+    [Fact]
+    public void SortByColumnCommand_降順から別カラムへ切替時_昇順へリセットされ再構築が1回のみ実行される()
+    {
+        // Arrange
+        var track1 = CreateTrack("Beta", "Zed", "Album", "Pop", 180, @"C:\Music\b.flac");
+        var track2 = CreateTrack("Alpha", "Amy", "Album", "Pop", 180, @"C:\Music\a.flac");
+        var (library, audioMock, _) = CreateTestContext([track1, track2], [track1, track2]);
+        using var sut = new FavoritesViewModel(library, audioMock.Object, TimeSpan.Zero);
+        sut.IsActiveView = true;
+        sut.SelectedSortOption = "Title";
+        sut.IsAscending = false;
+        int refreshCount = 0;
+        sut.FilteredTracks.CollectionChanged += (_, _) => refreshCount++;
+
+        // Act
+        sut.SortByColumnCommand.Execute("Artist");
+
+        // Assert
+        Assert.Equal("Artist", sut.SelectedSortOption);
+        Assert.True(sut.IsAscending);
+        Assert.Equal(1, refreshCount);
+        Assert.Equal(["Alpha", "Beta"], sut.FilteredTracks.Select(t => t.Title).ToArray());
+    }
+
+    /// <summary>
+    /// SortByColumnCommand に未知キー・空文字・null が渡された場合、例外を送出せず既存のソート状態を維持することを検証します。
+    /// </summary>
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData("Unknown")]
+    [InlineData("Format")]
+    public void SortByColumnCommand_不正キーまたはnull指定時_例外を送出せず既存状態を維持する(string? invalidKey)
+    {
+        // Arrange
+        var track1 = CreateTrack("Beta", "Artist", "Album", "Rock", 180, @"C:\Music\b.flac");
+        var track2 = CreateTrack("Alpha", "Artist", "Album", "Jazz", 180, @"C:\Music\a.flac");
+        var (library, audioMock, _) = CreateTestContext([track1, track2], [track1, track2]);
+        using var sut = new FavoritesViewModel(library, audioMock.Object, TimeSpan.Zero);
+        sut.IsActiveView = true;
+        sut.SelectedSortOption = "Genre";
+        sut.IsAscending = false;
+        int refreshCount = 0;
+        sut.FilteredTracks.CollectionChanged += (_, _) => refreshCount++;
+
+        // Act
+        sut.SortByColumnCommand.Execute(invalidKey);
+
+        // Assert
+        Assert.Equal("Genre", sut.SelectedSortOption);
+        Assert.False(sut.IsAscending);
+        Assert.Equal(0, refreshCount);
+    }
+
+    /// <summary>
+    /// FavoritesView の列ヘッダーボタン操作によりソート基準・方向インジケーターおよびツールバー SortComboBox が連動することを検証します。
+    /// </summary>
+    [Fact]
+    public void FavoritesView_列ヘッダーボタン操作時_ソート状態とインジケーターおよびSortComboBoxが連動する()
+    {
+        WpfStaTestHelper.RunInStaThread(() =>
+        {
+            // Arrange
+            var appResources = System.Windows.Application.Current?.Resources;
+            if (appResources != null)
+            {
+                if (!appResources.Contains("BoolToVis"))
+                {
+                    appResources["BoolToVis"] = new AudioEffector.Presentation.Converters.BoolToVisConverter();
+                }
+
+                if (!appResources.Contains("InvertBool"))
+                {
+                    appResources["InvertBool"] = new AudioEffector.Presentation.Converters.InvertBoolConverter();
+                }
+            }
+
+            var track1 = CreateTrack("Beta", "Zed", "Moon", "Rock", 300, string.Empty);
+            var track2 = CreateTrack("Alpha", "Amy", "Earth", "Ambient", 120, string.Empty);
+            var (library, audioMock, _) = CreateTestContext([track1, track2], [track1, track2]);
+            using var sut = new FavoritesViewModel(library, audioMock.Object, TimeSpan.Zero);
+            sut.IsActiveView = true;
+
+            using var listener = new AudioEffector.Tests.Presentation.Diagnostics.BindingErrorTraceListener();
+            var view = new AudioEffector.Presentation.Views.FavoritesView();
+            view.Resources.MergedDictionaries.Add(new System.Windows.ResourceDictionary
+            {
+                Source = new Uri("pack://application:,,,/AudioEffector;component/Presentation/Themes/DarkTheme.xaml"),
+            });
+            view.Resources.MergedDictionaries.Add(new System.Windows.ResourceDictionary
+            {
+                Source = new Uri("pack://application:,,,/AudioEffector;component/Presentation/Themes/ScrollBarResources.xaml"),
+            });
+            view.Resources.MergedDictionaries.Add(new System.Windows.ResourceDictionary
+            {
+                Source = new Uri("pack://application:,,,/AudioEffector;component/Presentation/Themes/CommonControlStyles.xaml"),
+            });
+            view.DataContext = sut;
+            view.Measure(new System.Windows.Size(900, 600));
+            view.Arrange(new System.Windows.Rect(0, 0, 900, 600));
+            view.UpdateLayout();
+
+            var artistButton = Assert.IsType<System.Windows.Controls.Button>(view.FindName("ArtistColumnHeaderButton"));
+            var titleIndicator = Assert.IsType<System.Windows.Controls.TextBlock>(view.FindName("TitleSortIndicator"));
+            var artistIndicator = Assert.IsType<System.Windows.Controls.TextBlock>(view.FindName("ArtistSortIndicator"));
+            var sortComboBox = Assert.IsType<System.Windows.Controls.ComboBox>(view.FindName("SortComboBox"));
+
+            // 初期状態: Registered のため列インジケーターはすべて非表示
+            Assert.Equal(System.Windows.Visibility.Collapsed, titleIndicator.Visibility);
+            Assert.Equal(System.Windows.Visibility.Collapsed, artistIndicator.Visibility);
+
+            // Act 1: アーティスト列ヘッダーをワンクリック（Artist 昇順）
+            Assert.NotNull(artistButton.Command);
+            artistButton.Command.Execute(artistButton.CommandParameter);
+            view.UpdateLayout();
+
+            var afterFirstClickComboItem = Assert.IsType<AllSongsSortOption>(sortComboBox.SelectedItem);
+            var artistVisAfterFirst = artistIndicator.Visibility;
+            var artistTextAfterFirst = artistIndicator.Text;
+
+            // Act 2: アーティスト列ヘッダーを再クリック（Artist 降順）
+            artistButton.Command.Execute(artistButton.CommandParameter);
+            view.UpdateLayout();
+
+            // Assert
+            Assert.False(listener.HasErrors, $"FavoritesView でバインディングエラーが検出されました: {string.Join("; ", listener.Errors)}");
+            Assert.Equal("Artist", afterFirstClickComboItem.Key);
+            Assert.Equal(System.Windows.Visibility.Visible, artistVisAfterFirst);
+            Assert.Equal("▲", artistTextAfterFirst);
+            Assert.False(sut.IsAscending);
+            Assert.Equal(System.Windows.Visibility.Visible, artistIndicator.Visibility);
+            Assert.Equal("▼", artistIndicator.Text);
+            Assert.Equal(["Beta", "Alpha"], sut.FilteredTracks.Select(t => t.Title).ToArray());
+        });
     }
 }
