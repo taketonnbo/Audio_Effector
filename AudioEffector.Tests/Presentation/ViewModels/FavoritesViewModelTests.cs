@@ -72,7 +72,7 @@ public class FavoritesViewModelTests
         return (libraryVm, audioMock, storedFavorites);
     }
 
-    private static Track CreateTrack(string title, string artist, string album, string genre, int seconds, string filePath)
+    private static Track CreateTrack(string title, string artist, string album, string genre, int seconds, string filePath, string format = "FLAC")
     {
         return new Track
         {
@@ -82,7 +82,7 @@ public class FavoritesViewModelTests
             Genre = genre,
             Duration = TimeSpan.FromSeconds(seconds),
             FilePath = filePath,
-            Format = "FLAC",
+            Format = format,
         };
     }
 
@@ -384,23 +384,24 @@ public class FavoritesViewModelTests
     }
 
     /// <summary>
-    /// SortByColumnCommand に 5 カラムのキーを指定した際、対象カラムの昇順へ切り替わり SelectedSortOptionItem と同期することを検証します。
+    /// SortByColumnCommand に 6 カラムのキーを指定した際、対象カラムの昇順へ切り替わり SelectedSortOptionItem と同期することを検証します。
     /// </summary>
     [Theory]
     [InlineData("Title", "タイトル")]
     [InlineData("Artist", "アーティスト")]
     [InlineData("Album", "アルバム")]
-    [InlineData("Genre", "ジャンル")]
     [InlineData("Duration", "時間")]
-    public void SortByColumnCommand_5カラムそれぞれの指定時_対象カラム昇順へ切り替わりツールバー選択項目と同期する(
+    [InlineData("Format", "形式")]
+    [InlineData("Genre", "ジャンル")]
+    public void SortByColumnCommand_6カラムそれぞれの指定時_対象カラム昇順へ切り替わりツールバー選択項目と同期する(
         string sortKey,
         string expectedDisplayName)
     {
         // Arrange
-        // 5 カラムすべてで互いに異なる昇順順序となるようデータを構成する
-        var trackC = CreateTrack("Charlie", "Amy", "Moon", "Jazz", 300, @"C:\Music\c.flac");
-        var trackA = CreateTrack("Alpha", "Ken", "Sun", "Ambient", 240, @"C:\Music\a.flac");
-        var trackB = CreateTrack("Bravo", "Zed", "Earth", "Rock", 120, @"C:\Music\b.flac");
+        // 6 カラムすべてで互いに異なる昇順順序となるようデータを構成する
+        var trackC = CreateTrack("Charlie", "Amy", "Moon", "Jazz", 300, @"C:\Music\c.flac", format: "AAC");
+        var trackA = CreateTrack("Alpha", "Ken", "Sun", "Ambient", 240, @"C:\Music\a.flac", format: "WAV");
+        var trackB = CreateTrack("Bravo", "Zed", "Earth", "Rock", 120, @"C:\Music\b.flac", format: "FLAC");
         var (library, audioMock, _) = CreateTestContext([trackC, trackA, trackB], [trackC, trackA, trackB]);
         using var sut = new FavoritesViewModel(library, audioMock.Object, TimeSpan.Zero);
         sut.IsActiveView = true;
@@ -418,8 +419,9 @@ public class FavoritesViewModelTests
             "Title" => ["Alpha", "Bravo", "Charlie"],
             "Artist" => ["Charlie", "Alpha", "Bravo"],
             "Album" => ["Bravo", "Charlie", "Alpha"],
-            "Genre" => ["Alpha", "Charlie", "Bravo"],
             "Duration" => ["Bravo", "Alpha", "Charlie"],
+            "Format" => ["Charlie", "Bravo", "Alpha"],
+            "Genre" => ["Alpha", "Charlie", "Bravo"],
             _ => throw new InvalidOperationException(),
         };
         Assert.Equal(expectedTitles, sut.FilteredTracks.Select(t => t.Title).ToArray());
@@ -493,7 +495,7 @@ public class FavoritesViewModelTests
     [InlineData("")]
     [InlineData("   ")]
     [InlineData("Unknown")]
-    [InlineData("Format")]
+    [InlineData("Bitrate")]
     public void SortByColumnCommand_不正キーまたはnull指定時_例外を送出せず既存状態を維持する(string? invalidKey)
     {
         // Arrange

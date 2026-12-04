@@ -180,11 +180,12 @@ public sealed class AllSongsViewModelTests
         var options = sut.SortOptions;
 
         // Assert
-        Assert.Equal(5, options.Count);
+        Assert.Equal(6, options.Count);
         Assert.Contains(options, o => o.Key == "Title" && o.DisplayName == "タイトル");
         Assert.Contains(options, o => o.Key == "Artist" && o.DisplayName == "アーティスト");
         Assert.Contains(options, o => o.Key == "Album" && o.DisplayName == "アルバム");
         Assert.Contains(options, o => o.Key == "Duration" && o.DisplayName == "時間");
+        Assert.Contains(options, o => o.Key == "Format" && o.DisplayName == "形式");
         Assert.Contains(options, o => o.Key == "Genre" && o.DisplayName == "ジャンル");
     }
 
@@ -912,15 +913,16 @@ public sealed class AllSongsViewModelTests
     }
 
     /// <summary>
-    /// SortByColumnCommand に 5 カラムのキーを指定した際、対象カラムの昇順へ切り替わり SelectedSortOptionItem と同期することを検証します。
+    /// SortByColumnCommand に 6 カラムのキーを指定した際、対象カラムの昇順へ切り替わり SelectedSortOptionItem と同期することを検証します。
     /// </summary>
     [Theory]
     [InlineData("Title", "タイトル")]
     [InlineData("Artist", "アーティスト")]
     [InlineData("Album", "アルバム")]
-    [InlineData("Genre", "ジャンル")]
     [InlineData("Duration", "時間")]
-    public void SortByColumnCommand_5カラムそれぞれの指定時_対象カラム昇順へ切り替わりツールバー選択項目と同期する(
+    [InlineData("Format", "形式")]
+    [InlineData("Genre", "ジャンル")]
+    public void SortByColumnCommand_6カラムそれぞれの指定時_対象カラム昇順へ切り替わりツールバー選択項目と同期する(
         string sortKey,
         string expectedDisplayName)
     {
@@ -928,10 +930,10 @@ public sealed class AllSongsViewModelTests
         var (sut, library, _) = CreateSut();
         using var _lib = library;
         using var _sut = sut;
-        // 5 カラムすべてで互いに異なる昇順順序となるようデータを構成する
-        library.Tracks.Add(CreateTrack("Charlie", artist: "Amy", album: "Moon", duration: TimeSpan.FromMinutes(5), genre: "Jazz"));
-        library.Tracks.Add(CreateTrack("Alpha", artist: "Ken", album: "Sun", duration: TimeSpan.FromMinutes(4), genre: "Ambient"));
-        library.Tracks.Add(CreateTrack("Bravo", artist: "Zed", album: "Earth", duration: TimeSpan.FromMinutes(2), genre: "Rock"));
+        // 6 カラムすべてで互いに異なる昇順順序となるようデータを構成する
+        library.Tracks.Add(CreateTrack("Charlie", artist: "Amy", album: "Moon", duration: TimeSpan.FromMinutes(5), genre: "Jazz", format: "AAC"));
+        library.Tracks.Add(CreateTrack("Alpha", artist: "Ken", album: "Sun", duration: TimeSpan.FromMinutes(4), genre: "Ambient", format: "WAV"));
+        library.Tracks.Add(CreateTrack("Bravo", artist: "Zed", album: "Earth", duration: TimeSpan.FromMinutes(2), genre: "Rock", format: "FLAC"));
         // 初期値が Title のため、Title テスト時は一度別列へ切り替えてから実行する
         if (sortKey == "Title")
         {
@@ -952,8 +954,9 @@ public sealed class AllSongsViewModelTests
             "Title" => ["Alpha", "Bravo", "Charlie"],
             "Artist" => ["Charlie", "Alpha", "Bravo"],
             "Album" => ["Bravo", "Charlie", "Alpha"],
-            "Genre" => ["Alpha", "Charlie", "Bravo"],
             "Duration" => ["Bravo", "Alpha", "Charlie"],
+            "Format" => ["Charlie", "Bravo", "Alpha"],
+            "Genre" => ["Alpha", "Charlie", "Bravo"],
             _ => throw new InvalidOperationException(),
         };
         Assert.Equal(expectedTitles, sut.FilteredTracks.Select(t => t.Title).ToArray());
@@ -1026,7 +1029,7 @@ public sealed class AllSongsViewModelTests
     [InlineData("")]
     [InlineData("   ")]
     [InlineData("Unknown")]
-    [InlineData("Format")]
+    [InlineData("Bitrate")]
     public void SortByColumnCommand_不正キーまたはnull指定時_例外を送出せず既存状態を維持する(string? invalidKey)
     {
         // Arrange
