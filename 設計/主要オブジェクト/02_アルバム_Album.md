@@ -11,7 +11,7 @@
 > [!IMPORTANT]
 > **コレクション / シングル構成**:
 > - **コレクション表示**:
->   - `LibraryView.xaml`: グリッド表示（カード形式）とリスト表示（行形式）をツールバーの `ToggleViewCommand` で切り替え可能。ソート基準（`Artist`, `Album`）および昇順/降順の切り替えに対応。
+>   - `LibraryView.xaml`: グリッド表示（カード形式）とリスト表示（行形式）をツールバーの `ToggleViewCommand` で切り替え可能。ソート基準（`Artist` / `Album` / `ReleaseYear` / `TrackCount` / `TotalDuration` / `AudioQuality` / `DataSize` の 7 種類、日本語ラベル表示）および昇順/降順の切り替えに対応（#798）。
 >   - `ArtistsView.xaml`: 選択アーティストの右ペイン上部にて所属アルバムカードを横スクロール一覧表示。
 > - **展開・詳細表示**:
 >   - `LibraryView.xaml` の各アルバムカード/行において、インラインで収録曲リストを展開表示（グリッド時はソケット風オーバーレイトレイ、リスト時はExpander）します。
@@ -30,11 +30,12 @@
 | **Tracks** | `List<Track>` | 所属楽曲リスト | - | ○ (インライン展開リスト) | `Album.Tracks` |
 | **TrackCount** | `int` | 収録楽曲数 | ○ (アーティスト画面等) | ○ (トレイヘッダー等) | `Album.TrackCount` |
 | **TotalDuration** | `TimeSpan` | アルバム総再生時間 | - | ○ | `Album.TotalDuration` |
+| **TotalFileSizeBytes** | `long` | 所属トラックのファイルサイズ合計（バイト、`FileSizeBytes == null` は `0L` 扱い、データサイズソートに使用、#798） | - | - | `Album.TotalFileSizeBytes` |
 | **ContainsHiRes / ContainsLossless** | `bool` | ハイレゾ / ロスレス楽曲を含むか | ○ (音質バッジ) | ○ | `Album.ContainsHiRes`, `Album.ContainsLossless` |
 | **IsOnDevice** | `bool` | 接続機器に全収録曲が転送済みか | ○ (機器転送選択時グレーアウト) | - | `Album.IsOnDevice` |
 | **IsSelected** | `bool` | 機器転送選択モード時の選択状態（配下トラックと連動） | ○ (CheckBox) | - | `Album.IsSelected` |
 | **IsTracksExpanded** | `bool` | トラック展開中かどうか（グリッド時は単一排他展開） | ○ | - | `Album.IsTracksExpanded` |
-| **TotalSize / BitrateDisplay / FormatDisplay / DateAdded** | 各種 | 総データサイズ・代表ビットレート・追加日時 | - | - | 拡張構想 (#188 / #233) |
+| **BitrateDisplay / FormatDisplay / DateAdded** | 各種 | 代表ビットレート・フォーマット表示・追加日時 | - | - | 拡張構想 (#188 / #233) |
 
 ## 4. アクション（操作）定義
 
