@@ -224,7 +224,7 @@ public sealed class BreadcrumbBarViewModel : ViewModelBase, IDisposable
         Items.Add(CreateItem(
             "プレイリスト",
             isCurrent: false,
-            navigateCommand: new RelayCommand(_ => _context.ShowPlaylistSelector())));
+            navigateCommand: null));
 
         bool hasSiblings = _context.UserPlaylists.Count > 0;
         Items.Add(CreateItem(
