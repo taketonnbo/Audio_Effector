@@ -38,7 +38,7 @@
 
 ## 3. 画面配置とペインレイアウト
 
-`350×450px`、`ResizeMode="NoResize"`、`WindowStartupLocation="CenterOwner"`（親ウィンドウ中央表示）。3行 `Grid` で、行0が対象曲案内ラベル（`Auto`）、行1がプレイリスト選択 `ListBox`（`*`）、行2が `"ADD"` / `"CANCEL"` ボタン行（`Auto`）。
+`400×480px`、`ResizeMode="NoResize"`、`WindowStartupLocation="CenterOwner"`（親ウィンドウ中央表示）。4行 `Grid` で、行0が対象曲案内ラベル（`Auto`）、行1がインクリメンタル検索ボックス（`Auto`）、行2がプレイリスト選択 `ListBox`＋Empty State（`*`）、行3が「`追加`」／「`キャンセル`」ボタン行（`Auto`）。
 
 ## 4. デザイントークンの適用
 
@@ -48,7 +48,7 @@
 | `ControlBackgroundBrush` | <span style="background-color:#232934;color:#F0F4F8;padding:2px 8px;border-radius:3px;">■ #232934</span> | `#232934` | リスト・ボタン背景 |
 | `ControlBackgroundHighlightBrush` | <span style="background-color:#2F3746;color:#F0F4F8;padding:2px 8px;border-radius:3px;">■ #2F3746</span> | `#2F3746` | ボタンホバー背景 |
 | `TextForegroundBrush` | <span style="background-color:#F0F4F8;color:#161920;padding:2px 8px;border-radius:3px;">■ #F0F4F8</span> | `#F0F4F8` | 主テキスト |
-| `NeonCyanBrush` | <span style="background-color:#00FFFF;color:#161920;padding:2px 8px;border-radius:3px;">■ #00FFFF</span> | `#00FFFF` | 選択行強調・ADDボタンアクセント |
+| `NeonCyanBrush` | <span style="background-color:#00FFFF;color:#161920;padding:2px 8px;border-radius:3px;">■ #00FFFF</span> | `#00FFFF` | 選択行強調・追加ボタンアクセント |
 
 ## 5. 構成要素と共通コントロール
 
