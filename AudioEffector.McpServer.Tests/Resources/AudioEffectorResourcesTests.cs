@@ -231,7 +231,7 @@ public sealed class AudioEffectorResourcesTests : IDisposable
         Track track2 = CreateTrack("Autumn Leaves", "Miles Trio", "Midnight", "Jazz", TimeSpan.FromMinutes(3), sampleRate: 44100, bitsPerSample: 16, fileName: "t2.flac");
         Track track3 = CreateTrack("City Lights", "Nova Band", "Nightfall", "Rock", TimeSpan.FromMinutes(5), sampleRate: 44100, bitsPerSample: 16, fileName: "t3.mp3");
         await _trackRepository.SaveRangeAsync([track1, track2, track3]);
-        await _favoriteRepository.AddOrUpdateAsync(FavoriteTrackEntry.FromTrack(track1));
+        await _favoriteRepository.AddAsync(track1.Id);
         _listeningStatsService.RecordPlaybackCompleted(track1);
 
         AudioEffectorResources sut = CreateSut();
@@ -301,8 +301,8 @@ public sealed class AudioEffectorResourcesTests : IDisposable
         Track track2 = CreateTrack("Track 2", "Artist A", "Album A", "Jazz", TimeSpan.FromMinutes(3), fileName: "t2.flac");
         await _trackRepository.SaveRangeAsync([track1, track2]);
 
-        _smartTagsService.AddTagToTracks([track1.FilePath, track2.FilePath], "#Chill");
-        _smartTagsService.AddTagToTrack(track1.FilePath, "#夜作業");
+        _smartTagsService.AddTagToTracks([track1.Id, track2.Id], "#Chill");
+        _smartTagsService.AddTagToTrack(track1.Id, "#夜作業");
 
         AudioEffectorResources sut = CreateSut();
 

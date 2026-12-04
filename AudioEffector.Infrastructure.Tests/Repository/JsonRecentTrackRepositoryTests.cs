@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using AudioEffector.Domain.Entities;
+using AudioEffector.Domain.ValueObjects;
 using AudioEffector.Infrastructure.Repository;
 using Xunit;
 
@@ -23,15 +24,8 @@ public sealed class JsonRecentTrackRepositoryTests
         {
             var sut = new JsonRecentTrackRepository(tempPath);
             var playedAt = new DateTime(2026, 9, 11, 21, 15, 0);
-            var track = new Track
-            {
-                FilePath = @"C:\music\m83\midnight_city.flac",
-                Title = "Midnight City",
-                Artist = "M83",
-                Album = "Hurry Up",
-                Duration = TimeSpan.FromSeconds(243),
-            };
-            var entries = new[] { new RecentTrackEntry(track, playedAt) };
+            var trackId = TrackId.New();
+            var entries = new[] { new RecentTrackEntry(trackId, playedAt) };
 
             // Act
             sut.Save(entries);
@@ -39,9 +33,7 @@ public sealed class JsonRecentTrackRepositoryTests
 
             // Assert
             Assert.Single(loaded);
-            Assert.Equal(@"C:\music\m83\midnight_city.flac", loaded[0].FilePath);
-            Assert.Equal("Midnight City", loaded[0].Title);
-            Assert.Equal("M83", loaded[0].Artist);
+            Assert.Equal(trackId, loaded[0].TrackId);
             Assert.Equal("2026/09/11 21:15", loaded[0].PlayedAtDisplay);
         }
         finally
@@ -85,23 +77,16 @@ public sealed class JsonRecentTrackRepositoryTests
         string tempPath = Path.Combine(Path.GetTempPath(), $"recent_null_item_{Guid.NewGuid():N}.json");
         try
         {
-            string json = """
+            var validTrackId = TrackId.New();
+            string json = $$"""
                 [
                   null,
                   {
-                    "FilePath": "",
-                    "Title": "Invalid",
-                    "Artist": "Unknown",
-                    "Album": "Unknown",
-                    "DurationSeconds": 100,
+                    "TrackId": "00000000-0000-0000-0000-000000000000",
                     "PlayedAt": "2026-09-11T21:00:00"
                   },
                   {
-                    "FilePath": "C:\\music\\daft\\get_lucky.flac",
-                    "Title": "Get Lucky",
-                    "Artist": "Daft Punk",
-                    "Album": "RAM",
-                    "DurationSeconds": 248,
+                    "TrackId": "{{validTrackId.Value}}",
                     "PlayedAt": "2026-09-11T21:15:00"
                   }
                 ]
@@ -114,9 +99,8 @@ public sealed class JsonRecentTrackRepositoryTests
 
             // Assert
             Assert.Single(loaded);
-            Assert.Equal(@"C:\music\daft\get_lucky.flac", loaded[0].FilePath);
-            Assert.Equal("Get Lucky", loaded[0].Title);
-            Assert.Equal("Daft Punk", loaded[0].Artist);
+            Assert.Equal(validTrackId, loaded[0].TrackId);
+            Assert.Equal("2026/09/11 21:15", loaded[0].PlayedAtDisplay);
         }
         finally
         {

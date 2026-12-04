@@ -101,24 +101,24 @@ public sealed class JsonRepositoryDynamicPathTests : IDisposable
         var provider = new DataDirectoryProvider(dirA);
         using var sut = new JsonFavoriteRepository(provider);
 
-        var favA = new FavoriteTrackEntry("Fav Song A", "Artist A", "Album A", 1, 180, @"C:\Music\fa.mp3", DateTime.UtcNow);
-        var favB = new FavoriteTrackEntry("Fav Song B", "Artist B", "Album B", 2, 200, @"C:\Music\fb.mp3", DateTime.UtcNow);
+        var favA = TrackId.New();
+        var favB = TrackId.New();
 
         // Act
-        await sut.AddOrUpdateAsync(favA);
+        await sut.AddAsync(favA);
         var loadedA = await sut.GetAllAsync();
 
         provider.UpdateDataDirectory(dirB);
         var loadedBEmpty = await sut.GetAllAsync();
-        await sut.AddOrUpdateAsync(favB);
+        await sut.AddAsync(favB);
         var loadedB = await sut.GetAllAsync();
 
         // Assert
         Assert.Single(loadedA);
-        Assert.Equal("Fav Song A", loadedA[0].Title);
+        Assert.Equal(favA, loadedA[0].TrackId);
         Assert.Empty(loadedBEmpty);
         Assert.Single(loadedB);
-        Assert.Equal("Fav Song B", loadedB[0].Title);
+        Assert.Equal(favB, loadedB[0].TrackId);
     }
 
     /// <summary>
@@ -133,8 +133,10 @@ public sealed class JsonRepositoryDynamicPathTests : IDisposable
         var provider = new DataDirectoryProvider(dirA);
         var sut = new JsonRecentTrackRepository(provider);
 
-        var entryA = new RecentTrackEntry(new Track { FilePath = @"C:\Music\ra.mp3", Title = "Recent A" }, DateTime.UtcNow);
-        var entryB = new RecentTrackEntry(new Track { FilePath = @"C:\Music\rb.mp3", Title = "Recent B" }, DateTime.UtcNow);
+        var idA = TrackId.New();
+        var idB = TrackId.New();
+        var entryA = new RecentTrackEntry(idA, DateTime.UtcNow);
+        var entryB = new RecentTrackEntry(idB, DateTime.UtcNow);
 
         // Act
         sut.Save(new List<RecentTrackEntry> { entryA });
@@ -147,10 +149,10 @@ public sealed class JsonRepositoryDynamicPathTests : IDisposable
 
         // Assert
         Assert.Single(loadedA);
-        Assert.Equal("Recent A", loadedA[0].Title);
+        Assert.Equal(idA, loadedA[0].TrackId);
         Assert.Empty(loadedBEmpty);
         Assert.Single(loadedB);
-        Assert.Equal("Recent B", loadedB[0].Title);
+        Assert.Equal(idB, loadedB[0].TrackId);
     }
 
     public void Dispose()

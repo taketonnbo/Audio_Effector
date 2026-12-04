@@ -7,6 +7,7 @@ using AudioEffector.Application.ApplicationServices;
 using AudioEffector.Application.Common;
 using AudioEffector.Domain.Entities;
 using AudioEffector.Domain.Repositories;
+using AudioEffector.Domain.ValueObjects;
 using AudioEffector.Presentation.ViewModels;
 using AudioEffector.Tests.Presentation.Helpers;
 using Moq;
@@ -38,12 +39,18 @@ public class FavoritesViewModelTests
             .ReturnsAsync(tracks.ToList());
         favoriteRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(() => storedFavorites.ToList());
-        favoriteRepoMock.Setup(r => r.AddOrUpdateAsync(It.IsAny<FavoriteTrackEntry>(), It.IsAny<CancellationToken>()))
-            .Callback<FavoriteTrackEntry, CancellationToken>((entry, _) => storedFavorites.Add(entry))
+        favoriteRepoMock.Setup(r => r.AddAsync(It.IsAny<TrackId>(), It.IsAny<CancellationToken>()))
+            .Callback<TrackId, CancellationToken>((trackId, _) =>
+            {
+                if (!storedFavorites.Any(e => e.TrackId == trackId))
+                {
+                    storedFavorites.Add(new FavoriteTrackEntry(trackId));
+                }
+            })
             .Returns(Task.CompletedTask);
-        favoriteRepoMock.Setup(r => r.RemoveAsync(It.IsAny<Track>(), It.IsAny<CancellationToken>()))
-            .Callback<Track, CancellationToken>((track, _) =>
-                storedFavorites.RemoveAll(e => string.Equals(e.LastKnownFilePath, track.FilePath, StringComparison.OrdinalIgnoreCase)))
+        favoriteRepoMock.Setup(r => r.RemoveAsync(It.IsAny<TrackId>(), It.IsAny<CancellationToken>()))
+            .Callback<TrackId, CancellationToken>((trackId, _) =>
+                storedFavorites.RemoveAll(e => e.TrackId == trackId))
             .Returns(Task.CompletedTask);
         favoriteRepoMock.Setup(r => r.SaveAllAsync(It.IsAny<IReadOnlyList<FavoriteTrackEntry>>(), It.IsAny<CancellationToken>()))
             .Callback<IReadOnlyList<FavoriteTrackEntry>, CancellationToken>((entries, _) =>
@@ -64,8 +71,7 @@ public class FavoritesViewModelTests
         var libraryVm = new LibraryViewModel(libraryService, audioMock.Object, settingsMock.Object);
         foreach (var track in tracks)
         {
-            track.SetFavorite(storedFavorites.Any(e =>
-                string.Equals(e.LastKnownFilePath, track.FilePath, StringComparison.OrdinalIgnoreCase)));
+            track.SetFavorite(storedFavorites.Any(e => e.TrackId == track.Id));
             libraryVm.Tracks.Add(track);
         }
 

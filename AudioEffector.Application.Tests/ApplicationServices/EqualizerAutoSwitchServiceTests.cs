@@ -50,8 +50,9 @@ public sealed class EqualizerAutoSwitchServiceTests
         var settingsServiceMock = new Mock<ISettingsService>();
         settingsServiceMock.Setup(s => s.LoadSettings()).Returns(settings);
 
+        var track = CreateTrack(@"C:\Music\track1.flac", "Rock");
         var tagData = new TrackTagData();
-        tagData.TrackTags[@"C:\Music\track1.flac"] = ["LateNight"];
+        tagData.TrackTags[track.Id] = ["LateNight"];
         var tagRepoMock = new Mock<ITagRepository>();
         tagRepoMock.Setup(r => r.Load()).Returns(tagData);
 
@@ -61,7 +62,7 @@ public sealed class EqualizerAutoSwitchServiceTests
         using var sut = new EqualizerAutoSwitchService(eqService, settingsServiceMock.Object, tagRepoMock.Object, monitorMock.Object);
 
         // Act
-        var status = await sut.EvaluateAndApplyAsync(CreateTrack(@"C:\Music\track1.flac", "Rock"));
+        var status = await sut.EvaluateAndApplyAsync(track);
 
         // Assert
         Assert.Equal(EqualizerAutoSwitchReason.SmartTag, status.Reason);
@@ -91,8 +92,9 @@ public sealed class EqualizerAutoSwitchServiceTests
         var settingsServiceMock = new Mock<ISettingsService>();
         settingsServiceMock.Setup(s => s.LoadSettings()).Returns(settings);
 
+        var track = CreateTrack(@"C:\Music\track2.mp3", "Pop");
         var tagData = new TrackTagData();
-        tagData.TrackTags[@"C:\Music\track2.mp3"] = ["DeletedTag"];
+        tagData.TrackTags[track.Id] = ["DeletedTag"];
         var tagRepoMock = new Mock<ITagRepository>();
         tagRepoMock.Setup(r => r.Load()).Returns(tagData);
 
@@ -102,7 +104,7 @@ public sealed class EqualizerAutoSwitchServiceTests
         using var sut = new EqualizerAutoSwitchService(eqService, settingsServiceMock.Object, tagRepoMock.Object, monitorMock.Object);
 
         // Act
-        var status = await sut.EvaluateAndApplyAsync(CreateTrack(@"C:\Music\track2.mp3", "Pop"));
+        var status = await sut.EvaluateAndApplyAsync(track);
 
         // Assert
         Assert.Equal(EqualizerAutoSwitchReason.Genre, status.Reason);

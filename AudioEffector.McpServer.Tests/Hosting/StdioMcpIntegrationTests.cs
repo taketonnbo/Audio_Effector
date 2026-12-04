@@ -1125,7 +1125,7 @@ public sealed class StdioMcpIntegrationTests : IDisposable
 
         // favorites.json に 1 曲目のみ登録（tracks.json の IsFavorite は false のまま）
         IFavoriteRepository favoriteRepo = provider.GetRequiredService<IFavoriteRepository>();
-        await favoriteRepo.AddOrUpdateAsync(FavoriteTrackEntry.FromTrack(tracks[0]));
+        await favoriteRepo.AddAsync(tracks[0].Id);
 
         // TrackIds ベースの playlists.json を書き出す
         IPlaylistRepository playlistRepo = provider.GetRequiredService<IPlaylistRepository>();

@@ -420,7 +420,7 @@ public sealed class LibraryStatsViewModelTests
 
         // Act 1: 混在状態でのプレイリスト化と未解決曲の右クリック追加
         UserPlaylist? created = sut.CreateTopTracksPlaylist();
-        LibraryStatsTrackItemViewModel removedItem = sut.TopTracks.Single(t => t.Title == "Removed");
+        LibraryStatsTrackItemViewModel removedItem = sut.TopTracks.Single(t => t.Stat.TrackId == removedTrack.Id);
         sut.AddTrackToPlaylistCommand.Execute(removedItem);
 
         // Act 2: ライブラリから全曲除外された状態でのプレイリスト化
