@@ -57,7 +57,7 @@ description: Issueの内容を読み取り、実装・適切な粒度での分�
    - **PR の説明文 (Body) の記述要件**（`.agents/rules/issue_pr_rules.md` 準拠）:
      - 解決する Issue 番号（`Closes #<Issue番号>` または `Resolves #<Issue番号>`。`issue_pr_rules.md` 準拠の `Closes #<Issue番号>` を推奨）を先頭に記載します。
      - 概要、具体的な対応内容（箇条書き）、確認事項チェックリスト（ビルド・テスト・セルフレビュー結果）、**仕様書同期結果（更新した `設計/` ファイル一覧、または更新不要の理由）**、仕様書とのスコープ差分（後続 Issue 化項目があれば）を分かりやすく記載してください。
-     - コマンド実行時の文字数制限やエンコーディング問題を回避するため、説明文は一時ファイル（例: `pr_desc.md`）に書き出し、`--body-file pr_desc.md` オプションを使用して PR を作成してください（使用後は一時ファイルを必ず削除してください）。
+     - コマンド実行時の文字数制限やエンコーディング・バッククォート展開問題を回避するため、説明文は [issue_pr_rules.md](../../rules/issue_pr_rules.md) Section 3 に従い PowerShell の `@'...'@` または `write_file` 等のリテラル書き込みで UTF-8 一時ファイル（例: `pr_desc.md`）へ書き出し、`--body-file pr_desc.md` オプションを使用して PR を作成してください（使用後は一時ファイルを必ず削除してください）。
 
 ## 注意事項
 - PR のターゲット（Base）ブランチは、通常 Issue では `develop`、**Epic 配下の子 Issue では当該 Epic の統合ブランチ（`epic/<Epic番号>-<説明>`）**となります。誤ったベースブランチに作成されてしまった場合は、`gh pr edit <PR番号> --base <BaseBranch>` で修正してください。

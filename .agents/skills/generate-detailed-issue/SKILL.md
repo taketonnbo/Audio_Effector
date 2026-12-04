@@ -133,7 +133,7 @@ Issue 作成時（および更新時）は、必ず `--label`（または `--add
 
 Windows PowerShell 環境では、日本語の本文をコマンドライン引数（`--body "..."`）で直接渡すと文字化けする恐れがあります。必ず以下の手順で実行してください。
 
-1. 本文を **UTF-8 の一時ファイル**（リポジトリ外の一時領域、または scratch ディレクトリなど `git status` を汚さない場所）に書き出します。
+1. 本文を **UTF-8 の一時ファイル**（リポジトリ外の一時領域、または scratch ディレクトリなど `git status` を汚さない場所）に書き出します。PowerShell で生成する場合は、バッククォート（`` `a ``・`` `t ``・`` `r `` 等）の制御文字展開を防ぐため **シングルクォートヒアストリング（`@'...'@`）** または `write_file` 等のリテラル書き込みを使用し、実行後に一時ファイルを削除します（正本: [issue_pr_rules.md](../../rules/issue_pr_rules.md) Section 3）。
 2. PowerShell でコンソール入出力エンコーディングを UTF-8 に切り替えたうえで、`--body-file` と `--label` を指定して `gh issue create`（または `gh issue edit`）を実行します。
 
 ```powershell

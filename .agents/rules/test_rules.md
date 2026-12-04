@@ -142,15 +142,17 @@ public void IsHiRes判定_サンプリングレートとビット深度の組み
 1. **インターフェース依存**:
    - 上位層（Application層・Presentation層）のテストでは、依存するリポジトリや外部エンジンなどのインターフェース（例: `ITrackRepository`, `IEventBus`）に対してテスト用のフェイク/スタブクラスを作成して注入します。
    - 外部モックライブラリ（Moq等）に過度に依存せず、インメモリ実装（例: `InMemoryEventBus`, `DelayedTrackRepository`）を活用して軽量・高速かつ型安全なテストを維持します。
-2. **具象I/Oの分離**:
+2. **具象I/Oの分離と実環境 `%APPDATA%` 設定依存の禁止（必須厳守）**:
    - ファイルI/O、NAudio等の音声デバイス操作、TagLibSharpによるファイルパースなどの具象クラスは単体テストで直接触れず、インターフェースを介して差し替えます。
+   - **実環境 `%APPDATA%\AudioEffector\settings.json` への依存禁止**: 非 DI コンストラクタ等で実環境の `%APPDATA%\AudioEffector\settings.json` を直接読み込むクラスをテスト対象にする場合は、必ず `ISettingsService` モック（または分離された一時ディレクトリ）を注入するコンストラクタを使用し、開発者のローカル環境設定値に依存させないこと。
 3. **UI / WPFスレッドの取り扱いとリソース解放・デッドロック防止（必須厳守）**:
    - **プロダクションコード変更の禁止**:
      テストを通しやすくする（テストの都合に合わせる）目的で、本体（プロダクションコード）を安易に変更してはなりません。テスト側でリソース管理・後始末を徹底してください。
    - **STAスレッド用 `Application` の終了モード設定・Dispatcher シャットダウン・`DispatcherFrame` 待機（共通ヘルパー利用必須）**:
      - 新規の WPF ビュー／ウィンドウ／コントロールテストでは、`RunInStaThread` や `DispatcherFrame` 待機を各テストクラスへ独自コピペせず、共通ヘルパー **`AudioEffector.Tests\Presentation\Helpers\WpfStaTestHelper.cs`** を使用すること。
        - `WpfStaTestHelper.RunInStaThread(Action)`: STA スレッド生成、`DispatcherSynchronizationContext` 設定、`System.Windows.Application` 初期化（`ShutdownMode.OnExplicitShutdown` — 既定の `OnLastWindowClose` のままだと 1 つ目のテスト用ホスト `Window` を `Close()` したタイミングで `Application` が自動終了し、同一スレッド内や後続テストの描画失敗、および `dotnet test --filter` 単独実行時の `pack://application:,,,/...` `UriFormatException` の原因となる）、`finally` 句での `Dispatcher.CurrentDispatcher.InvokeShutdown()`、および `ExceptionDispatchInfo` によるスタックトレース保持再送出を一括提供する。
-       - `WpfStaTestHelper.WaitForTaskWithDispatcherPump(Task, TimeSpan, string?)`: コンストラクタ等で非同期初期化（`InitialLoadTask` 等）を開始する ViewModel をホストするテストにおいて、`DispatcherFrame` とタイムアウト付き `CancellationTokenSource` で UI スレッドをデッドロックさせずに安全に完了待機する。
+       - `WpfStaTestHelper.WaitForTaskWithDispatcherPump(Task, TimeSpan, string?)` / `WpfStaTestHelper.WaitUntilWithDispatcherPump(Func<bool>, TimeSpan, string?)` / `WpfStaTestHelper.FlushDispatcher(DispatcherPriority)`: コンストラクタ等で非同期初期化（`InitialLoadTask` 等）を開始する ViewModel の完了待機、条件成立ポーリング待機、および現在 STA `Dispatcher` キューの優先度別消化を `DispatcherFrame` でデッドロックさせずに安全に実行する。
+       - `WpfStaTestHelper.InvokeCommandAndFlush(ICommand?, object?, DispatcherPriority)` / `WpfStaTestHelper.InvokeControlCommandAndFlush(ButtonBase, DispatcherPriority, bool)` / `WpfStaTestHelper.InvokeMenuItemCommandAndFlush(MenuItem, DispatcherPriority, bool)`: WPF の `ButtonBase` / `ToggleButton` / `MenuItem` に対する STA テストでは、オフスクリーン環境で `RaiseEvent(ClickEvent)` のみではコマンドが発火しない・ディスパッチ反映前にアサートしてしまう手戻りを防ぐため、これらの共通ヘルパーを活用して `CanExecute` 確認付きコマンド実行と `Dispatcher` 消化（必要に応じて `WaitForTaskWithDispatcherPump` / `WaitUntilWithDispatcherPump` 併用）を行ってからアサートすること。`ToggleButton` / `MenuItem` のチェック状態切替は、コマンド側で ViewModel プロパティをトグルする場合の二重反転を避けるため既定値 `toggleCheckedState: false` とし、UI 側トグルを先行させたい場合のみ `true` を明示する。
        - `WpfStaTestHelper.CreateThemeDictionary(string)` / `WpfStaTestHelper.EnsureAppConverterResources()`: `DarkTheme.xaml` / `LightTheme.xaml` の `ResourceDictionary` 読み込みと、`App.xaml` 由来コンバーター（`BoolToVis` / `InvertBool` / `NullToVis` 等）のスコープ付き登録・破棄時自動復元を提供する。
      - **参照実装**: `AudioEffector.Tests\Presentation\Helpers\WpfStaTestHelper.cs`（利用例: `DeviceManagerDialogTests.cs`, `DeviceSyncViewTests.cs`, `TransferConfirmationDialogTests.cs`, `LyricsViewTests.cs`）。
    - **仮想化 `ListBox`（`VirtualizingStackPanel` + `ScrollViewer.CanContentScroll="True"`）の実レンダリング検証パターン**:

@@ -4,6 +4,9 @@ using System.Runtime.ExceptionServices;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
 using System.Windows.Threading;
 using AudioEffector.Presentation.Converters;
 using Xunit;
@@ -106,6 +109,237 @@ internal static class WpfStaTestHelper
         Assert.True(
             task.IsCompleted,
             timeoutMessage ?? $"非同期タスクがタイムアウト ({timeout.TotalMilliseconds:F0}ms) 内に完了しませんでした。");
+    }
+
+    /// <summary>
+    /// 現在の STA スレッドの <see cref="Dispatcher"/> キューに積まれた処理を、指定された優先度まで <see cref="DispatcherFrame"/> で安全に消化します。
+    /// </summary>
+    /// <param name="priority">消化対象の <see cref="DispatcherPriority"/>（既定値: <see cref="DispatcherPriority.Background"/>）。</param>
+    public static void FlushDispatcher(DispatcherPriority priority = DispatcherPriority.Background)
+    {
+        if (priority is DispatcherPriority.Invalid or DispatcherPriority.Inactive)
+        {
+            throw new ArgumentOutOfRangeException(nameof(priority), priority, "有効な DispatcherPriority を指定してください。");
+        }
+
+        var dispatcher = Dispatcher.CurrentDispatcher;
+        if (dispatcher.HasShutdownStarted || dispatcher.HasShutdownFinished)
+        {
+            return;
+        }
+
+        var frame = new DispatcherFrame();
+        _ = dispatcher.BeginInvoke(
+            priority,
+            new DispatcherOperationCallback(static state =>
+            {
+                ((DispatcherFrame)state).Continue = false;
+                return null;
+            }),
+            frame);
+
+        Dispatcher.PushFrame(frame);
+    }
+
+    /// <summary>
+    /// 現在の STA スレッドのメッセージポンプを <see cref="DispatcherFrame"/> で駆動しながら、指定条件が成立するまでタイムアウト付きで待機します。
+    /// </summary>
+    /// <param name="condition">成立を待機する条件デリゲート。</param>
+    /// <param name="timeout">最大待機時間（正の <see cref="TimeSpan"/>）。</param>
+    /// <param name="timeoutMessage">タイムアウト時のアサーション失敗メッセージ（省略時は既定メッセージ）。</param>
+    public static void WaitUntilWithDispatcherPump(Func<bool> condition, TimeSpan timeout, string? timeoutMessage = null)
+    {
+        ArgumentNullException.ThrowIfNull(condition);
+        if (timeout <= TimeSpan.Zero)
+        {
+            throw new ArgumentOutOfRangeException(nameof(timeout), timeout, "タイムアウトは正の値を指定してください。");
+        }
+
+        if (condition())
+        {
+            return;
+        }
+
+        var dispatcher = Dispatcher.CurrentDispatcher;
+        var frame = new DispatcherFrame();
+        Exception? conditionEx = null;
+
+        void StopFrame()
+        {
+            frame.Continue = false;
+            if (!dispatcher.HasShutdownStarted && !dispatcher.HasShutdownFinished)
+            {
+                _ = dispatcher.BeginInvoke(DispatcherPriority.Send, new Action(() => frame.Continue = false));
+            }
+        }
+
+        using var cts = new CancellationTokenSource(timeout);
+        using var reg = cts.Token.Register(StopFrame);
+
+        var timer = new DispatcherTimer(TimeSpan.FromMilliseconds(10), DispatcherPriority.Background, (_, _) =>
+        {
+            try
+            {
+                if (cts.IsCancellationRequested || condition())
+                {
+                    StopFrame();
+                }
+            }
+            catch (Exception ex)
+            {
+                conditionEx = ex;
+                StopFrame();
+            }
+        }, dispatcher);
+
+        timer.Start();
+        try
+        {
+            Dispatcher.PushFrame(frame);
+        }
+        finally
+        {
+            timer.Stop();
+        }
+
+        if (conditionEx != null)
+        {
+            ExceptionDispatchInfo.Capture(conditionEx).Throw();
+        }
+
+        Assert.True(
+            condition(),
+            timeoutMessage ?? $"条件がタイムアウト ({timeout.TotalMilliseconds:F0}ms) 内に成立しませんでした。");
+    }
+
+    /// <summary>
+    /// 指定された <see cref="ICommand"/> の <see cref="ICommand.CanExecute(object?)"/> を確認したうえで実行し、
+    /// 現在の STA <see cref="Dispatcher"/> キューを指定優先度まで消化します。
+    /// </summary>
+    /// <param name="command">実行対象のコマンド（<see langword="null"/> の場合は未実行として <see langword="false"/> を返します）。</param>
+    /// <param name="parameter">コマンドへ渡すパラメータ。</param>
+    /// <param name="priority">実行後に消化する <see cref="DispatcherPriority"/>。</param>
+    /// <returns>コマンドが実行された場合は <see langword="true"/>、未実行の場合は <see langword="false"/>。</returns>
+    public static bool InvokeCommandAndFlush(
+        ICommand? command,
+        object? parameter = null,
+        DispatcherPriority priority = DispatcherPriority.Background)
+    {
+        if (command is null || !command.CanExecute(parameter))
+        {
+            FlushDispatcher(priority);
+            return false;
+        }
+
+        command.Execute(parameter);
+        FlushDispatcher(priority);
+        return true;
+    }
+
+    /// <summary>
+    /// WPF の <see cref="ButtonBase"/>（<see cref="Button"/>・<see cref="ToggleButton"/> 等）にバインドされたコマンドを
+    /// 活性状態および <see cref="ICommand.CanExecute(object?)"/> を確認したうえで実行し、<see cref="Dispatcher"/> キューを消化します。
+    /// </summary>
+    /// <param name="button">コマンド実行対象の <see cref="ButtonBase"/>。</param>
+    /// <param name="priority">実行後に消化する <see cref="DispatcherPriority"/>。</param>
+    /// <param name="toggleCheckedState">
+    /// <see cref="ToggleButton"/> の場合にコマンド実行直前で <see cref="ToggleButton.IsChecked"/> を反転するかどうか。
+    /// コマンド側で ViewModel の bool プロパティをトグルする場合は二重反転を防ぐため既定値 <see langword="false"/> のまま使用し、
+    /// UI 側の <see cref="ToggleButton.IsChecked"/> 変更を先に反映させたい場合のみ <see langword="true"/> を指定してください。
+    /// </param>
+    /// <returns>コマンドが実行された場合は <see langword="true"/>、非活性・未設定・実行不可の場合は <see langword="false"/>。</returns>
+    public static bool InvokeControlCommandAndFlush(
+        ButtonBase button,
+        DispatcherPriority priority = DispatcherPriority.Background,
+        bool toggleCheckedState = false)
+    {
+        ArgumentNullException.ThrowIfNull(button);
+
+        var command = button.Command;
+        if (!button.IsEnabled || command is null)
+        {
+            FlushDispatcher(priority);
+            return false;
+        }
+
+        var parameter = button.CommandParameter;
+        var target = button.CommandTarget ?? button;
+        if (!CanExecuteCommand(command, parameter, target))
+        {
+            FlushDispatcher(priority);
+            return false;
+        }
+
+        if (toggleCheckedState && button is ToggleButton toggleButton)
+        {
+            toggleButton.IsChecked = !(toggleButton.IsChecked ?? false);
+        }
+
+        ExecuteCommand(command, parameter, target);
+        FlushDispatcher(priority);
+        return true;
+    }
+
+    /// <summary>
+    /// WPF の <see cref="MenuItem"/> にバインドされたコマンドを活性状態および <see cref="ICommand.CanExecute(object?)"/> を確認したうえで実行し、
+    /// <see cref="Dispatcher"/> キューを消化します。
+    /// </summary>
+    /// <param name="menuItem">コマンド実行対象の <see cref="MenuItem"/>。</param>
+    /// <param name="priority">実行後に消化する <see cref="DispatcherPriority"/>。</param>
+    /// <param name="toggleCheckedState">
+    /// <see cref="MenuItem.IsCheckable"/> が <see langword="true"/> の場合にコマンド実行直前で <see cref="MenuItem.IsChecked"/> を反転するかどうか。
+    /// コマンド側でチェック状態を更新する場合は二重反転を防ぐため既定値 <see langword="false"/> のまま使用してください。
+    /// </param>
+    /// <returns>コマンドが実行された場合は <see langword="true"/>、非活性・未設定・実行不可の場合は <see langword="false"/>。</returns>
+    public static bool InvokeMenuItemCommandAndFlush(
+        MenuItem menuItem,
+        DispatcherPriority priority = DispatcherPriority.Background,
+        bool toggleCheckedState = false)
+    {
+        ArgumentNullException.ThrowIfNull(menuItem);
+
+        var command = menuItem.Command;
+        if (!menuItem.IsEnabled || command is null)
+        {
+            FlushDispatcher(priority);
+            return false;
+        }
+
+        var parameter = menuItem.CommandParameter;
+        var target = menuItem.CommandTarget ?? menuItem;
+        if (!CanExecuteCommand(command, parameter, target))
+        {
+            FlushDispatcher(priority);
+            return false;
+        }
+
+        if (toggleCheckedState && menuItem.IsCheckable)
+        {
+            menuItem.IsChecked = !menuItem.IsChecked;
+        }
+
+        ExecuteCommand(command, parameter, target);
+        FlushDispatcher(priority);
+        return true;
+    }
+
+    private static bool CanExecuteCommand(ICommand command, object? parameter, IInputElement target)
+    {
+        return command is RoutedCommand routedCommand
+            ? routedCommand.CanExecute(parameter, target)
+            : command.CanExecute(parameter);
+    }
+
+    private static void ExecuteCommand(ICommand command, object? parameter, IInputElement target)
+    {
+        if (command is RoutedCommand routedCommand)
+        {
+            routedCommand.Execute(parameter, target);
+        }
+        else
+        {
+            command.Execute(parameter);
+        }
     }
 
     /// <summary>

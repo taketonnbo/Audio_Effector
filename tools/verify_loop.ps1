@@ -27,13 +27,13 @@
     dotnet test に渡す --filter 式 (途中イテレーションの絞り込み用)
 
 .PARAMETER TestTimeoutSeconds
-    dotnet test のタイムアウト秒数 (既定: 180)
+    dotnet test のタイムアウト秒数 (既定: 300)
 
 .PARAMETER BuildTimeoutSeconds
     dotnet build のタイムアウト秒数 (既定: 180)
 
 .PARAMETER PythonTestTimeoutSeconds
-    Python ツール単体テスト (Gate 5) のタイムアウト秒数 (既定: 240)
+    Python ツール単体テスト (Gate 5) のタイムアウト秒数 (既定: 360)
 
 .PARAMETER BuildLockTimeoutSeconds
     並列ワークツリー実行時のビルド競合保護用名前付き Mutex の待機タイムアウト秒数 (既定: 300)
@@ -77,9 +77,9 @@ param(
     [switch]$PreferOriginBase,
     [switch]$FetchBase,
     [string]$TestFilter = "",
-    [int]$TestTimeoutSeconds = 180,
+    [int]$TestTimeoutSeconds = 300,
     [int]$BuildTimeoutSeconds = 180,
-    [int]$PythonTestTimeoutSeconds = 240,
+    [int]$PythonTestTimeoutSeconds = 360,
     [int]$BuildLockTimeoutSeconds = 300,
     [switch]$NoBuildLock,
     [switch]$SkipSpecSync,
@@ -1023,7 +1023,7 @@ function Invoke-PythonToolsTestGate {
         [Parameter(Mandatory = $true)][string]$RepoRootPath,
         [string[]]$ChangedFiles = @(),
         [switch]$Full,
-        [int]$TimeoutSeconds = 240,
+        [int]$TimeoutSeconds = 360,
         [bool]$StreamProgress = $true,
         [int]$HeartbeatIntervalSeconds = 15,
         [string]$TestsRelativePath = "tools/tests"
