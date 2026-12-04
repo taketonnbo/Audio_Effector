@@ -168,7 +168,9 @@ public partial class PlaylistSelectionDialog : Window, INotifyPropertyChanged
 
     private void PlaylistsListBox_MouseDoubleClick(object sender, MouseButtonEventArgs e)
     {
-        if (FindAncestor<ListBoxItem>(e.OriginalSource as DependencyObject) != null && SelectedPlaylist != null)
+        if (e.ChangedButton == MouseButton.Left &&
+            FindAncestor<ListBoxItem>(e.OriginalSource as DependencyObject) != null &&
+            SelectedPlaylist != null)
         {
             DialogResult = true;
             e.Handled = true;
