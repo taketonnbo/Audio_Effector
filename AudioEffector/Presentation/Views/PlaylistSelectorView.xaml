@@ -449,6 +449,7 @@
                     <Grid x:Name="ColumnHeaderGrid">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="4"/>
+                            <ColumnDefinition Width="24"/>
                             <ColumnDefinition Width="Auto"/>
                             <ColumnDefinition Width="32"/>
                             <ColumnDefinition Width="34"/>
@@ -461,17 +462,17 @@
                             <ColumnDefinition Width="38"/>
                         </Grid.ColumnDefinitions>
 
-                        <Border Grid.Column="1"
+                        <Border Grid.Column="2"
                                 Width="26"
                                 Visibility="{Binding DataContext.IsSelectionMode, RelativeSource={RelativeSource AncestorType=Window}, FallbackValue=Collapsed, Converter={StaticResource BoolToVis}}"/>
-                        <TextBlock Grid.Column="3" Text="#" Style="{DynamicResource ColumnHeaderTextStyle}" HorizontalAlignment="Center"/>
-                        <TextBlock Grid.Column="4" Text="★" Style="{DynamicResource ColumnHeaderTextStyle}" HorizontalAlignment="Center"/>
-                        <TextBlock Grid.Column="5" Text="タイトル" Style="{DynamicResource ColumnHeaderTextStyle}" Margin="8,0,4,0"/>
-                        <TextBlock Grid.Column="6" Text="アーティスト" Style="{DynamicResource ColumnHeaderTextStyle}" Margin="4,0"/>
-                        <TextBlock Grid.Column="7" Text="アルバム" Style="{DynamicResource ColumnHeaderTextStyle}" Margin="4,0"/>
-                        <TextBlock Grid.Column="8" Text="時間" Style="{DynamicResource ColumnHeaderTextStyle}" HorizontalAlignment="Right" Margin="4,0,8,0"/>
-                        <TextBlock Grid.Column="9" Text="形式" Style="{DynamicResource ColumnHeaderTextStyle}" HorizontalAlignment="Center"/>
-                        <TextBlock Grid.Column="10" Text="除外" Style="{DynamicResource ColumnHeaderTextStyle}" HorizontalAlignment="Center"/>
+                        <TextBlock Grid.Column="4" Text="#" Style="{DynamicResource ColumnHeaderTextStyle}" HorizontalAlignment="Center"/>
+                        <TextBlock Grid.Column="5" Text="★" Style="{DynamicResource ColumnHeaderTextStyle}" HorizontalAlignment="Center"/>
+                        <TextBlock Grid.Column="6" Text="タイトル" Style="{DynamicResource ColumnHeaderTextStyle}" Margin="8,0,4,0"/>
+                        <TextBlock Grid.Column="7" Text="アーティスト" Style="{DynamicResource ColumnHeaderTextStyle}" Margin="4,0"/>
+                        <TextBlock Grid.Column="8" Text="アルバム" Style="{DynamicResource ColumnHeaderTextStyle}" Margin="4,0"/>
+                        <TextBlock Grid.Column="9" Text="時間" Style="{DynamicResource ColumnHeaderTextStyle}" HorizontalAlignment="Right" Margin="4,0,8,0"/>
+                        <TextBlock Grid.Column="10" Text="形式" Style="{DynamicResource ColumnHeaderTextStyle}" HorizontalAlignment="Center"/>
+                        <TextBlock Grid.Column="11" Text="除外" Style="{DynamicResource ColumnHeaderTextStyle}" HorizontalAlignment="Center"/>
                     </Grid>
                 </Border>
 
@@ -483,6 +484,7 @@
                              Background="Transparent"
                              BorderThickness="0"
                              Padding="0"
+                             AllowDrop="True"
                              ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                              ScrollViewer.VerticalScrollBarVisibility="Auto"
                              ScrollViewer.CanContentScroll="True"
@@ -490,7 +492,13 @@
                              VirtualizingPanel.VirtualizationMode="Recycling"
                              VirtualizingPanel.ScrollUnit="Pixel"
                              ItemContainerStyle="{DynamicResource StandardListBoxItemStyle}"
-                             MouseDoubleClick="PlaylistTracksListBox_MouseDoubleClick">
+                             MouseDoubleClick="PlaylistTracksListBox_MouseDoubleClick"
+                             PreviewMouseLeftButtonDown="PlaylistTracksListBox_PreviewMouseLeftButtonDown"
+                             PreviewMouseMove="PlaylistTracksListBox_PreviewMouseMove"
+                             PreviewMouseLeftButtonUp="PlaylistTracksListBox_PreviewMouseLeftButtonUp"
+                             DragOver="PlaylistTracksListBox_DragOver"
+                             DragLeave="PlaylistTracksListBox_DragLeave"
+                             Drop="PlaylistTracksListBox_Drop">
                         <ListBox.ItemTemplate>
                             <DataTemplate>
                                 <Grid Height="36"
@@ -542,6 +550,7 @@
                                     </Grid.ContextMenu>
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="4"/>
+                                        <ColumnDefinition Width="24"/>
                                         <ColumnDefinition Width="Auto"/>
                                         <ColumnDefinition Width="32"/>
                                         <ColumnDefinition Width="34"/>
@@ -571,8 +580,30 @@
                                         </Border.Style>
                                     </Border>
 
+                                    <!-- Drag Handle -->
+                                    <TextBlock Grid.Column="1"
+                                               Text="≡"
+                                               FontSize="13"
+                                               Foreground="{DynamicResource MutedTextForegroundBrush}"
+                                               HorizontalAlignment="Center"
+                                               VerticalAlignment="Center"
+                                               ToolTip="{Binding DataContext.ReorderHandleToolTip, RelativeSource={RelativeSource AncestorType=UserControl}}">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="Cursor" Value="SizeNS"/>
+                                                <Setter Property="Opacity" Value="0.85"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding DataContext.CanReorderTracks, RelativeSource={RelativeSource AncestorType=UserControl}}" Value="False">
+                                                        <Setter Property="Cursor" Value="Arrow"/>
+                                                        <Setter Property="Opacity" Value="0.3"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+
                                     <!-- Device Sync Selection Checkbox -->
-                                    <CheckBox Grid.Column="1"
+                                    <CheckBox Grid.Column="2"
                                               Width="26"
                                               IsChecked="{Binding Track.IsSelected}"
                                               HorizontalAlignment="Center"
@@ -581,7 +612,7 @@
                                               IsEnabled="{Binding DataContext.DeviceBrowser.IsTransferring, RelativeSource={RelativeSource AncestorType=Window}, FallbackValue=True, Converter={StaticResource InvertBool}}"/>
 
                                     <!-- 24x24 Thumbnail & Playing Overlay -->
-                                    <Grid Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Center">
+                                    <Grid Grid.Column="3" VerticalAlignment="Center" HorizontalAlignment="Center">
                                         <Border Width="24" Height="24" CornerRadius="3" ClipToBounds="True" Background="{DynamicResource ControlBackgroundBrush}">
                                             <Image services:AlbumArtLoader.SourcePath="{Binding Track.FilePath}" Stretch="UniformToFill"/>
                                         </Border>
@@ -596,7 +627,7 @@
                                     </Grid>
 
                                     <!-- Row Number -->
-                                    <TextBlock Grid.Column="3"
+                                    <TextBlock Grid.Column="4"
                                                Text="{Binding DisplayNumber}"
                                                Foreground="{DynamicResource MutedTextForegroundBrush}"
                                                FontSize="11"
@@ -604,7 +635,7 @@
                                                VerticalAlignment="Center"/>
 
                                     <!-- Favorite Star Toggle -->
-                                    <Button Grid.Column="4"
+                                    <Button Grid.Column="5"
                                             Command="{Binding DataContext.ToggleFavoriteCommand, RelativeSource={RelativeSource AncestorType=Window}, FallbackValue={x:Null}}"
                                             CommandParameter="{Binding Track}"
                                             Background="Transparent"
@@ -629,7 +660,7 @@
                                     </Button>
 
                                     <!-- Title -->
-                                    <TextBlock Grid.Column="5"
+                                    <TextBlock Grid.Column="6"
                                                Text="{Binding Track.Title}"
                                                FontSize="13"
                                                FontWeight="SemiBold"
@@ -649,7 +680,7 @@
                                     </TextBlock>
 
                                     <!-- Artist -->
-                                    <TextBlock Grid.Column="6"
+                                    <TextBlock Grid.Column="7"
                                                Text="{Binding Track.Artist}"
                                                Foreground="{DynamicResource SecondaryTextForegroundBrush}"
                                                FontSize="11"
@@ -658,7 +689,7 @@
                                                Margin="4,0"/>
 
                                     <!-- Album -->
-                                    <TextBlock Grid.Column="7"
+                                    <TextBlock Grid.Column="8"
                                                Text="{Binding Track.Album}"
                                                Foreground="{DynamicResource MutedTextForegroundBrush}"
                                                FontSize="11"
@@ -667,7 +698,7 @@
                                                Margin="4,0"/>
 
                                     <!-- Duration -->
-                                    <TextBlock Grid.Column="8"
+                                    <TextBlock Grid.Column="9"
                                                Text="{Binding Track.DurationString}"
                                                Foreground="{DynamicResource MutedTextForegroundBrush}"
                                                FontSize="11"
@@ -676,7 +707,7 @@
                                                Margin="4,0,8,0"/>
 
                                     <!-- Format Badge -->
-                                    <Border Grid.Column="9"
+                                    <Border Grid.Column="10"
                                             Style="{DynamicResource FormatBadgeBorderStyle}"
                                             Padding="5,1"
                                             HorizontalAlignment="Center">
@@ -687,7 +718,7 @@
                                     </Border>
 
                                     <!-- Remove From Playlist Button -->
-                                    <Button Grid.Column="10"
+                                    <Button Grid.Column="11"
                                             Content="✕"
                                             Command="{Binding DataContext.RemoveFromPlaylistCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                             CommandParameter="{Binding Track}"
