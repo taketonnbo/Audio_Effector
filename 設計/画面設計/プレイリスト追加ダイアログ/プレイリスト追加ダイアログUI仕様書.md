@@ -52,19 +52,20 @@
 
 ## 5. 構成要素と共通コントロール
 
-- 上部案内ラベルは `Add "{代表曲名}" to:` を表示し、中央 `ListBox` は `Playlists` と `SelectedPlaylist` にバインドする。
-- 下部右寄せで `"ADD"` ボタンと `"CANCEL"` ボタンを配置する。
+- **完全日本語化 & 不透明維持原則 (#738)**: ウィンドウタイトル「`プレイリストに追加`」、単曲／複数曲対応の上部見出し（「`「{曲名}」を追加するプレイリストを選択:`」／「`「{曲名}」ほか {N-1} 曲を追加するプレイリストを選択:`」）、下部右寄せの「`追加`」（`PrimaryButtonStyle`）・「`キャンセル`」（`SecondaryButtonStyle`）をすべて日本語へ統一し、`WindowBackgroundBrush` / `PanelBackgroundBrush` / `ControlBackgroundBrush` / `BorderBrush` の不透明維持原則を遵守する（`SurfaceCard*` / `SurfacePanel*` トークン不使用）。
+- **インクリメンタル検索ボックス**: `SearchBoxBorderStyle` + `SearchBoxTextBoxStyle` + クリアボタンを配置し、`SearchKeyword` により `FilteredPlaylists` をリアルタイム絞り込みする（絞り込みで選択中項目が外れた場合は `SelectedPlaylist = null` へ安全リセット）。
+- **プレイリスト一覧 & Empty State**: 各行（`StandardListBoxItemStyle`）に 36×36 の 2×2 ミニサムネイル（0 曲時は `♪` フォールバック）・プレイリスト名・曲数（`{N} 曲`）を表示し、ダブルクリックでの即時確定にも対応する。プレイリスト 0 件時（「プレイリストがありません」）と検索ヒット 0 件時（「該当するプレイリストがありません」）で Empty State 案内を出し分ける。
 
 ## 6. アニメーションとインタラクション
 
-- **確定 (`ADD`)**:
-  - プレイリスト未選択時は `"ADD"` ボタン（`OkButton`）を無効化（`IsEnabled="{Binding CanAdd}"`）し、ツールチップ（`ToolTipService.ShowOnDisabled="True"`）で「追加先のプレイリストを選択してください」と案内する（未選択時の警告 `MessageBox` は廃止、#715）。
-  - プレイリストを選択すると `"ADD"` ボタンが即座に有効化され、押下すると `DialogResult = true` で閉じ、呼び出し元（`PlaylistViewModel`）が対象トラック群を追加する。
+- **確定 (`追加` / ダブルクリック)**:
+  - プレイリスト未選択時は「`追加`」ボタン（`OkButton`）を無効化（`IsEnabled="{Binding CanAdd}"`）し、ツールチップ（`ToolTipService.ShowOnDisabled="True"`）で「追加先のプレイリストを選択してください」と案内する（未選択時の警告 `MessageBox` は廃止、#715）。
+  - プレイリストを選択すると「`追加`」ボタンが即座に有効化され、押下または行ダブルクリックで `DialogResult = true` で閉じ、呼び出し元（`PlaylistViewModel`）が対象トラック群を追加する。
   - なお呼び出し元（`PlaylistViewModel`）の「プレイリストに追加」系コマンド（`AddSelectedToPlaylistCommand` / `ShowAddToPlaylistDialogCommand` / `ShowAddAlbumToPlaylistDialogCommand`）もトラック未選択時は `CanExecute = false` で事前ガードし、未選択警告 `MessageBox` を表示しない（#715）。
 - **重複スキップと結果通知 (`PlaylistViewModel`)**:
   - 対象プレイリスト内に同一 `FilePath`（大文字小文字無視）の楽曲が既に存在する場合は重複登録をスキップする。
   - 追加完了時はモーダル `MessageBox` を出さず、非ブロッキングの日本語トースト通知（`IToastService`: 1 曲／複数曲の新規追加成功時は `ShowSuccess`、既存重複のみで追加 0 件時は `ShowInfo`）を発行し、対象トラックの `IsSelected` フラグリセット、2×2サムネイル更新、現在表示中プレイリストへの即時反映、および `playlists.json` 保存を実行する（#714）。保存失敗時は共通カスタムダイアログ（`IDialogService` / `CommonMessageDialog`）で日本語の警告通知を表示する。
-- **取消 (`CANCEL`)**: `"CANCEL"` 押下またはウィンドウを閉じると追加をキャンセルする。
+- **取消 (`キャンセル`)**: 「`キャンセル`」押下またはウィンドウを閉じると追加をキャンセルする。
 
 ## 7. パフォーマンス最適化要件
 
@@ -86,3 +87,4 @@ ListBoxがスクロールを所有する。Recycling／Pixelなどの4条件は�
 - 責務分離同期（#735）: `PlaylistViewModel` からお気に入り画面共用分岐を分離（本ダイアログ連携仕様への影響なし）。
 - 2ペイン刷新同期（#736）: `PlaylistViewModel` の 2 ペイン検索・ソート・表示行対応を反映（本ダイアログ連携仕様への影響なし）。
 - D&D曲順並び替え同期（#737）: `PlaylistViewModel.ReorderTrackAsync` 追加に伴う本ダイアログ連携仕様への影響なし。
+- ダイアログ日本語化・操作性改善（#738）: タイトル・見出し（単曲／複数曲対応）・ボタンを完全日本語化し、36×36 2×2 サムネイル・曲数表示・`SearchBox*` インクリメンタル検索・Empty State・ダブルクリック確定を追加（不透明維持原則を `ThemeResourceTests` で自動ガード）。
