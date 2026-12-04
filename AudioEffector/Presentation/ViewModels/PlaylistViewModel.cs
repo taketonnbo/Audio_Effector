@@ -53,6 +53,9 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
     private string? _lastErrorMessage;
     private Task? _playlistsLoadTask;
     private volatile bool _isPlaylistsLoaded;
+    private bool _pendingInitialSelection;
+    private bool _suppressFilteredPlaylistsRefresh;
+    private bool _suppressDisplayTracksRefresh;
     private bool _disposed;
 
     /// <summary>
@@ -569,14 +572,29 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
 
             HasLoadError = false;
             LastErrorMessage = null;
-            UserPlaylists.Clear();
-            foreach (var playlist in loadedPlaylists)
+            _suppressFilteredPlaylistsRefresh = true;
+            try
             {
-                UpdatePlaylistThumbnails(playlist);
-                UserPlaylists.Add(playlist);
+                UserPlaylists.Clear();
+                foreach (var playlist in loadedPlaylists)
+                {
+                    UpdatePlaylistThumbnails(playlist);
+                    UserPlaylists.Add(playlist);
+                }
+            }
+            finally
+            {
+                _suppressFilteredPlaylistsRefresh = false;
             }
 
             _isPlaylistsLoaded = true;
+            RefreshFilteredPlaylists();
+
+            if (_pendingInitialSelection && _selectedPlaylist == null && FilteredPlaylists.Count > 0)
+            {
+                _pendingInitialSelection = false;
+                _ = SelectPlaylistAsync(FilteredPlaylists[0]);
+            }
         });
     }
 
@@ -606,18 +624,43 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
             CancelPendingTrackLoad();
             RunOnUiThread(() =>
             {
-                PlaylistTracks.Clear();
+                _suppressDisplayTracksRefresh = true;
+                try
+                {
+                    PlaylistTracks.Clear();
+                }
+                finally
+                {
+                    _suppressDisplayTracksRefresh = false;
+                }
+
                 RefreshDisplayPlaylistTracks();
             });
             return Task.CompletedTask;
         }
 
-        UpdateSelectedPlaylistSummary();
+        _pendingInitialSelection = false;
+        RunOnUiThread(() =>
+        {
+            _suppressDisplayTracksRefresh = true;
+            try
+            {
+                PlaylistTracks.Clear();
+            }
+            finally
+            {
+                _suppressDisplayTracksRefresh = false;
+            }
+
+            _displayPlaylistTracks.Clear();
+            UpdateSelectedPlaylistSummary(usePlaylistMetadataFallback: true);
+        });
         return LoadPlaylistTracksAsync(playlist);
     }
 
     /// <summary>
     /// 2ペイン画面表示時にプレイリストが未選択であれば先頭プレイリストを自動選択します。
+    /// 非同期ロード未完了の場合は完了後に自動選択するよう予約します。
     /// </summary>
     public void EnsureInitialPlaylistSelected()
     {
@@ -628,7 +671,14 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
 
         if (FilteredPlaylists.Count > 0)
         {
+            _pendingInitialSelection = false;
             _ = SelectPlaylistAsync(FilteredPlaylists[0]);
+            return;
+        }
+
+        if (!_isPlaylistsLoaded)
+        {
+            _pendingInitialSelection = true;
         }
     }
 
@@ -735,7 +785,7 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
         });
     }
 
-    private void UpdateSelectedPlaylistSummary()
+    private void UpdateSelectedPlaylistSummary(bool usePlaylistMetadataFallback = false)
     {
         if (_selectedPlaylist == null)
         {
@@ -743,15 +793,21 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
             return;
         }
 
+        int trackCount = usePlaylistMetadataFallback && PlaylistTracks.Count == 0
+            ? _selectedPlaylist.TrackCount
+            : PlaylistTracks.Count;
+
         var totalDuration = TimeSpan.Zero;
         foreach (var track in PlaylistTracks)
         {
             totalDuration += track.Duration;
         }
 
-        string durationText = totalDuration.TotalHours >= 1.0
-            ? string.Format(CultureInfo.InvariantCulture, "{0:F1} 時間", totalDuration.TotalHours)
-            : string.Format(CultureInfo.InvariantCulture, "{0} 分", (int)Math.Round(totalDuration.TotalMinutes));
+        string durationText = usePlaylistMetadataFallback && PlaylistTracks.Count == 0 && trackCount > 0
+            ? "読込中..."
+            : totalDuration.TotalHours >= 1.0
+                ? string.Format(CultureInfo.InvariantCulture, "{0:F1} 時間", totalDuration.TotalHours)
+                : string.Format(CultureInfo.InvariantCulture, "{0} 分", (int)Math.Round(totalDuration.TotalMinutes));
 
         string updatedText = _selectedPlaylist.UpdatedAt != default
             ? _selectedPlaylist.UpdatedAt.ToLocalTime().ToString("yyyy/MM/dd HH:mm", CultureInfo.InvariantCulture)
@@ -760,7 +816,7 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
         SelectedPlaylistSummaryText = string.Format(
             CultureInfo.InvariantCulture,
             "{0:N0} 曲 • {1} • 更新: {2}",
-            PlaylistTracks.Count,
+            trackCount,
             durationText,
             updatedText);
     }
@@ -785,12 +841,18 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
 
     private void OnUserPlaylistsCollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
     {
-        RefreshFilteredPlaylists();
+        if (!_suppressFilteredPlaylistsRefresh)
+        {
+            RefreshFilteredPlaylists();
+        }
     }
 
     private void OnPlaylistTracksCollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
     {
-        RefreshDisplayPlaylistTracks();
+        if (!_suppressDisplayTracksRefresh)
+        {
+            RefreshDisplayPlaylistTracks();
+        }
     }
 
     /// <summary>
@@ -1101,10 +1163,18 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
             return false;
         }
 
-        int index = UserPlaylists.IndexOf(playlist);
-        if (index >= 0)
+        _suppressFilteredPlaylistsRefresh = true;
+        try
         {
-            UserPlaylists[index] = playlist;
+            int index = UserPlaylists.IndexOf(playlist);
+            if (index >= 0)
+            {
+                UserPlaylists[index] = playlist;
+            }
+        }
+        finally
+        {
+            _suppressFilteredPlaylistsRefresh = false;
         }
 
         if (ReferenceEquals(SelectedPlaylist, playlist))
@@ -1315,10 +1385,20 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
 
         if (ReferenceEquals(SelectedPlaylist, playlist))
         {
-            foreach (Track track in addedTracks)
+            _suppressDisplayTracksRefresh = true;
+            try
             {
-                PlaylistTracks.Add(track);
+                foreach (Track track in addedTracks)
+                {
+                    PlaylistTracks.Add(track);
+                }
             }
+            finally
+            {
+                _suppressDisplayTracksRefresh = false;
+            }
+
+            RefreshDisplayPlaylistTracks();
         }
 
         UpdatePlaylistThumbnails(playlist);
@@ -1398,11 +1478,21 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
 
     private void ReplaceDisplayedTracks(IEnumerable<Track> tracks)
     {
-        PlaylistTracks.Clear();
-        foreach (var track in tracks)
+        _suppressDisplayTracksRefresh = true;
+        try
         {
-            PlaylistTracks.Add(track);
+            PlaylistTracks.Clear();
+            foreach (var track in tracks)
+            {
+                PlaylistTracks.Add(track);
+            }
         }
+        finally
+        {
+            _suppressDisplayTracksRefresh = false;
+        }
+
+        RefreshDisplayPlaylistTracks();
     }
 
     private void CancelPendingTrackLoad()
