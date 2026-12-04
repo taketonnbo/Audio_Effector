@@ -33,6 +33,7 @@ public static class DependencyInjection
         services.AddSingleton<LibraryViewModel>();
         services.AddSingleton<AlbumDetailViewModel>();
         services.AddSingleton<AllSongsViewModel>();
+        services.AddSingleton<FavoritesViewModel>();
         services.AddSingleton<ArtistsViewModel>();
         services.AddSingleton<RecentViewModel>();
         services.AddSingleton<PlaylistViewModel>();
