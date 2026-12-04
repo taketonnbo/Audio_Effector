@@ -134,7 +134,7 @@ public partial class PlaylistSelectorView : UserControl
 
     private void PlaylistTracksListBox_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
-        if (DataContext is not PlaylistViewModel viewModel || !viewModel.CanReorderTracks)
+        if (e.ClickCount > 1 || DataContext is not PlaylistViewModel viewModel || !viewModel.CanReorderTracks)
         {
             ResetDragState();
             return;

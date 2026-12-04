@@ -311,9 +311,11 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
     /// <summary>
     /// ドラッグハンドルのツールチップ案内テキスト
     /// </summary>
-    public string ReorderHandleToolTip => string.IsNullOrWhiteSpace(_trackSearchKeyword)
-        ? "ドラッグして曲順を並び替え"
-        : "検索フィルタ中は曲順を並び替えできません";
+    public string ReorderHandleToolTip => !string.IsNullOrWhiteSpace(_trackSearchKeyword)
+        ? "検索フィルタ中は曲順を並び替えできません"
+        : PlaylistTracks.Count <= 1
+            ? "2 曲以上で曲順を並び替えできます"
+            : "ドラッグして曲順を並び替え";
 
     /// <summary>
     /// 直近のプレイリスト読み込みが失敗したかどうか
@@ -439,13 +441,15 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
         TogglePlaylistSortDirectionCommand = new RelayCommand(_ => IsPlaylistSortAscending = !IsPlaylistSortAscending);
         ClearTrackSearchCommand = new RelayCommand(_ => TrackSearchKeyword = string.Empty);
         PlayTrackFromPlaylistCommand = new RelayCommand(PlayTrackFromCurrentPlaylist);
-        ReorderTrackCommand = new RelayCommand(parameter =>
-        {
-            if (parameter is ValueTuple<int, int> move)
+        ReorderTrackCommand = new RelayCommand(
+            parameter =>
             {
-                _ = ReorderTrackAsync(move.Item1, move.Item2);
-            }
-        });
+                if (parameter is ValueTuple<int, int> move)
+                {
+                    _ = ReorderTrackAsync(move.Item1, move.Item2);
+                }
+            },
+            _ => CanReorderTracks);
         ShowAddToPlaylistDialogCommand = new RelayCommand(
             parameter =>
             {
@@ -850,6 +854,40 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
                 .Select(t => t.FilePath)
                 .Where(p => !string.IsNullOrWhiteSpace(p))
                 .ToList();
+        }
+        else if (playlist.TrackIds.Count > 0)
+        {
+            // 未解決トラック参照を保持したまま、解決済みトラックの実インデックス同士で並び替える
+            Track sourceTrack = PlaylistTracks[oldIndex];
+            Track targetTrack = PlaylistTracks[newIndex];
+            int sourceIdIndex = -1;
+            int targetIdIndex = -1;
+            for (int i = 0; i < playlist.TrackIds.Count; i++)
+            {
+                if (sourceIdIndex < 0 && playlist.TrackIds[i] == sourceTrack.Id)
+                {
+                    sourceIdIndex = i;
+                }
+
+                if (targetIdIndex < 0 && playlist.TrackIds[i] == targetTrack.Id)
+                {
+                    targetIdIndex = i;
+                }
+            }
+
+            if (sourceIdIndex < 0 || targetIdIndex < 0)
+            {
+                return Task.FromResult(false);
+            }
+
+            bool pathsAligned = playlist.TrackPaths.Count == playlist.TrackIds.Count;
+            playlist.Reorder(sourceIdIndex, targetIdIndex);
+            if (pathsAligned)
+            {
+                string movedPath = playlist.TrackPaths[sourceIdIndex];
+                playlist.TrackPaths.RemoveAt(sourceIdIndex);
+                playlist.TrackPaths.Insert(targetIdIndex, movedPath);
+            }
         }
         else
         {
