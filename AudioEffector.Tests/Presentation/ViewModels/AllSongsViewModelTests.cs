@@ -666,6 +666,10 @@ public sealed class AllSongsViewModelTests
         {
             Source = new Uri("pack://application:,,,/AudioEffector;component/Presentation/Themes/ScrollBarResources.xaml")
         });
+        target.MergedDictionaries.Add(new ResourceDictionary
+        {
+            Source = new Uri("pack://application:,,,/AudioEffector;component/Presentation/Themes/CommonControlStyles.xaml")
+        });
         target["BoolToVis"] = new BoolToVisConverter();
         target["IndexConverter"] = new IndexConverter();
         var appStyle = LoadNeonComboBoxStyle();
@@ -904,5 +908,236 @@ public sealed class AllSongsViewModelTests
         Assert.Equal(["Alpha", "Beta"], sut.FilteredTracks.Select(t => t.Title).ToArray());
         Assert.Single(filteredActions);
         Assert.Equal(System.Collections.Specialized.NotifyCollectionChangedAction.Reset, filteredActions[0]);
+    }
+
+    /// <summary>
+    /// SortByColumnCommand に 5 カラムのキーを指定した際、対象カラムの昇順へ切り替わり SelectedSortOptionItem と同期することを検証します。
+    /// </summary>
+    [Theory]
+    [InlineData("Title", "タイトル")]
+    [InlineData("Artist", "アーティスト")]
+    [InlineData("Album", "アルバム")]
+    [InlineData("Genre", "ジャンル")]
+    [InlineData("Duration", "時間")]
+    public void SortByColumnCommand_5カラムそれぞれの指定時_対象カラム昇順へ切り替わりツールバー選択項目と同期する(
+        string sortKey,
+        string expectedDisplayName)
+    {
+        // Arrange
+        var (sut, library, _) = CreateSut();
+        using var _lib = library;
+        using var _sut = sut;
+        library.Tracks.Add(CreateTrack("Charlie", artist: "Zed", album: "Moon", duration: TimeSpan.FromMinutes(5), genre: "Rock"));
+        library.Tracks.Add(CreateTrack("Alpha", artist: "Amy", album: "Sun", duration: TimeSpan.FromMinutes(2), genre: "Ambient"));
+        library.Tracks.Add(CreateTrack("Bravo", artist: "Ken", album: "Earth", duration: TimeSpan.FromMinutes(4), genre: "Jazz"));
+        // 初期値が Title のため、Title テスト時は一度別列へ切り替えてから実行する
+        if (sortKey == "Title")
+        {
+            sut.SelectedSortOption = "Artist";
+            sut.IsAscending = false;
+        }
+
+        // Act
+        sut.SortByColumnCommand.Execute(sortKey);
+
+        // Assert
+        Assert.Equal(sortKey, sut.SelectedSortOption);
+        Assert.Equal(sortKey, sut.SelectedSortOptionItem.Key);
+        Assert.Equal(expectedDisplayName, sut.SelectedSortOptionItem.DisplayName);
+        Assert.True(sut.IsAscending);
+        string[] expectedTitles = sortKey switch
+        {
+            "Title" => ["Alpha", "Bravo", "Charlie"],
+            "Artist" => ["Alpha", "Bravo", "Charlie"],
+            "Album" => ["Bravo", "Charlie", "Alpha"],
+            "Genre" => ["Alpha", "Bravo", "Charlie"],
+            "Duration" => ["Alpha", "Bravo", "Charlie"],
+            _ => throw new InvalidOperationException(),
+        };
+        Assert.Equal(expectedTitles, sut.FilteredTracks.Select(t => t.Title).ToArray());
+    }
+
+    /// <summary>
+    /// 現在ソート中の同一カラムを SortByColumnCommand で再クリックした際、昇順と降順が交互に切り替わることを検証します。
+    /// </summary>
+    [Fact]
+    public void SortByColumnCommand_同一カラム再クリック時_昇順と降順が交互に切り替わる()
+    {
+        // Arrange
+        var (sut, library, _) = CreateSut();
+        using var _lib = library;
+        using var _sut = sut;
+        library.Tracks.Add(CreateTrack("Beta", duration: TimeSpan.FromMinutes(5)));
+        library.Tracks.Add(CreateTrack("Alpha", duration: TimeSpan.FromMinutes(2)));
+        sut.SortByColumnCommand.Execute("Duration");
+        Assert.True(sut.IsAscending);
+        Assert.Equal(["Alpha", "Beta"], sut.FilteredTracks.Select(t => t.Title).ToArray());
+
+        // Act 1: 同一列クリックで降順へ
+        sut.SortByColumnCommand.Execute("Duration");
+        var descendingTitles = sut.FilteredTracks.Select(t => t.Title).ToArray();
+        bool isAscendingAfterSecondClick = sut.IsAscending;
+
+        // Act 2: 再クリックで昇順へ戻る
+        sut.SortByColumnCommand.Execute("Duration");
+        var ascendingTitles = sut.FilteredTracks.Select(t => t.Title).ToArray();
+        bool isAscendingAfterThirdClick = sut.IsAscending;
+
+        // Assert
+        Assert.False(isAscendingAfterSecondClick);
+        Assert.Equal(["Beta", "Alpha"], descendingTitles);
+        Assert.True(isAscendingAfterThirdClick);
+        Assert.Equal(["Alpha", "Beta"], ascendingTitles);
+    }
+
+    /// <summary>
+    /// 降順ソート中に別カラムへ切り替えた際、昇順へリセットされつつ FilteredTracks の再構築が 1 回のみ実行されることを検証します。
+    /// </summary>
+    [Fact]
+    public void SortByColumnCommand_降順から別カラムへ切替時_昇順へリセットされ再構築が1回のみ実行される()
+    {
+        // Arrange
+        var (sut, library, _) = CreateSut();
+        using var _lib = library;
+        using var _sut = sut;
+        library.Tracks.Add(CreateTrack("Beta", artist: "Zed"));
+        library.Tracks.Add(CreateTrack("Alpha", artist: "Amy"));
+        sut.IsAscending = false;
+        int refreshCount = 0;
+        sut.FilteredTracks.CollectionChanged += (_, _) => refreshCount++;
+
+        // Act
+        sut.SortByColumnCommand.Execute("Artist");
+
+        // Assert
+        Assert.Equal("Artist", sut.SelectedSortOption);
+        Assert.True(sut.IsAscending);
+        Assert.Equal(1, refreshCount);
+        Assert.Equal(["Alpha", "Beta"], sut.FilteredTracks.Select(t => t.Title).ToArray());
+    }
+
+    /// <summary>
+    /// SortByColumnCommand に未知キー・空文字・null が渡された場合、例外を送出せず既存のソート状態を維持することを検証します。
+    /// </summary>
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData("Unknown")]
+    [InlineData("Format")]
+    public void SortByColumnCommand_不正キーまたはnull指定時_例外を送出せず既存状態を維持する(string? invalidKey)
+    {
+        // Arrange
+        var (sut, library, _) = CreateSut();
+        using var _lib = library;
+        using var _sut = sut;
+        library.Tracks.Add(CreateTrack("Beta"));
+        library.Tracks.Add(CreateTrack("Alpha"));
+        sut.SelectedSortOption = "Genre";
+        sut.IsAscending = false;
+        int refreshCount = 0;
+        sut.FilteredTracks.CollectionChanged += (_, _) => refreshCount++;
+
+        // Act
+        sut.SortByColumnCommand.Execute(invalidKey);
+
+        // Assert
+        Assert.Equal("Genre", sut.SelectedSortOption);
+        Assert.False(sut.IsAscending);
+        Assert.Equal(0, refreshCount);
+    }
+
+    /// <summary>
+    /// 検索フィルタ適用中に SortByColumnCommand を実行した際、絞り込み結果を維持したまま並び替わることを検証します。
+    /// </summary>
+    [Fact]
+    public void SortByColumnCommand_検索フィルタ適用中_絞り込み結果を維持したまま並び替わる()
+    {
+        // Arrange
+        var (sut, library, _) = CreateSut(TimeSpan.Zero);
+        using var _lib = library;
+        using var _sut = sut;
+        library.Tracks.Add(CreateTrack("Rock Song B", genre: "Rock", duration: TimeSpan.FromMinutes(5)));
+        library.Tracks.Add(CreateTrack("Rock Song A", genre: "Rock", duration: TimeSpan.FromMinutes(2)));
+        library.Tracks.Add(CreateTrack("Jazz Song", genre: "Jazz", duration: TimeSpan.FromMinutes(1)));
+        sut.SearchKeyword = "Rock";
+
+        // Act
+        sut.SortByColumnCommand.Execute("Duration");
+        var ascTitles = sut.FilteredTracks.Select(t => t.Title).ToArray();
+        sut.SortByColumnCommand.Execute("Duration");
+        var descTitles = sut.FilteredTracks.Select(t => t.Title).ToArray();
+
+        // Assert
+        Assert.Equal(["Rock Song A", "Rock Song B"], ascTitles);
+        Assert.Equal(["Rock Song B", "Rock Song A"], descTitles);
+    }
+
+    /// <summary>
+    /// AllSongsView の列ヘッダーボタン操作によりソート基準・方向インジケーターおよびツールバー SortComboBox が連動することを検証します。
+    /// </summary>
+    [Fact]
+    public void AllSongsView_列ヘッダーボタン操作時_ソート状態とインジケーターおよびSortComboBoxが連動する()
+    {
+        RunInStaThread(() =>
+        {
+            // Arrange
+            System.Threading.SynchronizationContext.SetSynchronizationContext(
+                new System.Windows.Threading.DispatcherSynchronizationContext(
+                    System.Windows.Threading.Dispatcher.CurrentDispatcher));
+
+            var (sut, library, _) = CreateSut(TimeSpan.Zero);
+            using var _lib = library;
+            using var _sut = sut;
+            var track1 = CreateTrack("Beta", artist: "Zed", album: "Moon", duration: TimeSpan.FromMinutes(5), genre: "Rock");
+            track1.FilePath = string.Empty;
+            var track2 = CreateTrack("Alpha", artist: "Amy", album: "Earth", duration: TimeSpan.FromMinutes(2), genre: "Ambient");
+            track2.FilePath = string.Empty;
+            library.Tracks.Add(track1);
+            library.Tracks.Add(track2);
+
+            using var listener = new BindingErrorTraceListener();
+            EnsureApplicationResources();
+            var view = new AllSongsView();
+            AttachRequiredResources(view.Resources);
+            view.DataContext = sut;
+            view.Measure(new Size(900, 600));
+            view.Arrange(new Rect(0, 0, 900, 600));
+            view.UpdateLayout();
+
+            var artistButton = Assert.IsType<System.Windows.Controls.Button>(view.FindName("ArtistColumnHeaderButton"));
+            var titleIndicator = Assert.IsType<System.Windows.Controls.TextBlock>(view.FindName("TitleSortIndicator"));
+            var artistIndicator = Assert.IsType<System.Windows.Controls.TextBlock>(view.FindName("ArtistSortIndicator"));
+            var sortComboBox = Assert.IsType<System.Windows.Controls.ComboBox>(view.FindName("SortComboBox"));
+
+            // 初期状態: Title 昇順
+            Assert.Equal(Visibility.Visible, titleIndicator.Visibility);
+            Assert.Equal("▲", titleIndicator.Text);
+            Assert.Equal(Visibility.Collapsed, artistIndicator.Visibility);
+
+            // Act 1: アーティスト列ヘッダーをワンクリック（Artist 昇順）
+            artistButton.Command.Execute(artistButton.CommandParameter);
+            view.UpdateLayout();
+
+            var afterFirstClickComboItem = Assert.IsType<AllSongsSortOption>(sortComboBox.SelectedItem);
+            var titleVisAfterFirst = titleIndicator.Visibility;
+            var artistVisAfterFirst = artistIndicator.Visibility;
+            var artistTextAfterFirst = artistIndicator.Text;
+
+            // Act 2: アーティスト列ヘッダーを再クリック（Artist 降順）
+            artistButton.Command.Execute(artistButton.CommandParameter);
+            view.UpdateLayout();
+
+            // Assert
+            Assert.False(listener.HasErrors, $"バインディングエラーが検出されました: {string.Join("; ", listener.Errors)}");
+            Assert.Equal("Artist", afterFirstClickComboItem.Key);
+            Assert.Equal(Visibility.Collapsed, titleVisAfterFirst);
+            Assert.Equal(Visibility.Visible, artistVisAfterFirst);
+            Assert.Equal("▲", artistTextAfterFirst);
+            Assert.False(sut.IsAscending);
+            Assert.Equal(Visibility.Visible, artistIndicator.Visibility);
+            Assert.Equal("▼", artistIndicator.Text);
+            Assert.Equal(["Beta", "Alpha"], sut.FilteredTracks.Select(t => t.Title).ToArray());
+        });
     }
 }
