@@ -1,6 +1,8 @@
-﻿using System.Windows;
+﻿using System;
+using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
 using AudioEffector.Presentation.ViewModels;
@@ -13,8 +15,16 @@ namespace AudioEffector.Presentation.Views;
 public partial class PlaylistSelectorView : UserControl
 {
     private const double DefaultVerticalScrollBarWidth = 8.0;
+    private const double AutoScrollEdgeMargin = 28.0;
+    private const double AutoScrollStep = 14.0;
+    private const string PlaylistDragFormat = "AudioEffector.PlaylistTrackReorderToken";
 
     private ScrollViewer? _tracksScrollViewer;
+    private Point _dragStartPoint;
+    private int _dragSourceIndex = -1;
+    private string? _activeDragToken;
+    private bool _isDragging;
+    private QueueInsertionAdorner? _insertionAdorner;
 
     /// <summary>
     /// インスタンスを初期化します
@@ -38,6 +48,8 @@ public partial class PlaylistSelectorView : UserControl
 
     private void OnViewUnloaded(object sender, RoutedEventArgs e)
     {
+        RemoveInsertionAdorner();
+        ResetDragState();
         DetachScrollViewer();
     }
 
@@ -118,6 +130,239 @@ public partial class PlaylistSelectorView : UserControl
             viewModel.PlayTrackFromPlaylistCommand.Execute(track);
             e.Handled = true;
         }
+    }
+
+    private void PlaylistTracksListBox_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (DataContext is not PlaylistViewModel viewModel || !viewModel.CanReorderTracks)
+        {
+            ResetDragState();
+            return;
+        }
+
+        var item = FindClickedTrackItem(e.OriginalSource as DependencyObject);
+        if (item == null)
+        {
+            ResetDragState();
+            return;
+        }
+
+        int index = PlaylistTracksListBox.ItemContainerGenerator.IndexFromContainer(item);
+        if (index < 0)
+        {
+            ResetDragState();
+            return;
+        }
+
+        _dragStartPoint = e.GetPosition(PlaylistTracksListBox);
+        _dragSourceIndex = index;
+    }
+
+    private void PlaylistTracksListBox_PreviewMouseMove(object sender, MouseEventArgs e)
+    {
+        if (_isDragging || _dragSourceIndex < 0)
+        {
+            return;
+        }
+
+        if (e.LeftButton != MouseButtonState.Pressed)
+        {
+            ResetDragState();
+            return;
+        }
+
+        if (DataContext is not PlaylistViewModel viewModel || !viewModel.CanReorderTracks)
+        {
+            ResetDragState();
+            return;
+        }
+
+        Point currentPoint = e.GetPosition(PlaylistTracksListBox);
+        Vector diff = currentPoint - _dragStartPoint;
+        if (Math.Abs(diff.X) < SystemParameters.MinimumHorizontalDragDistance &&
+            Math.Abs(diff.Y) < SystemParameters.MinimumVerticalDragDistance)
+        {
+            return;
+        }
+
+        string token = Guid.NewGuid().ToString("N");
+        var dataObject = new DataObject();
+        dataObject.SetData(PlaylistDragFormat, token);
+
+        _activeDragToken = token;
+        _isDragging = true;
+
+        try
+        {
+            DragDrop.DoDragDrop(PlaylistTracksListBox, dataObject, DragDropEffects.Move);
+        }
+        finally
+        {
+            RemoveInsertionAdorner();
+            ResetDragState();
+        }
+    }
+
+    private void PlaylistTracksListBox_PreviewMouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+    {
+        if (!_isDragging)
+        {
+            ResetDragState();
+        }
+    }
+
+    private void PlaylistTracksListBox_DragOver(object sender, DragEventArgs e)
+    {
+        if (!IsValidActiveDrag(e) || DataContext is not PlaylistViewModel viewModel || !viewModel.CanReorderTracks)
+        {
+            e.Effects = DragDropEffects.None;
+            RemoveInsertionAdorner();
+            e.Handled = true;
+            return;
+        }
+
+        Point position = e.GetPosition(PlaylistTracksListBox);
+        HandleAutoScroll(position);
+        var (_, indicatorY) = ResolveDropPosition(position);
+        ShowOrUpdateInsertionAdorner(indicatorY);
+
+        e.Effects = DragDropEffects.Move;
+        e.Handled = true;
+    }
+
+    private void PlaylistTracksListBox_DragLeave(object sender, DragEventArgs e)
+    {
+        Point pos = e.GetPosition(PlaylistTracksListBox);
+        if (pos.X < 0 || pos.Y < 0 || pos.X > PlaylistTracksListBox.ActualWidth || pos.Y > PlaylistTracksListBox.ActualHeight)
+        {
+            RemoveInsertionAdorner();
+        }
+    }
+
+    private void PlaylistTracksListBox_Drop(object sender, DragEventArgs e)
+    {
+        RemoveInsertionAdorner();
+
+        if (!IsValidActiveDrag(e) || DataContext is not PlaylistViewModel viewModel || !viewModel.CanReorderTracks)
+        {
+            e.Handled = true;
+            return;
+        }
+
+        int sourceIndex = _dragSourceIndex;
+        var (insertIndex, _) = ResolveDropPosition(e.GetPosition(PlaylistTracksListBox));
+        int targetIndex = insertIndex > sourceIndex ? insertIndex - 1 : insertIndex;
+        targetIndex = Math.Clamp(targetIndex, 0, Math.Max(0, viewModel.PlaylistTracks.Count - 1));
+
+        if (sourceIndex >= 0 && sourceIndex != targetIndex)
+        {
+            _ = viewModel.ReorderTrackAsync(sourceIndex, targetIndex);
+        }
+
+        e.Handled = true;
+    }
+
+    private bool IsValidActiveDrag(DragEventArgs e)
+    {
+        if (!_isDragging || string.IsNullOrEmpty(_activeDragToken) || !e.Data.GetDataPresent(PlaylistDragFormat))
+        {
+            return false;
+        }
+
+        return e.Data.GetData(PlaylistDragFormat) is string token
+            && string.Equals(token, _activeDragToken, StringComparison.Ordinal);
+    }
+
+    private (int InsertIndex, double IndicatorY) ResolveDropPosition(Point positionInListBox)
+    {
+        int itemCount = PlaylistTracksListBox.Items.Count;
+        if (itemCount == 0)
+        {
+            return (0, 0.0);
+        }
+
+        int insertIndex = itemCount;
+        double indicatorY = PlaylistTracksListBox.ActualHeight;
+
+        for (int i = 0; i < itemCount; i++)
+        {
+            if (PlaylistTracksListBox.ItemContainerGenerator.ContainerFromIndex(i) is not ListBoxItem container)
+            {
+                continue;
+            }
+
+            if (container.RenderSize.Height <= 0)
+            {
+                continue;
+            }
+
+            Point topLeft = container.TranslatePoint(new Point(0, 0), PlaylistTracksListBox);
+            double bottom = topLeft.Y + container.RenderSize.Height;
+            double midY = topLeft.Y + (container.RenderSize.Height / 2.0);
+
+            if (positionInListBox.Y < midY)
+            {
+                return (i, Math.Max(0.0, topLeft.Y));
+            }
+
+            insertIndex = i + 1;
+            indicatorY = bottom;
+        }
+
+        return (insertIndex, Math.Min(indicatorY, PlaylistTracksListBox.ActualHeight));
+    }
+
+    private void ShowOrUpdateInsertionAdorner(double indicatorY)
+    {
+        if (_insertionAdorner == null)
+        {
+            var adornerLayer = AdornerLayer.GetAdornerLayer(PlaylistTracksListBox);
+            if (adornerLayer == null)
+            {
+                return;
+            }
+
+            _insertionAdorner = new QueueInsertionAdorner(PlaylistTracksListBox, indicatorY);
+            adornerLayer.Add(_insertionAdorner);
+        }
+        else
+        {
+            _insertionAdorner.UpdateY(indicatorY);
+        }
+    }
+
+    private void RemoveInsertionAdorner()
+    {
+        if (_insertionAdorner != null)
+        {
+            var adornerLayer = AdornerLayer.GetAdornerLayer(PlaylistTracksListBox);
+            adornerLayer?.Remove(_insertionAdorner);
+            _insertionAdorner = null;
+        }
+    }
+
+    private void HandleAutoScroll(Point positionInListBox)
+    {
+        if (_tracksScrollViewer == null)
+        {
+            return;
+        }
+
+        if (positionInListBox.Y < AutoScrollEdgeMargin)
+        {
+            _tracksScrollViewer.ScrollToVerticalOffset(Math.Max(0, _tracksScrollViewer.VerticalOffset - AutoScrollStep));
+        }
+        else if (positionInListBox.Y > PlaylistTracksListBox.ActualHeight - AutoScrollEdgeMargin)
+        {
+            _tracksScrollViewer.ScrollToVerticalOffset(Math.Min(_tracksScrollViewer.ScrollableHeight, _tracksScrollViewer.VerticalOffset + AutoScrollStep));
+        }
+    }
+
+    private void ResetDragState()
+    {
+        _isDragging = false;
+        _dragSourceIndex = -1;
+        _activeDragToken = null;
     }
 
     private static ListBoxItem? FindClickedTrackItem(DependencyObject? source)
