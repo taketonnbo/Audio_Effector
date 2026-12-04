@@ -429,7 +429,7 @@
                                     <DataTrigger Binding="{Binding SpectrumAnalyzer.IsSpectrumVisible}" Value="True">
                                         <Setter Property="ToolTip" Value="スペクトラムアナライザを非表示"/>
                                     </DataTrigger>
-                                    <DataTrigger Binding="{Binding PlayerControl}" Value="{x:Null}">
+                                    <DataTrigger Binding="{Binding SpectrumAnalyzer}" Value="{x:Null}">
                                         <Setter Property="IsEnabled" Value="False"/>
                                     </DataTrigger>
                                 </Style.Triggers>
