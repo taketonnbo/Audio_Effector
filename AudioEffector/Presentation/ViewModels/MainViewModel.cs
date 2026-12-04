@@ -115,6 +115,11 @@ namespace AudioEffector.Presentation.ViewModels
         public Presentation.ViewModels.PlayerControlViewModel? PlayerControl { get; }
 
         /// <summary>
+        /// スペクトラムアナライザ専用ViewModel
+        /// </summary>
+        public Presentation.ViewModels.SpectrumAnalyzerViewModel? SpectrumAnalyzer { get; }
+
+        /// <summary>
         /// ライブラリ専用ViewModel
         /// </summary>
         public Presentation.ViewModels.LibraryViewModel? Library { get; }
@@ -360,9 +365,9 @@ namespace AudioEffector.Presentation.ViewModels
 
                     if (_currentViewType == ViewType.DeviceSync)
                     {
-                        if (PlayerControl != null)
+                        if (SpectrumAnalyzer != null)
                         {
-                            PlayerControl.IsSpectrumVisible = false;
+                            SpectrumAnalyzer.IsSpectrumVisible = false;
                         }
                         DeviceBrowser.RefreshDrives();
                         StartDeviceSyncFallbackTimer();
@@ -1329,6 +1334,7 @@ namespace AudioEffector.Presentation.ViewModels
 
             if (PlayerControl != null)
             {
+                SpectrumAnalyzer = PlayerControl.SpectrumAnalyzer;
                 PlayerControl.PropertyChanged += (s, e) =>
                 {
                     if (e.PropertyName != null)
@@ -4017,6 +4023,7 @@ namespace AudioEffector.Presentation.ViewModels
             {
                 Lyrics.IsActiveView = false;
             }
+            SpectrumAnalyzer?.FlushPendingSpectrumSettingsPersistence();
             _audioService.Dispose();
         }
 
@@ -4474,9 +4481,9 @@ namespace AudioEffector.Presentation.ViewModels
             IsStatusBarVisible = true;
             LeftColumnWidth = new GridLength(300);
 
-            if (PlayerControl != null)
+            if (SpectrumAnalyzer != null)
             {
-                PlayerControl.IsSpectrumVisible = true;
+                SpectrumAnalyzer.IsSpectrumVisible = true;
             }
 
             LayoutResetRequested?.Invoke(this, EventArgs.Empty);
@@ -4515,9 +4522,9 @@ namespace AudioEffector.Presentation.ViewModels
                 SetSidebarMode(SidebarDisplayMode.AutoExpand, persist: false);
             }
             IsPlayQueuePanelOpen = false;
-            if (PlayerControl != null)
+            if (SpectrumAnalyzer != null)
             {
-                PlayerControl.IsSpectrumVisible = false;
+                SpectrumAnalyzer.IsSpectrumVisible = false;
             }
 
             SetBreadcrumbVisible(false, persist: false);
@@ -4577,9 +4584,9 @@ namespace AudioEffector.Presentation.ViewModels
                     IsPlayQueuePanelOpen = false;
                     IsRightPanelOpen = true;
                     IsAlbumViewMaximized = true;
-                    if (PlayerControl != null)
+                    if (SpectrumAnalyzer != null)
                     {
-                        PlayerControl.IsSpectrumVisible = true;
+                        SpectrumAnalyzer.IsSpectrumVisible = true;
                     }
                     break;
 
@@ -4597,9 +4604,9 @@ namespace AudioEffector.Presentation.ViewModels
                         IsAlbumViewMaximized = false;
                     }
 
-                    if (PlayerControl != null)
+                    if (SpectrumAnalyzer != null)
                     {
-                        PlayerControl.IsSpectrumVisible = false;
+                        SpectrumAnalyzer.IsSpectrumVisible = false;
                     }
                     break;
             }
@@ -4615,7 +4622,7 @@ namespace AudioEffector.Presentation.ViewModels
             IsAlbumViewMaximized: IsAlbumViewMaximized,
             ActiveRightExtensionPanel: ActiveRightExtensionPanel,
             IsPlayQueuePanelOpen: IsPlayQueuePanelOpen,
-            IsSpectrumVisible: PlayerControl?.IsSpectrumVisible ?? false,
+            IsSpectrumVisible: SpectrumAnalyzer?.IsSpectrumVisible ?? false,
             IsBreadcrumbVisible: IsBreadcrumbVisible,
             IsStatusBarVisible: IsStatusBarVisible,
             SidebarMode: SidebarMode);
@@ -4624,9 +4631,9 @@ namespace AudioEffector.Presentation.ViewModels
         {
             SetSidebarMode(snapshot.EffectiveSidebarMode, persist: false);
             IsPlayQueuePanelOpen = snapshot.IsPlayQueuePanelOpen;
-            if (PlayerControl != null)
+            if (SpectrumAnalyzer != null)
             {
-                PlayerControl.IsSpectrumVisible = snapshot.IsSpectrumVisible;
+                SpectrumAnalyzer.IsSpectrumVisible = snapshot.IsSpectrumVisible;
             }
 
             SetBreadcrumbVisible(snapshot.IsBreadcrumbVisible, persist: false);
@@ -5407,15 +5414,15 @@ namespace AudioEffector.Presentation.ViewModels
                 new()
                 {
                     Id = "cmd:toggle-spectrum",
-                    Title = PlayerControl?.IsSpectrumVisible == true ? "スペクトラムアナライザを閉じる" : "スペクトラムアナライザを開く",
+                    Title = SpectrumAnalyzer?.IsSpectrumVisible == true ? "スペクトラムアナライザを閉じる" : "スペクトラムアナライザを開く",
                     Subtitle = "レイアウト • 下部スペクトラムドロワーの表示を切替",
                     Keywords = "spectrum analyzer スペクトラム 下部パネル ドロワー",
-                    CanExecute = () => PlayerControl != null,
+                    CanExecute = () => SpectrumAnalyzer != null,
                     Execute = () =>
                     {
-                        if (PlayerControl != null)
+                        if (SpectrumAnalyzer != null)
                         {
-                            PlayerControl.IsSpectrumVisible = !PlayerControl.IsSpectrumVisible;
+                            SpectrumAnalyzer.IsSpectrumVisible = !SpectrumAnalyzer.IsSpectrumVisible;
                         }
                     }
                 },

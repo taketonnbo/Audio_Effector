@@ -29,6 +29,7 @@ public static class DependencyInjection
         services.AddSingleton<IToastService, ToastService>();
 
         // 状態保持および画面間共有のため各ViewModelはSingleton登録
+        services.AddSingleton<SpectrumAnalyzerViewModel>();
         services.AddSingleton<PlayerControlViewModel>();
         services.AddSingleton<LibraryViewModel>();
         services.AddSingleton<AlbumDetailViewModel>();
