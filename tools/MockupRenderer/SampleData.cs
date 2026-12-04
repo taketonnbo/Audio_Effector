@@ -33,7 +33,17 @@ public static class SampleData
         root.AutoStart = false; root.StartMinimized = false; root.MasterVolume = 0.8; root.EnableNormalize = false;
         root.AvailableSampleRates = new[] { 44100, 48000, 88200, 96000, 192000 }; root.SelectedSampleRate = 44100;
         root.AvailableBufferSizes = new[] { 50, 100, 200, 300, 500 }; root.SelectedBufferSize = 100;
-        root.SortOptions = new[] { "Artist", "Album" }; root.SelectedSortOption = "Artist"; root.IsAscending = true;
+        var sortOptions = new[]
+        {
+            new AlbumSortOption("Artist", "アーティスト"),
+            new AlbumSortOption("Album", "アルバム名"),
+            new AlbumSortOption("ReleaseYear", "リリース年"),
+            new AlbumSortOption("TrackCount", "収録数"),
+            new AlbumSortOption("TotalDuration", "収録時間"),
+            new AlbumSortOption("AudioQuality", "ハイレゾ・ロスレス"),
+            new AlbumSortOption("DataSize", "データサイズ"),
+        };
+        root.SortOptions = sortOptions; root.SelectedSortOption = "Artist"; root.SelectedSortOptionItem = sortOptions[0]; root.IsAscending = true;
         if (state == "spectrum") root.IsPlaying = true;
         // MainViewModel.SpectrumBarBrush のアート未指定時の既定値。
         var spectrumBrush = new LinearGradientBrush { StartPoint = new System.Windows.Point(1, 0.5), EndPoint = new System.Windows.Point(0, 0.5) };
