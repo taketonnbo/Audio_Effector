@@ -373,4 +373,49 @@ public sealed class StatusBarViewModelTests
         // Assert
         Assert.Empty(notifiedProperties);
     }
+
+    /// <summary>
+    /// デバイス接続状態が変化した際に NavigateToDeviceSyncCommand（RelayCommand）の CanExecuteChanged が発火し、
+    /// 実行可否が正しく再評価されることを検証します
+    /// </summary>
+    [Fact]
+    public void NavigateToDeviceSyncCommand_デバイス接続状態が変化した時_CanExecuteChangedが発火し実行可否が再評価されること()
+    {
+        // Arrange
+        using var scope = new MainViewModelTestScope();
+        var sut = scope.MainViewModel.StatusBar;
+        int canExecuteChangedCount = 0;
+        EventHandler handler = (_, _) => canExecuteChangedCount++;
+        sut.NavigateToDeviceSyncCommand.CanExecuteChanged += handler;
+
+        try
+        {
+            Assert.IsType<RelayCommand>(sut.NavigateToDeviceSyncCommand);
+            Assert.False(sut.NavigateToDeviceSyncCommand.CanExecute(null));
+
+            // Act 1: 未接続 -> 接続
+            scope.MainViewModel.IsDeviceConnected = true;
+
+            // Assert 1
+            Assert.Equal(1, canExecuteChangedCount);
+            Assert.True(sut.NavigateToDeviceSyncCommand.CanExecute(null));
+
+            // Act 2: 同値再代入時は再通知しない
+            scope.MainViewModel.IsDeviceConnected = true;
+
+            // Assert 2
+            Assert.Equal(1, canExecuteChangedCount);
+
+            // Act 3: 接続 -> 切断
+            scope.MainViewModel.IsDeviceConnected = false;
+
+            // Assert 3
+            Assert.Equal(2, canExecuteChangedCount);
+            Assert.False(sut.NavigateToDeviceSyncCommand.CanExecute(null));
+        }
+        finally
+        {
+            sut.NavigateToDeviceSyncCommand.CanExecuteChanged -= handler;
+        }
+    }
 }

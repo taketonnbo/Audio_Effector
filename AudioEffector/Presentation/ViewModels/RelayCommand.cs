@@ -11,6 +11,7 @@ public class RelayCommand : ICommand
 {
     private readonly Action<object?> _execute;
     private readonly Predicate<object?>? _canExecute;
+    private event EventHandler? _canExecuteChanged;
 
     /// <summary>
     /// 引数を受け取るアクションを使用してインスタンスを初期化します
@@ -51,7 +52,30 @@ public class RelayCommand : ICommand
     /// </summary>
     public event EventHandler? CanExecuteChanged
     {
-        add { CommandManager.RequerySuggested += value; }
-        remove { CommandManager.RequerySuggested -= value; }
+        add
+        {
+            if (value == null)
+            {
+                return;
+            }
+
+            _canExecuteChanged += value;
+            CommandManager.RequerySuggested += value;
+        }
+        remove
+        {
+            if (value == null)
+            {
+                return;
+            }
+
+            _canExecuteChanged -= value;
+            CommandManager.RequerySuggested -= value;
+        }
     }
+
+    /// <summary>
+    /// コマンドの実行可否状態が変化したことを購読者へ明示的に通知します
+    /// </summary>
+    public void RaiseCanExecuteChanged() => _canExecuteChanged?.Invoke(this, EventArgs.Empty);
 }
