@@ -48,7 +48,7 @@
 
 - 上部に「`+ Create New Playlist`」ボタン、一覧領域に `UserPlaylists` のカード、各カード右上に削除「`-`」ボタンを配置する。
 - **2×2分割サムネイル抽出仕様**: 各プレイリストの登録曲から親ディレクトリ（アルバムフォルダ）単位で重複を排除して最大4曲のパスを抽出し、`Thumbnail1`〜`Thumbnail4` プロパティ経由で左上→右上→右下→左下の順に `AlbumArtLoader` で非同期表示する。
-- **永続化仕様**: プレイリスト一覧は `%AppData%\AudioEffector\playlists.json` に永続化される。
+- **永続化仕様**: プレイリスト一覧は `TrackIds` のみを正本として `%AppData%\AudioEffector\playlists.json` に永続化され、2×2 サムネイルも `TrackIds` から `ITrackRepository` 経由で最新ファイルパスを解決する（#809）。
 
 ## 6. アニメーションとインタラクション
 

@@ -23,8 +23,10 @@
 
 | プロパティ名 | 型 | 説明 | コレクション表示 | シングル表示 | 実装プロパティ ([Track.cs](../../AudioEffector.Domain/Entities/Track.cs)) |
 | :--- | :--- | :--- | :---: | :---: | :--- |
-| **Id** | `TrackId` | 楽曲の一意識別子 | - | - | `Track.Id` |
+| **Id** | `TrackId` | 楽曲の一意識別子（エンティティの同一性判定 `Equals` / `GetHashCode` は `TrackId` のみで行う。多段照合によりファイル移動・リネーム・フォルダ切替後も維持） | - | - | `Track.Id` |
 | **AlbumId** | `AlbumId` | 所属アルバムの一意識別子（`AlbumId.New()` ベースで作品単位に割り当て・`tracks.json` へ永続化） | - | - | `Track.AlbumId` |
+| **ContentHash** | `AudioContentHash?` | 音声コンテンツの高速パーシャルハッシュ（SHA-256 64文字16進文字列。ID3v2/ID3v1 タグ領域を除外した音声データ領域の中央 64KB × 3 チャンクから算出、ファイル移動・リネーム時の同一性照合に利用） | - | - | `Track.ContentHash` |
+| **IsAvailable** | `bool` | 現在ライブラリ上に実在し再生可能かどうか（別フォルダ切替・一時消失時は `false` でオフライン保持し、再出現・移動時に `Relocate` / `MarkAvailable` で `true` へ復帰） | - | - | `Track.IsAvailable` |
 | **Title** | `string` | 楽曲タイトル（曲名） | ○ | ○ | `Track.Title` |
 | **Artist** | `string` | アーティスト名（各曲の演奏者） | ○ | ○ | `Track.Artist` |
 | **AlbumArtist** | `string` | アルバムアーティスト名（作品単位の代表アーティスト、コンピレーション・客演曲のアルバム識別に利用） | - | - | `Track.AlbumArtist` |
