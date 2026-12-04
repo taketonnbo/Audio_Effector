@@ -100,6 +100,7 @@ public class Album : INotifyPropertyChanged, IEquatable<Album>
             OnPropertyChanged();
             OnPropertyChanged(nameof(TrackCount));
             OnPropertyChanged(nameof(TotalDuration));
+            OnPropertyChanged(nameof(TotalFileSizeBytes));
             OnPropertyChanged(nameof(RepresentativeTrackFilePath));
             OnPropertyChanged(nameof(ContainsHiRes));
             OnPropertyChanged(nameof(ContainsLossless));
@@ -121,6 +122,11 @@ public class Album : INotifyPropertyChanged, IEquatable<Album>
     /// アルバムの総再生時間
     /// </summary>
     public TimeSpan TotalDuration => _tracks.Aggregate(TimeSpan.Zero, (sum, track) => sum + track.Duration);
+
+    /// <summary>
+    /// アルバムに含まれる全トラックのファイルサイズ合計（バイト）
+    /// </summary>
+    public long TotalFileSizeBytes => _tracks.Sum(t => t.FileSizeBytes ?? 0L);
 
     /// <summary>
     /// ハイレゾ楽曲が含まれているかどうか
@@ -249,6 +255,7 @@ public class Album : INotifyPropertyChanged, IEquatable<Album>
         OnPropertyChanged(nameof(Tracks));
         OnPropertyChanged(nameof(TrackCount));
         OnPropertyChanged(nameof(TotalDuration));
+        OnPropertyChanged(nameof(TotalFileSizeBytes));
         OnPropertyChanged(nameof(RepresentativeTrackFilePath));
         OnPropertyChanged(nameof(ContainsHiRes));
         OnPropertyChanged(nameof(ContainsLossless));
@@ -270,6 +277,7 @@ public class Album : INotifyPropertyChanged, IEquatable<Album>
             OnPropertyChanged(nameof(Tracks));
             OnPropertyChanged(nameof(TrackCount));
             OnPropertyChanged(nameof(TotalDuration));
+            OnPropertyChanged(nameof(TotalFileSizeBytes));
             OnPropertyChanged(nameof(RepresentativeTrackFilePath));
             OnPropertyChanged(nameof(ContainsHiRes));
             OnPropertyChanged(nameof(ContainsLossless));
