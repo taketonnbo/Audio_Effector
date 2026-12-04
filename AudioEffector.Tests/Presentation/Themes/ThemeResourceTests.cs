@@ -1104,6 +1104,7 @@ public class ThemeResourceTests
     [InlineData("SidebarControl.xaml", "SurfacePanelBorderStyle")]
     [InlineData("MainWindow.xaml", "SurfacePanelBrush")]
     [InlineData("AllSongsView.xaml", "SurfacePanelBorderStyle")]
+    [InlineData("FavoritesView.xaml", "SurfacePanelBorderStyle")]
     [InlineData("ArtistsView.xaml", "SurfacePanelBorderStyle")]
     [InlineData("AlbumDetailView.xaml", "SurfacePanelBorderStyle")]
     [InlineData("LibraryView.xaml", "SurfacePanelBorderStyle")]
@@ -1660,6 +1661,7 @@ public class ThemeResourceTests
         string[] searchBoxViews =
         [
             "AllSongsView.xaml",
+            "FavoritesView.xaml",
             "ArtistsView.xaml",
             "LibraryView.xaml",
             "RecentView.xaml",
@@ -1870,7 +1872,7 @@ public class ThemeResourceTests
         Assert.DoesNotContain("NeonVerticalSliderStyle", ExtractDefinedResourceKeys(equalizerXaml));
         Assert.Contains("{DynamicResource NeonVerticalSliderStyle}", equalizerXaml, StringComparison.Ordinal);
 
-        string[] columnHeaderViews = ["AlbumDetailView.xaml", "AllSongsView.xaml", "LibraryView.xaml", "RecentView.xaml"];
+        string[] columnHeaderViews = ["AlbumDetailView.xaml", "AllSongsView.xaml", "FavoritesView.xaml", "LibraryView.xaml", "RecentView.xaml"];
         foreach (string view in columnHeaderViews)
         {
             string content = File.ReadAllText(Path.Combine(viewsDir, view));
@@ -1900,6 +1902,7 @@ public class ThemeResourceTests
         string[] formatBadgeViews =
         [
             "AllSongsView.xaml",
+            "FavoritesView.xaml",
             "AlbumDetailView.xaml",
             "LibraryView.xaml",
             "LyricsView.xaml",
@@ -1937,6 +1940,7 @@ public class ThemeResourceTests
         [
             "AlbumDetailView.xaml",
             "AllSongsView.xaml",
+            "FavoritesView.xaml",
             "ArtistsView.xaml",
             "RecentView.xaml",
             "LrcGeneratorView.xaml",
