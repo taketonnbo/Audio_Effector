@@ -52,7 +52,6 @@
     <Color x:Key="DangerSurfaceColor">#1ADC2626</Color>
     <Color x:Key="WarningColor">#B7791F</Color>
     <Color x:Key="SuccessColor">#15803D</Color>
-    <Color x:Key="FavoriteAccentColor">#D81B60</Color>
     <Color x:Key="HiResBadgeColor">#B45309</Color>
 
     <!-- Overlay Colors -->
@@ -122,7 +121,6 @@
     <SolidColorBrush x:Key="DangerSurfaceBrush" Color="{StaticResource DangerSurfaceColor}"/>
     <SolidColorBrush x:Key="WarningBrush" Color="{StaticResource WarningColor}"/>
     <SolidColorBrush x:Key="SuccessBrush" Color="{StaticResource SuccessColor}"/>
-    <SolidColorBrush x:Key="FavoriteAccentBrush" Color="{StaticResource FavoriteAccentColor}"/>
     <SolidColorBrush x:Key="HiResBadgeBrush" Color="{StaticResource HiResBadgeColor}"/>
 
     <!-- Overlay Brushes -->
