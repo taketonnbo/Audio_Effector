@@ -4,7 +4,7 @@
 
 .DESCRIPTION
     AI エージェントが自律開発ループの各イテレーション完了判定として単一コマンドで実行できる品質ゲートスクリプトです。
-    以下の 7 ゲートを順次実行し、全ゲート合格時に終了コード 0、いずれか失敗時に終了コード 1 を返します。
+    以下の 8 ゲートを順次実行し、全ゲート合格時に終了コード 0、いずれか失敗時に終了コード 1 を返します。
       1. 隔離ビルド検証 (build_rules.md 準拠、警告 0 必須、終了時 .agent_build 自動削除)
       2. 単体テスト検証 (ソリューション単位 dotnet test、フィルタおよびタイムアウト保護対応)
       3. 仕様書同期検証 (check_spec_sync.py --strict、設計/.agents 変更時および -Full 時は --validate で Markdown リンク切れも検証、途中反復時のみ -SkipSpecSync 許可)
@@ -12,6 +12,7 @@
       5. Python ツール単体テスト検証 (tools/ 変更時または -Full 指定時に tools/tests の unittest を実行)
       6. サードパーティライセンス記載同期検証 (対象ファイル変更時または -Full 指定時に check_license_sync.py --strict を実行)
       7. コミットメッセージ規約検証 (check_commit_messages.py による base..HEAD の規約チェック、未コミット時は 0 件 PASS)
+      8. DDD・アーキテクチャ境界検証 (対象 C# 変更時または -Full 指定時に check_ddd_architecture.py --base を実行)
 
 .PARAMETER BaseBranch
     仕様書同期チェック、XAML 変更検出、およびライセンス同期チェックの比較ベースブランチ (既定: develop)
@@ -53,8 +54,14 @@
 .PARAMETER SkipCommitMessageCheck
     実装途中の高速イテレーション時のみコミットメッセージ規約検証をスキップする (最終ゲート・PR 作成前は使用禁止、-Full 指定時は無視される)
 
+.PARAMETER SkipDddCheck
+    実装途中の高速イテレーション時のみ DDD・アーキテクチャ境界検証をスキップする (最終ゲート・PR 作成前は使用禁止、-Full 指定時は無視される)
+
+.PARAMETER StrictAllDdd
+    DDD・アーキテクチャ境界検証で既存ベースラインを含め全量ゼロ違反を強制する (--strict-all を転送)
+
 .PARAMETER Full
-    最終完了ゲートモード。-SkipSpecSync / -SkipLicenseSync / -SkipCommitMessageCheck を無効化し、XAML 等価性・Python ツールテスト・ライセンス記載同期・コミットメッセージ規約を含めた全 7 ゲートを実行する
+    最終完了ゲートモード。-SkipSpecSync / -SkipLicenseSync / -SkipCommitMessageCheck / -SkipDddCheck を無効化し、XAML 等価性・Python ツールテスト・ライセンス記載同期・コミットメッセージ規約・DDD 境界検証を含めた全 8 ゲートを実行する
 
 .PARAMETER StrictWarnings
     ビルド警告が 1 件以上ある場合に失敗とする厳格モード (本ソリューションは現状警告 0 のため既定で有効)
@@ -86,6 +93,8 @@ param(
     [switch]$SkipLicenseSync,
     [switch]$StrictAllLicenses,
     [switch]$SkipCommitMessageCheck,
+    [switch]$SkipDddCheck,
+    [switch]$StrictAllDdd,
     [switch]$Full,
     [switch]$StrictWarnings,
     [string]$JsonOut = ""
@@ -1351,6 +1360,152 @@ function Invoke-CommitMessageGate {
     }
 }
 
+function Invoke-DddArchitectureGate {
+    param(
+        [Parameter(Mandatory = $true)][string]$RepoRootPath,
+        [Parameter(Mandatory = $true)][string]$BaseCommit,
+        [string[]]$ChangedFiles = @(),
+        [switch]$Full,
+        [switch]$SkipDddCheck,
+        [switch]$StrictAllDdd,
+        [int]$TimeoutSeconds = 60
+    )
+
+    if ($SkipDddCheck -and -not $Full) {
+        $msg = "-SkipDddCheck 指定によりスキップしました (最終ゲート・PR 作成前はスキップ禁止)。"
+        return [PSCustomObject]@{
+            Passed     = $true
+            GateResult = (New-GateResult -Name "ddd_architecture" -Status "SKIPPED" -DurationSeconds 0 -Summary $msg)
+            Report     = $null
+        }
+    }
+
+    $dddScript = Join-Path $RepoRootPath "tools\check_ddd_architecture.py"
+    if (-not (Test-Path -LiteralPath $dddScript)) {
+        $msg = "tools/check_ddd_architecture.py が見つからないため DDD・アーキテクチャ境界検証に失敗しました。"
+        return [PSCustomObject]@{
+            Passed     = $false
+            GateResult = (New-GateResult -Name "ddd_architecture" -Status "FAILED" -DurationSeconds 0 -ErrorCount 1 -Summary $msg)
+            Report     = $null
+        }
+    }
+
+    $dddTriggerFiles = @($ChangedFiles | Where-Object {
+        $_ -match '(?i)(^(AudioEffector\.Domain|AudioEffector\.Application|AudioEffector\.Infrastructure|AudioEffector/Presentation)/.*\.cs$|^tools/check_ddd_architecture\.py$|^tools/ddd_architecture_baseline\.json$)'
+    })
+
+    if (-not $Full -and $dddTriggerFiles.Count -eq 0) {
+        $msg = "対象レイヤー (.cs) および DDD 検証ツールの変更がないためスキップしました (-Full 指定で強制実行可能)。"
+        return [PSCustomObject]@{
+            Passed     = $true
+            GateResult = (New-GateResult -Name "ddd_architecture" -Status "SKIPPED" -DurationSeconds 0 -Summary $msg)
+            Report     = $null
+        }
+    }
+
+    $dddArgs = @("-B", $dddScript, "--base", $BaseCommit, "--json", "--repo-root", $RepoRootPath)
+    if ($StrictAllDdd) {
+        $dddArgs += "--strict-all"
+    }
+
+    $dddExec = Invoke-ExternalCommand -FilePath "python" -ArgumentList $dddArgs -WorkingDirectory $RepoRootPath -TimeoutSeconds $TimeoutSeconds
+    if ($dddExec.StartFailed) {
+        $msg = "コマンド '$($dddExec.FilePath)' の起動に失敗しました: $($dddExec.StartError)"
+        return [PSCustomObject]@{
+            Passed     = $false
+            GateResult = (New-GateResult -Name "ddd_architecture" -Status "FAILED" -DurationSeconds $dddExec.DurationSeconds -ErrorCount 1 -Summary $msg -Details @($dddExec.Command, $dddExec.StartError))
+            Report     = $null
+        }
+    }
+
+    if ($dddExec.TimedOut) {
+        $msg = "DDD・アーキテクチャ境界検証がタイムアウトしました (${TimeoutSeconds}秒)。"
+        return [PSCustomObject]@{
+            Passed     = $false
+            GateResult = (New-GateResult -Name "ddd_architecture" -Status "FAILED" -DurationSeconds $dddExec.DurationSeconds -ErrorCount 1 -Summary $msg)
+            Report     = $null
+        }
+    }
+
+    $dddJson = $null
+    try {
+        if (-not [string]::IsNullOrWhiteSpace($dddExec.StdOut)) {
+            $dddJson = $dddExec.StdOut | ConvertFrom-Json
+        }
+    }
+    catch {
+        $dddJson = $null
+    }
+
+    if ($null -eq $dddJson) {
+        $msg = "check_ddd_architecture.py の出力解析に失敗しました (ExitCode=$($dddExec.ExitCode))。"
+        $detailLines = @(($dddExec.StdOut + "`n" + $dddExec.StdErr) -split "`r?`n" | Where-Object { $_.Trim() -ne "" } | Select-Object -Last 15)
+        return [PSCustomObject]@{
+            Passed     = $false
+            GateResult = (New-GateResult -Name "ddd_architecture" -Status "FAILED" -DurationSeconds $dddExec.DurationSeconds -ErrorCount 1 -Summary $msg -Details $detailLines)
+            Report     = $null
+        }
+    }
+
+    $getJsonProp = {
+        param($Obj, [string]$PropName, $DefaultValue)
+        if ($null -ne $Obj -and $null -ne $Obj.PSObject.Properties[$PropName]) {
+            return $Obj.PSObject.Properties[$PropName].Value
+        }
+        return $DefaultValue
+    }
+
+    $blockingViolations = @(& $getJsonProp $dddJson "blocking_violations" @())
+    $ratchetCandidates = @(& $getJsonProp $dddJson "ratchet_candidates" @())
+    $warnings = @(& $getJsonProp $dddJson "warnings" @())
+    $jsonPassed = [bool](& $getJsonProp $dddJson "passed" $false)
+    $jsonBlockingCount = [int](& $getJsonProp $dddJson "blocking_count" $blockingViolations.Count)
+    $jsonSummary = [string](& $getJsonProp $dddJson "summary" "")
+    $jsonErrorMessage = [string](& $getJsonProp $dddJson "error_message" "")
+
+    $reportSummary = [PSCustomObject][ordered]@{
+        passed                  = $jsonPassed
+        mode                    = [string](& $getJsonProp $dddJson "mode" "")
+        baseline_used           = [bool](& $getJsonProp $dddJson "baseline_used" $false)
+        baseline_total          = [int](& $getJsonProp $dddJson "baseline_total" 0)
+        scanned_file_count      = [int](& $getJsonProp $dddJson "scanned_file_count" 0)
+        total_violations        = [int](& $getJsonProp $dddJson "total_violations" 0)
+        blocking_count          = $jsonBlockingCount
+        ratchet_candidate_count = $ratchetCandidates.Count
+        summary                 = $jsonSummary
+    }
+
+    if ($dddExec.ExitCode -ne 0 -or -not $jsonPassed) {
+        $errCount = [Math]::Max($jsonBlockingCount, 1)
+        $msg = if (-not [string]::IsNullOrWhiteSpace($jsonSummary)) { $jsonSummary } else { "DDD・アーキテクチャ境界検証に失敗しました (ExitCode=$($dddExec.ExitCode))。" }
+        $detailLines = @()
+        if (-not [string]::IsNullOrWhiteSpace($jsonErrorMessage)) {
+            $detailLines += $jsonErrorMessage
+        }
+        foreach ($v in ($blockingViolations | Select-Object -First 20)) {
+            $pats = (@(& $getJsonProp $v "patterns" @()) -join ", ")
+            $detailLines += ("{0}:{1} [{2}] ({3}) [{4}] -> {5}" -f [string](& $getJsonProp $v "file" ""), [int](& $getJsonProp $v "line" 0), [string](& $getJsonProp $v "rule_id" ""), $pats, [string](& $getJsonProp $v "reason" ""), [string](& $getJsonProp $v "snippet" ""))
+        }
+        if ($blockingViolations.Count -gt 20) {
+            $omittedCount = $blockingViolations.Count - 20
+            $detailLines += "... 他 ${omittedCount} 件省略（詳細は python tools/check_ddd_architecture.py を直接実行して確認してください）"
+        }
+        return [PSCustomObject]@{
+            Passed     = $false
+            GateResult = (New-GateResult -Name "ddd_architecture" -Status "FAILED" -DurationSeconds $dddExec.DurationSeconds -WarningCount $warnings.Count -ErrorCount $errCount -Summary $msg -Details $detailLines)
+            Report     = $reportSummary
+        }
+    }
+
+    $msg = $jsonSummary
+    $warnDetails = @($warnings | Select-Object -First 20)
+    return [PSCustomObject]@{
+        Passed     = $true
+        GateResult = (New-GateResult -Name "ddd_architecture" -Status "PASSED" -DurationSeconds $dddExec.DurationSeconds -WarningCount $warnings.Count -ErrorCount 0 -Summary $msg -Details $warnDetails)
+        Report     = $reportSummary
+    }
+}
+
 $gateResults = New-Object System.Collections.Generic.List[object]
 $overallPassed = $true
 $cleanupSucceeded = $true
@@ -1359,6 +1514,7 @@ $resolvedBaseCommit = ""
 $buildLockWaitSeconds = 0.0
 $licenseSyncReport = $null
 $commitMessageReport = $null
+$dddArchitectureReport = $null
 $branchName = Get-CurrentBranchName -WorkingDirectory $repoRoot
 $isWorktree = Test-IsGitWorktree -RepoPath $repoRoot
 $buildLockMutexName = "Local\AudioEffector_VerifyLoop_BuildLock"
@@ -1433,7 +1589,7 @@ try {
     # ==========================================================================
     # Gate 1: 隔離ビルド検証 (build_rules.md 準拠・名前付き Mutex 直列化)
     # ==========================================================================
-    Write-GateHeader -Title "Gate 1/7: 隔離ビルド検証 (dotnet build)"
+    Write-GateHeader -Title "Gate 1/8: 隔離ビルド検証 (dotnet build)"
 
     $lockRes = Invoke-WithBuildLock -MutexName $buildLockMutexName -TimeoutSeconds $BuildLockTimeoutSeconds -Bypass:$NoBuildLock -Action {
         param($LockInfo)
@@ -1543,7 +1699,7 @@ try {
     # ==========================================================================
     # Gate 2: 単体テスト検証 (ソリューション単位 dotnet test)
     # ==========================================================================
-    Write-GateHeader -Title "Gate 2/7: 単体テスト検証 (dotnet test)"
+    Write-GateHeader -Title "Gate 2/8: 単体テスト検証 (dotnet test)"
 
     $buildPassed = ($gateResults[0].status -eq "PASSED")
     if (-not $buildPassed) {
@@ -1619,7 +1775,7 @@ try {
     # ==========================================================================
     # Gate 3: 仕様書同期検証 (check_spec_sync.py)
     # ==========================================================================
-    Write-GateHeader -Title "Gate 3/7: 仕様書同期検証 (check_spec_sync.py)"
+    Write-GateHeader -Title "Gate 3/8: 仕様書同期検証 (check_spec_sync.py)"
 
     if ($SkipSpecSync -and -not $Full) {
         $msg = "-SkipSpecSync 指定によりスキップしました (最終ゲート・PR 作成前はスキップ禁止)。"
@@ -1775,7 +1931,7 @@ try {
     # ==========================================================================
     # Gate 4: XAML バインディング・インデクサ等価性検証 (check_equivalence.py)
     # ==========================================================================
-    Write-GateHeader -Title "Gate 4/7: XAML バインディング等価性検証 (check_equivalence.py)"
+    Write-GateHeader -Title "Gate 4/8: XAML バインディング等価性検証 (check_equivalence.py)"
 
     $changedFilesRes = Get-ChangedFiles -BaseCommit $resolvedBaseCommit
     if (-not $changedFilesRes.Success) {
@@ -1914,7 +2070,7 @@ try {
     # ==========================================================================
     # Gate 5: Python ツール単体テスト検証 (tools/tests)
     # ==========================================================================
-    Write-GateHeader -Title "Gate 5/7: Python ツール単体テスト検証 (unittest)"
+    Write-GateHeader -Title "Gate 5/8: Python ツール単体テスト検証 (unittest)"
 
     if (-not $changedFilesRes.Success) {
         $overallPassed = $false
@@ -1945,7 +2101,7 @@ try {
     # ==========================================================================
     # Gate 6: サードパーティライセンス記載同期検証 (check_license_sync.py)
     # ==========================================================================
-    Write-GateHeader -Title "Gate 6/7: サードパーティライセンス記載同期検証 (check_license_sync.py)"
+    Write-GateHeader -Title "Gate 6/8: サードパーティライセンス記載同期検証 (check_license_sync.py)"
 
     if (-not $changedFilesRes.Success) {
         $overallPassed = $false
@@ -1980,7 +2136,7 @@ try {
     # ==========================================================================
     # Gate 7: コミットメッセージ規約検証 (check_commit_messages.py)
     # ==========================================================================
-    Write-GateHeader -Title "Gate 7/7: コミットメッセージ規約検証 (check_commit_messages.py)"
+    Write-GateHeader -Title "Gate 7/8: コミットメッセージ規約検証 (check_commit_messages.py)"
 
     $commitRes = Invoke-CommitMessageGate -RepoRootPath $repoRoot -BaseCommit $resolvedBaseCommit -Full:$Full -SkipCommitMessageCheck:$SkipCommitMessageCheck -TimeoutSeconds 30
     $commitMessageReport = $commitRes.Report
@@ -2001,6 +2157,41 @@ try {
         Write-Host "  [PASS] $($commitGate.summary)" -ForegroundColor Green
         foreach ($d in @($commitGate.details | Select-Object -First 10)) {
             Write-Host "    [WARN] $d" -ForegroundColor Yellow
+        }
+    }
+
+    # ==========================================================================
+    # Gate 8: DDD・アーキテクチャ境界検証 (check_ddd_architecture.py)
+    # ==========================================================================
+    Write-GateHeader -Title "Gate 8/8: DDD・アーキテクチャ境界検証 (check_ddd_architecture.py)"
+
+    if (-not $changedFilesRes.Success) {
+        $overallPassed = $false
+        $msg = "変更ファイルの取得に失敗したため DDD・アーキテクチャ境界検証を実行できません: $($changedFilesRes.Error)"
+        Write-Host "  [FAIL] $msg" -ForegroundColor Red
+        $gateResults.Add((New-GateResult -Name "ddd_architecture" -Status "FAILED" -DurationSeconds 0 -ErrorCount 1 -Summary $msg))
+    }
+    else {
+        $dddRes = Invoke-DddArchitectureGate -RepoRootPath $repoRoot -BaseCommit $resolvedBaseCommit -ChangedFiles @($changedFilesRes.Files) -Full:$Full -SkipDddCheck:$SkipDddCheck -StrictAllDdd:$StrictAllDdd -TimeoutSeconds 60
+        $dddArchitectureReport = $dddRes.Report
+        $dddGate = $dddRes.GateResult
+        $gateResults.Add($dddGate)
+
+        if (-not $dddRes.Passed) {
+            $overallPassed = $false
+            Write-Host "  [FAIL] $($dddGate.summary)" -ForegroundColor Red
+            foreach ($d in @($dddGate.details)) {
+                Write-Host "    - $d" -ForegroundColor Red
+            }
+        }
+        elseif ($dddGate.status -eq "SKIPPED") {
+            Write-Host "  [SKIP] $($dddGate.summary)" -ForegroundColor Yellow
+        }
+        else {
+            Write-Host "  [PASS] $($dddGate.summary)" -ForegroundColor Green
+            foreach ($d in @($dddGate.details | Select-Object -First 10)) {
+                Write-Host "    [WARN] $d" -ForegroundColor Yellow
+            }
         }
     }
     }
@@ -2067,11 +2258,13 @@ if (-not [string]::IsNullOrWhiteSpace($JsonOut)) {
         skip_spec_sync            = [bool]($SkipSpecSync -and -not $Full)
         skip_license_sync         = [bool]($SkipLicenseSync -and -not $Full)
         skip_commit_message_check = [bool]($SkipCommitMessageCheck -and -not $Full)
+        skip_ddd_check            = [bool]($SkipDddCheck -and -not $Full)
         test_filter               = $TestFilter
         cleanup_succeeded         = $cleanupSucceeded
         total_duration_seconds    = $totalDuration
         license_sync              = $licenseSyncReport
         commit_messages           = $commitMessageReport
+        ddd_architecture          = $dddArchitectureReport
         gates                     = @($gateResults.ToArray())
     }
 
