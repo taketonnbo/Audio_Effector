@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 using AudioEffector.Application.ApplicationServices;
 using AudioEffector.Domain.Entities;
 using AudioEffector.Domain.Repositories;
@@ -36,6 +38,46 @@ public sealed class LibraryStatsApplicationServiceTests
         }
 
         public void ClearAll() => _data = new ListeningStatsData();
+    }
+
+    private sealed class CountingTrackRepository : ITrackRepository
+    {
+        private readonly IReadOnlyList<Track> _tracks;
+
+        public CountingTrackRepository(IReadOnlyList<Track> tracks)
+        {
+            _tracks = tracks;
+        }
+
+        public int GetAllCallCount { get; private set; }
+
+        public Task<Track?> GetByIdAsync(TrackId id, CancellationToken cancellationToken = default)
+            => Task.FromResult(_tracks.FirstOrDefault(t => t.Id == id));
+
+        public Task<Track?> GetByPathAsync(AudioPath filePath, CancellationToken cancellationToken = default)
+            => Task.FromResult(_tracks.FirstOrDefault(t => string.Equals(t.FilePath, filePath.Value, StringComparison.OrdinalIgnoreCase)));
+
+        public Task<IReadOnlyList<Track>> GetAllAsync(CancellationToken cancellationToken = default)
+        {
+            GetAllCallCount++;
+            return Task.FromResult(_tracks);
+        }
+
+        public Task<IReadOnlyList<Track>> GetAvailableAsync(CancellationToken cancellationToken = default)
+            => Task.FromResult<IReadOnlyList<Track>>(_tracks.Where(t => t.IsAvailable).ToList());
+
+        public Task<IReadOnlyList<Track>> SearchAsync(string keyword, CancellationToken cancellationToken = default)
+            => Task.FromResult<IReadOnlyList<Track>>([]);
+
+        public Task SaveAsync(Track track, CancellationToken cancellationToken = default) => Task.CompletedTask;
+
+        public Task SaveRangeAsync(IEnumerable<Track> tracks, CancellationToken cancellationToken = default) => Task.CompletedTask;
+
+        public Task UpsertRangeAsync(IEnumerable<Track> tracks, CancellationToken cancellationToken = default) => Task.CompletedTask;
+
+        public Task SyncAvailabilityAsync(IEnumerable<Track> scannedTracks, CancellationToken cancellationToken = default) => Task.CompletedTask;
+
+        public Task DeleteAsync(TrackId id, CancellationToken cancellationToken = default) => Task.CompletedTask;
     }
 
     private sealed class ThrowingListeningStatsRepository : IListeningStatsRepository
@@ -341,5 +383,150 @@ public sealed class LibraryStatsApplicationServiceTests
         Assert.Equal("Artist B", allTime.TopAlbums[1].ArtistName);
         Assert.Equal("Artist A", summaryOnly.Summary.TopArtistName);
         Assert.Equal(4, summaryOnly.Summary.TopArtistPlayCount);
+    }
+
+    /// <summary>
+    /// libraryTracks が空または一部（オンライン曲のみ）の場合に未解決の TrackId（オフライン曲等）のみ ITrackRepository から補完され、全件解決済み時は追加 I/O が発生しないことを検証します。
+    /// </summary>
+    [Fact]
+    public void GetStats_空または一部のみのライブラリ実体指定時_未解決曲のみITrackRepositoryから補完し全件解決済み時は追加IOを行わないこと()
+    {
+        // Arrange
+        var now = new DateTime(2026, 5, 13, 12, 0, 0);
+        var onlineTrack = new Track(
+            id: TrackId.New(),
+            filePath: AudioPath.Create(@"C:\Music\online.flac"),
+            title: "Online Latest Title",
+            artist: "Online Artist",
+            album: "Online Album",
+            duration: TimeSpan.FromMinutes(3),
+            year: 2026,
+            trackNumber: 1,
+            bitrate: 1000,
+            sampleRate: 48000,
+            bitsPerSample: 24,
+            format: "FLAC",
+            genre: "Rock",
+            isFavorite: false,
+            isLossless: true,
+            isHiRes: true,
+            isAvailable: true);
+        var onlineRepoCopy = new Track(
+            id: onlineTrack.Id,
+            filePath: AudioPath.Create(@"C:\Music\online.flac"),
+            title: "Online Repo Older Title",
+            artist: "Online Artist",
+            album: "Online Album",
+            duration: TimeSpan.FromMinutes(3),
+            year: 2026,
+            trackNumber: 1,
+            bitrate: 1000,
+            sampleRate: 48000,
+            bitsPerSample: 24,
+            format: "FLAC",
+            genre: "Rock",
+            isFavorite: false,
+            isLossless: true,
+            isHiRes: true,
+            isAvailable: true);
+        var offlineTrack = new Track(
+            id: TrackId.New(),
+            filePath: AudioPath.Create(@"D:\External\offline.flac"),
+            title: "Offline Song",
+            artist: "Offline Artist",
+            album: "Offline Album",
+            duration: TimeSpan.FromMinutes(4),
+            year: 2025,
+            trackNumber: 2,
+            bitrate: 900,
+            sampleRate: 44100,
+            bitsPerSample: 16,
+            format: "FLAC",
+            genre: "Jazz",
+            isFavorite: false,
+            isLossless: true,
+            isHiRes: false,
+            isAvailable: false);
+
+        var data = new ListeningStatsData();
+        data.PlayEvents.Add(new TrackPlayEvent(now.AddHours(-2), onlineTrack.Id, TimeSpan.FromMinutes(3)));
+        data.PlayEvents.Add(new TrackPlayEvent(now.AddHours(-1), offlineTrack.Id, TimeSpan.FromMinutes(4)));
+        data.PlayEvents.Add(new TrackPlayEvent(now.AddMinutes(-30), offlineTrack.Id, TimeSpan.FromMinutes(4)));
+
+        var trackRepo = new CountingTrackRepository([onlineRepoCopy, offlineTrack]);
+        var sut = new LibraryStatsApplicationService(new InMemoryListeningStatsRepository(data), () => now, trackRepo);
+
+        // Act 1: 空配列を渡した場合（未ロード状態想定）→ ITrackRepository から全件補完されること
+        LibraryStatsSnapshot emptyArgSnapshot = sut.GetStats(StatsPeriodFilter.AllTime, libraryTracks: Array.Empty<Track>());
+
+        // Act 2: オンライン曲のみ渡した場合 → 渡されたオンライン曲メタデータを優先しつつ、オフライン曲のみリポジトリから補完されること
+        LibraryStatsSnapshot partialArgSnapshot = sut.GetStats(StatsPeriodFilter.AllTime, libraryTracks: [onlineTrack]);
+
+        // Act 3: 全件解決済みの配列を渡した場合 → 追加の GetAllAsync が呼ばれないこと
+        int callCountBeforeFull = trackRepo.GetAllCallCount;
+        LibraryStatsSnapshot fullArgSnapshot = sut.GetStats(StatsPeriodFilter.AllTime, libraryTracks: [onlineTrack, offlineTrack]);
+
+        // Assert
+        Assert.Equal(2, callCountBeforeFull);
+        Assert.Equal(callCountBeforeFull, trackRepo.GetAllCallCount);
+
+        Assert.Equal(2, emptyArgSnapshot.TopTracks.Count);
+        Assert.Equal("Offline Song", emptyArgSnapshot.TopTracks[0].Title);
+        Assert.Equal("Offline Artist", emptyArgSnapshot.TopTracks[0].Artist);
+        Assert.Equal("Offline Album", emptyArgSnapshot.TopTracks[0].Album);
+
+        Assert.Equal(2, partialArgSnapshot.TopTracks.Count);
+        Assert.Equal("Offline Song", partialArgSnapshot.TopTracks[0].Title);
+        Assert.Equal("Online Latest Title", partialArgSnapshot.TopTracks[1].Title);
+        Assert.DoesNotContain(partialArgSnapshot.TopArtists, a => a.ArtistName == "Unknown Artist");
+        Assert.DoesNotContain(partialArgSnapshot.TopAlbums, a => a.AlbumTitle == "Unknown Album");
+
+        Assert.Equal(2, fullArgSnapshot.TopTracks.Count);
+        Assert.Equal("Offline Song", fullArgSnapshot.TopTracks[0].Title);
+        Assert.Equal("Online Latest Title", fullArgSnapshot.TopTracks[1].Title);
+    }
+
+    /// <summary>
+    /// PlayEvents が空で TrackStats のみ存在するフォールバック経路でも、一部未解決の TrackId が ITrackRepository から補完されることを検証します。
+    /// </summary>
+    [Fact]
+    public void GetStats_TrackStatsフォールバック時に空または一部ライブラリ実体指定時_ITrackRepositoryから補完すること()
+    {
+        // Arrange
+        var now = new DateTime(2026, 5, 13, 12, 0, 0);
+        var offlineTrack = new Track(
+            id: TrackId.New(),
+            filePath: AudioPath.Create(@"D:\External\legacy_offline.flac"),
+            title: "Legacy Offline",
+            artist: "Legacy Artist",
+            album: "Legacy Album",
+            duration: TimeSpan.FromMinutes(5),
+            year: 2024,
+            trackNumber: 1,
+            bitrate: 800,
+            sampleRate: 44100,
+            bitsPerSample: 16,
+            format: "FLAC",
+            genre: "Ambient",
+            isFavorite: false,
+            isLossless: true,
+            isHiRes: false,
+            isAvailable: false);
+
+        var legacyData = new ListeningStatsData();
+        legacyData.TrackStats.Add(new TrackListeningStat(offlineTrack.Id, playCount: 3, totalListeningDuration: TimeSpan.FromMinutes(15), lastPlayedAt: now.AddDays(-1)));
+
+        var trackRepo = new CountingTrackRepository([offlineTrack]);
+        var sut = new LibraryStatsApplicationService(new InMemoryListeningStatsRepository(legacyData), () => now, trackRepo);
+
+        // Act
+        LibraryStatsSnapshot snapshot = sut.GetStats(StatsPeriodFilter.AllTime, libraryTracks: Array.Empty<Track>());
+
+        // Assert
+        Assert.Equal(1, trackRepo.GetAllCallCount);
+        Assert.Single(snapshot.TopTracks);
+        Assert.Equal("Legacy Offline", snapshot.TopTracks[0].Title);
+        Assert.Equal("Legacy Artist", snapshot.TopTracks[0].Artist);
+        Assert.Equal("Legacy Album", snapshot.TopTracks[0].Album);
     }
 }
