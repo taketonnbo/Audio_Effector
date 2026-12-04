@@ -265,6 +265,9 @@ public sealed class FavoritesViewModel : ViewModelBase, IDisposable
     /// <summary>ソート昇順・降順を切り替えるコマンド</summary>
     public ICommand ToggleSortDirectionCommand { get; }
 
+    /// <summary>指定されたカラムキーでソート基準の切替または昇降順トグルを行うコマンド</summary>
+    public ICommand SortByColumnCommand { get; }
+
     /// <summary>検索キーワードをクリアするコマンド</summary>
     public ICommand ClearSearchCommand { get; }
 
@@ -329,6 +332,7 @@ public sealed class FavoritesViewModel : ViewModelBase, IDisposable
         EnqueueTrackCommand = new RelayCommand(param => EnqueueSingle(param, playNext: false));
         ToggleFavoriteCommand = new RelayCommand(param => _libraryViewModel.ToggleFavoriteCommand.Execute(param));
         ToggleSortDirectionCommand = new RelayCommand(_ => IsAscending = !IsAscending);
+        SortByColumnCommand = new RelayCommand(param => SortByColumn(param as string));
         ClearSearchCommand = new RelayCommand(_ => SearchKeyword = string.Empty);
         ShowTrackPropertiesCommand = new RelayCommand(param => _libraryViewModel.ShowTrackPropertiesCommand.Execute(param));
         OpenFileLocationCommand = new RelayCommand(param => _libraryViewModel.OpenFileLocationCommand.Execute(param));
@@ -345,6 +349,51 @@ public sealed class FavoritesViewModel : ViewModelBase, IDisposable
         _libraryViewModel.TrackRemoved += OnTrackRemoved;
         _libraryViewModel.AlbumRemoved += OnAlbumRemoved;
         _libraryViewModel.LibrarySynced += OnLibrarySynced;
+    }
+
+    /// <summary>
+    /// 列ヘッダークリック時にソート基準の切り替えまたは昇降順トグルを行います。
+    /// 現在選択中と同一の列キーが指定された場合は昇降順を反転し、異なる列キーが指定された場合はその列の昇順へ切り替えます。
+    /// </summary>
+    /// <param name="sortKey">ソート基準キー（Title / Artist / Album / Duration / Genre 等）</param>
+    public void SortByColumn(string? sortKey)
+    {
+        if (string.IsNullOrWhiteSpace(sortKey))
+        {
+            return;
+        }
+
+        var matched = SortOptions.FirstOrDefault(o => string.Equals(o.Key, sortKey, StringComparison.Ordinal));
+        if (matched == null)
+        {
+            return;
+        }
+
+        if (string.Equals(_selectedSortOption, matched.Key, StringComparison.Ordinal))
+        {
+            IsAscending = !IsAscending;
+            return;
+        }
+
+        bool sortOptionItemChanged = !Equals(_selectedSortOptionItem, matched);
+        bool directionChanged = !_isAscending;
+
+        _selectedSortOption = matched.Key;
+        _selectedSortOptionItem = matched;
+        _isAscending = true;
+
+        OnPropertyChanged(nameof(SelectedSortOption));
+        if (sortOptionItemChanged)
+        {
+            OnPropertyChanged(nameof(SelectedSortOptionItem));
+        }
+
+        if (directionChanged)
+        {
+            OnPropertyChanged(nameof(IsAscending));
+        }
+
+        RefreshTracks();
     }
 
     /// <summary>
