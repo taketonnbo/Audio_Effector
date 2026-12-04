@@ -371,7 +371,7 @@ public class AudioService : IAudioService
         get => _isShuffleEnabled;
         set
         {
-            IReadOnlyDictionary<string, int>? playCounts = null;
+            IReadOnlyDictionary<TrackId, int>? playCounts = null;
             if (value)
             {
                 EnsureShuffleSettingsLoaded();
@@ -432,7 +432,7 @@ public class AudioService : IAudioService
     public void ApplyShuffleSettings(ShuffleSettings? settings)
     {
         ShuffleSettings normalized = settings?.Clone() ?? new ShuffleSettings();
-        IReadOnlyDictionary<string, int>? playCounts = normalized.PlayCountBalance != 0.0
+        IReadOnlyDictionary<TrackId, int>? playCounts = normalized.PlayCountBalance != 0.0
             ? LoadPlayCountSnapshotDirect()
             : null;
 
@@ -455,7 +455,7 @@ public class AudioService : IAudioService
         }
     }
 
-    private Dictionary<string, int>? TryLoadPlayCountSnapshot()
+    private Dictionary<TrackId, int>? TryLoadPlayCountSnapshot()
     {
         if (_listeningStatsRepository == null)
         {
@@ -471,7 +471,7 @@ public class AudioService : IAudioService
         return balance != 0.0 ? LoadPlayCountSnapshotDirect() : null;
     }
 
-    private Dictionary<string, int>? LoadPlayCountSnapshotDirect()
+    private Dictionary<TrackId, int>? LoadPlayCountSnapshotDirect()
     {
         if (_listeningStatsRepository == null)
         {
@@ -486,12 +486,12 @@ public class AudioService : IAudioService
                 return null;
             }
 
-            var map = new Dictionary<string, int>(stats.TrackStats.Count, StringComparer.OrdinalIgnoreCase);
+            var map = new Dictionary<TrackId, int>(stats.TrackStats.Count);
             foreach (TrackListeningStat stat in stats.TrackStats)
             {
-                if (!string.IsNullOrWhiteSpace(stat.FilePath) && stat.PlayCount > 0)
+                if (stat.TrackId.Value != Guid.Empty && stat.PlayCount > 0)
                 {
-                    map[stat.FilePath] = stat.PlayCount;
+                    map[stat.TrackId] = stat.PlayCount;
                 }
             }
 
@@ -578,7 +578,7 @@ public class AudioService : IAudioService
     {
         bool isEmpty = (tracks == null || tracks.Count == 0);
         Track? endedTrack = null;
-        IReadOnlyDictionary<string, int>? playCounts = null;
+        IReadOnlyDictionary<TrackId, int>? playCounts = null;
         if (!isEmpty && _isShuffleEnabled)
         {
             EnsureShuffleSettingsLoaded();
@@ -663,7 +663,7 @@ public class AudioService : IAudioService
     public void EnqueueTracks(IReadOnlyList<Track> tracks, bool playNext)
     {
         if (tracks == null || tracks.Count == 0) return;
-        IReadOnlyDictionary<string, int>? playCounts = null;
+        IReadOnlyDictionary<TrackId, int>? playCounts = null;
         if (_isShuffleEnabled && tracks.Count > 1)
         {
             EnsureShuffleSettingsLoaded();
@@ -742,7 +742,7 @@ public class AudioService : IAudioService
         }
     }
 
-    private void ShufflePlaylist(IReadOnlyDictionary<string, int>? playCounts = null)
+    private void ShufflePlaylist(IReadOnlyDictionary<TrackId, int>? playCounts = null)
     {
         // 仕様: シャッフルの適用範囲を「AlbumQueue」に限定（UserQueue 非干渉）
         if (_shuffleSettings.Mode == ShuffleMode.Probabilistic)
@@ -799,7 +799,7 @@ public class AudioService : IAudioService
     private List<Track> BuildShuffledAlbumQueueLocked(
         List<Track> remainingForFullCycle,
         Track? referenceTrack,
-        IReadOnlyDictionary<string, int>? playCounts)
+        IReadOnlyDictionary<TrackId, int>? playCounts)
     {
         if (_shuffleSettings.Mode == ShuffleMode.Probabilistic && _originalAlbumTracks.Count > 0)
         {
@@ -818,7 +818,7 @@ public class AudioService : IAudioService
         List<Track> population,
         Track? referenceTrack,
         int targetCount,
-        IReadOnlyDictionary<string, int>? playCounts)
+        IReadOnlyDictionary<TrackId, int>? playCounts)
     {
         var result = new List<Track>(targetCount);
         if (population.Count == 0 || targetCount <= 0)
@@ -878,7 +878,7 @@ public class AudioService : IAudioService
     private void ShuffleTracksLocked(
         List<Track> list,
         Track? referenceTrack,
-        IReadOnlyDictionary<string, int>? playCounts = null)
+        IReadOnlyDictionary<TrackId, int>? playCounts = null)
     {
         if (list.Count <= 1)
         {
@@ -1308,7 +1308,7 @@ public class AudioService : IAudioService
                 prepared = activePrepared;
                 preparedOutputDevice = outputResult.OutputDevice;
                 preparedOutputDevice.PlaybackStopped += OnPlaybackStopped;
-                IReadOnlyDictionary<string, int>? playCounts = null;
+                IReadOnlyDictionary<TrackId, int>? playCounts = null;
                 if (playlistTracks != null && (shuffle ?? _isShuffleEnabled))
                 {
                     EnsureShuffleSettingsLoaded();
@@ -2429,7 +2429,7 @@ public class AudioService : IAudioService
         bool playlistEmpty = false;
         List<Track>? newPlaylist = null;
 
-        IReadOnlyDictionary<string, int>? playCounts = null;
+        IReadOnlyDictionary<TrackId, int>? playCounts = null;
         if (_isShuffleEnabled)
         {
             EnsureShuffleSettingsLoaded();

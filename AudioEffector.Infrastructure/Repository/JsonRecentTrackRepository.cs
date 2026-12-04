@@ -6,11 +6,12 @@ using System.Text.Json;
 using AudioEffector.Application.Common;
 using AudioEffector.Domain.Entities;
 using AudioEffector.Domain.Repositories;
+using AudioEffector.Domain.ValueObjects;
 
 namespace AudioEffector.Infrastructure.Repository;
 
 /// <summary>
-/// 最近再生した曲の履歴をローカルJSONファイル（RecentTracks.json）へ永続化するリポジトリ実装
+/// 最近再生した曲の履歴（<see cref="TrackId"/> と再生日時）をローカル JSON ファイル（RecentTracks.json）へ永続化するリポジトリ実装
 /// </summary>
 public sealed class JsonRecentTrackRepository : IRecentTrackRepository
 {
@@ -25,11 +26,7 @@ public sealed class JsonRecentTrackRepository : IRecentTrackRepository
 
     private sealed class RecentTrackDto
     {
-        public string FilePath { get; set; } = string.Empty;
-        public string Title { get; set; } = string.Empty;
-        public string Artist { get; set; } = string.Empty;
-        public string Album { get; set; } = string.Empty;
-        public double DurationSeconds { get; set; }
+        public Guid TrackId { get; set; }
         public DateTime PlayedAt { get; set; }
     }
 
@@ -118,20 +115,12 @@ public sealed class JsonRecentTrackRepository : IRecentTrackRepository
         {
             foreach (var dto in dtos)
             {
-                if (dto == null || string.IsNullOrWhiteSpace(dto.FilePath))
+                if (dto == null || dto.TrackId == Guid.Empty)
                 {
                     continue;
                 }
 
-                var track = new Track
-                {
-                    FilePath = dto.FilePath,
-                    Title = string.IsNullOrWhiteSpace(dto.Title) ? Path.GetFileNameWithoutExtension(dto.FilePath) : dto.Title,
-                    Artist = string.IsNullOrWhiteSpace(dto.Artist) ? "Unknown Artist" : dto.Artist,
-                    Album = string.IsNullOrWhiteSpace(dto.Album) ? "Unknown Album" : dto.Album,
-                    Duration = TimeSpan.FromSeconds(Math.Max(0, dto.DurationSeconds)),
-                };
-                result.Add(new RecentTrackEntry(track, dto.PlayedAt));
+                result.Add(new RecentTrackEntry(TrackId.From(dto.TrackId), dto.PlayedAt));
             }
         }
 
@@ -153,6 +142,7 @@ public sealed class JsonRecentTrackRepository : IRecentTrackRepository
     /// <inheritdoc />
     public IReadOnlyList<RecentTrackEntry> Update(Action<List<RecentTrackEntry>> update)
     {
+        ArgumentNullException.ThrowIfNull(update);
         lock (_syncLock)
         {
             string filePath = _filePathResolver();
@@ -166,15 +156,14 @@ public sealed class JsonRecentTrackRepository : IRecentTrackRepository
 
     private void WriteEntries(string filePath, IReadOnlyList<RecentTrackEntry> entries)
     {
-        var dtos = entries.Select(e => new RecentTrackDto
-        {
-            FilePath = e.FilePath,
-            Title = e.Title,
-            Artist = e.Artist,
-            Album = e.Album,
-            DurationSeconds = e.Duration.TotalSeconds,
-            PlayedAt = e.PlayedAt,
-        }).ToList();
+        var dtos = entries
+            .Where(e => e != null && e.TrackId.Value != Guid.Empty)
+            .Select(e => new RecentTrackDto
+            {
+                TrackId = e.TrackId.Value,
+                PlayedAt = e.PlayedAt,
+            })
+            .ToList();
 
         string json = JsonSerializer.Serialize(dtos, JsonOptions);
         _fileLockHelper.WriteAllTextAtomic(filePath, json);
