@@ -1447,32 +1447,48 @@ function Invoke-DddArchitectureGate {
         }
     }
 
-    $blockingViolations = @($dddJson.blocking_violations)
-    $ratchetCandidates = @($dddJson.ratchet_candidates)
-    $warnings = @($dddJson.warnings)
-
-    $reportSummary = [PSCustomObject][ordered]@{
-        passed                  = [bool]$dddJson.passed
-        mode                    = [string]$dddJson.mode
-        baseline_used           = [bool]$dddJson.baseline_used
-        baseline_total          = [int]$dddJson.baseline_total
-        scanned_file_count      = [int]$dddJson.scanned_file_count
-        total_violations        = [int]$dddJson.total_violations
-        blocking_count          = [int]$dddJson.blocking_count
-        ratchet_candidate_count = $ratchetCandidates.Count
-        summary                 = [string]$dddJson.summary
+    $getJsonProp = {
+        param($Obj, [string]$PropName, $DefaultValue)
+        if ($null -ne $Obj -and $null -ne $Obj.PSObject.Properties[$PropName]) {
+            return $Obj.PSObject.Properties[$PropName].Value
+        }
+        return $DefaultValue
     }
 
-    if ($dddExec.ExitCode -ne 0 -or -not [bool]$dddJson.passed) {
-        $errCount = [Math]::Max([int]$dddJson.blocking_count, 1)
-        $msg = [string]$dddJson.summary
+    $blockingViolations = @(& $getJsonProp $dddJson "blocking_violations" @())
+    $ratchetCandidates = @(& $getJsonProp $dddJson "ratchet_candidates" @())
+    $warnings = @(& $getJsonProp $dddJson "warnings" @())
+    $jsonPassed = [bool](& $getJsonProp $dddJson "passed" $false)
+    $jsonBlockingCount = [int](& $getJsonProp $dddJson "blocking_count" $blockingViolations.Count)
+    $jsonSummary = [string](& $getJsonProp $dddJson "summary" "")
+    $jsonErrorMessage = [string](& $getJsonProp $dddJson "error_message" "")
+
+    $reportSummary = [PSCustomObject][ordered]@{
+        passed                  = $jsonPassed
+        mode                    = [string](& $getJsonProp $dddJson "mode" "")
+        baseline_used           = [bool](& $getJsonProp $dddJson "baseline_used" $false)
+        baseline_total          = [int](& $getJsonProp $dddJson "baseline_total" 0)
+        scanned_file_count      = [int](& $getJsonProp $dddJson "scanned_file_count" 0)
+        total_violations        = [int](& $getJsonProp $dddJson "total_violations" 0)
+        blocking_count          = $jsonBlockingCount
+        ratchet_candidate_count = $ratchetCandidates.Count
+        summary                 = $jsonSummary
+    }
+
+    if ($dddExec.ExitCode -ne 0 -or -not $jsonPassed) {
+        $errCount = [Math]::Max($jsonBlockingCount, 1)
+        $msg = if (-not [string]::IsNullOrWhiteSpace($jsonSummary)) { $jsonSummary } else { "DDD・アーキテクチャ境界検証に失敗しました (ExitCode=$($dddExec.ExitCode))。" }
         $detailLines = @()
-        if (-not [string]::IsNullOrWhiteSpace([string]$dddJson.error_message)) {
-            $detailLines += [string]$dddJson.error_message
+        if (-not [string]::IsNullOrWhiteSpace($jsonErrorMessage)) {
+            $detailLines += $jsonErrorMessage
         }
         foreach ($v in ($blockingViolations | Select-Object -First 20)) {
-            $pats = (@($v.patterns) -join ", ")
-            $detailLines += ("{0}:{1} [{2}] ({3}) [{4}] -> {5}" -f [string]$v.file, [int]$v.line, [string]$v.rule_id, $pats, [string]$v.reason, [string]$v.snippet)
+            $pats = (@(& $getJsonProp $v "patterns" @()) -join ", ")
+            $detailLines += ("{0}:{1} [{2}] ({3}) [{4}] -> {5}" -f [string](& $getJsonProp $v "file" ""), [int](& $getJsonProp $v "line" 0), [string](& $getJsonProp $v "rule_id" ""), $pats, [string](& $getJsonProp $v "reason" ""), [string](& $getJsonProp $v "snippet" ""))
+        }
+        if ($blockingViolations.Count -gt 20) {
+            $omittedCount = $blockingViolations.Count - 20
+            $detailLines += "... 他 ${omittedCount} 件省略（詳細は python tools/check_ddd_architecture.py を直接実行して確認してください）"
         }
         return [PSCustomObject]@{
             Passed     = $false
@@ -1481,7 +1497,7 @@ function Invoke-DddArchitectureGate {
         }
     }
 
-    $msg = [string]$dddJson.summary
+    $msg = $jsonSummary
     $warnDetails = @($warnings | Select-Object -First 20)
     return [PSCustomObject]@{
         Passed     = $true

@@ -1247,6 +1247,41 @@ $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
         self.assertEqual(fail_data["Report"]["blocking_count"], 1)
         self.assertTrue(any("DOMAIN_UI_DEPENDENCY" in d for d in fail_data["GateResult"]["details"]))
 
+        # Act 3: 破損ベースライン JSON 時に StrictMode 例外でクラッシュせず FAILED を返すこと + 21件超の省略案内
+        (tools_dir / "ddd_architecture_baseline.json").write_text("{ broken json", encoding="utf-8")
+        broken_json = self.base_dir / "ddd_gate_broken.json"
+        escaped_broken_json = str(broken_json).replace("'", "''")
+        ps_broken = loader + f"""
+$rBroken = Invoke-DddArchitectureGate -RepoRootPath '{escaped_repo}' -BaseCommit '{base_commit}' -Full
+$utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+[System.IO.File]::WriteAllText('{escaped_broken_json}', ($rBroken | ConvertTo-Json -Depth 6), $utf8NoBom)
+"""
+        res_broken = _run_ps_command(ps_broken, cwd=REPO_ROOT, timeout=30)
+        self.assertEqual(res_broken.returncode, 0, msg=res_broken.stdout + "\n" + res_broken.stderr)
+        broken_data = json.loads(broken_json.read_text(encoding="utf-8"))
+        self.assertFalse(broken_data["Passed"])
+        self.assertEqual(broken_data["GateResult"]["status"], "FAILED")
+        self.assertFalse(broken_data["Report"]["baseline_used"])
+
+        # Act 4: 22 件の違反時に details が先頭 20 件＋省略件数案内（他 2 件省略）を含むこと
+        (tools_dir / "ddd_architecture_baseline.json").unlink()
+        many_lines = "\n".join(f"    public ObservableCollection<int> P{i} {{ get; }} = new();" for i in range(22))
+        clean_domain.write_text(f"public sealed class SampleEntity\n{{\n{many_lines}\n}}\n", encoding="utf-8")
+        many_json = self.base_dir / "ddd_gate_many.json"
+        escaped_many_json = str(many_json).replace("'", "''")
+        ps_many = loader + f"""
+$rMany = Invoke-DddArchitectureGate -RepoRootPath '{escaped_repo}' -BaseCommit '{base_commit}' -Full
+$utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+[System.IO.File]::WriteAllText('{escaped_many_json}', ($rMany | ConvertTo-Json -Depth 6), $utf8NoBom)
+"""
+        res_many = _run_ps_command(ps_many, cwd=REPO_ROOT, timeout=30)
+        self.assertEqual(res_many.returncode, 0, msg=res_many.stdout + "\n" + res_many.stderr)
+        many_data = json.loads(many_json.read_text(encoding="utf-8"))
+        self.assertFalse(many_data["Passed"])
+        self.assertEqual(many_data["GateResult"]["error_count"], 22)
+        self.assertEqual(len(many_data["GateResult"]["details"]), 21)
+        self.assertIn("他 2 件省略", many_data["GateResult"]["details"][-1])
+
 
 if __name__ == "__main__":
     unittest.main()
