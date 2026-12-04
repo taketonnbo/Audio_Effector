@@ -40,6 +40,7 @@ namespace AudioEffector.Presentation.ViewModels
         private readonly Infrastructure.Repository.JsonSettingsRepository? _fallbackSettingsRepository;
         private readonly SettingsApplicationService? _fallbackSettings;
         private readonly bool _ownsAllSongs;
+        private readonly bool _ownsFavorites;
         private readonly bool _ownsArtists;
         private readonly bool _ownsRecent;
         private readonly bool _ownsAlbumDetail;
@@ -133,6 +134,11 @@ namespace AudioEffector.Presentation.ViewModels
         /// すべての曲専用ViewModel
         /// </summary>
         public Presentation.ViewModels.AllSongsViewModel AllSongs { get; }
+
+        /// <summary>
+        /// お気に入り専用ViewModel
+        /// </summary>
+        public Presentation.ViewModels.FavoritesViewModel Favorites { get; }
 
         /// <summary>
         /// アーティスト一覧専用ViewModel
@@ -341,6 +347,11 @@ namespace AudioEffector.Presentation.ViewModels
                     if (AllSongs != null)
                     {
                         AllSongs.IsActiveView = _currentViewType == ViewType.AllSongs;
+                    }
+
+                    if (Favorites != null)
+                    {
+                        Favorites.IsActiveView = _currentViewType == ViewType.Favorites;
                     }
 
                     if (Artists != null)
@@ -1311,13 +1322,6 @@ namespace AudioEffector.Presentation.ViewModels
                     PlaybackListTracks = new ObservableCollection<Track>(tracks);
                     PlayerControl?.SetPlaybackList(tracks, name, subtitle, updateAudioService: false);
                 };
-                Playlist.FavoriteRemovalRequested += track =>
-                {
-                    if (track.IsFavorite)
-                    {
-                        ToggleFavorite(track);
-                    }
-                };
             }
 
             if (PlayerControl == null)
@@ -1346,7 +1350,7 @@ namespace AudioEffector.Presentation.ViewModels
                 {
                     if (IsPlaylistTracksVisible && Playlist is { PlaylistTracks.Count: > 0 } playlistViewModel && playlistViewModel.PlaylistTracks.Contains(track))
                     {
-                        PlayerControl.SetPlaybackList(playlistViewModel.PlaylistTracks, playlistViewModel.CurrentPlaylistName, playlistViewModel.IsFavoritesView ? "Selected You" : "Playlist", startTrack: track);
+                        PlayerControl.SetPlaybackList(playlistViewModel.PlaylistTracks, playlistViewModel.CurrentPlaylistName, "Playlist", startTrack: track);
                         return false;
                     }
                     var album = Albums.FirstOrDefault(a => a.Tracks.Contains(track));
@@ -1406,17 +1410,6 @@ namespace AudioEffector.Presentation.ViewModels
                     {
                         OnPropertyChanged(nameof(CurrentTrack));
                     }
-                    if (IsFavoritesView)
-                    {
-                        if (track.IsFavorite)
-                        {
-                            Playlist?.AddFavoriteTrack(track);
-                        }
-                        else
-                        {
-                            Playlist?.RemoveDisplayedTrack(track);
-                        }
-                    }
                 };
                 Library.TrackRemoved += track =>
                 {
@@ -1433,13 +1426,6 @@ namespace AudioEffector.Presentation.ViewModels
                     {
                         OnPropertyChanged(nameof(IsLoading));
                         OnPropertyChanged(nameof(IsMainLoadingOverlayVisible));
-                    }
-                };
-                Library.LibrarySynced += _ =>
-                {
-                    if (IsFavoritesView)
-                    {
-                        ShowFavorites();
                     }
                 };
                 Library.AlbumDetailRequested += OnLibraryAlbumDetailRequested;
@@ -1480,6 +1466,25 @@ namespace AudioEffector.Presentation.ViewModels
             AllSongs.PlaybackRequested += OnAllSongsPlaybackRequested;
             AllSongs.EnqueueRequested += OnAllSongsEnqueueRequested;
             AllSongs.GenerateLrcRequested += OpenLrcGenerator;
+
+            var resolvedFavorites = App.ServiceProvider != null
+                ? Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetService<Presentation.ViewModels.FavoritesViewModel>(App.ServiceProvider)
+                : null;
+            if (resolvedFavorites != null)
+            {
+                Favorites = resolvedFavorites;
+                _ownsFavorites = false;
+            }
+            else
+            {
+                Favorites = new Presentation.ViewModels.FavoritesViewModel(Library!, _audioService);
+                _ownsFavorites = true;
+            }
+
+            Favorites.FallbackTrackLoader = path => LoadTrack(path, resolveFavoriteState: false);
+            Favorites.PlaybackRequested += OnAllSongsPlaybackRequested;
+            Favorites.EnqueueRequested += OnAllSongsEnqueueRequested;
+            Favorites.GenerateLrcRequested += OpenLrcGenerator;
 
             var resolvedArtists = App.ServiceProvider != null
                 ? Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetService<Presentation.ViewModels.ArtistsViewModel>(App.ServiceProvider)
@@ -1709,6 +1714,7 @@ namespace AudioEffector.Presentation.ViewModels
             LibraryStats.ArtistNavigationRequested += OnLibraryStatsArtistNavigationRequested;
             LibraryStats.AlbumNavigationRequested += OnLibraryStatsAlbumNavigationRequested;
             AllSongs.IsActiveView = CurrentViewType == ViewType.AllSongs;
+            Favorites.IsActiveView = CurrentViewType == ViewType.Favorites;
             Artists.IsActiveView = CurrentViewType == ViewType.Artists;
             Recent.IsActiveView = CurrentViewType == ViewType.Recent;
             LibraryStats.IsActiveView = CurrentViewType == ViewType.ListeningStats;
@@ -2298,7 +2304,7 @@ namespace AudioEffector.Presentation.ViewModels
         /// <summary>
         /// プレイリスト楽曲一覧が表示されているかどうかを示す値を取得します
         /// </summary>
-        public bool IsPlaylistTracksVisible => CurrentViewType == ViewType.PlaylistTracks || CurrentViewType == ViewType.Favorites;
+        public bool IsPlaylistTracksVisible => CurrentViewType == ViewType.PlaylistTracks;
 
         /// <summary>
         /// データ読み込み中かどうかを示す値を取得または設定します
@@ -4056,8 +4062,7 @@ namespace AudioEffector.Presentation.ViewModels
         private void ShowFavorites()
         {
             CurrentViewType = ViewType.Favorites;
-            var favoriteTracks = Library?.GetFavoriteTracks(path => LoadTrack(path, resolveFavoriteState: false)) ?? Array.Empty<Track>();
-            Playlist?.ShowFavorites(favoriteTracks);
+            Favorites?.RefreshTracks();
         }
 
         private void ShowLibrary()
@@ -4823,12 +4828,9 @@ namespace AudioEffector.Presentation.ViewModels
         internal void ReloadDataAfterDirectoryChange()
         {
             Library?.ReloadFavoritesFromRepository();
+            Favorites?.NotifyFavoritesChanged();
             Playlist?.LoadPlaylists();
-            if (IsFavoritesView)
-            {
-                ShowFavorites();
-            }
-            else if (Playlist?.SelectedPlaylist != null)
+            if (!IsFavoritesView && Playlist?.SelectedPlaylist != null)
             {
                 var selectedId = Playlist.SelectedPlaylist.Id;
                 var matched = Playlist.UserPlaylists.FirstOrDefault(p => p.Id == selectedId);
@@ -5757,6 +5759,16 @@ namespace AudioEffector.Presentation.ViewModels
                         if (_ownsAllSongs)
                         {
                             AllSongs.Dispose();
+                        }
+                    }
+                    if (Favorites != null)
+                    {
+                        Favorites.PlaybackRequested -= OnAllSongsPlaybackRequested;
+                        Favorites.EnqueueRequested -= OnAllSongsEnqueueRequested;
+                        Favorites.GenerateLrcRequested -= OpenLrcGenerator;
+                        if (_ownsFavorites)
+                        {
+                            Favorites.Dispose();
                         }
                     }
                     if (Artists != null)

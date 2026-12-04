@@ -941,11 +941,10 @@ internal sealed class MainViewModelBreadcrumbContext : IBreadcrumbContext, IDisp
     {
         if (e.PropertyName is nameof(PlaylistViewModel.SelectedPlaylist)
             or nameof(PlaylistViewModel.CurrentPlaylistName)
-            or nameof(PlaylistViewModel.IsFavoritesView)
             or null
             or "")
         {
-            if (_mainViewModel.CurrentViewType is ViewType.PlaylistTracks or ViewType.Playlists or ViewType.Favorites)
+            if (_mainViewModel.CurrentViewType is ViewType.PlaylistTracks or ViewType.Playlists)
             {
                 RaiseStateChanged();
             }

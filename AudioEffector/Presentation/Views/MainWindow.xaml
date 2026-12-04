@@ -478,9 +478,9 @@
                         <views:FolderView DataContext="{Binding Folder}" />
                     </DataTemplate>
                 </controls:CachedViewEntry>
-                <controls:CachedViewEntry ViewType="{x:Static vm:ViewType.Favorites}" CacheKey="PlaylistTracks">
+                <controls:CachedViewEntry ViewType="{x:Static vm:ViewType.Favorites}">
                     <DataTemplate>
-                        <views:PlaylistTracksView DataContext="{Binding Playlist}" />
+                        <views:FavoritesView DataContext="{Binding Favorites}" />
                     </DataTemplate>
                 </controls:CachedViewEntry>
                 <controls:CachedViewEntry ViewType="{x:Static vm:ViewType.Playlists}">
