@@ -1517,7 +1517,7 @@ Phase 1（#296）では、MCP 基盤・DI・リポジトリ疎通・エラーハ
 - `LibraryApplicationService.SetFavoriteStateAsync(Track, bool, CancellationToken)` は `IFavoriteRepository.ContainsAsync` で現在状態を判定し、期待状態と異なる場合のみ `AddOrUpdateAsync` / `RemoveAsync` を実行して `changed`（`bool`）を返却します（すでに期待状態の場合は反転せず `changed: false` で冪等に成功）。
 - WPF 側 `PlaybackIpcCommandHandler` は以下を実施します（ウィンドウ状態・再生状態は変更しません）：
   - `targetCurrentTrack: true` の場合、UI スレッド上で `IAudioService.CurrentTrack` および再生状態（`IsPlaying || IsPaused`）を確認し、完全停止中は `NOT_FOUND`（`AppIpcErrorReasons.NO_ACTIVE_TRACK`）を返却します。
-  - `LibraryApplicationService.SetFavoriteStateAsync` による永続化後、UI スレッド上で `CurrentTrack`・`UserQueue`・`AlbumQueue` 内の同一トラックへ `SetFavorite(isFavorite)` を即時反映し、さらに `App.xaml.cs` から注入される `onFavoriteSynced` コールバックで `LibraryViewModel.ReloadFavoritesFromRepository()` およびお気に入り一覧表示中（`IsFavoritesView`）の `PlaylistViewModel.AddFavoriteTrack` / `RemoveDisplayedTrack` を実行して全画面へリアルタイム同期します。
+  - `LibraryApplicationService.SetFavoriteStateAsync` による永続化後、UI スレッド上で `CurrentTrack`・`UserQueue`・`AlbumQueue` 内の同一トラックへ `SetFavorite(isFavorite)` を即時反映し、さらに `App.xaml.cs` から注入される `onFavoriteSynced` コールバックで `LibraryViewModel.ReloadFavoritesFromRepository()` および `FavoritesViewModel.NotifyFavoritesChanged()` を実行して全画面へリアルタイム同期します。
 - `set_track_favorite` は、既定データディレクトリ使用かつ WPF 起動中は `IPlaybackControlGateway.SetTrackFavoriteAsync` 経由で IPC 実行（永続化＋UI 同期）し、WPF 未起動（`WPF_APP_NOT_RUNNING`）またはカスタム `--data-dir` 使用時は `LibraryApplicationService` 経由で直接 `favorites.json` をプロセス間ファイルロック付きで更新します。
 
 #### 5.21.2 各ツールの入力パラメータ
