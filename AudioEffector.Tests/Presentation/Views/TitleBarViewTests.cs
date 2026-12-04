@@ -371,7 +371,7 @@ public sealed class TitleBarViewTests
                 Assert.False(sidebarPinBtn.IsChecked);
                 Assert.Equal("左サイドバー: 自動展開（クリックで常時展開）", sidebarPinBtn.ToolTip as string);
 
-                Assert.False(vm.PlayerControl!.IsSpectrumVisible);
+                Assert.False(vm.SpectrumAnalyzer!.IsSpectrumVisible);
                 Assert.False(spectrumBtn.IsChecked);
                 Assert.Equal("スペクトラムアナライザを表示", spectrumBtn.ToolTip as string);
 
@@ -575,7 +575,7 @@ public sealed class TitleBarViewTests
                 Assert.True(viewRightPanelItem.IsChecked);
                 Assert.True(vm.IsPlayQueuePanelOpen);
                 Assert.True(viewPlayQueueItem.IsChecked);
-                Assert.False(vm.PlayerControl!.IsSpectrumVisible);
+                Assert.False(vm.SpectrumAnalyzer!.IsSpectrumVisible);
                 Assert.False(viewSpectrumItem.IsChecked);
                 Assert.False(vm.IsBreadcrumbVisible);
                 Assert.False(viewBreadcrumbItem.IsChecked);
@@ -761,6 +761,7 @@ public sealed class TitleBarViewTests
         public FakeTitleBarDataContext()
         {
             PlayerControl = new FakePlayerControlState();
+            SpectrumAnalyzer = new FakeSpectrumAnalyzerState();
             ToggleSidebarPinCommand = new RelayCommand(_ => SidebarMode = _sidebarMode switch
             {
                 SidebarDisplayMode.AutoExpand => SidebarDisplayMode.PinnedExpanded,
@@ -983,6 +984,8 @@ public sealed class TitleBarViewTests
 
         public FakePlayerControlState? PlayerControl { get; }
 
+        public FakeSpectrumAnalyzerState? SpectrumAnalyzer { get; }
+
         public FakeEqualizerState? Equalizer
         {
             get => _equalizer;
@@ -1057,29 +1060,10 @@ public sealed class TitleBarViewTests
 
     private sealed class FakePlayerControlState : INotifyPropertyChanged
     {
-        private bool _isSpectrumVisible = true;
         private bool _isShuffleEnabled;
         private bool _isAlbumRepeat;
 
         public event PropertyChangedEventHandler? PropertyChanged;
-
-        public FakePlayerControlState()
-        {
-            ToggleSpectrumCommand = new RelayCommand(_ => IsSpectrumVisible = !IsSpectrumVisible);
-        }
-
-        public bool IsSpectrumVisible
-        {
-            get => _isSpectrumVisible;
-            set
-            {
-                if (_isSpectrumVisible != value)
-                {
-                    _isSpectrumVisible = value;
-                    PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsSpectrumVisible)));
-                }
-            }
-        }
 
         public bool IsShuffleEnabled
         {
@@ -1103,6 +1087,31 @@ public sealed class TitleBarViewTests
                 {
                     _isAlbumRepeat = value;
                     PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsAlbumRepeat)));
+                }
+            }
+        }
+    }
+
+    private sealed class FakeSpectrumAnalyzerState : INotifyPropertyChanged
+    {
+        private bool _isSpectrumVisible = true;
+
+        public event PropertyChangedEventHandler? PropertyChanged;
+
+        public FakeSpectrumAnalyzerState()
+        {
+            ToggleSpectrumCommand = new RelayCommand(_ => IsSpectrumVisible = !IsSpectrumVisible);
+        }
+
+        public bool IsSpectrumVisible
+        {
+            get => _isSpectrumVisible;
+            set
+            {
+                if (_isSpectrumVisible != value)
+                {
+                    _isSpectrumVisible = value;
+                    PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsSpectrumVisible)));
                 }
             }
         }

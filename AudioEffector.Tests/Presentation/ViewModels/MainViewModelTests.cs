@@ -1977,19 +1977,19 @@ public sealed class MainViewModelTests
             using var sut = new MainViewModel();
             Assert.NotNull(sut.PlayerControl);
 
-            bool initialSpectrum = sut.PlayerControl!.IsSpectrumVisible;
+            bool initialSpectrum = sut.SpectrumAnalyzer!.IsSpectrumVisible;
             bool initialRightPanel = sut.IsRightPanelOpen;
             bool initialQueue = sut.IsPlayQueuePanelOpen;
 
             // Act
             sut.ToggleSidebarPinCommand.Execute(null);
-            sut.PlayerControl.ToggleSpectrumCommand.Execute(null);
+            sut.SpectrumAnalyzer.ToggleSpectrumCommand.Execute(null);
             sut.ToggleRightPanelCommand.Execute(null);
             sut.TogglePlayQueuePanelCommand.Execute(null);
 
             // Assert
             Assert.True(sut.IsSidebarPinned);
-            Assert.Equal(!initialSpectrum, sut.PlayerControl.IsSpectrumVisible);
+            Assert.Equal(!initialSpectrum, sut.SpectrumAnalyzer.IsSpectrumVisible);
             Assert.Equal(!initialRightPanel, sut.IsRightPanelOpen);
             Assert.Equal(!initialQueue, sut.IsPlayQueuePanelOpen);
             Assert.Equal(sut.IsRightPanelOpen && !sut.IsAlbumViewMaximized, sut.IsRightExtensionAreaVisible);
@@ -2068,7 +2068,7 @@ public sealed class MainViewModelTests
             sut.IsPlayQueuePanelOpen = true;
             sut.IsBreadcrumbVisible = false;
             sut.LeftColumnWidth = new System.Windows.GridLength(420);
-            sut.PlayerControl!.IsSpectrumVisible = false;
+            sut.SpectrumAnalyzer!.IsSpectrumVisible = false;
 
             int resetEventCount = 0;
             sut.LayoutResetRequested += (_, _) => resetEventCount++;
@@ -2083,7 +2083,7 @@ public sealed class MainViewModelTests
             Assert.True(sut.IsAlbumViewMaximized);
             Assert.True(sut.IsBreadcrumbVisible);
             Assert.Equal(300.0, sut.LeftColumnWidth.Value);
-            Assert.True(sut.PlayerControl.IsSpectrumVisible);
+            Assert.True(sut.SpectrumAnalyzer.IsSpectrumVisible);
             Assert.Equal(1, resetEventCount);
         }
         finally
@@ -2390,7 +2390,7 @@ public sealed class MainViewModelTests
             sut.ActiveRightExtensionPanel = RightExtensionPanelType.Tags;
             sut.IsAlbumViewMaximized = false;
             sut.IsPlayQueuePanelOpen = true;
-            sut.PlayerControl!.IsSpectrumVisible = true;
+            sut.SpectrumAnalyzer!.IsSpectrumVisible = true;
             sut.IsBreadcrumbVisible = true;
 
             // Act 1: Zen Mode 開始
@@ -2401,7 +2401,7 @@ public sealed class MainViewModelTests
             Assert.NotNull(sut.ZenModeSavedLayout);
             Assert.False(sut.IsSidebarPinned);
             Assert.False(sut.IsPlayQueuePanelOpen);
-            Assert.False(sut.PlayerControl.IsSpectrumVisible);
+            Assert.False(sut.SpectrumAnalyzer.IsSpectrumVisible);
             Assert.False(sut.IsBreadcrumbVisible);
             Assert.True(sut.IsRightPanelOpen);
             Assert.False(sut.IsAlbumViewMaximized);
@@ -2419,7 +2419,7 @@ public sealed class MainViewModelTests
             Assert.False(sut.IsAlbumViewMaximized);
             Assert.Equal(RightExtensionPanelType.Tags, sut.ActiveRightExtensionPanel);
             Assert.True(sut.IsPlayQueuePanelOpen);
-            Assert.True(sut.PlayerControl.IsSpectrumVisible);
+            Assert.True(sut.SpectrumAnalyzer.IsSpectrumVisible);
             Assert.True(sut.IsBreadcrumbVisible);
             Assert.True(storedSettings.IsBreadcrumbBarVisible);
         }
@@ -2452,7 +2452,7 @@ public sealed class MainViewModelTests
             using var sut = new MainViewModel();
             sut.IsSidebarPinned = true;
             sut.IsPlayQueuePanelOpen = true;
-            sut.PlayerControl!.IsSpectrumVisible = true;
+            sut.SpectrumAnalyzer!.IsSpectrumVisible = true;
             sut.IsBreadcrumbVisible = true;
 
             // Act
@@ -2464,7 +2464,7 @@ public sealed class MainViewModelTests
             Assert.False(sut.IsZenMode);
             Assert.True(sut.IsSidebarPinned);
             Assert.True(sut.IsPlayQueuePanelOpen);
-            Assert.True(sut.PlayerControl.IsSpectrumVisible);
+            Assert.True(sut.SpectrumAnalyzer.IsSpectrumVisible);
             Assert.True(sut.IsBreadcrumbVisible);
         }
         finally
@@ -2514,7 +2514,7 @@ public sealed class MainViewModelTests
             Assert.False(sut.IsSidebarPinned);
             Assert.True(sut.IsRightPanelOpen);
             Assert.True(sut.IsAlbumViewMaximized);
-            Assert.True(sut.PlayerControl!.IsSpectrumVisible);
+            Assert.True(sut.SpectrumAnalyzer!.IsSpectrumVisible);
             Assert.False(sut.IsPlayQueuePanelOpen);
 
             // Act 2: 歌詞・タグ編集モード（Enum パラメータ）を適用
@@ -2527,7 +2527,7 @@ public sealed class MainViewModelTests
             Assert.False(sut.IsAlbumViewMaximized);
             Assert.True(sut.IsRightExtensionAreaVisible);
             Assert.NotEqual(RightExtensionPanelType.None, sut.ActiveRightExtensionPanel);
-            Assert.False(sut.PlayerControl.IsSpectrumVisible);
+            Assert.False(sut.SpectrumAnalyzer.IsSpectrumVisible);
             Assert.False(sut.IsPlayQueuePanelOpen);
 
             // Act 3: 初期レイアウトを適用
@@ -2539,7 +2539,7 @@ public sealed class MainViewModelTests
             Assert.False(sut.IsRightPanelOpen);
             Assert.True(sut.IsAlbumViewMaximized);
             Assert.False(sut.IsPlayQueuePanelOpen);
-            Assert.True(sut.PlayerControl.IsSpectrumVisible);
+            Assert.True(sut.SpectrumAnalyzer.IsSpectrumVisible);
             Assert.True(sut.IsBreadcrumbVisible);
             Assert.Equal(1, resetCount);
         }
@@ -2570,7 +2570,7 @@ public sealed class MainViewModelTests
         {
             App.ServiceProvider = provider;
             using var sut = new MainViewModel();
-            sut.PlayerControl!.IsSpectrumVisible = true;
+            sut.SpectrumAnalyzer!.IsSpectrumVisible = true;
 
             // Act
             sut.ApplyLayoutPreset(WorkspaceLayoutPreset.Editing);
@@ -2579,7 +2579,7 @@ public sealed class MainViewModelTests
             Assert.True(sut.IsSidebarPinned);
             Assert.True(sut.IsRightPanelOpen);
             Assert.True(sut.IsAlbumViewMaximized);
-            Assert.False(sut.PlayerControl.IsSpectrumVisible);
+            Assert.False(sut.SpectrumAnalyzer.IsSpectrumVisible);
             Assert.False(sut.IsPlayQueuePanelOpen);
         }
         finally
