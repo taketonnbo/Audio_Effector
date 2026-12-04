@@ -1770,10 +1770,6 @@ namespace AudioEffector.Presentation.ViewModels
                 if (param is ViewType viewType)
                 {
                     CurrentViewType = viewType;
-                    if (viewType == ViewType.Favorites)
-                    {
-                        ShowFavorites();
-                    }
                 }
             });
             ShowLibraryCommand = new RelayCommand(o => ShowLibrary());
@@ -4055,7 +4051,6 @@ namespace AudioEffector.Presentation.ViewModels
         private void ShowFavorites()
         {
             CurrentViewType = ViewType.Favorites;
-            Favorites?.RefreshTracks();
         }
 
         private void ShowLibrary()
