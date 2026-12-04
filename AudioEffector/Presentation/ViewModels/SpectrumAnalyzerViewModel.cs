@@ -118,7 +118,7 @@ public class SpectrumAnalyzerViewModel : ViewModelBase, IDisposable
     private DateTime _lastSpectrumUpdateTime = DateTime.MinValue;
     private int _spectrumGeneration;
     private volatile bool _isWindowMinimized;
-    private bool _disposed;
+    private volatile bool _disposed;
 
     #region 公開プロパティ・コマンド
 
@@ -1672,7 +1672,7 @@ public class SpectrumAnalyzerViewModel : ViewModelBase, IDisposable
 
     private void OnFftCalculated(object? sender, FftCalculatedEventArgs e)
     {
-        if (!IsSpectrumVisible || IsMainWindowMinimized())
+        if (_disposed || !IsSpectrumVisible || IsMainWindowMinimized())
         {
             return;
         }
@@ -1715,11 +1715,12 @@ public class SpectrumAnalyzerViewModel : ViewModelBase, IDisposable
         }
 
         _disposed = true;
-        FlushPendingSpectrumSettingsPersistence();
 
         _spectrumTimer.Stop();
         _spectrumTimer.Tick -= OnSpectrumTimerTick;
         _audioEngine.FftCalculated -= OnFftCalculated;
+
+        FlushPendingSpectrumSettingsPersistence();
 
         GC.SuppressFinalize(this);
     }
