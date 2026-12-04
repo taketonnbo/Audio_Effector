@@ -164,7 +164,7 @@
 
                 <Border Grid.Column="1"
                         Width="26"
-                        Visibility="{Binding DataContext.IsSelectionMode, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVis}}"/>
+                        Visibility="{Binding DataContext.IsSelectionMode, RelativeSource={RelativeSource AncestorType=Window}, FallbackValue=Collapsed, Converter={StaticResource BoolToVis}}"/>
                 <TextBlock Grid.Column="3" Text="#" Style="{DynamicResource ColumnHeaderTextStyle}" HorizontalAlignment="Center"/>
                 <TextBlock Grid.Column="4" Text="★" Style="{DynamicResource ColumnHeaderTextStyle}" HorizontalAlignment="Center"/>
                 <TextBlock Grid.Column="5" Text="タイトル" Style="{DynamicResource ColumnHeaderTextStyle}" Margin="8,0,4,0"/>
@@ -268,8 +268,8 @@
                                       IsChecked="{Binding Track.IsSelected}"
                                       HorizontalAlignment="Center"
                                       VerticalAlignment="Center"
-                                      Visibility="{Binding DataContext.IsSelectionMode, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVis}}"
-                                      IsEnabled="{Binding DataContext.DeviceBrowser.IsTransferring, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource InvertBool}}"/>
+                                      Visibility="{Binding DataContext.IsSelectionMode, RelativeSource={RelativeSource AncestorType=Window}, FallbackValue=Collapsed, Converter={StaticResource BoolToVis}}"
+                                      IsEnabled="{Binding DataContext.DeviceBrowser.IsTransferring, RelativeSource={RelativeSource AncestorType=Window}, FallbackValue=True, Converter={StaticResource InvertBool}}"/>
 
                             <!-- Playing Indicator / Thumbnail -->
                             <Grid Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Center">

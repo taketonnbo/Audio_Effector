@@ -602,7 +602,7 @@ public sealed class FavoritesViewModel : ViewModelBase, IDisposable
             await Task.Delay(_searchDebounceDelay, cts.Token).ConfigureAwait(false);
             if (!cts.Token.IsCancellationRequested && !_disposed)
             {
-                RefreshTracks();
+                RunOnUiThread(RefreshTracks);
             }
         }
         catch (OperationCanceledException)
