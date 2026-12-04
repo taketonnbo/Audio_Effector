@@ -112,3 +112,4 @@
 - 共通スタイル同期（#749）: MainWindow.xaml のコンパクトプレイヤーバーへ SurfacePanelBrush を適用し、ToastCardBorder は不透明維持トークンを継続。
 - 共通スタイル同期（#752）: `MainWindow.xaml` の右ペイン 3 タブを `UnderlineTabButtonStyle`、音質バッジを `FormatBadgeBorderStyle` へ統一。
 - アイコン統一（#734）: `MainWindow.xaml`（右側プレイヤー大サイズ・コンパクトサイズ）および `SidebarControl.xaml` のお気に入りボタン／タブアイコンを星型ベクター `Path`＋`NeonCyanBrush`・日本語 `ToolTip="お気に入り切り替え"` へ統一。
+- お気に入り専用ビュー分離（#735）: `MainWindow.xaml` の `CachedViewHost` における `ViewType.Favorites` を `PlaylistTracksView` 共用から専用ビュー `FavoritesView`（`DataContext="{Binding Favorites}"`）へ切替。

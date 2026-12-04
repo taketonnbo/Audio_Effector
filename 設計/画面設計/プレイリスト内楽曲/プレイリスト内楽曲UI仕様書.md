@@ -82,3 +82,4 @@
 - テーマトークン同期（#746）: `PlaylistTracksView.xaml` の削除ボタン前景色直書きを `DangerBrush` へ統一。
 - 共通スタイル同期（#750）: `PlaylistSelectionDialog.xaml` の追加・キャンセルボタンを `PrimaryButtonStyle` / `SecondaryButtonStyle` へ統一。
 - 共通スタイル同期（#752）: 関連する `PlaylistSelectionDialog.xaml` のリスト行コンテナを `StandardListBoxItemStyle` へ統一。
+- お気に入り画面分離（#735）: `PlaylistTracksView.xaml` からお気に入り共用分岐（`IsFavoritesView`）および壊れた画像参照（`Assets/Images/.png`）を撤去し、プレイリスト内楽曲専用ビューへ整理。
