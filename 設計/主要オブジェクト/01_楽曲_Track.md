@@ -14,7 +14,7 @@
 >   1. `AllSongsView.xaml`: ライブラリ全楽曲のフラットな一覧（4項目横断検索・5項目ソート対応、UIラッパー `AllSongsTrackItem` 使用）
 >   2. `ArtistsView.xaml`: 選択したアーティスト（`ArtistGroup`）の所属楽曲一覧
 >   3. `LibraryView.xaml`: 各アルバムを展開した際のインライン曲リスト（グリッド時ソケットトレイ / リスト時Expander）
->   4. `PlaylistTracksView.xaml`: プレイリスト内楽曲リスト、およびお気に入り楽曲リスト
+>   4. `FavoritesView.xaml` / `PlaylistSelectorView.xaml`: お気に入り楽曲リスト（#735）および 2 ペインプレイリスト右ペインの楽曲リスト（#736）
 >   5. `PlayQueueSidePanel.xaml` / `MiniPlayerWindow.xaml`: 再生キュー（予約キュー・アルバムの残り曲・ミニプレイヤー下部連結キュー）および再生履歴タブ
 >   6. `RecentView.xaml`: 最近再生した曲一覧（`RecentTrackEntry` として再生日時 `PlayedAt` とともに永続化・表示）
 > - **シングル表示**: メイン画面右側パネルの楽曲情報・Player Pod、上部プレイヤーバー、ミニプレイヤー（`MiniPlayerWindow.xaml`）、およびテーマ準拠の楽曲プロパティ専用ダイアログ（`TrackPropertiesDialog.xaml` / `ShowTrackPropertiesCommand`、#723）として提供されます。

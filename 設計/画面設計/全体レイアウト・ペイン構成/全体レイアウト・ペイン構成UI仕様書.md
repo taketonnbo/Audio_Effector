@@ -114,3 +114,4 @@
 - 責務分離同期（#774）: 下部スペクトラムドロワーのバインディングおよび `MainViewModel` 連携先を `PlayerControl.IsSpectrumVisible` から専用 `SpectrumAnalyzer.IsSpectrumVisible`（`SpectrumAnalyzerViewModel`）へ分離（レイアウト・開閉仕様への変更なし）。
 - アイコン統一（#734）: `MainWindow.xaml`（右側プレイヤー大サイズ・コンパクトサイズ）および `SidebarControl.xaml` のお気に入りボタン／タブアイコンを星型ベクター `Path`＋`NeonCyanBrush`・日本語 `ToolTip="お気に入り切り替え"` へ統一。
 - お気に入り専用ビュー分離（#735）: `MainWindow.xaml` の `CachedViewHost` における `ViewType.Favorites` を `PlaylistTracksView` 共用から専用ビュー `FavoritesView`（`DataContext="{Binding Favorites}"`）へ切替。
+- プレイリスト2ペイン統合（#736）: `MainWindow.xaml` の `CachedViewHost` における `ViewType.Playlists` / `ViewType.PlaylistTracks` を `CacheKey="Playlists"` の 2 ペイン統合 `PlaylistSelectorView` へ統一し、旧 `PlaylistTracksView` を廃止。
