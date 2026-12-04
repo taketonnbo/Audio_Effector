@@ -14,6 +14,7 @@ using AudioEffector.Presentation.Converters;
 using AudioEffector.Presentation.ViewModels;
 using AudioEffector.Presentation.Views;
 using AudioEffector.Tests.Presentation.Diagnostics;
+using AudioEffector.Tests.Presentation.Helpers;
 using Xunit;
 
 namespace AudioEffector.Tests.Presentation.ViewModels;
@@ -927,9 +928,10 @@ public sealed class AllSongsViewModelTests
         var (sut, library, _) = CreateSut();
         using var _lib = library;
         using var _sut = sut;
-        library.Tracks.Add(CreateTrack("Charlie", artist: "Zed", album: "Moon", duration: TimeSpan.FromMinutes(5), genre: "Rock"));
-        library.Tracks.Add(CreateTrack("Alpha", artist: "Amy", album: "Sun", duration: TimeSpan.FromMinutes(2), genre: "Ambient"));
-        library.Tracks.Add(CreateTrack("Bravo", artist: "Ken", album: "Earth", duration: TimeSpan.FromMinutes(4), genre: "Jazz"));
+        // 5 カラムすべてで互いに異なる昇順順序となるようデータを構成する
+        library.Tracks.Add(CreateTrack("Charlie", artist: "Amy", album: "Moon", duration: TimeSpan.FromMinutes(5), genre: "Jazz"));
+        library.Tracks.Add(CreateTrack("Alpha", artist: "Ken", album: "Sun", duration: TimeSpan.FromMinutes(4), genre: "Ambient"));
+        library.Tracks.Add(CreateTrack("Bravo", artist: "Zed", album: "Earth", duration: TimeSpan.FromMinutes(2), genre: "Rock"));
         // 初期値が Title のため、Title テスト時は一度別列へ切り替えてから実行する
         if (sortKey == "Title")
         {
@@ -948,10 +950,10 @@ public sealed class AllSongsViewModelTests
         string[] expectedTitles = sortKey switch
         {
             "Title" => ["Alpha", "Bravo", "Charlie"],
-            "Artist" => ["Alpha", "Bravo", "Charlie"],
+            "Artist" => ["Charlie", "Alpha", "Bravo"],
             "Album" => ["Bravo", "Charlie", "Alpha"],
-            "Genre" => ["Alpha", "Bravo", "Charlie"],
-            "Duration" => ["Alpha", "Bravo", "Charlie"],
+            "Genre" => ["Alpha", "Charlie", "Bravo"],
+            "Duration" => ["Bravo", "Alpha", "Charlie"],
             _ => throw new InvalidOperationException(),
         };
         Assert.Equal(expectedTitles, sut.FilteredTracks.Select(t => t.Title).ToArray());
@@ -1079,13 +1081,9 @@ public sealed class AllSongsViewModelTests
     [Fact]
     public void AllSongsView_列ヘッダーボタン操作時_ソート状態とインジケーターおよびSortComboBoxが連動する()
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
-            System.Threading.SynchronizationContext.SetSynchronizationContext(
-                new System.Windows.Threading.DispatcherSynchronizationContext(
-                    System.Windows.Threading.Dispatcher.CurrentDispatcher));
-
             var (sut, library, _) = CreateSut(TimeSpan.Zero);
             using var _lib = library;
             using var _sut = sut;
