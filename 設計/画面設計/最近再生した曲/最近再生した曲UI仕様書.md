@@ -6,7 +6,7 @@
 
 - **主要操作対象オブジェクト**: [楽曲 (`Track`)](../../主要オブジェクト/01_楽曲_Track.md)、`RecentTrackEntry`
 - **ユーザー体験**: アプリ再起動後も保持される最近聴いた楽曲への素早いアクセス、再生日時の確認、お気に入り登録や履歴の一括/個別消去。
-- **再生キュー「履歴」タブとの役割分担**: 本画面は `IAudioService.TrackChanged`（再生開始・切替時）を起点として `%AppData%\AudioEffector\ListeningStats.json`（旧 `RecentTracks.json` から自動移行・統合）に永続化されるライブラリ履歴であるのに対し、再生キュースライドパネルの「履歴」タブ（`PlayerControlViewModel.PlayHistory`）は `TrackPlaybackEnded`（再生終了・スキップ時）を起点とするインメモリのセッション履歴であり、それぞれ独立して動作する。
+- **再生キュー「履歴」タブとの役割分担**: 本画面は `IAudioService.TrackChanged`（再生開始・切替時）を起点として `%AppData%\AudioEffector\ListeningStats.json` に永続化されるライブラリ履歴であるのに対し、再生キュースライドパネルの「履歴」タブ（`PlayerControlViewModel.PlayHistory`）は `TrackPlaybackEnded`（再生終了・スキップ時）を起点とするインメモリのセッション履歴であり、それぞれ独立して動作する。
 
 ---
 
@@ -73,7 +73,7 @@
    - `RecentSecondaryButtonStyle`: 「履歴をクリア」（`HasHistory == False` 時は非活性。押下時に共通カスタムダイアログ `IDialogService` / `CommonMessageDialog` による Yes/No 確認を表示。安全側「いいえ」既定）。
    - 検索ボックス: 曲名・アーティスト・アルバムの3項目横断インクリメンタルフィルタ＋クリアボタン `✕`。
    - サマリー表示: `最近再生した N 曲`。
-2. **リスト列構成 (`RecentTrackEntry`)**:
+2. **リスト列構成 (`RecentTrackItemViewModel`)**:
    - 左端アクセントバー: 選択時（`IsSelected`）または再生中（`Track.IsPlaying`）に幅 `3px` の `NeonCyanBrush` 縦バーを表示。
    - サムネイル列: `24×24px`（角丸 `3px`）のアルバムアートサムネイル＋再生中 `▶` オーバーレイ。
    - `再生日時`: `PlayedAtDisplay`（`yyyy/MM/dd HH:mm` 形式で事前整形）。
@@ -81,10 +81,10 @@
    - `タイトル` / `アーティスト` / `アルバム` / `時間`（`DurationString`）。
 3. **自動記録・重複排除・JSON永続化仕様 (`RecentViewModel` / `JsonListeningStatsRepository`)**:
    - **記録トリガー**: `IAudioService.TrackChanged` イベント発火時に自動記録（再生完了時の累計カウント・日時毎再生履歴イベント記録は `ListeningStatsApplicationService` が担う）。
-   - **重複排除と上限**: 同一 `FilePath`（大文字小文字無視）の既存エントリの `RecentPlayedAt` を最新日時へ更新し、表示側で最新 **`MaxHistoryCount = 100`** 件に絞って一覧表示する。永続化側の全曲統計（`TrackStats`）および日時毎再生イベント（`PlayEvents`）は 100 件で切り捨てず保持する。
-   - **永続化フォーマット**: `%AppData%\AudioEffector\ListeningStats.json`（カスタムデータディレクトリ設定時は指定フォルダ配下）に `TrackStats`（曲別累計統計＋`RecentPlayedAt`）および `PlayEvents`（日時毎再生履歴）をアトミック保存する。旧 `RecentTracks.json` が存在する場合は初回読み込み時にデータ欠損なく自動マイグレーションし、破損時やファイル不在時は空データへフォールバックする。
+   - **重複排除と上限**: 同一 `TrackId` の既存エントリの `RecentPlayedAt` を最新日時へ更新し、表示側で最新 **`MaxHistoryCount = 100`** 件に絞って一覧表示する（#810）。永続化側の全曲統計（`TrackStats`）および日時毎再生イベント（`PlayEvents`）は 100 件で切り捨てず保持する。
+   - **永続化フォーマット**: `%AppData%\AudioEffector\ListeningStats.json`（カスタムデータディレクトリ設定時は指定フォルダ配下）に `TrackId` を主キーとして `TrackStats`（曲別累計統計＋`RecentPlayedAt`）および `PlayEvents`（日時毎再生履歴）をアトミック保存する。破損時やファイル不在時は空データへフォールバックする。
    - **履歴削除・全クリア時の統計保護および全リセット同期**: 本画面での個別削除（「履歴から削除」）および「履歴をクリア」では対象曲の `RecentPlayedAt` のみをクリアし、累計再生統計および日時毎再生イベントは破壊せず保持する。統計全体の初期化は設定画面（「データ管理・その他」→「再生履歴・リスニング統計をすべてリセット」）から確認ダイアログ付きで実行し、全リセット時は共有 `ListeningStatsApplicationService.StatsReset` イベントにより本画面の一覧も即座に空状態へ同期される。
-   - **ライブラリ実体同期**: 起動時および `LibraryViewModel.Tracks.CollectionChanged` 発火時（`DispatcherPriority.Background` コアレッシング）に、`FilePath` でライブラリ上の最新 `Track` インスタンスへ差し替え（`WithTrack`）、お気に入り状態や再生中状態のバインディング連動を維持する。
+   - **ライブラリ実体同期**: 起動時および `LibraryViewModel.Tracks.CollectionChanged` 発火時（`DispatcherPriority.Background` コアレッシング）に、`RecentTrackEntry(TrackId, PlayedAt)` から `LibraryViewModel`（または `ITrackRepository`）上の最新 `Track` 実体を解決して表示用 `RecentTrackItemViewModel` を構築し、お気に入り状態や再生中状態のバインディング連動を維持する（#810）。
 
 ---
 
@@ -119,7 +119,7 @@
 
 ## 8. 関連Issue・仕様書
 
-- [RecentView.xaml](../../../AudioEffector/Presentation/Views/RecentView.xaml) / [RecentViewModel.cs](../../../AudioEffector/Presentation/ViewModels/RecentViewModel.cs) / [JsonRecentTrackRepository.cs](../../../AudioEffector.Infrastructure/Repository/JsonRecentTrackRepository.cs)
+- [RecentView.xaml](../../../AudioEffector/Presentation/Views/RecentView.xaml) / [RecentViewModel.cs](../../../AudioEffector/Presentation/ViewModels/RecentViewModel.cs) / [RecentTrackItemViewModel.cs](../../../AudioEffector/Presentation/ViewModels/RecentTrackItemViewModel.cs) / [JsonListeningStatsRepository.cs](../../../AudioEffector.Infrastructure/Repository/JsonListeningStatsRepository.cs)
 - [主要オブジェクト仕様: 楽曲 (`Track`)](../../主要オブジェクト/01_楽曲_Track.md)
 - [主要オブジェクト仕様: 再生キュー (`PlayQueue`)](../../主要オブジェクト/04_再生キュー_PlayQueue.md)
 - [インタラクション標準化ガイドライン](../../主要オブジェクト/インタラクション標準化ガイドライン.md)

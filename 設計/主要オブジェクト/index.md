@@ -37,17 +37,12 @@ classDiagram
     }
 
     class FavoriteTrackEntry {
-        +string Title
-        +string Artist
-        +string Album
-        +uint TrackNumber
-        +double DurationSeconds
-        +string LastKnownFilePath
+        +TrackId TrackId
         +DateTime AddedAt
     }
 
     class RecentTrackEntry {
-        +Track Track
+        +TrackId TrackId
         +DateTime PlayedAt
         +string PlayedAtDisplay
     }
@@ -94,8 +89,8 @@ classDiagram
     }
 
     Album "1" *-- "1..*" Track : 内包 (Contains)
-    FavoriteTrackEntry "0..1" ..> "1" Track : メタデータ照合 (FavoriteTrackMatcher)
-    RecentTrackEntry "0..1" o-- "1" Track : 再生履歴参照 (RecentTracks.json)
+    FavoriteTrackEntry "0..1" ..> "1" Track : TrackId 参照 (favorites.json)
+    RecentTrackEntry "0..1" ..> "1" Track : TrackId 参照 (ListeningStats.json)
     UserPlaylist "0..*" o-- "0..*" Track : 参照・順序付き (References)
     PlayQueue "1" o-- "0..*" Track : 予約/アルバムキュー・履歴格納
     Device "0..*" ..> Track : 転送受取 (Transferred)

@@ -42,7 +42,7 @@
 | **IsLossless** | `bool` | 可逆圧縮・非圧縮音源かどうか（`AudioQualityClassifier` により拡張子および `.m4a` 内 ALAC・`.wma` 内 WMA Lossless・DSF/DFF を統一判定） | - | ○ | `Track.IsLossless` |
 | **IsHiRes** | `bool` | ハイレゾ音源かどうか（`AudioQualityClassifier` により `SampleRate > 48000 || BitsPerSample > 16` または DSD 形式を全層統一判定） | - | ○ | `Track.IsHiRes` |
 | **QualityLabel / QualityInfo** | `string` | 音質バッジ表記（`Hi-Res` / `Lossless`）と詳細文字列（DSD は `1bit/2.8MHz DSF (DSD64)` 等の専用表記に対応） | - | ○ (右側パネル) | `Track.QualityLabel`, `Track.QualityInfo` |
-| **IsFavorite** | `bool` | お気に入り状態（`FavoriteTrackEntry` によりメタデータベース永続化） | ○ (ハート/星アイコン) | ○ | `Track.IsFavorite` |
+| **IsFavorite** | `bool` | お気に入り状態（`FavoriteTrackEntry` により `TrackId` ベースで永続化） | ○ (ハート/星アイコン) | ○ | `Track.IsFavorite` |
 | **IsPlaying** | `bool` | 現在再生対象かどうか | ○ (再生アイコン/シアン強調) | ○ | `Track.IsPlaying` |
 | **FilePath** | `string` | ローカルファイルパス（カバーアートは Presentation 層の `AlbumArtLoader.SourcePath` 等で `FilePath` 起点に非同期読込） | ○ (アート読込起点) | ○ | `Track.FilePath` |
 | **IsSelected** | `bool` | 機器転送等の選択状態 | ○ (CheckBox) | - | `Track.IsSelected` |
@@ -55,7 +55,7 @@
 | **再生する** | Play | 楽曲ダブルクリック/ボタンクリック、または右クリック「再生」 | 選択曲の再生開始 | 実装済み | `PlayTrackCommand` ([PlayerControlViewModel.cs](../../AudioEffector/Presentation/ViewModels/PlayerControlViewModel.cs)) |
 | **次に再生** | Play Next | 楽曲右クリック「次に再生」 | 予約キューの先頭に割り込み挿入 | 実装済み | `PlayNextCommand` |
 | **最後に再生** | Enqueue | 楽曲右クリック「最後に再生」 | 再生キューの末尾へ追加 | 実装済み | `EnqueueTrackCommand` |
-| **お気に入り切替** | Toggle Favorite | お気に入りボタン、または右クリック「お気に入りに追加/解除」 | `IsFavorite` の反転と `favorites.json` へのメタデータ保存 | 実装済み | `ToggleFavoriteCommand` ([LibraryViewModel.cs](../../AudioEffector/Presentation/ViewModels/LibraryViewModel.cs)) |
+| **お気に入り切替** | Toggle Favorite | お気に入りボタン、または右クリック「お気に入りに追加/解除」 | `IsFavorite` の反転と `favorites.json` への `TrackId` 永続化 | 実装済み | `ToggleFavoriteCommand` ([LibraryViewModel.cs](../../AudioEffector/Presentation/ViewModels/LibraryViewModel.cs)) |
 | **プレイリスト追加** | Add to Playlist | `+` ボタン、または右クリック「プレイリストに追加...」 | プレイリスト選択ダイアログから対象リストへ楽曲を追加 | 実装済み | `ShowAddToPlaylistDialogCommand` ([PlaylistViewModel.cs](../../AudioEffector/Presentation/ViewModels/PlaylistViewModel.cs)) |
 | **プロパティ表示** | Properties | 楽曲右クリック「プロパティ」／ミニプレイヤー「プロパティ表示」 | テーマ準拠の `TrackPropertiesDialog` を表示し、基本メタデータ（タイトル・アーティスト・アルバム・ジャンル・リリース年・トラック番号・再生時間）・音質詳細（フォーマット・音質ラベル／バッジ・サンプルレート・量子化ビット数・ビットレート）・ファイルサイズ・ファイルパスを表示。ダイアログ内から「パスをコピー」（`IToastService` 連携＋インラインフィードバック）・「ファイルの場所を開く」（存在チェック付き）・「閉じる」／`Esc` を提供（#723） | 実装済み | `ShowTrackPropertiesCommand` ([LibraryViewModel.cs](../../AudioEffector/Presentation/ViewModels/LibraryViewModel.cs) / [TrackPropertiesDialog.xaml](../../AudioEffector/Presentation/Views/TrackPropertiesDialog.xaml)) |
 | **ファイルの場所** | Open Location | 楽曲右クリック「ファイルの場所を開く」 | エクスプローラーで該当ファイルを選択表示 | 実装済み | `OpenFileLocationCommand` |
