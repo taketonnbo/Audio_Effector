@@ -2614,14 +2614,35 @@ public class ThemeResourceTests
 
         string sidebarXaml = File.ReadAllText(Path.Combine(viewsDir, "SidebarControl.xaml"));
         string mainWindowXaml = File.ReadAllText(Path.Combine(viewsDir, "MainWindow.xaml"));
+        var mainWindowDoc = XDocument.Parse(mainWindowXaml);
+        XNamespace wpfNs = "http://schemas.microsoft.com/winfx/2006/xaml/presentation";
+        List<XElement> favoriteButtons = mainWindowDoc
+            .Descendants(wpfNs + "Button")
+            .Where(b => string.Equals(b.Attribute("Command")?.Value, "{Binding ToggleFavoriteCommand}", StringComparison.Ordinal))
+            .ToList();
 
         // Assert
         Assert.Empty(heartViolations);
         Assert.Empty(favoriteAccentViolations);
         Assert.Contains(starPathData, sidebarXaml, StringComparison.Ordinal);
-        Assert.Contains(starPathData, mainWindowXaml, StringComparison.Ordinal);
         Assert.DoesNotContain("ToolTip=\"Favorite\"", mainWindowXaml, StringComparison.Ordinal);
-        Assert.Contains("ToolTip=\"お気に入り切り替え\"", mainWindowXaml, StringComparison.Ordinal);
+        Assert.Equal(2, favoriteButtons.Count);
+        foreach (XElement button in favoriteButtons)
+        {
+            Assert.Equal("お気に入り切り替え", button.Attribute("ToolTip")?.Value);
+            XElement? path = button.Descendants(wpfNs + "Path").FirstOrDefault();
+            Assert.NotNull(path);
+            Assert.Equal(starPathData, path.Attribute("Data")?.Value);
+
+            bool hasNeonCyanActiveTrigger = path
+                .Descendants(wpfNs + "DataTrigger")
+                .Where(dt => string.Equals(dt.Attribute("Binding")?.Value, "{Binding CurrentTrack.IsFavorite}", StringComparison.Ordinal)
+                    && string.Equals(dt.Attribute("Value")?.Value, "True", StringComparison.Ordinal))
+                .SelectMany(dt => dt.Elements(wpfNs + "Setter"))
+                .Any(s => string.Equals(s.Attribute("Property")?.Value, "Fill", StringComparison.Ordinal)
+                    && string.Equals(s.Attribute("Value")?.Value, "{DynamicResource NeonCyanBrush}", StringComparison.Ordinal));
+            Assert.True(hasNeonCyanActiveTrigger);
+        }
     }
 
     private static string FindWorkspaceRoot()
