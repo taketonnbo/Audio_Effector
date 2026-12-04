@@ -785,7 +785,32 @@ public sealed class PlaylistViewModelTests
     }
 
     /// <summary>
-    /// 実 PlaylistSelectorView に PlaylistViewModel をバインドした際に、XAML バインディングエラーが 0 件であることを検証します（#736）。
+    /// 初回表示時に非同期ロード完了前でも EnsureInitialPlaylistSelected() を予約しておけば、
+    /// EnsurePlaylistsLoadedAsync() 完了後に先頭プレイリストが自動選択されることを検証します（#736）。
+    /// </summary>
+    [Fact]
+    public async Task EnsureInitialPlaylistSelected_非同期ロード前呼び出し_ロード完了後に先頭プレイリストが自動選択されること()
+    {
+        // Arrange
+        var pl1 = new UserPlaylist { Name = "First Mix", UpdatedAt = DateTime.UtcNow };
+        var pl2 = new UserPlaylist { Name = "Second Mix", UpdatedAt = DateTime.UtcNow.AddMinutes(-10) };
+        _playlistRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>())).ReturnsAsync([pl1, pl2]);
+        using var sut = new PlaylistViewModel(_playlistAppService, _libraryAppService, _audioServiceMock.Object, _eventBus);
+
+        // Act: ロード前に初回選択を要求し、その後非同期ロードを実行
+        sut.EnsureInitialPlaylistSelected();
+        Assert.Null(sut.SelectedPlaylist);
+        await sut.EnsurePlaylistsLoadedAsync();
+
+        // Assert
+        Assert.NotNull(sut.SelectedPlaylist);
+        Assert.Equal("First Mix", sut.SelectedPlaylist.Name);
+        Assert.True(sut.HasSelectedPlaylist);
+    }
+
+    /// <summary>
+    /// 実 PlaylistSelectorView に楽曲を含む選択済み PlaylistViewModel をバインドした際に、
+    /// 右ペイン Hero ヘッダーおよび楽曲行テンプレートまで含めて XAML バインディングエラーが 0 件であることを検証します（#736）。
     /// </summary>
     [Fact]
     public void PlaylistSelectorView_実ビューへのバインド_バインディングエラーが0件であること()
@@ -797,7 +822,10 @@ public sealed class PlaylistViewModelTests
             {
                 if (System.Windows.Application.Current == null)
                 {
-                    _ = new System.Windows.Application();
+                    _ = new System.Windows.Application
+                    {
+                        ShutdownMode = System.Windows.ShutdownMode.OnExplicitShutdown,
+                    };
                 }
 
                 var appResources = System.Windows.Application.Current?.Resources;
@@ -814,9 +842,21 @@ public sealed class PlaylistViewModelTests
                     }
                 }
 
-                using var sut = new PlaylistViewModel(_playlistAppService, _libraryAppService, _audioServiceMock.Object, _eventBus);
+                var track = new Track
+                {
+                    Title = "Bind Track",
+                    Artist = "Bind Artist",
+                    Album = "Bind Album",
+                    Genre = "Rock",
+                    Format = "FLAC",
+                    Duration = TimeSpan.FromSeconds(185),
+                    FilePath = string.Empty,
+                };
                 var pl = new UserPlaylist { Name = "Bind Test" };
+                using var sut = new PlaylistViewModel(_playlistAppService, _libraryAppService, _audioServiceMock.Object, _eventBus);
                 sut.UserPlaylists.Add(pl);
+                sut.SelectPlaylistAsync(pl).GetAwaiter().GetResult();
+                sut.PlaylistTracks.Add(track);
 
                 using var listener = new AudioEffector.Tests.Presentation.Diagnostics.BindingErrorTraceListener();
                 var view = new AudioEffector.Presentation.Views.PlaylistSelectorView();
@@ -841,6 +881,7 @@ public sealed class PlaylistViewModelTests
                         IsSelectionMode = false,
                         DeviceBrowser = new { IsTransferring = false },
                         Playlist = sut,
+                        ToggleFavoriteCommand = new RelayCommand(_ => { }),
                     },
                     Content = view,
                 };
