@@ -102,11 +102,21 @@ public sealed class LibraryStatsApplicationService
     {
         int effectiveTopCount = Math.Max(0, topCount);
         ListeningStatsData data = LoadDataSafe();
-        IReadOnlyCollection<Track>? resolvedTracks = libraryTracks ?? LoadTracksFromRepositorySafe();
-        Dictionary<TrackId, Track> libraryTrackMap = BuildLibraryTrackMap(resolvedTracks);
+        Dictionary<TrackId, Track> libraryTrackMap = BuildLibraryTrackMap(libraryTracks);
 
-        List<NormalizedPlayRecord> records = data.PlayEvents
+        List<TrackPlayEvent> filteredEvents = data.PlayEvents
             .Where(ev => dateRange.Contains(ev.PlayedAt))
+            .ToList();
+
+        if (filteredEvents.Count > 0)
+        {
+            if (filteredEvents.Any(ev => !libraryTrackMap.ContainsKey(ev.TrackId)))
+            {
+                SupplementTrackMapFromRepository(libraryTrackMap);
+            }
+        }
+
+        List<NormalizedPlayRecord> records = filteredEvents
             .Select(ev => NormalizePlayEvent(ev, libraryTrackMap))
             .ToList();
 
@@ -118,6 +128,11 @@ public sealed class LibraryStatsApplicationService
                 .ToList();
             if (positiveStats.Count > 0)
             {
+                if (positiveStats.Any(stat => !libraryTrackMap.ContainsKey(stat.TrackId)))
+                {
+                    SupplementTrackMapFromRepository(libraryTrackMap);
+                }
+
                 return BuildFallbackSnapshotFromTrackStats(dateRange, positiveStats, libraryTrackMap, effectiveTopCount, now);
             }
         }
@@ -172,6 +187,23 @@ public sealed class LibraryStatsApplicationService
         {
             Trace.TraceWarning($"統計用トラックメタデータの読み込みに失敗しました: {ex.Message}");
             return null;
+        }
+    }
+
+    private void SupplementTrackMapFromRepository(Dictionary<TrackId, Track> libraryTrackMap)
+    {
+        IReadOnlyCollection<Track>? repositoryTracks = LoadTracksFromRepositorySafe();
+        if (repositoryTracks == null)
+        {
+            return;
+        }
+
+        foreach (Track track in repositoryTracks)
+        {
+            if (track != null && track.Id.Value != Guid.Empty)
+            {
+                libraryTrackMap.TryAdd(track.Id, track);
+            }
         }
     }
 
