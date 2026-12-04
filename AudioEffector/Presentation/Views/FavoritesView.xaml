@@ -356,7 +356,54 @@
                         </TextBlock>
                     </StackPanel>
                 </Button>
-                <TextBlock Grid.Column="9" Text="形式" Style="{DynamicResource ColumnHeaderTextStyle}" HorizontalAlignment="Center"/>
+                <Button x:Name="FormatColumnHeaderButton"
+                        Grid.Column="9"
+                        Style="{DynamicResource SortableColumnHeaderButtonStyle}"
+                        Command="{Binding SortByColumnCommand}"
+                        CommandParameter="Format"
+                        HorizontalContentAlignment="Center"
+                        Padding="2,0"
+                        ToolTip="形式でソート">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock Text="形式" VerticalAlignment="Center">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding SelectedSortOption}" Value="Format">
+                                            <Setter Property="Foreground" Value="{DynamicResource NeonCyanBrush}"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                        <TextBlock x:Name="FormatSortIndicator" Margin="3,0,0,0" FontSize="9" VerticalAlignment="Center" Foreground="{DynamicResource NeonCyanBrush}">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                    <Setter Property="Text" Value=""/>
+                                    <Style.Triggers>
+                                        <MultiDataTrigger>
+                                            <MultiDataTrigger.Conditions>
+                                                <Condition Binding="{Binding SelectedSortOption}" Value="Format"/>
+                                                <Condition Binding="{Binding IsAscending}" Value="True"/>
+                                            </MultiDataTrigger.Conditions>
+                                            <Setter Property="Visibility" Value="Visible"/>
+                                            <Setter Property="Text" Value="▲"/>
+                                        </MultiDataTrigger>
+                                        <MultiDataTrigger>
+                                            <MultiDataTrigger.Conditions>
+                                                <Condition Binding="{Binding SelectedSortOption}" Value="Format"/>
+                                                <Condition Binding="{Binding IsAscending}" Value="False"/>
+                                            </MultiDataTrigger.Conditions>
+                                            <Setter Property="Visibility" Value="Visible"/>
+                                            <Setter Property="Text" Value="▼"/>
+                                        </MultiDataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                    </StackPanel>
+                </Button>
                 <Button x:Name="GenreColumnHeaderButton"
                         Grid.Column="10"
                         Style="{DynamicResource SortableColumnHeaderButtonStyle}"
