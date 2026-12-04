@@ -1179,7 +1179,8 @@ public class ThemeResourceTests
             "TransferConfirmationDialog.xaml",
             "TransferResultDialog.xaml",
             "McpServerStatusDialog.xaml",
-            "TrackPropertiesDialog.xaml"
+            "TrackPropertiesDialog.xaml",
+            "PlaylistSelectionDialog.xaml"
         ];
 
         // Act & Assert: 不透明維持ダイアログ全体で Surface* 参照が 0 件であること
@@ -1664,6 +1665,7 @@ public class ThemeResourceTests
             "AllSongsView.xaml",
             "FavoritesView.xaml",
             "PlaylistSelectorView.xaml",
+            "PlaylistSelectionDialog.xaml",
             "ArtistsView.xaml",
             "LibraryView.xaml",
             "RecentView.xaml",
@@ -1945,11 +1947,11 @@ public class ThemeResourceTests
             "AllSongsView.xaml",
             "FavoritesView.xaml",
             "PlaylistSelectorView.xaml",
+            "PlaylistSelectionDialog.xaml",
             "ArtistsView.xaml",
             "RecentView.xaml",
             "LrcGeneratorView.xaml",
             "SettingsDialog.xaml",
-            "PlaylistSelectionDialog.xaml",
             "DeviceSyncView.xaml"
         ];
         foreach (string view in listItemViews)
