@@ -55,11 +55,6 @@ public sealed class FavoritesViewModel : ViewModelBase, IDisposable
     public ObservableCollection<AllSongsTrackItem> DisplayTracks => _displayTracks;
 
     /// <summary>
-    /// ライブラリ未登録のお気に入りパスをフォールバック読み込みするローダー（任意）
-    /// </summary>
-    public Func<string, Track?>? FallbackTrackLoader { get; set; }
-
-    /// <summary>
     /// 「お気に入り」ビューが現在画面上に表示中かどうか（非表示時は変更に伴う再構築を遅延します）
     /// </summary>
     public bool IsActiveView
@@ -416,7 +411,7 @@ public sealed class FavoritesViewModel : ViewModelBase, IDisposable
         }
 
         _isDirty = false;
-        IReadOnlyList<Track> sourceTracks = _libraryViewModel.GetFavoriteTracks(FallbackTrackLoader);
+        IReadOnlyList<Track> sourceTracks = _libraryViewModel.GetFavoriteTracks();
         int totalFavorites = sourceTracks.Count;
 
         IEnumerable<Track> query = sourceTracks;

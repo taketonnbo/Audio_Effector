@@ -8,6 +8,7 @@ using System.Windows.Input;
 using AudioEffector.Application.ApplicationServices;
 using AudioEffector.Application.Common;
 using AudioEffector.Domain.Entities;
+using AudioEffector.Domain.ValueObjects;
 using AudioEffector.Presentation.Services;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -544,8 +545,8 @@ public sealed class SmartTagsViewModel : ViewModelBase, IDisposable
             return;
         }
 
-        IReadOnlyList<string> targetPaths = ResolveEditTargetFilePaths();
-        if (targetPaths.Count == 0)
+        IReadOnlyList<TrackId> targetTrackIds = ResolveEditTargetTrackIds();
+        if (targetTrackIds.Count == 0)
         {
             return;
         }
@@ -553,13 +554,13 @@ public sealed class SmartTagsViewModel : ViewModelBase, IDisposable
         try
         {
             _suppressTagsChangedRefresh = true;
-            if (_editScope == TagEditScope.Album && targetPaths.Count > 1)
+            if (_editScope == TagEditScope.Album && targetTrackIds.Count > 1)
             {
-                _tagsService.AddTagToTracks(targetPaths, normalized);
+                _tagsService.AddTagToTracks(targetTrackIds, normalized);
             }
             else
             {
-                _tagsService.AddTagToTrack(targetPaths[0], normalized);
+                _tagsService.AddTagToTrack(targetTrackIds[0], normalized);
             }
         }
         finally
@@ -596,8 +597,8 @@ public sealed class SmartTagsViewModel : ViewModelBase, IDisposable
             return;
         }
 
-        IReadOnlyList<string> targetPaths = ResolveEditTargetFilePaths();
-        if (targetPaths.Count == 0)
+        IReadOnlyList<TrackId> targetTrackIds = ResolveEditTargetTrackIds();
+        if (targetTrackIds.Count == 0)
         {
             return;
         }
@@ -605,13 +606,13 @@ public sealed class SmartTagsViewModel : ViewModelBase, IDisposable
         try
         {
             _suppressTagsChangedRefresh = true;
-            if (_editScope == TagEditScope.Album && targetPaths.Count > 1)
+            if (_editScope == TagEditScope.Album && targetTrackIds.Count > 1)
             {
-                _tagsService.RemoveTagFromTracks(targetPaths, tag);
+                _tagsService.RemoveTagFromTracks(targetTrackIds, tag);
             }
             else
             {
-                _tagsService.RemoveTagFromTrack(targetPaths[0], tag);
+                _tagsService.RemoveTagFromTrack(targetTrackIds[0], tag);
             }
         }
         finally
@@ -911,7 +912,7 @@ public sealed class SmartTagsViewModel : ViewModelBase, IDisposable
     {
         // 1. 対象曲のタグ一覧と所属アルバム曲数を更新
         IReadOnlyList<string> targetTags = _targetTrack != null
-            ? _tagsService.GetTagsForTrack(_targetTrack.FilePath)
+            ? _tagsService.GetTagsForTrack(_targetTrack.Id)
             : Array.Empty<string>();
 
         TargetTrackTags.Clear();
@@ -994,11 +995,11 @@ public sealed class SmartTagsViewModel : ViewModelBase, IDisposable
         CommandManager.InvalidateRequerySuggested();
     }
 
-    private IReadOnlyList<string> ResolveEditTargetFilePaths()
+    private IReadOnlyList<TrackId> ResolveEditTargetTrackIds()
     {
-        if (_targetTrack == null || string.IsNullOrWhiteSpace(_targetTrack.FilePath))
+        if (_targetTrack == null || _targetTrack.Id.Value == Guid.Empty)
         {
-            return Array.Empty<string>();
+            return Array.Empty<TrackId>();
         }
 
         if (_editScope == TagEditScope.Album)
@@ -1006,31 +1007,31 @@ public sealed class SmartTagsViewModel : ViewModelBase, IDisposable
             Album? album = ResolveAlbumForTrack(_targetTrack);
             if (album != null)
             {
-                List<string> albumPaths = album.Tracks
-                    .Where(t => !string.IsNullOrWhiteSpace(t.FilePath))
-                    .Select(t => t.FilePath)
-                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                List<TrackId> albumTrackIds = album.Tracks
+                    .Where(t => t.Id.Value != Guid.Empty)
+                    .Select(t => t.Id)
+                    .Distinct()
                     .ToList();
-                if (albumPaths.Count > 0)
+                if (albumTrackIds.Count > 0)
                 {
-                    return albumPaths;
+                    return albumTrackIds;
                 }
             }
         }
 
-        return [_targetTrack.FilePath];
+        return [_targetTrack.Id];
     }
 
     private List<Track> GetLibraryTracksSnapshot()
     {
         var tracks = new List<Track>();
-        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var seen = new HashSet<TrackId>();
 
         if (_libraryViewModel != null)
         {
             foreach (Track track in _libraryViewModel.Tracks)
             {
-                if (track != null && !string.IsNullOrWhiteSpace(track.FilePath) && seen.Add(track.FilePath))
+                if (track != null && track.Id.Value != Guid.Empty && seen.Add(track.Id))
                 {
                     tracks.Add(track);
                 }
@@ -1040,7 +1041,7 @@ public sealed class SmartTagsViewModel : ViewModelBase, IDisposable
             {
                 foreach (Track track in album.Tracks)
                 {
-                    if (track != null && !string.IsNullOrWhiteSpace(track.FilePath) && seen.Add(track.FilePath))
+                    if (track != null && track.Id.Value != Guid.Empty && seen.Add(track.Id))
                     {
                         tracks.Add(track);
                     }
@@ -1048,12 +1049,12 @@ public sealed class SmartTagsViewModel : ViewModelBase, IDisposable
             }
         }
 
-        if (_targetTrack != null && !string.IsNullOrWhiteSpace(_targetTrack.FilePath) && seen.Add(_targetTrack.FilePath))
+        if (_targetTrack != null && _targetTrack.Id.Value != Guid.Empty && seen.Add(_targetTrack.Id))
         {
             tracks.Add(_targetTrack);
         }
 
-        if (_currentPlayingTrack != null && !string.IsNullOrWhiteSpace(_currentPlayingTrack.FilePath) && seen.Add(_currentPlayingTrack.FilePath))
+        if (_currentPlayingTrack != null && _currentPlayingTrack.Id.Value != Guid.Empty && seen.Add(_currentPlayingTrack.Id))
         {
             tracks.Add(_currentPlayingTrack);
         }
@@ -1068,16 +1069,11 @@ public sealed class SmartTagsViewModel : ViewModelBase, IDisposable
             return null;
         }
 
-        if (!string.IsNullOrWhiteSpace(track.FilePath))
+        foreach (Album album in _libraryViewModel.Albums)
         {
-            foreach (Album album in _libraryViewModel.Albums)
+            if (album.Tracks.Any(t => t.Id == track.Id))
             {
-                if (album.Tracks.Any(t =>
-                    !string.IsNullOrWhiteSpace(t.FilePath) &&
-                    string.Equals(t.FilePath, track.FilePath, StringComparison.OrdinalIgnoreCase)))
-                {
-                    return album;
-                }
+                return album;
             }
         }
 

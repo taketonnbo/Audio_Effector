@@ -984,10 +984,9 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
     public void RemoveDisplayedTrack(Track track)
     {
         ArgumentNullException.ThrowIfNull(track);
-        var referenceEntry = FavoriteTrackEntry.FromTrack(track);
         RunOnUiThread(() =>
         {
-            var displayedTrack = PlaylistTracks.FirstOrDefault(item => IsSameDisplayedTrack(item, track, referenceEntry));
+            var displayedTrack = PlaylistTracks.FirstOrDefault(item => IsSameDisplayedTrack(item, track));
             if (displayedTrack != null)
             {
                 PlaylistTracks.Remove(displayedTrack);
@@ -995,11 +994,9 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
         });
     }
 
-    private static bool IsSameDisplayedTrack(Track item, Track target, FavoriteTrackEntry targetEntry)
+    private static bool IsSameDisplayedTrack(Track item, Track target)
     {
-        return ReferenceEquals(item, target) ||
-               (!string.IsNullOrEmpty(target.FilePath) && PathsEqual(item.FilePath, target.FilePath)) ||
-               FavoriteTrackMatcher.IsMatchForRemoval(targetEntry, item);
+        return ReferenceEquals(item, target) || item.Id == target.Id;
     }
 
     /// <summary>

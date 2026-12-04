@@ -1481,7 +1481,6 @@ namespace AudioEffector.Presentation.ViewModels
                 _ownsFavorites = true;
             }
 
-            Favorites.FallbackTrackLoader = path => LoadTrack(path, resolveFavoriteState: false);
             Favorites.PlaybackRequested += OnAllSongsPlaybackRequested;
             Favorites.EnqueueRequested += OnAllSongsEnqueueRequested;
             Favorites.GenerateLrcRequested += OpenLrcGenerator;

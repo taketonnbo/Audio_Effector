@@ -276,34 +276,33 @@ public sealed class SmartTagTools
                 return lookupError;
             }
 
-            List<string> targetPaths = resolvedTracks!
-                .Where(t => !string.IsNullOrWhiteSpace(t.FilePath))
-                .Select(t => t.FilePath)
-                .Distinct(StringComparer.OrdinalIgnoreCase)
+            List<TrackId> targetTrackIds = resolvedTracks!
+                .Select(t => t.Id)
+                .Distinct()
                 .ToList();
 
             int addedCount = 0;
             foreach (string tag in normalizedTags)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                addedCount += _smartTagsService.AddTagToTracks(targetPaths, tag);
+                addedCount += _smartTagsService.AddTagToTracks(targetTrackIds, tag);
             }
 
             // 既存タグとの大文字・小文字統一（ResolveCanonicalTagName）を反映した正規タグ名一覧を返す
-            IReadOnlyList<string> sampleTrackTags = targetPaths.Count > 0
-                ? _smartTagsService.GetTagsForTrack(targetPaths[0])
+            IReadOnlyList<string> sampleTrackTags = targetTrackIds.Count > 0
+                ? _smartTagsService.GetTagsForTrack(targetTrackIds[0])
                 : Array.Empty<string>();
             var canonicalTags = normalizedTags
                 .Select(tag => sampleTrackTags.FirstOrDefault(
                     existing => string.Equals(existing, tag, StringComparison.OrdinalIgnoreCase)) ?? tag)
                 .ToList();
 
-            int totalPairs = targetPaths.Count * normalizedTags.Count;
+            int totalPairs = targetTrackIds.Count * normalizedTags.Count;
             int skippedCount = Math.Max(0, totalPairs - addedCount);
 
             var response = new UpdateTrackTagsResponse(
                 Operation: OPERATION_ADD_TAGS,
-                TargetTrackCount: targetPaths.Count,
+                TargetTrackCount: targetTrackIds.Count,
                 NormalizedTags: canonicalTags,
                 ChangedCount: addedCount,
                 SkippedCount: skippedCount);
@@ -356,25 +355,24 @@ public sealed class SmartTagTools
                 return lookupError;
             }
 
-            List<string> targetPaths = resolvedTracks!
-                .Where(t => !string.IsNullOrWhiteSpace(t.FilePath))
-                .Select(t => t.FilePath)
-                .Distinct(StringComparer.OrdinalIgnoreCase)
+            List<TrackId> targetTrackIds = resolvedTracks!
+                .Select(t => t.Id)
+                .Distinct()
                 .ToList();
 
             int removedCount = 0;
             foreach (string tag in normalizedTags)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                removedCount += _smartTagsService.RemoveTagFromTracks(targetPaths, tag);
+                removedCount += _smartTagsService.RemoveTagFromTracks(targetTrackIds, tag);
             }
 
-            int totalPairs = targetPaths.Count * normalizedTags.Count;
+            int totalPairs = targetTrackIds.Count * normalizedTags.Count;
             int skippedCount = Math.Max(0, totalPairs - removedCount);
 
             var response = new UpdateTrackTagsResponse(
                 Operation: OPERATION_REMOVE_TAGS,
-                TargetTrackCount: targetPaths.Count,
+                TargetTrackCount: targetTrackIds.Count,
                 NormalizedTags: normalizedTags,
                 ChangedCount: removedCount,
                 SkippedCount: skippedCount);
@@ -486,11 +484,9 @@ public sealed class SmartTagTools
 
                 if (excludedTracks.Count > 0)
                 {
-                    var excludedPaths = new HashSet<string>(
-                        excludedTracks.Select(t => t.FilePath),
-                        StringComparer.OrdinalIgnoreCase);
+                    var excludedTrackIds = new HashSet<TrackId>(excludedTracks.Select(t => t.Id));
                     filteredCandidates = candidates
-                        .Where(t => !excludedPaths.Contains(t.FilePath))
+                        .Where(t => !excludedTrackIds.Contains(t.Id))
                         .ToList();
                 }
             }
@@ -553,7 +549,7 @@ public sealed class SmartTagTools
 
     private CallToolResult BuildGetTrackTagsResponse(Track track)
     {
-        IReadOnlyList<string> tags = _smartTagsService.GetTagsForTrack(track.FilePath);
+        IReadOnlyList<string> tags = _smartTagsService.GetTagsForTrack(track.Id);
         var response = new GetTrackTagsResponse(
             TrackId: track.Id.Value,
             Title: track.Title,
