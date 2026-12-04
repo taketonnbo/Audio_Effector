@@ -32,6 +32,40 @@ public class Track : INotifyPropertyChanged, IEquatable<Track>
     private bool _isOnDevice;
     private DateTime? _fileLastWriteTimeUtc;
     private long? _fileSizeBytes;
+    private AudioContentHash? _contentHash;
+    private bool _isAvailable = true;
+
+    /// <summary>
+    /// 音声コンテンツの高速パーシャルハッシュ（未計算時はnull）
+    /// </summary>
+    public AudioContentHash? ContentHash
+    {
+        get => _contentHash;
+        set
+        {
+            if (_contentHash != value)
+            {
+                _contentHash = value;
+                OnPropertyChanged();
+            }
+        }
+    }
+
+    /// <summary>
+    /// 現在ライブラリ上に実在し再生可能かどうか
+    /// </summary>
+    public bool IsAvailable
+    {
+        get => _isAvailable;
+        set
+        {
+            if (_isAvailable != value)
+            {
+                _isAvailable = value;
+                OnPropertyChanged();
+            }
+        }
+    }
 
     /// <summary>
     /// 音声ファイルの最終更新日時（UTC・キャッシュ差分検知用、未記録時はnull）
@@ -497,6 +531,8 @@ public class Track : INotifyPropertyChanged, IEquatable<Track>
     /// <param name="albumArtist">アルバムアーティスト名（未設定時は空文字）</param>
     /// <param name="fileLastWriteTimeUtc">音声ファイルの最終更新日時（UTC・未記録時はnull）</param>
     /// <param name="fileSizeBytes">音声ファイルのサイズ（バイト・未記録時はnull）</param>
+    /// <param name="contentHash">音声コンテンツの高速パーシャルハッシュ（未計算時はnull）</param>
+    /// <param name="isAvailable">現在ライブラリ上に実在するかどうか（既定値: true）</param>
     public Track(
         TrackId id,
         AudioPath filePath,
@@ -517,7 +553,9 @@ public class Track : INotifyPropertyChanged, IEquatable<Track>
         AlbumId? albumId = null,
         string albumArtist = "",
         DateTime? fileLastWriteTimeUtc = null,
-        long? fileSizeBytes = null)
+        long? fileSizeBytes = null,
+        AudioContentHash? contentHash = null,
+        bool isAvailable = true)
     {
         Id = id;
         _filePath = filePath.Value;
@@ -539,6 +577,34 @@ public class Track : INotifyPropertyChanged, IEquatable<Track>
         _isHiRes = isHiRes;
         _fileLastWriteTimeUtc = fileLastWriteTimeUtc;
         _fileSizeBytes = fileSizeBytes;
+        _contentHash = contentHash;
+        _isAvailable = isAvailable;
+    }
+
+    /// <summary>
+    /// 楽曲ファイルが別パスへ移動・リネームされた際にファイルパスを更新し、利用可能状態へ復帰させます
+    /// </summary>
+    /// <param name="newPath">移動先の音声ファイルパス</param>
+    public void Relocate(AudioPath newPath)
+    {
+        FilePath = newPath.Value;
+        IsAvailable = true;
+    }
+
+    /// <summary>
+    /// 楽曲を利用可能状態（ライブラリ上に実在）へ遷移させます
+    /// </summary>
+    public void MarkAvailable()
+    {
+        IsAvailable = true;
+    }
+
+    /// <summary>
+    /// 楽曲を利用不可状態（オフライン・一時消失）へ遷移させます
+    /// </summary>
+    public void MarkUnavailable()
+    {
+        IsAvailable = false;
     }
 
     /// <summary>
@@ -579,7 +645,7 @@ public class Track : INotifyPropertyChanged, IEquatable<Track>
 
     #region Equality Members
     /// <summary>
-    /// 指定されたトラックと等価であるかを判定します
+    /// 指定されたトラックと等価であるかを判定します（TrackId のみによるエンティティ同一性判定）
     /// </summary>
     /// <param name="other">比較対象のトラック</param>
     /// <returns>等価な場合はtrue、それ以外はfalse</returns>
@@ -587,9 +653,7 @@ public class Track : INotifyPropertyChanged, IEquatable<Track>
     {
         if (ReferenceEquals(null, other)) return false;
         if (ReferenceEquals(this, other)) return true;
-        if (string.IsNullOrEmpty(FilePath) || string.IsNullOrEmpty(other.FilePath))
-            return Id.Equals(other.Id);
-        return string.Equals(FilePath, other.FilePath, StringComparison.OrdinalIgnoreCase);
+        return Id.Equals(other.Id);
     }
 
     /// <summary>
@@ -600,12 +664,12 @@ public class Track : INotifyPropertyChanged, IEquatable<Track>
     public override bool Equals(object? obj) => Equals(obj as Track);
 
     /// <summary>
-    /// トラックのハッシュコードを取得します
+    /// トラックのハッシュコードを取得します（TrackId 基準）
     /// </summary>
     /// <returns>ハッシュコード</returns>
     public override int GetHashCode()
     {
-        return string.IsNullOrEmpty(FilePath) ? Id.GetHashCode() : StringComparer.OrdinalIgnoreCase.GetHashCode(FilePath);
+        return Id.GetHashCode();
     }
 
     /// <summary>
