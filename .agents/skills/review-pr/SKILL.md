@@ -105,28 +105,43 @@ python tools/check_commit_messages.py --base origin/<baseRefName>
 
 ### Step 4: 多角的チェックと重要度分類
 
-以下の 6 カテゴリで漏れなく検証し、検出した指摘を重要度別に分類します：
+以下の 6 カテゴリで漏れなく検証し、検出した指摘を重要度別に分類します。機械検知可能な項目は Step 3 の自動検証コマンドへ委譲し、ここでは各正本を参照したうえでレビュアーが見落としやすい重要観点を重点確認します：
 
-1. **Git・ブランチ・PR 規約・コミット粒度（必須チェック）**:
-   - Base ブランチが規約に適合しているか、およびブランチ名が命名規則に従っているか：
-     - **通常（単一 Issue）PR**: Base は `develop`、Head は `<Type>/<Issue番号>-<説明>`。
-     - **Epic 子 Issue PR**: Base は当該 Epic の統合ブランチ（`epic/<Epic番号>-<説明>`）、Head は `<Type>/<子Issue番号>-<説明>`（※Epic 子 Issue PR に対して「Base が `develop` でない」という誤指摘をしないこと。逆に、Epic 子 Issue なのに Base が誤って `develop` になっている場合は指摘対象とする）。
-     - **Epic 統合 PR**: Base は `develop`、Head は `epic/<Epic番号>-<説明>`。
-   - コミットメッセージが `<Type>: <Emoji> #<Issue番号> <Subject>`（小文字 Type・日本語現在形・20〜30 文字目安）に従っているか（ローカルチェックアウト時は `python tools/check_commit_messages.py --base origin/<baseRefName>` で機械確認する）。
-   - **コミット粒度（巨大単一コミットの禁止）**:
-     - `.agents/rules/git_operation_rules.md` および GitHub Wiki「PRレビュー・セルフレビューチェックリスト」に従い、**コミット数・各コミットの変更行数・含まれるレイヤーと種別**を必ず確認する。
-     - **NG 基準（必ず指摘対象とする）**:
-       - 複数レイヤー・複数責務（例: Domain / Infrastructure / ViewModel / View / DI 結合 / 単体テスト / ドキュメント等）が **1 コミットに集約**されている（`git add .` の一括コミット）。
-       - 1 コミットで **500〜1,000 行超** の巨大な変更になっている。
-       - 異なる変更種別（例: `feat` と `fix`、`feat` と `test`、`refactor` と機能追加）が 1 コミットに混在している。
-       - コミット一覧（`git log --stat`）を見たときに変更のストーリーや意図を段階的に追えない。
-     - **指摘時の必須記載**: 違反を検出した場合は **🟡 Medium 以上** として必ずレビューコメントに含め、レイヤー・責務単位の**具体的なコミット分割案**（例: Domain/Repository → ViewModel → View → DI 結合 → 単体テスト）を提示する。
-   - PR タイトル `[種別]`、PR 本文必須項目（`Closes #N` / `Resolves #N`、概要、対応内容、確認事項）、不要ファイル混入なし。
-2. **アーキテクチャ・DI・イベント整合性**: 4 層単方向依存、DI 登録、**`MainViewModel.cs` における共有リポジトリ・共有アプリケーションサービスの解決／フォールバック生成順序（全子 ViewModel 生成より前に配置され DI / 非 DI 両経路で同一インスタンスを共有しているか）**、**新規 JSON 永続化リポジトリ／データファイル追加時の保存先移行・リロード連動 4 点セット（`IDataDirectoryProvider` 動的パス解決・`IJsonFileLockHelper` 排他／原子的書き込み・`AudioEffector.Infrastructure/DependencyInjection.cs` Singleton 登録、`DataDirectoryMigrationService.DefaultManagedFileNames` への登録、`MainViewModel.ReloadDataAfterDirectoryChange()` での対象 ViewModel `Refresh()` / 再読込呼び出しの片落ちチェック）**、イベント/サービス重複呼び出し（**イベント購読による単一通知経路と明示リフレッシュ呼び出しの重複による 1 操作あたりの二重リフレッシュ防止を含む**）、購読解除・`Dispose` 漏れ、スレッド境界とデッドロック防止（**`lock` 保持中の同期 `_uiDispatcher.Invoke(...)` 等の UI スレッド同期呼び出し禁止**：UI スレッド側の解放・操作処理との競合によるデッドロックを避けるため、ロック解放後ディスパッチ・`BeginInvoke` 化・`volatile` 等のスレッド安全設計を確認）。
-3. **ロジック・コーディング規約・XML コメント**: Null 安全、並行・状態遷移のスレッド安全性（ロック解放後ディスパッチ時の最新状態・破棄済みガードを含む）、ソート昇降順の対称性（タイブレーカー）、**ファイル名サニタイズとパス逸脱防御（外部デバイス（MTP / ネットワーク端末等）由来のパスからファイル名を抽出する際、`Path.GetFileName` 単独使用によるコロン `:` 切り捨てを避けて末尾セパレータ基準で抽出し、Windows 禁止文字（`Path.GetInvalidFileNameChars()`＋`:`）置換・`.` / `..` 拒否・保存先ディレクトリ配下検証（`IsPathWithinDirectory` 等、兄弟プレフィックスディレクトリ混同防止を含む）が行われているか）**、**既存ファイル保護と不完全ファイル削除の安全性（非同期コピー／ダウンロードで途中キャンセル・例外時の後始末を行う際、`FileMode.Create` で既存同名ファイルを 0 バイト切り詰め誤上書き・`finally` 誤削除しないよう、`File.Exists` 事前チェック＋`FileMode.CreateNew`＋`destCreated` フラグにより「今回新規作成した不完全ファイルのみを削除する」構成になっているか）**、**双方向転送の切断検知と並行アクセス直列化（順転送は保存先ルート、逆転送は転送元ルート（`_basePath` / `RootPath`）と保存先の双方の消失を「開始前・ファイル不在分岐・例外捕捉」で検知して回復不能中断（`WasAbortedByFatalError` 等）するか、またキャンセル直後の後続再走査・容量取得が進行中の非スレッドセーフな同期デバイス I/O（`MediaDevice` / WPD COM 等）と競合しないよう実行中タスク完了待機または直列化されているか）**、`public` 要素への日本語 XML コメント（句点なし・`<param>`/`<returns>` 完備）、命名規則。
-4. **パフォーマンス最適化（`設計/詳細設計/速度改善/00_共通パフォーマンス設計方針.md` 共通 10 原則準拠）**: `CollectionChanged` 連続発火のコアレッシング・コレクション一括更新・重複集計（$O(A \times T)$ 等）の排除、キャッシュ優先＆差分更新、非同期並列度制御（`SemaphoreSlim` 等）・非表示 ViewModel の遅延初期化、**共有非同期初期化タスク（`_xxxLoadTask` 等のキャッシュ済み `Task`）の `CancellationToken` 分離（単一呼び出し元の `CancellationToken` に直接結合せず `CancellationToken.None` で完走させて各呼び出し元へ `WaitAsync(cancellationToken)` を返しているか、および同期フォールバック／先行書き込みと競合し得る箇所に `volatile` ロード済みフラグ＋`onlyIfNotLoaded` 二重ガードがあるか）**、リアルタイムオーディオスレッドのゼロアロケーション・ノンブロッキング規約、**オーディオ／DSP 変更時における `ISampleProvider.Read(float[] buffer, int offset, int count)` の NAudio `WaveBuffer` 互換性（新規・改修した `ISampleProvider.Read` 実装内で `buffer` に対して `Array.Copy` / `Array.Clear` / `Span` 実体型依存操作を行っておらず、`Buffer.BlockCopy`（バイト単位指定）またはインデックス指定の要素ループを使用しているか）**、検索デバウンス、親 `ScrollViewer` 禁止＋UI 仮想化 4 属性（`IsVirtualizing`, `VirtualizationMode="Recycling"`, `ScrollUnit="Pixel"`, `CanContentScroll`）、**仮想化 `ListBox`（`ScrollViewer.CanContentScroll="True"`）で `ItemsPresenter.Margin` 等により `VirtualizingStackPanel` の利用可能高さが圧迫されビューポート縮小や自動スクロール座標ズレによるコンテナ消滅が起きないか**、非表示パネルの `Visibility="Collapsed"`、高負荷エフェクト禁止、画像 `Freeze()`、**安全な `Dispatcher` ガード（`Dispatcher.FromThread(Thread.CurrentThread)` や `Application.Current?.Dispatcher` を用いた遅延ディスパッチが、MTA スレッドプール上の暗黙非ポンプ `Dispatcher` や他テストの `Application.Current` を誤参照しない `!IsThreadPoolThread && GetApartmentState() == ApartmentState.STA` 限定ガードを備えているか）**。
-5. **UI / XAML・テーマ・インタラクション**: ダーク/ライト両テーマ視認性（ハードコード色禁止、`AlwaysNeonCyanBrush` 適用）、**選択状態（`IsSelected` / `IsChecked` / モード選択等）を持つ WPF ボタン（セグメントボタン・トグルボタン・タグチップ等）における `ControlTemplate.Triggers` と `Style.Triggers` の `IsMouseOver` 優先順位競合（`ControlTemplate.Triggers` で `IsMouseOver` 時に `Background` を無条件上書きして `InverseTextForegroundBrush` 等の選択中文字色と衝突していないか、`Style.Triggers` 側の `MultiDataTrigger` 等で非選択ホバーと選択中ホバーを明示分離し Dark / Light 両テーマでコントラストが保たれているか、`.agents/rules/ui_spec_rules.md` Section 3.3 準拠）**、列ヘッダーとスクロールバーによる幅ズレ、`MouseDoubleClick` の `OriginalSource` 判定、**`ProgressBar.Value`（`RangeBase.Value`）等の `BindsTwoWayByDefault` 依存関係プロパティへ ViewModel の読み取り専用（`private set` / getter のみ）プロパティをバインドする際の `Mode=OneWay` 明示（省略時の実行時 `InvalidOperationException` 防止）**、**`RelayCommand` の `CanExecute` 条件が変わる状態遷移時に `CommandManager.InvalidateRequerySuggested()` または明示的 `CanExecuteChanged` 発火が漏れておらず実 WPF 上でボタン非活性固着しないか**、**破壊的データ操作・確認ダイアログ・警告／注意書きを伴う UI 変更において、更新された UI 仕様書・PR 本文の記載と、実 XAML の表示文言および ViewModel の確認ダイアログ文言が一致しているか（削除対象だけでなく削除非対象・復元不可の明記を含む三点突合）**、実データ結合。
-6. **テスト品質・仕様書同期・ライセンス記載確認**: 4 層対称配置、`sut` 命名、AAA コメント、日本語テスト名・XML コメント、`using` による確実な破棄、STA スレッドの `ShutdownMode.OnExplicitShutdown` 設定および `InvokeShutdown()`、**非同期コマンドを含む ViewModel を実 WPF ホスト `Window` 上で検証するテストでワーカースレッドから UI 要素へ直接アクセスしない STA 実 `Dispatcher` 連携スタブ（`Dispatcher.CheckAccess()` 分岐）を用いているか**、**`MainViewModel.cs` の DI 解決・フォールバック生成経路を変更した場合に DI フル登録経路と一時 `DataDirectoryProvider` 隔離の非 DI フォールバック経路の両方をカバーする回帰テストが追加されているか**、**新規 JSON 永続化リポジトリ／データファイルを追加した場合に `AudioEffector.Infrastructure.Tests/Repository/JsonRepositoryConcurrencyAndDiTests.cs` のカスタム `dataDirectory` テストおよび専用リポジトリテストが追加されているか**、**ファイル I/O・機器転送（順転送／逆転送／無線転送）を変更した場合に境界ケース（コロン `:` 含むファイル名・Windows 禁止文字・`.` / `..` 相対パス・兄弟プレフィックスディレクトリ判定、既存同名ファイルの非上書き／非削除、途中キャンセル時不完全ファイル削除、転送元／転送先ルート切断時の回復不能中断、キャンセル抑止と進行中タスク完了追跡）の単体テストが追加されているか**、**`ISampleProvider` 実装クラスを新規作成または `Read` 実装を改修した場合に `new WaveBuffer(new byte[sampleCount * sizeof(float)]).FloatBuffer` を渡す NAudio `WaveBuffer` 互換回帰テストが 1 ケース以上追加されているか**、**共有非同期初期化タスクを追加・改修した場合に先行呼び出し元の `CancellationToken` キャンセル直後に後続呼び出し元が巻き添え中断されず正常合流・完了できる回帰テストが追加されているか**、**破壊的データ操作・警告／注意テキストおよび確認ダイアログの必須案内文言（削除対象・削除非対象・復元不可等）が実 WPF テスト（`x:Name`＋`FindName`）および ViewModel 単体テストで機械検証されているか**、不足ケース（境界値・`Dispose` 後・実 View の `BindingErrorTraceListener` 検証・仮想化 `ListBox` の可視領域および自動スクロール検証・実 WPF ホスト上での `Button.IsEnabled` 遷移検証）、**仕様書同期（`check_spec_sync.py` で検出された主要仕様書が更新されているか、仕様・UI・永続化・アーキテクチャ変更を伴うのに `設計/` が未更新でないか、PR 本文に同期結果・更新不要理由・スコープ差分が明記されているか）**、**サードパーティライセンス記載確認（製品 `*.csproj` の `<PackageReference>` 追加・バージョン更新、新規外部アセット、モデル定義変更時に `THIRD-PARTY-NOTICES.md` の更新漏れがないか、`PublishSingleFile` による LGPL ライブラリ静的結合リスクや `bin/` 配下 DLL の誤追跡がないか、`check_license_sync.py` の確認結果が PR 本文に明記されているか）**。
+1. **Git・ブランチ・PR 規約・コミット粒度（必須チェック）**（正本: [branch_operation_rules.md](../../rules/branch_operation_rules.md), [git_operation_rules.md](../../rules/git_operation_rules.md), [issue_pr_rules.md](../../rules/issue_pr_rules.md)）:
+   - **Base ブランチ・命名規則**: 通常 PR は Base `develop`・Head `<Type>/<Issue番号>-<説明>`、Epic 子 Issue PR は Base `epic/<Epic番号>-<説明>`・Head `<Type>/<子Issue番号>-<説明>`（Epic 子 Issue に「Base が `develop` でない」と誤指摘しないこと）、Epic 統合 PR は Base `develop`・Head `epic/<Epic番号>-<説明>`。
+   - **コミットメッセージ規約**: Step 3 の `check_commit_messages.py` 結果でエラー 0 件を確認する。
+   - **コミット粒度（巨大単一コミットの禁止）**: `git log --stat` でコミット数・変更行数・レイヤー構成を確認する。複数レイヤー／複数責務の 1 コミット集約、500〜1,000 行超の巨大変更、異なる変更種別（`feat` と `fix`/`test` 等）の混在、変更ストーリー不追従はいずれも NG とし、**🟡 Medium 以上** でレイヤー・責務単位の具体的な分割案を提示する。
+   - **PR メタデータ**: タイトル `[種別]`、本文必須項目（`Closes #N` / `Resolves #N`、概要、対応内容、確認事項）、不要ファイル混入なしを確認する。
+2. **アーキテクチャ・DI・イベント整合性**:
+   - 4 層単方向依存、DI 登録、`MainViewModel.cs` における共有リポジトリ／サービスの解決・フォールバック生成順序（Step 2 項目 4 参照）。
+   - 新規 JSON 永続化リポジトリ／データファイル追加時の 4 点セット片落ちチェック（Step 2 項目 5 参照）。
+   - イベント購読による単一通知経路と明示リフレッシュ呼び出しの重複による二重リフレッシュ防止、購読解除・`Dispose` 漏れ。
+   - スレッド境界とデッドロック防止：`lock` 保持中の同期 `_uiDispatcher.Invoke(...)` 等を禁止し、ロック解放後ディスパッチ・`BeginInvoke`・`volatile` 等のスレッド安全設計を確認する。
+3. **ロジック・コーディング規約・XML コメント**:
+   - Null 安全、並行・状態遷移のスレッド安全性（ロック解放後ディスパッチ時の最新状態・破棄済みガード）、ソート昇降順の対称性（タイブレーカー）。
+   - **ファイル名サニタイズとパス逸脱防御**: 外部デバイス由来パスの末尾セパレータ基準抽出（`Path.GetFileName` 単独による `:` 切り捨て回避）、禁止文字（`Path.GetInvalidFileNameChars()`＋`:`）置換、`.` / `..` 拒否、`IsPathWithinDirectory` による兄弟プレフィックスディレクトリ混同防止。
+   - **既存ファイル保護と途中キャンセル後始末**: `File.Exists` 事前チェック＋`FileMode.CreateNew`＋`destCreated` フラグにより、既存同名ファイルの 0 バイト誤上書き・誤削除を防ぎ、今回新規作成した不完全ファイルのみを削除する構成になっているか。
+   - **双方向転送の切断検知と並行アクセス直列化**: 転送元・保存先ルート消失の回復不能中断（`WasAbortedByFatalError` 等）、およびキャンセル直後の後続操作と進行中の非スレッドセーフ同期 I/O（`MediaDevice` / WPD COM 等）の競合防止。
+   - `public` 要素への日本語 XML コメント（句点なし・`<param>`/`<returns>` 完備）および命名規則。
+4. **パフォーマンス最適化**（正本: [00_共通パフォーマンス設計方針.md](../../../設計/詳細設計/速度改善/00_共通パフォーマンス設計方針.md) 共通 10 原則）:
+   - `CollectionChanged` コアレッシング・一括更新・重複集計（$O(A \times T)$ 等）の排除、キャッシュ優先＆差分更新、検索デバウンス、非表示パネルの `Visibility="Collapsed"`、高負荷エフェクト禁止、画像 `Freeze()`（原則 1〜8）。
+   - **安全な `Dispatcher` ガード**: 遅延ディスパッチで MTA スレッドプールの暗黙非ポンプ `Dispatcher` を誤参照しない `!IsThreadPoolThread && GetApartmentState() == ApartmentState.STA` 限定ガード（原則 4）。
+   - **UI 仮想化とビューポート整合**: 親 `ScrollViewer` 禁止＋UI 仮想化 4 属性に加え、`ScrollViewer.CanContentScroll="True"` の `ListBox` で `ItemsPresenter.Margin` 等によるビューポート縮小・コンテナ消滅が起きないか（原則 5）。
+   - **非同期並列度制御・遅延初期化・共有タスクのキャンセル分離**: `SemaphoreSlim` 並列度制御、共有非同期初期化タスクの `CancellationToken.None` 完走＋`WaitAsync(ct)` 分離、同期フォールバック／先行書き込み競合に対する `volatile`＋`onlyIfNotLoaded` 二重ガード（原則 9）。
+   - **リアルタイムオーディオと NAudio `WaveBuffer` 互換**: ゼロアロケーション・ノンブロッキング規約に加え、`ISampleProvider.Read` 内で `buffer` に対する `Array.Copy` / `Array.Clear` / `Span` 実体型依存操作を行わず、`Buffer.BlockCopy` またはインデックス指定ループを使用しているか（原則 10）。
+5. **UI / XAML・テーマ・インタラクション**（正本: [ui_spec_rules.md](../../rules/ui_spec_rules.md)、静的バインディング検証は Step 3 の `check_equivalence.py --indexer` へ委譲）:
+   - Dark / Light 両テーマ視認性、色直書き禁止、`CommonControlStyles.xaml` 優先利用（`ui_spec_rules.md` Section 3.1〜3.2）。
+   - **選択状態ボタンのホバー競合回避**: `ControlTemplate.Triggers` での無条件 `IsMouseOver` 背景上書きを禁止し、`Style.Triggers` の `MultiDataTrigger` で非選択／選択ホバーを分離しているか（`ui_spec_rules.md` Section 3.3）。
+   - **`BindsTwoWayByDefault` の `Mode=OneWay` 明示**: `ProgressBar.Value`（`RangeBase.Value`）等へ読み取り専用プロパティをバインドする際の `Mode=OneWay` 漏れ（実行時 `InvalidOperationException` 防止）。
+   - **`CanExecute` 更新漏れと操作境界**: `RelayCommand` の状態遷移時に `InvalidateRequerySuggested()` / `CanExecuteChanged` が発火し実 WPF でボタン非活性固着しないか、列ヘッダー幅ズレ、`MouseDoubleClick` の `OriginalSource` 判定、実データ結合。
+   - **破壊的データ操作・警告文言の三点突合**: UI 仕様書・PR 本文・実 XAML 表示文言／確認ダイアログ文言（削除対象・削除非対象・復元不可の明記）が一致しているか。
+6. **テスト品質・仕様書同期・ライセンス記載確認**（正本: [test_rules.md](../../rules/test_rules.md)、仕様書・ライセンス機械検証は Step 3 の `check_spec_sync.py` / `check_license_sync.py --strict` へ委譲）:
+   - **基本規約**: 5 テストプロジェクト 1 対 1 対称配置、`sut` 命名、AAA コメント、日本語テスト名・XML コメント、`using` 破棄、`WpfStaTestHelper` 利用（`test_rules.md` Section 1〜6.2）。
+   - **変更領域別の必須回帰テスト**（`test_rules.md` Section 6.2〜7）:
+     - WPF 実ホスト `Window` 検証（非同期コマンドの `CheckAccess()` 分岐スタブ、`BindingErrorTraceListener`、仮想化 `ListBox` 可視領域・自動スクロール、`Button.IsEnabled` 遷移、破壊的警告文言の `x:Name`＋`FindName` 検証）。
+     - `MainViewModel` 変更時の DI フル登録経路＋一時 `DataDirectoryProvider` 隔離の非 DI フォールバック 2 経路テスト、新規 JSON リポジトリ追加時の `JsonRepositoryConcurrencyAndDiTests`＋専用リポジトリテスト。
+     - ファイル I/O・機器転送変更時の境界ケース（サニタイズ・既存ファイル保護・途中キャンセル・ルート切断・完了追跡）、新規／改修 `ISampleProvider` の NAudio `WaveBuffer` 互換テスト、共有非同期初期化タスクのキャンセル非巻き添え回帰テスト。
+   - **仕様書同期・ライセンス記載確認**: Step 3 の `check_spec_sync.py`・`check_license_sync.py --strict` 結果と突き合わせ、PR 本文に仕様書同期結果（または更新不要理由・スコープ差分）および `THIRD-PARTY-NOTICES.md` 更新要否確認結果が明記されているか、LGPL 静的結合リスクや `bin/` 配下 DLL 誤追跡がないかを確認する。
 
 #### 重要度基準
 - 🔴 **Critical**: マージブロッカー（クラッシュ、UI フリーズ、状態破綻・イベント多重発火、データ破損）
