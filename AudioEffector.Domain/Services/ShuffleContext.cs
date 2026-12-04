@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using AudioEffector.Domain.Entities;
+using AudioEffector.Domain.ValueObjects;
 
 namespace AudioEffector.Domain.Services;
 
@@ -25,9 +26,9 @@ public sealed class ShuffleContext
     public IReadOnlyList<Track> RecentHistory { get; }
 
     /// <summary>
-    /// 楽曲ファイルパスをキーとした再生回数マップ（未提供時は <see langword="null"/>）
+    /// 楽曲ID（<see cref="TrackId"/>）をキーとした再生回数マップ（未提供時は <see langword="null"/>）
     /// </summary>
-    public IReadOnlyDictionary<string, int>? PlayCounts { get; }
+    public IReadOnlyDictionary<TrackId, int>? PlayCounts { get; }
 
     /// <summary>
     /// 適用するシャッフルカスタマイズ設定
@@ -47,7 +48,7 @@ public sealed class ShuffleContext
         ShuffleSettings? settings = null,
         Track? currentTrack = null,
         IReadOnlyList<Track>? recentHistory = null,
-        IReadOnlyDictionary<string, int>? playCounts = null)
+        IReadOnlyDictionary<TrackId, int>? playCounts = null)
     {
         Candidates = candidates ?? throw new ArgumentNullException(nameof(candidates));
         Settings = settings?.Clone() ?? new ShuffleSettings();

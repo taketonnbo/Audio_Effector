@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using AudioEffector.Domain.Entities;
+using AudioEffector.Domain.ValueObjects;
 
 namespace AudioEffector.Domain.Services;
 
@@ -47,7 +48,7 @@ public sealed class WeightedShuffleOrderGenerator : IShuffleOrderGenerator
         }
 
         ShuffleSettings settings = context.Settings;
-        Dictionary<string, int>? playCounts = NormalizePlayCounts(context.PlayCounts);
+        IReadOnlyDictionary<TrackId, int>? playCounts = NormalizePlayCounts(context.PlayCounts);
         if (!HasAnyWeights(settings, playCounts))
         {
             return GenerateUniformOrder(context.Candidates);
@@ -118,7 +119,7 @@ public sealed class WeightedShuffleOrderGenerator : IShuffleOrderGenerator
         }
 
         ShuffleSettings settings = context.Settings;
-        Dictionary<string, int>? playCounts = NormalizePlayCounts(context.PlayCounts);
+        IReadOnlyDictionary<TrackId, int>? playCounts = NormalizePlayCounts(context.PlayCounts);
         if (!HasAnyWeights(settings, playCounts))
         {
             lock (_randomLock)
@@ -146,34 +147,20 @@ public sealed class WeightedShuffleOrderGenerator : IShuffleOrderGenerator
         }
     }
 
-    private static bool HasAnyWeights(ShuffleSettings settings, Dictionary<string, int>? playCounts) =>
+    private static bool HasAnyWeights(ShuffleSettings settings, IReadOnlyDictionary<TrackId, int>? playCounts) =>
         settings.ArtistAffinity != 0.0
         || settings.AlbumAffinity != 0.0
         || settings.YearAffinity != 0.0
         || (settings.PlayCountBalance != 0.0 && playCounts is { Count: > 0 });
 
-    private static Dictionary<string, int>? NormalizePlayCounts(IReadOnlyDictionary<string, int>? playCounts)
+    private static IReadOnlyDictionary<TrackId, int>? NormalizePlayCounts(IReadOnlyDictionary<TrackId, int>? playCounts)
     {
         if (playCounts == null || playCounts.Count == 0)
         {
             return null;
         }
 
-        if (playCounts is Dictionary<string, int> dict && dict.Comparer.Equals(StringComparer.OrdinalIgnoreCase))
-        {
-            return dict;
-        }
-
-        var normalized = new Dictionary<string, int>(playCounts.Count, StringComparer.OrdinalIgnoreCase);
-        foreach (var kvp in playCounts)
-        {
-            if (!string.IsNullOrWhiteSpace(kvp.Key))
-            {
-                normalized[kvp.Key] = Math.Max(0, kvp.Value);
-            }
-        }
-
-        return normalized;
+        return playCounts;
     }
 
     private static List<Track> BuildSelectionPoolAvoidingImmediateRepeat(
@@ -269,7 +256,7 @@ public sealed class WeightedShuffleOrderGenerator : IShuffleOrderGenerator
         int remainingCount,
         List<Track> recentWindow,
         ShuffleSettings settings,
-        Dictionary<string, int>? playCounts,
+        IReadOnlyDictionary<TrackId, int>? playCounts,
         int[] sampleIndices,
         double[] sampleWeights)
     {
@@ -349,7 +336,7 @@ public sealed class WeightedShuffleOrderGenerator : IShuffleOrderGenerator
         Track candidate,
         List<Track> recentWindow,
         ShuffleSettings settings,
-        Dictionary<string, int>? playCounts,
+        IReadOnlyDictionary<TrackId, int>? playCounts,
         double maxLogPlayCount)
     {
         double weight = 1.0;
@@ -382,7 +369,7 @@ public sealed class WeightedShuffleOrderGenerator : IShuffleOrderGenerator
 
     private static double ComputePlayCountWeight(
         Track candidate,
-        Dictionary<string, int> playCounts,
+        IReadOnlyDictionary<TrackId, int> playCounts,
         double maxLogPlayCount,
         double playCountBalance)
     {
@@ -394,14 +381,14 @@ public sealed class WeightedShuffleOrderGenerator : IShuffleOrderGenerator
             : Math.Exp(PlayCountStrength * (-playCountBalance) * (1.0 - normalized));
     }
 
-    private static int LookupPlayCount(Track track, Dictionary<string, int> playCounts)
+    private static int LookupPlayCount(Track track, IReadOnlyDictionary<TrackId, int> playCounts)
     {
-        if (string.IsNullOrEmpty(track.FilePath))
+        if (track.Id.Value == Guid.Empty)
         {
             return 0;
         }
 
-        return playCounts.TryGetValue(track.FilePath, out int count) && count > 0
+        return playCounts.TryGetValue(track.Id, out int count) && count > 0
             ? count
             : 0;
     }

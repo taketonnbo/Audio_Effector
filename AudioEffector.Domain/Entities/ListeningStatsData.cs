@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using AudioEffector.Domain.ValueObjects;
 
 namespace AudioEffector.Domain.Entities;
 
@@ -55,19 +56,18 @@ public sealed class ListeningStatsData
     }
 
     /// <summary>
-    /// ファイルパスに一致する楽曲統計エントリを検索します（大文字・小文字を区別しません）
+    /// 楽曲IDに一致する楽曲統計エントリを検索します
     /// </summary>
-    /// <param name="filePath">検索対象のファイルパス</param>
+    /// <param name="trackId">検索対象の楽曲ID</param>
     /// <returns>一致した <see cref="TrackListeningStat"/>（未登録の場合は null）</returns>
-    public TrackListeningStat? FindTrackStat(string? filePath)
+    public TrackListeningStat? FindTrackStat(TrackId trackId)
     {
-        if (string.IsNullOrWhiteSpace(filePath))
+        if (trackId.Value == Guid.Empty)
         {
             return null;
         }
 
-        return TrackStats.FirstOrDefault(
-            stat => string.Equals(stat.FilePath, filePath, StringComparison.OrdinalIgnoreCase));
+        return TrackStats.FirstOrDefault(stat => stat.TrackId == trackId);
     }
 
     /// <summary>

@@ -1,4 +1,5 @@
 using System;
+using AudioEffector.Domain.ValueObjects;
 
 namespace AudioEffector.Domain.Entities;
 
@@ -14,24 +15,9 @@ public sealed class TrackPlayEvent
     public DateTime PlayedAt { get; }
 
     /// <summary>
-    /// 音声ファイルパス
+    /// 楽曲の一意識別ID
     /// </summary>
-    public string FilePath { get; }
-
-    /// <summary>
-    /// 楽曲タイトル
-    /// </summary>
-    public string Title { get; }
-
-    /// <summary>
-    /// アーティスト名
-    /// </summary>
-    public string Artist { get; }
-
-    /// <summary>
-    /// アルバム名
-    /// </summary>
-    public string Album { get; }
+    public TrackId TrackId { get; }
 
     /// <summary>
     /// 再生された時間
@@ -42,29 +28,20 @@ public sealed class TrackPlayEvent
     /// <see cref="TrackPlayEvent"/> を初期化します
     /// </summary>
     /// <param name="playedAt">再生日時</param>
-    /// <param name="filePath">音声ファイルパス</param>
-    /// <param name="title">楽曲タイトル</param>
-    /// <param name="artist">アーティスト名</param>
-    /// <param name="album">アルバム名</param>
+    /// <param name="trackId">楽曲ID</param>
     /// <param name="playedDuration">再生された時間</param>
     public TrackPlayEvent(
         DateTime playedAt,
-        string filePath,
-        string title,
-        string artist,
-        string album,
+        TrackId trackId,
         TimeSpan playedDuration)
     {
-        if (string.IsNullOrWhiteSpace(filePath))
+        if (trackId.Value == Guid.Empty)
         {
-            throw new ArgumentException("FilePath cannot be null or whitespace.", nameof(filePath));
+            throw new ArgumentException("TrackIdに空のGUIDを指定することはできません。", nameof(trackId));
         }
 
         PlayedAt = playedAt;
-        FilePath = filePath;
-        Title = string.IsNullOrWhiteSpace(title) ? System.IO.Path.GetFileNameWithoutExtension(filePath) : title;
-        Artist = string.IsNullOrWhiteSpace(artist) ? "Unknown Artist" : artist;
-        Album = string.IsNullOrWhiteSpace(album) ? "Unknown Album" : album;
+        TrackId = trackId;
         PlayedDuration = playedDuration < TimeSpan.Zero ? TimeSpan.Zero : playedDuration;
     }
 
@@ -79,13 +56,7 @@ public sealed class TrackPlayEvent
     {
         ArgumentNullException.ThrowIfNull(track);
         TimeSpan duration = playedDuration ?? track.Duration;
-        return new TrackPlayEvent(
-            playedAt,
-            track.FilePath,
-            track.Title,
-            track.Artist,
-            track.Album,
-            duration);
+        return new TrackPlayEvent(playedAt, track.Id, duration);
     }
 
     /// <summary>
@@ -94,6 +65,6 @@ public sealed class TrackPlayEvent
     /// <returns>複製された <see cref="TrackPlayEvent"/></returns>
     public TrackPlayEvent Clone()
     {
-        return new TrackPlayEvent(PlayedAt, FilePath, Title, Artist, Album, PlayedDuration);
+        return new TrackPlayEvent(PlayedAt, TrackId, PlayedDuration);
     }
 }
