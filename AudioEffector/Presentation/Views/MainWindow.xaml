@@ -483,14 +483,14 @@
                         <views:FavoritesView DataContext="{Binding Favorites}" />
                     </DataTemplate>
                 </controls:CachedViewEntry>
-                <controls:CachedViewEntry ViewType="{x:Static vm:ViewType.Playlists}">
+                <controls:CachedViewEntry ViewType="{x:Static vm:ViewType.Playlists}" CacheKey="Playlists">
                     <DataTemplate>
                         <views:PlaylistSelectorView DataContext="{Binding Playlist}" />
                     </DataTemplate>
                 </controls:CachedViewEntry>
-                <controls:CachedViewEntry ViewType="{x:Static vm:ViewType.PlaylistTracks}" CacheKey="PlaylistTracks">
+                <controls:CachedViewEntry ViewType="{x:Static vm:ViewType.PlaylistTracks}" CacheKey="Playlists">
                     <DataTemplate>
-                        <views:PlaylistTracksView DataContext="{Binding Playlist}" />
+                        <views:PlaylistSelectorView DataContext="{Binding Playlist}" />
                     </DataTemplate>
                 </controls:CachedViewEntry>
                 <controls:CachedViewEntry ViewType="{x:Static vm:ViewType.Recent}">

@@ -87,8 +87,7 @@ public sealed class BreadcrumbBarViewModel : ViewModelBase, IDisposable
                 break;
 
             case ViewType.Playlists:
-                AddLibraryRoot(canNavigate: true);
-                Items.Add(CreateItem("プレイリスト", isCurrent: true));
+                BuildPlaylistsBreadcrumbs();
                 break;
 
             case ViewType.PlaylistTracks:
@@ -209,6 +208,30 @@ public sealed class BreadcrumbBarViewModel : ViewModelBase, IDisposable
         }
 
         return list;
+    }
+
+    private void BuildPlaylistsBreadcrumbs()
+    {
+        AddLibraryRoot(canNavigate: true);
+
+        UserPlaylist? selected = _context.SelectedPlaylist;
+        if (selected == null)
+        {
+            Items.Add(CreateItem("プレイリスト", isCurrent: true));
+            return;
+        }
+
+        Items.Add(CreateItem(
+            "プレイリスト",
+            isCurrent: false,
+            navigateCommand: null));
+
+        bool hasSiblings = _context.UserPlaylists.Count > 0;
+        Items.Add(CreateItem(
+            selected.Name,
+            isCurrent: true,
+            hasSiblings: hasSiblings,
+            siblingsFactory: BuildPlaylistSiblings));
     }
 
     private void BuildPlaylistTracksBreadcrumbs()

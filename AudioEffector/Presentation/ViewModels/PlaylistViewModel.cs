@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.Collections.Specialized;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Threading;
@@ -12,6 +14,7 @@ using AudioEffector.Application.Common;
 using AudioEffector.Domain.Entities;
 using AudioEffector.Domain.Events;
 using AudioEffector.Domain.Services;
+using AudioEffector.Presentation.Collections;
 using AudioEffector.Presentation.Services;
 using AudioEffector.Presentation.Views;
 using Microsoft.Extensions.DependencyInjection;
@@ -31,15 +34,28 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
     private readonly IToastService? _toastService;
     private readonly bool _hasExplicitDialogService;
     private readonly object _playlistsLoadLock = new();
+    private readonly BulkObservableCollection<UserPlaylist> _filteredPlaylists = new();
+    private readonly BulkObservableCollection<AllSongsTrackItem> _displayPlaylistTracks = new();
     private CancellationTokenSource? _trackLoadCancellation;
     private long _trackLoadVersion;
     private UserPlaylist? _selectedPlaylist;
     private Track? _selectedTrack;
+    private AllSongsTrackItem? _selectedTrackItem;
     private string _currentPlaylistName = string.Empty;
+    private string _playlistSearchKeyword = string.Empty;
+    private string _selectedPlaylistSortOption = "UpdatedAt";
+    private AllSongsSortOption _selectedPlaylistSortOptionItem;
+    private bool _isPlaylistSortAscending;
+    private string _trackSearchKeyword = string.Empty;
+    private string _playlistCountSummaryText = "0 件のプレイリスト";
+    private string _selectedPlaylistSummaryText = string.Empty;
     private bool _hasLoadError;
     private string? _lastErrorMessage;
     private Task? _playlistsLoadTask;
     private volatile bool _isPlaylistsLoaded;
+    private bool _pendingInitialSelection;
+    private bool _suppressFilteredPlaylistsRefresh;
+    private bool _suppressDisplayTracksRefresh;
     private bool _disposed;
 
     /// <summary>
@@ -48,9 +64,29 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
     public ObservableCollection<UserPlaylist> UserPlaylists { get; } = [];
 
     /// <summary>
-    /// 現在表示しているプレイリストまたはお気に入りの楽曲コレクション
+    /// 検索・ソート適用後の表示用プレイリスト一覧（左ペイン用）
+    /// </summary>
+    public ObservableCollection<UserPlaylist> FilteredPlaylists => _filteredPlaylists;
+
+    /// <summary>
+    /// 現在表示しているプレイリストの楽曲コレクション
     /// </summary>
     public ObservableCollection<Track> PlaylistTracks { get; } = [];
+
+    /// <summary>
+    /// 検索フィルタおよび1始まりの連番を付与した表示用プレイリスト楽曲行コレクション（右ペイン用）
+    /// </summary>
+    public ObservableCollection<AllSongsTrackItem> DisplayPlaylistTracks => _displayPlaylistTracks;
+
+    /// <summary>
+    /// プレイリスト一覧のソート選択肢
+    /// </summary>
+    public IReadOnlyList<AllSongsSortOption> PlaylistSortOptions { get; } =
+    [
+        new("UpdatedAt", "更新日順"),
+        new("Name", "名前順"),
+        new("TrackCount", "曲数順"),
+    ];
 
     /// <summary>
     /// 選択中のプレイリスト
@@ -60,6 +96,11 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
         get => _selectedPlaylist;
         set => _ = SelectPlaylistAsync(value);
     }
+
+    /// <summary>
+    /// プレイリストが選択中かどうか
+    /// </summary>
+    public bool HasSelectedPlaylist => _selectedPlaylist != null;
 
     /// <summary>
     /// 現在表示中のプレイリスト
@@ -72,7 +113,40 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
     public Track? SelectedTrack
     {
         get => _selectedTrack;
-        set => SetProperty(ref _selectedTrack, value);
+        set
+        {
+            if (SetProperty(ref _selectedTrack, value))
+            {
+                var matched = value != null
+                    ? DisplayPlaylistTracks.FirstOrDefault(r => ReferenceEquals(r.Track, value))
+                    : null;
+                if (!Equals(_selectedTrackItem, matched))
+                {
+                    _selectedTrackItem = matched;
+                    OnPropertyChanged(nameof(SelectedTrackItem));
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// 選択中のプレイリスト楽曲表示行
+    /// </summary>
+    public AllSongsTrackItem? SelectedTrackItem
+    {
+        get => _selectedTrackItem;
+        set
+        {
+            if (SetProperty(ref _selectedTrackItem, value))
+            {
+                var nextTrack = value?.Track;
+                if (!ReferenceEquals(_selectedTrack, nextTrack))
+                {
+                    _selectedTrack = nextTrack;
+                    OnPropertyChanged(nameof(SelectedTrack));
+                }
+            }
+        }
     }
 
     /// <summary>
@@ -83,6 +157,147 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
         get => _currentPlaylistName;
         private set => SetProperty(ref _currentPlaylistName, value);
     }
+
+    /// <summary>
+    /// 左ペイン：プレイリスト検索キーワード
+    /// </summary>
+    public string PlaylistSearchKeyword
+    {
+        get => _playlistSearchKeyword;
+        set
+        {
+            if (SetProperty(ref _playlistSearchKeyword, value ?? string.Empty))
+            {
+                RefreshFilteredPlaylists();
+            }
+        }
+    }
+
+    /// <summary>
+    /// 左ペイン：選択中のプレイリストソート基準キー（UpdatedAt / Name / TrackCount）
+    /// </summary>
+    public string SelectedPlaylistSortOption
+    {
+        get => _selectedPlaylistSortOption;
+        set
+        {
+            var normalized = value ?? "UpdatedAt";
+            if (SetProperty(ref _selectedPlaylistSortOption, normalized))
+            {
+                var matched = PlaylistSortOptions.FirstOrDefault(o => string.Equals(o.Key, normalized, StringComparison.Ordinal))
+                    ?? PlaylistSortOptions[0];
+                if (!Equals(_selectedPlaylistSortOptionItem, matched))
+                {
+                    _selectedPlaylistSortOptionItem = matched;
+                    OnPropertyChanged(nameof(SelectedPlaylistSortOptionItem));
+                }
+
+                RefreshFilteredPlaylists();
+            }
+        }
+    }
+
+    /// <summary>
+    /// 左ペイン：選択中のプレイリストソート選択肢（ComboBox バインド用）
+    /// </summary>
+    public AllSongsSortOption SelectedPlaylistSortOptionItem
+    {
+        get => _selectedPlaylistSortOptionItem;
+        set
+        {
+            var next = value ?? PlaylistSortOptions[0];
+            if (SetProperty(ref _selectedPlaylistSortOptionItem, next))
+            {
+                if (!string.Equals(_selectedPlaylistSortOption, next.Key, StringComparison.Ordinal))
+                {
+                    _selectedPlaylistSortOption = next.Key;
+                    OnPropertyChanged(nameof(SelectedPlaylistSortOption));
+                }
+
+                RefreshFilteredPlaylists();
+            }
+        }
+    }
+
+    /// <summary>
+    /// 左ペイン：プレイリストソートが昇順かどうか
+    /// </summary>
+    public bool IsPlaylistSortAscending
+    {
+        get => _isPlaylistSortAscending;
+        set
+        {
+            if (SetProperty(ref _isPlaylistSortAscending, value))
+            {
+                RefreshFilteredPlaylists();
+            }
+        }
+    }
+
+    /// <summary>
+    /// 右ペイン：選択中プレイリスト内の楽曲検索キーワード
+    /// </summary>
+    public string TrackSearchKeyword
+    {
+        get => _trackSearchKeyword;
+        set
+        {
+            if (SetProperty(ref _trackSearchKeyword, value ?? string.Empty))
+            {
+                RefreshDisplayPlaylistTracks();
+            }
+        }
+    }
+
+    /// <summary>
+    /// 左ペインフッターの総プレイリスト数サマリー
+    /// </summary>
+    public string PlaylistCountSummaryText
+    {
+        get => _playlistCountSummaryText;
+        private set => SetProperty(ref _playlistCountSummaryText, value);
+    }
+
+    /// <summary>
+    /// 右ペインHeroヘッダーの曲数・総再生時間・最終更新日時サマリー
+    /// </summary>
+    public string SelectedPlaylistSummaryText
+    {
+        get => _selectedPlaylistSummaryText;
+        private set => SetProperty(ref _selectedPlaylistSummaryText, value);
+    }
+
+    /// <summary>プレイリスト自体が 0 件かどうか</summary>
+    public bool HasNoPlaylists => UserPlaylists.Count == 0;
+
+    /// <summary>左ペインの表示中プレイリスト一覧が空かどうか</summary>
+    public bool IsPlaylistListEmpty => FilteredPlaylists.Count == 0;
+
+    /// <summary>左ペイン空状態の見出し</summary>
+    public string PlaylistListEmptyTitle => HasNoPlaylists
+        ? "プレイリストがありません"
+        : "該当するプレイリストがありません";
+
+    /// <summary>左ペイン空状態の補足テキスト</summary>
+    public string PlaylistListEmptySubtitle => HasNoPlaylists
+        ? "「＋ 新規プレイリスト作成」から作成できます"
+        : "検索キーワードを変更またはクリアしてください";
+
+    /// <summary>選択中プレイリストの楽曲自体が 0 件かどうか</summary>
+    public bool HasNoTracksInPlaylist => PlaylistTracks.Count == 0;
+
+    /// <summary>右ペインの表示中楽曲一覧が空かどうか</summary>
+    public bool IsTrackListEmpty => DisplayPlaylistTracks.Count == 0;
+
+    /// <summary>右ペイン楽曲空状態の見出し</summary>
+    public string TrackListEmptyTitle => HasNoTracksInPlaylist
+        ? "このプレイリストに楽曲がありません"
+        : "条件に一致する楽曲がありません";
+
+    /// <summary>右ペイン楽曲空状態の補足テキスト</summary>
+    public string TrackListEmptySubtitle => HasNoTracksInPlaylist
+        ? "全曲一覧やアルバム画面の右クリックメニューから追加できます"
+        : "検索キーワードを変更またはクリアしてください";
 
     /// <summary>
     /// 直近のプレイリスト読み込みが失敗したかどうか
@@ -135,6 +350,18 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
     /// <summary>アルバムをプレイリストへ追加するコマンド</summary>
     public ICommand ShowAddAlbumToPlaylistDialogCommand { get; }
 
+    /// <summary>左ペインのプレイリスト検索キーワードをクリアするコマンド</summary>
+    public ICommand ClearPlaylistSearchCommand { get; }
+
+    /// <summary>左ペインのプレイリストソート昇降順を切り替えるコマンド</summary>
+    public ICommand TogglePlaylistSortDirectionCommand { get; }
+
+    /// <summary>右ペインのプレイリスト内楽曲検索キーワードをクリアするコマンド</summary>
+    public ICommand ClearTrackSearchCommand { get; }
+
+    /// <summary>選択中プレイリストの指定楽曲をプレイリストコンテキストで再生するコマンド</summary>
+    public ICommand PlayTrackFromPlaylistCommand { get; }
+
     /// <summary>
     /// プレイリスト画面内の操作によって画面遷移が必要になったことを通知します。
     /// </summary>
@@ -169,6 +396,7 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
         _hasExplicitDialogService = dialogService != null;
         _dialogService = dialogService ?? new DialogService();
         _toastService = toastService ?? App.ServiceProvider?.GetService<IToastService>();
+        _selectedPlaylistSortOptionItem = PlaylistSortOptions[0];
 
         CreatePlaylistCommand = new RelayCommand(CreatePlaylist);
         DeletePlaylistCommand = new RelayCommand(DeletePlaylist);
@@ -180,7 +408,7 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
         {
             if (parameter is UserPlaylist playlist)
             {
-                ViewRequested?.Invoke(ViewType.PlaylistTracks);
+                ViewRequested?.Invoke(ViewType.Playlists);
                 _ = SelectPlaylistAsync(playlist);
             }
         });
@@ -188,6 +416,10 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
         {
             ViewRequested?.Invoke(ViewType.Playlists);
         });
+        ClearPlaylistSearchCommand = new RelayCommand(_ => PlaylistSearchKeyword = string.Empty);
+        TogglePlaylistSortDirectionCommand = new RelayCommand(_ => IsPlaylistSortAscending = !IsPlaylistSortAscending);
+        ClearTrackSearchCommand = new RelayCommand(_ => TrackSearchKeyword = string.Empty);
+        PlayTrackFromPlaylistCommand = new RelayCommand(PlayTrackFromCurrentPlaylist);
         ShowAddToPlaylistDialogCommand = new RelayCommand(
             parameter =>
             {
@@ -208,6 +440,8 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
             },
             parameter => parameter is Album album && album.Tracks.Count > 0);
 
+        UserPlaylists.CollectionChanged += OnUserPlaylistsCollectionChanged;
+        PlaylistTracks.CollectionChanged += OnPlaylistTracksCollectionChanged;
         _eventBus.Subscribe<PlaylistUpdatedEvent>(HandleAsync);
     }
 
@@ -338,14 +572,29 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
 
             HasLoadError = false;
             LastErrorMessage = null;
-            UserPlaylists.Clear();
-            foreach (var playlist in loadedPlaylists)
+            _suppressFilteredPlaylistsRefresh = true;
+            try
             {
-                UpdatePlaylistThumbnails(playlist);
-                UserPlaylists.Add(playlist);
+                UserPlaylists.Clear();
+                foreach (var playlist in loadedPlaylists)
+                {
+                    UpdatePlaylistThumbnails(playlist);
+                    UserPlaylists.Add(playlist);
+                }
+            }
+            finally
+            {
+                _suppressFilteredPlaylistsRefresh = false;
             }
 
             _isPlaylistsLoaded = true;
+            RefreshFilteredPlaylists();
+
+            if (_pendingInitialSelection && _selectedPlaylist == null && FilteredPlaylists.Count > 0)
+            {
+                _pendingInitialSelection = false;
+                _ = SelectPlaylistAsync(FilteredPlaylists[0]);
+            }
         });
     }
 
@@ -362,16 +611,248 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
         }
 
         OnPropertyChanged(nameof(CurrentViewingPlaylist));
+        OnPropertyChanged(nameof(HasSelectedPlaylist));
         CurrentPlaylistName = playlist?.Name ?? string.Empty;
+        if (!string.IsNullOrEmpty(_trackSearchKeyword))
+        {
+            _trackSearchKeyword = string.Empty;
+            OnPropertyChanged(nameof(TrackSearchKeyword));
+        }
 
         if (playlist == null)
         {
             CancelPendingTrackLoad();
-            RunOnUiThread(PlaylistTracks.Clear);
+            RunOnUiThread(() =>
+            {
+                _suppressDisplayTracksRefresh = true;
+                try
+                {
+                    PlaylistTracks.Clear();
+                }
+                finally
+                {
+                    _suppressDisplayTracksRefresh = false;
+                }
+
+                RefreshDisplayPlaylistTracks();
+            });
             return Task.CompletedTask;
         }
 
+        _pendingInitialSelection = false;
+        RunOnUiThread(() =>
+        {
+            _suppressDisplayTracksRefresh = true;
+            try
+            {
+                PlaylistTracks.Clear();
+            }
+            finally
+            {
+                _suppressDisplayTracksRefresh = false;
+            }
+
+            _displayPlaylistTracks.Clear();
+            UpdateSelectedPlaylistSummary(usePlaylistMetadataFallback: true);
+        });
         return LoadPlaylistTracksAsync(playlist);
+    }
+
+    /// <summary>
+    /// 2ペイン画面表示時にプレイリストが未選択であれば先頭プレイリストを自動選択します。
+    /// 非同期ロード未完了の場合は完了後に自動選択するよう予約します。
+    /// </summary>
+    public void EnsureInitialPlaylistSelected()
+    {
+        if (_disposed || _selectedPlaylist != null)
+        {
+            return;
+        }
+
+        if (FilteredPlaylists.Count > 0)
+        {
+            _pendingInitialSelection = false;
+            _ = SelectPlaylistAsync(FilteredPlaylists[0]);
+            return;
+        }
+
+        if (!_isPlaylistsLoaded)
+        {
+            _pendingInitialSelection = true;
+        }
+    }
+
+    /// <summary>
+    /// 左ペインの表示用プレイリスト一覧（検索・ソート適用済み）とサマリーを再構築します。
+    /// </summary>
+    public void RefreshFilteredPlaylists()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        IEnumerable<UserPlaylist> query = UserPlaylists;
+        if (!string.IsNullOrWhiteSpace(_playlistSearchKeyword))
+        {
+            string keyword = _playlistSearchKeyword.Trim();
+            query = query.Where(p => !string.IsNullOrEmpty(p.Name) && p.Name.Contains(keyword, StringComparison.OrdinalIgnoreCase));
+        }
+
+        query = _selectedPlaylistSortOption switch
+        {
+            "Name" => _isPlaylistSortAscending
+                ? query.OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase)
+                : query.OrderByDescending(p => p.Name, StringComparer.OrdinalIgnoreCase),
+            "TrackCount" => _isPlaylistSortAscending
+                ? query.OrderBy(p => p.TrackCount).ThenBy(p => p.Name, StringComparer.OrdinalIgnoreCase)
+                : query.OrderByDescending(p => p.TrackCount).ThenBy(p => p.Name, StringComparer.OrdinalIgnoreCase),
+            _ => _isPlaylistSortAscending
+                ? query.OrderBy(p => p.UpdatedAt).ThenBy(p => p.Name, StringComparer.OrdinalIgnoreCase)
+                : query.OrderByDescending(p => p.UpdatedAt).ThenBy(p => p.Name, StringComparer.OrdinalIgnoreCase),
+        };
+
+        var result = query.ToList();
+        RunOnUiThread(() =>
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            _filteredPlaylists.ReplaceAll(result);
+            PlaylistCountSummaryText = string.Format(CultureInfo.InvariantCulture, "全 {0:N0} 件のプレイリスト", UserPlaylists.Count);
+            OnPropertyChanged(nameof(HasNoPlaylists));
+            OnPropertyChanged(nameof(IsPlaylistListEmpty));
+            OnPropertyChanged(nameof(PlaylistListEmptyTitle));
+            OnPropertyChanged(nameof(PlaylistListEmptySubtitle));
+        });
+    }
+
+    /// <summary>
+    /// 右ペインの表示用楽曲一覧（検索フィルタ・1始まり連番）およびサマリーを再構築します。
+    /// </summary>
+    public void RefreshDisplayPlaylistTracks()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        IEnumerable<Track> query = PlaylistTracks;
+        if (!string.IsNullOrWhiteSpace(_trackSearchKeyword))
+        {
+            string keyword = _trackSearchKeyword.Trim();
+            query = query.Where(t =>
+                (!string.IsNullOrEmpty(t.Title) && t.Title.Contains(keyword, StringComparison.OrdinalIgnoreCase)) ||
+                (!string.IsNullOrEmpty(t.Artist) && t.Artist.Contains(keyword, StringComparison.OrdinalIgnoreCase)) ||
+                (!string.IsNullOrEmpty(t.Album) && t.Album.Contains(keyword, StringComparison.OrdinalIgnoreCase)) ||
+                (!string.IsNullOrEmpty(t.Genre) && t.Genre.Contains(keyword, StringComparison.OrdinalIgnoreCase)));
+        }
+
+        var filtered = query.ToList();
+        var rows = new List<AllSongsTrackItem>(filtered.Count);
+        AllSongsTrackItem? nextSelectedRow = null;
+        for (int i = 0; i < filtered.Count; i++)
+        {
+            var row = new AllSongsTrackItem(i + 1, filtered[i]);
+            rows.Add(row);
+            if (_selectedTrack != null && ReferenceEquals(filtered[i], _selectedTrack))
+            {
+                nextSelectedRow = row;
+            }
+        }
+
+        RunOnUiThread(() =>
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            _displayPlaylistTracks.ReplaceAll(rows);
+            if (!Equals(_selectedTrackItem, nextSelectedRow))
+            {
+                _selectedTrackItem = nextSelectedRow;
+                OnPropertyChanged(nameof(SelectedTrackItem));
+            }
+
+            UpdateSelectedPlaylistSummary();
+            OnPropertyChanged(nameof(HasNoTracksInPlaylist));
+            OnPropertyChanged(nameof(IsTrackListEmpty));
+            OnPropertyChanged(nameof(TrackListEmptyTitle));
+            OnPropertyChanged(nameof(TrackListEmptySubtitle));
+        });
+    }
+
+    private void UpdateSelectedPlaylistSummary(bool usePlaylistMetadataFallback = false)
+    {
+        if (_selectedPlaylist == null)
+        {
+            SelectedPlaylistSummaryText = string.Empty;
+            return;
+        }
+
+        int trackCount = usePlaylistMetadataFallback && PlaylistTracks.Count == 0
+            ? _selectedPlaylist.TrackCount
+            : PlaylistTracks.Count;
+
+        var totalDuration = TimeSpan.Zero;
+        foreach (var track in PlaylistTracks)
+        {
+            totalDuration += track.Duration;
+        }
+
+        string durationText = usePlaylistMetadataFallback && PlaylistTracks.Count == 0 && trackCount > 0
+            ? "読込中..."
+            : totalDuration.TotalHours >= 1.0
+                ? string.Format(CultureInfo.InvariantCulture, "{0:F1} 時間", totalDuration.TotalHours)
+                : string.Format(CultureInfo.InvariantCulture, "{0} 分", (int)Math.Round(totalDuration.TotalMinutes));
+
+        string updatedText = _selectedPlaylist.UpdatedAt != default
+            ? _selectedPlaylist.UpdatedAt.ToLocalTime().ToString("yyyy/MM/dd HH:mm", CultureInfo.InvariantCulture)
+            : "-";
+
+        SelectedPlaylistSummaryText = string.Format(
+            CultureInfo.InvariantCulture,
+            "{0:N0} 曲 • {1} • 更新: {2}",
+            trackCount,
+            durationText,
+            updatedText);
+    }
+
+    private void PlayTrackFromCurrentPlaylist(object? parameter)
+    {
+        if (parameter is not Track track)
+        {
+            return;
+        }
+
+        var tracks = PlaylistTracks.Count > 0 ? PlaylistTracks.ToList() : new List<Track> { track };
+        if (!tracks.Contains(track))
+        {
+            tracks.Insert(0, track);
+        }
+
+        _audioService.SetPlaylist(tracks, track);
+        PlaybackRequested?.Invoke(tracks, CurrentPlaylistName, "プレイリスト");
+        _audioService.PlayTrack(track);
+    }
+
+    private void OnUserPlaylistsCollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
+    {
+        if (!_suppressFilteredPlaylistsRefresh)
+        {
+            RefreshFilteredPlaylists();
+        }
+    }
+
+    private void OnPlaylistTracksCollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
+    {
+        if (!_suppressDisplayTracksRefresh)
+        {
+            RefreshDisplayPlaylistTracks();
+        }
     }
 
     /// <summary>
@@ -524,6 +1005,7 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
         }
 
         UserPlaylists.Add(playlist);
+        _ = SelectPlaylistAsync(playlist);
         _toastService?.ShowSuccess($"プレイリスト「{playlist.Name}」を作成しました");
     }
 
@@ -592,7 +1074,8 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
         UserPlaylists.Remove(playlist);
         if (ReferenceEquals(SelectedPlaylist, playlist))
         {
-            _ = SelectPlaylistAsync(null);
+            var nextPlaylist = FilteredPlaylists.FirstOrDefault();
+            _ = SelectPlaylistAsync(nextPlaylist);
             ViewRequested?.Invoke(ViewType.Playlists);
         }
 
@@ -680,17 +1163,27 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
             return false;
         }
 
-        int index = UserPlaylists.IndexOf(playlist);
-        if (index >= 0)
+        _suppressFilteredPlaylistsRefresh = true;
+        try
         {
-            UserPlaylists[index] = playlist;
+            int index = UserPlaylists.IndexOf(playlist);
+            if (index >= 0)
+            {
+                UserPlaylists[index] = playlist;
+            }
+        }
+        finally
+        {
+            _suppressFilteredPlaylistsRefresh = false;
         }
 
         if (ReferenceEquals(SelectedPlaylist, playlist))
         {
             CurrentPlaylistName = playlist.Name;
+            UpdateSelectedPlaylistSummary();
         }
 
+        RefreshFilteredPlaylists();
         _toastService?.ShowSuccess($"プレイリスト名を「{playlist.Name}」に変更しました");
         return true;
     }
@@ -713,7 +1206,7 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
         }
 
         _audioService.SetPlaylist(tracks);
-        PlaybackRequested?.Invoke(tracks, playlist.Name, shuffle ? "Playlist (Shuffled)" : "Playlist");
+        PlaybackRequested?.Invoke(tracks, playlist.Name, shuffle ? "プレイリスト（シャッフル）" : "プレイリスト");
         _audioService.PlayTrack(tracks[0]);
     }
 
@@ -767,6 +1260,7 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
 
         PlaylistTracks.RemoveAt(index);
         UpdatePlaylistThumbnails(playlist);
+        RefreshFilteredPlaylists();
         _toastService?.ShowInfo($"「{track.Title}」を「{playlist.Name}」から除外しました");
         await Task.CompletedTask;
     }
@@ -891,13 +1385,24 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
 
         if (ReferenceEquals(SelectedPlaylist, playlist))
         {
-            foreach (Track track in addedTracks)
+            _suppressDisplayTracksRefresh = true;
+            try
             {
-                PlaylistTracks.Add(track);
+                foreach (Track track in addedTracks)
+                {
+                    PlaylistTracks.Add(track);
+                }
             }
+            finally
+            {
+                _suppressDisplayTracksRefresh = false;
+            }
+
+            RefreshDisplayPlaylistTracks();
         }
 
         UpdatePlaylistThumbnails(playlist);
+        RefreshFilteredPlaylists();
         return addedTracks.Count;
     }
 
@@ -973,11 +1478,21 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
 
     private void ReplaceDisplayedTracks(IEnumerable<Track> tracks)
     {
-        PlaylistTracks.Clear();
-        foreach (var track in tracks)
+        _suppressDisplayTracksRefresh = true;
+        try
         {
-            PlaylistTracks.Add(track);
+            PlaylistTracks.Clear();
+            foreach (var track in tracks)
+            {
+                PlaylistTracks.Add(track);
+            }
         }
+        finally
+        {
+            _suppressDisplayTracksRefresh = false;
+        }
+
+        RefreshDisplayPlaylistTracks();
     }
 
     private void CancelPendingTrackLoad()
@@ -1026,6 +1541,8 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
         }
 
         CancelPendingTrackLoad();
+        UserPlaylists.CollectionChanged -= OnUserPlaylistsCollectionChanged;
+        PlaylistTracks.CollectionChanged -= OnPlaylistTracksCollectionChanged;
         _eventBus.Unsubscribe<PlaylistUpdatedEvent>(HandleAsync);
         _disposed = true;
     }
