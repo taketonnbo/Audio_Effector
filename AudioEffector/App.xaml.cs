@@ -155,21 +155,7 @@ public partial class App : System.Windows.Application
                 if (mainWindow.DataContext is AudioEffector.Presentation.ViewModels.MainViewModel vm)
                 {
                     vm.Library?.ReloadFavoritesFromRepository();
-                    if (vm.IsFavoritesView)
-                    {
-                        if (isFavorite)
-                        {
-                            var matchedLibraryTrack = vm.Library?.Tracks.FirstOrDefault(t =>
-                                t.Id == track.Id
-                                || (!string.IsNullOrWhiteSpace(track.FilePath)
-                                    && string.Equals(t.FilePath, track.FilePath, StringComparison.OrdinalIgnoreCase)));
-                            vm.Playlist?.AddFavoriteTrack(matchedLibraryTrack ?? track);
-                        }
-                        else
-                        {
-                            vm.Playlist?.RemoveDisplayedTrack(track);
-                        }
-                    }
+                    vm.Favorites?.NotifyFavoritesChanged();
                 }
             });
         _ipcServer = new AppIpcServer(ipcCommandHandler);

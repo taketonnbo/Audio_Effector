@@ -77,3 +77,4 @@ ListBox内のWrapPanelは仮想化パネルではない。標準の大量コレ�
 - テーマトークン同期（#746）: `PlaylistSelectorView.xaml` の削除ボタン・ホバー背景直書きを `DangerBrush` / `ControlBackgroundHighlightBrush` へ統一。
 - 共通スタイル同期（#750）: `PlaylistSelectionDialog.xaml` の追加・キャンセルボタンを `PrimaryButtonStyle` / `SecondaryButtonStyle` へ統一。
 - 共通スタイル同期（#752）: 関連する `PlaylistSelectionDialog.xaml` のリスト行コンテナを `StandardListBoxItemStyle` へ統一。
+- 責務分離同期（#735）: `PlaylistViewModel` からお気に入り画面共用分岐（`IsFavoritesView` / `ShowFavorites` / `AddFavoriteTrack` / `FavoriteRemovalRequested`）を分離し、`FavoritesViewModel` へ移管（プレイリスト一覧 UI への影響なし）。

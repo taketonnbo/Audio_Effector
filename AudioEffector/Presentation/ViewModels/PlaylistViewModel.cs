@@ -36,7 +36,6 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
     private UserPlaylist? _selectedPlaylist;
     private Track? _selectedTrack;
     private string _currentPlaylistName = string.Empty;
-    private bool _isFavoritesView;
     private bool _hasLoadError;
     private string? _lastErrorMessage;
     private Task? _playlistsLoadTask;
@@ -83,15 +82,6 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
     {
         get => _currentPlaylistName;
         private set => SetProperty(ref _currentPlaylistName, value);
-    }
-
-    /// <summary>
-    /// お気に入り一覧を表示中かどうか
-    /// </summary>
-    public bool IsFavoritesView
-    {
-        get => _isFavoritesView;
-        private set => SetProperty(ref _isFavoritesView, value);
     }
 
     /// <summary>
@@ -156,11 +146,6 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
     public event Action<IReadOnlyList<Track>, string, string>? PlaybackRequested;
 
     /// <summary>
-    /// お気に入り画面からの削除をライブラリ側へ要求します。
-    /// </summary>
-    public event Action<Track>? FavoriteRemovalRequested;
-
-    /// <summary>
     /// プレイリストViewModelを初期化します。
     /// </summary>
     /// <param name="playlistService">プレイリストアプリケーションサービス</param>
@@ -201,7 +186,6 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
         });
         ShowPlaylistSelectorCommand = new RelayCommand(_ =>
         {
-            IsFavoritesView = false;
             ViewRequested?.Invoke(ViewType.Playlists);
         });
         ShowAddToPlaylistDialogCommand = new RelayCommand(
@@ -378,7 +362,6 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
         }
 
         OnPropertyChanged(nameof(CurrentViewingPlaylist));
-        IsFavoritesView = false;
         CurrentPlaylistName = playlist?.Name ?? string.Empty;
 
         if (playlist == null)
@@ -389,41 +372,6 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
         }
 
         return LoadPlaylistTracksAsync(playlist);
-    }
-
-    /// <summary>
-    /// お気に入り一覧をプレイリスト用の共通ビューに表示します。
-    /// </summary>
-    /// <param name="tracks">表示するお気に入りトラック</param>
-    public void ShowFavorites(IEnumerable<Track> tracks)
-    {
-        ArgumentNullException.ThrowIfNull(tracks);
-        CancelPendingTrackLoad();
-
-        if (_selectedPlaylist != null)
-        {
-            _selectedPlaylist = null;
-            OnPropertyChanged(nameof(SelectedPlaylist));
-            OnPropertyChanged(nameof(CurrentViewingPlaylist));
-        }
-
-        IsFavoritesView = true;
-        CurrentPlaylistName = "Favorites";
-        ReplaceDisplayedTracks(tracks);
-    }
-
-    /// <summary>
-    /// お気に入り表示中のコレクションへ楽曲を追加します。
-    /// </summary>
-    /// <param name="track">追加する楽曲</param>
-    public void AddFavoriteTrack(Track track)
-    {
-        ArgumentNullException.ThrowIfNull(track);
-        var referenceEntry = FavoriteTrackEntry.FromTrack(track);
-        if (IsFavoritesView && !PlaylistTracks.Any(item => IsSameDisplayedTrack(item, track, referenceEntry)))
-        {
-            RunOnUiThread(() => PlaylistTracks.Add(track));
-        }
     }
 
     /// <summary>
@@ -781,12 +729,6 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
             return;
         }
 
-        if (IsFavoritesView)
-        {
-            FavoriteRemovalRequested?.Invoke(track);
-            return;
-        }
-
         var playlist = SelectedPlaylist;
         if (playlist == null ||
             !_dialogService.ShowConfirmation(
@@ -947,7 +889,7 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
             return 0;
         }
 
-        if (ReferenceEquals(SelectedPlaylist, playlist) && !IsFavoritesView)
+        if (ReferenceEquals(SelectedPlaylist, playlist))
         {
             foreach (Track track in addedTracks)
             {

@@ -123,30 +123,6 @@ public sealed class PlaylistViewModelTests
     }
 
     /// <summary>
-    /// ShowFavorites呼び出し時、お気に入りビュー状態になり指定トラックが表示されることを検証します。
-    /// </summary>
-    [Fact]
-    public void ShowFavorites_呼び出し時_お気に入りビューになり指定トラックが表示される()
-    {
-        // Arrange
-        using var sut = new PlaylistViewModel(
-            _playlistAppService,
-            _libraryAppService,
-            _audioServiceMock.Object,
-            _eventBus);
-
-        var favoriteTrack = new Track { FilePath = @"C:\Music\fav.mp3", Title = "Fav Song" };
-
-        // Act
-        sut.ShowFavorites(new[] { favoriteTrack });
-
-        // Assert
-        Assert.True(sut.IsFavoritesView);
-        Assert.Equal("Favorites", sut.CurrentPlaylistName);
-        Assert.Contains(sut.PlaylistTracks, t => t.FilePath == favoriteTrack.FilePath);
-    }
-
-    /// <summary>
     /// プレイリスト読み込み失敗時、HasLoadError と LastErrorMessage が設定され既存の表示一覧が消去されないことを検証します。
     /// </summary>
     [Fact]

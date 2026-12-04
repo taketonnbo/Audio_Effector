@@ -83,3 +83,4 @@ ListBoxがスクロールを所有する。Recycling／Pixelなどの4条件は�
 - テーマトークン同期（#746）: `PlaylistSelectionDialog.xaml` の選択背景・ホバー背景・ADD ボタン色直書きを `NeonCyanBrush` / `InverseTextForegroundBrush` / `ControlBackgroundHighlightBrush` へ統一。
 - 共通スタイル同期（#750）: `PlaylistSelectionDialog.xaml` のインラインボタンを `PrimaryButtonStyle` / `SecondaryButtonStyle` へ統一。
 - 共通スタイル同期（#752）: `PlaylistSelectionDialog.xaml` のプレイリスト一覧行コンテナを `StandardListBoxItemStyle`（角丸 4・非選択時ホバー・フォーカス対応）へ統一。
+- 責務分離同期（#735）: `PlaylistViewModel` からお気に入り画面共用分岐を分離（本ダイアログ連携仕様への影響なし）。
