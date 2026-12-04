@@ -913,4 +913,104 @@ public sealed class PlaylistViewModelTests
             throw threadEx;
         }
     }
+
+    /// <summary>
+    /// ReorderTrackAsync の正常並び替え時、表示順・連番・TrackIds・TrackPaths・サムネイルが更新され永続化されることを検証します（#737）。
+    /// </summary>
+    [Fact]
+    public async Task ReorderTrackAsync_正常並び替え_順序と行番号とサムネイルが更新され永続化されること()
+    {
+        // Arrange
+        var t1 = new Track { Title = "Track 1", FilePath = @"C:\Music\AlbumA\01.flac" };
+        var t2 = new Track { Title = "Track 2", FilePath = @"C:\Music\AlbumB\02.flac" };
+        var t3 = new Track { Title = "Track 3", FilePath = @"C:\Music\AlbumC\03.flac" };
+        var pl = new UserPlaylist(PlaylistId.New(), "Reorder Mix");
+        pl.ReplaceTracks([t1.Id, t2.Id, t3.Id], [t1.FilePath, t2.FilePath, t3.FilePath]);
+
+        _trackRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync([t1, t2, t3]);
+
+        using var sut = new PlaylistViewModel(_playlistAppService, _libraryAppService, _audioServiceMock.Object, _eventBus);
+        sut.UserPlaylists.Add(pl);
+        await sut.SelectPlaylistAsync(pl);
+
+        // Act: 先頭(0)を末尾(2)へ移動
+        bool moved = await sut.ReorderTrackAsync(0, 2);
+
+        // Assert
+        Assert.True(moved);
+        Assert.True(sut.CanReorderTracks);
+        Assert.Equal([t2.Title, t3.Title, t1.Title], sut.DisplayPlaylistTracks.Select(r => r.Track.Title).ToArray());
+        Assert.Equal([1, 2, 3], sut.DisplayPlaylistTracks.Select(r => r.DisplayNumber).ToArray());
+        Assert.Equal([t2.Id, t3.Id, t1.Id], pl.TrackIds.ToArray());
+        Assert.Equal([t2.FilePath, t3.FilePath, t1.FilePath], pl.TrackPaths.ToArray());
+        Assert.Equal(t2.FilePath, pl.Thumbnail1);
+        _playlistRepoMock.Verify(r => r.SaveAsync(pl, It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    /// <summary>
+    /// 境界外・同一インデックス・検索フィルタ適用中は並び替えが無効化され順序が変化しないことを検証します（#737）。
+    /// </summary>
+    [Fact]
+    public async Task ReorderTrackAsync_境界外または検索フィルタ中_Falseを返し順序を変更しないこと()
+    {
+        // Arrange
+        var t1 = new Track { Title = "Alpha", FilePath = @"C:\Music\1.flac" };
+        var t2 = new Track { Title = "Beta", FilePath = @"C:\Music\2.flac" };
+        var pl = new UserPlaylist(PlaylistId.New(), "Guard Mix");
+        pl.ReplaceTracks([t1.Id, t2.Id], [t1.FilePath, t2.FilePath]);
+        _trackRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync([t1, t2]);
+
+        using var sut = new PlaylistViewModel(_playlistAppService, _libraryAppService, _audioServiceMock.Object, _eventBus);
+        sut.UserPlaylists.Add(pl);
+        await sut.SelectPlaylistAsync(pl);
+
+        // Act & Assert: 境界外・同一インデックス
+        Assert.False(await sut.ReorderTrackAsync(-1, 1));
+        Assert.False(await sut.ReorderTrackAsync(0, 5));
+        Assert.False(await sut.ReorderTrackAsync(1, 1));
+
+        // Act & Assert: 検索フィルタ適用中
+        sut.TrackSearchKeyword = "Alpha";
+        Assert.False(sut.CanReorderTracks);
+        Assert.False(await sut.ReorderTrackAsync(0, 1));
+        Assert.Equal([t1.Id, t2.Id], pl.TrackIds.ToArray());
+        _playlistRepoMock.Verify(r => r.SaveAsync(It.IsAny<UserPlaylist>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    /// <summary>
+    /// 並び替え永続化に失敗した場合、変更前の順序へロールバックされエラーメッセージが記録されることを検証します（#737）。
+    /// </summary>
+    [Fact]
+    public async Task ReorderTrackAsync_永続化失敗時_変更前順序へロールバックされエラーが記録されること()
+    {
+        // Arrange
+        var t1 = new Track { Title = "First", FilePath = @"C:\Music\1.flac" };
+        var t2 = new Track { Title = "Second", FilePath = @"C:\Music\2.flac" };
+        var pl = new UserPlaylist(PlaylistId.New(), "Rollback Mix");
+        pl.ReplaceTracks([t1.Id, t2.Id], [t1.FilePath, t2.FilePath]);
+        _trackRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync([t1, t2]);
+
+        var failingRepoMock = new Mock<IPlaylistRepository>();
+        failingRepoMock.Setup(r => r.SaveAsync(It.IsAny<UserPlaylist>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new IOException("Disk full"));
+        var failingService = new PlaylistApplicationService(failingRepoMock.Object, _trackRepoMock.Object, _eventBus);
+        var dialogService = new FakeDialogService();
+
+        using var sut = new PlaylistViewModel(failingService, _libraryAppService, _audioServiceMock.Object, _eventBus, dialogService);
+        sut.UserPlaylists.Add(pl);
+        await sut.SelectPlaylistAsync(pl);
+
+        // Act
+        bool moved = await sut.ReorderTrackAsync(0, 1);
+
+        // Assert
+        Assert.False(moved);
+        Assert.Equal([t1.Id, t2.Id], pl.TrackIds.ToArray());
+        Assert.Equal([t1.FilePath, t2.FilePath], pl.TrackPaths.ToArray());
+        Assert.Equal(["First", "Second"], sut.DisplayPlaylistTracks.Select(r => r.Track.Title).ToArray());
+        Assert.False(string.IsNullOrWhiteSpace(sut.LastErrorMessage));
+    }
 }
