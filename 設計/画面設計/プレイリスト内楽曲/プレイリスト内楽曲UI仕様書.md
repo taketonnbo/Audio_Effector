@@ -70,16 +70,17 @@
 
 ## 8. 関連Issue・仕様書
 
-- [PlaylistTracksView.xaml](../../../AudioEffector/Presentation/Views/PlaylistTracksView.xaml)
+- [PlaylistSelectorView.xaml](../../../AudioEffector/Presentation/Views/PlaylistSelectorView.xaml)（2ペイン統合済み、#736）
 - [ユースケース](../../ユースケース/03_プレイリスト管理.md)
 - [主要オブジェクト一覧](../../主要オブジェクト/index.md)
 - [デザイントークン](../../デザインシステム/01_デザイントークン仕様書.md)・[共通コントロール](../../デザインシステム/02_共通コントロールスタイル仕様書.md)
 - [お気に入りUI仕様書](../お気に入り/お気に入りUI仕様書.md)
 - [ライブラリ全体リスニング統計UI仕様書](../ライブラリ全体リスニング統計/ライブラリ全体リスニング統計UI仕様書.md)
-- [コードビハインド](../../../AudioEffector/Presentation/Views/PlaylistTracksView.xaml.cs)
+- [コードビハインド](../../../AudioEffector/Presentation/Views/PlaylistSelectorView.xaml.cs)
 - [PlaylistViewModel](../../../AudioEffector/Presentation/ViewModels/PlaylistViewModel.cs)
 - 関連Issue: [#666](https://github.com/taketonnbo/Audio_Effector/issues/666)（独自背景・リアルタイム `BlurEffect` 撤去と共通タブ背景レイヤー連動）、[#715](https://github.com/taketonnbo/Audio_Effector/issues/715)（`PlaylistViewModel` のプレイリスト追加系コマンド `CanExecute` 事前ガード化により未選択警告 `MessageBox` を廃止）、[#725](https://github.com/taketonnbo/Audio_Effector/issues/725)（`PlaylistViewModel` の新規作成・リネーム入力を `IDialogService.ShowInput` へ統合・本画面レイアウト影響なし）
 - テーマトークン同期（#746）: `PlaylistTracksView.xaml` の削除ボタン前景色直書きを `DangerBrush` へ統一。
 - 共通スタイル同期（#750）: `PlaylistSelectionDialog.xaml` の追加・キャンセルボタンを `PrimaryButtonStyle` / `SecondaryButtonStyle` へ統一。
 - 共通スタイル同期（#752）: 関連する `PlaylistSelectionDialog.xaml` のリスト行コンテナを `StandardListBoxItemStyle` へ統一。
 - お気に入り画面分離（#735）: `PlaylistTracksView.xaml` からお気に入り共用分岐（`IsFavoritesView`）および壊れた画像参照（`Assets/Images/.png`）を撤去し、プレイリスト内楽曲専用ビューへ整理。
+- 2ペイン右ペイン統合刷新（#736）: 旧 `PlaylistTracksView.xaml` を廃止し、`PlaylistSelectorView.xaml` の右ペイン（コンパクト Hero ヘッダー・一括再生/シャッフル/名前変更/削除・楽曲内検索・固定列ヘッダー・仮想化楽曲テーブル・星アイコンお気に入りトグル・除外 `✕` ボタン・Empty State）へ統合。
