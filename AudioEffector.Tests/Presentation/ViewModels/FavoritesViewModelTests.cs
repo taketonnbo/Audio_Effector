@@ -260,4 +260,125 @@ public class FavoritesViewModelTests
         library.ToggleFavoriteCommand.Execute(track1);
         Assert.Single(sut.DisplayTracks);
     }
+
+    /// <summary>
+    /// 非表示状態（IsActiveView = false）でお気に入り変更が発生した場合は再構築を遅延し、
+    /// 表示遷移時（IsActiveView = true）に 1 回のみ最新一覧が反映されることを検証します。
+    /// </summary>
+    [Fact]
+    public void IsActiveView_非表示中の変更_再構築を遅延し表示遷移時に1回だけ一括反映されること()
+    {
+        // Arrange
+        var track1 = CreateTrack("Song A", "Artist", "Album", "Pop", 180, @"C:\Music\a.flac");
+        var track2 = CreateTrack("Song B", "Artist", "Album", "Pop", 180, @"C:\Music\b.flac");
+        var (library, audioMock, _) = CreateTestContext([track1, track2], Array.Empty<Track>());
+        using var sut = new FavoritesViewModel(library, audioMock.Object, TimeSpan.Zero);
+        int resetCount = 0;
+        sut.DisplayTracks.CollectionChanged += (_, _) => resetCount++;
+
+        // Act 1: 非表示中はお気に入りを追加しても再構築されない
+        library.ToggleFavoriteCommand.Execute(track1);
+        library.ToggleFavoriteCommand.Execute(track2);
+        int countWhileHidden = sut.DisplayTracks.Count;
+        int resetsWhileHidden = resetCount;
+
+        // Act 2: 表示遷移時に 1 回だけ一括反映される
+        sut.IsActiveView = true;
+
+        // Assert
+        Assert.Equal(0, countWhileHidden);
+        Assert.Equal(0, resetsWhileHidden);
+        Assert.Equal(2, sut.DisplayTracks.Count);
+        Assert.Equal(1, resetCount);
+    }
+
+    /// <summary>
+    /// 実 FavoritesView に FavoritesViewModel をバインドした際に、XAML バインディングエラーが 0 件であることを検証します。
+    /// </summary>
+    [Fact]
+    public void FavoritesView_実ビューへのバインド_バインディングエラーが0件であること()
+    {
+        Exception? threadEx = null;
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                if (System.Windows.Application.Current == null)
+                {
+                    _ = new System.Windows.Application();
+                }
+
+                // Arrange
+                var appResources = System.Windows.Application.Current?.Resources;
+                if (appResources != null)
+                {
+                    if (!appResources.Contains("BoolToVis"))
+                    {
+                        appResources["BoolToVis"] = new AudioEffector.Presentation.Converters.BoolToVisConverter();
+                    }
+
+                    if (!appResources.Contains("InvertBool"))
+                    {
+                        appResources["InvertBool"] = new AudioEffector.Presentation.Converters.InvertBoolConverter();
+                    }
+                }
+
+                var fav1 = CreateTrack("Binding Test", "Artist", "Album", "Jazz", 210, string.Empty);
+                var (library, audioMock, _) = CreateTestContext([fav1], [fav1]);
+                using var sut = new FavoritesViewModel(library, audioMock.Object, TimeSpan.Zero);
+                sut.IsActiveView = true;
+
+                using var listener = new AudioEffector.Tests.Presentation.Diagnostics.BindingErrorTraceListener();
+                var view = new AudioEffector.Presentation.Views.FavoritesView();
+                view.Resources.MergedDictionaries.Add(new System.Windows.ResourceDictionary
+                {
+                    Source = new Uri("pack://application:,,,/AudioEffector;component/Presentation/Themes/DarkTheme.xaml"),
+                });
+                view.Resources.MergedDictionaries.Add(new System.Windows.ResourceDictionary
+                {
+                    Source = new Uri("pack://application:,,,/AudioEffector;component/Presentation/Themes/ScrollBarResources.xaml"),
+                });
+                view.Resources.MergedDictionaries.Add(new System.Windows.ResourceDictionary
+                {
+                    Source = new Uri("pack://application:,,,/AudioEffector;component/Presentation/Themes/CommonControlStyles.xaml"),
+                });
+                view.DataContext = sut;
+
+                var hostWindow = new System.Windows.Window
+                {
+                    DataContext = new
+                    {
+                        IsSelectionMode = false,
+                        DeviceBrowser = new { IsTransferring = false },
+                    },
+                    Content = view,
+                };
+
+                // Act
+                hostWindow.Measure(new System.Windows.Size(900, 600));
+                hostWindow.Arrange(new System.Windows.Rect(0, 0, 900, 600));
+                hostWindow.UpdateLayout();
+
+                // Assert
+                Assert.False(listener.HasErrors, $"FavoritesView でバインディングエラーが検出されました: {string.Join("; ", listener.Errors)}");
+                Assert.Empty(listener.Errors);
+            }
+            catch (Exception ex)
+            {
+                threadEx = ex;
+            }
+            finally
+            {
+                System.Windows.Threading.Dispatcher.CurrentDispatcher.InvokeShutdown();
+            }
+        });
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        thread.Join();
+
+        if (threadEx != null)
+        {
+            throw threadEx;
+        }
+    }
 }
