@@ -673,7 +673,7 @@
                             <Style TargetType="Grid">
                                 <Setter Property="Width" Value="340"/>
                                 <Style.Triggers>
-                                    <DataTrigger Binding="{Binding PlayerControl.IsSpectrumVisible}" Value="False">
+                                    <DataTrigger Binding="{Binding SpectrumAnalyzer.IsSpectrumVisible}" Value="False">
                                         <DataTrigger.EnterActions>
                                             <BeginStoryboard>
                                                 <Storyboard>
@@ -718,7 +718,7 @@
                                     <Setter Property="Width" Value="260"/>
                                     <Setter Property="Height" Value="260"/>
                                     <Style.Triggers>
-                                        <DataTrigger Binding="{Binding PlayerControl.IsSpectrumVisible}" Value="False">
+                                        <DataTrigger Binding="{Binding SpectrumAnalyzer.IsSpectrumVisible}" Value="False">
                                             <DataTrigger.EnterActions>
                                                 <BeginStoryboard>
                                                     <Storyboard>
@@ -1477,21 +1477,21 @@
                         </DataTrigger>
                         <MultiDataTrigger>
                             <MultiDataTrigger.Conditions>
-                                <Condition Binding="{Binding PlayerControl.IsSpectrumVisible}" Value="True"/>
+                                <Condition Binding="{Binding SpectrumAnalyzer.IsSpectrumVisible}" Value="True"/>
                                 <Condition Binding="{Binding IsPlayQueuePanelOpen}" Value="False"/>
                             </MultiDataTrigger.Conditions>
                             <Setter Property="Margin" Value="0,0,16,172"/>
                         </MultiDataTrigger>
                         <MultiDataTrigger>
                             <MultiDataTrigger.Conditions>
-                                <Condition Binding="{Binding PlayerControl.IsSpectrumVisible}" Value="False"/>
+                                <Condition Binding="{Binding SpectrumAnalyzer.IsSpectrumVisible}" Value="False"/>
                                 <Condition Binding="{Binding IsPlayQueuePanelOpen}" Value="True"/>
                             </MultiDataTrigger.Conditions>
                             <Setter Property="Margin" Value="0,0,376,32"/>
                         </MultiDataTrigger>
                         <MultiDataTrigger>
                             <MultiDataTrigger.Conditions>
-                                <Condition Binding="{Binding PlayerControl.IsSpectrumVisible}" Value="True"/>
+                                <Condition Binding="{Binding SpectrumAnalyzer.IsSpectrumVisible}" Value="True"/>
                                 <Condition Binding="{Binding IsPlayQueuePanelOpen}" Value="True"/>
                             </MultiDataTrigger.Conditions>
                             <Setter Property="Margin" Value="0,0,376,172"/>

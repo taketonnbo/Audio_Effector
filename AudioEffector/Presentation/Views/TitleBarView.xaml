@@ -180,8 +180,8 @@
                                       Command="{Binding TogglePlayQueuePanelCommand}"/>
                             <MenuItem x:Name="ViewSpectrumMenuItem"
                                       Header="下部スペクトラムアナライザ"
-                                      IsChecked="{Binding PlayerControl.IsSpectrumVisible, Mode=OneWay, FallbackValue=False}"
-                                      Command="{Binding PlayerControl.ToggleSpectrumCommand}"/>
+                                      IsChecked="{Binding SpectrumAnalyzer.IsSpectrumVisible, Mode=OneWay, FallbackValue=False}"
+                                      Command="{Binding SpectrumAnalyzer.ToggleSpectrumCommand}"/>
                             <Separator/>
                             <MenuItem x:Name="ViewToggleThemeMenuItem"
                                       Header="ダークテーマ"
@@ -419,14 +419,14 @@
                     <!-- Quick Layout Toggle 2: Bottom Spectrum Analyzer -->
                     <ToggleButton x:Name="SpectrumToggleButton"
                                   Margin="2,0,0,0"
-                                  IsChecked="{Binding PlayerControl.IsSpectrumVisible, Mode=OneWay, FallbackValue=False}"
-                                  Command="{Binding PlayerControl.ToggleSpectrumCommand}"
+                                  IsChecked="{Binding SpectrumAnalyzer.IsSpectrumVisible, Mode=OneWay, FallbackValue=False}"
+                                  Command="{Binding SpectrumAnalyzer.ToggleSpectrumCommand}"
                                   AutomationProperties.Name="下部スペクトラムアナライザ開閉">
                         <ToggleButton.Style>
                             <Style TargetType="ToggleButton" BasedOn="{StaticResource TitleBarIconToggleButtonStyle}">
                                 <Setter Property="ToolTip" Value="スペクトラムアナライザを表示"/>
                                 <Style.Triggers>
-                                    <DataTrigger Binding="{Binding PlayerControl.IsSpectrumVisible}" Value="True">
+                                    <DataTrigger Binding="{Binding SpectrumAnalyzer.IsSpectrumVisible}" Value="True">
                                         <Setter Property="ToolTip" Value="スペクトラムアナライザを非表示"/>
                                     </DataTrigger>
                                     <DataTrigger Binding="{Binding PlayerControl}" Value="{x:Null}">

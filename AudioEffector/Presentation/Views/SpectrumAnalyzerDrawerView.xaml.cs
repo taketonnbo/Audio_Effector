@@ -19,7 +19,7 @@ public partial class SpectrumAnalyzerDrawerView : UserControl
     private const double LeftPaneExpandedWidth = 236.0;
     private const double RightPaneExpandedWidth = 252.0;
 
-    private PlayerControlViewModel? _subscribedPlayerControl;
+    private SpectrumAnalyzerViewModel? _subscribedSpectrumAnalyzer;
 
     /// <summary>
     /// SpectrumAnalyzerDrawerView の新しいインスタンスを初期化します
@@ -34,44 +34,44 @@ public partial class SpectrumAnalyzerDrawerView : UserControl
 
     private void OnDrawerDataContextChanged(object sender, DependencyPropertyChangedEventArgs e)
     {
-        SubscribePlayerControl(e.NewValue);
+        SubscribeSpectrumAnalyzer(e.NewValue);
         UpdateResponsiveSidePanes(ActualWidth > 0 ? ActualWidth : SidePaneCollapseWidthThreshold);
     }
 
     private void OnDrawerLoaded(object sender, RoutedEventArgs e)
     {
-        SubscribePlayerControl(DataContext);
+        SubscribeSpectrumAnalyzer(DataContext);
         UpdateResponsiveSidePanes(ActualWidth > 0 ? ActualWidth : SidePaneCollapseWidthThreshold);
     }
 
     private void OnDrawerUnloaded(object sender, RoutedEventArgs e)
     {
-        UnsubscribePlayerControl();
+        UnsubscribeSpectrumAnalyzer();
     }
 
-    private void SubscribePlayerControl(object? dataContext)
+    private void SubscribeSpectrumAnalyzer(object? dataContext)
     {
-        UnsubscribePlayerControl();
-        if (dataContext is MainViewModel { PlayerControl: not null } mainVm)
+        UnsubscribeSpectrumAnalyzer();
+        if (dataContext is MainViewModel { SpectrumAnalyzer: not null } mainVm)
         {
-            _subscribedPlayerControl = mainVm.PlayerControl;
-            _subscribedPlayerControl.PropertyChanged += OnPlayerControlPropertyChanged;
+            _subscribedSpectrumAnalyzer = mainVm.SpectrumAnalyzer;
+            _subscribedSpectrumAnalyzer.PropertyChanged += OnSpectrumAnalyzerPropertyChanged;
         }
     }
 
-    private void UnsubscribePlayerControl()
+    private void UnsubscribeSpectrumAnalyzer()
     {
-        if (_subscribedPlayerControl is not null)
+        if (_subscribedSpectrumAnalyzer is not null)
         {
-            _subscribedPlayerControl.PropertyChanged -= OnPlayerControlPropertyChanged;
-            _subscribedPlayerControl = null;
+            _subscribedSpectrumAnalyzer.PropertyChanged -= OnSpectrumAnalyzerPropertyChanged;
+            _subscribedSpectrumAnalyzer = null;
         }
     }
 
-    private void OnPlayerControlPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    private void OnSpectrumAnalyzerPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName is nameof(PlayerControlViewModel.ShowSpectrumLeftMeters)
-            or nameof(PlayerControlViewModel.ShowSpectrumRightTelemetry))
+        if (e.PropertyName is nameof(SpectrumAnalyzerViewModel.ShowSpectrumLeftMeters)
+            or nameof(SpectrumAnalyzerViewModel.ShowSpectrumRightTelemetry))
         {
             UpdateResponsiveSidePanes(ActualWidth > 0 ? ActualWidth : SidePaneCollapseWidthThreshold);
         }
@@ -89,8 +89,8 @@ public partial class SpectrumAnalyzerDrawerView : UserControl
     internal void UpdateResponsiveSidePanes(double actualWidth)
     {
         bool widthAllowsSidePanes = actualWidth >= SidePaneCollapseWidthThreshold;
-        bool showLeft = widthAllowsSidePanes && (_subscribedPlayerControl?.ShowSpectrumLeftMeters ?? true);
-        bool showRight = widthAllowsSidePanes && (_subscribedPlayerControl?.ShowSpectrumRightTelemetry ?? true);
+        bool showLeft = widthAllowsSidePanes && (_subscribedSpectrumAnalyzer?.ShowSpectrumLeftMeters ?? true);
+        bool showRight = widthAllowsSidePanes && (_subscribedSpectrumAnalyzer?.ShowSpectrumRightTelemetry ?? true);
 
         LeftMeterPane.Visibility = showLeft ? Visibility.Visible : Visibility.Collapsed;
         RightTelemetryPane.Visibility = showRight ? Visibility.Visible : Visibility.Collapsed;
