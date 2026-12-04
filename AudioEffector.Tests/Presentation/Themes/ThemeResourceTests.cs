@@ -487,7 +487,6 @@ public class ThemeResourceTests
                 "DangerSurface",
                 "Warning",
                 "Success",
-                "FavoriteAccent",
                 "HiResBadge",
                 "OverlayBackdrop",
                 "OverlaySurface",
@@ -2581,6 +2580,48 @@ public class ThemeResourceTests
         }
 
         return 0.2126 * Linearize(c.R) + 0.7152 * Linearize(c.G) + 0.0722 * Linearize(c.B);
+    }
+
+    /// <summary>
+    /// アプリ全体のお気に入りアイコンが星型（★/☆）デザインへ統一されており、
+    /// ハート型ベクター Path および廃止済み FavoriteAccentBrush が残存していないことを検証します（#734）。
+    /// </summary>
+    [Fact]
+    public void Views_お気に入りアイコン星型統一確認_ハート型PathおよびFavoriteAccentBrushが残存せず星型PathとNeonCyanBrushおよび日本語ToolTipで統一されていること()
+    {
+        // Arrange
+        const string heartPathPrefix = "M12,21.35";
+        const string starPathData = "M12,17.27L18.18,21L16.54,13.97L22,9.24L14.81,8.62L12,2L9.19,8.62L2,9.24L7.45,13.97L5.82,21L12,17.27Z";
+        string viewsDir = Path.Combine(FindWorkspaceRoot(), "AudioEffector", "Presentation", "Views");
+        string[] xamlFiles = Directory.GetFiles(viewsDir, "*.xaml", SearchOption.AllDirectories);
+
+        // Act
+        var heartViolations = new List<string>();
+        var favoriteAccentViolations = new List<string>();
+        foreach (string file in xamlFiles)
+        {
+            string content = File.ReadAllText(file);
+            string fileName = Path.GetFileName(file);
+            if (content.Contains(heartPathPrefix, StringComparison.Ordinal))
+            {
+                heartViolations.Add(fileName);
+            }
+            if (content.Contains("FavoriteAccentBrush", StringComparison.Ordinal))
+            {
+                favoriteAccentViolations.Add(fileName);
+            }
+        }
+
+        string sidebarXaml = File.ReadAllText(Path.Combine(viewsDir, "SidebarControl.xaml"));
+        string mainWindowXaml = File.ReadAllText(Path.Combine(viewsDir, "MainWindow.xaml"));
+
+        // Assert
+        Assert.Empty(heartViolations);
+        Assert.Empty(favoriteAccentViolations);
+        Assert.Contains(starPathData, sidebarXaml, StringComparison.Ordinal);
+        Assert.Contains(starPathData, mainWindowXaml, StringComparison.Ordinal);
+        Assert.DoesNotContain("ToolTip=\"Favorite\"", mainWindowXaml, StringComparison.Ordinal);
+        Assert.Contains("ToolTip=\"お気に入り切り替え\"", mainWindowXaml, StringComparison.Ordinal);
     }
 
     private static string FindWorkspaceRoot()
