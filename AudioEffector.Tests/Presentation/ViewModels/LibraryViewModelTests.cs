@@ -3039,4 +3039,48 @@ public sealed class LibraryViewModelTests : IDisposable
         Assert.Null(sut.ExpandedAlbum);
         Assert.Equal(["Random Access Memories", "Discovery"], sut.FilteredAlbums.Select(a => a.Title).ToArray());
     }
+
+    /// <summary>
+    /// 旧キャッシュから FileSizeBytes 未設定で復元され、DataSize ソート選択中にファイルサイズのみバックフィルされた場合、
+    /// トラック差分がなくても補完後のファイルサイズ順へ自動再ソートされることを検証します。
+    /// </summary>
+    [Fact]
+    public async Task LoadLibraryAsync_旧キャッシュバックフィルのみ発生しDataSizeソート選択中の場合_補完後サイズ順へ再ソートされること()
+    {
+        // Arrange
+        string musicDir = Path.Combine(_tempDirectory.FullName, $"BackfillDataSize_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(musicDir);
+        string smallFile = Path.Combine(musicDir, "small.flac");
+        string largeFile = Path.Combine(musicDir, "large.flac");
+        await File.WriteAllBytesAsync(smallFile, new byte[100]);
+        await File.WriteAllBytesAsync(largeFile, new byte[5_000]);
+
+        var cachedTracks = new[]
+        {
+            new Track { FilePath = largeFile, Artist = "Artist A", Album = "Large Album", Title = "Large Track", FileSizeBytes = null, FileLastWriteTimeUtc = null },
+            new Track { FilePath = smallFile, Artist = "Artist B", Album = "Small Album", Title = "Small Track", FileSizeBytes = null, FileLastWriteTimeUtc = null },
+        };
+
+        var localSettingsMock = new Mock<ISettingsService>();
+        localSettingsMock.Setup(s => s.LoadSettings()).Returns(new AppSettings { LastLibraryPath = musicDir });
+        _trackRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>())).ReturnsAsync(cachedTracks);
+        _favoriteRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>())).ReturnsAsync(Array.Empty<FavoriteTrackEntry>());
+
+        using var sut = new LibraryViewModel(
+            _libraryAppService,
+            _audioServiceMock.Object,
+            localSettingsMock.Object,
+            playlistViewModel: null,
+            trackMetadataLoader: _ => throw new InvalidOperationException("バックフィル時はTagLibメタデータ解析を行わないこと"),
+            fileEnumerator: _ => [largeFile, smallFile]);
+        sut.SelectedSortOption = "DataSize";
+        sut.IsAscending = true;
+
+        // Act
+        await sut.LoadLibraryAsync(musicDir);
+
+        // Assert: バックフィルにより smallFile(100B) < largeFile(5000B) へ再ソートされる
+        Assert.Equal(["Small Album", "Large Album"], sut.Albums.Select(a => a.Title).ToArray());
+        Assert.Equal(["Small Album", "Large Album"], sut.FilteredAlbums.Select(a => a.Title).ToArray());
+    }
 }

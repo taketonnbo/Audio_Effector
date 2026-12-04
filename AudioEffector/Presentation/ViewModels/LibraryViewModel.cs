@@ -1145,6 +1145,10 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
                     {
                         SyncAlbumsFromTracks(persistedAlbumIdsByKey, phase2PreResolvedIdentities);
                     }
+                    else if (metadataBackfillPaths.Count > 0 && string.Equals(SelectedSortOption, "DataSize", StringComparison.Ordinal))
+                    {
+                        SortLibrary();
+                    }
 
                     // 6. お気に入り状態の再照合（フォルダ移動・パス変更時もメタデータ一致でパスを自動更新）
                     if (!restoredFromCache || hasTrackDiff)
