@@ -246,7 +246,7 @@ public sealed class StatsTools
                 .ConfigureAwait(false)
                 ?? Array.Empty<Track>();
 
-            Dictionary<string, Track> trackByPath = BuildTrackByPathMap(allTracks);
+            Dictionary<TrackId, Track> trackById = BuildTrackByIdMap(allTracks);
 
             List<TrackListeningStat> positiveStats = snapshot.TrackStats
                 .Where(stat => stat.PlayCount > 0)
@@ -264,9 +264,9 @@ public sealed class StatsTools
                 .Where(stat => stat.LastPlayedAt != DateTime.MinValue)
                 .OrderByDescending(stat => stat.LastPlayedAt)
                 .ThenByDescending(stat => stat.PlayCount)
-                .ThenBy(stat => stat.Title, StringComparer.OrdinalIgnoreCase)
+                .ThenBy(stat => trackById.TryGetValue(stat.TrackId, out Track? t) ? t.Title : string.Empty, StringComparer.OrdinalIgnoreCase)
                 .Take(MAX_RECENT_TRACKS_SUMMARY)
-                .Select(stat => ToTrackListeningStatDto(stat, trackByPath))
+                .Select(stat => ToTrackListeningStatDto(stat, trackById))
                 .ToList();
 
             var summary = new OverallListeningStatsSummaryDto(
@@ -336,7 +336,7 @@ public sealed class StatsTools
             cancellationToken.ThrowIfCancellationRequested();
 
             IReadOnlyList<TrackListeningStat> rankedStats;
-            Dictionary<string, Track> trackByPath;
+            Dictionary<TrackId, Track> trackById;
             string scope;
             Guid? responseAlbumId = null;
             string? responseAlbumName = null;
@@ -355,18 +355,15 @@ public sealed class StatsTools
                         new { parameter = "albumId" });
                 }
 
-                List<string> albumTrackPaths = album.Tracks
-                    .Where(t => !string.IsNullOrWhiteSpace(t.FilePath))
-                    .Select(t => t.FilePath)
+                List<TrackId> albumTrackIds = album.Tracks
+                    .Select(t => t.Id)
                     .ToList();
 
                 rankedStats = _listeningStatsService.GetTopPlayedTracksForAlbum(
-                    albumTrackPaths,
-                    album.Name,
-                    album.Artist,
+                    albumTrackIds,
                     limit);
 
-                trackByPath = BuildTrackByPathMap(album.Tracks);
+                trackById = BuildTrackByIdMap(album.Tracks);
                 scope = SCOPE_ALBUM;
                 responseAlbumId = album.Id.Value;
                 responseAlbumName = album.Name;
@@ -379,21 +376,21 @@ public sealed class StatsTools
                     .ConfigureAwait(false)
                     ?? Array.Empty<Track>();
 
-                trackByPath = BuildTrackByPathMap(allTracks);
+                trackById = BuildTrackByIdMap(allTracks);
                 scope = SCOPE_OVERALL;
             }
 
             var topDtos = rankedStats
                 .Select((stat, index) =>
                 {
-                    trackByPath.TryGetValue(stat.FilePath, out Track? libraryTrack);
+                    trackById.TryGetValue(stat.TrackId, out Track? libraryTrack);
                     return new TopPlayedTrackDto(
                         Rank: index + 1,
-                        TrackId: libraryTrack?.Id.Value,
-                        Title: ResolveMetadata(libraryTrack?.Title, stat.Title),
-                        Artist: ResolveMetadata(libraryTrack?.Artist, stat.Artist),
-                        Album: ResolveMetadata(libraryTrack?.Album, stat.Album),
-                        FilePath: stat.FilePath,
+                        TrackId: stat.TrackId.Value,
+                        Title: ResolveMetadata(libraryTrack?.Title, "Unknown Track"),
+                        Artist: ResolveMetadata(libraryTrack?.Artist, "Unknown Artist"),
+                        Album: ResolveMetadata(libraryTrack?.Album, "Unknown Album"),
+                        FilePath: libraryTrack?.FilePath ?? string.Empty,
                         PlayCount: stat.PlayCount,
                         TotalListeningSeconds: Math.Round(stat.TotalListeningDuration.TotalSeconds, 3),
                         TotalListeningDurationString: StatsDtoFormatting.FormatDuration(stat.TotalListeningDuration),
@@ -449,7 +446,7 @@ public sealed class StatsTools
                 IReadOnlyList<FavoriteTrackEntry> favoriteEntries = await _libraryService
                     .GetFavoriteEntriesAsync(cancellationToken)
                     .ConfigureAwait(false);
-                FavoriteTrackMatcher.Reconcile(favoriteEntries, allTracks);
+                LibraryApplicationService.ApplyFavorites(favoriteEntries, allTracks);
                 AlbumGroupingResolver.ResolveAndApply(allTracks);
             }
 
@@ -457,9 +454,9 @@ public sealed class StatsTools
                 ? _libraryStatsService.GetStats(periodFilter.Value, LibraryStatsApplicationService.DefaultTopCount, allTracks)
                 : _libraryStatsService.GetStatsForRange(dateRange, LibraryStatsApplicationService.DefaultTopCount, allTracks);
 
-            Dictionary<string, Track> trackByPath = BuildTrackByPathMap(allTracks);
+            Dictionary<TrackId, Track> trackById = BuildTrackByIdMap(allTracks);
             LibraryCompositionDto libraryComposition = BuildLibraryComposition(allTracks);
-            PeriodListeningStatsDto periodListening = BuildPeriodListeningStats(snapshot, trackByPath);
+            PeriodListeningStatsDto periodListening = BuildPeriodListeningStats(snapshot, trackById);
 
             var response = new GetLibraryStatsResponse(
                 Range: canonicalRange,
@@ -478,7 +475,7 @@ public sealed class StatsTools
 
     private CallToolResult BuildSingleTrackStatsResponse(Track track)
     {
-        TrackListeningStat? stat = _listeningStatsService.GetTrackStat(track.FilePath);
+        TrackListeningStat? stat = _listeningStatsService.GetTrackStat(track.Id);
         TimeSpan totalListening = stat?.TotalListeningDuration ?? TimeSpan.Zero;
         var trackDto = new TrackListeningStatDto(
             TrackId: track.Id.Value,
@@ -649,7 +646,7 @@ public sealed class StatsTools
 
     private static PeriodListeningStatsDto BuildPeriodListeningStats(
         LibraryStatsSnapshot snapshot,
-        Dictionary<string, Track> trackByPath)
+        Dictionary<TrackId, Track> trackById)
     {
         LibraryStatsSummary summary = snapshot.Summary;
         ListeningHabitDistribution habits = snapshot.Habits;
@@ -657,14 +654,14 @@ public sealed class StatsTools
         var topTracks = snapshot.TopTracks
             .Select(item =>
             {
-                trackByPath.TryGetValue(item.FilePath, out Track? libraryTrack);
+                trackById.TryGetValue(item.TrackId, out Track? libraryTrack);
                 return new RankedTrackStatDto(
                     Rank: item.Rank,
-                    TrackId: libraryTrack?.Id.Value,
+                    TrackId: item.TrackId.Value,
                     Title: item.Title,
                     Artist: item.Artist,
                     Album: item.Album,
-                    FilePath: item.FilePath,
+                    FilePath: libraryTrack?.FilePath ?? item.FilePath,
                     PlayCount: item.PlayCount,
                     TotalListeningSeconds: Math.Round(item.TotalListeningDuration.TotalSeconds, 3),
                     TotalListeningDurationString: StatsDtoFormatting.FormatDuration(item.TotalListeningDuration),
@@ -718,29 +715,29 @@ public sealed class StatsTools
 
     private static TrackListeningStatDto ToTrackListeningStatDto(
         TrackListeningStat stat,
-        Dictionary<string, Track> trackByPath)
+        Dictionary<TrackId, Track> trackById)
     {
-        trackByPath.TryGetValue(stat.FilePath, out Track? libraryTrack);
+        trackById.TryGetValue(stat.TrackId, out Track? libraryTrack);
         return new TrackListeningStatDto(
-            TrackId: libraryTrack?.Id.Value,
-            Title: ResolveMetadata(libraryTrack?.Title, stat.Title),
-            Artist: ResolveMetadata(libraryTrack?.Artist, stat.Artist),
-            Album: ResolveMetadata(libraryTrack?.Album, stat.Album),
-            FilePath: stat.FilePath,
+            TrackId: stat.TrackId.Value,
+            Title: ResolveMetadata(libraryTrack?.Title, "Unknown Track"),
+            Artist: ResolveMetadata(libraryTrack?.Artist, "Unknown Artist"),
+            Album: ResolveMetadata(libraryTrack?.Album, "Unknown Album"),
+            FilePath: libraryTrack?.FilePath ?? string.Empty,
             PlayCount: stat.PlayCount,
             TotalListeningSeconds: Math.Round(stat.TotalListeningDuration.TotalSeconds, 3),
             TotalListeningDurationString: StatsDtoFormatting.FormatDuration(stat.TotalListeningDuration),
             LastPlayedAt: StatsDtoFormatting.NormalizeTimestamp(stat.LastPlayedAt));
     }
 
-    private static Dictionary<string, Track> BuildTrackByPathMap(IReadOnlyList<Track> tracks)
+    private static Dictionary<TrackId, Track> BuildTrackByIdMap(IReadOnlyList<Track> tracks)
     {
-        var map = new Dictionary<string, Track>(tracks.Count, StringComparer.OrdinalIgnoreCase);
+        var map = new Dictionary<TrackId, Track>(tracks.Count);
         foreach (Track track in tracks)
         {
-            if (track is not null && !string.IsNullOrWhiteSpace(track.FilePath))
+            if (track is not null && track.Id.Value != Guid.Empty)
             {
-                map.TryAdd(track.FilePath, track);
+                map.TryAdd(track.Id, track);
             }
         }
 

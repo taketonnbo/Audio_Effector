@@ -5,7 +5,7 @@
 お気に入りとして登録した楽曲（`Track.IsFavorite == true` / `FavoriteTrackEntry`）を一覧表示し、再生・管理する画面。
 
 - **主要操作対象オブジェクト**: [楽曲 (`Track`)](../../主要オブジェクト/01_楽曲_Track.md)、`FavoriteTrackEntry`
-- **ユーザー体験**: メタデータベースの楽曲識別により、ファイルの移動や音源フォーマット（MP3↔FLAC等）の差し替え後も失われないお気に入りコレクションの閲覧・再生・解除。
+- **ユーザー体験**: 永続 `TrackId` 参照（#809 / #810）により、ファイルの移動・リネーム・音源フォーマット（MP3↔FLAC等）の差し替え後も失われないお気に入りコレクションの閲覧・再生・解除。
 
 ## 2. 実装イメージ（モックアップ）
 
@@ -50,20 +50,16 @@
 | `NeonCyanBrush` | <span style="background-color:#00FFFF;color:#161920;padding:2px 8px;border-radius:3px;">■ #00FFFF</span> | `#00FFFF` | 左端 3px 選択／再生中バー・再生中曲名・`★` アイコン |
 | `OverlaySurfaceBrush` / `AlwaysNeonCyanBrush` | <span style="background-color:#161920;color:#00FFFF;padding:2px 8px;border-radius:3px;">■ #B3161920</span> | `#B3161920` / `#00FFFF` | サムネイル上の再生中 `▶` オーバーレイ |
 
-## 5. 構成要素と永続化・メタデータ照合仕様
+## 5. 構成要素と永続化・`TrackId` 照合仕様
 
 1. **画面表示要素 (`FavoritesView` / `FavoritesViewModel`)**:
    - **Row 0 ツールバー**: `▶ すべて再生`（`PrimaryButtonStyle`）、`シャッフル`（`SecondaryButtonStyle`）、インクリメンタル検索ボックス（`SearchBoxBorderStyle` + `SearchBoxTextBoxStyle`、200ms デバウンス・クリアボタン付）、ソート `ComboBox`（`NeonComboBoxStyle`：登録順／タイトル／アーティスト／アルバム／時間／形式／ジャンル）＋昇降順トグル（`SecondaryButtonStyle`）、曲数・総再生時間サマリー（`SummaryText`）。
    - **Row 1 固定列ヘッダー**: 非ソート列（`#`・`★`）は `ColumnHeaderTextStyle`、ソート対象 6 列（`タイトル`・`アーティスト`・`アルバム`・`時間`・`形式`・`ジャンル`）はクリック可能な `SortableColumnHeaderButtonStyle` ボタンとして表示し、選択中列に `NeonCyanBrush` 強調と方向インジケーター（`▲` / `▼`）を表示する（初期値 `登録順` 時はインジケーター非表示）。縦スクロールバー表示時はコードビハインドで右余白を自動補正する（機器転送の選択モード `IsSelectionMode` 時はチェックボックス列も連動）。
    - **Row 2 仮想化トラックリスト & Empty State**: `StandardListBoxItemStyle` を適用し、左端 3px シアンバー、転送選択用 `CheckBox`（転送中非活性）、24×24 サムネイル＋再生中 `▶` オーバーレイ、連番、`★` 解除ボタン、タイトル・アーティスト・アルバム・時間・形式バッジ（`FormatBadgeBorderStyle`）・ジャンルを表示する。お気に入り 0 件時（「お気に入りの楽曲がありません」）と検索ヒット 0 件時（「条件に一致するお気に入り楽曲がありません」）で Empty State 案内を出し分ける。
    - **リアルタイム同期**: `LibraryViewModel.FavoriteToggled` / `TrackRemoved` / `AlbumRemoved` / `LibrarySynced` を購読し、表示中（`IsActiveView = true`）はフレーム内コアレッシングで即時反映、非表示中は `_isDirty` 遅延再構築する。MCP 同期やデータ保存先変更時は `NotifyFavoritesChanged()` で再同期する。
-2. **メタデータベース永続化と照合仕様 (`FavoriteTrackEntry` / `FavoriteTrackMatcher` / `JsonFavoriteRepository`)**:
-   - **保存先とスキーマ**: `IDataDirectoryProvider` が解決するデータ保存先ディレクトリ（既定: `%AppData%\AudioEffector`、設定画面「データ管理・その他」から変更可能）配下の `favorites.json` に `Title`, `Artist`, `Album`, `TrackNumber`, `DurationSeconds`, `LastKnownFilePath`, `AddedAt` を持つ `FavoriteTrackEntry` のJSON配列としてアトミック保存（`.tmp` 経由）する。保存先変更時は `LibraryViewModel.ReloadFavoritesFromRepository()` によりお気に入り一覧と表示状態を即時再読込する。旧形式（ファイルパス文字列配列 `List<string>`）からは起動時に自動マイグレーションを行い、一時的なI/O読み取りエラー時には既存ファイルを空配列で上書き破壊しない保護機構を備える。
-   - **3段階照合アルゴリズム (`FavoriteTrackMatcher`)**:
-     1. 未タグ曲や旧形式エントリに対するファイルパス優先照合
-     2. 正規化した `Title` + `Artist` + `Album`（および `TrackNumber`・再生時間 `±5.0秒` 許容）によるメタデータ照合（未タグ曲同士の誤マッチは防止）
-     3. `LastKnownFilePath` によるパスフォールバック照合
-   - **自動修復**: ファイルの移動や拡張子変更（MP3→FLAC差し替え等）によってパスやメタデータが変化していた場合、照合成功時に `favorites.json` 側の登録情報を最新のトラック情報へ自動更新する（詳細は [ドメイン層詳細設計書](../../詳細設計/アーキテクチャ/ドメイン層詳細設計書.md) および [インフラストラクチャ層詳細設計書](../../詳細設計/アーキテクチャ/インフラストラクチャ層詳細設計書.md) を参照）。
+2. **`TrackId` ベース永続化と照合仕様 (`FavoriteTrackEntry` / `JsonFavoriteRepository`)**:
+   - **保存先とスキーマ**: `IDataDirectoryProvider` が解決するデータ保存先ディレクトリ（既定: `%AppData%\AudioEffector`、設定画面「データ管理・その他」から変更可能）配下の `favorites.json` に `TrackId` と `AddedAt` のみを持つ `FavoriteTrackEntry` の JSON 配列としてアトミック保存（`.tmp` 経由）する（#810）。保存先変更時は `LibraryViewModel.ReloadFavoritesFromRepository()` によりお気に入り一覧と表示状態を即時再読込し、一時的な I/O 読み取りエラー時には既存ファイルを空配列で上書き破壊しない保護機構を備える。
+   - **照合・移動耐性**: 楽曲ファイルの移動・リネーム・フォーマット差し替え時の同一性維持はライブラリ側の `TrackIdentityResolver`（#809）が一元的に担うため、お気に入り機能は `HashSet<TrackId>` による O(1) 一致判定のみで自動追従する（詳細は [ドメイン層詳細設計書](../../詳細設計/アーキテクチャ/ドメイン層詳細設計書.md) および [インフラストラクチャ層詳細設計書](../../詳細設計/アーキテクチャ/インフラストラクチャ層詳細設計書.md) を参照）。
 
 ## 6. アニメーションとインタラクション
 
@@ -81,9 +77,9 @@
 ## 8. 関連Issue・仕様書
 
 - [FavoritesView.xaml](../../../AudioEffector/Presentation/Views/FavoritesView.xaml) / [FavoritesView.xaml.cs](../../../AudioEffector/Presentation/Views/FavoritesView.xaml.cs) / [FavoritesViewModel.cs](../../../AudioEffector/Presentation/ViewModels/FavoritesViewModel.cs)
-- [FavoriteTrackMatcher.cs](../../../AudioEffector.Domain/Services/FavoriteTrackMatcher.cs) / [JsonFavoriteRepository.cs](../../../AudioEffector.Infrastructure/Repository/JsonFavoriteRepository.cs)
+- [JsonFavoriteRepository.cs](../../../AudioEffector.Infrastructure/Repository/JsonFavoriteRepository.cs)
 - [ユースケース: 楽曲ライブラリ管理](../../ユースケース/02_楽曲ライブラリ管理.md)
 - [主要オブジェクト一覧](../../主要オブジェクト/index.md)
 - [デザイントークン](../../デザインシステム/01_デザイントークン仕様書.md)・[共通コントロール](../../デザインシステム/02_共通コントロールスタイル仕様書.md)
 - [全曲一覧UI仕様書](../全曲一覧/全曲一覧UI仕様書.md)
-- 関連Issue: [#265](https://github.com/taketonnbo/Audio_Effector/issues/265)、[#666](https://github.com/taketonnbo/Audio_Effector/issues/666)（独自固定背景・リアルタイム `BlurEffect` 撤去と共通タブ背景レイヤー連動）、[#735](https://github.com/taketonnbo/Audio_Effector/issues/735)（`FavoritesView` / `FavoritesViewModel` 専用ビュー分離・全曲画面準拠 UI 刷新）、[#800](https://github.com/taketonnbo/Audio_Effector/issues/800)（6 カラム列ヘッダーワンクリックソートおよび方向インジケーター追加）
+- 関連Issue: [#265](https://github.com/taketonnbo/Audio_Effector/issues/265)、[#666](https://github.com/taketonnbo/Audio_Effector/issues/666)（独自固定背景・リアルタイム `BlurEffect` 撤去と共通タブ背景レイヤー連動）、[#735](https://github.com/taketonnbo/Audio_Effector/issues/735)（`FavoritesView` / `FavoritesViewModel` 専用ビュー分離・全曲画面準拠 UI 刷新）、[#800](https://github.com/taketonnbo/Audio_Effector/issues/800)（6 カラム列ヘッダーワンクリックソートおよび方向インジケーター追加）、[#810](https://github.com/taketonnbo/Audio_Effector/issues/810)（お気に入り永続化・照合の `TrackId` 統一および旧 `FavoriteTrackMatcher` 廃止）

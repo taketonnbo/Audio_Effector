@@ -799,7 +799,6 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
 
                 // Phase 1: 初回ロード時は tracks.json キャッシュから即時復元し、ローディング表示を最短時間で解除する
                 bool restoredFromCache = false;
-                IReadOnlyList<FavoriteMetadataChange> phase1FavoriteChanges = [];
                 if (existingTracksByPath.Count == 0 && persistedTracks.Count > 0)
                 {
                     var phase1Tracks = new List<Track>();
@@ -858,7 +857,7 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
                                 existingAlbumIdsSnapshot.TryAdd(AlbumGroupingResolver.CreateGroupKey(album.Title, album.Artist), album.Id);
                             }
 
-                            (_, phase1FavoriteChanges) = ReconcileFavoritesCore(Tracks.ToList(), null, token);
+                            ApplyFavoritesToTracks(Tracks.ToList());
                             restoredFromCache = true;
                             if (ReferenceEquals(_loadCts, currentCts))
                             {
@@ -1017,7 +1016,7 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
                 }
 
                 bool hasDiff = removedTracks.Count > 0 || addedTracks.Count > 0 || modifiedPaths.Count > 0 || metadataBackfillPaths.Count > 0;
-                if (restoredFromCache && !hasDiff && phase1FavoriteChanges.Count == 0)
+                if (restoredFromCache && !hasDiff)
                 {
                     RunOnUiThread(() =>
                     {
@@ -1036,7 +1035,6 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
                     return;
                 }
 
-                IReadOnlyList<FavoriteMetadataChange> changes = phase1FavoriteChanges;
                 List<Track> tracksSnapshot = [];
 
                 // メタデータ更新がない場合は、最終トラック構成のアルバムグループ解決をバックグラウンド側で事前計算する
@@ -1164,21 +1162,10 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
                         SortLibrary();
                     }
 
-                    // 6. お気に入り状態の再照合（フォルダ移動・パス変更時もメタデータ一致でパスを自動更新）
+                    // 6. お気に入り状態の再照合（TrackId による O(N) 高速突き合わせ）
                     if (!restoredFromCache || hasTrackDiff)
                     {
-                        var (_, phase2Changes) = ReconcileFavoritesCore(Tracks.ToList(), null, token);
-                        if (phase1FavoriteChanges.Count > 0 && phase2Changes.Count > 0)
-                        {
-                            var combined = new List<FavoriteMetadataChange>(phase1FavoriteChanges.Count + phase2Changes.Count);
-                            combined.AddRange(phase1FavoriteChanges);
-                            combined.AddRange(phase2Changes);
-                            changes = combined;
-                        }
-                        else if (phase2Changes.Count > 0)
-                        {
-                            changes = phase2Changes;
-                        }
+                        ApplyFavoritesToTracks(Tracks.ToList());
                     }
                     tracksSnapshot = Tracks.ToList();
 
@@ -1194,8 +1181,7 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
                     NotifyLibrarySyncResult(syncResult);
                 });
 
-                _libraryService.SaveFavoriteMetadata(changes);
-                bool shouldPersist = !restoredFromCache || hasDiff || changes.Count > 0;
+                bool shouldPersist = !restoredFromCache || hasDiff;
                 if (shouldPersist && !token.IsCancellationRequested)
                 {
                     try
@@ -2147,37 +2133,27 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
             bool newFavoriteState = !track.IsFavorite;
             track.IsFavorite = newFavoriteState;
 
-            FavoriteTrackEntry referenceEntry = FavoriteTrackEntry.FromTrack(track);
-
             lock (_favoritesLock)
             {
                 if (newFavoriteState)
                 {
-                    var existing = FavoriteTrackMatcher.FindBestMatchingEntry(track, _favoriteEntries);
-                    if (existing != null)
+                    if (!_favoriteEntries.Any(entry => entry.TrackId == track.Id))
                     {
-                        int existingIndex = _favoriteEntries.IndexOf(existing);
-                        referenceEntry = existing.WithUpdatedTrack(track);
-                        _favoriteEntries[existingIndex] = referenceEntry;
-                    }
-                    else
-                    {
-                        _favoriteEntries.Add(referenceEntry);
+                        _favoriteEntries.Add(FavoriteTrackEntry.FromTrack(track));
                     }
                 }
                 else
                 {
-                    _favoriteEntries.RemoveAll(entry => FavoriteTrackMatcher.IsMatchForRemoval(entry, track));
+                    _favoriteEntries.RemoveAll(entry => entry.TrackId == track.Id);
                 }
 
-                _libraryService.SetFavorite(track, newFavoriteState ? referenceEntry : null);
+                _libraryService.SetFavorite(track.Id, newFavoriteState);
             }
 
             // ライブラリ内の同一楽曲インスタンスへお気に入り状態を同期
             foreach (var libraryTrack in Tracks)
             {
-                if (!ReferenceEquals(libraryTrack, track) &&
-                    FavoriteTrackMatcher.IsMatchForRemoval(referenceEntry, libraryTrack))
+                if (!ReferenceEquals(libraryTrack, track) && libraryTrack.Id == track.Id)
                 {
                     libraryTrack.SetFavorite(newFavoriteState);
                 }
@@ -2215,15 +2191,15 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
     }
 
     /// <summary>
-    /// 現在のライブラリ内トラック一覧へお気に入り状態を照合・反映し、パスやメタデータの差分があれば永続化します
+    /// 現在のライブラリ内トラック一覧へお気に入り状態を <see cref="TrackId"/> で照合・反映します
     /// </summary>
     public void SyncFavoritesWithLibraryTracks()
     {
-        ReconcileFavoriteEntries(Tracks.ToList());
+        ApplyFavoritesToTracks(Tracks.ToList());
     }
 
     /// <summary>
-    /// 指定されたトラックがお気に入り登録されているかどうかをメタデータおよびパスで判定します
+    /// 指定されたトラックがお気に入り登録されているかどうかを <see cref="TrackId"/> で判定します
     /// </summary>
     /// <param name="track">判定対象のトラック</param>
     /// <returns>お気に入り登録されている場合はtrue</returns>
@@ -2232,40 +2208,22 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
         ArgumentNullException.ThrowIfNull(track);
         EnsureFavoritesLoaded();
 
-        List<FavoriteTrackEntry> snapshot;
         lock (_favoritesLock)
         {
-            snapshot = _favoriteEntries.ToList();
+            return _favoriteEntries.Any(entry => entry.TrackId == track.Id);
         }
-
-        return FavoriteTrackMatcher.FindBestMatchingEntry(track, snapshot) != null;
     }
 
     /// <summary>
-    /// お気に入り一覧表示用のトラックリストをライブラリ内のメタデータ一致（およびフォールバック読込）で解決して取得します
+    /// お気に入り一覧表示用のトラックリストをライブラリ内の <see cref="TrackId"/> 一致で解決して取得します
     /// </summary>
-    /// <param name="fallbackTrackLoader">ライブラリ内に存在しない楽曲をLastKnownFilePathから読み込むフォールバックローダー（任意）</param>
     /// <returns>お気に入り登録順に解決されたトラック一覧</returns>
-    public IReadOnlyList<Track> GetFavoriteTracks(Func<string, Track?>? fallbackTrackLoader = null)
+    public IReadOnlyList<Track> GetFavoriteTracks()
     {
-        var result = ReconcileFavoriteEntries(Tracks.ToList(), fallbackTrackLoader);
-        return result.MatchedTracks;
+        return ApplyFavoritesToTracks(Tracks.ToList());
     }
 
-    private FavoriteReconciliationResult ReconcileFavoriteEntries(
-        IReadOnlyList<Track> tracks,
-        Func<string, Track?>? fallbackTrackLoader = null,
-        CancellationToken cancellationToken = default)
-    {
-        var (result, changes) = ReconcileFavoritesCore(tracks, fallbackTrackLoader, cancellationToken);
-        _libraryService.SaveFavoriteMetadata(changes);
-        return result;
-    }
-
-    private (FavoriteReconciliationResult Result, IReadOnlyList<FavoriteMetadataChange> Changes) ReconcileFavoritesCore(
-        IReadOnlyList<Track> tracks,
-        Func<string, Track?>? fallbackTrackLoader = null,
-        CancellationToken cancellationToken = default)
+    private IReadOnlyList<Track> ApplyFavoritesToTracks(IReadOnlyList<Track> tracks)
     {
         EnsureFavoritesLoaded();
 
@@ -2275,31 +2233,7 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
             snapshot = _favoriteEntries.ToList();
         }
 
-        var result = FavoriteTrackMatcher.Reconcile(snapshot, tracks, fallbackTrackLoader);
-        var changes = new List<FavoriteMetadataChange>();
-        if (result.HasEntryChanges && !cancellationToken.IsCancellationRequested)
-        {
-            lock (_favoritesLock)
-            {
-                if (!cancellationToken.IsCancellationRequested)
-                {
-                    for (int i = 0; i < snapshot.Count; i++)
-                    {
-                        if (!ReferenceEquals(snapshot[i], result.UpdatedEntries[i]))
-                        {
-                            int currentIndex = _favoriteEntries.FindIndex(e => ReferenceEquals(e, snapshot[i]));
-                            if (currentIndex >= 0)
-                            {
-                                _favoriteEntries[currentIndex] = result.UpdatedEntries[i];
-                                changes.Add(new FavoriteMetadataChange(snapshot[i], result.UpdatedEntries[i]));
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        return (result, changes);
+        return LibraryApplicationService.ApplyFavorites(snapshot, tracks);
     }
 
     private void RemoveFavoriteEntries(IEnumerable<Track> removedTracks)
@@ -2310,9 +2244,9 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
         {
             foreach (var track in removedTracks)
             {
-                if (_favoriteEntries.RemoveAll(entry => FavoriteTrackMatcher.IsMatchForRemoval(entry, track)) > 0)
+                if (_favoriteEntries.RemoveAll(entry => entry.TrackId == track.Id) > 0)
                 {
-                    _libraryService.SetFavorite(track, null);
+                    _libraryService.SetFavorite(track.Id, false);
                 }
             }
         }

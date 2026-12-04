@@ -274,7 +274,7 @@ public sealed class EqualizerAutoSwitchService : IDisposable
 
     private List<string> GetTrackTagsSafe(Track? track)
     {
-        if (track == null || string.IsNullOrWhiteSpace(track.FilePath))
+        if (track == null || track.Id.Value == Guid.Empty)
         {
             return [];
         }
@@ -282,7 +282,7 @@ public sealed class EqualizerAutoSwitchService : IDisposable
         try
         {
             TrackTagData data = _tagRepository.Load();
-            if (data.TrackTags.TryGetValue(track.FilePath, out List<string>? tags) && tags != null && tags.Count > 0)
+            if (data.TrackTags.TryGetValue(track.Id, out List<string>? tags) && tags != null && tags.Count > 0)
             {
                 return tags;
             }

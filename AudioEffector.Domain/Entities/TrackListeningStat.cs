@@ -1,4 +1,5 @@
 using System;
+using AudioEffector.Domain.ValueObjects;
 
 namespace AudioEffector.Domain.Entities;
 
@@ -8,29 +9,9 @@ namespace AudioEffector.Domain.Entities;
 public sealed class TrackListeningStat
 {
     /// <summary>
-    /// 音声ファイルパス（楽曲の識別キー）
+    /// 楽曲の一意識別ID
     /// </summary>
-    public string FilePath { get; }
-
-    /// <summary>
-    /// 楽曲タイトル
-    /// </summary>
-    public string Title { get; set; }
-
-    /// <summary>
-    /// アーティスト名
-    /// </summary>
-    public string Artist { get; set; }
-
-    /// <summary>
-    /// アルバム名
-    /// </summary>
-    public string Album { get; set; }
-
-    /// <summary>
-    /// 楽曲の再生時間
-    /// </summary>
-    public TimeSpan Duration { get; set; }
+    public TrackId TrackId { get; }
 
     /// <summary>
     /// 累計再生回数（再生完了判定ベース）
@@ -55,36 +36,24 @@ public sealed class TrackListeningStat
     /// <summary>
     /// <see cref="TrackListeningStat"/> を初期化します
     /// </summary>
-    /// <param name="filePath">音声ファイルパス</param>
-    /// <param name="title">楽曲タイトル</param>
-    /// <param name="artist">アーティスト名</param>
-    /// <param name="album">アルバム名</param>
-    /// <param name="duration">楽曲の再生時間</param>
+    /// <param name="trackId">楽曲ID</param>
     /// <param name="playCount">累計再生回数</param>
     /// <param name="totalListeningDuration">累計再生時間</param>
     /// <param name="lastPlayedAt">最終再生完了日時</param>
     /// <param name="recentPlayedAt">最近再生した曲一覧用の再生日時</param>
     public TrackListeningStat(
-        string filePath,
-        string title,
-        string artist,
-        string album,
-        TimeSpan duration,
+        TrackId trackId,
         int playCount = 0,
         TimeSpan totalListeningDuration = default,
         DateTime lastPlayedAt = default,
         DateTime? recentPlayedAt = null)
     {
-        if (string.IsNullOrWhiteSpace(filePath))
+        if (trackId.Value == Guid.Empty)
         {
-            throw new ArgumentException("FilePath cannot be null or whitespace.", nameof(filePath));
+            throw new ArgumentException("TrackIdに空のGUIDを指定することはできません。", nameof(trackId));
         }
 
-        FilePath = filePath;
-        Title = string.IsNullOrWhiteSpace(title) ? System.IO.Path.GetFileNameWithoutExtension(filePath) : title;
-        Artist = string.IsNullOrWhiteSpace(artist) ? "Unknown Artist" : artist;
-        Album = string.IsNullOrWhiteSpace(album) ? "Unknown Album" : album;
-        Duration = duration < TimeSpan.Zero ? TimeSpan.Zero : duration;
+        TrackId = trackId;
         PlayCount = Math.Max(0, playCount);
         TotalListeningDuration = totalListeningDuration < TimeSpan.Zero ? TimeSpan.Zero : totalListeningDuration;
         LastPlayedAt = lastPlayedAt;
@@ -99,59 +68,19 @@ public sealed class TrackListeningStat
     public static TrackListeningStat FromTrack(Track track)
     {
         ArgumentNullException.ThrowIfNull(track);
-        return new TrackListeningStat(
-            track.FilePath,
-            track.Title,
-            track.Artist,
-            track.Album,
-            track.Duration);
-    }
-
-    /// <summary>
-    /// 楽曲メタデータを最新情報へ更新します
-    /// </summary>
-    /// <param name="track">最新の楽曲エンティティ</param>
-    public void UpdateMetadata(Track track)
-    {
-        ArgumentNullException.ThrowIfNull(track);
-
-        if (!string.IsNullOrWhiteSpace(track.Title))
-        {
-            Title = track.Title;
-        }
-
-        if (!string.IsNullOrWhiteSpace(track.Artist))
-        {
-            Artist = track.Artist;
-        }
-
-        if (!string.IsNullOrWhiteSpace(track.Album))
-        {
-            Album = track.Album;
-        }
-
-        if (track.Duration > TimeSpan.Zero)
-        {
-            Duration = track.Duration;
-        }
+        return new TrackListeningStat(track.Id);
     }
 
     /// <summary>
     /// 再生完了イベントに基づき累計再生回数・累計再生時間・最終再生日時を更新します
     /// </summary>
-    /// <param name="track">再生完了した楽曲</param>
     /// <param name="playedAt">再生完了日時</param>
     /// <param name="playedDuration">今回の再生時間</param>
-    public void RecordPlaybackCompleted(Track track, DateTime playedAt, TimeSpan playedDuration)
+    public void RecordPlaybackCompleted(DateTime playedAt, TimeSpan playedDuration)
     {
-        ArgumentNullException.ThrowIfNull(track);
-
-        UpdateMetadata(track);
         PlayCount++;
 
-        TimeSpan effectiveDuration = playedDuration > TimeSpan.Zero
-            ? playedDuration
-            : (Duration > TimeSpan.Zero ? Duration : TimeSpan.Zero);
+        TimeSpan effectiveDuration = playedDuration > TimeSpan.Zero ? playedDuration : TimeSpan.Zero;
         TotalListeningDuration += effectiveDuration;
 
         if (playedAt > LastPlayedAt)
@@ -168,30 +97,10 @@ public sealed class TrackListeningStat
     /// <summary>
     /// 「最近再生した曲」一覧用の再生日時のみを更新します（累計統計は変更しません）
     /// </summary>
-    /// <param name="track">再生された楽曲</param>
     /// <param name="playedAt">再生日時</param>
-    public void RecordRecentPlayed(Track track, DateTime playedAt)
+    public void RecordRecentPlayed(DateTime playedAt)
     {
-        ArgumentNullException.ThrowIfNull(track);
-
-        UpdateMetadata(track);
         RecentPlayedAt = playedAt;
-    }
-
-    /// <summary>
-    /// 保持しているメタデータから <see cref="Track"/> エンティティを生成します
-    /// </summary>
-    /// <returns>復元された <see cref="Track"/></returns>
-    public Track ToTrack()
-    {
-        return new Track
-        {
-            FilePath = FilePath,
-            Title = Title,
-            Artist = Artist,
-            Album = Album,
-            Duration = Duration,
-        };
     }
 
     /// <summary>
@@ -205,7 +114,7 @@ public sealed class TrackListeningStat
             return null;
         }
 
-        return new RecentTrackEntry(ToTrack(), RecentPlayedAt.Value);
+        return new RecentTrackEntry(TrackId, RecentPlayedAt.Value);
     }
 
     /// <summary>
@@ -215,11 +124,7 @@ public sealed class TrackListeningStat
     public TrackListeningStat Clone()
     {
         return new TrackListeningStat(
-            FilePath,
-            Title,
-            Artist,
-            Album,
-            Duration,
+            TrackId,
             PlayCount,
             TotalListeningDuration,
             LastPlayedAt,

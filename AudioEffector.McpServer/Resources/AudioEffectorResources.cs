@@ -173,7 +173,7 @@ public sealed class AudioEffectorResources
             IReadOnlyList<FavoriteTrackEntry> favoriteEntries = await _libraryService
                 .GetFavoriteEntriesAsync(cancellationToken)
                 .ConfigureAwait(false);
-            FavoriteTrackMatcher.Reconcile(favoriteEntries, allTracks);
+            LibraryApplicationService.ApplyFavorites(favoriteEntries, allTracks);
             AlbumGroupingResolver.ResolveAndApply(allTracks);
         }
 

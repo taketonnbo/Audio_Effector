@@ -1,6 +1,7 @@
 using System;
 using System.Globalization;
 using AudioEffector.Domain.Entities;
+using AudioEffector.Domain.ValueObjects;
 
 namespace AudioEffector.Presentation.ViewModels;
 
@@ -13,6 +14,11 @@ public sealed class TopPlayedTrackItemViewModel
     /// 順位（1 始まり）
     /// </summary>
     public int Rank { get; }
+
+    /// <summary>
+    /// 楽曲の一意識別ID
+    /// </summary>
+    public TrackId TrackId { get; }
 
     /// <summary>
     /// 楽曲タイトル
@@ -60,21 +66,29 @@ public sealed class TopPlayedTrackItemViewModel
     public TrackListeningStat Stat { get; }
 
     /// <summary>
+    /// 解決済みのトラックエンティティ（ライブラリに存在しない場合は null）
+    /// </summary>
+    public Track? ResolvedTrack { get; }
+
+    /// <summary>
     /// <see cref="TopPlayedTrackItemViewModel"/> を初期化します
     /// </summary>
     /// <param name="rank">順位（1 始まり）</param>
     /// <param name="stat">楽曲統計エンティティ</param>
     /// <param name="maxPlayCount">ランキング内の最大再生回数</param>
-    public TopPlayedTrackItemViewModel(int rank, TrackListeningStat stat, int maxPlayCount)
+    /// <param name="resolvedTrack">ライブラリから解決された楽曲エンティティ（任意）</param>
+    public TopPlayedTrackItemViewModel(int rank, TrackListeningStat stat, int maxPlayCount, Track? resolvedTrack = null)
     {
         ArgumentNullException.ThrowIfNull(stat);
 
         Rank = rank;
         Stat = stat;
-        Title = stat.Title;
-        Artist = stat.Artist;
-        Album = stat.Album;
-        FilePath = stat.FilePath;
+        TrackId = stat.TrackId;
+        ResolvedTrack = resolvedTrack;
+        Title = !string.IsNullOrWhiteSpace(resolvedTrack?.Title) ? resolvedTrack.Title : "Unknown Track";
+        Artist = !string.IsNullOrWhiteSpace(resolvedTrack?.Artist) ? resolvedTrack.Artist : "Unknown Artist";
+        Album = !string.IsNullOrWhiteSpace(resolvedTrack?.Album) ? resolvedTrack.Album : "Unknown Album";
+        FilePath = resolvedTrack?.FilePath ?? string.Empty;
         PlayCount = stat.PlayCount;
         PlayCountDisplay = string.Format(CultureInfo.InvariantCulture, "{0:N0} 回", stat.PlayCount);
         TotalListeningTimeDisplay = ListeningStatsViewModel.FormatDuration(stat.TotalListeningDuration);

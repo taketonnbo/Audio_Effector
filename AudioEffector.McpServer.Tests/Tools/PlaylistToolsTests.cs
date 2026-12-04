@@ -287,7 +287,7 @@ public sealed class PlaylistToolsTests
             using (var seedPlaylistRepo = new JsonPlaylistRepository(playlistsPath))
             {
                 await seedTrackRepo.SaveRangeAsync([track1, track2]);
-                await seedFavRepo.AddOrUpdateAsync(FavoriteTrackEntry.FromTrack(track2));
+                await seedFavRepo.AddAsync(track2.Id);
                 await seedPlaylistRepo.SaveAsync(new UserPlaylist(playlistId, "WPF TrackId List", [track2.Id, track1.Id]));
             }
 
@@ -645,7 +645,7 @@ public sealed class PlaylistToolsTests
             using (var seedFavRepo = new JsonFavoriteRepository(favoritesPath))
             {
                 await seedTrackRepo.SaveRangeAsync([track1, track2]);
-                await seedFavRepo.AddOrUpdateAsync(FavoriteTrackEntry.FromTrack(track2));
+                await seedFavRepo.AddAsync(track2.Id);
             }
 
             using var mcpPlaylistRepo = new JsonPlaylistRepository(playlistsPath);

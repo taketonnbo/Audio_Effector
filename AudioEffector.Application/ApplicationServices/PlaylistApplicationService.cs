@@ -351,7 +351,7 @@ public class PlaylistApplicationService
                     .GetAllAsync(cancellationToken)
                     .ConfigureAwait(false)
                     ?? Array.Empty<FavoriteTrackEntry>();
-                FavoriteTrackMatcher.Reconcile(favoriteEntries, allTracks);
+                LibraryApplicationService.ApplyFavorites(favoriteEntries, allTracks);
             }
 
             var tracksById = new Dictionary<TrackId, Track>(allTracks.Count);
@@ -925,7 +925,7 @@ public class PlaylistApplicationService
                 .GetAllAsync(cancellationToken)
                 .ConfigureAwait(false)
                 ?? Array.Empty<FavoriteTrackEntry>();
-            FavoriteTrackMatcher.Reconcile(favoriteEntries, allTracks);
+            LibraryApplicationService.ApplyFavorites(favoriteEntries, allTracks);
         }
 
         var tracksById = new Dictionary<TrackId, Track>(allTracks.Count);
@@ -1084,7 +1084,7 @@ public class PlaylistApplicationService
                 .GetAllAsync(cancellationToken)
                 .ConfigureAwait(false)
                 ?? Array.Empty<FavoriteTrackEntry>();
-            FavoriteTrackMatcher.Reconcile(favoriteEntries, allTracks);
+            LibraryApplicationService.ApplyFavorites(favoriteEntries, allTracks);
         }
 
         var tracksById = new Dictionary<TrackId, Track>(allTracks.Count);

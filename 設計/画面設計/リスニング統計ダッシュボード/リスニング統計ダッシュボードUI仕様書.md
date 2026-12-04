@@ -106,3 +106,4 @@
 - 共通スタイル同期（#749）: ListeningStatsView.xaml の対象曲ヘッダ・KPI・TOP5 カードへ SurfaceCardBorderStyle を適用。
 - 共通スタイル同期（#750）: `ListeningStatsView.xaml` の重複ボタンスタイルを撤去し、`AccentOutlineButtonStyle` / `RankingRowButtonStyle` へ統一。
 - 共通スタイル同期（#752）: `ListeningStatsView.xaml` の非再生曲表示中バッジを `StatusBadgeBorderStyle`、トップ楽曲ゲージバーを `CompactGaugeProgressBarStyle` へ統一。
+- 参照キー統一同期（#810）: `ListeningStatsViewModel` / `TopPlayedTrackItemViewModel` の統計参照およびアルバム内 TOP 5 解決を `TrackId` ベースへ統一（UI レイアウト・操作仕様への変更なし）。

@@ -1375,12 +1375,16 @@ namespace AudioEffector.Presentation.ViewModels
                 };
             }
 
+            Domain.Repositories.ITrackRepository? sharedTrackRepo = App.ServiceProvider?.GetService(typeof(Domain.Repositories.ITrackRepository)) as Domain.Repositories.ITrackRepository;
             if (Library == null)
             {
 #pragma warning disable CA2000 // オブジェクトの破棄
+                sharedTrackRepo ??= _dataDirectoryProvider != null
+                    ? new Infrastructure.Repository.JsonTrackRepository(_dataDirectoryProvider)
+                    : new Infrastructure.Repository.JsonTrackRepository();
                 Library = new Presentation.ViewModels.LibraryViewModel(
                     _libraryService ?? new LibraryApplicationService(
-                        new Infrastructure.Repository.JsonTrackRepository(),
+                        sharedTrackRepo,
                         new Infrastructure.Repository.JsonFavoriteRepository(),
                         new Infrastructure.Library.TagLibMetadataExtractor(),
                         new InMemoryEventBus()),
@@ -1481,7 +1485,6 @@ namespace AudioEffector.Presentation.ViewModels
                 _ownsFavorites = true;
             }
 
-            Favorites.FallbackTrackLoader = path => LoadTrack(path, resolveFavoriteState: false);
             Favorites.PlaybackRequested += OnAllSongsPlaybackRequested;
             Favorites.EnqueueRequested += OnAllSongsEnqueueRequested;
             Favorites.GenerateLrcRequested += OpenLrcGenerator;
@@ -1697,7 +1700,7 @@ namespace AudioEffector.Presentation.ViewModels
                     : new Infrastructure.Repository.JsonListeningStatsRepository();
 
                 var libraryStatsAppService = App.ServiceProvider?.GetService(typeof(LibraryStatsApplicationService)) as LibraryStatsApplicationService
-                    ?? new LibraryStatsApplicationService(sharedStatsRepo);
+                    ?? new LibraryStatsApplicationService(sharedStatsRepo, trackRepository: sharedTrackRepo);
                 LibraryStats = new Presentation.ViewModels.LibraryStatsViewModel(
                     libraryStatsAppService,
                     sharedListeningStatsService,

@@ -103,15 +103,20 @@ public class LibraryApplicationService
     }
 
     /// <summary>指定された楽曲のお気に入り状態を項目単位で保存します</summary>
-    /// <param name="track">対象の楽曲</param>
-    /// <param name="entry">登録する項目（解除時はnull）</param>
-    public void SetFavorite(Track track, FavoriteTrackEntry? entry)
+    /// <param name="trackId">対象の楽曲ID</param>
+    /// <param name="isFavorite">登録する場合は true、解除する場合は false</param>
+    public void SetFavorite(TrackId trackId, bool isFavorite)
     {
+        if (trackId.Value == Guid.Empty)
+        {
+            return;
+        }
+
         try
         {
-            var save = entry != null
-                ? _favoriteRepository.AddOrUpdateAsync(entry)
-                : _favoriteRepository.RemoveAsync(track);
+            var save = isFavorite
+                ? _favoriteRepository.AddAsync(trackId)
+                : _favoriteRepository.RemoveAsync(trackId);
             save.GetAwaiter().GetResult();
         }
         catch (Exception ex)
@@ -120,43 +125,84 @@ public class LibraryApplicationService
         }
     }
 
-    /// <summary>画面で再照合したメタデータの差分を保存します</summary>
-    /// <param name="changes">お気に入りの変更項目</param>
-    public void SaveFavoriteMetadata(IReadOnlyList<FavoriteMetadataChange> changes)
+    /// <summary>
+    /// お気に入りエントリ一覧とトラック一覧を <see cref="TrackId"/> で突き合わせて各トラックの <see cref="Track.IsFavorite"/> を更新し、
+    /// お気に入り登録順で一致したトラック一覧を返します
+    /// </summary>
+    /// <param name="entries">お気に入りエントリ一覧</param>
+    /// <param name="tracks">照合対象のトラック一覧</param>
+    /// <returns>お気に入り登録順に並んだ一致トラック一覧</returns>
+    public static IReadOnlyList<Track> ApplyFavorites(
+        IReadOnlyList<FavoriteTrackEntry> entries,
+        IReadOnlyList<Track> tracks)
     {
-        if (changes.Count == 0) return;
-        try
+        ArgumentNullException.ThrowIfNull(entries);
+        ArgumentNullException.ThrowIfNull(tracks);
+
+        if (tracks.Count == 0)
         {
-            _favoriteRepository.UpdateMetadataAsync(changes).GetAwaiter().GetResult();
+            return Array.Empty<Track>();
         }
-        catch (Exception ex)
+
+        var favoriteIds = new HashSet<TrackId>(entries.Count);
+        foreach (var entry in entries)
         {
-            System.Diagnostics.Trace.TraceWarning(ex.Message);
+            if (entry != null && entry.TrackId.Value != Guid.Empty)
+            {
+                favoriteIds.Add(entry.TrackId);
+            }
         }
+
+        var tracksById = new Dictionary<TrackId, Track>(tracks.Count);
+        foreach (var track in tracks)
+        {
+            if (track == null)
+            {
+                continue;
+            }
+
+            bool isFavorite = favoriteIds.Contains(track.Id);
+            track.SetFavorite(isFavorite);
+            if (isFavorite)
+            {
+                tracksById.TryAdd(track.Id, track);
+            }
+        }
+
+        if (tracksById.Count == 0)
+        {
+            return Array.Empty<Track>();
+        }
+
+        var matched = new List<Track>(tracksById.Count);
+        var added = new HashSet<TrackId>(tracksById.Count);
+        foreach (var entry in entries)
+        {
+            if (entry != null &&
+                added.Add(entry.TrackId) &&
+                tracksById.TryGetValue(entry.TrackId, out var matchedTrack))
+            {
+                matched.Add(matchedTrack);
+            }
+        }
+
+        return matched;
     }
 
     /// <summary>
-    /// お気に入りエントリと指定されたトラック一覧を照合してIsFavoriteを反映し、パスやメタデータの差分があれば永続化します
+    /// お気に入りエントリと指定されたトラック一覧を <see cref="TrackId"/> 集合で突き合わせて <see cref="Track.IsFavorite"/> を反映します
     /// </summary>
     /// <param name="tracks">照合対象のトラック一覧</param>
     /// <param name="cancellationToken">キャンセレーショントークン</param>
-    /// <returns>照合および更新結果</returns>
-    public async Task<FavoriteReconciliationResult> ReconcileFavoritesAsync(
+    /// <returns>お気に入り登録順に並んだ一致トラック一覧</returns>
+    public async Task<IReadOnlyList<Track>> ReconcileFavoritesAsync(
         IReadOnlyList<Track> tracks,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(tracks);
 
         var entries = await GetFavoriteEntriesAsync(cancellationToken).ConfigureAwait(false);
-        var result = FavoriteTrackMatcher.Reconcile(entries, tracks);
-        if (result.HasEntryChanges)
-        {
-            var changes = entries.Zip(result.UpdatedEntries, (original, updated) => new FavoriteMetadataChange(original, updated))
-                .Where(change => !ReferenceEquals(change.Original, change.Updated)).ToList();
-            await _favoriteRepository.UpdateMetadataAsync(changes, cancellationToken).ConfigureAwait(false);
-        }
-
-        return result;
+        return ApplyFavorites(entries, tracks);
     }
 
     /// <summary>
@@ -491,8 +537,8 @@ public class LibraryApplicationService
 
         // お気に入り永続化データ（favorites.json）を正本として最新の IsFavorite 状態をメモリ上で反映する（読み取り専用のため書き込みは行わない）
         var favoriteEntries = await GetFavoriteEntriesAsync(cancellationToken).ConfigureAwait(false);
-        var reconciliation = FavoriteTrackMatcher.Reconcile(favoriteEntries, allTracks);
-        var favoriteTrackIds = reconciliation.MatchedTracks
+        var matchedFavorites = ApplyFavorites(favoriteEntries, allTracks);
+        var favoriteTrackIds = matchedFavorites
             .Select(t => t.Id)
             .ToHashSet();
 
@@ -653,7 +699,7 @@ public class LibraryApplicationService
         if (query.IncludeTracks)
         {
             var favoriteEntries = await GetFavoriteEntriesAsync(cancellationToken).ConfigureAwait(false);
-            FavoriteTrackMatcher.Reconcile(favoriteEntries, allTracks);
+            ApplyFavorites(favoriteEntries, allTracks);
         }
 
         IEnumerable<Album> filtered = AggregateAlbums(allTracks);
@@ -714,7 +760,7 @@ public class LibraryApplicationService
 
         // お気に入り永続化データ（favorites.json）を正本として全曲で読み取り専用照合を行い、最新の IsFavorite を反映する
         var favoriteEntries = await GetFavoriteEntriesAsync(cancellationToken).ConfigureAwait(false);
-        FavoriteTrackMatcher.Reconcile(favoriteEntries, tracks);
+        ApplyFavorites(favoriteEntries, tracks);
         var resolvedIdentities = AlbumGroupingResolver.ResolveAndApply(tracks);
 
         var matchingTracks = tracks
@@ -809,11 +855,11 @@ public class LibraryApplicationService
         bool newFavoriteState = !track.IsFavorite;
         if (newFavoriteState)
         {
-            await _favoriteRepository.AddOrUpdateAsync(FavoriteTrackEntry.FromTrack(track), cancellationToken).ConfigureAwait(false);
+            await _favoriteRepository.AddAsync(track.Id, cancellationToken).ConfigureAwait(false);
         }
         else
         {
-            await _favoriteRepository.RemoveAsync(track, cancellationToken).ConfigureAwait(false);
+            await _favoriteRepository.RemoveAsync(track.Id, cancellationToken).ConfigureAwait(false);
         }
 
         track.SetFavorite(newFavoriteState);
@@ -832,18 +878,18 @@ public class LibraryApplicationService
     {
         ArgumentNullException.ThrowIfNull(track);
 
-        bool currentlyFavorite = await _favoriteRepository.ContainsAsync(track, cancellationToken).ConfigureAwait(false);
+        bool currentlyFavorite = await _favoriteRepository.ContainsAsync(track.Id, cancellationToken).ConfigureAwait(false);
         bool changed = currentlyFavorite != isFavorite;
 
         if (changed)
         {
             if (isFavorite)
             {
-                await _favoriteRepository.AddOrUpdateAsync(FavoriteTrackEntry.FromTrack(track), cancellationToken).ConfigureAwait(false);
+                await _favoriteRepository.AddAsync(track.Id, cancellationToken).ConfigureAwait(false);
             }
             else
             {
-                await _favoriteRepository.RemoveAsync(track, cancellationToken).ConfigureAwait(false);
+                await _favoriteRepository.RemoveAsync(track.Id, cancellationToken).ConfigureAwait(false);
             }
         }
 
@@ -859,7 +905,6 @@ public class LibraryApplicationService
     public async Task<IReadOnlyList<Track>> GetFavoritesAsync(CancellationToken cancellationToken = default)
     {
         var allTracks = await _trackRepository.GetAvailableAsync(cancellationToken).ConfigureAwait(false);
-        var result = await ReconcileFavoritesAsync(allTracks, cancellationToken).ConfigureAwait(false);
-        return result.MatchedTracks;
+        return await ReconcileFavoritesAsync(allTracks, cancellationToken).ConfigureAwait(false);
     }
 }

@@ -309,16 +309,16 @@ public sealed class LibraryViewModelTests : IDisposable
         var removed = new Track { Title = "Removed", Artist = "Artist", FilePath = "C:/Music/removed.flac" };
         var external = new Track { Title = "External", FilePath = "C:/Music/external.flac" };
         var local = new Track { Title = "Local", FilePath = "C:/Music/local.flac" };
-        await first.AddOrUpdateAsync(FavoriteTrackEntry.FromTrack(moved));
-        await first.AddOrUpdateAsync(FavoriteTrackEntry.FromTrack(removed));
+        await first.AddAsync(moved.Id);
+        await first.AddAsync(removed.Id);
         using var sut = CreateViewModel(first);
-        await second.AddOrUpdateAsync(FavoriteTrackEntry.FromTrack(external));
-        await second.RemoveAsync(removed);
+        await second.AddAsync(external.Id);
+        await second.RemoveAsync(removed.Id);
 
         // Act
         sut.ToggleFavorite(local);
-        Assert.True(await second.ContainsAsync(external));
-        Assert.True(await second.ContainsAsync(local));
+        Assert.True(await second.ContainsAsync(external.Id));
+        Assert.True(await second.ContainsAsync(local.Id));
         sut.ToggleFavorite(local);
         moved.FilePath = "C:/Music/new.flac";
         removed.Title = "Changed after removal";
@@ -329,8 +329,8 @@ public sealed class LibraryViewModelTests : IDisposable
         // Assert
         var saved = await second.GetAllAsync();
         Assert.Equal(2, saved.Count);
-        Assert.Contains(saved, e => e.LastKnownFilePath == external.FilePath);
-        Assert.Contains(saved, e => e.LastKnownFilePath == moved.FilePath);
+        Assert.Contains(saved, e => e.TrackId == external.Id);
+        Assert.Contains(saved, e => e.TrackId == moved.Id);
     }
 
     /// <summary>
@@ -340,26 +340,22 @@ public sealed class LibraryViewModelTests : IDisposable
     public void SyncFavoritesWithLibraryTracksおよびGetFavoriteTracks_フォルダ移動および拡張子変更後_メタデータ一致でお気に入り復元およびパス自動更新されること()
     {
         // Arrange
-        List<FavoriteTrackEntry>? savedEntries = null;
+        var sharedTrackId = TrackId.New();
         _favoriteRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(new[]
             {
-                new FavoriteTrackEntry("Midnight City", "M83", "Hurry Up, We're Dreaming", 2, 243.5, @"C:\Old\02_Midnight_City.mp3", DateTime.Now)
+                new FavoriteTrackEntry(sharedTrackId, DateTime.Now)
             });
-        _favoriteRepoMock.Setup(r => r.UpdateMetadataAsync(It.IsAny<IReadOnlyList<FavoriteMetadataChange>>(), It.IsAny<CancellationToken>()))
-            .Callback<IReadOnlyList<FavoriteMetadataChange>, CancellationToken>((changes, _) => savedEntries = changes.Select(c => c.Updated).ToList())
-            .Returns(Task.CompletedTask);
 
         using var sut = CreateViewModel();
-        var movedFlacTrack = new Track
-        {
-            FilePath = @"D:\Music\M83\02_Midnight_City.flac",
-            Title = "Midnight City",
-            Artist = "M83",
-            Album = "Hurry Up, We're Dreaming",
-            TrackNumber = 2,
-            Duration = TimeSpan.FromSeconds(243.8)
-        };
+        var movedFlacTrack = new Track(
+            id: sharedTrackId,
+            filePath: AudioPath.Create(@"D:\Music\M83\02_Midnight_City.flac"),
+            title: "Midnight City",
+            artist: "M83",
+            album: "Hurry Up, We're Dreaming",
+            duration: TimeSpan.FromSeconds(243.8),
+            trackNumber: 2);
         sut.Tracks.Add(movedFlacTrack);
 
         // Act
@@ -370,47 +366,40 @@ public sealed class LibraryViewModelTests : IDisposable
         Assert.True(movedFlacTrack.IsFavorite);
         Assert.Single(favoriteTracks);
         Assert.Same(movedFlacTrack, favoriteTracks[0]);
-        Assert.NotNull(savedEntries);
-        Assert.Single(savedEntries);
-        Assert.Equal(@"D:\Music\M83\02_Midnight_City.flac", savedEntries[0].LastKnownFilePath);
     }
 
     /// <summary>
-    /// タグ未設定曲やタグ編集直後の楽曲でも、LastKnownFilePathフォールバックによりお気に入り登録が維持されメタデータが最新化されることを検証します。
+    /// タグ未設定曲やタグ編集直後の楽曲でも、TrackId 一致によりお気に入り登録が維持されることを検証します。
     /// </summary>
     [Fact]
-    public void SyncFavoritesWithLibraryTracks_タグ編集直後およびタグ未設定曲_LastKnownFilePathフォールバックでお気に入りが維持されること()
+    public void SyncFavoritesWithLibraryTracks_タグ編集直後およびタグ未設定曲_TrackId一致でお気に入りが維持されること()
     {
         // Arrange
-        List<FavoriteTrackEntry>? savedEntries = null;
+        var editedId = TrackId.New();
+        var untaggedId = TrackId.New();
         _favoriteRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(new[]
             {
-                new FavoriteTrackEntry("Old Title", "Old Artist", "Old Album", 1, 200.0, @"D:\Music\Edited.flac", DateTime.Now),
-                new FavoriteTrackEntry("Track01", "Unknown Artist", "Unknown Album", 0, 150.0, @"D:\Music\Untagged\Track01.mp3", DateTime.Now)
+                new FavoriteTrackEntry(editedId, DateTime.Now),
+                new FavoriteTrackEntry(untaggedId, DateTime.Now)
             });
-        _favoriteRepoMock.Setup(r => r.UpdateMetadataAsync(It.IsAny<IReadOnlyList<FavoriteMetadataChange>>(), It.IsAny<CancellationToken>()))
-            .Callback<IReadOnlyList<FavoriteMetadataChange>, CancellationToken>((changes, _) => savedEntries = changes.Select(c => c.Updated).ToList())
-            .Returns(Task.CompletedTask);
 
         using var sut = CreateViewModel();
-        var editedTrack = new Track
-        {
-            FilePath = @"D:\Music\Edited.flac",
-            Title = "Renamed Title",
-            Artist = "Renamed Artist",
-            Album = "Renamed Album",
-            TrackNumber = 1,
-            Duration = TimeSpan.FromSeconds(200.0)
-        };
-        var untaggedTrack = new Track
-        {
-            FilePath = @"D:\Music\Untagged\Track01.mp3",
-            Title = "Track01",
-            Artist = "Unknown Artist",
-            Album = "Unknown Album",
-            Duration = TimeSpan.FromSeconds(150.0)
-        };
+        var editedTrack = new Track(
+            id: editedId,
+            filePath: AudioPath.Create(@"D:\Music\Edited.flac"),
+            title: "Renamed Title",
+            artist: "Renamed Artist",
+            album: "Renamed Album",
+            duration: TimeSpan.FromSeconds(200.0),
+            trackNumber: 1);
+        var untaggedTrack = new Track(
+            id: untaggedId,
+            filePath: AudioPath.Create(@"D:\Music\Untagged\Track01.mp3"),
+            title: "Track01",
+            artist: "Unknown Artist",
+            album: "Unknown Album",
+            duration: TimeSpan.FromSeconds(150.0));
         sut.Tracks.Add(editedTrack);
         sut.Tracks.Add(untaggedTrack);
 
@@ -420,8 +409,6 @@ public sealed class LibraryViewModelTests : IDisposable
         // Assert
         Assert.True(editedTrack.IsFavorite);
         Assert.True(untaggedTrack.IsFavorite);
-        Assert.NotNull(savedEntries);
-        Assert.Equal("Renamed Title", savedEntries[0].Title);
     }
 
     /// <summary>
@@ -433,24 +420,23 @@ public sealed class LibraryViewModelTests : IDisposable
         // Arrange
         using var repository = new JsonFavoriteRepository(Path.Combine(_tempDirectory.FullName, "favorites.json"));
         using var sut = CreateViewModel(repository);
-        var track = new Track
-        {
-            FilePath = @"D:\Music\Song.flac",
-            Title = "Starboy",
-            Artist = "The Weeknd",
-            Album = "Starboy",
-            TrackNumber = 1,
-            Duration = TimeSpan.FromSeconds(230.0)
-        };
-        var duplicateInstance = new Track
-        {
-            FilePath = @"E:\Backup\Song.mp3",
-            Title = "Starboy",
-            Artist = "The Weeknd",
-            Album = "Starboy",
-            TrackNumber = 1,
-            Duration = TimeSpan.FromSeconds(230.0)
-        };
+        var sharedId = TrackId.New();
+        var track = new Track(
+            id: sharedId,
+            filePath: AudioPath.Create(@"D:\Music\Song.flac"),
+            title: "Starboy",
+            artist: "The Weeknd",
+            album: "Starboy",
+            duration: TimeSpan.FromSeconds(230.0),
+            trackNumber: 1);
+        var duplicateInstance = new Track(
+            id: sharedId,
+            filePath: AudioPath.Create(@"E:\Backup\Song.mp3"),
+            title: "Starboy",
+            artist: "The Weeknd",
+            album: "Starboy",
+            duration: TimeSpan.FromSeconds(230.0),
+            trackNumber: 1);
         sut.Tracks.Add(track);
 
         // Act 1: 追加
@@ -460,11 +446,7 @@ public sealed class LibraryViewModelTests : IDisposable
         Assert.True(track.IsFavorite);
         Assert.Single(await repository.GetAllAsync());
         var latestSaved = await repository.GetAllAsync();
-        Assert.Equal("Starboy", latestSaved[0].Title);
-        Assert.Equal("The Weeknd", latestSaved[0].Artist);
-        Assert.Equal("Starboy", latestSaved[0].Album);
-        Assert.Equal(1u, latestSaved[0].TrackNumber);
-        Assert.Equal(230.0, latestSaved[0].DurationSeconds);
+        Assert.Equal(sharedId, latestSaved[0].TrackId);
 
         // Act 2: 別インスタンスで再度お気に入り追加しても重複しないこと
         sut.ToggleFavorite(duplicateInstance);
@@ -525,7 +507,7 @@ public sealed class LibraryViewModelTests : IDisposable
         Assert.False(untaggedA.IsFavorite);
         Assert.True(untaggedB.IsFavorite);
         Assert.Single(await repository.GetAllAsync());
-        Assert.Equal(@"D:\Music\FolderB\Track01.mp3", (await repository.GetAllAsync())[0].LastKnownFilePath);
+        Assert.Equal(untaggedB.Id, (await repository.GetAllAsync())[0].TrackId);
     }
 
     /// <summary>
@@ -724,30 +706,26 @@ public sealed class LibraryViewModelTests : IDisposable
             string newPath = Path.Combine(newDir, "01_FavoriteSong.flac");
             File.WriteAllText(newPath, "flac");
 
-            List<FavoriteTrackEntry>? savedEntries = null;
+            var persistedId = TrackId.New();
             _favoriteRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
                 .ReturnsAsync(new[]
                 {
-                    new FavoriteTrackEntry("Favorite Song", "Fav Artist", "Fav Album", 1, 210.0, oldPath, DateTime.Now)
+                    new FavoriteTrackEntry(persistedId, DateTime.Now)
                 });
-            _favoriteRepoMock.Setup(r => r.UpdateMetadataAsync(It.IsAny<IReadOnlyList<FavoriteMetadataChange>>(), It.IsAny<CancellationToken>()))
-                .Callback<IReadOnlyList<FavoriteMetadataChange>, CancellationToken>((changes, _) => savedEntries = changes.Select(c => c.Updated).ToList())
-                .Returns(Task.CompletedTask);
 
             using var sut = new LibraryViewModel(
                 _libraryAppService,
                 _audioServiceMock.Object,
                 _settingsServiceMock.Object,
                 playlistViewModel: null,
-                trackMetadataLoader: path => new Track
-                {
-                    FilePath = path,
-                    Title = "Favorite Song",
-                    Artist = "Fav Artist",
-                    Album = "Fav Album",
-                    TrackNumber = 1,
-                    Duration = TimeSpan.FromSeconds(210.0)
-                });
+                trackMetadataLoader: path => new Track(
+                    id: persistedId,
+                    filePath: AudioPath.Create(path),
+                    title: "Favorite Song",
+                    artist: "Fav Artist",
+                    album: "Fav Album",
+                    duration: TimeSpan.FromSeconds(210.0),
+                    trackNumber: 1));
 
             // Act
             await sut.LoadLibraryAsync(tempDir);
@@ -755,9 +733,7 @@ public sealed class LibraryViewModelTests : IDisposable
             // Assert
             var loadedTrack = Assert.Single(sut.Tracks);
             Assert.True(loadedTrack.IsFavorite);
-            Assert.NotNull(savedEntries);
-            Assert.Single(savedEntries);
-            Assert.Equal(newPath, savedEntries[0].LastKnownFilePath);
+            Assert.Equal(persistedId, loadedTrack.Id);
         }
         finally
         {

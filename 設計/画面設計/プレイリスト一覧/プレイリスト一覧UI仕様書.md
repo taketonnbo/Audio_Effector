@@ -82,3 +82,4 @@ ListBox内のWrapPanelは仮想化パネルではない。標準の大量コレ�
 - 2ペイン・マスター／ディテール刷新（#736）: `PlaylistSelectorView.xaml` を左ペイン（`260px` リサイズ可能、`SurfacePanelBrush`、`＋ 新規プレイリスト作成`・検索ボックス・ソート `ComboBox`＋昇降順・仮想化 `ListBox`・40×40 2×2 サムネイル＋フォールバック・件数フッター・Empty State）＋右ペイン（選択中プレイリストのコンパクト Hero ヘッダー・楽曲内検索・固定列ヘッダー・仮想化楽曲テーブル）の 2 ペイン統合ビューへ刷新し、旧 `PlaylistTracksView` を統合廃止。英語表記を全廃し、`CommonControlStyles.xaml` および半透明サーフェス規約へ完全準拠。
 - D&D曲順並び替え実装（#737）: 右ペイン楽曲行のドラッグハンドル（`≡`）・`NeonCyanBrush` 挿入インジケーターによる D&D 並び替え・即時永続化・サムネイル再計算・検索中無効化を追加。
 - 追加ダイアログ連携同期（#738）: `PlaylistViewModel.ShowAddTracksDialog` から複数曲追加時の件数（`tracks.Count`）を `PlaylistSelectionDialog` へ渡すよう更新。
+- 参照キー統一同期（#810）: `PlaylistViewModel` のお気に入り状態適用を `TrackId` ベースへ統一（UI レイアウト・操作仕様への変更なし）。

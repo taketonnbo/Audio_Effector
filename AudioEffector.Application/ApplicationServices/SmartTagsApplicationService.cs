@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using AudioEffector.Domain.Entities;
 using AudioEffector.Domain.Repositories;
+using AudioEffector.Domain.ValueObjects;
 
 namespace AudioEffector.Application.ApplicationServices;
 
@@ -48,44 +49,44 @@ public sealed class SmartTagsApplicationService
     /// <summary>
     /// 指定された楽曲に付与されているタグ一覧を取得します
     /// </summary>
-    /// <param name="filePath">楽曲ファイルパス</param>
+    /// <param name="trackId">楽曲ID</param>
     /// <returns>付与済みタグ名一覧</returns>
-    public IReadOnlyList<string> GetTagsForTrack(string? filePath)
+    public IReadOnlyList<string> GetTagsForTrack(TrackId trackId)
     {
-        if (string.IsNullOrWhiteSpace(filePath))
+        if (trackId.Value == Guid.Empty)
         {
             return Array.Empty<string>();
         }
 
         TrackTagData data = _tagRepository.Load();
-        return data.GetTags(filePath);
+        return data.GetTags(trackId);
     }
 
     /// <summary>
     /// 指定された単一楽曲へカスタムタグを追加します
     /// </summary>
-    /// <param name="filePath">対象楽曲のファイルパス</param>
+    /// <param name="trackId">対象楽曲のトラックID</param>
     /// <param name="rawTag">追加するタグ文字列</param>
     /// <returns>新規に追加された場合は true</returns>
-    public bool AddTagToTrack(string? filePath, string? rawTag)
+    public bool AddTagToTrack(TrackId trackId, string? rawTag)
     {
-        if (string.IsNullOrWhiteSpace(filePath))
+        if (trackId.Value == Guid.Empty)
         {
             return false;
         }
 
-        return AddTagToTracks([filePath], rawTag) > 0;
+        return AddTagToTracks([trackId], rawTag) > 0;
     }
 
     /// <summary>
     /// 指定された複数楽曲（アルバム全曲など）へカスタムタグを一括追加します
     /// </summary>
-    /// <param name="filePaths">対象楽曲ファイルパス一覧</param>
+    /// <param name="trackIds">対象楽曲のトラックID一覧</param>
     /// <param name="rawTag">追加するタグ文字列</param>
     /// <returns>新規にタグが追加された楽曲数</returns>
-    public int AddTagToTracks(IEnumerable<string>? filePaths, string? rawTag)
+    public int AddTagToTracks(IEnumerable<TrackId>? trackIds, string? rawTag)
     {
-        if (filePaths == null)
+        if (trackIds == null)
         {
             return 0;
         }
@@ -96,11 +97,11 @@ public sealed class SmartTagsApplicationService
             return 0;
         }
 
-        List<string> distinctPaths = filePaths
-            .Where(p => !string.IsNullOrWhiteSpace(p))
-            .Distinct(StringComparer.OrdinalIgnoreCase)
+        List<TrackId> distinctIds = trackIds
+            .Where(id => id.Value != Guid.Empty)
+            .Distinct()
             .ToList();
-        if (distinctPaths.Count == 0)
+        if (distinctIds.Count == 0)
         {
             return 0;
         }
@@ -109,9 +110,9 @@ public sealed class SmartTagsApplicationService
         _tagRepository.Update(data =>
         {
             string canonicalTag = ResolveCanonicalTagName(data, normalized);
-            foreach (string path in distinctPaths)
+            foreach (TrackId id in distinctIds)
             {
-                if (data.AddTag(path, canonicalTag))
+                if (data.AddTag(id, canonicalTag))
                 {
                     addedCount++;
                 }
@@ -129,28 +130,28 @@ public sealed class SmartTagsApplicationService
     /// <summary>
     /// 指定された単一楽曲からカスタムタグを削除します
     /// </summary>
-    /// <param name="filePath">対象楽曲のファイルパス</param>
+    /// <param name="trackId">対象楽曲のトラックID</param>
     /// <param name="rawTag">削除するタグ文字列</param>
     /// <returns>削除された場合は true</returns>
-    public bool RemoveTagFromTrack(string? filePath, string? rawTag)
+    public bool RemoveTagFromTrack(TrackId trackId, string? rawTag)
     {
-        if (string.IsNullOrWhiteSpace(filePath))
+        if (trackId.Value == Guid.Empty)
         {
             return false;
         }
 
-        return RemoveTagFromTracks([filePath], rawTag) > 0;
+        return RemoveTagFromTracks([trackId], rawTag) > 0;
     }
 
     /// <summary>
     /// 指定された複数楽曲（アルバム全曲など）からカスタムタグを一括削除します
     /// </summary>
-    /// <param name="filePaths">対象楽曲ファイルパス一覧</param>
+    /// <param name="trackIds">対象楽曲のトラックID一覧</param>
     /// <param name="rawTag">削除するタグ文字列</param>
     /// <returns>タグが削除された楽曲数</returns>
-    public int RemoveTagFromTracks(IEnumerable<string>? filePaths, string? rawTag)
+    public int RemoveTagFromTracks(IEnumerable<TrackId>? trackIds, string? rawTag)
     {
-        if (filePaths == null)
+        if (trackIds == null)
         {
             return 0;
         }
@@ -161,11 +162,11 @@ public sealed class SmartTagsApplicationService
             return 0;
         }
 
-        List<string> distinctPaths = filePaths
-            .Where(p => !string.IsNullOrWhiteSpace(p))
-            .Distinct(StringComparer.OrdinalIgnoreCase)
+        List<TrackId> distinctIds = trackIds
+            .Where(id => id.Value != Guid.Empty)
+            .Distinct()
             .ToList();
-        if (distinctPaths.Count == 0)
+        if (distinctIds.Count == 0)
         {
             return 0;
         }
@@ -173,9 +174,9 @@ public sealed class SmartTagsApplicationService
         int removedCount = 0;
         _tagRepository.Update(data =>
         {
-            foreach (string path in distinctPaths)
+            foreach (TrackId id in distinctIds)
             {
-                if (data.RemoveTag(path, normalized))
+                if (data.RemoveTag(id, normalized))
                 {
                     removedCount++;
                 }
@@ -203,25 +204,24 @@ public sealed class SmartTagsApplicationService
             return Array.Empty<TagSummary>();
         }
 
-        HashSet<string>? allowedPaths = null;
+        HashSet<TrackId>? allowedTrackIds = null;
         if (libraryTracks != null)
         {
-            allowedPaths = new HashSet<string>(
+            allowedTrackIds = new HashSet<TrackId>(
                 libraryTracks
-                    .Where(t => !string.IsNullOrWhiteSpace(t.FilePath))
-                    .Select(t => t.FilePath),
-                StringComparer.OrdinalIgnoreCase);
+                    .Where(t => t != null && t.Id.Value != Guid.Empty)
+                    .Select(t => t.Id));
 
-            if (allowedPaths.Count == 0)
+            if (allowedTrackIds.Count == 0)
             {
                 return Array.Empty<TagSummary>();
             }
         }
 
         var counts = new Dictionary<string, (string DisplayTag, int Count)>(StringComparer.OrdinalIgnoreCase);
-        foreach (KeyValuePair<string, List<string>> entry in data.TrackTags)
+        foreach (KeyValuePair<TrackId, List<string>> entry in data.TrackTags)
         {
-            if (allowedPaths != null && !allowedPaths.Contains(entry.Key))
+            if (allowedTrackIds != null && !allowedTrackIds.Contains(entry.Key))
             {
                 continue;
             }
@@ -324,21 +324,21 @@ public sealed class SmartTagsApplicationService
         }
 
         var matched = new List<Track>();
-        var seenFilePaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var seenTrackIds = new HashSet<TrackId>();
 
         foreach (Track track in libraryTracks)
         {
-            if (track == null || string.IsNullOrWhiteSpace(track.FilePath))
+            if (track == null || track.Id.Value == Guid.Empty)
             {
                 continue;
             }
 
-            if (!seenFilePaths.Add(track.FilePath))
+            if (!seenTrackIds.Add(track.Id))
             {
                 continue;
             }
 
-            if (!data.TrackTags.TryGetValue(track.FilePath, out List<string>? trackTags) || trackTags.Count == 0)
+            if (!data.TrackTags.TryGetValue(track.Id, out List<string>? trackTags) || trackTags.Count == 0)
             {
                 continue;
             }

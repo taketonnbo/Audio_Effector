@@ -126,13 +126,13 @@ public sealed class JsonRepositoryConcurrencyAndDiTests : IDisposable
         Assert.Empty(await sut.GetAllAsync());
 
         // Act
-        var entry = FavoriteTrackEntry.FromTrack(CreateSampleTrack("FavTrack"));
-        await writer.AddOrUpdateAsync(entry);
+        var track = CreateSampleTrack("FavTrack");
+        await writer.AddAsync(track.Id);
         var actual = await sut.GetAllAsync();
 
         // Assert
         Assert.Single(actual);
-        Assert.Equal("FavTrack", actual[0].Title);
+        Assert.Equal(track.Id, actual[0].TrackId);
     }
 
     /// <summary>
@@ -149,13 +149,14 @@ public sealed class JsonRepositoryConcurrencyAndDiTests : IDisposable
         Assert.Empty(sut.Load());
 
         // Act
-        var recent = new RecentTrackEntry(CreateSampleTrack("RecentTrack"), new DateTime(2026, 11, 24, 22, 0, 0));
+        var recentTrackId = TrackId.New();
+        var recent = new RecentTrackEntry(recentTrackId, new DateTime(2026, 11, 24, 22, 0, 0));
         writer.Save([recent]);
         var actual = sut.Load();
 
         // Assert
         Assert.Single(actual);
-        Assert.Equal("RecentTrack", actual[0].Title);
+        Assert.Equal(recentTrackId, actual[0].TrackId);
     }
 
     /// <summary>
@@ -279,7 +280,7 @@ public sealed class JsonRepositoryConcurrencyAndDiTests : IDisposable
         Task[] tasks = entries.Select(async entry =>
         {
             using var repo = new JsonFavoriteRepository(filePath);
-            await repo.AddOrUpdateAsync(entry);
+            await repo.AddAsync(entry.TrackId);
         }).ToArray();
 
         await Task.WhenAll(tasks);
@@ -433,9 +434,9 @@ public sealed class JsonRepositoryConcurrencyAndDiTests : IDisposable
         Track sampleTrack = CreateSampleTrack("DiTrack");
         await trackRepo.SaveAsync(sampleTrack);
         await playlistRepo.SaveAsync(new UserPlaylist(PlaylistId.New(), "DiPlaylist", [sampleTrack.Id], DateTime.UtcNow, DateTime.UtcNow));
-        await favoriteRepo.AddOrUpdateAsync(FavoriteTrackEntry.FromTrack(sampleTrack));
-        recentRepo.Save([new RecentTrackEntry(sampleTrack, DateTime.UtcNow)]);
-        tagRepo.Update(d => d.AddTag(sampleTrack.FilePath, "DiTag"));
+        await favoriteRepo.AddAsync(sampleTrack.Id);
+        recentRepo.Save([new RecentTrackEntry(sampleTrack.Id, DateTime.UtcNow)]);
+        tagRepo.Update(d => d.AddTag(sampleTrack.Id, "DiTag"));
 
         var appSettings = new AppSettings { Volume = 0.77f };
         await settingsService.SaveSettingsAsync(appSettings);

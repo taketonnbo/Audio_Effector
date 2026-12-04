@@ -111,7 +111,7 @@ public partial class RecentView : UserControl
 
         // お気に入りボタン・スクロールバー・空白領域のダブルクリックによる誤再生を防止
         var item = FindClickedHistoryItem(e.OriginalSource as DependencyObject);
-        if (item?.DataContext is RecentTrackEntry entry &&
+        if (item?.DataContext is RecentTrackItemViewModel entry &&
             viewModel.PlayEntryCommand.CanExecute(entry))
         {
             viewModel.PlayEntryCommand.Execute(entry);

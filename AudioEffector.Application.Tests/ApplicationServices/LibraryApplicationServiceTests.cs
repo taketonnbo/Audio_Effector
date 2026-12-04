@@ -228,7 +228,7 @@ public sealed class LibraryApplicationServiceTests : IDisposable
         mockFavRepo.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(new[]
             {
-                new FavoriteTrackEntry("Track 1", "Artist A", "Album X", 1, 180.0, @"C:\Old\Track1.mp3", DateTime.Now)
+                new FavoriteTrackEntry(t1.Id, DateTime.Now)
             });
 
         var mockEventBus = new Mock<IEventBus>();
@@ -243,11 +243,6 @@ public sealed class LibraryApplicationServiceTests : IDisposable
         Assert.Equal(2, albumX.Tracks.Count);
         Assert.True(albumX.Tracks.First(t => t.Id == t1.Id).IsFavorite);
         Assert.False(albumX.Tracks.First(t => t.Id == t2.Id).IsFavorite);
-        mockFavRepo.Verify(
-            r => r.UpdateMetadataAsync(
-                It.Is<IReadOnlyList<FavoriteMetadataChange>>(list => list.Count == 1 && list[0].Updated.LastKnownFilePath == @"D:\Moved\Track1.flac"),
-                It.IsAny<CancellationToken>()),
-            Times.Once);
     }
 
     /// <summary>
@@ -273,9 +268,7 @@ public sealed class LibraryApplicationServiceTests : IDisposable
         Assert.NotNull(actual);
         Assert.True(actual.IsFavorite);
         mockFavRepo.Verify(
-            r => r.AddOrUpdateAsync(
-                It.Is<FavoriteTrackEntry>(e => e.Title == "Song A" && e.Artist == "Artist A" && e.Album == "Album A" && e.LastKnownFilePath == track.FilePath),
-                It.IsAny<CancellationToken>()),
+            r => r.AddAsync(track.Id, It.IsAny<CancellationToken>()),
             Times.Once);
         mockTrackRepo.Verify(r => r.SaveAsync(track, It.IsAny<CancellationToken>()), Times.Once);
     }
@@ -302,7 +295,7 @@ public sealed class LibraryApplicationServiceTests : IDisposable
         // Assert
         Assert.NotNull(actual);
         Assert.False(actual.IsFavorite);
-        mockFavRepo.Verify(r => r.RemoveAsync(track, It.IsAny<CancellationToken>()), Times.Once);
+        mockFavRepo.Verify(r => r.RemoveAsync(track.Id, It.IsAny<CancellationToken>()), Times.Once);
         mockTrackRepo.Verify(r => r.SaveAsync(track, It.IsAny<CancellationToken>()), Times.Once);
     }
 
@@ -322,7 +315,7 @@ public sealed class LibraryApplicationServiceTests : IDisposable
         mockFavRepo.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(new[]
             {
-                new FavoriteTrackEntry("Old Title", "Old Artist", "Old Album", 1, 180.0, @"D:\Music\Track.flac", DateTime.Now)
+                new FavoriteTrackEntry(editedTrack.Id, DateTime.Now)
             });
 
         var mockEventBus = new Mock<IEventBus>();
@@ -335,11 +328,6 @@ public sealed class LibraryApplicationServiceTests : IDisposable
         Assert.Single(favorites);
         Assert.Same(editedTrack, favorites[0]);
         Assert.True(editedTrack.IsFavorite);
-        mockFavRepo.Verify(
-            r => r.UpdateMetadataAsync(
-                It.Is<IReadOnlyList<FavoriteMetadataChange>>(list => list.Count == 1 && list[0].Updated.Title == "Updated Title"),
-                It.IsAny<CancellationToken>()),
-            Times.Once);
     }
 
     /// <summary>
@@ -360,7 +348,7 @@ public sealed class LibraryApplicationServiceTests : IDisposable
         var mockFavRepo = new Mock<IFavoriteRepository>();
         mockFavRepo.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync([
-                new FavoriteTrackEntry("Track 1", "Artist A", "Album X", 1, 200.0, @"D:\OldPath\1.mp3", DateTime.UtcNow),
+                new FavoriteTrackEntry(track1.Id, DateTime.UtcNow),
                 FavoriteTrackEntry.FromTrack(track2),
             ]);
 
@@ -386,9 +374,6 @@ public sealed class LibraryApplicationServiceTests : IDisposable
         Track returned = Assert.Single(actual.Tracks);
         Assert.Equal("Track 2", returned.Title);
         Assert.True(returned.IsFavorite);
-        mockFavRepo.Verify(
-            r => r.UpdateMetadataAsync(It.IsAny<IReadOnlyList<FavoriteMetadataChange>>(), It.IsAny<CancellationToken>()),
-            Times.Never);
     }
 
     /// <summary>
@@ -437,14 +422,7 @@ public sealed class LibraryApplicationServiceTests : IDisposable
             trackNumber: 1,
             genre: "Rock");
 
-        var favoriteEntry = new FavoriteTrackEntry(
-            title: "Original",
-            artist: "Shared Artist",
-            album: "Shared Album",
-            trackNumber: 1,
-            durationSeconds: 200.0,
-            lastKnownFilePath: @"C:\Music\original_path.flac",
-            addedAt: DateTime.UtcNow);
+        var favoriteEntry = new FavoriteTrackEntry(originalTrack.Id, DateTime.UtcNow);
 
         var mockTrackRepo = new Mock<ITrackRepository>();
         mockTrackRepo.Setup(r => r.GetAvailableAsync(It.IsAny<CancellationToken>()))
@@ -653,7 +631,7 @@ public sealed class LibraryApplicationServiceTests : IDisposable
         var mockFavRepo = new Mock<IFavoriteRepository>();
         mockFavRepo.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync([
-                new FavoriteTrackEntry("Track 1", "Artist A", "Album Fav", 1, 180.0, @"D:\OldPath\fav1.mp3", DateTime.UtcNow)
+                new FavoriteTrackEntry(t1.Id, DateTime.UtcNow)
             ]);
 
         var sut = new LibraryApplicationService(mockTrackRepo.Object, mockFavRepo.Object, new FakeMetadataExtractor(), new Mock<IEventBus>().Object);
@@ -665,9 +643,6 @@ public sealed class LibraryApplicationServiceTests : IDisposable
         Assert.NotNull(actual);
         Assert.True(Assert.Single(actual.Tracks, t => t.Id == t1.Id).IsFavorite);
         Assert.False(Assert.Single(actual.Tracks, t => t.Id == t2.Id).IsFavorite);
-        mockFavRepo.Verify(
-            r => r.UpdateMetadataAsync(It.IsAny<IReadOnlyList<FavoriteMetadataChange>>(), It.IsAny<CancellationToken>()),
-            Times.Never);
     }
 
     /// <summary>
@@ -718,9 +693,6 @@ public sealed class LibraryApplicationServiceTests : IDisposable
         Assert.Equal(2024u, album.Year);
         Assert.Equal(3, album.TrackCount);
         Assert.True(Assert.Single(album.Tracks, t => t.Id == t2.Id).IsFavorite);
-        mockFavRepo.Verify(
-            r => r.UpdateMetadataAsync(It.IsAny<IReadOnlyList<FavoriteMetadataChange>>(), It.IsAny<CancellationToken>()),
-            Times.Never);
     }
 
     /// <summary>

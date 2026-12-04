@@ -2422,11 +2422,11 @@ public sealed class PlaybackIpcCommandHandlerTests
         var track = CreateTrack(TrackId.New(), @"C:\Music\Jazz\Current.flac", "Current Song", "Miles Trio", "Midnight Sessions");
         bool storedFavorite = false;
         var favRepo = new Mock<IFavoriteRepository>();
-        favRepo.Setup(r => r.ContainsAsync(track, It.IsAny<CancellationToken>())).ReturnsAsync(() => storedFavorite);
-        favRepo.Setup(r => r.AddOrUpdateAsync(It.IsAny<FavoriteTrackEntry>(), It.IsAny<CancellationToken>()))
+        favRepo.Setup(r => r.ContainsAsync(track.Id, It.IsAny<CancellationToken>())).ReturnsAsync(() => storedFavorite);
+        favRepo.Setup(r => r.AddAsync(track.Id, It.IsAny<CancellationToken>()))
             .Callback(() => storedFavorite = true)
             .Returns(Task.CompletedTask);
-        favRepo.Setup(r => r.RemoveAsync(track, It.IsAny<CancellationToken>()))
+        favRepo.Setup(r => r.RemoveAsync(track.Id, It.IsAny<CancellationToken>()))
             .Callback(() => storedFavorite = false)
             .Returns(Task.CompletedTask);
 
@@ -2482,8 +2482,8 @@ public sealed class PlaybackIpcCommandHandlerTests
 
         Assert.True(recordingDispatcher.InvokeCount >= 6);
         Assert.Equal(3, syncedHistory.Count);
-        favRepo.Verify(r => r.AddOrUpdateAsync(It.IsAny<FavoriteTrackEntry>(), It.IsAny<CancellationToken>()), Times.Once);
-        favRepo.Verify(r => r.RemoveAsync(track, It.IsAny<CancellationToken>()), Times.Once);
+        favRepo.Verify(r => r.AddAsync(track.Id, It.IsAny<CancellationToken>()), Times.Once);
+        favRepo.Verify(r => r.RemoveAsync(track.Id, It.IsAny<CancellationToken>()), Times.Once);
     }
 
     /// <summary>
@@ -2495,8 +2495,8 @@ public sealed class PlaybackIpcCommandHandlerTests
         // Arrange
         var track = CreateTrack(TrackId.New(), @"C:\Music\Jazz\Paused.flac", "Paused Song", "Artist", "Album");
         var favRepo = new Mock<IFavoriteRepository>();
-        favRepo.Setup(r => r.ContainsAsync(track, It.IsAny<CancellationToken>())).ReturnsAsync(false);
-        favRepo.Setup(r => r.AddOrUpdateAsync(It.IsAny<FavoriteTrackEntry>(), It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
+        favRepo.Setup(r => r.ContainsAsync(track.Id, It.IsAny<CancellationToken>())).ReturnsAsync(false);
+        favRepo.Setup(r => r.AddAsync(track.Id, It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
 
         var trackRepo = new Mock<ITrackRepository>();
         var libraryService = new LibraryApplicationService(
@@ -2578,8 +2578,8 @@ public sealed class PlaybackIpcCommandHandlerTests
         trackRepo.Setup(r => r.GetByIdAsync(sharedId, It.IsAny<CancellationToken>())).ReturnsAsync(repoTrack);
 
         var favRepo = new Mock<IFavoriteRepository>();
-        favRepo.Setup(r => r.ContainsAsync(repoTrack, It.IsAny<CancellationToken>())).ReturnsAsync(false);
-        favRepo.Setup(r => r.AddOrUpdateAsync(It.IsAny<FavoriteTrackEntry>(), It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
+        favRepo.Setup(r => r.ContainsAsync(repoTrack.Id, It.IsAny<CancellationToken>())).ReturnsAsync(false);
+        favRepo.Setup(r => r.AddAsync(repoTrack.Id, It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
 
         var libraryService = new LibraryApplicationService(
             trackRepo.Object,

@@ -8,6 +8,7 @@ using System.Windows.Input;
 using AudioEffector.Application.ApplicationServices;
 using AudioEffector.Application.Common;
 using AudioEffector.Domain.Entities;
+using AudioEffector.Domain.ValueObjects;
 
 namespace AudioEffector.Presentation.ViewModels;
 
@@ -426,8 +427,11 @@ public sealed class ListeningStatsViewModel : ViewModelBase, IDisposable
     {
         if (parameter is TopPlayedTrackItemViewModel item)
         {
-            Track selectedTrack = ResolveTrackFromLibrary(item.Stat.FilePath) ?? item.Stat.ToTrack();
-            SetTargetTrack(selectedTrack);
+            Track? selectedTrack = item.ResolvedTrack ?? ResolveTrackFromLibrary(item.TrackId);
+            if (selectedTrack != null)
+            {
+                SetTargetTrack(selectedTrack);
+            }
         }
     }
 
@@ -543,7 +547,7 @@ public sealed class ListeningStatsViewModel : ViewModelBase, IDisposable
     private void RefreshCore()
     {
         TrackListeningStat? stat = _targetTrack != null
-            ? _statsService.GetTrackStat(_targetTrack.FilePath)
+            ? _statsService.GetTrackStat(_targetTrack.Id)
             : null;
 
         if (stat != null && stat.PlayCount > 0)
@@ -572,17 +576,12 @@ public sealed class ListeningStatsViewModel : ViewModelBase, IDisposable
                 ? resolvedAlbum.Title
                 : TargetTrackAlbum;
 
-            IReadOnlyCollection<string>? albumTrackFilePaths = resolvedAlbum != null
-                ? resolvedAlbum.Tracks
-                    .Where(t => !string.IsNullOrWhiteSpace(t.FilePath))
-                    .Select(t => t.FilePath)
-                    .ToList()
-                : null;
+            IReadOnlyCollection<TrackId> albumTrackIds = resolvedAlbum != null
+                ? resolvedAlbum.Tracks.Select(t => t.Id).ToList()
+                : [_targetTrack.Id];
 
             topStats = _statsService.GetTopPlayedTracksForAlbum(
-                albumTrackFilePaths,
-                _targetTrack.Album,
-                _targetTrack.Artist,
+                albumTrackIds,
                 DefaultTopTracksCount);
         }
 
@@ -591,7 +590,9 @@ public sealed class ListeningStatsViewModel : ViewModelBase, IDisposable
         TopPlayedTracks.Clear();
         for (int i = 0; i < topStats.Count; i++)
         {
-            TopPlayedTracks.Add(new TopPlayedTrackItemViewModel(i + 1, topStats[i], maxPlayCount));
+            Track? resolvedTrack = ResolveTrackFromLibrary(topStats[i].TrackId)
+                ?? (_targetTrack != null && _targetTrack.Id == topStats[i].TrackId ? _targetTrack : null);
+            TopPlayedTracks.Add(new TopPlayedTrackItemViewModel(i + 1, topStats[i], maxPlayCount, resolvedTrack));
         }
 
         OnPropertyChanged(nameof(HasTopPlayedTracks));
@@ -608,16 +609,11 @@ public sealed class ListeningStatsViewModel : ViewModelBase, IDisposable
             return null;
         }
 
-        if (!string.IsNullOrWhiteSpace(track.FilePath))
+        foreach (Album album in _libraryViewModel.Albums)
         {
-            foreach (Album album in _libraryViewModel.Albums)
+            if (album.Tracks.Any(t => t.Id == track.Id))
             {
-                if (album.Tracks.Any(t =>
-                    !string.IsNullOrWhiteSpace(t.FilePath) &&
-                    string.Equals(t.FilePath, track.FilePath, StringComparison.OrdinalIgnoreCase)))
-                {
-                    return album;
-                }
+                return album;
             }
         }
 
@@ -635,27 +631,23 @@ public sealed class ListeningStatsViewModel : ViewModelBase, IDisposable
         return null;
     }
 
-    private Track? ResolveTrackFromLibrary(string? filePath)
+    private Track? ResolveTrackFromLibrary(TrackId trackId)
     {
-        if (_libraryViewModel == null || string.IsNullOrWhiteSpace(filePath))
+        if (_libraryViewModel == null || trackId.Value == Guid.Empty)
         {
             return null;
         }
 
         foreach (Album album in _libraryViewModel.Albums)
         {
-            Track? matched = album.Tracks.FirstOrDefault(t =>
-                !string.IsNullOrWhiteSpace(t.FilePath) &&
-                string.Equals(t.FilePath, filePath, StringComparison.OrdinalIgnoreCase));
+            Track? matched = album.Tracks.FirstOrDefault(t => t.Id == trackId);
             if (matched != null)
             {
                 return matched;
             }
         }
 
-        return _libraryViewModel.Tracks.FirstOrDefault(t =>
-            !string.IsNullOrWhiteSpace(t.FilePath) &&
-            string.Equals(t.FilePath, filePath, StringComparison.OrdinalIgnoreCase));
+        return _libraryViewModel.Tracks.FirstOrDefault(t => t.Id == trackId);
     }
 
     private void NotifyTargetModeProperties()
@@ -676,11 +668,6 @@ public sealed class ListeningStatsViewModel : ViewModelBase, IDisposable
         if (a == null || b == null)
         {
             return false;
-        }
-
-        if (!string.IsNullOrWhiteSpace(a.FilePath) && !string.IsNullOrWhiteSpace(b.FilePath))
-        {
-            return string.Equals(a.FilePath, b.FilePath, StringComparison.OrdinalIgnoreCase);
         }
 
         return a.Id == b.Id;

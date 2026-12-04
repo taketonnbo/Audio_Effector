@@ -9,12 +9,12 @@ using System.Threading.Tasks;
 using AudioEffector.Application.Common;
 using AudioEffector.Domain.Entities;
 using AudioEffector.Domain.Repositories;
-using AudioEffector.Domain.Services;
+using AudioEffector.Domain.ValueObjects;
 
 namespace AudioEffector.Infrastructure.Repository;
 
 /// <summary>
-/// お気に入り楽曲エントリをローカルJSONファイル（favorites.json）およびメモリキャッシュで管理するリポジトリ具象クラス
+/// お気に入り楽曲エントリ（<see cref="TrackId"/> および登録日時）をローカル JSON ファイル（favorites.json）およびメモリキャッシュで管理するリポジトリ具象クラス
 /// </summary>
 public class JsonFavoriteRepository : IFavoriteRepository, IDisposable
 {
@@ -36,33 +36,19 @@ public class JsonFavoriteRepository : IFavoriteRepository, IDisposable
 
     private sealed class FavoriteTrackDto
     {
-        public string Title { get; set; } = string.Empty;
-        public string Artist { get; set; } = string.Empty;
-        public string Album { get; set; } = string.Empty;
-        public uint TrackNumber { get; set; }
-        public double DurationSeconds { get; set; }
-        public string LastKnownFilePath { get; set; } = string.Empty;
+        public Guid TrackId { get; set; }
         public DateTime AddedAt { get; set; }
 
         public static FavoriteTrackDto FromEntity(FavoriteTrackEntry entity) => new()
         {
-            Title = entity.Title,
-            Artist = entity.Artist,
-            Album = entity.Album,
-            TrackNumber = entity.TrackNumber,
-            DurationSeconds = entity.DurationSeconds,
-            LastKnownFilePath = entity.LastKnownFilePath,
+            TrackId = entity.TrackId.Value,
             AddedAt = entity.AddedAt
         };
 
-        public FavoriteTrackEntry ToEntity() => new(
-            title: Title,
-            artist: Artist,
-            album: Album,
-            trackNumber: TrackNumber,
-            durationSeconds: DurationSeconds,
-            lastKnownFilePath: LastKnownFilePath,
-            addedAt: AddedAt);
+        public FavoriteTrackEntry? ToEntity() =>
+            TrackId == Guid.Empty
+                ? null
+                : new FavoriteTrackEntry(AudioEffector.Domain.ValueObjects.TrackId.From(TrackId), AddedAt);
     }
 
     /// <summary>
@@ -107,9 +93,6 @@ public class JsonFavoriteRepository : IFavoriteRepository, IDisposable
         && string.Equals(_lastLoadedFilePath, filePath, StringComparison.OrdinalIgnoreCase)
         && currentMetadata == _lastLoadedMetadata;
 
-    /// <summary>
-    /// JSONファイルの初回読み込みおよび鮮度監視リロードを行います。一時的なI/O失敗時は_isLoadedをfalseのまま維持しfalseを返します
-    /// </summary>
     private async Task<bool> EnsureLoadedAsync(string filePath, CancellationToken cancellationToken)
     {
         FileMetadataSnapshot currentMetadata = _fileLockHelper.GetFileMetadata(filePath);
@@ -142,49 +125,22 @@ public class JsonFavoriteRepository : IFavoriteRepository, IDisposable
             return true;
         }
 
-        bool migratedFromLegacy = false;
-
         try
         {
             string json = await File.ReadAllTextAsync(filePath, cancellationToken).ConfigureAwait(false);
             _entries.Clear();
             if (!string.IsNullOrWhiteSpace(json))
             {
-                using var document = JsonDocument.Parse(json);
-                if (document.RootElement.ValueKind == JsonValueKind.Array)
+                var dtos = JsonSerializer.Deserialize<List<FavoriteTrackDto?>>(json, JSON_OPTIONS);
+                if (dtos != null)
                 {
-                    foreach (var element in document.RootElement.EnumerateArray())
+                    var seen = new HashSet<TrackId>();
+                    foreach (var dto in dtos)
                     {
-                        if (element.ValueKind == JsonValueKind.Object)
+                        var entity = dto?.ToEntity();
+                        if (entity != null && seen.Add(entity.TrackId))
                         {
-                            var dto = element.Deserialize<FavoriteTrackDto>(JSON_OPTIONS);
-                            if (dto == null)
-                            {
-                                continue;
-                            }
-
-                            var entry = dto.ToEntity();
-                            if (string.IsNullOrWhiteSpace(entry.Title) && string.IsNullOrWhiteSpace(entry.LastKnownFilePath))
-                            {
-                                continue;
-                            }
-
-                            AddWithoutDuplicate(_entries, entry);
-                            migratedFromLegacy |= dto.AddedAt == default;
-                        }
-                        else if (element.ValueKind == JsonValueKind.String)
-                        {
-                            string? rawValue = element.GetString();
-                            if (string.IsNullOrWhiteSpace(rawValue) || Guid.TryParse(rawValue, out _))
-                            {
-                                // 旧JsonFavoriteRepositoryの孤立TrackId(Guid)配列はパス・メタデータを持たないためスキップ
-                                continue;
-                            }
-
-                            // 起動時UIブロック回避のため同期TagLib I/Oは行わず高速移行し、後続のReconcileでメタデータ補完する
-                            var migratedEntry = FavoriteTrackEntry.FromLegacyFilePath(rawValue.Trim());
-                            AddWithoutDuplicate(_entries, migratedEntry);
-                            migratedFromLegacy = true;
+                            _entries.Add(entity);
                         }
                     }
                 }
@@ -196,12 +152,10 @@ public class JsonFavoriteRepository : IFavoriteRepository, IDisposable
         }
         catch (OperationCanceledException)
         {
-            // キャンセル時は _isLoaded を確定させず再スローし、既存データの誤上書きを防止
             throw;
         }
         catch (JsonException) when (!forceReload)
         {
-            // 破損JSONの場合は空コレクションとして安全に起動確定
             _entries.Clear();
             _lastLoadedFilePath = filePath;
             _lastLoadedMetadata = currentMetadata;
@@ -209,25 +163,8 @@ public class JsonFavoriteRepository : IFavoriteRepository, IDisposable
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            // 一時的なファイルロック・アクセス障害時は _isLoaded を false のまま維持して次回再試行可能にする
             _isLoaded = false;
             return false;
-        }
-
-        if (migratedFromLegacy)
-        {
-            try
-            {
-                await SaveToFileCoreAsync(filePath, cancellationToken).ConfigureAwait(false);
-            }
-            catch (OperationCanceledException)
-            {
-                throw;
-            }
-            catch
-            {
-                // 自動マイグレーション保存失敗時もアプリ起動は継続
-            }
         }
 
         return true;
@@ -243,29 +180,6 @@ public class JsonFavoriteRepository : IFavoriteRepository, IDisposable
         _lastLoadedFilePath = filePath;
         _lastLoadedMetadata = _fileLockHelper.GetFileMetadata(filePath);
         _isLoaded = true;
-    }
-
-    private static void AddWithoutDuplicate(List<FavoriteTrackEntry> list, FavoriteTrackEntry candidate)
-    {
-        int existingIndex = list.FindIndex(existing => FavoriteTrackMatcher.AreSameEntry(existing, candidate));
-        if (existingIndex >= 0)
-        {
-            var existing = list[existingIndex];
-            // 既存のAddedAtを維持しつつ、より完全なメタデータを持つ方を優先する
-            list[existingIndex] = !existing.HasSufficientMetadata && candidate.HasSufficientMetadata
-                ? new FavoriteTrackEntry(
-                    candidate.Title,
-                    candidate.Artist,
-                    candidate.Album,
-                    candidate.TrackNumber,
-                    candidate.DurationSeconds,
-                    string.IsNullOrWhiteSpace(candidate.LastKnownFilePath) ? existing.LastKnownFilePath : candidate.LastKnownFilePath,
-                    existing.AddedAt)
-                : existing;
-            return;
-        }
-
-        list.Add(candidate);
     }
 
     /// <inheritdoc />
@@ -291,10 +205,13 @@ public class JsonFavoriteRepository : IFavoriteRepository, IDisposable
     }
 
     /// <inheritdoc />
-    public async Task AddOrUpdateAsync(FavoriteTrackEntry entry, CancellationToken cancellationToken = default)
+    public async Task AddAsync(TrackId trackId, CancellationToken cancellationToken = default)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        ArgumentNullException.ThrowIfNull(entry);
+        if (trackId.Value == Guid.Empty)
+        {
+            throw new ArgumentException("TrackIdに空のGUIDを指定することはできません。", nameof(trackId));
+        }
 
         await _semaphore.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
@@ -304,31 +221,17 @@ public class JsonFavoriteRepository : IFavoriteRepository, IDisposable
                 .AcquireLockAsync(filePath, cancellationToken: cancellationToken)
                 .ConfigureAwait(false);
 
-            // 一時的I/O失敗で既存データを読み込めなかった場合は、既存ファイルの上書き破壊を防ぐため保存を行わない
             if (!await ReloadFromDiskCoreAsync(filePath, forceReload: true, cancellationToken).ConfigureAwait(false))
             {
                 return;
             }
 
-            int existingIndex = _entries.FindIndex(existing => FavoriteTrackMatcher.AreSameEntry(existing, entry));
-            if (existingIndex >= 0)
+            if (_entries.Any(existing => existing.TrackId == trackId))
             {
-                var existing = _entries[existingIndex];
-                var merged = new FavoriteTrackEntry(
-                    title: string.IsNullOrWhiteSpace(entry.Title) ? existing.Title : entry.Title,
-                    artist: string.IsNullOrWhiteSpace(entry.Artist) ? existing.Artist : entry.Artist,
-                    album: string.IsNullOrWhiteSpace(entry.Album) ? existing.Album : entry.Album,
-                    trackNumber: entry.TrackNumber > 0 ? entry.TrackNumber : existing.TrackNumber,
-                    durationSeconds: entry.DurationSeconds > 0 ? entry.DurationSeconds : existing.DurationSeconds,
-                    lastKnownFilePath: string.IsNullOrWhiteSpace(entry.LastKnownFilePath) ? existing.LastKnownFilePath : entry.LastKnownFilePath,
-                    addedAt: existing.AddedAt);
-                _entries[existingIndex] = merged;
-            }
-            else
-            {
-                _entries.Add(entry);
+                return;
             }
 
+            _entries.Add(new FavoriteTrackEntry(trackId, DateTime.Now));
             await SaveToFileCoreAsync(filePath, cancellationToken).ConfigureAwait(false);
         }
         finally
@@ -338,10 +241,13 @@ public class JsonFavoriteRepository : IFavoriteRepository, IDisposable
     }
 
     /// <inheritdoc />
-    public async Task RemoveAsync(Track track, CancellationToken cancellationToken = default)
+    public async Task RemoveAsync(TrackId trackId, CancellationToken cancellationToken = default)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        ArgumentNullException.ThrowIfNull(track);
+        if (trackId.Value == Guid.Empty)
+        {
+            return;
+        }
 
         await _semaphore.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
@@ -356,29 +262,8 @@ public class JsonFavoriteRepository : IFavoriteRepository, IDisposable
                 return;
             }
 
-            int removedCount = _entries.RemoveAll(entry => FavoriteTrackMatcher.IsMatchForRemoval(entry, track));
+            int removedCount = _entries.RemoveAll(entry => entry.TrackId == trackId);
             if (removedCount > 0)
-            {
-                await SaveToFileCoreAsync(filePath, cancellationToken).ConfigureAwait(false);
-            }
-        }
-        finally
-        {
-            _semaphore.Release();
-        }
-    }
-
-    /// <inheritdoc />
-    public async Task UpdateMetadataAsync(IReadOnlyList<FavoriteMetadataChange> changes, CancellationToken cancellationToken = default)
-    {
-        ObjectDisposedException.ThrowIf(_disposed, this);
-        await _semaphore.WaitAsync(cancellationToken).ConfigureAwait(false);
-        try
-        {
-            string filePath = _filePathResolver();
-            using var fileLock = await _fileLockHelper.AcquireLockAsync(filePath, cancellationToken: cancellationToken).ConfigureAwait(false);
-            if (await ReloadFromDiskCoreAsync(filePath, forceReload: true, cancellationToken).ConfigureAwait(false) &&
-                FavoriteMetadataChange.ApplyTo(_entries, changes))
             {
                 await SaveToFileCoreAsync(filePath, cancellationToken).ConfigureAwait(false);
             }
@@ -404,14 +289,13 @@ public class JsonFavoriteRepository : IFavoriteRepository, IDisposable
                 .ConfigureAwait(false);
 
             _entries.Clear();
+            var seen = new HashSet<TrackId>();
             foreach (var entry in entries)
             {
-                if (entry == null)
+                if (entry != null && seen.Add(entry.TrackId))
                 {
-                    continue;
+                    _entries.Add(entry);
                 }
-
-                AddWithoutDuplicate(_entries, entry);
             }
 
             await SaveToFileCoreAsync(filePath, cancellationToken).ConfigureAwait(false);
@@ -423,10 +307,13 @@ public class JsonFavoriteRepository : IFavoriteRepository, IDisposable
     }
 
     /// <inheritdoc />
-    public async Task<bool> ContainsAsync(Track track, CancellationToken cancellationToken = default)
+    public async Task<bool> ContainsAsync(TrackId trackId, CancellationToken cancellationToken = default)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        ArgumentNullException.ThrowIfNull(track);
+        if (trackId.Value == Guid.Empty)
+        {
+            return false;
+        }
 
         await _semaphore.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
@@ -437,7 +324,7 @@ public class JsonFavoriteRepository : IFavoriteRepository, IDisposable
                 return false;
             }
 
-            return FavoriteTrackMatcher.FindBestMatchingEntry(track, _entries) != null;
+            return _entries.Any(entry => entry.TrackId == trackId);
         }
         finally
         {

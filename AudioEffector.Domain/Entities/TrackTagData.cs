@@ -1,11 +1,12 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using AudioEffector.Domain.ValueObjects;
 
 namespace AudioEffector.Domain.Entities;
 
 /// <summary>
-/// 楽曲ファイルパスごとのカスタムタグ一覧を保持する永続化データモデル。
+/// 楽曲ID（<see cref="TrackId"/>）ごとのカスタムタグ一覧を保持する永続化データモデル。
 /// 音声ファイル自体のメタデータは改変せず、アプリ独自の独立データとして管理します。
 /// </summary>
 public sealed class TrackTagData
@@ -21,38 +22,38 @@ public sealed class TrackTagData
     public int SchemaVersion { get; set; } = CurrentSchemaVersion;
 
     /// <summary>
-    /// 楽曲ファイルパス（大文字小文字非区別）をキーとした正規化済みタグ名リストの辞書
+    /// 楽曲ID（<see cref="TrackId"/>）をキーとした正規化済みタグ名リストの辞書
     /// </summary>
-    public Dictionary<string, List<string>> TrackTags { get; }
+    public Dictionary<TrackId, List<string>> TrackTags { get; }
 
     /// <summary>
     /// 空の <see cref="TrackTagData"/> を初期化します
     /// </summary>
     public TrackTagData()
     {
-        TrackTags = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
+        TrackTags = new Dictionary<TrackId, List<string>>();
     }
 
     /// <summary>
     /// 指定されたタグ辞書とスキーマバージョンで <see cref="TrackTagData"/> を初期化します
     /// </summary>
-    /// <param name="trackTags">楽曲ファイルパスごとのタグ一覧</param>
+    /// <param name="trackTags">楽曲IDごとのタグ一覧</param>
     /// <param name="schemaVersion">スキーマバージョン</param>
     public TrackTagData(
-        IDictionary<string, List<string>>? trackTags,
+        IDictionary<TrackId, List<string>>? trackTags,
         int schemaVersion = CurrentSchemaVersion)
     {
         SchemaVersion = schemaVersion > 0 ? schemaVersion : CurrentSchemaVersion;
-        TrackTags = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
+        TrackTags = new Dictionary<TrackId, List<string>>();
 
         if (trackTags == null)
         {
             return;
         }
 
-        foreach (KeyValuePair<string, List<string>> entry in trackTags)
+        foreach (KeyValuePair<TrackId, List<string>> entry in trackTags)
         {
-            if (string.IsNullOrWhiteSpace(entry.Key) || entry.Value == null)
+            if (entry.Key.Value == Guid.Empty || entry.Value == null)
             {
                 continue;
             }
@@ -82,18 +83,18 @@ public sealed class TrackTagData
     }
 
     /// <summary>
-    /// 指定された楽曲ファイルパスに付与されているタグ一覧を取得します
+    /// 指定された楽曲IDに付与されているタグ一覧を取得します
     /// </summary>
-    /// <param name="filePath">楽曲ファイルパス</param>
+    /// <param name="trackId">楽曲ID</param>
     /// <returns>タグ名一覧（未登録時は空配列）</returns>
-    public IReadOnlyList<string> GetTags(string? filePath)
+    public IReadOnlyList<string> GetTags(TrackId trackId)
     {
-        if (string.IsNullOrWhiteSpace(filePath))
+        if (trackId.Value == Guid.Empty)
         {
             return Array.Empty<string>();
         }
 
-        if (TrackTags.TryGetValue(filePath, out List<string>? tags) && tags.Count > 0)
+        if (TrackTags.TryGetValue(trackId, out List<string>? tags) && tags.Count > 0)
         {
             return tags.ToArray();
         }
@@ -104,12 +105,12 @@ public sealed class TrackTagData
     /// <summary>
     /// 指定された楽曲へタグを 1 件追加します（正規化および大文字小文字非区別での重複防止を行います）
     /// </summary>
-    /// <param name="filePath">対象楽曲のファイルパス</param>
+    /// <param name="trackId">対象楽曲のトラックID</param>
     /// <param name="rawTag">追加するタグ文字列</param>
     /// <returns>新規に追加された場合は true、無効または既に付与済みの場合は false</returns>
-    public bool AddTag(string? filePath, string? rawTag)
+    public bool AddTag(TrackId trackId, string? rawTag)
     {
-        if (string.IsNullOrWhiteSpace(filePath))
+        if (trackId.Value == Guid.Empty)
         {
             return false;
         }
@@ -120,10 +121,10 @@ public sealed class TrackTagData
             return false;
         }
 
-        if (!TrackTags.TryGetValue(filePath, out List<string>? tags))
+        if (!TrackTags.TryGetValue(trackId, out List<string>? tags))
         {
             tags = new List<string>();
-            TrackTags[filePath] = tags;
+            TrackTags[trackId] = tags;
         }
 
         if (tags.Any(existing => string.Equals(existing, normalized, StringComparison.OrdinalIgnoreCase)))
@@ -138,12 +139,12 @@ public sealed class TrackTagData
     /// <summary>
     /// 指定された楽曲からタグを 1 件削除します（残タグが 0 件になった場合は楽曲エントリ自体も削除します）
     /// </summary>
-    /// <param name="filePath">対象楽曲のファイルパス</param>
+    /// <param name="trackId">対象楽曲のトラックID</param>
     /// <param name="rawTag">削除するタグ文字列</param>
     /// <returns>削除された場合は true、該当タグが存在しない場合は false</returns>
-    public bool RemoveTag(string? filePath, string? rawTag)
+    public bool RemoveTag(TrackId trackId, string? rawTag)
     {
-        if (string.IsNullOrWhiteSpace(filePath))
+        if (trackId.Value == Guid.Empty)
         {
             return false;
         }
@@ -154,7 +155,7 @@ public sealed class TrackTagData
             return false;
         }
 
-        if (!TrackTags.TryGetValue(filePath, out List<string>? tags))
+        if (!TrackTags.TryGetValue(trackId, out List<string>? tags))
         {
             return false;
         }
@@ -168,7 +169,7 @@ public sealed class TrackTagData
         tags.RemoveAt(index);
         if (tags.Count == 0)
         {
-            TrackTags.Remove(filePath);
+            TrackTags.Remove(trackId);
         }
 
         return true;
@@ -177,12 +178,12 @@ public sealed class TrackTagData
     /// <summary>
     /// 指定された楽曲が対象タグを持っているかどうかを判定します
     /// </summary>
-    /// <param name="filePath">楽曲ファイルパス</param>
+    /// <param name="trackId">楽曲ID</param>
     /// <param name="rawTag">判定するタグ文字列</param>
     /// <returns>付与されている場合は true</returns>
-    public bool HasTag(string? filePath, string? rawTag)
+    public bool HasTag(TrackId trackId, string? rawTag)
     {
-        if (string.IsNullOrWhiteSpace(filePath))
+        if (trackId.Value == Guid.Empty)
         {
             return false;
         }
@@ -193,7 +194,7 @@ public sealed class TrackTagData
             return false;
         }
 
-        return TrackTags.TryGetValue(filePath, out List<string>? tags)
+        return TrackTags.TryGetValue(trackId, out List<string>? tags)
             && tags.Any(existing => string.Equals(existing, normalized, StringComparison.OrdinalIgnoreCase));
     }
 
@@ -204,7 +205,7 @@ public sealed class TrackTagData
     public TrackTagData Clone()
     {
         var copy = new TrackTagData { SchemaVersion = SchemaVersion };
-        foreach (KeyValuePair<string, List<string>> entry in TrackTags)
+        foreach (KeyValuePair<TrackId, List<string>> entry in TrackTags)
         {
             copy.TrackTags[entry.Key] = new List<string>(entry.Value);
         }

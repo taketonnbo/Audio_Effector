@@ -10,6 +10,7 @@ using System.Windows.Threading;
 using AudioEffector.Application.ApplicationServices;
 using AudioEffector.Domain.Entities;
 using AudioEffector.Domain.Repositories;
+using AudioEffector.Domain.ValueObjects;
 using AudioEffector.Presentation.Services;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -17,7 +18,7 @@ namespace AudioEffector.Presentation.ViewModels;
 
 /// <summary>
 /// サイドメニュー「最近再生した曲」ビューを担当するViewModel。
-/// 再生履歴の自動記録・JSON永続化・検索フィルタリング・再再生・履歴削除を提供します。
+/// 再生履歴の自動記録・JSON永続化（<see cref="TrackId"/> ベース）・検索フィルタリング・再再生・履歴削除を提供します。
 /// </summary>
 public sealed class RecentViewModel : ViewModelBase, IDisposable
 {
@@ -28,15 +29,18 @@ public sealed class RecentViewModel : ViewModelBase, IDisposable
 
     private readonly IRecentTrackRepository? _repository;
     private readonly IListeningStatsRepository? _statsRepository;
+    private readonly ITrackRepository? _trackRepository;
     private readonly ListeningStatsApplicationService? _listeningStatsService;
     private readonly LibraryViewModel _libraryViewModel;
     private readonly IAudioService _audioService;
     private readonly IToastService? _toastService;
     private readonly Func<DateTime> _clock;
-    private readonly List<RecentTrackEntry> _allEntries = new();
+    private readonly List<RecentTrackEntry> _rawEntries = new();
+    private readonly List<RecentTrackItemViewModel> _allEntries = new();
+    private readonly Dictionary<TrackId, Track> _knownTracks = new();
 
     private string _searchKeyword = string.Empty;
-    private RecentTrackEntry? _selectedEntry;
+    private RecentTrackItemViewModel? _selectedEntry;
     private string _summaryText = "最近再生した 0 曲";
     private int _isLibrarySyncPending;
     private bool _isActiveView;
@@ -47,7 +51,7 @@ public sealed class RecentViewModel : ViewModelBase, IDisposable
     /// <summary>
     /// 検索フィルタ適用後の表示用履歴エントリコレクション（新しい順）
     /// </summary>
-    public ObservableCollection<RecentTrackEntry> FilteredEntries { get; } = new();
+    public ObservableCollection<RecentTrackItemViewModel> FilteredEntries { get; } = new();
 
     /// <summary>
     /// 最近再生したトラック一覧（互換用）
@@ -79,7 +83,7 @@ public sealed class RecentViewModel : ViewModelBase, IDisposable
     /// <summary>
     /// 現在選択中の履歴エントリ
     /// </summary>
-    public RecentTrackEntry? SelectedEntry
+    public RecentTrackItemViewModel? SelectedEntry
     {
         get => _selectedEntry;
         set => SetProperty(ref _selectedEntry, value);
@@ -189,6 +193,7 @@ public sealed class RecentViewModel : ViewModelBase, IDisposable
     /// <param name="clock">現在時刻プロバイダ（テスト用、省略時はDateTime.Now）</param>
     /// <param name="listeningStatsService">全リセット通知を購読するリスニング統計アプリケーションサービス（任意）</param>
     /// <param name="toastService">トースト通知サービス（任意）</param>
+    /// <param name="trackRepository">トラックメタデータ解決用リポジトリ（任意）</param>
     [ActivatorUtilitiesConstructor]
     public RecentViewModel(
         IListeningStatsRepository statsRepository,
@@ -196,8 +201,17 @@ public sealed class RecentViewModel : ViewModelBase, IDisposable
         IAudioService audioService,
         Func<DateTime>? clock = null,
         ListeningStatsApplicationService? listeningStatsService = null,
-        IToastService? toastService = null)
-        : this(null, statsRepository ?? throw new ArgumentNullException(nameof(statsRepository)), libraryViewModel, audioService, clock, listeningStatsService, toastService)
+        IToastService? toastService = null,
+        ITrackRepository? trackRepository = null)
+        : this(
+            null,
+            statsRepository ?? throw new ArgumentNullException(nameof(statsRepository)),
+            libraryViewModel,
+            audioService,
+            clock,
+            listeningStatsService,
+            toastService,
+            trackRepository)
     {
     }
 
@@ -210,14 +224,24 @@ public sealed class RecentViewModel : ViewModelBase, IDisposable
     /// <param name="clock">現在時刻プロバイダ（テスト用、省略時はDateTime.Now）</param>
     /// <param name="listeningStatsService">全リセット通知を購読するリスニング統計アプリケーションサービス（任意）</param>
     /// <param name="toastService">トースト通知サービス（任意）</param>
+    /// <param name="trackRepository">トラックメタデータ解決用リポジトリ（任意）</param>
     internal RecentViewModel(
         IRecentTrackRepository repository,
         LibraryViewModel libraryViewModel,
         IAudioService audioService,
         Func<DateTime>? clock = null,
         ListeningStatsApplicationService? listeningStatsService = null,
-        IToastService? toastService = null)
-        : this(repository ?? throw new ArgumentNullException(nameof(repository)), null, libraryViewModel, audioService, clock, listeningStatsService, toastService)
+        IToastService? toastService = null,
+        ITrackRepository? trackRepository = null)
+        : this(
+            repository ?? throw new ArgumentNullException(nameof(repository)),
+            null,
+            libraryViewModel,
+            audioService,
+            clock,
+            listeningStatsService,
+            toastService,
+            trackRepository)
     {
     }
 
@@ -228,10 +252,12 @@ public sealed class RecentViewModel : ViewModelBase, IDisposable
         IAudioService audioService,
         Func<DateTime>? clock,
         ListeningStatsApplicationService? listeningStatsService,
-        IToastService? toastService)
+        IToastService? toastService,
+        ITrackRepository? trackRepository)
     {
         _repository = repository;
         _statsRepository = statsRepository;
+        _trackRepository = trackRepository ?? App.ServiceProvider?.GetService<ITrackRepository>();
         _listeningStatsService = listeningStatsService;
         _libraryViewModel = libraryViewModel ?? throw new ArgumentNullException(nameof(libraryViewModel));
         _audioService = audioService ?? throw new ArgumentNullException(nameof(audioService));
@@ -310,7 +336,7 @@ public sealed class RecentViewModel : ViewModelBase, IDisposable
     /// <param name="track">再生されたトラック</param>
     public void RecordTrack(Track? track)
     {
-        if (_disposed || track == null || string.IsNullOrWhiteSpace(track.FilePath))
+        if (_disposed || track == null || track.Id.Value == Guid.Empty)
         {
             return;
         }
@@ -323,25 +349,27 @@ public sealed class RecentViewModel : ViewModelBase, IDisposable
                 return;
             }
 
-            var libraryTrack = FindLibraryTrack(track.FilePath) ?? track;
+            var libraryTrack = FindLibraryTrack(track.Id) ?? track;
+            _knownTracks[libraryTrack.Id] = libraryTrack;
+
             if (_statsRepository != null)
             {
                 UpdateStatsHistory(
                     data =>
                     {
-                        TrackListeningStat? existing = data.FindTrackStat(libraryTrack.FilePath);
+                        TrackListeningStat? existing = data.FindTrackStat(libraryTrack.Id);
                         if (existing == null)
                         {
                             existing = TrackListeningStat.FromTrack(libraryTrack);
                             data.TrackStats.Add(existing);
                         }
 
-                        existing.RecordRecentPlayed(libraryTrack, playedAt);
+                        existing.RecordRecentPlayed(playedAt);
                     },
                     entries =>
                     {
-                        entries.RemoveAll(e => string.Equals(e.FilePath, libraryTrack.FilePath, StringComparison.OrdinalIgnoreCase));
-                        entries.Insert(0, new RecentTrackEntry(libraryTrack, playedAt));
+                        entries.RemoveAll(e => e.TrackId == libraryTrack.Id);
+                        entries.Insert(0, new RecentTrackEntry(libraryTrack.Id, playedAt));
                         if (entries.Count > MaxHistoryCount)
                         {
                             entries.RemoveRange(MaxHistoryCount, entries.Count - MaxHistoryCount);
@@ -352,8 +380,8 @@ public sealed class RecentViewModel : ViewModelBase, IDisposable
             {
                 UpdateHistory(entries =>
                 {
-                    entries.RemoveAll(e => string.Equals(e.FilePath, libraryTrack.FilePath, StringComparison.OrdinalIgnoreCase));
-                    entries.Insert(0, new RecentTrackEntry(libraryTrack, playedAt));
+                    entries.RemoveAll(e => e.TrackId == libraryTrack.Id);
+                    entries.Insert(0, new RecentTrackEntry(libraryTrack.Id, playedAt));
 
                     if (entries.Count > MaxHistoryCount)
                     {
@@ -384,7 +412,7 @@ public sealed class RecentViewModel : ViewModelBase, IDisposable
     /// <summary>
     /// 指定された履歴エントリ（またはトラック）を即時再生します
     /// </summary>
-    /// <param name="parameter">再生対象のRecentTrackEntryまたはTrack</param>
+    /// <param name="parameter">再生対象のRecentTrackItemViewModelまたはTrack</param>
     public void PlayEntry(object? parameter)
     {
         var track = ExtractTrack(parameter);
@@ -409,20 +437,24 @@ public sealed class RecentViewModel : ViewModelBase, IDisposable
     /// <summary>
     /// 指定された履歴エントリを1件削除し永続化します
     /// </summary>
-    /// <param name="parameter">削除対象のRecentTrackEntryまたはTrack</param>
+    /// <param name="parameter">削除対象のRecentTrackItemViewModel、RecentTrackEntry、Track、またはTrackId</param>
     public void RemoveEntry(object? parameter)
     {
-        string? filePath = parameter switch
+        TrackId? trackId = parameter switch
         {
-            RecentTrackEntry entry => entry.FilePath,
-            Track track => track.FilePath,
+            RecentTrackItemViewModel item => item.TrackId,
+            RecentTrackEntry entry => entry.TrackId,
+            Track track => track.Id,
+            TrackId id => id,
             _ => null,
         };
 
-        if (_disposed || string.IsNullOrWhiteSpace(filePath))
+        if (_disposed || !trackId.HasValue || trackId.Value.Value == Guid.Empty)
         {
             return;
         }
+
+        TrackId targetId = trackId.Value;
 
         RunOnUiThread(() =>
         {
@@ -436,17 +468,17 @@ public sealed class RecentViewModel : ViewModelBase, IDisposable
                 UpdateStatsHistory(
                     data =>
                     {
-                        TrackListeningStat? stat = data.FindTrackStat(filePath);
+                        TrackListeningStat? stat = data.FindTrackStat(targetId);
                         if (stat != null)
                         {
                             stat.RecentPlayedAt = null;
                         }
                     },
-                    entries => entries.RemoveAll(e => string.Equals(e.FilePath, filePath, StringComparison.OrdinalIgnoreCase)));
+                    entries => entries.RemoveAll(e => e.TrackId == targetId));
             }
             else
             {
-                UpdateHistory(entries => entries.RemoveAll(e => string.Equals(e.FilePath, filePath, StringComparison.OrdinalIgnoreCase)));
+                UpdateHistory(entries => entries.RemoveAll(e => e.TrackId == targetId));
             }
         });
     }
@@ -502,7 +534,8 @@ public sealed class RecentViewModel : ViewModelBase, IDisposable
         catch (Exception ex) when (IsHistoryUnavailable(ex))
         {
             System.Diagnostics.Trace.TraceWarning(ex.Message);
-            fallbackUpdate(_allEntries);
+            fallbackUpdate(_rawEntries);
+            RebuildResolvedEntries();
             ApplyFilterCore();
         }
     }
@@ -516,7 +549,8 @@ public sealed class RecentViewModel : ViewModelBase, IDisposable
         catch (Exception ex) when (IsHistoryUnavailable(ex))
         {
             System.Diagnostics.Trace.TraceWarning(ex.Message);
-            update(_allEntries);
+            update(_rawEntries);
+            RebuildResolvedEntries();
             ApplyFilterCore();
         }
     }
@@ -532,16 +566,26 @@ public sealed class RecentViewModel : ViewModelBase, IDisposable
 
     private void DisplayHistory(IReadOnlyList<RecentTrackEntry> loaded)
     {
-        var libraryTrackMap = BuildLibraryTrackMap();
-        _allEntries.Clear();
-        foreach (var entry in loaded.Take(MaxHistoryCount))
-        {
-            _allEntries.Add(ResolveLibraryEntry(entry, libraryTrackMap));
-        }
+        _rawEntries.Clear();
+        _rawEntries.AddRange(loaded.Take(MaxHistoryCount));
 
+        RebuildResolvedEntries();
         _isLoaded = true;
         _isDirty = false;
         ApplyFilterCore();
+    }
+
+    private void RebuildResolvedEntries()
+    {
+        var trackMap = BuildTrackLookupMap();
+        _allEntries.Clear();
+        foreach (var entry in _rawEntries.Take(MaxHistoryCount))
+        {
+            if (trackMap.TryGetValue(entry.TrackId, out var resolvedTrack))
+            {
+                _allEntries.Add(new RecentTrackItemViewModel(resolvedTrack, entry.PlayedAt));
+            }
+        }
     }
 
     private void EnqueueEntry(object? parameter, bool playNext)
@@ -574,7 +618,7 @@ public sealed class RecentViewModel : ViewModelBase, IDisposable
             return;
         }
 
-        IEnumerable<RecentTrackEntry> query = _allEntries;
+        IEnumerable<RecentTrackItemViewModel> query = _allEntries;
 
         if (!string.IsNullOrWhiteSpace(_searchKeyword))
         {
@@ -589,7 +633,7 @@ public sealed class RecentViewModel : ViewModelBase, IDisposable
 
         FilteredEntries.Clear();
         RecentTracks.Clear();
-        RecentTrackEntry? nextSelected = null;
+        RecentTrackItemViewModel? nextSelected = null;
         foreach (var entry in filtered)
         {
             FilteredEntries.Add(entry);
@@ -598,7 +642,7 @@ public sealed class RecentViewModel : ViewModelBase, IDisposable
             if (_selectedEntry != null)
             {
                 if (ReferenceEquals(entry, _selectedEntry) ||
-                    (nextSelected == null && string.Equals(entry.FilePath, _selectedEntry.FilePath, StringComparison.OrdinalIgnoreCase)))
+                    (nextSelected == null && entry.TrackId == _selectedEntry.TrackId))
                 {
                     nextSelected = entry;
                 }
@@ -645,6 +689,7 @@ public sealed class RecentViewModel : ViewModelBase, IDisposable
                 return;
             }
 
+            SyncAllEntriesWithLibrary();
             ApplyFilter();
         }
     }
@@ -661,7 +706,7 @@ public sealed class RecentViewModel : ViewModelBase, IDisposable
 
     private void ScheduleLibrarySync()
     {
-        if (_disposed || _allEntries.Count == 0)
+        if (_disposed || _rawEntries.Count == 0)
         {
             return;
         }
@@ -700,26 +745,25 @@ public sealed class RecentViewModel : ViewModelBase, IDisposable
 
     private void SyncAllEntriesWithLibrary()
     {
-        if (_disposed || _allEntries.Count == 0)
+        if (_disposed || _rawEntries.Count == 0)
         {
             return;
         }
 
-        var libraryTrackMap = BuildLibraryTrackMap();
-        if (libraryTrackMap.Count == 0)
-        {
-            return;
-        }
+        int previousCount = _allEntries.Count;
+        var previousTracks = _allEntries.Select(e => e.Track).ToList();
+        RebuildResolvedEntries();
 
-        bool updated = false;
-        for (int i = 0; i < _allEntries.Count; i++)
+        bool updated = previousCount != _allEntries.Count;
+        if (!updated)
         {
-            var current = _allEntries[i];
-            var resolved = ResolveLibraryEntry(current, libraryTrackMap);
-            if (!ReferenceEquals(current, resolved))
+            for (int i = 0; i < _allEntries.Count; i++)
             {
-                _allEntries[i] = resolved;
-                updated = true;
+                if (!ReferenceEquals(previousTracks[i], _allEntries[i].Track))
+                {
+                    updated = true;
+                    break;
+                }
             }
         }
 
@@ -729,42 +773,61 @@ public sealed class RecentViewModel : ViewModelBase, IDisposable
         }
     }
 
-    private Dictionary<string, Track> BuildLibraryTrackMap()
+    private Dictionary<TrackId, Track> BuildTrackLookupMap()
     {
-        var map = new Dictionary<string, Track>(_libraryViewModel.Tracks.Count, StringComparer.OrdinalIgnoreCase);
+        var map = new Dictionary<TrackId, Track>(_libraryViewModel.Tracks.Count + _knownTracks.Count);
+
+        // 1. ライブラリ上の最新トラックインスタンスを最優先で登録
         foreach (var track in _libraryViewModel.Tracks)
         {
-            if (!string.IsNullOrWhiteSpace(track.FilePath))
+            if (track != null && track.Id.Value != Guid.Empty)
             {
-                map.TryAdd(track.FilePath, track);
+                map[track.Id] = track;
             }
+        }
+
+        // 2. ライブラリ未ロード時に備え、ITrackRepository からも未解決分を補完
+        if (_trackRepository != null && _rawEntries.Any(e => !map.ContainsKey(e.TrackId)))
+        {
+            try
+            {
+                var persistedTracks = _trackRepository.GetAllAsync().GetAwaiter().GetResult();
+                if (persistedTracks != null)
+                {
+                    foreach (var track in persistedTracks)
+                    {
+                        if (track != null && track.Id.Value != Guid.Empty)
+                        {
+                            map.TryAdd(track.Id, track);
+                        }
+                    }
+                }
+            }
+            catch (Exception ex) when (IsHistoryUnavailable(ex))
+            {
+                System.Diagnostics.Trace.TraceWarning(ex.Message);
+            }
+        }
+
+        // 3. 当該セッション内で再生されたトラックのフォールバックキャッシュ
+        foreach (var kvp in _knownTracks)
+        {
+            map.TryAdd(kvp.Key, kvp.Value);
         }
 
         return map;
     }
 
-    private static RecentTrackEntry ResolveLibraryEntry(RecentTrackEntry entry, Dictionary<string, Track> libraryTrackMap)
+    private Track? FindLibraryTrack(TrackId trackId)
     {
-        if (libraryTrackMap.TryGetValue(entry.FilePath, out var libraryTrack) &&
-            !ReferenceEquals(entry.Track, libraryTrack))
-        {
-            return entry.WithTrack(libraryTrack);
-        }
-
-        return entry;
-    }
-
-    private Track? FindLibraryTrack(string filePath)
-    {
-        return _libraryViewModel.Tracks.FirstOrDefault(
-            t => string.Equals(t.FilePath, filePath, StringComparison.OrdinalIgnoreCase));
+        return _libraryViewModel.Tracks.FirstOrDefault(t => t.Id == trackId);
     }
 
     private static Track? ExtractTrack(object? parameter)
     {
         return parameter switch
         {
-            RecentTrackEntry entry => entry.Track,
+            RecentTrackItemViewModel entry => entry.Track,
             Track track => track,
             _ => null,
         };

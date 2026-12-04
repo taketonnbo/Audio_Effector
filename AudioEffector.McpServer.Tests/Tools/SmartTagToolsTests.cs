@@ -68,10 +68,10 @@ public sealed class SmartTagToolsTests : IDisposable
         Track track2 = CreateTrack("Ocean Breeze", "City Lights", "Midnight", Path.Combine(_tempDir, "t2.flac"));
         await _trackRepository.SaveRangeAsync([track1, track2]);
 
-        _smartTagsService.AddTagToTracks([track1.FilePath, track2.FilePath], "#Chill");
-        _smartTagsService.AddTagToTrack(track1.FilePath, "#Drive");
+        _smartTagsService.AddTagToTracks([track1.Id, track2.Id], "#Chill");
+        _smartTagsService.AddTagToTrack(track1.Id, "#Drive");
         // ライブラリに存在しない曲のタグは集計対象外になること
-        _smartTagsService.AddTagToTrack(Path.Combine(_tempDir, "orphan.flac"), "#Orphan");
+        _smartTagsService.AddTagToTrack(TrackId.New(), "#Orphan");
 
         SmartTagTools sut = CreateSut();
 
@@ -134,9 +134,9 @@ public sealed class SmartTagToolsTests : IDisposable
         Track track1 = CreateTrack("Soft Rain", "Miles Trio", "Blue", Path.Combine(_tempDir, "rain.flac"));
         Track track2 = CreateTrack("Morning Sun", "Miles Trio", "Blue", Path.Combine(_tempDir, "sun.flac"));
         await _trackRepository.SaveRangeAsync([track1, track2]);
-        _smartTagsService.AddTagToTrack(track1.FilePath, "Chill");
-        _smartTagsService.AddTagToTrack(track1.FilePath, "夜作業");
-        _smartTagsService.AddTagToTrack(track2.FilePath, "Morning");
+        _smartTagsService.AddTagToTrack(track1.Id, "Chill");
+        _smartTagsService.AddTagToTrack(track1.Id, "夜作業");
+        _smartTagsService.AddTagToTrack(track2.Id, "Morning");
 
         SmartTagTools sut = CreateSut();
 
@@ -197,7 +197,7 @@ public sealed class SmartTagToolsTests : IDisposable
         Track track2 = CreateTrack("Track 2", "Artist A", "Album A", Path.Combine(_tempDir, "a2.flac"));
         await _trackRepository.SaveRangeAsync([track1, track2]);
         // track1 には既存の正規表記 "Chill" を事前付与しておく
-        _smartTagsService.AddTagToTrack(track1.FilePath, "Chill");
+        _smartTagsService.AddTagToTrack(track1.Id, "Chill");
 
         SmartTagTools sut = CreateSut();
 
@@ -225,8 +225,8 @@ public sealed class SmartTagToolsTests : IDisposable
         // 別プロセス相当の新規リポジトリインスタンスから TrackTags.json を再読込して永続化を検証
         var externalRepo = new JsonTagRepository(_dataDirectoryProvider, JsonFileLockHelper.Default);
         var externalService = new SmartTagsApplicationService(externalRepo);
-        Assert.Equal(["Chill", "夜作業"], externalService.GetTagsForTrack(track1.FilePath));
-        Assert.Equal(["Chill", "夜作業"], externalService.GetTagsForTrack(track2.FilePath));
+        Assert.Equal(["Chill", "夜作業"], externalService.GetTagsForTrack(track1.Id));
+        Assert.Equal(["Chill", "夜作業"], externalService.GetTagsForTrack(track2.Id));
     }
 
     /// <summary>
@@ -252,7 +252,7 @@ public sealed class SmartTagToolsTests : IDisposable
             tags: ["Chill"],
             trackIds: [track1.Id.Value.ToString(), Guid.NewGuid().ToString()]);
         AssertError(notFoundResult, McpErrorCodes.NOT_FOUND);
-        Assert.Empty(_smartTagsService.GetTagsForTrack(track1.FilePath));
+        Assert.Empty(_smartTagsService.GetTagsForTrack(track1.Id));
     }
 
     /// <summary>
@@ -265,8 +265,8 @@ public sealed class SmartTagToolsTests : IDisposable
         Track track1 = CreateTrack("Track 1", "Artist A", "Album A", Path.Combine(_tempDir, "r1.flac"));
         Track track2 = CreateTrack("Track 2", "Artist A", "Album A", Path.Combine(_tempDir, "r2.flac"));
         await _trackRepository.SaveRangeAsync([track1, track2]);
-        _smartTagsService.AddTagToTracks([track1.FilePath, track2.FilePath], "Chill");
-        _smartTagsService.AddTagToTrack(track1.FilePath, "Drive");
+        _smartTagsService.AddTagToTracks([track1.Id, track2.Id], "Chill");
+        _smartTagsService.AddTagToTrack(track1.Id, "Drive");
 
         SmartTagTools sut = CreateSut();
 
@@ -286,8 +286,8 @@ public sealed class SmartTagToolsTests : IDisposable
             Assert.Equal(1, data.GetProperty("skippedCount").GetInt32());
         }
 
-        Assert.Empty(_smartTagsService.GetTagsForTrack(track1.FilePath));
-        Assert.Empty(_smartTagsService.GetTagsForTrack(track2.FilePath));
+        Assert.Empty(_smartTagsService.GetTagsForTrack(track1.Id));
+        Assert.Empty(_smartTagsService.GetTagsForTrack(track2.Id));
     }
 
     /// <summary>
@@ -303,10 +303,10 @@ public sealed class SmartTagToolsTests : IDisposable
         Track t4 = CreateTrack("Night Study", "Band C", "Chill", Path.Combine(_tempDir, "m4.flac"));
         await _trackRepository.SaveRangeAsync([t1, t2, t3, t4]);
 
-        _smartTagsService.AddTagToTracks([t1.FilePath, t2.FilePath, t3.FilePath], "ドライブ");
-        _smartTagsService.AddTagToTracks([t1.FilePath, t2.FilePath, t3.FilePath], "アップテンポ");
-        _smartTagsService.AddTagToTrack(t2.FilePath, "バラード");
-        _smartTagsService.AddTagToTrack(t4.FilePath, "チル");
+        _smartTagsService.AddTagToTracks([t1.Id, t2.Id, t3.Id], "ドライブ");
+        _smartTagsService.AddTagToTracks([t1.Id, t2.Id, t3.Id], "アップテンポ");
+        _smartTagsService.AddTagToTrack(t2.Id, "バラード");
+        _smartTagsService.AddTagToTrack(t4.Id, "チル");
 
         SmartTagTools sut = CreateSut();
 

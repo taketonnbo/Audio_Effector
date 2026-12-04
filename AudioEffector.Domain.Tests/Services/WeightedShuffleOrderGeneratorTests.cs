@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using AudioEffector.Domain.Entities;
 using AudioEffector.Domain.Services;
+using AudioEffector.Domain.ValueObjects;
 using Xunit;
 
 namespace AudioEffector.Domain.Tests.Services;
@@ -306,10 +307,10 @@ public sealed class WeightedShuffleOrderGeneratorTests
                 Year = 2020,
             })
             .ToList();
-        var playCounts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        var playCounts = new Dictionary<TrackId, int>();
         for (int i = 0; i < 10; i++)
         {
-            playCounts[tracks[i].FilePath] = 50;
+            playCounts[tracks[i].Id] = 50;
         }
 
         // Act: 30試行で先頭5曲に含まれる高再生回数曲の平均数を比較
@@ -339,10 +340,10 @@ public sealed class WeightedShuffleOrderGeneratorTests
                 Year = 2020,
             })
             .ToList();
-        var playCounts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
+        var playCounts = new Dictionary<TrackId, int>
         {
-            [tracks[0].FilePath] = 100,
-            [tracks[1].FilePath] = 80,
+            [tracks[0].Id] = 100,
+            [tracks[1].Id] = 80,
         };
 
         var sutHigh = new WeightedShuffleOrderGenerator(new Random(3030));
@@ -361,7 +362,7 @@ public sealed class WeightedShuffleOrderGeneratorTests
             Track? nextHigh = sutHigh.SelectNextTrack(new ShuffleContext(tracks, highSettings, currentTrack: currentHigh, playCounts: playCounts));
             Assert.NotNull(nextHigh);
             Assert.NotEqual(currentHigh.FilePath, nextHigh!.FilePath);
-            if (playCounts.ContainsKey(nextHigh.FilePath))
+            if (playCounts.ContainsKey(nextHigh.Id))
             {
                 highPicksInFavorHigh++;
             }
@@ -371,7 +372,7 @@ public sealed class WeightedShuffleOrderGeneratorTests
             Track? nextLow = sutLow.SelectNextTrack(new ShuffleContext(tracks, lowSettings, currentTrack: currentLow, playCounts: playCounts));
             Assert.NotNull(nextLow);
             Assert.NotEqual(currentLow.FilePath, nextLow!.FilePath);
-            if (playCounts.ContainsKey(nextLow.FilePath))
+            if (playCounts.ContainsKey(nextLow.Id))
             {
                 highPicksInFavorLow++;
             }
@@ -386,7 +387,7 @@ public sealed class WeightedShuffleOrderGeneratorTests
 
     private static double MeasureTopKHighPlayCount(
         List<Track> tracks,
-        Dictionary<string, int> playCounts,
+        Dictionary<TrackId, int> playCounts,
         ShuffleSettings settings,
         int topK,
         int trials)
@@ -399,7 +400,7 @@ public sealed class WeightedShuffleOrderGeneratorTests
             Assert.Equal(tracks.Count, order.Count);
             for (int i = 0; i < Math.Min(topK, order.Count); i++)
             {
-                if (playCounts.ContainsKey(order[i].FilePath))
+                if (playCounts.ContainsKey(order[i].Id))
                 {
                     totalHighInTopK++;
                 }

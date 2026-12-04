@@ -386,7 +386,7 @@ public sealed class StatsToolsTests : IDisposable
             isHiRes: false);
 
         await _trackRepository.SaveRangeAsync([hiResJazz, losslessRock, mp3Jazz]);
-        await _favoriteRepository.AddOrUpdateAsync(FavoriteTrackEntry.FromTrack(hiResJazz));
+        await _favoriteRepository.AddAsync(hiResJazz.Id);
 
         // 20 日前の再生（7d 範囲外、all 範囲内）
         _currentTime = new DateTime(2026, 4, 30, 14, 0, 0);

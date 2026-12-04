@@ -29,8 +29,8 @@ public sealed class TrackListeningStatTests
         var secondPlayedAt = new DateTime(2026, 11, 29, 11, 30, 0);
 
         // Act
-        sut.RecordPlaybackCompleted(track, firstPlayedAt, TimeSpan.FromSeconds(180));
-        sut.RecordPlaybackCompleted(track, secondPlayedAt, TimeSpan.FromSeconds(180));
+        sut.RecordPlaybackCompleted(firstPlayedAt, TimeSpan.FromSeconds(180));
+        sut.RecordPlaybackCompleted(secondPlayedAt, TimeSpan.FromSeconds(180));
 
         // Assert
         Assert.Equal(2, sut.PlayCount);
@@ -58,7 +58,7 @@ public sealed class TrackListeningStatTests
         var playedAt = new DateTime(2026, 11, 29, 12, 0, 0);
 
         // Act
-        sut.RecordRecentPlayed(track, playedAt);
+        sut.RecordRecentPlayed(playedAt);
 
         // Assert
         Assert.Equal(0, sut.PlayCount);
@@ -67,7 +67,8 @@ public sealed class TrackListeningStatTests
         Assert.Equal(playedAt, sut.RecentPlayedAt);
         RecentTrackEntry? recentEntry = sut.ToRecentTrackEntry();
         Assert.NotNull(recentEntry);
-        Assert.Equal(playedAt, recentEntry!.PlayedAt);
+        Assert.Equal(track.Id, recentEntry!.TrackId);
+        Assert.Equal(playedAt, recentEntry.PlayedAt);
     }
 
     /// <summary>
@@ -87,18 +88,19 @@ public sealed class TrackListeningStatTests
         };
         var stat = TrackListeningStat.FromTrack(track);
         var playedAt = new DateTime(2026, 11, 29, 13, 0, 0);
-        stat.RecordPlaybackCompleted(track, playedAt, track.Duration);
+        stat.RecordPlaybackCompleted(playedAt, track.Duration);
         var playEvent = TrackPlayEvent.FromTrack(track, playedAt);
         var sut = new ListeningStatsData([stat], [playEvent]);
 
         // Act
-        TrackListeningStat? found = sut.FindTrackStat(@"c:\music\casetest.flac");
+        TrackListeningStat? found = sut.FindTrackStat(track.Id);
         ListeningStatsData cloned = sut.Clone();
         cloned.TrackStats[0].PlayCount = 99;
 
         // Assert
         Assert.NotNull(found);
-        Assert.Equal(1, found!.PlayCount);
+        Assert.Equal(track.Id, found!.TrackId);
+        Assert.Equal(1, found.PlayCount);
         Assert.Equal(1, sut.TrackStats[0].PlayCount);
         Assert.Single(cloned.PlayEvents);
         Assert.Equal(playedAt, cloned.PlayEvents[0].PlayedAt);
