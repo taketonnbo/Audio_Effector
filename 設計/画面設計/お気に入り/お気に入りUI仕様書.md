@@ -53,8 +53,8 @@
 ## 5. 構成要素と永続化・メタデータ照合仕様
 
 1. **画面表示要素 (`FavoritesView` / `FavoritesViewModel`)**:
-   - **Row 0 ツールバー**: `▶ すべて再生`（`PrimaryButtonStyle`）、`シャッフル`（`SecondaryButtonStyle`）、インクリメンタル検索ボックス（`SearchBoxBorderStyle` + `SearchBoxTextBoxStyle`、200ms デバウンス・クリアボタン付）、ソート `ComboBox`（`NeonComboBoxStyle`：登録順／タイトル／アーティスト／アルバム／時間／ジャンル）＋昇降順トグル（`SecondaryButtonStyle`）、曲数・総再生時間サマリー（`SummaryText`）。
-   - **Row 1 固定列ヘッダー**: 非ソート列（`#`・`★`・`形式`）は `ColumnHeaderTextStyle`、ソート対象 5 列（`タイトル`・`アーティスト`・`アルバム`・`時間`・`ジャンル`）はクリック可能な `SortableColumnHeaderButtonStyle` ボタンとして表示し、選択中列に `NeonCyanBrush` 強調と方向インジケーター（`▲` / `▼`）を表示する（初期値 `登録順` 時はインジケーター非表示）。縦スクロールバー表示時はコードビハインドで右余白を自動補正する（機器転送の選択モード `IsSelectionMode` 時はチェックボックス列も連動）。
+   - **Row 0 ツールバー**: `▶ すべて再生`（`PrimaryButtonStyle`）、`シャッフル`（`SecondaryButtonStyle`）、インクリメンタル検索ボックス（`SearchBoxBorderStyle` + `SearchBoxTextBoxStyle`、200ms デバウンス・クリアボタン付）、ソート `ComboBox`（`NeonComboBoxStyle`：登録順／タイトル／アーティスト／アルバム／時間／形式／ジャンル）＋昇降順トグル（`SecondaryButtonStyle`）、曲数・総再生時間サマリー（`SummaryText`）。
+   - **Row 1 固定列ヘッダー**: 非ソート列（`#`・`★`）は `ColumnHeaderTextStyle`、ソート対象 6 列（`タイトル`・`アーティスト`・`アルバム`・`時間`・`形式`・`ジャンル`）はクリック可能な `SortableColumnHeaderButtonStyle` ボタンとして表示し、選択中列に `NeonCyanBrush` 強調と方向インジケーター（`▲` / `▼`）を表示する（初期値 `登録順` 時はインジケーター非表示）。縦スクロールバー表示時はコードビハインドで右余白を自動補正する（機器転送の選択モード `IsSelectionMode` 時はチェックボックス列も連動）。
    - **Row 2 仮想化トラックリスト & Empty State**: `StandardListBoxItemStyle` を適用し、左端 3px シアンバー、転送選択用 `CheckBox`（転送中非活性）、24×24 サムネイル＋再生中 `▶` オーバーレイ、連番、`★` 解除ボタン、タイトル・アーティスト・アルバム・時間・形式バッジ（`FormatBadgeBorderStyle`）・ジャンルを表示する。お気に入り 0 件時（「お気に入りの楽曲がありません」）と検索ヒット 0 件時（「条件に一致するお気に入り楽曲がありません」）で Empty State 案内を出し分ける。
    - **リアルタイム同期**: `LibraryViewModel.FavoriteToggled` / `TrackRemoved` / `AlbumRemoved` / `LibrarySynced` を購読し、表示中（`IsActiveView = true`）はフレーム内コアレッシングで即時反映、非表示中は `_isDirty` 遅延再構築する。MCP 同期やデータ保存先変更時は `NotifyFavoritesChanged()` で再同期する。
 2. **メタデータベース永続化と照合仕様 (`FavoriteTrackEntry` / `FavoriteTrackMatcher` / `JsonFavoriteRepository`)**:
@@ -67,7 +67,7 @@
 
 ## 6. アニメーションとインタラクション
 
-- **列ヘッダーワンクリックソート（`SortByColumnCommand`）**: `タイトル` / `アーティスト` / `アルバム` / `時間` / `ジャンル` の各列ヘッダーをクリックすると、別列の場合はその列の昇順（`▲`）へ切り替え、現在選択中と同一の列を再クリックした場合は昇順（`▲`）⇔ 降順（`▼`）をトグルする。ツールバーの `SortComboBox` および昇降順トグルボタンと常時双方向同期する。
+- **列ヘッダーワンクリックソート（`SortByColumnCommand`）**: `タイトル` / `アーティスト` / `アルバム` / `時間` / `形式` / `ジャンル` の各列ヘッダーをクリックすると、別列の場合はその列の昇順（`▲`）へ切り替え、現在選択中と同一の列を再クリックした場合は昇順（`▲`）⇔ 降順（`▼`）をトグルする。ツールバーの `SortComboBox` および昇降順トグルボタンと常時双方向同期する。
 - **楽曲ダブルクリック**: `TracksListBox_MouseDoubleClick` で現在のお気に入り表示リストコンテキストのまま再生を開始する（行内の `ButtonBase` / `CheckBox` / `ScrollBar` クリックは誤再生を防止）。
 - **一括再生・シャッフル**: ツールバーの「`▶ すべて再生`」「`シャッフル`」で表示中の楽曲群を一括再生する。
 - **右クリック（コンテキストメニュー）**: 「再生」「次に再生」「最後に再生（キューに追加）」「お気に入りから解除」「プレイリストに追加...」「LRC を自動生成...」「プロパティ」「ファイルの場所を開く」「ライブラリから削除」。
@@ -86,4 +86,4 @@
 - [主要オブジェクト一覧](../../主要オブジェクト/index.md)
 - [デザイントークン](../../デザインシステム/01_デザイントークン仕様書.md)・[共通コントロール](../../デザインシステム/02_共通コントロールスタイル仕様書.md)
 - [全曲一覧UI仕様書](../全曲一覧/全曲一覧UI仕様書.md)
-- 関連Issue: [#265](https://github.com/taketonnbo/Audio_Effector/issues/265)、[#666](https://github.com/taketonnbo/Audio_Effector/issues/666)（独自固定背景・リアルタイム `BlurEffect` 撤去と共通タブ背景レイヤー連動）、[#735](https://github.com/taketonnbo/Audio_Effector/issues/735)（`FavoritesView` / `FavoritesViewModel` 専用ビュー分離・全曲画面準拠 UI 刷新）、[#800](https://github.com/taketonnbo/Audio_Effector/issues/800)（5 カラム列ヘッダーワンクリックソートおよび方向インジケーター追加）
+- 関連Issue: [#265](https://github.com/taketonnbo/Audio_Effector/issues/265)、[#666](https://github.com/taketonnbo/Audio_Effector/issues/666)（独自固定背景・リアルタイム `BlurEffect` 撤去と共通タブ背景レイヤー連動）、[#735](https://github.com/taketonnbo/Audio_Effector/issues/735)（`FavoritesView` / `FavoritesViewModel` 専用ビュー分離・全曲画面準拠 UI 刷新）、[#800](https://github.com/taketonnbo/Audio_Effector/issues/800)（6 カラム列ヘッダーワンクリックソートおよび方向インジケーター追加）
