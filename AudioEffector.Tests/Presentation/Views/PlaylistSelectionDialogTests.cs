@@ -10,18 +10,18 @@ using Xunit;
 namespace AudioEffector.Tests.Presentation.Views;
 
 /// <summary>
-/// <see cref="PlaylistSelectionDialog"/> のプレイリスト未選択時 ADD ボタン無効化および選択時有効化を検証するテストクラス
+/// <see cref="PlaylistSelectionDialog"/> のプレイリスト未選択時追加ボタン無効化・選択時有効化・検索・Empty State を検証するテストクラス
 /// </summary>
 public sealed class PlaylistSelectionDialogTests
 {
     /// <summary>
     /// ダーク／ライト両テーマで PlaylistSelectionDialog を描画した際、バインディングエラー 0 件で
-    /// 未選択時は ADD ボタンが無効かつツールチップが表示され、プレイリスト選択後に有効化されることを検証します。
+    /// 未選択時は追加ボタンが無効かつツールチップが表示され、プレイリスト選択後に有効化されることを検証します。
     /// </summary>
     [Theory]
     [InlineData("Presentation/Themes/DarkTheme.xaml")]
     [InlineData("Presentation/Themes/LightTheme.xaml")]
-    public void PlaylistSelectionDialog_プレイリスト選択状態遷移時_ADDボタンIsEnabledが連動すること(string themePath)
+    public void PlaylistSelectionDialog_プレイリスト選択状態遷移時_追加ボタンIsEnabledが連動すること(string themePath)
     {
         WpfStaTestHelper.RunInStaThread(() =>
         {
@@ -113,21 +113,31 @@ public sealed class PlaylistSelectionDialogTests
                 Assert.Equal(2, sut.FilteredPlaylists.Count);
                 Assert.False(sut.IsEmpty);
 
-                // Act: 選択後に検索で絞り込みから外れると選択が解除される
+                // Act 1: 選択後に絞り込み結果に残る場合は選択状態が維持される
                 sut.SelectedPlaylist = pl1;
                 Assert.True(sut.CanAdd);
 
+                sut.SearchKeyword = "Jazz";
+                Assert.Single(sut.FilteredPlaylists);
+                Assert.Same(pl1, sut.SelectedPlaylist);
+                Assert.True(sut.CanAdd);
+
+                // Act 2: 選択項目が絞り込みから外れると選択が解除される
                 sut.SearchKeyword = "Rock";
                 Assert.Single(sut.FilteredPlaylists);
                 Assert.Same(pl2, sut.FilteredPlaylists[0]);
                 Assert.Null(sut.SelectedPlaylist);
                 Assert.False(sut.CanAdd);
 
-                // Act: 検索ヒット 0 件の Empty State
+                // Act 3: 検索ヒット 0 件の Empty State → クリアで全件復帰
                 sut.SearchKeyword = "NoMatch";
                 Assert.True(sut.IsEmpty);
                 Assert.False(sut.HasNoPlaylists);
                 Assert.Equal("該当するプレイリストがありません", sut.EmptyTitle);
+
+                sut.SearchKeyword = string.Empty;
+                Assert.Equal(2, sut.FilteredPlaylists.Count);
+                Assert.False(sut.IsEmpty);
                 Assert.False(listener.HasErrors, $"バインディングエラーが発生しました: {string.Join("; ", listener.Errors)}");
             }
             finally
