@@ -492,17 +492,17 @@ public sealed class MainWindowTests
     }
 
     /// <summary>
-    /// PlaylistTracksView.xaml に独自背景 Image（PlaylistBackgroundImage）およびリアルタイム BlurEffect が存在せず、
+    /// 2ペイン統合済みの PlaylistSelectorView.xaml に独自背景 Image（PlaylistBackgroundImage）およびリアルタイム BlurEffect が存在せず、
     /// ルート Grid が透過構成（Transparent）で背面の共通タブ背景レイヤー（TabBackgroundLayer）を遮らないことを検証します。
     /// </summary>
     [Fact]
-    public void PlaylistTracksViewXaml_背景構成_独自背景ImageとリアルタイムBlurEffectが存在せず透過構成であること()
+    public void PlaylistSelectorViewXaml_背景構成_独自背景ImageとリアルタイムBlurEffectが存在せず透過構成であること()
     {
         // Arrange
         string? repoRoot = FindRepositoryRoot(AppContext.BaseDirectory);
         Assert.NotNull(repoRoot);
-        string playlistTracksXamlPath = Path.Combine(repoRoot!, "AudioEffector", "Presentation", "Views", "PlaylistTracksView.xaml");
-        var sut = XDocument.Load(playlistTracksXamlPath);
+        string playlistViewXamlPath = Path.Combine(repoRoot!, "AudioEffector", "Presentation", "Views", "PlaylistSelectorView.xaml");
+        var sut = XDocument.Load(playlistViewXamlPath);
         XNamespace wpfn = "http://schemas.microsoft.com/winfx/2006/xaml/presentation";
 
         // Act

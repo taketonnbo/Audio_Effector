@@ -129,6 +129,36 @@ public sealed class BreadcrumbBarViewModelTests
     }
 
     /// <summary>
+    /// 2ペインプレイリスト画面（ViewType.Playlists）でプレイリスト選択中時は 3 階層パンくずと兄弟ドロップダウン切替が機能することを検証します（#736）。
+    /// </summary>
+    [Fact]
+    public void Playlists_プレイリスト選択中時_3階層パンくずと兄弟ドロップダウン切替ができること()
+    {
+        // Arrange
+        var pl1 = new UserPlaylist { Name = "Morning Mix" };
+        var pl2 = new UserPlaylist { Name = "Night Chill" };
+        var context = new FakeBreadcrumbContext
+        {
+            CurrentViewType = ViewType.Playlists,
+            SelectedPlaylist = pl1,
+            CurrentPlaylistName = pl1.Name,
+            UserPlaylists = [pl1, pl2]
+        };
+        using var sut = new BreadcrumbBarViewModel(context);
+
+        // Assert: 3 階層構成
+        Assert.Equal(new[] { "ライブラリ", "プレイリスト", "Morning Mix" }, sut.Items.Select(i => i.Label).ToArray());
+        Assert.True(sut.Items[2].HasSiblings);
+
+        // Act: 兄弟ドロップダウンから切替
+        sut.Items[2].ToggleDropDownCommand.Execute(null);
+        sut.Items[2].SiblingItems[1].SelectCommand.Execute(null);
+
+        // Assert
+        Assert.Same(pl2, context.LastSelectedPlaylist);
+    }
+
+    /// <summary>
     /// アーティスト画面で未選択時は 2 階層、ドリルダウン時は 3 階層となり親クリック解除および兄弟切替が機能することを検証します
     /// </summary>
     [Fact]
