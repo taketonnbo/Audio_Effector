@@ -244,6 +244,8 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
         {
             if (SetProperty(ref _trackSearchKeyword, value ?? string.Empty))
             {
+                OnPropertyChanged(nameof(CanReorderTracks));
+                OnPropertyChanged(nameof(ReorderHandleToolTip));
                 RefreshDisplayPlaylistTracks();
             }
         }
@@ -298,6 +300,22 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
     public string TrackListEmptySubtitle => HasNoTracksInPlaylist
         ? "全曲一覧やアルバム画面の右クリックメニューから追加できます"
         : "検索キーワードを変更またはクリアしてください";
+
+    /// <summary>
+    /// 現在の表示状態でドラッグ＆ドロップによる曲順並び替えが可能かどうか（検索フィルタ中は誤操作防止のため無効）
+    /// </summary>
+    public bool CanReorderTracks => SelectedPlaylist != null
+        && string.IsNullOrWhiteSpace(_trackSearchKeyword)
+        && PlaylistTracks.Count > 1;
+
+    /// <summary>
+    /// ドラッグハンドルのツールチップ案内テキスト
+    /// </summary>
+    public string ReorderHandleToolTip => !string.IsNullOrWhiteSpace(_trackSearchKeyword)
+        ? "検索フィルタ中は曲順を並び替えできません"
+        : PlaylistTracks.Count <= 1
+            ? "2 曲以上で曲順を並び替えできます"
+            : "ドラッグして曲順を並び替え";
 
     /// <summary>
     /// 直近のプレイリスト読み込みが失敗したかどうか
@@ -362,6 +380,9 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
     /// <summary>選択中プレイリストの指定楽曲をプレイリストコンテキストで再生するコマンド</summary>
     public ICommand PlayTrackFromPlaylistCommand { get; }
 
+    /// <summary>選択中プレイリスト内の曲順を並び替えるコマンド（(int OldIndex, int NewIndex)）</summary>
+    public ICommand ReorderTrackCommand { get; }
+
     /// <summary>
     /// プレイリスト画面内の操作によって画面遷移が必要になったことを通知します。
     /// </summary>
@@ -420,6 +441,15 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
         TogglePlaylistSortDirectionCommand = new RelayCommand(_ => IsPlaylistSortAscending = !IsPlaylistSortAscending);
         ClearTrackSearchCommand = new RelayCommand(_ => TrackSearchKeyword = string.Empty);
         PlayTrackFromPlaylistCommand = new RelayCommand(PlayTrackFromCurrentPlaylist);
+        ReorderTrackCommand = new RelayCommand(
+            parameter =>
+            {
+                if (parameter is ValueTuple<int, int> move)
+                {
+                    _ = ReorderTrackAsync(move.Item1, move.Item2);
+                }
+            },
+            _ => CanReorderTracks);
         ShowAddToPlaylistDialogCommand = new RelayCommand(
             parameter =>
             {
@@ -782,7 +812,104 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
             OnPropertyChanged(nameof(IsTrackListEmpty));
             OnPropertyChanged(nameof(TrackListEmptyTitle));
             OnPropertyChanged(nameof(TrackListEmptySubtitle));
+            OnPropertyChanged(nameof(CanReorderTracks));
+            OnPropertyChanged(nameof(ReorderHandleToolTip));
         });
+    }
+
+    /// <summary>
+    /// 選択中プレイリスト内の楽曲を指定インデックスへ並び替え、即時永続化とサムネイル再計算を行います（#737）。
+    /// </summary>
+    /// <param name="oldIndex">移動元の0始まりインデックス</param>
+    /// <param name="newIndex">移動先の0始まりインデックス</param>
+    /// <returns>並び替えおよび永続化に成功した場合は <see langword="true"/></returns>
+    public Task<bool> ReorderTrackAsync(int oldIndex, int newIndex)
+    {
+        var playlist = SelectedPlaylist;
+        if (playlist == null || !string.IsNullOrWhiteSpace(_trackSearchKeyword))
+        {
+            return Task.FromResult(false);
+        }
+
+        if (oldIndex < 0 || oldIndex >= PlaylistTracks.Count ||
+            newIndex < 0 || newIndex >= PlaylistTracks.Count ||
+            oldIndex == newIndex)
+        {
+            return Task.FromResult(false);
+        }
+
+        var previousIds = playlist.TrackIds.ToList();
+        var previousPaths = playlist.TrackPaths.ToList();
+        DateTime previousUpdatedAt = playlist.UpdatedAt;
+
+        var reorderedTracks = PlaylistTracks.ToList();
+        Track movedTrack = reorderedTracks[oldIndex];
+        reorderedTracks.RemoveAt(oldIndex);
+        reorderedTracks.Insert(newIndex, movedTrack);
+
+        if (playlist.TrackIds.Count == PlaylistTracks.Count)
+        {
+            playlist.Reorder(oldIndex, newIndex);
+            playlist.TrackPaths = reorderedTracks
+                .Select(t => t.FilePath)
+                .Where(p => !string.IsNullOrWhiteSpace(p))
+                .ToList();
+        }
+        else if (playlist.TrackIds.Count > 0)
+        {
+            // 未解決トラック参照を保持したまま、解決済みトラックの実インデックス同士で並び替える
+            Track sourceTrack = PlaylistTracks[oldIndex];
+            Track targetTrack = PlaylistTracks[newIndex];
+            int sourceIdIndex = -1;
+            int targetIdIndex = -1;
+            for (int i = 0; i < playlist.TrackIds.Count; i++)
+            {
+                if (sourceIdIndex < 0 && playlist.TrackIds[i] == sourceTrack.Id)
+                {
+                    sourceIdIndex = i;
+                }
+
+                if (targetIdIndex < 0 && playlist.TrackIds[i] == targetTrack.Id)
+                {
+                    targetIdIndex = i;
+                }
+            }
+
+            if (sourceIdIndex < 0 || targetIdIndex < 0)
+            {
+                return Task.FromResult(false);
+            }
+
+            bool pathsAligned = playlist.TrackPaths.Count == playlist.TrackIds.Count;
+            playlist.Reorder(sourceIdIndex, targetIdIndex);
+            if (pathsAligned)
+            {
+                string movedPath = playlist.TrackPaths[sourceIdIndex];
+                playlist.TrackPaths.RemoveAt(sourceIdIndex);
+                playlist.TrackPaths.Insert(targetIdIndex, movedPath);
+            }
+        }
+        else
+        {
+            PlaylistApplicationService.SyncPlaylistTracks(playlist, reorderedTracks);
+            playlist.UpdatedAt = DateTime.UtcNow;
+        }
+
+        if (!TryPersistPlaylist(playlist))
+        {
+            playlist.ReplaceTracks(previousIds, previousPaths);
+            playlist.UpdatedAt = previousUpdatedAt;
+            return Task.FromResult(false);
+        }
+
+        RunOnUiThread(() =>
+        {
+            ReplaceDisplayedTracks(reorderedTracks);
+            UpdatePlaylistThumbnails(playlist);
+            RefreshFilteredPlaylists();
+        });
+
+        return Task.FromResult(true);
     }
 
     private void UpdateSelectedPlaylistSummary(bool usePlaylistMetadataFallback = false)
