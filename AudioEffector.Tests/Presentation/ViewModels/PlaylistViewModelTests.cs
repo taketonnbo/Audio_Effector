@@ -703,4 +703,173 @@ public sealed class PlaylistViewModelTests
         Assert.NotNull(renameCall.Validator!("NEW DRIVE"));
         Assert.Equal("Renamed Mix", existing.Name);
     }
+
+    /// <summary>
+    /// 左ペインのプレイリスト検索・ソート（名前順・曲数順・昇降順）・検索クリアおよび Empty State 出し分けを検証します（#736）。
+    /// </summary>
+    [Fact]
+    public void TwoPane_プレイリスト検索とソートおよびEmptyState_正しく動作すること()
+    {
+        // Arrange
+        var plA = new UserPlaylist { Name = "Beta Mix", TrackPaths = [@"C:\a.mp3", @"C:\b.mp3"] };
+        var plB = new UserPlaylist { Name = "Alpha Chill", TrackPaths = [@"C:\c.mp3"] };
+        using var sut = new PlaylistViewModel(_playlistAppService, _libraryAppService, _audioServiceMock.Object, _eventBus);
+        sut.UserPlaylists.Add(plA);
+        sut.UserPlaylists.Add(plB);
+
+        // Act & Assert: 名前順昇順
+        sut.SelectedPlaylistSortOption = "Name";
+        sut.IsPlaylistSortAscending = true;
+        Assert.Equal("Alpha Chill", sut.FilteredPlaylists[0].Name);
+        Assert.Equal("Beta Mix", sut.FilteredPlaylists[1].Name);
+        Assert.Equal("全 2 件のプレイリスト", sut.PlaylistCountSummaryText);
+
+        // Act & Assert: 曲数順降順
+        sut.SelectedPlaylistSortOption = "TrackCount";
+        sut.IsPlaylistSortAscending = false;
+        Assert.Equal("Beta Mix", sut.FilteredPlaylists[0].Name);
+
+        // Act & Assert: 検索フィルタ＆0件 Empty State
+        sut.PlaylistSearchKeyword = "Alpha";
+        Assert.Single(sut.FilteredPlaylists);
+        Assert.False(sut.IsPlaylistListEmpty);
+
+        sut.PlaylistSearchKeyword = "NotFound";
+        Assert.True(sut.IsPlaylistListEmpty);
+        Assert.False(sut.HasNoPlaylists);
+        Assert.Equal("該当するプレイリストがありません", sut.PlaylistListEmptyTitle);
+
+        sut.ClearPlaylistSearchCommand.Execute(null);
+        Assert.Equal(2, sut.FilteredPlaylists.Count);
+    }
+
+    /// <summary>
+    /// 右ペインの楽曲内検索・連番付与・サマリー表示・初期自動選択が正しく動作することを検証します（#736）。
+    /// </summary>
+    [Fact]
+    public async Task TwoPane_楽曲検索と初期選択およびサマリー_正しく反映されること()
+    {
+        // Arrange
+        var t1 = new Track { Title = "Midnight City", Artist = "M83", Album = "Hurry", Genre = "Synth", Duration = TimeSpan.FromSeconds(180), FilePath = @"C:\t1.flac" };
+        var t2 = new Track { Title = "Get Lucky", Artist = "Daft Punk", Album = "RAM", Genre = "Funk", Duration = TimeSpan.FromSeconds(240), FilePath = @"C:\t2.flac" };
+        var pl = new UserPlaylist { Name = "Drive", TrackPaths = [t1.FilePath, t2.FilePath] };
+        _trackRepoMock.Setup(r => r.GetByPathAsync(It.IsAny<AudioPath>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((AudioPath p, CancellationToken _) => p.Value == t1.FilePath ? t1 : t2);
+
+        using var sut = new PlaylistViewModel(_playlistAppService, _libraryAppService, _audioServiceMock.Object, _eventBus);
+        sut.UserPlaylists.Add(pl);
+
+        // Act: 初期選択およびトラック読み込み
+        sut.EnsureInitialPlaylistSelected();
+        await sut.SelectPlaylistAsync(pl);
+
+        // Assert
+        Assert.True(sut.HasSelectedPlaylist);
+        Assert.Equal(2, sut.DisplayPlaylistTracks.Count);
+        Assert.Equal(1, sut.DisplayPlaylistTracks[0].DisplayNumber);
+        Assert.Equal(2, sut.DisplayPlaylistTracks[1].DisplayNumber);
+        Assert.Contains("2 曲", sut.SelectedPlaylistSummaryText);
+        Assert.Contains("7 分", sut.SelectedPlaylistSummaryText);
+
+        // Act: 楽曲内検索
+        sut.TrackSearchKeyword = "Daft";
+        Assert.Single(sut.DisplayPlaylistTracks);
+        Assert.Same(t2, sut.DisplayPlaylistTracks[0].Track);
+
+        sut.TrackSearchKeyword = "Missing";
+        Assert.True(sut.IsTrackListEmpty);
+        Assert.Equal("条件に一致する楽曲がありません", sut.TrackListEmptyTitle);
+
+        sut.ClearTrackSearchCommand.Execute(null);
+        Assert.Equal(2, sut.DisplayPlaylistTracks.Count);
+    }
+
+    /// <summary>
+    /// 実 PlaylistSelectorView に PlaylistViewModel をバインドした際に、XAML バインディングエラーが 0 件であることを検証します（#736）。
+    /// </summary>
+    [Fact]
+    public void PlaylistSelectorView_実ビューへのバインド_バインディングエラーが0件であること()
+    {
+        Exception? threadEx = null;
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                if (System.Windows.Application.Current == null)
+                {
+                    _ = new System.Windows.Application();
+                }
+
+                var appResources = System.Windows.Application.Current?.Resources;
+                if (appResources != null)
+                {
+                    if (!appResources.Contains("BoolToVis"))
+                    {
+                        appResources["BoolToVis"] = new AudioEffector.Presentation.Converters.BoolToVisConverter();
+                    }
+
+                    if (!appResources.Contains("InvertBool"))
+                    {
+                        appResources["InvertBool"] = new AudioEffector.Presentation.Converters.InvertBoolConverter();
+                    }
+                }
+
+                using var sut = new PlaylistViewModel(_playlistAppService, _libraryAppService, _audioServiceMock.Object, _eventBus);
+                var pl = new UserPlaylist { Name = "Bind Test" };
+                sut.UserPlaylists.Add(pl);
+
+                using var listener = new AudioEffector.Tests.Presentation.Diagnostics.BindingErrorTraceListener();
+                var view = new AudioEffector.Presentation.Views.PlaylistSelectorView();
+                view.Resources.MergedDictionaries.Add(new System.Windows.ResourceDictionary
+                {
+                    Source = new Uri("pack://application:,,,/AudioEffector;component/Presentation/Themes/DarkTheme.xaml"),
+                });
+                view.Resources.MergedDictionaries.Add(new System.Windows.ResourceDictionary
+                {
+                    Source = new Uri("pack://application:,,,/AudioEffector;component/Presentation/Themes/ScrollBarResources.xaml"),
+                });
+                view.Resources.MergedDictionaries.Add(new System.Windows.ResourceDictionary
+                {
+                    Source = new Uri("pack://application:,,,/AudioEffector;component/Presentation/Themes/CommonControlStyles.xaml"),
+                });
+                view.DataContext = sut;
+
+                var hostWindow = new System.Windows.Window
+                {
+                    DataContext = new
+                    {
+                        IsSelectionMode = false,
+                        DeviceBrowser = new { IsTransferring = false },
+                        Playlist = sut,
+                    },
+                    Content = view,
+                };
+
+                // Act
+                hostWindow.Measure(new System.Windows.Size(960, 600));
+                hostWindow.Arrange(new System.Windows.Rect(0, 0, 960, 600));
+                hostWindow.UpdateLayout();
+
+                // Assert
+                Assert.False(listener.HasErrors, $"PlaylistSelectorView でバインディングエラーが検出されました: {string.Join("; ", listener.Errors)}");
+                Assert.Empty(listener.Errors);
+            }
+            catch (Exception ex)
+            {
+                threadEx = ex;
+            }
+            finally
+            {
+                System.Windows.Threading.Dispatcher.CurrentDispatcher.InvokeShutdown();
+            }
+        });
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        thread.Join();
+
+        if (threadEx != null)
+        {
+            throw threadEx;
+        }
+    }
 }
