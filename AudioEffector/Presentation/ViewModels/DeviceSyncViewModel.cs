@@ -5,7 +5,6 @@ using System.Threading.Tasks;
 using System.Windows.Input;
 using AudioEffector.Application.ApplicationServices;
 using AudioEffector.Domain.Entities;
-using AudioEffector.Domain.Entities.DataTransfer;
 
 namespace AudioEffector.Presentation.ViewModels;
 
@@ -24,12 +23,12 @@ public class DeviceSyncViewModel : ViewModelBase
     /// <summary>
     /// デバイス上のトラックコレクション
     /// </summary>
-    public ObservableCollection<DeviceTrack> DeviceTracks { get; } = new();
+    public ObservableCollection<DeviceTrackItemViewModel> DeviceTracks { get; } = new();
 
     /// <summary>
     /// デバイス上のアルバムコレクション
     /// </summary>
-    public ObservableCollection<DeviceAlbum> DeviceAlbums { get; } = new();
+    public ObservableCollection<DeviceAlbumItemViewModel> DeviceAlbums { get; } = new();
 
     /// <summary>
     /// デバイスが接続されているかどうか
@@ -83,6 +82,11 @@ public class DeviceSyncViewModel : ViewModelBase
     public ICommand DeleteDeviceTrackCommand { get; }
 
     /// <summary>
+    /// コンストラクタで開始された初回デバイス読み込みタスクを取得します
+    /// </summary>
+    internal Task InitialLoadTask { get; }
+
+    /// <summary>
     /// DeviceSyncViewModelを初期化します
     /// </summary>
     /// <param name="dataTransferService">データ転送アプリケーションサービス</param>
@@ -102,13 +106,13 @@ public class DeviceSyncViewModel : ViewModelBase
 
         DeleteDeviceTrackCommand = new RelayCommand(async track =>
         {
-            if (track is DeviceTrack dt)
+            if (track is DeviceTrackItemViewModel dt)
             {
                 await DeleteDeviceTrackAsync(dt);
             }
         });
 
-        _ = CheckAndLoadDeviceAsync();
+        InitialLoadTask = CheckAndLoadDeviceAsync();
     }
 
     /// <summary>
@@ -130,22 +134,39 @@ public class DeviceSyncViewModel : ViewModelBase
         var tracks = await _dataTransferService.GetDeviceTracksAsync();
         var albums = await _dataTransferService.GetDeviceAlbumsAsync();
 
-        System.Windows.Application.Current?.Dispatcher.Invoke(() =>
+        void ApplyLoadedData()
         {
             DeviceTracks.Clear();
             foreach (var t in tracks)
             {
-                DeviceTracks.Add(t);
+                DeviceTracks.Add(new DeviceTrackItemViewModel(t));
             }
 
             DeviceAlbums.Clear();
             foreach (var a in albums)
             {
-                DeviceAlbums.Add(a);
+                DeviceAlbums.Add(new DeviceAlbumItemViewModel(a));
             }
 
             StatusMessage = $"接続中: {DeviceTracks.Count} 曲検出";
-        });
+        }
+
+        var dispatcher = System.Windows.Application.Current?.Dispatcher;
+        if (dispatcher != null && !dispatcher.HasShutdownStarted && !dispatcher.HasShutdownFinished)
+        {
+            if (dispatcher.CheckAccess())
+            {
+                ApplyLoadedData();
+            }
+            else
+            {
+                dispatcher.Invoke(ApplyLoadedData);
+            }
+        }
+        else
+        {
+            ApplyLoadedData();
+        }
     }
 
     /// <summary>
@@ -178,10 +199,11 @@ public class DeviceSyncViewModel : ViewModelBase
     /// <summary>
     /// デバイス上の指定トラックを削除します
     /// </summary>
-    /// <param name="track">削除対象トラック</param>
+    /// <param name="track">削除対象トラック ViewModel</param>
     /// <returns>非同期タスク</returns>
-    public async Task DeleteDeviceTrackAsync(DeviceTrack track)
+    public async Task DeleteDeviceTrackAsync(DeviceTrackItemViewModel track)
     {
+        ArgumentNullException.ThrowIfNull(track);
         bool deleted = await _dataTransferService.DeleteDeviceTrackAsync(track.Path);
         if (deleted)
         {

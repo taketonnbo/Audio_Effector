@@ -43,7 +43,7 @@ public class DeviceManagerViewModel : ViewModelBase, IDisposable
     /// <summary>
     /// デバイス内のアルバム一覧を取得または設定します
     /// </summary>
-    public ObservableCollection<DeviceAlbum> DeviceAlbums { get; set; } = new ObservableCollection<DeviceAlbum>();
+    public ObservableCollection<DeviceAlbumItemViewModel> DeviceAlbums { get; set; } = new ObservableCollection<DeviceAlbumItemViewModel>();
 
     private bool _isLoading;
 
@@ -347,7 +347,7 @@ public class DeviceManagerViewModel : ViewModelBase, IDisposable
         // ソートして追加
         foreach (var album in loadedAlbums.OrderBy(a => a.Artist).ThenBy(a => a.Title))
         {
-            DeviceAlbums.Add(album);
+            DeviceAlbums.Add(new DeviceAlbumItemViewModel(album));
         }
         IsLoading = false;
     }
@@ -438,14 +438,16 @@ public class DeviceManagerViewModel : ViewModelBase, IDisposable
             return;
         }
 
-        album.Tracks.Clear();
+        var sortedTracks = new List<DeviceTrack>(count);
         for (int i = 0; i < count; i++)
         {
             if (keyedTracks[i].Track != null)
             {
-                album.Tracks.Add(keyedTracks[i].Track!);
+                sortedTracks.Add(keyedTracks[i].Track!);
             }
         }
+
+        album.ReplaceTracks(sortedTracks);
     }
 
     private static int CompareKeyedTracks(KeyedDeviceTrack left, KeyedDeviceTrack right)
@@ -996,25 +998,20 @@ public class DeviceManagerViewModel : ViewModelBase, IDisposable
                 {
                     if (existingAlbum.Artist != artistName && !existingAlbum.Artist.Contains("Various Artists"))
                     {
-                        existingAlbum.Artist = "Various Artists";
+                        existingAlbum.UpdateArtist("Various Artists");
                     }
                     foreach (var file in audioFiles)
                     {
-                        existingAlbum.Tracks.Add(new DeviceTrack { Title = Path.GetFileName(file), Path = file });
+                        existingAlbum.AddTrack(new DeviceTrack(Path.GetFileName(file), artistName, albumName, file));
                     }
                     Logger.Info($"[FS] Appended {audioFiles.Count} tracks to existing album: {albumName}");
                 }
                 else
                 {
-                    var deviceAlbum = new DeviceAlbum
-                    {
-                        Artist = artistName,
-                        Title = albumName,
-                        Path = path
-                    };
+                    var deviceAlbum = new DeviceAlbum(albumName, artistName, path);
                     foreach (var file in audioFiles)
                     {
-                        deviceAlbum.Tracks.Add(new DeviceTrack { Title = Path.GetFileName(file), Path = file });
+                        deviceAlbum.AddTrack(new DeviceTrack(Path.GetFileName(file), artistName, albumName, file));
                     }
                     loadedAlbums.Add(deviceAlbum);
                     Logger.Info($"[FS] Added new FS album: {albumName} with {audioFiles.Count} tracks.");
@@ -1060,25 +1057,20 @@ public class DeviceManagerViewModel : ViewModelBase, IDisposable
                 {
                     if (existingAlbum.Artist != artistName && !existingAlbum.Artist.Contains("Various Artists"))
                     {
-                        existingAlbum.Artist = "Various Artists";
+                        existingAlbum.UpdateArtist("Various Artists");
                     }
                     foreach (var file in audioFiles)
                     {
-                        existingAlbum.Tracks.Add(new DeviceTrack { Title = Path.GetFileName(file), Path = file });
+                        existingAlbum.AddTrack(new DeviceTrack(Path.GetFileName(file), artistName, albumName, file));
                     }
                     Logger.Info($"[MTP] Appended {audioFiles.Count} tracks to existing album: {albumName}");
                 }
                 else
                 {
-                    var deviceAlbum = new DeviceAlbum
-                    {
-                        Artist = artistName,
-                        Title = albumName,
-                        Path = path
-                    };
+                    var deviceAlbum = new DeviceAlbum(albumName, artistName, path);
                     foreach (var file in audioFiles)
                     {
-                        deviceAlbum.Tracks.Add(new DeviceTrack { Title = Path.GetFileName(file), Path = file });
+                        deviceAlbum.AddTrack(new DeviceTrack(Path.GetFileName(file), artistName, albumName, file));
                     }
                     loadedAlbums.Add(deviceAlbum);
                     Logger.Info($"[MTP] Added new MTP album: {albumName} with {audioFiles.Count} tracks.");
@@ -1108,11 +1100,13 @@ public class DeviceManagerViewModel : ViewModelBase, IDisposable
     /// <summary>
     /// 指定されたデバイストラックを確認のうえ削除します
     /// </summary>
-    /// <param name="parameter">削除対象の <see cref="DeviceTrack"/></param>
+    /// <param name="parameter">削除対象の <see cref="DeviceTrackItemViewModel"/>（または <see cref="DeviceTrack"/>）</param>
     /// <returns>削除処理の完了を表すタスク</returns>
     internal async Task ExecuteDeleteTrackAsync(object? parameter)
     {
-        if (parameter is DeviceTrack track)
+        var trackItem = parameter as DeviceTrackItemViewModel;
+        var track = trackItem?.Model ?? parameter as DeviceTrack;
+        if (track != null)
         {
             bool confirmed = _dialogService.ShowConfirmation(
                 $"'{track.Title}' をデバイスから削除しますか？\nこの操作は元に戻せません。",
@@ -1152,7 +1146,10 @@ public class DeviceManagerViewModel : ViewModelBase, IDisposable
                     // Remove from UI
                     foreach (var album in DeviceAlbums)
                     {
-                        if (album.Tracks.Remove(track))
+                        var targetTrackItem = trackItem != null && album.Tracks.Contains(trackItem)
+                            ? trackItem
+                            : album.Tracks.FirstOrDefault(t => t.Model.Equals(track));
+                        if (targetTrackItem != null && album.RemoveTrack(targetTrackItem))
                         {
                             if (album.Tracks.Count == 0)
                             {
@@ -1175,12 +1172,14 @@ public class DeviceManagerViewModel : ViewModelBase, IDisposable
     /// <summary>
     /// 指定されたデバイスアルバムを確認のうえ削除します。
     /// </summary>
-    /// <param name="parameter">削除対象の <see cref="DeviceAlbum"/>。</param>
+    /// <param name="parameter">削除対象の <see cref="DeviceAlbumItemViewModel"/>（または <see cref="DeviceAlbum"/>）。</param>
     /// <param name="skipConfirm">確認ダイアログを省略するかどうか。</param>
     /// <returns>削除処理の完了を表すタスク。</returns>
     internal async Task ExecuteDeleteAlbum(object? parameter, bool skipConfirm)
     {
-        if (parameter is DeviceAlbum album)
+        var albumItem = parameter as DeviceAlbumItemViewModel;
+        var album = albumItem?.Model ?? parameter as DeviceAlbum;
+        if (album != null)
         {
             if (!skipConfirm)
             {
@@ -1248,7 +1247,11 @@ public class DeviceManagerViewModel : ViewModelBase, IDisposable
 
             if (deleteSuccess)
             {
-                DeviceAlbums.Remove(album);
+                var targetAlbumItem = albumItem ?? DeviceAlbums.FirstOrDefault(a => a.Model.Equals(album));
+                if (targetAlbumItem != null)
+                {
+                    DeviceAlbums.Remove(targetAlbumItem);
+                }
             }
             IsLoading = false;
         }
@@ -1350,7 +1353,11 @@ public class DeviceManagerViewModel : ViewModelBase, IDisposable
 
     private async void ExecuteImportAlbum(object? parameter)
     {
-        if (parameter is DeviceAlbum album)
+        if (parameter is DeviceAlbumItemViewModel albumItem)
+        {
+            await ImportAlbumAsync(albumItem.Model);
+        }
+        else if (parameter is DeviceAlbum album)
         {
             await ImportAlbumAsync(album);
         }
@@ -1358,7 +1365,11 @@ public class DeviceManagerViewModel : ViewModelBase, IDisposable
 
     private async void ExecuteImportTrack(object? parameter)
     {
-        if (parameter is DeviceTrack track)
+        if (parameter is DeviceTrackItemViewModel trackItem)
+        {
+            await ImportTrackAsync(trackItem.Model);
+        }
+        else if (parameter is DeviceTrack track)
         {
             await ImportTrackAsync(track);
         }
@@ -1392,7 +1403,7 @@ public class DeviceManagerViewModel : ViewModelBase, IDisposable
             return null;
         }
 
-        var ownerAlbum = DeviceAlbums.FirstOrDefault(a => a.Tracks.Contains(track));
+        var ownerAlbum = DeviceAlbums.FirstOrDefault(a => a.Tracks.Any(t => t.Model.Equals(track)))?.Model;
         var fallbackAlbum = ownerAlbum ?? new DeviceAlbum(
             title: !string.IsNullOrWhiteSpace(track.Album) ? track.Album : Path.GetFileName(GetParentDirectory(track.Path)),
             artist: !string.IsNullOrWhiteSpace(track.Artist) ? track.Artist : Path.GetFileName(GetParentDirectory(GetParentDirectory(track.Path))),
