@@ -111,7 +111,7 @@
   VirtualizingPanel.ScrollUnit="Pixel"
   ScrollViewer.CanContentScroll="True"
   ```
-- 再生日時文字列（`PlayedAtDisplay`）は `RecentTrackEntry` コンストラクタで事前整形し、スクロール時の文字列フォーマット負荷を排除。
+- 再生日時文字列（`PlayedAtDisplay`）は `RecentTrackItemViewModel` コンストラクタで事前整形し、スクロール時の文字列フォーマット負荷を排除（#814 でドメインエンティティ `RecentTrackEntry` から分離）。
 - 起動時コンストラクタの同期履歴読み込みを廃止し、初回表示遷移（`IsActiveView = true`）時に遅延読み込みする。また非表示中のライブラリ変更イベントは `_isDirty` のみ記録して同期を遅延し、初回表示前の再生記録時はリポジトリ更新経由で既存履歴を欠損させず先頭へマージ永続化する（#510）。
 - `LibraryViewModel.Tracks` の連続変更通知は `Interlocked.Exchange` と `DispatcherPriority.Background` で1回の同期処理にコアレッシングする。
 

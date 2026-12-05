@@ -44,7 +44,6 @@ classDiagram
     class RecentTrackEntry {
         +TrackId TrackId
         +DateTime PlayedAt
-        +string PlayedAtDisplay
     }
 
     class Album {
