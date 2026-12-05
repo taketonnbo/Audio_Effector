@@ -43,7 +43,8 @@ public sealed class LibraryStatsTrackItemViewModel
     /// <see cref="LibraryStatsTrackItemViewModel"/> を初期化します
     /// </summary>
     /// <param name="stat">楽曲ランキング集計モデル</param>
-    public LibraryStatsTrackItemViewModel(RankedTrackStat stat)
+    /// <param name="ratioPercent">1 位対比の再生回数比率（0〜100）</param>
+    public LibraryStatsTrackItemViewModel(RankedTrackStat stat, double ratioPercent = 0.0)
     {
         ArgumentNullException.ThrowIfNull(stat);
 
@@ -56,7 +57,7 @@ public sealed class LibraryStatsTrackItemViewModel
         PlayCount = stat.PlayCount;
         PlayCountDisplay = string.Format(CultureInfo.InvariantCulture, "{0:N0} 回", stat.PlayCount);
         TotalListeningTimeDisplay = ListeningStatsViewModel.FormatDuration(stat.TotalListeningDuration);
-        RatioPercent = stat.RatioPercent;
+        RatioPercent = Math.Clamp(ratioPercent, 0.0, 100.0);
     }
 }
 
@@ -93,7 +94,12 @@ public sealed class LibraryStatsArtistItemViewModel
     /// <see cref="LibraryStatsArtistItemViewModel"/> を初期化します
     /// </summary>
     /// <param name="stat">アーティストランキング集計モデル</param>
-    public LibraryStatsArtistItemViewModel(RankedArtistStat stat)
+    /// <param name="ratioPercent">1 位対比の再生回数比率（0〜100）</param>
+    /// <param name="representativeFilePath">サムネイル表示用の代表楽曲ファイルパス</param>
+    public LibraryStatsArtistItemViewModel(
+        RankedArtistStat stat,
+        double ratioPercent = 0.0,
+        string? representativeFilePath = null)
     {
         ArgumentNullException.ThrowIfNull(stat);
 
@@ -107,8 +113,8 @@ public sealed class LibraryStatsArtistItemViewModel
             "{0:N0} 曲 • {1}",
             stat.UniqueTrackCount,
             ListeningStatsViewModel.FormatDuration(stat.TotalListeningDuration));
-        RepresentativeFilePath = stat.RepresentativeFilePath;
-        RatioPercent = stat.RatioPercent;
+        RepresentativeFilePath = representativeFilePath;
+        RatioPercent = Math.Clamp(ratioPercent, 0.0, 100.0);
     }
 }
 
@@ -148,7 +154,12 @@ public sealed class LibraryStatsAlbumItemViewModel
     /// <see cref="LibraryStatsAlbumItemViewModel"/> を初期化します
     /// </summary>
     /// <param name="stat">アルバムランキング集計モデル</param>
-    public LibraryStatsAlbumItemViewModel(RankedAlbumStat stat)
+    /// <param name="ratioPercent">1 位対比の再生回数比率（0〜100）</param>
+    /// <param name="representativeFilePath">カバーアート表示用の代表楽曲ファイルパス</param>
+    public LibraryStatsAlbumItemViewModel(
+        RankedAlbumStat stat,
+        double ratioPercent = 0.0,
+        string? representativeFilePath = null)
     {
         ArgumentNullException.ThrowIfNull(stat);
 
@@ -163,8 +174,8 @@ public sealed class LibraryStatsAlbumItemViewModel
             "{0} • {1:N0} 曲",
             stat.ArtistName,
             stat.UniqueTrackCount);
-        RepresentativeFilePath = stat.RepresentativeFilePath;
-        RatioPercent = stat.RatioPercent;
+        RepresentativeFilePath = representativeFilePath;
+        RatioPercent = Math.Clamp(ratioPercent, 0.0, 100.0);
     }
 }
 
