@@ -1,9 +1,17 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using System.Globalization;
 using System.Linq;
+using AudioEffector.Application.ApplicationServices;
+using AudioEffector.Application.Common;
 using AudioEffector.Domain.Entities;
+using AudioEffector.Domain.Services;
 using AudioEffector.Domain.ValueObjects;
+using AudioEffector.Presentation.Services;
+using AudioEffector.Presentation.Settings;
 using AudioEffector.Presentation.ViewModels;
+using Moq;
 using Xunit;
 
 namespace AudioEffector.Tests.Presentation.ViewModels;
@@ -293,5 +301,116 @@ public sealed class TrackAlbumPlaylistItemViewModelTests
         Assert.Contains(nameof(PlaylistItemViewModel.Thumbnail2), notified);
         Assert.Contains(nameof(PlaylistItemViewModel.Thumbnail3), notified);
         Assert.Contains(nameof(PlaylistItemViewModel.Thumbnail4), notified);
+    }
+
+    [Fact]
+    public void TrackDisplayFormatter_FormatQualityInfo_小数点カンマ文化圏でもピリオド表記で整形されること()
+    {
+        // Arrange
+        var previousCulture = CultureInfo.CurrentCulture;
+        var previousUiCulture = CultureInfo.CurrentUICulture;
+        try
+        {
+            var frCulture = CultureInfo.GetCultureInfo("fr-FR");
+            CultureInfo.CurrentCulture = frCulture;
+            CultureInfo.CurrentUICulture = frCulture;
+
+            // Act & Assert
+            Assert.Equal("24bit/96.0kHz FLAC", TrackDisplayFormatter.FormatQualityInfo(0, 96000, 24, "FLAC"));
+            Assert.Equal("320kbps/44.1kHz MP3", TrackDisplayFormatter.FormatQualityInfo(320, 44100, 0, "MP3"));
+            Assert.Equal("44.1kHz WAV", TrackDisplayFormatter.FormatQualityInfo(0, 44100, 0, "WAV"));
+            Assert.Equal("1bit/2.8MHz DSF (DSD64)", TrackDisplayFormatter.FormatQualityInfo(0, 2_822_400, 1, "DSF"));
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = previousCulture;
+            CultureInfo.CurrentUICulture = previousUiCulture;
+        }
+    }
+
+    [Fact]
+    public void AlbumItemViewModel_NotifyMetadataPropertiesChanged_メタデータのみ通知しTracksは変更通知しないこと()
+    {
+        // Arrange
+        var track = new Track { Title = "Track 1", FilePath = @"C:\music\01.flac" };
+        var album = new Album("Old Title", "Old Artist", 2020, new[] { track });
+        var sut = new AlbumItemViewModel(album);
+        var notified = new List<string?>();
+        int tracksCollectionChangedCount = 0;
+        sut.PropertyChanged += (_, e) => notified.Add(e.PropertyName);
+        sut.Tracks.CollectionChanged += (_, _) => tracksCollectionChangedCount++;
+
+        // Act
+        album.Title = "New Title";
+        album.Artist = "New Artist";
+        album.Year = 2026;
+        sut.NotifyMetadataPropertiesChanged();
+
+        // Assert
+        Assert.Equal(0, tracksCollectionChangedCount);
+        Assert.Contains(nameof(AlbumItemViewModel.Name), notified);
+        Assert.Contains(nameof(AlbumItemViewModel.Title), notified);
+        Assert.Contains(nameof(AlbumItemViewModel.Artist), notified);
+        Assert.Contains(nameof(AlbumItemViewModel.Year), notified);
+        Assert.DoesNotContain(nameof(AlbumItemViewModel.Tracks), notified);
+    }
+
+    [Fact]
+    public void PlayerControlViewModel_QueueおよびHistoryItems_共有TrackItemViewModelとコレクション変更に同期すること()
+    {
+        // Arrange
+        var audioServiceMock = new Mock<IAudioService>();
+        var audioEngineMock = new Mock<IAudioEngine>();
+        var eventBusMock = new Mock<IEventBus>();
+        var settingsMock = new Mock<ISettingsService>();
+        settingsMock.Setup(s => s.LoadSettings()).Returns(new AppSettings());
+
+        var sharedItems = new Dictionary<TrackId, TrackItemViewModel>();
+        TrackItemViewModel Resolve(Track t)
+        {
+            if (!sharedItems.TryGetValue(t.Id, out var item))
+            {
+                item = new TrackItemViewModel(t);
+                sharedItems[t.Id] = item;
+            }
+
+            return item;
+        }
+
+        using var sut = new PlayerControlViewModel(
+            audioServiceMock.Object,
+            audioEngineMock.Object,
+            eventBusMock.Object,
+            settingsMock.Object,
+            uiSettingsService: new InMemoryUiSettingsService());
+        sut.TrackItemResolver = Resolve;
+
+        var track1 = new Track { Title = "Q1", FilePath = @"C:\music\q1.flac" };
+        var track2 = new Track { Title = "Q2", FilePath = @"C:\music\q2.flac" };
+        var historyTrack = new Track { Title = "H1", FilePath = @"C:\music\h1.flac" };
+
+        // Act 1: コレクション差し替えおよび in-place 変更
+        sut.UserQueue = new ObservableCollection<Track> { track1 };
+        sut.AlbumQueue.Add(track2);
+        sut.PlayHistory.Insert(0, historyTrack);
+
+        // Assert 1: すべて共有 TrackItemViewModel に同期される
+        var userItem = Assert.Single(sut.UserQueueItems);
+        var albumItem = Assert.Single(sut.AlbumQueueItems);
+        var historyItem = Assert.Single(sut.PlayHistoryItems);
+        Assert.Same(Resolve(track1), userItem);
+        Assert.Same(Resolve(track2), albumItem);
+        Assert.Same(Resolve(historyTrack), historyItem);
+
+        // Act 2: 共有インスタンスの IsFavorite 更新がそのまま反映され、クリアにも追従する
+        Resolve(track1).SetFavorite(true);
+        Assert.True(userItem.IsFavorite);
+
+        sut.UserQueue.Clear();
+        sut.AlbumQueue.Clear();
+        sut.PlayHistory.Clear();
+        Assert.Empty(sut.UserQueueItems);
+        Assert.Empty(sut.AlbumQueueItems);
+        Assert.Empty(sut.PlayHistoryItems);
     }
 }

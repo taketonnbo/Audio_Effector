@@ -3154,4 +3154,139 @@ public sealed class LibraryViewModelTests : IDisposable
         Assert.Equal(initialId, afterReturn.Id);
         Assert.Equal(movedFile, afterReturn.FilePath);
     }
+
+    /// <summary>
+    /// トラック削除・アルバム削除・再スキャン除去・Dispose の各経路で共有 ItemViewModel レジストリから不要エントリが剪定・クリアされることを検証します。
+    /// </summary>
+    [Fact]
+    public async Task SharedItemRegistries_削除および再スキャンおよびDispose時_不要エントリが剪定クリアされること()
+    {
+        // Arrange
+        string musicDir = Path.Combine(_tempDirectory.FullName, "music_registry_prune");
+        string dataDir = Path.Combine(_tempDirectory.FullName, "data_registry_prune");
+        Directory.CreateDirectory(musicDir);
+        Directory.CreateDirectory(dataDir);
+
+        string file1 = Path.Combine(musicDir, "track1.mp3");
+        string file2 = Path.Combine(musicDir, "track2.mp3");
+        string file3 = Path.Combine(musicDir, "track3.mp3");
+        await File.WriteAllTextAsync(file1, "audio1");
+        await File.WriteAllTextAsync(file2, "audio2");
+        await File.WriteAllTextAsync(file3, "audio3");
+
+        using var realTrackRepo = new JsonTrackRepository(Path.Combine(dataDir, "tracks.json"));
+        _favoriteRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Array.Empty<FavoriteTrackEntry>());
+        var appService = new LibraryApplicationService(realTrackRepo, _favoriteRepoMock.Object, _metadataExtractor, _eventBus);
+        var dialogMock = new Mock<IDialogService>();
+        dialogMock.Setup(d => d.ShowConfirmation(
+            It.IsAny<string>(),
+            It.IsAny<string>(),
+            It.IsAny<DialogIcon>(),
+            It.IsAny<DialogButtons>(),
+            It.IsAny<bool>())).Returns(true);
+
+        using var sut = new LibraryViewModel(
+            appService,
+            _audioServiceMock.Object,
+            _settingsServiceMock.Object,
+            playlistViewModel: null,
+            dialogService: dialogMock.Object,
+            trackMetadataLoader: file =>
+            {
+                string name = Path.GetFileNameWithoutExtension(file);
+                return new Track
+                {
+                    FilePath = file,
+                    Title = name,
+                    Artist = name == "track3" ? "Artist B" : "Artist A",
+                    Album = name == "track3" ? "Album B" : "Album A",
+                    TrackNumber = name == "track2" ? 2u : 1u,
+                };
+            });
+
+        await sut.LoadLibraryAsync(musicDir);
+        var track1 = sut.Tracks.Single(t => t.Title == "track1");
+        var track2 = sut.Tracks.Single(t => t.Title == "track2");
+        var track3 = sut.Tracks.Single(t => t.Title == "track3");
+        var albumA = sut.Albums.Single(a => a.Title == "Album A");
+        var albumB = sut.Albums.Single(a => a.Title == "Album B");
+
+        _ = sut.GetOrCreateTrackItem(track1);
+        _ = sut.GetOrCreateTrackItem(track2);
+        _ = sut.GetOrCreateTrackItem(track3);
+        _ = sut.GetOrCreateAlbumItem(albumA);
+        _ = sut.GetOrCreateAlbumItem(albumB);
+
+        // Act 1: DeleteTrackCommand で track1 を削除
+        sut.DeleteTrackCommand.Execute(track1);
+        Assert.Null(sut.TryGetTrackItem(track1.Id));
+        Assert.NotNull(sut.TryGetAlbumItem(albumA.Id));
+
+        // Act 2: DeleteAlbumCommand で albumA (残りの track2 含む) を削除
+        sut.DeleteAlbumCommand.Execute(albumA);
+        Assert.Null(sut.TryGetAlbumItem(albumA.Id));
+        Assert.Null(sut.TryGetTrackItem(track2.Id));
+        Assert.NotNull(sut.TryGetAlbumItem(albumB.Id));
+        Assert.NotNull(sut.TryGetTrackItem(track3.Id));
+
+        // Act 3: Dispose 時に残存レジストリも完全クリア
+        sut.Dispose();
+        Assert.Null(sut.TryGetAlbumItem(albumB.Id));
+        Assert.Null(sut.TryGetTrackItem(track3.Id));
+    }
+
+    /// <summary>
+    /// 同一構成のままライブラリを再スキャンした際、未変更の既存 AlbumItemViewModel に対して
+    /// 不要な PropertyChanged および Tracks.CollectionChanged が発火しないことを検証します。
+    /// </summary>
+    [Fact]
+    public async Task LoadLibraryAsync_未変更アルバム再スキャン時_不要な通知とコレクション再構築が発生しないこと()
+    {
+        // Arrange
+        string musicDir = Path.Combine(_tempDirectory.FullName, "music_diff_sync");
+        string dataDir = Path.Combine(_tempDirectory.FullName, "data_diff_sync");
+        Directory.CreateDirectory(musicDir);
+        Directory.CreateDirectory(dataDir);
+
+        string file1 = Path.Combine(musicDir, "song1.mp3");
+        string file2 = Path.Combine(musicDir, "song2.mp3");
+        await File.WriteAllTextAsync(file1, "audio1");
+        await File.WriteAllTextAsync(file2, "audio2");
+
+        using var realTrackRepo = new JsonTrackRepository(Path.Combine(dataDir, "tracks.json"));
+        _favoriteRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Array.Empty<FavoriteTrackEntry>());
+        var appService = new LibraryApplicationService(realTrackRepo, _favoriteRepoMock.Object, _metadataExtractor, _eventBus);
+
+        using var sut = new LibraryViewModel(
+            appService,
+            _audioServiceMock.Object,
+            _settingsServiceMock.Object,
+            playlistViewModel: null,
+            trackMetadataLoader: file => new Track
+            {
+                FilePath = file,
+                Title = Path.GetFileNameWithoutExtension(file),
+                Artist = "Stable Artist",
+                Album = "Stable Album",
+                Year = 2025,
+                TrackNumber = file.EndsWith("song1.mp3", StringComparison.OrdinalIgnoreCase) ? 1u : 2u,
+            });
+
+        await sut.LoadLibraryAsync(musicDir);
+        var albumItem = Assert.Single(sut.AlbumItems);
+
+        int propertyChangedCount = 0;
+        int tracksCollectionChangedCount = 0;
+        albumItem.PropertyChanged += (_, _) => propertyChangedCount++;
+        albumItem.Tracks.CollectionChanged += (_, _) => tracksCollectionChangedCount++;
+
+        // Act: 変更なしで再スキャン
+        await sut.LoadLibraryAsync(musicDir);
+
+        // Assert: 未変更アルバムには通知もコレクション再構築も一切発生しない
+        Assert.Equal(0, propertyChangedCount);
+        Assert.Equal(0, tracksCollectionChangedCount);
+    }
 }

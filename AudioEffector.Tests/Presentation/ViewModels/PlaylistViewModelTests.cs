@@ -1042,4 +1042,37 @@ public sealed class PlaylistViewModelTests
         Assert.Equal([missingId, t2.Id, t1.Id], pl.TrackIds.ToArray());
         Assert.Equal(["Track 2", "Track 1"], sut.DisplayPlaylistTracks.Select(r => r.Track.Title).ToArray());
     }
+
+    /// <summary>
+    /// プレイリスト再読み込みおよび Dispose 時に _playlistItemsById レジストリから不要エントリが剪定・クリアされることを検証します。
+    /// </summary>
+    [Fact]
+    public void SharedPlaylistItemRegistry_再読み込みおよびDispose時_不要エントリが剪定クリアされること()
+    {
+        // Arrange
+        var plKeep = new UserPlaylist(PlaylistId.New(), "Keep");
+        var plDrop = new UserPlaylist(PlaylistId.New(), "Drop");
+        _playlistRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync([plKeep, plDrop]);
+        _trackRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Array.Empty<Track>());
+
+        using var sut = new PlaylistViewModel(_playlistAppService, _libraryAppService, _audioServiceMock.Object, _eventBus);
+        sut.LoadPlaylists();
+        var keepItemBefore = sut.GetOrCreatePlaylistItem(plKeep);
+        var dropItemBefore = sut.GetOrCreatePlaylistItem(plDrop);
+
+        // Act 1: plDrop が含まれない一覧を再読み込み
+        _playlistRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync([plKeep]);
+        sut.LoadPlaylists();
+
+        // Assert 1: plKeep は同一インスタンスが維持され、plDrop は剪定されている（再取得すると新インスタンス）
+        Assert.Same(keepItemBefore, sut.GetOrCreatePlaylistItem(plKeep));
+        Assert.NotSame(dropItemBefore, sut.GetOrCreatePlaylistItem(plDrop));
+
+        // Act 2: Dispose でレジストリが全クリアされる
+        sut.Dispose();
+        Assert.NotSame(keepItemBefore, sut.GetOrCreatePlaylistItem(plKeep));
+    }
 }

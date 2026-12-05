@@ -4905,4 +4905,56 @@ public sealed class DeviceBrowserViewModelTests
         // Assert
         Assert.Equal(expected, actual);
     }
+
+    /// <summary>
+    /// 同一 AlbumId / TrackId を持つ別インスタンスの AlbumItemViewModel / TrackItemViewModel へ差し替えた際、
+    /// 参照等価比較により旧インスタンスの購読を解除し新インスタンスを購読して選択サマリが更新されることを検証します。
+    /// </summary>
+    [Fact]
+    public void SyncAlbumSubscriptions_同一IDの別インスタンスへ差し替え時_旧購読を解除し新インスタンスを購読すること()
+    {
+        // Arrange
+        var albumId = AudioEffector.Domain.ValueObjects.AlbumId.New();
+        var trackId = AudioEffector.Domain.ValueObjects.TrackId.New();
+        var oldTrackModel = new Track(
+            id: trackId,
+            filePath: AudioEffector.Domain.ValueObjects.AudioPath.Create(@"C:\music\old.flac"),
+            title: "Song",
+            artist: "Artist",
+            album: "Album",
+            duration: TimeSpan.FromMinutes(3));
+        var oldAlbumModel = new Album("Album", "Artist", 2025, new[] { oldTrackModel }, id: albumId);
+        var oldTrackItem = new TrackItemViewModel(oldTrackModel);
+        var oldAlbumItem = new AlbumItemViewModel(oldAlbumModel, _ => oldTrackItem);
+
+        var albums = new ObservableCollection<AlbumItemViewModel> { oldAlbumItem };
+        using var sut = new DeviceBrowserViewModel(
+            albums,
+            () => albums,
+            () => { },
+            getFileSizeBytes: _ => 1024);
+
+        var newTrackModel = new Track(
+            id: trackId,
+            filePath: AudioEffector.Domain.ValueObjects.AudioPath.Create(@"C:\music\new.flac"),
+            title: "Song",
+            artist: "Artist",
+            album: "Album",
+            duration: TimeSpan.FromMinutes(3));
+        var newAlbumModel = new Album("Album", "Artist", 2025, new[] { newTrackModel }, id: albumId);
+        var newTrackItem = new TrackItemViewModel(newTrackModel);
+        var newAlbumItem = new AlbumItemViewModel(newAlbumModel, _ => newTrackItem);
+
+        // Act: 同一 ID の新インスタンスへ差し替え
+        albums[0] = newAlbumItem;
+
+        // 旧インスタンスの変更はサマリに反映されないこと
+        oldTrackItem.IsSelected = true;
+        Assert.Equal(0, sut.SelectedTrackCount);
+
+        // 新インスタンスの変更がサマリに正しく反映されること
+        newTrackItem.IsSelected = true;
+        Assert.Equal(1, sut.SelectedTrackCount);
+        Assert.Equal(1024, sut.SelectedTotalBytes);
+    }
 }

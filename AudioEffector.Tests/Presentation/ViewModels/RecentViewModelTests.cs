@@ -1,8 +1,11 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Threading;
 using AudioEffector.Application.ApplicationServices;
 using AudioEffector.Application.Common;
 using AudioEffector.Domain.Entities;
@@ -11,6 +14,7 @@ using AudioEffector.Domain.ValueObjects;
 using AudioEffector.Infrastructure.Library;
 using AudioEffector.Presentation.Services;
 using AudioEffector.Presentation.ViewModels;
+using AudioEffector.Presentation.Views;
 using AudioEffector.Tests.Presentation.Helpers;
 using Xunit;
 
@@ -347,7 +351,8 @@ public sealed class RecentViewModelTests
             Assert.Single(sut.FilteredEntries);
             var afterEntry = sut.FilteredEntries[0];
             Assert.NotSame(beforeEntry, afterEntry);
-            Assert.Same(libraryTrack, afterEntry.Track);
+            Assert.Same(libraryTrack, afterEntry.Model);
+            Assert.Same(libraryTrack, afterEntry.Track.Model);
             Assert.True(afterEntry.Track.IsFavorite);
             Assert.Equal(playedAt, afterEntry.PlayedAt);
             Assert.Same(afterEntry, sut.SelectedEntry);
@@ -753,5 +758,147 @@ public sealed class RecentViewModelTests
         var toast = Assert.Single(toastService.Calls);
         Assert.Equal(ToastType.Info, toast.Type);
         Assert.Contains("再生履歴をクリアしました", toast.Message);
+    }
+
+    /// <summary>
+    /// RecentView を実 WPF ウィンドウにホストした際、Track.IsPlaying / Track.IsFavorite のデータバインディングエラーが 0 件であり、
+    /// 共有 TrackItemViewModel の状態更新が RecentTrackItemViewModel 経由でライブ反映されることを検証します。
+    /// </summary>
+    [Fact]
+    public void RecentView_実WPFホストでバインディングエラー0件かつIsPlayingとIsFavoriteの動的変更が反映されること()
+    {
+        Exception? threadException = null;
+        var thread = new Thread(() =>
+        {
+            SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(Dispatcher.CurrentDispatcher));
+            try
+            {
+                var bindingErrors = new List<string>();
+                using var listener = new BindingErrorCaptureListener(bindingErrors);
+                PresentationTraceSources.Refresh();
+                PresentationTraceSources.DataBindingSource.Switch.Level = SourceLevels.Warning;
+                PresentationTraceSources.DataBindingSource.Listeners.Add(listener);
+
+                try
+                {
+                    EnsureGlobalConverterResources();
+
+                    var track = CreateTrack("Binding Verified Song");
+                    var (sut, repo, audio, library) = CreateSut(isActiveView: false);
+                    using var _libDisp = library;
+                    using var _sutDisp = sut;
+                    library.Tracks.Add(track);
+                    var sharedItem = library.GetOrCreateTrackItem(track);
+                    repo.Seed([new RecentTrackEntry(track.Id, new DateTime(2026, 9, 10, 12, 0, 0))]);
+                    sut.IsActiveView = true;
+
+                    var view = new RecentView { DataContext = sut };
+                    var host = new Window
+                    {
+                        Width = 800,
+                        Height = 400,
+                        Opacity = 0,
+                        ShowInTaskbar = false,
+                        ShowActivated = false,
+                        Content = view,
+                    };
+
+                    try
+                    {
+                        host.Show();
+                        host.UpdateLayout();
+                        Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.Background);
+
+                        var entry = Assert.Single(sut.FilteredEntries);
+                        Assert.Same(sharedItem, entry.Track);
+                        Assert.False(entry.Track.IsPlaying);
+                        Assert.False(entry.Track.IsFavorite);
+
+                        var notifiedProps = new List<string?>();
+                        entry.Track.PropertyChanged += (_, e) => notifiedProps.Add(e.PropertyName);
+
+                        sharedItem.IsPlaying = true;
+                        sharedItem.SetFavorite(true);
+                        Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.Background);
+
+                        Assert.True(entry.Track.IsPlaying);
+                        Assert.True(entry.Track.IsFavorite);
+                        Assert.Contains(nameof(TrackItemViewModel.IsPlaying), notifiedProps);
+                        Assert.Contains(nameof(TrackItemViewModel.IsFavorite), notifiedProps);
+                        Assert.Empty(bindingErrors);
+                    }
+                    finally
+                    {
+                        view.DataContext = null;
+                        Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.Background);
+                        host.Close();
+                    }
+                }
+                finally
+                {
+                    PresentationTraceSources.DataBindingSource.Listeners.Remove(listener);
+                }
+            }
+            catch (Exception ex)
+            {
+                threadException = ex;
+            }
+            finally
+            {
+                Dispatcher.CurrentDispatcher.InvokeShutdown();
+            }
+        });
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        thread.Join();
+
+        if (threadException != null)
+        {
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(threadException).Throw();
+        }
+    }
+
+    private static readonly object AppResourcesLock = new();
+
+    private static void EnsureGlobalConverterResources()
+    {
+        lock (AppResourcesLock)
+        {
+            if (System.Windows.Application.Current == null)
+            {
+                _ = new System.Windows.Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+            }
+
+            var resources = System.Windows.Application.Current!.Resources;
+            if (!resources.Contains("BoolToVis"))
+            {
+                resources["BoolToVis"] = new AudioEffector.Presentation.Converters.BoolToVisConverter();
+            }
+
+            if (!resources.Contains("InvertBool"))
+            {
+                resources["InvertBool"] = new AudioEffector.Presentation.Converters.InvertBoolConverter();
+            }
+
+            if (!resources.Contains("NullToVis"))
+            {
+                resources["NullToVis"] = new AudioEffector.Presentation.Converters.NullToVisConverter();
+            }
+        }
+    }
+
+    private sealed class BindingErrorCaptureListener : TraceListener
+    {
+        private readonly List<string> _messages;
+        public BindingErrorCaptureListener(List<string> messages) => _messages = messages;
+        public override void Write(string? message) { }
+        public override void WriteLine(string? message)
+        {
+            if (!string.IsNullOrWhiteSpace(message) &&
+                message.Contains("BindingExpression path error", StringComparison.OrdinalIgnoreCase))
+            {
+                _messages.Add(message);
+            }
+        }
     }
 }
