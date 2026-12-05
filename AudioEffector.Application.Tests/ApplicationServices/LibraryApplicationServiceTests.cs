@@ -568,8 +568,8 @@ public sealed class LibraryApplicationServiceTests : IDisposable
         var targetAlbumId = AlbumId.New();
         var t1 = CreateSampleTrack("Track 1", "Artist A", "Same Title", trackNumber: 1, filePath: @"C:\Music\ArtistA\a1.flac");
         var t2 = CreateSampleTrack("Track 2", "Artist A", "Same Title", trackNumber: 2, filePath: @"C:\Music\ArtistA\a2.flac");
-        t1.AlbumId = targetAlbumId;
-        t2.AlbumId = targetAlbumId;
+        t1.AssignAlbum(targetAlbumId);
+        t2.AssignAlbum(targetAlbumId);
         var other = CreateSampleTrack("Track 1", "Artist B", "Same Title", trackNumber: 1, filePath: @"C:\Music\ArtistB\b1.flac");
 
         var mockTrackRepo = new Mock<ITrackRepository>();
@@ -621,8 +621,8 @@ public sealed class LibraryApplicationServiceTests : IDisposable
         var targetAlbumId = AlbumId.New();
         var t1 = CreateSampleTrack("Track 1", "Artist A", "Album Fav", isFavorite: false, trackNumber: 1, filePath: @"C:\Music\fav1.flac");
         var t2 = CreateSampleTrack("Track 2", "Artist A", "Album Fav", isFavorite: false, trackNumber: 2, filePath: @"C:\Music\fav2.flac");
-        t1.AlbumId = targetAlbumId;
-        t2.AlbumId = targetAlbumId;
+        t1.AssignAlbum(targetAlbumId);
+        t2.AssignAlbum(targetAlbumId);
 
         var mockTrackRepo = new Mock<ITrackRepository>();
         mockTrackRepo.Setup(r => r.GetAvailableAsync(It.IsAny<CancellationToken>()))

@@ -29,19 +29,25 @@ public sealed class SmartTagsViewModelTests
 
     private sealed class InMemoryTagRepository : ITagRepository
     {
-        private TrackTagData _data = new();
+        private readonly TrackTagData _data = new();
 
-        public TrackTagData Load() => _data.Clone();
+        public System.Threading.Tasks.Task<IReadOnlyList<string>> GetTagsByTrackIdAsync(TrackId trackId, System.Threading.CancellationToken cancellationToken = default)
+            => System.Threading.Tasks.Task.FromResult(_data.GetTags(trackId));
 
-        public void Save(TrackTagData data) => _data = data.Clone();
+        public System.Threading.Tasks.Task<IReadOnlyDictionary<TrackId, IReadOnlyList<string>>> GetAllTagAssignmentsAsync(System.Threading.CancellationToken cancellationToken = default)
+            => System.Threading.Tasks.Task.FromResult(_data.ToReadOnlySnapshot());
 
-        public TrackTagData Update(Action<TrackTagData> update)
-        {
-            TrackTagData working = _data.Clone();
-            update(working);
-            _data = working.Clone();
-            return _data.Clone();
-        }
+        public System.Threading.Tasks.Task<bool> AddTagAsync(TrackId trackId, string tag, System.Threading.CancellationToken cancellationToken = default)
+            => System.Threading.Tasks.Task.FromResult(_data.AddTag(trackId, _data.ResolveCanonicalTagName(tag)));
+
+        public System.Threading.Tasks.Task<int> AddTagToTracksAsync(IEnumerable<TrackId> trackIds, string tag, System.Threading.CancellationToken cancellationToken = default)
+            => System.Threading.Tasks.Task.FromResult(_data.AddTagToTracks(trackIds, tag));
+
+        public System.Threading.Tasks.Task<bool> RemoveTagAsync(TrackId trackId, string tag, System.Threading.CancellationToken cancellationToken = default)
+            => System.Threading.Tasks.Task.FromResult(_data.RemoveTag(trackId, tag));
+
+        public System.Threading.Tasks.Task<int> RemoveTagFromTracksAsync(IEnumerable<TrackId> trackIds, string tag, System.Threading.CancellationToken cancellationToken = default)
+            => System.Threading.Tasks.Task.FromResult(_data.RemoveTagFromTracks(trackIds, tag));
     }
 
     private static Track CreateTrack(string title, string filePath, string album = "Album A", AlbumId? albumId = null)

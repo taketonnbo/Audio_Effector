@@ -59,19 +59,30 @@ public sealed class ListeningStatsViewTests
     {
         private ListeningStatsData _data = new();
 
-        public ListeningStatsData Load() => _data.Clone();
+        public System.Threading.Tasks.Task<TrackListeningStat?> GetTrackStatAsync(AudioEffector.Domain.ValueObjects.TrackId trackId, System.Threading.CancellationToken cancellationToken = default)
+            => System.Threading.Tasks.Task.FromResult(_data.FindTrackStat(trackId)?.Clone());
 
-        public void Save(ListeningStatsData data) => _data = data.Clone();
+        public System.Threading.Tasks.Task<IReadOnlyList<TrackListeningStat>> GetAllTrackStatsAsync(System.Threading.CancellationToken cancellationToken = default)
+            => System.Threading.Tasks.Task.FromResult<IReadOnlyList<TrackListeningStat>>(_data.TrackStats.Select(s => s.Clone()).ToList());
 
-        public ListeningStatsData Update(Action<ListeningStatsData> update)
+        public System.Threading.Tasks.Task<IReadOnlyList<TrackPlayEvent>> GetPlayEventsAsync(System.Threading.CancellationToken cancellationToken = default)
+            => System.Threading.Tasks.Task.FromResult<IReadOnlyList<TrackPlayEvent>>(_data.PlayEvents.Select(e => e.Clone()).ToList());
+
+        public System.Threading.Tasks.Task<ListeningStatsData> GetSnapshotAsync(System.Threading.CancellationToken cancellationToken = default)
+            => System.Threading.Tasks.Task.FromResult(_data.Clone());
+
+        public System.Threading.Tasks.Task<TrackListeningStat> RecordPlaybackAsync(
+            AudioEffector.Domain.ValueObjects.TrackId trackId,
+            DateTime playedAt,
+            TimeSpan playedDuration,
+            System.Threading.CancellationToken cancellationToken = default)
+            => System.Threading.Tasks.Task.FromResult(_data.RecordPlayback(trackId, playedAt, playedDuration).Clone());
+
+        public System.Threading.Tasks.Task ClearAllAsync(System.Threading.CancellationToken cancellationToken = default)
         {
-            ListeningStatsData working = _data.Clone();
-            update(working);
-            _data = working.Clone();
-            return _data.Clone();
+            _data = new ListeningStatsData();
+            return System.Threading.Tasks.Task.CompletedTask;
         }
-
-        public void ClearAll() => _data = new ListeningStatsData();
     }
 
     private static void RunInStaThread(Action action)

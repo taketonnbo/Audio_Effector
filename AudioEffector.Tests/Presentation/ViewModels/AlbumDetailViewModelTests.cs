@@ -681,7 +681,7 @@ public sealed class AlbumDetailViewModelTests
 
         audioMock.Setup(a => a.IsPlaying).Returns(true);
         var playingTrack = CreateTrack("Playing Track");
-        playingTrack.IsPlaying = true;
+        playingTrack.SetPlaying(true);
         var album = new Album("RAM", "Daft Punk", 2013, [playingTrack]);
         sut.SetAlbum(album);
 
@@ -710,7 +710,7 @@ public sealed class AlbumDetailViewModelTests
 
         audioMock.Setup(a => a.IsPlaying).Returns(true);
         var idleTrack = CreateTrack("Idle Track");
-        idleTrack.IsPlaying = false;
+        idleTrack.SetPlaying(false);
         var album = new Album("RAM", "Daft Punk", 2013, [idleTrack]);
         sut.SetAlbum(album);
 

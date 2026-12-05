@@ -92,4 +92,27 @@ public sealed class TrackTagDataTests
         Assert.Equal(["Chill"], sut.GetTags(trackId));
         Assert.Equal(["Chill", "Night"], clone.GetTags(trackId));
     }
+
+    /// <summary>
+    /// AddTagToTracks が既存タグの正規表記へ大文字小文字を統一し、TrackTags が読み取り専用であることを検証します。
+    /// </summary>
+    [Fact]
+    public void AddTagToTracksとTrackTags_一括追加と読み取り専用保護_正規表記統一と外部変更禁止が成立する()
+    {
+        // Arrange
+        var sut = new TrackTagData();
+        var track1 = TrackId.New();
+        var track2 = TrackId.New();
+        sut.AddTag(track1, "Chill");
+
+        // Act
+        int added = sut.AddTagToTracks([track1, track2], "#CHILL");
+        int removed = sut.RemoveTagFromTracks([track1, track2], "chill");
+
+        // Assert
+        Assert.Equal(1, added);
+        Assert.Equal(2, removed);
+        Assert.Empty(sut.TrackTags);
+        Assert.Throws<NotSupportedException>(() => ((System.Collections.Generic.IDictionary<TrackId, System.Collections.Generic.IReadOnlyList<string>>)sut.TrackTags).Clear());
+    }
 }

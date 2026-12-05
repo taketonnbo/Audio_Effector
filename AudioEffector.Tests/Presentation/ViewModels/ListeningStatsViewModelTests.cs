@@ -50,19 +50,30 @@ public sealed class ListeningStatsViewModelTests
     {
         private ListeningStatsData _data = new();
 
-        public ListeningStatsData Load() => _data.Clone();
+        public Task<TrackListeningStat?> GetTrackStatAsync(TrackId trackId, CancellationToken cancellationToken = default)
+            => Task.FromResult(_data.FindTrackStat(trackId)?.Clone());
 
-        public void Save(ListeningStatsData data) => _data = data.Clone();
+        public Task<IReadOnlyList<TrackListeningStat>> GetAllTrackStatsAsync(CancellationToken cancellationToken = default)
+            => Task.FromResult<IReadOnlyList<TrackListeningStat>>(_data.TrackStats.Select(s => s.Clone()).ToList());
 
-        public ListeningStatsData Update(Action<ListeningStatsData> update)
+        public Task<IReadOnlyList<TrackPlayEvent>> GetPlayEventsAsync(CancellationToken cancellationToken = default)
+            => Task.FromResult<IReadOnlyList<TrackPlayEvent>>(_data.PlayEvents.Select(e => e.Clone()).ToList());
+
+        public Task<ListeningStatsData> GetSnapshotAsync(CancellationToken cancellationToken = default)
+            => Task.FromResult(_data.Clone());
+
+        public Task<TrackListeningStat> RecordPlaybackAsync(
+            TrackId trackId,
+            DateTime playedAt,
+            TimeSpan playedDuration,
+            CancellationToken cancellationToken = default)
+            => Task.FromResult(_data.RecordPlayback(trackId, playedAt, playedDuration).Clone());
+
+        public Task ClearAllAsync(CancellationToken cancellationToken = default)
         {
-            ListeningStatsData working = _data.Clone();
-            update(working);
-            _data = working.Clone();
-            return _data.Clone();
+            _data = new ListeningStatsData();
+            return Task.CompletedTask;
         }
-
-        public void ClearAll() => _data = new ListeningStatsData();
     }
 
     private static Track CreateTrack(

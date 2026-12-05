@@ -557,9 +557,9 @@ public sealed class ArtistsViewModelTests
             var t1 = CreateTrack("Get Lucky", "Daft Punk", "RAM", 2013);
             var t2 = CreateTrack("Midnight City", "M83", "Hurry Up", 2011);
             var t3 = CreateTrack("Wait", "M83", "Hurry Up", 2011);
-            t1.FilePath = string.Empty;
-            t2.FilePath = string.Empty;
-            t3.FilePath = string.Empty;
+            t1.Relocate(default);
+            t2.Relocate(default);
+            t3.Relocate(default);
             library.Tracks.Add(t1);
             library.Tracks.Add(t2);
             library.Tracks.Add(t3);

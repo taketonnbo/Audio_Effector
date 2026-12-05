@@ -139,20 +139,19 @@ public sealed class JsonRepositoryConcurrencyAndDiTests : IDisposable
     /// 同一RecentTracks.jsonを参照する2つのJsonRecentTrackRepositoryインスタンス間で、一方の更新後に他方が自動リロードで最新データを取得できることを検証します。
     /// </summary>
     [Fact]
-    public void JsonRecentTrackRepository_2インスタンス間更新_他方が自動リロードで最新データを取得できること()
+    public async Task JsonRecentTrackRepository_2インスタンス間更新_他方が自動リロードで最新データを取得できること()
     {
         // Arrange
         string filePath = Path.Combine(_tempDirectory, "RecentTracks.json");
         var writer = new JsonRecentTrackRepository(filePath);
         var sut = new JsonRecentTrackRepository(filePath);
 
-        Assert.Empty(sut.Load());
+        Assert.Empty(await sut.GetRecentAsync());
 
         // Act
         var recentTrackId = TrackId.New();
-        var recent = new RecentTrackEntry(recentTrackId, new DateTime(2026, 11, 24, 22, 0, 0));
-        writer.Save([recent]);
-        var actual = sut.Load();
+        await writer.RecordPlayedAsync(recentTrackId, new DateTime(2026, 11, 24, 22, 0, 0));
+        var actual = await sut.GetRecentAsync();
 
         // Assert
         Assert.Single(actual);
@@ -435,8 +434,8 @@ public sealed class JsonRepositoryConcurrencyAndDiTests : IDisposable
         await trackRepo.SaveAsync(sampleTrack);
         await playlistRepo.SaveAsync(new UserPlaylist(PlaylistId.New(), "DiPlaylist", [sampleTrack.Id], DateTime.UtcNow, DateTime.UtcNow));
         await favoriteRepo.AddAsync(sampleTrack.Id);
-        recentRepo.Save([new RecentTrackEntry(sampleTrack.Id, DateTime.UtcNow)]);
-        tagRepo.Update(d => d.AddTag(sampleTrack.Id, "DiTag"));
+        await recentRepo.RecordPlayedAsync(sampleTrack.Id, DateTime.UtcNow);
+        await tagRepo.AddTagAsync(sampleTrack.Id, "DiTag");
 
         var appSettings = new AppSettings { Volume = 0.77f };
         await settingsService.SaveSettingsAsync(appSettings);

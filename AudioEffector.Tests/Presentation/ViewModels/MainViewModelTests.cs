@@ -44,23 +44,59 @@ public sealed class MainViewModelTests
         }
     }
 
-    private sealed class InMemoryListeningStatsRepositoryStub : IListeningStatsRepository
+    private sealed class InMemoryListeningStatsRepositoryStub : IListeningStatsRepository, IRecentTrackRepository
     {
         private ListeningStatsData _data = new();
 
-        public ListeningStatsData Load() => _data.Clone();
+        public Task<TrackListeningStat?> GetTrackStatAsync(TrackId trackId, CancellationToken cancellationToken = default)
+            => Task.FromResult(_data.FindTrackStat(trackId)?.Clone());
 
-        public void Save(ListeningStatsData data) => _data = data.Clone();
+        public Task<IReadOnlyList<TrackListeningStat>> GetAllTrackStatsAsync(CancellationToken cancellationToken = default)
+            => Task.FromResult<IReadOnlyList<TrackListeningStat>>(_data.TrackStats.Select(s => s.Clone()).ToList());
 
-        public ListeningStatsData Update(Action<ListeningStatsData> update)
+        public Task<IReadOnlyList<TrackPlayEvent>> GetPlayEventsAsync(CancellationToken cancellationToken = default)
+            => Task.FromResult<IReadOnlyList<TrackPlayEvent>>(_data.PlayEvents.Select(e => e.Clone()).ToList());
+
+        public Task<ListeningStatsData> GetSnapshotAsync(CancellationToken cancellationToken = default)
+            => Task.FromResult(_data.Clone());
+
+        public Task<TrackListeningStat> RecordPlaybackAsync(
+            TrackId trackId,
+            DateTime playedAt,
+            TimeSpan playedDuration,
+            CancellationToken cancellationToken = default)
+            => Task.FromResult(_data.RecordPlayback(trackId, playedAt, playedDuration).Clone());
+
+        public Task ClearAllAsync(CancellationToken cancellationToken = default)
         {
-            ListeningStatsData working = _data.Clone();
-            update(working);
-            _data = working.Clone();
-            return _data.Clone();
+            _data = new ListeningStatsData();
+            return Task.CompletedTask;
         }
 
-        public void ClearAll() => _data = new ListeningStatsData();
+        public Task<IReadOnlyList<RecentTrackEntry>> GetRecentAsync(int? maxCount = null, CancellationToken cancellationToken = default)
+            => Task.FromResult(_data.GetRecentEntries(maxCount));
+
+        public Task<IReadOnlyList<RecentTrackEntry>> RecordPlayedAsync(
+            TrackId trackId,
+            DateTime playedAt,
+            int? maxCount = null,
+            CancellationToken cancellationToken = default)
+        {
+            _data.RecordRecentPlayed(trackId, playedAt);
+            return Task.FromResult(_data.GetRecentEntries(maxCount));
+        }
+
+        public Task<IReadOnlyList<RecentTrackEntry>> RemoveAsync(TrackId trackId, CancellationToken cancellationToken = default)
+        {
+            _data.ClearRecentPlayed(trackId);
+            return Task.FromResult(_data.GetRecentEntries());
+        }
+
+        public Task ClearAsync(CancellationToken cancellationToken = default)
+        {
+            _data.ClearAllRecentPlayed();
+            return Task.CompletedTask;
+        }
     }
 
     private sealed class ServiceProviderScope : IDisposable
@@ -93,7 +129,7 @@ public sealed class MainViewModelTests
                 .ReturnsAsync(Array.Empty<FavoriteTrackEntry>());
             var statsRepo = new InMemoryListeningStatsRepositoryStub();
             var recentRepoMock = new Mock<IRecentTrackRepository>();
-            recentRepoMock.Setup(r => r.Load()).Returns(Array.Empty<RecentTrackEntry>());
+            recentRepoMock.Setup(r => r.GetRecentAsync(It.IsAny<int?>(), It.IsAny<CancellationToken>())).ReturnsAsync(Array.Empty<RecentTrackEntry>());
             var transcodeMock = new Mock<IAudioTranscodeService>();
 
             var libraryService = new LibraryApplicationService(
@@ -637,7 +673,7 @@ public sealed class MainViewModelTests
             .ReturnsAsync(Array.Empty<FavoriteTrackEntry>());
         var statsRepo = new InMemoryListeningStatsRepositoryStub();
         var recentRepoMock = new Mock<IRecentTrackRepository>();
-        recentRepoMock.Setup(r => r.Load()).Returns(Array.Empty<RecentTrackEntry>());
+        recentRepoMock.Setup(r => r.GetRecentAsync(It.IsAny<int?>(), It.IsAny<CancellationToken>())).ReturnsAsync(Array.Empty<RecentTrackEntry>());
 
         var oldPlaylist = new UserPlaylist(AudioEffector.Domain.ValueObjects.PlaylistId.From(Guid.NewGuid()), "OldList");
         IReadOnlyList<UserPlaylist> currentPlaylists = [oldPlaylist];
@@ -803,6 +839,7 @@ public sealed class MainViewModelTests
         services.AddSingleton(audioServiceMock.Object);
         services.AddSingleton(Mock.Of<IAudioEngine>());
         services.AddSingleton<IListeningStatsRepository>(statsRepo);
+        services.AddSingleton<IRecentTrackRepository>(statsRepo);
         services.AddSingleton(Mock.Of<IAudioTranscodeService>());
         services.AddSingleton(libraryService);
         services.AddSingleton(playlistService);
@@ -954,7 +991,7 @@ public sealed class MainViewModelTests
         var favoriteRepoMock = new Mock<IFavoriteRepository>();
         favoriteRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>())).ReturnsAsync(Array.Empty<FavoriteTrackEntry>());
         var recentRepoMock = new Mock<IRecentTrackRepository>();
-        recentRepoMock.Setup(r => r.Load()).Returns(Array.Empty<RecentTrackEntry>());
+        recentRepoMock.Setup(r => r.GetRecentAsync(It.IsAny<int?>(), It.IsAny<CancellationToken>())).ReturnsAsync(Array.Empty<RecentTrackEntry>());
         var transcodeMock = new Mock<IAudioTranscodeService>();
         var libraryService = new LibraryApplicationService(
             trackRepoMock.Object,
@@ -1045,7 +1082,7 @@ public sealed class MainViewModelTests
         var favoriteRepoMock = new Mock<IFavoriteRepository>();
         favoriteRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>())).ReturnsAsync(Array.Empty<FavoriteTrackEntry>());
         var recentRepoMock = new Mock<IRecentTrackRepository>();
-        recentRepoMock.Setup(r => r.Load()).Returns(Array.Empty<RecentTrackEntry>());
+        recentRepoMock.Setup(r => r.GetRecentAsync(It.IsAny<int?>(), It.IsAny<CancellationToken>())).ReturnsAsync(Array.Empty<RecentTrackEntry>());
         var transcodeMock = new Mock<IAudioTranscodeService>();
         var libraryService = new LibraryApplicationService(
             trackRepoMock.Object,
@@ -1196,7 +1233,7 @@ public sealed class MainViewModelTests
             var favoriteRepoMock = new Mock<IFavoriteRepository>();
             favoriteRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>())).ReturnsAsync(Array.Empty<FavoriteTrackEntry>());
             var recentRepoMock = new Mock<IRecentTrackRepository>();
-            recentRepoMock.Setup(r => r.Load()).Returns(Array.Empty<RecentTrackEntry>());
+            recentRepoMock.Setup(r => r.GetRecentAsync(It.IsAny<int?>(), It.IsAny<CancellationToken>())).ReturnsAsync(Array.Empty<RecentTrackEntry>());
             var transcodeMock = new Mock<IAudioTranscodeService>();
             var libraryService = new LibraryApplicationService(
                 trackRepoMock.Object,
@@ -1360,7 +1397,7 @@ public sealed class MainViewModelTests
             var favoriteRepoMock = new Mock<IFavoriteRepository>();
             favoriteRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>())).ReturnsAsync(Array.Empty<FavoriteTrackEntry>());
             var recentRepoMock = new Mock<IRecentTrackRepository>();
-            recentRepoMock.Setup(r => r.Load()).Returns(Array.Empty<RecentTrackEntry>());
+            recentRepoMock.Setup(r => r.GetRecentAsync(It.IsAny<int?>(), It.IsAny<CancellationToken>())).ReturnsAsync(Array.Empty<RecentTrackEntry>());
             var transcodeMock = new Mock<IAudioTranscodeService>();
             var libraryService = new LibraryApplicationService(
                 trackRepoMock.Object,
@@ -1519,6 +1556,7 @@ public sealed class MainViewModelTests
         services.AddSingleton(audioServiceMock.Object);
         services.AddSingleton(Mock.Of<IAudioEngine>());
         services.AddSingleton<IListeningStatsRepository>(statsRepo);
+        services.AddSingleton<IRecentTrackRepository>(statsRepo);
         services.AddSingleton(Mock.Of<IAudioTranscodeService>());
         services.AddSingleton(libraryService);
         services.AddSingleton(playlistService);
@@ -1638,7 +1676,7 @@ public sealed class MainViewModelTests
             var favoriteRepoMock = new Mock<IFavoriteRepository>();
             favoriteRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>())).ReturnsAsync(Array.Empty<FavoriteTrackEntry>());
             var recentRepoMock = new Mock<IRecentTrackRepository>();
-            recentRepoMock.Setup(r => r.Load()).Returns(Array.Empty<RecentTrackEntry>());
+            recentRepoMock.Setup(r => r.GetRecentAsync(It.IsAny<int?>(), It.IsAny<CancellationToken>())).ReturnsAsync(Array.Empty<RecentTrackEntry>());
             var transcodeMock = new Mock<IAudioTranscodeService>();
             var libraryService = new LibraryApplicationService(
                 trackRepoMock.Object,
@@ -1759,7 +1797,7 @@ public sealed class MainViewModelTests
         var favoriteRepoMock = new Mock<IFavoriteRepository>();
         favoriteRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>())).ReturnsAsync(Array.Empty<FavoriteTrackEntry>());
         var recentRepoMock = new Mock<IRecentTrackRepository>();
-        recentRepoMock.Setup(r => r.Load()).Returns(Array.Empty<RecentTrackEntry>());
+        recentRepoMock.Setup(r => r.GetRecentAsync(It.IsAny<int?>(), It.IsAny<CancellationToken>())).ReturnsAsync(Array.Empty<RecentTrackEntry>());
 
         var eventBus = new InMemoryEventBus();
         var libraryService = new LibraryApplicationService(
@@ -1855,7 +1893,7 @@ public sealed class MainViewModelTests
         var favoriteRepoMock = new Mock<IFavoriteRepository>();
         favoriteRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>())).ReturnsAsync(Array.Empty<FavoriteTrackEntry>());
         var recentRepoMock = new Mock<IRecentTrackRepository>();
-        recentRepoMock.Setup(r => r.Load()).Returns(Array.Empty<RecentTrackEntry>());
+        recentRepoMock.Setup(r => r.GetRecentAsync(It.IsAny<int?>(), It.IsAny<CancellationToken>())).ReturnsAsync(Array.Empty<RecentTrackEntry>());
 
         var eventBus = new InMemoryEventBus();
         var libraryService = new LibraryApplicationService(
@@ -1945,7 +1983,7 @@ public sealed class MainViewModelTests
         var favoriteRepoMock = new Mock<IFavoriteRepository>();
         favoriteRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>())).ReturnsAsync(Array.Empty<FavoriteTrackEntry>());
         var recentRepoMock = new Mock<IRecentTrackRepository>();
-        recentRepoMock.Setup(r => r.Load()).Returns(Array.Empty<RecentTrackEntry>());
+        recentRepoMock.Setup(r => r.GetRecentAsync(It.IsAny<int?>(), It.IsAny<CancellationToken>())).ReturnsAsync(Array.Empty<RecentTrackEntry>());
 
         var eventBus = new InMemoryEventBus();
         var libraryService = new LibraryApplicationService(
@@ -2914,7 +2952,7 @@ public sealed class MainViewModelTests
         var favoriteRepoMock = new Mock<IFavoriteRepository>();
         favoriteRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>())).ReturnsAsync(Array.Empty<FavoriteTrackEntry>());
         var recentRepoMock = new Mock<IRecentTrackRepository>();
-        recentRepoMock.Setup(r => r.Load()).Returns(Array.Empty<RecentTrackEntry>());
+        recentRepoMock.Setup(r => r.GetRecentAsync(It.IsAny<int?>(), It.IsAny<CancellationToken>())).ReturnsAsync(Array.Empty<RecentTrackEntry>());
 
         var eventBus = new InMemoryEventBus();
         var libraryService = new LibraryApplicationService(
@@ -2952,7 +2990,7 @@ public sealed class MainViewModelTests
         var favoriteRepoMock = new Mock<IFavoriteRepository>();
         favoriteRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>())).ReturnsAsync(Array.Empty<FavoriteTrackEntry>());
         var recentRepoMock = new Mock<IRecentTrackRepository>();
-        recentRepoMock.Setup(r => r.Load()).Returns(Array.Empty<RecentTrackEntry>());
+        recentRepoMock.Setup(r => r.GetRecentAsync(It.IsAny<int?>(), It.IsAny<CancellationToken>())).ReturnsAsync(Array.Empty<RecentTrackEntry>());
 
         var eventBus = new InMemoryEventBus();
         var libraryService = new LibraryApplicationService(

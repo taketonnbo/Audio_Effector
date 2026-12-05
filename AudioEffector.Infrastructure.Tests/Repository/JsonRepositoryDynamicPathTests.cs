@@ -125,7 +125,7 @@ public sealed class JsonRepositoryDynamicPathTests : IDisposable
     /// JsonRecentTrackRepository が DataDirectoryProvider 切替後に新ディレクトリの RecentTracks.json を読み書きすることを検証します。
     /// </summary>
     [Fact]
-    public void JsonRecentTrackRepository_データディレクトリ切替後_新ディレクトリの再生履歴を読み書きすること()
+    public async Task JsonRecentTrackRepository_データディレクトリ切替後_新ディレクトリの再生履歴を読み書きすること()
     {
         // Arrange
         string dirA = Path.Combine(_tempRoot, "RecentA");
@@ -135,17 +135,15 @@ public sealed class JsonRepositoryDynamicPathTests : IDisposable
 
         var idA = TrackId.New();
         var idB = TrackId.New();
-        var entryA = new RecentTrackEntry(idA, DateTime.UtcNow);
-        var entryB = new RecentTrackEntry(idB, DateTime.UtcNow);
 
         // Act
-        sut.Save(new List<RecentTrackEntry> { entryA });
-        var loadedA = sut.Load();
+        await sut.RecordPlayedAsync(idA, DateTime.UtcNow);
+        var loadedA = await sut.GetRecentAsync();
 
         provider.UpdateDataDirectory(dirB);
-        var loadedBEmpty = sut.Load();
-        sut.Save(new List<RecentTrackEntry> { entryB });
-        var loadedB = sut.Load();
+        var loadedBEmpty = await sut.GetRecentAsync();
+        await sut.RecordPlayedAsync(idB, DateTime.UtcNow);
+        var loadedB = await sut.GetRecentAsync();
 
         // Assert
         Assert.Single(loadedA);

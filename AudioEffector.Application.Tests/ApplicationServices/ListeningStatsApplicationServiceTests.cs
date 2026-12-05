@@ -18,19 +18,37 @@ public sealed class ListeningStatsApplicationServiceTests
     {
         private ListeningStatsData _data = new();
 
-        public ListeningStatsData Load() => _data.Clone();
+        public void SeedRecentOnly(TrackId trackId, DateTime playedAt) => _data.RecordRecentPlayed(trackId, playedAt);
 
-        public void Save(ListeningStatsData data) => _data = data.Clone();
+        public ListeningStatsData CurrentSnapshot => _data.Clone();
 
-        public ListeningStatsData Update(Action<ListeningStatsData> update)
+        public Task<TrackListeningStat?> GetTrackStatAsync(TrackId trackId, CancellationToken cancellationToken = default)
+            => Task.FromResult(_data.FindTrackStat(trackId)?.Clone());
+
+        public Task<IReadOnlyList<TrackListeningStat>> GetAllTrackStatsAsync(CancellationToken cancellationToken = default)
+            => Task.FromResult<IReadOnlyList<TrackListeningStat>>(_data.TrackStats.Select(s => s.Clone()).ToList());
+
+        public Task<IReadOnlyList<TrackPlayEvent>> GetPlayEventsAsync(CancellationToken cancellationToken = default)
+            => Task.FromResult<IReadOnlyList<TrackPlayEvent>>(_data.PlayEvents.Select(e => e.Clone()).ToList());
+
+        public Task<ListeningStatsData> GetSnapshotAsync(CancellationToken cancellationToken = default)
+            => Task.FromResult(_data.Clone());
+
+        public Task<TrackListeningStat> RecordPlaybackAsync(
+            TrackId trackId,
+            DateTime playedAt,
+            TimeSpan playedDuration,
+            CancellationToken cancellationToken = default)
         {
-            ListeningStatsData working = _data.Clone();
-            update(working);
-            _data = working.Clone();
-            return _data.Clone();
+            TrackListeningStat updated = _data.RecordPlayback(trackId, playedAt, playedDuration);
+            return Task.FromResult(updated.Clone());
         }
 
-        public void ClearAll() => _data = new ListeningStatsData();
+        public Task ClearAllAsync(CancellationToken cancellationToken = default)
+        {
+            _data = new ListeningStatsData();
+            return Task.CompletedTask;
+        }
     }
 
     private static Track CreateTrack(
@@ -103,7 +121,7 @@ public sealed class ListeningStatsApplicationServiceTests
         var trackC = CreateTrack("Gamma", 300);
         var zeroPlayTrack = CreateTrack("Zero", 200);
 
-        repository.Update(data => data.TrackStats.Add(TrackListeningStat.FromTrack(zeroPlayTrack)));
+        repository.SeedRecentOnly(zeroPlayTrack.Id, now);
         sut.RecordPlaybackCompleted(trackA);
         sut.RecordPlaybackCompleted(trackB);
         sut.RecordPlaybackCompleted(trackB);
@@ -145,7 +163,7 @@ public sealed class ListeningStatsApplicationServiceTests
         var zeroPlayAlbumTrack = CreateTrack("Track 0", 150, "Artist A", "Greatest Hits", @"C:\Music\AlbumA\00.flac");
         var otherSameNameAlbumTrack = CreateTrack("Other Top Hit", 300, "Artist B", "Greatest Hits", @"C:\Music\AlbumB\01.flac");
 
-        repository.Update(data => data.TrackStats.Add(TrackListeningStat.FromTrack(zeroPlayAlbumTrack)));
+        repository.SeedRecentOnly(zeroPlayAlbumTrack.Id, now);
 
         for (int i = 0; i < 10; i++) sut.RecordPlaybackCompleted(otherSameNameAlbumTrack);
         for (int i = 0; i < 4; i++) sut.RecordPlaybackCompleted(albumTrack2);
@@ -262,8 +280,8 @@ public sealed class ListeningStatsApplicationServiceTests
         audioMock.Raise(a => a.TrackPlaybackEnded += null, track);
 
         // Assert
-        Assert.Empty(repository.Load().TrackStats);
-        Assert.Empty(repository.Load().PlayEvents);
+        Assert.Empty(repository.CurrentSnapshot.TrackStats);
+        Assert.Empty(repository.CurrentSnapshot.PlayEvents);
     }
 
     /// <summary>
@@ -278,14 +296,14 @@ public sealed class ListeningStatsApplicationServiceTests
         using var sut = new ListeningStatsApplicationService(repository, audioMock.Object);
         var track = CreateTrack("ResetTarget");
         sut.RecordPlaybackCompleted(track);
-        Assert.Single(repository.Load().TrackStats);
-        Assert.Single(repository.Load().PlayEvents);
+        Assert.Single(repository.CurrentSnapshot.TrackStats);
+        Assert.Single(repository.CurrentSnapshot.PlayEvents);
 
         int resetEventCount = 0;
         sut.StatsReset += () => resetEventCount++;
 
         var throwingRepoMock = new Mock<IListeningStatsRepository>();
-        throwingRepoMock.Setup(r => r.ClearAll()).Throws(new System.IO.IOException("locked"));
+        throwingRepoMock.Setup(r => r.ClearAllAsync(It.IsAny<CancellationToken>())).ThrowsAsync(new System.IO.IOException("locked"));
         using var failingSut = new ListeningStatsApplicationService(throwingRepoMock.Object, audioMock.Object);
 
         // Act
@@ -297,8 +315,8 @@ public sealed class ListeningStatsApplicationServiceTests
         // Assert
         Assert.True(succeeded);
         Assert.Equal(1, resetEventCount);
-        Assert.Empty(repository.Load().TrackStats);
-        Assert.Empty(repository.Load().PlayEvents);
+        Assert.Empty(repository.CurrentSnapshot.TrackStats);
+        Assert.Empty(repository.CurrentSnapshot.PlayEvents);
         Assert.False(failedOnIo);
         Assert.False(afterDispose);
     }

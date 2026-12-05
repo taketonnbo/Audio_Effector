@@ -139,9 +139,9 @@ public sealed class AlbumTests
         sut.IsSelected = true;
 
         // Act
-        track1.IsOnDevice = true;
+        track1.SetOnDevice(true);
         bool isOnDeviceAfterFirst = sut.IsOnDevice;
-        track2.IsOnDevice = true;
+        track2.SetOnDevice(true);
 
         // Assert
         Assert.False(isOnDeviceAfterFirst);
@@ -183,7 +183,7 @@ public sealed class AlbumTests
         Assert.True(sut.IsOnDevice);
 
         // Act
-        track2.IsOnDevice = false;
+        track2.SetOnDevice(false);
 
         // Assert
         Assert.False(sut.IsOnDevice);
@@ -227,13 +227,13 @@ public sealed class AlbumTests
                 propertyChangedCount++;
             }
         };
-        removedTrack.IsOnDevice = true;
-        removedTrack.IsOnDevice = false;
+        removedTrack.SetOnDevice(true);
+        removedTrack.SetOnDevice(false);
 
         var newTrack = new Track { Title = "New", FilePath = @"C:\music\03.flac", IsOnDevice = false };
         sut.Tracks = new List<Track> { newTrack };
         int countBeforeOldKeptChange = propertyChangedCount;
-        keptTrack.IsOnDevice = false;
+        keptTrack.SetOnDevice(false);
 
         // Assert
         Assert.True(isOnDeviceAfterRemove);

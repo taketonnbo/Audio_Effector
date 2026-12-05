@@ -615,7 +615,7 @@ public sealed class JsonTrackRepositoryTests : IDisposable
         Assert.Equal("Before", Assert.Single(await sut.GetAllAsync()).Title);
 
         // 呼び出し元が保持する同一オブジェクトのタグを直接更新（WPF の CopyTrackMetadata 相当）
-        track.Title = "After";
+        track.UpdateMetadata("After", track.Artist, track.Album);
 
         // Act: 対象 JSON ファイルを FileShare.Read で保持して原子的ファイル置換を失敗させる
         using (var blockingReadStream = new FileStream(_testFilePath, FileMode.Open, FileAccess.Read, FileShare.Read))
@@ -754,7 +754,7 @@ public sealed class JsonTrackRepositoryTests : IDisposable
         Assert.Equal(1, countingHelper.WriteCount);
 
         IReadOnlyList<Track> loaded = await sut.GetAllAsync();
-        loaded[0].Title = "After InPlace Update";
+        loaded[0].UpdateMetadata("After InPlace Update", loaded[0].Artist, loaded[0].Album);
 
         // Act
         await sut.SyncAvailabilityAsync(loaded);

@@ -17,19 +17,28 @@ public sealed class SmartTagsApplicationServiceTests
 {
     private sealed class InMemoryTagRepository : ITagRepository
     {
-        private TrackTagData _data = new();
+        private readonly TrackTagData _data = new();
 
-        public TrackTagData Load() => _data.Clone();
+        public Task<IReadOnlyList<string>> GetTagsByTrackIdAsync(TrackId trackId, CancellationToken cancellationToken = default)
+            => Task.FromResult(_data.GetTags(trackId));
 
-        public void Save(TrackTagData data) => _data = data.Clone();
+        public Task<IReadOnlyDictionary<TrackId, IReadOnlyList<string>>> GetAllTagAssignmentsAsync(CancellationToken cancellationToken = default)
+            => Task.FromResult(_data.ToReadOnlySnapshot());
 
-        public TrackTagData Update(Action<TrackTagData> update)
+        public Task<bool> AddTagAsync(TrackId trackId, string tag, CancellationToken cancellationToken = default)
         {
-            TrackTagData working = _data.Clone();
-            update(working);
-            _data = working.Clone();
-            return _data.Clone();
+            string canonical = _data.ResolveCanonicalTagName(tag);
+            return Task.FromResult(_data.AddTag(trackId, canonical));
         }
+
+        public Task<int> AddTagToTracksAsync(IEnumerable<TrackId> trackIds, string tag, CancellationToken cancellationToken = default)
+            => Task.FromResult(_data.AddTagToTracks(trackIds, tag));
+
+        public Task<bool> RemoveTagAsync(TrackId trackId, string tag, CancellationToken cancellationToken = default)
+            => Task.FromResult(_data.RemoveTag(trackId, tag));
+
+        public Task<int> RemoveTagFromTracksAsync(IEnumerable<TrackId> trackIds, string tag, CancellationToken cancellationToken = default)
+            => Task.FromResult(_data.RemoveTagFromTracks(trackIds, tag));
     }
 
     private static Track CreateTrack(string title, string filePath, string album = "Album A")
