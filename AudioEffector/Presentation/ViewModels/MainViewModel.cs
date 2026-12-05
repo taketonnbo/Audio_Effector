@@ -1743,6 +1743,7 @@ namespace AudioEffector.Presentation.ViewModels
 
             var transcodeService = ResolveService<IAudioTranscodeService>();
             var deviceLrcParser = ResolveService<Domain.Services.ILrcParser>();
+            var dataTransferService = ResolveService<DataTransferApplicationService>();
             var albumItemsRef = Library?.AlbumItems ?? new ObservableCollection<AlbumItemViewModel>();
             DeviceBrowser = new DeviceBrowserViewModel(
                 albumItemsRef,
@@ -1753,7 +1754,8 @@ namespace AudioEffector.Presentation.ViewModels
                 lrcParser: deviceLrcParser,
                 onLibraryImportCompleted: OnDeviceLibraryImportCompleted,
                 toastService: _toastService,
-                fileSystemService: _fileSystemService);
+                fileSystemService: _fileSystemService,
+                dataTransferService: dataTransferService);
             ShowSettingsCommand = new RelayCommand(o => ShowSettings());
             ToggleSidebarPinCommand = new RelayCommand(_ => CycleSidebarMode());
             SetSidebarModeCommand = new RelayCommand(param =>
@@ -1952,6 +1954,11 @@ namespace AudioEffector.Presentation.ViewModels
             /// ファイルシステムデバイスの場合のドライブ情報を取得または設定します
             /// </summary>
             public DriveInfo? Drive { get; set; }
+
+            /// <summary>
+            /// Application 層から取得した接続デバイス記述情報を取得または設定します
+            /// </summary>
+            internal ConnectedDeviceDescriptor? Descriptor { get; set; }
 
             /// <summary>
             /// MTPデバイスの場合のデバイスインスタンスを取得または設定します

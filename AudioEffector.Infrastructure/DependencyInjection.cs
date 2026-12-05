@@ -79,6 +79,7 @@ public static class DependencyInjection
 
         // データ転送アダプターおよび音声変換サービス
         services.AddSingleton<IDataTransferRepository, MtpDataTransferAdapter>();
+        services.TryAddSingleton<IDeviceStorageGateway, PortableDeviceStorageGateway>();
         services.AddSingleton<IAudioTranscodeService, MediaFoundationAudioTranscodeService>();
 
         // 歌詞解析およびローカル歌詞プロバイダー
