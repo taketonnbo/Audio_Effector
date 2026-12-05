@@ -140,6 +140,11 @@ public static class EqualizerPresetTransferService
 public sealed class EqualizerPresetTransferEntry
 {
     /// <summary>
+    /// プリセットID（未設定・旧形式 JSON 読み込み時は null）
+    /// </summary>
+    public Guid? Id { get; set; }
+
+    /// <summary>
     /// プリセット名
     /// </summary>
     public string Name { get; set; } = string.Empty;
@@ -165,6 +170,7 @@ public sealed class EqualizerPresetTransferEntry
         ArgumentNullException.ThrowIfNull(preset);
         return new EqualizerPresetTransferEntry
         {
+            Id = preset.Id.Value,
             Name = preset.Name,
             GainsDb = preset.Bands.Select(b => b.Gain.Value).ToList(),
             PreampDb = preampDb.HasValue ? AppSettings.NormalizeEqualizerPreampDb(preampDb.Value) : null
@@ -175,8 +181,9 @@ public sealed class EqualizerPresetTransferEntry
     /// 転送エントリを標準 10 バンドのカスタム <see cref="EqualizerPreset"/> へ変換します
     /// </summary>
     /// <param name="overrideName">上書き指定するプリセット名（省略時は <see cref="Name"/> を使用）</param>
+    /// <param name="preserveId">有効な <see cref="Id"/> を保持する場合は true、新規 ID を採番する場合は false</param>
     /// <returns>変換された <see cref="EqualizerPreset"/></returns>
-    public EqualizerPreset ToEntity(string? overrideName = null)
+    public EqualizerPreset ToEntity(string? overrideName = null, bool preserveId = true)
     {
         string safeName = string.IsNullOrWhiteSpace(overrideName)
             ? (string.IsNullOrWhiteSpace(Name) ? "Imported Preset" : Name.Trim())
@@ -190,7 +197,11 @@ public sealed class EqualizerPresetTransferEntry
             bands[i] = new FrequencyBand(EqualizerPreset.STANDARD_10_BAND_FREQUENCIES[i], Gain.FromDecibels(clamped));
         }
 
-        return new EqualizerPreset(safeName, bands, isCustom: true);
+        EqualizerPresetId presetId = preserveId && Id.HasValue && Id.Value != Guid.Empty
+            ? EqualizerPresetId.From(Id.Value)
+            : EqualizerPresetId.New();
+
+        return new EqualizerPreset(presetId, safeName, bands, isCustom: true);
     }
 }
 

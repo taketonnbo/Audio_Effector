@@ -15,7 +15,7 @@ namespace AudioEffector.Application.ApplicationServices;
 /// </summary>
 public class SettingsApplicationService : ISettingsService, IDisposable
 {
-    private static readonly JsonSerializerOptions _jsonOptions = new() { WriteIndented = true };
+    private static readonly JsonSerializerOptions _jsonOptions = SettingsFileDocument.SerializerOptions;
 
     private readonly ISettingsRepository _settingsRepository;
     private readonly IJsonFileLockHelper _fileLockHelper;
