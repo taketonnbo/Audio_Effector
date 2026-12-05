@@ -22,6 +22,7 @@ using AudioEffector.Application.Common;
 using AudioEffector.Domain.Entities;
 using AudioEffector.Domain.Services;
 using AudioEffector.Presentation.Controls;
+using AudioEffector.Presentation.Settings;
 using AudioEffector.Presentation.ViewModels;
 using AudioEffector.Presentation.Views;
 using AudioEffector.Tests.Presentation.Diagnostics;
@@ -144,8 +145,8 @@ public sealed class MiniPlayerWindowTests
         RunInStaThread(() =>
         {
             // Arrange
-            var settingsServiceMock = new Mock<ISettingsService>();
-            settingsServiceMock.Setup(s => s.LoadSettings()).Returns(new AppSettings());
+            var settingsServiceMock = new Mock<IUiSettingsService>();
+            settingsServiceMock.Setup(s => s.LoadSettings()).Returns(new UiSettings());
 
             var sut = new MiniPlayerWindow(settingsServiceMock.Object)
             {
@@ -187,11 +188,11 @@ public sealed class MiniPlayerWindowTests
         RunInStaThread(() =>
         {
             // Arrange
-            var savedSettings = new AppSettings();
-            var settingsServiceMock = new Mock<ISettingsService>();
+            var savedSettings = new UiSettings();
+            var settingsServiceMock = new Mock<IUiSettingsService>();
             settingsServiceMock.Setup(s => s.LoadSettings()).Returns(() => savedSettings);
-            settingsServiceMock.Setup(s => s.UpdateSettings(It.IsAny<Action<AppSettings>>()))
-                .Callback<Action<AppSettings>>(update => update(savedSettings));
+            settingsServiceMock.Setup(s => s.UpdateSettings(It.IsAny<Action<UiSettings>>()))
+                .Callback<Action<UiSettings>>(update => update(savedSettings));
 
             var sut = new MiniPlayerWindow(settingsServiceMock.Object)
             {
@@ -240,11 +241,11 @@ public sealed class MiniPlayerWindowTests
         RunInStaThread(() =>
         {
             // Arrange
-            var savedSettings = new AppSettings();
-            var settingsServiceMock = new Mock<ISettingsService>();
+            var savedSettings = new UiSettings();
+            var settingsServiceMock = new Mock<IUiSettingsService>();
             settingsServiceMock.Setup(s => s.LoadSettings()).Returns(() => savedSettings);
-            settingsServiceMock.Setup(s => s.UpdateSettings(It.IsAny<Action<AppSettings>>()))
-                .Callback<Action<AppSettings>>(update => update(savedSettings));
+            settingsServiceMock.Setup(s => s.UpdateSettings(It.IsAny<Action<UiSettings>>()))
+                .Callback<Action<UiSettings>>(update => update(savedSettings));
 
             var sut = new MiniPlayerWindow(settingsServiceMock.Object)
             {
@@ -293,11 +294,11 @@ public sealed class MiniPlayerWindowTests
         RunInStaThread(() =>
         {
             // Arrange
-            var savedSettings = new AppSettings();
-            var settingsServiceMock = new Mock<ISettingsService>();
+            var savedSettings = new UiSettings();
+            var settingsServiceMock = new Mock<IUiSettingsService>();
             settingsServiceMock.Setup(s => s.LoadSettings()).Returns(() => savedSettings);
-            settingsServiceMock.Setup(s => s.UpdateSettings(It.IsAny<Action<AppSettings>>()))
-                .Callback<Action<AppSettings>>(update => update(savedSettings));
+            settingsServiceMock.Setup(s => s.UpdateSettings(It.IsAny<Action<UiSettings>>()))
+                .Callback<Action<UiSettings>>(update => update(savedSettings));
 
             var sut = new MiniPlayerWindow(settingsServiceMock.Object)
             {
@@ -345,11 +346,11 @@ public sealed class MiniPlayerWindowTests
         RunInStaThread(() =>
         {
             // Arrange
-            var savedSettings = new AppSettings();
-            var settingsServiceMock = new Mock<ISettingsService>();
+            var savedSettings = new UiSettings();
+            var settingsServiceMock = new Mock<IUiSettingsService>();
             settingsServiceMock.Setup(s => s.LoadSettings()).Returns(() => savedSettings);
-            settingsServiceMock.Setup(s => s.UpdateSettings(It.IsAny<Action<AppSettings>>()))
-                .Callback<Action<AppSettings>>(update => update(savedSettings));
+            settingsServiceMock.Setup(s => s.UpdateSettings(It.IsAny<Action<UiSettings>>()))
+                .Callback<Action<UiSettings>>(update => update(savedSettings));
 
             var sut = new MiniPlayerWindow(settingsServiceMock.Object)
             {
@@ -418,8 +419,8 @@ public sealed class MiniPlayerWindowTests
         RunInStaThread(() =>
         {
             // Arrange
-            var settingsServiceMock = new Mock<ISettingsService>();
-            settingsServiceMock.Setup(s => s.LoadSettings()).Returns(new AppSettings());
+            var settingsServiceMock = new Mock<IUiSettingsService>();
+            settingsServiceMock.Setup(s => s.LoadSettings()).Returns(new UiSettings());
 
             var sut = new MiniPlayerWindow(settingsServiceMock.Object)
             {
@@ -466,11 +467,11 @@ public sealed class MiniPlayerWindowTests
         RunInStaThread(() =>
         {
             // Arrange
-            var savedSettings = new AppSettings();
-            var settingsServiceMock = new Mock<ISettingsService>();
+            var savedSettings = new UiSettings();
+            var settingsServiceMock = new Mock<IUiSettingsService>();
             settingsServiceMock.Setup(s => s.LoadSettings()).Returns(() => savedSettings);
-            settingsServiceMock.Setup(s => s.UpdateSettings(It.IsAny<Action<AppSettings>>()))
-                .Callback<Action<AppSettings>>(update => update(savedSettings));
+            settingsServiceMock.Setup(s => s.UpdateSettings(It.IsAny<Action<UiSettings>>()))
+                .Callback<Action<UiSettings>>(update => update(savedSettings));
 
             var sut = new MiniPlayerWindow(settingsServiceMock.Object)
             {
@@ -518,11 +519,11 @@ public sealed class MiniPlayerWindowTests
         RunInStaThread(() =>
         {
             // Arrange
-            var savedSettings = new AppSettings();
-            var settingsServiceMock = new Mock<ISettingsService>();
+            var savedSettings = new UiSettings();
+            var settingsServiceMock = new Mock<IUiSettingsService>();
             settingsServiceMock.Setup(s => s.LoadSettings()).Returns(() => savedSettings);
-            settingsServiceMock.Setup(s => s.UpdateSettings(It.IsAny<Action<AppSettings>>()))
-                .Callback<Action<AppSettings>>(update => update(savedSettings));
+            settingsServiceMock.Setup(s => s.UpdateSettings(It.IsAny<Action<UiSettings>>()))
+                .Callback<Action<UiSettings>>(update => update(savedSettings));
 
             var sut = new MiniPlayerWindow(settingsServiceMock.Object)
             {
@@ -570,8 +571,8 @@ public sealed class MiniPlayerWindowTests
         RunInStaThread(() =>
         {
             // Arrange
-            var settingsServiceMock = new Mock<ISettingsService>();
-            settingsServiceMock.Setup(s => s.LoadSettings()).Returns(new AppSettings());
+            var settingsServiceMock = new Mock<IUiSettingsService>();
+            settingsServiceMock.Setup(s => s.LoadSettings()).Returns(new UiSettings());
 
             var sut = new MiniPlayerWindow(settingsServiceMock.Object)
             {
@@ -651,8 +652,8 @@ public sealed class MiniPlayerWindowTests
         RunInStaThread(() =>
         {
             // Arrange
-            var settingsServiceMock = new Mock<ISettingsService>();
-            settingsServiceMock.Setup(s => s.LoadSettings()).Returns(new AppSettings());
+            var settingsServiceMock = new Mock<IUiSettingsService>();
+            settingsServiceMock.Setup(s => s.LoadSettings()).Returns(new UiSettings());
 
             var target = new FakeShortcutTarget();
             var sut = new MiniPlayerWindow(settingsServiceMock.Object)
@@ -695,12 +696,12 @@ public sealed class MiniPlayerWindowTests
         RunInStaThread(() =>
         {
             // Arrange
-            var settings = new AppSettings
+            var settings = new UiSettings
             {
                 PlayPauseShortcut = ShortcutKeyHelper.CreateConfig(Key.Space, ModifierKeys.None),
                 MuteShortcut = ShortcutKeyHelper.CreateConfig(Key.M, ModifierKeys.None)
             };
-            var settingsServiceMock = new Mock<ISettingsService>();
+            var settingsServiceMock = new Mock<IUiSettingsService>();
             settingsServiceMock.Setup(s => s.LoadSettings()).Returns(settings);
 
             var target = new FakeShortcutTarget();
@@ -775,16 +776,19 @@ public sealed class MiniPlayerWindowTests
         }
     }
 
-    private static PlayerControlViewModel CreateTestPlayerControlViewModel(ISettingsService settingsService)
+    private static PlayerControlViewModel CreateTestPlayerControlViewModel(IUiSettingsService uiSettingsService)
     {
         var audioServiceMock = new Mock<IAudioService>();
         var audioEngineMock = new Mock<IAudioEngine>();
         var eventBus = new InMemoryEventBus();
+        var settingsServiceMock = new Mock<ISettingsService>();
+        settingsServiceMock.Setup(s => s.LoadSettings()).Returns(new AppSettings());
         return new PlayerControlViewModel(
             audioServiceMock.Object,
             audioEngineMock.Object,
             eventBus,
-            settingsService);
+            settingsServiceMock.Object,
+            uiSettingsService: uiSettingsService);
     }
 
     /// <summary>
@@ -797,8 +801,8 @@ public sealed class MiniPlayerWindowTests
         RunInStaThread(() =>
         {
             // Arrange
-            var settingsServiceMock = new Mock<ISettingsService>();
-            settingsServiceMock.Setup(s => s.LoadSettings()).Returns(new AppSettings());
+            var settingsServiceMock = new Mock<IUiSettingsService>();
+            settingsServiceMock.Setup(s => s.LoadSettings()).Returns(new UiSettings());
             using var playerVm = CreateTestPlayerControlViewModel(settingsServiceMock.Object);
 
             var sut = new MiniPlayerWindow(settingsServiceMock.Object)
@@ -861,8 +865,8 @@ public sealed class MiniPlayerWindowTests
         RunInStaThread(() =>
         {
             // Arrange
-            var settingsServiceMock = new Mock<ISettingsService>();
-            settingsServiceMock.Setup(s => s.LoadSettings()).Returns(new AppSettings());
+            var settingsServiceMock = new Mock<IUiSettingsService>();
+            settingsServiceMock.Setup(s => s.LoadSettings()).Returns(new UiSettings());
 
             // Act
             var sut = new MiniPlayerWindow(settingsServiceMock.Object);
@@ -885,11 +889,11 @@ public sealed class MiniPlayerWindowTests
         RunInStaThread(() =>
         {
             // Arrange
-            var savedSettings = new AppSettings();
-            var settingsServiceMock = new Mock<ISettingsService>();
+            var savedSettings = new UiSettings();
+            var settingsServiceMock = new Mock<IUiSettingsService>();
             settingsServiceMock.Setup(s => s.LoadSettings()).Returns(() => savedSettings);
-            settingsServiceMock.Setup(s => s.UpdateSettings(It.IsAny<Action<AppSettings>>()))
-                .Callback<Action<AppSettings>>(update => update(savedSettings));
+            settingsServiceMock.Setup(s => s.UpdateSettings(It.IsAny<Action<UiSettings>>()))
+                .Callback<Action<UiSettings>>(update => update(savedSettings));
             using var playerVm = CreateTestPlayerControlViewModel(settingsServiceMock.Object);
             playerVm.IsMiniPlayerQueueOpen = true;
 
@@ -971,8 +975,8 @@ public sealed class MiniPlayerWindowTests
                 Source = new Uri("/AudioEffector;component/Presentation/Themes/DarkTheme.xaml", UriKind.Relative)
             };
 
-            var settingsServiceMock = new Mock<ISettingsService>();
-            settingsServiceMock.Setup(s => s.LoadSettings()).Returns(new AppSettings());
+            var settingsServiceMock = new Mock<IUiSettingsService>();
+            settingsServiceMock.Setup(s => s.LoadSettings()).Returns(new UiSettings());
             using var playerVm = CreateTestPlayerControlViewModel(settingsServiceMock.Object);
             playerVm.CurrentTrack = new Track
             {
@@ -1036,8 +1040,8 @@ public sealed class MiniPlayerWindowTests
             // Arrange
             var themeDict = LoadThemeDictionary();
 
-            var settingsServiceMock = new Mock<ISettingsService>();
-            settingsServiceMock.Setup(s => s.LoadSettings()).Returns(new AppSettings
+            var settingsServiceMock = new Mock<IUiSettingsService>();
+            settingsServiceMock.Setup(s => s.LoadSettings()).Returns(new UiSettings
             {
                 MiniPlayerDesignStyle = MiniPlayerDesignStyle.SquareAlbumArt,
                 MiniPlayerRotateAlbumArt = true
@@ -1117,8 +1121,8 @@ public sealed class MiniPlayerWindowTests
         RunInStaThread(() =>
         {
             // Arrange
-            var settingsServiceMock = new Mock<ISettingsService>();
-            settingsServiceMock.Setup(s => s.LoadSettings()).Returns(new AppSettings
+            var settingsServiceMock = new Mock<IUiSettingsService>();
+            settingsServiceMock.Setup(s => s.LoadSettings()).Returns(new UiSettings
             {
                 MiniPlayerDesignStyle = MiniPlayerDesignStyle.SquareAlbumArt,
                 MiniPlayerRotateAlbumArt = true
@@ -1190,8 +1194,8 @@ public sealed class MiniPlayerWindowTests
         RunInStaThread(() =>
         {
             // Arrange
-            var settingsServiceMock = new Mock<ISettingsService>();
-            settingsServiceMock.Setup(s => s.LoadSettings()).Returns(new AppSettings
+            var settingsServiceMock = new Mock<IUiSettingsService>();
+            settingsServiceMock.Setup(s => s.LoadSettings()).Returns(new UiSettings
             {
                 MiniPlayerDesignStyle = MiniPlayerDesignStyle.SquareAlbumArt,
                 MiniPlayerRotateAlbumArt = true
@@ -1273,8 +1277,8 @@ public sealed class MiniPlayerWindowTests
                 Source = new Uri("/AudioEffector;component/Presentation/Themes/DarkTheme.xaml", UriKind.Relative)
             };
 
-            var settingsServiceMock = new Mock<ISettingsService>();
-            settingsServiceMock.Setup(s => s.LoadSettings()).Returns(new AppSettings
+            var settingsServiceMock = new Mock<IUiSettingsService>();
+            settingsServiceMock.Setup(s => s.LoadSettings()).Returns(new UiSettings
             {
                 MiniPlayerDesignStyle = MiniPlayerDesignStyle.SquareAlbumArt,
                 MiniPlayerRotateAlbumArt = true
@@ -1355,15 +1359,17 @@ public sealed class MiniPlayerWindowTests
         return ms.ToArray();
     }
 
-    private static (MainViewModel ViewModel, Mock<IAudioService> AudioServiceMock, Mock<ISettingsService> SettingsServiceMock, IDisposable Scope) CreateTestMainViewModel()
+    private static (MainViewModel ViewModel, Mock<IAudioService> AudioServiceMock, Mock<IUiSettingsService> SettingsServiceMock, IDisposable Scope) CreateTestMainViewModel()
     {
         if (System.Windows.Application.Current == null)
         {
             _ = new System.Windows.Application();
         }
 
-        var settingsServiceMock = new Mock<ISettingsService>();
-        settingsServiceMock.Setup(s => s.LoadSettings()).Returns(new AppSettings());
+        var appSettingsServiceMock = new Mock<ISettingsService>();
+        appSettingsServiceMock.Setup(s => s.LoadSettings()).Returns(new AppSettings());
+        var settingsServiceMock = new Mock<IUiSettingsService>();
+        settingsServiceMock.Setup(s => s.LoadSettings()).Returns(new UiSettings());
 
         var audioServiceMock = new Mock<IAudioService>();
         var audioEngineMock = new Mock<IAudioEngine>();
@@ -1373,6 +1379,7 @@ public sealed class MiniPlayerWindowTests
         var historyDirectory = Directory.CreateTempSubdirectory();
         services.AddSingleton<AudioEffector.Domain.Repositories.IRecentTrackRepository>(
             new AudioEffector.Infrastructure.Repository.JsonRecentTrackRepository(Path.Combine(historyDirectory.FullName, "RecentTracks.json")));
+        services.AddSingleton(appSettingsServiceMock.Object);
         services.AddSingleton(settingsServiceMock.Object);
         services.AddSingleton(audioServiceMock.Object);
         services.AddSingleton(_ => new SpectrumAnalyzerViewModel(
@@ -1384,8 +1391,9 @@ public sealed class MiniPlayerWindowTests
             audioServiceMock.Object,
             audioEngineMock.Object,
             eventBusMock.Object,
-            settingsServiceMock.Object,
-            spectrumAnalyzer: sp.GetRequiredService<SpectrumAnalyzerViewModel>()));
+            appSettingsServiceMock.Object,
+            spectrumAnalyzer: sp.GetRequiredService<SpectrumAnalyzerViewModel>(),
+            uiSettingsService: settingsServiceMock.Object));
 
         var provider = services.BuildServiceProvider();
         var previousProvider = App.ServiceProvider;
@@ -1430,7 +1438,7 @@ public sealed class MiniPlayerWindowTests
             var (mainVm, audioServiceMock, settingsServiceMock, scope) = CreateTestMainViewModel();
             using (scope)
             {
-                settingsServiceMock.Setup(s => s.LoadSettings()).Returns(new AppSettings
+                settingsServiceMock.Setup(s => s.LoadSettings()).Returns(new UiSettings
                 {
                     MiniPlayerDesignStyle = MiniPlayerDesignStyle.SquareAlbumArt,
                     MiniPlayerRotateAlbumArt = true
@@ -1584,8 +1592,8 @@ public sealed class MiniPlayerWindowTests
         RunInStaThread(() =>
         {
             // Arrange
-            var settingsServiceMock = new Mock<ISettingsService>();
-            settingsServiceMock.Setup(s => s.LoadSettings()).Returns(new AppSettings
+            var settingsServiceMock = new Mock<IUiSettingsService>();
+            settingsServiceMock.Setup(s => s.LoadSettings()).Returns(new UiSettings
             {
                 MiniPlayerDesignStyle = MiniPlayerDesignStyle.SquareAlbumArt,
                 MiniPlayerRotateAlbumArt = true
@@ -1630,8 +1638,8 @@ public sealed class MiniPlayerWindowTests
         RunInStaThread(() =>
         {
             // Arrange
-            var settingsServiceMock = new Mock<ISettingsService>();
-            settingsServiceMock.Setup(s => s.LoadSettings()).Returns(new AppSettings
+            var settingsServiceMock = new Mock<IUiSettingsService>();
+            settingsServiceMock.Setup(s => s.LoadSettings()).Returns(new UiSettings
             {
                 MiniPlayerDesignStyle = MiniPlayerDesignStyle.SquareAlbumArt,
                 MiniPlayerRotateAlbumArt = true
@@ -1700,8 +1708,8 @@ public sealed class MiniPlayerWindowTests
             // Arrange
             var themeDict = LoadThemeDictionary();
 
-            var settingsServiceMock = new Mock<ISettingsService>();
-            settingsServiceMock.Setup(s => s.LoadSettings()).Returns(new AppSettings
+            var settingsServiceMock = new Mock<IUiSettingsService>();
+            settingsServiceMock.Setup(s => s.LoadSettings()).Returns(new UiSettings
             {
                 MiniPlayerDesignStyle = MiniPlayerDesignStyle.SquareAlbumArt,
                 MiniPlayerRotateAlbumArt = true
@@ -1769,8 +1777,8 @@ public sealed class MiniPlayerWindowTests
             // Arrange
             var themeDict = LoadThemeDictionary(themePath);
 
-            var settingsServiceMock = new Mock<ISettingsService>();
-            settingsServiceMock.Setup(s => s.LoadSettings()).Returns(new AppSettings
+            var settingsServiceMock = new Mock<IUiSettingsService>();
+            settingsServiceMock.Setup(s => s.LoadSettings()).Returns(new UiSettings
             {
                 MiniPlayerDesignStyle = MiniPlayerDesignStyle.SquareAlbumArt,
                 MiniPlayerRotateAlbumArt = true
@@ -1876,7 +1884,7 @@ public sealed class MiniPlayerWindowTests
             var (mainVm, audioServiceMock, settingsServiceMock, scope) = CreateTestMainViewModel();
             using (scope)
             {
-                settingsServiceMock.Setup(s => s.LoadSettings()).Returns(new AppSettings
+                settingsServiceMock.Setup(s => s.LoadSettings()).Returns(new UiSettings
                 {
                     MiniPlayerDesignStyle = MiniPlayerDesignStyle.SquareAlbumArt,
                     MiniPlayerRotateAlbumArt = true
@@ -1969,7 +1977,7 @@ public sealed class MiniPlayerWindowTests
             var (mainVm, audioServiceMock, settingsServiceMock, scope) = CreateTestMainViewModel();
             using (scope)
             {
-                settingsServiceMock.Setup(s => s.LoadSettings()).Returns(new AppSettings
+                settingsServiceMock.Setup(s => s.LoadSettings()).Returns(new UiSettings
                 {
                     MiniPlayerDesignStyle = MiniPlayerDesignStyle.SquareAlbumArt,
                     MiniPlayerRotateAlbumArt = true
@@ -2022,8 +2030,8 @@ public sealed class MiniPlayerWindowTests
             // Arrange
             var themeDict = LoadThemeDictionary();
 
-            var settingsServiceMock = new Mock<ISettingsService>();
-            settingsServiceMock.Setup(s => s.LoadSettings()).Returns(new AppSettings
+            var settingsServiceMock = new Mock<IUiSettingsService>();
+            settingsServiceMock.Setup(s => s.LoadSettings()).Returns(new UiSettings
             {
                 MiniPlayerDesignStyle = MiniPlayerDesignStyle.SquareAlbumArt,
                 MiniPlayerRotateAlbumArt = true
@@ -2084,7 +2092,7 @@ public sealed class MiniPlayerWindowTests
             var (mainVm, audioServiceMock, settingsServiceMock, scope) = CreateTestMainViewModel();
             using (scope)
             {
-                settingsServiceMock.Setup(s => s.LoadSettings()).Returns(new AppSettings
+                settingsServiceMock.Setup(s => s.LoadSettings()).Returns(new UiSettings
                 {
                     MiniPlayerDesignStyle = MiniPlayerDesignStyle.SquareAlbumArt,
                     MiniPlayerRotateAlbumArt = true

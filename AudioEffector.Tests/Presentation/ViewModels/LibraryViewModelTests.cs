@@ -15,6 +15,7 @@ using AudioEffector.Infrastructure.Audio;
 using AudioEffector.Infrastructure.Library;
 using AudioEffector.Infrastructure.Repository;
 using AudioEffector.Presentation.Services;
+using AudioEffector.Presentation.Settings;
 using AudioEffector.Presentation.ViewModels;
 using AudioEffector.Tests.Presentation.Helpers;
 using Moq;
@@ -37,6 +38,7 @@ public sealed class LibraryViewModelTests : IDisposable
     private readonly TagLibMetadataExtractor _metadataExtractor = new();
     private readonly Mock<IAudioService> _audioServiceMock = new();
     private readonly Mock<ISettingsService> _settingsServiceMock = new();
+    private readonly Mock<IUiSettingsService> _uiSettingsServiceMock = new();
     private readonly InMemoryEventBus _eventBus = new();
 
     private readonly LibraryApplicationService _libraryAppService;
@@ -55,6 +57,7 @@ public sealed class LibraryViewModelTests : IDisposable
             _trackScanCacheStoreMock.Object);
 
         _settingsServiceMock.Setup(s => s.LoadSettings()).Returns(new AppSettings());
+        _uiSettingsServiceMock.Setup(s => s.LoadSettings()).Returns(new UiSettings());
     }
 
     private LibraryViewModel CreateViewModel(IFavoriteRepository? favorites = null)
@@ -62,7 +65,8 @@ public sealed class LibraryViewModelTests : IDisposable
         return new LibraryViewModel(
             favorites == null ? _libraryAppService : new LibraryApplicationService(_trackRepoMock.Object, favorites, _metadataExtractor, _eventBus),
             _audioServiceMock.Object,
-            _settingsServiceMock.Object);
+            _settingsServiceMock.Object,
+            uiSettingsService: _uiSettingsServiceMock.Object);
     }
 
     [Fact]
@@ -1377,7 +1381,7 @@ public sealed class LibraryViewModelTests : IDisposable
         AlbumArtGridSize initialSize = targetSize == AlbumArtGridSize.Small
             ? AlbumArtGridSize.Large
             : AlbumArtGridSize.Small;
-        _settingsServiceMock.Setup(s => s.LoadSettings()).Returns(new AppSettings { AlbumArtSize = initialSize });
+        _uiSettingsServiceMock.Setup(s => s.LoadSettings()).Returns(new UiSettings { AlbumArtSize = initialSize });
 
         using var sut = CreateViewModel();
         var changedProperties = new List<string?>();
@@ -1421,7 +1425,7 @@ public sealed class LibraryViewModelTests : IDisposable
         AlbumArtGridSize initialSize = targetSize == AlbumArtGridSize.Small
             ? AlbumArtGridSize.Large
             : AlbumArtGridSize.Small;
-        _settingsServiceMock.Setup(s => s.LoadSettings()).Returns(new AppSettings { AlbumArtSize = initialSize });
+        _uiSettingsServiceMock.Setup(s => s.LoadSettings()).Returns(new UiSettings { AlbumArtSize = initialSize });
 
         using var sut = CreateViewModel();
         var changedProperties = new List<string?>();
@@ -1446,8 +1450,8 @@ public sealed class LibraryViewModelTests : IDisposable
     public void ReloadAlbumArtSize_設定サービスの値変更後に呼び出した場合_最新サイズが反映され未定義値はMediumになること()
     {
         // Arrange
-        var currentSettings = new AppSettings { AlbumArtSize = AlbumArtGridSize.Medium };
-        _settingsServiceMock.Setup(s => s.LoadSettings()).Returns(() => currentSettings);
+        var currentSettings = new UiSettings { AlbumArtSize = AlbumArtGridSize.Medium };
+        _uiSettingsServiceMock.Setup(s => s.LoadSettings()).Returns(() => currentSettings);
         using var sut = CreateViewModel();
 
         // Act 1: Large へ変更して再読み込み

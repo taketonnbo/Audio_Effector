@@ -6,7 +6,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Threading;
-using AudioEffector.Domain.Entities;
+using AudioEffector.Presentation.Settings;
 using AudioEffector.Presentation.Views;
 using AudioEffector.Tests.Presentation.Helpers;
 using Xunit;

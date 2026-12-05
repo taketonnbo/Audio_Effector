@@ -7,6 +7,7 @@ using System.Windows.Controls;
 using AudioEffector.Application.ApplicationServices;
 using AudioEffector.Domain.Entities;
 using AudioEffector.Domain.Repositories;
+using AudioEffector.Presentation.Settings;
 using AudioEffector.Presentation.ViewModels;
 using AudioEffector.Presentation.Views;
 using AudioEffector.Tests.Presentation.Diagnostics;
@@ -794,14 +795,16 @@ public sealed class SettingsDialogTests
         {
             // Arrange
             using var listener = new BindingErrorTraceListener();
-            var persistedSettings = new AppSettings();
+            var persistedUiSettings = new UiSettings();
             var settingsServiceMock = new Mock<ISettingsService>();
             settingsServiceMock.Setup(s => s.LoadSettings()).Returns(new AppSettings());
-            settingsServiceMock
-                .Setup(s => s.UpdateSettings(It.IsAny<Action<AppSettings>>()))
-                .Callback<Action<AppSettings>>(update => update(persistedSettings));
+            var uiSettingsServiceMock = new Mock<IUiSettingsService>();
+            uiSettingsServiceMock.Setup(s => s.LoadSettings()).Returns(() => persistedUiSettings);
+            uiSettingsServiceMock
+                .Setup(s => s.UpdateSettings(It.IsAny<Action<UiSettings>>()))
+                .Callback<Action<UiSettings>>(update => update(persistedUiSettings));
             var audioServiceMock = new Mock<IAudioService>();
-            var vm = new SettingsViewModel(settingsServiceMock.Object, audioServiceMock.Object);
+            var vm = new SettingsViewModel(settingsServiceMock.Object, audioServiceMock.Object, uiSettingsService: uiSettingsServiceMock.Object);
             vm.SelectedCategory = "外観・背景";
 
             var sut = new SettingsDialog(vm);
@@ -833,7 +836,7 @@ public sealed class SettingsDialogTests
             Assert.True(imagePathTextBox.IsEnabled);
             Assert.True(opacitySlider.IsEnabled);
             Assert.True(blurSlider.IsEnabled);
-            Assert.Equal(TabBackgroundType.CustomImage, persistedSettings.DefaultTabBackground.BackgroundType);
+            Assert.Equal(TabBackgroundType.CustomImage, persistedUiSettings.DefaultTabBackground.BackgroundType);
             Assert.False(listener.HasErrors, $"バインディングエラーが発生しました: {string.Join("; ", listener.Errors)}");
         });
     }
@@ -856,7 +859,7 @@ public sealed class SettingsDialogTests
             try
             {
                 using var listener = new BindingErrorTraceListener();
-                var storedSettings = new AppSettings
+                var storedUiSettings = new UiSettings
                 {
                     DefaultTabBackground = new TabBackgroundConfig
                     {
@@ -867,12 +870,14 @@ public sealed class SettingsDialogTests
                     }
                 };
                 var settingsServiceMock = new Mock<ISettingsService>();
-                settingsServiceMock.Setup(s => s.LoadSettings()).Returns(() => storedSettings);
-                settingsServiceMock
-                    .Setup(s => s.UpdateSettings(It.IsAny<Action<AppSettings>>()))
-                    .Callback<Action<AppSettings>>(update => update(storedSettings));
+                settingsServiceMock.Setup(s => s.LoadSettings()).Returns(new AppSettings());
+                var uiSettingsServiceMock = new Mock<IUiSettingsService>();
+                uiSettingsServiceMock.Setup(s => s.LoadSettings()).Returns(() => storedUiSettings);
+                uiSettingsServiceMock
+                    .Setup(s => s.UpdateSettings(It.IsAny<Action<UiSettings>>()))
+                    .Callback<Action<UiSettings>>(update => update(storedUiSettings));
                 var audioServiceMock = new Mock<IAudioService>();
-                var vm = new SettingsViewModel(settingsServiceMock.Object, audioServiceMock.Object);
+                var vm = new SettingsViewModel(settingsServiceMock.Object, audioServiceMock.Object, uiSettingsService: uiSettingsServiceMock.Object);
                 vm.SelectedCategory = "外観・背景";
 
                 var sut = new SettingsDialog(vm);
@@ -987,7 +992,7 @@ public sealed class SettingsDialogTests
             try
             {
                 using var listener = new BindingErrorTraceListener();
-                var storedSettings = new AppSettings
+                var storedUiSettings = new UiSettings
                 {
                     DefaultTabBackground = new TabBackgroundConfig
                     {
@@ -998,12 +1003,14 @@ public sealed class SettingsDialogTests
                     }
                 };
                 var settingsServiceMock = new Mock<ISettingsService>();
-                settingsServiceMock.Setup(s => s.LoadSettings()).Returns(() => storedSettings);
-                settingsServiceMock
-                    .Setup(s => s.UpdateSettings(It.IsAny<Action<AppSettings>>()))
-                    .Callback<Action<AppSettings>>(update => update(storedSettings));
+                settingsServiceMock.Setup(s => s.LoadSettings()).Returns(new AppSettings());
+                var uiSettingsServiceMock = new Mock<IUiSettingsService>();
+                uiSettingsServiceMock.Setup(s => s.LoadSettings()).Returns(() => storedUiSettings);
+                uiSettingsServiceMock
+                    .Setup(s => s.UpdateSettings(It.IsAny<Action<UiSettings>>()))
+                    .Callback<Action<UiSettings>>(update => update(storedUiSettings));
                 var audioServiceMock = new Mock<IAudioService>();
-                var vm = new SettingsViewModel(settingsServiceMock.Object, audioServiceMock.Object);
+                var vm = new SettingsViewModel(settingsServiceMock.Object, audioServiceMock.Object, uiSettingsService: uiSettingsServiceMock.Object);
                 vm.SelectedCategory = "外観・背景";
 
                 var sut = new SettingsDialog(vm);

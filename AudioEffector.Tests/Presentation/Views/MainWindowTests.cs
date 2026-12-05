@@ -15,6 +15,7 @@ using AudioEffector.Domain.Services;
 using AudioEffector.Infrastructure.Audio;
 using AudioEffector.Infrastructure.Library;
 using AudioEffector.Presentation.Services;
+using AudioEffector.Presentation.Settings;
 using AudioEffector.Presentation.ViewModels;
 using AudioEffector.Presentation.Views;
 using AudioEffector.Tests.Presentation.Helpers;
@@ -36,7 +37,7 @@ public sealed class MainWindowTests
     public void ShouldShowMiniPlayerOnMinimize_DisableMiniPlayerOnMinimizeがTrueの場合_Falseを返す()
     {
         // Arrange
-        var sut = new AppSettings { DisableMiniPlayerOnMinimize = true };
+        var sut = new UiSettings { DisableMiniPlayerOnMinimize = true };
 
         // Act
         bool result = MainWindow.ShouldShowMiniPlayerOnMinimize(sut);
@@ -52,7 +53,7 @@ public sealed class MainWindowTests
     public void ShouldShowMiniPlayerOnMinimize_DisableMiniPlayerOnMinimizeがFalseの場合_Trueを返す()
     {
         // Arrange
-        var sut = new AppSettings { DisableMiniPlayerOnMinimize = false };
+        var sut = new UiSettings { DisableMiniPlayerOnMinimize = false };
 
         // Act
         bool result = MainWindow.ShouldShowMiniPlayerOnMinimize(sut);
@@ -68,7 +69,7 @@ public sealed class MainWindowTests
     public void ShouldShowMiniPlayerOnMinimize_設定がNullの場合_既定動作としてTrueを返す()
     {
         // Arrange
-        AppSettings? sut = null;
+        UiSettings? sut = null;
 
         // Act
         bool result = MainWindow.ShouldShowMiniPlayerOnMinimize(sut);
@@ -641,14 +642,16 @@ public sealed class MainWindowTests
     {
         // Arrange
         IServiceProvider? previousProvider = App.ServiceProvider;
-        var storedSettings = new AppSettings { IsSidebarPinned = true };
+        var storedUiSettings = new UiSettings { IsSidebarPinned = true };
         var settingsMock = new Mock<ISettingsService>();
-        settingsMock.Setup(s => s.LoadSettings()).Returns(() => storedSettings);
-        settingsMock
-            .Setup(s => s.UpdateSettings(It.IsAny<Action<AppSettings>>()))
-            .Callback<Action<AppSettings>>(update => update(storedSettings));
+        settingsMock.Setup(s => s.LoadSettings()).Returns(new AppSettings());
+        var uiSettingsMock = new Mock<IUiSettingsService>();
+        uiSettingsMock.Setup(s => s.LoadSettings()).Returns(() => storedUiSettings);
+        uiSettingsMock
+            .Setup(s => s.UpdateSettings(It.IsAny<Action<UiSettings>>()))
+            .Callback<Action<UiSettings>>(update => update(storedUiSettings));
 
-        using var provider = CreateMinimalZenModeTestServiceProvider(settingsMock.Object);
+        using var provider = CreateMinimalZenModeTestServiceProvider(settingsMock.Object, uiSettingsMock.Object);
         try
         {
             App.ServiceProvider = provider;
@@ -731,7 +734,9 @@ public sealed class MainWindowTests
         });
     }
 
-    private static ServiceProvider CreateMinimalZenModeTestServiceProvider(ISettingsService settingsService)
+    private static ServiceProvider CreateMinimalZenModeTestServiceProvider(
+        ISettingsService settingsService,
+        IUiSettingsService? uiSettingsService = null)
     {
         var audioServiceMock = new Mock<IAudioService>();
         audioServiceMock.Setup(a => a.UserQueue).Returns(Array.Empty<Track>());
@@ -765,6 +770,7 @@ public sealed class MainWindowTests
         services.AddSingleton<IEventBus>(eventBus);
         services.AddSingleton(uiDispatcherMock.Object);
         services.AddSingleton(settingsService);
+        services.AddSingleton<IUiSettingsService>(uiSettingsService ?? new InMemoryUiSettingsService());
         services.AddSingleton(audioServiceMock.Object);
         services.AddSingleton(new Mock<IAudioEngine>().Object);
         services.AddSingleton(statsRepoMock.Object);

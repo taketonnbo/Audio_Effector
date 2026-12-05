@@ -14,6 +14,7 @@ using AudioEffector.Domain.Services;
 using AudioEffector.Domain.ValueObjects;
 using AudioEffector.Infrastructure.Library;
 using AudioEffector.Presentation.Services;
+using AudioEffector.Presentation.Settings;
 using AudioEffector.Presentation.ViewModels;
 using AudioEffector.Presentation.Views;
 using Microsoft.Extensions.DependencyInjection;
@@ -142,6 +143,7 @@ public sealed class MainViewModelTests
             services.AddSingleton<IEventBus>(eventBus);
             services.AddSingleton<IUiDispatcher>(dispatcher);
             services.AddSingleton(settingsMock.Object);
+            services.AddSingleton<IUiSettingsService>(new InMemoryUiSettingsService());
             services.AddSingleton(audioServiceMock.Object);
             services.AddSingleton(audioEngineMock.Object);
             services.AddSingleton<IListeningStatsRepository>(statsRepo);
@@ -1183,7 +1185,7 @@ public sealed class MainViewModelTests
             var services = new ServiceCollection();
             var eventBus = new InMemoryEventBus();
             var dispatcher = new ImmediateDispatcherStub();
-            var currentSettings = new AppSettings
+            var currentUiSettings = new UiSettings
             {
                 DefaultTabBackground = new TabBackgroundConfig
                 {
@@ -1222,7 +1224,9 @@ public sealed class MainViewModelTests
             };
 
             var settingsMock = new Mock<ISettingsService>();
-            settingsMock.Setup(s => s.LoadSettings()).Returns(() => currentSettings);
+            settingsMock.Setup(s => s.LoadSettings()).Returns(new AppSettings());
+            var uiSettingsMock = new Mock<IUiSettingsService>();
+            uiSettingsMock.Setup(s => s.LoadSettings()).Returns(() => currentUiSettings);
 
             var audioServiceMock = new Mock<IAudioService>();
             audioServiceMock.Setup(a => a.UserQueue).Returns(Array.Empty<Track>());
@@ -1245,6 +1249,7 @@ public sealed class MainViewModelTests
             services.AddSingleton<IEventBus>(eventBus);
             services.AddSingleton<IUiDispatcher>(dispatcher);
             services.AddSingleton(settingsMock.Object);
+            services.AddSingleton(uiSettingsMock.Object);
             services.AddSingleton(audioServiceMock.Object);
             services.AddSingleton(new Mock<IAudioEngine>().Object);
             services.AddSingleton<IListeningStatsRepository>(new InMemoryListeningStatsRepositoryStub());
@@ -1377,7 +1382,7 @@ public sealed class MainViewModelTests
             var services = new ServiceCollection();
             var eventBus = new InMemoryEventBus();
             var dispatcher = new ImmediateDispatcherStub();
-            var currentSettings = new AppSettings
+            var currentUiSettings = new UiSettings
             {
                 DefaultTabBackground = new TabBackgroundConfig
                 {
@@ -1386,7 +1391,9 @@ public sealed class MainViewModelTests
             };
 
             var settingsMock = new Mock<ISettingsService>();
-            settingsMock.Setup(s => s.LoadSettings()).Returns(() => currentSettings);
+            settingsMock.Setup(s => s.LoadSettings()).Returns(new AppSettings());
+            var uiSettingsMock = new Mock<IUiSettingsService>();
+            uiSettingsMock.Setup(s => s.LoadSettings()).Returns(() => currentUiSettings);
 
             var audioServiceMock = new Mock<IAudioService>();
             audioServiceMock.Setup(a => a.UserQueue).Returns(Array.Empty<Track>());
@@ -1409,6 +1416,7 @@ public sealed class MainViewModelTests
             services.AddSingleton<IEventBus>(eventBus);
             services.AddSingleton<IUiDispatcher>(dispatcher);
             services.AddSingleton(settingsMock.Object);
+            services.AddSingleton(uiSettingsMock.Object);
             services.AddSingleton(audioServiceMock.Object);
             services.AddSingleton(new Mock<IAudioEngine>().Object);
             services.AddSingleton<IListeningStatsRepository>(new InMemoryListeningStatsRepositoryStub());
@@ -1637,7 +1645,7 @@ public sealed class MainViewModelTests
             var services = new ServiceCollection();
             var eventBus = new InMemoryEventBus();
             var dispatcher = new ImmediateDispatcherStub();
-            var currentSettings = new AppSettings
+            var currentUiSettings = new UiSettings
             {
                 DefaultTabBackground = new TabBackgroundConfig
                 {
@@ -1665,7 +1673,9 @@ public sealed class MainViewModelTests
             };
 
             var settingsMock = new Mock<ISettingsService>();
-            settingsMock.Setup(s => s.LoadSettings()).Returns(() => currentSettings);
+            settingsMock.Setup(s => s.LoadSettings()).Returns(new AppSettings());
+            var uiSettingsMock = new Mock<IUiSettingsService>();
+            uiSettingsMock.Setup(s => s.LoadSettings()).Returns(() => currentUiSettings);
 
             var audioServiceMock = new Mock<IAudioService>();
             audioServiceMock.Setup(a => a.UserQueue).Returns(Array.Empty<Track>());
@@ -1688,6 +1698,7 @@ public sealed class MainViewModelTests
             services.AddSingleton<IEventBus>(eventBus);
             services.AddSingleton<IUiDispatcher>(dispatcher);
             services.AddSingleton(settingsMock.Object);
+            services.AddSingleton(uiSettingsMock.Object);
             services.AddSingleton(audioServiceMock.Object);
             services.AddSingleton(new Mock<IAudioEngine>().Object);
             services.AddSingleton<IListeningStatsRepository>(new InMemoryListeningStatsRepositoryStub());
@@ -1720,10 +1731,10 @@ public sealed class MainViewModelTests
 
             // Act & Assert 2: Favorites 個別設定を外すと全体共通設定へフォールバックすること
             sut.ApplyTabBackgroundSettings(
-                currentSettings.DefaultTabBackground,
+                currentUiSettings.DefaultTabBackground,
                 new Dictionary<string, TabBackgroundConfig>
                 {
-                    [nameof(ViewType.Playlists)] = currentSettings.TabBackgrounds[nameof(ViewType.Playlists)]
+                    [nameof(ViewType.Playlists)] = currentUiSettings.TabBackgrounds[nameof(ViewType.Playlists)]
                 });
             await sut.WaitForPendingTabBackgroundLoadAsync();
             Assert.True(sut.IsTabBackgroundVisible);
@@ -1735,7 +1746,7 @@ public sealed class MainViewModelTests
                 new TabBackgroundConfig { BackgroundType = TabBackgroundType.Default },
                 new Dictionary<string, TabBackgroundConfig>
                 {
-                    [nameof(ViewType.Playlists)] = currentSettings.TabBackgrounds[nameof(ViewType.Playlists)]
+                    [nameof(ViewType.Playlists)] = currentUiSettings.TabBackgrounds[nameof(ViewType.Playlists)]
                 });
             await sut.WaitForPendingTabBackgroundLoadAsync();
             Assert.False(sut.IsTabBackgroundVisible);
@@ -1781,12 +1792,14 @@ public sealed class MainViewModelTests
     {
         // Arrange
         IServiceProvider? previousProvider = App.ServiceProvider;
-        var storedSettings = new AppSettings { IsSidebarPinned = false };
+        var storedUiSettings = new UiSettings { IsSidebarPinned = false };
         var settingsMock = new Mock<ISettingsService>();
-        settingsMock.Setup(s => s.LoadSettings()).Returns(() => storedSettings);
-        settingsMock
-            .Setup(s => s.UpdateSettings(It.IsAny<Action<AppSettings>>()))
-            .Callback<Action<AppSettings>>(update => update(storedSettings));
+        settingsMock.Setup(s => s.LoadSettings()).Returns(new AppSettings());
+        var uiSettingsMock = new Mock<IUiSettingsService>();
+        uiSettingsMock.Setup(s => s.LoadSettings()).Returns(() => storedUiSettings);
+        uiSettingsMock
+            .Setup(s => s.UpdateSettings(It.IsAny<Action<UiSettings>>()))
+            .Callback<Action<UiSettings>>(update => update(storedUiSettings));
 
         var audioServiceMock = new Mock<IAudioService>();
         audioServiceMock.Setup(a => a.UserQueue).Returns(Array.Empty<Track>());
@@ -1811,6 +1824,7 @@ public sealed class MainViewModelTests
         services.AddSingleton<IEventBus>(eventBus);
         services.AddSingleton<IUiDispatcher>(new ImmediateDispatcherStub());
         services.AddSingleton(settingsMock.Object);
+        services.AddSingleton(uiSettingsMock.Object);
         services.AddSingleton(audioServiceMock.Object);
         services.AddSingleton(new Mock<IAudioEngine>().Object);
         services.AddSingleton<IListeningStatsRepository>(new InMemoryListeningStatsRepositoryStub());
@@ -1834,7 +1848,7 @@ public sealed class MainViewModelTests
 
             // Assert 1: ViewModel と永続化設定が true になること
             Assert.True(sut.IsSidebarPinned);
-            Assert.True(storedSettings.IsSidebarPinned);
+            Assert.True(storedUiSettings.IsSidebarPinned);
 
             // Act 2: 再起動相当で別インスタンスを初期化
             using var restored = new MainViewModel();
@@ -1848,8 +1862,8 @@ public sealed class MainViewModelTests
             Assert.False(restored.IsSidebarPinned);
             Assert.True(restored.IsSidebarCollapsedPinned);
             Assert.Equal(SidebarDisplayMode.PinnedCollapsed, restored.SidebarMode);
-            Assert.False(storedSettings.IsSidebarPinned);
-            Assert.Equal(SidebarDisplayMode.PinnedCollapsed, storedSettings.GetEffectiveSidebarMode());
+            Assert.False(storedUiSettings.IsSidebarPinned);
+            Assert.Equal(SidebarDisplayMode.PinnedCollapsed, storedUiSettings.GetEffectiveSidebarMode());
 
             // Act 4: 再起動相当で PinnedCollapsed が復元され、さらにトグルで AutoExpand へ戻ること
             using var restoredCollapsed = new MainViewModel();
@@ -1860,7 +1874,7 @@ public sealed class MainViewModelTests
             restoredCollapsed.ToggleSidebarPinCommand.Execute(null);
             Assert.Equal(SidebarDisplayMode.AutoExpand, restoredCollapsed.SidebarMode);
             Assert.True(restoredCollapsed.IsSidebarAutoExpand);
-            Assert.Equal(SidebarDisplayMode.AutoExpand, storedSettings.GetEffectiveSidebarMode());
+            Assert.Equal(SidebarDisplayMode.AutoExpand, storedUiSettings.GetEffectiveSidebarMode());
         }
         finally
         {
@@ -1877,12 +1891,14 @@ public sealed class MainViewModelTests
     {
         // Arrange
         IServiceProvider? previousProvider = App.ServiceProvider;
-        var storedSettings = new AppSettings();
+        var storedUiSettings = new UiSettings();
         var settingsMock = new Mock<ISettingsService>();
-        settingsMock.Setup(s => s.LoadSettings()).Returns(() => storedSettings);
-        settingsMock
-            .Setup(s => s.UpdateSettings(It.IsAny<Action<AppSettings>>()))
-            .Callback<Action<AppSettings>>(update => update(storedSettings));
+        settingsMock.Setup(s => s.LoadSettings()).Returns(new AppSettings());
+        var uiSettingsMock = new Mock<IUiSettingsService>();
+        uiSettingsMock.Setup(s => s.LoadSettings()).Returns(() => storedUiSettings);
+        uiSettingsMock
+            .Setup(s => s.UpdateSettings(It.IsAny<Action<UiSettings>>()))
+            .Callback<Action<UiSettings>>(update => update(storedUiSettings));
 
         var audioServiceMock = new Mock<IAudioService>();
         audioServiceMock.Setup(a => a.UserQueue).Returns(Array.Empty<Track>());
@@ -1907,6 +1923,7 @@ public sealed class MainViewModelTests
         services.AddSingleton<IEventBus>(eventBus);
         services.AddSingleton<IUiDispatcher>(new ImmediateDispatcherStub());
         services.AddSingleton(settingsMock.Object);
+        services.AddSingleton(uiSettingsMock.Object);
         services.AddSingleton(audioServiceMock.Object);
         services.AddSingleton(new Mock<IAudioEngine>().Object);
         services.AddSingleton<IListeningStatsRepository>(new InMemoryListeningStatsRepositoryStub());
@@ -1932,12 +1949,12 @@ public sealed class MainViewModelTests
             Assert.True(sut.IsSidebarCollapsedPinned);
             Assert.True(sut.IsSidebarPinActive);
             Assert.False(sut.IsSidebarPinned);
-            Assert.Equal(SidebarDisplayMode.PinnedCollapsed, storedSettings.GetEffectiveSidebarMode());
+            Assert.Equal(SidebarDisplayMode.PinnedCollapsed, storedUiSettings.GetEffectiveSidebarMode());
 
             // Act 2: Zen Mode 突入・解除で常時閉が維持・復元されること
             sut.EnterZenMode();
             Assert.Equal(SidebarDisplayMode.PinnedCollapsed, sut.SidebarMode);
-            Assert.Equal(SidebarDisplayMode.PinnedCollapsed, storedSettings.GetEffectiveSidebarMode());
+            Assert.Equal(SidebarDisplayMode.PinnedCollapsed, storedUiSettings.GetEffectiveSidebarMode());
 
             sut.ExitZenMode();
             Assert.Equal(SidebarDisplayMode.PinnedCollapsed, sut.SidebarMode);
@@ -1950,7 +1967,7 @@ public sealed class MainViewModelTests
             Assert.Equal(SidebarDisplayMode.AutoExpand, sut.SidebarMode);
             Assert.True(sut.IsSidebarAutoExpand);
             Assert.False(sut.IsSidebarPinActive);
-            Assert.Equal(SidebarDisplayMode.AutoExpand, storedSettings.GetEffectiveSidebarMode());
+            Assert.Equal(SidebarDisplayMode.AutoExpand, storedUiSettings.GetEffectiveSidebarMode());
         }
         finally
         {
@@ -1967,12 +1984,14 @@ public sealed class MainViewModelTests
     {
         // Arrange
         IServiceProvider? previousProvider = App.ServiceProvider;
-        var storedSettings = new AppSettings();
+        var storedUiSettings = new UiSettings();
         var settingsMock = new Mock<ISettingsService>();
-        settingsMock.Setup(s => s.LoadSettings()).Returns(() => storedSettings);
-        settingsMock
-            .Setup(s => s.UpdateSettings(It.IsAny<Action<AppSettings>>()))
-            .Callback<Action<AppSettings>>(update => update(storedSettings));
+        settingsMock.Setup(s => s.LoadSettings()).Returns(new AppSettings());
+        var uiSettingsMock = new Mock<IUiSettingsService>();
+        uiSettingsMock.Setup(s => s.LoadSettings()).Returns(() => storedUiSettings);
+        uiSettingsMock
+            .Setup(s => s.UpdateSettings(It.IsAny<Action<UiSettings>>()))
+            .Callback<Action<UiSettings>>(update => update(storedUiSettings));
 
         var audioServiceMock = new Mock<IAudioService>();
         audioServiceMock.Setup(a => a.UserQueue).Returns(Array.Empty<Track>());
@@ -1997,6 +2016,7 @@ public sealed class MainViewModelTests
         services.AddSingleton<IEventBus>(eventBus);
         services.AddSingleton<IUiDispatcher>(new ImmediateDispatcherStub());
         services.AddSingleton(settingsMock.Object);
+        services.AddSingleton(uiSettingsMock.Object);
         services.AddSingleton(audioServiceMock.Object);
         services.AddSingleton(new Mock<IAudioEngine>().Object);
         services.AddSingleton<IListeningStatsRepository>(new InMemoryListeningStatsRepositoryStub());
@@ -2046,14 +2066,16 @@ public sealed class MainViewModelTests
     {
         // Arrange
         IServiceProvider? previousProvider = App.ServiceProvider;
-        var storedSettings = new AppSettings { IsAlwaysOnTop = false };
+        var storedUiSettings = new UiSettings { IsAlwaysOnTop = false };
         var settingsMock = new Mock<ISettingsService>();
-        settingsMock.Setup(s => s.LoadSettings()).Returns(() => storedSettings);
-        settingsMock
-            .Setup(s => s.UpdateSettings(It.IsAny<Action<AppSettings>>()))
-            .Callback<Action<AppSettings>>(update => update(storedSettings));
+        settingsMock.Setup(s => s.LoadSettings()).Returns(new AppSettings());
+        var uiSettingsMock = new Mock<IUiSettingsService>();
+        uiSettingsMock.Setup(s => s.LoadSettings()).Returns(() => storedUiSettings);
+        uiSettingsMock
+            .Setup(s => s.UpdateSettings(It.IsAny<Action<UiSettings>>()))
+            .Callback<Action<UiSettings>>(update => update(storedUiSettings));
 
-        using var provider = CreateMinimalMenuTestServiceProvider(settingsMock.Object);
+        using var provider = CreateMinimalMenuTestServiceProvider(settingsMock.Object, uiSettingsMock.Object);
         try
         {
             App.ServiceProvider = provider;
@@ -2065,14 +2087,14 @@ public sealed class MainViewModelTests
 
             // Assert
             Assert.True(sut.IsAlwaysOnTop);
-            Assert.True(storedSettings.IsAlwaysOnTop);
+            Assert.True(storedUiSettings.IsAlwaysOnTop);
 
             // Act 2: 再実行で解除
             sut.ToggleAlwaysOnTopCommand.Execute(null);
 
             // Assert 2
             Assert.False(sut.IsAlwaysOnTop);
-            Assert.False(storedSettings.IsAlwaysOnTop);
+            Assert.False(storedUiSettings.IsAlwaysOnTop);
         }
         finally
         {
@@ -2138,14 +2160,16 @@ public sealed class MainViewModelTests
     {
         // Arrange
         IServiceProvider? previousProvider = App.ServiceProvider;
-        var storedSettings = new AppSettings { Theme = ThemeType.Dark };
+        var storedUiSettings = new UiSettings { Theme = ThemeType.Dark };
         var settingsMock = new Mock<ISettingsService>();
-        settingsMock.Setup(s => s.LoadSettings()).Returns(() => storedSettings);
-        settingsMock
-            .Setup(s => s.UpdateSettings(It.IsAny<Action<AppSettings>>()))
-            .Callback<Action<AppSettings>>(update => update(storedSettings));
+        settingsMock.Setup(s => s.LoadSettings()).Returns(new AppSettings());
+        var uiSettingsMock = new Mock<IUiSettingsService>();
+        uiSettingsMock.Setup(s => s.LoadSettings()).Returns(() => storedUiSettings);
+        uiSettingsMock
+            .Setup(s => s.UpdateSettings(It.IsAny<Action<UiSettings>>()))
+            .Callback<Action<UiSettings>>(update => update(storedUiSettings));
 
-        using var provider = CreateMinimalMenuTestServiceProvider(settingsMock.Object);
+        using var provider = CreateMinimalMenuTestServiceProvider(settingsMock.Object, uiSettingsMock.Object);
         try
         {
             App.ServiceProvider = provider;
@@ -2160,7 +2184,7 @@ public sealed class MainViewModelTests
 
             // Assert 1
             Assert.False(sut.IsDarkTheme);
-            Assert.Equal(ThemeType.Light, storedSettings.Theme);
+            Assert.Equal(ThemeType.Light, storedUiSettings.Theme);
             Assert.Equal(new[] { ThemeType.Light }, appliedThemes);
 
             // Act 2: Light -> Dark
@@ -2168,7 +2192,7 @@ public sealed class MainViewModelTests
 
             // Assert 2
             Assert.True(sut.IsDarkTheme);
-            Assert.Equal(ThemeType.Dark, storedSettings.Theme);
+            Assert.Equal(ThemeType.Dark, storedUiSettings.Theme);
             Assert.Equal(new[] { ThemeType.Light, ThemeType.Dark }, appliedThemes);
         }
         finally
@@ -2317,14 +2341,16 @@ public sealed class MainViewModelTests
     {
         // Arrange
         IServiceProvider? previousProvider = App.ServiceProvider;
-        var storedSettings = new AppSettings { IsBreadcrumbBarVisible = false };
+        var storedUiSettings = new UiSettings { IsBreadcrumbBarVisible = false };
         var settingsMock = new Mock<ISettingsService>();
-        settingsMock.Setup(s => s.LoadSettings()).Returns(() => storedSettings);
-        settingsMock
-            .Setup(s => s.UpdateSettings(It.IsAny<Action<AppSettings>>()))
-            .Callback<Action<AppSettings>>(update => update(storedSettings));
+        settingsMock.Setup(s => s.LoadSettings()).Returns(new AppSettings());
+        var uiSettingsMock = new Mock<IUiSettingsService>();
+        uiSettingsMock.Setup(s => s.LoadSettings()).Returns(() => storedUiSettings);
+        uiSettingsMock
+            .Setup(s => s.UpdateSettings(It.IsAny<Action<UiSettings>>()))
+            .Callback<Action<UiSettings>>(update => update(storedUiSettings));
 
-        using var provider = CreateMinimalMenuTestServiceProvider(settingsMock.Object);
+        using var provider = CreateMinimalMenuTestServiceProvider(settingsMock.Object, uiSettingsMock.Object);
         try
         {
             App.ServiceProvider = provider;
@@ -2339,7 +2365,7 @@ public sealed class MainViewModelTests
 
             // Assert: 永続化と BreadcrumbBar 連動
             Assert.True(sut.IsBreadcrumbVisible);
-            Assert.True(storedSettings.IsBreadcrumbBarVisible);
+            Assert.True(storedUiSettings.IsBreadcrumbBarVisible);
             Assert.True(sut.BreadcrumbBar.IsVisible);
         }
         finally
@@ -2403,14 +2429,16 @@ public sealed class MainViewModelTests
     {
         // Arrange
         IServiceProvider? previousProvider = App.ServiceProvider;
-        var storedSettings = new AppSettings { IsSidebarPinned = true, IsBreadcrumbBarVisible = true };
+        var storedUiSettings = new UiSettings { IsSidebarPinned = true, IsBreadcrumbBarVisible = true };
         var settingsMock = new Mock<ISettingsService>();
-        settingsMock.Setup(s => s.LoadSettings()).Returns(() => storedSettings);
-        settingsMock
-            .Setup(s => s.UpdateSettings(It.IsAny<Action<AppSettings>>()))
-            .Callback<Action<AppSettings>>(update => update(storedSettings));
+        settingsMock.Setup(s => s.LoadSettings()).Returns(new AppSettings());
+        var uiSettingsMock = new Mock<IUiSettingsService>();
+        uiSettingsMock.Setup(s => s.LoadSettings()).Returns(() => storedUiSettings);
+        uiSettingsMock
+            .Setup(s => s.UpdateSettings(It.IsAny<Action<UiSettings>>()))
+            .Callback<Action<UiSettings>>(update => update(storedUiSettings));
 
-        using var provider = CreateMinimalMenuTestServiceProvider(settingsMock.Object);
+        using var provider = CreateMinimalMenuTestServiceProvider(settingsMock.Object, uiSettingsMock.Object);
         try
         {
             App.ServiceProvider = provider;
@@ -2443,8 +2471,8 @@ public sealed class MainViewModelTests
             Assert.False(sut.IsBreadcrumbVisible);
             Assert.True(sut.IsRightPanelOpen);
             Assert.False(sut.IsAlbumViewMaximized);
-            Assert.True(storedSettings.IsSidebarPinned);
-            Assert.True(storedSettings.IsBreadcrumbBarVisible);
+            Assert.True(storedUiSettings.IsSidebarPinned);
+            Assert.True(storedUiSettings.IsBreadcrumbBarVisible);
 
             // Act 2: Zen Mode 終了（ExitZenModeCommand 経由）
             sut.ExitZenModeCommand.Execute(null);
@@ -2459,7 +2487,7 @@ public sealed class MainViewModelTests
             Assert.True(sut.IsPlayQueuePanelOpen);
             Assert.True(sut.SpectrumAnalyzer.IsSpectrumVisible);
             Assert.True(sut.IsBreadcrumbVisible);
-            Assert.True(storedSettings.IsBreadcrumbBarVisible);
+            Assert.True(storedUiSettings.IsBreadcrumbBarVisible);
         }
         finally
         {
@@ -2476,14 +2504,16 @@ public sealed class MainViewModelTests
     {
         // Arrange
         IServiceProvider? previousProvider = App.ServiceProvider;
-        var storedSettings = new AppSettings { IsSidebarPinned = true };
+        var storedUiSettings = new UiSettings { IsSidebarPinned = true };
         var settingsMock = new Mock<ISettingsService>();
-        settingsMock.Setup(s => s.LoadSettings()).Returns(() => storedSettings);
-        settingsMock
-            .Setup(s => s.UpdateSettings(It.IsAny<Action<AppSettings>>()))
-            .Callback<Action<AppSettings>>(update => update(storedSettings));
+        settingsMock.Setup(s => s.LoadSettings()).Returns(new AppSettings());
+        var uiSettingsMock = new Mock<IUiSettingsService>();
+        uiSettingsMock.Setup(s => s.LoadSettings()).Returns(() => storedUiSettings);
+        uiSettingsMock
+            .Setup(s => s.UpdateSettings(It.IsAny<Action<UiSettings>>()))
+            .Callback<Action<UiSettings>>(update => update(storedUiSettings));
 
-        using var provider = CreateMinimalMenuTestServiceProvider(settingsMock.Object);
+        using var provider = CreateMinimalMenuTestServiceProvider(settingsMock.Object, uiSettingsMock.Object);
         try
         {
             App.ServiceProvider = provider;
@@ -2738,35 +2768,37 @@ public sealed class MainViewModelTests
     {
         // Arrange
         IServiceProvider? previousProvider = App.ServiceProvider;
-        var storedSettings = new AppSettings { IsSidebarPinned = true };
+        var storedUiSettings = new UiSettings { IsSidebarPinned = true };
         int updateCount = 0;
         var settingsMock = new Mock<ISettingsService>();
-        settingsMock.Setup(s => s.LoadSettings()).Returns(() => storedSettings);
-        settingsMock
-            .Setup(s => s.UpdateSettings(It.IsAny<Action<AppSettings>>()))
-            .Callback<Action<AppSettings>>(update =>
+        settingsMock.Setup(s => s.LoadSettings()).Returns(new AppSettings());
+        var uiSettingsMock = new Mock<IUiSettingsService>();
+        uiSettingsMock.Setup(s => s.LoadSettings()).Returns(() => storedUiSettings);
+        uiSettingsMock
+            .Setup(s => s.UpdateSettings(It.IsAny<Action<UiSettings>>()))
+            .Callback<Action<UiSettings>>(update =>
             {
                 updateCount++;
-                update(storedSettings);
+                update(storedUiSettings);
             });
 
-        using var provider = CreateMinimalMenuTestServiceProvider(settingsMock.Object);
+        using var provider = CreateMinimalMenuTestServiceProvider(settingsMock.Object, uiSettingsMock.Object);
         try
         {
             App.ServiceProvider = provider;
             using var sut = new MainViewModel();
             Assert.True(sut.IsSidebarPinned);
-            Assert.True(storedSettings.IsSidebarPinned);
+            Assert.True(storedUiSettings.IsSidebarPinned);
 
             // Act 1: Zen Mode 開始（永続設定は書き換えない）→ ResetLayout() で永続設定も false へ同期
             sut.EnterZenMode();
             Assert.False(sut.IsSidebarPinned);
-            Assert.True(storedSettings.IsSidebarPinned);
+            Assert.True(storedUiSettings.IsSidebarPinned);
 
             sut.ResetLayout();
             Assert.False(sut.IsZenMode);
             Assert.False(sut.IsSidebarPinned);
-            Assert.False(storedSettings.IsSidebarPinned);
+            Assert.False(storedUiSettings.IsSidebarPinned);
 
             // Act 2: 通常時の同値代入では不要なディスク書き込みが発生しないこと
             int countBeforeNoOp = updateCount;
@@ -2775,14 +2807,14 @@ public sealed class MainViewModelTests
 
             // Act 3: 再度サイドバー固定 → Zen Mode → Listening 適用で永続設定も false へ同期
             sut.IsSidebarPinned = true;
-            Assert.True(storedSettings.IsSidebarPinned);
+            Assert.True(storedUiSettings.IsSidebarPinned);
             sut.EnterZenMode();
-            Assert.True(storedSettings.IsSidebarPinned);
+            Assert.True(storedUiSettings.IsSidebarPinned);
 
             sut.ApplyLayoutPreset(WorkspaceLayoutPreset.Listening);
             Assert.False(sut.IsZenMode);
             Assert.False(sut.IsSidebarPinned);
-            Assert.False(storedSettings.IsSidebarPinned);
+            Assert.False(storedUiSettings.IsSidebarPinned);
         }
         finally
         {
@@ -2797,14 +2829,16 @@ public sealed class MainViewModelTests
     public void IsStatusBarVisible_トグルとZenModeおよびResetLayoutで期待どおりに永続化および復元されること()
     {
         // Arrange
-        var storedSettings = new AppSettings { IsStatusBarVisible = false };
+        var storedUiSettings = new UiSettings { IsStatusBarVisible = false };
         var settingsMock = new Mock<ISettingsService>();
-        settingsMock.Setup(s => s.LoadSettings()).Returns(() => storedSettings);
-        settingsMock.Setup(s => s.UpdateSettings(It.IsAny<Action<AppSettings>>()))
-            .Callback<Action<AppSettings>>(update => update(storedSettings));
+        settingsMock.Setup(s => s.LoadSettings()).Returns(new AppSettings());
+        var uiSettingsMock = new Mock<IUiSettingsService>();
+        uiSettingsMock.Setup(s => s.LoadSettings()).Returns(() => storedUiSettings);
+        uiSettingsMock.Setup(s => s.UpdateSettings(It.IsAny<Action<UiSettings>>()))
+            .Callback<Action<UiSettings>>(update => update(storedUiSettings));
 
         IServiceProvider? previousProvider = App.ServiceProvider;
-        using var provider = CreateMinimalMenuTestServiceProvider(settingsMock.Object);
+        using var provider = CreateMinimalMenuTestServiceProvider(settingsMock.Object, uiSettingsMock.Object);
         App.ServiceProvider = provider;
 
         try
@@ -2819,13 +2853,13 @@ public sealed class MainViewModelTests
             sut.ToggleStatusBarCommand.Execute(null);
             Assert.True(sut.IsStatusBarVisible);
             Assert.True(sut.StatusBar.IsVisible);
-            Assert.True(storedSettings.IsStatusBarVisible);
+            Assert.True(storedUiSettings.IsStatusBarVisible);
 
             // Act 2: Zen Mode 開始で一時非表示（永続設定は変更しない）→ 終了で復元
             sut.EnterZenMode();
             Assert.False(sut.IsStatusBarVisible);
             Assert.False(sut.StatusBar.IsVisible);
-            Assert.True(storedSettings.IsStatusBarVisible);
+            Assert.True(storedUiSettings.IsStatusBarVisible);
 
             sut.ExitZenMode();
             Assert.True(sut.IsStatusBarVisible);
@@ -2839,11 +2873,11 @@ public sealed class MainViewModelTests
             sut.CommandPalette.ExecuteSelectedCommand.Execute(statusBarCommand);
 
             Assert.False(sut.IsStatusBarVisible);
-            Assert.False(storedSettings.IsStatusBarVisible);
+            Assert.False(storedUiSettings.IsStatusBarVisible);
 
             sut.ResetLayout();
             Assert.True(sut.IsStatusBarVisible);
-            Assert.True(storedSettings.IsStatusBarVisible);
+            Assert.True(storedUiSettings.IsStatusBarVisible);
         }
         finally
         {
@@ -2979,7 +3013,9 @@ public sealed class MainViewModelTests
 
         return services.BuildServiceProvider();
     }
-    private static ServiceProvider CreateMinimalMenuTestServiceProvider(ISettingsService settingsService)
+    private static ServiceProvider CreateMinimalMenuTestServiceProvider(
+        ISettingsService settingsService,
+        IUiSettingsService? uiSettingsService = null)
     {
         var audioServiceMock = new Mock<IAudioService>();
         audioServiceMock.Setup(a => a.UserQueue).Returns(Array.Empty<Track>());
@@ -3004,6 +3040,7 @@ public sealed class MainViewModelTests
         services.AddSingleton<IEventBus>(eventBus);
         services.AddSingleton<IUiDispatcher>(new ImmediateDispatcherStub());
         services.AddSingleton(settingsService);
+        services.AddSingleton<IUiSettingsService>(uiSettingsService ?? new InMemoryUiSettingsService());
         services.AddSingleton(audioServiceMock.Object);
         services.AddSingleton(new Mock<IAudioEngine>().Object);
         services.AddSingleton<IListeningStatsRepository>(new InMemoryListeningStatsRepositoryStub());

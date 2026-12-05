@@ -5,6 +5,7 @@ using AudioEffector.Application.ApplicationServices;
 using AudioEffector.Domain.Entities;
 using AudioEffector.Domain.Repositories;
 using AudioEffector.Presentation.Services;
+using AudioEffector.Presentation.Settings;
 using AudioEffector.Presentation.ViewModels;
 using AudioEffector.Tests.Presentation.Helpers;
 using Moq;
@@ -18,9 +19,12 @@ namespace AudioEffector.Tests.Presentation.ViewModels;
 public class SettingsViewModelTests
 {
     private readonly AppSettings _persistedSettings = new();
+    private readonly UiSettings _persistedUiSettings = new();
     private readonly Mock<ISettingsService> _settingsServiceMock = new();
+    private readonly Mock<IUiSettingsService> _uiSettingsServiceMock = new();
     private readonly Mock<IAudioService> _audioServiceMock = new();
     private readonly AppSettings _initialSettings;
+    private readonly UiSettings _initialUiSettings;
 
     public SettingsViewModelTests()
     {
@@ -31,9 +35,13 @@ public class SettingsViewModelTests
             AudioBufferSizeMs = 200,
             EnableNormalize = false
         };
+        _initialUiSettings = new UiSettings();
         _settingsServiceMock.Setup(s => s.UpdateSettings(It.IsAny<Action<AppSettings>>()))
             .Callback<Action<AppSettings>>(update => update(_persistedSettings));
         _settingsServiceMock.Setup(s => s.LoadSettings()).Returns(_initialSettings);
+        _uiSettingsServiceMock.Setup(s => s.UpdateSettings(It.IsAny<Action<UiSettings>>()))
+            .Callback<Action<UiSettings>>(update => update(_persistedUiSettings));
+        _uiSettingsServiceMock.Setup(s => s.LoadSettings()).Returns(_initialUiSettings);
     }
 
     /// <summary>
@@ -155,7 +163,7 @@ public class SettingsViewModelTests
     public void DisableMiniPlayerOnMinimize_変更時_設定サービスへ保存されPropertyChangedが発火する()
     {
         // Arrange
-        var sut = new SettingsViewModel(_settingsServiceMock.Object, _audioServiceMock.Object);
+        var sut = new SettingsViewModel(_settingsServiceMock.Object, _audioServiceMock.Object, uiSettingsService: _uiSettingsServiceMock.Object);
         var notified = new List<string?>();
         sut.PropertyChanged += (_, e) => notified.Add(e.PropertyName);
 
@@ -167,8 +175,8 @@ public class SettingsViewModelTests
         Assert.True(sut.DisableMiniPlayerOnMinimize);
         Assert.Contains(nameof(SettingsViewModel.DisableMiniPlayerOnMinimize), notified);
         Assert.Single(notified);
-        Assert.True(_persistedSettings.DisableMiniPlayerOnMinimize == true);
-        _settingsServiceMock.Verify(s => s.UpdateSettings(It.IsAny<Action<AppSettings>>()), Times.Once);
+        Assert.True(_persistedUiSettings.DisableMiniPlayerOnMinimize == true);
+        _uiSettingsServiceMock.Verify(s => s.UpdateSettings(It.IsAny<Action<UiSettings>>()), Times.Once);
     }
 
     /// <summary>
@@ -178,7 +186,7 @@ public class SettingsViewModelTests
     public void SelectedMiniPlayerDesignStyle_変更時_設定サービスへ保存されPropertyChangedが発火する()
     {
         // Arrange
-        var sut = new SettingsViewModel(_settingsServiceMock.Object, _audioServiceMock.Object);
+        var sut = new SettingsViewModel(_settingsServiceMock.Object, _audioServiceMock.Object, uiSettingsService: _uiSettingsServiceMock.Object);
         var notified = new List<string?>();
         sut.PropertyChanged += (_, e) => notified.Add(e.PropertyName);
 
@@ -192,8 +200,8 @@ public class SettingsViewModelTests
         Assert.Contains(nameof(SettingsViewModel.SelectedMiniPlayerDesignStyle), notified);
         Assert.Contains(nameof(SettingsViewModel.IsSquareMiniPlayerDesignSelected), notified);
         Assert.Equal(2, notified.Count);
-        Assert.True(_persistedSettings.MiniPlayerDesignStyle == MiniPlayerDesignStyle.SquareAlbumArt);
-        _settingsServiceMock.Verify(s => s.UpdateSettings(It.IsAny<Action<AppSettings>>()), Times.Once);
+        Assert.True(_persistedUiSettings.MiniPlayerDesignStyle == MiniPlayerDesignStyle.SquareAlbumArt);
+        _uiSettingsServiceMock.Verify(s => s.UpdateSettings(It.IsAny<Action<UiSettings>>()), Times.Once);
     }
 
     /// <summary>
@@ -203,7 +211,7 @@ public class SettingsViewModelTests
     public void MiniPlayerRotateAlbumArt_変更時_設定サービスへ保存されPropertyChangedが発火する()
     {
         // Arrange
-        var sut = new SettingsViewModel(_settingsServiceMock.Object, _audioServiceMock.Object);
+        var sut = new SettingsViewModel(_settingsServiceMock.Object, _audioServiceMock.Object, uiSettingsService: _uiSettingsServiceMock.Object);
         var notified = new List<string?>();
         sut.PropertyChanged += (_, e) => notified.Add(e.PropertyName);
 
@@ -215,8 +223,8 @@ public class SettingsViewModelTests
         Assert.False(sut.MiniPlayerRotateAlbumArt);
         Assert.Contains(nameof(SettingsViewModel.MiniPlayerRotateAlbumArt), notified);
         Assert.Single(notified);
-        Assert.True(_persistedSettings.MiniPlayerRotateAlbumArt == false);
-        _settingsServiceMock.Verify(s => s.UpdateSettings(It.IsAny<Action<AppSettings>>()), Times.Once);
+        Assert.True(_persistedUiSettings.MiniPlayerRotateAlbumArt == false);
+        _uiSettingsServiceMock.Verify(s => s.UpdateSettings(It.IsAny<Action<UiSettings>>()), Times.Once);
     }
 
     /// <summary>
@@ -854,14 +862,14 @@ public class SettingsViewModelTests
     public void SelectedAlbumArtSize_初期読み込みおよびサイズ変更時_設定保存とAlbumArtSizeChangedイベントが発火すること()
     {
         // Arrange
-        var storedSettings = new AppSettings();
-        var settingsServiceMock = new Mock<ISettingsService>();
-        settingsServiceMock.Setup(s => s.LoadSettings()).Returns(() => storedSettings);
-        settingsServiceMock
-            .Setup(s => s.UpdateSettings(It.IsAny<Action<AppSettings>>()))
-            .Callback<Action<AppSettings>>(update => update(storedSettings));
+        var storedUiSettings = new UiSettings();
+        var uiSettingsServiceMock = new Mock<IUiSettingsService>();
+        uiSettingsServiceMock.Setup(s => s.LoadSettings()).Returns(() => storedUiSettings);
+        uiSettingsServiceMock
+            .Setup(s => s.UpdateSettings(It.IsAny<Action<UiSettings>>()))
+            .Callback<Action<UiSettings>>(update => update(storedUiSettings));
 
-        var sut = new SettingsViewModel(settingsServiceMock.Object, _audioServiceMock.Object);
+        var sut = new SettingsViewModel(_settingsServiceMock.Object, _audioServiceMock.Object, uiSettingsService: uiSettingsServiceMock.Object);
         var notifiedSizes = new List<AlbumArtGridSize>();
         sut.AlbumArtSizeChanged += size => notifiedSizes.Add(size);
 
@@ -886,12 +894,12 @@ public class SettingsViewModelTests
                 AlbumArtGridSize.Medium
             },
             notifiedSizes);
-        Assert.Equal(AlbumArtGridSize.Medium, storedSettings.AlbumArtSize);
-        settingsServiceMock.Verify(s => s.UpdateSettings(It.IsAny<Action<AppSettings>>()), Times.Exactly(4));
+        Assert.Equal(AlbumArtGridSize.Medium, storedUiSettings.AlbumArtSize);
+        uiSettingsServiceMock.Verify(s => s.UpdateSettings(It.IsAny<Action<UiSettings>>()), Times.Exactly(4));
 
         // Arrange & Act: 未定義の enum 値が設定されていた場合でも既定の中サイズへフォールバックすること
-        storedSettings.AlbumArtSize = (AlbumArtGridSize)999;
-        var fallbackSut = new SettingsViewModel(settingsServiceMock.Object, _audioServiceMock.Object);
+        storedUiSettings.AlbumArtSize = (AlbumArtGridSize)999;
+        var fallbackSut = new SettingsViewModel(_settingsServiceMock.Object, _audioServiceMock.Object, uiSettingsService: uiSettingsServiceMock.Object);
 
         // Assert
         Assert.Equal("中 (標準 130px)", fallbackSut.SelectedAlbumArtSize);
@@ -979,12 +987,12 @@ public class SettingsViewModelTests
     public void タブ背景設定_共通設定および個別タブ上書きとリセット時_設定保存とリアルタイム通知が行われること()
     {
         // Arrange
-        var storedSettings = new AppSettings();
-        var settingsServiceMock = new Mock<ISettingsService>();
-        settingsServiceMock.Setup(s => s.LoadSettings()).Returns(() => storedSettings);
-        settingsServiceMock
-            .Setup(s => s.UpdateSettings(It.IsAny<Action<AppSettings>>()))
-            .Callback<Action<AppSettings>>(update => update(storedSettings));
+        var storedUiSettings = new UiSettings();
+        var uiSettingsServiceMock = new Mock<IUiSettingsService>();
+        uiSettingsServiceMock.Setup(s => s.LoadSettings()).Returns(() => storedUiSettings);
+        uiSettingsServiceMock
+            .Setup(s => s.UpdateSettings(It.IsAny<Action<UiSettings>>()))
+            .Callback<Action<UiSettings>>(update => update(storedUiSettings));
 
         string tempImagePath = Path.Combine(Path.GetTempPath(), $"ae_tab_bg_{Guid.NewGuid():N}.png");
         File.WriteAllBytes(tempImagePath, CreateMinimalPngBytes());
@@ -996,7 +1004,7 @@ public class SettingsViewModelTests
             IReadOnlyDictionary<string, TabBackgroundConfig>? latestTabs = null;
 
             var sut = new SettingsViewModel(
-                settingsServiceMock.Object,
+                _settingsServiceMock.Object,
                 _audioServiceMock.Object,
                 dataDirectoryProvider: null,
                 dataDirectoryMigrationService: null,
@@ -1008,7 +1016,8 @@ public class SettingsViewModelTests
                 listeningStatsService: null,
                 resetConfirmationPrompt: null,
                 imageFilePicker: _ => tempImagePath,
-                currentAlbumArtProvider: null);
+                currentAlbumArtProvider: null,
+                uiSettingsService: uiSettingsServiceMock.Object);
 
             sut.TabBackgroundSettingsChanged += (def, tabs) =>
             {
@@ -1031,7 +1040,7 @@ public class SettingsViewModelTests
             sut.SelectedTabBackgroundBlurRadius = 80.0;
 
             // Assert 1
-            Assert.Equal(TabBackgroundType.AlbumArt, storedSettings.DefaultTabBackground.BackgroundType);
+            Assert.Equal(TabBackgroundType.AlbumArt, storedUiSettings.DefaultTabBackground.BackgroundType);
             Assert.Equal(1.0, sut.SelectedTabBackgroundOpacity);
             Assert.Equal(50.0, sut.SelectedTabBackgroundBlurRadius);
             Assert.True(sut.IsTabBackgroundEffectEnabled);
@@ -1062,8 +1071,8 @@ public class SettingsViewModelTests
             Assert.Equal(tempImagePath, sut.SelectedTabBackgroundImagePath);
             Assert.True(sut.HasTabBackgroundPreviewImage);
             Assert.Equal(string.Empty, sut.TabBackgroundPreviewPlaceholderText);
-            Assert.True(storedSettings.TabBackgrounds.ContainsKey(nameof(ViewType.AllSongs)));
-            Assert.Equal(tempImagePath, storedSettings.TabBackgrounds[nameof(ViewType.AllSongs)].ImagePath);
+            Assert.True(storedUiSettings.TabBackgrounds.ContainsKey(nameof(ViewType.AllSongs)));
+            Assert.Equal(tempImagePath, storedUiSettings.TabBackgrounds[nameof(ViewType.AllSongs)].ImagePath);
             Assert.NotNull(latestTabs);
             Assert.True(latestTabs!.ContainsKey(nameof(ViewType.AllSongs)));
 
@@ -1083,7 +1092,7 @@ public class SettingsViewModelTests
             // Assert 5: 個別設定が削除され共通設定（AlbumArt）へ戻ること
             Assert.False(sut.IsSelectedTabUsingCustomOverride);
             Assert.False(sut.CanResetSelectedTabBackground);
-            Assert.False(storedSettings.TabBackgrounds.ContainsKey(nameof(ViewType.AllSongs)));
+            Assert.False(storedUiSettings.TabBackgrounds.ContainsKey(nameof(ViewType.AllSongs)));
             Assert.Equal("再生中のアルバムアート", sut.SelectedTabBackgroundType);
         }
         finally
@@ -1116,7 +1125,7 @@ public class SettingsViewModelTests
             albumArt.EndInit();
             albumArt.Freeze();
 
-            var storedSettings = new AppSettings
+            var storedUiSettings = new UiSettings
             {
                 DefaultTabBackground = new TabBackgroundConfig
                 {
@@ -1124,14 +1133,14 @@ public class SettingsViewModelTests
                     ImagePath = brokenPath
                 }
             };
-            var settingsServiceMock = new Mock<ISettingsService>();
-            settingsServiceMock.Setup(s => s.LoadSettings()).Returns(() => storedSettings);
-            settingsServiceMock
-                .Setup(s => s.UpdateSettings(It.IsAny<Action<AppSettings>>()))
-                .Callback<Action<AppSettings>>(update => update(storedSettings));
+            var uiSettingsServiceMock = new Mock<IUiSettingsService>();
+            uiSettingsServiceMock.Setup(s => s.LoadSettings()).Returns(() => storedUiSettings);
+            uiSettingsServiceMock
+                .Setup(s => s.UpdateSettings(It.IsAny<Action<UiSettings>>()))
+                .Callback<Action<UiSettings>>(update => update(storedUiSettings));
 
             var sut = new SettingsViewModel(
-                settingsServiceMock.Object,
+                _settingsServiceMock.Object,
                 _audioServiceMock.Object,
                 dataDirectoryProvider: null,
                 dataDirectoryMigrationService: null,
@@ -1143,7 +1152,8 @@ public class SettingsViewModelTests
                 listeningStatsService: null,
                 resetConfirmationPrompt: null,
                 imageFilePicker: null,
-                currentAlbumArtProvider: () => albumArt);
+                currentAlbumArtProvider: () => albumArt,
+                uiSettingsService: uiSettingsServiceMock.Object);
 
             // Assert 1: 破損カスタム画像では読み込み失敗案内が返ること
             Assert.False(sut.HasTabBackgroundPreviewImage);
@@ -1235,7 +1245,7 @@ public class SettingsViewModelTests
 
         try
         {
-            var storedSettings = new AppSettings
+            var storedUiSettings = new UiSettings
             {
                 DefaultTabBackground = new TabBackgroundConfig
                 {
@@ -1245,13 +1255,13 @@ public class SettingsViewModelTests
                     BlurRadius = 0.0
                 }
             };
-            var settingsServiceMock = new Mock<ISettingsService>();
-            settingsServiceMock.Setup(s => s.LoadSettings()).Returns(() => storedSettings);
-            settingsServiceMock
-                .Setup(s => s.UpdateSettings(It.IsAny<Action<AppSettings>>()))
-                .Callback<Action<AppSettings>>(update => update(storedSettings));
+            var uiSettingsServiceMock = new Mock<IUiSettingsService>();
+            uiSettingsServiceMock.Setup(s => s.LoadSettings()).Returns(() => storedUiSettings);
+            uiSettingsServiceMock
+                .Setup(s => s.UpdateSettings(It.IsAny<Action<UiSettings>>()))
+                .Callback<Action<UiSettings>>(update => update(storedUiSettings));
 
-            var sut = new SettingsViewModel(settingsServiceMock.Object, _audioServiceMock.Object);
+            var sut = new SettingsViewModel(_settingsServiceMock.Object, _audioServiceMock.Object, uiSettingsService: uiSettingsServiceMock.Object);
             var cachedZero = sut.TabBackgroundPreviewImageSource;
             Assert.NotNull(cachedZero);
 

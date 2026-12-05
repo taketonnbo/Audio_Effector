@@ -175,7 +175,7 @@ public sealed class SettingsApplicationServiceTests
             using var lockHelper = new CountingFileLockHelper();
             var dataDirProvider = new StubDataDirectoryProvider(tempDir);
             using var sut = new SettingsApplicationService(Mock.Of<ISettingsRepository>(), dataDirProvider, lockHelper);
-            sut.SaveSettings(new AppSettings { Theme = ThemeType.Light, Volume = 0.75f });
+            sut.SaveSettings(new AppSettings { LogLevel = "Debug", Volume = 0.75f });
             sut.InvalidateCache();
             lockHelper.ResetCounts();
 
@@ -186,7 +186,7 @@ public sealed class SettingsApplicationServiceTests
 
             // Assert
             Assert.Equal(1, lockHelper.SyncLockCount);
-            Assert.Equal(ThemeType.Light, first.Theme);
+            Assert.Equal("Debug", first.LogLevel);
             Assert.Equal(0.75f, second.Volume);
             Assert.Equal(0.75f, third.Volume);
         }
@@ -243,12 +243,12 @@ public sealed class SettingsApplicationServiceTests
             using var sut = new SettingsApplicationService(Mock.Of<ISettingsRepository>(), dataDirProvider, lockHelper);
 
             // Act & Assert: SaveSettings
-            sut.SaveSettings(new AppSettings { Volume = 0.4f, Theme = ThemeType.Dark });
+            sut.SaveSettings(new AppSettings { Volume = 0.4f, LogLevel = "Warn" });
             lockHelper.ResetCounts();
             AppSettings afterSave = sut.LoadSettings();
             Assert.Equal(0, lockHelper.SyncLockCount);
             Assert.Equal(0.4f, afterSave.Volume);
-            Assert.Equal(ThemeType.Dark, afterSave.Theme);
+            Assert.Equal("Warn", afterSave.LogLevel);
 
             // Act & Assert: UpdateSettings
             sut.UpdateSettings(s => s.LastLibraryPath = @"C:\Music\LibA");
@@ -272,7 +272,7 @@ public sealed class SettingsApplicationServiceTests
     }
 
     /// <summary>
-    /// LoadSettingsが返したAppSettingsのプロパティ・ShortcutKeyConfig・DeviceDefaultTransferFoldersを変更しても内部キャッシュが汚染されないことを検証します。
+    /// LoadSettingsが返したAppSettingsのプロパティ・EqualizerDevicePresetMappings・DeviceDefaultTransferFoldersを変更しても内部キャッシュが汚染されないことを検証します。
     /// </summary>
     [Fact]
     public void LoadSettings_戻り値の各種プロパティを変更しても内部キャッシュが汚染されないこと()
@@ -288,7 +288,10 @@ public sealed class SettingsApplicationServiceTests
             var initial = new AppSettings
             {
                 Volume = 0.8f,
-                PlayPauseShortcut = new ShortcutKeyConfig { Key = 32, Modifiers = ShortcutModifiers.Control },
+                EqualizerDevicePresetMappings = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+                {
+                    ["DAC-1"] = "Rock"
+                },
                 DeviceDefaultTransferFolders = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
                 {
                     ["DEV-1"] = "/Music"
@@ -298,13 +301,12 @@ public sealed class SettingsApplicationServiceTests
 
             // Act: 取得したオブジェクトおよび保存時に渡した元オブジェクトを破壊的に変更
             initial.Volume = 0.1f;
-            initial.PlayPauseShortcut.Key = 99;
+            initial.EqualizerDevicePresetMappings["DAC-1"] = "MutatedFromInitial";
             initial.DeviceDefaultTransferFolders["DEV-1"] = "/MutatedFromInitial";
 
             AppSettings fetched = sut.LoadSettings();
             fetched.Volume = 0.2f;
-            fetched.PlayPauseShortcut.Key = 77;
-            fetched.PlayPauseShortcut.Modifiers = ShortcutModifiers.Alt;
+            fetched.EqualizerDevicePresetMappings["DAC-1"] = "MutatedFromFetched";
             fetched.DeviceDefaultTransferFolders["DEV-1"] = "/MutatedFromFetched";
             fetched.DeviceDefaultTransferFolders["DEV-2"] = "/Extra";
 
@@ -312,8 +314,8 @@ public sealed class SettingsApplicationServiceTests
 
             // Assert
             Assert.Equal(0.8f, clean.Volume);
-            Assert.Equal(32, clean.PlayPauseShortcut.Key);
-            Assert.Equal(ShortcutModifiers.Control, clean.PlayPauseShortcut.Modifiers);
+            Assert.Single(clean.EqualizerDevicePresetMappings);
+            Assert.Equal("Rock", clean.EqualizerDevicePresetMappings["DAC-1"]);
             Assert.Single(clean.DeviceDefaultTransferFolders);
             Assert.Equal("/Music", clean.DeviceDefaultTransferFolders["DEV-1"]);
         }
@@ -443,14 +445,14 @@ public sealed class SettingsApplicationServiceTests
 
             // Act 1: 破損時は既定値フォールバック
             AppSettings fallback = sut.LoadSettings();
-            Assert.Equal(ThemeType.System, fallback.Theme);
+            Assert.Equal("Info", fallback.LogLevel);
 
             // Act 2: ファイル復旧後に再読み込み（InvalidateCacheなしでも再取得できること）
-            File.WriteAllText(settingsPath, JsonSerializer.Serialize(new AppSettings { Theme = ThemeType.Light }));
+            File.WriteAllText(settingsPath, JsonSerializer.Serialize(new AppSettings { LogLevel = "Debug" }));
             AppSettings recovered = sut.LoadSettings();
 
             // Assert
-            Assert.Equal(ThemeType.Light, recovered.Theme);
+            Assert.Equal("Debug", recovered.LogLevel);
         }
         finally
         {
@@ -503,54 +505,45 @@ public sealed class SettingsApplicationServiceTests
     }
 
     /// <summary>
-    /// スペクトラム表示設定キーが未定義の旧 settings.json を読み込んだ際に既定値で後方互換復元され、保存後の再読み込みで値が保持されることを検証します。
+    /// 旧 UI 設定キーを含む旧 settings.json を読み込んだ際に未知プロパティを安全に無視してドメイン設定のみを復元し、保存後もドメイン設定が保持されることを検証します。
     /// </summary>
     [Fact]
-    public void LoadAndSaveSettings_旧settingsJson後方互換とスペクトラム表示設定永続化が動作すること()
+    public void LoadAndSaveSettings_旧settingsJson後方互換とドメイン設定永続化が動作すること()
     {
-        // Arrange: 新規スペクトラム設定キーを含まない旧形式 JSON
+        // Arrange: 旧 UI 設定キーが混在する旧形式 JSON
         string tempDir = CreateTempDir();
         try
         {
             using var lockHelper = new CountingFileLockHelper();
             var dataDirProvider = new StubDataDirectoryProvider(tempDir);
             string settingsPath = Path.Combine(tempDir, "settings.json");
-            File.WriteAllText(settingsPath, "{\"Theme\":0,\"Volume\":0.6}");
+            File.WriteAllText(settingsPath, "{\"Theme\":0,\"Volume\":0.6,\"SpectrumDisplayMode\":\"Spectrogram\"}");
 
             using var sut = new SettingsApplicationService(Mock.Of<ISettingsRepository>(), dataDirProvider, lockHelper);
 
-            // Act 1: 旧 JSON 読み込み（エラーなし・既定値フォールバック）
+            // Act 1: 旧 JSON 読み込み（未知の UI キーがあってもエラーなし・ドメイン設定を正常復元）
             AppSettings loaded = sut.LoadSettings();
 
             // Assert 1
-            Assert.Equal("Bars", loaded.SpectrumDisplayMode);
-            Assert.True(loaded.ShowSpectrumPeakHold);
-            Assert.True(loaded.ShowSpectrumDbGrid);
-            Assert.True(loaded.ShowSpectrumHeaderTelemetry);
-            Assert.True(loaded.ShowSpectrumLeftMeters);
-            Assert.True(loaded.ShowSpectrumRightTelemetry);
+            Assert.Equal(0.6f, loaded.Volume, precision: 3);
+            Assert.True(loaded.IsEqualizerEnabled);
+            Assert.Equal(44100, loaded.SampleRate);
 
-            // Act 2: カスタマイズ値を保存して別インスタンスで再読み込み
+            // Act 2: ドメイン設定を保存して別インスタンスで再読み込み
             sut.UpdateSettings(s =>
             {
-                s.SpectrumDisplayMode = "Spectrogram";
-                s.ShowSpectrumPeakHold = false;
-                s.ShowSpectrumDbGrid = false;
-                s.ShowSpectrumHeaderTelemetry = false;
-                s.ShowSpectrumLeftMeters = false;
-                s.ShowSpectrumRightTelemetry = false;
+                s.IsEqualizerEnabled = false;
+                s.EqualizerPreampDb = -3.5f;
+                s.SampleRate = 96000;
             });
 
             using var reloadedSut = new SettingsApplicationService(Mock.Of<ISettingsRepository>(), dataDirProvider, lockHelper);
             AppSettings persisted = reloadedSut.LoadSettings();
 
             // Assert 2
-            Assert.Equal("Spectrogram", persisted.SpectrumDisplayMode);
-            Assert.False(persisted.ShowSpectrumPeakHold);
-            Assert.False(persisted.ShowSpectrumDbGrid);
-            Assert.False(persisted.ShowSpectrumHeaderTelemetry);
-            Assert.False(persisted.ShowSpectrumLeftMeters);
-            Assert.False(persisted.ShowSpectrumRightTelemetry);
+            Assert.False(persisted.IsEqualizerEnabled);
+            Assert.Equal(-3.5f, persisted.EqualizerPreampDb, precision: 3);
+            Assert.Equal(96000, persisted.SampleRate);
         }
         finally
         {

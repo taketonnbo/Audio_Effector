@@ -1,7 +1,7 @@
-using AudioEffector.Domain.Entities;
+using AudioEffector.Presentation.Settings;
 using Xunit;
 
-namespace AudioEffector.Domain.Tests.Entities;
+namespace AudioEffector.Tests.Presentation.Settings;
 
 /// <summary>
 /// <see cref="TabBackgroundConfig"/> の既定値・範囲クランプ・不正値フォールバック・複製・等価比較を検証するテストクラス

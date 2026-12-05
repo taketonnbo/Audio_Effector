@@ -5,6 +5,7 @@ using System.Windows.Media;
 using AudioEffector.Application.ApplicationServices;
 using AudioEffector.Domain.Entities;
 using AudioEffector.Presentation.Controls;
+using AudioEffector.Presentation.Settings;
 using Moq;
 using Xunit;
 
@@ -385,7 +386,7 @@ public class MarqueeTextBlockTests
         RunInStaThread(() =>
         {
             // Arrange & Act
-            var settings = Mock.Of<ISettingsService>(service => service.LoadSettings() == new AppSettings());
+            var settings = Mock.Of<IUiSettingsService>(service => service.LoadSettings() == new UiSettings());
             var window = new AudioEffector.Presentation.Views.MiniPlayerWindow(settings);
 
             // Assert
