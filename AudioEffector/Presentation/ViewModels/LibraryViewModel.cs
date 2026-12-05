@@ -11,10 +11,10 @@ using System.Windows;
 using System.Windows.Input;
 using System.Windows.Threading;
 using AudioEffector.Application.ApplicationServices;
+using AudioEffector.Application.Common;
 using AudioEffector.Domain.Entities;
 using AudioEffector.Domain.Services;
 using AudioEffector.Domain.ValueObjects;
-using AudioEffector.Infrastructure.Library;
 using AudioEffector.Presentation.Collections;
 using AudioEffector.Presentation.Services;
 using AudioEffector.Presentation.Views;
@@ -39,10 +39,11 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
     private readonly LibraryApplicationService _libraryService;
     private readonly IAudioService _audioService;
     private readonly ISettingsService _settingsService;
+    private readonly IFileSystemService _fileSystemService;
     private readonly IDialogService _dialogService;
     private readonly IToastService? _toastService;
-    private readonly Func<string, Track> _trackMetadataLoader;
-    private readonly Func<string, IEnumerable<string>> _fileEnumerator;
+    private readonly Func<string, Track>? _trackMetadataLoaderOverride;
+    private readonly Func<string, IEnumerable<string>>? _fileEnumeratorOverride;
     private readonly object _favoritesLock = new();
     private readonly object _favoritesInitLock = new();
     private readonly List<FavoriteTrackEntry> _favoriteEntries = new();
@@ -566,6 +567,7 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
     /// <param name="playlistViewModel">プレイリスト専用ViewModel</param>
     /// <param name="dialogService">共通カスタムダイアログサービス（任意）</param>
     /// <param name="toastService">トースト通知サービス（任意）</param>
+    /// <param name="fileSystemService">ファイルシステム操作サービス（任意）</param>
     [Microsoft.Extensions.DependencyInjection.ActivatorUtilitiesConstructor]
     public LibraryViewModel(
         LibraryApplicationService libraryService,
@@ -573,8 +575,9 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
         ISettingsService settingsService,
         PlaylistViewModel? playlistViewModel = null,
         IDialogService? dialogService = null,
-        IToastService? toastService = null)
-        : this(libraryService, audioService, settingsService, playlistViewModel, trackMetadataLoader: null, fileEnumerator: null, dialogService: dialogService, toastService: toastService)
+        IToastService? toastService = null,
+        IFileSystemService? fileSystemService = null)
+        : this(libraryService, audioService, settingsService, playlistViewModel, trackMetadataLoader: null, fileEnumerator: null, dialogService: dialogService, toastService: toastService, fileSystemService: fileSystemService)
     {
     }
 
@@ -585,10 +588,11 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
     /// <param name="audioService">再生制御サービス</param>
     /// <param name="settingsService">設定サービス</param>
     /// <param name="playlistViewModel">プレイリスト専用ViewModel</param>
-    /// <param name="trackMetadataLoader">ファイルパスからTrackを生成するメタデータローダー（省略時はTagLibを使用）</param>
-    /// <param name="fileEnumerator">フォルダー配下のファイルパスを列挙するデリゲート（省略時は <see cref="Directory.GetFiles(string, string, SearchOption)"/> を使用）</param>
+    /// <param name="trackMetadataLoader">ファイルパスからTrackを生成するメタデータローダー（省略時は <see cref="LibraryApplicationService"/> 既定のメタデータ抽出器を使用）</param>
+    /// <param name="fileEnumerator">フォルダー配下のファイルパスを列挙するデリゲート（省略時は <see cref="IFileSystemService"/> を使用）</param>
     /// <param name="dialogService">共通カスタムダイアログサービス（任意）</param>
     /// <param name="toastService">トースト通知サービス（任意）</param>
+    /// <param name="fileSystemService">ファイルシステム操作サービス（任意）</param>
     public LibraryViewModel(
         LibraryApplicationService libraryService,
         IAudioService audioService,
@@ -597,15 +601,17 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
         Func<string, Track>? trackMetadataLoader,
         Func<string, IEnumerable<string>>? fileEnumerator = null,
         IDialogService? dialogService = null,
-        IToastService? toastService = null)
+        IToastService? toastService = null,
+        IFileSystemService? fileSystemService = null)
     {
         _libraryService = libraryService ?? throw new ArgumentNullException(nameof(libraryService));
         _audioService = audioService ?? throw new ArgumentNullException(nameof(audioService));
         _settingsService = settingsService ?? throw new ArgumentNullException(nameof(settingsService));
+        _fileSystemService = fileSystemService ?? App.ServiceProvider?.GetService<IFileSystemService>() ?? DefaultFileSystemService.Instance;
         _dialogService = dialogService ?? new DialogService();
         _toastService = toastService ?? App.ServiceProvider?.GetService<IToastService>();
-        _trackMetadataLoader = trackMetadataLoader ?? ExtractTrackFromFile;
-        _fileEnumerator = fileEnumerator ?? (folder => Directory.GetFiles(folder, "*.*", SearchOption.AllDirectories));
+        _trackMetadataLoaderOverride = trackMetadataLoader;
+        _fileEnumeratorOverride = fileEnumerator;
         Playlist = playlistViewModel;
         AppSettings? initialSettings = _settingsService.LoadSettings();
         _currentLibraryPath = initialSettings?.LastLibraryPath;
@@ -701,7 +707,7 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
                 : CurrentLibraryPath;
         }
 
-        if (string.IsNullOrWhiteSpace(rootFolder) || !Directory.Exists(rootFolder))
+        if (string.IsNullOrWhiteSpace(rootFolder) || !_fileSystemService.DirectoryExists(rootFolder))
         {
             return new LibrarySyncResult(0, 0, 0, Tracks.Count, Albums.Count);
         }
@@ -763,89 +769,52 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
             {
                 if (token.IsCancellationRequested) return;
 
-                IReadOnlyList<Track> persistedTracks;
-                IReadOnlyDictionary<TrackId, DateTime> persistedLastWriteTimesUtc;
-                try
-                {
-                    persistedTracks = await _libraryService
-                        .GetPersistedTracksAsync(token)
-                        .ConfigureAwait(false);
-                    persistedLastWriteTimesUtc = await _libraryService
-                        .GetPersistedFileLastWriteTimesUtcAsync(token)
-                        .ConfigureAwait(false);
-                }
-                catch (OperationCanceledException)
-                {
-                    throw;
-                }
-                catch
-                {
-                    persistedTracks = Array.Empty<Track>();
-                    persistedLastWriteTimesUtc = new Dictionary<TrackId, DateTime>();
-                }
-
-                if (token.IsCancellationRequested) return;
-
                 // Phase 1 のお気に入り照合実行前までに非同期ロードを確実に合流させる
                 await InitializeFavoritesAsync(token).ConfigureAwait(false);
                 if (token.IsCancellationRequested) return;
 
-                var persistedAlbumIdsByKey = new Dictionary<(string NormalizedAlbum, string NormalizedArtist), AlbumId>();
-                var persistedResolved = AlbumGroupingResolver.Resolve(persistedTracks);
-                foreach (var persistedTrack in persistedTracks)
+                var syncRequest = new LibraryFolderSyncRequest
                 {
-                    if (persistedResolved.TryGetValue(persistedTrack.Id, out var identity))
-                    {
-                        persistedAlbumIdsByKey.TryAdd(
-                            AlbumGroupingResolver.CreateGroupKey(persistedTrack.Album, identity.AlbumArtist),
-                            persistedTrack.AlbumId);
-                    }
-                }
+                    FolderPath = rootFolder,
+                    CurrentTracks = currentTracksSnapshot,
+                    PreviousWriteTimesUtc = previousWriteTimes,
+                    PreviousFileSizes = previousFileSizes,
+                    ExistingAlbumIdsByKey = existingAlbumIdsSnapshot,
+                    DetectMetadataChanges = detectModified,
+                    AutoPersist = true,
+                    ReconcileFavorites = false,
+                    MaxDegreeOfParallelism = MaxMetadataParseParallelism,
+                    FileEnumeratorOverride = _fileEnumeratorOverride,
+                    MetadataExtractorOverride = _trackMetadataLoaderOverride != null
+                        ? file => _trackMetadataLoaderOverride(file)
+                        : null
+                };
 
-                // Phase 1: 初回ロード時は tracks.json キャッシュから即時復元し、ローディング表示を最短時間で解除する
-                bool restoredFromCache = false;
-                if (existingTracksByPath.Count == 0 && persistedTracks.Count > 0)
-                {
-                    var phase1Tracks = new List<Track>();
-                    var seenPhase1Paths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-                    foreach (var persistedTrack in persistedTracks)
-                    {
-                        if (persistedTrack.IsAvailable &&
-                            !string.IsNullOrWhiteSpace(persistedTrack.FilePath) &&
-                            IsPathUnderFolder(persistedTrack.FilePath, rootFolder) &&
-                            seenPhase1Paths.Add(persistedTrack.FilePath))
-                        {
-                            phase1Tracks.Add(persistedTrack);
-                        }
-                    }
+                var progressReporter = new DirectProgress<double>(
+                    progressValue => ReportScanProgress(progressValue, force: progressValue >= 1.0, token));
 
-                    if (phase1Tracks.Count > 0)
+                var plan = await _libraryService.LoadAndSyncFolderAsync(
+                    syncRequest,
+                    onPhase1Restored: phase1 =>
                     {
-                        // 重いアルバムグループ解決はバックグラウンドスレッドで事前計算しておく
-                        var phase1ResolvedIdentities = AlbumGroupingResolver.Resolve(phase1Tracks, persistedAlbumIdsByKey);
-
                         RunOnUiThread(() =>
                         {
                             if (token.IsCancellationRequested) return;
 
-                            var tracksToAdd = new List<Track>(phase1Tracks.Count);
-                            foreach (var cachedTrack in phase1Tracks)
+                            var tracksToAdd = new List<Track>(phase1.Tracks.Count);
+                            foreach (var cachedTrack in phase1.Tracks)
                             {
                                 if (existingTracksByPath.TryAdd(cachedTrack.FilePath.Value, cachedTrack))
                                 {
                                     tracksToAdd.Add(cachedTrack);
-                                    currentTracksSnapshot.Add(cachedTrack);
-                                    if (persistedLastWriteTimesUtc.TryGetValue(cachedTrack.Id, out DateTime cachedWriteUtc))
+                                    if (phase1.FileLastWriteTimesUtc.TryGetValue(cachedTrack.FilePath.Value, out DateTime utc))
                                     {
-                                        DateTime utc = cachedWriteUtc.ToUniversalTime();
                                         _trackLastWriteTimes[cachedTrack.FilePath.Value] = utc;
-                                        previousWriteTimes[cachedTrack.FilePath.Value] = utc;
                                     }
 
-                                    if (cachedTrack.FileSizeBytes.HasValue)
+                                    if (phase1.FileSizes.TryGetValue(cachedTrack.FilePath.Value, out long fileSize))
                                     {
-                                        _trackFileSizes[cachedTrack.FilePath.Value] = cachedTrack.FileSizeBytes.Value;
-                                        previousFileSizes[cachedTrack.FilePath.Value] = cachedTrack.FileSizeBytes.Value;
+                                        _trackFileSizes[cachedTrack.FilePath.Value] = fileSize;
                                     }
                                 }
                             }
@@ -855,169 +824,24 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
                                 _tracks.AddRange(tracksToAdd);
                             }
 
-                            SyncAlbumsFromTracks(persistedAlbumIdsByKey, phase1ResolvedIdentities);
-                            existingAlbumIdsSnapshot.Clear();
-                            foreach (var album in _albums)
-                            {
-                                existingAlbumIdsSnapshot.TryAdd(AlbumGroupingResolver.CreateGroupKey(album.Title, album.Artist), album.Id);
-                            }
-
+                            SyncAlbumsFromTracks(phase1.PersistedAlbumIdsByKey, phase1.ResolvedAlbumIdentities);
                             ApplyFavoritesToTracks(Tracks.ToList());
-                            restoredFromCache = true;
                             if (ReferenceEquals(_loadCts, currentCts))
                             {
                                 IsLoading = false;
                             }
                         });
-                    }
-                }
+                        return Task.CompletedTask;
+                    },
+                    progress: progressReporter,
+                    cancellationToken: token).ConfigureAwait(false);
 
-                if (token.IsCancellationRequested) return;
-
-                // Phase 2: バックグラウンド差分スキャン
-                List<string> files;
-                try
+                if (token.IsCancellationRequested || plan.EnumerationFailed)
                 {
-                    files = _fileEnumerator(rootFolder)
-                        .Where(f => LibraryApplicationService.SupportedAudioExtensions.Contains(Path.GetExtension(f)))
-                        .ToList();
-                }
-                catch (OperationCanceledException)
-                {
-                    throw;
-                }
-                catch (Exception ex)
-                {
-                    // フォルダー列挙に失敗した場合は全曲削除・永続データ上書きを防ぐため、UI差分適用および永続化同期を中止する
-                    System.Diagnostics.Trace.TraceWarning(ex.Message);
                     return;
                 }
 
-                if (token.IsCancellationRequested) return;
-
-                var diskFileSet = new HashSet<string>(files, StringComparer.OrdinalIgnoreCase);
-                var removedTracks = existingTracksByPath.Values
-                    .Where(t => !diskFileSet.Contains(t.FilePath))
-                    .ToList();
-
-                var addedPaths = new List<string>();
-                var modifiedPaths = new List<string>();
-                var metadataBackfillPaths = new List<string>();
-                var currentWriteTimes = new Dictionary<string, DateTime>(files.Count, StringComparer.OrdinalIgnoreCase);
-                var currentFileSizes = new Dictionary<string, long?>(files.Count, StringComparer.OrdinalIgnoreCase);
-
-                foreach (string file in files)
-                {
-                    var (lastWriteUtc, fileSize) = SafeGetFileMetadata(file);
-                    currentWriteTimes[file] = lastWriteUtc;
-                    currentFileSizes[file] = fileSize;
-
-                    if (!existingTracksByPath.ContainsKey(file))
-                    {
-                        addedPaths.Add(file);
-                    }
-                    else
-                    {
-                        bool hasPrevWrite = previousWriteTimes.TryGetValue(file, out DateTime prevUtc) && prevUtc != DateTime.MinValue;
-                        bool hasPrevSize = previousFileSizes.TryGetValue(file, out long prevSize);
-                        bool missingCacheMeta = (!hasPrevWrite && lastWriteUtc != DateTime.MinValue)
-                            || (!hasPrevSize && fileSize.HasValue);
-                        bool writeChanged = hasPrevWrite && prevUtc != lastWriteUtc;
-                        bool sizeChanged = hasPrevSize && fileSize.HasValue && prevSize != fileSize.Value;
-
-                        if (detectModified && (missingCacheMeta || writeChanged || sizeChanged))
-                        {
-                            modifiedPaths.Add(file);
-                        }
-                        else if (missingCacheMeta)
-                        {
-                            metadataBackfillPaths.Add(file);
-                        }
-                    }
-                }
-
-                if (token.IsCancellationRequested) return;
-
-                var pathsToParse = new List<string>(addedPaths.Count + modifiedPaths.Count);
-                pathsToParse.AddRange(addedPaths);
-                pathsToParse.AddRange(modifiedPaths);
-
-                var parsedTracksByPath = new System.Collections.Concurrent.ConcurrentDictionary<string, Track>(StringComparer.OrdinalIgnoreCase);
-
-                if (pathsToParse.Count > 0)
-                {
-                    int totalToParse = pathsToParse.Count;
-                    int processedCount = 0;
-                    var parallelOptions = new ParallelOptions
-                    {
-                        MaxDegreeOfParallelism = MaxMetadataParseParallelism,
-                        CancellationToken = token
-                    };
-
-                    Parallel.ForEach(pathsToParse, parallelOptions, (file, loopState) =>
-                    {
-                        if (token.IsCancellationRequested)
-                        {
-                            loopState.Stop();
-                            return;
-                        }
-
-                        var parsed = _trackMetadataLoader(file);
-                        if (currentFileSizes.TryGetValue(file, out long? parsedSize) && parsedSize.HasValue)
-                        {
-                            parsed.UpdateFileSize(parsedSize.Value);
-                        }
-
-                        parsedTracksByPath[file] = parsed;
-
-                        int current = Interlocked.Increment(ref processedCount);
-                        double progressValue = (double)current / totalToParse;
-                        ReportScanProgress(progressValue, force: current == totalToParse, token);
-                    });
-                }
-                else
-                {
-                    ReportScanProgress(1.0, force: true, token);
-                }
-
-                if (token.IsCancellationRequested) return;
-
-                var rawAddedTracks = new List<Track>(addedPaths.Count);
-                foreach (string path in addedPaths)
-                {
-                    if (parsedTracksByPath.TryGetValue(path, out var addedTrack))
-                    {
-                        rawAddedTracks.Add(addedTrack);
-                    }
-                }
-
-                List<Track> addedTracks;
-                if (rawAddedTracks.Count > 0)
-                {
-                    var removedIdSet = removedTracks.Count > 0
-                        ? removedTracks.Select(t => t.Id).ToHashSet()
-                        : null;
-                    var preClaimedIds = new HashSet<TrackId>(existingTracksByPath.Count);
-                    foreach (var existingTrack in existingTracksByPath.Values)
-                    {
-                        if (removedIdSet is null || !removedIdSet.Contains(existingTrack.Id))
-                        {
-                            preClaimedIds.Add(existingTrack.Id);
-                        }
-                    }
-
-                    IReadOnlyList<Track> resolvedAdded = await _libraryService
-                        .ResolveTrackIdentitiesAsync(rawAddedTracks, preClaimedIds, token)
-                        .ConfigureAwait(false);
-                    addedTracks = resolvedAdded.ToList();
-                }
-                else
-                {
-                    addedTracks = [];
-                }
-
-                bool hasDiff = removedTracks.Count > 0 || addedTracks.Count > 0 || modifiedPaths.Count > 0 || metadataBackfillPaths.Count > 0;
-                if (restoredFromCache && !hasDiff)
+                if (plan.RestoredFromCache && !plan.HasDiff)
                 {
                     RunOnUiThread(() =>
                     {
@@ -1036,43 +860,16 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
                     return;
                 }
 
-                List<Track> tracksSnapshot = [];
-
-                // メタデータ更新がない場合は、最終トラック構成のアルバムグループ解決をバックグラウンド側で事前計算する
-                IReadOnlyDictionary<TrackId, ResolvedAlbumIdentity>? phase2PreResolvedIdentities = null;
-                if (modifiedPaths.Count == 0 && (removedTracks.Count > 0 || addedTracks.Count > 0 || (currentTracksSnapshot.Count > 0 && existingAlbumIdsSnapshot.Count == 0)))
-                {
-                    var removedSet = removedTracks.Count > 0 ? new HashSet<Track>(removedTracks) : null;
-                    var projectedTracks = new List<Track>(currentTracksSnapshot.Count - removedTracks.Count + addedTracks.Count);
-                    foreach (var track in currentTracksSnapshot)
-                    {
-                        if (removedSet == null || !removedSet.Contains(track))
-                        {
-                            projectedTracks.Add(track);
-                        }
-                    }
-
-                    projectedTracks.AddRange(addedTracks);
-
-                    var mergedAlbumIdsByKey = new Dictionary<(string NormalizedAlbum, string NormalizedArtist), AlbumId>(existingAlbumIdsSnapshot);
-                    foreach (var kvp in persistedAlbumIdsByKey)
-                    {
-                        mergedAlbumIdsByKey.TryAdd(kvp.Key, kvp.Value);
-                    }
-
-                    phase2PreResolvedIdentities = AlbumGroupingResolver.Resolve(projectedTracks, mergedAlbumIdsByKey);
-                }
-
                 RunOnUiThread(() =>
                 {
                     if (token.IsCancellationRequested) return;
 
                     // 1. 削除・新規追加トラックの反映を単一通知へ統合（DeferNotifications）
-                    if (removedTracks.Count > 0 || addedTracks.Count > 0)
+                    if (plan.RemovedTracks.Count > 0 || plan.AddedTracks.Count > 0)
                     {
                         using (_tracks.DeferNotifications())
                         {
-                            foreach (var removed in removedTracks)
+                            foreach (var removed in plan.RemovedTracks)
                             {
                                 _tracks.Remove(removed);
                                 if (ReferenceEquals(SelectedTrack, removed))
@@ -1081,13 +878,13 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
                                 }
                             }
 
-                            if (addedTracks.Count > 0)
+                            if (plan.AddedTracks.Count > 0)
                             {
-                                _tracks.AddRange(addedTracks);
+                                _tracks.AddRange(plan.AddedTracks);
                             }
                         }
 
-                        foreach (var removed in removedTracks)
+                        foreach (var removed in plan.RemovedTracks)
                         {
                             TrackRemoved?.Invoke(removed);
                         }
@@ -1095,26 +892,26 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
 
                     // 2. 更新された既存トラックのメタデータをインプレース反映（インスタンス参照を維持）
                     int updatedCount = 0;
-                    foreach (string modPath in modifiedPaths)
+                    foreach (var kvp in plan.ModifiedTracksByPath)
                     {
-                        if (existingTracksByPath.TryGetValue(modPath, out var existingTrack) &&
-                            parsedTracksByPath.TryGetValue(modPath, out var parsedTrack))
+                        if (existingTracksByPath.TryGetValue(kvp.Key, out var existingTrack))
                         {
-                            CopyTrackMetadata(parsedTrack, existingTrack);
+                            CopyTrackMetadata(kvp.Value, existingTrack);
                             updatedCount++;
                         }
                     }
 
-                    // 2b. 旧キャッシュ形式からの移行レコードへファイルメタデータを補完（TagLib 非実行）
-                    foreach (string backfillPath in metadataBackfillPaths)
+                    // 2b. 旧キャッシュ形式からの移行レコードへファイルメタデータを補完
+                    foreach (string backfillPath in plan.MetadataBackfillPaths)
                     {
                         if (existingTracksByPath.TryGetValue(backfillPath, out var existingTrack))
                         {
-                            if (currentWriteTimes.TryGetValue(backfillPath, out DateTime writeUtc) && writeUtc != DateTime.MinValue)
+                            if (plan.CurrentWriteTimesUtc.TryGetValue(backfillPath, out DateTime writeUtc) && writeUtc != DateTime.MinValue)
                             {
                                 _trackLastWriteTimes[backfillPath] = writeUtc;
                             }
-                            if (currentFileSizes.TryGetValue(backfillPath, out long? fileSize) && fileSize.HasValue)
+
+                            if (plan.CurrentFileSizes.TryGetValue(backfillPath, out long? fileSize) && fileSize.HasValue)
                             {
                                 existingTrack.UpdateFileSize(fileSize.Value);
                                 _trackFileSizes[backfillPath] = fileSize.Value;
@@ -1123,56 +920,60 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
                     }
 
                     // 3. ファイル更新日時・サイズキャッシュを同期
-                    foreach (var removed in removedTracks)
+                    foreach (var removed in plan.RemovedTracks)
                     {
                         _trackLastWriteTimes.Remove(removed.FilePath);
                         _trackFileSizes.Remove(removed.FilePath);
                     }
-                    foreach (string addedPath in addedPaths)
+
+                    foreach (var added in plan.AddedTracks)
                     {
-                        if (currentWriteTimes.TryGetValue(addedPath, out DateTime writeUtc) && writeUtc != DateTime.MinValue)
+                        string addedPath = added.FilePath.Value;
+                        if (plan.CurrentWriteTimesUtc.TryGetValue(addedPath, out DateTime writeUtc) && writeUtc != DateTime.MinValue)
                         {
                             _trackLastWriteTimes[addedPath] = writeUtc;
                         }
-                        if (currentFileSizes.TryGetValue(addedPath, out long? fileSize) && fileSize.HasValue)
+
+                        if (plan.CurrentFileSizes.TryGetValue(addedPath, out long? fileSize) && fileSize.HasValue)
                         {
                             _trackFileSizes[addedPath] = fileSize.Value;
                         }
                     }
-                    foreach (string modPath in modifiedPaths)
+
+                    foreach (string modPath in plan.ModifiedTracksByPath.Keys)
                     {
-                        if (currentWriteTimes.TryGetValue(modPath, out DateTime writeUtc) && writeUtc != DateTime.MinValue)
+                        if (plan.CurrentWriteTimesUtc.TryGetValue(modPath, out DateTime writeUtc) && writeUtc != DateTime.MinValue)
                         {
                             _trackLastWriteTimes[modPath] = writeUtc;
                         }
-                        if (currentFileSizes.TryGetValue(modPath, out long? fileSize) && fileSize.HasValue)
+
+                        if (plan.CurrentFileSizes.TryGetValue(modPath, out long? fileSize) && fileSize.HasValue)
                         {
                             _trackFileSizes[modPath] = fileSize.Value;
                         }
                     }
 
                     // 4. アルバムコレクションを事前ソート済みの一括反映で差分同期
-                    bool hasTrackDiff = removedTracks.Count > 0 || addedTracks.Count > 0 || updatedCount > 0 || (Tracks.Count > 0 && Albums.Count == 0);
+                    bool hasTrackDiff = plan.RemovedTracks.Count > 0 || plan.AddedTracks.Count > 0 || updatedCount > 0 || (Tracks.Count > 0 && Albums.Count == 0);
                     if (hasTrackDiff)
                     {
-                        SyncAlbumsFromTracks(persistedAlbumIdsByKey, phase2PreResolvedIdentities);
+                        SyncAlbumsFromTracks(plan.PersistedAlbumIdsByKey, plan.Phase2PreResolvedIdentities);
                     }
-                    else if (metadataBackfillPaths.Count > 0 && string.Equals(SelectedSortOption, "DataSize", StringComparison.Ordinal))
+                    else if (plan.MetadataBackfillPaths.Count > 0 && string.Equals(SelectedSortOption, "DataSize", StringComparison.Ordinal))
                     {
                         SortLibrary();
                     }
 
-                    // 6. お気に入り状態の再照合（TrackId による O(N) 高速突き合わせ）
-                    if (!restoredFromCache || hasTrackDiff)
+                    // 5. お気に入り状態の再照合（TrackId による O(N) 高速突き合わせ）
+                    if (!plan.RestoredFromCache || hasTrackDiff)
                     {
                         ApplyFavoritesToTracks(Tracks.ToList());
                     }
-                    tracksSnapshot = Tracks.ToList();
 
                     ScanProgress = 1.0;
                     syncResult = new LibrarySyncResult(
-                        AddedCount: addedTracks.Count,
-                        RemovedCount: removedTracks.Count,
+                        AddedCount: plan.AddedTracks.Count,
+                        RemovedCount: plan.RemovedTracks.Count,
                         UpdatedCount: updatedCount,
                         TotalTrackCount: Tracks.Count,
                         TotalAlbumCount: Albums.Count);
@@ -1180,23 +981,6 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
                     LibrarySynced?.Invoke(syncResult);
                     NotifyLibrarySyncResult(syncResult);
                 });
-
-                bool shouldPersist = !restoredFromCache || hasDiff;
-                if (shouldPersist && !token.IsCancellationRequested)
-                {
-                    try
-                    {
-                        await _libraryService.SyncLibraryTracksAsync(tracksSnapshot, currentWriteTimes, token).ConfigureAwait(false);
-                    }
-                    catch (OperationCanceledException)
-                    {
-                        throw;
-                    }
-                    catch (Exception ex)
-                    {
-                        System.Diagnostics.Trace.TraceWarning(ex.Message);
-                    }
-                }
             }, token);
         }
         catch (OperationCanceledException)
@@ -1223,87 +1007,9 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
         return syncResult;
     }
 
-    private static Track ExtractTrackFromFile(string file)
+    private sealed class DirectProgress<T>(Action<T> handler) : IProgress<T>
     {
-        if (AudioEffector.Infrastructure.Audio.DsdFormatParser.IsDsdExtension(file))
-        {
-            Track? dsdTrack = TagLibMetadataExtractor.TryExtractDsdMetadata(file);
-            if (dsdTrack != null)
-            {
-                return dsdTrack;
-            }
-        }
-
-        var audioPath = AudioPath.Create(file);
-        var track = new Track
-        {
-            FilePath = audioPath,
-            Title = audioPath.FileNameWithoutExtension,
-            Artist = "Unknown Artist",
-            Album = "Unknown Album",
-            ContentHash = FastAudioContentHashCalculator.Instance.ComputeHash(audioPath),
-            IsAvailable = true
-        };
-
-        try
-        {
-            using var tfile = TagLib.File.Create(file);
-            var (title, artist, album, genre) = TagLibMetadataExtractor.ExtractDisplayTags(tfile.Tag, file);
-            track.UpdateCatalogMetadata(
-                title,
-                artist,
-                TagLibMetadataExtractor.ExtractAlbumArtist(tfile.Tag),
-                album,
-                tfile.Properties.Duration,
-                tfile.Tag.Year,
-                tfile.Tag.Track,
-                genre);
-
-            var codecDescriptions = TagLibMetadataExtractor.ExtractAudioCodecDescriptions(tfile.Properties);
-            string format = AudioQualityClassifier.ResolveFormatName(file, codecDescriptions);
-            bool isLossless = AudioQualityClassifier.IsLossless(file, codecDescriptions, format);
-            bool isHiRes = AudioQualityClassifier.IsHiRes(
-                tfile.Properties.AudioSampleRate,
-                tfile.Properties.BitsPerSample,
-                format);
-            track.UpdateAudioQuality(
-                tfile.Properties.AudioBitrate,
-                tfile.Properties.AudioSampleRate,
-                tfile.Properties.BitsPerSample,
-                format,
-                isLossless,
-                isHiRes);
-        }
-        catch
-        {
-            // タグ読み込み失敗時はファイル名ベースの既定値を維持
-        }
-
-        return track;
-    }
-
-    private static (DateTime LastWriteTimeUtc, long? FileSizeBytes) SafeGetFileMetadata(string filePath)
-    {
-        try
-        {
-            var info = new FileInfo(filePath);
-            if (!info.Exists)
-            {
-                return (DateTime.MinValue, null);
-            }
-
-            return (info.LastWriteTimeUtc, info.Length);
-        }
-        catch
-        {
-            return (DateTime.MinValue, null);
-        }
-    }
-
-    private static bool IsPathUnderFolder(string filePath, string rootFolder)
-    {
-        FolderPath? folder = FolderPath.TryCreate(rootFolder);
-        return folder.HasValue && folder.Value.ContainsPath(filePath);
+        public void Report(T value) => handler(value);
     }
 
     private static void CopyTrackMetadata(Track source, Track destination)
@@ -2320,9 +2026,9 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
         return dialog;
     }
 
-    private static void OpenFileLocation(object? parameter)
+    private void OpenFileLocation(object? parameter)
     {
-        if (parameter is Track track && File.Exists(track.FilePath))
+        if (parameter is Track track && _fileSystemService.FileExists(track.FilePath))
         {
             System.Diagnostics.Process.Start("explorer.exe", $"/select,\"{track.FilePath}\"");
         }
