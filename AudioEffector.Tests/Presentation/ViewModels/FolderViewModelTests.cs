@@ -734,4 +734,32 @@ public sealed class FolderViewModelTests : IDisposable
         Assert.True(sut.ScanQuickAccessFolderCommand.CanExecute(sut.QuickAccessFolders[0]));
         Assert.True(sut.ScanRecentFolderCommand.CanExecute(sut.RecentScannedFolders[0]));
     }
+
+    /// <summary>
+    /// カスタム IFileSystemService を注入して存在しないフォルダと判定させた場合、
+    /// OS ファイルシステムへ直接アクセスせず再スキャンを抑止してエラー通知することを検証します。
+    /// </summary>
+    [Fact]
+    public void RescanCurrentFolder_カスタムIFileSystemServiceでディレクトリ不在判定時_スキャンを実行しない()
+    {
+        // Arrange
+        var settings = new AppSettings { LastLibraryPath = _tempDir };
+        _settingsServiceMock.Setup(s => s.LoadSettings()).Returns(settings);
+        var fileSystemMock = new Mock<IFileSystemService>();
+        fileSystemMock.Setup(fs => fs.DirectoryExists(It.IsAny<string?>())).Returns(false);
+
+        int callbackCount = 0;
+        using var sut = new FolderViewModel(
+            _settingsServiceMock.Object,
+            _ => callbackCount++,
+            fileSystemService: fileSystemMock.Object);
+
+        // Act
+        sut.RescanCurrentFolderCommand.Execute(null);
+
+        // Assert
+        Assert.Equal(0, callbackCount);
+        Assert.Contains("見つかりません", sut.ScanStatusText);
+        fileSystemMock.Verify(fs => fs.DirectoryExists(_tempDir), Times.AtLeastOnce);
+    }
 }
