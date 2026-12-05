@@ -714,8 +714,8 @@ Phase 1（#296）では、MCP 基盤・DI・リポジトリ疎通・エラーハ
 ```
 
 - `includeTracks: false` の場合は `ITrackRepository` および `IFavoriteRepository` へアクセスせず、`tracks` プロパティを省略します。
-- `includeTracks: true` の場合は `UserPlaylist.TrackIds`（未設定時は旧互換 `UserPlaylist.TrackPaths`）を `ITrackRepository.GetAllAsync` から一括解決し、全曲を対象に `IFavoriteRepository` との読み取り専用お気に入り照合を行って最新の `isFavorite` を反映したうえで、プレイリスト内の順序を維持して返却します。
-- **WPF・MCP 間の永続化形式共通化と整合性保護**: `PlaylistApplicationService` の `TryLoadPlaylists` / `TrySavePlaylist` / `TryDeletePlaylist`（および `LoadPlaylists` / `SavePlaylists`）は `IPlaylistRepository`（`JsonPlaylistRepository`）経由で `Id` / `Name` / `TrackIds` / `TrackPaths` / `CreatedAt` / `UpdatedAt` を共通管理します。旧 WPF 形式（`Name` と `TrackPaths` のみ、`Id` 欠落）は収録順を保って読み込み、決定論的 ID を付与して再読み込み・再起動後も同一 ID を維持します。また、書き込みはファイル置換成功後にのみキャッシュを確定し、読み込み失敗時は再読み込み成功まで全件置換をガードし、編集時は `TrackIds` と `TrackPaths` を常に同一順序へ同期します。
+- `includeTracks: true` の場合は `UserPlaylist.TrackIds` を `ITrackRepository.GetAllAsync` から一括解決し、全曲を対象に `IFavoriteRepository` との読み取り専用お気に入り照合を行って最新の `isFavorite` を反映したうえで、プレイリスト内の順序を維持して返却します。
+- **WPF・MCP 間の永続化形式共通化と整合性保護**: `PlaylistApplicationService` の `TryLoadPlaylists` / `TrySavePlaylist` / `TryDeletePlaylist`（および `LoadPlaylists` / `SavePlaylists`）は `IPlaylistRepository`（`JsonPlaylistRepository`）経由で `Id` / `Name` / `TrackIds` / `CreatedAt` / `UpdatedAt` を共通管理します（`TrackIds` 一本化、#809）。書き込みはファイル置換成功後にのみキャッシュを確定し、読み込み失敗時は再読み込み成功まで全件置換をガードします。
 - **ソート順・エラーケース**: フィルタ適用後は `Name` → `Id` 順で安定ソートします。`limit` / `offset` / `year` 範囲外は `INVALID_PARAMETER`、ファイルロックタイムアウトは `CONFLICT_LOCK_TIMEOUT`、キャンセルは `OPERATION_CANCELLED`、その他例外は `INTERNAL_ERROR` へ変換します。
 
 ### 5.9 アルバム・プレイリスト再生ツール仕様（Phase 2 #330 実装）
@@ -773,7 +773,7 @@ Phase 1（#296）では、MCP 基盤・DI・リポジトリ疎通・エラーハ
 - **IPC コマンド**: `AppIpcServer.COMMAND_PLAY_ALBUM`（`"play_album"`）および `AppIpcServer.COMMAND_PLAY_PLAYLIST`（`"play_playlist"`）を追加。`AppIpcRequest` / `AppIpcResponse` はすべて任意（nullable）フィールド＋`WhenWritingNull` で拡張し、既存コマンド（`ping` / `play_track`）との後方互換性を維持します。
 - **コレクション解決ロジック（`PlaybackIpcCommandHandler` / `IpcPlaybackControlGateway`）**:
   - `play_album`: `albumId` 指定時は `LibraryApplicationService.GetAlbumByIdAsync` で一意特定。`albumName` 指定時は `GetAllAlbumsAsync` から大文字・小文字区別なしで検索し、`artist` で絞り込む。同名アルバムが複数候補に残る場合は `INVALID_PARAMETER` と構造化理由コード `AMBIGUOUS_ALBUM` を返し、クライアントへ `albumId` または `artist` の指定案内を返却。再生可能な実在ファイルをトラック番号順に並べて再生対象とします。
-  - `play_playlist`: `PlaylistApplicationService` を DI 注入し、`playlistId`（優先）または `playlistName` で `UserPlaylist` を特定（同名複数時は `INVALID_PARAMETER` + `AMBIGUOUS_PLAYLIST` で `playlistId` 指定案内を返却）。`ResolvePlaylistTracksAsync` により `TrackIds`（および旧互換 `TrackPaths`）から順序通りに解決し、欠損ファイルをスキップして再生対象とします。
+  - `play_playlist`: `PlaylistApplicationService` を DI 注入し、`playlistId`（優先）または `playlistName` で `UserPlaylist` を特定（同名複数時は `INVALID_PARAMETER` + `AMBIGUOUS_PLAYLIST` で `playlistId` 指定案内を返却）。`ResolvePlaylistTracksAsync` により `UserPlaylist.TrackIds` から順序通りに解決し、欠損ファイルをスキップして再生対象とします。
   - `--data-dir` によるカスタムデータディレクトリ使用時は、`IpcPlaybackControlGateway` が MCP 側の `LibraryApplicationService` / `PlaylistApplicationService` で対象コレクション・曲順・開始位置を事前解決し、`trackFilePaths`・`sourceId`・`sourceName`・`startTrackIndex` として WPF 側へ送信することで、検索と再生のライブラリ参照先を一致させます。
 - **トランザクショナル再生と UI 同期**:
   - `IAudioService.PlayPlaylistAsync` は、開始曲（`startTrackIndex` 指定時は同一トラック重複を含め出現位置を保持、未指定かつシャッフル有効時はランダム選出、通常時は先頭曲）のデコード・出力デバイス開始が確定したタイミングで、キュー（`AlbumQueue` / `UserQueue`）と `IsShuffleEnabled` / `IsRepeatEnabled` を一括コミットします。
@@ -1115,7 +1115,7 @@ Phase 1（#296）では、MCP 基盤・DI・リポジトリ疎通・エラーハ
 - **重複指定の扱い**:
   - 同一トラックが `trackIds` 内・`filePaths` 内・または双方を跨いで重複指定された場合は、初出の順序を維持して 1 回のみ収録し、重複した識別子を `skippedItems` に記録する。
 - **永続化と WPF 互換性**:
-  - 構築する `UserPlaylist` には `TrackIds` および（全曲のファイルパスが揃う場合）旧互換の `TrackPaths` の双方を順序通りに格納し、`IPlaylistRepository.SaveAsync`（`JsonPlaylistRepository` の `.lock` 排他＋原子的書き込み）で 1 回で永続化する。保存後に `PlaylistUpdatedEvent` を発行する。
+  - 構築する `UserPlaylist` には解決済み `TrackIds` を順序通りに格納し、`IPlaylistRepository.SaveAsync`（`JsonPlaylistRepository` の `.lock` 排他＋原子的書き込み）で 1 回で永続化する。保存後に `PlaylistUpdatedEvent` を発行する。
   - `trackIds` / `filePaths` ともに未指定（空プレイリスト作成）の場合は `ITrackRepository` へアクセスせず直接保存する。
 - **エラーケース**:
   - `name` 空・空白・200 文字超過、`trackIds` 不正 GUID / 空 GUID、`filePaths` 空文字 / 相対パス → `INVALID_PARAMETER`
@@ -1199,7 +1199,7 @@ Phase 1（#296）では、MCP 基盤・DI・リポジトリ疎通・エラーハ
 
 #### 5.15.3 整合性・エラーケース
 
-- **`TrackIds` / `TrackPaths` の同期維持**: 追加・削除・並び替えのすべてで `UserPlaylist.TrackIds` と旧互換 `UserPlaylist.TrackPaths` の順序整合性を維持し、旧 WPF 形式（`TrackPaths` のみ）に対しても安全に編集・永続化を行う。
+- **`TrackIds` 正本による順序整合性維持**: 追加・削除・並び替えのすべてで `UserPlaylist.TrackIds`（`IReadOnlyList<TrackId>`）の順序整合性と重複防止を維持して安全に編集・永続化を行う（#809）。
 - **厳格な事前検証**:
   - `add_tracks_to_playlist`: 追加対象の `trackId` / `filePath` が 1 件でもライブラリ未登録の場合は `KeyNotFoundException`（`NOT_FOUND`）で即座に失敗させ、プレイリストを変更しない。既存収録曲との重複・入力内重複は `skippedItems` へ記録して重複登録を防ぐ。
   - `remove_tracks_from_playlist`: 指定 `indices` のいずれかが範囲外の場合は `ArgumentOutOfRangeException`（`INVALID_PARAMETER`）で即座に失敗させ、一部のみ削除された不整合状態を作らない。
