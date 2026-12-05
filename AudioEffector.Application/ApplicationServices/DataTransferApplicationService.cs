@@ -27,7 +27,11 @@ public class DataTransferApplicationService
     private readonly ILrcParser? _lrcParser;
     private readonly IDeviceStorageGateway? _deviceStorageGateway;
     private readonly IFileSystemService _fileSystemService;
-    private Dictionary<string, string>? _defaultFoldersCache;
+
+    /// <summary>
+    /// 接続デバイス検出ゲートウェイが構成されているかどうかを取得します
+    /// </summary>
+    public bool HasDeviceStorageGateway => _deviceStorageGateway != null;
 
     /// <summary>
     /// <see cref="DataTransferApplicationService"/> を初期化します
@@ -90,7 +94,15 @@ public class DataTransferApplicationService
     public IDeviceStorageClient? CreateDeviceStorageClient(ConnectedDeviceDescriptor device)
     {
         ArgumentNullException.ThrowIfNull(device);
-        return _deviceStorageGateway?.CreateClient(device);
+        var client = _deviceStorageGateway?.CreateClient(device);
+        if (client != null)
+        {
+            return client;
+        }
+
+        return device.Kind == ConnectedDeviceKind.FileSystem
+            ? new LocalFileSystemDeviceStorageClient(_fileSystemService)
+            : null;
     }
 
     /// <summary>
@@ -438,10 +450,34 @@ public class DataTransferApplicationService
             return string.Empty;
         }
 
-        var cache = EnsureDefaultFoldersCacheLoaded();
-        return cache.TryGetValue(deviceKey, out var savedPath) && !string.IsNullOrWhiteSpace(savedPath)
-            ? savedPath
-            : string.Empty;
+        try
+        {
+            var folders = _settingsService.LoadSettings()?.DeviceDefaultTransferFolders;
+            if (folders == null || folders.Count == 0)
+            {
+                return string.Empty;
+            }
+
+            if (folders.TryGetValue(deviceKey, out var savedPath) && !string.IsNullOrWhiteSpace(savedPath))
+            {
+                return savedPath;
+            }
+
+            foreach (var kv in folders)
+            {
+                if (string.Equals(kv.Key, deviceKey, StringComparison.OrdinalIgnoreCase)
+                    && !string.IsNullOrWhiteSpace(kv.Value))
+                {
+                    return kv.Value;
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Debug.WriteLine($"既定フォルダ設定の読み込みに失敗しました: {ex.Message}");
+        }
+
+        return string.Empty;
     }
 
     /// <summary>
@@ -456,7 +492,6 @@ public class DataTransferApplicationService
             return;
         }
 
-        EnsureDefaultFoldersCacheLoaded()[deviceKey] = folderPath;
         _settingsService?.UpdateSettings(settings =>
         {
             settings.DeviceDefaultTransferFolders[deviceKey] = folderPath;
@@ -474,10 +509,19 @@ public class DataTransferApplicationService
             return;
         }
 
-        EnsureDefaultFoldersCacheLoaded().Remove(deviceKey);
         _settingsService?.UpdateSettings(settings =>
         {
-            settings.DeviceDefaultTransferFolders.Remove(deviceKey);
+            if (settings.DeviceDefaultTransferFolders.Remove(deviceKey))
+            {
+                return;
+            }
+
+            string? matchedKey = settings.DeviceDefaultTransferFolders.Keys
+                .FirstOrDefault(k => string.Equals(k, deviceKey, StringComparison.OrdinalIgnoreCase));
+            if (matchedKey != null)
+            {
+                settings.DeviceDefaultTransferFolders.Remove(matchedKey);
+            }
         });
     }
 
@@ -1390,40 +1434,6 @@ public class DataTransferApplicationService
     // 内部ヘルパー
     // =========================================================================
 
-    private Dictionary<string, string> EnsureDefaultFoldersCacheLoaded()
-    {
-        if (_defaultFoldersCache != null)
-        {
-            return _defaultFoldersCache;
-        }
-
-        var loaded = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        if (_settingsService != null)
-        {
-            try
-            {
-                var settings = _settingsService.LoadSettings();
-                if (settings?.DeviceDefaultTransferFolders != null)
-                {
-                    foreach (var kv in settings.DeviceDefaultTransferFolders)
-                    {
-                        if (!string.IsNullOrWhiteSpace(kv.Key) && !string.IsNullOrWhiteSpace(kv.Value))
-                        {
-                            loaded[kv.Key] = kv.Value;
-                        }
-                    }
-                }
-            }
-            catch (Exception ex)
-            {
-                Debug.WriteLine($"既定フォルダ設定の読み込みに失敗しました: {ex.Message}");
-            }
-        }
-
-        _defaultFoldersCache = loaded;
-        return _defaultFoldersCache;
-    }
-
     private static bool CheckDeviceTrackAlreadyExists(
         IDeviceStorageClient targetDevice,
         string destinationFolder,
@@ -1772,6 +1782,103 @@ public class DataTransferApplicationService
         string albumDir = DataTransferTrackKeyHelper.GetParentDirectory(track.Path);
         string fromPath = !string.IsNullOrEmpty(albumDir) ? Path.GetFileName(albumDir) : string.Empty;
         return !string.IsNullOrWhiteSpace(fromPath) ? fromPath : "Unknown Album";
+    }
+
+    private sealed class LocalFileSystemDeviceStorageClient : IDeviceStorageClient
+    {
+        private const int COPY_BUFFER_SIZE = 64 * 1024;
+        private readonly IFileSystemService _fs;
+
+        public LocalFileSystemDeviceStorageClient(IFileSystemService fs)
+        {
+            _fs = fs ?? throw new ArgumentNullException(nameof(fs));
+        }
+
+        public ConnectedDeviceKind Kind => ConnectedDeviceKind.FileSystem;
+
+        public bool IsConnected => true;
+
+        public void Connect()
+        {
+        }
+
+        public void Disconnect()
+        {
+        }
+
+        public bool DirectoryExists(string path) => _fs.DirectoryExists(path);
+
+        public void CreateDirectory(string path) => _fs.CreateDirectory(path);
+
+        public IEnumerable<string> GetDirectories(string path) => _fs.EnumerateDirectories(path);
+
+        public IEnumerable<string> GetFiles(string path) => _fs.EnumerateFiles(path);
+
+        public bool FileExists(string path) => _fs.FileExists(path);
+
+        public void DeleteFile(string path) => _fs.DeleteFile(path);
+
+        public void DeleteDirectory(string path, bool recursive = false) => _fs.DeleteDirectory(path, recursive);
+
+        public async Task UploadFileAsync(string sourceFilePath, string destinationDevicePath, CancellationToken cancellationToken = default)
+        {
+            await CopyStreamWithCleanupAsync(sourceFilePath, destinationDevicePath, FileMode.Create, cancellationToken).ConfigureAwait(false);
+        }
+
+        public async Task DownloadFileAsync(string sourceDevicePath, string destinationLocalPath, CancellationToken cancellationToken = default)
+        {
+            await CopyStreamWithCleanupAsync(sourceDevicePath, destinationLocalPath, FileMode.CreateNew, cancellationToken).ConfigureAwait(false);
+        }
+
+        public DeviceStorageSpace GetStorageSpace(string currentPath) => DeviceStorageSpace.Empty;
+
+        public bool IsFatalTransferException(string rootOrDestinationPath, Exception exception)
+            => exception is DriveNotFoundException || !_fs.DirectoryExists(rootOrDestinationPath);
+
+        private async Task CopyStreamWithCleanupAsync(
+            string sourcePath,
+            string destinationPath,
+            FileMode destinationMode,
+            CancellationToken cancellationToken)
+        {
+            var buffer = new byte[COPY_BUFFER_SIZE];
+            bool destCreated = false;
+            bool completed = false;
+
+            try
+            {
+                await using var sourceStream = new FileStream(sourcePath, FileMode.Open, FileAccess.Read, FileShare.Read, COPY_BUFFER_SIZE, useAsync: true);
+                await using var destStream = new FileStream(destinationPath, destinationMode, FileAccess.Write, FileShare.None, COPY_BUFFER_SIZE, useAsync: true);
+                destCreated = true;
+
+                int bytesRead;
+                while ((bytesRead = await sourceStream.ReadAsync(buffer.AsMemory(0, buffer.Length), cancellationToken).ConfigureAwait(false)) > 0)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    await destStream.WriteAsync(buffer.AsMemory(0, bytesRead), cancellationToken).ConfigureAwait(false);
+                }
+
+                await destStream.FlushAsync(cancellationToken).ConfigureAwait(false);
+                completed = true;
+            }
+            finally
+            {
+                if (!completed && destCreated)
+                {
+                    try
+                    {
+                        if (_fs.FileExists(destinationPath))
+                        {
+                            _fs.DeleteFile(destinationPath);
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        Debug.WriteLine($"不完全ファイルの削除に失敗しました ({destinationPath}): {ex.Message}");
+                    }
+                }
+            }
+        }
     }
 
     private sealed class PassthroughAudioTranscodeService : IAudioTranscodeService
