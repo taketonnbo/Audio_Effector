@@ -282,8 +282,7 @@ public class LibraryApplicationService
 
         var resolvedTracks = ResolveTrackIdentitiesCore(existingTracks, candidateTracks);
         await ReconcileFavoritesAsync(resolvedTracks, cancellationToken).ConfigureAwait(false);
-        await SaveScanCacheMetadataAsync(resolvedTracks, scannedWriteTimesByPath, cancellationToken).ConfigureAwait(false);
-        await _trackRepository.SyncAvailabilityAsync(resolvedTracks, cancellationToken).ConfigureAwait(false);
+        await SyncAvailabilityAndScanCacheAsync(resolvedTracks, scannedWriteTimesByPath, cancellationToken).ConfigureAwait(false);
         return resolvedTracks;
     }
 
@@ -330,14 +329,41 @@ public class LibraryApplicationService
         return null;
     }
 
-    private async Task SaveScanCacheMetadataAsync(
+    private async Task SyncAvailabilityAndScanCacheAsync(
         List<Track> resolvedTracks,
         IReadOnlyDictionary<string, DateTime>? fileLastWriteTimesUtcByPath,
         CancellationToken cancellationToken)
     {
-        if (_trackScanCacheStore is null || fileLastWriteTimesUtcByPath is null || fileLastWriteTimesUtcByPath.Count == 0)
+        Dictionary<TrackId, DateTime>? writeTimesByTrackId = BuildWriteTimesByTrackId(resolvedTracks, fileLastWriteTimesUtcByPath);
+
+        if (writeTimesByTrackId is not null
+            && ReferenceEquals(_trackRepository, _trackScanCacheStore)
+            && _trackScanCacheStore is IAtomicTrackSyncStore atomicStore)
         {
+            await atomicStore
+                .SyncAvailabilityWithLastWriteTimesUtcAsync(resolvedTracks, writeTimesByTrackId, cancellationToken)
+                .ConfigureAwait(false);
             return;
+        }
+
+        // トラック本体を先に永続化し、成功後にキャッシュ更新日時を保存する（途中中断時も再解析側へ安全に倒れる）
+        await _trackRepository.SyncAvailabilityAsync(resolvedTracks, cancellationToken).ConfigureAwait(false);
+
+        if (_trackScanCacheStore is not null && writeTimesByTrackId is not null)
+        {
+            await _trackScanCacheStore
+                .SaveFileLastWriteTimesUtcAsync(writeTimesByTrackId, cancellationToken)
+                .ConfigureAwait(false);
+        }
+    }
+
+    private static Dictionary<TrackId, DateTime>? BuildWriteTimesByTrackId(
+        List<Track> resolvedTracks,
+        IReadOnlyDictionary<string, DateTime>? fileLastWriteTimesUtcByPath)
+    {
+        if (fileLastWriteTimesUtcByPath is null || fileLastWriteTimesUtcByPath.Count == 0)
+        {
+            return null;
         }
 
         var writeTimesByTrackId = new Dictionary<TrackId, DateTime>(resolvedTracks.Count);
@@ -352,10 +378,7 @@ public class LibraryApplicationService
             }
         }
 
-        if (writeTimesByTrackId.Count > 0)
-        {
-            await _trackScanCacheStore.SaveFileLastWriteTimesUtcAsync(writeTimesByTrackId, cancellationToken).ConfigureAwait(false);
-        }
+        return writeTimesByTrackId.Count > 0 ? writeTimesByTrackId : null;
     }
 
     /// <summary>
@@ -539,8 +562,7 @@ public class LibraryApplicationService
         var existingTracks = await _trackRepository.GetAllAsync(cancellationToken).ConfigureAwait(false)
             ?? Array.Empty<Track>();
         var normalizedTracks = ResolveTrackIdentitiesCore(existingTracks, tracks);
-        await SaveScanCacheMetadataAsync(normalizedTracks, fileLastWriteTimesUtcByPath, cancellationToken).ConfigureAwait(false);
-        await _trackRepository.SyncAvailabilityAsync(normalizedTracks, cancellationToken).ConfigureAwait(false);
+        await SyncAvailabilityAndScanCacheAsync(normalizedTracks, fileLastWriteTimesUtcByPath, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>

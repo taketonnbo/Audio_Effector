@@ -18,7 +18,7 @@ namespace AudioEffector.Infrastructure.Repository;
 /// 楽曲情報をローカルJSONファイルおよびメモリキャッシュで管理するリポジトリ具象クラス。
 /// スキャンキャッシュ差分検知用のファイル最終更新日時メタデータ（<see cref="ITrackScanCacheStore"/>）も同一ストア内で分離管理します。
 /// </summary>
-public class JsonTrackRepository : ITrackRepository, ITrackScanCacheStore, IDisposable
+public class JsonTrackRepository : ITrackRepository, IAtomicTrackSyncStore, IDisposable
 {
     private static readonly JsonSerializerOptions _jsonOptions = new() { WriteIndented = true };
     private readonly Func<string> _filePathResolver;
@@ -91,6 +91,12 @@ public class JsonTrackRepository : ITrackRepository, ITrackScanCacheStore, IDisp
 
     private async Task ReloadFromDiskCoreAsync(string filePath, bool forceReload, CancellationToken cancellationToken)
     {
+        if (_lastLoadedFilePath is not null
+            && !string.Equals(_lastLoadedFilePath, filePath, StringComparison.OrdinalIgnoreCase))
+        {
+            _pendingLastWriteTimesUtc.Clear();
+        }
+
         FileMetadataSnapshot currentMetadata = _fileLockHelper.GetFileMetadata(filePath);
         if (!forceReload && IsCacheFresh(filePath, currentMetadata))
         {
@@ -641,7 +647,30 @@ public class JsonTrackRepository : ITrackRepository, ITrackScanCacheStore, IDisp
     /// <param name="availableTracks">現在利用可能な確定済みトラックコレクション</param>
     /// <param name="cancellationToken">キャンセレーショントークン</param>
     /// <returns>非同期タスク</returns>
-    public async Task SyncAvailabilityAsync(IEnumerable<Track> availableTracks, CancellationToken cancellationToken = default)
+    public Task SyncAvailabilityAsync(IEnumerable<Track> availableTracks, CancellationToken cancellationToken = default)
+        => SyncAvailabilityCoreAsync(availableTracks, overrideLastWriteTimesUtc: null, cancellationToken);
+
+    /// <summary>
+    /// 利用可能トラック一覧とファイル最終更新日時（UTC）マップを単一の原子的操作で同期します。
+    /// 差分がない場合は不要な再シリアライズおよび原子的ファイル書き込みをスキップします。
+    /// </summary>
+    /// <param name="availableTracks">現在利用可能な確定済みトラックコレクション</param>
+    /// <param name="lastWriteTimesUtc">トラックIDごとの最終更新日時（UTC）マップ</param>
+    /// <param name="cancellationToken">キャンセレーショントークン</param>
+    /// <returns>非同期タスク</returns>
+    public Task SyncAvailabilityWithLastWriteTimesUtcAsync(
+        IEnumerable<Track> availableTracks,
+        IReadOnlyDictionary<TrackId, DateTime> lastWriteTimesUtc,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(lastWriteTimesUtc);
+        return SyncAvailabilityCoreAsync(availableTracks, lastWriteTimesUtc, cancellationToken);
+    }
+
+    private async Task SyncAvailabilityCoreAsync(
+        IEnumerable<Track> availableTracks,
+        IReadOnlyDictionary<TrackId, DateTime>? overrideLastWriteTimesUtc,
+        CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(availableTracks);
 
@@ -672,6 +701,17 @@ public class JsonTrackRepository : ITrackRepository, ITrackScanCacheStore, IDisp
             }
 
             var candidateLastWriteTimes = BuildCandidateLastWriteTimes(candidateTracks);
+            if (overrideLastWriteTimesUtc is not null)
+            {
+                foreach (var (trackId, writeUtc) in overrideLastWriteTimesUtc)
+                {
+                    if (candidateTracks.ContainsKey(trackId))
+                    {
+                        candidateLastWriteTimes[trackId] = writeUtc.ToUniversalTime();
+                    }
+                }
+            }
+
             FileMetadataSnapshot currentMetadata = _fileLockHelper.GetFileMetadata(filePath);
             if (currentMetadata.Exists
                 && IsCacheFresh(filePath, currentMetadata)
