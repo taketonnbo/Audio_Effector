@@ -439,6 +439,11 @@ public class LibraryApplicationService
                     }
                 }
 
+                if (request.ReconcileFavorites)
+                {
+                    await ReconcileFavoritesAsync(phase1RestoredTracks, cancellationToken).ConfigureAwait(false);
+                }
+
                 restoredFromCache = true;
                 if (onPhase1Restored != null)
                 {
