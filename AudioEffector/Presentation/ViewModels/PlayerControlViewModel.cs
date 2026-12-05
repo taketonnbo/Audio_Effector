@@ -38,7 +38,7 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
     private readonly IAudioService _audioService;
     private readonly IEventBus _eventBus;
     private readonly ISettingsService _settingsService;
-    private readonly AudioApplicationService? _appAudioService;
+    private readonly AudioApplicationService _appAudioService;
     private readonly IToastService? _toastService;
     private readonly IDialogService _dialogService;
     private readonly IMetadataExtractor? _metadataExtractor;
@@ -218,7 +218,7 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
                     }
                 }
 
-                _audioService.Volume = value;
+                _appAudioService.SetVolume(value);
                 OnPropertyChanged();
                 OnPropertyChanged(nameof(VolumePercent));
 
@@ -253,7 +253,7 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
                 if (value)
                 {
                     _preMuteVolume = _volume > 0 ? _volume : (_preMuteVolume > 0 ? _preMuteVolume : 1.0f);
-                    _audioService.SetMuted(true);
+                    _appAudioService.SetMuted(true);
 
                     if (Math.Abs(_volume - 0f) > 0.0001f)
                     {
@@ -264,7 +264,7 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
                 }
                 else
                 {
-                    _audioService.SetMuted(false);
+                    _appAudioService.SetMuted(false);
 
                     if (Math.Abs(_volume - _preMuteVolume) > 0.0001f)
                     {
@@ -287,7 +287,7 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
         {
             if (SetProperty(ref _isShuffleEnabled, value))
             {
-                _audioService.IsShuffleEnabled = value;
+                _appAudioService.SetShuffleEnabled(value);
                 OnPropertyChanged(nameof(IsShuffle));
             }
         }
@@ -312,7 +312,7 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
         {
             if (SetProperty(ref _isAlbumRepeat, value))
             {
-                _audioService.IsRepeatEnabled = value;
+                _appAudioService.SetRepeatEnabled(value);
                 _repeatMode = value ? 1 : 0;
                 OnPropertyChanged(nameof(RepeatMode));
             }
@@ -888,7 +888,7 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
         ArgumentNullException.ThrowIfNull(audioEngine);
         _eventBus = eventBus ?? throw new ArgumentNullException(nameof(eventBus));
         _settingsService = settingsService ?? throw new ArgumentNullException(nameof(settingsService));
-        _appAudioService = appAudioService;
+        _appAudioService = appAudioService ?? AudioApplicationService.CreateForAudioService(_audioService, _eventBus);
         if (spectrumAnalyzer != null)
         {
             SpectrumAnalyzer = spectrumAnalyzer;
@@ -968,7 +968,7 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
             var settings = _settingsService.LoadSettings();
             _volume = settings.Volume;
             _preMuteVolume = settings.Volume > 0.0001f ? settings.Volume : 1.0f;
-            _audioService.Volume = settings.Volume;
+            _appAudioService.SetVolume(settings.Volume);
         }
         catch
         {
@@ -1006,8 +1006,8 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
         PlaybackListTracks = new ObservableCollection<Track>(trackList);
         if (updateAudioService)
         {
-            // PlayQueue / UserQueue / AlbumQueue は AudioService.SetPlaylist が発火する PlaylistChanged 経由で同期する
-            _audioService.SetPlaylist(trackList, startTrack);
+            // PlayQueue / UserQueue / AlbumQueue は AudioApplicationService 経由で発火する PlaylistChanged から同期する
+            _appAudioService.SetPlaybackQueue(trackList, startTrack);
         }
         SyncTrackPlayingStates(_currentTrack);
     }
@@ -1021,7 +1021,7 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
     /// </summary>
     public void TogglePlayPause()
     {
-        _audioService.TogglePlayPause();
+        _appAudioService.TogglePlayPause();
     }
 
     /// <summary>
@@ -1029,7 +1029,7 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
     /// </summary>
     public void Stop()
     {
-        _audioService.Stop(false);
+        _appAudioService.Stop(false);
     }
 
     /// <summary>
@@ -1037,7 +1037,7 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
     /// </summary>
     public void Next()
     {
-        _audioService.Next();
+        _appAudioService.NextTrack();
     }
 
     /// <summary>
@@ -1045,7 +1045,7 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
     /// </summary>
     public void Previous()
     {
-        _audioService.Previous();
+        _appAudioService.PreviousTrack();
     }
 
     /// <summary>
@@ -1099,7 +1099,7 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
         // 同一トラックなら再生/一時停止をトグル（キューを再構築しない）
         if (CurrentTrack != null && IsSameTrack(CurrentTrack, track))
         {
-            _audioService.TogglePlayPause();
+            _appAudioService.TogglePlayPause();
             return;
         }
 
@@ -1109,7 +1109,7 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
             return;
         }
 
-        _audioService.PlayTrack(track);
+        _appAudioService.PlayTrack(track);
     }
 
     /// <summary>
@@ -1119,7 +1119,7 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
     public void PlayNext(object? obj)
     {
         if (LibraryViewModel.UnwrapTrack(obj) is not Track track) return;
-        _audioService.EnqueueTracks(new[] { track }, playNext: true);
+        _appAudioService.EnqueuePlayNext(track);
         _toastService?.ShowInfo($"「{track.Title}」を次に再生に追加しました");
     }
 
@@ -1130,7 +1130,7 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
     public void EnqueueTrack(object? obj)
     {
         if (LibraryViewModel.UnwrapTrack(obj) is not Track track) return;
-        _audioService.EnqueueTracks(new[] { track }, playNext: false);
+        _appAudioService.EnqueuePlayLast(track);
         _toastService?.ShowInfo($"「{track.Title}」を再生キューに追加しました");
     }
 
@@ -1144,11 +1144,11 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
 
         if (track == CurrentTrack)
         {
-            _audioService.TogglePlayPause();
+            _appAudioService.TogglePlayPause();
         }
         else
         {
-            _audioService.PlayTrack(track);
+            _appAudioService.PlayTrack(track);
         }
     }
 
@@ -1170,13 +1170,13 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
         }
 
         PlayQueue.Remove(track);
-        _audioService.RemoveTrack(track);
+        _appAudioService.RemoveFromQueue(track);
 
         if (isCurrent && PlayQueue.Count > 0)
         {
             int nextIndex = Math.Clamp(oldIndex, 0, PlayQueue.Count - 1);
             var nextTrack = PlayQueue[nextIndex];
-            _audioService.PlayTrack(nextTrack);
+            _appAudioService.PlayTrack(nextTrack);
         }
     }
 
@@ -1215,13 +1215,13 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
         PlaybackListName = "No Album Selected";
         PlaybackListSubtitle = string.Empty;
         AlbumQueueSourceName = string.Empty;
-        _audioService.Stop(false);
+        _appAudioService.Stop(false);
         CurrentTrack = null;
         TotalTimeDisplay = "00:00";
         CurrentTimeDisplay = "00:00";
         Progress = 0.0;
         NowPlayingImage = null;
-        _audioService.SetPlaylist(new List<Track>());
+        _appAudioService.SetPlaybackQueue(new List<Track>());
     }
 
     /// <summary>
@@ -1229,7 +1229,7 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
     /// </summary>
     public void ClearUserQueue()
     {
-        _audioService.ClearUserQueue();
+        _appAudioService.ClearUserQueue();
         UserQueue.Clear();
         OnPropertyChanged(nameof(HasUserQueue));
         OnPropertyChanged(nameof(UserQueueCountText));
@@ -1242,7 +1242,7 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
     /// <param name="toIndex">移動先のインデックス（0始まり）</param>
     public void MoveUserQueueItem(int fromIndex, int toIndex)
     {
-        _audioService.MoveUserQueueItem(fromIndex, toIndex);
+        _appAudioService.MoveUserQueueItem(fromIndex, toIndex);
     }
 
     /// <summary>
@@ -1252,7 +1252,7 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
     /// <param name="toIndex">移動先のインデックス（0始まり）</param>
     public void MoveAlbumQueueItem(int fromIndex, int toIndex)
     {
-        _audioService.MoveAlbumQueueItem(fromIndex, toIndex);
+        _appAudioService.MoveAlbumQueueItem(fromIndex, toIndex);
     }
 
     /// <summary>
@@ -1262,7 +1262,7 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
     /// <param name="toUserIndex">移動先の予約キュー挿入インデックス（0始まり）</param>
     public void MoveAlbumQueueItemToUserQueue(int fromAlbumIndex, int toUserIndex)
     {
-        _audioService.MoveAlbumQueueItemToUserQueue(fromAlbumIndex, toUserIndex);
+        _appAudioService.MoveAlbumQueueItemToUserQueue(fromAlbumIndex, toUserIndex);
     }
 
     /// <summary>
@@ -1292,7 +1292,7 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
         if (LibraryViewModel.UnwrapTrack(obj) is not Track track) return;
 
         SelectedQueueTabIndex = 0;
-        _audioService.PlayTrack(track, insertAtBeginning: true);
+        _appAudioService.PlayTrack(track, insertAtBeginning: true);
     }
 
     /// <summary>
@@ -1367,7 +1367,7 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
     public void StartDragging()
     {
         IsDraggingProgress = true;
-        _audioService.PauseForSeek();
+        _appAudioService.PauseForSeek();
     }
 
     /// <summary>
@@ -1391,11 +1391,11 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
             }
 
             UpdatePreviewCurrentTimeDisplay(clampedPercentage);
-            _audioService.SeekTo(Math.Clamp(clampedPercentage / 100.0, 0.0, 1.0));
+            _appAudioService.SeekToPercentage(Math.Clamp(clampedPercentage / 100.0, 0.0, 1.0));
         }
 
         IsDraggingProgress = false;
-        _audioService.ResumeAfterSeek();
+        _appAudioService.ResumeAfterSeek();
     }
 
     /// <summary>
@@ -1421,7 +1421,7 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
         }
 
         IsDraggingProgress = false;
-        _audioService.ResumeAfterSeek();
+        _appAudioService.ResumeAfterSeek();
     }
 
     private void UpdatePreviewCurrentTimeDisplay(double progressPercentage)
@@ -1458,7 +1458,7 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
         {
             _isUpdatingProgressInternally = false;
         }
-        _audioService.SeekTo(Math.Clamp(clampedPercentage / 100.0, 0.0, 1.0));
+        _appAudioService.SeekToPercentage(Math.Clamp(clampedPercentage / 100.0, 0.0, 1.0));
     }
 
     private void OnTimerTick(object? sender, EventArgs e)
@@ -1887,8 +1887,24 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
     {
         RunOnUiThread(() =>
         {
-            Volume = (float)domainEvent.Volume;
-            IsMuted = domainEvent.IsMuted;
+            float newVolume = (float)domainEvent.Volume;
+            if (Math.Abs(_volume - newVolume) > 0.0001f)
+            {
+                _volume = newVolume;
+                if (newVolume > 0.0001f)
+                {
+                    _preMuteVolume = newVolume;
+                }
+
+                OnPropertyChanged(nameof(Volume));
+                OnPropertyChanged(nameof(VolumePercent));
+            }
+
+            if (_isMuted != domainEvent.IsMuted)
+            {
+                _isMuted = domainEvent.IsMuted;
+                OnPropertyChanged(nameof(IsMuted));
+            }
         });
         return Task.CompletedTask;
     }

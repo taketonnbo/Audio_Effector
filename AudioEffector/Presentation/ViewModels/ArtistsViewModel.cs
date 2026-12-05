@@ -25,6 +25,7 @@ public sealed class ArtistsViewModel : ViewModelBase, IDisposable
 
     private readonly LibraryViewModel _libraryViewModel;
     private readonly IAudioService _audioService;
+    private readonly AudioApplicationService _audioApplicationService;
     private readonly TimeSpan _searchDebounceDelay;
     private readonly Random _random = new();
     private readonly BulkObservableCollection<ArtistGroup> _filteredArtists = new();
@@ -297,9 +298,10 @@ public sealed class ArtistsViewModel : ViewModelBase, IDisposable
     /// </summary>
     /// <param name="libraryViewModel">ライブラリViewModel</param>
     /// <param name="audioService">音声再生サービス</param>
+    /// <param name="audioApplicationService">再生・キュー操作アプリケーションサービス（任意）</param>
     [ActivatorUtilitiesConstructor]
-    public ArtistsViewModel(LibraryViewModel libraryViewModel, IAudioService audioService)
-        : this(libraryViewModel, audioService, DefaultSearchDebounceDelay)
+    public ArtistsViewModel(LibraryViewModel libraryViewModel, IAudioService audioService, AudioApplicationService? audioApplicationService = null)
+        : this(libraryViewModel, audioService, DefaultSearchDebounceDelay, audioApplicationService)
     {
     }
 
@@ -309,10 +311,16 @@ public sealed class ArtistsViewModel : ViewModelBase, IDisposable
     /// <param name="libraryViewModel">ライブラリViewModel</param>
     /// <param name="audioService">音声再生サービス</param>
     /// <param name="searchDebounceDelay">検索キーワード入力時のデバウンス遅延時間</param>
-    public ArtistsViewModel(LibraryViewModel libraryViewModel, IAudioService audioService, TimeSpan searchDebounceDelay)
+    /// <param name="audioApplicationService">再生・キュー操作アプリケーションサービス（任意）</param>
+    public ArtistsViewModel(
+        LibraryViewModel libraryViewModel,
+        IAudioService audioService,
+        TimeSpan searchDebounceDelay,
+        AudioApplicationService? audioApplicationService = null)
     {
         _libraryViewModel = libraryViewModel ?? throw new ArgumentNullException(nameof(libraryViewModel));
         _audioService = audioService ?? throw new ArgumentNullException(nameof(audioService));
+        _audioApplicationService = audioApplicationService ?? AudioApplicationService.CreateForAudioService(_audioService);
         _searchDebounceDelay = searchDebounceDelay < TimeSpan.Zero ? TimeSpan.Zero : searchDebounceDelay;
         _selectedSortOptionItem = SortOptions[0];
 
@@ -479,9 +487,9 @@ public sealed class ArtistsViewModel : ViewModelBase, IDisposable
 
         var list = artist.Tracks.Select(t => t.Model).ToList();
         var first = list[0];
-        _audioService.SetPlaylist(list, first);
+        _audioApplicationService.SetPlaybackQueue(list, first);
         PlaybackRequested?.Invoke(list, first, artist.Name, artist.SummaryText);
-        _audioService.PlayTrack(first);
+        _audioApplicationService.PlayTrack(first);
     }
 
     /// <summary>
@@ -503,14 +511,14 @@ public sealed class ArtistsViewModel : ViewModelBase, IDisposable
         }
 
         var first = list[0];
-        _audioService.SetPlaylist(list, first);
+        _audioApplicationService.SetPlaybackQueue(list, first);
 
         var effectiveList = _audioService.IsShuffleEnabled
             ? BuildEffectiveShuffleList(first, list, _audioService.AlbumQueue)
             : list;
 
         PlaybackRequested?.Invoke(effectiveList, first, $"{artist.Name}（シャッフル）", artist.SummaryText);
-        _audioService.PlayTrack(first);
+        _audioApplicationService.PlayTrack(first);
     }
 
     /// <summary>
@@ -527,9 +535,9 @@ public sealed class ArtistsViewModel : ViewModelBase, IDisposable
 
         var list = album.Tracks.ToList();
         var first = list[0];
-        _audioService.SetPlaylist(list, first);
+        _audioApplicationService.SetPlaybackQueue(list, first);
         PlaybackRequested?.Invoke(list, first, album.Title, album.Artist);
-        _audioService.PlayTrack(first);
+        _audioApplicationService.PlayTrack(first);
     }
 
     /// <summary>
@@ -554,9 +562,9 @@ public sealed class ArtistsViewModel : ViewModelBase, IDisposable
 
         string title = SelectedArtist?.Name ?? track.Artist;
         string subtitle = SelectedArtist?.SummaryText ?? track.Album;
-        _audioService.SetPlaylist(list, track);
+        _audioApplicationService.SetPlaybackQueue(list, track);
         PlaybackRequested?.Invoke(list, track, title, subtitle);
-        _audioService.PlayTrack(track);
+        _audioApplicationService.PlayTrack(track);
     }
 
     private bool CanExecuteArtistPlayback(object? parameter)
@@ -579,7 +587,7 @@ public sealed class ArtistsViewModel : ViewModelBase, IDisposable
         }
         else
         {
-            _audioService.EnqueueTracks(list, playNext);
+            _audioApplicationService.EnqueueTracks(list, playNext);
         }
     }
 
@@ -597,7 +605,7 @@ public sealed class ArtistsViewModel : ViewModelBase, IDisposable
         }
         else
         {
-            _audioService.EnqueueTracks(new[] { track }, playNext);
+            _audioApplicationService.EnqueueTracks(new[] { track }, playNext);
         }
     }
 
