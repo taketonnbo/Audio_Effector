@@ -81,7 +81,7 @@
 
 ## 6. アニメーションとインタラクション
 
-- 左サイドバーの項目選択で中央ワークスペースを即時切り替え。
+- 左サイドバーの項目選択で中央ワークスペースを即時切り替え。各子 ViewModel（`PlayerControl`, `Library`, `AllSongs`, `Favorites`, `Artists`, `Playlist`）は共有 `AudioApplicationService` を通じて再生・キュー追加コマンドを実行し、`MainViewModel` 経由の `EnqueueRequested` ハンドラも `AudioApplicationService` へ一本化されている。
 - `ウィンドウ` メニューおよびコマンドパレット（`>` コマンドモード）から、フォーカスモード（Zen Mode: `ToggleZenModeCommand`）の切替およびレイアウトプリセット（`ApplyLayoutPresetCommand`: 鑑賞モード `Listening`〔左サイドバー格納・右パネル最大化開・スペクトラム開・再生キュー閉〕／歌詞・タグ編集モード `Editing`〔左サイドバー固定・右パネルコンパクト＋拡張タブ開・スペクトラム閉・再生キュー閉〕／初期状態にリセット `Default`）を一括適用できる。
 - 右側パネル開閉ハンドルは `600ms`、スペクトラムアナライザは開 `300ms`・閉 `250ms` でサイズをアニメーション変更する。
 - `AppSettings.StartMinimized = true` の場合は起動時に最小化状態（`DisableMiniPlayerOnMinimize == false` 時はミニプレイヤー、`true` 時はタスクバー最小化）で開始する。また、7種のキーボードショートカットおよびハードウェアメディアキーを `PreviewKeyDown` / `WM_APPCOMMAND`（`WindowShortcutHandler`）で処理し、USB/MTP デバイスの着脱通知を `WM_DEVICECHANGE`（ミニプレイヤーガードより前で判定、`MainViewModel.NotifyDeviceChange()` へ 300ms デバウンス集約）で受け取る。設定ダイアログ終了時の `SettingsUpdated` イベントで最新設定を反映する（データ保存先変更時は `DataDirectoryChanged` 経由でプレイリスト・お気に入り・再生履歴・左右リスニング統計・イコライザープリセットを即時再読込し、アルバム一覧アートサイズ変更時は `AlbumArtSizeChanged` 経由で `LibraryViewModel` のグリッド表示サイズを即時反映し、次アルバム自動移行設定変更時は `AutoPlayNextAlbumChanged` 経由およびダイアログ終了時の再同期で `MainViewModel` の再生終了挙動へ即時反映し、再生履歴・リスニング統計全リセット時は共有 `ListeningStatsApplicationService.StatsReset` 経由で最近再生した曲・右側ダッシュボード・左側リスニング統計の 3 画面を即座に空状態へ同期し、ログ出力設定変更時は `ILogConfigurationManager` で NLog 構成へ即時反映する）。
