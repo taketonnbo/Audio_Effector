@@ -1,5 +1,4 @@
 using System;
-using System.Globalization;
 using AudioEffector.Domain.ValueObjects;
 
 namespace AudioEffector.Domain.Entities;
@@ -20,11 +19,6 @@ public sealed class RecentTrackEntry
     public DateTime PlayedAt { get; }
 
     /// <summary>
-    /// 事前整形済みの再生日時表示文字列（yyyy/MM/dd HH:mm）
-    /// </summary>
-    public string PlayedAtDisplay { get; }
-
-    /// <summary>
     /// <see cref="RecentTrackEntry"/> を初期化します
     /// </summary>
     /// <param name="trackId">再生されたトラックID</param>
@@ -38,6 +32,5 @@ public sealed class RecentTrackEntry
 
         TrackId = trackId;
         PlayedAt = playedAt;
-        PlayedAtDisplay = playedAt.ToString("yyyy/MM/dd HH:mm", CultureInfo.InvariantCulture);
     }
 }

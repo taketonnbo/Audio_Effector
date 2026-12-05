@@ -121,9 +121,6 @@ public sealed class RankedTrackStat
     /// <summary>対象期間内の最終再生日時</summary>
     public DateTime LastPlayedAt { get; }
 
-    /// <summary>ランキング 1 位に対する再生回数比率（0〜100）</summary>
-    public double RatioPercent { get; }
-
     /// <summary>
     /// <see cref="RankedTrackStat"/> を初期化します
     /// </summary>
@@ -136,7 +133,6 @@ public sealed class RankedTrackStat
     /// <param name="playCount">再生回数</param>
     /// <param name="totalListeningDuration">累計再生時間</param>
     /// <param name="lastPlayedAt">最終再生日時</param>
-    /// <param name="ratioPercent">1 位対比の再生回数比率（0〜100）</param>
     public RankedTrackStat(
         int rank,
         TrackId trackId,
@@ -146,8 +142,7 @@ public sealed class RankedTrackStat
         string album,
         int playCount,
         TimeSpan totalListeningDuration,
-        DateTime lastPlayedAt,
-        double ratioPercent)
+        DateTime lastPlayedAt)
     {
         Rank = Math.Max(1, rank);
         TrackId = trackId;
@@ -158,7 +153,6 @@ public sealed class RankedTrackStat
         PlayCount = Math.Max(0, playCount);
         TotalListeningDuration = totalListeningDuration < TimeSpan.Zero ? TimeSpan.Zero : totalListeningDuration;
         LastPlayedAt = lastPlayedAt;
-        RatioPercent = Math.Clamp(ratioPercent, 0.0, 100.0);
     }
 }
 
@@ -182,11 +176,8 @@ public sealed class RankedArtistStat
     /// <summary>再生されたユニーク曲数</summary>
     public int UniqueTrackCount { get; }
 
-    /// <summary>アートワーク表示用の代表楽曲ファイルパス</summary>
-    public string? RepresentativeFilePath { get; }
-
-    /// <summary>ランキング 1 位に対する再生回数比率（0〜100）</summary>
-    public double RatioPercent { get; }
+    /// <summary>代表楽曲の一意識別ID</summary>
+    public TrackId? RepresentativeTrackId { get; }
 
     /// <summary>
     /// <see cref="RankedArtistStat"/> を初期化します
@@ -196,24 +187,21 @@ public sealed class RankedArtistStat
     /// <param name="playCount">再生回数</param>
     /// <param name="totalListeningDuration">累計再生時間</param>
     /// <param name="uniqueTrackCount">ユニーク再生曲数</param>
-    /// <param name="representativeFilePath">代表楽曲ファイルパス</param>
-    /// <param name="ratioPercent">1 位対比の再生回数比率（0〜100）</param>
+    /// <param name="representativeTrackId">代表楽曲の一意識別ID</param>
     public RankedArtistStat(
         int rank,
         string artistName,
         int playCount,
         TimeSpan totalListeningDuration,
         int uniqueTrackCount,
-        string? representativeFilePath,
-        double ratioPercent)
+        TrackId? representativeTrackId = null)
     {
         Rank = Math.Max(1, rank);
         ArtistName = artistName ?? string.Empty;
         PlayCount = Math.Max(0, playCount);
         TotalListeningDuration = totalListeningDuration < TimeSpan.Zero ? TimeSpan.Zero : totalListeningDuration;
         UniqueTrackCount = Math.Max(0, uniqueTrackCount);
-        RepresentativeFilePath = representativeFilePath;
-        RatioPercent = Math.Clamp(ratioPercent, 0.0, 100.0);
+        RepresentativeTrackId = representativeTrackId;
     }
 }
 
@@ -240,11 +228,8 @@ public sealed class RankedAlbumStat
     /// <summary>再生されたユニーク曲数</summary>
     public int UniqueTrackCount { get; }
 
-    /// <summary>カバーアート表示用の代表楽曲ファイルパス</summary>
-    public string? RepresentativeFilePath { get; }
-
-    /// <summary>ランキング 1 位に対する再生回数比率（0〜100）</summary>
-    public double RatioPercent { get; }
+    /// <summary>代表楽曲の一意識別ID</summary>
+    public TrackId? RepresentativeTrackId { get; }
 
     /// <summary>
     /// <see cref="RankedAlbumStat"/> を初期化します
@@ -255,8 +240,7 @@ public sealed class RankedAlbumStat
     /// <param name="playCount">再生回数</param>
     /// <param name="totalListeningDuration">累計再生時間</param>
     /// <param name="uniqueTrackCount">ユニーク再生曲数</param>
-    /// <param name="representativeFilePath">代表楽曲ファイルパス</param>
-    /// <param name="ratioPercent">1 位対比の再生回数比率（0〜100）</param>
+    /// <param name="representativeTrackId">代表楽曲の一意識別ID</param>
     public RankedAlbumStat(
         int rank,
         string albumTitle,
@@ -264,8 +248,7 @@ public sealed class RankedAlbumStat
         int playCount,
         TimeSpan totalListeningDuration,
         int uniqueTrackCount,
-        string? representativeFilePath,
-        double ratioPercent)
+        TrackId? representativeTrackId = null)
     {
         Rank = Math.Max(1, rank);
         AlbumTitle = albumTitle ?? string.Empty;
@@ -273,22 +256,15 @@ public sealed class RankedAlbumStat
         PlayCount = Math.Max(0, playCount);
         TotalListeningDuration = totalListeningDuration < TimeSpan.Zero ? TimeSpan.Zero : totalListeningDuration;
         UniqueTrackCount = Math.Max(0, uniqueTrackCount);
-        RepresentativeFilePath = representativeFilePath;
-        RatioPercent = Math.Clamp(ratioPercent, 0.0, 100.0);
+        RepresentativeTrackId = representativeTrackId;
     }
 }
 
 /// <summary>
-/// 日別・月別再生推移グラフの 1 データ点を表す集計モデル
+/// 日別・月別再生推移の 1 データ点を表す集計モデル
 /// </summary>
 public sealed class ListeningTrendPoint
 {
-    /// <summary>横軸表示ラベル（例: "05/01", "5月"）</summary>
-    public string Label { get; }
-
-    /// <summary>ツールチップ等に使用する詳細ラベル（例: "2026/05/01"）</summary>
-    public string DetailLabel { get; }
-
     /// <summary>バケット開始日時</summary>
     public DateTime BucketStart { get; }
 
@@ -298,57 +274,36 @@ public sealed class ListeningTrendPoint
     /// <summary>累計再生時間</summary>
     public TimeSpan TotalListeningDuration { get; }
 
-    /// <summary>最大再生回数に対するバー高さ比率（0.0〜1.0）</summary>
-    public double HeightRatio { get; }
-
     /// <summary>
     /// <see cref="ListeningTrendPoint"/> を初期化します
     /// </summary>
-    /// <param name="label">横軸表示ラベル</param>
-    /// <param name="detailLabel">詳細ラベル</param>
     /// <param name="bucketStart">バケット開始日時</param>
     /// <param name="playCount">再生回数</param>
     /// <param name="totalListeningDuration">累計再生時間</param>
-    /// <param name="heightRatio">最大値対比比率（0.0〜1.0）</param>
     public ListeningTrendPoint(
-        string label,
-        string detailLabel,
         DateTime bucketStart,
         int playCount,
-        TimeSpan totalListeningDuration,
-        double heightRatio)
+        TimeSpan totalListeningDuration)
     {
-        Label = label ?? string.Empty;
-        DetailLabel = detailLabel ?? string.Empty;
         BucketStart = bucketStart;
         PlayCount = Math.Max(0, playCount);
         TotalListeningDuration = totalListeningDuration < TimeSpan.Zero ? TimeSpan.Zero : totalListeningDuration;
-        HeightRatio = Math.Clamp(heightRatio, 0.0, 1.0);
     }
 }
 
 /// <summary>
-/// 時間帯別・曜日別のリスニング傾向グラフの 1 バケットを表す集計モデル
+/// 時間帯別・曜日別のリスニング傾向の 1 バケットを表す集計モデル
 /// </summary>
 public sealed class ListeningHabitBucket
 {
     /// <summary>バケットキー（時間帯は 0〜23、曜日は月曜=0〜日曜=6）</summary>
     public int Key { get; }
 
-    /// <summary>横軸表示ラベル</summary>
-    public string Label { get; }
-
-    /// <summary>詳細表示ラベル</summary>
-    public string DetailLabel { get; }
-
     /// <summary>再生回数</summary>
     public int PlayCount { get; }
 
     /// <summary>累計再生時間</summary>
     public TimeSpan TotalListeningDuration { get; }
-
-    /// <summary>最大再生回数に対するバー高さ比率（0.0〜1.0）</summary>
-    public double HeightRatio { get; }
 
     /// <summary>最も再生回数が多いピークバケットかどうか</summary>
     public bool IsPeak { get; }
@@ -357,33 +312,24 @@ public sealed class ListeningHabitBucket
     /// <see cref="ListeningHabitBucket"/> を初期化します
     /// </summary>
     /// <param name="key">バケットキー</param>
-    /// <param name="label">横軸表示ラベル</param>
-    /// <param name="detailLabel">詳細ラベル</param>
     /// <param name="playCount">再生回数</param>
     /// <param name="totalListeningDuration">累計再生時間</param>
-    /// <param name="heightRatio">最大値対比比率（0.0〜1.0）</param>
     /// <param name="isPeak">ピークバケットかどうか</param>
     public ListeningHabitBucket(
         int key,
-        string label,
-        string detailLabel,
         int playCount,
         TimeSpan totalListeningDuration,
-        double heightRatio,
         bool isPeak)
     {
         Key = key;
-        Label = label ?? string.Empty;
-        DetailLabel = detailLabel ?? string.Empty;
         PlayCount = Math.Max(0, playCount);
         TotalListeningDuration = totalListeningDuration < TimeSpan.Zero ? TimeSpan.Zero : totalListeningDuration;
-        HeightRatio = Math.Clamp(heightRatio, 0.0, 1.0);
         IsPeak = isPeak;
     }
 }
 
 /// <summary>
-/// 時間帯別および曜日別のリスニング傾向分布とピークインサイトを表す集計モデル
+/// 時間帯別および曜日別のリスニング傾向分布を表す集計モデル
 /// </summary>
 public sealed class ListeningHabitDistribution
 {
@@ -405,12 +351,6 @@ public sealed class ListeningHabitDistribution
     /// <summary>ピーク曜日の再生回数</summary>
     public int PeakDayOfWeekPlayCount { get; }
 
-    /// <summary>時間帯別傾向のピークインサイト文言</summary>
-    public string HourlyPeakInsight { get; }
-
-    /// <summary>曜日別傾向のピークインサイト文言</summary>
-    public string DayOfWeekPeakInsight { get; }
-
     /// <summary>
     /// <see cref="ListeningHabitDistribution"/> を初期化します
     /// </summary>
@@ -420,17 +360,13 @@ public sealed class ListeningHabitDistribution
     /// <param name="peakHourPlayCount">ピーク時間帯の再生回数</param>
     /// <param name="peakDayOfWeek">ピーク曜日</param>
     /// <param name="peakDayOfWeekPlayCount">ピーク曜日の再生回数</param>
-    /// <param name="hourlyPeakInsight">時間帯別インサイト文言</param>
-    /// <param name="dayOfWeekPeakInsight">曜日別インサイト文言</param>
     public ListeningHabitDistribution(
         IEnumerable<ListeningHabitBucket> hourlyBuckets,
         IEnumerable<ListeningHabitBucket> dayOfWeekBuckets,
         int? peakHour,
         int peakHourPlayCount,
         DayOfWeek? peakDayOfWeek,
-        int peakDayOfWeekPlayCount,
-        string hourlyPeakInsight,
-        string dayOfWeekPeakInsight)
+        int peakDayOfWeekPlayCount)
     {
         HourlyBuckets = hourlyBuckets?.ToList() ?? new List<ListeningHabitBucket>();
         DayOfWeekBuckets = dayOfWeekBuckets?.ToList() ?? new List<ListeningHabitBucket>();
@@ -438,8 +374,6 @@ public sealed class ListeningHabitDistribution
         PeakHourPlayCount = Math.Max(0, peakHourPlayCount);
         PeakDayOfWeek = peakDayOfWeek;
         PeakDayOfWeekPlayCount = Math.Max(0, peakDayOfWeekPlayCount);
-        HourlyPeakInsight = hourlyPeakInsight ?? string.Empty;
-        DayOfWeekPeakInsight = dayOfWeekPeakInsight ?? string.Empty;
     }
 }
 
