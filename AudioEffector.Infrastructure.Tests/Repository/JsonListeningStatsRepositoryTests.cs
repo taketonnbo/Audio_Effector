@@ -65,6 +65,8 @@ public sealed class JsonListeningStatsRepositoryTests : IDisposable
         ListeningStatsData loaded = sut.Load();
 
         // Assert
+        string rawJson = File.ReadAllText(statsPath);
+        Assert.Contains($"\"SchemaVersion\": {JsonListeningStatsRepository.CurrentSchemaVersion}", rawJson, StringComparison.Ordinal);
         Assert.Single(loaded.TrackStats);
         Assert.Single(loaded.PlayEvents);
         Assert.Equal(track.Id, loaded.TrackStats[0].TrackId);

@@ -20,9 +20,9 @@
 
 | プロパティ名 | 型 | 説明 | 表示箇所 | 実装プロパティ ([EqualizerPreset.cs](../../AudioEffector.Domain/Entities/EqualizerPreset.cs)) |
 | :--- | :--- | :--- | :---: | :--- |
-| **Name** | `string` | プリセット名称（例：Flat, Rock, Pop, ユーザー保存名） | プリセット選択コンボボックス | `EqualizerPreset.Name` |
-| **Bands** | `IReadOnlyList<FrequencyBand>` | 10バンドの周波数とGain値オブジェクトのリスト | 内部ドメインモデル | `EqualizerPreset.Bands` |
-| **Gains** | `List<float>` | 各周波数バンドのゲイン配列（JSONシリアライズ互換用） | 10バンドスライダー (`BandViewModel.Gain`) | `EqualizerPreset.Gains` |
+| **Id** | `EqualizerPresetId` | プリセットを一意に識別する強型付け GUID 識別子（リネーム後も同一性を維持） | 内部ドメインモデル・永続化DTO | `EqualizerPreset.Id` |
+| **Name** | `string` | プリセット名称（例：Flat, Rock, Pop, ユーザー保存名。`Rename` メソッドで変更） | プリセット選択コンボボックス | `EqualizerPreset.Name` |
+| **Bands** | `IReadOnlyList<FrequencyBand>` | 10バンドの周波数とGain値オブジェクトのリスト（`UpdateBandGain` メソッドで更新） | 内部ドメインモデル・10バンドスライダー | `EqualizerPreset.Bands` |
 | **IsCustom** | `bool` | ユーザーが作成・保存したカスタムプリセットかどうか | 削除可否判定等 | `EqualizerPreset.IsCustom` |
 
 ## 4. アクション（操作）定義

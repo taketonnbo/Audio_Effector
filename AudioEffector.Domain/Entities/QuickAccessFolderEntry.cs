@@ -1,6 +1,5 @@
 using System;
 using System.IO;
-using System.Text.Json.Serialization;
 
 namespace AudioEffector.Domain.Entities;
 
@@ -22,7 +21,6 @@ public class QuickAccessFolderEntry
     /// <summary>
     /// 画面表示用の名称（未設定時はフォルダ末尾名へフォールバック）を取得します
     /// </summary>
-    [JsonIgnore]
     public string DisplayName => !string.IsNullOrWhiteSpace(Name)
         ? Name.Trim()
         : GetFallbackFolderName(Path);

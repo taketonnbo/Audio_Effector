@@ -12,16 +12,6 @@ namespace AudioEffector.Domain.Entities;
 public sealed class TrackTagData
 {
     /// <summary>
-    /// 現行の永続化スキーマバージョン
-    /// </summary>
-    public const int CurrentSchemaVersion = 1;
-
-    /// <summary>
-    /// 永続化スキーマバージョン
-    /// </summary>
-    public int SchemaVersion { get; set; } = CurrentSchemaVersion;
-
-    /// <summary>
     /// 楽曲ID（<see cref="TrackId"/>）をキーとした正規化済みタグ名リストの辞書
     /// </summary>
     public Dictionary<TrackId, List<string>> TrackTags { get; }
@@ -35,15 +25,11 @@ public sealed class TrackTagData
     }
 
     /// <summary>
-    /// 指定されたタグ辞書とスキーマバージョンで <see cref="TrackTagData"/> を初期化します
+    /// 指定されたタグ辞書で <see cref="TrackTagData"/> を初期化します
     /// </summary>
     /// <param name="trackTags">楽曲IDごとのタグ一覧</param>
-    /// <param name="schemaVersion">スキーマバージョン</param>
-    public TrackTagData(
-        IDictionary<TrackId, List<string>>? trackTags,
-        int schemaVersion = CurrentSchemaVersion)
+    public TrackTagData(IDictionary<TrackId, List<string>>? trackTags)
     {
-        SchemaVersion = schemaVersion > 0 ? schemaVersion : CurrentSchemaVersion;
         TrackTags = new Dictionary<TrackId, List<string>>();
 
         if (trackTags == null)
@@ -204,7 +190,7 @@ public sealed class TrackTagData
     /// <returns>複製された <see cref="TrackTagData"/></returns>
     public TrackTagData Clone()
     {
-        var copy = new TrackTagData { SchemaVersion = SchemaVersion };
+        var copy = new TrackTagData();
         foreach (KeyValuePair<TrackId, List<string>> entry in TrackTags)
         {
             copy.TrackTags[entry.Key] = new List<string>(entry.Value);

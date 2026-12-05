@@ -1,6 +1,5 @@
 using System;
 using System.Globalization;
-using System.Text.Json.Serialization;
 
 namespace AudioEffector.Domain.Entities;
 
@@ -22,13 +21,11 @@ public class RecentScannedFolderEntry
     /// <summary>
     /// 画面表示用のフォルダ名（フォルダ末尾名）を取得します
     /// </summary>
-    [JsonIgnore]
     public string DisplayName => QuickAccessFolderEntry.GetFallbackFolderName(Path);
 
     /// <summary>
     /// ローカル時刻へ変換した最終スキャン日時文字列（未設定時は空文字）を取得します
     /// </summary>
-    [JsonIgnore]
     public string FormattedLastScannedAt => LastScannedAtUtc == default
         ? string.Empty
         : LastScannedAtUtc.ToLocalTime().ToString("yyyy/MM/dd HH:mm", CultureInfo.InvariantCulture);

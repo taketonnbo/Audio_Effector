@@ -487,9 +487,173 @@ public sealed class EqualizerApplicationServiceTests
             Assert.True(importResult.IsSuccess);
             Assert.Single(importResult.Value!);
             Assert.Equal("MyExport (2)", importResult.Value![0].Preset.Name);
+            Assert.NotEqual(original.Id, importResult.Value[0].Preset.Id);
             Assert.Equal(-2.0f, importResult.Value[0].PreampDb!.Value, 3);
-            Assert.Contains(allPresets, p => p.IsCustom && p.Name == "MyExport");
-            Assert.Contains(allPresets, p => p.IsCustom && p.Name == "MyExport (2)");
+            Assert.Contains(allPresets, p => p.IsCustom && p.Name == "MyExport" && p.Id == original.Id);
+            Assert.Contains(allPresets, p => p.IsCustom && p.Name == "MyExport (2)" && p.Id == importResult.Value[0].Preset.Id);
+        }
+        finally
+        {
+            if (System.IO.Directory.Exists(tempRoot))
+            {
+                System.IO.Directory.Delete(tempRoot, recursive: true);
+            }
+        }
+    }
+
+    /// <summary>
+    /// カスタムプリセットの保存・再読込およびリネーム後の再保存で EqualizerPresetId が永続化・維持され、同一 ID エントリが重複しないことを検証します。
+    /// </summary>
+    [Fact]
+    public async Task SaveCustomPresetAsync_保存とリネーム再保存時_EqualizerPresetIdが維持され重複しないこと()
+    {
+        // Arrange
+        string tempRoot = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"AudioEffector_EqId_{Guid.NewGuid():N}");
+        try
+        {
+            var provider = new DataDirectoryProvider(tempRoot);
+            var mockEngine = new Mock<IAudioEngine>();
+            var mockSettings = new Mock<ISettingsRepository>();
+            var mockEventBus = new Mock<IEventBus>();
+            var sut = new EqualizerApplicationService(
+                mockEngine.Object,
+                mockSettings.Object,
+                mockEventBus.Object,
+                legacyAudioService: null,
+                dataDirectoryProvider: provider);
+
+            var preset = CreateSamplePreset("OriginalName");
+            var originalId = preset.Id;
+
+            // Act
+            await sut.SaveCustomPresetAsync(preset);
+            var loadedFirst = (await sut.GetPresetsAsync()).Single(p => p.IsCustom);
+
+            loadedFirst.Rename("RenamedPreset");
+            await sut.SaveCustomPresetAsync(loadedFirst);
+            var loadedAfterRename = (await sut.GetPresetsAsync()).Where(p => p.IsCustom).ToList();
+
+            // Assert
+            Assert.Equal(originalId, loadedFirst.Id);
+            Assert.Single(loadedAfterRename);
+            Assert.Equal(originalId, loadedAfterRename[0].Id);
+            Assert.Equal("RenamedPreset", loadedAfterRename[0].Name);
+        }
+        finally
+        {
+            if (System.IO.Directory.Exists(tempRoot))
+            {
+                System.IO.Directory.Delete(tempRoot, recursive: true);
+            }
+        }
+    }
+
+    /// <summary>
+    /// 起動直後の CurrentPreset が GetPresetsAsync で返却される標準 Flat プリセットと同一の EqualizerPresetId を持つことを検証します。
+    /// </summary>
+    [Fact]
+    public async Task CurrentPreset_初期状態_標準Flatプリセットと同一Idを持つこと()
+    {
+        // Arrange
+        var mockEngine = new Mock<IAudioEngine>();
+        var mockSettings = new Mock<ISettingsRepository>();
+        var mockEventBus = new Mock<IEventBus>();
+        var sut = new EqualizerApplicationService(mockEngine.Object, mockSettings.Object, mockEventBus.Object);
+
+        // Act
+        var presets = await sut.GetPresetsAsync();
+        var builtInFlat = presets.Single(p => !p.IsCustom && p.Name == "Flat");
+
+        // Assert
+        Assert.Equal(builtInFlat.Id, sut.CurrentPreset.Id);
+        Assert.Equal(builtInFlat, sut.CurrentPreset);
+    }
+
+    /// <summary>
+    /// overwriteExisting: true でインポートした際、組み込みプリセット ID の流用や別名カスタムプリセットの上書き消滅・同名重複が発生しないことを検証します。
+    /// </summary>
+    [Fact]
+    public async Task ImportPresetsFromJsonAsync_上書き有効で組み込みIDおよび別名ID衝突時_新規ID採番され既存プリセットを破壊しないこと()
+    {
+        // Arrange
+        string tempRoot = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"AudioEffector_EqIdConflict_{Guid.NewGuid():N}");
+        string importPath = System.IO.Path.Combine(tempRoot, "conflict_import.json");
+        try
+        {
+            System.IO.Directory.CreateDirectory(tempRoot);
+            var provider = new DataDirectoryProvider(tempRoot);
+            var mockEngine = new Mock<IAudioEngine>();
+            var mockSettings = new Mock<ISettingsRepository>();
+            var mockEventBus = new Mock<IEventBus>();
+            var sut = new EqualizerApplicationService(
+                mockEngine.Object,
+                mockSettings.Object,
+                mockEventBus.Object,
+                legacyAudioService: null,
+                dataDirectoryProvider: provider);
+
+            var presetA = CreateSamplePreset("PresetA");
+            var presetB = CreateSamplePreset("PresetB");
+            await sut.SaveCustomPresetAsync(presetA);
+            await sut.SaveCustomPresetAsync(presetB);
+
+            var builtInFlat = (await sut.GetPresetsAsync()).Single(p => !p.IsCustom && p.Name == "Flat");
+
+            // 1) 組み込み Flat の ID を持つ別名エントリ
+            // 2) 既存 PresetA と同名だが別名 PresetB の ID を持つエントリ
+            // 3) 新規名 PresetC だが別名 PresetB の ID を持つエントリ
+            string json = $$"""
+            {
+              "Version": 1,
+              "Presets": [
+                {
+                  "Id": "{{builtInFlat.Id}}",
+                  "Name": "MyFlat",
+                  "GainsDb": [1, 0, 0, 0, 0, 0, 0, 0, 0, 1]
+                },
+                {
+                  "Id": "{{presetB.Id}}",
+                  "Name": "PresetA",
+                  "GainsDb": [2, 0, 0, 0, 0, 0, 0, 0, 0, 2]
+                },
+                {
+                  "Id": "{{presetB.Id}}",
+                  "Name": "PresetC",
+                  "GainsDb": [3, 0, 0, 0, 0, 0, 0, 0, 0, 3]
+                }
+              ]
+            }
+            """;
+            await System.IO.File.WriteAllTextAsync(importPath, json);
+
+            // Act
+            var importResult = await sut.ImportPresetsFromJsonAsync(importPath, overwriteExisting: true);
+            var allPresets = await sut.GetPresetsAsync();
+            var customPresets = allPresets.Where(p => p.IsCustom).ToList();
+
+            // Assert
+            Assert.True(importResult.IsSuccess);
+            Assert.Equal(3, importResult.Value!.Count);
+
+            // 全プリセットで ID 重複がないこと（組み込み含む）
+            Assert.Equal(allPresets.Count, allPresets.Select(p => p.Id).Distinct().Count());
+
+            // 組み込み Flat の ID が MyFlat に流用されていないこと
+            var myFlat = Assert.Single(customPresets, p => p.Name == "MyFlat");
+            Assert.NotEqual(builtInFlat.Id, myFlat.Id);
+
+            // PresetB が上書き消滅せず元の ID を維持していること
+            var preservedB = Assert.Single(customPresets, p => p.Name == "PresetB");
+            Assert.Equal(presetB.Id, preservedB.Id);
+
+            // PresetA が重複せず 1 件だけ存在し、新ゲインが反映されていること
+            var updatedA = Assert.Single(customPresets, p => p.Name == "PresetA");
+            Assert.NotEqual(presetB.Id, updatedA.Id);
+            Assert.Equal(2.0f, updatedA.Bands[0].Gain.Value);
+
+            // PresetC が PresetB とは別の ID で新規作成されていること
+            var importedC = Assert.Single(customPresets, p => p.Name == "PresetC");
+            Assert.NotEqual(presetB.Id, importedC.Id);
         }
         finally
         {

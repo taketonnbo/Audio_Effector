@@ -14,7 +14,7 @@ namespace AudioEffector.Infrastructure.Repository;
 /// </summary>
 public class JsonSettingsRepository : ISettingsRepository, IDisposable
 {
-    private static readonly JsonSerializerOptions _jsonOptions = new() { WriteIndented = true };
+    private static readonly JsonSerializerOptions _jsonOptions = SettingsFileDocument.SerializerOptions;
     private readonly string _filePath;
     private readonly IJsonFileLockHelper _fileLockHelper;
     private readonly Dictionary<string, string> _settings = new(StringComparer.OrdinalIgnoreCase);

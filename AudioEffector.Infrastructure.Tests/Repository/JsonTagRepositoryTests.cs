@@ -61,6 +61,8 @@ public sealed class JsonTagRepositoryTests : IDisposable
 
         // Assert
         Assert.True(File.Exists(filePath));
+        string rawJson = File.ReadAllText(filePath);
+        Assert.Contains($"\"SchemaVersion\": {JsonTagRepository.CurrentSchemaVersion}", rawJson, StringComparison.Ordinal);
         Assert.Equal(["Chill", "Night"], loaded.GetTags(trackIdA));
         Assert.Equal(["Drive"], loaded.GetTags(trackIdB));
     }

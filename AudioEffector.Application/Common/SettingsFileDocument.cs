@@ -8,6 +8,15 @@ namespace AudioEffector.Application.Common;
 /// <summary>アプリ設定とキー別設定を独立して保持する保存形式</summary>
 public sealed class SettingsFileDocument
 {
+    /// <summary>
+    /// 設定ファイル保存用の JSON シリアライズオプション（計算プロパティの読み取り専用出力を抑止）
+    /// </summary>
+    public static readonly JsonSerializerOptions SerializerOptions = new()
+    {
+        WriteIndented = true,
+        IgnoreReadOnlyProperties = true,
+    };
+
     /// <summary>アプリケーション全体の設定</summary>
     public AppSettings Settings { get; set; } = new();
 

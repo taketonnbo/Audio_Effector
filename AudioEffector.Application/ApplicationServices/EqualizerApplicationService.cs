@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Threading;
 using System.Threading.Tasks;
 using AudioEffector.Application.Common;
@@ -19,6 +20,15 @@ public class EqualizerApplicationService
 {
     private const string CUSTOM_PRESETS_SETTINGS_KEY = "Equalizer_CustomPresets";
     private const string PRESETS_FILE_NAME = "presets.json";
+    private static readonly EqualizerPresetId FlatPresetId = EqualizerPresetId.From("a1000001-0000-4000-8000-000000000001");
+    private static readonly EqualizerPresetId RockPresetId = EqualizerPresetId.From("a1000001-0000-4000-8000-000000000002");
+    private static readonly EqualizerPresetId PopPresetId = EqualizerPresetId.From("a1000001-0000-4000-8000-000000000003");
+    private static readonly EqualizerPresetId JazzPresetId = EqualizerPresetId.From("a1000001-0000-4000-8000-000000000004");
+    private static readonly EqualizerPresetId ClassicPresetId = EqualizerPresetId.From("a1000001-0000-4000-8000-000000000005");
+    private static readonly EqualizerPresetId ClubPresetId = EqualizerPresetId.From("a1000001-0000-4000-8000-000000000006");
+    private static readonly EqualizerPresetId VocalPresetId = EqualizerPresetId.From("a1000001-0000-4000-8000-000000000007");
+    private static readonly EqualizerPresetId TrebleBoostPresetId = EqualizerPresetId.From("a1000001-0000-4000-8000-000000000008");
+    private static readonly EqualizerPresetId BassBoostPresetId = EqualizerPresetId.From("a1000001-0000-4000-8000-000000000009");
     private static readonly JsonSerializerOptions _jsonOptions = new() { WriteIndented = true };
     private readonly IAudioEngine _audioEngine;
     private readonly IAudioService? _legacyAudioService;
@@ -101,7 +111,7 @@ public class EqualizerApplicationService
         _legacyAudioService = legacyAudioService;
         _dataDirectoryProvider = dataDirectoryProvider;
         _fileLockHelper = fileLockHelper;
-        _currentPreset = EqualizerPreset.CreateFlat();
+        _currentPreset = EqualizerPreset.CreateFlat("Flat", FlatPresetId);
 
         string appData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
         string folder = System.IO.Path.Combine(appData, "AudioEffector");
@@ -125,7 +135,10 @@ public class EqualizerApplicationService
         try
         {
             string json = System.IO.File.ReadAllText(filePath);
-            return JsonSerializer.Deserialize<List<EqualizerPreset>>(json) ?? CreateDefaultPresets();
+            List<PresetDto>? dtos = JsonSerializer.Deserialize<List<PresetDto>>(json);
+            return dtos is { Count: > 0 }
+                ? dtos.Select(dto => dto.ToEntity()).ToList()
+                : CreateDefaultPresets();
         }
         catch
         {
@@ -154,7 +167,8 @@ public class EqualizerApplicationService
             System.IO.Directory.CreateDirectory(directory);
         }
 
-        string json = JsonSerializer.Serialize(presets);
+        List<PresetDto> dtos = presets.Select(PresetDto.FromEntity).ToList();
+        string json = JsonSerializer.Serialize(dtos, _jsonOptions);
         if (_fileLockHelper != null)
         {
             using IDisposable fileLock = _fileLockHelper.AcquireLock(filePath);
@@ -168,7 +182,7 @@ public class EqualizerApplicationService
 
     private static List<EqualizerPreset> CreateDefaultPresets()
     {
-        return [new EqualizerPreset { Name = "フラット (Flat)", Gains = new List<float>(new float[16]) }];
+        return [EqualizerPreset.CreateFlat("フラット (Flat)", FlatPresetId)];
     }
 
     /// <summary>
@@ -336,15 +350,15 @@ public class EqualizerApplicationService
     {
         var presets = new List<EqualizerPreset>
         {
-            EqualizerPreset.CreateFlat(),
-            CreatePreset("Rock", 4.0f, 3.0f, 2.0f, 0.0f, -1.0f, -1.0f, 0.0f, 2.0f, 3.5f, 4.5f),
-            CreatePreset("Pop", -1.0f, 1.0f, 3.0f, 4.0f, 3.0f, 1.0f, -1.0f, -1.5f, -1.0f, -1.0f),
-            CreatePreset("Jazz", 3.0f, 2.0f, 1.0f, 2.0f, -1.0f, -1.0f, 0.0f, 1.5f, 2.5f, 3.5f),
-            CreatePreset("Classic", 4.5f, 3.5f, 2.5f, 1.5f, -1.0f, -1.0f, 0.0f, 2.0f, 3.0f, 4.0f),
-            CreatePreset("Club", 0.0f, 0.0f, 2.0f, 3.5f, 3.5f, 3.5f, 2.0f, 0.0f, 0.0f, 0.0f),
-            CreatePreset("Vocal", -2.0f, -3.0f, -2.0f, 1.0f, 3.5f, 4.0f, 3.5f, 2.0f, 0.0f, -2.0f),
-            CreatePreset("Treble Boost", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 2.5f, 4.0f, 5.5f, 7.0f),
-            CreatePreset("Bass Boost", 6.0f, 5.0f, 4.0f, 2.5f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f)
+            EqualizerPreset.CreateFlat("Flat", FlatPresetId),
+            CreatePreset(RockPresetId, "Rock", 4.0f, 3.0f, 2.0f, 0.0f, -1.0f, -1.0f, 0.0f, 2.0f, 3.5f, 4.5f),
+            CreatePreset(PopPresetId, "Pop", -1.0f, 1.0f, 3.0f, 4.0f, 3.0f, 1.0f, -1.0f, -1.5f, -1.0f, -1.0f),
+            CreatePreset(JazzPresetId, "Jazz", 3.0f, 2.0f, 1.0f, 2.0f, -1.0f, -1.0f, 0.0f, 1.5f, 2.5f, 3.5f),
+            CreatePreset(ClassicPresetId, "Classic", 4.5f, 3.5f, 2.5f, 1.5f, -1.0f, -1.0f, 0.0f, 2.0f, 3.0f, 4.0f),
+            CreatePreset(ClubPresetId, "Club", 0.0f, 0.0f, 2.0f, 3.5f, 3.5f, 3.5f, 2.0f, 0.0f, 0.0f, 0.0f),
+            CreatePreset(VocalPresetId, "Vocal", -2.0f, -3.0f, -2.0f, 1.0f, 3.5f, 4.0f, 3.5f, 2.0f, 0.0f, -2.0f),
+            CreatePreset(TrebleBoostPresetId, "Treble Boost", 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 2.5f, 4.0f, 5.5f, 7.0f),
+            CreatePreset(BassBoostPresetId, "Bass Boost", 6.0f, 5.0f, 4.0f, 2.5f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f)
         };
 
         // カスタムプリセットの読み込み
@@ -371,7 +385,7 @@ public class EqualizerApplicationService
         {
             await UpdatePresetsFileAsync(presets =>
             {
-                int index = presets.FindIndex(p => string.Equals(p.Name, preset.Name, StringComparison.OrdinalIgnoreCase));
+                int index = FindMatchingPresetIndex(presets, preset);
                 var dto = PresetDto.FromEntity(preset);
                 if (index >= 0)
                 {
@@ -390,7 +404,7 @@ public class EqualizerApplicationService
         await _settingsRepository.UpdateValueAsync(CUSTOM_PRESETS_SETTINGS_KEY, json =>
         {
             var presets = ReadCustomPresets(json);
-            int index = presets.FindIndex(p => string.Equals(p.Name, preset.Name, StringComparison.OrdinalIgnoreCase));
+            int index = FindMatchingPresetIndex(presets, preset);
             var dto = PresetDto.FromEntity(preset);
             if (index >= 0)
             {
@@ -533,13 +547,40 @@ public class EqualizerApplicationService
         IReadOnlyList<EqualizerPreset> existingPresets = await GetPresetsAsync(cancellationToken).ConfigureAwait(false);
         var existingNames = new HashSet<string>(existingPresets.Select(p => p.Name), StringComparer.OrdinalIgnoreCase);
         var builtInNames = new HashSet<string>(existingPresets.Where(p => !p.IsCustom).Select(p => p.Name), StringComparer.OrdinalIgnoreCase);
+        var builtInIds = new HashSet<EqualizerPresetId>(existingPresets.Where(p => !p.IsCustom).Select(p => p.Id));
+        var usedIds = new HashSet<EqualizerPresetId>(existingPresets.Select(p => p.Id));
+        var existingCustomIdByName = new Dictionary<string, EqualizerPresetId>(StringComparer.OrdinalIgnoreCase);
+        foreach (var existing in existingPresets.Where(p => p.IsCustom))
+        {
+            existingCustomIdByName[existing.Name] = existing.Id;
+        }
+
         var imported = new List<(EqualizerPreset Preset, float? PreampDb)>();
 
         foreach (var entry in parsed.Value)
         {
             string targetName = ResolveUniquePresetName(entry.Name, existingNames, builtInNames, overwriteExisting);
+            bool wasRenamed = !string.Equals(targetName, entry.Name, StringComparison.OrdinalIgnoreCase);
+            EqualizerPresetId? overwriteTargetId = overwriteExisting && existingCustomIdByName.TryGetValue(targetName, out var matchedId)
+                ? matchedId
+                : null;
+
+            bool preserveId = false;
+            if (!wasRenamed && entry.Id.HasValue && entry.Id.Value != Guid.Empty)
+            {
+                var candidateId = EqualizerPresetId.From(entry.Id.Value);
+                bool isBuiltInId = builtInIds.Contains(candidateId);
+                bool isSameOverwriteTarget = overwriteTargetId.HasValue && overwriteTargetId.Value == candidateId;
+                if (!isBuiltInId && (!usedIds.Contains(candidateId) || isSameOverwriteTarget))
+                {
+                    preserveId = true;
+                }
+            }
+
+            EqualizerPreset preset = entry.ToEntity(targetName, preserveId);
             existingNames.Add(targetName);
-            EqualizerPreset preset = entry.ToEntity(targetName);
+            usedIds.Add(preset.Id);
+            existingCustomIdByName[targetName] = preset.Id;
             await SaveCustomPresetAsync(preset, cancellationToken).ConfigureAwait(false);
             imported.Add((preset, entry.PreampDb));
         }
@@ -795,7 +836,18 @@ public class EqualizerApplicationService
     private static List<PresetDto> ReadCustomPresets(string? json) =>
         string.IsNullOrWhiteSpace(json) ? [] : JsonSerializer.Deserialize<List<PresetDto>>(json) ?? [];
 
-    private static EqualizerPreset CreatePreset(string name, params float[] gainsDb)
+    private static int FindMatchingPresetIndex(List<PresetDto> presets, EqualizerPreset target)
+    {
+        int idIndex = presets.FindIndex(p => p.Id.HasValue && p.Id.Value == target.Id.Value);
+        if (idIndex >= 0)
+        {
+            return idIndex;
+        }
+
+        return presets.FindIndex(p => string.Equals(p.Name, target.Name, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static EqualizerPreset CreatePreset(EqualizerPresetId id, string name, params float[] gainsDb)
     {
         var bands = new List<FrequencyBand>();
         for (int i = 0; i < EqualizerPreset.STANDARD_10_BAND_FREQUENCIES.Length; i++)
@@ -804,30 +856,40 @@ public class EqualizerApplicationService
             bands.Add(new FrequencyBand(EqualizerPreset.STANDARD_10_BAND_FREQUENCIES[i], Gain.FromDecibels(gain)));
         }
 
-        return new EqualizerPreset(name, bands, isCustom: false);
+        return new EqualizerPreset(id, name, bands, isCustom: false);
     }
 
     private sealed class PresetDto
     {
+        public Guid? Id { get; set; }
         public string Name { get; set; } = string.Empty;
         public List<float> GainsDb { get; set; } = [];
 
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public List<float>? Gains { get; set; }
+
         public static PresetDto FromEntity(EqualizerPreset preset) => new()
         {
+            Id = preset.Id.Value,
             Name = preset.Name,
             GainsDb = preset.Bands.Select(b => b.Gain.Value).ToList()
         };
 
         public EqualizerPreset ToEntity()
         {
+            List<float> sourceGains = GainsDb is { Count: > 0 } ? GainsDb : (Gains ?? []);
             var bands = new List<FrequencyBand>();
             for (int i = 0; i < EqualizerPreset.STANDARD_10_BAND_FREQUENCIES.Length; i++)
             {
-                float gain = i < GainsDb.Count ? GainsDb[i] : 0.0f;
+                float gain = i < sourceGains.Count ? sourceGains[i] : 0.0f;
                 bands.Add(new FrequencyBand(EqualizerPreset.STANDARD_10_BAND_FREQUENCIES[i], Gain.FromDecibels(gain)));
             }
 
-            return new EqualizerPreset(Name, bands, isCustom: true);
+            EqualizerPresetId presetId = Id.HasValue && Id.Value != Guid.Empty
+                ? EqualizerPresetId.From(Id.Value)
+                : EqualizerPresetId.New();
+
+            return new EqualizerPreset(presetId, Name, bands, isCustom: true);
         }
     }
 }

@@ -1129,8 +1129,8 @@ public sealed class TitleBarViewTests
         {
             ToggleBypassCommand = new RelayCommand(_ => IsEqualizerEnabled = !IsEqualizerEnabled);
             SelectPresetCommand = new RelayCommand(_ => { });
-            Presets.Add(new EqualizerPreset { Name = "Flat" });
-            Presets.Add(new EqualizerPreset { Name = "Rock" });
+            Presets.Add(EqualizerPreset.CreateFlat("Flat"));
+            Presets.Add(EqualizerPreset.CreateFlat("Rock"));
         }
 
         public ObservableCollection<EqualizerPreset> Presets { get; } = new();

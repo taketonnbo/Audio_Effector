@@ -18,61 +18,64 @@ public class EqualizerPreset : IEquatable<EqualizerPreset>
     private readonly List<FrequencyBand> _bands;
 
     /// <summary>
+    /// 一意のイコライザープリセットID
+    /// </summary>
+    public EqualizerPresetId Id { get; }
+
+    /// <summary>
     /// プリセット名
     /// </summary>
-    public string Name { get; set; }
+    public string Name { get; private set; }
 
     /// <summary>
     /// 周波数バンド設定一覧（読み取り専用）
     /// </summary>
-    [System.Text.Json.Serialization.JsonIgnore]
     public IReadOnlyList<FrequencyBand> Bands => _bands.AsReadOnly();
 
     /// <summary>
     /// ユーザー作成のカスタムプリセットかどうか
     /// </summary>
-    [System.Text.Json.Serialization.JsonIgnore]
-    public bool IsCustom { get; set; }
+    public bool IsCustom { get; }
 
     /// <summary>
     /// バンド数
     /// </summary>
-    [System.Text.Json.Serialization.JsonIgnore]
     public int BandCount => _bands.Count;
-
-    /// <summary>
-    /// 各周波数バンドのゲイン値（dB）のリスト（JSON・UIバインディング互換プロパティ）
-    /// </summary>
-    public List<float> Gains
-    {
-        get => _bands.Select(b => b.Gain.Value).ToList();
-        set
-        {
-            if (value != null && value.Count > 0)
-            {
-                for (int i = 0; i < value.Count && i < _bands.Count; i++)
-                {
-                    _bands[i] = _bands[i].WithGain(Gain.FromDecibels(value[i]));
-                }
-            }
-        }
-    }
 
     /// <summary>
     /// デフォルトコンストラクタ（Flatプリセットとして初期化）
     /// </summary>
-    public EqualizerPreset() : this("Flat", STANDARD_10_BAND_FREQUENCIES.Select(f => new FrequencyBand(f, Gain.Zero)), false)
+    public EqualizerPreset()
+        : this(EqualizerPresetId.New(), "Flat", STANDARD_10_BAND_FREQUENCIES.Select(f => new FrequencyBand(f, Gain.Zero)), false)
     {
     }
 
     /// <summary>
-    /// イコライザープリセットを初期化します
+    /// イコライザープリセットを初期化します（IDを新規採番）
     /// </summary>
     /// <param name="name">プリセット名</param>
     /// <param name="bands">周波数バンド設定コレクション</param>
     /// <param name="isCustom">カスタムプリセットフラグ</param>
     public EqualizerPreset(string name, IEnumerable<FrequencyBand> bands, bool isCustom = false)
+        : this(EqualizerPresetId.New(), name, bands, isCustom)
     {
+    }
+
+    /// <summary>
+    /// 指定されたIDでイコライザープリセットを初期化します
+    /// </summary>
+    /// <param name="id">プリセットID</param>
+    /// <param name="name">プリセット名</param>
+    /// <param name="bands">周波数バンド設定コレクション</param>
+    /// <param name="isCustom">カスタムプリセットフラグ</param>
+    public EqualizerPreset(EqualizerPresetId id, string name, IEnumerable<FrequencyBand> bands, bool isCustom = false)
+    {
+        if (id.Value == Guid.Empty)
+        {
+            throw new ArgumentException("EqualizerPresetIdに空のGUIDを指定することはできません", nameof(id));
+        }
+
+        Id = id;
         Name = string.IsNullOrWhiteSpace(name) ? "Flat" : name.Trim();
         ArgumentNullException.ThrowIfNull(bands);
 
@@ -83,6 +86,20 @@ public class EqualizerPreset : IEquatable<EqualizerPreset>
         {
             throw new ArgumentException("プリセットには少なくとも1つの周波数バンドが必要です", nameof(bands));
         }
+    }
+
+    /// <summary>
+    /// プリセット名を変更します
+    /// </summary>
+    /// <param name="newName">新しいプリセット名</param>
+    public void Rename(string newName)
+    {
+        if (string.IsNullOrWhiteSpace(newName))
+        {
+            throw new ArgumentException("プリセット名を空にすることはできません", nameof(newName));
+        }
+
+        Name = newName.Trim();
     }
 
     /// <summary>
@@ -104,11 +121,12 @@ public class EqualizerPreset : IEquatable<EqualizerPreset>
     /// フラット（全バンド0dB）な10バンドEQプリセットを生成します
     /// </summary>
     /// <param name="name">プリセット名（デフォルト: "Flat"）</param>
+    /// <param name="id">プリセットID（省略時は新規採番）</param>
     /// <returns>生成されたEqualizerPreset</returns>
-    public static EqualizerPreset CreateFlat(string name = "Flat")
+    public static EqualizerPreset CreateFlat(string name = "Flat", EqualizerPresetId? id = null)
     {
         var bands = STANDARD_10_BAND_FREQUENCIES.Select(freq => new FrequencyBand(freq, Gain.Zero));
-        return new EqualizerPreset(name, bands, isCustom: false);
+        return new EqualizerPreset(id ?? EqualizerPresetId.New(), name, bands, isCustom: false);
     }
 
     /// <summary>
@@ -117,8 +135,9 @@ public class EqualizerPreset : IEquatable<EqualizerPreset>
     /// <param name="name">プリセット名</param>
     /// <param name="gains">10要素のゲイン配列（dB）</param>
     /// <param name="isCustom">カスタムプリセットフラグ</param>
+    /// <param name="id">プリセットID（省略時は新規採番）</param>
     /// <returns>生成されたEqualizerPreset</returns>
-    public static EqualizerPreset Create10Band(string name, float[] gains, bool isCustom = false)
+    public static EqualizerPreset Create10Band(string name, float[] gains, bool isCustom = false, EqualizerPresetId? id = null)
     {
         ArgumentNullException.ThrowIfNull(gains);
         if (gains.Length != STANDARD_10_BAND_FREQUENCIES.Length)
@@ -130,11 +149,11 @@ public class EqualizerPreset : IEquatable<EqualizerPreset>
             .Select((freq, i) => new FrequencyBand(freq, Gain.FromDecibels(gains[i])))
             .ToList();
 
-        return new EqualizerPreset(name, bands, isCustom);
+        return new EqualizerPreset(id ?? EqualizerPresetId.New(), name, bands, isCustom);
     }
 
     /// <summary>
-    /// 同一性判定（プリセット名で比較）
+    /// 同一性判定（EqualizerPresetIdで比較）
     /// </summary>
     /// <param name="other">比較対象のEqualizerPreset</param>
     /// <returns>同一の場合はtrue、それ以外はfalse</returns>
@@ -142,7 +161,7 @@ public class EqualizerPreset : IEquatable<EqualizerPreset>
     {
         if (other is null) return false;
         if (ReferenceEquals(this, other)) return true;
-        return string.Equals(Name, other.Name, StringComparison.OrdinalIgnoreCase);
+        return Id.Equals(other.Id);
     }
 
     /// <summary>
@@ -156,7 +175,7 @@ public class EqualizerPreset : IEquatable<EqualizerPreset>
     /// ハッシュコードを取得します
     /// </summary>
     /// <returns>ハッシュコード</returns>
-    public override int GetHashCode() => StringComparer.OrdinalIgnoreCase.GetHashCode(Name);
+    public override int GetHashCode() => Id.GetHashCode();
 
     /// <summary>
     /// 文字列形式に変換します

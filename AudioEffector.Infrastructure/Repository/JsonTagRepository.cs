@@ -15,6 +15,11 @@ namespace AudioEffector.Infrastructure.Repository;
 /// </summary>
 public sealed class JsonTagRepository : ITagRepository
 {
+    /// <summary>
+    /// 現行の永続化スキーマバージョン
+    /// </summary>
+    internal const int CurrentSchemaVersion = 1;
+
     private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
     private readonly Func<string> _filePathResolver;
     private readonly IJsonFileLockHelper _fileLockHelper;
@@ -26,7 +31,7 @@ public sealed class JsonTagRepository : ITagRepository
 
     private sealed class TrackTagsFileDto
     {
-        public int SchemaVersion { get; set; } = TrackTagData.CurrentSchemaVersion;
+        public int SchemaVersion { get; set; } = CurrentSchemaVersion;
         public Dictionary<string, List<string?>?>? TrackTags { get; set; }
     }
 
@@ -139,10 +144,7 @@ public sealed class JsonTagRepository : ITagRepository
                 return new TrackTagData();
             }
 
-            var data = new TrackTagData
-            {
-                SchemaVersion = dto.SchemaVersion > 0 ? dto.SchemaVersion : TrackTagData.CurrentSchemaVersion,
-            };
+            var data = new TrackTagData();
 
             if (dto.TrackTags != null)
             {
@@ -174,10 +176,7 @@ public sealed class JsonTagRepository : ITagRepository
     private void WriteDataLocked(string filePath, TrackTagData data)
     {
         var dtoTrackTags = new Dictionary<string, List<string?>?>(StringComparer.OrdinalIgnoreCase);
-        var normalizedSnapshot = new TrackTagData
-        {
-            SchemaVersion = data.SchemaVersion > 0 ? data.SchemaVersion : TrackTagData.CurrentSchemaVersion,
-        };
+        var normalizedSnapshot = new TrackTagData();
 
         foreach (KeyValuePair<TrackId, List<string>> entry in data.TrackTags)
         {
@@ -206,7 +205,7 @@ public sealed class JsonTagRepository : ITagRepository
 
         var dto = new TrackTagsFileDto
         {
-            SchemaVersion = normalizedSnapshot.SchemaVersion,
+            SchemaVersion = CurrentSchemaVersion,
             TrackTags = dtoTrackTags,
         };
 

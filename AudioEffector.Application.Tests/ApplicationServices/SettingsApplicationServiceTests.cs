@@ -618,6 +618,11 @@ public sealed class SettingsApplicationServiceTests
             Assert.Single(persisted.RecentScannedFolders);
             Assert.Equal(@"D:\FLAC", persisted.RecentScannedFolders[0].Path);
             Assert.Equal(scannedAt, persisted.RecentScannedFolders[0].LastScannedAtUtc);
+
+            // 計算プロパティ（DisplayName / FormattedLastScannedAt）が JSON へ出力されないことを確認
+            string rawSettingsJson = File.ReadAllText(Path.Combine(tempDir, "settings.json"));
+            Assert.DoesNotContain("\"DisplayName\"", rawSettingsJson, StringComparison.Ordinal);
+            Assert.DoesNotContain("\"FormattedLastScannedAt\"", rawSettingsJson, StringComparison.Ordinal);
         }
         finally
         {
