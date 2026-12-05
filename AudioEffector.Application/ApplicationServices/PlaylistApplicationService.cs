@@ -26,7 +26,6 @@ public class PlaylistApplicationService
     private readonly ITrackRepository _trackRepository;
     private readonly IEventBus _eventBus;
     private readonly IFavoriteRepository? _favoriteRepository;
-    private bool _isLastLoadFailed;
 
     /// <summary>
     /// PlaylistApplicationServiceを初期化します
@@ -48,146 +47,16 @@ public class PlaylistApplicationService
     }
 
     /// <summary>
-    /// プレイリスト一覧をリポジトリから同期的に読み込み、成否を明示的に返します。
-    /// 読み込みに失敗した場合、再読み込みが成功するまで <see cref="SavePlaylists"/> による全件置換を保護します。
-    /// </summary>
-    /// <returns>読み込み結果（成功時はプレイリスト一覧、失敗時はエラーメッセージ）。</returns>
-    public Result<List<UserPlaylist>> TryLoadPlaylists()
-    {
-        try
-        {
-            IReadOnlyList<UserPlaylist> playlists = _playlistRepository.GetAllAsync().GetAwaiter().GetResult()
-                ?? Array.Empty<UserPlaylist>();
-            _isLastLoadFailed = false;
-            return Result.Success(playlists.ToList());
-        }
-        catch (Exception ex)
-        {
-            _isLastLoadFailed = true;
-            return Result.Failure<List<UserPlaylist>>($"プレイリストの読み込みに失敗しました: {ex.Message}");
-        }
-    }
-
-    /// <summary>
-    /// プレイリスト一覧をリポジトリから同期的に読み込みます
-    /// </summary>
-    /// <returns>プレイリスト一覧（読み込み失敗時は空リスト）</returns>
-    public List<UserPlaylist> LoadPlaylists()
-    {
-        Result<List<UserPlaylist>> result = TryLoadPlaylists();
-        return result.IsSuccess && result.Value is not null
-            ? result.Value
-            : new List<UserPlaylist>();
-    }
-
-    /// <summary>
-    /// プレイリスト一覧をリポジトリへ同期的に一括保存し、成否を返します。
-    /// 直近の読み込みが失敗している場合は、既存プレイリスト消失を防ぐため全件置換を実行せず失敗を返します。
-    /// </summary>
-    /// <param name="playlists">保存するプレイリスト一覧</param>
-    /// <returns>保存結果。</returns>
-    public Result TrySavePlaylists(List<UserPlaylist> playlists)
-    {
-        if (playlists == null)
-        {
-            return Result.Failure("保存対象のプレイリスト一覧が指定されていません。");
-        }
-
-        if (_isLastLoadFailed)
-        {
-            return Result.Failure("直近のプレイリスト読み込みに失敗しているため、既存データ保護のため全件保存を中止しました。再読み込み後に再試行してください。");
-        }
-
-        try
-        {
-            _playlistRepository.ReplaceAllAsync(playlists).GetAwaiter().GetResult();
-            return Result.Success();
-        }
-        catch (Exception ex)
-        {
-            return Result.Failure($"プレイリストの保存に失敗しました: {ex.Message}");
-        }
-    }
-
-    /// <summary>
-    /// プレイリスト一覧をリポジトリへ同期的に一括保存します
-    /// </summary>
-    /// <param name="playlists">保存するプレイリスト一覧</param>
-    public void SavePlaylists(List<UserPlaylist> playlists)
-    {
-        _ = TrySavePlaylists(playlists);
-    }
-
-    /// <summary>
-    /// 単一のプレイリストをリポジトリへ同期的に保存し、成否を返します。
+    /// 単一のプレイリストをリポジトリへ保存します。
     /// ディスク上の最新状態へ対象 ID のみマージするため、他プレイリストを消失させません。
     /// </summary>
     /// <param name="playlist">保存対象のプレイリスト。</param>
-    /// <returns>保存結果。</returns>
-    public Result TrySavePlaylist(UserPlaylist playlist)
+    /// <param name="cancellationToken">キャンセレーショントークン。</param>
+    /// <returns>非同期タスク。</returns>
+    public async Task SavePlaylistAsync(UserPlaylist playlist, CancellationToken cancellationToken = default)
     {
-        if (playlist == null)
-        {
-            return Result.Failure("保存対象のプレイリストが指定されていません。");
-        }
-
-        try
-        {
-            _playlistRepository.SaveAsync(playlist).GetAwaiter().GetResult();
-            return Result.Success();
-        }
-        catch (Exception ex)
-        {
-            return Result.Failure($"プレイリストの保存に失敗しました: {ex.Message}");
-        }
-    }
-
-    /// <summary>
-    /// 指定された ID のプレイリストをリポジトリから同期的に削除し、成否を返します。
-    /// </summary>
-    /// <param name="playlistId">削除対象のプレイリスト ID。</param>
-    /// <returns>削除結果。</returns>
-    public Result TryDeletePlaylist(PlaylistId playlistId)
-    {
-        try
-        {
-            _playlistRepository.DeleteAsync(playlistId).GetAwaiter().GetResult();
-            return Result.Success();
-        }
-        catch (Exception ex)
-        {
-            return Result.Failure($"プレイリストの削除に失敗しました: {ex.Message}");
-        }
-    }
-
-    /// <summary>
-    /// プレイリストの既存収録曲（<see cref="UserPlaylist.TrackIds"/>）の順序と未解決参照を保持したまま、
-    /// 指定された楽曲を重複なく末尾へ追加します。お気に入りリポジトリにはアクセスせず、読み取りエラー時は <see cref="Result{T}"/> で失敗を返します。
-    /// </summary>
-    /// <param name="playlist">編集対象のプレイリスト。</param>
-    /// <param name="tracksToAdd">追加する楽曲一覧。</param>
-    /// <returns>成功時は実際に追加された楽曲一覧、失敗時はエラーメッセージを含む結果。</returns>
-    public Result<IReadOnlyList<Track>> TryAddTracksPreservingOrder(UserPlaylist playlist, IEnumerable<Track> tracksToAdd)
-    {
-        if (playlist == null)
-        {
-            return Result.Failure<IReadOnlyList<Track>>("編集対象のプレイリストが指定されていません。");
-        }
-
-        if (tracksToAdd == null)
-        {
-            return Result.Failure<IReadOnlyList<Track>>("追加対象の楽曲一覧が指定されていません。");
-        }
-
-        try
-        {
-            IReadOnlyList<Track> added = AddTracksPreservingOrder(playlist, tracksToAdd);
-            return Result.Success(added);
-        }
-        catch (Exception ex)
-        {
-            return Result.Failure<IReadOnlyList<Track>>($"プレイリストへの楽曲追加準備に失敗しました: {ex.Message}");
-        }
+        ArgumentNullException.ThrowIfNull(playlist);
+        await _playlistRepository.SaveAsync(playlist, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -197,7 +66,7 @@ public class PlaylistApplicationService
     /// <param name="playlist">編集対象のプレイリスト。</param>
     /// <param name="tracksToAdd">追加する楽曲一覧。</param>
     /// <returns>実際に追加された楽曲の読み取り専用リスト。</returns>
-    public IReadOnlyList<Track> AddTracksPreservingOrder(UserPlaylist playlist, IEnumerable<Track> tracksToAdd)
+    public static IReadOnlyList<Track> AddTracksPreservingOrder(UserPlaylist playlist, IEnumerable<Track> tracksToAdd)
     {
         ArgumentNullException.ThrowIfNull(playlist);
         ArgumentNullException.ThrowIfNull(tracksToAdd);
@@ -281,50 +150,20 @@ public class PlaylistApplicationService
     /// <returns>プレイリストのリスト</returns>
     public async Task<IReadOnlyList<UserPlaylist>> GetAllPlaylistsAsync(CancellationToken cancellationToken = default)
     {
-        return await _playlistRepository.GetAllAsync(cancellationToken);
-    }
-
-    /// <summary>
-    /// 新しいプレイリストを作成します
-    /// </summary>
-    /// <param name="name">プレイリスト名</param>
-    /// <param name="cancellationToken">キャンセレーショントークン</param>
-    /// <returns>作成されたプレイリスト</returns>
-    public Task<UserPlaylist> CreatePlaylistAsync(string name, CancellationToken cancellationToken = default)
-    {
-        return CreatePlaylistAsync(name, initialTrackIds: null, cancellationToken);
-    }
-
-    /// <summary>
-    /// 任意の初期トラック ID 一覧を含めて新しいプレイリストを作成・永続化します。
-    /// </summary>
-    /// <param name="name">プレイリスト名（前後空白はトリムされ、空文字および上限超過は <see cref="ArgumentException"/>）。</param>
-    /// <param name="initialTrackIds">初期登録するトラック ID 一覧（省略または空の場合は空のプレイリストを作成）。</param>
-    /// <param name="cancellationToken">キャンセレーショントークン。</param>
-    /// <returns>作成されたプレイリスト。</returns>
-    public async Task<UserPlaylist> CreatePlaylistAsync(
-        string name,
-        IReadOnlyList<TrackId>? initialTrackIds,
-        CancellationToken cancellationToken = default)
-    {
-        PlaylistCreationResult result = await CreatePlaylistWithTracksAsync(
-            name,
-            initialTrackIds,
-            initialFilePaths: null,
-            cancellationToken).ConfigureAwait(false);
-        return result.Playlist;
+        return await _playlistRepository.GetAllAsync(cancellationToken).ConfigureAwait(false)
+            ?? Array.Empty<UserPlaylist>();
     }
 
     /// <summary>
     /// 指定されたプレイリスト名および任意の初期トラック（トラック ID・ファイルパス）から新しいプレイリストを作成・永続化します。
     /// 指定されたトラックが 1 件でもライブラリに存在しない場合は <see cref="KeyNotFoundException"/> をスローし、不完全なプレイリストを保存しません。
     /// </summary>
-    /// <param name="name">プレイリスト名（前後空白はトリムされます）。</param>
+    /// <param name="name">プレイリスト名（前後空白はトリムされ、空文字および上限超過は <see cref="ArgumentException"/>）。</param>
     /// <param name="initialTrackIds">初期登録するトラック ID 一覧（任意）。</param>
     /// <param name="initialFilePaths">初期登録する音声ファイル絶対パス一覧（任意）。</param>
     /// <param name="cancellationToken">キャンセレーショントークン。</param>
     /// <returns>作成されたプレイリスト・解決済み収録トラック一覧・重複スキップ一覧を含む結果。</returns>
-    public async Task<PlaylistCreationResult> CreatePlaylistWithTracksAsync(
+    public async Task<PlaylistCreationResult> CreatePlaylistAsync(
         string name,
         IReadOnlyList<TrackId>? initialTrackIds = null,
         IReadOnlyList<string>? initialFilePaths = null,
@@ -446,29 +285,13 @@ public class PlaylistApplicationService
     }
 
     /// <summary>
-    /// 指定されたIDのプレイリストを削除します
-    /// </summary>
-    /// <param name="id">プレイリストID</param>
-    /// <param name="cancellationToken">キャンセレーショントークン</param>
-    /// <returns>非同期タスク</returns>
-    public async Task DeletePlaylistAsync(PlaylistId id, CancellationToken cancellationToken = default)
-    {
-        var playlist = await _playlistRepository.GetByIdAsync(id, cancellationToken);
-        await _playlistRepository.DeleteAsync(id, cancellationToken);
-        if (playlist != null)
-        {
-            await _eventBus.PublishAsync(new PlaylistUpdatedEvent(playlist), cancellationToken);
-        }
-    }
-
-    /// <summary>
     /// 指定された ID のプレイリストを単一ロック区間内で削除・永続化し、削除前の最新プレイリスト情報を返します。
     /// 対象プレイリストが存在しない場合は削除処理およびイベント発行を行わず <see langword="null"/> を返します。
     /// </summary>
     /// <param name="id">削除対象のプレイリスト ID。</param>
     /// <param name="cancellationToken">キャンセレーショントークン。</param>
     /// <returns>削除されたプレイリストエンティティ（対象が存在しない場合は <see langword="null"/>）。</returns>
-    public async Task<UserPlaylist?> DeletePlaylistWithResultAsync(PlaylistId id, CancellationToken cancellationToken = default)
+    public async Task<UserPlaylist?> DeletePlaylistAsync(PlaylistId id, CancellationToken cancellationToken = default)
     {
         UserPlaylist? deleted = await _playlistRepository.DeleteAndReturnAsync(id, cancellationToken).ConfigureAwait(false);
         if (deleted is null)
@@ -478,85 +301,6 @@ public class PlaylistApplicationService
 
         await _eventBus.PublishAsync(new PlaylistUpdatedEvent(deleted), cancellationToken).ConfigureAwait(false);
         return deleted;
-    }
-
-    /// <summary>
-    /// プレイリストにトラックを追加します
-    /// </summary>
-    /// <param name="playlistId">プレイリストID</param>
-    /// <param name="trackId">追加するトラックID</param>
-    /// <param name="cancellationToken">キャンセレーショントークン</param>
-    /// <returns>追加後のプレイリスト（存在しない場合はnull）</returns>
-    public async Task<UserPlaylist?> AddTrackAsync(PlaylistId playlistId, TrackId trackId, CancellationToken cancellationToken = default)
-    {
-        var playlist = await _playlistRepository.UpdateAsync(playlistId, current =>
-        {
-            current.AddTrack(trackId);
-            return true;
-        }, cancellationToken);
-        if (playlist == null) return null;
-
-        await _eventBus.PublishAsync(new PlaylistUpdatedEvent(playlist), cancellationToken);
-        return playlist;
-    }
-
-    /// <summary>
-    /// プレイリストから指定インデックスのトラックを削除します
-    /// </summary>
-    /// <param name="playlistId">プレイリストID</param>
-    /// <param name="index">削除するトラックのインデックス</param>
-    /// <param name="cancellationToken">キャンセレーショントークン</param>
-    /// <returns>削除後のプレイリスト（存在しない場合はnull）</returns>
-    public async Task<UserPlaylist?> RemoveTrackAtAsync(PlaylistId playlistId, int index, CancellationToken cancellationToken = default)
-    {
-        bool removed = false;
-        var playlist = await _playlistRepository.UpdateAsync(playlistId, current => removed = current.RemoveAt(index), cancellationToken);
-        if (removed && playlist != null)
-        {
-            await _eventBus.PublishAsync(new PlaylistUpdatedEvent(playlist), cancellationToken);
-        }
-
-        return playlist;
-    }
-
-    /// <summary>
-    /// プレイリスト内のトラック順序を並び替えます
-    /// </summary>
-    /// <param name="playlistId">プレイリストID</param>
-    /// <param name="oldIndex">移動元インデックス</param>
-    /// <param name="newIndex">移動先インデックス</param>
-    /// <param name="cancellationToken">キャンセレーショントークン</param>
-    /// <returns>並び替え後のプレイリスト（存在しない場合はnull）</returns>
-    public async Task<UserPlaylist?> ReorderTrackAsync(
-        PlaylistId playlistId,
-        int oldIndex,
-        int newIndex,
-        CancellationToken cancellationToken = default)
-    {
-        var playlist = await _playlistRepository.UpdateAsync(playlistId, current =>
-        {
-            current.Reorder(oldIndex, newIndex);
-            return true;
-        }, cancellationToken);
-        if (playlist == null) return null;
-
-        await _eventBus.PublishAsync(new PlaylistUpdatedEvent(playlist), cancellationToken);
-        return playlist;
-    }
-
-    /// <summary>
-    /// 指定されたプレイリストへ複数トラックを一括追加し、1 回の排他ロックで原子的に永続化します。
-    /// </summary>
-    /// <param name="playlistId">編集対象のプレイリスト ID。</param>
-    /// <param name="trackIds">追加するトラック ID 一覧。</param>
-    /// <param name="cancellationToken">キャンセレーショントークン。</param>
-    /// <returns>更新結果（対象プレイリストが存在しない場合は <see langword="null"/>）。</returns>
-    public Task<PlaylistUpdateResult?> AddTracksAsync(
-        PlaylistId playlistId,
-        IReadOnlyList<TrackId> trackIds,
-        CancellationToken cancellationToken = default)
-    {
-        return AddTracksAsync(playlistId, trackIds, filePaths: null, cancellationToken);
     }
 
     /// <summary>
@@ -570,8 +314,8 @@ public class PlaylistApplicationService
     /// <returns>更新結果（対象プレイリストが存在しない場合は <see langword="null"/>）。</returns>
     public async Task<PlaylistUpdateResult?> AddTracksAsync(
         PlaylistId playlistId,
-        IReadOnlyList<TrackId>? trackIds,
-        IReadOnlyList<string>? filePaths,
+        IReadOnlyList<TrackId>? trackIds = null,
+        IReadOnlyList<string>? filePaths = null,
         CancellationToken cancellationToken = default)
     {
         bool hasTrackIds = trackIds is { Count: > 0 };
@@ -683,8 +427,8 @@ public class PlaylistApplicationService
     /// <returns>更新結果（対象プレイリストが存在しない場合は <see langword="null"/>）。</returns>
     public async Task<PlaylistUpdateResult?> RemoveTracksAsync(
         PlaylistId playlistId,
-        IReadOnlyList<int>? indices,
-        IReadOnlyList<TrackId>? trackIds,
+        IReadOnlyList<int>? indices = null,
+        IReadOnlyList<TrackId>? trackIds = null,
         CancellationToken cancellationToken = default)
     {
         bool hasIndices = indices is { Count: > 0 };
@@ -800,7 +544,7 @@ public class PlaylistApplicationService
     /// <param name="toIndex">移動先インデックス（0 始まり）。</param>
     /// <param name="cancellationToken">キャンセレーショントークン。</param>
     /// <returns>更新結果（対象プレイリストが存在しない場合は <see langword="null"/>）。</returns>
-    public async Task<PlaylistUpdateResult?> ReorderPlaylistTrackAsync(
+    public async Task<PlaylistUpdateResult?> ReorderTrackAsync(
         PlaylistId playlistId,
         int fromIndex,
         int toIndex,

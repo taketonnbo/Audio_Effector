@@ -4,6 +4,8 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
+using System.Threading;
+using System.Threading.Tasks;
 using AudioEffector.Domain.Entities;
 using AudioEffector.Domain.Repositories;
 using AudioEffector.Domain.ValueObjects;
@@ -21,7 +23,13 @@ public sealed class ListeningStatsApplicationService : IDisposable
     /// </summary>
     public const int DefaultTopCount = 5;
 
+    /// <summary>
+    /// 最近再生した曲の既定最大保持件数
+    /// </summary>
+    public const int DefaultRecentHistoryCount = 100;
+
     private readonly IListeningStatsRepository _repository;
+    private readonly IRecentTrackRepository? _recentTrackRepository;
     private readonly IAudioService _audioService;
     private readonly Func<DateTime> _clock;
     private bool _disposed;
@@ -42,12 +50,15 @@ public sealed class ListeningStatsApplicationService : IDisposable
     /// <param name="repository">リスニング統計リポジトリ</param>
     /// <param name="audioService">音声再生サービス</param>
     /// <param name="clock">現在時刻プロバイダ（省略時は <see cref="DateTime.Now"/>）</param>
+    /// <param name="recentTrackRepository">最近再生した曲リポジトリ（省略時は <paramref name="repository"/> が <see cref="IRecentTrackRepository"/> を実装していれば自動利用）</param>
     public ListeningStatsApplicationService(
         IListeningStatsRepository repository,
         IAudioService audioService,
-        Func<DateTime>? clock = null)
+        Func<DateTime>? clock = null,
+        IRecentTrackRepository? recentTrackRepository = null)
     {
         _repository = repository ?? throw new ArgumentNullException(nameof(repository));
+        _recentTrackRepository = recentTrackRepository ?? (repository as IRecentTrackRepository);
         _audioService = audioService ?? throw new ArgumentNullException(nameof(audioService));
         _clock = clock ?? (() => DateTime.Now);
 
@@ -233,6 +244,88 @@ public sealed class ListeningStatsApplicationService : IDisposable
 
         StatsReset?.Invoke();
         return true;
+    }
+
+    /// <summary>
+    /// 最近再生した曲の履歴一覧（新しい順）を取得します
+    /// </summary>
+    /// <param name="maxCount">取得する最大件数（既定 100 件）</param>
+    /// <param name="cancellationToken">キャンセレーショントークン</param>
+    /// <returns>再生履歴エントリ一覧（新しい順）</returns>
+    public async Task<IReadOnlyList<RecentTrackEntry>> GetRecentTracksAsync(
+        int maxCount = DefaultRecentHistoryCount,
+        CancellationToken cancellationToken = default)
+    {
+        if (_disposed || _recentTrackRepository == null || maxCount <= 0)
+        {
+            return Array.Empty<RecentTrackEntry>();
+        }
+
+        return await _recentTrackRepository
+            .GetRecentAsync(maxCount, cancellationToken)
+            .ConfigureAwait(false)
+            ?? Array.Empty<RecentTrackEntry>();
+    }
+
+    /// <summary>
+    /// 指定された楽曲を最近再生した曲の履歴先頭へ記録し、更新後の履歴一覧（新しい順）を返します
+    /// </summary>
+    /// <param name="trackId">再生された楽曲ID</param>
+    /// <param name="playedAt">再生日時</param>
+    /// <param name="maxCount">保持・返却する最大件数（既定 100 件）</param>
+    /// <param name="cancellationToken">キャンセレーショントークン</param>
+    /// <returns>更新後の再生履歴エントリ一覧（新しい順）</returns>
+    public async Task<IReadOnlyList<RecentTrackEntry>> RecordRecentTrackAsync(
+        TrackId trackId,
+        DateTime playedAt,
+        int maxCount = DefaultRecentHistoryCount,
+        CancellationToken cancellationToken = default)
+    {
+        if (_disposed || _recentTrackRepository == null || trackId.Value == Guid.Empty || maxCount <= 0)
+        {
+            return Array.Empty<RecentTrackEntry>();
+        }
+
+        return await _recentTrackRepository
+            .RecordPlayedAsync(trackId, playedAt, maxCount, cancellationToken)
+            .ConfigureAwait(false)
+            ?? Array.Empty<RecentTrackEntry>();
+    }
+
+    /// <summary>
+    /// 指定された楽曲を最近再生した曲の履歴から 1 件削除し、更新後の履歴一覧（新しい順）を返します
+    /// </summary>
+    /// <param name="trackId">削除対象の楽曲ID</param>
+    /// <param name="cancellationToken">キャンセレーショントークン</param>
+    /// <returns>更新後の再生履歴エントリ一覧（新しい順）</returns>
+    public async Task<IReadOnlyList<RecentTrackEntry>> RemoveRecentTrackAsync(
+        TrackId trackId,
+        CancellationToken cancellationToken = default)
+    {
+        if (_disposed || _recentTrackRepository == null || trackId.Value == Guid.Empty)
+        {
+            return Array.Empty<RecentTrackEntry>();
+        }
+
+        return await _recentTrackRepository
+            .RemoveAsync(trackId, cancellationToken)
+            .ConfigureAwait(false)
+            ?? Array.Empty<RecentTrackEntry>();
+    }
+
+    /// <summary>
+    /// 最近再生した曲の履歴をすべてクリアします（累計リスニング統計本体は保持されます）
+    /// </summary>
+    /// <param name="cancellationToken">キャンセレーショントークン</param>
+    /// <returns>非同期タスク</returns>
+    public async Task ClearRecentTracksAsync(CancellationToken cancellationToken = default)
+    {
+        if (_disposed || _recentTrackRepository == null)
+        {
+            return;
+        }
+
+        await _recentTrackRepository.ClearAsync(cancellationToken).ConfigureAwait(false);
     }
 
     private void OnTrackPlaybackEnded(Track track)
