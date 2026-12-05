@@ -12,16 +12,6 @@ namespace AudioEffector.Domain.Entities;
 public sealed class ListeningStatsData
 {
     /// <summary>
-    /// 現在のスキーマバージョン
-    /// </summary>
-    public const int CurrentSchemaVersion = 1;
-
-    /// <summary>
-    /// データスキーマバージョン
-    /// </summary>
-    public int SchemaVersion { get; set; } = CurrentSchemaVersion;
-
-    /// <summary>
     /// 楽曲別の累計統計リスト
     /// </summary>
     public List<TrackListeningStat> TrackStats { get; }
@@ -35,7 +25,7 @@ public sealed class ListeningStatsData
     /// 空の <see cref="ListeningStatsData"/> を初期化します
     /// </summary>
     public ListeningStatsData()
-        : this(new List<TrackListeningStat>(), new List<TrackPlayEvent>(), CurrentSchemaVersion)
+        : this(new List<TrackListeningStat>(), new List<TrackPlayEvent>())
     {
     }
 
@@ -44,13 +34,10 @@ public sealed class ListeningStatsData
     /// </summary>
     /// <param name="trackStats">楽曲別の累計統計一覧</param>
     /// <param name="playEvents">日時毎の再生履歴イベント一覧</param>
-    /// <param name="schemaVersion">スキーマバージョン</param>
     public ListeningStatsData(
         IEnumerable<TrackListeningStat>? trackStats,
-        IEnumerable<TrackPlayEvent>? playEvents,
-        int schemaVersion = CurrentSchemaVersion)
+        IEnumerable<TrackPlayEvent>? playEvents)
     {
-        SchemaVersion = schemaVersion > 0 ? schemaVersion : CurrentSchemaVersion;
         TrackStats = trackStats?.ToList() ?? new List<TrackListeningStat>();
         PlayEvents = playEvents?.ToList() ?? new List<TrackPlayEvent>();
     }
@@ -78,7 +65,6 @@ public sealed class ListeningStatsData
     {
         return new ListeningStatsData(
             TrackStats.Select(stat => stat.Clone()),
-            PlayEvents.Select(ev => ev.Clone()),
-            SchemaVersion);
+            PlayEvents.Select(ev => ev.Clone()));
     }
 }
