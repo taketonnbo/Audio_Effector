@@ -487,9 +487,57 @@ public sealed class EqualizerApplicationServiceTests
             Assert.True(importResult.IsSuccess);
             Assert.Single(importResult.Value!);
             Assert.Equal("MyExport (2)", importResult.Value![0].Preset.Name);
+            Assert.NotEqual(original.Id, importResult.Value[0].Preset.Id);
             Assert.Equal(-2.0f, importResult.Value[0].PreampDb!.Value, 3);
-            Assert.Contains(allPresets, p => p.IsCustom && p.Name == "MyExport");
-            Assert.Contains(allPresets, p => p.IsCustom && p.Name == "MyExport (2)");
+            Assert.Contains(allPresets, p => p.IsCustom && p.Name == "MyExport" && p.Id == original.Id);
+            Assert.Contains(allPresets, p => p.IsCustom && p.Name == "MyExport (2)" && p.Id == importResult.Value[0].Preset.Id);
+        }
+        finally
+        {
+            if (System.IO.Directory.Exists(tempRoot))
+            {
+                System.IO.Directory.Delete(tempRoot, recursive: true);
+            }
+        }
+    }
+
+    /// <summary>
+    /// カスタムプリセットの保存・再読込およびリネーム後の再保存で EqualizerPresetId が永続化・維持され、同一 ID エントリが重複しないことを検証します。
+    /// </summary>
+    [Fact]
+    public async Task SaveCustomPresetAsync_保存とリネーム再保存時_EqualizerPresetIdが維持され重複しないこと()
+    {
+        // Arrange
+        string tempRoot = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"AudioEffector_EqId_{Guid.NewGuid():N}");
+        try
+        {
+            var provider = new DataDirectoryProvider(tempRoot);
+            var mockEngine = new Mock<IAudioEngine>();
+            var mockSettings = new Mock<ISettingsRepository>();
+            var mockEventBus = new Mock<IEventBus>();
+            var sut = new EqualizerApplicationService(
+                mockEngine.Object,
+                mockSettings.Object,
+                mockEventBus.Object,
+                legacyAudioService: null,
+                dataDirectoryProvider: provider);
+
+            var preset = CreateSamplePreset("OriginalName");
+            var originalId = preset.Id;
+
+            // Act
+            await sut.SaveCustomPresetAsync(preset);
+            var loadedFirst = (await sut.GetPresetsAsync()).Single(p => p.IsCustom);
+
+            loadedFirst.Rename("RenamedPreset");
+            await sut.SaveCustomPresetAsync(loadedFirst);
+            var loadedAfterRename = (await sut.GetPresetsAsync()).Where(p => p.IsCustom).ToList();
+
+            // Assert
+            Assert.Equal(originalId, loadedFirst.Id);
+            Assert.Single(loadedAfterRename);
+            Assert.Equal(originalId, loadedAfterRename[0].Id);
+            Assert.Equal("RenamedPreset", loadedAfterRename[0].Name);
         }
         finally
         {

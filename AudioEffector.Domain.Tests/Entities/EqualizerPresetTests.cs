@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
 using AudioEffector.Domain.Entities;
 using AudioEffector.Domain.ValueObjects;
 using Xunit;
@@ -96,37 +97,81 @@ public class EqualizerPresetTests
     }
 
     /// <summary>
-    /// Gainsプロパティを通じてリストでの値取得および一括更新が正しくバンド設定に反映されるかを検証します。
+    /// Rename を呼び出した場合、プリセット名が更新されつつ EqualizerPresetId と同一性が維持されることを検証します。
     /// </summary>
     [Fact]
-    public void Gainsプロパティ_リストでの値取得と一括更新_各バンドのゲイン値と連動すること()
+    public void Rename_有効なプリセット名_名前が更新され同一性が維持されること()
     {
         // Arrange
-        var sut = EqualizerPreset.CreateFlat();
-        var newGains = new List<float> { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 };
+        var presetId = EqualizerPresetId.New();
+        var sut = EqualizerPreset.CreateFlat("Before", presetId);
+        var sameIdOtherName = EqualizerPreset.CreateFlat("Other", presetId);
 
         // Act
-        sut.Gains = newGains;
-        var actualGains = sut.Gains;
+        sut.Rename("  After  ");
 
         // Assert
-        Assert.Equal(newGains, actualGains);
-        Assert.Equal(1.0f, sut.Bands[0].Gain.Value);
-        Assert.Equal(10.0f, sut.Bands[9].Gain.Value);
+        Assert.Equal("After", sut.Name);
+        Assert.Equal(presetId, sut.Id);
+        Assert.True(sut.Equals(sameIdOtherName));
+        Assert.Equal(sameIdOtherName.GetHashCode(), sut.GetHashCode());
     }
 
     /// <summary>
-    /// 同一の名称（大文字小文字不問）を持つEqualizerPreset同士が等価と判定されるかを検証します。
+    /// 空白または空文字で Rename を呼び出した場合、ArgumentException がスローされることを検証します。
     /// </summary>
-    [Fact]
-    public void Equals_同一名称_大文字小文字問わず等価と判定されること()
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    public void Rename_空文字または空白_ArgumentExceptionをスローすること(string invalidName)
     {
         // Arrange
-        var sut1 = EqualizerPreset.CreateFlat("Jazz");
-        var sut2 = EqualizerPreset.CreateFlat("JAZZ");
+        var sut = EqualizerPreset.CreateFlat();
+
+        // Act & Assert
+        Assert.Throws<ArgumentException>(() => sut.Rename(invalidName));
+    }
+
+    /// <summary>
+    /// 同一の EqualizerPresetId を持つインスタンス同士は名前が異なっても等価と判定され、異なる ID で同名の場合は非等価と判定されることを検証します。
+    /// </summary>
+    [Fact]
+    public void Equals_Idベース判定_同一Idは等価で異なるIdは同名でも非等価と判定されること()
+    {
+        // Arrange
+        var sharedId = EqualizerPresetId.New();
+        var sut1 = EqualizerPreset.CreateFlat("Jazz", sharedId);
+        var sut2 = EqualizerPreset.CreateFlat("Acoustic", sharedId);
+        var differentIdSameName = EqualizerPreset.CreateFlat("Jazz");
 
         // Act & Assert
         Assert.True(sut1.Equals(sut2));
         Assert.Equal(sut1.GetHashCode(), sut2.GetHashCode());
+        Assert.False(sut1.Equals(differentIdSameName));
+    }
+
+    /// <summary>
+    /// AudioEffector.Domain アセンブリ全体に System.Text.Json 属性および SchemaVersion メンバーが存在しないことを検証します。
+    /// </summary>
+    [Fact]
+    public void Domain層アセンブリ_永続化シリアライズ属性とSchemaVersionが存在しないこと()
+    {
+        // Arrange
+        Assembly domainAssembly = typeof(EqualizerPreset).Assembly;
+
+        // Act
+        Type[] types = domainAssembly.GetTypes();
+        var jsonAttributedMembers = types
+            .SelectMany(t => t.GetMembers(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly))
+            .Where(m => m.GetCustomAttributes(inherit: false).Any(attr => attr.GetType().Namespace?.StartsWith("System.Text.Json", StringComparison.Ordinal) == true))
+            .ToList();
+        var schemaVersionMembers = types
+            .SelectMany(t => t.GetMembers(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly))
+            .Where(m => m.Name.Contains("SchemaVersion", StringComparison.Ordinal))
+            .ToList();
+
+        // Assert
+        Assert.Empty(jsonAttributedMembers);
+        Assert.Empty(schemaVersionMembers);
     }
 }

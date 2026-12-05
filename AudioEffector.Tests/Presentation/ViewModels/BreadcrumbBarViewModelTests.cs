@@ -303,8 +303,8 @@ public sealed class BreadcrumbBarViewModelTests
     public void Equalizer_プリセット表示と兄弟ドロップダウン選択時_プリセット直接切替ができること()
     {
         // Arrange
-        var flat = new EqualizerPreset { Name = "Flat" };
-        var bass = new EqualizerPreset { Name = "Bass Boost" };
+        var flat = EqualizerPreset.CreateFlat("Flat");
+        var bass = EqualizerPreset.CreateFlat("Bass Boost");
         var context = new FakeBreadcrumbContext
         {
             CurrentViewType = ViewType.Equalizer,
