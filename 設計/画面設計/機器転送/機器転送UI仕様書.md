@@ -89,3 +89,5 @@ PC側アルバム一覧 `ListBox` には `VirtualizingStackPanel.IsVirtualizing=
 - 共通スタイル同期（#751）: DeviceSyncView.xaml の接続機器選択 ComboBox からローカルスタイル・インライン色指定を撤去し NeonComboBoxStyle へ統一。
 - 共通スタイル同期（#752）: `DeviceSyncView.xaml` の接続種別バッジを `StatusBadgeBorderStyle`、フォルダ一覧行を `StandardListBoxItemStyle` へ統一。
 - 内部型同期（#818）: `Track.FilePath` の `AudioPath` 値オブジェクト統一に伴い `DeviceBrowserViewModel` のファイル名・パス取得を適合（UI 仕様への変更なし）。
+
+- レイヤー境界分離同期（#820）: `DeviceBrowserViewModel` の直接ファイルシステム操作を `IFileSystemService` ポート経由へ移譲（UI 仕様への変更なし）。

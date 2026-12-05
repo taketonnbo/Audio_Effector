@@ -86,3 +86,5 @@
 - [DeviceManagerViewModel](../../../AudioEffector/Presentation/ViewModels/DeviceManagerViewModel.cs)（`AudioPath.SupportedExtensions` 一元参照による `.aif`・`.opus`・`.dsf`・`.dff` 含む全対応音声認識、#542 / #562）
 - テーマトークン同期（#746）: `DeviceManagerDialog.xaml` のアルバム／トラック削除ボタン前景色直書きを `DangerBrush` へ統一。
 - 共通スタイル同期（#750）: `DeviceManagerDialog.xaml` のインラインボタンを `IconButtonStyle` / `SecondaryButtonStyle` へ統一。
+
+- レイヤー境界分離同期（#820）: `DeviceManagerViewModel` のディレクトリ列挙・存在確認・作成・削除等の直接ファイルシステム操作を `IFileSystemService` ポート経由へ移譲（UI 仕様への変更なし）。

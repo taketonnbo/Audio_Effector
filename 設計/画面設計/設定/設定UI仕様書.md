@@ -114,3 +114,5 @@
 - 共通スタイル同期（#750）: `SettingsDialog.xaml`（`SecondaryButtonStyle` / `DestructiveButtonStyle`）・`DataMigrationDialog.xaml`・`EqualizerAutoSwitchSettingsDialog.xaml` のインラインボタンを共通ボタンスタイルへ統一。
 - 共通スタイル同期（#751）: `SettingsDialog.xaml` の全 13 個の `ComboBox` を `NeonComboBoxStyle`、全 3 個の `TextBox` を `StandardTextBoxStyle` へ統一。
 - 共通スタイル同期（#752）: `SettingsDialog.xaml` のカテゴリナビゲーション行コンテナを `StandardListBoxItemStyle` へ統一。
+
+- レイヤー境界分離同期（#820）: `SettingsViewModel` の自動起動設定・ディレクトリ操作を `IStartupManager` / `IFileSystemService` ポート経由へ移譲（UI 仕様への変更なし）。
