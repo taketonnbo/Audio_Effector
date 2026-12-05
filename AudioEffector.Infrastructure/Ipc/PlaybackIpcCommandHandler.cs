@@ -2179,7 +2179,7 @@ public sealed class PlaybackIpcCommandHandler : IAppIpcCommandHandler
             Artist: track.Artist,
             Album: track.Album,
             DurationSeconds: Math.Round(track.Duration.TotalSeconds, 3),
-            DurationString: track.DurationString,
+            DurationString: FormatDuration(track.Duration),
             FilePath: track.FilePath);
     }
 

@@ -70,7 +70,7 @@ public sealed record TrackSummaryDto(
             Artist: track.Artist,
             Album: track.Album,
             DurationSeconds: Math.Round(track.Duration.TotalSeconds, 3),
-            DurationString: track.DurationString,
+            DurationString: FormatDuration(track.Duration),
             TrackNumber: track.TrackNumber,
             Year: track.Year,
             Genre: track.Genre,
@@ -80,6 +80,14 @@ public sealed record TrackSummaryDto(
             BitsPerSample: track.BitsPerSample,
             IsFavorite: track.IsFavorite,
             FilePath: track.FilePath);
+    }
+
+    private static string FormatDuration(TimeSpan duration)
+    {
+        TimeSpan normalized = duration < TimeSpan.Zero ? TimeSpan.Zero : duration;
+        return normalized.TotalHours >= 1
+            ? normalized.ToString(@"h\:mm\:ss", CultureInfo.InvariantCulture)
+            : normalized.ToString(@"mm\:ss", CultureInfo.InvariantCulture);
     }
 }
 
