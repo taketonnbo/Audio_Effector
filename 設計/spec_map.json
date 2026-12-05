@@ -1,5 +1,5 @@
 {
-  "$schema_version": "1.2",
+  "$schema_version": "1.3",
   "description": "Audio Effector のソースコード変更と更新確認対象となる設計仕様書（設計/）の対応マップ（命名規則ベースのワイルドカード定義。通常の改修・補助クラス追加では更新不要）",
   "ignore_patterns": [
     "AudioEffector.Tests/**",
@@ -710,20 +710,11 @@
     },
     {
       "id": "lyrics",
-      "name": "歌詞表示・LRC解析（コアロジック・UI）",
+      "name": "歌詞表示（UI）",
       "code_patterns": [
-        "AudioEffector.Domain/**/*Lyric*",
-        "AudioEffector.Domain/**/*Lrc*",
-        "AudioEffector.Application/**/*Lyric*",
-        "AudioEffector.Application/**/*Lrc*",
-        "AudioEffector.Infrastructure/Lyrics/**",
         "AudioEffector/Presentation/**/*Lyric*"
       ],
       "exclude_patterns": [
-        "AudioEffector.Domain/**/*LyricsForcedAligner*",
-        "AudioEffector.Domain/**/*LrcGeneration*",
-        "AudioEffector.Application/**/*LrcGeneration*",
-        "AudioEffector.Infrastructure/LrcGeneration/**",
         "AudioEffector/Presentation/**/*LrcGenerator*"
       ],
       "primary_specs": [
@@ -732,10 +723,34 @@
       ],
       "related_specs": [
         "設計/ユースケース/01_楽曲再生・再生制御.md",
+        "設計/詳細設計/アーキテクチャ/プレゼンテーション層詳細設計書.md"
+      ]
+    },
+    {
+      "id": "lyrics-backend",
+      "name": "歌詞表示・LRC解析（バックエンド）",
+      "code_patterns": [
+        "AudioEffector.Domain/**/*Lyric*",
+        "AudioEffector.Domain/**/*Lrc*",
+        "AudioEffector.Application/**/*Lyric*",
+        "AudioEffector.Application/**/*Lrc*",
+        "AudioEffector.Infrastructure/Lyrics/**"
+      ],
+      "exclude_patterns": [
+        "AudioEffector.Domain/**/*LyricsForcedAligner*",
+        "AudioEffector.Domain/**/*LrcGeneration*",
+        "AudioEffector.Application/**/*LrcGeneration*",
+        "AudioEffector.Infrastructure/LrcGeneration/**"
+      ],
+      "primary_specs": [
+        "設計/機能仕様/歌詞表示機能.md"
+      ],
+      "related_specs": [
+        "設計/画面設計/歌詞表示/歌詞表示UI仕様書.md",
+        "設計/ユースケース/01_楽曲再生・再生制御.md",
         "設計/詳細設計/アーキテクチャ/ドメイン層詳細設計書.md",
         "設計/詳細設計/アーキテクチャ/アプリケーション層詳細設計書.md",
-        "設計/詳細設計/アーキテクチャ/インフラストラクチャ層詳細設計書.md",
-        "設計/詳細設計/アーキテクチャ/プレゼンテーション層詳細設計書.md"
+        "設計/詳細設計/アーキテクチャ/インフラストラクチャ層詳細設計書.md"
       ]
     },
     {
@@ -927,6 +942,237 @@
         "設計/画面設計/全体レイアウト・ペイン構成/全体レイアウト・ペイン構成UI仕様書.md",
         "設計/デザインシステム/02_共通コントロールスタイル仕様書.md",
         "設計/詳細設計/アーキテクチャ/プレゼンテーション層詳細設計書.md"
+      ],
+      "related_specs": [
+        "設計/詳細設計/アーキテクチャ/アーキテクチャ全体設計書.md"
+      ]
+    },
+    {
+      "id": "domain-entity-track",
+      "name": "主要オブジェクト: 楽曲 (Track)",
+      "code_patterns": [
+        "AudioEffector.Domain/Entities/Track.cs"
+      ],
+      "primary_specs": [
+        "設計/主要オブジェクト/01_楽曲_Track.md",
+        "設計/詳細設計/アーキテクチャ/ドメイン層詳細設計書.md"
+      ],
+      "related_specs": [
+        "設計/主要オブジェクト/index.md",
+        "設計/ユースケース/02_楽曲ライブラリ管理.md"
+      ]
+    },
+    {
+      "id": "domain-entity-album",
+      "name": "主要オブジェクト: アルバム (Album)",
+      "code_patterns": [
+        "AudioEffector.Domain/Entities/Album.cs"
+      ],
+      "primary_specs": [
+        "設計/主要オブジェクト/02_アルバム_Album.md",
+        "設計/詳細設計/アーキテクチャ/ドメイン層詳細設計書.md"
+      ],
+      "related_specs": [
+        "設計/主要オブジェクト/index.md",
+        "設計/ユースケース/02_楽曲ライブラリ管理.md"
+      ]
+    },
+    {
+      "id": "domain-entity-playlist",
+      "name": "主要オブジェクト: プレイリスト (UserPlaylist)",
+      "code_patterns": [
+        "AudioEffector.Domain/Entities/UserPlaylist.cs"
+      ],
+      "primary_specs": [
+        "設計/主要オブジェクト/03_プレイリスト_UserPlaylist.md",
+        "設計/詳細設計/アーキテクチャ/ドメイン層詳細設計書.md"
+      ],
+      "related_specs": [
+        "設計/主要オブジェクト/index.md",
+        "設計/ユースケース/03_プレイリスト管理.md"
+      ]
+    },
+    {
+      "id": "domain-entity-equalizer-preset",
+      "name": "主要オブジェクト: エフェクトプリセット (EqualizerPreset)",
+      "code_patterns": [
+        "AudioEffector.Domain/Entities/EqualizerPreset.cs"
+      ],
+      "primary_specs": [
+        "設計/主要オブジェクト/05_エフェクトプリセット_EqualizerPreset.md",
+        "設計/詳細設計/アーキテクチャ/ドメイン層詳細設計書.md"
+      ],
+      "related_specs": [
+        "設計/主要オブジェクト/index.md",
+        "設計/ユースケース/04_イコライザー・エフェクト.md"
+      ]
+    },
+    {
+      "id": "domain-entity-device",
+      "name": "主要オブジェクト: 接続機器 (DeviceAlbum / DeviceTrack)",
+      "code_patterns": [
+        "AudioEffector.Domain/Entities/DataTransfer/DeviceAlbum.cs",
+        "AudioEffector.Domain/Entities/DataTransfer/DeviceTrack.cs"
+      ],
+      "primary_specs": [
+        "設計/主要オブジェクト/06_接続機器_Device.md",
+        "設計/詳細設計/アーキテクチャ/ドメイン層詳細設計書.md"
+      ],
+      "related_specs": [
+        "設計/主要オブジェクト/index.md",
+        "設計/ユースケース/05_機器転送・同期.md"
+      ]
+    },
+    {
+      "id": "domain-entities-catchall",
+      "name": "ドメインエンティティ全般・新規主要オブジェクト追加検知",
+      "code_patterns": [
+        "AudioEffector.Domain/Entities/**/*.cs"
+      ],
+      "exclude_patterns": [
+        "AudioEffector.Domain/Entities/Track.cs",
+        "AudioEffector.Domain/Entities/Album.cs",
+        "AudioEffector.Domain/Entities/UserPlaylist.cs",
+        "AudioEffector.Domain/Entities/EqualizerPreset.cs",
+        "AudioEffector.Domain/Entities/DataTransfer/DeviceAlbum.cs",
+        "AudioEffector.Domain/Entities/DataTransfer/DeviceTrack.cs"
+      ],
+      "primary_specs": [
+        "設計/主要オブジェクト/index.md",
+        "設計/詳細設計/アーキテクチャ/ドメイン層詳細設計書.md"
+      ],
+      "related_specs": []
+    },
+    {
+      "id": "application-usecase-playback",
+      "name": "アプリケーション層ユースケース: 楽曲再生・再生制御",
+      "code_patterns": [
+        "AudioEffector.Application/ApplicationServices/*Audio*",
+        "AudioEffector.Application/ApplicationServices/*NextTrack*",
+        "AudioEffector.Application/ApplicationServices/*Lyric*",
+        "AudioEffector.Application/ApplicationServices/*Lrc*",
+        "AudioEffector.Application/ApplicationServices/*ListeningStats*"
+      ],
+      "primary_specs": [
+        "設計/ユースケース/01_楽曲再生・再生制御.md",
+        "設計/詳細設計/アーキテクチャ/アプリケーション層詳細設計書.md"
+      ],
+      "related_specs": [
+        "設計/ユースケース/index.md"
+      ]
+    },
+    {
+      "id": "application-usecase-library",
+      "name": "アプリケーション層ユースケース: 楽曲ライブラリ管理",
+      "code_patterns": [
+        "AudioEffector.Application/ApplicationServices/*Library*",
+        "AudioEffector.Application/ApplicationServices/*TrackSearch*",
+        "AudioEffector.Application/ApplicationServices/*AlbumSearch*",
+        "AudioEffector.Application/ApplicationServices/*SmartTags*"
+      ],
+      "primary_specs": [
+        "設計/ユースケース/02_楽曲ライブラリ管理.md",
+        "設計/詳細設計/アーキテクチャ/アプリケーション層詳細設計書.md"
+      ],
+      "related_specs": [
+        "設計/ユースケース/index.md"
+      ]
+    },
+    {
+      "id": "application-usecase-playlists",
+      "name": "アプリケーション層ユースケース: プレイリスト管理",
+      "code_patterns": [
+        "AudioEffector.Application/ApplicationServices/*Playlist*"
+      ],
+      "primary_specs": [
+        "設計/ユースケース/03_プレイリスト管理.md",
+        "設計/詳細設計/アーキテクチャ/アプリケーション層詳細設計書.md"
+      ],
+      "related_specs": [
+        "設計/ユースケース/index.md"
+      ]
+    },
+    {
+      "id": "application-usecase-equalizer",
+      "name": "アプリケーション層ユースケース: イコライザー・エフェクト",
+      "code_patterns": [
+        "AudioEffector.Application/ApplicationServices/*Equalizer*",
+        "AudioEffector.Application/ApplicationServices/*AutoEq*"
+      ],
+      "primary_specs": [
+        "設計/ユースケース/04_イコライザー・エフェクト.md",
+        "設計/詳細設計/アーキテクチャ/アプリケーション層詳細設計書.md"
+      ],
+      "related_specs": [
+        "設計/ユースケース/index.md"
+      ]
+    },
+    {
+      "id": "application-usecase-device-transfer",
+      "name": "アプリケーション層ユースケース: 機器転送・同期",
+      "code_patterns": [
+        "AudioEffector.Application/ApplicationServices/*DataTransfer*"
+      ],
+      "primary_specs": [
+        "設計/ユースケース/05_機器転送・同期.md",
+        "設計/詳細設計/アーキテクチャ/アプリケーション層詳細設計書.md"
+      ],
+      "related_specs": [
+        "設計/ユースケース/index.md"
+      ]
+    },
+    {
+      "id": "application-usecase-settings",
+      "name": "アプリケーション層ユースケース: 設定・カスタマイズ",
+      "code_patterns": [
+        "AudioEffector.Application/ApplicationServices/*Settings*",
+        "AudioEffector.Application/ApplicationServices/*DataDirectoryMigration*"
+      ],
+      "primary_specs": [
+        "設計/ユースケース/06_設定・カスタマイズ.md",
+        "設計/詳細設計/アーキテクチャ/アプリケーション層詳細設計書.md"
+      ],
+      "related_specs": [
+        "設計/ユースケース/index.md"
+      ]
+    },
+    {
+      "id": "application-usecase-catchall",
+      "name": "アプリケーション層ユースケース全般・新規サービス／入出力追加検知",
+      "code_patterns": [
+        "AudioEffector.Application/ApplicationServices/**/*.cs"
+      ],
+      "exclude_patterns": [
+        "AudioEffector.Application/ApplicationServices/*Audio*",
+        "AudioEffector.Application/ApplicationServices/*NextTrack*",
+        "AudioEffector.Application/ApplicationServices/*Lyric*",
+        "AudioEffector.Application/ApplicationServices/*Lrc*",
+        "AudioEffector.Application/ApplicationServices/*ListeningStats*",
+        "AudioEffector.Application/ApplicationServices/*Library*",
+        "AudioEffector.Application/ApplicationServices/*TrackSearch*",
+        "AudioEffector.Application/ApplicationServices/*AlbumSearch*",
+        "AudioEffector.Application/ApplicationServices/*SmartTags*",
+        "AudioEffector.Application/ApplicationServices/*Playlist*",
+        "AudioEffector.Application/ApplicationServices/*Equalizer*",
+        "AudioEffector.Application/ApplicationServices/*AutoEq*",
+        "AudioEffector.Application/ApplicationServices/*DataTransfer*",
+        "AudioEffector.Application/ApplicationServices/*Settings*",
+        "AudioEffector.Application/ApplicationServices/*DataDirectoryMigration*"
+      ],
+      "primary_specs": [
+        "設計/ユースケース/index.md",
+        "設計/詳細設計/アーキテクチャ/アプリケーション層詳細設計書.md"
+      ],
+      "related_specs": []
+    },
+    {
+      "id": "infrastructure-repository",
+      "name": "インフラストラクチャ層永続化リポジトリ境界",
+      "code_patterns": [
+        "AudioEffector.Infrastructure/Repository/**/*.cs"
+      ],
+      "primary_specs": [
+        "設計/詳細設計/アーキテクチャ/インフラストラクチャ層詳細設計書.md"
       ],
       "related_specs": [
         "設計/詳細設計/アーキテクチャ/アーキテクチャ全体設計書.md"

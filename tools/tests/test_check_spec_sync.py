@@ -151,7 +151,7 @@ class SpecMapRegressionTests(unittest.TestCase):
         self.assertEqual(matched_ids, ["mcp-server"])
         self.assertEqual(result["unmapped_code_files"], [])
 
-    def test_Application層のPlaylist変更時にWPF画面UI仕様書がPrimary必須とならないこと(self) -> None:
+    def test_Application層のPlaylist変更時にWPF画面UI仕様書がPrimary必須とならずユースケースとアプリ層設計書がPrimary検知されること(self) -> None:
         # Arrange
         changed_files = [
             "AudioEffector.Application/ApplicationServices/PlaylistApplicationService.cs",
@@ -164,13 +164,19 @@ class SpecMapRegressionTests(unittest.TestCase):
         related_specs = {item["spec"] for item in result["related_missing"]}
 
         # Assert
-        self.assertEqual(matched_ids, ["playlists-backend"])
-        self.assertEqual(primary_specs, set())
+        self.assertEqual(matched_ids, ["playlists-backend", "application-usecase-playlists"])
+        self.assertEqual(
+            primary_specs,
+            {
+                "設計/ユースケース/03_プレイリスト管理.md",
+                "設計/詳細設計/アーキテクチャ/アプリケーション層詳細設計書.md",
+            },
+        )
         self.assertEqual(result["unmapped_code_files"], [])
-        self.assertIn("設計/ユースケース/03_プレイリスト管理.md", related_specs)
+        self.assertNotIn("設計/画面設計/プレイリスト一覧/プレイリスト一覧UI仕様書.md", primary_specs)
         self.assertIn("設計/画面設計/プレイリスト一覧/プレイリスト一覧UI仕様書.md", related_specs)
 
-    def test_Application層のAudioApplicationService変更時にWPF再生UI仕様書がPrimary必須とならないこと(self) -> None:
+    def test_Application層のAudioApplicationService変更時にWPF再生UI仕様書がPrimary必須とならずユースケースとアプリ層設計書がPrimary検知されること(self) -> None:
         # Arrange
         changed_files = [
             "AudioEffector.Application/ApplicationServices/AudioApplicationService.cs",
@@ -184,9 +190,16 @@ class SpecMapRegressionTests(unittest.TestCase):
         related_specs = {item["spec"] for item in result["related_missing"]}
 
         # Assert
-        self.assertEqual(matched_ids, ["playback-backend"])
-        self.assertEqual(primary_specs, set())
+        self.assertEqual(matched_ids, ["playback-backend", "application-usecase-playback"])
+        self.assertEqual(
+            primary_specs,
+            {
+                "設計/ユースケース/01_楽曲再生・再生制御.md",
+                "設計/詳細設計/アーキテクチャ/アプリケーション層詳細設計書.md",
+            },
+        )
         self.assertEqual(result["unmapped_code_files"], [])
+        self.assertNotIn("設計/画面設計/再生操作/再生操作UI仕様書.md", primary_specs)
         self.assertIn("設計/機能仕様/再生キュー機能仕様書.md", related_specs)
         self.assertIn("設計/画面設計/再生操作/再生操作UI仕様書.md", related_specs)
 
@@ -258,6 +271,8 @@ class SpecMapRegressionTests(unittest.TestCase):
             "AudioEffector.McpServer.Tests/Tools/PlaylistToolsTests.cs",
             "設計/機能仕様/MCPサーバ機能仕様書.md",
             "設計/詳細設計/MCPサーバ詳細設計書.md",
+            "設計/ユースケース/03_プレイリスト管理.md",
+            "設計/詳細設計/アーキテクチャ/アプリケーション層詳細設計書.md",
         ]
 
         # Act
@@ -271,6 +286,8 @@ class SpecMapRegressionTests(unittest.TestCase):
             {
                 "設計/機能仕様/MCPサーバ機能仕様書.md",
                 "設計/詳細設計/MCPサーバ詳細設計書.md",
+                "設計/ユースケース/03_プレイリスト管理.md",
+                "設計/詳細設計/アーキテクチャ/アプリケーション層詳細設計書.md",
             },
         )
 
@@ -374,7 +391,7 @@ class SpecMapRegressionTests(unittest.TestCase):
                     related_specs,
                 )
 
-    def test_AutoEqのApplication変更時にequalizer_backendのみマッチし未登録とならないこと(self) -> None:
+    def test_AutoEqのApplication変更時にequalizer_backendとusecaseがマッチし未登録とならないこと(self) -> None:
         # Arrange
         changed_files = [
             "AudioEffector.Application/ApplicationServices/AutoEqProfileParser.cs",
@@ -387,16 +404,19 @@ class SpecMapRegressionTests(unittest.TestCase):
         related_specs = {item["spec"] for item in result["related_missing"]}
 
         # Assert
-        self.assertEqual(matched_ids, ["equalizer-backend"])
-        self.assertEqual(primary_specs, set())
+        self.assertEqual(matched_ids, ["equalizer-backend", "application-usecase-equalizer"])
+        self.assertEqual(
+            primary_specs,
+            {
+                "設計/ユースケース/04_イコライザー・エフェクト.md",
+                "設計/詳細設計/アーキテクチャ/アプリケーション層詳細設計書.md",
+            },
+        )
         self.assertEqual(result["unmapped_code_files"], [])
-        self.assertIn("設計/ユースケース/04_イコライザー・エフェクト.md", related_specs)
+        self.assertNotIn("設計/画面設計/イコライザー/イコライザーUI仕様書.md", primary_specs)
+        self.assertIn("設計/画面設計/イコライザー/イコライザーUI仕様書.md", related_specs)
         self.assertIn(
             "設計/主要オブジェクト/05_エフェクトプリセット_EqualizerPreset.md",
-            related_specs,
-        )
-        self.assertIn(
-            "設計/詳細設計/アーキテクチャ/アプリケーション層詳細設計書.md",
             related_specs,
         )
 
@@ -445,6 +465,197 @@ class SpecMapRegressionTests(unittest.TestCase):
         self.assertTrue(
             {"equalizer", "equalizer-backend", "output-device-monitor"}.issubset(all_matched_ids)
         )
+
+    def test_既存主要エンティティ変更時に対応する主要オブジェクト仕様書とドメイン層詳細設計書がPrimary検知されること(self) -> None:
+        # Arrange
+        cases = [
+            (
+                "AudioEffector.Domain/Entities/Track.cs",
+                "設計/主要オブジェクト/01_楽曲_Track.md",
+                "設計/画面設計/アルバム一覧/アルバム一覧UI仕様書.md",
+            ),
+            (
+                "AudioEffector.Domain/Entities/Album.cs",
+                "設計/主要オブジェクト/02_アルバム_Album.md",
+                "設計/画面設計/アルバム一覧/アルバム一覧UI仕様書.md",
+            ),
+            (
+                "AudioEffector.Domain/Entities/UserPlaylist.cs",
+                "設計/主要オブジェクト/03_プレイリスト_UserPlaylist.md",
+                "設計/画面設計/プレイリスト一覧/プレイリスト一覧UI仕様書.md",
+            ),
+            (
+                "AudioEffector.Domain/Entities/EqualizerPreset.cs",
+                "設計/主要オブジェクト/05_エフェクトプリセット_EqualizerPreset.md",
+                "設計/画面設計/イコライザー/イコライザーUI仕様書.md",
+            ),
+            (
+                "AudioEffector.Domain/Entities/DataTransfer/DeviceAlbum.cs",
+                "設計/主要オブジェクト/06_接続機器_Device.md",
+                "設計/画面設計/機器転送/機器転送UI仕様書.md",
+            ),
+            (
+                "AudioEffector.Domain/Entities/DataTransfer/DeviceTrack.cs",
+                "設計/主要オブジェクト/06_接続機器_Device.md",
+                "設計/画面設計/機器転送/機器転送UI仕様書.md",
+            ),
+        ]
+
+        # Act & Assert
+        for code_file, expected_object_spec, excluded_ui_spec in cases:
+            with self.subTest(code_file=code_file):
+                result = check_spec_sync.analyze_changes([code_file], self.spec_map)
+                primary_specs = {item["spec"] for item in result["primary_missing"]}
+                self.assertEqual(result["unmapped_code_files"], [])
+                self.assertIn(expected_object_spec, primary_specs)
+                self.assertIn("設計/詳細設計/アーキテクチャ/ドメイン層詳細設計書.md", primary_specs)
+                self.assertNotIn("設計/主要オブジェクト/index.md", primary_specs)
+                self.assertNotIn(excluded_ui_spec, primary_specs)
+
+    def test_Domain_Entities配下へ未登録の新規エンティティ追加時に主要オブジェクトindexとドメイン層詳細設計書がPrimary検知されること(self) -> None:
+        # Arrange
+        cases = [
+            "AudioEffector.Domain/Entities/NewDomainEntity.cs",
+            "AudioEffector.Domain/Entities/SubDomain/NewSubEntity.cs",
+        ]
+
+        # Act & Assert
+        for code_file in cases:
+            with self.subTest(code_file=code_file):
+                result = check_spec_sync.analyze_changes([code_file], self.spec_map)
+                matched_ids = [m["id"] for m in result["matched_entries"]]
+                primary_specs = {item["spec"] for item in result["primary_missing"]}
+                self.assertEqual(result["unmapped_code_files"], [])
+                self.assertIn("domain-entities-catchall", matched_ids)
+                self.assertEqual(
+                    primary_specs,
+                    {
+                        "設計/主要オブジェクト/index.md",
+                        "設計/詳細設計/アーキテクチャ/ドメイン層詳細設計書.md",
+                    },
+                )
+
+    def test_ApplicationServices配下の既存サービスおよび新規サービスとDTO追加時にユースケース仕様書とアプリケーション層詳細設計書がPrimary検知されること(self) -> None:
+        # Arrange (既存 6 領域のサービス・入出力 DTO)
+        existing_cases = [
+            (
+                "AudioEffector.Application/ApplicationServices/AudioApplicationService.cs",
+                "設計/ユースケース/01_楽曲再生・再生制御.md",
+                "設計/画面設計/再生操作/再生操作UI仕様書.md",
+            ),
+            (
+                "AudioEffector.Application/ApplicationServices/NextTrackResult.cs",
+                "設計/ユースケース/01_楽曲再生・再生制御.md",
+                "設計/画面設計/再生操作/再生操作UI仕様書.md",
+            ),
+            (
+                "AudioEffector.Application/ApplicationServices/LibraryApplicationService.cs",
+                "設計/ユースケース/02_楽曲ライブラリ管理.md",
+                "設計/画面設計/アルバム一覧/アルバム一覧UI仕様書.md",
+            ),
+            (
+                "AudioEffector.Application/ApplicationServices/TrackSearchQuery.cs",
+                "設計/ユースケース/02_楽曲ライブラリ管理.md",
+                "設計/画面設計/アルバム一覧/アルバム一覧UI仕様書.md",
+            ),
+            (
+                "AudioEffector.Application/ApplicationServices/PlaylistApplicationService.cs",
+                "設計/ユースケース/03_プレイリスト管理.md",
+                "設計/画面設計/プレイリスト一覧/プレイリスト一覧UI仕様書.md",
+            ),
+            (
+                "AudioEffector.Application/ApplicationServices/EqualizerApplicationService.cs",
+                "設計/ユースケース/04_イコライザー・エフェクト.md",
+                "設計/画面設計/イコライザー/イコライザーUI仕様書.md",
+            ),
+            (
+                "AudioEffector.Application/ApplicationServices/DataTransferApplicationService.cs",
+                "設計/ユースケース/05_機器転送・同期.md",
+                "設計/画面設計/機器転送/機器転送UI仕様書.md",
+            ),
+            (
+                "AudioEffector.Application/ApplicationServices/SettingsApplicationService.cs",
+                "設計/ユースケース/06_設定・カスタマイズ.md",
+                "設計/画面設計/設定/設定UI仕様書.md",
+            ),
+        ]
+
+        # Act & Assert (既存 6 領域)
+        for code_file, expected_usecase_spec, excluded_ui_spec in existing_cases:
+            with self.subTest(code_file=code_file):
+                result = check_spec_sync.analyze_changes([code_file], self.spec_map)
+                primary_specs = {item["spec"] for item in result["primary_missing"]}
+                self.assertEqual(result["unmapped_code_files"], [])
+                self.assertIn(expected_usecase_spec, primary_specs)
+                self.assertIn(
+                    "設計/詳細設計/アーキテクチャ/アプリケーション層詳細設計書.md",
+                    primary_specs,
+                )
+                self.assertNotIn("設計/ユースケース/index.md", primary_specs)
+                self.assertNotIn(excluded_ui_spec, primary_specs)
+
+        # Arrange (未登録の新規 ApplicationService / 入出力 DTO)
+        new_cases = [
+            "AudioEffector.Application/ApplicationServices/PodcastApplicationService.cs",
+            "AudioEffector.Application/ApplicationServices/PodcastSearchQuery.cs",
+            "AudioEffector.Application/ApplicationServices/PodcastSearchResult.cs",
+        ]
+
+        # Act & Assert (新規領域)
+        for code_file in new_cases:
+            with self.subTest(code_file=code_file):
+                result = check_spec_sync.analyze_changes([code_file], self.spec_map)
+                matched_ids = [m["id"] for m in result["matched_entries"]]
+                primary_specs = {item["spec"] for item in result["primary_missing"]}
+                self.assertEqual(result["unmapped_code_files"], [])
+                self.assertIn("application-usecase-catchall", matched_ids)
+                self.assertEqual(
+                    primary_specs,
+                    {
+                        "設計/ユースケース/index.md",
+                        "設計/詳細設計/アーキテクチャ/アプリケーション層詳細設計書.md",
+                    },
+                )
+
+    def test_Infrastructure_Repository変更時にインフラストラクチャ層詳細設計書がPrimary検知されUI仕様書が誤検知されないこと(self) -> None:
+        # Arrange
+        cases = [
+            "AudioEffector.Infrastructure/Repository/JsonTrackRepository.cs",
+            "AudioEffector.Infrastructure/Repository/JsonNewFeatureRepository.cs",
+        ]
+
+        # Act & Assert
+        for code_file in cases:
+            with self.subTest(code_file=code_file):
+                result = check_spec_sync.analyze_changes([code_file], self.spec_map)
+                matched_ids = [m["id"] for m in result["matched_entries"]]
+                primary_specs = {item["spec"] for item in result["primary_missing"]}
+                self.assertEqual(result["unmapped_code_files"], [])
+                self.assertIn("infrastructure-repository", matched_ids)
+                self.assertEqual(
+                    primary_specs,
+                    {"設計/詳細設計/アーキテクチャ/インフラストラクチャ層詳細設計書.md"},
+                )
+
+    def test_Lyricsバックエンド変更時に歌詞表示UI仕様書がPrimary誤検知されないこと(self) -> None:
+        # Arrange
+        changed_files = [
+            "AudioEffector.Application/ApplicationServices/LyricsApplicationService.cs",
+            "AudioEffector.Infrastructure/Lyrics/LrcParser.cs",
+        ]
+
+        # Act
+        result = check_spec_sync.analyze_changes(changed_files, self.spec_map)
+        primary_specs = {item["spec"] for item in result["primary_missing"]}
+        related_specs = {item["spec"] for item in result["related_missing"]}
+
+        # Assert
+        self.assertEqual(result["unmapped_code_files"], [])
+        self.assertNotIn("設計/画面設計/歌詞表示/歌詞表示UI仕様書.md", primary_specs)
+        self.assertIn("設計/画面設計/歌詞表示/歌詞表示UI仕様書.md", related_specs)
+        self.assertIn("設計/機能仕様/歌詞表示機能.md", primary_specs)
+        self.assertIn("設計/ユースケース/01_楽曲再生・再生制御.md", primary_specs)
+        self.assertIn("設計/詳細設計/アーキテクチャ/アプリケーション層詳細設計書.md", primary_specs)
 
     def test_実リポジトリの設計およびagents配下にMarkdown相対リンク切れが0件であること(self) -> None:
         # Arrange & Act
