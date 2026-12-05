@@ -965,7 +965,7 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
                         var parsed = _trackMetadataLoader(file);
                         if (currentFileSizes.TryGetValue(file, out long? parsedSize) && parsedSize.HasValue)
                         {
-                            parsed.FileSizeBytes = parsedSize.Value;
+                            parsed.UpdateFileSize(parsedSize.Value);
                         }
 
                         parsedTracksByPath[file] = parsed;
@@ -1116,7 +1116,7 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
                             }
                             if (currentFileSizes.TryGetValue(backfillPath, out long? fileSize) && fileSize.HasValue)
                             {
-                                existingTrack.FileSizeBytes = fileSize.Value;
+                                existingTrack.UpdateFileSize(fileSize.Value);
                                 _trackFileSizes[backfillPath] = fileSize.Value;
                             }
                         }
@@ -1249,22 +1249,30 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
         {
             using var tfile = TagLib.File.Create(file);
             var (title, artist, album, genre) = TagLibMetadataExtractor.ExtractDisplayTags(tfile.Tag, file);
-            track.Title = title;
-            track.Artist = artist;
-            track.AlbumArtist = TagLibMetadataExtractor.ExtractAlbumArtist(tfile.Tag);
-            track.Album = album;
-            track.Duration = tfile.Properties.Duration;
-            track.Year = tfile.Tag.Year;
-            track.TrackNumber = tfile.Tag.Track;
-            track.Genre = genre;
+            track.UpdateCatalogMetadata(
+                title,
+                artist,
+                TagLibMetadataExtractor.ExtractAlbumArtist(tfile.Tag),
+                album,
+                tfile.Properties.Duration,
+                tfile.Tag.Year,
+                tfile.Tag.Track,
+                genre);
 
-            track.Bitrate = tfile.Properties.AudioBitrate;
-            track.SampleRate = tfile.Properties.AudioSampleRate;
-            track.BitsPerSample = tfile.Properties.BitsPerSample;
             var codecDescriptions = TagLibMetadataExtractor.ExtractAudioCodecDescriptions(tfile.Properties);
-            track.Format = AudioQualityClassifier.ResolveFormatName(file, codecDescriptions);
-            track.IsLossless = AudioQualityClassifier.IsLossless(file, codecDescriptions, track.Format);
-            track.IsHiRes = AudioQualityClassifier.IsHiRes(track.SampleRate, track.BitsPerSample, track.Format);
+            string format = AudioQualityClassifier.ResolveFormatName(file, codecDescriptions);
+            bool isLossless = AudioQualityClassifier.IsLossless(file, codecDescriptions, format);
+            bool isHiRes = AudioQualityClassifier.IsHiRes(
+                tfile.Properties.AudioSampleRate,
+                tfile.Properties.BitsPerSample,
+                format);
+            track.UpdateAudioQuality(
+                tfile.Properties.AudioBitrate,
+                tfile.Properties.AudioSampleRate,
+                tfile.Properties.BitsPerSample,
+                format,
+                isLossless,
+                isHiRes);
         }
         catch
         {
@@ -1300,23 +1308,7 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
 
     private static void CopyTrackMetadata(Track source, Track destination)
     {
-        destination.Title = source.Title;
-        destination.Artist = source.Artist;
-        destination.AlbumArtist = source.AlbumArtist;
-        destination.Album = source.Album;
-        destination.Duration = source.Duration;
-        destination.Year = source.Year;
-        destination.TrackNumber = source.TrackNumber;
-        destination.Genre = source.Genre;
-        destination.Bitrate = source.Bitrate;
-        destination.SampleRate = source.SampleRate;
-        destination.BitsPerSample = source.BitsPerSample;
-        destination.Format = source.Format;
-        destination.IsLossless = source.IsLossless;
-        destination.IsHiRes = source.IsHiRes;
-        destination.FileSizeBytes = source.FileSizeBytes;
-        destination.ContentHash = source.ContentHash;
-        destination.IsAvailable = source.IsAvailable;
+        destination.SyncMetadataFrom(source);
     }
 
     private void SyncAlbumsFromTracks(
@@ -1331,7 +1323,7 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
             {
                 if (track != null && resolvedIdentities.TryGetValue(track.Id, out var identity))
                 {
-                    track.AlbumId = identity.AlbumId;
+                    track.AssignAlbum(identity.AlbumId);
                 }
             }
         }
@@ -1777,7 +1769,7 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
             startTrack = tracks.First();
         }
 
-        startTrack.IsPlaying = true;
+        startTrack.SetPlaying(true);
         PlaybackRequested?.Invoke(tracks, startTrack, album.Title, album.Artist);
         _audioService.SetPlaylist(tracks, startTrack);
         _audioService.PlayTrack(startTrack);
@@ -2121,7 +2113,7 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
             EnsureFavoritesLoaded();
 
             bool newFavoriteState = !track.IsFavorite;
-            track.IsFavorite = newFavoriteState;
+            track.SetFavorite(newFavoriteState);
 
             lock (_favoritesLock)
             {

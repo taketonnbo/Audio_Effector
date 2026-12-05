@@ -163,7 +163,7 @@ public sealed class LibraryStatsApplicationService
     {
         try
         {
-            return _repository.Load();
+            return _repository.GetSnapshotAsync().GetAwaiter().GetResult();
         }
         catch (Exception ex) when (IsStorageUnavailable(ex))
         {

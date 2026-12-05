@@ -1529,40 +1529,20 @@ namespace AudioEffector.Presentation.ViewModels
             }
             else
             {
-                if (sharedStatsRepo != null)
-                {
-                    Recent = new Presentation.ViewModels.RecentViewModel(
-                        sharedStatsRepo,
-                        Library!,
-                        _audioService,
-                        listeningStatsService: sharedListeningStatsService,
-                        toastService: _toastService);
-                }
-                else
-                {
-                    var recentRepo = App.ServiceProvider?.GetService(typeof(AudioEffector.Domain.Repositories.IRecentTrackRepository)) as AudioEffector.Domain.Repositories.IRecentTrackRepository;
-                    if (recentRepo != null)
-                    {
-                        Recent = new Presentation.ViewModels.RecentViewModel(
-                            recentRepo,
-                            Library!,
-                            _audioService,
-                            listeningStatsService: sharedListeningStatsService,
-                            toastService: _toastService);
-                    }
-                    else
-                    {
-                        sharedStatsRepo = _dataDirectoryProvider != null
-                            ? new Infrastructure.Repository.JsonListeningStatsRepository(_dataDirectoryProvider)
-                            : new Infrastructure.Repository.JsonListeningStatsRepository();
-                        Recent = new Presentation.ViewModels.RecentViewModel(
-                            sharedStatsRepo,
-                            Library!,
-                            _audioService,
-                            listeningStatsService: sharedListeningStatsService,
-                            toastService: _toastService);
-                    }
-                }
+                AudioEffector.Domain.Repositories.IRecentTrackRepository? recentRepo =
+                    sharedStatsRepo as AudioEffector.Domain.Repositories.IRecentTrackRepository
+                    ?? App.ServiceProvider?.GetService(typeof(AudioEffector.Domain.Repositories.IRecentTrackRepository)) as AudioEffector.Domain.Repositories.IRecentTrackRepository;
+
+                recentRepo ??= _dataDirectoryProvider != null
+                    ? new Infrastructure.Repository.JsonListeningStatsRepository(_dataDirectoryProvider)
+                    : new Infrastructure.Repository.JsonListeningStatsRepository();
+
+                Recent = new Presentation.ViewModels.RecentViewModel(
+                    recentRepo,
+                    Library!,
+                    _audioService,
+                    listeningStatsService: sharedListeningStatsService,
+                    toastService: _toastService);
                 _ownsRecent = true;
             }
 
@@ -3199,7 +3179,7 @@ namespace AudioEffector.Presentation.ViewModels
         {
             if (CurrentTrack != null)
             {
-                CurrentTrack.IsPlaying = false;
+                CurrentTrack.SetPlaying(false);
             }
 
             CurrentTrack = track;
@@ -3226,7 +3206,7 @@ namespace AudioEffector.Presentation.ViewModels
                 return;
             }
 
-            track.IsPlaying = true;
+            track.SetPlaying(true);
 
             PlayerControl?.SyncTrackPlayingStates(track);
 
@@ -4091,7 +4071,7 @@ namespace AudioEffector.Presentation.ViewModels
                     {
                         if (resolveFavoriteState)
                         {
-                            dsdTrack.IsFavorite = Library?.IsTrackFavorite(dsdTrack) ?? false;
+                            dsdTrack.SetFavorite(Library?.IsTrackFavorite(dsdTrack) ?? false);
                         }
 
                         return dsdTrack;
@@ -4114,18 +4094,24 @@ namespace AudioEffector.Presentation.ViewModels
                 };
                 if (resolveFavoriteState)
                 {
-                    track.IsFavorite = Library?.IsTrackFavorite(track) ?? false;
+                    track.SetFavorite(Library?.IsTrackFavorite(track) ?? false);
                 }
 
                 // Set quality information
-                track.Bitrate = tagFile.Properties.AudioBitrate;
-                track.SampleRate = tagFile.Properties.AudioSampleRate;
-                track.BitsPerSample = tagFile.Properties.BitsPerSample;
-
                 var codecDescriptions = Infrastructure.Library.TagLibMetadataExtractor.ExtractAudioCodecDescriptions(tagFile.Properties);
-                track.Format = Domain.Services.AudioQualityClassifier.ResolveFormatName(filePath, codecDescriptions);
-                track.IsLossless = Domain.Services.AudioQualityClassifier.IsLossless(filePath, codecDescriptions, track.Format);
-                track.IsHiRes = Domain.Services.AudioQualityClassifier.IsHiRes(track.SampleRate, track.BitsPerSample, track.Format);
+                string format = Domain.Services.AudioQualityClassifier.ResolveFormatName(filePath, codecDescriptions);
+                bool isLossless = Domain.Services.AudioQualityClassifier.IsLossless(filePath, codecDescriptions, format);
+                bool isHiRes = Domain.Services.AudioQualityClassifier.IsHiRes(
+                    tagFile.Properties.AudioSampleRate,
+                    tagFile.Properties.BitsPerSample,
+                    format);
+                track.UpdateAudioQuality(
+                    tagFile.Properties.AudioBitrate,
+                    tagFile.Properties.AudioSampleRate,
+                    tagFile.Properties.BitsPerSample,
+                    format,
+                    isLossless,
+                    isHiRes);
 
                 return track;
             }

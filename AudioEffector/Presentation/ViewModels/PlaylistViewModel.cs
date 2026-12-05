@@ -887,13 +887,13 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
         else
         {
             PlaylistApplicationService.SyncPlaylistTracks(playlist, reorderedTracks);
-            playlist.UpdatedAt = DateTime.UtcNow;
+            playlist.TouchUpdatedAt();
         }
 
         if (!TryPersistPlaylist(playlist))
         {
             playlist.ReplaceTracks(previousIds);
-            playlist.UpdatedAt = previousUpdatedAt;
+            playlist.TouchUpdatedAt(previousUpdatedAt);
             return Task.FromResult(false);
         }
 
@@ -1100,7 +1100,7 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
 
         EnsurePlaylistsLoaded();
 
-        var playlist = new UserPlaylist { Name = name.Trim() };
+        var playlist = new UserPlaylist(PlaylistId.New(), name.Trim());
         if (!TryPersistPlaylist(playlist))
         {
             return;
@@ -1133,7 +1133,7 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
 
         EnsurePlaylistsLoaded();
 
-        var playlist = new UserPlaylist { Name = playlistName.Trim() };
+        var playlist = new UserPlaylist(PlaylistId.New(), playlistName.Trim());
         Result<IReadOnlyList<Track>> addResult = _playlistService.TryAddTracksPreservingOrder(playlist, trackList);
         if (addResult.IsFailure)
         {
@@ -1255,13 +1255,11 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
 
         string previousName = playlist.Name;
         DateTime previousUpdatedAt = playlist.UpdatedAt;
-        playlist.Name = newName.Trim();
-        playlist.UpdatedAt = DateTime.UtcNow;
+        playlist.Rename(newName);
 
         if (!TryPersistPlaylist(playlist))
         {
-            playlist.Name = previousName;
-            playlist.UpdatedAt = previousUpdatedAt;
+            playlist.RestoreMetadata(previousName, previousUpdatedAt);
             return false;
         }
 
@@ -1355,7 +1353,7 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
         if (!TryPersistPlaylist(playlist))
         {
             playlist.ReplaceTracks(previousIds);
-            playlist.UpdatedAt = previousUpdatedAt;
+            playlist.TouchUpdatedAt(previousUpdatedAt);
             return;
         }
 
@@ -1465,7 +1463,7 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
         if (addResult.IsFailure)
         {
             playlist.ReplaceTracks(previousIds);
-            playlist.UpdatedAt = previousUpdatedAt;
+            playlist.TouchUpdatedAt(previousUpdatedAt);
             ReportPersistenceFailure(addResult.ErrorMessage);
             return 0;
         }
@@ -1479,7 +1477,7 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
         if (!TryPersistPlaylist(playlist))
         {
             playlist.ReplaceTracks(previousIds);
-            playlist.UpdatedAt = previousUpdatedAt;
+            playlist.TouchUpdatedAt(previousUpdatedAt);
             return 0;
         }
 

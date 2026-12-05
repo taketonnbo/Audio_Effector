@@ -1453,8 +1453,8 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
         {
             try
             {
-                TrackTagData tagData = _tagRepository.Load();
-                foreach (var tags in tagData.TrackTags.Values)
+                IReadOnlyDictionary<TrackId, IReadOnlyList<string>> tagAssignments = await _tagRepository.GetAllTagAssignmentsAsync();
+                foreach (IReadOnlyList<string> tags in tagAssignments.Values)
                 {
                     foreach (string tag in tags)
                     {
