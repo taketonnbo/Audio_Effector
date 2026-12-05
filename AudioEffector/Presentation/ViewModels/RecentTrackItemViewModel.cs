@@ -48,7 +48,7 @@ public sealed class RecentTrackItemViewModel
     /// <summary>
     /// 再生時間のフォーマット済み文字列
     /// </summary>
-    public string DurationString => Track.DurationString;
+    public string DurationString => TrackDisplayFormatter.FormatDuration(Track.Duration);
 
     /// <summary>
     /// 再生日時（ローカル時刻）
