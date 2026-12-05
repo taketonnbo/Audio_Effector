@@ -1,7 +1,7 @@
 {
   "$schema_version": "1.0",
   "description": "DDD・レイヤー境界チェックの既存違反ベースライン（ラチェット管理用）。新規違反の追加をブロックし、是正完了に合わせて段階的に縮小する。",
-  "total_violations": 31,
+  "total_violations": 8,
   "entries": [
     {
       "file": "AudioEffector.Domain/Entities/Album.cs",
@@ -27,36 +27,6 @@
       "file": "AudioEffector.Domain/Entities/UserPlaylist.cs",
       "rule_id": "DOMAIN_UI_DEPENDENCY",
       "count": 3
-    },
-    {
-      "file": "AudioEffector/Presentation/ViewModels/AlbumDetailViewModel.cs",
-      "rule_id": "PRESENTATION_INFRASTRUCTURE_DEPENDENCY",
-      "count": 1
-    },
-    {
-      "file": "AudioEffector/Presentation/ViewModels/LibraryViewModel.cs",
-      "rule_id": "PRESENTATION_INFRASTRUCTURE_DEPENDENCY",
-      "count": 2
-    },
-    {
-      "file": "AudioEffector/Presentation/ViewModels/MainViewModel.cs",
-      "rule_id": "PRESENTATION_INFRASTRUCTURE_DEPENDENCY",
-      "count": 17
-    },
-    {
-      "file": "AudioEffector/Presentation/ViewModels/NowPlayingViewModel.cs",
-      "rule_id": "PRESENTATION_INFRASTRUCTURE_DEPENDENCY",
-      "count": 1
-    },
-    {
-      "file": "AudioEffector/Presentation/ViewModels/PlayerControlViewModel.cs",
-      "rule_id": "PRESENTATION_INFRASTRUCTURE_DEPENDENCY",
-      "count": 1
-    },
-    {
-      "file": "AudioEffector/Presentation/ViewModels/SettingsViewModel.cs",
-      "rule_id": "PRESENTATION_INFRASTRUCTURE_DEPENDENCY",
-      "count": 1
     }
   ]
 }
