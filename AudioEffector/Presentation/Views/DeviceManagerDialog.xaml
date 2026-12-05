@@ -45,7 +45,7 @@
                 </ItemsControl.ItemsPanel>
                 <ItemsControl.ItemTemplate>
                     <DataTemplate>
-                        <Expander Background="Transparent" BorderThickness="0" Margin="10" Width="320">
+                        <Expander Background="Transparent" BorderThickness="0" Margin="10" Width="320" IsExpanded="{Binding IsExpanded, Mode=TwoWay}">
                             <Expander.Header>
                                 <Grid Width="296">
                                     <Grid.ColumnDefinitions>

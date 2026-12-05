@@ -1,78 +1,34 @@
 using System;
-using System.Collections.ObjectModel;
-using System.ComponentModel;
-using System.Runtime.CompilerServices;
+using System.Collections.Generic;
 
 namespace AudioEffector.Domain.Entities.DataTransfer;
 
 /// <summary>
 /// ポータブルデバイス（MTP）上のアルバムフォルダ情報を表すドメインエンティティ
 /// </summary>
-public class DeviceAlbum : IEquatable<DeviceAlbum>, INotifyPropertyChanged
+public class DeviceAlbum : IEquatable<DeviceAlbum>
 {
-    private string _title = string.Empty;
-    private string _artist = string.Empty;
-    private string _path = string.Empty;
+    private readonly List<DeviceTrack> _tracks = new();
 
     /// <summary>
     /// アルバムタイトル
     /// </summary>
-    public string Title
-    {
-        get => _title;
-        set
-        {
-            if (_title != value)
-            {
-                _title = value;
-                OnPropertyChanged();
-            }
-        }
-    }
+    public string Title { get; private set; }
 
     /// <summary>
     /// アーティスト名
     /// </summary>
-    public string Artist
-    {
-        get => _artist;
-        set
-        {
-            if (_artist != value)
-            {
-                _artist = value;
-                OnPropertyChanged();
-            }
-        }
-    }
+    public string Artist { get; private set; }
 
     /// <summary>
     /// デバイス上のアルバムフォルダパス
     /// </summary>
-    public string Path
-    {
-        get => _path;
-        set
-        {
-            if (_path != value)
-            {
-                _path = value;
-                OnPropertyChanged();
-            }
-        }
-    }
+    public string Path { get; private set; }
 
     /// <summary>
-    /// アルバムに含まれるデバイストラック一覧
+    /// アルバムに含まれるデバイストラック一覧（読み取り専用）
     /// </summary>
-    public ObservableCollection<DeviceTrack> Tracks { get; set; } = new();
-
-    /// <summary>
-    /// デフォルトコンストラクタ
-    /// </summary>
-    public DeviceAlbum() : this(string.Empty, string.Empty, string.Empty)
-    {
-    }
+    public IReadOnlyList<DeviceTrack> Tracks => _tracks;
 
     /// <summary>
     /// DeviceAlbumを初期化します
@@ -80,25 +36,78 @@ public class DeviceAlbum : IEquatable<DeviceAlbum>, INotifyPropertyChanged
     /// <param name="title">アルバムタイトル</param>
     /// <param name="artist">アーティスト名</param>
     /// <param name="path">デバイス上のフォルダパス</param>
-    public DeviceAlbum(string title, string artist, string path)
+    /// <param name="tracks">初期収録トラック一覧（任意）</param>
+    public DeviceAlbum(string title, string artist, string path, IEnumerable<DeviceTrack>? tracks = null)
     {
-        _title = string.IsNullOrWhiteSpace(title) ? "Unknown Album" : title.Trim();
-        _artist = string.IsNullOrWhiteSpace(artist) ? "Unknown Artist" : artist.Trim();
-        _path = path ?? string.Empty;
+        Title = string.IsNullOrWhiteSpace(title) ? "Unknown Album" : title.Trim();
+        Artist = string.IsNullOrWhiteSpace(artist) ? "Unknown Artist" : artist.Trim();
+        Path = path ?? string.Empty;
+
+        if (tracks != null)
+        {
+            AddTracks(tracks);
+        }
     }
 
     /// <summary>
-    /// プロパティ値変更時に発生するイベント
+    /// アルバムのアーティスト名を更新します（複数フォルダ結合時の Various Artists 化等）
     /// </summary>
-    public event PropertyChangedEventHandler? PropertyChanged;
+    /// <param name="artist">新しいアーティスト名</param>
+    public void UpdateArtist(string artist)
+    {
+        Artist = string.IsNullOrWhiteSpace(artist) ? "Unknown Artist" : artist.Trim();
+    }
 
     /// <summary>
-    /// プロパティ変更通知を発行します
+    /// デバイストラックを 1 件追加します
     /// </summary>
-    /// <param name="propertyName">プロパティ名</param>
-    protected void OnPropertyChanged([CallerMemberName] string? propertyName = null)
+    /// <param name="track">追加するデバイストラック</param>
+    public void AddTrack(DeviceTrack track)
     {
-        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
+        ArgumentNullException.ThrowIfNull(track);
+        _tracks.Add(track);
+    }
+
+    /// <summary>
+    /// デバイストラックを複数件追加します
+    /// </summary>
+    /// <param name="tracks">追加するデバイストラック一覧</param>
+    public void AddTracks(IEnumerable<DeviceTrack> tracks)
+    {
+        ArgumentNullException.ThrowIfNull(tracks);
+        foreach (var track in tracks)
+        {
+            AddTrack(track);
+        }
+    }
+
+    /// <summary>
+    /// 指定されたデバイストラックをアルバムから削除します
+    /// </summary>
+    /// <param name="track">削除対象のデバイストラック</param>
+    /// <returns>削除できた場合は true、見つからない場合は false</returns>
+    public bool RemoveTrack(DeviceTrack track)
+    {
+        ArgumentNullException.ThrowIfNull(track);
+        return _tracks.Remove(track);
+    }
+
+    /// <summary>
+    /// アルバムに含まれるトラック一覧を指定された順序の新しい一覧で置き換えます
+    /// </summary>
+    /// <param name="tracks">置き換え後のトラック一覧</param>
+    public void ReplaceTracks(IEnumerable<DeviceTrack> tracks)
+    {
+        ArgumentNullException.ThrowIfNull(tracks);
+        var nextTracks = new List<DeviceTrack>();
+        foreach (var track in tracks)
+        {
+            ArgumentNullException.ThrowIfNull(track);
+            nextTracks.Add(track);
+        }
+
+        _tracks.Clear();
+        _tracks.AddRange(nextTracks);
     }
 
     /// <summary>
