@@ -72,6 +72,8 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
     private ObservableCollection<Track> _playHistory = new();
     private int _selectedQueueTabIndex;
     private ObservableCollection<Track> _playbackListTracks = new();
+    private ObservableCollection<TrackItemViewModel> _playbackListTrackItems = new();
+    private Func<Track, TrackItemViewModel>? _trackItemResolver;
     private string _playbackListName = "No Album Selected";
     private string _playbackListSubtitle = string.Empty;
     private string _albumQueueSourceName = string.Empty;
@@ -541,6 +543,19 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
     }
 
     /// <summary>
+    /// 共有 <see cref="TrackItemViewModel"/> を解決するリゾルバ（通常は <see cref="LibraryViewModel.GetOrCreateTrackItem"/>）
+    /// </summary>
+    public Func<Track, TrackItemViewModel>? TrackItemResolver
+    {
+        get => _trackItemResolver;
+        set
+        {
+            _trackItemResolver = value;
+            RebuildPlaybackListTrackItems();
+        }
+    }
+
+    /// <summary>
     /// 現在画面右ペインに表示されているトラックのコレクション
     /// </summary>
     public ObservableCollection<Track> PlaybackListTracks
@@ -550,11 +565,44 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
         {
             if (SetProperty(ref _playbackListTracks, value))
             {
+                RebuildPlaybackListTrackItems();
                 SyncTrackPlayingStates(_currentTrack);
                 OnPropertyChanged(nameof(PlaybackListTracksCountText));
             }
         }
     }
+
+    /// <summary>
+    /// 現在画面右ペインに表示されているトラックの表示用 ViewModel コレクション
+    /// </summary>
+    public ObservableCollection<TrackItemViewModel> PlaybackListTrackItems
+    {
+        get => _playbackListTrackItems;
+        private set => SetProperty(ref _playbackListTrackItems, value);
+    }
+
+    private void RebuildPlaybackListTrackItems()
+    {
+        if (_playbackListTracks == null || _playbackListTracks.Count == 0)
+        {
+            PlaybackListTrackItems = new ObservableCollection<TrackItemViewModel>();
+            return;
+        }
+
+        var items = new ObservableCollection<TrackItemViewModel>();
+        foreach (var track in _playbackListTracks)
+        {
+            if (track != null)
+            {
+                items.Add(ResolveTrackItem(track));
+            }
+        }
+
+        PlaybackListTrackItems = items;
+    }
+
+    private TrackItemViewModel ResolveTrackItem(Track track) =>
+        _trackItemResolver?.Invoke(track) ?? new TrackItemViewModel(track);
 
     /// <summary>
     /// トラックリストの総曲数表示文字列
@@ -937,7 +985,7 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
     /// <param name="obj">再生対象のトラック</param>
     public void PlayTrack(object? obj)
     {
-        if (obj is not Track track) return;
+        if (LibraryViewModel.UnwrapTrack(obj) is not Track track) return;
 
         // 同一トラックなら再生/一時停止をトグル（キューを再構築しない）
         if (CurrentTrack != null && IsSameTrack(CurrentTrack, track))
@@ -961,7 +1009,7 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
     /// <param name="obj">挿入対象のトラック</param>
     public void PlayNext(object? obj)
     {
-        if (obj is not Track track) return;
+        if (LibraryViewModel.UnwrapTrack(obj) is not Track track) return;
         _audioService.EnqueueTracks(new[] { track }, playNext: true);
         _toastService?.ShowInfo($"「{track.Title}」を次に再生に追加しました");
     }
@@ -972,7 +1020,7 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
     /// <param name="obj">追加対象のトラック</param>
     public void EnqueueTrack(object? obj)
     {
-        if (obj is not Track track) return;
+        if (LibraryViewModel.UnwrapTrack(obj) is not Track track) return;
         _audioService.EnqueueTracks(new[] { track }, playNext: false);
         _toastService?.ShowInfo($"「{track.Title}」を再生キューに追加しました");
     }
@@ -983,7 +1031,7 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
     /// <param name="obj">再生対象のトラック</param>
     public void PlayFromQueue(object? obj)
     {
-        if (obj is not Track track) return;
+        if (LibraryViewModel.UnwrapTrack(obj) is not Track track) return;
 
         if (track == CurrentTrack)
         {
@@ -1001,7 +1049,7 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
     /// <param name="obj">削除対象のトラック</param>
     public void RemoveFromQueue(object? obj)
     {
-        if (obj is not Track track) return;
+        if (LibraryViewModel.UnwrapTrack(obj) is not Track track) return;
 
         bool isCurrent = CurrentTrack != null && IsSameTrack(CurrentTrack, track);
         int oldIndex = PlayQueue.IndexOf(track);
@@ -1122,7 +1170,7 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
     /// <param name="obj">削除対象のトラック</param>
     public void RemoveFromHistory(object? obj)
     {
-        if (obj is not Track track) return;
+        if (LibraryViewModel.UnwrapTrack(obj) is not Track track) return;
         PlayHistory.Remove(track);
     }
 
@@ -1132,7 +1180,7 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
     /// <param name="obj">再生対象のトラック</param>
     public void PlayFromHistory(object? obj)
     {
-        if (obj is not Track track) return;
+        if (LibraryViewModel.UnwrapTrack(obj) is not Track track) return;
 
         SelectedQueueTabIndex = 0;
         _audioService.PlayTrack(track, insertAtBeginning: true);
@@ -1603,29 +1651,53 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
     /// <param name="currentTrack">現在再生中のトラック（未再生または停止時は null）</param>
     public void SyncTrackPlayingStates(Track? currentTrack)
     {
-        if (PlaybackListTracks != null)
+        if (_playbackListTrackItems != null)
         {
-            foreach (var track in PlaybackListTracks)
+            foreach (var trackItem in _playbackListTrackItems)
             {
-                if (track == null) continue;
-                bool shouldBePlaying = currentTrack != null && IsSameTrack(track, currentTrack);
-                if (track.IsPlaying != shouldBePlaying)
+                if (trackItem == null) continue;
+                bool shouldBePlaying = currentTrack != null && IsSameTrack(trackItem.Model, currentTrack);
+                if (trackItem.IsPlaying != shouldBePlaying)
                 {
-                    track.SetPlaying(shouldBePlaying);
+                    trackItem.SetPlaying(shouldBePlaying);
                 }
             }
         }
 
-        if (PlayQueue != null)
+        if (PlaybackListTracks != null && _trackItemResolver != null)
+        {
+            foreach (var track in PlaybackListTracks)
+            {
+                if (track == null) continue;
+                var item = _trackItemResolver(track);
+                bool shouldBePlaying = currentTrack != null && IsSameTrack(track, currentTrack);
+                if (item.IsPlaying != shouldBePlaying)
+                {
+                    item.SetPlaying(shouldBePlaying);
+                }
+            }
+        }
+
+        if (PlayQueue != null && _trackItemResolver != null)
         {
             foreach (var track in PlayQueue)
             {
                 if (track == null) continue;
+                var item = _trackItemResolver(track);
                 bool shouldBePlaying = currentTrack != null && IsSameTrack(track, currentTrack);
-                if (track.IsPlaying != shouldBePlaying)
+                if (item.IsPlaying != shouldBePlaying)
                 {
-                    track.SetPlaying(shouldBePlaying);
+                    item.SetPlaying(shouldBePlaying);
                 }
+            }
+        }
+
+        if (currentTrack != null && _trackItemResolver != null)
+        {
+            var currentItem = _trackItemResolver(currentTrack);
+            if (!currentItem.IsPlaying)
+            {
+                currentItem.SetPlaying(true);
             }
         }
     }

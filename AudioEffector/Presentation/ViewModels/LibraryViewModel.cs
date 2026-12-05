@@ -51,9 +51,12 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
     private readonly List<FavoriteTrackEntry> _favoriteEntries = new();
     private readonly Dictionary<string, DateTime> _trackLastWriteTimes = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, long> _trackFileSizes = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<TrackId, TrackItemViewModel> _trackItemsById = new();
+    private readonly Dictionary<AlbumId, AlbumItemViewModel> _albumItemsById = new();
     private readonly BulkObservableCollection<Track> _tracks = new();
     private readonly BulkObservableCollection<Album> _albums = new();
-    private readonly BulkObservableCollection<Album> _filteredAlbums = new();
+    private readonly BulkObservableCollection<AlbumItemViewModel> _albumItems = new();
+    private readonly BulkObservableCollection<AlbumItemViewModel> _filteredAlbums = new();
 
     private bool _favoritesLoaded;
     private Task? _favoritesLoadTask;
@@ -120,9 +123,172 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
     public ObservableCollection<Album> Albums => _albums;
 
     /// <summary>
+    /// 全アルバムの表示用 ViewModel コレクション
+    /// </summary>
+    public ObservableCollection<AlbumItemViewModel> AlbumItems => _albumItems;
+
+    /// <summary>
     /// アルバム検索フィルタ適用後の表示用アルバムコレクション
     /// </summary>
-    public ObservableCollection<Album> FilteredAlbums => _filteredAlbums;
+    public ObservableCollection<AlbumItemViewModel> FilteredAlbums => _filteredAlbums;
+
+    /// <summary>
+    /// 指定された楽曲ドメインエンティティに対応する共有 <see cref="TrackItemViewModel"/> を取得または生成します
+    /// </summary>
+    /// <param name="track">対象の楽曲エンティティ</param>
+    /// <returns>共有 <see cref="TrackItemViewModel"/></returns>
+    public TrackItemViewModel GetOrCreateTrackItem(Track track)
+    {
+        ArgumentNullException.ThrowIfNull(track);
+        if (_trackItemsById.TryGetValue(track.Id, out var existing))
+        {
+            if (ReferenceEquals(existing.Model, track))
+            {
+                return existing;
+            }
+
+            var replacement = new TrackItemViewModel(track)
+            {
+                IsPlaying = existing.IsPlaying,
+                IsOnDevice = existing.IsOnDevice,
+                IsSelected = existing.IsSelected,
+            };
+            _trackItemsById[track.Id] = replacement;
+            return replacement;
+        }
+
+        var created = new TrackItemViewModel(track);
+        _trackItemsById[track.Id] = created;
+        return created;
+    }
+
+    /// <summary>
+    /// 指定されたトラック ID に対応する共有 <see cref="TrackItemViewModel"/> を取得します（未登録時は null）
+    /// </summary>
+    /// <param name="trackId">トラック ID</param>
+    /// <returns>登録済みの <see cref="TrackItemViewModel"/>、未登録時は null</returns>
+    public TrackItemViewModel? TryGetTrackItem(TrackId trackId) =>
+        _trackItemsById.TryGetValue(trackId, out var item) ? item : null;
+
+    /// <summary>
+    /// 指定されたアルバムドメインエンティティに対応する共有 <see cref="AlbumItemViewModel"/> を取得または生成します
+    /// </summary>
+    /// <param name="album">対象のアルバムエンティティ</param>
+    /// <returns>共有 <see cref="AlbumItemViewModel"/></returns>
+    public AlbumItemViewModel GetOrCreateAlbumItem(Album album)
+    {
+        ArgumentNullException.ThrowIfNull(album);
+        if (_albumItemsById.TryGetValue(album.Id, out var existing))
+        {
+            if (ReferenceEquals(existing.Model, album))
+            {
+                if (existing.Tracks.Count != album.Tracks.Count)
+                {
+                    existing.SyncFromModel(GetOrCreateTrackItem);
+                }
+
+                return existing;
+            }
+
+            var replacement = new AlbumItemViewModel(album, GetOrCreateTrackItem)
+            {
+                IsOnDevice = existing.IsOnDevice,
+                IsSelected = existing.IsSelected,
+                IsTracksExpanded = existing.IsTracksExpanded,
+            };
+            _albumItemsById[album.Id] = replacement;
+            return replacement;
+        }
+
+        var created = new AlbumItemViewModel(album, GetOrCreateTrackItem);
+        _albumItemsById[album.Id] = created;
+        return created;
+    }
+
+    /// <summary>
+    /// 指定されたアルバム ID に対応する共有 <see cref="AlbumItemViewModel"/> を取得します（未登録時は null）
+    /// </summary>
+    /// <param name="albumId">アルバム ID</param>
+    /// <returns>登録済みの <see cref="AlbumItemViewModel"/>、未登録時は null</returns>
+    public AlbumItemViewModel? TryGetAlbumItem(AlbumId albumId) =>
+        _albumItemsById.TryGetValue(albumId, out var item) ? item : null;
+
+    /// <summary>
+    /// 指定されたトラック ID の再生中状態（UI 状態）を更新します
+    /// </summary>
+    /// <param name="trackId">対象のトラック ID</param>
+    /// <param name="isPlaying">再生中であれば true</param>
+    public void SetTrackPlaying(TrackId trackId, bool isPlaying)
+    {
+        if (_trackItemsById.TryGetValue(trackId, out var item))
+        {
+            item.SetPlaying(isPlaying);
+        }
+    }
+
+    /// <summary>
+    /// 指定された楽曲の再生中状態（UI 状態）を更新します
+    /// </summary>
+    /// <param name="track">対象の楽曲（null の場合は何もしない）</param>
+    /// <param name="isPlaying">再生中であれば true</param>
+    public void SetTrackPlaying(Track? track, bool isPlaying)
+    {
+        if (track is null)
+        {
+            return;
+        }
+
+        GetOrCreateTrackItem(track).SetPlaying(isPlaying);
+    }
+
+    /// <summary>
+    /// 指定されたトラック ID のお気に入り状態変更を共有 <see cref="TrackItemViewModel"/> へ通知します
+    /// </summary>
+    /// <param name="trackId">対象のトラック ID</param>
+    public void NotifyTrackFavoriteChanged(TrackId trackId)
+    {
+        if (_trackItemsById.TryGetValue(trackId, out var item))
+        {
+            item.NotifyFavoriteChanged();
+        }
+    }
+
+    /// <summary>
+    /// 指定されたトラック ID のメタデータ変更を共有 <see cref="TrackItemViewModel"/> へ通知します
+    /// </summary>
+    /// <param name="trackId">対象のトラック ID</param>
+    public void NotifyTrackMetadataChanged(TrackId trackId)
+    {
+        if (_trackItemsById.TryGetValue(trackId, out var item))
+        {
+            item.SyncFromModel();
+        }
+    }
+
+    /// <summary>
+    /// コマンドパラメータ等から <see cref="Track"/> エンティティを取り出します
+    /// </summary>
+    /// <param name="parameter"><see cref="Track"/>、<see cref="TrackItemViewModel"/>、または <see cref="AllSongsTrackItem"/></param>
+    /// <returns>解決された <see cref="Track"/>、解決できない場合は null</returns>
+    public static Track? UnwrapTrack(object? parameter) => parameter switch
+    {
+        Track track => track,
+        TrackItemViewModel item => item.Model,
+        AllSongsTrackItem row => row.Model,
+        _ => null,
+    };
+
+    /// <summary>
+    /// コマンドパラメータ等から <see cref="Album"/> エンティティを取り出します
+    /// </summary>
+    /// <param name="parameter"><see cref="Album"/> または <see cref="AlbumItemViewModel"/></param>
+    /// <returns>解決された <see cref="Album"/>、解決できない場合は null</returns>
+    public static Album? UnwrapAlbum(object? parameter) => parameter switch
+    {
+        Album album => album,
+        AlbumItemViewModel item => item.Model,
+        _ => null,
+    };
 
     /// <summary>
     /// プレイリスト専用ViewModelへの参照（ダイアログ呼び出し等用）
@@ -646,7 +812,8 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
         PlayAlbumCommand = new RelayCommand(PlayAlbum);
         ToggleAlbumTracksCommand = new RelayCommand(param =>
         {
-            if (param is Album album)
+            var album = UnwrapAlbum(param);
+            if (album != null)
             {
                 ToggleAlbumTracks(album);
             }
@@ -665,7 +832,8 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
         OpenFileLocationCommand = new RelayCommand(OpenFileLocation);
         ShowAlbumInfoCommand = new RelayCommand(param =>
         {
-            if (param is Album album)
+            var album = UnwrapAlbum(param);
+            if (album != null)
             {
                 ShowAlbumInfo(album);
             }
@@ -1114,7 +1282,12 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
                 existingAlbum.Year = albumYear;
                 if (!AreTrackListsIdentical(existingAlbum.Tracks, orderedTracks))
                 {
-                    existingAlbum.Tracks = orderedTracks;
+                    existingAlbum.ReplaceTracks(orderedTracks);
+                }
+
+                if (_albumItemsById.TryGetValue(existingAlbum.Id, out var existingItem))
+                {
+                    existingItem.SyncFromModel(GetOrCreateTrackItem);
                 }
                 nextAlbums.Add(existingAlbum);
             }
@@ -1167,7 +1340,7 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
         return true;
     }
 
-    private static bool AreTrackListsIdentical(List<Track> current, List<Track> target)
+    private static bool AreTrackListsIdentical(IReadOnlyList<Track> current, List<Track> target)
     {
         if (current.Count != target.Count)
         {
@@ -1309,7 +1482,35 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
             return;
         }
 
+        SyncAlbumItemsFromAlbums();
         ApplyAlbumFilter();
+    }
+
+    private void SyncAlbumItemsFromAlbums()
+    {
+        var items = _albums.Select(GetOrCreateAlbumItem).ToList();
+        if (!AreAlbumItemListsIdentical(_albumItems, items))
+        {
+            _albumItems.ReplaceAll(items);
+        }
+    }
+
+    private static bool AreAlbumItemListsIdentical(BulkObservableCollection<AlbumItemViewModel> current, List<AlbumItemViewModel> next)
+    {
+        if (current.Count != next.Count)
+        {
+            return false;
+        }
+
+        for (int i = 0; i < current.Count; i++)
+        {
+            if (!ReferenceEquals(current[i], next[i]))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private void ClearAlbumSearch()
@@ -1420,18 +1621,21 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
             return;
         }
 
-        List<Album> filtered;
+        List<AlbumItemViewModel> filtered;
         if (string.IsNullOrWhiteSpace(_albumSearchKeyword))
         {
-            filtered = _albums.ToList();
+            filtered = _albums.Select(GetOrCreateAlbumItem).ToList();
         }
         else
         {
             string[] tokens = _albumSearchKeyword.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
-            filtered = _albums.Where(album => MatchesAlbumSearch(album, tokens)).ToList();
+            filtered = _albums
+                .Where(album => MatchesAlbumSearch(album, tokens))
+                .Select(GetOrCreateAlbumItem)
+                .ToList();
         }
 
-        if (!AreAlbumListsIdentical(_filteredAlbums, filtered))
+        if (!AreAlbumItemListsIdentical(_filteredAlbums, filtered))
         {
             _filteredAlbums.ReplaceAll(filtered);
         }
@@ -1485,7 +1689,7 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
             startTrack = tracks.First();
         }
 
-        startTrack.SetPlaying(true);
+        SetTrackPlaying(startTrack, true);
         PlaybackRequested?.Invoke(tracks, startTrack, album.Title, album.Artist);
         _audioService.SetPlaylist(tracks, startTrack);
         _audioService.PlayTrack(startTrack);
@@ -1496,7 +1700,8 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
     /// </summary>
     private void PlayAlbum(object? parameter)
     {
-        if (parameter is Album album)
+        var album = UnwrapAlbum(parameter);
+        if (album != null)
         {
             PlayAlbum(album);
         }
@@ -1507,7 +1712,8 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
     /// </summary>
     private void PlayNextAlbum(object? parameter)
     {
-        if (parameter is Album album && album.Tracks.Count > 0)
+        var album = UnwrapAlbum(parameter);
+        if (album != null && album.Tracks.Count > 0)
         {
             EnqueueRequested?.Invoke(album.Tracks, true);
             _toastService?.ShowInfo($"アルバム「{album.Title}」を次に再生に追加しました（{album.Tracks.Count} 曲）");
@@ -1519,7 +1725,8 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
     /// </summary>
     private void EnqueueAlbum(object? parameter)
     {
-        if (parameter is Album album && album.Tracks.Count > 0)
+        var album = UnwrapAlbum(parameter);
+        if (album != null && album.Tracks.Count > 0)
         {
             EnqueueRequested?.Invoke(album.Tracks, false);
             _toastService?.ShowInfo($"アルバム「{album.Title}」を再生キューに追加しました（{album.Tracks.Count} 曲）");
@@ -1539,16 +1746,16 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
 
         if (_expandedAlbum == album)
         {
-            album.IsTracksExpanded = false;
+            GetOrCreateAlbumItem(album).IsTracksExpanded = false;
             ExpandedAlbum = null;
         }
         else
         {
             if (_expandedAlbum != null)
             {
-                _expandedAlbum.IsTracksExpanded = false;
+                GetOrCreateAlbumItem(_expandedAlbum).IsTracksExpanded = false;
             }
-            album.IsTracksExpanded = true;
+            GetOrCreateAlbumItem(album).IsTracksExpanded = true;
             ExpandedAlbum = album;
         }
     }
@@ -1560,7 +1767,7 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
     {
         if (_expandedAlbum != null)
         {
-            _expandedAlbum.IsTracksExpanded = false;
+            GetOrCreateAlbumItem(_expandedAlbum).IsTracksExpanded = false;
             ExpandedAlbum = null;
         }
     }
@@ -1578,7 +1785,8 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
 
     private void DeleteAlbum(object? parameter)
     {
-        if (parameter is Album album)
+        var album = UnwrapAlbum(parameter);
+        if (album != null)
         {
             bool confirmed = _dialogService.ShowConfirmation(
                 $"アルバム '{album.Title}' をライブラリから除外しますか？\n（ディスク上の音楽ファイルは削除されません）",
@@ -1612,7 +1820,8 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
     /// </summary>
     private void PlayTrack(object? parameter)
     {
-        if (parameter is Track track)
+        var track = UnwrapTrack(parameter);
+        if (track != null)
         {
             // 所属アルバムを探してキューをセット
             var album = Albums.FirstOrDefault(a => a.Tracks.Contains(track));
@@ -1643,7 +1852,8 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
     /// </summary>
     private void PlayNextTrack(object? parameter)
     {
-        if (parameter is Track track)
+        var track = UnwrapTrack(parameter);
+        if (track != null)
         {
             EnqueueRequested?.Invoke([track], true);
             _toastService?.ShowInfo($"「{track.Title}」を次に再生に追加しました");
@@ -1655,7 +1865,8 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
     /// </summary>
     private void EnqueueTrack(object? parameter)
     {
-        if (parameter is Track track)
+        var track = UnwrapTrack(parameter);
+        if (track != null)
         {
             EnqueueRequested?.Invoke([track], false);
             _toastService?.ShowInfo($"「{track.Title}」を再生キューに追加しました");
@@ -1824,7 +2035,8 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
     /// <param name="parameter">対象トラック（Track型）</param>
     public void ToggleFavorite(object? parameter)
     {
-        if (parameter is Track track)
+        var track = UnwrapTrack(parameter);
+        if (track != null)
         {
             EnsureFavoritesLoaded();
 
@@ -1857,6 +2069,12 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
                 }
             }
 
+            NotifyTrackFavoriteChanged(track.Id);
+            if (parameter is TrackItemViewModel paramItem)
+            {
+                paramItem.NotifyFavoriteChanged();
+            }
+
             FavoriteToggled?.Invoke(track);
         }
     }
@@ -1883,6 +2101,7 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
                 if (track.IsFavorite != isFav)
                 {
                     track.SetFavorite(isFav);
+                    NotifyTrackFavoriteChanged(track.Id);
                 }
             }
         });
@@ -1955,7 +2174,8 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
     /// </summary>
     private void DeleteTrack(object? parameter)
     {
-        if (parameter is Track track)
+        var track = UnwrapTrack(parameter);
+        if (track != null)
         {
             bool confirmed = _dialogService.ShowConfirmation(
                 $"'{track.Title}' をライブラリから除外しますか？\n（ディスク上の音楽ファイルは削除されません）",
@@ -1969,7 +2189,12 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
                 var album = Albums.FirstOrDefault(a => a.Tracks.Contains(track));
                 if (album != null)
                 {
-                    album.Tracks.Remove(track);
+                    album.RemoveTrack(track);
+                    if (_albumItemsById.TryGetValue(album.Id, out var albumItem))
+                    {
+                        albumItem.SyncFromModel(GetOrCreateTrackItem);
+                    }
+
                     if (album.Tracks.Count == 0)
                     {
                         Albums.Remove(album);
@@ -1987,7 +2212,8 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
 
     private void ShowTrackProperties(object? parameter)
     {
-        if (parameter is not Track track)
+        var track = UnwrapTrack(parameter);
+        if (track is null)
         {
             return;
         }
@@ -2038,7 +2264,8 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
 
     private void OpenFileLocation(object? parameter)
     {
-        if (parameter is Track track && _fileSystemService.FileExists(track.FilePath))
+        var track = UnwrapTrack(parameter);
+        if (track != null && _fileSystemService.FileExists(track.FilePath))
         {
             System.Diagnostics.Process.Start("explorer.exe", $"/select,\"{track.FilePath}\"");
         }

@@ -51,7 +51,7 @@ public sealed class AlbumDetailViewModel : ViewModelBase, IDisposable
     /// <summary>
     /// 収録曲コレクション
     /// </summary>
-    public ObservableCollection<Track> Tracks { get; } = new();
+    public ObservableCollection<TrackItemViewModel> Tracks { get; } = new();
 
     /// <summary>
     /// プレイリスト専用ViewModelへの参照（コンテキストメニュー・ヘッダーからのプレイリスト追加用）
@@ -294,56 +294,64 @@ public sealed class AlbumDetailViewModel : ViewModelBase, IDisposable
 
         PlayTrackCommand = new RelayCommand(param =>
         {
-            if (param is Track track)
+            var track = LibraryViewModel.UnwrapTrack(param);
+            if (track != null)
             {
                 PlayTrack(track);
             }
         });
         TogglePlayTrackCommand = new RelayCommand(param =>
         {
-            if (param is Track track)
+            var track = LibraryViewModel.UnwrapTrack(param);
+            if (track != null)
             {
                 TogglePlayTrack(track);
             }
         });
         PlayNextTrackCommand = new RelayCommand(param =>
         {
-            if (param is Track track)
+            var track = LibraryViewModel.UnwrapTrack(param);
+            if (track != null)
             {
                 EnqueueRequested?.Invoke([track], true);
             }
         });
         EnqueueTrackCommand = new RelayCommand(param =>
         {
-            if (param is Track track)
+            var track = LibraryViewModel.UnwrapTrack(param);
+            if (track != null)
             {
                 EnqueueRequested?.Invoke([track], false);
             }
         });
         ToggleFavoriteTrackCommand = new RelayCommand(param =>
         {
-            if (param is Track track)
+            var track = LibraryViewModel.UnwrapTrack(param);
+            if (track != null)
             {
                 _libraryViewModel.ToggleFavoriteCommand.Execute(track);
             }
         });
         DeleteTrackCommand = new RelayCommand(param =>
         {
-            if (param is Track track)
+            var track = LibraryViewModel.UnwrapTrack(param);
+            if (track != null)
             {
                 _libraryViewModel.DeleteTrackCommand.Execute(track);
             }
         });
         ShowTrackPropertiesCommand = new RelayCommand(param =>
         {
-            if (param is Track track)
+            var track = LibraryViewModel.UnwrapTrack(param);
+            if (track != null)
             {
                 _libraryViewModel.ShowTrackPropertiesCommand.Execute(track);
             }
         });
         OpenFileLocationCommand = new RelayCommand(param =>
         {
-            if (param is Track track)
+            var track = LibraryViewModel.UnwrapTrack(param);
+            if (track != null)
             {
                 _libraryViewModel.OpenFileLocationCommand.Execute(track);
             }
@@ -370,7 +378,7 @@ public sealed class AlbumDetailViewModel : ViewModelBase, IDisposable
         ReplaceTracks(album?.Tracks);
         NotifyMetadataPropertiesChanged();
 
-        string? artworkPath = album?.RepresentativeTrackFilePath;
+        string? artworkPath = TrackDisplayFormatter.GetRepresentativeTrackFilePath(album?.Tracks);
         StartArtworkLoad(artworkPath);
     }
 
@@ -384,7 +392,7 @@ public sealed class AlbumDetailViewModel : ViewModelBase, IDisposable
 
         foreach (var track in source)
         {
-            Tracks.Add(track);
+            Tracks.Add(_libraryViewModel.GetOrCreateTrackItem(track));
         }
     }
 
@@ -569,9 +577,9 @@ public sealed class AlbumDetailViewModel : ViewModelBase, IDisposable
             return;
         }
 
-        var tracks = Tracks.ToList();
+        var tracks = Tracks.Select(t => t.Model).ToList();
         var startTrack = tracks[0];
-        startTrack.SetPlaying(true);
+        _libraryViewModel.SetTrackPlaying(startTrack, true);
         PlaybackRequested?.Invoke(tracks, startTrack, AlbumTitle, Artist);
         _audioService.SetPlaylist(tracks, startTrack);
         _audioService.PlayTrack(startTrack);
@@ -584,7 +592,7 @@ public sealed class AlbumDetailViewModel : ViewModelBase, IDisposable
             return;
         }
 
-        var list = Tracks.ToList();
+        var list = Tracks.Select(t => t.Model).ToList();
         for (int i = list.Count - 1; i > 0; i--)
         {
             int j = Random.Shared.Next(i + 1);
@@ -592,7 +600,7 @@ public sealed class AlbumDetailViewModel : ViewModelBase, IDisposable
         }
 
         var startTrack = list[0];
-        startTrack.SetPlaying(true);
+        _libraryViewModel.SetTrackPlaying(startTrack, true);
         _audioService.SetPlaylist(list, startTrack);
 
         var effectiveList = _audioService.IsShuffleEnabled
@@ -629,7 +637,7 @@ public sealed class AlbumDetailViewModel : ViewModelBase, IDisposable
             return;
         }
 
-        EnqueueRequested?.Invoke(Tracks.ToList(), playNext);
+        EnqueueRequested?.Invoke(Tracks.Select(t => t.Model).ToList(), playNext);
     }
 
     private void DeleteCurrentAlbum()
@@ -642,7 +650,8 @@ public sealed class AlbumDetailViewModel : ViewModelBase, IDisposable
 
     private void TogglePlayTrack(Track track)
     {
-        if (track.IsPlaying && _audioService.IsPlaying)
+        var trackItem = _libraryViewModel.GetOrCreateTrackItem(track);
+        if (trackItem.IsPlaying && _audioService.IsPlaying)
         {
             _audioService.TogglePlayPause();
             return;
@@ -653,7 +662,7 @@ public sealed class AlbumDetailViewModel : ViewModelBase, IDisposable
 
     private void PlayTrack(Track track)
     {
-        var tracks = Tracks.ToList();
+        var tracks = Tracks.Select(t => t.Model).ToList();
         int trackIndex = tracks.IndexOf(track);
         // #276: 途中曲から再生開始した際に選択曲より前の楽曲を再生キューに残さない
         var candidateTracks = trackIndex >= 0
@@ -662,7 +671,7 @@ public sealed class AlbumDetailViewModel : ViewModelBase, IDisposable
 
         // #299: 右側パネルにはアルバムの全収録曲を表示し、再生キューには選択曲以降のみを渡す
         var displayTracks = trackIndex >= 0 ? tracks : [track];
-        track.SetPlaying(true);
+        _libraryViewModel.SetTrackPlaying(track, true);
         PlaybackRequested?.Invoke(displayTracks, track, AlbumTitle, Artist);
         _audioService.SetPlaylist(candidateTracks, track);
         _audioService.PlayTrack(track);
@@ -691,7 +700,8 @@ public sealed class AlbumDetailViewModel : ViewModelBase, IDisposable
                 return;
             }
 
-            if (!Tracks.Remove(removedTrack))
+            var itemToRemove = Tracks.FirstOrDefault(t => t.Model.Equals(removedTrack));
+            if (itemToRemove is null || !Tracks.Remove(itemToRemove))
             {
                 return;
             }
@@ -767,7 +777,7 @@ public sealed class AlbumDetailViewModel : ViewModelBase, IDisposable
             ReplaceTracks(updatedAlbum.Tracks);
             NotifyMetadataPropertiesChanged();
 
-            string newArtworkPath = updatedAlbum.RepresentativeTrackFilePath;
+            string newArtworkPath = TrackDisplayFormatter.GetRepresentativeTrackFilePath(updatedAlbum.Tracks);
             if (!string.Equals(_loadedArtworkFilePath, newArtworkPath, StringComparison.OrdinalIgnoreCase))
             {
                 StartArtworkLoad(newArtworkPath);
