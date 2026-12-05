@@ -879,6 +879,48 @@ public sealed class LibraryApplicationServiceTests : IDisposable
         }
     }
 
+    /// <summary>
+    /// 別ストア実装利用時に SyncAvailabilityAsync が失敗した場合、SaveFileLastWriteTimesUtcAsync が先に実行されず
+    /// 「旧トラック＋新更新日時」のキャッシュ陳腐化が発生しないことを検証します。
+    /// </summary>
+    [Fact]
+    public async Task SyncLibraryTracksAsync_SyncAvailabilityAsync失敗時_SaveFileLastWriteTimesUtcAsyncが呼ばれずキャッシュ陳腐化を防ぐこと()
+    {
+        // Arrange
+        var track = new Track(
+            TrackId.New(),
+            AudioPath.Create(@"C:\Music\order_guard.flac"),
+            title: "Updated Title",
+            artist: "Artist A",
+            album: "Album A",
+            duration: TimeSpan.FromSeconds(180));
+
+        var mockTrackRepo = new Mock<ITrackRepository>();
+        mockTrackRepo.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync([track]);
+        mockTrackRepo.Setup(r => r.SyncAvailabilityAsync(It.IsAny<IEnumerable<Track>>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new IOException("Simulated sync failure"));
+
+        var mockCacheStore = new Mock<ITrackScanCacheStore>();
+        var sut = new LibraryApplicationService(
+            mockTrackRepo.Object,
+            new Mock<IFavoriteRepository>().Object,
+            new FakeMetadataExtractor(),
+            new Mock<IEventBus>().Object,
+            mockCacheStore.Object);
+
+        var writeTimes = new Dictionary<string, DateTime>(StringComparer.OrdinalIgnoreCase)
+        {
+            [track.FilePath.Value] = new DateTime(2026, 7, 1, 0, 0, 0, DateTimeKind.Utc)
+        };
+
+        // Act & Assert
+        await Assert.ThrowsAsync<IOException>(() => sut.SyncLibraryTracksAsync([track], writeTimes));
+        mockCacheStore.Verify(
+            s => s.SaveFileLastWriteTimesUtcAsync(It.IsAny<IReadOnlyDictionary<TrackId, DateTime>>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+    }
+
     private sealed class FakeMetadataExtractor : IMetadataExtractor
     {
         public Task<Track?> ExtractMetadataAsync(AudioPath filePath, CancellationToken cancellationToken = default)

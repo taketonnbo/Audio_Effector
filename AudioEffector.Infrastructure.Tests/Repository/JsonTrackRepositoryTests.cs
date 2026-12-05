@@ -849,6 +849,160 @@ public sealed class JsonTrackRepositoryTests : IDisposable
         });
     }
 
+    /// <summary>
+    /// 既存トラックのメタデータとファイル更新日時を同時更新した場合、SyncAvailabilityWithLastWriteTimesUtcAsync が
+    /// 1 回の原子的書き込みで双方を永続化し、差分なし再実行時は書き込みをスキップすることを検証します。
+    /// </summary>
+    [Fact]
+    public async Task SyncAvailabilityWithLastWriteTimesUtcAsync_既存トラック更新時_1回の原子的書き込みで永続化され差分なし再実行はスキップされること()
+    {
+        // Arrange
+        var countingHelper = new CountingWriteFileLockHelper(JsonFileLockHelper.Default);
+        var trackId = TrackId.New();
+        DateTime t1 = new(2026, 6, 1, 0, 0, 0, DateTimeKind.Utc);
+        DateTime t2 = new(2026, 6, 2, 12, 0, 0, DateTimeKind.Utc);
+
+        var initialTrack = new Track(
+            id: trackId,
+            filePath: AudioPath.Create(@"C:\Music\atomic_update.flac"),
+            title: "Old Title",
+            artist: "Artist A",
+            album: "Album A",
+            duration: TimeSpan.FromSeconds(180),
+            fileSizeBytes: 1_000L);
+
+        using var sut = new JsonTrackRepository(_testFilePath, countingHelper);
+        await sut.SyncAvailabilityWithLastWriteTimesUtcAsync(
+            [initialTrack],
+            new Dictionary<TrackId, DateTime> { [trackId] = t1 });
+        Assert.Equal(1, countingHelper.WriteCount);
+
+        var updatedTrack = new Track(
+            id: trackId,
+            filePath: AudioPath.Create(@"C:\Music\atomic_update.flac"),
+            title: "New Title",
+            artist: "Artist A",
+            album: "Album A",
+            duration: TimeSpan.FromSeconds(180),
+            fileSizeBytes: 1_000L);
+
+        // Act: 既存トラックのタグ更新＋更新日時更新を 1 回で同期
+        await sut.SyncAvailabilityWithLastWriteTimesUtcAsync(
+            [updatedTrack],
+            new Dictionary<TrackId, DateTime> { [trackId] = t2 });
+
+        // Assert: 書き込み回数は 1 回増えるのみ（二重書き込みなし）
+        Assert.Equal(2, countingHelper.WriteCount);
+
+        using var verifier = CreateSut();
+        Track restored = Assert.Single(await verifier.GetAllAsync());
+        IReadOnlyDictionary<TrackId, DateTime> restoredTimes = await verifier.GetFileLastWriteTimesUtcAsync();
+        Assert.Equal("New Title", restored.Title);
+        Assert.Equal(t2, restoredTimes[trackId]);
+
+        // Act 2: 同一内容で再実行 → 書き込みスキップ
+        await sut.SyncAvailabilityWithLastWriteTimesUtcAsync(
+            [updatedTrack],
+            new Dictionary<TrackId, DateTime> { [trackId] = t2 });
+        Assert.Equal(2, countingHelper.WriteCount);
+    }
+
+    /// <summary>
+    /// SyncAvailabilityWithLastWriteTimesUtcAsync の書き込み途中で例外が発生した場合、
+    /// ディスク上の旧トラックと旧更新日時が整合したまま保全される（旧タグ＋新更新日時の陳腐化が起きない）ことを検証します。
+    /// </summary>
+    [Fact]
+    public async Task SyncAvailabilityWithLastWriteTimesUtcAsync_書き込み途中で例外発生時_旧トラックと旧更新日時が整合したまま保全されること()
+    {
+        // Arrange
+        var failingHelper = new FailOnWriteFileLockHelper(JsonFileLockHelper.Default);
+        var trackId = TrackId.New();
+        DateTime t1 = new(2026, 6, 1, 0, 0, 0, DateTimeKind.Utc);
+        DateTime t2 = new(2026, 6, 2, 12, 0, 0, DateTimeKind.Utc);
+
+        var initialTrack = new Track(
+            id: trackId,
+            filePath: AudioPath.Create(@"C:\Music\atomic_abort.flac"),
+            title: "Old Title",
+            artist: "Artist A",
+            album: "Album A",
+            duration: TimeSpan.FromSeconds(180),
+            fileSizeBytes: 1_000L);
+
+        using var sut = new JsonTrackRepository(_testFilePath, failingHelper);
+        await sut.SyncAvailabilityWithLastWriteTimesUtcAsync(
+            [initialTrack],
+            new Dictionary<TrackId, DateTime> { [trackId] = t1 });
+
+        failingHelper.WriteFailureFactory = () => new IOException("Simulated disk write failure");
+
+        var updatedTrack = new Track(
+            id: trackId,
+            filePath: AudioPath.Create(@"C:\Music\atomic_abort.flac"),
+            title: "New Title",
+            artist: "Artist A",
+            album: "Album A",
+            duration: TimeSpan.FromSeconds(180),
+            fileSizeBytes: 1_000L);
+
+        // Act & Assert: 書き込み例外が伝播し、ディスク上は Old Title + t1 のまま整合していること
+        await Assert.ThrowsAsync<IOException>(() =>
+            sut.SyncAvailabilityWithLastWriteTimesUtcAsync(
+                [updatedTrack],
+                new Dictionary<TrackId, DateTime> { [trackId] = t2 }));
+
+        using var verifier = CreateSut();
+        Track restored = Assert.Single(await verifier.GetAllAsync());
+        IReadOnlyDictionary<TrackId, DateTime> restoredTimes = await verifier.GetFileLastWriteTimesUtcAsync();
+        Assert.Equal("Old Title", restored.Title);
+        Assert.Equal(t1, restoredTimes[trackId]);
+    }
+
+    /// <summary>
+    /// データディレクトリ切替により参照先ファイルパスが変わった際、旧保存先向けの保留更新日時（_pendingLastWriteTimesUtc）が
+    /// 新保存先へ漏洩しないことを検証します。
+    /// </summary>
+    [Fact]
+    public async Task ReloadFromDisk_保存先ファイルパス切替時_旧保存先向けの保留更新日時が新保存先へ漏洩しないこと()
+    {
+        // Arrange
+        string dirA = Path.Combine(Path.GetDirectoryName(_testFilePath)!, $"DirA_{Guid.NewGuid():N}");
+        string dirB = Path.Combine(Path.GetDirectoryName(_testFilePath)!, $"DirB_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(dirA);
+        Directory.CreateDirectory(dirB);
+        try
+        {
+            var dataDirProvider = new DataDirectoryProvider(dirA);
+            var sharedId = TrackId.New();
+            DateTime stalePendingUtc = new(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+
+            using var sut = new JsonTrackRepository(dataDirProvider);
+            // dirA を一度ロードしたうえで、未保存トラック ID に対する保留更新日時を登録
+            Assert.Empty(await sut.GetAllAsync());
+            await sut.SaveFileLastWriteTimesUtcAsync(new Dictionary<TrackId, DateTime> { [sharedId] = stalePendingUtc });
+
+            // Act: 保存先を dirB へ切り替え、同一 ID のトラックを通常保存
+            dataDirProvider.UpdateDataDirectory(dirB);
+            var trackInB = new Track(
+                id: sharedId,
+                filePath: AudioPath.Create(@"C:\Music\dirB_track.flac"),
+                title: "Dir B Track",
+                artist: "Artist B",
+                album: "Album B",
+                duration: TimeSpan.FromSeconds(180));
+            await sut.SyncAvailabilityAsync([trackInB]);
+
+            // Assert: dirA で保留されていた stalePendingUtc が dirB へ漏洩していないこと
+            IReadOnlyDictionary<TrackId, DateTime> dirBTimes = await sut.GetFileLastWriteTimesUtcAsync();
+            Assert.False(dirBTimes.ContainsKey(sharedId));
+        }
+        finally
+        {
+            if (Directory.Exists(dirA)) Directory.Delete(dirA, recursive: true);
+            if (Directory.Exists(dirB)) Directory.Delete(dirB, recursive: true);
+        }
+    }
+
     private sealed class CountingWriteFileLockHelper : IJsonFileLockHelper
     {
         private readonly IJsonFileLockHelper _inner;
