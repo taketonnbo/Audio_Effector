@@ -1555,6 +1555,28 @@ public class SettingsViewModelTests
         Assert.Contains(targetDir, toast.Message);
     }
 
+    /// <summary>
+    /// AutoStart プロパティ変更時に OS レジストリ具象クラスではなく IStartupManager ポート経由で SetAutoStart が呼ばれることを検証します。
+    /// </summary>
+    [Fact]
+    public void AutoStart_カスタムIStartupManager注入時_ポート経由でSetAutoStartを呼び出す()
+    {
+        // Arrange
+        var startupManagerMock = new Mock<AudioEffector.Application.Common.IStartupManager>();
+        var sut = new SettingsViewModel(
+            _settingsServiceMock.Object,
+            _audioServiceMock.Object,
+            startupManager: startupManagerMock.Object);
+
+        // Act
+        sut.AutoStart = true;
+        sut.AutoStart = false;
+
+        // Assert
+        startupManagerMock.Verify(m => m.SetAutoStart(true), Times.Once);
+        startupManagerMock.Verify(m => m.SetAutoStart(false), Times.Once);
+    }
+
     private static byte[] CreateMinimalPngBytes()
     {
         return Convert.FromBase64String(

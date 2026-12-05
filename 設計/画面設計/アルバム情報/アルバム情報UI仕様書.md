@@ -277,3 +277,5 @@ ScrollViewer.CanContentScroll="True"
 - 共通スタイル同期（#752）: `AlbumDetailView.xaml` の列ヘッダを `ColumnHeaderTextStyle`、形式バッジを `FormatBadgeBorderStyle`、収録曲リスト行を `StandardListBoxItemStyle` へ統一。
 - 内部型同期（#818）: `Track.FilePath` の `AudioPath` 値オブジェクト統一に伴い `AlbumDetailViewModel` の代表アートワークパス取得を適合（UI 仕様への変更なし）。
 - エンティティカプセル化同期（#819）: `AlbumDetailViewModel` の再生状態更新を `Track.SetPlaying` ドメインメソッド経由へ統一（UI 仕様への変更なし）。
+
+- レイヤー境界分離同期（#820）: `AlbumDetailViewModel` の高解像度アートワーク抽出を `IMetadataExtractor` ポート経由へ移譲し、`TagLib`・Infrastructure 直接参照を撤廃（UI 仕様への変更なし）。

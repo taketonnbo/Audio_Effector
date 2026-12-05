@@ -11,7 +11,6 @@ using System.Windows.Threading;
 using AudioEffector.Application.ApplicationServices;
 using AudioEffector.Application.Common;
 using AudioEffector.Domain.Entities;
-using AudioEffector.Infrastructure.Windows;
 using AudioEffector.Presentation.Services;
 using AudioEffector.Presentation.Themes;
 using AudioEffector.Presentation.Views;
@@ -52,6 +51,8 @@ public class SettingsViewModel : ViewModelBase
     private readonly ListeningStatsApplicationService? _listeningStatsService;
     private readonly IDialogService _dialogService;
     private readonly IToastService? _toastService;
+    private readonly IStartupManager? _startupManager;
+    private readonly IFileSystemService _fileSystemService;
     private readonly Func<string?, string, string?> _folderPicker;
     private readonly Func<string, string, bool, DataMigrationChoice> _migrationPrompt;
     private readonly Func<string, string, bool> _resetConfirmationPrompt;
@@ -202,7 +203,7 @@ public class SettingsViewModel : ViewModelBase
                 _appSettings.AutoStart = value;
                 OnPropertyChanged();
                 _settingsService.UpdateSettings(settings => settings.AutoStart = value);
-                StartupManager.SetAutoStart(value);
+                (_startupManager ?? App.ServiceProvider?.GetService<IStartupManager>())?.SetAutoStart(value);
             }
         }
     }
@@ -1485,6 +1486,8 @@ public class SettingsViewModel : ViewModelBase
     /// <param name="listeningStatsService">リスニング統計アプリケーションサービス（任意）</param>
     /// <param name="dialogService">共通カスタムダイアログサービス（任意）</param>
     /// <param name="toastService">トースト通知サービス（任意）</param>
+    /// <param name="startupManager">OS 自動起動マネージャ（任意）</param>
+    /// <param name="fileSystemService">ファイルシステム操作サービス（任意）</param>
     [ActivatorUtilitiesConstructor]
     public SettingsViewModel(
         ISettingsService settingsService,
@@ -1494,7 +1497,9 @@ public class SettingsViewModel : ViewModelBase
         ILogConfigurationManager? logConfigurationManager = null,
         ListeningStatsApplicationService? listeningStatsService = null,
         IDialogService? dialogService = null,
-        IToastService? toastService = null)
+        IToastService? toastService = null,
+        IStartupManager? startupManager = null,
+        IFileSystemService? fileSystemService = null)
         : this(
             settingsService,
             audioService,
@@ -1510,7 +1515,9 @@ public class SettingsViewModel : ViewModelBase
             imageFilePicker: null,
             currentAlbumArtProvider: null,
             dialogService: dialogService,
-            toastService: toastService)
+            toastService: toastService,
+            startupManager: startupManager,
+            fileSystemService: fileSystemService)
     {
     }
 
@@ -1532,6 +1539,8 @@ public class SettingsViewModel : ViewModelBase
     /// <param name="currentAlbumArtProvider">再生中アルバムアート取得デリゲート（任意）</param>
     /// <param name="dialogService">共通カスタムダイアログサービス（任意）</param>
     /// <param name="toastService">トースト通知サービス（任意）</param>
+    /// <param name="startupManager">OS 自動起動マネージャ（任意）</param>
+    /// <param name="fileSystemService">ファイルシステム操作サービス（任意）</param>
     internal SettingsViewModel(
         ISettingsService settingsService,
         IAudioService audioService,
@@ -1547,7 +1556,9 @@ public class SettingsViewModel : ViewModelBase
         Func<string?, string?>? imageFilePicker = null,
         Func<ImageSource?>? currentAlbumArtProvider = null,
         IDialogService? dialogService = null,
-        IToastService? toastService = null)
+        IToastService? toastService = null,
+        IStartupManager? startupManager = null,
+        IFileSystemService? fileSystemService = null)
     {
         _settingsService = settingsService;
         _audioService = audioService;
@@ -1557,6 +1568,10 @@ public class SettingsViewModel : ViewModelBase
         _listeningStatsService = listeningStatsService;
         _dialogService = dialogService ?? new DialogService();
         _toastService = toastService ?? App.ServiceProvider?.GetService<IToastService>();
+        _startupManager = startupManager ?? App.ServiceProvider?.GetService<IStartupManager>();
+        _fileSystemService = fileSystemService
+            ?? App.ServiceProvider?.GetService<IFileSystemService>()
+            ?? DefaultFileSystemService.Instance;
         _folderPicker = folderPicker != null
             ? (initialDir, _) => folderPicker(initialDir)
             : ShowDefaultFolderPicker;
@@ -1756,14 +1771,14 @@ public class SettingsViewModel : ViewModelBase
         _toastService?.ShowSuccess($"データ保存先を変更しました（{DataDirectoryPath}）");
     }
 
-    private static string? ShowDefaultFolderPicker(string? initialDirectory, string title)
+    private string? ShowDefaultFolderPicker(string? initialDirectory, string title)
     {
         var dialog = new OpenFolderDialog
         {
             Title = title,
         };
 
-        if (!string.IsNullOrWhiteSpace(initialDirectory) && Directory.Exists(initialDirectory))
+        if (!string.IsNullOrWhiteSpace(initialDirectory) && _fileSystemService.DirectoryExists(initialDirectory))
         {
             dialog.InitialDirectory = initialDirectory;
         }
@@ -1926,7 +1941,7 @@ public class SettingsViewModel : ViewModelBase
         string targetDirectory = LogDirectoryPath;
         try
         {
-            Directory.CreateDirectory(targetDirectory);
+            _fileSystemService.CreateDirectory(targetDirectory);
             _folderOpener(targetDirectory);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException or System.ComponentModel.Win32Exception or InvalidOperationException)
@@ -2036,7 +2051,7 @@ public class SettingsViewModel : ViewModelBase
             try
             {
                 string? dir = Path.GetDirectoryName(currentPath);
-                if (!string.IsNullOrWhiteSpace(dir) && Directory.Exists(dir))
+                if (!string.IsNullOrWhiteSpace(dir) && _fileSystemService.DirectoryExists(dir))
                 {
                     initialDirectory = dir;
                 }
@@ -2397,7 +2412,7 @@ public class SettingsViewModel : ViewModelBase
         return clone;
     }
 
-    private static string? ShowDefaultImageFilePicker(string? initialDirectory)
+    private string? ShowDefaultImageFilePicker(string? initialDirectory)
     {
         var dialog = new OpenFileDialog
         {
@@ -2407,7 +2422,7 @@ public class SettingsViewModel : ViewModelBase
             Multiselect = false
         };
 
-        if (!string.IsNullOrWhiteSpace(initialDirectory) && Directory.Exists(initialDirectory))
+        if (!string.IsNullOrWhiteSpace(initialDirectory) && _fileSystemService.DirectoryExists(initialDirectory))
         {
             dialog.InitialDirectory = initialDirectory;
         }

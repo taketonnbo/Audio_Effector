@@ -128,3 +128,5 @@
 - 参照キー統一同期（#810）: `LibraryViewModel` のお気に入り照合・更新を `TrackId` ベースへ統一（UI レイアウト・操作仕様への変更なし）。
 - キャッシュ分離・値オブジェクト同期（#818）: `LibraryViewModel` のスキャンキャッシュ更新日時管理を `ITrackScanCacheStore` へ分離し、`Track.FilePath` の `AudioPath` 統一および `FolderPath` 配下判定へ移行（UI 仕様・キャッシュ性能への変更なし）。
 - エンティティカプセル化同期（#819）: `LibraryViewModel` の楽曲メタデータ・音質・ファイルサイズ・アルバムID・再生/お気に入り状態更新を `Track` ドメインメソッド経由へ統一（UI 仕様への変更なし）。
+
+- レイヤー境界分離・スキャン一元化同期（#820）: `LibraryViewModel` の 2 フェーズ高速ロード・差分スキャン・メタデータ抽出を `LibraryApplicationService.LoadAndSyncFolderAsync` / `IFileSystemService` へ一元化し、Infrastructure・`TagLib` 直接参照を撤廃（UI 仕様・表示速度への変更なし）。

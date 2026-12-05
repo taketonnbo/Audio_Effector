@@ -9,7 +9,10 @@ using System.Threading.Tasks;
 using System.Windows.Input;
 using System.Windows.Media.Imaging;
 using AudioEffector.Application.ApplicationServices;
+using AudioEffector.Application.Common;
 using AudioEffector.Domain.Entities;
+using AudioEffector.Domain.ValueObjects;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace AudioEffector.Presentation.ViewModels;
 
@@ -25,6 +28,7 @@ public sealed class AlbumDetailViewModel : ViewModelBase, IDisposable
 
     private readonly LibraryViewModel _libraryViewModel;
     private readonly IAudioService _audioService;
+    private readonly IMetadataExtractor? _metadataExtractor;
     private readonly Func<string, CancellationToken, Task<byte[]?>> _artworkBytesLoader;
 
     private Album? _currentAlbum;
@@ -247,12 +251,14 @@ public sealed class AlbumDetailViewModel : ViewModelBase, IDisposable
     /// <param name="libraryViewModel">ライブラリViewModel</param>
     /// <param name="audioService">再生制御サービス</param>
     /// <param name="playlistViewModel">プレイリスト専用ViewModel</param>
+    /// <param name="metadataExtractor">メタデータ・カバーアート抽出器（任意）</param>
     [Microsoft.Extensions.DependencyInjection.ActivatorUtilitiesConstructor]
     public AlbumDetailViewModel(
         LibraryViewModel libraryViewModel,
         IAudioService audioService,
-        PlaylistViewModel? playlistViewModel = null)
-        : this(libraryViewModel, audioService, playlistViewModel, artworkBytesLoader: null)
+        PlaylistViewModel? playlistViewModel = null,
+        IMetadataExtractor? metadataExtractor = null)
+        : this(libraryViewModel, audioService, playlistViewModel, artworkBytesLoader: null, metadataExtractor: metadataExtractor)
     {
     }
 
@@ -263,14 +269,17 @@ public sealed class AlbumDetailViewModel : ViewModelBase, IDisposable
     /// <param name="audioService">再生制御サービス</param>
     /// <param name="playlistViewModel">プレイリスト専用ViewModel</param>
     /// <param name="artworkBytesLoader">音声ファイルパスから埋め込みアートワークバイト列を非同期抽出するローダー</param>
+    /// <param name="metadataExtractor">メタデータ・カバーアート抽出器（任意）</param>
     public AlbumDetailViewModel(
         LibraryViewModel libraryViewModel,
         IAudioService audioService,
         PlaylistViewModel? playlistViewModel,
-        Func<string, CancellationToken, Task<byte[]?>>? artworkBytesLoader)
+        Func<string, CancellationToken, Task<byte[]?>>? artworkBytesLoader,
+        IMetadataExtractor? metadataExtractor = null)
     {
         _libraryViewModel = libraryViewModel ?? throw new ArgumentNullException(nameof(libraryViewModel));
         _audioService = audioService ?? throw new ArgumentNullException(nameof(audioService));
+        _metadataExtractor = metadataExtractor ?? App.ServiceProvider?.GetService<IMetadataExtractor>();
         Playlist = playlistViewModel ?? _libraryViewModel.Playlist;
         _artworkBytesLoader = artworkBytesLoader ?? ExtractArtworkBytesAsync;
 
@@ -471,30 +480,21 @@ public sealed class AlbumDetailViewModel : ViewModelBase, IDisposable
         }
     }
 
-    private static Task<byte[]?> ExtractArtworkBytesAsync(string filePath, CancellationToken cancellationToken)
+    private Task<byte[]?> ExtractArtworkBytesAsync(string filePath, CancellationToken cancellationToken)
     {
-        return Task.Run<byte[]?>(() =>
+        cancellationToken.ThrowIfCancellationRequested();
+        if (string.IsNullOrWhiteSpace(filePath))
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            if (!File.Exists(filePath))
-            {
-                return null;
-            }
+            return Task.FromResult<byte[]?>(null);
+        }
 
-            if (AudioEffector.Infrastructure.Audio.DsdFormatParser.IsDsdExtension(filePath))
-            {
-                return AudioEffector.Infrastructure.Library.TagLibMetadataExtractor.TryExtractDsdAlbumArtBytes(filePath);
-            }
+        IMetadataExtractor? extractor = _metadataExtractor ?? App.ServiceProvider?.GetService<IMetadataExtractor>();
+        if (extractor == null)
+        {
+            return Task.FromResult<byte[]?>(null);
+        }
 
-            using var tagFile = TagLib.File.Create(filePath);
-            cancellationToken.ThrowIfCancellationRequested();
-            if (tagFile.Tag.Pictures is { Length: > 0 })
-            {
-                return tagFile.Tag.Pictures[0].Data.Data;
-            }
-
-            return null;
-        }, cancellationToken);
+        return extractor.ExtractAlbumArtBytesAsync(AudioPath.Create(filePath), cancellationToken);
     }
 
     private static BitmapImage? DecodeFrozenBitmap(byte[] imageBytes, int decodePixelWidth)

@@ -30,6 +30,7 @@ public class DeviceManagerViewModel : ViewModelBase, IDisposable
     private readonly Action<TransferResultSummary> _showImportResult;
     private readonly IDialogService _dialogService;
     private readonly IToastService? _toastService;
+    private readonly IFileSystemService _fileSystemService;
     private readonly ExplicitImportRelayCommand _cancelImportCommand;
     private MainViewModel.DeviceViewModel _currentDevice;
     private string _basePath;
@@ -218,6 +219,7 @@ public class DeviceManagerViewModel : ViewModelBase, IDisposable
     /// <param name="onLibraryRefreshRequested">ライブラリフォルダ配下へ取り込み完了した際に再スキャンを要求するコールバック</param>
     /// <param name="dialogService">共通カスタムダイアログサービス（任意）</param>
     /// <param name="toastService">トースト通知サービス（任意）</param>
+    /// <param name="fileSystemService">ファイルシステム操作サービス（任意）</param>
     public DeviceManagerViewModel(
         MainViewModel.DeviceViewModel device,
         string basePath,
@@ -225,7 +227,8 @@ public class DeviceManagerViewModel : ViewModelBase, IDisposable
         ISettingsService? settingsService = null,
         Action<string>? onLibraryRefreshRequested = null,
         IDialogService? dialogService = null,
-        IToastService? toastService = null)
+        IToastService? toastService = null,
+        IFileSystemService? fileSystemService = null)
         : this(
             device,
             basePath,
@@ -236,7 +239,8 @@ public class DeviceManagerViewModel : ViewModelBase, IDisposable
             selectDestinationFolder: null,
             showImportResult: null,
             dialogService: dialogService,
-            toastService: toastService)
+            toastService: toastService,
+            fileSystemService: fileSystemService)
     {
     }
 
@@ -253,6 +257,7 @@ public class DeviceManagerViewModel : ViewModelBase, IDisposable
     /// <param name="showImportResult">逆転送結果サマリ表示関数</param>
     /// <param name="dialogService">共通カスタムダイアログサービス（任意）</param>
     /// <param name="toastService">トースト通知サービス（任意）</param>
+    /// <param name="fileSystemService">ファイルシステム操作サービス（任意）</param>
     internal DeviceManagerViewModel(
         MainViewModel.DeviceViewModel device,
         string basePath,
@@ -263,7 +268,8 @@ public class DeviceManagerViewModel : ViewModelBase, IDisposable
         Func<string?, string?>? selectDestinationFolder = null,
         Action<TransferResultSummary>? showImportResult = null,
         IDialogService? dialogService = null,
-        IToastService? toastService = null)
+        IToastService? toastService = null,
+        IFileSystemService? fileSystemService = null)
     {
         _currentDevice = device;
         _basePath = basePath;
@@ -277,6 +283,9 @@ public class DeviceManagerViewModel : ViewModelBase, IDisposable
             ?? App.ServiceProvider?.GetService<IDialogService>()
             ?? new DialogService();
         _toastService = toastService ?? App.ServiceProvider?.GetService<IToastService>();
+        _fileSystemService = fileSystemService
+            ?? App.ServiceProvider?.GetService<IFileSystemService>()
+            ?? DefaultFileSystemService.Instance;
 
         DeleteTrackCommand = new RelayCommand(ExecuteDeleteTrack, _ => !IsImporting);
         DeleteAlbumCommand = new RelayCommand(ExecuteDeleteAlbum, _ => !IsImporting);
@@ -973,7 +982,7 @@ public class DeviceManagerViewModel : ViewModelBase, IDisposable
     {
         try
         {
-            var files = Directory.GetFiles(path);
+            var files = _fileSystemService.GetFiles(path);
             var audioFiles = files.Where(f => AudioExtensions.Contains(Path.GetExtension(f).ToLower(System.Globalization.CultureInfo.InvariantCulture))).ToList();
 
             if (audioFiles.Count > 0)
@@ -1016,7 +1025,7 @@ public class DeviceManagerViewModel : ViewModelBase, IDisposable
 
         try
         {
-            var dirs = Directory.GetDirectories(path);
+            var dirs = _fileSystemService.GetDirectories(path);
             foreach (var dir in dirs)
             {
                 string name = Path.GetFileName(dir);
@@ -1121,8 +1130,8 @@ public class DeviceManagerViewModel : ViewModelBase, IDisposable
                     {
                         if (_currentDevice.Type == MainViewModel.DeviceType.FileSystem)
                         {
-                            if (File.Exists(track.Path))
-                                File.Delete(track.Path);
+                            if (_fileSystemService.FileExists(track.Path))
+                                _fileSystemService.DeleteFile(track.Path);
                         }
                         else if (_currentDevice.Type == MainViewModel.DeviceType.MTP && _currentDevice.MtpDevice != null)
                         {
@@ -1195,13 +1204,13 @@ public class DeviceManagerViewModel : ViewModelBase, IDisposable
                         var artistPaths = album.Tracks.Select(t => Path.GetDirectoryName(t.Path)).Distinct().ToList();
                         foreach (var path in artistPaths)
                         {
-                            if (Directory.Exists(path))
-                                Directory.Delete(path, true);
+                            if (path != null && _fileSystemService.DirectoryExists(path))
+                                _fileSystemService.DeleteDirectory(path, true);
 
                             string? pArtistPath = Path.GetDirectoryName(path);
-                            if (pArtistPath != null && Directory.Exists(pArtistPath) && !Directory.EnumerateFileSystemEntries(pArtistPath).Any())
+                            if (pArtistPath != null && _fileSystemService.DirectoryExists(pArtistPath) && !_fileSystemService.EnumerateFileSystemEntries(pArtistPath).Any())
                             {
-                                Directory.Delete(pArtistPath);
+                                _fileSystemService.DeleteDirectory(pArtistPath);
                             }
                         }
                     }
@@ -1520,7 +1529,7 @@ public class DeviceManagerViewModel : ViewModelBase, IDisposable
             }
             else if (_currentDevice.Type == MainViewModel.DeviceType.FileSystem
                 && !string.IsNullOrWhiteSpace(sourceRoot)
-                && !Directory.Exists(sourceRoot))
+                && !_fileSystemService.DirectoryExists(sourceRoot))
             {
                 return new TransferResultSummary(
                     successCount: 0,
@@ -1574,7 +1583,7 @@ public class DeviceManagerViewModel : ViewModelBase, IDisposable
                     }
 
                     // 保存先に同名ファイルが既に存在する場合は重複スキップして意図しない上書きを防止する
-                    if (File.Exists(destPath))
+                    if (_fileSystemService.FileExists(destPath))
                     {
                         skippedCount++;
                         processed++;
@@ -1583,9 +1592,9 @@ public class DeviceManagerViewModel : ViewModelBase, IDisposable
                         continue;
                     }
 
-                    if (!Directory.Exists(targetDir))
+                    if (!_fileSystemService.DirectoryExists(targetDir))
                     {
-                        Directory.CreateDirectory(targetDir);
+                        _fileSystemService.CreateDirectory(targetDir);
                     }
 
                     double prePercent = total > 0 ? (double)processed / total * 100.0 : 0.0;
@@ -1593,9 +1602,9 @@ public class DeviceManagerViewModel : ViewModelBase, IDisposable
 
                     if (_currentDevice.Type == MainViewModel.DeviceType.FileSystem)
                     {
-                        if (!File.Exists(track.Path))
+                        if (!_fileSystemService.FileExists(track.Path))
                         {
-                            if (!string.IsNullOrWhiteSpace(sourceRoot) && !Directory.Exists(sourceRoot))
+                            if (!string.IsNullOrWhiteSpace(sourceRoot) && !_fileSystemService.DirectoryExists(sourceRoot))
                             {
                                 failedItems.Add(new TransferFailedItem(displayTitle, fileName, "接続ドライブまたは機器フォルダが見つかりません。"));
                                 processed++;
@@ -1648,8 +1657,8 @@ public class DeviceManagerViewModel : ViewModelBase, IDisposable
 
                     if (_currentDevice.Type == MainViewModel.DeviceType.FileSystem
                         && (ex is DriveNotFoundException
-                            || !Directory.Exists(destinationRoot)
-                            || (!string.IsNullOrWhiteSpace(sourceRoot) && !Directory.Exists(sourceRoot))))
+                            || !_fileSystemService.DirectoryExists(destinationRoot)
+                            || (!string.IsNullOrWhiteSpace(sourceRoot) && !_fileSystemService.DirectoryExists(sourceRoot))))
                     {
                         wasAbortedByFatalError = true;
                         fatalErrorMessage = $"保存先フォルダまたは接続ドライブにアクセスできなくなったため取り込みを中断しました: {ex.Message}";
@@ -1669,7 +1678,7 @@ public class DeviceManagerViewModel : ViewModelBase, IDisposable
         });
     }
 
-    private static async Task CopyFileToPcWithCancellationAsync(
+    private async Task CopyFileToPcWithCancellationAsync(
         string sourcePath,
         string destinationPath,
         CancellationToken cancellationToken)
@@ -1704,7 +1713,7 @@ public class DeviceManagerViewModel : ViewModelBase, IDisposable
         }
     }
 
-    private static void DownloadMtpFileToPcWithCancellation(
+    private void DownloadMtpFileToPcWithCancellation(
         DeviceBrowserViewModel.IMtpDeviceClient mtpClient,
         string sourceDevicePath,
         string destinationPath,
@@ -1735,13 +1744,13 @@ public class DeviceManagerViewModel : ViewModelBase, IDisposable
         }
     }
 
-    private static void TryDeleteIncompleteFile(string filePath)
+    private void TryDeleteIncompleteFile(string filePath)
     {
         try
         {
-            if (File.Exists(filePath))
+            if (_fileSystemService.FileExists(filePath))
             {
-                File.Delete(filePath);
+                _fileSystemService.DeleteFile(filePath);
             }
         }
         catch (Exception ex)
@@ -1864,7 +1873,7 @@ public class DeviceManagerViewModel : ViewModelBase, IDisposable
         try
         {
             string? libraryPath = _settingsService?.LoadSettings()?.LastLibraryPath;
-            if (!string.IsNullOrWhiteSpace(libraryPath) && Directory.Exists(libraryPath))
+            if (!string.IsNullOrWhiteSpace(libraryPath) && _fileSystemService.DirectoryExists(libraryPath))
             {
                 return libraryPath;
             }
@@ -1875,7 +1884,7 @@ public class DeviceManagerViewModel : ViewModelBase, IDisposable
         }
 
         string myMusic = Environment.GetFolderPath(Environment.SpecialFolder.MyMusic);
-        return !string.IsNullOrWhiteSpace(myMusic) && Directory.Exists(myMusic) ? myMusic : null;
+        return !string.IsNullOrWhiteSpace(myMusic) && _fileSystemService.DirectoryExists(myMusic) ? myMusic : null;
     }
 
     private bool ShouldRefreshLibrary(string destinationRoot)
@@ -1956,7 +1965,7 @@ public class DeviceManagerViewModel : ViewModelBase, IDisposable
         }
     }
 
-    private static string? DefaultSelectDestinationFolder(string? initialDirectory)
+    private string? DefaultSelectDestinationFolder(string? initialDirectory)
     {
         string? selectedPath = null;
         RunOnUiThread(() =>
@@ -1966,7 +1975,7 @@ public class DeviceManagerViewModel : ViewModelBase, IDisposable
                 Title = "PC への取り込み先フォルダを選択してください"
             };
 
-            if (!string.IsNullOrWhiteSpace(initialDirectory) && Directory.Exists(initialDirectory))
+            if (!string.IsNullOrWhiteSpace(initialDirectory) && _fileSystemService.DirectoryExists(initialDirectory))
             {
                 dialog.InitialDirectory = initialDirectory;
             }

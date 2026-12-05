@@ -662,9 +662,11 @@
         "AudioEffector.Application/DependencyInjection.cs",
         "AudioEffector.Infrastructure/DependencyInjection.cs",
         "AudioEffector/App.xaml.cs",
+        "AudioEffector/AppCompositionRoot.cs",
         "AudioEffector.Application/Common/**",
         "AudioEffector.Domain/Events/**",
         "AudioEffector.Domain/ValueObjects/**",
+        "AudioEffector.Infrastructure/IO/**",
         "AudioEffector.Infrastructure/Logging/**"
       ],
       "primary_specs": [

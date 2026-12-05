@@ -104,3 +104,5 @@
 - 共通スタイル同期（#751）: ShortcutInputBox.xaml の共通入力スタイル（StandardTextBoxStyle）統一およびフォーカス背景トークン化を反映。
 - 責務分離同期（#774）: `PlayerControlViewModel` からスペクトラムアナライザ責務を `SpectrumAnalyzerViewModel` へ分離（再生キュースライドパネル UI およびキュー操作仕様への変更なし）。
 - エンティティカプセル化同期（#819）: `PlayerControlViewModel` の再生状態更新を `Track.SetPlaying` ドメインメソッド経由へ統一（UI 仕様への変更なし）。
+
+- レイヤー境界分離同期（#820）: `PlayerControlViewModel` / `NowPlayingViewModel` のアートワーク読込を `IMetadataExtractor` / `IAlbumArtLoader` ポート経由へ移譲（UI 仕様への変更なし）。

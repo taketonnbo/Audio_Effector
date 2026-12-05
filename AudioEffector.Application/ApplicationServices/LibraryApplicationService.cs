@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -27,6 +28,7 @@ public class LibraryApplicationService
     private readonly IMetadataExtractor _metadataExtractor;
     private readonly IEventBus _eventBus;
     private readonly ITrackScanCacheStore? _trackScanCacheStore;
+    private readonly IFileSystemService _fileSystemService;
 
     /// <summary>
     /// LibraryApplicationServiceを初期化します
@@ -36,18 +38,21 @@ public class LibraryApplicationService
     /// <param name="metadataExtractor">メタデータ抽出器</param>
     /// <param name="eventBus">イベントバス</param>
     /// <param name="trackScanCacheStore">スキャンキャッシュ差分検知ストア（未指定時はリポジトリが実装していれば自動利用）</param>
+    /// <param name="fileSystemService">ファイルシステム操作サービス（未指定時は既定実装）</param>
     public LibraryApplicationService(
         ITrackRepository trackRepository,
         IFavoriteRepository favoriteRepository,
         IMetadataExtractor metadataExtractor,
         IEventBus eventBus,
-        ITrackScanCacheStore? trackScanCacheStore = null)
+        ITrackScanCacheStore? trackScanCacheStore = null,
+        IFileSystemService? fileSystemService = null)
     {
         _trackRepository = trackRepository ?? throw new ArgumentNullException(nameof(trackRepository));
         _favoriteRepository = favoriteRepository ?? throw new ArgumentNullException(nameof(favoriteRepository));
         _metadataExtractor = metadataExtractor ?? throw new ArgumentNullException(nameof(metadataExtractor));
         _eventBus = eventBus ?? throw new ArgumentNullException(nameof(eventBus));
         _trackScanCacheStore = trackScanCacheStore ?? (trackRepository as ITrackScanCacheStore);
+        _fileSystemService = fileSystemService ?? DefaultFileSystemService.Instance;
     }
 
     /// <summary>
@@ -221,12 +226,12 @@ public class LibraryApplicationService
         IProgress<double>? progress = null,
         CancellationToken cancellationToken = default)
     {
-        if (string.IsNullOrWhiteSpace(folderPath) || !Directory.Exists(folderPath))
+        if (string.IsNullOrWhiteSpace(folderPath) || !_fileSystemService.DirectoryExists(folderPath))
         {
             return Array.Empty<Track>();
         }
 
-        var allFiles = Directory.EnumerateFiles(folderPath, "*.*", SearchOption.AllDirectories)
+        var allFiles = _fileSystemService.EnumerateFiles(folderPath, "*.*", SearchOption.AllDirectories)
             .Where(f => SupportedAudioExtensions.Contains(Path.GetExtension(f)))
             .ToList();
 
@@ -286,47 +291,500 @@ public class LibraryApplicationService
         return resolvedTracks;
     }
 
-    private static bool IsFileCacheValid(string filePath, Track existingTrack, DateTime cachedLastWriteTimeUtc)
+    /// <summary>
+    /// 指定されたフォルダを 2 フェーズ高速ロード（Phase 1: キャッシュ即時復元、Phase 2: 並列差分スキャン・ID 解決・お気に入り照合・永続化同期）で同期します。
+    /// UI スレッド非依存で実行され、Phase 1 復元結果は <paramref name="onPhase1Restored"/> コールバックで即時通知されます。
+    /// </summary>
+    /// <param name="request">スキャン・同期リクエストパラメータ</param>
+    /// <param name="onPhase1Restored">Phase 1 キャッシュ復元完了時に呼ばれる非同期コールバック（任意）</param>
+    /// <param name="progress">Phase 2 メタデータ抽出進捗（0.0〜1.0）通知（任意）</param>
+    /// <param name="cancellationToken">キャンセレーショントークン</param>
+    /// <returns>Phase 1/2 の差分・キャッシュ・最終トラック情報を含む同期結果</returns>
+    public async Task<LibraryFolderSyncPlan> LoadAndSyncFolderAsync(
+        LibraryFolderSyncRequest request,
+        Func<LibraryPhase1RestoredResult, Task>? onPhase1Restored = null,
+        IProgress<double>? progress = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+
+        if (string.IsNullOrWhiteSpace(request.FolderPath) || !_fileSystemService.DirectoryExists(request.FolderPath))
+        {
+            return LibraryFolderSyncPlan.Empty;
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+
+        IReadOnlyList<Track> persistedTracks;
+        IReadOnlyDictionary<TrackId, DateTime> persistedLastWriteTimesUtc;
+        try
+        {
+            persistedTracks = await GetPersistedTracksAsync(cancellationToken).ConfigureAwait(false);
+            persistedLastWriteTimesUtc = await GetPersistedFileLastWriteTimesUtcAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch
+        {
+            persistedTracks = Array.Empty<Track>();
+            persistedLastWriteTimesUtc = new Dictionary<TrackId, DateTime>();
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var persistedAlbumIdsByKey = new Dictionary<(string NormalizedAlbum, string NormalizedArtist), AlbumId>();
+        var persistedResolved = AlbumGroupingResolver.Resolve(persistedTracks);
+        foreach (var persistedTrack in persistedTracks)
+        {
+            if (persistedResolved.TryGetValue(persistedTrack.Id, out var identity))
+            {
+                persistedAlbumIdsByKey.TryAdd(
+                    AlbumGroupingResolver.CreateGroupKey(persistedTrack.Album, identity.AlbumArtist),
+                    persistedTrack.AlbumId);
+            }
+        }
+
+        var existingTracksByPath = new Dictionary<string, Track>(request.CurrentTracks.Count, StringComparer.OrdinalIgnoreCase);
+        var currentTracksSnapshot = new List<Track>(request.CurrentTracks.Count);
+        foreach (var track in request.CurrentTracks)
+        {
+            if (track == null)
+            {
+                continue;
+            }
+
+            currentTracksSnapshot.Add(track);
+            if (!string.IsNullOrWhiteSpace(track.FilePath))
+            {
+                existingTracksByPath.TryAdd(track.FilePath.Value, track);
+            }
+        }
+
+        var previousWriteTimes = new Dictionary<string, DateTime>(StringComparer.OrdinalIgnoreCase);
+        if (request.PreviousWriteTimesUtc != null)
+        {
+            foreach (var kvp in request.PreviousWriteTimesUtc)
+            {
+                previousWriteTimes[kvp.Key] = kvp.Value;
+            }
+        }
+
+        var previousFileSizes = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
+        if (request.PreviousFileSizes != null)
+        {
+            foreach (var kvp in request.PreviousFileSizes)
+            {
+                previousFileSizes[kvp.Key] = kvp.Value;
+            }
+        }
+
+        var existingAlbumIdsSnapshot = new Dictionary<(string NormalizedAlbum, string NormalizedArtist), AlbumId>();
+        if (request.ExistingAlbumIdsByKey != null)
+        {
+            foreach (var kvp in request.ExistingAlbumIdsByKey)
+            {
+                existingAlbumIdsSnapshot.TryAdd(kvp.Key, kvp.Value);
+            }
+        }
+
+        // Phase 1: 初回ロード時は永続化キャッシュから即時復元
+        bool restoredFromCache = false;
+        var phase1RestoredTracks = new List<Track>();
+        if (existingTracksByPath.Count == 0 && persistedTracks.Count > 0)
+        {
+            var seenPhase1Paths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var persistedTrack in persistedTracks)
+            {
+                if (persistedTrack.IsAvailable &&
+                    !string.IsNullOrWhiteSpace(persistedTrack.FilePath) &&
+                    IsPathUnderFolder(persistedTrack.FilePath, request.FolderPath) &&
+                    seenPhase1Paths.Add(persistedTrack.FilePath))
+                {
+                    phase1RestoredTracks.Add(persistedTrack);
+                }
+            }
+
+            if (phase1RestoredTracks.Count > 0)
+            {
+                var phase1ResolvedIdentities = AlbumGroupingResolver.Resolve(phase1RestoredTracks, persistedAlbumIdsByKey);
+                var phase1WriteTimes = new Dictionary<string, DateTime>(phase1RestoredTracks.Count, StringComparer.OrdinalIgnoreCase);
+                var phase1FileSizes = new Dictionary<string, long>(phase1RestoredTracks.Count, StringComparer.OrdinalIgnoreCase);
+
+                foreach (var cachedTrack in phase1RestoredTracks)
+                {
+                    if (existingTracksByPath.TryAdd(cachedTrack.FilePath.Value, cachedTrack))
+                    {
+                        currentTracksSnapshot.Add(cachedTrack);
+                        if (persistedLastWriteTimesUtc.TryGetValue(cachedTrack.Id, out DateTime cachedWriteUtc))
+                        {
+                            DateTime utc = cachedWriteUtc.ToUniversalTime();
+                            phase1WriteTimes[cachedTrack.FilePath.Value] = utc;
+                            previousWriteTimes[cachedTrack.FilePath.Value] = utc;
+                        }
+
+                        if (cachedTrack.FileSizeBytes.HasValue)
+                        {
+                            phase1FileSizes[cachedTrack.FilePath.Value] = cachedTrack.FileSizeBytes.Value;
+                            previousFileSizes[cachedTrack.FilePath.Value] = cachedTrack.FileSizeBytes.Value;
+                        }
+                    }
+
+                    if (phase1ResolvedIdentities.TryGetValue(cachedTrack.Id, out var resolvedIdentity))
+                    {
+                        existingAlbumIdsSnapshot.TryAdd(
+                            AlbumGroupingResolver.CreateGroupKey(cachedTrack.Album, resolvedIdentity.AlbumArtist),
+                            resolvedIdentity.AlbumId);
+                    }
+                }
+
+                if (request.ReconcileFavorites)
+                {
+                    await ReconcileFavoritesAsync(phase1RestoredTracks, cancellationToken).ConfigureAwait(false);
+                }
+
+                restoredFromCache = true;
+                if (onPhase1Restored != null)
+                {
+                    var phase1Result = new LibraryPhase1RestoredResult(
+                        phase1RestoredTracks,
+                        phase1WriteTimes,
+                        phase1FileSizes,
+                        persistedAlbumIdsByKey,
+                        phase1ResolvedIdentities);
+                    await onPhase1Restored(phase1Result).ConfigureAwait(false);
+                }
+            }
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+
+        // Phase 2: バックグラウンド並列差分スキャン
+        List<string> files;
+        try
+        {
+            IEnumerable<string> enumerated = request.FileEnumeratorOverride != null
+                ? request.FileEnumeratorOverride(request.FolderPath)
+                : _fileSystemService.EnumerateFiles(request.FolderPath, "*.*", SearchOption.AllDirectories);
+
+            files = enumerated
+                .Where(f => SupportedAudioExtensions.Contains(Path.GetExtension(f)))
+                .ToList();
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Trace.TraceWarning(ex.Message);
+            return new LibraryFolderSyncPlan
+            {
+                RestoredFromCache = restoredFromCache,
+                EnumerationFailed = true,
+                Phase1RestoredTracks = phase1RestoredTracks,
+                PersistedAlbumIdsByKey = persistedAlbumIdsByKey,
+                FinalTracks = currentTracksSnapshot
+            };
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var diskFileSet = new HashSet<string>(files, StringComparer.OrdinalIgnoreCase);
+        var removedTracks = existingTracksByPath.Values
+            .Where(t => !diskFileSet.Contains(t.FilePath))
+            .ToList();
+
+        var addedPaths = new List<string>();
+        var modifiedPaths = new List<string>();
+        var metadataBackfillPaths = new List<string>();
+        var currentWriteTimes = new Dictionary<string, DateTime>(files.Count, StringComparer.OrdinalIgnoreCase);
+        var currentFileSizes = new Dictionary<string, long?>(files.Count, StringComparer.OrdinalIgnoreCase);
+
+        foreach (string file in files)
+        {
+            var (lastWriteUtc, fileSize) = _fileSystemService.TryGetFileMetadata(file);
+            currentWriteTimes[file] = lastWriteUtc;
+            currentFileSizes[file] = fileSize;
+
+            if (!existingTracksByPath.ContainsKey(file))
+            {
+                addedPaths.Add(file);
+            }
+            else
+            {
+                bool hasPrevWrite = previousWriteTimes.TryGetValue(file, out DateTime prevUtc) && prevUtc != DateTime.MinValue;
+                bool hasPrevSize = previousFileSizes.TryGetValue(file, out long prevSize);
+                bool missingCacheMeta = (!hasPrevWrite && lastWriteUtc != DateTime.MinValue)
+                    || (!hasPrevSize && fileSize.HasValue);
+                bool writeChanged = hasPrevWrite && prevUtc != lastWriteUtc;
+                bool sizeChanged = hasPrevSize && fileSize.HasValue && prevSize != fileSize.Value;
+
+                if (request.DetectMetadataChanges && (missingCacheMeta || writeChanged || sizeChanged))
+                {
+                    modifiedPaths.Add(file);
+                }
+                else if (missingCacheMeta)
+                {
+                    metadataBackfillPaths.Add(file);
+                }
+            }
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var pathsToParse = new List<string>(addedPaths.Count + modifiedPaths.Count);
+        pathsToParse.AddRange(addedPaths);
+        pathsToParse.AddRange(modifiedPaths);
+
+        var parsedTracksByPath = new ConcurrentDictionary<string, Track>(StringComparer.OrdinalIgnoreCase);
+
+        if (pathsToParse.Count > 0)
+        {
+            int totalToParse = pathsToParse.Count;
+            int processedCount = 0;
+            var parallelOptions = new ParallelOptions
+            {
+                MaxDegreeOfParallelism = Math.Max(1, request.MaxDegreeOfParallelism),
+                CancellationToken = cancellationToken
+            };
+
+            await Parallel.ForEachAsync(pathsToParse, parallelOptions, async (file, ct) =>
+            {
+                ct.ThrowIfCancellationRequested();
+
+                Track? parsed;
+                if (request.MetadataExtractorOverride != null)
+                {
+                    parsed = request.MetadataExtractorOverride(file);
+                }
+                else
+                {
+                    parsed = await _metadataExtractor
+                        .ExtractMetadataAsync(AudioPath.Create(file), ct)
+                        .ConfigureAwait(false);
+                }
+
+                parsed ??= CreateFallbackTrack(file);
+
+                if (currentFileSizes.TryGetValue(file, out long? parsedSize) && parsedSize.HasValue)
+                {
+                    parsed.UpdateFileSize(parsedSize.Value);
+                }
+
+                parsedTracksByPath[file] = parsed;
+
+                int current = Interlocked.Increment(ref processedCount);
+                progress?.Report((double)current / totalToParse);
+            }).ConfigureAwait(false);
+        }
+        else
+        {
+            progress?.Report(1.0);
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var rawAddedTracks = new List<Track>(addedPaths.Count);
+        foreach (string path in addedPaths)
+        {
+            if (parsedTracksByPath.TryGetValue(path, out var addedTrack))
+            {
+                rawAddedTracks.Add(addedTrack);
+            }
+        }
+
+        List<Track> addedTracks;
+        if (rawAddedTracks.Count > 0)
+        {
+            var removedIdSet = removedTracks.Count > 0
+                ? removedTracks.Select(t => t.Id).ToHashSet()
+                : null;
+            var preClaimedIds = new HashSet<TrackId>(existingTracksByPath.Count);
+            foreach (var existingTrack in existingTracksByPath.Values)
+            {
+                if (removedIdSet is null || !removedIdSet.Contains(existingTrack.Id))
+                {
+                    preClaimedIds.Add(existingTrack.Id);
+                }
+            }
+
+            addedTracks = ResolveTrackIdentitiesCore(persistedTracks, rawAddedTracks, preClaimedIds);
+        }
+        else
+        {
+            addedTracks = [];
+        }
+
+        var modifiedTracksByPath = new Dictionary<string, Track>(modifiedPaths.Count, StringComparer.OrdinalIgnoreCase);
+        foreach (string modPath in modifiedPaths)
+        {
+            if (parsedTracksByPath.TryGetValue(modPath, out var parsedTrack))
+            {
+                modifiedTracksByPath[modPath] = parsedTrack;
+            }
+        }
+
+        bool hasDiff = removedTracks.Count > 0
+            || addedTracks.Count > 0
+            || modifiedTracksByPath.Count > 0
+            || metadataBackfillPaths.Count > 0;
+
+        var removedSet = removedTracks.Count > 0 ? new HashSet<Track>(removedTracks) : null;
+        var finalTracks = new List<Track>(Math.Max(0, currentTracksSnapshot.Count - removedTracks.Count + addedTracks.Count));
+        var persistTracks = new List<Track>(Math.Max(0, currentTracksSnapshot.Count - removedTracks.Count + addedTracks.Count));
+        foreach (var track in currentTracksSnapshot)
+        {
+            if (removedSet != null && removedSet.Contains(track))
+            {
+                continue;
+            }
+
+            if (modifiedTracksByPath.TryGetValue(track.FilePath.Value, out var modifiedTrack))
+            {
+                var updatedForPersist = new Track(
+                    id: track.Id,
+                    filePath: track.FilePath,
+                    title: modifiedTrack.Title,
+                    artist: modifiedTrack.Artist,
+                    album: modifiedTrack.Album,
+                    duration: modifiedTrack.Duration,
+                    year: modifiedTrack.Year,
+                    trackNumber: modifiedTrack.TrackNumber,
+                    bitrate: modifiedTrack.Bitrate,
+                    sampleRate: modifiedTrack.SampleRate,
+                    bitsPerSample: modifiedTrack.BitsPerSample,
+                    format: modifiedTrack.Format,
+                    genre: modifiedTrack.Genre,
+                    isFavorite: track.IsFavorite,
+                    isLossless: modifiedTrack.IsLossless,
+                    isHiRes: modifiedTrack.IsHiRes,
+                    albumId: track.AlbumId,
+                    albumArtist: modifiedTrack.AlbumArtist,
+                    fileSizeBytes: modifiedTrack.FileSizeBytes ?? track.FileSizeBytes,
+                    contentHash: modifiedTrack.ContentHash ?? track.ContentHash,
+                    isAvailable: true);
+                finalTracks.Add(updatedForPersist);
+                persistTracks.Add(updatedForPersist);
+            }
+            else
+            {
+                finalTracks.Add(track);
+                persistTracks.Add(track);
+            }
+        }
+
+        finalTracks.AddRange(addedTracks);
+        persistTracks.AddRange(addedTracks);
+
+        IReadOnlyDictionary<TrackId, ResolvedAlbumIdentity>? phase2PreResolvedIdentities = null;
+        if (modifiedTracksByPath.Count == 0 && (removedTracks.Count > 0 || addedTracks.Count > 0 || (currentTracksSnapshot.Count > 0 && existingAlbumIdsSnapshot.Count == 0)))
+        {
+            var mergedAlbumIdsByKey = new Dictionary<(string NormalizedAlbum, string NormalizedArtist), AlbumId>(existingAlbumIdsSnapshot);
+            foreach (var kvp in persistedAlbumIdsByKey)
+            {
+                mergedAlbumIdsByKey.TryAdd(kvp.Key, kvp.Value);
+            }
+
+            phase2PreResolvedIdentities = AlbumGroupingResolver.Resolve(finalTracks, mergedAlbumIdsByKey);
+        }
+
+        if (request.ReconcileFavorites && (!restoredFromCache || hasDiff))
+        {
+            await ReconcileFavoritesAsync(finalTracks, cancellationToken).ConfigureAwait(false);
+        }
+
+        if (request.AutoPersist && (!restoredFromCache || hasDiff) && !cancellationToken.IsCancellationRequested)
+        {
+            try
+            {
+                // バックフィル対象ファイルのサイズを永続化スナップショットへ反映
+                foreach (var track in persistTracks)
+                {
+                    if (!track.FileSizeBytes.HasValue &&
+                        currentFileSizes.TryGetValue(track.FilePath.Value, out long? size) &&
+                        size.HasValue)
+                    {
+                        track.UpdateFileSize(size.Value);
+                    }
+                }
+
+                var normalizedTracks = ResolveTrackIdentitiesCore(persistedTracks, persistTracks);
+                await SyncAvailabilityAndScanCacheAsync(normalizedTracks, currentWriteTimes, cancellationToken).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Trace.TraceWarning(ex.Message);
+            }
+        }
+
+        return new LibraryFolderSyncPlan
+        {
+            RestoredFromCache = restoredFromCache,
+            EnumerationFailed = false,
+            HasDiff = hasDiff,
+            Phase1RestoredTracks = phase1RestoredTracks,
+            RemovedTracks = removedTracks,
+            AddedTracks = addedTracks,
+            ModifiedTracksByPath = modifiedTracksByPath,
+            MetadataBackfillPaths = metadataBackfillPaths,
+            CurrentWriteTimesUtc = currentWriteTimes,
+            CurrentFileSizes = currentFileSizes,
+            PersistedAlbumIdsByKey = persistedAlbumIdsByKey,
+            Phase2PreResolvedIdentities = phase2PreResolvedIdentities,
+            FinalTracks = finalTracks
+        };
+    }
+
+    private static bool IsPathUnderFolder(string filePath, string rootFolder)
+    {
+        FolderPath? folder = FolderPath.TryCreate(rootFolder);
+        return folder.HasValue && folder.Value.ContainsPath(filePath);
+    }
+
+    private static Track CreateFallbackTrack(string filePath)
+    {
+        var audioPath = AudioPath.Create(filePath);
+        return new Track(
+            id: TrackId.New(),
+            filePath: audioPath,
+            title: audioPath.FileNameWithoutExtension,
+            artist: "Unknown Artist",
+            album: "Unknown Album",
+            duration: TimeSpan.Zero);
+    }
+
+    private bool IsFileCacheValid(string filePath, Track existingTrack, DateTime cachedLastWriteTimeUtc)
     {
         if (!existingTrack.FileSizeBytes.HasValue)
         {
             return false;
         }
 
-        try
-        {
-            var info = new FileInfo(filePath);
-            if (!info.Exists)
-            {
-                return false;
-            }
-
-            return info.LastWriteTimeUtc == cachedLastWriteTimeUtc.ToUniversalTime()
-                && info.Length == existingTrack.FileSizeBytes.Value;
-        }
-        catch
+        var (lastWriteUtc, fileSize) = _fileSystemService.TryGetFileMetadata(filePath);
+        if (lastWriteUtc == DateTime.MinValue || !fileSize.HasValue)
         {
             return false;
         }
+
+        return lastWriteUtc == cachedLastWriteTimeUtc.ToUniversalTime()
+            && fileSize.Value == existingTrack.FileSizeBytes.Value;
     }
 
-    private static DateTime? PopulateFileSizeAndReadLastWriteUtc(string filePath, Track track)
+    private DateTime? PopulateFileSizeAndReadLastWriteUtc(string filePath, Track track)
     {
-        try
+        var (lastWriteUtc, fileSize) = _fileSystemService.TryGetFileMetadata(filePath);
+        if (fileSize.HasValue)
         {
-            var info = new FileInfo(filePath);
-            if (info.Exists)
-            {
-                track.UpdateFileSize(info.Length);
-                return info.LastWriteTimeUtc;
-            }
-        }
-        catch
-        {
-            // ファイルメタデータ取得失敗時は未設定のまま継続
+            track.UpdateFileSize(fileSize.Value);
         }
 
-        return null;
+        return lastWriteUtc != DateTime.MinValue ? lastWriteUtc : null;
     }
 
     private async Task SyncAvailabilityAndScanCacheAsync(
@@ -490,7 +948,7 @@ public class LibraryApplicationService
         return ResolveTrackIdentitiesCore(existingTracks, candidates, preClaimedIds);
     }
 
-    private static List<Track> ResolveTrackIdentitiesCore(
+    private List<Track> ResolveTrackIdentitiesCore(
         IReadOnlyList<Track> existingTracks,
         IReadOnlyList<Track> candidates,
         IReadOnlySet<TrackId>? preClaimedIds = null)
@@ -521,7 +979,7 @@ public class LibraryApplicationService
             }
         }
 
-        var resolutions = TrackIdentityResolver.Resolve(existingTracks, validCandidates, File.Exists, preClaimedIds);
+        var resolutions = TrackIdentityResolver.Resolve(existingTracks, validCandidates, _fileSystemService.FileExists, preClaimedIds);
         var normalizedTracks = new List<Track>(resolutions.Count);
         foreach (var resolution in resolutions)
         {

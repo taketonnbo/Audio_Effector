@@ -41,6 +41,7 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
     private readonly Func<MainViewModel.DeviceViewModel, IMtpDeviceClient?> _resolveMtpClient;
     private readonly IDialogService _dialogService;
     private readonly IToastService? _toastService;
+    private readonly IFileSystemService _fileSystemService;
     private readonly Action<string, string> _showMessage;
     private readonly Func<TransferConfirmationRequest, bool> _confirmTransfer;
     private readonly Action<TransferResultSummary> _showTransferResult;
@@ -259,7 +260,7 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
                                 rootPath,
                                 p =>
                                 {
-                                    try { return Directory.Exists(p); }
+                                    try { return _fileSystemService.DirectoryExists(p); }
                                     catch { return false; }
                                 },
                                 out bool fellBack);
@@ -527,6 +528,7 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
     /// <param name="onLibraryImportCompleted">機器からの逆転送完了時に PC ライブラリ再反映を要求するコールバック（引数は保存先フォルダパス）</param>
     /// <param name="dialogService">共通カスタムダイアログサービス（任意）</param>
     /// <param name="toastService">トースト通知サービス（任意）</param>
+    /// <param name="fileSystemService">ファイルシステム操作サービス（任意）</param>
     public DeviceBrowserViewModel(
         ObservableCollection<Album> albumsRef,
         Func<IReadOnlyList<Album>> getAlbums,
@@ -538,7 +540,8 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
         ILrcParser? lrcParser = null,
         Action<string>? onLibraryImportCompleted = null,
         IDialogService? dialogService = null,
-        IToastService? toastService = null)
+        IToastService? toastService = null,
+        IFileSystemService? fileSystemService = null)
         : this(
             albumsRef,
             getAlbums,
@@ -554,7 +557,8 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
             showTransferResult: null,
             onLibraryImportCompleted: onLibraryImportCompleted,
             dialogService: dialogService,
-            toastService: toastService)
+            toastService: toastService,
+            fileSystemService: fileSystemService)
     {
     }
 
@@ -576,6 +580,7 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
     /// <param name="onLibraryImportCompleted">機器からの逆転送完了時に PC ライブラリ再反映を要求するコールバック</param>
     /// <param name="dialogService">共通カスタムダイアログサービス（任意）</param>
     /// <param name="toastService">トースト通知サービス（任意）</param>
+    /// <param name="fileSystemService">ファイルシステム操作サービス（任意）</param>
     internal DeviceBrowserViewModel(
         ObservableCollection<Album> albumsRef,
         Func<IReadOnlyList<Album>> getAlbums,
@@ -591,11 +596,15 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
         Action<TransferResultSummary>? showTransferResult = null,
         Action<string>? onLibraryImportCompleted = null,
         IDialogService? dialogService = null,
-        IToastService? toastService = null)
+        IToastService? toastService = null,
+        IFileSystemService? fileSystemService = null)
     {
         _albumsRef = albumsRef ?? throw new ArgumentNullException(nameof(albumsRef));
         _getAlbums = getAlbums ?? throw new ArgumentNullException(nameof(getAlbums));
         _onCheckDeviceAlbumsRequested = onCheckDeviceAlbumsRequested ?? throw new ArgumentNullException(nameof(onCheckDeviceAlbumsRequested));
+        _fileSystemService = fileSystemService
+            ?? App.ServiceProvider?.GetService<IFileSystemService>()
+            ?? DefaultFileSystemService.Instance;
         _getFileSizeBytes = getFileSizeBytes ?? DefaultGetFileSizeBytes;
         _readDeviceStorageSpace = readDeviceStorageSpace ?? ReadDeviceStorageSpace;
         _settingsService = settingsService;
@@ -722,11 +731,11 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
 
             if (SelectedDevice.Type == MainViewModel.DeviceType.FileSystem)
             {
-                if (Directory.Exists(path))
+                if (_fileSystemService.DirectoryExists(path))
                 {
                     // Add Directories
                     // ディレクトリの追加
-                    var dirs = Directory.GetDirectories(path);
+                    var dirs = _fileSystemService.GetDirectories(path);
                     foreach (var dir in dirs)
                     {
                         DeviceDirectories.Add(new MainViewModel.DirectoryItem
@@ -739,7 +748,7 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
 
                     // Add Files
                     // ファイルの追加
-                    var files = Directory.GetFiles(path);
+                    var files = _fileSystemService.GetFiles(path);
                     foreach (var file in files)
                     {
                         DeviceDirectories.Add(new MainViewModel.DirectoryItem
@@ -847,7 +856,7 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
 
                 if (selectedDevice.Type == MainViewModel.DeviceType.FileSystem)
                 {
-                    return BuildFileSystemAudioIndex(currentPath, recursive, knownTargetFolders, ct);
+                    return BuildFileSystemAudioIndex(currentPath, recursive, knownTargetFolders, _fileSystemService, ct);
                 }
 
                 if (selectedDevice.Type == MainViewModel.DeviceType.MTP)
@@ -1419,19 +1428,37 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
         bool recursive,
         IReadOnlyDictionary<string, HashSet<string>>? knownTargetFolders,
         CancellationToken cancellationToken = default)
+        => BuildFileSystemAudioIndex(rootPath, recursive, knownTargetFolders, fileSystemService: null, cancellationToken);
+
+    /// <summary>
+    /// ファイルシステム上の指定フォルダ配下にある音声ファイルの重複判定インデックスを構築します（ファイルシステムサービス差し替え対応）。
+    /// </summary>
+    /// <param name="rootPath">走査対象のルートパス</param>
+    /// <param name="recursive">サブフォルダを再帰走査する場合はtrue</param>
+    /// <param name="knownTargetFolders">非再帰走査（ルート選択時）に限定照合する既知のアーティスト／アルバムフォルダマップ（省略時は直下のみ）</param>
+    /// <param name="fileSystemService">ファイルシステム操作サービス（任意）</param>
+    /// <param name="cancellationToken">キャンセルトークン</param>
+    /// <returns>正規化された重複判定キーのセット</returns>
+    internal static HashSet<string> BuildFileSystemAudioIndex(
+        string rootPath,
+        bool recursive,
+        IReadOnlyDictionary<string, HashSet<string>>? knownTargetFolders,
+        IFileSystemService? fileSystemService,
+        CancellationToken cancellationToken = default)
     {
+        var fs = fileSystemService ?? DefaultFileSystemService.Instance;
         var index = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        if (string.IsNullOrWhiteSpace(rootPath) || !Directory.Exists(rootPath))
+        if (string.IsNullOrWhiteSpace(rootPath) || !fs.DirectoryExists(rootPath))
         {
             return index;
         }
 
         if (!recursive)
         {
-            IndexFileSystemDirectoryFiles(rootPath, rootPath, index, cancellationToken);
+            IndexFileSystemDirectoryFiles(rootPath, rootPath, index, fs, cancellationToken);
             if (knownTargetFolders != null && knownTargetFolders.Count > 0)
             {
-                IndexKnownFileSystemTargetFolders(rootPath, knownTargetFolders, index, cancellationToken);
+                IndexKnownFileSystemTargetFolders(rootPath, knownTargetFolders, index, fs, cancellationToken);
             }
 
             return index;
@@ -1445,11 +1472,11 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
             cancellationToken.ThrowIfCancellationRequested();
             string dir = pendingDirs.Pop();
 
-            IndexFileSystemDirectoryFiles(rootPath, dir, index, cancellationToken);
+            IndexFileSystemDirectoryFiles(rootPath, dir, index, fs, cancellationToken);
 
             try
             {
-                foreach (var subDir in Directory.EnumerateDirectories(dir))
+                foreach (var subDir in fs.EnumerateDirectories(dir))
                 {
                     cancellationToken.ThrowIfCancellationRequested();
                     pendingDirs.Push(subDir);
@@ -1472,11 +1499,12 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
         string rootPath,
         string dir,
         HashSet<string> index,
+        IFileSystemService fs,
         CancellationToken cancellationToken)
     {
         try
         {
-            foreach (var file in Directory.EnumerateFiles(dir))
+            foreach (var file in fs.EnumerateFiles(dir))
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 string ext = Path.GetExtension(file);
@@ -1506,11 +1534,12 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
         string rootPath,
         IReadOnlyDictionary<string, HashSet<string>> knownTargetFolders,
         HashSet<string> index,
+        IFileSystemService fs,
         CancellationToken cancellationToken)
     {
         try
         {
-            foreach (var artistDir in Directory.EnumerateDirectories(rootPath))
+            foreach (var artistDir in fs.EnumerateDirectories(rootPath))
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 string artistFolderName = GetDirectoryLeafName(artistDir);
@@ -1521,7 +1550,7 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
 
                 try
                 {
-                    foreach (var albumDir in Directory.EnumerateDirectories(artistDir))
+                    foreach (var albumDir in fs.EnumerateDirectories(artistDir))
                     {
                         cancellationToken.ThrowIfCancellationRequested();
                         string albumFolderName = GetDirectoryLeafName(albumDir);
@@ -1530,7 +1559,7 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
                             continue;
                         }
 
-                        IndexFileSystemDirectoryFiles(rootPath, albumDir, index, cancellationToken);
+                        IndexFileSystemDirectoryFiles(rootPath, albumDir, index, fs, cancellationToken);
                     }
                 }
                 catch (OperationCanceledException)
@@ -2093,21 +2122,9 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
         }
     }
 
-    private static long DefaultGetFileSizeBytes(string filePath)
+    private long DefaultGetFileSizeBytes(string filePath)
     {
-        if (string.IsNullOrWhiteSpace(filePath))
-        {
-            return 0L;
-        }
-
-        try
-        {
-            return File.Exists(filePath) ? new FileInfo(filePath).Length : 0L;
-        }
-        catch
-        {
-            return 0L;
-        }
+        return _fileSystemService.GetFileLength(filePath);
     }
 
     private void CancelPendingStorageRefresh()
@@ -2617,11 +2634,11 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
 
             if (SelectedDevice.Type == MainViewModel.DeviceType.FileSystem)
             {
-                var parent = Directory.GetParent(CurrentDevicePath);
-                if (parent != null)
+                var parentPath = _fileSystemService.GetParentDirectory(CurrentDevicePath);
+                if (parentPath != null)
                 {
                     DefaultFolderStatusMessage = string.Empty;
-                    LoadDeviceDirectories(parent.FullName);
+                    LoadDeviceDirectories(parentPath);
                 }
             }
             else if (SelectedDevice.Type == MainViewModel.DeviceType.MTP)
@@ -3138,7 +3155,7 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
                 string displayTitle = !string.IsNullOrWhiteSpace(track.Title) ? track.Title : sourceFileName;
                 int currentDisplayIndex = processed + 1;
 
-                if (string.IsNullOrWhiteSpace(track.FilePath) || !File.Exists(track.FilePath))
+                if (string.IsNullOrWhiteSpace(track.FilePath) || !_fileSystemService.FileExists(track.FilePath))
                 {
                     Logger.Warn($"転送元ファイルが見つからないためスキップします: {track.FilePath}");
                     failedItems.Add(new TransferFailedItem(displayTitle, sourceFileName, "元の楽曲ファイルが見つかりません。"));
@@ -3333,7 +3350,7 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
         return false;
     }
 
-    private static bool CheckFileSystemTrackAlreadyExists(
+    private bool CheckFileSystemTrackAlreadyExists(
         string destinationFolder,
         IReadOnlyList<(string ArtistFolder, string AlbumFolder)> candidateDirs,
         string expectedFileKey,
@@ -3352,9 +3369,9 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
                 fileKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                 try
                 {
-                    if (Directory.Exists(dir))
+                    if (_fileSystemService.DirectoryExists(dir))
                     {
-                        foreach (var file in Directory.EnumerateFiles(dir))
+                        foreach (var file in _fileSystemService.EnumerateFiles(dir))
                         {
                             string ext = Path.GetExtension(file);
                             if (!SupportedAudioExtensions.Contains(ext))
@@ -3498,7 +3515,7 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
         try
         {
             cancellationToken.ThrowIfCancellationRequested();
-            File.Copy(lrcSourcePath, lrcDestPath, overwrite: true);
+            _fileSystemService.CopyFile(lrcSourcePath, lrcDestPath, overwrite: true);
         }
         catch (OperationCanceledException)
         {
@@ -3561,7 +3578,7 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
                 string displayTitle = !string.IsNullOrWhiteSpace(track.Title) ? track.Title : sourceFileName;
                 int currentDisplayIndex = processed + 1;
 
-                if (string.IsNullOrWhiteSpace(track.FilePath) || !System.IO.File.Exists(track.FilePath))
+                if (string.IsNullOrWhiteSpace(track.FilePath) || !_fileSystemService.FileExists(track.FilePath))
                 {
                     Logger.Warn($"転送元ファイルが見つからないためスキップします: {track.FilePath}");
                     failedItems.Add(new TransferFailedItem(displayTitle, sourceFileName, "元の楽曲ファイルが見つかりません。"));
@@ -3603,9 +3620,9 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
                         continue;
                     }
 
-                    if (!System.IO.Directory.Exists(targetDir))
+                    if (!_fileSystemService.DirectoryExists(targetDir))
                     {
-                        System.IO.Directory.CreateDirectory(targetDir);
+                        _fileSystemService.CreateDirectory(targetDir);
                     }
 
                     double preTrackPercent = total > 0 ? (double)processed / total * 100.0 : 0.0;
@@ -3667,7 +3684,7 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
         });
     }
 
-    private static async Task CopyFileWithCancellationAsync(
+    private async Task CopyFileWithCancellationAsync(
         string sourcePath,
         string destinationPath,
         CancellationToken cancellationToken)
@@ -3702,13 +3719,13 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
         }
     }
 
-    private static void TryDeleteFileQuietly(string filePath)
+    private void TryDeleteFileQuietly(string filePath)
     {
         try
         {
-            if (File.Exists(filePath))
+            if (_fileSystemService.FileExists(filePath))
             {
-                File.Delete(filePath);
+                _fileSystemService.DeleteFile(filePath);
             }
         }
         catch (Exception ex)
@@ -3737,9 +3754,9 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
         return !mtpClient.IsConnected || ex is System.Runtime.InteropServices.COMException;
     }
 
-    private static bool IsFatalFileSystemTransferException(string destinationFolder, Exception ex)
+    private bool IsFatalFileSystemTransferException(string destinationFolder, Exception ex)
     {
-        return ex is DriveNotFoundException || !Directory.Exists(destinationFolder);
+        return ex is DriveNotFoundException || !_fileSystemService.DirectoryExists(destinationFolder);
     }
 
     private static string ResolveTranscodePhaseText(string? sourceFilePath)
@@ -3838,7 +3855,8 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
             onLibraryRefreshRequested: _onLibraryImportCompleted,
             resolveMtpClient: _resolveMtpClient,
             dialogService: _dialogService,
-            toastService: _toastService);
+            toastService: _toastService,
+            fileSystemService: _fileSystemService);
         var dialog = new DeviceManagerDialog(dialogViewModel, _dialogService);
         var mainWindow = System.Windows.Application.Current?.MainWindow;
         if (mainWindow != null && mainWindow.IsVisible)

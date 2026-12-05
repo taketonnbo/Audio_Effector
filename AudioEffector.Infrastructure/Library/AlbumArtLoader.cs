@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
+using AudioEffector.Application.Common;
 using AudioEffector.Domain.ValueObjects;
 
 namespace AudioEffector.Infrastructure.Library;
@@ -10,7 +11,7 @@ namespace AudioEffector.Infrastructure.Library;
 /// <summary>
 /// アルバムアート原寸画像を非同期で読み込み、O(1) LRUメモリキャッシュを提供するクラス（NowPlaying等の高解像度表示用）
 /// </summary>
-public class AlbumArtLoader
+public class AlbumArtLoader : IAlbumArtLoader
 {
     /// <summary>原寸バイト配列メモリキャッシュの既定上限件数</summary>
     public const int DefaultMaxCacheSize = 200;

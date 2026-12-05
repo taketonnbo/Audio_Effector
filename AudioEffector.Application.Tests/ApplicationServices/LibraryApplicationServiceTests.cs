@@ -921,6 +921,443 @@ public sealed class LibraryApplicationServiceTests : IDisposable
             Times.Never);
     }
 
+    /// <summary>
+    /// 永続化キャッシュが存在する初回ロード時に Phase 1 即時復元が Phase 2 スキャンより先に実行され、
+    /// Phase 2 で追加・削除の差分スキャンと新規曲のみのメタデータ抽出・永続化同期が行われることを検証します。
+    /// </summary>
+    [Fact]
+    public async Task LoadAndSyncFolderAsync_永続化キャッシュ存在時_Phase1即時復元とPhase2差分スキャンおよび永続化同期が行われる()
+    {
+        // Arrange
+        const string rootFolder = @"C:\VirtualMusic";
+        const string keptFile = @"C:\VirtualMusic\kept.flac";
+        const string removedFile = @"C:\VirtualMusic\removed.flac";
+        const string addedFile = @"C:\VirtualMusic\added.flac";
+        var keptWriteTime = new DateTime(2026, 8, 1, 10, 0, 0, DateTimeKind.Utc);
+        var addedWriteTime = new DateTime(2026, 8, 2, 12, 0, 0, DateTimeKind.Utc);
+
+        var keptTrack = new Track(
+            TrackId.New(),
+            AudioPath.Create(keptFile),
+            title: "Kept",
+            artist: "Artist A",
+            album: "Album A",
+            duration: TimeSpan.FromSeconds(180),
+            fileSizeBytes: 1024);
+        var removedTrack = new Track(
+            TrackId.New(),
+            AudioPath.Create(removedFile),
+            title: "Removed",
+            artist: "Artist A",
+            album: "Album A",
+            duration: TimeSpan.FromSeconds(150),
+            fileSizeBytes: 2048);
+
+        var fakeFs = new InMemoryFileSystemService();
+        fakeFs.AddDirectory(rootFolder);
+        fakeFs.AddFile(keptFile, keptWriteTime, 1024);
+        fakeFs.AddFile(addedFile, addedWriteTime, 4096);
+
+        var mockTrackRepo = new Mock<ITrackRepository>();
+        mockTrackRepo.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync([keptTrack, removedTrack]);
+        List<Track>? persistedTracks = null;
+        mockTrackRepo.Setup(r => r.SyncAvailabilityAsync(It.IsAny<IEnumerable<Track>>(), It.IsAny<CancellationToken>()))
+            .Callback<IEnumerable<Track>, CancellationToken>((tracks, _) => persistedTracks = tracks.ToList())
+            .Returns(Task.CompletedTask);
+
+        var mockCacheStore = new Mock<ITrackScanCacheStore>();
+        mockCacheStore.Setup(s => s.GetFileLastWriteTimesUtcAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Dictionary<TrackId, DateTime>
+            {
+                [keptTrack.Id] = keptWriteTime,
+                [removedTrack.Id] = keptWriteTime
+            });
+        IReadOnlyDictionary<TrackId, DateTime>? savedWriteTimes = null;
+        mockCacheStore.Setup(s => s.SaveFileLastWriteTimesUtcAsync(It.IsAny<IReadOnlyDictionary<TrackId, DateTime>>(), It.IsAny<CancellationToken>()))
+            .Callback<IReadOnlyDictionary<TrackId, DateTime>, CancellationToken>((map, _) => savedWriteTimes = map)
+            .Returns(Task.CompletedTask);
+
+        var mockFavRepo = new Mock<IFavoriteRepository>();
+        mockFavRepo.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Array.Empty<FavoriteTrackEntry>());
+
+        var extractedPaths = new List<string>();
+        var mockExtractor = new Mock<IMetadataExtractor>();
+        mockExtractor.Setup(e => e.ExtractMetadataAsync(It.IsAny<AudioPath>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((AudioPath path, CancellationToken _) =>
+            {
+                lock (extractedPaths)
+                {
+                    extractedPaths.Add(path.Value);
+                }
+
+                return new Track(
+                    TrackId.New(),
+                    path,
+                    title: Path.GetFileNameWithoutExtension(path.Value),
+                    artist: "Artist B",
+                    album: "Album B",
+                    duration: TimeSpan.FromSeconds(200));
+            });
+
+        var executionOrder = new List<string>();
+        fakeFs.OnEnumerateFiles = () => executionOrder.Add("phase2_enumerate");
+
+        var sut = new LibraryApplicationService(
+            mockTrackRepo.Object,
+            mockFavRepo.Object,
+            mockExtractor.Object,
+            new Mock<IEventBus>().Object,
+            mockCacheStore.Object,
+            fakeFs);
+
+        LibraryPhase1RestoredResult? phase1Captured = null;
+        var reportedProgress = new List<double>();
+        var progress = new ImmediateProgress<double>(v =>
+        {
+            lock (reportedProgress)
+            {
+                reportedProgress.Add(v);
+            }
+        });
+
+        // Act
+        var plan = await sut.LoadAndSyncFolderAsync(
+            new LibraryFolderSyncRequest { FolderPath = rootFolder },
+            onPhase1Restored: result =>
+            {
+                executionOrder.Add("phase1_restored");
+                phase1Captured = result;
+                return Task.CompletedTask;
+            },
+            progress: progress);
+
+        // Assert
+        Assert.Equal(["phase1_restored", "phase2_enumerate"], executionOrder);
+        Assert.NotNull(phase1Captured);
+        Assert.Equal(2, phase1Captured!.Tracks.Count);
+        Assert.True(plan.RestoredFromCache);
+        Assert.False(plan.EnumerationFailed);
+        Assert.True(plan.HasDiff);
+        Assert.Single(plan.RemovedTracks);
+        Assert.Equal(removedFile, plan.RemovedTracks[0].FilePath.Value);
+        Assert.Single(plan.AddedTracks);
+        Assert.Equal(addedFile, plan.AddedTracks[0].FilePath.Value);
+        Assert.Equal([addedFile], extractedPaths);
+        Assert.Contains(1.0, reportedProgress);
+        Assert.NotNull(persistedTracks);
+        Assert.Equal(2, persistedTracks!.Count);
+        Assert.NotNull(savedWriteTimes);
+        Assert.Equal(2, savedWriteTimes!.Count);
+    }
+
+    /// <summary>
+    /// 更新検知有効時にファイルサイズまたは更新日時が変化したファイルのみ再解析され、
+    /// 未変更ファイルは再解析スキップされることを検証します。
+    /// </summary>
+    [Fact]
+    public async Task LoadAndSyncFolderAsync_更新検知有効かつサイズ変更あり_変更ファイルのみ再解析してModifiedTracksByPathへ返す()
+    {
+        // Arrange
+        const string rootFolder = @"C:\VirtualMusic";
+        const string unchangedFile = @"C:\VirtualMusic\unchanged.flac";
+        const string modifiedFile = @"C:\VirtualMusic\modified.flac";
+        var baseWriteTime = new DateTime(2026, 8, 1, 10, 0, 0, DateTimeKind.Utc);
+        var updatedWriteTime = new DateTime(2026, 8, 5, 10, 0, 0, DateTimeKind.Utc);
+
+        var unchangedTrack = new Track(
+            TrackId.New(),
+            AudioPath.Create(unchangedFile),
+            title: "Unchanged",
+            artist: "Artist A",
+            album: "Album A",
+            duration: TimeSpan.FromSeconds(180),
+            fileSizeBytes: 1000);
+        var modifiedTrack = new Track(
+            TrackId.New(),
+            AudioPath.Create(modifiedFile),
+            title: "Old Title",
+            artist: "Artist A",
+            album: "Album A",
+            duration: TimeSpan.FromSeconds(180),
+            fileSizeBytes: 2000);
+
+        var fakeFs = new InMemoryFileSystemService();
+        fakeFs.AddDirectory(rootFolder);
+        fakeFs.AddFile(unchangedFile, baseWriteTime, 1000);
+        fakeFs.AddFile(modifiedFile, updatedWriteTime, 2500);
+
+        var mockTrackRepo = new Mock<ITrackRepository>();
+        mockTrackRepo.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync([unchangedTrack, modifiedTrack]);
+        mockTrackRepo.Setup(r => r.SyncAvailabilityAsync(It.IsAny<IEnumerable<Track>>(), It.IsAny<CancellationToken>()))
+            .Returns(Task.CompletedTask);
+
+        var mockFavRepo = new Mock<IFavoriteRepository>();
+        mockFavRepo.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Array.Empty<FavoriteTrackEntry>());
+
+        var extractedPaths = new List<string>();
+        var mockExtractor = new Mock<IMetadataExtractor>();
+        mockExtractor.Setup(e => e.ExtractMetadataAsync(It.IsAny<AudioPath>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((AudioPath path, CancellationToken _) =>
+            {
+                lock (extractedPaths)
+                {
+                    extractedPaths.Add(path.Value);
+                }
+
+                return new Track(
+                    TrackId.New(),
+                    path,
+                    title: "Updated Title",
+                    artist: "Artist A",
+                    album: "Album A",
+                    duration: TimeSpan.FromSeconds(185));
+            });
+
+        var sut = new LibraryApplicationService(
+            mockTrackRepo.Object,
+            mockFavRepo.Object,
+            mockExtractor.Object,
+            new Mock<IEventBus>().Object,
+            fileSystemService: fakeFs);
+
+        // Act
+        var plan = await sut.LoadAndSyncFolderAsync(new LibraryFolderSyncRequest
+        {
+            FolderPath = rootFolder,
+            CurrentTracks = [unchangedTrack, modifiedTrack],
+            PreviousWriteTimesUtc = new Dictionary<string, DateTime>(StringComparer.OrdinalIgnoreCase)
+            {
+                [unchangedFile] = baseWriteTime,
+                [modifiedFile] = baseWriteTime
+            },
+            PreviousFileSizes = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase)
+            {
+                [unchangedFile] = 1000,
+                [modifiedFile] = 2000
+            },
+            DetectMetadataChanges = true
+        });
+
+        // Assert
+        Assert.Equal([modifiedFile], extractedPaths);
+        Assert.True(plan.ModifiedTracksByPath.TryGetValue(modifiedFile, out var updated));
+        Assert.Equal("Updated Title", updated.Title);
+        Assert.Equal(2500L, updated.FileSizeBytes);
+        Assert.Empty(plan.AddedTracks);
+        Assert.Empty(plan.RemovedTracks);
+    }
+
+    /// <summary>
+    /// キャンセレーショントークンがキャンセルされた場合、OperationCanceledException で安全中断し永続化を行わないことを検証します。
+    /// </summary>
+    [Fact]
+    public async Task LoadAndSyncFolderAsync_キャンセル要求時_OperationCanceledExceptionで安全中断し永続化しない()
+    {
+        // Arrange
+        const string rootFolder = @"C:\VirtualMusic";
+        var fakeFs = new InMemoryFileSystemService();
+        fakeFs.AddDirectory(rootFolder);
+        fakeFs.AddFile(@"C:\VirtualMusic\a.flac", DateTime.UtcNow, 1024);
+
+        var mockTrackRepo = new Mock<ITrackRepository>();
+        mockTrackRepo.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Array.Empty<Track>());
+
+        using var cts = new CancellationTokenSource();
+        var mockExtractor = new Mock<IMetadataExtractor>();
+        mockExtractor.Setup(e => e.ExtractMetadataAsync(It.IsAny<AudioPath>(), It.IsAny<CancellationToken>()))
+            .Returns<AudioPath, CancellationToken>((_, ct) =>
+            {
+                cts.Cancel();
+                ct.ThrowIfCancellationRequested();
+                return Task.FromResult<Track?>(null);
+            });
+
+        var sut = new LibraryApplicationService(
+            mockTrackRepo.Object,
+            new Mock<IFavoriteRepository>().Object,
+            mockExtractor.Object,
+            new Mock<IEventBus>().Object,
+            fileSystemService: fakeFs);
+
+        // Act & Assert
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            sut.LoadAndSyncFolderAsync(
+                new LibraryFolderSyncRequest { FolderPath = rootFolder },
+                cancellationToken: cts.Token));
+        mockTrackRepo.Verify(
+            r => r.SyncAvailabilityAsync(It.IsAny<IEnumerable<Track>>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+    }
+
+    /// <summary>
+    /// ファイル列挙中に IOException が発生した場合、EnumerationFailed=true で安全中断し永続化上書きを行わないことを検証します。
+    /// </summary>
+    [Fact]
+    public async Task LoadAndSyncFolderAsync_ファイル列挙失敗時_EnumerationFailedを返し全曲削除や永続化を行わない()
+    {
+        // Arrange
+        const string rootFolder = @"C:\VirtualMusic";
+        var fakeFs = new InMemoryFileSystemService();
+        fakeFs.AddDirectory(rootFolder);
+        fakeFs.OnEnumerateFiles = () => throw new IOException("Drive disconnected");
+
+        var mockTrackRepo = new Mock<ITrackRepository>();
+        mockTrackRepo.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Array.Empty<Track>());
+
+        var sut = new LibraryApplicationService(
+            mockTrackRepo.Object,
+            new Mock<IFavoriteRepository>().Object,
+            new FakeMetadataExtractor(),
+            new Mock<IEventBus>().Object,
+            fileSystemService: fakeFs);
+
+        // Act
+        var plan = await sut.LoadAndSyncFolderAsync(new LibraryFolderSyncRequest { FolderPath = rootFolder });
+
+        // Assert
+        Assert.True(plan.EnumerationFailed);
+        Assert.Empty(plan.RemovedTracks);
+        mockTrackRepo.Verify(
+            r => r.SyncAvailabilityAsync(It.IsAny<IEnumerable<Track>>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+    }
+
+    /// <summary>
+    /// Phase 1 で永続化キャッシュから即時復元され、Phase 2 で差分が 0 件だった場合でも、
+    /// ReconcileFavorites が有効であれば IFavoriteRepository との照合が実行され最新の IsFavorite が反映されることを検証します。
+    /// </summary>
+    [Fact]
+    public async Task LoadAndSyncFolderAsync_キャッシュ復元かつ差分なし時_ReconcileFavorites有効ならPhase1復元時にお気に入り状態が照合される()
+    {
+        // Arrange
+        const string rootFolder = @"C:\VirtualMusic";
+        const string cachedFile = @"C:\VirtualMusic\favorite_cached.flac";
+        var writeTime = new DateTime(2026, 8, 10, 9, 0, 0, DateTimeKind.Utc);
+
+        var cachedTrack = new Track(
+            TrackId.New(),
+            AudioPath.Create(cachedFile),
+            title: "Cached Favorite",
+            artist: "Artist A",
+            album: "Album A",
+            duration: TimeSpan.FromSeconds(210),
+            isFavorite: false,
+            fileSizeBytes: 2048);
+
+        var fakeFs = new InMemoryFileSystemService();
+        fakeFs.AddDirectory(rootFolder);
+        fakeFs.AddFile(cachedFile, writeTime, 2048);
+
+        var mockTrackRepo = new Mock<ITrackRepository>();
+        mockTrackRepo.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync([cachedTrack]);
+
+        var mockCacheStore = new Mock<ITrackScanCacheStore>();
+        mockCacheStore.Setup(s => s.GetFileLastWriteTimesUtcAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Dictionary<TrackId, DateTime>
+            {
+                [cachedTrack.Id] = writeTime
+            });
+
+        var mockFavRepo = new Mock<IFavoriteRepository>();
+        mockFavRepo.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync([new FavoriteTrackEntry(cachedTrack.Id, DateTime.UtcNow)]);
+
+        var sut = new LibraryApplicationService(
+            mockTrackRepo.Object,
+            mockFavRepo.Object,
+            new FakeMetadataExtractor(),
+            new Mock<IEventBus>().Object,
+            mockCacheStore.Object,
+            fakeFs);
+
+        bool? isFavoriteAtPhase1 = null;
+
+        // Act
+        var plan = await sut.LoadAndSyncFolderAsync(
+            new LibraryFolderSyncRequest
+            {
+                FolderPath = rootFolder,
+                ReconcileFavorites = true
+            },
+            onPhase1Restored: phase1 =>
+            {
+                isFavoriteAtPhase1 = Assert.Single(phase1.Tracks).IsFavorite;
+                return Task.CompletedTask;
+            });
+
+        // Assert
+        Assert.True(plan.RestoredFromCache);
+        Assert.False(plan.HasDiff);
+        Assert.True(isFavoriteAtPhase1);
+        Assert.True(Assert.Single(plan.FinalTracks).IsFavorite);
+        mockFavRepo.Verify(r => r.GetAllAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    private sealed class ImmediateProgress<T>(Action<T> onReport) : IProgress<T>
+    {
+        public void Report(T value) => onReport(value);
+    }
+
+    private sealed class InMemoryFileSystemService : IFileSystemService
+    {
+        private readonly HashSet<string> _directories = new(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, (DateTime LastWriteUtc, long SizeBytes)> _files = new(StringComparer.OrdinalIgnoreCase);
+
+        public Action? OnEnumerateFiles { get; set; }
+
+        public void AddDirectory(string path) => _directories.Add(path);
+
+        public void AddFile(string path, DateTime lastWriteUtc, long sizeBytes) => _files[path] = (lastWriteUtc, sizeBytes);
+
+        public bool DirectoryExists(string? path) => !string.IsNullOrWhiteSpace(path) && _directories.Contains(path);
+
+        public bool FileExists(string? path) => !string.IsNullOrWhiteSpace(path) && _files.ContainsKey(path);
+
+        public IEnumerable<string> EnumerateFiles(string path, string searchPattern = "*", SearchOption searchOption = SearchOption.TopDirectoryOnly)
+        {
+            OnEnumerateFiles?.Invoke();
+            return _files.Keys.Where(f => f.StartsWith(path, StringComparison.OrdinalIgnoreCase)).ToList();
+        }
+
+        public IEnumerable<string> EnumerateDirectories(string path, string searchPattern = "*", SearchOption searchOption = SearchOption.TopDirectoryOnly)
+            => Array.Empty<string>();
+
+        public IEnumerable<string> EnumerateFileSystemEntries(string path) => Array.Empty<string>();
+
+        public string[] GetFiles(string path) => EnumerateFiles(path).ToArray();
+
+        public string[] GetDirectories(string path) => Array.Empty<string>();
+
+        public string? GetParentDirectory(string path) => Path.GetDirectoryName(path);
+
+        public void CreateDirectory(string path) => _directories.Add(path);
+
+        public void DeleteFile(string path) => _files.Remove(path);
+
+        public void DeleteDirectory(string path, bool recursive = false) => _directories.Remove(path);
+
+        public void CopyFile(string sourceFileName, string destFileName, bool overwrite = false)
+        {
+            if (_files.TryGetValue(sourceFileName, out var meta))
+            {
+                _files[destFileName] = meta;
+            }
+        }
+
+        public long GetFileLength(string? path)
+            => !string.IsNullOrWhiteSpace(path) && _files.TryGetValue(path, out var meta) ? meta.SizeBytes : 0L;
+
+        public (DateTime LastWriteTimeUtc, long? FileSizeBytes) TryGetFileMetadata(string path)
+            => _files.TryGetValue(path, out var meta) ? (meta.LastWriteUtc, meta.SizeBytes) : (DateTime.MinValue, null);
+    }
+
     private sealed class FakeMetadataExtractor : IMetadataExtractor
     {
         public Task<Track?> ExtractMetadataAsync(AudioPath filePath, CancellationToken cancellationToken = default)

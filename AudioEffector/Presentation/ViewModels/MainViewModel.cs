@@ -13,11 +13,11 @@ using System.Windows.Threading;
 using AudioEffector.Application.ApplicationServices;
 using AudioEffector.Application.Common;
 using AudioEffector.Domain.Entities;
-using AudioEffector.Infrastructure.Audio;
-using AudioEffector.Infrastructure.Logging;
+using AudioEffector.Domain.ValueObjects;
 using AudioEffector.Presentation.Services;
 using AudioEffector.Presentation.Views;
 using MediaDevices;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Win32;
 using NLog;
 
@@ -31,14 +31,14 @@ namespace AudioEffector.Presentation.ViewModels
     {
         private static readonly Logger Logger = LogManager.GetCurrentClassLogger();
         private readonly IAudioService _audioService;
-        private readonly AudioService? _fallbackAudioService;
+        private readonly bool _audioServiceOwnedByFallbackProvider;
         private readonly LibraryApplicationService? _libraryService;
         private readonly ISettingsService _settingsService;
+        private readonly IMetadataExtractor _metadataExtractor;
+        private readonly IFileSystemService _fileSystemService;
         private readonly IDataDirectoryProvider? _dataDirectoryProvider;
         private readonly IDataDirectoryMigrationService? _dataDirectoryMigrationService;
         private readonly ILogConfigurationManager? _logConfigurationManager;
-        private readonly Infrastructure.Repository.JsonSettingsRepository? _fallbackSettingsRepository;
-        private readonly SettingsApplicationService? _fallbackSettings;
         private readonly bool _ownsAllSongs;
         private readonly bool _ownsFavorites;
         private readonly bool _ownsArtists;
@@ -55,8 +55,8 @@ namespace AudioEffector.Presentation.ViewModels
         private readonly IUiDispatcher? _uiDispatcher;
         private readonly object _deviceDebounceLock = new();
         private readonly CancellationTokenSource _lifecycleCts = new();
+        private ServiceProvider? _fallbackServiceProvider;
         private ListeningStatsApplicationService? _listeningStatsService;
-        private ListeningStatsApplicationService? _fallbackListeningStatsService;
         private RightExtensionPanelType _activeRightExtensionPanel = RightExtensionPanelType.None;
         private Track? _selectedTagsTargetTrack;
         private RightExtensionCommand? _toggleAlbumViewSizeModeCommand;
@@ -1269,46 +1269,22 @@ namespace AudioEffector.Presentation.ViewModels
                 NowPlaying = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetService<Presentation.ViewModels.NowPlayingViewModel>(App.ServiceProvider);
             }
 
-            if (App.ServiceProvider != null)
+            _settingsService = ResolveService<ISettingsService>();
+            var resolvedAudioService = App.ServiceProvider?.GetService<IAudioService>();
+            if (resolvedAudioService != null)
             {
-                var resolvedSettings = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetService<ISettingsService>(App.ServiceProvider);
-                if (resolvedSettings != null)
-                {
-                    _settingsService = resolvedSettings;
-                }
-                else
-                {
-                    _fallbackSettingsRepository = new Infrastructure.Repository.JsonSettingsRepository();
-                    _fallbackSettings = new SettingsApplicationService(_fallbackSettingsRepository, dataDirectoryProvider: null, fileLockHelper: AudioEffector.Infrastructure.Repository.JsonFileLockHelper.Default);
-                    _settingsService = LoggingProxy<ISettingsService>.Create(_fallbackSettings);
-                }
+                _audioService = resolvedAudioService;
+                _audioServiceOwnedByFallbackProvider = false;
             }
             else
             {
-                _fallbackSettingsRepository = new Infrastructure.Repository.JsonSettingsRepository();
-                _fallbackSettings = new SettingsApplicationService(_fallbackSettingsRepository, dataDirectoryProvider: null, fileLockHelper: AudioEffector.Infrastructure.Repository.JsonFileLockHelper.Default);
-                _settingsService = LoggingProxy<ISettingsService>.Create(_fallbackSettings);
+                _audioService = ResolveService<IAudioService>();
+                _audioServiceOwnedByFallbackProvider = true;
             }
-
-            if (App.ServiceProvider != null)
-            {
-                var resolved = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetService<IAudioService>(App.ServiceProvider);
-                if (resolved != null)
-                {
-                    _audioService = resolved;
-                }
-                else
-                {
-                    _fallbackAudioService = new AudioService(new Presentation.Services.WpfUiDispatcher(), _settingsService);
-                    _audioService = LoggingProxy<IAudioService>.Create(_fallbackAudioService);
-                }
-            }
-            else
-            {
-                _fallbackAudioService = new AudioService(new Presentation.Services.WpfUiDispatcher(), _settingsService);
-                _audioService = LoggingProxy<IAudioService>.Create(_fallbackAudioService);
-            }
-            _libraryService = App.ServiceProvider != null ? Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetService<LibraryApplicationService>(App.ServiceProvider) : null;
+            _metadataExtractor = App.ServiceProvider?.GetService<IMetadataExtractor>()
+                ?? AppCompositionRoot.CreateDefaultMetadataExtractor();
+            _fileSystemService = App.ServiceProvider?.GetService<IFileSystemService>() ?? DefaultFileSystemService.Instance;
+            _libraryService = App.ServiceProvider?.GetService<LibraryApplicationService>();
             if (Playlist != null)
             {
                 Playlist.ViewRequested += viewType =>
@@ -1329,10 +1305,12 @@ namespace AudioEffector.Presentation.ViewModels
 #pragma warning disable CA2000 // オブジェクトの破棄
                 PlayerControl = new Presentation.ViewModels.PlayerControlViewModel(
                     _audioService,
-                    new Infrastructure.Audio.NAudioPlaybackEngine(),
-                    new Application.Common.InMemoryEventBus(),
+                    ResolveService<IAudioEngine>(),
+                    ResolveService<IEventBus>(),
                     _settingsService,
-                    toastService: _toastService);
+                    toastService: _toastService,
+                    metadataExtractor: _metadataExtractor,
+                    fileSystemService: _fileSystemService);
 #pragma warning restore CA2000 // オブジェクトの破棄
             }
 
@@ -1375,23 +1353,19 @@ namespace AudioEffector.Presentation.ViewModels
                 };
             }
 
-            Domain.Repositories.ITrackRepository? sharedTrackRepo = App.ServiceProvider?.GetService(typeof(Domain.Repositories.ITrackRepository)) as Domain.Repositories.ITrackRepository;
+            Domain.Repositories.ITrackRepository? sharedTrackRepo = App.ServiceProvider?.GetService<Domain.Repositories.ITrackRepository>();
             if (Library == null)
             {
 #pragma warning disable CA2000 // オブジェクトの破棄
-                sharedTrackRepo ??= _dataDirectoryProvider != null
-                    ? new Infrastructure.Repository.JsonTrackRepository(_dataDirectoryProvider)
-                    : new Infrastructure.Repository.JsonTrackRepository();
+                var libraryService = _libraryService ?? ResolveService<LibraryApplicationService>();
+                sharedTrackRepo ??= ResolveService<Domain.Repositories.ITrackRepository>();
                 Library = new Presentation.ViewModels.LibraryViewModel(
-                    _libraryService ?? new LibraryApplicationService(
-                        sharedTrackRepo,
-                        new Infrastructure.Repository.JsonFavoriteRepository(),
-                        new Infrastructure.Library.TagLibMetadataExtractor(),
-                        new InMemoryEventBus()),
+                    libraryService,
                     _audioService,
                     _settingsService,
                     Playlist,
-                    toastService: _toastService);
+                    toastService: _toastService,
+                    fileSystemService: _fileSystemService);
 #pragma warning restore CA2000 // オブジェクトの破棄
             }
 
@@ -1445,7 +1419,11 @@ namespace AudioEffector.Presentation.ViewModels
             }
             else
             {
-                AlbumDetail = new Presentation.ViewModels.AlbumDetailViewModel(Library!, _audioService, Playlist);
+                AlbumDetail = new Presentation.ViewModels.AlbumDetailViewModel(
+                    Library!,
+                    _audioService,
+                    Playlist,
+                    metadataExtractor: _metadataExtractor);
                 _ownsAlbumDetail = true;
             }
 
@@ -1506,22 +1484,10 @@ namespace AudioEffector.Presentation.ViewModels
             Artists.PlaybackRequested += OnArtistsPlaybackRequested;
             Artists.EnqueueRequested += OnArtistsEnqueueRequested;
 
-            ListeningStatsApplicationService? sharedListeningStatsService = App.ServiceProvider?.GetService(typeof(ListeningStatsApplicationService)) as ListeningStatsApplicationService;
-            AudioEffector.Domain.Repositories.IListeningStatsRepository? sharedStatsRepo = App.ServiceProvider?.GetService(typeof(AudioEffector.Domain.Repositories.IListeningStatsRepository)) as AudioEffector.Domain.Repositories.IListeningStatsRepository;
-            if (sharedListeningStatsService == null)
-            {
-                sharedStatsRepo ??= _dataDirectoryProvider != null
-                    ? new Infrastructure.Repository.JsonListeningStatsRepository(_dataDirectoryProvider)
-                    : new Infrastructure.Repository.JsonListeningStatsRepository();
-                _fallbackListeningStatsService = new ListeningStatsApplicationService(sharedStatsRepo, _audioService);
-                sharedListeningStatsService = _fallbackListeningStatsService;
-            }
-
+            ListeningStatsApplicationService sharedListeningStatsService = ResolveService<ListeningStatsApplicationService>();
             _listeningStatsService = sharedListeningStatsService;
 
-            var resolvedRecent = App.ServiceProvider != null
-                ? Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetService<Presentation.ViewModels.RecentViewModel>(App.ServiceProvider)
-                : null;
+            var resolvedRecent = App.ServiceProvider?.GetService<Presentation.ViewModels.RecentViewModel>();
             if (resolvedRecent != null)
             {
                 Recent = resolvedRecent;
@@ -1529,13 +1495,8 @@ namespace AudioEffector.Presentation.ViewModels
             }
             else
             {
-                AudioEffector.Domain.Repositories.IRecentTrackRepository? recentRepo =
-                    sharedStatsRepo as AudioEffector.Domain.Repositories.IRecentTrackRepository
-                    ?? App.ServiceProvider?.GetService(typeof(AudioEffector.Domain.Repositories.IRecentTrackRepository)) as AudioEffector.Domain.Repositories.IRecentTrackRepository;
-
-                recentRepo ??= _dataDirectoryProvider != null
-                    ? new Infrastructure.Repository.JsonListeningStatsRepository(_dataDirectoryProvider)
-                    : new Infrastructure.Repository.JsonListeningStatsRepository();
+                AudioEffector.Domain.Repositories.IRecentTrackRepository recentRepo =
+                    ResolveService<AudioEffector.Domain.Repositories.IRecentTrackRepository>();
 
                 Recent = new Presentation.ViewModels.RecentViewModel(
                     recentRepo,
@@ -1549,11 +1510,8 @@ namespace AudioEffector.Presentation.ViewModels
             Recent.PlaybackRequested += OnRecentPlaybackRequested;
             Recent.EnqueueRequested += OnRecentEnqueueRequested;
 
-            var resolvedLyrics = App.ServiceProvider != null
-                ? Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetService<Presentation.ViewModels.LyricsViewModel>(App.ServiceProvider)
-                : null;
-            LyricsApplicationService? sharedLyricsAppService = App.ServiceProvider?.GetService(typeof(LyricsApplicationService)) as LyricsApplicationService;
-            _uiDispatcher = App.ServiceProvider?.GetService(typeof(IUiDispatcher)) as IUiDispatcher;
+            var resolvedLyrics = App.ServiceProvider?.GetService<Presentation.ViewModels.LyricsViewModel>();
+            _uiDispatcher = App.ServiceProvider?.GetService<IUiDispatcher>();
             IUiDispatcher sharedUiDispatcher = _uiDispatcher
                 ?? new Presentation.Services.WpfUiDispatcher();
             if (resolvedLyrics != null)
@@ -1563,11 +1521,8 @@ namespace AudioEffector.Presentation.ViewModels
             }
             else
             {
-                var lyricsEventBus = App.ServiceProvider?.GetService(typeof(IEventBus)) as IEventBus
-                    ?? new InMemoryEventBus();
-                sharedLyricsAppService ??= new LyricsApplicationService(
-                    new Infrastructure.Lyrics.LocalLyricsProvider(new Infrastructure.Lyrics.LrcParser()),
-                    lyricsEventBus);
+                var lyricsEventBus = ResolveService<IEventBus>();
+                var sharedLyricsAppService = ResolveService<LyricsApplicationService>();
                 Lyrics = new Presentation.ViewModels.LyricsViewModel(
                     _audioService,
                     lyricsEventBus,
@@ -1579,9 +1534,7 @@ namespace AudioEffector.Presentation.ViewModels
             Lyrics.CloseRequested += OnLyricsCloseRequested;
             Lyrics.GenerateLrcRequested += OpenLrcGenerator;
 
-            var resolvedLrcGenerator = App.ServiceProvider != null
-                ? Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetService<Presentation.ViewModels.LrcGeneratorViewModel>(App.ServiceProvider)
-                : null;
+            var resolvedLrcGenerator = App.ServiceProvider?.GetService<Presentation.ViewModels.LrcGeneratorViewModel>();
             if (resolvedLrcGenerator != null)
             {
                 LrcGenerator = resolvedLrcGenerator;
@@ -1589,20 +1542,7 @@ namespace AudioEffector.Presentation.ViewModels
             }
             else
             {
-                var lrcParser = new Infrastructure.Lyrics.LrcParser();
-                var modelManager = new Infrastructure.LrcGeneration.WhisperModelManager();
-                var aligner = new Domain.Services.LyricsForcedAligner();
-                var alignmentEngine = new Infrastructure.LrcGeneration.WhisperLocalAlignmentEngine(modelManager, lrcParser, aligner);
-                var textEncodingService = new Infrastructure.LrcGeneration.TextEncodingService();
-                var fallbackLyricsSvc = sharedLyricsAppService ?? new LyricsApplicationService(
-                    new Infrastructure.Lyrics.LocalLyricsProvider(lrcParser),
-                    new InMemoryEventBus());
-                var lrcGenAppService = new LrcGenerationApplicationService(
-                    alignmentEngine,
-                    textEncodingService,
-                    modelManager,
-                    lrcParser,
-                    fallbackLyricsSvc);
+                var lrcGenAppService = ResolveService<LrcGenerationApplicationService>();
                 LrcGenerator = new Presentation.ViewModels.LrcGeneratorViewModel(
                     lrcGenAppService,
                     _audioService,
@@ -1615,9 +1555,7 @@ namespace AudioEffector.Presentation.ViewModels
             LrcGenerator.BackToLyricsRequested += OnLrcGeneratorBackToLyricsRequested;
             LrcGenerator.CloseRequested += OnLrcGeneratorCloseRequested;
 
-            var resolvedListeningStats = App.ServiceProvider != null
-                ? Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetService<Presentation.ViewModels.ListeningStatsViewModel>(App.ServiceProvider)
-                : null;
+            var resolvedListeningStats = App.ServiceProvider?.GetService<Presentation.ViewModels.ListeningStatsViewModel>();
             if (resolvedListeningStats != null)
             {
                 ListeningStats = resolvedListeningStats;
@@ -1633,9 +1571,7 @@ namespace AudioEffector.Presentation.ViewModels
                 _ownsListeningStats = true;
             }
 
-            var resolvedSmartTags = App.ServiceProvider != null
-                ? Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetService<Presentation.ViewModels.SmartTagsViewModel>(App.ServiceProvider)
-                : null;
+            var resolvedSmartTags = App.ServiceProvider?.GetService<Presentation.ViewModels.SmartTagsViewModel>();
             if (resolvedSmartTags != null)
             {
                 SmartTags = resolvedSmartTags;
@@ -1643,16 +1579,7 @@ namespace AudioEffector.Presentation.ViewModels
             }
             else
             {
-                var sharedSmartTagsService = App.ServiceProvider?.GetService(typeof(SmartTagsApplicationService)) as SmartTagsApplicationService;
-                if (sharedSmartTagsService == null)
-                {
-                    var sharedTagRepo = App.ServiceProvider?.GetService(typeof(AudioEffector.Domain.Repositories.ITagRepository)) as AudioEffector.Domain.Repositories.ITagRepository
-                        ?? (_dataDirectoryProvider != null
-                            ? new Infrastructure.Repository.JsonTagRepository(_dataDirectoryProvider)
-                            : new Infrastructure.Repository.JsonTagRepository());
-                    sharedSmartTagsService = new SmartTagsApplicationService(sharedTagRepo);
-                }
-
+                var sharedSmartTagsService = ResolveService<SmartTagsApplicationService>();
                 SmartTags = new Presentation.ViewModels.SmartTagsViewModel(
                     sharedSmartTagsService,
                     _audioService,
@@ -1665,9 +1592,7 @@ namespace AudioEffector.Presentation.ViewModels
             SmartTags.PlaybackRequested += OnSmartTagsPlaybackRequested;
             SmartTags.PropertyChanged += OnSmartTagsPropertyChanged;
 
-            var resolvedLibraryStats = App.ServiceProvider != null
-                ? Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetService<Presentation.ViewModels.LibraryStatsViewModel>(App.ServiceProvider)
-                : null;
+            var resolvedLibraryStats = App.ServiceProvider?.GetService<Presentation.ViewModels.LibraryStatsViewModel>();
             if (resolvedLibraryStats != null)
             {
                 LibraryStats = resolvedLibraryStats;
@@ -1675,12 +1600,7 @@ namespace AudioEffector.Presentation.ViewModels
             }
             else
             {
-                sharedStatsRepo ??= _dataDirectoryProvider != null
-                    ? new Infrastructure.Repository.JsonListeningStatsRepository(_dataDirectoryProvider)
-                    : new Infrastructure.Repository.JsonListeningStatsRepository();
-
-                var libraryStatsAppService = App.ServiceProvider?.GetService(typeof(LibraryStatsApplicationService)) as LibraryStatsApplicationService
-                    ?? new LibraryStatsApplicationService(sharedStatsRepo, trackRepository: sharedTrackRepo);
+                var libraryStatsAppService = ResolveService<LibraryStatsApplicationService>();
                 LibraryStats = new Presentation.ViewModels.LibraryStatsViewModel(
                     libraryStatsAppService,
                     sharedListeningStatsService,
@@ -1714,8 +1634,8 @@ namespace AudioEffector.Presentation.ViewModels
             NowPlayingImage = _defaultNowPlayingImage;
 
             Folder = Library != null
-                ? new FolderViewModel(_settingsService, Library)
-                : new FolderViewModel(_settingsService, path => LoadLibrary(path));
+                ? new FolderViewModel(_settingsService, Library, fileSystemService: _fileSystemService)
+                : new FolderViewModel(_settingsService, path => LoadLibrary(path), fileSystemService: _fileSystemService);
             // 再生制御系コマンド（PlayerControlViewModelへ完全委譲）
             TogglePlayPauseCommand = PlayerControl!.TogglePlayPauseCommand;
             StopCommand = PlayerControl!.StopCommand;
@@ -1769,10 +1689,8 @@ namespace AudioEffector.Presentation.ViewModels
             // Device Sync Command Initialization
             SwitchToDeviceSyncCommand = new RelayCommand(o => CurrentViewType = ViewType.DeviceSync);
 
-            var transcodeService = App.ServiceProvider?.GetService(typeof(IAudioTranscodeService)) as IAudioTranscodeService
-                ?? new MediaFoundationAudioTranscodeService();
-            var deviceLrcParser = App.ServiceProvider?.GetService(typeof(Domain.Services.ILrcParser)) as Domain.Services.ILrcParser
-                ?? new Infrastructure.Lyrics.LrcParser();
+            var transcodeService = ResolveService<IAudioTranscodeService>();
+            var deviceLrcParser = ResolveService<Domain.Services.ILrcParser>();
             DeviceBrowser = new DeviceBrowserViewModel(
                 Albums,
                 () => Albums,
@@ -1781,7 +1699,8 @@ namespace AudioEffector.Presentation.ViewModels
                 audioTranscodeService: transcodeService,
                 lrcParser: deviceLrcParser,
                 onLibraryImportCompleted: OnDeviceLibraryImportCompleted,
-                toastService: _toastService);
+                toastService: _toastService,
+                fileSystemService: _fileSystemService);
             ShowSettingsCommand = new RelayCommand(o => ShowSettings());
             ToggleSidebarPinCommand = new RelayCommand(_ => CycleSidebarMode());
             SetSidebarModeCommand = new RelayCommand(param =>
@@ -2225,7 +2144,7 @@ namespace AudioEffector.Presentation.ViewModels
         }
 
         /// <summary>
-        /// テストや差し替え用の非同期埋め込みアートワークバイト列ローダー（未設定時は TagLib によるファイル読み込みを使用）
+        /// テストや差し替え用の非同期埋め込みアートワークバイト列ローダー（未設定時は <see cref="IMetadataExtractor"/> によるファイル読み込みを使用）
         /// </summary>
         internal Func<string, Task<byte[]?>>? TrackArtworkBytesLoader { get; set; }
 
@@ -3231,7 +3150,7 @@ namespace AudioEffector.Presentation.ViewModels
             }
 
             var customArtworkLoader = TrackArtworkBytesLoader;
-            if (track != null && (customArtworkLoader != null || File.Exists(track.FilePath)))
+            if (track != null && (customArtworkLoader != null || _fileSystemService.FileExists(track.FilePath)))
             {
                 _ = LoadAndApplyTrackArtworkAsync(track.FilePath, artworkGeneration, customArtworkLoader);
             }
@@ -3251,20 +3170,31 @@ namespace AudioEffector.Presentation.ViewModels
             }
         }
 
-        private static byte[]? ReadEmbeddedArtworkBytes(string filePath)
+        private T ResolveService<T>()
+            where T : notnull
         {
-            if (Infrastructure.Audio.DsdFormatParser.IsDsdExtension(filePath))
+            if (App.ServiceProvider != null)
             {
-                return Infrastructure.Library.TagLibMetadataExtractor.TryExtractDsdAlbumArtBytes(filePath);
+                var resolved = App.ServiceProvider.GetService<T>();
+                if (resolved != null)
+                {
+                    return resolved;
+                }
             }
 
-            using var tfile = TagLib.File.Create(filePath);
-            if (tfile.Tag.Pictures.Length > 0)
+            _fallbackServiceProvider ??= AppCompositionRoot.CreateFallbackServiceProvider(App.ServiceProvider);
+            return _fallbackServiceProvider.GetRequiredService<T>();
+        }
+
+        private Task<byte[]?> ReadEmbeddedArtworkBytesAsync(string filePath)
+        {
+            if (string.IsNullOrWhiteSpace(filePath))
             {
-                return tfile.Tag.Pictures[0].Data.Data;
+                return Task.FromResult<byte[]?>(null);
             }
 
-            return null;
+            return _metadataExtractor
+                .ExtractAlbumArtBytesAsync(AudioPath.Create(filePath));
         }
 
         private async Task LoadAndApplyTrackArtworkAsync(string filePath, int artworkGeneration, Func<string, Task<byte[]?>>? customArtworkLoader)
@@ -3273,7 +3203,7 @@ namespace AudioEffector.Presentation.ViewModels
             {
                 byte[]? bin = customArtworkLoader != null
                     ? await customArtworkLoader(filePath).ConfigureAwait(false)
-                    : await Task.Run(() => ReadEmbeddedArtworkBytes(filePath)).ConfigureAwait(false);
+                    : await ReadEmbeddedArtworkBytesAsync(filePath).ConfigureAwait(false);
 
                 if (System.Threading.Volatile.Read(ref _trackArtworkGeneration) != artworkGeneration)
                 {
@@ -4059,59 +3989,19 @@ namespace AudioEffector.Presentation.ViewModels
         /// </summary>
         private Track? LoadTrack(string filePath, bool resolveFavoriteState = true)
         {
-            if (!File.Exists(filePath))
+            if (!_fileSystemService.FileExists(filePath))
                 return null;
 
             try
             {
-                if (Infrastructure.Audio.DsdFormatParser.IsDsdExtension(filePath))
-                {
-                    Track? dsdTrack = Infrastructure.Library.TagLibMetadataExtractor.TryExtractDsdMetadata(filePath);
-                    if (dsdTrack != null)
-                    {
-                        if (resolveFavoriteState)
-                        {
-                            dsdTrack.SetFavorite(Library?.IsTrackFavorite(dsdTrack) ?? false);
-                        }
-
-                        return dsdTrack;
-                    }
-                }
-
-                using var tagFile = TagLib.File.Create(filePath);
-                var (title, artist, album, genre) = Infrastructure.Library.TagLibMetadataExtractor.ExtractDisplayTags(tagFile.Tag, filePath);
-                var track = new Track
-                {
-                    Title = title,
-                    Artist = artist,
-                    AlbumArtist = Infrastructure.Library.TagLibMetadataExtractor.ExtractAlbumArtist(tagFile.Tag),
-                    Album = album,
-                    Genre = genre,
-                    Year = tagFile.Tag.Year,
-                    TrackNumber = tagFile.Tag.Track,
-                    FilePath = filePath,
-                    Duration = tagFile.Properties.Duration
-                };
-                if (resolveFavoriteState)
+                Track? track = _metadataExtractor
+                    .ExtractMetadataAsync(AudioPath.Create(filePath))
+                    .GetAwaiter()
+                    .GetResult();
+                if (track != null && resolveFavoriteState)
                 {
                     track.SetFavorite(Library?.IsTrackFavorite(track) ?? false);
                 }
-
-                // Set quality information
-                var codecDescriptions = Infrastructure.Library.TagLibMetadataExtractor.ExtractAudioCodecDescriptions(tagFile.Properties);
-                string format = Domain.Services.AudioQualityClassifier.ResolveFormatName(filePath, codecDescriptions);
-                bool isLossless = Domain.Services.AudioQualityClassifier.IsLossless(filePath, codecDescriptions, format);
-                bool isHiRes = Domain.Services.AudioQualityClassifier.IsHiRes(
-                    tagFile.Properties.AudioSampleRate,
-                    tagFile.Properties.BitsPerSample,
-                    format);
-                track.UpdateAudioQuality(
-                    tagFile.Properties.AudioBitrate,
-                    tagFile.Properties.AudioSampleRate,
-                    tagFile.Properties.BitsPerSample,
-                    format,
-                    isLossless,
-                    isHiRes);
 
                 return track;
             }
@@ -4388,7 +4278,9 @@ namespace AudioEffector.Presentation.ViewModels
                 resetConfirmationPrompt: null,
                 imageFilePicker: null,
                 currentAlbumArtProvider: GetActiveAlbumArtForTabBackground,
-                toastService: _toastService);
+                toastService: _toastService,
+                startupManager: App.ServiceProvider?.GetService<IStartupManager>() ?? AppCompositionRoot.CreateDefaultStartupManager(),
+                fileSystemService: _fileSystemService);
 
             void OnDataDirectoryChanged() => ReloadDataAfterDirectoryChange();
             void OnAlbumArtSizeChanged(AlbumArtGridSize size) => Library?.ApplyAlbumArtSize(size);
@@ -4696,7 +4588,7 @@ namespace AudioEffector.Presentation.ViewModels
 
             try
             {
-                Directory.CreateDirectory(targetDir);
+                _fileSystemService.CreateDirectory(targetDir);
                 var startInfo = new System.Diagnostics.ProcessStartInfo
                 {
                     FileName = "explorer.exe",
@@ -4843,7 +4735,7 @@ namespace AudioEffector.Presentation.ViewModels
 
             if (Library != null
                 && !string.IsNullOrWhiteSpace(Library.CurrentLibraryPath)
-                && Directory.Exists(Library.CurrentLibraryPath))
+                && _fileSystemService.DirectoryExists(Library.CurrentLibraryPath))
             {
                 _ = Library.RescanCurrentFolderAsync();
             }
@@ -5822,7 +5714,6 @@ namespace AudioEffector.Presentation.ViewModels
                             LibraryStats.Dispose();
                         }
                     }
-                    _fallbackListeningStatsService?.Dispose();
                     if (_ownsToastService)
                     {
                         _toastService.Dispose();
@@ -5830,10 +5721,12 @@ namespace AudioEffector.Presentation.ViewModels
                     CommandPalette?.Dispose();
                     Folder?.Dispose();
                     DeviceBrowser?.Dispose();
-                    _fallbackAudioService?.Dispose();
-                    _fallbackSettings?.Dispose();
-                    _fallbackSettingsRepository?.Dispose();
-                    (_audioService as IDisposable)?.Dispose();
+                    _fallbackServiceProvider?.Dispose();
+                    _fallbackServiceProvider = null;
+                    if (!_audioServiceOwnedByFallbackProvider)
+                    {
+                        (_audioService as IDisposable)?.Dispose();
+                    }
                 }
             }
         }
