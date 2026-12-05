@@ -76,11 +76,25 @@ SPEC_METHOD_REF_RE = re.compile(
     r"`([A-Za-z_][A-Za-z0-9_]*Service)\.([A-Z][A-Za-z0-9_]*)(?:<[^`>]+>)?(?:\([^`]*\))?`"
 )
 
+# C# ブロック / ファイルスコープ namespace 宣言パターン
+NS_DECL_RE = re.compile(r"\bnamespace\s+[A-Za-z_][A-Za-z0-9_\.]*\s*([;{])")
+
 # C# トップレベル型宣言パターン（class / interface / record）
 TYPE_DECL_RE = re.compile(
     r"\b(?:public|internal)\s+(?:(?:sealed|abstract|static|partial|readonly|ref)\s+)*"
     r"(?:class|interface|record(?:\s+class)?)\s+([A-Za-z_][A-Za-z0-9_]*)\b"
 )
+
+# クラス本体直下のネスト型宣言パターン（宣言先頭側の修飾子＋型キーワードのみに限定し、
+# where T : class / where T : struct 制約や @record 引数を持つ正規メソッドの誤除外を防ぐ）
+NESTED_TYPE_DECL_RE = re.compile(
+    r"^(?:\s*\[[^\]]*\]\s*)*"
+    r"(?:(?:public|private|protected|internal|sealed|abstract|static|partial|readonly|ref|new|unsafe|file)\s+)*"
+    r"(?:class|struct|record|enum|interface|delegate)\b"
+)
+
+# 戻り値型パターン（C# 値タプル戻り値 `(bool Ok, string Msg)` / `(int, int)?` および 1 文字のジェネリック型パラメータ `T` を含む通常・ジェネリック型を許容）
+_RETURN_TYPE_PATTERN = r"(?:\([^()]+\)\??(?:\[\])*|[A-Za-z_][A-Za-z0-9_<>,\.\?\s\[\]\(\)]*?)"
 
 # クラス本体直下のメソッド宣言パターン
 # - public 必須
@@ -90,7 +104,8 @@ METHOD_DECL_RE = re.compile(
     r"\bpublic\s+"
     r"(?:(?:async|virtual|override|static|sealed|new|extern|unsafe|partial)\s+)*"
     r"(?!class\b|interface\b|struct\b|enum\b|record\b|delegate\b|event\b|const\b|readonly\b)"
-    r"([A-Za-z_][A-Za-z0-9_<>,\.\?\s\[\]\(\)]+?)\s+"
+    + f"({_RETURN_TYPE_PATTERN})"
+    + r"\s+"
     r"([A-Z][A-Za-z0-9_]*)\s*"
     r"(?:<[^<>]+>)?\s*\("
 )
@@ -99,8 +114,9 @@ METHOD_DECL_RE = re.compile(
 INTERFACE_METHOD_DECL_RE = re.compile(
     r"^(?:\s*\[[^\]]*\]\s*)*"
     r"(?:(?:new|static|virtual|abstract|public)\s+)*"
-    r"(?!event\b|delegate\b)"
-    r"([A-Za-z_][A-Za-z0-9_<>,\.\?\s\[\]\(\)]+?)\s+"
+    r"(?!class\b|interface\b|struct\b|enum\b|record\b|delegate\b|event\b|const\b|readonly\b)"
+    + f"({_RETURN_TYPE_PATTERN})"
+    + r"\s+"
     r"([A-Z][A-Za-z0-9_]*)\s*"
     r"(?:<[^<>]+>)?\s*\("
 )
@@ -222,22 +238,22 @@ def _extract_top_level_types(stripped_source: str) -> List[Tuple[str, bool, int,
         # トップレベル判定: brace_depth == 0、または直近がすべて namespace ブロックのみ
         in_top_level = brace_depth == len(namespace_depths)
         if in_top_level:
-            # ブロック namespace 宣言の検出
-            ns_match = re.match(r"\bnamespace\s+[A-Za-z_][A-Za-z0-9_\.]*\s*([;{])", stripped_source[i:])
+            # ブロック / ファイルスコープ namespace 宣言の検出（pos=i 指定でスライスコピー回避＋直前文字の \b 境界維持）
+            ns_match = NS_DECL_RE.match(stripped_source, i)
             if ns_match:
                 if ns_match.group(1) == "{":
                     brace_depth += 1
                     namespace_depths.add(brace_depth)
-                i += ns_match.end()
+                i = ns_match.end()
                 continue
 
-            # 型宣言の検出
-            type_match = TYPE_DECL_RE.match(stripped_source[i:])
+            # 型宣言の検出（pos=i 指定）
+            type_match = TYPE_DECL_RE.match(stripped_source, i)
             if type_match:
                 type_name = type_match.group(1)
                 is_interface = "interface" in type_match.group(0).split()
                 # 宣言末尾の '{' を探す（プライマリコンストラクタやジェネリック制約・継承リストを飛ばす）
-                j = i + type_match.end()
+                j = type_match.end()
                 paren_depth = 0
                 found_brace = -1
                 while j < n:
@@ -340,15 +356,16 @@ def extract_public_methods_from_source(rel_path: str, source_text: str) -> Dict[
             if not trimmed:
                 continue
 
-            # ネスト型宣言（class / struct / record / enum / interface / delegate）を除外
-            if re.search(r"\b(?:class|struct|record|enum|interface|delegate)\b", trimmed):
+            compact = re.sub(r"\s+", " ", trimmed)
+
+            # ネスト型宣言（宣言先頭側の class / struct / record / enum / interface / delegate のみ）を除外
+            if NESTED_TYPE_DECL_RE.match(compact):
                 continue
 
             # 演算子オーバーロード（operator）やインデクサ（this[）を除外
-            if re.search(r"\boperator\b|\bthis\s*\[", trimmed):
+            if re.search(r"\boperator\b|\bthis\s*\[", compact):
                 continue
 
-            compact = re.sub(r"\s+", " ", trimmed)
             m = pattern.match(compact)
             if not m:
                 continue
