@@ -16,6 +16,11 @@ namespace AudioEffector.Infrastructure.Repository;
 /// </summary>
 public sealed class JsonListeningStatsRepository : IListeningStatsRepository, IRecentTrackRepository
 {
+    /// <summary>
+    /// 現行の永続化スキーマバージョン
+    /// </summary>
+    internal const int CurrentSchemaVersion = 1;
+
     private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
     private readonly Func<string> _filePathResolver;
     private readonly IJsonFileLockHelper _fileLockHelper;
@@ -27,7 +32,7 @@ public sealed class JsonListeningStatsRepository : IListeningStatsRepository, IR
 
     private sealed class ListeningStatsFileDto
     {
-        public int SchemaVersion { get; set; } = ListeningStatsData.CurrentSchemaVersion;
+        public int SchemaVersion { get; set; } = CurrentSchemaVersion;
         public List<TrackListeningStatDto?>? TrackStats { get; set; }
         public List<TrackPlayEventDto?>? PlayEvents { get; set; }
     }
@@ -242,7 +247,7 @@ public sealed class JsonListeningStatsRepository : IListeningStatsRepository, IR
                 }
             }
 
-            return new ListeningStatsData(statsList, eventsList, dto.SchemaVersion);
+            return new ListeningStatsData(statsList, eventsList);
         }
         catch (Exception ex) when (ex is JsonException or OverflowException)
         {
@@ -254,7 +259,7 @@ public sealed class JsonListeningStatsRepository : IListeningStatsRepository, IR
     {
         var dto = new ListeningStatsFileDto
         {
-            SchemaVersion = data.SchemaVersion > 0 ? data.SchemaVersion : ListeningStatsData.CurrentSchemaVersion,
+            SchemaVersion = CurrentSchemaVersion,
             TrackStats = data.TrackStats.Select(stat => new TrackListeningStatDto
             {
                 TrackId = stat.TrackId.Value,
