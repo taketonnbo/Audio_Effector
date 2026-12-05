@@ -1,8 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Linq;
-using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 using AudioEffector.Application.ApplicationServices;
@@ -11,14 +9,14 @@ using AudioEffector.Domain.Entities.DataTransfer;
 using AudioEffector.Domain.Repositories;
 using AudioEffector.Domain.Services;
 using AudioEffector.Domain.ValueObjects;
-using MediaDevices;
 using NLog;
 
 namespace AudioEffector.Presentation.ViewModels;
 
 /// <summary>
-/// Presentation 層の <see cref="MainViewModel.DeviceViewModel"/> やテスト用 <see cref="DeviceBrowserViewModel.IMtpDeviceClient"/> を
-/// <see cref="IDeviceStorageClient"/> へ橋渡しし、<see cref="DataTransferApplicationService"/> 経由で実行するための内部ブリッジ
+/// Presentation 層の <see cref="MainViewModel.DeviceViewModel"/> を <see cref="ConnectedDeviceDescriptor"/> へ変換して
+/// <see cref="DataTransferApplicationService.CreateDeviceStorageClient"/> へ橋渡しし、
+/// テスト差し替え用の <see cref="DeviceBrowserViewModel.IMtpDeviceClient"/> のみ最小アダプタで委譲する内部ブリッジ
 /// </summary>
 internal static class DeviceStorageClientBridge
 {
@@ -72,210 +70,101 @@ internal static class DeviceStorageClientBridge
         => kind == ConnectedDeviceKind.Mtp ? MainViewModel.DeviceType.MTP : MainViewModel.DeviceType.FileSystem;
 
     /// <summary>
-    /// ファイルシステムデバイス用の <see cref="IDeviceStorageClient"/> を生成します
+    /// <see cref="MainViewModel.DeviceViewModel"/> から <see cref="ConnectedDeviceDescriptor"/> を解決します
     /// </summary>
-    /// <param name="fileSystemService">ファイルシステムサービス</param>
-    /// <param name="drive">対象ドライブ情報</param>
-    /// <returns>ファイルシステム用クライアント</returns>
-    internal static IDeviceStorageClient CreateFileSystemClient(IFileSystemService fileSystemService, DriveInfo? drive = null)
-        => new FileSystemStorageClientAdapter(fileSystemService, drive);
+    /// <param name="device">対象デバイス情報</param>
+    /// <returns>接続デバイス記述情報</returns>
+    internal static ConnectedDeviceDescriptor ToDescriptor(MainViewModel.DeviceViewModel device)
+    {
+        ArgumentNullException.ThrowIfNull(device);
+        if (device.Descriptor != null)
+        {
+            return device.Descriptor;
+        }
+
+        object? nativeHandle = device.Type == MainViewModel.DeviceType.MTP
+            ? device.MtpDevice
+            : device.Drive;
+        var storageSpace = device.HasStorageInfo
+            ? new DeviceStorageSpace(true, device.TotalSpaceBytes, device.FreeSpaceBytes)
+            : DeviceStorageSpace.Empty;
+
+        return new ConnectedDeviceDescriptor(
+            deviceKey: device.DeviceKey,
+            name: device.Name,
+            kind: ToKind(device.Type),
+            rootPath: device.RootPath,
+            storageSpace: storageSpace,
+            nativeHandle: nativeHandle);
+    }
 
     /// <summary>
-    /// テスト差し替え対応の <see cref="DeviceBrowserViewModel.IMtpDeviceClient"/> を <see cref="IDeviceStorageClient"/> へラップします
+    /// テスト差し替え対応の <see cref="DeviceBrowserViewModel.IMtpDeviceClient"/> を <see cref="IDeviceStorageClient"/> へ最小ラップします
     /// </summary>
     /// <param name="mtpClient">MTP クライアント</param>
     /// <param name="fileSystemService">ローカルファイルシステムサービス</param>
-    /// <param name="nativeMediaDevice">ネイティブ MTP デバイス参照（任意）</param>
     /// <returns>ラップされたストレージクライアント</returns>
     internal static IDeviceStorageClient WrapMtpClient(
         DeviceBrowserViewModel.IMtpDeviceClient mtpClient,
-        IFileSystemService fileSystemService,
-        MediaDevice? nativeMediaDevice = null)
-        => new MtpClientStorageAdapter(mtpClient, fileSystemService, nativeMediaDevice);
+        IFileSystemService fileSystemService)
+        => new TestMtpClientStorageAdapter(mtpClient, fileSystemService);
 
     /// <summary>
-    /// 指定されたデバイス情報から <see cref="IDeviceStorageClient"/> を解決します
+    /// 指定されたデバイス情報から <see cref="IDeviceStorageClient"/> を解決します。
+    /// 通常実行経路では <see cref="DataTransferApplicationService.CreateDeviceStorageClient"/>（Infrastructure 層のゲートウェイ実装）を利用し、
+    /// テストでカスタム MTP クライアント解決関数が差し替えられた場合のみ最小アダプタへ委譲します。
     /// </summary>
+    /// <param name="service">データ転送アプリケーションサービス</param>
     /// <param name="device">対象デバイス情報</param>
-    /// <param name="resolveMtpClient">MTP クライアント解決関数</param>
+    /// <param name="customResolveMtpClient">テスト差し替え用の MTP クライアント解決関数（通常経路は <see langword="null"/>）</param>
     /// <param name="fileSystemService">ローカルファイルシステムサービス</param>
     /// <returns>解決されたストレージクライアント（未接続・不明時は <see langword="null"/>）</returns>
     internal static IDeviceStorageClient? ResolveClient(
+        DataTransferApplicationService service,
         MainViewModel.DeviceViewModel? device,
-        Func<MainViewModel.DeviceViewModel, DeviceBrowserViewModel.IMtpDeviceClient?> resolveMtpClient,
+        Func<MainViewModel.DeviceViewModel, DeviceBrowserViewModel.IMtpDeviceClient?>? customResolveMtpClient,
         IFileSystemService fileSystemService)
     {
+        ArgumentNullException.ThrowIfNull(service);
         if (device == null)
         {
             return null;
         }
 
-        if (device.Type == MainViewModel.DeviceType.FileSystem)
+        if (device.Type == MainViewModel.DeviceType.MTP && customResolveMtpClient != null)
         {
-            return new FileSystemStorageClientAdapter(fileSystemService, device.Drive);
+            var customClient = customResolveMtpClient(device);
+            return customClient != null ? new TestMtpClientStorageAdapter(customClient, fileSystemService) : null;
         }
 
-        var mtpClient = resolveMtpClient(device);
-        return mtpClient != null
-            ? new MtpClientStorageAdapter(mtpClient, fileSystemService, device.MtpDevice)
-            : null;
+        var descriptor = ToDescriptor(device);
+        var client = service.CreateDeviceStorageClient(descriptor);
+        if (client != null)
+        {
+            return client;
+        }
+
+        // テスト環境でゲートウェイ未注入かつ実 MediaDevice を直接渡した場合の互換フォールバック
+        if (device.Type == MainViewModel.DeviceType.MTP)
+        {
+            var fallbackMtp = DeviceBrowserViewModel.DefaultResolveMtpClient(device);
+            return fallbackMtp != null ? new TestMtpClientStorageAdapter(fallbackMtp, fileSystemService) : null;
+        }
+
+        return null;
     }
 
-    private sealed class FileSystemStorageClientAdapter : IDeviceStorageClient
-    {
-        private const int COPY_BUFFER_SIZE = 64 * 1024;
-        private readonly IFileSystemService _fs;
-        private readonly DriveInfo? _drive;
-
-        public FileSystemStorageClientAdapter(IFileSystemService fs, DriveInfo? drive)
-        {
-            _fs = fs ?? throw new ArgumentNullException(nameof(fs));
-            _drive = drive;
-        }
-
-        public ConnectedDeviceKind Kind => ConnectedDeviceKind.FileSystem;
-
-        public bool IsConnected => true;
-
-        public void Connect()
-        {
-        }
-
-        public void Disconnect()
-        {
-        }
-
-        public bool DirectoryExists(string path) => _fs.DirectoryExists(path);
-
-        public void CreateDirectory(string path) => _fs.CreateDirectory(path);
-
-        public IEnumerable<string> GetDirectories(string path) => _fs.EnumerateDirectories(path);
-
-        public IEnumerable<string> GetFiles(string path) => _fs.EnumerateFiles(path);
-
-        public bool FileExists(string path) => _fs.FileExists(path);
-
-        public void DeleteFile(string path) => _fs.DeleteFile(path);
-
-        public void DeleteDirectory(string path, bool recursive = false) => _fs.DeleteDirectory(path, recursive);
-
-        public async Task UploadFileAsync(string sourceFilePath, string destinationDevicePath, CancellationToken cancellationToken = default)
-        {
-            var buffer = new byte[COPY_BUFFER_SIZE];
-            bool destCreated = false;
-            bool completed = false;
-
-            try
-            {
-                await using var sourceStream = new FileStream(sourceFilePath, FileMode.Open, FileAccess.Read, FileShare.Read, COPY_BUFFER_SIZE, useAsync: true);
-                await using var destStream = new FileStream(destinationDevicePath, FileMode.Create, FileAccess.Write, FileShare.None, COPY_BUFFER_SIZE, useAsync: true);
-                destCreated = true;
-
-                int bytesRead;
-                while ((bytesRead = await sourceStream.ReadAsync(buffer.AsMemory(0, buffer.Length), cancellationToken).ConfigureAwait(false)) > 0)
-                {
-                    cancellationToken.ThrowIfCancellationRequested();
-                    await destStream.WriteAsync(buffer.AsMemory(0, bytesRead), cancellationToken).ConfigureAwait(false);
-                }
-
-                await destStream.FlushAsync(cancellationToken).ConfigureAwait(false);
-                completed = true;
-            }
-            finally
-            {
-                if (!completed && destCreated)
-                {
-                    TryDeleteQuietly(destinationDevicePath);
-                }
-            }
-        }
-
-        public async Task DownloadFileAsync(string sourceDevicePath, string destinationLocalPath, CancellationToken cancellationToken = default)
-        {
-            var buffer = new byte[COPY_BUFFER_SIZE];
-            bool destCreated = false;
-            bool completed = false;
-
-            try
-            {
-                await using var sourceStream = new FileStream(sourceDevicePath, FileMode.Open, FileAccess.Read, FileShare.Read, COPY_BUFFER_SIZE, useAsync: true);
-                await using var destStream = new FileStream(destinationLocalPath, FileMode.CreateNew, FileAccess.Write, FileShare.None, COPY_BUFFER_SIZE, useAsync: true);
-                destCreated = true;
-
-                int bytesRead;
-                while ((bytesRead = await sourceStream.ReadAsync(buffer.AsMemory(0, buffer.Length), cancellationToken).ConfigureAwait(false)) > 0)
-                {
-                    cancellationToken.ThrowIfCancellationRequested();
-                    await destStream.WriteAsync(buffer.AsMemory(0, bytesRead), cancellationToken).ConfigureAwait(false);
-                }
-
-                await destStream.FlushAsync(cancellationToken).ConfigureAwait(false);
-                completed = true;
-            }
-            finally
-            {
-                if (!completed && destCreated)
-                {
-                    TryDeleteQuietly(destinationLocalPath);
-                }
-            }
-        }
-
-        public DeviceStorageSpace GetStorageSpace(string currentPath)
-        {
-            if (_drive == null)
-            {
-                return DeviceStorageSpace.Empty;
-            }
-
-            try
-            {
-                if (_drive.IsReady && _drive.TotalSize > 0)
-                {
-                    return new DeviceStorageSpace(true, _drive.TotalSize, _drive.AvailableFreeSpace);
-                }
-            }
-            catch (Exception ex)
-            {
-                Logger.Debug(ex, "ファイルシステムドライブの容量取得に失敗しました。");
-            }
-
-            return DeviceStorageSpace.Empty;
-        }
-
-        public bool IsFatalTransferException(string rootOrDestinationPath, Exception exception)
-            => exception is DriveNotFoundException || !_fs.DirectoryExists(rootOrDestinationPath);
-
-        private void TryDeleteQuietly(string filePath)
-        {
-            try
-            {
-                if (_fs.FileExists(filePath))
-                {
-                    _fs.DeleteFile(filePath);
-                }
-            }
-            catch (Exception ex)
-            {
-                Logger.Warn(ex, "不完全ファイルの削除に失敗しました: {0}", filePath);
-            }
-        }
-    }
-
-    private sealed class MtpClientStorageAdapter : IDeviceStorageClient
+    private sealed class TestMtpClientStorageAdapter : IDeviceStorageClient
     {
         private readonly DeviceBrowserViewModel.IMtpDeviceClient _mtpClient;
         private readonly IFileSystemService _localFs;
-        private readonly MediaDevice? _nativeMediaDevice;
 
-        public MtpClientStorageAdapter(
+        public TestMtpClientStorageAdapter(
             DeviceBrowserViewModel.IMtpDeviceClient mtpClient,
-            IFileSystemService localFs,
-            MediaDevice? nativeMediaDevice)
+            IFileSystemService localFs)
         {
             _mtpClient = mtpClient ?? throw new ArgumentNullException(nameof(mtpClient));
             _localFs = localFs ?? throw new ArgumentNullException(nameof(localFs));
-            _nativeMediaDevice = nativeMediaDevice;
         }
 
         public ConnectedDeviceKind Kind => ConnectedDeviceKind.Mtp;
@@ -298,10 +187,7 @@ internal static class DeviceStorageClientBridge
 
         public void DeleteFile(string path) => _mtpClient.DeleteFile(path);
 
-        public void DeleteDirectory(string path, bool recursive = false)
-        {
-            _nativeMediaDevice?.DeleteDirectory(path, recursive);
-        }
+        public void DeleteDirectory(string path, bool recursive = false) => _mtpClient.DeleteDirectory(path, recursive);
 
         public Task UploadFileAsync(string sourceFilePath, string destinationDevicePath, CancellationToken cancellationToken = default)
         {
@@ -348,57 +234,10 @@ internal static class DeviceStorageClientBridge
             }
         }
 
-        public DeviceStorageSpace GetStorageSpace(string currentPath)
-        {
-            if (_nativeMediaDevice == null || !_nativeMediaDevice.IsConnected)
-            {
-                return DeviceStorageSpace.Empty;
-            }
-
-            try
-            {
-                var drives = _nativeMediaDevice.GetDrives();
-                if (drives != null && drives.Length > 0)
-                {
-                    string normalizedPath = (currentPath ?? string.Empty).Replace('/', '\\').TrimStart('\\');
-                    var matchedDrive = !string.IsNullOrEmpty(normalizedPath)
-                        ? drives.FirstOrDefault(d =>
-                            !string.IsNullOrWhiteSpace(d.Name)
-                            && normalizedPath.StartsWith(d.Name.Trim('\\'), StringComparison.OrdinalIgnoreCase))
-                        : null;
-
-                    if (matchedDrive != null && matchedDrive.TotalSize > 0)
-                    {
-                        return new DeviceStorageSpace(true, matchedDrive.TotalSize, matchedDrive.AvailableFreeSpace);
-                    }
-
-                    long total = 0L;
-                    long free = 0L;
-                    foreach (var d in drives)
-                    {
-                        if (d.TotalSize > 0)
-                        {
-                            total += d.TotalSize;
-                            free += Math.Max(0L, d.AvailableFreeSpace);
-                        }
-                    }
-
-                    if (total > 0)
-                    {
-                        return new DeviceStorageSpace(true, total, free);
-                    }
-                }
-            }
-            catch (Exception ex)
-            {
-                Logger.Debug(ex, "MTP ストレージ容量情報の取得に失敗しました。");
-            }
-
-            return DeviceStorageSpace.Empty;
-        }
+        public DeviceStorageSpace GetStorageSpace(string currentPath) => DeviceStorageSpace.Empty;
 
         public bool IsFatalTransferException(string rootOrDestinationPath, Exception exception)
-            => !_mtpClient.IsConnected || exception is COMException;
+            => !_mtpClient.IsConnected || exception is System.Runtime.InteropServices.COMException;
     }
 
     private sealed class NullDataTransferRepository : IDataTransferRepository

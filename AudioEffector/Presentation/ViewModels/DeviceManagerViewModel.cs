@@ -26,7 +26,7 @@ public class DeviceManagerViewModel : ViewModelBase, IDisposable
     private static readonly NLog.Logger Logger = NLog.LogManager.GetCurrentClassLogger();
     private readonly DataTransferApplicationService _dataTransferService;
     private readonly Action<string>? _onLibraryRefreshRequested;
-    private readonly Func<MainViewModel.DeviceViewModel, DeviceBrowserViewModel.IMtpDeviceClient?> _resolveMtpClient;
+    private readonly Func<MainViewModel.DeviceViewModel, DeviceBrowserViewModel.IMtpDeviceClient?>? _customResolveMtpClient;
     private readonly Func<string?, string?> _selectDestinationFolder;
     private readonly Action<TransferResultSummary> _showImportResult;
     private readonly IDialogService _dialogService;
@@ -281,7 +281,7 @@ public class DeviceManagerViewModel : ViewModelBase, IDisposable
         _basePath = basePath;
         _pcAlbums = pcAlbums;
         _onLibraryRefreshRequested = onLibraryRefreshRequested;
-        _resolveMtpClient = resolveMtpClient ?? DeviceBrowserViewModel.DefaultResolveMtpClient;
+        _customResolveMtpClient = resolveMtpClient;
         _selectDestinationFolder = selectDestinationFolder ?? DefaultSelectDestinationFolder;
         _showImportResult = showImportResult ?? DefaultShowImportResult;
         _dialogService = dialogService
@@ -337,7 +337,7 @@ public class DeviceManagerViewModel : ViewModelBase, IDisposable
 
             if (!string.IsNullOrEmpty(targetPath))
             {
-                var client = DeviceStorageClientBridge.ResolveClient(_currentDevice, _resolveMtpClient, _fileSystemService);
+                var client = DeviceStorageClientBridge.ResolveClient(_dataTransferService, _currentDevice, _customResolveMtpClient, _fileSystemService);
                 if (client != null)
                 {
                     loadedAlbums = await _dataTransferService.ScanDeviceAlbumsAsync(client, targetPath, _pcAlbums);
@@ -422,7 +422,7 @@ public class DeviceManagerViewModel : ViewModelBase, IDisposable
         bool deleteSuccess = false;
         try
         {
-            var client = DeviceStorageClientBridge.ResolveClient(_currentDevice, _resolveMtpClient, _fileSystemService);
+            var client = DeviceStorageClientBridge.ResolveClient(_dataTransferService, _currentDevice, _customResolveMtpClient, _fileSystemService);
             if (client != null)
             {
                 await _dataTransferService.DeleteDeviceTrackAsync(client, track.Path);
@@ -493,7 +493,7 @@ public class DeviceManagerViewModel : ViewModelBase, IDisposable
         bool deleteSuccess = false;
         try
         {
-            var client = DeviceStorageClientBridge.ResolveClient(_currentDevice, _resolveMtpClient, _fileSystemService);
+            var client = DeviceStorageClientBridge.ResolveClient(_dataTransferService, _currentDevice, _customResolveMtpClient, _fileSystemService);
             if (client != null)
             {
                 await _dataTransferService.DeleteDeviceAlbumAsync(client, album);
@@ -750,7 +750,7 @@ public class DeviceManagerViewModel : ViewModelBase, IDisposable
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(items);
-        var client = DeviceStorageClientBridge.ResolveClient(_currentDevice, _resolveMtpClient, _fileSystemService);
+        var client = DeviceStorageClientBridge.ResolveClient(_dataTransferService, _currentDevice, _customResolveMtpClient, _fileSystemService);
         string? sourceRoot = !string.IsNullOrWhiteSpace(_basePath) ? _basePath : _currentDevice?.RootPath;
         return _dataTransferService.ImportTracksFromDeviceAsync(
             client,

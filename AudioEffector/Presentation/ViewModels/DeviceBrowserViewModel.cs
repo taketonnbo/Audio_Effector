@@ -36,7 +36,7 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
     private readonly DataTransferApplicationService _dataTransferService;
     private readonly Func<string, long> _getFileSizeBytes;
     private readonly Func<MainViewModel.DeviceViewModel, string, (bool HasInfo, long TotalBytes, long FreeBytes)>? _customReadDeviceStorageSpace;
-    private readonly Func<MainViewModel.DeviceViewModel, IMtpDeviceClient?> _resolveMtpClient;
+    private readonly Func<MainViewModel.DeviceViewModel, IMtpDeviceClient?>? _customResolveMtpClient;
     private readonly IDialogService _dialogService;
     private readonly IToastService? _toastService;
     private readonly IFileSystemService _fileSystemService;
@@ -58,6 +58,11 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
     private int _isSelectionSummaryPending;
     private bool _canTransferSelected;
     private string _transferDisabledHint = string.Empty;
+
+    /// <summary>
+    /// 使用中のデータ転送アプリケーションサービスを取得します（テスト検証用）
+    /// </summary>
+    internal DataTransferApplicationService DataTransferService => _dataTransferService;
 
     /// <summary>
     /// 接続されている外部デバイス一覧を取得または設定します
@@ -186,7 +191,7 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
             {
                 if (_selectedDevice?.Type == MainViewModel.DeviceType.MTP)
                 {
-                    var previousClient = DeviceStorageClientBridge.ResolveClient(_selectedDevice, _resolveMtpClient, _fileSystemService);
+                    var previousClient = DeviceStorageClientBridge.ResolveClient(_dataTransferService, _selectedDevice, _customResolveMtpClient, _fileSystemService);
                     _dataTransferService.DisconnectDevice(previousClient);
                 }
 
@@ -199,7 +204,7 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
 
                     if (_selectedDevice.Type == MainViewModel.DeviceType.MTP)
                     {
-                        var mtpClient = DeviceStorageClientBridge.ResolveClient(_selectedDevice, _resolveMtpClient, _fileSystemService);
+                        var mtpClient = DeviceStorageClientBridge.ResolveClient(_dataTransferService, _selectedDevice, _customResolveMtpClient, _fileSystemService);
                         if (mtpClient != null)
                         {
                             try
@@ -602,7 +607,7 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
                 lrcParser: lrcParser,
                 fileSystemService: _fileSystemService,
                 gateway: App.ServiceProvider?.GetService<IDeviceStorageGateway>());
-        _resolveMtpClient = resolveMtpClient ?? DefaultResolveMtpClient;
+        _customResolveMtpClient = resolveMtpClient;
         _dialogService = dialogService
             ?? App.ServiceProvider?.GetService<IDialogService>()
             ?? new DialogService();
@@ -661,7 +666,8 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
                 Type = DeviceStorageClientBridge.ToViewModelType(descriptor.Kind),
                 Drive = descriptor.NativeHandle as DriveInfo,
                 MtpDevice = descriptor.NativeHandle as MediaDevice,
-                RootPath = descriptor.RootPath
+                RootPath = descriptor.RootPath,
+                Descriptor = descriptor
             };
 
             if (descriptor.StorageSpace.HasInfo)
@@ -695,7 +701,7 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
 
             if (SelectedDevice == null) return;
 
-            var client = DeviceStorageClientBridge.ResolveClient(SelectedDevice, _resolveMtpClient, _fileSystemService);
+            var client = DeviceStorageClientBridge.ResolveClient(_dataTransferService, SelectedDevice, _customResolveMtpClient, _fileSystemService);
             if (client == null) return;
 
             var entries = _dataTransferService.GetDirectoryEntries(client, path);
@@ -761,7 +767,7 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
 
         try
         {
-            var client = DeviceStorageClientBridge.ResolveClient(selectedDevice, _resolveMtpClient, _fileSystemService);
+            var client = DeviceStorageClientBridge.ResolveClient(_dataTransferService, selectedDevice, _customResolveMtpClient, _fileSystemService);
             HashSet<string> index;
             if (client != null && client.IsConnected)
             {
@@ -925,13 +931,12 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
         CancellationToken cancellationToken = default)
     {
         var fs = fileSystemService ?? DefaultFileSystemService.Instance;
-        var client = DeviceStorageClientBridge.CreateFileSystemClient(fs);
-        return DeviceStorageClientBridge.StatelessService.BuildDeviceAudioIndex(
-            client,
-            rootPath,
-            recursive,
-            knownTargetFolders,
-            cancellationToken);
+        var tempService = DeviceStorageClientBridge.CreateService(null, null, null, fs);
+        var client = tempService.CreateDeviceStorageClient(
+            new ConnectedDeviceDescriptor(string.Empty, string.Empty, ConnectedDeviceKind.FileSystem, rootPath));
+        return client != null
+            ? tempService.BuildDeviceAudioIndex(client, rootPath, recursive, knownTargetFolders, cancellationToken)
+            : new HashSet<string>(StringComparer.OrdinalIgnoreCase);
     }
 
     /// <summary>
@@ -1083,7 +1088,7 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
             }
             else
             {
-                var client = DeviceStorageClientBridge.ResolveClient(device, _resolveMtpClient, _fileSystemService);
+                var client = DeviceStorageClientBridge.ResolveClient(_dataTransferService, device, _customResolveMtpClient, _fileSystemService);
                 space = client != null
                     ? await _dataTransferService.GetDeviceStorageSpaceAsync(client, currentPath, ct)
                     : DeviceStorageSpace.Empty;
@@ -1808,7 +1813,7 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
 
         if (SelectedDevice.Type == MainViewModel.DeviceType.MTP)
         {
-            var mtpClient = _resolveMtpClient(SelectedDevice);
+            var mtpClient = DeviceStorageClientBridge.ResolveClient(_dataTransferService, SelectedDevice, _customResolveMtpClient, _fileSystemService);
             if (mtpClient == null || !mtpClient.IsConnected)
             {
                 return (false, "選択中の MTP デバイスが接続されていません");
@@ -1902,15 +1907,22 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
             return;
         }
 
-        IMtpDeviceClient? mtpClient = null;
-        if (SelectedDevice.Type == MainViewModel.DeviceType.MTP)
+        IDeviceStorageClient? targetClient = DeviceStorageClientBridge.ResolveClient(
+            _dataTransferService,
+            SelectedDevice,
+            _customResolveMtpClient,
+            _fileSystemService);
+        if (SelectedDevice.Type == MainViewModel.DeviceType.MTP
+            && (targetClient == null || !targetClient.IsConnected))
         {
-            mtpClient = _resolveMtpClient(SelectedDevice);
-            if (mtpClient == null || !mtpClient.IsConnected)
-            {
-                NotifyTransferGuardStateChanged();
-                return;
-            }
+            NotifyTransferGuardStateChanged();
+            return;
+        }
+
+        if (targetClient == null)
+        {
+            NotifyTransferGuardStateChanged();
+            return;
         }
 
         var albums = _getAlbums();
@@ -1953,34 +1965,22 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
             var detailProgress = new InlineProgress<TransferProgressInfo>(ApplyTransferProgress);
             var lrcTransferOptions = GetCurrentLrcTransferOptions();
 
-            if (SelectedDevice.Type == MainViewModel.DeviceType.FileSystem)
+            if (SelectedDevice.Type == MainViewModel.DeviceType.MTP && !targetClient.IsConnected)
             {
-                resultSummary = await TransferTracksToFileSystemAsync(
-                    tracksToTransfer,
-                    destinationFolder,
-                    transcodeOptions,
-                    progress: null,
-                    lrcTransferOptions: lrcTransferOptions,
-                    detailProgress: detailProgress,
-                    cancellationToken: transferCts.Token);
+                throw new InvalidOperationException("MTP device is not connected.");
             }
-            else if (SelectedDevice.Type == MainViewModel.DeviceType.MTP)
-            {
-                if (mtpClient == null || !mtpClient.IsConnected)
-                {
-                    throw new InvalidOperationException("MTP device is not connected.");
-                }
 
-                resultSummary = await TransferTracksToMtpAsync(
-                    mtpClient,
-                    tracksToTransfer,
-                    destinationFolder,
-                    transcodeOptions,
-                    progress: null,
-                    lrcTransferOptions: lrcTransferOptions,
-                    detailProgress: detailProgress,
-                    cancellationToken: transferCts.Token);
-            }
+            var albumsSnapshot = albums.Select(a => a.Model).ToList();
+            resultSummary = await _dataTransferService.TransferTracksToDeviceAsync(
+                targetClient,
+                tracksToTransfer,
+                albumsSnapshot,
+                destinationFolder,
+                transcodeOptions,
+                lrcTransferOptions,
+                progress: null,
+                detailProgress: detailProgress,
+                cancellationToken: transferCts.Token);
 
             if (_isDisposed || _suppressTransferResultNotification)
             {
@@ -2106,7 +2106,11 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
         IProgress<TransferProgressInfo>? detailProgress = null,
         CancellationToken cancellationToken = default)
     {
-        var client = DeviceStorageClientBridge.CreateFileSystemClient(_fileSystemService, SelectedDevice?.Drive);
+        var descriptor = SelectedDevice != null
+            ? DeviceStorageClientBridge.ToDescriptor(SelectedDevice)
+            : new ConnectedDeviceDescriptor(string.Empty, string.Empty, ConnectedDeviceKind.FileSystem, destinationFolder);
+        var client = _dataTransferService.CreateDeviceStorageClient(descriptor)
+            ?? throw new InvalidOperationException("ファイルシステムデバイス用クライアントを解決できませんでした。");
         var albumsSnapshot = _getAlbums().Select(a => a.Model).ToList();
         return _dataTransferService.TransferTracksToDeviceAsync(
             client,
@@ -2212,7 +2216,7 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
             albums,
             settingsService: _settingsService,
             onLibraryRefreshRequested: _onLibraryImportCompleted,
-            resolveMtpClient: _resolveMtpClient,
+            resolveMtpClient: _customResolveMtpClient,
             dialogService: _dialogService,
             toastService: _toastService,
             fileSystemService: _fileSystemService,
@@ -2503,6 +2507,14 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
         void DeleteFile(string path);
 
         /// <summary>
+        /// デバイス上の指定ディレクトリを削除します。
+        /// </summary>
+        /// <param name="path">削除対象ディレクトリパス</param>
+        /// <param name="recursive">配下を再帰削除する場合は <see langword="true"/></param>
+        void DeleteDirectory(string path, bool recursive)
+            => throw new NotSupportedException("この MTP クライアント実装はディレクトリ削除をサポートしていません。");
+
+        /// <summary>
         /// ローカルファイルをデバイスへアップロードします。
         /// </summary>
         /// <param name="sourceFilePath">転送元ローカルファイルパス</param>
@@ -2543,6 +2555,8 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
         public bool FileExists(string path) => _device.FileExists(path);
 
         public void DeleteFile(string path) => _device.DeleteFile(path);
+
+        public void DeleteDirectory(string path, bool recursive) => _device.DeleteDirectory(path, recursive);
 
         public void UploadFile(string sourceFilePath, string destinationFilePath) => _device.UploadFile(sourceFilePath, destinationFilePath);
 
