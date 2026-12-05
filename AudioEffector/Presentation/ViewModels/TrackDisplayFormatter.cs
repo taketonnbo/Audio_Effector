@@ -55,17 +55,19 @@ public static class TrackDisplayFormatter
                 : $"1bit/{mhz}MHz {safeFormat} ({dsdRateLabel})";
         }
 
+        string khz = (sampleRate / 1000.0).ToString("F1", CultureInfo.InvariantCulture);
+
         if (bitsPerSample > 0)
         {
-            return $"{bitsPerSample}bit/{sampleRate / 1000.0:F1}kHz {safeFormat}";
+            return $"{bitsPerSample}bit/{khz}kHz {safeFormat}";
         }
 
         if (bitrate > 0)
         {
-            return $"{bitrate}kbps/{sampleRate / 1000.0:F1}kHz {safeFormat}";
+            return $"{bitrate}kbps/{khz}kHz {safeFormat}";
         }
 
-        return $"{sampleRate / 1000.0:F1}kHz {safeFormat}";
+        return $"{khz}kHz {safeFormat}";
     }
 
     /// <summary>

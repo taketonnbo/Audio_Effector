@@ -47,8 +47,8 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
     private readonly Action<TransferResultSummary> _showTransferResult;
     private readonly Action<string>? _onLibraryImportCompleted;
     private readonly Dictionary<string, long> _fileSizeCache = new(StringComparer.OrdinalIgnoreCase);
-    private readonly HashSet<AlbumItemViewModel> _subscribedAlbums = new();
-    private readonly HashSet<TrackItemViewModel> _subscribedTracks = new();
+    private readonly HashSet<AlbumItemViewModel> _subscribedAlbums = new(ReferenceEqualityComparer.Instance);
+    private readonly HashSet<TrackItemViewModel> _subscribedTracks = new(ReferenceEqualityComparer.Instance);
     private readonly ExplicitRelayCommand _transferSelectedCommand;
     private readonly ExplicitRelayCommand _cancelTransferCommand;
     private Dictionary<string, string>? _defaultFoldersCache;
@@ -2274,14 +2274,14 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
 
     private void SyncAlbumSubscriptions(IEnumerable<AlbumItemViewModel> currentAlbums)
     {
-        var activeAlbums = new HashSet<AlbumItemViewModel>(currentAlbums);
+        var activeAlbums = new HashSet<AlbumItemViewModel>(currentAlbums, ReferenceEqualityComparer.Instance);
         foreach (var staleAlbum in _subscribedAlbums.Where(a => !activeAlbums.Contains(a)).ToList())
         {
             staleAlbum.PropertyChanged -= OnAlbumSelectionPropertyChanged;
             _subscribedAlbums.Remove(staleAlbum);
         }
 
-        var activeTracks = new HashSet<TrackItemViewModel>();
+        var activeTracks = new HashSet<TrackItemViewModel>(ReferenceEqualityComparer.Instance);
         foreach (var album in activeAlbums)
         {
             if (_subscribedAlbums.Add(album))

@@ -690,6 +690,7 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
             }
 
             _isPlaylistsLoaded = true;
+            PruneStalePlaylistItems();
             RefreshFilteredPlaylists();
 
             if (_pendingInitialSelection && _selectedPlaylist == null && FilteredPlaylists.Count > 0)
@@ -1034,7 +1035,46 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
     {
         if (!_suppressFilteredPlaylistsRefresh)
         {
+            if (e.Action is NotifyCollectionChangedAction.Remove
+                or NotifyCollectionChangedAction.Reset
+                or NotifyCollectionChangedAction.Replace)
+            {
+                PruneStalePlaylistItems();
+            }
+
             RefreshFilteredPlaylists();
+        }
+    }
+
+    private void PruneStalePlaylistItems()
+    {
+        if (_playlistItemsById.Count == 0)
+        {
+            return;
+        }
+
+        var activeIds = new HashSet<PlaylistId>(UserPlaylists.Count);
+        foreach (var playlist in UserPlaylists)
+        {
+            activeIds.Add(playlist.Id);
+        }
+
+        List<PlaylistId>? staleIds = null;
+        foreach (var id in _playlistItemsById.Keys)
+        {
+            if (!activeIds.Contains(id))
+            {
+                staleIds ??= new List<PlaylistId>();
+                staleIds.Add(id);
+            }
+        }
+
+        if (staleIds != null)
+        {
+            foreach (var id in staleIds)
+            {
+                _playlistItemsById.Remove(id);
+            }
         }
     }
 
@@ -1786,6 +1826,7 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
         UserPlaylists.CollectionChanged -= OnUserPlaylistsCollectionChanged;
         PlaylistTracks.CollectionChanged -= OnPlaylistTracksCollectionChanged;
         _eventBus.Unsubscribe<PlaylistUpdatedEvent>(HandleAsync);
+        _playlistItemsById.Clear();
         _disposed = true;
     }
 }

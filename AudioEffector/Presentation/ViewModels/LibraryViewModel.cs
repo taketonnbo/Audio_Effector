@@ -190,6 +190,7 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
                 return existing;
             }
 
+            existing.DetachTrackSubscriptions();
             var replacement = new AlbumItemViewModel(album, GetOrCreateTrackItem)
             {
                 IsOnDevice = existing.IsOnDevice,
@@ -1277,17 +1278,34 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
 
             if (existingAlbumsById.TryGetValue(group.Key, out var existingAlbum))
             {
-                existingAlbum.Title = albumTitle;
-                existingAlbum.Artist = representativeArtist;
-                existingAlbum.Year = albumYear;
-                if (!AreTrackListsIdentical(existingAlbum.Tracks, orderedTracks))
+                bool metadataChanged =
+                    !string.Equals(existingAlbum.Title, albumTitle, StringComparison.Ordinal) ||
+                    !string.Equals(existingAlbum.Artist, representativeArtist, StringComparison.Ordinal) ||
+                    existingAlbum.Year != albumYear;
+                if (metadataChanged)
+                {
+                    existingAlbum.Title = albumTitle;
+                    existingAlbum.Artist = representativeArtist;
+                    existingAlbum.Year = albumYear;
+                }
+
+                bool tracksChanged = !AreTrackListsIdentical(existingAlbum.Tracks, orderedTracks);
+                if (tracksChanged)
                 {
                     existingAlbum.ReplaceTracks(orderedTracks);
                 }
 
                 if (_albumItemsById.TryGetValue(existingAlbum.Id, out var existingItem))
                 {
-                    existingItem.SyncFromModel(GetOrCreateTrackItem);
+                    bool itemTracksOutOfSync = !AreAlbumItemTracksInSync(existingItem, existingAlbum.Tracks);
+                    if (tracksChanged || itemTracksOutOfSync)
+                    {
+                        existingItem.SyncFromModel(GetOrCreateTrackItem);
+                    }
+                    else if (metadataChanged)
+                    {
+                        existingItem.NotifyMetadataPropertiesChanged();
+                    }
                 }
                 nextAlbums.Add(existingAlbum);
             }
@@ -1318,6 +1336,26 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
         {
             AlbumRemoved?.Invoke(emptyAlbum);
         }
+
+        PruneStaleItemRegistries();
+    }
+
+    private static bool AreAlbumItemTracksInSync(AlbumItemViewModel albumItem, IReadOnlyList<Track> modelTracks)
+    {
+        if (albumItem.Tracks.Count != modelTracks.Count)
+        {
+            return false;
+        }
+
+        for (int i = 0; i < modelTracks.Count; i++)
+        {
+            if (!ReferenceEquals(albumItem.Tracks[i].Model, modelTracks[i]))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private static bool CanApplyPreResolvedIdentities(
@@ -1483,7 +1521,101 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
         }
 
         SyncAlbumItemsFromAlbums();
+        if (e.Action is NotifyCollectionChangedAction.Remove
+            or NotifyCollectionChangedAction.Reset
+            or NotifyCollectionChangedAction.Replace)
+        {
+            PruneStaleItemRegistries();
+        }
         ApplyAlbumFilter();
+    }
+
+    private void RemoveAlbumItemFromRegistry(AlbumId albumId)
+    {
+        if (_albumItemsById.Remove(albumId, out var removedAlbumItem))
+        {
+            removedAlbumItem.DetachTrackSubscriptions();
+        }
+    }
+
+    private void RemoveTrackItemFromRegistryIfInactive(TrackId trackId)
+    {
+        if (_audioService.CurrentTrack?.Id == trackId)
+        {
+            return;
+        }
+
+        _trackItemsById.Remove(trackId);
+    }
+
+    private void PruneStaleItemRegistries()
+    {
+        if (_albumItemsById.Count > 0)
+        {
+            var activeAlbumIds = new HashSet<AlbumId>(_albums.Count);
+            foreach (var album in _albums)
+            {
+                activeAlbumIds.Add(album.Id);
+            }
+
+            List<AlbumId>? staleAlbumIds = null;
+            foreach (var id in _albumItemsById.Keys)
+            {
+                if (!activeAlbumIds.Contains(id))
+                {
+                    staleAlbumIds ??= new List<AlbumId>();
+                    staleAlbumIds.Add(id);
+                }
+            }
+
+            if (staleAlbumIds != null)
+            {
+                foreach (var id in staleAlbumIds)
+                {
+                    RemoveAlbumItemFromRegistry(id);
+                }
+            }
+        }
+
+        if (_trackItemsById.Count > 0)
+        {
+            var activeTrackIds = new HashSet<TrackId>(_tracks.Count + 1);
+            foreach (var track in _tracks)
+            {
+                activeTrackIds.Add(track.Id);
+            }
+
+            foreach (var album in _albums)
+            {
+                foreach (var track in album.Tracks)
+                {
+                    activeTrackIds.Add(track.Id);
+                }
+            }
+
+            if (_audioService.CurrentTrack is { } currentTrack)
+            {
+                activeTrackIds.Add(currentTrack.Id);
+            }
+
+            List<TrackId>? staleTrackIds = null;
+            foreach (var id in _trackItemsById.Keys)
+            {
+                if (!activeTrackIds.Contains(id))
+                {
+                    staleTrackIds ??= new List<TrackId>();
+                    staleTrackIds.Add(id);
+                }
+            }
+
+            if (staleTrackIds != null)
+            {
+                foreach (var id in staleTrackIds)
+                {
+                    _trackItemsById.Remove(id);
+                }
+            }
+        }
     }
 
     private void SyncAlbumItemsFromAlbums()
@@ -1799,12 +1931,14 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
             {
                 var tracksToRemove = album.Tracks.ToList();
                 _albums.Remove(album);
+                RemoveAlbumItemFromRegistry(album.Id);
 
                 using (_tracks.DeferNotifications())
                 {
                     foreach (var track in tracksToRemove)
                     {
                         _tracks.Remove(track);
+                        RemoveTrackItemFromRegistryIfInactive(track.Id);
                     }
                 }
 
@@ -2190,18 +2324,19 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
                 if (album != null)
                 {
                     album.RemoveTrack(track);
-                    if (_albumItemsById.TryGetValue(album.Id, out var albumItem))
-                    {
-                        albumItem.SyncFromModel(GetOrCreateTrackItem);
-                    }
-
                     if (album.Tracks.Count == 0)
                     {
                         Albums.Remove(album);
+                        RemoveAlbumItemFromRegistry(album.Id);
+                    }
+                    else if (_albumItemsById.TryGetValue(album.Id, out var albumItem))
+                    {
+                        albumItem.SyncFromModel(GetOrCreateTrackItem);
                     }
                 }
 
                 Tracks.Remove(track);
+                RemoveTrackItemFromRegistryIfInactive(track.Id);
                 RemoveFavoriteEntries([track]);
                 _libraryService.SyncLibraryTracks(Tracks.ToList());
 
@@ -2419,6 +2554,12 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
 
         _disposed = true;
         _albums.CollectionChanged -= OnAlbumsCollectionChanged;
+        foreach (var albumItem in _albumItemsById.Values)
+        {
+            albumItem.DetachTrackSubscriptions();
+        }
+        _albumItemsById.Clear();
+        _trackItemsById.Clear();
         CancelPendingAlbumSearchDebounce();
         _loadCts?.Cancel();
         _loadCts?.Dispose();

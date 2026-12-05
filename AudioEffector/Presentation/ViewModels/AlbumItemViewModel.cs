@@ -255,6 +255,25 @@ public sealed class AlbumItemViewModel : ViewModelBase, IEquatable<AlbumItemView
         IsOnDevice = _tracks.Count > 0 && _tracks.All(t => t.IsOnDevice);
     }
 
+    /// <summary>
+    /// アルバムのメタデータ関連プロパティ（Name/Title/Artist/Year）のみの変更を通知します
+    /// </summary>
+    public void NotifyMetadataPropertiesChanged()
+    {
+        OnPropertyChanged(nameof(Name));
+        OnPropertyChanged(nameof(Title));
+        OnPropertyChanged(nameof(Artist));
+        OnPropertyChanged(nameof(Year));
+    }
+
+    /// <summary>
+    /// 所属トラックへの PropertyChanged 購読をすべて解除します（レジストリ剪定・Dispose 用）
+    /// </summary>
+    internal void DetachTrackSubscriptions()
+    {
+        UnsubscribeAllTracks();
+    }
+
     private void NotifyModelPropertiesChanged()
     {
         OnPropertyChanged(nameof(Name));
