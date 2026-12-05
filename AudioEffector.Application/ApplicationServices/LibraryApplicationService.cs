@@ -26,6 +26,7 @@ public class LibraryApplicationService
     private readonly IFavoriteRepository _favoriteRepository;
     private readonly IMetadataExtractor _metadataExtractor;
     private readonly IEventBus _eventBus;
+    private readonly ITrackScanCacheStore? _trackScanCacheStore;
 
     /// <summary>
     /// LibraryApplicationServiceを初期化します
@@ -34,16 +35,19 @@ public class LibraryApplicationService
     /// <param name="favoriteRepository">お気に入りリポジトリ</param>
     /// <param name="metadataExtractor">メタデータ抽出器</param>
     /// <param name="eventBus">イベントバス</param>
+    /// <param name="trackScanCacheStore">スキャンキャッシュ差分検知ストア（未指定時はリポジトリが実装していれば自動利用）</param>
     public LibraryApplicationService(
         ITrackRepository trackRepository,
         IFavoriteRepository favoriteRepository,
         IMetadataExtractor metadataExtractor,
-        IEventBus eventBus)
+        IEventBus eventBus,
+        ITrackScanCacheStore? trackScanCacheStore = null)
     {
         _trackRepository = trackRepository ?? throw new ArgumentNullException(nameof(trackRepository));
         _favoriteRepository = favoriteRepository ?? throw new ArgumentNullException(nameof(favoriteRepository));
         _metadataExtractor = metadataExtractor ?? throw new ArgumentNullException(nameof(metadataExtractor));
         _eventBus = eventBus ?? throw new ArgumentNullException(nameof(eventBus));
+        _trackScanCacheStore = trackScanCacheStore ?? (trackRepository as ITrackScanCacheStore);
     }
 
     /// <summary>
@@ -228,17 +232,19 @@ public class LibraryApplicationService
 
         var existingTracks = await _trackRepository.GetAllAsync(cancellationToken).ConfigureAwait(false)
             ?? Array.Empty<Track>();
+        var cachedLastWriteTimes = await GetPersistedFileLastWriteTimesUtcAsync(cancellationToken).ConfigureAwait(false);
         var existingByPath = new Dictionary<string, Track>(existingTracks.Count, StringComparer.OrdinalIgnoreCase);
         foreach (var existing in existingTracks)
         {
-            if (!string.IsNullOrWhiteSpace(existing.FilePath))
+            if (!existing.FilePath.IsEmpty)
             {
-                existingByPath.TryAdd(existing.FilePath, existing);
+                existingByPath.TryAdd(existing.FilePath.Value, existing);
             }
         }
 
         int totalCount = allFiles.Count;
         var candidateTracks = new List<Track>(totalCount);
+        var scannedWriteTimesByPath = new Dictionary<string, DateTime>(totalCount, StringComparer.OrdinalIgnoreCase);
 
         for (int i = 0; i < totalCount; i++)
         {
@@ -247,19 +253,26 @@ public class LibraryApplicationService
             string file = allFiles[i];
             var audioPath = AudioPath.Create(file);
 
-            // 既存登録がありキャッシュメタデータ（更新日時・ファイルサイズ）が不変かつハッシュ計算済みの場合は再解析をスキップ
+            // 既存登録がありキャッシュメタデータ（更新日時・ファイルサイズ）が不変の場合は再解析をスキップ
             if (existingByPath.TryGetValue(file, out var existingTrack) &&
-                IsFileCacheValid(file, existingTrack))
+                cachedLastWriteTimes.TryGetValue(existingTrack.Id, out DateTime cachedWriteUtc) &&
+                IsFileCacheValid(file, existingTrack, cachedWriteUtc))
             {
                 existingTrack.MarkAvailable();
                 candidateTracks.Add(existingTrack);
+                scannedWriteTimesByPath[file] = cachedWriteUtc;
             }
             else
             {
                 var newTrack = await _metadataExtractor.ExtractMetadataAsync(audioPath, cancellationToken).ConfigureAwait(false);
                 if (newTrack != null)
                 {
-                    PopulateFileCacheMetadata(file, newTrack);
+                    DateTime? writeUtc = PopulateFileSizeAndReadLastWriteUtc(file, newTrack);
+                    if (writeUtc.HasValue)
+                    {
+                        scannedWriteTimesByPath[file] = writeUtc.Value;
+                    }
+
                     candidateTracks.Add(newTrack);
                 }
             }
@@ -269,13 +282,14 @@ public class LibraryApplicationService
 
         var resolvedTracks = ResolveTrackIdentitiesCore(existingTracks, candidateTracks);
         await ReconcileFavoritesAsync(resolvedTracks, cancellationToken).ConfigureAwait(false);
+        await SaveScanCacheMetadataAsync(resolvedTracks, scannedWriteTimesByPath, cancellationToken).ConfigureAwait(false);
         await _trackRepository.SyncAvailabilityAsync(resolvedTracks, cancellationToken).ConfigureAwait(false);
         return resolvedTracks;
     }
 
-    private static bool IsFileCacheValid(string filePath, Track existingTrack)
+    private static bool IsFileCacheValid(string filePath, Track existingTrack, DateTime cachedLastWriteTimeUtc)
     {
-        if (!existingTrack.FileLastWriteTimeUtc.HasValue || !existingTrack.FileSizeBytes.HasValue)
+        if (!existingTrack.FileSizeBytes.HasValue)
         {
             return false;
         }
@@ -288,7 +302,7 @@ public class LibraryApplicationService
                 return false;
             }
 
-            return info.LastWriteTimeUtc == existingTrack.FileLastWriteTimeUtc.Value.ToUniversalTime()
+            return info.LastWriteTimeUtc == cachedLastWriteTimeUtc.ToUniversalTime()
                 && info.Length == existingTrack.FileSizeBytes.Value;
         }
         catch
@@ -297,20 +311,50 @@ public class LibraryApplicationService
         }
     }
 
-    private static void PopulateFileCacheMetadata(string filePath, Track track)
+    private static DateTime? PopulateFileSizeAndReadLastWriteUtc(string filePath, Track track)
     {
         try
         {
             var info = new FileInfo(filePath);
             if (info.Exists)
             {
-                track.FileLastWriteTimeUtc = info.LastWriteTimeUtc;
                 track.FileSizeBytes = info.Length;
+                return info.LastWriteTimeUtc;
             }
         }
         catch
         {
             // ファイルメタデータ取得失敗時は未設定のまま継続
+        }
+
+        return null;
+    }
+
+    private async Task SaveScanCacheMetadataAsync(
+        List<Track> resolvedTracks,
+        IReadOnlyDictionary<string, DateTime>? fileLastWriteTimesUtcByPath,
+        CancellationToken cancellationToken)
+    {
+        if (_trackScanCacheStore is null || fileLastWriteTimesUtcByPath is null || fileLastWriteTimesUtcByPath.Count == 0)
+        {
+            return;
+        }
+
+        var writeTimesByTrackId = new Dictionary<TrackId, DateTime>(resolvedTracks.Count);
+        foreach (var track in resolvedTracks)
+        {
+            if (track != null &&
+                !track.FilePath.IsEmpty &&
+                fileLastWriteTimesUtcByPath.TryGetValue(track.FilePath.Value, out DateTime writeUtc) &&
+                writeUtc != DateTime.MinValue)
+            {
+                writeTimesByTrackId[track.Id] = writeUtc.ToUniversalTime();
+            }
+        }
+
+        if (writeTimesByTrackId.Count > 0)
+        {
+            await _trackScanCacheStore.SaveFileLastWriteTimesUtcAsync(writeTimesByTrackId, cancellationToken).ConfigureAwait(false);
         }
     }
 
@@ -327,9 +371,9 @@ public class LibraryApplicationService
         var result = new Dictionary<string, TrackId>(existingTracks.Count, StringComparer.OrdinalIgnoreCase);
         foreach (var track in existingTracks)
         {
-            if (!string.IsNullOrWhiteSpace(track.FilePath))
+            if (!track.FilePath.IsEmpty)
             {
-                result.TryAdd(track.FilePath, track.Id);
+                result.TryAdd(track.FilePath.Value, track.Id);
             }
         }
 
@@ -345,6 +389,23 @@ public class LibraryApplicationService
     {
         return await _trackRepository.GetAllAsync(cancellationToken).ConfigureAwait(false)
             ?? Array.Empty<Track>();
+    }
+
+    /// <summary>
+    /// スキャンキャッシュストアに永続化されている全トラックのファイル最終更新日時（UTC）マップを取得します。
+    /// </summary>
+    /// <param name="cancellationToken">キャンセレーショントークン。</param>
+    /// <returns>トラックIDをキーとする最終更新日時（UTC）マップ（ストア未構成時は空マップ）。</returns>
+    public async Task<IReadOnlyDictionary<TrackId, DateTime>> GetPersistedFileLastWriteTimesUtcAsync(
+        CancellationToken cancellationToken = default)
+    {
+        if (_trackScanCacheStore is null)
+        {
+            return new Dictionary<TrackId, DateTime>();
+        }
+
+        return await _trackScanCacheStore.GetFileLastWriteTimesUtcAsync(cancellationToken).ConfigureAwait(false)
+            ?? new Dictionary<TrackId, DateTime>();
     }
 
     /// <summary>
@@ -366,9 +427,9 @@ public class LibraryApplicationService
 
         foreach (var track in existingTracks)
         {
-            if (!string.IsNullOrWhiteSpace(track.FilePath))
+            if (!track.FilePath.IsEmpty)
             {
-                trackIdentitiesByPath.TryAdd(track.FilePath, (track.Id, track.AlbumId));
+                trackIdentitiesByPath.TryAdd(track.FilePath.Value, (track.Id, track.AlbumId));
             }
 
             if (existingResolved.TryGetValue(track.Id, out var identity))
@@ -414,7 +475,7 @@ public class LibraryApplicationService
         var validCandidates = new List<Track>(candidates.Count);
         foreach (var candidate in candidates)
         {
-            if (candidate != null && !string.IsNullOrWhiteSpace(candidate.FilePath))
+            if (candidate != null && !candidate.FilePath.IsEmpty)
             {
                 validCandidates.Add(candidate);
             }
@@ -456,13 +517,29 @@ public class LibraryApplicationService
     /// <param name="tracks">同期対象の確定済み楽曲一覧。</param>
     /// <param name="cancellationToken">キャンセレーショントークン。</param>
     /// <returns>非同期タスク。</returns>
-    public async Task SyncLibraryTracksAsync(IReadOnlyList<Track> tracks, CancellationToken cancellationToken = default)
+    public Task SyncLibraryTracksAsync(IReadOnlyList<Track> tracks, CancellationToken cancellationToken = default)
+        => SyncLibraryTracksAsync(tracks, fileLastWriteTimesUtcByPath: null, cancellationToken);
+
+    /// <summary>
+    /// 現在のライブラリ楽曲一覧（追加・タグ更新・移動・フォルダ切替後）およびスキャンキャッシュ用ファイル更新日時をリポジトリへ同期します。
+    /// 既存トラック（オフライン含む全件）との多段照合により同一楽曲の <see cref="TrackId"/> を維持し、
+    /// 今回見つからなかった既存トラックは物理削除せず <see cref="Track.IsAvailable"/> = <see langword="false"/> として保持します。
+    /// </summary>
+    /// <param name="tracks">同期対象の確定済み楽曲一覧。</param>
+    /// <param name="fileLastWriteTimesUtcByPath">ファイルパスごとの最終更新日時（UTC）マップ（任意）。</param>
+    /// <param name="cancellationToken">キャンセレーショントークン。</param>
+    /// <returns>非同期タスク。</returns>
+    public async Task SyncLibraryTracksAsync(
+        IReadOnlyList<Track> tracks,
+        IReadOnlyDictionary<string, DateTime>? fileLastWriteTimesUtcByPath,
+        CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(tracks);
 
         var existingTracks = await _trackRepository.GetAllAsync(cancellationToken).ConfigureAwait(false)
             ?? Array.Empty<Track>();
         var normalizedTracks = ResolveTrackIdentitiesCore(existingTracks, tracks);
+        await SaveScanCacheMetadataAsync(normalizedTracks, fileLastWriteTimesUtcByPath, cancellationToken).ConfigureAwait(false);
         await _trackRepository.SyncAvailabilityAsync(normalizedTracks, cancellationToken).ConfigureAwait(false);
     }
 

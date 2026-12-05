@@ -15,14 +15,17 @@ using AudioEffector.Domain.ValueObjects;
 namespace AudioEffector.Infrastructure.Repository;
 
 /// <summary>
-/// 楽曲情報をローカルJSONファイルおよびメモリキャッシュで管理するリポジトリ具象クラス
+/// 楽曲情報をローカルJSONファイルおよびメモリキャッシュで管理するリポジトリ具象クラス。
+/// スキャンキャッシュ差分検知用のファイル最終更新日時メタデータ（<see cref="ITrackScanCacheStore"/>）も同一ストア内で分離管理します。
 /// </summary>
-public class JsonTrackRepository : ITrackRepository, IDisposable
+public class JsonTrackRepository : ITrackRepository, ITrackScanCacheStore, IDisposable
 {
     private static readonly JsonSerializerOptions _jsonOptions = new() { WriteIndented = true };
     private readonly Func<string> _filePathResolver;
     private readonly IJsonFileLockHelper _fileLockHelper;
     private readonly Dictionary<TrackId, Track> _tracks = new();
+    private readonly Dictionary<TrackId, DateTime> _trackLastWriteTimesUtc = new();
+    private readonly Dictionary<TrackId, DateTime> _pendingLastWriteTimesUtc = new();
     private readonly SemaphoreSlim _semaphore = new(1, 1);
     private string? _lastLoadedFilePath;
     private FileMetadataSnapshot _lastLoadedMetadata = FileMetadataSnapshot.Missing;
@@ -97,6 +100,7 @@ public class JsonTrackRepository : ITrackRepository, IDisposable
         if (!forceReload && !currentMetadata.Exists)
         {
             _tracks.Clear();
+            _trackLastWriteTimesUtc.Clear();
             _lastLoadedFilePath = filePath;
             _lastLoadedMetadata = FileMetadataSnapshot.Missing;
             _isLoaded = true;
@@ -108,6 +112,7 @@ public class JsonTrackRepository : ITrackRepository, IDisposable
             string json = await File.ReadAllTextAsync(filePath, cancellationToken).ConfigureAwait(false);
             var dtos = JsonSerializer.Deserialize<List<TrackDto>>(json) ?? throw new JsonException();
             var tracks = new List<Track>(dtos.Count);
+            var loadedLastWriteTimesUtc = new Dictionary<TrackId, DateTime>(dtos.Count);
             var parsedAlbumIds = new List<AlbumId?>(dtos.Count);
             var validAlbumIdsByKey = new Dictionary<(string NormalizedAlbum, string NormalizedArtist), AlbumId>();
             bool needsMigrationPersist = false;
@@ -122,6 +127,12 @@ public class JsonTrackRepository : ITrackRepository, IDisposable
 
                 var track = dto.ToEntity(parsedAlbumId);
                 tracks.Add(track);
+
+                DateTime? lastWriteUtc = TrackDto.TryCreateUtcDateTime(dto.FileLastWriteTimeUtcTicks);
+                if (lastWriteUtc.HasValue)
+                {
+                    loadedLastWriteTimesUtc[track.Id] = lastWriteUtc.Value;
+                }
 
                 if (parsedAlbumId.HasValue)
                 {
@@ -148,7 +159,11 @@ public class JsonTrackRepository : ITrackRepository, IDisposable
             {
                 try
                 {
-                    var migratedDtos = tracks.Select(TrackDto.FromEntity).ToList();
+                    var migratedDtos = tracks
+                        .Select(t => TrackDto.FromEntity(
+                            t,
+                            loadedLastWriteTimesUtc.TryGetValue(t.Id, out DateTime writeUtc) ? writeUtc : null))
+                        .ToList();
                     string migratedJson = JsonSerializer.Serialize(migratedDtos, _jsonOptions);
                     await _fileLockHelper.WriteAllTextAtomicAsync(filePath, migratedJson, cancellationToken).ConfigureAwait(false);
                     currentMetadata = _fileLockHelper.GetFileMetadata(filePath);
@@ -164,14 +179,20 @@ public class JsonTrackRepository : ITrackRepository, IDisposable
             }
 
             _tracks.Clear();
+            _trackLastWriteTimesUtc.Clear();
             foreach (var track in tracks)
             {
                 _tracks[track.Id] = track;
+                if (loadedLastWriteTimesUtc.TryGetValue(track.Id, out DateTime writeUtc))
+                {
+                    _trackLastWriteTimesUtc[track.Id] = writeUtc;
+                }
             }
         }
         catch (FileNotFoundException)
         {
             _tracks.Clear();
+            _trackLastWriteTimesUtc.Clear();
             currentMetadata = FileMetadataSnapshot.Missing;
         }
         catch (OperationCanceledException)
@@ -182,6 +203,7 @@ public class JsonTrackRepository : ITrackRepository, IDisposable
         {
             // 読み込みエラー時は空のまま開始
             _tracks.Clear();
+            _trackLastWriteTimesUtc.Clear();
         }
 
         _lastLoadedFilePath = filePath;
@@ -189,24 +211,55 @@ public class JsonTrackRepository : ITrackRepository, IDisposable
         _isLoaded = true;
     }
 
+    private Dictionary<TrackId, DateTime> BuildCandidateLastWriteTimes(Dictionary<TrackId, Track> candidateTracks)
+    {
+        var result = new Dictionary<TrackId, DateTime>(candidateTracks.Count);
+        foreach (TrackId trackId in candidateTracks.Keys)
+        {
+            if (_pendingLastWriteTimesUtc.TryGetValue(trackId, out DateTime pendingUtc))
+            {
+                result[trackId] = pendingUtc;
+            }
+            else if (_trackLastWriteTimesUtc.TryGetValue(trackId, out DateTime existingUtc))
+            {
+                result[trackId] = existingUtc;
+            }
+        }
+
+        return result;
+    }
+
     private async Task SaveCandidateTracksCoreAsync(
         string filePath,
         Dictionary<TrackId, Track> candidateTracks,
+        Dictionary<TrackId, DateTime> candidateLastWriteTimesUtc,
         CancellationToken cancellationToken)
     {
         var candidateList = candidateTracks.Values.ToList();
         AlbumGroupingResolver.ResolveAndApply(candidateList);
-        var dtos = candidateList.Select(TrackDto.FromEntity).ToList();
+        var dtos = candidateList
+            .Select(t => TrackDto.FromEntity(
+                t,
+                candidateLastWriteTimesUtc.TryGetValue(t.Id, out DateTime writeUtc) ? writeUtc : null))
+            .ToList();
         string json = JsonSerializer.Serialize(dtos, _jsonOptions);
 
         await _fileLockHelper.WriteAllTextAtomicAsync(filePath, json, cancellationToken).ConfigureAwait(false);
 
         // 原子的なファイル置換が成功した後にのみ、呼び出し元の可変インスタンスから独立したスナップショットでキャッシュを更新する
         _tracks.Clear();
+        _trackLastWriteTimesUtc.Clear();
         foreach (var dto in dtos)
         {
             var snapshot = dto.ToEntity();
             _tracks[snapshot.Id] = snapshot;
+            DateTime? writeUtc = TrackDto.TryCreateUtcDateTime(dto.FileLastWriteTimeUtcTicks);
+            if (writeUtc.HasValue)
+            {
+                _trackLastWriteTimesUtc[snapshot.Id] = writeUtc.Value;
+            }
+
+            _pendingLastWriteTimesUtc.Remove(snapshot.Id);
         }
 
         _lastLoadedFilePath = filePath;
@@ -216,7 +269,9 @@ public class JsonTrackRepository : ITrackRepository, IDisposable
 
     private static bool AreTrackSnapshotsEquivalent(
         Dictionary<TrackId, Track> existing,
-        Dictionary<TrackId, Track> candidate)
+        Dictionary<TrackId, Track> candidate,
+        Dictionary<TrackId, DateTime> existingLastWriteTimesUtc,
+        Dictionary<TrackId, DateTime> candidateLastWriteTimesUtc)
     {
         if (existing.Count != candidate.Count)
         {
@@ -230,8 +285,15 @@ public class JsonTrackRepository : ITrackRepository, IDisposable
                 return false;
             }
 
+            long? origWriteTicks = existingLastWriteTimesUtc.TryGetValue(id, out DateTime origWriteUtc)
+                ? origWriteUtc.ToUniversalTime().Ticks
+                : null;
+            long? candWriteTicks = candidateLastWriteTimesUtc.TryGetValue(id, out DateTime candWriteUtc)
+                ? candWriteUtc.ToUniversalTime().Ticks
+                : null;
+
             if (orig.AlbumId != cand.AlbumId
-                || !string.Equals(orig.FilePath, cand.FilePath, StringComparison.Ordinal)
+                || !string.Equals(orig.FilePath.Value, cand.FilePath.Value, StringComparison.Ordinal)
                 || !string.Equals(orig.Title, cand.Title, StringComparison.Ordinal)
                 || !string.Equals(orig.Artist, cand.Artist, StringComparison.Ordinal)
                 || !string.Equals(orig.AlbumArtist, cand.AlbumArtist, StringComparison.Ordinal)
@@ -247,7 +309,7 @@ public class JsonTrackRepository : ITrackRepository, IDisposable
                 || orig.IsFavorite != cand.IsFavorite
                 || orig.IsLossless != cand.IsLossless
                 || orig.IsHiRes != cand.IsHiRes
-                || orig.FileLastWriteTimeUtc?.ToUniversalTime().Ticks != cand.FileLastWriteTimeUtc?.ToUniversalTime().Ticks
+                || origWriteTicks != candWriteTicks
                 || orig.FileSizeBytes != cand.FileSizeBytes
                 || orig.ContentHash != cand.ContentHash
                 || orig.IsAvailable != cand.IsAvailable)
@@ -261,7 +323,7 @@ public class JsonTrackRepository : ITrackRepository, IDisposable
 
     private static Track CloneTrack(Track source) => new(
         id: source.Id,
-        filePath: AudioPath.Create(source.FilePath),
+        filePath: source.FilePath,
         title: source.Title,
         artist: source.Artist,
         album: source.Album,
@@ -278,7 +340,6 @@ public class JsonTrackRepository : ITrackRepository, IDisposable
         isHiRes: source.IsHiRes,
         albumId: source.AlbumId,
         albumArtist: source.AlbumArtist,
-        fileLastWriteTimeUtc: source.FileLastWriteTimeUtc,
         fileSizeBytes: source.FileSizeBytes,
         contentHash: source.ContentHash,
         isAvailable: source.IsAvailable);
@@ -318,9 +379,9 @@ public class JsonTrackRepository : ITrackRepository, IDisposable
             string targetFilePath = _filePathResolver();
             await EnsureLoadedAsync(targetFilePath, cancellationToken).ConfigureAwait(false);
             var matched = _tracks.Values.FirstOrDefault(t =>
-                    t.IsAvailable && string.Equals(t.FilePath, filePath.Value, StringComparison.OrdinalIgnoreCase))
+                    t.IsAvailable && string.Equals(t.FilePath.Value, filePath.Value, StringComparison.OrdinalIgnoreCase))
                 ?? _tracks.Values.FirstOrDefault(t =>
-                    string.Equals(t.FilePath, filePath.Value, StringComparison.OrdinalIgnoreCase));
+                    string.Equals(t.FilePath.Value, filePath.Value, StringComparison.OrdinalIgnoreCase));
             return matched is not null ? CloneTrack(matched) : null;
         }
         finally
@@ -474,7 +535,11 @@ public class JsonTrackRepository : ITrackRepository, IDisposable
             {
                 [track.Id] = track,
             };
-            await SaveCandidateTracksCoreAsync(filePath, candidateTracks, cancellationToken).ConfigureAwait(false);
+            await SaveCandidateTracksCoreAsync(
+                filePath,
+                candidateTracks,
+                BuildCandidateLastWriteTimes(candidateTracks),
+                cancellationToken).ConfigureAwait(false);
         }
         finally
         {
@@ -507,7 +572,11 @@ public class JsonTrackRepository : ITrackRepository, IDisposable
                 candidateTracks[track.Id] = track;
             }
 
-            await SaveCandidateTracksCoreAsync(filePath, candidateTracks, cancellationToken).ConfigureAwait(false);
+            await SaveCandidateTracksCoreAsync(
+                filePath,
+                candidateTracks,
+                BuildCandidateLastWriteTimes(candidateTracks),
+                cancellationToken).ConfigureAwait(false);
         }
         finally
         {
@@ -547,15 +616,16 @@ public class JsonTrackRepository : ITrackRepository, IDisposable
                 candidateTracks[track.Id] = CloneTrack(track);
             }
 
+            var candidateLastWriteTimes = BuildCandidateLastWriteTimes(candidateTracks);
             FileMetadataSnapshot currentMetadata = _fileLockHelper.GetFileMetadata(filePath);
             if (currentMetadata.Exists
                 && IsCacheFresh(filePath, currentMetadata)
-                && AreTrackSnapshotsEquivalent(_tracks, candidateTracks))
+                && AreTrackSnapshotsEquivalent(_tracks, candidateTracks, _trackLastWriteTimesUtc, candidateLastWriteTimes))
             {
                 return;
             }
 
-            await SaveCandidateTracksCoreAsync(filePath, candidateTracks, cancellationToken).ConfigureAwait(false);
+            await SaveCandidateTracksCoreAsync(filePath, candidateTracks, candidateLastWriteTimes, cancellationToken).ConfigureAwait(false);
         }
         finally
         {
@@ -601,15 +671,16 @@ public class JsonTrackRepository : ITrackRepository, IDisposable
                 candidateTracks[track.Id] = availableClone;
             }
 
+            var candidateLastWriteTimes = BuildCandidateLastWriteTimes(candidateTracks);
             FileMetadataSnapshot currentMetadata = _fileLockHelper.GetFileMetadata(filePath);
             if (currentMetadata.Exists
                 && IsCacheFresh(filePath, currentMetadata)
-                && AreTrackSnapshotsEquivalent(_tracks, candidateTracks))
+                && AreTrackSnapshotsEquivalent(_tracks, candidateTracks, _trackLastWriteTimesUtc, candidateLastWriteTimes))
             {
                 return;
             }
 
-            await SaveCandidateTracksCoreAsync(filePath, candidateTracks, cancellationToken).ConfigureAwait(false);
+            await SaveCandidateTracksCoreAsync(filePath, candidateTracks, candidateLastWriteTimes, cancellationToken).ConfigureAwait(false);
         }
         finally
         {
@@ -638,8 +709,99 @@ public class JsonTrackRepository : ITrackRepository, IDisposable
             {
                 var candidateTracks = new Dictionary<TrackId, Track>(_tracks);
                 candidateTracks.Remove(id);
-                await SaveCandidateTracksCoreAsync(filePath, candidateTracks, cancellationToken).ConfigureAwait(false);
+                _pendingLastWriteTimesUtc.Remove(id);
+                await SaveCandidateTracksCoreAsync(
+                    filePath,
+                    candidateTracks,
+                    BuildCandidateLastWriteTimes(candidateTracks),
+                    cancellationToken).ConfigureAwait(false);
             }
+        }
+        finally
+        {
+            _semaphore.Release();
+        }
+    }
+
+    /// <summary>
+    /// 永続化されている全トラックのファイル最終更新日時（UTC）マップを取得します
+    /// </summary>
+    /// <param name="cancellationToken">キャンセレーショントークン</param>
+    /// <returns>トラックIDをキーとする最終更新日時（UTC）の読み取り専用マップ</returns>
+    public async Task<IReadOnlyDictionary<TrackId, DateTime>> GetFileLastWriteTimesUtcAsync(
+        CancellationToken cancellationToken = default)
+    {
+        await _semaphore.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            string filePath = _filePathResolver();
+            await EnsureLoadedAsync(filePath, cancellationToken).ConfigureAwait(false);
+            return new Dictionary<TrackId, DateTime>(_trackLastWriteTimesUtc);
+        }
+        finally
+        {
+            _semaphore.Release();
+        }
+    }
+
+    /// <summary>
+    /// 指定されたトラックIDのファイル最終更新日時（UTC）をキャッシュメタデータとして保存します
+    /// </summary>
+    /// <param name="lastWriteTimesUtc">トラックIDごとの最終更新日時（UTC）マップ</param>
+    /// <param name="cancellationToken">キャンセレーショントークン</param>
+    /// <returns>非同期タスク</returns>
+    public async Task SaveFileLastWriteTimesUtcAsync(
+        IReadOnlyDictionary<TrackId, DateTime> lastWriteTimesUtc,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(lastWriteTimesUtc);
+        if (lastWriteTimesUtc.Count == 0)
+        {
+            return;
+        }
+
+        await _semaphore.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            string filePath = _filePathResolver();
+            using IDisposable fileLock = await _fileLockHelper
+                .AcquireLockAsync(filePath, cancellationToken: cancellationToken)
+                .ConfigureAwait(false);
+
+            await ReloadFromDiskCoreAsync(filePath, forceReload: true, cancellationToken).ConfigureAwait(false);
+
+            var candidateLastWriteTimes = new Dictionary<TrackId, DateTime>(_trackLastWriteTimesUtc);
+            bool existingChanged = false;
+            foreach (var (trackId, writeUtc) in lastWriteTimesUtc)
+            {
+                DateTime utc = writeUtc.ToUniversalTime();
+                if (_tracks.ContainsKey(trackId))
+                {
+                    if (!candidateLastWriteTimes.TryGetValue(trackId, out DateTime currentUtc)
+                        || currentUtc.ToUniversalTime().Ticks != utc.Ticks)
+                    {
+                        candidateLastWriteTimes[trackId] = utc;
+                        existingChanged = true;
+                    }
+                }
+                else
+                {
+                    _pendingLastWriteTimesUtc[trackId] = utc;
+                }
+            }
+
+            if (!existingChanged || _tracks.Count == 0)
+            {
+                return;
+            }
+
+            var candidateTracks = new Dictionary<TrackId, Track>(_tracks.Count);
+            foreach (var kvp in _tracks)
+            {
+                candidateTracks[kvp.Key] = CloneTrack(kvp.Value);
+            }
+
+            await SaveCandidateTracksCoreAsync(filePath, candidateTracks, candidateLastWriteTimes, cancellationToken).ConfigureAwait(false);
         }
         finally
         {
@@ -701,11 +863,11 @@ public class JsonTrackRepository : ITrackRepository, IDisposable
         public string? ContentHash { get; set; }
         public bool IsAvailable { get; set; } = true;
 
-        public static TrackDto FromEntity(Track track) => new()
+        public static TrackDto FromEntity(Track track, DateTime? fileLastWriteTimeUtc = null) => new()
         {
             Id = track.Id.Value,
             AlbumId = track.AlbumId.ToString(),
-            FilePath = track.FilePath,
+            FilePath = track.FilePath.Value,
             Title = track.Title,
             Artist = track.Artist,
             AlbumArtist = track.AlbumArtist,
@@ -721,7 +883,7 @@ public class JsonTrackRepository : ITrackRepository, IDisposable
             IsFavorite = track.IsFavorite,
             IsLossless = track.IsLossless,
             IsHiRes = track.IsHiRes,
-            FileLastWriteTimeUtcTicks = track.FileLastWriteTimeUtc?.ToUniversalTime().Ticks,
+            FileLastWriteTimeUtcTicks = fileLastWriteTimeUtc?.ToUniversalTime().Ticks,
             FileSizeBytes = track.FileSizeBytes,
             ContentHash = track.ContentHash?.Value,
             IsAvailable = track.IsAvailable
@@ -729,7 +891,7 @@ public class JsonTrackRepository : ITrackRepository, IDisposable
 
         public Track ToEntity(AlbumId? parsedAlbumId = null) => new(
             id: TrackId.From(Id),
-            filePath: AudioPath.Create(FilePath),
+            filePath: AudioPath.FromNullable(FilePath),
             title: Title,
             artist: Artist,
             album: Album,
@@ -746,12 +908,11 @@ public class JsonTrackRepository : ITrackRepository, IDisposable
             isHiRes: IsHiRes,
             albumId: parsedAlbumId ?? TryParseAlbumId(AlbumId),
             albumArtist: AlbumArtist ?? string.Empty,
-            fileLastWriteTimeUtc: TryCreateUtcDateTime(FileLastWriteTimeUtcTicks),
             fileSizeBytes: FileSizeBytes >= 0 ? FileSizeBytes : null,
             contentHash: AudioContentHash.TryParse(ContentHash),
             isAvailable: IsAvailable);
 
-        private static DateTime? TryCreateUtcDateTime(long? ticks)
+        public static DateTime? TryCreateUtcDateTime(long? ticks)
         {
             if (ticks.HasValue && ticks.Value >= DateTime.MinValue.Ticks && ticks.Value <= DateTime.MaxValue.Ticks)
             {
