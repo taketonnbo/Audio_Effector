@@ -298,7 +298,7 @@ public class Album : INotifyPropertyChanged, IEquatable<Album>
         {
             foreach (var track in _tracks)
             {
-                track.IsOnDevice = isOnDeviceEvaluator(track);
+                track.SetOnDevice(isOnDeviceEvaluator(track));
             }
         }
         finally

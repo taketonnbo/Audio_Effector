@@ -40,14 +40,7 @@ public class Track : INotifyPropertyChanged, IEquatable<Track>
     public AudioContentHash? ContentHash
     {
         get => _contentHash;
-        set
-        {
-            if (_contentHash != value)
-            {
-                _contentHash = value;
-                OnPropertyChanged();
-            }
-        }
+        init => _contentHash = value;
     }
 
     /// <summary>
@@ -56,14 +49,7 @@ public class Track : INotifyPropertyChanged, IEquatable<Track>
     public bool IsAvailable
     {
         get => _isAvailable;
-        set
-        {
-            if (_isAvailable != value)
-            {
-                _isAvailable = value;
-                OnPropertyChanged();
-            }
-        }
+        init => _isAvailable = value;
     }
 
     /// <summary>
@@ -72,7 +58,7 @@ public class Track : INotifyPropertyChanged, IEquatable<Track>
     public long? FileSizeBytes
     {
         get => _fileSizeBytes;
-        set => _fileSizeBytes = value;
+        init => _fileSizeBytes = value < 0 ? 0 : value;
     }
 
     /// <summary>
@@ -86,14 +72,7 @@ public class Track : INotifyPropertyChanged, IEquatable<Track>
     public AlbumId AlbumId
     {
         get => _albumId;
-        set
-        {
-            if (_albumId != value)
-            {
-                _albumId = value;
-                OnPropertyChanged();
-            }
-        }
+        init => _albumId = value;
     }
 
     /// <summary>
@@ -102,14 +81,7 @@ public class Track : INotifyPropertyChanged, IEquatable<Track>
     public AudioPath FilePath
     {
         get => _filePath;
-        set
-        {
-            if (_filePath != value)
-            {
-                _filePath = value;
-                OnPropertyChanged();
-            }
-        }
+        init => _filePath = value;
     }
 
     /// <summary>
@@ -118,14 +90,7 @@ public class Track : INotifyPropertyChanged, IEquatable<Track>
     public string Title
     {
         get => _title;
-        set
-        {
-            if (_title != value)
-            {
-                _title = value;
-                OnPropertyChanged();
-            }
-        }
+        init => _title = value ?? string.Empty;
     }
 
     /// <summary>
@@ -134,14 +99,7 @@ public class Track : INotifyPropertyChanged, IEquatable<Track>
     public string Artist
     {
         get => _artist;
-        set
-        {
-            if (_artist != value)
-            {
-                _artist = value;
-                OnPropertyChanged();
-            }
-        }
+        init => _artist = value ?? string.Empty;
     }
 
     /// <summary>
@@ -150,15 +108,7 @@ public class Track : INotifyPropertyChanged, IEquatable<Track>
     public string AlbumArtist
     {
         get => _albumArtist;
-        set
-        {
-            string normalized = value?.Trim() ?? string.Empty;
-            if (_albumArtist != normalized)
-            {
-                _albumArtist = normalized;
-                OnPropertyChanged();
-            }
-        }
+        init => _albumArtist = value?.Trim() ?? string.Empty;
     }
 
     /// <summary>
@@ -167,14 +117,7 @@ public class Track : INotifyPropertyChanged, IEquatable<Track>
     public string Album
     {
         get => _album;
-        set
-        {
-            if (_album != value)
-            {
-                _album = value;
-                OnPropertyChanged();
-            }
-        }
+        init => _album = value ?? string.Empty;
     }
 
     /// <summary>
@@ -183,15 +126,7 @@ public class Track : INotifyPropertyChanged, IEquatable<Track>
     public TimeSpan Duration
     {
         get => _duration;
-        set
-        {
-            if (_duration != value)
-            {
-                _duration = value;
-                OnPropertyChanged();
-                OnPropertyChanged(nameof(DurationString));
-            }
-        }
+        init => _duration = value < TimeSpan.Zero ? TimeSpan.Zero : value;
     }
 
     /// <summary>
@@ -207,14 +142,7 @@ public class Track : INotifyPropertyChanged, IEquatable<Track>
     public bool IsFavorite
     {
         get => _isFavorite;
-        set
-        {
-            if (_isFavorite != value)
-            {
-                _isFavorite = value;
-                OnPropertyChanged();
-            }
-        }
+        init => _isFavorite = value;
     }
 
     /// <summary>
@@ -223,14 +151,7 @@ public class Track : INotifyPropertyChanged, IEquatable<Track>
     public bool IsPlaying
     {
         get => _isPlaying;
-        set
-        {
-            if (_isPlaying != value)
-            {
-                _isPlaying = value;
-                OnPropertyChanged();
-            }
-        }
+        init => _isPlaying = value;
     }
 
     /// <summary>
@@ -239,14 +160,7 @@ public class Track : INotifyPropertyChanged, IEquatable<Track>
     public uint Year
     {
         get => _year;
-        set
-        {
-            if (_year != value)
-            {
-                _year = value;
-                OnPropertyChanged();
-            }
-        }
+        init => _year = value;
     }
 
     /// <summary>
@@ -255,14 +169,7 @@ public class Track : INotifyPropertyChanged, IEquatable<Track>
     public uint TrackNumber
     {
         get => _trackNumber;
-        set
-        {
-            if (_trackNumber != value)
-            {
-                _trackNumber = value;
-                OnPropertyChanged();
-            }
-        }
+        init => _trackNumber = value;
     }
 
     /// <summary>
@@ -271,15 +178,7 @@ public class Track : INotifyPropertyChanged, IEquatable<Track>
     public int Bitrate
     {
         get => _bitrate;
-        set
-        {
-            if (_bitrate != value)
-            {
-                _bitrate = value;
-                OnPropertyChanged();
-                OnPropertyChanged(nameof(QualityInfo));
-            }
-        }
+        init => _bitrate = Math.Max(0, value);
     }
 
     /// <summary>
@@ -288,15 +187,7 @@ public class Track : INotifyPropertyChanged, IEquatable<Track>
     public int SampleRate
     {
         get => _sampleRate;
-        set
-        {
-            if (_sampleRate != value)
-            {
-                _sampleRate = value;
-                OnPropertyChanged();
-                OnPropertyChanged(nameof(QualityInfo));
-            }
-        }
+        init => _sampleRate = Math.Max(0, value);
     }
 
     /// <summary>
@@ -305,15 +196,7 @@ public class Track : INotifyPropertyChanged, IEquatable<Track>
     public int BitsPerSample
     {
         get => _bitsPerSample;
-        set
-        {
-            if (_bitsPerSample != value)
-            {
-                _bitsPerSample = value;
-                OnPropertyChanged();
-                OnPropertyChanged(nameof(QualityInfo));
-            }
-        }
+        init => _bitsPerSample = Math.Max(0, value);
     }
 
     /// <summary>
@@ -322,15 +205,7 @@ public class Track : INotifyPropertyChanged, IEquatable<Track>
     public string Format
     {
         get => _format;
-        set
-        {
-            if (_format != value)
-            {
-                _format = value;
-                OnPropertyChanged();
-                OnPropertyChanged(nameof(QualityInfo));
-            }
-        }
+        init => _format = value ?? string.Empty;
     }
 
     /// <summary>
@@ -339,14 +214,7 @@ public class Track : INotifyPropertyChanged, IEquatable<Track>
     public string Genre
     {
         get => _genre;
-        set
-        {
-            if (_genre != value)
-            {
-                _genre = value;
-                OnPropertyChanged();
-            }
-        }
+        init => _genre = value ?? string.Empty;
     }
 
     /// <summary>
@@ -355,15 +223,7 @@ public class Track : INotifyPropertyChanged, IEquatable<Track>
     public bool IsLossless
     {
         get => _isLossless;
-        set
-        {
-            if (_isLossless != value)
-            {
-                _isLossless = value;
-                OnPropertyChanged();
-                OnPropertyChanged(nameof(QualityLabel));
-            }
-        }
+        init => _isLossless = value;
     }
 
     /// <summary>
@@ -372,19 +232,11 @@ public class Track : INotifyPropertyChanged, IEquatable<Track>
     public bool IsHiRes
     {
         get => _isHiRes;
-        set
-        {
-            if (_isHiRes != value)
-            {
-                _isHiRes = value;
-                OnPropertyChanged();
-                OnPropertyChanged(nameof(QualityLabel));
-            }
-        }
+        init => _isHiRes = value;
     }
 
     /// <summary>
-    /// UI上で選択されているかどうか
+    /// UI上で選択されているかどうか（WPF TwoWay バインディング対応・転送済み曲の選択を禁止）
     /// </summary>
     public bool IsSelected
     {
@@ -410,18 +262,12 @@ public class Track : INotifyPropertyChanged, IEquatable<Track>
     public bool IsOnDevice
     {
         get => _isOnDevice;
-        set
+        init
         {
-            if (_isOnDevice != value)
+            _isOnDevice = value;
+            if (_isOnDevice)
             {
-                _isOnDevice = value;
-                OnPropertyChanged();
-
-                if (_isOnDevice && _isSelected)
-                {
-                    _isSelected = false;
-                    OnPropertyChanged(nameof(IsSelected));
-                }
+                _isSelected = false;
             }
         }
     }
@@ -574,8 +420,13 @@ public class Track : INotifyPropertyChanged, IEquatable<Track>
     /// <param name="newPath">移動先の音声ファイルパス</param>
     public void Relocate(AudioPath newPath)
     {
-        FilePath = newPath;
-        IsAvailable = true;
+        if (_filePath != newPath)
+        {
+            _filePath = newPath;
+            OnPropertyChanged(nameof(FilePath));
+        }
+
+        MarkAvailable();
     }
 
     /// <summary>
@@ -583,7 +434,11 @@ public class Track : INotifyPropertyChanged, IEquatable<Track>
     /// </summary>
     public void MarkAvailable()
     {
-        IsAvailable = true;
+        if (!_isAvailable)
+        {
+            _isAvailable = true;
+            OnPropertyChanged(nameof(IsAvailable));
+        }
     }
 
     /// <summary>
@@ -591,7 +446,11 @@ public class Track : INotifyPropertyChanged, IEquatable<Track>
     /// </summary>
     public void MarkUnavailable()
     {
-        IsAvailable = false;
+        if (_isAvailable)
+        {
+            _isAvailable = false;
+            OnPropertyChanged(nameof(IsAvailable));
+        }
     }
 
     /// <summary>
@@ -600,7 +459,83 @@ public class Track : INotifyPropertyChanged, IEquatable<Track>
     /// <param name="isFavorite">お気に入り状態</param>
     public void SetFavorite(bool isFavorite)
     {
-        IsFavorite = isFavorite;
+        if (_isFavorite != isFavorite)
+        {
+            _isFavorite = isFavorite;
+            OnPropertyChanged(nameof(IsFavorite));
+        }
+    }
+
+    /// <summary>
+    /// 再生中状態を更新します
+    /// </summary>
+    /// <param name="isPlaying">再生中であれば true</param>
+    public void SetPlaying(bool isPlaying)
+    {
+        if (_isPlaying != isPlaying)
+        {
+            _isPlaying = isPlaying;
+            OnPropertyChanged(nameof(IsPlaying));
+        }
+    }
+
+    /// <summary>
+    /// 接続先デバイス上の存在状態を更新します（デバイス上に存在する場合は選択状態を解除します）
+    /// </summary>
+    /// <param name="isOnDevice">デバイス上に存在すれば true</param>
+    public void SetOnDevice(bool isOnDevice)
+    {
+        if (_isOnDevice != isOnDevice)
+        {
+            _isOnDevice = isOnDevice;
+            OnPropertyChanged(nameof(IsOnDevice));
+
+            if (_isOnDevice && _isSelected)
+            {
+                _isSelected = false;
+                OnPropertyChanged(nameof(IsSelected));
+            }
+        }
+    }
+
+    /// <summary>
+    /// 所属アルバム ID を割り当てます
+    /// </summary>
+    /// <param name="albumId">割り当てるアルバム ID</param>
+    public void AssignAlbum(AlbumId albumId)
+    {
+        if (_albumId != albumId)
+        {
+            _albumId = albumId;
+            OnPropertyChanged(nameof(AlbumId));
+        }
+    }
+
+    /// <summary>
+    /// 音声ファイルサイズ（バイト）を更新します
+    /// </summary>
+    /// <param name="fileSizeBytes">ファイルサイズ（未取得時は null）</param>
+    public void UpdateFileSize(long? fileSizeBytes)
+    {
+        long? normalized = fileSizeBytes.HasValue ? Math.Max(0L, fileSizeBytes.Value) : null;
+        if (_fileSizeBytes != normalized)
+        {
+            _fileSizeBytes = normalized;
+            OnPropertyChanged(nameof(FileSizeBytes));
+        }
+    }
+
+    /// <summary>
+    /// 音声コンテンツハッシュを更新します
+    /// </summary>
+    /// <param name="contentHash">計算済みコンテンツハッシュ（未計算時は null）</param>
+    public void UpdateContentHash(AudioContentHash? contentHash)
+    {
+        if (_contentHash != contentHash)
+        {
+            _contentHash = contentHash;
+            OnPropertyChanged(nameof(ContentHash));
+        }
     }
 
     /// <summary>
@@ -611,9 +546,228 @@ public class Track : INotifyPropertyChanged, IEquatable<Track>
     /// <param name="album">アルバム名</param>
     public void UpdateMetadata(string title, string artist, string album)
     {
-        if (!string.IsNullOrWhiteSpace(title)) Title = title.Trim();
-        if (!string.IsNullOrWhiteSpace(artist)) Artist = artist.Trim();
-        if (!string.IsNullOrWhiteSpace(album)) Album = album.Trim();
+        if (!string.IsNullOrWhiteSpace(title))
+        {
+            string normalizedTitle = title.Trim();
+            if (_title != normalizedTitle)
+            {
+                _title = normalizedTitle;
+                OnPropertyChanged(nameof(Title));
+            }
+        }
+
+        if (!string.IsNullOrWhiteSpace(artist))
+        {
+            string normalizedArtist = artist.Trim();
+            if (_artist != normalizedArtist)
+            {
+                _artist = normalizedArtist;
+                OnPropertyChanged(nameof(Artist));
+            }
+        }
+
+        if (!string.IsNullOrWhiteSpace(album))
+        {
+            string normalizedAlbum = album.Trim();
+            if (_album != normalizedAlbum)
+            {
+                _album = normalizedAlbum;
+                OnPropertyChanged(nameof(Album));
+            }
+        }
+    }
+
+    /// <summary>
+    /// メタデータ抽出結果から楽曲のカタログ情報一式を更新します
+    /// </summary>
+    /// <param name="title">曲名</param>
+    /// <param name="artist">アーティスト名</param>
+    /// <param name="albumArtist">アルバムアーティスト名</param>
+    /// <param name="album">アルバム名</param>
+    /// <param name="duration">再生時間</param>
+    /// <param name="year">リリース年</param>
+    /// <param name="trackNumber">トラック番号</param>
+    /// <param name="genre">ジャンル名</param>
+    public void UpdateCatalogMetadata(
+        string title,
+        string artist,
+        string albumArtist,
+        string album,
+        TimeSpan duration,
+        uint year,
+        uint trackNumber,
+        string genre)
+    {
+        string normalizedTitle = title ?? string.Empty;
+        if (_title != normalizedTitle)
+        {
+            _title = normalizedTitle;
+            OnPropertyChanged(nameof(Title));
+        }
+
+        string normalizedArtist = artist ?? string.Empty;
+        if (_artist != normalizedArtist)
+        {
+            _artist = normalizedArtist;
+            OnPropertyChanged(nameof(Artist));
+        }
+
+        string normalizedAlbumArtist = albumArtist?.Trim() ?? string.Empty;
+        if (_albumArtist != normalizedAlbumArtist)
+        {
+            _albumArtist = normalizedAlbumArtist;
+            OnPropertyChanged(nameof(AlbumArtist));
+        }
+
+        string normalizedAlbum = album ?? string.Empty;
+        if (_album != normalizedAlbum)
+        {
+            _album = normalizedAlbum;
+            OnPropertyChanged(nameof(Album));
+        }
+
+        TimeSpan normalizedDuration = duration < TimeSpan.Zero ? TimeSpan.Zero : duration;
+        if (_duration != normalizedDuration)
+        {
+            _duration = normalizedDuration;
+            OnPropertyChanged(nameof(Duration));
+            OnPropertyChanged(nameof(DurationString));
+        }
+
+        if (_year != year)
+        {
+            _year = year;
+            OnPropertyChanged(nameof(Year));
+        }
+
+        if (_trackNumber != trackNumber)
+        {
+            _trackNumber = trackNumber;
+            OnPropertyChanged(nameof(TrackNumber));
+        }
+
+        string normalizedGenre = genre ?? string.Empty;
+        if (_genre != normalizedGenre)
+        {
+            _genre = normalizedGenre;
+            OnPropertyChanged(nameof(Genre));
+        }
+    }
+
+    /// <summary>
+    /// 音声品質およびフォーマット属性を一括更新します
+    /// </summary>
+    /// <param name="bitrate">ビットレート（kbps）</param>
+    /// <param name="sampleRate">サンプリング周波数（Hz）</param>
+    /// <param name="bitsPerSample">量子化ビット数（bit）</param>
+    /// <param name="format">フォーマット名</param>
+    /// <param name="isLossless">可逆圧縮かどうか</param>
+    /// <param name="isHiRes">ハイレゾ音源かどうか</param>
+    public void UpdateAudioQuality(
+        int bitrate,
+        int sampleRate,
+        int bitsPerSample,
+        string format,
+        bool isLossless,
+        bool isHiRes)
+    {
+        bool qualityInfoChanged = false;
+        bool qualityLabelChanged = false;
+
+        int normalizedBitrate = Math.Max(0, bitrate);
+        if (_bitrate != normalizedBitrate)
+        {
+            _bitrate = normalizedBitrate;
+            OnPropertyChanged(nameof(Bitrate));
+            qualityInfoChanged = true;
+        }
+
+        int normalizedSampleRate = Math.Max(0, sampleRate);
+        if (_sampleRate != normalizedSampleRate)
+        {
+            _sampleRate = normalizedSampleRate;
+            OnPropertyChanged(nameof(SampleRate));
+            qualityInfoChanged = true;
+        }
+
+        int normalizedBits = Math.Max(0, bitsPerSample);
+        if (_bitsPerSample != normalizedBits)
+        {
+            _bitsPerSample = normalizedBits;
+            OnPropertyChanged(nameof(BitsPerSample));
+            qualityInfoChanged = true;
+        }
+
+        string normalizedFormat = format ?? string.Empty;
+        if (_format != normalizedFormat)
+        {
+            _format = normalizedFormat;
+            OnPropertyChanged(nameof(Format));
+            qualityInfoChanged = true;
+        }
+
+        if (_isLossless != isLossless)
+        {
+            _isLossless = isLossless;
+            OnPropertyChanged(nameof(IsLossless));
+            qualityLabelChanged = true;
+        }
+
+        if (_isHiRes != isHiRes)
+        {
+            _isHiRes = isHiRes;
+            OnPropertyChanged(nameof(IsHiRes));
+            qualityLabelChanged = true;
+        }
+
+        if (qualityInfoChanged)
+        {
+            OnPropertyChanged(nameof(QualityInfo));
+        }
+
+        if (qualityLabelChanged)
+        {
+            OnPropertyChanged(nameof(QualityLabel));
+        }
+    }
+
+    /// <summary>
+    /// 別インスタンスの楽曲メタデータ・音質・ファイル属性を本インスタンスへ同期します
+    /// </summary>
+    /// <param name="source">同期元の楽曲エンティティ</param>
+    public void SyncMetadataFrom(Track source)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+
+        UpdateCatalogMetadata(
+            source.Title,
+            source.Artist,
+            source.AlbumArtist,
+            source.Album,
+            source.Duration,
+            source.Year,
+            source.TrackNumber,
+            source.Genre);
+
+        UpdateAudioQuality(
+            source.Bitrate,
+            source.SampleRate,
+            source.BitsPerSample,
+            source.Format,
+            source.IsLossless,
+            source.IsHiRes);
+
+        UpdateFileSize(source.FileSizeBytes);
+        UpdateContentHash(source.ContentHash);
+
+        if (source.IsAvailable)
+        {
+            MarkAvailable();
+        }
+        else
+        {
+            MarkUnavailable();
+        }
     }
 
     /// <summary>

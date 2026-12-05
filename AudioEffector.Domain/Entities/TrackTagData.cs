@@ -1,27 +1,63 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.ObjectModel;
 using System.Linq;
 using AudioEffector.Domain.ValueObjects;
 
 namespace AudioEffector.Domain.Entities;
 
 /// <summary>
-/// 楽曲ID（<see cref="TrackId"/>）ごとのカスタムタグ一覧を保持する永続化データモデル。
+/// 楽曲ID（<see cref="TrackId"/>）ごとのカスタムタグ一覧を保持するドメイン集約モデル。
 /// 音声ファイル自体のメタデータは改変せず、アプリ独自の独立データとして管理します。
 /// </summary>
 public sealed class TrackTagData
 {
+    private readonly Dictionary<TrackId, List<string>> _trackTags = new();
+    private readonly Dictionary<TrackId, IReadOnlyList<string>> _readOnlyTagViews = new();
+    private readonly ReadOnlyDictionary<TrackId, IReadOnlyList<string>> _readOnlyTrackTags;
+
     /// <summary>
-    /// 楽曲ID（<see cref="TrackId"/>）をキーとした正規化済みタグ名リストの辞書
+    /// 楽曲ID（<see cref="TrackId"/>）をキーとした正規化済みタグ名一覧の読み取り専用辞書
     /// </summary>
-    public Dictionary<TrackId, List<string>> TrackTags { get; }
+    public IReadOnlyDictionary<TrackId, IReadOnlyList<string>> TrackTags => _readOnlyTrackTags;
+
+    /// <summary>
+    /// タグが付与されている楽曲数
+    /// </summary>
+    public int TrackCount => _trackTags.Count;
 
     /// <summary>
     /// 空の <see cref="TrackTagData"/> を初期化します
     /// </summary>
     public TrackTagData()
     {
-        TrackTags = new Dictionary<TrackId, List<string>>();
+        _readOnlyTrackTags = new ReadOnlyDictionary<TrackId, IReadOnlyList<string>>(_readOnlyTagViews);
+    }
+
+    /// <summary>
+    /// 指定されたタグ割り当て一覧で <see cref="TrackTagData"/> を初期化します
+    /// </summary>
+    /// <param name="trackTags">楽曲IDごとのタグ一覧</param>
+    public TrackTagData(IEnumerable<KeyValuePair<TrackId, IReadOnlyList<string>>>? trackTags)
+        : this()
+    {
+        if (trackTags == null)
+        {
+            return;
+        }
+
+        foreach (KeyValuePair<TrackId, IReadOnlyList<string>> entry in trackTags)
+        {
+            if (entry.Key.Value == Guid.Empty || entry.Value == null)
+            {
+                continue;
+            }
+
+            foreach (string rawTag in entry.Value)
+            {
+                AddTag(entry.Key, rawTag);
+            }
+        }
     }
 
     /// <summary>
@@ -29,9 +65,8 @@ public sealed class TrackTagData
     /// </summary>
     /// <param name="trackTags">楽曲IDごとのタグ一覧</param>
     public TrackTagData(IDictionary<TrackId, List<string>>? trackTags)
+        : this()
     {
-        TrackTags = new Dictionary<TrackId, List<string>>();
-
         if (trackTags == null)
         {
             return;
@@ -69,6 +104,33 @@ public sealed class TrackTagData
     }
 
     /// <summary>
+    /// 指定されたタグ名に大文字・小文字非区別で一致する既存の正規表記があれば返し、なければ正規化済みタグ名を返します
+    /// </summary>
+    /// <param name="rawTag">対象タグ文字列</param>
+    /// <returns>既存の正規表記、または正規化済みタグ名（無効時は空文字列）</returns>
+    public string ResolveCanonicalTagName(string? rawTag)
+    {
+        string normalized = NormalizeTag(rawTag);
+        if (string.IsNullOrEmpty(normalized))
+        {
+            return string.Empty;
+        }
+
+        foreach (List<string> tags in _trackTags.Values)
+        {
+            foreach (string existing in tags)
+            {
+                if (string.Equals(existing, normalized, StringComparison.OrdinalIgnoreCase))
+                {
+                    return existing;
+                }
+            }
+        }
+
+        return normalized;
+    }
+
+    /// <summary>
     /// 指定された楽曲IDに付与されているタグ一覧を取得します
     /// </summary>
     /// <param name="trackId">楽曲ID</param>
@@ -80,12 +142,30 @@ public sealed class TrackTagData
             return Array.Empty<string>();
         }
 
-        if (TrackTags.TryGetValue(trackId, out List<string>? tags) && tags.Count > 0)
+        if (_trackTags.TryGetValue(trackId, out List<string>? tags) && tags.Count > 0)
         {
             return tags.ToArray();
         }
 
         return Array.Empty<string>();
+    }
+
+    /// <summary>
+    /// 全楽曲のタグ割り当ての独立した読み取り専用スナップショットを生成します
+    /// </summary>
+    /// <returns>楽曲IDごとのタグ名配列の読み取り専用辞書</returns>
+    public IReadOnlyDictionary<TrackId, IReadOnlyList<string>> ToReadOnlySnapshot()
+    {
+        var snapshot = new Dictionary<TrackId, IReadOnlyList<string>>(_trackTags.Count);
+        foreach (KeyValuePair<TrackId, List<string>> entry in _trackTags)
+        {
+            if (entry.Value.Count > 0)
+            {
+                snapshot[entry.Key] = entry.Value.ToArray();
+            }
+        }
+
+        return new ReadOnlyDictionary<TrackId, IReadOnlyList<string>>(snapshot);
     }
 
     /// <summary>
@@ -107,10 +187,11 @@ public sealed class TrackTagData
             return false;
         }
 
-        if (!TrackTags.TryGetValue(trackId, out List<string>? tags))
+        if (!_trackTags.TryGetValue(trackId, out List<string>? tags))
         {
             tags = new List<string>();
-            TrackTags[trackId] = tags;
+            _trackTags[trackId] = tags;
+            _readOnlyTagViews[trackId] = tags.AsReadOnly();
         }
 
         if (tags.Any(existing => string.Equals(existing, normalized, StringComparison.OrdinalIgnoreCase)))
@@ -120,6 +201,37 @@ public sealed class TrackTagData
 
         tags.Add(normalized);
         return true;
+    }
+
+    /// <summary>
+    /// 指定された複数楽曲へタグを一括追加します（既存タグの大文字・小文字表記へ自動統一します）
+    /// </summary>
+    /// <param name="trackIds">対象楽曲のトラックID一覧</param>
+    /// <param name="rawTag">追加するタグ文字列</param>
+    /// <returns>新規にタグが追加された楽曲数</returns>
+    public int AddTagToTracks(IEnumerable<TrackId>? trackIds, string? rawTag)
+    {
+        if (trackIds == null)
+        {
+            return 0;
+        }
+
+        string canonicalTag = ResolveCanonicalTagName(rawTag);
+        if (string.IsNullOrEmpty(canonicalTag))
+        {
+            return 0;
+        }
+
+        int addedCount = 0;
+        foreach (TrackId trackId in trackIds.Where(id => id.Value != Guid.Empty).Distinct())
+        {
+            if (AddTag(trackId, canonicalTag))
+            {
+                addedCount++;
+            }
+        }
+
+        return addedCount;
     }
 
     /// <summary>
@@ -141,7 +253,7 @@ public sealed class TrackTagData
             return false;
         }
 
-        if (!TrackTags.TryGetValue(trackId, out List<string>? tags))
+        if (!_trackTags.TryGetValue(trackId, out List<string>? tags))
         {
             return false;
         }
@@ -155,10 +267,42 @@ public sealed class TrackTagData
         tags.RemoveAt(index);
         if (tags.Count == 0)
         {
-            TrackTags.Remove(trackId);
+            _trackTags.Remove(trackId);
+            _readOnlyTagViews.Remove(trackId);
         }
 
         return true;
+    }
+
+    /// <summary>
+    /// 指定された複数楽曲からタグを一括削除します
+    /// </summary>
+    /// <param name="trackIds">対象楽曲のトラックID一覧</param>
+    /// <param name="rawTag">削除するタグ文字列</param>
+    /// <returns>タグが削除された楽曲数</returns>
+    public int RemoveTagFromTracks(IEnumerable<TrackId>? trackIds, string? rawTag)
+    {
+        if (trackIds == null)
+        {
+            return 0;
+        }
+
+        string normalized = NormalizeTag(rawTag);
+        if (string.IsNullOrEmpty(normalized))
+        {
+            return 0;
+        }
+
+        int removedCount = 0;
+        foreach (TrackId trackId in trackIds.Where(id => id.Value != Guid.Empty).Distinct())
+        {
+            if (RemoveTag(trackId, normalized))
+            {
+                removedCount++;
+            }
+        }
+
+        return removedCount;
     }
 
     /// <summary>
@@ -180,7 +324,7 @@ public sealed class TrackTagData
             return false;
         }
 
-        return TrackTags.TryGetValue(trackId, out List<string>? tags)
+        return _trackTags.TryGetValue(trackId, out List<string>? tags)
             && tags.Any(existing => string.Equals(existing, normalized, StringComparison.OrdinalIgnoreCase));
     }
 
@@ -191,9 +335,11 @@ public sealed class TrackTagData
     public TrackTagData Clone()
     {
         var copy = new TrackTagData();
-        foreach (KeyValuePair<TrackId, List<string>> entry in TrackTags)
+        foreach (KeyValuePair<TrackId, List<string>> entry in _trackTags)
         {
-            copy.TrackTags[entry.Key] = new List<string>(entry.Value);
+            var clonedList = new List<string>(entry.Value);
+            copy._trackTags[entry.Key] = clonedList;
+            copy._readOnlyTagViews[entry.Key] = clonedList.AsReadOnly();
         }
 
         return copy;
