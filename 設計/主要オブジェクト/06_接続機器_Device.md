@@ -2,7 +2,7 @@
 
 ## 1. 基本情報
 - **オブジェクト名**: 接続機器（外部デバイス）
-- **英語名**: Device（実装クラス: `MainViewModel.DeviceViewModel`, `DeviceAlbum`, `DeviceTrack`）
+- **英語名**: Device（実装クラス: `MainViewModel.DeviceViewModel`, `DeviceAlbum`, `DeviceTrack`, `DeviceAlbumItemViewModel`, `DeviceTrackItemViewModel`）
 - **分類**: セカンダリオブジェクト / ターゲット（ロケーション）オブジェクト
 - **責務**: PCに接続されたリムーバブルドライブ（USBメモリ、SDカード等）やMTPポータブルオーディオプレイヤーの内部フォルダ構造・転送済み楽曲を表現し、楽曲転送先およびストレージ管理対象としての役割を担う。
 
@@ -14,7 +14,7 @@
 >   - `DeviceSyncView.xaml` 上部の「CONNECTED DEVICE」コンボボックス（`DeviceBrowserViewModel.ConnectedDevices`）。
 > - **シングル表示**:
 >   - `DeviceSyncView.xaml` の上部ペイン（選択された機器内部のディレクトリ・ファイル一覧 `DeviceDirectories` およびパスナビゲーションバー `CurrentDevicePath`）。
->   - `DeviceManagerDialog.xaml`（選択機器内の転送済みアルバム `DeviceAlbums` および収録曲 `DeviceTrack` の一覧・削除ダイアログ）。
+>   - `DeviceManagerDialog.xaml`（選択機器内の転送済みアルバム `DeviceAlbums`（`DeviceAlbumItemViewModel`）および収録曲 `DeviceTrackItemViewModel` の一覧・削除ダイアログ）。
 
 ## 3. 属性（プロパティ）定義
 
@@ -29,7 +29,7 @@
 | **DeviceDirectories** | `ObservableCollection<DirectoryItem>` | 現在フォルダ配下のサブフォルダ（`📁`）およびファイル（`📄`）一覧 | 上部ディレクトリリスト | 実装済み | `DeviceBrowserViewModel.DeviceDirectories` |
 | **IsTransferring** | `bool` | 転送処理中かどうか（UI操作ロックおよびウィンドウ終了確認と連動） | 転送画面全体 | 実装済み | `DeviceBrowserViewModel.IsTransferring` |
 | **TransferProgress** | `double` | 転送進捗率（`0`〜`100`%） | 下部 `Transferring: XX%` 表示 | 実装済み | `DeviceBrowserViewModel.TransferProgress` |
-| **DeviceAlbums** | `ObservableCollection<DeviceAlbum>` | デバイス内に保存されているアルバム・楽曲一覧 | `DeviceManagerDialog.xaml` | 実装済み | `DeviceManagerViewModel.DeviceAlbums` ([DeviceManagerViewModel.cs](../../AudioEffector/Presentation/ViewModels/DeviceManagerViewModel.cs)) |
+| **DeviceAlbums** | `ObservableCollection<DeviceAlbumItemViewModel>` | デバイス内に保存されているアルバム・楽曲一覧（ドメインエンティティ `DeviceAlbum` / `DeviceTrack` は WPF 非依存に純粋化し、`DeviceAlbumItemViewModel` / `DeviceTrackItemViewModel` 経由でバインド、#813） | `DeviceManagerDialog.xaml` | 実装済み | `DeviceManagerViewModel.DeviceAlbums` ([DeviceManagerViewModel.cs](../../AudioEffector/Presentation/ViewModels/DeviceManagerViewModel.cs)) |
 | **DeviceKey / IsCurrentFolderDefault / CurrentDeviceDefaultFolderPath** | `string` / `bool` | 機器識別子と機器ごとの既定転送先フォルダ登録状態（`AppSettings.DeviceDefaultTransferFolders` 永続化） | ナビゲーションバー（`☆ 既定` / `★ 既定`） | 実装済み (#385) | `DeviceViewModel.DeviceKey`, `DeviceBrowserViewModel.IsCurrentFolderDefault`, `CurrentDeviceDefaultFolderPath` |
 | **Transcode設定 (`ConvertMp4ToM4a` / `ConvertFlacToMp3`)** | `bool` | 転送時の MP4→M4A および FLAC→MP3 自動変換設定（`AppSettings.ConvertMp4ToM4a`, `ConvertFlacToMp3`） | 設定ダイアログ「データ管理・その他」 | 実装済み (#96, #97) | `AppSettings.ConvertMp4ToM4a`, `AppSettings.ConvertFlacToMp3`, `IAudioTranscodeService` |
 

@@ -91,3 +91,4 @@ PC側アルバム一覧 `ListBox` には `VirtualizingStackPanel.IsVirtualizing=
 - 内部型同期（#818）: `Track.FilePath` の `AudioPath` 値オブジェクト統一に伴い `DeviceBrowserViewModel` のファイル名・パス取得を適合（UI 仕様への変更なし）。
 
 - レイヤー境界分離同期（#820）: `DeviceBrowserViewModel` の直接ファイルシステム操作を `IFileSystemService` ポート経由へ移譲（UI 仕様への変更なし）。
+- ドメイン純粋化同期（#813）: `DeviceAlbum` / `DeviceTrack` の WPF バインディング依存分離に伴い、`DeviceSyncViewModel` の一覧保持を `DeviceAlbumItemViewModel` / `DeviceTrackItemViewModel` へ移行（UI 仕様への変更なし）。
