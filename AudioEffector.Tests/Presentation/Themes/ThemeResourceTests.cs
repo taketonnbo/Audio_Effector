@@ -1101,7 +1101,6 @@ public class ThemeResourceTests
     [InlineData("LrcGeneratorView.xaml", "SurfaceCardBorderStyle")]
     [InlineData("LrcGeneratorView.xaml", "SurfacePanelBorderStyle")]
     [InlineData("DeviceSyncView.xaml", "SurfaceCardBorderStyle")]
-    [InlineData("SidebarControl.xaml", "SurfacePanelBorderStyle")]
     [InlineData("MainWindow.xaml", "SurfacePanelBrush")]
     [InlineData("AllSongsView.xaml", "SurfacePanelBorderStyle")]
     [InlineData("FavoritesView.xaml", "SurfacePanelBorderStyle")]
@@ -1123,6 +1122,36 @@ public class ThemeResourceTests
 
         // Assert
         Assert.Contains($"{{DynamicResource {expectedToken}}}", sut, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// SidebarControl.xaml の RootBorder が透過サーフェス用スタイル／ブラシ（SurfacePanelBorderStyle / SurfacePanelBrush / SurfacePanelBorderBrush）を使用せず、
+    /// スライドモード展開時を含めて不透明維持トークン（PanelBackgroundBrush / BorderBrush）を参照していることを検証します（Issue #842）。
+    /// </summary>
+    [Fact]
+    public void SidebarControl_背景トークン確認_透過スタイルを使用せず不透明維持トークンを参照していること()
+    {
+        // Arrange
+        string rootDir = FindWorkspaceRoot();
+        string xamlPath = Path.Combine(rootDir, "AudioEffector", "Presentation", "Views", "SidebarControl.xaml");
+        Assert.True(File.Exists(xamlPath), $"SidebarControl.xaml が見つかりません: {xamlPath}");
+
+        // Act
+        string xamlContent = File.ReadAllText(xamlPath);
+        XDocument sut = XDocument.Parse(xamlContent);
+        XElement? rootBorder = sut.Descendants()
+            .FirstOrDefault(e => e.Name.LocalName == "Border" &&
+                e.Attributes().Any(a => a.Name.LocalName == "Name" && a.Value == "RootBorder"));
+
+        // Assert
+        Assert.NotNull(rootBorder);
+        Assert.DoesNotContain("SurfacePanelBorderStyle", xamlContent, StringComparison.Ordinal);
+        Assert.DoesNotContain("SurfacePanelBrush", xamlContent, StringComparison.Ordinal);
+        Assert.DoesNotContain("SurfacePanelBorderBrush", xamlContent, StringComparison.Ordinal);
+        Assert.Null(rootBorder!.Attribute("Style"));
+        Assert.Equal("{DynamicResource PanelBackgroundBrush}", rootBorder.Attribute("Background")?.Value);
+        Assert.Equal("{DynamicResource BorderBrush}", rootBorder.Attribute("BorderBrush")?.Value);
+        Assert.Equal("0,0,1,0", rootBorder.Attribute("BorderThickness")?.Value);
     }
 
     /// <summary>

@@ -11,7 +11,7 @@
 
          サーフェス分離原則:
            - 透過対象カード／パネル: SurfaceCardBrush / SurfacePanelBrush を参照
-           - 不透明維持（ダイアログ・ポップアップ・トースト・入力欄）:
+           - 不透明維持（ダイアログ・ポップアップ・トースト・入力欄・左サイドバー）:
              PanelBackgroundBrush / ControlBackgroundBrush / BorderBrush を参照
          ====================================================================== -->
 
@@ -23,7 +23,7 @@
         <Setter Property="CornerRadius" Value="8"/>
     </Style>
 
-    <!-- 透過対象パネル（ツールバー・ヘッダバー・サイドバー・セクションパネル等） -->
+    <!-- 透過対象パネル（ツールバー・ヘッダバー・セクションパネル等） -->
     <Style x:Key="SurfacePanelBorderStyle" TargetType="Border">
         <Setter Property="Background" Value="{DynamicResource SurfacePanelBrush}"/>
         <Setter Property="BorderBrush" Value="{DynamicResource SurfacePanelBorderBrush}"/>
