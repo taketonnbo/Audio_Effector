@@ -186,8 +186,8 @@ public class DeviceSyncViewModel : ViewModelBase
 
         try
         {
-            int count = await _dataTransferService.TransferTracksAsync(tracks, "Music", progress);
-            StatusMessage = $"転送完了: {count} 曲転送しました";
+            var summary = await _dataTransferService.TransferTracksWithResultAsync(tracks, "Music", progress);
+            StatusMessage = $"転送完了: {summary.SuccessCount} 曲転送しました";
             await CheckAndLoadDeviceAsync();
         }
         finally
