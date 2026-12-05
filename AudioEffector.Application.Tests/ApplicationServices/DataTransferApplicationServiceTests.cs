@@ -117,10 +117,11 @@ public sealed class DataTransferApplicationServiceTests
         var sut = new DataTransferApplicationService(mockRepo.Object);
 
         // Act
-        int successCount = await sut.TransferTracksAsync([t1, t2, t3], @"E:\Music");
+        var summary = await sut.TransferTracksWithResultAsync([t1, t2, t3], @"E:\Music");
 
         // Assert
-        Assert.Equal(2, successCount);
+        Assert.Equal(2, summary.SuccessCount);
+        Assert.Equal(1, summary.FailedCount);
         mockRepo.Verify(r => r.TransferTrackAsync(It.IsAny<AudioPath>(), @"E:\Music", null, It.IsAny<CancellationToken>()), Times.Exactly(3));
     }
 
@@ -135,10 +136,11 @@ public sealed class DataTransferApplicationServiceTests
         var sut = new DataTransferApplicationService(mockRepo.Object);
 
         // Act
-        int count = await sut.TransferTracksAsync([], @"E:\Music");
+        var summary = await sut.TransferTracksWithResultAsync([], @"E:\Music");
 
         // Assert
-        Assert.Equal(0, count);
+        Assert.Equal(0, summary.SuccessCount);
+        Assert.Equal(0, summary.FailedCount);
         mockRepo.Verify(r => r.TransferTrackAsync(It.IsAny<AudioPath>(), It.IsAny<string>(), It.IsAny<IProgress<double>>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
@@ -164,7 +166,7 @@ public sealed class DataTransferApplicationServiceTests
         // Progress<T>の非同期通知を確実に受けるため、SyncProgressラッパー等で検証
         var syncProgress = new Mock<IProgress<double>>();
 
-        await sut.TransferTracksAsync([t1, t2], @"E:\Music", syncProgress.Object);
+        await sut.TransferTracksWithResultAsync([t1, t2], @"E:\Music", syncProgress.Object);
 
         // Assert: 1曲目（0.5）と2曲目（1.0）が通知されること
         syncProgress.Verify(p => p.Report(0.5), Times.Once);
@@ -235,10 +237,10 @@ public sealed class DataTransferApplicationServiceTests
         var sut = new DataTransferApplicationService(mockRepo.Object, mockTranscoder.Object, mockSettings.Object);
 
         // Act
-        int count = await sut.TransferTracksAsync([mp4Track], @"E:\Music");
+        var summary = await sut.TransferTracksWithResultAsync([mp4Track], @"E:\Music");
 
         // Assert
-        Assert.Equal(1, count);
+        Assert.Equal(1, summary.SuccessCount);
         mockRepo.Verify(r => r.TransferTrackAsync(It.Is<AudioPath>(p => p.Value == tempM4a), @"E:\Music", null, It.IsAny<CancellationToken>()), Times.Once);
         Assert.False(File.Exists(tempM4a));
         Assert.False(Directory.Exists(tempDir));
@@ -274,10 +276,10 @@ public sealed class DataTransferApplicationServiceTests
         var sut = new DataTransferApplicationService(mockRepo.Object, mockTranscoder.Object, mockSettings.Object);
 
         // Act
-        int count = await sut.TransferTracksAsync([mp4Track], @"E:\Music");
+        var summary = await sut.TransferTracksWithResultAsync([mp4Track], @"E:\Music");
 
         // Assert
-        Assert.Equal(1, count);
+        Assert.Equal(1, summary.SuccessCount);
         mockTranscoder.Verify(t => t.PrepareForTransferAsync(It.IsAny<string>(), It.IsAny<AudioTranscodeOptions>(), It.IsAny<CancellationToken>()), Times.Never);
         mockRepo.Verify(r => r.TransferTrackAsync(mp4Track.FilePath, @"E:\Music", null, It.IsAny<CancellationToken>()), Times.Once);
     }
@@ -325,10 +327,10 @@ public sealed class DataTransferApplicationServiceTests
         var sut = new DataTransferApplicationService(mockRepo.Object, mockTranscoder.Object, mockSettings.Object);
 
         // Act
-        int count = await sut.TransferTracksAsync([flacTrack], @"E:\Music");
+        var summary = await sut.TransferTracksWithResultAsync([flacTrack], @"E:\Music");
 
         // Assert
-        Assert.Equal(1, count);
+        Assert.Equal(1, summary.SuccessCount);
         mockRepo.Verify(r => r.TransferTrackAsync(It.Is<AudioPath>(p => p.Value == tempMp3), @"E:\Music", null, It.IsAny<CancellationToken>()), Times.Once);
         Assert.False(File.Exists(tempMp3));
         Assert.False(Directory.Exists(tempDir));
@@ -403,10 +405,10 @@ public sealed class DataTransferApplicationServiceTests
             var sut = new DataTransferApplicationService(mockRepo.Object, mockTranscoder.Object, mockSettings.Object, mockParser.Object);
 
             // Act
-            int count = await sut.TransferTracksAsync([t1, t2, t3], @"E:\Music");
+            var summary = await sut.TransferTracksWithResultAsync([t1, t2, t3], @"E:\Music");
 
             // Assert
-            Assert.Equal(3, count);
+            Assert.Equal(3, summary.SuccessCount);
             mockRepo.Verify(r => r.TransferCompanionFileAsync(manualLrc, @"E:\Music", "01_Manual.lrc", It.IsAny<CancellationToken>()), Times.Once);
             mockRepo.Verify(r => r.TransferCompanionFileAsync(alignedLrc, @"E:\Music", "02_Aligned.lrc", It.IsAny<CancellationToken>()), Times.Once);
             mockRepo.Verify(r => r.TransferCompanionFileAsync(transcribedLrc, It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
@@ -454,10 +456,10 @@ public sealed class DataTransferApplicationServiceTests
             var sut = new DataTransferApplicationService(mockRepo.Object, null, mockSettings.Object, mockParser.Object);
 
             // Act
-            int count = await sut.TransferTracksAsync([t1, t2], @"E:\Music");
+            var summary = await sut.TransferTracksWithResultAsync([t1, t2], @"E:\Music");
 
             // Assert
-            Assert.Equal(2, count);
+            Assert.Equal(2, summary.SuccessCount);
             mockRepo.Verify(r => r.TransferTrackAsync(t2.FilePath, @"E:\Music", null, It.IsAny<CancellationToken>()), Times.Once);
         }
         finally
@@ -489,12 +491,12 @@ public sealed class DataTransferApplicationServiceTests
         var sutNull = new DataTransferApplicationService(mockRepo.Object, null, nullSettings.Object);
 
         // Act
-        int countFromThrow = await sutThrow.TransferTracksAsync([track], @"E:\Music");
-        int countFromNull = await sutNull.TransferTracksAsync([track], @"E:\Music");
+        var summaryFromThrow = await sutThrow.TransferTracksWithResultAsync([track], @"E:\Music");
+        var summaryFromNull = await sutNull.TransferTracksWithResultAsync([track], @"E:\Music");
 
         // Assert
-        Assert.Equal(1, countFromThrow);
-        Assert.Equal(1, countFromNull);
+        Assert.Equal(1, summaryFromThrow.SuccessCount);
+        Assert.Equal(1, summaryFromNull.SuccessCount);
         mockRepo.Verify(r => r.TransferCompanionFileAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
@@ -557,5 +559,381 @@ public sealed class DataTransferApplicationServiceTests
         Assert.True(summary.WasCancelled);
         Assert.Equal(0, summary.FailedCount);
         mockRepo.Verify(r => r.TransferTrackAsync(t2.FilePath, @"E:\Music", null, It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    /// <summary>
+    /// GetConnectedDevices がゲートウェイ経由で接続デバイス一覧を返し、未設定時は空配列を返すことを検証します。
+    /// </summary>
+    [Fact]
+    public void GetConnectedDevices_ゲートウェイ設定時と未設定時_接続デバイス一覧または空を返すこと()
+    {
+        // Arrange
+        var mockRepo = new Mock<IDataTransferRepository>();
+        var descriptor = new ConnectedDeviceDescriptor("FS:USB|E:\\", "USB (E:\\)", ConnectedDeviceKind.FileSystem, @"E:\");
+        var mockGateway = new Mock<IDeviceStorageGateway>();
+        mockGateway.Setup(g => g.GetConnectedDevices()).Returns(new[] { descriptor });
+
+        var sutWithGateway = new DataTransferApplicationService(mockRepo.Object, deviceStorageGateway: mockGateway.Object);
+        var sutWithoutGateway = new DataTransferApplicationService(mockRepo.Object);
+
+        // Act
+        var connected = sutWithGateway.GetConnectedDevices();
+        var empty = sutWithoutGateway.GetConnectedDevices();
+
+        // Assert
+        Assert.Single(connected);
+        Assert.Equal("FS:USB|E:\\", connected[0].DeviceKey);
+        Assert.Empty(empty);
+    }
+
+    /// <summary>
+    /// GetDirectoryEntries および GetParentDirectoryPath がディレクトリ・ファイル一覧取得と親階層解決を正しく行うことを検証します。
+    /// </summary>
+    [Fact]
+    public void GetDirectoryEntriesおよびGetParentDirectoryPath_正常パス指定時_一覧と親パスを返すこと()
+    {
+        // Arrange
+        var mockRepo = new Mock<IDataTransferRepository>();
+        var mockClient = new Mock<IDeviceStorageClient>();
+        mockClient.Setup(c => c.Kind).Returns(ConnectedDeviceKind.Mtp);
+        mockClient.Setup(c => c.IsConnected).Returns(true);
+        mockClient.Setup(c => c.GetDirectories(@"\Internal")).Returns(new[] { @"\Internal\Music" });
+        mockClient.Setup(c => c.GetFiles(@"\Internal")).Returns(new[] { @"\Internal\readme.txt" });
+
+        var sut = new DataTransferApplicationService(mockRepo.Object);
+
+        // Act
+        var entries = sut.GetDirectoryEntries(mockClient.Object, @"\Internal");
+        var parentOfSub = sut.GetParentDirectoryPath(ConnectedDeviceKind.Mtp, @"\Internal\Music");
+        var parentOfRoot = sut.GetParentDirectoryPath(ConnectedDeviceKind.Mtp, @"\");
+
+        // Assert
+        Assert.Equal(2, entries.Count);
+        Assert.True(entries[0].IsFolder);
+        Assert.Equal("Music", entries[0].Name);
+        Assert.False(entries[1].IsFolder);
+        Assert.Equal("readme.txt", entries[1].Name);
+        Assert.Equal(@"\Internal", parentOfSub);
+        Assert.Null(parentOfRoot);
+    }
+
+    /// <summary>
+    /// 既定転送先フォルダの登録・取得・解除および存在しない既定フォルダからのルートフォールバックを検証します。
+    /// </summary>
+    [Fact]
+    public void 既定転送先フォルダ操作_登録取得解除と不在時フォールバック_期待通り動作すること()
+    {
+        // Arrange
+        var settings = new AppSettings();
+        var mockRepo = new Mock<IDataTransferRepository>();
+        var mockSettings = new Mock<ISettingsService>();
+        mockSettings.Setup(s => s.LoadSettings()).Returns(settings);
+        mockSettings.Setup(s => s.UpdateSettings(It.IsAny<Action<AppSettings>>()))
+            .Callback<Action<AppSettings>>(action => action(settings));
+
+        var sut = new DataTransferApplicationService(mockRepo.Object, settingsService: mockSettings.Object);
+
+        // Act & Assert: 登録・取得
+        sut.SetDefaultTransferFolder("MTP:WALKMAN", @"\Internal\Music");
+        Assert.Equal(@"\Internal\Music", sut.GetDefaultTransferFolder("MTP:WALKMAN"));
+
+        // 存在する場合は既定フォルダを返す
+        string existing = sut.ResolveInitialDirectoryPath("MTP:WALKMAN", @"\", _ => true, out bool fellBackExisting);
+        Assert.Equal(@"\Internal\Music", existing);
+        Assert.False(fellBackExisting);
+
+        // 存在しない場合はルートへフォールバックする
+        string fallback = sut.ResolveInitialDirectoryPath("MTP:WALKMAN", @"\", _ => false, out bool fellBackMissing);
+        Assert.Equal(@"\", fallback);
+        Assert.True(fellBackMissing);
+
+        // 解除後は空文字を返す
+        sut.ClearDefaultTransferFolder("MTP:WALKMAN");
+        Assert.Equal(string.Empty, sut.GetDefaultTransferFolder("MTP:WALKMAN"));
+    }
+
+    /// <summary>
+    /// BuildTransferPrecheckSummary が必要容量・空き容量不足・変換件数内訳を正確に集計することを検証します。
+    /// </summary>
+    [Fact]
+    public void BuildTransferPrecheckSummary_複数形式トラックと空き容量指定時_内訳と容量不足を正確に算出すること()
+    {
+        // Arrange
+        var mockRepo = new Mock<IDataTransferRepository>();
+        var sut = new DataTransferApplicationService(mockRepo.Object);
+        var tracks = new[]
+        {
+            new Track(TrackId.New(), AudioPath.Create(@"C:\Music\01.mp4"), "T1", "A", "Alb", TimeSpan.FromMinutes(3)),
+            new Track(TrackId.New(), AudioPath.Create(@"C:\Music\02.flac"), "T2", "A", "Alb", TimeSpan.FromMinutes(3)),
+            new Track(TrackId.New(), AudioPath.Create(@"C:\Music\03.mp3"), "T3", "A", "Alb", TimeSpan.FromMinutes(3))
+        };
+        var options = new AudioTranscodeOptions { ConvertMp4ToM4a = true, ConvertFlacToMp3 = true };
+        var space = new DeviceStorageSpace(true, 10_000L, 2_000L);
+
+        // Act
+        var precheck = sut.BuildTransferPrecheckSummary(tracks, options, space, _ => 1_000L);
+
+        // Assert
+        Assert.Equal(3, precheck.TotalTrackCount);
+        Assert.Equal(3_000L, precheck.RequiredBytes);
+        Assert.True(precheck.IsInsufficientSpace);
+        Assert.Equal(1, precheck.Mp4ToM4aCount);
+        Assert.Equal(1, precheck.FlacToMp3Count);
+        Assert.Equal(1, precheck.CopyOnlyCount);
+    }
+
+    /// <summary>
+    /// BuildDeviceAudioIndexAsync と EvaluateTracksOnDevice がデバイス既存曲を正確に判定することを検証します。
+    /// </summary>
+    /// <returns>非同期タスク</returns>
+    [Fact]
+    public async Task BuildDeviceAudioIndexAsyncおよびEvaluateTracksOnDevice_既存曲存在時_該当トラックのみOnDeviceと判定すること()
+    {
+        // Arrange
+        var mockRepo = new Mock<IDataTransferRepository>();
+        var mockClient = new Mock<IDeviceStorageClient>();
+        mockClient.Setup(c => c.Kind).Returns(ConnectedDeviceKind.Mtp);
+        mockClient.Setup(c => c.IsConnected).Returns(true);
+        mockClient.Setup(c => c.GetDirectories(@"\Music")).Returns(new[] { @"\Music\ArtistA" });
+        mockClient.Setup(c => c.GetDirectories(@"\Music\ArtistA")).Returns(new[] { @"\Music\ArtistA\AlbumA" });
+        mockClient.Setup(c => c.GetDirectories(@"\Music\ArtistA\AlbumA")).Returns(Array.Empty<string>());
+        mockClient.Setup(c => c.GetFiles(@"\Music")).Returns(Array.Empty<string>());
+        mockClient.Setup(c => c.GetFiles(@"\Music\ArtistA")).Returns(Array.Empty<string>());
+        mockClient.Setup(c => c.GetFiles(@"\Music\ArtistA\AlbumA")).Returns(new[] { @"\Music\ArtistA\AlbumA\01_Song.mp3" });
+
+        var existingTrack = new Track(TrackId.New(), AudioPath.Create(@"C:\Lib\01_Song.flac"), "Song1", "ArtistA", "AlbumA", TimeSpan.FromMinutes(3));
+        var newTrack = new Track(TrackId.New(), AudioPath.Create(@"C:\Lib\02_New.flac"), "Song2", "ArtistA", "AlbumA", TimeSpan.FromMinutes(3));
+        var album = new Album("AlbumA", "ArtistA", tracks: new[] { existingTrack, newTrack });
+
+        var sut = new DataTransferApplicationService(mockRepo.Object);
+
+        // Act
+        var index = await sut.BuildDeviceAudioIndexAsync(mockClient.Object, ConnectedDeviceKind.Mtp, @"\", @"\Music", new[] { album });
+        var onDevice = sut.EvaluateTracksOnDevice(new[] { album }, index);
+
+        // Assert
+        Assert.Contains(existingTrack, onDevice);
+        Assert.DoesNotContain(newTrack, onDevice);
+    }
+
+    /// <summary>
+    /// TransferTracksToDeviceAsync が重複スキップ・形式変換・LRC 同梱を正しく行うことを検証します。
+    /// </summary>
+    /// <returns>非同期タスク</returns>
+    [Fact]
+    public async Task TransferTracksToDeviceAsync_重複スキップ変換LRC同梱時_期待通りに動作すること()
+    {
+        // Arrange
+        string tempRoot = Path.Combine(Path.GetTempPath(), $"AE_DeviceTransfer_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempRoot);
+        string srcExisting = Path.Combine(tempRoot, "01_Exist.mp3");
+        string srcNew = Path.Combine(tempRoot, "02_New.flac");
+        string srcNewLrc = Path.Combine(tempRoot, "02_New.lrc");
+        string transcodedMp3 = Path.Combine(tempRoot, "02_New.mp3");
+        File.WriteAllText(srcExisting, "a");
+        File.WriteAllText(srcNew, "flac");
+        File.WriteAllText(srcNewLrc, "[00:01.00]hello");
+        File.WriteAllText(transcodedMp3, "mp3");
+
+        try
+        {
+            var t1 = new Track(TrackId.New(), AudioPath.Create(srcExisting), "Exist", "Artist", "Album", TimeSpan.FromMinutes(3));
+            var t2 = new Track(TrackId.New(), AudioPath.Create(srcNew), "New", "Artist", "Album", TimeSpan.FromMinutes(3));
+            var album = new Album("Album", "Artist", tracks: new[] { t1, t2 });
+
+            var uploaded = new List<(string Src, string Dest)>();
+            var mockClient = new Mock<IDeviceStorageClient>();
+            mockClient.Setup(c => c.Kind).Returns(ConnectedDeviceKind.Mtp);
+            mockClient.Setup(c => c.IsConnected).Returns(true);
+            mockClient.Setup(c => c.DirectoryExists(It.IsAny<string>())).Returns(true);
+            mockClient.Setup(c => c.GetFiles(@"\Music\Artist\Album")).Returns(new[] { @"\Music\Artist\Album\01_Exist.mp3" });
+            mockClient.Setup(c => c.UploadFileAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+                .Callback<string, string, CancellationToken>((s, d, _) => uploaded.Add((s, d)))
+                .Returns(Task.CompletedTask);
+
+            var mockTranscoder = new Mock<IAudioTranscodeService>();
+            mockTranscoder.Setup(t => t.ResolveTargetFileName(srcExisting, It.IsAny<AudioTranscodeOptions>())).Returns("01_Exist.mp3");
+            mockTranscoder.Setup(t => t.ResolveTargetFileName(srcNew, It.IsAny<AudioTranscodeOptions>())).Returns("02_New.mp3");
+            mockTranscoder.Setup(t => t.NeedsTranscode(srcNew, It.IsAny<AudioTranscodeOptions>())).Returns(true);
+            using var prepared = new TranscodedAudioResult(srcNew, transcodedMp3, "02_New.mp3", wasTranscoded: true);
+            mockTranscoder.Setup(t => t.PrepareForTransferAsync(srcNew, It.IsAny<AudioTranscodeOptions>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(prepared);
+
+            var mockParser = new Mock<AudioEffector.Domain.Services.ILrcParser>();
+            mockParser.Setup(p => p.ClassifyOrigin(It.IsAny<string>())).Returns(LrcOriginType.ManualOrExternal);
+
+            var mockRepo = new Mock<IDataTransferRepository>();
+            var sut = new DataTransferApplicationService(mockRepo.Object, mockTranscoder.Object, lrcParser: mockParser.Object);
+
+            // Act
+            var summary = await sut.TransferTracksToDeviceAsync(
+                mockClient.Object,
+                new[] { t1, t2 },
+                new[] { album },
+                @"\Music",
+                new AudioTranscodeOptions { ConvertFlacToMp3 = true },
+                new LrcTransferOptions { TransferManualLrcFiles = true });
+
+            // Assert
+            Assert.Equal(1, summary.SuccessCount);
+            Assert.Equal(1, summary.SkippedCount);
+            Assert.Equal(0, summary.FailedCount);
+            Assert.Contains(uploaded, u => u.Src == transcodedMp3 && u.Dest == @"\Music\Artist\Album\02_New.mp3");
+            Assert.Contains(uploaded, u => u.Src == srcNewLrc && u.Dest == @"\Music\Artist\Album\02_New.lrc");
+        }
+        finally
+        {
+            if (Directory.Exists(tempRoot)) Directory.Delete(tempRoot, recursive: true);
+        }
+    }
+
+    /// <summary>
+    /// TransferTracksToDeviceAsync で途中キャンセルが発生した場合、不完全ファイルが削除され WasCancelled が true になることを検証します。
+    /// </summary>
+    /// <returns>非同期タスク</returns>
+    [Fact]
+    public async Task TransferTracksToDeviceAsync_途中キャンセル時_不完全ファイルを削除して中断すること()
+    {
+        // Arrange
+        string tempRoot = Path.Combine(Path.GetTempPath(), $"AE_DeviceCancel_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempRoot);
+        string src = Path.Combine(tempRoot, "01_Cancel.mp3");
+        File.WriteAllText(src, "audio");
+
+        try
+        {
+            using var cts = new CancellationTokenSource();
+            var track = new Track(TrackId.New(), AudioPath.Create(src), "Cancel", "Artist", "Album", TimeSpan.FromMinutes(3));
+            var album = new Album("Album", "Artist", tracks: new[] { track });
+
+            var mockClient = new Mock<IDeviceStorageClient>();
+            mockClient.Setup(c => c.Kind).Returns(ConnectedDeviceKind.Mtp);
+            mockClient.Setup(c => c.IsConnected).Returns(true);
+            mockClient.Setup(c => c.DirectoryExists(It.IsAny<string>())).Returns(true);
+            mockClient.Setup(c => c.GetFiles(It.IsAny<string>())).Returns(Array.Empty<string>());
+            mockClient.Setup(c => c.FileExists(@"\Music\Artist\Album\01_Cancel.mp3")).Returns(true);
+            mockClient.Setup(c => c.UploadFileAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+                .Callback(() => cts.Cancel())
+                .Returns(Task.CompletedTask);
+
+            var mockRepo = new Mock<IDataTransferRepository>();
+            var sut = new DataTransferApplicationService(mockRepo.Object);
+
+            // Act
+            var summary = await sut.TransferTracksToDeviceAsync(
+                mockClient.Object,
+                new[] { track },
+                new[] { album },
+                @"\Music",
+                cancellationToken: cts.Token);
+
+            // Assert
+            Assert.True(summary.WasCancelled);
+            Assert.Equal(0, summary.SuccessCount);
+            mockClient.Verify(c => c.DeleteFile(@"\Music\Artist\Album\01_Cancel.mp3"), Times.Once);
+        }
+        finally
+        {
+            if (Directory.Exists(tempRoot)) Directory.Delete(tempRoot, recursive: true);
+        }
+    }
+
+    /// <summary>
+    /// ScanDeviceAlbumsAsync と DeleteDeviceAlbumAsync がデバイス内アルバムを走査・整列し、削除時に空になった親アーティストフォルダも削除することを検証します。
+    /// </summary>
+    /// <returns>非同期タスク</returns>
+    [Fact]
+    public async Task ScanDeviceAlbumsAsyncおよびDeleteDeviceAlbumAsync_正常構成時_整列取得と空親フォルダ削除を行うこと()
+    {
+        // Arrange
+        var mockRepo = new Mock<IDataTransferRepository>();
+        var deletedDirs = new List<string>();
+        var mockClient = new Mock<IDeviceStorageClient>();
+        mockClient.Setup(c => c.Kind).Returns(ConnectedDeviceKind.Mtp);
+        mockClient.Setup(c => c.IsConnected).Returns(true);
+        mockClient.Setup(c => c.GetDirectories(@"\Music")).Returns(new[] { @"\Music\ArtistA" });
+        mockClient.Setup(c => c.GetDirectories(@"\Music\ArtistA")).Returns(new[] { @"\Music\ArtistA\AlbumA" });
+        mockClient.Setup(c => c.GetDirectories(@"\Music\ArtistA\AlbumA")).Returns(Array.Empty<string>());
+        mockClient.Setup(c => c.GetFiles(@"\Music")).Returns(Array.Empty<string>());
+        mockClient.Setup(c => c.GetFiles(@"\Music\ArtistA")).Returns(Array.Empty<string>());
+        mockClient.Setup(c => c.GetFiles(@"\Music\ArtistA\AlbumA")).Returns(new[]
+        {
+            @"\Music\ArtistA\AlbumA\10_Last.mp3",
+            @"\Music\ArtistA\AlbumA\2_Second.mp3"
+        });
+        mockClient.Setup(c => c.DeleteDirectory(It.IsAny<string>(), true))
+            .Callback<string, bool>((p, _) =>
+            {
+                deletedDirs.Add(p);
+                if (p == @"\Music\ArtistA\AlbumA")
+                {
+                    mockClient.Setup(x => x.GetDirectories(@"\Music\ArtistA")).Returns(Array.Empty<string>());
+                }
+            });
+
+        var sut = new DataTransferApplicationService(mockRepo.Object);
+
+        // Act
+        var albums = await sut.ScanDeviceAlbumsAsync(mockClient.Object, @"\Music");
+        await sut.DeleteDeviceAlbumAsync(mockClient.Object, albums[0]);
+
+        // Assert
+        Assert.Single(albums);
+        Assert.Equal("AlbumA", albums[0].Title);
+        Assert.Equal("2_Second.mp3", albums[0].Tracks[0].Title);
+        Assert.Equal("10_Last.mp3", albums[0].Tracks[1].Title);
+        Assert.Contains(@"\Music\ArtistA\AlbumA", deletedDirs);
+        Assert.Contains(@"\Music\ArtistA", deletedDirs);
+    }
+
+    /// <summary>
+    /// ImportTracksFromDeviceAsync が重複スキップ・安全なファイル名サニタイズ・正常ダウンロードを行うことを検証します。
+    /// </summary>
+    /// <returns>非同期タスク</returns>
+    [Fact]
+    public async Task ImportTracksFromDeviceAsync_重複既存ファイルと新規曲混在時_既存スキップと新規取り込みを行うこと()
+    {
+        // Arrange
+        string tempRoot = Path.Combine(Path.GetTempPath(), $"AE_ImportTest_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempRoot);
+        string existingDir = Path.Combine(tempRoot, "Artist", "Album");
+        Directory.CreateDirectory(existingDir);
+        string existingDest = Path.Combine(existingDir, "01_Exist.mp3");
+        File.WriteAllText(existingDest, "existing-content");
+
+        try
+        {
+            var album = new DeviceAlbum("Album", "Artist", @"\Music\Artist\Album");
+            var existingTrack = new DeviceTrack("01_Exist.mp3", "Artist", "Album", @"\Music\Artist\Album\01_Exist.mp3");
+            var newTrack = new DeviceTrack("02_Re:Zero.mp3", "Artist", "Album", @"\Music\Artist\Album\02_Re:Zero.mp3");
+
+            var mockClient = new Mock<IDeviceStorageClient>();
+            mockClient.Setup(c => c.Kind).Returns(ConnectedDeviceKind.Mtp);
+            mockClient.Setup(c => c.IsConnected).Returns(true);
+            mockClient.Setup(c => c.DownloadFileAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+                .Callback<string, string, CancellationToken>((_, dest, _) => File.WriteAllText(dest, "downloaded"))
+                .Returns(Task.CompletedTask);
+
+            var mockRepo = new Mock<IDataTransferRepository>();
+            var sut = new DataTransferApplicationService(mockRepo.Object);
+
+            // Act
+            var summary = await sut.ImportTracksFromDeviceAsync(
+                mockClient.Object,
+                @"\Music",
+                new[] { (album, existingTrack), (album, newTrack) },
+                tempRoot);
+
+            // Assert
+            Assert.Equal(1, summary.SuccessCount);
+            Assert.Equal(1, summary.SkippedCount);
+            Assert.Equal(0, summary.FailedCount);
+            Assert.Equal("existing-content", File.ReadAllText(existingDest));
+            Assert.True(File.Exists(Path.Combine(existingDir, "02_Re_Zero.mp3")));
+        }
+        finally
+        {
+            if (Directory.Exists(tempRoot)) Directory.Delete(tempRoot, recursive: true);
+        }
     }
 }
