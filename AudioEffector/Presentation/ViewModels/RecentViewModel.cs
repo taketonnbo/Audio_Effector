@@ -327,7 +327,7 @@ public sealed class RecentViewModel : ViewModelBase, IDisposable
             return;
         }
 
-        var tracks = FilteredEntries.Select(e => e.Track).ToList();
+        var tracks = FilteredEntries.Select(e => e.Model).ToList();
         var first = tracks[0];
         _audioService.SetPlaylist(tracks, first);
         PlaybackRequested?.Invoke(tracks, first, "最近再生した曲", $"{tracks.Count} 曲");
@@ -347,7 +347,7 @@ public sealed class RecentViewModel : ViewModelBase, IDisposable
         }
 
         var tracks = FilteredEntries.Count > 0
-            ? FilteredEntries.Select(e => e.Track).ToList()
+            ? FilteredEntries.Select(e => e.Model).ToList()
             : new List<Track> { track };
         if (!tracks.Contains(track))
         {
@@ -462,7 +462,8 @@ public sealed class RecentViewModel : ViewModelBase, IDisposable
         {
             if (trackMap.TryGetValue(entry.TrackId, out var resolvedTrack))
             {
-                _allEntries.Add(new RecentTrackItemViewModel(resolvedTrack, entry.PlayedAt));
+                var trackItem = _libraryViewModel.GetOrCreateTrackItem(resolvedTrack);
+                _allEntries.Add(new RecentTrackItemViewModel(trackItem, entry.PlayedAt));
             }
         }
     }
@@ -516,7 +517,7 @@ public sealed class RecentViewModel : ViewModelBase, IDisposable
         foreach (var entry in filtered)
         {
             FilteredEntries.Add(entry);
-            RecentTracks.Add(entry.Track);
+            RecentTracks.Add(entry.Model);
 
             if (_selectedEntry != null)
             {
@@ -630,7 +631,8 @@ public sealed class RecentViewModel : ViewModelBase, IDisposable
         }
 
         int previousCount = _allEntries.Count;
-        var previousTracks = _allEntries.Select(e => e.Track).ToList();
+        var previousTrackItems = _allEntries.Select(e => e.Track).ToList();
+        var previousModels = _allEntries.Select(e => e.Model).ToList();
         RebuildResolvedEntries();
 
         bool updated = previousCount != _allEntries.Count;
@@ -638,7 +640,8 @@ public sealed class RecentViewModel : ViewModelBase, IDisposable
         {
             for (int i = 0; i < _allEntries.Count; i++)
             {
-                if (!ReferenceEquals(previousTracks[i], _allEntries[i].Track))
+                if (!ReferenceEquals(previousTrackItems[i], _allEntries[i].Track) ||
+                    !ReferenceEquals(previousModels[i], _allEntries[i].Model))
                 {
                     updated = true;
                     break;
@@ -706,7 +709,8 @@ public sealed class RecentViewModel : ViewModelBase, IDisposable
     {
         return parameter switch
         {
-            RecentTrackItemViewModel entry => entry.Track,
+            RecentTrackItemViewModel entry => entry.Model,
+            TrackItemViewModel item => item.Model,
             Track track => track,
             _ => null,
         };
