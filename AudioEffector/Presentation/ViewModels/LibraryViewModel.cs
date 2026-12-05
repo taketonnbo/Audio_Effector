@@ -17,6 +17,7 @@ using AudioEffector.Domain.Services;
 using AudioEffector.Domain.ValueObjects;
 using AudioEffector.Presentation.Collections;
 using AudioEffector.Presentation.Services;
+using AudioEffector.Presentation.Settings;
 using AudioEffector.Presentation.Views;
 using Microsoft.Extensions.DependencyInjection;
 using PresentationAlbumArtLoader = AudioEffector.Presentation.AttachedProperties.AlbumArtLoader;
@@ -39,6 +40,7 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
     private readonly LibraryApplicationService _libraryService;
     private readonly IAudioService _audioService;
     private readonly ISettingsService _settingsService;
+    private readonly IUiSettingsService _uiSettingsService;
     private readonly IFileSystemService _fileSystemService;
     private readonly IDialogService _dialogService;
     private readonly IToastService? _toastService;
@@ -387,8 +389,8 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
     /// </summary>
     public void ReloadAlbumArtSize()
     {
-        AppSettings? settings = _settingsService.LoadSettings();
-        ApplyAlbumArtSize(settings?.AlbumArtSize ?? AlbumArtGridSize.Medium);
+        UiSettings? uiSettings = _uiSettingsService.LoadSettings();
+        ApplyAlbumArtSize(uiSettings?.AlbumArtSize ?? AlbumArtGridSize.Medium);
     }
 
     /// <summary>
@@ -568,6 +570,7 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
     /// <param name="dialogService">共通カスタムダイアログサービス（任意）</param>
     /// <param name="toastService">トースト通知サービス（任意）</param>
     /// <param name="fileSystemService">ファイルシステム操作サービス（任意）</param>
+    /// <param name="uiSettingsService">UI 設定サービス（任意）</param>
     [Microsoft.Extensions.DependencyInjection.ActivatorUtilitiesConstructor]
     public LibraryViewModel(
         LibraryApplicationService libraryService,
@@ -576,8 +579,9 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
         PlaylistViewModel? playlistViewModel = null,
         IDialogService? dialogService = null,
         IToastService? toastService = null,
-        IFileSystemService? fileSystemService = null)
-        : this(libraryService, audioService, settingsService, playlistViewModel, trackMetadataLoader: null, fileEnumerator: null, dialogService: dialogService, toastService: toastService, fileSystemService: fileSystemService)
+        IFileSystemService? fileSystemService = null,
+        IUiSettingsService? uiSettingsService = null)
+        : this(libraryService, audioService, settingsService, playlistViewModel, trackMetadataLoader: null, fileEnumerator: null, dialogService: dialogService, toastService: toastService, fileSystemService: fileSystemService, uiSettingsService: uiSettingsService)
     {
     }
 
@@ -593,6 +597,7 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
     /// <param name="dialogService">共通カスタムダイアログサービス（任意）</param>
     /// <param name="toastService">トースト通知サービス（任意）</param>
     /// <param name="fileSystemService">ファイルシステム操作サービス（任意）</param>
+    /// <param name="uiSettingsService">UI 設定サービス（任意）</param>
     public LibraryViewModel(
         LibraryApplicationService libraryService,
         IAudioService audioService,
@@ -602,11 +607,15 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
         Func<string, IEnumerable<string>>? fileEnumerator = null,
         IDialogService? dialogService = null,
         IToastService? toastService = null,
-        IFileSystemService? fileSystemService = null)
+        IFileSystemService? fileSystemService = null,
+        IUiSettingsService? uiSettingsService = null)
     {
         _libraryService = libraryService ?? throw new ArgumentNullException(nameof(libraryService));
         _audioService = audioService ?? throw new ArgumentNullException(nameof(audioService));
         _settingsService = settingsService ?? throw new ArgumentNullException(nameof(settingsService));
+        _uiSettingsService = uiSettingsService
+            ?? App.ServiceProvider?.GetService<IUiSettingsService>()
+            ?? new InMemoryUiSettingsService();
         _fileSystemService = fileSystemService ?? App.ServiceProvider?.GetService<IFileSystemService>() ?? DefaultFileSystemService.Instance;
         _dialogService = dialogService ?? new DialogService();
         _toastService = toastService ?? App.ServiceProvider?.GetService<IToastService>();
@@ -614,9 +623,10 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
         _fileEnumeratorOverride = fileEnumerator;
         Playlist = playlistViewModel;
         AppSettings? initialSettings = _settingsService.LoadSettings();
+        UiSettings? initialUiSettings = _uiSettingsService.LoadSettings();
         _currentLibraryPath = initialSettings?.LastLibraryPath;
-        _albumArtSize = initialSettings != null && Enum.IsDefined(initialSettings.AlbumArtSize)
-            ? initialSettings.AlbumArtSize
+        _albumArtSize = initialUiSettings != null && Enum.IsDefined(initialUiSettings.AlbumArtSize)
+            ? initialUiSettings.AlbumArtSize
             : AlbumArtGridSize.Medium;
         _selectedSortOptionItem = SortOptions[0];
 

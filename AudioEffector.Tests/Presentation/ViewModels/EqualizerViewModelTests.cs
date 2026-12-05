@@ -13,6 +13,7 @@ using AudioEffector.Domain.ValueObjects;
 using AudioEffector.Infrastructure.Ipc;
 using AudioEffector.Infrastructure.Repository;
 using AudioEffector.Presentation.Services;
+using AudioEffector.Presentation.Settings;
 using AudioEffector.Presentation.ViewModels;
 using AudioEffector.Tests.Presentation.Helpers;
 using Moq;
@@ -358,11 +359,19 @@ public sealed class EqualizerViewModelTests
     public void SelectTabCommand_タブ切替時_状態が切り替わり設定保存および復元が行われること()
     {
         // Arrange
-        _settingsServiceMock.Setup(s => s.LoadSettings()).Returns(new AppSettings
+        var persistedUiSettings = new UiSettings
         {
-            Volume = 0.5f,
             EqualizerSelectedTab = "Curve",
             ShowEqualizerSpectrumOverlay = false
+        };
+        var uiSettingsMock = new Mock<IUiSettingsService>();
+        uiSettingsMock.Setup(s => s.LoadSettings()).Returns(() => persistedUiSettings);
+        uiSettingsMock.Setup(s => s.UpdateSettings(It.IsAny<Action<UiSettings>>()))
+            .Callback<Action<UiSettings>>(action => action(persistedUiSettings));
+
+        _settingsServiceMock.Setup(s => s.LoadSettings()).Returns(new AppSettings
+        {
+            Volume = 0.5f
         });
 
         using var sut = new EqualizerViewModel(
@@ -370,7 +379,8 @@ public sealed class EqualizerViewModelTests
             _audioAppService,
             _eventBus,
             _settingsServiceMock.Object,
-            _legacyAudioServiceMock.Object);
+            _legacyAudioServiceMock.Object,
+            uiSettingsService: uiSettingsMock.Object);
 
         // Assert: 初期復元
         Assert.True(sut.IsCurveTabSelected);
@@ -384,8 +394,8 @@ public sealed class EqualizerViewModelTests
         // Assert
         Assert.True(sut.IsSlidersTabSelected);
         Assert.False(sut.IsCurveTabSelected);
-        Assert.Equal("Sliders", _persistedSettings.EqualizerSelectedTab);
-        Assert.True(_persistedSettings.ShowEqualizerSpectrumOverlay);
+        Assert.Equal("Sliders", persistedUiSettings.EqualizerSelectedTab);
+        Assert.True(persistedUiSettings.ShowEqualizerSpectrumOverlay);
     }
 
     /// <summary>

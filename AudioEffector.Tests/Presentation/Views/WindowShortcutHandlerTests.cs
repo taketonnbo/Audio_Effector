@@ -3,7 +3,7 @@ using System.Threading;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Threading;
-using AudioEffector.Domain.Entities;
+using AudioEffector.Presentation.Settings;
 using AudioEffector.Presentation.ViewModels;
 using AudioEffector.Presentation.Views;
 using Xunit;
@@ -229,7 +229,7 @@ public sealed class WindowShortcutHandlerTests
         // Arrange
         long nowMs = 1000;
         var sut = new WindowShortcutHandler(() => nowMs, 1.0);
-        sut.UpdateSettings(new AppSettings
+        sut.UpdateSettings(new UiSettings
         {
             StopShortcut = ShortcutKeyHelper.CreateConfig(Key.MediaPlayPause, ModifierKeys.Control)
         });
@@ -256,7 +256,7 @@ public sealed class WindowShortcutHandlerTests
         // Arrange
         long nowMs = 1000;
         var sut = new WindowShortcutHandler(() => nowMs, 1.0);
-        sut.UpdateSettings(new AppSettings
+        sut.UpdateSettings(new UiSettings
         {
             StopShortcut = ShortcutKeyHelper.CreateConfig(Key.MediaPlayPause, ModifierKeys.None)
         });
@@ -282,7 +282,7 @@ public sealed class WindowShortcutHandlerTests
             // Arrange
             long nowMs = 1000;
             var sut = new WindowShortcutHandler(() => nowMs, 1.0);
-            sut.UpdateSettings(new AppSettings
+            sut.UpdateSettings(new UiSettings
             {
                 PlayPauseShortcut = ShortcutKeyHelper.CreateConfig(Key.Space, ModifierKeys.None),
                 MuteShortcut = ShortcutKeyHelper.CreateConfig(Key.P, ModifierKeys.None)

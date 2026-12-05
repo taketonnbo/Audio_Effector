@@ -11,7 +11,7 @@ namespace AudioEffector.Application.ApplicationServices;
 public sealed class DataDirectoryMigrationService : IDataDirectoryMigrationService
 {
     /// <summary>
-    /// 保存先ディレクトリ管理対象のデータファイル名一覧（settings.json は既定フォルダに残すため含まない）
+    /// 保存先ディレクトリ管理対象のデータファイル名一覧（settings.json および ui_settings.json は既定フォルダに残すため含まない）
     /// </summary>
     public static readonly IReadOnlyList<string> DefaultManagedFileNames =
     [

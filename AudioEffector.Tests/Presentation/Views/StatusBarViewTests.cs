@@ -11,6 +11,7 @@ using AudioEffector.Domain.Events;
 using AudioEffector.Domain.Repositories;
 using AudioEffector.Domain.Services;
 using AudioEffector.Infrastructure.Library;
+using AudioEffector.Presentation.Settings;
 using AudioEffector.Presentation.ViewModels;
 using AudioEffector.Presentation.Views;
 using AudioEffector.Tests.Presentation.Helpers;
@@ -322,6 +323,7 @@ public sealed class StatusBarViewTests
         services.AddSingleton<IEventBus>(eventBus);
         services.AddSingleton<IUiDispatcher>(new ImmediateDispatcherStub());
         services.AddSingleton(settingsMock.Object);
+        services.AddSingleton<IUiSettingsService>(new InMemoryUiSettingsService());
         services.AddSingleton(audioServiceMock.Object);
         services.AddSingleton(new Mock<IAudioEngine>().Object);
         services.AddSingleton<IListeningStatsRepository>(new InMemoryListeningStatsRepositoryStub());

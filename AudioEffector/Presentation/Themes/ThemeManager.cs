@@ -1,7 +1,7 @@
 using System;
 using System.Linq;
 using System.Windows;
-using AudioEffector.Domain.Entities;
+using AudioEffector.Presentation.Settings;
 using Microsoft.Win32;
 
 namespace AudioEffector.Presentation.Themes;

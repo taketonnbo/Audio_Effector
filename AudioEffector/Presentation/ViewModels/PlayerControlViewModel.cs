@@ -17,6 +17,7 @@ using AudioEffector.Domain.Events;
 using AudioEffector.Domain.Services;
 using AudioEffector.Domain.ValueObjects;
 using AudioEffector.Presentation.Services;
+using AudioEffector.Presentation.Settings;
 using AudioEffector.Presentation.Views;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -715,6 +716,7 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
     /// <param name="dialogService">共通カスタムダイアログサービス（オプション）</param>
     /// <param name="metadataExtractor">メタデータ・カバーアート抽出器（オプション）</param>
     /// <param name="fileSystemService">ファイルシステム操作サービス（オプション）</param>
+    /// <param name="uiSettingsService">UI 設定サービス（オプション）</param>
     public PlayerControlViewModel(
         IAudioService audioService,
         IAudioEngine audioEngine,
@@ -725,7 +727,8 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
         IToastService? toastService = null,
         IDialogService? dialogService = null,
         IMetadataExtractor? metadataExtractor = null,
-        IFileSystemService? fileSystemService = null)
+        IFileSystemService? fileSystemService = null,
+        IUiSettingsService? uiSettingsService = null)
     {
         _audioService = audioService ?? throw new ArgumentNullException(nameof(audioService));
         ArgumentNullException.ThrowIfNull(audioEngine);
@@ -739,7 +742,10 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
         }
         else
         {
-            SpectrumAnalyzer = new SpectrumAnalyzerViewModel(audioService, audioEngine, settingsService);
+            IUiSettingsService resolvedUiSettings = uiSettingsService
+                ?? App.ServiceProvider?.GetService<IUiSettingsService>()
+                ?? new InMemoryUiSettingsService();
+            SpectrumAnalyzer = new SpectrumAnalyzerViewModel(audioService, audioEngine, resolvedUiSettings);
             _ownsSpectrumAnalyzer = true;
         }
         _toastService = toastService ?? App.ServiceProvider?.GetService<IToastService>();

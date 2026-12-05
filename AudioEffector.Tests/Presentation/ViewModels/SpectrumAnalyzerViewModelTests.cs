@@ -7,6 +7,7 @@ using AudioEffector.Application.Common;
 using AudioEffector.Domain.Entities;
 using AudioEffector.Domain.Services;
 using AudioEffector.Domain.ValueObjects;
+using AudioEffector.Presentation.Settings;
 using AudioEffector.Presentation.ViewModels;
 using Moq;
 using Xunit;
@@ -20,7 +21,7 @@ public class SpectrumAnalyzerViewModelTests
 {
     private readonly Mock<IAudioService> _audioServiceMock;
     private readonly Mock<IAudioEngine> _audioEngineMock;
-    private readonly Mock<ISettingsService> _settingsServiceMock;
+    private readonly Mock<IUiSettingsService> _settingsServiceMock;
 
     /// <summary>
     /// テストクラスの初期化を行います。
@@ -29,8 +30,8 @@ public class SpectrumAnalyzerViewModelTests
     {
         _audioServiceMock = new Mock<IAudioService>();
         _audioEngineMock = new Mock<IAudioEngine>();
-        _settingsServiceMock = new Mock<ISettingsService>();
-        _settingsServiceMock.Setup(s => s.LoadSettings()).Returns(new AppSettings());
+        _settingsServiceMock = new Mock<IUiSettingsService>();
+        _settingsServiceMock.Setup(s => s.LoadSettings()).Returns(new UiSettings());
     }
 
     /// <summary>
@@ -519,7 +520,7 @@ public class SpectrumAnalyzerViewModelTests
     public void スペクトラム表示設定_起動時復元と変更時の永続化が正しく動作すること()
     {
         // Arrange
-        var storedSettings = new AppSettings
+        var storedSettings = new UiSettings
         {
             SpectrumDisplayMode = "MidSide",
             ShowSpectrumPeakHold = false,
@@ -528,11 +529,11 @@ public class SpectrumAnalyzerViewModelTests
             ShowSpectrumLeftMeters = false,
             ShowSpectrumRightTelemetry = false
         };
-        var settingsMock = new Mock<ISettingsService>();
+        var settingsMock = new Mock<IUiSettingsService>();
         settingsMock.Setup(s => s.LoadSettings()).Returns(() => storedSettings);
         settingsMock
-            .Setup(s => s.UpdateSettings(It.IsAny<Action<AppSettings>>()))
-            .Callback<Action<AppSettings>>(action => action(storedSettings));
+            .Setup(s => s.UpdateSettings(It.IsAny<Action<UiSettings>>()))
+            .Callback<Action<UiSettings>>(action => action(storedSettings));
 
         using var sut = new SpectrumAnalyzerViewModel(
             _audioServiceMock.Object,
@@ -566,20 +567,20 @@ public class SpectrumAnalyzerViewModelTests
     public async Task SpectrumBackgroundOpacity_起動時復元とクランプおよびオーバーレイ不透明度算出とデバウンス永続化が正しく動作すること()
     {
         // Arrange
-        var storedSettings = new AppSettings
+        var storedSettings = new UiSettings
         {
             SpectrumBackgroundOpacity = 0.6
         };
         int asyncSaveCount = 0;
         var asyncSaveCompleted = new TaskCompletionSource<double>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var settingsMock = new Mock<ISettingsService>();
+        var settingsMock = new Mock<IUiSettingsService>();
         settingsMock.Setup(s => s.LoadSettings()).Returns(() => storedSettings);
         settingsMock
-            .Setup(s => s.UpdateSettings(It.IsAny<Action<AppSettings>>()))
-            .Callback<Action<AppSettings>>(action => action(storedSettings));
+            .Setup(s => s.UpdateSettings(It.IsAny<Action<UiSettings>>()))
+            .Callback<Action<UiSettings>>(action => action(storedSettings));
         settingsMock
-            .Setup(s => s.UpdateSettingsAsync(It.IsAny<Action<AppSettings>>(), It.IsAny<CancellationToken>()))
-            .Returns<Action<AppSettings>, CancellationToken>((action, _) =>
+            .Setup(s => s.UpdateSettingsAsync(It.IsAny<Action<UiSettings>>(), It.IsAny<CancellationToken>()))
+            .Returns<Action<UiSettings>, CancellationToken>((action, _) =>
             {
                 Interlocked.Increment(ref asyncSaveCount);
                 action(storedSettings);
@@ -613,7 +614,7 @@ public class SpectrumAnalyzerViewModelTests
             Assert.Equal(0.0, sut.SpectrumBackgroundOverlayOpacity, precision: 6);
             Assert.Contains(nameof(SpectrumAnalyzerViewModel.SpectrumBackgroundOpacity), notifiedProperties);
             Assert.Contains(nameof(SpectrumAnalyzerViewModel.SpectrumBackgroundOverlayOpacity), notifiedProperties);
-            settingsMock.Verify(s => s.UpdateSettings(It.IsAny<Action<AppSettings>>()), Times.Never);
+            settingsMock.Verify(s => s.UpdateSettings(It.IsAny<Action<UiSettings>>()), Times.Never);
 
             double persistedValue = await asyncSaveCompleted.Task.WaitAsync(TimeSpan.FromSeconds(3));
             Assert.Equal(1.0, persistedValue, precision: 6);
@@ -621,12 +622,12 @@ public class SpectrumAnalyzerViewModelTests
 
             // Act & Assert 3: NaN 指定時は既定値へフォールバックし、デバウンス完了前に Dispose した場合は同期フラッシュで保存されること
             sut.SpectrumBackgroundOpacity = double.NaN;
-            Assert.Equal(AppSettings.DefaultSpectrumBackgroundOpacity, sut.SpectrumBackgroundOpacity, precision: 6);
-            Assert.Equal(1.0 - AppSettings.DefaultSpectrumBackgroundOpacity, sut.SpectrumBackgroundOverlayOpacity, precision: 6);
+            Assert.Equal(UiSettings.DefaultSpectrumBackgroundOpacity, sut.SpectrumBackgroundOpacity, precision: 6);
+            Assert.Equal(1.0 - UiSettings.DefaultSpectrumBackgroundOpacity, sut.SpectrumBackgroundOverlayOpacity, precision: 6);
 
             sut.Dispose();
-            Assert.Equal(AppSettings.DefaultSpectrumBackgroundOpacity, storedSettings.SpectrumBackgroundOpacity, precision: 6);
-            settingsMock.Verify(s => s.UpdateSettings(It.IsAny<Action<AppSettings>>()), Times.Once);
+            Assert.Equal(UiSettings.DefaultSpectrumBackgroundOpacity, storedSettings.SpectrumBackgroundOpacity, precision: 6);
+            settingsMock.Verify(s => s.UpdateSettings(It.IsAny<Action<UiSettings>>()), Times.Once);
         }
         finally
         {
@@ -641,12 +642,12 @@ public class SpectrumAnalyzerViewModelTests
     public void Dispose_再生中かつ未保存設定ありの時_タイマー停止とPoll無効化および設定フラッシュが実行されること()
     {
         // Arrange
-        var storedSettings = new AppSettings();
-        var settingsMock = new Mock<ISettingsService>();
+        var storedSettings = new UiSettings();
+        var settingsMock = new Mock<IUiSettingsService>();
         settingsMock.Setup(s => s.LoadSettings()).Returns(() => storedSettings);
         settingsMock
-            .Setup(s => s.UpdateSettings(It.IsAny<Action<AppSettings>>()))
-            .Callback<Action<AppSettings>>(action => action(storedSettings));
+            .Setup(s => s.UpdateSettings(It.IsAny<Action<UiSettings>>()))
+            .Callback<Action<UiSettings>>(action => action(storedSettings));
 
         using var stubAudio = new StubPullSpectrumAudioService();
         var sut = new SpectrumAnalyzerViewModel(
@@ -668,7 +669,7 @@ public class SpectrumAnalyzerViewModelTests
         Assert.False(sut.IsSpectrumTimerRunning);
         Assert.False(sut.PollSpectrumOnce());
         Assert.Equal(0.75, storedSettings.SpectrumBackgroundOpacity, precision: 6);
-        settingsMock.Verify(s => s.UpdateSettings(It.IsAny<Action<AppSettings>>()), Times.Once);
+        settingsMock.Verify(s => s.UpdateSettings(It.IsAny<Action<UiSettings>>()), Times.Once);
     }
 
     private sealed class StubPullSpectrumAudioService : IAudioService

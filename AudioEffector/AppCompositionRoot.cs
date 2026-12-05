@@ -8,6 +8,7 @@ using AudioEffector.Infrastructure;
 using AudioEffector.Infrastructure.Library;
 using AudioEffector.Infrastructure.Windows;
 using AudioEffector.Presentation.Services;
+using AudioEffector.Presentation.Settings;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
@@ -28,6 +29,7 @@ internal static class AppCompositionRoot
         typeof(IUiDispatcher),
         typeof(ISettingsRepository),
         typeof(ISettingsService),
+        typeof(IUiSettingsService),
         typeof(IAudioEngine),
         typeof(IAudioService),
         typeof(ITrackRepository),
@@ -73,6 +75,20 @@ internal static class AppCompositionRoot
         services.AddInfrastructureServices(existingDataDirectoryProvider?.DataDirectory);
         services.AddApplicationServices();
         services.Replace(ServiceDescriptor.Singleton<IUiDispatcher, WpfUiDispatcher>());
+        // 部分スタブ構成（単体テストで ISettingsService のみモック登録し IUiSettingsService 未登録の場合）では
+        // 実 %APPDATA% の ui_settings.json への意図しない読み書きを防ぐためインメモリ実装へフォールバックする
+        bool isMockedSettingsOnly = existingProvider != null
+            && existingProvider.GetService<IUiSettingsService>() == null
+            && existingProvider.GetService<ISettingsService>() is { } existingSettings
+            && existingSettings is not SettingsApplicationService;
+        if (isMockedSettingsOnly)
+        {
+            services.TryAddSingleton<IUiSettingsService>(_ => new InMemoryUiSettingsService());
+        }
+        else
+        {
+            services.TryAddSingleton<IUiSettingsService, UiSettingsService>();
+        }
         services.TryAddSingleton<IDialogService, DialogService>();
         services.TryAddSingleton<IToastService, ToastService>();
 

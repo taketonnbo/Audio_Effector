@@ -106,3 +106,4 @@
 - エンティティカプセル化同期（#819）: `PlayerControlViewModel` の再生状態更新を `Track.SetPlaying` ドメインメソッド経由へ統一（UI 仕様への変更なし）。
 
 - レイヤー境界分離同期（#820）: `PlayerControlViewModel` / `NowPlayingViewModel` のアートワーク読込を `IMetadataExtractor` / `IAlbumArtLoader` ポート経由へ移譲（UI 仕様への変更なし）。
+- UI設定分離同期（#815）: `PlayerControlViewModel`・ショートカット関連クラスの UI 設定参照先を `AudioEffector.Presentation.Settings`（`IUiSettingsService` / `UiSettings`）へ分離（UI 仕様への変更なし）。

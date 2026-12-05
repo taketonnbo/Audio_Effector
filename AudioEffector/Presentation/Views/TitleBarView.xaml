@@ -3,7 +3,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-             xmlns:domain="clr-namespace:AudioEffector.Domain.Entities;assembly=AudioEffector.Domain"
+             xmlns:settings="clr-namespace:AudioEffector.Presentation.Settings"
              xmlns:vm="clr-namespace:AudioEffector.Presentation.ViewModels"
              mc:Ignorable="d"
              Height="36"
@@ -135,17 +135,17 @@
                                           Header="自動展開（ホバー時に展開）"
                                           IsChecked="{Binding IsSidebarAutoExpand, Mode=OneWay, FallbackValue=True}"
                                           Command="{Binding SetSidebarModeCommand}"
-                                          CommandParameter="{x:Static domain:SidebarDisplayMode.AutoExpand}"/>
+                                          CommandParameter="{x:Static settings:SidebarDisplayMode.AutoExpand}"/>
                                 <MenuItem x:Name="ViewSidebarModeExpandedMenuItem"
                                           Header="常時展開（固定）"
                                           IsChecked="{Binding IsSidebarPinned, Mode=OneWay, FallbackValue=False}"
                                           Command="{Binding SetSidebarModeCommand}"
-                                          CommandParameter="{x:Static domain:SidebarDisplayMode.PinnedExpanded}"/>
+                                          CommandParameter="{x:Static settings:SidebarDisplayMode.PinnedExpanded}"/>
                                 <MenuItem x:Name="ViewSidebarModeCollapsedMenuItem"
                                           Header="常時閉（折りたたみ固定）"
                                           IsChecked="{Binding IsSidebarCollapsedPinned, Mode=OneWay, FallbackValue=False}"
                                           Command="{Binding SetSidebarModeCommand}"
-                                          CommandParameter="{x:Static domain:SidebarDisplayMode.PinnedCollapsed}"/>
+                                          CommandParameter="{x:Static settings:SidebarDisplayMode.PinnedCollapsed}"/>
                             </MenuItem>
                             <MenuItem x:Name="ViewRightPanelMenuItem"
                                       Header="右側情報パネル"
@@ -389,10 +389,10 @@
                             <Style TargetType="ToggleButton" BasedOn="{StaticResource TitleBarIconToggleButtonStyle}">
                                 <Setter Property="ToolTip" Value="左サイドバー: 自動展開（クリックで常時展開）"/>
                                 <Style.Triggers>
-                                    <DataTrigger Binding="{Binding SidebarMode}" Value="{x:Static domain:SidebarDisplayMode.PinnedExpanded}">
+                                    <DataTrigger Binding="{Binding SidebarMode}" Value="{x:Static settings:SidebarDisplayMode.PinnedExpanded}">
                                         <Setter Property="ToolTip" Value="左サイドバー: 常時展開（クリックで常時閉）"/>
                                     </DataTrigger>
-                                    <DataTrigger Binding="{Binding SidebarMode}" Value="{x:Static domain:SidebarDisplayMode.PinnedCollapsed}">
+                                    <DataTrigger Binding="{Binding SidebarMode}" Value="{x:Static settings:SidebarDisplayMode.PinnedCollapsed}">
                                         <Setter Property="ToolTip" Value="左サイドバー: 常時閉（クリックで自動展開）"/>
                                     </DataTrigger>
                                 </Style.Triggers>
@@ -407,7 +407,7 @@
                                 <Style TargetType="Path">
                                     <Setter Property="Data" Value="M3,4 H21 V20 H3 V4 Z M10,6 V18 H19 V6 H10 Z"/>
                                     <Style.Triggers>
-                                        <DataTrigger Binding="{Binding SidebarMode}" Value="{x:Static domain:SidebarDisplayMode.PinnedCollapsed}">
+                                        <DataTrigger Binding="{Binding SidebarMode}" Value="{x:Static settings:SidebarDisplayMode.PinnedCollapsed}">
                                             <Setter Property="Data" Value="M3,4 H21 V20 H3 V4 Z M7,6 V18 H19 V6 H7 Z M15,9 L11,12 L15,15 V9 Z"/>
                                         </DataTrigger>
                                     </Style.Triggers>

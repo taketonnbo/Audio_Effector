@@ -25,7 +25,7 @@ public static class SourceViewLoader
         if (view is not ("MainWindow" or "SettingsDialog" or "DeviceManagerDialog" or "InputBox" or "PlaylistSelectionDialog" or "MiniPlayerWindow"))
             Application.Current.Resources.MergedDictionaries.Add(LoadResources("AudioEffector/Presentation/Views/MainWindow.xaml"));
         if (view == "ShortcutInputBox")
-            return new AudioEffector.Presentation.Views.ShortcutInputBox { Label = "再生 / 一時停止", Shortcut = new AudioEffector.Domain.Entities.AppSettings().PlayPauseShortcut };
+            return new AudioEffector.Presentation.Views.ShortcutInputBox { Label = "再生 / 一時停止", Shortcut = new AudioEffector.Presentation.Settings.UiSettings().PlayPauseShortcut };
         var element = (FrameworkElement)XamlReader.Parse(Prepare(XDocument.Load(path)).ToString());
         element.DataContext = SampleData.Create(options.State);
         if (view == "SidebarControl" && options.State == "expanded" && element.FindName("RootBorder") is Border sidebar) sidebar.Width = 200;

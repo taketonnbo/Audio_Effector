@@ -3,7 +3,7 @@ using System.Threading;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Threading;
-using AudioEffector.Domain.Entities;
+using AudioEffector.Presentation.Settings;
 using AudioEffector.Presentation.Views;
 using Xunit;
 
@@ -229,7 +229,7 @@ public sealed class ShortcutKeyHelperTests
         """;
 
         // Act
-        AppSettings? settings = System.Text.Json.JsonSerializer.Deserialize<AppSettings>(legacyJson);
+        UiSettings? settings = System.Text.Json.JsonSerializer.Deserialize<UiSettings>(legacyJson);
 
         // Assert
         Assert.NotNull(settings);

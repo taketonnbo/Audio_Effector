@@ -11,7 +11,7 @@ using AudioEffector.Domain.Repositories;
 namespace AudioEffector.Application.ApplicationServices;
 
 /// <summary>
-/// アプリケーション設定（テーマ、ウィンドウ状態、各種オプション）の読み込み・保存を統括するアプリケーションサービス
+/// アプリケーションのドメイン・オーディオ・システム設定の読み込み・保存を統括するアプリケーションサービス
 /// </summary>
 public class SettingsApplicationService : ISettingsService, IDisposable
 {
@@ -274,13 +274,10 @@ public class SettingsApplicationService : ISettingsService, IDisposable
 
     private static AppSettings CloneSettings(AppSettings source) => new()
     {
-        Theme = source.Theme,
-        AlbumArtSize = source.AlbumArtSize,
         LastLibraryPath = source.LastLibraryPath,
         QuickAccessFolders = CloneQuickAccessFolders(source.QuickAccessFolders),
         RecentScannedFolders = CloneRecentScannedFolders(source.RecentScannedFolders),
         DetectMetadataChangesOnRescan = source.DetectMetadataChangesOnRescan,
-        LeftColumnWidth = source.LeftColumnWidth,
         Volume = source.Volume,
         EnableNormalize = source.EnableNormalize,
         AutoPlayNextAlbum = source.AutoPlayNextAlbum,
@@ -293,19 +290,14 @@ public class SettingsApplicationService : ISettingsService, IDisposable
         FollowSourceSampleRate = source.FollowSourceSampleRate,
         DsdOutputMode = source.DsdOutputMode,
         LastUsedEffectPreset = source.LastUsedEffectPreset,
-        MiniPlayerTopmostBehavior = source.MiniPlayerTopmostBehavior,
-        DisableMiniPlayerOnMinimize = source.DisableMiniPlayerOnMinimize,
-        MiniPlayerDesignStyle = source.MiniPlayerDesignStyle,
-        MiniPlayerRotateAlbumArt = source.MiniPlayerRotateAlbumArt,
-        MiniPlayerTop = source.MiniPlayerTop,
-        MiniPlayerLeft = source.MiniPlayerLeft,
-        PlayPauseShortcut = CloneShortcut(source.PlayPauseShortcut),
-        StopShortcut = CloneShortcut(source.StopShortcut),
-        NextShortcut = CloneShortcut(source.NextShortcut),
-        PreviousShortcut = CloneShortcut(source.PreviousShortcut),
-        MuteShortcut = CloneShortcut(source.MuteShortcut),
-        VolumeUpShortcut = CloneShortcut(source.VolumeUpShortcut),
-        VolumeDownShortcut = CloneShortcut(source.VolumeDownShortcut),
+        IsEqualizerEnabled = source.IsEqualizerEnabled,
+        EqualizerPreampDb = source.EqualizerPreampDb,
+        EnableEqualizerAutoGain = source.EnableEqualizerAutoGain,
+        EnableEqualizerLimiter = source.EnableEqualizerLimiter,
+        EnableEqualizerAutoSwitch = source.EnableEqualizerAutoSwitch,
+        EqualizerDevicePresetMappings = CloneStringDictionary(source.EqualizerDevicePresetMappings),
+        EqualizerTagPresetMappings = CloneStringDictionary(source.EqualizerTagPresetMappings),
+        EqualizerGenrePresetMappings = CloneStringDictionary(source.EqualizerGenrePresetMappings),
         DataDirectoryPath = source.DataDirectoryPath,
         LogLevel = source.LogLevel,
         LogDirectoryPath = source.LogDirectoryPath,
@@ -316,20 +308,14 @@ public class SettingsApplicationService : ISettingsService, IDisposable
         TransferManualLrcFiles = source.TransferManualLrcFiles,
         TransferTextAlignedLrcFiles = source.TransferTextAlignedLrcFiles,
         TransferTranscribedLrcFiles = source.TransferTranscribedLrcFiles,
-        DeviceDefaultTransferFolders = source.DeviceDefaultTransferFolders is not null
-            ? new Dictionary<string, string>(source.DeviceDefaultTransferFolders, StringComparer.OrdinalIgnoreCase)
-            : new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase),
-        DefaultTabBackground = source.DefaultTabBackground?.Clone() ?? new TabBackgroundConfig(),
-        TabBackgrounds = CloneTabBackgrounds(source.TabBackgrounds),
+        DeviceDefaultTransferFolders = CloneStringDictionary(source.DeviceDefaultTransferFolders),
         ShuffleSettings = source.ShuffleSettings?.Clone() ?? new ShuffleSettings(),
-        SpectrumDisplayMode = string.IsNullOrWhiteSpace(source.SpectrumDisplayMode) ? "Bars" : source.SpectrumDisplayMode,
-        ShowSpectrumPeakHold = source.ShowSpectrumPeakHold,
-        ShowSpectrumDbGrid = source.ShowSpectrumDbGrid,
-        ShowSpectrumHeaderTelemetry = source.ShowSpectrumHeaderTelemetry,
-        ShowSpectrumLeftMeters = source.ShowSpectrumLeftMeters,
-        ShowSpectrumRightTelemetry = source.ShowSpectrumRightTelemetry,
-        SpectrumBackgroundOpacity = source.SpectrumBackgroundOpacity,
     };
+
+    private static Dictionary<string, string> CloneStringDictionary(Dictionary<string, string>? source) =>
+        source is not null
+            ? new Dictionary<string, string>(source, StringComparer.OrdinalIgnoreCase)
+            : new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
     private static List<QuickAccessFolderEntry> CloneQuickAccessFolders(List<QuickAccessFolderEntry>? source)
     {
@@ -364,31 +350,6 @@ public class SettingsApplicationService : ISettingsService, IDisposable
 
         return cloned;
     }
-
-    private static Dictionary<string, TabBackgroundConfig> CloneTabBackgrounds(Dictionary<string, TabBackgroundConfig>? source)
-    {
-        var cloned = new Dictionary<string, TabBackgroundConfig>(StringComparer.OrdinalIgnoreCase);
-        if (source is not null)
-        {
-            foreach (var kvp in source)
-            {
-                if (!string.IsNullOrWhiteSpace(kvp.Key) && kvp.Value is not null)
-                {
-                    cloned[kvp.Key.Trim()] = kvp.Value.Clone();
-                }
-            }
-        }
-
-        return cloned;
-    }
-
-    private static ShortcutKeyConfig CloneShortcut(ShortcutKeyConfig? source) => source is null
-        ? new ShortcutKeyConfig()
-        : new ShortcutKeyConfig
-        {
-            Key = source.Key,
-            Modifiers = source.Modifiers,
-        };
 
     /// <summary>
     /// 指定されたキーの設定値を取得します（型変換対応）

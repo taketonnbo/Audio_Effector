@@ -2,7 +2,7 @@ using System;
 using System.Diagnostics;
 using System.Windows;
 using System.Windows.Input;
-using AudioEffector.Domain.Entities;
+using AudioEffector.Presentation.Settings;
 
 namespace AudioEffector.Presentation.Views;
 
@@ -22,7 +22,7 @@ public sealed class WindowShortcutHandler
 
     private readonly Func<long> _timestampProvider;
     private readonly double _ticksPerMillisecond;
-    private AppSettings _settings = new();
+    private UiSettings _settings = new();
     private Key _lastMediaKey = Key.None;
     private MediaKeySource _lastMediaKeySource = MediaKeySource.None;
     private long _lastMediaKeyTimestamp;
@@ -49,10 +49,10 @@ public sealed class WindowShortcutHandler
     /// <summary>
     /// 現在のショートカット設定を更新します
     /// </summary>
-    /// <param name="settings">アプリケーション設定</param>
-    public void UpdateSettings(AppSettings? settings)
+    /// <param name="settings">UI 設定</param>
+    public void UpdateSettings(UiSettings? settings)
     {
-        _settings = settings ?? new AppSettings();
+        _settings = settings ?? new UiSettings();
     }
 
     /// <summary>

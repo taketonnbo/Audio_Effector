@@ -10,6 +10,7 @@ using System.Windows.Threading;
 using AudioEffector.Application.ApplicationServices;
 using AudioEffector.Domain.Entities;
 using AudioEffector.Presentation.Services;
+using AudioEffector.Presentation.Settings;
 using AudioEffector.Presentation.ViewModels;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -43,6 +44,7 @@ public partial class MainWindow : Window
     private const int SIZE_MAXIMIZED = 2;
 
     private readonly ISettingsService _settingsService;
+    private readonly IUiSettingsService _uiSettingsService;
     private readonly IDialogService _dialogService;
     private readonly WindowShortcutHandler _shortcutHandler = new();
     private readonly SeekSliderInteractionController _seekSliderController = new();
@@ -80,11 +82,15 @@ public partial class MainWindow : Window
             ? Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetService<ISettingsService>(App.ServiceProvider)
             : null)
             ?? viewModel.SettingsService;
+        _uiSettingsService = (App.ServiceProvider != null
+            ? Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetService<IUiSettingsService>(App.ServiceProvider)
+            : null)
+            ?? viewModel.UiSettingsService;
         _dialogService = dialogService
             ?? App.ServiceProvider?.GetService<IDialogService>()
             ?? new DialogService();
 
-        _shortcutHandler.UpdateSettings(_settingsService.LoadSettings());
+        _shortcutHandler.UpdateSettings(_uiSettingsService.LoadSettings());
         this.Loaded += MainWindow_Loaded;
     }
 
@@ -100,12 +106,12 @@ public partial class MainWindow : Window
         {
             DetachSettingsUpdatedHandler();
             _subscribedViewModel = vm;
-            _settingsUpdatedHandler = () => UpdateShortcuts(_settingsService.LoadSettings());
+            _settingsUpdatedHandler = () => UpdateShortcuts(_uiSettingsService.LoadSettings());
             _subscribedViewModel.SettingsUpdated += _settingsUpdatedHandler;
             _subscribedViewModel.SwitchToMiniPlayerRequested += OnSwitchToMiniPlayerRequested;
             _subscribedViewModel.ExitApplicationRequested += OnExitApplicationRequested;
         }
-        UpdateShortcuts(appSettings);
+        UpdateShortcuts(_uiSettingsService.LoadSettings());
     }
 
     private void DetachSettingsUpdatedHandler()
@@ -152,7 +158,7 @@ public partial class MainWindow : Window
         ShowMiniPlayer();
     }
 
-    private void UpdateShortcuts(AudioEffector.Domain.Entities.AppSettings settings)
+    private void UpdateShortcuts(UiSettings settings)
     {
         this.InputBindings.Clear();
         _shortcutHandler.UpdateSettings(settings);
@@ -573,7 +579,7 @@ public partial class MainWindow : Window
     {
         if (_miniPlayer == null)
         {
-            _miniPlayer = new MiniPlayerWindow();
+            _miniPlayer = new MiniPlayerWindow(_uiSettingsService);
             _miniPlayer.DataContext = this.DataContext;
             _miniPlayer.Closed += (_, _) => _miniPlayer = null;
         }
@@ -649,9 +655,9 @@ public partial class MainWindow : Window
     /// <summary>
     /// 最小化時にコンパクトプレイヤー（ミニプレイヤー）を表示すべきかどうかを判定します
     /// </summary>
-    /// <param name="settings">アプリケーション設定（null の場合は既定動作として表示する）</param>
+    /// <param name="settings">UI 設定（null の場合は既定動作として表示する）</param>
     /// <returns>コンパクトプレイヤーを表示する場合は true、OS標準のタスクバー最小化を維持する場合は false</returns>
-    public static bool ShouldShowMiniPlayerOnMinimize(AppSettings? settings) =>
+    public static bool ShouldShowMiniPlayerOnMinimize(UiSettings? settings) =>
         settings?.DisableMiniPlayerOnMinimize != true;
 
     /// <summary>
@@ -669,7 +675,7 @@ public partial class MainWindow : Window
 
         if (this.WindowState == WindowState.Minimized)
         {
-            if (!ShouldShowMiniPlayerOnMinimize(_settingsService.LoadSettings()))
+            if (!ShouldShowMiniPlayerOnMinimize(_uiSettingsService.LoadSettings()))
             {
                 return;
             }

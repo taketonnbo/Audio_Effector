@@ -79,7 +79,7 @@
 
 ## 6. アニメーションとインタラクション
 
-各入力は `TwoWay` バインディングで `SettingsViewModel` のプロパティSetterへ即時反映され、`settings.json` へ保存されると同時に以下の副作用がリアルタイム実行される：
+各入力は `TwoWay` バインディングで `SettingsViewModel` のプロパティSetterへ即時反映され、ドメイン／オーディオ／システム設定は `settings.json`（`ISettingsService`）、UI テーマ・外観・背景・ミニプレイヤー・ショートカット等のプレゼンテーション設定は `ui_settings.json`（`IUiSettingsService`、既存 `settings.json` からの初回自動移行対応、#815）へ保存されると同時に以下の副作用がリアルタイム実行される：
 - **テーマ変更**: `ThemeManager.ApplyTheme()` によりアプリ全体のテーマリソースを即時差し替え。
 - **サイドパネル各タブの背景変更 (Issue #130 / #579)**: `SettingsViewModel.TabBackgroundSettingsChanged` 経由で `MainViewModel.ApplyTabBackgroundSettings()` を即時呼び出し、メインウィンドウの背景表示へバックグラウンド非同期・世代番号ガード付きで反映する。設定画面プレビュー枠のぼかし半径スライダー操作時はキャッシュヒット時即時反映・ミス時 `50ms` UI デバウンスで縮小オフスクリーン事前ブラー画像を更新し、ディスク書き込みは UI スレッド上で `150ms` デバウンスしてタブ切替・ダイアログ終了時（`FlushPendingTabBackgroundSave()`）に確実に永続化する。
 - **アルバム一覧のアートサイズ変更 (Issue #190)**: `SettingsViewModel.AlbumArtSizeChanged` 経由で `MainViewModel` から `LibraryViewModel.ApplyAlbumArtSize()` を即時呼び出し、アルバム一覧グリッド表示のカード・アート・ソケットトレイ・再生ボタンサイズをリアルタイム更新する。

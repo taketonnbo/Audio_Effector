@@ -54,9 +54,9 @@ public static class SampleData
         var spectrumBorder = new SolidColorBrush(Color.FromArgb(230, 0, 229, 255));
         spectrumBorder.Freeze();
         root.SpectrumBorderBrush = spectrumBorder;
-        var settings = new AudioEffector.Domain.Entities.AppSettings();
+        var settings = new AudioEffector.Presentation.Settings.UiSettings();
         var properties = (IDictionary<string, object?>)root;
-        foreach (var property in settings.GetType().GetProperties().Where(p => p.PropertyType == typeof(AudioEffector.Domain.Entities.ShortcutKeyConfig))) properties[property.Name] = property.GetValue(settings);
+        foreach (var property in settings.GetType().GetProperties().Where(p => p.PropertyType == typeof(AudioEffector.Presentation.Settings.ShortcutKeyConfig))) properties[property.Name] = property.GetValue(settings);
         root.Library = root; root.Playlist = root; root.Folder = root; root.Equalizer = root; root.DeviceBrowser = root;
         return root;
     }

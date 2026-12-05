@@ -96,3 +96,4 @@
 - テーマトークン同期（#746）: `InputBox.xaml` のバリデーションエラー枠線・文言色を `DangerBrush` へ統一。
 - 共通スタイル同期（#750）: `InputBox.xaml` の重複ボタンスタイルを撤去し、`PrimaryButtonStyle` / `SecondaryButtonStyle` へ統一。
 - 共通スタイル同期（#751）: InputBox.xaml のローカル InputDialogTextBoxStyle を撤去して StandardTextBoxStyle へ統一（バリデーションエラー時は DangerBrush 枠線を維持）。
+- UI設定分離同期（#815）: `ShortcutInputBox` の `ShortcutKeyConfig` 参照先を `AudioEffector.Presentation.Settings` へ移設（文字入力ダイアログ仕様への変更なし）。

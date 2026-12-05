@@ -1,6 +1,6 @@
 using System;
 
-namespace AudioEffector.Domain.Entities;
+namespace AudioEffector.Presentation.Settings;
 
 /// <summary>
 /// サイドパネル各タブのメインコンテンツ領域に表示する背景の種類を表す列挙体
@@ -18,7 +18,7 @@ public enum TabBackgroundType
 }
 
 /// <summary>
-/// サイドパネル各タブの背景表示設定を保持するモデルクラス
+/// サイドパネル各タブの背景表示設定を保持するプレゼンテーション層モデルクラス
 /// </summary>
 public class TabBackgroundConfig
 {

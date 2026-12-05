@@ -119,3 +119,4 @@
 - リポジトリ集約化・エンティティカプセル化同期（#819）: `MainViewModel` における `RecentViewModel` への `IRecentTrackRepository` 注入統一および `Track` 状態更新のドメインメソッド移行（UI レイアウト仕様への変更なし）。
 
 - レイヤー境界分離同期（#820）: `MainViewModel` から Infrastructure 具象クラス直接生成・`TagLib`・直接ファイルシステム操作を撤廃し、`AppCompositionRoot` / `IMetadataExtractor` / `IFileSystemService` 経由へ統一（UI レイアウト仕様への変更なし）。
+- UI設定分離同期（#815）: `MainViewModel` / `MainWindow` のレイアウト・サイドバー・最前面・パンくず・ステータスバー・タブ背景・ショートカット設定を Presentation 層 `IUiSettingsService`（`UiSettings` / `ui_settings.json`）へ分離（UI レイアウト仕様への変更なし）。

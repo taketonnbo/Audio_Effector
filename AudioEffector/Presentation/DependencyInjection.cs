@@ -1,5 +1,6 @@
 ﻿using AudioEffector.Application.Common;
 using AudioEffector.Presentation.Services;
+using AudioEffector.Presentation.Settings;
 using AudioEffector.Presentation.ViewModels;
 using AudioEffector.Presentation.Views;
 using Microsoft.Extensions.DependencyInjection;
@@ -21,6 +22,9 @@ public static class DependencyInjection
     {
         // UI スレッドディスパッチャー（Infrastructure層のヘッドレス既定実装をWPF実装で上書き）
         services.Replace(ServiceDescriptor.Singleton<IUiDispatcher, WpfUiDispatcher>());
+
+        // プレゼンテーション層 UI 設定サービス（ui_settings.json 永続化・既存 settings.json からの自動移行対応）
+        services.AddSingleton<IUiSettingsService, UiSettingsService>();
 
         // 共通カスタムダイアログサービス
         services.AddSingleton<IDialogService, DialogService>();

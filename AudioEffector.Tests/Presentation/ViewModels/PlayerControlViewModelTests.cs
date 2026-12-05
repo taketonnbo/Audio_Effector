@@ -4,6 +4,7 @@ using AudioEffector.Application.ApplicationServices;
 using AudioEffector.Application.Common;
 using AudioEffector.Domain.Entities;
 using AudioEffector.Presentation.Services;
+using AudioEffector.Presentation.Settings;
 using AudioEffector.Presentation.ViewModels;
 using AudioEffector.Tests.Presentation.Helpers;
 using Moq;
@@ -1711,10 +1712,12 @@ public sealed class PlayerControlViewModelTests
     public void Dispose_外部注入SpectrumAnalyzer使用時_外部インスタンスは破棄されないこと()
     {
         // Arrange
+        var uiSettingsMock = new Mock<IUiSettingsService>();
+        uiSettingsMock.Setup(s => s.LoadSettings()).Returns(new UiSettings());
         using var externalSpectrum = new SpectrumAnalyzerViewModel(
             _audioServiceMock.Object,
             _audioEngineMock.Object,
-            _settingsServiceMock.Object);
+            uiSettingsMock.Object);
         var sut = new PlayerControlViewModel(
             _audioServiceMock.Object,
             _audioEngineMock.Object,

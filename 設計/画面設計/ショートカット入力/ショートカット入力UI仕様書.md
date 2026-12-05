@@ -2,7 +2,7 @@
 
 ## 1. 概要 (Overview)
 
-設定画面内で1つの機能にキーと修飾キーを割り当てる。対象はShortcutKeyConfig。
+設定画面内で1つの機能にキーと修飾キーを割り当てる。対象は Presentation 層の `ShortcutKeyConfig`（`AudioEffector.Presentation.Settings`、#815）。
 
 ## 2. 実装イメージ（モックアップ）
 

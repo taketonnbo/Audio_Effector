@@ -42,7 +42,7 @@
 
 ## 3. 画面配置とペインレイアウト
 
-クライアント領域の左端に `Panel.ZIndex=10` で配置する。`RootBorder` は格納幅 `50px`、展開・固定幅 `200px`。内側 Grid は幅 `200px`、上下余白 `10px`、行は `Auto / * / Auto`。表示・固定モードは `SidebarDisplayMode`（`DisplayMode` / `MainViewModel.SidebarMode` 連動・`AppSettings.SidebarMode` 永続化・旧 `AppSettings.IsSidebarPinned` 後方互換対応）の 3 状態で制御する（#678 / #731）：
+クライアント領域の左端に `Panel.ZIndex=10` で配置する。`RootBorder` は格納幅 `50px`、展開・固定幅 `200px`。内側 Grid は幅 `200px`、上下余白 `10px`、行は `Auto / * / Auto`。表示・固定モードは Presentation 層 `SidebarDisplayMode`（`DisplayMode` / `MainViewModel.SidebarMode` 連動・`UiSettings.SidebarMode` 永続化・旧 `IsSidebarPinned` 後方互換対応、#815）の 3 状態で制御する（#678 / #731）：
 - **自動展開（`AutoExpand`、既定）**: メイン本文の左余白は `50px` のままなので、ホバー展開した `150px` 分は本文にオーバーレイ表示される。
 - **常時展開（`PinnedExpanded`、`IsSidebarPinned = true`）**: `RootBorder` の幅を `200px` に固定し、`MainWindow.xaml` の本文ルート（`MainWorkspaceRootGrid`）の左余白も `200px` へ連動させることで、本文コンテンツと重ならずに常時展開表示する。
 - **常時閉（`PinnedCollapsed`、折りたたみ固定）**: `RootBorder` の幅を `50px` に固定し、`MainWorkspaceRootGrid` の左余白は `50px` のまま、マウスホバーしても自動展開しない。アイコンのみ表示されるため、このモード中のみ各ナビゲーション項目・設定ボタンの `ToolTip`（項目名）を有効化する。
