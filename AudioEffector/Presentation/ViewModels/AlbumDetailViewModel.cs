@@ -705,7 +705,7 @@ public sealed class AlbumDetailViewModel : ViewModelBase, IDisposable
 
             NotifyMetadataPropertiesChanged();
 
-            string newArtworkPath = Tracks.FirstOrDefault(t => !string.IsNullOrWhiteSpace(t.FilePath))?.FilePath ?? string.Empty;
+            string newArtworkPath = Tracks.FirstOrDefault(t => !t.FilePath.IsEmpty)?.FilePath.Value ?? string.Empty;
             if (!string.Equals(_loadedArtworkFilePath, newArtworkPath, StringComparison.OrdinalIgnoreCase))
             {
                 StartArtworkLoad(newArtworkPath);

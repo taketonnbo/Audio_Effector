@@ -3134,7 +3134,7 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
                     break;
                 }
 
-                string sourceFileName = Path.GetFileName(track.FilePath ?? string.Empty);
+                string sourceFileName = track.FilePath.FileName;
                 string displayTitle = !string.IsNullOrWhiteSpace(track.Title) ? track.Title : sourceFileName;
                 int currentDisplayIndex = processed + 1;
 
@@ -3557,7 +3557,7 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
                     break;
                 }
 
-                string sourceFileName = Path.GetFileName(track.FilePath ?? string.Empty);
+                string sourceFileName = track.FilePath.FileName;
                 string displayTitle = !string.IsNullOrWhiteSpace(track.Title) ? track.Title : sourceFileName;
                 int currentDisplayIndex = processed + 1;
 
@@ -3926,7 +3926,7 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
 
         foreach (var track in tracksToTransfer)
         {
-            string filePath = track.FilePath ?? string.Empty;
+            string filePath = track.FilePath.Value;
             requiredBytes += GetCachedFileSizeBytes(filePath);
 
             string ext = Path.GetExtension(filePath);

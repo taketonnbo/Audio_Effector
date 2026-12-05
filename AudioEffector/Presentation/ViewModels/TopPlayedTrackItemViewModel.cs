@@ -88,7 +88,7 @@ public sealed class TopPlayedTrackItemViewModel
         Title = !string.IsNullOrWhiteSpace(resolvedTrack?.Title) ? resolvedTrack.Title : "Unknown Track";
         Artist = !string.IsNullOrWhiteSpace(resolvedTrack?.Artist) ? resolvedTrack.Artist : "Unknown Artist";
         Album = !string.IsNullOrWhiteSpace(resolvedTrack?.Album) ? resolvedTrack.Album : "Unknown Album";
-        FilePath = resolvedTrack?.FilePath ?? string.Empty;
+        FilePath = resolvedTrack?.FilePath.Value ?? string.Empty;
         PlayCount = stat.PlayCount;
         PlayCountDisplay = string.Format(CultureInfo.InvariantCulture, "{0:N0} 回", stat.PlayCount);
         TotalListeningTimeDisplay = ListeningStatsViewModel.FormatDuration(stat.TotalListeningDuration);
