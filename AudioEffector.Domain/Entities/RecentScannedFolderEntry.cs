@@ -1,5 +1,6 @@
 using System;
 using System.Globalization;
+using AudioEffector.Domain.ValueObjects;
 
 namespace AudioEffector.Domain.Entities;
 
@@ -21,7 +22,7 @@ public class RecentScannedFolderEntry
     /// <summary>
     /// 画面表示用のフォルダ名（フォルダ末尾名）を取得します
     /// </summary>
-    public string DisplayName => QuickAccessFolderEntry.GetFallbackFolderName(Path);
+    public string DisplayName => FolderPath.GetFallbackName(Path);
 
     /// <summary>
     /// ローカル時刻へ変換した最終スキャン日時文字列（未設定時は空文字）を取得します
@@ -36,7 +37,7 @@ public class RecentScannedFolderEntry
     /// <returns>複製された <see cref="RecentScannedFolderEntry"/></returns>
     public RecentScannedFolderEntry Clone() => new()
     {
-        Path = QuickAccessFolderEntry.NormalizeFolderPath(Path),
+        Path = FolderPath.Normalize(Path),
         LastScannedAtUtc = LastScannedAtUtc,
     };
 }

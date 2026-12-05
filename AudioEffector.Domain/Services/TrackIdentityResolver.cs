@@ -74,7 +74,7 @@ public static class TrackIdentityResolver
 
             allExistingIds.Add(existing.Id);
 
-            string normalizedPath = NormalizeText(existing.FilePath);
+            string normalizedPath = NormalizeText(existing.FilePath.Value);
             if (!string.IsNullOrEmpty(normalizedPath))
             {
                 AddToIndex(existingByPath, normalizedPath, existing);
@@ -103,9 +103,9 @@ public static class TrackIdentityResolver
         var scannedPathSet = new HashSet<string>(scannedCandidates.Count, StringComparer.OrdinalIgnoreCase);
         foreach (Track candidate in scannedCandidates)
         {
-            if (candidate is not null && !string.IsNullOrWhiteSpace(candidate.FilePath))
+            if (candidate is not null && !candidate.FilePath.IsEmpty)
             {
-                scannedPathSet.Add(NormalizeText(candidate.FilePath));
+                scannedPathSet.Add(NormalizeText(candidate.FilePath.Value));
             }
         }
 
@@ -118,7 +118,7 @@ public static class TrackIdentityResolver
         for (int i = 0; i < scannedCandidates.Count; i++)
         {
             Track candidate = scannedCandidates[i];
-            string normalizedPath = NormalizeText(candidate.FilePath);
+            string normalizedPath = NormalizeText(candidate.FilePath.Value);
             if (string.IsNullOrEmpty(normalizedPath) || !existingByPath.TryGetValue(normalizedPath, out var pathMatches))
             {
                 continue;
@@ -257,7 +257,7 @@ public static class TrackIdentityResolver
 
         return new Track(
             id: resolution.ResolvedTrackId,
-            filePath: AudioPath.Create(source.FilePath),
+            filePath: source.FilePath,
             title: source.Title,
             artist: source.Artist,
             album: source.Album,
@@ -274,7 +274,6 @@ public static class TrackIdentityResolver
             isHiRes: source.IsHiRes,
             albumId: targetAlbumId,
             albumArtist: source.AlbumArtist,
-            fileLastWriteTimeUtc: source.FileLastWriteTimeUtc,
             fileSizeBytes: source.FileSizeBytes,
             contentHash: source.ContentHash,
             isAvailable: true);

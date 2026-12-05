@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Linq;
 using AudioEffector.Domain.Entities;
 using AudioEffector.Domain.ValueObjects;
@@ -244,7 +243,7 @@ public static class AlbumGroupingResolver
 
     private static bool IsCompilationFolderGroup(string directory, string normalizedAlbum, List<Track> groupTracks)
     {
-        string folderName = Path.GetFileName(directory);
+        string folderName = FolderPath.GetFallbackName(directory);
         if (!string.IsNullOrWhiteSpace(folderName) &&
             folderName.Contains(normalizedAlbum, StringComparison.OrdinalIgnoreCase))
         {
@@ -269,24 +268,10 @@ public static class AlbumGroupingResolver
     private static string NormalizeArtistName(string? artist)
         => string.IsNullOrWhiteSpace(artist) ? UnknownArtistName : artist.Trim();
 
-    private static string GetNormalizedDirectory(string? filePath)
+    private static string GetNormalizedDirectory(AudioPath filePath)
     {
-        if (string.IsNullOrWhiteSpace(filePath))
-        {
-            return string.Empty;
-        }
-
-        try
-        {
-            string? dir = Path.GetDirectoryName(filePath);
-            return string.IsNullOrWhiteSpace(dir)
-                ? string.Empty
-                : dir.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar).ToLowerInvariant();
-        }
-        catch
-        {
-            return string.Empty;
-        }
+        FolderPath? directory = filePath.GetDirectory();
+        return directory?.ToNormalizedKey() ?? string.Empty;
     }
 }
 
