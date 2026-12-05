@@ -155,4 +155,73 @@ public class AudioPathTests
         Assert.Equal(sut1.GetHashCode(), sut2.GetHashCode());
         Assert.Equal(sut1.ToString(), sut2.ToString());
     }
+
+    /// <summary>
+    /// GetDirectory・GetDirectoryPath・FileNameWithoutExtension が値オブジェクトのメソッドとして正しくパス要素を抽出することを検証します。
+    /// </summary>
+    [Fact]
+    public void パス要素抽出_有効なファイルパス_ディレクトリと拡張子なしファイル名が取得できること()
+    {
+        // Arrange
+        var sut = AudioPath.Create(@"C:\Music\AlbumA\01_Intro.flac");
+
+        // Act
+        FolderPath? directory = sut.GetDirectory();
+        string directoryPath = sut.GetDirectoryPath();
+        string fileNameWithoutExt = sut.FileNameWithoutExtension;
+
+        // Assert
+        Assert.False(sut.IsEmpty);
+        Assert.True(directory.HasValue);
+        Assert.Equal(@"C:\Music\AlbumA", directory!.Value.Value);
+        Assert.Equal("AlbumA", directory.Value.FolderName);
+        Assert.Equal(@"C:\Music\AlbumA", directoryPath);
+        Assert.Equal("01_Intro", fileNameWithoutExt);
+    }
+
+    /// <summary>
+    /// Empty（default）および TryCreate / FromNullable が空パスに対して例外なく安全な既定値を返すことを検証します。
+    /// </summary>
+    [Fact]
+    public void EmptyおよびTryCreate_空パス入力_安全に既定値を返すこと()
+    {
+        // Arrange & Act
+        var sut = AudioPath.Empty;
+        AudioPath? tryNull = AudioPath.TryCreate("   ");
+        var fromNullable = AudioPath.FromNullable(null);
+
+        // Assert
+        Assert.True(sut.IsEmpty);
+        Assert.Equal(string.Empty, sut.Value);
+        Assert.Equal(string.Empty, sut.Extension);
+        Assert.Equal(string.Empty, sut.FileName);
+        Assert.Equal(string.Empty, sut.FileNameWithoutExtension);
+        Assert.Null(sut.GetDirectory());
+        Assert.Equal(string.Empty, sut.GetDirectoryPath());
+        Assert.Null(tryNull);
+        Assert.Equal(AudioPath.Empty, fromNullable);
+    }
+
+    /// <summary>
+    /// AudioPathTypeConverter により WPF バインディング等での string 相互変換が正常に機能することを検証します。
+    /// </summary>
+    [Fact]
+    public void TypeConverter_文字列との相互変換_正しく変換されること()
+    {
+        // Arrange
+        var converter = System.ComponentModel.TypeDescriptor.GetConverter(typeof(AudioPath));
+        const string rawPath = @"C:\Music\convert_test.flac";
+
+        // Act
+        bool canFrom = converter.CanConvertFrom(typeof(string));
+        bool canTo = converter.CanConvertTo(typeof(string));
+        var convertedPath = Assert.IsType<AudioPath>(converter.ConvertFrom(rawPath));
+        var convertedString = Assert.IsType<string>(converter.ConvertTo(convertedPath, typeof(string)));
+
+        // Assert
+        Assert.True(canFrom);
+        Assert.True(canTo);
+        Assert.Equal(rawPath, convertedPath.Value);
+        Assert.Equal(rawPath, convertedString);
+    }
 }

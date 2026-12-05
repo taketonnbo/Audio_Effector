@@ -746,7 +746,7 @@ public sealed class LibraryApplicationServiceTests : IDisposable
     }
 
     /// <summary>
-    /// GetPersistedTracksAsyncがリポジトリに永続化された全トラック（ファイルメタデータ含む）を返却することを検証します。
+    /// GetPersistedTracksAsyncおよびGetPersistedFileLastWriteTimesUtcAsyncが永続化トラックと分離された更新日時メタデータを返却することを検証します。
     /// </summary>
     [Fact]
     public async Task GetPersistedTracksAsync_永続化トラックが存在する場合_メタデータ付き全トラックを返すこと()
@@ -760,27 +760,123 @@ public sealed class LibraryApplicationServiceTests : IDisposable
             artist: "Artist A",
             album: "Album A",
             duration: TimeSpan.FromSeconds(180),
-            fileLastWriteTimeUtc: writeUtc,
             fileSizeBytes: 1_024_000L);
 
         var mockTrackRepo = new Mock<ITrackRepository>();
         mockTrackRepo.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync([t1]);
 
+        var mockCacheStore = new Mock<ITrackScanCacheStore>();
+        mockCacheStore.Setup(s => s.GetFileLastWriteTimesUtcAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Dictionary<TrackId, DateTime> { [t1.Id] = writeUtc });
+
         var sut = new LibraryApplicationService(
             mockTrackRepo.Object,
             new Mock<IFavoriteRepository>().Object,
             new FakeMetadataExtractor(),
-            new Mock<IEventBus>().Object);
+            new Mock<IEventBus>().Object,
+            mockCacheStore.Object);
 
         // Act
         IReadOnlyList<Track> result = await sut.GetPersistedTracksAsync();
+        IReadOnlyDictionary<TrackId, DateTime> writeTimes = await sut.GetPersistedFileLastWriteTimesUtcAsync();
 
         // Assert
         Track actual = Assert.Single(result);
         Assert.Equal(t1.Id, actual.Id);
-        Assert.Equal(writeUtc, actual.FileLastWriteTimeUtc);
         Assert.Equal(1_024_000L, actual.FileSizeBytes);
+        Assert.True(writeTimes.TryGetValue(t1.Id, out DateTime actualWriteUtc));
+        Assert.Equal(writeUtc, actualWriteUtc);
+    }
+
+    /// <summary>
+    /// 差分スキャン時に ITrackScanCacheStore の更新日時とファイルサイズが一致する場合はメタデータ抽出（TagLib）を実行せずキャッシュヒットし、
+    /// 更新日時が変化した場合は再解析が実行されることを検証します。
+    /// </summary>
+    [Fact]
+    public async Task ScanFolderAsync_スキャンキャッシュ一致時はメタデータ抽出をスキップし更新時は再解析すること()
+    {
+        // Arrange
+        string tempDir = Path.Combine(Path.GetTempPath(), $"ScanCacheHit_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            string songPath = Path.Combine(tempDir, "cached.flac");
+            await File.WriteAllBytesAsync(songPath, new byte[256]);
+            var fileInfo = new FileInfo(songPath);
+
+            var existingTrack = new Track(
+                TrackId.New(),
+                AudioPath.Create(songPath),
+                title: "Cached Title",
+                artist: "Cached Artist",
+                album: "Cached Album",
+                duration: TimeSpan.FromSeconds(120),
+                fileSizeBytes: fileInfo.Length);
+
+            var mockTrackRepo = new Mock<ITrackRepository>();
+            mockTrackRepo.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+                .ReturnsAsync([existingTrack]);
+
+            var mockCacheStore = new Mock<ITrackScanCacheStore>();
+            mockCacheStore.Setup(s => s.GetFileLastWriteTimesUtcAsync(It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new Dictionary<TrackId, DateTime> { [existingTrack.Id] = fileInfo.LastWriteTimeUtc });
+
+            var mockExtractor = new Mock<IMetadataExtractor>();
+            mockExtractor.Setup(e => e.ExtractMetadataAsync(It.IsAny<AudioPath>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync((AudioPath p, CancellationToken _) => new Track(
+                    TrackId.New(),
+                    p,
+                    title: "Reparsed Title",
+                    artist: "Reparsed Artist",
+                    album: "Reparsed Album",
+                    duration: TimeSpan.FromSeconds(120)));
+
+            var sut = new LibraryApplicationService(
+                mockTrackRepo.Object,
+                new Mock<IFavoriteRepository>().Object,
+                mockExtractor.Object,
+                new Mock<IEventBus>().Object,
+                mockCacheStore.Object);
+
+            // Act 1: キャッシュ一致 → メタデータ抽出（TagLib）は 0 回
+            IReadOnlyList<Track> hitResult = await sut.ScanFolderAsync(tempDir);
+
+            // Assert 1
+            Track hitTrack = Assert.Single(hitResult);
+            Assert.Equal("Cached Title", hitTrack.Title);
+            mockExtractor.Verify(
+                e => e.ExtractMetadataAsync(It.IsAny<AudioPath>(), It.IsAny<CancellationToken>()),
+                Times.Never);
+
+            // Arrange 2: 更新日時を過去へずらしてキャッシュ不一致にする
+            mockCacheStore.Setup(s => s.GetFileLastWriteTimesUtcAsync(It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new Dictionary<TrackId, DateTime> { [existingTrack.Id] = fileInfo.LastWriteTimeUtc.AddMinutes(-5) });
+
+            // Act 2: キャッシュ不一致 → メタデータ抽出が 1 回実行され、新しい更新日時がストアへ保存される
+            IReadOnlyList<Track> missResult = await sut.ScanFolderAsync(tempDir);
+
+            // Assert 2
+            Track reparsedTrack = Assert.Single(missResult);
+            Assert.Equal("Reparsed Title", reparsedTrack.Title);
+            mockExtractor.Verify(
+                e => e.ExtractMetadataAsync(It.IsAny<AudioPath>(), It.IsAny<CancellationToken>()),
+                Times.Once);
+            mockCacheStore.Verify(
+                s => s.SaveFileLastWriteTimesUtcAsync(
+                    It.Is<IReadOnlyDictionary<TrackId, DateTime>>(d =>
+                        d.ContainsKey(existingTrack.Id) &&
+                        d[existingTrack.Id] == fileInfo.LastWriteTimeUtc),
+                    It.IsAny<CancellationToken>()),
+                Times.AtLeastOnce);
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, recursive: true);
+            }
+        }
     }
 
     private sealed class FakeMetadataExtractor : IMetadataExtractor
