@@ -9,6 +9,7 @@ using System.Threading;
 using System.Windows;
 using System.Windows.Input;
 using AudioEffector.Application.ApplicationServices;
+using AudioEffector.Application.Common;
 using AudioEffector.Domain.Entities;
 using AudioEffector.Presentation.Services;
 using AudioEffector.Presentation.Views;
@@ -32,6 +33,7 @@ public class FolderViewModel : ViewModelBase, IDisposable
     private readonly Func<string, string, string?> _promptNameDialog;
     private readonly IDialogService _dialogService;
     private readonly IToastService? _toastService;
+    private readonly IFileSystemService _fileSystemService;
 
     private string _currentFolderPath = string.Empty;
     private string? _lastInitiatedScanPath;
@@ -221,13 +223,15 @@ public class FolderViewModel : ViewModelBase, IDisposable
     /// <param name="promptNameDialog">クイックアクセス名称入力ダイアログ関数（テスト用差し替え可、省略時はInputBoxを使用）</param>
     /// <param name="dialogService">確認ダイアログサービス（省略時はDIまたは既定実装を使用）</param>
     /// <param name="toastService">トースト通知サービス（省略可）</param>
+    /// <param name="fileSystemService">ファイルシステム操作サービス（省略可）</param>
     public FolderViewModel(
         ISettingsService settingsService,
         LibraryViewModel libraryViewModel,
         Func<string?, string?>? selectFolderDialog = null,
         Func<string, string, string?>? promptNameDialog = null,
         IDialogService? dialogService = null,
-        IToastService? toastService = null)
+        IToastService? toastService = null,
+        IFileSystemService? fileSystemService = null)
         : this(
             settingsService,
             libraryViewModel ?? throw new ArgumentNullException(nameof(libraryViewModel)),
@@ -235,7 +239,8 @@ public class FolderViewModel : ViewModelBase, IDisposable
             selectFolderDialog,
             promptNameDialog,
             dialogService,
-            toastService)
+            toastService,
+            fileSystemService)
     {
     }
 
@@ -248,13 +253,15 @@ public class FolderViewModel : ViewModelBase, IDisposable
     /// <param name="promptNameDialog">クイックアクセス名称入力ダイアログ関数（テスト用差し替え可、省略時はInputBoxを使用）</param>
     /// <param name="dialogService">確認ダイアログサービス（省略時はDIまたは既定実装を使用）</param>
     /// <param name="toastService">トースト通知サービス（省略可）</param>
+    /// <param name="fileSystemService">ファイルシステム操作サービス（省略可）</param>
     public FolderViewModel(
         ISettingsService settingsService,
         Action<string> loadLibraryCallback,
         Func<string?, string?>? selectFolderDialog = null,
         Func<string, string, string?>? promptNameDialog = null,
         IDialogService? dialogService = null,
-        IToastService? toastService = null)
+        IToastService? toastService = null,
+        IFileSystemService? fileSystemService = null)
         : this(
             settingsService,
             libraryViewModel: null,
@@ -262,7 +269,8 @@ public class FolderViewModel : ViewModelBase, IDisposable
             selectFolderDialog,
             promptNameDialog,
             dialogService,
-            toastService)
+            toastService,
+            fileSystemService)
     {
     }
 
@@ -273,7 +281,8 @@ public class FolderViewModel : ViewModelBase, IDisposable
         Func<string?, string?>? selectFolderDialog,
         Func<string, string, string?>? promptNameDialog,
         IDialogService? dialogService,
-        IToastService? toastService)
+        IToastService? toastService,
+        IFileSystemService? fileSystemService)
     {
         _settingsService = settingsService ?? throw new ArgumentNullException(nameof(settingsService));
         _libraryViewModel = libraryViewModel;
@@ -284,6 +293,9 @@ public class FolderViewModel : ViewModelBase, IDisposable
             ?? App.ServiceProvider?.GetService<IDialogService>()
             ?? new DialogService();
         _toastService = toastService ?? App.ServiceProvider?.GetService<IToastService>();
+        _fileSystemService = fileSystemService
+            ?? App.ServiceProvider?.GetService<IFileSystemService>()
+            ?? DefaultFileSystemService.Instance;
 
         var initialSettings = _settingsService.LoadSettings();
         _currentFolderPath = QuickAccessFolderEntry.NormalizeFolderPath(initialSettings?.LastLibraryPath);
@@ -375,7 +387,7 @@ public class FolderViewModel : ViewModelBase, IDisposable
             return;
         }
 
-        if (!Directory.Exists(CurrentFolderPath))
+        if (!_fileSystemService.DirectoryExists(CurrentFolderPath))
         {
             ScanStatusText = "指定済みのフォルダが見つかりません。フォルダの存在を確認するか、新しくフォルダを選択してください。";
             return;
@@ -610,7 +622,7 @@ public class FolderViewModel : ViewModelBase, IDisposable
             return;
         }
 
-        if (!Directory.Exists(normalizedPath))
+        if (!_fileSystemService.DirectoryExists(normalizedPath))
         {
             string warning = $"フォルダ「{displayName}」が見つかりません。フォルダの存在を確認してください。";
             ScanStatusText = warning;
@@ -912,10 +924,10 @@ public class FolderViewModel : ViewModelBase, IDisposable
         action();
     }
 
-    private static string? ShowOpenFolderDialog(string? initialDirectory)
+    private string? ShowOpenFolderDialog(string? initialDirectory)
     {
         var dialog = new OpenFolderDialog();
-        if (!string.IsNullOrWhiteSpace(initialDirectory) && Directory.Exists(initialDirectory))
+        if (!string.IsNullOrWhiteSpace(initialDirectory) && _fileSystemService.DirectoryExists(initialDirectory))
         {
             dialog.InitialDirectory = initialDirectory;
         }

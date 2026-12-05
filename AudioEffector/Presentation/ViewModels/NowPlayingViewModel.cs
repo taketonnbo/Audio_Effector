@@ -4,7 +4,6 @@ using System.Threading.Tasks;
 using AudioEffector.Application.Common;
 using AudioEffector.Domain.Entities;
 using AudioEffector.Domain.Events;
-using AudioEffector.Infrastructure.Library;
 
 namespace AudioEffector.Presentation.ViewModels;
 
@@ -13,7 +12,7 @@ namespace AudioEffector.Presentation.ViewModels;
 /// </summary>
 public class NowPlayingViewModel : ViewModelBase, IHandle<TrackChangedEvent>
 {
-    private readonly AlbumArtLoader _albumArtLoader;
+    private readonly IAlbumArtLoader _albumArtLoader;
     private readonly IEventBus _eventBus;
 
     private Track? _currentTrack;
@@ -82,7 +81,7 @@ public class NowPlayingViewModel : ViewModelBase, IHandle<TrackChangedEvent>
     /// </summary>
     /// <param name="albumArtLoader">アルバムアートローダー</param>
     /// <param name="eventBus">イベントバス</param>
-    public NowPlayingViewModel(AlbumArtLoader albumArtLoader, IEventBus eventBus)
+    public NowPlayingViewModel(IAlbumArtLoader albumArtLoader, IEventBus eventBus)
     {
         _albumArtLoader = albumArtLoader ?? throw new ArgumentNullException(nameof(albumArtLoader));
         _eventBus = eventBus ?? throw new ArgumentNullException(nameof(eventBus));

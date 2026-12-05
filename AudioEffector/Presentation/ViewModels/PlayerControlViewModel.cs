@@ -39,6 +39,8 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
     private readonly AudioApplicationService? _appAudioService;
     private readonly IToastService? _toastService;
     private readonly IDialogService _dialogService;
+    private readonly IMetadataExtractor? _metadataExtractor;
+    private readonly IFileSystemService _fileSystemService;
     private readonly bool _ownsSpectrumAnalyzer;
 
     // タイマーおよびシーク制御
@@ -711,6 +713,8 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
     /// <param name="spectrumAnalyzer">スペクトラムアナライザ ViewModel（オプション）</param>
     /// <param name="toastService">トースト通知サービス（オプション）</param>
     /// <param name="dialogService">共通カスタムダイアログサービス（オプション）</param>
+    /// <param name="metadataExtractor">メタデータ・カバーアート抽出器（オプション）</param>
+    /// <param name="fileSystemService">ファイルシステム操作サービス（オプション）</param>
     public PlayerControlViewModel(
         IAudioService audioService,
         IAudioEngine audioEngine,
@@ -719,7 +723,9 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
         AudioApplicationService? appAudioService = null,
         SpectrumAnalyzerViewModel? spectrumAnalyzer = null,
         IToastService? toastService = null,
-        IDialogService? dialogService = null)
+        IDialogService? dialogService = null,
+        IMetadataExtractor? metadataExtractor = null,
+        IFileSystemService? fileSystemService = null)
     {
         _audioService = audioService ?? throw new ArgumentNullException(nameof(audioService));
         ArgumentNullException.ThrowIfNull(audioEngine);
@@ -740,6 +746,10 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
         _dialogService = dialogService
             ?? App.ServiceProvider?.GetService<IDialogService>()
             ?? new DialogService();
+        _metadataExtractor = metadataExtractor ?? App.ServiceProvider?.GetService<IMetadataExtractor>();
+        _fileSystemService = fileSystemService
+            ?? App.ServiceProvider?.GetService<IFileSystemService>()
+            ?? DefaultFileSystemService.Instance;
 
         // コマンド初期化
         TogglePlayPauseCommand = new RelayCommand(_ => TogglePlayPause());
@@ -1495,25 +1505,16 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
         Progress = 0.0;
 
         // カバーアート画像の設定
-        if (File.Exists(track.FilePath))
+        if (_fileSystemService.FileExists(track.FilePath))
         {
-            Task.Run(() =>
+            _ = Task.Run(async () =>
             {
                 try
                 {
-                    byte[]? bin = null;
-                    if (AudioEffector.Infrastructure.Audio.DsdFormatParser.IsDsdExtension(track.FilePath))
-                    {
-                        bin = AudioEffector.Infrastructure.Library.TagLibMetadataExtractor.TryExtractDsdAlbumArtBytes(track.FilePath);
-                    }
-                    else
-                    {
-                        using var tfile = TagLib.File.Create(track.FilePath);
-                        if (tfile.Tag.Pictures.Length > 0)
-                        {
-                            bin = tfile.Tag.Pictures[0].Data.Data;
-                        }
-                    }
+                    IMetadataExtractor? extractor = _metadataExtractor ?? App.ServiceProvider?.GetService<IMetadataExtractor>();
+                    byte[]? bin = extractor != null
+                        ? await extractor.ExtractAlbumArtBytesAsync(track.FilePath).ConfigureAwait(false)
+                        : null;
 
                     if (Volatile.Read(ref _trackArtworkGeneration) != artworkGeneration)
                     {
