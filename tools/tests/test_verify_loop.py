@@ -236,6 +236,8 @@ if ($null -ne $pyGateFunc -and $null -ne $pyGateFunc.Body.ParamBlock) {{
             "SkipCommitMessageCheck",
             "SkipDddCheck",
             "StrictAllDdd",
+            "SkipUseCaseMappingCheck",
+            "StrictAllUseCaseMapping",
         ):
             self.assertIn(expected, params, msg=f"パラメータ -{expected} が未定義です。")
         self.assertEqual(params["TestTimeoutSeconds"], "300")
@@ -1281,6 +1283,104 @@ $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
         self.assertEqual(many_data["GateResult"]["error_count"], 22)
         self.assertEqual(len(many_data["GateResult"]["details"]), 21)
         self.assertIn("他 2 件省略", many_data["GateResult"]["details"][-1])
+
+    def test_InvokeUseCaseMappingGateがスキップとFull強制および陳腐化参照と未記載追加を正しく処理すること(self) -> None:
+        # Arrange: サンドボックス Git リポジトリに check_usecase_app_mapping.py と依存モジュールを配置
+        repo_dir = self._create_minimal_local_repo("uc_gate_repo")
+        tools_dir = repo_dir / "tools"
+        tools_dir.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(REPO_ROOT / "tools" / "check_ddd_architecture.py", tools_dir / "check_ddd_architecture.py")
+        shutil.copy2(REPO_ROOT / "tools" / "check_usecase_app_mapping.py", tools_dir / "check_usecase_app_mapping.py")
+
+        svc_file = repo_dir / "AudioEffector.Application" / "ApplicationServices" / "SampleApplicationService.cs"
+        svc_file.parent.mkdir(parents=True, exist_ok=True)
+        svc_file.write_text(
+            "namespace AudioEffector.Application.ApplicationServices;\n"
+            "public sealed class SampleApplicationService\n"
+            "{\n"
+            "    public void ExecuteAsync() { }\n"
+            "}\n",
+            encoding="utf-8",
+        )
+        uc_file = repo_dir / "設計" / "ユースケース" / "01_サンプル.md"
+        uc_file.parent.mkdir(parents=True, exist_ok=True)
+        uc_file.write_text(
+            "# サンプル\n\n- 実行: `SampleApplicationService.ExecuteAsync`\n",
+            encoding="utf-8",
+        )
+        _run_git(["add", "."], cwd=repo_dir)
+        _run_git(["commit", "-m", "feat: add sample usecase"], cwd=repo_dir)
+        base_commit = _run_git(["rev-parse", "HEAD"], cwd=repo_dir).stdout.strip()
+
+        loader = _ps_loader_snippet(
+            VERIFY_LOOP,
+            ["Stop-ProcessTree", "Invoke-ExternalCommand", "New-GateResult", "Invoke-UseCaseMappingGate"],
+        )
+        out_json = self.base_dir / "uc_gate_cases.json"
+        escaped_repo = str(repo_dir).replace("'", "''")
+        escaped_json = str(out_json).replace("'", "''")
+
+        # Act 1: スキップ（-SkipUseCaseMappingCheck / 対象外ファイルのみ）および -Full 強制合格を検証
+        ps_pass = loader + f"""
+$rSkipFlag   = Invoke-UseCaseMappingGate -RepoRootPath '{escaped_repo}' -BaseCommit '{base_commit}' -ChangedFiles @('AudioEffector.Application/ApplicationServices/SampleApplicationService.cs') -SkipUseCaseMappingCheck
+$rSkipNoFile = Invoke-UseCaseMappingGate -RepoRootPath '{escaped_repo}' -BaseCommit '{base_commit}' -ChangedFiles @('README.md')
+$rFullForce  = Invoke-UseCaseMappingGate -RepoRootPath '{escaped_repo}' -BaseCommit '{base_commit}' -ChangedFiles @('README.md') -SkipUseCaseMappingCheck -Full
+$payload = [PSCustomObject]@{{
+    skip_flag    = $rSkipFlag
+    skip_no_file = $rSkipNoFile
+    full_force   = $rFullForce
+}}
+$utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+[System.IO.File]::WriteAllText('{escaped_json}', ($payload | ConvertTo-Json -Depth 6), $utf8NoBom)
+"""
+        res_pass = _run_ps_command(ps_pass, cwd=REPO_ROOT, timeout=30)
+        self.assertEqual(res_pass.returncode, 0, msg=res_pass.stdout + "\n" + res_pass.stderr)
+        pass_data = json.loads(out_json.read_text(encoding="utf-8"))
+
+        # Assert 1
+        self.assertTrue(pass_data["skip_flag"]["Passed"])
+        self.assertEqual(pass_data["skip_flag"]["GateResult"]["status"], "SKIPPED")
+        self.assertTrue(pass_data["skip_no_file"]["Passed"])
+        self.assertEqual(pass_data["skip_no_file"]["GateResult"]["status"], "SKIPPED")
+        self.assertTrue(pass_data["full_force"]["Passed"])
+        self.assertEqual(pass_data["full_force"]["GateResult"]["name"], "usecase_app_mapping")
+        self.assertEqual(pass_data["full_force"]["GateResult"]["status"], "PASSED")
+        self.assertEqual(pass_data["full_force"]["Report"]["blocking_count"], 0)
+
+        # Act 2: 未記載公開メソッドを追加 + 仕様書へ存在しないメソッドを追記 -> FAIL
+        svc_file.write_text(
+            "namespace AudioEffector.Application.ApplicationServices;\n"
+            "public sealed class SampleApplicationService\n"
+            "{\n"
+            "    public void ExecuteAsync() { }\n"
+            "    public void UndocumentedAsync() { }\n"
+            "}\n",
+            encoding="utf-8",
+        )
+        uc_file.write_text(
+            "# サンプル\n\n- 実行: `SampleApplicationService.ExecuteAsync`\n- 旧: `SampleApplicationService.RemovedMethod`\n",
+            encoding="utf-8",
+        )
+        fail_json = self.base_dir / "uc_gate_fail.json"
+        escaped_fail_json = str(fail_json).replace("'", "''")
+        ps_fail = loader + f"""
+$rFail = Invoke-UseCaseMappingGate -RepoRootPath '{escaped_repo}' -BaseCommit '{base_commit}' -ChangedFiles @('設計/ユースケース/01_サンプル.md')
+$utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+[System.IO.File]::WriteAllText('{escaped_fail_json}', ($rFail | ConvertTo-Json -Depth 6), $utf8NoBom)
+"""
+        res_fail = _run_ps_command(ps_fail, cwd=REPO_ROOT, timeout=30)
+        self.assertEqual(res_fail.returncode, 0, msg=res_fail.stdout + "\n" + res_fail.stderr)
+        fail_data = json.loads(fail_json.read_text(encoding="utf-8"))
+
+        # Assert 2
+        self.assertFalse(fail_data["Passed"])
+        self.assertEqual(fail_data["GateResult"]["status"], "FAILED")
+        self.assertEqual(fail_data["GateResult"]["error_count"], 2)
+        self.assertEqual(fail_data["Report"]["stale_spec_reference_count"], 1)
+        self.assertEqual(fail_data["Report"]["undocumented_method_count"], 1)
+        joined = "\n".join(fail_data["GateResult"]["details"])
+        self.assertIn("STALE_SPEC_REFERENCE", joined)
+        self.assertIn("UNDOCUMENTED_PUBLIC_METHOD", joined)
 
 
 if __name__ == "__main__":
