@@ -97,7 +97,7 @@
             <Grid>
                 <ListBox x:Name="PlaylistsListBox"
                          ItemsSource="{Binding FilteredPlaylists}"
-                         SelectedItem="{Binding SelectedPlaylist, Mode=TwoWay}"
+                         SelectedItem="{Binding SelectedPlaylistItem, Mode=TwoWay}"
                          ItemContainerStyle="{DynamicResource StandardListBoxItemStyle}"
                          Background="Transparent"
                          Foreground="{DynamicResource TextForegroundBrush}"

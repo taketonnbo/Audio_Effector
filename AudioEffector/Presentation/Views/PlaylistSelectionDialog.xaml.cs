@@ -10,6 +10,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using AudioEffector.Domain.Entities;
 using AudioEffector.Presentation.Collections;
+using AudioEffector.Presentation.ViewModels;
 
 namespace AudioEffector.Presentation.Views;
 
@@ -18,8 +19,8 @@ namespace AudioEffector.Presentation.Views;
 /// </summary>
 public partial class PlaylistSelectionDialog : Window, INotifyPropertyChanged
 {
-    private readonly BulkObservableCollection<UserPlaylist> _filteredPlaylists = new();
-    private UserPlaylist? _selectedPlaylist;
+    private readonly BulkObservableCollection<PlaylistItemViewModel> _filteredPlaylists = new();
+    private PlaylistItemViewModel? _selectedPlaylistItem;
     private string _searchKeyword = string.Empty;
 
     /// <summary>
@@ -30,12 +31,12 @@ public partial class PlaylistSelectionDialog : Window, INotifyPropertyChanged
     /// <summary>
     /// 選択可能な全プレイリスト一覧
     /// </summary>
-    public ObservableCollection<UserPlaylist> Playlists { get; set; }
+    public ObservableCollection<PlaylistItemViewModel> Playlists { get; set; }
 
     /// <summary>
     /// 検索フィルタ適用後の表示用プレイリスト一覧
     /// </summary>
-    public ObservableCollection<UserPlaylist> FilteredPlaylists => _filteredPlaylists;
+    public ObservableCollection<PlaylistItemViewModel> FilteredPlaylists => _filteredPlaylists;
 
     /// <summary>
     /// プレイリスト絞り込み用の検索キーワード
@@ -56,17 +57,18 @@ public partial class PlaylistSelectionDialog : Window, INotifyPropertyChanged
     }
 
     /// <summary>
-    /// ユーザーによって選択されたプレイリスト
+    /// ユーザーによって選択されたプレイリスト表示用 ViewModel
     /// </summary>
-    public UserPlaylist? SelectedPlaylist
+    public PlaylistItemViewModel? SelectedPlaylistItem
     {
-        get => _selectedPlaylist;
+        get => _selectedPlaylistItem;
         set
         {
-            if (!ReferenceEquals(_selectedPlaylist, value))
+            if (!ReferenceEquals(_selectedPlaylistItem, value))
             {
-                _selectedPlaylist = value;
+                _selectedPlaylistItem = value;
                 OnPropertyChanged();
+                OnPropertyChanged(nameof(SelectedPlaylist));
                 OnPropertyChanged(nameof(CanAdd));
                 OnPropertyChanged(nameof(AddButtonToolTip));
             }
@@ -74,9 +76,24 @@ public partial class PlaylistSelectionDialog : Window, INotifyPropertyChanged
     }
 
     /// <summary>
+    /// ユーザーによって選択されたプレイリスト
+    /// </summary>
+    public UserPlaylist? SelectedPlaylist
+    {
+        get => _selectedPlaylistItem?.Model;
+        set
+        {
+            var matched = value != null
+                ? Playlists.FirstOrDefault(p => ReferenceEquals(p.Model, value) || p.Id == value.Id)
+                : null;
+            SelectedPlaylistItem = matched;
+        }
+    }
+
+    /// <summary>
     /// 追加ボタンが実行可能かどうか（プレイリスト選択済みの場合に true）
     /// </summary>
-    public bool CanAdd => _selectedPlaylist != null;
+    public bool CanAdd => _selectedPlaylistItem != null;
 
     /// <summary>
     /// 追加ボタン無効時に理由を示すツールチップ文言
@@ -125,19 +142,33 @@ public partial class PlaylistSelectionDialog : Window, INotifyPropertyChanged
         : "検索キーワードを変更またはクリアしてください";
 
     /// <summary>
+    /// プレイリスト表示用 ViewModel 一覧と追加対象トラックを指定してインスタンスを初期化します
+    /// </summary>
+    /// <param name="playlists">選択可能なプレイリスト表示用 ViewModel 一覧</param>
+    /// <param name="track">追加対象の代表トラック</param>
+    /// <param name="trackCount">追加対象トラックの総数（単曲時は 1）</param>
+    public PlaylistSelectionDialog(ObservableCollection<PlaylistItemViewModel> playlists, Track track, int trackCount = 1)
+    {
+        InitializeComponent();
+        Playlists = playlists ?? new ObservableCollection<PlaylistItemViewModel>();
+        Track = track ?? throw new ArgumentNullException(nameof(track));
+        TrackCount = Math.Max(1, trackCount);
+        RefreshFilteredPlaylists();
+        DataContext = this;
+    }
+
+    /// <summary>
     /// プレイリスト一覧と追加対象トラックを指定してインスタンスを初期化します
     /// </summary>
     /// <param name="playlists">選択可能なプレイリスト一覧</param>
     /// <param name="track">追加対象の代表トラック</param>
     /// <param name="trackCount">追加対象トラックの総数（単曲時は 1）</param>
     public PlaylistSelectionDialog(ObservableCollection<UserPlaylist> playlists, Track track, int trackCount = 1)
+        : this(
+            new ObservableCollection<PlaylistItemViewModel>((playlists ?? []).Select(p => new PlaylistItemViewModel(p))),
+            track,
+            trackCount)
     {
-        InitializeComponent();
-        Playlists = playlists ?? new ObservableCollection<UserPlaylist>();
-        Track = track ?? throw new ArgumentNullException(nameof(track));
-        TrackCount = Math.Max(1, trackCount);
-        RefreshFilteredPlaylists();
-        DataContext = this;
     }
 
     private void RefreshFilteredPlaylists()
@@ -150,9 +181,9 @@ public partial class PlaylistSelectionDialog : Window, INotifyPropertyChanged
         var filtered = query.ToList();
         _filteredPlaylists.ReplaceAll(filtered);
 
-        if (_selectedPlaylist != null && !filtered.Contains(_selectedPlaylist))
+        if (_selectedPlaylistItem != null && !filtered.Contains(_selectedPlaylistItem))
         {
-            SelectedPlaylist = null;
+            SelectedPlaylistItem = null;
         }
 
         OnPropertyChanged(nameof(HasNoPlaylists));

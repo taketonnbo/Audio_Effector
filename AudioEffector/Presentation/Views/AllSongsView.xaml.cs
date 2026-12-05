@@ -106,7 +106,8 @@ public partial class AllSongsView : UserControl
         var item = FindClickedTrackItem(e.OriginalSource as DependencyObject);
         var track = item?.DataContext switch
         {
-            AllSongsTrackItem row => row.Track,
+            AllSongsTrackItem row => row.Model,
+            TrackItemViewModel trackItem => trackItem.Model,
             AudioEffector.Domain.Entities.Track entity => entity,
             _ => null,
         };
