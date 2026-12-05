@@ -2,12 +2,15 @@
 using System.Collections.Generic;
 using System.Windows;
 using System.Windows.Controls;
+using AudioEffector.Application.ApplicationServices;
 using AudioEffector.Domain.Entities;
+using AudioEffector.Domain.Repositories;
 using AudioEffector.Presentation.Services;
 using AudioEffector.Presentation.ViewModels;
 using AudioEffector.Presentation.Views;
 using AudioEffector.Tests.Presentation.Diagnostics;
 using AudioEffector.Tests.Presentation.Helpers;
+using Moq;
 using Xunit;
 
 namespace AudioEffector.Tests.Presentation.Views;
@@ -39,7 +42,11 @@ public sealed class DeviceManagerDialogTests
                 RootPath = string.Empty
             };
 
-            using var vm = new DeviceManagerViewModel(device, string.Empty, new List<Album>());
+            using var vm = new DeviceManagerViewModel(
+                device,
+                string.Empty,
+                new List<Album>(),
+                dataTransferService: new DataTransferApplicationService(new Mock<IDataTransferRepository>().Object));
             WpfStaTestHelper.WaitForTaskWithDispatcherPump(
                 vm.InitialLoadTask,
                 TimeSpan.FromSeconds(5),
@@ -124,7 +131,12 @@ public sealed class DeviceManagerDialogTests
             };
             var dialogService = new FakeDialogService { ConfirmationResult = false };
 
-            using var vm = new DeviceManagerViewModel(device, string.Empty, new List<Album>(), dialogService: dialogService);
+            using var vm = new DeviceManagerViewModel(
+                device,
+                string.Empty,
+                new List<Album>(),
+                dialogService: dialogService,
+                dataTransferService: new DataTransferApplicationService(new Mock<IDataTransferRepository>().Object));
             WpfStaTestHelper.WaitForTaskWithDispatcherPump(
                 vm.InitialLoadTask,
                 TimeSpan.FromSeconds(5),

@@ -7,11 +7,13 @@ using System.Threading.Tasks;
 using AudioEffector.Application.ApplicationServices;
 using AudioEffector.Application.Common;
 using AudioEffector.Domain.Entities;
+using AudioEffector.Domain.Repositories;
 using AudioEffector.Domain.Services;
 using AudioEffector.Presentation.Collections;
 using AudioEffector.Presentation.Services;
 using AudioEffector.Presentation.ViewModels;
 using AudioEffector.Tests.Presentation.Helpers;
+using Moq;
 using Xunit;
 
 namespace AudioEffector.Tests.Presentation.ViewModels;
@@ -21,6 +23,61 @@ namespace AudioEffector.Tests.Presentation.ViewModels;
 /// </summary>
 public sealed class DeviceBrowserViewModelTests
 {
+    private static DataTransferApplicationService CreateDataTransferService(
+        IAudioTranscodeService? audioTranscodeService = null,
+        ISettingsService? settingsService = null,
+        ILrcParser? lrcParser = null,
+        IFileSystemService? fileSystemService = null,
+        IDeviceStorageGateway? deviceStorageGateway = null)
+        => new(
+            new Mock<IDataTransferRepository>().Object,
+            audioTranscodeService: audioTranscodeService,
+            settingsService: settingsService,
+            lrcParser: lrcParser,
+            deviceStorageGateway: deviceStorageGateway,
+            fileSystemService: fileSystemService);
+
+    private static DeviceBrowserViewModel CreateSut(
+        ObservableCollection<AlbumItemViewModel> albumsRef,
+        Func<IReadOnlyList<AlbumItemViewModel>> getAlbums,
+        Action onCheckDeviceAlbumsRequested,
+        Func<string, long>? getFileSizeBytes = null,
+        Func<MainViewModel.DeviceViewModel, string, (bool HasInfo, long TotalBytes, long FreeBytes)>? readDeviceStorageSpace = null,
+        ISettingsService? settingsService = null,
+        IAudioTranscodeService? audioTranscodeService = null,
+        Func<MainViewModel.DeviceViewModel, DeviceBrowserViewModel.IMtpDeviceClient?>? resolveMtpClient = null,
+        Action<string, string>? showMessage = null,
+        ILrcParser? lrcParser = null,
+        Func<TransferConfirmationRequest, bool>? confirmTransfer = null,
+        Action<TransferResultSummary>? showTransferResult = null,
+        Action<string>? onLibraryImportCompleted = null,
+        IDialogService? dialogService = null,
+        IToastService? toastService = null,
+        IFileSystemService? fileSystemService = null,
+        DataTransferApplicationService? dataTransferService = null)
+        => new(
+            albumsRef,
+            getAlbums,
+            onCheckDeviceAlbumsRequested,
+            getFileSizeBytes,
+            readDeviceStorageSpace,
+            settingsService,
+            audioTranscodeService,
+            resolveMtpClient,
+            showMessage,
+            lrcParser,
+            confirmTransfer,
+            showTransferResult,
+            onLibraryImportCompleted,
+            dialogService,
+            toastService,
+            fileSystemService,
+            dataTransferService ?? CreateDataTransferService(
+                audioTranscodeService: audioTranscodeService,
+                settingsService: settingsService,
+                lrcParser: lrcParser,
+                fileSystemService: fileSystemService));
+
     private static AlbumItemViewModel CreateAlbumItem(
         string name = "Unknown Album",
         string artist = "Unknown Artist",
@@ -71,120 +128,6 @@ public sealed class DeviceBrowserViewModelTests
     }
 
     /// <summary>
-    /// 異なる拡張子（変換前後）や大文字小文字の違いを含むファイルパスから、同一の重複判定キーが生成されることを検証します。
-    /// </summary>
-    [Theory]
-    [InlineData(@"C:\Music\Artist\Album\01_Song.mp4", "01_Song")]
-    [InlineData(@"\Music\Artist\Album\01_Song.m4a", "01_Song")]
-    [InlineData(@"E:\Music\02 Track.FLAC", "02 Track")]
-    [InlineData(@"E:\Music\02 Track.mp3", "02 Track")]
-    [InlineData("", "")]
-    [InlineData("   ", "")]
-    public void NormalizeTrackDuplicateKey_各種パス形式_拡張子除去済みの正規化キーを返すこと(string input, string expected)
-    {
-        // Arrange & Act
-        var actual = DeviceBrowserViewModel.NormalizeTrackDuplicateKey(input);
-
-        // Assert
-        Assert.Equal(expected, actual);
-    }
-
-    /// <summary>
-    /// MTPデバイスおよびファイルシステムドライブにおいて、ルート直下パスとサブフォルダパスが正しく判定されることを検証します。
-    /// </summary>
-    [Fact]
-    public void IsDeviceRootPath_ルート直下とサブフォルダ_正しく区別されること()
-    {
-        // Arrange
-        var mtpDevice = new MainViewModel.DeviceViewModel
-        {
-            Name = "WALKMAN",
-            Type = MainViewModel.DeviceType.MTP,
-            RootPath = @"\"
-        };
-        var fsDevice = new MainViewModel.DeviceViewModel
-        {
-            Name = "USB (E:\\)",
-            Type = MainViewModel.DeviceType.FileSystem,
-            RootPath = @"E:\"
-        };
-
-        // Act & Assert
-        Assert.True(DeviceBrowserViewModel.IsDeviceRootPath(mtpDevice, @"\"));
-        Assert.True(DeviceBrowserViewModel.IsDeviceRootPath(mtpDevice, "/"));
-        Assert.False(DeviceBrowserViewModel.IsDeviceRootPath(mtpDevice, @"\Internal\Music"));
-
-        Assert.True(DeviceBrowserViewModel.IsDeviceRootPath(fsDevice, @"E:\"));
-        Assert.True(DeviceBrowserViewModel.IsDeviceRootPath(fsDevice, @"E:"));
-        Assert.False(DeviceBrowserViewModel.IsDeviceRootPath(fsDevice, @"E:\Music"));
-    }
-
-    /// <summary>
-    /// 指定フォルダ配下の一括インデックス構築で、サブフォルダ配下の音声ファイルが相対パス基準キーで収集され非音声ファイルが除外されることを検証します。
-    /// </summary>
-    [Fact]
-    public void BuildFileSystemAudioIndex_再帰有効時_サブフォルダ配下の音声ファイルが相対パス基準でインデックス化されること()
-    {
-        // Arrange
-        string tempRoot = Path.Combine(Path.GetTempPath(), $"AE_Test_{Guid.NewGuid():N}");
-        string subDir = Path.Combine(tempRoot, "ArtistA", "AlbumA");
-        Directory.CreateDirectory(subDir);
-        try
-        {
-            File.WriteAllText(Path.Combine(tempRoot, "root_song.mp3"), string.Empty);
-            File.WriteAllText(Path.Combine(subDir, "01_Track.m4a"), string.Empty);
-            File.WriteAllText(Path.Combine(subDir, "02_Track.flac"), string.Empty);
-            File.WriteAllText(Path.Combine(subDir, "cover.jpg"), string.Empty);
-
-            // Act
-            var recursiveIndex = DeviceBrowserViewModel.BuildFileSystemAudioIndex(tempRoot, recursive: true);
-            var nonRecursiveIndex = DeviceBrowserViewModel.BuildFileSystemAudioIndex(tempRoot, recursive: false);
-
-            // Assert
-            Assert.Contains("root_song", recursiveIndex);
-            Assert.Contains(@"ArtistA\AlbumA\01_Track", recursiveIndex);
-            Assert.Contains(@"ArtistA\AlbumA\02_Track", recursiveIndex);
-            Assert.DoesNotContain(@"ArtistA\AlbumA\cover", recursiveIndex);
-
-            Assert.Contains("root_song", nonRecursiveIndex);
-            Assert.DoesNotContain(@"ArtistA\AlbumA\01_Track", nonRecursiveIndex);
-        }
-        finally
-        {
-            if (Directory.Exists(tempRoot))
-            {
-                Directory.Delete(tempRoot, recursive: true);
-            }
-        }
-    }
-
-    /// <summary>
-    /// キャンセル済みのCancellationTokenを渡した場合、BuildFileSystemAudioIndexがOperationCanceledExceptionを送出することを検証します。
-    /// </summary>
-    [Fact]
-    public void BuildFileSystemAudioIndex_キャンセル済みトークン指定時_OperationCanceledExceptionを送出すること()
-    {
-        // Arrange
-        string tempRoot = Path.Combine(Path.GetTempPath(), $"AE_Cancel_{Guid.NewGuid():N}");
-        Directory.CreateDirectory(tempRoot);
-        using var cts = new CancellationTokenSource();
-        cts.Cancel();
-        try
-        {
-            // Act & Assert
-            Assert.Throws<OperationCanceledException>(
-                () => DeviceBrowserViewModel.BuildFileSystemAudioIndex(tempRoot, recursive: true, cts.Token));
-        }
-        finally
-        {
-            if (Directory.Exists(tempRoot))
-            {
-                Directory.Delete(tempRoot, recursive: true);
-            }
-        }
-    }
-
-    /// <summary>
     /// インデックス照合により、別アルバムの同名ファイルと衝突せず、拡張子違いの既転送トラックのみIsOnDevice=trueとなることを検証します。
     /// </summary>
     [Fact]
@@ -210,7 +153,9 @@ public sealed class DeviceBrowserViewModelTests
         };
 
         // Act
-        DeviceBrowserViewModel.ApplyDeviceTrackIndex(new[] { partialAlbum, otherAlbum, fullAlbum }, index);
+        using var sut = CreateSut(new ObservableCollection<AlbumItemViewModel>(), () => Array.Empty<AlbumItemViewModel>(), () => { });
+
+        sut.ApplyDeviceTrackIndex(new[] { partialAlbum, otherAlbum, fullAlbum }, index);
 
         // Assert
         Assert.True(partialTrack1.IsOnDevice);
@@ -260,7 +205,7 @@ public sealed class DeviceBrowserViewModelTests
         var track = new TrackItemViewModel(new Track { Title = "Song 1", Artist = "Artist A", Album = "Album A", FilePath = @"C:\Music\01.mp3" }) { IsOnDevice = true };
         var album = CreateAlbumItem("Album A", "Artist A", 2024, new[] { track });
         var albums = new ObservableCollection<AlbumItemViewModel> { album };
-        using var sut = new DeviceBrowserViewModel(albums, () => albums, () => { });
+        using var sut = CreateSut(albums, () => albums, () => { });
 
         // Act
         await sut.CheckDeviceAlbumsAsync();
@@ -289,7 +234,7 @@ public sealed class DeviceBrowserViewModelTests
         var track = new TrackItemViewModel(new Track { Title = "Song 1", Artist = "Artist A", Album = "Album A", FilePath = @"C:\Music\01_Song.mp4" });
         var album = CreateAlbumItem("Album A", "Artist A", 2024, new[] { track });
         var albums = new ObservableCollection<AlbumItemViewModel> { album };
-        using var sut = new DeviceBrowserViewModel(albums, () => albums, () => { });
+        using var sut = CreateSut(albums, () => albums, () => { });
 
         try
         {
@@ -378,7 +323,7 @@ public sealed class DeviceBrowserViewModelTests
         long totalCapacity = 2L * 1024 * 1024 * 1024;
         long freeCapacity = 1L * 1024 * 1024 * 1024; // 空き 1.0 GB
 
-        using var sut = new DeviceBrowserViewModel(
+        using var sut = CreateSut(
             albums,
             () => albums,
             () => { },
@@ -430,7 +375,7 @@ public sealed class DeviceBrowserViewModelTests
     {
         // Arrange
         var albums = new ObservableCollection<AlbumItemViewModel>();
-        using var sut = new DeviceBrowserViewModel(albums, () => albums, () => { });
+        using var sut = CreateSut(albums, () => albums, () => { });
         var notified = new List<string?>();
         sut.PropertyChanged += (_, e) => notified.Add(e.PropertyName);
 
@@ -483,7 +428,7 @@ public sealed class DeviceBrowserViewModelTests
                 RootPath = tempRootB
             };
 
-            using (var sut = new DeviceBrowserViewModel(
+            using (var sut = CreateSut(
                 albums,
                 () => albums,
                 () => { },
@@ -502,7 +447,7 @@ public sealed class DeviceBrowserViewModelTests
             }
 
             // Act: アプリ再起動相当の新規 ViewModel で各機器を再選択
-            using var reloadedSut = new DeviceBrowserViewModel(
+            using var reloadedSut = CreateSut(
                 albums,
                 () => albums,
                 () => { },
@@ -555,7 +500,7 @@ public sealed class DeviceBrowserViewModelTests
                 RootPath = tempRoot
             };
 
-            using var sut = new DeviceBrowserViewModel(
+            using var sut = CreateSut(
                 albums,
                 () => albums,
                 () => { },
@@ -600,7 +545,7 @@ public sealed class DeviceBrowserViewModelTests
                 RootPath = tempRoot
             };
 
-            using var sut = new DeviceBrowserViewModel(
+            using var sut = CreateSut(
                 albums,
                 () => albums,
                 () => { },
@@ -660,7 +605,7 @@ public sealed class DeviceBrowserViewModelTests
         settingsService.UpdateSettings(s => s.DeviceDefaultTransferFolders["FS:E:\\"] = @"E:\Music\");
         var albums = new ObservableCollection<AlbumItemViewModel>();
 
-        using var sut = new DeviceBrowserViewModel(
+        using var sut = CreateSut(
             albums,
             () => albums,
             () => { },
@@ -707,7 +652,7 @@ public sealed class DeviceBrowserViewModelTests
                 RootPath = tempRoot
             };
 
-            using var sut = new DeviceBrowserViewModel(
+            using var sut = CreateSut(
                 albums,
                 () => albums,
                 () => { },
@@ -791,7 +736,7 @@ public sealed class DeviceBrowserViewModelTests
 
         try
         {
-            using var sut = new DeviceBrowserViewModel(
+            using var sut = CreateSut(
                 albums,
                 () => albums,
                 () => { },
@@ -853,7 +798,7 @@ public sealed class DeviceBrowserViewModelTests
 
         try
         {
-            using var sut = new DeviceBrowserViewModel(
+            using var sut = CreateSut(
                 albums,
                 () => albums,
                 () => { },
@@ -909,7 +854,7 @@ public sealed class DeviceBrowserViewModelTests
 
         try
         {
-            using var sut = new DeviceBrowserViewModel(
+            using var sut = CreateSut(
                 albums,
                 () => albums,
                 () => { },
@@ -935,27 +880,6 @@ public sealed class DeviceBrowserViewModelTests
         {
             if (Directory.Exists(tempRoot)) Directory.Delete(tempRoot, recursive: true);
         }
-    }
-
-    /// <summary>
-    /// SanitizeFileName が末尾のピリオド・空白・無効文字を OS 作成フォルダ名と一致するよう正規化し、先頭・途中のピリオドは保持することを検証します。
-    /// </summary>
-    [Theory]
-    [InlineData("DIVERSITY.", "DIVERSITY")]
-    [InlineData("DIVERSITY...", "DIVERSITY")]
-    [InlineData("DIVERSITY . ", "DIVERSITY")]
-    [InlineData(".hack", ".hack")]
-    [InlineData("Mr. Children", "Mr. Children")]
-    [InlineData("...", "Unknown")]
-    [InlineData("   ", "Unknown")]
-    [InlineData("", "Unknown")]
-    public void SanitizeFileName_末尾ピリオドや空白を含む名称_保存と照合で一貫したフォルダ名へ正規化されること(string input, string expected)
-    {
-        // Arrange & Act
-        string actual = DeviceBrowserViewModel.SanitizeFileName(input);
-
-        // Assert
-        Assert.Equal(expected, actual);
     }
 
     /// <summary>
@@ -992,7 +916,7 @@ public sealed class DeviceBrowserViewModelTests
         DeviceBrowserViewModel? sut = null;
         try
         {
-            sut = new DeviceBrowserViewModel(
+            sut = CreateSut(
                 albums,
                 () => albums,
                 () => { },
@@ -1088,7 +1012,7 @@ public sealed class DeviceBrowserViewModelTests
 
         try
         {
-            using var sut = new DeviceBrowserViewModel(
+            using var sut = CreateSut(
                 albums,
                 () => albums,
                 () => { },
@@ -1115,8 +1039,10 @@ public sealed class DeviceBrowserViewModelTests
             await sut.CheckDeviceAlbumsAsync();
 
             // 既知フォルダのみを対象としたルートインデックスに無関係フォルダのファイルが含まれないことも検証
-            var knownTargets = DeviceBrowserViewModel.CollectKnownTrackFolderTargets(albums.Select(a => a.Model).ToList());
-            var rootIndex = DeviceBrowserViewModel.BuildFileSystemAudioIndex(deviceRoot, recursive: false, knownTargetFolders: knownTargets);
+            var knownTargets = sut.DataTransferService.CollectKnownTrackFolderTargets(albums.Select(a => a.Model).ToList());
+            var fsClient = sut.DataTransferService.CreateDeviceStorageClient(
+                new ConnectedDeviceDescriptor(string.Empty, string.Empty, ConnectedDeviceKind.FileSystem, deviceRoot));
+            var rootIndex = sut.DataTransferService.BuildDeviceAudioIndex(fsClient!, deviceRoot, recursive: false, knownTargetFolders: knownTargets);
 
             // Assert
             Assert.Single(messages);
@@ -1183,7 +1109,7 @@ public sealed class DeviceBrowserViewModelTests
 
         try
         {
-            using var sut = new DeviceBrowserViewModel(
+            using var sut = CreateSut(
                 albums,
                 () => albums,
                 () => { },
@@ -1281,7 +1207,7 @@ public sealed class DeviceBrowserViewModelTests
 
         try
         {
-            using var sut = new DeviceBrowserViewModel(
+            using var sut = CreateSut(
                 albums,
                 () => albums,
                 () => { },
@@ -1373,33 +1299,6 @@ public sealed class DeviceBrowserViewModelTests
     }
 
     /// <summary>
-    /// ピリオドや空白のみで構成されるアーティスト名・アルバム名について、旧配置互換キーおよび既知フォルダ候補に "." や ".." が混入せず "Unknown" へ正規化されることを検証します。
-    /// </summary>
-    [Theory]
-    [InlineData(".", "..")]
-    [InlineData("..", "...")]
-    [InlineData(" . ", " .. ")]
-    public void BuildExpectedTrackRelativeKeys_ピリオドのみの名称_親ディレクトリ参照を組み立てずUnknownへ正規化されること(string artist, string albumName)
-    {
-        // Arrange
-        var track = new TrackItemViewModel(new Track { Title = "Track 01", Artist = artist, Album = albumName, FilePath = @"C:\Music\01.mp3" });
-        var album = CreateAlbumItem(albumName, artist, 2024, new[] { track });
-
-        // Act
-        var keys = DeviceBrowserViewModel.BuildExpectedTrackRelativeKeys(track.Model);
-        var knownTargets = DeviceBrowserViewModel.CollectKnownTrackFolderTargets(new[] { album.Model });
-
-        // Assert
-        Assert.Single(keys);
-        Assert.Equal(@"Unknown\Unknown\01", keys[0]);
-        Assert.True(knownTargets.TryGetValue("Unknown", out var albumFolders));
-        Assert.Single(albumFolders!);
-        Assert.Contains("Unknown", albumFolders!);
-        Assert.DoesNotContain(".", knownTargets.Keys);
-        Assert.DoesNotContain("..", knownTargets.Keys);
-    }
-
-    /// <summary>
     /// 未接続状態の MTP 機器に対して転送コマンドが無効化され、TransferSelectedAsync を直接呼び出しても通知・転送を行わず安全に終了することを検証します。
     /// </summary>
     /// <returns>非同期タスク</returns>
@@ -1420,7 +1319,7 @@ public sealed class DeviceBrowserViewModelTests
 
         try
         {
-            using var sut = new DeviceBrowserViewModel(
+            using var sut = CreateSut(
                 albums,
                 () => albums,
                 () => { },
@@ -1505,7 +1404,7 @@ public sealed class DeviceBrowserViewModelTests
 
         try
         {
-            using var sut = new DeviceBrowserViewModel(
+            using var sut = CreateSut(
                 albums,
                 () => albums,
                 () => { },
@@ -1577,7 +1476,7 @@ public sealed class DeviceBrowserViewModelTests
 
         try
         {
-            using var sut = new DeviceBrowserViewModel(
+            using var sut = CreateSut(
                 albums,
                 () => albums,
                 () => { },
@@ -1702,7 +1601,7 @@ public sealed class DeviceBrowserViewModelTests
 
         try
         {
-            using var sut = new DeviceBrowserViewModel(
+            using var sut = CreateSut(
                 albums,
                 () => albums,
                 () => { },
@@ -1777,7 +1676,7 @@ public sealed class DeviceBrowserViewModelTests
 
         try
         {
-            using var sut = new DeviceBrowserViewModel(
+            using var sut = CreateSut(
                 albums,
                 () => albums,
                 () => { },
@@ -1855,7 +1754,7 @@ public sealed class DeviceBrowserViewModelTests
         try
         {
             // FileSystem ルートでの検証
-            using (var sut = new DeviceBrowserViewModel(
+            using (var sut = CreateSut(
                 albums,
                 () => albums,
                 () => { },
@@ -1911,7 +1810,7 @@ public sealed class DeviceBrowserViewModelTests
             }
 
             // MTP ルートでの旧配置認識・残り曲のみ追加転送・変換 ON/OFF 二重転送防止検証
-            using (var mtpSut = new DeviceBrowserViewModel(
+            using (var mtpSut = CreateSut(
                 albums,
                 () => albums,
                 () => { },
@@ -1999,7 +1898,7 @@ public sealed class DeviceBrowserViewModelTests
         try
         {
             // FileSystem 検証
-            using (var fsSut = new DeviceBrowserViewModel(
+            using (var fsSut = CreateSut(
                 albums,
                 () => albums,
                 () => { },
@@ -2042,7 +1941,7 @@ public sealed class DeviceBrowserViewModelTests
             }
 
             // MTP 検証
-            using (var mtpSut = new DeviceBrowserViewModel(
+            using (var mtpSut = CreateSut(
                 albums,
                 () => albums,
                 () => { },
@@ -2130,7 +2029,7 @@ public sealed class DeviceBrowserViewModelTests
 
         try
         {
-            using var sut = new DeviceBrowserViewModel(
+            using var sut = CreateSut(
                 albums,
                 () => albums,
                 () => { },
@@ -2181,7 +2080,7 @@ public sealed class DeviceBrowserViewModelTests
         try
         {
             // Act & Assert 1: FileSystem ルートでの複合ケース
-            using (var fsSut = new DeviceBrowserViewModel(
+            using (var fsSut = CreateSut(
                 albums,
                 () => albums,
                 () => { },
@@ -2218,7 +2117,7 @@ public sealed class DeviceBrowserViewModelTests
             }
 
             // Act & Assert 2: MTP ルートでの複合ケース
-            using (var mtpSut = new DeviceBrowserViewModel(
+            using (var mtpSut = CreateSut(
                 albums,
                 () => albums,
                 () => { },
@@ -2257,31 +2156,6 @@ public sealed class DeviceBrowserViewModelTests
     }
 
     /// <summary>
-    /// SanitizeFileName がファイル名禁止文字および制御文字をアンダースコア（_）へ置換し、既存のアンダースコア・記号・末尾ピリオド除去規則を維持することを検証します。
-    /// </summary>
-    /// <param name="input">入力文字列</param>
-    /// <param name="expected">期待されるサニタイズ結果</param>
-    [Theory]
-    [InlineData("VISUAL ARTS / Key", "VISUAL ARTS _ Key")]
-    [InlineData("My Soul, Your Beats!/Brave Song", "My Soul, Your Beats!_Brave Song")]
-    [InlineData("A/B\\C:D*E?F\"G<H>I|J", "A_B_C_D_E_F_G_H_I_J")]
-    [InlineData("Already_Underscore! , Name", "Already_Underscore! , Name")]
-    [InlineData("Artist\u0001Name", "Artist_Name")]
-    [InlineData("Album/Name.", "Album_Name")]
-    [InlineData(" / ", "_")]
-    public void SanitizeFileName_ファイル名禁止文字や既存アンダースコアを含む名称_禁止文字がアンダースコアへ置換されること(string input, string expected)
-    {
-        // Arrange
-        var sourceName = input;
-
-        // Act
-        string actual = DeviceBrowserViewModel.SanitizeFileName(sourceName);
-
-        // Assert
-        Assert.Equal(expected, actual);
-    }
-
-    /// <summary>
     /// ファイル名禁止文字を含むアーティスト名・アルバム名を新規転送した場合、FileSystem・MTP 双方かつサブフォルダ・機器ルート直下のいずれでもアンダースコア置換フォルダへ保存され、再走査で非活性・チェック解除となることを検証します。
     /// </summary>
     /// <returns>非同期タスク</returns>
@@ -2314,7 +2188,7 @@ public sealed class DeviceBrowserViewModelTests
         try
         {
             // Act & Assert 1: FileSystem サブフォルダおよびルート直下
-            using (var sut = new DeviceBrowserViewModel(
+            using (var sut = CreateSut(
                 albums,
                 () => albums,
                 () => { },
@@ -2361,7 +2235,7 @@ public sealed class DeviceBrowserViewModelTests
             }
 
             // Act & Assert 2: MTP サブフォルダおよびルート直下
-            using (var sut = new DeviceBrowserViewModel(
+            using (var sut = CreateSut(
                 albums,
                 () => albums,
                 () => { },
@@ -2454,7 +2328,7 @@ public sealed class DeviceBrowserViewModelTests
         try
         {
             // Act & Assert 1: FileSystem サブフォルダおよびルート直下
-            using (var sut = new DeviceBrowserViewModel(
+            using (var sut = CreateSut(
                 albums,
                 () => albums,
                 () => { },
@@ -2496,7 +2370,7 @@ public sealed class DeviceBrowserViewModelTests
             }
 
             // Act & Assert 2: MTP サブフォルダおよびルート直下
-            using (var sut = new DeviceBrowserViewModel(
+            using (var sut = CreateSut(
                 albums,
                 () => albums,
                 () => { },
@@ -2594,7 +2468,7 @@ public sealed class DeviceBrowserViewModelTests
         try
         {
             // Act & Assert 1: FileSystem サブフォルダおよびルート直下
-            using (var sut = new DeviceBrowserViewModel(
+            using (var sut = CreateSut(
                 albums,
                 () => albums,
                 () => { },
@@ -2651,7 +2525,7 @@ public sealed class DeviceBrowserViewModelTests
             }
 
             // Act & Assert 2: MTP サブフォルダおよびルート直下
-            using (var sut = new DeviceBrowserViewModel(
+            using (var sut = CreateSut(
                 albums,
                 () => albums,
                 () => { },
@@ -2728,7 +2602,9 @@ public sealed class DeviceBrowserViewModelTests
         };
 
         // Act
-        DeviceBrowserViewModel.ApplyDeviceTrackIndex(albums, index);
+        using var sut = CreateSut(new ObservableCollection<AlbumItemViewModel>(), () => Array.Empty<AlbumItemViewModel>(), () => { });
+
+        sut.ApplyDeviceTrackIndex(albums, index);
 
         // Assert
         Assert.True(doubleSpaceTrack.IsOnDevice);
@@ -2806,7 +2682,7 @@ public sealed class DeviceBrowserViewModelTests
 
             // Act & Assert: FileSystem 転送
             var fsAlbums = CreateAlbums(out AlbumItemViewModel fsAlbum);
-            using (var fsSut = new DeviceBrowserViewModel(
+            using (var fsSut = CreateSut(
                 fsAlbums,
                 () => fsAlbums,
                 () => { },
@@ -2845,7 +2721,7 @@ public sealed class DeviceBrowserViewModelTests
 
             // Act & Assert: MTP 転送
             var mtpAlbums = CreateAlbums(out AlbumItemViewModel mtpAlbum);
-            using (var mtpSut = new DeviceBrowserViewModel(
+            using (var mtpSut = CreateSut(
                 mtpAlbums,
                 () => mtpAlbums,
                 () => { },
@@ -2940,7 +2816,7 @@ public sealed class DeviceBrowserViewModelTests
             var lrcParser = new AudioEffector.Infrastructure.Lyrics.LrcParser();
 
             // Act & Assert 1: MTP で 01.lrc 転送失敗しても 01.mp3・02.mp3・02.lrc がすべて正常転送されること
-            using (var mtpSut = new DeviceBrowserViewModel(
+            using (var mtpSut = CreateSut(
                 albums,
                 () => albums,
                 () => { },
@@ -2965,7 +2841,7 @@ public sealed class DeviceBrowserViewModelTests
             }
 
             // Act & Assert 2: FileSystem で 01.lrc 単独配置は重複判定に影響せず（t1 未転送）、02.mp3 既存スキップ時は 02.lrc を転送しないこと
-            using (var fsSut = new DeviceBrowserViewModel(
+            using (var fsSut = CreateSut(
                 albums,
                 () => albums,
                 () => { },
@@ -3048,7 +2924,7 @@ public sealed class DeviceBrowserViewModelTests
         try
         {
             // Act 1: MTP 孤立 .lrc 上書きおよび既存音声スキップ非同梱
-            using (var mtpSut = new DeviceBrowserViewModel(
+            using (var mtpSut = CreateSut(
                 albums,
                 () => albums,
                 () => { },
@@ -3070,7 +2946,7 @@ public sealed class DeviceBrowserViewModelTests
             Assert.False(strictMtp.FileExists(@"\Music\ArtistC\AlbumC\02.lrc"));
 
             // Act 2: FileSystem で 01.lrc コピーが失敗しても 01.mp3・02.mp3・02.lrc の転送が継続すること
-            using (var fsSut = new DeviceBrowserViewModel(
+            using (var fsSut = CreateSut(
                 albums,
                 () => albums,
                 () => { },
@@ -3091,7 +2967,7 @@ public sealed class DeviceBrowserViewModelTests
             Assert.True(File.Exists(Path.Combine(fsAlbumDir, "02.lrc")));
 
             // Act 3: 設定読み込み例外時は既定値（全 false）へフォールバックすること
-            using var fallbackSut = new DeviceBrowserViewModel(
+            using var fallbackSut = CreateSut(
                 albums,
                 () => albums,
                 () => { },
@@ -3106,68 +2982,6 @@ public sealed class DeviceBrowserViewModelTests
         {
             if (Directory.Exists(tempRoot)) Directory.Delete(tempRoot, recursive: true);
         }
-    }
-
-    /// <summary>
-    /// SanitizeFileNameCore の旧禁止文字除去モード（非 LINQ 実装）および新置換モードにおいて、
-    /// 空文字・空白・禁止文字のみ・制御文字・末尾ピリオド・長文字列など全境界ケースで期待通りの出力を返すことを検証します。
-    /// </summary>
-    [Theory]
-    [InlineData(null, false, true, "Unknown")]
-    [InlineData("", false, true, "Unknown")]
-    [InlineData("   \t  ", false, true, "Unknown")]
-    [InlineData(":*?<>|", false, true, "Unknown")]
-    [InlineData(":*?<>|", true, true, "______")]
-    [InlineData(" : . . : ", false, true, "Unknown")]
-    [InlineData("...", false, true, "Unknown")]
-    [InlineData("...", false, false, "Unknown")]
-    [InlineData("  Artist:Name...  ", false, true, "ArtistName")]
-    [InlineData("  Artist:Name...  ", false, false, "ArtistName...")]
-    [InlineData("  Artist:Name...  ", true, true, "Artist_Name")]
-    [InlineData("  Artist:Name...  ", true, false, "Artist_Name...")]
-    [InlineData("A\0B\u0001C:D?", false, true, "ABCD")]
-    [InlineData("A\0B\u0001C:D?", true, true, "A_B_C_D_")]
-    [InlineData("  AC/DC  ", false, true, "ACDC")]
-    [InlineData("  AC/DC  ", true, true, "AC_DC")]
-    [InlineData("Title . . ", false, false, "Title . .")]
-    [InlineData("Title . . ", false, true, "Title")]
-    public void SanitizeFileNameCore_旧除去モードと新置換モードの境界ケース_期待される正規化結果を返すこと(
-        string? input,
-        bool replaceInvalidWithUnderscore,
-        bool trimTrailingDots,
-        string expected)
-    {
-        // Arrange & Act
-        string actual = DeviceBrowserViewModel.SanitizeFileNameCore(
-            input,
-            replaceInvalidWithUnderscore,
-            trimTrailingDots);
-
-        // Assert
-        Assert.Equal(expected, actual);
-    }
-
-    /// <summary>
-    /// SanitizeFileNameCore がスタック確保閾値（256文字）を超える長い文字列に対しても
-    /// 旧除去モード・新置換モードの双方で正確にサニタイズできることを検証します。
-    /// </summary>
-    [Fact]
-    public void SanitizeFileNameCore_256文字超の長文字列_旧除去および新置換モードとも正確に正規化されること()
-    {
-        // Arrange
-        string prefix = new string('A', 200);
-        string suffix = new string('B', 100);
-        string input = $"  {prefix}:*?{suffix}...  ";
-
-        // Act
-        string legacyTrimmed = DeviceBrowserViewModel.SanitizeFileNameCore(input, replaceInvalidWithUnderscore: false, trimTrailingDots: true);
-        string legacyKeepDots = DeviceBrowserViewModel.SanitizeFileNameCore(input, replaceInvalidWithUnderscore: false, trimTrailingDots: false);
-        string canonicalTrimmed = DeviceBrowserViewModel.SanitizeFileNameCore(input, replaceInvalidWithUnderscore: true, trimTrailingDots: true);
-
-        // Assert
-        Assert.Equal(prefix + suffix, legacyTrimmed);
-        Assert.Equal(prefix + suffix + "...", legacyKeepDots);
-        Assert.Equal(prefix + "___" + suffix, canonicalTrimmed);
     }
 
     /// <summary>
@@ -3236,7 +3050,9 @@ public sealed class DeviceBrowserViewModelTests
         };
 
         // Act
-        DeviceBrowserViewModel.ApplyDeviceTrackIndex(albums, deviceFileKeys);
+        using var sut = CreateSut(new ObservableCollection<AlbumItemViewModel>(), () => Array.Empty<AlbumItemViewModel>(), () => { });
+
+        sut.ApplyDeviceTrackIndex(albums, deviceFileKeys);
 
         // Assert
         Assert.False(confirmedTrack1.IsOnDevice);
@@ -3282,7 +3098,7 @@ public sealed class DeviceBrowserViewModelTests
 
         try
         {
-            using var sut = new DeviceBrowserViewModel(
+            using var sut = CreateSut(
                 albums,
                 () => albums,
                 () => { },
@@ -3369,7 +3185,7 @@ public sealed class DeviceBrowserViewModelTests
 
         try
         {
-            using var sut = new DeviceBrowserViewModel(
+            using var sut = CreateSut(
                 albums,
                 () => albums,
                 () => { },
@@ -3454,7 +3270,7 @@ public sealed class DeviceBrowserViewModelTests
 
         try
         {
-            using var sut = new DeviceBrowserViewModel(
+            using var sut = CreateSut(
                 albums,
                 () => albums,
                 () => { },
@@ -3523,7 +3339,7 @@ public sealed class DeviceBrowserViewModelTests
 
         try
         {
-            using var sut = new DeviceBrowserViewModel(
+            using var sut = CreateSut(
                 albums,
                 () => albums,
                 () => { },
@@ -3600,7 +3416,7 @@ public sealed class DeviceBrowserViewModelTests
 
         try
         {
-            using var sut = new DeviceBrowserViewModel(
+            using var sut = CreateSut(
                 albums,
                 () => albums,
                 () => { },
@@ -3696,7 +3512,7 @@ public sealed class DeviceBrowserViewModelTests
 
         try
         {
-            using var sut = new DeviceBrowserViewModel(
+            using var sut = CreateSut(
                 albums,
                 () => albums,
                 () => { },
@@ -3802,7 +3618,7 @@ public sealed class DeviceBrowserViewModelTests
 
         try
         {
-            using var sut = new DeviceBrowserViewModel(
+            using var sut = CreateSut(
                 albums,
                 () => albums,
                 () => { },
@@ -3873,7 +3689,7 @@ public sealed class DeviceBrowserViewModelTests
 
         try
         {
-            using var sut = new DeviceBrowserViewModel(
+            using var sut = CreateSut(
                 albums,
                 () => albums,
                 () => { },
@@ -3954,7 +3770,7 @@ public sealed class DeviceBrowserViewModelTests
 
         try
         {
-            using var sut = new DeviceBrowserViewModel(
+            using var sut = CreateSut(
                 albums,
                 () => albums,
                 () => { },
@@ -4054,7 +3870,7 @@ public sealed class DeviceBrowserViewModelTests
         int getAlbumsCallCount = 0;
         const long trackSizeBytes = 10L * 1024 * 1024; // 10 MB / 曲
 
-        using var sut = new DeviceBrowserViewModel(
+        using var sut = CreateSut(
             albums,
             () =>
             {
@@ -4139,7 +3955,7 @@ public sealed class DeviceBrowserViewModelTests
             [a4t1.FilePath] = 64000L,
         };
 
-        using var sut = new DeviceBrowserViewModel(
+        using var sut = CreateSut(
             albums,
             () => albums,
             () => { },
@@ -4178,7 +3994,7 @@ public sealed class DeviceBrowserViewModelTests
         var albums = new BulkObservableCollection<AlbumItemViewModel> { oldAlbum };
         int getAlbumsCallCount = 0;
 
-        using var sut = new DeviceBrowserViewModel(
+        using var sut = CreateSut(
             albums,
             () =>
             {
@@ -4224,7 +4040,7 @@ public sealed class DeviceBrowserViewModelTests
             int getAlbumsCallCount = 0;
             const long trackSizeBytes = 2048L;
 
-            using var sut = new DeviceBrowserViewModel(
+            using var sut = CreateSut(
                 albums,
                 () =>
                 {
@@ -4287,7 +4103,7 @@ public sealed class DeviceBrowserViewModelTests
             var albums = new ObservableCollection<AlbumItemViewModel> { album };
             int getAlbumsCallCount = 0;
 
-            var sut = new DeviceBrowserViewModel(
+            var sut = CreateSut(
                 albums,
                 () =>
                 {
@@ -4661,7 +4477,7 @@ public sealed class DeviceBrowserViewModelTests
         var fakeMtp = new FakeMtpDeviceClient();
         var dialogService = new FakeDialogService();
 
-        using var sut = new DeviceBrowserViewModel(
+        using var sut = CreateSut(
             albums,
             () => albums,
             () => { },
@@ -4757,7 +4573,7 @@ public sealed class DeviceBrowserViewModelTests
             var albums = new ObservableCollection<AlbumItemViewModel> { album };
             using var toastService = new FakeToastService();
 
-            using var sut = new DeviceBrowserViewModel(
+            using var sut = CreateSut(
                 albums,
                 () => albums,
                 () => { },
@@ -4816,7 +4632,7 @@ public sealed class DeviceBrowserViewModelTests
 
         try
         {
-            using var sut = new DeviceBrowserViewModel(
+            using var sut = CreateSut(
                 albums,
                 () => albums,
                 () => { },
@@ -4882,31 +4698,6 @@ public sealed class DeviceBrowserViewModelTests
     }
 
     /// <summary>
-    /// IsDestinationWithinRootPath がドライブルート・末尾セパレータ有無・兄弟プレフィックスディレクトリを正しく判定することを検証します。
-    /// </summary>
-    [Theory]
-    [InlineData(@"D:\", @"D:\", true)]
-    [InlineData(@"D:\Music", @"D:\", true)]
-    [InlineData(@"D:\Music", @"D:\Music", true)]
-    [InlineData(@"D:\Music\", @"D:\Music", true)]
-    [InlineData(@"D:\Music\Rock", @"D:\Music", true)]
-    [InlineData(@"D:\Music2", @"D:\Music", false)]
-    [InlineData(@"D:\Music2\Rock", @"D:\Music", false)]
-    [InlineData(@"E:\Music", @"D:\Music", false)]
-    [InlineData(@"", @"D:\", false)]
-    public void IsDestinationWithinRootPath_兄弟プレフィックスやドライブルート境界_ディレクトリ境界を正しく判定すること(
-        string destinationFolder,
-        string rootPath,
-        bool expected)
-    {
-        // Arrange & Act
-        bool actual = DeviceBrowserViewModel.IsDestinationWithinRootPath(destinationFolder, rootPath);
-
-        // Assert
-        Assert.Equal(expected, actual);
-    }
-
-    /// <summary>
     /// 同一 AlbumId / TrackId を持つ別インスタンスの AlbumItemViewModel / TrackItemViewModel へ差し替えた際、
     /// 参照等価比較により旧インスタンスの購読を解除し新インスタンスを購読して選択サマリが更新されることを検証します。
     /// </summary>
@@ -4928,7 +4719,7 @@ public sealed class DeviceBrowserViewModelTests
         var oldAlbumItem = new AlbumItemViewModel(oldAlbumModel, _ => oldTrackItem);
 
         var albums = new ObservableCollection<AlbumItemViewModel> { oldAlbumItem };
-        using var sut = new DeviceBrowserViewModel(
+        using var sut = CreateSut(
             albums,
             () => albums,
             () => { },

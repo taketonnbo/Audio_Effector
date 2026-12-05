@@ -1,11 +1,14 @@
 ﻿using System.Collections.ObjectModel;
 using System.Windows;
 using System.Windows.Controls;
+using AudioEffector.Application.ApplicationServices;
 using AudioEffector.Domain.Entities;
+using AudioEffector.Domain.Repositories;
 using AudioEffector.Presentation.ViewModels;
 using AudioEffector.Presentation.Views;
 using AudioEffector.Tests.Presentation.Diagnostics;
 using AudioEffector.Tests.Presentation.Helpers;
+using Moq;
 using Xunit;
 
 namespace AudioEffector.Tests.Presentation.Views;
@@ -31,7 +34,11 @@ public sealed class DeviceSyncViewTests
             var themeDict = WpfStaTestHelper.CreateThemeDictionary(themePath);
 
             var albums = new ObservableCollection<AlbumItemViewModel>();
-            using var vm = new DeviceBrowserViewModel(albums, () => albums, () => { });
+            using var vm = new DeviceBrowserViewModel(
+                albums,
+                () => albums,
+                () => { },
+                dataTransferService: new DataTransferApplicationService(new Mock<IDataTransferRepository>().Object));
             using var converterResources = WpfStaTestHelper.EnsureAppConverterResources();
 
             Window? hostWindow = null;
@@ -108,7 +115,8 @@ public sealed class DeviceSyncViewTests
                 () => { },
                 getFileSizeBytes: _ => 1024L,
                 readDeviceStorageSpace: (_, _) => (true, 1024L * 1024L, 1024L * 1024L * 10L),
-                settingsService: null);
+                settingsService: null,
+                dataTransferService: new DataTransferApplicationService(new Mock<IDataTransferRepository>().Object));
 
             Window? hostWindow = null;
             try
