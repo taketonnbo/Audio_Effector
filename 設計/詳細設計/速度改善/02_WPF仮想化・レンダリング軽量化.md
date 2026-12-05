@@ -167,8 +167,8 @@ classDiagram
     - `AlbumDetail` → `AlbumDetailView` (`MainViewModel.AlbumDetail`)
     - `Artists` → `ArtistsView` (`MainViewModel.Artists`)
     - `Folders` → `FolderView` (`MainViewModel.Folder`)
-    - `Favorites` / `PlaylistTracks` → `PlaylistTracksView` (`MainViewModel.Playlist`) ※同一 View・同一 ViewModel のため同一キャッシュインスタンスを共有し、二重バインディング・スクロール競合を防止する
-    - `Playlists` → `PlaylistSelectorView` (`MainViewModel.Playlist`)
+    - `Favorites` → `FavoritesView` (`MainViewModel.Favorites`) ※お気に入り専用 View として独立構成
+    - `Playlists` / `PlaylistTracks` → `PlaylistSelectorView` (`MainViewModel.Playlist`) ※2 ペイン統合ビュー（#736）のため `CacheKey="Playlists"` で同一キャッシュインスタンスを共有し、二重バインディング・スクロール競合を防止する
     - `Recent` → `RecentView` (`MainViewModel.Recent`)
     - `ListeningStats` → `LibraryStatsView` (`MainViewModel.LibraryStats`)
     - `Equalizer` → `EqualizerView` (`MainViewModel.Equalizer`)
@@ -297,7 +297,7 @@ flowchart TD
 - **#505（`CachedViewHostTests.cs`）**:
   - 初回表示時にのみ対象 `ViewType` の View が生成され、未訪問タブの View は生成されないこと（Lazy 生成）。
   - 別タブへ切替時に旧 View が破棄されず `Visibility.Collapsed` になり、再訪時に同一インスタンスが `Visibility.Visible` で再利用されること。
-  - `Favorites` と `PlaylistTracks` が共有 `PlaylistTracksView` を整合的に切り替えられること。
+  - `Favorites` は独立した `FavoritesView` としてキャッシュされ、`Playlists` と `PlaylistTracks` は `CacheKey="Playlists"` により共有 `PlaylistSelectorView` を整合的に切り替えられること。
   - `ClearCache()` で保持インスタンスが解放されること。
 - **#506（`MarqueeTextBlockTests.cs` / `LibraryViewTests.cs`）**:
   - `MarqueeTextBlock` の初期生成時にスクロール用 `Canvas` / 追加 `TextBlock` がビジュアルツリーに存在せず、静的 `TextBlock` のみであること。
