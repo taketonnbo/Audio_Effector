@@ -704,6 +704,7 @@
         "設計/詳細設計/MCPサーバ詳細設計書.md"
       ],
       "related_specs": [
+        "設計/ユースケース/10_MCPサーバー連携.md",
         "設計/詳細設計/アーキテクチャ/アーキテクチャ全体設計書.md",
         "設計/詳細設計/アーキテクチャ/インフラストラクチャ層詳細設計書.md"
       ]
@@ -723,6 +724,7 @@
       ],
       "related_specs": [
         "設計/ユースケース/01_楽曲再生・再生制御.md",
+        "設計/ユースケース/07_歌詞表示・LRC自動生成.md",
         "設計/詳細設計/アーキテクチャ/プレゼンテーション層詳細設計書.md"
       ]
     },
@@ -748,6 +750,7 @@
       "related_specs": [
         "設計/画面設計/歌詞表示/歌詞表示UI仕様書.md",
         "設計/ユースケース/01_楽曲再生・再生制御.md",
+        "設計/ユースケース/07_歌詞表示・LRC自動生成.md",
         "設計/詳細設計/アーキテクチャ/ドメイン層詳細設計書.md",
         "設計/詳細設計/アーキテクチャ/アプリケーション層詳細設計書.md",
         "設計/詳細設計/アーキテクチャ/インフラストラクチャ層詳細設計書.md"
@@ -766,6 +769,7 @@
       ],
       "related_specs": [
         "設計/画面設計/歌詞表示/歌詞表示UI仕様書.md",
+        "設計/ユースケース/07_歌詞表示・LRC自動生成.md",
         "設計/詳細設計/アーキテクチャ/プレゼンテーション層詳細設計書.md"
       ]
     },
@@ -786,6 +790,7 @@
       ],
       "related_specs": [
         "設計/画面設計/LRC自動生成/LRC自動生成UI仕様書.md",
+        "設計/ユースケース/07_歌詞表示・LRC自動生成.md",
         "設計/詳細設計/アーキテクチャ/ドメイン層詳細設計書.md",
         "設計/詳細設計/アーキテクチャ/アプリケーション層詳細設計書.md",
         "設計/詳細設計/アーキテクチャ/インフラストラクチャ層詳細設計書.md"
@@ -804,6 +809,7 @@
       ],
       "related_specs": [
         "設計/詳細設計/リスニング統計ダッシュボード.md",
+        "設計/ユースケース/09_リスニング統計・ライブラリ全体統計.md",
         "設計/詳細設計/アーキテクチャ/プレゼンテーション層詳細設計書.md",
         "設計/詳細設計/速度改善/03_UIスレッド・非同期制御・コレクション更新最適化.md"
       ]
@@ -823,6 +829,7 @@
       "related_specs": [
         "設計/機能仕様/リスニング統計ダッシュボード.md",
         "設計/画面設計/最近再生した曲/最近再生した曲UI仕様書.md",
+        "設計/ユースケース/09_リスニング統計・ライブラリ全体統計.md",
         "設計/詳細設計/アーキテクチャ/ドメイン層詳細設計書.md",
         "設計/詳細設計/アーキテクチャ/アプリケーション層詳細設計書.md",
         "設計/詳細設計/アーキテクチャ/インフラストラクチャ層詳細設計書.md"
@@ -840,6 +847,7 @@
       ],
       "related_specs": [
         "設計/詳細設計/ライブラリ全体リスニング統計.md",
+        "設計/ユースケース/09_リスニング統計・ライブラリ全体統計.md",
         "設計/画面設計/左サイドバー/左サイドバーUI仕様書.md",
         "設計/画面設計/画面遷移・ナビゲーション設計書.md",
         "設計/詳細設計/アーキテクチャ/プレゼンテーション層詳細設計書.md",
@@ -860,6 +868,7 @@
       ],
       "related_specs": [
         "設計/機能仕様/ライブラリ全体リスニング統計.md",
+        "設計/ユースケース/09_リスニング統計・ライブラリ全体統計.md",
         "設計/詳細設計/アーキテクチャ/ドメイン層詳細設計書.md",
         "設計/詳細設計/アーキテクチャ/アプリケーション層詳細設計書.md"
       ]
@@ -878,6 +887,7 @@
       ],
       "related_specs": [
         "設計/詳細設計/タグクラウド管理・スマートミックス生成.md",
+        "設計/ユースケース/08_スマートタグ・スマートミックス.md",
         "設計/詳細設計/アーキテクチャ/プレゼンテーション層詳細設計書.md",
         "設計/詳細設計/速度改善/03_UIスレッド・非同期制御・コレクション更新最適化.md"
       ]
@@ -898,6 +908,7 @@
       ],
       "related_specs": [
         "設計/機能仕様/タグクラウド管理・スマートミックス生成.md",
+        "設計/ユースケース/08_スマートタグ・スマートミックス.md",
         "設計/詳細設計/アーキテクチャ/ドメイン層詳細設計書.md",
         "設計/詳細設計/アーキテクチャ/アプリケーション層詳細設計書.md",
         "設計/詳細設計/アーキテクチャ/インフラストラクチャ層詳細設計書.md"
@@ -1048,10 +1059,7 @@
       "name": "アプリケーション層ユースケース: 楽曲再生・再生制御",
       "code_patterns": [
         "AudioEffector.Application/ApplicationServices/*Audio*",
-        "AudioEffector.Application/ApplicationServices/*NextTrack*",
-        "AudioEffector.Application/ApplicationServices/*Lyric*",
-        "AudioEffector.Application/ApplicationServices/*Lrc*",
-        "AudioEffector.Application/ApplicationServices/*ListeningStats*"
+        "AudioEffector.Application/ApplicationServices/*NextTrack*"
       ],
       "primary_specs": [
         "設計/ユースケース/01_楽曲再生・再生制御.md",
@@ -1067,11 +1075,57 @@
       "code_patterns": [
         "AudioEffector.Application/ApplicationServices/*Library*",
         "AudioEffector.Application/ApplicationServices/*TrackSearch*",
-        "AudioEffector.Application/ApplicationServices/*AlbumSearch*",
-        "AudioEffector.Application/ApplicationServices/*SmartTags*"
+        "AudioEffector.Application/ApplicationServices/*AlbumSearch*"
+      ],
+      "exclude_patterns": [
+        "AudioEffector.Application/ApplicationServices/*LibraryStats*"
       ],
       "primary_specs": [
         "設計/ユースケース/02_楽曲ライブラリ管理.md",
+        "設計/詳細設計/アーキテクチャ/アプリケーション層詳細設計書.md"
+      ],
+      "related_specs": [
+        "設計/ユースケース/index.md"
+      ]
+    },
+    {
+      "id": "application-usecase-lyrics-lrc",
+      "name": "アプリケーション層ユースケース: 歌詞表示・LRC自動生成",
+      "code_patterns": [
+        "AudioEffector.Application/ApplicationServices/*Lyric*",
+        "AudioEffector.Application/ApplicationServices/*Lrc*"
+      ],
+      "primary_specs": [
+        "設計/ユースケース/07_歌詞表示・LRC自動生成.md",
+        "設計/詳細設計/アーキテクチャ/アプリケーション層詳細設計書.md"
+      ],
+      "related_specs": [
+        "設計/ユースケース/index.md"
+      ]
+    },
+    {
+      "id": "application-usecase-smart-tags",
+      "name": "アプリケーション層ユースケース: スマートタグ・スマートミックス",
+      "code_patterns": [
+        "AudioEffector.Application/ApplicationServices/*SmartTags*"
+      ],
+      "primary_specs": [
+        "設計/ユースケース/08_スマートタグ・スマートミックス.md",
+        "設計/詳細設計/アーキテクチャ/アプリケーション層詳細設計書.md"
+      ],
+      "related_specs": [
+        "設計/ユースケース/index.md"
+      ]
+    },
+    {
+      "id": "application-usecase-stats",
+      "name": "アプリケーション層ユースケース: リスニング統計・ライブラリ全体統計",
+      "code_patterns": [
+        "AudioEffector.Application/ApplicationServices/*ListeningStats*",
+        "AudioEffector.Application/ApplicationServices/*LibraryStats*"
+      ],
+      "primary_specs": [
+        "設計/ユースケース/09_リスニング統計・ライブラリ全体統計.md",
         "設計/詳細設計/アーキテクチャ/アプリケーション層詳細設計書.md"
       ],
       "related_specs": [
