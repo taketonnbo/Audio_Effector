@@ -107,3 +107,4 @@
 - 共通スタイル同期（#750）: `ListeningStatsView.xaml` の重複ボタンスタイルを撤去し、`AccentOutlineButtonStyle` / `RankingRowButtonStyle` へ統一。
 - 共通スタイル同期（#752）: `ListeningStatsView.xaml` の非再生曲表示中バッジを `StatusBadgeBorderStyle`、トップ楽曲ゲージバーを `CompactGaugeProgressBarStyle` へ統一。
 - 参照キー統一同期（#810）: `ListeningStatsViewModel` / `TopPlayedTrackItemViewModel` の統計参照およびアルバム内 TOP 5 解決を `TrackId` ベースへ統一（UI レイアウト・操作仕様への変更なし）。
+- 内部型同期（#818）: `Track.FilePath` の `AudioPath` 値オブジェクト統一に伴い `TopPlayedTrackItemViewModel` のファイルパス解決を適合（UI 仕様への変更なし）。

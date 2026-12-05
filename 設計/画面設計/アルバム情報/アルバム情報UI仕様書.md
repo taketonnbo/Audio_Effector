@@ -275,3 +275,4 @@ ScrollViewer.CanContentScroll="True"
 - 共通スタイル同期（#749）: AlbumDetailView.xaml の戻るバー・アルバムヘッダ・トラックリストヘッダへ SurfacePanelBorderStyle を適用。
 - 共通スタイル同期（#750）: `AlbumDetailView.xaml` の重複ボタンスタイルを撤去し、`PrimaryButtonStyle` / `SecondaryButtonStyle` / `DestructiveButtonStyle` / `SubtleButtonStyle` / `IconButtonStyle` へ統一。
 - 共通スタイル同期（#752）: `AlbumDetailView.xaml` の列ヘッダを `ColumnHeaderTextStyle`、形式バッジを `FormatBadgeBorderStyle`、収録曲リスト行を `StandardListBoxItemStyle` へ統一。
+- 内部型同期（#818）: `Track.FilePath` の `AudioPath` 値オブジェクト統一に伴い `AlbumDetailViewModel` の代表アートワークパス取得を適合（UI 仕様への変更なし）。
