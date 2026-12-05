@@ -308,4 +308,344 @@ public sealed class AudioApplicationServiceTests
         Assert.False(hasEndNext);
         mockEngine.Verify(e => e.StopAsync(It.IsAny<CancellationToken>()), Times.Once);
     }
+
+    /// <summary>
+    /// CreateForAudioService に null を指定した場合、ArgumentNullException がスローされることを検証します。
+    /// </summary>
+    [Fact]
+    public void CreateForAudioService_null指定_ArgumentNullExceptionをスローすること()
+    {
+        // Arrange & Act & Assert
+        Assert.Throws<ArgumentNullException>(() => AudioApplicationService.CreateForAudioService(null!));
+    }
+
+    /// <summary>
+    /// PlayTrack を IAudioService 委譲経路で呼び出した際、通常再生および先頭挿入再生が委譲されイベント発行されることを検証します。
+    /// </summary>
+    [Fact]
+    public void PlayTrack_IAudioService委譲あり_通常再生と先頭挿入再生が委譲されイベント発行されること()
+    {
+        // Arrange
+        var track1 = CreateTestTrack("Track 1");
+        var track2 = CreateTestTrack("Track 2");
+        var mockAudioService = new Mock<IAudioService>();
+        var mockEventBus = new Mock<IEventBus>();
+        mockEventBus.Setup(b => b.PublishAsync(It.IsAny<TrackChangedEvent>(), It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
+        mockEventBus.Setup(b => b.PublishAsync(It.IsAny<PlaybackStateChangedEvent>(), It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
+        var sut = AudioApplicationService.CreateForAudioService(mockAudioService.Object, mockEventBus.Object);
+
+        // Act
+        var normalResult = sut.PlayTrack(track1);
+        var insertResult = sut.PlayTrack(track2, insertAtBeginning: true);
+        var nullResult = sut.PlayTrack(null!);
+
+        // Assert
+        Assert.True(normalResult.IsSuccess);
+        Assert.True(insertResult.IsSuccess);
+        Assert.True(nullResult.IsFailure);
+        mockAudioService.Verify(a => a.PlayTrack(track1), Times.Once);
+        mockAudioService.Verify(a => a.PlayTrack(track2, true), Times.Once);
+        mockEventBus.Verify(b => b.PublishAsync(It.Is<TrackChangedEvent>(ev => ev.Track == track1), It.IsAny<CancellationToken>()), Times.Once);
+        mockEventBus.Verify(b => b.PublishAsync(It.Is<TrackChangedEvent>(ev => ev.Track == track2), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    /// <summary>
+    /// Track 指定の PlayTrackAsync で IAudioService の成否に応じた Result とイベント発行が行われることを検証します。
+    /// </summary>
+    [Fact]
+    public async Task PlayTrackAsync_Track指定かつIAudioService委譲あり_成否に応じたResultを返すこと()
+    {
+        // Arrange
+        var okTrack = CreateTestTrack("OK");
+        var ngTrack = CreateTestTrack("NG");
+        var mockAudioService = new Mock<IAudioService>();
+        mockAudioService.Setup(a => a.PlayTrackAsync(okTrack, It.IsAny<CancellationToken>())).ReturnsAsync(true);
+        mockAudioService.Setup(a => a.PlayTrackAsync(ngTrack, It.IsAny<CancellationToken>())).ReturnsAsync(false);
+        var mockEventBus = new Mock<IEventBus>();
+        var sut = AudioApplicationService.CreateForAudioService(mockAudioService.Object, mockEventBus.Object);
+
+        // Act
+        var okResult = await sut.PlayTrackAsync(okTrack);
+        var ngResult = await sut.PlayTrackAsync(ngTrack);
+        var nullResult = await sut.PlayTrackAsync((Track)null!);
+
+        // Assert
+        Assert.True(okResult.IsSuccess);
+        Assert.True(ngResult.IsFailure);
+        Assert.True(nullResult.IsFailure);
+        mockEventBus.Verify(b => b.PublishAsync(It.Is<TrackChangedEvent>(ev => ev.Track == okTrack), It.IsAny<CancellationToken>()), Times.Once);
+        mockEventBus.Verify(b => b.PublishAsync(It.Is<TrackChangedEvent>(ev => ev.Track == ngTrack), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    /// <summary>
+    /// SetPlaybackQueue および PlayCollection がキュー設定と開始曲再生を正しく委譲することを検証します。
+    /// </summary>
+    [Fact]
+    public void PlayCollection_通常およびシャッフル指定_キュー設定と再生開始が行われ空リスト時は失敗Resultを返すこと()
+    {
+        // Arrange
+        var t1 = CreateTestTrack("Song 1");
+        var t2 = CreateTestTrack("Song 2");
+        var t3 = CreateTestTrack("Song 3");
+        var mockAudioService = new Mock<IAudioService>();
+        var sut = AudioApplicationService.CreateForAudioService(mockAudioService.Object);
+
+        // Act
+        var normalResult = sut.PlayCollection([t1, t2, t3], startTrack: t2);
+        var emptyResult = sut.PlayCollection([]);
+        var nullQueueResult = sut.SetPlaybackQueue(null!);
+
+        // Assert (通常再生)
+        Assert.True(normalResult.IsSuccess);
+        Assert.Equal(t2, normalResult.Value);
+        Assert.True(emptyResult.IsFailure);
+        Assert.True(nullQueueResult.IsFailure);
+        mockAudioService.Verify(a => a.SetPlaylist(It.Is<List<Track>>(l => l.Count == 3), t2), Times.Once);
+        mockAudioService.Verify(a => a.PlayTrack(t2), Times.Once);
+
+        // Act (シャッフル再生)
+        mockAudioService.Invocations.Clear();
+        var shuffleResult = sut.PlayCollection([t1, t2, t3], shuffle: true, random: new Random(42));
+
+        // Assert (シャッフル再生)
+        Assert.True(shuffleResult.IsSuccess);
+        Assert.Contains(shuffleResult.Value, new[] { t1, t2, t3 });
+        mockAudioService.Verify(a => a.SetPlaylist(It.Is<List<Track>>(l => l.Count == 3), shuffleResult.Value), Times.Once);
+        mockAudioService.Verify(a => a.PlayTrack(shuffleResult.Value), Times.Once);
+    }
+
+    /// <summary>
+    /// PlayCollectionAsync が IAudioService.PlayPlaylistAsync へ委譲され、成功時にイベントを発行することを検証します。
+    /// </summary>
+    [Fact]
+    public async Task PlayCollectionAsync_IAudioService委譲あり_PlayPlaylistAsyncが呼ばれイベント発行されること()
+    {
+        // Arrange
+        var t1 = CreateTestTrack("Song 1");
+        var t2 = CreateTestTrack("Song 2");
+        var mockAudioService = new Mock<IAudioService>();
+        mockAudioService
+            .Setup(a => a.PlayPlaylistAsync(It.IsAny<IReadOnlyList<Track>>(), t2, true, false, "MyAlbum", 1, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(t2);
+        var mockEventBus = new Mock<IEventBus>();
+        var sut = AudioApplicationService.CreateForAudioService(mockAudioService.Object, mockEventBus.Object);
+
+        // Act
+        var result = await sut.PlayCollectionAsync([t1, t2], startTrack: t2, shuffle: true, repeat: false, sourceName: "MyAlbum", startTrackIndex: 1);
+        var emptyResult = await sut.PlayCollectionAsync([]);
+
+        // Assert
+        Assert.True(result.IsSuccess);
+        Assert.Equal(t2, result.Value);
+        Assert.True(emptyResult.IsFailure);
+        mockEventBus.Verify(b => b.PublishAsync(It.Is<TrackChangedEvent>(ev => ev.Track == t2), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    /// <summary>
+    /// TogglePlayPause および TogglePlayPauseAsync が再生状態に応じて一時停止・再開を切り替えることを検証します。
+    /// </summary>
+    [Fact]
+    public async Task TogglePlayPauseおよびTogglePlayPauseAsync_IAudioService委譲あり_状態に応じて一時停止と再開が切り替わること()
+    {
+        // Arrange
+        var mockAudioService = new Mock<IAudioService>();
+        mockAudioService.SetupSequence(a => a.IsPlaying).Returns(true).Returns(true).Returns(false);
+        mockAudioService.Setup(a => a.Pause()).Returns(true);
+        mockAudioService.Setup(a => a.ResumeAsync(It.IsAny<CancellationToken>())).ReturnsAsync(true);
+        var mockEventBus = new Mock<IEventBus>();
+        var sut = AudioApplicationService.CreateForAudioService(mockAudioService.Object, mockEventBus.Object);
+
+        // Act
+        var syncResult = sut.TogglePlayPause();
+        var pauseResult = await sut.TogglePlayPauseAsync();
+        var resumeResult = await sut.TogglePlayPauseAsync();
+
+        // Assert
+        Assert.True(syncResult.IsSuccess);
+        Assert.True(pauseResult.IsSuccess);
+        Assert.True(resumeResult.IsSuccess);
+        mockAudioService.Verify(a => a.TogglePlayPause(), Times.Once);
+        mockAudioService.Verify(a => a.Pause(), Times.Once);
+        mockAudioService.Verify(a => a.ResumeAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    /// <summary>
+    /// Stop、NextTrack、PreviousTrack、NextTrackAsync、PreviousTrackAsync が IAudioService へ正しく委譲されることを検証します。
+    /// </summary>
+    [Fact]
+    public async Task Stopと前後スキップ_IAudioService委譲あり_対応するメソッドが呼ばれること()
+    {
+        // Arrange
+        var track = CreateTestTrack("Next Track");
+        var mockAudioService = new Mock<IAudioService>();
+        mockAudioService.Setup(a => a.CurrentTrack).Returns(track);
+        mockAudioService.SetupSequence(a => a.NextAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(NextTrackResult.Started)
+            .ReturnsAsync(NextTrackResult.StoppedAtEnd);
+        mockAudioService.Setup(a => a.PreviousAsync(It.IsAny<CancellationToken>())).ReturnsAsync(true);
+        var sut = AudioApplicationService.CreateForAudioService(mockAudioService.Object);
+
+        // Act
+        var stopResult = sut.Stop();
+        var nextSync = sut.NextTrack();
+        var prevSync = sut.PreviousTrack();
+        bool nextStarted = await sut.NextTrackAsync();
+        bool nextEnded = await sut.NextTrackAsync();
+        bool prevMoved = await sut.PreviousTrackAsync();
+
+        // Assert
+        Assert.True(stopResult.IsSuccess);
+        Assert.True(nextSync.IsSuccess);
+        Assert.True(prevSync.IsSuccess);
+        Assert.True(nextStarted);
+        Assert.False(nextEnded);
+        Assert.True(prevMoved);
+        mockAudioService.Verify(a => a.Stop(false), Times.Once);
+        mockAudioService.Verify(a => a.Next(), Times.Once);
+        mockAudioService.Verify(a => a.Previous(), Times.Once);
+    }
+
+    /// <summary>
+    /// SeekToPercentage・PauseForSeek・ResumeAfterSeek が IAudioService へ委譲され、NaN 指定時は失敗 Result を返すことを検証します。
+    /// </summary>
+    [Fact]
+    public void SeekToPercentageとドラッグ操作_IAudioService委譲あり_正常時は委譲されNaN時は失敗Resultを返すこと()
+    {
+        // Arrange
+        var mockAudioService = new Mock<IAudioService>();
+        var sut = AudioApplicationService.CreateForAudioService(mockAudioService.Object);
+
+        // Act
+        var pauseResult = sut.PauseForSeek();
+        var seekResult = sut.SeekToPercentage(0.45);
+        var clampResult = sut.SeekToPercentage(1.5);
+        var nanResult = sut.SeekToPercentage(double.NaN);
+        var resumeResult = sut.ResumeAfterSeek();
+
+        // Assert
+        Assert.True(pauseResult.IsSuccess);
+        Assert.True(seekResult.IsSuccess);
+        Assert.True(clampResult.IsSuccess);
+        Assert.True(nanResult.IsFailure);
+        Assert.True(resumeResult.IsSuccess);
+        mockAudioService.Verify(a => a.PauseForSeek(), Times.Once);
+        mockAudioService.Verify(a => a.SeekTo(0.45), Times.Once);
+        mockAudioService.Verify(a => a.SeekTo(1.0), Times.Once);
+        mockAudioService.Verify(a => a.ResumeAfterSeek(), Times.Once);
+    }
+
+    /// <summary>
+    /// SetVolume・SetMuted・ToggleMute が IAudioService へ委譲され、不正値では失敗 Result を返すことを検証します。
+    /// </summary>
+    [Fact]
+    public void SetVolumeとSetMutedとToggleMute_IAudioService委譲あり_音量とミュートが委譲されること()
+    {
+        // Arrange
+        var mockAudioService = new Mock<IAudioService>();
+        mockAudioService.Setup(a => a.ToggleMute()).Returns(true);
+        var sut = AudioApplicationService.CreateForAudioService(mockAudioService.Object);
+
+        // Act
+        var volResult = sut.SetVolume(0.65f);
+        var nanVolResult = sut.SetVolume(float.NaN);
+        var muteResult = sut.SetMuted(true);
+        var toggleResult = sut.ToggleMute();
+
+        // Assert
+        Assert.True(volResult.IsSuccess);
+        Assert.True(nanVolResult.IsFailure);
+        Assert.True(muteResult.IsSuccess);
+        Assert.True(toggleResult.IsSuccess);
+        Assert.True(toggleResult.Value);
+        mockAudioService.VerifySet(a => a.Volume = 0.65f, Times.Once);
+        mockAudioService.Verify(a => a.SetMuted(true), Times.Once);
+        mockAudioService.Verify(a => a.ToggleMute(), Times.Once);
+    }
+
+    /// <summary>
+    /// リピート切替・シャッフル切替・シャッフル設定適用が IAudioService へ正しく委譲されることを検証します。
+    /// </summary>
+    [Fact]
+    public void リピートとシャッフル設定操作_IAudioService委譲あり_モード切替と設定適用が行われること()
+    {
+        // Arrange
+        var mockAudioService = new Mock<IAudioService>();
+        bool repeatState = false;
+        bool shuffleState = false;
+        mockAudioService.SetupProperty(a => a.IsRepeatEnabled, repeatState);
+        mockAudioService.SetupProperty(a => a.IsShuffleEnabled, shuffleState);
+        var sut = AudioApplicationService.CreateForAudioService(mockAudioService.Object);
+        var customSettings = new ShuffleSettings { ArtistAffinity = -0.8 };
+
+        // Act
+        var setRepeat = sut.SetRepeatEnabled(true);
+        var toggleRepeat = sut.ToggleRepeat();
+        var setShuffle = sut.SetShuffleEnabled(true);
+        var toggleShuffle = sut.ToggleShuffle();
+        var applySettings = sut.ApplyShuffleSettings(customSettings);
+
+        // Assert
+        Assert.True(setRepeat.IsSuccess);
+        Assert.True(setRepeat.Value);
+        Assert.True(toggleRepeat.IsSuccess);
+        Assert.False(toggleRepeat.Value);
+        Assert.True(setShuffle.IsSuccess);
+        Assert.True(setShuffle.Value);
+        Assert.True(toggleShuffle.IsSuccess);
+        Assert.False(toggleShuffle.Value);
+        Assert.True(applySettings.IsSuccess);
+        mockAudioService.Verify(a => a.ApplyShuffleSettings(customSettings), Times.Once);
+    }
+
+    /// <summary>
+    /// 予約キュー追加・削除・クリア・並び替えおよび全キュークリアが IAudioService へ正しく委譲され、不正引数時に失敗 Result を返すことを検証します。
+    /// </summary>
+    [Fact]
+    public void キュー操作全般_IAudioService委譲あり_追加削除移動クリアが委譲され不正引数は失敗Resultを返すこと()
+    {
+        // Arrange
+        var t1 = CreateTestTrack("Queue 1");
+        var t2 = CreateTestTrack("Queue 2");
+        var mockAudioService = new Mock<IAudioService>();
+        var sut = AudioApplicationService.CreateForAudioService(mockAudioService.Object);
+
+        // Act
+        var playNextSingle = sut.EnqueuePlayNext(t1);
+        var playLastSingle = sut.EnqueuePlayLast(t2);
+        var playNextList = sut.EnqueuePlayNext([t1, t2]);
+        var playLastList = sut.EnqueuePlayLast([t1, t2]);
+        var emptyEnqueue = sut.EnqueueTracks([], playNext: true);
+        var removeResult = sut.RemoveFromQueue(t1);
+        var removeNull = sut.RemoveFromQueue(null!);
+        var moveUser = sut.MoveUserQueueItem(0, 1);
+        var moveUserInvalid = sut.MoveUserQueueItem(-1, 1);
+        var moveAlbum = sut.MoveAlbumQueueItem(1, 0);
+        var moveAlbumToUser = sut.MoveAlbumQueueItemToUserQueue(0, 2);
+        var clearUser = sut.ClearUserQueue();
+        var clearAll = sut.ClearQueue();
+
+        // Assert
+        Assert.True(playNextSingle.IsSuccess);
+        Assert.True(playLastSingle.IsSuccess);
+        Assert.True(playNextList.IsSuccess);
+        Assert.True(playLastList.IsSuccess);
+        Assert.True(emptyEnqueue.IsFailure);
+        Assert.True(removeResult.IsSuccess);
+        Assert.True(removeNull.IsFailure);
+        Assert.True(moveUser.IsSuccess);
+        Assert.True(moveUserInvalid.IsFailure);
+        Assert.True(moveAlbum.IsSuccess);
+        Assert.True(moveAlbumToUser.IsSuccess);
+        Assert.True(clearUser.IsSuccess);
+        Assert.True(clearAll.IsSuccess);
+        mockAudioService.Verify(a => a.EnqueueTracks(It.Is<IReadOnlyList<Track>>(l => l.Count == 1 && l[0] == t1), true), Times.Once);
+        mockAudioService.Verify(a => a.EnqueueTracks(It.Is<IReadOnlyList<Track>>(l => l.Count == 1 && l[0] == t2), false), Times.Once);
+        mockAudioService.Verify(a => a.RemoveTrack(t1), Times.Once);
+        mockAudioService.Verify(a => a.MoveUserQueueItem(0, 1), Times.Once);
+        mockAudioService.Verify(a => a.MoveAlbumQueueItem(1, 0), Times.Once);
+        mockAudioService.Verify(a => a.MoveAlbumQueueItemToUserQueue(0, 2), Times.Once);
+        mockAudioService.Verify(a => a.ClearUserQueue(), Times.Once);
+        mockAudioService.Verify(a => a.Stop(false), Times.Once);
+        mockAudioService.Verify(a => a.SetPlaylist(It.Is<List<Track>>(l => l.Count == 0), null), Times.Once);
+    }
 }

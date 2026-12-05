@@ -1749,5 +1749,70 @@ public sealed class PlayerControlViewModelTests
         Assert.Same(externalSpectrum, sut.SpectrumAnalyzer);
         Assert.True(externalSpectrum.IsSpectrumTimerRunning);
     }
+
+    /// <summary>
+    /// AudioApplicationService 経由で音量・ミュートを変更した際、VolumeChangedEvent 受信で無限再帰せず UI 状態が正しく同期されることを検証します。
+    /// </summary>
+    [Fact]
+    public void VolumeおよびIsMuted変更_AudioApplicationService経由でVolumeChangedEvent発行時_無限再帰せず同期されること()
+    {
+        // Arrange
+        var appAudioService = AudioApplicationService.CreateForAudioService(_audioServiceMock.Object, _eventBus);
+        using var sut = new PlayerControlViewModel(
+            _audioServiceMock.Object,
+            _audioEngineMock.Object,
+            _eventBus,
+            _settingsServiceMock.Object,
+            appAudioService: appAudioService);
+
+        // Act
+        sut.Volume = 0.72f;
+        sut.IsMuted = true;
+        sut.IsMuted = false;
+
+        // Assert
+        Assert.False(sut.IsMuted);
+        Assert.Equal(0.72f, sut.Volume, precision: 3);
+        _audioServiceMock.VerifySet(a => a.Volume = 0.72f, Times.Once);
+        _audioServiceMock.Verify(a => a.SetMuted(true), Times.Once);
+        _audioServiceMock.Verify(a => a.SetMuted(false), Times.Once);
+    }
+
+    /// <summary>
+    /// 明示注入された AudioApplicationService を使用して再生・キュー・モード切替コマンドを実行した際、低レベルサービスへ正しく委譲されることを検証します。
+    /// </summary>
+    [Fact]
+    public void コマンド実行_明示注入AudioApplicationService使用時_再生とキューとモード切替が委譲されること()
+    {
+        // Arrange
+        var track = new Track { FilePath = @"C:\Music\injected.mp3", Title = "Injected Track" };
+        var appAudioService = AudioApplicationService.CreateForAudioService(_audioServiceMock.Object, _eventBus);
+        using var sut = new PlayerControlViewModel(
+            _audioServiceMock.Object,
+            _audioEngineMock.Object,
+            _eventBus,
+            _settingsServiceMock.Object,
+            appAudioService: appAudioService);
+
+        // Act
+        sut.PlayNext(track);
+        sut.EnqueueTrack(track);
+        sut.ToggleShuffle();
+        sut.ToggleRepeat();
+        sut.TogglePlayPause();
+        sut.Next();
+        sut.Previous();
+        sut.Stop();
+
+        // Assert
+        _audioServiceMock.Verify(a => a.EnqueueTracks(It.Is<IReadOnlyList<Track>>(l => l.Count == 1 && l[0] == track), true), Times.Once);
+        _audioServiceMock.Verify(a => a.EnqueueTracks(It.Is<IReadOnlyList<Track>>(l => l.Count == 1 && l[0] == track), false), Times.Once);
+        _audioServiceMock.VerifySet(a => a.IsShuffleEnabled = true, Times.Once);
+        _audioServiceMock.VerifySet(a => a.IsRepeatEnabled = true, Times.Once);
+        _audioServiceMock.Verify(a => a.TogglePlayPause(), Times.Once);
+        _audioServiceMock.Verify(a => a.Next(), Times.Once);
+        _audioServiceMock.Verify(a => a.Previous(), Times.Once);
+        _audioServiceMock.Verify(a => a.Stop(false), Times.Once);
+    }
 }
 
