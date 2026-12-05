@@ -333,4 +333,136 @@ public sealed class UiSettingsServiceTests
             CleanupDir(tempDir);
         }
     }
+
+    /// <summary>
+    /// 既存の ui_settings.json が破損している場合でも、SaveSettings / SaveSettingsAsync により直接上書き保存して自己修復できることを検証します
+    /// </summary>
+    [Fact]
+    public async Task SaveSettings_既存uiSettingsJson破損時_直接上書き保存で自己修復できること()
+    {
+        // Arrange
+        string tempDir = CreateTempDir();
+        try
+        {
+            var lockHelper = new CountingFileLockHelper();
+            var provider = new StubDataDirectoryProvider(tempDir);
+            string uiSettingsPath = Path.Combine(tempDir, UiSettingsService.FileName);
+            File.WriteAllText(uiSettingsPath, "{ broken json");
+
+            var sut = new UiSettingsService(provider, lockHelper);
+
+            // Act 1: 同期 SaveSettings で自己修復
+            sut.SaveSettings(new UiSettings { Theme = ThemeType.Light, LeftColumnWidth = 280 });
+            sut.InvalidateCache();
+            UiSettings repairedSync = sut.LoadSettings();
+
+            // Assert 1
+            Assert.Equal(ThemeType.Light, repairedSync.Theme);
+            Assert.Equal(280, repairedSync.LeftColumnWidth);
+
+            // Arrange 2: JSON 配列（不正オブジェクト）で再破損させる
+            File.WriteAllText(uiSettingsPath, "[1, 2, 3]");
+            sut.InvalidateCache();
+
+            // Act 2: 非同期 SaveSettingsAsync で自己修復
+            await sut.SaveSettingsAsync(new UiSettings { Theme = ThemeType.Dark, IsAlwaysOnTop = true });
+            sut.InvalidateCache();
+            UiSettings repairedAsync = await sut.LoadSettingsAsync();
+
+            // Assert 2
+            Assert.Equal(ThemeType.Dark, repairedAsync.Theme);
+            Assert.True(repairedAsync.IsAlwaysOnTop);
+        }
+        finally
+        {
+            CleanupDir(tempDir);
+        }
+    }
+
+    /// <summary>
+    /// 既存の ui_settings.json が破損している場合でも、UpdateSettings / UpdateSettingsAsync が既定値へフォールバックした上で正常な JSON へ自己修復できることを検証します
+    /// </summary>
+    [Fact]
+    public async Task UpdateSettings_既存uiSettingsJson破損時_既定値フォールバック後に正常JSONへ自己修復できること()
+    {
+        // Arrange
+        string tempDir = CreateTempDir();
+        try
+        {
+            var lockHelper = new CountingFileLockHelper();
+            var provider = new StubDataDirectoryProvider(tempDir);
+            string uiSettingsPath = Path.Combine(tempDir, UiSettingsService.FileName);
+            File.WriteAllText(uiSettingsPath, "{ corrupted");
+
+            var sut = new UiSettingsService(provider, lockHelper);
+
+            // Act 1: 同期 UpdateSettings で自己修復
+            sut.UpdateSettings(s => s.Theme = ThemeType.Light);
+            sut.InvalidateCache();
+            UiSettings repairedSync = sut.LoadSettings();
+
+            // Assert 1
+            Assert.Equal(ThemeType.Light, repairedSync.Theme);
+            Assert.True(repairedSync.IsBreadcrumbBarVisible);
+
+            // Arrange 2: 空ファイルで再破損させる
+            File.WriteAllText(uiSettingsPath, string.Empty);
+            sut.InvalidateCache();
+
+            // Act 2: 非同期 UpdateSettingsAsync で自己修復
+            await sut.UpdateSettingsAsync(s => s.SpectrumDisplayMode = "Spectrogram");
+            sut.InvalidateCache();
+            UiSettings repairedAsync = await sut.LoadSettingsAsync();
+
+            // Assert 2
+            Assert.Equal("Spectrogram", repairedAsync.SpectrumDisplayMode);
+            Assert.Equal(ThemeType.System, repairedAsync.Theme);
+        }
+        finally
+        {
+            CleanupDir(tempDir);
+        }
+    }
+
+    /// <summary>
+    /// App.OnStartup と同じく UpdateDataDirectory 前に UiSettingsService を初期化した場合、
+    /// その後にカスタムデータディレクトリへ切り替えても初期ディレクトリ（既定フォルダ相当）の ui_settings.json と旧 settings.json を参照し続けることを検証します
+    /// </summary>
+    [Fact]
+    public void UpdateDataDirectory後_事前初期化済みUiSettingsServiceは初期フォルダのUI設定移行と保存を維持すること()
+    {
+        // Arrange
+        string initialDir = CreateTempDir();
+        string customDir = CreateTempDir();
+        try
+        {
+            string legacySettingsPath = Path.Combine(initialDir, "settings.json");
+            File.WriteAllText(legacySettingsPath, "{\"Settings\":{\"Theme\":1,\"IsAlwaysOnTop\":true,\"DataDirectoryPath\":\"custom\"},\"Values\":{}}");
+
+            var dataDirectoryProvider = new DataDirectoryProvider(initialDir);
+            var lockHelper = new CountingFileLockHelper();
+
+            // Act 1: UpdateDataDirectory 前に UiSettingsService を初期化・読み込み（App.OnStartup と同一順序）
+            var sut = new UiSettingsService(dataDirectoryProvider, lockHelper);
+            UiSettings initialLoaded = sut.LoadSettings();
+
+            // Act 2: データディレクトリをカスタムフォルダへ切り替え、その後 UI 設定を更新
+            dataDirectoryProvider.UpdateDataDirectory(customDir);
+            sut.UpdateSettings(s => s.LeftColumnWidth = 265);
+            sut.InvalidateCache();
+            UiSettings reloaded = sut.LoadSettings();
+
+            // Assert: 初期ディレクトリ側の ui_settings.json のみへ移行・保存され、カスタムフォルダへは作成されないこと
+            Assert.Equal(ThemeType.Light, initialLoaded.Theme);
+            Assert.True(initialLoaded.IsAlwaysOnTop);
+            Assert.Equal(265, reloaded.LeftColumnWidth);
+            Assert.True(File.Exists(Path.Combine(initialDir, UiSettingsService.FileName)));
+            Assert.False(File.Exists(Path.Combine(customDir, UiSettingsService.FileName)));
+        }
+        finally
+        {
+            CleanupDir(initialDir);
+            CleanupDir(customDir);
+        }
+    }
 }
