@@ -72,19 +72,7 @@ public sealed class ListeningStatsApplicationService : IDisposable
 
         try
         {
-            _repository.Update(data =>
-            {
-                TrackListeningStat? existing = data.FindTrackStat(track.Id);
-                if (existing == null)
-                {
-                    existing = TrackListeningStat.FromTrack(track);
-                    data.TrackStats.Add(existing);
-                }
-
-                existing.RecordPlaybackCompleted(playedAt, playedDuration);
-                data.PlayEvents.Add(TrackPlayEvent.FromTrack(track, playedAt, playedDuration));
-                updatedStat = existing.Clone();
-            });
+            updatedStat = _repository.RecordPlaybackAsync(track.Id, playedAt, playedDuration).GetAwaiter().GetResult();
         }
         catch (Exception ex) when (IsStorageUnavailable(ex))
         {
@@ -114,8 +102,7 @@ public sealed class ListeningStatsApplicationService : IDisposable
 
         try
         {
-            ListeningStatsData data = _repository.Load();
-            return data.FindTrackStat(trackId)?.Clone();
+            return _repository.GetTrackStatAsync(trackId).GetAwaiter().GetResult()?.Clone();
         }
         catch (Exception ex) when (IsStorageUnavailable(ex))
         {
@@ -138,8 +125,8 @@ public sealed class ListeningStatsApplicationService : IDisposable
 
         try
         {
-            ListeningStatsData data = _repository.Load();
-            return SelectTopPlayed(data.TrackStats, count);
+            IReadOnlyList<TrackListeningStat> stats = _repository.GetAllTrackStatsAsync().GetAwaiter().GetResult();
+            return SelectTopPlayed(stats, count);
         }
         catch (Exception ex) when (IsStorageUnavailable(ex))
         {
@@ -179,9 +166,9 @@ public sealed class ListeningStatsApplicationService : IDisposable
 
         try
         {
-            ListeningStatsData data = _repository.Load();
+            IReadOnlyList<TrackListeningStat> stats = _repository.GetAllTrackStatsAsync().GetAwaiter().GetResult();
             return SelectTopPlayed(
-                data.TrackStats.Where(stat => idSet.Contains(stat.TrackId)),
+                stats.Where(stat => idSet.Contains(stat.TrackId)),
                 count);
         }
         catch (Exception ex) when (IsStorageUnavailable(ex))
@@ -214,7 +201,7 @@ public sealed class ListeningStatsApplicationService : IDisposable
     {
         try
         {
-            return _repository.Load();
+            return _repository.GetSnapshotAsync().GetAwaiter().GetResult();
         }
         catch (Exception ex) when (IsStorageUnavailable(ex))
         {
@@ -236,7 +223,7 @@ public sealed class ListeningStatsApplicationService : IDisposable
 
         try
         {
-            _repository.ClearAll();
+            _repository.ClearAllAsync().GetAwaiter().GetResult();
         }
         catch (Exception ex) when (IsStorageUnavailable(ex))
         {

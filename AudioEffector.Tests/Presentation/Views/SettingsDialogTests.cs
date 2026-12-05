@@ -633,7 +633,8 @@ public sealed class SettingsDialogTests
             settingsServiceMock.Setup(s => s.LoadSettings()).Returns(new AppSettings());
             var audioServiceMock = new Mock<IAudioService>();
             var statsRepoMock = new Mock<IListeningStatsRepository>();
-            statsRepoMock.Setup(r => r.Load()).Returns(new ListeningStatsData());
+            statsRepoMock.Setup(r => r.GetSnapshotAsync(It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new ListeningStatsData());
             using var statsService = new ListeningStatsApplicationService(statsRepoMock.Object, audioServiceMock.Object);
             var vmWithService = new SettingsViewModel(
                 settingsServiceMock.Object,

@@ -91,3 +91,4 @@
 - 共通スタイル同期（#749）: PlayQueueSidePanel.xaml のヘッダ・タブバーへ SurfacePanelBorderStyle を適用（再生操作仕様への変更なし）。
 - 共通スタイル同期（#751）: ShortcutInputBox.xaml の共通入力スタイル（StandardTextBoxStyle）統一およびフォーカス背景トークン化を反映。
 - アイコン統一（#734）: 右パネル大サイズ・コンパクトサイズのお気に入りボタンをハート型＋`FavoriteAccentBrush` から星型ベクター `Path`＋`NeonCyanBrush`／日本語 `ToolTip="お気に入り切り替え"` へ統一。
+- エンティティカプセル化同期（#819）: `PlayerControlViewModel` の再生状態更新を `Track.SetPlaying` ドメインメソッド経由へ統一（UI 仕様への変更なし）。

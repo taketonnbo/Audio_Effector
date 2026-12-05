@@ -1,5 +1,7 @@
 using System;
 using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
 using AudioEffector.Domain.Entities;
 using AudioEffector.Domain.ValueObjects;
 using AudioEffector.Infrastructure.Repository;
@@ -8,7 +10,7 @@ using Xunit;
 namespace AudioEffector.Infrastructure.Tests.Repository;
 
 /// <summary>
-/// JsonRecentTrackRepositoryの保存・読み込み・破損JSONフォールバックを検証するテストクラス
+/// JsonRecentTrackRepositoryの保存・読み込み・破損JSONフォールバック・削除・クリアを検証するテストクラス
 /// </summary>
 public sealed class JsonRecentTrackRepositoryTests
 {
@@ -16,7 +18,7 @@ public sealed class JsonRecentTrackRepositoryTests
     /// 再生履歴エントリを保存した後に読み込むと、同じ順序・メタデータ・再生日時で復元されることを検証します。
     /// </summary>
     [Fact]
-    public void SaveAndLoad_有効な履歴エントリ保存時_同じ内容で復元される()
+    public async Task RecordPlayedAndGetRecent_有効な履歴エントリ保存時_同じ内容で復元される()
     {
         // Arrange
         string tempPath = Path.Combine(Path.GetTempPath(), $"recent_test_{Guid.NewGuid():N}.json");
@@ -25,11 +27,10 @@ public sealed class JsonRecentTrackRepositoryTests
             var sut = new JsonRecentTrackRepository(tempPath);
             var playedAt = new DateTime(2026, 9, 11, 21, 15, 0);
             var trackId = TrackId.New();
-            var entries = new[] { new RecentTrackEntry(trackId, playedAt) };
 
             // Act
-            sut.Save(entries);
-            var loaded = sut.Load();
+            await sut.RecordPlayedAsync(trackId, playedAt);
+            var loaded = await sut.GetRecentAsync();
 
             // Assert
             Assert.Single(loaded);
@@ -46,7 +47,7 @@ public sealed class JsonRecentTrackRepositoryTests
     /// 保存ファイルが破損している場合でも例外を送出せず空リストを返すことを検証します。
     /// </summary>
     [Fact]
-    public void Load_破損したJSONファイルの場合_空リストを返す()
+    public async Task GetRecentAsync_破損したJSONファイルの場合_空リストを返す()
     {
         // Arrange
         string tempPath = Path.Combine(Path.GetTempPath(), $"recent_broken_{Guid.NewGuid():N}.json");
@@ -56,7 +57,7 @@ public sealed class JsonRecentTrackRepositoryTests
             var sut = new JsonRecentTrackRepository(tempPath);
 
             // Act
-            var loaded = sut.Load();
+            var loaded = await sut.GetRecentAsync();
 
             // Assert
             Assert.Empty(loaded);
@@ -71,7 +72,7 @@ public sealed class JsonRecentTrackRepositoryTests
     /// JSON配列内にnull要素やファイルパス欠損要素が混入していても、不正要素のみスキップし有効な履歴を復元することを検証します。
     /// </summary>
     [Fact]
-    public void Load_配列内にnull要素が混入している場合_有効な履歴のみ復元される()
+    public async Task GetRecentAsync_配列内にnull要素が混入している場合_有効な履歴のみ復元される()
     {
         // Arrange
         string tempPath = Path.Combine(Path.GetTempPath(), $"recent_null_item_{Guid.NewGuid():N}.json");
@@ -95,12 +96,50 @@ public sealed class JsonRecentTrackRepositoryTests
             var sut = new JsonRecentTrackRepository(tempPath);
 
             // Act
-            var loaded = sut.Load();
+            var loaded = await sut.GetRecentAsync();
 
             // Assert
             Assert.Single(loaded);
             Assert.Equal(validTrackId, loaded[0].TrackId);
             Assert.Equal("2026/09/11 21:15", loaded[0].PlayedAtDisplay);
+        }
+        finally
+        {
+            if (File.Exists(tempPath)) File.Delete(tempPath);
+        }
+    }
+
+    /// <summary>
+    /// RemoveAsync と ClearAsync および maxCount 上限指定が期待どおり動作することを検証します。
+    /// </summary>
+    [Fact]
+    public async Task RecordRemoveClearAsync_上限指定と削除および全消去_正しく反映される()
+    {
+        // Arrange
+        string tempPath = Path.Combine(Path.GetTempPath(), $"recent_ops_{Guid.NewGuid():N}.json");
+        try
+        {
+            var sut = new JsonRecentTrackRepository(tempPath);
+            var id1 = TrackId.New();
+            var id2 = TrackId.New();
+            var id3 = TrackId.New();
+            var baseTime = new DateTime(2026, 9, 11, 20, 0, 0);
+
+            // Act
+            await sut.RecordPlayedAsync(id1, baseTime, maxCount: 2);
+            await sut.RecordPlayedAsync(id2, baseTime.AddMinutes(1), maxCount: 2);
+            var afterTrim = await sut.RecordPlayedAsync(id3, baseTime.AddMinutes(2), maxCount: 2);
+            var afterRemove = await sut.RemoveAsync(id2);
+            await sut.ClearAsync();
+            var afterClear = await sut.GetRecentAsync();
+
+            // Assert
+            Assert.Equal(2, afterTrim.Count);
+            Assert.Equal(id3, afterTrim[0].TrackId);
+            Assert.Equal(id2, afterTrim[1].TrackId);
+            Assert.Single(afterRemove);
+            Assert.Equal(id3, afterRemove[0].TrackId);
+            Assert.Empty(afterClear);
         }
         finally
         {

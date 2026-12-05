@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
+using System.Threading;
+using System.Threading.Tasks;
 using AudioEffector.Application.Common;
 using AudioEffector.Domain.Entities;
 using AudioEffector.Domain.Repositories;
@@ -72,32 +74,114 @@ public sealed class JsonRecentTrackRepository : IRecentTrackRepository
         && currentMetadata == _lastLoadedMetadata;
 
     /// <inheritdoc />
-    public IReadOnlyList<RecentTrackEntry> Load()
+    public Task<IReadOnlyList<RecentTrackEntry>> GetRecentAsync(
+        int? maxCount = null,
+        CancellationToken cancellationToken = default)
     {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (maxCount.HasValue && maxCount.Value <= 0)
+        {
+            return Task.FromResult<IReadOnlyList<RecentTrackEntry>>(Array.Empty<RecentTrackEntry>());
+        }
+
         lock (_syncLock)
         {
             string filePath = _filePathResolver();
             FileMetadataSnapshot currentMetadata = _fileLockHelper.GetFileMetadata(filePath);
-            if (IsCacheFresh(filePath, currentMetadata))
+            if (!IsCacheFresh(filePath, currentMetadata))
             {
-                return _cachedEntries.ToList();
+                using IDisposable fileLock = _fileLockHelper.AcquireLock(filePath);
+                try
+                {
+                    _cachedEntries = ReadEntries(filePath);
+                }
+                catch (Exception ex) when (ex is JsonException or OverflowException)
+                {
+                    _cachedEntries = new();
+                }
+
+                _lastLoadedFilePath = filePath;
+                _lastLoadedMetadata = _fileLockHelper.GetFileMetadata(filePath);
+                _isLoaded = true;
             }
 
-            using IDisposable fileLock = _fileLockHelper.AcquireLock(filePath);
+            IReadOnlyList<RecentTrackEntry> result = maxCount.HasValue
+                ? _cachedEntries.Take(maxCount.Value).ToList()
+                : _cachedEntries.ToList();
+            return Task.FromResult(result);
+        }
+    }
 
-            try
+    /// <inheritdoc />
+    public Task<IReadOnlyList<RecentTrackEntry>> RecordPlayedAsync(
+        TrackId trackId,
+        DateTime playedAt,
+        int? maxCount = null,
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (trackId.Value == Guid.Empty)
+        {
+            throw new ArgumentException("TrackIdに空のGUIDを指定することはできません。", nameof(trackId));
+        }
+
+        lock (_syncLock)
+        {
+            string filePath = _filePathResolver();
+            using var fileLock = _fileLockHelper.AcquireLock(filePath);
+            var entries = ReadEntriesSafe(filePath);
+            entries.RemoveAll(e => e.TrackId == trackId);
+            entries.Insert(0, new RecentTrackEntry(trackId, playedAt));
+
+            if (maxCount.HasValue && maxCount.Value >= 0 && entries.Count > maxCount.Value)
             {
-                _cachedEntries = ReadEntries(filePath);
-            }
-            catch (Exception ex) when (ex is JsonException or OverflowException)
-            {
-                _cachedEntries = new();
+                entries.RemoveRange(maxCount.Value, entries.Count - maxCount.Value);
             }
 
-            _lastLoadedFilePath = filePath;
-            _lastLoadedMetadata = _fileLockHelper.GetFileMetadata(filePath);
-            _isLoaded = true;
-            return _cachedEntries.ToList();
+            WriteEntries(filePath, entries);
+            return Task.FromResult<IReadOnlyList<RecentTrackEntry>>(entries);
+        }
+    }
+
+    /// <inheritdoc />
+    public Task<IReadOnlyList<RecentTrackEntry>> RemoveAsync(
+        TrackId trackId,
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        lock (_syncLock)
+        {
+            string filePath = _filePathResolver();
+            using var fileLock = _fileLockHelper.AcquireLock(filePath);
+            var entries = ReadEntriesSafe(filePath);
+            entries.RemoveAll(e => e.TrackId == trackId);
+            WriteEntries(filePath, entries);
+            return Task.FromResult<IReadOnlyList<RecentTrackEntry>>(entries);
+        }
+    }
+
+    /// <inheritdoc />
+    public Task ClearAsync(CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        lock (_syncLock)
+        {
+            string filePath = _filePathResolver();
+            using var fileLock = _fileLockHelper.AcquireLock(filePath);
+            WriteEntries(filePath, Array.Empty<RecentTrackEntry>());
+            return Task.CompletedTask;
+        }
+    }
+
+    private static List<RecentTrackEntry> ReadEntriesSafe(string filePath)
+    {
+        try
+        {
+            return ReadEntries(filePath);
+        }
+        catch (Exception ex) when (ex is JsonException or OverflowException)
+        {
+            return new();
         }
     }
 
@@ -125,33 +209,6 @@ public sealed class JsonRecentTrackRepository : IRecentTrackRepository
         }
 
         return result;
-    }
-
-    /// <inheritdoc />
-    public void Save(IReadOnlyList<RecentTrackEntry> entries)
-    {
-        ArgumentNullException.ThrowIfNull(entries);
-        lock (_syncLock)
-        {
-            string filePath = _filePathResolver();
-            using var fileLock = _fileLockHelper.AcquireLock(filePath);
-            WriteEntries(filePath, entries);
-        }
-    }
-
-    /// <inheritdoc />
-    public IReadOnlyList<RecentTrackEntry> Update(Action<List<RecentTrackEntry>> update)
-    {
-        ArgumentNullException.ThrowIfNull(update);
-        lock (_syncLock)
-        {
-            string filePath = _filePathResolver();
-            using var fileLock = _fileLockHelper.AcquireLock(filePath);
-            var entries = ReadEntries(filePath);
-            update(entries);
-            WriteEntries(filePath, entries);
-            return entries;
-        }
     }
 
     private void WriteEntries(string filePath, IReadOnlyList<RecentTrackEntry> entries)

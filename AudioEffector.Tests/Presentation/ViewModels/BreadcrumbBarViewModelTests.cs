@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using AudioEffector.Domain.Entities;
+using AudioEffector.Domain.ValueObjects;
 using AudioEffector.Presentation.ViewModels;
 
 namespace AudioEffector.Tests.Presentation.ViewModels;
@@ -101,8 +102,8 @@ public sealed class BreadcrumbBarViewModelTests
     public void PlaylistTracks_親クリックと兄弟ドロップダウン選択時_プレイリスト一覧戻りと直接切替ができること()
     {
         // Arrange
-        var pl1 = new UserPlaylist { Name = "Morning Mix" };
-        var pl2 = new UserPlaylist { Name = "Night Chill" };
+        var pl1 = new UserPlaylist(PlaylistId.New(), "Morning Mix");
+        var pl2 = new UserPlaylist(PlaylistId.New(), "Night Chill");
         var context = new FakeBreadcrumbContext
         {
             CurrentViewType = ViewType.PlaylistTracks,
@@ -135,8 +136,8 @@ public sealed class BreadcrumbBarViewModelTests
     public void Playlists_プレイリスト選択中時_3階層パンくずと兄弟ドロップダウン切替ができること()
     {
         // Arrange
-        var pl1 = new UserPlaylist { Name = "Morning Mix" };
-        var pl2 = new UserPlaylist { Name = "Night Chill" };
+        var pl1 = new UserPlaylist(PlaylistId.New(), "Morning Mix");
+        var pl2 = new UserPlaylist(PlaylistId.New(), "Night Chill");
         var context = new FakeBreadcrumbContext
         {
             CurrentViewType = ViewType.Playlists,

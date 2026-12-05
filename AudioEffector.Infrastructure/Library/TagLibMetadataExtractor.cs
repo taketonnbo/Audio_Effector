@@ -258,7 +258,7 @@ public class TagLibMetadataExtractor : IMetadataExtractor
                 {
                     if (!dsdTrack.ContentHash.HasValue)
                     {
-                        dsdTrack.ContentHash = _contentHashCalculator.ComputeHash(filePath);
+                        dsdTrack.UpdateContentHash(_contentHashCalculator.ComputeHash(filePath));
                     }
 
                     return dsdTrack;

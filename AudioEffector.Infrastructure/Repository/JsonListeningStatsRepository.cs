@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
+using System.Threading;
+using System.Threading.Tasks;
 using AudioEffector.Application.Common;
 using AudioEffector.Domain.Entities;
 using AudioEffector.Domain.Repositories;
@@ -98,93 +100,192 @@ public sealed class JsonListeningStatsRepository : IListeningStatsRepository, IR
         && string.Equals(_lastLoadedFilePath, filePath, StringComparison.OrdinalIgnoreCase)
         && currentMetadata == _lastLoadedMetadata;
 
-    /// <inheritdoc />
-    public ListeningStatsData Load()
+    private ListeningStatsData EnsureLoadedLocked()
     {
+        string filePath = _filePathResolver();
+        FileMetadataSnapshot currentMetadata = _fileLockHelper.GetFileMetadata(filePath);
+        if (IsCacheFresh(filePath, currentMetadata))
+        {
+            return _cachedData;
+        }
+
+        using IDisposable fileLock = _fileLockHelper.AcquireLock(filePath);
+        _cachedData = ReadDataFromFile(filePath);
+        _lastLoadedFilePath = filePath;
+        _lastLoadedMetadata = _fileLockHelper.GetFileMetadata(filePath);
+        _isLoaded = true;
+        return _cachedData;
+    }
+
+    /// <inheritdoc />
+    public Task<TrackListeningStat?> GetTrackStatAsync(
+        TrackId trackId,
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (trackId.Value == Guid.Empty)
+        {
+            return Task.FromResult<TrackListeningStat?>(null);
+        }
+
         lock (_syncLock)
         {
-            string filePath = _filePathResolver();
-            FileMetadataSnapshot currentMetadata = _fileLockHelper.GetFileMetadata(filePath);
-            if (IsCacheFresh(filePath, currentMetadata))
-            {
-                return _cachedData.Clone();
-            }
-
-            using IDisposable fileLock = _fileLockHelper.AcquireLock(filePath);
-            _cachedData = ReadDataFromFile(filePath);
-            _lastLoadedFilePath = filePath;
-            _lastLoadedMetadata = _fileLockHelper.GetFileMetadata(filePath);
-            _isLoaded = true;
-            return _cachedData.Clone();
+            ListeningStatsData data = EnsureLoadedLocked();
+            return Task.FromResult(data.FindTrackStat(trackId)?.Clone());
         }
     }
 
     /// <inheritdoc />
-    public void Save(ListeningStatsData data)
+    public Task<IReadOnlyList<TrackListeningStat>> GetAllTrackStatsAsync(
+        CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(data);
+        cancellationToken.ThrowIfCancellationRequested();
         lock (_syncLock)
         {
-            string filePath = _filePathResolver();
-            using IDisposable fileLock = _fileLockHelper.AcquireLock(filePath);
-            WriteDataLocked(filePath, data);
+            ListeningStatsData data = EnsureLoadedLocked();
+            IReadOnlyList<TrackListeningStat> result = data.TrackStats.Select(stat => stat.Clone()).ToList();
+            return Task.FromResult(result);
         }
     }
 
     /// <inheritdoc />
-    public ListeningStatsData Update(Action<ListeningStatsData> update)
+    public Task<IReadOnlyList<TrackPlayEvent>> GetPlayEventsAsync(
+        CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(update);
+        cancellationToken.ThrowIfCancellationRequested();
+        lock (_syncLock)
+        {
+            ListeningStatsData data = EnsureLoadedLocked();
+            IReadOnlyList<TrackPlayEvent> result = data.PlayEvents.Select(ev => ev.Clone()).ToList();
+            return Task.FromResult(result);
+        }
+    }
+
+    /// <inheritdoc />
+    public Task<ListeningStatsData> GetSnapshotAsync(
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        lock (_syncLock)
+        {
+            ListeningStatsData data = EnsureLoadedLocked();
+            return Task.FromResult(data.Clone());
+        }
+    }
+
+    /// <inheritdoc />
+    public Task<TrackListeningStat> RecordPlaybackAsync(
+        TrackId trackId,
+        DateTime playedAt,
+        TimeSpan playedDuration,
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (trackId.Value == Guid.Empty)
+        {
+            throw new ArgumentException("TrackIdに空のGUIDを指定することはできません。", nameof(trackId));
+        }
+
         lock (_syncLock)
         {
             string filePath = _filePathResolver();
             using IDisposable fileLock = _fileLockHelper.AcquireLock(filePath);
             ListeningStatsData data = ReadDataFromFile(filePath);
-            update(data);
+            TrackListeningStat updated = data.RecordPlayback(trackId, playedAt, playedDuration);
             WriteDataLocked(filePath, data);
-            return _cachedData.Clone();
+            return Task.FromResult(updated.Clone());
         }
     }
 
     /// <inheritdoc />
-    public void ClearAll()
+    public Task ClearAllAsync(CancellationToken cancellationToken = default)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         lock (_syncLock)
         {
             string filePath = _filePathResolver();
             using IDisposable fileLock = _fileLockHelper.AcquireLock(filePath);
             WriteDataLocked(filePath, new ListeningStatsData());
+            return Task.CompletedTask;
         }
     }
 
     /// <inheritdoc />
-    IReadOnlyList<RecentTrackEntry> IRecentTrackRepository.Load()
+    Task<IReadOnlyList<RecentTrackEntry>> IRecentTrackRepository.GetRecentAsync(
+        int? maxCount,
+        CancellationToken cancellationToken)
     {
-        ListeningStatsData data = Load();
-        return ExtractRecentEntries(data);
+        cancellationToken.ThrowIfCancellationRequested();
+        lock (_syncLock)
+        {
+            ListeningStatsData data = EnsureLoadedLocked();
+            return Task.FromResult(data.GetRecentEntries(maxCount));
+        }
     }
 
     /// <inheritdoc />
-    void IRecentTrackRepository.Save(IReadOnlyList<RecentTrackEntry> entries)
+    Task<IReadOnlyList<RecentTrackEntry>> IRecentTrackRepository.RecordPlayedAsync(
+        TrackId trackId,
+        DateTime playedAt,
+        int? maxCount,
+        CancellationToken cancellationToken)
     {
-        ArgumentNullException.ThrowIfNull(entries);
-        Update(data => SyncRecentEntries(data, entries));
-    }
+        cancellationToken.ThrowIfCancellationRequested();
+        if (trackId.Value == Guid.Empty)
+        {
+            throw new ArgumentException("TrackIdに空のGUIDを指定することはできません。", nameof(trackId));
+        }
 
-    /// <inheritdoc />
-    IReadOnlyList<RecentTrackEntry> IRecentTrackRepository.Update(Action<List<RecentTrackEntry>> update)
-    {
-        ArgumentNullException.ThrowIfNull(update);
         lock (_syncLock)
         {
             string filePath = _filePathResolver();
             using IDisposable fileLock = _fileLockHelper.AcquireLock(filePath);
             ListeningStatsData data = ReadDataFromFile(filePath);
-            List<RecentTrackEntry> entries = ExtractRecentEntries(data);
-            update(entries);
-            SyncRecentEntries(data, entries);
+            data.RecordRecentPlayed(trackId, playedAt);
             WriteDataLocked(filePath, data);
-            return entries;
+            return Task.FromResult(data.GetRecentEntries(maxCount));
+        }
+    }
+
+    /// <inheritdoc />
+    Task<IReadOnlyList<RecentTrackEntry>> IRecentTrackRepository.RemoveAsync(
+        TrackId trackId,
+        CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        lock (_syncLock)
+        {
+            string filePath = _filePathResolver();
+            using IDisposable fileLock = _fileLockHelper.AcquireLock(filePath);
+            ListeningStatsData data = ReadDataFromFile(filePath);
+            if (data.ClearRecentPlayed(trackId))
+            {
+                WriteDataLocked(filePath, data);
+            }
+            else
+            {
+                _cachedData = data.Clone();
+                _lastLoadedFilePath = filePath;
+                _lastLoadedMetadata = _fileLockHelper.GetFileMetadata(filePath);
+                _isLoaded = true;
+            }
+
+            return Task.FromResult(data.GetRecentEntries());
+        }
+    }
+
+    /// <inheritdoc />
+    Task IRecentTrackRepository.ClearAsync(CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        lock (_syncLock)
+        {
+            string filePath = _filePathResolver();
+            using IDisposable fileLock = _fileLockHelper.AcquireLock(filePath);
+            ListeningStatsData data = ReadDataFromFile(filePath);
+            data.ClearAllRecentPlayed();
+            WriteDataLocked(filePath, data);
+            return Task.CompletedTask;
         }
     }
 
@@ -283,42 +384,6 @@ public sealed class JsonListeningStatsRepository : IListeningStatsRepository, IR
         _lastLoadedFilePath = filePath;
         _lastLoadedMetadata = _fileLockHelper.GetFileMetadata(filePath);
         _isLoaded = true;
-    }
-
-    private static List<RecentTrackEntry> ExtractRecentEntries(ListeningStatsData data)
-    {
-        return data.TrackStats
-            .Where(stat => stat.RecentPlayedAt.HasValue)
-            .OrderByDescending(stat => stat.RecentPlayedAt!.Value)
-            .Select(stat => stat.ToRecentTrackEntry()!)
-            .ToList();
-    }
-
-    private static void SyncRecentEntries(ListeningStatsData data, IReadOnlyList<RecentTrackEntry> entries)
-    {
-        foreach (TrackListeningStat stat in data.TrackStats)
-        {
-            stat.RecentPlayedAt = null;
-        }
-
-        foreach (RecentTrackEntry entry in entries)
-        {
-            if (entry == null || entry.TrackId.Value == Guid.Empty)
-            {
-                continue;
-            }
-
-            TrackListeningStat? existing = data.FindTrackStat(entry.TrackId);
-            if (existing == null)
-            {
-                existing = new TrackListeningStat(entry.TrackId, recentPlayedAt: entry.PlayedAt);
-                data.TrackStats.Add(existing);
-            }
-            else if (!existing.RecentPlayedAt.HasValue || entry.PlayedAt > existing.RecentPlayedAt.Value)
-            {
-                existing.RecordRecentPlayed(entry.PlayedAt);
-            }
-        }
     }
 
     private static double SanitizeNonNegative(double seconds)

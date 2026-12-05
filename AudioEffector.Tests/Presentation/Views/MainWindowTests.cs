@@ -742,9 +742,11 @@ public sealed class MainWindowTests
         var favoriteRepoMock = new Mock<IFavoriteRepository>();
         favoriteRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>())).ReturnsAsync(Array.Empty<FavoriteTrackEntry>());
         var recentRepoMock = new Mock<IRecentTrackRepository>();
-        recentRepoMock.Setup(r => r.Load()).Returns(Array.Empty<RecentTrackEntry>());
+        recentRepoMock.Setup(r => r.GetRecentAsync(It.IsAny<int?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Array.Empty<RecentTrackEntry>());
         var statsRepoMock = new Mock<IListeningStatsRepository>();
-        statsRepoMock.Setup(r => r.Load()).Returns(new ListeningStatsData());
+        statsRepoMock.Setup(r => r.GetSnapshotAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ListeningStatsData());
         var lyricsProviderMock = new Mock<ILyricsProvider>();
 
         var eventBus = new InMemoryEventBus();

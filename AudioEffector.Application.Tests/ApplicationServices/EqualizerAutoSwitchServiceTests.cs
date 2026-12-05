@@ -6,6 +6,7 @@ using AudioEffector.Application.ApplicationServices;
 using AudioEffector.Application.Common;
 using AudioEffector.Domain.Entities;
 using AudioEffector.Domain.Repositories;
+using AudioEffector.Domain.ValueObjects;
 using Moq;
 using Xunit;
 
@@ -51,10 +52,9 @@ public sealed class EqualizerAutoSwitchServiceTests
         settingsServiceMock.Setup(s => s.LoadSettings()).Returns(settings);
 
         var track = CreateTrack(@"C:\Music\track1.flac", "Rock");
-        var tagData = new TrackTagData();
-        tagData.TrackTags[track.Id] = ["LateNight"];
         var tagRepoMock = new Mock<ITagRepository>();
-        tagRepoMock.Setup(r => r.Load()).Returns(tagData);
+        tagRepoMock.Setup(r => r.GetTagsByTrackIdAsync(track.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(["LateNight"]);
 
         var monitorMock = new Mock<IAudioOutputDeviceMonitor>();
         monitorMock.Setup(m => m.GetDefaultOutputDevice()).Returns(new AudioOutputDeviceInfo("dev-1", "Headphones"));
@@ -93,10 +93,9 @@ public sealed class EqualizerAutoSwitchServiceTests
         settingsServiceMock.Setup(s => s.LoadSettings()).Returns(settings);
 
         var track = CreateTrack(@"C:\Music\track2.mp3", "Pop");
-        var tagData = new TrackTagData();
-        tagData.TrackTags[track.Id] = ["DeletedTag"];
         var tagRepoMock = new Mock<ITagRepository>();
-        tagRepoMock.Setup(r => r.Load()).Returns(tagData);
+        tagRepoMock.Setup(r => r.GetTagsByTrackIdAsync(track.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(["DeletedTag"]);
 
         var monitorMock = new Mock<IAudioOutputDeviceMonitor>();
         monitorMock.Setup(m => m.GetDefaultOutputDevice()).Returns(new AudioOutputDeviceInfo("dev-2", "Speakers"));
@@ -131,7 +130,8 @@ public sealed class EqualizerAutoSwitchServiceTests
         settingsServiceMock.Setup(s => s.LoadSettings()).Returns(settings);
 
         var tagRepoMock = new Mock<ITagRepository>();
-        tagRepoMock.Setup(r => r.Load()).Returns(new TrackTagData());
+        tagRepoMock.Setup(r => r.GetTagsByTrackIdAsync(It.IsAny<TrackId>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Array.Empty<string>());
 
         var monitorMock = new Mock<IAudioOutputDeviceMonitor>();
         monitorMock.Setup(m => m.GetDefaultOutputDevice()).Returns(new AudioOutputDeviceInfo("id-dac", "DAC-01"));
@@ -166,7 +166,8 @@ public sealed class EqualizerAutoSwitchServiceTests
         settingsServiceMock.Setup(s => s.LoadSettings()).Returns(settings);
 
         var tagRepoMock = new Mock<ITagRepository>();
-        tagRepoMock.Setup(r => r.Load()).Returns(new TrackTagData());
+        tagRepoMock.Setup(r => r.GetTagsByTrackIdAsync(It.IsAny<TrackId>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Array.Empty<string>());
 
         using var sut = new EqualizerAutoSwitchService(eqService, settingsServiceMock.Object, tagRepoMock.Object);
 
@@ -199,7 +200,8 @@ public sealed class EqualizerAutoSwitchServiceTests
         var settingsServiceMock = new Mock<ISettingsService>();
         settingsServiceMock.Setup(s => s.LoadSettings()).Returns(settings);
         var tagRepoMock = new Mock<ITagRepository>();
-        tagRepoMock.Setup(r => r.Load()).Returns(new TrackTagData());
+        tagRepoMock.Setup(r => r.GetTagsByTrackIdAsync(It.IsAny<TrackId>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Array.Empty<string>());
         var monitorMock = new Mock<IAudioOutputDeviceMonitor>();
         monitorMock.Setup(m => m.GetDefaultOutputDevice()).Returns(new AudioOutputDeviceInfo("dev-sp", "Speakers"));
         var audioServiceMock = new Mock<IAudioService>();

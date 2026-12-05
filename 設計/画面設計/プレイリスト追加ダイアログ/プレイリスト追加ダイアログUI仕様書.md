@@ -89,3 +89,4 @@ ListBoxがスクロールを所有する。Recycling／Pixelなどの4条件は�
 - D&D曲順並び替え同期（#737）: `PlaylistViewModel.ReorderTrackAsync` 追加に伴う本ダイアログ連携仕様への影響なし。
 - ダイアログ日本語化・操作性改善（#738）: タイトル・見出し（単曲／複数曲対応）・ボタンを完全日本語化し、36×36 2×2 サムネイル・曲数表示・`SearchBox*` インクリメンタル検索・Empty State・ダブルクリック確定を追加（不透明維持原則を `ThemeResourceTests` で自動ガード）。
 - 参照キー統一同期（#810）: `PlaylistViewModel` のお気に入り状態適用を `TrackId` ベースへ統一（本ダイアログ連携仕様への影響なし）。
+- エンティティカプセル化同期（#819）: `PlaylistViewModel` のプレイリスト更新・ロールバックを `UserPlaylist` ドメインメソッド経由へ統一（UI 仕様への変更なし）。

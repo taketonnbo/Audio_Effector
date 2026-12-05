@@ -16,22 +16,22 @@ public sealed class TrackListeningStat
     /// <summary>
     /// 累計再生回数（再生完了判定ベース）
     /// </summary>
-    public int PlayCount { get; set; }
+    public int PlayCount { get; private set; }
 
     /// <summary>
     /// 累計再生時間（再生完了判定ベース）
     /// </summary>
-    public TimeSpan TotalListeningDuration { get; set; }
+    public TimeSpan TotalListeningDuration { get; private set; }
 
     /// <summary>
     /// 最終再生完了日時（未完了のみの場合は <see cref="DateTime.MinValue"/>）
     /// </summary>
-    public DateTime LastPlayedAt { get; set; }
+    public DateTime LastPlayedAt { get; private set; }
 
     /// <summary>
     /// 「最近再生した曲」一覧に表示するための最新再生日時（一覧から除外・クリアされた場合は null）
     /// </summary>
-    public DateTime? RecentPlayedAt { get; set; }
+    public DateTime? RecentPlayedAt { get; private set; }
 
     /// <summary>
     /// <see cref="TrackListeningStat"/> を初期化します
@@ -101,6 +101,14 @@ public sealed class TrackListeningStat
     public void RecordRecentPlayed(DateTime playedAt)
     {
         RecentPlayedAt = playedAt;
+    }
+
+    /// <summary>
+    /// 「最近再生した曲」一覧用の再生日時をクリアします（累計統計は変更しません）
+    /// </summary>
+    public void ClearRecentPlayed()
+    {
+        RecentPlayedAt = null;
     }
 
     /// <summary>

@@ -1604,7 +1604,7 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
                 bool shouldBePlaying = currentTrack != null && IsSameTrack(track, currentTrack);
                 if (track.IsPlaying != shouldBePlaying)
                 {
-                    track.IsPlaying = shouldBePlaying;
+                    track.SetPlaying(shouldBePlaying);
                 }
             }
         }
@@ -1617,7 +1617,7 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
                 bool shouldBePlaying = currentTrack != null && IsSameTrack(track, currentTrack);
                 if (track.IsPlaying != shouldBePlaying)
                 {
-                    track.IsPlaying = shouldBePlaying;
+                    track.SetPlaying(shouldBePlaying);
                 }
             }
         }

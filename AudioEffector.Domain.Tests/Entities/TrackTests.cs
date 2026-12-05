@@ -27,7 +27,13 @@ public class TrackTests
         };
 
         // Act
-        sut.IsHiRes = sut.SampleRate > 48000 || sut.BitsPerSample > 16;
+        sut.UpdateAudioQuality(
+            sut.Bitrate,
+            sut.SampleRate,
+            sut.BitsPerSample,
+            sut.Format,
+            sut.IsLossless,
+            isHiRes: sut.SampleRate > 48000 || sut.BitsPerSample > 16);
         var label = sut.QualityLabel;
 
         // Assert
@@ -61,7 +67,13 @@ public class TrackTests
         };
 
         // Act
-        sut.IsLossless = new[] { ".flac", ".wav", ".aiff", ".alac" }.Contains(extension);
+        sut.UpdateAudioQuality(
+            sut.Bitrate,
+            sut.SampleRate,
+            sut.BitsPerSample,
+            sut.Format,
+            isLossless: new[] { ".flac", ".wav", ".aiff", ".alac" }.Contains(extension),
+            sut.IsHiRes);
         var label = sut.QualityLabel;
 
         // Assert
@@ -269,7 +281,7 @@ public class TrackTests
         sut.PropertyChanged += (_, e) => notified.Add(e.PropertyName);
 
         // Act
-        sut.AlbumId = newAlbumId;
+        sut.AssignAlbum(newAlbumId);
 
         // Assert
         Assert.Equal(newAlbumId, sut.AlbumId);
@@ -288,7 +300,7 @@ public class TrackTests
         sut.PropertyChanged += (_, e) => notified.Add(e.PropertyName);
 
         // Act
-        sut.IsOnDevice = true;
+        sut.SetOnDevice(true);
 
         // Assert
         Assert.True(sut.IsOnDevice);
@@ -340,5 +352,40 @@ public class TrackTests
         Assert.Null(typeof(Track).GetProperty("FileLastWriteTimeUtc"));
         Assert.Equal(movedPath, sut.FilePath);
         Assert.True(sut.IsAvailable);
+    }
+
+    /// <summary>
+    /// ドメインメソッド（UpdateCatalogMetadata・UpdateAudioQuality・UpdateFileSize・SetPlaying・SyncMetadataFrom）経由で
+    /// 不変条件チェック付きの状態遷移と PropertyChanged 通知が正しく行われることを検証します。
+    /// </summary>
+    [Fact]
+    public void カプセル化ドメインメソッド_状態遷移とSyncMetadataFrom実行時_不変条件と変更通知が正しく機能すること()
+    {
+        // Arrange
+        var sut = new Track();
+        var notified = new List<string?>();
+        sut.PropertyChanged += (_, e) => notified.Add(e.PropertyName);
+
+        // Act
+        sut.UpdateCatalogMetadata("Song A", "Artist A", "  Album Artist  ", "Album A", TimeSpan.FromSeconds(-10), 2026, 3, "Jazz");
+        sut.UpdateAudioQuality(-100, 96000, 24, "FLAC", isLossless: true, isHiRes: true);
+        sut.UpdateFileSize(-50);
+        sut.SetPlaying(true);
+
+        var copyTarget = new Track();
+        copyTarget.SyncMetadataFrom(sut);
+
+        // Assert
+        Assert.Equal("Song A", sut.Title);
+        Assert.Equal("Album Artist", sut.AlbumArtist);
+        Assert.Equal(TimeSpan.Zero, sut.Duration);
+        Assert.Equal(0, sut.Bitrate);
+        Assert.Equal(96000, sut.SampleRate);
+        Assert.Equal(0L, sut.FileSizeBytes);
+        Assert.True(sut.IsPlaying);
+        Assert.Contains(nameof(Track.QualityInfo), notified);
+        Assert.Contains(nameof(Track.QualityLabel), notified);
+        Assert.Equal("Song A", copyTarget.Title);
+        Assert.Equal("Hi-Res", copyTarget.QualityLabel);
     }
 }

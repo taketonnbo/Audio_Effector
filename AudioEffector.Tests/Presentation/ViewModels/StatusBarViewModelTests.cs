@@ -43,19 +43,30 @@ public sealed class StatusBarViewModelTests
     {
         private ListeningStatsData _data = new();
 
-        public ListeningStatsData Load() => _data.Clone();
+        public System.Threading.Tasks.Task<TrackListeningStat?> GetTrackStatAsync(AudioEffector.Domain.ValueObjects.TrackId trackId, System.Threading.CancellationToken cancellationToken = default)
+            => System.Threading.Tasks.Task.FromResult(_data.FindTrackStat(trackId)?.Clone());
 
-        public void Save(ListeningStatsData data) => _data = data.Clone();
+        public System.Threading.Tasks.Task<IReadOnlyList<TrackListeningStat>> GetAllTrackStatsAsync(System.Threading.CancellationToken cancellationToken = default)
+            => System.Threading.Tasks.Task.FromResult<IReadOnlyList<TrackListeningStat>>(_data.TrackStats.Select(s => s.Clone()).ToList());
 
-        public ListeningStatsData Update(Action<ListeningStatsData> update)
+        public System.Threading.Tasks.Task<IReadOnlyList<TrackPlayEvent>> GetPlayEventsAsync(System.Threading.CancellationToken cancellationToken = default)
+            => System.Threading.Tasks.Task.FromResult<IReadOnlyList<TrackPlayEvent>>(_data.PlayEvents.Select(e => e.Clone()).ToList());
+
+        public System.Threading.Tasks.Task<ListeningStatsData> GetSnapshotAsync(System.Threading.CancellationToken cancellationToken = default)
+            => System.Threading.Tasks.Task.FromResult(_data.Clone());
+
+        public System.Threading.Tasks.Task<TrackListeningStat> RecordPlaybackAsync(
+            AudioEffector.Domain.ValueObjects.TrackId trackId,
+            DateTime playedAt,
+            TimeSpan playedDuration,
+            System.Threading.CancellationToken cancellationToken = default)
+            => System.Threading.Tasks.Task.FromResult(_data.RecordPlayback(trackId, playedAt, playedDuration).Clone());
+
+        public System.Threading.Tasks.Task ClearAllAsync(System.Threading.CancellationToken cancellationToken = default)
         {
-            ListeningStatsData working = _data.Clone();
-            update(working);
-            _data = working.Clone();
-            return _data.Clone();
+            _data = new ListeningStatsData();
+            return System.Threading.Tasks.Task.CompletedTask;
         }
-
-        public void ClearAll() => _data = new ListeningStatsData();
     }
 
     private sealed class MainViewModelTestScope : IDisposable
@@ -84,7 +95,8 @@ public sealed class StatusBarViewModelTests
             var favoriteRepoMock = new Mock<IFavoriteRepository>();
             favoriteRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>())).ReturnsAsync(Array.Empty<FavoriteTrackEntry>());
             var recentRepoMock = new Mock<IRecentTrackRepository>();
-            recentRepoMock.Setup(r => r.Load()).Returns(Array.Empty<RecentTrackEntry>());
+            recentRepoMock.Setup(r => r.GetRecentAsync(It.IsAny<int?>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(Array.Empty<RecentTrackEntry>());
 
             var eventBus = new InMemoryEventBus();
             var libraryService = new LibraryApplicationService(
@@ -361,8 +373,8 @@ public sealed class StatusBarViewModelTests
         scope.MainViewModel.IsPlaying = true;
         scope.MainViewModel.IsStatusBarVisible = false;
         scope.MainViewModel.IsDeviceConnected = true;
-        track.Title = "After Dispose";
-        track.Format = "WAV";
+        track.UpdateMetadata("After Dispose", track.Artist, track.Album);
+        track.UpdateAudioQuality(track.Bitrate, track.SampleRate, track.BitsPerSample, "WAV", track.IsLossless, track.IsHiRes);
         scope.MainViewModel.CurrentTrack = null;
         scope.MainViewModel.Library!.Tracks.Add(new Track { Title = "New Track" });
         scope.MainViewModel.Library.Albums.Add(new Album { Title = "New Album" });

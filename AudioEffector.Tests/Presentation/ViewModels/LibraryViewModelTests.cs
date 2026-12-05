@@ -326,8 +326,8 @@ public sealed class LibraryViewModelTests : IDisposable
         Assert.True(await second.ContainsAsync(external.Id));
         Assert.True(await second.ContainsAsync(local.Id));
         sut.ToggleFavorite(local);
-        moved.FilePath = "C:/Music/new.flac";
-        removed.Title = "Changed after removal";
+        moved.Relocate(AudioPath.Create("C:/Music/new.flac"));
+        removed.UpdateMetadata("Changed after removal", removed.Artist, removed.Album);
         sut.Tracks.Add(moved);
         sut.Tracks.Add(removed);
         sut.SyncFavoritesWithLibraryTracks();

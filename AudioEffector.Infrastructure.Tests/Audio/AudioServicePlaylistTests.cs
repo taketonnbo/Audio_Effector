@@ -730,10 +730,8 @@ public sealed class AudioServicePlaylistTests
         // Arrange
         var tracks = CreateSampleTracks(5);
         var capturingGenerator = new CapturingShuffleOrderGenerator();
-        var statsData = new ListeningStatsData
-        {
-            TrackStats =
-            {
+        var statsData = new ListeningStatsData(
+            [
                 new TrackListeningStat(
                     tracks[1].Id,
                     playCount: 25,
@@ -744,8 +742,8 @@ public sealed class AudioServicePlaylistTests
                     playCount: 3,
                     totalListeningDuration: TimeSpan.FromMinutes(9),
                     lastPlayedAt: DateTime.UtcNow),
-            }
-        };
+            ],
+            Array.Empty<TrackPlayEvent>());
         var statsRepo = new StubListeningStatsRepository(statsData);
         using var sut = new AudioService(
             shuffleOrderGenerator: capturingGenerator,
@@ -845,17 +843,15 @@ public sealed class AudioServicePlaylistTests
         };
         var settingsService = new StubSettingsService(persistedSettings);
         var capturingGenerator = new CapturingShuffleOrderGenerator();
-        var statsRepo = new StubListeningStatsRepository(new ListeningStatsData
-        {
-            TrackStats =
-            {
+        var statsRepo = new StubListeningStatsRepository(new ListeningStatsData(
+            [
                 new TrackListeningStat(
                     tracks[1].Id,
                     playCount: 40,
                     totalListeningDuration: TimeSpan.FromMinutes(120),
                     lastPlayedAt: DateTime.UtcNow),
-            }
-        });
+            ],
+            Array.Empty<TrackPlayEvent>()));
 
         using var sut = new AudioService(
             settingsService: settingsService,
@@ -911,26 +907,37 @@ public sealed class AudioServicePlaylistTests
 
     private sealed class StubListeningStatsRepository : AudioEffector.Domain.Repositories.IListeningStatsRepository
     {
-        private readonly ListeningStatsData _data;
+        private ListeningStatsData _data;
 
         public StubListeningStatsRepository(ListeningStatsData data)
         {
             _data = data;
         }
 
-        public ListeningStatsData Load() => _data;
+        public Task<TrackListeningStat?> GetTrackStatAsync(AudioEffector.Domain.ValueObjects.TrackId trackId, CancellationToken cancellationToken = default)
+            => Task.FromResult(_data.FindTrackStat(trackId)?.Clone());
 
-        public void Save(ListeningStatsData data)
+        public Task<IReadOnlyList<TrackListeningStat>> GetAllTrackStatsAsync(CancellationToken cancellationToken = default)
+            => Task.FromResult<IReadOnlyList<TrackListeningStat>>(_data.TrackStats.Select(s => s.Clone()).ToList());
+
+        public Task<IReadOnlyList<TrackPlayEvent>> GetPlayEventsAsync(CancellationToken cancellationToken = default)
+            => Task.FromResult<IReadOnlyList<TrackPlayEvent>>(_data.PlayEvents.Select(e => e.Clone()).ToList());
+
+        public Task<ListeningStatsData> GetSnapshotAsync(CancellationToken cancellationToken = default)
+            => Task.FromResult(_data.Clone());
+
+        public Task<TrackListeningStat> RecordPlaybackAsync(
+            AudioEffector.Domain.ValueObjects.TrackId trackId,
+            DateTime playedAt,
+            TimeSpan playedDuration,
+            CancellationToken cancellationToken = default)
+            => Task.FromResult(_data.RecordPlayback(trackId, playedAt, playedDuration).Clone());
+
+        public Task ClearAllAsync(CancellationToken cancellationToken = default)
         {
+            _data = new ListeningStatsData();
+            return Task.CompletedTask;
         }
-
-        public ListeningStatsData Update(Action<ListeningStatsData> update)
-        {
-            update(_data);
-            return _data;
-        }
-
-        public void ClearAll() => _data.TrackStats.Clear();
     }
 
     private sealed class ReverseShuffleOrderGenerator : AudioEffector.Domain.Services.IShuffleOrderGenerator

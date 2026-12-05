@@ -28,7 +28,7 @@ public sealed class PlaylistSelectionDialogTests
             // Arrange
             using var listener = new BindingErrorTraceListener();
             var themeDict = WpfStaTestHelper.CreateThemeDictionary(themePath);
-            var playlist = new UserPlaylist { Name = "Favorites Mix" };
+            var playlist = new UserPlaylist(AudioEffector.Domain.ValueObjects.PlaylistId.New(), "Favorites Mix");
             var playlists = new ObservableCollection<UserPlaylist> { playlist };
             var track = new Track { Title = "Sample Song", FilePath = @"C:\Music\sample.mp3" };
 
@@ -89,8 +89,8 @@ public sealed class PlaylistSelectionDialogTests
             // Arrange
             using var listener = new BindingErrorTraceListener();
             var themeDict = WpfStaTestHelper.CreateThemeDictionary("Presentation/Themes/DarkTheme.xaml");
-            var pl1 = new UserPlaylist { Name = "Jazz Night" };
-            var pl2 = new UserPlaylist { Name = "Rock Drive" };
+            var pl1 = new UserPlaylist(AudioEffector.Domain.ValueObjects.PlaylistId.New(), "Jazz Night");
+            var pl2 = new UserPlaylist(AudioEffector.Domain.ValueObjects.PlaylistId.New(), "Rock Drive");
             var track = new Track { Title = "Blue Note", FilePath = string.Empty };
 
             PlaylistSelectionDialog? sut = null;

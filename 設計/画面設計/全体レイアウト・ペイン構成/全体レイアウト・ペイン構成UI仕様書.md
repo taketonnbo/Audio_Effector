@@ -116,3 +116,4 @@
 - お気に入り専用ビュー分離（#735）: `MainWindow.xaml` の `CachedViewHost` における `ViewType.Favorites` を `PlaylistTracksView` 共用から専用ビュー `FavoritesView`（`DataContext="{Binding Favorites}"`）へ切替。
 - プレイリスト2ペイン統合（#736）: `MainWindow.xaml` の `CachedViewHost` における `ViewType.Playlists` / `ViewType.PlaylistTracks` を `CacheKey="Playlists"` の 2 ペイン統合 `PlaylistSelectorView` へ統一し、旧 `PlaylistTracksView` を廃止。
 - 参照キー統一同期（#810）: `MainViewModel` から旧 `Favorites.FallbackTrackLoader` 接続を削除（レイアウト・ペイン構成への変更なし）。
+- リポジトリ集約化・エンティティカプセル化同期（#819）: `MainViewModel` における `RecentViewModel` への `IRecentTrackRepository` 注入統一および `Track` 状態更新のドメインメソッド移行（UI レイアウト仕様への変更なし）。

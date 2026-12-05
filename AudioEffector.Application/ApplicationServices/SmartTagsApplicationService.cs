@@ -58,8 +58,7 @@ public sealed class SmartTagsApplicationService
             return Array.Empty<string>();
         }
 
-        TrackTagData data = _tagRepository.Load();
-        return data.GetTags(trackId);
+        return _tagRepository.GetTagsByTrackIdAsync(trackId).GetAwaiter().GetResult();
     }
 
     /// <summary>
@@ -106,18 +105,7 @@ public sealed class SmartTagsApplicationService
             return 0;
         }
 
-        int addedCount = 0;
-        _tagRepository.Update(data =>
-        {
-            string canonicalTag = ResolveCanonicalTagName(data, normalized);
-            foreach (TrackId id in distinctIds)
-            {
-                if (data.AddTag(id, canonicalTag))
-                {
-                    addedCount++;
-                }
-            }
-        });
+        int addedCount = _tagRepository.AddTagToTracksAsync(distinctIds, normalized).GetAwaiter().GetResult();
 
         if (addedCount > 0)
         {
@@ -171,17 +159,7 @@ public sealed class SmartTagsApplicationService
             return 0;
         }
 
-        int removedCount = 0;
-        _tagRepository.Update(data =>
-        {
-            foreach (TrackId id in distinctIds)
-            {
-                if (data.RemoveTag(id, normalized))
-                {
-                    removedCount++;
-                }
-            }
-        });
+        int removedCount = _tagRepository.RemoveTagFromTracksAsync(distinctIds, normalized).GetAwaiter().GetResult();
 
         if (removedCount > 0)
         {
@@ -198,8 +176,8 @@ public sealed class SmartTagsApplicationService
     /// <returns>使用件数降順のタグ集計一覧</returns>
     public IReadOnlyList<TagSummary> GetTagCloud(IEnumerable<Track>? libraryTracks = null)
     {
-        TrackTagData data = _tagRepository.Load();
-        if (data.TrackTags.Count == 0)
+        IReadOnlyDictionary<TrackId, IReadOnlyList<string>> assignments = _tagRepository.GetAllTagAssignmentsAsync().GetAwaiter().GetResult();
+        if (assignments.Count == 0)
         {
             return Array.Empty<TagSummary>();
         }
@@ -219,7 +197,7 @@ public sealed class SmartTagsApplicationService
         }
 
         var counts = new Dictionary<string, (string DisplayTag, int Count)>(StringComparer.OrdinalIgnoreCase);
-        foreach (KeyValuePair<TrackId, List<string>> entry in data.TrackTags)
+        foreach (KeyValuePair<TrackId, IReadOnlyList<string>> entry in assignments)
         {
             if (allowedTrackIds != null && !allowedTrackIds.Contains(entry.Key))
             {
@@ -317,8 +295,8 @@ public sealed class SmartTagsApplicationService
             return Array.Empty<Track>();
         }
 
-        TrackTagData data = _tagRepository.Load();
-        if (data.TrackTags.Count == 0)
+        IReadOnlyDictionary<TrackId, IReadOnlyList<string>> assignments = _tagRepository.GetAllTagAssignmentsAsync().GetAwaiter().GetResult();
+        if (assignments.Count == 0)
         {
             return Array.Empty<Track>();
         }
@@ -338,7 +316,7 @@ public sealed class SmartTagsApplicationService
                 continue;
             }
 
-            if (!data.TrackTags.TryGetValue(track.Id, out List<string>? trackTags) || trackTags.Count == 0)
+            if (!assignments.TryGetValue(track.Id, out IReadOnlyList<string>? trackTags) || trackTags.Count == 0)
             {
                 continue;
             }
@@ -436,21 +414,5 @@ public sealed class SmartTagsApplicationService
         }
 
         return result;
-    }
-
-    private static string ResolveCanonicalTagName(TrackTagData data, string normalizedTag)
-    {
-        foreach (List<string> tags in data.TrackTags.Values)
-        {
-            foreach (string existing in tags)
-            {
-                if (string.Equals(existing, normalizedTag, StringComparison.OrdinalIgnoreCase))
-                {
-                    return existing;
-                }
-            }
-        }
-
-        return normalizedTag;
     }
 }

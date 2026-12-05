@@ -103,3 +103,4 @@
 - 共通スタイル同期（#749）: PlayQueueSidePanel.xaml のヘッダ・タブバーへ SurfacePanelBorderStyle を適用。
 - 共通スタイル同期（#751）: ShortcutInputBox.xaml の共通入力スタイル（StandardTextBoxStyle）統一およびフォーカス背景トークン化を反映。
 - 責務分離同期（#774）: `PlayerControlViewModel` からスペクトラムアナライザ責務を `SpectrumAnalyzerViewModel` へ分離（再生キュースライドパネル UI およびキュー操作仕様への変更なし）。
+- エンティティカプセル化同期（#819）: `PlayerControlViewModel` の再生状態更新を `Track.SetPlaying` ドメインメソッド経由へ統一（UI 仕様への変更なし）。

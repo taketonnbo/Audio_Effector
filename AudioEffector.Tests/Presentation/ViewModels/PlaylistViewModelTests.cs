@@ -320,7 +320,7 @@ public sealed class PlaylistViewModelTests
     public async Task EnsurePlaylistsLoadedAsync_初回のみ非同期読込し未ロード時の新規作成でも既存一覧を保持すること()
     {
         // Arrange
-        var existing = new UserPlaylist { Name = "Existing Playlist" };
+        var existing = new UserPlaylist(PlaylistId.New(), "Existing Playlist");
         var stored = new List<UserPlaylist> { existing };
         var repoMock = new Mock<IPlaylistRepository>();
         repoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
@@ -363,7 +363,7 @@ public sealed class PlaylistViewModelTests
     public async Task EnsurePlaylistsLoadedAsync_非同期読込中に新規作成が割り込んだ場合_古い非同期結果で上書き消失せず両方保持すること()
     {
         // Arrange
-        var existing = new UserPlaylist { Name = "Existing Playlist" };
+        var existing = new UserPlaylist(PlaylistId.New(), "Existing Playlist");
         var stored = new List<UserPlaylist> { existing };
         var firstLoadStarted = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         var firstLoadGate = new TaskCompletionSource<IReadOnlyList<UserPlaylist>>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -415,7 +415,7 @@ public sealed class PlaylistViewModelTests
     public async Task EnsurePlaylistsLoadedAsync_先行呼び出し元がキャンセルされた場合_合流した後続呼び出し元は巻き添えにならず完了すること()
     {
         // Arrange
-        var existing = new UserPlaylist { Name = "Shared Playlist" };
+        var existing = new UserPlaylist(PlaylistId.New(), "Shared Playlist");
         var loadStarted = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         var loadGate = new TaskCompletionSource<IReadOnlyList<UserPlaylist>>(TaskCreationOptions.RunContinuationsAsynchronously);
 
@@ -464,7 +464,7 @@ public sealed class PlaylistViewModelTests
             .Returns(Task.CompletedTask);
         var service = new PlaylistApplicationService(repoMock.Object, _trackRepoMock.Object, _eventBus);
         using var sut = new PlaylistViewModel(service, _libraryAppService, _audioServiceMock.Object, _eventBus, dialogService);
-        var playlist = new UserPlaylist { Name = "Chill Mix" };
+        var playlist = new UserPlaylist(PlaylistId.New(), "Chill Mix");
         sut.UserPlaylists.Add(playlist);
 
         // Act
@@ -496,7 +496,7 @@ public sealed class PlaylistViewModelTests
         using var sut = new PlaylistViewModel(service, _libraryAppService, _audioServiceMock.Object, _eventBus, dialogService);
 
         var track = new Track { Title = "Track X", FilePath = @"C:\Music\x.mp3" };
-        var playlist = new UserPlaylist { Name = "My List" };
+        var playlist = new UserPlaylist(PlaylistId.New(), "My List");
         playlist.ReplaceTracks([track.Id]);
         await sut.SelectPlaylistAsync(playlist);
         sut.PlaylistTracks.Clear();
@@ -558,7 +558,7 @@ public sealed class PlaylistViewModelTests
         using var toastService = new FakeToastService();
         var service = new PlaylistApplicationService(_playlistRepoMock.Object, _trackRepoMock.Object, _eventBus);
         using var sut = new PlaylistViewModel(service, _libraryAppService, _audioServiceMock.Object, _eventBus, toastService: toastService);
-        var playlist = new UserPlaylist { Name = "Favorite Mix" };
+        var playlist = new UserPlaylist(PlaylistId.New(), "Favorite Mix");
         var tracks = Enumerable.Range(1, requestedCount)
             .Select(i => new Track { Title = $"Song {i}", FilePath = $@"C:\Music\s{i}.mp3" })
             .ToList();
@@ -791,8 +791,8 @@ public sealed class PlaylistViewModelTests
     public async Task EnsureInitialPlaylistSelected_非同期ロード前呼び出し_ロード完了後に先頭プレイリストが自動選択されること()
     {
         // Arrange
-        var pl1 = new UserPlaylist { Name = "First Mix", UpdatedAt = DateTime.UtcNow };
-        var pl2 = new UserPlaylist { Name = "Second Mix", UpdatedAt = DateTime.UtcNow.AddMinutes(-10) };
+        var pl1 = new UserPlaylist(PlaylistId.New(), "First Mix", updatedAt: DateTime.UtcNow);
+        var pl2 = new UserPlaylist(PlaylistId.New(), "Second Mix", updatedAt: DateTime.UtcNow.AddMinutes(-10));
         _playlistRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>())).ReturnsAsync([pl1, pl2]);
         using var sut = new PlaylistViewModel(_playlistAppService, _libraryAppService, _audioServiceMock.Object, _eventBus);
 
@@ -851,7 +851,7 @@ public sealed class PlaylistViewModelTests
                     Duration = TimeSpan.FromSeconds(185),
                     FilePath = string.Empty,
                 };
-                var pl = new UserPlaylist { Name = "Bind Test" };
+                var pl = new UserPlaylist(PlaylistId.New(), "Bind Test");
                 using var sut = new PlaylistViewModel(_playlistAppService, _libraryAppService, _audioServiceMock.Object, _eventBus);
                 sut.UserPlaylists.Add(pl);
                 sut.SelectPlaylistAsync(pl).GetAwaiter().GetResult();

@@ -150,7 +150,7 @@ public sealed class EqualizerAutoSwitchService : IDisposable
             AppSettings settings = _settingsService.LoadSettings();
             string deviceName = !string.IsNullOrWhiteSpace(device?.FriendlyName) ? device.FriendlyName : "未検出";
             string trackGenre = !string.IsNullOrWhiteSpace(track?.Genre) ? track.Genre.Trim() : string.Empty;
-            List<string> trackTags = GetTrackTagsSafe(track);
+            List<string> trackTags = await GetTrackTagsSafeAsync(track, linkedToken).ConfigureAwait(false);
             string tagsSummary = trackTags.Count > 0 ? string.Join(", ", trackTags.Select(t => $"#{t}")) : string.Empty;
 
             if (!settings.EnableEqualizerAutoSwitch)
@@ -272,7 +272,7 @@ public sealed class EqualizerAutoSwitchService : IDisposable
         }
     }
 
-    private List<string> GetTrackTagsSafe(Track? track)
+    private async Task<List<string>> GetTrackTagsSafeAsync(Track? track, CancellationToken cancellationToken)
     {
         if (track == null || track.Id.Value == Guid.Empty)
         {
@@ -281,11 +281,17 @@ public sealed class EqualizerAutoSwitchService : IDisposable
 
         try
         {
-            TrackTagData data = _tagRepository.Load();
-            if (data.TrackTags.TryGetValue(track.Id, out List<string>? tags) && tags != null && tags.Count > 0)
+            IReadOnlyList<string> tags = await _tagRepository
+                .GetTagsByTrackIdAsync(track.Id, cancellationToken)
+                .ConfigureAwait(false);
+            if (tags != null && tags.Count > 0)
             {
-                return tags;
+                return tags.ToList();
             }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
         }
         catch (Exception)
         {

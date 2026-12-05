@@ -317,7 +317,7 @@ public class LibraryApplicationService
             var info = new FileInfo(filePath);
             if (info.Exists)
             {
-                track.FileSizeBytes = info.Length;
+                track.UpdateFileSize(info.Length);
                 return info.LastWriteTimeUtc;
             }
         }

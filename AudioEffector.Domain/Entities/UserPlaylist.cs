@@ -28,7 +28,7 @@ public class UserPlaylist : INotifyPropertyChanged, IEquatable<UserPlaylist>
     /// <summary>
     /// プレイリスト名
     /// </summary>
-    public string Name { get; set; }
+    public string Name { get; private set; }
 
     /// <summary>
     /// サムネイル表示用のトラックパスリスト（UIバインディング用）
@@ -104,7 +104,7 @@ public class UserPlaylist : INotifyPropertyChanged, IEquatable<UserPlaylist>
     /// <summary>
     /// 最終更新日時
     /// </summary>
-    public DateTime UpdatedAt { get; set; }
+    public DateTime UpdatedAt { get; private set; }
 
     /// <summary>
     /// デフォルトコンストラクタ（オブジェクト初期化子・JSONデシリアライズ用）
@@ -149,6 +149,36 @@ public class UserPlaylist : INotifyPropertyChanged, IEquatable<UserPlaylist>
 
         Name = newName.Trim();
         UpdatedAt = DateTime.UtcNow;
+        OnPropertyChanged(nameof(Name));
+        OnPropertyChanged(nameof(UpdatedAt));
+    }
+
+    /// <summary>
+    /// 最終更新日時を更新します
+    /// </summary>
+    /// <param name="updatedAt">設定する更新日時（未指定時は現在 UTC 時刻）</param>
+    public void TouchUpdatedAt(DateTime? updatedAt = null)
+    {
+        UpdatedAt = updatedAt ?? DateTime.UtcNow;
+        OnPropertyChanged(nameof(UpdatedAt));
+    }
+
+    /// <summary>
+    /// 永続化失敗時のロールバック用にプレイリスト名と最終更新日時を復元します
+    /// </summary>
+    /// <param name="name">復元するプレイリスト名</param>
+    /// <param name="updatedAt">復元する最終更新日時</param>
+    public void RestoreMetadata(string name, DateTime updatedAt)
+    {
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            throw new ArgumentException("プレイリスト名を空にすることはできません", nameof(name));
+        }
+
+        Name = name.Trim();
+        UpdatedAt = updatedAt;
+        OnPropertyChanged(nameof(Name));
+        OnPropertyChanged(nameof(UpdatedAt));
     }
 
     /// <summary>

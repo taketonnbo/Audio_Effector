@@ -37,7 +37,7 @@ public static class AlbumGroupingResolver
         {
             if (track != null && resolved.TryGetValue(track.Id, out var identity))
             {
-                track.AlbumId = identity.AlbumId;
+                track.AssignAlbum(identity.AlbumId);
             }
         }
 

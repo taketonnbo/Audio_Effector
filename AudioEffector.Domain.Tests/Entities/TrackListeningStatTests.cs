@@ -95,14 +95,72 @@ public sealed class TrackListeningStatTests
         // Act
         TrackListeningStat? found = sut.FindTrackStat(track.Id);
         ListeningStatsData cloned = sut.Clone();
-        cloned.TrackStats[0].PlayCount = 99;
+        cloned.RecordPlayback(track.Id, playedAt.AddMinutes(5), TimeSpan.FromSeconds(180));
 
         // Assert
         Assert.NotNull(found);
         Assert.Equal(track.Id, found!.TrackId);
         Assert.Equal(1, found.PlayCount);
         Assert.Equal(1, sut.TrackStats[0].PlayCount);
-        Assert.Single(cloned.PlayEvents);
+        Assert.Equal(2, cloned.TrackStats[0].PlayCount);
+        Assert.Equal(2, cloned.PlayEvents.Count);
+        Assert.Single(sut.PlayEvents);
         Assert.Equal(playedAt, cloned.PlayEvents[0].PlayedAt);
+    }
+
+    /// <summary>
+    /// ClearRecentPlayed を呼び出した場合、累計統計は保持したまま RecentPlayedAt のみが null になることを検証します。
+    /// </summary>
+    [Fact]
+    public void ClearRecentPlayed_呼び出した場合_累計統計を保持したままRecentPlayedAtのみクリアされること()
+    {
+        // Arrange
+        var trackId = AudioEffector.Domain.ValueObjects.TrackId.New();
+        var playedAt = new DateTime(2026, 11, 29, 14, 0, 0);
+        var sut = new TrackListeningStat(trackId);
+        sut.RecordPlaybackCompleted(playedAt, TimeSpan.FromMinutes(3));
+
+        // Act
+        sut.ClearRecentPlayed();
+
+        // Assert
+        Assert.Equal(1, sut.PlayCount);
+        Assert.Equal(TimeSpan.FromMinutes(3), sut.TotalListeningDuration);
+        Assert.Equal(playedAt, sut.LastPlayedAt);
+        Assert.Null(sut.RecentPlayedAt);
+        Assert.Null(sut.ToRecentTrackEntry());
+    }
+
+    /// <summary>
+    /// ListeningStatsData の集約メソッドで再生完了・最近再生・クリア・件数制限取得が一貫して機能することを検証します。
+    /// </summary>
+    [Fact]
+    public void ListeningStatsData_集約メソッド経由操作_統計と履歴が一貫更新され公開コレクションは読み取り専用であること()
+    {
+        // Arrange
+        var sut = new ListeningStatsData();
+        var track1 = AudioEffector.Domain.ValueObjects.TrackId.New();
+        var track2 = AudioEffector.Domain.ValueObjects.TrackId.New();
+        var t1 = new DateTime(2026, 11, 29, 10, 0, 0);
+        var t2 = new DateTime(2026, 11, 29, 11, 0, 0);
+
+        // Act
+        sut.RecordPlayback(track1, t1, TimeSpan.FromSeconds(180));
+        sut.RecordRecentPlayed(track2, t2);
+        var top1 = sut.GetRecentEntries(maxCount: 1);
+        bool clearedTrack2 = sut.ClearRecentPlayed(track2);
+        var afterClearTrack2 = sut.GetRecentEntries();
+        sut.ClearAllRecentPlayed();
+
+        // Assert
+        Assert.Single(top1);
+        Assert.Equal(track2, top1[0].TrackId);
+        Assert.True(clearedTrack2);
+        Assert.Single(afterClearTrack2);
+        Assert.Equal(track1, afterClearTrack2[0].TrackId);
+        Assert.Empty(sut.GetRecentEntries());
+        Assert.Equal(1, sut.FindTrackStat(track1)!.PlayCount);
+        Assert.Throws<NotSupportedException>(() => ((System.Collections.Generic.ICollection<TrackListeningStat>)sut.TrackStats).Clear());
+        Assert.Throws<NotSupportedException>(() => ((System.Collections.Generic.ICollection<TrackPlayEvent>)sut.PlayEvents).Clear());
     }
 }

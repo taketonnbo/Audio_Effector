@@ -548,8 +548,8 @@ public sealed class AllSongsViewModelTests
             using var _vm = viewModel;
             var t1 = CreateTrack("Song B", album: "Album Z");
             var t2 = CreateTrack("Song A", album: "Album A");
-            t1.FilePath = string.Empty;
-            t2.FilePath = string.Empty;
+            t1.Relocate(default);
+            t2.Relocate(default);
             library.Tracks.Add(t1);
             library.Tracks.Add(t2);
 
@@ -619,7 +619,7 @@ public sealed class AllSongsViewModelTests
             using var _lib = library;
             using var _vm = viewModel;
             var track = CreateTrack("Binding Check Song", artist: "Test Artist", album: "Test Album", genre: "Rock", format: "FLAC");
-            track.FilePath = string.Empty;
+            track.Relocate(default);
             library.Tracks.Add(track);
 
             using var listener = new BindingErrorTraceListener();
@@ -1088,9 +1088,9 @@ public sealed class AllSongsViewModelTests
             using var _lib = library;
             using var _sut = sut;
             var track1 = CreateTrack("Beta", artist: "Zed", album: "Moon", duration: TimeSpan.FromMinutes(5), genre: "Rock");
-            track1.FilePath = string.Empty;
+            track1.Relocate(default);
             var track2 = CreateTrack("Alpha", artist: "Amy", album: "Earth", duration: TimeSpan.FromMinutes(2), genre: "Ambient");
-            track2.FilePath = string.Empty;
+            track2.Relocate(default);
             library.Tracks.Add(track1);
             library.Tracks.Add(track2);
 

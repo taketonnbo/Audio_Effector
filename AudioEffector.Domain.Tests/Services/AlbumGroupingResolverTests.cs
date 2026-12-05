@@ -190,7 +190,7 @@ public sealed class AlbumGroupingResolverTests
 
         var movedTrack = renameFirstTrack ? track1 : track2;
         var stayedTrack = renameFirstTrack ? track2 : track1;
-        movedTrack.Album = "Album B";
+        movedTrack.UpdateMetadata(movedTrack.Title, movedTrack.Artist, "Album B");
 
         // Act
         AlbumGroupingResolver.ResolveAndApply([track1, track2], existingMap);

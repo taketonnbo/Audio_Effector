@@ -380,4 +380,27 @@ public class UserPlaylistTests
         Assert.Equal(2, sut.TrackCount);
         Assert.Equal([id3, id2], sut.TrackIds);
     }
+
+    /// <summary>
+    /// RestoreMetadata および TouchUpdatedAt によりカプセル化された Name / UpdatedAt が不変条件付きで更新・復元されることを検証します。
+    /// </summary>
+    [Fact]
+    public void RestoreMetadataとTouchUpdatedAt_有効値および空文字指定時_正しく更新され空文字は拒否されること()
+    {
+        // Arrange
+        var originalUpdatedAt = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+        var sut = new UserPlaylist(PlaylistId.New(), "Original", updatedAt: originalUpdatedAt);
+        var newTime = new DateTime(2026, 5, 1, 12, 0, 0, DateTimeKind.Utc);
+
+        // Act
+        sut.TouchUpdatedAt(newTime);
+        DateTime afterTouch = sut.UpdatedAt;
+        sut.RestoreMetadata("  Restored  ", originalUpdatedAt);
+
+        // Assert
+        Assert.Equal(newTime, afterTouch);
+        Assert.Equal("Restored", sut.Name);
+        Assert.Equal(originalUpdatedAt, sut.UpdatedAt);
+        Assert.Throws<ArgumentException>(() => sut.RestoreMetadata("   ", originalUpdatedAt));
+    }
 }

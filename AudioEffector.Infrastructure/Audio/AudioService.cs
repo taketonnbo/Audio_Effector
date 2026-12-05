@@ -480,14 +480,14 @@ public class AudioService : IAudioService
 
         try
         {
-            ListeningStatsData stats = _listeningStatsRepository.Load();
-            if (stats?.TrackStats == null || stats.TrackStats.Count == 0)
+            IReadOnlyList<TrackListeningStat> trackStats = _listeningStatsRepository.GetAllTrackStatsAsync().GetAwaiter().GetResult();
+            if (trackStats == null || trackStats.Count == 0)
             {
                 return null;
             }
 
-            var map = new Dictionary<TrackId, int>(stats.TrackStats.Count);
-            foreach (TrackListeningStat stat in stats.TrackStats)
+            var map = new Dictionary<TrackId, int>(trackStats.Count);
+            foreach (TrackListeningStat stat in trackStats)
             {
                 if (stat.TrackId.Value != Guid.Empty && stat.PlayCount > 0)
                 {

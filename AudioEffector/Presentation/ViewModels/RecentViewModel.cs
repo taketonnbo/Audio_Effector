@@ -27,8 +27,7 @@ public sealed class RecentViewModel : ViewModelBase, IDisposable
     /// </summary>
     public const int MaxHistoryCount = 100;
 
-    private readonly IRecentTrackRepository? _repository;
-    private readonly IListeningStatsRepository? _statsRepository;
+    private readonly IRecentTrackRepository _repository;
     private readonly ITrackRepository? _trackRepository;
     private readonly ListeningStatsApplicationService? _listeningStatsService;
     private readonly LibraryViewModel _libraryViewModel;
@@ -185,38 +184,7 @@ public sealed class RecentViewModel : ViewModelBase, IDisposable
     public event Action<IReadOnlyList<Track>, bool>? EnqueueRequested;
 
     /// <summary>
-    /// 統合リスニング統計リポジトリを用いて RecentViewModel を初期化します
-    /// </summary>
-    /// <param name="statsRepository">リスニング統計リポジトリ</param>
-    /// <param name="libraryViewModel">ライブラリViewModel</param>
-    /// <param name="audioService">音声再生サービス</param>
-    /// <param name="clock">現在時刻プロバイダ（テスト用、省略時はDateTime.Now）</param>
-    /// <param name="listeningStatsService">全リセット通知を購読するリスニング統計アプリケーションサービス（任意）</param>
-    /// <param name="toastService">トースト通知サービス（任意）</param>
-    /// <param name="trackRepository">トラックメタデータ解決用リポジトリ（任意）</param>
-    [ActivatorUtilitiesConstructor]
-    public RecentViewModel(
-        IListeningStatsRepository statsRepository,
-        LibraryViewModel libraryViewModel,
-        IAudioService audioService,
-        Func<DateTime>? clock = null,
-        ListeningStatsApplicationService? listeningStatsService = null,
-        IToastService? toastService = null,
-        ITrackRepository? trackRepository = null)
-        : this(
-            null,
-            statsRepository ?? throw new ArgumentNullException(nameof(statsRepository)),
-            libraryViewModel,
-            audioService,
-            clock,
-            listeningStatsService,
-            toastService,
-            trackRepository)
-    {
-    }
-
-    /// <summary>
-    /// RecentViewModelを初期化します（旧 <see cref="IRecentTrackRepository"/> 互換コンストラクタ）
+    /// RecentViewModelを初期化します
     /// </summary>
     /// <param name="repository">再生履歴リポジトリ</param>
     /// <param name="libraryViewModel">ライブラリViewModel</param>
@@ -225,7 +193,8 @@ public sealed class RecentViewModel : ViewModelBase, IDisposable
     /// <param name="listeningStatsService">全リセット通知を購読するリスニング統計アプリケーションサービス（任意）</param>
     /// <param name="toastService">トースト通知サービス（任意）</param>
     /// <param name="trackRepository">トラックメタデータ解決用リポジトリ（任意）</param>
-    internal RecentViewModel(
+    [ActivatorUtilitiesConstructor]
+    public RecentViewModel(
         IRecentTrackRepository repository,
         LibraryViewModel libraryViewModel,
         IAudioService audioService,
@@ -233,30 +202,8 @@ public sealed class RecentViewModel : ViewModelBase, IDisposable
         ListeningStatsApplicationService? listeningStatsService = null,
         IToastService? toastService = null,
         ITrackRepository? trackRepository = null)
-        : this(
-            repository ?? throw new ArgumentNullException(nameof(repository)),
-            null,
-            libraryViewModel,
-            audioService,
-            clock,
-            listeningStatsService,
-            toastService,
-            trackRepository)
     {
-    }
-
-    private RecentViewModel(
-        IRecentTrackRepository? repository,
-        IListeningStatsRepository? statsRepository,
-        LibraryViewModel libraryViewModel,
-        IAudioService audioService,
-        Func<DateTime>? clock,
-        ListeningStatsApplicationService? listeningStatsService,
-        IToastService? toastService,
-        ITrackRepository? trackRepository)
-    {
-        _repository = repository;
-        _statsRepository = statsRepository;
+        _repository = repository ?? throw new ArgumentNullException(nameof(repository));
         _trackRepository = trackRepository ?? App.ServiceProvider?.GetService<ITrackRepository>();
         _listeningStatsService = listeningStatsService;
         _libraryViewModel = libraryViewModel ?? throw new ArgumentNullException(nameof(libraryViewModel));
@@ -314,14 +261,8 @@ public sealed class RecentViewModel : ViewModelBase, IDisposable
 
             try
             {
-                if (_statsRepository != null)
-                {
-                    DisplayHistory(ExtractRecentEntries(_statsRepository.Load()));
-                }
-                else if (_repository != null)
-                {
-                    DisplayHistory(_repository.Load());
-                }
+                IReadOnlyList<RecentTrackEntry> entries = _repository.GetRecentAsync(MaxHistoryCount).GetAwaiter().GetResult();
+                DisplayHistory(entries);
             }
             catch (Exception ex) when (IsHistoryUnavailable(ex))
             {
@@ -352,42 +293,26 @@ public sealed class RecentViewModel : ViewModelBase, IDisposable
             var libraryTrack = FindLibraryTrack(track.Id) ?? track;
             _knownTracks[libraryTrack.Id] = libraryTrack;
 
-            if (_statsRepository != null)
+            try
             {
-                UpdateStatsHistory(
-                    data =>
-                    {
-                        TrackListeningStat? existing = data.FindTrackStat(libraryTrack.Id);
-                        if (existing == null)
-                        {
-                            existing = TrackListeningStat.FromTrack(libraryTrack);
-                            data.TrackStats.Add(existing);
-                        }
-
-                        existing.RecordRecentPlayed(playedAt);
-                    },
-                    entries =>
-                    {
-                        entries.RemoveAll(e => e.TrackId == libraryTrack.Id);
-                        entries.Insert(0, new RecentTrackEntry(libraryTrack.Id, playedAt));
-                        if (entries.Count > MaxHistoryCount)
-                        {
-                            entries.RemoveRange(MaxHistoryCount, entries.Count - MaxHistoryCount);
-                        }
-                    });
+                IReadOnlyList<RecentTrackEntry> updated = _repository
+                    .RecordPlayedAsync(libraryTrack.Id, playedAt, MaxHistoryCount)
+                    .GetAwaiter()
+                    .GetResult();
+                DisplayHistory(updated);
             }
-            else
+            catch (Exception ex) when (IsHistoryUnavailable(ex))
             {
-                UpdateHistory(entries =>
+                System.Diagnostics.Trace.TraceWarning(ex.Message);
+                _rawEntries.RemoveAll(e => e.TrackId == libraryTrack.Id);
+                _rawEntries.Insert(0, new RecentTrackEntry(libraryTrack.Id, playedAt));
+                if (_rawEntries.Count > MaxHistoryCount)
                 {
-                    entries.RemoveAll(e => e.TrackId == libraryTrack.Id);
-                    entries.Insert(0, new RecentTrackEntry(libraryTrack.Id, playedAt));
+                    _rawEntries.RemoveRange(MaxHistoryCount, _rawEntries.Count - MaxHistoryCount);
+                }
 
-                    if (entries.Count > MaxHistoryCount)
-                    {
-                        entries.RemoveRange(MaxHistoryCount, entries.Count - MaxHistoryCount);
-                    }
-                });
+                RebuildResolvedEntries();
+                ApplyFilterCore();
             }
         });
     }
@@ -463,22 +388,20 @@ public sealed class RecentViewModel : ViewModelBase, IDisposable
                 return;
             }
 
-            if (_statsRepository != null)
+            try
             {
-                UpdateStatsHistory(
-                    data =>
-                    {
-                        TrackListeningStat? stat = data.FindTrackStat(targetId);
-                        if (stat != null)
-                        {
-                            stat.RecentPlayedAt = null;
-                        }
-                    },
-                    entries => entries.RemoveAll(e => e.TrackId == targetId));
+                IReadOnlyList<RecentTrackEntry> updated = _repository
+                    .RemoveAsync(targetId)
+                    .GetAwaiter()
+                    .GetResult();
+                DisplayHistory(updated);
             }
-            else
+            catch (Exception ex) when (IsHistoryUnavailable(ex))
             {
-                UpdateHistory(entries => entries.RemoveAll(e => e.TrackId == targetId));
+                System.Diagnostics.Trace.TraceWarning(ex.Message);
+                _rawEntries.RemoveAll(e => e.TrackId == targetId);
+                RebuildResolvedEntries();
+                ApplyFilterCore();
             }
         });
     }
@@ -500,21 +423,17 @@ public sealed class RecentViewModel : ViewModelBase, IDisposable
                 return;
             }
 
-            if (_statsRepository != null)
+            try
             {
-                UpdateStatsHistory(
-                    data =>
-                    {
-                        foreach (TrackListeningStat stat in data.TrackStats)
-                        {
-                            stat.RecentPlayedAt = null;
-                        }
-                    },
-                    entries => entries.Clear());
+                _repository.ClearAsync().GetAwaiter().GetResult();
+                DisplayHistory(Array.Empty<RecentTrackEntry>());
             }
-            else
+            catch (Exception ex) when (IsHistoryUnavailable(ex))
             {
-                UpdateHistory(entries => entries.Clear());
+                System.Diagnostics.Trace.TraceWarning(ex.Message);
+                _rawEntries.Clear();
+                RebuildResolvedEntries();
+                ApplyFilterCore();
             }
 
             _toastService?.ShowInfo("再生履歴をクリアしました");
@@ -523,46 +442,6 @@ public sealed class RecentViewModel : ViewModelBase, IDisposable
 
     private static bool IsHistoryUnavailable(Exception ex) =>
         ex is System.IO.IOException or UnauthorizedAccessException or TimeoutException or System.Text.Json.JsonException or OverflowException;
-
-    private void UpdateStatsHistory(Action<ListeningStatsData> updateStats, Action<List<RecentTrackEntry>> fallbackUpdate)
-    {
-        try
-        {
-            ListeningStatsData updated = _statsRepository!.Update(updateStats);
-            DisplayHistory(ExtractRecentEntries(updated));
-        }
-        catch (Exception ex) when (IsHistoryUnavailable(ex))
-        {
-            System.Diagnostics.Trace.TraceWarning(ex.Message);
-            fallbackUpdate(_rawEntries);
-            RebuildResolvedEntries();
-            ApplyFilterCore();
-        }
-    }
-
-    private void UpdateHistory(Action<List<RecentTrackEntry>> update)
-    {
-        try
-        {
-            DisplayHistory(_repository!.Update(update));
-        }
-        catch (Exception ex) when (IsHistoryUnavailable(ex))
-        {
-            System.Diagnostics.Trace.TraceWarning(ex.Message);
-            update(_rawEntries);
-            RebuildResolvedEntries();
-            ApplyFilterCore();
-        }
-    }
-
-    private static List<RecentTrackEntry> ExtractRecentEntries(ListeningStatsData data)
-    {
-        return data.TrackStats
-            .Where(stat => stat.RecentPlayedAt.HasValue)
-            .OrderByDescending(stat => stat.RecentPlayedAt!.Value)
-            .Select(stat => stat.ToRecentTrackEntry()!)
-            .ToList();
-    }
 
     private void DisplayHistory(IReadOnlyList<RecentTrackEntry> loaded)
     {
