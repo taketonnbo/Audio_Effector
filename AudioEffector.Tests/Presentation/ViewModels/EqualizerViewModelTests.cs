@@ -566,6 +566,7 @@ public sealed class EqualizerViewModelTests
             tagRepoMock.Object,
             monitorMock.Object);
 
+        var smartTagsService = new SmartTagsApplicationService(tagRepoMock.Object);
         using var sut = new EqualizerViewModel(
             _equalizerAppService,
             _audioAppService,
@@ -573,7 +574,7 @@ public sealed class EqualizerViewModelTests
             _settingsServiceMock.Object,
             _legacyAudioServiceMock.Object,
             autoSwitchService,
-            tagRepoMock.Object);
+            smartTagsService);
 
         // Act
         sut.IsAutoSwitchEnabled = true;

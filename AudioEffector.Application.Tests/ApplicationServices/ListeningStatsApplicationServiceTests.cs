@@ -320,4 +320,63 @@ public sealed class ListeningStatsApplicationServiceTests
         Assert.False(failedOnIo);
         Assert.False(afterDispose);
     }
+
+    /// <summary>
+    /// 最近再生した曲の記録・取得・個別削除・全クリアが IRecentTrackRepository 経由で実行され、リポジトリ未構成時も安全に空結果を返すことを検証します。
+    /// </summary>
+    [Fact]
+    public async Task 最近再生した曲ユースケース_記録取得個別削除全クリア_リポジトリ経由で正しく動作すること()
+    {
+        // Arrange
+        var statsRepo = new InMemoryListeningStatsRepository();
+        var recentEntries = new List<RecentTrackEntry>();
+        var recentRepoMock = new Mock<IRecentTrackRepository>();
+        recentRepoMock.Setup(r => r.RecordPlayedAsync(It.IsAny<TrackId>(), It.IsAny<DateTime>(), It.IsAny<int?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((TrackId id, DateTime playedAt, int? maxCount, CancellationToken _) =>
+            {
+                recentEntries.RemoveAll(e => e.TrackId == id);
+                recentEntries.Insert(0, new RecentTrackEntry(id, playedAt));
+                if (maxCount.HasValue && recentEntries.Count > maxCount.Value)
+                {
+                    recentEntries.RemoveRange(maxCount.Value, recentEntries.Count - maxCount.Value);
+                }
+                return recentEntries.ToList();
+            });
+        recentRepoMock.Setup(r => r.GetRecentAsync(It.IsAny<int?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((int? maxCount, CancellationToken _) =>
+                maxCount.HasValue ? recentEntries.Take(maxCount.Value).ToList() : recentEntries.ToList());
+        recentRepoMock.Setup(r => r.RemoveAsync(It.IsAny<TrackId>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((TrackId id, CancellationToken _) =>
+            {
+                recentEntries.RemoveAll(e => e.TrackId == id);
+                return recentEntries.ToList();
+            });
+        recentRepoMock.Setup(r => r.ClearAsync(It.IsAny<CancellationToken>()))
+            .Callback(() => recentEntries.Clear())
+            .Returns(Task.CompletedTask);
+
+        var audioMock = new Mock<IAudioService>();
+        using var sut = new ListeningStatsApplicationService(statsRepo, audioMock.Object, recentTrackRepository: recentRepoMock.Object);
+        using var withoutRecentSut = new ListeningStatsApplicationService(statsRepo, audioMock.Object);
+        var t1 = TrackId.New();
+        var t2 = TrackId.New();
+        var t1Time = new DateTime(2026, 12, 1, 10, 0, 0);
+        var t2Time = new DateTime(2026, 12, 1, 10, 5, 0);
+
+        // Act
+        await sut.RecordRecentTrackAsync(t1, t1Time);
+        IReadOnlyList<RecentTrackEntry> afterRecord = await sut.RecordRecentTrackAsync(t2, t2Time);
+        IReadOnlyList<RecentTrackEntry> fetched = await sut.GetRecentTracksAsync(10);
+        IReadOnlyList<RecentTrackEntry> afterRemove = await sut.RemoveRecentTrackAsync(t2);
+        await sut.ClearRecentTracksAsync();
+        IReadOnlyList<RecentTrackEntry> afterClear = await sut.GetRecentTracksAsync();
+        IReadOnlyList<RecentTrackEntry> fallbackEmpty = await withoutRecentSut.GetRecentTracksAsync();
+
+        // Assert
+        Assert.Equal([t2, t1], afterRecord.Select(e => e.TrackId).ToArray());
+        Assert.Equal([t2, t1], fetched.Select(e => e.TrackId).ToArray());
+        Assert.Equal([t1], afterRemove.Select(e => e.TrackId).ToArray());
+        Assert.Empty(afterClear);
+        Assert.Empty(fallbackEmpty);
+    }
 }

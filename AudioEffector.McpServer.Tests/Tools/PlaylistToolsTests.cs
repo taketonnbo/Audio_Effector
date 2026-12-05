@@ -321,10 +321,10 @@ public sealed class PlaylistToolsTests
             using (var wpfTrackRepo = new JsonTrackRepository(tracksPath))
             {
                 var wpfService = new PlaylistApplicationService(wpfPlaylistRepo, wpfTrackRepo, new Mock<IEventBus>().Object);
-                List<UserPlaylist> loaded = wpfService.LoadPlaylists();
+                IReadOnlyList<UserPlaylist> loaded = await wpfService.GetAllPlaylistsAsync();
                 UserPlaylist single = Assert.Single(loaded);
                 Assert.Equal(savedPlaylistId, single.Id.Value);
-                wpfService.SavePlaylists(loaded);
+                await wpfService.SavePlaylistAsync(single);
             }
 
             using (var mcpPlaylistRepo2 = new JsonPlaylistRepository(playlistsPath))
@@ -686,11 +686,11 @@ public sealed class PlaylistToolsTests
                 Assert.Equal(2, pl.GetProperty("trackCount").GetInt32());
             }
 
-            // Assert 3: 別インスタンス（WPF 本体相当）から LoadPlaylists で読み込めること
+            // Assert 3: 別インスタンス（WPF 本体相当）から GetAllPlaylistsAsync で読み込めること
             using var wpfPlaylistRepo = new JsonPlaylistRepository(playlistsPath);
             using var wpfTrackRepo = new JsonTrackRepository(tracksPath);
             var wpfService = new PlaylistApplicationService(wpfPlaylistRepo, wpfTrackRepo, new Mock<IEventBus>().Object);
-            List<UserPlaylist> loadedByWpf = wpfService.LoadPlaylists();
+            IReadOnlyList<UserPlaylist> loadedByWpf = await wpfService.GetAllPlaylistsAsync();
             UserPlaylist wpfPlaylist = Assert.Single(loadedByWpf);
             Assert.Equal(createdId, wpfPlaylist.Id.Value);
             Assert.Equal("AI 自動作成ドライブ", wpfPlaylist.Name);
@@ -1038,7 +1038,7 @@ public sealed class PlaylistToolsTests
             using var wpfPlaylistRepo = new JsonPlaylistRepository(playlistsPath);
             using var wpfTrackRepo = new JsonTrackRepository(tracksPath);
             var wpfService = new PlaylistApplicationService(wpfPlaylistRepo, wpfTrackRepo, new Mock<IEventBus>().Object);
-            UserPlaylist loaded = Assert.Single(wpfService.LoadPlaylists());
+            UserPlaylist loaded = Assert.Single(await wpfService.GetAllPlaylistsAsync());
 
             Assert.Equal(playlistId, loaded.Id.Value);
             Assert.Equal("Edited Final", loaded.Name);
@@ -1353,7 +1353,7 @@ public sealed class PlaylistToolsTests
             using var wpfPlaylistRepo = new JsonPlaylistRepository(playlistsPath);
             using var wpfTrackRepo = new JsonTrackRepository(tracksPath);
             var wpfService = new PlaylistApplicationService(wpfPlaylistRepo, wpfTrackRepo, new Mock<IEventBus>().Object);
-            UserPlaylist wpfRemaining = Assert.Single(wpfService.LoadPlaylists());
+            UserPlaylist wpfRemaining = Assert.Single(await wpfService.GetAllPlaylistsAsync());
             Assert.Equal("Keep Me", wpfRemaining.Name);
 
             Track remainingTrack = Assert.Single(await wpfTrackRepo.GetAllAsync());

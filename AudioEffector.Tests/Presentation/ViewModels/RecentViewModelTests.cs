@@ -23,8 +23,21 @@ namespace AudioEffector.Tests.Presentation.ViewModels;
 /// <summary>
 /// RecentViewModelの履歴記録・重複制御・上限トリミング・検索・削除・再生・ライブラリ同期を検証するテストクラス
 /// </summary>
-public sealed class RecentViewModelTests
+public sealed class RecentViewModelTests : IDisposable
 {
+    private readonly List<IDisposable> _disposables = new();
+
+    /// <inheritdoc />
+    public void Dispose()
+    {
+        foreach (IDisposable disposable in _disposables)
+        {
+            disposable.Dispose();
+        }
+
+        _disposables.Clear();
+    }
+
     private static Track CreateTrack(string title, string artist = "Artist A", string album = "Album A")
     {
         return new Track
@@ -37,7 +50,7 @@ public sealed class RecentViewModelTests
         };
     }
 
-    private static (RecentViewModel Sut, InMemoryRecentRepository Repo, StubAudioService Audio, LibraryViewModel Library) CreateSut(
+    private (RecentViewModel Sut, InMemoryRecentRepository Repo, StubAudioService Audio, LibraryViewModel Library) CreateSut(
         Func<DateTime>? clock = null,
         IEnumerable<RecentTrackEntry>? initialEntries = null,
         bool isActiveView = true,
@@ -55,6 +68,7 @@ public sealed class RecentViewModelTests
             new TagLibMetadataExtractor(),
             new InMemoryEventBus());
         var audio = new StubAudioService();
+        _disposables.Add(audio);
         var settings = new StubSettingsService();
         var library = new LibraryViewModel(libraryService, audio, settings);
         var repo = new InMemoryRecentRepository();
@@ -63,7 +77,15 @@ public sealed class RecentViewModelTests
             repo.Seed(initialEntries);
         }
 
-        var sut = new RecentViewModel(repo, library, audio, clock ?? (() => new DateTime(2026, 9, 11, 21, 0, 0)), trackRepository: trackRepo);
+        var statsRepoMock = new Moq.Mock<IListeningStatsRepository>();
+        var listeningStatsService = new ListeningStatsApplicationService(statsRepoMock.Object, audio, recentTrackRepository: repo);
+        _disposables.Add(listeningStatsService);
+        var sut = new RecentViewModel(
+            listeningStatsService,
+            library,
+            audio,
+            clock ?? (() => new DateTime(2026, 9, 11, 21, 0, 0)),
+            libraryService: libraryService);
         if (isActiveView)
         {
             sut.IsActiveView = true;
@@ -377,7 +399,8 @@ public sealed class RecentViewModelTests
         {
             var path = System.IO.Path.Combine(directory.FullName, "RecentTracks.json");
             var repository = new AudioEffector.Infrastructure.Repository.JsonRecentTrackRepository(path);
-            using var sut = new RecentViewModel(repository, library, audio);
+            using var statsService = new ListeningStatsApplicationService(new Moq.Mock<IListeningStatsRepository>().Object, audio, recentTrackRepository: repository);
+            using var sut = new RecentViewModel(statsService, library, audio);
             var other = new AudioEffector.Infrastructure.Repository.JsonRecentTrackRepository(path);
             var externalTrackId = CreateTrack("External").Id;
             await other.RecordPlayedAsync(externalTrackId, DateTime.Now);
@@ -409,9 +432,10 @@ public sealed class RecentViewModelTests
         var repository = new Moq.Mock<IRecentTrackRepository>();
         repository.Setup(r => r.GetRecentAsync(Moq.It.IsAny<int?>(), Moq.It.IsAny<CancellationToken>()))
             .Throws(new UnauthorizedAccessException());
+        using var statsService = new ListeningStatsApplicationService(new Moq.Mock<IListeningStatsRepository>().Object, audio, recentTrackRepository: repository.Object);
 
         // Act
-        using var sut = new RecentViewModel(repository.Object, library, audio);
+        using var sut = new RecentViewModel(statsService, library, audio);
 
         // Assert
         Assert.True(sut.IsEmpty);
@@ -439,7 +463,8 @@ public sealed class RecentViewModelTests
             var firstTrack = CreateTrack("StatTrack 1");
             await statsRepo.RecordPlaybackAsync(firstTrack.Id, baseTime, firstTrack.Duration);
 
-            using var sut = new RecentViewModel((IRecentTrackRepository)statsRepo, library, audio, () => baseTime.AddMinutes(++tick));
+            using var statsService = new ListeningStatsApplicationService(statsRepo, audio);
+            using var sut = new RecentViewModel(statsService, library, audio, () => baseTime.AddMinutes(++tick));
 
             // Act 1: 105曲を記録（表示は100件に絞られる）
             sut.RecordTrack(firstTrack);
@@ -488,7 +513,7 @@ public sealed class RecentViewModelTests
             string statsPath = System.IO.Path.Combine(directory.FullName, "ListeningStats.json");
             var statsRepo = new AudioEffector.Infrastructure.Repository.JsonListeningStatsRepository(statsPath);
             using var statsService = new ListeningStatsApplicationService(statsRepo, audio);
-            using var sut = new RecentViewModel((IRecentTrackRepository)statsRepo, library, audio, listeningStatsService: statsService);
+            using var sut = new RecentViewModel(statsService, library, audio);
 
             var track = CreateTrack("Reset Target");
             sut.RecordTrack(track);
@@ -747,7 +772,8 @@ public sealed class RecentViewModelTests
         var (_, _, _, libraryVm) = CreateSut(isActiveView: false);
         libraryVm.Tracks.Add(track);
         using var _libDisposable = libraryVm;
-        using var sut = new RecentViewModel(repo, libraryVm, audio, () => new DateTime(2026, 9, 10, 12, 0, 0), toastService: toastService);
+        using var statsService = new ListeningStatsApplicationService(new Moq.Mock<IListeningStatsRepository>().Object, audio, recentTrackRepository: repo);
+        using var sut = new RecentViewModel(statsService, libraryVm, audio, () => new DateTime(2026, 9, 10, 12, 0, 0), toastService: toastService);
         sut.IsActiveView = true;
 
         // Act

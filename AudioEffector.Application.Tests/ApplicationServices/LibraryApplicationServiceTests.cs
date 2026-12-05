@@ -1300,6 +1300,46 @@ public sealed class LibraryApplicationServiceTests : IDisposable
         mockFavRepo.Verify(r => r.GetAllAsync(It.IsAny<CancellationToken>()), Times.Once);
     }
 
+    /// <summary>
+    /// SetFavoriteStateAsync(TrackId, bool) が登録・冪等スキップ・解除および空 TrackId ガードを正しく処理することを検証します。
+    /// </summary>
+    [Fact]
+    public async Task SetFavoriteStateAsync_TrackId指定_登録と冪等スキップと解除が正しく動作すること()
+    {
+        // Arrange
+        var trackId = TrackId.New();
+        var favSet = new HashSet<TrackId>();
+        var mockTrackRepo = new Mock<ITrackRepository>();
+        var mockFavRepo = new Mock<IFavoriteRepository>();
+        mockFavRepo.Setup(r => r.ContainsAsync(It.IsAny<TrackId>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((TrackId id, CancellationToken _) => favSet.Contains(id));
+        mockFavRepo.Setup(r => r.AddAsync(It.IsAny<TrackId>(), It.IsAny<CancellationToken>()))
+            .Callback<TrackId, CancellationToken>((id, _) => favSet.Add(id))
+            .Returns(Task.CompletedTask);
+        mockFavRepo.Setup(r => r.RemoveAsync(It.IsAny<TrackId>(), It.IsAny<CancellationToken>()))
+            .Callback<TrackId, CancellationToken>((id, _) => favSet.Remove(id))
+            .Returns(Task.CompletedTask);
+        var sut = new LibraryApplicationService(
+            mockTrackRepo.Object,
+            mockFavRepo.Object,
+            new Mock<IMetadataExtractor>().Object,
+            new Mock<IEventBus>().Object);
+
+        // Act
+        bool added = await sut.SetFavoriteStateAsync(trackId, true);
+        bool addedAgain = await sut.SetFavoriteStateAsync(trackId, true);
+        bool removed = await sut.SetFavoriteStateAsync(trackId, false);
+        bool emptyIgnored = await sut.SetFavoriteStateAsync(default(TrackId), true);
+
+        // Assert
+        Assert.True(added);
+        Assert.False(addedAgain);
+        Assert.True(removed);
+        Assert.False(emptyIgnored);
+        mockFavRepo.Verify(r => r.AddAsync(trackId, It.IsAny<CancellationToken>()), Times.Once);
+        mockFavRepo.Verify(r => r.RemoveAsync(trackId, It.IsAny<CancellationToken>()), Times.Once);
+    }
+
     private sealed class ImmediateProgress<T>(Action<T> onReport) : IProgress<T>
     {
         public void Report(T value) => onReport(value);

@@ -206,10 +206,10 @@ public sealed class PlaylistViewModelTests
             using (var editPlaylistRepo = new JsonPlaylistRepository(playlistsPath))
             {
                 var editService = new PlaylistApplicationService(editPlaylistRepo, editTrackRepo, new InMemoryEventBus());
-                UserPlaylist loaded = Assert.Single(editService.LoadPlaylists());
-                Result<IReadOnlyList<Track>> addResult = editService.TryAddTracksPreservingOrder(loaded, [trackB]);
-                Assert.True(addResult.IsSuccess);
-                Assert.True(editService.TrySavePlaylist(loaded).IsSuccess);
+                UserPlaylist loaded = Assert.Single(await editService.GetAllPlaylistsAsync());
+                IReadOnlyList<Track> added = PlaylistApplicationService.AddTracksPreservingOrder(loaded, [trackB]);
+                Assert.Single(added);
+                await editService.SavePlaylistAsync(loaded);
             }
 
             // Act 2: X を同じ ID で再登録し、別リポジトリから WPF と MCP の両方で曲順を確認
@@ -242,9 +242,9 @@ public sealed class PlaylistViewModelTests
             using (var deletePlaylistRepo = new JsonPlaylistRepository(playlistsPath))
             {
                 var deleteService = new PlaylistApplicationService(deletePlaylistRepo, deleteTrackRepo, new InMemoryEventBus());
-                UserPlaylist loadedForDelete = Assert.Single(deleteService.LoadPlaylists());
+                UserPlaylist loadedForDelete = Assert.Single(await deleteService.GetAllPlaylistsAsync());
                 Assert.True(PlaylistApplicationService.RemoveTrackPreservingUnresolved(loadedForDelete, trackA));
-                Assert.True(deleteService.TrySavePlaylist(loadedForDelete).IsSuccess);
+                await deleteService.SavePlaylistAsync(loadedForDelete);
             }
 
             using (var finalTrackRepo = new JsonTrackRepository(tracksPath))

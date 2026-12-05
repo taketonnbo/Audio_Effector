@@ -242,4 +242,28 @@ public sealed class SmartTagsApplicationServiceTests
         // Assert
         Assert.Equal(expected, actual);
     }
+
+    /// <summary>
+    /// GetAllTagNamesAsync が永続化済み全タグを重複なく取得できることを検証します。
+    /// </summary>
+    [Fact]
+    public async Task GetAllTagNamesAsync_複数曲へタグ付与済み_重複除去された全タグ名一覧を返すこと()
+    {
+        // Arrange
+        var repo = new InMemoryTagRepository();
+        var sut = new SmartTagsApplicationService(repo);
+        var t1 = TrackId.New();
+        var t2 = TrackId.New();
+        sut.AddTagToTrack(t1, "Chill");
+        sut.AddTagToTrack(t2, "chill");
+        sut.AddTagToTrack(t2, "Night");
+
+        // Act
+        IReadOnlyList<string> tagNames = await sut.GetAllTagNamesAsync();
+
+        // Assert
+        Assert.Equal(2, tagNames.Count);
+        Assert.Contains("Chill", tagNames, StringComparer.OrdinalIgnoreCase);
+        Assert.Contains("Night", tagNames, StringComparer.OrdinalIgnoreCase);
+    }
 }
