@@ -29,7 +29,7 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
 {
     private readonly PlaylistApplicationService _playlistService;
     private readonly LibraryApplicationService _libraryService;
-    private readonly IAudioService _audioService;
+    private readonly AudioApplicationService _audioApplicationService;
     private readonly IEventBus _eventBus;
     private readonly IDialogService _dialogService;
     private readonly IToastService? _toastService;
@@ -465,18 +465,21 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
     /// <param name="eventBus">イベントバス</param>
     /// <param name="dialogService">共通カスタムダイアログサービス（任意）</param>
     /// <param name="toastService">トースト通知サービス（任意）</param>
+    /// <param name="audioApplicationService">再生・キュー操作アプリケーションサービス（任意）</param>
     public PlaylistViewModel(
         PlaylistApplicationService playlistService,
         LibraryApplicationService libraryService,
         IAudioService audioService,
         IEventBus eventBus,
         IDialogService? dialogService = null,
-        IToastService? toastService = null)
+        IToastService? toastService = null,
+        AudioApplicationService? audioApplicationService = null)
     {
         _playlistService = playlistService ?? throw new ArgumentNullException(nameof(playlistService));
         _libraryService = libraryService ?? throw new ArgumentNullException(nameof(libraryService));
-        _audioService = audioService ?? throw new ArgumentNullException(nameof(audioService));
+        ArgumentNullException.ThrowIfNull(audioService);
         _eventBus = eventBus ?? throw new ArgumentNullException(nameof(eventBus));
+        _audioApplicationService = audioApplicationService ?? AudioApplicationService.CreateForAudioService(audioService, _eventBus);
         _hasExplicitDialogService = dialogService != null;
         _dialogService = dialogService ?? new DialogService();
         _toastService = toastService ?? App.ServiceProvider?.GetService<IToastService>();
@@ -1026,9 +1029,9 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
             tracks.Insert(0, track);
         }
 
-        _audioService.SetPlaylist(tracks, track);
+        _audioApplicationService.SetPlaybackQueue(tracks, track);
         PlaybackRequested?.Invoke(tracks, CurrentPlaylistName, "プレイリスト");
-        _audioService.PlayTrack(track);
+        _audioApplicationService.PlayTrack(track);
     }
 
     private void OnUserPlaylistsCollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
@@ -1418,9 +1421,9 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
             return;
         }
 
-        _audioService.SetPlaylist(tracks);
+        _audioApplicationService.SetPlaybackQueue(tracks);
         PlaybackRequested?.Invoke(tracks, playlist.Name, shuffle ? "プレイリスト（シャッフル）" : "プレイリスト");
-        _audioService.PlayTrack(tracks[0]);
+        _audioApplicationService.PlayTrack(tracks[0]);
     }
 
     /// <summary>

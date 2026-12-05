@@ -3171,4 +3171,72 @@ public sealed class MainViewModelTests
 
         return services.BuildServiceProvider();
     }
+
+    /// <summary>
+    /// 非 DI フォールバック経路の MainViewModel において、Library・AllSongs からの EnqueueRequested が共有 AudioApplicationService を経由して IAudioService へ委譲されることを検証します。
+    /// </summary>
+    [Fact]
+    public void EnqueueRequested連携_非DIフォールバック経路のMainViewModel_共有AudioApplicationService経由でキュー追加されること()
+    {
+        // Arrange
+        var audioServiceMock = new Mock<IAudioService>();
+        audioServiceMock.Setup(a => a.UserQueue).Returns(Array.Empty<Track>());
+        audioServiceMock.Setup(a => a.AlbumQueue).Returns(Array.Empty<Track>());
+
+        var settingsMock = new Mock<ISettingsService>();
+        settingsMock.Setup(s => s.LoadSettings()).Returns(new AppSettings());
+
+        var trackRepoMock = new Mock<ITrackRepository>();
+        trackRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>())).ReturnsAsync(Array.Empty<Track>());
+        var favoriteRepoMock = new Mock<IFavoriteRepository>();
+        favoriteRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>())).ReturnsAsync(Array.Empty<FavoriteTrackEntry>());
+        var recentRepoMock = new Mock<IRecentTrackRepository>();
+        recentRepoMock.Setup(r => r.GetRecentAsync(It.IsAny<int?>(), It.IsAny<CancellationToken>())).ReturnsAsync(Array.Empty<RecentTrackEntry>());
+
+        var eventBus = new InMemoryEventBus();
+        var sharedAudioAppService = AudioApplicationService.CreateForAudioService(audioServiceMock.Object, eventBus);
+        var libraryService = new LibraryApplicationService(
+            trackRepoMock.Object,
+            favoriteRepoMock.Object,
+            new TagLibMetadataExtractor(),
+            eventBus);
+        var lyricsService = new LyricsApplicationService(new EmptyLyricsProviderStub(), eventBus);
+
+        var services = new ServiceCollection();
+        services.AddSingleton<IEventBus>(eventBus);
+        services.AddSingleton<IUiDispatcher>(new ImmediateDispatcherStub());
+        services.AddSingleton(settingsMock.Object);
+        services.AddSingleton<IUiSettingsService>(new InMemoryUiSettingsService());
+        services.AddSingleton(audioServiceMock.Object);
+        services.AddSingleton(sharedAudioAppService);
+        services.AddSingleton(new Mock<IAudioEngine>().Object);
+        services.AddSingleton<IListeningStatsRepository>(new InMemoryListeningStatsRepositoryStub());
+        services.AddSingleton(recentRepoMock.Object);
+        services.AddSingleton(new Mock<IAudioTranscodeService>().Object);
+        services.AddSingleton(libraryService);
+        services.AddSingleton(lyricsService);
+        services.AddSingleton<ListeningStatsApplicationService>();
+
+        var prevProvider = App.ServiceProvider;
+        using var provider = services.BuildServiceProvider();
+        App.ServiceProvider = provider;
+        try
+        {
+            using var sut = new MainViewModel();
+            var track1 = new Track { FilePath = @"C:\Music\lib_enq.mp3", Title = "Lib Track" };
+            var track2 = new Track { FilePath = @"C:\Music\all_enq.mp3", Title = "All Track" };
+
+            // Act
+            sut.Library!.PlayNextCommand.Execute(track1);
+            sut.AllSongs.EnqueueTrackCommand.Execute(track2);
+
+            // Assert
+            audioServiceMock.Verify(a => a.EnqueueTracks(It.Is<IReadOnlyList<Track>>(l => l.Count == 1 && l[0] == track1), true), Times.Once);
+            audioServiceMock.Verify(a => a.EnqueueTracks(It.Is<IReadOnlyList<Track>>(l => l.Count == 1 && l[0] == track2), false), Times.Once);
+        }
+        finally
+        {
+            App.ServiceProvider = prevProvider;
+        }
+    }
 }

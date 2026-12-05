@@ -25,6 +25,7 @@ public sealed class FavoritesViewModel : ViewModelBase, IDisposable
 
     private readonly LibraryViewModel _libraryViewModel;
     private readonly IAudioService _audioService;
+    private readonly AudioApplicationService _audioApplicationService;
     private readonly TimeSpan _searchDebounceDelay;
     private readonly Random _random = new();
     private readonly BulkObservableCollection<Track> _filteredTracks = new();
@@ -299,9 +300,10 @@ public sealed class FavoritesViewModel : ViewModelBase, IDisposable
     /// </summary>
     /// <param name="libraryViewModel">ライブラリViewModel</param>
     /// <param name="audioService">音声再生サービス</param>
+    /// <param name="audioApplicationService">再生・キュー操作アプリケーションサービス（任意）</param>
     [ActivatorUtilitiesConstructor]
-    public FavoritesViewModel(LibraryViewModel libraryViewModel, IAudioService audioService)
-        : this(libraryViewModel, audioService, DefaultSearchDebounceDelay)
+    public FavoritesViewModel(LibraryViewModel libraryViewModel, IAudioService audioService, AudioApplicationService? audioApplicationService = null)
+        : this(libraryViewModel, audioService, DefaultSearchDebounceDelay, audioApplicationService)
     {
     }
 
@@ -311,13 +313,16 @@ public sealed class FavoritesViewModel : ViewModelBase, IDisposable
     /// <param name="libraryViewModel">ライブラリViewModel</param>
     /// <param name="audioService">音声再生サービス</param>
     /// <param name="searchDebounceDelay">検索キーワード入力時のデバウンス遅延時間</param>
+    /// <param name="audioApplicationService">再生・キュー操作アプリケーションサービス（任意）</param>
     public FavoritesViewModel(
         LibraryViewModel libraryViewModel,
         IAudioService audioService,
-        TimeSpan searchDebounceDelay)
+        TimeSpan searchDebounceDelay,
+        AudioApplicationService? audioApplicationService = null)
     {
         _libraryViewModel = libraryViewModel ?? throw new ArgumentNullException(nameof(libraryViewModel));
         _audioService = audioService ?? throw new ArgumentNullException(nameof(audioService));
+        _audioApplicationService = audioApplicationService ?? AudioApplicationService.CreateForAudioService(_audioService);
         _searchDebounceDelay = searchDebounceDelay < TimeSpan.Zero ? TimeSpan.Zero : searchDebounceDelay;
         _selectedSortOptionItem = SortOptions[0];
 
@@ -487,9 +492,9 @@ public sealed class FavoritesViewModel : ViewModelBase, IDisposable
 
         var list = FilteredTracks.ToList();
         var firstTrack = list[0];
-        _audioService.SetPlaylist(list, firstTrack);
+        _audioApplicationService.SetPlaybackQueue(list, firstTrack);
         PlaybackRequested?.Invoke(list, firstTrack, "お気に入り", $"{list.Count} 曲");
-        _audioService.PlayTrack(firstTrack);
+        _audioApplicationService.PlayTrack(firstTrack);
     }
 
     /// <summary>
@@ -510,14 +515,14 @@ public sealed class FavoritesViewModel : ViewModelBase, IDisposable
         }
 
         var firstTrack = list[0];
-        _audioService.SetPlaylist(list, firstTrack);
+        _audioApplicationService.SetPlaybackQueue(list, firstTrack);
 
         var effectiveList = _audioService.IsShuffleEnabled
             ? BuildEffectiveShuffleList(firstTrack, list, _audioService.AlbumQueue)
             : list;
 
         PlaybackRequested?.Invoke(effectiveList, firstTrack, "お気に入り（シャッフル）", $"{effectiveList.Count} 曲");
-        _audioService.PlayTrack(firstTrack);
+        _audioApplicationService.PlayTrack(firstTrack);
     }
 
     /// <summary>
@@ -538,9 +543,9 @@ public sealed class FavoritesViewModel : ViewModelBase, IDisposable
             list.Insert(0, track);
         }
 
-        _audioService.SetPlaylist(list, track);
+        _audioApplicationService.SetPlaybackQueue(list, track);
         PlaybackRequested?.Invoke(list, track, "お気に入り", $"{list.Count} 曲");
-        _audioService.PlayTrack(track);
+        _audioApplicationService.PlayTrack(track);
     }
 
     private void EnqueueSingle(object? parameter, bool playNext)
@@ -557,7 +562,7 @@ public sealed class FavoritesViewModel : ViewModelBase, IDisposable
         }
         else
         {
-            _audioService.EnqueueTracks(new[] { track }, playNext);
+            _audioApplicationService.EnqueueTracks(new[] { track }, playNext);
         }
     }
 

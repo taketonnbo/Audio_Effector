@@ -39,6 +39,7 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
 
     private readonly LibraryApplicationService _libraryService;
     private readonly IAudioService _audioService;
+    private readonly AudioApplicationService _audioApplicationService;
     private readonly ISettingsService _settingsService;
     private readonly IUiSettingsService _uiSettingsService;
     private readonly IFileSystemService _fileSystemService;
@@ -738,6 +739,7 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
     /// <param name="toastService">トースト通知サービス（任意）</param>
     /// <param name="fileSystemService">ファイルシステム操作サービス（任意）</param>
     /// <param name="uiSettingsService">UI 設定サービス（任意）</param>
+    /// <param name="audioApplicationService">再生・キュー操作アプリケーションサービス（任意）</param>
     [Microsoft.Extensions.DependencyInjection.ActivatorUtilitiesConstructor]
     public LibraryViewModel(
         LibraryApplicationService libraryService,
@@ -747,8 +749,9 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
         IDialogService? dialogService = null,
         IToastService? toastService = null,
         IFileSystemService? fileSystemService = null,
-        IUiSettingsService? uiSettingsService = null)
-        : this(libraryService, audioService, settingsService, playlistViewModel, trackMetadataLoader: null, fileEnumerator: null, dialogService: dialogService, toastService: toastService, fileSystemService: fileSystemService, uiSettingsService: uiSettingsService)
+        IUiSettingsService? uiSettingsService = null,
+        AudioApplicationService? audioApplicationService = null)
+        : this(libraryService, audioService, settingsService, playlistViewModel, trackMetadataLoader: null, fileEnumerator: null, dialogService: dialogService, toastService: toastService, fileSystemService: fileSystemService, uiSettingsService: uiSettingsService, audioApplicationService: audioApplicationService)
     {
     }
 
@@ -765,6 +768,7 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
     /// <param name="toastService">トースト通知サービス（任意）</param>
     /// <param name="fileSystemService">ファイルシステム操作サービス（任意）</param>
     /// <param name="uiSettingsService">UI 設定サービス（任意）</param>
+    /// <param name="audioApplicationService">再生・キュー操作アプリケーションサービス（任意）</param>
     public LibraryViewModel(
         LibraryApplicationService libraryService,
         IAudioService audioService,
@@ -775,10 +779,12 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
         IDialogService? dialogService = null,
         IToastService? toastService = null,
         IFileSystemService? fileSystemService = null,
-        IUiSettingsService? uiSettingsService = null)
+        IUiSettingsService? uiSettingsService = null,
+        AudioApplicationService? audioApplicationService = null)
     {
         _libraryService = libraryService ?? throw new ArgumentNullException(nameof(libraryService));
         _audioService = audioService ?? throw new ArgumentNullException(nameof(audioService));
+        _audioApplicationService = audioApplicationService ?? AudioApplicationService.CreateForAudioService(_audioService);
         _settingsService = settingsService ?? throw new ArgumentNullException(nameof(settingsService));
         _uiSettingsService = uiSettingsService
             ?? App.ServiceProvider?.GetService<IUiSettingsService>()
@@ -1823,8 +1829,8 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
 
         SetTrackPlaying(startTrack, true);
         PlaybackRequested?.Invoke(tracks, startTrack, album.Title, album.Artist);
-        _audioService.SetPlaylist(tracks, startTrack);
-        _audioService.PlayTrack(startTrack);
+        _audioApplicationService.SetPlaybackQueue(tracks, startTrack);
+        _audioApplicationService.PlayTrack(startTrack);
     }
 
     /// <summary>
@@ -1970,14 +1976,14 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
 
                 // #299: 右側パネルにはアルバムの全収録曲を表示し、再生キューには選択曲以降のみを渡す
                 PlaybackRequested?.Invoke(fullTracks, track, album.Title, album.Artist);
-                _audioService.SetPlaylist(queueTracks, track);
+                _audioApplicationService.SetPlaybackQueue(queueTracks, track);
             }
             else
             {
                 PlaybackRequested?.Invoke([track], track, track.Album, track.Artist);
-                _audioService.SetPlaylist([track], track);
+                _audioApplicationService.SetPlaybackQueue([track], track);
             }
-            _audioService.PlayTrack(track);
+            _audioApplicationService.PlayTrack(track);
         }
     }
 

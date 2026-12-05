@@ -32,6 +32,7 @@ namespace AudioEffector.Presentation.ViewModels
     {
         private static readonly Logger Logger = LogManager.GetCurrentClassLogger();
         private readonly IAudioService _audioService;
+        private readonly AudioApplicationService _audioApplicationService;
         private readonly bool _audioServiceOwnedByFallbackProvider;
         private readonly LibraryApplicationService? _libraryService;
         private readonly ISettingsService _settingsService;
@@ -1315,6 +1316,8 @@ namespace AudioEffector.Presentation.ViewModels
                 _audioService = ResolveService<IAudioService>();
                 _audioServiceOwnedByFallbackProvider = true;
             }
+            _audioApplicationService = App.ServiceProvider?.GetService<AudioApplicationService>()
+                ?? AudioApplicationService.CreateForAudioService(_audioService, ResolveService<IEventBus>());
             _metadataExtractor = App.ServiceProvider?.GetService<IMetadataExtractor>()
                 ?? AppCompositionRoot.CreateDefaultMetadataExtractor();
             _fileSystemService = App.ServiceProvider?.GetService<IFileSystemService>() ?? DefaultFileSystemService.Instance;
@@ -1342,6 +1345,7 @@ namespace AudioEffector.Presentation.ViewModels
                     ResolveService<IAudioEngine>(),
                     ResolveService<IEventBus>(),
                     _settingsService,
+                    appAudioService: _audioApplicationService,
                     toastService: _toastService,
                     metadataExtractor: _metadataExtractor,
                     fileSystemService: _fileSystemService,
@@ -1401,7 +1405,8 @@ namespace AudioEffector.Presentation.ViewModels
                     Playlist,
                     toastService: _toastService,
                     fileSystemService: _fileSystemService,
-                    uiSettingsService: _uiSettingsService);
+                    uiSettingsService: _uiSettingsService,
+                    audioApplicationService: _audioApplicationService);
 #pragma warning restore CA2000 // オブジェクトの破棄
             }
 
@@ -1426,7 +1431,7 @@ namespace AudioEffector.Presentation.ViewModels
                 };
                 Library.EnqueueRequested += (tracks, playNext) =>
                 {
-                    _audioService.EnqueueTracks(tracks, playNext);
+                    _audioApplicationService.EnqueueTracks(tracks, playNext);
                 };
                 Library.FavoriteToggled += track =>
                 {
@@ -1488,7 +1493,7 @@ namespace AudioEffector.Presentation.ViewModels
             }
             else
             {
-                AllSongs = new Presentation.ViewModels.AllSongsViewModel(Library!, _audioService);
+                AllSongs = new Presentation.ViewModels.AllSongsViewModel(Library!, _audioService, _audioApplicationService);
                 _ownsAllSongs = true;
             }
 
@@ -1506,7 +1511,7 @@ namespace AudioEffector.Presentation.ViewModels
             }
             else
             {
-                Favorites = new Presentation.ViewModels.FavoritesViewModel(Library!, _audioService);
+                Favorites = new Presentation.ViewModels.FavoritesViewModel(Library!, _audioService, _audioApplicationService);
                 _ownsFavorites = true;
             }
 
@@ -1524,7 +1529,7 @@ namespace AudioEffector.Presentation.ViewModels
             }
             else
             {
-                Artists = new Presentation.ViewModels.ArtistsViewModel(Library!, _audioService);
+                Artists = new Presentation.ViewModels.ArtistsViewModel(Library!, _audioService, _audioApplicationService);
                 _ownsArtists = true;
             }
 
@@ -4894,7 +4899,7 @@ namespace AudioEffector.Presentation.ViewModels
 
         private void EnqueueTracksAndNotify(IReadOnlyList<Track> tracks, bool playNext)
         {
-            _audioService.EnqueueTracks(tracks, playNext);
+            _audioApplicationService.EnqueueTracks(tracks, playNext);
             if (tracks == null || tracks.Count == 0)
             {
                 return;

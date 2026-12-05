@@ -62,7 +62,7 @@
 
 ## 6. アニメーションとインタラクション
 
-- `TogglePlayPauseCommand`, `PreviousCommand`, `NextCommand`, `ToggleShuffleCommand`, `ToggleRepeatCommand` を実行する。
+- `TogglePlayPauseCommand`, `PreviousCommand`, `NextCommand`, `ToggleShuffleCommand`, `ToggleRepeatCommand` などの再生・キュー制御コマンドは `AudioApplicationService` 経由で実行する（高頻度な経過時間参照および状態変更イベント購読は `IAudioService` を読み取り専用契約として維持）。
 - **シーク制御**: `500ms` 周期の進捗タイマー更新中および `IAudioService.PositionChanged` イベントによる外部シーク（MCP 連携等）の即時同期中は内部更新フラグ（`_isUpdatingProgressInternally`）で逆シーク発火を防止する。ユーザーのスライダードラッグ中は `_isDraggingProgress` フラグを立てて実シークを連打せず経過時間表示（`CurrentTimeDisplay`）のみリアルタイムプレビュー更新（タイマーによる上書きを抑止）し、ドラッグ完了時に最終位置へ 1 回だけ確定シークしてから再生を再開する（ウィンドウ終了・切替時はシーク確定せずドラッグ状態のみ安全解除）。また、全 3 箇所のシークバー（上部プレイヤーバー・Now Playing・右下コンパクトプレイヤー）ではつまみドラッグを経由しないトラック直接クリック操作も `PreviewMouseLeftButtonDown` / `PreviewMouseLeftButtonUp` で検知して確実にシークを実行する（ドラッグ状態との排他制御およびマウスキャプチャ喪失・ウィンドウ終了時の状態リセットを実施）。
 - **音量・ミュート・ショートカット・メディアキー制御**:
   - 音量は `0.0`〜`1.0` の範囲で `AppSettings.Volume` に永続化され、ショートカットキー（`IncreaseVolumeCommand` / `DecreaseVolumeCommand`）により `±5%`（`0.05`）刻みで増減できる。また、`IAudioService.VolumeChanged` / `MutedChanged` イベント経由で MCP 連携等の外部操作とも無限ループなく双方向リアルタイム同期する（ミュート中に 0 超の音量を設定した場合は自動的にミュート解除）。
