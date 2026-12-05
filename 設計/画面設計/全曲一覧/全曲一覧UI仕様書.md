@@ -130,3 +130,5 @@
 - 共通スタイル同期（#751）: AllSongsView.xaml の検索バーを SearchBoxBorderStyle / SearchBoxTextBoxStyle へ統一。
 - 共通スタイル同期（#752）: `AllSongsView.xaml` の列ヘッダを `ColumnHeaderTextStyle`、形式バッジを `FormatBadgeBorderStyle`、トラック一覧行を `StandardListBoxItemStyle` へ統一。
 - 機能改善（#800）: 対象 6 列（タイトル・アーティスト・アルバム・時間・形式・ジャンル）の列ヘッダへ `SortableColumnHeaderButtonStyle` と `SortByColumnCommand` によるワンクリックソートおよび方向インジケーターを追加。
+
+- エンティティ UI 関心事分離同期（#811）: `AllSongsTrackItem.Track` を `LibraryViewModel` 管理の共有 `TrackItemViewModel` へ移行し、再生中表示・お気に入り状態・再生時間／音質表示を Presentation 層へ集約（画面レイアウト・操作仕様に変更なし）。

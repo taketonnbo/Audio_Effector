@@ -21,8 +21,8 @@
 | **Name** | `string` | プレイリストのタイトル | ○ | ○ | `UserPlaylist.Name` |
 | **TrackIds** | `IReadOnlyList<TrackId>` | 登録楽曲のTrackId一覧（順序保持・`playlists.json` の唯一の正本参照。楽曲移動後も `ITrackRepository` 経由で最新パスへ解決） | - | ○ (全曲リスト解決用) | `UserPlaylist.TrackIds` |
 | **TrackCount** | `int` | 登録曲数（`TrackIds.Count`） | - | - | `UserPlaylist.TrackCount` |
-| **ThumbnailTrackPaths** | `ObservableCollection<string>` | 2×2分割サムネイル用楽曲パス（最大4件） | ○ | ○ | `UserPlaylist.ThumbnailTrackPaths` |
-| **Thumbnail1〜4** | `string?` | 固定インデクサ回避用の安全なサムネイルパス参照プロパティ | ○ | ○ | `UserPlaylist.Thumbnail1`〜`Thumbnail4` |
+| **ThumbnailTrackPaths** | `ObservableCollection<string>` | 2×2分割サムネイル用楽曲パス（最大4件。※Presentation 層の `PlaylistItemViewModel` へ分離、#811） | ○ | ○ | `PlaylistItemViewModel.ThumbnailTrackPaths` |
+| **Thumbnail1〜4** | `string?` | 固定インデクサ回避用の安全なサムネイルパス参照プロパティ（※Presentation 層の `PlaylistItemViewModel` へ分離、#811） | ○ | ○ | `PlaylistItemViewModel.Thumbnail1`〜`Thumbnail4` |
 | **CreatedAt / UpdatedAt** | `DateTime` | 作成日時・更新日時 | - | - | `UserPlaylist.CreatedAt`, `UserPlaylist.UpdatedAt` |
 | **TotalDuration / IsSmartPlaylist / FilterRule** | 各種 | 合計再生時間・スマートプレイリスト抽出条件 | - | - | 拡張構想 (#233) |
 

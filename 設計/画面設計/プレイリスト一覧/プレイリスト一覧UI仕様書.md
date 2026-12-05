@@ -84,3 +84,5 @@ ListBox内のWrapPanelは仮想化パネルではない。標準の大量コレ�
 - 追加ダイアログ連携同期（#738）: `PlaylistViewModel.ShowAddTracksDialog` から複数曲追加時の件数（`tracks.Count`）を `PlaylistSelectionDialog` へ渡すよう更新。
 - 参照キー統一同期（#810）: `PlaylistViewModel` のお気に入り状態適用を `TrackId` ベースへ統一（UI レイアウト・操作仕様への変更なし）。
 - エンティティカプセル化同期（#819）: `PlaylistViewModel` のプレイリスト生成・リネーム・更新日時ロールバックを `UserPlaylist` ドメインメソッド（`Rename` / `TouchUpdatedAt` / `RestoreMetadata`）経由へ統一（UI 仕様への変更なし）。
+
+- エンティティ UI 関心事分離同期（#811）: `PlaylistViewModel.FilteredPlaylists`・`SelectedPlaylistItem`・`CurrentViewingPlaylistItem` を `PlaylistItemViewModel` へ移行し、2×2 サムネイル（`ThumbnailTrackPaths` / `Thumbnail1`〜`Thumbnail4`）を Presentation 層で管理する構成へ更新（画面レイアウト・操作仕様に変更なし）。
