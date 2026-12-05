@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text.Json;
+using System.Threading;
+using System.Threading.Tasks;
 using AudioEffector.Application.Common;
 using AudioEffector.Domain.Entities;
 using AudioEffector.Domain.Repositories;
@@ -80,52 +82,202 @@ public sealed class JsonTagRepository : ITagRepository
         && string.Equals(_lastLoadedFilePath, filePath, StringComparison.OrdinalIgnoreCase)
         && currentMetadata == _lastLoadedMetadata;
 
-    /// <inheritdoc />
-    public TrackTagData Load()
+    private TrackTagData EnsureLoadedLocked()
     {
+        string filePath = _filePathResolver();
+        FileMetadataSnapshot currentMetadata = _fileLockHelper.GetFileMetadata(filePath);
+        if (IsCacheFresh(filePath, currentMetadata))
+        {
+            return _cachedData;
+        }
+
+        using IDisposable fileLock = _fileLockHelper.AcquireLock(filePath);
+        _cachedData = ReadDataFromFile(filePath);
+        _lastLoadedFilePath = filePath;
+        _lastLoadedMetadata = _fileLockHelper.GetFileMetadata(filePath);
+        _isLoaded = true;
+        return _cachedData;
+    }
+
+    /// <inheritdoc />
+    public Task<IReadOnlyList<string>> GetTagsByTrackIdAsync(
+        TrackId trackId,
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (trackId.Value == Guid.Empty)
+        {
+            return Task.FromResult<IReadOnlyList<string>>(Array.Empty<string>());
+        }
+
         lock (_syncLock)
         {
-            string filePath = _filePathResolver();
-            FileMetadataSnapshot currentMetadata = _fileLockHelper.GetFileMetadata(filePath);
-            if (IsCacheFresh(filePath, currentMetadata))
-            {
-                return _cachedData.Clone();
-            }
-
-            using IDisposable fileLock = _fileLockHelper.AcquireLock(filePath);
-            _cachedData = ReadDataFromFile(filePath);
-            _lastLoadedFilePath = filePath;
-            _lastLoadedMetadata = _fileLockHelper.GetFileMetadata(filePath);
-            _isLoaded = true;
-            return _cachedData.Clone();
+            TrackTagData data = EnsureLoadedLocked();
+            return Task.FromResult(data.GetTags(trackId));
         }
     }
 
     /// <inheritdoc />
-    public void Save(TrackTagData data)
+    public Task<IReadOnlyDictionary<TrackId, IReadOnlyList<string>>> GetAllTagAssignmentsAsync(
+        CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(data);
+        cancellationToken.ThrowIfCancellationRequested();
         lock (_syncLock)
         {
-            string filePath = _filePathResolver();
-            using IDisposable fileLock = _fileLockHelper.AcquireLock(filePath);
-            WriteDataLocked(filePath, data);
+            TrackTagData data = EnsureLoadedLocked();
+            return Task.FromResult(data.ToReadOnlySnapshot());
         }
     }
 
     /// <inheritdoc />
-    public TrackTagData Update(Action<TrackTagData> update)
+    public Task<bool> AddTagAsync(
+        TrackId trackId,
+        string tag,
+        CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(update);
+        cancellationToken.ThrowIfCancellationRequested();
+        if (trackId.Value == Guid.Empty)
+        {
+            return Task.FromResult(false);
+        }
+
+        string normalized = TrackTagData.NormalizeTag(tag);
+        if (string.IsNullOrEmpty(normalized))
+        {
+            return Task.FromResult(false);
+        }
+
         lock (_syncLock)
         {
             string filePath = _filePathResolver();
             using IDisposable fileLock = _fileLockHelper.AcquireLock(filePath);
             TrackTagData data = ReadDataFromFile(filePath);
-            update(data);
-            WriteDataLocked(filePath, data);
-            return _cachedData.Clone();
+            string canonicalTag = data.ResolveCanonicalTagName(normalized);
+            bool added = data.AddTag(trackId, canonicalTag);
+            if (added)
+            {
+                WriteDataLocked(filePath, data);
+            }
+            else
+            {
+                UpdateCacheMetadataLocked(filePath, data);
+            }
+
+            return Task.FromResult(added);
         }
+    }
+
+    /// <inheritdoc />
+    public Task<int> AddTagToTracksAsync(
+        IEnumerable<TrackId> trackIds,
+        string tag,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(trackIds);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        string normalized = TrackTagData.NormalizeTag(tag);
+        if (string.IsNullOrEmpty(normalized))
+        {
+            return Task.FromResult(0);
+        }
+
+        lock (_syncLock)
+        {
+            string filePath = _filePathResolver();
+            using IDisposable fileLock = _fileLockHelper.AcquireLock(filePath);
+            TrackTagData data = ReadDataFromFile(filePath);
+            int addedCount = data.AddTagToTracks(trackIds, normalized);
+            if (addedCount > 0)
+            {
+                WriteDataLocked(filePath, data);
+            }
+            else
+            {
+                UpdateCacheMetadataLocked(filePath, data);
+            }
+
+            return Task.FromResult(addedCount);
+        }
+    }
+
+    /// <inheritdoc />
+    public Task<bool> RemoveTagAsync(
+        TrackId trackId,
+        string tag,
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (trackId.Value == Guid.Empty)
+        {
+            return Task.FromResult(false);
+        }
+
+        string normalized = TrackTagData.NormalizeTag(tag);
+        if (string.IsNullOrEmpty(normalized))
+        {
+            return Task.FromResult(false);
+        }
+
+        lock (_syncLock)
+        {
+            string filePath = _filePathResolver();
+            using IDisposable fileLock = _fileLockHelper.AcquireLock(filePath);
+            TrackTagData data = ReadDataFromFile(filePath);
+            bool removed = data.RemoveTag(trackId, normalized);
+            if (removed)
+            {
+                WriteDataLocked(filePath, data);
+            }
+            else
+            {
+                UpdateCacheMetadataLocked(filePath, data);
+            }
+
+            return Task.FromResult(removed);
+        }
+    }
+
+    /// <inheritdoc />
+    public Task<int> RemoveTagFromTracksAsync(
+        IEnumerable<TrackId> trackIds,
+        string tag,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(trackIds);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        string normalized = TrackTagData.NormalizeTag(tag);
+        if (string.IsNullOrEmpty(normalized))
+        {
+            return Task.FromResult(0);
+        }
+
+        lock (_syncLock)
+        {
+            string filePath = _filePathResolver();
+            using IDisposable fileLock = _fileLockHelper.AcquireLock(filePath);
+            TrackTagData data = ReadDataFromFile(filePath);
+            int removedCount = data.RemoveTagFromTracks(trackIds, normalized);
+            if (removedCount > 0)
+            {
+                WriteDataLocked(filePath, data);
+            }
+            else
+            {
+                UpdateCacheMetadataLocked(filePath, data);
+            }
+
+            return Task.FromResult(removedCount);
+        }
+    }
+
+    private void UpdateCacheMetadataLocked(string filePath, TrackTagData data)
+    {
+        _cachedData = data;
+        _lastLoadedFilePath = filePath;
+        _lastLoadedMetadata = _fileLockHelper.GetFileMetadata(filePath);
+        _isLoaded = true;
     }
 
     private static TrackTagData ReadDataFromFile(string filePath)
@@ -178,7 +330,7 @@ public sealed class JsonTagRepository : ITagRepository
         var dtoTrackTags = new Dictionary<string, List<string?>?>(StringComparer.OrdinalIgnoreCase);
         var normalizedSnapshot = new TrackTagData();
 
-        foreach (KeyValuePair<TrackId, List<string>> entry in data.TrackTags)
+        foreach (KeyValuePair<TrackId, IReadOnlyList<string>> entry in data.TrackTags)
         {
             if (entry.Key.Value == Guid.Empty || entry.Value == null || entry.Value.Count == 0)
             {
@@ -212,9 +364,6 @@ public sealed class JsonTagRepository : ITagRepository
         string json = JsonSerializer.Serialize(dto, JsonOptions);
         _fileLockHelper.WriteAllTextAtomic(filePath, json);
 
-        _cachedData = normalizedSnapshot;
-        _lastLoadedFilePath = filePath;
-        _lastLoadedMetadata = _fileLockHelper.GetFileMetadata(filePath);
-        _isLoaded = true;
+        UpdateCacheMetadataLocked(filePath, normalizedSnapshot);
     }
 }
