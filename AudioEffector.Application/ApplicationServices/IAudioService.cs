@@ -9,7 +9,9 @@ using AudioEffector.Domain.ValueObjects;
 namespace AudioEffector.Application.ApplicationServices;
 
 /// <summary>
-/// オーディオ再生、キュー制御、イコライザー処理を統括するオーディオサービスインターフェース
+/// オーディオ再生パイプライン（WASAPI / DSD / 10バンドEQ）、キュー実体保持、およびリアルタイム状態・FFT テレメトリ取得を担う低レベルオーディオサービス契約。
+/// Presentation 層からのユーザー操作起因の再生・キュー変更コマンドは原則 <see cref="AudioApplicationService"/> を経由して実行し、
+/// 本インターフェースは読み取り専用の状態参照・イベント購読・高頻度 FFT/波形取得の契約として利用します。
 /// </summary>
 public interface IAudioService : IDisposable
 {
