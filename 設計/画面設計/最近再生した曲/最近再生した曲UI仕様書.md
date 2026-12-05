@@ -131,3 +131,4 @@
 - 共通スタイル同期（#750）: `RecentView.xaml` の重複ボタンスタイルを撤去し、`PrimaryButtonStyle` / `SecondaryButtonStyle` へ統一。
 - 共通スタイル同期（#751）: RecentView.xaml の履歴検索バーを SearchBoxBorderStyle / SearchBoxTextBoxStyle へ統一。
 - 共通スタイル同期（#752）: `RecentView.xaml` の列ヘッダを `ColumnHeaderTextStyle`、履歴一覧行を `StandardListBoxItemStyle` へ統一。
+- 集約指向リポジトリ同期（#819）: `RecentViewModel` を非同期集約指向 `IRecentTrackRepository`（`GetRecentAsync` / `RecordPlayedAsync` / `RemoveAsync` / `ClearAsync`）へ一本化し、統合リポジトリ（`JsonListeningStatsRepository`）との累計統計保全を維持（UI 仕様への変更なし）。

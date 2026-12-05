@@ -87,3 +87,4 @@
 - D&D曲順並び替え実装（#737）: 右ペイン楽曲行左端にドラッグハンドル（`≡`）と `QueueInsertionAdorner`（`NeonCyanBrush` 水平ライン）による D&D 曲順並び替え・`PlaylistViewModel.ReorderTrackAsync`（即時永続化・サムネイル再計算・失敗時ロールバック・検索フィルタ中無効化）を実装。
 - 追加ダイアログ連携同期（#738）: `PlaylistViewModel.ShowAddTracksDialog` から複数曲追加時の件数（`tracks.Count`）を `PlaylistSelectionDialog` へ渡すよう更新。
 - 参照キー統一同期（#810）: `PlaylistViewModel` のお気に入り状態適用を `TrackId` ベースへ統一（UI レイアウト・操作仕様への変更なし）。
+- エンティティカプセル化同期（#819）: `PlaylistViewModel` のプレイリスト更新・ロールバックを `UserPlaylist` ドメインメソッド経由へ統一（UI 仕様への変更なし）。
