@@ -1228,6 +1228,78 @@ public sealed class LibraryApplicationServiceTests : IDisposable
             Times.Never);
     }
 
+    /// <summary>
+    /// Phase 1 で永続化キャッシュから即時復元され、Phase 2 で差分が 0 件だった場合でも、
+    /// ReconcileFavorites が有効であれば IFavoriteRepository との照合が実行され最新の IsFavorite が反映されることを検証します。
+    /// </summary>
+    [Fact]
+    public async Task LoadAndSyncFolderAsync_キャッシュ復元かつ差分なし時_ReconcileFavorites有効ならPhase1復元時にお気に入り状態が照合される()
+    {
+        // Arrange
+        const string rootFolder = @"C:\VirtualMusic";
+        const string cachedFile = @"C:\VirtualMusic\favorite_cached.flac";
+        var writeTime = new DateTime(2026, 8, 10, 9, 0, 0, DateTimeKind.Utc);
+
+        var cachedTrack = new Track(
+            TrackId.New(),
+            AudioPath.Create(cachedFile),
+            title: "Cached Favorite",
+            artist: "Artist A",
+            album: "Album A",
+            duration: TimeSpan.FromSeconds(210),
+            isFavorite: false,
+            fileSizeBytes: 2048);
+
+        var fakeFs = new InMemoryFileSystemService();
+        fakeFs.AddDirectory(rootFolder);
+        fakeFs.AddFile(cachedFile, writeTime, 2048);
+
+        var mockTrackRepo = new Mock<ITrackRepository>();
+        mockTrackRepo.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync([cachedTrack]);
+
+        var mockCacheStore = new Mock<ITrackScanCacheStore>();
+        mockCacheStore.Setup(s => s.GetFileLastWriteTimesUtcAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Dictionary<TrackId, DateTime>
+            {
+                [cachedTrack.Id] = writeTime
+            });
+
+        var mockFavRepo = new Mock<IFavoriteRepository>();
+        mockFavRepo.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync([new FavoriteTrackEntry(cachedTrack.Id, DateTime.UtcNow)]);
+
+        var sut = new LibraryApplicationService(
+            mockTrackRepo.Object,
+            mockFavRepo.Object,
+            new FakeMetadataExtractor(),
+            new Mock<IEventBus>().Object,
+            mockCacheStore.Object,
+            fakeFs);
+
+        bool? isFavoriteAtPhase1 = null;
+
+        // Act
+        var plan = await sut.LoadAndSyncFolderAsync(
+            new LibraryFolderSyncRequest
+            {
+                FolderPath = rootFolder,
+                ReconcileFavorites = true
+            },
+            onPhase1Restored: phase1 =>
+            {
+                isFavoriteAtPhase1 = Assert.Single(phase1.Tracks).IsFavorite;
+                return Task.CompletedTask;
+            });
+
+        // Assert
+        Assert.True(plan.RestoredFromCache);
+        Assert.False(plan.HasDiff);
+        Assert.True(isFavoriteAtPhase1);
+        Assert.True(Assert.Single(plan.FinalTracks).IsFavorite);
+        mockFavRepo.Verify(r => r.GetAllAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
     private sealed class ImmediateProgress<T>(Action<T> onReport) : IProgress<T>
     {
         public void Report(T value) => onReport(value);
