@@ -91,6 +91,58 @@ class CheckUseCaseAppMappingTests(unittest.TestCase):
         self.assertEqual(report["undocumented_method_count"], 0)
         self.assertEqual(report["blocking_count"], 0)
 
+    def test_ジェネリック制約や値タプル戻り値やキーワード引数を持つメソッドを正しく抽出しネスト型は除外すること(self) -> None:
+        # Arrange
+        self._write(
+            "AudioEffector.Application/ApplicationServices/AdvancedApplicationService.cs",
+            "namespace AudioEffector.Application.ApplicationServices;\n"
+            "public sealed class AdvancedApplicationService\n"
+            "{\n"
+            "    public AdvancedApplicationService(string seed) { }\n"
+            "    public (int A, int B) TupleProperty { get; }\n"
+            "    public T Load<T>(string key) where T : class => default!;\n"
+            "    public T? Parse<T>(string key) where T : struct => null;\n"
+            "    public void Apply(object @record) { }\n"
+            "    public (bool Ok, string Msg) Evaluate(string input) => (true, input);\n"
+            "    public (bool Ok, string Msg)? TryEvaluate(string input) => null;\n"
+            "    public readonly record struct InternalRow(int Id)\n"
+            "    {\n"
+            "        public string Format() => Id.ToString();\n"
+            "    }\n"
+            "}\n",
+        )
+        self._write(
+            "AudioEffector.Application/ApplicationServices/IAdvancedService.cs",
+            "namespace AudioEffector.Application.ApplicationServices;\n"
+            "public interface IAdvancedService\n"
+            "{\n"
+            "    (bool Ok, string Msg) Check(string key);\n"
+            "    T Resolve<T>(string key) where T : class;\n"
+            "}\n",
+        )
+        self._write(
+            "設計/ユースケース/01_高度API.md",
+            "# 高度 API\n\n"
+            "- `AdvancedApplicationService.Load`\n"
+            "- `AdvancedApplicationService.Parse`\n"
+            "- `AdvancedApplicationService.Apply`\n"
+            "- `AdvancedApplicationService.Evaluate`\n"
+            "- `AdvancedApplicationService.TryEvaluate`\n"
+            "- `IAdvancedService.Check`\n"
+            "- `IAdvancedService.Resolve`\n",
+        )
+
+        # Act
+        report = checker.run_check(repo_root=self.repo_dir, strict_all=True)
+
+        # Assert
+        self.assertTrue(report["passed"], msg=report)
+        self.assertEqual(report["total_public_methods"], 5)
+        self.assertEqual(report["documented_public_methods"], 5)
+        self.assertEqual(report["stale_spec_reference_count"], 0)
+        self.assertEqual(report["undocumented_method_count"], 0)
+        self.assertEqual(report["blocking_count"], 0)
+
     def test_仕様書に存在しないメソッドやサービス名が記載されている場合に即エラーとなること(self) -> None:
         # Arrange
         self._write(
