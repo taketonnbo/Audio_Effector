@@ -651,6 +651,7 @@ public sealed class StatsTools
         LibraryStatsSummary summary = snapshot.Summary;
         ListeningHabitDistribution habits = snapshot.Habits;
 
+        int maxTrackPlays = snapshot.TopTracks.Count > 0 ? snapshot.TopTracks.Max(item => item.PlayCount) : 0;
         var topTracks = snapshot.TopTracks
             .Select(item =>
             {
@@ -666,10 +667,11 @@ public sealed class StatsTools
                     TotalListeningSeconds: Math.Round(item.TotalListeningDuration.TotalSeconds, 3),
                     TotalListeningDurationString: StatsDtoFormatting.FormatDuration(item.TotalListeningDuration),
                     LastPlayedAt: StatsDtoFormatting.NormalizeTimestamp(item.LastPlayedAt),
-                    RatioPercent: Math.Round(item.RatioPercent, 2));
+                    RatioPercent: CalculatePercent(item.PlayCount, maxTrackPlays));
             })
             .ToList();
 
+        int maxArtistPlays = snapshot.TopArtists.Count > 0 ? snapshot.TopArtists.Max(item => item.PlayCount) : 0;
         var topArtists = snapshot.TopArtists
             .Select(item => new RankedArtistStatDto(
                 Rank: item.Rank,
@@ -678,9 +680,10 @@ public sealed class StatsTools
                 TotalListeningSeconds: Math.Round(item.TotalListeningDuration.TotalSeconds, 3),
                 TotalListeningDurationString: StatsDtoFormatting.FormatDuration(item.TotalListeningDuration),
                 UniqueTrackCount: item.UniqueTrackCount,
-                RatioPercent: Math.Round(item.RatioPercent, 2)))
+                RatioPercent: CalculatePercent(item.PlayCount, maxArtistPlays)))
             .ToList();
 
+        int maxAlbumPlays = snapshot.TopAlbums.Count > 0 ? snapshot.TopAlbums.Max(item => item.PlayCount) : 0;
         var topAlbums = snapshot.TopAlbums
             .Select(item => new RankedAlbumStatDto(
                 Rank: item.Rank,
@@ -690,7 +693,7 @@ public sealed class StatsTools
                 TotalListeningSeconds: Math.Round(item.TotalListeningDuration.TotalSeconds, 3),
                 TotalListeningDurationString: StatsDtoFormatting.FormatDuration(item.TotalListeningDuration),
                 UniqueTrackCount: item.UniqueTrackCount,
-                RatioPercent: Math.Round(item.RatioPercent, 2)))
+                RatioPercent: CalculatePercent(item.PlayCount, maxAlbumPlays)))
             .ToList();
 
         return new PeriodListeningStatsDto(

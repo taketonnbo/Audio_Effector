@@ -652,7 +652,7 @@ public class FolderViewModel : ViewModelBase, IDisposable
                 }
 
                 QuickAccessFolders.Add(new QuickAccessFolderItemViewModel(
-                    entry.DisplayName,
+                    entry.Name,
                     normalizedPath,
                     isCurrent: ArePathsEqual(normalizedPath, _currentFolderPath)));
             }
