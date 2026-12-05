@@ -575,8 +575,20 @@ public class AudioApplicationService
         if (_audioService != null)
         {
             bool wasPlaying = _audioService.IsPlaying;
+            bool canStartOrResume = _audioService.IsPaused
+                || _audioService.CurrentTrack != null
+                || _audioService.UserQueue.Count > 0
+                || _audioService.AlbumQueue.Count > 0;
             _audioService.TogglePlayPause();
-            PublishEventFireAndForget(new PlaybackStateChangedEvent(wasPlaying ? PlaybackState.Paused : PlaybackState.Playing));
+            if (wasPlaying)
+            {
+                PublishEventFireAndForget(new PlaybackStateChangedEvent(PlaybackState.Paused));
+            }
+            else if (canStartOrResume)
+            {
+                PublishEventFireAndForget(new PlaybackStateChangedEvent(PlaybackState.Playing));
+            }
+
             return Result.Success();
         }
 
@@ -829,17 +841,28 @@ public class AudioApplicationService
         }
 
         float clamped = Math.Clamp(volume, Volume.MIN_VOLUME, Volume.MAX_VOLUME);
+
+        if (_audioService != null)
+        {
+            _audioService.Volume = clamped;
+            bool actualMuted = clamped > 0.0001f ? false : _audioService.IsMuted;
+            Volume synced = Volume.FromFloat(clamped).WithMute(actualMuted);
+            lock (_lock)
+            {
+                _currentVolume = synced;
+            }
+
+            PublishEventFireAndForget(new VolumeChangedEvent(synced.EffectiveVolume, synced.IsMuted));
+            return Result.Success();
+        }
+
         Volume newVolume = Volume.FromFloat(clamped);
         lock (_lock)
         {
             _currentVolume = newVolume;
         }
 
-        if (_audioService != null)
-        {
-            _audioService.Volume = clamped;
-        }
-        else if (_audioEngine != null)
+        if (_audioEngine != null)
         {
             _ = _audioEngine.SetVolumeAsync(newVolume.EffectiveVolume);
         }
@@ -856,6 +879,20 @@ public class AudioApplicationService
     /// <returns>非同期タスク</returns>
     public async Task SetVolumeAsync(Volume volume, CancellationToken cancellationToken = default)
     {
+        if (_audioService != null)
+        {
+            _audioService.Volume = volume.EffectiveVolume;
+            bool actualMuted = volume.EffectiveVolume > 0.0001f ? false : (volume.IsMuted || _audioService.IsMuted);
+            Volume synced = Volume.FromFloat(volume.Value).WithMute(actualMuted);
+            lock (_lock)
+            {
+                _currentVolume = synced;
+            }
+
+            await PublishEventAsync(new VolumeChangedEvent(synced.EffectiveVolume, synced.IsMuted), cancellationToken);
+            return;
+        }
+
         lock (_lock)
         {
             _currentVolume = volume;
@@ -864,11 +901,6 @@ public class AudioApplicationService
         if (_audioEngine != null)
         {
             await _audioEngine.SetVolumeAsync(volume.EffectiveVolume, cancellationToken);
-        }
-
-        if (_audioService != null)
-        {
-            _audioService.Volume = volume.EffectiveVolume;
         }
 
         await PublishEventAsync(new VolumeChangedEvent(volume.EffectiveVolume, volume.IsMuted), cancellationToken);
@@ -881,6 +913,14 @@ public class AudioApplicationService
     /// <returns>処理結果</returns>
     public Result SetMuted(bool isMuted)
     {
+        if (_audioService != null)
+        {
+            _audioService.SetMuted(isMuted);
+            Volume synced = SyncVolumeStateAfterMuteChange(isMuted);
+            PublishEventFireAndForget(new VolumeChangedEvent(synced.EffectiveVolume, synced.IsMuted));
+            return Result.Success();
+        }
+
         Volume newVolume;
         lock (_lock)
         {
@@ -888,11 +928,7 @@ public class AudioApplicationService
             _currentVolume = newVolume;
         }
 
-        if (_audioService != null)
-        {
-            _audioService.SetMuted(isMuted);
-        }
-        else if (_audioEngine != null)
+        if (_audioEngine != null)
         {
             _ = _audioEngine.SetVolumeAsync(newVolume.EffectiveVolume);
         }
@@ -910,12 +946,8 @@ public class AudioApplicationService
         if (_audioService != null)
         {
             bool muted = _audioService.ToggleMute();
-            lock (_lock)
-            {
-                _currentVolume = _currentVolume.WithMute(muted);
-            }
-
-            PublishEventFireAndForget(new VolumeChangedEvent(_audioService.Volume, muted));
+            Volume synced = SyncVolumeStateAfterMuteChange(muted);
+            PublishEventFireAndForget(new VolumeChangedEvent(synced.EffectiveVolume, synced.IsMuted));
             return Result.Success(muted);
         }
 
@@ -945,6 +977,14 @@ public class AudioApplicationService
     /// <returns>非同期タスク</returns>
     public async Task SetMuteAsync(bool isMuted, CancellationToken cancellationToken = default)
     {
+        if (_audioService != null)
+        {
+            _audioService.SetMuted(isMuted);
+            Volume synced = SyncVolumeStateAfterMuteChange(isMuted);
+            await PublishEventAsync(new VolumeChangedEvent(synced.EffectiveVolume, synced.IsMuted), cancellationToken);
+            return;
+        }
+
         Volume newVolume;
         lock (_lock)
         {
@@ -957,12 +997,24 @@ public class AudioApplicationService
             await _audioEngine.SetVolumeAsync(newVolume.EffectiveVolume, cancellationToken);
         }
 
-        if (_audioService != null)
-        {
-            _audioService.SetMuted(isMuted);
-        }
-
         await PublishEventAsync(new VolumeChangedEvent(newVolume.EffectiveVolume, newVolume.IsMuted), cancellationToken);
+    }
+
+    private Volume SyncVolumeStateAfterMuteChange(bool isMuted)
+    {
+        float serviceVolume = Math.Clamp(_audioService!.Volume, Volume.MIN_VOLUME, Volume.MAX_VOLUME);
+        lock (_lock)
+        {
+            if (isMuted)
+            {
+                _currentVolume = _currentVolume.WithMute(true);
+                return _currentVolume;
+            }
+
+            float restoredVolume = serviceVolume > 0.0001f ? serviceVolume : _currentVolume.Value;
+            _currentVolume = Volume.FromFloat(restoredVolume).WithMute(false);
+            return _currentVolume;
+        }
     }
 
     /// <summary>
