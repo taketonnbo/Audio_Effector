@@ -2975,6 +2975,124 @@ public sealed class MainViewModelTests
         }
     }
 
+    /// <summary>
+    /// DI 登録経路で MainViewModel を構築した場合、DeviceBrowser に DI 共有の DataTransferApplicationService および IDeviceStorageGateway が注入され、RefreshDrives がゲートウェイ経由でデバイスを検出することを検証します
+    /// </summary>
+    [Fact]
+    public void 機器転送連携_DI登録経路でMainViewModel構築時_共有DataTransferApplicationServiceがDeviceBrowserへ注入されること()
+    {
+        // Arrange
+        var previousProvider = App.ServiceProvider;
+        var storedSettings = new AppSettings();
+        var settingsMock = new Mock<ISettingsService>();
+        settingsMock.Setup(s => s.LoadSettings()).Returns(() => storedSettings);
+
+        var expectedDevice = new ConnectedDeviceDescriptor(
+            "FS:TEST|Z:\\",
+            "TEST (Z:\\)",
+            ConnectedDeviceKind.FileSystem,
+            @"Z:\");
+        var gatewayMock = new Mock<IDeviceStorageGateway>();
+        gatewayMock.Setup(g => g.GetConnectedDevices()).Returns(new[] { expectedDevice });
+
+        var sharedDataTransferService = new DataTransferApplicationService(
+            new Mock<IDataTransferRepository>().Object,
+            settingsService: settingsMock.Object,
+            deviceStorageGateway: gatewayMock.Object);
+
+        using var baseProvider = CreateMinimalMenuTestServiceProvider(settingsMock.Object);
+        var services = new ServiceCollection();
+        services.AddSingleton(baseProvider.GetRequiredService<IEventBus>());
+        services.AddSingleton(baseProvider.GetRequiredService<IUiDispatcher>());
+        services.AddSingleton(settingsMock.Object);
+        services.AddSingleton(baseProvider.GetRequiredService<IUiSettingsService>());
+        services.AddSingleton(baseProvider.GetRequiredService<IAudioService>());
+        services.AddSingleton(baseProvider.GetRequiredService<IAudioEngine>());
+        services.AddSingleton(baseProvider.GetRequiredService<IListeningStatsRepository>());
+        services.AddSingleton(baseProvider.GetRequiredService<IRecentTrackRepository>());
+        services.AddSingleton(baseProvider.GetRequiredService<IAudioTranscodeService>());
+        services.AddSingleton(baseProvider.GetRequiredService<LibraryApplicationService>());
+        services.AddSingleton(baseProvider.GetRequiredService<LyricsApplicationService>());
+        services.AddSingleton(baseProvider.GetRequiredService<ListeningStatsApplicationService>());
+        services.AddSingleton(baseProvider.GetRequiredService<PlayerControlViewModel>());
+        services.AddSingleton<IDeviceStorageGateway>(gatewayMock.Object);
+        services.AddSingleton(sharedDataTransferService);
+        using var provider = services.BuildServiceProvider();
+        App.ServiceProvider = provider;
+
+        try
+        {
+            // Act
+            using var sut = new MainViewModel();
+            sut.DeviceBrowser.RefreshDrives();
+
+            // Assert
+            Assert.Same(sharedDataTransferService, sut.DeviceBrowser.DataTransferService);
+            Assert.True(sut.DeviceBrowser.DataTransferService.HasDeviceStorageGateway);
+            Assert.Single(sut.DeviceBrowser.RemovableDrives);
+            Assert.Equal("FS:TEST|Z:\\", sut.DeviceBrowser.RemovableDrives[0].DeviceKey);
+            Assert.Same(expectedDevice, sut.DeviceBrowser.RemovableDrives[0].Descriptor);
+        }
+        finally
+        {
+            App.ServiceProvider = previousProvider;
+        }
+    }
+
+    /// <summary>
+    /// 非 DI フォールバック経路（DataTransferApplicationService 未登録）で MainViewModel を構築した場合でも、
+    /// フォールバックコンテナ経由で IDeviceStorageGateway 注入済みの DataTransferApplicationService が DeviceBrowser へ設定されることを検証します
+    /// </summary>
+    [Fact]
+    public void 機器転送連携_非DIフォールバック経路でMainViewModel構築時_IDeviceStorageGateway注入済みサービスが設定されること()
+    {
+        // Arrange
+        var previousProvider = App.ServiceProvider;
+        string tempDataDir = Path.Combine(Path.GetTempPath(), $"AE_MainVmDeviceFallback_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDataDir);
+
+        var storedSettings = new AppSettings();
+        var settingsMock = new Mock<ISettingsService>();
+        settingsMock.Setup(s => s.LoadSettings()).Returns(() => storedSettings);
+
+        using var baseProvider = CreateMinimalMenuTestServiceProvider(settingsMock.Object);
+        var services = new ServiceCollection();
+        services.AddSingleton<IDataDirectoryProvider>(new DataDirectoryProvider(tempDataDir));
+        services.AddSingleton(baseProvider.GetRequiredService<IEventBus>());
+        services.AddSingleton(baseProvider.GetRequiredService<IUiDispatcher>());
+        services.AddSingleton(settingsMock.Object);
+        services.AddSingleton(baseProvider.GetRequiredService<IUiSettingsService>());
+        services.AddSingleton(baseProvider.GetRequiredService<IAudioService>());
+        services.AddSingleton(baseProvider.GetRequiredService<IAudioEngine>());
+        services.AddSingleton(baseProvider.GetRequiredService<IListeningStatsRepository>());
+        services.AddSingleton(baseProvider.GetRequiredService<IRecentTrackRepository>());
+        services.AddSingleton(baseProvider.GetRequiredService<IAudioTranscodeService>());
+        services.AddSingleton(baseProvider.GetRequiredService<LibraryApplicationService>());
+        services.AddSingleton(baseProvider.GetRequiredService<LyricsApplicationService>());
+        services.AddSingleton(baseProvider.GetRequiredService<ListeningStatsApplicationService>());
+        services.AddSingleton(baseProvider.GetRequiredService<PlayerControlViewModel>());
+        using var provider = services.BuildServiceProvider();
+        App.ServiceProvider = provider;
+
+        try
+        {
+            // Act
+            using var sut = new MainViewModel();
+
+            // Assert
+            Assert.NotNull(sut.DeviceBrowser.DataTransferService);
+            Assert.True(sut.DeviceBrowser.DataTransferService.HasDeviceStorageGateway);
+        }
+        finally
+        {
+            App.ServiceProvider = previousProvider;
+            if (Directory.Exists(tempDataDir))
+            {
+                try { Directory.Delete(tempDataDir, recursive: true); } catch { }
+            }
+        }
+    }
+
     private static ServiceProvider CreateMinimalMenuTestServiceProviderWithToast(ISettingsService settingsService, IToastService toastService)
     {
         var audioServiceMock = new Mock<IAudioService>();

@@ -653,6 +653,34 @@ public sealed class DataTransferApplicationServiceTests
     }
 
     /// <summary>
+    /// 外部から設定が変更・リセットされた場合でも、GetDefaultTransferFolder が古いキャッシュではなく最新の設定値を返すことを検証します。
+    /// </summary>
+    [Fact]
+    public void GetDefaultTransferFolder_外部設定変更時_最新の設定値を返すこと()
+    {
+        // Arrange
+        var currentSettings = new AppSettings();
+        currentSettings.DeviceDefaultTransferFolders["MTP:WALKMAN"] = @"\Internal\OldMusic";
+        var mockRepo = new Mock<IDataTransferRepository>();
+        var mockSettings = new Mock<ISettingsService>();
+        mockSettings.Setup(s => s.LoadSettings()).Returns(() => currentSettings);
+
+        var sut = new DataTransferApplicationService(mockRepo.Object, settingsService: mockSettings.Object);
+
+        // Act & Assert: 初回読み込み
+        Assert.Equal(@"\Internal\OldMusic", sut.GetDefaultTransferFolder("MTP:WALKMAN"));
+
+        // 外部で設定が差し替わった場合
+        currentSettings = new AppSettings();
+        currentSettings.DeviceDefaultTransferFolders["MTP:WALKMAN"] = @"\Internal\NewMusic";
+        Assert.Equal(@"\Internal\NewMusic", sut.GetDefaultTransferFolder("MTP:WALKMAN"));
+
+        // 外部でリセットされた場合
+        currentSettings = new AppSettings();
+        Assert.Equal(string.Empty, sut.GetDefaultTransferFolder("MTP:WALKMAN"));
+    }
+
+    /// <summary>
     /// BuildTransferPrecheckSummary が必要容量・空き容量不足・変換件数内訳を正確に集計することを検証します。
     /// </summary>
     [Fact]
