@@ -43,7 +43,7 @@ public class InMemoryEventBus : IEventBus
             .OfType<Func<TEvent, CancellationToken, Task>>()
             .Select(h => SafeExecuteHandlerAsync(h, domainEvent, cancellationToken));
 
-        await Task.WhenAll(tasks);
+        await Task.WhenAll(tasks).ConfigureAwait(false);
     }
 
     private static async Task SafeExecuteHandlerAsync<TEvent>(
@@ -53,7 +53,7 @@ public class InMemoryEventBus : IEventBus
     {
         try
         {
-            await handler(domainEvent, cancellationToken);
+            await handler(domainEvent, cancellationToken).ConfigureAwait(false);
         }
         catch
         {
