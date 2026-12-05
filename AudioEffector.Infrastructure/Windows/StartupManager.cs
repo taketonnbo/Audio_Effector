@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Diagnostics;
+using AudioEffector.Application.Common;
 using Microsoft.Win32;
 
 namespace AudioEffector.Infrastructure.Windows;
@@ -43,4 +44,13 @@ public static class StartupManager
             Debug.WriteLine($"自動起動の設定に失敗しました: {ex.Message}");
         }
     }
+}
+
+/// <summary>
+/// <see cref="IStartupManager"/> の Windows レジストリ実装
+/// </summary>
+public sealed class WindowsStartupManager : IStartupManager
+{
+    /// <inheritdoc />
+    public void SetAutoStart(bool enable) => StartupManager.SetAutoStart(enable);
 }

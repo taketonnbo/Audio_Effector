@@ -3,11 +3,13 @@ using AudioEffector.Domain.Repositories;
 using AudioEffector.Domain.Services;
 using AudioEffector.Infrastructure.Audio;
 using AudioEffector.Infrastructure.DataTransfer;
+using AudioEffector.Infrastructure.IO;
 using AudioEffector.Infrastructure.Library;
 using AudioEffector.Infrastructure.Logging;
 using AudioEffector.Infrastructure.LrcGeneration;
 using AudioEffector.Infrastructure.Lyrics;
 using AudioEffector.Infrastructure.Repository;
+using AudioEffector.Infrastructure.Windows;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
@@ -26,8 +28,10 @@ public static class DependencyInjection
     /// <returns>サービス登録後のサービスコレクション</returns>
     public static IServiceCollection AddInfrastructureServices(this IServiceCollection services, string? dataDirectory = null)
     {
-        // データディレクトリ解決およびプロセス間ファイルロック基盤
+        // データディレクトリ解決・ファイルシステム操作・プロセス間ファイルロック基盤
         services.AddSingleton<IDataDirectoryProvider>(new DataDirectoryProvider(dataDirectory));
+        services.TryAddSingleton<IFileSystemService>(LocalFileSystemService.Instance);
+        services.TryAddSingleton<IStartupManager, WindowsStartupManager>();
         services.TryAddSingleton<IJsonFileLockHelper>(JsonFileLockHelper.Default);
 
         // 音声再生エンジン（リソース管理・排他制御のためSingleton）
@@ -46,6 +50,7 @@ public static class DependencyInjection
         services.AddSingleton<IMetadataExtractor>(sp => sp.GetRequiredService<TagLibMetadataExtractor>());
         services.AddSingleton<IAlbumArtDiskCache, AlbumArtDiskCache>();
         services.AddSingleton<AlbumArtLoader>();
+        services.AddSingleton<IAlbumArtLoader>(sp => sp.GetRequiredService<AlbumArtLoader>());
 
         // リポジトリ（ファイル競合防止・メモリキャッシュ保持のためSingleton。データ系はIDataDirectoryProviderで動的パス解決）
         services.AddSingleton<JsonTrackRepository>(sp => new JsonTrackRepository(
