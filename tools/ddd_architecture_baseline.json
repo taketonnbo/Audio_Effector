@@ -1,22 +1,6 @@
 {
   "$schema_version": "1.0",
   "description": "DDD・レイヤー境界チェックの既存違反ベースライン（ラチェット管理用）。新規違反の追加をブロックし、是正完了に合わせて段階的に縮小する。",
-  "total_violations": 5,
-  "entries": [
-    {
-      "file": "AudioEffector.Domain/Entities/Album.cs",
-      "rule_id": "DOMAIN_UI_DEPENDENCY",
-      "count": 1
-    },
-    {
-      "file": "AudioEffector.Domain/Entities/Track.cs",
-      "rule_id": "DOMAIN_UI_DEPENDENCY",
-      "count": 1
-    },
-    {
-      "file": "AudioEffector.Domain/Entities/UserPlaylist.cs",
-      "rule_id": "DOMAIN_UI_DEPENDENCY",
-      "count": 3
-    }
-  ]
+  "total_violations": 0,
+  "entries": []
 }

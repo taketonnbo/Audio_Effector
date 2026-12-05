@@ -1,8 +1,6 @@
 using System;
 using System.Collections.Generic;
-using System.ComponentModel;
 using System.Linq;
-using System.Runtime.CompilerServices;
 using AudioEffector.Domain.ValueObjects;
 
 namespace AudioEffector.Domain.Entities;
@@ -10,17 +8,12 @@ namespace AudioEffector.Domain.Entities;
 /// <summary>
 /// アルバム（所属する楽曲の集約）を表すドメインエンティティ
 /// </summary>
-public class Album : INotifyPropertyChanged, IEquatable<Album>
+public class Album : IEquatable<Album>
 {
-    private readonly Dictionary<Track, WeakTrackOnDeviceSubscription> _trackSubscriptions = new();
+    private readonly List<Track> _tracks = new();
     private string _title = string.Empty;
     private string _artist = string.Empty;
     private uint _year;
-    private bool _isSelected;
-    private bool _isOnDevice;
-    private bool _isTracksExpanded;
-    private bool _suppressIsOnDeviceSync;
-    private List<Track> _tracks = new();
 
     /// <summary>
     /// アルバムを一意に識別するID
@@ -42,15 +35,7 @@ public class Album : INotifyPropertyChanged, IEquatable<Album>
     public string Title
     {
         get => _title;
-        set
-        {
-            if (_title != value)
-            {
-                _title = value;
-                OnPropertyChanged();
-                OnPropertyChanged(nameof(Name));
-            }
-        }
+        set => _title = value ?? string.Empty;
     }
 
     /// <summary>
@@ -59,14 +44,7 @@ public class Album : INotifyPropertyChanged, IEquatable<Album>
     public string Artist
     {
         get => _artist;
-        set
-        {
-            if (_artist != value)
-            {
-                _artist = value;
-                OnPropertyChanged();
-            }
-        }
+        set => _artist = value ?? string.Empty;
     }
 
     /// <summary>
@@ -75,43 +53,13 @@ public class Album : INotifyPropertyChanged, IEquatable<Album>
     public uint Year
     {
         get => _year;
-        set
-        {
-            if (_year != value)
-            {
-                _year = value;
-                OnPropertyChanged();
-            }
-        }
+        set => _year = value;
     }
 
     /// <summary>
-    /// アルバムに含まれるトラックのリスト
+    /// アルバムに含まれるトラックの読み取り専用コレクション
     /// </summary>
-    public List<Track> Tracks
-    {
-        get => _tracks;
-        set
-        {
-            UnsubscribeTracks(_tracks);
-            _tracks = value ?? new List<Track>();
-            SubscribeTracks(_tracks);
-            UpdateIsOnDeviceState();
-            OnPropertyChanged();
-            OnPropertyChanged(nameof(TrackCount));
-            OnPropertyChanged(nameof(TotalDuration));
-            OnPropertyChanged(nameof(TotalFileSizeBytes));
-            OnPropertyChanged(nameof(RepresentativeTrackFilePath));
-            OnPropertyChanged(nameof(ContainsHiRes));
-            OnPropertyChanged(nameof(ContainsLossless));
-        }
-    }
-
-    /// <summary>
-    /// カバーアート読み込み用の代表トラックファイルパス（トラックが空の場合は空文字）
-    /// </summary>
-    public string RepresentativeTrackFilePath =>
-        _tracks.FirstOrDefault(t => !t.FilePath.IsEmpty)?.FilePath.Value ?? string.Empty;
+    public IReadOnlyList<Track> Tracks => _tracks.AsReadOnly();
 
     /// <summary>
     /// トラック数
@@ -139,83 +87,6 @@ public class Album : INotifyPropertyChanged, IEquatable<Album>
     public bool ContainsLossless => _tracks.Any(t => t.IsLossless);
 
     /// <summary>
-    /// アルバムが選択されているかどうか
-    /// </summary>
-    public bool IsSelected
-    {
-        get => _isSelected;
-        set
-        {
-            if (value && _isOnDevice)
-            {
-                return;
-            }
-
-            if (_isSelected != value)
-            {
-                _isSelected = value;
-                OnPropertyChanged();
-
-                if (_tracks != null)
-                {
-                    foreach (var track in _tracks)
-                    {
-                        if (value)
-                        {
-                            if (!track.IsOnDevice)
-                            {
-                                track.IsSelected = true;
-                            }
-                        }
-                        else
-                        {
-                            track.IsSelected = false;
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    /// <summary>
-    /// アルバムがデバイス上に存在するかどうか（所属トラック全曲が転送済みの場合にtrue）
-    /// </summary>
-    public bool IsOnDevice
-    {
-        get => _isOnDevice;
-        set
-        {
-            if (_isOnDevice != value)
-            {
-                _isOnDevice = value;
-                OnPropertyChanged();
-
-                if (_isOnDevice && _isSelected)
-                {
-                    _isSelected = false;
-                    OnPropertyChanged(nameof(IsSelected));
-                }
-            }
-        }
-    }
-
-    /// <summary>
-    /// アルバム収録曲トレイ（ソケット）が展開されているかどうか
-    /// </summary>
-    public bool IsTracksExpanded
-    {
-        get => _isTracksExpanded;
-        set
-        {
-            if (_isTracksExpanded != value)
-            {
-                _isTracksExpanded = value;
-                OnPropertyChanged();
-            }
-        }
-    }
-
-    /// <summary>
     /// デフォルトコンストラクタ
     /// </summary>
     public Album()
@@ -237,9 +108,16 @@ public class Album : INotifyPropertyChanged, IEquatable<Album>
         _title = string.IsNullOrWhiteSpace(name) ? "Unknown Album" : name.Trim();
         _artist = string.IsNullOrWhiteSpace(artist) ? "Unknown Artist" : artist.Trim();
         _year = year;
-        _tracks = tracks != null ? new List<Track>(tracks) : new List<Track>();
-        SubscribeTracks(_tracks);
-        UpdateIsOnDeviceState();
+        if (tracks is not null)
+        {
+            foreach (var track in tracks)
+            {
+                if (track is not null)
+                {
+                    _tracks.Add(track);
+                }
+            }
+        }
     }
 
     /// <summary>
@@ -250,15 +128,6 @@ public class Album : INotifyPropertyChanged, IEquatable<Album>
     {
         ArgumentNullException.ThrowIfNull(track);
         _tracks.Add(track);
-        SubscribeTrack(track);
-        UpdateIsOnDeviceState();
-        OnPropertyChanged(nameof(Tracks));
-        OnPropertyChanged(nameof(TrackCount));
-        OnPropertyChanged(nameof(TotalDuration));
-        OnPropertyChanged(nameof(TotalFileSizeBytes));
-        OnPropertyChanged(nameof(RepresentativeTrackFilePath));
-        OnPropertyChanged(nameof(ContainsHiRes));
-        OnPropertyChanged(nameof(ContainsLossless));
     }
 
     /// <summary>
@@ -269,148 +138,30 @@ public class Album : INotifyPropertyChanged, IEquatable<Album>
     public bool RemoveTrack(Track track)
     {
         if (track is null) return false;
-        var removed = _tracks.Remove(track);
-        if (removed)
-        {
-            UnsubscribeTrack(track);
-            UpdateIsOnDeviceState();
-            OnPropertyChanged(nameof(Tracks));
-            OnPropertyChanged(nameof(TrackCount));
-            OnPropertyChanged(nameof(TotalDuration));
-            OnPropertyChanged(nameof(TotalFileSizeBytes));
-            OnPropertyChanged(nameof(RepresentativeTrackFilePath));
-            OnPropertyChanged(nameof(ContainsHiRes));
-            OnPropertyChanged(nameof(ContainsLossless));
-        }
-        return removed;
+        return _tracks.Remove(track);
     }
 
     /// <summary>
-    /// 所属トラックの IsOnDevice 状態を一括更新し、最後に 1 回だけアルバム全体の IsOnDevice 状態を再評価します。
+    /// 収録トラック一覧を指定されたコレクションで一括置換します
     /// </summary>
-    /// <param name="isOnDeviceEvaluator">各トラックがデバイス上に存在するかを返す判定関数</param>
-    public void ApplyTracksOnDeviceState(Func<Track, bool> isOnDeviceEvaluator)
+    /// <param name="tracks">新しい収録トラック一覧</param>
+    public void ReplaceTracks(IEnumerable<Track> tracks)
     {
-        ArgumentNullException.ThrowIfNull(isOnDeviceEvaluator);
-
-        _suppressIsOnDeviceSync = true;
-        try
-        {
-            foreach (var track in _tracks)
-            {
-                track.SetOnDevice(isOnDeviceEvaluator(track));
-            }
-        }
-        finally
-        {
-            _suppressIsOnDeviceSync = false;
-        }
-
-        UpdateIsOnDeviceState();
-    }
-
-    /// <summary>
-    /// 所属トラックの IsOnDevice 状態に基づき、アルバム全体の IsOnDevice 状態を更新します
-    /// </summary>
-    public void UpdateIsOnDeviceState()
-    {
-        IsOnDevice = _tracks.Count > 0 && _tracks.All(t => t.IsOnDevice);
-    }
-
-    private void SubscribeTracks(IEnumerable<Track> tracks)
-    {
+        ArgumentNullException.ThrowIfNull(tracks);
+        _tracks.Clear();
         foreach (var track in tracks)
         {
-            SubscribeTrack(track);
-        }
-    }
-
-    private void UnsubscribeTracks(IEnumerable<Track> tracks)
-    {
-        foreach (var track in tracks)
-        {
-            UnsubscribeTrack(track);
-        }
-    }
-
-    private void SubscribeTrack(Track track)
-    {
-        if (_trackSubscriptions.ContainsKey(track))
-        {
-            return;
-        }
-
-        _trackSubscriptions[track] = new WeakTrackOnDeviceSubscription(this, track);
-    }
-
-    private void UnsubscribeTrack(Track track)
-    {
-        if (_trackSubscriptions.Remove(track, out var subscription))
-        {
-            subscription.Detach();
-        }
-    }
-
-    private void OnTrackIsOnDeviceChanged()
-    {
-        if (_suppressIsOnDeviceSync)
-        {
-            return;
-        }
-
-        UpdateIsOnDeviceState();
-    }
-
-    /// <summary>
-    /// Album が GC 回収された後に Track.PropertyChanged からの強参照リークを防ぐ弱イベントブリッジ
-    /// </summary>
-    private sealed class WeakTrackOnDeviceSubscription
-    {
-        private readonly WeakReference<Album> _albumRef;
-        private readonly Track _track;
-
-        public WeakTrackOnDeviceSubscription(Album album, Track track)
-        {
-            _albumRef = new WeakReference<Album>(album);
-            _track = track;
-            _track.PropertyChanged += OnPropertyChanged;
-        }
-
-        public void Detach()
-        {
-            _track.PropertyChanged -= OnPropertyChanged;
-        }
-
-        private void OnPropertyChanged(object? sender, PropertyChangedEventArgs e)
-        {
-            if (e.PropertyName != nameof(Track.IsOnDevice))
-            {
-                return;
-            }
-
-            if (_albumRef.TryGetTarget(out var album))
-            {
-                album.OnTrackIsOnDeviceChanged();
-            }
-            else
-            {
-                _track.PropertyChanged -= OnPropertyChanged;
-            }
+            ArgumentNullException.ThrowIfNull(track);
+            _tracks.Add(track);
         }
     }
 
     /// <summary>
-    /// プロパティ値変更時に発生するイベント
+    /// 収録トラックをすべて削除します
     /// </summary>
-    public event PropertyChangedEventHandler? PropertyChanged;
-
-    /// <summary>
-    /// プロパティ変更通知を発行します
-    /// </summary>
-    /// <param name="propertyName">プロパティ名</param>
-    protected void OnPropertyChanged([CallerMemberName] string? propertyName = null)
+    public void ClearTracks()
     {
-        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
+        _tracks.Clear();
     }
 
     #region Equality Members
