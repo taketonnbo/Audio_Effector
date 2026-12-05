@@ -51,8 +51,8 @@
 
 | トークン名 | カラー見本 (Preview) | カラーコード (Dark / Light) | 用途 |
 | :--- | :---: | :--- | :--- |
-| `SurfacePanelBrush` | <span style="background-color:#141820;color:#F0F4F8;padding:2px 8px;border-radius:3px;border:1px solid #343E4E;">■ #CC141820</span> | `#CC141820` / `#CCFFFFFF` | サイドバー `RootBorder`（`SurfacePanelBorderStyle`）の半透明パネル背景（ホバー展開時に背後コンテンツ・背景画像を上品に透過、#754, #755） |
-| `SurfacePanelBorderBrush` | <span style="background-color:#141820;color:#F0F4F8;padding:2px 8px;border-radius:3px;border:1px solid #607088;">■ #24FFFFFF</span> | `#24FFFFFF` / `#1F000000` | 右端 `1px`（`BorderThickness="0,0,1,0"`）の繊細な半透明ハイライト境界線 |
+| `PanelBackgroundBrush` | <span style="background-color:#1B2028;color:#F0F4F8;padding:2px 8px;border-radius:3px;border:1px solid #343E4E;">■ #1B2028</span> | `#1B2028` / `#EAEAEA` | サイドバー `RootBorder` の不透明パネル背景（自動展開のオーバーレイ表示時を含め、全表示モードで背面コンテンツの透け込みを防止する不透明維持サーフェス、#842） |
+| `BorderBrush` | <span style="background-color:#1B2028;color:#343E4E;padding:2px 8px;border-radius:3px;border:2px solid #343E4E;">■ #343E4E</span> | `#343E4E` / `#CCCCCC` | 右端 `1px`（`BorderThickness="0,0,1,0"`）の不透明ペイン境界線（#842） |
 | `ControlBackgroundHighlightBrush` | <span style="background-color:#2F3746;color:#F0F4F8;padding:2px 8px;border-radius:3px;">■ #2F3746</span> | `#2F3746` / `#F0F0F0` | ナビゲーション項目のホバー・選択背景（不透明維持） |
 | `NeonCyanBrush` | <span style="background-color:#00FFFF;color:#161920;padding:2px 8px;border-radius:3px;">■ #00FFFF</span> | `#00FFFF` / `#0078D7` | 選択中左端 `4px` アクセントバーおよびアクティブ文字・アイコン |
 
@@ -84,3 +84,4 @@
 - テーマトークン同期（#746）: `SidebarControl.xaml` のアクセントライン・選択／ホバー前景色直書きを `NeonCyanBrush` へ統一。
 - 共通スタイル同期（#749）: SidebarControl.xaml の RootBorder へ SurfacePanelBorderStyle を適用。
 - アイコン統一（#734）: お気に入りタブ（`ViewType.Favorites`）のアイコンをハート型 `Path` から星型ベクター `Path`（24×24 viewBox、`SidebarIconStyle` / 選択時 `NeonCyanBrush`）へ統一。
+- 不透明背景統一（#842）: スライドモード（`AutoExpand`）展開時の背面コンテンツ透け込みを防止するため、`RootBorder` から `SurfacePanelBorderStyle` を外し、全モード共通の不透明維持トークン（`PanelBackgroundBrush` / `BorderBrush`）へ統一。
