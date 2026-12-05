@@ -135,7 +135,7 @@ public sealed class UiSettingsService : IUiSettingsService
     public void SaveSettings(UiSettings settings)
     {
         ArgumentNullException.ThrowIfNull(settings);
-        WriteSettings(_ => settings.Clone());
+        WriteSettingsDirect(settings.Clone());
     }
 
     /// <inheritdoc />
@@ -221,7 +221,7 @@ public sealed class UiSettingsService : IUiSettingsService
     public Task SaveSettingsAsync(UiSettings settings, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(settings);
-        return WriteSettingsAsync(_ => settings.Clone(), cancellationToken);
+        return WriteSettingsDirectAsync(settings.Clone(), cancellationToken);
     }
 
     /// <inheritdoc />
@@ -245,6 +245,52 @@ public sealed class UiSettingsService : IUiSettingsService
             _cachedSettings = null;
             _cachedMetadata = FileMetadataSnapshot.Missing;
             _hasCache = false;
+        }
+    }
+
+    private void WriteSettingsDirect(UiSettings settingsToSave)
+    {
+        try
+        {
+            using IDisposable fileLock = _fileLockHelper.AcquireLock(_settingsFilePath);
+            string json = JsonSerializer.Serialize(settingsToSave, _jsonOptions);
+            _fileLockHelper.WriteAllTextAtomic(_settingsFilePath, json);
+            FileMetadataSnapshot writtenMetadata = _fileLockHelper.GetFileMetadata(_settingsFilePath);
+
+            lock (_cacheLock)
+            {
+                _cachedSettings = settingsToSave.Clone();
+                _cachedMetadata = writtenMetadata;
+                _hasCache = true;
+            }
+        }
+        catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException)
+        {
+            System.Diagnostics.Trace.TraceWarning(ex.Message);
+        }
+    }
+
+    private async Task WriteSettingsDirectAsync(UiSettings settingsToSave, CancellationToken cancellationToken)
+    {
+        try
+        {
+            using IDisposable fileLock = await _fileLockHelper
+                .AcquireLockAsync(_settingsFilePath, cancellationToken: cancellationToken)
+                .ConfigureAwait(false);
+            string json = JsonSerializer.Serialize(settingsToSave, _jsonOptions);
+            await _fileLockHelper.WriteAllTextAtomicAsync(_settingsFilePath, json, cancellationToken).ConfigureAwait(false);
+            FileMetadataSnapshot writtenMetadata = _fileLockHelper.GetFileMetadata(_settingsFilePath);
+
+            lock (_cacheLock)
+            {
+                _cachedSettings = settingsToSave.Clone();
+                _cachedMetadata = writtenMetadata;
+                _hasCache = true;
+            }
+        }
+        catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException)
+        {
+            System.Diagnostics.Trace.TraceWarning(ex.Message);
         }
     }
 
@@ -302,7 +348,15 @@ public sealed class UiSettingsService : IUiSettingsService
     {
         if (File.Exists(_settingsFilePath))
         {
-            return ParseUiSettings(File.ReadAllText(_settingsFilePath));
+            try
+            {
+                return ParseUiSettings(File.ReadAllText(_settingsFilePath));
+            }
+            catch (JsonException ex)
+            {
+                System.Diagnostics.Trace.TraceWarning($"破損した UI 設定ファイルを既定値へフォールバックします: {ex.Message}");
+                return new UiSettings();
+            }
         }
 
         return TryMigrateFromLegacySettings(out UiSettings migrated)
@@ -314,8 +368,16 @@ public sealed class UiSettingsService : IUiSettingsService
     {
         if (File.Exists(_settingsFilePath))
         {
-            string json = await File.ReadAllTextAsync(_settingsFilePath, cancellationToken).ConfigureAwait(false);
-            return ParseUiSettings(json);
+            try
+            {
+                string json = await File.ReadAllTextAsync(_settingsFilePath, cancellationToken).ConfigureAwait(false);
+                return ParseUiSettings(json);
+            }
+            catch (JsonException ex)
+            {
+                System.Diagnostics.Trace.TraceWarning($"破損した UI 設定ファイルを既定値へフォールバックします: {ex.Message}");
+                return new UiSettings();
+            }
         }
 
         UiSettings? migrated = await TryMigrateFromLegacySettingsAsync(cancellationToken).ConfigureAwait(false);
