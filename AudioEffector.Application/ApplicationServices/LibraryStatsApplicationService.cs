@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
-using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
@@ -29,15 +28,15 @@ public sealed class LibraryStatsApplicationService
     private const string UnknownArtistName = "Unknown Artist";
     private const string UnknownAlbumName = "Unknown Album";
 
-    private static readonly (DayOfWeek Day, string ShortLabel, string FullLabel)[] OrderedDaysOfWeek =
+    private static readonly DayOfWeek[] OrderedDaysOfWeek =
     [
-        (DayOfWeek.Monday, "月", "月曜日"),
-        (DayOfWeek.Tuesday, "火", "火曜日"),
-        (DayOfWeek.Wednesday, "水", "水曜日"),
-        (DayOfWeek.Thursday, "木", "木曜日"),
-        (DayOfWeek.Friday, "金", "金曜日"),
-        (DayOfWeek.Saturday, "土", "土曜日"),
-        (DayOfWeek.Sunday, "日", "日曜日"),
+        DayOfWeek.Monday,
+        DayOfWeek.Tuesday,
+        DayOfWeek.Wednesday,
+        DayOfWeek.Thursday,
+        DayOfWeek.Friday,
+        DayOfWeek.Saturday,
+        DayOfWeek.Sunday,
     ];
 
     private readonly IListeningStatsRepository _repository;
@@ -269,7 +268,6 @@ public sealed class LibraryStatsApplicationService
             .Take(topCount)
             .ToList();
 
-        int maxTrackPlays = orderedTracks.Count > 0 ? orderedTracks[0].PlayCount : 0;
         var topTracks = orderedTracks
             .Select((item, idx) => new RankedTrackStat(
                 idx + 1,
@@ -280,8 +278,7 @@ public sealed class LibraryStatsApplicationService
                 item.Album,
                 item.PlayCount,
                 item.TotalListeningDuration,
-                item.LastPlayedAt,
-                CalculatePercent(item.PlayCount, maxTrackPlays)))
+                item.LastPlayedAt))
             .ToList();
 
         var artistGroups = normalizedStats
@@ -299,7 +296,7 @@ public sealed class LibraryStatsApplicationService
                     PlayCount = g.Sum(x => x.PlayCount),
                     TotalDuration = SumDurations(g.Select(x => x.TotalListeningDuration)),
                     UniqueTrackCount = g.Count(),
-                    RepresentativeFilePath = bestTrack.FilePath,
+                    RepresentativeTrackId = bestTrack.TrackId,
                 };
             })
             .OrderByDescending(x => x.PlayCount)
@@ -307,7 +304,6 @@ public sealed class LibraryStatsApplicationService
             .ThenBy(x => x.ArtistName, StringComparer.OrdinalIgnoreCase)
             .ToList();
 
-        int maxArtistPlays = artistGroups.Count > 0 ? artistGroups[0].PlayCount : 0;
         var topArtists = artistGroups
             .Take(topCount)
             .Select((item, idx) => new RankedArtistStat(
@@ -316,8 +312,7 @@ public sealed class LibraryStatsApplicationService
                 item.PlayCount,
                 item.TotalDuration,
                 item.UniqueTrackCount,
-                item.RepresentativeFilePath,
-                CalculatePercent(item.PlayCount, maxArtistPlays)))
+                item.RepresentativeTrackId))
             .ToList();
 
         var albumGroups = normalizedStats
@@ -336,7 +331,7 @@ public sealed class LibraryStatsApplicationService
                     PlayCount = g.Sum(x => x.PlayCount),
                     TotalDuration = SumDurations(g.Select(x => x.TotalListeningDuration)),
                     UniqueTrackCount = g.Count(),
-                    RepresentativeFilePath = bestTrack.FilePath,
+                    RepresentativeTrackId = bestTrack.TrackId,
                 };
             })
             .OrderByDescending(x => x.PlayCount)
@@ -345,7 +340,6 @@ public sealed class LibraryStatsApplicationService
             .ThenBy(x => x.ArtistName, StringComparer.OrdinalIgnoreCase)
             .ToList();
 
-        int maxAlbumPlays = albumGroups.Count > 0 ? albumGroups[0].PlayCount : 0;
         var topAlbums = albumGroups
             .Take(topCount)
             .Select((item, idx) => new RankedAlbumStat(
@@ -355,8 +349,7 @@ public sealed class LibraryStatsApplicationService
                 item.PlayCount,
                 item.TotalDuration,
                 item.UniqueTrackCount,
-                item.RepresentativeFilePath,
-                CalculatePercent(item.PlayCount, maxAlbumPlays)))
+                item.RepresentativeTrackId))
             .ToList();
 
         int totalPlays = normalizedStats.Sum(x => x.PlayCount);
@@ -424,7 +417,6 @@ public sealed class LibraryStatsApplicationService
             .Take(topCount)
             .ToList();
 
-        int maxPlays = grouped.Count > 0 ? grouped[0].PlayCount : 0;
         return grouped
             .Select((item, idx) => new RankedTrackStat(
                 idx + 1,
@@ -435,8 +427,7 @@ public sealed class LibraryStatsApplicationService
                 item.Album,
                 item.PlayCount,
                 item.TotalDuration,
-                item.LastPlayedAt,
-                CalculatePercent(item.PlayCount, maxPlays)))
+                item.LastPlayedAt))
             .ToList();
     }
 
@@ -458,7 +449,6 @@ public sealed class LibraryStatsApplicationService
                     .Select(tg => new
                     {
                         TrackId = tg.Key,
-                        FilePath = tg.First().FilePath,
                         Count = tg.Count(),
                         Latest = tg.Max(r => r.PlayedAt),
                     })
@@ -474,7 +464,7 @@ public sealed class LibraryStatsApplicationService
                     PlayCount = g.Count(),
                     TotalDuration = SumDurations(g.Select(r => r.Duration)),
                     UniqueTrackCount = g.Select(r => r.TrackId).Distinct().Count(),
-                    RepresentativeFilePath = repTrack.FilePath,
+                    RepresentativeTrackId = repTrack.TrackId,
                 };
             })
             .OrderByDescending(x => x.PlayCount)
@@ -483,7 +473,6 @@ public sealed class LibraryStatsApplicationService
             .Take(topCount)
             .ToList();
 
-        int maxPlays = grouped.Count > 0 ? grouped[0].PlayCount : 0;
         return grouped
             .Select((item, idx) => new RankedArtistStat(
                 idx + 1,
@@ -491,8 +480,7 @@ public sealed class LibraryStatsApplicationService
                 item.PlayCount,
                 item.TotalDuration,
                 item.UniqueTrackCount,
-                item.RepresentativeFilePath,
-                CalculatePercent(item.PlayCount, maxPlays)))
+                item.RepresentativeTrackId))
             .ToList();
     }
 
@@ -514,7 +502,6 @@ public sealed class LibraryStatsApplicationService
                     .Select(tg => new
                     {
                         TrackId = tg.Key,
-                        FilePath = tg.First().FilePath,
                         Count = tg.Count(),
                         Latest = tg.Max(r => r.PlayedAt),
                     })
@@ -531,7 +518,7 @@ public sealed class LibraryStatsApplicationService
                     PlayCount = g.Count(),
                     TotalDuration = SumDurations(g.Select(r => r.Duration)),
                     UniqueTrackCount = g.Select(r => r.TrackId).Distinct().Count(),
-                    RepresentativeFilePath = repTrack.FilePath,
+                    RepresentativeTrackId = repTrack.TrackId,
                 };
             })
             .OrderByDescending(x => x.PlayCount)
@@ -541,7 +528,6 @@ public sealed class LibraryStatsApplicationService
             .Take(topCount)
             .ToList();
 
-        int maxPlays = grouped.Count > 0 ? grouped[0].PlayCount : 0;
         return grouped
             .Select((item, idx) => new RankedAlbumStat(
                 idx + 1,
@@ -550,8 +536,7 @@ public sealed class LibraryStatsApplicationService
                 item.PlayCount,
                 item.TotalDuration,
                 item.UniqueTrackCount,
-                item.RepresentativeFilePath,
-                CalculatePercent(item.PlayCount, maxPlays)))
+                item.RepresentativeTrackId))
             .ToList();
     }
 
@@ -704,24 +689,11 @@ public sealed class LibraryStatsApplicationService
             rawBuckets.Add((day, metrics.Count, metrics.Duration));
         }
 
-        int maxPlays = rawBuckets.Count > 0 ? rawBuckets.Max(b => b.Count) : 0;
-        bool useShortDayLabel = rawBuckets.Count <= 7;
-
         return rawBuckets
-            .Select(b =>
-            {
-                string label = useShortDayLabel
-                    ? string.Format(CultureInfo.InvariantCulture, "{0:MM/dd}", b.Date)
-                    : string.Format(CultureInfo.InvariantCulture, "{0:M/d}", b.Date);
-                string detailLabel = string.Format(CultureInfo.InvariantCulture, "{0:yyyy/MM/dd}", b.Date);
-                return new ListeningTrendPoint(
-                    label,
-                    detailLabel,
-                    b.Date,
-                    b.Count,
-                    b.Duration,
-                    CalculateRatio(b.Count, maxPlays));
-            })
+            .Select(b => new ListeningTrendPoint(
+                b.Date,
+                b.Count,
+                b.Duration))
             .ToList();
     }
 
@@ -791,15 +763,11 @@ public sealed class LibraryStatsApplicationService
             rawBuckets.Add((m, metrics.Count, metrics.Duration));
         }
 
-        int maxPlays = rawBuckets.Count > 0 ? rawBuckets.Max(b => b.Count) : 0;
         return rawBuckets
             .Select(b => new ListeningTrendPoint(
-                string.Format(CultureInfo.InvariantCulture, "{0}月", b.MonthStart.Month),
-                string.Format(CultureInfo.InvariantCulture, "{0:yyyy年M月}", b.MonthStart),
                 b.MonthStart,
                 b.Count,
-                b.Duration,
-                CalculateRatio(b.Count, maxPlays)))
+                b.Duration))
             .ToList();
     }
 
@@ -826,50 +794,25 @@ public sealed class LibraryStatsApplicationService
         var hourlyBuckets = new List<ListeningHabitBucket>(24);
         for (int hour = 0; hour < 24; hour++)
         {
-            string label = hour.ToString(CultureInfo.InvariantCulture);
-            string detail = string.Format(CultureInfo.InvariantCulture, "{0:00}:00〜{0:00}:59", hour);
             hourlyBuckets.Add(new ListeningHabitBucket(
                 hour,
-                label,
-                detail,
                 hourlyCounts[hour],
                 hourlyDurations[hour],
-                CalculateRatio(hourlyCounts[hour], maxHourly),
                 peakHour.HasValue && peakHour.Value == hour));
         }
 
         int maxDow = dowCounts.Max();
         int peakDowIdx = maxDow > 0 ? Array.IndexOf(dowCounts, maxDow) : -1;
-        DayOfWeek? peakDayOfWeek = peakDowIdx >= 0 ? OrderedDaysOfWeek[peakDowIdx].Day : null;
+        DayOfWeek? peakDayOfWeek = peakDowIdx >= 0 ? OrderedDaysOfWeek[peakDowIdx] : null;
         var dowBuckets = new List<ListeningHabitBucket>(7);
         for (int i = 0; i < OrderedDaysOfWeek.Length; i++)
         {
-            var (_, shortLabel, fullLabel) = OrderedDaysOfWeek[i];
             dowBuckets.Add(new ListeningHabitBucket(
                 i,
-                shortLabel,
-                fullLabel,
                 dowCounts[i],
                 dowDurations[i],
-                CalculateRatio(dowCounts[i], maxDow),
                 peakDowIdx == i));
         }
-
-        string hourlyInsight = peakHour.HasValue
-            ? string.Format(
-                CultureInfo.InvariantCulture,
-                "{0:00}:00 台が最もよく聴かれています（{1:N0} 回）",
-                peakHour.Value,
-                maxHourly)
-            : "再生データが蓄積されると、よく聴く時間帯の傾向が表示されます。";
-
-        string dowInsight = peakDowIdx >= 0
-            ? string.Format(
-                CultureInfo.InvariantCulture,
-                "{0}が最もよく聴かれています（{1:N0} 回）",
-                OrderedDaysOfWeek[peakDowIdx].FullLabel,
-                maxDow)
-            : "再生データが蓄積されると、よく聴く曜日の傾向が表示されます。";
 
         return new ListeningHabitDistribution(
             hourlyBuckets,
@@ -877,16 +820,8 @@ public sealed class LibraryStatsApplicationService
             peakHour,
             maxHourly,
             peakDayOfWeek,
-            maxDow,
-            hourlyInsight,
-            dowInsight);
+            maxDow);
     }
-
-    private static double CalculatePercent(int count, int maxCount) =>
-        maxCount > 0 ? Math.Clamp(count * 100.0 / maxCount, 0.0, 100.0) : 0.0;
-
-    private static double CalculateRatio(int count, int maxCount) =>
-        maxCount > 0 ? Math.Clamp((double)count / maxCount, 0.0, 1.0) : 0.0;
 
     private static TimeSpan SumDurations(IEnumerable<TimeSpan> durations)
     {
