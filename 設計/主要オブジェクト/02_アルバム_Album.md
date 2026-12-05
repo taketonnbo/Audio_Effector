@@ -26,15 +26,15 @@
 | **Title / Name** | `string` | アルバムタイトル名 | ○ | ○ | `Album.Title`, `Album.Name` |
 | **Artist** | `string` | アルバムアーティスト名 | ○ | ○ | `Album.Artist` |
 | **Year** | `uint` | リリース年 | - | ○ | `Album.Year` |
-| **RepresentativeTrackFilePath** | `string` | アート遅延読込用の代表トラックファイルパス（カバーアートは Presentation 層の `AlbumArtLoader.SourcePath` / `AlbumDetailViewModel.CoverImage` で非同期読込） | ○ (`AlbumArtLoader`) | ○ | `Album.RepresentativeTrackFilePath` |
-| **Tracks** | `List<Track>` | 所属楽曲リスト | - | ○ (インライン展開リスト) | `Album.Tracks` |
+| **RepresentativeTrackFilePath** | `string` | アート遅延読込用の代表トラックファイルパス（※Presentation 層の `AlbumItemViewModel` / `TrackDisplayFormatter` へ分離、#811。カバーアートは `AlbumArtLoader.SourcePath` / `AlbumDetailViewModel.CoverImage` で非同期読込） | ○ (`AlbumArtLoader`) | ○ | `AlbumItemViewModel.RepresentativeTrackFilePath` |
+| **Tracks** | `IReadOnlyList<Track>` | 所属楽曲の読み取り専用コレクション（変更は `AddTrack` / `RemoveTrack` / `ReplaceTracks` / `ClearTracks` ドメインメソッド経由、#811） | - | ○ (インライン展開リスト) | `Album.Tracks` |
 | **TrackCount** | `int` | 収録楽曲数 | ○ (アーティスト画面等) | ○ (トレイヘッダー等) | `Album.TrackCount` |
 | **TotalDuration** | `TimeSpan` | アルバム総再生時間 | - | ○ | `Album.TotalDuration` |
 | **TotalFileSizeBytes** | `long` | 所属トラックのファイルサイズ合計（バイト、`FileSizeBytes == null` は `0L` 扱い、データサイズソートに使用、#798） | - | - | `Album.TotalFileSizeBytes` |
 | **ContainsHiRes / ContainsLossless** | `bool` | ハイレゾ / ロスレス楽曲を含むか | ○ (音質バッジ) | ○ | `Album.ContainsHiRes`, `Album.ContainsLossless` |
-| **IsOnDevice** | `bool` | 接続機器に全収録曲が転送済みか | ○ (機器転送選択時グレーアウト) | - | `Album.IsOnDevice` |
-| **IsSelected** | `bool` | 機器転送選択モード時の選択状態（配下トラックと連動） | ○ (CheckBox) | - | `Album.IsSelected` |
-| **IsTracksExpanded** | `bool` | トラック展開中かどうか（グリッド時は単一排他展開） | ○ | - | `Album.IsTracksExpanded` |
+| **IsOnDevice** | `bool` | 接続機器に全収録曲が転送済みか（※Presentation 層の `AlbumItemViewModel` で管理、#811） | ○ (機器転送選択時グレーアウト) | - | `AlbumItemViewModel.IsOnDevice` |
+| **IsSelected** | `bool` | 機器転送選択モード時の選択状態（配下トラックと連動。※Presentation 層の `AlbumItemViewModel` で管理、#811） | ○ (CheckBox) | - | `AlbumItemViewModel.IsSelected` |
+| **IsTracksExpanded** | `bool` | トラック展開中かどうか（グリッド時は単一排他展開。※Presentation 層の `AlbumItemViewModel` で管理、#811） | ○ | - | `AlbumItemViewModel.IsTracksExpanded` |
 | **BitrateDisplay / FormatDisplay / DateAdded** | 各種 | 代表ビットレート・フォーマット表示・追加日時 | - | - | 拡張構想 (#188 / #233) |
 
 ## 4. アクション（操作）定義

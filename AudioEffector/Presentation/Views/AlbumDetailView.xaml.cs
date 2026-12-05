@@ -146,7 +146,8 @@ public partial class AlbumDetailView : UserControl
             return;
         }
 
-        if (sender is FrameworkElement { DataContext: AudioEffector.Domain.Entities.Track track } &&
+        if (sender is FrameworkElement fe &&
+            LibraryViewModel.UnwrapTrack(fe.DataContext) is { } track &&
             DataContext is AlbumDetailViewModel viewModel &&
             viewModel.PlayTrackCommand.CanExecute(track))
         {

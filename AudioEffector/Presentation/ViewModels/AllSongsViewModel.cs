@@ -174,7 +174,7 @@ public sealed class AllSongsViewModel : ViewModelBase, IDisposable
             if (SetProperty(ref _selectedTrack, value))
             {
                 var matchedRow = value != null
-                    ? DisplayTracks.FirstOrDefault(row => ReferenceEquals(row.Track, value))
+                    ? DisplayTracks.FirstOrDefault(row => ReferenceEquals(row.Model, value))
                     : null;
                 if (!Equals(_selectedTrackItem, matchedRow))
                 {
@@ -195,7 +195,7 @@ public sealed class AllSongsViewModel : ViewModelBase, IDisposable
         {
             if (SetProperty(ref _selectedTrackItem, value))
             {
-                var nextTrack = value?.Track;
+                var nextTrack = value?.Model;
                 if (!ReferenceEquals(_selectedTrack, nextTrack))
                 {
                     _selectedTrack = nextTrack;
@@ -316,7 +316,8 @@ public sealed class AllSongsViewModel : ViewModelBase, IDisposable
         DeleteTrackCommand = new RelayCommand(param => _libraryViewModel.DeleteTrackCommand.Execute(param));
         GenerateLrcCommand = new RelayCommand(param =>
         {
-            if (param is Track track)
+            var track = LibraryViewModel.UnwrapTrack(param);
+            if (track != null)
             {
                 GenerateLrcRequested?.Invoke(track);
             }
@@ -404,7 +405,7 @@ public sealed class AllSongsViewModel : ViewModelBase, IDisposable
         for (int i = 0; i < sorted.Count; i++)
         {
             var track = sorted[i];
-            var row = new AllSongsTrackItem(i + 1, track);
+            var row = new AllSongsTrackItem(i + 1, _libraryViewModel.GetOrCreateTrackItem(track));
             displayRows.Add(row);
 
             if (_selectedTrack != null && ReferenceEquals(track, _selectedTrack))
@@ -488,7 +489,8 @@ public sealed class AllSongsViewModel : ViewModelBase, IDisposable
     /// <param name="parameter">再生対象のトラック</param>
     public void PlayTrack(object? parameter)
     {
-        if (parameter is not Track track)
+        var track = LibraryViewModel.UnwrapTrack(parameter);
+        if (track is null)
         {
             return;
         }
@@ -506,7 +508,8 @@ public sealed class AllSongsViewModel : ViewModelBase, IDisposable
 
     private void EnqueueSingle(object? parameter, bool playNext)
     {
-        if (parameter is not Track track)
+        var track = LibraryViewModel.UnwrapTrack(parameter);
+        if (track is null)
         {
             return;
         }

@@ -771,13 +771,13 @@
                             <!-- Quality Info (Hi-Res Text Badge without extra icons) -->
                             <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
                                 <Border Style="{DynamicResource FormatBadgeBorderStyle}"
-                                        Tag="{Binding CurrentTrack.QualityLabel, TargetNullValue='', FallbackValue=''}"
+                                        Tag="{Binding CurrentTrackItem.QualityLabel, TargetNullValue='', FallbackValue=''}"
                                         BorderThickness="0"
                                         Padding="5,1"
                                         Margin="0,0,6,0">
-                                    <TextBlock Text="{Binding CurrentTrack.QualityLabel}" FontSize="9" Foreground="{DynamicResource HiResBadgeBrush}" FontWeight="Bold"/>
+                                    <TextBlock Text="{Binding CurrentTrackItem.QualityLabel}" FontSize="9" Foreground="{DynamicResource HiResBadgeBrush}" FontWeight="Bold"/>
                                 </Border>
-                                <TextBlock Text="{Binding CurrentTrack.QualityInfo}" FontSize="10" Foreground="{DynamicResource MutedTextForegroundBrush}" VerticalAlignment="Center" FontFamily="Consolas"/>
+                                <TextBlock Text="{Binding CurrentTrackItem.QualityInfo}" FontSize="10" Foreground="{DynamicResource MutedTextForegroundBrush}" VerticalAlignment="Center" FontFamily="Consolas"/>
                             </StackPanel>
                         </StackPanel>
 
@@ -816,7 +816,7 @@
                                                 <Style TargetType="Path">
                                                     <Setter Property="Fill" Value="{DynamicResource MutedTextForegroundBrush}"/>
                                                     <Style.Triggers>
-                                                        <DataTrigger Binding="{Binding CurrentTrack.IsFavorite}" Value="True">
+                                                        <DataTrigger Binding="{Binding CurrentTrackItem.IsFavorite}" Value="True">
                                                             <Setter Property="Fill" Value="{DynamicResource NeonCyanBrush}"/>
                                                         </DataTrigger>
                                                     </Style.Triggers>
@@ -989,7 +989,7 @@
                                 </StackPanel>
 
                                 <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                                <ItemsControl ItemsSource="{Binding PlaybackListTracks}" AlternationCount="999" HorizontalContentAlignment="Stretch">
+                                <ItemsControl ItemsSource="{Binding PlaybackListTrackItems}" AlternationCount="999" HorizontalContentAlignment="Stretch">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate>
                                             <Border x:Name="RootItemBorder" 
@@ -1172,13 +1172,13 @@
                             <!-- Quality Info -->
                             <StackPanel Orientation="Horizontal" Margin="0,3,0,0">
                                 <Border Style="{DynamicResource FormatBadgeBorderStyle}"
-                                        Tag="{Binding CurrentTrack.QualityLabel, TargetNullValue='', FallbackValue=''}"
+                                        Tag="{Binding CurrentTrackItem.QualityLabel, TargetNullValue='', FallbackValue=''}"
                                         BorderThickness="0"
                                         Padding="4,1"
                                         Margin="0,0,6,0">
-                                    <TextBlock Text="{Binding CurrentTrack.QualityLabel}" FontSize="8" Foreground="{DynamicResource HiResBadgeBrush}" FontWeight="Bold"/>
+                                    <TextBlock Text="{Binding CurrentTrackItem.QualityLabel}" FontSize="8" Foreground="{DynamicResource HiResBadgeBrush}" FontWeight="Bold"/>
                                 </Border>
-                                <TextBlock Text="{Binding CurrentTrack.QualityInfo}" FontSize="9" Foreground="{DynamicResource MutedTextForegroundBrush}" VerticalAlignment="Center" FontFamily="Consolas"/>
+                                <TextBlock Text="{Binding CurrentTrackItem.QualityInfo}" FontSize="9" Foreground="{DynamicResource MutedTextForegroundBrush}" VerticalAlignment="Center" FontFamily="Consolas"/>
                             </StackPanel>
                         </StackPanel>
                     </Grid>
@@ -1291,7 +1291,7 @@
                                         <Style TargetType="Path">
                                             <Setter Property="Fill" Value="{DynamicResource MutedTextForegroundBrush}"/>
                                             <Style.Triggers>
-                                                <DataTrigger Binding="{Binding CurrentTrack.IsFavorite}" Value="True">
+                                                <DataTrigger Binding="{Binding CurrentTrackItem.IsFavorite}" Value="True">
                                                     <Setter Property="Fill" Value="{DynamicResource NeonCyanBrush}"/>
                                                 </DataTrigger>
                                             </Style.Triggers>

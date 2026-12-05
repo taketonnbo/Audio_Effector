@@ -47,7 +47,7 @@ public partial class ArtistsView : UserControl
 
         // お気に入りボタン・スクロールバー・余白のダブルクリックによる誤再生を防止
         var item = FindClickedListBoxItem(e.OriginalSource as DependencyObject);
-        if (item?.DataContext is AudioEffector.Domain.Entities.Track track &&
+        if (LibraryViewModel.UnwrapTrack(item?.DataContext) is { } track &&
             viewModel.PlayTrackCommand.CanExecute(track))
         {
             viewModel.PlayTrackCommand.Execute(track);

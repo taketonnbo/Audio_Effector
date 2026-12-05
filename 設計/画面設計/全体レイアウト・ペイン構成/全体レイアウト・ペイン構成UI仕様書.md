@@ -120,3 +120,5 @@
 
 - レイヤー境界分離同期（#820）: `MainViewModel` から Infrastructure 具象クラス直接生成・`TagLib`・直接ファイルシステム操作を撤廃し、`AppCompositionRoot` / `IMetadataExtractor` / `IFileSystemService` 経由へ統一（UI レイアウト仕様への変更なし）。
 - UI設定分離同期（#815）: `MainViewModel` / `MainWindow` のレイアウト・サイドバー・最前面・パンくず・ステータスバー・タブ背景・ショートカット設定を Presentation 層 `IUiSettingsService`（`UiSettings` / `ui_settings.json`）へ分離（UI レイアウト仕様への変更なし）。
+
+- エンティティ UI 関心事分離同期（#811）: `MainWindow.xaml` の再生中楽曲バッジ・音質情報・お気に入り表示を `MainViewModel.CurrentTrackItem` へ、右側トラック一覧を `PlaybackListTrackItems`（`TrackItemViewModel`）へ移行（レイアウト・操作仕様に変更なし）。

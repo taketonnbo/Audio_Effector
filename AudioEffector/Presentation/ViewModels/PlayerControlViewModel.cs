@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.Collections.Specialized;
 using System.IO;
 using System.Linq;
 using System.Threading;
@@ -68,10 +69,15 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
     private const int MaxHistoryCount = 100;
     private ObservableCollection<Track> _playQueue = new();
     private ObservableCollection<Track> _userQueue = new();
+    private ObservableCollection<TrackItemViewModel> _userQueueItems = new();
     private ObservableCollection<Track> _albumQueue = new();
+    private ObservableCollection<TrackItemViewModel> _albumQueueItems = new();
     private ObservableCollection<Track> _playHistory = new();
+    private ObservableCollection<TrackItemViewModel> _playHistoryItems = new();
     private int _selectedQueueTabIndex;
     private ObservableCollection<Track> _playbackListTracks = new();
+    private ObservableCollection<TrackItemViewModel> _playbackListTrackItems = new();
+    private Func<Track, TrackItemViewModel>? _trackItemResolver;
     private string _playbackListName = "No Album Selected";
     private string _playbackListSubtitle = string.Empty;
     private string _albumQueueSourceName = string.Empty;
@@ -423,12 +429,30 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
         get => _userQueue;
         set
         {
-            if (SetProperty(ref _userQueue, value))
+            var previous = _userQueue;
+            var next = value ?? new ObservableCollection<Track>();
+            if (SetProperty(ref _userQueue, next))
             {
+                if (previous != null)
+                {
+                    previous.CollectionChanged -= OnUserQueueCollectionChanged;
+                }
+
+                _userQueue.CollectionChanged += OnUserQueueCollectionChanged;
+                RebuildUserQueueItems();
                 OnPropertyChanged(nameof(HasUserQueue));
                 OnPropertyChanged(nameof(UserQueueCountText));
             }
         }
+    }
+
+    /// <summary>
+    /// ユーザーが手動で追加した予約キューの表示用 ViewModel コレクション
+    /// </summary>
+    public ObservableCollection<TrackItemViewModel> UserQueueItems
+    {
+        get => _userQueueItems;
+        private set => SetProperty(ref _userQueueItems, value);
     }
 
     /// <summary>
@@ -439,12 +463,31 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
         get => _albumQueue;
         set
         {
-            if (SetProperty(ref _albumQueue, value))
+            var previous = _albumQueue;
+            var next = value ?? new ObservableCollection<Track>();
+            if (SetProperty(ref _albumQueue, next))
             {
+                if (previous != null)
+                {
+                    previous.CollectionChanged -= OnAlbumQueueCollectionChanged;
+                }
+
+                _albumQueue.CollectionChanged += OnAlbumQueueCollectionChanged;
+                RebuildAlbumQueueItems();
+                OnPropertyChanged(nameof(HasAlbumQueue));
                 OnPropertyChanged(nameof(AlbumQueueCountText));
                 OnPropertyChanged(nameof(AlbumQueueTitle));
             }
         }
+    }
+
+    /// <summary>
+    /// アルバムから引き続いて再生される予定のキューの表示用 ViewModel コレクション
+    /// </summary>
+    public ObservableCollection<TrackItemViewModel> AlbumQueueItems
+    {
+        get => _albumQueueItems;
+        private set => SetProperty(ref _albumQueueItems, value);
     }
 
     /// <summary>
@@ -510,7 +553,30 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
     public ObservableCollection<Track> PlayHistory
     {
         get => _playHistory;
-        set => SetProperty(ref _playHistory, value);
+        set
+        {
+            var previous = _playHistory;
+            var next = value ?? new ObservableCollection<Track>();
+            if (SetProperty(ref _playHistory, next))
+            {
+                if (previous != null)
+                {
+                    previous.CollectionChanged -= OnPlayHistoryCollectionChanged;
+                }
+
+                _playHistory.CollectionChanged += OnPlayHistoryCollectionChanged;
+                RebuildPlayHistoryItems();
+            }
+        }
+    }
+
+    /// <summary>
+    /// 再生終了した楽曲の履歴表示用 ViewModel コレクション（直近100件、最新が先頭）
+    /// </summary>
+    public ObservableCollection<TrackItemViewModel> PlayHistoryItems
+    {
+        get => _playHistoryItems;
+        private set => SetProperty(ref _playHistoryItems, value);
     }
 
     /// <summary>
@@ -541,6 +607,22 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
     }
 
     /// <summary>
+    /// 共有 <see cref="TrackItemViewModel"/> を解決するリゾルバ（通常は <see cref="LibraryViewModel.GetOrCreateTrackItem"/>）
+    /// </summary>
+    public Func<Track, TrackItemViewModel>? TrackItemResolver
+    {
+        get => _trackItemResolver;
+        set
+        {
+            _trackItemResolver = value;
+            RebuildPlaybackListTrackItems();
+            RebuildUserQueueItems();
+            RebuildAlbumQueueItems();
+            RebuildPlayHistoryItems();
+        }
+    }
+
+    /// <summary>
     /// 現在画面右ペインに表示されているトラックのコレクション
     /// </summary>
     public ObservableCollection<Track> PlaybackListTracks
@@ -550,11 +632,83 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
         {
             if (SetProperty(ref _playbackListTracks, value))
             {
+                RebuildPlaybackListTrackItems();
                 SyncTrackPlayingStates(_currentTrack);
                 OnPropertyChanged(nameof(PlaybackListTracksCountText));
             }
         }
     }
+
+    /// <summary>
+    /// 現在画面右ペインに表示されているトラックの表示用 ViewModel コレクション
+    /// </summary>
+    public ObservableCollection<TrackItemViewModel> PlaybackListTrackItems
+    {
+        get => _playbackListTrackItems;
+        private set => SetProperty(ref _playbackListTrackItems, value);
+    }
+
+    private void RebuildPlaybackListTrackItems()
+    {
+        PlaybackListTrackItems = BuildTrackItemCollection(_playbackListTracks);
+    }
+
+    private void RebuildUserQueueItems()
+    {
+        UserQueueItems = BuildTrackItemCollection(_userQueue);
+    }
+
+    private void RebuildAlbumQueueItems()
+    {
+        AlbumQueueItems = BuildTrackItemCollection(_albumQueue);
+    }
+
+    private void RebuildPlayHistoryItems()
+    {
+        PlayHistoryItems = BuildTrackItemCollection(_playHistory);
+    }
+
+    private ObservableCollection<TrackItemViewModel> BuildTrackItemCollection(ObservableCollection<Track>? source)
+    {
+        if (source == null || source.Count == 0)
+        {
+            return new ObservableCollection<TrackItemViewModel>();
+        }
+
+        var items = new ObservableCollection<TrackItemViewModel>();
+        foreach (var track in source)
+        {
+            if (track != null)
+            {
+                items.Add(ResolveTrackItem(track));
+            }
+        }
+
+        return items;
+    }
+
+    private void OnUserQueueCollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
+    {
+        RebuildUserQueueItems();
+        OnPropertyChanged(nameof(HasUserQueue));
+        OnPropertyChanged(nameof(UserQueueCountText));
+    }
+
+    private void OnAlbumQueueCollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
+    {
+        RebuildAlbumQueueItems();
+        OnPropertyChanged(nameof(HasAlbumQueue));
+        OnPropertyChanged(nameof(AlbumQueueCountText));
+        OnPropertyChanged(nameof(AlbumQueueTitle));
+    }
+
+    private void OnPlayHistoryCollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
+    {
+        RebuildPlayHistoryItems();
+    }
+
+    private TrackItemViewModel ResolveTrackItem(Track track) =>
+        _trackItemResolver?.Invoke(track) ?? new TrackItemViewModel(track);
 
     /// <summary>
     /// トラックリストの総曲数表示文字列
@@ -790,6 +944,9 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
         });
 
         // イベント購読登録
+        _userQueue.CollectionChanged += OnUserQueueCollectionChanged;
+        _albumQueue.CollectionChanged += OnAlbumQueueCollectionChanged;
+        _playHistory.CollectionChanged += OnPlayHistoryCollectionChanged;
         _eventBus.Subscribe<TrackChangedEvent>(HandleAsync);
         _eventBus.Subscribe<PlaybackStateChangedEvent>(HandleAsync);
         _eventBus.Subscribe<VolumeChangedEvent>(HandleAsync);
@@ -937,7 +1094,7 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
     /// <param name="obj">再生対象のトラック</param>
     public void PlayTrack(object? obj)
     {
-        if (obj is not Track track) return;
+        if (LibraryViewModel.UnwrapTrack(obj) is not Track track) return;
 
         // 同一トラックなら再生/一時停止をトグル（キューを再構築しない）
         if (CurrentTrack != null && IsSameTrack(CurrentTrack, track))
@@ -961,7 +1118,7 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
     /// <param name="obj">挿入対象のトラック</param>
     public void PlayNext(object? obj)
     {
-        if (obj is not Track track) return;
+        if (LibraryViewModel.UnwrapTrack(obj) is not Track track) return;
         _audioService.EnqueueTracks(new[] { track }, playNext: true);
         _toastService?.ShowInfo($"「{track.Title}」を次に再生に追加しました");
     }
@@ -972,7 +1129,7 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
     /// <param name="obj">追加対象のトラック</param>
     public void EnqueueTrack(object? obj)
     {
-        if (obj is not Track track) return;
+        if (LibraryViewModel.UnwrapTrack(obj) is not Track track) return;
         _audioService.EnqueueTracks(new[] { track }, playNext: false);
         _toastService?.ShowInfo($"「{track.Title}」を再生キューに追加しました");
     }
@@ -983,7 +1140,7 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
     /// <param name="obj">再生対象のトラック</param>
     public void PlayFromQueue(object? obj)
     {
-        if (obj is not Track track) return;
+        if (LibraryViewModel.UnwrapTrack(obj) is not Track track) return;
 
         if (track == CurrentTrack)
         {
@@ -1001,7 +1158,7 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
     /// <param name="obj">削除対象のトラック</param>
     public void RemoveFromQueue(object? obj)
     {
-        if (obj is not Track track) return;
+        if (LibraryViewModel.UnwrapTrack(obj) is not Track track) return;
 
         bool isCurrent = CurrentTrack != null && IsSameTrack(CurrentTrack, track);
         int oldIndex = PlayQueue.IndexOf(track);
@@ -1122,7 +1279,7 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
     /// <param name="obj">削除対象のトラック</param>
     public void RemoveFromHistory(object? obj)
     {
-        if (obj is not Track track) return;
+        if (LibraryViewModel.UnwrapTrack(obj) is not Track track) return;
         PlayHistory.Remove(track);
     }
 
@@ -1132,7 +1289,7 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
     /// <param name="obj">再生対象のトラック</param>
     public void PlayFromHistory(object? obj)
     {
-        if (obj is not Track track) return;
+        if (LibraryViewModel.UnwrapTrack(obj) is not Track track) return;
 
         SelectedQueueTabIndex = 0;
         _audioService.PlayTrack(track, insertAtBeginning: true);
@@ -1603,29 +1760,53 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
     /// <param name="currentTrack">現在再生中のトラック（未再生または停止時は null）</param>
     public void SyncTrackPlayingStates(Track? currentTrack)
     {
-        if (PlaybackListTracks != null)
+        if (_playbackListTrackItems != null)
         {
-            foreach (var track in PlaybackListTracks)
+            foreach (var trackItem in _playbackListTrackItems)
             {
-                if (track == null) continue;
-                bool shouldBePlaying = currentTrack != null && IsSameTrack(track, currentTrack);
-                if (track.IsPlaying != shouldBePlaying)
+                if (trackItem == null) continue;
+                bool shouldBePlaying = currentTrack != null && IsSameTrack(trackItem.Model, currentTrack);
+                if (trackItem.IsPlaying != shouldBePlaying)
                 {
-                    track.SetPlaying(shouldBePlaying);
+                    trackItem.SetPlaying(shouldBePlaying);
                 }
             }
         }
 
-        if (PlayQueue != null)
+        if (PlaybackListTracks != null && _trackItemResolver != null)
+        {
+            foreach (var track in PlaybackListTracks)
+            {
+                if (track == null) continue;
+                var item = _trackItemResolver(track);
+                bool shouldBePlaying = currentTrack != null && IsSameTrack(track, currentTrack);
+                if (item.IsPlaying != shouldBePlaying)
+                {
+                    item.SetPlaying(shouldBePlaying);
+                }
+            }
+        }
+
+        if (PlayQueue != null && _trackItemResolver != null)
         {
             foreach (var track in PlayQueue)
             {
                 if (track == null) continue;
+                var item = _trackItemResolver(track);
                 bool shouldBePlaying = currentTrack != null && IsSameTrack(track, currentTrack);
-                if (track.IsPlaying != shouldBePlaying)
+                if (item.IsPlaying != shouldBePlaying)
                 {
-                    track.SetPlaying(shouldBePlaying);
+                    item.SetPlaying(shouldBePlaying);
                 }
+            }
+        }
+
+        if (currentTrack != null && _trackItemResolver != null)
+        {
+            var currentItem = _trackItemResolver(currentTrack);
+            if (!currentItem.IsPlaying)
+            {
+                currentItem.SetPlaying(true);
             }
         }
     }
@@ -1726,6 +1907,10 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
 
         _timer.Stop();
         _timer.Tick -= OnTimerTick;
+
+        _userQueue.CollectionChanged -= OnUserQueueCollectionChanged;
+        _albumQueue.CollectionChanged -= OnAlbumQueueCollectionChanged;
+        _playHistory.CollectionChanged -= OnPlayHistoryCollectionChanged;
 
         _audioService.TrackChanged -= OnAudioServiceTrackChanged;
         _audioService.PlaybackStateChanged -= OnAudioServicePlaybackStateChanged;

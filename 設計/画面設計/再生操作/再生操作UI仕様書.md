@@ -95,3 +95,5 @@
 
 - レイヤー境界分離同期（#820）: `PlayerControlViewModel` / `NowPlayingViewModel` のアートワーク抽出を `IMetadataExtractor` / `IAlbumArtLoader` ポート経由へ移譲（UI 仕様への変更なし）。
 - UI設定分離同期（#815）: ショートカット設定およびスペクトラム UI 設定の参照先を Presentation 層 `AudioEffector.Presentation.Settings`（`UiSettings` / `IUiSettingsService`）へ分離（UI 仕様への変更なし）。
+
+- エンティティ UI 関心事分離同期（#811）: `PlayerControlViewModel` / `NowPlayingViewModel` / `StatusBarViewModel` の再生状態通知・音質表示整形を `TrackItemViewModel` / `TrackDisplayFormatter` へ移行（再生操作 UI 仕様に変更なし）。

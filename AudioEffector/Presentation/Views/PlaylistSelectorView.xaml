@@ -134,7 +134,7 @@
                 <Grid Grid.Row="1">
                     <ListBox x:Name="PlaylistsListBox"
                              ItemsSource="{Binding FilteredPlaylists}"
-                             SelectedItem="{Binding SelectedPlaylist, Mode=TwoWay}"
+                             SelectedItem="{Binding SelectedPlaylistItem, Mode=TwoWay}"
                              Background="Transparent"
                              BorderThickness="0"
                              Padding="4,0"
@@ -332,10 +332,10 @@
                                         <ColumnDefinition Width="*"/>
                                         <ColumnDefinition Width="*"/>
                                     </Grid.ColumnDefinitions>
-                                    <Image Grid.Row="0" Grid.Column="0" services:AlbumArtLoader.SourcePath="{Binding CurrentViewingPlaylist.Thumbnail1}" Stretch="UniformToFill"/>
-                                    <Image Grid.Row="0" Grid.Column="1" services:AlbumArtLoader.SourcePath="{Binding CurrentViewingPlaylist.Thumbnail2}" Stretch="UniformToFill"/>
-                                    <Image Grid.Row="1" Grid.Column="1" services:AlbumArtLoader.SourcePath="{Binding CurrentViewingPlaylist.Thumbnail3}" Stretch="UniformToFill"/>
-                                    <Image Grid.Row="1" Grid.Column="0" services:AlbumArtLoader.SourcePath="{Binding CurrentViewingPlaylist.Thumbnail4}" Stretch="UniformToFill"/>
+                                    <Image Grid.Row="0" Grid.Column="0" services:AlbumArtLoader.SourcePath="{Binding CurrentViewingPlaylistItem.Thumbnail1}" Stretch="UniformToFill"/>
+                                    <Image Grid.Row="0" Grid.Column="1" services:AlbumArtLoader.SourcePath="{Binding CurrentViewingPlaylistItem.Thumbnail2}" Stretch="UniformToFill"/>
+                                    <Image Grid.Row="1" Grid.Column="1" services:AlbumArtLoader.SourcePath="{Binding CurrentViewingPlaylistItem.Thumbnail3}" Stretch="UniformToFill"/>
+                                    <Image Grid.Row="1" Grid.Column="0" services:AlbumArtLoader.SourcePath="{Binding CurrentViewingPlaylistItem.Thumbnail4}" Stretch="UniformToFill"/>
                                 </Grid>
                             </Grid>
                         </Border>

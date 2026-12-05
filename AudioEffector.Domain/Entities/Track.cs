@@ -1,6 +1,4 @@
 using System;
-using System.ComponentModel;
-using System.Runtime.CompilerServices;
 using AudioEffector.Domain.ValueObjects;
 
 namespace AudioEffector.Domain.Entities;
@@ -8,7 +6,7 @@ namespace AudioEffector.Domain.Entities;
 /// <summary>
 /// 楽曲（音楽トラック）を表すドメインエンティティ
 /// </summary>
-public class Track : INotifyPropertyChanged, IEquatable<Track>
+public class Track : IEquatable<Track>
 {
     private AlbumId _albumId;
     private AudioPath _filePath;
@@ -27,9 +25,6 @@ public class Track : INotifyPropertyChanged, IEquatable<Track>
     private bool _isFavorite;
     private bool _isLossless;
     private bool _isHiRes;
-    private bool _isPlaying;
-    private bool _isSelected;
-    private bool _isOnDevice;
     private long? _fileSizeBytes;
     private AudioContentHash? _contentHash;
     private bool _isAvailable = true;
@@ -130,28 +125,12 @@ public class Track : INotifyPropertyChanged, IEquatable<Track>
     }
 
     /// <summary>
-    /// 再生時間のフォーマット文字列（例: 03:45 または 1:23:45）
-    /// </summary>
-    public string DurationString => Duration.TotalHours >= 1
-        ? Duration.ToString(@"h\:mm\:ss", System.Globalization.CultureInfo.InvariantCulture)
-        : Duration.ToString(@"mm\:ss", System.Globalization.CultureInfo.InvariantCulture);
-
-    /// <summary>
     /// お気に入りに登録されているかどうか
     /// </summary>
     public bool IsFavorite
     {
         get => _isFavorite;
         init => _isFavorite = value;
-    }
-
-    /// <summary>
-    /// 現在再生中かどうか
-    /// </summary>
-    public bool IsPlaying
-    {
-        get => _isPlaying;
-        init => _isPlaying = value;
     }
 
     /// <summary>
@@ -234,106 +213,6 @@ public class Track : INotifyPropertyChanged, IEquatable<Track>
         get => _isHiRes;
         init => _isHiRes = value;
     }
-
-    /// <summary>
-    /// UI上で選択されているかどうか（WPF TwoWay バインディング対応・転送済み曲の選択を禁止）
-    /// </summary>
-    public bool IsSelected
-    {
-        get => _isSelected;
-        set
-        {
-            if (value && _isOnDevice)
-            {
-                return;
-            }
-
-            if (_isSelected != value)
-            {
-                _isSelected = value;
-                OnPropertyChanged();
-            }
-        }
-    }
-
-    /// <summary>
-    /// 接続先デバイスの指定フォルダ配下に既に存在するかどうか
-    /// </summary>
-    public bool IsOnDevice
-    {
-        get => _isOnDevice;
-        init
-        {
-            _isOnDevice = value;
-            if (_isOnDevice)
-            {
-                _isSelected = false;
-            }
-        }
-    }
-
-    /// <summary>
-    /// 音質情報のフォーマット済み文字列（例: 24bit/96.0kHz FLAC、320kbps/44.1kHz MP3、1bit/2.8MHz DSF (DSD64)）
-    /// </summary>
-    public string QualityInfo
-    {
-        get
-        {
-            if (IsDsdFormat())
-            {
-                string mhz = (SampleRate / 1_000_000.0).ToString("F1", System.Globalization.CultureInfo.InvariantCulture);
-                string dsdRateLabel = ResolveDsdRateLabel(SampleRate);
-                return string.IsNullOrEmpty(dsdRateLabel)
-                    ? $"1bit/{mhz}MHz {Format}"
-                    : $"1bit/{mhz}MHz {Format} ({dsdRateLabel})";
-            }
-
-            if (BitsPerSample > 0)
-            {
-                return $"{BitsPerSample}bit/{SampleRate / 1000.0:F1}kHz {Format}";
-            }
-            if (Bitrate > 0)
-            {
-                return $"{Bitrate}kbps/{SampleRate / 1000.0:F1}kHz {Format}";
-            }
-            return $"{SampleRate / 1000.0:F1}kHz {Format}";
-        }
-    }
-
-    private bool IsDsdFormat()
-    {
-        if (SampleRate < 1_000_000)
-        {
-            return false;
-        }
-
-        if (BitsPerSample == 1)
-        {
-            return true;
-        }
-
-        return string.Equals(Format, "DSF", StringComparison.OrdinalIgnoreCase)
-            || string.Equals(Format, "DFF", StringComparison.OrdinalIgnoreCase)
-            || string.Equals(Format, "DSD", StringComparison.OrdinalIgnoreCase);
-    }
-
-    private static string ResolveDsdRateLabel(int sampleRateHz)
-    {
-        return sampleRateHz switch
-        {
-            >= 36_000_000 => "DSD1024",
-            >= 18_000_000 => "DSD512",
-            >= 9_000_000 => "DSD256",
-            >= 4_500_000 => "DSD128",
-            >= 2_000_000 => "DSD64",
-            _ => string.Empty
-        };
-    }
-
-    /// <summary>
-    /// 音質ラベル（"Hi-Res" または "Lossless"、それ以外は空文字）
-    /// </summary>
-    public string QualityLabel => IsHiRes ? "Hi-Res" : (IsLossless ? "Lossless" : string.Empty);
 
     /// <summary>
     /// デフォルトコンストラクタ
@@ -423,7 +302,6 @@ public class Track : INotifyPropertyChanged, IEquatable<Track>
         if (_filePath != newPath)
         {
             _filePath = newPath;
-            OnPropertyChanged(nameof(FilePath));
         }
 
         MarkAvailable();
@@ -434,11 +312,7 @@ public class Track : INotifyPropertyChanged, IEquatable<Track>
     /// </summary>
     public void MarkAvailable()
     {
-        if (!_isAvailable)
-        {
-            _isAvailable = true;
-            OnPropertyChanged(nameof(IsAvailable));
-        }
+        _isAvailable = true;
     }
 
     /// <summary>
@@ -446,11 +320,7 @@ public class Track : INotifyPropertyChanged, IEquatable<Track>
     /// </summary>
     public void MarkUnavailable()
     {
-        if (_isAvailable)
-        {
-            _isAvailable = false;
-            OnPropertyChanged(nameof(IsAvailable));
-        }
+        _isAvailable = false;
     }
 
     /// <summary>
@@ -459,43 +329,7 @@ public class Track : INotifyPropertyChanged, IEquatable<Track>
     /// <param name="isFavorite">お気に入り状態</param>
     public void SetFavorite(bool isFavorite)
     {
-        if (_isFavorite != isFavorite)
-        {
-            _isFavorite = isFavorite;
-            OnPropertyChanged(nameof(IsFavorite));
-        }
-    }
-
-    /// <summary>
-    /// 再生中状態を更新します
-    /// </summary>
-    /// <param name="isPlaying">再生中であれば true</param>
-    public void SetPlaying(bool isPlaying)
-    {
-        if (_isPlaying != isPlaying)
-        {
-            _isPlaying = isPlaying;
-            OnPropertyChanged(nameof(IsPlaying));
-        }
-    }
-
-    /// <summary>
-    /// 接続先デバイス上の存在状態を更新します（デバイス上に存在する場合は選択状態を解除します）
-    /// </summary>
-    /// <param name="isOnDevice">デバイス上に存在すれば true</param>
-    public void SetOnDevice(bool isOnDevice)
-    {
-        if (_isOnDevice != isOnDevice)
-        {
-            _isOnDevice = isOnDevice;
-            OnPropertyChanged(nameof(IsOnDevice));
-
-            if (_isOnDevice && _isSelected)
-            {
-                _isSelected = false;
-                OnPropertyChanged(nameof(IsSelected));
-            }
-        }
+        _isFavorite = isFavorite;
     }
 
     /// <summary>
@@ -504,11 +338,7 @@ public class Track : INotifyPropertyChanged, IEquatable<Track>
     /// <param name="albumId">割り当てるアルバム ID</param>
     public void AssignAlbum(AlbumId albumId)
     {
-        if (_albumId != albumId)
-        {
-            _albumId = albumId;
-            OnPropertyChanged(nameof(AlbumId));
-        }
+        _albumId = albumId;
     }
 
     /// <summary>
@@ -517,12 +347,7 @@ public class Track : INotifyPropertyChanged, IEquatable<Track>
     /// <param name="fileSizeBytes">ファイルサイズ（未取得時は null）</param>
     public void UpdateFileSize(long? fileSizeBytes)
     {
-        long? normalized = fileSizeBytes.HasValue ? Math.Max(0L, fileSizeBytes.Value) : null;
-        if (_fileSizeBytes != normalized)
-        {
-            _fileSizeBytes = normalized;
-            OnPropertyChanged(nameof(FileSizeBytes));
-        }
+        _fileSizeBytes = fileSizeBytes.HasValue ? Math.Max(0L, fileSizeBytes.Value) : null;
     }
 
     /// <summary>
@@ -531,11 +356,7 @@ public class Track : INotifyPropertyChanged, IEquatable<Track>
     /// <param name="contentHash">計算済みコンテンツハッシュ（未計算時は null）</param>
     public void UpdateContentHash(AudioContentHash? contentHash)
     {
-        if (_contentHash != contentHash)
-        {
-            _contentHash = contentHash;
-            OnPropertyChanged(nameof(ContentHash));
-        }
+        _contentHash = contentHash;
     }
 
     /// <summary>
@@ -548,32 +369,17 @@ public class Track : INotifyPropertyChanged, IEquatable<Track>
     {
         if (!string.IsNullOrWhiteSpace(title))
         {
-            string normalizedTitle = title.Trim();
-            if (_title != normalizedTitle)
-            {
-                _title = normalizedTitle;
-                OnPropertyChanged(nameof(Title));
-            }
+            _title = title.Trim();
         }
 
         if (!string.IsNullOrWhiteSpace(artist))
         {
-            string normalizedArtist = artist.Trim();
-            if (_artist != normalizedArtist)
-            {
-                _artist = normalizedArtist;
-                OnPropertyChanged(nameof(Artist));
-            }
+            _artist = artist.Trim();
         }
 
         if (!string.IsNullOrWhiteSpace(album))
         {
-            string normalizedAlbum = album.Trim();
-            if (_album != normalizedAlbum)
-            {
-                _album = normalizedAlbum;
-                OnPropertyChanged(nameof(Album));
-            }
+            _album = album.Trim();
         }
     }
 
@@ -598,60 +404,14 @@ public class Track : INotifyPropertyChanged, IEquatable<Track>
         uint trackNumber,
         string genre)
     {
-        string normalizedTitle = title ?? string.Empty;
-        if (_title != normalizedTitle)
-        {
-            _title = normalizedTitle;
-            OnPropertyChanged(nameof(Title));
-        }
-
-        string normalizedArtist = artist ?? string.Empty;
-        if (_artist != normalizedArtist)
-        {
-            _artist = normalizedArtist;
-            OnPropertyChanged(nameof(Artist));
-        }
-
-        string normalizedAlbumArtist = albumArtist?.Trim() ?? string.Empty;
-        if (_albumArtist != normalizedAlbumArtist)
-        {
-            _albumArtist = normalizedAlbumArtist;
-            OnPropertyChanged(nameof(AlbumArtist));
-        }
-
-        string normalizedAlbum = album ?? string.Empty;
-        if (_album != normalizedAlbum)
-        {
-            _album = normalizedAlbum;
-            OnPropertyChanged(nameof(Album));
-        }
-
-        TimeSpan normalizedDuration = duration < TimeSpan.Zero ? TimeSpan.Zero : duration;
-        if (_duration != normalizedDuration)
-        {
-            _duration = normalizedDuration;
-            OnPropertyChanged(nameof(Duration));
-            OnPropertyChanged(nameof(DurationString));
-        }
-
-        if (_year != year)
-        {
-            _year = year;
-            OnPropertyChanged(nameof(Year));
-        }
-
-        if (_trackNumber != trackNumber)
-        {
-            _trackNumber = trackNumber;
-            OnPropertyChanged(nameof(TrackNumber));
-        }
-
-        string normalizedGenre = genre ?? string.Empty;
-        if (_genre != normalizedGenre)
-        {
-            _genre = normalizedGenre;
-            OnPropertyChanged(nameof(Genre));
-        }
+        _title = title ?? string.Empty;
+        _artist = artist ?? string.Empty;
+        _albumArtist = albumArtist?.Trim() ?? string.Empty;
+        _album = album ?? string.Empty;
+        _duration = duration < TimeSpan.Zero ? TimeSpan.Zero : duration;
+        _year = year;
+        _trackNumber = trackNumber;
+        _genre = genre ?? string.Empty;
     }
 
     /// <summary>
@@ -671,64 +431,12 @@ public class Track : INotifyPropertyChanged, IEquatable<Track>
         bool isLossless,
         bool isHiRes)
     {
-        bool qualityInfoChanged = false;
-        bool qualityLabelChanged = false;
-
-        int normalizedBitrate = Math.Max(0, bitrate);
-        if (_bitrate != normalizedBitrate)
-        {
-            _bitrate = normalizedBitrate;
-            OnPropertyChanged(nameof(Bitrate));
-            qualityInfoChanged = true;
-        }
-
-        int normalizedSampleRate = Math.Max(0, sampleRate);
-        if (_sampleRate != normalizedSampleRate)
-        {
-            _sampleRate = normalizedSampleRate;
-            OnPropertyChanged(nameof(SampleRate));
-            qualityInfoChanged = true;
-        }
-
-        int normalizedBits = Math.Max(0, bitsPerSample);
-        if (_bitsPerSample != normalizedBits)
-        {
-            _bitsPerSample = normalizedBits;
-            OnPropertyChanged(nameof(BitsPerSample));
-            qualityInfoChanged = true;
-        }
-
-        string normalizedFormat = format ?? string.Empty;
-        if (_format != normalizedFormat)
-        {
-            _format = normalizedFormat;
-            OnPropertyChanged(nameof(Format));
-            qualityInfoChanged = true;
-        }
-
-        if (_isLossless != isLossless)
-        {
-            _isLossless = isLossless;
-            OnPropertyChanged(nameof(IsLossless));
-            qualityLabelChanged = true;
-        }
-
-        if (_isHiRes != isHiRes)
-        {
-            _isHiRes = isHiRes;
-            OnPropertyChanged(nameof(IsHiRes));
-            qualityLabelChanged = true;
-        }
-
-        if (qualityInfoChanged)
-        {
-            OnPropertyChanged(nameof(QualityInfo));
-        }
-
-        if (qualityLabelChanged)
-        {
-            OnPropertyChanged(nameof(QualityLabel));
-        }
+        _bitrate = Math.Max(0, bitrate);
+        _sampleRate = Math.Max(0, sampleRate);
+        _bitsPerSample = Math.Max(0, bitsPerSample);
+        _format = format ?? string.Empty;
+        _isLossless = isLossless;
+        _isHiRes = isHiRes;
     }
 
     /// <summary>
@@ -768,20 +476,6 @@ public class Track : INotifyPropertyChanged, IEquatable<Track>
         {
             MarkUnavailable();
         }
-    }
-
-    /// <summary>
-    /// プロパティ値変更時に発生するイベント
-    /// </summary>
-    public event PropertyChangedEventHandler? PropertyChanged;
-
-    /// <summary>
-    /// プロパティ変更通知を発行します
-    /// </summary>
-    /// <param name="propertyName">プロパティ名</param>
-    protected void OnPropertyChanged([CallerMemberName] string? propertyName = null)
-    {
-        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
     }
 
     #region Equality Members
@@ -841,6 +535,6 @@ public class Track : INotifyPropertyChanged, IEquatable<Track>
     /// <summary>
     /// トラックの文字列表現を取得します
     /// </summary>
-    /// <returns>アーティスト名と曲名および品質情報</returns>
-    public override string ToString() => $"{Artist} - {Title} ({QualityInfo})";
+    /// <returns>アーティスト名と曲名およびフォーマット</returns>
+    public override string ToString() => $"{Artist} - {Title} ({Format})";
 }

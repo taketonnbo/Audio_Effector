@@ -198,7 +198,7 @@ public partial class PlayQueueSidePanel : UserControl
         }
 
         int index = itemsControl.ItemContainerGenerator.IndexFromContainer(container);
-        if (index < 0 || index >= itemsControl.Items.Count || itemsControl.Items[index] is not Track track)
+        if (index < 0 || index >= itemsControl.Items.Count || LibraryViewModel.UnwrapTrack(itemsControl.Items[index]) is not Track track)
         {
             return;
         }

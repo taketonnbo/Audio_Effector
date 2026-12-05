@@ -295,7 +295,7 @@ public sealed class ArtistsViewModelTests
         var (sut, library, _) = CreateSut();
         using var _lib = library;
         using var _sut = sut;
-        var emptyArtist = new ArtistGroup("Empty Artist", Array.Empty<Album>(), Array.Empty<Track>());
+        var emptyArtist = new ArtistGroup("Empty Artist", Array.Empty<AlbumItemViewModel>(), Array.Empty<TrackItemViewModel>());
 
         // Act & Assert (未選択・空アーティスト)
         Assert.False(sut.PlayArtistCommand.CanExecute(null));

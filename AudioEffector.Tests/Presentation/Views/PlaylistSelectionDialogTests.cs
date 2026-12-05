@@ -61,7 +61,7 @@ public sealed class PlaylistSelectionDialogTests
                 Assert.NotNull(okButton.ToolTip);
 
                 // Act: プレイリストを選択
-                listBox.SelectedItem = playlist;
+                listBox.SelectedItem = sut.FilteredPlaylists[0];
                 sut.UpdateLayout();
 
                 // Assert 2: 選択後は追加ボタン有効・ツールチップなし・バインディングエラー 0 件
@@ -125,7 +125,7 @@ public sealed class PlaylistSelectionDialogTests
                 // Act 2: 選択項目が絞り込みから外れると選択が解除される
                 sut.SearchKeyword = "Rock";
                 Assert.Single(sut.FilteredPlaylists);
-                Assert.Same(pl2, sut.FilteredPlaylists[0]);
+                Assert.Same(pl2, sut.FilteredPlaylists[0].Model);
                 Assert.Null(sut.SelectedPlaylist);
                 Assert.False(sut.CanAdd);
 

@@ -279,3 +279,5 @@ ScrollViewer.CanContentScroll="True"
 - エンティティカプセル化同期（#819）: `AlbumDetailViewModel` の再生状態更新を `Track.SetPlaying` ドメインメソッド経由へ統一（UI 仕様への変更なし）。
 
 - レイヤー境界分離同期（#820）: `AlbumDetailViewModel` の高解像度アートワーク抽出を `IMetadataExtractor` ポート経由へ移譲し、`TagLib`・Infrastructure 直接参照を撤廃（UI 仕様への変更なし）。
+
+- エンティティ UI 関心事分離同期（#811）: `AlbumDetailViewModel.Tracks` を共有 `TrackItemViewModel` コレクションへ移行し、`IsPlaying`・`IsSelected`・`DurationString`・`QualityLabel`・`QualityInfo` および代表アートパス解決（`TrackDisplayFormatter`）を Presentation 層へ集約（画面レイアウト・操作仕様に変更なし）。

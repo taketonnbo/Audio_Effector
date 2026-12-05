@@ -204,7 +204,15 @@ public sealed record PlayedTrackDto(
             Artist: track.Artist,
             Album: track.Album,
             DurationSeconds: Math.Round(track.Duration.TotalSeconds, 3),
-            DurationString: track.DurationString,
+            DurationString: FormatDuration(track.Duration),
             FilePath: track.FilePath);
+    }
+
+    private static string FormatDuration(TimeSpan duration)
+    {
+        TimeSpan normalized = duration < TimeSpan.Zero ? TimeSpan.Zero : duration;
+        return normalized.TotalHours >= 1
+            ? normalized.ToString(@"h\:mm\:ss", System.Globalization.CultureInfo.InvariantCulture)
+            : normalized.ToString(@"mm\:ss", System.Globalization.CultureInfo.InvariantCulture);
     }
 }

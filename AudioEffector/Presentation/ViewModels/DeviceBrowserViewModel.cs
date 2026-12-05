@@ -31,7 +31,7 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
 {
     private static readonly Logger Logger = LogManager.GetCurrentClassLogger();
 
-    private readonly Func<IReadOnlyList<Album>> _getAlbums;
+    private readonly Func<IReadOnlyList<AlbumItemViewModel>> _getAlbums;
     private readonly Action _onCheckDeviceAlbumsRequested;
     private readonly ISettingsService? _settingsService;
     private readonly IAudioTranscodeService _audioTranscodeService;
@@ -47,8 +47,8 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
     private readonly Action<TransferResultSummary> _showTransferResult;
     private readonly Action<string>? _onLibraryImportCompleted;
     private readonly Dictionary<string, long> _fileSizeCache = new(StringComparer.OrdinalIgnoreCase);
-    private readonly HashSet<Album> _subscribedAlbums = new();
-    private readonly HashSet<Track> _subscribedTracks = new();
+    private readonly HashSet<AlbumItemViewModel> _subscribedAlbums = new(ReferenceEqualityComparer.Instance);
+    private readonly HashSet<TrackItemViewModel> _subscribedTracks = new(ReferenceEqualityComparer.Instance);
     private readonly ExplicitRelayCommand _transferSelectedCommand;
     private readonly ExplicitRelayCommand _cancelTransferCommand;
     private Dictionary<string, string>? _defaultFoldersCache;
@@ -509,10 +509,10 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
     public ICommand ToggleDefaultFolderCommand { get; }
 
     /// <summary>
-    /// PCアルバム一覧（MainViewModelから委譲されたAlbumsへの読み取り専用参照）
+    /// PCアルバム一覧（LibraryViewModelから委譲されたAlbumItemsへの読み取り専用参照）
     /// </summary>
-    public ObservableCollection<Album> Albums => _albumsRef;
-    private readonly ObservableCollection<Album> _albumsRef;
+    public ObservableCollection<AlbumItemViewModel> Albums => _albumsRef;
+    private readonly ObservableCollection<AlbumItemViewModel> _albumsRef;
 
     /// <summary>
     /// DeviceBrowserViewModelのインスタンスを初期化します
@@ -530,8 +530,8 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
     /// <param name="toastService">トースト通知サービス（任意）</param>
     /// <param name="fileSystemService">ファイルシステム操作サービス（任意）</param>
     public DeviceBrowserViewModel(
-        ObservableCollection<Album> albumsRef,
-        Func<IReadOnlyList<Album>> getAlbums,
+        ObservableCollection<AlbumItemViewModel> albumsRef,
+        Func<IReadOnlyList<AlbumItemViewModel>> getAlbums,
         Action onCheckDeviceAlbumsRequested,
         Func<string, long>? getFileSizeBytes = null,
         Func<MainViewModel.DeviceViewModel, string, (bool HasInfo, long TotalBytes, long FreeBytes)>? readDeviceStorageSpace = null,
@@ -582,8 +582,8 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
     /// <param name="toastService">トースト通知サービス（任意）</param>
     /// <param name="fileSystemService">ファイルシステム操作サービス（任意）</param>
     internal DeviceBrowserViewModel(
-        ObservableCollection<Album> albumsRef,
-        Func<IReadOnlyList<Album>> getAlbums,
+        ObservableCollection<AlbumItemViewModel> albumsRef,
+        Func<IReadOnlyList<AlbumItemViewModel>> getAlbums,
         Action onCheckDeviceAlbumsRequested,
         Func<string, long>? getFileSizeBytes,
         Func<MainViewModel.DeviceViewModel, string, (bool HasInfo, long TotalBytes, long FreeBytes)>? readDeviceStorageSpace,
@@ -848,7 +848,7 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
         try
         {
             bool recursive = !IsDeviceRootPath(selectedDevice, currentPath);
-            var knownTargetFolders = recursive ? null : CollectKnownTrackFolderTargets(albums);
+            var knownTargetFolders = recursive ? null : CollectKnownTrackFolderTargets(albums.Select(a => a.Model).ToList());
 
             var index = await Task.Run(() =>
             {
@@ -1771,14 +1771,16 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
     /// </summary>
     /// <param name="albums">状態更新対象のアルバム一覧</param>
     /// <param name="deviceFileKeys">デバイス上の正規化済み相対パス／ファイル名キーセット</param>
-    internal static void ApplyDeviceTrackIndex(IReadOnlyList<Album> albums, IReadOnlySet<string> deviceFileKeys)
+    internal static void ApplyDeviceTrackIndex(IReadOnlyList<AlbumItemViewModel> albums, IReadOnlySet<string> deviceFileKeys)
     {
-        var fallbackIdentities = BuildFallbackAlbumIdentitiesIfNeeded(albums);
-        var primaryDirOwners = BuildPrimaryDirectoryOwnerMap(albums, fallbackIdentities);
+        var domainAlbums = albums.Select(a => a.Model).ToList();
+        var fallbackIdentities = BuildFallbackAlbumIdentitiesIfNeeded(domainAlbums);
+        var primaryDirOwners = BuildPrimaryDirectoryOwnerMap(domainAlbums, fallbackIdentities);
 
-        foreach (var album in albums)
+        foreach (var albumItem in albums)
         {
-            album.ApplyTracksOnDeviceState(track =>
+            var album = albumItem.Model;
+            albumItem.ApplyTracksOnDeviceState(track =>
             {
                 string fileKey = NormalizeTrackDuplicateKey(track.FilePath);
                 if (string.IsNullOrEmpty(fileKey))
@@ -1947,7 +1949,7 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
                 if (!track.IsOnDevice && (albumSelected || track.IsSelected))
                 {
                     albumHasSelected = true;
-                    if (seenTracks.Add(track))
+                    if (seenTracks.Add(track.Model))
                     {
                         selectedTrackCount++;
                         totalBytes += GetCachedFileSizeBytes(track.FilePath);
@@ -2137,7 +2139,7 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
         }
     }
 
-    private void ApplyDeviceTrackIndexWithBatchSummary(IReadOnlyList<Album> albums, IReadOnlySet<string> index)
+    private void ApplyDeviceTrackIndexWithBatchSummary(IReadOnlyList<AlbumItemViewModel> albums, IReadOnlySet<string> index)
     {
         _suppressSelectionSummaryUpdates = true;
         try
@@ -2180,7 +2182,7 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
         {
             foreach (var item in e.NewItems)
             {
-                if (item is Album album)
+                if (item is AlbumItemViewModel album)
                 {
                     SubscribeAlbumAndTracks(album);
                 }
@@ -2190,7 +2192,7 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
         {
             foreach (var item in e.OldItems)
             {
-                if (item is Album album)
+                if (item is AlbumItemViewModel album)
                 {
                     UnsubscribeAlbumAndTracks(album);
                 }
@@ -2202,7 +2204,7 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
             {
                 foreach (var item in e.OldItems)
                 {
-                    if (item is Album album)
+                    if (item is AlbumItemViewModel album)
                     {
                         UnsubscribeAlbumAndTracks(album);
                     }
@@ -2213,7 +2215,7 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
             {
                 foreach (var item in e.NewItems)
                 {
-                    if (item is Album album)
+                    if (item is AlbumItemViewModel album)
                     {
                         SubscribeAlbumAndTracks(album);
                     }
@@ -2232,7 +2234,7 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
         }
     }
 
-    private void SubscribeAlbumAndTracks(Album album)
+    private void SubscribeAlbumAndTracks(AlbumItemViewModel album)
     {
         if (_subscribedAlbums.Add(album))
         {
@@ -2251,7 +2253,7 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
         }
     }
 
-    private void UnsubscribeAlbumAndTracks(Album album)
+    private void UnsubscribeAlbumAndTracks(AlbumItemViewModel album)
     {
         if (_subscribedAlbums.Remove(album))
         {
@@ -2270,16 +2272,16 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
         }
     }
 
-    private void SyncAlbumSubscriptions(IEnumerable<Album> currentAlbums)
+    private void SyncAlbumSubscriptions(IEnumerable<AlbumItemViewModel> currentAlbums)
     {
-        var activeAlbums = new HashSet<Album>(currentAlbums);
+        var activeAlbums = new HashSet<AlbumItemViewModel>(currentAlbums, ReferenceEqualityComparer.Instance);
         foreach (var staleAlbum in _subscribedAlbums.Where(a => !activeAlbums.Contains(a)).ToList())
         {
             staleAlbum.PropertyChanged -= OnAlbumSelectionPropertyChanged;
             _subscribedAlbums.Remove(staleAlbum);
         }
 
-        var activeTracks = new HashSet<Track>();
+        var activeTracks = new HashSet<TrackItemViewModel>(ReferenceEqualityComparer.Instance);
         foreach (var album in activeAlbums)
         {
             if (_subscribedAlbums.Add(album))
@@ -2326,7 +2328,7 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
 
     private void OnAlbumSelectionPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(Album.Tracks))
+        if (e.PropertyName == nameof(AlbumItemViewModel.Tracks))
         {
             SyncAlbumSubscriptions(_albumsRef);
             if (!_suppressSelectionSummaryUpdates)
@@ -2334,7 +2336,7 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
                 ScheduleSelectionSummaryUpdate();
             }
         }
-        else if (e.PropertyName == nameof(Album.IsSelected) || e.PropertyName == nameof(Album.IsOnDevice))
+        else if (e.PropertyName == nameof(AlbumItemViewModel.IsSelected) || e.PropertyName == nameof(AlbumItemViewModel.IsOnDevice))
         {
             if (!_suppressSelectionSummaryUpdates)
             {
@@ -2345,7 +2347,7 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
 
     private void OnTrackSelectionPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(Track.IsSelected) || e.PropertyName == nameof(Track.IsOnDevice))
+        if (e.PropertyName == nameof(TrackItemViewModel.IsSelected) || e.PropertyName == nameof(TrackItemViewModel.IsOnDevice))
         {
             if (!_suppressSelectionSummaryUpdates)
             {
@@ -2812,7 +2814,7 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
                 || normalizedDestination[normalizedRoot.Length] == Path.AltDirectorySeparatorChar);
     }
 
-    private static bool HasAnyTransferTargetTrack(IReadOnlyList<Album> albums)
+    private static bool HasAnyTransferTargetTrack(IReadOnlyList<AlbumItemViewModel> albums)
     {
         for (int i = 0; i < albums.Count; i++)
         {
@@ -3126,7 +3128,7 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
         ArgumentNullException.ThrowIfNull(mtpClient);
 
         var effectiveLrcOptions = lrcTransferOptions ?? GetCurrentLrcTransferOptions();
-        var albumsSnapshot = _getAlbums();
+        var albumsSnapshot = _getAlbums().Select(a => a.Model).ToList();
         var fallbackIdentities = BuildFallbackAlbumIdentitiesIfNeeded(albumsSnapshot);
         var primaryDirOwners = BuildPrimaryDirectoryOwnerMap(albumsSnapshot, fallbackIdentities);
         var destinationMetadataByTrack = BuildTrackDestinationMetadataMap(albumsSnapshot, tracksToTransfer, fallbackIdentities);
@@ -3549,7 +3551,7 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
         CancellationToken cancellationToken = default)
     {
         var effectiveLrcOptions = lrcTransferOptions ?? GetCurrentLrcTransferOptions();
-        var albumsSnapshot = _getAlbums();
+        var albumsSnapshot = _getAlbums().Select(a => a.Model).ToList();
         var fallbackIdentities = BuildFallbackAlbumIdentitiesIfNeeded(albumsSnapshot);
         var primaryDirOwners = BuildPrimaryDirectoryOwnerMap(albumsSnapshot, fallbackIdentities);
         var destinationMetadataByTrack = BuildTrackDestinationMetadataMap(albumsSnapshot, tracksToTransfer, fallbackIdentities);
@@ -3812,7 +3814,7 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
     /// </summary>
     /// <param name="albums">対象アルバム一覧</param>
     /// <returns>未転送の転送対象トラック一覧</returns>
-    internal static List<Track> CollectTransferTargetTracks(IReadOnlyList<Album> albums)
+    internal static List<Track> CollectTransferTargetTracks(IReadOnlyList<AlbumItemViewModel> albums)
     {
         var tracksToTransfer = new List<Track>();
 
@@ -3820,9 +3822,9 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
         {
             foreach (var track in album.Tracks.Where(t => !t.IsOnDevice))
             {
-                if (!tracksToTransfer.Contains(track))
+                if (!tracksToTransfer.Contains(track.Model))
                 {
-                    tracksToTransfer.Add(track);
+                    tracksToTransfer.Add(track.Model);
                 }
             }
         }
@@ -3831,9 +3833,9 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
         {
             foreach (var track in album.Tracks.Where(t => t.IsSelected && !t.IsOnDevice))
             {
-                if (!tracksToTransfer.Contains(track))
+                if (!tracksToTransfer.Contains(track.Model))
                 {
-                    tracksToTransfer.Add(track);
+                    tracksToTransfer.Add(track.Model);
                 }
             }
         }
@@ -3846,11 +3848,11 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
         if (SelectedDevice == null) return;
 
         string basePath = !string.IsNullOrEmpty(CurrentDevicePath) ? CurrentDevicePath : SelectedDevice.RootPath;
-        var albums = _getAlbums();
+        var albums = _getAlbums().Select(a => a.Model).ToList();
         using var dialogViewModel = new DeviceManagerViewModel(
             SelectedDevice,
             basePath,
-            albums.ToList(),
+            albums,
             settingsService: _settingsService,
             onLibraryRefreshRequested: _onLibraryImportCompleted,
             resolveMtpClient: _resolveMtpClient,

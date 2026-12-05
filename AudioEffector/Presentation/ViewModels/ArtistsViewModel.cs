@@ -177,13 +177,48 @@ public sealed class ArtistsViewModel : ViewModelBase, IDisposable
     /// </summary>
     public bool HasSelectedArtist => SelectedArtist != null;
 
+    private TrackItemViewModel? _selectedTrackItem;
+
     /// <summary>
     /// 詳細ペインで現在選択中のトラック
     /// </summary>
     public Track? SelectedTrack
     {
         get => _selectedTrack;
-        set => SetProperty(ref _selectedTrack, value);
+        set
+        {
+            if (SetProperty(ref _selectedTrack, value))
+            {
+                var matched = value != null
+                    ? SelectedArtist?.Tracks.FirstOrDefault(t => ReferenceEquals(t.Model, value))
+                    : null;
+                if (!ReferenceEquals(_selectedTrackItem, matched))
+                {
+                    _selectedTrackItem = matched;
+                    OnPropertyChanged(nameof(SelectedTrackItem));
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// 詳細ペインで現在選択中のトラック表示用 ViewModel
+    /// </summary>
+    public TrackItemViewModel? SelectedTrackItem
+    {
+        get => _selectedTrackItem;
+        set
+        {
+            if (SetProperty(ref _selectedTrackItem, value))
+            {
+                var nextTrack = value?.Model;
+                if (!ReferenceEquals(_selectedTrack, nextTrack))
+                {
+                    _selectedTrack = nextTrack;
+                    OnPropertyChanged(nameof(SelectedTrack));
+                }
+            }
+        }
     }
 
     /// <summary>
@@ -293,10 +328,10 @@ public sealed class ArtistsViewModel : ViewModelBase, IDisposable
         EnqueueArtistCommand = new RelayCommand(
             param => EnqueueArtist(param as ArtistGroup ?? SelectedArtist, playNext: false),
             CanExecuteArtistPlayback);
-        PlayAlbumCommand = new RelayCommand(PlayAlbum, param => param is Album album && album.Tracks.Count > 0);
-        PlayTrackCommand = new RelayCommand(PlayTrack, param => param is Track);
-        PlayNextTrackCommand = new RelayCommand(param => EnqueueSingleTrack(param, playNext: true), param => param is Track);
-        EnqueueTrackCommand = new RelayCommand(param => EnqueueSingleTrack(param, playNext: false), param => param is Track);
+        PlayAlbumCommand = new RelayCommand(PlayAlbum, param => LibraryViewModel.UnwrapAlbum(param) is { Tracks.Count: > 0 });
+        PlayTrackCommand = new RelayCommand(PlayTrack, param => LibraryViewModel.UnwrapTrack(param) is not null);
+        PlayNextTrackCommand = new RelayCommand(param => EnqueueSingleTrack(param, playNext: true), param => LibraryViewModel.UnwrapTrack(param) is not null);
+        EnqueueTrackCommand = new RelayCommand(param => EnqueueSingleTrack(param, playNext: false), param => LibraryViewModel.UnwrapTrack(param) is not null);
         ToggleFavoriteCommand = new RelayCommand(param => _libraryViewModel.ToggleFavoriteCommand.Execute(param));
         ToggleSortDirectionCommand = new RelayCommand(_ => IsAscending = !IsAscending);
         ClearSearchCommand = new RelayCommand(_ => SearchKeyword = string.Empty);
@@ -442,7 +477,7 @@ public sealed class ArtistsViewModel : ViewModelBase, IDisposable
             return;
         }
 
-        var list = artist.Tracks.ToList();
+        var list = artist.Tracks.Select(t => t.Model).ToList();
         var first = list[0];
         _audioService.SetPlaylist(list, first);
         PlaybackRequested?.Invoke(list, first, artist.Name, artist.SummaryText);
@@ -460,7 +495,7 @@ public sealed class ArtistsViewModel : ViewModelBase, IDisposable
             return;
         }
 
-        var list = artist.Tracks.ToList();
+        var list = artist.Tracks.Select(t => t.Model).ToList();
         for (int i = list.Count - 1; i > 0; i--)
         {
             int j = _random.Next(i + 1);
@@ -484,7 +519,8 @@ public sealed class ArtistsViewModel : ViewModelBase, IDisposable
     /// <param name="parameter">再生対象のアルバム</param>
     public void PlayAlbum(object? parameter)
     {
-        if (parameter is not Album album || album.Tracks.Count == 0)
+        var album = LibraryViewModel.UnwrapAlbum(parameter);
+        if (album is null || album.Tracks.Count == 0)
         {
             return;
         }
@@ -502,13 +538,14 @@ public sealed class ArtistsViewModel : ViewModelBase, IDisposable
     /// <param name="parameter">再生対象のトラック</param>
     public void PlayTrack(object? parameter)
     {
-        if (parameter is not Track track)
+        var track = LibraryViewModel.UnwrapTrack(parameter);
+        if (track is null)
         {
             return;
         }
 
         var list = SelectedArtist is { Tracks.Count: > 0 }
-            ? SelectedArtist.Tracks.ToList()
+            ? SelectedArtist.Tracks.Select(t => t.Model).ToList()
             : new List<Track> { track };
         if (!list.Contains(track))
         {
@@ -535,7 +572,7 @@ public sealed class ArtistsViewModel : ViewModelBase, IDisposable
             return;
         }
 
-        var list = artist.Tracks.ToList();
+        var list = artist.Tracks.Select(t => t.Model).ToList();
         if (EnqueueRequested != null)
         {
             EnqueueRequested.Invoke(list, playNext);
@@ -548,7 +585,8 @@ public sealed class ArtistsViewModel : ViewModelBase, IDisposable
 
     private void EnqueueSingleTrack(object? parameter, bool playNext)
     {
-        if (parameter is not Track track)
+        var track = LibraryViewModel.UnwrapTrack(parameter);
+        if (track is null)
         {
             return;
         }
@@ -600,7 +638,7 @@ public sealed class ArtistsViewModel : ViewModelBase, IDisposable
         return effective;
     }
 
-    private static List<ArtistGroup> BuildArtistGroups(List<Track> tracks)
+    private List<ArtistGroup> BuildArtistGroups(List<Track> tracks)
     {
         return tracks
             .GroupBy(
@@ -615,7 +653,11 @@ public sealed class ArtistsViewModel : ViewModelBase, IDisposable
                     .ThenBy(t => t.Title, StringComparer.OrdinalIgnoreCase)
                     .ToList();
 
-                var artistAlbums = artistTracks
+                var artistTrackItems = artistTracks
+                    .Select(_libraryViewModel.GetOrCreateTrackItem)
+                    .ToList();
+
+                var artistAlbumItems = artistTracks
                     .GroupBy(
                         t => string.IsNullOrWhiteSpace(t.Album) ? "Unknown Album" : t.Album.Trim(),
                         StringComparer.OrdinalIgnoreCase)
@@ -623,13 +665,14 @@ public sealed class ArtistsViewModel : ViewModelBase, IDisposable
                     {
                         var albumTracks = albumGroup.ToList();
                         uint year = albumTracks.Select(t => t.Year).FirstOrDefault(y => y > 0);
-                        return new Album(albumGroup.Key, artistName, year, albumTracks);
+                        var album = new Album(albumGroup.Key, artistName, year, albumTracks);
+                        return new AlbumItemViewModel(album, _libraryViewModel.GetOrCreateTrackItem);
                     })
                     .OrderByDescending(a => a.Year)
                     .ThenBy(a => a.Title, StringComparer.OrdinalIgnoreCase)
                     .ToList();
 
-                return new ArtistGroup(artistName, artistAlbums, artistTracks);
+                return new ArtistGroup(artistName, artistAlbumItems, artistTrackItems);
             })
             .ToList();
     }

@@ -2160,4 +2160,158 @@ public sealed class MiniPlayerWindowTests
             }
         });
     }
+
+    /// <summary>
+    /// MiniPlayerWindow の CurrentTrackItem.IsFavorite および PlayQueueSidePanel の UserQueueItems / AlbumQueueItems / PlayHistoryItems が
+    /// 共有 TrackItemViewModel 経由でお気に入り状態変更にライブ追従し、データバインディングエラーが発生しないことを検証します。
+    /// </summary>
+    [Fact]
+    public void MiniPlayerWindowおよびPlayQueueSidePanel_お気に入り状態更新時_バインディングエラー0件でライブ追従すること()
+    {
+        RunInStaThread(() =>
+        {
+            SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(Dispatcher.CurrentDispatcher));
+            var bindingErrors = new List<string>();
+            using var listener = new BindingPathErrorListener(bindingErrors);
+            System.Diagnostics.PresentationTraceSources.Refresh();
+            System.Diagnostics.PresentationTraceSources.DataBindingSource.Switch.Level = System.Diagnostics.SourceLevels.Warning;
+            System.Diagnostics.PresentationTraceSources.DataBindingSource.Listeners.Add(listener);
+
+            try
+            {
+                var themeDict = LoadThemeDictionary();
+                EnsureGlobalConverterResources();
+                var (mainVm, _, settingsServiceMock, scope) = CreateTestMainViewModel();
+                using (scope)
+                {
+                    settingsServiceMock.Setup(s => s.LoadSettings()).Returns(new UiSettings());
+
+                    var track = new Track
+                    {
+                        Title = "Live Favorite Track",
+                        Artist = "Artist",
+                        Album = "Album",
+                        FilePath = @"C:\music\live_fav.flac",
+                        Duration = TimeSpan.FromMinutes(3)
+                    };
+                    mainVm.Library!.Tracks.Add(track);
+                    var sharedItem = mainVm.Library.GetOrCreateTrackItem(track);
+                    mainVm.CurrentTrack = track;
+                    mainVm.PlayerControl!.UserQueue.Add(track);
+                    mainVm.PlayerControl.AlbumQueue.Add(track);
+                    mainVm.PlayerControl.PlayHistory.Add(track);
+
+                    var miniWindow = new MiniPlayerWindow(settingsServiceMock.Object)
+                    {
+                        DataContext = mainVm,
+                        WindowStartupLocation = WindowStartupLocation.Manual,
+                        Left = 100,
+                        Top = 100,
+                        Opacity = 0,
+                        ShowInTaskbar = false,
+                        ShowActivated = false
+                    };
+                    miniWindow.Resources.MergedDictionaries.Add(themeDict);
+
+                    var queuePanel = new PlayQueueSidePanel { DataContext = mainVm };
+                    var queueHost = new Window
+                    {
+                        Width = 400,
+                        Height = 600,
+                        Opacity = 0,
+                        ShowInTaskbar = false,
+                        ShowActivated = false,
+                        Content = queuePanel
+                    };
+                    queueHost.Resources.MergedDictionaries.Add(themeDict);
+
+                    try
+                    {
+                        miniWindow.Show();
+                        queueHost.Show();
+                        miniWindow.UpdateLayout();
+                        queueHost.UpdateLayout();
+                        PumpDispatcher();
+
+                        var headerHost = Assert.IsType<Grid>(miniWindow.FindName("MiniPlayerHeaderHost"));
+                        var contextMenu = Assert.IsType<ContextMenu>(headerHost.ContextMenu);
+                        contextMenu.DataContext = mainVm;
+                        var favMenuItem = Assert.IsType<MenuItem>(contextMenu.Items[0]);
+
+                        Assert.Equal("お気に入りに追加", favMenuItem.Header);
+                        Assert.Same(sharedItem, Assert.Single(mainVm.UserQueueItems));
+                        Assert.Same(sharedItem, Assert.Single(mainVm.AlbumQueueItems));
+                        Assert.Same(sharedItem, Assert.Single(mainVm.PlayHistoryItems));
+
+                        // Act: 共有 TrackItemViewModel のお気に入り状態を ON
+                        sharedItem.SetFavorite(true);
+                        PumpDispatcher();
+
+                        // Assert: MiniPlayerWindow の DataTrigger および各キュー/履歴アイテムに即座反映され、バインディングエラー 0 件
+                        Assert.Equal("お気に入りから解除", favMenuItem.Header);
+                        Assert.True(mainVm.UserQueueItems[0].IsFavorite);
+                        Assert.True(mainVm.AlbumQueueItems[0].IsFavorite);
+                        Assert.True(mainVm.PlayHistoryItems[0].IsFavorite);
+                        Assert.Empty(bindingErrors);
+                    }
+                    finally
+                    {
+                        queuePanel.DataContext = null;
+                        miniWindow.DataContext = null;
+                        PumpDispatcher();
+                        queueHost.Close();
+                        miniWindow.Close();
+                    }
+                }
+            }
+            finally
+            {
+                System.Diagnostics.PresentationTraceSources.DataBindingSource.Listeners.Remove(listener);
+            }
+        });
+    }
+
+    private static readonly object GlobalResourcesLock = new();
+
+    private static void EnsureGlobalConverterResources()
+    {
+        lock (GlobalResourcesLock)
+        {
+            if (System.Windows.Application.Current == null)
+            {
+                _ = new System.Windows.Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+            }
+
+            var resources = System.Windows.Application.Current!.Resources;
+            if (!resources.Contains("BoolToVis"))
+            {
+                resources["BoolToVis"] = new AudioEffector.Presentation.Converters.BoolToVisConverter();
+            }
+
+            if (!resources.Contains("InvertBool"))
+            {
+                resources["InvertBool"] = new AudioEffector.Presentation.Converters.InvertBoolConverter();
+            }
+
+            if (!resources.Contains("NullToVis"))
+            {
+                resources["NullToVis"] = new AudioEffector.Presentation.Converters.NullToVisConverter();
+            }
+        }
+    }
+
+    private sealed class BindingPathErrorListener : System.Diagnostics.TraceListener
+    {
+        private readonly List<string> _errors;
+        public BindingPathErrorListener(List<string> errors) => _errors = errors;
+        public override void Write(string? message) { }
+        public override void WriteLine(string? message)
+        {
+            if (!string.IsNullOrWhiteSpace(message) &&
+                message.Contains("BindingExpression path error", StringComparison.OrdinalIgnoreCase))
+            {
+                _errors.Add(message);
+            }
+        }
+    }
 }

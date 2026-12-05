@@ -381,7 +381,7 @@
                                     </Border>
                                     <!-- UserQueue Items -->
                                     <ItemsControl x:Name="UserQueueItemsControl"
-                                                  ItemsSource="{Binding UserQueue}"
+                                                  ItemsSource="{Binding UserQueueItems}"
                                                   ItemTemplate="{StaticResource QueueTrackItemTemplate}"
                                                   AllowDrop="True"
                                                   Background="Transparent"
@@ -420,7 +420,7 @@
                                     </Border>
                                     <!-- AlbumQueue Items -->
                                     <ItemsControl x:Name="AlbumQueueItemsControl"
-                                                  ItemsSource="{Binding AlbumQueue}"
+                                                  ItemsSource="{Binding AlbumQueueItems}"
                                                   ItemTemplate="{StaticResource QueueTrackItemTemplate}"
                                                   AllowDrop="True"
                                                   Background="Transparent"
@@ -470,7 +470,7 @@
                 </StackPanel>
 
                 <!-- History ListBox with UI Virtualization -->
-                <ListBox ItemsSource="{Binding PlayHistory}"
+                <ListBox ItemsSource="{Binding PlayHistoryItems}"
                          Background="Transparent"
                          BorderThickness="0"
                          Padding="8,6"

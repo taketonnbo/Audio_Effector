@@ -34,18 +34,13 @@ public class TrackTests
             sut.Format,
             sut.IsLossless,
             isHiRes: sut.SampleRate > 48000 || sut.BitsPerSample > 16);
-        var label = sut.QualityLabel;
 
         // Assert
         Assert.Equal(expectedIsHiRes, sut.IsHiRes);
-        if (expectedIsHiRes)
-        {
-            Assert.Equal("Hi-Res", label);
-        }
     }
 
     /// <summary>
-    /// 拡張子の指定により、ロスレス音源として正しく判定され、適切な品質ラベルが設定されるかを検証します。
+    /// 拡張子の指定により、ロスレス音源として正しく判定されるかを検証します。
     /// </summary>
     [Theory]
     [InlineData(".flac", true)]
@@ -56,7 +51,7 @@ public class TrackTests
     [InlineData(".m4a", false)]
     [InlineData(".mp4", false)]
     [InlineData(".aac", false)]
-    public void IsLossless判定_各種拡張子の指定_期待されるLossless判定結果とラベルを返す(string extension, bool expectedIsLossless)
+    public void IsLossless判定_各種拡張子の指定_期待されるLossless判定結果を返す(string extension, bool expectedIsLossless)
     {
         // Arrange
         var sut = new Track
@@ -74,48 +69,28 @@ public class TrackTests
             sut.Format,
             isLossless: new[] { ".flac", ".wav", ".aiff", ".alac" }.Contains(extension),
             sut.IsHiRes);
-        var label = sut.QualityLabel;
 
         // Assert
         Assert.Equal(expectedIsLossless, sut.IsLossless);
-        if (expectedIsLossless)
-        {
-            Assert.Equal("Lossless", label);
-        }
-        else
-        {
-            Assert.Equal("", label);
-        }
     }
 
     /// <summary>
-    /// サンプリングレート、ビット深度、ビットレートの組み合わせに応じた音質情報フォーマット文字列が正しく生成されるかを検証します。
+    /// Track エンティティが INotifyPropertyChanged や UI 一時状態・表示整形プロパティを持たないことを検証します。
     /// </summary>
-    [Theory]
-    [InlineData(16, 44100, 0, "FLAC", "16bit/44.1kHz FLAC")]
-    [InlineData(24, 96000, 0, "WAV", "24bit/96.0kHz WAV")]
-    [InlineData(0, 44100, 320, "MP3", "320kbps/44.1kHz MP3")]
-    [InlineData(0, 48000, 256, "AAC", "256kbps/48.0kHz AAC")]
-    [InlineData(0, 44100, 0, "MP4", "44.1kHz MP4")]
-    [InlineData(1, 2822400, 5644, "DSF", "1bit/2.8MHz DSF (DSD64)")]
-    [InlineData(1, 5644800, 11289, "DFF", "1bit/5.6MHz DFF (DSD128)")]
-    [InlineData(1, 11289600, 22579, "DSF", "1bit/11.3MHz DSF (DSD256)")]
-    public void QualityInfo_各種音質情報の組み合わせ_期待されるフォーマット文字列を返す(int bits, int sampleRate, int bitrate, string format, string expected)
+    [Fact]
+    public void Track_UI関心事が完全に分離されていること()
     {
         // Arrange
-        var sut = new Track
-        {
-            BitsPerSample = bits,
-            SampleRate = sampleRate,
-            Bitrate = bitrate,
-            Format = format
-        };
+        var type = typeof(Track);
 
-        // Act
-        var actual = sut.QualityInfo;
-
-        // Assert
-        Assert.Equal(expected, actual);
+        // Act & Assert
+        Assert.False(typeof(System.ComponentModel.INotifyPropertyChanged).IsAssignableFrom(type));
+        Assert.Null(type.GetProperty("IsPlaying"));
+        Assert.Null(type.GetProperty("IsSelected"));
+        Assert.Null(type.GetProperty("IsOnDevice"));
+        Assert.Null(type.GetProperty("DurationString"));
+        Assert.Null(type.GetProperty("QualityInfo"));
+        Assert.Null(type.GetProperty("QualityLabel"));
     }
 
     /// <summary>
@@ -174,15 +149,13 @@ public class TrackTests
     }
 
     /// <summary>
-    /// MarkUnavailableおよびMarkAvailableによりIsAvailableが適切に遷移しPropertyChangedが通知されることを検証します。
+    /// MarkUnavailableおよびMarkAvailableによりIsAvailableが適切に遷移することを検証します。
     /// </summary>
     [Fact]
-    public void MarkUnavailableとMarkAvailable_状態遷移時_IsAvailableとPropertyChangedが正しく更新されること()
+    public void MarkUnavailableとMarkAvailable_状態遷移時_IsAvailableが正しく更新されること()
     {
         // Arrange
         var sut = new Track();
-        var notified = new List<string?>();
-        sut.PropertyChanged += (_, e) => notified.Add(e.PropertyName);
 
         // Act
         sut.MarkUnavailable();
@@ -193,7 +166,6 @@ public class TrackTests
         // Assert
         Assert.False(afterUnavailable);
         Assert.True(afterAvailable);
-        Assert.Contains(nameof(Track.IsAvailable), notified);
     }
 
     /// <summary>
@@ -269,60 +241,20 @@ public class TrackTests
     }
 
     /// <summary>
-    /// AlbumIdを変更した際、PropertyChangedが通知され値が更新されることを検証します。
+    /// AlbumIdを変更した際、値が更新されることを検証します。
     /// </summary>
     [Fact]
-    public void AlbumId変更時_値が更新されPropertyChangedが通知されること()
+    public void AlbumId変更時_値が更新されること()
     {
         // Arrange
         var sut = new Track();
         var newAlbumId = AlbumId.New();
-        var notified = new List<string?>();
-        sut.PropertyChanged += (_, e) => notified.Add(e.PropertyName);
 
         // Act
         sut.AssignAlbum(newAlbumId);
 
         // Assert
         Assert.Equal(newAlbumId, sut.AlbumId);
-        Assert.Contains(nameof(Track.AlbumId), notified);
-    }
-
-    /// <summary>
-    /// IsOnDeviceをtrueに設定した際、PropertyChangedが通知され、選択状態が自動解除されることを検証します。
-    /// </summary>
-    [Fact]
-    public void IsOnDevice_Trueを設定した場合_PropertyChanged通知とIsSelected自動解除が行われること()
-    {
-        // Arrange
-        var sut = new Track { IsSelected = true };
-        var notified = new List<string?>();
-        sut.PropertyChanged += (_, e) => notified.Add(e.PropertyName);
-
-        // Act
-        sut.SetOnDevice(true);
-
-        // Assert
-        Assert.True(sut.IsOnDevice);
-        Assert.False(sut.IsSelected);
-        Assert.Contains(nameof(Track.IsOnDevice), notified);
-        Assert.Contains(nameof(Track.IsSelected), notified);
-    }
-
-    /// <summary>
-    /// IsOnDeviceがtrueのトラックに対してIsSelectedをtrueに設定しても選択されないことを検証します。
-    /// </summary>
-    [Fact]
-    public void IsSelected_IsOnDeviceがTrueの場合_Trueを設定してもFalseを維持すること()
-    {
-        // Arrange
-        var sut = new Track { IsOnDevice = true };
-
-        // Act
-        sut.IsSelected = true;
-
-        // Assert
-        Assert.False(sut.IsSelected);
     }
 
     /// <summary>
@@ -355,22 +287,19 @@ public class TrackTests
     }
 
     /// <summary>
-    /// ドメインメソッド（UpdateCatalogMetadata・UpdateAudioQuality・UpdateFileSize・SetPlaying・SyncMetadataFrom）経由で
-    /// 不変条件チェック付きの状態遷移と PropertyChanged 通知が正しく行われることを検証します。
+    /// ドメインメソッド（UpdateCatalogMetadata・UpdateAudioQuality・UpdateFileSize・SyncMetadataFrom）経由で
+    /// 不変条件チェック付きの状態遷移が正しく行われることを検証します。
     /// </summary>
     [Fact]
-    public void カプセル化ドメインメソッド_状態遷移とSyncMetadataFrom実行時_不変条件と変更通知が正しく機能すること()
+    public void カプセル化ドメインメソッド_状態遷移とSyncMetadataFrom実行時_不変条件が正しく機能すること()
     {
         // Arrange
         var sut = new Track();
-        var notified = new List<string?>();
-        sut.PropertyChanged += (_, e) => notified.Add(e.PropertyName);
 
         // Act
         sut.UpdateCatalogMetadata("Song A", "Artist A", "  Album Artist  ", "Album A", TimeSpan.FromSeconds(-10), 2026, 3, "Jazz");
         sut.UpdateAudioQuality(-100, 96000, 24, "FLAC", isLossless: true, isHiRes: true);
         sut.UpdateFileSize(-50);
-        sut.SetPlaying(true);
 
         var copyTarget = new Track();
         copyTarget.SyncMetadataFrom(sut);
@@ -382,10 +311,10 @@ public class TrackTests
         Assert.Equal(0, sut.Bitrate);
         Assert.Equal(96000, sut.SampleRate);
         Assert.Equal(0L, sut.FileSizeBytes);
-        Assert.True(sut.IsPlaying);
-        Assert.Contains(nameof(Track.QualityInfo), notified);
-        Assert.Contains(nameof(Track.QualityLabel), notified);
+        Assert.True(sut.IsLossless);
+        Assert.True(sut.IsHiRes);
         Assert.Equal("Song A", copyTarget.Title);
-        Assert.Equal("Hi-Res", copyTarget.QualityLabel);
+        Assert.True(copyTarget.IsHiRes);
+        Assert.True(copyTarget.IsLossless);
     }
 }

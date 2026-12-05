@@ -415,7 +415,7 @@ public sealed class DeviceManagerViewModelTests
             Title = "Anthology",
             Artist = "Various Artists"
         };
-        pcAlbum.Tracks.Add(new Track
+        pcAlbum.AddTrack(new Track
         {
             FilePath = @"C:\Music\Anthology\z_first.mp3",
             TrackNumber = 1,
@@ -423,7 +423,7 @@ public sealed class DeviceManagerViewModelTests
             Artist = "Solo Artist",
             Title = "z_first"
         });
-        pcAlbum.Tracks.Add(new Track
+        pcAlbum.AddTrack(new Track
         {
             FilePath = @"C:\Music\Anthology\a_second.mp3",
             TrackNumber = 2,
@@ -682,7 +682,7 @@ public sealed class DeviceManagerViewModelTests
 
         foreach (var (filePath, trackNumber) in tracks)
         {
-            album.Tracks.Add(new Track
+            album.AddTrack(new Track
             {
                 FilePath = filePath,
                 TrackNumber = trackNumber,

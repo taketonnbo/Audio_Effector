@@ -152,7 +152,7 @@ classDiagram
   - `ListBox.ItemContainerStyle` で `ListBoxItem` の標準選択ハイライト・フォーカス枠を排除（`<ContentPresenter/>` テンプレート）しつつ、展開時の `Panel.ZIndex="100"` トリガーを `ListBoxItem` スタイルへ移植する。
 - **コンテナリサイクル時の状態整合性**:
   - **`AlbumArtLoader`**: `OnSourcePathChanged` 完了時の `if (GetSourcePath(image) == path)` チェックにより非同期レースを防止する。さらに、リサイクルで `Tracks` が空のアルバムまたは `null` パスに切り替わった場合は即座に `GetDefaultImage()` へリセットされることを確認する。
-  - **`Expander` 展開状態・アニメーション**: コンテナリサイクル時に `DataContext` が別アルバムへ差し替わった際、`IsTracksExpanded` の TwoWay バインディングが新アルバムの値へ正しく追従し、前アルバムの閉じアニメーション残像や `SocketTray` の `Opacity` / `TranslateTransform.Y` が残留しないよう、非展開時は確実に非表示・初期位置へ収束させる。
+  - **`Expander` 展開状態・アニメーション**: コンテナリサイクル時に `DataContext` が別アルバムへ差し替わった際、`AlbumItemViewModel.IsTracksExpanded` のバインディングが新アルバムの値へ正しく追従し、前アルバムの閉じアニメーション残像や `SocketTray` の `Opacity` / `TranslateTransform.Y` が残留しないよう、非展開時は確実に非表示・初期位置へ収束させる。
   - **外側クリック閉鎖**: 既存の `GridScrollViewer_PreviewMouseDown` は `AlbumGridListBox` の `PreviewMouseDown`（`AlbumGridListBox_PreviewMouseDown`）へ引き継ぎ、`SocketTray` および `AlbumTracksToggleButton` 外側クリック時の `vm.CloseExpandedAlbum()` を維持する。
 
 #### 3.2.2 タブ切替時の View インスタンス保持設計（`CachedViewHost`：#505）
@@ -329,3 +329,5 @@ flowchart TD
   - [テキストループ表示機能.md](../../機能仕様/テキストループ表示機能.md)
   - [プレゼンテーション層詳細設計書.md](../アーキテクチャ/プレゼンテーション層詳細設計書.md)
 - 関連 Epic / Issue: #492, #493, #495, #503, #504, #505, #506, #507
+
+- エンティティ UI 関心事分離同期（#811）: アルバム・トラック・プレイリストの UI 一時状態および表示整形を共有 `AlbumItemViewModel` / `TrackItemViewModel` / `PlaylistItemViewModel` へ分離しつつ、`BulkObservableCollection` 一括置換と `AlbumItemViewModel.ApplyTracksOnDeviceState` の一括状態反映・UI 仮想化 4 属性を維持。

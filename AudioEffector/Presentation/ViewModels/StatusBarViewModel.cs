@@ -18,7 +18,7 @@ public sealed class StatusBarViewModel : ViewModelBase, IDisposable
     private readonly LibraryViewModel? _library;
     private readonly EqualizerViewModel? _equalizer;
     private readonly RelayCommand _navigateToDeviceSyncCommand;
-    private Track? _subscribedTrack;
+    private TrackItemViewModel? _subscribedTrack;
     private bool _disposed;
 
     private bool _isVisible;
@@ -317,7 +317,7 @@ public sealed class StatusBarViewModel : ViewModelBase, IDisposable
         }
 
         IsVisible = _mainViewModel.IsStatusBarVisible;
-        AttachCurrentTrack(_mainViewModel.CurrentTrack);
+        AttachCurrentTrack(_mainViewModel.CurrentTrackItem);
         UpdatePlaybackStatus();
         UpdateLibrarySummary();
         UpdateEqualizerStatus();
@@ -479,7 +479,8 @@ public sealed class StatusBarViewModel : ViewModelBase, IDisposable
                 IsVisible = _mainViewModel.IsStatusBarVisible;
                 break;
             case nameof(MainViewModel.CurrentTrack):
-                AttachCurrentTrack(_mainViewModel.CurrentTrack);
+            case nameof(MainViewModel.CurrentTrackItem):
+                AttachCurrentTrack(_mainViewModel.CurrentTrackItem);
                 UpdatePlaybackStatus();
                 UpdateAudioFormat();
                 break;
@@ -541,7 +542,7 @@ public sealed class StatusBarViewModel : ViewModelBase, IDisposable
         }
     }
 
-    private void AttachCurrentTrack(Track? nextTrack)
+    private void AttachCurrentTrack(TrackItemViewModel? nextTrack)
     {
         if (ReferenceEquals(_subscribedTrack, nextTrack))
         {
@@ -647,7 +648,7 @@ public sealed class StatusBarViewModel : ViewModelBase, IDisposable
         else
         {
             string qualitySuffix = string.IsNullOrEmpty(badge) ? string.Empty : $" [{badge}]";
-            AudioFormatToolTip = $"再生中音源: {currentTrack.QualityInfo}{qualitySuffix}";
+            AudioFormatToolTip = $"再生中音源: {TrackDisplayFormatter.FormatQualityInfo(currentTrack)}{qualitySuffix}";
         }
     }
 

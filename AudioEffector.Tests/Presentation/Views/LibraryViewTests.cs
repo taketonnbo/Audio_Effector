@@ -207,8 +207,7 @@ public sealed class LibraryViewTests
                 isLossless: true,
                 isHiRes: false)
             {
-                FilePath = string.Empty,
-                IsPlaying = true
+                FilePath = string.Empty
             };
 
             var track3 = new Track(
@@ -229,9 +228,10 @@ public sealed class LibraryViewTests
             };
 
             var album = new Album("Test Album", "Artist A");
-            album.Tracks.Add(track1);
-            album.Tracks.Add(track2);
-            album.Tracks.Add(track3);
+            album.AddTrack(track1);
+            album.AddTrack(track2);
+            album.AddTrack(track3);
+            vm.SetTrackPlaying(track2, true);
             vm.Albums.Add(album);
 
             using var listener = new BindingErrorTraceListener();
@@ -314,7 +314,14 @@ public sealed class LibraryViewTests
             Assert.Equal([Visibility.Visible, Visibility.Visible, Visibility.Visible], formatBadgeVisibilities);
             Assert.Equal(["Hi-Res", "Lossless", ""], qualityTexts);
             Assert.Equal([Visibility.Visible, Visibility.Visible, Visibility.Collapsed], qualityBadgeVisibilities);
-            Assert.Equal(new string?[] { track1.QualityInfo, track2.QualityInfo, track3.QualityInfo }, qualityTooltips.AsEnumerable());
+            Assert.Equal(
+                new string?[]
+                {
+                    TrackDisplayFormatter.FormatQualityInfo(track1),
+                    TrackDisplayFormatter.FormatQualityInfo(track2),
+                    TrackDisplayFormatter.FormatQualityInfo(track3)
+                },
+                qualityTooltips.AsEnumerable());
         });
     }
 
@@ -347,7 +354,7 @@ public sealed class LibraryViewTests
                 FilePath = string.Empty
             };
             var album = new Album("Album X", "Artist X");
-            album.Tracks.Add(track);
+            album.AddTrack(track);
             vm.Albums.Add(album);
 
             EnsureApplicationResources();
@@ -451,7 +458,7 @@ public sealed class LibraryViewTests
                 FilePath = string.Empty
             };
             var album = new Album("Album Z", "Artist Z");
-            album.Tracks.Add(track);
+            album.AddTrack(track);
             vm.Albums.Add(album);
 
             using var listener = new BindingErrorTraceListener();
@@ -518,7 +525,7 @@ public sealed class LibraryViewTests
                 FilePath = string.Empty
             };
             var album = new Album("Album C", "Artist C");
-            album.Tracks.Add(track);
+            album.AddTrack(track);
             vm.Albums.Add(album);
 
             EnsureApplicationResources();
@@ -637,7 +644,7 @@ public sealed class LibraryViewTests
                 FilePath = string.Empty
             };
             var album = new Album("Context Album", "Context Artist");
-            album.Tracks.Add(track);
+            album.AddTrack(track);
             vm.Albums.Add(album);
 
             using var listener = new BindingErrorTraceListener();
@@ -716,7 +723,7 @@ public sealed class LibraryViewTests
                 FilePath = string.Empty
             };
             var album = new Album("Grid Album", "Grid Artist");
-            album.Tracks.Add(track);
+            album.AddTrack(track);
             vm.Albums.Add(album);
 
             using var listener = new BindingErrorTraceListener();
@@ -788,7 +795,7 @@ public sealed class LibraryViewTests
             for (int i = 0; i < 200; i++)
             {
                 var album = new Album($"Album {i}", $"Artist {i}");
-                album.Tracks.Add(new Track
+                album.AddTrack(new Track
                 {
                     Title = $"Track {i}-1",
                     Artist = $"Artist {i}",
@@ -844,7 +851,7 @@ public sealed class LibraryViewTests
                 var album = new Album($"Album {i}", $"Artist {i}");
                 if (i % 10 != 0)
                 {
-                    album.Tracks.Add(new Track
+                    album.AddTrack(new Track
                     {
                         Title = $"Track {i}-1",
                         Artist = $"Artist {i}",
@@ -857,7 +864,7 @@ public sealed class LibraryViewTests
             }
 
             // 先頭アルバムを展開状態にする
-            vm.Albums[0].IsTracksExpanded = true;
+            vm.GetOrCreateAlbumItem(vm.Albums[0]).IsTracksExpanded = true;
 
             using var listener = new BindingErrorTraceListener();
             EnsureApplicationResources();
@@ -890,7 +897,7 @@ public sealed class LibraryViewTests
 
             var expandedItems = visibleExpanders
                 .Where(exp => exp.IsExpanded)
-                .Select(exp => $"{(exp.DataContext as Album)?.Title ?? exp.DataContext?.ToString() ?? "null"} (IsTracksExpanded={(exp.DataContext as Album)?.IsTracksExpanded})")
+                .Select(exp => $"{(exp.DataContext as AlbumItemViewModel)?.Title ?? exp.DataContext?.ToString() ?? "null"} (IsTracksExpanded={(exp.DataContext as AlbumItemViewModel)?.IsTracksExpanded})")
                 .ToList();
 
             // Assert
@@ -917,7 +924,7 @@ public sealed class LibraryViewTests
             var album = new Album("Lazy Album", "Lazy Artist");
             for (int i = 1; i <= 5; i++)
             {
-                album.Tracks.Add(new Track
+                album.AddTrack(new Track
                 {
                     Title = $"Track {i}",
                     Artist = "Lazy Artist",
@@ -958,7 +965,7 @@ public sealed class LibraryViewTests
             Assert.False(hasDropShadow, "グリッドビューのカード内に DropShadowEffect が残存しています。");
 
             // Act 2: カードを展開してレイアウト
-            album.IsTracksExpanded = true;
+            vm.GetOrCreateAlbumItem(album).IsTracksExpanded = true;
             host.Measure(new Size(960, 640));
             host.Arrange(new Rect(0, 0, 960, 640));
             host.UpdateLayout();
@@ -993,7 +1000,7 @@ public sealed class LibraryViewTests
             var album = new Album("Socket Album", "Socket Artist");
             for (int i = 1; i <= 3; i++)
             {
-                album.Tracks.Add(new Track
+                album.AddTrack(new Track
                 {
                     Title = $"Track {i}",
                     Artist = "Socket Artist",
@@ -1020,7 +1027,7 @@ public sealed class LibraryViewTests
             host.Children.Add(sut);
 
             // Act
-            album.IsTracksExpanded = true;
+            vm.GetOrCreateAlbumItem(album).IsTracksExpanded = true;
             host.Measure(new Size(960, 640));
             host.Arrange(new Rect(0, 0, 960, 640));
             host.UpdateLayout();
@@ -1072,7 +1079,7 @@ public sealed class LibraryViewTests
             for (int i = 0; i < 12; i++)
             {
                 var album = new Album($"Album Title {i}", $"Artist Name {i}");
-                album.Tracks.Add(new Track
+                album.AddTrack(new Track
                 {
                     Title = $"Track {i}-1",
                     Artist = $"Artist Name {i}",
@@ -1165,7 +1172,7 @@ public sealed class LibraryViewTests
             vm.IsGridView = true;
 
             var album = new Album("HighRes Album", "HighRes Artist");
-            album.Tracks.Add(new Track
+            album.AddTrack(new Track
             {
                 Title = "Track 1",
                 Artist = "HighRes Artist",
@@ -1226,7 +1233,7 @@ public sealed class LibraryViewTests
             var album = new Album("List Album", "List Artist");
             for (int i = 1; i <= 3; i++)
             {
-                album.Tracks.Add(new Track(
+                album.AddTrack(new Track(
                     TrackId.New(),
                     AudioPath.Create($@"C:\Music\list_{i}.flac"),
                     $"List Track {i}",

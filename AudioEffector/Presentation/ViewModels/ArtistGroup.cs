@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
-using AudioEffector.Domain.Entities;
 
 namespace AudioEffector.Presentation.ViewModels;
 
@@ -19,12 +18,12 @@ public sealed class ArtistGroup
     /// <summary>
     /// 所属アルバム一覧
     /// </summary>
-    public IReadOnlyList<Album> Albums { get; }
+    public IReadOnlyList<AlbumItemViewModel> Albums { get; }
 
     /// <summary>
     /// 所属全楽曲一覧
     /// </summary>
-    public IReadOnlyList<Track> Tracks { get; }
+    public IReadOnlyList<TrackItemViewModel> Tracks { get; }
 
     /// <summary>
     /// 所属アルバム数
@@ -52,11 +51,11 @@ public sealed class ArtistGroup
     /// <param name="name">アーティスト名</param>
     /// <param name="albums">所属アルバム一覧</param>
     /// <param name="tracks">所属楽曲一覧</param>
-    public ArtistGroup(string name, IReadOnlyList<Album> albums, IReadOnlyList<Track> tracks)
+    public ArtistGroup(string name, IReadOnlyList<AlbumItemViewModel> albums, IReadOnlyList<TrackItemViewModel> tracks)
     {
         Name = string.IsNullOrWhiteSpace(name) ? "Unknown Artist" : name.Trim();
-        Albums = albums ?? Array.Empty<Album>();
-        Tracks = tracks ?? Array.Empty<Track>();
+        Albums = albums ?? Array.Empty<AlbumItemViewModel>();
+        Tracks = tracks ?? Array.Empty<TrackItemViewModel>();
         RepresentativeTrackFilePath = Tracks.FirstOrDefault(t => !t.FilePath.IsEmpty)?.FilePath.Value ?? string.Empty;
         SummaryText = string.Format(CultureInfo.InvariantCulture, "{0} アルバム • {1} 曲", AlbumCount, TrackCount);
     }

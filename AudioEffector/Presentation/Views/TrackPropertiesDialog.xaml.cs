@@ -11,6 +11,7 @@ using System.Windows.Interop;
 using System.Windows.Media;
 using AudioEffector.Domain.Entities;
 using AudioEffector.Presentation.Services;
+using AudioEffector.Presentation.ViewModels;
 
 namespace AudioEffector.Presentation.Views;
 
@@ -95,9 +96,10 @@ public partial class TrackPropertiesDialog : Window
         string titleText = FormatTextOrFallback(Track.Title);
         string artistText = FormatTextOrFallback(Track.Artist);
 
+        string qualityLabel = TrackDisplayFormatter.FormatQualityLabel(Track);
         HeaderTitleTextBlock.Text = titleText;
         HeaderArtistTextBlock.Text = artistText;
-        ApplyQualityBadge(Track.QualityLabel);
+        ApplyQualityBadge(qualityLabel);
 
         // 基本メタデータ
         TitleValueTextBlock.Text = titleText;
@@ -110,9 +112,9 @@ public partial class TrackPropertiesDialog : Window
 
         // 音質・フォーマット情報
         FormatValueTextBlock.Text = FormatTextOrFallback(Track.Format);
-        QualityLabelValueTextBlock.Text = string.IsNullOrWhiteSpace(Track.QualityLabel)
+        QualityLabelValueTextBlock.Text = string.IsNullOrWhiteSpace(qualityLabel)
             ? StandardQualityLabel
-            : Track.QualityLabel;
+            : qualityLabel;
         SampleRateValueTextBlock.Text = FormatSampleRate(Track.SampleRate);
         BitsPerSampleValueTextBlock.Text = FormatBitsPerSample(Track.BitsPerSample);
         BitrateValueTextBlock.Text = FormatBitrate(Track.Bitrate);

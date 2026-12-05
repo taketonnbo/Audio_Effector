@@ -120,7 +120,7 @@ public class NowPlayingViewModel : ViewModelBase, IHandle<TrackChangedEvent>
             Title = track.Title;
             Artist = track.Artist;
             Album = track.Album;
-            QualityInfo = track.QualityInfo;
+            QualityInfo = TrackDisplayFormatter.FormatQualityInfo(track);
             AlbumArtBytes = artBytes;
         });
     }

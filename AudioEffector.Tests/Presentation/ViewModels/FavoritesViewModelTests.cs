@@ -111,9 +111,9 @@ public class FavoritesViewModelTests
         // Assert
         Assert.Equal(2, sut.DisplayTracks.Count);
         Assert.Equal(1, sut.DisplayTracks[0].DisplayNumber);
-        Assert.Same(fav1, sut.DisplayTracks[0].Track);
+        Assert.Same(fav1, sut.DisplayTracks[0].Model);
         Assert.Equal(2, sut.DisplayTracks[1].DisplayNumber);
-        Assert.Same(fav2, sut.DisplayTracks[1].Track);
+        Assert.Same(fav2, sut.DisplayTracks[1].Model);
         Assert.Equal("全 2 曲 (5 分)", sut.SummaryText);
         Assert.False(sut.IsEmpty);
         Assert.False(sut.HasNoFavorites);
@@ -135,7 +135,7 @@ public class FavoritesViewModelTests
         // Act & Assert: ジャンル一致
         sut.SearchKeyword = "Jazz";
         Assert.Single(sut.DisplayTracks);
-        Assert.Same(fav1, sut.DisplayTracks[0].Track);
+        Assert.Same(fav1, sut.DisplayTracks[0].Model);
         Assert.False(sut.IsEmpty);
 
         // Act & Assert: 検索ヒット 0 件（お気に入り自体は存在）
@@ -260,7 +260,7 @@ public class FavoritesViewModelTests
 
         // Assert
         Assert.Single(sut.DisplayTracks);
-        Assert.Same(track2, sut.DisplayTracks[0].Track);
+        Assert.Same(track2, sut.DisplayTracks[0].Model);
 
         // Act: Dispose 後はイベントに反応しない
         sut.Dispose();

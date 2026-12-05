@@ -31,7 +31,7 @@
 | **Artist** | `string` | アーティスト名（各曲の演奏者） | ○ | ○ | `Track.Artist` |
 | **AlbumArtist** | `string` | アルバムアーティスト名（作品単位の代表アーティスト、コンピレーション・客演曲のアルバム識別に利用） | - | - | `Track.AlbumArtist` |
 | **Album** | `string` | 所属アルバム名 | ○ (全曲/アーティスト/最近再生) | ○ | `Track.Album` |
-| **Duration** | `TimeSpan` | 再生時間（分:秒） | ○ | ○ | `Track.Duration`, `Track.DurationString` |
+| **Duration** | `TimeSpan` | 再生時間（分:秒。※表示整形 `DurationString` は Presentation 層の `TrackItemViewModel` / `TrackDisplayFormatter` へ分離、#811） | ○ | ○ | `Track.Duration` |
 | **TrackNumber** | `uint` | アルバム内トラック番号 | ○ (アルバム展開/アーティスト) | ○ | `Track.TrackNumber` |
 | **Year** | `uint` | リリース年 | - | ○ | `Track.Year` |
 | **Genre** | `string` | ジャンル | ○ (全曲一覧) | ○ | `Track.Genre` |
@@ -41,12 +41,12 @@
 | **BitsPerSample** | `int` | 量子化ビット数 (bit。DSD は `1`) | - | ○ | `Track.BitsPerSample` |
 | **IsLossless** | `bool` | 可逆圧縮・非圧縮音源かどうか（`AudioQualityClassifier` により拡張子および `.m4a` 内 ALAC・`.wma` 内 WMA Lossless・DSF/DFF を統一判定） | - | ○ | `Track.IsLossless` |
 | **IsHiRes** | `bool` | ハイレゾ音源かどうか（`AudioQualityClassifier` により `SampleRate > 48000 || BitsPerSample > 16` または DSD 形式を全層統一判定） | - | ○ | `Track.IsHiRes` |
-| **QualityLabel / QualityInfo** | `string` | 音質バッジ表記（`Hi-Res` / `Lossless`）と詳細文字列（DSD は `1bit/2.8MHz DSF (DSD64)` 等の専用表記に対応） | - | ○ (右側パネル) | `Track.QualityLabel`, `Track.QualityInfo` |
-| **IsFavorite** | `bool` | お気に入り状態（`FavoriteTrackEntry` により `TrackId` ベースで永続化） | ○ (ハート/星アイコン) | ○ | `Track.IsFavorite` |
-| **IsPlaying** | `bool` | 現在再生対象かどうか | ○ (再生アイコン/シアン強調) | ○ | `Track.IsPlaying` |
+| **QualityLabel / QualityInfo** | `string` | 音質バッジ表記（`Hi-Res` / `Lossless`）と詳細文字列（DSD は `1bit/2.8MHz DSF (DSD64)` 等の専用表記に対応。※Presentation 層の `TrackItemViewModel` / `TrackDisplayFormatter` で整形、#811） | - | ○ (右側パネル) | `TrackItemViewModel.QualityLabel`, `TrackItemViewModel.QualityInfo` |
+| **IsFavorite** | `bool` | お気に入り状態（`FavoriteTrackEntry` により `TrackId` ベースで永続化） | ○ (星アイコン) | ○ | `Track.IsFavorite` |
+| **IsPlaying** | `bool` | 現在再生対象かどうか（※Presentation 層の `TrackItemViewModel` で管理、#811） | ○ (再生アイコン/シアン強調) | ○ | `TrackItemViewModel.IsPlaying` |
 | **FilePath** | `AudioPath` | ローカル音声ファイルパスを表す値オブジェクト（パス操作・ディレクトリ抽出・拡張子なしファイル名取得を集約。カバーアートは Presentation 層の `AlbumArtLoader.SourcePath` 等で `FilePath` 起点に非同期読込、#818） | ○ (アート読込起点) | ○ | `Track.FilePath` |
 | **FileSizeBytes** | `long?` | 音声ファイルのサイズ（バイト、未取得時は `null`。アルバム合計容量表示・データサイズソート・プロパティ表示に利用。※スキャンキャッシュ差分検知用の `FileLastWriteTimeUtc` は Infrastructure 層 `ITrackScanCacheStore` へ分離、#818） | - | ○ | `Track.FileSizeBytes` |
-| **IsSelected** | `bool` | 機器転送等の選択状態 | ○ (CheckBox) | - | `Track.IsSelected` |
+| **IsSelected / IsOnDevice** | `bool` | 機器転送等の選択状態・転送済み状態（※Presentation 層の `TrackItemViewModel` で管理、#811） | ○ (CheckBox) | - | `TrackItemViewModel.IsSelected`, `TrackItemViewModel.IsOnDevice` |
 | **Tags** | `string[]` | ユーザー定義タグ / 検索タグ | - | - | 拡張構想（#233） |
 
 ## 4. アクション（操作）定義

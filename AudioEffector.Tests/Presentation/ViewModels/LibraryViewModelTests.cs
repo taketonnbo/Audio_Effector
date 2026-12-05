@@ -73,11 +73,11 @@ public sealed class LibraryViewModelTests : IDisposable
     public void Album_IsTracksExpanded_プロパティ変更時にPropertyChangedが発火する()
     {
         // Arrange
-        var album = new Album("Test Album", "Test Artist");
+        var album = new AlbumItemViewModel(new Album("Test Album", "Test Artist"));
         var propertyChangedFired = false;
         album.PropertyChanged += (s, e) =>
         {
-            if (e.PropertyName == nameof(Album.IsTracksExpanded))
+            if (e.PropertyName == nameof(AlbumItemViewModel.IsTracksExpanded))
             {
                 propertyChangedFired = true;
             }
@@ -102,7 +102,7 @@ public sealed class LibraryViewModelTests : IDisposable
         vm.ToggleAlbumTracksCommand.Execute(album);
 
         // Assert
-        Assert.True(album.IsTracksExpanded);
+        Assert.True(vm.GetOrCreateAlbumItem(album).IsTracksExpanded);
         Assert.Same(album, vm.ExpandedAlbum);
     }
 
@@ -113,13 +113,13 @@ public sealed class LibraryViewModelTests : IDisposable
         using var vm = CreateViewModel();
         var album = new Album("Album 1", "Artist 1");
         vm.ToggleAlbumTracksCommand.Execute(album);
-        Assert.True(album.IsTracksExpanded);
+        Assert.True(vm.GetOrCreateAlbumItem(album).IsTracksExpanded);
 
         // Act
         vm.ToggleAlbumTracksCommand.Execute(album);
 
         // Assert
-        Assert.False(album.IsTracksExpanded);
+        Assert.False(vm.GetOrCreateAlbumItem(album).IsTracksExpanded);
         Assert.Null(vm.ExpandedAlbum);
     }
 
@@ -133,15 +133,15 @@ public sealed class LibraryViewModelTests : IDisposable
 
         // Act 1: Album 1 を展開
         vm.ToggleAlbumTracksCommand.Execute(album1);
-        Assert.True(album1.IsTracksExpanded);
+        Assert.True(vm.GetOrCreateAlbumItem(album1).IsTracksExpanded);
         Assert.Same(album1, vm.ExpandedAlbum);
 
         // Act 2: Album 2 を展開
         vm.ToggleAlbumTracksCommand.Execute(album2);
 
         // Assert: Album 1 は閉じられ、Album 2 が開く
-        Assert.False(album1.IsTracksExpanded);
-        Assert.True(album2.IsTracksExpanded);
+        Assert.False(vm.GetOrCreateAlbumItem(album1).IsTracksExpanded);
+        Assert.True(vm.GetOrCreateAlbumItem(album2).IsTracksExpanded);
         Assert.Same(album2, vm.ExpandedAlbum);
     }
 
@@ -152,13 +152,13 @@ public sealed class LibraryViewModelTests : IDisposable
         using var vm = CreateViewModel();
         var album = new Album("Album 1", "Artist 1");
         vm.ToggleAlbumTracksCommand.Execute(album);
-        Assert.True(album.IsTracksExpanded);
+        Assert.True(vm.GetOrCreateAlbumItem(album).IsTracksExpanded);
 
         // Act
         vm.CloseExpandedAlbum();
 
         // Assert
-        Assert.False(album.IsTracksExpanded);
+        Assert.False(vm.GetOrCreateAlbumItem(album).IsTracksExpanded);
         Assert.Null(vm.ExpandedAlbum);
     }
 
@@ -173,7 +173,7 @@ public sealed class LibraryViewModelTests : IDisposable
         var expandedAlbum = new Album("Expanded Album", "Artist 1");
         var targetAlbum = new Album("Test Album", "Test Artist");
         sut.ToggleAlbumTracksCommand.Execute(expandedAlbum);
-        Assert.True(expandedAlbum.IsTracksExpanded);
+        Assert.True(sut.GetOrCreateAlbumItem(expandedAlbum).IsTracksExpanded);
 
         Album? requestedAlbum = null;
         sut.AlbumDetailRequested += album => requestedAlbum = album;
@@ -182,7 +182,7 @@ public sealed class LibraryViewModelTests : IDisposable
         sut.ShowAlbumInfoCommand.Execute(targetAlbum);
 
         // Assert
-        Assert.False(expandedAlbum.IsTracksExpanded);
+        Assert.False(sut.GetOrCreateAlbumItem(expandedAlbum).IsTracksExpanded);
         Assert.Null(sut.ExpandedAlbum);
         Assert.Same(targetAlbum, requestedAlbum);
     }
@@ -202,9 +202,9 @@ public sealed class LibraryViewModelTests : IDisposable
         var track1 = new Track { FilePath = @"C:\Music\s1.mp3", Title = "S1" };
         var track2 = new Track { FilePath = @"C:\Music\s2.mp3", Title = "S2" };
         var track3 = new Track { FilePath = @"C:\Music\s3.mp3", Title = "S3" };
-        album.Tracks.Add(track1);
-        album.Tracks.Add(track2);
-        album.Tracks.Add(track3);
+        album.AddTrack(track1);
+        album.AddTrack(track2);
+        album.AddTrack(track3);
 
         Track? passedStartTrack = null;
         _audioServiceMock
@@ -241,8 +241,8 @@ public sealed class LibraryViewModelTests : IDisposable
         var album = new Album("Album Normal", "Artist Normal");
         var track1 = new Track { FilePath = @"C:\Music\n1.mp3", Title = "N1" };
         var track2 = new Track { FilePath = @"C:\Music\n2.mp3", Title = "N2" };
-        album.Tracks.Add(track1);
-        album.Tracks.Add(track2);
+        album.AddTrack(track1);
+        album.AddTrack(track2);
 
         Track? passedStartTrack = null;
         _audioServiceMock
@@ -2255,11 +2255,11 @@ public sealed class LibraryViewModelTests : IDisposable
         sut.AlbumSearchDebounceDelay = TimeSpan.Zero;
 
         var album1 = new Album("Random Access Memories", "Daft Punk");
-        album1.Tracks.Add(new Track { FilePath = @"C:\Music\daft1.flac", Title = "Instant Crush" });
+        album1.AddTrack(new Track { FilePath = @"C:\Music\daft1.flac", Title = "Instant Crush" });
         var album2 = new Album("Discovery", "Daft Punk");
-        album2.Tracks.Add(new Track { FilePath = @"C:\Music\daft2.flac", Title = "One More Time" });
+        album2.AddTrack(new Track { FilePath = @"C:\Music\daft2.flac", Title = "One More Time" });
         var album3 = new Album("Currents", "Tame Impala");
-        album3.Tracks.Add(new Track { FilePath = @"C:\Music\tame1.flac", Title = "Let It Happen" });
+        album3.AddTrack(new Track { FilePath = @"C:\Music\tame1.flac", Title = "Let It Happen" });
 
         sut.Albums.Add(album1);
         sut.Albums.Add(album2);
@@ -2274,13 +2274,13 @@ public sealed class LibraryViewModelTests : IDisposable
         // Act & Assert 2: 空白区切り AND 検索（アーティスト名 + アルバム名）
         sut.AlbumSearchKeyword = "daft memories";
         Assert.Single(sut.FilteredAlbums);
-        Assert.Same(album1, sut.FilteredAlbums[0]);
+        Assert.Same(album1, sut.FilteredAlbums[0].Model);
         Assert.Equal(3, sut.Albums.Count);
 
         // Act & Assert 3: 収録曲名での検索
         sut.AlbumSearchKeyword = "HAPPEN";
         Assert.Single(sut.FilteredAlbums);
-        Assert.Same(album3, sut.FilteredAlbums[0]);
+        Assert.Same(album3, sut.FilteredAlbums[0].Model);
 
         // Act & Assert 4: 一致 0 件時
         sut.AlbumSearchKeyword = "NoSuchAlbumKeyword";
@@ -2387,14 +2387,14 @@ public sealed class LibraryViewModelTests : IDisposable
         var album = new Album("Discovery", "Daft Punk");
         sut.Albums.Add(album);
         sut.ToggleAlbumTracksCommand.Execute(album);
-        Assert.True(album.IsTracksExpanded);
+        Assert.True(sut.GetOrCreateAlbumItem(album).IsTracksExpanded);
         Assert.Same(album, sut.ExpandedAlbum);
 
         // Act
         sut.AlbumSearchKeyword = "Daft";
 
         // Assert
-        Assert.False(album.IsTracksExpanded);
+        Assert.False(sut.GetOrCreateAlbumItem(album).IsTracksExpanded);
         Assert.Null(sut.ExpandedAlbum);
     }
 
@@ -2563,7 +2563,7 @@ public sealed class LibraryViewModelTests : IDisposable
         using var sut = new LibraryViewModel(_libraryAppService, _audioServiceMock.Object, _settingsServiceMock.Object, dialogService: dialogService);
         var track = new Track { Title = "Track A", FilePath = @"C:\Music\a.mp3" };
         var album = new Album("Sample Album", "Artist");
-        album.Tracks.Add(track);
+        album.AddTrack(track);
         sut.Albums.Add(album);
         sut.Tracks.Add(track);
 
@@ -2594,7 +2594,7 @@ public sealed class LibraryViewModelTests : IDisposable
         using var sut = new LibraryViewModel(_libraryAppService, _audioServiceMock.Object, _settingsServiceMock.Object, dialogService: dialogService);
         var track = new Track { Title = "Track A", FilePath = @"C:\Music\a.mp3" };
         var album = new Album("Sample Album", "Artist");
-        album.Tracks.Add(track);
+        album.AddTrack(track);
         sut.Albums.Add(album);
         sut.Tracks.Add(track);
 
@@ -2622,7 +2622,7 @@ public sealed class LibraryViewModelTests : IDisposable
         using var sut = new LibraryViewModel(_libraryAppService, _audioServiceMock.Object, _settingsServiceMock.Object, toastService: toastService);
         var track = new Track { Title = "Track Z", FilePath = @"C:\Music\z.flac" };
         var album = new Album("Album Z", "Artist Z");
-        album.Tracks.Add(track);
+        album.AddTrack(track);
 
         // Act
         sut.PlayNextCommand.Execute(track);
@@ -3015,24 +3015,24 @@ public sealed class LibraryViewModelTests : IDisposable
 
         sut.AlbumSearchKeyword = "Daft";
         sut.ToggleAlbumTracksCommand.Execute(albumOld);
-        Assert.True(albumOld.IsTracksExpanded);
+        Assert.True(sut.GetOrCreateAlbumItem(albumOld).IsTracksExpanded);
         Assert.Same(albumOld, sut.ExpandedAlbum);
 
         // Act 1: リリース年（昇順）へ変更
         sut.SelectedSortOptionItem = sut.SortOptions.Single(o => o.Key == "ReleaseYear");
 
         // Assert 1
-        Assert.False(albumOld.IsTracksExpanded);
+        Assert.False(sut.GetOrCreateAlbumItem(albumOld).IsTracksExpanded);
         Assert.Null(sut.ExpandedAlbum);
         Assert.Equal(["Discovery", "Random Access Memories"], sut.FilteredAlbums.Select(a => a.Title).ToArray());
 
         // Act 2: トレイ再展開後、降順へ切替
         sut.ToggleAlbumTracksCommand.Execute(albumNew);
-        Assert.True(albumNew.IsTracksExpanded);
+        Assert.True(sut.GetOrCreateAlbumItem(albumNew).IsTracksExpanded);
         sut.ToggleSortDirectionCommand.Execute(null);
 
         // Assert 2
-        Assert.False(albumNew.IsTracksExpanded);
+        Assert.False(sut.GetOrCreateAlbumItem(albumNew).IsTracksExpanded);
         Assert.Null(sut.ExpandedAlbum);
         Assert.Equal(["Random Access Memories", "Discovery"], sut.FilteredAlbums.Select(a => a.Title).ToArray());
     }
@@ -3153,5 +3153,140 @@ public sealed class LibraryViewModelTests : IDisposable
         Assert.Equal(movedFile, afterMove.FilePath);
         Assert.Equal(initialId, afterReturn.Id);
         Assert.Equal(movedFile, afterReturn.FilePath);
+    }
+
+    /// <summary>
+    /// トラック削除・アルバム削除・再スキャン除去・Dispose の各経路で共有 ItemViewModel レジストリから不要エントリが剪定・クリアされることを検証します。
+    /// </summary>
+    [Fact]
+    public async Task SharedItemRegistries_削除および再スキャンおよびDispose時_不要エントリが剪定クリアされること()
+    {
+        // Arrange
+        string musicDir = Path.Combine(_tempDirectory.FullName, "music_registry_prune");
+        string dataDir = Path.Combine(_tempDirectory.FullName, "data_registry_prune");
+        Directory.CreateDirectory(musicDir);
+        Directory.CreateDirectory(dataDir);
+
+        string file1 = Path.Combine(musicDir, "track1.mp3");
+        string file2 = Path.Combine(musicDir, "track2.mp3");
+        string file3 = Path.Combine(musicDir, "track3.mp3");
+        await File.WriteAllTextAsync(file1, "audio1");
+        await File.WriteAllTextAsync(file2, "audio2");
+        await File.WriteAllTextAsync(file3, "audio3");
+
+        using var realTrackRepo = new JsonTrackRepository(Path.Combine(dataDir, "tracks.json"));
+        _favoriteRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Array.Empty<FavoriteTrackEntry>());
+        var appService = new LibraryApplicationService(realTrackRepo, _favoriteRepoMock.Object, _metadataExtractor, _eventBus);
+        var dialogMock = new Mock<IDialogService>();
+        dialogMock.Setup(d => d.ShowConfirmation(
+            It.IsAny<string>(),
+            It.IsAny<string>(),
+            It.IsAny<DialogIcon>(),
+            It.IsAny<DialogButtons>(),
+            It.IsAny<bool>())).Returns(true);
+
+        using var sut = new LibraryViewModel(
+            appService,
+            _audioServiceMock.Object,
+            _settingsServiceMock.Object,
+            playlistViewModel: null,
+            dialogService: dialogMock.Object,
+            trackMetadataLoader: file =>
+            {
+                string name = Path.GetFileNameWithoutExtension(file);
+                return new Track
+                {
+                    FilePath = file,
+                    Title = name,
+                    Artist = name == "track3" ? "Artist B" : "Artist A",
+                    Album = name == "track3" ? "Album B" : "Album A",
+                    TrackNumber = name == "track2" ? 2u : 1u,
+                };
+            });
+
+        await sut.LoadLibraryAsync(musicDir);
+        var track1 = sut.Tracks.Single(t => t.Title == "track1");
+        var track2 = sut.Tracks.Single(t => t.Title == "track2");
+        var track3 = sut.Tracks.Single(t => t.Title == "track3");
+        var albumA = sut.Albums.Single(a => a.Title == "Album A");
+        var albumB = sut.Albums.Single(a => a.Title == "Album B");
+
+        _ = sut.GetOrCreateTrackItem(track1);
+        _ = sut.GetOrCreateTrackItem(track2);
+        _ = sut.GetOrCreateTrackItem(track3);
+        _ = sut.GetOrCreateAlbumItem(albumA);
+        _ = sut.GetOrCreateAlbumItem(albumB);
+
+        // Act 1: DeleteTrackCommand で track1 を削除
+        sut.DeleteTrackCommand.Execute(track1);
+        Assert.Null(sut.TryGetTrackItem(track1.Id));
+        Assert.NotNull(sut.TryGetAlbumItem(albumA.Id));
+
+        // Act 2: DeleteAlbumCommand で albumA (残りの track2 含む) を削除
+        sut.DeleteAlbumCommand.Execute(albumA);
+        Assert.Null(sut.TryGetAlbumItem(albumA.Id));
+        Assert.Null(sut.TryGetTrackItem(track2.Id));
+        Assert.NotNull(sut.TryGetAlbumItem(albumB.Id));
+        Assert.NotNull(sut.TryGetTrackItem(track3.Id));
+
+        // Act 3: Dispose 時に残存レジストリも完全クリア
+        sut.Dispose();
+        Assert.Null(sut.TryGetAlbumItem(albumB.Id));
+        Assert.Null(sut.TryGetTrackItem(track3.Id));
+    }
+
+    /// <summary>
+    /// 同一構成のままライブラリを再スキャンした際、未変更の既存 AlbumItemViewModel に対して
+    /// 不要な PropertyChanged および Tracks.CollectionChanged が発火しないことを検証します。
+    /// </summary>
+    [Fact]
+    public async Task LoadLibraryAsync_未変更アルバム再スキャン時_不要な通知とコレクション再構築が発生しないこと()
+    {
+        // Arrange
+        string musicDir = Path.Combine(_tempDirectory.FullName, "music_diff_sync");
+        string dataDir = Path.Combine(_tempDirectory.FullName, "data_diff_sync");
+        Directory.CreateDirectory(musicDir);
+        Directory.CreateDirectory(dataDir);
+
+        string file1 = Path.Combine(musicDir, "song1.mp3");
+        string file2 = Path.Combine(musicDir, "song2.mp3");
+        await File.WriteAllTextAsync(file1, "audio1");
+        await File.WriteAllTextAsync(file2, "audio2");
+
+        using var realTrackRepo = new JsonTrackRepository(Path.Combine(dataDir, "tracks.json"));
+        _favoriteRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Array.Empty<FavoriteTrackEntry>());
+        var appService = new LibraryApplicationService(realTrackRepo, _favoriteRepoMock.Object, _metadataExtractor, _eventBus);
+
+        using var sut = new LibraryViewModel(
+            appService,
+            _audioServiceMock.Object,
+            _settingsServiceMock.Object,
+            playlistViewModel: null,
+            trackMetadataLoader: file => new Track
+            {
+                FilePath = file,
+                Title = Path.GetFileNameWithoutExtension(file),
+                Artist = "Stable Artist",
+                Album = "Stable Album",
+                Year = 2025,
+                TrackNumber = file.EndsWith("song1.mp3", StringComparison.OrdinalIgnoreCase) ? 1u : 2u,
+            });
+
+        await sut.LoadLibraryAsync(musicDir);
+        var albumItem = Assert.Single(sut.AlbumItems);
+
+        int propertyChangedCount = 0;
+        int tracksCollectionChangedCount = 0;
+        albumItem.PropertyChanged += (_, _) => propertyChangedCount++;
+        albumItem.Tracks.CollectionChanged += (_, _) => tracksCollectionChangedCount++;
+
+        // Act: 変更なしで再スキャン
+        await sut.LoadLibraryAsync(musicDir);
+
+        // Assert: 未変更アルバムには通知もコレクション再構築も一切発生しない
+        Assert.Equal(0, propertyChangedCount);
+        Assert.Equal(0, tracksCollectionChangedCount);
     }
 }

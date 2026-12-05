@@ -123,7 +123,8 @@ public partial class LibraryView : UserControl
             return;
         }
 
-        if (sender is FrameworkElement { DataContext: AudioEffector.Domain.Entities.Track track } &&
+        if (sender is FrameworkElement fe &&
+            LibraryViewModel.UnwrapTrack(fe.DataContext) is { } track &&
             DataContext is LibraryViewModel vm &&
             vm.PlayTrackCommand.CanExecute(track))
         {

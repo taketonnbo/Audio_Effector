@@ -85,7 +85,7 @@
 - リスト表示の展開領域は、`AllSongsView` と統一したコンパクトな列ヘッダー行（`#`、`★`、`タイトル`、`アーティスト`、`形式`、`時間`）と各楽曲行で構成する（グリッド表示の収録曲トレイと同様、機器転送選択モード時 `IsSelectionMode = True` も含めて楽曲行のチェックボックスは表示しない、#665）。
   - 各楽曲行は `Border` コンテナ（ホバー時 `ControlBackgroundHighlightBrush`）上に、左端3px再生中アクセントバー、トラック番号（`TrackNumber`、`0` は `-`、再生中は `▶` + `NeonCyanBrush`）、お気に入りトグルボタン（`★`/`☆`、`ToggleFavoriteCommand`）、曲名（`Title`、省略＋`ToolTip`、再生中 `NeonCyanBrush` ハイライト）、アーティスト（`Artist`、省略＋`ToolTip`）、フォーマット/音質バッジ（`Format` + `QualityLabel`、`ToolTip` に `QualityInfo`）、再生時間（`DurationString`、右揃え）、プレイリスト追加 `+` ボタン（`Playlist.ShowAddToPlaylistDialogCommand`）の 8 列を配置する。
   - 行コンテナを非ネストの `Border` とし、子ボタン（お気に入り・`+`）押下時は行クリック再生（`PlayTrackCommand`）を発火させない。
-- 機器転送選択モード時（`IsSelectionMode = True`）のアルバム行 `CheckBox` は `Album.IsSelected` に連動し、接続機器上に全曲存在するアルバム（`IsOnDevice = True`）は非活性となる。
+- 機器転送選択モード時（`IsSelectionMode = True`）のアルバム行 `CheckBox` は `AlbumItemViewModel.IsSelected` に連動し、接続機器上に全曲存在するアルバム（`IsOnDevice = True`）は非活性となる。
 
 ## 6. アニメーションとインタラクション
 
@@ -130,3 +130,5 @@
 - エンティティカプセル化同期（#819）: `LibraryViewModel` の楽曲メタデータ・音質・ファイルサイズ・アルバムID・再生/お気に入り状態更新を `Track` ドメインメソッド経由へ統一（UI 仕様への変更なし）。
 
 - レイヤー境界分離・スキャン一元化同期（#820）: `LibraryViewModel` の 2 フェーズ高速ロード・差分スキャン・メタデータ抽出を `LibraryApplicationService.LoadAndSyncFolderAsync` / `IFileSystemService` へ一元化し、Infrastructure・`TagLib` 直接参照を撤廃（UI 仕様・表示速度への変更なし）。
+
+- エンティティ UI 関心事分離同期（#811）: `LibraryViewModel.FilteredAlbums` / `AlbumItems` を `AlbumItemViewModel`（収録曲は共有 `TrackItemViewModel`）へ移行し、`IsSelected`・`IsOnDevice`・`IsTracksExpanded`・`RepresentativeTrackFilePath` を Presentation 層で管理する構成へ更新（UI 仮想化・外観・操作仕様に変更なし）。

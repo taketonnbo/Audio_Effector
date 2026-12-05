@@ -30,7 +30,7 @@ public sealed class DeviceSyncViewTests
             using var listener = new BindingErrorTraceListener();
             var themeDict = WpfStaTestHelper.CreateThemeDictionary(themePath);
 
-            var albums = new ObservableCollection<Album>();
+            var albums = new ObservableCollection<AlbumItemViewModel>();
             using var vm = new DeviceBrowserViewModel(albums, () => albums, () => { });
             using var converterResources = WpfStaTestHelper.EnsureAppConverterResources();
 
@@ -100,8 +100,8 @@ public sealed class DeviceSyncViewTests
             System.IO.Directory.CreateDirectory(tempRoot);
 
             var track = new Track { Title = "Song", Artist = "Artist", Album = "Album", FilePath = System.IO.Path.Combine(tempRoot, "01.mp3") };
-            var album = new Album("Album", "Artist", 2024, [track]) { IsSelected = false };
-            var albums = new ObservableCollection<Album> { album };
+            var album = new AlbumItemViewModel(new Album("Album", "Artist", 2024, [track])) { IsSelected = false };
+            var albums = new ObservableCollection<AlbumItemViewModel> { album };
             using var vm = new DeviceBrowserViewModel(
                 albums,
                 () => albums,

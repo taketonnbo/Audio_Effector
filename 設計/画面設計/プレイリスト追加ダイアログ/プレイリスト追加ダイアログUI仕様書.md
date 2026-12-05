@@ -90,3 +90,5 @@ ListBoxがスクロールを所有する。Recycling／Pixelなどの4条件は�
 - ダイアログ日本語化・操作性改善（#738）: タイトル・見出し（単曲／複数曲対応）・ボタンを完全日本語化し、36×36 2×2 サムネイル・曲数表示・`SearchBox*` インクリメンタル検索・Empty State・ダブルクリック確定を追加（不透明維持原則を `ThemeResourceTests` で自動ガード）。
 - 参照キー統一同期（#810）: `PlaylistViewModel` のお気に入り状態適用を `TrackId` ベースへ統一（本ダイアログ連携仕様への影響なし）。
 - エンティティカプセル化同期（#819）: `PlaylistViewModel` のプレイリスト更新・ロールバックを `UserPlaylist` ドメインメソッド経由へ統一（UI 仕様への変更なし）。
+
+- エンティティ UI 関心事分離同期（#811）: `PlaylistSelectionDialog` の一覧および選択バインディングを `PlaylistItemViewModel`（`FilteredPlaylists` / `SelectedPlaylistItem`）へ移行し、4 分割サムネイル表示を Presentation 層 ViewModel から供給（画面レイアウト・操作仕様に変更なし）。

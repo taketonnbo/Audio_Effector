@@ -414,7 +414,7 @@
                     <ListBox x:Name="ArtistTracksListBox"
                              Grid.Row="1"
                              ItemsSource="{Binding SelectedArtist.Tracks}"
-                             SelectedItem="{Binding SelectedTrack}"
+                             SelectedItem="{Binding SelectedTrackItem}"
                              AlternationCount="1000000"
                              Background="Transparent"
                              BorderThickness="0"

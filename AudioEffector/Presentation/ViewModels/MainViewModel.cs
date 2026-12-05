@@ -1060,9 +1060,16 @@ namespace AudioEffector.Presentation.ViewModels
                     PlayerControl.PlaybackListTracks = value;
                 }
                 OnPropertyChanged();
+                OnPropertyChanged(nameof(PlaybackListTrackItems));
                 OnPropertyChanged(nameof(PlaybackListTracksCountText));
             }
         }
+
+        /// <summary>
+        /// 現在画面の右ペインに表示されているトラックの表示用 ViewModel コレクション
+        /// </summary>
+        public ObservableCollection<TrackItemViewModel> PlaybackListTrackItems =>
+            PlayerControl?.PlaybackListTrackItems ?? new ObservableCollection<TrackItemViewModel>();
 
         /// <summary>
         /// トラックリストの総曲数表示文字列（例: "Tracklist (9 tracks)"）。
@@ -1094,9 +1101,21 @@ namespace AudioEffector.Presentation.ViewModels
         public ObservableCollection<Track> UserQueue => PlayerControl?.UserQueue ?? new ObservableCollection<Track>();
 
         /// <summary>
+        /// ユーザーが手動で追加した予約キューの表示用 ViewModel コレクション
+        /// </summary>
+        public ObservableCollection<TrackItemViewModel> UserQueueItems =>
+            PlayerControl?.UserQueueItems ?? new ObservableCollection<TrackItemViewModel>();
+
+        /// <summary>
         /// アルバムから引き続いて再生される予定のキュー
         /// </summary>
         public ObservableCollection<Track> AlbumQueue => PlayerControl?.AlbumQueue ?? new ObservableCollection<Track>();
+
+        /// <summary>
+        /// アルバムから引き続いて再生される予定のキューの表示用 ViewModel コレクション
+        /// </summary>
+        public ObservableCollection<TrackItemViewModel> AlbumQueueItems =>
+            PlayerControl?.AlbumQueueItems ?? new ObservableCollection<TrackItemViewModel>();
 
         /// <summary>
         /// 予約キューが存在するかどうか
@@ -1179,8 +1198,15 @@ namespace AudioEffector.Presentation.ViewModels
                     PlayerControl.PlayHistory = value;
                 }
                 OnPropertyChanged();
+                OnPropertyChanged(nameof(PlayHistoryItems));
             }
         }
+
+        /// <summary>
+        /// 再生終了した楽曲の履歴表示用 ViewModel コレクション。
+        /// </summary>
+        public ObservableCollection<TrackItemViewModel> PlayHistoryItems =>
+            PlayerControl?.PlayHistoryItems ?? new ObservableCollection<TrackItemViewModel>();
 
         private int _selectedQueueTabIndex;
 
@@ -1381,6 +1407,16 @@ namespace AudioEffector.Presentation.ViewModels
 
             if (Library != null)
             {
+                if (Playlist != null)
+                {
+                    Playlist.TrackItemResolver = Library.GetOrCreateTrackItem;
+                }
+
+                if (PlayerControl != null)
+                {
+                    PlayerControl.TrackItemResolver = Library.GetOrCreateTrackItem;
+                }
+
                 Library.PlaybackRequested += (tracks, startTrack, name, subtitle) =>
                 {
                     PlaybackListName = name;
@@ -1397,6 +1433,7 @@ namespace AudioEffector.Presentation.ViewModels
                     if (track == CurrentTrack)
                     {
                         OnPropertyChanged(nameof(CurrentTrack));
+                        OnPropertyChanged(nameof(CurrentTrackItem));
                     }
                 };
                 Library.TrackRemoved += track =>
@@ -1701,9 +1738,10 @@ namespace AudioEffector.Presentation.ViewModels
 
             var transcodeService = ResolveService<IAudioTranscodeService>();
             var deviceLrcParser = ResolveService<Domain.Services.ILrcParser>();
+            var albumItemsRef = Library?.AlbumItems ?? new ObservableCollection<AlbumItemViewModel>();
             DeviceBrowser = new DeviceBrowserViewModel(
-                Albums,
-                () => Albums,
+                albumItemsRef,
+                () => albumItemsRef,
                 () => { },
                 settingsService: _settingsService,
                 audioTranscodeService: transcodeService,
@@ -1764,13 +1802,13 @@ namespace AudioEffector.Presentation.ViewModels
                 },
                 _ => HasRightExtensionTarget);
             SelectRightExtensionTabCommand = _selectRightExtensionTabCommand;
-            OpenTrackDashboardCommand = new RelayCommand(param => OpenTrackDashboard(param as Track ?? CurrentTrack));
-            OpenTrackTagsCommand = new RelayCommand(param => OpenTrackTags(param as Track ?? CurrentTrack));
+            OpenTrackDashboardCommand = new RelayCommand(param => OpenTrackDashboard(LibraryViewModel.UnwrapTrack(param) ?? CurrentTrack));
+            OpenTrackTagsCommand = new RelayCommand(param => OpenTrackTags(LibraryViewModel.UnwrapTrack(param) ?? CurrentTrack));
             _returnTagsToPlayingTrackCommand = new RightExtensionCommand(
                 _ => ReturnTagsToPlayingTrack(),
                 _ => CanReturnTagsToPlayingTrack);
             ReturnTagsToPlayingTrackCommand = _returnTagsToPlayingTrackCommand;
-            OpenLrcGeneratorCommand = new RelayCommand(param => OpenLrcGenerator(param as Track ?? CurrentTrack));
+            OpenLrcGeneratorCommand = new RelayCommand(param => OpenLrcGenerator(LibraryViewModel.UnwrapTrack(param) ?? CurrentTrack));
             UpdateRightExtensionActiveViewStates();
 
             CommandPalette = new CommandPaletteViewModel(
@@ -2317,6 +2355,25 @@ namespace AudioEffector.Presentation.ViewModels
         }
 
         /// <summary>
+        /// 現在再生中のトラックの表示用 ViewModel を取得します
+        /// </summary>
+        public TrackItemViewModel? CurrentTrackItem
+        {
+            get
+            {
+                var track = CurrentTrack;
+                if (track == null)
+                {
+                    return null;
+                }
+
+                return Library != null
+                    ? Library.GetOrCreateTrackItem(track)
+                    : new TrackItemViewModel(track);
+            }
+        }
+
+        /// <summary>
         /// 現在再生中のトラックを取得または設定します
         /// </summary>
         public Track? CurrentTrack
@@ -2330,6 +2387,7 @@ namespace AudioEffector.Presentation.ViewModels
                     PlayerControl.CurrentTrack = value;
                 }
                 OnPropertyChanged();
+                OnPropertyChanged(nameof(CurrentTrackItem));
 
                 if (value != null)
                 {
@@ -3109,7 +3167,7 @@ namespace AudioEffector.Presentation.ViewModels
         {
             if (CurrentTrack != null)
             {
-                CurrentTrack.SetPlaying(false);
+                Library?.SetTrackPlaying(CurrentTrack, false);
             }
 
             CurrentTrack = track;
@@ -3136,7 +3194,7 @@ namespace AudioEffector.Presentation.ViewModels
                 return;
             }
 
-            track.SetPlaying(true);
+            Library?.SetTrackPlaying(track, true);
 
             PlayerControl?.SyncTrackPlayingStates(track);
 
@@ -3858,7 +3916,7 @@ namespace AudioEffector.Presentation.ViewModels
 
         private void ToggleFavorite(object? obj)
         {
-            var targetTrack = obj as Track ?? CurrentTrack;
+            var targetTrack = LibraryViewModel.UnwrapTrack(obj) ?? CurrentTrack;
             if (targetTrack != null)
             {
                 Library?.ToggleFavorite(targetTrack);

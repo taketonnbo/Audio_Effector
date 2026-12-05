@@ -24,7 +24,7 @@ public sealed class CommandPaletteViewModelTests
     {
         // Arrange
         var track = new Track { Title = "Midnight Jazz", Artist = "Blue Quartet", Album = "Night Session", FilePath = @"C:\music\midnight.flac" };
-        var album = new Album { Title = "Night Session", Artist = "Blue Quartet", Tracks = new() { track } };
+        var album = new Album("Night Session", "Blue Quartet", tracks: [track]);
         var playlist = new UserPlaylist(PlaylistId.New(), "Night Drive Mix", [track.Id]);
 
         Track? selectedTrack = null;

@@ -83,3 +83,5 @@
 - [デザイントークン](../../デザインシステム/01_デザイントークン仕様書.md)・[共通コントロール](../../デザインシステム/02_共通コントロールスタイル仕様書.md)
 - [全曲一覧UI仕様書](../全曲一覧/全曲一覧UI仕様書.md)
 - 関連Issue: [#265](https://github.com/taketonnbo/Audio_Effector/issues/265)、[#666](https://github.com/taketonnbo/Audio_Effector/issues/666)（独自固定背景・リアルタイム `BlurEffect` 撤去と共通タブ背景レイヤー連動）、[#735](https://github.com/taketonnbo/Audio_Effector/issues/735)（`FavoritesView` / `FavoritesViewModel` 専用ビュー分離・全曲画面準拠 UI 刷新）、[#800](https://github.com/taketonnbo/Audio_Effector/issues/800)（6 カラム列ヘッダーワンクリックソートおよび方向インジケーター追加）、[#810](https://github.com/taketonnbo/Audio_Effector/issues/810)（お気に入り永続化・照合の `TrackId` 統一および旧 `FavoriteTrackMatcher` 廃止）
+
+- エンティティ UI 関心事分離同期（#811）: `FavoritesViewModel` の表示行（`AllSongsTrackItem`）が `LibraryViewModel` の共有 `TrackItemViewModel` を参照する構成へ移行し、再生中・お気に入り・表示整形の UI 状態を Presentation 層へ集約（画面レイアウト・操作仕様に変更なし）。

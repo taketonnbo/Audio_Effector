@@ -35,11 +35,13 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
     private readonly IToastService? _toastService;
     private readonly bool _hasExplicitDialogService;
     private readonly object _playlistsLoadLock = new();
-    private readonly BulkObservableCollection<UserPlaylist> _filteredPlaylists = new();
+    private readonly Dictionary<PlaylistId, PlaylistItemViewModel> _playlistItemsById = new();
+    private readonly BulkObservableCollection<PlaylistItemViewModel> _filteredPlaylists = new();
     private readonly BulkObservableCollection<AllSongsTrackItem> _displayPlaylistTracks = new();
     private CancellationTokenSource? _trackLoadCancellation;
     private long _trackLoadVersion;
     private UserPlaylist? _selectedPlaylist;
+    private PlaylistItemViewModel? _selectedPlaylistItem;
     private Track? _selectedTrack;
     private AllSongsTrackItem? _selectedTrackItem;
     private string _currentPlaylistName = string.Empty;
@@ -60,6 +62,11 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
     private bool _disposed;
 
     /// <summary>
+    /// 共有 <see cref="TrackItemViewModel"/> を解決するリゾルバ（通常は <see cref="LibraryViewModel.GetOrCreateTrackItem"/>）
+    /// </summary>
+    public Func<Track, TrackItemViewModel>? TrackItemResolver { get; set; }
+
+    /// <summary>
     /// ユーザーが作成したプレイリストのコレクション
     /// </summary>
     public ObservableCollection<UserPlaylist> UserPlaylists { get; } = [];
@@ -67,7 +74,48 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
     /// <summary>
     /// 検索・ソート適用後の表示用プレイリスト一覧（左ペイン用）
     /// </summary>
-    public ObservableCollection<UserPlaylist> FilteredPlaylists => _filteredPlaylists;
+    public ObservableCollection<PlaylistItemViewModel> FilteredPlaylists => _filteredPlaylists;
+
+    /// <summary>
+    /// 指定されたプレイリストエンティティに対応する共有 <see cref="PlaylistItemViewModel"/> を取得または生成します
+    /// </summary>
+    /// <param name="playlist">対象のプレイリストエンティティ</param>
+    /// <returns>共有 <see cref="PlaylistItemViewModel"/></returns>
+    public PlaylistItemViewModel GetOrCreatePlaylistItem(UserPlaylist playlist)
+    {
+        ArgumentNullException.ThrowIfNull(playlist);
+        if (_playlistItemsById.TryGetValue(playlist.Id, out var existing))
+        {
+            if (ReferenceEquals(existing.Model, playlist))
+            {
+                return existing;
+            }
+
+            var replacement = new PlaylistItemViewModel(playlist);
+            replacement.UpdateThumbnailTrackPaths(existing.ThumbnailTrackPaths);
+            _playlistItemsById[playlist.Id] = replacement;
+            return replacement;
+        }
+
+        var created = new PlaylistItemViewModel(playlist);
+        _playlistItemsById[playlist.Id] = created;
+        return created;
+    }
+
+    /// <summary>
+    /// コマンドパラメータ等から <see cref="UserPlaylist"/> エンティティを取り出します
+    /// </summary>
+    /// <param name="parameter"><see cref="UserPlaylist"/> または <see cref="PlaylistItemViewModel"/></param>
+    /// <returns>解決された <see cref="UserPlaylist"/>、解決できない場合は null</returns>
+    public static UserPlaylist? UnwrapPlaylist(object? parameter) => parameter switch
+    {
+        UserPlaylist playlist => playlist,
+        PlaylistItemViewModel item => item.Model,
+        _ => null,
+    };
+
+    private TrackItemViewModel ResolveTrackItem(Track track) =>
+        TrackItemResolver?.Invoke(track) ?? new TrackItemViewModel(track);
 
     /// <summary>
     /// 現在表示しているプレイリストの楽曲コレクション
@@ -99,6 +147,15 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
     }
 
     /// <summary>
+    /// 選択中のプレイリスト表示用 ViewModel（左ペイン ListBox の SelectedItem バインド用）
+    /// </summary>
+    public PlaylistItemViewModel? SelectedPlaylistItem
+    {
+        get => _selectedPlaylistItem;
+        set => _ = SelectPlaylistAsync(value?.Model);
+    }
+
+    /// <summary>
     /// プレイリストが選択中かどうか
     /// </summary>
     public bool HasSelectedPlaylist => _selectedPlaylist != null;
@@ -107,6 +164,11 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
     /// 現在表示中のプレイリスト
     /// </summary>
     public UserPlaylist? CurrentViewingPlaylist => SelectedPlaylist;
+
+    /// <summary>
+    /// 現在表示中のプレイリスト表示用 ViewModel
+    /// </summary>
+    public PlaylistItemViewModel? CurrentViewingPlaylistItem => SelectedPlaylistItem;
 
     /// <summary>
     /// 選択中のトラック
@@ -119,7 +181,7 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
             if (SetProperty(ref _selectedTrack, value))
             {
                 var matched = value != null
-                    ? DisplayPlaylistTracks.FirstOrDefault(r => ReferenceEquals(r.Track, value))
+                    ? DisplayPlaylistTracks.FirstOrDefault(r => ReferenceEquals(r.Model, value))
                     : null;
                 if (!Equals(_selectedTrackItem, matched))
                 {
@@ -140,7 +202,7 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
         {
             if (SetProperty(ref _selectedTrackItem, value))
             {
-                var nextTrack = value?.Track;
+                var nextTrack = value?.Model;
                 if (!ReferenceEquals(_selectedTrack, nextTrack))
                 {
                     _selectedTrack = nextTrack;
@@ -422,13 +484,14 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
 
         CreatePlaylistCommand = new RelayCommand(CreatePlaylist);
         DeletePlaylistCommand = new RelayCommand(DeletePlaylist);
-        PlayPlaylistCommand = new RelayCommand(parameter => _ = PlayPlaylistAsync(parameter as UserPlaylist, shuffle: false));
-        ShufflePlayPlaylistCommand = new RelayCommand(parameter => _ = PlayPlaylistAsync(parameter as UserPlaylist, shuffle: true));
+        PlayPlaylistCommand = new RelayCommand(parameter => _ = PlayPlaylistAsync(UnwrapPlaylist(parameter), shuffle: false));
+        ShufflePlayPlaylistCommand = new RelayCommand(parameter => _ = PlayPlaylistAsync(UnwrapPlaylist(parameter), shuffle: true));
         RenamePlaylistCommand = new RelayCommand(RenamePlaylist);
-        RemoveFromPlaylistCommand = new RelayCommand(parameter => _ = RemoveTrackAsync(parameter as Track));
+        RemoveFromPlaylistCommand = new RelayCommand(parameter => _ = RemoveTrackAsync(LibraryViewModel.UnwrapTrack(parameter)));
         ShowPlaylistCommand = new RelayCommand(parameter =>
         {
-            if (parameter is UserPlaylist playlist)
+            var playlist = UnwrapPlaylist(parameter);
+            if (playlist != null)
             {
                 ViewRequested?.Invoke(ViewType.Playlists);
                 _ = SelectPlaylistAsync(playlist);
@@ -454,22 +517,24 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
         ShowAddToPlaylistDialogCommand = new RelayCommand(
             parameter =>
             {
-                if (parameter is Track track)
+                var track = LibraryViewModel.UnwrapTrack(parameter);
+                if (track != null)
                 {
                     ShowAddTracksDialog([track]);
                 }
             },
-            parameter => parameter is Track);
+            parameter => LibraryViewModel.UnwrapTrack(parameter) is not null);
         AddSelectedToPlaylistCommand = new RelayCommand(AddSelectedTracksToPlaylist, CanAddSelectedTracksToPlaylist);
         ShowAddAlbumToPlaylistDialogCommand = new RelayCommand(
             parameter =>
             {
-                if (parameter is Album album && album.Tracks.Count > 0)
+                var album = LibraryViewModel.UnwrapAlbum(parameter);
+                if (album != null && album.Tracks.Count > 0)
                 {
                     ShowAddTracksDialog(album.Tracks);
                 }
             },
-            parameter => parameter is Album album && album.Tracks.Count > 0);
+            parameter => LibraryViewModel.UnwrapAlbum(parameter) is { Tracks.Count: > 0 });
 
         UserPlaylists.CollectionChanged += OnUserPlaylistsCollectionChanged;
         PlaylistTracks.CollectionChanged += OnPlaylistTracksCollectionChanged;
@@ -625,12 +690,13 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
             }
 
             _isPlaylistsLoaded = true;
+            PruneStalePlaylistItems();
             RefreshFilteredPlaylists();
 
             if (_pendingInitialSelection && _selectedPlaylist == null && FilteredPlaylists.Count > 0)
             {
                 _pendingInitialSelection = false;
-                _ = SelectPlaylistAsync(FilteredPlaylists[0]);
+                _ = SelectPlaylistAsync(FilteredPlaylists[0].Model);
             }
         });
     }
@@ -647,7 +713,10 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
             return playlist == null ? Task.CompletedTask : LoadPlaylistTracksAsync(playlist);
         }
 
+        _selectedPlaylistItem = playlist != null ? GetOrCreatePlaylistItem(playlist) : null;
+        OnPropertyChanged(nameof(SelectedPlaylistItem));
         OnPropertyChanged(nameof(CurrentViewingPlaylist));
+        OnPropertyChanged(nameof(CurrentViewingPlaylistItem));
         OnPropertyChanged(nameof(HasSelectedPlaylist));
         CurrentPlaylistName = playlist?.Name ?? string.Empty;
         if (!string.IsNullOrEmpty(_trackSearchKeyword))
@@ -709,7 +778,7 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
         if (FilteredPlaylists.Count > 0)
         {
             _pendingInitialSelection = false;
-            _ = SelectPlaylistAsync(FilteredPlaylists[0]);
+            _ = SelectPlaylistAsync(FilteredPlaylists[0].Model);
             return;
         }
 
@@ -749,7 +818,7 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
                 : query.OrderByDescending(p => p.UpdatedAt).ThenBy(p => p.Name, StringComparer.OrdinalIgnoreCase),
         };
 
-        var result = query.ToList();
+        var result = query.Select(GetOrCreatePlaylistItem).ToList();
         RunOnUiThread(() =>
         {
             if (_disposed)
@@ -792,7 +861,7 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
         AllSongsTrackItem? nextSelectedRow = null;
         for (int i = 0; i < filtered.Count; i++)
         {
-            var row = new AllSongsTrackItem(i + 1, filtered[i]);
+            var row = new AllSongsTrackItem(i + 1, ResolveTrackItem(filtered[i]));
             rows.Add(row);
             if (_selectedTrack != null && ReferenceEquals(filtered[i], _selectedTrack))
             {
@@ -945,7 +1014,8 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
 
     private void PlayTrackFromCurrentPlaylist(object? parameter)
     {
-        if (parameter is not Track track)
+        var track = LibraryViewModel.UnwrapTrack(parameter);
+        if (track is null)
         {
             return;
         }
@@ -965,7 +1035,46 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
     {
         if (!_suppressFilteredPlaylistsRefresh)
         {
+            if (e.Action is NotifyCollectionChangedAction.Remove
+                or NotifyCollectionChangedAction.Reset
+                or NotifyCollectionChangedAction.Replace)
+            {
+                PruneStalePlaylistItems();
+            }
+
             RefreshFilteredPlaylists();
+        }
+    }
+
+    private void PruneStalePlaylistItems()
+    {
+        if (_playlistItemsById.Count == 0)
+        {
+            return;
+        }
+
+        var activeIds = new HashSet<PlaylistId>(UserPlaylists.Count);
+        foreach (var playlist in UserPlaylists)
+        {
+            activeIds.Add(playlist.Id);
+        }
+
+        List<PlaylistId>? staleIds = null;
+        foreach (var id in _playlistItemsById.Keys)
+        {
+            if (!activeIds.Contains(id))
+            {
+                staleIds ??= new List<PlaylistId>();
+                staleIds.Add(id);
+            }
+        }
+
+        if (staleIds != null)
+        {
+            foreach (var id in staleIds)
+            {
+                _playlistItemsById.Remove(id);
+            }
         }
     }
 
@@ -1153,7 +1262,7 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
 
     private void DeletePlaylist(object? parameter)
     {
-        var playlist = parameter as UserPlaylist ?? SelectedPlaylist;
+        var playlist = UnwrapPlaylist(parameter) ?? SelectedPlaylist;
         if (playlist == null ||
             !_dialogService.ShowConfirmation(
                 $"プレイリスト '{playlist.Name}' を削除しますか？",
@@ -1174,9 +1283,10 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
 
         LastErrorMessage = null;
         UserPlaylists.Remove(playlist);
+        _playlistItemsById.Remove(playlist.Id);
         if (ReferenceEquals(SelectedPlaylist, playlist))
         {
-            var nextPlaylist = FilteredPlaylists.FirstOrDefault();
+            var nextPlaylist = FilteredPlaylists.FirstOrDefault()?.Model;
             _ = SelectPlaylistAsync(nextPlaylist);
             ViewRequested?.Invoke(ViewType.Playlists);
         }
@@ -1186,7 +1296,7 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
 
     private void RenamePlaylist(object? parameter)
     {
-        var playlist = parameter as UserPlaylist ?? SelectedPlaylist;
+        var playlist = UnwrapPlaylist(parameter) ?? SelectedPlaylist;
         if (playlist == null)
         {
             return;
@@ -1260,8 +1370,11 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
         if (!TryPersistPlaylist(playlist))
         {
             playlist.RestoreMetadata(previousName, previousUpdatedAt);
+            GetOrCreatePlaylistItem(playlist).SyncFromModel();
             return false;
         }
+
+        GetOrCreatePlaylistItem(playlist).SyncFromModel();
 
         _suppressFilteredPlaylistsRefresh = true;
         try
@@ -1369,9 +1482,13 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
         return parameter switch
         {
             Track => true,
+            TrackItemViewModel => true,
+            AllSongsTrackItem => true,
             Album album => album.Tracks.Count > 0,
+            AlbumItemViewModel albumItem => albumItem.Tracks.Count > 0,
             IEnumerable<Track> trackList => trackList.Any(),
-            _ => PlaylistTracks.Any(track => track.IsSelected)
+            IEnumerable<TrackItemViewModel> trackItemList => trackItemList.Any(),
+            _ => _displayPlaylistTracks.Any(row => row.Track.IsSelected)
         };
     }
 
@@ -1380,9 +1497,13 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
         IEnumerable<Track> tracks = parameter switch
         {
             Track track => [track],
+            TrackItemViewModel trackItem => [trackItem.Model],
+            AllSongsTrackItem row => [row.Model],
             Album album => album.Tracks,
+            AlbumItemViewModel albumItem => albumItem.Model.Tracks,
             IEnumerable<Track> trackList => trackList,
-            _ => PlaylistTracks.Where(track => track.IsSelected)
+            IEnumerable<TrackItemViewModel> trackItemList => trackItemList.Select(t => t.Model),
+            _ => _displayPlaylistTracks.Where(row => row.Track.IsSelected).Select(row => row.Model)
         };
 
         var selectedTracks = tracks.Distinct().ToList();
@@ -1404,7 +1525,8 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
 
         EnsurePlaylistsLoaded();
 
-        var dialog = new PlaylistSelectionDialog(UserPlaylists, tracks[0], tracks.Count);
+        var playlistItems = new ObservableCollection<PlaylistItemViewModel>(UserPlaylists.Select(GetOrCreatePlaylistItem));
+        var dialog = new PlaylistSelectionDialog(playlistItems, tracks[0], tracks.Count);
         SetDialogOwner(dialog);
         if (dialog.ShowDialog() != true || dialog.SelectedPlaylist == null)
         {
@@ -1416,7 +1538,7 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
 
         foreach (var track in tracks)
         {
-            track.IsSelected = false;
+            ResolveTrackItem(track).IsSelected = false;
         }
     }
 
@@ -1509,6 +1631,7 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
         }
 
         UpdatePlaylistThumbnails(playlist, pathLookup);
+        GetOrCreatePlaylistItem(playlist).SyncFromModel();
         RefreshFilteredPlaylists();
         return addedTracks.Count;
     }
@@ -1619,11 +1742,7 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
 
         RunOnUiThread(() =>
         {
-            playlist.ThumbnailTrackPaths.Clear();
-            foreach (string path in thumbnailPaths)
-            {
-                playlist.ThumbnailTrackPaths.Add(path);
-            }
+            GetOrCreatePlaylistItem(playlist).UpdateThumbnailTrackPaths(thumbnailPaths);
         });
     }
 
@@ -1707,6 +1826,7 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
         UserPlaylists.CollectionChanged -= OnUserPlaylistsCollectionChanged;
         PlaylistTracks.CollectionChanged -= OnPlaylistTracksCollectionChanged;
         _eventBus.Unsubscribe<PlaylistUpdatedEvent>(HandleAsync);
+        _playlistItemsById.Clear();
         _disposed = true;
     }
 }
