@@ -98,8 +98,11 @@ public partial class App : System.Windows.Application
         ServiceProvider = services.BuildServiceProvider();
 
         // テーマ設定・ログ出力設定・データ保存先ディレクトリの適用（各 ViewModel 解決前に確定させる）
+        // ※settings.json および ui_settings.json は既定ディレクトリ固定のため、UpdateDataDirectory 実行前に解決・読み込みする
         var settingsService = ServiceProvider.GetRequiredService<ISettingsService>();
         var settings = settingsService.LoadSettings();
+        var uiSettingsService = ServiceProvider.GetRequiredService<IUiSettingsService>();
+        var uiSettings = uiSettingsService.LoadSettings();
 
         var logConfigurationManager = ServiceProvider.GetRequiredService<ILogConfigurationManager>();
         var logApplyResult = logConfigurationManager.ApplyConfiguration(settings.LogLevel, settings.LogDirectoryPath);
@@ -120,9 +123,6 @@ public partial class App : System.Windows.Application
                 Logger.Warn(ex, "設定されたデータ保存先ディレクトリ ({0}) を利用できないため、既定ディレクトリへフォールバックします。", settings.DataDirectoryPath);
             }
         }
-
-        var uiSettingsService = ServiceProvider.GetRequiredService<IUiSettingsService>();
-        var uiSettings = uiSettingsService.LoadSettings();
 
         AudioEffector.Presentation.Themes.ThemeManager.ApplyTheme(uiSettings.Theme);
         AudioEffector.Presentation.AttachedProperties.AlbumArtLoader.ConfigureDiskCache(
