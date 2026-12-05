@@ -132,3 +132,4 @@
 - レイヤー境界分離・スキャン一元化同期（#820）: `LibraryViewModel` の 2 フェーズ高速ロード・差分スキャン・メタデータ抽出を `LibraryApplicationService.LoadAndSyncFolderAsync` / `IFileSystemService` へ一元化し、Infrastructure・`TagLib` 直接参照を撤廃（UI 仕様・表示速度への変更なし）。
 
 - エンティティ UI 関心事分離同期（#811）: `LibraryViewModel.FilteredAlbums` / `AlbumItems` を `AlbumItemViewModel`（収録曲は共有 `TrackItemViewModel`）へ移行し、`IsSelected`・`IsOnDevice`・`IsTracksExpanded`・`RepresentativeTrackFilePath` を Presentation 層で管理する構成へ更新（UI 仮想化・外観・操作仕様に変更なし）。
+- アプリケーション層 API 正規化同期（#837）: `LibraryViewModel` のお気に入り・ライブラリ同期呼び出しを `LibraryApplicationService` の正規非同期 API（`GetFavoriteEntriesAsync` / `SetFavoriteStateAsync` / `SyncLibraryTracksAsync`）へ統一（UI 仕様・操作仕様に変更なし）。

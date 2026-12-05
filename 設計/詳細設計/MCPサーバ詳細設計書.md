@@ -1062,7 +1062,7 @@ Phase 1（#296）では、MCP 基盤・DI・リポジトリ疎通・エラーハ
 
 ### 5.14 プレイリスト自動作成ツール仕様（Phase 2 #335 実装）
 
-`PlaylistTools`（`AudioEffector.McpServer/Tools/PlaylistTools.cs`）に、指定したプレイリスト名および任意の初期トラック一覧（`trackIds` / `filePaths`）から新しいユーザープレイリストを作成・永続化する **`create_playlist`** ツールを実装します。業務ロジックは `PlaylistApplicationService.CreatePlaylistWithTracksAsync`（および `CreatePlaylistAsync(string, IReadOnlyList<TrackId>?, CancellationToken)`）へ集約し、Audio Effector（WPF 本体）が未起動の状態でも `JsonPlaylistRepository` のプロセス間ファイルロック・原子的書き込み基盤（#309）経由で安全に永続化します。
+`PlaylistTools`（`AudioEffector.McpServer/Tools/PlaylistTools.cs`）に、指定したプレイリスト名および任意の初期トラック一覧（`trackIds` / `filePaths`）から新しいユーザープレイリストを作成・永続化する **`create_playlist`** ツールを実装します。業務ロジックは `PlaylistApplicationService.CreatePlaylistAsync` へ集約し、Audio Effector（WPF 本体）が未起動の状態でも `JsonPlaylistRepository` のプロセス間ファイルロック・原子的書き込み基盤（#309）経由で安全に永続化します（#837 で旧 `CreatePlaylistWithTracksAsync` 等を統合）。
 
 #### 入力パラメータ
 
@@ -1126,7 +1126,7 @@ Phase 1（#296）では、MCP 基盤・DI・リポジトリ疎通・エラーハ
 
 ### 5.15 プレイリスト自動編集ツール仕様（Phase 2 #336 実装）
 
-`PlaylistTools`（`AudioEffector.McpServer/Tools/PlaylistTools.cs`）に、既存ユーザープレイリストの楽曲追加・削除・曲順並び替え・名称変更を行う 4 ツールを実装します。業務ロジックは `PlaylistApplicationService`（`AddTracksAsync`, `RemoveTracksAsync`, `ReorderPlaylistTrackAsync`, `RenamePlaylistAsync`）へ集約し、すべて `IPlaylistRepository.UpdateAsync`（`JsonPlaylistRepository` の `.lock` 排他＋原子的書き込み基盤）経由で永続化し、変更発生時のみ `PlaylistUpdatedEvent` を発行します。Audio Effector（WPF 本体）が未起動の状態でも利用可能です。
+`PlaylistTools`（`AudioEffector.McpServer/Tools/PlaylistTools.cs`）に、既存ユーザープレイリストの楽曲追加・削除・曲順並び替え・名称変更を行う 4 ツールを実装します。業務ロジックは `PlaylistApplicationService`（`AddTracksAsync`, `RemoveTracksAsync`, `ReorderTrackAsync`, `RenamePlaylistAsync`）へ集約し、すべて `IPlaylistRepository.UpdateAsync`（`JsonPlaylistRepository` の `.lock` 排他＋原子的書き込み基盤）経由で永続化し、変更発生時のみ `PlaylistUpdatedEvent` を発行します。Audio Effector（WPF 本体）が未起動の状態でも利用可能です（#837 で旧 `ReorderPlaylistTrackAsync` を `ReorderTrackAsync` へ統合）。
 
 #### 5.15.1 各ツールの入力パラメータ
 
@@ -1212,7 +1212,7 @@ Phase 1（#296）では、MCP 基盤・DI・リポジトリ疎通・エラーハ
 
 ### 5.16 プレイリスト削除ツール仕様（Phase 2 #337 実装）
 
-`PlaylistTools`（`AudioEffector.McpServer/Tools/PlaylistTools.cs`）に、指定したユーザープレイリストを安全に削除・永続化する **`delete_playlist`** ツールを実装します。業務ロジックは `PlaylistApplicationService.DeletePlaylistWithResultAsync(PlaylistId, CancellationToken)` へ集約し、Audio Effector（WPF 本体）が未起動の状態でも `IPlaylistRepository.DeleteAndReturnAsync`（`JsonPlaylistRepository` の単一 `.lock` 排他区間内での最新読み込み・存在確認＆削除・原子的書き込み）経由で TOCTOU 競合なく安全に削除し、実際に削除された場合のみ `PlaylistUpdatedEvent` を発行します。
+`PlaylistTools`（`AudioEffector.McpServer/Tools/PlaylistTools.cs`）に、指定したユーザープレイリストを安全に削除・永続化する **`delete_playlist`** ツールを実装します。業務ロジックは `PlaylistApplicationService.DeletePlaylistAsync(PlaylistId, CancellationToken)` へ集約し、Audio Effector（WPF 本体）が未起動の状態でも `IPlaylistRepository.DeleteAndReturnAsync`（`JsonPlaylistRepository` の単一 `.lock` 排他区間内での最新読み込み・存在確認＆削除・原子的書き込み）経由で TOCTOU 競合なく安全に削除し、実際に削除された場合のみ `PlaylistUpdatedEvent` を発行します（#837 で旧 `DeletePlaylistWithResultAsync` を統合）。
 
 #### 入力パラメータ
 
@@ -1410,7 +1410,7 @@ Phase 1（#296）では、MCP 基盤・DI・リポジトリ疎通・エラーハ
    - `excludeTags`（`string[]?`、任意）: 除外スマートタグ一覧（いずれか 1 つでも付与されている楽曲を結果から除外）。不正タグを含む場合は `INVALID_PARAMETER`。
    - `matchMode`（`string`、任意、既定 `"all"`）: `"all"`（AND）または `"any"`（OR、大文字・小文字非区別）。それ以外は `INVALID_PARAMETER`。
    - `maxTracks`（`int`、任意、既定 `30`）: 返却・保存する最大楽曲数（`1`〜`200`）。範囲外は `INVALID_PARAMETER`。
-   - `saveAsPlaylist`（`bool`、任意、既定 `false`）: `true` の場合、抽出楽曲（1 件以上のとき）を `PlaylistApplicationService.CreatePlaylistWithTracksAsync` 経由でユーザープレイリストとして永続化する（一致 0 件時は保存せず `savedAsPlaylist: false` で正常応答）。
+   - `saveAsPlaylist`（`bool`、任意、既定 `false`）: `true` の場合、抽出楽曲（1 件以上のとき）を `PlaylistApplicationService.CreatePlaylistAsync` 経由でユーザープレイリストとして永続化する（一致 0 件時は保存せず `savedAsPlaylist: false` で正常応答）。
    - `playlistName`（`string?`、任意）: `saveAsPlaylist: true` 時の保存プレイリスト名（省略時は `BuildSmartMixPlaylistName` で自動生成、最大 200 文字超過時は切り詰め）。明示指定時に空白のみまたは 200 文字超過の場合は `INVALID_PARAMETER`。
 
 #### 5.19.2 出力（`data`）JSON スキーマ例

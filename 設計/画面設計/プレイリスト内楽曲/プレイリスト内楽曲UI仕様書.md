@@ -90,3 +90,4 @@
 - エンティティカプセル化同期（#819）: `PlaylistViewModel` のプレイリスト更新・ロールバックを `UserPlaylist` ドメインメソッド経由へ統一（UI 仕様への変更なし）。
 
 - エンティティ UI 関心事分離同期（#811）: 右ペインの楽曲行（`AllSongsTrackItem`）を共有 `TrackItemViewModel` ベースへ移行し、ヘッダーサムネイルを `CurrentViewingPlaylistItem.Thumbnail1`〜`4` バインディングへ更新（画面レイアウト・操作仕様に変更なし）。
+- アプリケーション層 API 正規化同期（#837）: `PlaylistViewModel` のプレイリスト保存・削除・楽曲追加呼び出しを `PlaylistApplicationService` の正規 API へ統一（画面レイアウト・操作仕様に変更なし）。

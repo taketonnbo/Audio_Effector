@@ -134,3 +134,4 @@
 - 集約指向リポジトリ同期（#819）: `RecentViewModel` を非同期集約指向 `IRecentTrackRepository`（`GetRecentAsync` / `RecordPlayedAsync` / `RemoveAsync` / `ClearAsync`）へ一本化し、統合リポジトリ（`JsonListeningStatsRepository`）との累計統計保全を維持（UI 仕様への変更なし）。
 
 - エンティティ UI 関心事分離同期（#811）: `RecentTrackItemViewModel.DurationString` の算出を `TrackDisplayFormatter.FormatDuration` 経由へ移行（画面レイアウト・操作仕様に変更なし）。
+- アプリケーション層経由統一同期（#837）: `RecentViewModel` の `IRecentTrackRepository`・`ITrackRepository` 直接依存を解消し、`ListeningStatsApplicationService`（`GetRecentTracksAsync` / `RecordRecentTrackAsync` / `RemoveRecentTrackAsync` / `ClearRecentTracksAsync`）および `LibraryApplicationService` 経由へ統一（UI 仕様への変更なし）。
