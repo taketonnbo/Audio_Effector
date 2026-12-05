@@ -1547,15 +1547,13 @@ namespace AudioEffector.Presentation.ViewModels
             }
             else
             {
-                AudioEffector.Domain.Repositories.IRecentTrackRepository recentRepo =
-                    ResolveService<AudioEffector.Domain.Repositories.IRecentTrackRepository>();
-
+                var fallbackLibraryService = _libraryService ?? ResolveService<LibraryApplicationService>();
                 Recent = new Presentation.ViewModels.RecentViewModel(
-                    recentRepo,
+                    sharedListeningStatsService,
                     Library!,
                     _audioService,
-                    listeningStatsService: sharedListeningStatsService,
-                    toastService: _toastService);
+                    toastService: _toastService,
+                    libraryService: fallbackLibraryService);
                 _ownsRecent = true;
             }
 

@@ -9,7 +9,6 @@ using System.Windows.Input;
 using System.Windows.Threading;
 using AudioEffector.Application.ApplicationServices;
 using AudioEffector.Domain.Entities;
-using AudioEffector.Domain.Repositories;
 using AudioEffector.Domain.ValueObjects;
 using AudioEffector.Presentation.Services;
 using Microsoft.Extensions.DependencyInjection;
@@ -27,9 +26,8 @@ public sealed class RecentViewModel : ViewModelBase, IDisposable
     /// </summary>
     public const int MaxHistoryCount = 100;
 
-    private readonly IRecentTrackRepository _repository;
-    private readonly ITrackRepository? _trackRepository;
-    private readonly ListeningStatsApplicationService? _listeningStatsService;
+    private readonly ListeningStatsApplicationService _listeningStatsService;
+    private readonly LibraryApplicationService? _libraryService;
     private readonly LibraryViewModel _libraryViewModel;
     private readonly IAudioService _audioService;
     private readonly IToastService? _toastService;
@@ -186,26 +184,23 @@ public sealed class RecentViewModel : ViewModelBase, IDisposable
     /// <summary>
     /// RecentViewModelを初期化します
     /// </summary>
-    /// <param name="repository">再生履歴リポジトリ</param>
+    /// <param name="listeningStatsService">再生履歴および全リセット通知を管理するリスニング統計アプリケーションサービス</param>
     /// <param name="libraryViewModel">ライブラリViewModel</param>
     /// <param name="audioService">音声再生サービス</param>
     /// <param name="clock">現在時刻プロバイダ（テスト用、省略時はDateTime.Now）</param>
-    /// <param name="listeningStatsService">全リセット通知を購読するリスニング統計アプリケーションサービス（任意）</param>
     /// <param name="toastService">トースト通知サービス（任意）</param>
-    /// <param name="trackRepository">トラックメタデータ解決用リポジトリ（任意）</param>
+    /// <param name="libraryService">トラックメタデータ解決用ライブラリアプリケーションサービス（任意）</param>
     [ActivatorUtilitiesConstructor]
     public RecentViewModel(
-        IRecentTrackRepository repository,
+        ListeningStatsApplicationService listeningStatsService,
         LibraryViewModel libraryViewModel,
         IAudioService audioService,
         Func<DateTime>? clock = null,
-        ListeningStatsApplicationService? listeningStatsService = null,
         IToastService? toastService = null,
-        ITrackRepository? trackRepository = null)
+        LibraryApplicationService? libraryService = null)
     {
-        _repository = repository ?? throw new ArgumentNullException(nameof(repository));
-        _trackRepository = trackRepository ?? App.ServiceProvider?.GetService<ITrackRepository>();
-        _listeningStatsService = listeningStatsService;
+        _listeningStatsService = listeningStatsService ?? throw new ArgumentNullException(nameof(listeningStatsService));
+        _libraryService = libraryService ?? App.ServiceProvider?.GetService<LibraryApplicationService>();
         _libraryViewModel = libraryViewModel ?? throw new ArgumentNullException(nameof(libraryViewModel));
         _audioService = audioService ?? throw new ArgumentNullException(nameof(audioService));
         _toastService = toastService ?? App.ServiceProvider?.GetService<IToastService>();
@@ -230,10 +225,7 @@ public sealed class RecentViewModel : ViewModelBase, IDisposable
         _audioService.TrackChanged += OnAudioTrackChanged;
         _libraryViewModel.Tracks.CollectionChanged += OnLibraryTracksChanged;
         _libraryViewModel.LibrarySynced += OnLibrarySynced;
-        if (_listeningStatsService != null)
-        {
-            _listeningStatsService.StatsReset += OnListeningStatsReset;
-        }
+        _listeningStatsService.StatsReset += OnListeningStatsReset;
     }
 
     /// <summary>
@@ -261,7 +253,10 @@ public sealed class RecentViewModel : ViewModelBase, IDisposable
 
             try
             {
-                IReadOnlyList<RecentTrackEntry> entries = _repository.GetRecentAsync(MaxHistoryCount).GetAwaiter().GetResult();
+                IReadOnlyList<RecentTrackEntry> entries = _listeningStatsService
+                    .GetRecentTracksAsync(MaxHistoryCount)
+                    .GetAwaiter()
+                    .GetResult();
                 DisplayHistory(entries);
             }
             catch (Exception ex) when (IsHistoryUnavailable(ex))
@@ -295,8 +290,8 @@ public sealed class RecentViewModel : ViewModelBase, IDisposable
 
             try
             {
-                IReadOnlyList<RecentTrackEntry> updated = _repository
-                    .RecordPlayedAsync(libraryTrack.Id, playedAt, MaxHistoryCount)
+                IReadOnlyList<RecentTrackEntry> updated = _listeningStatsService
+                    .RecordRecentTrackAsync(libraryTrack.Id, playedAt, MaxHistoryCount)
                     .GetAwaiter()
                     .GetResult();
                 DisplayHistory(updated);
@@ -390,8 +385,8 @@ public sealed class RecentViewModel : ViewModelBase, IDisposable
 
             try
             {
-                IReadOnlyList<RecentTrackEntry> updated = _repository
-                    .RemoveAsync(targetId)
+                IReadOnlyList<RecentTrackEntry> updated = _listeningStatsService
+                    .RemoveRecentTrackAsync(targetId)
                     .GetAwaiter()
                     .GetResult();
                 DisplayHistory(updated);
@@ -425,7 +420,7 @@ public sealed class RecentViewModel : ViewModelBase, IDisposable
 
             try
             {
-                _repository.ClearAsync().GetAwaiter().GetResult();
+                _listeningStatsService.ClearRecentTracksAsync().GetAwaiter().GetResult();
                 DisplayHistory(Array.Empty<RecentTrackEntry>());
             }
             catch (Exception ex) when (IsHistoryUnavailable(ex))
@@ -668,12 +663,12 @@ public sealed class RecentViewModel : ViewModelBase, IDisposable
             }
         }
 
-        // 2. ライブラリ未ロード時に備え、ITrackRepository からも未解決分を補完
-        if (_trackRepository != null && _rawEntries.Any(e => !map.ContainsKey(e.TrackId)))
+        // 2. ライブラリ未ロード時に備え、LibraryApplicationService からも未解決分を補完
+        if (_libraryService != null && _rawEntries.Any(e => !map.ContainsKey(e.TrackId)))
         {
             try
             {
-                var persistedTracks = _trackRepository.GetAllAsync().GetAwaiter().GetResult();
+                var persistedTracks = _libraryService.GetPersistedTracksAsync().GetAwaiter().GetResult();
                 if (persistedTracks != null)
                 {
                     foreach (var track in persistedTracks)
@@ -740,10 +735,7 @@ public sealed class RecentViewModel : ViewModelBase, IDisposable
             _audioService.TrackChanged -= OnAudioTrackChanged;
             _libraryViewModel.Tracks.CollectionChanged -= OnLibraryTracksChanged;
             _libraryViewModel.LibrarySynced -= OnLibrarySynced;
-            if (_listeningStatsService != null)
-            {
-                _listeningStatsService.StatsReset -= OnListeningStatsReset;
-            }
+            _listeningStatsService.StatsReset -= OnListeningStatsReset;
         }
     }
 }

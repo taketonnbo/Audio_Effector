@@ -10,7 +10,6 @@ using AudioEffector.Application.ApplicationServices;
 using AudioEffector.Application.Common;
 using AudioEffector.Domain.Entities;
 using AudioEffector.Domain.Events;
-using AudioEffector.Domain.Repositories;
 using AudioEffector.Domain.Services;
 using AudioEffector.Domain.ValueObjects;
 using AudioEffector.Presentation.Services;
@@ -46,8 +45,8 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
     private readonly IUiSettingsService _uiSettingsService;
     private readonly IAudioService _legacyAudioService;
     private readonly EqualizerAutoSwitchService? _autoSwitchService;
-    private readonly ITagRepository? _tagRepository;
-    private readonly ITrackRepository? _trackRepository;
+    private readonly SmartTagsApplicationService? _smartTagsService;
+    private readonly LibraryApplicationService? _libraryService;
     private readonly IDialogService _dialogService;
     private readonly IToastService? _toastService;
     private readonly float[] _slotAGains = new float[EqualizerPreset.STANDARD_10_BAND_FREQUENCIES.Length];
@@ -568,8 +567,8 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
     /// <param name="settingsService">設定サービス</param>
     /// <param name="legacyAudioService">移行期間中の既存再生サービス</param>
     /// <param name="autoSwitchService">イコライザー自動切替サービス（任意）</param>
-    /// <param name="tagRepository">カスタムタグリポジトリ（任意）</param>
-    /// <param name="trackRepository">トラックリポジトリ（任意）</param>
+    /// <param name="smartTagsService">スマートタグアプリケーションサービス（任意）</param>
+    /// <param name="libraryService">楽曲ライブラリアプリケーションサービス（任意）</param>
     /// <param name="dialogService">共通カスタムダイアログサービス（任意）</param>
     /// <param name="toastService">トースト通知サービス（任意）</param>
     /// <param name="uiSettingsService">UI 設定サービス（任意）</param>
@@ -580,8 +579,8 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
         ISettingsService settingsService,
         IAudioService legacyAudioService,
         EqualizerAutoSwitchService? autoSwitchService = null,
-        ITagRepository? tagRepository = null,
-        ITrackRepository? trackRepository = null,
+        SmartTagsApplicationService? smartTagsService = null,
+        LibraryApplicationService? libraryService = null,
         IDialogService? dialogService = null,
         IToastService? toastService = null,
         IUiSettingsService? uiSettingsService = null)
@@ -595,8 +594,8 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
             ?? new InMemoryUiSettingsService();
         _legacyAudioService = legacyAudioService ?? throw new ArgumentNullException(nameof(legacyAudioService));
         _autoSwitchService = autoSwitchService;
-        _tagRepository = tagRepository;
-        _trackRepository = trackRepository;
+        _smartTagsService = smartTagsService;
+        _libraryService = libraryService;
         _dialogService = dialogService ?? new DialogService();
         _toastService = toastService ?? App.ServiceProvider?.GetService<IToastService>();
 
@@ -1457,19 +1456,16 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
         AppSettings settings = _settingsService.LoadSettings();
 
         var knownTags = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        if (_tagRepository != null)
+        if (_smartTagsService != null)
         {
             try
             {
-                IReadOnlyDictionary<TrackId, IReadOnlyList<string>> tagAssignments = await _tagRepository.GetAllTagAssignmentsAsync();
-                foreach (IReadOnlyList<string> tags in tagAssignments.Values)
+                IReadOnlyList<string> tagNames = await _smartTagsService.GetAllTagNamesAsync();
+                foreach (string tag in tagNames)
                 {
-                    foreach (string tag in tags)
+                    if (!string.IsNullOrWhiteSpace(tag))
                     {
-                        if (!string.IsNullOrWhiteSpace(tag))
-                        {
-                            knownTags.Add(tag.Trim());
-                        }
+                        knownTags.Add(tag.Trim());
                     }
                 }
             }
@@ -1480,11 +1476,11 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
         }
 
         var knownGenres = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        if (_trackRepository != null)
+        if (_libraryService != null)
         {
             try
             {
-                var tracks = await _trackRepository.GetAllAsync();
+                IReadOnlyList<Track> tracks = await _libraryService.GetPersistedTracksAsync();
                 foreach (var track in tracks)
                 {
                     if (!string.IsNullOrWhiteSpace(track.Genre))
