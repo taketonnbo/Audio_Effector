@@ -15,6 +15,8 @@ DDD 逸脱・レイヤー境界違反を静的解析で機械検証する CLI �
      - AudioEffector.Application / AudioEffector.Infrastructure / TagLib
   4. PRESENTATION_INFRASTRUCTURE_DEPENDENCY (AudioEffector/Presentation/ViewModels/**/*.cs)
      - using AudioEffector.Infrastructure / TagLib. / new Json*Repository
+  5. PRESENTATION_REPOSITORY_DEPENDENCY (AudioEffector/Presentation/ViewModels/**/*.cs)
+     - I*Repository（ApplicationService 経由を強制し ViewModel からの直接リポジトリ依存を禁止）
 
 使用法:
   python tools/check_ddd_architecture.py --base origin/develop [options]
@@ -120,6 +122,14 @@ RULES: Tuple[ArchitectureRule, ...] = (
                 "new Json*Repository",
                 re.compile(r"\bnew\s+(?:[A-Za-z_][A-Za-z0-9_]*\.)*Json[A-Za-z0-9_]*Repository\b"),
             ),
+        ),
+    ),
+    ArchitectureRule(
+        rule_id="PRESENTATION_REPOSITORY_DEPENDENCY",
+        description="Presentation 層（ViewModels）からのドメインリポジトリ（I*Repository）直接依存禁止",
+        target_prefixes=("AudioEffector/Presentation/ViewModels/",),
+        patterns=(
+            PatternRule("I*Repository", re.compile(r"\bI[A-Z][A-Za-z0-9_]*Repository\b")),
         ),
     ),
 )

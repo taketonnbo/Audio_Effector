@@ -27,9 +27,10 @@ description: 実コードと設計/配下の仕様書の乖離を検出・棚卸
    - GitHub Wiki の `仕様書同期・メンテナンスルール`（Single Source of Truth、「書くこと／書かないこと」、正本ドキュメント配置原則）を前提とします。
    - UI 仕様書を更新する場合は `.agents/rules/ui_spec_rules.md` および `設計/デザインシステム/01_デザイントークン仕様書.md` も参照します。
 2. **対象仕様書の特定**:
-   - まずは `spec_map.json` 自体の健全性を検証します：
+   - まずは `spec_map.json` 自体の健全性およびユースケース⇔アプリケーション層対応を検証します：
      ```powershell
      python tools/check_spec_sync.py --validate
+     python tools/check_usecase_app_mapping.py
      ```
    - 差分ベース同期の場合は対象範囲のファイルを抽出し、逆引きします：
      ```powershell
@@ -52,7 +53,8 @@ description: 実コードと設計/配下の仕様書の乖離を検出・棚卸
 1. **UI・レイアウト・インタラクション**: ペイン構成、ツールバー、ボタン、検索・ソート、コンテキストメニュー、ダブルクリック、キーボードショートカット、空状態表示、使用しているテーマブラシ（`DynamicResource`）。
 2. **機能仕様・振る舞い**: 記録・発火タイミング、上限件数、重複制御、フォールバック挙動、エラーハンドリング、設定項目。
 3. **データ・永続化・I/F**: 保存先ファイルパス・JSON スキーマ・エンティティの役割、リポジトリ・サービスの責務と境界。
-4. **状態遷移・ナビゲーション**: 画面遷移トリガー、戻り先、他画面・再生キュー・ライブラリとの連携。
+4. **ユースケース ⇔ アプリケーション層対応**: `設計/ユースケース/*.md` 内の `` `ServiceName.MethodName` `` が `AudioEffector.Application/ApplicationServices/` の実 `public` メソッドと一致し、新規・変更された公開ユースケースメソッドが漏れなく記載されていること（`tools/check_usecase_app_mapping.py` で機械照合）。
+5. **状態遷移・ナビゲーション**: 画面遷移トリガー、戻り先、他画面・再生キュー・ライブラリとの連携。
 
 ---
 
@@ -94,6 +96,8 @@ description: 実コードと設計/配下の仕様書の乖離を検出・棚卸
    ```powershell
    # spec_map.json 内の全仕様書パスの実在検証
    python tools/check_spec_sync.py --validate
+   # 設計/ユースケース/*.md の ServiceName.MethodName 実在・網羅検証
+   python tools/check_usecase_app_mapping.py
    ```
    - 更新した Markdown ファイル内の相対リンク先ファイルが実在することを確認します。
    - 不要ファイルや一時ファイルが混入していないことを `git status` で確認します。

@@ -4,7 +4,7 @@
 
 .DESCRIPTION
     AI エージェントが自律開発ループの各イテレーション完了判定として単一コマンドで実行できる品質ゲートスクリプトです。
-    以下の 8 ゲートを順次実行し、全ゲート合格時に終了コード 0、いずれか失敗時に終了コード 1 を返します。
+    以下の 9 ゲートを順次実行し、全ゲート合格時に終了コード 0、いずれか失敗時に終了コード 1 を返します。
       1. 隔離ビルド検証 (build_rules.md 準拠、警告 0 必須、終了時 .agent_build 自動削除)
       2. 単体テスト検証 (ソリューション単位 dotnet test、フィルタおよびタイムアウト保護対応)
       3. 仕様書同期検証 (check_spec_sync.py --strict、設計/.agents 変更時および -Full 時は --validate で Markdown リンク切れも検証、途中反復時のみ -SkipSpecSync 許可)
@@ -13,6 +13,7 @@
       6. サードパーティライセンス記載同期検証 (対象ファイル変更時または -Full 指定時に check_license_sync.py --strict を実行)
       7. コミットメッセージ規約検証 (check_commit_messages.py による base..HEAD の規約チェック、未コミット時は 0 件 PASS)
       8. DDD・アーキテクチャ境界検証 (対象 C# 変更時または -Full 指定時に check_ddd_architecture.py --base を実行)
+      9. ユースケース⇔アプリケーション層対応検証 (対象サービス/ユースケース仕様書変更時または -Full 指定時に check_usecase_app_mapping.py --base を実行)
 
 .PARAMETER BaseBranch
     仕様書同期チェック、XAML 変更検出、およびライセンス同期チェックの比較ベースブランチ (既定: develop)
@@ -60,8 +61,14 @@
 .PARAMETER StrictAllDdd
     DDD・アーキテクチャ境界検証で既存ベースラインを含め全量ゼロ違反を強制する (--strict-all を転送)
 
+.PARAMETER SkipUseCaseMappingCheck
+    実装途中の高速イテレーション時のみユースケース⇔アプリケーション層対応検証をスキップする (最終ゲート・PR 作成前はスキップ禁止、-Full 指定時は無視される)
+
+.PARAMETER StrictAllUseCaseMapping
+    ユースケース⇔アプリケーション層対応検証で既存ベースラインを無視し全公開メソッドの仕様書記載を強制する (--strict-all を転送)
+
 .PARAMETER Full
-    最終完了ゲートモード。-SkipSpecSync / -SkipLicenseSync / -SkipCommitMessageCheck / -SkipDddCheck を無効化し、XAML 等価性・Python ツールテスト・ライセンス記載同期・コミットメッセージ規約・DDD 境界検証を含めた全 8 ゲートを実行する
+    最終完了ゲートモード。-SkipSpecSync / -SkipLicenseSync / -SkipCommitMessageCheck / -SkipDddCheck / -SkipUseCaseMappingCheck を無効化し、XAML 等価性・Python ツールテスト・ライセンス記載同期・コミットメッセージ規約・DDD 境界検証・ユースケース⇔アプリケーション層対応検証を含めた全 9 ゲートを実行する
 
 .PARAMETER StrictWarnings
     ビルド警告が 1 件以上ある場合に失敗とする厳格モード (本ソリューションは現状警告 0 のため既定で有効)
@@ -95,6 +102,8 @@ param(
     [switch]$SkipCommitMessageCheck,
     [switch]$SkipDddCheck,
     [switch]$StrictAllDdd,
+    [switch]$SkipUseCaseMappingCheck,
+    [switch]$StrictAllUseCaseMapping,
     [switch]$Full,
     [switch]$StrictWarnings,
     [string]$JsonOut = ""
@@ -1506,6 +1515,155 @@ function Invoke-DddArchitectureGate {
     }
 }
 
+function Invoke-UseCaseMappingGate {
+    param(
+        [Parameter(Mandatory = $true)][string]$RepoRootPath,
+        [Parameter(Mandatory = $true)][string]$BaseCommit,
+        [string[]]$ChangedFiles = @(),
+        [switch]$Full,
+        [switch]$SkipUseCaseMappingCheck,
+        [switch]$StrictAllUseCaseMapping,
+        [int]$TimeoutSeconds = 60
+    )
+
+    if ($SkipUseCaseMappingCheck -and -not $Full) {
+        $msg = "-SkipUseCaseMappingCheck 指定によりスキップしました (最終ゲート・PR 作成前はスキップ禁止)。"
+        return [PSCustomObject]@{
+            Passed     = $true
+            GateResult = (New-GateResult -Name "usecase_app_mapping" -Status "SKIPPED" -DurationSeconds 0 -Summary $msg)
+            Report     = $null
+        }
+    }
+
+    $ucScript = Join-Path $RepoRootPath "tools\check_usecase_app_mapping.py"
+    if (-not (Test-Path -LiteralPath $ucScript)) {
+        $msg = "tools/check_usecase_app_mapping.py が見つからないためユースケース⇔アプリケーション層対応検証に失敗しました。"
+        return [PSCustomObject]@{
+            Passed     = $false
+            GateResult = (New-GateResult -Name "usecase_app_mapping" -Status "FAILED" -DurationSeconds 0 -ErrorCount 1 -Summary $msg)
+            Report     = $null
+        }
+    }
+
+    $ucTriggerFiles = @($ChangedFiles | Where-Object {
+        $_ -match '(?i)(^AudioEffector\.Application/ApplicationServices/.*\.cs$|^設計/ユースケース/.*\.md$|^tools/check_usecase_app_mapping\.py$|^tools/usecase_app_mapping_baseline\.json$)'
+    })
+
+    if (-not $Full -and $ucTriggerFiles.Count -eq 0) {
+        $msg = "ApplicationServices・ユースケース仕様書および検証ツールの変更がないためスキップしました (-Full 指定で強制実行可能)。"
+        return [PSCustomObject]@{
+            Passed     = $true
+            GateResult = (New-GateResult -Name "usecase_app_mapping" -Status "SKIPPED" -DurationSeconds 0 -Summary $msg)
+            Report     = $null
+        }
+    }
+
+    $ucArgs = @("-B", $ucScript, "--base", $BaseCommit, "--json", "--repo-root", $RepoRootPath)
+    if ($StrictAllUseCaseMapping) {
+        $ucArgs += "--strict-all"
+    }
+
+    $ucExec = Invoke-ExternalCommand -FilePath "python" -ArgumentList $ucArgs -WorkingDirectory $RepoRootPath -TimeoutSeconds $TimeoutSeconds
+    if ($ucExec.StartFailed) {
+        $msg = "コマンド '$($ucExec.FilePath)' の起動に失敗しました: $($ucExec.StartError)"
+        return [PSCustomObject]@{
+            Passed     = $false
+            GateResult = (New-GateResult -Name "usecase_app_mapping" -Status "FAILED" -DurationSeconds $ucExec.DurationSeconds -ErrorCount 1 -Summary $msg -Details @($ucExec.Command, $ucExec.StartError))
+            Report     = $null
+        }
+    }
+
+    if ($ucExec.TimedOut) {
+        $msg = "ユースケース⇔アプリケーション層対応検証がタイムアウトしました (${TimeoutSeconds}秒)。"
+        return [PSCustomObject]@{
+            Passed     = $false
+            GateResult = (New-GateResult -Name "usecase_app_mapping" -Status "FAILED" -DurationSeconds $ucExec.DurationSeconds -ErrorCount 1 -Summary $msg)
+            Report     = $null
+        }
+    }
+
+    $ucJson = $null
+    try {
+        if (-not [string]::IsNullOrWhiteSpace($ucExec.StdOut)) {
+            $ucJson = $ucExec.StdOut | ConvertFrom-Json
+        }
+    }
+    catch {
+        $ucJson = $null
+    }
+
+    if ($null -eq $ucJson) {
+        $msg = "check_usecase_app_mapping.py の出力解析に失敗しました (ExitCode=$($ucExec.ExitCode))。"
+        $detailLines = @(($ucExec.StdOut + "`n" + $ucExec.StdErr) -split "`r?`n" | Where-Object { $_.Trim() -ne "" } | Select-Object -Last 15)
+        return [PSCustomObject]@{
+            Passed     = $false
+            GateResult = (New-GateResult -Name "usecase_app_mapping" -Status "FAILED" -DurationSeconds $ucExec.DurationSeconds -ErrorCount 1 -Summary $msg -Details $detailLines)
+            Report     = $null
+        }
+    }
+
+    $getJsonProp = {
+        param($Obj, [string]$PropName, $DefaultValue)
+        if ($null -ne $Obj -and $null -ne $Obj.PSObject.Properties[$PropName]) {
+            return $Obj.PSObject.Properties[$PropName].Value
+        }
+        return $DefaultValue
+    }
+
+    $blockingIssues = @(& $getJsonProp $ucJson "blocking_issues" @())
+    $ratchetCandidates = @(& $getJsonProp $ucJson "ratchet_candidates" @())
+    $warnings = @(& $getJsonProp $ucJson "warnings" @())
+    $jsonPassed = [bool](& $getJsonProp $ucJson "passed" $false)
+    $jsonBlockingCount = [int](& $getJsonProp $ucJson "blocking_count" $blockingIssues.Count)
+    $jsonSummary = [string](& $getJsonProp $ucJson "summary" "")
+    $jsonErrorMessage = [string](& $getJsonProp $ucJson "error_message" "")
+
+    $reportSummary = [PSCustomObject][ordered]@{
+        passed                     = $jsonPassed
+        mode                       = [string](& $getJsonProp $ucJson "mode" "")
+        baseline_used              = [bool](& $getJsonProp $ucJson "baseline_used" $false)
+        baseline_total             = [int](& $getJsonProp $ucJson "baseline_total" 0)
+        scanned_service_files      = [int](& $getJsonProp $ucJson "scanned_service_files" 0)
+        scanned_spec_files         = [int](& $getJsonProp $ucJson "scanned_spec_files" 0)
+        total_public_methods       = [int](& $getJsonProp $ucJson "total_public_methods" 0)
+        documented_public_methods  = [int](& $getJsonProp $ucJson "documented_public_methods" 0)
+        stale_spec_reference_count = [int](& $getJsonProp $ucJson "stale_spec_reference_count" 0)
+        undocumented_method_count  = [int](& $getJsonProp $ucJson "undocumented_method_count" 0)
+        blocking_count             = $jsonBlockingCount
+        ratchet_candidate_count    = $ratchetCandidates.Count
+        summary                    = $jsonSummary
+    }
+
+    if ($ucExec.ExitCode -ne 0 -or -not $jsonPassed) {
+        $errCount = [Math]::Max($jsonBlockingCount, 1)
+        $msg = if (-not [string]::IsNullOrWhiteSpace($jsonSummary)) { $jsonSummary } else { "ユースケース⇔アプリケーション層対応検証に失敗しました (ExitCode=$($ucExec.ExitCode))。" }
+        $detailLines = @()
+        if (-not [string]::IsNullOrWhiteSpace($jsonErrorMessage)) {
+            $detailLines += $jsonErrorMessage
+        }
+        foreach ($item in ($blockingIssues | Select-Object -First 20)) {
+            $detailLines += ("{0}:{1} [{2}] {3}.{4} ({5}) -> {6}" -f [string](& $getJsonProp $item "file" ""), [int](& $getJsonProp $item "line" 0), [string](& $getJsonProp $item "rule_id" ""), [string](& $getJsonProp $item "service" ""), [string](& $getJsonProp $item "method" ""), [string](& $getJsonProp $item "blocking_reason" ""), [string](& $getJsonProp $item "reason" ""))
+        }
+        if ($blockingIssues.Count -gt 20) {
+            $omittedCount = $blockingIssues.Count - 20
+            $detailLines += "... 他 ${omittedCount} 件省略（詳細は python tools/check_usecase_app_mapping.py を直接実行して確認してください）"
+        }
+        return [PSCustomObject]@{
+            Passed     = $false
+            GateResult = (New-GateResult -Name "usecase_app_mapping" -Status "FAILED" -DurationSeconds $ucExec.DurationSeconds -WarningCount $warnings.Count -ErrorCount $errCount -Summary $msg -Details $detailLines)
+            Report     = $reportSummary
+        }
+    }
+
+    $msg = $jsonSummary
+    $warnDetails = @($warnings | Select-Object -First 20)
+    return [PSCustomObject]@{
+        Passed     = $true
+        GateResult = (New-GateResult -Name "usecase_app_mapping" -Status "PASSED" -DurationSeconds $ucExec.DurationSeconds -WarningCount $warnings.Count -ErrorCount 0 -Summary $msg -Details $warnDetails)
+        Report     = $reportSummary
+    }
+}
+
 $gateResults = New-Object System.Collections.Generic.List[object]
 $overallPassed = $true
 $cleanupSucceeded = $true
@@ -1515,6 +1673,7 @@ $buildLockWaitSeconds = 0.0
 $licenseSyncReport = $null
 $commitMessageReport = $null
 $dddArchitectureReport = $null
+$useCaseMappingReport = $null
 $branchName = Get-CurrentBranchName -WorkingDirectory $repoRoot
 $isWorktree = Test-IsGitWorktree -RepoPath $repoRoot
 $buildLockMutexName = "Local\AudioEffector_VerifyLoop_BuildLock"
@@ -1589,7 +1748,7 @@ try {
     # ==========================================================================
     # Gate 1: 隔離ビルド検証 (build_rules.md 準拠・名前付き Mutex 直列化)
     # ==========================================================================
-    Write-GateHeader -Title "Gate 1/8: 隔離ビルド検証 (dotnet build)"
+    Write-GateHeader -Title "Gate 1/9: 隔離ビルド検証 (dotnet build)"
 
     $lockRes = Invoke-WithBuildLock -MutexName $buildLockMutexName -TimeoutSeconds $BuildLockTimeoutSeconds -Bypass:$NoBuildLock -Action {
         param($LockInfo)
@@ -1699,7 +1858,7 @@ try {
     # ==========================================================================
     # Gate 2: 単体テスト検証 (ソリューション単位 dotnet test)
     # ==========================================================================
-    Write-GateHeader -Title "Gate 2/8: 単体テスト検証 (dotnet test)"
+    Write-GateHeader -Title "Gate 2/9: 単体テスト検証 (dotnet test)"
 
     $buildPassed = ($gateResults[0].status -eq "PASSED")
     if (-not $buildPassed) {
@@ -1775,7 +1934,7 @@ try {
     # ==========================================================================
     # Gate 3: 仕様書同期検証 (check_spec_sync.py)
     # ==========================================================================
-    Write-GateHeader -Title "Gate 3/8: 仕様書同期検証 (check_spec_sync.py)"
+    Write-GateHeader -Title "Gate 3/9: 仕様書同期検証 (check_spec_sync.py)"
 
     if ($SkipSpecSync -and -not $Full) {
         $msg = "-SkipSpecSync 指定によりスキップしました (最終ゲート・PR 作成前はスキップ禁止)。"
@@ -1931,7 +2090,7 @@ try {
     # ==========================================================================
     # Gate 4: XAML バインディング・インデクサ等価性検証 (check_equivalence.py)
     # ==========================================================================
-    Write-GateHeader -Title "Gate 4/8: XAML バインディング等価性検証 (check_equivalence.py)"
+    Write-GateHeader -Title "Gate 4/9: XAML バインディング等価性検証 (check_equivalence.py)"
 
     $changedFilesRes = Get-ChangedFiles -BaseCommit $resolvedBaseCommit
     if (-not $changedFilesRes.Success) {
@@ -2070,7 +2229,7 @@ try {
     # ==========================================================================
     # Gate 5: Python ツール単体テスト検証 (tools/tests)
     # ==========================================================================
-    Write-GateHeader -Title "Gate 5/8: Python ツール単体テスト検証 (unittest)"
+    Write-GateHeader -Title "Gate 5/9: Python ツール単体テスト検証 (unittest)"
 
     if (-not $changedFilesRes.Success) {
         $overallPassed = $false
@@ -2101,7 +2260,7 @@ try {
     # ==========================================================================
     # Gate 6: サードパーティライセンス記載同期検証 (check_license_sync.py)
     # ==========================================================================
-    Write-GateHeader -Title "Gate 6/8: サードパーティライセンス記載同期検証 (check_license_sync.py)"
+    Write-GateHeader -Title "Gate 6/9: サードパーティライセンス記載同期検証 (check_license_sync.py)"
 
     if (-not $changedFilesRes.Success) {
         $overallPassed = $false
@@ -2136,7 +2295,7 @@ try {
     # ==========================================================================
     # Gate 7: コミットメッセージ規約検証 (check_commit_messages.py)
     # ==========================================================================
-    Write-GateHeader -Title "Gate 7/8: コミットメッセージ規約検証 (check_commit_messages.py)"
+    Write-GateHeader -Title "Gate 7/9: コミットメッセージ規約検証 (check_commit_messages.py)"
 
     $commitRes = Invoke-CommitMessageGate -RepoRootPath $repoRoot -BaseCommit $resolvedBaseCommit -Full:$Full -SkipCommitMessageCheck:$SkipCommitMessageCheck -TimeoutSeconds 30
     $commitMessageReport = $commitRes.Report
@@ -2163,7 +2322,7 @@ try {
     # ==========================================================================
     # Gate 8: DDD・アーキテクチャ境界検証 (check_ddd_architecture.py)
     # ==========================================================================
-    Write-GateHeader -Title "Gate 8/8: DDD・アーキテクチャ境界検証 (check_ddd_architecture.py)"
+    Write-GateHeader -Title "Gate 8/9: DDD・アーキテクチャ境界検証 (check_ddd_architecture.py)"
 
     if (-not $changedFilesRes.Success) {
         $overallPassed = $false
@@ -2190,6 +2349,41 @@ try {
         else {
             Write-Host "  [PASS] $($dddGate.summary)" -ForegroundColor Green
             foreach ($d in @($dddGate.details | Select-Object -First 10)) {
+                Write-Host "    [WARN] $d" -ForegroundColor Yellow
+            }
+        }
+    }
+
+    # ==========================================================================
+    # Gate 9: ユースケース⇔アプリケーション層対応検証 (check_usecase_app_mapping.py)
+    # ==========================================================================
+    Write-GateHeader -Title "Gate 9/9: ユースケース⇔アプリケーション層対応検証 (check_usecase_app_mapping.py)"
+
+    if (-not $changedFilesRes.Success) {
+        $overallPassed = $false
+        $msg = "変更ファイルの取得に失敗したためユースケース⇔アプリケーション層対応検証を実行できません: $($changedFilesRes.Error)"
+        Write-Host "  [FAIL] $msg" -ForegroundColor Red
+        $gateResults.Add((New-GateResult -Name "usecase_app_mapping" -Status "FAILED" -DurationSeconds 0 -ErrorCount 1 -Summary $msg))
+    }
+    else {
+        $ucRes = Invoke-UseCaseMappingGate -RepoRootPath $repoRoot -BaseCommit $resolvedBaseCommit -ChangedFiles @($changedFilesRes.Files) -Full:$Full -SkipUseCaseMappingCheck:$SkipUseCaseMappingCheck -StrictAllUseCaseMapping:$StrictAllUseCaseMapping -TimeoutSeconds 60
+        $useCaseMappingReport = $ucRes.Report
+        $ucGate = $ucRes.GateResult
+        $gateResults.Add($ucGate)
+
+        if (-not $ucRes.Passed) {
+            $overallPassed = $false
+            Write-Host "  [FAIL] $($ucGate.summary)" -ForegroundColor Red
+            foreach ($d in @($ucGate.details)) {
+                Write-Host "    - $d" -ForegroundColor Red
+            }
+        }
+        elseif ($ucGate.status -eq "SKIPPED") {
+            Write-Host "  [SKIP] $($ucGate.summary)" -ForegroundColor Yellow
+        }
+        else {
+            Write-Host "  [PASS] $($ucGate.summary)" -ForegroundColor Green
+            foreach ($d in @($ucGate.details | Select-Object -First 10)) {
                 Write-Host "    [WARN] $d" -ForegroundColor Yellow
             }
         }
@@ -2258,14 +2452,16 @@ if (-not [string]::IsNullOrWhiteSpace($JsonOut)) {
         skip_spec_sync            = [bool]($SkipSpecSync -and -not $Full)
         skip_license_sync         = [bool]($SkipLicenseSync -and -not $Full)
         skip_commit_message_check = [bool]($SkipCommitMessageCheck -and -not $Full)
-        skip_ddd_check            = [bool]($SkipDddCheck -and -not $Full)
-        test_filter               = $TestFilter
-        cleanup_succeeded         = $cleanupSucceeded
-        total_duration_seconds    = $totalDuration
-        license_sync              = $licenseSyncReport
-        commit_messages           = $commitMessageReport
-        ddd_architecture          = $dddArchitectureReport
-        gates                     = @($gateResults.ToArray())
+        skip_ddd_check              = [bool]($SkipDddCheck -and -not $Full)
+        skip_usecase_mapping_check  = [bool]($SkipUseCaseMappingCheck -and -not $Full)
+        test_filter                 = $TestFilter
+        cleanup_succeeded           = $cleanupSucceeded
+        total_duration_seconds      = $totalDuration
+        license_sync                = $licenseSyncReport
+        commit_messages             = $commitMessageReport
+        ddd_architecture            = $dddArchitectureReport
+        usecase_app_mapping         = $useCaseMappingReport
+        gates                       = @($gateResults.ToArray())
     }
 
     $jsonText = $reportObj | ConvertTo-Json -Depth 6

@@ -475,6 +475,37 @@ class CheckDddArchitectureUnitTests(unittest.TestCase):
         self.assertFalse(strict_data["passed"])
         self.assertEqual(strict_data["mode"], "strict_all")
 
+    def test_Presentation層ViewModelからのI_Repository直接依存を検知しコメント内は誤検知しないこと(self) -> None:
+        # Arrange
+        self._write(
+            "AudioEffector/Presentation/ViewModels/RepoLeakViewModel.cs",
+            "// ITrackRepository はコメントなので除外\n"
+            "using AudioEffector.Domain.Repositories;\n"
+            "namespace AudioEffector.Presentation.ViewModels;\n"
+            "public sealed class RepoLeakViewModel\n"
+            "{\n"
+            '    public const string Doc = "IPlaylistRepository";\n'
+            "    private readonly ITrackRepository _repo;\n"
+            "    public RepoLeakViewModel(IPlaylistRepository playlistRepo, ITrackRepository repo)\n"
+            "    {\n"
+            "        _repo = repo;\n"
+            "    }\n"
+            "}\n",
+        )
+
+        # Act
+        report = checker.run_check(repo_root=self.repo_dir, strict_all=True)
+
+        # Assert
+        self.assertFalse(report["passed"])
+        repo_violations = [
+            v for v in report["blocking_violations"]
+            if v["rule_id"] == "PRESENTATION_REPOSITORY_DEPENDENCY"
+        ]
+        # L7 (private readonly ITrackRepository) と L8 (コンストラクタ引数) の 2 行を検知し、L1 コメント・L6 文字列は誤検知しない
+        self.assertEqual([v["line"] for v in repo_violations], [7, 8])
+        self.assertEqual(repo_violations[0]["patterns"], ["I*Repository"])
+
     def test_実リポジトリでベースライン内検証が合格すること(self) -> None:
         # Act: 実際の Audio Effector リポジトリで実行し、現行ベースライン内で合格することを確認
         res = _run_cli(["--repo-root", str(REPO_ROOT), "--json"], cwd=REPO_ROOT)
