@@ -260,17 +260,15 @@ public sealed class DeviceManagerViewModelTests
                 (@"C:\Music\Comp\disc1_02.mp3", 2))
         };
 
-        var sut = new DeviceAlbum
-        {
-            Title = "Compilation Best",
-            Artist = "Various Artists",
-            Path = @"\Music\ArtistA\Compilation Best"
-        };
-        sut.Tracks.Add(new DeviceTrack { Title = "disc1_02.mp3", Path = @"\Music\ArtistB\Compilation Best\disc1_02.mp3" });
-        sut.Tracks.Add(new DeviceTrack { Title = "disc2_01.mp3", Path = @"\Music\ArtistB\Compilation Best\disc2_01.mp3" });
-        sut.Tracks.Add(new DeviceTrack { Title = "disc1_01.mp3", Path = @"\Music\ArtistA\Compilation Best\disc1_01.mp3" });
-        sut.Tracks.Add(new DeviceTrack { Title = "shared.mp3", Path = @"\Music\Disc 10\Compilation Best\shared.mp3" });
-        sut.Tracks.Add(new DeviceTrack { Title = "shared.mp3", Path = @"\Music\Disc 2\Compilation Best\shared.mp3" });
+        var sut = new DeviceAlbum(
+            "Compilation Best",
+            "Various Artists",
+            @"\Music\ArtistA\Compilation Best");
+        sut.AddTrack(new DeviceTrack("disc1_02.mp3", "ArtistB", "Compilation Best", @"\Music\ArtistB\Compilation Best\disc1_02.mp3"));
+        sut.AddTrack(new DeviceTrack("disc2_01.mp3", "ArtistB", "Compilation Best", @"\Music\ArtistB\Compilation Best\disc2_01.mp3"));
+        sut.AddTrack(new DeviceTrack("disc1_01.mp3", "ArtistA", "Compilation Best", @"\Music\ArtistA\Compilation Best\disc1_01.mp3"));
+        sut.AddTrack(new DeviceTrack("shared.mp3", "Disc 10", "Compilation Best", @"\Music\Disc 10\Compilation Best\shared.mp3"));
+        sut.AddTrack(new DeviceTrack("shared.mp3", "Disc 2", "Compilation Best", @"\Music\Disc 2\Compilation Best\shared.mp3"));
 
         // Act
         DeviceManagerViewModel.SortAlbumTracks(sut, pcAlbums);
@@ -664,20 +662,11 @@ public sealed class DeviceManagerViewModelTests
 
     private static DeviceAlbum CreateDeviceAlbum(string title, string artist, params string[] fileNames)
     {
-        var album = new DeviceAlbum
-        {
-            Title = title,
-            Artist = artist,
-            Path = $@"\Music\{artist}\{title}"
-        };
+        var album = new DeviceAlbum(title, artist, $@"\Music\{artist}\{title}");
 
         foreach (string fileName in fileNames)
         {
-            album.Tracks.Add(new DeviceTrack
-            {
-                Title = fileName,
-                Path = $@"\Music\{artist}\{title}\{fileName}"
-            });
+            album.AddTrack(new DeviceTrack(fileName, artist, title, $@"\Music\{artist}\{title}\{fileName}"));
         }
 
         return album;
@@ -760,9 +749,9 @@ public sealed class DeviceManagerViewModelTests
             await sut.InitialLoadTask;
 
             var deviceAlbum = new DeviceAlbum("AlbumR", "ArtistR", deviceAlbumDir);
-            deviceAlbum.Tracks.Add(new DeviceTrack("01_Exist.mp3", "ArtistR", "AlbumR", existingSrc));
-            deviceAlbum.Tracks.Add(new DeviceTrack("02_Missing.mp3", "ArtistR", "AlbumR", missingSrc));
-            deviceAlbum.Tracks.Add(new DeviceTrack("03_New.flac", "ArtistR", "AlbumR", newSrc));
+            deviceAlbum.AddTrack(new DeviceTrack("01_Exist.mp3", "ArtistR", "AlbumR", existingSrc));
+            deviceAlbum.AddTrack(new DeviceTrack("02_Missing.mp3", "ArtistR", "AlbumR", missingSrc));
+            deviceAlbum.AddTrack(new DeviceTrack("03_New.flac", "ArtistR", "AlbumR", newSrc));
 
             // Act
             var summary = await sut.ImportAlbumAsync(deviceAlbum);
@@ -830,8 +819,8 @@ public sealed class DeviceManagerViewModelTests
 
             var album = new DeviceAlbum("SoloAlbum", "SoloArtist", deviceAlbumDir);
             var track = new DeviceTrack("01_Solo.mp3", "SoloArtist", "SoloAlbum", trackSrc);
-            album.Tracks.Add(track);
-            sut.DeviceAlbums.Add(album);
+            album.AddTrack(track);
+            sut.DeviceAlbums.Add(new DeviceAlbumItemViewModel(album));
 
             // Act
             var summary = await sut.ImportTrackAsync(track);
@@ -902,8 +891,8 @@ public sealed class DeviceManagerViewModelTests
             await sut.InitialLoadTask;
 
             var album = new DeviceAlbum("AlbumM", "ArtistM", @"\Music\ArtistM\AlbumM");
-            album.Tracks.Add(new DeviceTrack("01.mp3", "ArtistM", "AlbumM", @"\Music\ArtistM\AlbumM\01.mp3"));
-            album.Tracks.Add(new DeviceTrack("02.mp3", "ArtistM", "AlbumM", @"\Music\ArtistM\AlbumM\02.mp3"));
+            album.AddTrack(new DeviceTrack("01.mp3", "ArtistM", "AlbumM", @"\Music\ArtistM\AlbumM\01.mp3"));
+            album.AddTrack(new DeviceTrack("02.mp3", "ArtistM", "AlbumM", @"\Music\ArtistM\AlbumM\02.mp3"));
 
             // Act
             var importTask = sut.ImportAlbumAsync(album);
@@ -1257,8 +1246,8 @@ public sealed class DeviceManagerViewModelTests
             await sut.InitialLoadTask;
 
             var album = new DeviceAlbum("AlbumS", "ArtistS", @"\Music\ArtistS\AlbumS");
-            album.Tracks.Add(new DeviceTrack("01.mp3", "ArtistS", "AlbumS", @"\Music\ArtistS\AlbumS\01.mp3"));
-            album.Tracks.Add(new DeviceTrack("02.mp3", "ArtistS", "AlbumS", @"\Music\ArtistS\AlbumS\02.mp3"));
+            album.AddTrack(new DeviceTrack("01.mp3", "ArtistS", "AlbumS", @"\Music\ArtistS\AlbumS\01.mp3"));
+            album.AddTrack(new DeviceTrack("02.mp3", "ArtistS", "AlbumS", @"\Music\ArtistS\AlbumS\02.mp3"));
 
             // Act
             var importTask = sut.ImportAlbumAsync(album);
@@ -1444,16 +1433,18 @@ public sealed class DeviceManagerViewModelTests
             using var sut = new DeviceManagerViewModel(device, tempRoot, new List<Album>(), dialogService: dialogService);
             await sut.InitialLoadTask;
 
-            var track = new DeviceTrack { Title = "Track 1", Path = trackFile };
-            var album = new DeviceAlbum { Title = "Album", Artist = "Artist", Tracks = [track] };
+            var track = new DeviceTrack("Track 1", "Artist", "Album", trackFile);
+            var album = new DeviceAlbum("Album", "Artist", albumDir, new[] { track });
+            var albumVm = new DeviceAlbumItemViewModel(album);
             sut.DeviceAlbums.Clear();
-            sut.DeviceAlbums.Add(album);
+            sut.DeviceAlbums.Add(albumVm);
 
             // Act
-            await sut.ExecuteDeleteTrackAsync(track);
+            await sut.ExecuteDeleteTrackAsync(albumVm.Tracks[0]);
 
             // Assert
             Assert.True(File.Exists(trackFile));
+            Assert.Single(albumVm.Tracks);
             Assert.Single(album.Tracks);
             var call = Assert.Single(dialogService.Calls);
             Assert.Equal(nameof(IDialogService.ShowConfirmation), call.MethodName);
@@ -1498,18 +1489,20 @@ public sealed class DeviceManagerViewModelTests
             using var sut = new DeviceManagerViewModel(device, tempRoot, new List<Album>(), dialogService: dialogService);
             await sut.InitialLoadTask;
 
-            var track1 = new DeviceTrack { Title = "Track 1", Path = trackFile1 };
-            var track2 = new DeviceTrack { Title = "Track 2", Path = trackFile2 };
-            var album = new DeviceAlbum { Title = "Album", Artist = "Artist", Tracks = [track1, track2] };
+            var track1 = new DeviceTrack("Track 1", "Artist", "Album", trackFile1);
+            var track2 = new DeviceTrack("Track 2", "Artist", "Album", trackFile2);
+            var album = new DeviceAlbum("Album", "Artist", albumDir, new[] { track1, track2 });
+            var albumVm = new DeviceAlbumItemViewModel(album);
             sut.DeviceAlbums.Clear();
-            sut.DeviceAlbums.Add(album);
+            sut.DeviceAlbums.Add(albumVm);
 
             // Act
-            await sut.ExecuteDeleteTrackAsync(track1);
+            await sut.ExecuteDeleteTrackAsync(albumVm.Tracks[0]);
 
             // Assert
             Assert.False(File.Exists(trackFile1));
             Assert.True(File.Exists(trackFile2));
+            Assert.Single(albumVm.Tracks);
             Assert.Single(album.Tracks);
             Assert.Single(dialogService.Calls);
         }
@@ -1547,13 +1540,14 @@ public sealed class DeviceManagerViewModelTests
             using var sut = new DeviceManagerViewModel(device, tempRoot, new List<Album>(), dialogService: dialogService);
             await sut.InitialLoadTask;
 
-            var track = new DeviceTrack { Title = "Track 1", Path = trackFile };
-            var album = new DeviceAlbum { Title = "Target Album", Artist = "Artist", Tracks = [track] };
+            var track = new DeviceTrack("Track 1", "Artist", "Target Album", trackFile);
+            var album = new DeviceAlbum("Target Album", "Artist", albumDir, new[] { track });
+            var albumVm = new DeviceAlbumItemViewModel(album);
             sut.DeviceAlbums.Clear();
-            sut.DeviceAlbums.Add(album);
+            sut.DeviceAlbums.Add(albumVm);
 
             // Act
-            await sut.ExecuteDeleteAlbum(album, skipConfirm: false);
+            await sut.ExecuteDeleteAlbum(albumVm, skipConfirm: false);
 
             // Assert
             Assert.True(Directory.Exists(albumDir));
@@ -1611,7 +1605,7 @@ public sealed class DeviceManagerViewModelTests
             await sut.InitialLoadTask;
 
             var deviceAlbum = new DeviceAlbum("Album T", "Artist T", albumDir);
-            deviceAlbum.Tracks.Add(new DeviceTrack("01.mp3", "Artist T", "Album T", trackFile));
+            deviceAlbum.AddTrack(new DeviceTrack("01.mp3", "Artist T", "Album T", trackFile));
 
             // Act
             TransferResultSummary? summary = await sut.ImportAlbumAsync(deviceAlbum);
