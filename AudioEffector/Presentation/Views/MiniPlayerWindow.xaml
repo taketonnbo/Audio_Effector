@@ -185,7 +185,7 @@
                                 <Style TargetType="MenuItem">
                                     <Setter Property="Header" Value="お気に入りに追加" />
                                     <Style.Triggers>
-                                        <DataTrigger Binding="{Binding CurrentTrack.IsFavorite}" Value="True">
+                                        <DataTrigger Binding="{Binding CurrentTrackItem.IsFavorite}" Value="True">
                                             <Setter Property="Header" Value="お気に入りから解除" />
                                         </DataTrigger>
                                     </Style.Triggers>

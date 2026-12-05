@@ -1101,9 +1101,21 @@ namespace AudioEffector.Presentation.ViewModels
         public ObservableCollection<Track> UserQueue => PlayerControl?.UserQueue ?? new ObservableCollection<Track>();
 
         /// <summary>
+        /// ユーザーが手動で追加した予約キューの表示用 ViewModel コレクション
+        /// </summary>
+        public ObservableCollection<TrackItemViewModel> UserQueueItems =>
+            PlayerControl?.UserQueueItems ?? new ObservableCollection<TrackItemViewModel>();
+
+        /// <summary>
         /// アルバムから引き続いて再生される予定のキュー
         /// </summary>
         public ObservableCollection<Track> AlbumQueue => PlayerControl?.AlbumQueue ?? new ObservableCollection<Track>();
+
+        /// <summary>
+        /// アルバムから引き続いて再生される予定のキューの表示用 ViewModel コレクション
+        /// </summary>
+        public ObservableCollection<TrackItemViewModel> AlbumQueueItems =>
+            PlayerControl?.AlbumQueueItems ?? new ObservableCollection<TrackItemViewModel>();
 
         /// <summary>
         /// 予約キューが存在するかどうか
@@ -1186,8 +1198,15 @@ namespace AudioEffector.Presentation.ViewModels
                     PlayerControl.PlayHistory = value;
                 }
                 OnPropertyChanged();
+                OnPropertyChanged(nameof(PlayHistoryItems));
             }
         }
+
+        /// <summary>
+        /// 再生終了した楽曲の履歴表示用 ViewModel コレクション。
+        /// </summary>
+        public ObservableCollection<TrackItemViewModel> PlayHistoryItems =>
+            PlayerControl?.PlayHistoryItems ?? new ObservableCollection<TrackItemViewModel>();
 
         private int _selectedQueueTabIndex;
 
