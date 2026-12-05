@@ -35,7 +35,7 @@ public sealed class JsonRecentTrackRepositoryTests
             // Assert
             Assert.Single(loaded);
             Assert.Equal(trackId, loaded[0].TrackId);
-            Assert.Equal("2026/09/11 21:15", loaded[0].PlayedAtDisplay);
+            Assert.Equal(playedAt, loaded[0].PlayedAt);
         }
         finally
         {
@@ -101,7 +101,7 @@ public sealed class JsonRecentTrackRepositoryTests
             // Assert
             Assert.Single(loaded);
             Assert.Equal(validTrackId, loaded[0].TrackId);
-            Assert.Equal("2026/09/11 21:15", loaded[0].PlayedAtDisplay);
+            Assert.Equal(new DateTime(2026, 9, 11, 21, 15, 0), loaded[0].PlayedAt);
         }
         finally
         {

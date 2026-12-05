@@ -777,4 +777,90 @@ public sealed class LibraryStatsViewModelTests
         Assert.NotNull(call.Validator!("   "));
         Assert.Null(call.Validator!("別名リスト"));
     }
+
+    /// <summary>
+    /// Presentation 層へ移管されたランキング比率・代表ファイルパス解決・推移／傾向グラフラベル・ピークインサイト文言が正しく生成されることを検証します。
+    /// </summary>
+    [Fact]
+    public void PresentationFormatting_ランキング比率と代表パスとグラフラベルおよびインサイト文言が正しく生成されること()
+    {
+        // Arrange（2026/05/16 は土曜日）
+        var now = new DateTime(2026, 5, 16, 23, 0, 0);
+        Track t1 = CreateTrack("Song 1", "Artist A", "Album A", @"C:\music\a1.flac", 180);
+        Track t2 = CreateTrack("Song 2", "Artist B", "Album B", @"C:\music\b1.flac", 240);
+
+        var data = new ListeningStatsData(
+            Array.Empty<TrackListeningStat>(),
+            [
+                // 土曜 21時台に 2 回
+                TrackPlayEvent.FromTrack(t1, new DateTime(2026, 5, 16, 21, 5, 0)),
+                TrackPlayEvent.FromTrack(t1, new DateTime(2026, 5, 16, 21, 30, 0)),
+                // 水曜 9時台に 1 回
+                TrackPlayEvent.FromTrack(t2, new DateTime(2026, 5, 13, 9, 10, 0)),
+            ]);
+
+        var repo = new InMemoryListeningStatsRepository(data);
+        var audioMock = new Mock<IAudioService>();
+        var (libraryVm, playlistVm, _) = CreateLibraryAndPlaylist(audioMock.Object, [t1, t2]);
+        using var ownedLibrary = libraryVm;
+        using var ownedPlaylist = playlistVm;
+        using var listeningSvc = new ListeningStatsApplicationService(repo, audioMock.Object, () => now);
+        var libraryStatsSvc = new LibraryStatsApplicationService(repo, () => now);
+
+        using var sut = new LibraryStatsViewModel(
+            libraryStatsSvc,
+            listeningSvc,
+            libraryVm,
+            audioMock.Object,
+            new ImmediateDispatcherStub(),
+            playlistVm,
+            playlistNamePrompt: _ => null,
+            messageNotifier: (_, _, _) => { })
+        {
+            IsActiveView = true,
+        };
+
+        // Act 1: 全期間（既定は月別推移・時間帯別傾向）
+        double topTrack1Ratio = sut.TopTracks[0].RatioPercent;
+        double topTrack2Ratio = sut.TopTracks[1].RatioPercent;
+        double topArtist1Ratio = sut.TopArtists[0].RatioPercent;
+        double topArtist2Ratio = sut.TopArtists[1].RatioPercent;
+        string? artist1RepPath = sut.TopArtists[0].RepresentativeFilePath;
+        string? album1RepPath = sut.TopAlbums[0].RepresentativeFilePath;
+        string hourlyInsight = sut.HabitPeakInsight;
+        LibraryStatsChartBarViewModel peakHourBar = sut.HabitBars[21];
+        LibraryStatsChartBarViewModel mayTrendBar = sut.TrendBars.Single(b => b.Label == "5月");
+
+        // Act 2: 曜日別傾向へ切替・今週（日別推移）へ切替
+        sut.SelectDayOfWeekHabitCommand.Execute(null);
+        string dowInsight = sut.HabitPeakInsight;
+        LibraryStatsChartBarViewModel saturdayBar = sut.HabitBars[5];
+
+        sut.SelectPeriodFilterCommand.Execute(StatsPeriodFilter.ThisWeek);
+        LibraryStatsChartBarViewModel saturdayTrendBar = sut.TrendBars.Single(b => b.Label == "05/16");
+
+        // Assert
+        Assert.Equal(100.0, topTrack1Ratio, precision: 2);
+        Assert.Equal(50.0, topTrack2Ratio, precision: 2);
+        Assert.Equal(100.0, topArtist1Ratio, precision: 2);
+        Assert.Equal(50.0, topArtist2Ratio, precision: 2);
+        Assert.Equal(@"C:\music\a1.flac", artist1RepPath);
+        Assert.Equal(@"C:\music\a1.flac", album1RepPath);
+
+        Assert.Equal("21:00 台が最もよく聴かれています（2 回）", hourlyInsight);
+        Assert.Equal("21", peakHourBar.Label);
+        Assert.Contains("21:00〜21:59", peakHourBar.ToolTipText);
+        Assert.Equal(LibraryStatsChartBarViewModel.MaxBarHeight, peakHourBar.BarHeight);
+
+        Assert.Contains("2026年5月", mayTrendBar.ToolTipText);
+        Assert.Equal(LibraryStatsChartBarViewModel.MaxBarHeight, mayTrendBar.BarHeight);
+
+        Assert.Equal("土曜日が最もよく聴かれています（2 回）", dowInsight);
+        Assert.Equal("土", saturdayBar.Label);
+        Assert.Contains("土曜日", saturdayBar.ToolTipText);
+        Assert.Equal(LibraryStatsChartBarViewModel.MaxBarHeight, saturdayBar.BarHeight);
+
+        Assert.Contains("2026/05/16", saturdayTrendBar.ToolTipText);
+        Assert.Equal(LibraryStatsChartBarViewModel.MaxBarHeight, saturdayTrendBar.BarHeight);
+    }
 }
