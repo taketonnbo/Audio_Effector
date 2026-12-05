@@ -111,7 +111,7 @@ public class EqualizerApplicationService
         _legacyAudioService = legacyAudioService;
         _dataDirectoryProvider = dataDirectoryProvider;
         _fileLockHelper = fileLockHelper;
-        _currentPreset = EqualizerPreset.CreateFlat();
+        _currentPreset = EqualizerPreset.CreateFlat("Flat", FlatPresetId);
 
         string appData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
         string folder = System.IO.Path.Combine(appData, "AudioEffector");
@@ -546,23 +546,41 @@ public class EqualizerApplicationService
 
         IReadOnlyList<EqualizerPreset> existingPresets = await GetPresetsAsync(cancellationToken).ConfigureAwait(false);
         var existingNames = new HashSet<string>(existingPresets.Select(p => p.Name), StringComparer.OrdinalIgnoreCase);
-        var existingIds = new HashSet<EqualizerPresetId>(existingPresets.Select(p => p.Id));
         var builtInNames = new HashSet<string>(existingPresets.Where(p => !p.IsCustom).Select(p => p.Name), StringComparer.OrdinalIgnoreCase);
+        var builtInIds = new HashSet<EqualizerPresetId>(existingPresets.Where(p => !p.IsCustom).Select(p => p.Id));
+        var usedIds = new HashSet<EqualizerPresetId>(existingPresets.Select(p => p.Id));
+        var existingCustomIdByName = new Dictionary<string, EqualizerPresetId>(StringComparer.OrdinalIgnoreCase);
+        foreach (var existing in existingPresets.Where(p => p.IsCustom))
+        {
+            existingCustomIdByName[existing.Name] = existing.Id;
+        }
+
         var imported = new List<(EqualizerPreset Preset, float? PreampDb)>();
 
         foreach (var entry in parsed.Value)
         {
             string targetName = ResolveUniquePresetName(entry.Name, existingNames, builtInNames, overwriteExisting);
             bool wasRenamed = !string.Equals(targetName, entry.Name, StringComparison.OrdinalIgnoreCase);
-            bool hasIdConflict = entry.Id.HasValue
-                && entry.Id.Value != Guid.Empty
-                && existingIds.Contains(EqualizerPresetId.From(entry.Id.Value))
-                && !overwriteExisting;
-            bool preserveId = !wasRenamed && !hasIdConflict;
+            EqualizerPresetId? overwriteTargetId = overwriteExisting && existingCustomIdByName.TryGetValue(targetName, out var matchedId)
+                ? matchedId
+                : null;
 
-            existingNames.Add(targetName);
+            bool preserveId = false;
+            if (!wasRenamed && entry.Id.HasValue && entry.Id.Value != Guid.Empty)
+            {
+                var candidateId = EqualizerPresetId.From(entry.Id.Value);
+                bool isBuiltInId = builtInIds.Contains(candidateId);
+                bool isSameOverwriteTarget = overwriteTargetId.HasValue && overwriteTargetId.Value == candidateId;
+                if (!isBuiltInId && (!usedIds.Contains(candidateId) || isSameOverwriteTarget))
+                {
+                    preserveId = true;
+                }
+            }
+
             EqualizerPreset preset = entry.ToEntity(targetName, preserveId);
-            existingIds.Add(preset.Id);
+            existingNames.Add(targetName);
+            usedIds.Add(preset.Id);
+            existingCustomIdByName[targetName] = preset.Id;
             await SaveCustomPresetAsync(preset, cancellationToken).ConfigureAwait(false);
             imported.Add((preset, entry.PreampDb));
         }
