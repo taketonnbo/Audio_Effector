@@ -31,8 +31,10 @@ namespace AudioEffector.Presentation.ViewModels
     {
         private static readonly Logger Logger = LogManager.GetCurrentClassLogger();
         private readonly IAudioService _audioService;
+        private readonly bool _audioServiceOwnedByFallbackProvider;
         private readonly LibraryApplicationService? _libraryService;
         private readonly ISettingsService _settingsService;
+        private readonly IMetadataExtractor _metadataExtractor;
         private readonly IFileSystemService _fileSystemService;
         private readonly IDataDirectoryProvider? _dataDirectoryProvider;
         private readonly IDataDirectoryMigrationService? _dataDirectoryMigrationService;
@@ -54,7 +56,6 @@ namespace AudioEffector.Presentation.ViewModels
         private readonly object _deviceDebounceLock = new();
         private readonly CancellationTokenSource _lifecycleCts = new();
         private ServiceProvider? _fallbackServiceProvider;
-        private IMetadataExtractor? _metadataExtractor;
         private ListeningStatsApplicationService? _listeningStatsService;
         private RightExtensionPanelType _activeRightExtensionPanel = RightExtensionPanelType.None;
         private Track? _selectedTagsTargetTrack;
@@ -1269,8 +1270,19 @@ namespace AudioEffector.Presentation.ViewModels
             }
 
             _settingsService = ResolveService<ISettingsService>();
-            _audioService = ResolveService<IAudioService>();
-            _metadataExtractor = App.ServiceProvider?.GetService<IMetadataExtractor>();
+            var resolvedAudioService = App.ServiceProvider?.GetService<IAudioService>();
+            if (resolvedAudioService != null)
+            {
+                _audioService = resolvedAudioService;
+                _audioServiceOwnedByFallbackProvider = false;
+            }
+            else
+            {
+                _audioService = ResolveService<IAudioService>();
+                _audioServiceOwnedByFallbackProvider = true;
+            }
+            _metadataExtractor = App.ServiceProvider?.GetService<IMetadataExtractor>()
+                ?? AppCompositionRoot.CreateDefaultMetadataExtractor();
             _fileSystemService = App.ServiceProvider?.GetService<IFileSystemService>() ?? DefaultFileSystemService.Instance;
             _libraryService = App.ServiceProvider?.GetService<LibraryApplicationService>();
             if (Playlist != null)
@@ -1407,7 +1419,11 @@ namespace AudioEffector.Presentation.ViewModels
             }
             else
             {
-                AlbumDetail = new Presentation.ViewModels.AlbumDetailViewModel(Library!, _audioService, Playlist);
+                AlbumDetail = new Presentation.ViewModels.AlbumDetailViewModel(
+                    Library!,
+                    _audioService,
+                    Playlist,
+                    metadataExtractor: _metadataExtractor);
                 _ownsAlbumDetail = true;
             }
 
@@ -1618,8 +1634,8 @@ namespace AudioEffector.Presentation.ViewModels
             NowPlayingImage = _defaultNowPlayingImage;
 
             Folder = Library != null
-                ? new FolderViewModel(_settingsService, Library)
-                : new FolderViewModel(_settingsService, path => LoadLibrary(path));
+                ? new FolderViewModel(_settingsService, Library, fileSystemService: _fileSystemService)
+                : new FolderViewModel(_settingsService, path => LoadLibrary(path), fileSystemService: _fileSystemService);
             // 再生制御系コマンド（PlayerControlViewModelへ完全委譲）
             TogglePlayPauseCommand = PlayerControl!.TogglePlayPauseCommand;
             StopCommand = PlayerControl!.StopCommand;
@@ -2128,7 +2144,7 @@ namespace AudioEffector.Presentation.ViewModels
         }
 
         /// <summary>
-        /// テストや差し替え用の非同期埋め込みアートワークバイト列ローダー（未設定時は TagLib によるファイル読み込みを使用）
+        /// テストや差し替え用の非同期埋め込みアートワークバイト列ローダー（未設定時は <see cref="IMetadataExtractor"/> によるファイル読み込みを使用）
         /// </summary>
         internal Func<string, Task<byte[]?>>? TrackArtworkBytesLoader { get; set; }
 
@@ -3134,7 +3150,7 @@ namespace AudioEffector.Presentation.ViewModels
             }
 
             var customArtworkLoader = TrackArtworkBytesLoader;
-            if (track != null && (customArtworkLoader != null || File.Exists(track.FilePath)))
+            if (track != null && (customArtworkLoader != null || _fileSystemService.FileExists(track.FilePath)))
             {
                 _ = LoadAndApplyTrackArtworkAsync(track.FilePath, artworkGeneration, customArtworkLoader);
             }
@@ -3177,7 +3193,7 @@ namespace AudioEffector.Presentation.ViewModels
                 return Task.FromResult<byte[]?>(null);
             }
 
-            return (_metadataExtractor ??= ResolveService<IMetadataExtractor>())
+            return _metadataExtractor
                 .ExtractAlbumArtBytesAsync(AudioPath.Create(filePath));
         }
 
@@ -3978,7 +3994,7 @@ namespace AudioEffector.Presentation.ViewModels
 
             try
             {
-                Track? track = (_metadataExtractor ??= ResolveService<IMetadataExtractor>())
+                Track? track = _metadataExtractor
                     .ExtractMetadataAsync(AudioPath.Create(filePath))
                     .GetAwaiter()
                     .GetResult();
@@ -4262,7 +4278,9 @@ namespace AudioEffector.Presentation.ViewModels
                 resetConfirmationPrompt: null,
                 imageFilePicker: null,
                 currentAlbumArtProvider: GetActiveAlbumArtForTabBackground,
-                toastService: _toastService);
+                toastService: _toastService,
+                startupManager: App.ServiceProvider?.GetService<IStartupManager>() ?? AppCompositionRoot.CreateDefaultStartupManager(),
+                fileSystemService: _fileSystemService);
 
             void OnDataDirectoryChanged() => ReloadDataAfterDirectoryChange();
             void OnAlbumArtSizeChanged(AlbumArtGridSize size) => Library?.ApplyAlbumArtSize(size);
@@ -5705,7 +5723,10 @@ namespace AudioEffector.Presentation.ViewModels
                     DeviceBrowser?.Dispose();
                     _fallbackServiceProvider?.Dispose();
                     _fallbackServiceProvider = null;
-                    (_audioService as IDisposable)?.Dispose();
+                    if (!_audioServiceOwnedByFallbackProvider)
+                    {
+                        (_audioService as IDisposable)?.Dispose();
+                    }
                 }
             }
         }

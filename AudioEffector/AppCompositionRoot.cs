@@ -5,6 +5,8 @@ using AudioEffector.Application.Common;
 using AudioEffector.Domain.Repositories;
 using AudioEffector.Domain.Services;
 using AudioEffector.Infrastructure;
+using AudioEffector.Infrastructure.Library;
+using AudioEffector.Infrastructure.Windows;
 using AudioEffector.Presentation.Services;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -88,4 +90,18 @@ internal static class AppCompositionRoot
 
         return services.BuildServiceProvider();
     }
+
+    /// <summary>
+    /// 非 DI 構成・部分スタブ構成向けに、コンテナ全体を構築せず軽量に既定の <see cref="IMetadataExtractor"/> を生成します。
+    /// </summary>
+    /// <returns>既定の <see cref="IMetadataExtractor"/> インスタンス</returns>
+    internal static IMetadataExtractor CreateDefaultMetadataExtractor()
+        => new TagLibMetadataExtractor();
+
+    /// <summary>
+    /// 非 DI 構成・部分スタブ構成向けに、コンテナ全体を構築せず軽量に既定の <see cref="IStartupManager"/> を生成します。
+    /// </summary>
+    /// <returns>既定の <see cref="IStartupManager"/> インスタンス</returns>
+    internal static IStartupManager CreateDefaultStartupManager()
+        => new WindowsStartupManager();
 }

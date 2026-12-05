@@ -3855,7 +3855,8 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
             onLibraryRefreshRequested: _onLibraryImportCompleted,
             resolveMtpClient: _resolveMtpClient,
             dialogService: _dialogService,
-            toastService: _toastService);
+            toastService: _toastService,
+            fileSystemService: _fileSystemService);
         var dialog = new DeviceManagerDialog(dialogViewModel, _dialogService);
         var mainWindow = System.Windows.Application.Current?.MainWindow;
         if (mainWindow != null && mainWindow.IsVisible)
