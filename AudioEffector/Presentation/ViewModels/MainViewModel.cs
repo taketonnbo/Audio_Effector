@@ -15,6 +15,7 @@ using AudioEffector.Application.Common;
 using AudioEffector.Domain.Entities;
 using AudioEffector.Domain.ValueObjects;
 using AudioEffector.Presentation.Services;
+using AudioEffector.Presentation.Settings;
 using AudioEffector.Presentation.Views;
 using MediaDevices;
 using Microsoft.Extensions.DependencyInjection;
@@ -34,6 +35,7 @@ namespace AudioEffector.Presentation.ViewModels
         private readonly bool _audioServiceOwnedByFallbackProvider;
         private readonly LibraryApplicationService? _libraryService;
         private readonly ISettingsService _settingsService;
+        private readonly IUiSettingsService _uiSettingsService;
         private readonly IMetadataExtractor _metadataExtractor;
         private readonly IFileSystemService _fileSystemService;
         private readonly IDataDirectoryProvider? _dataDirectoryProvider;
@@ -239,6 +241,11 @@ namespace AudioEffector.Presentation.ViewModels
         /// コードビハインドからSettingsServiceへアクセスするためのプロパティ
         /// </summary>
         public ISettingsService SettingsService => _settingsService;
+
+        /// <summary>
+        /// プレゼンテーション層 UI 設定サービスを取得します
+        /// </summary>
+        public IUiSettingsService UiSettingsService => _uiSettingsService;
 
         /// <summary>
         /// OS からのデバイス着脱通知を 1 回のチェックへ集約するデバウンス時間（ミリ秒）
@@ -457,7 +464,7 @@ namespace AudioEffector.Presentation.ViewModels
 
             if (persist && (changed || forcePersist))
             {
-                _settingsService.UpdateSettings(settings => settings.SetSidebarMode(normalized));
+                _uiSettingsService.UpdateSettings(settings => settings.SetSidebarMode(normalized));
             }
         }
 
@@ -553,7 +560,7 @@ namespace AudioEffector.Presentation.ViewModels
                 {
                     _isAlwaysOnTop = value;
                     OnPropertyChanged();
-                    _settingsService.UpdateSettings(settings => settings.IsAlwaysOnTop = value);
+                    _uiSettingsService.UpdateSettings(settings => settings.IsAlwaysOnTop = value);
                 }
             }
         }
@@ -581,7 +588,7 @@ namespace AudioEffector.Presentation.ViewModels
                 OnPropertyChanged(nameof(IsBreadcrumbVisible));
                 if (persist)
                 {
-                    _settingsService.UpdateSettings(settings => settings.IsBreadcrumbBarVisible = value);
+                    _uiSettingsService.UpdateSettings(settings => settings.IsBreadcrumbBarVisible = value);
                 }
             }
         }
@@ -614,7 +621,7 @@ namespace AudioEffector.Presentation.ViewModels
                 OnPropertyChanged(nameof(IsStatusBarVisible));
                 if (persist)
                 {
-                    _settingsService.UpdateSettings(settings => settings.IsStatusBarVisible = value);
+                    _uiSettingsService.UpdateSettings(settings => settings.IsStatusBarVisible = value);
                 }
             }
         }
@@ -1270,6 +1277,7 @@ namespace AudioEffector.Presentation.ViewModels
             }
 
             _settingsService = ResolveService<ISettingsService>();
+            _uiSettingsService = ResolveService<IUiSettingsService>();
             var resolvedAudioService = App.ServiceProvider?.GetService<IAudioService>();
             if (resolvedAudioService != null)
             {
@@ -1310,7 +1318,8 @@ namespace AudioEffector.Presentation.ViewModels
                     _settingsService,
                     toastService: _toastService,
                     metadataExtractor: _metadataExtractor,
-                    fileSystemService: _fileSystemService);
+                    fileSystemService: _fileSystemService,
+                    uiSettingsService: _uiSettingsService);
 #pragma warning restore CA2000 // オブジェクトの破棄
             }
 
@@ -1365,7 +1374,8 @@ namespace AudioEffector.Presentation.ViewModels
                     _settingsService,
                     Playlist,
                     toastService: _toastService,
-                    fileSystemService: _fileSystemService);
+                    fileSystemService: _fileSystemService,
+                    uiSettingsService: _uiSettingsService);
 #pragma warning restore CA2000 // オブジェクトの破棄
             }
 
@@ -1800,18 +1810,19 @@ namespace AudioEffector.Presentation.ViewModels
             _audioService.PlaylistEnded += OnPlaylistEnded;
 
             var settings = _settingsService.LoadSettings();
+            var uiSettings = _uiSettingsService.LoadSettings();
             _autoPlayNextAlbum = settings.AutoPlayNextAlbum;
-            _sidebarMode = settings.GetEffectiveSidebarMode();
-            _isAlwaysOnTop = settings.IsAlwaysOnTop;
-            _isBreadcrumbVisible = settings.IsBreadcrumbBarVisible;
-            _isStatusBarVisible = settings.IsStatusBarVisible;
-            _isDarkTheme = AudioEffector.Presentation.Themes.ThemeManager.ResolveEffectiveTheme(settings.Theme) == ThemeType.Dark;
+            _sidebarMode = uiSettings.GetEffectiveSidebarMode();
+            _isAlwaysOnTop = uiSettings.IsAlwaysOnTop;
+            _isBreadcrumbVisible = uiSettings.IsBreadcrumbBarVisible;
+            _isStatusBarVisible = uiSettings.IsStatusBarVisible;
+            _isDarkTheme = AudioEffector.Presentation.Themes.ThemeManager.ResolveEffectiveTheme(uiSettings.Theme) == ThemeType.Dark;
             BreadcrumbBar = new BreadcrumbBarViewModel(this);
             StatusBar = new StatusBarViewModel(this);
-            ApplyTabBackgroundSettings(settings.DefaultTabBackground, settings.TabBackgrounds);
-            if (settings.LeftColumnWidth > 0)
+            ApplyTabBackgroundSettings(uiSettings.DefaultTabBackground, uiSettings.TabBackgrounds);
+            if (uiSettings.LeftColumnWidth > 0)
             {
-                LeftColumnWidth = new GridLength(settings.LeftColumnWidth);
+                LeftColumnWidth = new GridLength(uiSettings.LeftColumnWidth);
             }
             // Load Volume
             Volume = settings.Volume;
@@ -2841,7 +2852,7 @@ namespace AudioEffector.Presentation.ViewModels
             {
                 _leftColumnWidth = value;
                 OnPropertyChanged();
-                _settingsService.UpdateSettings(settings => settings.LeftColumnWidth = value.Value);
+                _uiSettingsService.UpdateSettings(settings => settings.LeftColumnWidth = value.Value);
             }
         }
 
@@ -4069,8 +4080,8 @@ namespace AudioEffector.Presentation.ViewModels
         /// </summary>
         internal void ReloadTabBackgroundSettings()
         {
-            var settings = _settingsService.LoadSettings();
-            ApplyTabBackgroundSettings(settings.DefaultTabBackground, settings.TabBackgrounds);
+            var uiSettings = _uiSettingsService.LoadSettings();
+            ApplyTabBackgroundSettings(uiSettings.DefaultTabBackground, uiSettings.TabBackgrounds);
         }
 
         private BitmapImage? GetActiveAlbumArtForTabBackground()
@@ -4280,7 +4291,8 @@ namespace AudioEffector.Presentation.ViewModels
                 currentAlbumArtProvider: GetActiveAlbumArtForTabBackground,
                 toastService: _toastService,
                 startupManager: App.ServiceProvider?.GetService<IStartupManager>() ?? AppCompositionRoot.CreateDefaultStartupManager(),
-                fileSystemService: _fileSystemService);
+                fileSystemService: _fileSystemService,
+                uiSettingsService: _uiSettingsService);
 
             void OnDataDirectoryChanged() => ReloadDataAfterDirectoryChange();
             void OnAlbumArtSizeChanged(AlbumArtGridSize size) => Library?.ApplyAlbumArtSize(size);
@@ -4318,8 +4330,8 @@ namespace AudioEffector.Presentation.ViewModels
 
         private void SyncThemeFromSettings()
         {
-            var settings = _settingsService.LoadSettings();
-            IsDarkTheme = AudioEffector.Presentation.Themes.ThemeManager.ResolveEffectiveTheme(settings.Theme) == ThemeType.Dark;
+            var uiSettings = _uiSettingsService.LoadSettings();
+            IsDarkTheme = AudioEffector.Presentation.Themes.ThemeManager.ResolveEffectiveTheme(uiSettings.Theme) == ThemeType.Dark;
         }
 
         /// <summary>
@@ -4328,7 +4340,7 @@ namespace AudioEffector.Presentation.ViewModels
         public void ToggleTheme()
         {
             ThemeType nextTheme = IsDarkTheme ? ThemeType.Light : ThemeType.Dark;
-            _settingsService.UpdateSettings(settings => settings.Theme = nextTheme);
+            _uiSettingsService.UpdateSettings(settings => settings.Theme = nextTheme);
             IsDarkTheme = nextTheme == ThemeType.Dark;
 
             if (ThemeApplierOverride != null)

@@ -9,6 +9,7 @@ using AudioEffector.Application.ApplicationServices;
 using AudioEffector.Application.Common;
 using AudioEffector.Domain.Entities;
 using AudioEffector.Domain.Services;
+using AudioEffector.Presentation.Settings;
 using AudioEffector.Domain.ValueObjects;
 
 namespace AudioEffector.Presentation.ViewModels;
@@ -21,7 +22,7 @@ public class SpectrumAnalyzerViewModel : ViewModelBase, IDisposable
 {
     private readonly IAudioService _audioService;
     private readonly IAudioEngine _audioEngine;
-    private readonly ISettingsService _settingsService;
+    private readonly IUiSettingsService _uiSettingsService;
     private readonly ISpectrumCalculator _spectrumCalculator;
     private readonly IAudioAnalysisCalculator _audioAnalysisCalculator;
     private readonly DispatcherTimer _spectrumTimer;
@@ -92,7 +93,7 @@ public class SpectrumAnalyzerViewModel : ViewModelBase, IDisposable
     private bool _showSpectrumHeaderTelemetry = true;
     private bool _showSpectrumLeftMeters = true;
     private bool _showSpectrumRightTelemetry = true;
-    private double _spectrumBackgroundOpacity = AppSettings.DefaultSpectrumBackgroundOpacity;
+    private double _spectrumBackgroundOpacity = UiSettings.DefaultSpectrumBackgroundOpacity;
     private bool _isSpectrumSettingsPopupOpen;
     private bool _isLoadingSpectrumSettings;
     private string _signalSourceLabel = "--";
@@ -584,7 +585,7 @@ public class SpectrumAnalyzerViewModel : ViewModelBase, IDisposable
         get => _spectrumBackgroundOpacity;
         set
         {
-            double normalized = AppSettings.NormalizeSpectrumBackgroundOpacity(value);
+            double normalized = UiSettings.NormalizeSpectrumBackgroundOpacity(value);
             if (SetProperty(ref _spectrumBackgroundOpacity, normalized))
             {
                 OnPropertyChanged(nameof(SpectrumBackgroundOverlayOpacity));
@@ -799,19 +800,19 @@ public class SpectrumAnalyzerViewModel : ViewModelBase, IDisposable
     /// </summary>
     /// <param name="audioService">オーディオ再生サービス</param>
     /// <param name="audioEngine">オーディオ再生エンジン</param>
-    /// <param name="settingsService">設定サービス</param>
+    /// <param name="uiSettingsService">UI 設定サービス</param>
     /// <param name="spectrumCalculator">スペクトラム計算機（オプション）</param>
     /// <param name="audioAnalysisCalculator">高度オーディオ解析計算機（オプション）</param>
     public SpectrumAnalyzerViewModel(
         IAudioService audioService,
         IAudioEngine audioEngine,
-        ISettingsService settingsService,
+        IUiSettingsService uiSettingsService,
         ISpectrumCalculator? spectrumCalculator = null,
         IAudioAnalysisCalculator? audioAnalysisCalculator = null)
     {
         _audioService = audioService ?? throw new ArgumentNullException(nameof(audioService));
         _audioEngine = audioEngine ?? throw new ArgumentNullException(nameof(audioEngine));
-        _settingsService = settingsService ?? throw new ArgumentNullException(nameof(settingsService));
+        _uiSettingsService = uiSettingsService ?? throw new ArgumentNullException(nameof(uiSettingsService));
         _spectrumCalculator = spectrumCalculator ?? new SpectrumCalculator();
         _audioAnalysisCalculator = audioAnalysisCalculator ?? new AudioAnalysisCalculator();
 
@@ -834,7 +835,7 @@ public class SpectrumAnalyzerViewModel : ViewModelBase, IDisposable
         // 設定の反映
         try
         {
-            var settings = _settingsService.LoadSettings();
+            var settings = _uiSettingsService.LoadSettings();
             ApplyLoadedSpectrumSettings(settings);
         }
         catch
@@ -1238,7 +1239,7 @@ public class SpectrumAnalyzerViewModel : ViewModelBase, IDisposable
         }
     }
 
-    private void ApplyLoadedSpectrumSettings(AppSettings settings)
+    private void ApplyLoadedSpectrumSettings(UiSettings settings)
     {
         if (settings is null)
         {
@@ -1262,7 +1263,7 @@ public class SpectrumAnalyzerViewModel : ViewModelBase, IDisposable
             _showSpectrumHeaderTelemetry = settings.ShowSpectrumHeaderTelemetry;
             _showSpectrumLeftMeters = settings.ShowSpectrumLeftMeters;
             _showSpectrumRightTelemetry = settings.ShowSpectrumRightTelemetry;
-            _spectrumBackgroundOpacity = AppSettings.NormalizeSpectrumBackgroundOpacity(settings.SpectrumBackgroundOpacity);
+            _spectrumBackgroundOpacity = UiSettings.NormalizeSpectrumBackgroundOpacity(settings.SpectrumBackgroundOpacity);
         }
         finally
         {
@@ -1339,7 +1340,7 @@ public class SpectrumAnalyzerViewModel : ViewModelBase, IDisposable
             bool rightTelemetry = _showSpectrumRightTelemetry;
             double backgroundOpacity = _spectrumBackgroundOpacity;
 
-            await _settingsService.UpdateSettingsAsync(
+            await _uiSettingsService.UpdateSettingsAsync(
                 s =>
                 {
                     s.SpectrumDisplayMode = modeName;
@@ -1387,7 +1388,7 @@ public class SpectrumAnalyzerViewModel : ViewModelBase, IDisposable
             bool rightTelemetry = _showSpectrumRightTelemetry;
             double backgroundOpacity = _spectrumBackgroundOpacity;
 
-            _settingsService.UpdateSettings(s =>
+            _uiSettingsService.UpdateSettings(s =>
             {
                 s.SpectrumDisplayMode = modeName;
                 s.ShowSpectrumPeakHold = peakHold;

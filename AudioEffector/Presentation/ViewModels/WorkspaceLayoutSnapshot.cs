@@ -1,4 +1,4 @@
-using AudioEffector.Domain.Entities;
+using AudioEffector.Presentation.Settings;
 
 namespace AudioEffector.Presentation.ViewModels;
 

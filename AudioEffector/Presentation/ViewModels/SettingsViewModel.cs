@@ -12,6 +12,7 @@ using AudioEffector.Application.ApplicationServices;
 using AudioEffector.Application.Common;
 using AudioEffector.Domain.Entities;
 using AudioEffector.Presentation.Services;
+using AudioEffector.Presentation.Settings;
 using AudioEffector.Presentation.Themes;
 using AudioEffector.Presentation.Views;
 using Microsoft.Extensions.DependencyInjection;
@@ -44,6 +45,7 @@ public enum DataMigrationChoice
 public class SettingsViewModel : ViewModelBase
 {
     private readonly ISettingsService _settingsService;
+    private readonly IUiSettingsService _uiSettingsService;
     private readonly IAudioService _audioService;
     private readonly IDataDirectoryProvider? _dataDirectoryProvider;
     private readonly IDataDirectoryMigrationService? _dataDirectoryMigrationService;
@@ -65,6 +67,7 @@ public class SettingsViewModel : ViewModelBase
     private readonly string _defaultDataDirectoryFallback;
     private readonly string _defaultLogDirectoryFallback;
     private AppSettings _appSettings;
+    private UiSettings _uiSettings;
     private TabBackgroundTargetItem _selectedTabBackgroundTarget;
     private ImageSource? _tabBackgroundPreviewImageSource;
     private DispatcherTimer? _tabBackgroundSaveTimer;
@@ -136,14 +139,14 @@ public class SettingsViewModel : ViewModelBase
     /// </summary>
     public ThemeType SelectedTheme
     {
-        get => _appSettings.Theme;
+        get => _uiSettings.Theme;
         set
         {
-            if (_appSettings.Theme != value)
+            if (_uiSettings.Theme != value)
             {
-                _appSettings.Theme = value;
+                _uiSettings.Theme = value;
                 OnPropertyChanged();
-                _settingsService.UpdateSettings(settings => settings.Theme = value);
+                _uiSettingsService.UpdateSettings(settings => settings.Theme = value);
                 ThemeManager.ApplyTheme(value);
             }
         }
@@ -165,7 +168,7 @@ public class SettingsViewModel : ViewModelBase
     /// </summary>
     public string SelectedAlbumArtSize
     {
-        get => _appSettings.AlbumArtSize switch
+        get => _uiSettings.AlbumArtSize switch
         {
             AlbumArtGridSize.Small => AvailableAlbumArtSizes[0],
             AlbumArtGridSize.Medium => AvailableAlbumArtSizes[1],
@@ -180,11 +183,11 @@ public class SettingsViewModel : ViewModelBase
                 : value == AvailableAlbumArtSizes[3] ? AlbumArtGridSize.ExtraLarge
                 : AlbumArtGridSize.Medium;
 
-            if (_appSettings.AlbumArtSize != newValue)
+            if (_uiSettings.AlbumArtSize != newValue)
             {
-                _appSettings.AlbumArtSize = newValue;
+                _uiSettings.AlbumArtSize = newValue;
                 OnPropertyChanged();
-                _settingsService.UpdateSettings(settings => settings.AlbumArtSize = newValue);
+                _uiSettingsService.UpdateSettings(settings => settings.AlbumArtSize = newValue);
                 AlbumArtSizeChanged?.Invoke(newValue);
             }
         }
@@ -274,7 +277,7 @@ public class SettingsViewModel : ViewModelBase
     {
         get
         {
-            switch (_appSettings.MiniPlayerTopmostBehavior)
+            switch (_uiSettings.MiniPlayerTopmostBehavior)
             {
                 case MiniPlayerTopmostBehavior.AlwaysOnTop: return AvailableTopmostBehaviors[0];
                 case MiniPlayerTopmostBehavior.OnDisplayOnly: return AvailableTopmostBehaviors[1];
@@ -288,11 +291,11 @@ public class SettingsViewModel : ViewModelBase
             if (value == AvailableTopmostBehaviors[0]) newValue = MiniPlayerTopmostBehavior.AlwaysOnTop;
             else if (value == AvailableTopmostBehaviors[1]) newValue = MiniPlayerTopmostBehavior.OnDisplayOnly;
 
-            if (_appSettings.MiniPlayerTopmostBehavior != newValue)
+            if (_uiSettings.MiniPlayerTopmostBehavior != newValue)
             {
-                _appSettings.MiniPlayerTopmostBehavior = newValue;
+                _uiSettings.MiniPlayerTopmostBehavior = newValue;
                 OnPropertyChanged();
-                _settingsService.UpdateSettings(settings => settings.MiniPlayerTopmostBehavior = newValue);
+                _uiSettingsService.UpdateSettings(settings => settings.MiniPlayerTopmostBehavior = newValue);
 
                 // Update current mini player if it is open
                 var miniPlayer = System.Windows.Application.Current.Windows.OfType<AudioEffector.Presentation.Views.MiniPlayerWindow>().FirstOrDefault();
@@ -309,14 +312,14 @@ public class SettingsViewModel : ViewModelBase
     /// </summary>
     public bool DisableMiniPlayerOnMinimize
     {
-        get => _appSettings.DisableMiniPlayerOnMinimize;
+        get => _uiSettings.DisableMiniPlayerOnMinimize;
         set
         {
-            if (_appSettings.DisableMiniPlayerOnMinimize != value)
+            if (_uiSettings.DisableMiniPlayerOnMinimize != value)
             {
-                _appSettings.DisableMiniPlayerOnMinimize = value;
+                _uiSettings.DisableMiniPlayerOnMinimize = value;
                 OnPropertyChanged();
-                _settingsService.UpdateSettings(settings => settings.DisableMiniPlayerOnMinimize = value);
+                _uiSettingsService.UpdateSettings(settings => settings.DisableMiniPlayerOnMinimize = value);
             }
         }
     }
@@ -335,7 +338,7 @@ public class SettingsViewModel : ViewModelBase
     /// </summary>
     public string SelectedMiniPlayerDesignStyle
     {
-        get => _appSettings.MiniPlayerDesignStyle == MiniPlayerDesignStyle.SquareAlbumArt
+        get => _uiSettings.MiniPlayerDesignStyle == MiniPlayerDesignStyle.SquareAlbumArt
             ? AvailableMiniPlayerDesignStyles[1]
             : AvailableMiniPlayerDesignStyles[0];
         set
@@ -344,12 +347,12 @@ public class SettingsViewModel : ViewModelBase
                 ? MiniPlayerDesignStyle.SquareAlbumArt
                 : MiniPlayerDesignStyle.Standard;
 
-            if (_appSettings.MiniPlayerDesignStyle != newValue)
+            if (_uiSettings.MiniPlayerDesignStyle != newValue)
             {
-                _appSettings.MiniPlayerDesignStyle = newValue;
+                _uiSettings.MiniPlayerDesignStyle = newValue;
                 OnPropertyChanged();
                 OnPropertyChanged(nameof(IsSquareMiniPlayerDesignSelected));
-                _settingsService.UpdateSettings(settings => settings.MiniPlayerDesignStyle = newValue);
+                _uiSettingsService.UpdateSettings(settings => settings.MiniPlayerDesignStyle = newValue);
                 NotifyMiniPlayerDesignChanged();
             }
         }
@@ -358,21 +361,21 @@ public class SettingsViewModel : ViewModelBase
     /// <summary>
     /// 正方形（アルバムアート）デザインが選択されているかどうかを取得します
     /// </summary>
-    public bool IsSquareMiniPlayerDesignSelected => _appSettings.MiniPlayerDesignStyle == MiniPlayerDesignStyle.SquareAlbumArt;
+    public bool IsSquareMiniPlayerDesignSelected => _uiSettings.MiniPlayerDesignStyle == MiniPlayerDesignStyle.SquareAlbumArt;
 
     /// <summary>
     /// 正方形ミニプレイヤーで楽曲再生中にアルバムアートを回転させるかどうかを取得または設定します
     /// </summary>
     public bool MiniPlayerRotateAlbumArt
     {
-        get => _appSettings.MiniPlayerRotateAlbumArt;
+        get => _uiSettings.MiniPlayerRotateAlbumArt;
         set
         {
-            if (_appSettings.MiniPlayerRotateAlbumArt != value)
+            if (_uiSettings.MiniPlayerRotateAlbumArt != value)
             {
-                _appSettings.MiniPlayerRotateAlbumArt = value;
+                _uiSettings.MiniPlayerRotateAlbumArt = value;
                 OnPropertyChanged();
-                _settingsService.UpdateSettings(settings => settings.MiniPlayerRotateAlbumArt = value);
+                _uiSettingsService.UpdateSettings(settings => settings.MiniPlayerRotateAlbumArt = value);
                 NotifyMiniPlayerDesignChanged();
             }
         }
@@ -387,7 +390,7 @@ public class SettingsViewModel : ViewModelBase
         }
 
         var miniPlayer = app.Windows.OfType<AudioEffector.Presentation.Views.MiniPlayerWindow>().FirstOrDefault();
-        miniPlayer?.UpdateDesignSettings(_appSettings.MiniPlayerDesignStyle, _appSettings.MiniPlayerRotateAlbumArt);
+        miniPlayer?.UpdateDesignSettings(_uiSettings.MiniPlayerDesignStyle, _uiSettings.MiniPlayerRotateAlbumArt);
     }
 
     /// <summary>
@@ -982,12 +985,12 @@ public class SettingsViewModel : ViewModelBase
     /// </summary>
     public ShortcutKeyConfig PlayPauseShortcut
     {
-        get => _appSettings.PlayPauseShortcut;
+        get => _uiSettings.PlayPauseShortcut;
         set
         {
-            _appSettings.PlayPauseShortcut = value;
+            _uiSettings.PlayPauseShortcut = value;
             OnPropertyChanged();
-            _settingsService.UpdateSettings(settings => settings.PlayPauseShortcut = value);
+            _uiSettingsService.UpdateSettings(settings => settings.PlayPauseShortcut = value);
         }
     }
 
@@ -996,12 +999,12 @@ public class SettingsViewModel : ViewModelBase
     /// </summary>
     public ShortcutKeyConfig StopShortcut
     {
-        get => _appSettings.StopShortcut;
+        get => _uiSettings.StopShortcut;
         set
         {
-            _appSettings.StopShortcut = value;
+            _uiSettings.StopShortcut = value;
             OnPropertyChanged();
-            _settingsService.UpdateSettings(settings => settings.StopShortcut = value);
+            _uiSettingsService.UpdateSettings(settings => settings.StopShortcut = value);
         }
     }
 
@@ -1010,12 +1013,12 @@ public class SettingsViewModel : ViewModelBase
     /// </summary>
     public ShortcutKeyConfig NextShortcut
     {
-        get => _appSettings.NextShortcut;
+        get => _uiSettings.NextShortcut;
         set
         {
-            _appSettings.NextShortcut = value;
+            _uiSettings.NextShortcut = value;
             OnPropertyChanged();
-            _settingsService.UpdateSettings(settings => settings.NextShortcut = value);
+            _uiSettingsService.UpdateSettings(settings => settings.NextShortcut = value);
         }
     }
 
@@ -1024,12 +1027,12 @@ public class SettingsViewModel : ViewModelBase
     /// </summary>
     public ShortcutKeyConfig PreviousShortcut
     {
-        get => _appSettings.PreviousShortcut;
+        get => _uiSettings.PreviousShortcut;
         set
         {
-            _appSettings.PreviousShortcut = value;
+            _uiSettings.PreviousShortcut = value;
             OnPropertyChanged();
-            _settingsService.UpdateSettings(settings => settings.PreviousShortcut = value);
+            _uiSettingsService.UpdateSettings(settings => settings.PreviousShortcut = value);
         }
     }
 
@@ -1038,12 +1041,12 @@ public class SettingsViewModel : ViewModelBase
     /// </summary>
     public ShortcutKeyConfig MuteShortcut
     {
-        get => _appSettings.MuteShortcut;
+        get => _uiSettings.MuteShortcut;
         set
         {
-            _appSettings.MuteShortcut = value;
+            _uiSettings.MuteShortcut = value;
             OnPropertyChanged();
-            _settingsService.UpdateSettings(settings => settings.MuteShortcut = value);
+            _uiSettingsService.UpdateSettings(settings => settings.MuteShortcut = value);
         }
     }
 
@@ -1052,12 +1055,12 @@ public class SettingsViewModel : ViewModelBase
     /// </summary>
     public ShortcutKeyConfig VolumeUpShortcut
     {
-        get => _appSettings.VolumeUpShortcut;
+        get => _uiSettings.VolumeUpShortcut;
         set
         {
-            _appSettings.VolumeUpShortcut = value;
+            _uiSettings.VolumeUpShortcut = value;
             OnPropertyChanged();
-            _settingsService.UpdateSettings(settings => settings.VolumeUpShortcut = value);
+            _uiSettingsService.UpdateSettings(settings => settings.VolumeUpShortcut = value);
         }
     }
 
@@ -1066,12 +1069,12 @@ public class SettingsViewModel : ViewModelBase
     /// </summary>
     public ShortcutKeyConfig VolumeDownShortcut
     {
-        get => _appSettings.VolumeDownShortcut;
+        get => _uiSettings.VolumeDownShortcut;
         set
         {
-            _appSettings.VolumeDownShortcut = value;
+            _uiSettings.VolumeDownShortcut = value;
             OnPropertyChanged();
-            _settingsService.UpdateSettings(settings => settings.VolumeDownShortcut = value);
+            _uiSettingsService.UpdateSettings(settings => settings.VolumeDownShortcut = value);
         }
     }
 
@@ -1364,7 +1367,7 @@ public class SettingsViewModel : ViewModelBase
     public bool IsSelectedTabUsingCustomOverride =>
         !_selectedTabBackgroundTarget.IsDefaultTarget
         && _selectedTabBackgroundTarget.TabKey != null
-        && _appSettings.TabBackgrounds.ContainsKey(_selectedTabBackgroundTarget.TabKey);
+        && _uiSettings.TabBackgrounds.ContainsKey(_selectedTabBackgroundTarget.TabKey);
 
     /// <summary>
     /// 選択中タブの個別設定を共通設定へリセット可能かどうかを取得します
@@ -1488,6 +1491,7 @@ public class SettingsViewModel : ViewModelBase
     /// <param name="toastService">トースト通知サービス（任意）</param>
     /// <param name="startupManager">OS 自動起動マネージャ（任意）</param>
     /// <param name="fileSystemService">ファイルシステム操作サービス（任意）</param>
+    /// <param name="uiSettingsService">UI 設定サービス（任意）</param>
     [ActivatorUtilitiesConstructor]
     public SettingsViewModel(
         ISettingsService settingsService,
@@ -1499,7 +1503,8 @@ public class SettingsViewModel : ViewModelBase
         IDialogService? dialogService = null,
         IToastService? toastService = null,
         IStartupManager? startupManager = null,
-        IFileSystemService? fileSystemService = null)
+        IFileSystemService? fileSystemService = null,
+        IUiSettingsService? uiSettingsService = null)
         : this(
             settingsService,
             audioService,
@@ -1517,7 +1522,8 @@ public class SettingsViewModel : ViewModelBase
             dialogService: dialogService,
             toastService: toastService,
             startupManager: startupManager,
-            fileSystemService: fileSystemService)
+            fileSystemService: fileSystemService,
+            uiSettingsService: uiSettingsService)
     {
     }
 
@@ -1541,6 +1547,7 @@ public class SettingsViewModel : ViewModelBase
     /// <param name="toastService">トースト通知サービス（任意）</param>
     /// <param name="startupManager">OS 自動起動マネージャ（任意）</param>
     /// <param name="fileSystemService">ファイルシステム操作サービス（任意）</param>
+    /// <param name="uiSettingsService">UI 設定サービス（任意）</param>
     internal SettingsViewModel(
         ISettingsService settingsService,
         IAudioService audioService,
@@ -1558,9 +1565,13 @@ public class SettingsViewModel : ViewModelBase
         IDialogService? dialogService = null,
         IToastService? toastService = null,
         IStartupManager? startupManager = null,
-        IFileSystemService? fileSystemService = null)
+        IFileSystemService? fileSystemService = null,
+        IUiSettingsService? uiSettingsService = null)
     {
         _settingsService = settingsService;
+        _uiSettingsService = uiSettingsService
+            ?? App.ServiceProvider?.GetService<IUiSettingsService>()
+            ?? new InMemoryUiSettingsService();
         _audioService = audioService;
         _dataDirectoryProvider = dataDirectoryProvider;
         _dataDirectoryMigrationService = dataDirectoryMigrationService;
@@ -1588,6 +1599,7 @@ public class SettingsViewModel : ViewModelBase
         _defaultLogDirectoryFallback = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "logs"))
             .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
         _appSettings = _settingsService.LoadSettings();
+        _uiSettings = _uiSettingsService.LoadSettings();
         _selectedTabBackgroundTarget = AvailableTabBackgroundTargets[0];
 
         BrowseDataDirectoryCommand = new RelayCommand(_ => BrowseDataDirectory());
@@ -2017,26 +2029,26 @@ public class SettingsViewModel : ViewModelBase
     {
         if (!_selectedTabBackgroundTarget.IsDefaultTarget
             && _selectedTabBackgroundTarget.TabKey != null
-            && _appSettings.TabBackgrounds.TryGetValue(_selectedTabBackgroundTarget.TabKey, out var tabConfig)
+            && _uiSettings.TabBackgrounds.TryGetValue(_selectedTabBackgroundTarget.TabKey, out var tabConfig)
             && tabConfig != null)
         {
             return tabConfig;
         }
 
-        return _appSettings.DefaultTabBackground;
+        return _uiSettings.DefaultTabBackground;
     }
 
     private TabBackgroundConfig GetOrCreateMutableTabBackgroundConfig()
     {
         if (_selectedTabBackgroundTarget.IsDefaultTarget || _selectedTabBackgroundTarget.TabKey == null)
         {
-            return _appSettings.DefaultTabBackground;
+            return _uiSettings.DefaultTabBackground;
         }
 
-        if (!_appSettings.TabBackgrounds.TryGetValue(_selectedTabBackgroundTarget.TabKey, out var tabConfig) || tabConfig == null)
+        if (!_uiSettings.TabBackgrounds.TryGetValue(_selectedTabBackgroundTarget.TabKey, out var tabConfig) || tabConfig == null)
         {
-            tabConfig = _appSettings.DefaultTabBackground.Clone();
-            _appSettings.TabBackgrounds[_selectedTabBackgroundTarget.TabKey] = tabConfig;
+            tabConfig = _uiSettings.DefaultTabBackground.Clone();
+            _uiSettings.TabBackgrounds[_selectedTabBackgroundTarget.TabKey] = tabConfig;
         }
 
         return tabConfig;
@@ -2096,7 +2108,7 @@ public class SettingsViewModel : ViewModelBase
             return;
         }
 
-        if (!_appSettings.TabBackgrounds.Remove(_selectedTabBackgroundTarget.TabKey))
+        if (!_uiSettings.TabBackgrounds.Remove(_selectedTabBackgroundTarget.TabKey))
         {
             return;
         }
@@ -2240,8 +2252,8 @@ public class SettingsViewModel : ViewModelBase
 
     private void NotifyAndPersistTabBackground(bool debounce)
     {
-        var defaultSnapshot = _appSettings.DefaultTabBackground.Clone();
-        var tabsSnapshot = CloneTabBackgroundDictionary(_appSettings.TabBackgrounds);
+        var defaultSnapshot = _uiSettings.DefaultTabBackground.Clone();
+        var tabsSnapshot = CloneTabBackgroundDictionary(_uiSettings.TabBackgrounds);
         TabBackgroundSettingsChanged?.Invoke(defaultSnapshot, tabsSnapshot);
 
         if (debounce && CanUseUiDebounceTimer())
@@ -2290,9 +2302,9 @@ public class SettingsViewModel : ViewModelBase
     private void PersistTabBackgroundSettingsCore()
     {
         _hasPendingTabBackgroundSave = false;
-        var defaultSnapshot = _appSettings.DefaultTabBackground.Clone();
-        var tabsSnapshot = CloneTabBackgroundDictionary(_appSettings.TabBackgrounds);
-        _settingsService.UpdateSettings(settings =>
+        var defaultSnapshot = _uiSettings.DefaultTabBackground.Clone();
+        var tabsSnapshot = CloneTabBackgroundDictionary(_uiSettings.TabBackgrounds);
+        _uiSettingsService.UpdateSettings(settings =>
         {
             settings.DefaultTabBackground = defaultSnapshot.Clone();
             settings.TabBackgrounds = CloneTabBackgroundDictionary(tabsSnapshot);

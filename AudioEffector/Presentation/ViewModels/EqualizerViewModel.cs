@@ -14,6 +14,7 @@ using AudioEffector.Domain.Repositories;
 using AudioEffector.Domain.Services;
 using AudioEffector.Domain.ValueObjects;
 using AudioEffector.Presentation.Services;
+using AudioEffector.Presentation.Settings;
 using AudioEffector.Presentation.Views;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Win32;
@@ -42,6 +43,7 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
     private readonly AudioApplicationService _audioService;
     private readonly IEventBus _eventBus;
     private readonly ISettingsService _settingsService;
+    private readonly IUiSettingsService _uiSettingsService;
     private readonly IAudioService _legacyAudioService;
     private readonly EqualizerAutoSwitchService? _autoSwitchService;
     private readonly ITagRepository? _tagRepository;
@@ -326,7 +328,7 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
                 Volatile.Write(ref _isCurveTabSelectedFlag, normalized == "Curve" ? 1 : 0);
                 OnPropertyChanged(nameof(IsSlidersTabSelected));
                 OnPropertyChanged(nameof(IsCurveTabSelected));
-                _settingsService.UpdateSettings(settings => settings.EqualizerSelectedTab = normalized);
+                _uiSettingsService.UpdateSettings(settings => settings.EqualizerSelectedTab = normalized);
                 if (IsCurveTabSelected)
                 {
                     NotifyCurveUpdated();
@@ -358,7 +360,7 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
             {
                 Volatile.Write(ref _isSpectrumOverlayEnabledFlag, value ? 1 : 0);
                 OnPropertyChanged();
-                _settingsService.UpdateSettings(settings => settings.ShowEqualizerSpectrumOverlay = value);
+                _uiSettingsService.UpdateSettings(settings => settings.ShowEqualizerSpectrumOverlay = value);
                 if (!value)
                 {
                     double[] emptySnapshot;
@@ -570,6 +572,7 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
     /// <param name="trackRepository">トラックリポジトリ（任意）</param>
     /// <param name="dialogService">共通カスタムダイアログサービス（任意）</param>
     /// <param name="toastService">トースト通知サービス（任意）</param>
+    /// <param name="uiSettingsService">UI 設定サービス（任意）</param>
     public EqualizerViewModel(
         EqualizerApplicationService equalizerService,
         AudioApplicationService audioService,
@@ -580,12 +583,16 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
         ITagRepository? tagRepository = null,
         ITrackRepository? trackRepository = null,
         IDialogService? dialogService = null,
-        IToastService? toastService = null)
+        IToastService? toastService = null,
+        IUiSettingsService? uiSettingsService = null)
     {
         _equalizerService = equalizerService ?? throw new ArgumentNullException(nameof(equalizerService));
         _audioService = audioService ?? throw new ArgumentNullException(nameof(audioService));
         _eventBus = eventBus ?? throw new ArgumentNullException(nameof(eventBus));
         _settingsService = settingsService ?? throw new ArgumentNullException(nameof(settingsService));
+        _uiSettingsService = uiSettingsService
+            ?? App.ServiceProvider?.GetService<IUiSettingsService>()
+            ?? new InMemoryUiSettingsService();
         _legacyAudioService = legacyAudioService ?? throw new ArgumentNullException(nameof(legacyAudioService));
         _autoSwitchService = autoSwitchService;
         _tagRepository = tagRepository;
@@ -594,6 +601,7 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
         _toastService = toastService ?? App.ServiceProvider?.GetService<IToastService>();
 
         var initialSettings = settingsService.LoadSettings();
+        var initialUiSettings = _uiSettingsService.LoadSettings();
         _volume = initialSettings.Volume;
         _isEqualizerEnabled = initialSettings.IsEqualizerEnabled;
         _preampDb = initialSettings.EqualizerPreampDb;
@@ -601,11 +609,11 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
         _isLimiterEnabled = initialSettings.EnableEqualizerLimiter;
         _isAutoSwitchEnabled = initialSettings.EnableEqualizerAutoSwitch;
         _autoSwitchReasonText = _isAutoSwitchEnabled ? "待機中" : "自動切替 OFF";
-        _selectedTab = string.Equals(initialSettings.EqualizerSelectedTab, "Curve", StringComparison.OrdinalIgnoreCase)
+        _selectedTab = string.Equals(initialUiSettings.EqualizerSelectedTab, "Curve", StringComparison.OrdinalIgnoreCase)
             ? "Curve"
             : "Sliders";
         _isCurveTabSelectedFlag = _selectedTab == "Curve" ? 1 : 0;
-        _isSpectrumOverlayEnabledFlag = initialSettings.ShowEqualizerSpectrumOverlay ? 1 : 0;
+        _isSpectrumOverlayEnabledFlag = initialUiSettings.ShowEqualizerSpectrumOverlay ? 1 : 0;
 
         // 10バンドの初期化
         for (int i = 0; i < EqualizerPreset.STANDARD_10_BAND_FREQUENCIES.Length; i++)

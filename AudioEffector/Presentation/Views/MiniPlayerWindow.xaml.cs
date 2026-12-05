@@ -9,8 +9,7 @@ using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Threading;
-using AudioEffector.Application.ApplicationServices;
-using AudioEffector.Domain.Entities;
+using AudioEffector.Presentation.Settings;
 using AudioEffector.Presentation.ViewModels;
 
 namespace AudioEffector.Presentation.Views;
@@ -51,9 +50,8 @@ public partial class MiniPlayerWindow : Window
     private const double SquareExpandedHeight = 534.0;
     private const double AlbumArtRotationDurationSeconds = 20.0;
 
-    private readonly ISettingsService _settingsService;
+    private readonly IUiSettingsService _uiSettingsService;
     private readonly WindowShortcutHandler _shortcutHandler = new();
-    private Action? _disposeFallbackSettings;
     private MainViewModel? _subscribedViewModel;
     private INotifyPropertyChanged? _subscribedQueueStateSource;
     private Action? _settingsUpdatedHandler;
@@ -115,36 +113,23 @@ public partial class MiniPlayerWindow : Window
     }
 
     /// <summary>
-    /// 設定サービスを指定してインスタンスを初期化します
+    /// UI 設定サービスを指定してインスタンスを初期化します
     /// </summary>
-    /// <param name="settingsService">設定サービス</param>
-    public MiniPlayerWindow(ISettingsService? settingsService)
+    /// <param name="uiSettingsService">UI 設定サービス</param>
+    public MiniPlayerWindow(IUiSettingsService? uiSettingsService)
     {
         InitializeComponent();
-        var resolvedSettings = settingsService
+        var resolvedSettings = uiSettingsService
             ?? (App.ServiceProvider != null
-                ? Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetService<ISettingsService>(App.ServiceProvider)
+                ? Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetService<IUiSettingsService>(App.ServiceProvider)
                 : null);
 
-        if (resolvedSettings != null)
-        {
-            _settingsService = resolvedSettings;
-        }
-        else
-        {
-#pragma warning disable CA2000 // OnClosed で明示的に破棄する
-            var fallbackRepo = new Infrastructure.Repository.JsonSettingsRepository();
-            var fallbackService = new SettingsApplicationService(fallbackRepo, dataDirectoryProvider: null, fileLockHelper: AudioEffector.Infrastructure.Repository.JsonFileLockHelper.Default);
-#pragma warning restore CA2000
-            _settingsService = fallbackService;
-            _disposeFallbackSettings = () =>
-            {
-                fallbackService.Dispose();
-                fallbackRepo.Dispose();
-            };
-        }
+        _uiSettingsService = resolvedSettings
+            ?? new UiSettingsService(
+                dataDirectoryProvider: null,
+                fileLockHelper: AudioEffector.Infrastructure.Repository.JsonFileLockHelper.Default);
 
-        _shortcutHandler.UpdateSettings(_settingsService.LoadSettings());
+        _shortcutHandler.UpdateSettings(_uiSettingsService.LoadSettings());
 
         this.Loaded += MiniPlayerWindow_Loaded;
         this.Deactivated += MiniPlayerWindow_Deactivated;
@@ -304,14 +289,14 @@ public partial class MiniPlayerWindow : Window
 
     private void MiniPlayerWindow_Loaded(object sender, RoutedEventArgs e)
     {
-        var settings = _settingsService.LoadSettings();
+        var settings = _uiSettingsService.LoadSettings();
         _shortcutHandler.UpdateSettings(settings);
 
         if (this.DataContext is MainViewModel vm && _subscribedViewModel != vm)
         {
             DetachSettingsUpdatedHandler();
             _subscribedViewModel = vm;
-            _settingsUpdatedHandler = () => _shortcutHandler.UpdateSettings(_settingsService.LoadSettings());
+            _settingsUpdatedHandler = () => _shortcutHandler.UpdateSettings(_uiSettingsService.LoadSettings());
             _subscribedViewModel.SettingsUpdated += _settingsUpdatedHandler;
         }
 
@@ -900,7 +885,7 @@ public partial class MiniPlayerWindow : Window
 
         if (topToSave.HasValue && leftToSave.HasValue)
         {
-            _settingsService.UpdateSettings(settings =>
+            _uiSettingsService.UpdateSettings(settings =>
             {
                 settings.MiniPlayerTop = topToSave.Value;
                 settings.MiniPlayerLeft = leftToSave.Value;
@@ -908,9 +893,6 @@ public partial class MiniPlayerWindow : Window
         }
 
         base.OnClosed(e);
-
-        _disposeFallbackSettings?.Invoke();
-        _disposeFallbackSettings = null;
 
         var app = System.Windows.Application.Current;
         if (app != null && app.CheckAccess())

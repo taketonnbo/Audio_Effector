@@ -3,7 +3,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
-using AudioEffector.Domain.Entities;
+using AudioEffector.Presentation.Settings;
 
 namespace AudioEffector.Presentation.Views;
 

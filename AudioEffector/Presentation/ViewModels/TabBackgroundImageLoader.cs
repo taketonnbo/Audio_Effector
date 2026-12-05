@@ -6,7 +6,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
-using AudioEffector.Domain.Entities;
+using AudioEffector.Presentation.Settings;
 
 namespace AudioEffector.Presentation.ViewModels;
 
