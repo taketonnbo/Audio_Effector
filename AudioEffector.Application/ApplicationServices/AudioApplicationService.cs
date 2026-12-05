@@ -158,9 +158,19 @@ public class AudioApplicationService
         {
             if (_audioService != null)
             {
-                var combined = new List<Track>(_audioService.UserQueue.Count + _audioService.AlbumQueue.Count);
-                combined.AddRange(_audioService.UserQueue);
-                combined.AddRange(_audioService.AlbumQueue);
+                var userQueue = _audioService.UserQueue;
+                var albumQueue = _audioService.AlbumQueue;
+                var combined = new List<Track>((userQueue?.Count ?? 0) + (albumQueue?.Count ?? 0));
+                if (userQueue != null)
+                {
+                    combined.AddRange(userQueue);
+                }
+
+                if (albumQueue != null)
+                {
+                    combined.AddRange(albumQueue);
+                }
+
                 return combined.AsReadOnly();
             }
 
@@ -577,8 +587,8 @@ public class AudioApplicationService
             bool wasPlaying = _audioService.IsPlaying;
             bool canStartOrResume = _audioService.IsPaused
                 || _audioService.CurrentTrack != null
-                || _audioService.UserQueue.Count > 0
-                || _audioService.AlbumQueue.Count > 0;
+                || (_audioService.UserQueue?.Count ?? 0) > 0
+                || (_audioService.AlbumQueue?.Count ?? 0) > 0;
             _audioService.TogglePlayPause();
             if (wasPlaying)
             {
