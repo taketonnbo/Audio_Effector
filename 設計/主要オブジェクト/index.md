@@ -8,37 +8,49 @@
 
 | オブジェクト名 | 英名 | 分類 | コレクション表示 (一覧) | シングル表示 (詳細) | 拡張設計指針 | 詳細定義 |
 | :--- | :--- | :--- | :--- | :--- | :--- | :---: |
-| **楽曲** | Track | プライマリ | `AllSongsView.xaml`（全曲一覧）、`FavoritesView.xaml`（お気に入り）、`ArtistsView.xaml`（アーティスト別楽曲）、`LibraryView.xaml`（アルバム展開）、`PlaylistSelectorView.xaml`（2ペインプレイリスト詳細）、`PlayQueueSidePanel.xaml`（再生キュー/履歴）、`RecentView.xaml`（最近再生した曲）。<br>※お気に入り永続化は `FavoriteTrackEntry`、再生履歴永続化は `RecentTrackEntry` が担う。 | 右側パネルの再生情報・Player Pod、およびプロパティダイアログ。 | 複数選択一括操作、プロパティ/タグ編集ビューの提供。 | [01_楽曲_Track.md](01_楽曲_Track.md) |
-| **アルバム** | Album | プライマリ / コンテナ | `LibraryView.xaml`（グリッド表示・リスト表示）、`ArtistsView.xaml`（右ペイン所属アルバム一覧）。 | `LibraryView.xaml` 内のインライン展開（グリッド時ソケットトレイ、リスト時Expander）および右側パネルのアルバム情報。 | 独立したアルバム詳細シングルビュー（Issue #188）への展開。 | [02_アルバム_Album.md](02_アルバム_Album.md) |
-| **プレイリスト** | UserPlaylist | プライマリ / コンテナ | `PlaylistSelectorView.xaml`（左ペイン: 検索・ソート付き一覧 / 右ペイン: Hero ヘッダー＋仮想化楽曲テーブルの 2 ペイン構成、#736）。 | 同 2 ペイン右ペインへ統合済み。 | 楽曲のD&D曲順並び替え（#737）・スマートプレイリスト。 | [03_プレイリスト_UserPlaylist.md](03_プレイリスト_UserPlaylist.md) |
-| **再生キュー** | PlayQueue | コンテナ / ワークスペース | `PlayQueueSidePanel.xaml`（2層セクション `UserQueue` + `AlbumQueue`、および `PlayHistory` タブ）、`MiniPlayerWindow.xaml`（下部連結キュー）。 | 右側パネルおよび上部バーの現在再生曲表示。 | 複数選択やミニプレイヤー側キュー操作の拡張。 | [04_再生キュー_PlayQueue.md](04_再生キュー_PlayQueue.md) |
-| **エフェクトプリセット** | EqualizerPreset | セカンダリ / 設定 | プリセット選択コンボボックス（`EqualizerViewModel.Presets`）。 | `EqualizerView.xaml`（10バンドゲインスライダー＋マスター音量）。 | 再生画面と併用しやすいモードレス配置への拡張。 | [05_エフェクトプリセット_EqualizerPreset.md](05_エフェクトプリセット_EqualizerPreset.md) |
-| **接続機器** | Device | セカンダリ / ロケーション | `DeviceSyncView.xaml` のデバイス選択コンボボックス（`MainViewModel.DeviceViewModel`）。 | `DeviceSyncView.xaml` のディレクトリブラウザおよび `DeviceManagerDialog.xaml`（`DeviceAlbum` / `DeviceTrack` 管理）。 | 既定フォルダ記憶、空き容量予測、差分・変換転送（Issue #96, #97, #169, #170）。 | [06_接続機器_Device.md](06_接続機器_Device.md) |
+| **楽曲** | Track | プライマリ | `AllSongsView.xaml`（全曲一覧）、`FavoritesView.xaml`（お気に入り）、`ArtistsView.xaml`（アーティスト別楽曲）、`LibraryView.xaml`（アルバム展開）、`AlbumDetailView.xaml`（アルバム詳細収録曲）、`PlaylistSelectorView.xaml`（2ペインプレイリスト詳細）、`PlayQueueSidePanel.xaml`（再生キュー/履歴）、`RecentView.xaml`（最近再生した曲）、`SmartTagsView.xaml`（スマートタグ抽出曲）、`LibraryStatsView.xaml` / `ListeningStatsView.xaml`（統計ランキング）。<br>※お気に入り永続化は `FavoriteTrackEntry`、タグ永続化は `TrackTagData`、再生履歴・統計永続化は `ListeningStatsData`（`RecentTrackEntry` / `TrackListeningStat` / `TrackPlayEvent`）が担う。 | 右側パネルの再生情報・Player Pod、上部プレイヤーバー、`MiniPlayerWindow.xaml`、および `TrackPropertiesDialog.xaml`。 | 複数選択一括操作、ファイルメタデータ編集ビューの提供。 | [01_楽曲_Track.md](01_楽曲_Track.md) |
+| **アルバム** | Album | プライマリ / コンテナ | `LibraryView.xaml`（グリッド表示・リスト表示）、`ArtistsView.xaml`（右ペイン所属アルバム一覧）。 | `AlbumDetailView.xaml`（独立アルバム詳細画面）、`LibraryView.xaml` 内のインライン展開（グリッド時ソケットトレイ、リスト時Expander）、および右側パネルのアルバム情報。 | リスト表示の展開トラック情報拡充・追加日時等の拡張メタデータ表示。 | [02_アルバム_Album.md](02_アルバム_Album.md) |
+| **プレイリスト** | UserPlaylist | プライマリ / コンテナ | `PlaylistSelectorView.xaml`（左ペイン: 検索・ソート付き一覧 / 右ペイン: Hero ヘッダー＋仮想化楽曲テーブル＋D&D 曲順並び替えの 2 ペイン構成）。 | 同 2 ペイン右ペインへ統合済み。 | スマートプレイリスト・M3U インポート/エクスポート。 | [03_プレイリスト_UserPlaylist.md](03_プレイリスト_UserPlaylist.md) |
+| **再生キュー** | PlayQueue | コンテナ / ワークスペース（ランタイム状態） | `PlayQueueSidePanel.xaml`（2層セクション `UserQueue` + `AlbumQueue`、D&D 並び替え・昇格移動、および `PlayHistory` タブ）、`MiniPlayerWindow.xaml`（下部連結キュー）。 | 右側パネルおよび上部バーの現在再生曲表示。 | 複数選択やミニプレイヤー側キュー操作の拡張。 | [04_再生キュー_PlayQueue.md](04_再生キュー_PlayQueue.md) |
+| **エフェクトプリセット** | EqualizerPreset | セカンダリ / 設定 | プリセット選択コンボボックス（`EqualizerViewModel.Presets`）。 | `EqualizerView.xaml`（Sliders / Frequency Curve 2 タブ、10バンド EQ、A/B スロット比較、Bypass、Preamp/AutoGain/Limiter、AutoSwitch、マスター音量）。 | 再生画面と併用しやすいモードレス配置への拡張。 | [05_エフェクトプリセット_EqualizerPreset.md](05_エフェクトプリセット_EqualizerPreset.md) |
+| **接続機器** | Device | セカンダリ / ロケーション | `DeviceSyncView.xaml` のデバイス選択コンボボックス（`DeviceBrowserViewModel.RemovableDrives` / 要素: `MainViewModel.DeviceViewModel`）。 | `DeviceSyncView.xaml` のディレクトリブラウザ（既定フォルダ記憶・容量予測バー・形式変換・`.lrc` 同梱転送・キャンセル対応）および `DeviceManagerDialog.xaml`（`DeviceAlbum` / `DeviceTrack` の一覧・削除・端末→PC 取り込み）。 | 常時接続ドライブの除外設定等の細分化。 | [06_接続機器_Device.md](06_接続機器_Device.md) |
 
 ---
 
 ## 2. オブジェクト関係図 (Mermaid)
 
+Domain 層の主要エンティティ・永続化集約と、ランタイム状態（`PlayQueue`）・接続機器モデルの相互関係を示します。UI 一時状態や表示整形プロパティは Presentation 層の `*ItemViewModel` へ分離しています（第 3 節参照）。
+
 ```mermaid
 classDiagram
     class Track {
         +TrackId Id
-        +string FilePath
+        +AlbumId AlbumId
+        +AudioPath FilePath
         +string Title
         +string Artist
+        +string AlbumArtist
         +string Album
         +TimeSpan Duration
-        +string DurationString
-        +string QualityLabel
-        +string QualityInfo
         +bool IsFavorite
-        +bool IsPlaying
-        +bool IsSelected
+        +bool IsLossless
+        +bool IsHiRes
+        +bool IsAvailable
     }
 
     class FavoriteTrackEntry {
         +TrackId TrackId
         +DateTime AddedAt
+    }
+
+    class TrackTagData {
+        +IReadOnlyDictionary~TrackId, IReadOnlyList~string~~ TrackTags
+        +int TrackCount
+    }
+
+    class ListeningStatsData {
+        +IReadOnlyList~TrackListeningStat~ TrackStats
+        +IReadOnlyList~TrackPlayEvent~ PlayEvents
     }
 
     class RecentTrackEntry {
@@ -47,51 +59,86 @@ classDiagram
     }
 
     class Album {
+        +AlbumId Id
         +string Title
         +string Artist
         +uint Year
-        +BitmapImage? CoverImage
-        +string RepresentativeTrackFilePath
         +bool ContainsHiRes
         +bool ContainsLossless
-        +List~Track~ Tracks
+        +IReadOnlyList~Track~ Tracks
     }
 
     class UserPlaylist {
         +PlaylistId Id
         +string Name
-        +List~TrackId~ TrackIds
-        +List~string~ TrackPaths
+        +IReadOnlyList~TrackId~ TrackIds
         +DateTime CreatedAt
         +DateTime UpdatedAt
     }
 
     class PlayQueue {
-        +ObservableCollection~Track~ UserQueue
-        +ObservableCollection~Track~ AlbumQueue
+        <<runtime>>
+        +IReadOnlyList~Track~ UserQueue
+        +IReadOnlyList~Track~ AlbumQueue
         +ObservableCollection~Track~ PlayHistory
         +Track? CurrentTrack
     }
 
     class EqualizerPreset {
+        +EqualizerPresetId Id
         +string Name
         +IReadOnlyList~FrequencyBand~ Bands
-        +List~float~ Gains
         +bool IsCustom
     }
 
-    class Device {
+    class DeviceViewModel {
+        <<presentation>>
         +string Name
+        +string DeviceKey
         +DriveInfo? Drive
         +MediaDevice? MtpDevice
-        +ObservableCollection~DeviceAlbum~ DeviceAlbums
+    }
+
+    class DeviceAlbum {
+        +string Title
+        +string Artist
+        +string Path
+        +IReadOnlyList~DeviceTrack~ Tracks
+    }
+
+    class DeviceTrack {
+        +string Title
+        +string Artist
+        +string Album
+        +string Path
+        +long FileSizeBytes
     }
 
     Album "1" *-- "1..*" Track : 内包 (Contains)
     FavoriteTrackEntry "0..1" ..> "1" Track : TrackId 参照 (favorites.json)
-    RecentTrackEntry "0..1" ..> "1" Track : TrackId 参照 (ListeningStats.json)
-    UserPlaylist "0..*" o-- "0..*" Track : 参照・順序付き (References)
+    TrackTagData "0..1" ..> "0..*" Track : TrackId 参照 (TrackTags.json)
+    ListeningStatsData "1" *-- "0..*" RecentTrackEntry : 最近再生を導出 (ListeningStats.json)
+    RecentTrackEntry "0..1" ..> "1" Track : TrackId 参照
+    UserPlaylist "0..*" o-- "0..*" Track : 参照・順序付き (playlists.json)
     PlayQueue "1" o-- "0..*" Track : 予約/アルバムキュー・履歴格納
-    Device "0..*" ..> Track : 転送受取 (Transferred)
-    Device "0..*" ..> Album : 転送受取 (Transferred)
+    DeviceViewModel "1" o-- "0..*" DeviceAlbum : 転送済み管理 (DeviceAlbumItemViewModel経由)
+    DeviceAlbum "1" *-- "0..*" DeviceTrack : 内包 (Contains)
+    DeviceViewModel "0..*" ..> Track : 転送・取り込み
+    DeviceViewModel "0..*" ..> Album : 転送・取り込み
 ```
+
+---
+
+## 3. レイヤー分離方針と関連永続化集約
+
+### 3.1 Domain エンティティと Presentation `ItemViewModel` の分離（`#811` / `#813`）
+- **Domain 層（`AudioEffector.Domain/Entities/`）**: WPF 型・`INotifyPropertyChanged`・UI 一時状態（選択状態・展開状態・再生中フラグ・デバイス転送済みフラグ）・表示文字列整形を持たない純粋なドメインモデルとして設計しています。
+- **Presentation 層（`AudioEffector/Presentation/ViewModels/`）**:
+  - `TrackItemViewModel` / `TrackDisplayFormatter`: `Track` をラップし、`DurationString` / `QualityLabel` / `QualityInfo` の表示整形と、`IsPlaying` / `IsSelected` / `IsOnDevice` の UI 状態を管理します。
+  - `AlbumItemViewModel`: `Album` をラップし、`RepresentativeTrackFilePath`・`IsTracksExpanded`・`IsSelected`・`IsOnDevice`（配下 `TrackItemViewModel` との弱参照イベントによる親子連動）を管理します。
+  - `PlaylistItemViewModel`: `UserPlaylist` をラップし、2×2 分割サムネイル用パス（`ThumbnailTrackPaths` / `Thumbnail1`〜`Thumbnail4`）とメタデータ変更通知を管理します。
+  - `DeviceAlbumItemViewModel` / `DeviceTrackItemViewModel`: `DeviceAlbum` / `DeviceTrack` をラップし、`IsSelected` / `IsExpanded` および UI コレクション変更通知を管理します。
+
+### 3.2 関連する永続化集約
+- **`TrackTagData`（`AudioEffector.Domain/Entities/TrackTagData.cs` / `TrackTags.json`）**: 音声ファイルのタグ領域を改変せず、`TrackId` ごとに正規化済みカスタムタグ一覧を独立管理する集約です（`SmartTagsView.xaml` で利用）。
+- **`ListeningStatsData`（`AudioEffector.Domain/Entities/ListeningStatsData.cs` / `ListeningStats.json`）**: 楽曲別累計統計（`TrackListeningStat`、直近再生日時 `RecentPlayedAt` を含む）と日時別再生イベント履歴（`TrackPlayEvent`）を一元保持し、`RecentView.xaml` および統計画面（`LibraryStatsView.xaml` / `ListeningStatsView.xaml`）の正本となります。
