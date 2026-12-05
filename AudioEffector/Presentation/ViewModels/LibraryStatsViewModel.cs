@@ -28,6 +28,17 @@ public sealed class LibraryStatsViewModel : ViewModelBase, IDisposable
     /// </summary>
     public const int DefaultTopCount = LibraryStatsApplicationService.DefaultTopCount;
 
+    private static readonly (DayOfWeek Day, string ShortLabel, string FullLabel)[] OrderedDayOfWeekLabels =
+    [
+        (DayOfWeek.Monday, "月", "月曜日"),
+        (DayOfWeek.Tuesday, "火", "火曜日"),
+        (DayOfWeek.Wednesday, "水", "水曜日"),
+        (DayOfWeek.Thursday, "木", "木曜日"),
+        (DayOfWeek.Friday, "金", "金曜日"),
+        (DayOfWeek.Saturday, "土", "土曜日"),
+        (DayOfWeek.Sunday, "日", "日曜日"),
+    ];
+
     private readonly LibraryStatsApplicationService _libraryStatsService;
     private readonly ListeningStatsApplicationService _listeningStatsService;
     private readonly LibraryViewModel _libraryViewModel;
@@ -288,9 +299,25 @@ public sealed class LibraryStatsViewModel : ViewModelBase, IDisposable
                 return "再生データが蓄積されると傾向が表示されます。";
             }
 
-            return _isDayOfWeekHabitSelected
-                ? _currentSnapshot.Habits.DayOfWeekPeakInsight
-                : _currentSnapshot.Habits.HourlyPeakInsight;
+            ListeningHabitDistribution habits = _currentSnapshot.Habits;
+            if (_isDayOfWeekHabitSelected)
+            {
+                return habits.PeakDayOfWeek.HasValue
+                    ? string.Format(
+                        CultureInfo.InvariantCulture,
+                        "{0}が最もよく聴かれています（{1:N0} 回）",
+                        GetDayOfWeekFullLabel(habits.PeakDayOfWeek.Value),
+                        habits.PeakDayOfWeekPlayCount)
+                    : "再生データが蓄積されると、よく聴く曜日の傾向が表示されます。";
+            }
+
+            return habits.PeakHour.HasValue
+                ? string.Format(
+                    CultureInfo.InvariantCulture,
+                    "{0:00}:00 台が最もよく聴かれています（{1:N0} 回）",
+                    habits.PeakHour.Value,
+                    habits.PeakHourPlayCount)
+                : "再生データが蓄積されると、よく聴く時間帯の傾向が表示されます。";
         }
     }
 
@@ -767,6 +794,17 @@ public sealed class LibraryStatsViewModel : ViewModelBase, IDisposable
 
     private Album? ResolveAlbumFromLibrary(LibraryStatsAlbumItemViewModel albumItem)
     {
+        if (albumItem.Stat.RepresentativeTrackId is { } repTrackId && repTrackId.Value != Guid.Empty)
+        {
+            foreach (Album album in _libraryViewModel.Albums)
+            {
+                if (album.Tracks.Any(t => t.Id == repTrackId))
+                {
+                    return album;
+                }
+            }
+        }
+
         if (!string.IsNullOrWhiteSpace(albumItem.RepresentativeFilePath))
         {
             foreach (Album album in _libraryViewModel.Albums)
@@ -858,30 +896,70 @@ public sealed class LibraryStatsViewModel : ViewModelBase, IDisposable
     private void RefreshCore()
     {
         IReadOnlyCollection<Track> libraryTracks = CollectLibraryTracks();
+        Dictionary<TrackId, Track> libraryTrackMap = BuildLibraryTrackMap(libraryTracks);
         _currentSnapshot = _libraryStatsService.GetStats(_selectedPeriodFilter, DefaultTopCount, libraryTracks);
 
         TopTracks.Clear();
+        int maxTrackPlays = _currentSnapshot.TopTracks.Count > 0 ? _currentSnapshot.TopTracks.Max(s => s.PlayCount) : 0;
         foreach (RankedTrackStat stat in _currentSnapshot.TopTracks)
         {
-            TopTracks.Add(new LibraryStatsTrackItemViewModel(stat));
+            TopTracks.Add(new LibraryStatsTrackItemViewModel(
+                stat,
+                CalculatePercent(stat.PlayCount, maxTrackPlays)));
         }
 
         TopArtists.Clear();
+        int maxArtistPlays = _currentSnapshot.TopArtists.Count > 0 ? _currentSnapshot.TopArtists.Max(s => s.PlayCount) : 0;
         foreach (RankedArtistStat stat in _currentSnapshot.TopArtists)
         {
-            TopArtists.Add(new LibraryStatsArtistItemViewModel(stat));
+            TopArtists.Add(new LibraryStatsArtistItemViewModel(
+                stat,
+                CalculatePercent(stat.PlayCount, maxArtistPlays),
+                ResolveRepresentativeFilePath(stat.RepresentativeTrackId, libraryTrackMap)));
         }
 
         TopAlbums.Clear();
+        int maxAlbumPlays = _currentSnapshot.TopAlbums.Count > 0 ? _currentSnapshot.TopAlbums.Max(s => s.PlayCount) : 0;
         foreach (RankedAlbumStat stat in _currentSnapshot.TopAlbums)
         {
-            TopAlbums.Add(new LibraryStatsAlbumItemViewModel(stat));
+            TopAlbums.Add(new LibraryStatsAlbumItemViewModel(
+                stat,
+                CalculatePercent(stat.PlayCount, maxAlbumPlays),
+                ResolveRepresentativeFilePath(stat.RepresentativeTrackId, libraryTrackMap)));
         }
 
         RebuildTrendBars();
         RebuildHabitBars();
         NotifySnapshotPropertiesChanged();
         RaiseCommandsCanExecuteChanged();
+    }
+
+    private static Dictionary<TrackId, Track> BuildLibraryTrackMap(IReadOnlyCollection<Track> libraryTracks)
+    {
+        var map = new Dictionary<TrackId, Track>(libraryTracks.Count);
+        foreach (Track track in libraryTracks)
+        {
+            if (track != null && track.Id.Value != Guid.Empty)
+            {
+                map.TryAdd(track.Id, track);
+            }
+        }
+
+        return map;
+    }
+
+    private static string? ResolveRepresentativeFilePath(
+        TrackId? representativeTrackId,
+        Dictionary<TrackId, Track> libraryTrackMap)
+    {
+        if (representativeTrackId is { } trackId
+            && trackId.Value != Guid.Empty
+            && libraryTrackMap.TryGetValue(trackId, out Track? track))
+        {
+            return track.FilePath.Value;
+        }
+
+        return null;
     }
 
     private IReadOnlyCollection<Track> CollectLibraryTracks()
@@ -914,17 +992,33 @@ public sealed class LibraryStatsViewModel : ViewModelBase, IDisposable
             : _currentSnapshot.DailyTrends;
         int maxCount = source.Count > 0 ? source.Max(p => p.PlayCount) : 0;
         int labelStep = source.Count > 15 ? 5 : (source.Count > 10 ? 2 : 1);
+        bool useShortDayLabel = source.Count <= 7;
 
         for (int i = 0; i < source.Count; i++)
         {
             ListeningTrendPoint point = source[i];
             bool showAxisLabel = labelStep == 1 || i == 0 || i == source.Count - 1 || (i % labelStep == 0);
+            string axisLabel;
+            string detailLabel;
+            if (_isMonthlyTrendSelected)
+            {
+                axisLabel = string.Format(CultureInfo.InvariantCulture, "{0}月", point.BucketStart.Month);
+                detailLabel = string.Format(CultureInfo.InvariantCulture, "{0:yyyy年M月}", point.BucketStart);
+            }
+            else
+            {
+                axisLabel = useShortDayLabel
+                    ? string.Format(CultureInfo.InvariantCulture, "{0:MM/dd}", point.BucketStart)
+                    : string.Format(CultureInfo.InvariantCulture, "{0:M/d}", point.BucketStart);
+                detailLabel = string.Format(CultureInfo.InvariantCulture, "{0:yyyy/MM/dd}", point.BucketStart);
+            }
+
             TrendBars.Add(new LibraryStatsChartBarViewModel(
-                showAxisLabel ? point.Label : string.Empty,
-                point.DetailLabel,
+                showAxisLabel ? axisLabel : string.Empty,
+                detailLabel,
                 point.PlayCount,
                 point.TotalListeningDuration,
-                point.HeightRatio,
+                CalculateRatio(point.PlayCount, maxCount),
                 isPeak: maxCount > 0 && point.PlayCount == maxCount));
         }
     }
@@ -940,20 +1034,64 @@ public sealed class LibraryStatsViewModel : ViewModelBase, IDisposable
         IReadOnlyList<ListeningHabitBucket> source = _isDayOfWeekHabitSelected
             ? _currentSnapshot.Habits.DayOfWeekBuckets
             : _currentSnapshot.Habits.HourlyBuckets;
+        int maxCount = source.Count > 0 ? source.Max(b => b.PlayCount) : 0;
         bool thinHourlyLabels = !_isDayOfWeekHabitSelected && source.Count == 24;
 
         for (int i = 0; i < source.Count; i++)
         {
             ListeningHabitBucket bucket = source[i];
             bool showAxisLabel = !thinHourlyLabels || (i % 3 == 0);
+            string axisLabel;
+            string detailLabel;
+            if (_isDayOfWeekHabitSelected)
+            {
+                (axisLabel, detailLabel) = GetDayOfWeekBucketLabels(bucket.Key);
+            }
+            else
+            {
+                axisLabel = bucket.Key.ToString(CultureInfo.InvariantCulture);
+                detailLabel = string.Format(CultureInfo.InvariantCulture, "{0:00}:00〜{0:00}:59", bucket.Key);
+            }
+
             HabitBars.Add(new LibraryStatsChartBarViewModel(
-                showAxisLabel ? bucket.Label : string.Empty,
-                bucket.DetailLabel,
+                showAxisLabel ? axisLabel : string.Empty,
+                detailLabel,
                 bucket.PlayCount,
                 bucket.TotalListeningDuration,
-                bucket.HeightRatio,
+                CalculateRatio(bucket.PlayCount, maxCount),
                 bucket.IsPeak));
         }
+    }
+
+    private static double CalculatePercent(int count, int maxCount) =>
+        maxCount > 0 ? Math.Clamp(count * 100.0 / maxCount, 0.0, 100.0) : 0.0;
+
+    private static double CalculateRatio(int count, int maxCount) =>
+        maxCount > 0 ? Math.Clamp((double)count / maxCount, 0.0, 1.0) : 0.0;
+
+    private static (string ShortLabel, string FullLabel) GetDayOfWeekBucketLabels(int bucketKey)
+    {
+        if (bucketKey >= 0 && bucketKey < OrderedDayOfWeekLabels.Length)
+        {
+            var entry = OrderedDayOfWeekLabels[bucketKey];
+            return (entry.ShortLabel, entry.FullLabel);
+        }
+
+        string fallback = bucketKey.ToString(CultureInfo.InvariantCulture);
+        return (fallback, fallback);
+    }
+
+    private static string GetDayOfWeekFullLabel(DayOfWeek dayOfWeek)
+    {
+        foreach (var entry in OrderedDayOfWeekLabels)
+        {
+            if (entry.Day == dayOfWeek)
+            {
+                return entry.FullLabel;
+            }
+        }
+
+        return dayOfWeek.ToString();
     }
 
     private void NotifyPeriodPropertiesChanged()

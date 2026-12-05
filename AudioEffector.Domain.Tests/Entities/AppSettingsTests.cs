@@ -669,7 +669,7 @@ public sealed class AppSettingsTests
 
         Assert.NotNull(restored);
         Assert.Equal(2, restored!.QuickAccessFolders.Count);
-        Assert.Equal("ハイレゾ音源", restored.QuickAccessFolders[0].DisplayName);
+        Assert.Equal("ハイレゾ音源", restored.QuickAccessFolders[0].Name);
         Assert.Equal(AppSettings.MaxRecentScannedFolders, restored.RecentScannedFolders.Count);
 
         Assert.NotNull(legacyRestored);

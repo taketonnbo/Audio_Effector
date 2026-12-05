@@ -219,8 +219,10 @@ public sealed class LibraryStatsApplicationServiceTests
         Assert.Equal(10, snapshot.TopArtists.Count);
         Assert.Equal(10, snapshot.TopAlbums.Count);
         Assert.Equal("Track 03", snapshot.TopTracks[0].Title);
+        Assert.Equal(1, snapshot.TopTracks[0].Rank);
         Assert.Equal(10, snapshot.TopTracks[0].PlayCount);
-        Assert.Equal(100.0, snapshot.TopTracks[0].RatioPercent, precision: 2);
+        Assert.Equal(snapshot.TopTracks[0].TrackId, snapshot.TopArtists[0].RepresentativeTrackId);
+        Assert.Equal(snapshot.TopTracks[0].TrackId, snapshot.TopAlbums[0].RepresentativeTrackId);
 
         // 同率 5 回同士（Track 02: 25分 vs Track 01: 15分）では累計時間が長い Track 02 が先
         int idxTrack02 = snapshot.TopTracks.ToList().FindIndex(t => t.Title == "Track 02");
@@ -269,11 +271,12 @@ public sealed class LibraryStatsApplicationServiceTests
         Assert.Equal(21, week.Habits.PeakHour);
         Assert.Equal(3, week.Habits.PeakHourPlayCount);
         Assert.True(week.Habits.HourlyBuckets[21].IsPeak);
-        Assert.Contains("21:00 台", week.Habits.HourlyPeakInsight);
+        Assert.Equal(21, week.Habits.HourlyBuckets[21].Key);
 
         Assert.Equal(DayOfWeek.Saturday, week.Habits.PeakDayOfWeek);
         Assert.Equal(3, week.Habits.PeakDayOfWeekPlayCount);
-        Assert.Contains("土曜日", week.Habits.DayOfWeekPeakInsight);
+        Assert.True(week.Habits.DayOfWeekBuckets[5].IsPeak);
+        Assert.Equal(5, week.Habits.DayOfWeekBuckets[5].Key);
     }
 
     /// <summary>

@@ -18,13 +18,6 @@ public class QuickAccessFolderEntry
     public string Path { get; set; } = string.Empty;
 
     /// <summary>
-    /// 画面表示用の名称（未設定時はフォルダ末尾名へフォールバック）を取得します
-    /// </summary>
-    public string DisplayName => !string.IsNullOrWhiteSpace(Name)
-        ? Name.Trim()
-        : FolderPath.GetFallbackName(Path);
-
-    /// <summary>
     /// 現在のインスタンスの複製を生成します
     /// </summary>
     /// <returns>複製された <see cref="QuickAccessFolderEntry"/></returns>
