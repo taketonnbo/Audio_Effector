@@ -648,4 +648,160 @@ public sealed class AudioApplicationServiceTests
         mockAudioService.Verify(a => a.Stop(false), Times.Once);
         mockAudioService.Verify(a => a.SetPlaylist(It.Is<List<Track>>(l => l.Count == 0), null), Times.Once);
     }
+
+    /// <summary>
+    /// キュー空かつ再生対象未選択の停止状態で TogglePlayPause を呼び出した際、Playing イベントが誤発行されないことを検証します。
+    /// </summary>
+    [Fact]
+    public void TogglePlayPause_キュー空かつ未選択の停止状態_PlaybackStateChangedEventが発行されないこと()
+    {
+        // Arrange
+        var mockAudioService = new Mock<IAudioService>();
+        mockAudioService.SetupGet(a => a.IsPlaying).Returns(false);
+        mockAudioService.SetupGet(a => a.IsPaused).Returns(false);
+        mockAudioService.SetupGet(a => a.CurrentTrack).Returns((Track?)null);
+        mockAudioService.SetupGet(a => a.UserQueue).Returns(Array.Empty<Track>());
+        mockAudioService.SetupGet(a => a.AlbumQueue).Returns(Array.Empty<Track>());
+        var mockEventBus = new Mock<IEventBus>();
+        var sut = AudioApplicationService.CreateForAudioService(mockAudioService.Object, mockEventBus.Object);
+
+        // Act
+        var result = sut.TogglePlayPause();
+
+        // Assert
+        Assert.True(result.IsSuccess);
+        mockAudioService.Verify(a => a.TogglePlayPause(), Times.Once);
+        mockEventBus.Verify(b => b.PublishAsync(It.IsAny<PlaybackStateChangedEvent>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    /// <summary>
+    /// 停止状態でもキューに曲がある場合は TogglePlayPause により Playing イベントが発行されることを検証します。
+    /// </summary>
+    [Fact]
+    public void TogglePlayPause_停止中でもキューあり時_Playingイベントが発行されること()
+    {
+        // Arrange
+        var queuedTrack = CreateTestTrack("Queued Song");
+        var mockAudioService = new Mock<IAudioService>();
+        mockAudioService.SetupGet(a => a.IsPlaying).Returns(false);
+        mockAudioService.SetupGet(a => a.IsPaused).Returns(false);
+        mockAudioService.SetupGet(a => a.CurrentTrack).Returns((Track?)null);
+        mockAudioService.SetupGet(a => a.UserQueue).Returns(new[] { queuedTrack });
+        mockAudioService.SetupGet(a => a.AlbumQueue).Returns(Array.Empty<Track>());
+        var mockEventBus = new Mock<IEventBus>();
+        mockEventBus.Setup(b => b.PublishAsync(It.IsAny<PlaybackStateChangedEvent>(), It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
+        var sut = AudioApplicationService.CreateForAudioService(mockAudioService.Object, mockEventBus.Object);
+
+        // Act
+        var result = sut.TogglePlayPause();
+
+        // Assert
+        Assert.True(result.IsSuccess);
+        mockAudioService.Verify(a => a.TogglePlayPause(), Times.Once);
+        mockEventBus.Verify(b => b.PublishAsync(It.Is<PlaybackStateChangedEvent>(ev => ev.State == PlaybackState.Playing), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    /// <summary>
+    /// DI 構成で IAudioEngine と IAudioService の両方が注入されている場合、SetVolumeAsync と SetMuteAsync が IAudioService のみへ単一委譲されることを検証します。
+    /// </summary>
+    [Fact]
+    public async Task SetVolumeAsyncとSetMuteAsync_DI構成で両方注入時_IAudioServiceのみへ単一委譲されること()
+    {
+        // Arrange
+        var mockEngine = new Mock<IAudioEngine>();
+        var mockTrackRepo = new Mock<ITrackRepository>();
+        var mockEventBus = new Mock<IEventBus>();
+        var mockAudioService = new Mock<IAudioService>();
+        mockAudioService.SetupProperty(a => a.Volume, 0.8f);
+        var sut = new AudioApplicationService(
+            mockEngine.Object,
+            mockTrackRepo.Object,
+            mockEventBus.Object,
+            legacyAudioService: mockAudioService.Object);
+
+        // Act
+        await sut.SetVolumeAsync(Volume.FromFloat(0.6f));
+        await sut.SetMuteAsync(true);
+        await sut.SetMuteAsync(false);
+
+        // Assert
+        mockAudioService.VerifySet(a => a.Volume = 0.6f, Times.Once);
+        mockAudioService.Verify(a => a.SetMuted(true), Times.Once);
+        mockAudioService.Verify(a => a.SetMuted(false), Times.Once);
+        mockEngine.Verify(e => e.SetVolumeAsync(It.IsAny<float>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    /// <summary>
+    /// 別経路で IAudioService.Volume が変更された後に SetMuted(false) / SetMuteAsync(false) を呼んだ際、復元後の実音量で VolumeChangedEvent が発行されることを検証します。
+    /// </summary>
+    [Fact]
+    public async Task SetMutedおよびSetMuteAsync_外部経路で音量変更後のミュート解除時_復元後の実音量でイベント発行されること()
+    {
+        // Arrange
+        var mockAudioService = new Mock<IAudioService>();
+        float currentVolume = 0.8f;
+        bool isMuted = true;
+        mockAudioService.SetupGet(a => a.Volume).Returns(() => isMuted ? 0.0f : currentVolume);
+        mockAudioService.SetupGet(a => a.IsMuted).Returns(() => isMuted);
+        mockAudioService.Setup(a => a.SetMuted(It.IsAny<bool>())).Callback<bool>(m => isMuted = m);
+        var publishedEvents = new List<VolumeChangedEvent>();
+        var mockEventBus = new Mock<IEventBus>();
+        mockEventBus
+            .Setup(b => b.PublishAsync(It.IsAny<VolumeChangedEvent>(), It.IsAny<CancellationToken>()))
+            .Callback<VolumeChangedEvent, CancellationToken>((ev, _) => publishedEvents.Add(ev))
+            .Returns(Task.CompletedTask);
+        var sut = AudioApplicationService.CreateForAudioService(mockAudioService.Object, mockEventBus.Object);
+
+        // Act
+        sut.SetMuted(false);
+        await sut.SetMuteAsync(true);
+        currentVolume = 0.9f;
+        await sut.SetMuteAsync(false);
+
+        // Assert
+        Assert.Equal(3, publishedEvents.Count);
+        Assert.Equal(0.8f, publishedEvents[0].Volume, precision: 3);
+        Assert.False(publishedEvents[0].IsMuted);
+        Assert.Equal(0.0f, publishedEvents[1].Volume, precision: 3);
+        Assert.True(publishedEvents[1].IsMuted);
+        Assert.Equal(0.9f, publishedEvents[2].Volume, precision: 3);
+        Assert.False(publishedEvents[2].IsMuted);
+    }
+
+    /// <summary>
+    /// ミュート中に SetVolume(0.0f) を呼び出した際、IAudioService のミュート維持状態と一致した VolumeChangedEvent が発行されることを検証します。
+    /// </summary>
+    [Fact]
+    public void SetVolume_ミュート中に0設定時_ミュート状態を維持したイベントが発行されること()
+    {
+        // Arrange
+        var mockAudioService = new Mock<IAudioService>();
+        bool isMuted = true;
+        mockAudioService.SetupGet(a => a.IsMuted).Returns(() => isMuted);
+        mockAudioService.SetupSet(a => a.Volume = It.IsAny<float>()).Callback<float>(v =>
+        {
+            if (v > 0.0f)
+            {
+                isMuted = false;
+            }
+        });
+        var publishedEvents = new List<VolumeChangedEvent>();
+        var mockEventBus = new Mock<IEventBus>();
+        mockEventBus
+            .Setup(b => b.PublishAsync(It.IsAny<VolumeChangedEvent>(), It.IsAny<CancellationToken>()))
+            .Callback<VolumeChangedEvent, CancellationToken>((ev, _) => publishedEvents.Add(ev))
+            .Returns(Task.CompletedTask);
+        var sut = AudioApplicationService.CreateForAudioService(mockAudioService.Object, mockEventBus.Object);
+
+        // Act
+        sut.SetVolume(0.0f);
+        sut.SetVolume(0.4f);
+
+        // Assert
+        Assert.Equal(2, publishedEvents.Count);
+        Assert.Equal(0.0f, publishedEvents[0].Volume, precision: 3);
+        Assert.True(publishedEvents[0].IsMuted);
+        Assert.Equal(0.4f, publishedEvents[1].Volume, precision: 3);
+        Assert.False(publishedEvents[1].IsMuted);
+    }
 }
