@@ -24,8 +24,7 @@ namespace AudioEffector.Presentation.ViewModels;
 
 /// <summary>
 /// 外部デバイスのブラウズ・楽曲転送機能を管理するViewModel。
-/// DeviceSyncView の DataContext として直接バインドされます。
-/// MainViewModel から分離されたデバイス同期ロジックの完全な実装を担当します。
+/// DeviceSyncView の DataContext として直接バインドされ、業務処理は <see cref="DataTransferApplicationService"/> へ委譲します。
 /// </summary>
 public class DeviceBrowserViewModel : ViewModelBase, IDisposable
 {
@@ -34,11 +33,10 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
     private readonly Func<IReadOnlyList<AlbumItemViewModel>> _getAlbums;
     private readonly Action _onCheckDeviceAlbumsRequested;
     private readonly ISettingsService? _settingsService;
-    private readonly IAudioTranscodeService _audioTranscodeService;
-    private readonly ILrcParser? _lrcParser;
+    private readonly DataTransferApplicationService _dataTransferService;
     private readonly Func<string, long> _getFileSizeBytes;
-    private readonly Func<MainViewModel.DeviceViewModel, string, (bool HasInfo, long TotalBytes, long FreeBytes)> _readDeviceStorageSpace;
-    private readonly Func<MainViewModel.DeviceViewModel, IMtpDeviceClient?> _resolveMtpClient;
+    private readonly Func<MainViewModel.DeviceViewModel, string, (bool HasInfo, long TotalBytes, long FreeBytes)>? _customReadDeviceStorageSpace;
+    private readonly Func<MainViewModel.DeviceViewModel, IMtpDeviceClient?>? _customResolveMtpClient;
     private readonly IDialogService _dialogService;
     private readonly IToastService? _toastService;
     private readonly IFileSystemService _fileSystemService;
@@ -51,7 +49,6 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
     private readonly HashSet<TrackItemViewModel> _subscribedTracks = new(ReferenceEqualityComparer.Instance);
     private readonly ExplicitRelayCommand _transferSelectedCommand;
     private readonly ExplicitRelayCommand _cancelTransferCommand;
-    private Dictionary<string, string>? _defaultFoldersCache;
     private CancellationTokenSource? _checkDeviceAlbumsCts;
     private CancellationTokenSource? _storageRefreshCts;
     private CancellationTokenSource? _transferCts;
@@ -62,17 +59,10 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
     private bool _canTransferSelected;
     private string _transferDisabledHint = string.Empty;
 
-    private static IReadOnlySet<string> SupportedAudioExtensions => AudioEffector.Domain.ValueObjects.AudioPath.SupportedExtensions;
-
-    private static readonly HashSet<char> InvalidFileNameChars = new(Path.GetInvalidFileNameChars());
-
-    private static readonly (bool ReplaceInvalidWithUnderscore, bool TrimTrailingDots, bool IsCanonical)[] DirectorySanitizeModes =
-    {
-        (true, true, true),   // 新規則: 禁止文字 _ 置換 + 末尾ピリオド除去（正規新配置）
-        (false, true, false), // 互換: 旧禁止文字除去 + 末尾ピリオド除去
-        (true, false, false), // 互換: 禁止文字 _ 置換 + 旧末尾ピリオド保持
-        (false, false, false) // 互換: 旧禁止文字除去 + 旧末尾ピリオド保持
-    };
+    /// <summary>
+    /// 使用中のデータ転送アプリケーションサービスを取得します（テスト検証用）
+    /// </summary>
+    internal DataTransferApplicationService DataTransferService => _dataTransferService;
 
     /// <summary>
     /// 接続されている外部デバイス一覧を取得または設定します
@@ -199,14 +189,10 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
         {
             if (_selectedDevice != value)
             {
-                // Disconnect previous MTP device if applicable
                 if (_selectedDevice?.Type == MainViewModel.DeviceType.MTP)
                 {
-                    var previousMtpClient = _resolveMtpClient(_selectedDevice);
-                    if (previousMtpClient != null && previousMtpClient.IsConnected)
-                    {
-                        try { previousMtpClient.Disconnect(); } catch { }
-                    }
+                    var previousClient = DeviceStorageClientBridge.ResolveClient(_dataTransferService, _selectedDevice, _customResolveMtpClient, _fileSystemService);
+                    _dataTransferService.DisconnectDevice(previousClient);
                 }
 
                 _selectedDevice = value;
@@ -218,12 +204,12 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
 
                     if (_selectedDevice.Type == MainViewModel.DeviceType.MTP)
                     {
-                        var mtpClient = _resolveMtpClient(_selectedDevice);
+                        var mtpClient = DeviceStorageClientBridge.ResolveClient(_dataTransferService, _selectedDevice, _customResolveMtpClient, _fileSystemService);
                         if (mtpClient != null)
                         {
                             try
                             {
-                                mtpClient.Connect();
+                                _dataTransferService.ConnectDevice(mtpClient);
                                 string initialPath = ResolveInitialDirectoryPath(
                                     _selectedDevice,
                                     @"\",
@@ -529,6 +515,7 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
     /// <param name="dialogService">共通カスタムダイアログサービス（任意）</param>
     /// <param name="toastService">トースト通知サービス（任意）</param>
     /// <param name="fileSystemService">ファイルシステム操作サービス（任意）</param>
+    /// <param name="dataTransferService">データ転送アプリケーションサービス（任意）</param>
     public DeviceBrowserViewModel(
         ObservableCollection<AlbumItemViewModel> albumsRef,
         Func<IReadOnlyList<AlbumItemViewModel>> getAlbums,
@@ -541,7 +528,8 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
         Action<string>? onLibraryImportCompleted = null,
         IDialogService? dialogService = null,
         IToastService? toastService = null,
-        IFileSystemService? fileSystemService = null)
+        IFileSystemService? fileSystemService = null,
+        DataTransferApplicationService? dataTransferService = null)
         : this(
             albumsRef,
             getAlbums,
@@ -558,7 +546,8 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
             onLibraryImportCompleted: onLibraryImportCompleted,
             dialogService: dialogService,
             toastService: toastService,
-            fileSystemService: fileSystemService)
+            fileSystemService: fileSystemService,
+            dataTransferService: dataTransferService)
     {
     }
 
@@ -581,6 +570,7 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
     /// <param name="dialogService">共通カスタムダイアログサービス（任意）</param>
     /// <param name="toastService">トースト通知サービス（任意）</param>
     /// <param name="fileSystemService">ファイルシステム操作サービス（任意）</param>
+    /// <param name="dataTransferService">データ転送アプリケーションサービス（任意）</param>
     internal DeviceBrowserViewModel(
         ObservableCollection<AlbumItemViewModel> albumsRef,
         Func<IReadOnlyList<AlbumItemViewModel>> getAlbums,
@@ -597,7 +587,8 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
         Action<string>? onLibraryImportCompleted = null,
         IDialogService? dialogService = null,
         IToastService? toastService = null,
-        IFileSystemService? fileSystemService = null)
+        IFileSystemService? fileSystemService = null,
+        DataTransferApplicationService? dataTransferService = null)
     {
         _albumsRef = albumsRef ?? throw new ArgumentNullException(nameof(albumsRef));
         _getAlbums = getAlbums ?? throw new ArgumentNullException(nameof(getAlbums));
@@ -606,11 +597,17 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
             ?? App.ServiceProvider?.GetService<IFileSystemService>()
             ?? DefaultFileSystemService.Instance;
         _getFileSizeBytes = getFileSizeBytes ?? DefaultGetFileSizeBytes;
-        _readDeviceStorageSpace = readDeviceStorageSpace ?? ReadDeviceStorageSpace;
+        _customReadDeviceStorageSpace = readDeviceStorageSpace;
         _settingsService = settingsService;
-        _audioTranscodeService = audioTranscodeService ?? PassthroughAudioTranscodeService.Instance;
-        _lrcParser = lrcParser;
-        _resolveMtpClient = resolveMtpClient ?? DefaultResolveMtpClient;
+        _dataTransferService = dataTransferService
+            ?? TryResolveSharedDataTransferService(settingsService, audioTranscodeService, lrcParser, fileSystemService)
+            ?? DeviceStorageClientBridge.CreateService(
+                audioTranscodeService: audioTranscodeService,
+                settingsService: settingsService,
+                lrcParser: lrcParser,
+                fileSystemService: _fileSystemService,
+                gateway: App.ServiceProvider?.GetService<IDeviceStorageGateway>());
+        _customResolveMtpClient = resolveMtpClient;
         _dialogService = dialogService
             ?? App.ServiceProvider?.GetService<IDialogService>()
             ?? new DialogService();
@@ -655,59 +652,39 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
     /// </summary>
     public void RefreshDrives()
     {
-        if (IsTransferring) return; // 転送中の切断を防止
+        if (IsTransferring) return;
 
         RemovableDrives.Clear();
 
-        // Add File System Drives
-        // ファイルシステムドライブの追加
-        var drives = DriveInfo.GetDrives().Where(d => d.DriveType == DriveType.Removable).ToList();
-        foreach (var drive in drives)
+        var connectedDevices = _dataTransferService.GetConnectedDevices();
+        foreach (var descriptor in connectedDevices)
         {
             var deviceVm = new MainViewModel.DeviceViewModel
             {
-                Name = drive.IsReady && !string.IsNullOrWhiteSpace(drive.VolumeLabel)
-                    ? $"{drive.VolumeLabel} ({drive.Name})"
-                    : $"リムーバブルディスク ({drive.Name})",
-                Type = MainViewModel.DeviceType.FileSystem,
-                Drive = drive,
-                RootPath = drive.RootDirectory.FullName
+                Name = descriptor.Name,
+                DeviceKey = descriptor.DeviceKey,
+                Type = DeviceStorageClientBridge.ToViewModelType(descriptor.Kind),
+                Drive = descriptor.NativeHandle as DriveInfo,
+                MtpDevice = descriptor.NativeHandle as MediaDevice,
+                RootPath = descriptor.RootPath,
+                Descriptor = descriptor
             };
-            deviceVm.DeviceKey = ResolveDeviceKey(deviceVm);
-            TryPopulateFileSystemStorage(deviceVm);
-            RemovableDrives.Add(deviceVm);
-        }
 
-        // Add MTP Devices
-        // MTPデバイスの追加
-        try
-        {
-            var devices = MediaDevice.GetDevices();
-            foreach (var device in devices)
+            if (descriptor.StorageSpace.HasInfo)
             {
-                var deviceVm = new MainViewModel.DeviceViewModel
-                {
-                    Name = device.FriendlyName,
-                    Type = MainViewModel.DeviceType.MTP,
-                    MtpDevice = device,
-                    RootPath = @"\" // MTP root
-                };
-                deviceVm.DeviceKey = ResolveDeviceKey(deviceVm);
-                RemovableDrives.Add(deviceVm);
+                deviceVm.UpdateStorageSpace(descriptor.StorageSpace.TotalBytes, descriptor.StorageSpace.FreeBytes);
             }
-        }
-        catch (Exception ex)
-        {
-            System.Diagnostics.Debug.WriteLine($"Error listing MTP devices: {ex.Message}");
+            else
+            {
+                deviceVm.ClearStorageSpace();
+            }
+
+            RemovableDrives.Add(deviceVm);
         }
 
         SelectedDevice = RemovableDrives.FirstOrDefault();
     }
 
-    /// <summary>
-    /// 指定されたパスのディレクトリとファイルをロードし、デバイスディレクトリリストを更新します。
-    /// </summary>
-    /// <param name="path">ロード対象のディレクトリパス。</param>
     private void LoadDeviceDirectories(string path)
     {
         LoadDeviceDirectoriesCore(path);
@@ -715,11 +692,6 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
         _ = RefreshSelectedDeviceStorageAsync();
     }
 
-    /// <summary>
-    /// 指定されたパスのディレクトリとファイルをデバイスディレクトリリストへ反映します（再走査は呼び出し元で制御します）。
-    /// </summary>
-    /// <param name="path">ロード対象のディレクトリパス。</param>
-    /// <param name="showErrorMessage">読み込み失敗時にエラー通知ダイアログを表示する場合はtrue</param>
     private void LoadDeviceDirectoriesCore(string path, bool showErrorMessage = true)
     {
         try
@@ -729,67 +701,18 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
 
             if (SelectedDevice == null) return;
 
-            if (SelectedDevice.Type == MainViewModel.DeviceType.FileSystem)
-            {
-                if (_fileSystemService.DirectoryExists(path))
-                {
-                    // Add Directories
-                    // ディレクトリの追加
-                    var dirs = _fileSystemService.GetDirectories(path);
-                    foreach (var dir in dirs)
-                    {
-                        DeviceDirectories.Add(new MainViewModel.DirectoryItem
-                        {
-                            Name = Path.GetFileName(dir),
-                            FullPath = dir,
-                            IsFolder = true
-                        });
-                    }
+            var client = DeviceStorageClientBridge.ResolveClient(_dataTransferService, SelectedDevice, _customResolveMtpClient, _fileSystemService);
+            if (client == null) return;
 
-                    // Add Files
-                    // ファイルの追加
-                    var files = _fileSystemService.GetFiles(path);
-                    foreach (var file in files)
-                    {
-                        DeviceDirectories.Add(new MainViewModel.DirectoryItem
-                        {
-                            Name = Path.GetFileName(file),
-                            FullPath = file,
-                            IsFolder = false
-                        });
-                    }
-                }
-            }
-            else if (SelectedDevice.Type == MainViewModel.DeviceType.MTP)
+            var entries = _dataTransferService.GetDirectoryEntries(client, path);
+            foreach (var entry in entries)
             {
-                var mtpClient = _resolveMtpClient(SelectedDevice);
-                if (mtpClient != null && mtpClient.IsConnected)
+                DeviceDirectories.Add(new MainViewModel.DirectoryItem
                 {
-                    // Add Directories
-                    var dirs = mtpClient.GetDirectories(path);
-                    foreach (var dir in dirs)
-                    {
-                        DeviceDirectories.Add(new MainViewModel.DirectoryItem
-                        {
-                            Name = Path.GetFileName(dir),
-                            FullPath = dir,
-                            IsFolder = true
-                        });
-                    }
-
-                    // Add Files
-                    // ファイルの追加
-                    var files = mtpClient.GetFiles(path);
-                    foreach (var file in files)
-                    {
-                        DeviceDirectories.Add(new MainViewModel.DirectoryItem
-                        {
-                            Name = Path.GetFileName(file),
-                            FullPath = file,
-                            IsFolder = false
-                        });
-                    }
-                }
+                    Name = entry.Name,
+                    FullPath = entry.FullPath,
+                    IsFolder = entry.IsFolder
+                });
             }
         }
         catch (Exception ex)
@@ -802,9 +725,6 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
         }
     }
 
-    /// <summary>
-    /// ライブラリ内のアルバム・楽曲がデバイス上の指定フォルダ配下に存在するかどうかを高速インデックス化して判定し、ステータスを更新します。
-    /// </summary>
     private void CheckDeviceAlbums()
     {
         _ = CheckDeviceAlbumsAsync();
@@ -813,7 +733,7 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
     /// <summary>
     /// 指定フォルダ配下の既存音声ファイルを非同期でインデックス化し、曲単位・アルバム単位の IsOnDevice 状態を更新します。
     /// </summary>
-    /// <param name="externalCancellationToken">外部キャンセルトークン</param>
+    /// <param name="externalCancellationToken">外部キャンセレーショントークン</param>
     /// <returns>非同期タスク</returns>
     internal async Task CheckDeviceAlbumsAsync(CancellationToken externalCancellationToken = default)
     {
@@ -847,29 +767,23 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
 
         try
         {
-            bool recursive = !IsDeviceRootPath(selectedDevice, currentPath);
-            var knownTargetFolders = recursive ? null : CollectKnownTrackFolderTargets(albums.Select(a => a.Model).ToList());
-
-            var index = await Task.Run(() =>
+            var client = DeviceStorageClientBridge.ResolveClient(_dataTransferService, selectedDevice, _customResolveMtpClient, _fileSystemService);
+            HashSet<string> index;
+            if (client != null && client.IsConnected)
             {
-                ct.ThrowIfCancellationRequested();
-
-                if (selectedDevice.Type == MainViewModel.DeviceType.FileSystem)
-                {
-                    return BuildFileSystemAudioIndex(currentPath, recursive, knownTargetFolders, _fileSystemService, ct);
-                }
-
-                if (selectedDevice.Type == MainViewModel.DeviceType.MTP)
-                {
-                    var mtpClient = _resolveMtpClient(selectedDevice);
-                    if (mtpClient != null && mtpClient.IsConnected)
-                    {
-                        return BuildMtpAudioIndex(mtpClient, currentPath, recursive, knownTargetFolders, ct);
-                    }
-                }
-
-                return new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            }, ct);
+                var domainAlbums = albums.Select(a => a.Model).ToList();
+                index = await _dataTransferService.BuildDeviceAudioIndexAsync(
+                    client,
+                    DeviceStorageClientBridge.ToKind(selectedDevice.Type),
+                    selectedDevice.RootPath,
+                    currentPath,
+                    domainAlbums,
+                    ct);
+            }
+            else
+            {
+                index = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            }
 
             if (ct.IsCancellationRequested)
             {
@@ -900,529 +814,99 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
     /// 重複判定用にファイルパスまたはファイル名から拡張子を除去・正規化したキーを生成します。
     /// </summary>
     /// <param name="fileNameOrPath">ファイル名またはファイルパス</param>
-    /// <returns>正規化された重複判定キー（空文字の場合は判定不可）</returns>
+    /// <returns>正規化された重複判定キー</returns>
     internal static string NormalizeTrackDuplicateKey(string? fileNameOrPath)
-    {
-        if (string.IsNullOrWhiteSpace(fileNameOrPath))
-        {
-            return string.Empty;
-        }
-
-        string? nameWithoutExt = Path.GetFileNameWithoutExtension(fileNameOrPath);
-        return string.IsNullOrWhiteSpace(nameWithoutExt) ? string.Empty : nameWithoutExt.Trim();
-    }
+        => DeviceStorageClientBridge.StatelessService.NormalizeTrackDuplicateKey(fileNameOrPath);
 
     /// <summary>
     /// 指定ルートパスからの相対パスと拡張子除去済みファイル名を組み合わせた重複判定キーを生成します。
     /// </summary>
     /// <param name="rootPath">走査基準フォルダパス</param>
     /// <param name="fullFilePath">デバイス上のフルファイルパス</param>
-    /// <returns>正規化された相対パス基準キー（例: Artist\Album\01_Song または 01_Song）</returns>
+    /// <returns>正規化された相対パス基準キー</returns>
     internal static string BuildDeviceRelativeDuplicateKey(string rootPath, string fullFilePath)
-    {
-        string fileKey = NormalizeTrackDuplicateKey(fullFilePath);
-        if (string.IsNullOrEmpty(fileKey))
-        {
-            return string.Empty;
-        }
-
-        string normalizedRoot = (rootPath ?? string.Empty).Replace('/', '\\').TrimEnd('\\');
-        string normalizedFull = (fullFilePath ?? string.Empty).Replace('/', '\\');
-        string relativeDir = string.Empty;
-
-        int lastSep = normalizedFull.LastIndexOf('\\');
-        if (lastSep >= 0)
-        {
-            string fullDir = normalizedFull.Substring(0, lastSep).TrimEnd('\\');
-            if (string.IsNullOrEmpty(normalizedRoot))
-            {
-                relativeDir = fullDir.TrimStart('\\');
-            }
-            else if (fullDir.StartsWith(normalizedRoot, StringComparison.OrdinalIgnoreCase)
-                && (fullDir.Length == normalizedRoot.Length || fullDir[normalizedRoot.Length] == '\\'))
-            {
-                relativeDir = fullDir.Substring(normalizedRoot.Length).TrimStart('\\');
-            }
-        }
-
-        return string.IsNullOrEmpty(relativeDir) ? fileKey : $"{relativeDir}\\{fileKey}";
-    }
+        => DeviceStorageClientBridge.StatelessService.BuildDeviceRelativeDuplicateKey(rootPath, fullFilePath);
 
     /// <summary>
-    /// トラックの転送先階層（代表Artist\Album\ファイル名）に対応する重複判定キーを生成します。
+    /// トラックの転送先階層に対応する重複判定キーを生成します。
     /// </summary>
     /// <param name="track">対象トラック</param>
-    /// <param name="representativeArtist">所属アルバムの代表アーティスト名（省略時は Track.AlbumArtist 優先、未設定時は Track.Artist を使用）</param>
-    /// <param name="representativeAlbum">所属アルバム名（省略時は Track.Album を使用）</param>
-    /// <returns>相対パス基準の重複判定キー（ファイル名が空の場合は空文字）</returns>
+    /// <param name="representativeArtist">所属アルバムの代表アーティスト名</param>
+    /// <param name="representativeAlbum">所属アルバム名</param>
+    /// <returns>相対パス基準の重複判定キー</returns>
     internal static string BuildExpectedTrackRelativeKey(
         Track track,
         string? representativeArtist = null,
         string? representativeAlbum = null)
-    {
-        string fileKey = NormalizeTrackDuplicateKey(track.FilePath);
-        if (string.IsNullOrEmpty(fileKey))
-        {
-            return string.Empty;
-        }
-
-        string effectiveArtist = ResolveEffectiveDestinationArtist(track, representativeArtist);
-        string effectiveAlbum = ResolveEffectiveDestinationAlbum(track, representativeAlbum);
-        string artist = SanitizeFileName(effectiveArtist);
-        string album = SanitizeFileName(effectiveAlbum);
-        return $"{artist}\\{album}\\{fileKey}";
-    }
+        => DeviceStorageClientBridge.StatelessService.BuildExpectedTrackRelativeKey(track, representativeArtist, representativeAlbum);
 
     /// <summary>
-    /// トラックの正規化済み転送先キー（代表アーティスト配下・禁止文字 _ 置換）に加え、旧フォルダ名規則（禁止文字除去・末尾ピリオド保持）および旧配置（曲別アーティスト配下）の互換キーを列挙します。
+    /// トラックの正規化済み転送先キーおよび旧配置互換キーを列挙します。
     /// </summary>
     /// <param name="track">対象トラック</param>
-    /// <param name="representativeArtist">所属アルバムの代表アーティスト名（省略時は Track.AlbumArtist 優先、未設定時は Track.Artist を使用）</param>
-    /// <param name="representativeAlbum">所属アルバム名（省略時は Track.Album を使用）</param>
+    /// <param name="representativeArtist">所属アルバムの代表アーティスト名</param>
+    /// <param name="representativeAlbum">所属アルバム名</param>
     /// <returns>照合対象となる相対パス基準キー一覧</returns>
     internal static IReadOnlyList<string> BuildExpectedTrackRelativeKeys(
         Track track,
         string? representativeArtist = null,
         string? representativeAlbum = null)
-    {
-        string fileKey = NormalizeTrackDuplicateKey(track.FilePath);
-        if (string.IsNullOrEmpty(fileKey))
-        {
-            return Array.Empty<string>();
-        }
-
-        var candidateDirs = BuildTrackCandidateDirectories(track, representativeArtist, representativeAlbum);
-        var keys = new List<string>(candidateDirs.Count);
-        foreach (var (artistFolder, albumFolder) in candidateDirs)
-        {
-            keys.Add($"{artistFolder}\\{albumFolder}\\{fileKey}");
-        }
-
-        return keys;
-    }
+        => DeviceStorageClientBridge.StatelessService.BuildExpectedTrackRelativeKeys(track, representativeArtist, representativeAlbum);
 
     /// <summary>
-    /// トラックの新配置（代表アーティスト配下・禁止文字 _ 置換）および互換配置（旧禁止文字除去・旧末尾ピリオド保持・旧曲別アーティスト配下）の候補フォルダ一覧を重複なく生成します。
+    /// トラックの新配置および互換配置の候補フォルダ一覧を生成します。
     /// </summary>
     /// <param name="track">対象トラック</param>
-    /// <param name="representativeArtist">所属アルバムの代表アーティスト名（省略可）</param>
-    /// <param name="representativeAlbum">所属アルバム名（省略可）</param>
-    /// <returns>候補となる (アーティストフォルダ名, アルバムフォルダ名) の一覧（先頭が正規の新配置）</returns>
+    /// <param name="representativeArtist">所属アルバムの代表アーティスト名</param>
+    /// <param name="representativeAlbum">所属アルバム名</param>
+    /// <returns>候補フォルダ一覧</returns>
     internal static IReadOnlyList<(string ArtistFolder, string AlbumFolder)> BuildTrackCandidateDirectories(
         Track track,
         string? representativeArtist = null,
         string? representativeAlbum = null)
-    {
-        var entries = BuildClassifiedTrackCandidateDirectories(track, representativeArtist, representativeAlbum);
-        var result = new List<(string ArtistFolder, string AlbumFolder)>(entries.Count);
-        foreach (var entry in entries)
-        {
-            result.Add((entry.ArtistFolder, entry.AlbumFolder));
-        }
-
-        return result;
-    }
-
-    private readonly record struct TrackCandidateDirectory(
-        string ArtistFolder,
-        string AlbumFolder,
-        bool IsCanonical,
-        bool IsLegacyPerformer)
-    {
-        public string DirectoryKey => $"{ArtistFolder}\\{AlbumFolder}";
-    }
-
-    private readonly record struct PrimaryDirectoryOwnerMaps(
-        Dictionary<string, HashSet<Album>> CanonicalOwnersByDir,
-        Dictionary<string, HashSet<Album>> RepresentativeOwnersByDir);
-
-    private readonly record struct TrackDestinationMetadata(Album? OwnerAlbum, string RepresentativeArtist, string RepresentativeAlbum);
-
-    private static List<TrackCandidateDirectory> BuildClassifiedTrackCandidateDirectories(
-        Track track,
-        string? representativeArtist,
-        string? representativeAlbum)
-    {
-        var candidates = new List<TrackCandidateDirectory>(DirectorySanitizeModes.Length * 2);
-        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-
-        void AddCandidate(string artistFolder, string albumFolder, bool isCanonical, bool isLegacyPerformer)
-        {
-            if (string.IsNullOrWhiteSpace(artistFolder) || string.IsNullOrWhiteSpace(albumFolder))
-            {
-                return;
-            }
-
-            string key = $"{artistFolder}\\{albumFolder}";
-            if (seen.Add(key))
-            {
-                candidates.Add(new TrackCandidateDirectory(artistFolder, albumFolder, isCanonical, isLegacyPerformer));
-            }
-        }
-
-        string effectiveArtist = ResolveEffectiveDestinationArtist(track, representativeArtist);
-        string effectiveAlbum = ResolveEffectiveDestinationAlbum(track, representativeAlbum);
-
-        // 1. 代表アーティスト配下（先頭が新規則の正規新配置、続いて旧禁止文字除去・旧末尾ピリオド保持互換）
-        foreach (var (replaceWithUnderscore, trimTrailingDots, isCanonical) in DirectorySanitizeModes)
-        {
-            AddCandidate(
-                SanitizeFileNameCore(effectiveArtist, replaceWithUnderscore, trimTrailingDots),
-                SanitizeFileNameCore(effectiveAlbum, replaceWithUnderscore, trimTrailingDots),
-                isCanonical: isCanonical,
-                isLegacyPerformer: false);
-        }
-
-        // 2. 旧配置（曲別アーティスト配下・新旧サニタイズ互換）
-        foreach (var (replaceWithUnderscore, trimTrailingDots, _) in DirectorySanitizeModes)
-        {
-            AddCandidate(
-                SanitizeFileNameCore(track.Artist, replaceWithUnderscore, trimTrailingDots),
-                SanitizeFileNameCore(track.Album, replaceWithUnderscore, trimTrailingDots),
-                isCanonical: false,
-                isLegacyPerformer: true);
-        }
-
-        return candidates;
-    }
-
-    private static PrimaryDirectoryOwnerMaps BuildPrimaryDirectoryOwnerMap(
-        IReadOnlyList<Album> albums,
-        IReadOnlyDictionary<AudioEffector.Domain.ValueObjects.TrackId, ResolvedAlbumIdentity>? fallbackIdentities)
-    {
-        var canonicalOwnersByDir = new Dictionary<string, HashSet<Album>>(StringComparer.OrdinalIgnoreCase);
-        var representativeOwnersByDir = new Dictionary<string, HashSet<Album>>(StringComparer.OrdinalIgnoreCase);
-
-        static void RegisterOwner(
-            Dictionary<string, HashSet<Album>> map,
-            string artistFolder,
-            string albumFolder,
-            Album ownerAlbum)
-        {
-            if (string.IsNullOrWhiteSpace(artistFolder) || string.IsNullOrWhiteSpace(albumFolder))
-            {
-                return;
-            }
-
-            string dirKey = $"{artistFolder}\\{albumFolder}";
-            if (!map.TryGetValue(dirKey, out var owners))
-            {
-                owners = new HashSet<Album>(ReferenceEqualityComparer.Instance);
-                map[dirKey] = owners;
-            }
-
-            owners.Add(ownerAlbum);
-        }
-
-        void RegisterAlbumModes(string repArtist, string repAlbum, Album ownerAlbum)
-        {
-            foreach (var (replaceWithUnderscore, trimTrailingDots, isCanonical) in DirectorySanitizeModes)
-            {
-                string artistFolder = SanitizeFileNameCore(repArtist, replaceWithUnderscore, trimTrailingDots);
-                string albumFolder = SanitizeFileNameCore(repAlbum, replaceWithUnderscore, trimTrailingDots);
-                if (isCanonical)
-                {
-                    RegisterOwner(canonicalOwnersByDir, artistFolder, albumFolder, ownerAlbum);
-                }
-
-                RegisterOwner(representativeOwnersByDir, artistFolder, albumFolder, ownerAlbum);
-            }
-        }
-
-        foreach (var album in albums)
-        {
-            if (album.Tracks == null || album.Tracks.Count == 0)
-            {
-                continue;
-            }
-
-            if (!string.IsNullOrWhiteSpace(album.Artist) && !string.IsNullOrWhiteSpace(album.Title))
-            {
-                RegisterAlbumModes(album.Artist.Trim(), album.Title.Trim(), album);
-                continue;
-            }
-
-            foreach (var track in album.Tracks)
-            {
-                string repArtist = ResolveAlbumRepresentativeArtist(album, track, fallbackIdentities);
-                string repAlbum = ResolveEffectiveDestinationAlbum(track, album.Title);
-                RegisterAlbumModes(repArtist, repAlbum, album);
-            }
-        }
-
-        return new PrimaryDirectoryOwnerMaps(canonicalOwnersByDir, representativeOwnersByDir);
-    }
-
-    private static List<(string ArtistFolder, string AlbumFolder)> ResolveEffectiveCandidateDirectories(
-        Track track,
-        Album? ownerAlbum,
-        string? representativeArtist,
-        string? representativeAlbum,
-        PrimaryDirectoryOwnerMaps? primaryDirOwners)
-    {
-        var classified = BuildClassifiedTrackCandidateDirectories(track, representativeArtist, representativeAlbum);
-        var result = new List<(string ArtistFolder, string AlbumFolder)>(classified.Count);
-
-        foreach (var candidate in classified)
-        {
-            if (!candidate.IsCanonical && primaryDirOwners.HasValue)
-            {
-                var maps = primaryDirOwners.Value;
-                if (maps.CanonicalOwnersByDir.TryGetValue(candidate.DirectoryKey, out var canonicalOwners)
-                    && IsOwnedByAnotherAlbum(canonicalOwners, ownerAlbum))
-                {
-                    // 別アルバムの正規新配置ディレクトリと衝突する互換候補は誤判定防止のため除外
-                    continue;
-                }
-
-                if (candidate.IsLegacyPerformer
-                    && maps.RepresentativeOwnersByDir.TryGetValue(candidate.DirectoryKey, out var repOwners)
-                    && IsOwnedByAnotherAlbum(repOwners, ownerAlbum))
-                {
-                    // 別アルバムの代表アーティスト配置ディレクトリと衝突する旧曲別配置候補は誤判定防止のため除外
-                    continue;
-                }
-            }
-
-            result.Add((candidate.ArtistFolder, candidate.AlbumFolder));
-        }
-
-        return result;
-    }
-
-    private static bool IsOwnedByAnotherAlbum(HashSet<Album> owners, Album? currentAlbum)
-    {
-        if (currentAlbum == null)
-        {
-            return owners.Count > 0;
-        }
-
-        foreach (var owner in owners)
-        {
-            if (!ReferenceEquals(owner, currentAlbum))
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    private static string ResolveEffectiveDestinationArtist(Track track, string? representativeArtist)
-    {
-        if (!string.IsNullOrWhiteSpace(representativeArtist))
-        {
-            return representativeArtist.Trim();
-        }
-
-        if (!string.IsNullOrWhiteSpace(track.AlbumArtist))
-        {
-            return track.AlbumArtist.Trim();
-        }
-
-        return track.Artist;
-    }
-
-    private static string ResolveEffectiveDestinationAlbum(Track track, string? representativeAlbum)
-    {
-        if (!string.IsNullOrWhiteSpace(representativeAlbum))
-        {
-            return representativeAlbum.Trim();
-        }
-
-        return track.Album;
-    }
-
-    private static string ResolveAlbumRepresentativeArtist(
-        Album album,
-        Track track,
-        IReadOnlyDictionary<AudioEffector.Domain.ValueObjects.TrackId, ResolvedAlbumIdentity>? fallbackIdentities)
-    {
-        if (!string.IsNullOrWhiteSpace(album.Artist))
-        {
-            return album.Artist.Trim();
-        }
-
-        if (fallbackIdentities != null && fallbackIdentities.TryGetValue(track.Id, out var identity) && !string.IsNullOrWhiteSpace(identity.AlbumArtist))
-        {
-            return identity.AlbumArtist;
-        }
-
-        return ResolveEffectiveDestinationArtist(track, representativeArtist: null);
-    }
-
-    private static IReadOnlyDictionary<AudioEffector.Domain.ValueObjects.TrackId, ResolvedAlbumIdentity>? BuildFallbackAlbumIdentitiesIfNeeded(
-        IReadOnlyList<Album> albums)
-    {
-        List<Track>? tracksNeedingResolution = null;
-        foreach (var album in albums)
-        {
-            if (string.IsNullOrWhiteSpace(album.Artist) && album.Tracks != null && album.Tracks.Count > 0)
-            {
-                tracksNeedingResolution ??= new List<Track>();
-                tracksNeedingResolution.AddRange(album.Tracks);
-            }
-        }
-
-        return tracksNeedingResolution != null ? AlbumGroupingResolver.Resolve(tracksNeedingResolution) : null;
-    }
-
-    private static Dictionary<Track, TrackDestinationMetadata> BuildTrackDestinationMetadataMap(
-        IReadOnlyList<Album> albums,
-        IReadOnlyList<Track> tracksToTransfer,
-        IReadOnlyDictionary<AudioEffector.Domain.ValueObjects.TrackId, ResolvedAlbumIdentity>? fallbackIdentities)
-    {
-        var byReference = new Dictionary<Track, TrackDestinationMetadata>(ReferenceEqualityComparer.Instance);
-        var byTrackId = new Dictionary<AudioEffector.Domain.ValueObjects.TrackId, TrackDestinationMetadata>();
-        var byFilePath = new Dictionary<string, TrackDestinationMetadata>(StringComparer.OrdinalIgnoreCase);
-
-        foreach (var album in albums)
-        {
-            if (album.Tracks == null)
-            {
-                continue;
-            }
-
-            foreach (var track in album.Tracks)
-            {
-                string repArtist = ResolveAlbumRepresentativeArtist(album, track, fallbackIdentities);
-                string repAlbum = ResolveEffectiveDestinationAlbum(track, album.Title);
-                var metadata = new TrackDestinationMetadata(album, repArtist, repAlbum);
-                byReference.TryAdd(track, metadata);
-                byTrackId.TryAdd(track.Id, metadata);
-                if (!string.IsNullOrWhiteSpace(track.FilePath))
-                {
-                    byFilePath.TryAdd(track.FilePath, metadata);
-                }
-            }
-        }
-
-        var result = new Dictionary<Track, TrackDestinationMetadata>(ReferenceEqualityComparer.Instance);
-        List<Track>? unmappedTracks = null;
-        foreach (var track in tracksToTransfer)
-        {
-            if (byReference.TryGetValue(track, out var metadata)
-                || byTrackId.TryGetValue(track.Id, out metadata)
-                || (!string.IsNullOrWhiteSpace(track.FilePath) && byFilePath.TryGetValue(track.FilePath, out metadata)))
-            {
-                result.TryAdd(track, metadata);
-            }
-            else
-            {
-                unmappedTracks ??= new List<Track>();
-                unmappedTracks.Add(track);
-            }
-        }
-
-        if (unmappedTracks != null)
-        {
-            var resolved = AlbumGroupingResolver.Resolve(unmappedTracks);
-            foreach (var track in unmappedTracks)
-            {
-                string repArtist = resolved.TryGetValue(track.Id, out var identity) && !string.IsNullOrWhiteSpace(identity.AlbumArtist)
-                    ? identity.AlbumArtist
-                    : ResolveEffectiveDestinationArtist(track, representativeArtist: null);
-                result.TryAdd(track, new TrackDestinationMetadata(null, repArtist, track.Album));
-            }
-        }
-
-        return result;
-    }
+        => DeviceStorageClientBridge.StatelessService.BuildTrackCandidateDirectories(track, representativeArtist, representativeAlbum);
 
     /// <summary>
-    /// PCライブラリ内の楽曲から、転送先となり得る既知の「アーティストフォルダ -> アルバムフォルダ集合」マップを構築します。
-    /// 機器ルート選択時に全階層再帰走査を避けつつ既知の転送先（代表アーティスト新配置および曲別アーティスト旧配置）のみを照合するために使用します。
+    /// PCライブラリ内の楽曲から既知の転送先フォルダマップを構築します。
     /// </summary>
     /// <param name="albums">対象アルバム一覧</param>
-    /// <returns>アーティストフォルダ名をキー、配下の候補アルバムフォルダ名集合を値とするマップ</returns>
+    /// <returns>既知フォルダマップ</returns>
     internal static Dictionary<string, HashSet<string>> CollectKnownTrackFolderTargets(IReadOnlyList<Album> albums)
-    {
-        var targets = new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase);
-        var fallbackIdentities = BuildFallbackAlbumIdentitiesIfNeeded(albums);
-        var primaryDirOwners = BuildPrimaryDirectoryOwnerMap(albums, fallbackIdentities);
-
-        static void AddTarget(Dictionary<string, HashSet<string>> map, string artistFolder, string albumFolder)
-        {
-            if (string.IsNullOrWhiteSpace(artistFolder) || string.IsNullOrWhiteSpace(albumFolder))
-            {
-                return;
-            }
-
-            if (!map.TryGetValue(artistFolder, out var albumFolders))
-            {
-                albumFolders = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-                map[artistFolder] = albumFolders;
-            }
-
-            albumFolders.Add(albumFolder);
-        }
-
-        foreach (var album in albums)
-        {
-            if (album.Tracks == null)
-            {
-                continue;
-            }
-
-            foreach (var track in album.Tracks)
-            {
-                string repArtist = ResolveAlbumRepresentativeArtist(album, track, fallbackIdentities);
-                string repAlbum = ResolveEffectiveDestinationAlbum(track, album.Title);
-                foreach (var (artistFolder, albumFolder) in ResolveEffectiveCandidateDirectories(track, album, repArtist, repAlbum, primaryDirOwners))
-                {
-                    AddTarget(targets, artistFolder, albumFolder);
-                }
-            }
-        }
-
-        return targets;
-    }
+        => DeviceStorageClientBridge.StatelessService.CollectKnownTrackFolderTargets(albums);
 
     /// <summary>
     /// 指定パスがデバイスのルートディレクトリ直下であるかを判定します。
-    /// ルート直下での不要な全階層再帰スキャンを防止するために使用します。
     /// </summary>
     /// <param name="device">対象デバイス</param>
-    /// <param name="path">判定対象のディレクトリパス</param>
-    /// <returns>ルートディレクトリ直下の場合はtrue、それ以外はfalse</returns>
+    /// <param name="path">判定対象パス</param>
+    /// <returns>ルートディレクトリ直下の場合は true</returns>
     internal static bool IsDeviceRootPath(MainViewModel.DeviceViewModel device, string path)
-    {
-        if (string.IsNullOrWhiteSpace(path))
-        {
-            return true;
-        }
-
-        string normalizedPath = path.Trim().TrimEnd('\\', '/');
-        if (device.Type == MainViewModel.DeviceType.MTP)
-        {
-            return string.IsNullOrEmpty(normalizedPath);
-        }
-
-        string normalizedRoot = (device.RootPath ?? string.Empty).Trim().TrimEnd('\\', '/');
-        return string.Equals(normalizedPath, normalizedRoot, StringComparison.OrdinalIgnoreCase);
-    }
+        => DeviceStorageClientBridge.StatelessService.IsDeviceRootPath(
+            DeviceStorageClientBridge.ToKind(device.Type),
+            device.RootPath,
+            path);
 
     /// <summary>
     /// ファイルシステム上の指定フォルダ配下にある音声ファイルの重複判定インデックスを構築します。
     /// </summary>
     /// <param name="rootPath">走査対象のルートパス</param>
-    /// <param name="recursive">サブフォルダを再帰走査する場合はtrue</param>
+    /// <param name="recursive">サブフォルダを再帰走査する場合は true</param>
     /// <param name="cancellationToken">キャンセルトークン</param>
-    /// <returns>正規化された重複判定キーのセット</returns>
+    /// <returns>重複判定キーセット</returns>
     internal static HashSet<string> BuildFileSystemAudioIndex(
         string rootPath,
         bool recursive,
         CancellationToken cancellationToken = default)
-        => BuildFileSystemAudioIndex(rootPath, recursive, knownTargetFolders: null, cancellationToken);
+        => BuildFileSystemAudioIndex(rootPath, recursive, knownTargetFolders: null, fileSystemService: null, cancellationToken);
 
     /// <summary>
     /// ファイルシステム上の指定フォルダ配下にある音声ファイルの重複判定インデックスを構築します。
     /// </summary>
     /// <param name="rootPath">走査対象のルートパス</param>
-    /// <param name="recursive">サブフォルダを再帰走査する場合はtrue</param>
-    /// <param name="knownTargetFolders">非再帰走査（ルート選択時）に限定照合する既知のアーティスト／アルバムフォルダマップ（省略時は直下のみ）</param>
+    /// <param name="recursive">サブフォルダを再帰走査する場合は true</param>
+    /// <param name="knownTargetFolders">非再帰時の既知フォルダマップ</param>
     /// <param name="cancellationToken">キャンセルトークン</param>
-    /// <returns>正規化された重複判定キーのセット</returns>
+    /// <returns>重複判定キーセット</returns>
     internal static HashSet<string> BuildFileSystemAudioIndex(
         string rootPath,
         bool recursive,
@@ -1431,14 +915,14 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
         => BuildFileSystemAudioIndex(rootPath, recursive, knownTargetFolders, fileSystemService: null, cancellationToken);
 
     /// <summary>
-    /// ファイルシステム上の指定フォルダ配下にある音声ファイルの重複判定インデックスを構築します（ファイルシステムサービス差し替え対応）。
+    /// ファイルシステム上の指定フォルダ配下にある音声ファイルの重複判定インデックスを構築します。
     /// </summary>
     /// <param name="rootPath">走査対象のルートパス</param>
-    /// <param name="recursive">サブフォルダを再帰走査する場合はtrue</param>
-    /// <param name="knownTargetFolders">非再帰走査（ルート選択時）に限定照合する既知のアーティスト／アルバムフォルダマップ（省略時は直下のみ）</param>
-    /// <param name="fileSystemService">ファイルシステム操作サービス（任意）</param>
+    /// <param name="recursive">サブフォルダを再帰走査する場合は true</param>
+    /// <param name="knownTargetFolders">非再帰時の既知フォルダマップ</param>
+    /// <param name="fileSystemService">ファイルシステム操作サービス</param>
     /// <param name="cancellationToken">キャンセルトークン</param>
-    /// <returns>正規化された重複判定キーのセット</returns>
+    /// <returns>重複判定キーセット</returns>
     internal static HashSet<string> BuildFileSystemAudioIndex(
         string rootPath,
         bool recursive,
@@ -1447,149 +931,22 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
         CancellationToken cancellationToken = default)
     {
         var fs = fileSystemService ?? DefaultFileSystemService.Instance;
-        var index = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        if (string.IsNullOrWhiteSpace(rootPath) || !fs.DirectoryExists(rootPath))
-        {
-            return index;
-        }
-
-        if (!recursive)
-        {
-            IndexFileSystemDirectoryFiles(rootPath, rootPath, index, fs, cancellationToken);
-            if (knownTargetFolders != null && knownTargetFolders.Count > 0)
-            {
-                IndexKnownFileSystemTargetFolders(rootPath, knownTargetFolders, index, fs, cancellationToken);
-            }
-
-            return index;
-        }
-
-        var pendingDirs = new Stack<string>();
-        pendingDirs.Push(rootPath);
-
-        while (pendingDirs.Count > 0)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            string dir = pendingDirs.Pop();
-
-            IndexFileSystemDirectoryFiles(rootPath, dir, index, fs, cancellationToken);
-
-            try
-            {
-                foreach (var subDir in fs.EnumerateDirectories(dir))
-                {
-                    cancellationToken.ThrowIfCancellationRequested();
-                    pendingDirs.Push(subDir);
-                }
-            }
-            catch (OperationCanceledException)
-            {
-                throw;
-            }
-            catch (Exception ex)
-            {
-                System.Diagnostics.Debug.WriteLine($"Error enumerating subdirectories in {dir}: {ex.Message}");
-            }
-        }
-
-        return index;
-    }
-
-    private static void IndexFileSystemDirectoryFiles(
-        string rootPath,
-        string dir,
-        HashSet<string> index,
-        IFileSystemService fs,
-        CancellationToken cancellationToken)
-    {
-        try
-        {
-            foreach (var file in fs.EnumerateFiles(dir))
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                string ext = Path.GetExtension(file);
-                if (!SupportedAudioExtensions.Contains(ext))
-                {
-                    continue;
-                }
-
-                string key = BuildDeviceRelativeDuplicateKey(rootPath, file);
-                if (!string.IsNullOrEmpty(key))
-                {
-                    index.Add(key);
-                }
-            }
-        }
-        catch (OperationCanceledException)
-        {
-            throw;
-        }
-        catch (Exception ex)
-        {
-            System.Diagnostics.Debug.WriteLine($"Error enumerating files in {dir}: {ex.Message}");
-        }
-    }
-
-    private static void IndexKnownFileSystemTargetFolders(
-        string rootPath,
-        IReadOnlyDictionary<string, HashSet<string>> knownTargetFolders,
-        HashSet<string> index,
-        IFileSystemService fs,
-        CancellationToken cancellationToken)
-    {
-        try
-        {
-            foreach (var artistDir in fs.EnumerateDirectories(rootPath))
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                string artistFolderName = GetDirectoryLeafName(artistDir);
-                if (!knownTargetFolders.TryGetValue(artistFolderName, out var expectedAlbums))
-                {
-                    continue;
-                }
-
-                try
-                {
-                    foreach (var albumDir in fs.EnumerateDirectories(artistDir))
-                    {
-                        cancellationToken.ThrowIfCancellationRequested();
-                        string albumFolderName = GetDirectoryLeafName(albumDir);
-                        if (!expectedAlbums.Contains(albumFolderName))
-                        {
-                            continue;
-                        }
-
-                        IndexFileSystemDirectoryFiles(rootPath, albumDir, index, fs, cancellationToken);
-                    }
-                }
-                catch (OperationCanceledException)
-                {
-                    throw;
-                }
-                catch (Exception ex)
-                {
-                    System.Diagnostics.Debug.WriteLine($"Error enumerating known artist directory {artistDir}: {ex.Message}");
-                }
-            }
-        }
-        catch (OperationCanceledException)
-        {
-            throw;
-        }
-        catch (Exception ex)
-        {
-            System.Diagnostics.Debug.WriteLine($"Error enumerating root directories in {rootPath}: {ex.Message}");
-        }
+        var tempService = DeviceStorageClientBridge.CreateService(null, null, null, fs);
+        var client = tempService.CreateDeviceStorageClient(
+            new ConnectedDeviceDescriptor(string.Empty, string.Empty, ConnectedDeviceKind.FileSystem, rootPath));
+        return client != null
+            ? tempService.BuildDeviceAudioIndex(client, rootPath, recursive, knownTargetFolders, cancellationToken)
+            : new HashSet<string>(StringComparer.OrdinalIgnoreCase);
     }
 
     /// <summary>
     /// MTP デバイスの指定フォルダ配下にある音声ファイルの重複判定インデックスを構築します。
     /// </summary>
-    /// <param name="mtpDevice">接続済みのMTPデバイス</param>
+    /// <param name="mtpDevice">接続済みの MTP デバイス</param>
     /// <param name="rootPath">走査対象のルートパス</param>
-    /// <param name="recursive">サブフォルダを再帰走査する場合はtrue</param>
+    /// <param name="recursive">サブフォルダを再帰走査する場合は true</param>
     /// <param name="cancellationToken">キャンセルトークン</param>
-    /// <returns>正規化された重複判定キーのセット</returns>
+    /// <returns>重複判定キーセット</returns>
     internal static HashSet<string> BuildMtpAudioIndex(
         MediaDevice mtpDevice,
         string rootPath,
@@ -1605,14 +962,14 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
     }
 
     /// <summary>
-    /// 抽象化された MTP デバイスクライアントを用いて、指定フォルダ配下の音声ファイル重複判定インデックスを構築します。
+    /// 抽象化された MTP デバイスクライアントを用いて重複判定インデックスを構築します。
     /// </summary>
-    /// <param name="mtpClient">接続済みのMTPデバイスクライアント</param>
+    /// <param name="mtpClient">接続済みの MTP デバイスクライアント</param>
     /// <param name="rootPath">走査対象のルートパス</param>
-    /// <param name="recursive">サブフォルダを再帰走査する場合はtrue</param>
-    /// <param name="knownTargetFolders">非再帰走査（ルート選択時）に限定照合する既知のアーティスト／アルバムフォルダマップ（省略時は直下のみ）</param>
+    /// <param name="recursive">サブフォルダを再帰走査する場合は true</param>
+    /// <param name="knownTargetFolders">非再帰時の既知フォルダマップ</param>
     /// <param name="cancellationToken">キャンセルトークン</param>
-    /// <returns>正規化された重複判定キーのセット</returns>
+    /// <returns>重複判定キーセット</returns>
     internal static HashSet<string> BuildMtpAudioIndex(
         IMtpDeviceClient mtpClient,
         string rootPath,
@@ -1620,188 +977,33 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
         IReadOnlyDictionary<string, HashSet<string>>? knownTargetFolders = null,
         CancellationToken cancellationToken = default)
     {
-        var index = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        if (mtpClient == null || !mtpClient.IsConnected || string.IsNullOrWhiteSpace(rootPath))
+        if (mtpClient == null)
         {
-            return index;
+            return new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         }
 
-        if (!recursive)
-        {
-            IndexMtpDirectoryFiles(mtpClient, rootPath, rootPath, index, cancellationToken);
-            if (knownTargetFolders != null && knownTargetFolders.Count > 0)
-            {
-                IndexKnownMtpTargetFolders(mtpClient, rootPath, knownTargetFolders, index, cancellationToken);
-            }
-
-            return index;
-        }
-
-        var pendingDirs = new Stack<string>();
-        pendingDirs.Push(rootPath);
-
-        while (pendingDirs.Count > 0)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            string dir = pendingDirs.Pop();
-
-            IndexMtpDirectoryFiles(mtpClient, rootPath, dir, index, cancellationToken);
-
-            try
-            {
-                foreach (var subDir in mtpClient.GetDirectories(dir))
-                {
-                    cancellationToken.ThrowIfCancellationRequested();
-                    pendingDirs.Push(subDir);
-                }
-            }
-            catch (OperationCanceledException)
-            {
-                throw;
-            }
-            catch (Exception ex)
-            {
-                System.Diagnostics.Debug.WriteLine($"Error enumerating MTP subdirectories in {dir}: {ex.Message}");
-            }
-        }
-
-        return index;
-    }
-
-    private static void IndexMtpDirectoryFiles(
-        IMtpDeviceClient mtpClient,
-        string rootPath,
-        string dir,
-        HashSet<string> index,
-        CancellationToken cancellationToken)
-    {
-        try
-        {
-            foreach (var file in mtpClient.GetFiles(dir))
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                string ext = Path.GetExtension(file);
-                if (!SupportedAudioExtensions.Contains(ext))
-                {
-                    continue;
-                }
-
-                string key = BuildDeviceRelativeDuplicateKey(rootPath, file);
-                if (!string.IsNullOrEmpty(key))
-                {
-                    index.Add(key);
-                }
-            }
-        }
-        catch (OperationCanceledException)
-        {
-            throw;
-        }
-        catch (Exception ex)
-        {
-            System.Diagnostics.Debug.WriteLine($"Error enumerating MTP files in {dir}: {ex.Message}");
-        }
-    }
-
-    private static void IndexKnownMtpTargetFolders(
-        IMtpDeviceClient mtpClient,
-        string rootPath,
-        IReadOnlyDictionary<string, HashSet<string>> knownTargetFolders,
-        HashSet<string> index,
-        CancellationToken cancellationToken)
-    {
-        try
-        {
-            foreach (var artistDir in mtpClient.GetDirectories(rootPath))
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                string artistFolderName = GetDirectoryLeafName(artistDir);
-                if (!knownTargetFolders.TryGetValue(artistFolderName, out var expectedAlbums))
-                {
-                    continue;
-                }
-
-                try
-                {
-                    foreach (var albumDir in mtpClient.GetDirectories(artistDir))
-                    {
-                        cancellationToken.ThrowIfCancellationRequested();
-                        string albumFolderName = GetDirectoryLeafName(albumDir);
-                        if (!expectedAlbums.Contains(albumFolderName))
-                        {
-                            continue;
-                        }
-
-                        IndexMtpDirectoryFiles(mtpClient, rootPath, albumDir, index, cancellationToken);
-                    }
-                }
-                catch (OperationCanceledException)
-                {
-                    throw;
-                }
-                catch (Exception ex)
-                {
-                    System.Diagnostics.Debug.WriteLine($"Error enumerating known MTP artist directory {artistDir}: {ex.Message}");
-                }
-            }
-        }
-        catch (OperationCanceledException)
-        {
-            throw;
-        }
-        catch (Exception ex)
-        {
-            System.Diagnostics.Debug.WriteLine($"Error enumerating MTP root directories in {rootPath}: {ex.Message}");
-        }
-    }
-
-    private static string GetDirectoryLeafName(string directoryPath)
-    {
-        if (string.IsNullOrWhiteSpace(directoryPath))
-        {
-            return string.Empty;
-        }
-
-        string trimmed = directoryPath.TrimEnd('\\', '/');
-        return Path.GetFileName(trimmed);
+        var client = DeviceStorageClientBridge.WrapMtpClient(mtpClient, DefaultFileSystemService.Instance);
+        return DeviceStorageClientBridge.StatelessService.BuildDeviceAudioIndex(
+            client,
+            rootPath,
+            recursive,
+            knownTargetFolders,
+            cancellationToken);
     }
 
     /// <summary>
     /// 構築したデバイスファイルインデックスを用いて、各トラック・アルバムの IsOnDevice 状態を一括反映します。
     /// </summary>
     /// <param name="albums">状態更新対象のアルバム一覧</param>
-    /// <param name="deviceFileKeys">デバイス上の正規化済み相対パス／ファイル名キーセット</param>
+    /// <param name="deviceFileKeys">デバイス上の重複判定キーセット</param>
     internal static void ApplyDeviceTrackIndex(IReadOnlyList<AlbumItemViewModel> albums, IReadOnlySet<string> deviceFileKeys)
     {
         var domainAlbums = albums.Select(a => a.Model).ToList();
-        var fallbackIdentities = BuildFallbackAlbumIdentitiesIfNeeded(domainAlbums);
-        var primaryDirOwners = BuildPrimaryDirectoryOwnerMap(domainAlbums, fallbackIdentities);
+        var onDeviceTracks = DeviceStorageClientBridge.StatelessService.EvaluateTracksOnDevice(domainAlbums, deviceFileKeys);
 
         foreach (var albumItem in albums)
         {
-            var album = albumItem.Model;
-            albumItem.ApplyTracksOnDeviceState(track =>
-            {
-                string fileKey = NormalizeTrackDuplicateKey(track.FilePath);
-                if (string.IsNullOrEmpty(fileKey))
-                {
-                    return false;
-                }
-
-                string repArtist = ResolveAlbumRepresentativeArtist(album, track, fallbackIdentities);
-                string repAlbum = ResolveEffectiveDestinationAlbum(track, album.Title);
-                foreach (var (artistFolder, albumFolder) in ResolveEffectiveCandidateDirectories(track, album, repArtist, repAlbum, primaryDirOwners))
-                {
-                    string relativeKey = $"{artistFolder}\\{albumFolder}\\{fileKey}";
-                    if (deviceFileKeys.Contains(relativeKey))
-                    {
-                        return true;
-                    }
-                }
-
-                // 指定フォルダ直下にフラット配置された既存音声ファイルとの照合フォールバック
-                return deviceFileKeys.Contains(fileKey);
-            });
+            albumItem.ApplyTracksOnDeviceState(track => onDeviceTracks.Contains(track));
         }
     }
 
@@ -1844,7 +1046,7 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
     /// <summary>
     /// 現在選択されている接続機器の空き容量・総容量を非同期で最新化します。
     /// </summary>
-    /// <param name="externalCancellationToken">外部キャンセルトークン</param>
+    /// <param name="externalCancellationToken">外部キャンセレーショントークン</param>
     /// <returns>非同期タスク</returns>
     internal async Task RefreshSelectedDeviceStorageAsync(CancellationToken externalCancellationToken = default)
     {
@@ -1874,11 +1076,23 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
 
         try
         {
-            var (hasInfo, totalBytes, freeBytes) = await Task.Run(() =>
+            DeviceStorageSpace space;
+            if (_customReadDeviceStorageSpace != null)
             {
-                ct.ThrowIfCancellationRequested();
-                return _readDeviceStorageSpace(device, currentPath);
-            }, ct);
+                var (hasInfo, totalBytes, freeBytes) = await Task.Run(() =>
+                {
+                    ct.ThrowIfCancellationRequested();
+                    return _customReadDeviceStorageSpace(device, currentPath);
+                }, ct);
+                space = new DeviceStorageSpace(hasInfo, totalBytes, freeBytes);
+            }
+            else
+            {
+                var client = DeviceStorageClientBridge.ResolveClient(_dataTransferService, device, _customResolveMtpClient, _fileSystemService);
+                space = client != null
+                    ? await _dataTransferService.GetDeviceStorageSpaceAsync(client, currentPath, ct)
+                    : DeviceStorageSpace.Empty;
+            }
 
             if (ct.IsCancellationRequested)
             {
@@ -1892,9 +1106,9 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
                     return;
                 }
 
-                if (hasInfo)
+                if (space.HasInfo)
                 {
-                    device.UpdateStorageSpace(totalBytes, freeBytes);
+                    device.UpdateStorageSpace(space.TotalBytes, space.FreeBytes);
                 }
                 else
                 {
@@ -1987,9 +1201,6 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
             return;
         }
 
-        // STA の UI スレッド（または STA 単体テストスレッド）に紐づく稼働中 Dispatcher のみを対象とする。
-        // スレッドプール（MTA）上で BitmapImage 等の DispatcherObject 生成により暗黙作成された非ポンプ Dispatcher や、
-        // 別スレッドの Application.Current.Dispatcher への誤ディスパッチを防止する。
         Dispatcher? dispatcher = !Thread.CurrentThread.IsThreadPoolThread
             && Thread.CurrentThread.GetApartmentState() == ApartmentState.STA
             ? Dispatcher.FromThread(Thread.CurrentThread)
@@ -2000,7 +1211,6 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
             return;
         }
 
-        // 同一フレーム内の複数回 CollectionChanged / PropertyChanged を 1 回の集計へコアレッシングする
         if (Interlocked.Exchange(ref _isSelectionSummaryPending, 1) == 0)
         {
             dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() =>
@@ -2043,85 +1253,6 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
 
         string capacityStatus = isInsufficientSpace ? "容量不足" : "空き十分";
         return $"選択中: {albumCount} アルバム, {trackCount} 曲 ({formattedSize} / {capacityStatus})";
-    }
-
-    private static (bool HasInfo, long TotalBytes, long FreeBytes) ReadDeviceStorageSpace(
-        MainViewModel.DeviceViewModel device,
-        string currentPath)
-    {
-        if (device.Type == MainViewModel.DeviceType.FileSystem && device.Drive != null)
-        {
-            try
-            {
-                if (device.Drive.IsReady && device.Drive.TotalSize > 0)
-                {
-                    return (true, device.Drive.TotalSize, device.Drive.AvailableFreeSpace);
-                }
-            }
-            catch (Exception ex)
-            {
-                System.Diagnostics.Debug.WriteLine($"Error reading filesystem drive space: {ex.Message}");
-            }
-
-            return (false, 0L, 0L);
-        }
-
-        if (device.Type == MainViewModel.DeviceType.MTP && device.MtpDevice != null && device.MtpDevice.IsConnected)
-        {
-            try
-            {
-                var drives = device.MtpDevice.GetDrives();
-                if (drives != null && drives.Length > 0)
-                {
-                    var normalizedPath = (currentPath ?? string.Empty).Replace('/', '\\').TrimStart('\\');
-                    var matchedDrive = !string.IsNullOrEmpty(normalizedPath)
-                        ? drives.FirstOrDefault(d =>
-                            !string.IsNullOrWhiteSpace(d.Name) &&
-                            normalizedPath.StartsWith(d.Name.Trim('\\'), StringComparison.OrdinalIgnoreCase))
-                        : null;
-
-                    if (matchedDrive != null && matchedDrive.TotalSize > 0)
-                    {
-                        return (true, matchedDrive.TotalSize, matchedDrive.AvailableFreeSpace);
-                    }
-
-                    long total = 0L;
-                    long free = 0L;
-                    foreach (var d in drives)
-                    {
-                        if (d.TotalSize > 0)
-                        {
-                            total += d.TotalSize;
-                            free += Math.Max(0L, d.AvailableFreeSpace);
-                        }
-                    }
-
-                    if (total > 0)
-                    {
-                        return (true, total, free);
-                    }
-                }
-            }
-            catch (Exception ex)
-            {
-                System.Diagnostics.Debug.WriteLine($"Error reading MTP storage info: {ex.Message}");
-            }
-        }
-
-        return (false, 0L, 0L);
-    }
-
-    private static void TryPopulateFileSystemStorage(MainViewModel.DeviceViewModel deviceVm)
-    {
-        var (hasInfo, totalBytes, freeBytes) = ReadDeviceStorageSpace(deviceVm, deviceVm.RootPath);
-        if (hasInfo)
-        {
-            deviceVm.UpdateStorageSpace(totalBytes, freeBytes);
-        }
-        else
-        {
-            deviceVm.ClearStorageSpace();
-        }
     }
 
     private long DefaultGetFileSizeBytes(string filePath)
@@ -2435,13 +1566,7 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
             return;
         }
 
-        string targetPath = CurrentDevicePath;
-        EnsureDefaultFoldersCacheLoaded()[deviceKey] = targetPath;
-        _settingsService?.UpdateSettings(settings =>
-        {
-            settings.DeviceDefaultTransferFolders[deviceKey] = targetPath;
-        });
-
+        _dataTransferService.SetDefaultTransferFolder(deviceKey, CurrentDevicePath);
         DefaultFolderStatusMessage = string.Empty;
         UpdateDefaultFolderState();
     }
@@ -2462,12 +1587,7 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
             return;
         }
 
-        EnsureDefaultFoldersCacheLoaded().Remove(deviceKey);
-        _settingsService?.UpdateSettings(settings =>
-        {
-            settings.DeviceDefaultTransferFolders.Remove(deviceKey);
-        });
-
+        _dataTransferService.ClearDefaultTransferFolder(deviceKey);
         DefaultFolderStatusMessage = string.Empty;
         UpdateDefaultFolderState();
     }
@@ -2493,7 +1613,7 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
     /// <param name="device">対象デバイス</param>
     /// <param name="fallbackRootPath">フォールバック先のルートパス</param>
     /// <param name="directoryExists">対象パスが存在するかを返す判定関数</param>
-    /// <param name="fellBackToRoot">登録済みフォルダが存在せずルートへフォールバックした場合はtrue</param>
+    /// <param name="fellBackToRoot">登録済みフォルダが存在せずルートへフォールバックした場合は true</param>
     /// <returns>初期遷移先ディレクトリパス</returns>
     internal string ResolveInitialDirectoryPath(
         MainViewModel.DeviceViewModel device,
@@ -2501,104 +1621,24 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
         Func<string, bool> directoryExists,
         out bool fellBackToRoot)
     {
-        fellBackToRoot = false;
-        string savedPath = GetSavedDefaultFolder(device);
-        if (string.IsNullOrWhiteSpace(savedPath))
-        {
-            return fallbackRootPath;
-        }
-
-        try
-        {
-            if (directoryExists(savedPath))
-            {
-                return savedPath;
-            }
-        }
-        catch
-        {
-            // 存在確認に失敗した場合は安全にルートへフォールバック
-        }
-
-        fellBackToRoot = true;
-        return fallbackRootPath;
-    }
-
-    private Dictionary<string, string> EnsureDefaultFoldersCacheLoaded()
-    {
-        if (_defaultFoldersCache != null)
-        {
-            return _defaultFoldersCache;
-        }
-
-        var loaded = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        if (_settingsService != null)
-        {
-            try
-            {
-                var settings = _settingsService.LoadSettings();
-                foreach (var kv in settings.DeviceDefaultTransferFolders)
-                {
-                    if (!string.IsNullOrWhiteSpace(kv.Key) && !string.IsNullOrWhiteSpace(kv.Value))
-                    {
-                        loaded[kv.Key] = kv.Value;
-                    }
-                }
-            }
-            catch (Exception ex)
-            {
-                System.Diagnostics.Debug.WriteLine($"Error loading default device folder: {ex.Message}");
-            }
-        }
-
-        _defaultFoldersCache = loaded;
-        return _defaultFoldersCache;
-    }
-
-    private string GetSavedDefaultFolder(MainViewModel.DeviceViewModel? device)
-    {
-        if (device == null || _settingsService == null)
-        {
-            return string.Empty;
-        }
-
         string deviceKey = ResolveDeviceKey(device);
-        if (string.IsNullOrEmpty(deviceKey))
-        {
-            return string.Empty;
-        }
-
-        var cache = EnsureDefaultFoldersCacheLoaded();
-        return cache.TryGetValue(deviceKey, out var savedPath) && !string.IsNullOrWhiteSpace(savedPath)
-            ? savedPath
-            : string.Empty;
+        return _dataTransferService.ResolveInitialDirectoryPath(
+            deviceKey,
+            fallbackRootPath,
+            directoryExists,
+            out fellBackToRoot);
     }
 
     private void UpdateDefaultFolderState()
     {
-        string savedPath = GetSavedDefaultFolder(SelectedDevice);
+        string deviceKey = ResolveDeviceKey(SelectedDevice);
+        string savedPath = string.IsNullOrEmpty(deviceKey)
+            ? string.Empty
+            : _dataTransferService.GetDefaultTransferFolder(deviceKey);
         CurrentDeviceDefaultFolderPath = savedPath;
         IsCurrentFolderDefault = !string.IsNullOrEmpty(savedPath)
             && !string.IsNullOrEmpty(CurrentDevicePath)
-            && PathsEqualNormalized(savedPath, CurrentDevicePath);
-    }
-
-    private static bool PathsEqualNormalized(string path1, string path2)
-    {
-        string norm1 = NormalizeComparableDevicePath(path1);
-        string norm2 = NormalizeComparableDevicePath(path2);
-        return string.Equals(norm1, norm2, StringComparison.OrdinalIgnoreCase);
-    }
-
-    private static string NormalizeComparableDevicePath(string path)
-    {
-        string normalized = path.Trim().Replace('/', '\\');
-        if (normalized == @"\")
-        {
-            return @"\";
-        }
-
-        return normalized.TrimEnd('\\');
+            && _dataTransferService.AreDevicePathsEqual(savedPath, CurrentDevicePath);
     }
 
     private static void RunOnUiThread(Action action)
@@ -2634,21 +1674,11 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
         {
             if (string.IsNullOrEmpty(CurrentDevicePath) || SelectedDevice == null) return;
 
-            if (SelectedDevice.Type == MainViewModel.DeviceType.FileSystem)
+            string? parentPath = _dataTransferService.GetParentDirectoryPath(
+                DeviceStorageClientBridge.ToKind(SelectedDevice.Type),
+                CurrentDevicePath);
+            if (!string.IsNullOrEmpty(parentPath))
             {
-                var parentPath = _fileSystemService.GetParentDirectory(CurrentDevicePath);
-                if (parentPath != null)
-                {
-                    DefaultFolderStatusMessage = string.Empty;
-                    LoadDeviceDirectories(parentPath);
-                }
-            }
-            else if (SelectedDevice.Type == MainViewModel.DeviceType.MTP)
-            {
-                if (CurrentDevicePath == @"\" || CurrentDevicePath == "/") return;
-
-                var parentPath = Path.GetDirectoryName(CurrentDevicePath);
-                if (string.IsNullOrEmpty(parentPath)) parentPath = @"\";
                 DefaultFolderStatusMessage = string.Empty;
                 LoadDeviceDirectories(parentPath);
             }
@@ -2660,76 +1690,22 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
     }
 
     /// <summary>
-    /// 転送先フォルダ名に使用できるよう無効文字をアンダースコア（_）へ置換し、末尾のピリオド・空白を除去して正規化します。
-    /// 他ツールの一般的な転送フォルダ命名規則および Windows ファイルシステムの末尾ピリオド暗黙除去仕様と保存・照合規則を一致させます。
+    /// 転送先フォルダ名に使用できるよう無効文字をアンダースコアへ置換し、末尾のピリオド・空白を除去して正規化します。
     /// </summary>
     /// <param name="name">元のアーティスト名またはアルバム名</param>
-    /// <returns>安全なフォルダ名（空になる場合は "Unknown"）</returns>
+    /// <returns>安全なフォルダ名</returns>
     internal static string SanitizeFileName(string? name)
-        => SanitizeFileNameCore(name, replaceInvalidWithUnderscore: true, trimTrailingDots: true);
+        => DeviceStorageClientBridge.StatelessService.SanitizeFolderName(name);
 
     /// <summary>
-    /// 指定されたサニタイズモード（無効文字の _ 置換または旧除去、末尾ピリオド除去有無）に従ってフォルダ名を正規化します。
+    /// 指定されたサニタイズモードに従ってフォルダ名を正規化します。
     /// </summary>
     /// <param name="name">元のアーティスト名またはアルバム名</param>
-    /// <param name="replaceInvalidWithUnderscore">無効文字をアンダースコアへ置換する場合はtrue、旧仕様通り除去する場合はfalse</param>
-    /// <param name="trimTrailingDots">末尾ピリオド・空白を除去する場合はtrue、旧仕様通り保持する場合はfalse</param>
-    /// <returns>正規化後のフォルダ名（有効文字が残らない場合は "Unknown"）</returns>
+    /// <param name="replaceInvalidWithUnderscore">無効文字をアンダースコアへ置換する場合は true</param>
+    /// <param name="trimTrailingDots">末尾ピリオド・空白を除去する場合は true</param>
+    /// <returns>正規化後のフォルダ名</returns>
     internal static string SanitizeFileNameCore(string? name, bool replaceInvalidWithUnderscore, bool trimTrailingDots)
-    {
-        if (string.IsNullOrWhiteSpace(name))
-        {
-            return "Unknown";
-        }
-
-        string trimmedInput = name.Trim();
-        const int STACK_ALLOC_THRESHOLD = 256;
-        Span<char> buffer = trimmedInput.Length <= STACK_ALLOC_THRESHOLD
-            ? stackalloc char[trimmedInput.Length]
-            : new char[trimmedInput.Length];
-
-        int writeIndex = 0;
-        if (replaceInvalidWithUnderscore)
-        {
-            for (int i = 0; i < trimmedInput.Length; i++)
-            {
-                char c = trimmedInput[i];
-                buffer[writeIndex++] = InvalidFileNameChars.Contains(c) ? '_' : c;
-            }
-        }
-        else
-        {
-            for (int i = 0; i < trimmedInput.Length; i++)
-            {
-                char c = trimmedInput[i];
-                if (!InvalidFileNameChars.Contains(c))
-                {
-                    buffer[writeIndex++] = c;
-                }
-            }
-        }
-
-        string cleaned = new string(buffer.Slice(0, writeIndex).Trim());
-
-        string withoutTrailingDots = TrimTrailingDotsAndWhitespace(cleaned);
-        if (string.IsNullOrEmpty(withoutTrailingDots))
-        {
-            return "Unknown";
-        }
-
-        return trimTrailingDots ? withoutTrailingDots : cleaned;
-    }
-
-    private static string TrimTrailingDotsAndWhitespace(string value)
-    {
-        int end = value.Length;
-        while (end > 0 && (value[end - 1] == '.' || char.IsWhiteSpace(value[end - 1])))
-        {
-            end--;
-        }
-
-        return end == value.Length ? value : value.Substring(0, end);
-    }
+        => DeviceStorageClientBridge.StatelessService.SanitizeFolderName(name, replaceInvalidWithUnderscore, trimTrailingDots);
 
     /// <summary>
     /// 実行中の楽曲転送処理を安全にキャンセル要求します
@@ -2784,35 +1760,13 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
     }
 
     /// <summary>
-    /// 指定された転送先パスがデバイスのルートパス配下（または一致）であるかをディレクトリ境界を考慮して判定します。
+    /// 指定された転送先パスがデバイスのルートパス配下（または一致）であるかを判定します。
     /// </summary>
     /// <param name="destinationFolder">検証対象の転送先フォルダパス</param>
     /// <param name="rootPath">デバイスのルートパス</param>
     /// <returns>ルートパス配下または一致する場合は true</returns>
     internal static bool IsDestinationWithinRootPath(string destinationFolder, string? rootPath)
-    {
-        if (string.IsNullOrWhiteSpace(destinationFolder) || string.IsNullOrWhiteSpace(rootPath))
-        {
-            return false;
-        }
-
-        string normalizedDestination = Path.TrimEndingDirectorySeparator(destinationFolder.Trim());
-        string normalizedRoot = Path.TrimEndingDirectorySeparator(rootPath.Trim());
-        if (string.Equals(normalizedDestination, normalizedRoot, StringComparison.OrdinalIgnoreCase))
-        {
-            return true;
-        }
-
-        if (normalizedRoot.EndsWith(Path.DirectorySeparatorChar) || normalizedRoot.EndsWith(Path.AltDirectorySeparatorChar))
-        {
-            return normalizedDestination.StartsWith(normalizedRoot, StringComparison.OrdinalIgnoreCase);
-        }
-
-        return normalizedDestination.Length > normalizedRoot.Length
-            && normalizedDestination.StartsWith(normalizedRoot, StringComparison.OrdinalIgnoreCase)
-            && (normalizedDestination[normalizedRoot.Length] == Path.DirectorySeparatorChar
-                || normalizedDestination[normalizedRoot.Length] == Path.AltDirectorySeparatorChar);
-    }
+        => DeviceStorageClientBridge.StatelessService.IsDestinationWithinRootPath(destinationFolder, rootPath);
 
     private static bool HasAnyTransferTargetTrack(IReadOnlyList<AlbumItemViewModel> albums)
     {
@@ -2859,7 +1813,7 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
 
         if (SelectedDevice.Type == MainViewModel.DeviceType.MTP)
         {
-            var mtpClient = _resolveMtpClient(SelectedDevice);
+            var mtpClient = DeviceStorageClientBridge.ResolveClient(_dataTransferService, SelectedDevice, _customResolveMtpClient, _fileSystemService);
             if (mtpClient == null || !mtpClient.IsConnected)
             {
                 return (false, "選択中の MTP デバイスが接続されていません");
@@ -2922,9 +1876,6 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
         });
     }
 
-    /// <summary>
-    /// 選択されたアルバムまたはトラックを、現在選択されているデバイスへ転送します。
-    /// </summary>
     private async void TransferSelected()
     {
         await TransferSelectedAsync();
@@ -2956,15 +1907,22 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
             return;
         }
 
-        IMtpDeviceClient? mtpClient = null;
-        if (SelectedDevice.Type == MainViewModel.DeviceType.MTP)
+        IDeviceStorageClient? targetClient = DeviceStorageClientBridge.ResolveClient(
+            _dataTransferService,
+            SelectedDevice,
+            _customResolveMtpClient,
+            _fileSystemService);
+        if (SelectedDevice.Type == MainViewModel.DeviceType.MTP
+            && (targetClient == null || !targetClient.IsConnected))
         {
-            mtpClient = _resolveMtpClient(SelectedDevice);
-            if (mtpClient == null || !mtpClient.IsConnected)
-            {
-                NotifyTransferGuardStateChanged();
-                return;
-            }
+            NotifyTransferGuardStateChanged();
+            return;
+        }
+
+        if (targetClient == null)
+        {
+            NotifyTransferGuardStateChanged();
+            return;
         }
 
         var albums = _getAlbums();
@@ -3007,34 +1965,22 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
             var detailProgress = new InlineProgress<TransferProgressInfo>(ApplyTransferProgress);
             var lrcTransferOptions = GetCurrentLrcTransferOptions();
 
-            if (SelectedDevice.Type == MainViewModel.DeviceType.FileSystem)
+            if (SelectedDevice.Type == MainViewModel.DeviceType.MTP && !targetClient.IsConnected)
             {
-                resultSummary = await TransferTracksToFileSystemAsync(
-                    tracksToTransfer,
-                    destinationFolder,
-                    transcodeOptions,
-                    progress: null,
-                    lrcTransferOptions: lrcTransferOptions,
-                    detailProgress: detailProgress,
-                    cancellationToken: transferCts.Token);
+                throw new InvalidOperationException("MTP device is not connected.");
             }
-            else if (SelectedDevice.Type == MainViewModel.DeviceType.MTP)
-            {
-                if (mtpClient == null || !mtpClient.IsConnected)
-                {
-                    throw new InvalidOperationException("MTP device is not connected.");
-                }
 
-                resultSummary = await TransferTracksToMtpAsync(
-                    mtpClient,
-                    tracksToTransfer,
-                    destinationFolder,
-                    transcodeOptions,
-                    progress: null,
-                    lrcTransferOptions: lrcTransferOptions,
-                    detailProgress: detailProgress,
-                    cancellationToken: transferCts.Token);
-            }
+            var albumsSnapshot = albums.Select(a => a.Model).ToList();
+            resultSummary = await _dataTransferService.TransferTracksToDeviceAsync(
+                targetClient,
+                tracksToTransfer,
+                albumsSnapshot,
+                destinationFolder,
+                transcodeOptions,
+                lrcTransferOptions,
+                progress: null,
+                detailProgress: detailProgress,
+                cancellationToken: transferCts.Token);
 
             if (_isDisposed || _suppressTransferResultNotification)
             {
@@ -3104,15 +2050,15 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
     }
 
     /// <summary>
-    /// MTP デバイスへトラック群を転送します（設定に応じて形式変換・一時ファイル後始末・新規転送トラックへの .lrc 同梱転送・1 曲単位エラー個別ハンドリング・キャンセル対応を実施。重複スキップ時は .lrc も転送しません）。
+    /// MTP デバイスへトラック群を転送します。
     /// </summary>
-    /// <param name="mtpClient">接続済みのMTPデバイスクライアント</param>
+    /// <param name="mtpClient">接続済みの MTP デバイスクライアント</param>
     /// <param name="tracksToTransfer">転送対象トラック一覧</param>
     /// <param name="destinationFolder">転送先フォルダパス</param>
     /// <param name="transcodeOptions">音声フォーマット変換オプション</param>
     /// <param name="progress">進捗通知（0〜100）</param>
-    /// <param name="lrcTransferOptions">種別別 `.lrc` 歌詞ファイル同梱オプション（省略時は現在の設定から取得）</param>
-    /// <param name="detailProgress">詳細進捗通知（件数・ファイル名・処理フェーズ）</param>
+    /// <param name="lrcTransferOptions">種別別 `.lrc` 歌詞ファイル同梱オプション</param>
+    /// <param name="detailProgress">詳細進捗通知</param>
     /// <param name="cancellationToken">キャンセルトークン</param>
     /// <returns>転送結果サマリ</returns>
     internal Task<TransferResultSummary> TransferTracksToMtpAsync(
@@ -3126,419 +2072,29 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(mtpClient);
-
-        var effectiveLrcOptions = lrcTransferOptions ?? GetCurrentLrcTransferOptions();
+        var client = DeviceStorageClientBridge.WrapMtpClient(mtpClient, _fileSystemService);
         var albumsSnapshot = _getAlbums().Select(a => a.Model).ToList();
-        var fallbackIdentities = BuildFallbackAlbumIdentitiesIfNeeded(albumsSnapshot);
-        var primaryDirOwners = BuildPrimaryDirectoryOwnerMap(albumsSnapshot, fallbackIdentities);
-        var destinationMetadataByTrack = BuildTrackDestinationMetadataMap(albumsSnapshot, tracksToTransfer, fallbackIdentities);
-
-        return Task.Run(async () =>
-        {
-            var directoryFileKeysCache = new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase);
-            var failedItems = new List<TransferFailedItem>();
-            int total = tracksToTransfer.Count;
-            int processed = 0;
-            int successCount = 0;
-            int skippedCount = 0;
-            bool wasCancelled = false;
-            bool wasAbortedByFatalError = false;
-            string? fatalErrorMessage = null;
-
-            foreach (var track in tracksToTransfer)
-            {
-                if (cancellationToken.IsCancellationRequested)
-                {
-                    wasCancelled = true;
-                    break;
-                }
-
-                string sourceFileName = track.FilePath.FileName;
-                string displayTitle = !string.IsNullOrWhiteSpace(track.Title) ? track.Title : sourceFileName;
-                int currentDisplayIndex = processed + 1;
-
-                if (string.IsNullOrWhiteSpace(track.FilePath) || !_fileSystemService.FileExists(track.FilePath))
-                {
-                    Logger.Warn($"転送元ファイルが見つからないためスキップします: {track.FilePath}");
-                    failedItems.Add(new TransferFailedItem(displayTitle, sourceFileName, "元の楽曲ファイルが見つかりません。"));
-                    processed++;
-                    double missingPercent = total > 0 ? (double)processed / total * 100.0 : 100.0;
-                    progress?.Report(missingPercent);
-                    detailProgress?.Report(new TransferProgressInfo(processed, total, missingPercent, sourceFileName, "エラー（ファイル不在）"));
-                    continue;
-                }
-
-                string? destPathForCleanup = null;
-                try
-                {
-                    cancellationToken.ThrowIfCancellationRequested();
-
-                    var metadata = destinationMetadataByTrack.TryGetValue(track, out var resolvedMeta)
-                        ? resolvedMeta
-                        : new TrackDestinationMetadata(null, ResolveEffectiveDestinationArtist(track, representativeArtist: null), track.Album);
-                    var candidateDirs = ResolveEffectiveCandidateDirectories(
-                        track,
-                        metadata.OwnerAlbum,
-                        metadata.RepresentativeArtist,
-                        metadata.RepresentativeAlbum,
-                        primaryDirOwners);
-                    var (artist, album) = candidateDirs[0];
-
-                    string targetFileName = _audioTranscodeService.ResolveTargetFileName(track.FilePath, transcodeOptions);
-                    string expectedFileKey = NormalizeTrackDuplicateKey(track.FilePath);
-
-                    string artistDir = Path.Combine(destinationFolder, artist);
-                    string targetDir = Path.Combine(artistDir, album);
-                    string destPath = Path.Combine(targetDir, targetFileName);
-
-                    // 拡張子違い（変換前後）を含め、新配置または旧配置に同一音声ファイルが既に存在する場合はスキップ（.lrc も同梱しない）
-                    bool fileExists = CheckMtpTrackAlreadyExists(
-                        mtpClient,
-                        destinationFolder,
-                        candidateDirs,
-                        expectedFileKey,
-                        directoryFileKeysCache);
-
-                    if (fileExists)
-                    {
-                        skippedCount++;
-                        processed++;
-                        double skipPercent = total > 0 ? (double)processed / total * 100.0 : 100.0;
-                        progress?.Report(skipPercent);
-                        detailProgress?.Report(new TransferProgressInfo(processed, total, skipPercent, targetFileName, "スキップ中..."));
-                        continue;
-                    }
-
-                    if (!mtpClient.DirectoryExists(artistDir))
-                    {
-                        mtpClient.CreateDirectory(artistDir);
-                    }
-
-                    if (!mtpClient.DirectoryExists(targetDir))
-                    {
-                        mtpClient.CreateDirectory(targetDir);
-                    }
-
-                    double preTrackPercent = total > 0 ? (double)processed / total * 100.0 : 0.0;
-                    if (_audioTranscodeService.NeedsTranscode(track.FilePath, transcodeOptions))
-                    {
-                        string transcodePhase = ResolveTranscodePhaseText(track.FilePath);
-                        detailProgress?.Report(new TransferProgressInfo(currentDisplayIndex, total, preTrackPercent, sourceFileName, transcodePhase));
-                    }
-
-                    using var prepared = await _audioTranscodeService.PrepareForTransferAsync(track.FilePath, transcodeOptions, cancellationToken).ConfigureAwait(false);
-                    cancellationToken.ThrowIfCancellationRequested();
-
-                    detailProgress?.Report(new TransferProgressInfo(currentDisplayIndex, total, preTrackPercent, targetFileName, "コピー中..."));
-                    destPathForCleanup = destPath;
-                    mtpClient.UploadFile(prepared.OutputFilePath, destPath);
-                    if (cancellationToken.IsCancellationRequested)
-                    {
-                        TryCleanupIncompleteMtpFile(mtpClient, destPath);
-                        wasCancelled = true;
-                        break;
-                    }
-
-                    destPathForCleanup = null;
-
-                    if (!string.IsNullOrEmpty(expectedFileKey) && directoryFileKeysCache.TryGetValue(targetDir, out var cachedKeys))
-                    {
-                        cachedKeys.Add(expectedFileKey);
-                    }
-
-                    successCount++;
-                    processed++;
-                    double donePercent = total > 0 ? (double)processed / total * 100.0 : 100.0;
-                    progress?.Report(donePercent);
-                    detailProgress?.Report(new TransferProgressInfo(processed, total, donePercent, targetFileName, "コピー中..."));
-
-                    TryTransferCompanionLrcToMtp(mtpClient, track.FilePath, destPath, effectiveLrcOptions, cancellationToken);
-                }
-                catch (OperationCanceledException)
-                {
-                    if (!string.IsNullOrEmpty(destPathForCleanup))
-                    {
-                        TryCleanupIncompleteMtpFile(mtpClient, destPathForCleanup);
-                    }
-
-                    wasCancelled = true;
-                    break;
-                }
-                catch (Exception ex)
-                {
-                    if (!string.IsNullOrEmpty(destPathForCleanup))
-                    {
-                        TryCleanupIncompleteMtpFile(mtpClient, destPathForCleanup);
-                    }
-
-                    Logger.Error(ex, "MTP デバイスへのトラック転送に失敗しました: {0}", track.FilePath);
-                    failedItems.Add(new TransferFailedItem(displayTitle, sourceFileName, ex.Message));
-                    processed++;
-                    double errPercent = total > 0 ? (double)processed / total * 100.0 : 100.0;
-                    progress?.Report(errPercent);
-                    detailProgress?.Report(new TransferProgressInfo(processed, total, errPercent, sourceFileName, "エラー"));
-
-                    if (IsFatalMtpTransferException(mtpClient, ex))
-                    {
-                        wasAbortedByFatalError = true;
-                        fatalErrorMessage = $"MTP デバイスとの通信が切断されたため転送を中断しました: {ex.Message}";
-                        break;
-                    }
-                }
-            }
-
-            return new TransferResultSummary(
-                successCount: successCount,
-                skippedCount: skippedCount,
-                failedItems: failedItems,
-                wasCancelled: wasCancelled,
-                wasAbortedByFatalError: wasAbortedByFatalError,
-                fatalErrorMessage: fatalErrorMessage);
-        });
-    }
-
-    private static bool CheckMtpTrackAlreadyExists(
-        IMtpDeviceClient mtpClient,
-        string destinationFolder,
-        IReadOnlyList<(string ArtistFolder, string AlbumFolder)> candidateDirs,
-        string expectedFileKey,
-        Dictionary<string, HashSet<string>> directoryFileKeysCache)
-    {
-        if (string.IsNullOrEmpty(expectedFileKey))
-        {
-            return false;
-        }
-
-        foreach (var (artistFolder, albumFolder) in candidateDirs)
-        {
-            string dir = Path.Combine(destinationFolder, artistFolder, albumFolder);
-            if (!directoryFileKeysCache.TryGetValue(dir, out var fileKeys))
-            {
-                fileKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-                try
-                {
-                    if (mtpClient.DirectoryExists(dir))
-                    {
-                        foreach (var file in mtpClient.GetFiles(dir))
-                        {
-                            string ext = Path.GetExtension(file);
-                            if (!SupportedAudioExtensions.Contains(ext))
-                            {
-                                continue;
-                            }
-
-                            string key = NormalizeTrackDuplicateKey(file);
-                            if (!string.IsNullOrEmpty(key))
-                            {
-                                fileKeys.Add(key);
-                            }
-                        }
-                    }
-                }
-                catch
-                {
-                    // 単一候補の確認失敗時は他候補チェックを継続
-                }
-
-                directoryFileKeysCache[dir] = fileKeys;
-            }
-
-            if (fileKeys.Contains(expectedFileKey))
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    private bool CheckFileSystemTrackAlreadyExists(
-        string destinationFolder,
-        IReadOnlyList<(string ArtistFolder, string AlbumFolder)> candidateDirs,
-        string expectedFileKey,
-        Dictionary<string, HashSet<string>> directoryFileKeysCache)
-    {
-        if (string.IsNullOrEmpty(expectedFileKey))
-        {
-            return false;
-        }
-
-        foreach (var (artistFolder, albumFolder) in candidateDirs)
-        {
-            string dir = Path.Combine(destinationFolder, artistFolder, albumFolder);
-            if (!directoryFileKeysCache.TryGetValue(dir, out var fileKeys))
-            {
-                fileKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-                try
-                {
-                    if (_fileSystemService.DirectoryExists(dir))
-                    {
-                        foreach (var file in _fileSystemService.EnumerateFiles(dir))
-                        {
-                            string ext = Path.GetExtension(file);
-                            if (!SupportedAudioExtensions.Contains(ext))
-                            {
-                                continue;
-                            }
-
-                            string key = NormalizeTrackDuplicateKey(file);
-                            if (!string.IsNullOrEmpty(key))
-                            {
-                                fileKeys.Add(key);
-                            }
-                        }
-                    }
-                }
-                catch
-                {
-                    // 単一候補の確認失敗時は他候補チェックを継続
-                }
-
-                directoryFileKeysCache[dir] = fileKeys;
-            }
-
-            if (fileKeys.Contains(expectedFileKey))
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    /// <summary>
-    /// 現在の設定から音声フォーマット変換オプションを取得します。
-    /// </summary>
-    /// <returns>音声フォーマット変換オプション</returns>
-    internal AudioTranscodeOptions GetCurrentTranscodeOptions()
-    {
-        if (_settingsService == null)
-        {
-            return new AudioTranscodeOptions();
-        }
-
-        try
-        {
-            var settings = _settingsService.LoadSettings();
-            return new AudioTranscodeOptions
-            {
-                ConvertMp4ToM4a = settings.ConvertMp4ToM4a,
-                ConvertFlacToMp3 = settings.ConvertFlacToMp3
-            };
-        }
-        catch (Exception ex)
-        {
-            System.Diagnostics.Debug.WriteLine($"Error loading transcode settings: {ex.Message}");
-            return new AudioTranscodeOptions();
-        }
-    }
-
-    /// <summary>
-    /// 現在の設定から `.lrc` 歌詞ファイル同梱転送オプションを取得します。
-    /// </summary>
-    /// <returns>種別別 `.lrc` 同梱転送オプション</returns>
-    internal LrcTransferOptions GetCurrentLrcTransferOptions()
-    {
-        if (_settingsService == null)
-        {
-            return new LrcTransferOptions();
-        }
-
-        try
-        {
-            var settings = _settingsService.LoadSettings();
-            return LrcTransferOptions.FromSettings(settings);
-        }
-        catch (Exception ex)
-        {
-            Logger.Warn(ex, "LRC 同梱転送設定の読み込みに失敗したため、既定値（すべて無効）を使用します。");
-            return new LrcTransferOptions();
-        }
-    }
-
-    private void TryTransferCompanionLrcToMtp(
-        IMtpDeviceClient mtpClient,
-        string sourceAudioFilePath,
-        string destinationAudioPath,
-        LrcTransferOptions lrcTransferOptions,
-        CancellationToken cancellationToken)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        if (!CompanionLrcResolver.TryResolveCompanionLrcPath(
-            sourceAudioFilePath,
+        return _dataTransferService.TransferTracksToDeviceAsync(
+            client,
+            tracksToTransfer,
+            albumsSnapshot,
+            destinationFolder,
+            transcodeOptions,
             lrcTransferOptions,
-            _lrcParser,
-            out string lrcSourcePath,
-            onWarning: (msg, ex) => Logger.Warn(ex, msg)))
-        {
-            return;
-        }
-
-        string lrcDestPath = Path.ChangeExtension(destinationAudioPath, ".lrc");
-        try
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            if (mtpClient.FileExists(lrcDestPath))
-            {
-                mtpClient.DeleteFile(lrcDestPath);
-            }
-
-            mtpClient.UploadFile(lrcSourcePath, lrcDestPath);
-        }
-        catch (OperationCanceledException)
-        {
-            throw;
-        }
-        catch (Exception ex)
-        {
-            // 同梱 .lrc の転送失敗は音声ファイル本体の転送成功・後続トラックの転送を妨げない
-            Logger.Warn(ex, "MTP デバイスへの同梱 LRC 転送に失敗しました: {0} -> {1}", lrcSourcePath, lrcDestPath);
-        }
-    }
-
-    private void TryTransferCompanionLrcToFileSystem(
-        string sourceAudioFilePath,
-        string destinationAudioPath,
-        LrcTransferOptions lrcTransferOptions,
-        CancellationToken cancellationToken)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        if (!CompanionLrcResolver.TryResolveCompanionLrcPath(
-            sourceAudioFilePath,
-            lrcTransferOptions,
-            _lrcParser,
-            out string lrcSourcePath,
-            onWarning: (msg, ex) => Logger.Warn(ex, msg)))
-        {
-            return;
-        }
-
-        string lrcDestPath = Path.ChangeExtension(destinationAudioPath, ".lrc");
-        try
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            _fileSystemService.CopyFile(lrcSourcePath, lrcDestPath, overwrite: true);
-        }
-        catch (OperationCanceledException)
-        {
-            throw;
-        }
-        catch (Exception ex)
-        {
-            // 同梱 .lrc の転送失敗は音声ファイル本体の転送成功・後続トラックの転送を妨げない
-            Logger.Warn(ex, "ファイルシステムデバイスへの同梱 LRC 転送に失敗しました: {0} -> {1}", lrcSourcePath, lrcDestPath);
-        }
+            progress,
+            detailProgress,
+            cancellationToken);
     }
 
     /// <summary>
-    /// ファイルシステムデバイスへトラック群を転送します（設定に応じて形式変換・一時ファイル後始末・新規転送トラックへの .lrc 同梱転送・1 曲単位エラー個別ハンドリング・キャンセル対応を実施。重複スキップ時は .lrc も転送しません）。
+    /// ファイルシステムデバイスへトラック群を転送します。
     /// </summary>
     /// <param name="tracksToTransfer">転送対象トラック一覧</param>
     /// <param name="destinationFolder">転送先ルートフォルダ</param>
     /// <param name="transcodeOptions">音声フォーマット変換オプション</param>
     /// <param name="progress">進捗通知（0〜100）</param>
-    /// <param name="lrcTransferOptions">種別別 `.lrc` 歌詞ファイル同梱オプション（省略時は現在の設定から取得）</param>
-    /// <param name="detailProgress">詳細進捗通知（件数・ファイル名・処理フェーズ）</param>
+    /// <param name="lrcTransferOptions">種別別 `.lrc` 歌詞ファイル同梱オプション</param>
+    /// <param name="detailProgress">詳細進捗通知</param>
     /// <param name="cancellationToken">キャンセルトークン</param>
     /// <returns>転送結果サマリ</returns>
     internal Task<TransferResultSummary> TransferTracksToFileSystemAsync(
@@ -3550,232 +2106,37 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
         IProgress<TransferProgressInfo>? detailProgress = null,
         CancellationToken cancellationToken = default)
     {
-        var effectiveLrcOptions = lrcTransferOptions ?? GetCurrentLrcTransferOptions();
+        var descriptor = SelectedDevice != null
+            ? DeviceStorageClientBridge.ToDescriptor(SelectedDevice)
+            : new ConnectedDeviceDescriptor(string.Empty, string.Empty, ConnectedDeviceKind.FileSystem, destinationFolder);
+        var client = _dataTransferService.CreateDeviceStorageClient(descriptor)
+            ?? throw new InvalidOperationException("ファイルシステムデバイス用クライアントを解決できませんでした。");
         var albumsSnapshot = _getAlbums().Select(a => a.Model).ToList();
-        var fallbackIdentities = BuildFallbackAlbumIdentitiesIfNeeded(albumsSnapshot);
-        var primaryDirOwners = BuildPrimaryDirectoryOwnerMap(albumsSnapshot, fallbackIdentities);
-        var destinationMetadataByTrack = BuildTrackDestinationMetadataMap(albumsSnapshot, tracksToTransfer, fallbackIdentities);
-
-        return Task.Run(async () =>
-        {
-            var directoryFileKeysCache = new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase);
-            var failedItems = new List<TransferFailedItem>();
-            int total = tracksToTransfer.Count;
-            int processed = 0;
-            int successCount = 0;
-            int skippedCount = 0;
-            bool wasCancelled = false;
-            bool wasAbortedByFatalError = false;
-            string? fatalErrorMessage = null;
-
-            foreach (var track in tracksToTransfer)
-            {
-                if (cancellationToken.IsCancellationRequested)
-                {
-                    wasCancelled = true;
-                    break;
-                }
-
-                string sourceFileName = track.FilePath.FileName;
-                string displayTitle = !string.IsNullOrWhiteSpace(track.Title) ? track.Title : sourceFileName;
-                int currentDisplayIndex = processed + 1;
-
-                if (string.IsNullOrWhiteSpace(track.FilePath) || !_fileSystemService.FileExists(track.FilePath))
-                {
-                    Logger.Warn($"転送元ファイルが見つからないためスキップします: {track.FilePath}");
-                    failedItems.Add(new TransferFailedItem(displayTitle, sourceFileName, "元の楽曲ファイルが見つかりません。"));
-                    processed++;
-                    double missingPercent = total > 0 ? (double)processed / total * 100.0 : 100.0;
-                    progress?.Report(missingPercent);
-                    detailProgress?.Report(new TransferProgressInfo(processed, total, missingPercent, sourceFileName, "エラー（ファイル不在）"));
-                    continue;
-                }
-
-                try
-                {
-                    cancellationToken.ThrowIfCancellationRequested();
-
-                    var metadata = destinationMetadataByTrack.TryGetValue(track, out var resolvedMeta)
-                        ? resolvedMeta
-                        : new TrackDestinationMetadata(null, ResolveEffectiveDestinationArtist(track, representativeArtist: null), track.Album);
-                    var candidateDirs = ResolveEffectiveCandidateDirectories(
-                        track,
-                        metadata.OwnerAlbum,
-                        metadata.RepresentativeArtist,
-                        metadata.RepresentativeAlbum,
-                        primaryDirOwners);
-                    var (artist, album) = candidateDirs[0];
-                    string targetFileName = _audioTranscodeService.ResolveTargetFileName(track.FilePath, transcodeOptions);
-                    string expectedFileKey = NormalizeTrackDuplicateKey(track.FilePath);
-
-                    string targetDir = System.IO.Path.Combine(destinationFolder, artist, album);
-                    string destPath = System.IO.Path.Combine(targetDir, targetFileName);
-
-                    // 拡張子違い（変換前後）を含め、新配置または旧配置に同一音声ファイルが既に存在する場合はスキップ（#170 / #398 重複判定整合・.lrc も同梱しない）
-                    if (CheckFileSystemTrackAlreadyExists(destinationFolder, candidateDirs, expectedFileKey, directoryFileKeysCache))
-                    {
-                        skippedCount++;
-                        processed++;
-                        double skipPercent = total > 0 ? (double)processed / total * 100.0 : 100.0;
-                        progress?.Report(skipPercent);
-                        detailProgress?.Report(new TransferProgressInfo(processed, total, skipPercent, targetFileName, "スキップ中..."));
-                        continue;
-                    }
-
-                    if (!_fileSystemService.DirectoryExists(targetDir))
-                    {
-                        _fileSystemService.CreateDirectory(targetDir);
-                    }
-
-                    double preTrackPercent = total > 0 ? (double)processed / total * 100.0 : 0.0;
-                    if (_audioTranscodeService.NeedsTranscode(track.FilePath, transcodeOptions))
-                    {
-                        string transcodePhase = ResolveTranscodePhaseText(track.FilePath);
-                        detailProgress?.Report(new TransferProgressInfo(currentDisplayIndex, total, preTrackPercent, sourceFileName, transcodePhase));
-                    }
-
-                    using var prepared = await _audioTranscodeService.PrepareForTransferAsync(track.FilePath, transcodeOptions, cancellationToken).ConfigureAwait(false);
-                    cancellationToken.ThrowIfCancellationRequested();
-
-                    detailProgress?.Report(new TransferProgressInfo(currentDisplayIndex, total, preTrackPercent, targetFileName, "コピー中..."));
-                    await CopyFileWithCancellationAsync(prepared.OutputFilePath, destPath, cancellationToken).ConfigureAwait(false);
-
-                    if (!string.IsNullOrEmpty(expectedFileKey) && directoryFileKeysCache.TryGetValue(targetDir, out var cachedKeys))
-                    {
-                        cachedKeys.Add(expectedFileKey);
-                    }
-
-                    successCount++;
-                    processed++;
-                    double donePercent = total > 0 ? (double)processed / total * 100.0 : 100.0;
-                    progress?.Report(donePercent);
-                    detailProgress?.Report(new TransferProgressInfo(processed, total, donePercent, targetFileName, "コピー中..."));
-
-                    TryTransferCompanionLrcToFileSystem(track.FilePath, destPath, effectiveLrcOptions, cancellationToken);
-                }
-                catch (OperationCanceledException)
-                {
-                    wasCancelled = true;
-                    break;
-                }
-                catch (Exception ex)
-                {
-                    Logger.Error(ex, "ファイルシステムデバイスへのトラック転送に失敗しました: {0}", track.FilePath);
-                    failedItems.Add(new TransferFailedItem(displayTitle, sourceFileName, ex.Message));
-                    processed++;
-                    double errPercent = total > 0 ? (double)processed / total * 100.0 : 100.0;
-                    progress?.Report(errPercent);
-                    detailProgress?.Report(new TransferProgressInfo(processed, total, errPercent, sourceFileName, "エラー"));
-
-                    if (IsFatalFileSystemTransferException(destinationFolder, ex))
-                    {
-                        wasAbortedByFatalError = true;
-                        fatalErrorMessage = $"転送先ドライブまたはフォルダにアクセスできなくなったため転送を中断しました: {ex.Message}";
-                        break;
-                    }
-                }
-            }
-
-            return new TransferResultSummary(
-                successCount: successCount,
-                skippedCount: skippedCount,
-                failedItems: failedItems,
-                wasCancelled: wasCancelled,
-                wasAbortedByFatalError: wasAbortedByFatalError,
-                fatalErrorMessage: fatalErrorMessage);
-        });
+        return _dataTransferService.TransferTracksToDeviceAsync(
+            client,
+            tracksToTransfer,
+            albumsSnapshot,
+            destinationFolder,
+            transcodeOptions,
+            lrcTransferOptions,
+            progress,
+            detailProgress,
+            cancellationToken);
     }
 
-    private async Task CopyFileWithCancellationAsync(
-        string sourcePath,
-        string destinationPath,
-        CancellationToken cancellationToken)
-    {
-        const int COPY_BUFFER_SIZE = 64 * 1024;
-        var buffer = new byte[COPY_BUFFER_SIZE];
-        bool destCreated = false;
-        bool completed = false;
+    /// <summary>
+    /// 現在の設定から音声フォーマット変換オプションを取得します。
+    /// </summary>
+    /// <returns>音声フォーマット変換オプション</returns>
+    internal AudioTranscodeOptions GetCurrentTranscodeOptions()
+        => _dataTransferService.GetCurrentTranscodeOptions();
 
-        try
-        {
-            await using var sourceStream = new FileStream(sourcePath, FileMode.Open, FileAccess.Read, FileShare.Read, COPY_BUFFER_SIZE, useAsync: true);
-            await using var destStream = new FileStream(destinationPath, FileMode.Create, FileAccess.Write, FileShare.None, COPY_BUFFER_SIZE, useAsync: true);
-            destCreated = true;
-
-            int bytesRead;
-            while ((bytesRead = await sourceStream.ReadAsync(buffer.AsMemory(0, buffer.Length), cancellationToken).ConfigureAwait(false)) > 0)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                await destStream.WriteAsync(buffer.AsMemory(0, bytesRead), cancellationToken).ConfigureAwait(false);
-            }
-
-            await destStream.FlushAsync(cancellationToken).ConfigureAwait(false);
-            completed = true;
-        }
-        finally
-        {
-            if (!completed && destCreated)
-            {
-                TryDeleteFileQuietly(destinationPath);
-            }
-        }
-    }
-
-    private void TryDeleteFileQuietly(string filePath)
-    {
-        try
-        {
-            if (_fileSystemService.FileExists(filePath))
-            {
-                _fileSystemService.DeleteFile(filePath);
-            }
-        }
-        catch (Exception ex)
-        {
-            Logger.Warn(ex, "不完全な転送ファイルのクリーンアップに失敗しました: {0}", filePath);
-        }
-    }
-
-    private static void TryCleanupIncompleteMtpFile(IMtpDeviceClient mtpClient, string destPath)
-    {
-        try
-        {
-            if (mtpClient.IsConnected && mtpClient.FileExists(destPath))
-            {
-                mtpClient.DeleteFile(destPath);
-            }
-        }
-        catch (Exception ex)
-        {
-            Logger.Warn(ex, "MTP 不完全ファイルのクリーンアップに失敗しました: {0}", destPath);
-        }
-    }
-
-    private static bool IsFatalMtpTransferException(IMtpDeviceClient mtpClient, Exception ex)
-    {
-        return !mtpClient.IsConnected || ex is System.Runtime.InteropServices.COMException;
-    }
-
-    private bool IsFatalFileSystemTransferException(string destinationFolder, Exception ex)
-    {
-        return ex is DriveNotFoundException || !_fileSystemService.DirectoryExists(destinationFolder);
-    }
-
-    private static string ResolveTranscodePhaseText(string? sourceFilePath)
-    {
-        string ext = Path.GetExtension(sourceFilePath ?? string.Empty);
-        if (ext.Equals(".flac", StringComparison.OrdinalIgnoreCase))
-        {
-            return "変換中 (FLAC → MP3)...";
-        }
-
-        if (ext.Equals(".mp4", StringComparison.OrdinalIgnoreCase))
-        {
-            return "変換中 (MP4 → M4A)...";
-        }
-
-        return "変換中...";
-    }
+    /// <summary>
+    /// 現在の設定から `.lrc` 歌詞ファイル同梱転送オプションを取得します。
+    /// </summary>
+    /// <returns>種別別 `.lrc` 同梱転送オプション</returns>
+    internal LrcTransferOptions GetCurrentLrcTransferOptions()
+        => _dataTransferService.GetCurrentLrcTransferOptions();
 
     private sealed class InlineProgress<T> : IProgress<T>
     {
@@ -3810,7 +2171,7 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
     }
 
     /// <summary>
-    /// 選択中のアルバム・トラックから未転送（IsOnDevice == false）の転送対象トラック一覧を重複なく収集します。
+    /// 選択中のアルバム・トラックから未転送の転送対象トラック一覧を重複なく収集します。
     /// </summary>
     /// <param name="albums">対象アルバム一覧</param>
     /// <returns>未転送の転送対象トラック一覧</returns>
@@ -3855,10 +2216,11 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
             albums,
             settingsService: _settingsService,
             onLibraryRefreshRequested: _onLibraryImportCompleted,
-            resolveMtpClient: _resolveMtpClient,
+            resolveMtpClient: _customResolveMtpClient,
             dialogService: _dialogService,
             toastService: _toastService,
-            fileSystemService: _fileSystemService);
+            fileSystemService: _fileSystemService,
+            dataTransferService: _dataTransferService);
         var dialog = new DeviceManagerDialog(dialogViewModel, _dialogService);
         var mainWindow = System.Windows.Application.Current?.MainWindow;
         if (mainWindow != null && mainWindow.IsVisible)
@@ -3868,8 +2230,6 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
 
         dialog.ShowDialog();
 
-        // 逆転送中に「中止して閉じる」を実行した直後は、バックグラウンドの MTP DownloadFile 等が
-        // 完了・後始末を終えるまで待ってから同一デバイスへの再走査・空き容量更新を行う（UI スレッドは非ブロック）
         Task? pendingImportTask = dialogViewModel.ActiveImportTask;
         if (pendingImportTask != null && !pendingImportTask.IsCompleted)
         {
@@ -3905,7 +2265,6 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
 
     private void RefreshAfterDeviceManagerClosedCore()
     {
-        // デバイス管理ダイアログを閉じた後、ディレクトリ表示・重複状態・空き容量を最新化する
         if (!string.IsNullOrEmpty(CurrentDevicePath))
         {
             LoadDeviceDirectories(CurrentDevicePath);
@@ -3919,7 +2278,7 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
     }
 
     /// <summary>
-    /// 選択中デバイスから既定の MTP クライアントアダプターを解決します
+    /// 選択中デバイスから既定の MTP クライアントアダプターを解決します。
     /// </summary>
     /// <param name="device">対象デバイス情報</param>
     /// <returns>MTP クライアント（非 MTP デバイス時は null）</returns>
@@ -3927,7 +2286,7 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
         => device.MtpDevice != null ? new MediaDeviceClientAdapter(device.MtpDevice) : null;
 
     /// <summary>
-    /// 転送対象トラック群・変換設定・接続機器の空き容量情報から、転送前確認・警告ダイアログ用の事前チェック結果を構築します。
+    /// 転送対象トラック群・変換設定・接続機器の空き容量情報から、転送前確認ダイアログ用の事前チェック結果を構築します。
     /// </summary>
     /// <param name="tracksToTransfer">転送対象の未転送トラック一覧</param>
     /// <param name="transcodeOptions">適用される音声フォーマット変換オプション</param>
@@ -3936,45 +2295,24 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
         IReadOnlyList<Track> tracksToTransfer,
         AudioTranscodeOptions transcodeOptions)
     {
-        ArgumentNullException.ThrowIfNull(tracksToTransfer);
-        ArgumentNullException.ThrowIfNull(transcodeOptions);
+        var storageSpace = SelectedDevice?.HasStorageInfo == true
+            ? new DeviceStorageSpace(true, SelectedDevice.TotalSpaceBytes, SelectedDevice.FreeSpaceBytes)
+            : DeviceStorageSpace.Empty;
 
-        long requiredBytes = 0L;
-        int mp4ToM4aCount = 0;
-        int flacToMp3Count = 0;
-        int copyOnlyCount = 0;
-
-        foreach (var track in tracksToTransfer)
-        {
-            string filePath = track.FilePath.Value;
-            requiredBytes += GetCachedFileSizeBytes(filePath);
-
-            string ext = Path.GetExtension(filePath);
-            if (transcodeOptions.ConvertMp4ToM4a && ext.Equals(".mp4", StringComparison.OrdinalIgnoreCase))
-            {
-                mp4ToM4aCount++;
-            }
-            else if (transcodeOptions.ConvertFlacToMp3 && ext.Equals(".flac", StringComparison.OrdinalIgnoreCase))
-            {
-                flacToMp3Count++;
-            }
-            else
-            {
-                copyOnlyCount++;
-            }
-        }
-
-        bool hasStorageInfo = SelectedDevice?.HasStorageInfo == true;
-        long freeSpaceBytes = hasStorageInfo ? SelectedDevice!.FreeSpaceBytes : 0L;
+        var precheck = _dataTransferService.BuildTransferPrecheckSummary(
+            tracksToTransfer,
+            transcodeOptions,
+            storageSpace,
+            GetCachedFileSizeBytes);
 
         return new TransferConfirmationRequest(
-            totalTrackCount: tracksToTransfer.Count,
-            requiredBytes: requiredBytes,
-            hasStorageInfo: hasStorageInfo,
-            freeSpaceBytes: freeSpaceBytes,
-            mp4ToM4aCount: mp4ToM4aCount,
-            flacToMp3Count: flacToMp3Count,
-            copyOnlyCount: copyOnlyCount);
+            totalTrackCount: precheck.TotalTrackCount,
+            requiredBytes: precheck.RequiredBytes,
+            hasStorageInfo: precheck.HasStorageInfo,
+            freeSpaceBytes: precheck.FreeSpaceBytes,
+            mp4ToM4aCount: precheck.Mp4ToM4aCount,
+            flacToMp3Count: precheck.FlacToMp3Count,
+            copyOnlyCount: precheck.CopyOnlyCount);
     }
 
     private static bool DefaultConfirmTransfer(TransferConfirmationRequest request)
@@ -3998,7 +2336,6 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
 
     /// <summary>
     /// 転送結果サマリに対してモーダル結果ダイアログを表示すべきかどうかを判定します。
-    /// 失敗・スキップ 0 件かつキャンセル／致命的エラー中断なしの完全成功時はトースト通知のみで完了とし、false を返します。
     /// </summary>
     /// <param name="summary">転送結果サマリ</param>
     /// <returns>結果ダイアログを表示すべき場合は <see langword="true"/></returns>
@@ -4053,6 +2390,47 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
         }
     }
 
+    private static DataTransferApplicationService? TryResolveSharedDataTransferService(
+        ISettingsService? settingsService,
+        IAudioTranscodeService? audioTranscodeService,
+        ILrcParser? lrcParser,
+        IFileSystemService? fileSystemService)
+    {
+        var sp = App.ServiceProvider;
+        if (sp == null)
+        {
+            return null;
+        }
+
+        var shared = sp.GetService<DataTransferApplicationService>();
+        if (shared == null)
+        {
+            return null;
+        }
+
+        if (settingsService != null && !ReferenceEquals(settingsService, sp.GetService<ISettingsService>()))
+        {
+            return null;
+        }
+
+        if (audioTranscodeService != null && !ReferenceEquals(audioTranscodeService, sp.GetService<IAudioTranscodeService>()))
+        {
+            return null;
+        }
+
+        if (lrcParser != null && !ReferenceEquals(lrcParser, sp.GetService<ILrcParser>()))
+        {
+            return null;
+        }
+
+        if (fileSystemService != null && !ReferenceEquals(fileSystemService, sp.GetService<IFileSystemService>()))
+        {
+            return null;
+        }
+
+        return shared;
+    }
+
     private void DefaultShowMessage(string message, string caption)
     {
         if (string.IsNullOrWhiteSpace(caption))
@@ -4092,7 +2470,7 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
         /// 指定ディレクトリが存在するかどうかを判定します。
         /// </summary>
         /// <param name="path">判定対象パス</param>
-        /// <returns>存在する場合はtrue</returns>
+        /// <returns>存在する場合は true</returns>
         bool DirectoryExists(string path);
 
         /// <summary>
@@ -4119,7 +2497,7 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
         /// 指定ファイルが存在するかどうかを判定します。
         /// </summary>
         /// <param name="path">判定対象ファイルパス</param>
-        /// <returns>存在する場合はtrue</returns>
+        /// <returns>存在する場合は true</returns>
         bool FileExists(string path);
 
         /// <summary>
@@ -4129,6 +2507,14 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
         void DeleteFile(string path);
 
         /// <summary>
+        /// デバイス上の指定ディレクトリを削除します。
+        /// </summary>
+        /// <param name="path">削除対象ディレクトリパス</param>
+        /// <param name="recursive">配下を再帰削除する場合は <see langword="true"/></param>
+        void DeleteDirectory(string path, bool recursive)
+            => throw new NotSupportedException("この MTP クライアント実装はディレクトリ削除をサポートしていません。");
+
+        /// <summary>
         /// ローカルファイルをデバイスへアップロードします。
         /// </summary>
         /// <param name="sourceFilePath">転送元ローカルファイルパス</param>
@@ -4136,7 +2522,7 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
         void UploadFile(string sourceFilePath, string destinationFilePath);
 
         /// <summary>
-        /// デバイス上の指定ファイルを出力ストリームへダウンロードします
+        /// デバイス上の指定ファイルを出力ストリームへダウンロードします。
         /// </summary>
         /// <param name="sourceFilePath">デバイス上の転送元ファイルパス</param>
         /// <param name="outputStream">書き込み先のローカルストリーム</param>
@@ -4170,24 +2556,10 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
 
         public void DeleteFile(string path) => _device.DeleteFile(path);
 
+        public void DeleteDirectory(string path, bool recursive) => _device.DeleteDirectory(path, recursive);
+
         public void UploadFile(string sourceFilePath, string destinationFilePath) => _device.UploadFile(sourceFilePath, destinationFilePath);
 
         public void DownloadFile(string sourceFilePath, Stream outputStream) => _device.DownloadFile(sourceFilePath, outputStream);
-    }
-
-    private sealed class PassthroughAudioTranscodeService : IAudioTranscodeService
-    {
-        public static readonly PassthroughAudioTranscodeService Instance = new();
-
-        public bool NeedsTranscode(string sourceFilePath, AudioTranscodeOptions options) => false;
-
-        public string ResolveTargetFileName(string sourceFilePath, AudioTranscodeOptions options)
-            => Path.GetFileName(sourceFilePath ?? string.Empty);
-
-        public Task<TranscodedAudioResult> PrepareForTransferAsync(
-            string sourceFilePath,
-            AudioTranscodeOptions options,
-            CancellationToken cancellationToken = default)
-            => Task.FromResult(TranscodedAudioResult.Passthrough(sourceFilePath));
     }
 }

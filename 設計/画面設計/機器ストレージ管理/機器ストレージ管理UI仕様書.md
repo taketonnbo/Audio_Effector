@@ -57,7 +57,7 @@
 
 ## 5. 構成要素と共通コントロール
 
-- デバイス走査中（`IsLoading = True`）は `"Scanning device..."` と不定進捗バー（`ProgressBar IsIndeterminate="True"`）を表示する。
+- デバイス走査中（`IsLoading = True`）は `"Scanning device..."` と不定進捗バー（`ProgressBar IsIndeterminate="True"`）を表示する（`DeviceManagerViewModel` は UI 状態・確認ダイアログ・進捗表示を担い、デバイス内アルバム走査・楽曲整列・削除・PC 逆転送は `DataTransferApplicationService` へ委譲する）。
 - 走査完了後は `DeviceAlbums`（`DeviceAlbumItemViewModel`）の名称（`Title`）、アーティスト名（`Artist`）、収録曲数（`{Tracks.Count} tracks`）、PC 取り込みボタン（`⬇` / `ImportAlbumCommand`）、およびアルバム削除ボタン（`🗑`）を表示する（アルバムアート画像は表示しない）。
 - `Expander` 展開時（`IsExpanded` 双方向バインド）は配下の `DeviceTrackItemViewModel` 一覧（表示名は実ファイル名）と曲単位の PC 取り込みボタン（`⬇` / `ImportTrackCommand`）・削除ボタン（`✖`）を表示する。各アルバム内の楽曲は、PC側ライブラリ情報と一致するトラック番号（未設定を除く）を優先したうえで、ファイル名の自然順（数値昇順・大文字小文字非区別フォールバック）で整列して表示する。
 - 逆転送実行中（`IsImporting = True`）は一覧領域を非活性にして誤操作を防ぎ、下部に詳細進捗パネル（`ProgressBar` 0〜100% `Mode=OneWay`、件数・パーセント `ImportProgressCountText`、処理中ファイル名 `CurrentImportFileName`、フェーズ `ImportPhaseText`、および `✕ 取り込みを中止` / `中止中...` ボタン `CancelImportCommand`）を表示する。
