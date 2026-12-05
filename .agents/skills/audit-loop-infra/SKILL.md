@@ -87,9 +87,9 @@ Step 1 の収集結果をもとに、以下の観点 A〜E を順に監査しま
 現行の `tools/` 実装・ディレクトリ構成と食い違うドキュメント記述を検出します。
 
 1. **ゲート数・旧表記の検出**:
-   - `tools/verify_loop.ps1` の現行ゲート構成（全 7 ゲート: 1. 隔離ビルド / 2. 単体テスト / 3. 仕様書同期・リンク切れ / 4. XAML 等価性 / 5. Python ツール単体テスト / 6. サードパーティライセンス記載同期 / 7. コミットメッセージ規約）と文書内の表記（「全 6 ゲート」等の旧表記）を照合する。
+   - `tools/verify_loop.ps1` の現行ゲート構成（全 9 ゲート: 1. 隔離ビルド / 2. 単体テスト / 3. 仕様書同期・リンク切れ / 4. XAML 等価性 / 5. Python ツール単体テスト / 6. サードパーティライセンス記載同期 / 7. コミットメッセージ規約 / 8. DDD・アーキテクチャ境界 / 9. ユースケース⇔アプリケーション層対応）と文書内の表記（「全 8 ゲート」等の旧表記）を照合する。
    ```powershell
-   Select-String -Path ".agents\rules\*.md", ".agents\skills\*\SKILL.md" -Pattern "全\s*[1-6]\s*ゲート|6\s*ゲート"
+   Select-String -Path ".agents\rules\*.md", ".agents\skills\*\SKILL.md" -Pattern "全\s*[1-8]\s*ゲート|[6-8]\s*ゲート"
    ```
 2. **存在しないファイルパス・廃止コマンド・引数不一致の検出**:
    - ルール・スキル内で言及されている `tools/*.ps1`・`tools/*.py`・`.agents/rules/*.md`・`.agents/skills/*/SKILL.md` がすべて実在するか確認する。
@@ -115,7 +115,7 @@ Step 1 の収集結果をもとに、以下の観点 A〜E を順に監査しま
 既に自動検証ゲートや静的解析で機械検知されているにもかかわらず、長文の手動チェック規約として残っている記述を抽出します。
 
 1. **現在の自動検知カバレッジとの照合**:
-   - `tools/verify_loop.ps1` 全 7 ゲート:
+   - `tools/verify_loop.ps1` 全 9 ゲート:
      - Gate 1: 隔離ビルド・警告 0（StyleCop / .NET Analyzers を含む）
      - Gate 2: 全単体テスト合格
      - Gate 3: `tools/check_spec_sync.py --strict` / `--validate`（仕様書更新漏れ・`spec_map.json` 実在・Markdown 相対リンク切れ）
@@ -123,6 +123,8 @@ Step 1 の収集結果をもとに、以下の観点 A〜E を順に監査しま
      - Gate 5: `tools/tests/test_*.py`（PS 5.1 UTF-8 BOM・CRLF・構文チェック `test_powershell_encoding.py`、ツール挙動テスト群）
      - Gate 6: `tools/check_license_sync.py --strict`（`THIRD-PARTY-NOTICES.md` 更新要否・`PublishSingleFile` LGPL リスク・`bin/` DLL 誤追跡）
      - Gate 7: `tools/check_commit_messages.py`（Semantic Commit Message 規約）
+     - Gate 8: `tools/check_ddd_architecture.py --base`（Domain 層 UI/シリアライズ/外部層依存・ViewModel からの Infrastructure / `I*Repository` 直接依存）
+     - Gate 9: `tools/check_usecase_app_mapping.py --base`（`設計/ユースケース/*.md` の `ServiceName.MethodName` 実在性および `ApplicationService` 公開メソッドの網羅検証）
 2. **スリム化候補の判定基準**:
    - 機械検証ツールで 100% 検知可能な手順・チェック項目が、複数段落の手動確認手順として重複記述されている → **「ツール実行 1 行＋判断基準のみ」へ圧縮**する候補として記録。
    - 静的解析アナライザが即座にビルドエラー／警告として報告する個別コーディング細則や警告コード羅列 → **削除または 1 行参照化**の候補として記録。
@@ -242,7 +244,7 @@ Step 1 の収集結果をもとに、以下の観点 A〜E を順に監査しま
    - [generate-detailed-issue](../generate-detailed-issue/SKILL.md) スキルに従い、対象ファイル・修正方針・期待される動作を明記した Issue（複数件をまとめる場合は Epic）を起票する。
 2. **`.agents/`・`tools/`・`設計/spec_map.json` の整理が承認された場合**:
    - 必ず作業用ブランチ（または専用ワークツリー）上で変更を実施する（`develop` / `main` 直接編集禁止）。
-   - 変更後は `python tools/check_spec_sync.py --validate` および `.\tools\verify_loop.ps1 -Full -BaseBranch "<BaseBranch>" -PreferOriginBase` の全 7 ゲート合格（終了コード `0`）を確認する。
+   - 変更後は `python tools/check_spec_sync.py --validate` および `.\tools\verify_loop.ps1 -Full -BaseBranch "<BaseBranch>" -PreferOriginBase` の全 9 ゲート合格（終了コード `0`）を確認する。
    - 設計仕様書側の乖離も併せて解消する場合は [sync-specs](../sync-specs/SKILL.md) の手順を併用する。
 3. **`#371` 本文の整理が承認された場合**:
    - 既存の構成・確定済みタスク・完了済み履歴を壊さないよう、最新の `gh issue view 371 --json body` をベースに必要箇所のみ更新する。
