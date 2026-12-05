@@ -654,7 +654,7 @@ class SpecMapRegressionTests(unittest.TestCase):
         self.assertNotIn("設計/画面設計/歌詞表示/歌詞表示UI仕様書.md", primary_specs)
         self.assertIn("設計/画面設計/歌詞表示/歌詞表示UI仕様書.md", related_specs)
         self.assertIn("設計/機能仕様/歌詞表示機能.md", primary_specs)
-        self.assertIn("設計/ユースケース/01_楽曲再生・再生制御.md", primary_specs)
+        self.assertIn("設計/ユースケース/07_歌詞表示・LRC自動生成.md", primary_specs)
         self.assertIn("設計/詳細設計/アーキテクチャ/アプリケーション層詳細設計書.md", primary_specs)
 
     def test_実リポジトリの設計およびagents配下にMarkdown相対リンク切れが0件であること(self) -> None:
