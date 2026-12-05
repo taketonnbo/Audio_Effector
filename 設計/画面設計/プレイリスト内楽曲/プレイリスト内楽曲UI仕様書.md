@@ -57,7 +57,7 @@
 
 - **楽曲再生**: 行のクリックまたは右クリック「再生」で `PlaylistViewModel` から `AudioApplicationService` 経由で再生キュー設定および再生開始を実行する。
 - **プレイリストからの除外 vs ライブラリからの削除の区別**:
-  - **行右端の「`-`」ボタン (`PlaylistViewModel.RemoveFromPlaylistCommand`)**: 共通カスタムダイアログ（`IDialogService` / `CommonMessageDialog`、破壊的操作確認として安全側「いいえ」既定）を表示した上で、**現在のプレイリストからのみ該当曲（`TrackId`）を除外**し、2×2サムネイルを再計算して `playlists.json`（`TrackIds` 一本化形式、#809）を即時保存するとともに情報トースト通知（`IToastService.ShowInfo`）を発行する（ライブラリ本体からは削除されない。保存失敗時の警告通知も `IDialogService` 経由で表示する、#714）。
+  - **行右端の「`-`」ボタン (`PlaylistViewModel.RemoveFromPlaylistCommand`)**: 共通カスタムダイアログ（`IDialogService` / `CommonMessageDialog`、破壊的操作確認として安全側「いいえ」既定）を表示した上で、**現在のプレイリストからのみ該当曲（`TrackId`）を除外**し、2×2サムネイルを再計算して `PlaylistApplicationService.SavePlaylistAsync` 経由で `playlists.json`（`TrackIds` 一本化形式、#809, #837）を即時保存するとともに情報トースト通知（`IToastService.ShowInfo`）を発行する（ライブラリ本体からは削除されない。保存失敗時の警告通知も `IDialogService` 経由で表示する、#714）。
   - **右クリックメニューの「削除」 (`MainViewModel.DeleteTrackCommand`)**: ライブラリ全体（およびお気に入り）から該当曲を除外する。
 - **その他の右クリックメニュー**: 「再生 / 停止」「次に再生」「最後に再生」「お気に入りに追加 / 解除」「プレイリストに追加...」「プロパティ」「ファイルの場所を開く」。
 - **一覧へ戻る**: ヘッダー右上の `X` ボタンは `ShowPlaylistSelectorCommand` を実行し、`PlaylistSelectorView`（プレイリスト一覧）へ戻る。
@@ -90,4 +90,3 @@
 - エンティティカプセル化同期（#819）: `PlaylistViewModel` のプレイリスト更新・ロールバックを `UserPlaylist` ドメインメソッド経由へ統一（UI 仕様への変更なし）。
 
 - エンティティ UI 関心事分離同期（#811）: 右ペインの楽曲行（`AllSongsTrackItem`）を共有 `TrackItemViewModel` ベースへ移行し、ヘッダーサムネイルを `CurrentViewingPlaylistItem.Thumbnail1`〜`4` バインディングへ更新（画面レイアウト・操作仕様に変更なし）。
-- アプリケーション層 API 正規化同期（#837）: `PlaylistViewModel` のプレイリスト保存・削除・楽曲追加呼び出しを `PlaylistApplicationService` の正規 API へ統一（画面レイアウト・操作仕様に変更なし）。

@@ -54,7 +54,7 @@
 - **PREAMP / Auto Gain / Limiter / ピークメーター**: `PreampDb`（`-12`〜`+12 dB`）、`IsAutoGainEnabled`（全バンド最大正ゲインに応じて `-maxGain` へ自動減衰）、`IsLimiterEnabled`（閾値超過時のソフトクリッピング）、および `OutputPeakLevel`（`0.0`〜`1.0`）・`IsClipping`（`CLIP` 赤色バッジ）を提供する。バイパス・プリアンプ・Auto Gain・Limiter の状態は `AppSettings` へ永続化・起動時復元される。
 - 各バンドの縦スライダー（`NeonVerticalSliderStyle`）の `Gain` 範囲は `-10`〜`+10 dB`。
 - 右側のマスター音量スライダー（`NeonVolumeSliderStyle`、充填色 `#008B8B`）の範囲は `0.0`〜`1.0` で、`AppSettings.Volume` と双方向同期・永続化される。
-- プリセット `ComboBox` は組み込みプリセットおよび `presets.json` に保存されたカスタムプリセットを表示し、選択中のプリセット名は `AppSettings.LastUsedEffectPreset` に保存・起動時復元される。
+- プリセット `ComboBox` は `EqualizerApplicationService.GetPresetsAsync` により組み込みプリセットおよび `presets.json` に保存されたカスタムプリセットを表示し、選択中のプリセット名は `AppSettings.LastUsedEffectPreset` に保存・起動時復元される（自動切替ルール設定ダイアログの候補一覧は `SmartTagsApplicationService.GetAllTagNamesAsync` および `LibraryApplicationService.GetPersistedTracksAsync` 経由で取得し、リポジトリ直接依存を持たない、#837）。
 
 ## 6. アニメーションとインタラクション
 
@@ -84,4 +84,3 @@
 - 共通スタイル同期（#751）: EqualizerView.xaml の冗長 ComboBoxItem ローカルスタイルを撤去し、AutoEqImportDialog.xaml の入力欄を StandardTextBoxStyle へ統一。
 - 共通スタイル同期（#752）: `EqualizerView.xaml` の A/B スロット・スライダー/カーブタブを `SegmentToggleButtonStyle`、縦スライダーを `CommonControlStyles.xaml` の `NeonVerticalSliderStyle` へ統一。
 - 集約指向リポジトリ同期（#819）: `EqualizerViewModel` の自動切替設定ダイアログにおける既存タグ一覧取得を `ITagRepository.GetAllTagAssignmentsAsync` へ移行（UI 仕様への変更なし）。
-- アプリケーション層経由統一同期（#837）: `EqualizerViewModel` の `ITagRepository`・`ITrackRepository` 直接依存を解消し、`SmartTagsApplicationService.GetAllTagNamesAsync` および `LibraryApplicationService.GetPersistedTracksAsync` 経由へ統一（UI 仕様への変更なし）。

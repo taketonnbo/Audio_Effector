@@ -63,7 +63,7 @@
   - プレイリストを選択すると「`追加`」ボタンが即座に有効化され、押下または行ダブルクリックで `DialogResult = true` で閉じ、呼び出し元（`PlaylistViewModel`）が対象トラック群を追加する。
   - なお呼び出し元（`PlaylistViewModel`）の「プレイリストに追加」系コマンド（`AddSelectedToPlaylistCommand` / `ShowAddToPlaylistDialogCommand` / `ShowAddAlbumToPlaylistDialogCommand`）もトラック未選択時は `CanExecute = false` で事前ガードし、未選択警告 `MessageBox` を表示しない（#715）。
 - **重複スキップと結果通知 (`PlaylistViewModel`)**:
-  - 対象プレイリスト内に同一 `TrackId` の楽曲が既に存在する場合は重複登録をスキップする（`PlaylistViewModel` 側の再生経路は `AudioApplicationService` へ集約されており、本ダイアログの追加・永続化責務とは分離されている）。
+  - 対象プレイリスト内に同一 `TrackId` の楽曲が既に存在する場合は `PlaylistApplicationService.AddTracksPreservingOrder` で重複登録をスキップし、`PlaylistApplicationService.SavePlaylistAsync` で単一保存する（`PlaylistViewModel` 側の再生経路は `AudioApplicationService` へ集約されており、本ダイアログの追加・永続化責務とは分離されている、#837）。
   - 追加完了時はモーダル `MessageBox` を出さず、非ブロッキングの日本語トースト通知（`IToastService`: 1 曲／複数曲の新規追加成功時は `ShowSuccess`、既存 `TrackId` 重複のみで追加 0 件時は `ShowInfo`）を発行し、対象トラックの `IsSelected` フラグリセット、2×2サムネイル更新、現在表示中プレイリストへの即時反映、および `playlists.json`（`TrackIds` 一本化形式、#809）保存を実行する（#714）。保存失敗時は共通カスタムダイアログ（`IDialogService` / `CommonMessageDialog`）で日本語の警告通知を表示する。
 - **取消 (`キャンセル`)**: 「`キャンセル`」押下またはウィンドウを閉じると追加をキャンセルする。
 
@@ -92,4 +92,3 @@ ListBoxがスクロールを所有する。Recycling／Pixelなどの4条件は�
 - エンティティカプセル化同期（#819）: `PlaylistViewModel` のプレイリスト更新・ロールバックを `UserPlaylist` ドメインメソッド経由へ統一（UI 仕様への変更なし）。
 
 - エンティティ UI 関心事分離同期（#811）: `PlaylistSelectionDialog` の一覧および選択バインディングを `PlaylistItemViewModel`（`FilteredPlaylists` / `SelectedPlaylistItem`）へ移行し、4 分割サムネイル表示を Presentation 層 ViewModel から供給（画面レイアウト・操作仕様に変更なし）。
-- アプリケーション層 API 正規化同期（#837）: `PlaylistViewModel` の楽曲追加・保存呼び出しを `PlaylistApplicationService` の正規 API へ統一（本ダイアログのレイアウト・操作仕様に変更なし）。

@@ -54,7 +54,7 @@
 
 ## 3. 画面配置とペインレイアウト
 
-`CurrentViewType = Albums`（起動時初期画面）、`DataContext` は `MainViewModel.Library`（`LibraryViewModel`）。2行 `Grid` の上部ツールバー（`PanelBackgroundBrush`＋下部 `BorderBrush` 1px、`Padding="12,10"` の `Border` コンテナ、3列 `Grid` の `Auto` / `*` / `Auto` 構成）に左寄せのソート基準 `ComboBox`（`AlbumSortOption` による 7 項目日本語ラベル表示、`NeonComboBoxStyle`、幅 `160px`・高さ `28px`）、昇降順トグルボタン、表示切替ボタン（グリッド / リスト、高さ `28px`・`SecondaryButtonStyle`）、中央列にアルバム検索ボックス（`ControlBackgroundBrush` / `BorderBrush` 枠線、プレースホルダー「アルバムを検索...」、クリアボタン `✕`）、右端に作品数サマリー `TextBlock`（`AlbumSummaryText`、`SecondaryTextForegroundBrush`、`FontSize="12"`）、下部がアルバム一覧（`FilteredAlbums` バインド、検索 0 件時は「一致するアルバムが見つかりません」を表示）。`IsListView` では縦 `ListBox`、`IsGridView` では `ListBox` + `VirtualizingWrapPanel`（仮想化対応・中央揃え）のカード配置を使用する。
+`CurrentViewType = Albums`（起動時初期画面）、`DataContext` は `MainViewModel.Library`（`LibraryViewModel`、永続化・お気に入り管理は `LibraryApplicationService` の正規非同期 API `LoadAndSyncFolderAsync` / `GetFavoriteEntriesAsync` / `SetFavoriteStateAsync` / `SyncLibraryTracksAsync` 経由で実行、#837）。2行 `Grid` の上部ツールバー（`PanelBackgroundBrush`＋下部 `BorderBrush` 1px、`Padding="12,10"` の `Border` コンテナ、3列 `Grid` の `Auto` / `*` / `Auto` 構成）に左寄せのソート基準 `ComboBox`（`AlbumSortOption` による 7 項目日本語ラベル表示、`NeonComboBoxStyle`、幅 `160px`・高さ `28px`）、昇降順トグルボタン、表示切替ボタン（グリッド / リスト、高さ `28px`・`SecondaryButtonStyle`）、中央列にアルバム検索ボックス（`ControlBackgroundBrush` / `BorderBrush` 枠線、プレースホルダー「アルバムを検索...」、クリアボタン `✕`）、右端に作品数サマリー `TextBlock`（`AlbumSummaryText`、`SecondaryTextForegroundBrush`、`FontSize="12"`）、下部がアルバム一覧（`FilteredAlbums` バインド、検索 0 件時は「一致するアルバムが見つかりません」を表示）。`IsListView` では縦 `ListBox`、`IsGridView` では `ListBox` + `VirtualizingWrapPanel`（仮想化対応・中央揃え）のカード配置を使用する。
 
 ## 4. デザイントークンの適用
 
@@ -132,4 +132,3 @@
 - レイヤー境界分離・スキャン一元化同期（#820）: `LibraryViewModel` の 2 フェーズ高速ロード・差分スキャン・メタデータ抽出を `LibraryApplicationService.LoadAndSyncFolderAsync` / `IFileSystemService` へ一元化し、Infrastructure・`TagLib` 直接参照を撤廃（UI 仕様・表示速度への変更なし）。
 
 - エンティティ UI 関心事分離同期（#811）: `LibraryViewModel.FilteredAlbums` / `AlbumItems` を `AlbumItemViewModel`（収録曲は共有 `TrackItemViewModel`）へ移行し、`IsSelected`・`IsOnDevice`・`IsTracksExpanded`・`RepresentativeTrackFilePath` を Presentation 層で管理する構成へ更新（UI 仮想化・外観・操作仕様に変更なし）。
-- アプリケーション層 API 正規化同期（#837）: `LibraryViewModel` のお気に入り・ライブラリ同期呼び出しを `LibraryApplicationService` の正規非同期 API（`GetFavoriteEntriesAsync` / `SetFavoriteStateAsync` / `SyncLibraryTracksAsync`）へ統一（UI 仕様・操作仕様に変更なし）。
