@@ -1081,7 +1081,7 @@ public sealed class PlaylistViewModelTests
     /// 削除済みインスタンスの残留を起こさず、次プレイリストへ切り替わり一覧画面へ遷移することを検証します（#837）。
     /// </summary>
     [Fact]
-    public void DeletePlaylistAsync_実WPFDispatcherで選択中プレイリスト削除時_デッドロックせず次プレイリスト選択と一覧遷移が完了すること()
+    public async Task DeletePlaylistAsync_実WPFDispatcherで選択中プレイリスト削除時_デッドロックせず次プレイリスト選択と一覧遷移が完了すること()
     {
         // Arrange
         string tempDir = Path.Combine(Path.GetTempPath(), $"AudioEffectorPlaylistDeleteSta_{Guid.NewGuid():N}");
@@ -1100,9 +1100,9 @@ public sealed class PlaylistViewModelTests
             using (var seedTrackRepo = new JsonTrackRepository(tracksPath))
             using (var seedPlaylistRepo = new JsonPlaylistRepository(playlistsPath))
             {
-                seedTrackRepo.SaveRangeAsync([track1, track2]).GetAwaiter().GetResult();
-                seedPlaylistRepo.SaveAsync(pl1).GetAwaiter().GetResult();
-                seedPlaylistRepo.SaveAsync(pl2).GetAwaiter().GetResult();
+                await seedTrackRepo.SaveRangeAsync([track1, track2]);
+                await seedPlaylistRepo.SaveAsync(pl1);
+                await seedPlaylistRepo.SaveAsync(pl2);
             }
 
             WpfStaTestHelper.RunInStaThread(() =>
@@ -1144,7 +1144,7 @@ public sealed class PlaylistViewModelTests
             });
 
             using var verifyRepo = new JsonPlaylistRepository(playlistsPath);
-            IReadOnlyList<UserPlaylist> remaining = verifyRepo.GetAllAsync().GetAwaiter().GetResult();
+            IReadOnlyList<UserPlaylist> remaining = await verifyRepo.GetAllAsync();
             Assert.Equal(pl2.Id, Assert.Single(remaining).Id);
         }
         finally
