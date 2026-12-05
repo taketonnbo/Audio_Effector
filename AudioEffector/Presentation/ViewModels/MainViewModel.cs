@@ -3913,7 +3913,7 @@ namespace AudioEffector.Presentation.ViewModels
             {
                 string? currentLibraryPath = _settingsService.LoadSettings().LastLibraryPath;
                 if (!string.IsNullOrWhiteSpace(currentLibraryPath)
-                    && DeviceManagerViewModel.IsPathWithinDirectory(importedDestinationFolder, currentLibraryPath))
+                    && DeviceBrowser.DataTransferService.IsPathWithinDirectory(importedDestinationFolder, currentLibraryPath))
                 {
                     LoadLibrary(currentLibraryPath);
                 }

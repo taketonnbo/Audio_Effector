@@ -5,10 +5,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using AudioEffector.Application.ApplicationServices;
 using AudioEffector.Application.Common;
-using AudioEffector.Domain.Entities.DataTransfer;
-using AudioEffector.Domain.Repositories;
 using AudioEffector.Domain.Services;
-using AudioEffector.Domain.ValueObjects;
 using NLog;
 
 namespace AudioEffector.Presentation.ViewModels;
@@ -21,37 +18,6 @@ namespace AudioEffector.Presentation.ViewModels;
 internal static class DeviceStorageClientBridge
 {
     private static readonly Logger Logger = LogManager.GetCurrentClassLogger();
-
-    /// <summary>
-    /// ステートレスな純粋計算メソッド（キー正規化・サニタイズ・ソート等）の委譲用共有インスタンス
-    /// </summary>
-    internal static DataTransferApplicationService StatelessService { get; } =
-        new DataTransferApplicationService(NullDataTransferRepository.Instance);
-
-    /// <summary>
-    /// DI 未注入時や単体テスト時に指定依存を用いて <see cref="DataTransferApplicationService"/> を構築します
-    /// </summary>
-    /// <param name="audioTranscodeService">音声変換サービス</param>
-    /// <param name="settingsService">設定サービス</param>
-    /// <param name="lrcParser">LRC パーサー</param>
-    /// <param name="fileSystemService">ファイルシステムサービス</param>
-    /// <param name="gateway">接続デバイスゲートウェイ</param>
-    /// <returns>構築された <see cref="DataTransferApplicationService"/></returns>
-    internal static DataTransferApplicationService CreateService(
-        IAudioTranscodeService? audioTranscodeService,
-        ISettingsService? settingsService,
-        ILrcParser? lrcParser,
-        IFileSystemService fileSystemService,
-        IDeviceStorageGateway? gateway = null)
-    {
-        return new DataTransferApplicationService(
-            NullDataTransferRepository.Instance,
-            audioTranscodeService: audioTranscodeService,
-            settingsService: settingsService,
-            lrcParser: lrcParser,
-            deviceStorageGateway: gateway,
-            fileSystemService: fileSystemService);
-    }
 
     /// <summary>
     /// Presentation 層の <see cref="MainViewModel.DeviceType"/> を Application 層の <see cref="ConnectedDeviceKind"/> へ変換します
@@ -238,30 +204,5 @@ internal static class DeviceStorageClientBridge
 
         public bool IsFatalTransferException(string rootOrDestinationPath, Exception exception)
             => !_mtpClient.IsConnected || exception is System.Runtime.InteropServices.COMException;
-    }
-
-    private sealed class NullDataTransferRepository : IDataTransferRepository
-    {
-        public static readonly NullDataTransferRepository Instance = new();
-
-        public Task<bool> IsDeviceConnectedAsync(CancellationToken cancellationToken = default) => Task.FromResult(false);
-
-        public Task<IReadOnlyList<DeviceTrack>> GetDeviceTracksAsync(CancellationToken cancellationToken = default)
-            => Task.FromResult<IReadOnlyList<DeviceTrack>>(Array.Empty<DeviceTrack>());
-
-        public Task<IReadOnlyList<DeviceAlbum>> GetDeviceAlbumsAsync(CancellationToken cancellationToken = default)
-            => Task.FromResult<IReadOnlyList<DeviceAlbum>>(Array.Empty<DeviceAlbum>());
-
-        public Task<bool> TransferTrackAsync(AudioPath sourceFilePath, string destinationFolder, IProgress<double>? progress = null, CancellationToken cancellationToken = default)
-            => Task.FromResult(false);
-
-        public Task<bool> TransferCompanionFileAsync(string sourceFilePath, string destinationFolder, string? destinationFileName = null, CancellationToken cancellationToken = default)
-            => Task.FromResult(false);
-
-        public Task<bool> DownloadTrackFromDeviceAsync(string deviceFilePath, string destinationFilePath, IProgress<double>? progress = null, CancellationToken cancellationToken = default)
-            => Task.FromResult(false);
-
-        public Task<bool> DeleteDeviceTrackAsync(string deviceFilePath, CancellationToken cancellationToken = default)
-            => Task.FromResult(false);
     }
 }

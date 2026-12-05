@@ -601,12 +601,9 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
         _settingsService = settingsService;
         _dataTransferService = dataTransferService
             ?? TryResolveSharedDataTransferService(settingsService, audioTranscodeService, lrcParser, fileSystemService)
-            ?? DeviceStorageClientBridge.CreateService(
-                audioTranscodeService: audioTranscodeService,
-                settingsService: settingsService,
-                lrcParser: lrcParser,
-                fileSystemService: _fileSystemService,
-                gateway: App.ServiceProvider?.GetService<IDeviceStorageGateway>());
+            ?? throw new ArgumentNullException(
+                nameof(dataTransferService),
+                "DataTransferApplicationService は必須です。DI コンテナまたはコンストラクタ引数から注入してください。");
         _customResolveMtpClient = resolveMtpClient;
         _dialogService = dialogService
             ?? App.ServiceProvider?.GetService<IDialogService>()
@@ -811,195 +808,14 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
     }
 
     /// <summary>
-    /// 重複判定用にファイルパスまたはファイル名から拡張子を除去・正規化したキーを生成します。
-    /// </summary>
-    /// <param name="fileNameOrPath">ファイル名またはファイルパス</param>
-    /// <returns>正規化された重複判定キー</returns>
-    internal static string NormalizeTrackDuplicateKey(string? fileNameOrPath)
-        => DeviceStorageClientBridge.StatelessService.NormalizeTrackDuplicateKey(fileNameOrPath);
-
-    /// <summary>
-    /// 指定ルートパスからの相対パスと拡張子除去済みファイル名を組み合わせた重複判定キーを生成します。
-    /// </summary>
-    /// <param name="rootPath">走査基準フォルダパス</param>
-    /// <param name="fullFilePath">デバイス上のフルファイルパス</param>
-    /// <returns>正規化された相対パス基準キー</returns>
-    internal static string BuildDeviceRelativeDuplicateKey(string rootPath, string fullFilePath)
-        => DeviceStorageClientBridge.StatelessService.BuildDeviceRelativeDuplicateKey(rootPath, fullFilePath);
-
-    /// <summary>
-    /// トラックの転送先階層に対応する重複判定キーを生成します。
-    /// </summary>
-    /// <param name="track">対象トラック</param>
-    /// <param name="representativeArtist">所属アルバムの代表アーティスト名</param>
-    /// <param name="representativeAlbum">所属アルバム名</param>
-    /// <returns>相対パス基準の重複判定キー</returns>
-    internal static string BuildExpectedTrackRelativeKey(
-        Track track,
-        string? representativeArtist = null,
-        string? representativeAlbum = null)
-        => DeviceStorageClientBridge.StatelessService.BuildExpectedTrackRelativeKey(track, representativeArtist, representativeAlbum);
-
-    /// <summary>
-    /// トラックの正規化済み転送先キーおよび旧配置互換キーを列挙します。
-    /// </summary>
-    /// <param name="track">対象トラック</param>
-    /// <param name="representativeArtist">所属アルバムの代表アーティスト名</param>
-    /// <param name="representativeAlbum">所属アルバム名</param>
-    /// <returns>照合対象となる相対パス基準キー一覧</returns>
-    internal static IReadOnlyList<string> BuildExpectedTrackRelativeKeys(
-        Track track,
-        string? representativeArtist = null,
-        string? representativeAlbum = null)
-        => DeviceStorageClientBridge.StatelessService.BuildExpectedTrackRelativeKeys(track, representativeArtist, representativeAlbum);
-
-    /// <summary>
-    /// トラックの新配置および互換配置の候補フォルダ一覧を生成します。
-    /// </summary>
-    /// <param name="track">対象トラック</param>
-    /// <param name="representativeArtist">所属アルバムの代表アーティスト名</param>
-    /// <param name="representativeAlbum">所属アルバム名</param>
-    /// <returns>候補フォルダ一覧</returns>
-    internal static IReadOnlyList<(string ArtistFolder, string AlbumFolder)> BuildTrackCandidateDirectories(
-        Track track,
-        string? representativeArtist = null,
-        string? representativeAlbum = null)
-        => DeviceStorageClientBridge.StatelessService.BuildTrackCandidateDirectories(track, representativeArtist, representativeAlbum);
-
-    /// <summary>
-    /// PCライブラリ内の楽曲から既知の転送先フォルダマップを構築します。
-    /// </summary>
-    /// <param name="albums">対象アルバム一覧</param>
-    /// <returns>既知フォルダマップ</returns>
-    internal static Dictionary<string, HashSet<string>> CollectKnownTrackFolderTargets(IReadOnlyList<Album> albums)
-        => DeviceStorageClientBridge.StatelessService.CollectKnownTrackFolderTargets(albums);
-
-    /// <summary>
-    /// 指定パスがデバイスのルートディレクトリ直下であるかを判定します。
-    /// </summary>
-    /// <param name="device">対象デバイス</param>
-    /// <param name="path">判定対象パス</param>
-    /// <returns>ルートディレクトリ直下の場合は true</returns>
-    internal static bool IsDeviceRootPath(MainViewModel.DeviceViewModel device, string path)
-        => DeviceStorageClientBridge.StatelessService.IsDeviceRootPath(
-            DeviceStorageClientBridge.ToKind(device.Type),
-            device.RootPath,
-            path);
-
-    /// <summary>
-    /// ファイルシステム上の指定フォルダ配下にある音声ファイルの重複判定インデックスを構築します。
-    /// </summary>
-    /// <param name="rootPath">走査対象のルートパス</param>
-    /// <param name="recursive">サブフォルダを再帰走査する場合は true</param>
-    /// <param name="cancellationToken">キャンセルトークン</param>
-    /// <returns>重複判定キーセット</returns>
-    internal static HashSet<string> BuildFileSystemAudioIndex(
-        string rootPath,
-        bool recursive,
-        CancellationToken cancellationToken = default)
-        => BuildFileSystemAudioIndex(rootPath, recursive, knownTargetFolders: null, fileSystemService: null, cancellationToken);
-
-    /// <summary>
-    /// ファイルシステム上の指定フォルダ配下にある音声ファイルの重複判定インデックスを構築します。
-    /// </summary>
-    /// <param name="rootPath">走査対象のルートパス</param>
-    /// <param name="recursive">サブフォルダを再帰走査する場合は true</param>
-    /// <param name="knownTargetFolders">非再帰時の既知フォルダマップ</param>
-    /// <param name="cancellationToken">キャンセルトークン</param>
-    /// <returns>重複判定キーセット</returns>
-    internal static HashSet<string> BuildFileSystemAudioIndex(
-        string rootPath,
-        bool recursive,
-        IReadOnlyDictionary<string, HashSet<string>>? knownTargetFolders,
-        CancellationToken cancellationToken = default)
-        => BuildFileSystemAudioIndex(rootPath, recursive, knownTargetFolders, fileSystemService: null, cancellationToken);
-
-    /// <summary>
-    /// ファイルシステム上の指定フォルダ配下にある音声ファイルの重複判定インデックスを構築します。
-    /// </summary>
-    /// <param name="rootPath">走査対象のルートパス</param>
-    /// <param name="recursive">サブフォルダを再帰走査する場合は true</param>
-    /// <param name="knownTargetFolders">非再帰時の既知フォルダマップ</param>
-    /// <param name="fileSystemService">ファイルシステム操作サービス</param>
-    /// <param name="cancellationToken">キャンセルトークン</param>
-    /// <returns>重複判定キーセット</returns>
-    internal static HashSet<string> BuildFileSystemAudioIndex(
-        string rootPath,
-        bool recursive,
-        IReadOnlyDictionary<string, HashSet<string>>? knownTargetFolders,
-        IFileSystemService? fileSystemService,
-        CancellationToken cancellationToken = default)
-    {
-        var fs = fileSystemService ?? DefaultFileSystemService.Instance;
-        var tempService = DeviceStorageClientBridge.CreateService(null, null, null, fs);
-        var client = tempService.CreateDeviceStorageClient(
-            new ConnectedDeviceDescriptor(string.Empty, string.Empty, ConnectedDeviceKind.FileSystem, rootPath));
-        return client != null
-            ? tempService.BuildDeviceAudioIndex(client, rootPath, recursive, knownTargetFolders, cancellationToken)
-            : new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-    }
-
-    /// <summary>
-    /// MTP デバイスの指定フォルダ配下にある音声ファイルの重複判定インデックスを構築します。
-    /// </summary>
-    /// <param name="mtpDevice">接続済みの MTP デバイス</param>
-    /// <param name="rootPath">走査対象のルートパス</param>
-    /// <param name="recursive">サブフォルダを再帰走査する場合は true</param>
-    /// <param name="cancellationToken">キャンセルトークン</param>
-    /// <returns>重複判定キーセット</returns>
-    internal static HashSet<string> BuildMtpAudioIndex(
-        MediaDevice mtpDevice,
-        string rootPath,
-        bool recursive,
-        CancellationToken cancellationToken = default)
-    {
-        if (mtpDevice == null)
-        {
-            return new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        }
-
-        return BuildMtpAudioIndex(new MediaDeviceClientAdapter(mtpDevice), rootPath, recursive, knownTargetFolders: null, cancellationToken);
-    }
-
-    /// <summary>
-    /// 抽象化された MTP デバイスクライアントを用いて重複判定インデックスを構築します。
-    /// </summary>
-    /// <param name="mtpClient">接続済みの MTP デバイスクライアント</param>
-    /// <param name="rootPath">走査対象のルートパス</param>
-    /// <param name="recursive">サブフォルダを再帰走査する場合は true</param>
-    /// <param name="knownTargetFolders">非再帰時の既知フォルダマップ</param>
-    /// <param name="cancellationToken">キャンセルトークン</param>
-    /// <returns>重複判定キーセット</returns>
-    internal static HashSet<string> BuildMtpAudioIndex(
-        IMtpDeviceClient mtpClient,
-        string rootPath,
-        bool recursive,
-        IReadOnlyDictionary<string, HashSet<string>>? knownTargetFolders = null,
-        CancellationToken cancellationToken = default)
-    {
-        if (mtpClient == null)
-        {
-            return new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        }
-
-        var client = DeviceStorageClientBridge.WrapMtpClient(mtpClient, DefaultFileSystemService.Instance);
-        return DeviceStorageClientBridge.StatelessService.BuildDeviceAudioIndex(
-            client,
-            rootPath,
-            recursive,
-            knownTargetFolders,
-            cancellationToken);
-    }
-
-    /// <summary>
     /// 構築したデバイスファイルインデックスを用いて、各トラック・アルバムの IsOnDevice 状態を一括反映します。
     /// </summary>
     /// <param name="albums">状態更新対象のアルバム一覧</param>
     /// <param name="deviceFileKeys">デバイス上の重複判定キーセット</param>
-    internal static void ApplyDeviceTrackIndex(IReadOnlyList<AlbumItemViewModel> albums, IReadOnlySet<string> deviceFileKeys)
+    internal void ApplyDeviceTrackIndex(IReadOnlyList<AlbumItemViewModel> albums, IReadOnlySet<string> deviceFileKeys)
     {
         var domainAlbums = albums.Select(a => a.Model).ToList();
-        var onDeviceTracks = DeviceStorageClientBridge.StatelessService.EvaluateTracksOnDevice(domainAlbums, deviceFileKeys);
+        var onDeviceTracks = _dataTransferService.EvaluateTracksOnDevice(domainAlbums, deviceFileKeys);
 
         foreach (var albumItem in albums)
         {
@@ -1690,24 +1506,6 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
     }
 
     /// <summary>
-    /// 転送先フォルダ名に使用できるよう無効文字をアンダースコアへ置換し、末尾のピリオド・空白を除去して正規化します。
-    /// </summary>
-    /// <param name="name">元のアーティスト名またはアルバム名</param>
-    /// <returns>安全なフォルダ名</returns>
-    internal static string SanitizeFileName(string? name)
-        => DeviceStorageClientBridge.StatelessService.SanitizeFolderName(name);
-
-    /// <summary>
-    /// 指定されたサニタイズモードに従ってフォルダ名を正規化します。
-    /// </summary>
-    /// <param name="name">元のアーティスト名またはアルバム名</param>
-    /// <param name="replaceInvalidWithUnderscore">無効文字をアンダースコアへ置換する場合は true</param>
-    /// <param name="trimTrailingDots">末尾ピリオド・空白を除去する場合は true</param>
-    /// <returns>正規化後のフォルダ名</returns>
-    internal static string SanitizeFileNameCore(string? name, bool replaceInvalidWithUnderscore, bool trimTrailingDots)
-        => DeviceStorageClientBridge.StatelessService.SanitizeFolderName(name, replaceInvalidWithUnderscore, trimTrailingDots);
-
-    /// <summary>
     /// 実行中の楽曲転送処理を安全にキャンセル要求します
     /// </summary>
     /// <param name="suppressResultDialog">アプリ終了時などキャンセル後の結果サマリ通知および再走査を抑止する場合は true</param>
@@ -1759,15 +1557,6 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
         });
     }
 
-    /// <summary>
-    /// 指定された転送先パスがデバイスのルートパス配下（または一致）であるかを判定します。
-    /// </summary>
-    /// <param name="destinationFolder">検証対象の転送先フォルダパス</param>
-    /// <param name="rootPath">デバイスのルートパス</param>
-    /// <returns>ルートパス配下または一致する場合は true</returns>
-    internal static bool IsDestinationWithinRootPath(string destinationFolder, string? rootPath)
-        => DeviceStorageClientBridge.StatelessService.IsDestinationWithinRootPath(destinationFolder, rootPath);
-
     private static bool HasAnyTransferTargetTrack(IReadOnlyList<AlbumItemViewModel> albums)
     {
         for (int i = 0; i < albums.Count; i++)
@@ -1806,7 +1595,7 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
 
         string destinationFolder = !string.IsNullOrEmpty(CurrentDevicePath) ? CurrentDevicePath : SelectedDevice.RootPath;
         if (SelectedDevice.Type == MainViewModel.DeviceType.FileSystem
-            && !IsDestinationWithinRootPath(destinationFolder, SelectedDevice.RootPath))
+            && !_dataTransferService.IsDestinationWithinRootPath(destinationFolder, SelectedDevice.RootPath))
         {
             return (false, "現在のフォルダは選択中のドライブ外のため転送できません");
         }
@@ -1901,7 +1690,7 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
         string destinationFolder = !string.IsNullOrEmpty(CurrentDevicePath) ? CurrentDevicePath : SelectedDevice.RootPath;
 
         if (SelectedDevice.Type == MainViewModel.DeviceType.FileSystem
-            && !IsDestinationWithinRootPath(destinationFolder, SelectedDevice.RootPath))
+            && !_dataTransferService.IsDestinationWithinRootPath(destinationFolder, SelectedDevice.RootPath))
         {
             NotifyTransferGuardStateChanged();
             return;

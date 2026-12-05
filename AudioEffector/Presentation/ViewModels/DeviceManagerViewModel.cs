@@ -292,12 +292,10 @@ public class DeviceManagerViewModel : ViewModelBase, IDisposable
             ?? App.ServiceProvider?.GetService<IFileSystemService>()
             ?? DefaultFileSystemService.Instance;
         _dataTransferService = dataTransferService
-            ?? DeviceStorageClientBridge.CreateService(
-                audioTranscodeService: null,
-                settingsService: settingsService,
-                lrcParser: null,
-                fileSystemService: _fileSystemService,
-                gateway: App.ServiceProvider?.GetService<IDeviceStorageGateway>());
+            ?? App.ServiceProvider?.GetService<DataTransferApplicationService>()
+            ?? throw new ArgumentNullException(
+                nameof(dataTransferService),
+                "DataTransferApplicationService は必須です。DI コンテナまたはコンストラクタ引数から注入してください。");
 
         DeleteTrackCommand = new RelayCommand(ExecuteDeleteTrack, _ => !IsImporting);
         DeleteAlbumCommand = new RelayCommand(ExecuteDeleteAlbum, _ => !IsImporting);
@@ -362,31 +360,6 @@ public class DeviceManagerViewModel : ViewModelBase, IDisposable
 
         IsLoading = false;
     }
-
-    /// <summary>
-    /// 複数のデバイスアルバムについて、PC側トラック番号優先およびファイル名自然順で各アルバム内楽曲を一括整列します
-    /// </summary>
-    /// <param name="albums">整列対象のデバイスアルバム一覧</param>
-    /// <param name="pcAlbums">PC側ライブラリのアルバム一覧</param>
-    internal static void SortAlbumsTracks(IEnumerable<DeviceAlbum>? albums, IReadOnlyList<Album>? pcAlbums)
-        => DeviceStorageClientBridge.StatelessService.SortDeviceAlbumsTracks(albums, pcAlbums);
-
-    /// <summary>
-    /// 単一のデバイスアルバムについて、PC側トラック番号優先およびファイル名自然順で収録楽曲を整列します
-    /// </summary>
-    /// <param name="album">整列対象のデバイスアルバム</param>
-    /// <param name="pcAlbums">PC側ライブラリのアルバム一覧</param>
-    internal static void SortAlbumTracks(DeviceAlbum? album, IReadOnlyList<Album>? pcAlbums)
-        => DeviceStorageClientBridge.StatelessService.SortDeviceAlbumTracks(album, pcAlbums);
-
-    /// <summary>
-    /// 文字列内の連続するASCII数字を数値昇順として比較する自然順比較を行います
-    /// </summary>
-    /// <param name="left">左辺文字列</param>
-    /// <param name="right">右辺文字列</param>
-    /// <returns>比較結果</returns>
-    internal static int CompareNatural(string? left, string? right)
-        => DeviceStorageClientBridge.StatelessService.CompareNatural(left, right);
 
     private async void ExecuteDeleteTrack(object? parameter)
     {
@@ -582,15 +555,6 @@ public class DeviceManagerViewModel : ViewModelBase, IDisposable
         GC.SuppressFinalize(this);
     }
 
-    /// <summary>
-    /// 指定された対象パスが基準ディレクトリ自体またはそのサブディレクトリ配下に属するかどうかを判定します
-    /// </summary>
-    /// <param name="targetPath">判定対象のパス</param>
-    /// <param name="baseDirectory">基準ディレクトリパス</param>
-    /// <returns>配下（または同一ディレクトリ）である場合は true</returns>
-    internal static bool IsPathWithinDirectory(string? targetPath, string? baseDirectory)
-        => DeviceStorageClientBridge.StatelessService.IsPathWithinDirectory(targetPath, baseDirectory);
-
     private async void ExecuteImportAlbum(object? parameter)
     {
         if (parameter is DeviceAlbumItemViewModel albumItem)
@@ -760,14 +724,6 @@ public class DeviceManagerViewModel : ViewModelBase, IDisposable
             detailProgress,
             cancellationToken);
     }
-
-    /// <summary>
-    /// デバイストラックから Windows ファイルシステムへ安全に保存可能なファイル名を解決します
-    /// </summary>
-    /// <param name="track">対象デバイストラック</param>
-    /// <returns>サニタイズ済みファイル名</returns>
-    internal static string ResolveImportFileName(DeviceTrack track)
-        => DeviceStorageClientBridge.StatelessService.ResolveImportFileName(track);
 
     private void ApplyImportProgress(TransferProgressInfo info)
     {
