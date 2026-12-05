@@ -73,13 +73,13 @@ public sealed class PlaylistApplicationServiceTests
         var sut = new PlaylistApplicationService(mockPlaylistRepo.Object, mockTrackRepo.Object, mockEventBus.Object);
 
         // Act
-        var actual = await sut.CreatePlaylistAsync("ワークアウトBGM");
+        PlaylistCreationResult actual = await sut.CreatePlaylistAsync("ワークアウトBGM");
 
         // Assert
         Assert.NotNull(actual);
-        Assert.Equal("ワークアウトBGM", actual.Name);
+        Assert.Equal("ワークアウトBGM", actual.Playlist.Name);
         mockPlaylistRepo.Verify(r => r.SaveAsync(It.Is<UserPlaylist>(p => p.Name == "ワークアウトBGM"), It.IsAny<CancellationToken>()), Times.Once);
-        mockEventBus.Verify(b => b.PublishAsync(It.Is<PlaylistUpdatedEvent>(e => e.Playlist == actual), It.IsAny<CancellationToken>()), Times.Once);
+        mockEventBus.Verify(b => b.PublishAsync(It.Is<PlaylistUpdatedEvent>(e => e.Playlist == actual.Playlist), It.IsAny<CancellationToken>()), Times.Once);
     }
 
     /// <summary>
@@ -100,14 +100,14 @@ public sealed class PlaylistApplicationServiceTests
         var sut = new PlaylistApplicationService(mockPlaylistRepo.Object, mockTrackRepo.Object, mockEventBus.Object);
 
         // Act
-        UserPlaylist actual = await sut.CreatePlaylistAsync("  ドライブBGM  ", [track2.Id, track1.Id]);
+        PlaylistCreationResult actual = await sut.CreatePlaylistAsync("  ドライブBGM  ", [track2.Id, track1.Id]);
 
         // Assert
-        Assert.Equal("ドライブBGM", actual.Name);
-        Assert.Equal([track2.Id, track1.Id], actual.TrackIds.ToArray());
-        Assert.Equal(2, actual.TrackCount);
-        mockPlaylistRepo.Verify(r => r.SaveAsync(actual, It.IsAny<CancellationToken>()), Times.Once);
-        mockEventBus.Verify(b => b.PublishAsync(It.Is<PlaylistUpdatedEvent>(e => e.Playlist == actual), It.IsAny<CancellationToken>()), Times.Once);
+        Assert.Equal("ドライブBGM", actual.Playlist.Name);
+        Assert.Equal([track2.Id, track1.Id], actual.Playlist.TrackIds.ToArray());
+        Assert.Equal(2, actual.Playlist.TrackCount);
+        mockPlaylistRepo.Verify(r => r.SaveAsync(actual.Playlist, It.IsAny<CancellationToken>()), Times.Once);
+        mockEventBus.Verify(b => b.PublishAsync(It.Is<PlaylistUpdatedEvent>(e => e.Playlist == actual.Playlist), It.IsAny<CancellationToken>()), Times.Once);
     }
 
     /// <summary>
@@ -128,7 +128,7 @@ public sealed class PlaylistApplicationServiceTests
         var sut = new PlaylistApplicationService(mockPlaylistRepo.Object, mockTrackRepo.Object, mockEventBus.Object);
 
         // Act
-        PlaylistCreationResult actual = await sut.CreatePlaylistWithTracksAsync(
+        PlaylistCreationResult actual = await sut.CreatePlaylistAsync(
             "Night Mix",
             initialTrackIds: [track1.Id, track1.Id],
             initialFilePaths: [@"c:\music\first.flac", @"C:\Music\second.flac"]);
@@ -183,69 +183,19 @@ public sealed class PlaylistApplicationServiceTests
 
         // Act & Assert
         await Assert.ThrowsAsync<KeyNotFoundException>(
-            () => sut.CreatePlaylistWithTracksAsync("MissingById", initialTrackIds: [existingTrack.Id, TrackId.New()]));
+            () => sut.CreatePlaylistAsync("MissingById", initialTrackIds: [existingTrack.Id, TrackId.New()]));
         await Assert.ThrowsAsync<KeyNotFoundException>(
-            () => sut.CreatePlaylistWithTracksAsync("MissingByPath", initialFilePaths: [@"C:\Music\missing.flac"]));
+            () => sut.CreatePlaylistAsync("MissingByPath", initialFilePaths: [@"C:\Music\missing.flac"]));
 
         mockPlaylistRepo.Verify(r => r.SaveAsync(It.IsAny<UserPlaylist>(), It.IsAny<CancellationToken>()), Times.Never);
         mockEventBus.Verify(b => b.PublishAsync(It.IsAny<PlaylistUpdatedEvent>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     /// <summary>
-    /// 登録済みのプレイリストIDを指定して削除した場合、リポジトリのDeleteAsyncが実行されイベントが発行されるかを検証します。
+    /// DeletePlaylistAsync で登録済みのプレイリスト ID を指定した場合、DeleteAndReturnAsync が 1 回だけ呼ばれ、イベント発行後に削除前エンティティを返すことを検証します。
     /// </summary>
     [Fact]
-    public async Task DeletePlaylistAsync_登録済みプレイリストID_削除が実行されPlaylistUpdatedEventが発行されること()
-    {
-        // Arrange
-        var playlistId = PlaylistId.New();
-        var playlist = new UserPlaylist(playlistId, "削除対象");
-
-        var mockPlaylistRepo = new Mock<IPlaylistRepository>();
-        mockPlaylistRepo.Setup(r => r.GetByIdAsync(playlistId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(playlist);
-
-        var mockTrackRepo = new Mock<ITrackRepository>();
-        var mockEventBus = new Mock<IEventBus>();
-        var sut = new PlaylistApplicationService(mockPlaylistRepo.Object, mockTrackRepo.Object, mockEventBus.Object);
-
-        // Act
-        await sut.DeletePlaylistAsync(playlistId);
-
-        // Assert
-        mockPlaylistRepo.Verify(r => r.DeleteAsync(playlistId, It.IsAny<CancellationToken>()), Times.Once);
-        mockEventBus.Verify(b => b.PublishAsync(It.Is<PlaylistUpdatedEvent>(e => e.Playlist == playlist), It.IsAny<CancellationToken>()), Times.Once);
-    }
-
-    /// <summary>
-    /// 存在しないプレイリストIDを指定して削除した場合、イベントが発行されないことを検証します。
-    /// </summary>
-    [Fact]
-    public async Task DeletePlaylistAsync_存在しないプレイリストID_イベントが発行されないこと()
-    {
-        // Arrange
-        var playlistId = PlaylistId.New();
-        var mockPlaylistRepo = new Mock<IPlaylistRepository>();
-        mockPlaylistRepo.Setup(r => r.GetByIdAsync(playlistId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync((UserPlaylist?)null);
-
-        var mockTrackRepo = new Mock<ITrackRepository>();
-        var mockEventBus = new Mock<IEventBus>();
-        var sut = new PlaylistApplicationService(mockPlaylistRepo.Object, mockTrackRepo.Object, mockEventBus.Object);
-
-        // Act
-        await sut.DeletePlaylistAsync(playlistId);
-
-        // Assert
-        mockPlaylistRepo.Verify(r => r.DeleteAsync(playlistId, It.IsAny<CancellationToken>()), Times.Once);
-        mockEventBus.Verify(b => b.PublishAsync(It.IsAny<PlaylistUpdatedEvent>(), It.IsAny<CancellationToken>()), Times.Never);
-    }
-
-    /// <summary>
-    /// DeletePlaylistWithResultAsync で登録済みのプレイリスト ID を指定した場合、DeleteAndReturnAsync が 1 回だけ呼ばれ、イベント発行後に削除前エンティティを返すことを検証します。
-    /// </summary>
-    [Fact]
-    public async Task DeletePlaylistWithResultAsync_登録済みプレイリストID_削除されたプレイリストを返しイベント発行すること()
+    public async Task DeletePlaylistAsync_登録済みプレイリストID_削除されたプレイリストを返しイベント発行すること()
     {
         // Arrange
         var playlistId = PlaylistId.New();
@@ -260,7 +210,7 @@ public sealed class PlaylistApplicationServiceTests
         var sut = new PlaylistApplicationService(mockPlaylistRepo.Object, mockTrackRepo.Object, mockEventBus.Object);
 
         // Act
-        UserPlaylist? actual = await sut.DeletePlaylistWithResultAsync(playlistId);
+        UserPlaylist? actual = await sut.DeletePlaylistAsync(playlistId);
 
         // Assert
         Assert.NotNull(actual);
@@ -274,10 +224,10 @@ public sealed class PlaylistApplicationServiceTests
     }
 
     /// <summary>
-    /// DeletePlaylistWithResultAsync で存在しないプレイリスト ID を指定した場合、DeleteAndReturnAsync が null を返しイベント発行を行わないことを検証します。
+    /// DeletePlaylistAsync で存在しないプレイリスト ID を指定した場合、DeleteAndReturnAsync が null を返しイベント発行を行わないことを検証します。
     /// </summary>
     [Fact]
-    public async Task DeletePlaylistWithResultAsync_存在しないプレイリストID_nullを返し削除とイベント発行を行わないこと()
+    public async Task DeletePlaylistAsync_存在しないプレイリストID_nullを返し削除とイベント発行を行わないこと()
     {
         // Arrange
         var playlistId = PlaylistId.New();
@@ -290,7 +240,7 @@ public sealed class PlaylistApplicationServiceTests
         var sut = new PlaylistApplicationService(mockPlaylistRepo.Object, mockTrackRepo.Object, mockEventBus.Object);
 
         // Act
-        UserPlaylist? actual = await sut.DeletePlaylistWithResultAsync(playlistId);
+        UserPlaylist? actual = await sut.DeletePlaylistAsync(playlistId);
 
         // Assert
         Assert.Null(actual);
@@ -301,91 +251,24 @@ public sealed class PlaylistApplicationServiceTests
     }
 
     /// <summary>
-    /// 存在するプレイリストにトラックを追加した際、トラックが追加されて保存されイベントが発行されるかを検証します。
+    /// SavePlaylistAsync 呼び出し時、対象プレイリストがリポジトリへ単一保存されることを検証します。
     /// </summary>
     [Fact]
-    public async Task AddTrackAsync_存在するプレイリスト_トラックが追加され保存とイベント発行が行われること()
+    public async Task SavePlaylistAsync_プレイリスト指定_単一保存が実行されること()
     {
         // Arrange
-        var playlistId = PlaylistId.New();
-        var playlist = new UserPlaylist(playlistId, "Chill");
-        var trackId = TrackId.New();
-
+        var playlist = new UserPlaylist(PlaylistId.New(), "Saved List");
         var mockPlaylistRepo = new Mock<IPlaylistRepository>();
-        mockPlaylistRepo.Setup(r => r.UpdateAsync(playlistId, It.IsAny<Func<UserPlaylist, bool>>(), It.IsAny<CancellationToken>()))
-            .Callback<PlaylistId, Func<UserPlaylist, bool>, CancellationToken>((_, update, _) => update(playlist))
-            .ReturnsAsync(playlist);
-
-        var mockTrackRepo = new Mock<ITrackRepository>();
-        var mockEventBus = new Mock<IEventBus>();
-        var sut = new PlaylistApplicationService(mockPlaylistRepo.Object, mockTrackRepo.Object, mockEventBus.Object);
+        var sut = new PlaylistApplicationService(
+            mockPlaylistRepo.Object,
+            new Mock<ITrackRepository>().Object,
+            new Mock<IEventBus>().Object);
 
         // Act
-        var actual = await sut.AddTrackAsync(playlistId, trackId);
+        await sut.SavePlaylistAsync(playlist);
 
         // Assert
-        Assert.NotNull(actual);
-        Assert.Single(actual.TrackIds);
-        Assert.Equal(trackId, actual.TrackIds[0]);
-        mockPlaylistRepo.Verify(r => r.UpdateAsync(playlistId, It.IsAny<Func<UserPlaylist, bool>>(), It.IsAny<CancellationToken>()), Times.Once);
-        mockEventBus.Verify(b => b.PublishAsync(It.Is<PlaylistUpdatedEvent>(e => e.Playlist == playlist), It.IsAny<CancellationToken>()), Times.Once);
-    }
-
-    /// <summary>
-    /// 存在しないプレイリストIDを指定してトラックを追加しようとした場合、nullを返し保存やイベント発行が行われないことを検証します。
-    /// </summary>
-    [Fact]
-    public async Task AddTrackAsync_存在しないプレイリスト_nullを返し保存やイベント発行が行われないこと()
-    {
-        // Arrange
-        var playlistId = PlaylistId.New();
-        var mockPlaylistRepo = new Mock<IPlaylistRepository>();
-        mockPlaylistRepo.Setup(r => r.UpdateAsync(playlistId, It.IsAny<Func<UserPlaylist, bool>>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync((UserPlaylist?)null);
-
-        var mockTrackRepo = new Mock<ITrackRepository>();
-        var mockEventBus = new Mock<IEventBus>();
-        var sut = new PlaylistApplicationService(mockPlaylistRepo.Object, mockTrackRepo.Object, mockEventBus.Object);
-
-        // Act
-        var actual = await sut.AddTrackAsync(playlistId, TrackId.New());
-
-        // Assert
-        Assert.Null(actual);
-        mockPlaylistRepo.Verify(r => r.SaveAsync(It.IsAny<UserPlaylist>(), It.IsAny<CancellationToken>()), Times.Never);
-        mockEventBus.Verify(b => b.PublishAsync(It.IsAny<PlaylistUpdatedEvent>(), It.IsAny<CancellationToken>()), Times.Never);
-    }
-
-    /// <summary>
-    /// 有効なインデックスを指定してトラックを削除した際、トラックが削除され保存とイベント発行が行われるかを検証します。
-    /// </summary>
-    [Fact]
-    public async Task RemoveTrackAtAsync_有効インデックス指定_トラックが削除され保存とイベント発行が行われること()
-    {
-        // Arrange
-        var playlistId = PlaylistId.New();
-        var t1 = TrackId.New();
-        var t2 = TrackId.New();
-        var playlist = new UserPlaylist(playlistId, "Pop", [t1, t2]);
-
-        var mockPlaylistRepo = new Mock<IPlaylistRepository>();
-        mockPlaylistRepo.Setup(r => r.UpdateAsync(playlistId, It.IsAny<Func<UserPlaylist, bool>>(), It.IsAny<CancellationToken>()))
-            .Callback<PlaylistId, Func<UserPlaylist, bool>, CancellationToken>((_, update, _) => update(playlist))
-            .ReturnsAsync(playlist);
-
-        var mockTrackRepo = new Mock<ITrackRepository>();
-        var mockEventBus = new Mock<IEventBus>();
-        var sut = new PlaylistApplicationService(mockPlaylistRepo.Object, mockTrackRepo.Object, mockEventBus.Object);
-
-        // Act
-        var actual = await sut.RemoveTrackAtAsync(playlistId, 0);
-
-        // Assert
-        Assert.NotNull(actual);
-        Assert.Single(actual.TrackIds);
-        Assert.Equal(t2, actual.TrackIds[0]);
-        mockPlaylistRepo.Verify(r => r.UpdateAsync(playlistId, It.IsAny<Func<UserPlaylist, bool>>(), It.IsAny<CancellationToken>()), Times.Once);
-        mockEventBus.Verify(b => b.PublishAsync(It.Is<PlaylistUpdatedEvent>(e => e.Playlist == playlist), It.IsAny<CancellationToken>()), Times.Once);
+        mockPlaylistRepo.Verify(r => r.SaveAsync(playlist, It.IsAny<CancellationToken>()), Times.Once);
     }
 
     /// <summary>
@@ -396,9 +279,9 @@ public sealed class PlaylistApplicationServiceTests
     {
         // Arrange
         var playlistId = PlaylistId.New();
-        var t1 = TrackId.New();
-        var t2 = TrackId.New();
-        var playlist = new UserPlaylist(playlistId, "ReorderTest", [t1, t2]);
+        var t1 = new Track(TrackId.New(), AudioPath.Create(@"C:\Music\r1.flac"), title: "R1", artist: "A", album: "Al", duration: TimeSpan.FromSeconds(100));
+        var t2 = new Track(TrackId.New(), AudioPath.Create(@"C:\Music\r2.flac"), title: "R2", artist: "A", album: "Al", duration: TimeSpan.FromSeconds(100));
+        var playlist = new UserPlaylist(playlistId, "ReorderTest", [t1.Id, t2.Id]);
 
         var mockPlaylistRepo = new Mock<IPlaylistRepository>();
         mockPlaylistRepo.Setup(r => r.UpdateAsync(playlistId, It.IsAny<Func<UserPlaylist, bool>>(), It.IsAny<CancellationToken>()))
@@ -406,16 +289,17 @@ public sealed class PlaylistApplicationServiceTests
             .ReturnsAsync(playlist);
 
         var mockTrackRepo = new Mock<ITrackRepository>();
+        mockTrackRepo.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>())).ReturnsAsync([t1, t2]);
         var mockEventBus = new Mock<IEventBus>();
         var sut = new PlaylistApplicationService(mockPlaylistRepo.Object, mockTrackRepo.Object, mockEventBus.Object);
 
         // Act: 0番目と1番目を入れ替え
-        var actual = await sut.ReorderTrackAsync(playlistId, 0, 1);
+        PlaylistUpdateResult? actual = await sut.ReorderTrackAsync(playlistId, 0, 1);
 
         // Assert
         Assert.NotNull(actual);
-        Assert.Equal(t2, actual.TrackIds[0]);
-        Assert.Equal(t1, actual.TrackIds[1]);
+        Assert.Equal(t2.Id, actual.Playlist.TrackIds[0]);
+        Assert.Equal(t1.Id, actual.Playlist.TrackIds[1]);
         mockPlaylistRepo.Verify(r => r.UpdateAsync(playlistId, It.IsAny<Func<UserPlaylist, bool>>(), It.IsAny<CancellationToken>()), Times.Once);
         mockEventBus.Verify(b => b.PublishAsync(It.Is<PlaylistUpdatedEvent>(e => e.Playlist == playlist), It.IsAny<CancellationToken>()), Times.Once);
     }
@@ -693,7 +577,7 @@ public sealed class PlaylistApplicationServiceTests
         var sut = new PlaylistApplicationService(mockPlaylistRepo.Object, mockTrackRepo.Object, mockEventBus.Object);
 
         // Act: 2 番目を先頭（0 番目）へ移動
-        PlaylistUpdateResult? actual = await sut.ReorderPlaylistTrackAsync(playlist.Id, 2, 0);
+        PlaylistUpdateResult? actual = await sut.ReorderTrackAsync(playlist.Id, 2, 0);
 
         // Assert
         Assert.NotNull(actual);
@@ -717,7 +601,7 @@ public sealed class PlaylistApplicationServiceTests
         var sut = new PlaylistApplicationService(mockPlaylistRepo.Object, new Mock<ITrackRepository>().Object, new Mock<IEventBus>().Object);
 
         // Act & Assert
-        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => sut.ReorderPlaylistTrackAsync(playlist.Id, 0, 2));
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => sut.ReorderTrackAsync(playlist.Id, 0, 2));
     }
 
     /// <summary>

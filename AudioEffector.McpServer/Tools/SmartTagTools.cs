@@ -511,7 +511,7 @@ public sealed class SmartTagTools
 
                 List<TrackId> selectedTrackIds = selectedTracks.Select(t => t.Id).ToList();
                 PlaylistCreationResult created = await _playlistService
-                    .CreatePlaylistWithTracksAsync(
+                    .CreatePlaylistAsync(
                         effectiveName,
                         selectedTrackIds,
                         initialFilePaths: null,

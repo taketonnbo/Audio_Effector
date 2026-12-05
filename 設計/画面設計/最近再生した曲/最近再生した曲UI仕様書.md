@@ -79,12 +79,12 @@
    - `再生日時`: `PlayedAtDisplay`（`yyyy/MM/dd HH:mm` 形式で事前整形）。
    - `★`: お気に入りトグルボタン（`LibraryViewModel.ToggleFavoriteCommand` 連携）。
    - `タイトル` / `アーティスト` / `アルバム` / `時間`（`DurationString`）。
-3. **自動記録・重複排除・JSON永続化仕様 (`RecentViewModel` / `JsonListeningStatsRepository`)**:
-   - **記録トリガー**: `IAudioService.TrackChanged` イベント発火時に自動記録（再生完了時の累計カウント・日時毎再生履歴イベント記録は `ListeningStatsApplicationService` が担う）。
-   - **重複排除と上限**: 同一 `TrackId` の既存エントリの `RecentPlayedAt` を最新日時へ更新し、表示側で最新 **`MaxHistoryCount = 100`** 件に絞って一覧表示する（#810）。永続化側の全曲統計（`TrackStats`）および日時毎再生イベント（`PlayEvents`）は 100 件で切り捨てず保持する。
+3. **自動記録・重複排除・JSON永続化仕様 (`RecentViewModel` / `ListeningStatsApplicationService`)**:
+   - **記録トリガー**: `IAudioService.TrackChanged` イベント発火時に `ListeningStatsApplicationService.RecordRecentTrackAsync` 経由で自動記録（再生完了時の累計カウント・日時毎再生履歴イベント記録も `ListeningStatsApplicationService` が担う）。
+   - **重複排除と上限**: 同一 `TrackId` の既存エントリの `RecentPlayedAt` を最新日時へ更新し、`ListeningStatsApplicationService.GetRecentTracksAsync(MaxHistoryCount)` により表示側で最新 **`MaxHistoryCount = 100`** 件に絞って一覧表示する（#810, #837）。永続化側の全曲統計（`TrackStats`）および日時毎再生イベント（`PlayEvents`）は 100 件で切り捨てず保持する。
    - **永続化フォーマット**: `%AppData%\AudioEffector\ListeningStats.json`（カスタムデータディレクトリ設定時は指定フォルダ配下）に `TrackId` を主キーとして `TrackStats`（曲別累計統計＋`RecentPlayedAt`）および `PlayEvents`（日時毎再生履歴）をアトミック保存する。破損時やファイル不在時は空データへフォールバックする。
-   - **履歴削除・全クリア時の統計保護および全リセット同期**: 本画面での個別削除（「履歴から削除」）および「履歴をクリア」では対象曲の `RecentPlayedAt` のみをクリアし、累計再生統計および日時毎再生イベントは破壊せず保持する。統計全体の初期化は設定画面（「データ管理・その他」→「再生履歴・リスニング統計をすべてリセット」）から確認ダイアログ付きで実行し、全リセット時は共有 `ListeningStatsApplicationService.StatsReset` イベントにより本画面の一覧も即座に空状態へ同期される。
-   - **ライブラリ実体同期**: 起動時および `LibraryViewModel.Tracks.CollectionChanged` 発火時（`DispatcherPriority.Background` コアレッシング）に、`RecentTrackEntry(TrackId, PlayedAt)` から `LibraryViewModel`（または `ITrackRepository`）上の最新 `Track` 実体を解決して表示用 `RecentTrackItemViewModel` を構築し、お気に入り状態や再生中状態のバインディング連動を維持する（#810）。
+   - **履歴削除・全クリア時の統計保護および全リセット同期**: 本画面での個別削除（「履歴から削除」: `RemoveRecentTrackAsync`）および「履歴をクリア」（`ClearRecentTracksAsync`）では対象曲の `RecentPlayedAt` のみをクリアし、累計再生統計および日時毎再生イベントは破壊せず保持する。統計全体の初期化は設定画面（「データ管理・その他」→「再生履歴・リスニング統計をすべてリセット」）から確認ダイアログ付きで実行し、全リセット時は共有 `ListeningStatsApplicationService.StatsReset` イベントにより本画面の一覧も即座に空状態へ同期される。
+   - **ライブラリ実体同期**: 起動時および `LibraryViewModel.Tracks.CollectionChanged` 発火時（`DispatcherPriority.Background` コアレッシング）に、`RecentTrackEntry(TrackId, PlayedAt)` から `LibraryViewModel`（または `LibraryApplicationService.GetPersistedTracksAsync`）上の最新 `Track` 実体を解決して表示用 `RecentTrackItemViewModel` を構築し、お気に入り状態や再生中状態のバインディング連動を維持する（#810, #837）。
 
 ---
 

@@ -1949,7 +1949,7 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
                 }
 
                 RemoveFavoriteEntries(tracksToRemove);
-                _libraryService.SyncLibraryTracks(Tracks.ToList());
+                SyncLibraryTracksSafe(Tracks.ToList());
                 AlbumRemoved?.Invoke(album);
             }
         }
@@ -2157,7 +2157,7 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
             }
         }
 
-        var loadedFavorites = _libraryService.LoadFavoriteEntries();
+        var loadedFavorites = LoadFavoriteEntriesSafe();
         lock (_favoritesLock)
         {
             if (!_favoritesLoaded)
@@ -2197,7 +2197,7 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
                     _favoriteEntries.RemoveAll(entry => entry.TrackId == track.Id);
                 }
 
-                _libraryService.SetFavorite(track.Id, newFavoriteState);
+                SetFavoriteStateSafe(track.Id, newFavoriteState);
             }
 
             // ライブラリ内の同一楽曲インスタンスへお気に入り状態を同期
@@ -2224,7 +2224,7 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
     /// </summary>
     public void ReloadFavoritesFromRepository()
     {
-        var loadedFavorites = _libraryService.LoadFavoriteEntries();
+        var loadedFavorites = LoadFavoriteEntriesSafe();
         lock (_favoritesLock)
         {
             _favoriteEntries.Clear();
@@ -2303,7 +2303,7 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
             {
                 if (_favoriteEntries.RemoveAll(entry => entry.TrackId == track.Id) > 0)
                 {
-                    _libraryService.SetFavorite(track.Id, false);
+                    SetFavoriteStateSafe(track.Id, false);
                 }
             }
         }
@@ -2344,10 +2344,47 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
                 Tracks.Remove(track);
                 RemoveTrackItemFromRegistryIfInactive(track.Id);
                 RemoveFavoriteEntries([track]);
-                _libraryService.SyncLibraryTracks(Tracks.ToList());
+                SyncLibraryTracksSafe(Tracks.ToList());
 
                 TrackRemoved?.Invoke(track);
             }
+        }
+    }
+
+    private IReadOnlyList<FavoriteTrackEntry> LoadFavoriteEntriesSafe()
+    {
+        try
+        {
+            return _libraryService.GetFavoriteEntriesAsync().GetAwaiter().GetResult();
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Trace.TraceWarning(ex.Message);
+            return Array.Empty<FavoriteTrackEntry>();
+        }
+    }
+
+    private void SetFavoriteStateSafe(TrackId trackId, bool isFavorite)
+    {
+        try
+        {
+            _ = _libraryService.SetFavoriteStateAsync(trackId, isFavorite).GetAwaiter().GetResult();
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Trace.TraceWarning(ex.Message);
+        }
+    }
+
+    private void SyncLibraryTracksSafe(IReadOnlyList<Track> tracks)
+    {
+        try
+        {
+            _libraryService.SyncLibraryTracksAsync(tracks).GetAwaiter().GetResult();
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Trace.TraceWarning(ex.Message);
         }
     }
 

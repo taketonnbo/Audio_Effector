@@ -222,7 +222,7 @@ public sealed class PlaylistTools
         try
         {
             PlaylistCreationResult creationResult = await _playlistService
-                .CreatePlaylistWithTracksAsync(trimmedName, parsedTrackIds, normalizedFilePaths, cancellationToken)
+                .CreatePlaylistAsync(trimmedName, parsedTrackIds, normalizedFilePaths, cancellationToken)
                 .ConfigureAwait(false);
 
             PlaylistSummaryDto playlistDto = PlaylistSummaryDto.FromEntity(
@@ -411,7 +411,7 @@ public sealed class PlaylistTools
         try
         {
             PlaylistUpdateResult? updateResult = await _playlistService
-                .ReorderPlaylistTrackAsync(parsedPlaylistId, fromIndex, toIndex, cancellationToken)
+                .ReorderTrackAsync(parsedPlaylistId, fromIndex, toIndex, cancellationToken)
                 .ConfigureAwait(false);
 
             if (updateResult is null)
@@ -521,7 +521,7 @@ public sealed class PlaylistTools
             try
             {
                 UserPlaylist? deleted = await _playlistService
-                    .DeletePlaylistWithResultAsync(parsedPlaylistId, cancellationToken)
+                    .DeletePlaylistAsync(parsedPlaylistId, cancellationToken)
                     .ConfigureAwait(false);
 
                 if (deleted is null)
@@ -570,7 +570,7 @@ public sealed class PlaylistTools
             }
 
             UserPlaylist? deleted = await _playlistService
-                .DeletePlaylistWithResultAsync(matches[0].Id, cancellationToken)
+                .DeletePlaylistAsync(matches[0].Id, cancellationToken)
                 .ConfigureAwait(false);
 
             if (deleted is null)

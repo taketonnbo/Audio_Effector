@@ -54,7 +54,7 @@
 
 ## 3. 画面配置とペインレイアウト
 
-`CurrentViewType = Albums`（起動時初期画面）、`DataContext` は `MainViewModel.Library`（`LibraryViewModel`）。2行 `Grid` の上部ツールバー（`PanelBackgroundBrush`＋下部 `BorderBrush` 1px、`Padding="12,10"` の `Border` コンテナ、3列 `Grid` の `Auto` / `*` / `Auto` 構成）に左寄せのソート基準 `ComboBox`（`AlbumSortOption` による 7 項目日本語ラベル表示、`NeonComboBoxStyle`、幅 `160px`・高さ `28px`）、昇降順トグルボタン、表示切替ボタン（グリッド / リスト、高さ `28px`・`SecondaryButtonStyle`）、中央列にアルバム検索ボックス（`ControlBackgroundBrush` / `BorderBrush` 枠線、プレースホルダー「アルバムを検索...」、クリアボタン `✕`）、右端に作品数サマリー `TextBlock`（`AlbumSummaryText`、`SecondaryTextForegroundBrush`、`FontSize="12"`）、下部がアルバム一覧（`FilteredAlbums` バインド、検索 0 件時は「一致するアルバムが見つかりません」を表示）。`IsListView` では縦 `ListBox`、`IsGridView` では `ListBox` + `VirtualizingWrapPanel`（仮想化対応・中央揃え）のカード配置を使用する。
+`CurrentViewType = Albums`（起動時初期画面）、`DataContext` は `MainViewModel.Library`（`LibraryViewModel`、永続化・お気に入り管理は `LibraryApplicationService` の正規非同期 API `LoadAndSyncFolderAsync` / `GetFavoriteEntriesAsync` / `SetFavoriteStateAsync` / `SyncLibraryTracksAsync` 経由で実行、#837）。2行 `Grid` の上部ツールバー（`PanelBackgroundBrush`＋下部 `BorderBrush` 1px、`Padding="12,10"` の `Border` コンテナ、3列 `Grid` の `Auto` / `*` / `Auto` 構成）に左寄せのソート基準 `ComboBox`（`AlbumSortOption` による 7 項目日本語ラベル表示、`NeonComboBoxStyle`、幅 `160px`・高さ `28px`）、昇降順トグルボタン、表示切替ボタン（グリッド / リスト、高さ `28px`・`SecondaryButtonStyle`）、中央列にアルバム検索ボックス（`ControlBackgroundBrush` / `BorderBrush` 枠線、プレースホルダー「アルバムを検索...」、クリアボタン `✕`）、右端に作品数サマリー `TextBlock`（`AlbumSummaryText`、`SecondaryTextForegroundBrush`、`FontSize="12"`）、下部がアルバム一覧（`FilteredAlbums` バインド、検索 0 件時は「一致するアルバムが見つかりません」を表示）。`IsListView` では縦 `ListBox`、`IsGridView` では `ListBox` + `VirtualizingWrapPanel`（仮想化対応・中央揃え）のカード配置を使用する。
 
 ## 4. デザイントークンの適用
 

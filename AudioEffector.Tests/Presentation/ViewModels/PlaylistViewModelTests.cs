@@ -206,10 +206,10 @@ public sealed class PlaylistViewModelTests
             using (var editPlaylistRepo = new JsonPlaylistRepository(playlistsPath))
             {
                 var editService = new PlaylistApplicationService(editPlaylistRepo, editTrackRepo, new InMemoryEventBus());
-                UserPlaylist loaded = Assert.Single(editService.LoadPlaylists());
-                Result<IReadOnlyList<Track>> addResult = editService.TryAddTracksPreservingOrder(loaded, [trackB]);
-                Assert.True(addResult.IsSuccess);
-                Assert.True(editService.TrySavePlaylist(loaded).IsSuccess);
+                UserPlaylist loaded = Assert.Single(await editService.GetAllPlaylistsAsync());
+                IReadOnlyList<Track> added = PlaylistApplicationService.AddTracksPreservingOrder(loaded, [trackB]);
+                Assert.Single(added);
+                await editService.SavePlaylistAsync(loaded);
             }
 
             // Act 2: X を同じ ID で再登録し、別リポジトリから WPF と MCP の両方で曲順を確認
@@ -242,9 +242,9 @@ public sealed class PlaylistViewModelTests
             using (var deletePlaylistRepo = new JsonPlaylistRepository(playlistsPath))
             {
                 var deleteService = new PlaylistApplicationService(deletePlaylistRepo, deleteTrackRepo, new InMemoryEventBus());
-                UserPlaylist loadedForDelete = Assert.Single(deleteService.LoadPlaylists());
+                UserPlaylist loadedForDelete = Assert.Single(await deleteService.GetAllPlaylistsAsync());
                 Assert.True(PlaylistApplicationService.RemoveTrackPreservingUnresolved(loadedForDelete, trackA));
-                Assert.True(deleteService.TrySavePlaylist(loadedForDelete).IsSuccess);
+                await deleteService.SavePlaylistAsync(loadedForDelete);
             }
 
             using (var finalTrackRepo = new JsonTrackRepository(tracksPath))
@@ -1074,5 +1074,85 @@ public sealed class PlaylistViewModelTests
         // Act 2: Dispose でレジストリが全クリアされる
         sut.Dispose();
         Assert.NotSame(keepItemBefore, sut.GetOrCreatePlaylistItem(plKeep));
+    }
+
+    /// <summary>
+    /// 実 WPF Dispatcher 環境で選択中プレイリストを削除した際、PlaylistUpdatedEvent 再入によるデッドロックや
+    /// 削除済みインスタンスの残留を起こさず、次プレイリストへ切り替わり一覧画面へ遷移することを検証します（#837）。
+    /// </summary>
+    [Fact]
+    public async Task DeletePlaylistAsync_実WPFDispatcherで選択中プレイリスト削除時_デッドロックせず次プレイリスト選択と一覧遷移が完了すること()
+    {
+        // Arrange
+        string tempDir = Path.Combine(Path.GetTempPath(), $"AudioEffectorPlaylistDeleteSta_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            string playlistsPath = Path.Combine(tempDir, "playlists.json");
+            string tracksPath = Path.Combine(tempDir, "tracks.json");
+            string favoritesPath = Path.Combine(tempDir, "favorites.json");
+
+            var track1 = new Track(TrackId.New(), AudioPath.Create(Path.Combine(tempDir, "t1.flac")), title: "Track 1", artist: "Artist", album: "Album", duration: TimeSpan.FromSeconds(180));
+            var track2 = new Track(TrackId.New(), AudioPath.Create(Path.Combine(tempDir, "t2.flac")), title: "Track 2", artist: "Artist", album: "Album", duration: TimeSpan.FromSeconds(200));
+            var pl1 = new UserPlaylist(PlaylistId.New(), "First Playlist", [track1.Id]);
+            var pl2 = new UserPlaylist(PlaylistId.New(), "Second Playlist", [track2.Id]);
+
+            using (var seedTrackRepo = new JsonTrackRepository(tracksPath))
+            using (var seedPlaylistRepo = new JsonPlaylistRepository(playlistsPath))
+            {
+                await seedTrackRepo.SaveRangeAsync([track1, track2]);
+                await seedPlaylistRepo.SaveAsync(pl1);
+                await seedPlaylistRepo.SaveAsync(pl2);
+            }
+
+            WpfStaTestHelper.RunInStaThread(() =>
+            {
+                using var trackRepo = new JsonTrackRepository(tracksPath);
+                using var playlistRepo = new JsonPlaylistRepository(playlistsPath);
+                using var favRepo = new JsonFavoriteRepository(favoritesPath);
+                var eventBus = new InMemoryEventBus();
+                var playlistService = new PlaylistApplicationService(playlistRepo, trackRepo, eventBus, favRepo);
+                var libraryService = new LibraryApplicationService(trackRepo, favRepo, _metadataExtractor, eventBus);
+                var dialogService = new FakeDialogService { ConfirmationResult = true };
+                using var toastService = new FakeToastService();
+                using var sut = new PlaylistViewModel(playlistService, libraryService, _audioServiceMock.Object, eventBus, dialogService, toastService);
+
+                var requestedViews = new List<ViewType>();
+                sut.ViewRequested += viewType => requestedViews.Add(viewType);
+
+                sut.LoadPlaylists();
+                UserPlaylist target = Assert.Single(sut.UserPlaylists, p => p.Id == pl1.Id);
+                WpfStaTestHelper.WaitForTaskWithDispatcherPump(
+                    sut.SelectPlaylistAsync(target),
+                    TimeSpan.FromSeconds(5),
+                    "選択中プレイリストの初期ロードがタイムアウトしました。");
+
+                // Act: 選択中プレイリストを削除（UI スレッドをブロックせず完了すること）
+                Task deleteTask = sut.DeletePlaylistAsync(target);
+                WpfStaTestHelper.WaitForTaskWithDispatcherPump(
+                    deleteTask,
+                    TimeSpan.FromSeconds(5),
+                    "選択中プレイリストの削除がデッドロックまたはタイムアウトしました。");
+                WpfStaTestHelper.FlushDispatcher();
+
+                // Assert: 削除済み参照が残留せず、次プレイリストへ切り替わり一覧遷移イベントが発火する
+                Assert.DoesNotContain(sut.UserPlaylists, p => p.Id == pl1.Id);
+                Assert.NotNull(sut.SelectedPlaylist);
+                Assert.Equal(pl2.Id, sut.SelectedPlaylist!.Id);
+                Assert.Contains(ViewType.Playlists, requestedViews);
+                Assert.Contains(toastService.Calls, c => c.Type == ToastType.Info && c.Message.Contains("First Playlist"));
+            });
+
+            using var verifyRepo = new JsonPlaylistRepository(playlistsPath);
+            IReadOnlyList<UserPlaylist> remaining = await verifyRepo.GetAllAsync();
+            Assert.Equal(pl2.Id, Assert.Single(remaining).Id);
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, recursive: true);
+            }
+        }
     }
 }

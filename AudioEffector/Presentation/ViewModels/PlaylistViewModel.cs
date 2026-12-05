@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Collections.Specialized;
@@ -35,6 +36,7 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
     private readonly IToastService? _toastService;
     private readonly bool _hasExplicitDialogService;
     private readonly object _playlistsLoadLock = new();
+    private readonly ConcurrentDictionary<PlaylistId, byte> _deletingPlaylistIds = new();
     private readonly Dictionary<PlaylistId, PlaylistItemViewModel> _playlistItemsById = new();
     private readonly BulkObservableCollection<PlaylistItemViewModel> _filteredPlaylists = new();
     private readonly BulkObservableCollection<AllSongsTrackItem> _displayPlaylistTracks = new();
@@ -486,7 +488,7 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
         _selectedPlaylistSortOptionItem = PlaylistSortOptions[0];
 
         CreatePlaylistCommand = new RelayCommand(CreatePlaylist);
-        DeletePlaylistCommand = new RelayCommand(DeletePlaylist);
+        DeletePlaylistCommand = new RelayCommand(parameter => _ = DeletePlaylistAsync(parameter));
         PlayPlaylistCommand = new RelayCommand(parameter => _ = PlayPlaylistAsync(UnwrapPlaylist(parameter), shuffle: false));
         ShufflePlayPlaylistCommand = new RelayCommand(parameter => _ = PlayPlaylistAsync(UnwrapPlaylist(parameter), shuffle: true));
         RenamePlaylistCommand = new RelayCommand(RenamePlaylist);
@@ -604,9 +606,7 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
     {
         try
         {
-            Result<List<UserPlaylist>> loadResult = await Task.Run(
-                () => _playlistService.TryLoadPlaylists(),
-                CancellationToken.None).ConfigureAwait(false);
+            Result<List<UserPlaylist>> loadResult = await LoadPlaylistsResultAsync(CancellationToken.None).ConfigureAwait(false);
 
             if (_disposed)
             {
@@ -624,6 +624,21 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
         }
     }
 
+    private async Task<Result<List<UserPlaylist>>> LoadPlaylistsResultAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            IReadOnlyList<UserPlaylist> playlists = await _playlistService
+                .GetAllPlaylistsAsync(cancellationToken)
+                .ConfigureAwait(false);
+            return Result.Success(playlists.ToList());
+        }
+        catch (Exception ex)
+        {
+            return Result.Failure<List<UserPlaylist>>($"プレイリストの読み込みに失敗しました: {ex.Message}");
+        }
+    }
+
     /// <summary>
     /// 永続化済みプレイリストを読み込みます。
     /// 読み込みに失敗した場合は空データと区別してエラー状態を記録し、表示中の一覧を破壊しません。
@@ -635,7 +650,7 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
             return;
         }
 
-        Result<List<UserPlaylist>> loadResult = _playlistService.TryLoadPlaylists();
+        Result<List<UserPlaylist>> loadResult = LoadPlaylistsResultAsync(CancellationToken.None).GetAwaiter().GetResult();
         ApplyLoadedPlaylists(loadResult, onlyIfNotLoaded: false);
     }
 
@@ -1164,6 +1179,11 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
     /// <returns>更新処理</returns>
     public Task HandleAsync(PlaylistUpdatedEvent domainEvent, CancellationToken cancellationToken = default)
     {
+        if (_deletingPlaylistIds.ContainsKey(domainEvent.Playlist.Id))
+        {
+            return Task.CompletedTask;
+        }
+
         if (SelectedPlaylist?.Id == domainEvent.Playlist.Id)
         {
             return SelectPlaylistAsync(domainEvent.Playlist);
@@ -1246,10 +1266,13 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
         EnsurePlaylistsLoaded();
 
         var playlist = new UserPlaylist(PlaylistId.New(), playlistName.Trim());
-        Result<IReadOnlyList<Track>> addResult = _playlistService.TryAddTracksPreservingOrder(playlist, trackList);
-        if (addResult.IsFailure)
+        try
         {
-            ReportPersistenceFailure(addResult.ErrorMessage);
+            _ = PlaylistApplicationService.AddTracksPreservingOrder(playlist, trackList);
+        }
+        catch (Exception ex)
+        {
+            ReportPersistenceFailure($"プレイリストへの楽曲追加準備に失敗しました: {ex.Message}");
             return null;
         }
 
@@ -1263,7 +1286,12 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
         return playlist;
     }
 
-    private void DeletePlaylist(object? parameter)
+    /// <summary>
+    /// 指定されたプレイリストを確認のうえ非同期で削除・永続化し、一覧と選択状態を更新します。
+    /// </summary>
+    /// <param name="parameter">削除対象のプレイリスト（未指定時は現在選択中のプレイリスト）。</param>
+    /// <returns>削除処理の完了を表すタスク。</returns>
+    internal async Task DeletePlaylistAsync(object? parameter)
     {
         var playlist = UnwrapPlaylist(parameter) ?? SelectedPlaylist;
         if (playlist == null ||
@@ -1277,24 +1305,45 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
             return;
         }
 
-        Result deleteResult = _playlistService.TryDeletePlaylist(playlist.Id);
-        if (deleteResult.IsFailure)
+        _deletingPlaylistIds[playlist.Id] = 0;
+        try
         {
-            ReportPersistenceFailure(deleteResult.ErrorMessage);
+            _ = await _playlistService.DeletePlaylistAsync(playlist.Id);
+        }
+        catch (Exception ex)
+        {
+            RunOnUiThread(() => ReportPersistenceFailure($"プレイリストの削除に失敗しました: {ex.Message}"));
+            return;
+        }
+        finally
+        {
+            _deletingPlaylistIds.TryRemove(playlist.Id, out _);
+        }
+
+        if (_disposed)
+        {
             return;
         }
 
-        LastErrorMessage = null;
-        UserPlaylists.Remove(playlist);
-        _playlistItemsById.Remove(playlist.Id);
-        if (ReferenceEquals(SelectedPlaylist, playlist))
+        RunOnUiThread(() =>
         {
-            var nextPlaylist = FilteredPlaylists.FirstOrDefault()?.Model;
-            _ = SelectPlaylistAsync(nextPlaylist);
-            ViewRequested?.Invoke(ViewType.Playlists);
-        }
+            if (_disposed)
+            {
+                return;
+            }
 
-        _toastService?.ShowInfo($"プレイリスト「{playlist.Name}」を削除しました");
+            LastErrorMessage = null;
+            UserPlaylists.Remove(playlist);
+            _playlistItemsById.Remove(playlist.Id);
+            if (SelectedPlaylist?.Id == playlist.Id)
+            {
+                var nextPlaylist = FilteredPlaylists.FirstOrDefault()?.Model;
+                _ = SelectPlaylistAsync(nextPlaylist);
+                ViewRequested?.Invoke(ViewType.Playlists);
+            }
+
+            _toastService?.ShowInfo($"プレイリスト「{playlist.Name}」を削除しました");
+        });
     }
 
     private void RenamePlaylist(object? parameter)
@@ -1584,16 +1633,19 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
         var previousIds = playlist.TrackIds.ToList();
         DateTime previousUpdatedAt = playlist.UpdatedAt;
 
-        Result<IReadOnlyList<Track>> addResult = _playlistService.TryAddTracksPreservingOrder(playlist, requestedTracks);
-        if (addResult.IsFailure)
+        IReadOnlyList<Track> addedTracks;
+        try
+        {
+            addedTracks = PlaylistApplicationService.AddTracksPreservingOrder(playlist, requestedTracks);
+        }
+        catch (Exception ex)
         {
             playlist.ReplaceTracks(previousIds);
             playlist.TouchUpdatedAt(previousUpdatedAt);
-            ReportPersistenceFailure(addResult.ErrorMessage);
+            ReportPersistenceFailure($"プレイリストへの楽曲追加準備に失敗しました: {ex.Message}");
             return 0;
         }
 
-        IReadOnlyList<Track> addedTracks = addResult.Value;
         if (addedTracks.Count == 0)
         {
             return 0;
@@ -1641,15 +1693,17 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
 
     private bool TryPersistPlaylist(UserPlaylist playlist)
     {
-        Result result = _playlistService.TrySavePlaylist(playlist);
-        if (result.IsFailure)
+        try
         {
-            ReportPersistenceFailure(result.ErrorMessage);
+            _playlistService.SavePlaylistAsync(playlist).GetAwaiter().GetResult();
+            LastErrorMessage = null;
+            return true;
+        }
+        catch (Exception ex)
+        {
+            ReportPersistenceFailure($"プレイリストの保存に失敗しました: {ex.Message}");
             return false;
         }
-
-        LastErrorMessage = null;
-        return true;
     }
 
     private void ReportPersistenceFailure(string? errorMessage)

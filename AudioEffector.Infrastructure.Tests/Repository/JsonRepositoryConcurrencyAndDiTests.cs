@@ -370,13 +370,18 @@ public sealed class JsonRepositoryConcurrencyAndDiTests : IDisposable
         using var second = new JsonPlaylistRepository(path);
         var playlist = new UserPlaylist(PlaylistId.New(), "Favorites");
         await first.SaveAsync(playlist);
-        var firstTrack = TrackId.New();
-        var secondTrack = TrackId.New();
-        var firstService = new PlaylistApplicationService(first, Moq.Mock.Of<ITrackRepository>(), new InMemoryEventBus());
-        var secondService = new PlaylistApplicationService(second, Moq.Mock.Of<ITrackRepository>(), new InMemoryEventBus());
+        var firstTrackEntity = new Track(TrackId.New(), AudioPath.Create(Path.Combine(_tempDirectory, "first.flac")), title: "First", artist: "Artist", album: "Album", duration: TimeSpan.FromSeconds(180));
+        var secondTrackEntity = new Track(TrackId.New(), AudioPath.Create(Path.Combine(_tempDirectory, "second.flac")), title: "Second", artist: "Artist", album: "Album", duration: TimeSpan.FromSeconds(180));
+        var firstTrack = firstTrackEntity.Id;
+        var secondTrack = secondTrackEntity.Id;
+        var trackRepoMock = new Moq.Mock<ITrackRepository>();
+        trackRepoMock.Setup(r => r.GetAllAsync(Moq.It.IsAny<CancellationToken>()))
+            .Returns(Task.FromResult<IReadOnlyList<Track>>([firstTrackEntity, secondTrackEntity]));
+        var firstService = new PlaylistApplicationService(first, trackRepoMock.Object, new InMemoryEventBus());
+        var secondService = new PlaylistApplicationService(second, trackRepoMock.Object, new InMemoryEventBus());
 
         // Act
-        await Task.WhenAll(firstService.AddTrackAsync(playlist.Id, firstTrack), secondService.AddTrackAsync(playlist.Id, secondTrack));
+        await Task.WhenAll(firstService.AddTracksAsync(playlist.Id, [firstTrack]), secondService.AddTracksAsync(playlist.Id, [secondTrack]));
 
         // Assert
         using var reader = new JsonPlaylistRepository(path);

@@ -21,10 +21,10 @@ namespace AudioEffector.Infrastructure.Tests.Repository;
 public sealed class PlaylistPersistenceIntegrationTests
 {
     /// <summary>
-    /// ロックタイムアウトで読み込みが失敗した直後に SavePlaylists（全件置換）を呼んでも既存プレイリストが消失せず、単一保存（TrySavePlaylist）では既存分を保持したまま追加できることを検証します。
+    /// ロックタイムアウトで読み込みが失敗した直後でも、単一保存（SavePlaylistAsync）で既存プレイリストを消失させず新規追加できることを検証します。
     /// </summary>
     [Fact]
-    public async Task LoadPlaylistsおよびSavePlaylists_ロックタイムアウト後の全件保存_既存プレイリストが消失しないこと()
+    public async Task GetAllPlaylistsAsyncおよびSavePlaylistAsync_ロックタイムアウト後の単一保存_既存プレイリストが消失しないこと()
     {
         // Arrange
         string tempDir = Path.Combine(Path.GetTempPath(), $"AudioEffectorPlaylistLockGuard_{Guid.NewGuid():N}");
@@ -45,30 +45,16 @@ public sealed class PlaylistPersistenceIntegrationTests
             var sut = new PlaylistApplicationService(wpfRepo, new Mock<ITrackRepository>().Object, new Mock<IEventBus>().Object);
 
             // ロック保持中に読み込みを実行してタイムアウトさせる
-            Result<List<UserPlaylist>> failedLoad;
             using (var lockHold = new FileStream(playlistsLockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None))
             {
-                failedLoad = sut.TryLoadPlaylists();
+                await Assert.ThrowsAsync<FileLockTimeoutException>(() => sut.GetAllPlaylistsAsync());
             }
 
-            // Act 1: ロック解放後に空一覧＋新規 1 件で全件保存を試みる（ガードにより拒否されるべき）
+            // Act: ロック解放後に単一保存（SavePlaylistAsync）で新規追加
             var added = new UserPlaylist(PlaylistId.New(), "新規プレイリスト");
-            Result blockedSave = sut.TrySavePlaylists([added]);
+            await sut.SavePlaylistAsync(added);
 
-            // Assert 1: 既存プレイリストがディスク上に残っている
-            Assert.True(failedLoad.IsFailure);
-            Assert.True(blockedSave.IsFailure);
-            using (var verifyRepo1 = new JsonPlaylistRepository(playlistsPath, shortTimeoutLockHelper))
-            {
-                var persisted1 = await verifyRepo1.GetAllAsync();
-                Assert.Equal(existing.Id, Assert.Single(persisted1).Id);
-            }
-
-            // Act 2: 単一保存（TrySavePlaylist）なら既存分を消さずに新規追加できる
-            Result singleSave = sut.TrySavePlaylist(added);
-
-            // Assert 2: 既存＋新規の 2 件が保存されている
-            Assert.True(singleSave.IsSuccess);
+            // Assert: 既存＋新規の 2 件が保存されている
             using var verifyRepo2 = new JsonPlaylistRepository(playlistsPath, shortTimeoutLockHelper);
             var persisted2 = await verifyRepo2.GetAllAsync();
             Assert.Equal(2, persisted2.Count);
@@ -114,10 +100,10 @@ public sealed class PlaylistPersistenceIntegrationTests
             using (var editPlaylistRepo = new JsonPlaylistRepository(playlistsPath))
             {
                 var editService = new PlaylistApplicationService(editPlaylistRepo, editTrackRepo, new Mock<IEventBus>().Object);
-                UserPlaylist loaded = Assert.Single(editService.LoadPlaylists());
-                IReadOnlyList<Track> added = editService.AddTracksPreservingOrder(loaded, [trackB]);
+                UserPlaylist loaded = Assert.Single(await editService.GetAllPlaylistsAsync());
+                IReadOnlyList<Track> added = PlaylistApplicationService.AddTracksPreservingOrder(loaded, [trackB]);
                 Assert.Single(added);
-                Assert.True(editService.TrySavePlaylist(loaded).IsSuccess);
+                await editService.SavePlaylistAsync(loaded);
             }
 
             // Assert 1: 再読み込み後、WPF（TrackPaths）と MCP（ResolvePlaylistTracksAsync）がともに [A, B] 順で一致
@@ -133,7 +119,7 @@ public sealed class PlaylistPersistenceIntegrationTests
 
                 // Act 2: Track A を削除して同期保存
                 PlaylistApplicationService.SyncPlaylistTracks(reloaded, [trackB]);
-                Assert.True(verifyService.TrySavePlaylist(reloaded).IsSuccess);
+                await verifyService.SavePlaylistAsync(reloaded);
             }
 
             // Assert 2: 削除後の再読み込みで WPF・MCP ともに [B] のみになる
@@ -190,11 +176,10 @@ public sealed class PlaylistPersistenceIntegrationTests
             using (var editPlaylistRepo = new JsonPlaylistRepository(playlistsPath))
             {
                 var editService = new PlaylistApplicationService(editPlaylistRepo, editTrackRepo, new Mock<IEventBus>().Object);
-                UserPlaylist loaded = Assert.Single(editService.LoadPlaylists());
-                Result<IReadOnlyList<Track>> addResult = editService.TryAddTracksPreservingOrder(loaded, [trackB]);
-                Assert.True(addResult.IsSuccess);
-                Assert.Single(addResult.Value);
-                Assert.True(editService.TrySavePlaylist(loaded).IsSuccess);
+                UserPlaylist loaded = Assert.Single(await editService.GetAllPlaylistsAsync());
+                IReadOnlyList<Track> added = PlaylistApplicationService.AddTracksPreservingOrder(loaded, [trackB]);
+                Assert.Single(added);
+                await editService.SavePlaylistAsync(loaded);
             }
 
             // Assert 1: 再起動相当（別インスタンス）で読み直しても TrackIds は [A, X, B] を保持している
@@ -229,10 +214,10 @@ public sealed class PlaylistPersistenceIntegrationTests
     }
 
     /// <summary>
-    /// playlists.json 本体が共有違反（FileShare.None）で読み込めない場合、TryLoadPlaylists が失敗を返し、ハンドル解放後の TrySavePlaylists 全件置換が拒否されて既存プレイリストが保護されることを検証します。
+    /// playlists.json 本体が共有違反（FileShare.None）で読み込めない場合、GetAllPlaylistsAsync が IOException を送出し、既存プレイリストが破損・消失しないことを検証します。
     /// </summary>
     [Fact]
-    public async Task TryLoadPlaylistsおよびTrySavePlaylists_JSON本体共有違反時_読み込み失敗となり全件置換が拒否されること()
+    public async Task GetAllPlaylistsAsync_JSON本体共有違反時_読み込み失敗となり既存プレイリストが保護されること()
     {
         // Arrange
         string tempDir = Path.Combine(Path.GetTempPath(), $"AudioEffectorPlaylistShareViolation_{Guid.NewGuid():N}");
@@ -249,20 +234,13 @@ public sealed class PlaylistPersistenceIntegrationTests
             using var wpfRepo = new JsonPlaylistRepository(playlistsPath);
             var sut = new PlaylistApplicationService(wpfRepo, new Mock<ITrackRepository>().Object, new Mock<IEventBus>().Object);
 
-            // Act 1: playlists.json 本体を排他オープンした状態で読み込む
-            Result<List<UserPlaylist>> loadResult;
+            // Act: playlists.json 本体を排他オープンした状態で読み込む
             using (var exclusiveHold = new FileStream(playlistsPath, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
             {
-                loadResult = sut.TryLoadPlaylists();
+                await Assert.ThrowsAsync<IOException>(() => sut.GetAllPlaylistsAsync());
             }
 
-            // Act 2: ハンドル解放後に新規 1 件だけで全件保存を試みる
-            var added = new UserPlaylist(PlaylistId.New(), "新規プレイリスト");
-            Result saveResult = sut.TrySavePlaylists([added]);
-
-            // Assert: 読み込み失敗と全件置換拒否が成立し、ディスク上の既存 1 件が保護されている
-            Assert.True(loadResult.IsFailure);
-            Assert.True(saveResult.IsFailure);
+            // Assert: ディスク上の既存 1 件が保護されている
             using var verifyRepo = new JsonPlaylistRepository(playlistsPath);
             var persisted = await verifyRepo.GetAllAsync();
             Assert.Equal(existing.Id, Assert.Single(persisted).Id);
@@ -277,10 +255,10 @@ public sealed class PlaylistPersistenceIntegrationTests
     }
 
     /// <summary>
-    /// favorites.json.lock が保持されている状態でも TryAddTracksPreservingOrder がロック待ちせず成功し、トラックリポジトリ読み取り失敗時は例外を送出せず Result.Failure を返すことを検証します。
+    /// favorites.json.lock が保持されている状態でも AddTracksPreservingOrder がロック待ちせず成功し、トラックリポジトリへ依存しないことを検証します。
     /// </summary>
     [Fact]
-    public async Task TryAddTracksPreservingOrder_お気に入りロック保持中およびトラック読み取り失敗時_ロック非依存で成功し読み取り失敗時はFailureを返すこと()
+    public async Task AddTracksPreservingOrder_お気に入りロック保持中およびトラック読み取り失敗時_ロック非依存で成功すること()
     {
         // Arrange
         string tempDir = Path.Combine(Path.GetTempPath(), $"AudioEffectorPlaylistFavLockIndependent_{Guid.NewGuid():N}");
@@ -301,37 +279,29 @@ public sealed class PlaylistPersistenceIntegrationTests
             using var favRepo = new JsonFavoriteRepository(favoritesPath, shortTimeoutHelper);
             await trackRepo.SaveRangeAsync([track1, track2]);
 
-            var sut = new PlaylistApplicationService(playlistRepo, trackRepo, new Mock<IEventBus>().Object, favRepo);
             var emptyPlaylist = new UserPlaylist(PlaylistId.New(), "空プレイリスト");
             var existingPlaylist = new UserPlaylist(PlaylistId.New(), "既存あり", [track1.Id]);
 
             // Act 1: favorites.json.lock を排他保持した状態で曲追加を実行
-            Result<IReadOnlyList<Track>> emptyAddResult;
-            Result<IReadOnlyList<Track>> existingAddResult;
+            IReadOnlyList<Track> emptyAdded;
+            IReadOnlyList<Track> existingAdded;
             using (var favLockHold = new FileStream(favoritesLockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None))
             {
-                emptyAddResult = sut.TryAddTracksPreservingOrder(emptyPlaylist, [track1]);
-                existingAddResult = sut.TryAddTracksPreservingOrder(existingPlaylist, [track2]);
+                emptyAdded = PlaylistApplicationService.AddTracksPreservingOrder(emptyPlaylist, [track1]);
+                existingAdded = PlaylistApplicationService.AddTracksPreservingOrder(existingPlaylist, [track2]);
             }
 
             // Assert 1: お気に入りロックに影響されず両方成功
-            Assert.True(emptyAddResult.IsSuccess);
+            Assert.Single(emptyAdded);
             Assert.Equal([track1.Id], emptyPlaylist.TrackIds);
-            Assert.True(existingAddResult.IsSuccess);
+            Assert.Single(existingAdded);
             Assert.Equal([track1.Id, track2.Id], existingPlaylist.TrackIds);
 
-            // Act 2: TrackId 一本化により TryAddTracksPreservingOrder は tracks.json 読み取りにも依存せず重複スキップで成功すること
-            var failingTrackRepo = new Mock<ITrackRepository>();
-            failingTrackRepo.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
-                .ThrowsAsync(new FileLockTimeoutException(tracksPath, TimeSpan.FromMilliseconds(100)));
-            var independentSut = new PlaylistApplicationService(playlistRepo, failingTrackRepo.Object, new Mock<IEventBus>().Object, favRepo);
+            // Act 2: 重複曲は追加されず空リストを返すこと
+            IReadOnlyList<Track> duplicateAdded = PlaylistApplicationService.AddTracksPreservingOrder(existingPlaylist, [track2]);
 
-            Result<IReadOnlyList<Track>> duplicateAddResult = independentSut.TryAddTracksPreservingOrder(existingPlaylist, [track2]);
-
-            // Assert 2: トラックリポジトリへアクセスせず成功し、重複曲は追加されない
-            Assert.True(duplicateAddResult.IsSuccess);
-            Assert.Empty(duplicateAddResult.Value);
-            failingTrackRepo.Verify(r => r.GetAllAsync(It.IsAny<CancellationToken>()), Times.Never);
+            // Assert 2: 重複曲は追加されない
+            Assert.Empty(duplicateAdded);
         }
         finally
         {

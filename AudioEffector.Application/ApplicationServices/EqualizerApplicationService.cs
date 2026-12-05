@@ -36,7 +36,6 @@ public class EqualizerApplicationService
     private readonly IEventBus _eventBus;
     private readonly IDataDirectoryProvider? _dataDirectoryProvider;
     private readonly IJsonFileLockHelper? _fileLockHelper;
-    private readonly string _fallbackPresetsFilePath;
     private readonly object _lock = new();
 
     private EqualizerPreset _currentPreset;
@@ -112,77 +111,6 @@ public class EqualizerApplicationService
         _dataDirectoryProvider = dataDirectoryProvider;
         _fileLockHelper = fileLockHelper;
         _currentPreset = EqualizerPreset.CreateFlat("Flat", FlatPresetId);
-
-        string appData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-        string folder = System.IO.Path.Combine(appData, "AudioEffector");
-        System.IO.Directory.CreateDirectory(folder);
-        _fallbackPresetsFilePath = System.IO.Path.Combine(folder, PRESETS_FILE_NAME);
-    }
-
-    /// <summary>
-    /// イコライザープリセット一覧をローカルファイルから読み込みます（後方互換用）
-    /// </summary>
-    /// <returns>イコライザープリセット一覧</returns>
-    [Obsolete("非同期API（GetPresetsAsync）を使用してください。")]
-    public List<EqualizerPreset> LoadPresets()
-    {
-        string filePath = _fallbackPresetsFilePath;
-        if (!System.IO.File.Exists(filePath))
-        {
-            return CreateDefaultPresets();
-        }
-
-        try
-        {
-            string json = System.IO.File.ReadAllText(filePath);
-            List<PresetDto>? dtos = JsonSerializer.Deserialize<List<PresetDto>>(json);
-            return dtos is { Count: > 0 }
-                ? dtos.Select(dto => dto.ToEntity()).ToList()
-                : CreateDefaultPresets();
-        }
-        catch
-        {
-            return CreateDefaultPresets();
-        }
-    }
-
-    /// <summary>
-    /// イコライザープリセット一覧をローカルファイルへ保存します（後方互換用）
-    /// </summary>
-    /// <param name="presets">保存するイコライザープリセット一覧</param>
-    [Obsolete("非同期API（SaveCustomPresetAsync）を使用してください。")]
-    public void SavePresets(List<EqualizerPreset> presets)
-    {
-        if (presets == null) return;
-        const int maxPresets = 30;
-        if (presets.Count > maxPresets)
-        {
-            presets = presets.GetRange(0, maxPresets);
-        }
-
-        string filePath = _fallbackPresetsFilePath;
-        string? directory = System.IO.Path.GetDirectoryName(filePath);
-        if (!string.IsNullOrEmpty(directory))
-        {
-            System.IO.Directory.CreateDirectory(directory);
-        }
-
-        List<PresetDto> dtos = presets.Select(PresetDto.FromEntity).ToList();
-        string json = JsonSerializer.Serialize(dtos, _jsonOptions);
-        if (_fileLockHelper != null)
-        {
-            using IDisposable fileLock = _fileLockHelper.AcquireLock(filePath);
-            _fileLockHelper.WriteAllTextAtomic(filePath, json);
-        }
-        else
-        {
-            System.IO.File.WriteAllText(filePath, json);
-        }
-    }
-
-    private static List<EqualizerPreset> CreateDefaultPresets()
-    {
-        return [EqualizerPreset.CreateFlat("フラット (Flat)", FlatPresetId)];
     }
 
     /// <summary>

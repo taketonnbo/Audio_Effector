@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 using AudioEffector.Domain.Entities;
 using AudioEffector.Domain.Repositories;
 using AudioEffector.Domain.ValueObjects;
@@ -167,6 +169,36 @@ public sealed class SmartTagsApplicationService
         }
 
         return removedCount;
+    }
+
+    /// <summary>
+    /// 永続化されているすべてのカスタムタグ名（重複除去済み）を非同期で取得します
+    /// </summary>
+    /// <param name="cancellationToken">キャンセレーショントークン</param>
+    /// <returns>登録済みカスタムタグ名一覧</returns>
+    public async Task<IReadOnlyList<string>> GetAllTagNamesAsync(CancellationToken cancellationToken = default)
+    {
+        IReadOnlyDictionary<TrackId, IReadOnlyList<string>> assignments = await _tagRepository
+            .GetAllTagAssignmentsAsync(cancellationToken)
+            .ConfigureAwait(false);
+        if (assignments.Count == 0)
+        {
+            return Array.Empty<string>();
+        }
+
+        var result = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (IReadOnlyList<string> tags in assignments.Values)
+        {
+            foreach (string tag in tags)
+            {
+                if (!string.IsNullOrWhiteSpace(tag))
+                {
+                    result.Add(tag.Trim());
+                }
+            }
+        }
+
+        return result.ToList();
     }
 
     /// <summary>
