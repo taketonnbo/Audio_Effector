@@ -8,6 +8,7 @@ using AudioEffector.Infrastructure;
 using AudioEffector.Infrastructure.Library;
 using AudioEffector.Infrastructure.Windows;
 using AudioEffector.Presentation.Services;
+using AudioEffector.Presentation.Settings;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
@@ -28,6 +29,7 @@ internal static class AppCompositionRoot
         typeof(IUiDispatcher),
         typeof(ISettingsRepository),
         typeof(ISettingsService),
+        typeof(IUiSettingsService),
         typeof(IAudioEngine),
         typeof(IAudioService),
         typeof(ITrackRepository),
@@ -73,6 +75,7 @@ internal static class AppCompositionRoot
         services.AddInfrastructureServices(existingDataDirectoryProvider?.DataDirectory);
         services.AddApplicationServices();
         services.Replace(ServiceDescriptor.Singleton<IUiDispatcher, WpfUiDispatcher>());
+        services.TryAddSingleton<IUiSettingsService, UiSettingsService>();
         services.TryAddSingleton<IDialogService, DialogService>();
         services.TryAddSingleton<IToastService, ToastService>();
 

@@ -11,6 +11,7 @@ using AudioEffector.Infrastructure;
 using AudioEffector.Infrastructure.Ipc;
 using AudioEffector.Presentation;
 using AudioEffector.Presentation.Services;
+using AudioEffector.Presentation.Settings;
 using AudioEffector.Presentation.Views;
 using Microsoft.Extensions.DependencyInjection;
 using NLog;
@@ -120,7 +121,10 @@ public partial class App : System.Windows.Application
             }
         }
 
-        AudioEffector.Presentation.Themes.ThemeManager.ApplyTheme(settings.Theme);
+        var uiSettingsService = ServiceProvider.GetRequiredService<IUiSettingsService>();
+        var uiSettings = uiSettingsService.LoadSettings();
+
+        AudioEffector.Presentation.Themes.ThemeManager.ApplyTheme(uiSettings.Theme);
         AudioEffector.Presentation.AttachedProperties.AlbumArtLoader.ConfigureDiskCache(
             ServiceProvider.GetRequiredService<IAlbumArtDiskCache>());
 
