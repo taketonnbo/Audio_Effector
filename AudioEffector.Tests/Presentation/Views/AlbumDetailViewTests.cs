@@ -238,8 +238,7 @@ public sealed class AlbumDetailViewTests
             isLossless: true,
             isHiRes: false)
         {
-            FilePath = string.Empty,
-            IsPlaying = true
+            FilePath = string.Empty
         };
 
         var track3 = new Track(
@@ -265,9 +264,9 @@ public sealed class AlbumDetailViewTests
         {
             Year = 2013
         };
-        album.Tracks.Add(track1);
-        album.Tracks.Add(track2);
-        album.Tracks.Add(track3);
+        album.AddTrack(track1);
+        album.AddTrack(track2);
+        album.AddTrack(track3);
         return album;
     }
 
@@ -287,6 +286,7 @@ public sealed class AlbumDetailViewTests
             using var disposableDetail = detailVm;
 
             var album = CreateSampleAlbum();
+            libraryVm.SetTrackPlaying(album.Tracks[1], true);
             detailVm.SetAlbum(album);
 
             using var listener = new BindingErrorTraceListener();
@@ -464,7 +464,7 @@ public sealed class AlbumDetailViewTests
             {
                 FilePath = string.Empty
             };
-            album.Tracks.Add(track);
+            album.AddTrack(track);
             detailVm.SetAlbum(album);
 
             EnsureApplicationResources();
@@ -620,7 +620,9 @@ public sealed class AlbumDetailViewTests
             var (detailVm, libraryVm) = CreateViewModels(isPlaying: true);
             using var disposableLibrary = libraryVm;
             using var disposableDetail = detailVm;
-            detailVm.SetAlbum(CreateSampleAlbum());
+            var album = CreateSampleAlbum();
+            libraryVm.SetTrackPlaying(album.Tracks[1], true);
+            detailVm.SetAlbum(album);
 
             using var listener = new BindingErrorTraceListener();
             EnsureApplicationResources();

@@ -73,11 +73,11 @@ public sealed class LibraryViewModelTests : IDisposable
     public void Album_IsTracksExpanded_プロパティ変更時にPropertyChangedが発火する()
     {
         // Arrange
-        var album = new Album("Test Album", "Test Artist");
+        var album = new AlbumItemViewModel(new Album("Test Album", "Test Artist"));
         var propertyChangedFired = false;
         album.PropertyChanged += (s, e) =>
         {
-            if (e.PropertyName == nameof(Album.IsTracksExpanded))
+            if (e.PropertyName == nameof(AlbumItemViewModel.IsTracksExpanded))
             {
                 propertyChangedFired = true;
             }
@@ -102,7 +102,7 @@ public sealed class LibraryViewModelTests : IDisposable
         vm.ToggleAlbumTracksCommand.Execute(album);
 
         // Assert
-        Assert.True(album.IsTracksExpanded);
+        Assert.True(vm.GetOrCreateAlbumItem(album).IsTracksExpanded);
         Assert.Same(album, vm.ExpandedAlbum);
     }
 
@@ -113,13 +113,13 @@ public sealed class LibraryViewModelTests : IDisposable
         using var vm = CreateViewModel();
         var album = new Album("Album 1", "Artist 1");
         vm.ToggleAlbumTracksCommand.Execute(album);
-        Assert.True(album.IsTracksExpanded);
+        Assert.True(vm.GetOrCreateAlbumItem(album).IsTracksExpanded);
 
         // Act
         vm.ToggleAlbumTracksCommand.Execute(album);
 
         // Assert
-        Assert.False(album.IsTracksExpanded);
+        Assert.False(vm.GetOrCreateAlbumItem(album).IsTracksExpanded);
         Assert.Null(vm.ExpandedAlbum);
     }
 
@@ -133,15 +133,15 @@ public sealed class LibraryViewModelTests : IDisposable
 
         // Act 1: Album 1 を展開
         vm.ToggleAlbumTracksCommand.Execute(album1);
-        Assert.True(album1.IsTracksExpanded);
+        Assert.True(vm.GetOrCreateAlbumItem(album1).IsTracksExpanded);
         Assert.Same(album1, vm.ExpandedAlbum);
 
         // Act 2: Album 2 を展開
         vm.ToggleAlbumTracksCommand.Execute(album2);
 
         // Assert: Album 1 は閉じられ、Album 2 が開く
-        Assert.False(album1.IsTracksExpanded);
-        Assert.True(album2.IsTracksExpanded);
+        Assert.False(vm.GetOrCreateAlbumItem(album1).IsTracksExpanded);
+        Assert.True(vm.GetOrCreateAlbumItem(album2).IsTracksExpanded);
         Assert.Same(album2, vm.ExpandedAlbum);
     }
 
@@ -152,13 +152,13 @@ public sealed class LibraryViewModelTests : IDisposable
         using var vm = CreateViewModel();
         var album = new Album("Album 1", "Artist 1");
         vm.ToggleAlbumTracksCommand.Execute(album);
-        Assert.True(album.IsTracksExpanded);
+        Assert.True(vm.GetOrCreateAlbumItem(album).IsTracksExpanded);
 
         // Act
         vm.CloseExpandedAlbum();
 
         // Assert
-        Assert.False(album.IsTracksExpanded);
+        Assert.False(vm.GetOrCreateAlbumItem(album).IsTracksExpanded);
         Assert.Null(vm.ExpandedAlbum);
     }
 
@@ -173,7 +173,7 @@ public sealed class LibraryViewModelTests : IDisposable
         var expandedAlbum = new Album("Expanded Album", "Artist 1");
         var targetAlbum = new Album("Test Album", "Test Artist");
         sut.ToggleAlbumTracksCommand.Execute(expandedAlbum);
-        Assert.True(expandedAlbum.IsTracksExpanded);
+        Assert.True(sut.GetOrCreateAlbumItem(expandedAlbum).IsTracksExpanded);
 
         Album? requestedAlbum = null;
         sut.AlbumDetailRequested += album => requestedAlbum = album;
@@ -182,7 +182,7 @@ public sealed class LibraryViewModelTests : IDisposable
         sut.ShowAlbumInfoCommand.Execute(targetAlbum);
 
         // Assert
-        Assert.False(expandedAlbum.IsTracksExpanded);
+        Assert.False(sut.GetOrCreateAlbumItem(expandedAlbum).IsTracksExpanded);
         Assert.Null(sut.ExpandedAlbum);
         Assert.Same(targetAlbum, requestedAlbum);
     }
@@ -202,9 +202,9 @@ public sealed class LibraryViewModelTests : IDisposable
         var track1 = new Track { FilePath = @"C:\Music\s1.mp3", Title = "S1" };
         var track2 = new Track { FilePath = @"C:\Music\s2.mp3", Title = "S2" };
         var track3 = new Track { FilePath = @"C:\Music\s3.mp3", Title = "S3" };
-        album.Tracks.Add(track1);
-        album.Tracks.Add(track2);
-        album.Tracks.Add(track3);
+        album.AddTrack(track1);
+        album.AddTrack(track2);
+        album.AddTrack(track3);
 
         Track? passedStartTrack = null;
         _audioServiceMock
@@ -241,8 +241,8 @@ public sealed class LibraryViewModelTests : IDisposable
         var album = new Album("Album Normal", "Artist Normal");
         var track1 = new Track { FilePath = @"C:\Music\n1.mp3", Title = "N1" };
         var track2 = new Track { FilePath = @"C:\Music\n2.mp3", Title = "N2" };
-        album.Tracks.Add(track1);
-        album.Tracks.Add(track2);
+        album.AddTrack(track1);
+        album.AddTrack(track2);
 
         Track? passedStartTrack = null;
         _audioServiceMock
@@ -2255,11 +2255,11 @@ public sealed class LibraryViewModelTests : IDisposable
         sut.AlbumSearchDebounceDelay = TimeSpan.Zero;
 
         var album1 = new Album("Random Access Memories", "Daft Punk");
-        album1.Tracks.Add(new Track { FilePath = @"C:\Music\daft1.flac", Title = "Instant Crush" });
+        album1.AddTrack(new Track { FilePath = @"C:\Music\daft1.flac", Title = "Instant Crush" });
         var album2 = new Album("Discovery", "Daft Punk");
-        album2.Tracks.Add(new Track { FilePath = @"C:\Music\daft2.flac", Title = "One More Time" });
+        album2.AddTrack(new Track { FilePath = @"C:\Music\daft2.flac", Title = "One More Time" });
         var album3 = new Album("Currents", "Tame Impala");
-        album3.Tracks.Add(new Track { FilePath = @"C:\Music\tame1.flac", Title = "Let It Happen" });
+        album3.AddTrack(new Track { FilePath = @"C:\Music\tame1.flac", Title = "Let It Happen" });
 
         sut.Albums.Add(album1);
         sut.Albums.Add(album2);
@@ -2274,13 +2274,13 @@ public sealed class LibraryViewModelTests : IDisposable
         // Act & Assert 2: 空白区切り AND 検索（アーティスト名 + アルバム名）
         sut.AlbumSearchKeyword = "daft memories";
         Assert.Single(sut.FilteredAlbums);
-        Assert.Same(album1, sut.FilteredAlbums[0]);
+        Assert.Same(album1, sut.FilteredAlbums[0].Model);
         Assert.Equal(3, sut.Albums.Count);
 
         // Act & Assert 3: 収録曲名での検索
         sut.AlbumSearchKeyword = "HAPPEN";
         Assert.Single(sut.FilteredAlbums);
-        Assert.Same(album3, sut.FilteredAlbums[0]);
+        Assert.Same(album3, sut.FilteredAlbums[0].Model);
 
         // Act & Assert 4: 一致 0 件時
         sut.AlbumSearchKeyword = "NoSuchAlbumKeyword";
@@ -2387,14 +2387,14 @@ public sealed class LibraryViewModelTests : IDisposable
         var album = new Album("Discovery", "Daft Punk");
         sut.Albums.Add(album);
         sut.ToggleAlbumTracksCommand.Execute(album);
-        Assert.True(album.IsTracksExpanded);
+        Assert.True(sut.GetOrCreateAlbumItem(album).IsTracksExpanded);
         Assert.Same(album, sut.ExpandedAlbum);
 
         // Act
         sut.AlbumSearchKeyword = "Daft";
 
         // Assert
-        Assert.False(album.IsTracksExpanded);
+        Assert.False(sut.GetOrCreateAlbumItem(album).IsTracksExpanded);
         Assert.Null(sut.ExpandedAlbum);
     }
 
@@ -2563,7 +2563,7 @@ public sealed class LibraryViewModelTests : IDisposable
         using var sut = new LibraryViewModel(_libraryAppService, _audioServiceMock.Object, _settingsServiceMock.Object, dialogService: dialogService);
         var track = new Track { Title = "Track A", FilePath = @"C:\Music\a.mp3" };
         var album = new Album("Sample Album", "Artist");
-        album.Tracks.Add(track);
+        album.AddTrack(track);
         sut.Albums.Add(album);
         sut.Tracks.Add(track);
 
@@ -2594,7 +2594,7 @@ public sealed class LibraryViewModelTests : IDisposable
         using var sut = new LibraryViewModel(_libraryAppService, _audioServiceMock.Object, _settingsServiceMock.Object, dialogService: dialogService);
         var track = new Track { Title = "Track A", FilePath = @"C:\Music\a.mp3" };
         var album = new Album("Sample Album", "Artist");
-        album.Tracks.Add(track);
+        album.AddTrack(track);
         sut.Albums.Add(album);
         sut.Tracks.Add(track);
 
@@ -2622,7 +2622,7 @@ public sealed class LibraryViewModelTests : IDisposable
         using var sut = new LibraryViewModel(_libraryAppService, _audioServiceMock.Object, _settingsServiceMock.Object, toastService: toastService);
         var track = new Track { Title = "Track Z", FilePath = @"C:\Music\z.flac" };
         var album = new Album("Album Z", "Artist Z");
-        album.Tracks.Add(track);
+        album.AddTrack(track);
 
         // Act
         sut.PlayNextCommand.Execute(track);
@@ -3015,24 +3015,24 @@ public sealed class LibraryViewModelTests : IDisposable
 
         sut.AlbumSearchKeyword = "Daft";
         sut.ToggleAlbumTracksCommand.Execute(albumOld);
-        Assert.True(albumOld.IsTracksExpanded);
+        Assert.True(sut.GetOrCreateAlbumItem(albumOld).IsTracksExpanded);
         Assert.Same(albumOld, sut.ExpandedAlbum);
 
         // Act 1: リリース年（昇順）へ変更
         sut.SelectedSortOptionItem = sut.SortOptions.Single(o => o.Key == "ReleaseYear");
 
         // Assert 1
-        Assert.False(albumOld.IsTracksExpanded);
+        Assert.False(sut.GetOrCreateAlbumItem(albumOld).IsTracksExpanded);
         Assert.Null(sut.ExpandedAlbum);
         Assert.Equal(["Discovery", "Random Access Memories"], sut.FilteredAlbums.Select(a => a.Title).ToArray());
 
         // Act 2: トレイ再展開後、降順へ切替
         sut.ToggleAlbumTracksCommand.Execute(albumNew);
-        Assert.True(albumNew.IsTracksExpanded);
+        Assert.True(sut.GetOrCreateAlbumItem(albumNew).IsTracksExpanded);
         sut.ToggleSortDirectionCommand.Execute(null);
 
         // Assert 2
-        Assert.False(albumNew.IsTracksExpanded);
+        Assert.False(sut.GetOrCreateAlbumItem(albumNew).IsTracksExpanded);
         Assert.Null(sut.ExpandedAlbum);
         Assert.Equal(["Random Access Memories", "Discovery"], sut.FilteredAlbums.Select(a => a.Title).ToArray());
     }

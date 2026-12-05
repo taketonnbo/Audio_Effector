@@ -307,7 +307,7 @@ public sealed class PlaylistViewModelTests
         Assert.NotNull(created);
         Assert.Equal("TOP 10", created!.Name);
         Assert.Equal([track1.Id, track2.Id], created.TrackIds);
-        Assert.Equal(2, created.ThumbnailTrackPaths.Count);
+        Assert.Equal(2, sut.GetOrCreatePlaylistItem(created).ThumbnailTrackPaths.Count);
         Assert.Single(sut.UserPlaylists);
         Assert.Single(saved);
     }
@@ -643,7 +643,7 @@ public sealed class PlaylistViewModelTests
         Assert.False(sut.ShowAddAlbumToPlaylistDialogCommand.CanExecute(emptyAlbum));
 
         // Act & Assert 2: 選択後および有効パラメーター指定時は実行可能
-        track.IsSelected = true;
+        sut.DisplayPlaylistTracks[0].Track.IsSelected = true;
         Assert.True(sut.AddSelectedToPlaylistCommand.CanExecute(null));
         Assert.True(sut.AddSelectedToPlaylistCommand.CanExecute(track));
         Assert.True(sut.AddSelectedToPlaylistCommand.CanExecute(filledAlbum));
@@ -773,7 +773,7 @@ public sealed class PlaylistViewModelTests
         // Act: 楽曲内検索
         sut.TrackSearchKeyword = "Daft";
         Assert.Single(sut.DisplayPlaylistTracks);
-        Assert.Same(t2, sut.DisplayPlaylistTracks[0].Track);
+        Assert.Same(t2, sut.DisplayPlaylistTracks[0].Model);
 
         sut.TrackSearchKeyword = "Missing";
         Assert.True(sut.IsTrackListEmpty);
@@ -942,7 +942,7 @@ public sealed class PlaylistViewModelTests
         Assert.Equal([t2.Title, t3.Title, t1.Title], sut.DisplayPlaylistTracks.Select(r => r.Track.Title).ToArray());
         Assert.Equal([1, 2, 3], sut.DisplayPlaylistTracks.Select(r => r.DisplayNumber).ToArray());
         Assert.Equal([t2.Id, t3.Id, t1.Id], pl.TrackIds.ToArray());
-        Assert.Equal(t2.FilePath, pl.Thumbnail1);
+        Assert.Equal(t2.FilePath, sut.GetOrCreatePlaylistItem(pl).Thumbnail1);
         _playlistRepoMock.Verify(r => r.SaveAsync(pl, It.IsAny<CancellationToken>()), Times.Once);
     }
 

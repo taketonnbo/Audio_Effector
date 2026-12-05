@@ -1030,9 +1030,9 @@ public sealed class MainViewModelTests
             var album1Track = new Track { FilePath = @"C:\Music\Album1\01.flac", Title = "Track 1", Album = "Album 1", Artist = "Artist 1" };
             var album2Track = new Track { FilePath = @"C:\Music\Album2\01.flac", Title = "Track 2", Album = "Album 2", Artist = "Artist 2" };
             var album1 = new Album { Title = "Album 1", Artist = "Artist 1" };
-            album1.Tracks.Add(album1Track);
+            album1.AddTrack(album1Track);
             var album2 = new Album { Title = "Album 2", Artist = "Artist 2" };
-            album2.Tracks.Add(album2Track);
+            album2.AddTrack(album2Track);
 
             sut.Albums.Add(album1);
             sut.Albums.Add(album2);
@@ -1121,9 +1121,9 @@ public sealed class MainViewModelTests
             var album1Track = new Track { FilePath = @"C:\Music\Album1\01.flac", Title = "Track 1", Album = "Album 1", Artist = "Artist 1" };
             var album2Track = new Track { FilePath = @"C:\Music\Album2\01.flac", Title = "Track 2", Album = "Album 2", Artist = "Artist 2" };
             var album1 = new Album { Title = "Album 1", Artist = "Artist 1" };
-            album1.Tracks.Add(album1Track);
+            album1.AddTrack(album1Track);
             var album2 = new Album { Title = "Album 2", Artist = "Artist 2" };
-            album2.Tracks.Add(album2Track);
+            album2.AddTrack(album2Track);
 
             sut.Albums.Add(album1);
             sut.Albums.Add(album2);

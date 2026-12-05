@@ -77,8 +77,6 @@ public sealed class DsdAudioFileReaderTests : IDisposable
         Assert.Equal(1, track.BitsPerSample);
         Assert.True(track.IsLossless);
         Assert.True(track.IsHiRes);
-        Assert.Equal("Hi-Res", track.QualityLabel);
-        Assert.Equal("1bit/2.8MHz DSF (DSD64)", track.QualityInfo);
         Assert.True(track.Duration > TimeSpan.Zero);
         Assert.NotNull(artBytes);
         Assert.Equal(dummyJpeg, artBytes);
@@ -117,7 +115,6 @@ public sealed class DsdAudioFileReaderTests : IDisposable
         Assert.Equal(1, track.BitsPerSample);
         Assert.True(track.IsLossless);
         Assert.True(track.IsHiRes);
-        Assert.Equal("1bit/5.6MHz DFF (DSD128)", track.QualityInfo);
         Assert.NotNull(artBytes);
         Assert.Equal(dummyPng, artBytes);
     }

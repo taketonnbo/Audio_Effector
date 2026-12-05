@@ -158,19 +158,23 @@ public sealed class PlayerControlViewModelTests
             _eventBus,
             _settingsServiceMock.Object);
 
-        var track1 = new Track { FilePath = @"C:\Music\song1.mp3", Title = "Song 1", IsPlaying = true };
-        var track2 = new Track { FilePath = @"C:\Music\song2.mp3", Title = "Song 2", IsPlaying = true };
-        var track3 = new Track { FilePath = @"C:\Music\song3.mp3", Title = "Song 3", IsPlaying = true };
+        var track1 = new Track { FilePath = @"C:\Music\song1.mp3", Title = "Song 1" };
+        var track2 = new Track { FilePath = @"C:\Music\song2.mp3", Title = "Song 2" };
+        var track3 = new Track { FilePath = @"C:\Music\song3.mp3", Title = "Song 3" };
 
         sut.PlaybackListTracks = new ObservableCollection<Track> { track1, track2, track3 };
+        foreach (var item in sut.PlaybackListTrackItems)
+        {
+            item.SetPlaying(true);
+        }
 
         // Act - track2を再生中トラックに指定
         sut.CurrentTrack = track2;
 
         // Assert
-        Assert.False(track1.IsPlaying);
-        Assert.True(track2.IsPlaying);
-        Assert.False(track3.IsPlaying);
+        Assert.False(sut.PlaybackListTrackItems[0].IsPlaying);
+        Assert.True(sut.PlaybackListTrackItems[1].IsPlaying);
+        Assert.False(sut.PlaybackListTrackItems[2].IsPlaying);
     }
 
     /// <summary>
@@ -186,8 +190,8 @@ public sealed class PlayerControlViewModelTests
             _eventBus,
             _settingsServiceMock.Object);
 
-        var track1 = new Track { FilePath = @"C:\Music\song1.mp3", Title = "Song 1", IsPlaying = false };
-        var track2 = new Track { FilePath = @"C:\Music\song2.mp3", Title = "Song 2", IsPlaying = false };
+        var track1 = new Track { FilePath = @"C:\Music\song1.mp3", Title = "Song 1" };
+        var track2 = new Track { FilePath = @"C:\Music\song2.mp3", Title = "Song 2" };
         var track1DifferentInstance = new Track { FilePath = @"C:\Music\song1.mp3", Title = "Song 1 Different Instance" };
 
         sut.PlaybackListTracks = new ObservableCollection<Track> { track1, track2 };
@@ -196,8 +200,8 @@ public sealed class PlayerControlViewModelTests
         sut.CurrentTrack = track1DifferentInstance;
 
         // Assert
-        Assert.True(track1.IsPlaying);
-        Assert.False(track2.IsPlaying);
+        Assert.True(sut.PlaybackListTrackItems[0].IsPlaying);
+        Assert.False(sut.PlaybackListTrackItems[1].IsPlaying);
     }
 
     /// <summary>
@@ -213,17 +217,22 @@ public sealed class PlayerControlViewModelTests
             _eventBus,
             _settingsServiceMock.Object);
 
-        var track1 = new Track { FilePath = @"C:\Music\song1.mp3", Title = "Song 1", IsPlaying = true };
-        var track2 = new Track { FilePath = @"C:\Music\song2.mp3", Title = "Song 2", IsPlaying = true };
+        var track1 = new Track { FilePath = @"C:\Music\song1.mp3", Title = "Song 1" };
+        var track2 = new Track { FilePath = @"C:\Music\song2.mp3", Title = "Song 2" };
 
         sut.PlaybackListTracks = new ObservableCollection<Track> { track1, track2 };
+        sut.CurrentTrack = track1;
+        foreach (var item in sut.PlaybackListTrackItems)
+        {
+            item.SetPlaying(true);
+        }
 
         // Act
         sut.CurrentTrack = null;
 
         // Assert
-        Assert.False(track1.IsPlaying);
-        Assert.False(track2.IsPlaying);
+        Assert.False(sut.PlaybackListTrackItems[0].IsPlaying);
+        Assert.False(sut.PlaybackListTrackItems[1].IsPlaying);
     }
 
     /// <summary>
@@ -239,9 +248,9 @@ public sealed class PlayerControlViewModelTests
             _eventBus,
             _settingsServiceMock.Object);
 
-        var track1 = new Track { FilePath = @"C:\Music\song1.mp3", Title = "Song 1", IsPlaying = true };
-        var track2 = new Track { FilePath = @"C:\Music\song2.mp3", Title = "Song 2", IsPlaying = false };
-        var track3 = new Track { FilePath = @"C:\Music\song3.mp3", Title = "Song 3", IsPlaying = true };
+        var track1 = new Track { FilePath = @"C:\Music\song1.mp3", Title = "Song 1" };
+        var track2 = new Track { FilePath = @"C:\Music\song2.mp3", Title = "Song 2" };
+        var track3 = new Track { FilePath = @"C:\Music\song3.mp3", Title = "Song 3" };
 
         sut.CurrentTrack = track2;
 
@@ -249,9 +258,9 @@ public sealed class PlayerControlViewModelTests
         sut.SetPlaybackList(new[] { track1, track2, track3 }, "Test Album", "Test Artist");
 
         // Assert
-        Assert.False(sut.PlaybackListTracks[0].IsPlaying);
-        Assert.True(sut.PlaybackListTracks[1].IsPlaying);
-        Assert.False(sut.PlaybackListTracks[2].IsPlaying);
+        Assert.False(sut.PlaybackListTrackItems[0].IsPlaying);
+        Assert.True(sut.PlaybackListTrackItems[1].IsPlaying);
+        Assert.False(sut.PlaybackListTrackItems[2].IsPlaying);
     }
 
     /// <summary>
@@ -655,16 +664,19 @@ public sealed class PlayerControlViewModelTests
             _eventBus,
             _settingsServiceMock.Object);
 
-        var track1 = new Track { FilePath = @"C:\Music\song1.mp3", Title = "Song 1", IsPlaying = false };
-        var track2 = new Track { FilePath = @"C:\Music\song2.mp3", Title = "Song 2", IsPlaying = false };
+        var itemsById = new Dictionary<AudioEffector.Domain.ValueObjects.TrackId, TrackItemViewModel>();
+        sut.TrackItemResolver = t => itemsById.TryGetValue(t.Id, out var existing) ? existing : (itemsById[t.Id] = new TrackItemViewModel(t));
+
+        var track1 = new Track { FilePath = @"C:\Music\song1.mp3", Title = "Song 1" };
+        var track2 = new Track { FilePath = @"C:\Music\song2.mp3", Title = "Song 2" };
         sut.PlayQueue = new System.Collections.ObjectModel.ObservableCollection<Track> { track1, track2 };
 
         // Act
         sut.SyncTrackPlayingStates(track2);
 
         // Assert
-        Assert.False(track1.IsPlaying);
-        Assert.True(track2.IsPlaying);
+        Assert.False(itemsById[track1.Id].IsPlaying);
+        Assert.True(itemsById[track2.Id].IsPlaying);
     }
 
     /// <summary>
@@ -741,18 +753,21 @@ public sealed class PlayerControlViewModelTests
             _eventBus,
             _settingsServiceMock.Object);
 
+        var itemsById = new Dictionary<AudioEffector.Domain.ValueObjects.TrackId, TrackItemViewModel>();
+        sut.TrackItemResolver = t => itemsById.TryGetValue(t.Id, out var existing) ? existing : (itemsById[t.Id] = new TrackItemViewModel(t));
+
         var current = new Track { FilePath = @"C:\Music\song1.mp3", Title = "Song 1" };
         sut.CurrentTrack = current;
 
-        var newQueueTrack1 = new Track { FilePath = @"C:\Music\song1.mp3", Title = "Song 1", IsPlaying = false };
-        var newQueueTrack2 = new Track { FilePath = @"C:\Music\song2.mp3", Title = "Song 2", IsPlaying = false };
+        var newQueueTrack1 = new Track { FilePath = @"C:\Music\song1.mp3", Title = "Song 1" };
+        var newQueueTrack2 = new Track { FilePath = @"C:\Music\song2.mp3", Title = "Song 2" };
 
         // Act - PlayQueue に新しいコレクションを設定
         sut.PlayQueue = new System.Collections.ObjectModel.ObservableCollection<Track> { newQueueTrack1, newQueueTrack2 };
 
-        // Assert - setter 内で自動的に SyncTrackPlayingStates が実行され、newQueueTrack1.IsPlaying が true になること
-        Assert.True(newQueueTrack1.IsPlaying);
-        Assert.False(newQueueTrack2.IsPlaying);
+        // Assert - setter 内で自動的に SyncTrackPlayingStates が実行され、newQueueTrack1 の TrackItemViewModel.IsPlaying が true になること
+        Assert.True(itemsById[newQueueTrack1.Id].IsPlaying);
+        Assert.False(itemsById[newQueueTrack2.Id].IsPlaying);
     }
 
     /// <summary>
@@ -969,9 +984,10 @@ public sealed class PlayerControlViewModelTests
         var album = new Album { Title = "Album X", Artist = "Artist X" };
         foreach (var t in albumTracks)
         {
-            album.Tracks.Add(t);
+            album.AddTrack(t);
         }
         sut.Albums.Add(album);
+        playerControl.TrackItemResolver = sut.GetOrCreateTrackItem;
 
         sut.PlaybackRequested += (tracks, _, name, subtitle) =>
         {
@@ -985,8 +1001,8 @@ public sealed class PlayerControlViewModelTests
         Assert.Equal(1, setPlaylistCallCount);
         Assert.Equal(9, playerControl.PlaybackListTracks.Count);
         Assert.Equal(albumTracks.Select(t => t.Title).ToArray(), playerControl.PlaybackListTracks.Select(t => t.Title).ToArray());
-        Assert.True(albumTracks[6].IsPlaying);
-        Assert.Equal(1, playerControl.PlaybackListTracks.Count(t => t.IsPlaying));
+        Assert.True(sut.GetOrCreateTrackItem(albumTracks[6]).IsPlaying);
+        Assert.Equal(1, playerControl.PlaybackListTrackItems.Count(t => t.IsPlaying));
         Assert.Equal(new[] { "Track 8", "Track 9" }, playerControl.AlbumQueue.Select(t => t.Title).ToArray());
         Assert.Equal(new[] { "Track 8", "Track 9" }, playerControl.PlayQueue.Select(t => t.Title).ToArray());
     }

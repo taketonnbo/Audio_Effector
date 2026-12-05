@@ -421,8 +421,8 @@ public sealed class BreadcrumbBarViewModelTests
     {
         var track = new Track { Title = "Track 1", Artist = artistName, Album = "Album 1" };
         var album = new Album { Title = "Album 1", Artist = artistName };
-        album.Tracks.Add(track);
-        return new ArtistGroup(artistName, [album], [track]);
+        album.AddTrack(track);
+        return new ArtistGroup(artistName, [new AlbumItemViewModel(album)], [new TrackItemViewModel(track)]);
     }
 
     private sealed class FakeBreadcrumbContext : IBreadcrumbContext

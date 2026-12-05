@@ -21,6 +21,55 @@ namespace AudioEffector.Tests.Presentation.ViewModels;
 /// </summary>
 public sealed class DeviceBrowserViewModelTests
 {
+    private static AlbumItemViewModel CreateAlbumItem(
+        string name = "Unknown Album",
+        string artist = "Unknown Artist",
+        uint year = 0,
+        IEnumerable<TrackItemViewModel>? tracks = null,
+        AudioEffector.Domain.ValueObjects.AlbumId? id = null,
+        bool isSelected = false,
+        bool isOnDevice = false)
+    {
+        var trackList = tracks?.ToList() ?? new List<TrackItemViewModel>();
+        var map = trackList.ToDictionary(t => t.Id);
+        var album = new Album(name, artist, year, trackList.Select(t => t.Model), id);
+        var vm = new AlbumItemViewModel(album, t => map[t.Id]);
+        if (isOnDevice)
+        {
+            vm.IsOnDevice = true;
+        }
+
+        if (isSelected)
+        {
+            vm.IsSelected = true;
+        }
+
+        return vm;
+    }
+
+    private static AlbumItemViewModel CreateAlbumItem(
+        string name,
+        string artist,
+        uint year,
+        IEnumerable<Track>? tracks,
+        bool isSelected = false,
+        bool isOnDevice = false)
+    {
+        var album = new Album(name, artist, year, tracks);
+        var vm = new AlbumItemViewModel(album);
+        if (isOnDevice)
+        {
+            vm.IsOnDevice = true;
+        }
+
+        if (isSelected)
+        {
+            vm.IsSelected = true;
+        }
+
+        return vm;
+    }
+
     /// <summary>
     /// 異なる拡張子（変換前後）や大文字小文字の違いを含むファイルパスから、同一の重複判定キーが生成されることを検証します。
     /// </summary>
@@ -142,17 +191,17 @@ public sealed class DeviceBrowserViewModelTests
     public void ApplyDeviceTrackIndex_別アルバム同名ファイルと一部転送済みアルバム_衝突せず正しく判定されること()
     {
         // Arrange
-        var partialTrack1 = new Track { Title = "Song 1", Artist = "Artist A", Album = "Partial Album", FilePath = @"C:\Music\01.mp4", IsSelected = true };
-        var partialTrack2 = new Track { Title = "Song 2", Artist = "Artist A", Album = "Partial Album", FilePath = @"C:\Music\02.flac", IsSelected = true };
-        var partialAlbum = new Album("Partial Album", "Artist A", 2024, new[] { partialTrack1, partialTrack2 });
+        var partialTrack1 = new TrackItemViewModel(new Track { Title = "Song 1", Artist = "Artist A", Album = "Partial Album", FilePath = @"C:\Music\01.mp4" }) { IsSelected = true };
+        var partialTrack2 = new TrackItemViewModel(new Track { Title = "Song 2", Artist = "Artist A", Album = "Partial Album", FilePath = @"C:\Music\02.flac" }) { IsSelected = true };
+        var partialAlbum = CreateAlbumItem("Partial Album", "Artist A", 2024, new[] { partialTrack1, partialTrack2 });
 
         // 別アルバムの同名ファイル 01.flac（未転送）
-        var otherAlbumTrack = new Track { Title = "Other Song 1", Artist = "Artist B", Album = "Other Album", FilePath = @"C:\Music\Other\01.flac", IsSelected = true };
-        var otherAlbum = new Album("Other Album", "Artist B", 2024, new[] { otherAlbumTrack });
+        var otherAlbumTrack = new TrackItemViewModel(new Track { Title = "Other Song 1", Artist = "Artist B", Album = "Other Album", FilePath = @"C:\Music\Other\01.flac" }) { IsSelected = true };
+        var otherAlbum = CreateAlbumItem("Other Album", "Artist B", 2024, new[] { otherAlbumTrack });
 
         // 全曲転送済みアルバム（フラット直下配置とのフォールバックも検証）
-        var fullTrack1 = new Track { Title = "Full 1", Artist = "Artist C", Album = "Full Album", FilePath = @"C:\Music\full_01.flac", IsSelected = true };
-        var fullAlbum = new Album("Full Album", "Artist C", 2024, new[] { fullTrack1 }) { IsSelected = true };
+        var fullTrack1 = new TrackItemViewModel(new Track { Title = "Full 1", Artist = "Artist C", Album = "Full Album", FilePath = @"C:\Music\full_01.flac" }) { IsSelected = true };
+        var fullAlbum = CreateAlbumItem("Full Album", "Artist C", 2024, new[] { fullTrack1 }, isSelected: true);
 
         var index = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
@@ -188,19 +237,16 @@ public sealed class DeviceBrowserViewModelTests
     public void CollectTransferTargetTracks_既転送曲と未転送曲が混在する場合_未転送曲のみ抽出されること()
     {
         // Arrange
-        var transferred = new Track { Title = "Transferred", FilePath = @"C:\Music\01.mp3", IsOnDevice = true };
-        var pending = new Track { Title = "Pending", FilePath = @"C:\Music\02.mp3", IsOnDevice = false };
-        var album = new Album("Mixed Album", "Artist A", 2024, new[] { transferred, pending })
-        {
-            IsSelected = true
-        };
+        var transferred = new TrackItemViewModel(new Track { Title = "Transferred", FilePath = @"C:\Music\01.mp3" }) { IsOnDevice = true };
+        var pending = new TrackItemViewModel(new Track { Title = "Pending", FilePath = @"C:\Music\02.mp3" }) { IsOnDevice = false };
+        var album = CreateAlbumItem("Mixed Album", "Artist A", 2024, new[] { transferred, pending }, isSelected: true);
 
         // Act
         var targets = DeviceBrowserViewModel.CollectTransferTargetTracks(new[] { album });
 
         // Assert
         Assert.Single(targets);
-        Assert.Same(pending, targets[0]);
+        Assert.Same(pending.Model, targets[0]);
     }
 
     /// <summary>
@@ -211,9 +257,9 @@ public sealed class DeviceBrowserViewModelTests
     public async Task CheckDeviceAlbumsAsync_デバイス未選択時_全トラックのIsOnDeviceがFalseへリセットされること()
     {
         // Arrange
-        var track = new Track { Title = "Song 1", Artist = "Artist A", Album = "Album A", FilePath = @"C:\Music\01.mp3", IsOnDevice = true };
-        var album = new Album("Album A", "Artist A", 2024, new[] { track });
-        var albums = new ObservableCollection<Album> { album };
+        var track = new TrackItemViewModel(new Track { Title = "Song 1", Artist = "Artist A", Album = "Album A", FilePath = @"C:\Music\01.mp3" }) { IsOnDevice = true };
+        var album = CreateAlbumItem("Album A", "Artist A", 2024, new[] { track });
+        var albums = new ObservableCollection<AlbumItemViewModel> { album };
         using var sut = new DeviceBrowserViewModel(albums, () => albums, () => { });
 
         // Act
@@ -240,9 +286,9 @@ public sealed class DeviceBrowserViewModelTests
         Directory.CreateDirectory(subDir2);
         File.WriteAllText(Path.Combine(subDir2, "01_Song.m4a"), string.Empty);
 
-        var track = new Track { Title = "Song 1", Artist = "Artist A", Album = "Album A", FilePath = @"C:\Music\01_Song.mp4" };
-        var album = new Album("Album A", "Artist A", 2024, new[] { track });
-        var albums = new ObservableCollection<Album> { album };
+        var track = new TrackItemViewModel(new Track { Title = "Song 1", Artist = "Artist A", Album = "Album A", FilePath = @"C:\Music\01_Song.mp4" });
+        var album = CreateAlbumItem("Album A", "Artist A", 2024, new[] { track });
+        var albums = new ObservableCollection<AlbumItemViewModel> { album };
         using var sut = new DeviceBrowserViewModel(albums, () => albums, () => { });
 
         try
@@ -319,10 +365,10 @@ public sealed class DeviceBrowserViewModelTests
     public async Task UpdateSelectionSummary_選択状態変更時_合計サイズと空き容量判定がリアルタイム更新されること()
     {
         // Arrange
-        var track1 = new Track { Title = "Track 1", Artist = "Artist A", Album = "Album A", FilePath = @"C:\Music\01.flac" };
-        var track2 = new Track { Title = "Track 2", Artist = "Artist A", Album = "Album A", FilePath = @"C:\Music\02.flac" };
-        var album = new Album("Album A", "Artist A", 2024, new[] { track1, track2 });
-        var albums = new ObservableCollection<Album> { album };
+        var track1 = new TrackItemViewModel(new Track { Title = "Track 1", Artist = "Artist A", Album = "Album A", FilePath = @"C:\Music\01.flac" });
+        var track2 = new TrackItemViewModel(new Track { Title = "Track 2", Artist = "Artist A", Album = "Album A", FilePath = @"C:\Music\02.flac" });
+        var album = CreateAlbumItem("Album A", "Artist A", 2024, new[] { track1, track2 });
+        var albums = new ObservableCollection<AlbumItemViewModel> { album };
         var sizes = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase)
         {
             [track1.FilePath] = 600L * 1024 * 1024, // 600 MB
@@ -383,7 +429,7 @@ public sealed class DeviceBrowserViewModelTests
     public void HasConnectedDevices_接続機器一覧の増減時_状態とPropertyChanged通知が正しく連動すること()
     {
         // Arrange
-        var albums = new ObservableCollection<Album>();
+        var albums = new ObservableCollection<AlbumItemViewModel>();
         using var sut = new DeviceBrowserViewModel(albums, () => albums, () => { });
         var notified = new List<string?>();
         sut.PropertyChanged += (_, e) => notified.Add(e.PropertyName);
@@ -418,7 +464,7 @@ public sealed class DeviceBrowserViewModelTests
         Directory.CreateDirectory(musicDirB);
 
         var settingsService = new InMemorySettingsService();
-        var albums = new ObservableCollection<Album>();
+        var albums = new ObservableCollection<AlbumItemViewModel>();
 
         try
         {
@@ -497,7 +543,7 @@ public sealed class DeviceBrowserViewModelTests
 
         var settingsService = new InMemorySettingsService();
         settingsService.UpdateSettings(s => s.DeviceDefaultTransferFolders["FS:TEST_FALLBACK"] = deletedDir);
-        var albums = new ObservableCollection<Album>();
+        var albums = new ObservableCollection<AlbumItemViewModel>();
 
         try
         {
@@ -542,7 +588,7 @@ public sealed class DeviceBrowserViewModelTests
         string musicDir = Path.Combine(tempRoot, "Music");
         Directory.CreateDirectory(musicDir);
         var settingsService = new InMemorySettingsService();
-        var albums = new ObservableCollection<Album>();
+        var albums = new ObservableCollection<AlbumItemViewModel>();
 
         try
         {
@@ -612,7 +658,7 @@ public sealed class DeviceBrowserViewModelTests
 
         var settingsService = new InMemorySettingsService();
         settingsService.UpdateSettings(s => s.DeviceDefaultTransferFolders["FS:E:\\"] = @"E:\Music\");
-        var albums = new ObservableCollection<Album>();
+        var albums = new ObservableCollection<AlbumItemViewModel>();
 
         using var sut = new DeviceBrowserViewModel(
             albums,
@@ -649,7 +695,7 @@ public sealed class DeviceBrowserViewModelTests
 
         var settingsService = new InMemorySettingsService();
         settingsService.UpdateSettings(s => s.DeviceDefaultTransferFolders["FS:NAV_TEST"] = Path.Combine(tempRoot, "Deleted"));
-        var albums = new ObservableCollection<Album>();
+        var albums = new ObservableCollection<AlbumItemViewModel>();
 
         try
         {
@@ -735,14 +781,13 @@ public sealed class DeviceBrowserViewModelTests
         settingsService.UpdateSettings(s => s.ConvertMp4ToM4a = true);
 
         var fakeTranscoder = new FakeAudioTranscodeService();
-        var track = new Track
-        {
+        var track = new TrackItemViewModel(new Track {
             Title = "Sample",
             Artist = "Artist A",
             Album = "Album A",
             FilePath = sourceMp4
-        };
-        var albums = new ObservableCollection<Album> { new Album("Album A", "Artist A", 2024, new[] { track }) };
+        });
+        var albums = new ObservableCollection<AlbumItemViewModel> { CreateAlbumItem("Album A", "Artist A", 2024, new[] { track }) };
 
         try
         {
@@ -756,7 +801,7 @@ public sealed class DeviceBrowserViewModelTests
 
             // Act
             var options = sut.GetCurrentTranscodeOptions();
-            await sut.TransferTracksToFileSystemAsync(new[] { track }, destDir, options);
+            await sut.TransferTracksToFileSystemAsync(new[] { track.Model }, destDir, options);
 
             // Assert
             string expectedDestM4a = Path.Combine(destDir, "Artist A", "Album A", "01_Sample.m4a");
@@ -800,11 +845,11 @@ public sealed class DeviceBrowserViewModelTests
         var fakeTranscoder = new FakeAudioTranscodeService();
         var tracks = new[]
         {
-            new Track { Title = "NoConvert", Artist = "Artist A", Album = "Album A", FilePath = sourceMp4Off },
-            new Track { Title = "DupM4a", Artist = "Artist A", Album = "Album A", FilePath = sourceMp4DupM4a },
-            new Track { Title = "DupMp4", Artist = "Artist A", Album = "Album A", FilePath = sourceMp4DupMp4 },
+            new TrackItemViewModel(new Track { Title = "NoConvert", Artist = "Artist A", Album = "Album A", FilePath = sourceMp4Off }),
+            new TrackItemViewModel(new Track { Title = "DupM4a", Artist = "Artist A", Album = "Album A", FilePath = sourceMp4DupM4a }),
+            new TrackItemViewModel(new Track { Title = "DupMp4", Artist = "Artist A", Album = "Album A", FilePath = sourceMp4DupMp4 }),
         };
-        var albums = new ObservableCollection<Album> { new Album("Album A", "Artist A", 2024, tracks) };
+        var albums = new ObservableCollection<AlbumItemViewModel> { CreateAlbumItem("Album A", "Artist A", 2024, tracks) };
 
         try
         {
@@ -816,10 +861,10 @@ public sealed class DeviceBrowserViewModelTests
                 audioTranscodeService: fakeTranscoder);
 
             // Act 1: 設定 OFF で 01_NoConvert.mp4 を転送 → 変換されず .mp4 のままコピー
-            await sut.TransferTracksToFileSystemAsync(new[] { tracks[0] }, destDir, new AudioTranscodeOptions { ConvertMp4ToM4a = false });
+            await sut.TransferTracksToFileSystemAsync(new[] { tracks[0].Model }, destDir, new AudioTranscodeOptions { ConvertMp4ToM4a = false });
 
             // Act 2: 設定 ON で既存 .m4a / .mp4 がある 2 曲を転送 → どちらもスキップされ変換呼び出し 0 回
-            await sut.TransferTracksToFileSystemAsync(new[] { tracks[1], tracks[2] }, destDir, new AudioTranscodeOptions { ConvertMp4ToM4a = true });
+            await sut.TransferTracksToFileSystemAsync(new[] { tracks[1].Model, tracks[2].Model }, destDir, new AudioTranscodeOptions { ConvertMp4ToM4a = true });
 
             // Assert
             Assert.Equal(0, fakeTranscoder.TranscodeCallCount);
@@ -858,9 +903,9 @@ public sealed class DeviceBrowserViewModelTests
         settingsService.UpdateSettings(s => s.ConvertFlacToMp3 = true);
 
         var fakeTranscoder = new FakeAudioTranscodeService();
-        var track1 = new Track { Title = "HiRes", Artist = "Artist A", Album = "Album A", FilePath = sourceFlac };
-        var track2 = new Track { Title = "AlreadyMp3", Artist = "Artist A", Album = "Album A", FilePath = dupFlac };
-        var albums = new ObservableCollection<Album> { new Album("Album A", "Artist A", 2024, new[] { track1, track2 }) };
+        var track1 = new TrackItemViewModel(new Track { Title = "HiRes", Artist = "Artist A", Album = "Album A", FilePath = sourceFlac });
+        var track2 = new TrackItemViewModel(new Track { Title = "AlreadyMp3", Artist = "Artist A", Album = "Album A", FilePath = dupFlac });
+        var albums = new ObservableCollection<AlbumItemViewModel> { CreateAlbumItem("Album A", "Artist A", 2024, new[] { track1, track2 }) };
 
         try
         {
@@ -874,7 +919,7 @@ public sealed class DeviceBrowserViewModelTests
 
             // Act
             var options = sut.GetCurrentTranscodeOptions();
-            await sut.TransferTracksToFileSystemAsync(new[] { track1, track2 }, destDir, options);
+            await sut.TransferTracksToFileSystemAsync(new[] { track1.Model, track2.Model }, destDir, options);
 
             // Assert
             string expectedDestMp3 = Path.Combine(existingAlbumDir, "01_HiRes.mp3");
@@ -933,11 +978,11 @@ public sealed class DeviceBrowserViewModelTests
         File.WriteAllText(dotTrackPath, "dot-track-data");
         File.WriteAllText(normalTrackPath, "normal-track-data");
 
-        var dotTrack = new Track { Title = "Track 01", Artist = "M2U", Album = "DIVERSITY.", FilePath = dotTrackPath };
-        var normalTrack = new Track { Title = "Track 02", Artist = "M2U", Album = "Control", FilePath = normalTrackPath };
-        var dotAlbum = new Album("DIVERSITY.", "M2U", 2024, new[] { dotTrack }) { IsSelected = true };
-        var normalAlbum = new Album("Control", "M2U", 2024, new[] { normalTrack }) { IsSelected = true };
-        var albums = new ObservableCollection<Album> { dotAlbum, normalAlbum };
+        var dotTrack = new TrackItemViewModel(new Track { Title = "Track 01", Artist = "M2U", Album = "DIVERSITY.", FilePath = dotTrackPath });
+        var normalTrack = new TrackItemViewModel(new Track { Title = "Track 02", Artist = "M2U", Album = "Control", FilePath = normalTrackPath });
+        var dotAlbum = CreateAlbumItem("DIVERSITY.", "M2U", 2024, new[] { dotTrack }, isSelected: true);
+        var normalAlbum = CreateAlbumItem("Control", "M2U", 2024, new[] { normalTrack }, isSelected: true);
+        var albums = new ObservableCollection<AlbumItemViewModel> { dotAlbum, normalAlbum };
 
         bool dotAlbumOnDeviceAtNotification = false;
         bool dotAlbumSelectedAtNotification = true;
@@ -1033,11 +1078,11 @@ public sealed class DeviceBrowserViewModelTests
         File.WriteAllText(rootNormalPath, "root-normal-data");
         File.WriteAllText(rootDotPath, "root-dot-data");
 
-        var normalTrack = new Track { Title = "Root Song", Artist = "M2U", Album = "RootControl", FilePath = rootNormalPath };
-        var dotTrack = new Track { Title = "Dot Song", Artist = "M2U", Album = "DIVERSITY.", FilePath = rootDotPath };
-        var normalAlbum = new Album("RootControl", "M2U", 2024, new[] { normalTrack }) { IsSelected = true };
-        var dotAlbum = new Album("DIVERSITY.", "M2U", 2024, new[] { dotTrack }) { IsSelected = true };
-        var albums = new ObservableCollection<Album> { normalAlbum, dotAlbum };
+        var normalTrack = new TrackItemViewModel(new Track { Title = "Root Song", Artist = "M2U", Album = "RootControl", FilePath = rootNormalPath });
+        var dotTrack = new TrackItemViewModel(new Track { Title = "Dot Song", Artist = "M2U", Album = "DIVERSITY.", FilePath = rootDotPath });
+        var normalAlbum = CreateAlbumItem("RootControl", "M2U", 2024, new[] { normalTrack }, isSelected: true);
+        var dotAlbum = CreateAlbumItem("DIVERSITY.", "M2U", 2024, new[] { dotTrack }, isSelected: true);
+        var albums = new ObservableCollection<AlbumItemViewModel> { normalAlbum, dotAlbum };
 
         var messages = new List<(string Message, string Caption)>();
 
@@ -1070,7 +1115,7 @@ public sealed class DeviceBrowserViewModelTests
             await sut.CheckDeviceAlbumsAsync();
 
             // 既知フォルダのみを対象としたルートインデックスに無関係フォルダのファイルが含まれないことも検証
-            var knownTargets = DeviceBrowserViewModel.CollectKnownTrackFolderTargets(albums);
+            var knownTargets = DeviceBrowserViewModel.CollectKnownTrackFolderTargets(albums.Select(a => a.Model).ToList());
             var rootIndex = DeviceBrowserViewModel.BuildFileSystemAudioIndex(deviceRoot, recursive: false, knownTargetFolders: knownTargets);
 
             // Assert
@@ -1125,16 +1170,16 @@ public sealed class DeviceBrowserViewModelTests
         settingsService.UpdateSettings(s => s.ConvertFlacToMp3 = true);
         var fakeTranscoder = new FakeAudioTranscodeService();
 
-        var track1 = new Track { Title = "Track 1", Artist = "M2U", Album = "DIVERSITY.", FilePath = flacPath1, IsSelected = true };
-        var track2 = new Track { Title = "Track 2", Artist = "M2U", Album = "DIVERSITY.", FilePath = flacPath2, IsSelected = false };
-        var missingTrack = new Track { Title = "Track 3 (Missing)", Artist = "M2U", Album = "DIVERSITY.", FilePath = missingPath, IsSelected = true };
-        var partialAlbum = new Album("DIVERSITY.", "M2U", 2024, new[] { track1, track2, missingTrack });
+        var track1 = new TrackItemViewModel(new Track { Title = "Track 1", Artist = "M2U", Album = "DIVERSITY.", FilePath = flacPath1 }) { IsSelected = true };
+        var track2 = new TrackItemViewModel(new Track { Title = "Track 2", Artist = "M2U", Album = "DIVERSITY.", FilePath = flacPath2 }) { IsSelected = false };
+        var missingTrack = new TrackItemViewModel(new Track { Title = "Track 3 (Missing)", Artist = "M2U", Album = "DIVERSITY.", FilePath = missingPath }) { IsSelected = true };
+        var partialAlbum = CreateAlbumItem("DIVERSITY.", "M2U", 2024, new[] { track1, track2, missingTrack });
 
         // 別アルバムの同名ファイル（01.flac）は未転送のままであること
-        var otherTrack = new Track { Title = "Other 1", Artist = "OtherArtist", Album = "OtherAlbum", FilePath = otherSameNamePath, IsSelected = false };
-        var otherAlbum = new Album("OtherAlbum", "OtherArtist", 2024, new[] { otherTrack });
+        var otherTrack = new TrackItemViewModel(new Track { Title = "Other 1", Artist = "OtherArtist", Album = "OtherAlbum", FilePath = otherSameNamePath }) { IsSelected = false };
+        var otherAlbum = CreateAlbumItem("OtherAlbum", "OtherArtist", 2024, new[] { otherTrack });
 
-        var albums = new ObservableCollection<Album> { partialAlbum, otherAlbum };
+        var albums = new ObservableCollection<AlbumItemViewModel> { partialAlbum, otherAlbum };
 
         try
         {
@@ -1179,8 +1224,8 @@ public sealed class DeviceBrowserViewModelTests
             track2.IsSelected = true;
             Assert.True(track2.IsSelected);
             var nextTargets = DeviceBrowserViewModel.CollectTransferTargetTracks(albums);
-            Assert.Contains(track2, nextTargets);
-            Assert.DoesNotContain(track1, nextTargets);
+            Assert.Contains(track2.Model, nextTargets);
+            Assert.DoesNotContain(track1.Model, nextTargets);
         }
         finally
         {
@@ -1225,10 +1270,10 @@ public sealed class DeviceBrowserViewModelTests
             }
         };
 
-        var track1 = new Track { Title = "Track 01", Artist = "M2U", Album = "DIVERSITY.", FilePath = dotPath };
-        var track2 = new Track { Title = "Track 02", Artist = "M2U", Album = "DIVERSITY.", FilePath = legacyDotPath };
-        var album = new Album("DIVERSITY.", "M2U", 2024, new[] { track1, track2 });
-        var albums = new ObservableCollection<Album> { album };
+        var track1 = new TrackItemViewModel(new Track { Title = "Track 01", Artist = "M2U", Album = "DIVERSITY.", FilePath = dotPath });
+        var track2 = new TrackItemViewModel(new Track { Title = "Track 02", Artist = "M2U", Album = "DIVERSITY.", FilePath = legacyDotPath });
+        var album = CreateAlbumItem("DIVERSITY.", "M2U", 2024, new[] { track1, track2 });
+        var albums = new ObservableCollection<AlbumItemViewModel> { album };
 
         bool notifiedBeforeScanReleased = false;
         bool albumOnDeviceAtNotification = false;
@@ -1337,12 +1382,12 @@ public sealed class DeviceBrowserViewModelTests
     public void BuildExpectedTrackRelativeKeys_ピリオドのみの名称_親ディレクトリ参照を組み立てずUnknownへ正規化されること(string artist, string albumName)
     {
         // Arrange
-        var track = new Track { Title = "Track 01", Artist = artist, Album = albumName, FilePath = @"C:\Music\01.mp3" };
-        var album = new Album(albumName, artist, 2024, new[] { track });
+        var track = new TrackItemViewModel(new Track { Title = "Track 01", Artist = artist, Album = albumName, FilePath = @"C:\Music\01.mp3" });
+        var album = CreateAlbumItem(albumName, artist, 2024, new[] { track });
 
         // Act
-        var keys = DeviceBrowserViewModel.BuildExpectedTrackRelativeKeys(track);
-        var knownTargets = DeviceBrowserViewModel.CollectKnownTrackFolderTargets(new[] { album });
+        var keys = DeviceBrowserViewModel.BuildExpectedTrackRelativeKeys(track.Model);
+        var knownTargets = DeviceBrowserViewModel.CollectKnownTrackFolderTargets(new[] { album.Model });
 
         // Assert
         Assert.Single(keys);
@@ -1368,9 +1413,9 @@ public sealed class DeviceBrowserViewModelTests
         File.WriteAllText(sourcePath, "audio-bytes");
 
         var fakeMtp = new FakeMtpDeviceClient();
-        var track = new Track { Title = "Song", Artist = "Artist A", Album = "Album A", FilePath = sourcePath };
-        var album = new Album("Album A", "Artist A", 2024, new[] { track }) { IsSelected = true };
-        var albums = new ObservableCollection<Album> { album };
+        var track = new TrackItemViewModel(new Track { Title = "Song", Artist = "Artist A", Album = "Album A", FilePath = sourcePath });
+        var album = CreateAlbumItem("Album A", "Artist A", 2024, new[] { track }, isSelected: true);
+        var albums = new ObservableCollection<AlbumItemViewModel> { album };
         var notifications = new List<(string Message, string Caption)>();
 
         try
@@ -1452,10 +1497,10 @@ public sealed class DeviceBrowserViewModelTests
             }
         };
 
-        var track1 = new Track { Title = "Track 01", Artist = "M2U", Album = "DIVERSITY.", FilePath = source1 };
-        var track2 = new Track { Title = "Track 02", Artist = "M2U", Album = "DIVERSITY.", FilePath = source2 };
-        var album = new Album("DIVERSITY.", "M2U", 2024, new[] { track1, track2 }) { IsSelected = true };
-        var albums = new ObservableCollection<Album> { album };
+        var track1 = new TrackItemViewModel(new Track { Title = "Track 01", Artist = "M2U", Album = "DIVERSITY.", FilePath = source1 });
+        var track2 = new TrackItemViewModel(new Track { Title = "Track 02", Artist = "M2U", Album = "DIVERSITY.", FilePath = source2 });
+        var album = CreateAlbumItem("DIVERSITY.", "M2U", 2024, new[] { track1, track2 }, isSelected: true);
+        var albums = new ObservableCollection<AlbumItemViewModel> { album };
         var notifications = new List<(string Message, string Caption)>();
 
         try
@@ -1522,10 +1567,10 @@ public sealed class DeviceBrowserViewModelTests
         File.WriteAllText(flac1Path, "flac-track-1");
         File.WriteAllText(flac2Path, "flac-track-2");
 
-        var track1 = new Track { Title = "Track 1", Artist = "A", AlbumArtist = "A", Album = "作品X", FilePath = flac1Path };
-        var track2 = new Track { Title = "Track 2", Artist = "B", AlbumArtist = "A", Album = "作品X", FilePath = flac2Path };
-        var album = new Album("作品X", "A", 2024, new[] { track1, track2 });
-        var albums = new ObservableCollection<Album> { album };
+        var track1 = new TrackItemViewModel(new Track { Title = "Track 1", Artist = "A", AlbumArtist = "A", Album = "作品X", FilePath = flac1Path });
+        var track2 = new TrackItemViewModel(new Track { Title = "Track 2", Artist = "B", AlbumArtist = "A", Album = "作品X", FilePath = flac2Path });
+        var album = CreateAlbumItem("作品X", "A", 2024, new[] { track1, track2 });
+        var albums = new ObservableCollection<AlbumItemViewModel> { album };
 
         var settingsService = new InMemorySettingsService();
         var fakeTranscoder = new FakeAudioTranscodeService();
@@ -1641,19 +1686,19 @@ public sealed class DeviceBrowserViewModelTests
         File.WriteAllText(sameYPath, "same-y");
 
         // 明示的 AlbumArtist なしのコンピレーション 2 曲（同一フォルダ・連番・異なる演奏者）
-        var comp1 = new Track { Title = "Song 1", Artist = "Singer 1", Album = "Summer Hits", TrackNumber = 1, FilePath = comp1Path };
-        var comp2 = new Track { Title = "Song 2", Artist = "Singer 2", Album = "Summer Hits", TrackNumber = 2, FilePath = comp2Path };
+        var comp1 = new TrackItemViewModel(new Track { Title = "Song 1", Artist = "Singer 1", Album = "Summer Hits", TrackNumber = 1, FilePath = comp1Path });
+        var comp2 = new TrackItemViewModel(new Track { Title = "Song 2", Artist = "Singer 2", Album = "Summer Hits", TrackNumber = 2, FilePath = comp2Path });
         // 同名アルバム "Best" で代表アーティストが異なる 2 作品
-        var bestX = new Track { Title = "Hit X", Artist = "Artist X", Album = "Best", TrackNumber = 1, FilePath = sameXPath };
-        var bestY = new Track { Title = "Hit Y", Artist = "Artist Y", Album = "Best", TrackNumber = 1, FilePath = sameYPath };
+        var bestX = new TrackItemViewModel(new Track { Title = "Hit X", Artist = "Artist X", Album = "Best", TrackNumber = 1, FilePath = sameXPath });
+        var bestY = new TrackItemViewModel(new Track { Title = "Hit Y", Artist = "Artist Y", Album = "Best", TrackNumber = 1, FilePath = sameYPath });
 
-        var allTracks = new[] { comp1, comp2, bestX, bestY };
+        var allTracks = new[] { comp1.Model, comp2.Model, bestX.Model, bestY.Model };
         var resolved = AlbumGroupingResolver.ResolveAndApply(allTracks);
 
-        var compAlbum = new Album("Summer Hits", resolved[comp1.Id].AlbumArtist, 2024, new[] { comp1, comp2 }, resolved[comp1.Id].AlbumId);
-        var bestAlbumX = new Album("Best", resolved[bestX.Id].AlbumArtist, 2024, new[] { bestX }, resolved[bestX.Id].AlbumId);
-        var bestAlbumY = new Album("Best", resolved[bestY.Id].AlbumArtist, 2024, new[] { bestY }, resolved[bestY.Id].AlbumId);
-        var albums = new ObservableCollection<Album> { compAlbum, bestAlbumX, bestAlbumY };
+        var compAlbum = CreateAlbumItem("Summer Hits", resolved[comp1.Id].AlbumArtist, 2024, new[] { comp1, comp2 }, resolved[comp1.Id].AlbumId);
+        var bestAlbumX = CreateAlbumItem("Best", resolved[bestX.Id].AlbumArtist, 2024, new[] { bestX }, resolved[bestX.Id].AlbumId);
+        var bestAlbumY = CreateAlbumItem("Best", resolved[bestY.Id].AlbumArtist, 2024, new[] { bestY }, resolved[bestY.Id].AlbumId);
+        var albums = new ObservableCollection<AlbumItemViewModel> { compAlbum, bestAlbumX, bestAlbumY };
 
         try
         {
@@ -1725,10 +1770,10 @@ public sealed class DeviceBrowserViewModelTests
         settingsService.UpdateSettings(s => s.ConvertFlacToMp3 = true);
         var fakeTranscoder = new FakeAudioTranscodeService();
 
-        var track1 = new Track { Title = "Track 1", Artist = "A", AlbumArtist = "A", Album = "作品X", FilePath = flac1Path };
-        var track2 = new Track { Title = "Track 2", Artist = "B", AlbumArtist = "A", Album = "作品X", FilePath = flac2Path };
-        var album = new Album("作品X", "A", 2024, new[] { track1, track2 });
-        var albums = new ObservableCollection<Album> { album };
+        var track1 = new TrackItemViewModel(new Track { Title = "Track 1", Artist = "A", AlbumArtist = "A", Album = "作品X", FilePath = flac1Path });
+        var track2 = new TrackItemViewModel(new Track { Title = "Track 2", Artist = "B", AlbumArtist = "A", Album = "作品X", FilePath = flac2Path });
+        var album = CreateAlbumItem("作品X", "A", 2024, new[] { track1, track2 });
+        var albums = new ObservableCollection<AlbumItemViewModel> { album };
 
         try
         {
@@ -1795,10 +1840,10 @@ public sealed class DeviceBrowserViewModelTests
         File.WriteAllText(Path.Combine(legacyGuestDir, "02.mp3"), "legacy-transferred-mp3");
         File.WriteAllText(Path.Combine(legacyGuestDir, "01.jpg"), "cover-image");
 
-        var track1 = new Track { Title = "Track 1", Artist = "A", AlbumArtist = "A", Album = "作品X", FilePath = track1Path };
-        var track2 = new Track { Title = "Track 2", Artist = "B", AlbumArtist = "A", Album = "作品X", FilePath = track2Path };
-        var album = new Album("作品X", "A", 2024, new[] { track1, track2 });
-        var albums = new ObservableCollection<Album> { album };
+        var track1 = new TrackItemViewModel(new Track { Title = "Track 1", Artist = "A", AlbumArtist = "A", Album = "作品X", FilePath = track1Path });
+        var track2 = new TrackItemViewModel(new Track { Title = "Track 2", Artist = "B", AlbumArtist = "A", Album = "作品X", FilePath = track2Path });
+        var album = CreateAlbumItem("作品X", "A", 2024, new[] { track1, track2 });
+        var albums = new ObservableCollection<AlbumItemViewModel> { album };
 
         var fakeMtp = new FakeMtpDeviceClient();
         fakeMtp.AddFile(@"\B\作品X\02.mp3");
@@ -1853,11 +1898,11 @@ public sealed class DeviceBrowserViewModelTests
 
                 // 直接 TransferTracksToFileSystemAsync へ track2（旧配置に 02.mp3 が存在）を変換 ON / OFF 双方で渡してもスキップされ二重転送されないこと
                 await sut.TransferTracksToFileSystemAsync(
-                    new[] { track2 },
+                    new[] { track2.Model },
                     deviceRoot,
                     new AudioTranscodeOptions { ConvertFlacToMp3 = true });
                 await sut.TransferTracksToFileSystemAsync(
-                    new[] { track2 },
+                    new[] { track2.Model },
                     deviceRoot,
                     new AudioTranscodeOptions { ConvertFlacToMp3 = false });
                 Assert.Equal(0, fsTranscoder.TranscodeCallCount);
@@ -1901,12 +1946,12 @@ public sealed class DeviceBrowserViewModelTests
                 // MTP でも変換 ON / OFF 双方で旧配置 02.mp3 を検知し二重転送しないこと
                 await mtpSut.TransferTracksToMtpAsync(
                     fakeMtp,
-                    new[] { track2 },
+                    new[] { track2.Model },
                     @"\",
                     new AudioTranscodeOptions { ConvertFlacToMp3 = true });
                 await mtpSut.TransferTracksToMtpAsync(
                     fakeMtp,
-                    new[] { track2 },
+                    new[] { track2.Model },
                     @"\",
                     new AudioTranscodeOptions { ConvertFlacToMp3 = false });
                 Assert.Equal(0, mtpTranscoder.TranscodeCallCount);
@@ -1942,11 +1987,11 @@ public sealed class DeviceBrowserViewModelTests
         File.WriteAllText(compTrackPath, "comp-track");
         File.WriteAllText(soloTrackPath, "solo-track");
 
-        var compTrack = new Track { Title = "Comp Hit", Artist = "Artist X", Album = "Best", FilePath = compTrackPath };
-        var soloTrack = new Track { Title = "Solo Hit", Artist = "Artist X", Album = "Best", FilePath = soloTrackPath };
-        var compAlbum = new Album("Best", AlbumGroupingResolver.VariousArtistsName, 2024, new[] { compTrack });
-        var soloAlbum = new Album("Best", "Artist X", 2024, new[] { soloTrack });
-        var albums = new ObservableCollection<Album> { compAlbum, soloAlbum };
+        var compTrack = new TrackItemViewModel(new Track { Title = "Comp Hit", Artist = "Artist X", Album = "Best", FilePath = compTrackPath });
+        var soloTrack = new TrackItemViewModel(new Track { Title = "Solo Hit", Artist = "Artist X", Album = "Best", FilePath = soloTrackPath });
+        var compAlbum = CreateAlbumItem("Best", AlbumGroupingResolver.VariousArtistsName, 2024, new[] { compTrack });
+        var soloAlbum = CreateAlbumItem("Best", "Artist X", 2024, new[] { soloTrack });
+        var albums = new ObservableCollection<AlbumItemViewModel> { compAlbum, soloAlbum };
 
         var fakeMtp = new FakeMtpDeviceClient();
         fakeMtp.AddDirectory(@"\Music");
@@ -2059,10 +2104,10 @@ public sealed class DeviceBrowserViewModelTests
         File.WriteAllText(track1Path, "comp-1");
         File.WriteAllText(track2Path, "comp-2");
 
-        var original1 = new Track { Title = "Song 1", Artist = "Singer 1", Album = "Summer Hits", TrackNumber = 1, FilePath = track1Path };
-        var original2 = new Track { Title = "Song 2", Artist = "Singer 2", Album = "Summer Hits", TrackNumber = 2, FilePath = track2Path };
-        var compAlbum = new Album("Summer Hits", AlbumGroupingResolver.VariousArtistsName, 2024, new[] { original1, original2 });
-        var albums = new ObservableCollection<Album> { compAlbum };
+        var original1 = new TrackItemViewModel(new Track { Title = "Song 1", Artist = "Singer 1", Album = "Summer Hits", TrackNumber = 1, FilePath = track1Path });
+        var original2 = new TrackItemViewModel(new Track { Title = "Song 2", Artist = "Singer 2", Album = "Summer Hits", TrackNumber = 2, FilePath = track2Path });
+        var compAlbum = CreateAlbumItem("Summer Hits", AlbumGroupingResolver.VariousArtistsName, 2024, new[] { original1, original2 });
+        var albums = new ObservableCollection<AlbumItemViewModel> { compAlbum };
 
         // 同一 TrackId を持つ別インスタンス（AlbumArtist 未設定・1 曲単独）
         var cloneWithSameId = new Track(
@@ -2075,14 +2120,13 @@ public sealed class DeviceBrowserViewModelTests
             trackNumber: 1);
 
         // 別 TrackId だが同一 FilePath を持つ別インスタンス（AlbumArtist 未設定・1 曲単独）
-        var cloneWithSamePath = new Track
-        {
+        var cloneWithSamePath = new TrackItemViewModel(new Track {
             Title = "Song 2",
             Artist = "Singer 2",
             Album = "Summer Hits",
             TrackNumber = 2,
             FilePath = track2Path
-        };
+        });
 
         try
         {
@@ -2094,7 +2138,7 @@ public sealed class DeviceBrowserViewModelTests
 
             // Act
             await sut.TransferTracksToFileSystemAsync(new[] { cloneWithSameId }, destByIdDir, new AudioTranscodeOptions());
-            await sut.TransferTracksToFileSystemAsync(new[] { cloneWithSamePath }, destByPathDir, new AudioTranscodeOptions());
+            await sut.TransferTracksToFileSystemAsync(new[] { cloneWithSamePath.Model }, destByPathDir, new AudioTranscodeOptions());
 
             // Assert
             Assert.True(File.Exists(Path.Combine(destByIdDir, "Various Artists", "Summer Hits", "01.mp3")));
@@ -2127,10 +2171,10 @@ public sealed class DeviceBrowserViewModelTests
         File.WriteAllText(mainTrackPath, "main-track");
         File.WriteAllText(guestTrackPath, "guest-track");
 
-        var mainTrack = new Track { Title = "Main Song", Artist = "M2U", AlbumArtist = "M2U", Album = "DIVERSITY.", FilePath = mainTrackPath };
-        var guestTrack = new Track { Title = "Guest Song", Artist = "GuestArtist.", AlbumArtist = "M2U", Album = "DIVERSITY.", FilePath = guestTrackPath };
-        var album = new Album("DIVERSITY.", "M2U", 2024, new[] { mainTrack, guestTrack });
-        var albums = new ObservableCollection<Album> { album };
+        var mainTrack = new TrackItemViewModel(new Track { Title = "Main Song", Artist = "M2U", AlbumArtist = "M2U", Album = "DIVERSITY.", FilePath = mainTrackPath });
+        var guestTrack = new TrackItemViewModel(new Track { Title = "Guest Song", Artist = "GuestArtist.", AlbumArtist = "M2U", Album = "DIVERSITY.", FilePath = guestTrackPath });
+        var album = CreateAlbumItem("DIVERSITY.", "M2U", 2024, new[] { mainTrack, guestTrack });
+        var albums = new ObservableCollection<AlbumItemViewModel> { album };
 
         var fakeMtp = new FakeMtpDeviceClient();
 
@@ -2260,9 +2304,9 @@ public sealed class DeviceBrowserViewModelTests
         const string expectedArtistFolder = "VISUAL ARTS _ Key";
         const string expectedAlbumFolder = "My Soul, Your Beats!_Brave Song";
 
-        var track = new Track { Title = "My Soul, Your Beats!", Artist = rawArtist, AlbumArtist = rawArtist, Album = rawAlbum, FilePath = trackPath };
-        var album = new Album(rawAlbum, rawArtist, 2010, new[] { track });
-        var albums = new ObservableCollection<Album> { album };
+        var track = new TrackItemViewModel(new Track { Title = "My Soul, Your Beats!", Artist = rawArtist, AlbumArtist = rawArtist, Album = rawAlbum, FilePath = trackPath });
+        var album = CreateAlbumItem(rawAlbum, rawArtist, 2010, new[] { track });
+        var albums = new ObservableCollection<AlbumItemViewModel> { album };
 
         var fakeMtp = new FakeMtpDeviceClient();
         fakeMtp.AddDirectory(@"\Music");
@@ -2390,16 +2434,15 @@ public sealed class DeviceBrowserViewModelTests
         File.WriteAllText(Path.Combine(fsSubExistingDir, "01_Track.mp3"), "existing-sub-mp3");
         File.WriteAllText(Path.Combine(fsRootExistingDir, "01_Track.mp3"), "existing-root-mp3");
 
-        var track = new Track
-        {
+        var track = new TrackItemViewModel(new Track {
             Title = "My Soul, Your Beats!",
             Artist = "VISUAL ARTS / Key",
             AlbumArtist = "VISUAL ARTS / Key",
             Album = "My Soul, Your Beats!/Brave Song",
             FilePath = sourceFlacPath
-        };
-        var album = new Album("My Soul, Your Beats!/Brave Song", "VISUAL ARTS / Key", 2010, new[] { track });
-        var albums = new ObservableCollection<Album> { album };
+        });
+        var album = CreateAlbumItem("My Soul, Your Beats!/Brave Song", "VISUAL ARTS / Key", 2010, new[] { track });
+        var albums = new ObservableCollection<AlbumItemViewModel> { album };
 
         var fakeMtp = new FakeMtpDeviceClient();
         fakeMtp.AddFile($@"\Music\{artistFolder}\{albumFolder}\01_Track.mp3");
@@ -2436,7 +2479,7 @@ public sealed class DeviceBrowserViewModelTests
                 Assert.True(album.IsOnDevice);
                 Assert.Empty(DeviceBrowserViewModel.CollectTransferTargetTracks(albums));
 
-                await sut.TransferTracksToFileSystemAsync(new[] { track }, fsMusicDir, new AudioTranscodeOptions { ConvertFlacToMp3 = true });
+                await sut.TransferTracksToFileSystemAsync(new[] { track.Model }, fsMusicDir, new AudioTranscodeOptions { ConvertFlacToMp3 = true });
                 Assert.Equal(0, fsTranscoder.TranscodeCallCount);
                 Assert.Equal("existing-sub-mp3", File.ReadAllText(Path.Combine(fsSubExistingDir, "01_Track.mp3")));
                 Assert.False(File.Exists(Path.Combine(fsSubExistingDir, "01_Track.flac")));
@@ -2447,7 +2490,7 @@ public sealed class DeviceBrowserViewModelTests
                 Assert.True(track.IsOnDevice);
                 Assert.True(album.IsOnDevice);
 
-                await sut.TransferTracksToFileSystemAsync(new[] { track }, fsDeviceRoot, new AudioTranscodeOptions { ConvertFlacToMp3 = false });
+                await sut.TransferTracksToFileSystemAsync(new[] { track.Model }, fsDeviceRoot, new AudioTranscodeOptions { ConvertFlacToMp3 = false });
                 Assert.Equal("existing-root-mp3", File.ReadAllText(Path.Combine(fsRootExistingDir, "01_Track.mp3")));
                 Assert.False(File.Exists(Path.Combine(fsRootExistingDir, "01_Track.flac")));
             }
@@ -2476,7 +2519,7 @@ public sealed class DeviceBrowserViewModelTests
                 Assert.True(track.IsOnDevice);
                 Assert.True(album.IsOnDevice);
 
-                await sut.TransferTracksToMtpAsync(fakeMtp, new[] { track }, @"\Music", new AudioTranscodeOptions { ConvertFlacToMp3 = true });
+                await sut.TransferTracksToMtpAsync(fakeMtp, new[] { track.Model }, @"\Music", new AudioTranscodeOptions { ConvertFlacToMp3 = true });
                 Assert.Equal(0, mtpTranscoder.TranscodeCallCount);
                 Assert.False(fakeMtp.FileExists($@"\Music\{artistFolder}\{albumFolder}\01_Track.flac"));
 
@@ -2485,7 +2528,7 @@ public sealed class DeviceBrowserViewModelTests
                 Assert.True(track.IsOnDevice);
                 Assert.True(album.IsOnDevice);
 
-                await sut.TransferTracksToMtpAsync(fakeMtp, new[] { track }, @"\", new AudioTranscodeOptions { ConvertFlacToMp3 = false });
+                await sut.TransferTracksToMtpAsync(fakeMtp, new[] { track.Model }, @"\", new AudioTranscodeOptions { ConvertFlacToMp3 = false });
                 Assert.False(fakeMtp.FileExists($@"\{artistFolder}\{albumFolder}\01_Track.flac"));
             }
         }
@@ -2533,11 +2576,11 @@ public sealed class DeviceBrowserViewModelTests
         File.WriteAllText(Path.Combine(fsDeviceRoot, legacyRepArtistFolder, legacyAlbumFolder, "01.mp3"), "legacy-root-01");
         File.WriteAllText(Path.Combine(fsDeviceRoot, legacyGuestArtistFolder, legacyAlbumFolder, "02.mp3"), "legacy-root-02");
 
-        var track1 = new Track { Title = "Track 1", Artist = "VISUAL ARTS / Key", AlbumArtist = "VISUAL ARTS / Key", Album = "My Soul, Your Beats!/Brave Song", FilePath = track1Path };
-        var track2 = new Track { Title = "Track 2", Artist = "Guest / Singer", AlbumArtist = "VISUAL ARTS / Key", Album = "My Soul, Your Beats!/Brave Song", FilePath = track2Path };
-        var track3 = new Track { Title = "Track 3", Artist = "VISUAL ARTS / Key", AlbumArtist = "VISUAL ARTS / Key", Album = "My Soul, Your Beats!/Brave Song", FilePath = track3Path };
-        var album = new Album("My Soul, Your Beats!/Brave Song", "VISUAL ARTS / Key", 2010, new[] { track1, track2, track3 });
-        var albums = new ObservableCollection<Album> { album };
+        var track1 = new TrackItemViewModel(new Track { Title = "Track 1", Artist = "VISUAL ARTS / Key", AlbumArtist = "VISUAL ARTS / Key", Album = "My Soul, Your Beats!/Brave Song", FilePath = track1Path });
+        var track2 = new TrackItemViewModel(new Track { Title = "Track 2", Artist = "Guest / Singer", AlbumArtist = "VISUAL ARTS / Key", Album = "My Soul, Your Beats!/Brave Song", FilePath = track2Path });
+        var track3 = new TrackItemViewModel(new Track { Title = "Track 3", Artist = "VISUAL ARTS / Key", AlbumArtist = "VISUAL ARTS / Key", Album = "My Soul, Your Beats!/Brave Song", FilePath = track3Path });
+        var album = CreateAlbumItem("My Soul, Your Beats!/Brave Song", "VISUAL ARTS / Key", 2010, new[] { track1, track2, track3 });
+        var albums = new ObservableCollection<AlbumItemViewModel> { album };
 
         var fakeMtp = new FakeMtpDeviceClient();
         fakeMtp.AddFile($@"\Music\{legacyRepArtistFolder}\{legacyAlbumFolder}\01.mp3");
@@ -2586,8 +2629,8 @@ public sealed class DeviceBrowserViewModelTests
                 Assert.True(album.IsOnDevice);
 
                 // 直接転送呼び出しでも旧禁止文字除去配置の 1・2 曲目は変換 ON/OFF 双方でスキップされること
-                await sut.TransferTracksToFileSystemAsync(new[] { track1, track2 }, fsMusicDir, new AudioTranscodeOptions { ConvertFlacToMp3 = true });
-                await sut.TransferTracksToFileSystemAsync(new[] { track1, track2 }, fsMusicDir, new AudioTranscodeOptions { ConvertFlacToMp3 = false });
+                await sut.TransferTracksToFileSystemAsync(new[] { track1.Model, track2.Model }, fsMusicDir, new AudioTranscodeOptions { ConvertFlacToMp3 = true });
+                await sut.TransferTracksToFileSystemAsync(new[] { track1.Model, track2.Model }, fsMusicDir, new AudioTranscodeOptions { ConvertFlacToMp3 = false });
                 Assert.Equal(0, fsTranscoder.TranscodeCallCount);
                 Assert.False(File.Exists(Path.Combine(fsMusicDir, newArtistFolder, newAlbumFolder, "01.mp3")));
                 Assert.False(File.Exists(Path.Combine(fsMusicDir, newArtistFolder, newAlbumFolder, "02.mp3")));
@@ -2639,8 +2682,8 @@ public sealed class DeviceBrowserViewModelTests
                 Assert.False(fakeMtp.FileExists($@"\Music\{newArtistFolder}\{newAlbumFolder}\02.flac"));
                 Assert.True(album.IsOnDevice);
 
-                await sut.TransferTracksToMtpAsync(fakeMtp, new[] { track1, track2 }, @"\Music", new AudioTranscodeOptions { ConvertFlacToMp3 = true });
-                await sut.TransferTracksToMtpAsync(fakeMtp, new[] { track1, track2 }, @"\Music", new AudioTranscodeOptions { ConvertFlacToMp3 = false });
+                await sut.TransferTracksToMtpAsync(fakeMtp, new[] { track1.Model, track2.Model }, @"\Music", new AudioTranscodeOptions { ConvertFlacToMp3 = true });
+                await sut.TransferTracksToMtpAsync(fakeMtp, new[] { track1.Model, track2.Model }, @"\Music", new AudioTranscodeOptions { ConvertFlacToMp3 = false });
                 Assert.Equal(0, mtpTranscoder.TranscodeCallCount);
                 Assert.False(fakeMtp.FileExists($@"\Music\{newArtistFolder}\{newAlbumFolder}\01.mp3"));
                 Assert.False(fakeMtp.FileExists($@"\Music\{newArtistFolder}\{newAlbumFolder}\02.mp3"));
@@ -2672,10 +2715,10 @@ public sealed class DeviceBrowserViewModelTests
     public void ApplyDeviceTrackIndex_禁止文字除去互換候補が別アルバムの正規配置と衝突する場合_誤って転送済み判定されないこと()
     {
         // Arrange
-        var slashTrack = new Track { Title = "Track A", Artist = "A / B", AlbumArtist = "A / B", Album = "Title", FilePath = @"C:\Music\Slash\01.mp3" };
-        var doubleSpaceTrack = new Track { Title = "Track B", Artist = "A  B", AlbumArtist = "A  B", Album = "Title", FilePath = @"C:\Music\Space\01.mp3" };
-        var slashAlbum = new Album("Title", "A / B", 2024, new[] { slashTrack });
-        var doubleSpaceAlbum = new Album("Title", "A  B", 2024, new[] { doubleSpaceTrack });
+        var slashTrack = new TrackItemViewModel(new Track { Title = "Track A", Artist = "A / B", AlbumArtist = "A / B", Album = "Title", FilePath = @"C:\Music\Slash\01.mp3" });
+        var doubleSpaceTrack = new TrackItemViewModel(new Track { Title = "Track B", Artist = "A  B", AlbumArtist = "A  B", Album = "Title", FilePath = @"C:\Music\Space\01.mp3" });
+        var slashAlbum = CreateAlbumItem("Title", "A / B", 2024, new[] { slashTrack });
+        var doubleSpaceAlbum = CreateAlbumItem("Title", "A  B", 2024, new[] { doubleSpaceTrack });
         var albums = new[] { slashAlbum, doubleSpaceAlbum };
 
         // 別アルバム（正規配置 "A  B\Title"）のみ機器上に存在する状態
@@ -2734,14 +2777,14 @@ public sealed class DeviceBrowserViewModelTests
         File.WriteAllText(Path.ChangeExtension(transcribedPath, ".lrc"), "[re:Audio Effector (AudioTranscription)]\n[00:03.00]自動文字起こし歌詞");
         File.WriteAllText(noLrcPath, "mp3-4");
 
-        ObservableCollection<Album> CreateAlbums(out Album createdAlbum)
+        ObservableCollection<AlbumItemViewModel> CreateAlbums(out AlbumItemViewModel createdAlbum)
         {
-            var t1 = new Track { Title = "Manual", Artist = "ArtistA", Album = "AlbumA", FilePath = manualPath };
-            var t2 = new Track { Title = "Aligned", Artist = "ArtistA", Album = "AlbumA", FilePath = alignedPath };
-            var t3 = new Track { Title = "Transcribed", Artist = "ArtistA", Album = "AlbumA", FilePath = transcribedPath };
-            var t4 = new Track { Title = "NoLrc", Artist = "ArtistA", Album = "AlbumA", FilePath = noLrcPath };
-            createdAlbum = new Album("AlbumA", "ArtistA", 2026, new[] { t1, t2, t3, t4 });
-            return new ObservableCollection<Album> { createdAlbum };
+            var t1 = new TrackItemViewModel(new Track { Title = "Manual", Artist = "ArtistA", Album = "AlbumA", FilePath = manualPath });
+            var t2 = new TrackItemViewModel(new Track { Title = "Aligned", Artist = "ArtistA", Album = "AlbumA", FilePath = alignedPath });
+            var t3 = new TrackItemViewModel(new Track { Title = "Transcribed", Artist = "ArtistA", Album = "AlbumA", FilePath = transcribedPath });
+            var t4 = new TrackItemViewModel(new Track { Title = "NoLrc", Artist = "ArtistA", Album = "AlbumA", FilePath = noLrcPath });
+            createdAlbum = CreateAlbumItem("AlbumA", "ArtistA", 2026, new[] { t1, t2, t3, t4 });
+            return new ObservableCollection<AlbumItemViewModel> { createdAlbum };
         }
 
         var settingsService = new InMemorySettingsService();
@@ -2762,7 +2805,7 @@ public sealed class DeviceBrowserViewModelTests
             var lrcParser = new AudioEffector.Infrastructure.Lyrics.LrcParser();
 
             // Act & Assert: FileSystem 転送
-            var fsAlbums = CreateAlbums(out Album fsAlbum);
+            var fsAlbums = CreateAlbums(out AlbumItemViewModel fsAlbum);
             using (var fsSut = new DeviceBrowserViewModel(
                 fsAlbums,
                 () => fsAlbums,
@@ -2801,7 +2844,7 @@ public sealed class DeviceBrowserViewModelTests
             }
 
             // Act & Assert: MTP 転送
-            var mtpAlbums = CreateAlbums(out Album mtpAlbum);
+            var mtpAlbums = CreateAlbums(out AlbumItemViewModel mtpAlbum);
             using (var mtpSut = new DeviceBrowserViewModel(
                 mtpAlbums,
                 () => mtpAlbums,
@@ -2867,10 +2910,10 @@ public sealed class DeviceBrowserViewModelTests
         File.WriteAllText(track2Path, "audio-2");
         File.WriteAllText(Path.ChangeExtension(track2Path, ".lrc"), "[00:01.00]lyric-2");
 
-        var t1 = new Track { Title = "Track 1", Artist = "ArtistB", Album = "AlbumB", FilePath = track1Path };
-        var t2 = new Track { Title = "Track 2", Artist = "ArtistB", Album = "AlbumB", FilePath = track2Path };
-        var album = new Album("AlbumB", "ArtistB", 2026, new[] { t1, t2 });
-        var albums = new ObservableCollection<Album> { album };
+        var t1 = new TrackItemViewModel(new Track { Title = "Track 1", Artist = "ArtistB", Album = "AlbumB", FilePath = track1Path });
+        var t2 = new TrackItemViewModel(new Track { Title = "Track 2", Artist = "ArtistB", Album = "AlbumB", FilePath = track2Path });
+        var album = CreateAlbumItem("AlbumB", "ArtistB", 2026, new[] { t1, t2 });
+        var albums = new ObservableCollection<AlbumItemViewModel> { album };
 
         var settingsService = new InMemorySettingsService();
         settingsService.UpdateSettings(s => s.TransferManualLrcFiles = true);
@@ -2911,7 +2954,7 @@ public sealed class DeviceBrowserViewModelTests
             {
                 await mtpSut.TransferTracksToMtpAsync(
                     fakeMtp,
-                    new[] { t1, t2 },
+                    new[] { t1.Model, t2.Model },
                     @"\Music",
                     new AudioTranscodeOptions());
 
@@ -2946,7 +2989,7 @@ public sealed class DeviceBrowserViewModelTests
                 Assert.True(t2.IsOnDevice);
 
                 await fsSut.TransferTracksToFileSystemAsync(
-                    new[] { t2 },
+                    new[] { t2.Model },
                     fsDeviceDir,
                     new AudioTranscodeOptions());
 
@@ -2981,10 +3024,10 @@ public sealed class DeviceBrowserViewModelTests
         File.WriteAllText(track2Path, "audio-2");
         File.WriteAllText(Path.ChangeExtension(track2Path, ".lrc"), "[00:01.00]lyric-2");
 
-        var t1 = new Track { Title = "Track 1", Artist = "ArtistC", Album = "AlbumC", FilePath = track1Path };
-        var t2 = new Track { Title = "Track 2", Artist = "ArtistC", Album = "AlbumC", FilePath = track2Path };
-        var album = new Album("AlbumC", "ArtistC", 2026, new[] { t1, t2 });
-        var albums = new ObservableCollection<Album> { album };
+        var t1 = new TrackItemViewModel(new Track { Title = "Track 1", Artist = "ArtistC", Album = "AlbumC", FilePath = track1Path });
+        var t2 = new TrackItemViewModel(new Track { Title = "Track 2", Artist = "ArtistC", Album = "AlbumC", FilePath = track2Path });
+        var album = CreateAlbumItem("AlbumC", "ArtistC", 2026, new[] { t1, t2 });
+        var albums = new ObservableCollection<AlbumItemViewModel> { album };
 
         var settingsService = new InMemorySettingsService();
         settingsService.UpdateSettings(s => s.TransferManualLrcFiles = true);
@@ -3017,7 +3060,7 @@ public sealed class DeviceBrowserViewModelTests
                 showMessage: (_, _) => { },
                 lrcParser: lrcParser))
             {
-                await mtpSut.TransferTracksToMtpAsync(strictMtp, new[] { t1, t2 }, @"\Music", new AudioTranscodeOptions());
+                await mtpSut.TransferTracksToMtpAsync(strictMtp, new[] { t1.Model, t2.Model }, @"\Music", new AudioTranscodeOptions());
             }
 
             // Assert 1
@@ -3039,7 +3082,7 @@ public sealed class DeviceBrowserViewModelTests
                 showMessage: (_, _) => { },
                 lrcParser: lrcParser))
             {
-                await fsSut.TransferTracksToFileSystemAsync(new[] { t1, t2 }, fsDeviceDir, new AudioTranscodeOptions());
+                await fsSut.TransferTracksToFileSystemAsync(new[] { t1.Model, t2.Model }, fsDeviceDir, new AudioTranscodeOptions());
             }
 
             // Assert 2
@@ -3137,39 +3180,51 @@ public sealed class DeviceBrowserViewModelTests
     {
         // Arrange
         // 1. Artist/Title が確定済みの複数トラックアルバム（前後空白付きプロパティでショートカット側の Trim() を直接検証）
-        var confirmedTrack1 = new Track { Title = "Track 1", Artist = "Performer X", AlbumArtist = "A_B", Album = "Album_1", FilePath = @"C:\Music\confirmed\01.mp3" };
-        var confirmedTrack2 = new Track { Title = "Track 2", Artist = "Performer Y", AlbumArtist = "A_B", Album = "Album_1", FilePath = @"C:\Music\confirmed\02.mp3" };
-        var confirmedAlbum = new Album
+        var confirmedTrack1 = new TrackItemViewModel(new Track { Title = "Track 1", Artist = "Performer X", AlbumArtist = "A_B", Album = "Album_1", FilePath = @"C:\Music\confirmed\01.mp3" });
+        var confirmedTrack2 = new TrackItemViewModel(new Track { Title = "Track 2", Artist = "Performer Y", AlbumArtist = "A_B", Album = "Album_1", FilePath = @"C:\Music\confirmed\02.mp3" });
+        var confirmedDomainAlbum = new Album
         {
             Title = "  Album_1  ",
             Artist = "  A_B  ",
-            Year = 2026,
-            Tracks = new List<Track> { confirmedTrack1, confirmedTrack2 }
+            Year = 2026
         };
+        confirmedDomainAlbum.ReplaceTracks([confirmedTrack1.Model, confirmedTrack2.Model]);
+        var confirmedMap = new Dictionary<AudioEffector.Domain.ValueObjects.TrackId, TrackItemViewModel>
+        {
+            [confirmedTrack1.Id] = confirmedTrack1,
+            [confirmedTrack2.Id] = confirmedTrack2,
+        };
+        var confirmedAlbum = new AlbumItemViewModel(confirmedDomainAlbum, t => confirmedMap[t.Id]);
 
         // 2. 禁止文字を含む別アルバム（旧除去互換候補 "AB\Album1" が下の空白アルバム正規配置と衝突）
-        var colonTrack = new Track { Title = "Colon Song", Artist = "A:B", AlbumArtist = "A:B", Album = "Album:1", FilePath = @"C:\Music\colon\01.mp3" };
-        var colonAlbum = new Album("Album:1", "A:B", 2026, new[] { colonTrack });
+        var colonTrack = new TrackItemViewModel(new Track { Title = "Colon Song", Artist = "A:B", AlbumArtist = "A:B", Album = "Album:1", FilePath = @"C:\Music\colon\01.mp3" });
+        var colonAlbum = CreateAlbumItem("Album:1", "A:B", 2026, new[] { colonTrack });
 
         // 3. Album.Artist / Album.Title が空白で fallbackIdentities / Track フォールバック経路を通るアルバム
-        var fallbackTrack1 = new Track { Title = "Fallback 1", Artist = "AB", AlbumArtist = "AB", Album = "Album1", FilePath = @"C:\Music\fallback\01.mp3" };
-        var fallbackTrack2 = new Track { Title = "Fallback 2", Artist = "AB", AlbumArtist = "AB", Album = "Album1", FilePath = @"C:\Music\fallback\02.mp3" };
-        var fallbackAlbum = new Album
+        var fallbackTrack1 = new TrackItemViewModel(new Track { Title = "Fallback 1", Artist = "AB", AlbumArtist = "AB", Album = "Album1", FilePath = @"C:\Music\fallback\01.mp3" });
+        var fallbackTrack2 = new TrackItemViewModel(new Track { Title = "Fallback 2", Artist = "AB", AlbumArtist = "AB", Album = "Album1", FilePath = @"C:\Music\fallback\02.mp3" });
+        var fallbackDomainAlbum = new Album
         {
             Title = "   ",
             Artist = "",
-            Year = 2026,
-            Tracks = new List<Track> { fallbackTrack1, fallbackTrack2 }
+            Year = 2026
         };
+        fallbackDomainAlbum.ReplaceTracks([fallbackTrack1.Model, fallbackTrack2.Model]);
+        var fallbackMap = new Dictionary<AudioEffector.Domain.ValueObjects.TrackId, TrackItemViewModel>
+        {
+            [fallbackTrack1.Id] = fallbackTrack1,
+            [fallbackTrack2.Id] = fallbackTrack2,
+        };
+        var fallbackAlbum = new AlbumItemViewModel(fallbackDomainAlbum, t => fallbackMap[t.Id]);
 
         // 4. 旧曲別アーティスト配置が confirmedAlbum の正規配置 "A_B\Album_1" と衝突する別アルバム
-        var compilationTrack = new Track { Title = "Comp Song", Artist = "A_B", AlbumArtist = "Various Artists", Album = "Album_1", FilePath = @"C:\Music\comp\02.mp3" };
-        var compilationAlbum = new Album("Album_1", "Various Artists", 2026, new[] { compilationTrack });
+        var compilationTrack = new TrackItemViewModel(new Track { Title = "Comp Song", Artist = "A_B", AlbumArtist = "Various Artists", Album = "Album_1", FilePath = @"C:\Music\comp\02.mp3" });
+        var compilationAlbum = CreateAlbumItem("Album_1", "Various Artists", 2026, new[] { compilationTrack });
 
         // 5. 空トラックアルバム（Tracks.Count == 0）は所有権を登録せず他アルバムをブロックしない
-        var emptyAlbum = new Album("Legacy", "LegacyArtist", 2026, Array.Empty<Track>());
-        var legacyMatchTrack = new Track { Title = "Legacy Match", Artist = "Legacy:Artist", AlbumArtist = "Legacy:Artist", Album = "Legacy", FilePath = @"C:\Music\legacy\03.mp3" };
-        var legacyMatchAlbum = new Album("Legacy", "Legacy:Artist", 2026, new[] { legacyMatchTrack });
+        var emptyAlbum = CreateAlbumItem("Legacy", "LegacyArtist", 2026, Array.Empty<Track>());
+        var legacyMatchTrack = new TrackItemViewModel(new Track { Title = "Legacy Match", Artist = "Legacy:Artist", AlbumArtist = "Legacy:Artist", Album = "Legacy", FilePath = @"C:\Music\legacy\03.mp3" });
+        var legacyMatchAlbum = CreateAlbumItem("Legacy", "Legacy:Artist", 2026, new[] { legacyMatchTrack });
 
         var albums = new[] { confirmedAlbum, colonAlbum, fallbackAlbum, compilationAlbum, emptyAlbum, legacyMatchAlbum };
 
@@ -3210,9 +3265,9 @@ public sealed class DeviceBrowserViewModelTests
         string trackPath = Path.Combine(sourceDir, "01.mp3");
         File.WriteAllText(trackPath, "audio-content");
 
-        var track = new Track { Title = "Song 1", Artist = "ArtistA", Album = "AlbumA", FilePath = trackPath, IsSelected = true };
-        var album = new Album("AlbumA", "ArtistA", 2026, new[] { track });
-        var albums = new ObservableCollection<Album> { album };
+        var track = new TrackItemViewModel(new Track { Title = "Song 1", Artist = "ArtistA", Album = "AlbumA", FilePath = trackPath }) { IsSelected = true };
+        var album = CreateAlbumItem("AlbumA", "ArtistA", 2026, new[] { track });
+        var albums = new ObservableCollection<AlbumItemViewModel> { album };
 
         var device = new MainViewModel.DeviceViewModel
         {
@@ -3288,11 +3343,11 @@ public sealed class DeviceBrowserViewModelTests
         File.WriteAllText(mp4Path, "mp4-data");
         File.WriteAllText(mp3Path, "mp3-data");
 
-        var t1 = new Track { Title = "Track 1", Artist = "ArtistB", Album = "AlbumB", FilePath = flacPath, IsSelected = true };
-        var t2 = new Track { Title = "Track 2", Artist = "ArtistB", Album = "AlbumB", FilePath = mp4Path, IsSelected = true };
-        var t3 = new Track { Title = "Track 3", Artist = "ArtistB", Album = "AlbumB", FilePath = mp3Path, IsSelected = true };
-        var album = new Album("AlbumB", "ArtistB", 2026, new[] { t1, t2, t3 });
-        var albums = new ObservableCollection<Album> { album };
+        var t1 = new TrackItemViewModel(new Track { Title = "Track 1", Artist = "ArtistB", Album = "AlbumB", FilePath = flacPath }) { IsSelected = true };
+        var t2 = new TrackItemViewModel(new Track { Title = "Track 2", Artist = "ArtistB", Album = "AlbumB", FilePath = mp4Path }) { IsSelected = true };
+        var t3 = new TrackItemViewModel(new Track { Title = "Track 3", Artist = "ArtistB", Album = "AlbumB", FilePath = mp3Path }) { IsSelected = true };
+        var album = CreateAlbumItem("AlbumB", "ArtistB", 2026, new[] { t1, t2, t3 });
+        var albums = new ObservableCollection<AlbumItemViewModel> { album };
 
         var settingsService = new InMemorySettingsService();
         settingsService.UpdateSettings(s =>
@@ -3376,9 +3431,9 @@ public sealed class DeviceBrowserViewModelTests
         string mp3Path = Path.Combine(sourceDir, "01.mp3");
         File.WriteAllText(mp3Path, "mp3-data");
 
-        var track = new Track { Title = "Track 1", Artist = "ArtistC", Album = "AlbumC", FilePath = mp3Path, IsSelected = true };
-        var album = new Album("AlbumC", "ArtistC", 2026, new[] { track });
-        var albums = new ObservableCollection<Album> { album };
+        var track = new TrackItemViewModel(new Track { Title = "Track 1", Artist = "ArtistC", Album = "AlbumC", FilePath = mp3Path }) { IsSelected = true };
+        var album = CreateAlbumItem("AlbumC", "ArtistC", 2026, new[] { track });
+        var albums = new ObservableCollection<AlbumItemViewModel> { album };
 
         var settingsService = new InMemorySettingsService();
         settingsService.UpdateSettings(s =>
@@ -3449,9 +3504,9 @@ public sealed class DeviceBrowserViewModelTests
         string flacPath = Path.Combine(sourceDir, "01.flac");
         File.WriteAllText(flacPath, "flac-data");
 
-        var track = new Track { Title = "Track 1", Artist = "ArtistD", Album = "AlbumD", FilePath = flacPath, IsSelected = true };
-        var album = new Album("AlbumD", "ArtistD", 2026, new[] { track });
-        var albums = new ObservableCollection<Album> { album };
+        var track = new TrackItemViewModel(new Track { Title = "Track 1", Artist = "ArtistD", Album = "AlbumD", FilePath = flacPath }) { IsSelected = true };
+        var album = CreateAlbumItem("AlbumD", "ArtistD", 2026, new[] { track });
+        var albums = new ObservableCollection<AlbumItemViewModel> { album };
 
         var settingsService = new InMemorySettingsService();
         settingsService.UpdateSettings(s => s.ConvertFlacToMp3 = true);
@@ -3530,9 +3585,9 @@ public sealed class DeviceBrowserViewModelTests
         string mp3Path = Path.Combine(sourceDir, "01.mp3");
         File.WriteAllText(mp3Path, "mp3-data");
 
-        var track = new Track { Title = "Track 1", Artist = "ArtistE", Album = "AlbumE", FilePath = mp3Path, IsSelected = true };
-        var album = new Album("AlbumE", "ArtistE", 2026, new[] { track });
-        var albums = new ObservableCollection<Album> { album };
+        var track = new TrackItemViewModel(new Track { Title = "Track 1", Artist = "ArtistE", Album = "AlbumE", FilePath = mp3Path }) { IsSelected = true };
+        var album = CreateAlbumItem("AlbumE", "ArtistE", 2026, new[] { track });
+        var albums = new ObservableCollection<AlbumItemViewModel> { album };
 
         var device = new MainViewModel.DeviceViewModel
         {
@@ -3597,10 +3652,10 @@ public sealed class DeviceBrowserViewModelTests
         File.WriteAllText(track1Path, "flac-track-1");
         File.WriteAllText(track2Path, "flac-track-2");
 
-        var t1 = new Track { Title = "Track 1", Artist = "ArtistCancel", Album = "AlbumCancel", FilePath = track1Path, IsSelected = true };
-        var t2 = new Track { Title = "Track 2", Artist = "ArtistCancel", Album = "AlbumCancel", FilePath = track2Path, IsSelected = true };
-        var album = new Album("AlbumCancel", "ArtistCancel", 2026, new[] { t1, t2 });
-        var albums = new ObservableCollection<Album> { album };
+        var t1 = new TrackItemViewModel(new Track { Title = "Track 1", Artist = "ArtistCancel", Album = "AlbumCancel", FilePath = track1Path }) { IsSelected = true };
+        var t2 = new TrackItemViewModel(new Track { Title = "Track 2", Artist = "ArtistCancel", Album = "AlbumCancel", FilePath = track2Path }) { IsSelected = true };
+        var album = CreateAlbumItem("AlbumCancel", "ArtistCancel", 2026, new[] { t1, t2 });
+        var albums = new ObservableCollection<AlbumItemViewModel> { album };
 
         var settingsService = new InMemorySettingsService();
         settingsService.UpdateSettings(s => s.ConvertFlacToMp3 = true);
@@ -3720,12 +3775,12 @@ public sealed class DeviceBrowserViewModelTests
         Directory.CreateDirectory(destAlbumDir);
         File.WriteAllText(Path.Combine(destAlbumDir, "01_Existing.mp3"), "already-on-device");
 
-        var t1 = new Track { Title = "Existing Song", Artist = "ArtistErr", Album = "AlbumErr", FilePath = existingPath };
-        var t2 = new Track { Title = "Corrupt FLAC", Artist = "ArtistErr", Album = "AlbumErr", FilePath = failTranscodePath };
-        var t3 = new Track { Title = "Missing File", Artist = "ArtistErr", Album = "AlbumErr", FilePath = missingPath };
-        var t4 = new Track { Title = "Good FLAC", Artist = "ArtistErr", Album = "AlbumErr", FilePath = okFlacPath };
-        var album = new Album("AlbumErr", "ArtistErr", 2026, new[] { t1, t2, t3, t4 });
-        var albums = new ObservableCollection<Album> { album };
+        var t1 = new TrackItemViewModel(new Track { Title = "Existing Song", Artist = "ArtistErr", Album = "AlbumErr", FilePath = existingPath });
+        var t2 = new TrackItemViewModel(new Track { Title = "Corrupt FLAC", Artist = "ArtistErr", Album = "AlbumErr", FilePath = failTranscodePath });
+        var t3 = new TrackItemViewModel(new Track { Title = "Missing File", Artist = "ArtistErr", Album = "AlbumErr", FilePath = missingPath });
+        var t4 = new TrackItemViewModel(new Track { Title = "Good FLAC", Artist = "ArtistErr", Album = "AlbumErr", FilePath = okFlacPath });
+        var album = CreateAlbumItem("AlbumErr", "ArtistErr", 2026, new[] { t1, t2, t3, t4 });
+        var albums = new ObservableCollection<AlbumItemViewModel> { album };
 
         var transcoder = new CallbackAudioTranscodeService((sourcePath, options, ct) =>
         {
@@ -3755,7 +3810,7 @@ public sealed class DeviceBrowserViewModelTests
 
             // Act
             var summary = await sut.TransferTracksToFileSystemAsync(
-                new[] { t1, t2, t3, t4 },
+                new[] { t1.Model, t2.Model, t3.Model, t4.Model },
                 deviceDir,
                 new AudioTranscodeOptions { ConvertFlacToMp3 = true },
                 detailProgress: detailProgress);
@@ -3799,9 +3854,9 @@ public sealed class DeviceBrowserViewModelTests
         string trackPath = Path.Combine(sourceDir, "01.flac");
         File.WriteAllText(trackPath, "flac-data");
 
-        var track = new Track { Title = "Track 1", Artist = "ArtistShutdown", Album = "AlbumShutdown", FilePath = trackPath, IsSelected = true };
-        var album = new Album("AlbumShutdown", "ArtistShutdown", 2026, new[] { track });
-        var albums = new ObservableCollection<Album> { album };
+        var track = new TrackItemViewModel(new Track { Title = "Track 1", Artist = "ArtistShutdown", Album = "AlbumShutdown", FilePath = trackPath }) { IsSelected = true };
+        var album = CreateAlbumItem("AlbumShutdown", "ArtistShutdown", 2026, new[] { track });
+        var albums = new ObservableCollection<AlbumItemViewModel> { album };
 
         var settingsService = new InMemorySettingsService();
         settingsService.UpdateSettings(s => s.ConvertFlacToMp3 = true);
@@ -3881,10 +3936,10 @@ public sealed class DeviceBrowserViewModelTests
         File.WriteAllText(track1Path, "mp3-1");
         File.WriteAllText(track2Path, "mp3-2");
 
-        var t1 = new Track { Title = "Track 1", Artist = "ArtistMtp", Album = "AlbumMtp", FilePath = track1Path };
-        var t2 = new Track { Title = "Track 2", Artist = "ArtistMtp", Album = "AlbumMtp", FilePath = track2Path };
-        var album = new Album("AlbumMtp", "ArtistMtp", 2026, new[] { t1, t2 });
-        var albums = new ObservableCollection<Album> { album };
+        var t1 = new TrackItemViewModel(new Track { Title = "Track 1", Artist = "ArtistMtp", Album = "AlbumMtp", FilePath = track1Path });
+        var t2 = new TrackItemViewModel(new Track { Title = "Track 2", Artist = "ArtistMtp", Album = "AlbumMtp", FilePath = track2Path });
+        var album = CreateAlbumItem("AlbumMtp", "ArtistMtp", 2026, new[] { t1, t2 });
+        var albums = new ObservableCollection<AlbumItemViewModel> { album };
 
         var fakeMtp = new FakeMtpDeviceClient();
         fakeMtp.Connect();
@@ -3913,7 +3968,7 @@ public sealed class DeviceBrowserViewModelTests
             // Act
             var summary = await sut.TransferTracksToMtpAsync(
                 fakeMtp,
-                new[] { t1, t2 },
+                new[] { t1.Model, t2.Model },
                 @"\Music",
                 new AudioTranscodeOptions());
 
@@ -3995,7 +4050,7 @@ public sealed class DeviceBrowserViewModelTests
     public void OnAlbumsCollectionChanged_100アルバムのBulkReplaceAll時_UpdateSelectionSummaryが1回のみ実行され選択件数と合計容量が正確に算出されること()
     {
         // Arrange
-        var albums = new BulkObservableCollection<Album>();
+        var albums = new BulkObservableCollection<AlbumItemViewModel>();
         int getAlbumsCallCount = 0;
         const long trackSizeBytes = 10L * 1024 * 1024; // 10 MB / 曲
 
@@ -4012,25 +4067,21 @@ public sealed class DeviceBrowserViewModelTests
         // コンストラクタ初期集計分をリセット
         getAlbumsCallCount = 0;
 
-        var bulkAlbums = new List<Album>(100);
+        var bulkAlbums = new List<AlbumItemViewModel>(100);
         for (int a = 0; a < 100; a++)
         {
-            var tracks = new List<Track>(3);
+            var tracks = new List<TrackItemViewModel>(3);
             for (int t = 0; t < 3; t++)
             {
-                tracks.Add(new Track
-                {
+                tracks.Add(new TrackItemViewModel(new Track {
                     Title = $"Track {a}-{t}",
                     Artist = $"Artist {a:D3}",
                     Album = $"Album {a:D3}",
                     FilePath = $@"C:\Music\Album{a:D3}\Track{t:D2}.flac"
-                });
+                }));
             }
 
-            var album = new Album($"Album {a:D3}", $"Artist {a:D3}", 2024, tracks)
-            {
-                IsSelected = a < 10 // 先頭 10 アルバム（30 曲）を選択状態にしておく
-            };
+            var album = CreateAlbumItem($"Album {a:D3}", $"Artist {a:D3}", 2024, tracks, isSelected: a < 10);
             bulkAlbums.Add(album);
         }
 
@@ -4058,25 +4109,25 @@ public sealed class DeviceBrowserViewModelTests
     {
         // Arrange
         // アルバム1: アルバム選択かつ未転送（1曲未転送、1曲既転送）→ 1曲対象
-        var a1t1 = new Track { Title = "A1T1", Artist = "A1", Album = "Alb1", FilePath = @"C:\M\a1t1.flac", IsOnDevice = false };
-        var a1t2 = new Track { Title = "A1T2", Artist = "A1", Album = "Alb1", FilePath = @"C:\M\a1t2.flac", IsOnDevice = true };
-        var album1 = new Album("Alb1", "A1", 2024, [a1t1, a1t2]) { IsSelected = true, IsOnDevice = false };
+        var a1t1 = new TrackItemViewModel(new Track { Title = "A1T1", Artist = "A1", Album = "Alb1", FilePath = @"C:\M\a1t1.flac" }) { IsOnDevice = false };
+        var a1t2 = new TrackItemViewModel(new Track { Title = "A1T2", Artist = "A1", Album = "Alb1", FilePath = @"C:\M\a1t2.flac" }) { IsOnDevice = true };
+        var album1 = CreateAlbumItem("Alb1", "A1", 2024, [a1t1, a1t2], isSelected: true, isOnDevice: false);
 
         // アルバム2: アルバム既転送（IsOnDevice=true）、トラック1は未選択、トラック2のみ個別選択かつ未転送 → 1曲対象
-        var a2t1 = new Track { Title = "A2T1", Artist = "A2", Album = "Alb2", FilePath = @"C:\M\a2t1.flac", IsOnDevice = false, IsSelected = false };
-        var a2t2 = new Track { Title = "A2T2", Artist = "A2", Album = "Alb2", FilePath = @"C:\M\a2t2.flac", IsOnDevice = false, IsSelected = true };
-        var album2 = new Album("Alb2", "A2", 2024, [a2t1, a2t2]) { IsOnDevice = true };
+        var a2t1 = new TrackItemViewModel(new Track { Title = "A2T1", Artist = "A2", Album = "Alb2", FilePath = @"C:\M\a2t1.flac" }) { IsOnDevice = false, IsSelected = false };
+        var a2t2 = new TrackItemViewModel(new Track { Title = "A2T2", Artist = "A2", Album = "Alb2", FilePath = @"C:\M\a2t2.flac" }) { IsOnDevice = false, IsSelected = true };
+        var album2 = CreateAlbumItem("Alb2", "A2", 2024, [a2t1, a2t2], isOnDevice: true);
 
         // アルバム3: アルバム未選択だがトラック1が個別選択かつ未転送、トラック2は個別選択だが既転送 → 1曲対象
-        var a3t1 = new Track { Title = "A3T1", Artist = "A3", Album = "Alb3", FilePath = @"C:\M\a3t1.flac", IsOnDevice = false, IsSelected = true };
-        var a3t2 = new Track { Title = "A3T2", Artist = "A3", Album = "Alb3", FilePath = @"C:\M\a3t2.flac", IsOnDevice = true, IsSelected = true };
-        var album3 = new Album("Alb3", "A3", 2024, [a3t1, a3t2]) { IsSelected = false, IsOnDevice = false };
+        var a3t1 = new TrackItemViewModel(new Track { Title = "A3T1", Artist = "A3", Album = "Alb3", FilePath = @"C:\M\a3t1.flac" }) { IsOnDevice = false, IsSelected = true };
+        var a3t2 = new TrackItemViewModel(new Track { Title = "A3T2", Artist = "A3", Album = "Alb3", FilePath = @"C:\M\a3t2.flac" }) { IsOnDevice = true, IsSelected = true };
+        var album3 = CreateAlbumItem("Alb3", "A3", 2024, [a3t1, a3t2], isSelected: false, isOnDevice: false);
 
         // アルバム4: アルバム選択かつ未転送だが全トラック既転送 → 0曲対象（選択アルバム数にも含めない）
-        var a4t1 = new Track { Title = "A4T1", Artist = "A4", Album = "Alb4", FilePath = @"C:\M\a4t1.flac", IsOnDevice = true, IsSelected = true };
-        var album4 = new Album("Alb4", "A4", 2024, [a4t1]) { IsSelected = true, IsOnDevice = false };
+        var a4t1 = new TrackItemViewModel(new Track { Title = "A4T1", Artist = "A4", Album = "Alb4", FilePath = @"C:\M\a4t1.flac" }) { IsOnDevice = true, IsSelected = true };
+        var album4 = CreateAlbumItem("Alb4", "A4", 2024, [a4t1], isSelected: true, isOnDevice: false);
 
-        var albums = new BulkObservableCollection<Album> { album1, album2, album3, album4 };
+        var albums = new BulkObservableCollection<AlbumItemViewModel> { album1, album2, album3, album4 };
         var sizes = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase)
         {
             [a1t1.FilePath] = 1000L,
@@ -4119,12 +4170,12 @@ public sealed class DeviceBrowserViewModelTests
     public void OnAlbumsCollectionChanged_Resetによる置換後_旧アルバムと旧トラックの購読が解除されイベントリークしないこと()
     {
         // Arrange
-        var oldTrack = new Track { Title = "Old Track", Artist = "Old", Album = "Old Album", FilePath = @"C:\M\old.flac" };
-        var oldAlbum = new Album("Old Album", "Old", 2024, [oldTrack]);
-        var newTrack = new Track { Title = "New Track", Artist = "New", Album = "New Album", FilePath = @"C:\M\new.flac" };
-        var newAlbum = new Album("New Album", "New", 2024, [newTrack]);
+        var oldTrack = new TrackItemViewModel(new Track { Title = "Old Track", Artist = "Old", Album = "Old Album", FilePath = @"C:\M\old.flac" });
+        var oldAlbum = CreateAlbumItem("Old Album", "Old", 2024, [oldTrack]);
+        var newTrack = new TrackItemViewModel(new Track { Title = "New Track", Artist = "New", Album = "New Album", FilePath = @"C:\M\new.flac" });
+        var newAlbum = CreateAlbumItem("New Album", "New", 2024, [newTrack]);
 
-        var albums = new BulkObservableCollection<Album> { oldAlbum };
+        var albums = new BulkObservableCollection<AlbumItemViewModel> { oldAlbum };
         int getAlbumsCallCount = 0;
 
         using var sut = new DeviceBrowserViewModel(
@@ -4169,7 +4220,7 @@ public sealed class DeviceBrowserViewModelTests
         {
             // Arrange
             var dispatcher = System.Windows.Threading.Dispatcher.CurrentDispatcher;
-            var albums = new ObservableCollection<Album>();
+            var albums = new ObservableCollection<AlbumItemViewModel>();
             int getAlbumsCallCount = 0;
             const long trackSizeBytes = 2048L;
 
@@ -4185,17 +4236,16 @@ public sealed class DeviceBrowserViewModelTests
 
             getAlbumsCallCount = 0;
 
-            var createdAlbums = new List<Album>(10);
+            var createdAlbums = new List<AlbumItemViewModel>(10);
             for (int i = 0; i < 10; i++)
             {
-                var track = new Track
-                {
+                var track = new TrackItemViewModel(new Track {
                     Title = $"Track {i}",
                     Artist = $"Artist {i}",
                     Album = $"Album {i}",
                     FilePath = $@"C:\M\Coalesce_{i}.flac"
-                };
-                createdAlbums.Add(new Album($"Album {i}", $"Artist {i}", 2024, [track]));
+                });
+                createdAlbums.Add(CreateAlbumItem($"Album {i}", $"Artist {i}", 2024, [track]));
             }
 
             // Act: 同一フレーム内で Add × 10 回 + IsSelected 変更 × 5 回を連続発火
@@ -4232,9 +4282,9 @@ public sealed class DeviceBrowserViewModelTests
         {
             // Arrange
             var dispatcher = System.Windows.Threading.Dispatcher.CurrentDispatcher;
-            var track = new Track { Title = "T1", Artist = "A1", Album = "Alb1", FilePath = @"C:\M\DisposeGuard.flac" };
-            var album = new Album("Alb1", "A1", 2024, [track]);
-            var albums = new ObservableCollection<Album> { album };
+            var track = new TrackItemViewModel(new Track { Title = "T1", Artist = "A1", Album = "Alb1", FilePath = @"C:\M\DisposeGuard.flac" });
+            var album = CreateAlbumItem("Alb1", "A1", 2024, [track]);
+            var albums = new ObservableCollection<AlbumItemViewModel> { album };
             int getAlbumsCallCount = 0;
 
             var sut = new DeviceBrowserViewModel(
@@ -4599,17 +4649,15 @@ public sealed class DeviceBrowserViewModelTests
     public async Task TransferSelectedAsync_IDialogService注入でMTP未接続時_エラーダイアログを出さず転送無効とインラインヒントになること()
     {
         // Arrange
-        var track = new Track
-        {
+        var track = new TrackItemViewModel(new Track {
             Title = "Song 1",
             Artist = "Artist A",
             Album = "Album A",
-            FilePath = @"C:\Music\01.mp3",
-            IsSelected = true
-        };
-        var album = new Album("Album A", "Artist A");
+            FilePath = @"C:\Music\01.mp3"
+        }) { IsSelected = true };
+        var album = CreateAlbumItem("Album A", "Artist A");
         album.Tracks.Add(track);
-        var albums = new ObservableCollection<Album> { album };
+        var albums = new ObservableCollection<AlbumItemViewModel> { album };
         var fakeMtp = new FakeMtpDeviceClient();
         var dialogService = new FakeDialogService();
 
@@ -4699,16 +4747,14 @@ public sealed class DeviceBrowserViewModelTests
 
         try
         {
-            var track = new Track
-            {
+            var track = new TrackItemViewModel(new Track {
                 Title = "Toast Track",
                 Artist = "Artist T",
                 Album = "Album T",
-                FilePath = trackPath,
-                IsSelected = true
-            };
-            var album = new Album("Album T", "Artist T", 2026, [track]);
-            var albums = new ObservableCollection<Album> { album };
+                FilePath = trackPath
+            }) { IsSelected = true };
+            var album = CreateAlbumItem("Album T", "Artist T", 2026, [track]);
+            var albums = new ObservableCollection<AlbumItemViewModel> { album };
             using var toastService = new FakeToastService();
 
             using var sut = new DeviceBrowserViewModel(
@@ -4763,9 +4809,9 @@ public sealed class DeviceBrowserViewModelTests
         string deviceDir = Path.Combine(tempRoot, "Drive");
         Directory.CreateDirectory(deviceDir);
 
-        var track = new Track { Title = "Song", Artist = "Artist A", Album = "Album A", FilePath = Path.Combine(tempRoot, "01.mp3") };
-        var album = new Album("Album A", "Artist A", 2024, [track]) { IsSelected = false };
-        var albums = new ObservableCollection<Album> { album };
+        var track = new TrackItemViewModel(new Track { Title = "Song", Artist = "Artist A", Album = "Album A", FilePath = Path.Combine(tempRoot, "01.mp3") });
+        var album = CreateAlbumItem("Album A", "Artist A", 2024, [track], isSelected: false);
+        var albums = new ObservableCollection<AlbumItemViewModel> { album };
         var notifications = new List<(string Message, string Caption)>();
 
         try

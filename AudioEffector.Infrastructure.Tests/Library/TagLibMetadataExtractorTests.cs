@@ -244,7 +244,6 @@ public sealed class TagLibMetadataExtractorTests : IDisposable
         Assert.NotNull(actual);
         Assert.True(actual.IsLossless);
         Assert.True(actual.IsHiRes);
-        Assert.Equal("Hi-Res", actual.QualityLabel);
     }
 
     /// <summary>

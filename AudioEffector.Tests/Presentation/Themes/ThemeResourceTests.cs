@@ -2646,7 +2646,7 @@ public class ThemeResourceTests
 
             bool hasNeonCyanActiveTrigger = path
                 .Descendants(wpfNs + "DataTrigger")
-                .Where(dt => string.Equals(dt.Attribute("Binding")?.Value, "{Binding CurrentTrack.IsFavorite}", StringComparison.Ordinal)
+                .Where(dt => string.Equals(dt.Attribute("Binding")?.Value, "{Binding CurrentTrackItem.IsFavorite}", StringComparison.Ordinal)
                     && string.Equals(dt.Attribute("Value")?.Value, "True", StringComparison.Ordinal))
                 .SelectMany(dt => dt.Elements(wpfNs + "Setter"))
                 .Any(s => string.Equals(s.Attribute("Property")?.Value, "Fill", StringComparison.Ordinal)
