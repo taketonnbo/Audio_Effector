@@ -111,7 +111,7 @@ public class Album : INotifyPropertyChanged, IEquatable<Album>
     /// カバーアート読み込み用の代表トラックファイルパス（トラックが空の場合は空文字）
     /// </summary>
     public string RepresentativeTrackFilePath =>
-        _tracks.FirstOrDefault(t => !string.IsNullOrWhiteSpace(t.FilePath))?.FilePath ?? string.Empty;
+        _tracks.FirstOrDefault(t => !t.FilePath.IsEmpty)?.FilePath.Value ?? string.Empty;
 
     /// <summary>
     /// トラック数

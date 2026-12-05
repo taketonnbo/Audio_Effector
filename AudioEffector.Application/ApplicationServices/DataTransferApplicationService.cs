@@ -134,8 +134,8 @@ public class DataTransferApplicationService
             }
 
             var track = trackList[i];
-            string sourceFilePath = track.FilePath ?? string.Empty;
-            string sourceFileName = Path.GetFileName(sourceFilePath);
+            string sourceFilePath = track.FilePath.Value;
+            string sourceFileName = track.FilePath.FileName;
             string displayTitle = !string.IsNullOrWhiteSpace(track.Title) ? track.Title : sourceFileName;
 
             try

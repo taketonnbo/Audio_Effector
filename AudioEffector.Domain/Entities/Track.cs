@@ -11,7 +11,7 @@ namespace AudioEffector.Domain.Entities;
 public class Track : INotifyPropertyChanged, IEquatable<Track>
 {
     private AlbumId _albumId;
-    private string _filePath = string.Empty;
+    private AudioPath _filePath;
     private string _title = string.Empty;
     private string _artist = string.Empty;
     private string _albumArtist = string.Empty;
@@ -30,7 +30,6 @@ public class Track : INotifyPropertyChanged, IEquatable<Track>
     private bool _isPlaying;
     private bool _isSelected;
     private bool _isOnDevice;
-    private DateTime? _fileLastWriteTimeUtc;
     private long? _fileSizeBytes;
     private AudioContentHash? _contentHash;
     private bool _isAvailable = true;
@@ -68,16 +67,7 @@ public class Track : INotifyPropertyChanged, IEquatable<Track>
     }
 
     /// <summary>
-    /// 音声ファイルの最終更新日時（UTC・キャッシュ差分検知用、未記録時はnull）
-    /// </summary>
-    public DateTime? FileLastWriteTimeUtc
-    {
-        get => _fileLastWriteTimeUtc;
-        set => _fileLastWriteTimeUtc = value;
-    }
-
-    /// <summary>
-    /// 音声ファイルのサイズ（バイト・キャッシュ差分検知用、未記録時はnull）
+    /// 音声ファイルのサイズ（バイト、未取得時はnull）
     /// </summary>
     public long? FileSizeBytes
     {
@@ -109,7 +99,7 @@ public class Track : INotifyPropertyChanged, IEquatable<Track>
     /// <summary>
     /// 音声ファイルのパス
     /// </summary>
-    public string FilePath
+    public AudioPath FilePath
     {
         get => _filePath;
         set
@@ -529,7 +519,6 @@ public class Track : INotifyPropertyChanged, IEquatable<Track>
     /// <param name="isHiRes">ハイレゾ音源かどうか</param>
     /// <param name="albumId">所属アルバムID（未指定時は新規GUIDを採番）</param>
     /// <param name="albumArtist">アルバムアーティスト名（未設定時は空文字）</param>
-    /// <param name="fileLastWriteTimeUtc">音声ファイルの最終更新日時（UTC・未記録時はnull）</param>
     /// <param name="fileSizeBytes">音声ファイルのサイズ（バイト・未記録時はnull）</param>
     /// <param name="contentHash">音声コンテンツの高速パーシャルハッシュ（未計算時はnull）</param>
     /// <param name="isAvailable">現在ライブラリ上に実在するかどうか（既定値: true）</param>
@@ -552,13 +541,12 @@ public class Track : INotifyPropertyChanged, IEquatable<Track>
         bool isHiRes = false,
         AlbumId? albumId = null,
         string albumArtist = "",
-        DateTime? fileLastWriteTimeUtc = null,
         long? fileSizeBytes = null,
         AudioContentHash? contentHash = null,
         bool isAvailable = true)
     {
         Id = id;
-        _filePath = filePath.Value;
+        _filePath = filePath;
         _title = string.IsNullOrWhiteSpace(title) ? filePath.FileName : title.Trim();
         _artist = string.IsNullOrWhiteSpace(artist) ? "Unknown Artist" : artist.Trim();
         _albumArtist = albumArtist?.Trim() ?? string.Empty;
@@ -575,7 +563,6 @@ public class Track : INotifyPropertyChanged, IEquatable<Track>
         _isFavorite = isFavorite;
         _isLossless = isLossless;
         _isHiRes = isHiRes;
-        _fileLastWriteTimeUtc = fileLastWriteTimeUtc;
         _fileSizeBytes = fileSizeBytes;
         _contentHash = contentHash;
         _isAvailable = isAvailable;
@@ -587,7 +574,7 @@ public class Track : INotifyPropertyChanged, IEquatable<Track>
     /// <param name="newPath">移動先の音声ファイルパス</param>
     public void Relocate(AudioPath newPath)
     {
-        FilePath = newPath.Value;
+        FilePath = newPath;
         IsAvailable = true;
     }
 

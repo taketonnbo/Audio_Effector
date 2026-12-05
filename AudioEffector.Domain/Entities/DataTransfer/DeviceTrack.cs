@@ -1,6 +1,7 @@
 ﻿using System;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
+using AudioEffector.Domain.ValueObjects;
 
 namespace AudioEffector.Domain.Entities.DataTransfer;
 
@@ -112,7 +113,7 @@ public class DeviceTrack : IEquatable<DeviceTrack>, INotifyPropertyChanged
     /// <param name="fileSizeBytes">ファイルサイズ（バイト）</param>
     public DeviceTrack(string title, string artist, string album, string path, long fileSizeBytes = 0)
     {
-        _title = string.IsNullOrWhiteSpace(title) ? System.IO.Path.GetFileName(path) : title.Trim();
+        _title = string.IsNullOrWhiteSpace(title) ? AudioPath.FromNullable(path).FileName : title.Trim();
         _artist = string.IsNullOrWhiteSpace(artist) ? "Unknown Artist" : artist.Trim();
         _album = string.IsNullOrWhiteSpace(album) ? "Unknown Album" : album.Trim();
         _path = path ?? string.Empty;

@@ -32,6 +32,7 @@ public sealed class LibraryViewModelTests : IDisposable
     public void Dispose() => _tempDirectory.Delete(true);
 
     private readonly Mock<ITrackRepository> _trackRepoMock = new();
+    private readonly Mock<ITrackScanCacheStore> _trackScanCacheStoreMock = new();
     private readonly Mock<IFavoriteRepository> _favoriteRepoMock = new();
     private readonly TagLibMetadataExtractor _metadataExtractor = new();
     private readonly Mock<IAudioService> _audioServiceMock = new();
@@ -42,11 +43,16 @@ public sealed class LibraryViewModelTests : IDisposable
 
     public LibraryViewModelTests()
     {
+        _trackScanCacheStoreMock
+            .Setup(s => s.GetFileLastWriteTimesUtcAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Dictionary<TrackId, DateTime>());
+
         _libraryAppService = new LibraryApplicationService(
             _trackRepoMock.Object,
             _favoriteRepoMock.Object,
             _metadataExtractor,
-            _eventBus);
+            _eventBus,
+            _trackScanCacheStoreMock.Object);
 
         _settingsServiceMock.Setup(s => s.LoadSettings()).Returns(new AppSettings());
     }
@@ -1900,8 +1906,9 @@ public sealed class LibraryViewModelTests : IDisposable
             Assert.Equal(0, loaderCalls);
             using var verifyRepo = new JsonTrackRepository(tracksJsonPath);
             Track persisted = Assert.Single(await verifyRepo.GetAllAsync());
+            IReadOnlyDictionary<TrackId, DateTime> persistedWriteTimes = await verifyRepo.GetFileLastWriteTimesUtcAsync();
             Assert.Equal("Legacy Cached Title", persisted.Title);
-            Assert.NotNull(persisted.FileLastWriteTimeUtc);
+            Assert.True(persistedWriteTimes.ContainsKey(persisted.Id));
             Assert.Equal(new FileInfo(songPath).Length, persisted.FileSizeBytes);
         }
         finally
@@ -2000,6 +2007,7 @@ public sealed class LibraryViewModelTests : IDisposable
         string musicDir = Path.Combine(_tempDirectory.FullName, $"BulkCache_{Guid.NewGuid():N}");
         Directory.CreateDirectory(musicDir);
         var cachedTracks = new List<Track>();
+        var cachedWriteTimes = new Dictionary<TrackId, DateTime>();
         var files = new List<string>();
         string[] artists = ["Charlie", "Alpha", "Bravo"];
         foreach (string artist in artists)
@@ -2010,21 +2018,24 @@ public sealed class LibraryViewModelTests : IDisposable
                 await File.WriteAllTextAsync(filePath, "cached-bytes");
                 var info = new FileInfo(filePath);
                 files.Add(filePath);
-                cachedTracks.Add(new Track
+                var track = new Track
                 {
                     FilePath = filePath,
                     Artist = artist,
                     Album = $"Album {artist}",
                     Title = $"Song {t}",
                     TrackNumber = t,
-                    FileLastWriteTimeUtc = info.LastWriteTimeUtc,
                     FileSizeBytes = info.Length
-                });
+                };
+                cachedTracks.Add(track);
+                cachedWriteTimes[track.Id] = info.LastWriteTimeUtc;
             }
         }
 
         _trackRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(cachedTracks);
+        _trackScanCacheStoreMock.Setup(s => s.GetFileLastWriteTimesUtcAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(cachedWriteTimes);
         _favoriteRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(Array.Empty<FavoriteTrackEntry>());
 
@@ -2075,7 +2086,6 @@ public sealed class LibraryViewModelTests : IDisposable
             Artist = "Artist A",
             Album = "Album A",
             Duration = TimeSpan.FromMinutes(3),
-            FileLastWriteTimeUtc = songFileInfo.LastWriteTimeUtc,
             FileSizeBytes = songFileInfo.Length,
         };
         var favEntry = FavoriteTrackEntry.FromTrack(persistedTrack);
@@ -2086,8 +2096,10 @@ public sealed class LibraryViewModelTests : IDisposable
 
         _trackRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(new List<Track> { persistedTrack });
+        _trackScanCacheStoreMock.Setup(s => s.GetFileLastWriteTimesUtcAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Dictionary<TrackId, DateTime> { [persistedTrack.Id] = songFileInfo.LastWriteTimeUtc });
 
-        var service = new LibraryApplicationService(_trackRepoMock.Object, favRepoMock.Object, _metadataExtractor, _eventBus);
+        var service = new LibraryApplicationService(_trackRepoMock.Object, favRepoMock.Object, _metadataExtractor, _eventBus, _trackScanCacheStoreMock.Object);
 
         // Act 1: コンストラクタ直後は同期読み込みが走らないこと
         using var sutForDirectLookup = new LibraryViewModel(service, _audioServiceMock.Object, _settingsServiceMock.Object);
@@ -3038,8 +3050,8 @@ public sealed class LibraryViewModelTests : IDisposable
 
         var cachedTracks = new[]
         {
-            new Track { FilePath = largeFile, Artist = "Artist A", Album = "Large Album", Title = "Large Track", FileSizeBytes = null, FileLastWriteTimeUtc = null },
-            new Track { FilePath = smallFile, Artist = "Artist B", Album = "Small Album", Title = "Small Track", FileSizeBytes = null, FileLastWriteTimeUtc = null },
+            new Track { FilePath = largeFile, Artist = "Artist A", Album = "Large Album", Title = "Large Track", FileSizeBytes = null },
+            new Track { FilePath = smallFile, Artist = "Artist B", Album = "Small Album", Title = "Small Track", FileSizeBytes = null },
         };
 
         var localSettingsMock = new Mock<ISettingsService>();

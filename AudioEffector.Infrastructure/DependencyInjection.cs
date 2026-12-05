@@ -48,9 +48,11 @@ public static class DependencyInjection
         services.AddSingleton<AlbumArtLoader>();
 
         // リポジトリ（ファイル競合防止・メモリキャッシュ保持のためSingleton。データ系はIDataDirectoryProviderで動的パス解決）
-        services.AddSingleton<ITrackRepository>(sp => new JsonTrackRepository(
+        services.AddSingleton<JsonTrackRepository>(sp => new JsonTrackRepository(
             sp.GetRequiredService<IDataDirectoryProvider>(),
             sp.GetRequiredService<IJsonFileLockHelper>()));
+        services.AddSingleton<ITrackRepository>(sp => sp.GetRequiredService<JsonTrackRepository>());
+        services.AddSingleton<ITrackScanCacheStore>(sp => sp.GetRequiredService<JsonTrackRepository>());
         services.AddSingleton<IPlaylistRepository>(sp => new JsonPlaylistRepository(
             sp.GetRequiredService<IDataDirectoryProvider>(),
             sp.GetRequiredService<IJsonFileLockHelper>()));

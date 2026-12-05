@@ -124,3 +124,4 @@
 - 共通スタイル同期（#750）: `ArtistsView.xaml` の重複ボタンスタイルを撤去し、`PrimaryButtonStyle` / `SecondaryButtonStyle` へ統一。
 - 共通スタイル同期（#751）: ArtistsView.xaml のアーティスト検索バーを SearchBoxBorderStyle / SearchBoxTextBoxStyle へ統一。
 - 共通スタイル同期（#752）: `ArtistsView.xaml` のアーティスト一覧および楽曲一覧の行コンテナを `StandardListBoxItemStyle`（角丸 4 統一）へ統一。
+- 内部型同期（#818）: `Track.FilePath` の `AudioPath` 値オブジェクト統一に伴い `ArtistGroup.RepresentativeTrackFilePath` 解決を適合（UI 仕様への変更なし）。

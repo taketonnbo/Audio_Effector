@@ -44,7 +44,8 @@
 | **QualityLabel / QualityInfo** | `string` | 音質バッジ表記（`Hi-Res` / `Lossless`）と詳細文字列（DSD は `1bit/2.8MHz DSF (DSD64)` 等の専用表記に対応） | - | ○ (右側パネル) | `Track.QualityLabel`, `Track.QualityInfo` |
 | **IsFavorite** | `bool` | お気に入り状態（`FavoriteTrackEntry` により `TrackId` ベースで永続化） | ○ (ハート/星アイコン) | ○ | `Track.IsFavorite` |
 | **IsPlaying** | `bool` | 現在再生対象かどうか | ○ (再生アイコン/シアン強調) | ○ | `Track.IsPlaying` |
-| **FilePath** | `string` | ローカルファイルパス（カバーアートは Presentation 層の `AlbumArtLoader.SourcePath` 等で `FilePath` 起点に非同期読込） | ○ (アート読込起点) | ○ | `Track.FilePath` |
+| **FilePath** | `AudioPath` | ローカル音声ファイルパスを表す値オブジェクト（パス操作・ディレクトリ抽出・拡張子なしファイル名取得を集約。カバーアートは Presentation 層の `AlbumArtLoader.SourcePath` 等で `FilePath` 起点に非同期読込、#818） | ○ (アート読込起点) | ○ | `Track.FilePath` |
+| **FileSizeBytes** | `long?` | 音声ファイルのサイズ（バイト、未取得時は `null`。アルバム合計容量表示・データサイズソート・プロパティ表示に利用。※スキャンキャッシュ差分検知用の `FileLastWriteTimeUtc` は Infrastructure 層 `ITrackScanCacheStore` へ分離、#818） | - | ○ | `Track.FileSizeBytes` |
 | **IsSelected** | `bool` | 機器転送等の選択状態 | ○ (CheckBox) | - | `Track.IsSelected` |
 | **Tags** | `string[]` | ユーザー定義タグ / 検索タグ | - | - | 拡張構想（#233） |
 

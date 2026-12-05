@@ -57,7 +57,7 @@ public sealed class ArtistGroup
         Name = string.IsNullOrWhiteSpace(name) ? "Unknown Artist" : name.Trim();
         Albums = albums ?? Array.Empty<Album>();
         Tracks = tracks ?? Array.Empty<Track>();
-        RepresentativeTrackFilePath = Tracks.FirstOrDefault(t => !string.IsNullOrWhiteSpace(t.FilePath))?.FilePath ?? string.Empty;
+        RepresentativeTrackFilePath = Tracks.FirstOrDefault(t => !t.FilePath.IsEmpty)?.FilePath.Value ?? string.Empty;
         SummaryText = string.Format(CultureInfo.InvariantCulture, "{0} アルバム • {1} 曲", AlbumCount, TrackCount);
     }
 }

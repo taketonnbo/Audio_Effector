@@ -286,7 +286,7 @@ public sealed class WeightedShuffleOrderGeneratorTests
 
         // Assert
         Assert.Equal(trackCount, result.Count);
-        Assert.Equal(trackCount, result.Select(t => t.FilePath).Distinct(StringComparer.OrdinalIgnoreCase).Count());
+        Assert.Equal(trackCount, result.Select(t => t.FilePath.Value).Distinct(StringComparer.OrdinalIgnoreCase).Count());
         Assert.True(stopwatch.ElapsedMilliseconds < 2000, $"5,000曲のシャッフル生成に {stopwatch.ElapsedMilliseconds}ms かかりました");
     }
 

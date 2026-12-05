@@ -504,4 +504,24 @@ public sealed class JsonRepositoryConcurrencyAndDiTests : IDisposable
         Assert.True(reloaded.HasAcceptedLrcCopyrightGuideline);
         Assert.Equal(0.65f, reloaded.Volume, precision: 2);
     }
+
+    /// <summary>
+    /// AddInfrastructureServices で ITrackRepository と ITrackScanCacheStore が同一の JsonTrackRepository Singleton インスタンスへ解決されることを検証します。
+    /// </summary>
+    [Fact]
+    public void AddInfrastructureServices_ITrackRepositoryとITrackScanCacheStore_同一のJsonTrackRepositoryインスタンスを共有すること()
+    {
+        // Arrange
+        var services = new ServiceCollection();
+        services.AddInfrastructureServices(_tempDirectory);
+
+        // Act
+        using ServiceProvider provider = services.BuildServiceProvider();
+        var trackRepo = provider.GetRequiredService<ITrackRepository>();
+        var scanCacheStore = provider.GetRequiredService<ITrackScanCacheStore>();
+
+        // Assert
+        Assert.IsType<JsonTrackRepository>(trackRepo);
+        Assert.Same(trackRepo, scanCacheStore);
+    }
 }

@@ -764,10 +764,14 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
                 if (token.IsCancellationRequested) return;
 
                 IReadOnlyList<Track> persistedTracks;
+                IReadOnlyDictionary<TrackId, DateTime> persistedLastWriteTimesUtc;
                 try
                 {
                     persistedTracks = await _libraryService
                         .GetPersistedTracksAsync(token)
+                        .ConfigureAwait(false);
+                    persistedLastWriteTimesUtc = await _libraryService
+                        .GetPersistedFileLastWriteTimesUtcAsync(token)
                         .ConfigureAwait(false);
                 }
                 catch (OperationCanceledException)
@@ -777,6 +781,7 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
                 catch
                 {
                     persistedTracks = Array.Empty<Track>();
+                    persistedLastWriteTimesUtc = new Dictionary<TrackId, DateTime>();
                 }
 
                 if (token.IsCancellationRequested) return;
@@ -826,21 +831,21 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
                             var tracksToAdd = new List<Track>(phase1Tracks.Count);
                             foreach (var cachedTrack in phase1Tracks)
                             {
-                                if (existingTracksByPath.TryAdd(cachedTrack.FilePath, cachedTrack))
+                                if (existingTracksByPath.TryAdd(cachedTrack.FilePath.Value, cachedTrack))
                                 {
                                     tracksToAdd.Add(cachedTrack);
                                     currentTracksSnapshot.Add(cachedTrack);
-                                    if (cachedTrack.FileLastWriteTimeUtc.HasValue)
+                                    if (persistedLastWriteTimesUtc.TryGetValue(cachedTrack.Id, out DateTime cachedWriteUtc))
                                     {
-                                        DateTime utc = cachedTrack.FileLastWriteTimeUtc.Value.ToUniversalTime();
-                                        _trackLastWriteTimes[cachedTrack.FilePath] = utc;
-                                        previousWriteTimes[cachedTrack.FilePath] = utc;
+                                        DateTime utc = cachedWriteUtc.ToUniversalTime();
+                                        _trackLastWriteTimes[cachedTrack.FilePath.Value] = utc;
+                                        previousWriteTimes[cachedTrack.FilePath.Value] = utc;
                                     }
 
                                     if (cachedTrack.FileSizeBytes.HasValue)
                                     {
-                                        _trackFileSizes[cachedTrack.FilePath] = cachedTrack.FileSizeBytes.Value;
-                                        previousFileSizes[cachedTrack.FilePath] = cachedTrack.FileSizeBytes.Value;
+                                        _trackFileSizes[cachedTrack.FilePath.Value] = cachedTrack.FileSizeBytes.Value;
+                                        previousFileSizes[cachedTrack.FilePath.Value] = cachedTrack.FileSizeBytes.Value;
                                     }
                                 }
                             }
@@ -958,10 +963,6 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
                         }
 
                         var parsed = _trackMetadataLoader(file);
-                        if (currentWriteTimes.TryGetValue(file, out DateTime parsedWriteUtc) && parsedWriteUtc != DateTime.MinValue)
-                        {
-                            parsed.FileLastWriteTimeUtc = parsedWriteUtc;
-                        }
                         if (currentFileSizes.TryGetValue(file, out long? parsedSize) && parsedSize.HasValue)
                         {
                             parsed.FileSizeBytes = parsedSize.Value;
@@ -1111,7 +1112,6 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
                         {
                             if (currentWriteTimes.TryGetValue(backfillPath, out DateTime writeUtc) && writeUtc != DateTime.MinValue)
                             {
-                                existingTrack.FileLastWriteTimeUtc = writeUtc;
                                 _trackLastWriteTimes[backfillPath] = writeUtc;
                             }
                             if (currentFileSizes.TryGetValue(backfillPath, out long? fileSize) && fileSize.HasValue)
@@ -1186,7 +1186,7 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
                 {
                     try
                     {
-                        await _libraryService.SyncLibraryTracksAsync(tracksSnapshot, token).ConfigureAwait(false);
+                        await _libraryService.SyncLibraryTracksAsync(tracksSnapshot, currentWriteTimes, token).ConfigureAwait(false);
                     }
                     catch (OperationCanceledException)
                     {
@@ -1234,13 +1234,14 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
             }
         }
 
+        var audioPath = AudioPath.Create(file);
         var track = new Track
         {
-            FilePath = file,
-            Title = Path.GetFileNameWithoutExtension(file),
+            FilePath = audioPath,
+            Title = audioPath.FileNameWithoutExtension,
             Artist = "Unknown Artist",
             Album = "Unknown Album",
-            ContentHash = FastAudioContentHashCalculator.Instance.ComputeHash(AudioPath.Create(file)),
+            ContentHash = FastAudioContentHashCalculator.Instance.ComputeHash(audioPath),
             IsAvailable = true
         };
 
@@ -1293,18 +1294,8 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
 
     private static bool IsPathUnderFolder(string filePath, string rootFolder)
     {
-        try
-        {
-            string fullFile = Path.GetFullPath(filePath);
-            string fullRoot = Path.GetFullPath(rootFolder)
-                .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
-                + Path.DirectorySeparatorChar;
-            return fullFile.StartsWith(fullRoot, StringComparison.OrdinalIgnoreCase);
-        }
-        catch
-        {
-            return false;
-        }
+        FolderPath? folder = FolderPath.TryCreate(rootFolder);
+        return folder.HasValue && folder.Value.ContainsPath(filePath);
     }
 
     private static void CopyTrackMetadata(Track source, Track destination)
@@ -1323,7 +1314,6 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
         destination.Format = source.Format;
         destination.IsLossless = source.IsLossless;
         destination.IsHiRes = source.IsHiRes;
-        destination.FileLastWriteTimeUtc = source.FileLastWriteTimeUtc;
         destination.FileSizeBytes = source.FileSizeBytes;
         destination.ContentHash = source.ContentHash;
         destination.IsAvailable = source.IsAvailable;

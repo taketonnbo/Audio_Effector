@@ -76,7 +76,7 @@ public partial class TrackPropertiesDialog : Window
         _fileSizeResolver = fileSizeResolver ?? ResolveFileSizeFromDisk;
         _clipboardWriter = clipboardWriter;
         _fileLocationOpener = fileLocationOpener;
-        _filePath = track.FilePath?.Trim() ?? string.Empty;
+        _filePath = track.FilePath.Value;
 
         InitializeComponent();
 

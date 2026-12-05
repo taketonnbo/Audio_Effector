@@ -312,4 +312,33 @@ public class TrackTests
         // Assert
         Assert.False(sut.IsSelected);
     }
+
+    /// <summary>
+    /// Track.FilePath が AudioPath 値オブジェクト型として保持され、Relocate で新しい AudioPath へ更新されること、
+    /// およびキャッシュ差分検知用の FileLastWriteTimeUtc プロパティがドメインエンティティに存在しないことを検証します。
+    /// </summary>
+    [Fact]
+    public void FilePathおよびキャッシュメタデータ分離_AudioPath型を保持しFileLastWriteTimeUtcが存在しないこと()
+    {
+        // Arrange
+        var initialPath = AudioPath.Create(@"C:\Music\Album1\track01.flac");
+        var movedPath = AudioPath.Create(@"C:\Music\Album2\track01_moved.flac");
+        var sut = new Track(
+            TrackId.New(),
+            initialPath,
+            "Track 01",
+            "Artist",
+            "Album",
+            TimeSpan.FromMinutes(3));
+        sut.MarkUnavailable();
+
+        // Act
+        sut.Relocate(movedPath);
+
+        // Assert
+        Assert.Equal(typeof(AudioPath), typeof(Track).GetProperty(nameof(Track.FilePath))?.PropertyType);
+        Assert.Null(typeof(Track).GetProperty("FileLastWriteTimeUtc"));
+        Assert.Equal(movedPath, sut.FilePath);
+        Assert.True(sut.IsAvailable);
+    }
 }

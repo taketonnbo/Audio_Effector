@@ -232,7 +232,7 @@ public sealed class LibraryStatsApplicationService
     {
         libraryTrackMap.TryGetValue(ev.TrackId, out Track? libraryTrack);
 
-        string filePath = libraryTrack?.FilePath ?? string.Empty;
+        string filePath = libraryTrack?.FilePath.Value ?? string.Empty;
         string title = ChooseNonEmpty(libraryTrack?.Title, null, UnknownTitleName);
         string artist = ChooseNonEmpty(libraryTrack?.Artist, null, UnknownArtistName);
         string album = ChooseNonEmpty(libraryTrack?.Album, null, UnknownAlbumName);
@@ -253,7 +253,7 @@ public sealed class LibraryStatsApplicationService
         var normalizedStats = positiveStats.Select(stat =>
         {
             libraryTrackMap.TryGetValue(stat.TrackId, out Track? libraryTrack);
-            string filePath = libraryTrack?.FilePath ?? string.Empty;
+            string filePath = libraryTrack?.FilePath.Value ?? string.Empty;
             string title = ChooseNonEmpty(libraryTrack?.Title, null, UnknownTitleName);
             string artist = ChooseNonEmpty(libraryTrack?.Artist, null, UnknownArtistName);
             string album = ChooseNonEmpty(libraryTrack?.Album, null, UnknownAlbumName);

@@ -763,7 +763,7 @@ public sealed class IpcPlaybackControlGateway : IPlaybackControlGateway
             StartTrackIndex: resolvedStartIndex,
             Shuffle: shuffle,
             Repeat: repeat,
-            TrackFilePaths: playableTracks.Select(t => t.FilePath).ToList(),
+            TrackFilePaths: playableTracks.Select(t => t.FilePath.Value).ToList(),
             SourceId: resolvedAlbum.Id.Value,
             SourceName: resolvedAlbum.Name);
 
@@ -855,7 +855,7 @@ public sealed class IpcPlaybackControlGateway : IPlaybackControlGateway
             StartTrackIndex: resolvedStartIndex,
             Shuffle: shuffle,
             Repeat: repeat,
-            TrackFilePaths: playableTracks.Select(t => t.FilePath).ToList(),
+            TrackFilePaths: playableTracks.Select(t => t.FilePath.Value).ToList(),
             SourceId: resolvedPlaylist.Id.Value,
             SourceName: resolvedPlaylist.Name);
 

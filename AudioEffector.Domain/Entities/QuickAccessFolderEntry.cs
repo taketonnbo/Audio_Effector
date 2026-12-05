@@ -1,5 +1,4 @@
-using System;
-using System.IO;
+using AudioEffector.Domain.ValueObjects;
 
 namespace AudioEffector.Domain.Entities;
 
@@ -23,7 +22,7 @@ public class QuickAccessFolderEntry
     /// </summary>
     public string DisplayName => !string.IsNullOrWhiteSpace(Name)
         ? Name.Trim()
-        : GetFallbackFolderName(Path);
+        : FolderPath.GetFallbackName(Path);
 
     /// <summary>
     /// 現在のインスタンスの複製を生成します
@@ -32,7 +31,7 @@ public class QuickAccessFolderEntry
     public QuickAccessFolderEntry Clone() => new()
     {
         Name = Name?.Trim() ?? string.Empty,
-        Path = NormalizeFolderPath(Path),
+        Path = FolderPath.Normalize(Path),
     };
 
     /// <summary>
@@ -40,49 +39,12 @@ public class QuickAccessFolderEntry
     /// </summary>
     /// <param name="folderPath">正規化対象のフォルダパス</param>
     /// <returns>正規化済みのフォルダパス（空白のみの場合は空文字）</returns>
-    public static string NormalizeFolderPath(string? folderPath)
-    {
-        if (string.IsNullOrWhiteSpace(folderPath))
-        {
-            return string.Empty;
-        }
-
-        string trimmed = folderPath.Trim();
-        string? root = System.IO.Path.GetPathRoot(trimmed);
-        if (!string.IsNullOrEmpty(root) && string.Equals(trimmed, root, StringComparison.OrdinalIgnoreCase))
-        {
-            return trimmed;
-        }
-
-        string stripped = trimmed.TrimEnd(System.IO.Path.DirectorySeparatorChar, System.IO.Path.AltDirectorySeparatorChar);
-        if (string.IsNullOrEmpty(stripped))
-        {
-            return trimmed;
-        }
-
-        // ドライブ指定子のみ（例: "C:"）になった場合はルート表記へ戻す
-        if (stripped.Length == 2 && stripped[1] == ':')
-        {
-            return stripped + System.IO.Path.DirectorySeparatorChar;
-        }
-
-        return stripped;
-    }
+    public static string NormalizeFolderPath(string? folderPath) => FolderPath.Normalize(folderPath);
 
     /// <summary>
     /// フォルダパスから既定の表示名（フォルダ末尾名）を抽出します
     /// </summary>
     /// <param name="folderPath">対象のフォルダパス</param>
     /// <returns>抽出されたフォルダ名（取得できない場合は正規化済みパス）</returns>
-    public static string GetFallbackFolderName(string? folderPath)
-    {
-        string normalized = NormalizeFolderPath(folderPath);
-        if (string.IsNullOrEmpty(normalized))
-        {
-            return string.Empty;
-        }
-
-        string fileName = System.IO.Path.GetFileName(normalized);
-        return string.IsNullOrWhiteSpace(fileName) ? normalized : fileName;
-    }
+    public static string GetFallbackFolderName(string? folderPath) => FolderPath.GetFallbackName(folderPath);
 }

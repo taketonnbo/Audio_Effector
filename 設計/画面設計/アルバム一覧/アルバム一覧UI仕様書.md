@@ -126,3 +126,4 @@
 - 共通スタイル同期（#751）: LibraryView.xaml のアルバム検索バーを SearchBoxBorderStyle / SearchBoxTextBoxStyle へ統一。
 - 共通スタイル同期（#752）: `LibraryView.xaml` の展開楽曲リスト列ヘッダを `ColumnHeaderTextStyle`、形式バッジを `FormatBadgeBorderStyle`（角丸 4 統一）へ統一。
 - 参照キー統一同期（#810）: `LibraryViewModel` のお気に入り照合・更新を `TrackId` ベースへ統一（UI レイアウト・操作仕様への変更なし）。
+- キャッシュ分離・値オブジェクト同期（#818）: `LibraryViewModel` のスキャンキャッシュ更新日時管理を `ITrackScanCacheStore` へ分離し、`Track.FilePath` の `AudioPath` 統一および `FolderPath` 配下判定へ移行（UI 仕様・キャッシュ性能への変更なし）。
