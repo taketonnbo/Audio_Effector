@@ -242,7 +242,7 @@ public sealed class StatsTools
         {
             cancellationToken.ThrowIfCancellationRequested();
 
-            ListeningStatsData snapshot = _listeningStatsService.GetAllStatsSnapshot();
+            ListeningStatsSnapshot snapshot = _listeningStatsService.GetAllStatsSnapshot();
             IReadOnlyList<Track> allTracks = await _trackRepository
                 .GetAllAsync(cancellationToken)
                 .ConfigureAwait(false)
@@ -276,7 +276,7 @@ public sealed class StatsTools
                 TotalListeningSeconds: Math.Round(totalListeningDuration.TotalSeconds, 3),
                 TotalListeningDurationString: StatsDtoFormatting.FormatDuration(totalListeningDuration),
                 RecordedTrackCount: positiveStats.Count,
-                PlayEventCount: snapshot.PlayEvents.Count,
+                PlayEventCount: snapshot.PlayRecords.Count,
                 LastPlayedAt: latestPlayedAt,
                 RecentTracks: recentTracks);
 

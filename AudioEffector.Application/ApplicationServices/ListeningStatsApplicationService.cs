@@ -7,6 +7,7 @@ using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using AudioEffector.Domain.Entities;
+using AudioEffector.Domain.ReadModels;
 using AudioEffector.Domain.Repositories;
 using AudioEffector.Domain.ValueObjects;
 
@@ -93,7 +94,7 @@ public sealed class ListeningStatsApplicationService : IDisposable
 
         if (updatedStat != null)
         {
-            StatsUpdated?.Invoke(updatedStat.Clone());
+            StatsUpdated?.Invoke(updatedStat);
         }
 
         return updatedStat;
@@ -113,7 +114,7 @@ public sealed class ListeningStatsApplicationService : IDisposable
 
         try
         {
-            return _repository.GetTrackStatAsync(trackId).GetAwaiter().GetResult()?.Clone();
+            return _repository.GetTrackStatAsync(trackId).GetAwaiter().GetResult();
         }
         catch (Exception ex) when (IsStorageUnavailable(ex))
         {
@@ -200,24 +201,25 @@ public sealed class ListeningStatsApplicationService : IDisposable
             .ThenByDescending(stat => stat.LastPlayedAt)
             .ThenBy(stat => stat.TrackId.Value)
             .Take(count)
-            .Select(stat => stat.Clone())
             .ToList();
     }
 
     /// <summary>
-    /// リスニング統計データ全体のスナップショットを取得します
+    /// リスニング統計データ全体の読み取り専用スナップショットを取得します
     /// </summary>
-    /// <returns>リスニング統計データ（取得失敗時は空データ）</returns>
-    public ListeningStatsData GetAllStatsSnapshot()
+    /// <returns>リスニング統計スナップショット（取得失敗時は空スナップショット）</returns>
+    public ListeningStatsSnapshot GetAllStatsSnapshot()
     {
         try
         {
-            return _repository.GetSnapshotAsync().GetAwaiter().GetResult();
+            IReadOnlyList<TrackListeningStat> trackStats = _repository.GetAllTrackStatsAsync().GetAwaiter().GetResult();
+            IReadOnlyList<TrackPlayRecord> playRecords = _repository.GetPlayRecordsAsync().GetAwaiter().GetResult();
+            return new ListeningStatsSnapshot(trackStats, playRecords);
         }
         catch (Exception ex) when (IsStorageUnavailable(ex))
         {
             Trace.TraceWarning($"リスニング統計スナップショットの取得に失敗しました: {ex.Message}");
-            return new ListeningStatsData();
+            return ListeningStatsSnapshot.Empty;
         }
     }
 
