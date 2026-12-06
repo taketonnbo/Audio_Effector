@@ -12,7 +12,7 @@ namespace AudioEffector.Presentation.ViewModels;
 
 /// <summary>
 /// Presentation 層の <see cref="MainViewModel.DeviceViewModel"/> を <see cref="ConnectedDeviceDescriptor"/> へ変換して
-/// <see cref="DataTransferApplicationService.CreateDeviceStorageClient"/> へ橋渡しし、
+/// <see cref="DeviceStorageClientFactory.CreateClient"/> へ橋渡しし、
 /// テスト差し替え用の <see cref="DeviceBrowserViewModel.IMtpDeviceClient"/> のみ最小アダプタで委譲する内部ブリッジ
 /// </summary>
 internal static class DeviceStorageClientBridge
@@ -77,7 +77,7 @@ internal static class DeviceStorageClientBridge
 
     /// <summary>
     /// 指定されたデバイス情報から <see cref="IDeviceStorageClient"/> を解決します。
-    /// 通常実行経路では <see cref="DataTransferApplicationService.CreateDeviceStorageClient"/>（Infrastructure 層のゲートウェイ実装）を利用し、
+    /// 通常実行経路では <see cref="DeviceStorageClientFactory.CreateClient"/>（Infrastructure 層のゲートウェイ実装）を利用し、
     /// テストでカスタム MTP クライアント解決関数が差し替えられた場合のみ最小アダプタへ委譲します。
     /// </summary>
     /// <param name="service">データ転送アプリケーションサービス</param>
@@ -104,7 +104,7 @@ internal static class DeviceStorageClientBridge
         }
 
         var descriptor = ToDescriptor(device);
-        var client = service.CreateDeviceStorageClient(descriptor);
+        var client = service.StorageClientFactory.CreateClient(descriptor);
         if (client != null)
         {
             return client;
