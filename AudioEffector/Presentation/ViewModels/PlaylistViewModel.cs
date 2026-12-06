@@ -1470,6 +1470,7 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
         }
 
         PlaylistUpdateResult? result;
+        BeginSelfUpdate(playlist.Id);
         try
         {
             result = _playlistService.RenamePlaylistAsync(playlist.Id, newName).GetAwaiter().GetResult();
@@ -1485,6 +1486,10 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
             ReportPersistenceFailure($"プレイリストの保存に失敗しました: {ex.Message}");
             GetOrCreatePlaylistItem(playlist).SyncFromModel();
             return false;
+        }
+        finally
+        {
+            EndSelfUpdate(playlist.Id);
         }
 
         playlist.Rename(result.Playlist.Name);
