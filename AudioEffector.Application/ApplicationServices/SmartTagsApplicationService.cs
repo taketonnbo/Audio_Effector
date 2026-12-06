@@ -44,17 +44,10 @@ public sealed class SmartTagsApplicationService
     }
 
     /// <summary>
-    /// タグ文字列を正規化します（前後空白トリム・先頭 # / ＃ 除去）
-    /// </summary>
-    /// <param name="rawTag">未正規化のタグ文字列</param>
-    /// <returns>正規化済みタグ名（無効時は空文字列）</returns>
-    public string NormalizeTag(string? rawTag) => TagName.Normalize(rawTag);
-
-    /// <summary>
     /// 指定された楽曲エンティティの <see cref="Track.Tags"/> をリポジトリの最新状態で同期（ハイドレーション）します
     /// </summary>
     /// <param name="track">同期対象の楽曲エンティティ</param>
-    public void HydrateTrackTags(Track? track)
+    internal void HydrateTrackTags(Track? track)
     {
         if (track == null || track.Id.Value == Guid.Empty)
         {
@@ -69,7 +62,7 @@ public sealed class SmartTagsApplicationService
     /// 指定された楽曲エンティティ一覧の <see cref="Track.Tags"/> をリポジトリの最新状態で一括同期（ハイドレーション）します
     /// </summary>
     /// <param name="tracks">同期対象の楽曲エンティティ一覧</param>
-    public void HydrateTracksTags(IEnumerable<Track>? tracks)
+    internal void HydrateTracksTags(IEnumerable<Track>? tracks)
     {
         if (tracks == null)
         {
@@ -80,7 +73,7 @@ public sealed class SmartTagsApplicationService
             .GetAllTagAssignmentsAsync()
             .GetAwaiter()
             .GetResult();
-        LibraryApplicationService.ApplyTags(assignments, tracks);
+        LibraryTrackStateHelper.ApplyTags(assignments, tracks);
     }
 
     /// <summary>
@@ -102,46 +95,16 @@ public sealed class SmartTagsApplicationService
     }
 
     /// <summary>
-    /// 指定された単一楽曲へカスタムタグを追加します
-    /// </summary>
-    /// <param name="trackId">対象楽曲のトラックID</param>
-    /// <param name="rawTag">追加するタグ文字列</param>
-    /// <returns>新規に追加された場合は true</returns>
-    public bool AddTagToTrack(TrackId trackId, string? rawTag)
-    {
-        if (trackId.Value == Guid.Empty)
-        {
-            return false;
-        }
-
-        return AddTagToTracks([trackId], rawTag) > 0;
-    }
-
-    /// <summary>
-    /// 指定された単一楽曲エンティティへカスタムタグを追加し、永続化と <see cref="Track.Tags"/> 同期を一貫して行います
-    /// </summary>
-    /// <param name="track">対象楽曲エンティティ</param>
-    /// <param name="rawTag">追加するタグ文字列</param>
-    /// <returns>新規に追加された場合は true</returns>
-    public bool AddTagToTrack(Track track, string? rawTag)
-    {
-        ArgumentNullException.ThrowIfNull(track);
-        bool added = AddTagToTrack(track.Id, rawTag);
-        if (added)
-        {
-            HydrateTrackTags(track);
-        }
-
-        return added;
-    }
-
-    /// <summary>
-    /// 指定された複数楽曲（アルバム全曲など）へカスタムタグを一括追加します
+    /// 指定された単一または複数楽曲（アルバム全曲など）へカスタムタグを追加し、任意で対象 <see cref="Track.Tags"/> を同期します
     /// </summary>
     /// <param name="trackIds">対象楽曲のトラックID一覧</param>
     /// <param name="rawTag">追加するタグ文字列</param>
+    /// <param name="tracksToHydrate">永続化成功後に <see cref="Track.Tags"/> を同期する対象トラック一覧（任意）</param>
     /// <returns>新規にタグが追加された楽曲数</returns>
-    public int AddTagToTracks(IEnumerable<TrackId>? trackIds, string? rawTag)
+    public int AddTagToTracks(
+        IEnumerable<TrackId>? trackIds,
+        string? rawTag,
+        IEnumerable<Track>? tracksToHydrate = null)
     {
         if (trackIds == null)
         {
@@ -166,6 +129,11 @@ public sealed class SmartTagsApplicationService
 
         if (addedCount > 0)
         {
+            if (tracksToHydrate != null)
+            {
+                HydrateTracksTags(tracksToHydrate);
+            }
+
             TagsChanged?.Invoke();
         }
 
@@ -173,74 +141,16 @@ public sealed class SmartTagsApplicationService
     }
 
     /// <summary>
-    /// 指定された複数楽曲エンティティへカスタムタグを一括追加し、永続化と <see cref="Track.Tags"/> 同期を一貫して行います
-    /// </summary>
-    /// <param name="tracks">対象楽曲エンティティ一覧</param>
-    /// <param name="rawTag">追加するタグ文字列</param>
-    /// <returns>新規にタグが追加された楽曲数</returns>
-    public int AddTagToTracks(IEnumerable<Track>? tracks, string? rawTag)
-    {
-        if (tracks == null)
-        {
-            return 0;
-        }
-
-        List<Track> validTracks = tracks.Where(t => t != null && t.Id.Value != Guid.Empty).ToList();
-        if (validTracks.Count == 0)
-        {
-            return 0;
-        }
-
-        int addedCount = AddTagToTracks(validTracks.Select(t => t.Id), rawTag);
-        if (addedCount > 0)
-        {
-            HydrateTracksTags(validTracks);
-        }
-
-        return addedCount;
-    }
-
-    /// <summary>
-    /// 指定された単一楽曲からカスタムタグを削除します
-    /// </summary>
-    /// <param name="trackId">対象楽曲のトラックID</param>
-    /// <param name="rawTag">削除するタグ文字列</param>
-    /// <returns>削除された場合は true</returns>
-    public bool RemoveTagFromTrack(TrackId trackId, string? rawTag)
-    {
-        if (trackId.Value == Guid.Empty)
-        {
-            return false;
-        }
-
-        return RemoveTagFromTracks([trackId], rawTag) > 0;
-    }
-
-    /// <summary>
-    /// 指定された単一楽曲エンティティからカスタムタグを削除し、永続化と <see cref="Track.Tags"/> 同期を一貫して行います
-    /// </summary>
-    /// <param name="track">対象楽曲エンティティ</param>
-    /// <param name="rawTag">削除するタグ文字列</param>
-    /// <returns>削除された場合は true</returns>
-    public bool RemoveTagFromTrack(Track track, string? rawTag)
-    {
-        ArgumentNullException.ThrowIfNull(track);
-        bool removed = RemoveTagFromTrack(track.Id, rawTag);
-        if (removed)
-        {
-            HydrateTrackTags(track);
-        }
-
-        return removed;
-    }
-
-    /// <summary>
-    /// 指定された複数楽曲（アルバム全曲など）からカスタムタグを一括削除します
+    /// 指定された単一または複数楽曲（アルバム全曲など）からカスタムタグを削除し、任意で対象 <see cref="Track.Tags"/> を同期します
     /// </summary>
     /// <param name="trackIds">対象楽曲のトラックID一覧</param>
     /// <param name="rawTag">削除するタグ文字列</param>
+    /// <param name="tracksToHydrate">永続化成功後に <see cref="Track.Tags"/> を同期する対象トラック一覧（任意）</param>
     /// <returns>タグが削除された楽曲数</returns>
-    public int RemoveTagFromTracks(IEnumerable<TrackId>? trackIds, string? rawTag)
+    public int RemoveTagFromTracks(
+        IEnumerable<TrackId>? trackIds,
+        string? rawTag,
+        IEnumerable<Track>? tracksToHydrate = null)
     {
         if (trackIds == null)
         {
@@ -265,35 +175,12 @@ public sealed class SmartTagsApplicationService
 
         if (removedCount > 0)
         {
+            if (tracksToHydrate != null)
+            {
+                HydrateTracksTags(tracksToHydrate);
+            }
+
             TagsChanged?.Invoke();
-        }
-
-        return removedCount;
-    }
-
-    /// <summary>
-    /// 指定された複数楽曲エンティティからカスタムタグを一括削除し、永続化と <see cref="Track.Tags"/> 同期を一貫して行います
-    /// </summary>
-    /// <param name="tracks">対象楽曲エンティティ一覧</param>
-    /// <param name="rawTag">削除するタグ文字列</param>
-    /// <returns>タグが削除された楽曲数</returns>
-    public int RemoveTagFromTracks(IEnumerable<Track>? tracks, string? rawTag)
-    {
-        if (tracks == null)
-        {
-            return 0;
-        }
-
-        List<Track> validTracks = tracks.Where(t => t != null && t.Id.Value != Guid.Empty).ToList();
-        if (validTracks.Count == 0)
-        {
-            return 0;
-        }
-
-        int removedCount = RemoveTagFromTracks(validTracks.Select(t => t.Id), rawTag);
-        if (removedCount > 0)
-        {
-            HydrateTracksTags(validTracks);
         }
 
         return removedCount;
@@ -529,37 +416,6 @@ public sealed class SmartTagsApplicationService
         }
 
         return shuffled;
-    }
-
-    /// <summary>
-    /// 選択中タグと一致モードから、スマートミックス用の再生リスト名を生成します
-    /// （単一: #Chill / AND: #Chill &amp; #Night / OR: #Chill | #Night）
-    /// </summary>
-    /// <param name="selectedTags">選択されているタグ名一覧</param>
-    /// <param name="matchMode">複数タグの一致判定モード</param>
-    /// <returns>記号付き再生リスト名（タグ未選択時は空文字列）</returns>
-    public string BuildSmartMixPlaylistName(
-        IEnumerable<string>? selectedTags,
-        TagMatchMode matchMode)
-    {
-        if (selectedTags == null)
-        {
-            return string.Empty;
-        }
-
-        List<TagName> normalizedTags = NormalizeDistinctTags(selectedTags);
-        if (normalizedTags.Count == 0)
-        {
-            return string.Empty;
-        }
-
-        if (normalizedTags.Count == 1)
-        {
-            return $"#{normalizedTags[0].Value}";
-        }
-
-        string separator = matchMode == TagMatchMode.And ? " & " : " | ";
-        return string.Join(separator, normalizedTags.Select(tag => $"#{tag.Value}"));
     }
 
     private static List<TagName> NormalizeDistinctTags(IEnumerable<string> rawTags)

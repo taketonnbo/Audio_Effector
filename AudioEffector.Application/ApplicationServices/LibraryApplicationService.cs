@@ -64,74 +64,10 @@ public class LibraryApplicationService
     /// </summary>
     /// <param name="cancellationToken">キャンセレーショントークン</param>
     /// <returns>お気に入りエントリの読み取り専用リスト</returns>
-    public async Task<IReadOnlyList<FavoriteTrackEntry>> GetFavoriteEntriesAsync(CancellationToken cancellationToken = default)
+    internal async Task<IReadOnlyList<FavoriteTrackEntry>> GetFavoriteEntriesAsync(CancellationToken cancellationToken = default)
     {
         return await _favoriteRepository.GetAllAsync(cancellationToken).ConfigureAwait(false)
             ?? Array.Empty<FavoriteTrackEntry>();
-    }
-
-    /// <summary>
-    /// お気に入りエントリ一覧とトラック一覧を <see cref="TrackId"/> で突き合わせて各トラックの <see cref="Track.IsFavorite"/> を更新し、
-    /// お気に入り登録順で一致したトラック一覧を返します
-    /// </summary>
-    /// <param name="entries">お気に入りエントリ一覧</param>
-    /// <param name="tracks">照合対象のトラック一覧</param>
-    /// <returns>お気に入り登録順に並んだ一致トラック一覧</returns>
-    public static IReadOnlyList<Track> ApplyFavorites(
-        IReadOnlyList<FavoriteTrackEntry> entries,
-        IReadOnlyList<Track> tracks)
-    {
-        ArgumentNullException.ThrowIfNull(entries);
-        ArgumentNullException.ThrowIfNull(tracks);
-
-        if (tracks.Count == 0)
-        {
-            return Array.Empty<Track>();
-        }
-
-        var favoriteIds = new HashSet<TrackId>(entries.Count);
-        foreach (var entry in entries)
-        {
-            if (entry != null && entry.TrackId.Value != Guid.Empty)
-            {
-                favoriteIds.Add(entry.TrackId);
-            }
-        }
-
-        var tracksById = new Dictionary<TrackId, Track>(tracks.Count);
-        foreach (var track in tracks)
-        {
-            if (track == null)
-            {
-                continue;
-            }
-
-            bool isFavorite = favoriteIds.Contains(track.Id);
-            track.SetFavorite(isFavorite);
-            if (isFavorite)
-            {
-                tracksById.TryAdd(track.Id, track);
-            }
-        }
-
-        if (tracksById.Count == 0)
-        {
-            return Array.Empty<Track>();
-        }
-
-        var matched = new List<Track>(tracksById.Count);
-        var added = new HashSet<TrackId>(tracksById.Count);
-        foreach (var entry in entries)
-        {
-            if (entry != null &&
-                added.Add(entry.TrackId) &&
-                tracksById.TryGetValue(entry.TrackId, out var matchedTrack))
-            {
-                matched.Add(matchedTrack);
-            }
-        }
-
-        return matched;
     }
 
     /// <summary>
@@ -140,44 +76,14 @@ public class LibraryApplicationService
     /// <param name="tracks">照合対象のトラック一覧</param>
     /// <param name="cancellationToken">キャンセレーショントークン</param>
     /// <returns>お気に入り登録順に並んだ一致トラック一覧</returns>
-    public async Task<IReadOnlyList<Track>> ReconcileFavoritesAsync(
+    internal async Task<IReadOnlyList<Track>> ReconcileFavoritesAsync(
         IReadOnlyList<Track> tracks,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(tracks);
 
         var entries = await GetFavoriteEntriesAsync(cancellationToken).ConfigureAwait(false);
-        return ApplyFavorites(entries, tracks);
-    }
-
-    /// <summary>
-    /// タグ割り当て辞書とトラック一覧を <see cref="TrackId"/> で突き合わせて各トラックの <see cref="Track.Tags"/> を同期（ハイドレーション）します
-    /// </summary>
-    /// <param name="tagAssignments">楽曲IDごとのタグ名一覧辞書</param>
-    /// <param name="tracks">同期対象のトラック一覧</param>
-    public static void ApplyTags(
-        IReadOnlyDictionary<TrackId, IReadOnlyList<TagName>> tagAssignments,
-        IEnumerable<Track> tracks)
-    {
-        ArgumentNullException.ThrowIfNull(tagAssignments);
-        ArgumentNullException.ThrowIfNull(tracks);
-
-        foreach (Track track in tracks)
-        {
-            if (track == null || track.Id.Value == Guid.Empty)
-            {
-                continue;
-            }
-
-            if (tagAssignments.TryGetValue(track.Id, out IReadOnlyList<TagName>? tags) && tags.Count > 0)
-            {
-                track.ReplaceTags(tags);
-            }
-            else
-            {
-                track.ReplaceTags(Array.Empty<TagName>());
-            }
-        }
+        return LibraryTrackStateHelper.ApplyFavorites(entries, tracks);
     }
 
     /// <summary>
@@ -186,7 +92,7 @@ public class LibraryApplicationService
     /// <param name="tracks">同期対象のトラック一覧</param>
     /// <param name="cancellationToken">キャンセレーショントークン</param>
     /// <returns>非同期処理タスク</returns>
-    public async Task ReconcileTagsAsync(
+    internal async Task ReconcileTagsAsync(
         IEnumerable<Track> tracks,
         CancellationToken cancellationToken = default)
     {
@@ -200,17 +106,17 @@ public class LibraryApplicationService
         IReadOnlyDictionary<TrackId, IReadOnlyList<TagName>> assignments = await _tagRepository
             .GetAllTagAssignmentsAsync(cancellationToken)
             .ConfigureAwait(false);
-        ApplyTags(assignments, tracks);
+        LibraryTrackStateHelper.ApplyTags(assignments, tracks);
     }
 
     /// <summary>
-    /// 指定されたフォルダから再帰的に音声ファイルをスキャンし、ライブラリに登録します
+    /// 指定されたフォルダから再帰的に音声ファイルをスキャンし、ライブラリに登録します（内部検証・互換用）
     /// </summary>
     /// <param name="folderPath">スキャン対象のフォルダパス</param>
     /// <param name="progress">進捗通知（0.0〜1.0）</param>
     /// <param name="cancellationToken">キャンセレーショントークン</param>
     /// <returns>スキャン・登録された全トラックのリスト</returns>
-    public async Task<IReadOnlyList<Track>> ScanFolderAsync(
+    internal async Task<IReadOnlyList<Track>> ScanFolderAsync(
         string folderPath,
         IProgress<double>? progress = null,
         CancellationToken cancellationToken = default)
@@ -852,7 +758,7 @@ public class LibraryApplicationService
     /// </summary>
     /// <param name="cancellationToken">キャンセレーショントークン。</param>
     /// <returns>トラックIDをキーとする最終更新日時（UTC）マップ（ストア未構成時は空マップ）。</returns>
-    public async Task<IReadOnlyDictionary<TrackId, DateTime>> GetPersistedFileLastWriteTimesUtcAsync(
+    internal async Task<IReadOnlyDictionary<TrackId, DateTime>> GetPersistedFileLastWriteTimesUtcAsync(
         CancellationToken cancellationToken = default)
     {
         if (_trackScanCacheStore is null)
@@ -872,7 +778,7 @@ public class LibraryApplicationService
     /// <param name="preClaimedIds">差分スキャン対象外だが既に別パスで維持されている既存 TrackId 集合（任意）。</param>
     /// <param name="cancellationToken">キャンセレーショントークン。</param>
     /// <returns>同一性解決済みのトラック一覧。</returns>
-    public async Task<IReadOnlyList<Track>> ResolveTrackIdentitiesAsync(
+    internal async Task<IReadOnlyList<Track>> ResolveTrackIdentitiesAsync(
         IReadOnlyList<Track> candidates,
         IReadOnlySet<TrackId>? preClaimedIds = null,
         CancellationToken cancellationToken = default)
@@ -953,17 +859,6 @@ public class LibraryApplicationService
     }
 
     /// <summary>
-    /// キーワードでライブラリ内のトラックを検索します
-    /// </summary>
-    /// <param name="keyword">検索キーワード</param>
-    /// <param name="cancellationToken">キャンセレーショントークン</param>
-    /// <returns>一致したトラックのリスト</returns>
-    public async Task<IReadOnlyList<Track>> SearchTracksAsync(string keyword, CancellationToken cancellationToken = default)
-    {
-        return await _trackRepository.SearchAsync(keyword, cancellationToken).ConfigureAwait(false);
-    }
-
-    /// <summary>
     /// キーワード・メタデータフィルタ・お気に入り条件およびページネーションを指定してライブラリ内のトラックを検索します。
     /// お気に入りリポジトリとの最新照合（読み取り専用）を行い、各トラックの <see cref="Track.IsFavorite"/> を反映します。
     /// </summary>
@@ -1006,7 +901,7 @@ public class LibraryApplicationService
 
         // お気に入り永続化データ（favorites.json）を正本として最新の IsFavorite 状態をメモリ上で反映する（読み取り専用のため書き込みは行わない）
         var favoriteEntries = await GetFavoriteEntriesAsync(cancellationToken).ConfigureAwait(false);
-        var matchedFavorites = ApplyFavorites(favoriteEntries, allTracks);
+        var matchedFavorites = LibraryTrackStateHelper.ApplyFavorites(favoriteEntries, allTracks);
         await ReconcileTagsAsync(allTracks, cancellationToken).ConfigureAwait(false);
         var favoriteTrackIds = matchedFavorites
             .Select(t => t.Id)
@@ -1071,29 +966,16 @@ public class LibraryApplicationService
     }
 
     /// <summary>
-    /// ファイルパスからリポジトリ登録済みのトラックのみを取得します（ディスクからのメタデータ抽出フォールバックは行いません）。
-    /// </summary>
-    /// <param name="filePath">対象オーディオファイルのパス。</param>
-    /// <param name="cancellationToken">キャンセレーショントークン。</param>
-    /// <returns>登録済みトラック（未登録の場合は <see langword="null"/>）。</returns>
-    public async Task<Track?> GetRegisteredTrackByPathAsync(string filePath, CancellationToken cancellationToken = default)
-    {
-        if (string.IsNullOrWhiteSpace(filePath))
-        {
-            return null;
-        }
-
-        var audioPath = AudioPath.Create(filePath);
-        return await _trackRepository.GetByPathAsync(audioPath, cancellationToken).ConfigureAwait(false);
-    }
-
-    /// <summary>
-    /// ファイルパスからトラックを取得します。未登録の場合はファイルのメタデータを読み込みます。
+    /// ファイルパスからトラックを取得します。未登録時かつ <paramref name="includeUnregisteredFallback"/> が有効な場合はファイルのメタデータを読み込みます。
     /// </summary>
     /// <param name="filePath">対象オーディオファイルのパス</param>
+    /// <param name="includeUnregisteredFallback">リポジトリ未登録時にディスクからメタデータを抽出する場合は <see langword="true"/></param>
     /// <param name="cancellationToken">キャンセレーショントークン</param>
-    /// <returns>取得したトラック。ファイルを解決できない場合はnull</returns>
-    public async Task<Track?> GetTrackByPathAsync(string filePath, CancellationToken cancellationToken = default)
+    /// <returns>取得したトラック。ファイルを解決できない場合は <see langword="null"/></returns>
+    public async Task<Track?> GetTrackByPathAsync(
+        string filePath,
+        bool includeUnregisteredFallback = true,
+        CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(filePath))
         {
@@ -1102,7 +984,12 @@ public class LibraryApplicationService
 
         var audioPath = AudioPath.Create(filePath);
         var track = await _trackRepository.GetByPathAsync(audioPath, cancellationToken).ConfigureAwait(false);
-        return track ?? await _metadataExtractor.ExtractMetadataAsync(audioPath, cancellationToken).ConfigureAwait(false);
+        if (track is not null || !includeUnregisteredFallback)
+        {
+            return track;
+        }
+
+        return await _metadataExtractor.ExtractMetadataAsync(audioPath, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -1170,7 +1057,7 @@ public class LibraryApplicationService
         if (query.IncludeTracks)
         {
             var favoriteEntries = await GetFavoriteEntriesAsync(cancellationToken).ConfigureAwait(false);
-            ApplyFavorites(favoriteEntries, allTracks);
+            LibraryTrackStateHelper.ApplyFavorites(favoriteEntries, allTracks);
             await ReconcileTagsAsync(allTracks, cancellationToken).ConfigureAwait(false);
         }
 
@@ -1232,7 +1119,7 @@ public class LibraryApplicationService
 
         // お気に入り永続化データ（favorites.json）を正本として全曲で読み取り専用照合を行い、最新の IsFavorite を反映する
         var favoriteEntries = await GetFavoriteEntriesAsync(cancellationToken).ConfigureAwait(false);
-        ApplyFavorites(favoriteEntries, tracks);
+        LibraryTrackStateHelper.ApplyFavorites(favoriteEntries, tracks);
         await ReconcileTagsAsync(tracks, cancellationToken).ConfigureAwait(false);
         var resolvedIdentities = AlbumGroupingResolver.ResolveAndApply(tracks);
 
@@ -1299,33 +1186,6 @@ public class LibraryApplicationService
     }
 
     /// <summary>
-    /// 指定されたトラックIDのお気に入り状態を切り替えます
-    /// </summary>
-    /// <param name="trackId">トラックID</param>
-    /// <param name="cancellationToken">キャンセレーショントークン</param>
-    /// <returns>切り替え後のトラック（存在しない場合はnull）</returns>
-    public async Task<Track?> ToggleFavoriteAsync(TrackId trackId, CancellationToken cancellationToken = default)
-    {
-        var track = await _trackRepository.GetByIdAsync(trackId, cancellationToken).ConfigureAwait(false);
-        if (track == null) return null;
-
-        bool newFavoriteState = !track.IsFavorite;
-        if (newFavoriteState)
-        {
-            await _favoriteRepository.AddAsync(track.Id, cancellationToken).ConfigureAwait(false);
-        }
-        else
-        {
-            await _favoriteRepository.RemoveAsync(track.Id, cancellationToken).ConfigureAwait(false);
-        }
-
-        track.SetFavorite(newFavoriteState);
-        await _trackRepository.SaveAsync(track, cancellationToken).ConfigureAwait(false);
-
-        return track;
-    }
-
-    /// <summary>
     /// 指定されたトラック ID のお気に入り状態を冪等に設定し、リポジトリへ永続化します。
     /// すでに期待する状態である場合はリポジトリへの書き込みを行わず <see langword="false"/> を返します。
     /// </summary>
@@ -1359,30 +1219,23 @@ public class LibraryApplicationService
     }
 
     /// <summary>
-    /// 指定されたトラックのお気に入り状態を冪等に設定し、リポジトリへ永続化します。
-    /// すでに期待する状態である場合はリポジトリへの書き込みを行わず <see langword="false"/> を返します。
+    /// お気に入りに登録されているエントリ一覧およびトラック一覧を取得します。
     /// </summary>
-    /// <param name="track">対象トラック。</param>
-    /// <param name="isFavorite">設定するお気に入り状態（<see langword="true"/>: 登録 / <see langword="false"/>: 解除）。</param>
-    /// <param name="cancellationToken">キャンセレーショントークン。</param>
-    /// <returns>実際に状態が変化した場合は <see langword="true"/>、すでに期待状態だった場合は <see langword="false"/>。</returns>
-    public async Task<bool> SetFavoriteStateAsync(Track track, bool isFavorite, CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(track);
-
-        bool changed = await SetFavoriteStateAsync(track.Id, isFavorite, cancellationToken).ConfigureAwait(false);
-        track.SetFavorite(isFavorite);
-        return changed;
-    }
-
-    /// <summary>
-    /// お気に入りに登録されているすべてのトラックを取得します
-    /// </summary>
+    /// <param name="includeTracks">ライブラリ内の利用可能トラックとの照合・解決結果を含める場合は <see langword="true"/>、エントリ一覧のみ取得する場合は <see langword="false"/></param>
     /// <param name="cancellationToken">キャンセレーショントークン</param>
-    /// <returns>お気に入りトラックのリスト</returns>
-    public async Task<IReadOnlyList<Track>> GetFavoritesAsync(CancellationToken cancellationToken = default)
+    /// <returns>お気に入りトラック一覧および永続エントリ一覧を含む取得結果</returns>
+    public async Task<LibraryFavoriteTracksResult> GetFavoritesAsync(
+        bool includeTracks = true,
+        CancellationToken cancellationToken = default)
     {
+        var entries = await GetFavoriteEntriesAsync(cancellationToken).ConfigureAwait(false);
+        if (!includeTracks)
+        {
+            return new LibraryFavoriteTracksResult(Array.Empty<Track>(), entries);
+        }
+
         var allTracks = await _trackRepository.GetAvailableAsync(cancellationToken).ConfigureAwait(false);
-        return await ReconcileFavoritesAsync(allTracks, cancellationToken).ConfigureAwait(false);
+        var matched = LibraryTrackStateHelper.ApplyFavorites(entries, allTracks);
+        return new LibraryFavoriteTracksResult(matched, entries);
     }
 }
