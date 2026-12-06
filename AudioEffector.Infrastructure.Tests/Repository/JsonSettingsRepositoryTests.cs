@@ -6,6 +6,8 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Threading;
 using System.Threading.Tasks;
+using AudioEffector.Application.Common;
+using AudioEffector.Application.Settings;
 using AudioEffector.Domain.Enums;
 using AudioEffector.Infrastructure.Repository;
 using Xunit;
@@ -395,17 +397,15 @@ public sealed class JsonSettingsRepositoryTests : IDisposable
             dataDirectoryProvider,
             JsonFileLockHelper.Default);
 
-        var settingsToSave = new AudioEffector.Domain.Entities.AppSettings
-        {
-            ShuffleSettings = new AudioEffector.Domain.ValueObjects.ShuffleSettings
+        var settingsToSave = AudioEffector.Domain.Entities.AppSettings.Default.WithPlayback(p => p.WithShuffleSettings(
+            new AudioEffector.Domain.ValueObjects.ShuffleSettings
             {
                 Mode = AudioEffector.Domain.Enums.ShuffleMode.Probabilistic,
                 ArtistAffinity = -0.6,
                 AlbumAffinity = 0.2,
                 YearAffinity = -0.4,
                 PlayCountBalance = 0.8,
-            }
-        };
+            }));
 
         // Act（保存→別インスタンスで再読込）
         sut.SaveSettings(settingsToSave);
@@ -426,10 +426,10 @@ public sealed class JsonSettingsRepositoryTests : IDisposable
         var legacyRestored = legacyService.LoadSettings();
 
         // Assert
-        Assert.Equal(settingsToSave.ShuffleSettings, restored.ShuffleSettings);
-        Assert.NotNull(legacyRestored.ShuffleSettings);
-        Assert.True(legacyRestored.ShuffleSettings.IsDefault);
-        Assert.Equal(0.5f, legacyRestored.Volume);
+        Assert.Equal(settingsToSave.Playback.ShuffleSettings, restored.Playback.ShuffleSettings);
+        Assert.NotNull(legacyRestored.Playback.ShuffleSettings);
+        Assert.True(legacyRestored.Playback.ShuffleSettings.IsDefault);
+        Assert.Equal(0.5f, legacyRestored.Playback.Volume.Value);
     }
 
     /// <summary>
@@ -459,6 +459,7 @@ public sealed class JsonSettingsRepositoryTests : IDisposable
 
         // Act (数値形式の読み込み)
         AudioEffector.Domain.Entities.AppSettings restoredFromNumeric;
+        SystemAppSettings restoredSystemFromNumeric;
         using (var repo = CreateSut())
         using (var service = new AudioEffector.Application.ApplicationServices.SettingsApplicationService(
             repo,
@@ -466,13 +467,14 @@ public sealed class JsonSettingsRepositoryTests : IDisposable
             JsonFileLockHelper.Default))
         {
             restoredFromNumeric = service.LoadSettings();
+            restoredSystemFromNumeric = service.LoadSystemSettings();
         }
 
         // Assert (数値形式)
-        Assert.Equal(AudioOutputMode.WasapiExclusive, restoredFromNumeric.AudioOutputMode);
-        Assert.Equal(DsdOutputMode.DoP, restoredFromNumeric.DsdOutputMode);
-        Assert.Equal(McpLaunchMode.Normal, restoredFromNumeric.McpDefaultLaunchMode);
-        Assert.Equal(ShuffleMode.Probabilistic, restoredFromNumeric.ShuffleSettings.Mode);
+        Assert.Equal(AudioOutputMode.WasapiExclusive, restoredFromNumeric.Playback.AudioOutputMode);
+        Assert.Equal(DsdOutputMode.DoP, restoredFromNumeric.Playback.DsdOutputMode);
+        Assert.Equal(McpLaunchMode.Normal, restoredSystemFromNumeric.McpDefaultLaunchMode);
+        Assert.Equal(ShuffleMode.Probabilistic, restoredFromNumeric.Playback.ShuffleSettings.Mode);
 
         // Arrange: 文字列形式で記述された settings.json（JsonStringEnumConverter 互換）
         string stringJson = """
@@ -486,8 +488,9 @@ public sealed class JsonSettingsRepositoryTests : IDisposable
             }
             """;
         // Act (文字列形式のデシリアライズ + SettingsApplicationService での保存・再読込)
-        var restoredFromString = JsonSerializer.Deserialize<AudioEffector.Domain.Entities.AppSettings>(stringJson, StringEnumJsonOptions);
-        Assert.NotNull(restoredFromString);
+        var parsedFromString = SettingsFileDocument.Parse(stringJson);
+        var restoredFromString = parsedFromString.ToDomainSettings();
+        var restoredSystemFromString = parsedFromString.ToSystemSettings();
 
         using (var saveRepo = CreateSut())
         using (var saveService = new AudioEffector.Application.ApplicationServices.SettingsApplicationService(
@@ -495,10 +498,12 @@ public sealed class JsonSettingsRepositoryTests : IDisposable
             dataDirectoryProvider,
             JsonFileLockHelper.Default))
         {
-            saveService.SaveSettings(restoredFromString!);
+            saveService.SaveSettings(restoredFromString);
+            saveService.SaveSystemSettings(restoredSystemFromString);
         }
 
         AudioEffector.Domain.Entities.AppSettings roundTripped;
+        SystemAppSettings roundTrippedSystem;
         using (var verifyRepo = CreateSut())
         using (var verifyService = new AudioEffector.Application.ApplicationServices.SettingsApplicationService(
             verifyRepo,
@@ -506,18 +511,19 @@ public sealed class JsonSettingsRepositoryTests : IDisposable
             JsonFileLockHelper.Default))
         {
             roundTripped = verifyService.LoadSettings();
+            roundTrippedSystem = verifyService.LoadSystemSettings();
         }
 
         // Assert (文字列形式およびラウンドトリップ)
-        Assert.Equal(AudioOutputMode.WaveOut, restoredFromString!.AudioOutputMode);
-        Assert.Equal(DsdOutputMode.DoP, restoredFromString.DsdOutputMode);
-        Assert.Equal(McpLaunchMode.Normal, restoredFromString.McpDefaultLaunchMode);
-        Assert.Equal(ShuffleMode.Probabilistic, restoredFromString.ShuffleSettings.Mode);
+        Assert.Equal(AudioOutputMode.WaveOut, restoredFromString.Playback.AudioOutputMode);
+        Assert.Equal(DsdOutputMode.DoP, restoredFromString.Playback.DsdOutputMode);
+        Assert.Equal(McpLaunchMode.Normal, restoredSystemFromString.McpDefaultLaunchMode);
+        Assert.Equal(ShuffleMode.Probabilistic, restoredFromString.Playback.ShuffleSettings.Mode);
 
-        Assert.Equal(AudioOutputMode.WaveOut, roundTripped.AudioOutputMode);
-        Assert.Equal(DsdOutputMode.DoP, roundTripped.DsdOutputMode);
-        Assert.Equal(McpLaunchMode.Normal, roundTripped.McpDefaultLaunchMode);
-        Assert.Equal(ShuffleMode.Probabilistic, roundTripped.ShuffleSettings.Mode);
+        Assert.Equal(AudioOutputMode.WaveOut, roundTripped.Playback.AudioOutputMode);
+        Assert.Equal(DsdOutputMode.DoP, roundTripped.Playback.DsdOutputMode);
+        Assert.Equal(McpLaunchMode.Normal, roundTrippedSystem.McpDefaultLaunchMode);
+        Assert.Equal(ShuffleMode.Probabilistic, roundTripped.Playback.ShuffleSettings.Mode);
     }
 
     private static List<string> DeserializeList(string? json)

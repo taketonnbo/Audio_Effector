@@ -341,22 +341,23 @@ public sealed class JsonRepositoryConcurrencyAndDiTests : IDisposable
         // Act
         if (hasPreset)
         {
-            sut.SaveSettings(new AppSettings { Volume = 0.35f });
+            sut.SaveSettings(AppSettings.Default.WithPlayback(p => p.WithVolume(0.35f)));
             Assert.Equal("legacy", await sut.GetSettingAsync<string>("CustomPreset"));
         }
         await sut.SaveSettingAsync("CustomPreset", "updated");
         using var secondRepository = new JsonSettingsRepository(path);
         using var second = new SettingsApplicationService(secondRepository, directory, JsonFileLockHelper.Default);
         await Task.WhenAll(
-            Task.Run(() => sut.UpdateSettings(settings => settings.AutoStart = true)),
-            second.UpdateSettingsAsync(settings => settings.AudioBufferSizeMs = 240));
+            Task.Run(() => sut.UpdateSystemSettings(settings => settings.WithAutoStart(true))),
+            second.UpdateSettingsAsync(settings => settings.WithPlayback(p => p.WithAudioBufferSizeMs(240))));
 
         // Assert
         var saved = await second.LoadSettingsAsync();
-        Assert.Equal(0.35f, saved.Volume);
-        Assert.Equal(!hasPreset, saved.StartMinimized);
-        Assert.True(saved.AutoStart);
-        Assert.Equal(240, saved.AudioBufferSizeMs);
+        var savedSystem = await second.LoadSystemSettingsAsync();
+        Assert.Equal(0.35f, saved.Playback.Volume.Value);
+        Assert.Equal(!hasPreset, savedSystem.StartMinimized);
+        Assert.True(savedSystem.AutoStart);
+        Assert.Equal(240, saved.Playback.AudioBufferSizeMs);
         Assert.Equal("updated", await second.GetSettingAsync<string>("CustomPreset"));
     }
 
@@ -442,7 +443,7 @@ public sealed class JsonRepositoryConcurrencyAndDiTests : IDisposable
         await recentRepo.RecordPlayedAsync(sampleTrack.Id, DateTime.UtcNow);
         await tagRepo.AddTagAsync(sampleTrack.Id, TagName.From("DiTag"));
 
-        var appSettings = new AppSettings { Volume = 0.77f };
+        var appSettings = AppSettings.Default.WithPlayback(p => p.WithVolume(0.77f));
         await settingsService.SaveSettingsAsync(appSettings);
         AppSettings reloadedSettings = await settingsService.LoadSettingsAsync();
 
@@ -456,7 +457,7 @@ public sealed class JsonRepositoryConcurrencyAndDiTests : IDisposable
         Assert.True(File.Exists(Path.Combine(customDir, "ListeningStats.json")));
         Assert.True(File.Exists(Path.Combine(customDir, "TrackTags.json")));
         Assert.True(File.Exists(Path.Combine(customDir, "settings.json")));
-        Assert.Equal(0.77f, reloadedSettings.Volume, precision: 3);
+        Assert.Equal(0.77f, reloadedSettings.Playback.Volume.Value, precision: 3);
     }
 
     /// <summary>
@@ -497,16 +498,16 @@ public sealed class JsonRepositoryConcurrencyAndDiTests : IDisposable
 
         // Act
         AppSettings initial = sut.LoadSettings();
-        await sut.UpdateSettingsAsync(settings => settings.HasAcceptedLrcCopyrightGuideline = true);
+        await sut.UpdateSettingsAsync(settings => settings.WithLrcGeneration(lrc => lrc.WithHasAcceptedCopyrightGuideline(true)));
 
         using var reloadRepo = new JsonSettingsRepository(path);
         using var reloadService = new SettingsApplicationService(reloadRepo, directory, JsonFileLockHelper.Default);
         AppSettings reloaded = await reloadService.LoadSettingsAsync();
 
         // Assert
-        Assert.False(initial.HasAcceptedLrcCopyrightGuideline);
-        Assert.True(reloaded.HasAcceptedLrcCopyrightGuideline);
-        Assert.Equal(0.65f, reloaded.Volume, precision: 2);
+        Assert.False(initial.LrcGeneration.HasAcceptedCopyrightGuideline);
+        Assert.True(reloaded.LrcGeneration.HasAcceptedCopyrightGuideline);
+        Assert.Equal(0.65f, reloaded.Playback.Volume.Value, precision: 2);
     }
 
     /// <summary>

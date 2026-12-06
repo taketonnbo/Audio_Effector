@@ -487,7 +487,7 @@ public sealed class DeviceBrowserViewModelTests
         Directory.CreateDirectory(tempRoot);
 
         var settingsService = new InMemorySettingsService();
-        settingsService.UpdateSettings(s => s.DeviceDefaultTransferFolders["FS:TEST_FALLBACK"] = deletedDir);
+        settingsService.UpdateSettings(s => s.WithDeviceTransfer(t => t.WithDeviceDefaultTransferFolder("FS:TEST_FALLBACK", deletedDir)));
         var albums = new ObservableCollection<AlbumItemViewModel>();
 
         try
@@ -602,7 +602,7 @@ public sealed class DeviceBrowserViewModelTests
         };
 
         var settingsService = new InMemorySettingsService();
-        settingsService.UpdateSettings(s => s.DeviceDefaultTransferFolders["FS:E:\\"] = @"E:\Music\");
+        settingsService.UpdateSettings(s => s.WithDeviceTransfer(t => t.WithDeviceDefaultTransferFolder("FS:E:\\", @"E:\Music\")));
         var albums = new ObservableCollection<AlbumItemViewModel>();
 
         using var sut = CreateSut(
@@ -639,7 +639,7 @@ public sealed class DeviceBrowserViewModelTests
         Directory.CreateDirectory(subDir);
 
         var settingsService = new InMemorySettingsService();
-        settingsService.UpdateSettings(s => s.DeviceDefaultTransferFolders["FS:NAV_TEST"] = Path.Combine(tempRoot, "Deleted"));
+        settingsService.UpdateSettings(s => s.WithDeviceTransfer(t => t.WithDeviceDefaultTransferFolder("FS:NAV_TEST", Path.Combine(tempRoot, "Deleted"))));
         var albums = new ObservableCollection<AlbumItemViewModel>();
 
         try
@@ -682,13 +682,14 @@ public sealed class DeviceBrowserViewModelTests
 
     private sealed class InMemorySettingsService : ISettingsService
     {
-        private AppSettings _settings = new();
+        private AppSettings _settings = AppSettings.Default;
+        private AudioEffector.Application.Settings.SystemAppSettings _systemSettings = AudioEffector.Application.Settings.SystemAppSettings.Default;
 
         public AppSettings LoadSettings() => _settings;
 
         public void SaveSettings(AppSettings settings) => _settings = settings;
 
-        public void UpdateSettings(Action<AppSettings> update) => update(_settings);
+        public void UpdateSettings(Func<AppSettings, AppSettings> update) => _settings = update(_settings);
 
         public Task<AppSettings> LoadSettingsAsync(CancellationToken cancellationToken = default) => Task.FromResult(_settings);
 
@@ -698,9 +699,29 @@ public sealed class DeviceBrowserViewModelTests
             return Task.CompletedTask;
         }
 
-        public Task UpdateSettingsAsync(Action<AppSettings> update, CancellationToken cancellationToken = default)
+        public Task UpdateSettingsAsync(Func<AppSettings, AppSettings> update, CancellationToken cancellationToken = default)
         {
-            update(_settings);
+            _settings = update(_settings);
+            return Task.CompletedTask;
+        }
+
+        public AudioEffector.Application.Settings.SystemAppSettings LoadSystemSettings() => _systemSettings;
+
+        public void SaveSystemSettings(AudioEffector.Application.Settings.SystemAppSettings settings) => _systemSettings = settings;
+
+        public Task<AudioEffector.Application.Settings.SystemAppSettings> LoadSystemSettingsAsync(CancellationToken cancellationToken = default) => Task.FromResult(_systemSettings);
+
+        public Task SaveSystemSettingsAsync(AudioEffector.Application.Settings.SystemAppSettings settings, CancellationToken cancellationToken = default)
+        {
+            _systemSettings = settings;
+            return Task.CompletedTask;
+        }
+
+        public void UpdateSystemSettings(Func<AudioEffector.Application.Settings.SystemAppSettings, AudioEffector.Application.Settings.SystemAppSettings> update) => _systemSettings = update(_systemSettings);
+
+        public Task UpdateSystemSettingsAsync(Func<AudioEffector.Application.Settings.SystemAppSettings, AudioEffector.Application.Settings.SystemAppSettings> update, CancellationToken cancellationToken = default)
+        {
+            _systemSettings = update(_systemSettings);
             return Task.CompletedTask;
         }
     }
@@ -723,7 +744,7 @@ public sealed class DeviceBrowserViewModelTests
         File.WriteAllText(sourceMp4, "original-mp4-bytes");
 
         var settingsService = new InMemorySettingsService();
-        settingsService.UpdateSettings(s => s.ConvertMp4ToM4a = true);
+        settingsService.UpdateSettings(s => s.WithDeviceTransfer(t => t.WithConvertMp4ToM4a(true)));
 
         var fakeTranscoder = new FakeAudioTranscodeService();
         var track = new TrackItemViewModel(new Track {
@@ -845,7 +866,7 @@ public sealed class DeviceBrowserViewModelTests
         File.WriteAllText(Path.Combine(existingAlbumDir, "02_AlreadyMp3.mp3"), "already-mp3");
 
         var settingsService = new InMemorySettingsService();
-        settingsService.UpdateSettings(s => s.ConvertFlacToMp3 = true);
+        settingsService.UpdateSettings(s => s.WithDeviceTransfer(t => t.WithConvertFlacToMp3(true)));
 
         var fakeTranscoder = new FakeAudioTranscodeService();
         var track1 = new TrackItemViewModel(new Track { Title = "HiRes", Artist = "Artist A", Album = "Album A", FilePath = sourceFlac });
@@ -1093,7 +1114,7 @@ public sealed class DeviceBrowserViewModelTests
         File.WriteAllText(otherSameNamePath, "other-flac-1");
 
         var settingsService = new InMemorySettingsService();
-        settingsService.UpdateSettings(s => s.ConvertFlacToMp3 = true);
+        settingsService.UpdateSettings(s => s.WithDeviceTransfer(t => t.WithConvertFlacToMp3(true)));
         var fakeTranscoder = new FakeAudioTranscodeService();
 
         var track1 = new TrackItemViewModel(new Track { Title = "Track 1", Artist = "M2U", Album = "DIVERSITY.", FilePath = flacPath1 }) { IsSelected = true };
@@ -1536,7 +1557,7 @@ public sealed class DeviceBrowserViewModelTests
             Assert.Equal("B", track2.Artist);
 
             // Act 3: FLAC→MP3 変換有効時も親フォルダが変わらず同一フォルダへ保存されること
-            settingsService.UpdateSettings(s => s.ConvertFlacToMp3 = true);
+            settingsService.UpdateSettings(s => s.WithDeviceTransfer(t => t.WithConvertFlacToMp3(true)));
             sut.CurrentDevicePath = mp3Dir;
             await sut.CheckDeviceAlbumsAsync();
             album.IsSelected = true;
@@ -1666,7 +1687,7 @@ public sealed class DeviceBrowserViewModelTests
         var fakeMtp = new FakeMtpDeviceClient();
         fakeMtp.AddDirectory(@"\Music");
         var settingsService = new InMemorySettingsService();
-        settingsService.UpdateSettings(s => s.ConvertFlacToMp3 = true);
+        settingsService.UpdateSettings(s => s.WithDeviceTransfer(t => t.WithConvertFlacToMp3(true)));
         var fakeTranscoder = new FakeAudioTranscodeService();
 
         var track1 = new TrackItemViewModel(new Track { Title = "Track 1", Artist = "A", AlbumArtist = "A", Album = "作品X", FilePath = flac1Path });
@@ -2664,14 +2685,12 @@ public sealed class DeviceBrowserViewModelTests
         }
 
         var settingsService = new InMemorySettingsService();
-        settingsService.UpdateSettings(s =>
-        {
-            s.ConvertMp4ToM4a = true;
-            s.ConvertFlacToMp3 = true;
-            s.TransferManualLrcFiles = enableManual;
-            s.TransferTextAlignedLrcFiles = enableTextAligned;
-            s.TransferTranscribedLrcFiles = enableTranscribed;
-        });
+        settingsService.UpdateSettings(s => s.WithDeviceTransfer(t => t
+            .WithConvertMp4ToM4a(true)
+            .WithConvertFlacToMp3(true)
+            .WithTransferManualLrcFiles(enableManual)
+            .WithTransferTextAlignedLrcFiles(enableTextAligned)
+            .WithTransferTranscribedLrcFiles(enableTranscribed)));
 
         var fakeMtp = new FakeMtpDeviceClient();
         fakeMtp.AddDirectory(@"\Music");
@@ -2792,7 +2811,7 @@ public sealed class DeviceBrowserViewModelTests
         var albums = new ObservableCollection<AlbumItemViewModel> { album };
 
         var settingsService = new InMemorySettingsService();
-        settingsService.UpdateSettings(s => s.TransferManualLrcFiles = true);
+        settingsService.UpdateSettings(s => s.WithDeviceTransfer(t => t.WithTransferManualLrcFiles(true)));
 
         // 1. MTP 経路で 1 曲目の .lrc アップロードのみ例外を投げる
         var fakeMtp = new FakeMtpDeviceClient();
@@ -2906,7 +2925,7 @@ public sealed class DeviceBrowserViewModelTests
         var albums = new ObservableCollection<AlbumItemViewModel> { album };
 
         var settingsService = new InMemorySettingsService();
-        settingsService.UpdateSettings(s => s.TransferManualLrcFiles = true);
+        settingsService.UpdateSettings(s => s.WithDeviceTransfer(t => t.WithTransferManualLrcFiles(true)));
         var lrcParser = new AudioEffector.Infrastructure.Lyrics.LrcParser();
 
         // MTP 実機同様に既存ファイルへの直接 UploadFile で例外を送出する設定で検証
@@ -3156,11 +3175,9 @@ public sealed class DeviceBrowserViewModelTests
         var albums = new ObservableCollection<AlbumItemViewModel> { album };
 
         var settingsService = new InMemorySettingsService();
-        settingsService.UpdateSettings(s =>
-        {
-            s.ConvertFlacToMp3 = true;
-            s.ConvertMp4ToM4a = true;
-        });
+        settingsService.UpdateSettings(s => s.WithDeviceTransfer(t => t
+            .WithConvertFlacToMp3(true)
+            .WithConvertMp4ToM4a(true)));
 
         var transcodeService = new FakeAudioTranscodeService();
         var device = new MainViewModel.DeviceViewModel
@@ -3242,12 +3259,10 @@ public sealed class DeviceBrowserViewModelTests
         var albums = new ObservableCollection<AlbumItemViewModel> { album };
 
         var settingsService = new InMemorySettingsService();
-        settingsService.UpdateSettings(s =>
-        {
+        settingsService.UpdateSettings(s => s.WithDeviceTransfer(t => t
             // 設定が ON でも対象拡張子（.flac / .mp4）が無ければ変換確認は不要
-            s.ConvertFlacToMp3 = true;
-            s.ConvertMp4ToM4a = true;
-        });
+            .WithConvertFlacToMp3(true)
+            .WithConvertMp4ToM4a(true)));
 
         var device = new MainViewModel.DeviceViewModel
         {
@@ -3315,7 +3330,7 @@ public sealed class DeviceBrowserViewModelTests
         var albums = new ObservableCollection<AlbumItemViewModel> { album };
 
         var settingsService = new InMemorySettingsService();
-        settingsService.UpdateSettings(s => s.ConvertFlacToMp3 = true);
+        settingsService.UpdateSettings(s => s.WithDeviceTransfer(t => t.WithConvertFlacToMp3(true)));
 
         var device = new MainViewModel.DeviceViewModel
         {
@@ -3464,7 +3479,7 @@ public sealed class DeviceBrowserViewModelTests
         var albums = new ObservableCollection<AlbumItemViewModel> { album };
 
         var settingsService = new InMemorySettingsService();
-        settingsService.UpdateSettings(s => s.ConvertFlacToMp3 = true);
+        settingsService.UpdateSettings(s => s.WithDeviceTransfer(t => t.WithConvertFlacToMp3(true)));
 
         using var secondTrackStarted = new ManualResetEventSlim(false);
         string? secondTempDir = null;
@@ -3665,7 +3680,7 @@ public sealed class DeviceBrowserViewModelTests
         var albums = new ObservableCollection<AlbumItemViewModel> { album };
 
         var settingsService = new InMemorySettingsService();
-        settingsService.UpdateSettings(s => s.ConvertFlacToMp3 = true);
+        settingsService.UpdateSettings(s => s.WithDeviceTransfer(t => t.WithConvertFlacToMp3(true)));
 
         using var started = new ManualResetEventSlim(false);
         var transcoder = new CallbackAudioTranscodeService(async (sourcePath, options, ct) =>

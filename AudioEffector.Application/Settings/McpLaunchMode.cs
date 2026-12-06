@@ -1,4 +1,4 @@
-namespace AudioEffector.Domain.Enums;
+namespace AudioEffector.Application.Settings;
 
 /// <summary>
 /// MCP ツール経由でアプリを起動する際の既定起動モード

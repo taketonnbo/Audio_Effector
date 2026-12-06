@@ -797,7 +797,7 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
         Playlist = playlistViewModel;
         AppSettings? initialSettings = _settingsService.LoadSettings();
         UiSettings? initialUiSettings = _uiSettingsService.LoadSettings();
-        _currentLibraryPath = initialSettings?.LastLibraryPath;
+        _currentLibraryPath = initialSettings?.Library.LastLibraryPath?.Value;
         _albumArtSize = initialUiSettings != null && Enum.IsDefined(initialUiSettings.AlbumArtSize)
             ? initialUiSettings.AlbumArtSize
             : AlbumArtGridSize.Medium;
@@ -872,7 +872,7 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
     {
         string? targetFolder = !string.IsNullOrWhiteSpace(CurrentLibraryPath)
             ? CurrentLibraryPath
-            : _settingsService.LoadSettings()?.LastLibraryPath;
+            : _settingsService.LoadSettings()?.Library.LastLibraryPath?.Value;
         return LoadLibraryAsync(targetFolder, cancellationToken);
     }
 
@@ -887,8 +887,9 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
         if (string.IsNullOrWhiteSpace(rootFolder))
         {
             var settings = _settingsService.LoadSettings();
-            rootFolder = !string.IsNullOrWhiteSpace(settings?.LastLibraryPath)
-                ? settings.LastLibraryPath
+            string? savedLibraryPath = settings?.Library.LastLibraryPath?.Value;
+            rootFolder = !string.IsNullOrWhiteSpace(savedLibraryPath)
+                ? savedLibraryPath
                 : CurrentLibraryPath;
         }
 
@@ -912,7 +913,7 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
         ScanProgress = 0.0;
         IsLoading = true;
 
-        bool detectModified = _settingsService.LoadSettings()?.DetectMetadataChangesOnRescan ?? false;
+        bool detectModified = _settingsService.LoadSettings()?.Library.DetectMetadataChangesOnRescan ?? false;
 
         Dictionary<string, Track> existingTracksByPath = new(StringComparer.OrdinalIgnoreCase);
         Dictionary<string, DateTime> previousWriteTimes = new(StringComparer.OrdinalIgnoreCase);

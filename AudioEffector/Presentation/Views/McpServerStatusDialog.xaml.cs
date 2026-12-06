@@ -6,8 +6,7 @@ using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Shapes;
-using AudioEffector.Domain.Entities;
-using AudioEffector.Domain.Enums;
+using AudioEffector.Application.Settings;
 using AudioEffector.Presentation.Services;
 
 namespace AudioEffector.Presentation.Views;

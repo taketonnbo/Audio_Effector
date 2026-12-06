@@ -51,10 +51,10 @@
 
 - **EQ ON/OFF バイパストグル**: `IsEqualizerEnabled` に双方向バインドし、OFF（`BYPASS`）時は各バンドのスライダー値を保持したまま DSP フィルターを完全バイパスする。選択状態は `DarkNeonCyanBrush` / `InverseTextForegroundBrush` で強調し、`MultiTrigger` によりホバー時の選択ハイライト上書きを防止する。また、タイトルバー右上の EQ 状態チップ（`HeaderStatusText`: `"EQ ON"` / `"EQ OFF"`、`HeaderStatusToolTip`: 現在プリセット名を含む、`ToggleBypassCommand`）ともリアルタイムに双方向同期する（#678）。
 - **A/B 比較・コピー**: インメモリの 2 スロット（`A` / `B`）を切り替えて即時 DSP 反映し、`A→B` / `B→A` で 10 バンドゲインを複製する。
-- **PREAMP / Auto Gain / Limiter / ピークメーター**: `PreampDb`（`-12`〜`+12 dB`）、`IsAutoGainEnabled`（全バンド最大正ゲインに応じて `-maxGain` へ自動減衰）、`IsLimiterEnabled`（閾値超過時のソフトクリッピング）、および `OutputPeakLevel`（`0.0`〜`1.0`）・`IsClipping`（`CLIP` 赤色バッジ）を提供する。バイパス・プリアンプ・Auto Gain・Limiter の状態は `AppSettings` へ永続化・起動時復元される。
+- **PREAMP / Auto Gain / Limiter / ピークメーター**: `PreampDb`（`-12`〜`+12 dB`）、`IsAutoGainEnabled`（全バンド最大正ゲインに応じて `-maxGain` へ自動減衰）、`IsLimiterEnabled`（閾値超過時のソフトクリッピング）、および `OutputPeakLevel`（`0.0`〜`1.0`）・`IsClipping`（`CLIP` 赤色バッジ）を提供する。バイパス・プリアンプ・Auto Gain・Limiter の状態は `AppSettings.Equalizer`（`EqualizerSettings`）へ不変更新・永続化・起動時復元される。
 - 各バンドの縦スライダー（`NeonVerticalSliderStyle`）の `Gain` 範囲は `-10`〜`+10 dB`。
-- 右側のマスター音量スライダー（`NeonVolumeSliderStyle`、充填色 `#008B8B`）の範囲は `0.0`〜`1.0` で、`AppSettings.Volume` と双方向同期・永続化される。
-- プリセット `ComboBox` は `EqualizerApplicationService.GetPresetsAsync` により組み込みプリセットおよび `presets.json` に保存されたカスタムプリセットを表示し、選択中のプリセット名は `AppSettings.LastUsedEffectPreset` に保存・起動時復元される（自動切替ルール設定ダイアログの候補一覧は `SmartTagsApplicationService.GetAllTagNamesAsync` および `LibraryApplicationService.GetPersistedTracksAsync` 経由で取得し、リポジトリ直接依存を持たない、#837）。
+- 右側のマスター音量スライダー（`NeonVolumeSliderStyle`、充填色 `#008B8B`）の範囲は `0.0`〜`1.0` で、`AppSettings.Playback.Volume` と双方向同期・永続化される。
+- プリセット `ComboBox` は `EqualizerApplicationService.GetPresetsAsync` により組み込みプリセットおよび `presets.json` に保存されたカスタムプリセットを表示し、選択中のプリセット名は `AppSettings.Equalizer.LastUsedEffectPreset` に保存・起動時復元される（自動切替ルール設定ダイアログの候補一覧は `SmartTagsApplicationService.GetAllTagNamesAsync` および `LibraryApplicationService.GetPersistedTracksAsync` 経由で取得し、リポジトリ直接依存を持たない、#837）。
 
 ## 6. アニメーションとインタラクション
 

@@ -452,7 +452,7 @@ public class DataTransferApplicationService
 
         try
         {
-            var folders = _settingsService.LoadSettings()?.DeviceDefaultTransferFolders;
+            var folders = _settingsService.LoadSettings()?.DeviceTransfer.DeviceDefaultTransferFolders;
             if (folders == null || folders.Count == 0)
             {
                 return string.Empty;
@@ -493,9 +493,7 @@ public class DataTransferApplicationService
         }
 
         _settingsService?.UpdateSettings(settings =>
-        {
-            settings.DeviceDefaultTransferFolders[deviceKey] = folderPath;
-        });
+            settings.WithDeviceTransfer(t => t.WithDeviceDefaultTransferFolder(deviceKey, folderPath)));
     }
 
     /// <summary>
@@ -510,19 +508,7 @@ public class DataTransferApplicationService
         }
 
         _settingsService?.UpdateSettings(settings =>
-        {
-            if (settings.DeviceDefaultTransferFolders.Remove(deviceKey))
-            {
-                return;
-            }
-
-            string? matchedKey = settings.DeviceDefaultTransferFolders.Keys
-                .FirstOrDefault(k => string.Equals(k, deviceKey, StringComparison.OrdinalIgnoreCase));
-            if (matchedKey != null)
-            {
-                settings.DeviceDefaultTransferFolders.Remove(matchedKey);
-            }
-        });
+            settings.WithDeviceTransfer(t => t.WithDeviceDefaultTransferFolder(deviceKey, null)));
     }
 
     /// <summary>
@@ -1323,7 +1309,7 @@ public class DataTransferApplicationService
     {
         try
         {
-            string? libraryPath = _settingsService?.LoadSettings()?.LastLibraryPath;
+            string? libraryPath = _settingsService?.LoadSettings()?.Library.LastLibraryPath?.Value;
             if (!string.IsNullOrWhiteSpace(libraryPath) && _fileSystemService.DirectoryExists(libraryPath))
             {
                 return libraryPath;
@@ -1352,7 +1338,7 @@ public class DataTransferApplicationService
 
         try
         {
-            string? libraryPath = _settingsService.LoadSettings()?.LastLibraryPath;
+            string? libraryPath = _settingsService.LoadSettings()?.Library.LastLibraryPath?.Value;
             if (string.IsNullOrWhiteSpace(libraryPath))
             {
                 return false;
@@ -1716,8 +1702,8 @@ public class DataTransferApplicationService
 
             var transcodeOptions = new AudioTranscodeOptions
             {
-                ConvertMp4ToM4a = settings.ConvertMp4ToM4a,
-                ConvertFlacToMp3 = settings.ConvertFlacToMp3
+                ConvertMp4ToM4a = settings.DeviceTransfer.ConvertMp4ToM4a,
+                ConvertFlacToMp3 = settings.DeviceTransfer.ConvertFlacToMp3
             };
             var lrcTransferOptions = LrcTransferOptions.FromSettings(settings);
             return (transcodeOptions, lrcTransferOptions);

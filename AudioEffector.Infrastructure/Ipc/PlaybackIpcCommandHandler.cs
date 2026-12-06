@@ -1801,11 +1801,11 @@ public sealed class PlaybackIpcCommandHandler : IAppIpcCommandHandler
         if (hasPreamp)
         {
             float preamp = request.PreampDb!.Value;
-            if (!float.IsFinite(preamp) || preamp < AppSettings.MinEqualizerPreampDb || preamp > AppSettings.MaxEqualizerPreampDb)
+            if (!float.IsFinite(preamp) || preamp < EqualizerSettings.MinPreampDb || preamp > EqualizerSettings.MaxPreampDb)
             {
                 return AppIpcResponse.Failure(
                     AppIpcErrorCodes.INVALID_PARAMETER,
-                    $"preampDb は {AppSettings.MinEqualizerPreampDb:F1}〜{AppSettings.MaxEqualizerPreampDb:F1} dB の範囲で指定してください。");
+                    $"preampDb は {EqualizerSettings.MinPreampDb:F1}〜{EqualizerSettings.MaxPreampDb:F1} dB の範囲で指定してください。");
             }
         }
 

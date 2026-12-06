@@ -5,6 +5,7 @@ using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
 using AudioEffector.Application.ApplicationServices;
+using AudioEffector.Application.Settings;
 using AudioEffector.Domain.Entities;
 using AudioEffector.Domain.Enums;
 using AudioEffector.Domain.Repositories;
@@ -755,12 +756,13 @@ public sealed class SettingsDialogTests
         {
             // Arrange
             using var listener = new BindingErrorTraceListener();
-            var persistedSettings = new AppSettings();
+            var persistedSystemSettings = SystemAppSettings.Default;
             var settingsServiceMock = new Mock<ISettingsService>();
-            settingsServiceMock.Setup(s => s.LoadSettings()).Returns(new AppSettings());
+            settingsServiceMock.Setup(s => s.LoadSettings()).Returns(AppSettings.Default);
+            settingsServiceMock.Setup(s => s.LoadSystemSettings()).Returns(() => persistedSystemSettings);
             settingsServiceMock
-                .Setup(s => s.UpdateSettings(It.IsAny<Action<AppSettings>>()))
-                .Callback<Action<AppSettings>>(update => update(persistedSettings));
+                .Setup(s => s.UpdateSystemSettings(It.IsAny<Func<SystemAppSettings, SystemAppSettings>>()))
+                .Callback<Func<SystemAppSettings, SystemAppSettings>>(update => persistedSystemSettings = update(persistedSystemSettings));
             var audioServiceMock = new Mock<IAudioService>();
             var vm = new SettingsViewModel(settingsServiceMock.Object, audioServiceMock.Object);
             vm.SelectedCategory = "一般";
@@ -782,7 +784,7 @@ public sealed class SettingsDialogTests
 
             // Assert
             Assert.Equal("通常画面で起動", vm.SelectedMcpLaunchMode);
-            Assert.Equal(McpLaunchMode.Normal, persistedSettings.McpDefaultLaunchMode);
+            Assert.Equal(McpLaunchMode.Normal, persistedSystemSettings.McpDefaultLaunchMode);
             Assert.Contains("launch_app", noteTextBlock.Text);
             Assert.False(listener.HasErrors, $"バインディングエラーが発生しました: {string.Join("; ", listener.Errors)}");
         });
@@ -932,8 +934,8 @@ public sealed class SettingsDialogTests
             var settingsServiceMock = new Mock<ISettingsService>();
             settingsServiceMock.Setup(s => s.LoadSettings()).Returns(() => storedSettings);
             settingsServiceMock
-                .Setup(s => s.UpdateSettings(It.IsAny<Action<AppSettings>>()))
-                .Callback<Action<AppSettings>>(update => update(storedSettings));
+                .Setup(s => s.UpdateSettings(It.IsAny<Func<AppSettings, AppSettings>>()))
+                .Callback<Func<AppSettings, AppSettings>>(update => storedSettings = update(storedSettings));
             var audioServiceMock = new Mock<IAudioService>();
             var vm = new SettingsViewModel(settingsServiceMock.Object, audioServiceMock.Object);
             vm.SelectedCategory = "エフェクト・再生";
@@ -964,7 +966,7 @@ public sealed class SettingsDialogTests
 
             // Assert 1: 表示および永続化が更新されること
             Assert.Equal("-0.4s", displayText.Text);
-            Assert.Equal(-0.4, storedSettings.LrcDefaultOffsetSeconds);
+            Assert.Equal(-0.4, storedSettings.LrcGeneration.DefaultOffsetSeconds);
             Assert.True(resetButton.Command.CanExecute(null));
 
             // Act 2: リセット
@@ -973,7 +975,7 @@ public sealed class SettingsDialogTests
 
             // Assert 2: 0.0s に戻りバインディングエラーがないこと
             Assert.Equal("+0.0s", displayText.Text);
-            Assert.Equal(0.0, storedSettings.LrcDefaultOffsetSeconds);
+            Assert.Equal(0.0, storedSettings.LrcGeneration.DefaultOffsetSeconds);
             Assert.False(listener.HasErrors, $"バインディングエラーが発生しました: {string.Join("; ", listener.Errors)}");
         });
     }
@@ -1063,22 +1065,19 @@ public sealed class SettingsDialogTests
         {
             // Arrange
             using var listener = new BindingErrorTraceListener();
-            var storedSettings = new AppSettings
+            var storedSettings = AppSettings.Default.WithPlayback(p => p.WithShuffleSettings(new ShuffleSettings
             {
-                ShuffleSettings = new ShuffleSettings
-                {
-                    Mode = ShuffleMode.Probabilistic,
-                    ArtistAffinity = -0.6,
-                    AlbumAffinity = 0.3,
-                    YearAffinity = 0.8,
-                    PlayCountBalance = -0.4,
-                }
-            };
+                Mode = ShuffleMode.Probabilistic,
+                ArtistAffinity = -0.6,
+                AlbumAffinity = 0.3,
+                YearAffinity = 0.8,
+                PlayCountBalance = -0.4,
+            }));
             var settingsServiceMock = new Mock<ISettingsService>();
             settingsServiceMock.Setup(s => s.LoadSettings()).Returns(() => storedSettings);
             settingsServiceMock
-                .Setup(s => s.UpdateSettings(It.IsAny<Action<AppSettings>>()))
-                .Callback<Action<AppSettings>>(update => update(storedSettings));
+                .Setup(s => s.UpdateSettings(It.IsAny<Func<AppSettings, AppSettings>>()))
+                .Callback<Func<AppSettings, AppSettings>>(update => storedSettings = update(storedSettings));
             var audioServiceMock = new Mock<IAudioService>();
             var vm = new SettingsViewModel(settingsServiceMock.Object, audioServiceMock.Object);
             vm.SelectedCategory = "エフェクト・再生";

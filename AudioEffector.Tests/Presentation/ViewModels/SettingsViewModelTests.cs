@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using AudioEffector.Application.ApplicationServices;
+using AudioEffector.Application.Settings;
 using AudioEffector.Domain.Entities;
 using AudioEffector.Domain.ValueObjects;
 using AudioEffector.Domain.Enums;
@@ -21,27 +22,30 @@ namespace AudioEffector.Tests.Presentation.ViewModels;
 /// </summary>
 public class SettingsViewModelTests
 {
-    private readonly AppSettings _persistedSettings = new();
+    private AppSettings _persistedSettings = AppSettings.Default;
+    private SystemAppSettings _persistedSystemSettings = SystemAppSettings.Default;
     private readonly UiSettings _persistedUiSettings = new();
     private readonly Mock<ISettingsService> _settingsServiceMock = new();
     private readonly Mock<IUiSettingsService> _uiSettingsServiceMock = new();
     private readonly Mock<IAudioService> _audioServiceMock = new();
-    private readonly AppSettings _initialSettings;
+    private AppSettings _initialSettings;
+    private SystemAppSettings _initialSystemSettings;
     private readonly UiSettings _initialUiSettings;
 
     public SettingsViewModelTests()
     {
-        _initialSettings = new AppSettings
-        {
-            Volume = 0.6f,
-            StartMinimized = false,
-            AudioBufferSizeMs = 200,
-            EnableNormalize = false
-        };
+        _initialSettings = AppSettings.Default.WithPlayback(p => p
+            .WithVolume(0.6f)
+            .WithAudioBufferSizeMs(200)
+            .WithEnableNormalize(false));
+        _initialSystemSettings = SystemAppSettings.Default.WithStartMinimized(false);
         _initialUiSettings = new UiSettings();
-        _settingsServiceMock.Setup(s => s.UpdateSettings(It.IsAny<Action<AppSettings>>()))
-            .Callback<Action<AppSettings>>(update => update(_persistedSettings));
-        _settingsServiceMock.Setup(s => s.LoadSettings()).Returns(_initialSettings);
+        _settingsServiceMock.Setup(s => s.UpdateSettings(It.IsAny<Func<AppSettings, AppSettings>>()))
+            .Callback<Func<AppSettings, AppSettings>>(update => _persistedSettings = update(_persistedSettings));
+        _settingsServiceMock.Setup(s => s.LoadSettings()).Returns(() => _initialSettings);
+        _settingsServiceMock.Setup(s => s.UpdateSystemSettings(It.IsAny<Func<SystemAppSettings, SystemAppSettings>>()))
+            .Callback<Func<SystemAppSettings, SystemAppSettings>>(update => _persistedSystemSettings = update(_persistedSystemSettings));
+        _settingsServiceMock.Setup(s => s.LoadSystemSettings()).Returns(() => _initialSystemSettings);
         _uiSettingsServiceMock.Setup(s => s.UpdateSettings(It.IsAny<Action<UiSettings>>()))
             .Callback<Action<UiSettings>>(update => update(_persistedUiSettings));
         _uiSettingsServiceMock.Setup(s => s.LoadSettings()).Returns(_initialUiSettings);
@@ -101,8 +105,8 @@ public class SettingsViewModelTests
 
         // Assert
         Assert.True(sut.StartMinimized);
-        Assert.True(_persistedSettings.StartMinimized == true);
-        _settingsServiceMock.Verify(s => s.UpdateSettings(It.IsAny<Action<AppSettings>>()), Times.Once);
+        Assert.True(_persistedSystemSettings.StartMinimized == true);
+        _settingsServiceMock.Verify(s => s.UpdateSystemSettings(It.IsAny<Func<SystemAppSettings, SystemAppSettings>>()), Times.Once);
     }
 
     /// <summary>
@@ -119,8 +123,8 @@ public class SettingsViewModelTests
 
         // Assert
         Assert.Equal(300, sut.SelectedBufferSize);
-        Assert.True(_persistedSettings.AudioBufferSizeMs == 300);
-        _settingsServiceMock.Verify(s => s.UpdateSettings(It.IsAny<Action<AppSettings>>()), Times.Once);
+        Assert.True(_persistedSettings.Playback.AudioBufferSizeMs == 300);
+        _settingsServiceMock.Verify(s => s.UpdateSettings(It.IsAny<Func<AppSettings, AppSettings>>()), Times.Once);
     }
 
     /// <summary>
@@ -137,8 +141,8 @@ public class SettingsViewModelTests
 
         // Assert
         Assert.True(sut.EnableNormalize);
-        Assert.True(_persistedSettings.EnableNormalize == true);
-        _settingsServiceMock.Verify(s => s.UpdateSettings(It.IsAny<Action<AppSettings>>()), Times.Once);
+        Assert.True(_persistedSettings.Playback.EnableNormalize == true);
+        _settingsServiceMock.Verify(s => s.UpdateSettings(It.IsAny<Func<AppSettings, AppSettings>>()), Times.Once);
     }
 
     /// <summary>
@@ -155,8 +159,8 @@ public class SettingsViewModelTests
 
         // Assert
         Assert.True(sut.DetectMetadataChangesOnRescan);
-        Assert.True(_persistedSettings.DetectMetadataChangesOnRescan == true);
-        _settingsServiceMock.Verify(s => s.UpdateSettings(It.IsAny<Action<AppSettings>>()), Times.Once);
+        Assert.True(_persistedSettings.Library.DetectMetadataChangesOnRescan == true);
+        _settingsServiceMock.Verify(s => s.UpdateSettings(It.IsAny<Func<AppSettings, AppSettings>>()), Times.Once);
     }
 
     /// <summary>
@@ -249,8 +253,8 @@ public class SettingsViewModelTests
         Assert.True(sut.ConvertMp4ToM4a);
         Assert.Contains(nameof(SettingsViewModel.ConvertMp4ToM4a), notified);
         Assert.Single(notified);
-        Assert.True(_persistedSettings.ConvertMp4ToM4a);
-        _settingsServiceMock.Verify(s => s.UpdateSettings(It.IsAny<Action<AppSettings>>()), Times.Once);
+        Assert.True(_persistedSettings.DeviceTransfer.ConvertMp4ToM4a);
+        _settingsServiceMock.Verify(s => s.UpdateSettings(It.IsAny<Func<AppSettings, AppSettings>>()), Times.Once);
     }
 
     /// <summary>
@@ -272,8 +276,8 @@ public class SettingsViewModelTests
         Assert.True(sut.ConvertFlacToMp3);
         Assert.Contains(nameof(SettingsViewModel.ConvertFlacToMp3), notified);
         Assert.Single(notified);
-        Assert.True(_persistedSettings.ConvertFlacToMp3);
-        _settingsServiceMock.Verify(s => s.UpdateSettings(It.IsAny<Action<AppSettings>>()), Times.Once);
+        Assert.True(_persistedSettings.DeviceTransfer.ConvertFlacToMp3);
+        _settingsServiceMock.Verify(s => s.UpdateSettings(It.IsAny<Func<AppSettings, AppSettings>>()), Times.Once);
     }
 
     /// <summary>
@@ -447,9 +451,9 @@ public class SettingsViewModelTests
 
         // Assert
         Assert.Equal("Debug", sut.SelectedLogLevel);
-        Assert.Equal("Debug", _persistedSettings.LogLevel);
+        Assert.Equal("Debug", _persistedSystemSettings.LogLevel);
         Assert.Single(notified, p => p == nameof(SettingsViewModel.SelectedLogLevel));
-        _settingsServiceMock.Verify(s => s.UpdateSettings(It.IsAny<Action<AppSettings>>()), Times.Once);
+        _settingsServiceMock.Verify(s => s.UpdateSystemSettings(It.IsAny<Func<SystemAppSettings, SystemAppSettings>>()), Times.Once);
         logManagerMock.Verify(m => m.ApplyConfiguration("Debug", null, true), Times.Once);
     }
 
@@ -460,7 +464,7 @@ public class SettingsViewModelTests
     public void SelectedLogLevel_起動時フォールバック後の変更時_無効な旧パスを再適用しないこと()
     {
         // Arrange
-        _initialSettings.LogDirectoryPath = @"Z:\DisconnectedDrive\Logs";
+        _initialSystemSettings = _initialSystemSettings.WithLogDirectoryPath(@"Z:\DisconnectedDrive\Logs");
         var logManagerMock = new Mock<AudioEffector.Application.Common.ILogConfigurationManager>();
         logManagerMock.SetupGet(m => m.AvailableLogLevels).Returns(["Trace", "Debug", "Info", "Warn", "Error", "Off"]);
         logManagerMock.SetupGet(m => m.DefaultLogDirectory).Returns(@"C:\App\logs");
@@ -544,7 +548,7 @@ public class SettingsViewModelTests
         Assert.Equal(defaultLogs, sut.LogDirectoryPath);
         Assert.False(sut.IsCustomLogDirectory);
         Assert.False(sut.ResetLogDirectoryCommand.CanExecute(null));
-        Assert.Null(_persistedSettings.LogDirectoryPath);
+        Assert.Null(_persistedSystemSettings.LogDirectoryPath);
     }
 
     /// <summary>
@@ -587,7 +591,7 @@ public class SettingsViewModelTests
         Assert.True(notifiedError);
         Assert.Equal(@"D:\ExistingCustomLogs", sut.LogDirectoryPath);
         Assert.True(sut.IsCustomLogDirectory);
-        _settingsServiceMock.Verify(s => s.UpdateSettings(It.IsAny<Action<AppSettings>>()), Times.Never);
+        _settingsServiceMock.Verify(s => s.UpdateSystemSettings(It.IsAny<Func<SystemAppSettings, SystemAppSettings>>()), Times.Never);
     }
 
     /// <summary>
@@ -639,11 +643,11 @@ public class SettingsViewModelTests
     public void LrcTransferSettings_各プロパティ変更時_即時永続化とPropertyChanged発火および同値スキップが行われること()
     {
         // Arrange
-        var persisted = new AppSettings();
-        _settingsServiceMock.Setup(s => s.LoadSettings()).Returns(new AppSettings());
+        var persisted = AppSettings.Default;
+        _settingsServiceMock.Setup(s => s.LoadSettings()).Returns(() => AppSettings.Default);
         _settingsServiceMock
-            .Setup(s => s.UpdateSettings(It.IsAny<Action<AppSettings>>()))
-            .Callback<Action<AppSettings>>(update => update(persisted));
+            .Setup(s => s.UpdateSettings(It.IsAny<Func<AppSettings, AppSettings>>()))
+            .Callback<Func<AppSettings, AppSettings>>(update => persisted = update(persisted));
 
         var sut = new SettingsViewModel(_settingsServiceMock.Object, _audioServiceMock.Object);
         var changedProps = new List<string>();
@@ -670,9 +674,9 @@ public class SettingsViewModelTests
         Assert.True(sut.TransferManualLrcFiles);
         Assert.True(sut.TransferTextAlignedLrcFiles);
         Assert.True(sut.TransferTranscribedLrcFiles);
-        Assert.True(persisted.TransferManualLrcFiles);
-        Assert.True(persisted.TransferTextAlignedLrcFiles);
-        Assert.True(persisted.TransferTranscribedLrcFiles);
+        Assert.True(persisted.DeviceTransfer.TransferManualLrcFiles);
+        Assert.True(persisted.DeviceTransfer.TransferTextAlignedLrcFiles);
+        Assert.True(persisted.DeviceTransfer.TransferTranscribedLrcFiles);
 
         Assert.Equal(
             [
@@ -681,7 +685,7 @@ public class SettingsViewModelTests
                 nameof(SettingsViewModel.TransferTranscribedLrcFiles),
             ],
             changedProps);
-        _settingsServiceMock.Verify(s => s.UpdateSettings(It.IsAny<Action<AppSettings>>()), Times.Exactly(3));
+        _settingsServiceMock.Verify(s => s.UpdateSettings(It.IsAny<Func<AppSettings, AppSettings>>()), Times.Exactly(3));
     }
 
     /// <summary>
@@ -934,8 +938,8 @@ public class SettingsViewModelTests
         Assert.True(sut.AutoPlayNextAlbum);
         Assert.Equal(new[] { nameof(SettingsViewModel.AutoPlayNextAlbum), nameof(SettingsViewModel.AutoPlayNextAlbum) }, notifiedProperties);
         Assert.Equal(new[] { false, true }, notifiedValues);
-        Assert.True(_persistedSettings.AutoPlayNextAlbum);
-        _settingsServiceMock.Verify(s => s.UpdateSettings(It.IsAny<Action<AppSettings>>()), Times.Exactly(2));
+        Assert.True(_persistedSettings.Playback.AutoPlayNextAlbum);
+        _settingsServiceMock.Verify(s => s.UpdateSettings(It.IsAny<Func<AppSettings, AppSettings>>()), Times.Exactly(2));
     }
 
     /// <summary>
@@ -946,12 +950,13 @@ public class SettingsViewModelTests
     public void SelectedMcpLaunchMode_変更時_設定サービスへ保存されPropertyChangedが発火すること()
     {
         // Arrange
-        var storedSettings = new AppSettings();
+        var storedSystemSettings = SystemAppSettings.Default;
         var settingsServiceMock = new Mock<ISettingsService>();
-        settingsServiceMock.Setup(s => s.LoadSettings()).Returns(() => storedSettings);
+        settingsServiceMock.Setup(s => s.LoadSettings()).Returns(AppSettings.Default);
+        settingsServiceMock.Setup(s => s.LoadSystemSettings()).Returns(() => storedSystemSettings);
         settingsServiceMock
-            .Setup(s => s.UpdateSettings(It.IsAny<Action<AppSettings>>()))
-            .Callback<Action<AppSettings>>(update => update(storedSettings));
+            .Setup(s => s.UpdateSystemSettings(It.IsAny<Func<SystemAppSettings, SystemAppSettings>>()))
+            .Callback<Func<SystemAppSettings, SystemAppSettings>>(update => storedSystemSettings = update(storedSystemSettings));
 
         var sut = new SettingsViewModel(settingsServiceMock.Object, _audioServiceMock.Object);
         var notifiedProperties = new List<string?>();
@@ -968,14 +973,14 @@ public class SettingsViewModelTests
 
         // Assert
         Assert.Equal("ミニプレイヤーで起動", sut.SelectedMcpLaunchMode);
-        Assert.Equal(McpLaunchMode.MiniPlayer, storedSettings.McpDefaultLaunchMode);
+        Assert.Equal(McpLaunchMode.MiniPlayer, storedSystemSettings.McpDefaultLaunchMode);
         Assert.Equal(
             new[] { nameof(SettingsViewModel.SelectedMcpLaunchMode), nameof(SettingsViewModel.SelectedMcpLaunchMode) },
             notifiedProperties);
-        settingsServiceMock.Verify(s => s.UpdateSettings(It.IsAny<Action<AppSettings>>()), Times.Exactly(2));
+        settingsServiceMock.Verify(s => s.UpdateSystemSettings(It.IsAny<Func<SystemAppSettings, SystemAppSettings>>()), Times.Exactly(2));
 
         // Arrange & Act: 初期設定が Normal の状態で再生成した場合に通常画面が選択されること
-        storedSettings.McpDefaultLaunchMode = McpLaunchMode.Normal;
+        storedSystemSettings = storedSystemSettings.WithMcpDefaultLaunchMode(McpLaunchMode.Normal);
         var normalInitialSut = new SettingsViewModel(settingsServiceMock.Object, _audioServiceMock.Object);
 
         // Assert
@@ -1204,21 +1209,21 @@ public class SettingsViewModelTests
         Assert.Equal("-0.4s", sut.LrcDefaultOffsetDisplayText);
         Assert.True(sut.CanResetLrcDefaultOffset);
         Assert.True(sut.ResetLrcDefaultOffsetCommand.CanExecute(null));
-        Assert.Equal(-0.4, _persistedSettings.LrcDefaultOffsetSeconds);
+        Assert.Equal(-0.4, _persistedSettings.LrcGeneration.DefaultOffsetSeconds);
         Assert.Contains(nameof(SettingsViewModel.LrcDefaultOffsetSeconds), notified);
         Assert.Contains(nameof(SettingsViewModel.LrcDefaultOffsetDisplayText), notified);
         Assert.Contains(nameof(SettingsViewModel.CanResetLrcDefaultOffset), notified);
 
         // Act 2: 上限超過および下限超過のクランプ
         sut.LrcDefaultOffsetSeconds = 25.0;
-        Assert.Equal(AppSettings.MaxLrcDefaultOffsetSeconds, sut.LrcDefaultOffsetSeconds);
+        Assert.Equal(LrcGenerationSettings.MaxDefaultOffsetSeconds, sut.LrcDefaultOffsetSeconds);
         Assert.Equal("+10.0s", sut.LrcDefaultOffsetDisplayText);
-        Assert.Equal(10.0, _persistedSettings.LrcDefaultOffsetSeconds);
+        Assert.Equal(10.0, _persistedSettings.LrcGeneration.DefaultOffsetSeconds);
 
         sut.LrcDefaultOffsetSeconds = -25.0;
-        Assert.Equal(AppSettings.MinLrcDefaultOffsetSeconds, sut.LrcDefaultOffsetSeconds);
+        Assert.Equal(LrcGenerationSettings.MinDefaultOffsetSeconds, sut.LrcDefaultOffsetSeconds);
         Assert.Equal("-10.0s", sut.LrcDefaultOffsetDisplayText);
-        Assert.Equal(-10.0, _persistedSettings.LrcDefaultOffsetSeconds);
+        Assert.Equal(-10.0, _persistedSettings.LrcGeneration.DefaultOffsetSeconds);
 
         // Act 3: 無効パラメータは無視され、リセットで 0.0s へ戻ること
         sut.AdjustLrcDefaultOffsetCommand.Execute("invalid");
@@ -1231,8 +1236,8 @@ public class SettingsViewModelTests
         Assert.Equal("+0.0s", sut.LrcDefaultOffsetDisplayText);
         Assert.False(sut.CanResetLrcDefaultOffset);
         Assert.False(sut.ResetLrcDefaultOffsetCommand.CanExecute(null));
-        Assert.Equal(0.0, _persistedSettings.LrcDefaultOffsetSeconds);
-        _settingsServiceMock.Verify(s => s.UpdateSettings(It.IsAny<Action<AppSettings>>()), Times.Exactly(5));
+        Assert.Equal(0.0, _persistedSettings.LrcGeneration.DefaultOffsetSeconds);
+        _settingsServiceMock.Verify(s => s.UpdateSettings(It.IsAny<Func<AppSettings, AppSettings>>()), Times.Exactly(5));
     }
 
     /// <summary>
@@ -1302,12 +1307,12 @@ public class SettingsViewModelTests
     public void AudioOutputSettings_プロパティ変更時_設定永続化とAudioService反映および案内テキスト更新が行われること()
     {
         // Arrange
-        var storedSettings = new AppSettings();
+        var storedSettings = AppSettings.Default;
         var settingsServiceMock = new Mock<ISettingsService>();
         settingsServiceMock.Setup(s => s.LoadSettings()).Returns(() => storedSettings);
         settingsServiceMock
-            .Setup(s => s.UpdateSettings(It.IsAny<Action<AppSettings>>()))
-            .Callback<Action<AppSettings>>(update => update(storedSettings));
+            .Setup(s => s.UpdateSettings(It.IsAny<Func<AppSettings, AppSettings>>()))
+            .Callback<Func<AppSettings, AppSettings>>(update => storedSettings = update(storedSettings));
 
         var sut = new SettingsViewModel(settingsServiceMock.Object, _audioServiceMock.Object);
 
@@ -1326,9 +1331,9 @@ public class SettingsViewModelTests
         sut.SelectedDsdOutputMode = DsdOutputMode.DoP;
 
         // Assert
-        Assert.Equal(AudioOutputMode.WasapiExclusive, storedSettings.AudioOutputMode);
-        Assert.True(storedSettings.FollowSourceSampleRate);
-        Assert.Equal(DsdOutputMode.DoP, storedSettings.DsdOutputMode);
+        Assert.Equal(AudioOutputMode.WasapiExclusive, storedSettings.Playback.AudioOutputMode);
+        Assert.True(storedSettings.Playback.FollowSourceSampleRate);
+        Assert.Equal(DsdOutputMode.DoP, storedSettings.Playback.DsdOutputMode);
         Assert.True(sut.IsWasapiExclusiveSelected);
         Assert.True(sut.IsDoPModeAvailable);
         Assert.False(sut.IsManualSampleRateEnabled);
@@ -1337,7 +1342,7 @@ public class SettingsViewModelTests
         _audioServiceMock.Verify(
             a => a.UpdateAudioOutputSettings(AudioOutputMode.WasapiExclusive, true, DsdOutputMode.DoP),
             Times.Once);
-        settingsServiceMock.Verify(s => s.UpdateSettings(It.IsAny<Action<AppSettings>>()), Times.Exactly(3));
+        settingsServiceMock.Verify(s => s.UpdateSettings(It.IsAny<Func<AppSettings, AppSettings>>()), Times.Exactly(3));
 
         // WaveOut + PCM 変換時の専用案内テキスト検証
         sut.SelectedDsdOutputMode = DsdOutputMode.PcmConversion;
@@ -1353,22 +1358,19 @@ public class SettingsViewModelTests
     public void ShuffleSettings_初期復元および変更永続化とリセットコマンドが正しく動作すること()
     {
         // Arrange
-        var storedSettings = new AppSettings
+        var storedSettings = AppSettings.Default.WithPlayback(p => p.WithShuffleSettings(new ShuffleSettings
         {
-            ShuffleSettings = new ShuffleSettings
-            {
-                Mode = ShuffleMode.Probabilistic,
-                ArtistAffinity = -0.5,
-                AlbumAffinity = 0.2,
-                YearAffinity = -0.7,
-                PlayCountBalance = 0.6,
-            }
-        };
+            Mode = ShuffleMode.Probabilistic,
+            ArtistAffinity = -0.5,
+            AlbumAffinity = 0.2,
+            YearAffinity = -0.7,
+            PlayCountBalance = 0.6,
+        }));
         var settingsServiceMock = new Mock<ISettingsService>();
         settingsServiceMock.Setup(s => s.LoadSettings()).Returns(() => storedSettings);
         settingsServiceMock
-            .Setup(s => s.UpdateSettings(It.IsAny<Action<AppSettings>>()))
-            .Callback<Action<AppSettings>>(update => update(storedSettings));
+            .Setup(s => s.UpdateSettings(It.IsAny<Func<AppSettings, AppSettings>>()))
+            .Callback<Func<AppSettings, AppSettings>>(update => storedSettings = update(storedSettings));
 
         var sut = new SettingsViewModel(settingsServiceMock.Object, _audioServiceMock.Object);
 
@@ -1390,11 +1392,11 @@ public class SettingsViewModelTests
         sut.SelectedShuffleMode = ShuffleMode.FullCycle;
 
         // Assert（永続化・AudioService 反映・表示テキスト更新）
-        Assert.Equal(ShuffleMode.FullCycle, storedSettings.ShuffleSettings.Mode);
-        Assert.Equal(-0.8, storedSettings.ShuffleSettings.ArtistAffinity);
-        Assert.Equal(0.9, storedSettings.ShuffleSettings.AlbumAffinity);
-        Assert.Equal(0.4, storedSettings.ShuffleSettings.YearAffinity);
-        Assert.Equal(-0.9, storedSettings.ShuffleSettings.PlayCountBalance);
+        Assert.Equal(ShuffleMode.FullCycle, storedSettings.Playback.ShuffleSettings.Mode);
+        Assert.Equal(-0.8, storedSettings.Playback.ShuffleSettings.ArtistAffinity);
+        Assert.Equal(0.9, storedSettings.Playback.ShuffleSettings.AlbumAffinity);
+        Assert.Equal(0.4, storedSettings.Playback.ShuffleSettings.YearAffinity);
+        Assert.Equal(-0.9, storedSettings.Playback.ShuffleSettings.PlayCountBalance);
         Assert.Contains("-0.8", sut.ShuffleArtistAffinityDisplayText);
         Assert.Contains("+0.9", sut.ShuffleAlbumAffinityDisplayText);
         Assert.Contains("+0.4", sut.ShuffleYearAffinityDisplayText);
@@ -1417,7 +1419,7 @@ public class SettingsViewModelTests
         Assert.Equal(0.0, sut.ShuffleAlbumAffinity);
         Assert.Equal(0.0, sut.ShuffleYearAffinity);
         Assert.Equal(0.0, sut.ShufflePlayCountBalance);
-        Assert.True(storedSettings.ShuffleSettings.IsDefault);
+        Assert.True(storedSettings.Playback.ShuffleSettings.IsDefault);
         Assert.False(sut.CanResetShuffleSettings);
         Assert.False(sut.ResetShuffleSettingsCommand.CanExecute(null));
     }

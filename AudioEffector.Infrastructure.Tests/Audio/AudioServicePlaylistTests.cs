@@ -631,24 +631,21 @@ public sealed class AudioServicePlaylistTests
     public void コンストラクタ_SettingsService指定時_初期ShuffleSettingsが自動適用されること()
     {
         // Arrange
-        var initialSettings = new AppSettings
+        var initialSettings = AppSettings.Default.WithPlayback(p => p.WithShuffleSettings(new ShuffleSettings
         {
-            ShuffleSettings = new ShuffleSettings
-            {
-                Mode = ShuffleMode.Probabilistic,
-                ArtistAffinity = -0.9,
-                AlbumAffinity = 0.3,
-                YearAffinity = -0.2,
-                PlayCountBalance = 0.4,
-            }
-        };
+            Mode = ShuffleMode.Probabilistic,
+            ArtistAffinity = -0.9,
+            AlbumAffinity = 0.3,
+            YearAffinity = -0.2,
+            PlayCountBalance = 0.4,
+        }));
         var settingsService = new StubSettingsService(initialSettings);
 
         // Act
         using var sut = new AudioService(settingsService: settingsService);
 
         // Assert
-        Assert.Equal(initialSettings.ShuffleSettings, sut.ShuffleSettings);
+        Assert.Equal(initialSettings.Playback.ShuffleSettings, sut.ShuffleSettings);
     }
 
     /// <summary>
@@ -836,14 +833,11 @@ public sealed class AudioServicePlaylistTests
     {
         // Arrange
         var tracks = CreateSampleTracks(4);
-        var persistedSettings = new AppSettings
+        var persistedSettings = AppSettings.Default.WithPlayback(p => p.WithShuffleSettings(new ShuffleSettings
         {
-            ShuffleSettings = new ShuffleSettings
-            {
-                Mode = ShuffleMode.Probabilistic,
-                PlayCountBalance = 0.9,
-            }
-        };
+            Mode = ShuffleMode.Probabilistic,
+            PlayCountBalance = 0.9,
+        }));
         var settingsService = new StubSettingsService(persistedSettings);
         var capturingGenerator = new CapturingShuffleOrderGenerator();
         var statsRepo = new StubListeningStatsRepository(new AudioEffector.Domain.ReadModels.ListeningStatsSnapshot(
@@ -980,7 +974,8 @@ public sealed class AudioServicePlaylistTests
 
     private sealed class StubSettingsService : AudioEffector.Application.ApplicationServices.ISettingsService
     {
-        private readonly AppSettings _settings;
+        private AppSettings _settings;
+        private AudioEffector.Application.Settings.SystemAppSettings _systemSettings = AudioEffector.Application.Settings.SystemAppSettings.Default;
 
         public StubSettingsService(AppSettings settings)
         {
@@ -992,21 +987,46 @@ public sealed class AudioServicePlaylistTests
         public System.Threading.Tasks.Task<AppSettings> LoadSettingsAsync(System.Threading.CancellationToken cancellationToken = default) =>
             System.Threading.Tasks.Task.FromResult(_settings);
 
-        public void SaveSettings(AppSettings settings)
+        public void SaveSettings(AppSettings settings) => _settings = settings;
+
+        public System.Threading.Tasks.Task SaveSettingsAsync(AppSettings settings, System.Threading.CancellationToken cancellationToken = default)
         {
+            _settings = settings;
+            return System.Threading.Tasks.Task.CompletedTask;
         }
 
-        public System.Threading.Tasks.Task SaveSettingsAsync(AppSettings settings, System.Threading.CancellationToken cancellationToken = default) =>
-            System.Threading.Tasks.Task.CompletedTask;
-
-        public void UpdateSettings(Action<AppSettings> updateAction)
+        public void UpdateSettings(Func<AppSettings, AppSettings> update)
         {
-            updateAction(_settings);
+            _settings = update(_settings);
         }
 
-        public System.Threading.Tasks.Task UpdateSettingsAsync(Action<AppSettings> updateAction, System.Threading.CancellationToken cancellationToken = default)
+        public System.Threading.Tasks.Task UpdateSettingsAsync(Func<AppSettings, AppSettings> update, System.Threading.CancellationToken cancellationToken = default)
         {
-            updateAction(_settings);
+            _settings = update(_settings);
+            return System.Threading.Tasks.Task.CompletedTask;
+        }
+
+        public AudioEffector.Application.Settings.SystemAppSettings LoadSystemSettings() => _systemSettings;
+
+        public System.Threading.Tasks.Task<AudioEffector.Application.Settings.SystemAppSettings> LoadSystemSettingsAsync(System.Threading.CancellationToken cancellationToken = default) =>
+            System.Threading.Tasks.Task.FromResult(_systemSettings);
+
+        public void SaveSystemSettings(AudioEffector.Application.Settings.SystemAppSettings settings) => _systemSettings = settings;
+
+        public System.Threading.Tasks.Task SaveSystemSettingsAsync(AudioEffector.Application.Settings.SystemAppSettings settings, System.Threading.CancellationToken cancellationToken = default)
+        {
+            _systemSettings = settings;
+            return System.Threading.Tasks.Task.CompletedTask;
+        }
+
+        public void UpdateSystemSettings(Func<AudioEffector.Application.Settings.SystemAppSettings, AudioEffector.Application.Settings.SystemAppSettings> update)
+        {
+            _systemSettings = update(_systemSettings);
+        }
+
+        public System.Threading.Tasks.Task UpdateSystemSettingsAsync(Func<AudioEffector.Application.Settings.SystemAppSettings, AudioEffector.Application.Settings.SystemAppSettings> update, System.Threading.CancellationToken cancellationToken = default)
+        {
+            _systemSettings = update(_systemSettings);
             return System.Threading.Tasks.Task.CompletedTask;
         }
 

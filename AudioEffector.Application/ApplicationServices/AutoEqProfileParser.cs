@@ -64,7 +64,7 @@ public static class AutoEqProfileParser
             if (preampMatch.Success &&
                 float.TryParse(preampMatch.Groups[1].Value, NumberStyles.Float, CultureInfo.InvariantCulture, out float parsedPreamp))
             {
-                preampDb = AppSettings.NormalizeEqualizerPreampDb(parsedPreamp);
+                preampDb = EqualizerSettings.NormalizePreampDb(parsedPreamp);
                 continue;
             }
 

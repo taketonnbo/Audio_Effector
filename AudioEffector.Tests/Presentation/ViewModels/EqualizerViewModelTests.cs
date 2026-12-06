@@ -28,7 +28,7 @@ public sealed class EqualizerViewModelTests
 {
     private readonly Mock<IAudioEngine> _audioEngineMock = new();
     private readonly Mock<ISettingsRepository> _settingsRepoMock = new();
-    private readonly AppSettings _persistedSettings = new();
+    private AppSettings _persistedSettings = AppSettings.Default.WithPlayback(p => p.WithVolume(0.5f));
     private readonly Mock<ISettingsService> _settingsServiceMock = new();
     private readonly Mock<IAudioService> _legacyAudioServiceMock = new();
     private readonly InMemoryEventBus _eventBus = new();
@@ -38,9 +38,9 @@ public sealed class EqualizerViewModelTests
 
     public EqualizerViewModelTests()
     {
-        _settingsServiceMock.Setup(s => s.UpdateSettings(It.IsAny<Action<AppSettings>>()))
-            .Callback<Action<AppSettings>>(update => update(_persistedSettings));
-        _settingsServiceMock.Setup(s => s.LoadSettings()).Returns(new AppSettings { Volume = 0.5f });
+        _settingsServiceMock.Setup(s => s.UpdateSettings(It.IsAny<Func<AppSettings, AppSettings>>()))
+            .Callback<Func<AppSettings, AppSettings>>(update => _persistedSettings = update(_persistedSettings));
+        _settingsServiceMock.Setup(s => s.LoadSettings()).Returns(() => _persistedSettings);
         _settingsRepoMock.Setup(r => r.GetValueAsync(It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync((string?)null);
         _audioEngineMock.Setup(e => e.SetEqualizerBandGainAsync(It.IsAny<int>(), It.IsAny<float>(), It.IsAny<CancellationToken>()))
@@ -114,8 +114,8 @@ public sealed class EqualizerViewModelTests
         // Assert
         Assert.Same(preset, sut.SelectedPreset);
         Assert.False(sut.IsCustom);
-        Assert.True(_persistedSettings.LastUsedEffectPreset == "Bass Boost");
-        _settingsServiceMock.Verify(s => s.UpdateSettings(It.IsAny<Action<AppSettings>>()), Times.AtLeastOnce());
+        Assert.True(_persistedSettings.Equalizer.LastUsedEffectPreset == "Bass Boost");
+        _settingsServiceMock.Verify(s => s.UpdateSettings(It.IsAny<Func<AppSettings, AppSettings>>()), Times.AtLeastOnce());
     }
 
     /// <summary>
@@ -137,8 +137,8 @@ public sealed class EqualizerViewModelTests
 
         // Assert
         Assert.Equal(0.8, sut.Volume, 2);
-        Assert.True(Math.Abs(_persistedSettings.Volume - 0.8f) < 0.01f);
-        _settingsServiceMock.Verify(s => s.UpdateSettings(It.IsAny<Action<AppSettings>>()), Times.AtLeastOnce());
+        Assert.True(Math.Abs(_persistedSettings.Playback.Volume.Value - 0.8f) < 0.01f);
+        _settingsServiceMock.Verify(s => s.UpdateSettings(It.IsAny<Func<AppSettings, AppSettings>>()), Times.AtLeastOnce());
     }
 
     /// <summary>
@@ -200,7 +200,7 @@ public sealed class EqualizerViewModelTests
         Assert.False(sut.IsEqualizerEnabled);
         Assert.Equal("BYPASS", sut.BypassStatusText);
         Assert.Equal(5.0f, sut.Bands[0].Gain, 3);
-        Assert.False(_persistedSettings.IsEqualizerEnabled);
+        Assert.False(_persistedSettings.Equalizer.IsEqualizerEnabled);
     }
 
     /// <summary>
@@ -263,7 +263,7 @@ public sealed class EqualizerViewModelTests
         // Assert
         Assert.True(sut.IsAutoGainEnabled);
         Assert.Equal(-7.5f, sut.PreampDb, 3);
-        Assert.Equal(-7.5f, _persistedSettings.EqualizerPreampDb, 3);
+        Assert.Equal(-7.5f, _persistedSettings.Equalizer.PreampGain.Value, 3);
     }
 
     /// <summary>
@@ -273,14 +273,13 @@ public sealed class EqualizerViewModelTests
     public void コンストラクタとピーク更新_保存済み設定が復元されクリップ閾値超過で警告が有効になる()
     {
         // Arrange
-        _settingsServiceMock.Setup(s => s.LoadSettings()).Returns(new AppSettings
-        {
-            Volume = 0.6f,
-            IsEqualizerEnabled = false,
-            EqualizerPreampDb = -3.5f,
-            EnableEqualizerAutoGain = false,
-            EnableEqualizerLimiter = false
-        });
+        _settingsServiceMock.Setup(s => s.LoadSettings()).Returns(AppSettings.Default
+            .WithPlayback(p => p.WithVolume(0.6f))
+            .WithEqualizer(eq => eq
+                .WithIsEqualizerEnabled(false)
+                .WithPreampDb(-3.5f)
+                .WithEnableAutoGain(false)
+                .WithEnableLimiter(false)));
         _audioEngineMock.Setup(e => e.GetEqualizerPeakLevel()).Returns(1.02f);
 
         using var sut = new EqualizerViewModel(
@@ -369,10 +368,7 @@ public sealed class EqualizerViewModelTests
         uiSettingsMock.Setup(s => s.UpdateSettings(It.IsAny<Action<UiSettings>>()))
             .Callback<Action<UiSettings>>(action => action(persistedUiSettings));
 
-        _settingsServiceMock.Setup(s => s.LoadSettings()).Returns(new AppSettings
-        {
-            Volume = 0.5f
-        });
+        _settingsServiceMock.Setup(s => s.LoadSettings()).Returns(AppSettings.Default.WithPlayback(p => p.WithVolume(0.5f)));
 
         using var sut = new EqualizerViewModel(
             _equalizerAppService,
@@ -540,7 +536,7 @@ public sealed class EqualizerViewModelTests
         // Assert
         Assert.True(result.IsSuccess);
         Assert.Equal(-4.2f, sut.PreampDb, 3);
-        Assert.Equal(-4.2f, _persistedSettings.EqualizerPreampDb, 3);
+        Assert.Equal(-4.2f, _persistedSettings.Equalizer.PreampGain.Value, 3);
         Assert.Equal("HD600", sut.SelectedPreset?.Name);
     }
 
@@ -557,7 +553,8 @@ public sealed class EqualizerViewModelTests
         var monitorMock = new Mock<IAudioOutputDeviceMonitor>();
         monitorMock.Setup(m => m.GetDefaultOutputDevice()).Returns(new AudioOutputDeviceInfo("dev-hp", "Sony Headphones"));
 
-        _persistedSettings.EqualizerDevicePresetMappings["Sony Headphones"] = "Jazz";
+        _persistedSettings = _persistedSettings.WithEqualizer(eq => eq.WithDevicePresetMappings(
+            new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { ["Sony Headphones"] = "Jazz" }));
         _settingsServiceMock.Setup(s => s.LoadSettings()).Returns(() => _persistedSettings);
 
         using var autoSwitchService = new EqualizerAutoSwitchService(
@@ -581,7 +578,7 @@ public sealed class EqualizerViewModelTests
         await autoSwitchService.EvaluateAndApplyAsync();
 
         // Assert
-        Assert.True(_persistedSettings.EnableEqualizerAutoSwitch);
+        Assert.True(_persistedSettings.Equalizer.EnableAutoSwitch);
         Assert.Equal("Sony Headphones", sut.AutoSwitchDeviceName);
         Assert.Equal("Jazz", sut.AutoSwitchAppliedPreset);
         Assert.Contains("出力機器", sut.AutoSwitchReasonText);

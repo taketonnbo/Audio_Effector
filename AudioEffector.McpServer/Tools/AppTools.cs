@@ -1,7 +1,6 @@
 using System.ComponentModel;
 using AudioEffector.Application.ApplicationServices;
-using AudioEffector.Domain.Entities;
-using AudioEffector.Domain.Enums;
+using AudioEffector.Application.Settings;
 using AudioEffector.McpServer.Dtos;
 using AudioEffector.McpServer.Gateways;
 using AudioEffector.McpServer.Protocol;
@@ -80,7 +79,7 @@ public sealed class AppTools
         {
             if (!hasExplicitMode)
             {
-                AppSettings settings = _settingsService.LoadSettings();
+                SystemAppSettings settings = _settingsService.LoadSystemSettings();
                 launchMode = MapLaunchMode(settings.McpDefaultLaunchMode);
             }
 

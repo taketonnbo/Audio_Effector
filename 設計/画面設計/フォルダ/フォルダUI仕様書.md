@@ -43,12 +43,12 @@
 - **位置付け**: `MainWindow` の中央ワークスペース列（`CurrentViewType = Folders`、`DataContext = MainViewModel.Folder`）。
 - **基本レイアウト (`FolderView.xaml` / `FolderViewModel.cs`)**:
   - ワークスペース全体を `ScrollViewer`（縦スクロール対応）でラップし、最大幅 `760px` の中央カラムに以下のセクションを縦配置する：
-    1. **現在の指定済みフォルダカード**: `DisplayFolderPath`（未設定時は案内文言、設定時はフルパス＋ToolTip）、「`SELECT FOLDER`」ボタン（`OpenFolderCommand` / `SelectFolderCommand`：フォルダを選択し `AppSettings.LastLibraryPath` へ保存）、および「クイックアクセスに登録」ボタン（`PinCurrentFolderToQuickAccessCommand`）。
+    1. **現在の指定済みフォルダカード**: `DisplayFolderPath`（未設定時は案内文言、設定時はフルパス＋ToolTip）、「`SELECT FOLDER`」ボタン（`OpenFolderCommand` / `SelectFolderCommand`：フォルダを選択し `AppSettings.Library.LastLibraryPath` へ保存）、および「クイックアクセスに登録」ボタン（`PinCurrentFolderToQuickAccessCommand`）。
     2. **ライブラリスキャン操作カード**: 「フォルダを指定してスキャン」ボタン（`ScanNewFolderCommand`：フォルダ選択＋保存＋即時スキャン）と「指定済みのフォルダをスキャン」ボタン（`RescanCurrentFolderCommand`：現在のフォルダを対象に差分再スキャンし、追加・削除・更新された楽曲およびアルバムを同期）。
     3. **スキャン進捗インジケーター領域**: `IsScanning = True` の間のみ表示される `ProgressBar`（`ScanProgress` `0.0`〜`1.0`、`ScanProgress <= 0` の間は `IsIndeterminate = True`）とパーセント表示（`ScanProgressPercent`）。また、フォルダタブ表示中は `MainWindow` 側の全画面 `LOADING...` オーバーレイを抑止し、本インジケーターのみで進捗を表示する。
     4. **ステータスメッセージバナー**: `ScanStatusText` に応じて同期完了サマリー（追加・削除・更新曲数および総曲数・総アルバム数）または警告メッセージを表示。
-    5. **クイックアクセスフォルダカード**: 「＋ フォルダを追加」ボタン（`AddQuickAccessFolderCommand`）および登録済みフォルダ一覧（`QuickAccessFolders`）。各行にカスタム命名された表示名（`DisplayName`）・フルパス（`Path`）・現在選択中アクセントバー（`IsCurrent`）・「スキャン」（`ScanQuickAccessFolderCommand`）・「名前変更」（`RenameQuickAccessFolderCommand`）・「削除」（`RemoveQuickAccessFolderCommand`）を配置し、`AppSettings.QuickAccessFolders` へ永続化する。
-    6. **最近スキャンしたフォルダ履歴カード**: 「履歴をクリア」ボタン（`ClearRecentFoldersCommand`、破壊的操作確認ダイアログ付き）および履歴一覧（`RecentScannedFolders`、最大 `AppSettings.MaxRecentScannedFolders` 件・新しい順）。各行にフォルダ名・最終スキャン日時・フルパス・「スキャン」（`ScanRecentFolderCommand`）・「登録／登録済み」（`PinRecentFolderToQuickAccessCommand`）・「削除」（`RemoveRecentFolderCommand`）を配置し、`AppSettings.RecentScannedFolders` へ永続化する。
+    5. **クイックアクセスフォルダカード**: 「＋ フォルダを追加」ボタン（`AddQuickAccessFolderCommand`）および登録済みフォルダ一覧（`QuickAccessFolders`）。各行にカスタム命名された表示名（`DisplayName`）・フルパス（`Path`）・現在選択中アクセントバー（`IsCurrent`）・「スキャン」（`ScanQuickAccessFolderCommand`）・「名前変更」（`RenameQuickAccessFolderCommand`）・「削除」（`RemoveQuickAccessFolderCommand`）を配置し、`AppSettings.Library.QuickAccessFolders` へ永続化する。
+    6. **最近スキャンしたフォルダ履歴カード**: 「履歴をクリア」ボタン（`ClearRecentFoldersCommand`、破壊的操作確認ダイアログ付き）および履歴一覧（`RecentScannedFolders`、最大 `LibrarySettings.MaxRecentScannedFolders` 件・新しい順）。各行にフォルダ名・最終スキャン日時・フルパス・「スキャン」（`ScanRecentFolderCommand`）・「登録／登録済み」（`PinRecentFolderToQuickAccessCommand`）・「削除」（`RemoveRecentFolderCommand`）を配置し、`AppSettings.Library.RecentScannedFolders` へ永続化する。
 - **2ペイン拡張設計時（Issue #233）のグリッド構造**:
   - 行0 (`Auto`): ツールバー（フォルダ追加・スキャンボタン、現在パス表示、一括再生ボタン）。
   - 行1 (`*`): 2列構成（列0: フォルダツリー `280px / Auto`、列Splitter: `4px`、列1: 楽曲ファイル一覧 `*`）。

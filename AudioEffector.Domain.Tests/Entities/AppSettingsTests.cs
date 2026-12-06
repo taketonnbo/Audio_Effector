@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Text.Json;
+using System.Reflection;
 using AudioEffector.Domain.Entities;
 using AudioEffector.Domain.Enums;
 using AudioEffector.Domain.ValueObjects;
@@ -10,20 +10,26 @@ using Xunit;
 namespace AudioEffector.Domain.Tests.Entities;
 
 /// <summary>
-/// <see cref="AppSettings"/> の JSON シリアライズ後方互換性・正規化およびドメイン責務純粋性を検証するテストクラス
+/// 不変ルート設定モデル <see cref="AppSettings"/> および関心事別不変設定 VO 群の
+/// 既定値・不変条件・正規化・コレクション保護・ドメイン責務純粋性を検証するテストクラス
 /// </summary>
 public sealed class AppSettingsTests
 {
     /// <summary>
-    /// Domain 層の <see cref="AppSettings"/> にプレゼンテーション層（UI レイアウト・描画・ショートカット）設定プロパティが含まれないことを検証します。
+    /// Domain 層の <see cref="AppSettings"/> にプレゼンテーション層（UI 設定）およびシステム運用設定プロパティが含まれないこと、
+    /// ならびにミュータブルなコレクション型を公開しないことを検証します。
     /// </summary>
     [Fact]
-    public void AppSettings_Domain層にUIレイアウトや描画設定プロパティが存在しないこと()
+    public void AppSettings_Domain層にUI設定およびシステム運用設定やミュータブルコレクションが存在しないこと()
     {
-        var propertyNames = typeof(AppSettings).GetProperties().Select(p => p.Name).ToHashSet();
+        var propertyNames = typeof(AppSettings)
+            .GetProperties(BindingFlags.Public | BindingFlags.Instance)
+            .Select(p => p.Name)
+            .ToHashSet();
 
-        string[] forbiddenUiProperties =
+        string[] forbiddenProperties =
         [
+            // UI 設定（#815 で Presentation 層へ分離済み）
             "Theme",
             "AlbumArtSize",
             "LeftColumnWidth",
@@ -55,249 +61,291 @@ public sealed class AppSettingsTests
             "ShowSpectrumHeaderTelemetry",
             "ShowSpectrumLeftMeters",
             "ShowSpectrumRightTelemetry",
-            "SpectrumBackgroundOpacity"
+            "SpectrumBackgroundOpacity",
+            // システム運用設定（#871 で Application 層へ分離）
+            "DataDirectoryPath",
+            "LogLevel",
+            "LogDirectoryPath",
+            "AutoStart",
+            "StartMinimized",
+            "McpDefaultLaunchMode",
         ];
 
-        foreach (string forbidden in forbiddenUiProperties)
+        foreach (string forbidden in forbiddenProperties)
         {
             Assert.DoesNotContain(forbidden, propertyNames);
+        }
+
+        // 5 つの関心事別不変設定 VO プロパティのみで構成されていること
+        Assert.Equal(5, propertyNames.Count);
+        Assert.Contains(nameof(AppSettings.Playback), propertyNames);
+        Assert.Contains(nameof(AppSettings.Equalizer), propertyNames);
+        Assert.Contains(nameof(AppSettings.Library), propertyNames);
+        Assert.Contains(nameof(AppSettings.DeviceTransfer), propertyNames);
+        Assert.Contains(nameof(AppSettings.LrcGeneration), propertyNames);
+
+        // ルートおよび配下全 VO に public set（非 init）やミュータブル List<T> / Dictionary<K,V> が存在しないこと
+        Type[] settingsTypes =
+        [
+            typeof(AppSettings),
+            typeof(AudioPlaybackSettings),
+            typeof(EqualizerSettings),
+            typeof(LibrarySettings),
+            typeof(DeviceTransferSettings),
+            typeof(LrcGenerationSettings),
+        ];
+
+        foreach (Type settingsType in settingsTypes)
+        {
+            foreach (var prop in settingsType.GetProperties())
+            {
+                if (prop.SetMethod != null)
+                {
+                    // init-only セッターのみ許可（IsExternalInit モディファイアを確認）
+                    bool isInitOnly = prop.SetMethod.ReturnParameter
+                        .GetRequiredCustomModifiers()
+                        .Any(m => m.FullName == "System.Runtime.CompilerServices.IsExternalInit");
+                    Assert.True(isInitOnly, $"{settingsType.Name}.{prop.Name} にミュータブルな public set が残っています。");
+                }
+
+                if (prop.PropertyType.IsGenericType)
+                {
+                    Type genericDef = prop.PropertyType.GetGenericTypeDefinition();
+                    Assert.NotEqual(typeof(List<>), genericDef);
+                    Assert.NotEqual(typeof(Dictionary<,>), genericDef);
+                }
+            }
         }
     }
 
     /// <summary>
-    /// 既定コンストラクタおよび null 代入時に DeviceDefaultTransferFolders が空辞書として安全に初期化されることを検証します。
+    /// <see cref="AudioPlaybackSettings"/> の既定値・VO 正規化・未定義 enum フォールバック・不変更新 API を検証します。
     /// </summary>
     [Fact]
-    public void DeviceDefaultTransferFolders_Null代入時_空の辞書へ安全に初期化されること()
+    public void AudioPlaybackSettings_既定値と正規化および不変更新が正しく動作すること()
     {
         // Arrange
-        var sut = new AppSettings();
+        var defaults = AudioPlaybackSettings.Default;
 
         // Act
-        sut.DeviceDefaultTransferFolders = null!;
+        var invalid = new AudioPlaybackSettings
+        {
+            Volume = Volume.FromFloat(float.NaN),
+            SampleRate = -100,
+            AudioBufferSizeMs = 0,
+            AudioOutputMode = (AudioOutputMode)999,
+            DsdOutputMode = (DsdOutputMode)999,
+            ShuffleSettings = null!,
+        };
 
-        // Assert
-        Assert.NotNull(sut.DeviceDefaultTransferFolders);
-        Assert.Empty(sut.DeviceDefaultTransferFolders);
+        var updated = defaults
+            .WithVolume(0.75f)
+            .WithSampleRate(96000)
+            .WithAudioBufferSizeMs(200)
+            .WithAudioOutputMode(AudioOutputMode.WasapiExclusive)
+            .WithFollowSourceSampleRate(true)
+            .WithDsdOutputMode(DsdOutputMode.DoP)
+            .WithEnableNormalize(true)
+            .WithAutoPlayNextAlbum(false)
+            .WithShuffleSettings(new ShuffleSettings(ShuffleMode.Probabilistic, 0.5, -0.5, 0.25, -0.25));
+
+        // Assert: 既定値
+        Assert.Equal(1.0f, defaults.Volume.Value);
+        Assert.Equal(44100, defaults.SampleRate);
+        Assert.Equal(100, defaults.AudioBufferSizeMs);
+        Assert.Equal(AudioOutputMode.WasapiShared, defaults.AudioOutputMode);
+        Assert.False(defaults.FollowSourceSampleRate);
+        Assert.Equal(DsdOutputMode.PcmConversion, defaults.DsdOutputMode);
+        Assert.False(defaults.EnableNormalize);
+        Assert.True(defaults.AutoPlayNextAlbum);
+        Assert.True(defaults.ShuffleSettings.IsDefault);
+
+        // Assert: 異常値フォールバック
+        Assert.Equal(1.0f, invalid.Volume.Value);
+        Assert.Equal(44100, invalid.SampleRate);
+        Assert.Equal(100, invalid.AudioBufferSizeMs);
+        Assert.Equal(AudioOutputMode.WasapiShared, invalid.AudioOutputMode);
+        Assert.Equal(DsdOutputMode.PcmConversion, invalid.DsdOutputMode);
+        Assert.True(invalid.ShuffleSettings.IsDefault);
+
+        // Assert: 不変更新（元インスタンスは不変）
+        Assert.Equal(1.0f, defaults.Volume.Value);
+        Assert.Equal(0.75f, updated.Volume.Value);
+        Assert.Equal(96000, updated.SampleRate);
+        Assert.Equal(200, updated.AudioBufferSizeMs);
+        Assert.Equal(AudioOutputMode.WasapiExclusive, updated.AudioOutputMode);
+        Assert.True(updated.FollowSourceSampleRate);
+        Assert.Equal(DsdOutputMode.DoP, updated.DsdOutputMode);
+        Assert.True(updated.EnableNormalize);
+        Assert.False(updated.AutoPlayNextAlbum);
+        Assert.Equal(ShuffleMode.Probabilistic, updated.ShuffleSettings.Mode);
     }
 
     /// <summary>
-    /// DeviceDefaultTransferFolders が含まれる場合および旧形式JSON（キー欠落・null）から安全にデシリアライズできることを検証します。
+    /// <see cref="EqualizerSettings"/> の既定値・プリアンプ Gain 正規化・マッピング辞書の読み取り専用保護と値等価性を検証します。
     /// </summary>
     [Fact]
-    public void DeviceDefaultTransferFolders_JSONシリアライズおよび旧形式デシリアライズ_互換性が維持されること()
+    public void EqualizerSettings_プリアンプ正規化と読み取り専用マッピング保護および値等価性が機能すること()
     {
         // Arrange
-        var sut = new AppSettings
+        var sourceMap = new Dictionary<string, string>
         {
-            DeviceDefaultTransferFolders = new Dictionary<string, string>
-            {
-                ["MTP:WALKMAN_01"] = @"\Internal\Music",
-                ["FS:USB_DRIVE|E:\\"] = @"E:\Music"
-            }
+            [" DAC-1 "] = " Rock ",
+            ["   "] = "Ignored",
+            ["ValidKey"] = "   ",
         };
 
         // Act
-        string json = JsonSerializer.Serialize(sut);
-        var restored = JsonSerializer.Deserialize<AppSettings>(json);
-        var legacyRestored = JsonSerializer.Deserialize<AppSettings>("{\"Theme\":0,\"DeviceDefaultTransferFolders\":null}");
+        var sut = EqualizerSettings.Default
+            .WithIsEqualizerEnabled(false)
+            .WithLastUsedEffectPreset("Rock")
+            .WithPreampDb(25.0f)
+            .WithEnableAutoGain(false)
+            .WithEnableLimiter(false)
+            .WithEnableAutoSwitch(true)
+            .WithDevicePresetMappings(sourceMap)
+            .WithTagPresetMappings(new Dictionary<string, string> { ["Workout"] = "Bass Boost" })
+            .WithGenrePresetMappings(new Dictionary<string, string> { ["Jazz"] = "Jazz" });
+
+        // 元の辞書を後から破壊的に変更しても影響しないこと
+        sourceMap["DAC-1"] = "Mutated";
+        sourceMap["DAC-2"] = "Added";
+
+        var sameValue = EqualizerSettings.Default
+            .WithIsEqualizerEnabled(false)
+            .WithLastUsedEffectPreset("Rock")
+            .WithPreampGain(Gain.FromDecibels(12.0f))
+            .WithEnableAutoGain(false)
+            .WithEnableLimiter(false)
+            .WithEnableAutoSwitch(true)
+            .WithDevicePresetMappings(new Dictionary<string, string> { ["dac-1"] = "Rock" })
+            .WithTagPresetMappings(new Dictionary<string, string> { ["workout"] = "Bass Boost" })
+            .WithGenrePresetMappings(new Dictionary<string, string> { ["jazz"] = "Jazz" });
 
         // Assert
-        Assert.NotNull(restored);
-        Assert.Equal(@"\Internal\Music", restored!.DeviceDefaultTransferFolders["mtp:walkman_01"]);
-        Assert.Equal(@"E:\Music", restored.DeviceDefaultTransferFolders["FS:USB_DRIVE|E:\\"]);
+        Assert.True(EqualizerSettings.Default.IsEqualizerEnabled);
+        Assert.Equal(Gain.Zero, EqualizerSettings.Default.PreampGain);
+        Assert.True(EqualizerSettings.Default.EnableAutoGain);
+        Assert.True(EqualizerSettings.Default.EnableLimiter);
+        Assert.False(EqualizerSettings.Default.EnableAutoSwitch);
 
-        Assert.NotNull(legacyRestored);
-        Assert.NotNull(legacyRestored!.DeviceDefaultTransferFolders);
-        Assert.Empty(legacyRestored.DeviceDefaultTransferFolders);
+        Assert.Equal(12.0f, sut.PreampGain.Value);
+        Assert.Equal(0.0f, EqualizerSettings.NormalizePreampDb(float.NaN));
+        Assert.Equal(0.0f, EqualizerSettings.NormalizePreampDb(float.PositiveInfinity));
+        Assert.Equal(-12.0f, EqualizerSettings.NormalizePreampDb(-99.0f));
+        Assert.Single(sut.DevicePresetMappings);
+        Assert.Equal("Rock", sut.DevicePresetMappings["dac-1"]);
+        Assert.Equal("Bass Boost", sut.TagPresetMappings["WORKOUT"]);
+        Assert.Equal("Jazz", sut.GenrePresetMappings["JAZZ"]);
+
+        // 読み取り専用コレクションとして変更を拒否すること
+        Assert.Throws<NotSupportedException>(() => ((IDictionary<string, string>)sut.DevicePresetMappings)["DAC-1"] = "X");
+
+        // 値等価性
+        Assert.Equal(sut, sameValue);
+        Assert.Equal(sut.GetHashCode(), sameValue.GetHashCode());
     }
 
     /// <summary>
-    /// HasAcceptedLrcCopyrightGuideline の既定値 false、true のシリアライズ／デシリアライズ、および旧形式 JSON（キー欠落）からの後方互換読み込みを検証します。
+    /// <see cref="LibrarySettings"/> のパス VO 正規化・重複排除・上限 10 件保護・読み取り専用コレクション保護を検証します。
     /// </summary>
     [Fact]
-    public void HasAcceptedLrcCopyrightGuideline_JSONシリアライズおよび旧形式デシリアライズ_既定値falseとtrue復元が正しく動作すること()
+    public void LibrarySettings_正規化と上限件数保護および読み取り専用コレクション保護が機能すること()
     {
         // Arrange
-        var defaultSettings = new AppSettings();
-        var sut = new AppSettings
+        var recentList = new List<RecentScannedFolderEntry>();
+        for (int i = 0; i < LibrarySettings.MaxRecentScannedFolders + 3; i++)
         {
-            HasAcceptedLrcCopyrightGuideline = true
+            recentList.Add(new RecentScannedFolderEntry(
+                FolderPath.FromNullable($@"C:\Music\Folder{i}\"),
+                new DateTime(2026, 12, 3, 10, i, 0, DateTimeKind.Utc)));
+        }
+
+        // 大文字小文字違いの重複パスを混在
+        recentList.Insert(1, new RecentScannedFolderEntry(
+            FolderPath.FromNullable(@"c:\music\folder0"),
+            new DateTime(2026, 12, 3, 9, 0, 0, DateTimeKind.Utc)));
+
+        var quickAccessSource = new List<QuickAccessFolderEntry>
+        {
+            new(" ハイレゾ音源 ", FolderPath.FromNullable(@"D:\Audio\HiRes\")),
+            new("重複扱い", FolderPath.FromNullable(@"d:\audio\hires")),
+            new("   ", FolderPath.FromNullable(@"E:\Library\Rock")),
+            new("無効パス", FolderPath.FromNullable("   ")),
         };
 
         // Act
-        string json = JsonSerializer.Serialize(sut);
-        var restored = JsonSerializer.Deserialize<AppSettings>(json);
-        var legacyRestored = JsonSerializer.Deserialize<AppSettings>("{\"Theme\":0,\"Volume\":0.8}");
+        var sut = LibrarySettings.Default
+            .WithLastLibraryPath(@"C:\Music\Main\")
+            .WithQuickAccessFolders(quickAccessSource)
+            .WithRecentScannedFolders(recentList)
+            .WithDetectMetadataChangesOnRescan(true);
+
+        // 元リストを変更しても不変であること
+        quickAccessSource.Clear();
+        recentList.Clear();
 
         // Assert
-        Assert.False(defaultSettings.HasAcceptedLrcCopyrightGuideline);
-        Assert.NotNull(restored);
-        Assert.True(restored!.HasAcceptedLrcCopyrightGuideline);
-        Assert.NotNull(legacyRestored);
-        Assert.False(legacyRestored!.HasAcceptedLrcCopyrightGuideline);
+        Assert.Null(LibrarySettings.Default.LastLibraryPath);
+        Assert.Empty(LibrarySettings.Default.QuickAccessFolders);
+        Assert.Empty(LibrarySettings.Default.RecentScannedFolders);
+
+        Assert.Equal(FolderPath.Create(@"C:\Music\Main"), sut.LastLibraryPath);
+        Assert.True(sut.DetectMetadataChangesOnRescan);
+        Assert.Equal(2, sut.QuickAccessFolders.Count);
+        Assert.Equal("ハイレゾ音源", sut.QuickAccessFolders[0].Name);
+        Assert.Equal(FolderPath.Create(@"D:\Audio\HiRes"), sut.QuickAccessFolders[0].Path);
+        Assert.Equal("Rock", sut.QuickAccessFolders[1].Name);
+        Assert.Equal(FolderPath.Create(@"E:\Library\Rock"), sut.QuickAccessFolders[1].Path);
+
+        Assert.Equal(LibrarySettings.MaxRecentScannedFolders, sut.RecentScannedFolders.Count);
+        Assert.Equal(FolderPath.Create(@"C:\Music\Folder0"), sut.RecentScannedFolders[0].Path);
+        Assert.Equal(FolderPath.Create(@"C:\Music\Folder1"), sut.RecentScannedFolders[1].Path);
+
+        // 読み取り専用コレクションとして変更を拒否すること
+        Assert.Throws<NotSupportedException>(() => ((IList<QuickAccessFolderEntry>)sut.QuickAccessFolders).Clear());
+        Assert.Throws<NotSupportedException>(() => ((IList<RecentScannedFolderEntry>)sut.RecentScannedFolders).Clear());
     }
 
     /// <summary>
-    /// DataDirectoryPath の既定値が null であり、JSON ラウンドトリップおよび旧形式 JSON（キー欠落）からのデシリアライズ互換性が保たれることを検証します。
+    /// <see cref="DeviceTransferSettings"/> の既定値・不変更新・機器別既定転送先辞書の読み取り専用保護を検証します。
     /// </summary>
     [Fact]
-    public void DataDirectoryPath_JSONシリアライズおよび旧形式デシリアライズ_既定値nullと互換性が維持されること()
+    public void DeviceTransferSettings_不変更新と機器別転送先辞書の追加削除および読み取り専用保護が機能すること()
     {
-        // Arrange
-        var defaultSettings = new AppSettings();
-        var sut = new AppSettings
-        {
-            DataDirectoryPath = @"D:\CloudSync\AudioEffector"
-        };
+        // Arrange & Act
+        var updated = DeviceTransferSettings.Default
+            .WithConvertMp4ToM4a(true)
+            .WithConvertFlacToMp3(true)
+            .WithTransferManualLrcFiles(true)
+            .WithTransferTextAlignedLrcFiles(true)
+            .WithTransferTranscribedLrcFiles(true)
+            .WithDeviceDefaultTransferFolder("MTP:WALKMAN_01", @"\Internal\Music")
+            .WithDeviceDefaultTransferFolder("FS:USB_DRIVE|E:\\", @"E:\Music");
 
-        // Act
-        string json = JsonSerializer.Serialize(sut);
-        var restored = JsonSerializer.Deserialize<AppSettings>(json);
-        var legacyRestored = JsonSerializer.Deserialize<AppSettings>("{\"Theme\":1}");
+        var removed = updated.WithDeviceDefaultTransferFolder("mtp:walkman_01", null);
 
         // Assert
-        Assert.Null(defaultSettings.DataDirectoryPath);
-        Assert.NotNull(restored);
-        Assert.Equal(@"D:\CloudSync\AudioEffector", restored!.DataDirectoryPath);
-        Assert.NotNull(legacyRestored);
-        Assert.Null(legacyRestored!.DataDirectoryPath);
+        Assert.False(DeviceTransferSettings.Default.ConvertMp4ToM4a);
+        Assert.Empty(DeviceTransferSettings.Default.DeviceDefaultTransferFolders);
+
+        Assert.True(updated.ConvertMp4ToM4a);
+        Assert.True(updated.ConvertFlacToMp3);
+        Assert.True(updated.TransferManualLrcFiles);
+        Assert.True(updated.TransferTextAlignedLrcFiles);
+        Assert.True(updated.TransferTranscribedLrcFiles);
+        Assert.Equal(2, updated.DeviceDefaultTransferFolders.Count);
+        Assert.Equal(@"\Internal\Music", updated.DeviceDefaultTransferFolders["mtp:walkman_01"]);
+        Assert.Equal(@"E:\Music", updated.DeviceDefaultTransferFolders["FS:USB_DRIVE|E:\\"]);
+
+        Assert.Single(removed.DeviceDefaultTransferFolders);
+        Assert.False(removed.DeviceDefaultTransferFolders.ContainsKey("MTP:WALKMAN_01"));
+        Assert.Throws<NotSupportedException>(() =>
+            ((IDictionary<string, string>)updated.DeviceDefaultTransferFolders)["X"] = "Y");
     }
 
     /// <summary>
-    /// LogLevel と LogDirectoryPath の既定値、JSON ラウンドトリップ、および旧形式 JSON（キー欠落）からのデシリアライズ互換性を検証します。
-    /// </summary>
-    [Fact]
-    public void LogSettings_JSONシリアライズおよび旧形式デシリアライズ_既定値と互換性が維持されること()
-    {
-        // Arrange
-        var defaultSettings = new AppSettings();
-        var sut = new AppSettings
-        {
-            LogLevel = "Debug",
-            LogDirectoryPath = @"D:\Logs\AudioEffector"
-        };
-
-        // Act
-        string json = JsonSerializer.Serialize(sut);
-        var restored = JsonSerializer.Deserialize<AppSettings>(json);
-        var legacyRestored = JsonSerializer.Deserialize<AppSettings>("{\"Theme\":0}");
-
-        // Assert
-        Assert.Equal("Info", defaultSettings.LogLevel);
-        Assert.Null(defaultSettings.LogDirectoryPath);
-        Assert.NotNull(restored);
-        Assert.Equal("Debug", restored!.LogLevel);
-        Assert.Equal(@"D:\Logs\AudioEffector", restored.LogDirectoryPath);
-        Assert.NotNull(legacyRestored);
-        Assert.Equal("Info", legacyRestored!.LogLevel);
-        Assert.Null(legacyRestored.LogDirectoryPath);
-    }
-
-    /// <summary>
-    /// LRC 歌詞ファイル同梱転送設定 3 項目の既定値（false）、JSON ラウンドトリップ、および旧形式 JSON（キー欠落）からのデシリアライズ互換性を検証します。
-    /// </summary>
-    [Fact]
-    public void LrcTransferSettings_JSONシリアライズおよび旧形式デシリアライズ_既定値falseと互換性が維持されること()
-    {
-        // Arrange
-        var defaultSettings = new AppSettings();
-        var sut = new AppSettings
-        {
-            TransferManualLrcFiles = true,
-            TransferTextAlignedLrcFiles = true,
-            TransferTranscribedLrcFiles = true
-        };
-
-        // Act
-        string json = JsonSerializer.Serialize(sut);
-        var restored = JsonSerializer.Deserialize<AppSettings>(json);
-        var legacyRestored = JsonSerializer.Deserialize<AppSettings>("{\"Theme\":0,\"ConvertMp4ToM4a\":true}");
-
-        // Assert
-        Assert.False(defaultSettings.TransferManualLrcFiles);
-        Assert.False(defaultSettings.TransferTextAlignedLrcFiles);
-        Assert.False(defaultSettings.TransferTranscribedLrcFiles);
-
-        Assert.NotNull(restored);
-        Assert.True(restored!.TransferManualLrcFiles);
-        Assert.True(restored.TransferTextAlignedLrcFiles);
-        Assert.True(restored.TransferTranscribedLrcFiles);
-
-        Assert.NotNull(legacyRestored);
-        Assert.False(legacyRestored!.TransferManualLrcFiles);
-        Assert.False(legacyRestored.TransferTextAlignedLrcFiles);
-        Assert.False(legacyRestored.TransferTranscribedLrcFiles);
-    }
-
-    /// <summary>
-    /// AutoPlayNextAlbum の既定値（true）、false/true の JSON ラウンドトリップ、および旧形式 JSON（キー欠落）からの後方互換デシリアライズを検証します。
-    /// </summary>
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public void AutoPlayNextAlbum_JSONシリアライズおよび旧形式デシリアライズ_既定値trueと設定値復元が正しく動作すること(bool expectedValue)
-    {
-        // Arrange
-        var defaultSettings = new AppSettings();
-        var sut = new AppSettings
-        {
-            AutoPlayNextAlbum = expectedValue
-        };
-
-        // Act
-        string json = JsonSerializer.Serialize(sut);
-        var restored = JsonSerializer.Deserialize<AppSettings>(json);
-        var legacyRestored = JsonSerializer.Deserialize<AppSettings>("{\"Theme\":0,\"Volume\":0.8}");
-
-        // Assert
-        Assert.True(defaultSettings.AutoPlayNextAlbum);
-        Assert.NotNull(restored);
-        Assert.Equal(expectedValue, restored!.AutoPlayNextAlbum);
-        Assert.NotNull(legacyRestored);
-        Assert.True(legacyRestored!.AutoPlayNextAlbum);
-    }
-
-    /// <summary>
-    /// McpDefaultLaunchMode の既定値（MiniPlayer）、各モードの JSON ラウンドトリップ、
-    /// 旧形式 JSON（キー欠落）からの後方互換デシリアライズ、および未定義 enum 値のフォールバックを検証します。
-    /// </summary>
-    [Theory]
-    [InlineData(McpLaunchMode.MiniPlayer)]
-    [InlineData(McpLaunchMode.Normal)]
-    public void McpDefaultLaunchMode_JSONシリアライズおよび旧形式デシリアライズ_既定値MiniPlayerと設定値復元が正しく動作すること(McpLaunchMode expectedMode)
-    {
-        // Arrange
-        var defaultSettings = new AppSettings();
-        var sut = new AppSettings
-        {
-            McpDefaultLaunchMode = expectedMode
-        };
-
-        // Act
-        string json = JsonSerializer.Serialize(sut);
-        var restored = JsonSerializer.Deserialize<AppSettings>(json);
-        var legacyRestored = JsonSerializer.Deserialize<AppSettings>("{\"Theme\":0,\"Volume\":0.8}");
-        var invalidJsonRestored = JsonSerializer.Deserialize<AppSettings>("{\"McpDefaultLaunchMode\":999}");
-        var invalidAssigned = new AppSettings
-        {
-            McpDefaultLaunchMode = (McpLaunchMode)999
-        };
-
-        // Assert
-        Assert.Equal(McpLaunchMode.MiniPlayer, defaultSettings.McpDefaultLaunchMode);
-        Assert.NotNull(restored);
-        Assert.Equal(expectedMode, restored!.McpDefaultLaunchMode);
-        Assert.NotNull(legacyRestored);
-        Assert.Equal(McpLaunchMode.MiniPlayer, legacyRestored!.McpDefaultLaunchMode);
-        Assert.NotNull(invalidJsonRestored);
-        Assert.Equal(McpLaunchMode.MiniPlayer, invalidJsonRestored!.McpDefaultLaunchMode);
-        Assert.Equal(McpLaunchMode.MiniPlayer, invalidAssigned.McpDefaultLaunchMode);
-    }
-
-    /// <summary>
-    /// LrcDefaultOffsetSeconds の既定値（0.0）、JSON ラウンドトリップ、旧形式 JSON（キー欠落）からの後方互換デシリアライズ、
-    /// および範囲外・NaN・Infinity に対する安全なクランプ正規化を検証します。
+    /// <see cref="LrcGenerationSettings"/> の既定値・オフセットクランプ正規化・NaN/Infinity 保護を検証します。
     /// </summary>
     [Theory]
     [InlineData(-10.0, -10.0)]
@@ -308,185 +356,60 @@ public sealed class AppSettingsTests
     [InlineData(-99.5, -10.0)]
     [InlineData(99.5, 10.0)]
     [InlineData(0.256, 0.26)]
-    public void LrcDefaultOffsetSeconds_JSONシリアライズおよび異常値代入時_既定値0とクランプ正規化が正しく動作すること(
+    public void LrcGenerationSettings_オフセット正規化とガイドライン承諾状態が正しく動作すること(
         double inputOffset,
         double expectedOffset)
     {
-        // Arrange
-        var defaultSettings = new AppSettings();
-        var sut = new AppSettings
-        {
-            LrcDefaultOffsetSeconds = inputOffset
-        };
-
-        // Act
-        string json = JsonSerializer.Serialize(sut);
-        var restored = JsonSerializer.Deserialize<AppSettings>(json);
-        var legacyRestored = JsonSerializer.Deserialize<AppSettings>("{\"Theme\":0,\"Volume\":0.8}");
-        var outOfRangeJsonRestored = JsonSerializer.Deserialize<AppSettings>("{\"LrcDefaultOffsetSeconds\":42.5}");
-        var nanSettings = new AppSettings { LrcDefaultOffsetSeconds = double.NaN };
-        var posInfSettings = new AppSettings { LrcDefaultOffsetSeconds = double.PositiveInfinity };
-        var negInfSettings = new AppSettings { LrcDefaultOffsetSeconds = double.NegativeInfinity };
+        // Arrange & Act
+        var defaults = LrcGenerationSettings.Default;
+        var updated = defaults
+            .WithHasAcceptedCopyrightGuideline(true)
+            .WithDefaultOffsetSeconds(inputOffset);
+        var nanSettings = defaults.WithDefaultOffsetSeconds(double.NaN);
+        var posInfSettings = defaults.WithDefaultOffsetSeconds(double.PositiveInfinity);
+        var negInfSettings = defaults.WithDefaultOffsetSeconds(double.NegativeInfinity);
 
         // Assert
-        Assert.Equal(0.0, defaultSettings.LrcDefaultOffsetSeconds);
-        Assert.Equal(expectedOffset, sut.LrcDefaultOffsetSeconds);
-        Assert.NotNull(restored);
-        Assert.Equal(expectedOffset, restored!.LrcDefaultOffsetSeconds);
-        Assert.NotNull(legacyRestored);
-        Assert.Equal(0.0, legacyRestored!.LrcDefaultOffsetSeconds);
-        Assert.NotNull(outOfRangeJsonRestored);
-        Assert.Equal(AppSettings.MaxLrcDefaultOffsetSeconds, outOfRangeJsonRestored!.LrcDefaultOffsetSeconds);
-        Assert.Equal(0.0, nanSettings.LrcDefaultOffsetSeconds);
-        Assert.Equal(0.0, posInfSettings.LrcDefaultOffsetSeconds);
-        Assert.Equal(0.0, negInfSettings.LrcDefaultOffsetSeconds);
+        Assert.False(defaults.HasAcceptedCopyrightGuideline);
+        Assert.Equal(0.0, defaults.DefaultOffsetSeconds);
+        Assert.True(updated.HasAcceptedCopyrightGuideline);
+        Assert.Equal(expectedOffset, updated.DefaultOffsetSeconds);
+        Assert.Equal(0.0, nanSettings.DefaultOffsetSeconds);
+        Assert.Equal(0.0, posInfSettings.DefaultOffsetSeconds);
+        Assert.Equal(0.0, negInfSettings.DefaultOffsetSeconds);
     }
 
     /// <summary>
-    /// AudioOutputMode・FollowSourceSampleRate・DsdOutputMode の既定値、JSON ラウンドトリップ、
-    /// 旧設定 JSON（キー欠落）からの後方互換、および未定義列挙値のフォールバックを検証します。
-    /// </summary>
-    [Theory]
-    [InlineData(AudioOutputMode.WasapiShared, false, DsdOutputMode.PcmConversion)]
-    [InlineData(AudioOutputMode.WasapiExclusive, true, DsdOutputMode.DoP)]
-    [InlineData(AudioOutputMode.WaveOut, true, DsdOutputMode.PcmConversion)]
-    public void AudioOutputSettings_JSONシリアライズおよび旧形式デシリアライズ_既定値と後方互換が正しく動作すること(
-        AudioOutputMode expectedOutputMode,
-        bool expectedFollowSource,
-        DsdOutputMode expectedDsdMode)
-    {
-        // Arrange
-        var defaultSettings = new AppSettings();
-        var sut = new AppSettings
-        {
-            AudioOutputMode = expectedOutputMode,
-            FollowSourceSampleRate = expectedFollowSource,
-            DsdOutputMode = expectedDsdMode
-        };
-
-        // Act
-        string json = JsonSerializer.Serialize(sut);
-        var restored = JsonSerializer.Deserialize<AppSettings>(json);
-        var legacyRestored = JsonSerializer.Deserialize<AppSettings>("{\"Theme\":0,\"SampleRate\":44100}");
-        var invalidRestored = JsonSerializer.Deserialize<AppSettings>("{\"AudioOutputMode\":999,\"DsdOutputMode\":999}");
-
-        // Assert
-        Assert.Equal(AudioOutputMode.WasapiShared, defaultSettings.AudioOutputMode);
-        Assert.False(defaultSettings.FollowSourceSampleRate);
-        Assert.Equal(DsdOutputMode.PcmConversion, defaultSettings.DsdOutputMode);
-
-        Assert.NotNull(restored);
-        Assert.Equal(expectedOutputMode, restored!.AudioOutputMode);
-        Assert.Equal(expectedFollowSource, restored.FollowSourceSampleRate);
-        Assert.Equal(expectedDsdMode, restored.DsdOutputMode);
-
-        Assert.NotNull(legacyRestored);
-        Assert.Equal(AudioOutputMode.WasapiShared, legacyRestored!.AudioOutputMode);
-        Assert.False(legacyRestored.FollowSourceSampleRate);
-        Assert.Equal(DsdOutputMode.PcmConversion, legacyRestored.DsdOutputMode);
-
-        Assert.NotNull(invalidRestored);
-        Assert.Equal(AudioOutputMode.WasapiShared, invalidRestored!.AudioOutputMode);
-        Assert.Equal(DsdOutputMode.PcmConversion, invalidRestored.DsdOutputMode);
-    }
-
-    /// <summary>
-    /// ShuffleSettings の JSON シリアライズ／デシリアライズ、旧形式 JSON（キー欠落・null）後方互換、および範囲外・未定義 enum の正規化を検証します。
+    /// <see cref="AppSettings"/> の不変更新メソッド（<c>With*</c>）が元インスタンスを変更せずに部分更新した新インスタンスを返すことを検証します。
     /// </summary>
     [Fact]
-    public void ShuffleSettings_JSONシリアライズおよび旧形式デシリアライズ_互換性と正規化が正しく機能すること()
+    public void AppSettings_Withメソッドによる部分更新_元インスタンスを変更せず新しい不変設定を返すこと()
     {
         // Arrange
-        var sut = new AppSettings
-        {
-            ShuffleSettings = new ShuffleSettings
-            {
-                Mode = ShuffleMode.Probabilistic,
-                ArtistAffinity = -0.8,
-                AlbumAffinity = 0.4,
-                YearAffinity = 0.6,
-                PlayCountBalance = -0.3,
-            }
-        };
+        var original = AppSettings.Default;
 
         // Act
-        string json = JsonSerializer.Serialize(sut);
-        var restored = JsonSerializer.Deserialize<AppSettings>(json);
-        var legacyRestored = JsonSerializer.Deserialize<AppSettings>("{\"Theme\":0,\"Volume\":0.8}");
-        var nullRestored = JsonSerializer.Deserialize<AppSettings>("{\"ShuffleSettings\":null}");
-        var outOfRangeRestored = JsonSerializer.Deserialize<AppSettings>(
-            "{\"ShuffleSettings\":{\"Mode\":999,\"ArtistAffinity\":-9.0,\"AlbumAffinity\":5.5,\"YearAffinity\":-0.0,\"PlayCountBalance\":2.0}}");
+        var updated = original
+            .WithPlayback(p => p.WithVolume(0.6f).WithSampleRate(96000))
+            .WithEqualizer(eq => eq.WithIsEqualizerEnabled(false).WithPreampDb(-2.5f))
+            .WithLibrary(lib => lib.WithLastLibraryPath(@"D:\Music"))
+            .WithDeviceTransfer(t => t.WithConvertFlacToMp3(true))
+            .WithLrcGeneration(lrc => lrc.WithHasAcceptedCopyrightGuideline(true).WithDefaultOffsetSeconds(0.4));
 
         // Assert
-        Assert.NotNull(restored);
-        Assert.Equal(sut.ShuffleSettings, restored!.ShuffleSettings);
+        Assert.Equal(1.0f, original.Playback.Volume.Value);
+        Assert.True(original.Equalizer.IsEqualizerEnabled);
+        Assert.Null(original.Library.LastLibraryPath);
+        Assert.False(original.DeviceTransfer.ConvertFlacToMp3);
+        Assert.False(original.LrcGeneration.HasAcceptedCopyrightGuideline);
 
-        Assert.NotNull(legacyRestored);
-        Assert.True(legacyRestored!.ShuffleSettings.IsDefault);
-
-        Assert.NotNull(nullRestored);
-        Assert.True(nullRestored!.ShuffleSettings.IsDefault);
-
-        Assert.NotNull(outOfRangeRestored);
-        Assert.Equal(ShuffleMode.FullCycle, outOfRangeRestored!.ShuffleSettings.Mode);
-        Assert.Equal(-1.0, outOfRangeRestored.ShuffleSettings.ArtistAffinity);
-        Assert.Equal(1.0, outOfRangeRestored.ShuffleSettings.AlbumAffinity);
-        Assert.Equal(0.0, outOfRangeRestored.ShuffleSettings.YearAffinity);
-        Assert.Equal(1.0, outOfRangeRestored.ShuffleSettings.PlayCountBalance);
-    }
-
-    /// <summary>
-    /// QuickAccessFolders および RecentScannedFolders の既定値、パス正規化・重複排除・上限件数制御、
-    /// JSON ラウンドトリップ、および旧形式 JSON からの後方互換読み込みを検証します
-    /// </summary>
-    [Fact]
-    public void QuickAccessおよびRecentScannedFolders_正規化とJSON往復および後方互換が正しく動作すること()
-    {
-        // Arrange
-        var defaultSettings = new AppSettings();
-        var recentList = new List<RecentScannedFolderEntry>();
-        for (int i = 0; i < AppSettings.MaxRecentScannedFolders + 3; i++)
-        {
-            recentList.Add(new RecentScannedFolderEntry(
-                FolderPath.FromNullable($@"C:\Music\Folder{i}\"),
-                new DateTime(2026, 12, 3, 10, i, 0, DateTimeKind.Utc)));
-        }
-        // 大文字小文字違いの重複パスを混在
-        recentList.Insert(1, new RecentScannedFolderEntry(
-            FolderPath.FromNullable(@"c:\music\folder0"),
-            new DateTime(2026, 12, 3, 9, 0, 0, DateTimeKind.Utc)));
-
-        var sut = new AppSettings
-        {
-            QuickAccessFolders = new List<QuickAccessFolderEntry>
-            {
-                new(" ハイレゾ音源 ", FolderPath.FromNullable(@"D:\Audio\HiRes\")),
-                new("重複扱い", FolderPath.FromNullable(@"d:\audio\hires")),
-                new("   ", FolderPath.FromNullable(@"E:\Library\Rock")),
-                new("無効パス", FolderPath.FromNullable("   ")),
-            },
-            RecentScannedFolders = recentList,
-        };
-
-        // Act
-        var legacyRestored = JsonSerializer.Deserialize<AppSettings>("{\"Theme\":0,\"LastLibraryPath\":\"C:\\\\Music\"}");
-
-        // Assert
-        Assert.Empty(defaultSettings.QuickAccessFolders);
-        Assert.Empty(defaultSettings.RecentScannedFolders);
-
-        Assert.Equal(2, sut.QuickAccessFolders.Count);
-        Assert.Equal("ハイレゾ音源", sut.QuickAccessFolders[0].Name);
-        Assert.Equal(FolderPath.Create(@"D:\Audio\HiRes"), sut.QuickAccessFolders[0].Path);
-        Assert.Equal("Rock", sut.QuickAccessFolders[1].Name);
-        Assert.Equal(FolderPath.Create(@"E:\Library\Rock"), sut.QuickAccessFolders[1].Path);
-
-        Assert.Equal(AppSettings.MaxRecentScannedFolders, sut.RecentScannedFolders.Count);
-        Assert.Equal(FolderPath.Create(@"C:\Music\Folder0"), sut.RecentScannedFolders[0].Path);
-        Assert.Equal(FolderPath.Create(@"C:\Music\Folder1"), sut.RecentScannedFolders[1].Path);
-
-        Assert.NotNull(legacyRestored);
-        Assert.Empty(legacyRestored!.QuickAccessFolders);
-        Assert.Empty(legacyRestored.RecentScannedFolders);
+        Assert.Equal(0.6f, updated.Playback.Volume.Value);
+        Assert.Equal(96000, updated.Playback.SampleRate);
+        Assert.False(updated.Equalizer.IsEqualizerEnabled);
+        Assert.Equal(-2.5f, updated.Equalizer.PreampGain.Value);
+        Assert.Equal(FolderPath.Create(@"D:\Music"), updated.Library.LastLibraryPath);
+        Assert.True(updated.DeviceTransfer.ConvertFlacToMp3);
+        Assert.True(updated.LrcGeneration.HasAcceptedCopyrightGuideline);
+        Assert.Equal(0.4, updated.LrcGeneration.DefaultOffsetSeconds);
     }
 }

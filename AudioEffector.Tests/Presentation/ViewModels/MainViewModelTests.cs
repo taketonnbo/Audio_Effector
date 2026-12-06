@@ -9,6 +9,7 @@ using AudioEffector.Application.ApplicationServices;
 using AudioEffector.Application.Common;
 using AudioEffector.Application.Events;
 using AudioEffector.Application.Ports;
+using AudioEffector.Application.Settings;
 using AudioEffector.Domain.Entities;
 using AudioEffector.Domain.Enums;
 using AudioEffector.Domain.Repositories;
@@ -470,7 +471,7 @@ public sealed class MainViewModelTests
                 lyricsSvc);
             var settingsMock = new Mock<ISettingsService>();
             settingsMock.Setup(s => s.LoadSettings())
-                .Returns(new AppSettings { HasAcceptedLrcCopyrightGuideline = true });
+                .Returns(AppSettings.Default.WithLrcGeneration(lrc => lrc.WithHasAcceptedCopyrightGuideline(true)));
             return new LrcGeneratorViewModel(
                 genSvc,
                 audioSvc,
@@ -553,7 +554,7 @@ public sealed class MainViewModelTests
                     lyricsSvc);
                 var settingsMock = new Mock<ISettingsService>();
                 settingsMock.Setup(s => s.LoadSettings())
-                    .Returns(new AppSettings { HasAcceptedLrcCopyrightGuideline = true });
+                    .Returns(AppSettings.Default.WithLrcGeneration(lrc => lrc.WithHasAcceptedCopyrightGuideline(true)));
                 return new LrcGeneratorViewModel(
                     genSvc,
                     audioSvc,
@@ -930,7 +931,7 @@ public sealed class MainViewModelTests
         var dispatcher = new ImmediateDispatcherStub();
 
         var settingsMock = new Mock<ISettingsService>();
-        settingsMock.Setup(s => s.LoadSettings()).Returns(new AppSettings { AutoPlayNextAlbum = true });
+        settingsMock.Setup(s => s.LoadSettings()).Returns(AppSettings.Default.WithPlayback(p => p.WithAutoPlayNextAlbum(true)));
 
         var audioServiceMock = new Mock<IAudioService>();
         audioServiceMock.Setup(a => a.UserQueue).Returns(Array.Empty<Track>());
@@ -1019,7 +1020,7 @@ public sealed class MainViewModelTests
         var eventBus = new InMemoryEventBus();
         var dispatcher = new ImmediateDispatcherStub();
 
-        var currentSettings = new AppSettings { AutoPlayNextAlbum = false };
+        var currentSettings = AppSettings.Default.WithPlayback(p => p.WithAutoPlayNextAlbum(false));
         var settingsMock = new Mock<ISettingsService>();
         settingsMock.Setup(s => s.LoadSettings()).Returns(() => currentSettings);
 
@@ -1088,7 +1089,7 @@ public sealed class MainViewModelTests
             audioServiceMock.Verify(a => a.PlayTrack(It.IsAny<Track>()), Times.Never);
 
             // Act 2: 設定を true へ変更して再同期した後に再生終了
-            currentSettings.AutoPlayNextAlbum = true;
+            currentSettings = currentSettings.WithPlayback(p => p.WithAutoPlayNextAlbum(true));
             sut.ReloadAutoPlayNextAlbumSetting();
             audioServiceMock.Raise(a => a.PlaylistEnded += null, audioServiceMock.Object, EventArgs.Empty);
 
@@ -2063,8 +2064,8 @@ public sealed class MainViewModelTests
         var settingsMock = new Mock<ISettingsService>();
         settingsMock.Setup(s => s.LoadSettings()).Returns(() => storedSettings);
         settingsMock
-            .Setup(s => s.UpdateSettings(It.IsAny<Action<AppSettings>>()))
-            .Callback<Action<AppSettings>>(update => update(storedSettings));
+            .Setup(s => s.UpdateSettings(It.IsAny<Func<AppSettings, AppSettings>>()))
+            .Callback<Func<AppSettings, AppSettings>>(update => storedSettings = update(storedSettings));
 
         using var provider = CreateMinimalMenuTestServiceProvider(settingsMock.Object);
         try
@@ -2158,12 +2159,14 @@ public sealed class MainViewModelTests
     {
         // Arrange
         IServiceProvider? previousProvider = App.ServiceProvider;
-        var storedSettings = new AppSettings { DataDirectoryPath = @"C:\TestDataDir" };
+        var storedSettings = AppSettings.Default;
+        var storedSystemSettings = SystemAppSettings.Default.WithDataDirectoryPath(@"C:\TestDataDir");
         var settingsMock = new Mock<ISettingsService>();
         settingsMock.Setup(s => s.LoadSettings()).Returns(() => storedSettings);
+        settingsMock.Setup(s => s.LoadSystemSettings()).Returns(() => storedSystemSettings);
         settingsMock
-            .Setup(s => s.UpdateSettings(It.IsAny<Action<AppSettings>>()))
-            .Callback<Action<AppSettings>>(update => update(storedSettings));
+            .Setup(s => s.UpdateSettings(It.IsAny<Func<AppSettings, AppSettings>>()))
+            .Callback<Func<AppSettings, AppSettings>>(update => storedSettings = update(storedSettings));
 
         using var provider = CreateMinimalMenuTestServiceProvider(settingsMock.Object);
         try
@@ -2222,13 +2225,12 @@ public sealed class MainViewModelTests
     {
         // Arrange
         IServiceProvider? previousProvider = App.ServiceProvider;
-        var storedSettings = new AppSettings
-        {
-            McpDefaultLaunchMode = McpLaunchMode.Normal,
-            DataDirectoryPath = @"C:\CustomMcpDataDir"
-        };
+        var storedSystemSettings = SystemAppSettings.Default
+            .WithMcpDefaultLaunchMode(McpLaunchMode.Normal)
+            .WithDataDirectoryPath(@"C:\CustomMcpDataDir");
         var settingsMock = new Mock<ISettingsService>();
-        settingsMock.Setup(s => s.LoadSettings()).Returns(() => storedSettings);
+        settingsMock.Setup(s => s.LoadSettings()).Returns(AppSettings.Default);
+        settingsMock.Setup(s => s.LoadSystemSettings()).Returns(() => storedSystemSettings);
 
         using var provider = CreateMinimalMenuTestServiceProvider(settingsMock.Object);
         try
@@ -2264,7 +2266,7 @@ public sealed class MainViewModelTests
             // Act 2: 稼働中へ状態変化後にリフレッシュコールバック実行
             isRunning = true;
             pipeName = "AudioEffector.McpIpc.Live";
-            storedSettings.McpDefaultLaunchMode = McpLaunchMode.MiniPlayer;
+            storedSystemSettings = storedSystemSettings.WithMcpDefaultLaunchMode(McpLaunchMode.MiniPlayer);
             McpServerStatusSnapshot refreshed = capturedRefresher!();
 
             // Assert 2
@@ -2334,8 +2336,8 @@ public sealed class MainViewModelTests
         var settingsMock = new Mock<ISettingsService>();
         settingsMock.Setup(s => s.LoadSettings()).Returns(() => storedSettings);
         settingsMock
-            .Setup(s => s.UpdateSettings(It.IsAny<Action<AppSettings>>()))
-            .Callback<Action<AppSettings>>(update => update(storedSettings));
+            .Setup(s => s.UpdateSettings(It.IsAny<Func<AppSettings, AppSettings>>()))
+            .Callback<Func<AppSettings, AppSettings>>(update => storedSettings = update(storedSettings));
 
         using var provider = CreateMinimalMenuTestServiceProvider(settingsMock.Object);
         try
@@ -2502,8 +2504,8 @@ public sealed class MainViewModelTests
         var settingsMock = new Mock<ISettingsService>();
         settingsMock.Setup(s => s.LoadSettings()).Returns(() => storedSettings);
         settingsMock
-            .Setup(s => s.UpdateSettings(It.IsAny<Action<AppSettings>>()))
-            .Callback<Action<AppSettings>>(update => update(storedSettings));
+            .Setup(s => s.UpdateSettings(It.IsAny<Func<AppSettings, AppSettings>>()))
+            .Callback<Func<AppSettings, AppSettings>>(update => storedSettings = update(storedSettings));
 
         using var provider = CreateMinimalMenuTestServiceProvider(settingsMock.Object);
         try
@@ -2578,8 +2580,8 @@ public sealed class MainViewModelTests
         var settingsMock = new Mock<ISettingsService>();
         settingsMock.Setup(s => s.LoadSettings()).Returns(() => storedSettings);
         settingsMock
-            .Setup(s => s.UpdateSettings(It.IsAny<Action<AppSettings>>()))
-            .Callback<Action<AppSettings>>(update => update(storedSettings));
+            .Setup(s => s.UpdateSettings(It.IsAny<Func<AppSettings, AppSettings>>()))
+            .Callback<Func<AppSettings, AppSettings>>(update => storedSettings = update(storedSettings));
 
         using var provider = CreateMinimalMenuTestServiceProvider(settingsMock.Object);
         try
@@ -2617,8 +2619,8 @@ public sealed class MainViewModelTests
         var settingsMock = new Mock<ISettingsService>();
         settingsMock.Setup(s => s.LoadSettings()).Returns(() => storedSettings);
         settingsMock
-            .Setup(s => s.UpdateSettings(It.IsAny<Action<AppSettings>>()))
-            .Callback<Action<AppSettings>>(update => update(storedSettings));
+            .Setup(s => s.UpdateSettings(It.IsAny<Func<AppSettings, AppSettings>>()))
+            .Callback<Func<AppSettings, AppSettings>>(update => storedSettings = update(storedSettings));
 
         using var provider = CreateMinimalMenuTestServiceProvider(settingsMock.Object);
         try
@@ -2668,8 +2670,8 @@ public sealed class MainViewModelTests
         var settingsMock = new Mock<ISettingsService>();
         settingsMock.Setup(s => s.LoadSettings()).Returns(() => storedSettings);
         settingsMock
-            .Setup(s => s.UpdateSettings(It.IsAny<Action<AppSettings>>()))
-            .Callback<Action<AppSettings>>(update => update(storedSettings));
+            .Setup(s => s.UpdateSettings(It.IsAny<Func<AppSettings, AppSettings>>()))
+            .Callback<Func<AppSettings, AppSettings>>(update => storedSettings = update(storedSettings));
 
         using var provider = CreateMinimalMenuTestServiceProvider(settingsMock.Object);
         try

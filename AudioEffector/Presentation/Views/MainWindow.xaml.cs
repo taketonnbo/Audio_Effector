@@ -96,8 +96,8 @@ public partial class MainWindow : Window
 
     private void MainWindow_Loaded(object sender, RoutedEventArgs e)
     {
-        var appSettings = _settingsService.LoadSettings();
-        if (appSettings.StartMinimized && !_suppressStartMinimized)
+        var systemSettings = _settingsService.LoadSystemSettings() ?? AudioEffector.Application.Settings.SystemAppSettings.Default;
+        if (systemSettings.StartMinimized && !_suppressStartMinimized)
         {
             this.WindowState = WindowState.Minimized;
         }

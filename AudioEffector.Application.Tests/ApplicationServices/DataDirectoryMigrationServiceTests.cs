@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using AudioEffector.Application.ApplicationServices;
 using AudioEffector.Application.Common;
+using AudioEffector.Application.Settings;
 using AudioEffector.Domain.Entities;
 using Moq;
 using Xunit;
@@ -56,10 +57,10 @@ public sealed class DataDirectoryMigrationServiceTests : IDisposable
         File.WriteAllText(Path.Combine(sourceDir, "settings.json"), "{\"Theme\":0}");
 
         var provider = new DataDirectoryProvider(sourceDir);
-        var persistedSettings = new AppSettings { DataDirectoryPath = sourceDir };
+        var persistedSettings = SystemAppSettings.Default.WithDataDirectoryPath(sourceDir);
         var settingsMock = new Mock<ISettingsService>();
-        settingsMock.Setup(s => s.UpdateSettings(It.IsAny<Action<AppSettings>>()))
-            .Callback<Action<AppSettings>>(update => update(persistedSettings));
+        settingsMock.Setup(s => s.UpdateSystemSettings(It.IsAny<Func<SystemAppSettings, SystemAppSettings>>()))
+            .Callback<Func<SystemAppSettings, SystemAppSettings>>(update => persistedSettings = update(persistedSettings));
 
         var sut = new DataDirectoryMigrationService(provider, settingsMock.Object, CreateSimpleFileLockHelper());
 
@@ -96,10 +97,10 @@ public sealed class DataDirectoryMigrationServiceTests : IDisposable
         File.WriteAllText(Path.Combine(sourceDir, "settings.json"), "{\"Theme\":1}");
 
         var provider = new DataDirectoryProvider(sourceDir);
-        var persistedSettings = new AppSettings { DataDirectoryPath = sourceDir };
+        var persistedSettings = SystemAppSettings.Default.WithDataDirectoryPath(sourceDir);
         var settingsMock = new Mock<ISettingsService>();
-        settingsMock.Setup(s => s.UpdateSettings(It.IsAny<Action<AppSettings>>()))
-            .Callback<Action<AppSettings>>(update => update(persistedSettings));
+        settingsMock.Setup(s => s.UpdateSystemSettings(It.IsAny<Func<SystemAppSettings, SystemAppSettings>>()))
+            .Callback<Func<SystemAppSettings, SystemAppSettings>>(update => persistedSettings = update(persistedSettings));
 
         var sut = new DataDirectoryMigrationService(provider, settingsMock.Object, CreateSimpleFileLockHelper());
 
@@ -131,10 +132,10 @@ public sealed class DataDirectoryMigrationServiceTests : IDisposable
         File.WriteAllText(Path.Combine(sourceDir, "playlists.json"), "[\"p1\"]");
 
         var provider = new DataDirectoryProvider(sourceDir);
-        var persistedSettings = new AppSettings();
+        var persistedSettings = SystemAppSettings.Default;
         var settingsMock = new Mock<ISettingsService>();
-        settingsMock.Setup(s => s.UpdateSettings(It.IsAny<Action<AppSettings>>()))
-            .Callback<Action<AppSettings>>(update => update(persistedSettings));
+        settingsMock.Setup(s => s.UpdateSystemSettings(It.IsAny<Func<SystemAppSettings, SystemAppSettings>>()))
+            .Callback<Func<SystemAppSettings, SystemAppSettings>>(update => persistedSettings = update(persistedSettings));
 
         var sut = new DataDirectoryMigrationService(provider, settingsMock.Object, CreateSimpleFileLockHelper());
 
@@ -169,7 +170,7 @@ public sealed class DataDirectoryMigrationServiceTests : IDisposable
         // Assert
         Assert.True(result.Succeeded);
         Assert.False(result.Changed);
-        settingsMock.Verify(s => s.UpdateSettings(It.IsAny<Action<AppSettings>>()), Times.Never);
+        settingsMock.Verify(s => s.UpdateSystemSettings(It.IsAny<Func<SystemAppSettings, SystemAppSettings>>()), Times.Never);
     }
 
     /// <summary>
@@ -213,7 +214,7 @@ public sealed class DataDirectoryMigrationServiceTests : IDisposable
         Assert.False(result.Changed);
         Assert.Equal(sourceDir, result.EffectivePath);
         Assert.False(string.IsNullOrWhiteSpace(result.ErrorMessage));
-        settingsMock.Verify(s => s.UpdateSettings(It.IsAny<Action<AppSettings>>()), Times.Never);
+        settingsMock.Verify(s => s.UpdateSystemSettings(It.IsAny<Func<SystemAppSettings, SystemAppSettings>>()), Times.Never);
     }
 
     /// <summary>
@@ -262,7 +263,7 @@ public sealed class DataDirectoryMigrationServiceTests : IDisposable
         Assert.False(File.Exists(Path.Combine(targetDir, "playlists.json")));
         Assert.False(File.Exists(Path.Combine(targetDir, "favorites.json")));
         Assert.Empty(Directory.GetFiles(targetDir, "*.bak_*"));
-        settingsMock.Verify(s => s.UpdateSettings(It.IsAny<Action<AppSettings>>()), Times.Never);
+        settingsMock.Verify(s => s.UpdateSystemSettings(It.IsAny<Func<SystemAppSettings, SystemAppSettings>>()), Times.Never);
     }
 
     /// <summary>
@@ -279,7 +280,7 @@ public sealed class DataDirectoryMigrationServiceTests : IDisposable
 
         var provider = new DataDirectoryProvider(sourceDir);
         var settingsMock = new Mock<ISettingsService>();
-        settingsMock.Setup(s => s.UpdateSettings(It.IsAny<Action<AppSettings>>()))
+        settingsMock.Setup(s => s.UpdateSystemSettings(It.IsAny<Func<SystemAppSettings, SystemAppSettings>>()))
             .Throws(new FileLockTimeoutException("settings.json", TimeSpan.FromSeconds(5)));
 
         var sut = new DataDirectoryMigrationService(provider, settingsMock.Object, CreateSimpleFileLockHelper());
@@ -313,10 +314,10 @@ public sealed class DataDirectoryMigrationServiceTests : IDisposable
         providerMock.Setup(p => p.UpdateDataDirectory(It.IsAny<string?>()))
             .Throws(new IOException("switch failed"));
 
-        var persistedSettings = new AppSettings { DataDirectoryPath = sourceDir };
+        var persistedSettings = SystemAppSettings.Default.WithDataDirectoryPath(sourceDir);
         var settingsMock = new Mock<ISettingsService>();
-        settingsMock.Setup(s => s.UpdateSettings(It.IsAny<Action<AppSettings>>()))
-            .Callback<Action<AppSettings>>(update => update(persistedSettings));
+        settingsMock.Setup(s => s.UpdateSystemSettings(It.IsAny<Func<SystemAppSettings, SystemAppSettings>>()))
+            .Callback<Func<SystemAppSettings, SystemAppSettings>>(update => persistedSettings = update(persistedSettings));
 
         var sut = new DataDirectoryMigrationService(providerMock.Object, settingsMock.Object, CreateSimpleFileLockHelper());
 
@@ -344,10 +345,10 @@ public sealed class DataDirectoryMigrationServiceTests : IDisposable
         File.WriteAllText(sourcePlaylist, "[\"p1\"]");
 
         var provider = new DataDirectoryProvider(sourceDir);
-        var persistedSettings = new AppSettings { DataDirectoryPath = sourceDir };
+        var persistedSettings = SystemAppSettings.Default.WithDataDirectoryPath(sourceDir);
         var settingsMock = new Mock<ISettingsService>();
-        settingsMock.Setup(s => s.UpdateSettings(It.IsAny<Action<AppSettings>>()))
-            .Callback<Action<AppSettings>>(update => update(persistedSettings));
+        settingsMock.Setup(s => s.UpdateSystemSettings(It.IsAny<Func<SystemAppSettings, SystemAppSettings>>()))
+            .Callback<Func<SystemAppSettings, SystemAppSettings>>(update => persistedSettings = update(persistedSettings));
 
         int sourceLockCalls = 0;
         var lockHelperMock = new Mock<IJsonFileLockHelper>();

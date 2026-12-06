@@ -192,7 +192,7 @@ public class EqualizerApplicationService
     /// <returns>正規化・適用されたプリアンプゲイン（dB）</returns>
     public async Task<float> SetPreampAsync(float preampDb, CancellationToken cancellationToken = default)
     {
-        float normalized = AppSettings.NormalizeEqualizerPreampDb(preampDb);
+        float normalized = EqualizerSettings.NormalizePreampDb(preampDb);
         bool isEnabled;
         bool isLimiterEnabled;
         lock (_lock)
@@ -255,7 +255,7 @@ public class EqualizerApplicationService
             }
         }
 
-        return AppSettings.NormalizeEqualizerPreampDb(-maxPositiveGain);
+        return EqualizerSettings.NormalizePreampDb(-maxPositiveGain);
     }
 
     /// <summary>

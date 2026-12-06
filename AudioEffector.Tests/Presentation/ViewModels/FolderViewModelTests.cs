@@ -31,15 +31,15 @@ public sealed class FolderViewModelTests : IDisposable
     private readonly Mock<IAudioService> _audioServiceMock = new();
     private readonly InMemoryEventBus _eventBus = new();
     private readonly LibraryApplicationService _libraryAppService;
-    private readonly AppSettings _settings;
+    private AppSettings _settings;
     private readonly string _tempDir;
 
     public FolderViewModelTests()
     {
-        _settings = new AppSettings();
-        _settingsServiceMock.Setup(s => s.UpdateSettings(It.IsAny<Action<AppSettings>>()))
-            .Callback<Action<AppSettings>>(update => update(_settings));
-        _settingsServiceMock.Setup(s => s.LoadSettings()).Returns(_settings);
+        _settings = AppSettings.Default;
+        _settingsServiceMock.Setup(s => s.UpdateSettings(It.IsAny<Func<AppSettings, AppSettings>>()))
+            .Callback<Func<AppSettings, AppSettings>>(update => _settings = update(_settings));
+        _settingsServiceMock.Setup(s => s.LoadSettings()).Returns(() => _settings);
 
         _libraryAppService = new LibraryApplicationService(
             _trackRepoMock.Object,
@@ -73,7 +73,7 @@ public sealed class FolderViewModelTests : IDisposable
     public void コンストラクタ_LastLibraryPathが設定済みの場合_CurrentFolderPathとDisplayFolderPathに反映されること()
     {
         // Arrange
-        _settings.LastLibraryPath = _tempDir;
+        _settings = _settings.WithLibrary(lib => lib.WithLastLibraryPath(_tempDir));
 
         // Act
         using var sut = new FolderViewModel(_settingsServiceMock.Object, _ => { });
@@ -91,7 +91,7 @@ public sealed class FolderViewModelTests : IDisposable
     public void コンストラクタ_LastLibraryPathが未設定の場合_HasCurrentFolderPathがfalseとなり案内文言が表示されること()
     {
         // Arrange
-        _settings.LastLibraryPath = null;
+        _settings = _settings.WithLibrary(lib => lib.WithLastLibraryPath((string?)null));
 
         // Act
         using var sut = new FolderViewModel(_settingsServiceMock.Object, _ => { });
@@ -122,8 +122,8 @@ public sealed class FolderViewModelTests : IDisposable
         // Assert
         Assert.False(scanCalled);
         Assert.Equal(_tempDir, sut.CurrentFolderPath);
-        Assert.Equal(_tempDir, _settings.LastLibraryPath);
-        _settingsServiceMock.Verify(s => s.UpdateSettings(It.IsAny<Action<AppSettings>>()), Times.Once);
+        Assert.Equal(FolderPath.Create(_tempDir), _settings.Library.LastLibraryPath);
+        _settingsServiceMock.Verify(s => s.UpdateSettings(It.IsAny<Func<AppSettings, AppSettings>>()), Times.Once);
         Assert.False(string.IsNullOrWhiteSpace(sut.ScanStatusText));
     }
 
@@ -134,7 +134,7 @@ public sealed class FolderViewModelTests : IDisposable
     public void SelectFolderCommandおよびScanNewFolderCommand_ダイアログがキャンセルされた場合_設定変更もスキャンも行われないこと()
     {
         // Arrange
-        _settings.LastLibraryPath = @"C:\Initial\Music";
+        _settings = _settings.WithLibrary(lib => lib.WithLastLibraryPath(@"C:\Initial\Music"));
         bool scanCalled = false;
         using var sut = new FolderViewModel(
             _settingsServiceMock.Object,
@@ -148,7 +148,7 @@ public sealed class FolderViewModelTests : IDisposable
         // Assert
         Assert.False(scanCalled);
         Assert.Equal(@"C:\Initial\Music", sut.CurrentFolderPath);
-        _settingsServiceMock.Verify(s => s.UpdateSettings(It.IsAny<Action<AppSettings>>()), Times.Never);
+        _settingsServiceMock.Verify(s => s.UpdateSettings(It.IsAny<Func<AppSettings, AppSettings>>()), Times.Never);
     }
 
     /// <summary>
@@ -169,9 +169,9 @@ public sealed class FolderViewModelTests : IDisposable
 
         // Assert
         Assert.Equal(_tempDir, sut.CurrentFolderPath);
-        Assert.Equal(_tempDir, _settings.LastLibraryPath);
+        Assert.Equal(FolderPath.Create(_tempDir), _settings.Library.LastLibraryPath);
         Assert.Equal(_tempDir, scannedPath);
-        _settingsServiceMock.Verify(s => s.UpdateSettings(It.IsAny<Action<AppSettings>>()), Times.Once);
+        _settingsServiceMock.Verify(s => s.UpdateSettings(It.IsAny<Func<AppSettings, AppSettings>>()), Times.Once);
     }
 
     /// <summary>
@@ -181,7 +181,7 @@ public sealed class FolderViewModelTests : IDisposable
     public void RescanCurrentFolderCommand_有効な指定済みフォルダが存在する場合_現在のパスで再スキャンが実行されること()
     {
         // Arrange
-        _settings.LastLibraryPath = _tempDir;
+        _settings = _settings.WithLibrary(lib => lib.WithLastLibraryPath(_tempDir));
         string? scannedPath = null;
         using var sut = new FolderViewModel(
             _settingsServiceMock.Object,
@@ -204,7 +204,7 @@ public sealed class FolderViewModelTests : IDisposable
     {
         // Arrange
         string nonExistentPath = Path.Combine(_tempDir, "DeletedSubFolder");
-        _settings.LastLibraryPath = nonExistentPath;
+        _settings = _settings.WithLibrary(lib => lib.WithLastLibraryPath(nonExistentPath));
         bool scanCalled = false;
         using var sut = new FolderViewModel(
             _settingsServiceMock.Object,
@@ -227,7 +227,7 @@ public sealed class FolderViewModelTests : IDisposable
         // Arrange
         string file1 = Path.Combine(_tempDir, "song1.mp3");
         File.WriteAllText(file1, "dummy");
-        _settings.LastLibraryPath = _tempDir;
+        _settings = _settings.WithLibrary(lib => lib.WithLastLibraryPath(_tempDir));
 
         using var libraryVm = new LibraryViewModel(
             _libraryAppService,
@@ -274,7 +274,7 @@ public sealed class FolderViewModelTests : IDisposable
 
                 // Arrange
                 using var listener = new BindingErrorTraceListener();
-                _settings.LastLibraryPath = _tempDir;
+                _settings = _settings.WithLibrary(lib => lib.WithLastLibraryPath(_tempDir));
                 using var sut = new FolderViewModel(_settingsServiceMock.Object, _ => { });
 
                 var view = new FolderView
@@ -347,7 +347,7 @@ public sealed class FolderViewModelTests : IDisposable
         Assert.Single(sut.QuickAccessFolders);
         Assert.Equal("ハイレゾ音源", sut.QuickAccessFolders[0].DisplayName);
         Assert.Equal(folderA, sut.QuickAccessFolders[0].Path);
-        Assert.Single(_settings.QuickAccessFolders);
+        Assert.Single(_settings.Library.QuickAccessFolders);
 
         // Act 2: 名前変更
         promptedName = "FLACマスター";
@@ -355,7 +355,7 @@ public sealed class FolderViewModelTests : IDisposable
 
         // Assert 2
         Assert.Equal("FLACマスター", sut.QuickAccessFolders[0].DisplayName);
-        Assert.Equal("FLACマスター", _settings.QuickAccessFolders[0].Name);
+        Assert.Equal("FLACマスター", _settings.Library.QuickAccessFolders[0].Name);
 
         // Act 3: 削除
         sut.RemoveQuickAccessFolderCommand.Execute(sut.QuickAccessFolders[0]);
@@ -363,7 +363,7 @@ public sealed class FolderViewModelTests : IDisposable
         // Assert 3
         Assert.False(sut.HasQuickAccessFolders);
         Assert.Empty(sut.QuickAccessFolders);
-        Assert.Empty(_settings.QuickAccessFolders);
+        Assert.Empty(_settings.Library.QuickAccessFolders);
     }
 
     /// <summary>
@@ -409,11 +409,11 @@ public sealed class FolderViewModelTests : IDisposable
         string missingDir = Path.Combine(_tempDir, "MissingFolder");
         Directory.CreateDirectory(existingDir);
 
-        _settings.QuickAccessFolders = new()
-        {
+        _settings = _settings.WithLibrary(lib => lib.WithQuickAccessFolders(
+        [
             new QuickAccessFolderEntry("ジャズ", FolderPath.FromNullable(existingDir)),
             new QuickAccessFolderEntry("削除済み", FolderPath.FromNullable(missingDir)),
-        };
+        ]));
 
         string? scannedPath = null;
         using var sut = new FolderViewModel(
@@ -497,7 +497,7 @@ public sealed class FolderViewModelTests : IDisposable
         // Assert 4
         Assert.False(sut.HasRecentScannedFolders);
         Assert.Empty(sut.RecentScannedFolders);
-        Assert.Empty(_settings.RecentScannedFolders);
+        Assert.Empty(_settings.Library.RecentScannedFolders);
         dialogMock.Verify(d => d.ShowConfirmation(
             It.IsAny<string>(),
             It.IsAny<string>(),
@@ -527,15 +527,16 @@ public sealed class FolderViewModelTests : IDisposable
 
                 // Arrange
                 using var listener = new BindingErrorTraceListener();
-                _settings.LastLibraryPath = _tempDir;
-                _settings.QuickAccessFolders = new()
-                {
-                    new QuickAccessFolderEntry("ハイレゾ", FolderPath.FromNullable(_tempDir)),
-                };
-                _settings.RecentScannedFolders = new()
-                {
-                    new RecentScannedFolderEntry(FolderPath.FromNullable(_tempDir), DateTime.UtcNow),
-                };
+                _settings = _settings.WithLibrary(lib => lib
+                    .WithLastLibraryPath(_tempDir)
+                    .WithQuickAccessFolders(
+                    [
+                        new QuickAccessFolderEntry("ハイレゾ", FolderPath.FromNullable(_tempDir)),
+                    ])
+                    .WithRecentScannedFolders(
+                    [
+                        new RecentScannedFolderEntry(FolderPath.FromNullable(_tempDir), DateTime.UtcNow),
+                    ]));
 
                 using var sut = new FolderViewModel(_settingsServiceMock.Object, _ => { });
                 var view = new FolderView
@@ -585,10 +586,10 @@ public sealed class FolderViewModelTests : IDisposable
     public void ClearRecentFoldersCommand_確認ダイアログがキャンセルされた場合_履歴が保持されること()
     {
         // Arrange
-        _settings.RecentScannedFolders = new()
-        {
+        _settings = _settings.WithLibrary(lib => lib.WithRecentScannedFolders(
+        [
             new RecentScannedFolderEntry(FolderPath.FromNullable(_tempDir), DateTime.UtcNow),
-        };
+        ]));
         var dialogMock = new Mock<IDialogService>();
         dialogMock
             .Setup(d => d.ShowConfirmation(
@@ -610,7 +611,7 @@ public sealed class FolderViewModelTests : IDisposable
         // Assert
         Assert.True(sut.HasRecentScannedFolders);
         Assert.Single(sut.RecentScannedFolders);
-        Assert.Single(_settings.RecentScannedFolders);
+        Assert.Single(_settings.Library.RecentScannedFolders);
     }
 
     /// <summary>
@@ -620,10 +621,10 @@ public sealed class FolderViewModelTests : IDisposable
     public void RenameQuickAccessFolderCommand_空白のみ入力された場合_元の名称が維持され警告メッセージが表示されること()
     {
         // Arrange
-        _settings.QuickAccessFolders = new()
-        {
+        _settings = _settings.WithLibrary(lib => lib.WithQuickAccessFolders(
+        [
             new QuickAccessFolderEntry("元の名前", FolderPath.FromNullable(_tempDir)),
-        };
+        ]));
         using var sut = new FolderViewModel(
             _settingsServiceMock.Object,
             _ => { },
@@ -634,7 +635,7 @@ public sealed class FolderViewModelTests : IDisposable
 
         // Assert
         Assert.Equal("元の名前", sut.QuickAccessFolders[0].DisplayName);
-        Assert.Equal("元の名前", _settings.QuickAccessFolders[0].Name);
+        Assert.Equal("元の名前", _settings.Library.QuickAccessFolders[0].Name);
         Assert.Contains("空にできません", sut.ScanStatusText);
     }
 
@@ -651,7 +652,7 @@ public sealed class FolderViewModelTests : IDisposable
             _ => { },
             selectFolderDialog: _ => nextPath);
 
-        int totalFolders = AppSettings.MaxRecentScannedFolders + 3;
+        int totalFolders = LibrarySettings.MaxRecentScannedFolders + 3;
 
         // Act
         for (int i = 0; i < totalFolders; i++)
@@ -663,8 +664,8 @@ public sealed class FolderViewModelTests : IDisposable
         }
 
         // Assert
-        Assert.Equal(AppSettings.MaxRecentScannedFolders, sut.RecentScannedFolders.Count);
-        Assert.Equal(AppSettings.MaxRecentScannedFolders, _settings.RecentScannedFolders.Count);
+        Assert.Equal(LibrarySettings.MaxRecentScannedFolders, sut.RecentScannedFolders.Count);
+        Assert.Equal(LibrarySettings.MaxRecentScannedFolders, _settings.Library.RecentScannedFolders.Count);
         Assert.EndsWith($"Folder_{totalFolders - 1:D2}", sut.RecentScannedFolders[0].Path);
         Assert.EndsWith("Folder_03", sut.RecentScannedFolders[^1].Path);
     }
@@ -678,15 +679,16 @@ public sealed class FolderViewModelTests : IDisposable
         // Arrange
         string file1 = Path.Combine(_tempDir, "slow_song.mp3");
         File.WriteAllText(file1, "dummy");
-        _settings.LastLibraryPath = _tempDir;
-        _settings.QuickAccessFolders = new()
-        {
-            new QuickAccessFolderEntry("テスト", FolderPath.FromNullable(_tempDir)),
-        };
-        _settings.RecentScannedFolders = new()
-        {
-            new RecentScannedFolderEntry(FolderPath.FromNullable(_tempDir), DateTime.UtcNow),
-        };
+        _settings = _settings.WithLibrary(lib => lib
+            .WithLastLibraryPath(_tempDir)
+            .WithQuickAccessFolders(
+            [
+                new QuickAccessFolderEntry("テスト", FolderPath.FromNullable(_tempDir)),
+            ])
+            .WithRecentScannedFolders(
+            [
+                new RecentScannedFolderEntry(FolderPath.FromNullable(_tempDir), DateTime.UtcNow),
+            ]));
 
         using var enteredLoadGate = new ManualResetEventSlim(false);
         using var releaseLoadGate = new ManualResetEventSlim(false);
@@ -744,7 +746,7 @@ public sealed class FolderViewModelTests : IDisposable
     public void RescanCurrentFolder_カスタムIFileSystemServiceでディレクトリ不在判定時_スキャンを実行しない()
     {
         // Arrange
-        var settings = new AppSettings { LastLibraryPath = _tempDir };
+        var settings = AppSettings.Default.WithLibrary(lib => lib.WithLastLibraryPath(_tempDir));
         _settingsServiceMock.Setup(s => s.LoadSettings()).Returns(settings);
         var fileSystemMock = new Mock<IFileSystemService>();
         fileSystemMock.Setup(fs => fs.DirectoryExists(It.IsAny<string?>())).Returns(false);

@@ -154,7 +154,8 @@ public sealed class EqualizerAutoSwitchService : IDisposable
             List<string> trackTags = await GetTrackTagsSafeAsync(track, linkedToken).ConfigureAwait(false);
             string tagsSummary = trackTags.Count > 0 ? string.Join(", ", trackTags.Select(t => $"#{t}")) : string.Empty;
 
-            if (!settings.EnableEqualizerAutoSwitch)
+            EqualizerSettings eqSettings = settings.Equalizer;
+            if (!eqSettings.EnableAutoSwitch)
             {
                 var offStatus = new EqualizerAutoSwitchStatus(
                     IsEnabled: false,
@@ -180,11 +181,11 @@ public sealed class EqualizerAutoSwitchService : IDisposable
             string reasonLabel = "一致ルールなし（手動維持）";
 
             // 優先順位 1: 再生中トラックのスマートタグ
-            if (trackTags.Count > 0 && settings.EqualizerTagPresetMappings.Count > 0)
+            if (trackTags.Count > 0 && eqSettings.TagPresetMappings.Count > 0)
             {
                 foreach (string tag in trackTags)
                 {
-                    if (settings.EqualizerTagPresetMappings.TryGetValue(tag, out string? mappedPresetName) &&
+                    if (eqSettings.TagPresetMappings.TryGetValue(tag, out string? mappedPresetName) &&
                         !string.IsNullOrWhiteSpace(mappedPresetName) &&
                         presetLookup.TryGetValue(mappedPresetName, out EqualizerPreset? foundPreset))
                     {
@@ -199,7 +200,7 @@ public sealed class EqualizerAutoSwitchService : IDisposable
             // 優先順位 2: 再生中トラックのジャンル
             if (matchedPreset == null &&
                 !string.IsNullOrWhiteSpace(trackGenre) &&
-                settings.EqualizerGenrePresetMappings.TryGetValue(trackGenre, out string? genrePresetName) &&
+                eqSettings.GenrePresetMappings.TryGetValue(trackGenre, out string? genrePresetName) &&
                 !string.IsNullOrWhiteSpace(genrePresetName) &&
                 presetLookup.TryGetValue(genrePresetName, out EqualizerPreset? genrePreset))
             {
@@ -209,16 +210,16 @@ public sealed class EqualizerAutoSwitchService : IDisposable
             }
 
             // 優先順位 3: 現在の音声出力デバイス（フレンドリ名またはデバイス ID）
-            if (matchedPreset == null && device != null && settings.EqualizerDevicePresetMappings.Count > 0)
+            if (matchedPreset == null && device != null && eqSettings.DevicePresetMappings.Count > 0)
             {
                 string? devicePresetName = null;
                 if (!string.IsNullOrWhiteSpace(device.FriendlyName) &&
-                    settings.EqualizerDevicePresetMappings.TryGetValue(device.FriendlyName, out string? byName))
+                    eqSettings.DevicePresetMappings.TryGetValue(device.FriendlyName, out string? byName))
                 {
                     devicePresetName = byName;
                 }
                 else if (!string.IsNullOrWhiteSpace(device.DeviceId) &&
-                    settings.EqualizerDevicePresetMappings.TryGetValue(device.DeviceId, out string? byId))
+                    eqSettings.DevicePresetMappings.TryGetValue(device.DeviceId, out string? byId))
                 {
                     devicePresetName = byId;
                 }

@@ -54,9 +54,10 @@ public sealed class StatusBarViewModelTests
             var settings = initialSettings ?? new AppSettings();
 
             var settingsMock = new Mock<ISettingsService>();
-            settingsMock.Setup(s => s.LoadSettings()).Returns(settings);
-            settingsMock.Setup(s => s.UpdateSettings(It.IsAny<Action<AppSettings>>()))
-                .Callback<Action<AppSettings>>(update => update(settings));
+            settingsMock.Setup(s => s.LoadSettings()).Returns(() => settings);
+            settingsMock.Setup(s => s.LoadSystemSettings()).Returns(() => AudioEffector.Application.Settings.SystemAppSettings.Default);
+            settingsMock.Setup(s => s.UpdateSettings(It.IsAny<Func<AppSettings, AppSettings>>()))
+                .Callback<Func<AppSettings, AppSettings>>(update => settings = update(settings));
 
             var audioServiceMock = new Mock<IAudioService>();
             audioServiceMock.Setup(a => a.UserQueue).Returns(Array.Empty<Track>());

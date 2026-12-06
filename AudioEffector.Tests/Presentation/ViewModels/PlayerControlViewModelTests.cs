@@ -20,15 +20,15 @@ public sealed class PlayerControlViewModelTests
 {
     private readonly Mock<IAudioService> _audioServiceMock = new();
     private readonly Mock<IAudioEngine> _audioEngineMock = new();
-    private readonly AppSettings _persistedSettings = new();
+    private AppSettings _persistedSettings = AppSettings.Default.WithPlayback(p => p.WithVolume(0.5f));
     private readonly Mock<ISettingsService> _settingsServiceMock = new();
     private readonly InMemoryEventBus _eventBus = new();
 
     public PlayerControlViewModelTests()
     {
-        _settingsServiceMock.Setup(s => s.UpdateSettings(It.IsAny<Action<AppSettings>>()))
-            .Callback<Action<AppSettings>>(update => update(_persistedSettings));
-        _settingsServiceMock.Setup(s => s.LoadSettings()).Returns(new AppSettings { Volume = 0.5f });
+        _settingsServiceMock.Setup(s => s.UpdateSettings(It.IsAny<Func<AppSettings, AppSettings>>()))
+            .Callback<Func<AppSettings, AppSettings>>(update => _persistedSettings = update(_persistedSettings));
+        _settingsServiceMock.Setup(s => s.LoadSettings()).Returns(() => _persistedSettings);
     }
 
     /// <summary>
@@ -71,8 +71,8 @@ public sealed class PlayerControlViewModelTests
         Assert.Equal(0.75f, sut.Volume);
         Assert.Equal("75%", sut.VolumePercent);
         _audioServiceMock.VerifySet(a => a.Volume = 0.75f, Times.AtLeastOnce);
-        Assert.True(Math.Abs(_persistedSettings.Volume - 0.75f) < 0.01f);
-        _settingsServiceMock.Verify(s => s.UpdateSettings(It.IsAny<Action<AppSettings>>()), Times.Once);
+        Assert.True(Math.Abs(_persistedSettings.Playback.Volume.Value - 0.75f) < 0.01f);
+        _settingsServiceMock.Verify(s => s.UpdateSettings(It.IsAny<Func<AppSettings, AppSettings>>()), Times.Once);
     }
 
     /// <summary>

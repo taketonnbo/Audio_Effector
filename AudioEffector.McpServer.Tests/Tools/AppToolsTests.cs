@@ -2,8 +2,8 @@ using System.IO;
 using System.Text.Json;
 using AudioEffector.Application.ApplicationServices;
 using AudioEffector.Application.Common;
+using AudioEffector.Application.Settings;
 using AudioEffector.Domain.Entities;
-using AudioEffector.Domain.Enums;
 using AudioEffector.Domain.Repositories;
 using AudioEffector.Infrastructure.Repository;
 using AudioEffector.McpServer.Configuration;
@@ -21,10 +21,7 @@ public sealed class AppToolsTests
     private static Mock<ISettingsService> CreateSettingsServiceMock(McpLaunchMode defaultLaunchMode = McpLaunchMode.MiniPlayer)
     {
         var mock = new Mock<ISettingsService>();
-        mock.Setup(s => s.LoadSettings()).Returns(() => new AppSettings
-        {
-            McpDefaultLaunchMode = defaultLaunchMode,
-        });
+        mock.Setup(s => s.LoadSystemSettings()).Returns(() => SystemAppSettings.Default.WithMcpDefaultLaunchMode(defaultLaunchMode));
         return mock;
     }
 
@@ -66,7 +63,7 @@ public sealed class AppToolsTests
         launcherMock.Verify(
             l => l.LaunchAsync(AppLaunchMode.MiniPlayer, true, It.IsAny<CancellationToken>()),
             Times.Once);
-        settingsServiceMock.Verify(s => s.LoadSettings(), Times.Once);
+        settingsServiceMock.Verify(s => s.LoadSystemSettings(), Times.Once);
     }
 
     /// <summary>
@@ -102,7 +99,7 @@ public sealed class AppToolsTests
         Assert.False(data.GetProperty("alreadyRunning").GetBoolean());
         Assert.Equal("normal", data.GetProperty("mode").GetString());
         Assert.False(data.GetProperty("ipcReady").GetBoolean());
-        settingsServiceMock.Verify(s => s.LoadSettings(), Times.Never);
+        settingsServiceMock.Verify(s => s.LoadSystemSettings(), Times.Never);
     }
 
     /// <summary>
@@ -170,7 +167,7 @@ public sealed class AppToolsTests
         launcherMock.Verify(
             l => l.LaunchAsync(It.IsAny<AppLaunchMode>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()),
             Times.Never);
-        settingsServiceMock.Verify(s => s.LoadSettings(), Times.Never);
+        settingsServiceMock.Verify(s => s.LoadSystemSettings(), Times.Never);
     }
 
     /// <summary>
@@ -211,7 +208,7 @@ public sealed class AppToolsTests
         Assert.True(doc.RootElement.GetProperty("ok").GetBoolean());
         Assert.Equal(expectedModeLabel, doc.RootElement.GetProperty("data").GetProperty("mode").GetString());
 
-        settingsServiceMock.Verify(s => s.LoadSettings(), Times.Once);
+        settingsServiceMock.Verify(s => s.LoadSystemSettings(), Times.Once);
         launcherMock.Verify(
             l => l.LaunchAsync(expectedLaunchMode, true, It.IsAny<CancellationToken>()),
             Times.Once);
@@ -252,7 +249,7 @@ public sealed class AppToolsTests
         Assert.True(doc.RootElement.GetProperty("ok").GetBoolean());
         Assert.Equal(expectedModeLabel, doc.RootElement.GetProperty("data").GetProperty("mode").GetString());
 
-        settingsServiceMock.Verify(s => s.LoadSettings(), Times.Never);
+        settingsServiceMock.Verify(s => s.LoadSystemSettings(), Times.Never);
         launcherMock.Verify(
             l => l.LaunchAsync(expectedLaunchMode, true, It.IsAny<CancellationToken>()),
             Times.Once);
@@ -300,11 +297,11 @@ public sealed class AppToolsTests
             CallToolResult firstResult = await sut.LaunchAppAsync();
 
             // Act 2: WPF 側相当で Normal へ更新後、同一 AppTools インスタンスで再呼び出し
-            settingsService.UpdateSettings(s => s.McpDefaultLaunchMode = McpLaunchMode.Normal);
+            settingsService.UpdateSystemSettings(s => s.WithMcpDefaultLaunchMode(McpLaunchMode.Normal));
             CallToolResult secondResult = await sut.LaunchAppAsync();
 
             // Act 3: 再び MiniPlayer へ戻して呼び出し
-            settingsService.UpdateSettings(s => s.McpDefaultLaunchMode = McpLaunchMode.MiniPlayer);
+            settingsService.UpdateSystemSettings(s => s.WithMcpDefaultLaunchMode(McpLaunchMode.MiniPlayer));
             CallToolResult thirdResult = await sut.LaunchAppAsync();
 
             // Assert
@@ -334,7 +331,7 @@ public sealed class AppToolsTests
         var launcherMock = new Mock<IAppLauncher>();
         var settingsServiceMock = new Mock<ISettingsService>();
         settingsServiceMock
-            .Setup(s => s.LoadSettings())
+            .Setup(s => s.LoadSystemSettings())
             .Throws(new FileLockTimeoutException(@"C:\Secret\settings.json", TimeSpan.FromSeconds(5)));
 
         var sut = new AppTools(launcherMock.Object, settingsServiceMock.Object, new Mock<ILogger<AppTools>>().Object);

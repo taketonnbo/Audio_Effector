@@ -1289,7 +1289,7 @@ public sealed class LrcGeneratorViewModel : ViewModelBase, IDisposable
         try
         {
             await _settingsService
-                .UpdateSettingsAsync(settings => settings.HasAcceptedLrcCopyrightGuideline = true)
+                .UpdateSettingsAsync(settings => settings.WithLrcGeneration(lrc => lrc.WithHasAcceptedCopyrightGuideline(true)))
                 .ConfigureAwait(false);
         }
         catch (Exception ex)
@@ -1995,7 +1995,7 @@ public sealed class LrcGeneratorViewModel : ViewModelBase, IDisposable
 
         try
         {
-            return settingsService.LoadSettings()?.HasAcceptedLrcCopyrightGuideline ?? false;
+            return settingsService.LoadSettings()?.LrcGeneration.HasAcceptedCopyrightGuideline ?? false;
         }
         catch (Exception ex)
         {
@@ -2016,7 +2016,7 @@ public sealed class LrcGeneratorViewModel : ViewModelBase, IDisposable
             AppSettings? settings = _settingsService.LoadSettings();
             return settings is null
                 ? 0.0
-                : AppSettings.NormalizeLrcDefaultOffsetSeconds(settings.LrcDefaultOffsetSeconds);
+                : LrcGenerationSettings.NormalizeDefaultOffsetSeconds(settings.LrcGeneration.DefaultOffsetSeconds);
         }
         catch (Exception ex)
         {

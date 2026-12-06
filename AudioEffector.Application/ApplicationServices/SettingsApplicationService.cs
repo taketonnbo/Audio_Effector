@@ -5,15 +5,14 @@ using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using AudioEffector.Application.Common;
+using AudioEffector.Application.Settings;
 using AudioEffector.Domain.Entities;
-using AudioEffector.Domain.Enums;
 using AudioEffector.Domain.Repositories;
-using AudioEffector.Domain.ValueObjects;
 
 namespace AudioEffector.Application.ApplicationServices;
 
 /// <summary>
-/// アプリケーションのドメイン・オーディオ・システム設定の読み込み・保存を統括するアプリケーションサービス
+/// アプリケーションのドメイン設定およびシステム運用設定の読み込み・保存を統括するアプリケーションサービス
 /// </summary>
 public class SettingsApplicationService : ISettingsService, IDisposable
 {
@@ -23,7 +22,8 @@ public class SettingsApplicationService : ISettingsService, IDisposable
     private readonly IJsonFileLockHelper _fileLockHelper;
     private readonly string _settingsFilePath;
     private readonly object _cacheLock = new();
-    private AppSettings? _cachedSettings;
+    private AppSettings? _cachedDomainSettings;
+    private SystemAppSettings? _cachedSystemSettings;
     private FileMetadataSnapshot _cachedMetadata = FileMetadataSnapshot.Missing;
     private bool _hasCache;
     private bool _disposed;
@@ -63,17 +63,25 @@ public class SettingsApplicationService : ISettingsService, IDisposable
     }
 
     /// <summary>
-    /// アプリケーション設定全体を読み込みます
+    /// ドメイン設定全体を読み込みます
     /// </summary>
-    /// <returns>読み込んだアプリケーション設定</returns>
-    public AppSettings LoadSettings()
+    /// <returns>読み込んだ不変ドメイン設定</returns>
+    public AppSettings LoadSettings() => LoadSettingsSnapshot().Domain;
+
+    /// <summary>
+    /// システム運用設定全体を読み込みます
+    /// </summary>
+    /// <returns>読み込んだ不変システム運用設定</returns>
+    public SystemAppSettings LoadSystemSettings() => LoadSettingsSnapshot().System;
+
+    private (AppSettings Domain, SystemAppSettings System) LoadSettingsSnapshot()
     {
         FileMetadataSnapshot currentMetadata = _fileLockHelper.GetFileMetadata(_settingsFilePath);
         lock (_cacheLock)
         {
-            if (_hasCache && _cachedSettings is not null && currentMetadata == _cachedMetadata)
+            if (_hasCache && _cachedDomainSettings is not null && _cachedSystemSettings is not null && currentMetadata == _cachedMetadata)
             {
-                return CloneSettings(_cachedSettings);
+                return (_cachedDomainSettings, _cachedSystemSettings);
             }
         }
 
@@ -84,53 +92,83 @@ public class SettingsApplicationService : ISettingsService, IDisposable
             FileMetadataSnapshot lockedMetadata = _fileLockHelper.GetFileMetadata(_settingsFilePath);
             lock (_cacheLock)
             {
-                if (_hasCache && _cachedSettings is not null && lockedMetadata == _cachedMetadata)
+                if (_hasCache && _cachedDomainSettings is not null && _cachedSystemSettings is not null && lockedMetadata == _cachedMetadata)
                 {
-                    return CloneSettings(_cachedSettings);
+                    return (_cachedDomainSettings, _cachedSystemSettings);
                 }
             }
 
-            AppSettings loaded;
+            AppSettings loadedDomain;
+            SystemAppSettings loadedSystem;
             if (!lockedMetadata.Exists)
             {
-                loaded = new AppSettings();
+                loadedDomain = AppSettings.Default;
+                loadedSystem = SystemAppSettings.Default;
             }
             else
             {
                 var json = File.ReadAllText(_settingsFilePath);
-                loaded = SettingsFileDocument.Parse(json).Settings;
+                SettingsFileDocument document = SettingsFileDocument.Parse(json);
+                loadedDomain = document.ToDomainSettings();
+                loadedSystem = document.ToSystemSettings();
             }
 
             lock (_cacheLock)
             {
-                _cachedSettings = CloneSettings(loaded);
+                _cachedDomainSettings = loadedDomain;
+                _cachedSystemSettings = loadedSystem;
                 _cachedMetadata = lockedMetadata;
                 _hasCache = true;
             }
 
-            return CloneSettings(loaded);
+            return (loadedDomain, loadedSystem);
         }
         catch (Exception ex) when (ex is not FileLockTimeoutException)
         {
-            return new AppSettings();
+            return (AppSettings.Default, SystemAppSettings.Default);
         }
     }
 
     /// <summary>
-    /// アプリケーション設定全体を保存します
+    /// ドメイン設定全体を保存します
     /// </summary>
-    /// <param name="settings">保存する設定情報</param>
+    /// <param name="settings">保存するドメイン設定</param>
     public void SaveSettings(AppSettings settings)
     {
         ArgumentNullException.ThrowIfNull(settings);
-        WriteSettings(document => document.Settings = CloneSettings(settings));
+        WriteSettings(document => document.ApplyDomainSettings(settings));
     }
 
     /// <inheritdoc />
-    public void UpdateSettings(Action<AppSettings> update)
+    public void UpdateSettings(Func<AppSettings, AppSettings> update)
     {
         ArgumentNullException.ThrowIfNull(update);
-        WriteSettings(document => update(document.Settings));
+        WriteSettings(document =>
+        {
+            AppSettings updated = update(document.ToDomainSettings()) ?? AppSettings.Default;
+            document.ApplyDomainSettings(updated);
+        });
+    }
+
+    /// <summary>
+    /// システム運用設定全体を保存します
+    /// </summary>
+    /// <param name="settings">保存するシステム運用設定</param>
+    public void SaveSystemSettings(SystemAppSettings settings)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        WriteSettings(document => document.ApplySystemSettings(settings));
+    }
+
+    /// <inheritdoc />
+    public void UpdateSystemSettings(Func<SystemAppSettings, SystemAppSettings> update)
+    {
+        ArgumentNullException.ThrowIfNull(update);
+        WriteSettings(document =>
+        {
+            SystemAppSettings updated = update(document.ToSystemSettings()) ?? SystemAppSettings.Default;
+            document.ApplySystemSettings(updated);
+        });
     }
 
     /// <inheritdoc />
@@ -138,7 +176,8 @@ public class SettingsApplicationService : ISettingsService, IDisposable
     {
         lock (_cacheLock)
         {
-            _cachedSettings = null;
+            _cachedDomainSettings = null;
+            _cachedSystemSettings = null;
             _cachedMetadata = FileMetadataSnapshot.Missing;
             _hasCache = false;
         }
@@ -157,9 +196,12 @@ public class SettingsApplicationService : ISettingsService, IDisposable
             _fileLockHelper.WriteAllTextAtomic(_settingsFilePath, json);
             FileMetadataSnapshot writtenMetadata = _fileLockHelper.GetFileMetadata(_settingsFilePath);
 
+            AppSettings updatedDomain = document.ToDomainSettings();
+            SystemAppSettings updatedSystem = document.ToSystemSettings();
             lock (_cacheLock)
             {
-                _cachedSettings = CloneSettings(document.Settings);
+                _cachedDomainSettings = updatedDomain;
+                _cachedSystemSettings = updatedSystem;
                 _cachedMetadata = writtenMetadata;
                 _hasCache = true;
             }
@@ -171,18 +213,35 @@ public class SettingsApplicationService : ISettingsService, IDisposable
     }
 
     /// <summary>
-    /// アプリケーション設定全体を非同期で読み込みます
+    /// ドメイン設定全体を非同期で読み込みます
     /// </summary>
     /// <param name="cancellationToken">キャンセレーショントークン</param>
-    /// <returns>読み込んだ設定情報を含むタスク</returns>
+    /// <returns>読み込んだ不変ドメイン設定を含むタスク</returns>
     public async Task<AppSettings> LoadSettingsAsync(CancellationToken cancellationToken = default)
+    {
+        var snapshot = await LoadSettingsSnapshotAsync(cancellationToken).ConfigureAwait(false);
+        return snapshot.Domain;
+    }
+
+    /// <summary>
+    /// システム運用設定全体を非同期で読み込みます
+    /// </summary>
+    /// <param name="cancellationToken">キャンセレーショントークン</param>
+    /// <returns>読み込んだ不変システム運用設定を含むタスク</returns>
+    public async Task<SystemAppSettings> LoadSystemSettingsAsync(CancellationToken cancellationToken = default)
+    {
+        var snapshot = await LoadSettingsSnapshotAsync(cancellationToken).ConfigureAwait(false);
+        return snapshot.System;
+    }
+
+    private async Task<(AppSettings Domain, SystemAppSettings System)> LoadSettingsSnapshotAsync(CancellationToken cancellationToken)
     {
         FileMetadataSnapshot currentMetadata = _fileLockHelper.GetFileMetadata(_settingsFilePath);
         lock (_cacheLock)
         {
-            if (_hasCache && _cachedSettings is not null && currentMetadata == _cachedMetadata)
+            if (_hasCache && _cachedDomainSettings is not null && _cachedSystemSettings is not null && currentMetadata == _cachedMetadata)
             {
-                return CloneSettings(_cachedSettings);
+                return (_cachedDomainSettings, _cachedSystemSettings);
             }
         }
 
@@ -193,31 +252,36 @@ public class SettingsApplicationService : ISettingsService, IDisposable
             FileMetadataSnapshot lockedMetadata = _fileLockHelper.GetFileMetadata(_settingsFilePath);
             lock (_cacheLock)
             {
-                if (_hasCache && _cachedSettings is not null && lockedMetadata == _cachedMetadata)
+                if (_hasCache && _cachedDomainSettings is not null && _cachedSystemSettings is not null && lockedMetadata == _cachedMetadata)
                 {
-                    return CloneSettings(_cachedSettings);
+                    return (_cachedDomainSettings, _cachedSystemSettings);
                 }
             }
 
-            AppSettings loaded;
+            AppSettings loadedDomain;
+            SystemAppSettings loadedSystem;
             if (!lockedMetadata.Exists)
             {
-                loaded = new AppSettings();
+                loadedDomain = AppSettings.Default;
+                loadedSystem = SystemAppSettings.Default;
             }
             else
             {
                 var json = await File.ReadAllTextAsync(_settingsFilePath, cancellationToken).ConfigureAwait(false);
-                loaded = SettingsFileDocument.Parse(json).Settings;
+                SettingsFileDocument document = SettingsFileDocument.Parse(json);
+                loadedDomain = document.ToDomainSettings();
+                loadedSystem = document.ToSystemSettings();
             }
 
             lock (_cacheLock)
             {
-                _cachedSettings = CloneSettings(loaded);
+                _cachedDomainSettings = loadedDomain;
+                _cachedSystemSettings = loadedSystem;
                 _cachedMetadata = lockedMetadata;
                 _hasCache = true;
             }
 
-            return CloneSettings(loaded);
+            return (loadedDomain, loadedSystem);
         }
         catch (OperationCanceledException)
         {
@@ -225,27 +289,58 @@ public class SettingsApplicationService : ISettingsService, IDisposable
         }
         catch (Exception ex) when (ex is not FileLockTimeoutException)
         {
-            return new AppSettings();
+            return (AppSettings.Default, SystemAppSettings.Default);
         }
     }
 
     /// <summary>
-    /// アプリケーション設定全体を非同期で保存します
+    /// ドメイン設定全体を非同期で保存します
     /// </summary>
-    /// <param name="settings">保存する設定</param>
+    /// <param name="settings">保存するドメイン設定</param>
     /// <param name="cancellationToken">キャンセレーショントークン</param>
     /// <returns>保存処理を表す非同期タスク</returns>
     public Task SaveSettingsAsync(AppSettings settings, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(settings);
-        return WriteSettingsAsync(document => document.Settings = CloneSettings(settings), cancellationToken);
+        return WriteSettingsAsync(document => document.ApplyDomainSettings(settings), cancellationToken);
     }
 
     /// <inheritdoc />
-    public Task UpdateSettingsAsync(Action<AppSettings> update, CancellationToken cancellationToken = default)
+    public Task UpdateSettingsAsync(Func<AppSettings, AppSettings> update, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(update);
-        return WriteSettingsAsync(document => update(document.Settings), cancellationToken);
+        return WriteSettingsAsync(
+            document =>
+            {
+                AppSettings updated = update(document.ToDomainSettings()) ?? AppSettings.Default;
+                document.ApplyDomainSettings(updated);
+            },
+            cancellationToken);
+    }
+
+    /// <summary>
+    /// システム運用設定全体を非同期で保存します
+    /// </summary>
+    /// <param name="settings">保存するシステム運用設定</param>
+    /// <param name="cancellationToken">キャンセレーショントークン</param>
+    /// <returns>保存処理を表す非同期タスク</returns>
+    public Task SaveSystemSettingsAsync(SystemAppSettings settings, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        return WriteSettingsAsync(document => document.ApplySystemSettings(settings), cancellationToken);
+    }
+
+    /// <inheritdoc />
+    public Task UpdateSystemSettingsAsync(Func<SystemAppSettings, SystemAppSettings> update, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(update);
+        return WriteSettingsAsync(
+            document =>
+            {
+                SystemAppSettings updated = update(document.ToSystemSettings()) ?? SystemAppSettings.Default;
+                document.ApplySystemSettings(updated);
+            },
+            cancellationToken);
     }
 
     private async Task WriteSettingsAsync(Action<SettingsFileDocument> apply, CancellationToken cancellationToken)
@@ -261,9 +356,12 @@ public class SettingsApplicationService : ISettingsService, IDisposable
             await _fileLockHelper.WriteAllTextAtomicAsync(_settingsFilePath, json, cancellationToken).ConfigureAwait(false);
             FileMetadataSnapshot writtenMetadata = _fileLockHelper.GetFileMetadata(_settingsFilePath);
 
+            AppSettings updatedDomain = document.ToDomainSettings();
+            SystemAppSettings updatedSystem = document.ToSystemSettings();
             lock (_cacheLock)
             {
-                _cachedSettings = CloneSettings(document.Settings);
+                _cachedDomainSettings = updatedDomain;
+                _cachedSystemSettings = updatedSystem;
                 _cachedMetadata = writtenMetadata;
                 _hasCache = true;
             }
@@ -272,85 +370,6 @@ public class SettingsApplicationService : ISettingsService, IDisposable
         {
             System.Diagnostics.Trace.TraceWarning(ex.Message);
         }
-    }
-
-    private static AppSettings CloneSettings(AppSettings source) => new()
-    {
-        LastLibraryPath = source.LastLibraryPath,
-        QuickAccessFolders = CloneQuickAccessFolders(source.QuickAccessFolders),
-        RecentScannedFolders = CloneRecentScannedFolders(source.RecentScannedFolders),
-        DetectMetadataChangesOnRescan = source.DetectMetadataChangesOnRescan,
-        Volume = source.Volume,
-        EnableNormalize = source.EnableNormalize,
-        AutoPlayNextAlbum = source.AutoPlayNextAlbum,
-        AutoStart = source.AutoStart,
-        StartMinimized = source.StartMinimized,
-        McpDefaultLaunchMode = source.McpDefaultLaunchMode,
-        SampleRate = source.SampleRate,
-        AudioBufferSizeMs = source.AudioBufferSizeMs,
-        AudioOutputMode = source.AudioOutputMode,
-        FollowSourceSampleRate = source.FollowSourceSampleRate,
-        DsdOutputMode = source.DsdOutputMode,
-        LastUsedEffectPreset = source.LastUsedEffectPreset,
-        IsEqualizerEnabled = source.IsEqualizerEnabled,
-        EqualizerPreampDb = source.EqualizerPreampDb,
-        EnableEqualizerAutoGain = source.EnableEqualizerAutoGain,
-        EnableEqualizerLimiter = source.EnableEqualizerLimiter,
-        EnableEqualizerAutoSwitch = source.EnableEqualizerAutoSwitch,
-        EqualizerDevicePresetMappings = CloneStringDictionary(source.EqualizerDevicePresetMappings),
-        EqualizerTagPresetMappings = CloneStringDictionary(source.EqualizerTagPresetMappings),
-        EqualizerGenrePresetMappings = CloneStringDictionary(source.EqualizerGenrePresetMappings),
-        DataDirectoryPath = source.DataDirectoryPath,
-        LogLevel = source.LogLevel,
-        LogDirectoryPath = source.LogDirectoryPath,
-        ConvertMp4ToM4a = source.ConvertMp4ToM4a,
-        ConvertFlacToMp3 = source.ConvertFlacToMp3,
-        HasAcceptedLrcCopyrightGuideline = source.HasAcceptedLrcCopyrightGuideline,
-        LrcDefaultOffsetSeconds = source.LrcDefaultOffsetSeconds,
-        TransferManualLrcFiles = source.TransferManualLrcFiles,
-        TransferTextAlignedLrcFiles = source.TransferTextAlignedLrcFiles,
-        TransferTranscribedLrcFiles = source.TransferTranscribedLrcFiles,
-        DeviceDefaultTransferFolders = CloneStringDictionary(source.DeviceDefaultTransferFolders),
-        ShuffleSettings = source.ShuffleSettings ?? ShuffleSettings.Default,
-    };
-
-    private static Dictionary<string, string> CloneStringDictionary(Dictionary<string, string>? source) =>
-        source is not null
-            ? new Dictionary<string, string>(source, StringComparer.OrdinalIgnoreCase)
-            : new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-
-    private static List<QuickAccessFolderEntry> CloneQuickAccessFolders(List<QuickAccessFolderEntry>? source)
-    {
-        var cloned = new List<QuickAccessFolderEntry>();
-        if (source is not null)
-        {
-            foreach (var entry in source)
-            {
-                if (entry is not null)
-                {
-                    cloned.Add(entry);
-                }
-            }
-        }
-
-        return cloned;
-    }
-
-    private static List<RecentScannedFolderEntry> CloneRecentScannedFolders(List<RecentScannedFolderEntry>? source)
-    {
-        var cloned = new List<RecentScannedFolderEntry>();
-        if (source is not null)
-        {
-            foreach (var entry in source)
-            {
-                if (entry is not null)
-                {
-                    cloned.Add(entry);
-                }
-            }
-        }
-
-        return cloned;
     }
 
     /// <summary>

@@ -660,10 +660,11 @@ public sealed class DeviceManagerViewModelTests
     private sealed class FakeImportSettingsService : ISettingsService
     {
         private AppSettings _settings;
+        private AudioEffector.Application.Settings.SystemAppSettings _systemSettings = AudioEffector.Application.Settings.SystemAppSettings.Default;
 
         public FakeImportSettingsService(string lastLibraryPath)
         {
-            _settings = new AppSettings { LastLibraryPath = lastLibraryPath };
+            _settings = AppSettings.Default.WithLibrary(lib => lib.WithLastLibraryPath(lastLibraryPath));
         }
 
         public AppSettings LoadSettings() => _settings;
@@ -679,11 +680,32 @@ public sealed class DeviceManagerViewModelTests
             return Task.CompletedTask;
         }
 
-        public void UpdateSettings(Action<AppSettings> updateAction) => updateAction(_settings);
+        public void UpdateSettings(Func<AppSettings, AppSettings> update) => _settings = update(_settings);
 
-        public Task UpdateSettingsAsync(Action<AppSettings> updateAction, CancellationToken cancellationToken = default)
+        public Task UpdateSettingsAsync(Func<AppSettings, AppSettings> update, CancellationToken cancellationToken = default)
         {
-            updateAction(_settings);
+            _settings = update(_settings);
+            return Task.CompletedTask;
+        }
+
+        public AudioEffector.Application.Settings.SystemAppSettings LoadSystemSettings() => _systemSettings;
+
+        public void SaveSystemSettings(AudioEffector.Application.Settings.SystemAppSettings settings) => _systemSettings = settings;
+
+        public Task<AudioEffector.Application.Settings.SystemAppSettings> LoadSystemSettingsAsync(CancellationToken cancellationToken = default)
+            => Task.FromResult(_systemSettings);
+
+        public Task SaveSystemSettingsAsync(AudioEffector.Application.Settings.SystemAppSettings settings, CancellationToken cancellationToken = default)
+        {
+            _systemSettings = settings;
+            return Task.CompletedTask;
+        }
+
+        public void UpdateSystemSettings(Func<AudioEffector.Application.Settings.SystemAppSettings, AudioEffector.Application.Settings.SystemAppSettings> update) => _systemSettings = update(_systemSettings);
+
+        public Task UpdateSystemSettingsAsync(Func<AudioEffector.Application.Settings.SystemAppSettings, AudioEffector.Application.Settings.SystemAppSettings> update, CancellationToken cancellationToken = default)
+        {
+            _systemSettings = update(_systemSettings);
             return Task.CompletedTask;
         }
     }
