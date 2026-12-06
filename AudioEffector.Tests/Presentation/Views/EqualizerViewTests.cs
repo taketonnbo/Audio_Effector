@@ -53,11 +53,11 @@ public sealed class EqualizerViewTests
             settingsRepoMock.Setup(r => r.GetValueAsync(It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
                 .ReturnsAsync((string?)null);
 
-            var persistedSettings = new AppSettings { Volume = 0.5f };
+            var persistedSettings = AppSettings.Default.WithPlayback(p => p.WithVolume(0.5f));
             var settingsMock = new Mock<ISettingsService>();
-            settingsMock.Setup(s => s.LoadSettings()).Returns(persistedSettings);
-            settingsMock.Setup(s => s.UpdateSettings(It.IsAny<Action<AppSettings>>()))
-                .Callback<Action<AppSettings>>(update => update(persistedSettings));
+            settingsMock.Setup(s => s.LoadSettings()).Returns(() => persistedSettings);
+            settingsMock.Setup(s => s.UpdateSettings(It.IsAny<Func<AppSettings, AppSettings>>()))
+                .Callback<Func<AppSettings, AppSettings>>(update => persistedSettings = update(persistedSettings));
 
             var legacyAudioMock = new Mock<IAudioService>();
             var eventBus = new InMemoryEventBus();

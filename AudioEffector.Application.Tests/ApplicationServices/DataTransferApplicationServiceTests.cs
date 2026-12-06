@@ -221,7 +221,7 @@ public sealed class DataTransferApplicationServiceTests
             .ReturnsAsync(true);
 
         var mockSettings = new Mock<ISettingsService>();
-        mockSettings.Setup(s => s.LoadSettings()).Returns(new AppSettings { ConvertMp4ToM4a = true });
+        mockSettings.Setup(s => s.LoadSettings()).Returns(AppSettings.Default.WithDeviceTransfer(t => t.WithConvertMp4ToM4a(true)));
 
         var mockTranscoder = new Mock<IAudioTranscodeService>();
         mockTranscoder.Setup(t => t.NeedsTranscode(mp4Track.FilePath, It.Is<AudioTranscodeOptions>(o => o.ConvertMp4ToM4a)))
@@ -268,7 +268,7 @@ public sealed class DataTransferApplicationServiceTests
             .ReturnsAsync(true);
 
         var mockSettings = new Mock<ISettingsService>();
-        mockSettings.Setup(s => s.LoadSettings()).Returns(new AppSettings { ConvertMp4ToM4a = false });
+        mockSettings.Setup(s => s.LoadSettings()).Returns(AppSettings.Default.WithDeviceTransfer(t => t.WithConvertMp4ToM4a(false)));
 
         var mockTranscoder = new Mock<IAudioTranscodeService>();
         mockTranscoder.Setup(t => t.NeedsTranscode(mp4Track.FilePath, It.Is<AudioTranscodeOptions>(o => !o.ConvertMp4ToM4a)))
@@ -311,7 +311,7 @@ public sealed class DataTransferApplicationServiceTests
             .ReturnsAsync(true);
 
         var mockSettings = new Mock<ISettingsService>();
-        mockSettings.Setup(s => s.LoadSettings()).Returns(new AppSettings { ConvertFlacToMp3 = true });
+        mockSettings.Setup(s => s.LoadSettings()).Returns(AppSettings.Default.WithDeviceTransfer(t => t.WithConvertFlacToMp3(true)));
 
         var mockTranscoder = new Mock<IAudioTranscodeService>();
         mockTranscoder.Setup(t => t.NeedsTranscode(flacTrack.FilePath, It.Is<AudioTranscodeOptions>(o => o.ConvertFlacToMp3)))
@@ -380,13 +380,11 @@ public sealed class DataTransferApplicationServiceTests
                 .ReturnsAsync(true);
 
             var mockSettings = new Mock<ISettingsService>();
-            mockSettings.Setup(s => s.LoadSettings()).Returns(new AppSettings
-            {
-                ConvertFlacToMp3 = true,
-                TransferManualLrcFiles = true,
-                TransferTextAlignedLrcFiles = true,
-                TransferTranscribedLrcFiles = false
-            });
+            mockSettings.Setup(s => s.LoadSettings()).Returns(AppSettings.Default.WithDeviceTransfer(t => t
+                .WithConvertFlacToMp3(true)
+                .WithTransferManualLrcFiles(true)
+                .WithTransferTextAlignedLrcFiles(true)
+                .WithTransferTranscribedLrcFiles(false)));
 
             var mockTranscoder = new Mock<IAudioTranscodeService>();
             mockTranscoder.Setup(t => t.NeedsTranscode(It.IsAny<string>(), It.IsAny<AudioTranscodeOptions>()))
@@ -449,7 +447,7 @@ public sealed class DataTransferApplicationServiceTests
                 .ThrowsAsync(new IOException("LRC 書き込み失敗"));
 
             var mockSettings = new Mock<ISettingsService>();
-            mockSettings.Setup(s => s.LoadSettings()).Returns(new AppSettings { TransferManualLrcFiles = true });
+            mockSettings.Setup(s => s.LoadSettings()).Returns(AppSettings.Default.WithDeviceTransfer(t => t.WithTransferManualLrcFiles(true)));
 
             var mockParser = new Mock<AudioEffector.Domain.Services.ILrcParser>();
             mockParser.Setup(p => p.ClassifyOrigin(It.IsAny<string>())).Returns(LrcOriginType.ManualOrExternal);
@@ -625,12 +623,12 @@ public sealed class DataTransferApplicationServiceTests
     public void 既定転送先フォルダ操作_登録取得解除と不在時フォールバック_期待通り動作すること()
     {
         // Arrange
-        var settings = new AppSettings();
+        var settings = AppSettings.Default;
         var mockRepo = new Mock<IDeviceTransferGateway>();
         var mockSettings = new Mock<ISettingsService>();
-        mockSettings.Setup(s => s.LoadSettings()).Returns(settings);
-        mockSettings.Setup(s => s.UpdateSettings(It.IsAny<Action<AppSettings>>()))
-            .Callback<Action<AppSettings>>(action => action(settings));
+        mockSettings.Setup(s => s.LoadSettings()).Returns(() => settings);
+        mockSettings.Setup(s => s.UpdateSettings(It.IsAny<Func<AppSettings, AppSettings>>()))
+            .Callback<Func<AppSettings, AppSettings>>(update => settings = update(settings));
 
         var sut = new DataTransferApplicationService(mockRepo.Object, settingsService: mockSettings.Object);
 
@@ -660,8 +658,7 @@ public sealed class DataTransferApplicationServiceTests
     public void GetDefaultTransferFolder_外部設定変更時_最新の設定値を返すこと()
     {
         // Arrange
-        var currentSettings = new AppSettings();
-        currentSettings.DeviceDefaultTransferFolders["MTP:WALKMAN"] = @"\Internal\OldMusic";
+        var currentSettings = AppSettings.Default.WithDeviceTransfer(t => t.WithDeviceDefaultTransferFolder("MTP:WALKMAN", @"\Internal\OldMusic"));
         var mockRepo = new Mock<IDeviceTransferGateway>();
         var mockSettings = new Mock<ISettingsService>();
         mockSettings.Setup(s => s.LoadSettings()).Returns(() => currentSettings);
@@ -672,12 +669,11 @@ public sealed class DataTransferApplicationServiceTests
         Assert.Equal(@"\Internal\OldMusic", sut.GetDefaultTransferFolder("MTP:WALKMAN"));
 
         // 外部で設定が差し替わった場合
-        currentSettings = new AppSettings();
-        currentSettings.DeviceDefaultTransferFolders["MTP:WALKMAN"] = @"\Internal\NewMusic";
+        currentSettings = AppSettings.Default.WithDeviceTransfer(t => t.WithDeviceDefaultTransferFolder("MTP:WALKMAN", @"\Internal\NewMusic"));
         Assert.Equal(@"\Internal\NewMusic", sut.GetDefaultTransferFolder("MTP:WALKMAN"));
 
         // 外部でリセットされた場合
-        currentSettings = new AppSettings();
+        currentSettings = AppSettings.Default;
         Assert.Equal(string.Empty, sut.GetDefaultTransferFolder("MTP:WALKMAN"));
     }
 

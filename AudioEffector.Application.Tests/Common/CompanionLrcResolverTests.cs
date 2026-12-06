@@ -53,12 +53,10 @@ public sealed class CompanionLrcResolverTests : IDisposable
     {
         // Arrange
         var fromNull = LrcTransferOptions.FromSettings(null);
-        var fromSettings = LrcTransferOptions.FromSettings(new AppSettings
-        {
-            TransferManualLrcFiles = true,
-            TransferTextAlignedLrcFiles = false,
-            TransferTranscribedLrcFiles = true,
-        });
+        var fromSettings = LrcTransferOptions.FromSettings(AppSettings.Default.WithDeviceTransfer(t => t
+            .WithTransferManualLrcFiles(true)
+            .WithTransferTextAlignedLrcFiles(false)
+            .WithTransferTranscribedLrcFiles(true)));
 
         // Act & Assert
         Assert.False(fromNull.IsAnyEnabled);

@@ -41,13 +41,11 @@ public sealed class EqualizerAutoSwitchServiceTests
         var eventBus = new InMemoryEventBus();
         var eqService = new EqualizerApplicationService(engineMock.Object, settingsRepoMock.Object, eventBus);
 
-        var settings = new AppSettings
-        {
-            EnableEqualizerAutoSwitch = true,
-            EqualizerTagPresetMappings = new Dictionary<string, string> { ["LateNight"] = "Jazz" },
-            EqualizerGenrePresetMappings = new Dictionary<string, string> { ["Rock"] = "Rock" },
-            EqualizerDevicePresetMappings = new Dictionary<string, string> { ["Headphones"] = "Bass Boost" }
-        };
+        var settings = AppSettings.Default.WithEqualizer(eq => eq
+            .WithEnableAutoSwitch(true)
+            .WithTagPresetMappings(new Dictionary<string, string> { ["LateNight"] = "Jazz" })
+            .WithGenrePresetMappings(new Dictionary<string, string> { ["Rock"] = "Rock" })
+            .WithDevicePresetMappings(new Dictionary<string, string> { ["Headphones"] = "Bass Boost" }));
         var settingsServiceMock = new Mock<ISettingsService>();
         settingsServiceMock.Setup(s => s.LoadSettings()).Returns(settings);
 
@@ -82,13 +80,11 @@ public sealed class EqualizerAutoSwitchServiceTests
         var settingsRepoMock = new Mock<ISettingsRepository>();
         var eqService = new EqualizerApplicationService(engineMock.Object, settingsRepoMock.Object, new InMemoryEventBus());
 
-        var settings = new AppSettings
-        {
-            EnableEqualizerAutoSwitch = true,
-            EqualizerTagPresetMappings = new Dictionary<string, string> { ["DeletedTag"] = "NonExistentPreset" },
-            EqualizerGenrePresetMappings = new Dictionary<string, string> { ["Pop"] = "Pop" },
-            EqualizerDevicePresetMappings = new Dictionary<string, string> { ["Speakers"] = "Classic" }
-        };
+        var settings = AppSettings.Default.WithEqualizer(eq => eq
+            .WithEnableAutoSwitch(true)
+            .WithTagPresetMappings(new Dictionary<string, string> { ["DeletedTag"] = "NonExistentPreset" })
+            .WithGenrePresetMappings(new Dictionary<string, string> { ["Pop"] = "Pop" })
+            .WithDevicePresetMappings(new Dictionary<string, string> { ["Speakers"] = "Classic" }));
         var settingsServiceMock = new Mock<ISettingsService>();
         settingsServiceMock.Setup(s => s.LoadSettings()).Returns(settings);
 
@@ -121,11 +117,9 @@ public sealed class EqualizerAutoSwitchServiceTests
         var engineMock = new Mock<IAudioEngine>();
         var eqService = new EqualizerApplicationService(engineMock.Object, Mock.Of<ISettingsRepository>(), new InMemoryEventBus());
 
-        var settings = new AppSettings
-        {
-            EnableEqualizerAutoSwitch = true,
-            EqualizerDevicePresetMappings = new Dictionary<string, string> { ["DAC-01"] = "Vocal" }
-        };
+        var settings = AppSettings.Default.WithEqualizer(eq => eq
+            .WithEnableAutoSwitch(true)
+            .WithDevicePresetMappings(new Dictionary<string, string> { ["DAC-01"] = "Vocal" }));
         var settingsServiceMock = new Mock<ISettingsService>();
         settingsServiceMock.Setup(s => s.LoadSettings()).Returns(settings);
 
@@ -157,11 +151,9 @@ public sealed class EqualizerAutoSwitchServiceTests
         var engineMock = new Mock<IAudioEngine>();
         var eqService = new EqualizerApplicationService(engineMock.Object, Mock.Of<ISettingsRepository>(), new InMemoryEventBus());
 
-        var settings = new AppSettings
-        {
-            EnableEqualizerAutoSwitch = false,
-            EqualizerGenrePresetMappings = new Dictionary<string, string> { ["Rock"] = "Rock" }
-        };
+        var settings = AppSettings.Default.WithEqualizer(eq => eq
+            .WithEnableAutoSwitch(false)
+            .WithGenrePresetMappings(new Dictionary<string, string> { ["Rock"] = "Rock" }));
         var settingsServiceMock = new Mock<ISettingsService>();
         settingsServiceMock.Setup(s => s.LoadSettings()).Returns(settings);
 
@@ -191,12 +183,10 @@ public sealed class EqualizerAutoSwitchServiceTests
         // Arrange
         var engineMock = new Mock<IAudioEngine>();
         var eqService = new EqualizerApplicationService(engineMock.Object, Mock.Of<ISettingsRepository>(), new InMemoryEventBus());
-        var settings = new AppSettings
-        {
-            EnableEqualizerAutoSwitch = true,
-            EqualizerGenrePresetMappings = new Dictionary<string, string> { ["Rock"] = "Rock" },
-            EqualizerDevicePresetMappings = new Dictionary<string, string> { ["Speakers"] = "Classic" }
-        };
+        var settings = AppSettings.Default.WithEqualizer(eq => eq
+            .WithEnableAutoSwitch(true)
+            .WithGenrePresetMappings(new Dictionary<string, string> { ["Rock"] = "Rock" })
+            .WithDevicePresetMappings(new Dictionary<string, string> { ["Speakers"] = "Classic" }));
         var settingsServiceMock = new Mock<ISettingsService>();
         settingsServiceMock.Setup(s => s.LoadSettings()).Returns(settings);
         var tagRepoMock = new Mock<ITagRepository>();

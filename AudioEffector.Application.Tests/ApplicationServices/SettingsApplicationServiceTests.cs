@@ -7,7 +7,9 @@ using System.Threading;
 using System.Threading.Tasks;
 using AudioEffector.Application.ApplicationServices;
 using AudioEffector.Application.Common;
+using AudioEffector.Application.Settings;
 using AudioEffector.Domain.Entities;
+using AudioEffector.Domain.Enums;
 using AudioEffector.Domain.Repositories;
 using AudioEffector.Domain.ValueObjects;
 using Moq;
@@ -176,20 +178,21 @@ public sealed class SettingsApplicationServiceTests
             using var lockHelper = new CountingFileLockHelper();
             var dataDirProvider = new StubDataDirectoryProvider(tempDir);
             using var sut = new SettingsApplicationService(Mock.Of<ISettingsRepository>(), dataDirProvider, lockHelper);
-            sut.SaveSettings(new AppSettings { LogLevel = "Debug", Volume = 0.75f });
+            sut.SaveSettings(AppSettings.Default.WithPlayback(p => p.WithVolume(0.75f)));
+            sut.SaveSystemSettings(SystemAppSettings.Default.WithLogLevel("Debug"));
             sut.InvalidateCache();
             lockHelper.ResetCounts();
 
             // Act
-            AppSettings first = sut.LoadSettings();
+            SystemAppSettings firstSystem = sut.LoadSystemSettings();
             AppSettings second = sut.LoadSettings();
             AppSettings third = sut.LoadSettings();
 
             // Assert
             Assert.Equal(1, lockHelper.SyncLockCount);
-            Assert.Equal("Debug", first.LogLevel);
-            Assert.Equal(0.75f, second.Volume);
-            Assert.Equal(0.75f, third.Volume);
+            Assert.Equal("Debug", firstSystem.LogLevel);
+            Assert.Equal(0.75f, second.Playback.Volume.Value);
+            Assert.Equal(0.75f, third.Playback.Volume.Value);
         }
         finally
         {
@@ -210,17 +213,18 @@ public sealed class SettingsApplicationServiceTests
             using var lockHelper = new CountingFileLockHelper();
             var dataDirProvider = new StubDataDirectoryProvider(tempDir);
             using var sut = new SettingsApplicationService(Mock.Of<ISettingsRepository>(), dataDirProvider, lockHelper);
-            await sut.SaveSettingsAsync(new AppSettings { SampleRate = 96000, LogLevel = "Debug" });
+            await sut.SaveSettingsAsync(AppSettings.Default.WithPlayback(p => p.WithSampleRate(96000)));
+            await sut.SaveSystemSettingsAsync(SystemAppSettings.Default.WithLogLevel("Debug"));
             sut.InvalidateCache();
             lockHelper.ResetCounts();
 
             // Act
             AppSettings first = await sut.LoadSettingsAsync();
-            AppSettings second = await sut.LoadSettingsAsync();
+            SystemAppSettings second = await sut.LoadSystemSettingsAsync();
 
             // Assert
             Assert.Equal(1, lockHelper.AsyncLockCount);
-            Assert.Equal(96000, first.SampleRate);
+            Assert.Equal(96000, first.Playback.SampleRate);
             Assert.Equal("Debug", second.LogLevel);
         }
         finally
@@ -243,28 +247,30 @@ public sealed class SettingsApplicationServiceTests
             var dataDirProvider = new StubDataDirectoryProvider(tempDir);
             using var sut = new SettingsApplicationService(Mock.Of<ISettingsRepository>(), dataDirProvider, lockHelper);
 
-            // Act & Assert: SaveSettings
-            sut.SaveSettings(new AppSettings { Volume = 0.4f, LogLevel = "Warn" });
+            // Act & Assert: SaveSettings / SaveSystemSettings
+            sut.SaveSettings(AppSettings.Default.WithPlayback(p => p.WithVolume(0.4f)));
+            sut.SaveSystemSettings(SystemAppSettings.Default.WithLogLevel("Warn"));
             lockHelper.ResetCounts();
             AppSettings afterSave = sut.LoadSettings();
+            SystemAppSettings afterSaveSystem = sut.LoadSystemSettings();
             Assert.Equal(0, lockHelper.SyncLockCount);
-            Assert.Equal(0.4f, afterSave.Volume);
-            Assert.Equal("Warn", afterSave.LogLevel);
+            Assert.Equal(0.4f, afterSave.Playback.Volume.Value);
+            Assert.Equal("Warn", afterSaveSystem.LogLevel);
 
             // Act & Assert: UpdateSettings
-            sut.UpdateSettings(s => s.LastLibraryPath = @"C:\Music\LibA");
+            sut.UpdateSettings(s => s.WithLibrary(lib => lib.WithLastLibraryPath(@"C:\Music\LibA")));
             lockHelper.ResetCounts();
             AppSettings afterUpdate = sut.LoadSettings();
             Assert.Equal(0, lockHelper.SyncLockCount);
-            Assert.Equal(@"C:\Music\LibA", afterUpdate.LastLibraryPath);
+            Assert.Equal(FolderPath.Create(@"C:\Music\LibA"), afterUpdate.Library.LastLibraryPath);
 
             // Act & Assert: UpdateSettingsAsync
-            await sut.UpdateSettingsAsync(s => s.EnableNormalize = true);
+            await sut.UpdateSettingsAsync(s => s.WithPlayback(p => p.WithEnableNormalize(true)));
             lockHelper.ResetCounts();
             AppSettings afterAsyncUpdate = await sut.LoadSettingsAsync();
             Assert.Equal(0, lockHelper.AsyncLockCount);
-            Assert.True(afterAsyncUpdate.EnableNormalize);
-            Assert.Equal(@"C:\Music\LibA", afterAsyncUpdate.LastLibraryPath);
+            Assert.True(afterAsyncUpdate.Playback.EnableNormalize);
+            Assert.Equal(FolderPath.Create(@"C:\Music\LibA"), afterAsyncUpdate.Library.LastLibraryPath);
         }
         finally
         {
@@ -286,39 +292,28 @@ public sealed class SettingsApplicationServiceTests
             var dataDirProvider = new StubDataDirectoryProvider(tempDir);
             using var sut = new SettingsApplicationService(Mock.Of<ISettingsRepository>(), dataDirProvider, lockHelper);
 
-            var initial = new AppSettings
-            {
-                Volume = 0.8f,
-                EqualizerDevicePresetMappings = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            var initial = AppSettings.Default
+                .WithPlayback(p => p.WithVolume(0.8f))
+                .WithEqualizer(eq => eq.WithDevicePresetMappings(new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
                 {
                     ["DAC-1"] = "Rock"
-                },
-                DeviceDefaultTransferFolders = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
-                {
-                    ["DEV-1"] = "/Music"
-                }
-            };
+                }))
+                .WithDeviceTransfer(t => t.WithDeviceDefaultTransferFolder("DEV-1", "/Music"));
             sut.SaveSettings(initial);
 
-            // Act: 取得したオブジェクトおよび保存時に渡した元オブジェクトを破壊的に変更
-            initial.Volume = 0.1f;
-            initial.EqualizerDevicePresetMappings["DAC-1"] = "MutatedFromInitial";
-            initial.DeviceDefaultTransferFolders["DEV-1"] = "/MutatedFromInitial";
-
+            // Act: 取得したオブジェクトの不変コレクションへの破壊的変更は拒否されること
             AppSettings fetched = sut.LoadSettings();
-            fetched.Volume = 0.2f;
-            fetched.EqualizerDevicePresetMappings["DAC-1"] = "MutatedFromFetched";
-            fetched.DeviceDefaultTransferFolders["DEV-1"] = "/MutatedFromFetched";
-            fetched.DeviceDefaultTransferFolders["DEV-2"] = "/Extra";
+            Assert.Throws<NotSupportedException>(() => ((IDictionary<string, string>)fetched.Equalizer.DevicePresetMappings)["DAC-1"] = "Mutated");
+            Assert.Throws<NotSupportedException>(() => ((IDictionary<string, string>)fetched.DeviceTransfer.DeviceDefaultTransferFolders)["DEV-1"] = "/Mutated");
 
             AppSettings clean = sut.LoadSettings();
 
             // Assert
-            Assert.Equal(0.8f, clean.Volume);
-            Assert.Single(clean.EqualizerDevicePresetMappings);
-            Assert.Equal("Rock", clean.EqualizerDevicePresetMappings["DAC-1"]);
-            Assert.Single(clean.DeviceDefaultTransferFolders);
-            Assert.Equal("/Music", clean.DeviceDefaultTransferFolders["DEV-1"]);
+            Assert.Equal(0.8f, clean.Playback.Volume.Value);
+            Assert.Single(clean.Equalizer.DevicePresetMappings);
+            Assert.Equal("Rock", clean.Equalizer.DevicePresetMappings["DAC-1"]);
+            Assert.Single(clean.DeviceTransfer.DeviceDefaultTransferFolders);
+            Assert.Equal("/Music", clean.DeviceTransfer.DeviceDefaultTransferFolders["DEV-1"]);
         }
         finally
         {
@@ -339,18 +334,18 @@ public sealed class SettingsApplicationServiceTests
             using var lockHelper = new CountingFileLockHelper();
             var dataDirProvider = new StubDataDirectoryProvider(tempDir);
             using var sut = new SettingsApplicationService(Mock.Of<ISettingsRepository>(), dataDirProvider, lockHelper);
-            sut.SaveSettings(new AppSettings { LogLevel = "Info" });
-            Assert.Equal("Info", sut.LoadSettings().LogLevel);
+            sut.SaveSystemSettings(SystemAppSettings.Default.WithLogLevel("Info"));
+            Assert.Equal("Info", sut.LoadSystemSettings().LogLevel);
 
             // 外部から settings.json を直接書き換える
             string settingsPath = Path.Combine(tempDir, "settings.json");
-            string updatedJson = JsonSerializer.Serialize(new AppSettings { LogLevel = "Warn" });
+            string updatedJson = JsonSerializer.Serialize(new SettingsFileDto { LogLevel = "Warn" });
             File.WriteAllText(settingsPath, updatedJson);
 
             // Act
             sut.InvalidateCache();
             lockHelper.ResetCounts();
-            AppSettings reloaded = sut.LoadSettings();
+            SystemAppSettings reloaded = sut.LoadSystemSettings();
 
             // Assert
             Assert.Equal(1, lockHelper.SyncLockCount);
@@ -375,15 +370,15 @@ public sealed class SettingsApplicationServiceTests
             using var lockHelper = new CountingFileLockHelper();
             var dataDirProvider = new StubDataDirectoryProvider(tempDir);
             using var sut = new SettingsApplicationService(Mock.Of<ISettingsRepository>(), dataDirProvider, lockHelper);
-            sut.SaveSettings(new AppSettings { LogLevel = "Info" });
+            sut.SaveSystemSettings(SystemAppSettings.Default.WithLogLevel("Info"));
             lockHelper.ResetCounts();
 
-            Assert.Equal("Info", sut.LoadSettings().LogLevel);
+            Assert.Equal("Info", sut.LoadSystemSettings().LogLevel);
             Assert.Equal(0, lockHelper.SyncLockCount);
 
             // Act: ファイルを変更せずキャッシュのみ無効化
             sut.InvalidateCache();
-            AppSettings reloaded = sut.LoadSettings();
+            SystemAppSettings reloaded = sut.LoadSystemSettings();
 
             // Assert
             Assert.Equal(1, lockHelper.SyncLockCount);
@@ -408,18 +403,21 @@ public sealed class SettingsApplicationServiceTests
             using var lockHelper = new CountingFileLockHelper();
             var dataDirProvider = new StubDataDirectoryProvider(tempDir);
             using var sut = new SettingsApplicationService(Mock.Of<ISettingsRepository>(), dataDirProvider, lockHelper);
-            sut.SaveSettings(new AppSettings { Volume = 0.6f, LogLevel = "Info" });
+            sut.SaveSettings(AppSettings.Default.WithPlayback(p => p.WithVolume(0.6f)));
+            sut.SaveSystemSettings(SystemAppSettings.Default.WithLogLevel("Info"));
 
             // Act: 以降の書き込みを IOException で失敗させる
             lockHelper.WriteException = new IOException("Disk full");
-            sut.SaveSettings(new AppSettings { Volume = 0.9f, LogLevel = "Error" });
+            sut.SaveSettings(AppSettings.Default.WithPlayback(p => p.WithVolume(0.9f)));
+            sut.SaveSystemSettings(SystemAppSettings.Default.WithLogLevel("Error"));
 
             // Assert: キャッシュは成功済み状態のまま維持されること
             lockHelper.ResetCounts();
             AppSettings current = sut.LoadSettings();
+            SystemAppSettings currentSystem = sut.LoadSystemSettings();
             Assert.Equal(0, lockHelper.SyncLockCount);
-            Assert.Equal(0.6f, current.Volume);
-            Assert.Equal("Info", current.LogLevel);
+            Assert.Equal(0.6f, current.Playback.Volume.Value);
+            Assert.Equal("Info", currentSystem.LogLevel);
         }
         finally
         {
@@ -445,12 +443,12 @@ public sealed class SettingsApplicationServiceTests
             using var sut = new SettingsApplicationService(Mock.Of<ISettingsRepository>(), dataDirProvider, lockHelper);
 
             // Act 1: 破損時は既定値フォールバック
-            AppSettings fallback = sut.LoadSettings();
+            SystemAppSettings fallback = sut.LoadSystemSettings();
             Assert.Equal("Info", fallback.LogLevel);
 
             // Act 2: ファイル復旧後に再読み込み（InvalidateCacheなしでも再取得できること）
-            File.WriteAllText(settingsPath, JsonSerializer.Serialize(new AppSettings { LogLevel = "Debug" }));
-            AppSettings recovered = sut.LoadSettings();
+            File.WriteAllText(settingsPath, JsonSerializer.Serialize(new SettingsFileDto { LogLevel = "Debug" }));
+            SystemAppSettings recovered = sut.LoadSystemSettings();
 
             // Assert
             Assert.Equal("Debug", recovered.LogLevel);
@@ -474,7 +472,7 @@ public sealed class SettingsApplicationServiceTests
             using var lockHelper = new CountingFileLockHelper();
             var dataDirProvider = new StubDataDirectoryProvider(tempDir);
             using var sut = new SettingsApplicationService(Mock.Of<ISettingsRepository>(), dataDirProvider, lockHelper);
-            sut.SaveSettings(new AppSettings { Volume = 0.5f });
+            sut.SaveSettings(AppSettings.Default.WithPlayback(p => p.WithVolume(0.5f)));
 
             // Act
             Task[] tasks = Enumerable.Range(0, 12).Select(i => Task.Run(() =>
@@ -483,12 +481,13 @@ public sealed class SettingsApplicationServiceTests
                 {
                     if (i % 3 == 0)
                     {
-                        sut.UpdateSettings(s => s.Volume = 0.1f * ((iter % 9) + 1));
+                        float nextVolume = 0.1f * ((iter % 9) + 1);
+                        sut.UpdateSettings(s => s.WithPlayback(p => p.WithVolume(nextVolume)));
                     }
                     else
                     {
                         AppSettings loaded = sut.LoadSettings();
-                        Assert.InRange(loaded.Volume, 0.0f, 1.0f);
+                        Assert.InRange(loaded.Playback.Volume.Value, 0.0f, 1.0f);
                     }
                 }
             })).ToArray();
@@ -497,7 +496,7 @@ public sealed class SettingsApplicationServiceTests
 
             // Assert
             AppSettings finalSettings = sut.LoadSettings();
-            Assert.InRange(finalSettings.Volume, 0.0f, 1.0f);
+            Assert.InRange(finalSettings.Playback.Volume.Value, 0.0f, 1.0f);
         }
         finally
         {
@@ -526,25 +525,22 @@ public sealed class SettingsApplicationServiceTests
             AppSettings loaded = sut.LoadSettings();
 
             // Assert 1
-            Assert.Equal(0.6f, loaded.Volume, precision: 3);
-            Assert.True(loaded.IsEqualizerEnabled);
-            Assert.Equal(44100, loaded.SampleRate);
+            Assert.Equal(0.6f, loaded.Playback.Volume.Value, precision: 3);
+            Assert.True(loaded.Equalizer.IsEqualizerEnabled);
+            Assert.Equal(44100, loaded.Playback.SampleRate);
 
             // Act 2: ドメイン設定を保存して別インスタンスで再読み込み
-            sut.UpdateSettings(s =>
-            {
-                s.IsEqualizerEnabled = false;
-                s.EqualizerPreampDb = -3.5f;
-                s.SampleRate = 96000;
-            });
+            sut.UpdateSettings(s => s
+                .WithEqualizer(eq => eq.WithIsEqualizerEnabled(false).WithPreampDb(-3.5f))
+                .WithPlayback(p => p.WithSampleRate(96000)));
 
             using var reloadedSut = new SettingsApplicationService(Mock.Of<ISettingsRepository>(), dataDirProvider, lockHelper);
             AppSettings persisted = reloadedSut.LoadSettings();
 
             // Assert 2
-            Assert.False(persisted.IsEqualizerEnabled);
-            Assert.Equal(-3.5f, persisted.EqualizerPreampDb, precision: 3);
-            Assert.Equal(96000, persisted.SampleRate);
+            Assert.False(persisted.Equalizer.IsEqualizerEnabled);
+            Assert.Equal(-3.5f, persisted.Equalizer.PreampGain.Value, precision: 3);
+            Assert.Equal(96000, persisted.Playback.SampleRate);
         }
         finally
         {
@@ -574,26 +570,24 @@ public sealed class SettingsApplicationServiceTests
             AppSettings legacy = sut.LoadSettings();
 
             // Assert 1
-            Assert.Empty(legacy.QuickAccessFolders);
-            Assert.Empty(legacy.RecentScannedFolders);
+            Assert.Empty(legacy.Library.QuickAccessFolders);
+            Assert.Empty(legacy.Library.RecentScannedFolders);
 
             // Act 2: 更新して保存
-            sut.UpdateSettings(s =>
-            {
-                s.QuickAccessFolders = new()
-                {
+            sut.UpdateSettings(s => s.WithLibrary(lib => lib
+                .WithQuickAccessFolders(
+                [
                     new QuickAccessFolderEntry("お気に入りFLAC", FolderPath.Create(@"D:\FLAC")),
-                };
-                s.RecentScannedFolders = new()
-                {
+                ])
+                .WithRecentScannedFolders(
+                [
                     new RecentScannedFolderEntry(FolderPath.Create(@"D:\FLAC"), scannedAt),
-                };
-            });
+                ])));
 
-            // キャッシュから返却されたインスタンスを破壊しても内部キャッシュへ波及しないことを確認
+            // キャッシュから返却されたインスタンスの不変コレクションは変更を拒否する
             AppSettings cachedCopy = sut.LoadSettings();
-            cachedCopy.QuickAccessFolders[0] = cachedCopy.QuickAccessFolders[0] with { Name = "書き換え" };
-            cachedCopy.RecentScannedFolders.Clear();
+            Assert.Throws<NotSupportedException>(() => ((IList<QuickAccessFolderEntry>)cachedCopy.Library.QuickAccessFolders).Clear());
+            Assert.Throws<NotSupportedException>(() => ((IList<RecentScannedFolderEntry>)cachedCopy.Library.RecentScannedFolders).Clear());
 
             AppSettings secondCachedCopy = sut.LoadSettings();
 
@@ -602,16 +596,16 @@ public sealed class SettingsApplicationServiceTests
             AppSettings persisted = reloadedSut.LoadSettings();
 
             // Assert 2
-            Assert.Single(secondCachedCopy.QuickAccessFolders);
-            Assert.Equal("お気に入りFLAC", secondCachedCopy.QuickAccessFolders[0].Name);
-            Assert.Single(secondCachedCopy.RecentScannedFolders);
+            Assert.Single(secondCachedCopy.Library.QuickAccessFolders);
+            Assert.Equal("お気に入りFLAC", secondCachedCopy.Library.QuickAccessFolders[0].Name);
+            Assert.Single(secondCachedCopy.Library.RecentScannedFolders);
 
-            Assert.Single(persisted.QuickAccessFolders);
-            Assert.Equal("お気に入りFLAC", persisted.QuickAccessFolders[0].Name);
-            Assert.Equal(FolderPath.Create(@"D:\FLAC"), persisted.QuickAccessFolders[0].Path);
-            Assert.Single(persisted.RecentScannedFolders);
-            Assert.Equal(FolderPath.Create(@"D:\FLAC"), persisted.RecentScannedFolders[0].Path);
-            Assert.Equal(scannedAt, persisted.RecentScannedFolders[0].LastScannedAtUtc);
+            Assert.Single(persisted.Library.QuickAccessFolders);
+            Assert.Equal("お気に入りFLAC", persisted.Library.QuickAccessFolders[0].Name);
+            Assert.Equal(FolderPath.Create(@"D:\FLAC"), persisted.Library.QuickAccessFolders[0].Path);
+            Assert.Single(persisted.Library.RecentScannedFolders);
+            Assert.Equal(FolderPath.Create(@"D:\FLAC"), persisted.Library.RecentScannedFolders[0].Path);
+            Assert.Equal(scannedAt, persisted.Library.RecentScannedFolders[0].LastScannedAtUtc);
 
             // 既存の JSON 文字列形式互換（Path がオブジェクトではなく文字列として出力されること）および計算プロパティ非出力を確認
             string rawSettingsJson = File.ReadAllText(Path.Combine(tempDir, "settings.json"));
@@ -623,6 +617,192 @@ public sealed class SettingsApplicationServiceTests
         {
             CleanupDir(tempDir);
         }
+    }
+
+    /// <summary>
+    /// 既存の全 36 プロパティを含む旧フラット形式 settings.json の読み込み・保存・ラウンドトリップおよび
+    /// ドメイン設定とシステム運用設定の独立更新（相互非干渉）が完全に後方互換であることを検証します。
+    /// </summary>
+    [Fact]
+    public void LoadAndSaveSettings_既存フラットJSON全項目読み込みとラウンドトリップおよびシステム設定分離が完全互換であること()
+    {
+        // Arrange
+        string tempDir = CreateTempDir();
+        try
+        {
+            using var lockHelper = new CountingFileLockHelper();
+            var dataDirProvider = new StubDataDirectoryProvider(tempDir);
+            string settingsPath = Path.Combine(tempDir, "settings.json");
+
+            const string legacyFlatAllSettingsJson = """
+            {
+              "LastLibraryPath": "D:\\Music\\Library\\",
+              "QuickAccessFolders": [
+                { "Name": " HiRes ", "Path": "D:\\Music\\HiRes\\" }
+              ],
+              "RecentScannedFolders": [
+                { "Path": "D:\\Music\\Jazz\\", "LastScannedAtUtc": "2026-12-03T10:30:00Z" }
+              ],
+              "DetectMetadataChangesOnRescan": true,
+              "Volume": 0.65,
+              "EnableNormalize": true,
+              "AutoPlayNextAlbum": false,
+              "AutoStart": true,
+              "StartMinimized": true,
+              "McpDefaultLaunchMode": 1,
+              "SampleRate": 96000,
+              "AudioBufferSizeMs": 200,
+              "AudioOutputMode": 1,
+              "FollowSourceSampleRate": true,
+              "DsdOutputMode": 1,
+              "LastUsedEffectPreset": "Rock",
+              "IsEqualizerEnabled": false,
+              "EqualizerPreampDb": -4.5,
+              "EnableEqualizerAutoGain": false,
+              "EnableEqualizerLimiter": false,
+              "EnableEqualizerAutoSwitch": true,
+              "EqualizerDevicePresetMappings": { "DAC-1": "Jazz" },
+              "EqualizerTagPresetMappings": { "Night": "Vocal" },
+              "EqualizerGenrePresetMappings": { "Rock": "Rock" },
+              "DataDirectoryPath": "D:\\CloudSync\\AudioEffector",
+              "LogLevel": "Debug",
+              "LogDirectoryPath": "D:\\Logs\\AudioEffector",
+              "ConvertMp4ToM4a": true,
+              "ConvertFlacToMp3": true,
+              "HasAcceptedLrcCopyrightGuideline": true,
+              "LrcDefaultOffsetSeconds": -0.35,
+              "TransferManualLrcFiles": true,
+              "TransferTextAlignedLrcFiles": true,
+              "TransferTranscribedLrcFiles": true,
+              "DeviceDefaultTransferFolders": { "MTP:WALKMAN": "\\Internal\\Music" },
+              "ShuffleSettings": {
+                "Mode": 1,
+                "ArtistAffinity": -0.5,
+                "AlbumAffinity": 0.25,
+                "YearAffinity": 0.75,
+                "PlayCountBalance": -0.25
+              }
+            }
+            """;
+
+            File.WriteAllText(settingsPath, legacyFlatAllSettingsJson);
+            using var sut = new SettingsApplicationService(Mock.Of<ISettingsRepository>(), dataDirProvider, lockHelper);
+
+            // Act 1: 読み込み
+            AppSettings domain = sut.LoadSettings();
+            SystemAppSettings system = sut.LoadSystemSettings();
+
+            // Assert 1: 全 36 項目が欠落なく復元されること
+            Assert.Equal(FolderPath.Create(@"D:\Music\Library"), domain.Library.LastLibraryPath);
+            Assert.Single(domain.Library.QuickAccessFolders);
+            Assert.Equal("HiRes", domain.Library.QuickAccessFolders[0].Name);
+            Assert.Single(domain.Library.RecentScannedFolders);
+            Assert.True(domain.Library.DetectMetadataChangesOnRescan);
+
+            Assert.Equal(0.65f, domain.Playback.Volume.Value, precision: 3);
+            Assert.True(domain.Playback.EnableNormalize);
+            Assert.False(domain.Playback.AutoPlayNextAlbum);
+            Assert.Equal(96000, domain.Playback.SampleRate);
+            Assert.Equal(200, domain.Playback.AudioBufferSizeMs);
+            Assert.Equal(AudioOutputMode.WasapiExclusive, domain.Playback.AudioOutputMode);
+            Assert.True(domain.Playback.FollowSourceSampleRate);
+            Assert.Equal(DsdOutputMode.DoP, domain.Playback.DsdOutputMode);
+            Assert.Equal(ShuffleMode.Probabilistic, domain.Playback.ShuffleSettings.Mode);
+            Assert.Equal(-0.5, domain.Playback.ShuffleSettings.ArtistAffinity);
+
+            Assert.Equal("Rock", domain.Equalizer.LastUsedEffectPreset);
+            Assert.False(domain.Equalizer.IsEqualizerEnabled);
+            Assert.Equal(-4.5f, domain.Equalizer.PreampGain.Value, precision: 3);
+            Assert.False(domain.Equalizer.EnableAutoGain);
+            Assert.False(domain.Equalizer.EnableLimiter);
+            Assert.True(domain.Equalizer.EnableAutoSwitch);
+            Assert.Equal("Jazz", domain.Equalizer.DevicePresetMappings["dac-1"]);
+            Assert.Equal("Vocal", domain.Equalizer.TagPresetMappings["night"]);
+            Assert.Equal("Rock", domain.Equalizer.GenrePresetMappings["rock"]);
+
+            Assert.True(domain.DeviceTransfer.ConvertMp4ToM4a);
+            Assert.True(domain.DeviceTransfer.ConvertFlacToMp3);
+            Assert.True(domain.DeviceTransfer.TransferManualLrcFiles);
+            Assert.True(domain.DeviceTransfer.TransferTextAlignedLrcFiles);
+            Assert.True(domain.DeviceTransfer.TransferTranscribedLrcFiles);
+            Assert.Equal(@"\Internal\Music", domain.DeviceTransfer.DeviceDefaultTransferFolders["mtp:walkman"]);
+
+            Assert.True(domain.LrcGeneration.HasAcceptedCopyrightGuideline);
+            Assert.Equal(-0.35, domain.LrcGeneration.DefaultOffsetSeconds);
+
+            Assert.True(system.AutoStart);
+            Assert.True(system.StartMinimized);
+            Assert.Equal(McpLaunchMode.Normal, system.McpDefaultLaunchMode);
+            Assert.Equal(@"D:\CloudSync\AudioEffector", system.DataDirectoryPath);
+            Assert.Equal("Debug", system.LogLevel);
+            Assert.Equal(@"D:\Logs\AudioEffector", system.LogDirectoryPath);
+
+            // Act 2: ドメイン設定のみ更新 → システム設定が保持されること、かつ出力 JSON がフラット形式であること
+            sut.UpdateSettings(s => s.WithPlayback(p => p.WithVolume(0.9f)));
+            sut.UpdateSystemSettings(s => s.WithLogLevel("Warn"));
+
+            string savedJson = File.ReadAllText(settingsPath);
+            using var reloadedSut = new SettingsApplicationService(Mock.Of<ISettingsRepository>(), dataDirProvider, lockHelper);
+            AppSettings roundTrippedDomain = reloadedSut.LoadSettings();
+            SystemAppSettings roundTrippedSystem = reloadedSut.LoadSystemSettings();
+
+            // Assert 2: ラウンドトリップ整合性とフラット形式維持
+            Assert.Contains("\"Volume\": 0.9", savedJson, StringComparison.Ordinal);
+            Assert.Contains("\"EqualizerPreampDb\": -4.5", savedJson, StringComparison.Ordinal);
+            Assert.Contains("\"LogLevel\": \"Warn\"", savedJson, StringComparison.Ordinal);
+            Assert.Equal(0.9f, roundTrippedDomain.Playback.Volume.Value, precision: 3);
+            Assert.Equal(domain.Equalizer, roundTrippedDomain.Equalizer);
+            Assert.Equal(domain.Library, roundTrippedDomain.Library);
+            Assert.Equal(domain.DeviceTransfer, roundTrippedDomain.DeviceTransfer);
+            Assert.Equal(domain.LrcGeneration, roundTrippedDomain.LrcGeneration);
+            Assert.Equal("Warn", roundTrippedSystem.LogLevel);
+            Assert.Equal(system.DataDirectoryPath, roundTrippedSystem.DataDirectoryPath);
+            Assert.Equal(system.McpDefaultLaunchMode, roundTrippedSystem.McpDefaultLaunchMode);
+        }
+        finally
+        {
+            CleanupDir(tempDir);
+        }
+    }
+
+    /// <summary>
+    /// <see cref="SystemAppSettings"/> の既定値・未定義 enum フォールバック・空白ログレベル正規化・不変更新を検証します。
+    /// </summary>
+    [Fact]
+    public void SystemAppSettings_既定値と正規化および不変更新が正しく動作すること()
+    {
+        // Arrange & Act
+        var defaults = SystemAppSettings.Default;
+        var invalid = new SystemAppSettings
+        {
+            LogLevel = "   ",
+            McpDefaultLaunchMode = (McpLaunchMode)999,
+        };
+        var updated = defaults
+            .WithDataDirectoryPath(@"D:\Data")
+            .WithLogLevel("Error")
+            .WithLogDirectoryPath(@"D:\Logs")
+            .WithAutoStart(true)
+            .WithStartMinimized(true)
+            .WithMcpDefaultLaunchMode(McpLaunchMode.Normal);
+
+        // Assert
+        Assert.Null(defaults.DataDirectoryPath);
+        Assert.Equal("Info", defaults.LogLevel);
+        Assert.Null(defaults.LogDirectoryPath);
+        Assert.False(defaults.AutoStart);
+        Assert.False(defaults.StartMinimized);
+        Assert.Equal(McpLaunchMode.MiniPlayer, defaults.McpDefaultLaunchMode);
+
+        Assert.Equal("Info", invalid.LogLevel);
+        Assert.Equal(McpLaunchMode.MiniPlayer, invalid.McpDefaultLaunchMode);
+
+        Assert.Equal(@"D:\Data", updated.DataDirectoryPath);
+        Assert.Equal("Error", updated.LogLevel);
+        Assert.Equal(@"D:\Logs", updated.LogDirectoryPath);
+        Assert.True(updated.AutoStart);
+        Assert.True(updated.StartMinimized);
+        Assert.Equal(McpLaunchMode.Normal, updated.McpDefaultLaunchMode);
     }
 
     private static string CreateTempDir()

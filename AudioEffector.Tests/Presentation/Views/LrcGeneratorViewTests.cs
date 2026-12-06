@@ -160,10 +160,8 @@ public sealed class LrcGeneratorViewTests
     private sealed class StubSettingsService(bool hasAcceptedLrcCopyrightGuideline = true) : ISettingsService
     {
         private readonly object _sync = new();
-        private AppSettings _settings = new()
-        {
-            HasAcceptedLrcCopyrightGuideline = hasAcceptedLrcCopyrightGuideline,
-        };
+        private AppSettings _settings = AppSettings.Default.WithLrcGeneration(lrc => lrc.WithHasAcceptedCopyrightGuideline(hasAcceptedLrcCopyrightGuideline));
+        private AudioEffector.Application.Settings.SystemAppSettings _systemSettings = AudioEffector.Application.Settings.SystemAppSettings.Default;
 
         public bool StoredHasAcceptedLrcCopyrightGuideline
         {
@@ -171,7 +169,7 @@ public sealed class LrcGeneratorViewTests
             {
                 lock (_sync)
                 {
-                    return _settings.HasAcceptedLrcCopyrightGuideline;
+                    return _settings.LrcGeneration.HasAcceptedCopyrightGuideline;
                 }
             }
         }
@@ -180,10 +178,7 @@ public sealed class LrcGeneratorViewTests
         {
             lock (_sync)
             {
-                return new AppSettings
-                {
-                    HasAcceptedLrcCopyrightGuideline = _settings.HasAcceptedLrcCopyrightGuideline,
-                };
+                return _settings;
             }
         }
 
@@ -204,19 +199,62 @@ public sealed class LrcGeneratorViewTests
             return Task.CompletedTask;
         }
 
-        public void UpdateSettings(Action<AppSettings> update)
+        public void UpdateSettings(Func<AppSettings, AppSettings> update)
         {
             lock (_sync)
             {
-                update(_settings);
+                _settings = update(_settings);
             }
         }
 
-        public Task UpdateSettingsAsync(Action<AppSettings> update, CancellationToken cancellationToken = default)
+        public Task UpdateSettingsAsync(Func<AppSettings, AppSettings> update, CancellationToken cancellationToken = default)
         {
             lock (_sync)
             {
-                update(_settings);
+                _settings = update(_settings);
+            }
+
+            return Task.CompletedTask;
+        }
+
+        public AudioEffector.Application.Settings.SystemAppSettings LoadSystemSettings()
+        {
+            lock (_sync)
+            {
+                return _systemSettings;
+            }
+        }
+
+        public void SaveSystemSettings(AudioEffector.Application.Settings.SystemAppSettings settings)
+        {
+            lock (_sync)
+            {
+                _systemSettings = settings;
+            }
+        }
+
+        public Task<AudioEffector.Application.Settings.SystemAppSettings> LoadSystemSettingsAsync(CancellationToken cancellationToken = default)
+            => Task.FromResult(LoadSystemSettings());
+
+        public Task SaveSystemSettingsAsync(AudioEffector.Application.Settings.SystemAppSettings settings, CancellationToken cancellationToken = default)
+        {
+            SaveSystemSettings(settings);
+            return Task.CompletedTask;
+        }
+
+        public void UpdateSystemSettings(Func<AudioEffector.Application.Settings.SystemAppSettings, AudioEffector.Application.Settings.SystemAppSettings> update)
+        {
+            lock (_sync)
+            {
+                _systemSettings = update(_systemSettings);
+            }
+        }
+
+        public Task UpdateSystemSettingsAsync(Func<AudioEffector.Application.Settings.SystemAppSettings, AudioEffector.Application.Settings.SystemAppSettings> update, CancellationToken cancellationToken = default)
+        {
+            lock (_sync)
+            {
+                _systemSettings = update(_systemSettings);
             }
 
             return Task.CompletedTask;

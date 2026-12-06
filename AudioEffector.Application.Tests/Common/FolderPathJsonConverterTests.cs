@@ -44,24 +44,26 @@ public sealed class FolderPathJsonConverterTests
         SettingsFileDocument parsed = SettingsFileDocument.Parse(legacyFlatJson);
         string reserialized = JsonSerializer.Serialize(parsed, SettingsFileDocument.SerializerOptions);
         SettingsFileDocument roundTripped = SettingsFileDocument.Parse(reserialized);
+        var parsedDomain = parsed.ToDomainSettings();
+        var roundTrippedDomain = roundTripped.ToDomainSettings();
 
         // Assert
-        Assert.Single(parsed.Settings.QuickAccessFolders);
-        Assert.Equal("ハイレゾ", parsed.Settings.QuickAccessFolders[0].Name);
-        Assert.Equal(FolderPath.Create(@"D:\Audio\HiRes"), parsed.Settings.QuickAccessFolders[0].Path);
+        Assert.Single(parsedDomain.Library.QuickAccessFolders);
+        Assert.Equal("ハイレゾ", parsedDomain.Library.QuickAccessFolders[0].Name);
+        Assert.Equal(FolderPath.Create(@"D:\Audio\HiRes"), parsedDomain.Library.QuickAccessFolders[0].Path);
 
-        Assert.Single(parsed.Settings.RecentScannedFolders);
-        Assert.Equal(FolderPath.Create(@"E:\Library\Jazz"), parsed.Settings.RecentScannedFolders[0].Path);
+        Assert.Single(parsedDomain.Library.RecentScannedFolders);
+        Assert.Equal(FolderPath.Create(@"E:\Library\Jazz"), parsedDomain.Library.RecentScannedFolders[0].Path);
 
-        Assert.Equal(ShuffleMode.Probabilistic, parsed.Settings.ShuffleSettings.Mode);
-        Assert.Equal(-0.6, parsed.Settings.ShuffleSettings.ArtistAffinity);
-        Assert.Equal(0.4, parsed.Settings.ShuffleSettings.AlbumAffinity);
+        Assert.Equal(ShuffleMode.Probabilistic, parsedDomain.Playback.ShuffleSettings.Mode);
+        Assert.Equal(-0.6, parsedDomain.Playback.ShuffleSettings.ArtistAffinity);
+        Assert.Equal(0.4, parsedDomain.Playback.ShuffleSettings.AlbumAffinity);
 
         Assert.Contains("\"Path\": \"D:\\\\Audio\\\\HiRes\"", reserialized, StringComparison.Ordinal);
         Assert.Contains("\"Path\": \"E:\\\\Library\\\\Jazz\"", reserialized, StringComparison.Ordinal);
-        Assert.Equal(parsed.Settings.QuickAccessFolders[0], roundTripped.Settings.QuickAccessFolders[0]);
-        Assert.Equal(parsed.Settings.RecentScannedFolders[0], roundTripped.Settings.RecentScannedFolders[0]);
-        Assert.Equal(parsed.Settings.ShuffleSettings, roundTripped.Settings.ShuffleSettings);
+        Assert.Equal(parsedDomain.Library.QuickAccessFolders[0], roundTrippedDomain.Library.QuickAccessFolders[0]);
+        Assert.Equal(parsedDomain.Library.RecentScannedFolders[0], roundTrippedDomain.Library.RecentScannedFolders[0]);
+        Assert.Equal(parsedDomain.Playback.ShuffleSettings, roundTrippedDomain.Playback.ShuffleSettings);
     }
 
     /// <summary>
