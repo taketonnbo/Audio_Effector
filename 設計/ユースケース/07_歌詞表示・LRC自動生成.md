@@ -24,3 +24,4 @@
   - **表示**: 右側タブ下部拡張パネル（`LyricsView`）での同期スクロール表示、および `LrcGeneratorView` でのタイムスタンプ付きプレビュー・編集表示。
 - **音声認識モデル (`LocalSpeechModelInfo`)**:
   - **管理**: `LrcGeneratorView` 内のモデル選択・ダウンロード・カスタムパス指定 UI。
+- 内部型同期（#864）: イベント定義の `AudioEffector.Application.Events`（`IApplicationEvent`）移設に伴い `LyricsApplicationService` のイベント参照を更新（ユースケース仕様への変更なし）。

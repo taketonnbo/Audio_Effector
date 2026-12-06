@@ -86,3 +86,4 @@ ListBox内のWrapPanelは仮想化パネルではない。標準の大量コレ�
 - エンティティカプセル化同期（#819）: `PlaylistViewModel` のプレイリスト生成・リネーム・更新日時ロールバックを `UserPlaylist` ドメインメソッド（`Rename` / `TouchUpdatedAt` / `RestoreMetadata`）経由へ統一（UI 仕様への変更なし）。
 
 - エンティティ UI 関心事分離同期（#811）: `PlaylistViewModel.FilteredPlaylists`・`SelectedPlaylistItem`・`CurrentViewingPlaylistItem` を `PlaylistItemViewModel` へ移行し、2×2 サムネイル（`ThumbnailTrackPaths` / `Thumbnail1`〜`Thumbnail4`）を Presentation 層で管理する構成へ更新（画面レイアウト・操作仕様に変更なし）。
+- 内部型同期（#864）: イベント定義の `AudioEffector.Application.Events`（`IApplicationEvent`）移設に伴い `PlaylistViewModel` のイベント参照を更新（UI 仕様への変更なし）。

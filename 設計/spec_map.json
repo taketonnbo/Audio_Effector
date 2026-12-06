@@ -664,7 +664,7 @@
         "AudioEffector/App.xaml.cs",
         "AudioEffector/AppCompositionRoot.cs",
         "AudioEffector.Application/Common/**",
-        "AudioEffector.Domain/Events/**",
+        "AudioEffector.Application/Events/**",
         "AudioEffector.Domain/ValueObjects/**",
         "AudioEffector.Infrastructure/IO/**",
         "AudioEffector.Infrastructure/Logging/**"
