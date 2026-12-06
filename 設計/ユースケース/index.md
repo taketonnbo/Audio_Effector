@@ -1,7 +1,7 @@
 # ユースケース一覧 (Audio Effector)
 
 本ディレクトリでは、Audio Effector の機能別ユースケース仕様書をまとめています。
-各ユースケース仕様書では、実装済みのユーザー／外部クライアント操作シナリオと拡張構想ユースケースを区分し、アプリケーション層（`AudioEffector.Application/ApplicationServices/`）の公開 API との 1 対 1 対応関係を定義しています（#891, #892, #894 にて順次 1 対 1 化を適用）。
+各ユースケース仕様書では、実装済みのユーザー／外部クライアント操作シナリオと拡張構想ユースケースを区分し、アプリケーション層（`AudioEffector.Application/ApplicationServices/`）の公開 API との 1 対 1 対応関係を定義しています（#891〜#894 にて全サービスの 1 対 1 化を完了し、#895 にて厳密 1 対 1 機械検証を確立）。
 
 ## 機能別ユースケース仕様書一覧
 
@@ -22,18 +22,27 @@
 
 ## ユースケース仕様書とアプリケーション層の対応関係記載規約
 
-各ユースケース仕様書（`01_*.md` 〜 `10_*.md`）のユースケース一覧表には **「対応 ApplicationService / 公開API」** 列を設け、以下のルールに従ってアプリケーション層の開かれた入出力との対応関係を明記します。
+各ユースケース仕様書（`01_*.md` 〜 `10_*.md`）のユースケース一覧表には **「対応 ApplicationService / 公開API」** 列および **「関連実装ファイル」** 列を設け、以下のルールに従ってアプリケーション層の開かれた入出力との厳密な 1 対 1 対応関係を明記します（詳細規約は [アプリケーション層詳細設計書 Section 5](../詳細設計/アーキテクチャ/アプリケーション層詳細設計書.md#5-ユースケース-1-対-1-対応の共通設計指針cldd-準拠規約) を参照）。
 
-1. **アプリケーション層を経由するユースケース**:
-   - `AudioEffector.Application/ApplicationServices/` 配下のサービスクラス名と公開メソッド名をバッククォートで囲み、`` `ServiceName.MethodName(...)` `` 形式で **1 ユースケースにつき 1 件のみ** 記載します（詳細規約は [アプリケーション層詳細設計書 Section 5](../詳細設計/アーキテクチャ/アプリケーション層詳細設計書.md#5-ユースケース-1-対-1-対応の共通設計指針cldd-準拠規約) を参照）。
-   - 例: `` `AudioApplicationService.PlayTrackAsync(...)` ``, `` `LibraryApplicationService.LoadAndSyncFolderAsync(...)` ``
+1. **アプリケーション層を経由するユースケース（1 UC = 1 public メソッド + 1 実装ファイル）**:
+   - **「対応 ApplicationService / 公開API」列**: `AudioEffector.Application/ApplicationServices/` 配下のサービスクラス名と公開メソッド名をバッククォートで囲み、`` `ServiceName.MethodName(...)` `` 形式で **1 ユースケース（`UC-*` 行）につき 1 件のみ** 記載します（同一メソッドの複数 `UC-*` への重複記載・1 行への複数メソッド列挙は禁止）。
+   - **「関連実装ファイル」列**: 対応する Application 層の実装ファイル（`AudioEffector.Application/ApplicationServices/...`）への Markdown 相対リンクを **1 件** 記載します。
+   - 例: `` `AudioApplicationService.PlayTrackAsync(...)` `` / `[AudioApplicationService.cs](../../AudioEffector.Application/ApplicationServices/AudioApplicationService.cs)`
 2. **プレゼンテーション層完結のユースケース**:
-   - アプリケーション層を呼び出さず View / ViewModel（または `UiSettings` 等）のみで完結する操作は、`UI完結（Application層なし）` と明記します。
+   - アプリケーション層を呼び出さず View / ViewModel（または `UiSettings` 等）のみで完結する操作は、`UI完結（Application層なし）` と明記し、「関連実装ファイル」列は `-`（または対象 UI/MCP ファイルを最小限 1 件）とします。
    - 例: `UC-PLY-10`（キューパネル開閉）、`UC-PLY-14`（ミニプレイヤー切替）、`UC-LIB-02`（グリッド/リスト切替）、`UC-SET-02`（UIテーマ切替）。
-3. **未実装の拡張構想ユースケース**:
-   - 現時点で未実装の拡張構想は `未実装（拡張構想）` と明記します。
-4. **機械検証ゲート（`tools/check_usecase_app_mapping.py`）**:
-   - 仕様書内のバッククォート表記 `` `ServiceName.MethodName(...)` `` は [`tools/check_usecase_app_mapping.py`](../../tools/check_usecase_app_mapping.py) により自動抽出され、実ソース上に存在しない参照（`STALE_SPEC_REFERENCE`）および未記載の公開ユースケースメソッド（`UNDOCUMENTED_PUBLIC_METHOD`）が検出されます。
+3. **他ユースケースの合成・横断参照**:
+   - 既存の別ユースケースを呼び出す・組み合わせる導線や横断機能（`10_MCPサーバー連携.md` 等）では `` `ServiceName.MethodName` `` の二重定義を行わず、`参照: [UC-XXX-YY](...md)` 形式で既存 `UC-*` への参照リンクを記載します。
+4. **未実装の拡張構想ユースケース**:
+   - 現時点で未実装の拡張構想は `## 4. 拡張構想（未実装）` セクションへ分離し、`未実装（拡張構想）` と明記します。
+5. **機械検証ゲート（`tools/check_usecase_app_mapping.py` / Gate 9）**:
+   - [`tools/check_usecase_app_mapping.py`](../../tools/check_usecase_app_mapping.py) により以下 6 観点の厳密 1 対 1 検証が自動実行されます（UI 完結行・`参照: [UC-...]` 行・`## 4. 拡張構想（未実装）` セクション・本 `index.md` は 1 対多／多対 1／実装ファイルチェック対象外）：
+     - `STALE_SPEC_REFERENCE`: 仕様書内の `` `ServiceName.MethodName` `` が実ソース上に実在すること。
+     - `UNDOCUMENTED_PUBLIC_METHOD`: `*ApplicationService.cs` および `DataDirectoryMigrationService.cs` / `EqualizerAutoSwitchService.cs` の全 public ユースケースメソッドが仕様書に網羅されていること。
+     - `MULTIPLE_METHODS_PER_USECASE`: 1 つの実装済み `UC-*` 行に 2 つ以上の `ServiceName.MethodName` が記載されていないこと（1 対多禁止）。
+     - `DUPLICATE_METHOD_ACROSS_USECASES`: 同一の `ServiceName.MethodName` が複数の実装済み `UC-*` 行へ重複記載されていないこと（多対 1 禁止）。
+     - `MISSING_IMPLEMENTATION_FILE` / `BROKEN_IMPLEMENTATION_FILE_LINK`: 実装済み `UC-*` 行（`ServiceName.MethodName` を持つ行）に `AudioEffector.Application/ApplicationServices/...` への Markdown 相対リンクが記載され、リンク先が実在すること。
+     - `OVERLOADED_PUBLIC_METHOD`: ユースケース担当サービスクラス内に同名 public メソッドのオーバーロードが複数定義されていないこと。
    - `AudioEffector.Application/ApplicationServices/` 以外の `*Service` クラス（Infrastructure 層や Presentation 層の内部クラス等）に対して `` `ClassName.MethodName` `` 形式のバッククォート表記を使用しないでください。
 
 ---
