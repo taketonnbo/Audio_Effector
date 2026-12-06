@@ -122,3 +122,4 @@
 - UI設定分離同期（#815）: `MainViewModel` / `MainWindow` のレイアウト・サイドバー・最前面・パンくず・ステータスバー・タブ背景・ショートカット設定を Presentation 層 `IUiSettingsService`（`UiSettings` / `ui_settings.json`）へ分離（UI レイアウト仕様への変更なし）。
 - エンティティ UI 関心事分離同期（#811）: `MainWindow.xaml` の再生中楽曲バッジ・音質情報・お気に入り表示を `MainViewModel.CurrentTrackItem` へ、右側トラック一覧を `PlaybackListTrackItems`（`TrackItemViewModel`）へ移行（レイアウト・操作仕様に変更なし）。
 - 左サイドバー不透明背景統一同期（#842）: 左サイドバー（`SidebarControl`, `ZIndex="10"`）のスライドモード展開時の背面透け込み防止に伴い、デザイントークン適用および透過レイヤー構成の分類を不透明維持（`PanelBackgroundBrush` / `BorderBrush`）へ同期。
+- 1 対 1 リファクタリング同期（#894）: `ISettingsService` の非同期単一公開統一に伴い、`MainViewModel` / `MainWindow` の初期設定・システム設定読み書きを `SettingsSyncRunner`（`LoadSettingsAsync` / `LoadSystemSettingsAsync` / `UpdateSettingsAsync`）へ追従（UI 仕様への変更なし）。

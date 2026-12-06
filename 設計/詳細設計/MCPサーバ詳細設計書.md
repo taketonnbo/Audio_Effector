@@ -496,7 +496,7 @@ Phase 1（#296）では、MCP 基盤・DI・リポジトリ疎通・エラーハ
 
 | パラメータ名 | 型 | 必須 | 既定値 | 制約・説明 |
 | :--- | :--- | :---: | :---: | :--- |
-| `mode` | `string?` | 任意 | `null`（設定値参照） | 起動モード（`"mini_player"` または `"normal"`、大文字・小文字区別なし・前後空白トリム）。省略（`null` または空白）時は `ISettingsService.LoadSystemSettings().McpDefaultLaunchMode`（初期値: `McpLaunchMode.MiniPlayer`）を参照する。非空白の不正値は `INVALID_PARAMETER` エラー。 |
+| `mode` | `string?` | 任意 | `null`（設定値参照） | 起動モード（`"mini_player"` または `"normal"`、大文字・小文字区別なし・前後空白トリム）。省略（`null` または空白）時は `ISettingsService.LoadSystemSettingsAsync` で取得した `SystemAppSettings.McpDefaultLaunchMode`（初期値: `McpLaunchMode.MiniPlayer`）を参照する。非空白の不正値は `INVALID_PARAMETER` エラー。 |
 | `waitForReady` | `bool` | 任意 | `true` | 起動後（既起動時を含む）、WPF 本体の Named Pipe IPC 待受へ接続・疎通確認できるまで待機するかどうか。 |
 
 #### 出力（`data`）JSON スキーマ
@@ -515,8 +515,8 @@ Phase 1（#296）では、MCP 基盤・DI・リポジトリ疎通・エラーハ
 #### 実装詳細・WPF 側連携・エラーケース
 
 - **既定起動モードの設定参照（#318）**:
-  - `AppTools` は DI コンテナから `ISettingsService`（`SettingsApplicationService`）を受け取り、`mode` が省略（`null` または空白）された場合に `ISettingsService.LoadSystemSettings().McpDefaultLaunchMode`（`AudioEffector.Application.Settings.McpLaunchMode`：`MiniPlayer` / `Normal`、未定義値や旧 `settings.json` でキー欠落時は `MiniPlayer` へフォールバック）を参照して `AppLaunchMode` を決定します。
-  - `SettingsApplicationService.LoadSettings()` はメモリキャッシュを持たず、プロセス間ファイルロック付きで毎回 `settings.json` から最新内容を読み込むため、WPF 設定画面での変更直後でも MCP サーバを再起動せずに反映されます。
+  - `AppTools` は DI コンテナから `ISettingsService`（`SettingsApplicationService`）を受け取り、`mode` が省略（`null` または空白）された場合に `await _settingsService.LoadSystemSettingsAsync(cancellationToken)` で取得した `SystemAppSettings.McpDefaultLaunchMode`（`AudioEffector.Application.Settings.McpLaunchMode`：`MiniPlayer` / `Normal`、未定義値や旧 `settings.json` でキー欠落時は `MiniPlayer` へフォールバック）を参照して `AppLaunchMode` を決定します（#894 で非同期単一公開 API へ統一）。
+  - `SettingsApplicationService.LoadSettingsAsync` / `LoadSystemSettingsAsync` は `FileMetadataSnapshot` による鮮度監視付きキャッシュとプロセス間ファイルロックを用いて `settings.json` から最新内容を読み込むため、WPF 設定画面での変更直後でも MCP サーバを再起動せずに反映されます。
   - `mode` が明示指定された場合（`"mini_player"` / `"normal"`）は設定読み込みを行わずツール引数の指定を優先します。
 - **実行ファイルパス解決**: `McpServerOptions.WpfAppPath`（CLI `--wpf-app-path` / 環境変数 `AUDIOEFFECTOR_MCP__WPFAPPPATH`）が指定されていればそのパスを使用し、未指定時は `AppContext.BaseDirectory` 配下の `AudioEffector.exe` を既定パスとして解決します。
 - **起動排他・独立 MCP プロセス間起動調停およびライフサイクル**: `WpfAppLauncher` はプロセス内の `SemaphoreSlim`・起動中プロセス追跡に加え、Windows セッション単位の `IAppLaunchCoordinator`（`SessionFileAppLaunchCoordinator` による OS ファイルロック＋共有状態ファイル）を併用します。同一 MCP プロセスからの連続呼び出しだけでなく、複数の独立した stdio MCP サーバプロセスから Mutex 確立前に同時呼び出しされた場合も先行起動へ合流させ、多重起動・二重 `launched: true`・後発終了による誤エラーを防止します。起動された `AudioEffector.exe` は独立プロセスとして動作し、MCP サーバ終了後も継続動作します。

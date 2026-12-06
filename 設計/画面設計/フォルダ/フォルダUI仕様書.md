@@ -129,3 +129,4 @@
 - レイヤー境界分離同期（#820）: `FolderViewModel` のディレクトリ存在確認を `IFileSystemService` ポート経由へ移譲（UI 仕様への変更なし）。
 - UI 関心事分離同期（#814）: `QuickAccessFolderEntry`・`RecentScannedFolderEntry` から表示整形プロパティを削除し、Presentation 層の `QuickAccessFolderItemViewModel` / `FolderHistoryItemViewModel` へ一本化（UI 仕様への変更なし）。
 - 内部型同期（#868）: `QuickAccessFolderEntry`・`RecentScannedFolderEntry` の `AudioEffector.Domain.ValueObjects` 移設・不変化（`FolderPath` VO 採用）に伴い `FolderViewModel` / アイテム ViewModel を追従（UI 仕様への変更なし）。
+- 1 対 1 リファクタリング同期（#894）: `ISettingsService` の非同期単一公開統一に伴い、`FolderViewModel` の設定読み書きを `SettingsSyncRunner`（`LoadSettingsAsync` / `UpdateSettingsAsync`）へ追従（UI 仕様への変更なし）。
