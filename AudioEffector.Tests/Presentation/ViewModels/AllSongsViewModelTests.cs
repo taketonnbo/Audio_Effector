@@ -7,6 +7,7 @@ using System.Windows;
 using AudioEffector.Application.ApplicationServices;
 using AudioEffector.Application.Common;
 using AudioEffector.Domain.Entities;
+using AudioEffector.Domain.Enums;
 using AudioEffector.Domain.Repositories;
 using AudioEffector.Domain.ValueObjects;
 using AudioEffector.Infrastructure.Library;

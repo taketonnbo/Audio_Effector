@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Reflection;
 using System.Text.Json;
+using AudioEffector.Domain.Enums;
 using AudioEffector.Domain.ValueObjects;
 using AudioEffector.McpServer.Dtos;
 using AudioEffector.McpServer.Gateways;

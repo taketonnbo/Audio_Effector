@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json;
 using AudioEffector.Domain.Entities;
+using AudioEffector.Domain.Enums;
 using Xunit;
 
 namespace AudioEffector.Domain.Tests.Entities;

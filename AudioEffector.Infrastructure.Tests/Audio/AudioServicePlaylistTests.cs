@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using AudioEffector.Domain.Entities;
+using AudioEffector.Domain.Enums;
 using AudioEffector.Infrastructure.Audio;
 using Xunit;
 

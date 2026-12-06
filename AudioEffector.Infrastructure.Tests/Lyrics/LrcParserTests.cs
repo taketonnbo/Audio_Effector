@@ -1,5 +1,6 @@
 ﻿using System;
 using AudioEffector.Domain.Entities;
+using AudioEffector.Domain.Enums;
 using AudioEffector.Domain.ValueObjects;
 using AudioEffector.Infrastructure.Lyrics;
 using Xunit;

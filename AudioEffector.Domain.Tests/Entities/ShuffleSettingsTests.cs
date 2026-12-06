@@ -1,5 +1,6 @@
 using System;
 using AudioEffector.Domain.Entities;
+using AudioEffector.Domain.Enums;
 using Xunit;
 
 namespace AudioEffector.Domain.Tests.Entities;

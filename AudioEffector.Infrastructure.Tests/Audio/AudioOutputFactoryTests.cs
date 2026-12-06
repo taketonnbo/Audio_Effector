@@ -4,6 +4,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using AudioEffector.Application.Common;
 using AudioEffector.Domain.Entities;
+using AudioEffector.Domain.Enums;
 using AudioEffector.Domain.ValueObjects;
 using AudioEffector.Infrastructure.Audio;
 using NAudio.Wave;
@@ -427,7 +428,7 @@ public sealed class AudioOutputFactoryTests : IDisposable
         await sut.LoadTrackAsync(track);
         await sut.PlayAsync();
         Assert.NotNull(failingPlayer);
-        Assert.Equal(AudioEffector.Domain.ValueObjects.PlaybackState.Playing, sut.CurrentState);
+        Assert.Equal(AudioEffector.Domain.Enums.PlaybackState.Playing, sut.CurrentState);
 
         // Act: デバイス切断例外を発火させ、非同期クリーンアップ完走（TotalDuration のリセット）を待機
         failingPlayer!.RaisePlaybackStopped(new InvalidOperationException("Device removed"));
@@ -440,7 +441,7 @@ public sealed class AudioOutputFactoryTests : IDisposable
 
         // Assert: 例外で中断せず Stopped 状態・Dispose・リソースクリアが完了している
         Assert.True(failingPlayer.Disposed);
-        Assert.Equal(AudioEffector.Domain.ValueObjects.PlaybackState.Stopped, sut.CurrentState);
+        Assert.Equal(AudioEffector.Domain.Enums.PlaybackState.Stopped, sut.CurrentState);
         Assert.Equal(TimeSpan.Zero, sut.TotalDuration);
     }
 
