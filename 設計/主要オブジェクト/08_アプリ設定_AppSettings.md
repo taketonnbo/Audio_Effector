@@ -11,7 +11,7 @@
 > [!IMPORTANT]
 > **コレクション / シングル構成**:
 > - **シングル表示**: `SettingsDialog.xaml`（`ViewType.Settings`、[設定UI仕様書](../画面設計/設定/設定UI仕様書.md)）にてカテゴリ別セクション（オーディオ再生・出力・シャッフル、ライブラリ・フォルダ、機器転送・変換・`.lrc` 同梱、LRC 自動生成、外観・UI、システム・ログ・データ保存先・MCP）として編集する。
-> - **関連画面からの部分更新**: 再生画面の音量・シャッフル設定、イコライザー画面のプリセット・DSP・AutoSwitch 設定、フォルダ画面のクイックアクセス／スキャン履歴、機器転送画面の既定転送先フォルダ等からも `SettingsApplicationService.UpdateSettings(...)` 経由で不変更新される。
+> - **関連画面からの部分更新**: 再生画面の音量・シャッフル設定、イコライザー画面のプリセット・DSP・AutoSwitch 設定、フォルダ画面のクイックアクセス／スキャン履歴、機器転送画面の既定転送先フォルダ等からも `SettingsApplicationService.UpdateSettingsAsync(...)` 経由で不変更新される。
 
 ## 3. 属性（プロパティ）定義と 3 層設定境界
 
@@ -43,9 +43,9 @@
 
 | アクション名 | 動詞 | トリガー / 操作 | 影響・結果 | 状態 | 関連コマンド / 実装 |
 | :--- | :--- | :--- | :--- | :---: | :--- |
-| **ドメイン設定の読み込み・保存** | Load / Save | アプリ起動時、設定画面の変更操作 | `settings.json` から `AppSettings` を復元・原子的保存 | 実装済み | `SettingsApplicationService.LoadSettings` / `SaveSettings` / `UpdateSettings` ([SettingsApplicationService.cs](../../AudioEffector.Application/ApplicationServices/SettingsApplicationService.cs)) |
-| **システム運用設定の読み込み・保存** | Manage System | 設定画面のログ・自動起動・MCP・データ保存先設定 | `SystemAppSettings` を独立更新し、ドメイン設定へ干渉せず永続化 | 実装済み | `LoadSystemSettings` / `SaveSystemSettings` / `UpdateSystemSettings` |
-| **データ保存先ディレクトリ変更・移行** | Migrate Data Dir | 設定画面「データ保存先変更」操作 | `IDataDirectoryMigrationService.ChangeDataDirectory` により既存データ移行（`None` / `Copy` / `Move`）と `SystemAppSettings.DataDirectoryPath` 更新 | 実装済み | [DataDirectoryMigrationService.cs](../../AudioEffector.Application/ApplicationServices/DataDirectoryMigrationService.cs) |
+| **ドメイン設定の読み込み・保存** | Load / Save | アプリ起動時、設定画面の変更操作 | `settings.json` から `AppSettings` を復元・原子的保存 | 実装済み | `SettingsApplicationService.LoadSettingsAsync` / `SaveSettingsAsync` / `UpdateSettingsAsync` ([SettingsApplicationService.cs](../../AudioEffector.Application/ApplicationServices/SettingsApplicationService.cs)) |
+| **システム運用設定の読み込み・保存** | Manage System | 設定画面のログ・自動起動・MCP・データ保存先設定 | `SystemAppSettings` を独立更新し、ドメイン設定へ干渉せず永続化 | 実装済み | `LoadSystemSettingsAsync` / `SaveSystemSettingsAsync` / `UpdateSystemSettingsAsync` |
+| **データ保存先ディレクトリ変更・移行** | Migrate Data Dir | 設定画面「データ保存先変更」操作 | `IDataDirectoryMigrationService.ChangeDataDirectoryAsync` により既存データ移行（`None` / `Copy` / `Move`）と `SystemAppSettings.DataDirectoryPath` 更新 | 実装済み | [DataDirectoryMigrationService.cs](../../AudioEffector.Application/ApplicationServices/DataDirectoryMigrationService.cs) |
 
 ## 5. 関連仕様書
 - [設定UI仕様書](../画面設計/設定/設定UI仕様書.md)

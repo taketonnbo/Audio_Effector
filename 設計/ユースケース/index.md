@@ -29,7 +29,7 @@
    - 例: `` `AudioApplicationService.PlayTrackAsync(...)` ``, `` `LibraryApplicationService.LoadAndSyncFolderAsync(...)` ``
 2. **プレゼンテーション層完結のユースケース**:
    - アプリケーション層を呼び出さず View / ViewModel（または `UiSettings` 等）のみで完結する操作は、`UI完結（Application層なし）` と明記します。
-   - 例: `UC-PLY-10`（キューパネル開閉）、`UC-PLY-14`（ミニプレイヤー切替）、`UC-LIB-02`（グリッド/リスト切替）、`UC-SET-01`（設定ダイアログ表示）。
+   - 例: `UC-PLY-10`（キューパネル開閉）、`UC-PLY-14`（ミニプレイヤー切替）、`UC-LIB-02`（グリッド/リスト切替）、`UC-SET-02`（UIテーマ切替）。
 3. **未実装の拡張構想ユースケース**:
    - 現時点で未実装の拡張構想は `未実装（拡張構想）` と明記します。
 4. **機械検証ゲート（`tools/check_usecase_app_mapping.py`）**:

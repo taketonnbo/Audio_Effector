@@ -118,4 +118,3 @@
 - レイヤー境界分離同期（#820）: `SettingsViewModel` の自動起動設定・ディレクトリ操作を `IStartupManager` / `IFileSystemService` ポート経由へ移譲（UI 仕様への変更なし）。
 - 内部型同期（#871）: `AppSettings` を 5 つの関心事別不変設定 VO へ分割し、システム運用設定（`SystemAppSettings` / `McpLaunchMode`）を `AudioEffector.Application.Settings` へ分離したことに伴い `SettingsViewModel` の参照を不変更新 API へ追従（UI 仕様への変更なし）。
 - 内部型同期（#868）: `ShuffleSettings` の `AudioEffector.Domain.ValueObjects` 移設・不変化（`With*` / `ShuffleSettings.Default`）に伴い `SettingsViewModel` の更新・リセット処理を追従（UI 仕様への変更なし）。
-- 1 対 1 リファクタリング同期（#894）: `ISettingsService` / `IDataDirectoryMigrationService` の非同期単一公開統一および `SettingsSyncRunner`・`DataDirectoryMigrationHelper` 分離に伴い `SettingsViewModel` の設定読み書き・保存先変更フローを追従（UI 仕様への変更なし）。
