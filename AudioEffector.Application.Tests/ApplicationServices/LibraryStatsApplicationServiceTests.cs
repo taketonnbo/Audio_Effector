@@ -7,6 +7,7 @@ using System.Threading.Tasks;
 using AudioEffector.Application.ApplicationServices;
 using AudioEffector.Domain.Entities;
 using AudioEffector.Domain.Enums;
+using AudioEffector.Domain.ReadModels;
 using AudioEffector.Domain.Repositories;
 using AudioEffector.Domain.ValueObjects;
 
@@ -32,8 +33,8 @@ public sealed class LibraryStatsApplicationServiceTests
         public Task<IReadOnlyList<TrackListeningStat>> GetAllTrackStatsAsync(CancellationToken cancellationToken = default)
             => Task.FromResult<IReadOnlyList<TrackListeningStat>>(_data.TrackStats.Select(s => s.Clone()).ToList());
 
-        public Task<IReadOnlyList<TrackPlayEvent>> GetPlayEventsAsync(CancellationToken cancellationToken = default)
-            => Task.FromResult<IReadOnlyList<TrackPlayEvent>>(_data.PlayEvents.Select(e => e.Clone()).ToList());
+        public Task<IReadOnlyList<TrackPlayRecord>> GetPlayEventsAsync(CancellationToken cancellationToken = default)
+            => Task.FromResult<IReadOnlyList<TrackPlayRecord>>(_data.PlayEvents.ToList());
 
         public Task<ListeningStatsData> GetSnapshotAsync(CancellationToken cancellationToken = default)
             => Task.FromResult(_data.Clone());
@@ -103,7 +104,7 @@ public sealed class LibraryStatsApplicationServiceTests
         public Task<IReadOnlyList<TrackListeningStat>> GetAllTrackStatsAsync(CancellationToken cancellationToken = default)
             => throw new IOException("disk unavailable");
 
-        public Task<IReadOnlyList<TrackPlayEvent>> GetPlayEventsAsync(CancellationToken cancellationToken = default)
+        public Task<IReadOnlyList<TrackPlayRecord>> GetPlayEventsAsync(CancellationToken cancellationToken = default)
             => throw new IOException("disk unavailable");
 
         public Task<ListeningStatsData> GetSnapshotAsync(CancellationToken cancellationToken = default)
@@ -137,14 +138,14 @@ public sealed class LibraryStatsApplicationServiceTests
             Array.Empty<TrackListeningStat>(),
             [
                 // 今週（5/11〜5/17）: 2回
-                TrackPlayEvent.FromTrack(trackA, new DateTime(2026, 5, 12, 21, 10, 0)),
-                TrackPlayEvent.FromTrack(trackA, new DateTime(2026, 5, 13, 21, 20, 0)),
+                TrackPlayRecord.FromTrack(trackA, new DateTime(2026, 5, 12, 21, 10, 0)),
+                TrackPlayRecord.FromTrack(trackA, new DateTime(2026, 5, 13, 21, 20, 0)),
                 // 今月（5/1〜5/10）: 1回
-                TrackPlayEvent.FromTrack(trackB, new DateTime(2026, 5, 2, 10, 0, 0)),
+                TrackPlayRecord.FromTrack(trackB, new DateTime(2026, 5, 2, 10, 0, 0)),
                 // 今年（2月）: 1回
-                TrackPlayEvent.FromTrack(trackC, new DateTime(2026, 2, 15, 8, 0, 0)),
+                TrackPlayRecord.FromTrack(trackC, new DateTime(2026, 2, 15, 8, 0, 0)),
                 // 昨年（2025年）: 1回
-                TrackPlayEvent.FromTrack(trackD, new DateTime(2025, 11, 20, 22, 0, 0)),
+                TrackPlayRecord.FromTrack(trackD, new DateTime(2025, 11, 20, 22, 0, 0)),
             ]);
 
         var repo = new InMemoryListeningStatsRepository(data);
@@ -187,7 +188,7 @@ public sealed class LibraryStatsApplicationServiceTests
     {
         // Arrange
         var now = new DateTime(2026, 5, 13, 12, 0, 0);
-        var playEvents = new List<TrackPlayEvent>();
+        var playEvents = new List<TrackPlayRecord>();
         var libraryTracks = new List<Track>();
         for (int i = 1; i <= 12; i++)
         {
@@ -204,7 +205,7 @@ public sealed class LibraryStatsApplicationServiceTests
             libraryTracks.Add(track);
             for (int p = 0; p < plays; p++)
             {
-                playEvents.Add(TrackPlayEvent.FromTrack(track, now.AddMinutes(-(i * 10) - p), duration));
+                playEvents.Add(TrackPlayRecord.FromTrack(track, now.AddMinutes(-(i * 10) - p), duration));
             }
         }
 
@@ -246,11 +247,11 @@ public sealed class LibraryStatsApplicationServiceTests
             Array.Empty<TrackListeningStat>(),
             [
                 // 土曜 21時台に 3 回
-                TrackPlayEvent.FromTrack(t1, new DateTime(2026, 5, 16, 21, 5, 0)),
-                TrackPlayEvent.FromTrack(t1, new DateTime(2026, 5, 16, 21, 20, 0)),
-                TrackPlayEvent.FromTrack(t2, new DateTime(2026, 5, 16, 21, 45, 0)),
+                TrackPlayRecord.FromTrack(t1, new DateTime(2026, 5, 16, 21, 5, 0)),
+                TrackPlayRecord.FromTrack(t1, new DateTime(2026, 5, 16, 21, 20, 0)),
+                TrackPlayRecord.FromTrack(t2, new DateTime(2026, 5, 16, 21, 45, 0)),
                 // 水曜 9時台に 1 回
-                TrackPlayEvent.FromTrack(t2, new DateTime(2026, 5, 13, 9, 10, 0)),
+                TrackPlayRecord.FromTrack(t2, new DateTime(2026, 5, 13, 9, 10, 0)),
             ]);
 
         var sut = new LibraryStatsApplicationService(new InMemoryListeningStatsRepository(data), () => now);
@@ -291,7 +292,7 @@ public sealed class LibraryStatsApplicationServiceTests
         var trackId = TrackId.New();
         var data = new ListeningStatsData(
             Array.Empty<TrackListeningStat>(),
-            [new TrackPlayEvent(now.AddHours(-1), trackId, TimeSpan.FromMinutes(4))]);
+            [new TrackPlayRecord(now.AddHours(-1), trackId, TimeSpan.FromMinutes(4))]);
 
         var libraryTracks = new List<Track>
         {
@@ -371,9 +372,9 @@ public sealed class LibraryStatsApplicationServiceTests
         var data = new ListeningStatsData(
             Array.Empty<TrackListeningStat>(),
             [
-                TrackPlayEvent.FromTrack(oldTrack, new DateTime(2024, 12, 20, 20, 0, 0)),
-                TrackPlayEvent.FromTrack(oldTrack, new DateTime(2024, 12, 25, 21, 0, 0)),
-                TrackPlayEvent.FromTrack(newTrack, new DateTime(2026, 5, 10, 10, 0, 0)),
+                TrackPlayRecord.FromTrack(oldTrack, new DateTime(2024, 12, 20, 20, 0, 0)),
+                TrackPlayRecord.FromTrack(oldTrack, new DateTime(2024, 12, 25, 21, 0, 0)),
+                TrackPlayRecord.FromTrack(newTrack, new DateTime(2026, 5, 10, 10, 0, 0)),
             ]);
 
         var sut = new LibraryStatsApplicationService(new InMemoryListeningStatsRepository(data), () => now);
@@ -413,7 +414,7 @@ public sealed class LibraryStatsApplicationServiceTests
                 new TrackListeningStat(trackA.Id, playCount: 4, totalListeningDuration: TimeSpan.FromMinutes(12), lastPlayedAt: now.AddDays(-2)),
                 new TrackListeningStat(trackB.Id, playCount: 2, totalListeningDuration: TimeSpan.FromMinutes(8), lastPlayedAt: now.AddDays(-1)),
             ],
-            Array.Empty<TrackPlayEvent>());
+            Array.Empty<TrackPlayRecord>());
 
         var sut = new LibraryStatsApplicationService(new InMemoryListeningStatsRepository(legacyData), () => now);
 
@@ -498,9 +499,9 @@ public sealed class LibraryStatsApplicationServiceTests
         var data = new ListeningStatsData(
             Array.Empty<TrackListeningStat>(),
             [
-                new TrackPlayEvent(now.AddHours(-2), onlineTrack.Id, TimeSpan.FromMinutes(3)),
-                new TrackPlayEvent(now.AddHours(-1), offlineTrack.Id, TimeSpan.FromMinutes(4)),
-                new TrackPlayEvent(now.AddMinutes(-30), offlineTrack.Id, TimeSpan.FromMinutes(4)),
+                new TrackPlayRecord(now.AddHours(-2), onlineTrack.Id, TimeSpan.FromMinutes(3)),
+                new TrackPlayRecord(now.AddHours(-1), offlineTrack.Id, TimeSpan.FromMinutes(4)),
+                new TrackPlayRecord(now.AddMinutes(-30), offlineTrack.Id, TimeSpan.FromMinutes(4)),
             ]);
 
         var trackRepo = new CountingTrackRepository([onlineRepoCopy, offlineTrack]);
@@ -565,7 +566,7 @@ public sealed class LibraryStatsApplicationServiceTests
 
         var legacyData = new ListeningStatsData(
             [new TrackListeningStat(offlineTrack.Id, playCount: 3, totalListeningDuration: TimeSpan.FromMinutes(15), lastPlayedAt: now.AddDays(-1))],
-            Array.Empty<TrackPlayEvent>());
+            Array.Empty<TrackPlayRecord>());
 
         var trackRepo = new CountingTrackRepository([offlineTrack]);
         var sut = new LibraryStatsApplicationService(new InMemoryListeningStatsRepository(legacyData), () => now, trackRepo);

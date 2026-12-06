@@ -50,8 +50,8 @@ public sealed class MainViewModelDeviceDetectionTests
         public Task<IReadOnlyList<TrackListeningStat>> GetAllTrackStatsAsync(CancellationToken cancellationToken = default)
             => Task.FromResult<IReadOnlyList<TrackListeningStat>>(_data.TrackStats.Select(s => s.Clone()).ToList());
 
-        public Task<IReadOnlyList<TrackPlayEvent>> GetPlayEventsAsync(CancellationToken cancellationToken = default)
-            => Task.FromResult<IReadOnlyList<TrackPlayEvent>>(_data.PlayEvents.Select(e => e.Clone()).ToList());
+        public Task<IReadOnlyList<TrackPlayRecord>> GetPlayEventsAsync(CancellationToken cancellationToken = default)
+            => Task.FromResult<IReadOnlyList<TrackPlayRecord>>(_data.PlayEvents.ToList());
 
         public Task<ListeningStatsData> GetSnapshotAsync(CancellationToken cancellationToken = default)
             => Task.FromResult(_data.Clone());

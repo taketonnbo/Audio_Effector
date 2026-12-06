@@ -669,6 +669,7 @@
         "AudioEffector.Application/Ports/**",
         "AudioEffector.Domain/Enums/**",
         "AudioEffector.Domain/ValueObjects/**",
+        "AudioEffector.Domain/ReadModels/**",
         "AudioEffector.Infrastructure/IO/**",
         "AudioEffector.Infrastructure/Logging/**"
       ],
@@ -823,7 +824,7 @@
       "name": "リスニング統計・再生履歴統合基盤（バックエンド）",
       "code_patterns": [
         "AudioEffector.Domain/**/*ListeningStat*",
-        "AudioEffector.Domain/**/*TrackPlayEvent*",
+        "AudioEffector.Domain/**/*TrackPlayRecord*",
         "AudioEffector.Application/**/*ListeningStats*",
         "AudioEffector.Infrastructure/**/*ListeningStats*"
       ],
@@ -863,6 +864,9 @@
       "name": "ライブラリ全体リスニング統計（バックエンド集計モデル・サービス）",
       "code_patterns": [
         "AudioEffector.Domain/**/*LibraryStats*",
+        "AudioEffector.Domain/ReadModels/Ranked*",
+        "AudioEffector.Domain/ReadModels/ListeningTrendPoint.cs",
+        "AudioEffector.Domain/ReadModels/ListeningHabit*.cs",
         "AudioEffector.Domain/**/*StatsPeriodFilter*",
         "AudioEffector.Domain/**/*StatsDateRange*",
         "AudioEffector.Application/**/*LibraryStats*"

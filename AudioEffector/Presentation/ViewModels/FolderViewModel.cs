@@ -11,6 +11,7 @@ using System.Windows.Input;
 using AudioEffector.Application.ApplicationServices;
 using AudioEffector.Application.Common;
 using AudioEffector.Domain.Entities;
+using AudioEffector.Domain.ValueObjects;
 using AudioEffector.Presentation.Services;
 using AudioEffector.Presentation.Views;
 using Microsoft.Extensions.DependencyInjection;
@@ -645,11 +646,12 @@ public class FolderViewModel : ViewModelBase, IDisposable
                     continue;
                 }
 
-                string normalizedPath = QuickAccessFolderEntry.NormalizeFolderPath(entry.Path);
-                if (string.IsNullOrEmpty(normalizedPath))
+                if (entry.Path.IsEmpty)
                 {
                     continue;
                 }
+
+                string normalizedPath = entry.Path.Value;
 
                 QuickAccessFolders.Add(new QuickAccessFolderItemViewModel(
                     entry.Name,
@@ -668,11 +670,12 @@ public class FolderViewModel : ViewModelBase, IDisposable
                     continue;
                 }
 
-                string normalizedPath = QuickAccessFolderEntry.NormalizeFolderPath(entry.Path);
-                if (string.IsNullOrEmpty(normalizedPath))
+                if (entry.Path.IsEmpty)
                 {
                     continue;
                 }
+
+                string normalizedPath = entry.Path.Value;
 
                 RecentScannedFolders.Add(new FolderHistoryItemViewModel(
                     normalizedPath,

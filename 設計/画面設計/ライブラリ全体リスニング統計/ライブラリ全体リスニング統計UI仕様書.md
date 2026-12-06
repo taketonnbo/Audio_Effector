@@ -119,3 +119,4 @@
 - 参照キー統一同期（#810）: `LibraryStatsViewModel` の TOP 10 ランキング楽曲解決を `RankedTrackStat.TrackId` ベースへ統一（UI レイアウト・操作仕様への変更なし）。
 - UI 関心事分離同期（#814）: ランキング比率（`RatioPercent`）・代表ファイルパス解決・グラフラベル・バー高さ比率・ピークインサイト文言の生成を `LibraryStatsViewModel` / アイテム ViewModel へ移管（UI レイアウト・操作仕様への変更なし）。
 - 内部型同期（#866）: StatsPeriodFilter の AudioEffector.Domain.Enums 集約に伴い LibraryStatsViewModel / LibraryStatsView.xaml の名前空間参照を更新（UI 仕様への変更なし）。
+- 内部型同期（#868）: 集計モデル群の `AudioEffector.Domain.ReadModels` 分離・`RankedTrackStat.FilePath` の `AudioPath` VO 化に伴い `LibraryStatsViewModel` / `LibraryStatsTrackItemViewModel` の参照を追従（UI 仕様への変更なし）。

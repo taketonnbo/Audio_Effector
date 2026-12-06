@@ -1,11 +1,11 @@
 using System;
 using AudioEffector.Domain.Enums;
 
-namespace AudioEffector.Domain.Entities;
+namespace AudioEffector.Domain.ValueObjects;
 
 /// <summary>
-/// リスニング統計の集計対象期間（開始日時含む・終了日時含まない半開区間）を表す不変モデル
-/// 既定の期間フィルタだけでなく、将来の特定週・月・年単位ランキング向けの任意期間指定にも対応します
+/// リスニング統計の集計対象期間（開始日時含む・終了日時含まない半開区間）を表す不変の値オブジェクト。
+/// 既定の期間フィルタだけでなく、将来の特定週・月・年単位ランキング向けの任意期間指定にも対応します。
 /// </summary>
 public sealed record StatsDateRange
 {

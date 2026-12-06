@@ -1,11 +1,12 @@
 using System;
 using AudioEffector.Domain.Entities;
+using AudioEffector.Domain.ValueObjects;
 using Xunit;
 
 namespace AudioEffector.Domain.Tests.Entities;
 
 /// <summary>
-/// <see cref="TrackListeningStat"/>・<see cref="TrackPlayEvent"/>・<see cref="ListeningStatsData"/> のドメイン振る舞いを検証するテストクラス
+/// <see cref="TrackListeningStat"/>・<see cref="TrackPlayRecord"/>・<see cref="ListeningStatsData"/> のドメイン振る舞いを検証するテストクラス
 /// </summary>
 public sealed class TrackListeningStatTests
 {
@@ -89,7 +90,7 @@ public sealed class TrackListeningStatTests
         var stat = TrackListeningStat.FromTrack(track);
         var playedAt = new DateTime(2026, 11, 29, 13, 0, 0);
         stat.RecordPlaybackCompleted(playedAt, track.Duration);
-        var playEvent = TrackPlayEvent.FromTrack(track, playedAt);
+        var playEvent = TrackPlayRecord.FromTrack(track, playedAt);
         var sut = new ListeningStatsData([stat], [playEvent]);
 
         // Act
@@ -161,7 +162,7 @@ public sealed class TrackListeningStatTests
         Assert.Empty(sut.GetRecentEntries());
         Assert.Equal(1, sut.FindTrackStat(track1)!.PlayCount);
         Assert.Throws<NotSupportedException>(() => ((System.Collections.Generic.ICollection<TrackListeningStat>)sut.TrackStats).Clear());
-        Assert.Throws<NotSupportedException>(() => ((System.Collections.Generic.ICollection<TrackPlayEvent>)sut.PlayEvents).Clear());
+        Assert.Throws<NotSupportedException>(() => ((System.Collections.Generic.ICollection<TrackPlayRecord>)sut.PlayEvents).Clear());
     }
 
     /// <summary>

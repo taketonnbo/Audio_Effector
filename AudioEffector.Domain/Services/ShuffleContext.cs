@@ -51,7 +51,7 @@ public sealed class ShuffleContext
         IReadOnlyDictionary<TrackId, int>? playCounts = null)
     {
         Candidates = candidates ?? throw new ArgumentNullException(nameof(candidates));
-        Settings = settings?.Clone() ?? new ShuffleSettings();
+        Settings = settings ?? ShuffleSettings.Default;
         CurrentTrack = currentTrack;
         RecentHistory = recentHistory ?? Array.Empty<Track>();
         PlayCounts = playCounts;

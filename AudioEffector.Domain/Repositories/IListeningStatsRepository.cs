@@ -31,11 +31,11 @@ public interface IListeningStatsRepository
         CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// 日時毎の再生履歴イベント一覧を取得します
+    /// 日時毎の再生履歴記録一覧を取得します
     /// </summary>
     /// <param name="cancellationToken">キャンセレーショントークン</param>
-    /// <returns>再生履歴イベントの読み取り専用一覧</returns>
-    Task<IReadOnlyList<TrackPlayEvent>> GetPlayEventsAsync(
+    /// <returns>再生履歴記録の読み取り専用一覧</returns>
+    Task<IReadOnlyList<TrackPlayRecord>> GetPlayEventsAsync(
         CancellationToken cancellationToken = default);
 
     /// <summary>

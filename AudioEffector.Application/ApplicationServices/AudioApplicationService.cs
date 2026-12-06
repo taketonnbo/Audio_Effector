@@ -32,7 +32,7 @@ public class AudioApplicationService
     private Volume _currentVolume = Volume.FromFloat(0.5f);
     private bool _isShuffleEnabled;
     private bool _isRepeatEnabled;
-    private ShuffleSettings _shuffleSettings = new();
+    private ShuffleSettings _shuffleSettings = ShuffleSettings.Default;
 
     /// <summary>
     /// 現在再生中のトラック
@@ -1093,7 +1093,7 @@ public class AudioApplicationService
     /// <returns>処理結果</returns>
     public Result ApplyShuffleSettings(ShuffleSettings? settings)
     {
-        ShuffleSettings normalized = settings ?? new ShuffleSettings();
+        ShuffleSettings normalized = settings ?? ShuffleSettings.Default;
         lock (_lock)
         {
             _shuffleSettings = normalized;

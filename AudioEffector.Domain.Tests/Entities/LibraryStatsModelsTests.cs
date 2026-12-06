@@ -1,6 +1,7 @@
 using System;
-using AudioEffector.Domain.Entities;
 using AudioEffector.Domain.Enums;
+using AudioEffector.Domain.ReadModels;
+using AudioEffector.Domain.ValueObjects;
 
 namespace AudioEffector.Domain.Tests.Entities;
 

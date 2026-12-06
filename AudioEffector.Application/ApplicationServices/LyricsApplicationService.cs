@@ -6,6 +6,7 @@ using AudioEffector.Application.Common;
 using AudioEffector.Application.Events;
 using AudioEffector.Application.Ports;
 using AudioEffector.Domain.Entities;
+using AudioEffector.Domain.ValueObjects;
 
 namespace AudioEffector.Application.ApplicationServices;
 

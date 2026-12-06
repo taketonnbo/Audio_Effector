@@ -12,6 +12,7 @@ using AudioEffector.Application.ApplicationServices;
 using AudioEffector.Application.Common;
 using AudioEffector.Domain.Entities;
 using AudioEffector.Domain.Enums;
+using AudioEffector.Domain.ValueObjects;
 using AudioEffector.Presentation.Services;
 using AudioEffector.Presentation.Settings;
 using AudioEffector.Presentation.Themes;
@@ -559,7 +560,7 @@ public class SettingsViewModel : ViewModelBase
             ShuffleMode normalized = Enum.IsDefined(value) ? value : ShuffleMode.FullCycle;
             if (_appSettings.ShuffleSettings.Mode != normalized)
             {
-                _appSettings.ShuffleSettings.Mode = normalized;
+                _appSettings.ShuffleSettings = _appSettings.ShuffleSettings.WithMode(normalized);
                 OnPropertyChanged();
                 OnPropertyChanged(nameof(ShuffleModeDescription));
                 OnPropertyChanged(nameof(CanResetShuffleSettings));
@@ -589,7 +590,7 @@ public class SettingsViewModel : ViewModelBase
             double normalized = NormalizeShuffleSliderValue(value);
             if (!normalized.Equals(_appSettings.ShuffleSettings.ArtistAffinity))
             {
-                _appSettings.ShuffleSettings.ArtistAffinity = normalized;
+                _appSettings.ShuffleSettings = _appSettings.ShuffleSettings.WithArtistAffinity(normalized);
                 OnPropertyChanged();
                 OnPropertyChanged(nameof(ShuffleArtistAffinityDisplayText));
                 OnPropertyChanged(nameof(CanResetShuffleSettings));
@@ -621,7 +622,7 @@ public class SettingsViewModel : ViewModelBase
             double normalized = NormalizeShuffleSliderValue(value);
             if (!normalized.Equals(_appSettings.ShuffleSettings.AlbumAffinity))
             {
-                _appSettings.ShuffleSettings.AlbumAffinity = normalized;
+                _appSettings.ShuffleSettings = _appSettings.ShuffleSettings.WithAlbumAffinity(normalized);
                 OnPropertyChanged();
                 OnPropertyChanged(nameof(ShuffleAlbumAffinityDisplayText));
                 OnPropertyChanged(nameof(CanResetShuffleSettings));
@@ -653,7 +654,7 @@ public class SettingsViewModel : ViewModelBase
             double normalized = NormalizeShuffleSliderValue(value);
             if (!normalized.Equals(_appSettings.ShuffleSettings.YearAffinity))
             {
-                _appSettings.ShuffleSettings.YearAffinity = normalized;
+                _appSettings.ShuffleSettings = _appSettings.ShuffleSettings.WithYearAffinity(normalized);
                 OnPropertyChanged();
                 OnPropertyChanged(nameof(ShuffleYearAffinityDisplayText));
                 OnPropertyChanged(nameof(CanResetShuffleSettings));
@@ -685,7 +686,7 @@ public class SettingsViewModel : ViewModelBase
             double normalized = NormalizeShuffleSliderValue(value);
             if (!normalized.Equals(_appSettings.ShuffleSettings.PlayCountBalance))
             {
-                _appSettings.ShuffleSettings.PlayCountBalance = normalized;
+                _appSettings.ShuffleSettings = _appSettings.ShuffleSettings.WithPlayCountBalance(normalized);
                 OnPropertyChanged();
                 OnPropertyChanged(nameof(ShufflePlayCountBalanceDisplayText));
                 OnPropertyChanged(nameof(CanResetShuffleSettings));
@@ -2350,7 +2351,7 @@ public class SettingsViewModel : ViewModelBase
             return;
         }
 
-        _appSettings.ShuffleSettings.ResetToDefaults();
+        _appSettings.ShuffleSettings = ShuffleSettings.Default;
         OnPropertyChanged(nameof(SelectedShuffleMode));
         OnPropertyChanged(nameof(ShuffleModeDescription));
         OnPropertyChanged(nameof(ShuffleArtistAffinity));
@@ -2405,8 +2406,8 @@ public class SettingsViewModel : ViewModelBase
     private void PersistAndApplyShuffleSettingsCore()
     {
         _hasPendingShuffleSettingsSave = false;
-        ShuffleSettings snapshot = _appSettings.ShuffleSettings.Clone();
-        _settingsService.UpdateSettings(settings => settings.ShuffleSettings = snapshot.Clone());
+        ShuffleSettings snapshot = _appSettings.ShuffleSettings;
+        _settingsService.UpdateSettings(settings => settings.ShuffleSettings = snapshot);
         _audioService?.ApplyShuffleSettings(snapshot);
     }
 

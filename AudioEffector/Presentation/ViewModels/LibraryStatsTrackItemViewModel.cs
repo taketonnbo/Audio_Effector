@@ -1,6 +1,6 @@
 using System;
 using System.Globalization;
-using AudioEffector.Domain.Entities;
+using AudioEffector.Domain.ReadModels;
 
 namespace AudioEffector.Presentation.ViewModels;
 
@@ -50,7 +50,7 @@ public sealed class LibraryStatsTrackItemViewModel
 
         Stat = stat;
         Rank = stat.Rank;
-        FilePath = stat.FilePath;
+        FilePath = stat.FilePath.Value;
         Title = stat.Title;
         Artist = stat.Artist;
         Album = stat.Album;

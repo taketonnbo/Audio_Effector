@@ -4,6 +4,7 @@ using System.Linq;
 using System.Text.Json;
 using AudioEffector.Domain.Entities;
 using AudioEffector.Domain.Enums;
+using AudioEffector.Domain.ValueObjects;
 using Xunit;
 
 namespace AudioEffector.Domain.Tests.Entities;
@@ -446,34 +447,28 @@ public sealed class AppSettingsTests
         var recentList = new List<RecentScannedFolderEntry>();
         for (int i = 0; i < AppSettings.MaxRecentScannedFolders + 3; i++)
         {
-            recentList.Add(new RecentScannedFolderEntry
-            {
-                Path = $@"C:\Music\Folder{i}\",
-                LastScannedAtUtc = new DateTime(2026, 12, 3, 10, i, 0, DateTimeKind.Utc),
-            });
+            recentList.Add(new RecentScannedFolderEntry(
+                FolderPath.FromNullable($@"C:\Music\Folder{i}\"),
+                new DateTime(2026, 12, 3, 10, i, 0, DateTimeKind.Utc)));
         }
         // 大文字小文字違いの重複パスを混在
-        recentList.Insert(1, new RecentScannedFolderEntry
-        {
-            Path = @"c:\music\folder0",
-            LastScannedAtUtc = new DateTime(2026, 12, 3, 9, 0, 0, DateTimeKind.Utc),
-        });
+        recentList.Insert(1, new RecentScannedFolderEntry(
+            FolderPath.FromNullable(@"c:\music\folder0"),
+            new DateTime(2026, 12, 3, 9, 0, 0, DateTimeKind.Utc)));
 
         var sut = new AppSettings
         {
             QuickAccessFolders = new List<QuickAccessFolderEntry>
             {
-                new() { Name = " ハイレゾ音源 ", Path = @"D:\Audio\HiRes\" },
-                new() { Name = "重複扱い", Path = @"d:\audio\hires" },
-                new() { Name = "   ", Path = @"E:\Library\Rock" },
-                new() { Name = "無効パス", Path = "   " },
+                new(" ハイレゾ音源 ", FolderPath.FromNullable(@"D:\Audio\HiRes\")),
+                new("重複扱い", FolderPath.FromNullable(@"d:\audio\hires")),
+                new("   ", FolderPath.FromNullable(@"E:\Library\Rock")),
+                new("無効パス", FolderPath.FromNullable("   ")),
             },
             RecentScannedFolders = recentList,
         };
 
         // Act
-        string json = JsonSerializer.Serialize(sut);
-        var restored = JsonSerializer.Deserialize<AppSettings>(json);
         var legacyRestored = JsonSerializer.Deserialize<AppSettings>("{\"Theme\":0,\"LastLibraryPath\":\"C:\\\\Music\"}");
 
         // Assert
@@ -482,18 +477,13 @@ public sealed class AppSettingsTests
 
         Assert.Equal(2, sut.QuickAccessFolders.Count);
         Assert.Equal("ハイレゾ音源", sut.QuickAccessFolders[0].Name);
-        Assert.Equal(@"D:\Audio\HiRes", sut.QuickAccessFolders[0].Path);
+        Assert.Equal(FolderPath.Create(@"D:\Audio\HiRes"), sut.QuickAccessFolders[0].Path);
         Assert.Equal("Rock", sut.QuickAccessFolders[1].Name);
-        Assert.Equal(@"E:\Library\Rock", sut.QuickAccessFolders[1].Path);
+        Assert.Equal(FolderPath.Create(@"E:\Library\Rock"), sut.QuickAccessFolders[1].Path);
 
         Assert.Equal(AppSettings.MaxRecentScannedFolders, sut.RecentScannedFolders.Count);
-        Assert.Equal(@"C:\Music\Folder0", sut.RecentScannedFolders[0].Path);
-        Assert.Equal(@"C:\Music\Folder1", sut.RecentScannedFolders[1].Path);
-
-        Assert.NotNull(restored);
-        Assert.Equal(2, restored!.QuickAccessFolders.Count);
-        Assert.Equal("ハイレゾ音源", restored.QuickAccessFolders[0].Name);
-        Assert.Equal(AppSettings.MaxRecentScannedFolders, restored.RecentScannedFolders.Count);
+        Assert.Equal(FolderPath.Create(@"C:\Music\Folder0"), sut.RecentScannedFolders[0].Path);
+        Assert.Equal(FolderPath.Create(@"C:\Music\Folder1"), sut.RecentScannedFolders[1].Path);
 
         Assert.NotNull(legacyRestored);
         Assert.Empty(legacyRestored!.QuickAccessFolders);

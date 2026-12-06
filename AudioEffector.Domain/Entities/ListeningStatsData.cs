@@ -12,7 +12,7 @@ namespace AudioEffector.Domain.Entities;
 public sealed class ListeningStatsData
 {
     private readonly List<TrackListeningStat> _trackStats;
-    private readonly List<TrackPlayEvent> _playEvents;
+    private readonly List<TrackPlayRecord> _playEvents;
 
     /// <summary>
     /// 楽曲別の累計統計一覧（読み取り専用）
@@ -20,31 +20,31 @@ public sealed class ListeningStatsData
     public IReadOnlyList<TrackListeningStat> TrackStats => _trackStats.AsReadOnly();
 
     /// <summary>
-    /// 日時毎の再生履歴イベント一覧（読み取り専用）
+    /// 日時毎の再生履歴記録一覧（読み取り専用）
     /// </summary>
-    public IReadOnlyList<TrackPlayEvent> PlayEvents => _playEvents.AsReadOnly();
+    public IReadOnlyList<TrackPlayRecord> PlayEvents => _playEvents.AsReadOnly();
 
     /// <summary>
     /// 空の <see cref="ListeningStatsData"/> を初期化します
     /// </summary>
     public ListeningStatsData()
-        : this(Array.Empty<TrackListeningStat>(), Array.Empty<TrackPlayEvent>())
+        : this(Array.Empty<TrackListeningStat>(), Array.Empty<TrackPlayRecord>())
     {
     }
 
     /// <summary>
-    /// 指定された統計および再生イベント一覧で <see cref="ListeningStatsData"/> を初期化します
+    /// 指定された統計および再生記録一覧で <see cref="ListeningStatsData"/> を初期化します
     /// </summary>
     /// <param name="trackStats">楽曲別の累計統計一覧</param>
-    /// <param name="playEvents">日時毎の再生履歴イベント一覧</param>
+    /// <param name="playEvents">日時毎の再生履歴記録一覧</param>
     public ListeningStatsData(
         IEnumerable<TrackListeningStat>? trackStats,
-        IEnumerable<TrackPlayEvent>? playEvents)
+        IEnumerable<TrackPlayRecord>? playEvents)
     {
         _trackStats = trackStats?.Where(stat => stat != null).Select(stat => stat.Clone()).ToList()
             ?? new List<TrackListeningStat>();
-        _playEvents = playEvents?.Where(ev => ev != null).Select(ev => ev.Clone()).ToList()
-            ?? new List<TrackPlayEvent>();
+        _playEvents = playEvents?.Where(ev => ev != null).ToList()
+            ?? new List<TrackPlayRecord>();
     }
 
     /// <summary>
@@ -85,7 +85,7 @@ public sealed class ListeningStatsData
         }
 
         existing.RecordPlaybackCompleted(playedAt, effectiveDuration);
-        _playEvents.Add(new TrackPlayEvent(playedAt, trackId, effectiveDuration));
+        _playEvents.Add(new TrackPlayRecord(playedAt, trackId, effectiveDuration));
         return existing;
     }
 
@@ -177,6 +177,6 @@ public sealed class ListeningStatsData
     {
         return new ListeningStatsData(
             _trackStats.Select(stat => stat.Clone()),
-            _playEvents.Select(ev => ev.Clone()));
+            _playEvents);
     }
 }

@@ -1,4 +1,4 @@
-using AudioEffector.Domain.Entities;
+using AudioEffector.Domain.ValueObjects;
 
 namespace AudioEffector.Presentation.ViewModels;
 
@@ -79,9 +79,5 @@ public class QuickAccessFolderItemViewModel : ViewModelBase
     /// 永続化用の <see cref="QuickAccessFolderEntry"/> へ変換します
     /// </summary>
     /// <returns>変換された <see cref="QuickAccessFolderEntry"/></returns>
-    public QuickAccessFolderEntry ToEntity() => new()
-    {
-        Name = DisplayName,
-        Path = Path,
-    };
+    public QuickAccessFolderEntry ToEntity() => new(DisplayName, FolderPath.FromNullable(Path));
 }

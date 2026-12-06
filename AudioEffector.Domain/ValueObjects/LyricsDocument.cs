@@ -1,16 +1,15 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
 using AudioEffector.Domain.Enums;
-using AudioEffector.Domain.ValueObjects;
 
-namespace AudioEffector.Domain.Entities;
+namespace AudioEffector.Domain.ValueObjects;
 
 /// <summary>
-/// 楽曲に対応する歌詞データ全体（歌詞行コレクション・同期フラグ・メタデータ・タイミング補正）を表す不変エンティティです
+/// 楽曲に対応する歌詞データ全体（歌詞行コレクション・同期フラグ・メタデータ・タイミング補正）を表す不変の値オブジェクトです
 /// </summary>
-public sealed class LyricsDocument
+public sealed record LyricsDocument
 {
     /// <summary>
     /// 空の歌詞ドキュメントインスタンスを取得します
@@ -325,6 +324,54 @@ public sealed class LyricsDocument
         }
 
         return (start, upper);
+    }
+
+    /// <inheritdoc />
+    public bool Equals(LyricsDocument? other)
+    {
+        if (ReferenceEquals(null, other))
+        {
+            return false;
+        }
+
+        if (ReferenceEquals(this, other))
+        {
+            return true;
+        }
+
+        return IsSynced == other.IsSynced
+            && string.Equals(Title, other.Title, StringComparison.Ordinal)
+            && string.Equals(Artist, other.Artist, StringComparison.Ordinal)
+            && string.Equals(Album, other.Album, StringComparison.Ordinal)
+            && string.Equals(Author, other.Author, StringComparison.Ordinal)
+            && string.Equals(Generator, other.Generator, StringComparison.Ordinal)
+            && OriginType == other.OriginType
+            && Offset == other.Offset
+            && SourceType == other.SourceType
+            && string.Equals(SourcePath, other.SourcePath, StringComparison.Ordinal)
+            && _lines.SequenceEqual(other._lines);
+    }
+
+    /// <inheritdoc />
+    public override int GetHashCode()
+    {
+        HashCode hash = default;
+        hash.Add(IsSynced);
+        hash.Add(Title, StringComparer.Ordinal);
+        hash.Add(Artist, StringComparer.Ordinal);
+        hash.Add(Album, StringComparer.Ordinal);
+        hash.Add(Author, StringComparer.Ordinal);
+        hash.Add(Generator, StringComparer.Ordinal);
+        hash.Add(OriginType);
+        hash.Add(Offset);
+        hash.Add(SourceType);
+        hash.Add(SourcePath, StringComparer.Ordinal);
+        foreach (LyricLine line in _lines)
+        {
+            hash.Add(line);
+        }
+
+        return hash.ToHashCode();
     }
 
     private static bool IsTimestampSorted(LyricLine[] lines)

@@ -1,5 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
-using AudioEffector.Domain.Entities;
+using AudioEffector.Domain.ReadModels;
 
 namespace AudioEffector.McpServer.Dtos;
 

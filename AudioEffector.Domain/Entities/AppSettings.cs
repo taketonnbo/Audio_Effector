@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using AudioEffector.Domain.Enums;
+using AudioEffector.Domain.ValueObjects;
 
 namespace AudioEffector.Domain.Entities;
 
@@ -56,20 +57,17 @@ public class AppSettings
                 continue;
             }
 
-            string normalizedPath = QuickAccessFolderEntry.NormalizeFolderPath(entry.Path);
-            if (string.IsNullOrEmpty(normalizedPath) || !seenPaths.Add(normalizedPath))
+            if (entry.Path.IsEmpty || !seenPaths.Add(entry.Path.Value))
             {
                 continue;
             }
 
             string trimmedName = entry.Name?.Trim() ?? string.Empty;
-            result.Add(new QuickAccessFolderEntry
-            {
-                Name = string.IsNullOrEmpty(trimmedName)
-                    ? QuickAccessFolderEntry.GetFallbackFolderName(normalizedPath)
+            result.Add(new QuickAccessFolderEntry(
+                string.IsNullOrEmpty(trimmedName)
+                    ? entry.Path.FolderName
                     : trimmedName,
-                Path = normalizedPath,
-            });
+                entry.Path));
         }
 
         return result;
@@ -91,17 +89,12 @@ public class AppSettings
                 continue;
             }
 
-            string normalizedPath = QuickAccessFolderEntry.NormalizeFolderPath(entry.Path);
-            if (string.IsNullOrEmpty(normalizedPath) || !seenPaths.Add(normalizedPath))
+            if (entry.Path.IsEmpty || !seenPaths.Add(entry.Path.Value))
             {
                 continue;
             }
 
-            result.Add(new RecentScannedFolderEntry
-            {
-                Path = normalizedPath,
-                LastScannedAtUtc = entry.LastScannedAtUtc,
-            });
+            result.Add(new RecentScannedFolderEntry(entry.Path, entry.LastScannedAtUtc));
 
             if (result.Count >= MaxRecentScannedFolders)
             {
@@ -396,7 +389,7 @@ public class AppSettings
             : new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
     }
 
-    private ShuffleSettings _shuffleSettings = new();
+    private ShuffleSettings _shuffleSettings = ShuffleSettings.Default;
 
     /// <summary>
     /// シャッフル再生のカスタマイズ設定（モード、連続性・分散、再生回数バランス）
@@ -404,6 +397,6 @@ public class AppSettings
     public ShuffleSettings ShuffleSettings
     {
         get => _shuffleSettings;
-        set => _shuffleSettings = value ?? new ShuffleSettings();
+        set => _shuffleSettings = value ?? ShuffleSettings.Default;
     }
 }

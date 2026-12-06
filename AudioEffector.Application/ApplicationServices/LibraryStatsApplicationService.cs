@@ -6,6 +6,7 @@ using System.Linq;
 using System.Text.Json;
 using AudioEffector.Domain.Entities;
 using AudioEffector.Domain.Enums;
+using AudioEffector.Domain.ReadModels;
 using AudioEffector.Domain.Repositories;
 using AudioEffector.Domain.ValueObjects;
 
@@ -104,7 +105,7 @@ public sealed class LibraryStatsApplicationService
         ListeningStatsData data = LoadDataSafe();
         Dictionary<TrackId, Track> libraryTrackMap = BuildLibraryTrackMap(libraryTracks);
 
-        List<TrackPlayEvent> filteredEvents = data.PlayEvents
+        List<TrackPlayRecord> filteredEvents = data.PlayEvents
             .Where(ev => dateRange.Contains(ev.PlayedAt))
             .ToList();
 
@@ -227,12 +228,12 @@ public sealed class LibraryStatsApplicationService
     }
 
     private static NormalizedPlayRecord NormalizePlayEvent(
-        TrackPlayEvent ev,
+        TrackPlayRecord ev,
         Dictionary<TrackId, Track> libraryTrackMap)
     {
         libraryTrackMap.TryGetValue(ev.TrackId, out Track? libraryTrack);
 
-        string filePath = libraryTrack?.FilePath.Value ?? string.Empty;
+        AudioPath filePath = libraryTrack?.FilePath ?? AudioPath.Empty;
         string title = ChooseNonEmpty(libraryTrack?.Title, null, UnknownTitleName);
         string artist = ChooseNonEmpty(libraryTrack?.Artist, null, UnknownArtistName);
         string album = ChooseNonEmpty(libraryTrack?.Album, null, UnknownAlbumName);
@@ -253,7 +254,7 @@ public sealed class LibraryStatsApplicationService
         var normalizedStats = positiveStats.Select(stat =>
         {
             libraryTrackMap.TryGetValue(stat.TrackId, out Track? libraryTrack);
-            string filePath = libraryTrack?.FilePath.Value ?? string.Empty;
+            AudioPath filePath = libraryTrack?.FilePath ?? AudioPath.Empty;
             string title = ChooseNonEmpty(libraryTrack?.Title, null, UnknownTitleName);
             string artist = ChooseNonEmpty(libraryTrack?.Artist, null, UnknownArtistName);
             string album = ChooseNonEmpty(libraryTrack?.Album, null, UnknownAlbumName);
@@ -861,7 +862,7 @@ public sealed class LibraryStatsApplicationService
     private readonly record struct NormalizedPlayRecord(
         DateTime PlayedAt,
         TrackId TrackId,
-        string FilePath,
+        AudioPath FilePath,
         string Title,
         string Artist,
         string Album,
