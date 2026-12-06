@@ -72,7 +72,7 @@ AI エージェントが Audio Effector の楽曲ライブラリやユーザー�
     3. 「作成したプレイリストをシャッフルで再生して」（必要に応じて `launch_app` 後に `play_playlist(playlistId: "...", shuffle: true)`）
 - **プレイリストの自動編集（`add_tracks_to_playlist`, `remove_tracks_from_playlist`, `reorder_playlist_track`, `rename_playlist` / #336）**:
   - 既存のユーザー作成プレイリストに対して、複数楽曲の一括追加（`add_tracks_to_playlist`：`trackIds` または `filePaths` 指定、既存収録曲との重複は自動スキップして `skippedItems` へ返却）、楽曲削除（`remove_tracks_from_playlist`：0 始まりインデックス配列 `indices` または `trackIds` 指定、複数インデックス同時削除時もずれなく削除）、曲順の並び替え（`reorder_playlist_track`：`fromIndex` → `toIndex`）、および名称変更（`rename_playlist`）を実行できます。
-  - いずれの操作も `PlaylistApplicationService` の正規非同期 API（`CreatePlaylistAsync` / `AddTracksAsync` / `RemoveTracksAsync` / `ReorderTrackAsync` / `RenamePlaylistAsync` / `DeletePlaylistAsync`）およびプロセス間ファイルロック付き `JsonPlaylistRepository` を介して `playlists.json` へ原子的に永続化されるため、Audio Effector デスクトップアプリ本体が未起動の状態でも安全に利用できます（#837）。
+  - いずれの操作も `PlaylistApplicationService` の正規非同期ユースケース API（`CreatePlaylistAsync` / `AddTracksAsync` / `RemoveTracksAsync` / `ReorderTrackAsync` / `RenamePlaylistAsync` / `DeletePlaylistAsync` / `SearchPlaylistsAsync` / `GetPlaylistTracksAsync`）およびプロセス間ファイルロック付き `JsonPlaylistRepository` を介して `playlists.json` へ原子的に永続化されるため、Audio Effector デスクトップアプリ本体が未起動の状態でも安全に利用できます（#837, #893）。
   - **利用例**:
     - 「ドライブ用プレイリストにこの 2 曲を追加して」（`add_tracks_to_playlist`）
     - 「プレイリストの 1 曲目と 3 曲目を削除して」（`remove_tracks_from_playlist`）
@@ -337,6 +337,7 @@ Phase 2 では、共通の入出力規約のもとで以下の機能カテゴリ
 ## 4. 関連ドキュメント・Issue
 
 - **詳細設計書**: [MCPサーバ詳細設計書](../詳細設計/MCPサーバ詳細設計書.md)
+- **ユースケース仕様書**: [10_MCPサーバー連携.md](../ユースケース/10_MCPサーバー連携.md)
 - **アーキテクチャ設計**: [アーキテクチャ全体設計書](../詳細設計/アーキテクチャ/アーキテクチャ全体設計書.md)
 - **関連 Issue**:
   - 親 Epic: [#294](https://github.com/taketonnbo/Audio_Effector/issues/294)（C# による MCP サーバ機能の追加）
