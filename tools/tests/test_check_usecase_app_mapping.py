@@ -284,8 +284,221 @@ class CheckUseCaseAppMappingTests(unittest.TestCase):
         self.assertTrue(data["passed"])
         self.assertTrue(data["baseline_used"])
         self.assertEqual(data["stale_spec_reference_count"], 0)
+        self.assertEqual(data["strict_1to1_violation_count"], 0)
         self.assertEqual(data["blocking_count"], 0)
         self.assertGreater(data["total_public_methods"], 0)
+
+    def test_実リポジトリでstrict_all検証が全公開メソッド網羅かつ厳密1対1で合格すること(self) -> None:
+        # Act
+        res = _run_cli(["--repo-root", str(REPO_ROOT), "--strict-all", "--json"], cwd=REPO_ROOT)
+
+        # Assert
+        self.assertEqual(res.returncode, 0, msg=res.stdout + "\n" + res.stderr)
+        data = json.loads(res.stdout)
+        self.assertTrue(data["passed"], msg=data)
+        self.assertGreaterEqual(data["total_public_methods"], 109)
+        self.assertEqual(data["documented_public_methods"], data["total_public_methods"])
+        self.assertEqual(data["stale_spec_reference_count"], 0)
+        self.assertEqual(data["undocumented_method_count"], 0)
+        self.assertEqual(data["strict_1to1_violation_count"], 0)
+        self.assertEqual(data["blocking_count"], 0)
+
+    def test_厳密1対1テーブルおよびUI完結や参照行や拡張構想やindex除外が合格すること(self) -> None:
+        # Arrange
+        self._write(
+            "AudioEffector.Application/ApplicationServices/SampleApplicationService.cs",
+            "namespace AudioEffector.Application.ApplicationServices;\n"
+            "public sealed class SampleApplicationService\n"
+            "{\n"
+            "    public Task PlayAsync(string id) => Task.CompletedTask;\n"
+            "    public void Stop() { }\n"
+            "}\n",
+        )
+        self._write(
+            "設計/ユースケース/index.md",
+            "# ユースケース一覧\n\n"
+            "- 例: `SampleApplicationService.PlayAsync(...)`\n",
+        )
+        self._write(
+            "設計/ユースケース/01_サンプル.md",
+            "# サンプル\n\n"
+            "## 3. ユースケース一覧（実装済み）\n\n"
+            "| ID | ユースケース名 | 概要 | トリガー / 操作 | 状態 | 関連オブジェクト | 対応 ApplicationService / 公開API | 関連実装ファイル |\n"
+            "| :--- | :--- | :--- | :--- | :---: | :--- | :--- | :--- |\n"
+            "| **UC-PLY-01** | 再生 | 再生する | ボタン | 実装済み | Track | `SampleApplicationService.PlayAsync(...)` | [SampleApplicationService.cs](../../AudioEffector.Application/ApplicationServices/SampleApplicationService.cs) |\n"
+            "| **UC-PLY-02** | 停止 | 停止する | ボタン | 実装済み | Track | `SampleApplicationService.Stop()` | [SampleApplicationService.cs](../../AudioEffector.Application/ApplicationServices/SampleApplicationService.cs) |\n"
+            "| **UC-PLY-03** | パネル開閉 | UIのみ | ボタン | 実装済み | - | UI完結（Application層なし） | - |\n"
+            "| **UC-PLY-04** | 横断導線 | 参照のみ | ボタン | 実装済み | - | 参照: [UC-PLY-01](01_サンプル.md) | - |\n\n"
+            "## 4. 拡張構想（未実装）\n\n"
+            "| ID | ユースケース名 | 概要 | トリガー / 操作 | 状態 | 関連オブジェクト | 対応 ApplicationService / 公開API | 関連実装ファイル |\n"
+            "| :--- | :--- | :--- | :--- | :---: | :--- | :--- | :--- |\n"
+            "| **UC-PLY-99** | 拡張 | 複数記載されても対象外 | - | 拡張構想 | - | `SampleApplicationService.PlayAsync`, `SampleApplicationService.Stop` | - |\n",
+        )
+
+        # Act
+        report = checker.run_check(repo_root=self.repo_dir, strict_all=True)
+
+        # Assert
+        self.assertTrue(report["passed"], msg=report)
+        self.assertEqual(report["strict_1to1_violation_count"], 0)
+        self.assertEqual(report["blocking_count"], 0)
+
+    def test_1つのUC行に複数メソッド記載でMULTIPLE_METHODS_PER_USECASEが検知されること(self) -> None:
+        # Arrange
+        self._write(
+            "AudioEffector.Application/ApplicationServices/SampleApplicationService.cs",
+            "namespace AudioEffector.Application.ApplicationServices;\n"
+            "public sealed class SampleApplicationService\n"
+            "{\n"
+            "    public void Play() { }\n"
+            "    public void Stop() { }\n"
+            "}\n",
+        )
+        self._write(
+            "設計/ユースケース/01_サンプル.md",
+            "# サンプル\n\n"
+            "## 3. ユースケース一覧（実装済み）\n\n"
+            "| ID | ユースケース名 | 対応 ApplicationService / 公開API | 関連実装ファイル |\n"
+            "| :--- | :--- | :--- | :--- |\n"
+            "| **UC-PLY-01** | 再生・停止 | `SampleApplicationService.Play()`, `SampleApplicationService.Stop()` | [SampleApplicationService.cs](../../AudioEffector.Application/ApplicationServices/SampleApplicationService.cs) |\n",
+        )
+
+        # Act
+        res = _run_cli(["--repo-root", str(self.repo_dir), "--strict-all", "--json"], cwd=self.repo_dir)
+
+        # Assert
+        self.assertEqual(res.returncode, 1)
+        data = json.loads(res.stdout)
+        self.assertFalse(data["passed"])
+        self.assertEqual(data["multiple_methods_per_usecase_count"], 1)
+        self.assertEqual(data["blocking_count"], 1)
+        self.assertEqual(data["blocking_issues"][0]["rule_id"], "MULTIPLE_METHODS_PER_USECASE")
+        self.assertEqual(data["blocking_issues"][0]["uc_id"], "UC-PLY-01")
+
+    def test_同一メソッドの複数UC重複記載でDUPLICATE_METHOD_ACROSS_USECASESが検知されること(self) -> None:
+        # Arrange
+        self._write(
+            "AudioEffector.Application/ApplicationServices/SampleApplicationService.cs",
+            "namespace AudioEffector.Application.ApplicationServices;\n"
+            "public sealed class SampleApplicationService\n"
+            "{\n"
+            "    public void Play() { }\n"
+            "}\n",
+        )
+        self._write(
+            "設計/ユースケース/01_サンプルA.md",
+            "# サンプルA\n\n"
+            "## 3. ユースケース一覧（実装済み）\n\n"
+            "| ID | ユースケース名 | 対応 ApplicationService / 公開API | 関連実装ファイル |\n"
+            "| :--- | :--- | :--- | :--- |\n"
+            "| **UC-A-01** | 再生A | `SampleApplicationService.Play()` | [SampleApplicationService.cs](../../AudioEffector.Application/ApplicationServices/SampleApplicationService.cs) |\n",
+        )
+        self._write(
+            "設計/ユースケース/02_サンプルB.md",
+            "# サンプルB\n\n"
+            "## 3. ユースケース一覧（実装済み）\n\n"
+            "| ID | ユースケース名 | 対応 ApplicationService / 公開API | 関連実装ファイル |\n"
+            "| :--- | :--- | :--- | :--- |\n"
+            "| **UC-B-01** | 再生B | `SampleApplicationService.Play()` | [SampleApplicationService.cs](../../AudioEffector.Application/ApplicationServices/SampleApplicationService.cs) |\n",
+        )
+
+        # Act
+        res = _run_cli(["--repo-root", str(self.repo_dir), "--strict-all", "--json"], cwd=self.repo_dir)
+
+        # Assert
+        self.assertEqual(res.returncode, 1)
+        data = json.loads(res.stdout)
+        self.assertFalse(data["passed"])
+        self.assertEqual(data["duplicate_method_across_usecases_count"], 1)
+        self.assertEqual(data["blocking_count"], 1)
+        issue = data["blocking_issues"][0]
+        self.assertEqual(issue["rule_id"], "DUPLICATE_METHOD_ACROSS_USECASES")
+        self.assertEqual(issue["service"], "SampleApplicationService")
+        self.assertEqual(issue["method"], "Play")
+        self.assertEqual(issue["first_uc_id"], "UC-A-01")
+        self.assertEqual(issue["uc_id"], "UC-B-01")
+
+    def test_実装ファイルパス欠落およびリンク切れが検知されること(self) -> None:
+        # Arrange
+        self._write(
+            "AudioEffector.Application/ApplicationServices/SampleApplicationService.cs",
+            "namespace AudioEffector.Application.ApplicationServices;\n"
+            "public sealed class SampleApplicationService\n"
+            "{\n"
+            "    public void Play() { }\n"
+            "    public void Stop() { }\n"
+            "}\n",
+        )
+        self._write(
+            "設計/ユースケース/01_サンプル.md",
+            "# サンプル\n\n"
+            "## 3. ユースケース一覧（実装済み）\n\n"
+            "| ID | ユースケース名 | 対応 ApplicationService / 公開API | 関連実装ファイル |\n"
+            "| :--- | :--- | :--- | :--- |\n"
+            "| **UC-01** | 再生 | `SampleApplicationService.Play()` | - |\n"
+            "| **UC-02** | 停止 | `SampleApplicationService.Stop()` | [GhostService.cs](../../AudioEffector.Application/ApplicationServices/GhostService.cs) |\n",
+        )
+
+        # Act
+        report = checker.run_check(repo_root=self.repo_dir, strict_all=True)
+
+        # Assert
+        self.assertFalse(report["passed"])
+        self.assertEqual(report["implementation_file_issue_count"], 2)
+        self.assertEqual(report["blocking_count"], 2)
+        rule_ids = {item["rule_id"] for item in report["blocking_issues"]}
+        self.assertEqual(rule_ids, {"MISSING_IMPLEMENTATION_FILE", "BROKEN_IMPLEMENTATION_FILE_LINK"})
+
+    def test_ユースケースサービスのオーバーロード検知と補助サービス網羅対象およびインターフェース除外(self) -> None:
+        # Arrange
+        self._write(
+            "AudioEffector.Application/ApplicationServices/SampleApplicationService.cs",
+            "namespace AudioEffector.Application.ApplicationServices;\n"
+            "public sealed class SampleApplicationService\n"
+            "{\n"
+            "    public void Play(string id) { }\n"
+            "    public void Play(int index) { }\n"
+            "}\n",
+        )
+        self._write(
+            "AudioEffector.Application/ApplicationServices/IAudioService.cs",
+            "namespace AudioEffector.Application.ApplicationServices;\n"
+            "public interface IAudioService\n"
+            "{\n"
+            "    void PlayTrack(string id);\n"
+            "    void PlayTrack(int index);\n"
+            "}\n",
+        )
+        self._write(
+            "AudioEffector.Application/ApplicationServices/DataDirectoryMigrationService.cs",
+            "namespace AudioEffector.Application.ApplicationServices;\n"
+            "public sealed class DataDirectoryMigrationService\n"
+            "{\n"
+            "    public void ChangeDataDirectoryAsync() { }\n"
+            "}\n",
+        )
+        self._write(
+            "設計/ユースケース/01_サンプル.md",
+            "# サンプル\n\n"
+            "## 3. ユースケース一覧（実装済み）\n\n"
+            "| ID | ユースケース名 | 対応 ApplicationService / 公開API | 関連実装ファイル |\n"
+            "| :--- | :--- | :--- | :--- |\n"
+            "| **UC-01** | 再生 | `SampleApplicationService.Play(...)` | [SampleApplicationService.cs](../../AudioEffector.Application/ApplicationServices/SampleApplicationService.cs) |\n"
+            "| **UC-02** | 移行 | `DataDirectoryMigrationService.ChangeDataDirectoryAsync(...)` | [DataDirectoryMigrationService.cs](../../AudioEffector.Application/ApplicationServices/DataDirectoryMigrationService.cs) |\n",
+        )
+
+        # Act
+        report = checker.run_check(repo_root=self.repo_dir, strict_all=True)
+
+        # Assert
+        self.assertFalse(report["passed"])
+        self.assertEqual(report["total_public_methods"], 2)
+        self.assertEqual(report["documented_public_methods"], 2)
+        self.assertEqual(report["overloaded_public_method_count"], 1)
+        self.assertEqual(report["blocking_count"], 1)
+        self.assertEqual(report["blocking_issues"][0]["rule_id"], "OVERLOADED_PUBLIC_METHOD")
+        self.assertEqual(report["blocking_issues"][0]["service"], "SampleApplicationService")
+        self.assertEqual(report["blocking_issues"][0]["method"], "Play")
 
 
 if __name__ == "__main__":
