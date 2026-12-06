@@ -4,8 +4,8 @@ using System.Threading;
 using System.Threading.Tasks;
 using AudioEffector.Application.Common;
 using AudioEffector.Application.Events;
+using AudioEffector.Application.Ports;
 using AudioEffector.Domain.Entities;
-using AudioEffector.Domain.Services;
 
 namespace AudioEffector.Application.ApplicationServices;
 

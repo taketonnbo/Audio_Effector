@@ -1,9 +1,8 @@
-﻿using System;
+using System;
 using System.Threading;
 using System.Threading.Tasks;
-using AudioEffector.Domain.ValueObjects;
 
-namespace AudioEffector.Domain.Services;
+namespace AudioEffector.Application.Ports;
 
 /// <summary>
 /// 音声データからタイムタグ付き同期歌詞（LRC）を生成する解析エンジンの抽象ポートを定義します。

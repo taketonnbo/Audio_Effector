@@ -1,13 +1,14 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
 using AudioEffector.Domain.Entities;
+using AudioEffector.Domain.ValueObjects;
 
-namespace AudioEffector.Domain.ValueObjects;
+namespace AudioEffector.Application.Ports;
 
 /// <summary>
-/// 音声アライメント／文字起こしエンジンの生成結果を表す不変の値オブジェクトです
+/// 音声アライメント／文字起こしエンジンの生成結果を表す不変の DTO です
 /// </summary>
 public sealed record AlignmentResult
 {

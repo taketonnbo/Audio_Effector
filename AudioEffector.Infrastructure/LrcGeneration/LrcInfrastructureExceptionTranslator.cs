@@ -2,7 +2,7 @@
 using System.IO;
 using System.Runtime.InteropServices;
 using AudioEffector.Application.Common;
-using AudioEffector.Domain.ValueObjects;
+using AudioEffector.Application.Ports;
 using NAudio;
 
 namespace AudioEffector.Infrastructure.LrcGeneration;
