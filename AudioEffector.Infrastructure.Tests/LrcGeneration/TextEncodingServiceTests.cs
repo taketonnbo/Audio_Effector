@@ -2,7 +2,7 @@
 using System.IO;
 using System.Text;
 using System.Threading.Tasks;
-using AudioEffector.Domain.ValueObjects;
+using AudioEffector.Application.Ports;
 using AudioEffector.Infrastructure.LrcGeneration;
 
 namespace AudioEffector.Infrastructure.Tests.LrcGeneration;

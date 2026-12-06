@@ -7,6 +7,7 @@ using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 using AudioEffector.Application.Common;
+using AudioEffector.Application.Ports;
 using AudioEffector.Domain.Services;
 using AudioEffector.Domain.ValueObjects;
 using AudioEffector.Infrastructure.LrcGeneration;

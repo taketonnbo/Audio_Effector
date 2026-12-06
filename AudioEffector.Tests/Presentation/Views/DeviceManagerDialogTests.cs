@@ -3,8 +3,8 @@ using System.Collections.Generic;
 using System.Windows;
 using System.Windows.Controls;
 using AudioEffector.Application.ApplicationServices;
+using AudioEffector.Application.Ports;
 using AudioEffector.Domain.Entities;
-using AudioEffector.Domain.Repositories;
 using AudioEffector.Presentation.Services;
 using AudioEffector.Presentation.ViewModels;
 using AudioEffector.Presentation.Views;
@@ -46,7 +46,7 @@ public sealed class DeviceManagerDialogTests
                 device,
                 string.Empty,
                 new List<Album>(),
-                dataTransferService: new DataTransferApplicationService(new Mock<IDataTransferRepository>().Object));
+                dataTransferService: new DataTransferApplicationService(new Mock<IDeviceTransferGateway>().Object));
             WpfStaTestHelper.WaitForTaskWithDispatcherPump(
                 vm.InitialLoadTask,
                 TimeSpan.FromSeconds(5),
@@ -136,7 +136,7 @@ public sealed class DeviceManagerDialogTests
                 string.Empty,
                 new List<Album>(),
                 dialogService: dialogService,
-                dataTransferService: new DataTransferApplicationService(new Mock<IDataTransferRepository>().Object));
+                dataTransferService: new DataTransferApplicationService(new Mock<IDeviceTransferGateway>().Object));
             WpfStaTestHelper.WaitForTaskWithDispatcherPump(
                 vm.InitialLoadTask,
                 TimeSpan.FromSeconds(5),

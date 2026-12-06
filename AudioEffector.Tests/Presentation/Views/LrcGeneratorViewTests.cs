@@ -11,6 +11,7 @@ using System.Windows.Media;
 using System.Windows.Media.Effects;
 using AudioEffector.Application.ApplicationServices;
 using AudioEffector.Application.Common;
+using AudioEffector.Application.Ports;
 using AudioEffector.Domain.Entities;
 using AudioEffector.Domain.Services;
 using AudioEffector.Domain.ValueObjects;

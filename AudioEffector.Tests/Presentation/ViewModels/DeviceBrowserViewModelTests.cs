@@ -6,8 +6,8 @@ using System.Threading;
 using System.Threading.Tasks;
 using AudioEffector.Application.ApplicationServices;
 using AudioEffector.Application.Common;
+using AudioEffector.Application.Ports;
 using AudioEffector.Domain.Entities;
-using AudioEffector.Domain.Repositories;
 using AudioEffector.Domain.Services;
 using AudioEffector.Presentation.Collections;
 using AudioEffector.Presentation.Services;
@@ -30,7 +30,7 @@ public sealed class DeviceBrowserViewModelTests
         IFileSystemService? fileSystemService = null,
         IDeviceStorageGateway? deviceStorageGateway = null)
         => new(
-            new Mock<IDataTransferRepository>().Object,
+            new Mock<IDeviceTransferGateway>().Object,
             audioTranscodeService: audioTranscodeService,
             settingsService: settingsService,
             lrcParser: lrcParser,

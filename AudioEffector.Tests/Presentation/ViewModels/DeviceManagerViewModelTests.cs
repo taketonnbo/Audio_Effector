@@ -6,9 +6,9 @@ using System.Threading;
 using System.Threading.Tasks;
 using AudioEffector.Application.ApplicationServices;
 using AudioEffector.Application.Common;
+using AudioEffector.Application.Ports;
 using AudioEffector.Domain.Entities;
 using AudioEffector.Domain.Entities.DataTransfer;
-using AudioEffector.Domain.Repositories;
 using AudioEffector.Domain.Services;
 using AudioEffector.Presentation.Services;
 using AudioEffector.Presentation.ViewModels;
@@ -27,7 +27,7 @@ public sealed class DeviceManagerViewModelTests
         ISettingsService? settingsService = null,
         IFileSystemService? fileSystemService = null)
         => new(
-            new Mock<IDataTransferRepository>().Object,
+            new Mock<IDeviceTransferGateway>().Object,
             settingsService: settingsService,
             fileSystemService: fileSystemService);
 
