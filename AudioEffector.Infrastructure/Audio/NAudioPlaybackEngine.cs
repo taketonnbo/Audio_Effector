@@ -4,10 +4,11 @@ using System.Threading;
 using System.Threading.Tasks;
 using AudioEffector.Application.Common;
 using AudioEffector.Domain.Entities;
+using AudioEffector.Domain.Enums;
 using NAudio.Wave;
 using NAudio.Wave.SampleProviders;
 using NLog;
-using DomainPlaybackState = AudioEffector.Domain.ValueObjects.PlaybackState;
+using DomainPlaybackState = AudioEffector.Domain.Enums.PlaybackState;
 
 namespace AudioEffector.Infrastructure.Audio;
 

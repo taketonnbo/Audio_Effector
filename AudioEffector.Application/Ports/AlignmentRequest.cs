@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
+using AudioEffector.Domain.Enums;
 using AudioEffector.Domain.ValueObjects;
 
 namespace AudioEffector.Application.Ports;

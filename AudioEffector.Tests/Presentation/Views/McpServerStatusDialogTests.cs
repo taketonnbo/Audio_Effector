@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using AudioEffector.Domain.Entities;
+using AudioEffector.Domain.Enums;
 using AudioEffector.Presentation.Services;
 using AudioEffector.Presentation.Views;
 using AudioEffector.Tests.Presentation.Diagnostics;

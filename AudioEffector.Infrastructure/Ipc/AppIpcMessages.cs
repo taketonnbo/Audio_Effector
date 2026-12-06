@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using AudioEffector.Domain.Enums;
 
 namespace AudioEffector.Infrastructure.Ipc;
 

@@ -3,6 +3,7 @@ using System.Buffers.Binary;
 using System.IO;
 using System.Text;
 using AudioEffector.Domain.Entities;
+using AudioEffector.Domain.Enums;
 using AudioEffector.Infrastructure.Audio;
 using NAudio.Wave;
 using Xunit;
@@ -441,7 +442,7 @@ public sealed class DsdDoPWaveProviderTests : IDisposable
     private sealed class FakeWavePlayer : IWavePlayer
     {
         public float Volume { get; set; } = 1.0f;
-        public PlaybackState PlaybackState { get; private set; } = PlaybackState.Stopped;
+        public NAudio.Wave.PlaybackState PlaybackState { get; private set; } = NAudio.Wave.PlaybackState.Stopped;
         public WaveFormat OutputWaveFormat => WaveFormat.CreateIeeeFloatWaveFormat(44100, 2);
         public event EventHandler<StoppedEventArgs>? PlaybackStopped;
 
@@ -451,18 +452,18 @@ public sealed class DsdDoPWaveProviderTests : IDisposable
 
         public void Play()
         {
-            PlaybackState = PlaybackState.Playing;
+            PlaybackState = NAudio.Wave.PlaybackState.Playing;
         }
 
         public void Stop()
         {
-            PlaybackState = PlaybackState.Stopped;
+            PlaybackState = NAudio.Wave.PlaybackState.Stopped;
             PlaybackStopped?.Invoke(this, new StoppedEventArgs());
         }
 
         public void Pause()
         {
-            PlaybackState = PlaybackState.Paused;
+            PlaybackState = NAudio.Wave.PlaybackState.Paused;
         }
 
         public void Dispose()

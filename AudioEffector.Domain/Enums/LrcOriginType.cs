@@ -1,4 +1,4 @@
-namespace AudioEffector.Domain.ValueObjects;
+namespace AudioEffector.Domain.Enums;
 
 /// <summary>
 /// `.lrc` 同期歌詞ファイルの生成元種別を表す列挙体です

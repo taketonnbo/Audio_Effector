@@ -1,4 +1,4 @@
-﻿namespace AudioEffector.Domain.ValueObjects;
+namespace AudioEffector.Domain.Enums;
 
 /// <summary>
 /// LRC 自動生成の実行モードを表す列挙体です

@@ -116,3 +116,4 @@
 - 共通スタイル同期（#752）: `SettingsDialog.xaml` のカテゴリナビゲーション行コンテナを `StandardListBoxItemStyle` へ統一。
 
 - レイヤー境界分離同期（#820）: `SettingsViewModel` の自動起動設定・ディレクトリ操作を `IStartupManager` / `IFileSystemService` ポート経由へ移譲（UI 仕様への変更なし）。
+- 内部型同期（#866）: AudioOutputMode / DsdOutputMode / McpLaunchMode / ShuffleMode の AudioEffector.Domain.Enums 集約に伴い SettingsViewModel の参照を更新（UI 仕様への変更なし）。

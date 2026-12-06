@@ -389,3 +389,4 @@ flowchart TD
 - 共通スタイル同期（#750）: `LyricsView.xaml` の重複ボタンスタイルを撤去し、`IconButtonStyle` / `PrimaryButtonStyle` / `SecondaryButtonStyle` / `SubtleButtonStyle` へ統一。
 - 共通スタイル同期（#752）: `LyricsView.xaml` のソース・同期種別バッジを `FormatBadgeBorderStyle` へ統一。
 - 内部型同期（#864）: イベント定義の `AudioEffector.Application.Events`（`IApplicationEvent`）移設に伴い `LyricsViewModel` のイベント参照を更新（UI 仕様への変更なし）。
+- 内部型同期（#866）: LyricsSourceType / LrcOriginType の AudioEffector.Domain.Enums 集約に伴い LyricsViewModel の参照を更新（UI 仕様への変更なし）。

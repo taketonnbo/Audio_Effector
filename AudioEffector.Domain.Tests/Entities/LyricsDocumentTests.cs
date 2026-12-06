@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using AudioEffector.Domain.Entities;
+using AudioEffector.Domain.Enums;
 using AudioEffector.Domain.ValueObjects;
 using Xunit;
 

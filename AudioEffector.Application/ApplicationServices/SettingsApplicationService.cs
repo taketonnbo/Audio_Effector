@@ -6,6 +6,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using AudioEffector.Application.Common;
 using AudioEffector.Domain.Entities;
+using AudioEffector.Domain.Enums;
 using AudioEffector.Domain.Repositories;
 
 namespace AudioEffector.Application.ApplicationServices;

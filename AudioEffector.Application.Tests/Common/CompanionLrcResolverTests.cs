@@ -3,6 +3,7 @@ using System.IO;
 using System.Text;
 using AudioEffector.Application.Common;
 using AudioEffector.Domain.Entities;
+using AudioEffector.Domain.Enums;
 using AudioEffector.Domain.Services;
 using AudioEffector.Domain.ValueObjects;
 using Moq;

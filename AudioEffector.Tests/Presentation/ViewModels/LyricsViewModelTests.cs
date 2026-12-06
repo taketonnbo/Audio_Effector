@@ -8,6 +8,7 @@ using AudioEffector.Application.Common;
 using AudioEffector.Application.Events;
 using AudioEffector.Application.Ports;
 using AudioEffector.Domain.Entities;
+using AudioEffector.Domain.Enums;
 using AudioEffector.Domain.ValueObjects;
 using AudioEffector.Presentation.ViewModels;
 using Moq;

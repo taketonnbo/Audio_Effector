@@ -1,4 +1,5 @@
 using System;
+using AudioEffector.Domain.Enums;
 
 namespace AudioEffector.Domain.Entities;
 

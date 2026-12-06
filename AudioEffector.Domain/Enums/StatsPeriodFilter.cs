@@ -1,4 +1,4 @@
-namespace AudioEffector.Domain.Entities;
+namespace AudioEffector.Domain.Enums;
 
 /// <summary>
 /// ライブラリ全体のリスニング統計集計に用いる期間フィルタ種別を表します

@@ -515,7 +515,7 @@ Phase 1（#296）では、MCP 基盤・DI・リポジトリ疎通・エラーハ
 #### 実装詳細・WPF 側連携・エラーケース
 
 - **既定起動モードの設定参照（#318）**:
-  - `AppTools` は DI コンテナから `ISettingsService`（`SettingsApplicationService`）を受け取り、`mode` が省略（`null` または空白）された場合に `ISettingsService.LoadSettings().McpDefaultLaunchMode`（`AudioEffector.Domain.Entities.McpLaunchMode`：`MiniPlayer` / `Normal`、未定義値や旧 `settings.json` でキー欠落時は `MiniPlayer` へフォールバック）を参照して `AppLaunchMode` を決定します。
+  - `AppTools` は DI コンテナから `ISettingsService`（`SettingsApplicationService`）を受け取り、`mode` が省略（`null` または空白）された場合に `ISettingsService.LoadSettings().McpDefaultLaunchMode`（`AudioEffector.Domain.Enums.McpLaunchMode`：`MiniPlayer` / `Normal`、未定義値や旧 `settings.json` でキー欠落時は `MiniPlayer` へフォールバック）を参照して `AppLaunchMode` を決定します。
   - `SettingsApplicationService.LoadSettings()` はメモリキャッシュを持たず、プロセス間ファイルロック付きで毎回 `settings.json` から最新内容を読み込むため、WPF 設定画面での変更直後でも MCP サーバを再起動せずに反映されます。
   - `mode` が明示指定された場合（`"mini_player"` / `"normal"`）は設定読み込みを行わずツール引数の指定を優先します。
 - **実行ファイルパス解決**: `McpServerOptions.WpfAppPath`（CLI `--wpf-app-path` / 環境変数 `AUDIOEFFECTOR_MCP__WPFAPPPATH`）が指定されていればそのパスを使用し、未指定時は `AppContext.BaseDirectory` 配下の `AudioEffector.exe` を既定パスとして解決します。

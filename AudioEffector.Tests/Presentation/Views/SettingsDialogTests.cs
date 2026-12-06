@@ -6,6 +6,7 @@ using System.Windows;
 using System.Windows.Controls;
 using AudioEffector.Application.ApplicationServices;
 using AudioEffector.Domain.Entities;
+using AudioEffector.Domain.Enums;
 using AudioEffector.Domain.Repositories;
 using AudioEffector.Presentation.Settings;
 using AudioEffector.Presentation.ViewModels;
