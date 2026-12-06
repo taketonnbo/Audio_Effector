@@ -57,8 +57,8 @@ public sealed class BreadcrumbBarViewModelTests
     public void AlbumDetail_親クリックと兄弟ドロップダウン選択時_一覧戻りと別アルバム直接切替ができること()
     {
         // Arrange
-        var albumA = new Album { Title = "Album Alpha", Artist = "Artist A" };
-        var albumB = new Album { Title = "Album Beta", Artist = "Artist B" };
+        var albumA = new Album("Album Alpha", "Artist A");
+        var albumB = new Album("Album Beta", "Artist B");
         var context = new FakeBreadcrumbContext
         {
             CurrentViewType = ViewType.AlbumDetail,
@@ -420,7 +420,7 @@ public sealed class BreadcrumbBarViewModelTests
     private static ArtistGroup CreateArtistGroup(string artistName)
     {
         var track = new Track { Title = "Track 1", Artist = artistName, Album = "Album 1" };
-        var album = new Album { Title = "Album 1", Artist = artistName };
+        var album = new Album("Album 1", artistName);
         album.AddTrack(track);
         return new ArtistGroup(artistName, [new AlbumItemViewModel(album)], [new TrackItemViewModel(track)]);
     }

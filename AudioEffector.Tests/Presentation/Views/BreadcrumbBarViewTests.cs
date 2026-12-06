@@ -33,8 +33,8 @@ public sealed class BreadcrumbBarViewTests
             var listener = new BindingErrorCaptureListener(bindingErrors);
             PresentationTraceSources.DataBindingSource.Listeners.Add(listener);
 
-            var album1 = new Album { Title = "Album One", Artist = "Artist 1" };
-            var album2 = new Album { Title = "Album Two", Artist = "Artist 2" };
+            var album1 = new Album("Album One", "Artist 1");
+            var album2 = new Album("Album Two", "Artist 2");
             var context = new StaticViewTestContext
             {
                 CurrentViewType = ViewType.AlbumDetail,
@@ -145,7 +145,7 @@ public sealed class BreadcrumbBarViewTests
             var albums = new List<Album>();
             for (int i = 0; i < 200; i++)
             {
-                albums.Add(new Album { Title = $"Album {i:D3}", Artist = $"Artist {i:D3}" });
+                albums.Add(new Album($"Album {i:D3}", $"Artist {i:D3}"));
             }
 
             var context = new StaticViewTestContext
@@ -222,8 +222,8 @@ public sealed class BreadcrumbBarViewTests
                 Type = MainViewModel.DeviceType.FileSystem,
                 RootPath = @"E:\"
             };
-            var album1 = new Album { Title = "Album One", Artist = "Artist 1" };
-            var album2 = new Album { Title = "Album Two", Artist = "Artist 2" };
+            var album1 = new Album("Album One", "Artist 1");
+            var album2 = new Album("Album Two", "Artist 2");
             var context = new StaticViewTestContext
             {
                 CurrentViewType = ViewType.AlbumDetail,

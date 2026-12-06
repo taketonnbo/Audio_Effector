@@ -1,6 +1,7 @@
 using System;
 using System.ComponentModel;
 using AudioEffector.Domain.Entities.DataTransfer;
+using AudioEffector.Domain.ValueObjects;
 using Xunit;
 
 namespace AudioEffector.Domain.Tests.Entities.DataTransfer;
@@ -33,7 +34,8 @@ public sealed class DeviceTrackTests
         Assert.Equal("01_Song.mp3", track.Title);
         Assert.Equal("Unknown Artist", track.Artist);
         Assert.Equal("Unknown Album", track.Album);
-        Assert.Equal(@"E:\Music\Artist\Album\01_Song.mp3", track.Path);
+        Assert.Equal(DevicePath.Create(@"E:\Music\Artist\Album\01_Song.mp3"), track.Path);
+        Assert.Equal(typeof(DevicePath), typeof(DeviceTrack).GetProperty(nameof(DeviceTrack.Path))?.PropertyType);
         Assert.Equal(0L, track.FileSizeBytes);
     }
 
@@ -50,7 +52,7 @@ public sealed class DeviceTrackTests
         Assert.Equal("Song A", track.Title);
         Assert.Equal("Artist A", track.Artist);
         Assert.Equal("Album A", track.Album);
-        Assert.Equal(@"\Music\01.flac", track.Path);
+        Assert.Equal(DevicePath.Create(@"\Music\01.flac"), track.Path);
         Assert.Equal(4096L, track.FileSizeBytes);
         Assert.Equal(@"Artist A - Song A (\Music\01.flac)", track.ToString());
     }

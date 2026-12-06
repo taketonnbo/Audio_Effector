@@ -203,7 +203,7 @@ public sealed class StatusBarViewModelTests
         // Act
         scope.MainViewModel.Library!.Tracks.Add(new Track { Title = "Track 1" });
         scope.MainViewModel.Library.Tracks.Add(new Track { Title = "Track 2" });
-        scope.MainViewModel.Library.Albums.Add(new Album { Title = "Album 1" });
+        scope.MainViewModel.Library.Albums.Add(new Album("Album 1", "Artist 1"));
 
         // Assert
         Assert.Equal(2, sut.TotalTracksCount);
@@ -378,7 +378,7 @@ public sealed class StatusBarViewModelTests
         track.UpdateAudioQuality(track.Bitrate, track.SampleRate, track.BitsPerSample, "WAV", track.IsLossless, track.IsHiRes);
         scope.MainViewModel.CurrentTrack = null;
         scope.MainViewModel.Library!.Tracks.Add(new Track { Title = "New Track" });
-        scope.MainViewModel.Library.Albums.Add(new Album { Title = "New Album" });
+        scope.MainViewModel.Library.Albums.Add(new Album("New Album", "Artist 1"));
         scope.MainViewModel.Equalizer!.IsEqualizerEnabled = !scope.MainViewModel.Equalizer.IsEqualizerEnabled;
         scope.MainViewModel.McpServerStatusProviderOverride = () => (true, "AudioEffector.McpIpc.Disposed");
         sut.RefreshMcpStatus();

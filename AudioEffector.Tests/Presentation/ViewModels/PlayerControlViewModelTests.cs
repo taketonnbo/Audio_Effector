@@ -982,7 +982,7 @@ public sealed class PlayerControlViewModelTests
         var albumTracks = Enumerable.Range(1, 9)
             .Select(i => new Track { FilePath = $@"C:\Music\lib_{i}.mp3", Title = $"Track {i}", Album = "Album X", Artist = "Artist X", TrackNumber = (uint)i })
             .ToList();
-        var album = new Album { Title = "Album X", Artist = "Artist X" };
+        var album = new Album("Album X", "Artist X");
         foreach (var t in albumTracks)
         {
             album.AddTrack(t);

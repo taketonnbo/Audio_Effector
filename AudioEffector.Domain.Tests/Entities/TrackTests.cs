@@ -317,4 +317,47 @@ public class TrackTests
         Assert.True(copyTarget.IsHiRes);
         Assert.True(copyTarget.IsLossless);
     }
+
+    /// <summary>
+    /// 21引数コンストラクタと init プロパティの両方で、負の Bitrate / SampleRate / BitsPerSample / FileSizeBytes が 0 にクランプされることを検証します。
+    /// </summary>
+    [Fact]
+    public void コンストラクタとinitプロパティ_負の数値指定時_同様に0へクランプされること()
+    {
+        // Act
+        var fromCtor = new Track(
+            TrackId.New(),
+            AudioPath.Create(@"C:\Music\negative.flac"),
+            "Negative Test",
+            "Artist",
+            "Album",
+            TimeSpan.FromSeconds(-5),
+            bitrate: -320,
+            sampleRate: -44100,
+            bitsPerSample: -16,
+            fileSizeBytes: -1024L);
+
+        var fromInit = new Track
+        {
+            FilePath = @"C:\Music\negative.flac",
+            Duration = TimeSpan.FromSeconds(-5),
+            Bitrate = -320,
+            SampleRate = -44100,
+            BitsPerSample = -16,
+            FileSizeBytes = -1024L
+        };
+
+        // Assert
+        Assert.Equal(TimeSpan.Zero, fromCtor.Duration);
+        Assert.Equal(0, fromCtor.Bitrate);
+        Assert.Equal(0, fromCtor.SampleRate);
+        Assert.Equal(0, fromCtor.BitsPerSample);
+        Assert.Equal(0L, fromCtor.FileSizeBytes);
+
+        Assert.Equal(fromInit.Duration, fromCtor.Duration);
+        Assert.Equal(fromInit.Bitrate, fromCtor.Bitrate);
+        Assert.Equal(fromInit.SampleRate, fromCtor.SampleRate);
+        Assert.Equal(fromInit.BitsPerSample, fromCtor.BitsPerSample);
+        Assert.Equal(fromInit.FileSizeBytes, fromCtor.FileSizeBytes);
+    }
 }

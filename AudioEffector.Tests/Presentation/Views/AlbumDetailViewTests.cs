@@ -260,10 +260,7 @@ public sealed class AlbumDetailViewTests
             FilePath = string.Empty
         };
 
-        var album = new Album("Random Access Memories", "Daft Punk")
-        {
-            Year = 2013
-        };
+        var album = new Album("Random Access Memories", "Daft Punk", 2013);
         album.AddTrack(track1);
         album.AddTrack(track2);
         album.AddTrack(track3);
