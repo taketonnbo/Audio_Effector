@@ -25,6 +25,7 @@ public class DeviceManagerViewModel : ViewModelBase, IDisposable
 {
     private static readonly NLog.Logger Logger = NLog.LogManager.GetCurrentClassLogger();
     private readonly DataTransferApplicationService _dataTransferService;
+    private readonly ISettingsService? _settingsService;
     private readonly Action<string>? _onLibraryRefreshRequested;
     private readonly Func<MainViewModel.DeviceViewModel, DeviceBrowserViewModel.IMtpDeviceClient?>? _customResolveMtpClient;
     private readonly Func<string?, string?> _selectDestinationFolder;
@@ -280,6 +281,7 @@ public class DeviceManagerViewModel : ViewModelBase, IDisposable
         _currentDevice = device;
         _basePath = basePath;
         _pcAlbums = pcAlbums;
+        _settingsService = settingsService ?? App.ServiceProvider?.GetService<ISettingsService>();
         _onLibraryRefreshRequested = onLibraryRefreshRequested;
         _customResolveMtpClient = resolveMtpClient;
         _selectDestinationFolder = selectDestinationFolder ?? DefaultSelectDestinationFolder;
@@ -338,7 +340,9 @@ public class DeviceManagerViewModel : ViewModelBase, IDisposable
                 var client = DeviceStorageClientBridge.ResolveClient(_dataTransferService, _currentDevice, _customResolveMtpClient, _fileSystemService);
                 if (client != null)
                 {
-                    loadedAlbums = await _dataTransferService.ScanDeviceAlbumsAsync(client, targetPath, _pcAlbums);
+                    var scanResult = await _dataTransferService.ScanDeviceAlbumsAsync(
+                        new DeviceAlbumScanRequest(client, targetPath, _pcAlbums));
+                    loadedAlbums = scanResult.Albums;
                 }
             }
             else
@@ -398,7 +402,8 @@ public class DeviceManagerViewModel : ViewModelBase, IDisposable
             var client = DeviceStorageClientBridge.ResolveClient(_dataTransferService, _currentDevice, _customResolveMtpClient, _fileSystemService);
             if (client != null)
             {
-                await _dataTransferService.DeleteDeviceTrackAsync(client, track.Path);
+                await _dataTransferService.DeleteDeviceContentAsync(
+                    new DeviceContentDeleteRequest(DeviceClient: client, DeviceFilePath: track.Path));
             }
 
             deleteSuccess = true;
@@ -469,7 +474,8 @@ public class DeviceManagerViewModel : ViewModelBase, IDisposable
             var client = DeviceStorageClientBridge.ResolveClient(_dataTransferService, _currentDevice, _customResolveMtpClient, _fileSystemService);
             if (client != null)
             {
-                await _dataTransferService.DeleteDeviceAlbumAsync(client, album);
+                await _dataTransferService.DeleteDeviceContentAsync(
+                    new DeviceContentDeleteRequest(DeviceClient: client, Album: album));
             }
 
             deleteSuccess = true;
@@ -491,18 +497,6 @@ public class DeviceManagerViewModel : ViewModelBase, IDisposable
         }
 
         IsLoading = false;
-    }
-
-    private static string GetParentDirectory(string path)
-    {
-        if (string.IsNullOrEmpty(path)) return string.Empty;
-        path = path.TrimEnd('\\');
-        int index = path.LastIndexOf('\\');
-        if (index > 0)
-            return path.Substring(0, index);
-        if (index == 0)
-            return @"\";
-        return string.Empty;
     }
 
     /// <summary>
@@ -608,10 +602,12 @@ public class DeviceManagerViewModel : ViewModelBase, IDisposable
         }
 
         var ownerAlbum = DeviceAlbums.FirstOrDefault(a => a.Tracks.Any(t => t.Model.Equals(track)))?.Model;
+        string albumDir = DevicePathHelper.GetParentDirectory(track.Path);
+        string artistDir = DevicePathHelper.GetParentDirectory(albumDir);
         var fallbackAlbum = ownerAlbum ?? new DeviceAlbum(
-            title: !string.IsNullOrWhiteSpace(track.Album) ? track.Album : Path.GetFileName(GetParentDirectory(track.Path)),
-            artist: !string.IsNullOrWhiteSpace(track.Artist) ? track.Artist : Path.GetFileName(GetParentDirectory(GetParentDirectory(track.Path))),
-            path: GetParentDirectory(track.Path));
+            title: !string.IsNullOrWhiteSpace(track.Album) ? track.Album : Path.GetFileName(albumDir),
+            artist: !string.IsNullOrWhiteSpace(track.Artist) ? track.Artist : Path.GetFileName(artistDir),
+            path: albumDir);
 
         return await ExecuteImportItemsAsync(new[] { (Album: fallbackAlbum, Track: track) });
     }
@@ -623,7 +619,7 @@ public class DeviceManagerViewModel : ViewModelBase, IDisposable
             return null;
         }
 
-        string? initialFolder = _dataTransferService.ResolveDefaultImportDirectory();
+        string? initialFolder = DevicePathHelper.ResolveDefaultImportDirectory(_settingsService, _fileSystemService);
         string? destinationRoot = _selectDestinationFolder(initialFolder);
         if (string.IsNullOrWhiteSpace(destinationRoot))
         {
@@ -662,7 +658,7 @@ public class DeviceManagerViewModel : ViewModelBase, IDisposable
                 return summary;
             }
 
-            if (summary.SuccessCount > 0 && _onLibraryRefreshRequested != null && _dataTransferService.IsDestinationWithinLibrary(destinationRoot))
+            if (summary.SuccessCount > 0 && _onLibraryRefreshRequested != null && DevicePathHelper.IsDestinationWithinLibrary(destinationRoot, _settingsService))
             {
                 try
                 {

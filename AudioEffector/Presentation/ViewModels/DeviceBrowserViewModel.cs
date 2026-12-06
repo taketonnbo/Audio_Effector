@@ -765,21 +765,17 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
         try
         {
             var client = DeviceStorageClientBridge.ResolveClient(_dataTransferService, selectedDevice, _customResolveMtpClient, _fileSystemService);
-            HashSet<string> index;
+            IReadOnlySet<Track>? onDeviceTracks = null;
             if (client != null && client.IsConnected)
             {
                 var domainAlbums = albums.Select(a => a.Model).ToList();
-                index = await _dataTransferService.BuildDeviceAudioIndexAsync(
+                onDeviceTracks = await _dataTransferService.EvaluateTracksOnDeviceAsync(
                     client,
                     DeviceStorageClientBridge.ToKind(selectedDevice.Type),
                     selectedDevice.RootPath,
                     currentPath,
                     domainAlbums,
                     ct);
-            }
-            else
-            {
-                index = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             }
 
             if (ct.IsCancellationRequested)
@@ -794,7 +790,7 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
                     return;
                 }
 
-                ApplyDeviceTrackIndexWithBatchSummary(albums, index);
+                ApplyEvaluatedTracksWithBatchSummary(albums, onDeviceTracks);
             });
         }
         catch (OperationCanceledException)
@@ -815,7 +811,7 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
     internal void ApplyDeviceTrackIndex(IReadOnlyList<AlbumItemViewModel> albums, IReadOnlySet<string> deviceFileKeys)
     {
         var domainAlbums = albums.Select(a => a.Model).ToList();
-        var onDeviceTracks = _dataTransferService.EvaluateTracksOnDevice(domainAlbums, deviceFileKeys);
+        var onDeviceTracks = DataTransferTrackKeyHelper.EvaluateTracksOnDevice(domainAlbums, deviceFileKeys);
 
         foreach (var albumItem in albums)
         {
@@ -1084,6 +1080,24 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
             try { storageCts.Cancel(); } catch (ObjectDisposedException) { }
             storageCts.Dispose();
         }
+    }
+
+    private void ApplyEvaluatedTracksWithBatchSummary(IReadOnlyList<AlbumItemViewModel> albums, IReadOnlySet<Track>? onDeviceTracks)
+    {
+        _suppressSelectionSummaryUpdates = true;
+        try
+        {
+            foreach (var albumItem in albums)
+            {
+                albumItem.ApplyTracksOnDeviceState(track => onDeviceTracks != null && onDeviceTracks.Contains(track));
+            }
+        }
+        finally
+        {
+            _suppressSelectionSummaryUpdates = false;
+        }
+
+        UpdateSelectionSummary();
     }
 
     private void ApplyDeviceTrackIndexWithBatchSummary(IReadOnlyList<AlbumItemViewModel> albums, IReadOnlySet<string> index)
@@ -1438,8 +1452,9 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
         out bool fellBackToRoot)
     {
         string deviceKey = ResolveDeviceKey(device);
-        return _dataTransferService.ResolveInitialDirectoryPath(
-            deviceKey,
+        string savedPath = _dataTransferService.GetDefaultTransferFolder(deviceKey);
+        return DevicePathHelper.ResolveInitialDirectoryPath(
+            savedPath,
             fallbackRootPath,
             directoryExists,
             out fellBackToRoot);
@@ -1454,7 +1469,7 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
         CurrentDeviceDefaultFolderPath = savedPath;
         IsCurrentFolderDefault = !string.IsNullOrEmpty(savedPath)
             && !string.IsNullOrEmpty(CurrentDevicePath)
-            && _dataTransferService.AreDevicePathsEqual(savedPath, CurrentDevicePath);
+            && DevicePathHelper.AreDevicePathsEqual(savedPath, CurrentDevicePath);
     }
 
     private static void RunOnUiThread(Action action)
@@ -1490,9 +1505,10 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
         {
             if (string.IsNullOrEmpty(CurrentDevicePath) || SelectedDevice == null) return;
 
-            string? parentPath = _dataTransferService.GetParentDirectoryPath(
+            string? parentPath = DevicePathHelper.GetParentDirectoryPath(
                 DeviceStorageClientBridge.ToKind(SelectedDevice.Type),
-                CurrentDevicePath);
+                CurrentDevicePath,
+                _fileSystemService);
             if (!string.IsNullOrEmpty(parentPath))
             {
                 DefaultFolderStatusMessage = string.Empty;
@@ -1595,7 +1611,7 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
 
         string destinationFolder = !string.IsNullOrEmpty(CurrentDevicePath) ? CurrentDevicePath : SelectedDevice.RootPath;
         if (SelectedDevice.Type == MainViewModel.DeviceType.FileSystem
-            && !_dataTransferService.IsDestinationWithinRootPath(destinationFolder, SelectedDevice.RootPath))
+            && !DevicePathHelper.IsDestinationWithinRootPath(destinationFolder, SelectedDevice.RootPath))
         {
             return (false, "現在のフォルダは選択中のドライブ外のため転送できません");
         }
@@ -1690,7 +1706,7 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
         string destinationFolder = !string.IsNullOrEmpty(CurrentDevicePath) ? CurrentDevicePath : SelectedDevice.RootPath;
 
         if (SelectedDevice.Type == MainViewModel.DeviceType.FileSystem
-            && !_dataTransferService.IsDestinationWithinRootPath(destinationFolder, SelectedDevice.RootPath))
+            && !DevicePathHelper.IsDestinationWithinRootPath(destinationFolder, SelectedDevice.RootPath))
         {
             NotifyTransferGuardStateChanged();
             return;
@@ -1760,16 +1776,17 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
             }
 
             var albumsSnapshot = albums.Select(a => a.Model).ToList();
-            resultSummary = await _dataTransferService.TransferTracksToDeviceAsync(
-                targetClient,
-                tracksToTransfer,
-                albumsSnapshot,
-                destinationFolder,
-                transcodeOptions,
-                lrcTransferOptions,
-                progress: null,
-                detailProgress: detailProgress,
-                cancellationToken: transferCts.Token);
+            resultSummary = await _dataTransferService.TransferTracksAsync(
+                new DeviceTransferRequest(
+                    Tracks: tracksToTransfer,
+                    DestinationFolder: destinationFolder,
+                    TargetDevice: targetClient,
+                    PcAlbums: albumsSnapshot,
+                    TranscodeOptions: transcodeOptions,
+                    LrcTransferOptions: lrcTransferOptions,
+                    Progress: null,
+                    DetailProgress: detailProgress),
+                transferCts.Token);
 
             if (_isDisposed || _suppressTransferResultNotification)
             {
@@ -1863,15 +1880,16 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
         ArgumentNullException.ThrowIfNull(mtpClient);
         var client = DeviceStorageClientBridge.WrapMtpClient(mtpClient, _fileSystemService);
         var albumsSnapshot = _getAlbums().Select(a => a.Model).ToList();
-        return _dataTransferService.TransferTracksToDeviceAsync(
-            client,
-            tracksToTransfer,
-            albumsSnapshot,
-            destinationFolder,
-            transcodeOptions,
-            lrcTransferOptions,
-            progress,
-            detailProgress,
+        return _dataTransferService.TransferTracksAsync(
+            new DeviceTransferRequest(
+                Tracks: tracksToTransfer,
+                DestinationFolder: destinationFolder,
+                TargetDevice: client,
+                PcAlbums: albumsSnapshot,
+                TranscodeOptions: transcodeOptions,
+                LrcTransferOptions: lrcTransferOptions,
+                Progress: progress,
+                DetailProgress: detailProgress),
             cancellationToken);
     }
 
@@ -1898,18 +1916,19 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
         var descriptor = SelectedDevice != null
             ? DeviceStorageClientBridge.ToDescriptor(SelectedDevice)
             : new ConnectedDeviceDescriptor(string.Empty, string.Empty, ConnectedDeviceKind.FileSystem, destinationFolder);
-        var client = _dataTransferService.CreateDeviceStorageClient(descriptor)
+        var client = _dataTransferService.StorageClientFactory.CreateClient(descriptor)
             ?? throw new InvalidOperationException("ファイルシステムデバイス用クライアントを解決できませんでした。");
         var albumsSnapshot = _getAlbums().Select(a => a.Model).ToList();
-        return _dataTransferService.TransferTracksToDeviceAsync(
-            client,
-            tracksToTransfer,
-            albumsSnapshot,
-            destinationFolder,
-            transcodeOptions,
-            lrcTransferOptions,
-            progress,
-            detailProgress,
+        return _dataTransferService.TransferTracksAsync(
+            new DeviceTransferRequest(
+                Tracks: tracksToTransfer,
+                DestinationFolder: destinationFolder,
+                TargetDevice: client,
+                PcAlbums: albumsSnapshot,
+                TranscodeOptions: transcodeOptions,
+                LrcTransferOptions: lrcTransferOptions,
+                Progress: progress,
+                DetailProgress: detailProgress),
             cancellationToken);
     }
 
@@ -1918,14 +1937,14 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
     /// </summary>
     /// <returns>音声フォーマット変換オプション</returns>
     internal AudioTranscodeOptions GetCurrentTranscodeOptions()
-        => _dataTransferService.GetCurrentTranscodeOptions();
+        => DeviceTransferOptionsHelper.GetTranscodeOptions(_settingsService);
 
     /// <summary>
     /// 現在の設定から `.lrc` 歌詞ファイル同梱転送オプションを取得します。
     /// </summary>
     /// <returns>種別別 `.lrc` 同梱転送オプション</returns>
     internal LrcTransferOptions GetCurrentLrcTransferOptions()
-        => _dataTransferService.GetCurrentLrcTransferOptions();
+        => DeviceTransferOptionsHelper.GetLrcTransferOptions(_settingsService);
 
     private sealed class InlineProgress<T> : IProgress<T>
     {
@@ -2088,11 +2107,12 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
             ? new DeviceStorageSpace(true, SelectedDevice.TotalSpaceBytes, SelectedDevice.FreeSpaceBytes)
             : DeviceStorageSpace.Empty;
 
-        var precheck = _dataTransferService.BuildTransferPrecheckSummary(
+        var precheck = TransferPrecheckEvaluator.BuildSummary(
             tracksToTransfer,
             transcodeOptions,
             storageSpace,
-            GetCachedFileSizeBytes);
+            GetCachedFileSizeBytes,
+            _fileSystemService);
 
         return new TransferConfirmationRequest(
             totalTrackCount: precheck.TotalTrackCount,

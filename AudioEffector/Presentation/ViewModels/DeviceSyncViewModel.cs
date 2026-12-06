@@ -131,8 +131,9 @@ public class DeviceSyncViewModel : ViewModelBase
         }
 
         StatusMessage = "デバイス読み込み中...";
-        var tracks = await _dataTransferService.GetDeviceTracksAsync();
-        var albums = await _dataTransferService.GetDeviceAlbumsAsync();
+        var scanResult = await _dataTransferService.ScanDeviceAlbumsAsync();
+        var tracks = scanResult.Tracks;
+        var albums = scanResult.Albums;
 
         void ApplyLoadedData()
         {
@@ -186,7 +187,8 @@ public class DeviceSyncViewModel : ViewModelBase
 
         try
         {
-            var summary = await _dataTransferService.TransferTracksWithResultAsync(tracks, "Music", progress);
+            var summary = await _dataTransferService.TransferTracksAsync(
+                new DeviceTransferRequest(tracks, "Music", Progress: progress));
             StatusMessage = $"転送完了: {summary.SuccessCount} 曲転送しました";
             await CheckAndLoadDeviceAsync();
         }
@@ -204,7 +206,8 @@ public class DeviceSyncViewModel : ViewModelBase
     public async Task DeleteDeviceTrackAsync(DeviceTrackItemViewModel track)
     {
         ArgumentNullException.ThrowIfNull(track);
-        bool deleted = await _dataTransferService.DeleteDeviceTrackAsync(track.Path);
+        bool deleted = await _dataTransferService.DeleteDeviceContentAsync(
+            new DeviceContentDeleteRequest(DeviceFilePath: track.Path));
         if (deleted)
         {
             DeviceTracks.Remove(track);
