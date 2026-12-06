@@ -113,7 +113,7 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
                 if (value != null)
                 {
                     _ = ApplyPresetAsync(value);
-                    _settingsService.UpdateSettings(settings => settings.LastUsedEffectPreset = value.Name);
+                    _settingsService.UpdateSettings(settings => settings.WithEqualizer(eq => eq.WithLastUsedEffectPreset(value.Name)));
                 }
             }
         }
@@ -152,7 +152,7 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
             if (SetProperty(ref _volume, clampedValue))
             {
                 _ = _audioService.SetVolumeAsync(VolumeValue.FromFloat((float)clampedValue));
-                _settingsService.UpdateSettings(settings => settings.Volume = (float)clampedValue);
+                _settingsService.UpdateSettings(settings => settings.WithPlayback(p => p.WithVolume((float)clampedValue)));
             }
         }
     }
@@ -172,7 +172,7 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
                 OnPropertyChanged(nameof(HeaderStatusToolTip));
                 NotifyCurveUpdated();
                 _ = ApplyAudioParameterFromUiAsync(() => _equalizerService.SetEnabledAsync(value));
-                _settingsService.UpdateSettings(settings => settings.IsEqualizerEnabled = value);
+                _settingsService.UpdateSettings(settings => settings.WithEqualizer(eq => eq.WithIsEqualizerEnabled(value)));
             }
         }
     }
@@ -245,12 +245,12 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
         get => _preampDb;
         set
         {
-            float normalized = AppSettings.NormalizeEqualizerPreampDb(value);
+            float normalized = EqualizerSettings.NormalizePreampDb(value);
             if (SetProperty(ref _preampDb, normalized))
             {
                 OnPropertyChanged(nameof(PreampDbText));
                 _ = ApplyAudioParameterFromUiAsync(() => _equalizerService.SetPreampAsync(normalized));
-                _settingsService.UpdateSettings(settings => settings.EqualizerPreampDb = normalized);
+                _settingsService.UpdateSettings(settings => settings.WithEqualizer(eq => eq.WithPreampDb(normalized)));
             }
         }
     }
@@ -270,7 +270,7 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
         {
             if (SetProperty(ref _isAutoGainEnabled, value))
             {
-                _settingsService.UpdateSettings(settings => settings.EnableEqualizerAutoGain = value);
+                _settingsService.UpdateSettings(settings => settings.WithEqualizer(eq => eq.WithEnableAutoGain(value)));
                 if (value)
                 {
                     ApplyAutoGainFromCurrentBands();
@@ -290,7 +290,7 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
             if (SetProperty(ref _isLimiterEnabled, value))
             {
                 _ = ApplyAudioParameterFromUiAsync(() => _equalizerService.SetLimiterEnabledAsync(value));
-                _settingsService.UpdateSettings(settings => settings.EnableEqualizerLimiter = value);
+                _settingsService.UpdateSettings(settings => settings.WithEqualizer(eq => eq.WithEnableLimiter(value)));
             }
         }
     }
@@ -502,7 +502,7 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
         {
             if (SetProperty(ref _isAutoSwitchEnabled, value))
             {
-                _settingsService.UpdateSettings(settings => settings.EnableEqualizerAutoSwitch = value);
+                _settingsService.UpdateSettings(settings => settings.WithEqualizer(eq => eq.WithEnableAutoSwitch(value)));
                 if (!value)
                 {
                     AutoSwitchAppliedPreset = "-";
@@ -601,12 +601,12 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
 
         var initialSettings = settingsService.LoadSettings();
         var initialUiSettings = _uiSettingsService.LoadSettings();
-        _volume = initialSettings.Volume;
-        _isEqualizerEnabled = initialSettings.IsEqualizerEnabled;
-        _preampDb = initialSettings.EqualizerPreampDb;
-        _isAutoGainEnabled = initialSettings.EnableEqualizerAutoGain;
-        _isLimiterEnabled = initialSettings.EnableEqualizerLimiter;
-        _isAutoSwitchEnabled = initialSettings.EnableEqualizerAutoSwitch;
+        _volume = initialSettings.Playback.Volume.Value;
+        _isEqualizerEnabled = initialSettings.Equalizer.IsEqualizerEnabled;
+        _preampDb = initialSettings.Equalizer.PreampGain.Value;
+        _isAutoGainEnabled = initialSettings.Equalizer.EnableAutoGain;
+        _isLimiterEnabled = initialSettings.Equalizer.EnableLimiter;
+        _isAutoSwitchEnabled = initialSettings.Equalizer.EnableAutoSwitch;
         _autoSwitchReasonText = _isAutoSwitchEnabled ? "待機中" : "自動切替 OFF";
         _selectedTab = string.Equals(initialUiSettings.EqualizerSelectedTab, "Curve", StringComparison.OrdinalIgnoreCase)
             ? "Curve"
@@ -1079,7 +1079,7 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
     public async Task LoadPresetsAsync()
     {
         var presets = await _equalizerService.GetPresetsAsync();
-        string? lastUsedPreset = _settingsService.LoadSettings().LastUsedEffectPreset;
+        string? lastUsedPreset = _settingsService.LoadSettings().Equalizer.LastUsedEffectPreset;
         RunOnUiThread(() =>
         {
             Presets.Clear();
@@ -1346,7 +1346,7 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
             OnPropertyChanged(nameof(SelectedPreset));
             OnPropertyChanged(nameof(HeaderStatusToolTip));
             NotifyDeletePresetStateChanged();
-            _settingsService.UpdateSettings(settings => settings.LastUsedEffectPreset = first.Preset.Name);
+            _settingsService.UpdateSettings(settings => settings.WithEqualizer(eq => eq.WithLastUsedEffectPreset(first.Preset.Name)));
         });
         await ApplyPresetAsync(first.Preset, first.PreampDb);
         _toastService?.ShowSuccess($"{importedList.Count} 件のプリセットをインポートしました");
@@ -1396,7 +1396,7 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
             OnPropertyChanged(nameof(SelectedPreset));
             OnPropertyChanged(nameof(HeaderStatusToolTip));
             NotifyDeletePresetStateChanged();
-            _settingsService.UpdateSettings(settings => settings.LastUsedEffectPreset = parsed.Preset.Name);
+            _settingsService.UpdateSettings(settings => settings.WithEqualizer(eq => eq.WithLastUsedEffectPreset(parsed.Preset.Name)));
 
             _isApplyingPreset = true;
             try
@@ -1418,13 +1418,13 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
             if (parsed.PreampDb.HasValue)
             {
                 // サービス層で DSP へ適用済みのため、UI プロパティと設定永続化のみ同期して二重適用を防ぐ
-                float normalized = AppSettings.NormalizeEqualizerPreampDb(parsed.PreampDb.Value);
+                float normalized = EqualizerSettings.NormalizePreampDb(parsed.PreampDb.Value);
                 if (SetProperty(ref _preampDb, normalized, nameof(PreampDb)))
                 {
                     OnPropertyChanged(nameof(PreampDbText));
                 }
 
-                _settingsService.UpdateSettings(settings => settings.EqualizerPreampDb = normalized);
+                _settingsService.UpdateSettings(settings => settings.WithEqualizer(eq => eq.WithPreampDb(normalized)));
             }
             else if (_isAutoGainEnabled)
             {
@@ -1513,9 +1513,9 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
             knownTags,
             knownGenres,
             knownDevices,
-            settings.EqualizerTagPresetMappings,
-            settings.EqualizerGenrePresetMappings,
-            settings.EqualizerDevicePresetMappings);
+            settings.Equalizer.TagPresetMappings,
+            settings.Equalizer.GenrePresetMappings,
+            settings.Equalizer.DevicePresetMappings);
 
         if (System.Windows.Application.Current?.MainWindow != null)
         {
@@ -1527,12 +1527,10 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
             return;
         }
 
-        _settingsService.UpdateSettings(s =>
-        {
-            s.EqualizerTagPresetMappings = dialog.TagMappings;
-            s.EqualizerGenrePresetMappings = dialog.GenreMappings;
-            s.EqualizerDevicePresetMappings = dialog.DeviceMappings;
-        });
+        _settingsService.UpdateSettings(s => s.WithEqualizer(eq => eq
+            .WithTagPresetMappings(dialog.TagMappings)
+            .WithGenrePresetMappings(dialog.GenreMappings)
+            .WithDevicePresetMappings(dialog.DeviceMappings)));
 
         if (_autoSwitchService != null)
         {
@@ -1655,7 +1653,7 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
                 OnPropertyChanged(nameof(HeaderStatusToolTip));
             }
 
-            float normalizedPreamp = AppSettings.NormalizeEqualizerPreampDb(domainEvent.PreampDb);
+            float normalizedPreamp = EqualizerSettings.NormalizePreampDb(domainEvent.PreampDb);
             if (!EqualityComparer<float>.Default.Equals(_preampDb, normalizedPreamp))
             {
                 _preampDb = normalizedPreamp;

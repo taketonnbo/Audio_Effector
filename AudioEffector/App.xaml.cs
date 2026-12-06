@@ -100,27 +100,27 @@ public partial class App : System.Windows.Application
         // テーマ設定・ログ出力設定・データ保存先ディレクトリの適用（各 ViewModel 解決前に確定させる）
         // ※settings.json および ui_settings.json は既定ディレクトリ固定のため、UpdateDataDirectory 実行前に解決・読み込みする
         var settingsService = ServiceProvider.GetRequiredService<ISettingsService>();
-        var settings = settingsService.LoadSettings();
+        var systemSettings = settingsService.LoadSystemSettings();
         var uiSettingsService = ServiceProvider.GetRequiredService<IUiSettingsService>();
         var uiSettings = uiSettingsService.LoadSettings();
 
         var logConfigurationManager = ServiceProvider.GetRequiredService<ILogConfigurationManager>();
-        var logApplyResult = logConfigurationManager.ApplyConfiguration(settings.LogLevel, settings.LogDirectoryPath);
+        var logApplyResult = logConfigurationManager.ApplyConfiguration(systemSettings.LogLevel, systemSettings.LogDirectoryPath);
         if (logApplyResult.UsedFallbackDirectory && !string.IsNullOrWhiteSpace(logApplyResult.WarningMessage))
         {
             Logger.Warn(logApplyResult.WarningMessage);
         }
 
-        if (!string.IsNullOrWhiteSpace(settings.DataDirectoryPath))
+        if (!string.IsNullOrWhiteSpace(systemSettings.DataDirectoryPath))
         {
             var dataDirectoryProvider = ServiceProvider.GetRequiredService<IDataDirectoryProvider>();
             try
             {
-                dataDirectoryProvider.UpdateDataDirectory(settings.DataDirectoryPath);
+                dataDirectoryProvider.UpdateDataDirectory(systemSettings.DataDirectoryPath);
             }
             catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException or NotSupportedException or ArgumentException)
             {
-                Logger.Warn(ex, "設定されたデータ保存先ディレクトリ ({0}) を利用できないため、既定ディレクトリへフォールバックします。", settings.DataDirectoryPath);
+                Logger.Warn(ex, "設定されたデータ保存先ディレクトリ ({0}) を利用できないため、既定ディレクトリへフォールバックします。", systemSettings.DataDirectoryPath);
             }
         }
 

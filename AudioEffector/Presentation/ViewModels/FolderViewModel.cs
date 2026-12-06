@@ -299,7 +299,7 @@ public class FolderViewModel : ViewModelBase, IDisposable
             ?? DefaultFileSystemService.Instance;
 
         var initialSettings = _settingsService.LoadSettings();
-        _currentFolderPath = QuickAccessFolderEntry.NormalizeFolderPath(initialSettings?.LastLibraryPath);
+        _currentFolderPath = QuickAccessFolderEntry.NormalizeFolderPath(initialSettings?.Library.LastLibraryPath?.Value);
         LoadFolderCollections(initialSettings);
 
         if (_libraryViewModel != null)
@@ -637,9 +637,9 @@ public class FolderViewModel : ViewModelBase, IDisposable
     private void LoadFolderCollections(AppSettings? settings)
     {
         QuickAccessFolders.Clear();
-        if (settings?.QuickAccessFolders is not null)
+        if (settings?.Library.QuickAccessFolders is not null)
         {
-            foreach (var entry in settings.QuickAccessFolders)
+            foreach (var entry in settings.Library.QuickAccessFolders)
             {
                 if (entry is null)
                 {
@@ -661,9 +661,9 @@ public class FolderViewModel : ViewModelBase, IDisposable
         }
 
         RecentScannedFolders.Clear();
-        if (settings?.RecentScannedFolders is not null)
+        if (settings?.Library.RecentScannedFolders is not null)
         {
-            foreach (var entry in settings.RecentScannedFolders)
+            foreach (var entry in settings.Library.RecentScannedFolders)
             {
                 if (entry is null)
                 {
@@ -738,21 +738,17 @@ public class FolderViewModel : ViewModelBase, IDisposable
                     isPinned: QuickAccessFolders.Any(q => ArePathsEqual(q.Path, normalizedPath))));
             }
 
-            while (RecentScannedFolders.Count > AppSettings.MaxRecentScannedFolders)
+            while (RecentScannedFolders.Count > LibrarySettings.MaxRecentScannedFolders)
             {
                 RecentScannedFolders.RemoveAt(RecentScannedFolders.Count - 1);
             }
 
             List<RecentScannedFolderEntry> snapshot = RecentScannedFolders.Select(item => item.ToEntity()).ToList();
-            _settingsService.UpdateSettings(settings =>
+            _settingsService.UpdateSettings(settings => settings.WithLibrary(library =>
             {
-                if (persistLastLibraryPath)
-                {
-                    settings.LastLibraryPath = normalizedPath;
-                }
-
-                settings.RecentScannedFolders = snapshot;
-            });
+                LibrarySettings updated = library.WithRecentScannedFolders(snapshot);
+                return persistLastLibraryPath ? updated.WithLastLibraryPath(normalizedPath) : updated;
+            }));
 
             OnPropertyChanged(nameof(HasRecentScannedFolders));
             UpdateFolderItemStates();
@@ -763,20 +759,20 @@ public class FolderViewModel : ViewModelBase, IDisposable
     private void PersistSelectedFolderPath(string selectedPath)
     {
         string normalized = QuickAccessFolderEntry.NormalizeFolderPath(selectedPath);
-        _settingsService.UpdateSettings(settings => settings.LastLibraryPath = normalized);
+        _settingsService.UpdateSettings(settings => settings.WithLibrary(library => library.WithLastLibraryPath(normalized)));
         CurrentFolderPath = normalized;
     }
 
     private void PersistQuickAccessFolders()
     {
         List<QuickAccessFolderEntry> snapshot = QuickAccessFolders.Select(item => item.ToEntity()).ToList();
-        _settingsService.UpdateSettings(settings => settings.QuickAccessFolders = snapshot);
+        _settingsService.UpdateSettings(settings => settings.WithLibrary(library => library.WithQuickAccessFolders(snapshot)));
     }
 
     private void PersistRecentScannedFolders()
     {
         List<RecentScannedFolderEntry> snapshot = RecentScannedFolders.Select(item => item.ToEntity()).ToList();
-        _settingsService.UpdateSettings(settings => settings.RecentScannedFolders = snapshot);
+        _settingsService.UpdateSettings(settings => settings.WithLibrary(library => library.WithRecentScannedFolders(snapshot)));
     }
 
     private void ExecuteFolderScan(string folderPath, bool persistLastLibraryPath = false)

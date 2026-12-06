@@ -10,6 +10,7 @@ using System.Windows.Media;
 using System.Windows.Threading;
 using AudioEffector.Application.ApplicationServices;
 using AudioEffector.Application.Common;
+using AudioEffector.Application.Settings;
 using AudioEffector.Domain.Entities;
 using AudioEffector.Domain.Enums;
 using AudioEffector.Domain.ValueObjects;
@@ -69,6 +70,7 @@ public class SettingsViewModel : ViewModelBase
     private readonly string _defaultDataDirectoryFallback;
     private readonly string _defaultLogDirectoryFallback;
     private AppSettings _appSettings;
+    private SystemAppSettings _systemSettings;
     private UiSettings _uiSettings;
     private TabBackgroundTargetItem _selectedTabBackgroundTarget;
     private ImageSource? _tabBackgroundPreviewImageSource;
@@ -200,14 +202,14 @@ public class SettingsViewModel : ViewModelBase
     /// </summary>
     public bool AutoStart
     {
-        get => _appSettings.AutoStart;
+        get => _systemSettings.AutoStart;
         set
         {
-            if (_appSettings.AutoStart != value)
+            if (_systemSettings.AutoStart != value)
             {
-                _appSettings.AutoStart = value;
+                _systemSettings = _systemSettings.WithAutoStart(value);
                 OnPropertyChanged();
-                _settingsService.UpdateSettings(settings => settings.AutoStart = value);
+                _settingsService.UpdateSystemSettings(settings => settings.WithAutoStart(value));
                 (_startupManager ?? App.ServiceProvider?.GetService<IStartupManager>())?.SetAutoStart(value);
             }
         }
@@ -218,14 +220,14 @@ public class SettingsViewModel : ViewModelBase
     /// </summary>
     public bool StartMinimized
     {
-        get => _appSettings.StartMinimized;
+        get => _systemSettings.StartMinimized;
         set
         {
-            if (_appSettings.StartMinimized != value)
+            if (_systemSettings.StartMinimized != value)
             {
-                _appSettings.StartMinimized = value;
+                _systemSettings = _systemSettings.WithStartMinimized(value);
                 OnPropertyChanged();
-                _settingsService.UpdateSettings(settings => settings.StartMinimized = value);
+                _settingsService.UpdateSystemSettings(settings => settings.WithStartMinimized(value));
             }
         }
     }
@@ -244,7 +246,7 @@ public class SettingsViewModel : ViewModelBase
     /// </summary>
     public string SelectedMcpLaunchMode
     {
-        get => _appSettings.McpDefaultLaunchMode == McpLaunchMode.Normal
+        get => _systemSettings.McpDefaultLaunchMode == McpLaunchMode.Normal
             ? AvailableMcpLaunchModes[1]
             : AvailableMcpLaunchModes[0];
         set
@@ -253,11 +255,11 @@ public class SettingsViewModel : ViewModelBase
                 ? McpLaunchMode.Normal
                 : McpLaunchMode.MiniPlayer;
 
-            if (_appSettings.McpDefaultLaunchMode != newValue)
+            if (_systemSettings.McpDefaultLaunchMode != newValue)
             {
-                _appSettings.McpDefaultLaunchMode = newValue;
+                _systemSettings = _systemSettings.WithMcpDefaultLaunchMode(newValue);
                 OnPropertyChanged();
-                _settingsService.UpdateSettings(settings => settings.McpDefaultLaunchMode = newValue);
+                _settingsService.UpdateSystemSettings(settings => settings.WithMcpDefaultLaunchMode(newValue));
             }
         }
     }
@@ -400,17 +402,17 @@ public class SettingsViewModel : ViewModelBase
     /// </summary>
     public float MasterVolume
     {
-        get => _appSettings.Volume;
+        get => _appSettings.Playback.Volume.Value;
         set
         {
-            if (Math.Abs(_appSettings.Volume - value) > 0.001f)
+            if (Math.Abs(_appSettings.Playback.Volume.Value - value) > 0.001f)
             {
-                _appSettings.Volume = value;
+                _appSettings = _appSettings.WithPlayback(p => p.WithVolume(value));
                 OnPropertyChanged();
-                _settingsService.UpdateSettings(settings => settings.Volume = value);
+                _settingsService.UpdateSettings(settings => settings.WithPlayback(p => p.WithVolume(value)));
                 if (_audioService != null)
                 {
-                    _audioService.Volume = value;
+                    _audioService.Volume = _appSettings.Playback.Volume.Value;
                 }
             }
         }
@@ -421,14 +423,14 @@ public class SettingsViewModel : ViewModelBase
     /// </summary>
     public bool EnableNormalize
     {
-        get => _appSettings.EnableNormalize;
+        get => _appSettings.Playback.EnableNormalize;
         set
         {
-            if (_appSettings.EnableNormalize != value)
+            if (_appSettings.Playback.EnableNormalize != value)
             {
-                _appSettings.EnableNormalize = value;
+                _appSettings = _appSettings.WithPlayback(p => p.WithEnableNormalize(value));
                 OnPropertyChanged();
-                _settingsService.UpdateSettings(settings => settings.EnableNormalize = value);
+                _settingsService.UpdateSettings(settings => settings.WithPlayback(p => p.WithEnableNormalize(value)));
             }
         }
     }
@@ -438,14 +440,14 @@ public class SettingsViewModel : ViewModelBase
     /// </summary>
     public bool AutoPlayNextAlbum
     {
-        get => _appSettings.AutoPlayNextAlbum;
+        get => _appSettings.Playback.AutoPlayNextAlbum;
         set
         {
-            if (_appSettings.AutoPlayNextAlbum != value)
+            if (_appSettings.Playback.AutoPlayNextAlbum != value)
             {
-                _appSettings.AutoPlayNextAlbum = value;
+                _appSettings = _appSettings.WithPlayback(p => p.WithAutoPlayNextAlbum(value));
                 OnPropertyChanged();
-                _settingsService.UpdateSettings(settings => settings.AutoPlayNextAlbum = value);
+                _settingsService.UpdateSettings(settings => settings.WithPlayback(p => p.WithAutoPlayNextAlbum(value)));
                 AutoPlayNextAlbumChanged?.Invoke(value);
             }
         }
@@ -456,17 +458,17 @@ public class SettingsViewModel : ViewModelBase
     /// </summary>
     public double LrcDefaultOffsetSeconds
     {
-        get => _appSettings.LrcDefaultOffsetSeconds;
+        get => _appSettings.LrcGeneration.DefaultOffsetSeconds;
         set
         {
-            double normalized = AppSettings.NormalizeLrcDefaultOffsetSeconds(value);
-            if (Math.Abs(_appSettings.LrcDefaultOffsetSeconds - normalized) > 0.0001)
+            double normalized = LrcGenerationSettings.NormalizeDefaultOffsetSeconds(value);
+            if (Math.Abs(_appSettings.LrcGeneration.DefaultOffsetSeconds - normalized) > 0.0001)
             {
-                _appSettings.LrcDefaultOffsetSeconds = normalized;
+                _appSettings = _appSettings.WithLrcGeneration(lrc => lrc.WithDefaultOffsetSeconds(normalized));
                 OnPropertyChanged();
                 OnPropertyChanged(nameof(LrcDefaultOffsetDisplayText));
                 OnPropertyChanged(nameof(CanResetLrcDefaultOffset));
-                _settingsService.UpdateSettings(settings => settings.LrcDefaultOffsetSeconds = normalized);
+                _settingsService.UpdateSettings(settings => settings.WithLrcGeneration(lrc => lrc.WithDefaultOffsetSeconds(normalized)));
                 CommandManager.InvalidateRequerySuggested();
             }
         }
@@ -480,7 +482,7 @@ public class SettingsViewModel : ViewModelBase
     /// <summary>
     /// LRC 自動生成デフォルトオフセットを 0.0s へリセット可能かどうかを取得します
     /// </summary>
-    public bool CanResetLrcDefaultOffset => Math.Abs(_appSettings.LrcDefaultOffsetSeconds) > 0.0001;
+    public bool CanResetLrcDefaultOffset => Math.Abs(_appSettings.LrcGeneration.DefaultOffsetSeconds) > 0.0001;
 
     /// <summary>
     /// LRC 自動生成デフォルトオフセットを指定秒数だけ増減するコマンドを取得します
@@ -497,14 +499,14 @@ public class SettingsViewModel : ViewModelBase
     /// </summary>
     public bool DetectMetadataChangesOnRescan
     {
-        get => _appSettings.DetectMetadataChangesOnRescan;
+        get => _appSettings.Library.DetectMetadataChangesOnRescan;
         set
         {
-            if (_appSettings.DetectMetadataChangesOnRescan != value)
+            if (_appSettings.Library.DetectMetadataChangesOnRescan != value)
             {
-                _appSettings.DetectMetadataChangesOnRescan = value;
+                _appSettings = _appSettings.WithLibrary(library => library.WithDetectMetadataChangesOnRescan(value));
                 OnPropertyChanged();
-                _settingsService.UpdateSettings(settings => settings.DetectMetadataChangesOnRescan = value);
+                _settingsService.UpdateSettings(settings => settings.WithLibrary(library => library.WithDetectMetadataChangesOnRescan(value)));
             }
         }
     }
@@ -554,13 +556,13 @@ public class SettingsViewModel : ViewModelBase
     /// </summary>
     public ShuffleMode SelectedShuffleMode
     {
-        get => _appSettings.ShuffleSettings.Mode;
+        get => _appSettings.Playback.ShuffleSettings.Mode;
         set
         {
             ShuffleMode normalized = Enum.IsDefined(value) ? value : ShuffleMode.FullCycle;
-            if (_appSettings.ShuffleSettings.Mode != normalized)
+            if (_appSettings.Playback.ShuffleSettings.Mode != normalized)
             {
-                _appSettings.ShuffleSettings = _appSettings.ShuffleSettings.WithMode(normalized);
+                _appSettings = _appSettings.WithPlayback(p => p.WithShuffleSettings(p.ShuffleSettings.WithMode(normalized)));
                 OnPropertyChanged();
                 OnPropertyChanged(nameof(ShuffleModeDescription));
                 OnPropertyChanged(nameof(CanResetShuffleSettings));
@@ -573,7 +575,7 @@ public class SettingsViewModel : ViewModelBase
     /// <summary>
     /// 現在選択中のシャッフル方式に関する補足説明テキストを取得します
     /// </summary>
-    public string ShuffleModeDescription => _appSettings.ShuffleSettings.Mode switch
+    public string ShuffleModeDescription => _appSettings.Playback.ShuffleSettings.Mode switch
     {
         ShuffleMode.Probabilistic => "重み・連続性スコアに応じて毎曲確率抽選します（2曲以上では同一曲の即連続を回避）。リピート ON 時は途切れず再生し続けます。",
         _ => "すべての未再生曲を重複なく 1 回ずつ再生してから次サイクルへ進みます。スライダー設定に応じて並び順の傾向を調整します。"
@@ -584,13 +586,13 @@ public class SettingsViewModel : ViewModelBase
     /// </summary>
     public double ShuffleArtistAffinity
     {
-        get => _appSettings.ShuffleSettings.ArtistAffinity;
+        get => _appSettings.Playback.ShuffleSettings.ArtistAffinity;
         set
         {
             double normalized = NormalizeShuffleSliderValue(value);
-            if (!normalized.Equals(_appSettings.ShuffleSettings.ArtistAffinity))
+            if (!normalized.Equals(_appSettings.Playback.ShuffleSettings.ArtistAffinity))
             {
-                _appSettings.ShuffleSettings = _appSettings.ShuffleSettings.WithArtistAffinity(normalized);
+                _appSettings = _appSettings.WithPlayback(p => p.WithShuffleSettings(p.ShuffleSettings.WithArtistAffinity(normalized)));
                 OnPropertyChanged();
                 OnPropertyChanged(nameof(ShuffleArtistAffinityDisplayText));
                 OnPropertyChanged(nameof(CanResetShuffleSettings));
@@ -604,7 +606,7 @@ public class SettingsViewModel : ViewModelBase
     /// アーティスト連続性・分散パラメータの表示テキストを取得します
     /// </summary>
     public string ShuffleArtistAffinityDisplayText => FormatAffinityDisplayText(
-        _appSettings.ShuffleSettings.ArtistAffinity,
+        _appSettings.Playback.ShuffleSettings.ArtistAffinity,
         strongNegative: "強く分散",
         mildNegative: "やや分散",
         neutral: "標準",
@@ -616,13 +618,13 @@ public class SettingsViewModel : ViewModelBase
     /// </summary>
     public double ShuffleAlbumAffinity
     {
-        get => _appSettings.ShuffleSettings.AlbumAffinity;
+        get => _appSettings.Playback.ShuffleSettings.AlbumAffinity;
         set
         {
             double normalized = NormalizeShuffleSliderValue(value);
-            if (!normalized.Equals(_appSettings.ShuffleSettings.AlbumAffinity))
+            if (!normalized.Equals(_appSettings.Playback.ShuffleSettings.AlbumAffinity))
             {
-                _appSettings.ShuffleSettings = _appSettings.ShuffleSettings.WithAlbumAffinity(normalized);
+                _appSettings = _appSettings.WithPlayback(p => p.WithShuffleSettings(p.ShuffleSettings.WithAlbumAffinity(normalized)));
                 OnPropertyChanged();
                 OnPropertyChanged(nameof(ShuffleAlbumAffinityDisplayText));
                 OnPropertyChanged(nameof(CanResetShuffleSettings));
@@ -636,7 +638,7 @@ public class SettingsViewModel : ViewModelBase
     /// アルバム連続性・分散パラメータの表示テキストを取得します
     /// </summary>
     public string ShuffleAlbumAffinityDisplayText => FormatAffinityDisplayText(
-        _appSettings.ShuffleSettings.AlbumAffinity,
+        _appSettings.Playback.ShuffleSettings.AlbumAffinity,
         strongNegative: "強く分散",
         mildNegative: "やや分散",
         neutral: "標準",
@@ -648,13 +650,13 @@ public class SettingsViewModel : ViewModelBase
     /// </summary>
     public double ShuffleYearAffinity
     {
-        get => _appSettings.ShuffleSettings.YearAffinity;
+        get => _appSettings.Playback.ShuffleSettings.YearAffinity;
         set
         {
             double normalized = NormalizeShuffleSliderValue(value);
-            if (!normalized.Equals(_appSettings.ShuffleSettings.YearAffinity))
+            if (!normalized.Equals(_appSettings.Playback.ShuffleSettings.YearAffinity))
             {
-                _appSettings.ShuffleSettings = _appSettings.ShuffleSettings.WithYearAffinity(normalized);
+                _appSettings = _appSettings.WithPlayback(p => p.WithShuffleSettings(p.ShuffleSettings.WithYearAffinity(normalized)));
                 OnPropertyChanged();
                 OnPropertyChanged(nameof(ShuffleYearAffinityDisplayText));
                 OnPropertyChanged(nameof(CanResetShuffleSettings));
@@ -668,7 +670,7 @@ public class SettingsViewModel : ViewModelBase
     /// 年代連続性・分散パラメータの表示テキストを取得します
     /// </summary>
     public string ShuffleYearAffinityDisplayText => FormatAffinityDisplayText(
-        _appSettings.ShuffleSettings.YearAffinity,
+        _appSettings.Playback.ShuffleSettings.YearAffinity,
         strongNegative: "年代を強く分散",
         mildNegative: "年代をやや分散",
         neutral: "標準",
@@ -680,13 +682,13 @@ public class SettingsViewModel : ViewModelBase
     /// </summary>
     public double ShufflePlayCountBalance
     {
-        get => _appSettings.ShuffleSettings.PlayCountBalance;
+        get => _appSettings.Playback.ShuffleSettings.PlayCountBalance;
         set
         {
             double normalized = NormalizeShuffleSliderValue(value);
-            if (!normalized.Equals(_appSettings.ShuffleSettings.PlayCountBalance))
+            if (!normalized.Equals(_appSettings.Playback.ShuffleSettings.PlayCountBalance))
             {
-                _appSettings.ShuffleSettings = _appSettings.ShuffleSettings.WithPlayCountBalance(normalized);
+                _appSettings = _appSettings.WithPlayback(p => p.WithShuffleSettings(p.ShuffleSettings.WithPlayCountBalance(normalized)));
                 OnPropertyChanged();
                 OnPropertyChanged(nameof(ShufflePlayCountBalanceDisplayText));
                 OnPropertyChanged(nameof(CanResetShuffleSettings));
@@ -700,7 +702,7 @@ public class SettingsViewModel : ViewModelBase
     /// 再生回数バランスパラメータの表示テキストを取得します
     /// </summary>
     public string ShufflePlayCountBalanceDisplayText => FormatAffinityDisplayText(
-        _appSettings.ShuffleSettings.PlayCountBalance,
+        _appSettings.Playback.ShuffleSettings.PlayCountBalance,
         strongNegative: "未再生・少なめ優先",
         mildNegative: "やや少なめ優先",
         neutral: "均等",
@@ -710,7 +712,7 @@ public class SettingsViewModel : ViewModelBase
     /// <summary>
     /// シャッフル再生設定が既定値から変更されておりリセット可能かどうかを取得します
     /// </summary>
-    public bool CanResetShuffleSettings => !_appSettings.ShuffleSettings.IsDefault;
+    public bool CanResetShuffleSettings => !_appSettings.Playback.ShuffleSettings.IsDefault;
 
     /// <summary>
     /// シャッフル再生設定を既定値（一巡保証・全スライダー 0.0）へ戻すコマンドを取得します
@@ -753,21 +755,21 @@ public class SettingsViewModel : ViewModelBase
     /// </summary>
     public AudioOutputMode SelectedAudioOutputMode
     {
-        get => _appSettings.AudioOutputMode;
+        get => _appSettings.Playback.AudioOutputMode;
         set
         {
-            if (_appSettings.AudioOutputMode != value)
+            if (_appSettings.Playback.AudioOutputMode != value)
             {
-                _appSettings.AudioOutputMode = value;
+                _appSettings = _appSettings.WithPlayback(p => p.WithAudioOutputMode(value));
                 OnPropertyChanged();
                 OnPropertyChanged(nameof(IsWasapiExclusiveSelected));
                 OnPropertyChanged(nameof(IsDoPModeAvailable));
                 OnPropertyChanged(nameof(OutputModeNoticeText));
-                _settingsService.UpdateSettings(settings => settings.AudioOutputMode = value);
+                _settingsService.UpdateSettings(settings => settings.WithPlayback(p => p.WithAudioOutputMode(value)));
                 _audioService?.UpdateAudioOutputSettings(
-                    _appSettings.AudioOutputMode,
-                    _appSettings.FollowSourceSampleRate,
-                    _appSettings.DsdOutputMode);
+                    _appSettings.Playback.AudioOutputMode,
+                    _appSettings.Playback.FollowSourceSampleRate,
+                    _appSettings.Playback.DsdOutputMode);
             }
         }
     }
@@ -775,26 +777,26 @@ public class SettingsViewModel : ViewModelBase
     /// <summary>
     /// WASAPI 排他モードが選択されているかどうかを取得します
     /// </summary>
-    public bool IsWasapiExclusiveSelected => _appSettings.AudioOutputMode == AudioOutputMode.WasapiExclusive;
+    public bool IsWasapiExclusiveSelected => _appSettings.Playback.AudioOutputMode == AudioOutputMode.WasapiExclusive;
 
     /// <summary>
     /// 楽曲本来のサンプリングレートへ自動追従し不要なリサンプリングをバイパスするかどうかを取得または設定します
     /// </summary>
     public bool FollowSourceSampleRate
     {
-        get => _appSettings.FollowSourceSampleRate;
+        get => _appSettings.Playback.FollowSourceSampleRate;
         set
         {
-            if (_appSettings.FollowSourceSampleRate != value)
+            if (_appSettings.Playback.FollowSourceSampleRate != value)
             {
-                _appSettings.FollowSourceSampleRate = value;
+                _appSettings = _appSettings.WithPlayback(p => p.WithFollowSourceSampleRate(value));
                 OnPropertyChanged();
                 OnPropertyChanged(nameof(IsManualSampleRateEnabled));
-                _settingsService.UpdateSettings(settings => settings.FollowSourceSampleRate = value);
+                _settingsService.UpdateSettings(settings => settings.WithPlayback(p => p.WithFollowSourceSampleRate(value)));
                 _audioService?.UpdateAudioOutputSettings(
-                    _appSettings.AudioOutputMode,
-                    _appSettings.FollowSourceSampleRate,
-                    _appSettings.DsdOutputMode);
+                    _appSettings.Playback.AudioOutputMode,
+                    _appSettings.Playback.FollowSourceSampleRate,
+                    _appSettings.Playback.DsdOutputMode);
             }
         }
     }
@@ -802,26 +804,26 @@ public class SettingsViewModel : ViewModelBase
     /// <summary>
     /// 手動サンプリングレート選択コンボボックスが操作可能かどうかを取得します（自動追従 OFF 時のみ有効）
     /// </summary>
-    public bool IsManualSampleRateEnabled => !_appSettings.FollowSourceSampleRate;
+    public bool IsManualSampleRateEnabled => !_appSettings.Playback.FollowSourceSampleRate;
 
     /// <summary>
     /// 選択されている DSD 出力方式を取得または設定します
     /// </summary>
     public DsdOutputMode SelectedDsdOutputMode
     {
-        get => _appSettings.DsdOutputMode;
+        get => _appSettings.Playback.DsdOutputMode;
         set
         {
-            if (_appSettings.DsdOutputMode != value)
+            if (_appSettings.Playback.DsdOutputMode != value)
             {
-                _appSettings.DsdOutputMode = value;
+                _appSettings = _appSettings.WithPlayback(p => p.WithDsdOutputMode(value));
                 OnPropertyChanged();
                 OnPropertyChanged(nameof(OutputModeNoticeText));
-                _settingsService.UpdateSettings(settings => settings.DsdOutputMode = value);
+                _settingsService.UpdateSettings(settings => settings.WithPlayback(p => p.WithDsdOutputMode(value)));
                 _audioService?.UpdateAudioOutputSettings(
-                    _appSettings.AudioOutputMode,
-                    _appSettings.FollowSourceSampleRate,
-                    _appSettings.DsdOutputMode);
+                    _appSettings.Playback.AudioOutputMode,
+                    _appSettings.Playback.FollowSourceSampleRate,
+                    _appSettings.Playback.DsdOutputMode);
             }
         }
     }
@@ -829,7 +831,7 @@ public class SettingsViewModel : ViewModelBase
     /// <summary>
     /// DoP 出力が有効化可能な状態（WASAPI 排他モード選択中）かどうかを取得します
     /// </summary>
-    public bool IsDoPModeAvailable => _appSettings.AudioOutputMode == AudioOutputMode.WasapiExclusive;
+    public bool IsDoPModeAvailable => _appSettings.Playback.AudioOutputMode == AudioOutputMode.WasapiExclusive;
 
     /// <summary>
     /// 現在の出力モード・DSD 出力方式に応じた注意事項およびフォールバック案内テキストを取得します
@@ -838,19 +840,19 @@ public class SettingsViewModel : ViewModelBase
     {
         get
         {
-            if (_appSettings.AudioOutputMode == AudioOutputMode.WasapiExclusive)
+            if (_appSettings.Playback.AudioOutputMode == AudioOutputMode.WasapiExclusive)
             {
-                return _appSettings.DsdOutputMode == DsdOutputMode.DoP
+                return _appSettings.Playback.DsdOutputMode == DsdOutputMode.DoP
                     ? "※ WASAPI 排他モード再生中は他アプリの音声が停止します。DoP 出力時は EQ・ソフト音量・ノーマライズが自動バイパスされ、非対応デバイスでは自動的に PCM 変換へフォールバックします。"
                     : "※ WASAPI 排他モード再生中は他アプリの音声が停止します。デバイスが非対応・占有中の場合は自動的に共有モードへフォールバックします。";
             }
 
-            if (_appSettings.DsdOutputMode == DsdOutputMode.DoP)
+            if (_appSettings.Playback.DsdOutputMode == DsdOutputMode.DoP)
             {
                 return "※ DoP 出力は WASAPI 排他モード選択時のみ有効です。現在の出力モードでは自動的にリアルタイム PCM 変換で再生されます。";
             }
 
-            if (_appSettings.AudioOutputMode == AudioOutputMode.WaveOut)
+            if (_appSettings.Playback.AudioOutputMode == AudioOutputMode.WaveOut)
             {
                 return "※ WaveOut 互換モードで出力します。他アプリと音声を共存しつつ、10 バンド EQ・スペクトラムアナライザを利用できます。";
             }
@@ -864,15 +866,15 @@ public class SettingsViewModel : ViewModelBase
     /// </summary>
     public int SelectedSampleRate
     {
-        get => _appSettings.SampleRate;
+        get => _appSettings.Playback.SampleRate;
         set
         {
-            if (_appSettings.SampleRate != value)
+            if (_appSettings.Playback.SampleRate != value)
             {
-                _appSettings.SampleRate = value;
+                _appSettings = _appSettings.WithPlayback(p => p.WithSampleRate(value));
                 OnPropertyChanged();
-                _settingsService.UpdateSettings(settings => settings.SampleRate = value);
-                _audioService?.UpdateAudioProperties(_appSettings.SampleRate, _appSettings.AudioBufferSizeMs);
+                _settingsService.UpdateSettings(settings => settings.WithPlayback(p => p.WithSampleRate(value)));
+                _audioService?.UpdateAudioProperties(_appSettings.Playback.SampleRate, _appSettings.Playback.AudioBufferSizeMs);
             }
         }
     }
@@ -882,15 +884,15 @@ public class SettingsViewModel : ViewModelBase
     /// </summary>
     public int SelectedBufferSize
     {
-        get => _appSettings.AudioBufferSizeMs;
+        get => _appSettings.Playback.AudioBufferSizeMs;
         set
         {
-            if (_appSettings.AudioBufferSizeMs != value)
+            if (_appSettings.Playback.AudioBufferSizeMs != value)
             {
-                _appSettings.AudioBufferSizeMs = value;
+                _appSettings = _appSettings.WithPlayback(p => p.WithAudioBufferSizeMs(value));
                 OnPropertyChanged();
-                _settingsService.UpdateSettings(settings => settings.AudioBufferSizeMs = value);
-                _audioService?.UpdateAudioProperties(_appSettings.SampleRate, _appSettings.AudioBufferSizeMs);
+                _settingsService.UpdateSettings(settings => settings.WithPlayback(p => p.WithAudioBufferSizeMs(value)));
+                _audioService?.UpdateAudioProperties(_appSettings.Playback.SampleRate, _appSettings.Playback.AudioBufferSizeMs);
             }
         }
     }
@@ -900,14 +902,14 @@ public class SettingsViewModel : ViewModelBase
     /// </summary>
     public bool ConvertMp4ToM4a
     {
-        get => _appSettings.ConvertMp4ToM4a;
+        get => _appSettings.DeviceTransfer.ConvertMp4ToM4a;
         set
         {
-            if (_appSettings.ConvertMp4ToM4a != value)
+            if (_appSettings.DeviceTransfer.ConvertMp4ToM4a != value)
             {
-                _appSettings.ConvertMp4ToM4a = value;
+                _appSettings = _appSettings.WithDeviceTransfer(t => t.WithConvertMp4ToM4a(value));
                 OnPropertyChanged();
-                _settingsService.UpdateSettings(settings => settings.ConvertMp4ToM4a = value);
+                _settingsService.UpdateSettings(settings => settings.WithDeviceTransfer(t => t.WithConvertMp4ToM4a(value)));
             }
         }
     }
@@ -917,14 +919,14 @@ public class SettingsViewModel : ViewModelBase
     /// </summary>
     public bool ConvertFlacToMp3
     {
-        get => _appSettings.ConvertFlacToMp3;
+        get => _appSettings.DeviceTransfer.ConvertFlacToMp3;
         set
         {
-            if (_appSettings.ConvertFlacToMp3 != value)
+            if (_appSettings.DeviceTransfer.ConvertFlacToMp3 != value)
             {
-                _appSettings.ConvertFlacToMp3 = value;
+                _appSettings = _appSettings.WithDeviceTransfer(t => t.WithConvertFlacToMp3(value));
                 OnPropertyChanged();
-                _settingsService.UpdateSettings(settings => settings.ConvertFlacToMp3 = value);
+                _settingsService.UpdateSettings(settings => settings.WithDeviceTransfer(t => t.WithConvertFlacToMp3(value)));
             }
         }
     }
@@ -934,14 +936,14 @@ public class SettingsViewModel : ViewModelBase
     /// </summary>
     public bool TransferManualLrcFiles
     {
-        get => _appSettings.TransferManualLrcFiles;
+        get => _appSettings.DeviceTransfer.TransferManualLrcFiles;
         set
         {
-            if (_appSettings.TransferManualLrcFiles != value)
+            if (_appSettings.DeviceTransfer.TransferManualLrcFiles != value)
             {
-                _appSettings.TransferManualLrcFiles = value;
+                _appSettings = _appSettings.WithDeviceTransfer(t => t.WithTransferManualLrcFiles(value));
                 OnPropertyChanged();
-                _settingsService.UpdateSettings(settings => settings.TransferManualLrcFiles = value);
+                _settingsService.UpdateSettings(settings => settings.WithDeviceTransfer(t => t.WithTransferManualLrcFiles(value)));
             }
         }
     }
@@ -951,14 +953,14 @@ public class SettingsViewModel : ViewModelBase
     /// </summary>
     public bool TransferTextAlignedLrcFiles
     {
-        get => _appSettings.TransferTextAlignedLrcFiles;
+        get => _appSettings.DeviceTransfer.TransferTextAlignedLrcFiles;
         set
         {
-            if (_appSettings.TransferTextAlignedLrcFiles != value)
+            if (_appSettings.DeviceTransfer.TransferTextAlignedLrcFiles != value)
             {
-                _appSettings.TransferTextAlignedLrcFiles = value;
+                _appSettings = _appSettings.WithDeviceTransfer(t => t.WithTransferTextAlignedLrcFiles(value));
                 OnPropertyChanged();
-                _settingsService.UpdateSettings(settings => settings.TransferTextAlignedLrcFiles = value);
+                _settingsService.UpdateSettings(settings => settings.WithDeviceTransfer(t => t.WithTransferTextAlignedLrcFiles(value)));
             }
         }
     }
@@ -968,14 +970,14 @@ public class SettingsViewModel : ViewModelBase
     /// </summary>
     public bool TransferTranscribedLrcFiles
     {
-        get => _appSettings.TransferTranscribedLrcFiles;
+        get => _appSettings.DeviceTransfer.TransferTranscribedLrcFiles;
         set
         {
-            if (_appSettings.TransferTranscribedLrcFiles != value)
+            if (_appSettings.DeviceTransfer.TransferTranscribedLrcFiles != value)
             {
-                _appSettings.TransferTranscribedLrcFiles = value;
+                _appSettings = _appSettings.WithDeviceTransfer(t => t.WithTransferTranscribedLrcFiles(value));
                 OnPropertyChanged();
-                _settingsService.UpdateSettings(settings => settings.TransferTranscribedLrcFiles = value);
+                _settingsService.UpdateSettings(settings => settings.WithDeviceTransfer(t => t.WithTransferTranscribedLrcFiles(value)));
             }
         }
     }
@@ -1094,8 +1096,8 @@ public class SettingsViewModel : ViewModelBase
                 return _dataDirectoryProvider.DataDirectory;
             }
 
-            return !string.IsNullOrWhiteSpace(_appSettings.DataDirectoryPath)
-                ? _appSettings.DataDirectoryPath
+            return !string.IsNullOrWhiteSpace(_systemSettings.DataDirectoryPath)
+                ? _systemSettings.DataDirectoryPath
                 : _defaultDataDirectoryFallback;
         }
     }
@@ -1106,7 +1108,7 @@ public class SettingsViewModel : ViewModelBase
     public bool IsCustomDataDirectory =>
         _dataDirectoryProvider != null
             ? _dataDirectoryProvider.IsCustomDirectory
-            : !string.IsNullOrWhiteSpace(_appSettings.DataDirectoryPath);
+            : !string.IsNullOrWhiteSpace(_systemSettings.DataDirectoryPath);
 
     /// <summary>
     /// データ保存先フォルダを参照・選択するコマンドを取得します
@@ -1140,15 +1142,15 @@ public class SettingsViewModel : ViewModelBase
     /// </summary>
     public string SelectedLogLevel
     {
-        get => NormalizeLogLevel(_appSettings.LogLevel);
+        get => NormalizeLogLevel(_systemSettings.LogLevel);
         set
         {
             string normalized = NormalizeLogLevel(value);
-            if (!string.Equals(NormalizeLogLevel(_appSettings.LogLevel), normalized, StringComparison.OrdinalIgnoreCase))
+            if (!string.Equals(NormalizeLogLevel(_systemSettings.LogLevel), normalized, StringComparison.OrdinalIgnoreCase))
             {
-                _appSettings.LogLevel = normalized;
+                _systemSettings = _systemSettings.WithLogLevel(normalized);
                 OnPropertyChanged();
-                _settingsService.UpdateSettings(settings => settings.LogLevel = normalized);
+                _settingsService.UpdateSystemSettings(settings => settings.WithLogLevel(normalized));
                 if (_logConfigurationManager != null)
                 {
                     string? activeLogDirectory = _logConfigurationManager.IsCustomLogDirectory
@@ -1181,8 +1183,8 @@ public class SettingsViewModel : ViewModelBase
                 return _logConfigurationManager.CurrentLogDirectory;
             }
 
-            return !string.IsNullOrWhiteSpace(_appSettings.LogDirectoryPath)
-                ? _appSettings.LogDirectoryPath
+            return !string.IsNullOrWhiteSpace(_systemSettings.LogDirectoryPath)
+                ? _systemSettings.LogDirectoryPath
                 : _defaultLogDirectoryFallback;
         }
     }
@@ -1193,7 +1195,7 @@ public class SettingsViewModel : ViewModelBase
     public bool IsCustomLogDirectory =>
         _logConfigurationManager != null
             ? _logConfigurationManager.IsCustomLogDirectory
-            : !string.IsNullOrWhiteSpace(_appSettings.LogDirectoryPath);
+            : !string.IsNullOrWhiteSpace(_systemSettings.LogDirectoryPath);
 
     /// <summary>
     /// ログ保存先フォルダを参照・選択するコマンドを取得します
@@ -1600,7 +1602,8 @@ public class SettingsViewModel : ViewModelBase
             "AudioEffector");
         _defaultLogDirectoryFallback = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "logs"))
             .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        _appSettings = _settingsService.LoadSettings();
+        _appSettings = _settingsService.LoadSettings() ?? AppSettings.Default;
+        _systemSettings = _settingsService.LoadSystemSettings() ?? SystemAppSettings.Default;
         _uiSettings = _uiSettingsService.LoadSettings();
         _selectedTabBackgroundTarget = AvailableTabBackgroundTargets[0];
 
@@ -1668,7 +1671,7 @@ public class SettingsViewModel : ViewModelBase
 
     private static string FormatLrcDefaultOffsetDisplay(double offsetSeconds)
     {
-        double normalized = AppSettings.NormalizeLrcDefaultOffsetSeconds(offsetSeconds);
+        double normalized = LrcGenerationSettings.NormalizeDefaultOffsetSeconds(offsetSeconds);
         string sign = normalized >= 0 ? "+" : string.Empty;
         bool isTenthStep = Math.Abs((normalized * 10.0) - Math.Round(normalized * 10.0)) < 0.001;
         return isTenthStep
@@ -1742,7 +1745,7 @@ public class SettingsViewModel : ViewModelBase
 
             if (result.Changed)
             {
-                _appSettings.DataDirectoryPath = IsCustomDataDirectory ? result.EffectivePath : null;
+                _systemSettings = _systemSettings.WithDataDirectoryPath(IsCustomDataDirectory ? result.EffectivePath : null);
                 OnPropertyChanged(nameof(DataDirectoryPath));
                 OnPropertyChanged(nameof(IsCustomDataDirectory));
                 CommandManager.InvalidateRequerySuggested();
@@ -1770,13 +1773,13 @@ public class SettingsViewModel : ViewModelBase
                 ? null
                 : targetDirectory.Trim();
 
-        if (string.Equals(_appSettings.DataDirectoryPath, nextPersistedPath, StringComparison.OrdinalIgnoreCase))
+        if (string.Equals(_systemSettings.DataDirectoryPath, nextPersistedPath, StringComparison.OrdinalIgnoreCase))
         {
             return;
         }
 
-        _appSettings.DataDirectoryPath = nextPersistedPath;
-        _settingsService.UpdateSettings(settings => settings.DataDirectoryPath = nextPersistedPath);
+        _systemSettings = _systemSettings.WithDataDirectoryPath(nextPersistedPath);
+        _settingsService.UpdateSystemSettings(settings => settings.WithDataDirectoryPath(nextPersistedPath));
         _dataDirectoryProvider?.UpdateDataDirectory(nextPersistedPath);
         OnPropertyChanged(nameof(DataDirectoryPath));
         OnPropertyChanged(nameof(IsCustomDataDirectory));
@@ -1902,8 +1905,8 @@ public class SettingsViewModel : ViewModelBase
             }
 
             string? persistedPath = _logConfigurationManager.IsCustomLogDirectory ? result.EffectiveLogDirectory : null;
-            _appSettings.LogDirectoryPath = persistedPath;
-            _settingsService.UpdateSettings(settings => settings.LogDirectoryPath = persistedPath);
+            _systemSettings = _systemSettings.WithLogDirectoryPath(persistedPath);
+            _settingsService.UpdateSystemSettings(settings => settings.WithLogDirectoryPath(persistedPath));
             OnPropertyChanged(nameof(LogDirectoryPath));
             OnPropertyChanged(nameof(IsCustomLogDirectory));
             CommandManager.InvalidateRequerySuggested();
@@ -1914,8 +1917,8 @@ public class SettingsViewModel : ViewModelBase
             ? null
             : rawTarget;
 
-        _appSettings.LogDirectoryPath = nextPersistedPath;
-        _settingsService.UpdateSettings(settings => settings.LogDirectoryPath = nextPersistedPath);
+        _systemSettings = _systemSettings.WithLogDirectoryPath(nextPersistedPath);
+        _settingsService.UpdateSystemSettings(settings => settings.WithLogDirectoryPath(nextPersistedPath));
         OnPropertyChanged(nameof(LogDirectoryPath));
         OnPropertyChanged(nameof(IsCustomLogDirectory));
         CommandManager.InvalidateRequerySuggested();
@@ -2346,12 +2349,12 @@ public class SettingsViewModel : ViewModelBase
 
     private void ResetShuffleSettings()
     {
-        if (_appSettings.ShuffleSettings.IsDefault)
+        if (_appSettings.Playback.ShuffleSettings.IsDefault)
         {
             return;
         }
 
-        _appSettings.ShuffleSettings = ShuffleSettings.Default;
+        _appSettings = _appSettings.WithPlayback(p => p.WithShuffleSettings(ShuffleSettings.Default));
         OnPropertyChanged(nameof(SelectedShuffleMode));
         OnPropertyChanged(nameof(ShuffleModeDescription));
         OnPropertyChanged(nameof(ShuffleArtistAffinity));
@@ -2406,8 +2409,8 @@ public class SettingsViewModel : ViewModelBase
     private void PersistAndApplyShuffleSettingsCore()
     {
         _hasPendingShuffleSettingsSave = false;
-        ShuffleSettings snapshot = _appSettings.ShuffleSettings;
-        _settingsService.UpdateSettings(settings => settings.ShuffleSettings = snapshot);
+        ShuffleSettings snapshot = _appSettings.Playback.ShuffleSettings;
+        _settingsService.UpdateSettings(settings => settings.WithPlayback(p => p.WithShuffleSettings(snapshot)));
         _audioService?.ApplyShuffleSettings(snapshot);
     }
 
