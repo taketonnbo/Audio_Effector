@@ -553,7 +553,7 @@ public sealed class EqualizerViewModelTests
         // Arrange
         var tagRepoMock = new Mock<ITagRepository>();
         tagRepoMock.Setup(r => r.GetTagsByTrackIdAsync(It.IsAny<AudioEffector.Domain.ValueObjects.TrackId>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(Array.Empty<string>());
+            .ReturnsAsync(Array.Empty<AudioEffector.Domain.ValueObjects.TagName>());
         var monitorMock = new Mock<IAudioOutputDeviceMonitor>();
         monitorMock.Setup(m => m.GetDefaultOutputDevice()).Returns(new AudioOutputDeviceInfo("dev-hp", "Sony Headphones"));
 

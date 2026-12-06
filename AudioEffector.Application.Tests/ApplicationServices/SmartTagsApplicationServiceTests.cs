@@ -19,28 +19,119 @@ public sealed class SmartTagsApplicationServiceTests
 {
     private sealed class InMemoryTagRepository : ITagRepository
     {
-        private readonly TrackTagData _data = new();
+        private readonly Dictionary<TrackId, List<TagName>> _data = new();
 
-        public Task<IReadOnlyList<string>> GetTagsByTrackIdAsync(TrackId trackId, CancellationToken cancellationToken = default)
-            => Task.FromResult(_data.GetTags(trackId));
-
-        public Task<IReadOnlyDictionary<TrackId, IReadOnlyList<string>>> GetAllTagAssignmentsAsync(CancellationToken cancellationToken = default)
-            => Task.FromResult(_data.ToReadOnlySnapshot());
-
-        public Task<bool> AddTagAsync(TrackId trackId, string tag, CancellationToken cancellationToken = default)
+        public Task<IReadOnlyList<TagName>> GetTagsByTrackIdAsync(TrackId trackId, CancellationToken cancellationToken = default)
         {
-            string canonical = _data.ResolveCanonicalTagName(tag);
-            return Task.FromResult(_data.AddTag(trackId, canonical));
+            if (_data.TryGetValue(trackId, out List<TagName>? tags) && tags.Count > 0)
+            {
+                return Task.FromResult<IReadOnlyList<TagName>>(tags.ToArray());
+            }
+
+            return Task.FromResult<IReadOnlyList<TagName>>(Array.Empty<TagName>());
         }
 
-        public Task<int> AddTagToTracksAsync(IEnumerable<TrackId> trackIds, string tag, CancellationToken cancellationToken = default)
-            => Task.FromResult(_data.AddTagToTracks(trackIds, tag));
+        public Task<IReadOnlyDictionary<TrackId, IReadOnlyList<TagName>>> GetAllTagAssignmentsAsync(CancellationToken cancellationToken = default)
+        {
+            var snapshot = _data.ToDictionary(
+                kvp => kvp.Key,
+                kvp => (IReadOnlyList<TagName>)kvp.Value.ToArray());
+            return Task.FromResult<IReadOnlyDictionary<TrackId, IReadOnlyList<TagName>>>(snapshot);
+        }
 
-        public Task<bool> RemoveTagAsync(TrackId trackId, string tag, CancellationToken cancellationToken = default)
-            => Task.FromResult(_data.RemoveTag(trackId, tag));
+        public Task<bool> AddTagAsync(TrackId trackId, TagName tag, CancellationToken cancellationToken = default)
+        {
+            if (trackId.Value == Guid.Empty || tag.IsEmpty)
+            {
+                return Task.FromResult(false);
+            }
 
-        public Task<int> RemoveTagFromTracksAsync(IEnumerable<TrackId> trackIds, string tag, CancellationToken cancellationToken = default)
-            => Task.FromResult(_data.RemoveTagFromTracks(trackIds, tag));
+            TagName canonical = ResolveCanonical(tag);
+            if (!_data.TryGetValue(trackId, out List<TagName>? tags))
+            {
+                tags = new List<TagName>();
+                _data[trackId] = tags;
+            }
+
+            if (tags.Contains(canonical))
+            {
+                return Task.FromResult(false);
+            }
+
+            tags.Add(canonical);
+            return Task.FromResult(true);
+        }
+
+        public Task<int> AddTagToTracksAsync(IEnumerable<TrackId> trackIds, TagName tag, CancellationToken cancellationToken = default)
+        {
+            if (tag.IsEmpty)
+            {
+                return Task.FromResult(0);
+            }
+
+            TagName canonical = ResolveCanonical(tag);
+            int added = 0;
+            foreach (TrackId id in trackIds.Where(x => x.Value != Guid.Empty).Distinct())
+            {
+                if (AddTagAsync(id, canonical, cancellationToken).GetAwaiter().GetResult())
+                {
+                    added++;
+                }
+            }
+
+            return Task.FromResult(added);
+        }
+
+        public Task<bool> RemoveTagAsync(TrackId trackId, TagName tag, CancellationToken cancellationToken = default)
+        {
+            if (trackId.Value == Guid.Empty || tag.IsEmpty || !_data.TryGetValue(trackId, out List<TagName>? tags))
+            {
+                return Task.FromResult(false);
+            }
+
+            bool removed = tags.Remove(tag);
+            if (removed && tags.Count == 0)
+            {
+                _data.Remove(trackId);
+            }
+
+            return Task.FromResult(removed);
+        }
+
+        public Task<int> RemoveTagFromTracksAsync(IEnumerable<TrackId> trackIds, TagName tag, CancellationToken cancellationToken = default)
+        {
+            if (tag.IsEmpty)
+            {
+                return Task.FromResult(0);
+            }
+
+            int removed = 0;
+            foreach (TrackId id in trackIds.Where(x => x.Value != Guid.Empty).Distinct())
+            {
+                if (RemoveTagAsync(id, tag, cancellationToken).GetAwaiter().GetResult())
+                {
+                    removed++;
+                }
+            }
+
+            return Task.FromResult(removed);
+        }
+
+        private TagName ResolveCanonical(TagName tag)
+        {
+            foreach (List<TagName> tags in _data.Values)
+            {
+                foreach (TagName existing in tags)
+                {
+                    if (existing == tag)
+                    {
+                        return existing;
+                    }
+                }
+            }
+
+            return tag;
+        }
     }
 
     private static Track CreateTrack(string title, string filePath, string album = "Album A")
@@ -267,5 +358,37 @@ public sealed class SmartTagsApplicationServiceTests
         Assert.Equal(2, tagNames.Count);
         Assert.Contains("Chill", tagNames, StringComparer.OrdinalIgnoreCase);
         Assert.Contains("Night", tagNames, StringComparer.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// Track エンティティを受け取るタグ追加・削除・ハイドレーションメソッドが永続化と Track.Tags を一貫同期することを検証します。
+    /// </summary>
+    [Fact]
+    public void Track同期メソッド_追加削除およびハイドレーション時_TrackTagsが一貫同期されること()
+    {
+        // Arrange
+        var repo = new InMemoryTagRepository();
+        var sut = new SmartTagsApplicationService(repo);
+        Track track1 = CreateTrack("Song 1", @"C:\Music\s1.flac");
+        Track track2 = CreateTrack("Song 2", @"C:\Music\s2.flac");
+
+        // Act & Assert: 単曲追加同期
+        Assert.True(sut.AddTagToTrack(track1, "#Chill"));
+        Assert.Equal([TagName.From("Chill")], track1.Tags);
+
+        // Act & Assert: 複数曲一括追加同期（既存正規表記へ統一）
+        Assert.Equal(1, sut.AddTagToTracks([track1, track2], "CHILL"));
+        Assert.Equal("Chill", Assert.Single(track2.Tags).Value);
+
+        // Act & Assert: 一括削除同期
+        Assert.Equal(2, sut.RemoveTagFromTracks([track1, track2], "chill"));
+        Assert.Empty(track1.Tags);
+        Assert.Empty(track2.Tags);
+
+        // Act & Assert: HydrateTracksTags
+        sut.AddTagToTrack(track1.Id, "Focus");
+        sut.HydrateTracksTags([track1, track2]);
+        Assert.Equal([TagName.From("Focus")], track1.Tags);
+        Assert.Empty(track2.Tags);
     }
 }

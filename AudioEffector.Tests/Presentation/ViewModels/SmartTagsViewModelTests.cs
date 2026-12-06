@@ -30,25 +30,119 @@ public sealed class SmartTagsViewModelTests
 
     private sealed class InMemoryTagRepository : ITagRepository
     {
-        private readonly TrackTagData _data = new();
+        private readonly Dictionary<TrackId, List<TagName>> _data = new();
 
-        public System.Threading.Tasks.Task<IReadOnlyList<string>> GetTagsByTrackIdAsync(TrackId trackId, System.Threading.CancellationToken cancellationToken = default)
-            => System.Threading.Tasks.Task.FromResult(_data.GetTags(trackId));
+        public System.Threading.Tasks.Task<IReadOnlyList<TagName>> GetTagsByTrackIdAsync(TrackId trackId, System.Threading.CancellationToken cancellationToken = default)
+        {
+            if (_data.TryGetValue(trackId, out List<TagName>? tags) && tags.Count > 0)
+            {
+                return System.Threading.Tasks.Task.FromResult<IReadOnlyList<TagName>>(tags.ToArray());
+            }
 
-        public System.Threading.Tasks.Task<IReadOnlyDictionary<TrackId, IReadOnlyList<string>>> GetAllTagAssignmentsAsync(System.Threading.CancellationToken cancellationToken = default)
-            => System.Threading.Tasks.Task.FromResult(_data.ToReadOnlySnapshot());
+            return System.Threading.Tasks.Task.FromResult<IReadOnlyList<TagName>>(Array.Empty<TagName>());
+        }
 
-        public System.Threading.Tasks.Task<bool> AddTagAsync(TrackId trackId, string tag, System.Threading.CancellationToken cancellationToken = default)
-            => System.Threading.Tasks.Task.FromResult(_data.AddTag(trackId, _data.ResolveCanonicalTagName(tag)));
+        public System.Threading.Tasks.Task<IReadOnlyDictionary<TrackId, IReadOnlyList<TagName>>> GetAllTagAssignmentsAsync(System.Threading.CancellationToken cancellationToken = default)
+        {
+            var snapshot = _data.ToDictionary(
+                kvp => kvp.Key,
+                kvp => (IReadOnlyList<TagName>)kvp.Value.ToArray());
+            return System.Threading.Tasks.Task.FromResult<IReadOnlyDictionary<TrackId, IReadOnlyList<TagName>>>(snapshot);
+        }
 
-        public System.Threading.Tasks.Task<int> AddTagToTracksAsync(IEnumerable<TrackId> trackIds, string tag, System.Threading.CancellationToken cancellationToken = default)
-            => System.Threading.Tasks.Task.FromResult(_data.AddTagToTracks(trackIds, tag));
+        public System.Threading.Tasks.Task<bool> AddTagAsync(TrackId trackId, TagName tag, System.Threading.CancellationToken cancellationToken = default)
+        {
+            if (trackId.Value == Guid.Empty || tag.IsEmpty)
+            {
+                return System.Threading.Tasks.Task.FromResult(false);
+            }
 
-        public System.Threading.Tasks.Task<bool> RemoveTagAsync(TrackId trackId, string tag, System.Threading.CancellationToken cancellationToken = default)
-            => System.Threading.Tasks.Task.FromResult(_data.RemoveTag(trackId, tag));
+            TagName canonical = ResolveCanonical(tag);
+            if (!_data.TryGetValue(trackId, out List<TagName>? tags))
+            {
+                tags = new List<TagName>();
+                _data[trackId] = tags;
+            }
 
-        public System.Threading.Tasks.Task<int> RemoveTagFromTracksAsync(IEnumerable<TrackId> trackIds, string tag, System.Threading.CancellationToken cancellationToken = default)
-            => System.Threading.Tasks.Task.FromResult(_data.RemoveTagFromTracks(trackIds, tag));
+            if (tags.Contains(canonical))
+            {
+                return System.Threading.Tasks.Task.FromResult(false);
+            }
+
+            tags.Add(canonical);
+            return System.Threading.Tasks.Task.FromResult(true);
+        }
+
+        public System.Threading.Tasks.Task<int> AddTagToTracksAsync(IEnumerable<TrackId> trackIds, TagName tag, System.Threading.CancellationToken cancellationToken = default)
+        {
+            if (tag.IsEmpty)
+            {
+                return System.Threading.Tasks.Task.FromResult(0);
+            }
+
+            TagName canonical = ResolveCanonical(tag);
+            int added = 0;
+            foreach (TrackId id in trackIds.Where(x => x.Value != Guid.Empty).Distinct())
+            {
+                if (AddTagAsync(id, canonical, cancellationToken).GetAwaiter().GetResult())
+                {
+                    added++;
+                }
+            }
+
+            return System.Threading.Tasks.Task.FromResult(added);
+        }
+
+        public System.Threading.Tasks.Task<bool> RemoveTagAsync(TrackId trackId, TagName tag, System.Threading.CancellationToken cancellationToken = default)
+        {
+            if (trackId.Value == Guid.Empty || tag.IsEmpty || !_data.TryGetValue(trackId, out List<TagName>? tags))
+            {
+                return System.Threading.Tasks.Task.FromResult(false);
+            }
+
+            bool removed = tags.Remove(tag);
+            if (removed && tags.Count == 0)
+            {
+                _data.Remove(trackId);
+            }
+
+            return System.Threading.Tasks.Task.FromResult(removed);
+        }
+
+        public System.Threading.Tasks.Task<int> RemoveTagFromTracksAsync(IEnumerable<TrackId> trackIds, TagName tag, System.Threading.CancellationToken cancellationToken = default)
+        {
+            if (tag.IsEmpty)
+            {
+                return System.Threading.Tasks.Task.FromResult(0);
+            }
+
+            int removed = 0;
+            foreach (TrackId id in trackIds.Where(x => x.Value != Guid.Empty).Distinct())
+            {
+                if (RemoveTagAsync(id, tag, cancellationToken).GetAwaiter().GetResult())
+                {
+                    removed++;
+                }
+            }
+
+            return System.Threading.Tasks.Task.FromResult(removed);
+        }
+
+        private TagName ResolveCanonical(TagName tag)
+        {
+            foreach (List<TagName> tags in _data.Values)
+            {
+                foreach (TagName existing in tags)
+                {
+                    if (existing == tag)
+                    {
+                        return existing;
+                    }
+                }
+            }
+
+            return tag;
+        }
     }
 
     private static Track CreateTrack(string title, string filePath, string album = "Album A", AlbumId? albumId = null)

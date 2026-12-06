@@ -1422,4 +1422,48 @@ public sealed class LibraryApplicationServiceTests : IDisposable
             return Task.FromResult<byte[]?>(null);
         }
     }
+
+    /// <summary>
+    /// ITagRepository 注入時の GetAllAlbumsAsync および ReconcileTagsAsync が Track.Tags を最新タグでハイドレーションすることを検証します。
+    /// </summary>
+    [Fact]
+    public async Task ReconcileTagsAsyncおよびGetAllAlbumsAsync_タグ割り当てがある場合_TrackTagsへハイドレーションされること()
+    {
+        // Arrange
+        var track1 = new Track(TrackId.New(), AudioPath.Create(@"C:\Music\t1.flac"), "Song 1", "Artist A", "Album A", TimeSpan.FromSeconds(180));
+        var track2 = new Track(TrackId.New(), AudioPath.Create(@"C:\Music\t2.flac"), "Song 2", "Artist A", "Album A", TimeSpan.FromSeconds(200));
+        track2.AddTag(TagName.From("StaleTag"));
+
+        var mockTrackRepo = new Mock<ITrackRepository>();
+        mockTrackRepo.Setup(r => r.GetAvailableAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync([track1, track2]);
+
+        var mockFavRepo = new Mock<IFavoriteRepository>();
+        mockFavRepo.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Array.Empty<FavoriteTrackEntry>());
+
+        var mockTagRepo = new Mock<ITagRepository>();
+        mockTagRepo.Setup(r => r.GetAllTagAssignmentsAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Dictionary<TrackId, IReadOnlyList<TagName>>
+            {
+                [track1.Id] = [TagName.From("Chill"), TagName.From("Night")]
+            });
+
+        var sut = new LibraryApplicationService(
+            mockTrackRepo.Object,
+            mockFavRepo.Object,
+            new Mock<IMetadataExtractor>().Object,
+            new Mock<IEventBus>().Object,
+            tagRepository: mockTagRepo.Object);
+
+        // Act
+        IReadOnlyList<Album> albums = await sut.GetAllAlbumsAsync();
+
+        // Assert
+        Album album = Assert.Single(albums);
+        Track hydrated1 = Assert.Single(album.Tracks, t => t.Id == track1.Id);
+        Track hydrated2 = Assert.Single(album.Tracks, t => t.Id == track2.Id);
+        Assert.Equal([TagName.From("Chill"), TagName.From("Night")], hydrated1.Tags);
+        Assert.Empty(hydrated2.Tags);
+    }
 }
