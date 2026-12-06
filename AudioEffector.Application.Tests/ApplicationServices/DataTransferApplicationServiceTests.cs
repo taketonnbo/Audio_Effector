@@ -62,10 +62,10 @@ public sealed class DataTransferApplicationServiceTests
     }
 
     /// <summary>
-    /// GetDeviceTracksAsyncおよびGetDeviceAlbumsAsync呼び出し時に、リポジトリの戻り値をそのまま返すかを検証します。
+    /// ScanDeviceAlbumsAsync（ゲートウェイ経路）呼び出し時に、リポジトリのアルバム・トラック一覧をそのまま返すかを検証します。
     /// </summary>
     [Fact]
-    public async Task GetDeviceTracksAsyncおよびGetDeviceAlbumsAsync_呼び出し時_リポジトリの戻り値を返すこと()
+    public async Task ScanDeviceAlbumsAsync_ゲートウェイ経路呼び出し時_リポジトリのアルバムとトラックを返すこと()
     {
         // Arrange
         var tracks = new List<DeviceTrack>
@@ -86,14 +86,13 @@ public sealed class DataTransferApplicationServiceTests
         var sut = new DataTransferApplicationService(mockRepo.Object);
 
         // Act
-        var actualTracks = await sut.GetDeviceTracksAsync();
-        var actualAlbums = await sut.GetDeviceAlbumsAsync();
+        var actual = await sut.ScanDeviceAlbumsAsync();
 
         // Assert
-        Assert.Single(actualTracks);
-        Assert.Equal("DeviceSong", actualTracks[0].Title);
-        Assert.Single(actualAlbums);
-        Assert.Equal("DeviceAlbum", actualAlbums[0].Title);
+        Assert.Single(actual.Tracks);
+        Assert.Equal("DeviceSong", actual.Tracks[0].Title);
+        Assert.Single(actual.Albums);
+        Assert.Equal("DeviceAlbum", actual.Albums[0].Title);
     }
 
     /// <summary>
@@ -118,7 +117,7 @@ public sealed class DataTransferApplicationServiceTests
         var sut = new DataTransferApplicationService(mockRepo.Object);
 
         // Act
-        var summary = await sut.TransferTracksWithResultAsync([t1, t2, t3], @"E:\Music");
+        var summary = await sut.TransferTracksAsync(new DeviceTransferRequest([t1, t2, t3], @"E:\Music"));
 
         // Assert
         Assert.Equal(2, summary.SuccessCount);
@@ -137,7 +136,7 @@ public sealed class DataTransferApplicationServiceTests
         var sut = new DataTransferApplicationService(mockRepo.Object);
 
         // Act
-        var summary = await sut.TransferTracksWithResultAsync([], @"E:\Music");
+        var summary = await sut.TransferTracksAsync(new DeviceTransferRequest([], @"E:\Music"));
 
         // Assert
         Assert.Equal(0, summary.SuccessCount);
@@ -167,7 +166,7 @@ public sealed class DataTransferApplicationServiceTests
         // Progress<T>の非同期通知を確実に受けるため、SyncProgressラッパー等で検証
         var syncProgress = new Mock<IProgress<double>>();
 
-        await sut.TransferTracksWithResultAsync([t1, t2], @"E:\Music", syncProgress.Object);
+        await sut.TransferTracksAsync(new DeviceTransferRequest([t1, t2], @"E:\Music", Progress: syncProgress.Object));
 
         // Assert: 1曲目（0.5）と2曲目（1.0）が通知されること
         syncProgress.Verify(p => p.Report(0.5), Times.Once);
@@ -188,7 +187,7 @@ public sealed class DataTransferApplicationServiceTests
         var sut = new DataTransferApplicationService(mockRepo.Object);
 
         // Act
-        bool actual = await sut.DeleteDeviceTrackAsync(@"E:\Music\delete_me.mp3");
+        bool actual = await sut.DeleteDeviceContentAsync(new DeviceContentDeleteRequest(DeviceFilePath: @"E:\Music\delete_me.mp3"));
 
         // Assert
         Assert.True(actual);
@@ -238,7 +237,7 @@ public sealed class DataTransferApplicationServiceTests
         var sut = new DataTransferApplicationService(mockRepo.Object, mockTranscoder.Object, mockSettings.Object);
 
         // Act
-        var summary = await sut.TransferTracksWithResultAsync([mp4Track], @"E:\Music");
+        var summary = await sut.TransferTracksAsync(new DeviceTransferRequest([mp4Track], @"E:\Music"));
 
         // Assert
         Assert.Equal(1, summary.SuccessCount);
@@ -277,7 +276,7 @@ public sealed class DataTransferApplicationServiceTests
         var sut = new DataTransferApplicationService(mockRepo.Object, mockTranscoder.Object, mockSettings.Object);
 
         // Act
-        var summary = await sut.TransferTracksWithResultAsync([mp4Track], @"E:\Music");
+        var summary = await sut.TransferTracksAsync(new DeviceTransferRequest([mp4Track], @"E:\Music"));
 
         // Assert
         Assert.Equal(1, summary.SuccessCount);
@@ -328,7 +327,7 @@ public sealed class DataTransferApplicationServiceTests
         var sut = new DataTransferApplicationService(mockRepo.Object, mockTranscoder.Object, mockSettings.Object);
 
         // Act
-        var summary = await sut.TransferTracksWithResultAsync([flacTrack], @"E:\Music");
+        var summary = await sut.TransferTracksAsync(new DeviceTransferRequest([flacTrack], @"E:\Music"));
 
         // Assert
         Assert.Equal(1, summary.SuccessCount);
@@ -404,7 +403,7 @@ public sealed class DataTransferApplicationServiceTests
             var sut = new DataTransferApplicationService(mockRepo.Object, mockTranscoder.Object, mockSettings.Object, mockParser.Object);
 
             // Act
-            var summary = await sut.TransferTracksWithResultAsync([t1, t2, t3], @"E:\Music");
+            var summary = await sut.TransferTracksAsync(new DeviceTransferRequest([t1, t2, t3], @"E:\Music"));
 
             // Assert
             Assert.Equal(3, summary.SuccessCount);
@@ -455,7 +454,7 @@ public sealed class DataTransferApplicationServiceTests
             var sut = new DataTransferApplicationService(mockRepo.Object, null, mockSettings.Object, mockParser.Object);
 
             // Act
-            var summary = await sut.TransferTracksWithResultAsync([t1, t2], @"E:\Music");
+            var summary = await sut.TransferTracksAsync(new DeviceTransferRequest([t1, t2], @"E:\Music"));
 
             // Assert
             Assert.Equal(2, summary.SuccessCount);
@@ -490,8 +489,8 @@ public sealed class DataTransferApplicationServiceTests
         var sutNull = new DataTransferApplicationService(mockRepo.Object, null, nullSettings.Object);
 
         // Act
-        var summaryFromThrow = await sutThrow.TransferTracksWithResultAsync([track], @"E:\Music");
-        var summaryFromNull = await sutNull.TransferTracksWithResultAsync([track], @"E:\Music");
+        var summaryFromThrow = await sutThrow.TransferTracksAsync(new DeviceTransferRequest([track], @"E:\Music"));
+        var summaryFromNull = await sutNull.TransferTracksAsync(new DeviceTransferRequest([track], @"E:\Music"));
 
         // Assert
         Assert.Equal(1, summaryFromThrow.SuccessCount);
@@ -520,7 +519,7 @@ public sealed class DataTransferApplicationServiceTests
         var sut = new DataTransferApplicationService(mockRepo.Object);
 
         // Act
-        var summary = await sut.TransferTracksWithResultAsync([t1, t2], @"E:\Music");
+        var summary = await sut.TransferTracksAsync(new DeviceTransferRequest([t1, t2], @"E:\Music"));
 
         // Assert
         Assert.False(summary.WasCancelled);
@@ -552,7 +551,7 @@ public sealed class DataTransferApplicationServiceTests
         var sut = new DataTransferApplicationService(mockRepo.Object);
 
         // Act
-        var summary = await sut.TransferTracksWithResultAsync([t1, t2], @"E:\Music", cancellationToken: cts.Token);
+        var summary = await sut.TransferTracksAsync(new DeviceTransferRequest([t1, t2], @"E:\Music"), cts.Token);
 
         // Assert
         Assert.True(summary.WasCancelled);
@@ -603,8 +602,8 @@ public sealed class DataTransferApplicationServiceTests
 
         // Act
         var entries = sut.GetDirectoryEntries(mockClient.Object, @"\Internal");
-        var parentOfSub = sut.GetParentDirectoryPath(ConnectedDeviceKind.Mtp, @"\Internal\Music");
-        var parentOfRoot = sut.GetParentDirectoryPath(ConnectedDeviceKind.Mtp, @"\");
+        var parentOfSub = DevicePathHelper.GetParentDirectoryPath(ConnectedDeviceKind.Mtp, @"\Internal\Music");
+        var parentOfRoot = DevicePathHelper.GetParentDirectoryPath(ConnectedDeviceKind.Mtp, @"\");
 
         // Assert
         Assert.Equal(2, entries.Count);
@@ -637,12 +636,12 @@ public sealed class DataTransferApplicationServiceTests
         Assert.Equal(@"\Internal\Music", sut.GetDefaultTransferFolder("MTP:WALKMAN"));
 
         // 存在する場合は既定フォルダを返す
-        string existing = sut.ResolveInitialDirectoryPath("MTP:WALKMAN", @"\", _ => true, out bool fellBackExisting);
+        string existing = DevicePathHelper.ResolveInitialDirectoryPath(sut.GetDefaultTransferFolder("MTP:WALKMAN"), @"\", _ => true, out bool fellBackExisting);
         Assert.Equal(@"\Internal\Music", existing);
         Assert.False(fellBackExisting);
 
         // 存在しない場合はルートへフォールバックする
-        string fallback = sut.ResolveInitialDirectoryPath("MTP:WALKMAN", @"\", _ => false, out bool fellBackMissing);
+        string fallback = DevicePathHelper.ResolveInitialDirectoryPath(sut.GetDefaultTransferFolder("MTP:WALKMAN"), @"\", _ => false, out bool fellBackMissing);
         Assert.Equal(@"\", fallback);
         Assert.True(fellBackMissing);
 
@@ -696,7 +695,7 @@ public sealed class DataTransferApplicationServiceTests
         var space = new DeviceStorageSpace(true, 10_000L, 2_000L);
 
         // Act
-        var precheck = sut.BuildTransferPrecheckSummary(tracks, options, space, _ => 1_000L);
+        var precheck = TransferPrecheckEvaluator.BuildSummary(tracks, options, space, _ => 1_000L);
 
         // Assert
         Assert.Equal(3, precheck.TotalTrackCount);
@@ -733,8 +732,7 @@ public sealed class DataTransferApplicationServiceTests
         var sut = new DataTransferApplicationService(mockRepo.Object);
 
         // Act
-        var index = await sut.BuildDeviceAudioIndexAsync(mockClient.Object, ConnectedDeviceKind.Mtp, @"\", @"\Music", new[] { album });
-        var onDevice = sut.EvaluateTracksOnDevice(new[] { album }, index);
+        var onDevice = await sut.EvaluateTracksOnDeviceAsync(mockClient.Object, ConnectedDeviceKind.Mtp, @"\", @"\Music", new[] { album });
 
         // Assert
         Assert.Contains(existingTrack, onDevice);
@@ -791,13 +789,14 @@ public sealed class DataTransferApplicationServiceTests
             var sut = new DataTransferApplicationService(mockRepo.Object, mockTranscoder.Object, lrcParser: mockParser.Object);
 
             // Act
-            var summary = await sut.TransferTracksToDeviceAsync(
-                mockClient.Object,
-                new[] { t1, t2 },
-                new[] { album },
-                @"\Music",
-                new AudioTranscodeOptions { ConvertFlacToMp3 = true },
-                new LrcTransferOptions { TransferManualLrcFiles = true });
+            var summary = await sut.TransferTracksAsync(
+                new DeviceTransferRequest(
+                    Tracks: new[] { t1, t2 },
+                    DestinationFolder: @"\Music",
+                    TargetDevice: mockClient.Object,
+                    PcAlbums: new[] { album },
+                    TranscodeOptions: new AudioTranscodeOptions { ConvertFlacToMp3 = true },
+                    LrcTransferOptions: new LrcTransferOptions { TransferManualLrcFiles = true }));
 
             // Assert
             Assert.Equal(1, summary.SuccessCount);
@@ -845,11 +844,12 @@ public sealed class DataTransferApplicationServiceTests
             var sut = new DataTransferApplicationService(mockRepo.Object);
 
             // Act
-            var summary = await sut.TransferTracksToDeviceAsync(
-                mockClient.Object,
-                new[] { track },
-                new[] { album },
-                @"\Music",
+            var summary = await sut.TransferTracksAsync(
+                new DeviceTransferRequest(
+                    Tracks: new[] { track },
+                    DestinationFolder: @"\Music",
+                    TargetDevice: mockClient.Object,
+                    PcAlbums: new[] { album }),
                 cancellationToken: cts.Token);
 
             // Assert
@@ -899,11 +899,14 @@ public sealed class DataTransferApplicationServiceTests
         var sut = new DataTransferApplicationService(mockRepo.Object);
 
         // Act
-        var albums = await sut.ScanDeviceAlbumsAsync(mockClient.Object, @"\Music");
-        await sut.DeleteDeviceAlbumAsync(mockClient.Object, albums[0]);
+        var scanResult = await sut.ScanDeviceAlbumsAsync(new DeviceAlbumScanRequest(mockClient.Object, @"\Music"));
+        var albums = scanResult.Albums;
+        bool deleted = await sut.DeleteDeviceContentAsync(new DeviceContentDeleteRequest(DeviceClient: mockClient.Object, Album: albums[0]));
 
         // Assert
+        Assert.True(deleted);
         Assert.Single(albums);
+        Assert.Single(scanResult.Tracks, t => t.Title == "2_Second.mp3");
         Assert.Equal("AlbumA", albums[0].Title);
         Assert.Equal("2_Second.mp3", albums[0].Tracks[0].Title);
         Assert.Equal("10_Last.mp3", albums[0].Tracks[1].Title);

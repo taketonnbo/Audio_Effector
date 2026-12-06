@@ -1060,10 +1060,10 @@ public sealed class DeviceBrowserViewModelTests
             await sut.CheckDeviceAlbumsAsync();
 
             // 既知フォルダのみを対象としたルートインデックスに無関係フォルダのファイルが含まれないことも検証
-            var knownTargets = sut.DataTransferService.CollectKnownTrackFolderTargets(albums.Select(a => a.Model).ToList());
-            var fsClient = sut.DataTransferService.CreateDeviceStorageClient(
+            var knownTargets = DataTransferTrackKeyHelper.CollectKnownTrackFolderTargets(albums.Select(a => a.Model).ToList());
+            var fsClient = sut.DataTransferService.StorageClientFactory.CreateClient(
                 new ConnectedDeviceDescriptor(string.Empty, string.Empty, ConnectedDeviceKind.FileSystem, deviceRoot));
-            var rootIndex = sut.DataTransferService.BuildDeviceAudioIndex(fsClient!, deviceRoot, recursive: false, knownTargetFolders: knownTargets);
+            var rootIndex = DataTransferTrackKeyHelper.BuildDeviceAudioIndex(fsClient!, deviceRoot, recursive: false, knownTargetFolders: knownTargets);
 
             // Assert
             Assert.Single(messages);
