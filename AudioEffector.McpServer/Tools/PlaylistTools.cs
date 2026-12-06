@@ -90,19 +90,14 @@ public sealed class PlaylistTools
             var query = new PlaylistSearchQuery(
                 Keyword: keyword,
                 Limit: limit,
-                Offset: offset);
+                Offset: offset,
+                IncludeTracks: includeTracks);
 
             PlaylistSearchResult searchResult = await _playlistService
                 .SearchPlaylistsAsync(query, cancellationToken)
                 .ConfigureAwait(false);
 
-            IReadOnlyDictionary<PlaylistId, IReadOnlyList<Track>>? tracksByPlaylist = null;
-            if (includeTracks && searchResult.Playlists.Count > 0)
-            {
-                tracksByPlaylist = await _playlistService
-                    .ResolvePlaylistTracksMapAsync(searchResult.Playlists, cancellationToken)
-                    .ConfigureAwait(false);
-            }
+            IReadOnlyDictionary<PlaylistId, IReadOnlyList<Track>>? tracksByPlaylist = searchResult.TracksByPlaylistId;
 
             var playlistDtos = searchResult.Playlists
                 .Select(playlist =>
@@ -222,7 +217,7 @@ public sealed class PlaylistTools
         try
         {
             PlaylistCreationResult creationResult = await _playlistService
-                .CreatePlaylistAsync(trimmedName, parsedTrackIds, normalizedFilePaths, cancellationToken)
+                .CreatePlaylistAsync(trimmedName, parsedTrackIds, normalizedFilePaths, cancellationToken: cancellationToken)
                 .ConfigureAwait(false);
 
             PlaylistSummaryDto playlistDto = PlaylistSummaryDto.FromEntity(
@@ -286,7 +281,7 @@ public sealed class PlaylistTools
         try
         {
             PlaylistUpdateResult? updateResult = await _playlistService
-                .AddTracksAsync(parsedPlaylistId, parsedTrackIds, normalizedFilePaths, cancellationToken)
+                .AddTracksAsync(parsedPlaylistId, parsedTrackIds, normalizedFilePaths, cancellationToken: cancellationToken)
                 .ConfigureAwait(false);
 
             if (updateResult is null)

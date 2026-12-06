@@ -395,7 +395,7 @@ public sealed class SmartTagTools
     /// <param name="matchMode">複数 <paramref name="includeTags"/> の一致モード（<c>all</c> = AND / <c>any</c> = OR、既定値: <c>all</c>）。</param>
     /// <param name="maxTracks">返却・保存する最大楽曲数（1〜200、既定値: 30）。</param>
     /// <param name="saveAsPlaylist"><see langword="true"/> の場合、抽出された楽曲一覧をユーザープレイリストとして永続化します（一致 0 件時は未保存、既定値: <see langword="false"/>）。</param>
-    /// <param name="playlistName"><paramref name="saveAsPlaylist"/> が <see langword="true"/> のときの保存プレイリスト名（省略時は <see cref="SmartTagsApplicationService.BuildSmartMixPlaylistName"/> で自動生成）。</param>
+    /// <param name="playlistName"><paramref name="saveAsPlaylist"/> が <see langword="true"/> のときの保存プレイリスト名（省略時は <see cref="SmartTagsMixHelper.BuildSmartMixPlaylistName"/> で自動生成）。</param>
     /// <param name="cancellationToken">キャンセル要求トークン。</param>
     /// <returns>生成されたスマートミックス楽曲一覧・提案プレイリスト名・保存プレイリスト情報を含む統一 JSON 応答。</returns>
     [McpServerTool(Name = "generate_smart_mix")]
@@ -495,7 +495,7 @@ public sealed class SmartTagTools
 
             int totalMatchedCount = filteredCandidates.Count;
             List<Track> selectedTracks = filteredCandidates.Take(maxTracks).ToList();
-            string suggestedPlaylistName = _smartTagsService.BuildSmartMixPlaylistName(
+            string suggestedPlaylistName = SmartTagsMixHelper.BuildSmartMixPlaylistName(
                 normalizedIncludeTags,
                 parsedMatchMode);
 
@@ -517,7 +517,7 @@ public sealed class SmartTagTools
                         effectiveName,
                         selectedTrackIds,
                         initialFilePaths: null,
-                        cancellationToken)
+                        cancellationToken: cancellationToken)
                     .ConfigureAwait(false);
 
                 savedAsPlaylist = true;
@@ -590,7 +590,7 @@ public sealed class SmartTagTools
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (string rawTag in rawTags)
         {
-            string normalized = _smartTagsService.NormalizeTag(rawTag);
+            string normalized = TagName.Normalize(rawTag);
             if (string.IsNullOrEmpty(normalized))
             {
                 normalizedTags.Clear();

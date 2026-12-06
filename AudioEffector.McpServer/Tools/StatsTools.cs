@@ -445,16 +445,19 @@ public sealed class StatsTools
 
             if (allTracks.Count > 0)
             {
-                IReadOnlyList<FavoriteTrackEntry> favoriteEntries = await _libraryService
-                    .GetFavoriteEntriesAsync(cancellationToken)
-                    .ConfigureAwait(false);
-                LibraryApplicationService.ApplyFavorites(favoriteEntries, allTracks);
+                IReadOnlyList<FavoriteTrackEntry> favoriteEntries = (await _libraryService
+                    .GetFavoritesAsync(includeTracks: false, cancellationToken)
+                    .ConfigureAwait(false)).Entries;
+                LibraryTrackStateHelper.ApplyFavorites(favoriteEntries, allTracks);
                 AlbumGroupingResolver.ResolveAndApply(allTracks);
             }
 
-            LibraryStatsSnapshot snapshot = periodFilter.HasValue
-                ? _libraryStatsService.GetStats(periodFilter.Value, LibraryStatsApplicationService.DefaultTopCount, allTracks)
-                : _libraryStatsService.GetStatsForRange(dateRange, LibraryStatsApplicationService.DefaultTopCount, allTracks);
+            LibraryStatsSnapshot snapshot = _libraryStatsService.GetStats(
+                new LibraryStatsQuery(
+                    PeriodFilter: periodFilter,
+                    DateRange: dateRange,
+                    TopCount: LibraryStatsApplicationService.DefaultTopCount,
+                    LibraryTracks: allTracks));
 
             Dictionary<TrackId, Track> trackById = BuildTrackByIdMap(allTracks);
             LibraryCompositionDto libraryComposition = BuildLibraryComposition(allTracks);
