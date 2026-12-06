@@ -31,19 +31,13 @@ public interface IListeningStatsRepository
         CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// 日時毎の再生履歴記録一覧を取得します
+    /// 日時毎の再生履歴記録一覧を取得します（期間指定時は該当範囲のみ返却します）
     /// </summary>
+    /// <param name="range">抽出対象の期間範囲（null または無制限時は全件）</param>
     /// <param name="cancellationToken">キャンセレーショントークン</param>
     /// <returns>再生履歴記録の読み取り専用一覧</returns>
-    Task<IReadOnlyList<TrackPlayRecord>> GetPlayEventsAsync(
-        CancellationToken cancellationToken = default);
-
-    /// <summary>
-    /// 楽曲別統計と再生イベントの一貫したスナップショットを取得します
-    /// </summary>
-    /// <param name="cancellationToken">キャンセレーショントークン</param>
-    /// <returns>リスニング統計集約のスナップショット</returns>
-    Task<ListeningStatsData> GetSnapshotAsync(
+    Task<IReadOnlyList<TrackPlayRecord>> GetPlayRecordsAsync(
+        StatsDateRange? range = null,
         CancellationToken cancellationToken = default);
 
     /// <summary>

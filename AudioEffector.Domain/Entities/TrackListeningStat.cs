@@ -4,7 +4,8 @@ using AudioEffector.Domain.ValueObjects;
 namespace AudioEffector.Domain.Entities;
 
 /// <summary>
-/// 楽曲単位の累計リスニング統計および「最近再生した曲」表示用の再生日時を表すエンティティ
+/// 楽曲単位の累計リスニング統計および「最近再生した曲」表示用の再生日時を表す独立集約ルートエンティティ。
+/// <see cref="Track"/> とは <see cref="TrackId"/> で疎結合に紐づきます。
 /// </summary>
 public sealed class TrackListeningStat : Entity<TrackId>
 {
@@ -128,19 +129,5 @@ public sealed class TrackListeningStat : Entity<TrackId>
         }
 
         return new RecentTrackEntry(TrackId, RecentPlayedAt.Value);
-    }
-
-    /// <summary>
-    /// 本インスタンスの独立した複製を生成します
-    /// </summary>
-    /// <returns>複製された <see cref="TrackListeningStat"/></returns>
-    public TrackListeningStat Clone()
-    {
-        return new TrackListeningStat(
-            TrackId,
-            PlayCount,
-            TotalListeningDuration,
-            LastPlayedAt,
-            RecentPlayedAt);
     }
 }
