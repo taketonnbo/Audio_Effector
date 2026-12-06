@@ -15,7 +15,7 @@ namespace AudioEffector.Application.ApplicationServices;
 
 /// <summary>
 /// 音声再生、再生制御、再生キュー操作、リピート・シャッフル、シーク、音量制御に関する
-/// ユーザーユースケース（UC-PLY-01〜09, 11, 13 / UC-PL-04 / UC-SET-10）を統括するアプリケーションサービス
+/// ユーザーユースケース（UC-PLY-01〜09, 11〜13, 19〜27 / UC-PL-04 / UC-SET-10）を統括するアプリケーションサービス
 /// </summary>
 public class AudioApplicationService
 {
@@ -206,7 +206,13 @@ public class AudioApplicationService
         }
     }
 
-    private AudioApplicationService(
+    /// <summary>
+    /// 既存の <see cref="IAudioService"/> を委譲先として使用する <see cref="AudioApplicationService"/> を初期化します
+    /// </summary>
+    /// <param name="audioService">委譲先の低レベルオーディオサービス</param>
+    /// <param name="eventBus">イベントバス（任意）</param>
+    /// <param name="trackRepository">トラックリポジトリ（任意）</param>
+    internal AudioApplicationService(
         IAudioService audioService,
         IEventBus? eventBus,
         ITrackRepository? trackRepository)
@@ -218,26 +224,10 @@ public class AudioApplicationService
     }
 
     /// <summary>
-    /// 低レベルオーディオサービス（<see cref="IAudioService"/>）を委譲先としてラップする
-    /// <see cref="AudioApplicationService"/> インスタンスを生成します（非 DI フォールバック・単体テスト用）。
-    /// </summary>
-    /// <param name="audioService">委譲先の低レベルオーディオサービス</param>
-    /// <param name="eventBus">イベントバス（任意）</param>
-    /// <param name="trackRepository">トラックリポジトリ（任意）</param>
-    /// <returns>生成された <see cref="AudioApplicationService"/> インスタンス</returns>
-    public static AudioApplicationService CreateForAudioService(
-        IAudioService audioService,
-        IEventBus? eventBus = null,
-        ITrackRepository? trackRepository = null)
-    {
-        return new AudioApplicationService(audioService, eventBus, trackRepository);
-    }
-
-    /// <summary>
     /// 再生順序戦略（通常、シャッフル、リピート等）を設定します
     /// </summary>
     /// <param name="strategy">再生順序戦略</param>
-    public void SetPlaybackOrderStrategy(IPlaybackOrderStrategy strategy)
+    internal void SetPlaybackOrderStrategy(IPlaybackOrderStrategy strategy)
     {
         ArgumentNullException.ThrowIfNull(strategy);
         lock (_lock)
@@ -246,81 +236,8 @@ public class AudioApplicationService
         }
     }
 
-    /// <summary>
-    /// 再生キューを設定します（再生は開始しません）
-    /// </summary>
-    /// <param name="tracks">設定するトラックのコレクション</param>
-    /// <param name="startTrack">最初に再生対象とするトラック（省略可）</param>
-    /// <returns>処理結果</returns>
-    public Result SetPlaybackQueue(IReadOnlyList<Track> tracks, Track? startTrack = null)
+    private async Task SetQueueAndPlayInternalAsync(IReadOnlyList<Track> trackList, int startIndex, CancellationToken cancellationToken)
     {
-        if (tracks == null)
-        {
-            return Result.Failure("再生リストが指定されていません。");
-        }
-
-        if (_audioService != null)
-        {
-            var list = tracks is List<Track> concreteList ? concreteList : new List<Track>(tracks);
-            _audioService.SetPlaylist(list, startTrack);
-            return Result.Success();
-        }
-
-        lock (_lock)
-        {
-            _playbackQueue.Clear();
-            _playbackQueue.AddRange(tracks);
-            if (_playbackQueue.Count > 0)
-            {
-                int idx = startTrack != null ? _playbackQueue.FindIndex(t => t.Id == startTrack.Id) : 0;
-                _currentIndex = idx >= 0 ? idx : 0;
-                _currentTrack = _playbackQueue[_currentIndex];
-            }
-            else
-            {
-                _currentIndex = -1;
-                _currentTrack = null;
-            }
-        }
-
-        return Result.Success();
-    }
-
-    /// <summary>
-    /// 再生キューを設定し、初期インデックスを指定して再生を開始します（UC-PLY-02）
-    /// </summary>
-    /// <param name="tracks">再生対象トラックのコレクション</param>
-    /// <param name="startIndex">開始トラックのインデックス</param>
-    /// <param name="cancellationToken">キャンセレーショントークン</param>
-    /// <returns>非同期タスク</returns>
-    public async Task SetQueueAndPlayAsync(IEnumerable<Track> tracks, int startIndex = 0, CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(tracks);
-
-        var trackList = tracks as IReadOnlyList<Track> ?? tracks.ToList();
-        if (_audioService != null)
-        {
-            if (trackList.Count == 0)
-            {
-                _audioService.SetPlaylist(new List<Track>());
-                return;
-            }
-
-            int clampedIndex = Math.Clamp(startIndex, 0, trackList.Count - 1);
-            Track target = trackList[clampedIndex];
-            Track? started = await _audioService.PlayPlaylistAsync(
-                trackList,
-                startTrack: target,
-                startTrackIndex: clampedIndex,
-                cancellationToken: cancellationToken);
-            if (started != null)
-            {
-                await PublishTrackStartedEventsAsync(started, cancellationToken);
-            }
-
-            return;
-        }
-
         Track? targetTrack = null;
         lock (_lock)
         {
@@ -344,48 +261,6 @@ public class AudioApplicationService
         {
             await PlayTrackInternalAsync(targetTrack, cancellationToken);
         }
-    }
-
-    /// <summary>
-    /// アルバム・プレイリスト等のコレクションを一括設定して再生を開始します（UC-PLY-02, UC-PL-04）。
-    /// <paramref name="shuffle"/> が <see langword="true"/> の場合はワンショットシャッフル順序で開始します。
-    /// </summary>
-    /// <param name="tracks">再生対象のトラックコレクション</param>
-    /// <param name="startTrack">最初に再生するトラック（省略時は先頭曲、シャッフル時はシャッフル後の先頭曲）</param>
-    /// <param name="shuffle">ワンショットシャッフルを行うかどうか</param>
-    /// <param name="random">シャッフル用の乱数生成器（省略時は <see cref="Random.Shared"/>）</param>
-    /// <returns>再生を開始したトラックを含む結果</returns>
-    public Result<Track> PlayCollection(
-        IReadOnlyList<Track> tracks,
-        Track? startTrack = null,
-        bool shuffle = false,
-        Random? random = null)
-    {
-        if (tracks == null || tracks.Count == 0)
-        {
-            return Result.Failure<Track>("再生対象のトラックがありません。");
-        }
-
-        var list = new List<Track>(tracks);
-        if (shuffle && list.Count > 1)
-        {
-            Random rng = random ?? Random.Shared;
-            for (int i = list.Count - 1; i > 0; i--)
-            {
-                int j = rng.Next(i + 1);
-                (list[i], list[j]) = (list[j], list[i]);
-            }
-        }
-
-        Track target = startTrack ?? list[0];
-        SetPlaybackQueue(list, target);
-        Result playResult = PlayTrack(target);
-        if (playResult.IsFailure)
-        {
-            return Result.Failure<Track>(playResult.ErrorMessage);
-        }
-
-        return Result.Success(target);
     }
 
     /// <summary>
@@ -448,7 +323,7 @@ public class AudioApplicationService
             resolvedIndex = 0;
         }
 
-        await SetQueueAndPlayAsync(tracks, resolvedIndex, cancellationToken);
+        await SetQueueAndPlayInternalAsync(tracks, resolvedIndex, cancellationToken);
         Track? current = CurrentTrack;
         return current != null
             ? Result.Success(current)
@@ -456,68 +331,33 @@ public class AudioApplicationService
     }
 
     /// <summary>
-    /// 指定されたトラックの再生を即時開始します（UC-PLY-01）
+    /// 指定されたトラック（実体またはトラック ID）を非同期でロードして再生を開始します（UC-PLY-01）
     /// </summary>
-    /// <param name="track">再生対象のトラック</param>
-    /// <param name="insertAtBeginning">再生キューの先頭に挿入して再生するかどうか</param>
+    /// <param name="request">再生対象のトラックまたはトラック ID および挿入位置を指定する要求モデル</param>
+    /// <param name="cancellationToken">キャンセレーショントークン</param>
     /// <returns>処理結果</returns>
-    public Result PlayTrack(Track track, bool insertAtBeginning = false)
+    public async Task<Result> PlayTrackAsync(PlayTrackRequest request, CancellationToken cancellationToken = default)
     {
-        if (track == null)
+        if (request == null)
         {
             return Result.Failure("再生対象のトラックが指定されていません。");
         }
 
-        if (_audioService != null)
+        Track? track = request.Track;
+        if (track == null && request.TrackId is { } trackId)
         {
-            if (insertAtBeginning)
+            if (_trackRepository == null)
             {
-                _audioService.PlayTrack(track, insertAtBeginning: true);
-            }
-            else
-            {
-                _audioService.PlayTrack(track);
+                return Result.Failure("トラックリポジトリが初期化されていません。");
             }
 
-            PublishEventFireAndForget(new TrackChangedEvent(track, track.Duration));
-            PublishEventFireAndForget(new PlaybackStateChangedEvent(PlaybackState.Playing));
-            return Result.Success();
-        }
-
-        lock (_lock)
-        {
-            _currentTrack = track;
-            int foundIndex = _playbackQueue.FindIndex(t => t.Id == track.Id);
-            if (foundIndex >= 0)
+            track = await _trackRepository.GetByIdAsync(trackId, cancellationToken);
+            if (track == null)
             {
-                _currentIndex = foundIndex;
-            }
-            else if (insertAtBeginning)
-            {
-                _playbackQueue.Insert(0, track);
-                _currentIndex = 0;
-            }
-            else
-            {
-                _playbackQueue.Clear();
-                _playbackQueue.Add(track);
-                _currentIndex = 0;
+                return Result.Failure($"トラックが見つかりません: ID {trackId.Value}");
             }
         }
 
-        PublishEventFireAndForget(new TrackChangedEvent(track, track.Duration));
-        PublishEventFireAndForget(new PlaybackStateChangedEvent(PlaybackState.Playing));
-        return Result.Success();
-    }
-
-    /// <summary>
-    /// 指定されたトラックを非同期でロードして再生を開始します（UC-PLY-01）
-    /// </summary>
-    /// <param name="track">再生対象のトラック</param>
-    /// <param name="cancellationToken">キャンセレーショントークン</param>
-    /// <returns>処理結果</returns>
-    public async Task<Result> PlayTrackAsync(Track track, CancellationToken cancellationToken = default)
-    {
         if (track == null)
         {
             return Result.Failure("再生対象のトラックが指定されていません。");
@@ -543,6 +383,11 @@ public class AudioApplicationService
             {
                 _currentIndex = foundIndex;
             }
+            else if (request.InsertAtBeginning)
+            {
+                _playbackQueue.Insert(0, track);
+                _currentIndex = 0;
+            }
             else
             {
                 _playbackQueue.Clear();
@@ -552,71 +397,6 @@ public class AudioApplicationService
         }
 
         await PlayTrackInternalAsync(track, cancellationToken);
-        return Result.Success();
-    }
-
-    /// <summary>
-    /// 指定されたIDのトラックをロードして再生します（UC-PLY-01）
-    /// </summary>
-    /// <param name="trackId">トラックID</param>
-    /// <param name="cancellationToken">キャンセレーショントークン</param>
-    /// <returns>処理結果</returns>
-    public async Task<Result> PlayTrackAsync(TrackId trackId, CancellationToken cancellationToken = default)
-    {
-        if (_trackRepository == null)
-        {
-            return Result.Failure("トラックリポジトリが初期化されていません。");
-        }
-
-        var track = await _trackRepository.GetByIdAsync(trackId, cancellationToken);
-        if (track == null)
-        {
-            return Result.Failure($"トラックが見つかりません: ID {trackId.Value}");
-        }
-
-        return await PlayTrackAsync(track, cancellationToken);
-    }
-
-    /// <summary>
-    /// 再生と一時停止をトグルします（UC-PLY-03）
-    /// </summary>
-    /// <returns>処理結果</returns>
-    public Result TogglePlayPause()
-    {
-        if (_audioService != null)
-        {
-            bool wasPlaying = _audioService.IsPlaying;
-            bool canStartOrResume = _audioService.IsPaused
-                || _audioService.CurrentTrack != null
-                || (_audioService.UserQueue?.Count ?? 0) > 0
-                || (_audioService.AlbumQueue?.Count ?? 0) > 0;
-            _audioService.TogglePlayPause();
-            if (wasPlaying)
-            {
-                PublishEventFireAndForget(new PlaybackStateChangedEvent(PlaybackState.Paused));
-            }
-            else if (canStartOrResume)
-            {
-                PublishEventFireAndForget(new PlaybackStateChangedEvent(PlaybackState.Playing));
-            }
-
-            return Result.Success();
-        }
-
-        if (_audioEngine == null)
-        {
-            return Result.Failure("オーディオエンジンが初期化されていません。");
-        }
-
-        if (_audioEngine.CurrentState == PlaybackState.Playing)
-        {
-            _ = PauseAsync();
-        }
-        else
-        {
-            _ = ResumeAsync();
-        }
-
         return Result.Success();
     }
 
@@ -669,7 +449,7 @@ public class AudioApplicationService
     }
 
     /// <summary>
-    /// 音声の再生を一時停止します（UC-PLY-03）
+    /// 音声の再生を一時停止します（UC-PLY-19）
     /// </summary>
     /// <param name="cancellationToken">キャンセレーショントークン</param>
     /// <returns>非同期タスク</returns>
@@ -691,7 +471,7 @@ public class AudioApplicationService
     }
 
     /// <summary>
-    /// 一時停止中の音声を再開します（UC-PLY-03）
+    /// 一時停止中の音声を再開します（UC-PLY-20）
     /// </summary>
     /// <param name="cancellationToken">キャンセレーショントークン</param>
     /// <returns>非同期タスク</returns>
@@ -713,38 +493,7 @@ public class AudioApplicationService
     }
 
     /// <summary>
-    /// 音声の再生を即時停止します（UC-PLY-03）
-    /// </summary>
-    /// <param name="internalStop">内部要因による停止かどうか</param>
-    /// <returns>処理結果</returns>
-    public Result Stop(bool internalStop = false)
-    {
-        if (_audioService != null)
-        {
-            _audioService.Stop(internalStop);
-            if (!internalStop)
-            {
-                PublishEventFireAndForget(new PlaybackStateChangedEvent(PlaybackState.Stopped));
-            }
-
-            return Result.Success();
-        }
-
-        if (_audioEngine != null)
-        {
-            _ = _audioEngine.StopAsync();
-        }
-
-        if (!internalStop)
-        {
-            PublishEventFireAndForget(new PlaybackStateChangedEvent(PlaybackState.Stopped));
-        }
-
-        return Result.Success();
-    }
-
-    /// <summary>
-    /// 音声の再生を停止します（UC-PLY-03）
+    /// 音声の再生を停止します（UC-PLY-04）
     /// </summary>
     /// <param name="cancellationToken">キャンセレーショントークン</param>
     /// <returns>非同期タスク</returns>
@@ -766,124 +515,68 @@ public class AudioApplicationService
     }
 
     /// <summary>
-    /// 指定された時間位置へシークします（UC-PLY-05）
+    /// 指定された時間位置または割合（0.0〜1.0）へシークします（UC-PLY-06）
     /// </summary>
-    /// <param name="position">シーク先時間位置</param>
+    /// <param name="request">シーク先の時間位置または割合を指定する要求モデル</param>
     /// <param name="cancellationToken">キャンセレーショントークン</param>
-    /// <returns>非同期タスク</returns>
-    public async Task SeekAsync(TimeSpan position, CancellationToken cancellationToken = default)
+    /// <returns>処理結果</returns>
+    public async Task<Result> SeekAsync(SeekRequest request, CancellationToken cancellationToken = default)
     {
-        if (_audioService != null)
+        if (request == null)
         {
-            TimeSpan total = _audioService.TotalTime;
-            if (total > TimeSpan.Zero)
+            return Result.Failure("シーク位置が指定されていません。");
+        }
+
+        if (request.Ratio is { } ratio)
+        {
+            if (!double.IsFinite(ratio))
             {
-                double ratio = Math.Clamp(position.TotalSeconds / total.TotalSeconds, 0.0, 1.0);
-                _audioService.SeekTo(ratio);
+                return Result.Failure("シーク位置が不正です。");
             }
 
-            return;
-        }
+            double clamped = Math.Clamp(ratio, 0.0, 1.0);
+            if (_audioService != null)
+            {
+                _audioService.SeekTo(clamped);
+                return Result.Success();
+            }
 
-        if (_audioEngine != null)
-        {
-            await _audioEngine.SeekAsync(position, cancellationToken);
-        }
-    }
+            if (_audioEngine != null && _audioEngine.TotalDuration > TimeSpan.Zero)
+            {
+                TimeSpan target = TimeSpan.FromSeconds(_audioEngine.TotalDuration.TotalSeconds * clamped);
+                await _audioEngine.SeekAsync(target, cancellationToken);
+            }
 
-    /// <summary>
-    /// 指定割合（0.0〜1.0）の位置へシークします（UC-PLY-05）
-    /// </summary>
-    /// <param name="ratio">シーク先位置の割合（0.0〜1.0）</param>
-    /// <returns>処理結果</returns>
-    public Result SeekToPercentage(double ratio)
-    {
-        if (!double.IsFinite(ratio))
-        {
-            return Result.Failure("シーク位置が不正です。");
-        }
-
-        double clamped = Math.Clamp(ratio, 0.0, 1.0);
-        if (_audioService != null)
-        {
-            _audioService.SeekTo(clamped);
             return Result.Success();
         }
 
-        if (_audioEngine != null && _audioEngine.TotalDuration > TimeSpan.Zero)
+        if (request.Position is { } position)
         {
-            TimeSpan target = TimeSpan.FromSeconds(_audioEngine.TotalDuration.TotalSeconds * clamped);
-            _ = _audioEngine.SeekAsync(target);
-        }
-
-        return Result.Success();
-    }
-
-    /// <summary>
-    /// シークドラッグ操作のために一時停止します（UC-PLY-05）
-    /// </summary>
-    /// <returns>処理結果</returns>
-    public Result PauseForSeek()
-    {
-        _audioService?.PauseForSeek();
-        return Result.Success();
-    }
-
-    /// <summary>
-    /// シークドラッグ操作の完了後に再生を再開します（UC-PLY-05）
-    /// </summary>
-    /// <returns>処理結果</returns>
-    public Result ResumeAfterSeek()
-    {
-        _audioService?.ResumeAfterSeek();
-        return Result.Success();
-    }
-
-    /// <summary>
-    /// 音量（0.0〜1.0）を同期的に設定します（UC-PLY-06）
-    /// </summary>
-    /// <param name="volume">設定する音量値（0.0〜1.0）</param>
-    /// <returns>処理結果</returns>
-    public Result SetVolume(float volume)
-    {
-        if (!float.IsFinite(volume))
-        {
-            return Result.Failure("音量値が不正です。");
-        }
-
-        float clamped = Math.Clamp(volume, Volume.MIN_VOLUME, Volume.MAX_VOLUME);
-
-        if (_audioService != null)
-        {
-            _audioService.Volume = clamped;
-            bool actualMuted = clamped > 0.0001f ? false : _audioService.IsMuted;
-            Volume synced = Volume.FromFloat(clamped).WithMute(actualMuted);
-            lock (_lock)
+            if (_audioService != null)
             {
-                _currentVolume = synced;
+                TimeSpan total = _audioService.TotalTime;
+                if (total > TimeSpan.Zero)
+                {
+                    double resolvedRatio = Math.Clamp(position.TotalSeconds / total.TotalSeconds, 0.0, 1.0);
+                    _audioService.SeekTo(resolvedRatio);
+                }
+
+                return Result.Success();
             }
 
-            PublishEventFireAndForget(new VolumeChangedEvent(synced.EffectiveVolume, synced.IsMuted));
+            if (_audioEngine != null)
+            {
+                await _audioEngine.SeekAsync(position, cancellationToken);
+            }
+
             return Result.Success();
         }
 
-        Volume newVolume = Volume.FromFloat(clamped);
-        lock (_lock)
-        {
-            _currentVolume = newVolume;
-        }
-
-        if (_audioEngine != null)
-        {
-            _ = _audioEngine.SetVolumeAsync(newVolume.EffectiveVolume);
-        }
-
-        PublishEventFireAndForget(new VolumeChangedEvent(newVolume.EffectiveVolume, newVolume.IsMuted));
-        return Result.Success();
+        return Result.Failure("シーク位置が指定されていません。");
     }
 
     /// <summary>
-    /// 音量を設定します（UC-PLY-06）
+    /// 音量を設定します（UC-PLY-07）
     /// </summary>
     /// <param name="volume">設定する音量値</param>
     /// <param name="cancellationToken">キャンセレーショントークン</param>
@@ -918,70 +611,7 @@ public class AudioApplicationService
     }
 
     /// <summary>
-    /// ミュート状態を同期的に設定します（UC-PLY-07）
-    /// </summary>
-    /// <param name="isMuted">ミュート状態</param>
-    /// <returns>処理結果</returns>
-    public Result SetMuted(bool isMuted)
-    {
-        if (_audioService != null)
-        {
-            _audioService.SetMuted(isMuted);
-            Volume synced = SyncVolumeStateAfterMuteChange(isMuted);
-            PublishEventFireAndForget(new VolumeChangedEvent(synced.EffectiveVolume, synced.IsMuted));
-            return Result.Success();
-        }
-
-        Volume newVolume;
-        lock (_lock)
-        {
-            newVolume = _currentVolume.WithMute(isMuted);
-            _currentVolume = newVolume;
-        }
-
-        if (_audioEngine != null)
-        {
-            _ = _audioEngine.SetVolumeAsync(newVolume.EffectiveVolume);
-        }
-
-        PublishEventFireAndForget(new VolumeChangedEvent(newVolume.EffectiveVolume, newVolume.IsMuted));
-        return Result.Success();
-    }
-
-    /// <summary>
-    /// ミュート状態を反転します（UC-PLY-07）
-    /// </summary>
-    /// <returns>切替後のミュート状態を含む結果</returns>
-    public Result<bool> ToggleMute()
-    {
-        if (_audioService != null)
-        {
-            bool muted = _audioService.ToggleMute();
-            Volume synced = SyncVolumeStateAfterMuteChange(muted);
-            PublishEventFireAndForget(new VolumeChangedEvent(synced.EffectiveVolume, synced.IsMuted));
-            return Result.Success(muted);
-        }
-
-        bool nextMuted;
-        Volume newVolume;
-        lock (_lock)
-        {
-            nextMuted = !_currentVolume.IsMuted;
-            newVolume = _currentVolume.WithMute(nextMuted);
-            _currentVolume = newVolume;
-        }
-
-        if (_audioEngine != null)
-        {
-            _ = _audioEngine.SetVolumeAsync(newVolume.EffectiveVolume);
-        }
-
-        PublishEventFireAndForget(new VolumeChangedEvent(newVolume.EffectiveVolume, newVolume.IsMuted));
-        return Result.Success(nextMuted);
-    }
-
-    /// <summary>
-    /// ミュート状態を切り替えます（UC-PLY-07）
+    /// ミュート状態を切り替えます（UC-PLY-22）
     /// </summary>
     /// <param name="isMuted">ミュート状態</param>
     /// <param name="cancellationToken">キャンセレーショントークン</param>
@@ -1049,15 +679,6 @@ public class AudioApplicationService
     }
 
     /// <summary>
-    /// リピートモードの有効／無効を切り替えます（UC-PLY-08）
-    /// </summary>
-    /// <returns>切替後のリピート状態を含む結果</returns>
-    public Result<bool> ToggleRepeat()
-    {
-        return SetRepeatEnabled(!IsRepeatEnabled);
-    }
-
-    /// <summary>
     /// シャッフルモードの有効／無効を設定します（UC-PLY-09）
     /// </summary>
     /// <param name="enabled">シャッフルを有効にする場合は <see langword="true"/></param>
@@ -1078,16 +699,7 @@ public class AudioApplicationService
     }
 
     /// <summary>
-    /// シャッフルモードの有効／無効を切り替えます（UC-PLY-09）
-    /// </summary>
-    /// <returns>切替後のシャッフル状態を含む結果</returns>
-    public Result<bool> ToggleShuffle()
-    {
-        return SetShuffleEnabled(!IsShuffleEnabled);
-    }
-
-    /// <summary>
-    /// シャッフル再生のカスタマイズ設定を適用します（UC-SET-10）
+    /// シャッフル再生のカスタマイズ設定を適用します（UC-PLY-23, UC-SET-10）
     /// </summary>
     /// <param name="settings">適用するシャッフル設定（<see langword="null"/> の場合は既定値を適用）</param>
     /// <returns>処理結果</returns>
@@ -1101,56 +713,6 @@ public class AudioApplicationService
 
         _audioService?.ApplyShuffleSettings(normalized);
         return Result.Success();
-    }
-
-    /// <summary>
-    /// 指定されたトラックを予約キューの先頭（次に再生）へ追加します（UC-PLY-11）
-    /// </summary>
-    /// <param name="track">追加対象のトラック</param>
-    /// <returns>処理結果</returns>
-    public Result EnqueuePlayNext(Track track)
-    {
-        if (track == null)
-        {
-            return Result.Failure("キューに追加するトラックが指定されていません。");
-        }
-
-        return EnqueueTracks(new[] { track }, playNext: true);
-    }
-
-    /// <summary>
-    /// 指定されたトラック群を予約キューの先頭（次に再生）へ追加します（UC-PLY-11）
-    /// </summary>
-    /// <param name="tracks">追加対象のトラック一覧</param>
-    /// <returns>処理結果</returns>
-    public Result EnqueuePlayNext(IReadOnlyList<Track> tracks)
-    {
-        return EnqueueTracks(tracks, playNext: true);
-    }
-
-    /// <summary>
-    /// 指定されたトラックを予約キューの末尾（最後に再生）へ追加します（UC-PLY-11）
-    /// </summary>
-    /// <param name="track">追加対象のトラック</param>
-    /// <returns>処理結果</returns>
-    public Result EnqueuePlayLast(Track track)
-    {
-        if (track == null)
-        {
-            return Result.Failure("キューに追加するトラックが指定されていません。");
-        }
-
-        return EnqueueTracks(new[] { track }, playNext: false);
-    }
-
-    /// <summary>
-    /// 指定されたトラック群を予約キューの末尾（最後に再生）へ追加します（UC-PLY-11）
-    /// </summary>
-    /// <param name="tracks">追加対象のトラック一覧</param>
-    /// <returns>処理結果</returns>
-    public Result EnqueuePlayLast(IReadOnlyList<Track> tracks)
-    {
-        return EnqueueTracks(tracks, playNext: false);
     }
 
     /// <summary>
@@ -1233,16 +795,17 @@ public class AudioApplicationService
     }
 
     /// <summary>
-    /// 再生を停止し、再生キュー全体をクリアします（UC-PLY-13）
+    /// 再生を停止し、再生キュー全体をクリアします（UC-PLY-27）
     /// </summary>
+    /// <param name="cancellationToken">キャンセレーショントークン</param>
     /// <returns>処理結果</returns>
-    public Result ClearQueue()
+    public async Task<Result> ClearQueueAsync(CancellationToken cancellationToken = default)
     {
         if (_audioService != null)
         {
             _audioService.Stop(false);
             _audioService.SetPlaylist(new List<Track>());
-            PublishEventFireAndForget(new PlaybackStateChangedEvent(PlaybackState.Stopped));
+            await PublishEventAsync(new PlaybackStateChangedEvent(PlaybackState.Stopped), cancellationToken);
             return Result.Success();
         }
 
@@ -1255,15 +818,15 @@ public class AudioApplicationService
 
         if (_audioEngine != null)
         {
-            _ = _audioEngine.StopAsync();
+            await _audioEngine.StopAsync(cancellationToken);
         }
 
-        PublishEventFireAndForget(new PlaybackStateChangedEvent(PlaybackState.Stopped));
+        await PublishEventAsync(new PlaybackStateChangedEvent(PlaybackState.Stopped), cancellationToken);
         return Result.Success();
     }
 
     /// <summary>
-    /// 予約キューのみを全クリアします（UC-PLY-13）
+    /// 予約キューのみを全クリアします（UC-PLY-26）
     /// </summary>
     /// <returns>処理結果</returns>
     public Result ClearUserQueue()
@@ -1273,7 +836,7 @@ public class AudioApplicationService
     }
 
     /// <summary>
-    /// 予約キュー内の指定インデックスにあるトラックを別の位置へ移動します（UC-PLY-13）
+    /// 予約キュー内の指定インデックスにあるトラックを別の位置へ移動します（UC-PLY-12）
     /// </summary>
     /// <param name="fromIndex">移動元のインデックス（0始まり）</param>
     /// <param name="toIndex">移動先のインデックス（0始まり）</param>
@@ -1290,7 +853,7 @@ public class AudioApplicationService
     }
 
     /// <summary>
-    /// アルバム残り曲キュー内の指定インデックスにあるトラックを別の位置へ移動します（UC-PLY-13）
+    /// アルバム残り曲キュー内の指定インデックスにあるトラックを別の位置へ移動します（UC-PLY-24）
     /// </summary>
     /// <param name="fromIndex">移動元のインデックス（0始まり）</param>
     /// <param name="toIndex">移動先のインデックス（0始まり）</param>
@@ -1307,7 +870,7 @@ public class AudioApplicationService
     }
 
     /// <summary>
-    /// アルバム残り曲キューの指定トラックを予約キューの指定位置へ昇格移動します（UC-PLY-13）
+    /// アルバム残り曲キューの指定トラックを予約キューの指定位置へ昇格移動します（UC-PLY-25）
     /// </summary>
     /// <param name="fromAlbumIndex">移動元のアルバムキューインデックス（0始まり）</param>
     /// <param name="toUserIndex">移動先の予約キュー挿入インデックス（0始まり）</param>
@@ -1324,39 +887,7 @@ public class AudioApplicationService
     }
 
     /// <summary>
-    /// 次のトラックへ同期的に遷移します（UC-PLY-04）
-    /// </summary>
-    /// <returns>処理結果</returns>
-    public Result NextTrack()
-    {
-        if (_audioService != null)
-        {
-            _audioService.Next();
-            return Result.Success();
-        }
-
-        _ = NextTrackAsync();
-        return Result.Success();
-    }
-
-    /// <summary>
-    /// 前のトラックへ同期的に遷移します（UC-PLY-04）
-    /// </summary>
-    /// <returns>処理結果</returns>
-    public Result PreviousTrack()
-    {
-        if (_audioService != null)
-        {
-            _audioService.Previous();
-            return Result.Success();
-        }
-
-        _ = PreviousTrackAsync();
-        return Result.Success();
-    }
-
-    /// <summary>
-    /// 再生戦略に従って次のトラックへ遷移し再生します（UC-PLY-04）
+    /// 再生戦略に従って次のトラックへ遷移し再生します（UC-PLY-05）
     /// </summary>
     /// <param name="cancellationToken">キャンセレーショントークン</param>
     /// <returns>次曲へ遷移できた場合は <see langword="true"/></returns>
@@ -1402,7 +933,7 @@ public class AudioApplicationService
     }
 
     /// <summary>
-    /// 再生戦略に従って前のトラックへ遷移し再生します（UC-PLY-04）
+    /// 再生戦略に従って前のトラックへ遷移し再生します（UC-PLY-21）
     /// </summary>
     /// <param name="cancellationToken">キャンセレーショントークン</param>
     /// <returns>前曲へ遷移または先頭復帰できた場合は <see langword="true"/></returns>
@@ -1465,33 +996,6 @@ public class AudioApplicationService
         return _eventBus != null
             ? _eventBus.PublishAsync(applicationEvent, cancellationToken)
             : Task.CompletedTask;
-    }
-
-    private void PublishEventFireAndForget<TEvent>(TEvent applicationEvent)
-        where TEvent : IApplicationEvent
-    {
-        if (_eventBus == null)
-        {
-            return;
-        }
-
-        _ = PublishEventSafelyAsync(applicationEvent);
-    }
-
-    private async Task PublishEventSafelyAsync<TEvent>(TEvent applicationEvent)
-        where TEvent : IApplicationEvent
-    {
-        try
-        {
-            if (_eventBus != null)
-            {
-                await _eventBus.PublishAsync(applicationEvent);
-            }
-        }
-        catch
-        {
-            // 非同期イベント購読者側の例外で同期コマンド呼び出し元を妨げないよう保護
-        }
     }
 
     private static int IndexOfTrack(IReadOnlyList<Track> tracks, Track target)

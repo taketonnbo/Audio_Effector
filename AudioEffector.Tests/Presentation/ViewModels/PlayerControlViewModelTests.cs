@@ -393,7 +393,7 @@ public sealed class PlayerControlViewModelTests
 
         // Assert
         Assert.Null(ex);
-        _audioServiceMock.Verify(a => a.Previous(), Times.Once);
+        _audioServiceMock.Verify(a => a.PreviousAsync(It.IsAny<CancellationToken>()), Times.Once);
     }
 
     /// <summary>
@@ -497,7 +497,7 @@ public sealed class PlayerControlViewModelTests
         // Assert
         Assert.Single(sut.PlayQueue);
         Assert.Equal("Song 2", sut.PlayQueue[0].Title);
-        _audioServiceMock.Verify(a => a.PlayTrack(track2), Times.Once);
+        _audioServiceMock.Verify(a => a.PlayTrackAsync(track2, It.IsAny<CancellationToken>()), Times.Once);
     }
 
     /// <summary>
@@ -648,9 +648,9 @@ public sealed class PlayerControlViewModelTests
         // Act
         sut.PlayFromHistoryCommand.Execute(track);
 
-        // Assert - タブが 0（再生リスト）に自動切り替えされ、先頭追加で PlayTrack が呼ばれること
+        // Assert - タブが 0（再生リスト）に自動切り替えされ、PlayTrackAsync が呼ばれること
         Assert.Equal(0, sut.SelectedQueueTabIndex);
-        _audioServiceMock.Verify(a => a.PlayTrack(track, true), Times.Once);
+        _audioServiceMock.Verify(a => a.PlayTrackAsync(track, It.IsAny<CancellationToken>()), Times.Once);
     }
 
     /// <summary>
@@ -961,6 +961,28 @@ public sealed class PlayerControlViewModelTests
         countingAudioServiceMock
             .Setup(a => a.PlayTrack(It.IsAny<Track>()))
             .Callback<Track>(t => audioService.PlayTrack(t));
+        countingAudioServiceMock
+            .Setup(a => a.PlayPlaylistAsync(
+                It.IsAny<IReadOnlyList<Track>>(),
+                It.IsAny<Track?>(),
+                It.IsAny<bool?>(),
+                It.IsAny<bool?>(),
+                It.IsAny<string?>(),
+                It.IsAny<int?>(),
+                It.IsAny<CancellationToken>()))
+            .Returns<IReadOnlyList<Track>, Track?, bool?, bool?, string?, int?, CancellationToken>((tracks, start, _, _, _, _, _) =>
+            {
+                var list = tracks.ToList();
+                setPlaylistCallCount++;
+                audioService.SetPlaylist(list, start);
+                Track? target = start ?? list.FirstOrDefault();
+                if (target != null)
+                {
+                    audioService.PlayTrack(target);
+                }
+
+                return Task.FromResult(target);
+            });
         countingAudioServiceMock.SetupGet(a => a.UserQueue).Returns(() => audioService.UserQueue);
         countingAudioServiceMock.SetupGet(a => a.AlbumQueue).Returns(() => audioService.AlbumQueue);
         audioService.PlaylistChanged += list => countingAudioServiceMock.Raise(a => a.PlaylistChanged += null, list);
@@ -1036,8 +1058,8 @@ public sealed class PlayerControlViewModelTests
 
         // Assert
         Assert.False(handlerCalled);
-        _audioServiceMock.Verify(a => a.TogglePlayPause(), Times.Once);
-        _audioServiceMock.Verify(a => a.PlayTrack(It.IsAny<Track>()), Times.Never);
+        _audioServiceMock.Verify(a => a.ResumeAsync(It.IsAny<CancellationToken>()), Times.Once);
+        _audioServiceMock.Verify(a => a.PlayTrackAsync(It.IsAny<Track>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     /// <summary>
@@ -1759,7 +1781,7 @@ public sealed class PlayerControlViewModelTests
     public void VolumeおよびIsMuted変更_AudioApplicationService経由でVolumeChangedEvent発行時_無限再帰せず同期されること()
     {
         // Arrange
-        var appAudioService = AudioApplicationService.CreateForAudioService(_audioServiceMock.Object, _eventBus);
+        var appAudioService = AudioApplicationServiceFactory.CreateForAudioService(_audioServiceMock.Object, _eventBus);
         using var sut = new PlayerControlViewModel(
             _audioServiceMock.Object,
             _audioEngineMock.Object,
@@ -1788,7 +1810,7 @@ public sealed class PlayerControlViewModelTests
     {
         // Arrange
         var track = new Track { FilePath = @"C:\Music\injected.mp3", Title = "Injected Track" };
-        var appAudioService = AudioApplicationService.CreateForAudioService(_audioServiceMock.Object, _eventBus);
+        var appAudioService = AudioApplicationServiceFactory.CreateForAudioService(_audioServiceMock.Object, _eventBus);
         using var sut = new PlayerControlViewModel(
             _audioServiceMock.Object,
             _audioEngineMock.Object,
@@ -1811,9 +1833,9 @@ public sealed class PlayerControlViewModelTests
         _audioServiceMock.Verify(a => a.EnqueueTracks(It.Is<IReadOnlyList<Track>>(l => l.Count == 1 && l[0] == track), false), Times.Once);
         _audioServiceMock.VerifySet(a => a.IsShuffleEnabled = true, Times.Once);
         _audioServiceMock.VerifySet(a => a.IsRepeatEnabled = true, Times.Once);
-        _audioServiceMock.Verify(a => a.TogglePlayPause(), Times.Once);
-        _audioServiceMock.Verify(a => a.Next(), Times.Once);
-        _audioServiceMock.Verify(a => a.Previous(), Times.Once);
+        _audioServiceMock.Verify(a => a.ResumeAsync(It.IsAny<CancellationToken>()), Times.Once);
+        _audioServiceMock.Verify(a => a.NextAsync(It.IsAny<CancellationToken>()), Times.Once);
+        _audioServiceMock.Verify(a => a.PreviousAsync(It.IsAny<CancellationToken>()), Times.Once);
         _audioServiceMock.Verify(a => a.Stop(false), Times.Once);
     }
 }

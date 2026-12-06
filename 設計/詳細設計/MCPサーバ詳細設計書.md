@@ -478,7 +478,7 @@ Phase 1（#296）では、MCP 基盤・DI・リポジトリ疎通・エラーハ
 - **リポジトリ鮮度・お気に入り照合**:
   - WPF 側の通常読み込み・再スキャン（`LibraryViewModel.LoadLibraryAsync`）および削除操作で確定した楽曲一覧は、`LibraryApplicationService.SyncLibraryTracksAsync`（内部で `TrackIdentityResolver` の 5 段階多段照合により既存 `TrackId` を維持しつつ `ITrackRepository.SyncAvailabilityAsync` により利用可能状態を同期・非検出曲はオフライン保持）を通じて `tracks.json` へ同期されます。スキャン対象拡張子は `LibraryApplicationService.SupportedAudioExtensions`（`.mp3`, `.wav`, `.aiff`, `.aif`, `.wma`, `.m4a`, `.mp4`, `.flac`, `.aac`, `.ogg`, `.opus`, `.alac`, `.dsf`, `.dff`）として WPF・Application 間で共通化しています。
   - `ITrackRepository.GetAvailableAsync`（および `SystemTools` の `GetVerifiedAvailableCountAsync`）により `JsonTrackRepository` のメタデータ鮮度監視を通じて現在利用可能な最新トラックを取得します（オフライン保持曲は検索・統計件数から除外）。
-  - 検索条件で候補集合を狭める前に、全トラックと `IFavoriteRepository.GetAllAsync`（`favorites.json`）を `LibraryApplicationService.ApplyFavorites`（`TrackId` 集合の $O(N)$ 突き合わせ）で読み取り専用照合し、お気に入り対応先のトラック ID 集合および各トラックの `IsFavorite` を一貫して確定させます。
+  - 検索条件で候補集合を狭める前に、全トラックと `IFavoriteRepository.GetAllAsync`（`favorites.json`）を `LibraryTrackStateHelper.ApplyFavorites`（`TrackId` 集合の $O(N)$ 突き合わせ）で読み取り専用照合し、お気に入り対応先のトラック ID 集合および各トラックの `IsFavorite` を一貫して確定させます。
   - お気に入り確定後に `keyword` / `artist` / `album` / `genre` / `isFavoriteOnly` の各フィルタ条件を適用します。
 - **決定的なソート順**: ページネーション（`offset` / `limit`）時の重複・欠落を防ぐため、フィルタ適用後に `Artist` → `Album` → `TrackNumber` → `Title` → `Id` 順で安定ソートします。
 - **エラーケース**:
@@ -663,7 +663,7 @@ Phase 1（#296）では、MCP 基盤・DI・リポジトリ疎通・エラーハ
 
 #### 5.8.2 プレイリスト検索ツール（`search_playlists`）
 
-`PlaylistTools`（`AudioEffector.McpServer/Tools/PlaylistTools.cs`）を新設し、ユーザー作成プレイリストを検索する **`search_playlists`** ツールを実装します。検索および収録トラック解決ロジックは `PlaylistApplicationService.SearchPlaylistsAsync` / `ResolvePlaylistTracksMapAsync` へ集約します。
+`PlaylistTools`（`AudioEffector.McpServer/Tools/PlaylistTools.cs`）を新設し、ユーザー作成プレイリストを検索する **`search_playlists`** ツールを実装します。検索および `IncludeTracks: true` 時の収録トラック解決ロジックは `PlaylistApplicationService.SearchPlaylistsAsync`（`PlaylistSearchQuery` / `PlaylistSearchResult`）へ集約します。
 
 ##### 入力パラメータ
 
@@ -715,7 +715,7 @@ Phase 1（#296）では、MCP 基盤・DI・リポジトリ疎通・エラーハ
 
 - `includeTracks: false` の場合は `ITrackRepository` および `IFavoriteRepository` へアクセスせず、`tracks` プロパティを省略します。
 - `includeTracks: true` の場合は `UserPlaylist.TrackIds` を `ITrackRepository.GetAllAsync` から一括解決し、全曲を対象に `IFavoriteRepository` との読み取り専用お気に入り照合を行って最新の `isFavorite` を反映したうえで、プレイリスト内の順序を維持して返却します。
-- **WPF・MCP 間の永続化形式共通化と整合性保護**: `PlaylistApplicationService` の正規 API（`GetAllPlaylistsAsync` / `SavePlaylistAsync` / `CreatePlaylistAsync` / `DeletePlaylistAsync` / `AddTracksAsync` / `RemoveTracksAsync` / `ReorderTrackAsync` / `RenamePlaylistAsync`）は `IPlaylistRepository`（`JsonPlaylistRepository`）経由で `Id` / `Name` / `TrackIds` / `CreatedAt` / `UpdatedAt` を共通管理します（#809 で旧 `TrackPaths` 二重管理を廃止、#837 で旧同期・重複 API を廃止）。書き込みはファイル置換成功後にのみキャッシュを確定し、単一プレイリスト単位の保存・更新（`SaveAsync` / `UpdateAsync` / `DeleteAndReturnAsync`）により他プレイリストの消失を防ぎます。
+- **WPF・MCP 間の永続化形式共通化と整合性保護**: `PlaylistApplicationService` の正規ユースケース API（`GetAllPlaylistsAsync` / `CreatePlaylistAsync` / `DeletePlaylistAsync` / `AddTracksAsync` / `RemoveTracksAsync` / `ReorderTrackAsync` / `RenamePlaylistAsync` / `SearchPlaylistsAsync` / `GetPlaylistTracksAsync`）は `IPlaylistRepository`（`JsonPlaylistRepository`）経由で `Id` / `Name` / `TrackIds` / `CreatedAt` / `UpdatedAt` を共通管理します（#809 で旧 `TrackPaths` 二重管理を廃止、#837 / #893 で旧同期・重複・内部保存 API を整理）。書き込みはファイル置換成功後にのみキャッシュを確定し、単一プレイリスト単位の保存・更新（`SaveAsync` / `UpdateAsync` / `DeleteAndReturnAsync`）により他プレイリストの消失を防ぎます。
 - **ソート順・エラーケース**: フィルタ適用後は `Name` → `Id` 順で安定ソートします。`limit` / `offset` / `year` 範囲外は `INVALID_PARAMETER`、ファイルロックタイムアウトは `CONFLICT_LOCK_TIMEOUT`、キャンセルは `OPERATION_CANCELLED`、その他例外は `INTERNAL_ERROR` へ変換します。
 
 ### 5.9 アルバム・プレイリスト再生ツール仕様（Phase 2 #330 実装）
@@ -773,7 +773,7 @@ Phase 1（#296）では、MCP 基盤・DI・リポジトリ疎通・エラーハ
 - **IPC コマンド**: `AppIpcServer.COMMAND_PLAY_ALBUM`（`"play_album"`）および `AppIpcServer.COMMAND_PLAY_PLAYLIST`（`"play_playlist"`）を追加。`AppIpcRequest` / `AppIpcResponse` はすべて任意（nullable）フィールド＋`WhenWritingNull` で拡張し、既存コマンド（`ping` / `play_track`）との後方互換性を維持します。
 - **コレクション解決ロジック（`PlaybackIpcCommandHandler` / `IpcPlaybackControlGateway`）**:
   - `play_album`: `albumId` 指定時は `LibraryApplicationService.GetAlbumByIdAsync` で一意特定。`albumName` 指定時は `GetAllAlbumsAsync` から大文字・小文字区別なしで検索し、`artist` で絞り込む。同名アルバムが複数候補に残る場合は `INVALID_PARAMETER` と構造化理由コード `AMBIGUOUS_ALBUM` を返し、クライアントへ `albumId` または `artist` の指定案内を返却。再生可能な実在ファイルをトラック番号順に並べて再生対象とします。
-  - `play_playlist`: `PlaylistApplicationService` を DI 注入し、`playlistId`（優先）または `playlistName` で `UserPlaylist` を特定（同名複数時は `INVALID_PARAMETER` + `AMBIGUOUS_PLAYLIST` で `playlistId` 指定案内を返却）。`ResolvePlaylistTracksAsync` により `UserPlaylist.TrackIds` から順序通りに解決し、欠損ファイルをスキップして再生対象とします。
+  - `play_playlist`: `PlaylistApplicationService` を DI 注入し、`playlistId`（優先）または `playlistName` で `UserPlaylist` を特定（同名複数時は `INVALID_PARAMETER` + `AMBIGUOUS_PLAYLIST` で `playlistId` 指定案内を返却）。`GetPlaylistTracksAsync` により `UserPlaylist.TrackIds` から順序通りに解決し、欠損ファイルをスキップして再生対象とします。
   - `--data-dir` によるカスタムデータディレクトリ使用時は、`IpcPlaybackControlGateway` が MCP 側の `LibraryApplicationService` / `PlaylistApplicationService` で対象コレクション・曲順・開始位置を事前解決し、`trackFilePaths`・`sourceId`・`sourceName`・`startTrackIndex` として WPF 側へ送信することで、検索と再生のライブラリ参照先を一致させます。
 - **トランザクショナル再生と UI 同期**:
   - `IAudioService.PlayPlaylistAsync` は、開始曲（`startTrackIndex` 指定時は同一トラック重複を含め出現位置を保持、未指定かつシャッフル有効時はランダム選出、通常時は先頭曲）のデコード・出力デバイス開始が確定したタイミングで、キュー（`AlbumQueue` / `UserQueue`）と `IsShuffleEnabled` / `IsRepeatEnabled` を一括コミットします。
@@ -1110,7 +1110,7 @@ Phase 1（#296）では、MCP 基盤・DI・リポジトリ疎通・エラーハ
 #### 実装詳細・整合性・エラーケース
 
 - **厳格なトラック解決と不完全データ防止**:
-  - `trackIds` / `filePaths` が 1 件以上指定された場合、`ITrackRepository.GetAllAsync` で最新ライブラリを取得し、`IFavoriteRepository` が登録されている場合は `LibraryApplicationService.ApplyFavorites`（`TrackId` 一致）で `IsFavorite` を最新化する。
+  - `trackIds` / `filePaths` が 1 件以上指定された場合、`ITrackRepository.GetAllAsync` で最新ライブラリを取得し、`IFavoriteRepository` が登録されている場合は `LibraryTrackStateHelper.ApplyFavorites`（`TrackId` 一致）で `IsFavorite` を最新化する。
   - 指定された `trackId` または `filePath`（大文字・小文字区別なし一致）が 1 件でもライブラリに存在しない場合は `KeyNotFoundException`（MCP 応答 `NOT_FOUND`）で即座に失敗させ、`IPlaylistRepository.SaveAsync` を実行しない（不完全なプレイリストの残留を防止）。
 - **重複指定の扱い**:
   - 同一トラックが `trackIds` 内・`filePaths` 内・または双方を跨いで重複指定された場合は、初出の順序を維持して 1 回のみ収録し、重複した識別子を `skippedItems` に記録する。
@@ -1390,7 +1390,7 @@ Phase 1（#296）では、MCP 基盤・DI・リポジトリ疎通・エラーハ
 `SmartTagTools`（`AudioEffector.McpServer/Tools/SmartTagTools.cs`）および `SmartTagDtos`（`AudioEffector.McpServer/Dtos/SmartTagDtos.cs`）に、カスタムスマートタグの参照・一括更新およびスマートミックス生成を行う 5 ツールを実装します。
 
 - **既存業務ロジックの再利用と WPF 未起動時動作**:
-  - `SmartTagsApplicationService`（`NormalizeTag`, `GetTagsForTrack`, `AddTagToTracks`, `RemoveTagFromTracks`, `GetTagCloud`, `FilterTracks`, `GenerateShuffledMix`, `BuildSmartMixPlaylistName`）および `ITrackRepository` / `PlaylistApplicationService` を直接利用し、業務ロジックを重複実装しません。
+  - `SmartTagsApplicationService`（`GetTagsForTrack`, `AddTagToTracks`, `RemoveTagFromTracks`, `GetTagCloud`, `FilterTracks`, `GenerateShuffledMix`）、`TagName.Normalize`、および `SmartTagsMixHelper.BuildSmartMixPlaylistName` に加え `ITrackRepository` / `PlaylistApplicationService` を直接利用し、業務ロジックを重複実装しません。
   - タグ永続化は `JsonTagRepository`（`IDataDirectoryProvider` による動的パス解決、`IJsonFileLockHelper` によるプロセス間ファイルロック・原子的書き込み、`FileMetadataSnapshot` による外部更新鮮度検知・自動再読込）を経由するため、Audio Effector（WPF 本体）が未起動の状態でも安全に読み書きできます。
 
 #### 5.19.1 各ツールの入力パラメータ
@@ -1411,7 +1411,7 @@ Phase 1（#296）では、MCP 基盤・DI・リポジトリ疎通・エラーハ
    - `matchMode`（`string`、任意、既定 `"all"`）: `"all"`（AND）または `"any"`（OR、大文字・小文字非区別）。それ以外は `INVALID_PARAMETER`。
    - `maxTracks`（`int`、任意、既定 `30`）: 返却・保存する最大楽曲数（`1`〜`200`）。範囲外は `INVALID_PARAMETER`。
    - `saveAsPlaylist`（`bool`、任意、既定 `false`）: `true` の場合、抽出楽曲（1 件以上のとき）を `PlaylistApplicationService.CreatePlaylistAsync` 経由でユーザープレイリストとして永続化する（一致 0 件時は保存せず `savedAsPlaylist: false` で正常応答）。
-   - `playlistName`（`string?`、任意）: `saveAsPlaylist: true` 時の保存プレイリスト名（省略時は `BuildSmartMixPlaylistName` で自動生成、最大 200 文字超過時は切り詰め）。明示指定時に空白のみまたは 200 文字超過の場合は `INVALID_PARAMETER`。
+   - `playlistName`（`string?`、任意）: `saveAsPlaylist: true` 時の保存プレイリスト名（省略時は `SmartTagsMixHelper.BuildSmartMixPlaylistName` で自動生成、最大 200 文字超過時は切り詰め）。明示指定時に空白のみまたは 200 文字超過の場合は `INVALID_PARAMETER`。
 
 #### 5.19.2 出力（`data`）JSON スキーマ例
 
@@ -1444,7 +1444,7 @@ Phase 1（#296）では、MCP 基盤・DI・リポジトリ疎通・エラーハ
 `StatsTools`（`AudioEffector.McpServer/Tools/StatsTools.cs`）および `StatsDtos`（`AudioEffector.McpServer/Dtos/StatsDtos.cs`）に、リスニング統計・よく聴く曲ランキング・ライブラリ全体統計を読み取り専用で取得する 3 ツールを実装します。
 
 - **既存業務ロジックの再利用とキャッシュ鮮度検知**:
-  - `ListeningStatsApplicationService`（`GetTrackStat`, `GetTopPlayedTracks`, `GetTopPlayedTracksForAlbum`, `GetAllStatsSnapshot` → `ListeningStatsSnapshot` 返却）および `LibraryStatsApplicationService`（`GetStats`, `GetStatsForRange`）を呼び出し、集計ロジックを重複実装しません（#870 で `ListeningStatsSnapshot` ReadModel へ追従、MCP 出力 JSON スキーマ不変）。
+  - `ListeningStatsApplicationService`（`GetTrackStat`, `GetTopPlayedTracks`, `GetTopPlayedTracksForAlbum`, `GetAllStatsSnapshot` → `ListeningStatsSnapshot` 返却）および `LibraryStatsApplicationService`（`GetStats(LibraryStatsQuery)`）を呼び出し、集計ロジックを重複実装しません（#870 で `ListeningStatsSnapshot` ReadModel へ追従、#893 で `LibraryStatsQuery` 単一窓口へ統合、MCP 出力 JSON スキーマ不変）。
   - 両サービスが依存する `JsonListeningStatsRepository`（および `JsonTrackRepository`）は `FileMetadataSnapshot` による外部更新鮮度検知・自動再読込と `IJsonFileLockHelper` によるプロセス間ファイルロックを実装しているため、WPF 本体側が `ListeningStats.json` を更新した直後でも MCP サーバを再起動せずに最新の統計データを参照できます。
   - Audio Effector（WPF 本体）が未起動の状態でも全 3 ツールが安全に動作し、データ 0 件時もエラーとせず空配列・0 件の正常応答を返却します。
 

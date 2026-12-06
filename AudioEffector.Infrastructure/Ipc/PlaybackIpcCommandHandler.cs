@@ -968,7 +968,7 @@ public sealed class PlaybackIpcCommandHandler : IAppIpcCommandHandler
                 }
 
                 Track? track = await _libraryService
-                    .GetTrackByPathAsync(trimmedPath, cancellationToken)
+                    .GetTrackByPathAsync(trimmedPath, cancellationToken: cancellationToken)
                     .ConfigureAwait(false);
 
                 if (track is null)
@@ -1151,7 +1151,7 @@ public sealed class PlaybackIpcCommandHandler : IAppIpcCommandHandler
             }
 
             resolvedTrack = await _libraryService
-                .GetTrackByPathAsync(trimmedPath, cancellationToken)
+                .GetTrackByPathAsync(trimmedPath, cancellationToken: cancellationToken)
                 .ConfigureAwait(false);
 
             if (resolvedTrack is null)
@@ -1399,7 +1399,7 @@ public sealed class PlaybackIpcCommandHandler : IAppIpcCommandHandler
         }
 
         IReadOnlyList<Track> resolvedTracks = await _playlistService
-            .ResolvePlaylistTracksAsync(resolvedPlaylist, cancellationToken)
+            .GetPlaylistTracksAsync(resolvedPlaylist.Id, resolvedPlaylist, cancellationToken)
             .ConfigureAwait(false);
 
         if (resolvedTracks.Count == 0)
@@ -1482,7 +1482,7 @@ public sealed class PlaybackIpcCommandHandler : IAppIpcCommandHandler
             }
 
             Track? track = await _libraryService
-                .GetTrackByPathAsync(trimmedPath, cancellationToken)
+                .GetTrackByPathAsync(trimmedPath, cancellationToken: cancellationToken)
                 .ConfigureAwait(false);
             if (track is null)
             {
@@ -2060,7 +2060,7 @@ public sealed class PlaybackIpcCommandHandler : IAppIpcCommandHandler
                 }
 
                 targetTrack = await _libraryService
-                    .GetRegisteredTrackByPathAsync(trimmedPath, cancellationToken)
+                    .GetTrackByPathAsync(trimmedPath, includeUnregisteredFallback: false, cancellationToken)
                     .ConfigureAwait(false);
 
                 if (targetTrack is null)
@@ -2073,7 +2073,7 @@ public sealed class PlaybackIpcCommandHandler : IAppIpcCommandHandler
                     }
 
                     targetTrack = await _libraryService
-                        .GetTrackByPathAsync(trimmedPath, cancellationToken)
+                        .GetTrackByPathAsync(trimmedPath, cancellationToken: cancellationToken)
                         .ConfigureAwait(false);
 
                     if (targetTrack is null)
@@ -2094,8 +2094,9 @@ public sealed class PlaybackIpcCommandHandler : IAppIpcCommandHandler
         ThrowIfCancelledOrExpired(request.DeadlineUtc, cancellationToken);
 
         bool changed = await _libraryService
-            .SetFavoriteStateAsync(targetTrack, isFavorite, cancellationToken)
+            .SetFavoriteStateAsync(targetTrack.Id, isFavorite, cancellationToken)
             .ConfigureAwait(false);
+        targetTrack.SetFavorite(isFavorite);
 
         ThrowIfCancelledOrExpired(request.DeadlineUtc, cancellationToken);
 

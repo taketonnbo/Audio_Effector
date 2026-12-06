@@ -92,9 +92,10 @@ public sealed class TrackIdUnificationPersistenceTests : IDisposable
             contentHash: AudioContentHash.From("abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789"));
 
         await trackRepo.SaveAsync(originalTrack);
-        await libraryService.SetFavoriteStateAsync(originalTrack, true);
-        tagService.AddTagToTrack(originalTrack.Id, "#Chill");
-        tagService.AddTagToTrack(originalTrack.Id, "#NightDrive");
+        await libraryService.SetFavoriteStateAsync(originalTrack.Id, true);
+        originalTrack.SetFavorite(true);
+        tagService.AddTagToTracks([originalTrack.Id], "#Chill");
+        tagService.AddTagToTracks([originalTrack.Id], "#NightDrive");
         statsService.RecordPlaybackCompleted(originalTrack);
 
         // Act: ファイルを別フォルダへ移動・リネームした前提で再スキャン候補を作成し、TrackIdentityResolver で同一性解決
@@ -117,9 +118,8 @@ public sealed class TrackIdUnificationPersistenceTests : IDisposable
             isHiRes: true,
             contentHash: AudioContentHash.From("abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789"));
 
-        var resolvedTracks = await libraryService.ResolveTrackIdentitiesAsync([movedCandidate]);
-        Track movedTrack = Assert.Single(resolvedTracks);
-        await trackRepo.SyncAvailabilityAsync(resolvedTracks);
+        await libraryService.SyncLibraryTracksAsync([movedCandidate]);
+        Track movedTrack = Assert.Single(await trackRepo.GetAvailableAsync());
 
         // 移動後に追加で 1 回再生完了
         currentTime = playedAt2;
@@ -137,9 +137,9 @@ public sealed class TrackIdUnificationPersistenceTests : IDisposable
         // Assert 2: お気に入りが TrackId で維持されていること
         Assert.True(await reloadedFavRepo.ContainsAsync(movedTrack.Id));
         var favorites = await libraryService.GetFavoritesAsync();
-        Assert.Single(favorites);
-        Assert.Equal(movedTrack.Id, favorites[0].Id);
-        Assert.True(favorites[0].IsFavorite);
+        Assert.Single(favorites.Tracks);
+        Assert.Equal(movedTrack.Id, favorites.Tracks[0].Id);
+        Assert.True(favorites.Tracks[0].IsFavorite);
 
         // Assert 3: スマートタグが TrackId で維持されていること
         Assert.Equal([TagName.From("Chill"), TagName.From("NightDrive")], await reloadedTagRepo.GetTagsByTrackIdAsync(movedTrack.Id));
@@ -157,7 +157,8 @@ public sealed class TrackIdUnificationPersistenceTests : IDisposable
         Assert.Single(recentEntries);
         Assert.Equal(movedTrack.Id, recentEntries[0].TrackId);
 
-        LibraryStatsSnapshot libSnapshot = libraryStatsService.GetStats(StatsPeriodFilter.AllTime, libraryTracks: [movedTrack]);
+        LibraryStatsSnapshot libSnapshot = libraryStatsService.GetStats(
+            new LibraryStatsQuery(PeriodFilter: StatsPeriodFilter.AllTime, LibraryTracks: [movedTrack]));
         Assert.Equal(2, libSnapshot.Summary.TotalPlayCount);
         Assert.Equal(1, libSnapshot.Summary.UniqueTrackCount);
         Assert.Equal(movedTrack.FilePath, libSnapshot.TopTracks[0].FilePath);

@@ -48,14 +48,14 @@
 
 - 上部に「`+ Create New Playlist`」ボタン、一覧領域に `UserPlaylists` のカード、各カード右上に削除「`-`」ボタンを配置する。
 - **2×2分割サムネイル抽出仕様**: 各プレイリストの登録曲から親ディレクトリ（アルバムフォルダ）単位で重複を排除して最大4曲のパスを抽出し、`Thumbnail1`〜`Thumbnail4` プロパティ経由で左上→右上→右下→左下の順に `AlbumArtLoader` で非同期表示する。
-- **永続化仕様**: プレイリスト一覧は `PlaylistApplicationService` の正規非同期 API（`GetAllPlaylistsAsync` / `SavePlaylistAsync` / `DeletePlaylistAsync`）経由で `TrackIds` のみを正本として `%AppData%\AudioEffector\playlists.json` に永続化され、2×2 サムネイルも `TrackIds` から `LibraryApplicationService.GetPersistedTracksAsync` 経由で最新ファイルパスを解決する（#809, #837）。
+- **永続化仕様**: プレイリスト一覧は `PlaylistApplicationService` の正規非同期ユースケース API（`GetAllPlaylistsAsync` / `CreatePlaylistAsync` / `RenamePlaylistAsync` / `AddTracksAsync` / `RemoveTracksAsync` / `ReorderTrackAsync` / `DeletePlaylistAsync`）経由で `TrackIds` のみを正本として `%AppData%\AudioEffector\playlists.json` に永続化され、2×2 サムネイルも `TrackIds` から `LibraryApplicationService.GetPersistedTracksAsync` 経由で最新ファイルパスを解決する（#809, #837, #893）。
 
 ## 6. アニメーションとインタラクション
 
 - **新規作成**: 左ペイン上部の「`＋ 新規プレイリスト作成`」ボタン（`CreatePlaylistCommand`）押下で `IDialogService.ShowInput` 経由の日本語入力ダイアログを表示し、名称を入力して新規作成・自動選択・保存する。また、リスニング統計ビューの「`＋ プレイリスト化`」アクションから `CreatePlaylistWithTracks` 経由で TOP 10 楽曲を順序保持で一括登録した新規プレイリストを作成・一覧へ即時追加できる。
 - **2ペイン詳細切替**: 左ペインのプレイリスト選択（`SelectedPlaylist`）またはパンくずリストの兄弟ドロップダウン選択で、画面遷移なく右ペインのコンパクト Hero ヘッダーおよび仮想化楽曲テーブルが即座に切り替わる（#736）。
 - **検索・ソート**: 左ペイン上部の検索ボックス（`PlaylistSearchKeyword`）・ソート `ComboBox`（更新日順／名前順／曲数順）・昇降順切替ボタンによりリアルタイムに一覧を絞り込み・並び替えできる。
-- **コンテキストメニュー**: 左ペイン行の右クリックで「再生」（`PlayPlaylistCommand`）「シャッフル再生」（`ShufflePlayPlaylistCommand`）「名前の変更」（`RenamePlaylistCommand`）「削除」（`DeletePlaylistCommand`）を表示する（再生系コマンドは `AudioApplicationService` 経由で実行し、登録曲が0件のプレイリストに対する再生・シャッフル再生は何も行わない）。
+- **コンテキストメニュー**: 左ペイン行の右クリックで「再生」（`PlayPlaylistCommand`）「シャッフル再生」（`ShufflePlayPlaylistCommand`）「名前の変更」（`RenamePlaylistCommand`）「削除」（`DeletePlaylistCommand`）を表示する（再生系コマンドは `AudioApplicationService.PlayCollectionAsync` 経由で実行し、登録曲が0件のプレイリストに対する再生・シャッフル再生は何も行わない、#891）。
 - **削除確認・操作完了トースト通知 (#714, #837)**: カード右上の「`-`」ボタンまたは右クリック「削除」実行時は、共通カスタムダイアログ（`IDialogService` / `CommonMessageDialog`、破壊的操作確認として安全側「いいえ」既定）を表示した上で `PlaylistApplicationService.DeletePlaylistAsync` により非同期削除・保存する（自己削除中の `PlaylistUpdatedEvent` 再入抑止および `PlaylistId` 比較により選択中プレイリスト削除時も UI スレッドをブロックせず次プレイリスト選択・一覧遷移を完了する。保存失敗時の警告通知も `IDialogService` 経由で表示する）。プレイリスト作成・名称変更の完了時は成功トースト（`IToastService.ShowSuccess`）、削除完了時は情報トースト（`IToastService.ShowInfo`）を発行する。
 
 ## 7. パフォーマンス最適化要件

@@ -320,7 +320,7 @@ public sealed class ArtistsViewModel : ViewModelBase, IDisposable
     {
         _libraryViewModel = libraryViewModel ?? throw new ArgumentNullException(nameof(libraryViewModel));
         _audioService = audioService ?? throw new ArgumentNullException(nameof(audioService));
-        _audioApplicationService = audioApplicationService ?? AudioApplicationService.CreateForAudioService(_audioService);
+        _audioApplicationService = audioApplicationService ?? AudioApplicationServiceFactory.CreateForAudioService(_audioService);
         _searchDebounceDelay = searchDebounceDelay < TimeSpan.Zero ? TimeSpan.Zero : searchDebounceDelay;
         _selectedSortOptionItem = SortOptions[0];
 
@@ -480,6 +480,11 @@ public sealed class ArtistsViewModel : ViewModelBase, IDisposable
     /// <param name="artist">再生対象のアーティストグループ</param>
     public void PlayArtist(ArtistGroup? artist)
     {
+        _ = PlayArtistAsync(artist);
+    }
+
+    private async Task PlayArtistAsync(ArtistGroup? artist)
+    {
         if (artist == null || artist.Tracks.Count == 0)
         {
             return;
@@ -487,9 +492,12 @@ public sealed class ArtistsViewModel : ViewModelBase, IDisposable
 
         var list = artist.Tracks.Select(t => t.Model).ToList();
         var first = list[0];
-        _audioApplicationService.SetPlaybackQueue(list, first);
+        await _audioApplicationService.PlayCollectionAsync(
+            list,
+            startTrack: first,
+            sourceName: artist.Name,
+            startTrackIndex: 0);
         PlaybackRequested?.Invoke(list, first, artist.Name, artist.SummaryText);
-        _audioApplicationService.PlayTrack(first);
     }
 
     /// <summary>
@@ -497,6 +505,11 @@ public sealed class ArtistsViewModel : ViewModelBase, IDisposable
     /// </summary>
     /// <param name="artist">再生対象のアーティストグループ</param>
     public void ShuffleArtist(ArtistGroup? artist)
+    {
+        _ = ShuffleArtistAsync(artist);
+    }
+
+    private async Task ShuffleArtistAsync(ArtistGroup? artist)
     {
         if (artist == null || artist.Tracks.Count == 0)
         {
@@ -511,14 +524,17 @@ public sealed class ArtistsViewModel : ViewModelBase, IDisposable
         }
 
         var first = list[0];
-        _audioApplicationService.SetPlaybackQueue(list, first);
+        await _audioApplicationService.PlayCollectionAsync(
+            list,
+            startTrack: first,
+            sourceName: $"{artist.Name}（シャッフル）",
+            startTrackIndex: 0);
 
         var effectiveList = _audioService.IsShuffleEnabled
             ? BuildEffectiveShuffleList(first, list, _audioService.AlbumQueue)
             : list;
 
         PlaybackRequested?.Invoke(effectiveList, first, $"{artist.Name}（シャッフル）", artist.SummaryText);
-        _audioApplicationService.PlayTrack(first);
     }
 
     /// <summary>
@@ -526,6 +542,11 @@ public sealed class ArtistsViewModel : ViewModelBase, IDisposable
     /// </summary>
     /// <param name="parameter">再生対象のアルバム</param>
     public void PlayAlbum(object? parameter)
+    {
+        _ = PlayAlbumAsync(parameter);
+    }
+
+    private async Task PlayAlbumAsync(object? parameter)
     {
         var album = LibraryViewModel.UnwrapAlbum(parameter);
         if (album is null || album.Tracks.Count == 0)
@@ -535,9 +556,12 @@ public sealed class ArtistsViewModel : ViewModelBase, IDisposable
 
         var list = album.Tracks.ToList();
         var first = list[0];
-        _audioApplicationService.SetPlaybackQueue(list, first);
+        await _audioApplicationService.PlayCollectionAsync(
+            list,
+            startTrack: first,
+            sourceName: album.Title,
+            startTrackIndex: 0);
         PlaybackRequested?.Invoke(list, first, album.Title, album.Artist);
-        _audioApplicationService.PlayTrack(first);
     }
 
     /// <summary>
@@ -545,6 +569,11 @@ public sealed class ArtistsViewModel : ViewModelBase, IDisposable
     /// </summary>
     /// <param name="parameter">再生対象のトラック</param>
     public void PlayTrack(object? parameter)
+    {
+        _ = PlayTrackCoreAsync(parameter);
+    }
+
+    private async Task PlayTrackCoreAsync(object? parameter)
     {
         var track = LibraryViewModel.UnwrapTrack(parameter);
         if (track is null)
@@ -555,16 +584,21 @@ public sealed class ArtistsViewModel : ViewModelBase, IDisposable
         var list = SelectedArtist is { Tracks.Count: > 0 }
             ? SelectedArtist.Tracks.Select(t => t.Model).ToList()
             : new List<Track> { track };
-        if (!list.Contains(track))
+        int startIndex = list.IndexOf(track);
+        if (startIndex < 0)
         {
             list.Insert(0, track);
+            startIndex = 0;
         }
 
         string title = SelectedArtist?.Name ?? track.Artist;
         string subtitle = SelectedArtist?.SummaryText ?? track.Album;
-        _audioApplicationService.SetPlaybackQueue(list, track);
+        await _audioApplicationService.PlayCollectionAsync(
+            list,
+            startTrack: track,
+            sourceName: title,
+            startTrackIndex: startIndex);
         PlaybackRequested?.Invoke(list, track, title, subtitle);
-        _audioApplicationService.PlayTrack(track);
     }
 
     private bool CanExecuteArtistPlayback(object? parameter)

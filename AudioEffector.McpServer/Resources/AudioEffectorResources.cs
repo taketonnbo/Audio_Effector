@@ -173,17 +173,18 @@ public sealed class AudioEffectorResources
 
         if (allTracks.Count > 0)
         {
-            IReadOnlyList<FavoriteTrackEntry> favoriteEntries = await _libraryService
-                .GetFavoriteEntriesAsync(cancellationToken)
-                .ConfigureAwait(false);
-            LibraryApplicationService.ApplyFavorites(favoriteEntries, allTracks);
+            IReadOnlyList<FavoriteTrackEntry> favoriteEntries = (await _libraryService
+                .GetFavoritesAsync(includeTracks: false, cancellationToken)
+                .ConfigureAwait(false)).Entries;
+            LibraryTrackStateHelper.ApplyFavorites(favoriteEntries, allTracks);
             AlbumGroupingResolver.ResolveAndApply(allTracks);
         }
 
         LibraryStatsSnapshot statsSnapshot = _libraryStatsService.GetStats(
-            StatsPeriodFilter.AllTime,
-            LibraryStatsApplicationService.DefaultTopCount,
-            allTracks);
+            new LibraryStatsQuery(
+                PeriodFilter: StatsPeriodFilter.AllTime,
+                TopCount: LibraryStatsApplicationService.DefaultTopCount,
+                LibraryTracks: allTracks));
 
         LibrarySummaryResourceDto payload = BuildLibrarySummary(allTracks, statsSnapshot);
         return CreateJsonResource(URI_LIBRARY_SUMMARY, payload);

@@ -342,7 +342,7 @@ public sealed class LibraryTools
             else
             {
                 resolvedTrack = await _libraryService
-                    .GetRegisteredTrackByPathAsync(normalizedFilePath!, cancellationToken)
+                    .GetTrackByPathAsync(normalizedFilePath!, includeUnregisteredFallback: false, cancellationToken)
                     .ConfigureAwait(false);
 
                 if (resolvedTrack is null)
@@ -355,7 +355,7 @@ public sealed class LibraryTools
                     }
 
                     resolvedTrack = await _libraryService
-                        .GetTrackByPathAsync(normalizedFilePath!, cancellationToken)
+                        .GetTrackByPathAsync(normalizedFilePath!, cancellationToken: cancellationToken)
                         .ConfigureAwait(false);
 
                     if (resolvedTrack is null)
@@ -368,8 +368,9 @@ public sealed class LibraryTools
             }
 
             bool changed = await _libraryService
-                .SetFavoriteStateAsync(resolvedTrack, isFavorite, cancellationToken)
+                .SetFavoriteStateAsync(resolvedTrack.Id, isFavorite, cancellationToken)
                 .ConfigureAwait(false);
+            resolvedTrack.SetFavorite(isFavorite);
 
             var favoriteResponse = new FavoriteTrackResponse(
                 Track: PlayedTrackDto.FromEntity(resolvedTrack),

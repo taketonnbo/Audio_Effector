@@ -331,7 +331,7 @@ public sealed class SmartTagsViewModel : ViewModelBase, IDisposable
     /// 選択中タグと AND/OR 条件から生成されるスマートミックス再生リスト名のプレビュー
     /// </summary>
     public string PreviewSmartMixName =>
-        _tagsService.BuildSmartMixPlaylistName(SelectedTags, _matchMode);
+        SmartTagsMixHelper.BuildSmartMixPlaylistName(SelectedTags, _matchMode);
 
     /// <summary>
     /// スマートミックス再生が実行可能かどうか（一致 1 曲以上で true）
@@ -541,7 +541,7 @@ public sealed class SmartTagsViewModel : ViewModelBase, IDisposable
         }
 
         string candidate = explicitTag ?? _tagInputText;
-        string normalized = _tagsService.NormalizeTag(candidate);
+        string normalized = TagName.Normalize(candidate);
         if (string.IsNullOrEmpty(normalized))
         {
             return;
@@ -556,14 +556,10 @@ public sealed class SmartTagsViewModel : ViewModelBase, IDisposable
         try
         {
             _suppressTagsChangedRefresh = true;
-            if (_editScope == TagEditScope.Album && targetTracks.Count > 1)
-            {
-                _tagsService.AddTagToTracks(targetTracks, normalized);
-            }
-            else
-            {
-                _tagsService.AddTagToTrack(targetTracks[0], normalized);
-            }
+            IReadOnlyList<Track> hydrationTargets = _editScope == TagEditScope.Album && targetTracks.Count > 1
+                ? targetTracks
+                : [targetTracks[0]];
+            _tagsService.AddTagToTracks(hydrationTargets.Select(t => t.Id), normalized, hydrationTargets);
         }
         finally
         {
@@ -608,14 +604,10 @@ public sealed class SmartTagsViewModel : ViewModelBase, IDisposable
         try
         {
             _suppressTagsChangedRefresh = true;
-            if (_editScope == TagEditScope.Album && targetTracks.Count > 1)
-            {
-                _tagsService.RemoveTagFromTracks(targetTracks, tag);
-            }
-            else
-            {
-                _tagsService.RemoveTagFromTrack(targetTracks[0], tag);
-            }
+            IReadOnlyList<Track> hydrationTargets = _editScope == TagEditScope.Album && targetTracks.Count > 1
+                ? targetTracks
+                : [targetTracks[0]];
+            _tagsService.RemoveTagFromTracks(hydrationTargets.Select(t => t.Id), tag, hydrationTargets);
         }
         finally
         {
@@ -665,7 +657,7 @@ public sealed class SmartTagsViewModel : ViewModelBase, IDisposable
             return;
         }
 
-        string playlistName = _tagsService.BuildSmartMixPlaylistName(SelectedTags, _matchMode);
+        string playlistName = SmartTagsMixHelper.BuildSmartMixPlaylistName(SelectedTags, _matchMode);
         string subtitle = string.Format(CultureInfo.InvariantCulture, "スマートミックス • {0} 曲", shuffled.Count);
         Track firstTrack = shuffled[0];
 
@@ -703,7 +695,7 @@ public sealed class SmartTagsViewModel : ViewModelBase, IDisposable
             return false;
         }
 
-        string normalized = _tagsService.NormalizeTag(rawTag);
+        string normalized = TagName.Normalize(rawTag);
         if (string.IsNullOrEmpty(normalized))
         {
             return false;
@@ -717,7 +709,7 @@ public sealed class SmartTagsViewModel : ViewModelBase, IDisposable
             return false;
         }
 
-        string playlistName = _tagsService.BuildSmartMixPlaylistName(tags, TagMatchMode.And);
+        string playlistName = SmartTagsMixHelper.BuildSmartMixPlaylistName(tags, TagMatchMode.And);
         string subtitle = string.Format(CultureInfo.InvariantCulture, "スマートミックス • {0} 曲", shuffled.Count);
         Track firstTrack = shuffled[0];
 
@@ -737,7 +729,7 @@ public sealed class SmartTagsViewModel : ViewModelBase, IDisposable
         }
 
         string candidate = explicitTag ?? _tagInputText;
-        return !string.IsNullOrEmpty(_tagsService.NormalizeTag(candidate));
+        return !string.IsNullOrEmpty(TagName.Normalize(candidate));
     }
 
     private void ToggleTagSelection(object? parameter)
@@ -745,7 +737,7 @@ public sealed class SmartTagsViewModel : ViewModelBase, IDisposable
         string? tagName = parameter switch
         {
             TagCloudItemViewModel item => item.TagName,
-            string s => _tagsService.NormalizeTag(s),
+            string s => TagName.Normalize(s),
             _ => null,
         };
 
@@ -916,8 +908,8 @@ public sealed class SmartTagsViewModel : ViewModelBase, IDisposable
         IReadOnlyList<string> targetTags;
         if (_targetTrack != null)
         {
-            _tagsService.HydrateTrackTags(_targetTrack);
-            targetTags = _targetTrack.Tags.Select(t => t.Value).ToArray();
+            targetTags = _tagsService.GetTagsForTrack(_targetTrack.Id);
+            _targetTrack.ReplaceTags(targetTags.Select(TagName.From));
         }
         else
         {
