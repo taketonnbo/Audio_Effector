@@ -7,14 +7,9 @@ namespace AudioEffector.Domain.Entities;
 /// <summary>
 /// ユーザー作成プレイリストを表すドメインエンティティ
 /// </summary>
-public class UserPlaylist : IEquatable<UserPlaylist>
+public class UserPlaylist : Entity<PlaylistId>
 {
     private readonly List<TrackId> _trackIds;
-
-    /// <summary>
-    /// 一意のプレイリストID
-    /// </summary>
-    public PlaylistId Id { get; }
 
     /// <summary>
     /// プレイリスト名
@@ -62,8 +57,8 @@ public class UserPlaylist : IEquatable<UserPlaylist>
         IEnumerable<TrackId>? trackIds = null,
         DateTime? createdAt = null,
         DateTime? updatedAt = null)
+        : base(id)
     {
-        Id = id;
         Name = string.IsNullOrWhiteSpace(name) ? "New Playlist" : name.Trim();
         _trackIds = trackIds != null ? new List<TrackId>(trackIds) : [];
         CreatedAt = createdAt ?? DateTime.UtcNow;
@@ -204,31 +199,6 @@ public class UserPlaylist : IEquatable<UserPlaylist>
 
         UpdatedAt = DateTime.UtcNow;
     }
-
-    /// <summary>
-    /// 同一性判定（PlaylistIdで判定）
-    /// </summary>
-    /// <param name="other">比較対象のUserPlaylist</param>
-    /// <returns>同一の場合はtrue、それ以外はfalse</returns>
-    public bool Equals(UserPlaylist? other)
-    {
-        if (other is null) return false;
-        if (ReferenceEquals(this, other)) return true;
-        return Id.Equals(other.Id);
-    }
-
-    /// <summary>
-    /// オブジェクト等価性判定
-    /// </summary>
-    /// <param name="obj">比較対象オブジェクト</param>
-    /// <returns>等価な場合はtrue</returns>
-    public override bool Equals(object? obj) => Equals(obj as UserPlaylist);
-
-    /// <summary>
-    /// ハッシュコードを取得します
-    /// </summary>
-    /// <returns>ハッシュコード</returns>
-    public override int GetHashCode() => Id.GetHashCode();
 
     /// <summary>
     /// 文字列形式に変換します

@@ -6,7 +6,7 @@ namespace AudioEffector.Domain.Entities;
 /// <summary>
 /// 楽曲（音楽トラック）を表すドメインエンティティ
 /// </summary>
-public class Track : IEquatable<Track>
+public class Track : Entity<TrackId>
 {
     private AlbumId _albumId;
     private AudioPath _filePath;
@@ -55,11 +55,6 @@ public class Track : IEquatable<Track>
         get => _fileSizeBytes;
         init => _fileSizeBytes = value < 0 ? 0 : value;
     }
-
-    /// <summary>
-    /// 一意のトラックID
-    /// </summary>
-    public TrackId Id { get; }
 
     /// <summary>
     /// 所属アルバムを一意に識別するID
@@ -215,11 +210,12 @@ public class Track : IEquatable<Track>
     }
 
     /// <summary>
-    /// デフォルトコンストラクタ
+    /// デフォルトコンストラクタ（既定値初期化・テスト用オブジェクト初期化子向け。
+    /// プロダクションコードでは正規化付きコンストラクタを使用してください）
     /// </summary>
     public Track()
+        : base(TrackId.New())
     {
-        Id = TrackId.New();
         _albumId = AlbumId.New();
     }
 
@@ -269,8 +265,8 @@ public class Track : IEquatable<Track>
         long? fileSizeBytes = null,
         AudioContentHash? contentHash = null,
         bool isAvailable = true)
+        : base(id)
     {
-        Id = id;
         _filePath = filePath;
         _title = string.IsNullOrWhiteSpace(title) ? filePath.FileName : title.Trim();
         _artist = string.IsNullOrWhiteSpace(artist) ? "Unknown Artist" : artist.Trim();
@@ -280,15 +276,15 @@ public class Track : IEquatable<Track>
         _duration = duration < TimeSpan.Zero ? TimeSpan.Zero : duration;
         _year = year;
         _trackNumber = trackNumber;
-        _bitrate = bitrate;
-        _sampleRate = sampleRate;
-        _bitsPerSample = bitsPerSample;
+        _bitrate = Math.Max(0, bitrate);
+        _sampleRate = Math.Max(0, sampleRate);
+        _bitsPerSample = Math.Max(0, bitsPerSample);
         _format = string.IsNullOrWhiteSpace(format) ? "Unknown" : format.Trim();
         _genre = genre?.Trim() ?? string.Empty;
         _isFavorite = isFavorite;
         _isLossless = isLossless;
         _isHiRes = isHiRes;
-        _fileSizeBytes = fileSizeBytes;
+        _fileSizeBytes = fileSizeBytes.HasValue ? Math.Max(0L, fileSizeBytes.Value) : null;
         _contentHash = contentHash;
         _isAvailable = isAvailable;
     }
@@ -477,60 +473,6 @@ public class Track : IEquatable<Track>
             MarkUnavailable();
         }
     }
-
-    #region Equality Members
-    /// <summary>
-    /// 指定されたトラックと等価であるかを判定します（TrackId のみによるエンティティ同一性判定）
-    /// </summary>
-    /// <param name="other">比較対象のトラック</param>
-    /// <returns>等価な場合はtrue、それ以外はfalse</returns>
-    public bool Equals(Track? other)
-    {
-        if (ReferenceEquals(null, other)) return false;
-        if (ReferenceEquals(this, other)) return true;
-        return Id.Equals(other.Id);
-    }
-
-    /// <summary>
-    /// 指定されたオブジェクトと等価であるかを判定します
-    /// </summary>
-    /// <param name="obj">比較対象のオブジェクト</param>
-    /// <returns>等価な場合はtrue、それ以外はfalse</returns>
-    public override bool Equals(object? obj) => Equals(obj as Track);
-
-    /// <summary>
-    /// トラックのハッシュコードを取得します（TrackId 基準）
-    /// </summary>
-    /// <returns>ハッシュコード</returns>
-    public override int GetHashCode()
-    {
-        return Id.GetHashCode();
-    }
-
-    /// <summary>
-    /// 2つのトラックが等価であるかを判定します
-    /// </summary>
-    /// <param name="left">左辺のトラック</param>
-    /// <param name="right">右辺のトラック</param>
-    /// <returns>等価な場合はtrue、それ以外はfalse</returns>
-    public static bool operator ==(Track? left, Track? right)
-    {
-        if (ReferenceEquals(left, right)) return true;
-        if (left is null || right is null) return false;
-        return left.Equals(right);
-    }
-
-    /// <summary>
-    /// 2つのトラックが異なるかを判定します
-    /// </summary>
-    /// <param name="left">左辺のトラック</param>
-    /// <param name="right">右辺のトラック</param>
-    /// <returns>異なる場合はtrue、それ以外はfalse</returns>
-    public static bool operator !=(Track? left, Track? right)
-    {
-        return !(left == right);
-    }
-    #endregion
 
     /// <summary>
     /// トラックの文字列表現を取得します

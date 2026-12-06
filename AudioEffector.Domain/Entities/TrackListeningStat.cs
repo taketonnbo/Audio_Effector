@@ -6,12 +6,12 @@ namespace AudioEffector.Domain.Entities;
 /// <summary>
 /// 楽曲単位の累計リスニング統計および「最近再生した曲」表示用の再生日時を表すエンティティ
 /// </summary>
-public sealed class TrackListeningStat
+public sealed class TrackListeningStat : Entity<TrackId>
 {
     /// <summary>
-    /// 楽曲の一意識別ID
+    /// 楽曲の一意識別ID（<see cref="Entity{TId}.Id"/> への委譲プロパティ）
     /// </summary>
-    public TrackId TrackId { get; }
+    public TrackId TrackId => Id;
 
     /// <summary>
     /// 累計再生回数（再生完了判定ベース）
@@ -47,17 +47,22 @@ public sealed class TrackListeningStat
         TimeSpan totalListeningDuration = default,
         DateTime lastPlayedAt = default,
         DateTime? recentPlayedAt = null)
+        : base(ValidateTrackId(trackId))
+    {
+        PlayCount = Math.Max(0, playCount);
+        TotalListeningDuration = totalListeningDuration < TimeSpan.Zero ? TimeSpan.Zero : totalListeningDuration;
+        LastPlayedAt = lastPlayedAt;
+        RecentPlayedAt = recentPlayedAt;
+    }
+
+    private static TrackId ValidateTrackId(TrackId trackId)
     {
         if (trackId.Value == Guid.Empty)
         {
             throw new ArgumentException("TrackIdに空のGUIDを指定することはできません。", nameof(trackId));
         }
 
-        TrackId = trackId;
-        PlayCount = Math.Max(0, playCount);
-        TotalListeningDuration = totalListeningDuration < TimeSpan.Zero ? TimeSpan.Zero : totalListeningDuration;
-        LastPlayedAt = lastPlayedAt;
-        RecentPlayedAt = recentPlayedAt;
+        return trackId;
     }
 
     /// <summary>
