@@ -60,9 +60,9 @@ public sealed class LrcTransferOptions
 
         return new LrcTransferOptions
         {
-            TransferManualLrcFiles = settings.TransferManualLrcFiles,
-            TransferTextAlignedLrcFiles = settings.TransferTextAlignedLrcFiles,
-            TransferTranscribedLrcFiles = settings.TransferTranscribedLrcFiles,
+            TransferManualLrcFiles = settings.DeviceTransfer.TransferManualLrcFiles,
+            TransferTextAlignedLrcFiles = settings.DeviceTransfer.TransferTextAlignedLrcFiles,
+            TransferTranscribedLrcFiles = settings.DeviceTransfer.TransferTranscribedLrcFiles,
         };
     }
 }

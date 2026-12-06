@@ -228,13 +228,13 @@ public sealed class EqualizerTools
 
         if (hasPreamp
             && (!float.IsFinite(preampDb!.Value)
-                || preampDb.Value < AppSettings.MinEqualizerPreampDb
-                || preampDb.Value > AppSettings.MaxEqualizerPreampDb))
+                || preampDb.Value < EqualizerSettings.MinPreampDb
+                || preampDb.Value > EqualizerSettings.MaxPreampDb))
         {
             return McpResponseFormatter.Error(
                 McpErrorCodes.INVALID_PARAMETER,
-                $"preampDb は {AppSettings.MinEqualizerPreampDb:F1}〜{AppSettings.MaxEqualizerPreampDb:F1} dB の範囲で指定してください。",
-                new { parameter = "preampDb", min = AppSettings.MinEqualizerPreampDb, max = AppSettings.MaxEqualizerPreampDb });
+                $"preampDb は {EqualizerSettings.MinPreampDb:F1}〜{EqualizerSettings.MaxPreampDb:F1} dB の範囲で指定してください。",
+                new { parameter = "preampDb", min = EqualizerSettings.MinPreampDb, max = EqualizerSettings.MaxPreampDb });
         }
 
         try

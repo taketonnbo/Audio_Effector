@@ -203,7 +203,7 @@ public sealed class DataDirectoryMigrationService : IDataDirectoryMigrationServi
         bool settingsUpdated = false;
         try
         {
-            _settingsService.UpdateSettings(settings => settings.DataDirectoryPath = persistedValue);
+            _settingsService.UpdateSystemSettings(settings => settings.WithDataDirectoryPath(persistedValue));
             settingsUpdated = true;
             _dataDirectoryProvider.UpdateDataDirectory(persistedValue);
         }
@@ -213,7 +213,7 @@ public sealed class DataDirectoryMigrationService : IDataDirectoryMigrationServi
             {
                 try
                 {
-                    _settingsService.UpdateSettings(settings => settings.DataDirectoryPath = previousPersistedValue);
+                    _settingsService.UpdateSystemSettings(settings => settings.WithDataDirectoryPath(previousPersistedValue));
                 }
                 catch
                 {

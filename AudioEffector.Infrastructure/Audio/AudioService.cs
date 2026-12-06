@@ -524,7 +524,7 @@ public class AudioService : IAudioService
         try
         {
             var loaded = _settingsService.LoadSettings();
-            loadedShuffleSettings = loaded?.ShuffleSettings;
+            loadedShuffleSettings = loaded?.Playback.ShuffleSettings;
         }
         catch (Exception ex)
         {
@@ -1576,12 +1576,12 @@ public class AudioService : IAudioService
         DsdOutputMode effectiveDsdOutputMode;
         lock (_lock)
         {
-            effectiveOutputMode = _hasExplicitOutputSettings ? _outputMode : settings.AudioOutputMode;
-            followSourceSampleRate = _hasExplicitOutputSettings ? _followSourceSampleRate : settings.FollowSourceSampleRate;
-            effectiveDsdOutputMode = _hasExplicitOutputSettings ? _dsdOutputMode : settings.DsdOutputMode;
-            if (!_hasExplicitShuffleSettings && settings.ShuffleSettings != null)
+            effectiveOutputMode = _hasExplicitOutputSettings ? _outputMode : settings.Playback.AudioOutputMode;
+            followSourceSampleRate = _hasExplicitOutputSettings ? _followSourceSampleRate : settings.Playback.FollowSourceSampleRate;
+            effectiveDsdOutputMode = _hasExplicitOutputSettings ? _dsdOutputMode : settings.Playback.DsdOutputMode;
+            if (!_hasExplicitShuffleSettings && settings.Playback.ShuffleSettings != null)
             {
-                _shuffleSettings = settings.ShuffleSettings;
+                _shuffleSettings = settings.Playback.ShuffleSettings;
                 _hasLoadedShuffleSettings = true;
             }
         }
@@ -1647,7 +1647,7 @@ public class AudioService : IAudioService
                 return null;
             }
 
-            if (settings.EnableNormalize)
+            if (settings.Playback.EnableNormalize)
             {
                 float normalizeGain = CalculateNormalizeGain(filePath, isCancelledOrSuperseded, out bool cancelled);
                 if (cancelled)
@@ -1716,7 +1716,7 @@ public class AudioService : IAudioService
                 SourceBitDepth: preparedAudioFile.WaveFormat.BitsPerSample,
                 SourceChannels: preparedAudioFile.WaveFormat.Channels,
                 DspSampleRate: effectiveSampleRate,
-                IsPeakNormalizationActive: settings.EnableNormalize);
+                IsPeakNormalizationActive: settings.Playback.EnableNormalize);
             preparedAudioFile = null;
             preparedReadAheadBuffer = null;
             return result;

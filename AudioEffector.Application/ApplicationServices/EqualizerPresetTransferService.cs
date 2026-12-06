@@ -97,7 +97,7 @@ public static class EqualizerPresetTransferService
                 entry.Name = string.IsNullOrWhiteSpace(entry.Name) ? "Imported Preset" : entry.Name.Trim();
                 if (entry.PreampDb.HasValue)
                 {
-                    entry.PreampDb = AppSettings.NormalizeEqualizerPreampDb(entry.PreampDb.Value);
+                    entry.PreampDb = EqualizerSettings.NormalizePreampDb(entry.PreampDb.Value);
                 }
 
                 validEntries.Add(entry);
@@ -173,7 +173,7 @@ public sealed class EqualizerPresetTransferEntry
             Id = preset.Id.Value,
             Name = preset.Name,
             GainsDb = preset.Bands.Select(b => b.Gain.Value).ToList(),
-            PreampDb = preampDb.HasValue ? AppSettings.NormalizeEqualizerPreampDb(preampDb.Value) : null
+            PreampDb = preampDb.HasValue ? EqualizerSettings.NormalizePreampDb(preampDb.Value) : null
         };
     }
 
