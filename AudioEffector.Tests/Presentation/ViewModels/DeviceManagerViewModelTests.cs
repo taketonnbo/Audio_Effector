@@ -667,12 +667,8 @@ public sealed class DeviceManagerViewModelTests
             _settings = AppSettings.Default.WithLibrary(lib => lib.WithLastLibraryPath(lastLibraryPath));
         }
 
-        public AppSettings LoadSettings() => _settings;
-
         public Task<AppSettings> LoadSettingsAsync(CancellationToken cancellationToken = default)
             => Task.FromResult(_settings);
-
-        public void SaveSettings(AppSettings settings) => _settings = settings;
 
         public Task SaveSettingsAsync(AppSettings settings, CancellationToken cancellationToken = default)
         {
@@ -680,17 +676,11 @@ public sealed class DeviceManagerViewModelTests
             return Task.CompletedTask;
         }
 
-        public void UpdateSettings(Func<AppSettings, AppSettings> update) => _settings = update(_settings);
-
         public Task UpdateSettingsAsync(Func<AppSettings, AppSettings> update, CancellationToken cancellationToken = default)
         {
             _settings = update(_settings);
             return Task.CompletedTask;
         }
-
-        public AudioEffector.Application.Settings.SystemAppSettings LoadSystemSettings() => _systemSettings;
-
-        public void SaveSystemSettings(AudioEffector.Application.Settings.SystemAppSettings settings) => _systemSettings = settings;
 
         public Task<AudioEffector.Application.Settings.SystemAppSettings> LoadSystemSettingsAsync(CancellationToken cancellationToken = default)
             => Task.FromResult(_systemSettings);
@@ -700,8 +690,6 @@ public sealed class DeviceManagerViewModelTests
             _systemSettings = settings;
             return Task.CompletedTask;
         }
-
-        public void UpdateSystemSettings(Func<AudioEffector.Application.Settings.SystemAppSettings, AudioEffector.Application.Settings.SystemAppSettings> update) => _systemSettings = update(_systemSettings);
 
         public Task UpdateSystemSettingsAsync(Func<AudioEffector.Application.Settings.SystemAppSettings, AudioEffector.Application.Settings.SystemAppSettings> update, CancellationToken cancellationToken = default)
         {

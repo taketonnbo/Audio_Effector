@@ -387,7 +387,7 @@ public sealed class JsonSettingsRepositoryTests : IDisposable
     /// ShuffleSettings キーが存在しない旧形式の settings.json からも既定値で後方互換読み込みできることを検証します。
     /// </summary>
     [Fact]
-    public void SettingsApplicationService_ShuffleSettings保存復元および旧形式JSON読み込み_後方互換と永続化が正常に機能すること()
+    public async Task SettingsApplicationService_ShuffleSettings保存復元および旧形式JSON読み込み_後方互換と永続化が正常に機能すること()
     {
         // Arrange
         var dataDirectoryProvider = new AudioEffector.Application.Common.DataDirectoryProvider(_tempDirectory);
@@ -408,13 +408,13 @@ public sealed class JsonSettingsRepositoryTests : IDisposable
             }));
 
         // Act（保存→別インスタンスで再読込）
-        sut.SaveSettings(settingsToSave);
+        await sut.SaveSettingsAsync(settingsToSave);
         using var verifierRepo = CreateSut();
         using var verifierService = new AudioEffector.Application.ApplicationServices.SettingsApplicationService(
             verifierRepo,
             dataDirectoryProvider,
             JsonFileLockHelper.Default);
-        var restored = verifierService.LoadSettings();
+        var restored = await verifierService.LoadSettingsAsync();
 
         // 旧形式 JSON（ShuffleSettings 欠落）を上書きして後方互換検証
         File.WriteAllText(_testFilePath, "{\"Theme\":0,\"Volume\":0.5}");
@@ -423,7 +423,7 @@ public sealed class JsonSettingsRepositoryTests : IDisposable
             legacyRepo,
             dataDirectoryProvider,
             JsonFileLockHelper.Default);
-        var legacyRestored = legacyService.LoadSettings();
+        var legacyRestored = await legacyService.LoadSettingsAsync();
 
         // Assert
         Assert.Equal(settingsToSave.Playback.ShuffleSettings, restored.Playback.ShuffleSettings);
@@ -437,7 +437,7 @@ public sealed class JsonSettingsRepositoryTests : IDisposable
     /// 既存の数値形式 JSON および文字列形式 JSON の双方から後方互換でデシリアライズでき、再保存・再読込でも値が保持されることを検証します。
     /// </summary>
     [Fact]
-    public void SettingsApplicationService_Enum集約後の数値および文字列JSON読み込みと保存復元_後方互換性が維持されること()
+    public async Task SettingsApplicationService_Enum集約後の数値および文字列JSON読み込みと保存復元_後方互換性が維持されること()
     {
         // Arrange: 数値形式で永続化された既存 settings.json（旧配置時の既定 System.Text.Json 出力互換）
         var dataDirectoryProvider = new AudioEffector.Application.Common.DataDirectoryProvider(_tempDirectory);
@@ -466,8 +466,8 @@ public sealed class JsonSettingsRepositoryTests : IDisposable
             dataDirectoryProvider,
             JsonFileLockHelper.Default))
         {
-            restoredFromNumeric = service.LoadSettings();
-            restoredSystemFromNumeric = service.LoadSystemSettings();
+            restoredFromNumeric = await service.LoadSettingsAsync();
+            restoredSystemFromNumeric = await service.LoadSystemSettingsAsync();
         }
 
         // Assert (数値形式)
@@ -498,8 +498,8 @@ public sealed class JsonSettingsRepositoryTests : IDisposable
             dataDirectoryProvider,
             JsonFileLockHelper.Default))
         {
-            saveService.SaveSettings(restoredFromString);
-            saveService.SaveSystemSettings(restoredSystemFromString);
+            await saveService.SaveSettingsAsync(restoredFromString);
+            await saveService.SaveSystemSettingsAsync(restoredSystemFromString);
         }
 
         AudioEffector.Domain.Entities.AppSettings roundTripped;
@@ -510,8 +510,8 @@ public sealed class JsonSettingsRepositoryTests : IDisposable
             dataDirectoryProvider,
             JsonFileLockHelper.Default))
         {
-            roundTripped = verifyService.LoadSettings();
-            roundTrippedSystem = verifyService.LoadSystemSettings();
+            roundTripped = await verifyService.LoadSettingsAsync();
+            roundTrippedSystem = await verifyService.LoadSystemSettingsAsync();
         }
 
         // Assert (文字列形式およびラウンドトリップ)

@@ -59,7 +59,7 @@ public class FavoritesViewModelTests
                 storedFavorites.AddRange(entries);
             })
             .Returns(Task.CompletedTask);
-        settingsMock.Setup(s => s.LoadSettings()).Returns(new AppSettings());
+        settingsMock.Setup(s => s.LoadSettingsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(new AppSettings());
         audioMock.SetupGet(a => a.AlbumQueue).Returns(Array.Empty<Track>());
 
         var libraryService = new LibraryApplicationService(

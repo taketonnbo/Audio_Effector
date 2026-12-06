@@ -40,12 +40,14 @@ public class SettingsViewModelTests
             .WithEnableNormalize(false));
         _initialSystemSettings = SystemAppSettings.Default.WithStartMinimized(false);
         _initialUiSettings = new UiSettings();
-        _settingsServiceMock.Setup(s => s.UpdateSettings(It.IsAny<Func<AppSettings, AppSettings>>()))
-            .Callback<Func<AppSettings, AppSettings>>(update => _persistedSettings = update(_persistedSettings));
-        _settingsServiceMock.Setup(s => s.LoadSettings()).Returns(() => _initialSettings);
-        _settingsServiceMock.Setup(s => s.UpdateSystemSettings(It.IsAny<Func<SystemAppSettings, SystemAppSettings>>()))
-            .Callback<Func<SystemAppSettings, SystemAppSettings>>(update => _persistedSystemSettings = update(_persistedSystemSettings));
-        _settingsServiceMock.Setup(s => s.LoadSystemSettings()).Returns(() => _initialSystemSettings);
+        _settingsServiceMock.Setup(s => s.UpdateSettingsAsync(It.IsAny<Func<AppSettings, AppSettings>>(), It.IsAny<CancellationToken>()))
+            .Callback<Func<AppSettings, AppSettings>, CancellationToken>((update, _) => _persistedSettings = update(_persistedSettings))
+            .Returns(Task.CompletedTask);
+        _settingsServiceMock.Setup(s => s.LoadSettingsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() => _initialSettings);
+        _settingsServiceMock.Setup(s => s.UpdateSystemSettingsAsync(It.IsAny<Func<SystemAppSettings, SystemAppSettings>>(), It.IsAny<CancellationToken>()))
+            .Callback<Func<SystemAppSettings, SystemAppSettings>, CancellationToken>((update, _) => _persistedSystemSettings = update(_persistedSystemSettings))
+            .Returns(Task.CompletedTask);
+        _settingsServiceMock.Setup(s => s.LoadSystemSettingsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() => _initialSystemSettings);
         _uiSettingsServiceMock.Setup(s => s.UpdateSettings(It.IsAny<Action<UiSettings>>()))
             .Callback<Action<UiSettings>>(update => update(_persistedUiSettings));
         _uiSettingsServiceMock.Setup(s => s.LoadSettings()).Returns(_initialUiSettings);
@@ -69,7 +71,7 @@ public class SettingsViewModelTests
         Assert.Equal(200, sut.SelectedBufferSize);
         Assert.False(sut.EnableNormalize);
         Assert.False(sut.DetectMetadataChangesOnRescan);
-        _settingsServiceMock.Verify(s => s.LoadSettings(), Times.Once);
+        _settingsServiceMock.Verify(s => s.LoadSettingsAsync(It.IsAny<CancellationToken>()), Times.Once);
     }
 
     /// <summary>
@@ -106,7 +108,7 @@ public class SettingsViewModelTests
         // Assert
         Assert.True(sut.StartMinimized);
         Assert.True(_persistedSystemSettings.StartMinimized == true);
-        _settingsServiceMock.Verify(s => s.UpdateSystemSettings(It.IsAny<Func<SystemAppSettings, SystemAppSettings>>()), Times.Once);
+        _settingsServiceMock.Verify(s => s.UpdateSystemSettingsAsync(It.IsAny<Func<SystemAppSettings, SystemAppSettings>>(), It.IsAny<CancellationToken>()), Times.Once);
     }
 
     /// <summary>
@@ -124,7 +126,7 @@ public class SettingsViewModelTests
         // Assert
         Assert.Equal(300, sut.SelectedBufferSize);
         Assert.True(_persistedSettings.Playback.AudioBufferSizeMs == 300);
-        _settingsServiceMock.Verify(s => s.UpdateSettings(It.IsAny<Func<AppSettings, AppSettings>>()), Times.Once);
+        _settingsServiceMock.Verify(s => s.UpdateSettingsAsync(It.IsAny<Func<AppSettings, AppSettings>>(), It.IsAny<CancellationToken>()), Times.Once);
     }
 
     /// <summary>
@@ -142,7 +144,7 @@ public class SettingsViewModelTests
         // Assert
         Assert.True(sut.EnableNormalize);
         Assert.True(_persistedSettings.Playback.EnableNormalize == true);
-        _settingsServiceMock.Verify(s => s.UpdateSettings(It.IsAny<Func<AppSettings, AppSettings>>()), Times.Once);
+        _settingsServiceMock.Verify(s => s.UpdateSettingsAsync(It.IsAny<Func<AppSettings, AppSettings>>(), It.IsAny<CancellationToken>()), Times.Once);
     }
 
     /// <summary>
@@ -160,7 +162,7 @@ public class SettingsViewModelTests
         // Assert
         Assert.True(sut.DetectMetadataChangesOnRescan);
         Assert.True(_persistedSettings.Library.DetectMetadataChangesOnRescan == true);
-        _settingsServiceMock.Verify(s => s.UpdateSettings(It.IsAny<Func<AppSettings, AppSettings>>()), Times.Once);
+        _settingsServiceMock.Verify(s => s.UpdateSettingsAsync(It.IsAny<Func<AppSettings, AppSettings>>(), It.IsAny<CancellationToken>()), Times.Once);
     }
 
     /// <summary>
@@ -254,7 +256,7 @@ public class SettingsViewModelTests
         Assert.Contains(nameof(SettingsViewModel.ConvertMp4ToM4a), notified);
         Assert.Single(notified);
         Assert.True(_persistedSettings.DeviceTransfer.ConvertMp4ToM4a);
-        _settingsServiceMock.Verify(s => s.UpdateSettings(It.IsAny<Func<AppSettings, AppSettings>>()), Times.Once);
+        _settingsServiceMock.Verify(s => s.UpdateSettingsAsync(It.IsAny<Func<AppSettings, AppSettings>>(), It.IsAny<CancellationToken>()), Times.Once);
     }
 
     /// <summary>
@@ -277,14 +279,14 @@ public class SettingsViewModelTests
         Assert.Contains(nameof(SettingsViewModel.ConvertFlacToMp3), notified);
         Assert.Single(notified);
         Assert.True(_persistedSettings.DeviceTransfer.ConvertFlacToMp3);
-        _settingsServiceMock.Verify(s => s.UpdateSettings(It.IsAny<Func<AppSettings, AppSettings>>()), Times.Once);
+        _settingsServiceMock.Verify(s => s.UpdateSettingsAsync(It.IsAny<Func<AppSettings, AppSettings>>(), It.IsAny<CancellationToken>()), Times.Once);
     }
 
     /// <summary>
     /// BrowseDataDirectoryCommand 実行時、既存データがあれば移行確認プロンプトの結果（Copy）に従って移行サービスが呼ばれ、変更通知とイベントが発火することを検証します。
     /// </summary>
     [Fact]
-    public void BrowseDataDirectoryCommand_既存データありでコピー選択時_移行サービスがCopyで実行され通知が発火すること()
+    public async Task BrowseDataDirectoryCommand_既存データありでコピー選択時_移行サービスがCopyで実行され通知が発火すること()
     {
         // Arrange
         var providerMock = new Mock<AudioEffector.Application.Common.IDataDirectoryProvider>();
@@ -294,17 +296,19 @@ public class SettingsViewModelTests
         providerMock.SetupGet(p => p.DataDirectory).Returns(() => currentPath);
         providerMock.SetupGet(p => p.IsCustomDirectory).Returns(() => isCustom);
 
+        var fileSystemMock = new Mock<AudioEffector.Application.Common.IFileSystemService>();
+        fileSystemMock.Setup(fs => fs.DirectoryExists(currentPath)).Returns(true);
+        fileSystemMock.Setup(fs => fs.DirectoryExists(@"D:\SyncData")).Returns(true);
+        fileSystemMock.Setup(fs => fs.FileExists(It.IsAny<string?>())).Returns(true);
+
         var migrationMock = new Mock<IDataDirectoryMigrationService>();
-        migrationMock.Setup(m => m.IsSameDirectory(It.IsAny<string?>(), It.IsAny<string?>())).Returns(false);
-        migrationMock.Setup(m => m.HasExistingDataFiles(currentPath)).Returns(true);
-        migrationMock.Setup(m => m.HasExistingDataFiles(@"D:\SyncData")).Returns(true);
-        migrationMock.Setup(m => m.ChangeDataDirectory(@"D:\SyncData", DataMigrationMode.Copy))
+        migrationMock.Setup(m => m.ChangeDataDirectoryAsync(@"D:\SyncData", DataMigrationMode.Copy, It.IsAny<CancellationToken>()))
             .Callback(() =>
             {
                 currentPath = @"D:\SyncData";
                 isCustom = true;
             })
-            .Returns(new DataDirectoryChangeResult(true, true, @"D:\SyncData", 3));
+            .ReturnsAsync(new DataDirectoryChangeResult(true, true, @"D:\SyncData", 3));
 
         bool? observedDestinationHasExisting = null;
         var sut = new SettingsViewModel(
@@ -318,7 +322,8 @@ public class SettingsViewModelTests
                 observedDestinationHasExisting = destExists;
                 return DataMigrationChoice.Copy;
             },
-            messageNotifier: (_, _, _) => { });
+            messageNotifier: (_, _, _) => { },
+            fileSystemService: fileSystemMock.Object);
 
         var notified = new List<string?>();
         sut.PropertyChanged += (_, e) => notified.Add(e.PropertyName);
@@ -326,7 +331,7 @@ public class SettingsViewModelTests
         sut.DataDirectoryChanged += () => changedEventCount++;
 
         // Act
-        sut.BrowseDataDirectoryCommand.Execute(null);
+        await sut.BrowseDataDirectoryAsync();
 
         // Assert
         Assert.True(observedDestinationHasExisting);
@@ -335,14 +340,14 @@ public class SettingsViewModelTests
         Assert.Contains(nameof(SettingsViewModel.DataDirectoryPath), notified);
         Assert.Contains(nameof(SettingsViewModel.IsCustomDataDirectory), notified);
         Assert.Equal(1, changedEventCount);
-        migrationMock.Verify(m => m.ChangeDataDirectory(@"D:\SyncData", DataMigrationMode.Copy), Times.Once);
+        migrationMock.Verify(m => m.ChangeDataDirectoryAsync(@"D:\SyncData", DataMigrationMode.Copy, It.IsAny<CancellationToken>()), Times.Once);
     }
 
     /// <summary>
     /// 移行確認ダイアログでキャンセルを選択した場合、データディレクトリ変更が中止されることを検証します。
     /// </summary>
     [Fact]
-    public void BrowseDataDirectoryCommand_移行確認でキャンセル時_変更処理が実行されないこと()
+    public async Task BrowseDataDirectoryCommand_移行確認でキャンセル時_変更処理が実行されないこと()
     {
         // Arrange
         var providerMock = new Mock<AudioEffector.Application.Common.IDataDirectoryProvider>();
@@ -350,9 +355,11 @@ public class SettingsViewModelTests
         providerMock.SetupGet(p => p.DataDirectory).Returns(@"C:\Default");
         providerMock.SetupGet(p => p.IsCustomDirectory).Returns(false);
 
+        var fileSystemMock = new Mock<AudioEffector.Application.Common.IFileSystemService>();
+        fileSystemMock.Setup(fs => fs.DirectoryExists(@"C:\Default")).Returns(true);
+        fileSystemMock.Setup(fs => fs.FileExists(It.IsAny<string?>())).Returns(true);
+
         var migrationMock = new Mock<IDataDirectoryMigrationService>();
-        migrationMock.Setup(m => m.IsSameDirectory(It.IsAny<string?>(), It.IsAny<string?>())).Returns(false);
-        migrationMock.Setup(m => m.HasExistingDataFiles(@"C:\Default")).Returns(true);
 
         var sut = new SettingsViewModel(
             _settingsServiceMock.Object,
@@ -361,20 +368,21 @@ public class SettingsViewModelTests
             migrationMock.Object,
             folderPicker: _ => @"D:\Other",
             migrationPrompt: (_, _, _) => DataMigrationChoice.Cancel,
-            messageNotifier: (_, _, _) => { });
+            messageNotifier: (_, _, _) => { },
+            fileSystemService: fileSystemMock.Object);
 
         // Act
-        sut.BrowseDataDirectoryCommand.Execute(null);
+        await sut.BrowseDataDirectoryAsync();
 
         // Assert
-        migrationMock.Verify(m => m.ChangeDataDirectory(It.IsAny<string?>(), It.IsAny<DataMigrationMode>()), Times.Never);
+        migrationMock.Verify(m => m.ChangeDataDirectoryAsync(It.IsAny<string?>(), It.IsAny<DataMigrationMode>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     /// <summary>
     /// ResetDataDirectoryCommand がカスタムディレクトリ設定中のみ実行可能であり、実行時に既定ディレクトリへ復帰することを検証します。
     /// </summary>
     [Fact]
-    public void ResetDataDirectoryCommand_カスタム設定中のみ実行可能で既定ディレクトリへ復帰すること()
+    public async Task ResetDataDirectoryCommand_カスタム設定中のみ実行可能で既定ディレクトリへ復帰すること()
     {
         // Arrange
         var providerMock = new Mock<AudioEffector.Application.Common.IDataDirectoryProvider>();
@@ -385,16 +393,17 @@ public class SettingsViewModelTests
         providerMock.SetupGet(p => p.DataDirectory).Returns(() => currentPath);
         providerMock.SetupGet(p => p.IsCustomDirectory).Returns(() => isCustom);
 
+        var fileSystemMock = new Mock<AudioEffector.Application.Common.IFileSystemService>();
+        fileSystemMock.Setup(fs => fs.DirectoryExists(It.IsAny<string?>())).Returns(false);
+
         var migrationMock = new Mock<IDataDirectoryMigrationService>();
-        migrationMock.Setup(m => m.IsSameDirectory(It.IsAny<string?>(), It.IsAny<string?>())).Returns(false);
-        migrationMock.Setup(m => m.HasExistingDataFiles(@"D:\Custom")).Returns(false);
-        migrationMock.Setup(m => m.ChangeDataDirectory(null, DataMigrationMode.None))
+        migrationMock.Setup(m => m.ChangeDataDirectoryAsync(null, DataMigrationMode.None, It.IsAny<CancellationToken>()))
             .Callback(() =>
             {
                 currentPath = defaultPath;
                 isCustom = false;
             })
-            .Returns(new DataDirectoryChangeResult(true, true, defaultPath, 0));
+            .ReturnsAsync(new DataDirectoryChangeResult(true, true, defaultPath, 0));
 
         var sut = new SettingsViewModel(
             _settingsServiceMock.Object,
@@ -403,11 +412,12 @@ public class SettingsViewModelTests
             migrationMock.Object,
             folderPicker: _ => null,
             migrationPrompt: (_, _, _) => DataMigrationChoice.Cancel,
-            messageNotifier: (_, _, _) => { });
+            messageNotifier: (_, _, _) => { },
+            fileSystemService: fileSystemMock.Object);
 
         // Act
         bool canExecuteBefore = sut.ResetDataDirectoryCommand.CanExecute(null);
-        sut.ResetDataDirectoryCommand.Execute(null);
+        await sut.ResetDataDirectoryAsync();
         bool canExecuteAfter = sut.ResetDataDirectoryCommand.CanExecute(null);
 
         // Assert
@@ -415,7 +425,7 @@ public class SettingsViewModelTests
         Assert.False(canExecuteAfter);
         Assert.Equal(defaultPath, sut.DataDirectoryPath);
         Assert.False(sut.IsCustomDataDirectory);
-        migrationMock.Verify(m => m.ChangeDataDirectory(null, DataMigrationMode.None), Times.Once);
+        migrationMock.Verify(m => m.ChangeDataDirectoryAsync(null, DataMigrationMode.None, It.IsAny<CancellationToken>()), Times.Once);
     }
 
     /// <summary>
@@ -453,7 +463,7 @@ public class SettingsViewModelTests
         Assert.Equal("Debug", sut.SelectedLogLevel);
         Assert.Equal("Debug", _persistedSystemSettings.LogLevel);
         Assert.Single(notified, p => p == nameof(SettingsViewModel.SelectedLogLevel));
-        _settingsServiceMock.Verify(s => s.UpdateSystemSettings(It.IsAny<Func<SystemAppSettings, SystemAppSettings>>()), Times.Once);
+        _settingsServiceMock.Verify(s => s.UpdateSystemSettingsAsync(It.IsAny<Func<SystemAppSettings, SystemAppSettings>>(), It.IsAny<CancellationToken>()), Times.Once);
         logManagerMock.Verify(m => m.ApplyConfiguration("Debug", null, true), Times.Once);
     }
 
@@ -591,7 +601,7 @@ public class SettingsViewModelTests
         Assert.True(notifiedError);
         Assert.Equal(@"D:\ExistingCustomLogs", sut.LogDirectoryPath);
         Assert.True(sut.IsCustomLogDirectory);
-        _settingsServiceMock.Verify(s => s.UpdateSystemSettings(It.IsAny<Func<SystemAppSettings, SystemAppSettings>>()), Times.Never);
+        _settingsServiceMock.Verify(s => s.UpdateSystemSettingsAsync(It.IsAny<Func<SystemAppSettings, SystemAppSettings>>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     /// <summary>
@@ -644,10 +654,11 @@ public class SettingsViewModelTests
     {
         // Arrange
         var persisted = AppSettings.Default;
-        _settingsServiceMock.Setup(s => s.LoadSettings()).Returns(() => AppSettings.Default);
+        _settingsServiceMock.Setup(s => s.LoadSettingsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() => AppSettings.Default);
         _settingsServiceMock
-            .Setup(s => s.UpdateSettings(It.IsAny<Func<AppSettings, AppSettings>>()))
-            .Callback<Func<AppSettings, AppSettings>>(update => persisted = update(persisted));
+            .Setup(s => s.UpdateSettingsAsync(It.IsAny<Func<AppSettings, AppSettings>>(), It.IsAny<CancellationToken>()))
+            .Callback<Func<AppSettings, AppSettings>, CancellationToken>((update, _) => persisted = update(persisted))
+            .Returns(Task.CompletedTask);
 
         var sut = new SettingsViewModel(_settingsServiceMock.Object, _audioServiceMock.Object);
         var changedProps = new List<string>();
@@ -685,7 +696,7 @@ public class SettingsViewModelTests
                 nameof(SettingsViewModel.TransferTranscribedLrcFiles),
             ],
             changedProps);
-        _settingsServiceMock.Verify(s => s.UpdateSettings(It.IsAny<Func<AppSettings, AppSettings>>()), Times.Exactly(3));
+        _settingsServiceMock.Verify(s => s.UpdateSettingsAsync(It.IsAny<Func<AppSettings, AppSettings>>(), It.IsAny<CancellationToken>()), Times.Exactly(3));
     }
 
     /// <summary>
@@ -939,7 +950,7 @@ public class SettingsViewModelTests
         Assert.Equal(new[] { nameof(SettingsViewModel.AutoPlayNextAlbum), nameof(SettingsViewModel.AutoPlayNextAlbum) }, notifiedProperties);
         Assert.Equal(new[] { false, true }, notifiedValues);
         Assert.True(_persistedSettings.Playback.AutoPlayNextAlbum);
-        _settingsServiceMock.Verify(s => s.UpdateSettings(It.IsAny<Func<AppSettings, AppSettings>>()), Times.Exactly(2));
+        _settingsServiceMock.Verify(s => s.UpdateSettingsAsync(It.IsAny<Func<AppSettings, AppSettings>>(), It.IsAny<CancellationToken>()), Times.Exactly(2));
     }
 
     /// <summary>
@@ -952,11 +963,12 @@ public class SettingsViewModelTests
         // Arrange
         var storedSystemSettings = SystemAppSettings.Default;
         var settingsServiceMock = new Mock<ISettingsService>();
-        settingsServiceMock.Setup(s => s.LoadSettings()).Returns(AppSettings.Default);
-        settingsServiceMock.Setup(s => s.LoadSystemSettings()).Returns(() => storedSystemSettings);
+        settingsServiceMock.Setup(s => s.LoadSettingsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(AppSettings.Default);
+        settingsServiceMock.Setup(s => s.LoadSystemSettingsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() => storedSystemSettings);
         settingsServiceMock
-            .Setup(s => s.UpdateSystemSettings(It.IsAny<Func<SystemAppSettings, SystemAppSettings>>()))
-            .Callback<Func<SystemAppSettings, SystemAppSettings>>(update => storedSystemSettings = update(storedSystemSettings));
+            .Setup(s => s.UpdateSystemSettingsAsync(It.IsAny<Func<SystemAppSettings, SystemAppSettings>>(), It.IsAny<CancellationToken>()))
+            .Callback<Func<SystemAppSettings, SystemAppSettings>, CancellationToken>((update, _) => storedSystemSettings = update(storedSystemSettings))
+            .Returns(Task.CompletedTask);
 
         var sut = new SettingsViewModel(settingsServiceMock.Object, _audioServiceMock.Object);
         var notifiedProperties = new List<string?>();
@@ -977,7 +989,7 @@ public class SettingsViewModelTests
         Assert.Equal(
             new[] { nameof(SettingsViewModel.SelectedMcpLaunchMode), nameof(SettingsViewModel.SelectedMcpLaunchMode) },
             notifiedProperties);
-        settingsServiceMock.Verify(s => s.UpdateSystemSettings(It.IsAny<Func<SystemAppSettings, SystemAppSettings>>()), Times.Exactly(2));
+        settingsServiceMock.Verify(s => s.UpdateSystemSettingsAsync(It.IsAny<Func<SystemAppSettings, SystemAppSettings>>(), It.IsAny<CancellationToken>()), Times.Exactly(2));
 
         // Arrange & Act: 初期設定が Normal の状態で再生成した場合に通常画面が選択されること
         storedSystemSettings = storedSystemSettings.WithMcpDefaultLaunchMode(McpLaunchMode.Normal);
@@ -1237,7 +1249,7 @@ public class SettingsViewModelTests
         Assert.False(sut.CanResetLrcDefaultOffset);
         Assert.False(sut.ResetLrcDefaultOffsetCommand.CanExecute(null));
         Assert.Equal(0.0, _persistedSettings.LrcGeneration.DefaultOffsetSeconds);
-        _settingsServiceMock.Verify(s => s.UpdateSettings(It.IsAny<Func<AppSettings, AppSettings>>()), Times.Exactly(5));
+        _settingsServiceMock.Verify(s => s.UpdateSettingsAsync(It.IsAny<Func<AppSettings, AppSettings>>(), It.IsAny<CancellationToken>()), Times.Exactly(5));
     }
 
     /// <summary>
@@ -1309,10 +1321,11 @@ public class SettingsViewModelTests
         // Arrange
         var storedSettings = AppSettings.Default;
         var settingsServiceMock = new Mock<ISettingsService>();
-        settingsServiceMock.Setup(s => s.LoadSettings()).Returns(() => storedSettings);
+        settingsServiceMock.Setup(s => s.LoadSettingsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() => storedSettings);
         settingsServiceMock
-            .Setup(s => s.UpdateSettings(It.IsAny<Func<AppSettings, AppSettings>>()))
-            .Callback<Func<AppSettings, AppSettings>>(update => storedSettings = update(storedSettings));
+            .Setup(s => s.UpdateSettingsAsync(It.IsAny<Func<AppSettings, AppSettings>>(), It.IsAny<CancellationToken>()))
+            .Callback<Func<AppSettings, AppSettings>, CancellationToken>((update, _) => storedSettings = update(storedSettings))
+            .Returns(Task.CompletedTask);
 
         var sut = new SettingsViewModel(settingsServiceMock.Object, _audioServiceMock.Object);
 
@@ -1342,7 +1355,7 @@ public class SettingsViewModelTests
         _audioServiceMock.Verify(
             a => a.UpdateAudioOutputSettings(AudioOutputMode.WasapiExclusive, true, DsdOutputMode.DoP),
             Times.Once);
-        settingsServiceMock.Verify(s => s.UpdateSettings(It.IsAny<Func<AppSettings, AppSettings>>()), Times.Exactly(3));
+        settingsServiceMock.Verify(s => s.UpdateSettingsAsync(It.IsAny<Func<AppSettings, AppSettings>>(), It.IsAny<CancellationToken>()), Times.Exactly(3));
 
         // WaveOut + PCM 変換時の専用案内テキスト検証
         sut.SelectedDsdOutputMode = DsdOutputMode.PcmConversion;
@@ -1367,10 +1380,11 @@ public class SettingsViewModelTests
             PlayCountBalance = 0.6,
         }));
         var settingsServiceMock = new Mock<ISettingsService>();
-        settingsServiceMock.Setup(s => s.LoadSettings()).Returns(() => storedSettings);
+        settingsServiceMock.Setup(s => s.LoadSettingsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() => storedSettings);
         settingsServiceMock
-            .Setup(s => s.UpdateSettings(It.IsAny<Func<AppSettings, AppSettings>>()))
-            .Callback<Func<AppSettings, AppSettings>>(update => storedSettings = update(storedSettings));
+            .Setup(s => s.UpdateSettingsAsync(It.IsAny<Func<AppSettings, AppSettings>>(), It.IsAny<CancellationToken>()))
+            .Callback<Func<AppSettings, AppSettings>, CancellationToken>((update, _) => storedSettings = update(storedSettings))
+            .Returns(Task.CompletedTask);
 
         var sut = new SettingsViewModel(settingsServiceMock.Object, _audioServiceMock.Object);
 
@@ -1537,18 +1551,18 @@ public class SettingsViewModelTests
     /// データ保存先の移行・切替完了時に IToastService.ShowSuccess で完了トーストが発行されることを検証します。
     /// </summary>
     [Fact]
-    public void BrowseDataDirectoryCommand_保存先移行成功時_IToastServiceで完了トーストが発行されること()
+    public async Task BrowseDataDirectoryCommand_保存先移行成功時_IToastServiceで完了トーストが発行されること()
     {
         // Arrange
         string targetDir = Path.Combine(Path.GetTempPath(), $"AE_ToastDataDir_{Guid.NewGuid():N}");
         var providerMock = new Mock<AudioEffector.Application.Common.IDataDirectoryProvider>();
         providerMock.SetupGet(p => p.DataDirectory).Returns(@"C:\OldData");
         providerMock.SetupGet(p => p.DefaultDataDirectory).Returns(@"C:\DefaultData");
+        var fileSystemMock = new Mock<AudioEffector.Application.Common.IFileSystemService>();
+        fileSystemMock.Setup(fs => fs.DirectoryExists(It.IsAny<string?>())).Returns(false);
         var migrationMock = new Mock<IDataDirectoryMigrationService>();
-        migrationMock.Setup(m => m.IsSameDirectory(It.IsAny<string?>(), It.IsAny<string?>())).Returns(false);
-        migrationMock.Setup(m => m.HasExistingDataFiles(It.IsAny<string>())).Returns(false);
-        migrationMock.Setup(m => m.ChangeDataDirectory(targetDir, DataMigrationMode.None))
-            .Returns(new DataDirectoryChangeResult(true, true, targetDir, 0));
+        migrationMock.Setup(m => m.ChangeDataDirectoryAsync(targetDir, DataMigrationMode.None, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new DataDirectoryChangeResult(true, true, targetDir, 0));
         using var toastService = new FakeToastService();
         var sut = new SettingsViewModel(
             _settingsServiceMock.Object,
@@ -1558,10 +1572,11 @@ public class SettingsViewModelTests
             folderPicker: _ => targetDir,
             migrationPrompt: null,
             messageNotifier: null,
-            toastService: toastService);
+            toastService: toastService,
+            fileSystemService: fileSystemMock.Object);
 
         // Act
-        sut.BrowseDataDirectoryCommand.Execute(null);
+        await sut.BrowseDataDirectoryAsync();
 
         // Assert
         var toast = Assert.Single(toastService.Calls);

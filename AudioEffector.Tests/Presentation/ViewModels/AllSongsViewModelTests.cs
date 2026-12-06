@@ -769,21 +769,15 @@ public sealed class AllSongsViewModelTests
     {
         private AppSettings _settings = AppSettings.Default;
         private AudioEffector.Application.Settings.SystemAppSettings _systemSettings = AudioEffector.Application.Settings.SystemAppSettings.Default;
-        public AppSettings LoadSettings() => _settings;
-        public void UpdateSettings(System.Func<AppSettings, AppSettings> update) => _settings = update(_settings);
         public Task UpdateSettingsAsync(System.Func<AppSettings, AppSettings> update, CancellationToken cancellationToken = default)
         {
             _settings = update(_settings);
             return Task.CompletedTask;
         }
-        public void SaveSettings(AppSettings settings) => _settings = settings;
         public Task<AppSettings> LoadSettingsAsync(CancellationToken cancellationToken = default) => Task.FromResult(_settings);
         public Task SaveSettingsAsync(AppSettings settings, CancellationToken cancellationToken = default) { _settings = settings; return Task.CompletedTask; }
-        public AudioEffector.Application.Settings.SystemAppSettings LoadSystemSettings() => _systemSettings;
-        public void SaveSystemSettings(AudioEffector.Application.Settings.SystemAppSettings settings) => _systemSettings = settings;
         public Task<AudioEffector.Application.Settings.SystemAppSettings> LoadSystemSettingsAsync(CancellationToken cancellationToken = default) => Task.FromResult(_systemSettings);
         public Task SaveSystemSettingsAsync(AudioEffector.Application.Settings.SystemAppSettings settings, CancellationToken cancellationToken = default) { _systemSettings = settings; return Task.CompletedTask; }
-        public void UpdateSystemSettings(System.Func<AudioEffector.Application.Settings.SystemAppSettings, AudioEffector.Application.Settings.SystemAppSettings> update) => _systemSettings = update(_systemSettings);
         public Task UpdateSystemSettingsAsync(System.Func<AudioEffector.Application.Settings.SystemAppSettings, AudioEffector.Application.Settings.SystemAppSettings> update, CancellationToken cancellationToken = default) { _systemSettings = update(_systemSettings); return Task.CompletedTask; }
         public List<EqualizerPreset> LoadPresets() => new();
         public void SavePresets(List<EqualizerPreset> presets) { }

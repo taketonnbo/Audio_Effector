@@ -109,7 +109,7 @@ public sealed class DevicePathHelperTests
         string outsidePath = Path.Combine(tempRoot, "Library2");
 
         var mockSettings = new Mock<ISettingsService>();
-        mockSettings.Setup(s => s.LoadSettings()).Returns(
+        mockSettings.Setup(s => s.LoadSettingsAsync(System.Threading.CancellationToken.None)).ReturnsAsync(
             Domain.Entities.AppSettings.Default.WithLibrary(l => l.WithLastLibraryPath(Domain.ValueObjects.FolderPath.Create(libPath))));
 
         // Act

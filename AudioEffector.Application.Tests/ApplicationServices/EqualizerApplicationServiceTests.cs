@@ -402,9 +402,9 @@ public sealed class EqualizerApplicationServiceTests
     public void CalculateAutoGainPreampDb_各種バンドゲイン指定時_最大正ブーストに応じた減衰値を返すこと()
     {
         // Arrange & Act
-        float boosted = EqualizerApplicationService.CalculateAutoGainPreampDb([-2.0f, 3.5f, 6.0f, 1.0f]);
-        float cutOnly = EqualizerApplicationService.CalculateAutoGainPreampDb([-4.0f, -2.0f, 0.0f]);
-        float clamped = EqualizerApplicationService.CalculateAutoGainPreampDb([15.0f, float.NaN, float.PositiveInfinity]);
+        float boosted = EqualizerSettings.CalculateAutoGainPreampDb([-2.0f, 3.5f, 6.0f, 1.0f]);
+        float cutOnly = EqualizerSettings.CalculateAutoGainPreampDb([-4.0f, -2.0f, 0.0f]);
+        float clamped = EqualizerSettings.CalculateAutoGainPreampDb([15.0f, float.NaN, float.PositiveInfinity]);
 
         // Assert
         Assert.Equal(-6.0f, boosted, 3);

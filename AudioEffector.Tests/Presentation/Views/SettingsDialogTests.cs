@@ -56,7 +56,7 @@ public sealed class SettingsDialogTests
     private static SettingsViewModel CreateViewModel()
     {
         var settingsServiceMock = new Mock<ISettingsService>();
-        settingsServiceMock.Setup(s => s.LoadSettings()).Returns(new AppSettings());
+        settingsServiceMock.Setup(s => s.LoadSettingsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(new AppSettings());
         var audioServiceMock = new Mock<IAudioService>();
         return new SettingsViewModel(settingsServiceMock.Object, audioServiceMock.Object);
     }
@@ -426,7 +426,7 @@ public sealed class SettingsDialogTests
         {
             // Arrange
             var settingsServiceMock = new Mock<ISettingsService>();
-            settingsServiceMock.Setup(s => s.LoadSettings()).Returns(new AppSettings());
+            settingsServiceMock.Setup(s => s.LoadSettingsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(new AppSettings());
             var audioServiceMock = new Mock<IAudioService>();
             var vm = new SettingsViewModel(
                 settingsServiceMock.Object,
@@ -496,7 +496,7 @@ public sealed class SettingsDialogTests
             // Arrange
             using var listener = new BindingErrorTraceListener();
             var settingsServiceMock = new Mock<ISettingsService>();
-            settingsServiceMock.Setup(s => s.LoadSettings()).Returns(new AppSettings());
+            settingsServiceMock.Setup(s => s.LoadSettingsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(new AppSettings());
             var audioServiceMock = new Mock<IAudioService>();
             var vm = new SettingsViewModel(
                 settingsServiceMock.Object,
@@ -634,7 +634,7 @@ public sealed class SettingsDialogTests
 
             // Arrange: サービス注入あり
             var settingsServiceMock = new Mock<ISettingsService>();
-            settingsServiceMock.Setup(s => s.LoadSettings()).Returns(new AppSettings());
+            settingsServiceMock.Setup(s => s.LoadSettingsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(new AppSettings());
             var audioServiceMock = new Mock<IAudioService>();
             var statsRepoMock = new Mock<IListeningStatsRepository>();
             statsRepoMock.Setup(r => r.GetAllTrackStatsAsync(It.IsAny<CancellationToken>()))
@@ -758,11 +758,12 @@ public sealed class SettingsDialogTests
             using var listener = new BindingErrorTraceListener();
             var persistedSystemSettings = SystemAppSettings.Default;
             var settingsServiceMock = new Mock<ISettingsService>();
-            settingsServiceMock.Setup(s => s.LoadSettings()).Returns(AppSettings.Default);
-            settingsServiceMock.Setup(s => s.LoadSystemSettings()).Returns(() => persistedSystemSettings);
+            settingsServiceMock.Setup(s => s.LoadSettingsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(AppSettings.Default);
+            settingsServiceMock.Setup(s => s.LoadSystemSettingsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() => persistedSystemSettings);
             settingsServiceMock
-                .Setup(s => s.UpdateSystemSettings(It.IsAny<Func<SystemAppSettings, SystemAppSettings>>()))
-                .Callback<Func<SystemAppSettings, SystemAppSettings>>(update => persistedSystemSettings = update(persistedSystemSettings));
+                .Setup(s => s.UpdateSystemSettingsAsync(It.IsAny<Func<SystemAppSettings, SystemAppSettings>>(), It.IsAny<CancellationToken>()))
+                .Callback<Func<SystemAppSettings, SystemAppSettings>, CancellationToken>((update, _) => persistedSystemSettings = update(persistedSystemSettings))
+                .Returns(Task.CompletedTask);
             var audioServiceMock = new Mock<IAudioService>();
             var vm = new SettingsViewModel(settingsServiceMock.Object, audioServiceMock.Object);
             vm.SelectedCategory = "一般";
@@ -803,7 +804,7 @@ public sealed class SettingsDialogTests
             using var listener = new BindingErrorTraceListener();
             var persistedUiSettings = new UiSettings();
             var settingsServiceMock = new Mock<ISettingsService>();
-            settingsServiceMock.Setup(s => s.LoadSettings()).Returns(new AppSettings());
+            settingsServiceMock.Setup(s => s.LoadSettingsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(new AppSettings());
             var uiSettingsServiceMock = new Mock<IUiSettingsService>();
             uiSettingsServiceMock.Setup(s => s.LoadSettings()).Returns(() => persistedUiSettings);
             uiSettingsServiceMock
@@ -876,7 +877,7 @@ public sealed class SettingsDialogTests
                     }
                 };
                 var settingsServiceMock = new Mock<ISettingsService>();
-                settingsServiceMock.Setup(s => s.LoadSettings()).Returns(new AppSettings());
+                settingsServiceMock.Setup(s => s.LoadSettingsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(new AppSettings());
                 var uiSettingsServiceMock = new Mock<IUiSettingsService>();
                 uiSettingsServiceMock.Setup(s => s.LoadSettings()).Returns(() => storedUiSettings);
                 uiSettingsServiceMock
@@ -932,10 +933,11 @@ public sealed class SettingsDialogTests
             using var listener = new BindingErrorTraceListener();
             var storedSettings = new AppSettings();
             var settingsServiceMock = new Mock<ISettingsService>();
-            settingsServiceMock.Setup(s => s.LoadSettings()).Returns(() => storedSettings);
+            settingsServiceMock.Setup(s => s.LoadSettingsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() => storedSettings);
             settingsServiceMock
-                .Setup(s => s.UpdateSettings(It.IsAny<Func<AppSettings, AppSettings>>()))
-                .Callback<Func<AppSettings, AppSettings>>(update => storedSettings = update(storedSettings));
+                .Setup(s => s.UpdateSettingsAsync(It.IsAny<Func<AppSettings, AppSettings>>(), It.IsAny<CancellationToken>()))
+                .Callback<Func<AppSettings, AppSettings>, CancellationToken>((update, _) => storedSettings = update(storedSettings))
+                .Returns(Task.CompletedTask);
             var audioServiceMock = new Mock<IAudioService>();
             var vm = new SettingsViewModel(settingsServiceMock.Object, audioServiceMock.Object);
             vm.SelectedCategory = "エフェクト・再生";
@@ -1009,7 +1011,7 @@ public sealed class SettingsDialogTests
                     }
                 };
                 var settingsServiceMock = new Mock<ISettingsService>();
-                settingsServiceMock.Setup(s => s.LoadSettings()).Returns(new AppSettings());
+                settingsServiceMock.Setup(s => s.LoadSettingsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(new AppSettings());
                 var uiSettingsServiceMock = new Mock<IUiSettingsService>();
                 uiSettingsServiceMock.Setup(s => s.LoadSettings()).Returns(() => storedUiSettings);
                 uiSettingsServiceMock
@@ -1074,10 +1076,11 @@ public sealed class SettingsDialogTests
                 PlayCountBalance = -0.4,
             }));
             var settingsServiceMock = new Mock<ISettingsService>();
-            settingsServiceMock.Setup(s => s.LoadSettings()).Returns(() => storedSettings);
+            settingsServiceMock.Setup(s => s.LoadSettingsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() => storedSettings);
             settingsServiceMock
-                .Setup(s => s.UpdateSettings(It.IsAny<Func<AppSettings, AppSettings>>()))
-                .Callback<Func<AppSettings, AppSettings>>(update => storedSettings = update(storedSettings));
+                .Setup(s => s.UpdateSettingsAsync(It.IsAny<Func<AppSettings, AppSettings>>(), It.IsAny<CancellationToken>()))
+                .Callback<Func<AppSettings, AppSettings>, CancellationToken>((update, _) => storedSettings = update(storedSettings))
+                .Returns(Task.CompletedTask);
             var audioServiceMock = new Mock<IAudioService>();
             var vm = new SettingsViewModel(settingsServiceMock.Object, audioServiceMock.Object);
             vm.SelectedCategory = "エフェクト・再生";

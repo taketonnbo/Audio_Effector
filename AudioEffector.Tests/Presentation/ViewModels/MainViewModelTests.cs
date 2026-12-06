@@ -64,7 +64,7 @@ public sealed class MainViewModelTests
             var dispatcher = new ImmediateDispatcherStub();
 
             var settingsMock = new Mock<ISettingsService>();
-            settingsMock.Setup(s => s.LoadSettings()).Returns(new AppSettings());
+            settingsMock.Setup(s => s.LoadSettingsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(new AppSettings());
 
             var audioServiceMock = new Mock<IAudioService>();
             audioServiceMock.Setup(a => a.UserQueue).Returns(Array.Empty<Track>());
@@ -470,8 +470,8 @@ public sealed class MainViewModelTests
                 new StubLrcParserForMain(),
                 lyricsSvc);
             var settingsMock = new Mock<ISettingsService>();
-            settingsMock.Setup(s => s.LoadSettings())
-                .Returns(AppSettings.Default.WithLrcGeneration(lrc => lrc.WithHasAcceptedCopyrightGuideline(true)));
+            settingsMock.Setup(s => s.LoadSettingsAsync(It.IsAny<CancellationToken>()))
+                .ReturnsAsync(AppSettings.Default.WithLrcGeneration(lrc => lrc.WithHasAcceptedCopyrightGuideline(true)));
             return new LrcGeneratorViewModel(
                 genSvc,
                 audioSvc,
@@ -553,8 +553,8 @@ public sealed class MainViewModelTests
                     parser,
                     lyricsSvc);
                 var settingsMock = new Mock<ISettingsService>();
-                settingsMock.Setup(s => s.LoadSettings())
-                    .Returns(AppSettings.Default.WithLrcGeneration(lrc => lrc.WithHasAcceptedCopyrightGuideline(true)));
+                settingsMock.Setup(s => s.LoadSettingsAsync(It.IsAny<CancellationToken>()))
+                    .ReturnsAsync(AppSettings.Default.WithLrcGeneration(lrc => lrc.WithHasAcceptedCopyrightGuideline(true)));
                 return new LrcGeneratorViewModel(
                     genSvc,
                     audioSvc,
@@ -611,7 +611,7 @@ public sealed class MainViewModelTests
         var eventBus = new InMemoryEventBus();
         var dispatcher = new ImmediateDispatcherStub();
         var settingsMock = new Mock<ISettingsService>();
-        settingsMock.Setup(s => s.LoadSettings()).Returns(new AppSettings());
+        settingsMock.Setup(s => s.LoadSettingsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(new AppSettings());
         var audioServiceMock = new Mock<IAudioService>();
         audioServiceMock.Setup(a => a.UserQueue).Returns(Array.Empty<Track>());
         audioServiceMock.Setup(a => a.AlbumQueue).Returns(Array.Empty<Track>());
@@ -746,7 +746,7 @@ public sealed class MainViewModelTests
         var eventBus = new InMemoryEventBus();
         var dispatcher = new ImmediateDispatcherStub();
         var settingsMock = new Mock<ISettingsService>();
-        settingsMock.Setup(s => s.LoadSettings()).Returns(new AppSettings());
+        settingsMock.Setup(s => s.LoadSettingsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(new AppSettings());
         var audioServiceMock = new Mock<IAudioService>();
         audioServiceMock.Setup(a => a.UserQueue).Returns(Array.Empty<Track>());
         audioServiceMock.Setup(a => a.AlbumQueue).Returns(Array.Empty<Track>());
@@ -859,7 +859,7 @@ public sealed class MainViewModelTests
         var dataDirectoryProvider = new DataDirectoryProvider(tempDir);
         var dispatcher = new ImmediateDispatcherStub();
         var settingsMock = new Mock<ISettingsService>();
-        settingsMock.Setup(s => s.LoadSettings()).Returns(new AppSettings());
+        settingsMock.Setup(s => s.LoadSettingsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(new AppSettings());
         var audioServiceMock = new Mock<IAudioService>();
         audioServiceMock.Setup(a => a.UserQueue).Returns(Array.Empty<Track>());
         audioServiceMock.Setup(a => a.AlbumQueue).Returns(Array.Empty<Track>());
@@ -931,7 +931,7 @@ public sealed class MainViewModelTests
         var dispatcher = new ImmediateDispatcherStub();
 
         var settingsMock = new Mock<ISettingsService>();
-        settingsMock.Setup(s => s.LoadSettings()).Returns(AppSettings.Default.WithPlayback(p => p.WithAutoPlayNextAlbum(true)));
+        settingsMock.Setup(s => s.LoadSettingsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(AppSettings.Default.WithPlayback(p => p.WithAutoPlayNextAlbum(true)));
 
         var audioServiceMock = new Mock<IAudioService>();
         audioServiceMock.Setup(a => a.UserQueue).Returns(Array.Empty<Track>());
@@ -1022,7 +1022,7 @@ public sealed class MainViewModelTests
 
         var currentSettings = AppSettings.Default.WithPlayback(p => p.WithAutoPlayNextAlbum(false));
         var settingsMock = new Mock<ISettingsService>();
-        settingsMock.Setup(s => s.LoadSettings()).Returns(() => currentSettings);
+        settingsMock.Setup(s => s.LoadSettingsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() => currentSettings);
 
         var audioServiceMock = new Mock<IAudioService>();
         audioServiceMock.Setup(a => a.UserQueue).Returns(Array.Empty<Track>());
@@ -1173,7 +1173,7 @@ public sealed class MainViewModelTests
             };
 
             var settingsMock = new Mock<ISettingsService>();
-            settingsMock.Setup(s => s.LoadSettings()).Returns(new AppSettings());
+            settingsMock.Setup(s => s.LoadSettingsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(new AppSettings());
             var uiSettingsMock = new Mock<IUiSettingsService>();
             uiSettingsMock.Setup(s => s.LoadSettings()).Returns(() => currentUiSettings);
 
@@ -1340,7 +1340,7 @@ public sealed class MainViewModelTests
             };
 
             var settingsMock = new Mock<ISettingsService>();
-            settingsMock.Setup(s => s.LoadSettings()).Returns(new AppSettings());
+            settingsMock.Setup(s => s.LoadSettingsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(new AppSettings());
             var uiSettingsMock = new Mock<IUiSettingsService>();
             uiSettingsMock.Setup(s => s.LoadSettings()).Returns(() => currentUiSettings);
 
@@ -1478,7 +1478,7 @@ public sealed class MainViewModelTests
         var eventBus = new InMemoryEventBus();
         var dispatcher = new ImmediateDispatcherStub();
         var settingsMock = new Mock<ISettingsService>();
-        settingsMock.Setup(s => s.LoadSettings()).Returns(new AppSettings());
+        settingsMock.Setup(s => s.LoadSettingsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(new AppSettings());
         var audioServiceMock = new Mock<IAudioService>();
         audioServiceMock.Setup(a => a.UserQueue).Returns(Array.Empty<Track>());
         audioServiceMock.Setup(a => a.AlbumQueue).Returns(Array.Empty<Track>());
@@ -1622,7 +1622,7 @@ public sealed class MainViewModelTests
             };
 
             var settingsMock = new Mock<ISettingsService>();
-            settingsMock.Setup(s => s.LoadSettings()).Returns(new AppSettings());
+            settingsMock.Setup(s => s.LoadSettingsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(new AppSettings());
             var uiSettingsMock = new Mock<IUiSettingsService>();
             uiSettingsMock.Setup(s => s.LoadSettings()).Returns(() => currentUiSettings);
 
@@ -1743,7 +1743,7 @@ public sealed class MainViewModelTests
         IServiceProvider? previousProvider = App.ServiceProvider;
         var storedUiSettings = new UiSettings { IsSidebarPinned = false };
         var settingsMock = new Mock<ISettingsService>();
-        settingsMock.Setup(s => s.LoadSettings()).Returns(new AppSettings());
+        settingsMock.Setup(s => s.LoadSettingsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(new AppSettings());
         var uiSettingsMock = new Mock<IUiSettingsService>();
         uiSettingsMock.Setup(s => s.LoadSettings()).Returns(() => storedUiSettings);
         uiSettingsMock
@@ -1842,7 +1842,7 @@ public sealed class MainViewModelTests
         IServiceProvider? previousProvider = App.ServiceProvider;
         var storedUiSettings = new UiSettings();
         var settingsMock = new Mock<ISettingsService>();
-        settingsMock.Setup(s => s.LoadSettings()).Returns(new AppSettings());
+        settingsMock.Setup(s => s.LoadSettingsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(new AppSettings());
         var uiSettingsMock = new Mock<IUiSettingsService>();
         uiSettingsMock.Setup(s => s.LoadSettings()).Returns(() => storedUiSettings);
         uiSettingsMock
@@ -1935,7 +1935,7 @@ public sealed class MainViewModelTests
         IServiceProvider? previousProvider = App.ServiceProvider;
         var storedUiSettings = new UiSettings();
         var settingsMock = new Mock<ISettingsService>();
-        settingsMock.Setup(s => s.LoadSettings()).Returns(new AppSettings());
+        settingsMock.Setup(s => s.LoadSettingsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(new AppSettings());
         var uiSettingsMock = new Mock<IUiSettingsService>();
         uiSettingsMock.Setup(s => s.LoadSettings()).Returns(() => storedUiSettings);
         uiSettingsMock
@@ -2017,7 +2017,7 @@ public sealed class MainViewModelTests
         IServiceProvider? previousProvider = App.ServiceProvider;
         var storedUiSettings = new UiSettings { IsAlwaysOnTop = false };
         var settingsMock = new Mock<ISettingsService>();
-        settingsMock.Setup(s => s.LoadSettings()).Returns(new AppSettings());
+        settingsMock.Setup(s => s.LoadSettingsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(new AppSettings());
         var uiSettingsMock = new Mock<IUiSettingsService>();
         uiSettingsMock.Setup(s => s.LoadSettings()).Returns(() => storedUiSettings);
         uiSettingsMock
@@ -2062,10 +2062,11 @@ public sealed class MainViewModelTests
         IServiceProvider? previousProvider = App.ServiceProvider;
         var storedSettings = new AppSettings();
         var settingsMock = new Mock<ISettingsService>();
-        settingsMock.Setup(s => s.LoadSettings()).Returns(() => storedSettings);
+        settingsMock.Setup(s => s.LoadSettingsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() => storedSettings);
         settingsMock
-            .Setup(s => s.UpdateSettings(It.IsAny<Func<AppSettings, AppSettings>>()))
-            .Callback<Func<AppSettings, AppSettings>>(update => storedSettings = update(storedSettings));
+            .Setup(s => s.UpdateSettingsAsync(It.IsAny<Func<AppSettings, AppSettings>>(), It.IsAny<CancellationToken>()))
+            .Callback<Func<AppSettings, AppSettings>, CancellationToken>((update, _) => storedSettings = update(storedSettings))
+            .Returns(Task.CompletedTask);
 
         using var provider = CreateMinimalMenuTestServiceProvider(settingsMock.Object);
         try
@@ -2111,7 +2112,7 @@ public sealed class MainViewModelTests
         IServiceProvider? previousProvider = App.ServiceProvider;
         var storedUiSettings = new UiSettings { Theme = ThemeType.Dark };
         var settingsMock = new Mock<ISettingsService>();
-        settingsMock.Setup(s => s.LoadSettings()).Returns(new AppSettings());
+        settingsMock.Setup(s => s.LoadSettingsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(new AppSettings());
         var uiSettingsMock = new Mock<IUiSettingsService>();
         uiSettingsMock.Setup(s => s.LoadSettings()).Returns(() => storedUiSettings);
         uiSettingsMock
@@ -2162,11 +2163,12 @@ public sealed class MainViewModelTests
         var storedSettings = AppSettings.Default;
         var storedSystemSettings = SystemAppSettings.Default.WithDataDirectoryPath(@"C:\TestDataDir");
         var settingsMock = new Mock<ISettingsService>();
-        settingsMock.Setup(s => s.LoadSettings()).Returns(() => storedSettings);
-        settingsMock.Setup(s => s.LoadSystemSettings()).Returns(() => storedSystemSettings);
+        settingsMock.Setup(s => s.LoadSettingsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() => storedSettings);
+        settingsMock.Setup(s => s.LoadSystemSettingsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() => storedSystemSettings);
         settingsMock
-            .Setup(s => s.UpdateSettings(It.IsAny<Func<AppSettings, AppSettings>>()))
-            .Callback<Func<AppSettings, AppSettings>>(update => storedSettings = update(storedSettings));
+            .Setup(s => s.UpdateSettingsAsync(It.IsAny<Func<AppSettings, AppSettings>>(), It.IsAny<CancellationToken>()))
+            .Callback<Func<AppSettings, AppSettings>, CancellationToken>((update, _) => storedSettings = update(storedSettings))
+            .Returns(Task.CompletedTask);
 
         using var provider = CreateMinimalMenuTestServiceProvider(settingsMock.Object);
         try
@@ -2229,8 +2231,8 @@ public sealed class MainViewModelTests
             .WithMcpDefaultLaunchMode(McpLaunchMode.Normal)
             .WithDataDirectoryPath(@"C:\CustomMcpDataDir");
         var settingsMock = new Mock<ISettingsService>();
-        settingsMock.Setup(s => s.LoadSettings()).Returns(AppSettings.Default);
-        settingsMock.Setup(s => s.LoadSystemSettings()).Returns(() => storedSystemSettings);
+        settingsMock.Setup(s => s.LoadSettingsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(AppSettings.Default);
+        settingsMock.Setup(s => s.LoadSystemSettingsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() => storedSystemSettings);
 
         using var provider = CreateMinimalMenuTestServiceProvider(settingsMock.Object);
         try
@@ -2293,7 +2295,7 @@ public sealed class MainViewModelTests
         IServiceProvider? previousProvider = App.ServiceProvider;
         var storedUiSettings = new UiSettings { IsBreadcrumbBarVisible = false };
         var settingsMock = new Mock<ISettingsService>();
-        settingsMock.Setup(s => s.LoadSettings()).Returns(new AppSettings());
+        settingsMock.Setup(s => s.LoadSettingsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(new AppSettings());
         var uiSettingsMock = new Mock<IUiSettingsService>();
         uiSettingsMock.Setup(s => s.LoadSettings()).Returns(() => storedUiSettings);
         uiSettingsMock
@@ -2334,10 +2336,11 @@ public sealed class MainViewModelTests
         IServiceProvider? previousProvider = App.ServiceProvider;
         var storedSettings = new AppSettings();
         var settingsMock = new Mock<ISettingsService>();
-        settingsMock.Setup(s => s.LoadSettings()).Returns(() => storedSettings);
+        settingsMock.Setup(s => s.LoadSettingsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() => storedSettings);
         settingsMock
-            .Setup(s => s.UpdateSettings(It.IsAny<Func<AppSettings, AppSettings>>()))
-            .Callback<Func<AppSettings, AppSettings>>(update => storedSettings = update(storedSettings));
+            .Setup(s => s.UpdateSettingsAsync(It.IsAny<Func<AppSettings, AppSettings>>(), It.IsAny<CancellationToken>()))
+            .Callback<Func<AppSettings, AppSettings>, CancellationToken>((update, _) => storedSettings = update(storedSettings))
+            .Returns(Task.CompletedTask);
 
         using var provider = CreateMinimalMenuTestServiceProvider(settingsMock.Object);
         try
@@ -2381,7 +2384,7 @@ public sealed class MainViewModelTests
         IServiceProvider? previousProvider = App.ServiceProvider;
         var storedUiSettings = new UiSettings { IsSidebarPinned = true, IsBreadcrumbBarVisible = true };
         var settingsMock = new Mock<ISettingsService>();
-        settingsMock.Setup(s => s.LoadSettings()).Returns(new AppSettings());
+        settingsMock.Setup(s => s.LoadSettingsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(new AppSettings());
         var uiSettingsMock = new Mock<IUiSettingsService>();
         uiSettingsMock.Setup(s => s.LoadSettings()).Returns(() => storedUiSettings);
         uiSettingsMock
@@ -2456,7 +2459,7 @@ public sealed class MainViewModelTests
         IServiceProvider? previousProvider = App.ServiceProvider;
         var storedUiSettings = new UiSettings { IsSidebarPinned = true };
         var settingsMock = new Mock<ISettingsService>();
-        settingsMock.Setup(s => s.LoadSettings()).Returns(new AppSettings());
+        settingsMock.Setup(s => s.LoadSettingsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(new AppSettings());
         var uiSettingsMock = new Mock<IUiSettingsService>();
         uiSettingsMock.Setup(s => s.LoadSettings()).Returns(() => storedUiSettings);
         uiSettingsMock
@@ -2502,10 +2505,11 @@ public sealed class MainViewModelTests
         IServiceProvider? previousProvider = App.ServiceProvider;
         var storedSettings = new AppSettings();
         var settingsMock = new Mock<ISettingsService>();
-        settingsMock.Setup(s => s.LoadSettings()).Returns(() => storedSettings);
+        settingsMock.Setup(s => s.LoadSettingsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() => storedSettings);
         settingsMock
-            .Setup(s => s.UpdateSettings(It.IsAny<Func<AppSettings, AppSettings>>()))
-            .Callback<Func<AppSettings, AppSettings>>(update => storedSettings = update(storedSettings));
+            .Setup(s => s.UpdateSettingsAsync(It.IsAny<Func<AppSettings, AppSettings>>(), It.IsAny<CancellationToken>()))
+            .Callback<Func<AppSettings, AppSettings>, CancellationToken>((update, _) => storedSettings = update(storedSettings))
+            .Returns(Task.CompletedTask);
 
         using var provider = CreateMinimalMenuTestServiceProvider(settingsMock.Object);
         try
@@ -2578,10 +2582,11 @@ public sealed class MainViewModelTests
         IServiceProvider? previousProvider = App.ServiceProvider;
         var storedSettings = new AppSettings();
         var settingsMock = new Mock<ISettingsService>();
-        settingsMock.Setup(s => s.LoadSettings()).Returns(() => storedSettings);
+        settingsMock.Setup(s => s.LoadSettingsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() => storedSettings);
         settingsMock
-            .Setup(s => s.UpdateSettings(It.IsAny<Func<AppSettings, AppSettings>>()))
-            .Callback<Func<AppSettings, AppSettings>>(update => storedSettings = update(storedSettings));
+            .Setup(s => s.UpdateSettingsAsync(It.IsAny<Func<AppSettings, AppSettings>>(), It.IsAny<CancellationToken>()))
+            .Callback<Func<AppSettings, AppSettings>, CancellationToken>((update, _) => storedSettings = update(storedSettings))
+            .Returns(Task.CompletedTask);
 
         using var provider = CreateMinimalMenuTestServiceProvider(settingsMock.Object);
         try
@@ -2617,10 +2622,11 @@ public sealed class MainViewModelTests
         IServiceProvider? previousProvider = App.ServiceProvider;
         var storedSettings = new AppSettings();
         var settingsMock = new Mock<ISettingsService>();
-        settingsMock.Setup(s => s.LoadSettings()).Returns(() => storedSettings);
+        settingsMock.Setup(s => s.LoadSettingsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() => storedSettings);
         settingsMock
-            .Setup(s => s.UpdateSettings(It.IsAny<Func<AppSettings, AppSettings>>()))
-            .Callback<Func<AppSettings, AppSettings>>(update => storedSettings = update(storedSettings));
+            .Setup(s => s.UpdateSettingsAsync(It.IsAny<Func<AppSettings, AppSettings>>(), It.IsAny<CancellationToken>()))
+            .Callback<Func<AppSettings, AppSettings>, CancellationToken>((update, _) => storedSettings = update(storedSettings))
+            .Returns(Task.CompletedTask);
 
         using var provider = CreateMinimalMenuTestServiceProvider(settingsMock.Object);
         try
@@ -2668,10 +2674,11 @@ public sealed class MainViewModelTests
         IServiceProvider? previousProvider = App.ServiceProvider;
         var storedSettings = new AppSettings();
         var settingsMock = new Mock<ISettingsService>();
-        settingsMock.Setup(s => s.LoadSettings()).Returns(() => storedSettings);
+        settingsMock.Setup(s => s.LoadSettingsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() => storedSettings);
         settingsMock
-            .Setup(s => s.UpdateSettings(It.IsAny<Func<AppSettings, AppSettings>>()))
-            .Callback<Func<AppSettings, AppSettings>>(update => storedSettings = update(storedSettings));
+            .Setup(s => s.UpdateSettingsAsync(It.IsAny<Func<AppSettings, AppSettings>>(), It.IsAny<CancellationToken>()))
+            .Callback<Func<AppSettings, AppSettings>, CancellationToken>((update, _) => storedSettings = update(storedSettings))
+            .Returns(Task.CompletedTask);
 
         using var provider = CreateMinimalMenuTestServiceProvider(settingsMock.Object);
         try
@@ -2721,7 +2728,7 @@ public sealed class MainViewModelTests
         var storedUiSettings = new UiSettings { IsSidebarPinned = true };
         int updateCount = 0;
         var settingsMock = new Mock<ISettingsService>();
-        settingsMock.Setup(s => s.LoadSettings()).Returns(new AppSettings());
+        settingsMock.Setup(s => s.LoadSettingsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(new AppSettings());
         var uiSettingsMock = new Mock<IUiSettingsService>();
         uiSettingsMock.Setup(s => s.LoadSettings()).Returns(() => storedUiSettings);
         uiSettingsMock
@@ -2781,7 +2788,7 @@ public sealed class MainViewModelTests
         // Arrange
         var storedUiSettings = new UiSettings { IsStatusBarVisible = false };
         var settingsMock = new Mock<ISettingsService>();
-        settingsMock.Setup(s => s.LoadSettings()).Returns(new AppSettings());
+        settingsMock.Setup(s => s.LoadSettingsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(new AppSettings());
         var uiSettingsMock = new Mock<IUiSettingsService>();
         uiSettingsMock.Setup(s => s.LoadSettings()).Returns(() => storedUiSettings);
         uiSettingsMock.Setup(s => s.UpdateSettings(It.IsAny<Action<UiSettings>>()))
@@ -2846,8 +2853,8 @@ public sealed class MainViewModelTests
         var previousProvider = App.ServiceProvider;
         var storedSettings = new AppSettings();
         var settingsMock = new Mock<ISettingsService>();
-        settingsMock.Setup(s => s.LoadSettings()).Returns(() => storedSettings);
-        settingsMock.Setup(s => s.SaveSettings(It.IsAny<AppSettings>())).Callback<AppSettings>(s => storedSettings = s);
+        settingsMock.Setup(s => s.LoadSettingsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() => storedSettings);
+        settingsMock.Setup(s => s.SaveSettingsAsync(It.IsAny<AppSettings>(), It.IsAny<CancellationToken>())).Callback<AppSettings, CancellationToken>((s, _) => storedSettings = s).Returns(Task.CompletedTask);
 
         using var sharedToast = new ToastService(() => null, defaultDuration: TimeSpan.FromSeconds(10), debounceWindow: TimeSpan.Zero, fadeOutDuration: TimeSpan.Zero);
         using var provider = CreateMinimalMenuTestServiceProviderWithToast(settingsMock.Object, sharedToast);
@@ -2894,8 +2901,8 @@ public sealed class MainViewModelTests
         var previousProvider = App.ServiceProvider;
         var storedSettings = new AppSettings();
         var settingsMock = new Mock<ISettingsService>();
-        settingsMock.Setup(s => s.LoadSettings()).Returns(() => storedSettings);
-        settingsMock.Setup(s => s.SaveSettings(It.IsAny<AppSettings>())).Callback<AppSettings>(s => storedSettings = s);
+        settingsMock.Setup(s => s.LoadSettingsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() => storedSettings);
+        settingsMock.Setup(s => s.SaveSettingsAsync(It.IsAny<AppSettings>(), It.IsAny<CancellationToken>())).Callback<AppSettings, CancellationToken>((s, _) => storedSettings = s).Returns(Task.CompletedTask);
 
         using var provider = CreateMinimalMenuTestServiceProvider(settingsMock.Object);
         App.ServiceProvider = provider;
@@ -2935,7 +2942,7 @@ public sealed class MainViewModelTests
         var previousProvider = App.ServiceProvider;
         var storedSettings = new AppSettings();
         var settingsMock = new Mock<ISettingsService>();
-        settingsMock.Setup(s => s.LoadSettings()).Returns(() => storedSettings);
+        settingsMock.Setup(s => s.LoadSettingsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() => storedSettings);
 
         var expectedDevice = new ConnectedDeviceDescriptor(
             "FS:TEST|Z:\\",
@@ -3003,7 +3010,7 @@ public sealed class MainViewModelTests
 
         var storedSettings = new AppSettings();
         var settingsMock = new Mock<ISettingsService>();
-        settingsMock.Setup(s => s.LoadSettings()).Returns(() => storedSettings);
+        settingsMock.Setup(s => s.LoadSettingsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() => storedSettings);
 
         using var baseProvider = CreateMinimalMenuTestServiceProvider(settingsMock.Object);
         var services = new ServiceCollection();
@@ -3134,7 +3141,7 @@ public sealed class MainViewModelTests
         audioServiceMock.Setup(a => a.AlbumQueue).Returns(Array.Empty<Track>());
 
         var settingsMock = new Mock<ISettingsService>();
-        settingsMock.Setup(s => s.LoadSettings()).Returns(new AppSettings());
+        settingsMock.Setup(s => s.LoadSettingsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(new AppSettings());
 
         var trackRepoMock = new Mock<ITrackRepository>();
         trackRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>())).ReturnsAsync(Array.Empty<Track>());

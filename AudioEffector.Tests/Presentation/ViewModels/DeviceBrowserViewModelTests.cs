@@ -685,10 +685,6 @@ public sealed class DeviceBrowserViewModelTests
         private AppSettings _settings = AppSettings.Default;
         private AudioEffector.Application.Settings.SystemAppSettings _systemSettings = AudioEffector.Application.Settings.SystemAppSettings.Default;
 
-        public AppSettings LoadSettings() => _settings;
-
-        public void SaveSettings(AppSettings settings) => _settings = settings;
-
         public void UpdateSettings(Func<AppSettings, AppSettings> update) => _settings = update(_settings);
 
         public Task<AppSettings> LoadSettingsAsync(CancellationToken cancellationToken = default) => Task.FromResult(_settings);
@@ -705,10 +701,6 @@ public sealed class DeviceBrowserViewModelTests
             return Task.CompletedTask;
         }
 
-        public AudioEffector.Application.Settings.SystemAppSettings LoadSystemSettings() => _systemSettings;
-
-        public void SaveSystemSettings(AudioEffector.Application.Settings.SystemAppSettings settings) => _systemSettings = settings;
-
         public Task<AudioEffector.Application.Settings.SystemAppSettings> LoadSystemSettingsAsync(CancellationToken cancellationToken = default) => Task.FromResult(_systemSettings);
 
         public Task SaveSystemSettingsAsync(AudioEffector.Application.Settings.SystemAppSettings settings, CancellationToken cancellationToken = default)
@@ -716,8 +708,6 @@ public sealed class DeviceBrowserViewModelTests
             _systemSettings = settings;
             return Task.CompletedTask;
         }
-
-        public void UpdateSystemSettings(Func<AudioEffector.Application.Settings.SystemAppSettings, AudioEffector.Application.Settings.SystemAppSettings> update) => _systemSettings = update(_systemSettings);
 
         public Task UpdateSystemSettingsAsync(Func<AudioEffector.Application.Settings.SystemAppSettings, AudioEffector.Application.Settings.SystemAppSettings> update, CancellationToken cancellationToken = default)
         {
@@ -2938,7 +2928,7 @@ public sealed class DeviceBrowserViewModelTests
         Directory.CreateDirectory(Path.Combine(fsAlbumDir, "01.lrc"));
 
         var throwingSettingsMock = new Moq.Mock<ISettingsService>();
-        throwingSettingsMock.Setup(s => s.LoadSettings()).Throws(new IOException("settings read error"));
+        throwingSettingsMock.Setup(s => s.LoadSettingsAsync(It.IsAny<CancellationToken>())).ThrowsAsync(new IOException("settings read error"));
 
         try
         {

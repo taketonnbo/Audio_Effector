@@ -982,22 +982,13 @@ public sealed class AudioServicePlaylistTests
             _settings = settings;
         }
 
-        public AppSettings LoadSettings() => _settings;
-
         public System.Threading.Tasks.Task<AppSettings> LoadSettingsAsync(System.Threading.CancellationToken cancellationToken = default) =>
             System.Threading.Tasks.Task.FromResult(_settings);
-
-        public void SaveSettings(AppSettings settings) => _settings = settings;
 
         public System.Threading.Tasks.Task SaveSettingsAsync(AppSettings settings, System.Threading.CancellationToken cancellationToken = default)
         {
             _settings = settings;
             return System.Threading.Tasks.Task.CompletedTask;
-        }
-
-        public void UpdateSettings(Func<AppSettings, AppSettings> update)
-        {
-            _settings = update(_settings);
         }
 
         public System.Threading.Tasks.Task UpdateSettingsAsync(Func<AppSettings, AppSettings> update, System.Threading.CancellationToken cancellationToken = default)
@@ -1006,22 +997,13 @@ public sealed class AudioServicePlaylistTests
             return System.Threading.Tasks.Task.CompletedTask;
         }
 
-        public AudioEffector.Application.Settings.SystemAppSettings LoadSystemSettings() => _systemSettings;
-
         public System.Threading.Tasks.Task<AudioEffector.Application.Settings.SystemAppSettings> LoadSystemSettingsAsync(System.Threading.CancellationToken cancellationToken = default) =>
             System.Threading.Tasks.Task.FromResult(_systemSettings);
-
-        public void SaveSystemSettings(AudioEffector.Application.Settings.SystemAppSettings settings) => _systemSettings = settings;
 
         public System.Threading.Tasks.Task SaveSystemSettingsAsync(AudioEffector.Application.Settings.SystemAppSettings settings, System.Threading.CancellationToken cancellationToken = default)
         {
             _systemSettings = settings;
             return System.Threading.Tasks.Task.CompletedTask;
-        }
-
-        public void UpdateSystemSettings(Func<AudioEffector.Application.Settings.SystemAppSettings, AudioEffector.Application.Settings.SystemAppSettings> update)
-        {
-            _systemSettings = update(_systemSettings);
         }
 
         public System.Threading.Tasks.Task UpdateSystemSettingsAsync(Func<AudioEffector.Application.Settings.SystemAppSettings, AudioEffector.Application.Settings.SystemAppSettings> update, System.Threading.CancellationToken cancellationToken = default)

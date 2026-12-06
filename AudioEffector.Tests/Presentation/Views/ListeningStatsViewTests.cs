@@ -170,7 +170,7 @@ public sealed class ListeningStatsViewTests
             var album2 = new Album("Album 2", "Artist 2", 2026, [selectedOtherAlbumTrack]);
             var album3 = new Album("Album 3", "Artist 3", 2026, [unplayedAlbumTrack]);
             var settingsMock = new Mock<ISettingsService>();
-            settingsMock.Setup(s => s.LoadSettings()).Returns(new AppSettings());
+            settingsMock.Setup(s => s.LoadSettingsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(new AppSettings());
             var libraryService = new LibraryApplicationService(
                 new Mock<ITrackRepository>().Object,
                 new Mock<IFavoriteRepository>().Object,

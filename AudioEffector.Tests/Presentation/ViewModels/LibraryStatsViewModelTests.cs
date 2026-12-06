@@ -80,7 +80,7 @@ public sealed class LibraryStatsViewModelTests
         playlistRepoMock.Setup(r => r.SaveAsync(It.IsAny<UserPlaylist>(), It.IsAny<CancellationToken>()))
             .Callback<UserPlaylist, CancellationToken>((pl, _) => savedPlaylists.Add(pl))
             .Returns(System.Threading.Tasks.Task.CompletedTask);
-        settingsMock.Setup(s => s.LoadSettings()).Returns(new AppSettings());
+        settingsMock.Setup(s => s.LoadSettingsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(new AppSettings());
 
         var libraryService = new LibraryApplicationService(trackRepoMock.Object, favoriteRepoMock.Object, metadataMock.Object, eventBus);
         var playlistService = new PlaylistApplicationService(playlistRepoMock.Object, trackRepoMock.Object, eventBus);

@@ -174,37 +174,22 @@ public sealed class LrcGeneratorViewTests
             }
         }
 
-        public AppSettings LoadSettings()
+        public Task<AppSettings> LoadSettingsAsync(CancellationToken cancellationToken = default)
         {
             lock (_sync)
             {
-                return _settings;
+                return Task.FromResult(_settings);
             }
         }
 
-        public void SaveSettings(AppSettings settings)
+        public Task SaveSettingsAsync(AppSettings settings, CancellationToken cancellationToken = default)
         {
             lock (_sync)
             {
                 _settings = settings;
             }
-        }
 
-        public Task<AppSettings> LoadSettingsAsync(CancellationToken cancellationToken = default)
-            => Task.FromResult(LoadSettings());
-
-        public Task SaveSettingsAsync(AppSettings settings, CancellationToken cancellationToken = default)
-        {
-            SaveSettings(settings);
             return Task.CompletedTask;
-        }
-
-        public void UpdateSettings(Func<AppSettings, AppSettings> update)
-        {
-            lock (_sync)
-            {
-                _settings = update(_settings);
-            }
         }
 
         public Task UpdateSettingsAsync(Func<AppSettings, AppSettings> update, CancellationToken cancellationToken = default)
@@ -217,37 +202,22 @@ public sealed class LrcGeneratorViewTests
             return Task.CompletedTask;
         }
 
-        public AudioEffector.Application.Settings.SystemAppSettings LoadSystemSettings()
+        public Task<AudioEffector.Application.Settings.SystemAppSettings> LoadSystemSettingsAsync(CancellationToken cancellationToken = default)
         {
             lock (_sync)
             {
-                return _systemSettings;
+                return Task.FromResult(_systemSettings);
             }
         }
 
-        public void SaveSystemSettings(AudioEffector.Application.Settings.SystemAppSettings settings)
+        public Task SaveSystemSettingsAsync(AudioEffector.Application.Settings.SystemAppSettings settings, CancellationToken cancellationToken = default)
         {
             lock (_sync)
             {
                 _systemSettings = settings;
             }
-        }
 
-        public Task<AudioEffector.Application.Settings.SystemAppSettings> LoadSystemSettingsAsync(CancellationToken cancellationToken = default)
-            => Task.FromResult(LoadSystemSettings());
-
-        public Task SaveSystemSettingsAsync(AudioEffector.Application.Settings.SystemAppSettings settings, CancellationToken cancellationToken = default)
-        {
-            SaveSystemSettings(settings);
             return Task.CompletedTask;
-        }
-
-        public void UpdateSystemSettings(Func<AudioEffector.Application.Settings.SystemAppSettings, AudioEffector.Application.Settings.SystemAppSettings> update)
-        {
-            lock (_sync)
-            {
-                _systemSettings = update(_systemSettings);
-            }
         }
 
         public Task UpdateSystemSettingsAsync(Func<AudioEffector.Application.Settings.SystemAppSettings, AudioEffector.Application.Settings.SystemAppSettings> update, CancellationToken cancellationToken = default)

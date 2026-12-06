@@ -91,7 +91,7 @@ public sealed class LibraryViewTests
 
         var audioServiceMock = new Mock<IAudioService>();
         var settingsServiceMock = new Mock<ISettingsService>();
-        settingsServiceMock.Setup(s => s.LoadSettings()).Returns(new AppSettings());
+        settingsServiceMock.Setup(s => s.LoadSettingsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(new AppSettings());
 
         return new LibraryViewModel(
             libraryAppService,

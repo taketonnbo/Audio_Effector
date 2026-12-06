@@ -56,7 +56,7 @@ public sealed class LibraryViewModelTests : IDisposable
             _eventBus,
             _trackScanCacheStoreMock.Object);
 
-        _settingsServiceMock.Setup(s => s.LoadSettings()).Returns(new AppSettings());
+        _settingsServiceMock.Setup(s => s.LoadSettingsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(new AppSettings());
         _uiSettingsServiceMock.Setup(s => s.LoadSettings()).Returns(new UiSettings());
     }
 
@@ -643,7 +643,7 @@ public sealed class LibraryViewModelTests : IDisposable
             var settings = AppSettings.Default.WithLibrary(lib => lib
                 .WithLastLibraryPath(tempDir)
                 .WithDetectMetadataChangesOnRescan(false));
-            _settingsServiceMock.Setup(s => s.LoadSettings()).Returns(() => settings);
+            _settingsServiceMock.Setup(s => s.LoadSettingsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() => settings);
 
             using var sut = new LibraryViewModel(
                 _libraryAppService,
@@ -774,7 +774,7 @@ public sealed class LibraryViewModelTests : IDisposable
             var settings = AppSettings.Default.WithLibrary(lib => lib
                 .WithLastLibraryPath(tempDir)
                 .WithDetectMetadataChangesOnRescan(true));
-            _settingsServiceMock.Setup(s => s.LoadSettings()).Returns(settings);
+            _settingsServiceMock.Setup(s => s.LoadSettingsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(settings);
 
             using var sut = new LibraryViewModel(
                 _libraryAppService,
@@ -1093,7 +1093,7 @@ public sealed class LibraryViewModelTests : IDisposable
         await File.WriteAllTextAsync(songPath, "v1");
         File.SetLastWriteTimeUtc(songPath, new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc));
 
-        _settingsServiceMock.Setup(s => s.LoadSettings()).Returns(AppSettings.Default.WithLibrary(lib => lib
+        _settingsServiceMock.Setup(s => s.LoadSettingsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(AppSettings.Default.WithLibrary(lib => lib
             .WithDetectMetadataChangesOnRescan(true)));
 
         string tracksJsonPath = Path.Combine(dataDir, "tracks.json");
@@ -1571,8 +1571,8 @@ public sealed class LibraryViewModelTests : IDisposable
             string tracksJsonPath = Path.Combine(dataDir, "tracks.json");
             _favoriteRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
                 .ReturnsAsync(Array.Empty<FavoriteTrackEntry>());
-            _settingsServiceMock.Setup(s => s.LoadSettings())
-                .Returns(AppSettings.Default.WithLibrary(lib => lib.WithDetectMetadataChangesOnRescan(true)));
+            _settingsServiceMock.Setup(s => s.LoadSettingsAsync(It.IsAny<CancellationToken>()))
+                .ReturnsAsync(AppSettings.Default.WithLibrary(lib => lib.WithDetectMetadataChangesOnRescan(true)));
 
             using (var initialRepo = new JsonTrackRepository(tracksJsonPath))
             {
@@ -1797,8 +1797,8 @@ public sealed class LibraryViewModelTests : IDisposable
             string tracksJsonPath = Path.Combine(dataDir, "tracks.json");
             _favoriteRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
                 .ReturnsAsync(Array.Empty<FavoriteTrackEntry>());
-            _settingsServiceMock.Setup(s => s.LoadSettings())
-                .Returns(AppSettings.Default.WithLibrary(lib => lib.WithDetectMetadataChangesOnRescan(true)));
+            _settingsServiceMock.Setup(s => s.LoadSettingsAsync(It.IsAny<CancellationToken>()))
+                .ReturnsAsync(AppSettings.Default.WithLibrary(lib => lib.WithDetectMetadataChangesOnRescan(true)));
 
             using (var initialRepo = new JsonTrackRepository(tracksJsonPath))
             {
@@ -1880,8 +1880,8 @@ public sealed class LibraryViewModelTests : IDisposable
 
             _favoriteRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
                 .ReturnsAsync(Array.Empty<FavoriteTrackEntry>());
-            _settingsServiceMock.Setup(s => s.LoadSettings())
-                .Returns(AppSettings.Default.WithLibrary(lib => lib.WithDetectMetadataChangesOnRescan(false)));
+            _settingsServiceMock.Setup(s => s.LoadSettingsAsync(It.IsAny<CancellationToken>()))
+                .ReturnsAsync(AppSettings.Default.WithLibrary(lib => lib.WithDetectMetadataChangesOnRescan(false)));
 
             int loaderCalls = 0;
             using var repo = new JsonTrackRepository(tracksJsonPath);
@@ -2451,7 +2451,7 @@ public sealed class LibraryViewModelTests : IDisposable
         File.SetLastWriteTimeUtc(file1, initialTime);
 
         var localSettingsMock = new Mock<ISettingsService>();
-        localSettingsMock.Setup(s => s.LoadSettings()).Returns(AppSettings.Default.WithLibrary(lib => lib
+        localSettingsMock.Setup(s => s.LoadSettingsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(AppSettings.Default.WithLibrary(lib => lib
             .WithLastLibraryPath(musicDir)
             .WithDetectMetadataChangesOnRescan(true)));
         _trackRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
@@ -3051,7 +3051,7 @@ public sealed class LibraryViewModelTests : IDisposable
         };
 
         var localSettingsMock = new Mock<ISettingsService>();
-        localSettingsMock.Setup(s => s.LoadSettings()).Returns(AppSettings.Default.WithLibrary(lib => lib.WithLastLibraryPath(musicDir)));
+        localSettingsMock.Setup(s => s.LoadSettingsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(AppSettings.Default.WithLibrary(lib => lib.WithLastLibraryPath(musicDir)));
         _trackRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>())).ReturnsAsync(cachedTracks);
         _favoriteRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>())).ReturnsAsync(Array.Empty<FavoriteTrackEntry>());
 

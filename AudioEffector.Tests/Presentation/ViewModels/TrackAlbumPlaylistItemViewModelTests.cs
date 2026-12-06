@@ -361,7 +361,7 @@ public sealed class TrackAlbumPlaylistItemViewModelTests
         var audioEngineMock = new Mock<IAudioEngine>();
         var eventBusMock = new Mock<IEventBus>();
         var settingsMock = new Mock<ISettingsService>();
-        settingsMock.Setup(s => s.LoadSettings()).Returns(new AppSettings());
+        settingsMock.Setup(s => s.LoadSettingsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(new AppSettings());
 
         var sharedItems = new Dictionary<TrackId, TrackItemViewModel>();
         TrackItemViewModel Resolve(Track t)

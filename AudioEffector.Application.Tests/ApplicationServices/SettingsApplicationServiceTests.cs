@@ -166,10 +166,10 @@ public sealed class SettingsApplicationServiceTests
     }
 
     /// <summary>
-    /// LoadSettingsを連続呼び出しした際、ファイルロック取得は初回1回のみで2回目以降はメモリキャッシュから返却されることを検証します。
+    /// LoadSettingsAsyncを連続呼び出しした際、ファイルロック取得は初回1回のみで2回目以降はメモリキャッシュから返却されることを検証します。
     /// </summary>
     [Fact]
-    public void LoadSettings_連続呼び出し時_初回のみファイルロック取得し2回目以降はメモリキャッシュから返すこと()
+    public async Task LoadSettingsAsync_システム設定とドメイン設定の連続呼び出し時_初回のみファイルロック取得し2回目以降はメモリキャッシュから返すこと()
     {
         // Arrange
         string tempDir = CreateTempDir();
@@ -178,18 +178,18 @@ public sealed class SettingsApplicationServiceTests
             using var lockHelper = new CountingFileLockHelper();
             var dataDirProvider = new StubDataDirectoryProvider(tempDir);
             using var sut = new SettingsApplicationService(Mock.Of<ISettingsRepository>(), dataDirProvider, lockHelper);
-            sut.SaveSettings(AppSettings.Default.WithPlayback(p => p.WithVolume(0.75f)));
-            sut.SaveSystemSettings(SystemAppSettings.Default.WithLogLevel("Debug"));
+            await sut.SaveSettingsAsync(AppSettings.Default.WithPlayback(p => p.WithVolume(0.75f)));
+            await sut.SaveSystemSettingsAsync(SystemAppSettings.Default.WithLogLevel("Debug"));
             sut.InvalidateCache();
             lockHelper.ResetCounts();
 
             // Act
-            SystemAppSettings firstSystem = sut.LoadSystemSettings();
-            AppSettings second = sut.LoadSettings();
-            AppSettings third = sut.LoadSettings();
+            SystemAppSettings firstSystem = await sut.LoadSystemSettingsAsync();
+            AppSettings second = await sut.LoadSettingsAsync();
+            AppSettings third = await sut.LoadSettingsAsync();
 
             // Assert
-            Assert.Equal(1, lockHelper.SyncLockCount);
+            Assert.Equal(1, lockHelper.AsyncLockCount);
             Assert.Equal("Debug", firstSystem.LogLevel);
             Assert.Equal(0.75f, second.Playback.Volume.Value);
             Assert.Equal(0.75f, third.Playback.Volume.Value);
@@ -247,21 +247,21 @@ public sealed class SettingsApplicationServiceTests
             var dataDirProvider = new StubDataDirectoryProvider(tempDir);
             using var sut = new SettingsApplicationService(Mock.Of<ISettingsRepository>(), dataDirProvider, lockHelper);
 
-            // Act & Assert: SaveSettings / SaveSystemSettings
-            sut.SaveSettings(AppSettings.Default.WithPlayback(p => p.WithVolume(0.4f)));
-            sut.SaveSystemSettings(SystemAppSettings.Default.WithLogLevel("Warn"));
+            // Act & Assert: SaveSettingsAsync / SaveSystemSettingsAsync
+            await sut.SaveSettingsAsync(AppSettings.Default.WithPlayback(p => p.WithVolume(0.4f)));
+            await sut.SaveSystemSettingsAsync(SystemAppSettings.Default.WithLogLevel("Warn"));
             lockHelper.ResetCounts();
-            AppSettings afterSave = sut.LoadSettings();
-            SystemAppSettings afterSaveSystem = sut.LoadSystemSettings();
-            Assert.Equal(0, lockHelper.SyncLockCount);
+            AppSettings afterSave = await sut.LoadSettingsAsync();
+            SystemAppSettings afterSaveSystem = await sut.LoadSystemSettingsAsync();
+            Assert.Equal(0, lockHelper.AsyncLockCount);
             Assert.Equal(0.4f, afterSave.Playback.Volume.Value);
             Assert.Equal("Warn", afterSaveSystem.LogLevel);
 
-            // Act & Assert: UpdateSettings
-            sut.UpdateSettings(s => s.WithLibrary(lib => lib.WithLastLibraryPath(@"C:\Music\LibA")));
+            // Act & Assert: UpdateSettingsAsync
+            await sut.UpdateSettingsAsync(s => s.WithLibrary(lib => lib.WithLastLibraryPath(@"C:\Music\LibA")));
             lockHelper.ResetCounts();
-            AppSettings afterUpdate = sut.LoadSettings();
-            Assert.Equal(0, lockHelper.SyncLockCount);
+            AppSettings afterUpdate = await sut.LoadSettingsAsync();
+            Assert.Equal(0, lockHelper.AsyncLockCount);
             Assert.Equal(FolderPath.Create(@"C:\Music\LibA"), afterUpdate.Library.LastLibraryPath);
 
             // Act & Assert: UpdateSettingsAsync
@@ -282,7 +282,7 @@ public sealed class SettingsApplicationServiceTests
     /// LoadSettingsが返したAppSettingsのプロパティ・EqualizerDevicePresetMappings・DeviceDefaultTransferFoldersを変更しても内部キャッシュが汚染されないことを検証します。
     /// </summary>
     [Fact]
-    public void LoadSettings_戻り値の各種プロパティを変更しても内部キャッシュが汚染されないこと()
+    public async Task LoadSettingsAsync_戻り値の各種プロパティを変更しても内部キャッシュが汚染されないこと()
     {
         // Arrange
         string tempDir = CreateTempDir();
@@ -299,14 +299,14 @@ public sealed class SettingsApplicationServiceTests
                     ["DAC-1"] = "Rock"
                 }))
                 .WithDeviceTransfer(t => t.WithDeviceDefaultTransferFolder("DEV-1", "/Music"));
-            sut.SaveSettings(initial);
+            await sut.SaveSettingsAsync(initial);
 
             // Act: 取得したオブジェクトの不変コレクションへの破壊的変更は拒否されること
-            AppSettings fetched = sut.LoadSettings();
+            AppSettings fetched = await sut.LoadSettingsAsync();
             Assert.Throws<NotSupportedException>(() => ((IDictionary<string, string>)fetched.Equalizer.DevicePresetMappings)["DAC-1"] = "Mutated");
             Assert.Throws<NotSupportedException>(() => ((IDictionary<string, string>)fetched.DeviceTransfer.DeviceDefaultTransferFolders)["DEV-1"] = "/Mutated");
 
-            AppSettings clean = sut.LoadSettings();
+            AppSettings clean = await sut.LoadSettingsAsync();
 
             // Assert
             Assert.Equal(0.8f, clean.Playback.Volume.Value);
@@ -325,7 +325,7 @@ public sealed class SettingsApplicationServiceTests
     /// InvalidateCacheを呼び出した後、ディスク上で外部更新されたsettings.jsonの内容が再読み込みされることを検証します。
     /// </summary>
     [Fact]
-    public void InvalidateCache_呼び出し後_外部変更されたsettingsJsonから最新値が再読込されること()
+    public async Task InvalidateCache_呼び出し後_外部変更されたsettingsJsonから最新値が再読込されること()
     {
         // Arrange
         string tempDir = CreateTempDir();
@@ -334,8 +334,8 @@ public sealed class SettingsApplicationServiceTests
             using var lockHelper = new CountingFileLockHelper();
             var dataDirProvider = new StubDataDirectoryProvider(tempDir);
             using var sut = new SettingsApplicationService(Mock.Of<ISettingsRepository>(), dataDirProvider, lockHelper);
-            sut.SaveSystemSettings(SystemAppSettings.Default.WithLogLevel("Info"));
-            Assert.Equal("Info", sut.LoadSystemSettings().LogLevel);
+            await sut.SaveSystemSettingsAsync(SystemAppSettings.Default.WithLogLevel("Info"));
+            Assert.Equal("Info", (await sut.LoadSystemSettingsAsync()).LogLevel);
 
             // 外部から settings.json を直接書き換える
             string settingsPath = Path.Combine(tempDir, "settings.json");
@@ -345,10 +345,10 @@ public sealed class SettingsApplicationServiceTests
             // Act
             sut.InvalidateCache();
             lockHelper.ResetCounts();
-            SystemAppSettings reloaded = sut.LoadSystemSettings();
+            SystemAppSettings reloaded = await sut.LoadSystemSettingsAsync();
 
             // Assert
-            Assert.Equal(1, lockHelper.SyncLockCount);
+            Assert.Equal(1, lockHelper.AsyncLockCount);
             Assert.Equal("Warn", reloaded.LogLevel);
         }
         finally
@@ -358,10 +358,10 @@ public sealed class SettingsApplicationServiceTests
     }
 
     /// <summary>
-    /// ファイル未変更状態でもInvalidateCacheを呼び出すと次回LoadSettingsで強制的に再読み込み（ファイルロック取得）されることを検証します。
+    /// ファイル未変更状態でもInvalidateCacheを呼び出すと次回LoadSettingsAsyncで強制的に再読み込み（ファイルロック取得）されることを検証します。
     /// </summary>
     [Fact]
-    public void InvalidateCache_ファイル未変更時でも_次回LoadSettingsで再読込が実行されること()
+    public async Task InvalidateCache_ファイル未変更時でも_次回LoadSettingsAsyncで再読込が実行されること()
     {
         // Arrange
         string tempDir = CreateTempDir();
@@ -370,18 +370,18 @@ public sealed class SettingsApplicationServiceTests
             using var lockHelper = new CountingFileLockHelper();
             var dataDirProvider = new StubDataDirectoryProvider(tempDir);
             using var sut = new SettingsApplicationService(Mock.Of<ISettingsRepository>(), dataDirProvider, lockHelper);
-            sut.SaveSystemSettings(SystemAppSettings.Default.WithLogLevel("Info"));
+            await sut.SaveSystemSettingsAsync(SystemAppSettings.Default.WithLogLevel("Info"));
             lockHelper.ResetCounts();
 
-            Assert.Equal("Info", sut.LoadSystemSettings().LogLevel);
-            Assert.Equal(0, lockHelper.SyncLockCount);
+            Assert.Equal("Info", (await sut.LoadSystemSettingsAsync()).LogLevel);
+            Assert.Equal(0, lockHelper.AsyncLockCount);
 
             // Act: ファイルを変更せずキャッシュのみ無効化
             sut.InvalidateCache();
-            SystemAppSettings reloaded = sut.LoadSystemSettings();
+            SystemAppSettings reloaded = await sut.LoadSystemSettingsAsync();
 
             // Assert
-            Assert.Equal(1, lockHelper.SyncLockCount);
+            Assert.Equal(1, lockHelper.AsyncLockCount);
             Assert.Equal("Info", reloaded.LogLevel);
         }
         finally
@@ -391,10 +391,10 @@ public sealed class SettingsApplicationServiceTests
     }
 
     /// <summary>
-    /// SaveSettingsで原子的書き込みがIOExceptionにより失敗した場合、既存のメモリキャッシュが破壊されないことを検証します。
+    /// SaveSettingsAsyncで原子的書き込みがIOExceptionにより失敗した場合、既存のメモリキャッシュが破壊されないことを検証します。
     /// </summary>
     [Fact]
-    public void SaveSettings_書き込み失敗時_既存メモリキャッシュが書き換わらず維持されること()
+    public async Task SaveSettingsAsync_書き込み失敗時_既存メモリキャッシュが書き換わらず維持されること()
     {
         // Arrange
         string tempDir = CreateTempDir();
@@ -403,19 +403,19 @@ public sealed class SettingsApplicationServiceTests
             using var lockHelper = new CountingFileLockHelper();
             var dataDirProvider = new StubDataDirectoryProvider(tempDir);
             using var sut = new SettingsApplicationService(Mock.Of<ISettingsRepository>(), dataDirProvider, lockHelper);
-            sut.SaveSettings(AppSettings.Default.WithPlayback(p => p.WithVolume(0.6f)));
-            sut.SaveSystemSettings(SystemAppSettings.Default.WithLogLevel("Info"));
+            await sut.SaveSettingsAsync(AppSettings.Default.WithPlayback(p => p.WithVolume(0.6f)));
+            await sut.SaveSystemSettingsAsync(SystemAppSettings.Default.WithLogLevel("Info"));
 
             // Act: 以降の書き込みを IOException で失敗させる
             lockHelper.WriteException = new IOException("Disk full");
-            sut.SaveSettings(AppSettings.Default.WithPlayback(p => p.WithVolume(0.9f)));
-            sut.SaveSystemSettings(SystemAppSettings.Default.WithLogLevel("Error"));
+            await sut.SaveSettingsAsync(AppSettings.Default.WithPlayback(p => p.WithVolume(0.9f)));
+            await sut.SaveSystemSettingsAsync(SystemAppSettings.Default.WithLogLevel("Error"));
 
             // Assert: キャッシュは成功済み状態のまま維持されること
             lockHelper.ResetCounts();
-            AppSettings current = sut.LoadSettings();
-            SystemAppSettings currentSystem = sut.LoadSystemSettings();
-            Assert.Equal(0, lockHelper.SyncLockCount);
+            AppSettings current = await sut.LoadSettingsAsync();
+            SystemAppSettings currentSystem = await sut.LoadSystemSettingsAsync();
+            Assert.Equal(0, lockHelper.AsyncLockCount);
             Assert.Equal(0.6f, current.Playback.Volume.Value);
             Assert.Equal("Info", currentSystem.LogLevel);
         }
@@ -429,7 +429,7 @@ public sealed class SettingsApplicationServiceTests
     /// settings.json破損時に既定値へフォールバックし、破損状態をキャッシュ固定しないためファイル復旧後に正常値が読み込めることを検証します。
     /// </summary>
     [Fact]
-    public void LoadSettings_settingsJson破損時_既定値を返しつつキャッシュ固定せず復旧後に正常値を読み込めること()
+    public async Task LoadSettingsAsync_settingsJson破損時_既定値を返しつつキャッシュ固定せず復旧後に正常値を読み込めること()
     {
         // Arrange
         string tempDir = CreateTempDir();
@@ -443,12 +443,12 @@ public sealed class SettingsApplicationServiceTests
             using var sut = new SettingsApplicationService(Mock.Of<ISettingsRepository>(), dataDirProvider, lockHelper);
 
             // Act 1: 破損時は既定値フォールバック
-            SystemAppSettings fallback = sut.LoadSystemSettings();
+            SystemAppSettings fallback = await sut.LoadSystemSettingsAsync();
             Assert.Equal("Info", fallback.LogLevel);
 
             // Act 2: ファイル復旧後に再読み込み（InvalidateCacheなしでも再取得できること）
             File.WriteAllText(settingsPath, JsonSerializer.Serialize(new SettingsFileDto { LogLevel = "Debug" }));
-            SystemAppSettings recovered = sut.LoadSystemSettings();
+            SystemAppSettings recovered = await sut.LoadSystemSettingsAsync();
 
             // Assert
             Assert.Equal("Debug", recovered.LogLevel);
@@ -460,10 +460,10 @@ public sealed class SettingsApplicationServiceTests
     }
 
     /// <summary>
-    /// 複数スレッドからLoadSettingsおよびUpdateSettingsを同時実行しても例外・データ破損が発生しないことを検証します。
+    /// 複数タスクからLoadSettingsAsyncおよびUpdateSettingsAsyncを同時実行しても例外・データ破損が発生しないことを検証します。
     /// </summary>
     [Fact]
-    public async Task LoadAndUpdateSettings_マルチスレッド同時実行時_例外なく整合性を維持すること()
+    public async Task LoadAndUpdateSettingsAsync_マルチスレッド同時実行時_例外なく整合性を維持すること()
     {
         // Arrange
         string tempDir = CreateTempDir();
@@ -472,21 +472,21 @@ public sealed class SettingsApplicationServiceTests
             using var lockHelper = new CountingFileLockHelper();
             var dataDirProvider = new StubDataDirectoryProvider(tempDir);
             using var sut = new SettingsApplicationService(Mock.Of<ISettingsRepository>(), dataDirProvider, lockHelper);
-            sut.SaveSettings(AppSettings.Default.WithPlayback(p => p.WithVolume(0.5f)));
+            await sut.SaveSettingsAsync(AppSettings.Default.WithPlayback(p => p.WithVolume(0.5f)));
 
             // Act
-            Task[] tasks = Enumerable.Range(0, 12).Select(i => Task.Run(() =>
+            Task[] tasks = Enumerable.Range(0, 12).Select(i => Task.Run(async () =>
             {
                 for (int iter = 0; iter < 10; iter++)
                 {
                     if (i % 3 == 0)
                     {
                         float nextVolume = 0.1f * ((iter % 9) + 1);
-                        sut.UpdateSettings(s => s.WithPlayback(p => p.WithVolume(nextVolume)));
+                        await sut.UpdateSettingsAsync(s => s.WithPlayback(p => p.WithVolume(nextVolume)));
                     }
                     else
                     {
-                        AppSettings loaded = sut.LoadSettings();
+                        AppSettings loaded = await sut.LoadSettingsAsync();
                         Assert.InRange(loaded.Playback.Volume.Value, 0.0f, 1.0f);
                     }
                 }
@@ -495,7 +495,7 @@ public sealed class SettingsApplicationServiceTests
             await Task.WhenAll(tasks);
 
             // Assert
-            AppSettings finalSettings = sut.LoadSettings();
+            AppSettings finalSettings = await sut.LoadSettingsAsync();
             Assert.InRange(finalSettings.Playback.Volume.Value, 0.0f, 1.0f);
         }
         finally
@@ -508,7 +508,7 @@ public sealed class SettingsApplicationServiceTests
     /// 旧 UI 設定キーを含む旧 settings.json を読み込んだ際に未知プロパティを安全に無視してドメイン設定のみを復元し、保存後もドメイン設定が保持されることを検証します。
     /// </summary>
     [Fact]
-    public void LoadAndSaveSettings_旧settingsJson後方互換とドメイン設定永続化が動作すること()
+    public async Task LoadAndSaveSettingsAsync_旧settingsJson後方互換とドメイン設定永続化が動作すること()
     {
         // Arrange: 旧 UI 設定キーが混在する旧形式 JSON
         string tempDir = CreateTempDir();
@@ -522,7 +522,7 @@ public sealed class SettingsApplicationServiceTests
             using var sut = new SettingsApplicationService(Mock.Of<ISettingsRepository>(), dataDirProvider, lockHelper);
 
             // Act 1: 旧 JSON 読み込み（未知の UI キーがあってもエラーなし・ドメイン設定を正常復元）
-            AppSettings loaded = sut.LoadSettings();
+            AppSettings loaded = await sut.LoadSettingsAsync();
 
             // Assert 1
             Assert.Equal(0.6f, loaded.Playback.Volume.Value, precision: 3);
@@ -530,12 +530,12 @@ public sealed class SettingsApplicationServiceTests
             Assert.Equal(44100, loaded.Playback.SampleRate);
 
             // Act 2: ドメイン設定を保存して別インスタンスで再読み込み
-            sut.UpdateSettings(s => s
+            await sut.UpdateSettingsAsync(s => s
                 .WithEqualizer(eq => eq.WithIsEqualizerEnabled(false).WithPreampDb(-3.5f))
                 .WithPlayback(p => p.WithSampleRate(96000)));
 
             using var reloadedSut = new SettingsApplicationService(Mock.Of<ISettingsRepository>(), dataDirProvider, lockHelper);
-            AppSettings persisted = reloadedSut.LoadSettings();
+            AppSettings persisted = await reloadedSut.LoadSettingsAsync();
 
             // Assert 2
             Assert.False(persisted.Equalizer.IsEqualizerEnabled);
@@ -552,7 +552,7 @@ public sealed class SettingsApplicationServiceTests
     /// QuickAccessFolders と RecentScannedFolders の永続化・再読み込み・キャッシュクローン独立性・旧 settings.json 後方互換を検証します
     /// </summary>
     [Fact]
-    public void LoadAndSaveSettings_クイックアクセスと最近スキャン履歴が永続化されクローン独立性が保たれること()
+    public async Task LoadAndSaveSettingsAsync_クイックアクセスと最近スキャン履歴が永続化されクローン独立性が保たれること()
     {
         // Arrange
         string tempDir = CreateTempDir();
@@ -567,14 +567,14 @@ public sealed class SettingsApplicationServiceTests
             DateTime scannedAt = new(2026, 12, 3, 10, 30, 0, DateTimeKind.Utc);
 
             // Act 1: 旧 JSON 読み込み
-            AppSettings legacy = sut.LoadSettings();
+            AppSettings legacy = await sut.LoadSettingsAsync();
 
             // Assert 1
             Assert.Empty(legacy.Library.QuickAccessFolders);
             Assert.Empty(legacy.Library.RecentScannedFolders);
 
             // Act 2: 更新して保存
-            sut.UpdateSettings(s => s.WithLibrary(lib => lib
+            await sut.UpdateSettingsAsync(s => s.WithLibrary(lib => lib
                 .WithQuickAccessFolders(
                 [
                     new QuickAccessFolderEntry("お気に入りFLAC", FolderPath.Create(@"D:\FLAC")),
@@ -585,15 +585,15 @@ public sealed class SettingsApplicationServiceTests
                 ])));
 
             // キャッシュから返却されたインスタンスの不変コレクションは変更を拒否する
-            AppSettings cachedCopy = sut.LoadSettings();
+            AppSettings cachedCopy = await sut.LoadSettingsAsync();
             Assert.Throws<NotSupportedException>(() => ((IList<QuickAccessFolderEntry>)cachedCopy.Library.QuickAccessFolders).Clear());
             Assert.Throws<NotSupportedException>(() => ((IList<RecentScannedFolderEntry>)cachedCopy.Library.RecentScannedFolders).Clear());
 
-            AppSettings secondCachedCopy = sut.LoadSettings();
+            AppSettings secondCachedCopy = await sut.LoadSettingsAsync();
 
             // 別インスタンスでディスクから再読み込み
             using var reloadedSut = new SettingsApplicationService(Mock.Of<ISettingsRepository>(), dataDirProvider, lockHelper);
-            AppSettings persisted = reloadedSut.LoadSettings();
+            AppSettings persisted = await reloadedSut.LoadSettingsAsync();
 
             // Assert 2
             Assert.Single(secondCachedCopy.Library.QuickAccessFolders);
@@ -624,7 +624,7 @@ public sealed class SettingsApplicationServiceTests
     /// ドメイン設定とシステム運用設定の独立更新（相互非干渉）が完全に後方互換であることを検証します。
     /// </summary>
     [Fact]
-    public void LoadAndSaveSettings_既存フラットJSON全項目読み込みとラウンドトリップおよびシステム設定分離が完全互換であること()
+    public async Task LoadAndSaveSettingsAsync_既存フラットJSON全項目読み込みとラウンドトリップおよびシステム設定分離が完全互換であること()
     {
         // Arrange
         string tempDir = CreateTempDir();
@@ -689,8 +689,8 @@ public sealed class SettingsApplicationServiceTests
             using var sut = new SettingsApplicationService(Mock.Of<ISettingsRepository>(), dataDirProvider, lockHelper);
 
             // Act 1: 読み込み
-            AppSettings domain = sut.LoadSettings();
-            SystemAppSettings system = sut.LoadSystemSettings();
+            AppSettings domain = await sut.LoadSettingsAsync();
+            SystemAppSettings system = await sut.LoadSystemSettingsAsync();
 
             // Assert 1: 全 36 項目が欠落なく復元されること
             Assert.Equal(FolderPath.Create(@"D:\Music\Library"), domain.Library.LastLibraryPath);
@@ -738,13 +738,13 @@ public sealed class SettingsApplicationServiceTests
             Assert.Equal(@"D:\Logs\AudioEffector", system.LogDirectoryPath);
 
             // Act 2: ドメイン設定のみ更新 → システム設定が保持されること、かつ出力 JSON がフラット形式であること
-            sut.UpdateSettings(s => s.WithPlayback(p => p.WithVolume(0.9f)));
-            sut.UpdateSystemSettings(s => s.WithLogLevel("Warn"));
+            await sut.UpdateSettingsAsync(s => s.WithPlayback(p => p.WithVolume(0.9f)));
+            await sut.UpdateSystemSettingsAsync(s => s.WithLogLevel("Warn"));
 
             string savedJson = File.ReadAllText(settingsPath);
             using var reloadedSut = new SettingsApplicationService(Mock.Of<ISettingsRepository>(), dataDirProvider, lockHelper);
-            AppSettings roundTrippedDomain = reloadedSut.LoadSettings();
-            SystemAppSettings roundTrippedSystem = reloadedSut.LoadSystemSettings();
+            AppSettings roundTrippedDomain = await reloadedSut.LoadSettingsAsync();
+            SystemAppSettings roundTrippedSystem = await reloadedSut.LoadSystemSettingsAsync();
 
             // Assert 2: ラウンドトリップ整合性とフラット形式維持
             Assert.Contains("\"Volume\": 0.9", savedJson, StringComparison.Ordinal);
