@@ -39,7 +39,7 @@
 
 | アクション名 | 動詞 | トリガー / 操作 | 影響・結果 | 状態 | 関連コマンド / 実装 |
 | :--- | :--- | :--- | :--- | :---: | :--- |
-| **プリセット選択** | Apply | プリセットコンボボックスから項目選択 | DSPエンジンへの10バンドゲイン即時適用と `AppSettings.LastUsedEffectPreset` への保存 | 実装済み | `SelectedPreset` セッター / `SelectPresetCommand` ([EqualizerViewModel.cs](../../AudioEffector/Presentation/ViewModels/EqualizerViewModel.cs)) |
+| **プリセット選択** | Apply | プリセットコンボボックスから項目選択 | DSPエンジンへの10バンドゲイン即時適用と `AppSettings.Equalizer.LastUsedEffectPreset` への保存 | 実装済み | `SelectedPreset` セッター / `SelectPresetCommand` ([EqualizerViewModel.cs](../../AudioEffector/Presentation/ViewModels/EqualizerViewModel.cs)) |
 | **ゲイン調整・個別リセット** | Adjust / Reset Band | `Sliders` タブの縦型スライダーまたは `Frequency Curve` タブのカーブノード操作、バンド領域のダブルクリック | 指定周波数のゲインをリアルタイム変更。ダブルクリックで対象バンドを `0.0 dB` へリセット | 実装済み | `BandViewModel.Gain`, `BandViewModel.ResetGainCommand` ([BandViewModel.cs](../../AudioEffector/Presentation/ViewModels/BandViewModel.cs)) |
 | **表示タブ切替** | Switch Tab | `Sliders` / `Frequency Curve` タブボタン押下 | スライダー編集と周波数カーブ編集を切り替え | 実装済み | `SelectTabCommand` |
 | **EQ バイパス切替** | Toggle Bypass | Bypass トグルボタン押下 | EQ 処理の有効/バイパスを即時切替（`EQ ON` / `BYPASS`） | 実装済み | `ToggleBypassCommand` |

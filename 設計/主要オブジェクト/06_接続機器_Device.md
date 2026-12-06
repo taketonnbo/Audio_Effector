@@ -37,11 +37,11 @@
 | :--- | :--- | :--- | :--- |
 | **RemovableDrives / SelectedDevice / HasConnectedDevices** | `ObservableCollection<DeviceViewModel>` / `DeviceViewModel?` / `bool` | 検出済みデバイス一覧・選択中デバイス・接続有無 | `DeviceBrowserViewModel` |
 | **CurrentDevicePath / DeviceDirectories** | `string` / `ObservableCollection<DirectoryItem>` | 機器内の現在閲覧中/転送先フォルダパスとサブフォルダ・ファイル一覧 | `DeviceBrowserViewModel` |
-| **IsCurrentFolderDefault / CurrentDeviceDefaultFolderPath** | `bool` / `string` | 選択中機器の既定転送先フォルダ登録状態（`AppSettings.DeviceDefaultTransferFolders` に永続化） | `DeviceBrowserViewModel` |
+| **IsCurrentFolderDefault / CurrentDeviceDefaultFolderPath** | `bool` / `string` | 選択中機器の既定転送先フォルダ登録状態（`AppSettings.DeviceTransfer.DeviceDefaultTransferFolders` に永続化） | `DeviceBrowserViewModel` |
 | **SelectedSizeSummaryText / IsInsufficientSpace** | `string` / `bool` | 選択楽曲の合計サイズ予測と空き容量不足判定 | `DeviceBrowserViewModel` |
 | **IsTransferring / TransferProgress / IsCancelling** | `bool` / `double` / `bool` | 転送処理中フラグ・進捗率（`0`〜`100`%）・キャンセル要求状態 | `DeviceBrowserViewModel` |
 | **DeviceAlbums / IsImporting / ImportProgress / IsCancellingImport** | `ObservableCollection<DeviceAlbumItemViewModel>` / `bool` / `double` | 端末内アルバム一覧および端末→PC 取り込み進捗・キャンセル状態 | `DeviceManagerViewModel` |
-| **形式変換・`.lrc` 同梱転送設定** | `bool` / `LrcTransferOptions` | 転送時の MP4→M4A（`ConvertMp4ToM4a`）・FLAC→MP3（`ConvertFlacToMp3`）自動変換、および新規転送トラックへの種別別 `.lrc` 歌詞ファイル同梱設定 | `AppSettings`, `IAudioTranscodeService`, `DeviceBrowserViewModel.GetCurrentLrcTransferOptions` |
+| **形式変換・`.lrc` 同梱転送設定** | `bool` / `LrcTransferOptions` | 転送時の MP4→M4A（`ConvertMp4ToM4a`）・FLAC→MP3（`ConvertFlacToMp3`）自動変換、および新規転送トラックへの種別別 `.lrc` 歌詞ファイル同梱設定 | `DeviceTransferSettings` (`AppSettings.DeviceTransfer`), `IAudioTranscodeService`, `DeviceBrowserViewModel.GetCurrentLrcTransferOptions` |
 
 ## 4. アクション（操作）定義
 
@@ -50,7 +50,7 @@
 | **機器検出・更新** | Refresh | `ViewType.DeviceSync` への画面切替、または更新ボタン押下 | リムーバブルドライブおよび MTP 機器を検出し `RemovableDrives` を更新 | 実装済み | `RefreshDrives` / `RefreshDrivesCommand` ([DeviceBrowserViewModel.cs](../../AudioEffector/Presentation/ViewModels/DeviceBrowserViewModel.cs)) |
 | **機器選択・全階層重複スキャン** | Select / Scan | コンボボックスで対象機器を選択 | ルートまたは登録済み既定フォルダを開き、全サブ階層をスキャンして `AlbumItemViewModel.IsOnDevice` / `TrackItemViewModel.IsOnDevice`（曲単位グレーアウト・アルバム全曲転送済み判定）を更新 | 実装済み | `SelectedDevice` セッター |
 | **フォルダ移動・再読込** | Browse | フォルダ項目のダブルクリック、上部「`..`」（親階層へ）ボタン、「`↻`」ボタン | 選択フォルダへの移動・再読込と重複転送状態（`AlbumItemViewModel.IsOnDevice` / `TrackItemViewModel.IsOnDevice`）の再判定 | 実装済み | `NavigateDirectoryCommand`, `NavigateUpCommand`, `RefreshDirectoryCommand` |
-| **既定転送先フォルダ記憶** | Set Default Folder | ナビゲーションバーの既定フォルダ切替ボタン（`☆ 既定` / `★ 既定`） | 機器（`DeviceKey`）ごとの既定転送先フォルダを `AppSettings.DeviceDefaultTransferFolders` へ登録・解除 | 実装済み | `ToggleDefaultFolderCommand`, `SetDefaultFolderCommand`, `ClearDefaultFolderCommand` |
+| **既定転送先フォルダ記憶** | Set Default Folder | ナビゲーションバーの既定フォルダ切替ボタン（`☆ 既定` / `★ 既定`） | 機器（`DeviceKey`）ごとの既定転送先フォルダを `AppSettings.DeviceTransfer.DeviceDefaultTransferFolders` へ登録・解除 | 実装済み | `ToggleDefaultFolderCommand`, `SetDefaultFolderCommand`, `ClearDefaultFolderCommand` |
 | **アルバム/楽曲転送（変換・`.lrc` 同梱）** | Transfer | 下部リストで未転送アルバム/曲を選択し「`TRANSFER SELECTED`」ボタン押下 | 容量予測・確認ダイアログのうえ `<CurrentDevicePath>\<Artist>\<Album>\<FileName>` へ転送（重複スキップ、設定に応じた MP4→M4A / FLAC→MP3 変換、新規転送曲への種別別 `.lrc` 歌詞ファイル同梱、1曲単位エラーハンドリング） | 実装済み | `TransferSelectedCommand` ([DeviceBrowserViewModel.cs](../../AudioEffector/Presentation/ViewModels/DeviceBrowserViewModel.cs)), `TransferTracksCommand` ([DeviceSyncViewModel.cs](../../AudioEffector/Presentation/ViewModels/DeviceSyncViewModel.cs)) |
 | **転送キャンセル** | Cancel Transfer | 転送進捗バー横のキャンセルボタン押下 | 進行中の転送を安全に中断し、結果サマリを表示 | 実装済み | `CancelTransferCommand` |
 | **機器管理を開く** | Manage | 「`⚙ Manage`」ボタン押下 | `DeviceManagerDialog` を開きデバイス内のアルバム・楽曲一覧を表示（閉じた後に転送画面を再同期） | 実装済み | `ShowDeviceManagerCommand` |
