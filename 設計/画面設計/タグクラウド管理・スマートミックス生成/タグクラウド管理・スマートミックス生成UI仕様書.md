@@ -4,7 +4,7 @@
 
 メイン画面右側パネル下部拡張領域の 3 タブ（`歌詞` / `ダッシュボード` / `タグ`）のうち `タグ` タブに表示し、上部で対象楽曲（または所属アルバム全曲）のカスタムタグ編集、下部でタグクラウドと AND / OR 条件指定によるスマートミックス即時再生を行う上下 2 分割パネルの UI 仕様を定義する。
 
-- **主要対象オブジェクト**: [楽曲 (`Track`)](../../主要オブジェクト/01_楽曲_Track.md)、`TrackTagData`、`TagSummary`
+- **主要対象オブジェクト**: [楽曲 (`Track`)](../../主要オブジェクト/01_楽曲_Track.md)、`TagName`、`TagSummary`
 - **配置コンポーネント**: `AudioEffector/Presentation/Views/SmartTagsView.xaml`（`DataContext`: `MainViewModel.SmartTags`）
 
 ---

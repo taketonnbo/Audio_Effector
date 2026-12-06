@@ -2,7 +2,7 @@
 
 ## 1. 基本情報
 - **オブジェクト名**: 楽曲
-- **英語名**: Track（関連エンティティ・集約: `FavoriteTrackEntry`, `RecentTrackEntry`, `TrackTagData`, `ListeningStatsData` / `TrackListeningStat`）
+- **英語名**: Track（関連値オブジェクト・集約: `TagName`, `FavoriteTrackEntry`, `RecentTrackEntry`, `ListeningStatsData` / `TrackListeningStat`）
 - **分類**: プライマリオブジェクト（音楽再生・管理の最小単位）
 - **責務**: 音声ファイルの実体およびメタデータ・音質情報・利用可能状態を保持し、再生・キュー追加・プレイリスト追加・お気に入り・カスタムタグ・再生履歴・統計・機器転送の基本単位となる。
 
@@ -50,6 +50,7 @@ Domain 層の純粋なエンティティ属性（`Track`）と、Presentation �
 | **IsLossless** | `bool` | 可逆圧縮・非圧縮音源かどうか（`AudioQualityClassifier` で全層統一判定） | - | ○ |
 | **IsHiRes** | `bool` | ハイレゾ音源かどうか（`SampleRate > 48000 || BitsPerSample > 16` または DSD 形式を全層統一判定） | - | ○ |
 | **IsFavorite** | `bool` | お気に入り状態（`FavoriteTrackEntry` により `TrackId` ベースで `favorites.json` へ永続化） | ○ (星/ハートアイコン) | ○ |
+| **Tags** | `IReadOnlyList<TagName>` | 楽曲に付与されているカスタムタグ一覧（読み取り専用。操作は `AddTag` / `RemoveTag` / `HasTag` / `ReplaceTags` 経由で大文字・小文字非区別重複防止を保護し、永続化は `TrackTags.json` で独立管理） | ○ (タグチップ) | ○ |
 | **FileSizeBytes** | `long?` | 音声ファイルのサイズ（バイト、未取得時は `null`。アルバム合計容量表示・データサイズソート・プロパティ表示に利用。※スキャンキャッシュ差分検知用の `FileLastWriteTimeUtc` は Infrastructure 層 `ITrackScanCacheStore` へ分離） | - | ○ |
 
 ### 3.2 Presentation 層の UI 状態・表示整形 ([TrackItemViewModel.cs](../../AudioEffector/Presentation/ViewModels/TrackItemViewModel.cs) / [TrackDisplayFormatter.cs](../../AudioEffector/Presentation/ViewModels/TrackDisplayFormatter.cs))
@@ -62,9 +63,9 @@ Domain 層の純粋なエンティティ属性（`Track`）と、Presentation �
 | **IsSelected** | `bool` | 機器転送選択モード等の選択状態（`IsOnDevice == true` の場合は選択不可） | ○ (CheckBox) | - |
 | **IsOnDevice** | `bool` | 接続先デバイスの指定フォルダ配下に既に存在するかどうか（`true` 遷移時は `IsSelected` を自動解除） | ○ (グレーアウト) | - |
 
-### 3.3 独立集約によるカスタムタグ管理 ([TrackTagData.cs](../../AudioEffector.Domain/Entities/TrackTagData.cs))
-- ユーザー定義タグは `Track` 本体のプロパティや音声ファイルのメタデータへ直接書き込まず、独立したドメイン集約 `TrackTagData` として `TrackTags.json` に永続化されます。
-- `TrackId` をキーに正規化済みタグ一覧（`IReadOnlyDictionary<TrackId, IReadOnlyList<string>>`）を保持し、入力時の前後空白および先頭 `#` / `＃` 除去（`NormalizeTag`）、大文字・小文字非区別での重複防止および既存表記への正規化（`ResolveCanonicalTagName`）、残タグ 0 件時の自動エントリ削除をドメイン層で保証します。
+### 3.3 値オブジェクト `TagName` によるカスタムタグ管理と永続化分離 ([TagName.cs](../../AudioEffector.Domain/ValueObjects/TagName.cs))
+- ユーザー定義タグは不変値オブジェクト `TagName`（前後空白・先頭 `#` / `＃` 除去、空文字拒否、大文字・小文字非区別等価性）として表現し、`Track` エンティティの読み取り専用コレクション `Tags` および操作メソッド（`AddTag` / `RemoveTag` / `HasTag` / `ReplaceTags`）を通じて重複防止の不変条件を保護します（#869）。
+- 永続化は音声ファイルのメタデータを一切改変せず、`ITagRepository`（具象: `JsonTagRepository` 内部ストア）が `TrackId` をキーに `TrackTags.json` へ独立保存し、ライブラリ読込・タグ更新時の `Track.Tags` ハイドレーション／同期を Application 層（`LibraryApplicationService` / `SmartTagsApplicationService`）が一貫管理します。
 - UI 上では `SmartTagsView.xaml` からタグ付与・削除・AND / OR 条件抽出を操作できます。
 
 ### 3.4 ライフサイクル遷移・不変条件

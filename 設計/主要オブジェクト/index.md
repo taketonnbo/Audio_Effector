@@ -8,7 +8,7 @@
 
 | オブジェクト名 | 英名 | 分類 | コレクション表示 (一覧) | シングル表示 (詳細) | 拡張設計指針 | 詳細定義 |
 | :--- | :--- | :--- | :--- | :--- | :--- | :---: |
-| **楽曲** | Track | プライマリ | `AllSongsView.xaml`（全曲一覧）、`FavoritesView.xaml`（お気に入り）、`ArtistsView.xaml`（アーティスト別楽曲）、`LibraryView.xaml`（アルバム展開）、`AlbumDetailView.xaml`（アルバム詳細収録曲）、`PlaylistSelectorView.xaml`（2ペインプレイリスト詳細）、`PlayQueueSidePanel.xaml`（再生キュー/履歴）、`RecentView.xaml`（最近再生した曲）、`SmartTagsView.xaml`（スマートタグ抽出曲）、`LibraryStatsView.xaml` / `ListeningStatsView.xaml`（統計ランキング）。<br>※お気に入り永続化は `FavoriteTrackEntry`（`ValueObjects`）、タグ永続化は `TrackTagData`、再生履歴・統計永続化は `ListeningStatsData`（`RecentTrackEntry` / `TrackListeningStat` / `TrackPlayRecord`）が担う。 | 右側パネルの再生情報・Player Pod、上部プレイヤーバー、`MiniPlayerWindow.xaml`、および `TrackPropertiesDialog.xaml`。 | 複数選択一括操作、ファイルメタデータ編集ビューの提供。 | [01_楽曲_Track.md](01_楽曲_Track.md) |
+| **楽曲** | Track | プライマリ | `AllSongsView.xaml`（全曲一覧）、`FavoritesView.xaml`（お気に入り）、`ArtistsView.xaml`（アーティスト別楽曲）、`LibraryView.xaml`（アルバム展開）、`AlbumDetailView.xaml`（アルバム詳細収録曲）、`PlaylistSelectorView.xaml`（2ペインプレイリスト詳細）、`PlayQueueSidePanel.xaml`（再生キュー/履歴）、`RecentView.xaml`（最近再生した曲）、`SmartTagsView.xaml`（スマートタグ抽出曲）、`LibraryStatsView.xaml` / `ListeningStatsView.xaml`（統計ランキング）。<br>※お気に入り永続化は `FavoriteTrackEntry`（`ValueObjects`）、カスタムタグは `TagName`（`ValueObjects`・`Track.Tags` 公開、`JsonTagRepository` が `TrackTags.json` へ独立永続化）、再生履歴・統計永続化は `ListeningStatsData`（`RecentTrackEntry` / `TrackListeningStat` / `TrackPlayRecord`）が担う。 | 右側パネルの再生情報・Player Pod、上部プレイヤーバー、`MiniPlayerWindow.xaml`、および `TrackPropertiesDialog.xaml`。 | 複数選択一括操作、ファイルメタデータ編集ビューの提供。 | [01_楽曲_Track.md](01_楽曲_Track.md) |
 | **アルバム** | Album | プライマリ / コンテナ | `LibraryView.xaml`（グリッド表示・リスト表示）、`ArtistsView.xaml`（右ペイン所属アルバム一覧）。 | `AlbumDetailView.xaml`（独立アルバム詳細画面）、`LibraryView.xaml` 内のインライン展開（グリッド時ソケットトレイ、リスト時Expander）、および右側パネルのアルバム情報。 | リスト表示の展開トラック情報拡充・追加日時等の拡張メタデータ表示。 | [02_アルバム_Album.md](02_アルバム_Album.md) |
 | **プレイリスト** | UserPlaylist | プライマリ / コンテナ | `PlaylistSelectorView.xaml`（左ペイン: 検索・ソート付き一覧 / 右ペイン: Hero ヘッダー＋仮想化楽曲テーブル＋D&D 曲順並び替えの 2 ペイン構成）。 | 同 2 ペイン右ペインへ統合済み。 | スマートプレイリスト・M3U インポート/エクスポート。 | [03_プレイリスト_UserPlaylist.md](03_プレイリスト_UserPlaylist.md) |
 | **再生キュー** | PlayQueue | コンテナ / ワークスペース（ランタイム状態） | `PlayQueueSidePanel.xaml`（2層セクション `UserQueue` + `AlbumQueue`、D&D 並び替え・昇格移動、および `PlayHistory` タブ）、`MiniPlayerWindow.xaml`（下部連結キュー）。 | 右側パネルおよび上部バーの現在再生曲表示。 | 複数選択やミニプレイヤー側キュー操作の拡張。 | [04_再生キュー_PlayQueue.md](04_再生キュー_PlayQueue.md) |
@@ -33,6 +33,7 @@ classDiagram
         +string Album
         +TimeSpan Duration
         +bool IsFavorite
+        +IReadOnlyList~TagName~ Tags
         +bool IsLossless
         +bool IsHiRes
         +bool IsAvailable
@@ -43,9 +44,9 @@ classDiagram
         +DateTime AddedAt
     }
 
-    class TrackTagData {
-        +IReadOnlyDictionary~TrackId, IReadOnlyList~string~~ TrackTags
-        +int TrackCount
+    class TagName {
+        <<ValueObject>>
+        +string Value
     }
 
     class ListeningStatsData {
@@ -118,7 +119,7 @@ classDiagram
 
     Album "1" *-- "1..*" Track : 内包 (Contains)
     FavoriteTrackEntry "0..1" ..> "1" Track : TrackId 参照 (favorites.json)
-    TrackTagData "0..1" ..> "0..*" Track : TrackId 参照 (TrackTags.json)
+    Track "1" *-- "0..*" TagName : カスタムタグ保持 (TrackTags.json 永続化分離)
     ListeningStatsData "1" *-- "0..*" RecentTrackEntry : 最近再生を導出 (ListeningStats.json)
     RecentTrackEntry "0..1" ..> "1" Track : TrackId 参照
     UserPlaylist "0..*" o-- "0..*" Track : 参照・順序付き (playlists.json)
@@ -141,7 +142,7 @@ classDiagram
   - `PlaylistItemViewModel`: `UserPlaylist` をラップし、2×2 分割サムネイル用パス（`ThumbnailTrackPaths` / `Thumbnail1`〜`Thumbnail4`）とメタデータ変更通知を管理します。
   - `DeviceAlbumItemViewModel` / `DeviceTrackItemViewModel`: `DeviceAlbum` / `DeviceTrack` をラップし、`IsSelected` / `IsExpanded` および UI コレクション変更通知を管理します。
 
-### 3.2 関連する永続化集約
-- **`TrackTagData`（`AudioEffector.Domain/Entities/TrackTagData.cs` / `TrackTags.json`）**: 音声ファイルのタグ領域を改変せず、`TrackId` ごとに正規化済みカスタムタグ一覧を独立管理する集約です（`SmartTagsView.xaml` で利用）。
+### 3.2 関連する永続化集約・値オブジェクト
+- **`TagName`（`AudioEffector.Domain/ValueObjects/TagName.cs`）および `TrackTags.json`**: 音声ファイルのタグ領域を改変せず、`TagName` 値オブジェクト（正規化・大文字小文字非区別等価性）として `Track.Tags` に保持し、永続化辞書は Infrastructure 層 `JsonTagRepository` 内部ストアで `TrackId` 単位に独立管理します（`SmartTagsView.xaml` で利用、#869）。
 - **`ListeningStatsData`（`AudioEffector.Domain/Entities/ListeningStatsData.cs` / `ListeningStats.json`）**: 楽曲別累計統計（`TrackListeningStat`、直近再生日時 `RecentPlayedAt` を含む）と日時別再生記録（`TrackPlayRecord`、`ValueObjects`）を一元保持し、`RecentView.xaml` および統計画面（`LibraryStatsView.xaml` / `ListeningStatsView.xaml`）の正本となります。
 - 内部型同期（#866 / #868）: Domain 層の全列挙型は `AudioEffector.Domain/Enums/` へ 1 ファイル 1 型で集約し、非 Entity モデル（`TrackPlayRecord` / `StatsDateRange` / `LyricsDocument` / `ShuffleSettings` / `QuickAccessFolderEntry` / `RecentScannedFolderEntry` / `FavoriteTrackEntry` / `RecentTrackEntry`）は `AudioEffector.Domain/ValueObjects/`、集計読み取りモデル（`LibraryStatsSummary` / `Ranked*Stat` / `ListeningTrendPoint` / `ListeningHabit*` / `LibraryStatsSnapshot` / `TagSummary`）は `AudioEffector.Domain/ReadModels/` へ整理済み（主要オブジェクトのドメイン仕様への変更なし）。

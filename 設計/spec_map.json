@@ -904,7 +904,7 @@
       "id": "smart-tags-backend",
       "name": "タグクラウド管理・スマートミックス生成（バックエンド）",
       "code_patterns": [
-        "AudioEffector.Domain/**/*TrackTagData*",
+        "AudioEffector.Domain/**/*TagName*",
         "AudioEffector.Domain/**/*TagMatchMode*",
         "AudioEffector.Domain/**/*TagSummary*",
         "AudioEffector.Domain/**/*ITagRepository*",
