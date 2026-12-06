@@ -220,7 +220,16 @@ public class FavoritesViewModelTests
         // Act
         sut.PlayAllCommand.Execute(null);
         Assert.Equal("お気に入り", lastListName);
-        audioMock.Verify(a => a.PlayTrack(fav1), Times.Once);
+        audioMock.Verify(
+            a => a.PlayPlaylistAsync(
+                It.Is<IReadOnlyList<Track>>(l => l.Count == 2),
+                fav1,
+                null,
+                null,
+                "お気に入り",
+                0,
+                It.IsAny<CancellationToken>()),
+            Times.Once);
 
         sut.ShufflePlayCommand.Execute(null);
         Assert.Equal("お気に入り（シャッフル）", lastListName);

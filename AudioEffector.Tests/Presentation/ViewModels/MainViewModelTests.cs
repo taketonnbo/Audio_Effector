@@ -995,11 +995,15 @@ public sealed class MainViewModelTests
             // Assert
             Assert.True(sut.AutoPlayNextAlbum);
             audioServiceMock.Verify(
-                a => a.SetPlaylist(
-                    It.Is<List<Track>>(tracks => System.Linq.Enumerable.SequenceEqual(tracks, new[] { album2Track })),
-                    album2Track),
+                a => a.PlayPlaylistAsync(
+                    It.Is<IReadOnlyList<Track>>(tracks => System.Linq.Enumerable.SequenceEqual(tracks, new[] { album2Track })),
+                    album2Track,
+                    null,
+                    null,
+                    "Album 2",
+                    0,
+                    It.IsAny<CancellationToken>()),
                 Times.Once);
-            audioServiceMock.Verify(a => a.PlayTrack(album2Track), Times.Once);
         }
         finally
         {
@@ -1085,8 +1089,16 @@ public sealed class MainViewModelTests
 
             // Assert 1: 次アルバムへの自動移行・再生は行われないこと
             Assert.False(sut.AutoPlayNextAlbum);
-            audioServiceMock.Verify(a => a.SetPlaylist(It.IsAny<List<Track>>(), It.IsAny<Track>()), Times.Never);
-            audioServiceMock.Verify(a => a.PlayTrack(It.IsAny<Track>()), Times.Never);
+            audioServiceMock.Verify(
+                a => a.PlayPlaylistAsync(
+                    It.IsAny<IReadOnlyList<Track>>(),
+                    It.IsAny<Track?>(),
+                    It.IsAny<bool?>(),
+                    It.IsAny<bool?>(),
+                    It.IsAny<string?>(),
+                    It.IsAny<int?>(),
+                    It.IsAny<CancellationToken>()),
+                Times.Never);
 
             // Act 2: 設定を true へ変更して再同期した後に再生終了
             currentSettings = currentSettings.WithPlayback(p => p.WithAutoPlayNextAlbum(true));
@@ -1095,7 +1107,16 @@ public sealed class MainViewModelTests
 
             // Assert 2: 次のアルバムへ自動移行・再生されること
             Assert.True(sut.AutoPlayNextAlbum);
-            audioServiceMock.Verify(a => a.PlayTrack(album2Track), Times.Once);
+            audioServiceMock.Verify(
+                a => a.PlayPlaylistAsync(
+                    It.Is<IReadOnlyList<Track>>(tracks => System.Linq.Enumerable.SequenceEqual(tracks, new[] { album2Track })),
+                    album2Track,
+                    null,
+                    null,
+                    "Album 2",
+                    0,
+                    It.IsAny<CancellationToken>()),
+                Times.Once);
 
             // Act 3: リアルタイム反映で false に戻した後に再度再生終了
             sut.ApplyAutoPlayNextAlbum(false);
@@ -1103,7 +1124,16 @@ public sealed class MainViewModelTests
 
             // Assert 3: 追加の再生呼び出しは増えないこと
             Assert.False(sut.AutoPlayNextAlbum);
-            audioServiceMock.Verify(a => a.PlayTrack(album2Track), Times.Once);
+            audioServiceMock.Verify(
+                a => a.PlayPlaylistAsync(
+                    It.Is<IReadOnlyList<Track>>(tracks => System.Linq.Enumerable.SequenceEqual(tracks, new[] { album2Track })),
+                    album2Track,
+                    null,
+                    null,
+                    "Album 2",
+                    0,
+                    It.IsAny<CancellationToken>()),
+                Times.Once);
         }
         finally
         {
@@ -3144,7 +3174,7 @@ public sealed class MainViewModelTests
         recentRepoMock.Setup(r => r.GetRecentAsync(It.IsAny<int?>(), It.IsAny<CancellationToken>())).ReturnsAsync(Array.Empty<RecentTrackEntry>());
 
         var eventBus = new InMemoryEventBus();
-        var sharedAudioAppService = AudioApplicationService.CreateForAudioService(audioServiceMock.Object, eventBus);
+        var sharedAudioAppService = AudioApplicationServiceFactory.CreateForAudioService(audioServiceMock.Object, eventBus);
         var libraryService = new LibraryApplicationService(
             trackRepoMock.Object,
             favoriteRepoMock.Object,
