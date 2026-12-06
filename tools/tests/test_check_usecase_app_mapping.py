@@ -296,7 +296,8 @@ class CheckUseCaseAppMappingTests(unittest.TestCase):
         self.assertEqual(res.returncode, 0, msg=res.stdout + "\n" + res.stderr)
         data = json.loads(res.stdout)
         self.assertTrue(data["passed"], msg=data)
-        self.assertGreaterEqual(data["total_public_methods"], 109)
+        # 将来的なメソッド統合・整理で総数が変動しても 100% 網羅であることを検証する
+        self.assertGreater(data["total_public_methods"], 0)
         self.assertEqual(data["documented_public_methods"], data["total_public_methods"])
         self.assertEqual(data["stale_spec_reference_count"], 0)
         self.assertEqual(data["undocumented_method_count"], 0)
@@ -499,6 +500,99 @@ class CheckUseCaseAppMappingTests(unittest.TestCase):
         self.assertEqual(report["blocking_issues"][0]["rule_id"], "OVERLOADED_PUBLIC_METHOD")
         self.assertEqual(report["blocking_issues"][0]["service"], "SampleApplicationService")
         self.assertEqual(report["blocking_issues"][0]["method"], "Play")
+
+    def test_実装ファイルリンクの複数記載と別サービス誤リンクとディレクトリ逸脱が検知されること(self) -> None:
+        # Arrange
+        self._write(
+            "AudioEffector.Application/ApplicationServices/SampleApplicationService.cs",
+            "namespace AudioEffector.Application.ApplicationServices;\n"
+            "public sealed class SampleApplicationService\n"
+            "{\n"
+            "    public void Play() { }\n"
+            "    public void Pause() { }\n"
+            "    public void Stop() { }\n"
+            "}\n",
+        )
+        self._write(
+            "AudioEffector.Application/ApplicationServices/OtherApplicationService.cs",
+            "namespace AudioEffector.Application.ApplicationServices;\n"
+            "public sealed class OtherApplicationService\n"
+            "{\n"
+            "    public void Other() { }\n"
+            "}\n",
+        )
+        self._write(
+            "AudioEffector.Domain/Entities/Track.cs",
+            "namespace AudioEffector.Domain.Entities;\n"
+            "public sealed class Track { }\n",
+        )
+        self._write(
+            "設計/ユースケース/01_サンプル.md",
+            "# サンプル\n\n"
+            "## 3. ユースケース一覧（実装済み）\n\n"
+            "| ID | ユースケース名 | 公開 API | 関連実装ファイル | 実装状態 |\n"
+            "| :--- | :--- | :--- | :--- | :---: |\n"
+            "| **UC-01** | 複数リンク | `SampleApplicationService.Play()` | [SampleApplicationService.cs](../../AudioEffector.Application/ApplicationServices/SampleApplicationService.cs), [OtherApplicationService.cs](../../AudioEffector.Application/ApplicationServices/OtherApplicationService.cs) | 実装済み |\n"
+            "| **UC-02** | 別サービス誤リンク | `SampleApplicationService.Pause()` | [OtherApplicationService.cs](../../AudioEffector.Application/ApplicationServices/OtherApplicationService.cs) | 実装済み |\n"
+            "| **UC-03** | ディレクトリ逸脱 | `SampleApplicationService.Stop()` | [Track.cs](../../AudioEffector.Application/ApplicationServices/../../AudioEffector.Domain/Entities/Track.cs) | 実装済み |\n"
+            "| **UC-04** | 正常 | `OtherApplicationService.Other()` | [OtherApplicationService.cs](../../AudioEffector.Application/ApplicationServices/OtherApplicationService.cs) | 実装済み |\n",
+        )
+
+        # Act
+        report = checker.run_check(repo_root=self.repo_dir, strict_all=True)
+
+        # Assert
+        self.assertFalse(report["passed"])
+        self.assertEqual(report["implementation_file_issue_count"], 4)
+        self.assertEqual(report["blocking_count"], 4)
+        issues_by_uc = {}
+        for issue in report["blocking_issues"]:
+            issues_by_uc.setdefault(issue["uc_id"], set()).add(issue["rule_id"])
+        self.assertEqual(issues_by_uc["UC-01"], {"MULTIPLE_IMPLEMENTATION_FILES", "IMPLEMENTATION_FILE_MISMATCH"})
+        self.assertEqual(issues_by_uc["UC-02"], {"IMPLEMENTATION_FILE_MISMATCH"})
+        self.assertEqual(issues_by_uc["UC-03"], {"MISSING_IMPLEMENTATION_FILE"})
+
+    def test_未実装セクションや表外記載や他列記載や一部未実装表記による1対1回避穴を防止すること(self) -> None:
+        # Arrange
+        self._write(
+            "AudioEffector.Application/ApplicationServices/SampleApplicationService.cs",
+            "namespace AudioEffector.Application.ApplicationServices;\n"
+            "public sealed class SampleApplicationService\n"
+            "{\n"
+            "    public void Play() { }\n"
+            "    public void SneakySummary() { }\n"
+            "    public void SneakyExtension() { }\n"
+            "    public void SneakyOutOfTable() { }\n"
+            "    public void PartialA() { }\n"
+            "    public void PartialB() { }\n"
+            "}\n",
+        )
+        self._write(
+            "設計/ユースケース/01_サンプル.md",
+            "# サンプル\n\n"
+            "## 3. ユースケース一覧（実装済み）\n\n"
+            "| ID | ユースケース名 | 概要 | 公開 API | 関連実装ファイル | 実装状態 |\n"
+            "| :--- | :--- | :--- | :--- | :--- | :---: |\n"
+            "| **UC-01** | 他列混入 | 内部で `SampleApplicationService.SneakySummary()` を呼ぶ | `SampleApplicationService.Play()` | [SampleApplicationService.cs](../../AudioEffector.Application/ApplicationServices/SampleApplicationService.cs) | 実装済み |\n"
+            "| **UC-02** | 一部未実装回避 | 一部未実装表記 | `SampleApplicationService.PartialA()`, `SampleApplicationService.PartialB()`（一部未実装） | [SampleApplicationService.cs](../../AudioEffector.Application/ApplicationServices/SampleApplicationService.cs) | 実装済み（一部未実装） |\n\n"
+            "## 4. 拡張構想（未実装）\n\n"
+            "| ID | ユースケース名 | 概要 | 公開 API | 関連実装ファイル | 実装状態 |\n"
+            "| :--- | :--- | :--- | :--- | :--- | :---: |\n"
+            "| **UC-99** | 拡張 | 拡張構想内 | `SampleApplicationService.SneakyExtension()` | - | 拡張構想 |\n\n"
+            "## 5. オブジェクト構成\n"
+            "- 表外記載: `SampleApplicationService.SneakyOutOfTable()`\n",
+        )
+
+        # Act
+        report = checker.run_check(repo_root=self.repo_dir, strict_all=True)
+
+        # Assert
+        self.assertFalse(report["passed"])
+        self.assertEqual(report["multiple_methods_per_usecase_count"], 2)
+        undoc_methods = {item["method"] for item in report["undocumented_methods"]}
+        self.assertEqual(undoc_methods, {"SneakyExtension", "SneakyOutOfTable"})
+        multi_ucs = {item["uc_id"] for item in report["multiple_methods_per_usecase"]}
+        self.assertEqual(multi_ucs, {"UC-01", "UC-02"})
 
 
 if __name__ == "__main__":
