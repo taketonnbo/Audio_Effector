@@ -7,9 +7,9 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using AudioEffector.Application.Common;
+using AudioEffector.Application.Ports;
 using AudioEffector.Domain.Entities;
 using AudioEffector.Domain.Entities.DataTransfer;
-using AudioEffector.Domain.Repositories;
 using AudioEffector.Domain.Services;
 using AudioEffector.Domain.ValueObjects;
 
@@ -21,7 +21,7 @@ namespace AudioEffector.Application.ApplicationServices;
 /// </summary>
 public class DataTransferApplicationService
 {
-    private readonly IDataTransferRepository _dataTransferRepository;
+    private readonly IDeviceTransferGateway _deviceTransferGateway;
     private readonly IAudioTranscodeService? _audioTranscodeService;
     private readonly ISettingsService? _settingsService;
     private readonly ILrcParser? _lrcParser;
@@ -36,21 +36,21 @@ public class DataTransferApplicationService
     /// <summary>
     /// <see cref="DataTransferApplicationService"/> を初期化します
     /// </summary>
-    /// <param name="dataTransferRepository">データ転送リポジトリ</param>
+    /// <param name="deviceTransferGateway">デバイス転送ゲートウェイ</param>
     /// <param name="audioTranscodeService">音声変換サービス（省略時は変換なし）</param>
     /// <param name="settingsService">設定サービス（省略時は変換・LRC同梱・既定フォルダ永続化無効）</param>
     /// <param name="lrcParser">LRC 生成元種別判別パーサー（省略時は LRC 同梱無効）</param>
     /// <param name="deviceStorageGateway">接続デバイス検出およびストレージクライアント解決ゲートウェイ（任意）</param>
     /// <param name="fileSystemService">ローカルファイルシステム操作サービス（任意）</param>
     public DataTransferApplicationService(
-        IDataTransferRepository dataTransferRepository,
+        IDeviceTransferGateway deviceTransferGateway,
         IAudioTranscodeService? audioTranscodeService = null,
         ISettingsService? settingsService = null,
         ILrcParser? lrcParser = null,
         IDeviceStorageGateway? deviceStorageGateway = null,
         IFileSystemService? fileSystemService = null)
     {
-        _dataTransferRepository = dataTransferRepository ?? throw new ArgumentNullException(nameof(dataTransferRepository));
+        _deviceTransferGateway = deviceTransferGateway ?? throw new ArgumentNullException(nameof(deviceTransferGateway));
         _audioTranscodeService = audioTranscodeService;
         _settingsService = settingsService;
         _lrcParser = lrcParser;
@@ -69,7 +69,7 @@ public class DataTransferApplicationService
     /// <returns>接続されている場合は <see langword="true"/></returns>
     public async Task<bool> IsDeviceConnectedAsync(CancellationToken cancellationToken = default)
     {
-        return await _dataTransferRepository.IsDeviceConnectedAsync(cancellationToken);
+        return await _deviceTransferGateway.IsDeviceConnectedAsync(cancellationToken);
     }
 
     /// <summary>
@@ -656,7 +656,7 @@ public class DataTransferApplicationService
                         : Path.GetFileName(prepared.OutputFilePath);
 
                     detailProgress?.Report(new TransferProgressInfo(i + 1, total, (double)i / total * 100.0, transferredFileName, "コピー中..."));
-                    success = await _dataTransferRepository.TransferTrackAsync(
+                    success = await _deviceTransferGateway.TransferTrackAsync(
                         prepared.OutputFilePath,
                         destinationFolder,
                         null,
@@ -666,7 +666,7 @@ public class DataTransferApplicationService
                 {
                     transferredFileName = sourceFileName;
                     detailProgress?.Report(new TransferProgressInfo(i + 1, total, (double)i / total * 100.0, transferredFileName, "コピー中..."));
-                    success = await _dataTransferRepository.TransferTrackAsync(
+                    success = await _deviceTransferGateway.TransferTrackAsync(
                         sourceFilePath,
                         destinationFolder,
                         null,
@@ -926,7 +926,7 @@ public class DataTransferApplicationService
     /// <returns>デバイストラックのリスト</returns>
     public async Task<IReadOnlyList<DeviceTrack>> GetDeviceTracksAsync(CancellationToken cancellationToken = default)
     {
-        return await _dataTransferRepository.GetDeviceTracksAsync(cancellationToken);
+        return await _deviceTransferGateway.GetDeviceTracksAsync(cancellationToken);
     }
 
     /// <summary>
@@ -936,7 +936,7 @@ public class DataTransferApplicationService
     /// <returns>デバイスアルバムのリスト</returns>
     public async Task<IReadOnlyList<DeviceAlbum>> GetDeviceAlbumsAsync(CancellationToken cancellationToken = default)
     {
-        return await _dataTransferRepository.GetDeviceAlbumsAsync(cancellationToken);
+        return await _deviceTransferGateway.GetDeviceAlbumsAsync(cancellationToken);
     }
 
     /// <summary>
@@ -1002,7 +1002,7 @@ public class DataTransferApplicationService
     /// <returns>削除成功時は <see langword="true"/></returns>
     public async Task<bool> DeleteDeviceTrackAsync(string deviceFilePath, CancellationToken cancellationToken = default)
     {
-        return await _dataTransferRepository.DeleteDeviceTrackAsync(deviceFilePath, cancellationToken);
+        return await _deviceTransferGateway.DeleteDeviceTrackAsync(deviceFilePath, cancellationToken);
     }
 
     /// <summary>
@@ -1123,7 +1123,7 @@ public class DataTransferApplicationService
         IProgress<double>? progress = null,
         CancellationToken cancellationToken = default)
     {
-        return await _dataTransferRepository.DownloadTrackFromDeviceAsync(
+        return await _deviceTransferGateway.DownloadTrackFromDeviceAsync(
             deviceFilePath,
             destinationFilePath,
             progress,
@@ -1683,7 +1683,7 @@ public class DataTransferApplicationService
         string lrcDestinationFileName = Path.ChangeExtension(transferredAudioFileName, ".lrc");
         try
         {
-            await _dataTransferRepository.TransferCompanionFileAsync(
+            await _deviceTransferGateway.TransferCompanionFileAsync(
                 lrcSourceFilePath,
                 destinationFolder,
                 lrcDestinationFileName,
