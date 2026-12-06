@@ -1290,9 +1290,7 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
                     existingAlbum.Year != albumYear;
                 if (metadataChanged)
                 {
-                    existingAlbum.Title = albumTitle;
-                    existingAlbum.Artist = representativeArtist;
-                    existingAlbum.Year = albumYear;
+                    existingAlbum.UpdateMetadata(albumTitle, representativeArtist, albumYear);
                 }
 
                 bool tracksChanged = !AreTrackListsIdentical(existingAlbum.Tracks, orderedTracks);

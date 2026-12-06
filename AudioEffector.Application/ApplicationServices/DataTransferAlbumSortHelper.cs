@@ -433,7 +433,7 @@ internal static class DataTransferAlbumSortHelper
                 trackNumber = 0;
                 string candidateName = !string.IsNullOrWhiteSpace(deviceTrack.Title)
                     ? deviceTrack.Title
-                    : Path.GetFileName(deviceTrack.Path ?? string.Empty);
+                    : deviceTrack.Path.FileName;
 
                 if (string.IsNullOrWhiteSpace(candidateName))
                 {
