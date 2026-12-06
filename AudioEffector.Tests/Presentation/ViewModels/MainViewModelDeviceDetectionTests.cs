@@ -16,6 +16,7 @@ using AudioEffector.Infrastructure.Library;
 using AudioEffector.Presentation.Services;
 using AudioEffector.Presentation.ViewModels;
 using AudioEffector.Tests.Presentation.Helpers;
+using AudioEffector.Tests.TestDoubles;
 using Microsoft.Extensions.DependencyInjection;
 using Moq;
 using Xunit;
@@ -38,36 +39,6 @@ public sealed class MainViewModelDeviceDetectionTests
     {
         public Task<LyricsDocument?> LoadLyricsAsync(Track track, CancellationToken cancellationToken = default)
             => Task.FromResult<LyricsDocument?>(null);
-    }
-
-    private sealed class InMemoryListeningStatsRepositoryStub : IListeningStatsRepository
-    {
-        private ListeningStatsData _data = new();
-
-        public Task<TrackListeningStat?> GetTrackStatAsync(TrackId trackId, CancellationToken cancellationToken = default)
-            => Task.FromResult(_data.FindTrackStat(trackId)?.Clone());
-
-        public Task<IReadOnlyList<TrackListeningStat>> GetAllTrackStatsAsync(CancellationToken cancellationToken = default)
-            => Task.FromResult<IReadOnlyList<TrackListeningStat>>(_data.TrackStats.Select(s => s.Clone()).ToList());
-
-        public Task<IReadOnlyList<TrackPlayRecord>> GetPlayEventsAsync(CancellationToken cancellationToken = default)
-            => Task.FromResult<IReadOnlyList<TrackPlayRecord>>(_data.PlayEvents.ToList());
-
-        public Task<ListeningStatsData> GetSnapshotAsync(CancellationToken cancellationToken = default)
-            => Task.FromResult(_data.Clone());
-
-        public Task<TrackListeningStat> RecordPlaybackAsync(
-            TrackId trackId,
-            DateTime playedAt,
-            TimeSpan playedDuration,
-            CancellationToken cancellationToken = default)
-            => Task.FromResult(_data.RecordPlayback(trackId, playedAt, playedDuration).Clone());
-
-        public Task ClearAllAsync(CancellationToken cancellationToken = default)
-        {
-            _data = new ListeningStatsData();
-            return Task.CompletedTask;
-        }
     }
 
     private sealed class IsolatedMainViewModelScope : IDisposable
@@ -103,7 +74,7 @@ public sealed class MainViewModelDeviceDetectionTests
             var favoriteRepoMock = new Mock<IFavoriteRepository>();
             favoriteRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
                 .ReturnsAsync(Array.Empty<FavoriteTrackEntry>());
-            var statsRepo = new InMemoryListeningStatsRepositoryStub();
+            var statsRepo = new InMemoryListeningStatsRepository();
             var recentRepoMock = new Mock<IRecentTrackRepository>();
             recentRepoMock.Setup(r => r.GetRecentAsync(It.IsAny<int?>(), It.IsAny<CancellationToken>()))
                 .ReturnsAsync(Array.Empty<RecentTrackEntry>());

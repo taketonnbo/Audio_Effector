@@ -752,8 +752,10 @@ public sealed class MainWindowTests
         recentRepoMock.Setup(r => r.GetRecentAsync(It.IsAny<int?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(Array.Empty<RecentTrackEntry>());
         var statsRepoMock = new Mock<IListeningStatsRepository>();
-        statsRepoMock.Setup(r => r.GetSnapshotAsync(It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new ListeningStatsData());
+        statsRepoMock.Setup(r => r.GetAllTrackStatsAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Array.Empty<TrackListeningStat>());
+        statsRepoMock.Setup(r => r.GetPlayRecordsAsync(It.IsAny<StatsDateRange?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Array.Empty<TrackPlayRecord>());
         var lyricsProviderMock = new Mock<ILyricsProvider>();
 
         var eventBus = new InMemoryEventBus();

@@ -19,6 +19,7 @@ using AudioEffector.Presentation.Services;
 using AudioEffector.Presentation.Settings;
 using AudioEffector.Presentation.ViewModels;
 using AudioEffector.Presentation.Views;
+using AudioEffector.Tests.TestDoubles;
 using Microsoft.Extensions.DependencyInjection;
 using Moq;
 using Xunit;
@@ -44,61 +45,6 @@ public sealed class MainViewModelTests
             System.Threading.CancellationToken cancellationToken = default)
         {
             return System.Threading.Tasks.Task.FromResult<LyricsDocument?>(null);
-        }
-    }
-
-    private sealed class InMemoryListeningStatsRepositoryStub : IListeningStatsRepository, IRecentTrackRepository
-    {
-        private ListeningStatsData _data = new();
-
-        public Task<TrackListeningStat?> GetTrackStatAsync(TrackId trackId, CancellationToken cancellationToken = default)
-            => Task.FromResult(_data.FindTrackStat(trackId)?.Clone());
-
-        public Task<IReadOnlyList<TrackListeningStat>> GetAllTrackStatsAsync(CancellationToken cancellationToken = default)
-            => Task.FromResult<IReadOnlyList<TrackListeningStat>>(_data.TrackStats.Select(s => s.Clone()).ToList());
-
-        public Task<IReadOnlyList<TrackPlayRecord>> GetPlayEventsAsync(CancellationToken cancellationToken = default)
-            => Task.FromResult<IReadOnlyList<TrackPlayRecord>>(_data.PlayEvents.ToList());
-
-        public Task<ListeningStatsData> GetSnapshotAsync(CancellationToken cancellationToken = default)
-            => Task.FromResult(_data.Clone());
-
-        public Task<TrackListeningStat> RecordPlaybackAsync(
-            TrackId trackId,
-            DateTime playedAt,
-            TimeSpan playedDuration,
-            CancellationToken cancellationToken = default)
-            => Task.FromResult(_data.RecordPlayback(trackId, playedAt, playedDuration).Clone());
-
-        public Task ClearAllAsync(CancellationToken cancellationToken = default)
-        {
-            _data = new ListeningStatsData();
-            return Task.CompletedTask;
-        }
-
-        public Task<IReadOnlyList<RecentTrackEntry>> GetRecentAsync(int? maxCount = null, CancellationToken cancellationToken = default)
-            => Task.FromResult(_data.GetRecentEntries(maxCount));
-
-        public Task<IReadOnlyList<RecentTrackEntry>> RecordPlayedAsync(
-            TrackId trackId,
-            DateTime playedAt,
-            int? maxCount = null,
-            CancellationToken cancellationToken = default)
-        {
-            _data.RecordRecentPlayed(trackId, playedAt);
-            return Task.FromResult(_data.GetRecentEntries(maxCount));
-        }
-
-        public Task<IReadOnlyList<RecentTrackEntry>> RemoveAsync(TrackId trackId, CancellationToken cancellationToken = default)
-        {
-            _data.ClearRecentPlayed(trackId);
-            return Task.FromResult(_data.GetRecentEntries());
-        }
-
-        public Task ClearAsync(CancellationToken cancellationToken = default)
-        {
-            _data.ClearAllRecentPlayed();
-            return Task.CompletedTask;
         }
     }
 
@@ -130,7 +76,7 @@ public sealed class MainViewModelTests
             var favoriteRepoMock = new Mock<IFavoriteRepository>();
             favoriteRepoMock.Setup(r => r.GetAllAsync(It.IsAny<System.Threading.CancellationToken>()))
                 .ReturnsAsync(Array.Empty<FavoriteTrackEntry>());
-            var statsRepo = new InMemoryListeningStatsRepositoryStub();
+            var statsRepo = new InMemoryListeningStatsRepository();
             var recentRepoMock = new Mock<IRecentTrackRepository>();
             recentRepoMock.Setup(r => r.GetRecentAsync(It.IsAny<int?>(), It.IsAny<CancellationToken>())).ReturnsAsync(Array.Empty<RecentTrackEntry>());
             var transcodeMock = new Mock<IAudioTranscodeService>();
@@ -675,7 +621,7 @@ public sealed class MainViewModelTests
         var favoriteRepoMock = new Mock<IFavoriteRepository>();
         favoriteRepoMock.Setup(r => r.GetAllAsync(It.IsAny<System.Threading.CancellationToken>()))
             .ReturnsAsync(Array.Empty<FavoriteTrackEntry>());
-        var statsRepo = new InMemoryListeningStatsRepositoryStub();
+        var statsRepo = new InMemoryListeningStatsRepository();
         var recentRepoMock = new Mock<IRecentTrackRepository>();
         recentRepoMock.Setup(r => r.GetRecentAsync(It.IsAny<int?>(), It.IsAny<CancellationToken>())).ReturnsAsync(Array.Empty<RecentTrackEntry>());
 
@@ -824,7 +770,7 @@ public sealed class MainViewModelTests
         playlistRepoMock.Setup(r => r.GetAllAsync(It.IsAny<System.Threading.CancellationToken>()))
             .ReturnsAsync(Array.Empty<UserPlaylist>());
 
-        var statsRepo = new InMemoryListeningStatsRepositoryStub();
+        var statsRepo = new InMemoryListeningStatsRepository();
         var libraryService = new LibraryApplicationService(
             trackRepoMock.Object,
             favoriteRepoMock.Object,
@@ -1009,7 +955,7 @@ public sealed class MainViewModelTests
         services.AddSingleton(settingsMock.Object);
         services.AddSingleton(audioServiceMock.Object);
         services.AddSingleton(new Mock<IAudioEngine>().Object);
-        services.AddSingleton<IListeningStatsRepository>(new InMemoryListeningStatsRepositoryStub());
+        services.AddSingleton<IListeningStatsRepository>(new InMemoryListeningStatsRepository());
         services.AddSingleton(recentRepoMock.Object);
         services.AddSingleton(transcodeMock.Object);
         services.AddSingleton(libraryService);
@@ -1100,7 +1046,7 @@ public sealed class MainViewModelTests
         services.AddSingleton(settingsMock.Object);
         services.AddSingleton(audioServiceMock.Object);
         services.AddSingleton(new Mock<IAudioEngine>().Object);
-        services.AddSingleton<IListeningStatsRepository>(new InMemoryListeningStatsRepositoryStub());
+        services.AddSingleton<IListeningStatsRepository>(new InMemoryListeningStatsRepository());
         services.AddSingleton(recentRepoMock.Object);
         services.AddSingleton(transcodeMock.Object);
         services.AddSingleton(libraryService);
@@ -1254,7 +1200,7 @@ public sealed class MainViewModelTests
             services.AddSingleton(uiSettingsMock.Object);
             services.AddSingleton(audioServiceMock.Object);
             services.AddSingleton(new Mock<IAudioEngine>().Object);
-            services.AddSingleton<IListeningStatsRepository>(new InMemoryListeningStatsRepositoryStub());
+            services.AddSingleton<IListeningStatsRepository>(new InMemoryListeningStatsRepository());
             services.AddSingleton(recentRepoMock.Object);
             services.AddSingleton(transcodeMock.Object);
             services.AddSingleton(libraryService);
@@ -1421,7 +1367,7 @@ public sealed class MainViewModelTests
             services.AddSingleton(uiSettingsMock.Object);
             services.AddSingleton(audioServiceMock.Object);
             services.AddSingleton(new Mock<IAudioEngine>().Object);
-            services.AddSingleton<IListeningStatsRepository>(new InMemoryListeningStatsRepositoryStub());
+            services.AddSingleton<IListeningStatsRepository>(new InMemoryListeningStatsRepository());
             services.AddSingleton(recentRepoMock.Object);
             services.AddSingleton(transcodeMock.Object);
             services.AddSingleton(libraryService);
@@ -1546,7 +1492,7 @@ public sealed class MainViewModelTests
         var playlistRepoMock = new Mock<IPlaylistRepository>();
         playlistRepoMock.Setup(r => r.GetAllAsync(It.IsAny<System.Threading.CancellationToken>()))
             .ReturnsAsync([playlist]);
-        var statsRepo = new InMemoryListeningStatsRepositoryStub();
+        var statsRepo = new InMemoryListeningStatsRepository();
 
         var libraryService = new LibraryApplicationService(
             trackRepoMock.Object,
@@ -1703,7 +1649,7 @@ public sealed class MainViewModelTests
             services.AddSingleton(uiSettingsMock.Object);
             services.AddSingleton(audioServiceMock.Object);
             services.AddSingleton(new Mock<IAudioEngine>().Object);
-            services.AddSingleton<IListeningStatsRepository>(new InMemoryListeningStatsRepositoryStub());
+            services.AddSingleton<IListeningStatsRepository>(new InMemoryListeningStatsRepository());
             services.AddSingleton(recentRepoMock.Object);
             services.AddSingleton(transcodeMock.Object);
             services.AddSingleton(libraryService);
@@ -1829,7 +1775,7 @@ public sealed class MainViewModelTests
         services.AddSingleton(uiSettingsMock.Object);
         services.AddSingleton(audioServiceMock.Object);
         services.AddSingleton(new Mock<IAudioEngine>().Object);
-        services.AddSingleton<IListeningStatsRepository>(new InMemoryListeningStatsRepositoryStub());
+        services.AddSingleton<IListeningStatsRepository>(new InMemoryListeningStatsRepository());
         services.AddSingleton(recentRepoMock.Object);
         services.AddSingleton(new Mock<IAudioTranscodeService>().Object);
         services.AddSingleton(libraryService);
@@ -1928,7 +1874,7 @@ public sealed class MainViewModelTests
         services.AddSingleton(uiSettingsMock.Object);
         services.AddSingleton(audioServiceMock.Object);
         services.AddSingleton(new Mock<IAudioEngine>().Object);
-        services.AddSingleton<IListeningStatsRepository>(new InMemoryListeningStatsRepositoryStub());
+        services.AddSingleton<IListeningStatsRepository>(new InMemoryListeningStatsRepository());
         services.AddSingleton(recentRepoMock.Object);
         services.AddSingleton(new Mock<IAudioTranscodeService>().Object);
         services.AddSingleton(libraryService);
@@ -2021,7 +1967,7 @@ public sealed class MainViewModelTests
         services.AddSingleton(uiSettingsMock.Object);
         services.AddSingleton(audioServiceMock.Object);
         services.AddSingleton(new Mock<IAudioEngine>().Object);
-        services.AddSingleton<IListeningStatsRepository>(new InMemoryListeningStatsRepositoryStub());
+        services.AddSingleton<IListeningStatsRepository>(new InMemoryListeningStatsRepository());
         services.AddSingleton(recentRepoMock.Object);
         services.AddSingleton(new Mock<IAudioTranscodeService>().Object);
         services.AddSingleton(libraryService);
@@ -3122,7 +3068,7 @@ public sealed class MainViewModelTests
         services.AddSingleton(settingsService);
         services.AddSingleton(audioServiceMock.Object);
         services.AddSingleton(new Mock<IAudioEngine>().Object);
-        services.AddSingleton<IListeningStatsRepository>(new InMemoryListeningStatsRepositoryStub());
+        services.AddSingleton<IListeningStatsRepository>(new InMemoryListeningStatsRepository());
         services.AddSingleton(recentRepoMock.Object);
         services.AddSingleton(new Mock<IAudioTranscodeService>().Object);
         services.AddSingleton(libraryService);
@@ -3163,7 +3109,7 @@ public sealed class MainViewModelTests
         services.AddSingleton<IUiSettingsService>(uiSettingsService ?? new InMemoryUiSettingsService());
         services.AddSingleton(audioServiceMock.Object);
         services.AddSingleton(new Mock<IAudioEngine>().Object);
-        services.AddSingleton<IListeningStatsRepository>(new InMemoryListeningStatsRepositoryStub());
+        services.AddSingleton<IListeningStatsRepository>(new InMemoryListeningStatsRepository());
         services.AddSingleton(recentRepoMock.Object);
         services.AddSingleton(new Mock<IAudioTranscodeService>().Object);
         services.AddSingleton(libraryService);
@@ -3212,7 +3158,7 @@ public sealed class MainViewModelTests
         services.AddSingleton(audioServiceMock.Object);
         services.AddSingleton(sharedAudioAppService);
         services.AddSingleton(new Mock<IAudioEngine>().Object);
-        services.AddSingleton<IListeningStatsRepository>(new InMemoryListeningStatsRepositoryStub());
+        services.AddSingleton<IListeningStatsRepository>(new InMemoryListeningStatsRepository());
         services.AddSingleton(recentRepoMock.Object);
         services.AddSingleton(new Mock<IAudioTranscodeService>().Object);
         services.AddSingleton(libraryService);

@@ -11,6 +11,7 @@ using AudioEffector.Domain.Services;
 using AudioEffector.Presentation.ViewModels;
 using AudioEffector.Presentation.Views;
 using AudioEffector.Tests.Presentation.Diagnostics;
+using AudioEffector.Tests.TestDoubles;
 using Moq;
 using Xunit;
 using Track = AudioEffector.Domain.Entities.Track;
@@ -53,36 +54,6 @@ public sealed class ListeningStatsViewTests
             {
                 _dispatcher.BeginInvoke(action);
             }
-        }
-    }
-
-    private sealed class InMemoryListeningStatsRepository : IListeningStatsRepository
-    {
-        private ListeningStatsData _data = new();
-
-        public System.Threading.Tasks.Task<TrackListeningStat?> GetTrackStatAsync(AudioEffector.Domain.ValueObjects.TrackId trackId, System.Threading.CancellationToken cancellationToken = default)
-            => System.Threading.Tasks.Task.FromResult(_data.FindTrackStat(trackId)?.Clone());
-
-        public System.Threading.Tasks.Task<IReadOnlyList<TrackListeningStat>> GetAllTrackStatsAsync(System.Threading.CancellationToken cancellationToken = default)
-            => System.Threading.Tasks.Task.FromResult<IReadOnlyList<TrackListeningStat>>(_data.TrackStats.Select(s => s.Clone()).ToList());
-
-        public System.Threading.Tasks.Task<IReadOnlyList<TrackPlayRecord>> GetPlayEventsAsync(System.Threading.CancellationToken cancellationToken = default)
-            => System.Threading.Tasks.Task.FromResult<IReadOnlyList<TrackPlayRecord>>(_data.PlayEvents.ToList());
-
-        public System.Threading.Tasks.Task<ListeningStatsData> GetSnapshotAsync(System.Threading.CancellationToken cancellationToken = default)
-            => System.Threading.Tasks.Task.FromResult(_data.Clone());
-
-        public System.Threading.Tasks.Task<TrackListeningStat> RecordPlaybackAsync(
-            AudioEffector.Domain.ValueObjects.TrackId trackId,
-            DateTime playedAt,
-            TimeSpan playedDuration,
-            System.Threading.CancellationToken cancellationToken = default)
-            => System.Threading.Tasks.Task.FromResult(_data.RecordPlayback(trackId, playedAt, playedDuration).Clone());
-
-        public System.Threading.Tasks.Task ClearAllAsync(System.Threading.CancellationToken cancellationToken = default)
-        {
-            _data = new ListeningStatsData();
-            return System.Threading.Tasks.Task.CompletedTask;
         }
     }
 

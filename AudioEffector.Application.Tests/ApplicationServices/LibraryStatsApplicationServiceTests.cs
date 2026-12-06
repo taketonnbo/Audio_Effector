@@ -20,24 +20,38 @@ public sealed class LibraryStatsApplicationServiceTests
 {
     private sealed class InMemoryListeningStatsRepository : IListeningStatsRepository
     {
-        private ListeningStatsData _data;
+        private readonly List<TrackListeningStat> _trackStats;
+        private readonly List<TrackPlayRecord> _playRecords;
 
-        public InMemoryListeningStatsRepository(ListeningStatsData? initialData = null)
+        public int GetAllTrackStatsCallCount { get; private set; }
+
+        public InMemoryListeningStatsRepository(ListeningStatsSnapshot? initialData = null)
         {
-            _data = initialData?.Clone() ?? new ListeningStatsData();
+            _trackStats = initialData?.TrackStats.Select(CopyStat).ToList() ?? new List<TrackListeningStat>();
+            _playRecords = initialData?.PlayRecords.ToList() ?? new List<TrackPlayRecord>();
         }
 
         public Task<TrackListeningStat?> GetTrackStatAsync(TrackId trackId, CancellationToken cancellationToken = default)
-            => Task.FromResult(_data.FindTrackStat(trackId)?.Clone());
+        {
+            TrackListeningStat? stat = _trackStats.FirstOrDefault(s => s.TrackId == trackId);
+            return Task.FromResult(stat != null ? CopyStat(stat) : null);
+        }
 
         public Task<IReadOnlyList<TrackListeningStat>> GetAllTrackStatsAsync(CancellationToken cancellationToken = default)
-            => Task.FromResult<IReadOnlyList<TrackListeningStat>>(_data.TrackStats.Select(s => s.Clone()).ToList());
+        {
+            GetAllTrackStatsCallCount++;
+            return Task.FromResult<IReadOnlyList<TrackListeningStat>>(_trackStats.Select(CopyStat).ToList());
+        }
 
-        public Task<IReadOnlyList<TrackPlayRecord>> GetPlayEventsAsync(CancellationToken cancellationToken = default)
-            => Task.FromResult<IReadOnlyList<TrackPlayRecord>>(_data.PlayEvents.ToList());
-
-        public Task<ListeningStatsData> GetSnapshotAsync(CancellationToken cancellationToken = default)
-            => Task.FromResult(_data.Clone());
+        public Task<IReadOnlyList<TrackPlayRecord>> GetPlayRecordsAsync(
+            StatsDateRange? range = null,
+            CancellationToken cancellationToken = default)
+        {
+            IReadOnlyList<TrackPlayRecord> result = range == null || range.IsUnbounded
+                ? _playRecords.ToList()
+                : _playRecords.Where(r => range.Contains(r.PlayedAt)).ToList();
+            return Task.FromResult(result);
+        }
 
         public Task<TrackListeningStat> RecordPlaybackAsync(
             TrackId trackId,
@@ -45,15 +59,28 @@ public sealed class LibraryStatsApplicationServiceTests
             TimeSpan playedDuration,
             CancellationToken cancellationToken = default)
         {
-            TrackListeningStat updated = _data.RecordPlayback(trackId, playedAt, playedDuration);
-            return Task.FromResult(updated.Clone());
+            TimeSpan effectiveDuration = playedDuration > TimeSpan.Zero ? playedDuration : TimeSpan.Zero;
+            TrackListeningStat? existing = _trackStats.FirstOrDefault(s => s.TrackId == trackId);
+            if (existing == null)
+            {
+                existing = new TrackListeningStat(trackId);
+                _trackStats.Add(existing);
+            }
+
+            existing.RecordPlaybackCompleted(playedAt, effectiveDuration);
+            _playRecords.Add(new TrackPlayRecord(playedAt, trackId, effectiveDuration));
+            return Task.FromResult(CopyStat(existing));
         }
 
         public Task ClearAllAsync(CancellationToken cancellationToken = default)
         {
-            _data = new ListeningStatsData();
+            _trackStats.Clear();
+            _playRecords.Clear();
             return Task.CompletedTask;
         }
+
+        private static TrackListeningStat CopyStat(TrackListeningStat stat) =>
+            new(stat.TrackId, stat.PlayCount, stat.TotalListeningDuration, stat.LastPlayedAt, stat.RecentPlayedAt);
     }
 
     private sealed class CountingTrackRepository : ITrackRepository
@@ -104,10 +131,9 @@ public sealed class LibraryStatsApplicationServiceTests
         public Task<IReadOnlyList<TrackListeningStat>> GetAllTrackStatsAsync(CancellationToken cancellationToken = default)
             => throw new IOException("disk unavailable");
 
-        public Task<IReadOnlyList<TrackPlayRecord>> GetPlayEventsAsync(CancellationToken cancellationToken = default)
-            => throw new IOException("disk unavailable");
-
-        public Task<ListeningStatsData> GetSnapshotAsync(CancellationToken cancellationToken = default)
+        public Task<IReadOnlyList<TrackPlayRecord>> GetPlayRecordsAsync(
+            StatsDateRange? range = null,
+            CancellationToken cancellationToken = default)
             => throw new IOException("disk unavailable");
 
         public Task<TrackListeningStat> RecordPlaybackAsync(
@@ -134,7 +160,7 @@ public sealed class LibraryStatsApplicationServiceTests
         var trackC = new Track { FilePath = @"C:\music\c.mp3", Title = "Song C", Artist = "Artist 3", Album = "Album 3", Duration = TimeSpan.FromMinutes(5) };
         var trackD = new Track { FilePath = @"C:\music\d.mp3", Title = "Song D", Artist = "Artist 4", Album = "Album 4", Duration = TimeSpan.FromMinutes(6) };
         var libraryTracks = new List<Track> { trackA, trackB, trackC, trackD };
-        var data = new ListeningStatsData(
+        var data = new ListeningStatsSnapshot(
             Array.Empty<TrackListeningStat>(),
             [
                 // 今週（5/11〜5/17）: 2回
@@ -178,6 +204,7 @@ public sealed class LibraryStatsApplicationServiceTests
 
         Assert.Equal(1, feb2026.Summary.TotalPlayCount);
         Assert.Equal("Song C", feb2026.TopTracks[0].Title);
+        Assert.Equal(0, repo.GetAllTrackStatsCallCount);
     }
 
     /// <summary>
@@ -209,7 +236,7 @@ public sealed class LibraryStatsApplicationServiceTests
             }
         }
 
-        var data = new ListeningStatsData(Array.Empty<TrackListeningStat>(), playEvents);
+        var data = new ListeningStatsSnapshot(Array.Empty<TrackListeningStat>(), playEvents);
 
         var sut = new LibraryStatsApplicationService(new InMemoryListeningStatsRepository(data), () => now);
 
@@ -243,7 +270,7 @@ public sealed class LibraryStatsApplicationServiceTests
         var t1 = new Track { FilePath = @"C:\m\1.mp3", Title = "T1", Artist = "A1", Album = "Al1", Duration = TimeSpan.FromMinutes(3) };
         var t2 = new Track { FilePath = @"C:\m\2.mp3", Title = "T2", Artist = "A1", Album = "Al1", Duration = TimeSpan.FromMinutes(4) };
         var libraryTracks = new List<Track> { t1, t2 };
-        var data = new ListeningStatsData(
+        var data = new ListeningStatsSnapshot(
             Array.Empty<TrackListeningStat>(),
             [
                 // 土曜 21時台に 3 回
@@ -290,7 +317,7 @@ public sealed class LibraryStatsApplicationServiceTests
         // Arrange
         var now = new DateTime(2026, 5, 13, 12, 0, 0);
         var trackId = TrackId.New();
-        var data = new ListeningStatsData(
+        var data = new ListeningStatsSnapshot(
             Array.Empty<TrackListeningStat>(),
             [new TrackPlayRecord(now.AddHours(-1), trackId, TimeSpan.FromMinutes(4))]);
 
@@ -369,7 +396,7 @@ public sealed class LibraryStatsApplicationServiceTests
         var oldTrack = new Track { FilePath = @"C:\m\old1.mp3", Title = "Old 1", Artist = "Past Artist", Album = "Past Album", Duration = TimeSpan.FromMinutes(3) };
         var newTrack = new Track { FilePath = @"C:\m\new1.mp3", Title = "New 1", Artist = "Current Artist", Album = "Current Album", Duration = TimeSpan.FromMinutes(4) };
         var libraryTracks = new List<Track> { oldTrack, newTrack };
-        var data = new ListeningStatsData(
+        var data = new ListeningStatsSnapshot(
             Array.Empty<TrackListeningStat>(),
             [
                 TrackPlayRecord.FromTrack(oldTrack, new DateTime(2024, 12, 20, 20, 0, 0)),
@@ -409,7 +436,7 @@ public sealed class LibraryStatsApplicationServiceTests
         var trackA = new Track { FilePath = @"C:\m\a.mp3", Title = "A", Artist = "Artist A", Album = "Greatest Hits", Duration = TimeSpan.FromMinutes(3) };
         var trackB = new Track { FilePath = @"C:\m\b.mp3", Title = "B", Artist = "Artist B", Album = "Greatest Hits", Duration = TimeSpan.FromMinutes(4) };
         var libraryTracks = new List<Track> { trackA, trackB };
-        var legacyData = new ListeningStatsData(
+        var legacyData = new ListeningStatsSnapshot(
             [
                 new TrackListeningStat(trackA.Id, playCount: 4, totalListeningDuration: TimeSpan.FromMinutes(12), lastPlayedAt: now.AddDays(-2)),
                 new TrackListeningStat(trackB.Id, playCount: 2, totalListeningDuration: TimeSpan.FromMinutes(8), lastPlayedAt: now.AddDays(-1)),
@@ -496,7 +523,7 @@ public sealed class LibraryStatsApplicationServiceTests
             isHiRes: false,
             isAvailable: false);
 
-        var data = new ListeningStatsData(
+        var data = new ListeningStatsSnapshot(
             Array.Empty<TrackListeningStat>(),
             [
                 new TrackPlayRecord(now.AddHours(-2), onlineTrack.Id, TimeSpan.FromMinutes(3)),
@@ -564,7 +591,7 @@ public sealed class LibraryStatsApplicationServiceTests
             isHiRes: false,
             isAvailable: false);
 
-        var legacyData = new ListeningStatsData(
+        var legacyData = new ListeningStatsSnapshot(
             [new TrackListeningStat(offlineTrack.Id, playCount: 3, totalListeningDuration: TimeSpan.FromMinutes(15), lastPlayedAt: now.AddDays(-1))],
             Array.Empty<TrackPlayRecord>());
 

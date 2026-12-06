@@ -12,6 +12,7 @@ using AudioEffector.Domain.Services;
 using AudioEffector.Domain.ValueObjects;
 using AudioEffector.Infrastructure.Library;
 using AudioEffector.Presentation.ViewModels;
+using AudioEffector.Tests.TestDoubles;
 using Microsoft.Extensions.DependencyInjection;
 using Moq;
 using Xunit;
@@ -37,36 +38,6 @@ public sealed class StatusBarViewModelTests
             CancellationToken cancellationToken = default)
         {
             return System.Threading.Tasks.Task.FromResult<LyricsDocument?>(null);
-        }
-    }
-
-    private sealed class InMemoryListeningStatsRepositoryStub : IListeningStatsRepository
-    {
-        private ListeningStatsData _data = new();
-
-        public System.Threading.Tasks.Task<TrackListeningStat?> GetTrackStatAsync(AudioEffector.Domain.ValueObjects.TrackId trackId, System.Threading.CancellationToken cancellationToken = default)
-            => System.Threading.Tasks.Task.FromResult(_data.FindTrackStat(trackId)?.Clone());
-
-        public System.Threading.Tasks.Task<IReadOnlyList<TrackListeningStat>> GetAllTrackStatsAsync(System.Threading.CancellationToken cancellationToken = default)
-            => System.Threading.Tasks.Task.FromResult<IReadOnlyList<TrackListeningStat>>(_data.TrackStats.Select(s => s.Clone()).ToList());
-
-        public System.Threading.Tasks.Task<IReadOnlyList<TrackPlayRecord>> GetPlayEventsAsync(System.Threading.CancellationToken cancellationToken = default)
-            => System.Threading.Tasks.Task.FromResult<IReadOnlyList<TrackPlayRecord>>(_data.PlayEvents.ToList());
-
-        public System.Threading.Tasks.Task<ListeningStatsData> GetSnapshotAsync(System.Threading.CancellationToken cancellationToken = default)
-            => System.Threading.Tasks.Task.FromResult(_data.Clone());
-
-        public System.Threading.Tasks.Task<TrackListeningStat> RecordPlaybackAsync(
-            AudioEffector.Domain.ValueObjects.TrackId trackId,
-            DateTime playedAt,
-            TimeSpan playedDuration,
-            System.Threading.CancellationToken cancellationToken = default)
-            => System.Threading.Tasks.Task.FromResult(_data.RecordPlayback(trackId, playedAt, playedDuration).Clone());
-
-        public System.Threading.Tasks.Task ClearAllAsync(System.Threading.CancellationToken cancellationToken = default)
-        {
-            _data = new ListeningStatsData();
-            return System.Threading.Tasks.Task.CompletedTask;
         }
     }
 
@@ -121,7 +92,7 @@ public sealed class StatusBarViewModelTests
             services.AddSingleton(trackRepoMock.Object);
             services.AddSingleton(audioServiceMock.Object);
             services.AddSingleton(audioEngineMock.Object);
-            services.AddSingleton<IListeningStatsRepository>(new InMemoryListeningStatsRepositoryStub());
+            services.AddSingleton<IListeningStatsRepository>(new InMemoryListeningStatsRepository());
             services.AddSingleton(recentRepoMock.Object);
             services.AddSingleton(new Mock<IAudioTranscodeService>().Object);
             services.AddSingleton(libraryService);

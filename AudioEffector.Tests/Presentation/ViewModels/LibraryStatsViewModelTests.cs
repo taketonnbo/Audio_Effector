@@ -5,12 +5,14 @@ using System.Threading;
 using AudioEffector.Application.ApplicationServices;
 using AudioEffector.Application.Common;
 using AudioEffector.Domain.Entities;
+using AudioEffector.Domain.ReadModels;
 using AudioEffector.Domain.Enums;
 using AudioEffector.Domain.Repositories;
 using AudioEffector.Domain.ValueObjects;
 using AudioEffector.Presentation.Services;
 using AudioEffector.Presentation.ViewModels;
 using AudioEffector.Tests.Presentation.Helpers;
+using AudioEffector.Tests.TestDoubles;
 using Moq;
 using Xunit;
 
@@ -43,41 +45,6 @@ public sealed class LibraryStatsViewModelTests
             {
                 _pending.Dequeue().Invoke();
             }
-        }
-    }
-
-    private sealed class InMemoryListeningStatsRepository : IListeningStatsRepository
-    {
-        private ListeningStatsData _data;
-
-        public InMemoryListeningStatsRepository(ListeningStatsData? initialData = null)
-        {
-            _data = initialData?.Clone() ?? new ListeningStatsData();
-        }
-
-        public Task<TrackListeningStat?> GetTrackStatAsync(TrackId trackId, CancellationToken cancellationToken = default)
-            => Task.FromResult(_data.FindTrackStat(trackId)?.Clone());
-
-        public Task<IReadOnlyList<TrackListeningStat>> GetAllTrackStatsAsync(CancellationToken cancellationToken = default)
-            => Task.FromResult<IReadOnlyList<TrackListeningStat>>(_data.TrackStats.Select(s => s.Clone()).ToList());
-
-        public Task<IReadOnlyList<TrackPlayRecord>> GetPlayEventsAsync(CancellationToken cancellationToken = default)
-            => Task.FromResult<IReadOnlyList<TrackPlayRecord>>(_data.PlayEvents.ToList());
-
-        public Task<ListeningStatsData> GetSnapshotAsync(CancellationToken cancellationToken = default)
-            => Task.FromResult(_data.Clone());
-
-        public Task<TrackListeningStat> RecordPlaybackAsync(
-            TrackId trackId,
-            DateTime playedAt,
-            TimeSpan playedDuration,
-            CancellationToken cancellationToken = default)
-            => Task.FromResult(_data.RecordPlayback(trackId, playedAt, playedDuration).Clone());
-
-        public Task ClearAllAsync(CancellationToken cancellationToken = default)
-        {
-            _data = new ListeningStatsData();
-            return Task.CompletedTask;
         }
     }
 
@@ -147,7 +114,7 @@ public sealed class LibraryStatsViewModelTests
         Track t1 = CreateTrack("Song A", "Artist 1", "Album 1", @"C:\music\a.mp3", 180);
         Track t2 = CreateTrack("Song B", "Artist 2", "Album 2", @"C:\music\b.mp3", 240);
 
-        var data = new ListeningStatsData(
+        var data = new ListeningStatsSnapshot(
             Array.Empty<TrackListeningStat>(),
             [
                 TrackPlayRecord.FromTrack(t1, new DateTime(2026, 5, 12, 21, 0, 0)),
@@ -202,7 +169,7 @@ public sealed class LibraryStatsViewModelTests
         Track t1 = CreateTrack("Top 1", "Artist 1", "Album 1", @"C:\music\top1.mp3");
         Track t2 = CreateTrack("Top 2", "Artist 2", "Album 2", @"C:\music\top2.mp3");
 
-        var data = new ListeningStatsData(
+        var data = new ListeningStatsSnapshot(
             Array.Empty<TrackListeningStat>(),
             [
                 TrackPlayRecord.FromTrack(t1, now.AddHours(-3)),
@@ -280,7 +247,7 @@ public sealed class LibraryStatsViewModelTests
         Track t1 = CreateTrack("Track 1", "Aimer", "Midnight Sun", @"C:\music\ms1.flac");
         var album = new Album("Midnight Sun", "Aimer", 2014, new List<Track> { t1 });
 
-        var data = new ListeningStatsData(
+        var data = new ListeningStatsSnapshot(
             Array.Empty<TrackListeningStat>(),
             [TrackPlayRecord.FromTrack(t1, now.AddHours(-1))]);
 
@@ -412,7 +379,7 @@ public sealed class LibraryStatsViewModelTests
         Track existingTrack = CreateTrack("Existing", "Artist 1", "Album 1", @"C:\music\existing.mp3");
         Track removedTrack = CreateTrack("Removed", "Artist 2", "Album 2", @"C:\music\removed.mp3");
 
-        var mixedData = new ListeningStatsData(
+        var mixedData = new ListeningStatsSnapshot(
             Array.Empty<TrackListeningStat>(),
             [
                 TrackPlayRecord.FromTrack(existingTrack, now.AddHours(-2)),
@@ -472,7 +439,7 @@ public sealed class LibraryStatsViewModelTests
         var libraryAlbum = new Album("Greatest Hits", "Artist A", 2020, new List<Track> { libraryTrack });
         Track deletedArtistBTrack = CreateTrack("Hit B", "Artist B", "Greatest Hits", @"C:\music\b_hit.mp3");
 
-        var data = new ListeningStatsData(
+        var data = new ListeningStatsSnapshot(
             Array.Empty<TrackListeningStat>(),
             [TrackPlayRecord.FromTrack(deletedArtistBTrack, now.AddHours(-1))]);
 
@@ -518,7 +485,7 @@ public sealed class LibraryStatsViewModelTests
         Track t1 = CreateTrack("Track 1", "Artist 1", "Album 1", @"C:\music\t1.mp3");
         Track t2 = CreateTrack("Track 2", "Artist 2", "Album 2", @"C:\music\t2.mp3");
 
-        var data = new ListeningStatsData(
+        var data = new ListeningStatsSnapshot(
             Array.Empty<TrackListeningStat>(),
             [
                 TrackPlayRecord.FromTrack(t1, new DateTime(2026, 5, 1, 21, 0, 0)),
@@ -582,7 +549,7 @@ public sealed class LibraryStatsViewModelTests
         var now = new DateTime(2026, 5, 13, 18, 0, 0);
         Track t1 = CreateTrack("Reset Song", "Artist 1", "Album 1", @"C:\music\reset.mp3", 180);
 
-        var data = new ListeningStatsData(
+        var data = new ListeningStatsSnapshot(
             Array.Empty<TrackListeningStat>(),
             [TrackPlayRecord.FromTrack(t1, now.AddHours(-1))]);
 
@@ -643,7 +610,7 @@ public sealed class LibraryStatsViewModelTests
         // Arrange
         var now = new DateTime(2026, 5, 13, 18, 0, 0);
         Track t1 = CreateTrack("Lazy Stat Track", "Artist 1", "Album 1", @"C:\music\lazy_stat.mp3");
-        var data = new ListeningStatsData(
+        var data = new ListeningStatsSnapshot(
             Array.Empty<TrackListeningStat>(),
             [TrackPlayRecord.FromTrack(t1, now.AddMinutes(-10))]);
         var repo = new InMemoryListeningStatsRepository(data);
@@ -684,7 +651,7 @@ public sealed class LibraryStatsViewModelTests
         var now = new DateTime(2026, 5, 13, 18, 0, 0);
         Track t1 = CreateTrack("Top Song 1", "Artist 1", "Album 1", @"C:\music\top1.mp3");
         Track missingTrack = CreateTrack("Missing Song", "Artist X", "Album X", @"C:\music\missing.mp3");
-        var data = new ListeningStatsData(
+        var data = new ListeningStatsSnapshot(
             Array.Empty<TrackListeningStat>(),
             [TrackPlayRecord.FromTrack(t1, now.AddMinutes(-10))]);
         var repo = new InMemoryListeningStatsRepository(data);
@@ -732,7 +699,7 @@ public sealed class LibraryStatsViewModelTests
         // Arrange
         var now = new DateTime(2026, 5, 13, 18, 0, 0);
         Track t1 = CreateTrack("Top Song 1", "Artist 1", "Album 1", @"C:\music\top1.mp3");
-        var data = new ListeningStatsData(
+        var data = new ListeningStatsSnapshot(
             Array.Empty<TrackListeningStat>(),
             [TrackPlayRecord.FromTrack(t1, now.AddMinutes(-10))]);
         var repo = new InMemoryListeningStatsRepository(data);
@@ -790,7 +757,7 @@ public sealed class LibraryStatsViewModelTests
         Track t1 = CreateTrack("Song 1", "Artist A", "Album A", @"C:\music\a1.flac", 180);
         Track t2 = CreateTrack("Song 2", "Artist B", "Album B", @"C:\music\b1.flac", 240);
 
-        var data = new ListeningStatsData(
+        var data = new ListeningStatsSnapshot(
             Array.Empty<TrackListeningStat>(),
             [
                 // 土曜 21時台に 2 回
