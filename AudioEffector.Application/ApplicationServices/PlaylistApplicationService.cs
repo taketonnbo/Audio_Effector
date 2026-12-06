@@ -272,7 +272,8 @@ public class PlaylistApplicationService
         {
             (tracksById, tracksByPath) = await LoadTrackLookupsAsync(cancellationToken).ConfigureAwait(false);
         }
-        else if (hasTracks)
+
+        if (hasTracks)
         {
             foreach (Track track in tracks!)
             {
