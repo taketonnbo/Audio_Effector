@@ -1,12 +1,13 @@
 using System;
 using System.Collections.Generic;
+using AudioEffector.Domain.ValueObjects;
 
 namespace AudioEffector.Domain.Entities.DataTransfer;
 
 /// <summary>
-/// ポータブルデバイス（MTP）上のアルバムフォルダ情報を表すドメインエンティティ
+/// ポータブルデバイス（MTP / USB）上のアルバムフォルダ情報を表すドメインエンティティ
 /// </summary>
-public class DeviceAlbum : IEquatable<DeviceAlbum>
+public class DeviceAlbum : Entity<DevicePath>
 {
     private readonly List<DeviceTrack> _tracks = new();
 
@@ -21,9 +22,9 @@ public class DeviceAlbum : IEquatable<DeviceAlbum>
     public string Artist { get; private set; }
 
     /// <summary>
-    /// デバイス上のアルバムフォルダパス
+    /// デバイス上のアルバムフォルダパス（<see cref="Entity{TId}.Id"/> への委譲プロパティ）
     /// </summary>
-    public string Path { get; private set; }
+    public DevicePath Path => Id;
 
     /// <summary>
     /// アルバムに含まれるデバイストラック一覧（読み取り専用）
@@ -37,11 +38,11 @@ public class DeviceAlbum : IEquatable<DeviceAlbum>
     /// <param name="artist">アーティスト名</param>
     /// <param name="path">デバイス上のフォルダパス</param>
     /// <param name="tracks">初期収録トラック一覧（任意）</param>
-    public DeviceAlbum(string title, string artist, string path, IEnumerable<DeviceTrack>? tracks = null)
+    public DeviceAlbum(string title, string artist, DevicePath path, IEnumerable<DeviceTrack>? tracks = null)
+        : base(path)
     {
         Title = string.IsNullOrWhiteSpace(title) ? "Unknown Album" : title.Trim();
         Artist = string.IsNullOrWhiteSpace(artist) ? "Unknown Artist" : artist.Trim();
-        Path = path ?? string.Empty;
 
         if (tracks != null)
         {
@@ -59,12 +60,17 @@ public class DeviceAlbum : IEquatable<DeviceAlbum>
     }
 
     /// <summary>
-    /// デバイストラックを 1 件追加します
+    /// デバイストラックを 1 件追加します（同一パスのトラックが既に含まれる場合は重複追加しません）
     /// </summary>
     /// <param name="track">追加するデバイストラック</param>
     public void AddTrack(DeviceTrack track)
     {
         ArgumentNullException.ThrowIfNull(track);
+        if (_tracks.Contains(track))
+        {
+            return;
+        }
+
         _tracks.Add(track);
     }
 
@@ -93,47 +99,26 @@ public class DeviceAlbum : IEquatable<DeviceAlbum>
     }
 
     /// <summary>
-    /// アルバムに含まれるトラック一覧を指定された順序の新しい一覧で置き換えます
+    /// アルバムに含まれるトラック一覧を指定された順序の新しい一覧で置き換えます（重複トラックは先勝ちで除外）
     /// </summary>
     /// <param name="tracks">置き換え後のトラック一覧</param>
     public void ReplaceTracks(IEnumerable<DeviceTrack> tracks)
     {
         ArgumentNullException.ThrowIfNull(tracks);
         var nextTracks = new List<DeviceTrack>();
+        var seenPaths = new HashSet<DevicePath>();
         foreach (var track in tracks)
         {
             ArgumentNullException.ThrowIfNull(track);
-            nextTracks.Add(track);
+            if (seenPaths.Add(track.Path))
+            {
+                nextTracks.Add(track);
+            }
         }
 
         _tracks.Clear();
         _tracks.AddRange(nextTracks);
     }
-
-    /// <summary>
-    /// 同一性判定（フォルダパスで比較）
-    /// </summary>
-    /// <param name="other">比較対象のDeviceAlbum</param>
-    /// <returns>同一の場合はtrue、それ以外はfalse</returns>
-    public bool Equals(DeviceAlbum? other)
-    {
-        if (other is null) return false;
-        if (ReferenceEquals(this, other)) return true;
-        return string.Equals(Path, other.Path, StringComparison.OrdinalIgnoreCase);
-    }
-
-    /// <summary>
-    /// オブジェクト等価性判定
-    /// </summary>
-    /// <param name="obj">比較対象オブジェクト</param>
-    /// <returns>等価な場合はtrue</returns>
-    public override bool Equals(object? obj) => Equals(obj as DeviceAlbum);
-
-    /// <summary>
-    /// ハッシュコードを取得します
-    /// </summary>
-    /// <returns>ハッシュコード</returns>
-    public override int GetHashCode() => StringComparer.OrdinalIgnoreCase.GetHashCode(Path);
 
     /// <summary>
     /// 文字列形式に変換します

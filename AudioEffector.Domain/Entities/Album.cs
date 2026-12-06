@@ -6,55 +6,36 @@ using AudioEffector.Domain.ValueObjects;
 namespace AudioEffector.Domain.Entities;
 
 /// <summary>
-/// アルバム（所属する楽曲の集約）を表すドメインエンティティ
+/// アルバム（同一作品に属する楽曲群のまとめ）を表すドメインエンティティ。
+/// 独立した永続化リポジトリは持たず、<see cref="Track"/> 群から
+/// <see cref="Services.AlbumGroupingResolver"/> によって導出される読み取り寄りのドメインモデルです。
 /// </summary>
-public class Album : IEquatable<Album>
+public class Album : Entity<AlbumId>
 {
     private readonly List<Track> _tracks = new();
-    private string _title = string.Empty;
-    private string _artist = string.Empty;
+    private string _title;
+    private string _artist;
     private uint _year;
 
     /// <summary>
-    /// アルバムを一意に識別するID
+    /// アルバム名（<see cref="Title"/> プロパティの別名）
     /// </summary>
-    public AlbumId Id { get; }
-
-    /// <summary>
-    /// アルバム名（Titleプロパティの別名）
-    /// </summary>
-    public string Name
-    {
-        get => _title;
-        set => Title = value;
-    }
+    public string Name => _title;
 
     /// <summary>
     /// アルバムのタイトル
     /// </summary>
-    public string Title
-    {
-        get => _title;
-        set => _title = value ?? string.Empty;
-    }
+    public string Title => _title;
 
     /// <summary>
     /// アルバムアーティスト名
     /// </summary>
-    public string Artist
-    {
-        get => _artist;
-        set => _artist = value ?? string.Empty;
-    }
+    public string Artist => _artist;
 
     /// <summary>
     /// リリース年
     /// </summary>
-    public uint Year
-    {
-        get => _year;
-        set => _year = value;
-    }
+    public uint Year => _year;
 
     /// <summary>
     /// アルバムに含まれるトラックの読み取り専用コレクション
@@ -87,32 +68,24 @@ public class Album : IEquatable<Album>
     public bool ContainsLossless => _tracks.Any(t => t.IsLossless);
 
     /// <summary>
-    /// デフォルトコンストラクタ
-    /// </summary>
-    public Album()
-    {
-        Id = AlbumId.New();
-    }
-
-    /// <summary>
     /// アルバムエンティティを初期化します
     /// </summary>
     /// <param name="name">アルバム名</param>
     /// <param name="artist">アーティスト名</param>
     /// <param name="year">リリース年</param>
-    /// <param name="tracks">トラックコレクション</param>
+    /// <param name="tracks">トラックコレクション（重複トラックは先勝ちで除外）</param>
     /// <param name="id">アルバムID（未指定時は新規GUIDを採番）</param>
     public Album(string name, string artist, uint year = 0, IEnumerable<Track>? tracks = null, AlbumId? id = null)
+        : base(id ?? AlbumId.New())
     {
-        Id = id ?? AlbumId.New();
-        _title = string.IsNullOrWhiteSpace(name) ? "Unknown Album" : name.Trim();
-        _artist = string.IsNullOrWhiteSpace(artist) ? "Unknown Artist" : artist.Trim();
+        _title = NormalizeTitle(name);
+        _artist = NormalizeArtist(artist);
         _year = year;
         if (tracks is not null)
         {
             foreach (var track in tracks)
             {
-                if (track is not null)
+                if (track is not null && !_tracks.Contains(track))
                 {
                     _tracks.Add(track);
                 }
@@ -121,12 +94,30 @@ public class Album : IEquatable<Album>
     }
 
     /// <summary>
-    /// トラックを追加します
+    /// アルバムのメタデータ（タイトル・アーティスト・リリース年）を正規化して更新します
+    /// </summary>
+    /// <param name="title">新しいアルバムタイトル</param>
+    /// <param name="artist">新しいアルバムアーティスト名</param>
+    /// <param name="year">新しいリリース年</param>
+    public void UpdateMetadata(string title, string artist, uint year)
+    {
+        _title = NormalizeTitle(title);
+        _artist = NormalizeArtist(artist);
+        _year = year;
+    }
+
+    /// <summary>
+    /// トラックを追加します（同一 TrackId のトラックが既に含まれる場合は重複追加しません）
     /// </summary>
     /// <param name="track">追加対象のトラック</param>
     public void AddTrack(Track track)
     {
         ArgumentNullException.ThrowIfNull(track);
+        if (_tracks.Contains(track))
+        {
+            return;
+        }
+
         _tracks.Add(track);
     }
 
@@ -142,18 +133,25 @@ public class Album : IEquatable<Album>
     }
 
     /// <summary>
-    /// 収録トラック一覧を指定されたコレクションで一括置換します
+    /// 収録トラック一覧を指定されたコレクションで一括置換します（重複トラックは先勝ちで除外）
     /// </summary>
     /// <param name="tracks">新しい収録トラック一覧</param>
     public void ReplaceTracks(IEnumerable<Track> tracks)
     {
         ArgumentNullException.ThrowIfNull(tracks);
-        _tracks.Clear();
+        var nextTracks = new List<Track>();
+        var seenIds = new HashSet<TrackId>();
         foreach (var track in tracks)
         {
             ArgumentNullException.ThrowIfNull(track);
-            _tracks.Add(track);
+            if (seenIds.Add(track.Id))
+            {
+                nextTracks.Add(track);
+            }
         }
+
+        _tracks.Clear();
+        _tracks.AddRange(nextTracks);
     }
 
     /// <summary>
@@ -164,36 +162,15 @@ public class Album : IEquatable<Album>
         _tracks.Clear();
     }
 
-    #region Equality Members
-    /// <summary>
-    /// 指定されたアルバムと等価であるかを判定します
-    /// </summary>
-    /// <param name="other">比較対象のアルバム</param>
-    /// <returns>等価な場合はtrue、それ以外はfalse</returns>
-    public bool Equals(Album? other)
-    {
-        if (other is null) return false;
-        if (ReferenceEquals(this, other)) return true;
-        return Id.Equals(other.Id);
-    }
+    private static string NormalizeTitle(string? title) =>
+        string.IsNullOrWhiteSpace(title) ? "Unknown Album" : title.Trim();
 
-    /// <summary>
-    /// 指定されたオブジェクトと等価であるかを判定します
-    /// </summary>
-    /// <param name="obj">比較対象のオブジェクト</param>
-    /// <returns>等価な場合はtrue、それ以外はfalse</returns>
-    public override bool Equals(object? obj) => Equals(obj as Album);
-
-    /// <summary>
-    /// アルバムのハッシュコードを取得します
-    /// </summary>
-    /// <returns>ハッシュコード</returns>
-    public override int GetHashCode() => Id.GetHashCode();
+    private static string NormalizeArtist(string? artist) =>
+        string.IsNullOrWhiteSpace(artist) ? "Unknown Artist" : artist.Trim();
 
     /// <summary>
     /// アルバムの文字列表現を取得します
     /// </summary>
     /// <returns>アーティスト名とアルバム名およびトラック数</returns>
     public override string ToString() => $"{Artist} - {Name} ({TrackCount} tracks)";
-    #endregion
 }

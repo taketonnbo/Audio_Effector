@@ -3,7 +3,7 @@
 ## 1. 基本情報
 - **オブジェクト名**: アルバム
 - **英語名**: Album
-- **分類**: プライマリオブジェクト / コンテナオブジェクト
+- **分類**: プライマリオブジェクト / コンテナオブジェクト（`Track` 群から `AlbumGroupingResolver` によって導出される読み取り寄りのドメインモデル。独立リポジトリ非保持）
 - **責務**: 同一作品としてまとめられた楽曲群を集約し、音質フラグ・収録曲数・総再生時間・合計容量とともに音楽作品としてのまとまりを提供する。
 
 ## 2. コレクション / シングル構成
@@ -26,11 +26,11 @@ Domain 層の集約属性（`Album`）と、Presentation 層の表示・UI 状�
 
 | プロパティ名 | 型 | 説明 | コレクション表示 | 展開・詳細表示 |
 | :--- | :--- | :--- | :---: | :---: |
-| **Id** | `AlbumId` | アルバムを一意に識別する強型付け ID（`AlbumId.New()` で採番し所属トラックおよび `tracks.json` へ永続化。同一性判定 `Equals` / `GetHashCode` は `Id` 基準） | - | - |
-| **Title / Name** | `string` | アルバムタイトル名（`Name` は `Title` の別名。コンストラクタで空文字時は `"Unknown Album"` へ補完） | ○ | ○ |
-| **Artist** | `string` | アルバムアーティスト名（コンストラクタで空文字時は `"Unknown Artist"` へ補完） | ○ | ○ |
-| **Year** | `uint` | リリース年 | - | ○ |
-| **Tracks** | `IReadOnlyList<Track>` | 所属楽曲の読み取り専用コレクション（変更は `AddTrack` / `RemoveTrack` / `ReplaceTracks` / `ClearTracks` ドメインメソッド経由） | - | ○ (インライン展開/詳細) |
+| **Id** | `AlbumId` | アルバムを一意に識別する強型付け ID（`Entity<AlbumId>` 基底クラスを継承。`AlbumId.New()` で採番し所属トラックおよび `tracks.json` へ永続化。同一性判定 `Equals` / `GetHashCode` / `==` / `!=` は `Id` 基準） | - | - |
+| **Title / Name** | `string` | アルバムタイトル名（`Name` は `Title` の別名。読み取り専用・`public set` 禁止。コンストラクタおよび `UpdateMetadata` で空文字時は `"Unknown Album"` へ補完） | ○ | ○ |
+| **Artist** | `string` | アルバムアーティスト名（読み取り専用・`public set` 禁止。コンストラクタおよび `UpdateMetadata` で空文字時は `"Unknown Artist"` へ補完） | ○ | ○ |
+| **Year** | `uint` | リリース年（読み取り専用・更新は `UpdateMetadata` 経由） | - | ○ |
+| **Tracks** | `IReadOnlyList<Track>` | 所属楽曲の読み取り専用コレクション（変更は `AddTrack` / `RemoveTrack` / `ReplaceTracks` / `ClearTracks` ドメインメソッド経由。コンストラクタ・`AddTrack`・`ReplaceTracks` で同一 `TrackId` の重複混入を防止） | - | ○ (インライン展開/詳細) |
 | **TrackCount** | `int` | 収録楽曲数 | ○ (アーティスト画面等) | ○ (トレイヘッダー等) |
 | **TotalDuration** | `TimeSpan` | アルバム総再生時間 | - | ○ |
 | **TotalFileSizeBytes** | `long` | 所属トラックのファイルサイズ合計（バイト、`FileSizeBytes == null` は `0L` 扱い、データサイズソートに使用） | - | - |
@@ -64,6 +64,6 @@ Domain 層の集約属性（`Album`）と、Presentation 層の表示・UI 状�
 | **詳細情報画面の表示** | Show Details | グリッド右下情報ボタン、または右クリック「アルバム詳細情報を表示」 | 中央ワークスペースに `AlbumDetailView`（`ViewType.AlbumDetail`）を表示し、詳細メタデータと全収録曲を操作可能にする | 実装済み | `ShowAlbumInfoCommand` ([LibraryViewModel.cs](../../AudioEffector/Presentation/ViewModels/LibraryViewModel.cs)) / `AlbumDetailViewModel` |
 
 ## 5. 関連仕様・設計指針
-- **一意の `AlbumId` と同一性ルール（Issue #332）**: `Album` は `TrackId` / `PlaylistId` と同じ純粋な強型付け GUID（`AlbumId.New()`）を識別子として持ち、`Album.Equals` / `GetHashCode` は `Id` 基準で判定する。作品単位の集約（`AlbumGroupingResolver`：`Track.AlbumArtist` 優先、未設定コンピレーションは `"Various Artists"` フォールバック）により同一作品の全トラックへ共通の `AlbumId` を割り当てて `tracks.json` へ永続化することで、WPF 本体・MCP サーバ・再起動を跨いで一貫した ID 指定操作（`LibraryApplicationService.GetAlbumByIdAsync` 等）が可能となる。
+- **一意の `AlbumId` と導出ドメインモデルの位置づけ（#332, #867）**: `Album` は `Entity<AlbumId>` を継承し、`TrackId` / `PlaylistId` と同じ純粋な強型付け GUID（`AlbumId.New()`）を識別子として同一性判定・ハッシュ化を行う。独立した永続化リポジトリは持たず、`Track` 群から `AlbumGroupingResolver`（`Track.AlbumArtist` 優先、未設定コンピレーションは `"Various Artists"` フォールバック）によって導出される読み取り寄りのドメインモデルとして位置づけ、同一作品の全トラックへ共通の `AlbumId` を割り当てて `tracks.json` へ永続化することで、WPF 本体・MCP サーバ・再起動を跨いで一貫した ID 指定操作（`LibraryApplicationService.GetAlbumByIdAsync` 等）が可能となる。メタデータ更新は `UpdateMetadata` 経由で正規化し、`AddTrack` / `ReplaceTracks` で同一 `TrackId` の重複混入を防止する。
 - **アルバム詳細シングルビュー（実装済み）**: インライン展開に加え、選択アルバムの大判高精細アート・メタ情報・音質バッジ・クイックアクション・UI仮想化収録曲リストを中央ワークスペースで閲覧・操作できる詳細ビュー（[アルバム情報UI仕様書](../画面設計/アルバム情報/アルバム情報UI仕様書.md)）を提供する。
 - **リスト表示の展開トラック情報拡充（拡張構想）**: リスト表示で展開したトラック行への再生時間・アーティスト・お気に入り・トラック番号・音質バッジおよび追加日時等のさらなる拡充。

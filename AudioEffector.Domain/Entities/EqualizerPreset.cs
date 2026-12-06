@@ -8,7 +8,7 @@ namespace AudioEffector.Domain.Entities;
 /// <summary>
 /// イコライザーのプリセット（各周波数バンドのゲイン設定集約）を表すドメインエンティティ
 /// </summary>
-public class EqualizerPreset : IEquatable<EqualizerPreset>
+public class EqualizerPreset : Entity<EqualizerPresetId>
 {
     /// <summary>
     /// 10バンドEQの標準中心周波数（Hz）
@@ -16,11 +16,6 @@ public class EqualizerPreset : IEquatable<EqualizerPreset>
     public static readonly float[] STANDARD_10_BAND_FREQUENCIES = [31.25f, 62.5f, 125.0f, 250.0f, 500.0f, 1000.0f, 2000.0f, 4000.0f, 8000.0f, 16000.0f];
 
     private readonly List<FrequencyBand> _bands;
-
-    /// <summary>
-    /// 一意のイコライザープリセットID
-    /// </summary>
-    public EqualizerPresetId Id { get; }
 
     /// <summary>
     /// プリセット名
@@ -69,13 +64,8 @@ public class EqualizerPreset : IEquatable<EqualizerPreset>
     /// <param name="bands">周波数バンド設定コレクション</param>
     /// <param name="isCustom">カスタムプリセットフラグ</param>
     public EqualizerPreset(EqualizerPresetId id, string name, IEnumerable<FrequencyBand> bands, bool isCustom = false)
+        : base(ValidateId(id))
     {
-        if (id.Value == Guid.Empty)
-        {
-            throw new ArgumentException("EqualizerPresetIdに空のGUIDを指定することはできません", nameof(id));
-        }
-
-        Id = id;
         Name = string.IsNullOrWhiteSpace(name) ? "Flat" : name.Trim();
         ArgumentNullException.ThrowIfNull(bands);
 
@@ -152,30 +142,15 @@ public class EqualizerPreset : IEquatable<EqualizerPreset>
         return new EqualizerPreset(id ?? EqualizerPresetId.New(), name, bands, isCustom);
     }
 
-    /// <summary>
-    /// 同一性判定（EqualizerPresetIdで比較）
-    /// </summary>
-    /// <param name="other">比較対象のEqualizerPreset</param>
-    /// <returns>同一の場合はtrue、それ以外はfalse</returns>
-    public bool Equals(EqualizerPreset? other)
+    private static EqualizerPresetId ValidateId(EqualizerPresetId id)
     {
-        if (other is null) return false;
-        if (ReferenceEquals(this, other)) return true;
-        return Id.Equals(other.Id);
+        if (id.Value == Guid.Empty)
+        {
+            throw new ArgumentException("EqualizerPresetIdに空のGUIDを指定することはできません", nameof(id));
+        }
+
+        return id;
     }
-
-    /// <summary>
-    /// オブジェクト等価性判定
-    /// </summary>
-    /// <param name="obj">比較対象オブジェクト</param>
-    /// <returns>等価な場合はtrue</returns>
-    public override bool Equals(object? obj) => Equals(obj as EqualizerPreset);
-
-    /// <summary>
-    /// ハッシュコードを取得します
-    /// </summary>
-    /// <returns>ハッシュコード</returns>
-    public override int GetHashCode() => Id.GetHashCode();
 
     /// <summary>
     /// 文字列形式に変換します

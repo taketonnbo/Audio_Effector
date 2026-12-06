@@ -30,7 +30,7 @@ Domain 層の純粋なエンティティ属性（`Track`）と、Presentation �
 
 | プロパティ名 | 型 | 説明 | コレクション表示 | シングル表示 |
 | :--- | :--- | :--- | :---: | :---: |
-| **Id** | `TrackId` | 楽曲の一意識別子（エンティティの同一性判定 `Equals` / `GetHashCode` は `TrackId` のみで行う。多段照合によりファイル移動・リネーム・フォルダ切替後も維持） | - | - |
+| **Id** | `TrackId` | 楽曲の一意識別子（`Entity<TrackId>` 基底クラスを継承し、実型一致＋`TrackId` のみで同一性判定 `Equals` / `GetHashCode` / `==` / `!=` を行う。多段照合によりファイル移動・リネーム・フォルダ切替後も維持） | - | - |
 | **AlbumId** | `AlbumId` | 所属アルバムの一意識別子（`AlbumId.New()` ベースで作品単位に割り当て・`tracks.json` へ永続化） | - | - |
 | **ContentHash** | `AudioContentHash?` | 音声コンテンツの高速パーシャルハッシュ（SHA-256 64文字16進文字列。ID3v2/ID3v1 タグ領域を除外した音声データ領域の中央 64KB × 3 チャンクから算出、ファイル移動・リネーム時の同一性照合に利用） | - | - |
 | **IsAvailable** | `bool` | 現在ライブラリ上に実在し再生可能かどうか（別フォルダ切替・一時消失時は `false` でオフライン保持し、再出現・移動時に復帰） | - | - |
@@ -72,8 +72,8 @@ Domain 層の純粋なエンティティ属性（`Track`）と、Presentation �
   - ライブラリ再スキャン時に実ファイルが見つからない楽曲や別フォルダへ切り替えた楽曲は即座に破棄せず、`MarkUnavailable()` で `IsAvailable = false` のオフライン状態へ遷移させてお気に入り・プレイリスト・タグ・統計の参照を維持します。
   - 同一ファイルの再出現や移動・リネームを検知した場合は、`Relocate(AudioPath)`（ファイルパス更新＋`MarkAvailable()`）または `MarkAvailable()` で `IsAvailable = true` へ復帰します。
 - **不変条件・デフォルト補完**:
-  - コンストラクタで `Title` が空の場合は `filePath.FileName`、`Artist` が空の場合は `"Unknown Artist"`、`Album` が空の場合は `"Unknown Album"`、`Format` が空の場合は `"Unknown"` へ補完します。
-  - `Duration < TimeSpan.Zero` は `TimeSpan.Zero` へ、`Bitrate` / `SampleRate` / `BitsPerSample` / `FileSizeBytes` の負値は `0` へクランプします。
+  - 21 引数コンストラクタで `Title` が空の場合は `filePath.FileName`、`Artist` が空の場合は `"Unknown Artist"`、`Album` が空の場合は `"Unknown Album"`、`Format` が空の場合は `"Unknown"` へ補完します（引数なし `Track()` は既定値初期化・テスト用オブジェクト初期化子向けであり、プロダクションコードでは正規化付きコンストラクタを使用）。
+  - 21 引数コンストラクタおよび `init` プロパティの双方で、`Duration < TimeSpan.Zero` は `TimeSpan.Zero` へ、`Bitrate` / `SampleRate` / `BitsPerSample` / `FileSizeBytes` の負値は `0` へ一貫してクランプします（#867）。
   - メタデータ一括更新は `UpdateMetadata` / `UpdateCatalogMetadata` / `UpdateAudioQuality` / `SyncMetadataFrom` のドメインメソッド経由で行います。
 
 ## 4. アクション（操作）定義

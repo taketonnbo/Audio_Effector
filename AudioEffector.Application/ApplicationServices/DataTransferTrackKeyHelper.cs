@@ -565,7 +565,9 @@ internal static class DataTransferTrackKeyHelper
         List<Track>? tracksNeedingResolution = null;
         foreach (var album in albums)
         {
-            if (string.IsNullOrWhiteSpace(album.Artist) && album.Tracks != null && album.Tracks.Count > 0)
+            if (IsUnsetAlbumArtist(album.Artist)
+                && album.Tracks != null
+                && album.Tracks.Count > 0)
             {
                 tracksNeedingResolution ??= new List<Track>();
                 tracksNeedingResolution.AddRange(album.Tracks);
@@ -631,7 +633,7 @@ internal static class DataTransferTrackKeyHelper
                 continue;
             }
 
-            if (!string.IsNullOrWhiteSpace(album.Artist) && !string.IsNullOrWhiteSpace(album.Title))
+            if (!IsUnsetAlbumArtist(album.Artist) && !IsUnsetAlbumTitle(album.Title))
             {
                 RegisterAlbumModes(album.Artist.Trim(), album.Title.Trim(), album);
                 continue;
@@ -790,12 +792,17 @@ internal static class DataTransferTrackKeyHelper
     /// <returns>実効アルバム名</returns>
     internal static string ResolveEffectiveDestinationAlbum(Track track, string? representativeAlbum)
     {
-        if (!string.IsNullOrWhiteSpace(representativeAlbum))
+        if (!IsUnsetAlbumTitle(representativeAlbum))
         {
-            return representativeAlbum.Trim();
+            return representativeAlbum!.Trim();
         }
 
-        return track.Album;
+        if (!string.IsNullOrWhiteSpace(track.Album))
+        {
+            return track.Album.Trim();
+        }
+
+        return string.IsNullOrWhiteSpace(representativeAlbum) ? string.Empty : representativeAlbum.Trim();
     }
 
     private static string ResolveAlbumRepresentativeArtist(
@@ -803,7 +810,7 @@ internal static class DataTransferTrackKeyHelper
         Track track,
         IReadOnlyDictionary<TrackId, ResolvedAlbumIdentity>? fallbackIdentities)
     {
-        if (!string.IsNullOrWhiteSpace(album.Artist))
+        if (!IsUnsetAlbumArtist(album.Artist))
         {
             return album.Artist.Trim();
         }
@@ -815,6 +822,14 @@ internal static class DataTransferTrackKeyHelper
 
         return ResolveEffectiveDestinationArtist(track, representativeArtist: null);
     }
+
+    private static bool IsUnsetAlbumArtist(string? artist) =>
+        string.IsNullOrWhiteSpace(artist)
+        || string.Equals(artist.Trim(), "Unknown Artist", StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsUnsetAlbumTitle(string? title) =>
+        string.IsNullOrWhiteSpace(title)
+        || string.Equals(title.Trim(), "Unknown Album", StringComparison.OrdinalIgnoreCase);
 
     private static List<TrackCandidateDirectory> BuildClassifiedTrackCandidateDirectories(
         Track track,

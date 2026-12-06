@@ -2996,12 +2996,7 @@ public sealed class DeviceBrowserViewModelTests
         // 1. Artist/Title が確定済みの複数トラックアルバム（前後空白付きプロパティでショートカット側の Trim() を直接検証）
         var confirmedTrack1 = new TrackItemViewModel(new Track { Title = "Track 1", Artist = "Performer X", AlbumArtist = "A_B", Album = "Album_1", FilePath = @"C:\Music\confirmed\01.mp3" });
         var confirmedTrack2 = new TrackItemViewModel(new Track { Title = "Track 2", Artist = "Performer Y", AlbumArtist = "A_B", Album = "Album_1", FilePath = @"C:\Music\confirmed\02.mp3" });
-        var confirmedDomainAlbum = new Album
-        {
-            Title = "  Album_1  ",
-            Artist = "  A_B  ",
-            Year = 2026
-        };
+        var confirmedDomainAlbum = new Album("  Album_1  ", "  A_B  ", 2026);
         confirmedDomainAlbum.ReplaceTracks([confirmedTrack1.Model, confirmedTrack2.Model]);
         var confirmedMap = new Dictionary<AudioEffector.Domain.ValueObjects.TrackId, TrackItemViewModel>
         {
@@ -3017,12 +3012,7 @@ public sealed class DeviceBrowserViewModelTests
         // 3. Album.Artist / Album.Title が空白で fallbackIdentities / Track フォールバック経路を通るアルバム
         var fallbackTrack1 = new TrackItemViewModel(new Track { Title = "Fallback 1", Artist = "AB", AlbumArtist = "AB", Album = "Album1", FilePath = @"C:\Music\fallback\01.mp3" });
         var fallbackTrack2 = new TrackItemViewModel(new Track { Title = "Fallback 2", Artist = "AB", AlbumArtist = "AB", Album = "Album1", FilePath = @"C:\Music\fallback\02.mp3" });
-        var fallbackDomainAlbum = new Album
-        {
-            Title = "   ",
-            Artist = "",
-            Year = 2026
-        };
+        var fallbackDomainAlbum = new Album("   ", "", 2026);
         fallbackDomainAlbum.ReplaceTracks([fallbackTrack1.Model, fallbackTrack2.Model]);
         var fallbackMap = new Dictionary<AudioEffector.Domain.ValueObjects.TrackId, TrackItemViewModel>
         {

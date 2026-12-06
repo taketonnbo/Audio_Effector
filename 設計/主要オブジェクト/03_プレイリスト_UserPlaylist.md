@@ -23,7 +23,7 @@ Domain 層の集約属性（`UserPlaylist`）と、Presentation 層のサムネ�
 
 | プロパティ名 | 型 | 説明 | 左ペイン一覧 | 右ペイン詳細 |
 | :--- | :--- | :--- | :---: | :---: |
-| **Id** | `PlaylistId` | プレイリストの一意識別子（同一性判定 `Equals` / `GetHashCode` の基準） | - | - |
+| **Id** | `PlaylistId` | プレイリストの一意識別子（`Entity<PlaylistId>` 基底クラスを継承し、実型一致＋`Id` 基準で `Equals` / `GetHashCode` / `==` / `!=` を判定） | - | - |
 | **Name** | `string` | プレイリストのタイトル（コンストラクタで空文字時は `"New Playlist"` へ補完） | ○ | ○ |
 | **TrackIds** | `IReadOnlyList<TrackId>` | 登録楽曲の `TrackId` 一覧（順序保持・`playlists.json` の唯一の正本参照。楽曲移動後も `ITrackRepository` 経由で最新パスへ解決） | - | ○ (全曲リスト解決用) |
 | **TrackCount** | `int` | 登録曲数（`TrackIds.Count`） | ○ | ○ |

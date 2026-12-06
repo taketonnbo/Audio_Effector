@@ -100,17 +100,19 @@ classDiagram
     }
 
     class DeviceAlbum {
+        +DevicePath Id
+        +DevicePath Path
         +string Title
         +string Artist
-        +string Path
         +IReadOnlyList~DeviceTrack~ Tracks
     }
 
     class DeviceTrack {
+        +DevicePath Id
+        +DevicePath Path
         +string Title
         +string Artist
         +string Album
-        +string Path
         +long FileSizeBytes
     }
 
@@ -131,8 +133,8 @@ classDiagram
 
 ## 3. レイヤー分離方針と関連永続化集約
 
-### 3.1 Domain エンティティと Presentation `ItemViewModel` の分離（`#811` / `#813`）
-- **Domain 層（`AudioEffector.Domain/Entities/`）**: WPF 型・`INotifyPropertyChanged`・UI 一時状態（選択状態・展開状態・再生中フラグ・デバイス転送済みフラグ）・表示文字列整形を持たない純粋なドメインモデルとして設計しています。
+### 3.1 Domain エンティティ基盤と Presentation `ItemViewModel` の分離（`#811` / `#813` / `#867`）
+- **Domain 層（`AudioEffector.Domain/Entities/`）**: 識別子を持つ全ドメインエンティティ（`Track`, `Album`, `UserPlaylist`, `EqualizerPreset`, `TrackListeningStat`, `DeviceAlbum`, `DeviceTrack`）は抽象基底クラス `Entity<TId>` を継承し、実型一致＋`Id` 等価による同一性判定・ハッシュ計算を統一しています（`DeviceAlbum` / `DeviceTrack` は `DevicePath` 値オブジェクト、`Album` は `Track` 群から `AlbumGroupingResolver` で導出される独立リポジトリ非保持のモデル）。WPF 型・`INotifyPropertyChanged`・UI 一時状態（選択状態・展開状態・再生中フラグ・デバイス転送済みフラグ）・表示文字列整形を持たない純粋なドメインモデルとして設計しています。
 - **Presentation 層（`AudioEffector/Presentation/ViewModels/`）**:
   - `TrackItemViewModel` / `TrackDisplayFormatter`: `Track` をラップし、`DurationString` / `QualityLabel` / `QualityInfo` の表示整形と、`IsPlaying` / `IsSelected` / `IsOnDevice` の UI 状態を管理します。
   - `AlbumItemViewModel`: `Album` をラップし、`RepresentativeTrackFilePath`・`IsTracksExpanded`・`IsSelected`・`IsOnDevice`（配下 `TrackItemViewModel` との弱参照イベントによる親子連動）を管理します。

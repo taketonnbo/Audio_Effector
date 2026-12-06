@@ -341,9 +341,7 @@ public sealed class TrackAlbumPlaylistItemViewModelTests
         sut.Tracks.CollectionChanged += (_, _) => tracksCollectionChangedCount++;
 
         // Act
-        album.Title = "New Title";
-        album.Artist = "New Artist";
-        album.Year = 2026;
+        album.UpdateMetadata("New Title", "New Artist", 2026);
         sut.NotifyMetadataPropertiesChanged();
 
         // Assert

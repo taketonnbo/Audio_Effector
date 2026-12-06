@@ -23,7 +23,7 @@
 
 | プロパティ名 | 型 | 説明 | 表示箇所 |
 | :--- | :--- | :--- | :---: |
-| **Id** | `EqualizerPresetId` | プリセットを一意に識別する強型付け GUID 識別子（リネーム後も同一性を維持、同一性判定 `Equals` / `GetHashCode` の基準） | 内部ドメインモデル・永続化 DTO |
+| **Id** | `EqualizerPresetId` | プリセットを一意に識別する強型付け GUID 識別子（`Entity<EqualizerPresetId>` 基底クラスを継承。リネーム後も同一性を維持し、実型一致＋`Id` 基準で `Equals` / `GetHashCode` / `==` / `!=` を判定） | 内部ドメインモデル・永続化 DTO |
 | **Name** | `string` | プリセット名称（例: `Flat`, `Rock`, `Pop`, ユーザー保存名。`Rename` メソッドで変更） | プリセット選択コンボボックス |
 | **Bands** | `IReadOnlyList<FrequencyBand>` | 10バンドの周波数と `Gain` 値オブジェクトのリスト（`UpdateBandGain` メソッドで更新） | 10バンドスライダー / 周波数カーブ |
 | **BandCount** | `int` | 周波数バンド数（`Bands.Count`） | 内部ドメインモデル |

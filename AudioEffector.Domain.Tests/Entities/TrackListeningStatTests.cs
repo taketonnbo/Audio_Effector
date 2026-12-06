@@ -163,4 +163,36 @@ public sealed class TrackListeningStatTests
         Assert.Throws<NotSupportedException>(() => ((System.Collections.Generic.ICollection<TrackListeningStat>)sut.TrackStats).Clear());
         Assert.Throws<NotSupportedException>(() => ((System.Collections.Generic.ICollection<TrackPlayEvent>)sut.PlayEvents).Clear());
     }
+
+    /// <summary>
+    /// TrackListeningStat が Entity&lt;TrackId&gt; ベースの同一性判定・ハッシュコード一致（Clone 含む）を満たすことを検証します。
+    /// </summary>
+    [Fact]
+    public void EqualsおよびGetHashCode_同一TrackIdの別インスタンスやClone後_等価かつ同一ハッシュとなること()
+    {
+        // Arrange
+        var sharedId = AudioEffector.Domain.ValueObjects.TrackId.New();
+        var original = new TrackListeningStat(sharedId, playCount: 3, totalListeningDuration: TimeSpan.FromMinutes(9));
+        var cloned = original.Clone();
+        var differentCountSameId = new TrackListeningStat(sharedId, playCount: 10);
+        var otherId = new TrackListeningStat(AudioEffector.Domain.ValueObjects.TrackId.New(), playCount: 3);
+
+        // Act
+        var set = new System.Collections.Generic.HashSet<TrackListeningStat> { original, cloned, differentCountSameId, otherId };
+
+        // Assert
+        Assert.Equal(sharedId, original.Id);
+        Assert.Equal(sharedId, original.TrackId);
+        Assert.True(original.Equals(cloned));
+        Assert.True(original.Equals((object)cloned));
+        Assert.True(original == cloned);
+        Assert.False(original != cloned);
+        Assert.Equal(original.GetHashCode(), cloned.GetHashCode());
+        Assert.True(original.Equals(differentCountSameId));
+        Assert.Equal(original.GetHashCode(), differentCountSameId.GetHashCode());
+        Assert.False(original.Equals(otherId));
+        Assert.False(original == otherId);
+        Assert.True(original != otherId);
+        Assert.Equal(2, set.Count);
+    }
 }

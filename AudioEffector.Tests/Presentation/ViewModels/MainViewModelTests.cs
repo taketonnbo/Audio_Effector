@@ -1031,9 +1031,9 @@ public sealed class MainViewModelTests
             using var sut = new MainViewModel();
             var album1Track = new Track { FilePath = @"C:\Music\Album1\01.flac", Title = "Track 1", Album = "Album 1", Artist = "Artist 1" };
             var album2Track = new Track { FilePath = @"C:\Music\Album2\01.flac", Title = "Track 2", Album = "Album 2", Artist = "Artist 2" };
-            var album1 = new Album { Title = "Album 1", Artist = "Artist 1" };
+            var album1 = new Album("Album 1", "Artist 1");
             album1.AddTrack(album1Track);
-            var album2 = new Album { Title = "Album 2", Artist = "Artist 2" };
+            var album2 = new Album("Album 2", "Artist 2");
             album2.AddTrack(album2Track);
 
             sut.Albums.Add(album1);
@@ -1122,9 +1122,9 @@ public sealed class MainViewModelTests
             using var sut = new MainViewModel();
             var album1Track = new Track { FilePath = @"C:\Music\Album1\01.flac", Title = "Track 1", Album = "Album 1", Artist = "Artist 1" };
             var album2Track = new Track { FilePath = @"C:\Music\Album2\01.flac", Title = "Track 2", Album = "Album 2", Artist = "Artist 2" };
-            var album1 = new Album { Title = "Album 1", Artist = "Artist 1" };
+            var album1 = new Album("Album 1", "Artist 1");
             album1.AddTrack(album1Track);
-            var album2 = new Album { Title = "Album 2", Artist = "Artist 2" };
+            var album2 = new Album("Album 2", "Artist 2");
             album2.AddTrack(album2Track);
 
             sut.Albums.Add(album1);
@@ -2396,7 +2396,7 @@ public sealed class MainViewModelTests
         {
             App.ServiceProvider = provider;
             using var sut = new MainViewModel();
-            var album = new Album { Title = "Test Symphony", Artist = "Test Orchestra" };
+            var album = new Album("Test Symphony", "Test Orchestra");
             sut.Albums.Add(album);
 
             // Act 1: アルバム詳細へ遷移

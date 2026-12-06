@@ -4,6 +4,7 @@ using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Linq;
 using AudioEffector.Domain.Entities.DataTransfer;
+using AudioEffector.Domain.ValueObjects;
 using Xunit;
 
 namespace AudioEffector.Domain.Tests.Entities.DataTransfer;
@@ -44,7 +45,8 @@ public sealed class DeviceAlbumTests
         // Assert
         Assert.Equal("Unknown Album", album.Title);
         Assert.Equal("Unknown Artist", album.Artist);
-        Assert.Equal(@"\Music\Album", album.Path);
+        Assert.Equal(DevicePath.Create(@"\Music\Album"), album.Path);
+        Assert.Equal(typeof(DevicePath), typeof(DeviceAlbum).GetProperty(nameof(DeviceAlbum.Path))?.PropertyType);
         Assert.Single(album.Tracks);
         Assert.Same(track, album.Tracks[0]);
     }
@@ -117,5 +119,36 @@ public sealed class DeviceAlbumTests
         Assert.Equal(left.GetHashCode(), right.GetHashCode());
         Assert.False(left.Equals(other));
         Assert.False(left.Equals(null));
+    }
+
+    /// <summary>
+    /// AddTrack および ReplaceTracks で大文字・小文字違いを含む同一 DevicePath のトラックが重複排除されることを検証します。
+    /// </summary>
+    [Fact]
+    public void 重複トラック防止_AddTrackとReplaceTracks_大文字小文字違いの同一パスが排除されること()
+    {
+        // Arrange
+        var album = new DeviceAlbum("Album A", "Artist A", @"\Music\Album A");
+        var track1 = new DeviceTrack("01.mp3", "Artist A", "Album A", @"\Music\Album A\01.mp3");
+        var track1Duplicate = new DeviceTrack("01.MP3", "Artist A", "Album A", @"\music\album a\01.MP3");
+        var track2 = new DeviceTrack("02.mp3", "Artist A", "Album A", @"\Music\Album A\02.mp3");
+
+        // Act 1: AddTrack
+        album.AddTrack(track1);
+        album.AddTrack(track1Duplicate);
+        album.AddTrack(track2);
+
+        // Assert 1
+        Assert.Equal(2, album.Tracks.Count);
+        Assert.Same(track1, album.Tracks[0]);
+        Assert.Same(track2, album.Tracks[1]);
+
+        // Act 2: ReplaceTracks
+        album.ReplaceTracks([track2, track1Duplicate, track1]);
+
+        // Assert 2
+        Assert.Equal(2, album.Tracks.Count);
+        Assert.Same(track2, album.Tracks[0]);
+        Assert.Same(track1Duplicate, album.Tracks[1]);
     }
 }

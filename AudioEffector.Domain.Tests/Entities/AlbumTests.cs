@@ -61,11 +61,14 @@ public sealed class AlbumTests
         var sut = new Album("Discovery", "Daft Punk", 2001, null, explicitId);
 
         // Act
-        sut.Title = "Discovery (Remastered)";
-        sut.Artist = "Daft Punk (JP)";
+        sut.UpdateMetadata("Discovery (Remastered)", "Daft Punk (JP)", 2021);
 
         // Assert
         Assert.Equal(explicitId, sut.Id);
+        Assert.Equal("Discovery (Remastered)", sut.Title);
+        Assert.Equal("Discovery (Remastered)", sut.Name);
+        Assert.Equal("Daft Punk (JP)", sut.Artist);
+        Assert.Equal(2021u, sut.Year);
     }
 
     /// <summary>
@@ -148,5 +151,64 @@ public sealed class AlbumTests
         // Assert
         Assert.Equal(0L, emptyTotal);
         Assert.Equal(35_500_000L, mixedTotal);
+    }
+
+    /// <summary>
+    /// Title・Name・Artist・Year に public set が存在せず、UpdateMetadata 経由でのみ正規化付き更新ができることを検証します。
+    /// </summary>
+    [Fact]
+    public void カプセル化_メタデータプロパティにpublicセッターがなくUpdateMetadataで正規化されること()
+    {
+        // Arrange
+        var type = typeof(Album);
+        var sut = new Album("Initial", "Initial Artist", 2020);
+
+        // Act
+        sut.UpdateMetadata("   ", "  New Artist  ", 2026);
+
+        // Assert
+        Assert.Null(type.GetProperty(nameof(Album.Title))?.SetMethod);
+        Assert.Null(type.GetProperty(nameof(Album.Name))?.SetMethod);
+        Assert.Null(type.GetProperty(nameof(Album.Artist))?.SetMethod);
+        Assert.Null(type.GetProperty(nameof(Album.Year))?.SetMethod);
+        Assert.Equal("Unknown Album", sut.Title);
+        Assert.Equal("Unknown Album", sut.Name);
+        Assert.Equal("New Artist", sut.Artist);
+        Assert.Equal(2026u, sut.Year);
+    }
+
+    /// <summary>
+    /// コンストラクタ・AddTrack・ReplaceTracks で同一 TrackId の重複トラックが先勝ちで排除されることを検証します。
+    /// </summary>
+    [Fact]
+    public void 重複トラック防止_コンストラクタとAddTrackとReplaceTracks_同一TrackIdの重複が排除されること()
+    {
+        // Arrange
+        var sharedId = TrackId.New();
+        var track1 = new Track(sharedId, AudioPath.Create(@"C:\Music\01.flac"), "Track 1", "Artist", "Album", TimeSpan.FromMinutes(3));
+        var track1Duplicate = new Track(sharedId, AudioPath.Create(@"C:\Music\01_copy.flac"), "Track 1 Copy", "Artist", "Album", TimeSpan.FromMinutes(3));
+        var track2 = new Track(TrackId.New(), AudioPath.Create(@"C:\Music\02.flac"), "Track 2", "Artist", "Album", TimeSpan.FromMinutes(4));
+
+        // Act 1: コンストラクタ
+        var sut = new Album("Album A", "Artist A", 2026, [track1, track1Duplicate, track2]);
+
+        // Assert 1
+        Assert.Equal(2, sut.TrackCount);
+        Assert.Same(track1, sut.Tracks[0]);
+        Assert.Same(track2, sut.Tracks[1]);
+
+        // Act 2: AddTrack（重複追加）
+        sut.AddTrack(track1Duplicate);
+
+        // Assert 2
+        Assert.Equal(2, sut.TrackCount);
+
+        // Act 3: ReplaceTracks（重複混在）
+        sut.ReplaceTracks([track2, track1Duplicate, track2, track1]);
+
+        // Assert 3
+        Assert.Equal(2, sut.TrackCount);
+        Assert.Same(track2, sut.Tracks[0]);
+        Assert.Same(track1Duplicate, sut.Tracks[1]);
     }
 }
