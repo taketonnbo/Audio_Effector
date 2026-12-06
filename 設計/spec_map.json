@@ -207,6 +207,9 @@
         "AudioEffector.Infrastructure/**/*Favorite*",
         "AudioEffector.Domain/Entities/Track.cs",
         "AudioEffector.Domain/Entities/Album.cs",
+        "AudioEffector.Domain/Services/AlbumGroupingResolver.cs",
+        "AudioEffector.Domain/Services/AudioQualityClassifier.cs",
+        "AudioEffector.Domain/Services/TrackIdentityResolver.cs",
         "AudioEffector.Domain/Repositories/ITrackRepository.cs",
         "AudioEffector.Infrastructure/Repository/JsonTrackRepository.cs",
         "AudioEffector.Infrastructure/Library/**"
@@ -315,6 +318,7 @@
       "code_patterns": [
         "AudioEffector.Domain/**/*PlayQueue*",
         "AudioEffector.Domain/**/*Playback*",
+        "AudioEffector.Domain/**/*Shuffle*",
         "AudioEffector.Application/**/*AudioService*",
         "AudioEffector.Application/**/*AudioApplicationService*",
         "AudioEffector.Application/**/*NextTrackResult*",
@@ -544,6 +548,7 @@
       "related_specs": [
         "設計/画面設計/設定/設定UI仕様書.md",
         "設計/ユースケース/06_設定・カスタマイズ.md",
+        "設計/主要オブジェクト/08_アプリ設定_AppSettings.md",
         "設計/詳細設計/アーキテクチャ/ドメイン層詳細設計書.md",
         "設計/詳細設計/アーキテクチャ/アプリケーション層詳細設計書.md",
         "設計/詳細設計/アーキテクチャ/インフラストラクチャ層詳細設計書.md",
@@ -667,6 +672,7 @@
         "AudioEffector.Application/Common/**",
         "AudioEffector.Application/Events/**",
         "AudioEffector.Application/Ports/**",
+        "AudioEffector.Application/Settings/**",
         "AudioEffector.Domain/Enums/**",
         "AudioEffector.Domain/ValueObjects/**",
         "AudioEffector.Domain/ReadModels/**",
@@ -753,6 +759,7 @@
       ],
       "related_specs": [
         "設計/画面設計/歌詞表示/歌詞表示UI仕様書.md",
+        "設計/主要オブジェクト/09_歌詞ドキュメント_LyricsDocument.md",
         "設計/ユースケース/01_楽曲再生・再生制御.md",
         "設計/ユースケース/07_歌詞表示・LRC自動生成.md",
         "設計/詳細設計/アーキテクチャ/ドメイン層詳細設計書.md",
@@ -833,6 +840,7 @@
       ],
       "related_specs": [
         "設計/機能仕様/リスニング統計ダッシュボード.md",
+        "設計/主要オブジェクト/07_リスニング統計_TrackListeningStat.md",
         "設計/画面設計/最近再生した曲/最近再生した曲UI仕様書.md",
         "設計/ユースケース/09_リスニング統計・ライブラリ全体統計.md",
         "設計/詳細設計/アーキテクチャ/ドメイン層詳細設計書.md",
@@ -1043,6 +1051,36 @@
       ]
     },
     {
+      "id": "domain-entity-listening-stat",
+      "name": "主要オブジェクト: リスニング統計 (TrackListeningStat)",
+      "code_patterns": [
+        "AudioEffector.Domain/Entities/TrackListeningStat.cs"
+      ],
+      "primary_specs": [
+        "設計/主要オブジェクト/07_リスニング統計_TrackListeningStat.md",
+        "設計/詳細設計/アーキテクチャ/ドメイン層詳細設計書.md"
+      ],
+      "related_specs": [
+        "設計/主要オブジェクト/index.md",
+        "設計/ユースケース/09_リスニング統計・ライブラリ全体統計.md"
+      ]
+    },
+    {
+      "id": "domain-entity-app-settings",
+      "name": "主要オブジェクト: アプリ設定 (AppSettings)",
+      "code_patterns": [
+        "AudioEffector.Domain/Entities/AppSettings.cs"
+      ],
+      "primary_specs": [
+        "設計/主要オブジェクト/08_アプリ設定_AppSettings.md",
+        "設計/詳細設計/アーキテクチャ/ドメイン層詳細設計書.md"
+      ],
+      "related_specs": [
+        "設計/主要オブジェクト/index.md",
+        "設計/ユースケース/06_設定・カスタマイズ.md"
+      ]
+    },
+    {
       "id": "domain-entities-catchall",
       "name": "ドメインエンティティ全般・新規主要オブジェクト追加検知",
       "code_patterns": [
@@ -1054,7 +1092,9 @@
         "AudioEffector.Domain/Entities/UserPlaylist.cs",
         "AudioEffector.Domain/Entities/EqualizerPreset.cs",
         "AudioEffector.Domain/Entities/DataTransfer/DeviceAlbum.cs",
-        "AudioEffector.Domain/Entities/DataTransfer/DeviceTrack.cs"
+        "AudioEffector.Domain/Entities/DataTransfer/DeviceTrack.cs",
+        "AudioEffector.Domain/Entities/TrackListeningStat.cs",
+        "AudioEffector.Domain/Entities/AppSettings.cs"
       ],
       "primary_specs": [
         "設計/主要オブジェクト/index.md",
