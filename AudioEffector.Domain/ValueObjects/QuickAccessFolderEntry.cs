@@ -1,31 +1,48 @@
-using AudioEffector.Domain.ValueObjects;
-
-namespace AudioEffector.Domain.Entities;
+namespace AudioEffector.Domain.ValueObjects;
 
 /// <summary>
-/// フォルダ管理画面のクイックアクセスに登録されるフォルダエントリ
+/// フォルダ管理画面のクイックアクセスに登録されるフォルダエントリを表す不変の値オブジェクト
 /// </summary>
-public class QuickAccessFolderEntry
+public sealed record QuickAccessFolderEntry
 {
+    private readonly string _name = string.Empty;
+    private readonly FolderPath _path = FolderPath.Empty;
+
     /// <summary>
     /// ユーザーが設定したクイックアクセスの表示名
     /// </summary>
-    public string Name { get; set; } = string.Empty;
+    public string Name
+    {
+        get => _name;
+        init => _name = value?.Trim() ?? string.Empty;
+    }
 
     /// <summary>
     /// 登録対象のフォルダパス
     /// </summary>
-    public string Path { get; set; } = string.Empty;
+    public FolderPath Path
+    {
+        get => _path;
+        init => _path = value;
+    }
 
     /// <summary>
-    /// 現在のインスタンスの複製を生成します
+    /// 空の <see cref="QuickAccessFolderEntry"/> を初期化します
     /// </summary>
-    /// <returns>複製された <see cref="QuickAccessFolderEntry"/></returns>
-    public QuickAccessFolderEntry Clone() => new()
+    public QuickAccessFolderEntry()
     {
-        Name = Name?.Trim() ?? string.Empty,
-        Path = FolderPath.Normalize(Path),
-    };
+    }
+
+    /// <summary>
+    /// 表示名とフォルダパスを指定して <see cref="QuickAccessFolderEntry"/> を初期化します
+    /// </summary>
+    /// <param name="name">クイックアクセスの表示名</param>
+    /// <param name="path">登録対象のフォルダパス</param>
+    public QuickAccessFolderEntry(string name, FolderPath path)
+    {
+        Name = name;
+        Path = path;
+    }
 
     /// <summary>
     /// フォルダパスを前後空白除去および末尾区切り文字（ルート除く）除去で正規化します

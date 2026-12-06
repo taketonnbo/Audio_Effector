@@ -1,12 +1,11 @@
 using System;
-using AudioEffector.Domain.ValueObjects;
 
-namespace AudioEffector.Domain.Entities;
+namespace AudioEffector.Domain.ValueObjects;
 
 /// <summary>
-/// 「最近再生した曲」の1件分の再生履歴エントリを表す軽量なドメインモデル（<see cref="TrackId"/> と再生日時のみを保持）
+/// 「最近再生した曲」の1件分の再生履歴エントリを表す不変の値オブジェクト（<see cref="TrackId"/> と再生日時のみを保持）
 /// </summary>
-public sealed class RecentTrackEntry
+public sealed record RecentTrackEntry
 {
     /// <summary>
     /// 再生された楽曲の一意ID

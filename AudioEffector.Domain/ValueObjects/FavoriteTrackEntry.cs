@@ -1,12 +1,12 @@
-﻿using System;
-using AudioEffector.Domain.ValueObjects;
+using System;
+using AudioEffector.Domain.Entities;
 
-namespace AudioEffector.Domain.Entities;
+namespace AudioEffector.Domain.ValueObjects;
 
 /// <summary>
-/// お気に入り楽曲の永続化エントリモデル（<see cref="TrackId"/> による一意識別）
+/// お気に入り楽曲の永続化エントリを表す不変の値オブジェクト（<see cref="TrackId"/> による一意識別）
 /// </summary>
-public sealed class FavoriteTrackEntry
+public sealed record FavoriteTrackEntry
 {
     /// <summary>
     /// 対象楽曲の一意ID
