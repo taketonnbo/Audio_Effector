@@ -208,13 +208,17 @@ public sealed class LibraryViewModelTests : IDisposable
 
         Track? passedStartTrack = null;
         _audioServiceMock
-            .Setup(a => a.SetPlaylist(It.IsAny<List<Track>>(), It.IsAny<Track?>()))
-            .Callback<List<Track>, Track?>((tracks, start) => passedStartTrack = start);
-
-        Track? playedTrack = null;
-        _audioServiceMock
-            .Setup(a => a.PlayTrack(It.IsAny<Track>()))
-            .Callback<Track>(t => playedTrack = t);
+            .Setup(a => a.PlayPlaylistAsync(
+                It.IsAny<IReadOnlyList<Track>>(),
+                It.IsAny<Track?>(),
+                It.IsAny<bool?>(),
+                It.IsAny<bool?>(),
+                It.IsAny<string?>(),
+                It.IsAny<int?>(),
+                It.IsAny<CancellationToken>()))
+            .Callback<IReadOnlyList<Track>, Track?, bool?, bool?, string?, int?, CancellationToken>(
+                (tracks, start, _, _, _, _, _) => passedStartTrack = start)
+            .ReturnsAsync((IReadOnlyList<Track> tracks, Track? start, bool? _, bool? _, string? _, int? _, CancellationToken _) => start ?? (tracks.Count > 0 ? tracks[0] : null));
 
         // Act
         vm.PlayAlbum(album);
@@ -222,9 +226,16 @@ public sealed class LibraryViewModelTests : IDisposable
         // Assert
         Assert.NotNull(passedStartTrack);
         Assert.Contains(passedStartTrack, album.Tracks);
-        Assert.Same(passedStartTrack, playedTrack);
-        _audioServiceMock.Verify(a => a.SetPlaylist(It.Is<List<Track>>(l => l.Count == 3), passedStartTrack), Times.Once);
-        _audioServiceMock.Verify(a => a.PlayTrack(passedStartTrack), Times.Once);
+        _audioServiceMock.Verify(
+            a => a.PlayPlaylistAsync(
+                It.Is<IReadOnlyList<Track>>(l => l.Count == 3),
+                passedStartTrack,
+                null,
+                null,
+                album.Title,
+                It.IsAny<int?>(),
+                It.IsAny<CancellationToken>()),
+            Times.Once);
     }
 
     /// <summary>
@@ -246,13 +257,17 @@ public sealed class LibraryViewModelTests : IDisposable
 
         Track? passedStartTrack = null;
         _audioServiceMock
-            .Setup(a => a.SetPlaylist(It.IsAny<List<Track>>(), It.IsAny<Track?>()))
-            .Callback<List<Track>, Track?>((tracks, start) => passedStartTrack = start);
-
-        Track? playedTrack = null;
-        _audioServiceMock
-            .Setup(a => a.PlayTrack(It.IsAny<Track>()))
-            .Callback<Track>(t => playedTrack = t);
+            .Setup(a => a.PlayPlaylistAsync(
+                It.IsAny<IReadOnlyList<Track>>(),
+                It.IsAny<Track?>(),
+                It.IsAny<bool?>(),
+                It.IsAny<bool?>(),
+                It.IsAny<string?>(),
+                It.IsAny<int?>(),
+                It.IsAny<CancellationToken>()))
+            .Callback<IReadOnlyList<Track>, Track?, bool?, bool?, string?, int?, CancellationToken>(
+                (tracks, start, _, _, _, _, _) => passedStartTrack = start)
+            .ReturnsAsync((IReadOnlyList<Track> tracks, Track? start, bool? _, bool? _, string? _, int? _, CancellationToken _) => start ?? (tracks.Count > 0 ? tracks[0] : null));
 
         // Act
         vm.PlayAlbum(album);
@@ -260,9 +275,16 @@ public sealed class LibraryViewModelTests : IDisposable
         // Assert
         Assert.NotNull(passedStartTrack);
         Assert.Same(track1, passedStartTrack);
-        Assert.Same(track1, playedTrack);
-        _audioServiceMock.Verify(a => a.SetPlaylist(It.Is<List<Track>>(l => l.Count == 2), track1), Times.Once);
-        _audioServiceMock.Verify(a => a.PlayTrack(track1), Times.Once);
+        _audioServiceMock.Verify(
+            a => a.PlayPlaylistAsync(
+                It.Is<IReadOnlyList<Track>>(l => l.Count == 2),
+                track1,
+                null,
+                null,
+                album.Title,
+                0,
+                It.IsAny<CancellationToken>()),
+            Times.Once);
     }
 
     /// <summary>
@@ -302,9 +324,15 @@ public sealed class LibraryViewModelTests : IDisposable
         Assert.Equal("Album Mid", requestedTitle);
         Assert.Equal("Artist Mid", requestedSubtitle);
         _audioServiceMock.Verify(
-            a => a.SetPlaylist(It.Is<List<Track>>(list => list.SequenceEqual(new[] { track2, track3 })), track2),
+            a => a.PlayPlaylistAsync(
+                It.Is<IReadOnlyList<Track>>(list => list.SequenceEqual(new[] { track2, track3 })),
+                track2,
+                null,
+                null,
+                "Album Mid",
+                0,
+                It.IsAny<CancellationToken>()),
             Times.Once);
-        _audioServiceMock.Verify(a => a.PlayTrack(track2), Times.Once);
     }
 
     /// <summary>画面を開いた後の外部追加・解除を、画面からの切り替えと再照合が保持することを検証します</summary>
@@ -1212,8 +1240,17 @@ public sealed class LibraryViewModelTests : IDisposable
 
         List<Track>? queuedTracks = null;
         _audioServiceMock
-            .Setup(a => a.SetPlaylist(It.IsAny<List<Track>>(), It.IsAny<Track?>()))
-            .Callback<List<Track>, Track?>((tracks, _) => queuedTracks = tracks);
+            .Setup(a => a.PlayPlaylistAsync(
+                It.IsAny<IReadOnlyList<Track>>(),
+                It.IsAny<Track?>(),
+                It.IsAny<bool?>(),
+                It.IsAny<bool?>(),
+                It.IsAny<string?>(),
+                It.IsAny<int?>(),
+                It.IsAny<CancellationToken>()))
+            .Callback<IReadOnlyList<Track>, Track?, bool?, bool?, string?, int?, CancellationToken>(
+                (tracks, _, _, _, _, _, _) => queuedTracks = tracks.ToList())
+            .ReturnsAsync((IReadOnlyList<Track> tracks, Track? start, bool? _, bool? _, string? _, int? _, CancellationToken _) => start ?? (tracks.Count > 0 ? tracks[0] : null));
 
         using var sut = new LibraryViewModel(
             appService,

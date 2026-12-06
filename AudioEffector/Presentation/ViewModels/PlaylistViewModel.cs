@@ -482,7 +482,7 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
         _libraryService = libraryService ?? throw new ArgumentNullException(nameof(libraryService));
         ArgumentNullException.ThrowIfNull(audioService);
         _eventBus = eventBus ?? throw new ArgumentNullException(nameof(eventBus));
-        _audioApplicationService = audioApplicationService ?? AudioApplicationService.CreateForAudioService(audioService, _eventBus);
+        _audioApplicationService = audioApplicationService ?? AudioApplicationServiceFactory.CreateForAudioService(audioService, _eventBus);
         _hasExplicitDialogService = dialogService != null;
         _dialogService = dialogService ?? new DialogService();
         _toastService = toastService ?? App.ServiceProvider?.GetService<IToastService>();
@@ -1060,6 +1060,11 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
 
     private void PlayTrackFromCurrentPlaylist(object? parameter)
     {
+        _ = PlayTrackFromCurrentPlaylistAsync(parameter);
+    }
+
+    private async Task PlayTrackFromCurrentPlaylistAsync(object? parameter)
+    {
         var track = LibraryViewModel.UnwrapTrack(parameter);
         if (track is null)
         {
@@ -1067,14 +1072,19 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
         }
 
         var tracks = PlaylistTracks.Count > 0 ? PlaylistTracks.ToList() : new List<Track> { track };
-        if (!tracks.Contains(track))
+        int startIndex = tracks.IndexOf(track);
+        if (startIndex < 0)
         {
             tracks.Insert(0, track);
+            startIndex = 0;
         }
 
-        _audioApplicationService.SetPlaybackQueue(tracks, track);
+        await _audioApplicationService.PlayCollectionAsync(
+            tracks,
+            startTrack: track,
+            sourceName: CurrentPlaylistName,
+            startTrackIndex: startIndex);
         PlaybackRequested?.Invoke(tracks, CurrentPlaylistName, "プレイリスト");
-        _audioApplicationService.PlayTrack(track);
     }
 
     private void OnUserPlaylistsCollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
@@ -1539,9 +1549,12 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
             return;
         }
 
-        _audioApplicationService.SetPlaybackQueue(tracks);
+        await _audioApplicationService.PlayCollectionAsync(
+            tracks,
+            startTrack: tracks[0],
+            sourceName: playlist.Name,
+            startTrackIndex: 0);
         PlaybackRequested?.Invoke(tracks, playlist.Name, shuffle ? "プレイリスト（シャッフル）" : "プレイリスト");
-        _audioApplicationService.PlayTrack(tracks[0]);
     }
 
     /// <summary>

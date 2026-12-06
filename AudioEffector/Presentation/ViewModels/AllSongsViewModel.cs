@@ -306,7 +306,7 @@ public sealed class AllSongsViewModel : ViewModelBase, IDisposable
     {
         _libraryViewModel = libraryViewModel ?? throw new ArgumentNullException(nameof(libraryViewModel));
         _audioService = audioService ?? throw new ArgumentNullException(nameof(audioService));
-        _audioApplicationService = audioApplicationService ?? AudioApplicationService.CreateForAudioService(_audioService);
+        _audioApplicationService = audioApplicationService ?? AudioApplicationServiceFactory.CreateForAudioService(_audioService);
         _searchDebounceDelay = searchDebounceDelay < TimeSpan.Zero ? TimeSpan.Zero : searchDebounceDelay;
         _selectedSortOptionItem = SortOptions[0];
 
@@ -449,6 +449,11 @@ public sealed class AllSongsViewModel : ViewModelBase, IDisposable
     /// </summary>
     public void PlayAll()
     {
+        _ = PlayAllAsync();
+    }
+
+    private async Task PlayAllAsync()
+    {
         if (FilteredTracks.Count == 0)
         {
             return;
@@ -456,9 +461,12 @@ public sealed class AllSongsViewModel : ViewModelBase, IDisposable
 
         var list = FilteredTracks.ToList();
         var firstTrack = list[0];
-        _audioApplicationService.SetPlaybackQueue(list, firstTrack);
+        await _audioApplicationService.PlayCollectionAsync(
+            list,
+            startTrack: firstTrack,
+            sourceName: "すべての曲",
+            startTrackIndex: 0);
         PlaybackRequested?.Invoke(list, firstTrack, "すべての曲", $"{list.Count} 曲");
-        _audioApplicationService.PlayTrack(firstTrack);
     }
 
     /// <summary>
@@ -467,6 +475,11 @@ public sealed class AllSongsViewModel : ViewModelBase, IDisposable
     /// 有効時は <see cref="IAudioService.AlbumQueue"/> のシャッフル後順序とUI表示リストを同期させます。
     /// </summary>
     public void ShufflePlay()
+    {
+        _ = ShufflePlayAsync();
+    }
+
+    private async Task ShufflePlayAsync()
     {
         if (FilteredTracks.Count == 0)
         {
@@ -481,14 +494,17 @@ public sealed class AllSongsViewModel : ViewModelBase, IDisposable
         }
 
         var firstTrack = list[0];
-        _audioApplicationService.SetPlaybackQueue(list, firstTrack);
+        await _audioApplicationService.PlayCollectionAsync(
+            list,
+            startTrack: firstTrack,
+            sourceName: "すべての曲（シャッフル）",
+            startTrackIndex: 0);
 
         var effectiveList = _audioService.IsShuffleEnabled
             ? BuildEffectiveShuffleList(firstTrack, list, _audioService.AlbumQueue)
             : list;
 
         PlaybackRequested?.Invoke(effectiveList, firstTrack, "すべての曲（シャッフル）", $"{effectiveList.Count} 曲");
-        _audioApplicationService.PlayTrack(firstTrack);
     }
 
     /// <summary>
@@ -497,6 +513,11 @@ public sealed class AllSongsViewModel : ViewModelBase, IDisposable
     /// <param name="parameter">再生対象のトラック</param>
     public void PlayTrack(object? parameter)
     {
+        _ = PlayTrackCoreAsync(parameter);
+    }
+
+    private async Task PlayTrackCoreAsync(object? parameter)
+    {
         var track = LibraryViewModel.UnwrapTrack(parameter);
         if (track is null)
         {
@@ -504,14 +525,19 @@ public sealed class AllSongsViewModel : ViewModelBase, IDisposable
         }
 
         var list = FilteredTracks.Count > 0 ? FilteredTracks.ToList() : new List<Track> { track };
-        if (!list.Contains(track))
+        int startIndex = list.IndexOf(track);
+        if (startIndex < 0)
         {
             list.Insert(0, track);
+            startIndex = 0;
         }
 
-        _audioApplicationService.SetPlaybackQueue(list, track);
+        await _audioApplicationService.PlayCollectionAsync(
+            list,
+            startTrack: track,
+            sourceName: "すべての曲",
+            startTrackIndex: startIndex);
         PlaybackRequested?.Invoke(list, track, "すべての曲", $"{list.Count} 曲");
-        _audioApplicationService.PlayTrack(track);
     }
 
     private void EnqueueSingle(object? parameter, bool playNext)

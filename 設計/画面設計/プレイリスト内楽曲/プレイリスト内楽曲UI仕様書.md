@@ -55,7 +55,7 @@
 
 ## 6. アニメーションとインタラクション
 
-- **楽曲再生**: 行のクリックまたは右クリック「再生」で `PlaylistViewModel` から `AudioApplicationService` 経由で再生キュー設定および再生開始を実行する。
+- **楽曲再生**: 行のクリックまたは右クリック「再生」で `PlaylistViewModel` から `AudioApplicationService.PlayCollectionAsync` 経由で再生キュー設定および再生開始を実行する（#891）。
 - **プレイリストからの除外 vs ライブラリからの削除の区別**:
   - **行右端の「`-`」ボタン (`PlaylistViewModel.RemoveFromPlaylistCommand`)**: 共通カスタムダイアログ（`IDialogService` / `CommonMessageDialog`、破壊的操作確認として安全側「いいえ」既定）を表示した上で、**現在のプレイリストからのみ該当曲（`TrackId`）を除外**し、2×2サムネイルを再計算して `PlaylistApplicationService.RemoveTracksAsync` 経由で `playlists.json`（`TrackIds` 一本化形式、#809, #837, #893）を即時保存するとともに情報トースト通知（`IToastService.ShowInfo`）を発行する（ライブラリ本体からは削除されない。保存失敗時の警告通知も `IDialogService` 経由で表示する、#714）。
   - **右クリックメニューの「削除」 (`MainViewModel.DeleteTrackCommand`)**: ライブラリ全体（およびお気に入り）から該当曲を除外する。

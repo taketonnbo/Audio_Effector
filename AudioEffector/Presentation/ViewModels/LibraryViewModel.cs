@@ -784,7 +784,7 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
     {
         _libraryService = libraryService ?? throw new ArgumentNullException(nameof(libraryService));
         _audioService = audioService ?? throw new ArgumentNullException(nameof(audioService));
-        _audioApplicationService = audioApplicationService ?? AudioApplicationService.CreateForAudioService(_audioService);
+        _audioApplicationService = audioApplicationService ?? AudioApplicationServiceFactory.CreateForAudioService(_audioService);
         _settingsService = settingsService ?? throw new ArgumentNullException(nameof(settingsService));
         _uiSettingsService = uiSettingsService
             ?? App.ServiceProvider?.GetService<IUiSettingsService>()
@@ -1828,8 +1828,12 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
 
         SetTrackPlaying(startTrack, true);
         PlaybackRequested?.Invoke(tracks, startTrack, album.Title, album.Artist);
-        _audioApplicationService.SetPlaybackQueue(tracks, startTrack);
-        _audioApplicationService.PlayTrack(startTrack);
+        int startIndex = tracks.IndexOf(startTrack);
+        _ = _audioApplicationService.PlayCollectionAsync(
+            tracks,
+            startTrack: startTrack,
+            sourceName: album.Title,
+            startTrackIndex: startIndex >= 0 ? startIndex : null);
     }
 
     /// <summary>
@@ -1975,14 +1979,21 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
 
                 // #299: 右側パネルにはアルバムの全収録曲を表示し、再生キューには選択曲以降のみを渡す
                 PlaybackRequested?.Invoke(fullTracks, track, album.Title, album.Artist);
-                _audioApplicationService.SetPlaybackQueue(queueTracks, track);
+                _ = _audioApplicationService.PlayCollectionAsync(
+                    queueTracks,
+                    startTrack: track,
+                    sourceName: album.Title,
+                    startTrackIndex: 0);
             }
             else
             {
                 PlaybackRequested?.Invoke([track], track, track.Album, track.Artist);
-                _audioApplicationService.SetPlaybackQueue([track], track);
+                _ = _audioApplicationService.PlayCollectionAsync(
+                    [track],
+                    startTrack: track,
+                    sourceName: track.Album,
+                    startTrackIndex: 0);
             }
-            _audioApplicationService.PlayTrack(track);
         }
     }
 
