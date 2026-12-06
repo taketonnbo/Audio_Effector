@@ -2,7 +2,7 @@
 
 ## 1. 基本情報
 - **オブジェクト名**: 楽曲
-- **英語名**: Track（関連値オブジェクト・集約: `TagName`, `FavoriteTrackEntry`, `RecentTrackEntry`, `ListeningStatsData` / `TrackListeningStat`）
+- **英語名**: Track（関連値オブジェクト・集約: `TagName`, `FavoriteTrackEntry`, `RecentTrackEntry`, `TrackListeningStat`, `TrackPlayRecord`）
 - **分類**: プライマリオブジェクト（音楽再生・管理の最小単位）
 - **責務**: 音声ファイルの実体およびメタデータ・音質情報・利用可能状態を保持し、再生・キュー追加・プレイリスト追加・お気に入り・カスタムタグ・再生履歴・統計・機器転送の基本単位となる。
 
@@ -17,7 +17,7 @@
 >   4. `AlbumDetailView.xaml`: 選択したアルバムの全収録曲リスト（UI仮想化対応）
 >   5. `FavoritesView.xaml` / `PlaylistSelectorView.xaml`: お気に入り楽曲リストおよび 2 ペインプレイリスト右ペインの楽曲リスト
 >   6. `PlayQueueSidePanel.xaml` / `MiniPlayerWindow.xaml`: 再生キュー（予約キュー・アルバムの残り曲・ミニプレイヤー下部連結キュー）および再生履歴タブ
->   7. `RecentView.xaml`: 最近再生した曲一覧（`ListeningStatsData` から導出される `RecentTrackEntry` と再生日時 `PlayedAt` を表示）
+>   7. `RecentView.xaml`: 最近再生した曲一覧（`TrackListeningStat` から導出される `RecentTrackEntry` と再生日時 `PlayedAt` を表示）
 >   8. `SmartTagsView.xaml`: 選択タグ条件（AND / OR）に一致する楽曲一覧
 >   9. `LibraryStatsView.xaml` / `ListeningStatsView.xaml`: 再生回数ランキング（`TopTracks` / `TopPlayedTracks`）等の統計画面
 > - **シングル表示**: メイン画面右側パネルの楽曲情報・Player Pod、上部プレイヤーバー、ミニプレイヤー（`MiniPlayerWindow.xaml`）、およびテーマ準拠の楽曲プロパティ専用ダイアログ（`TrackPropertiesDialog.xaml` / `ShowTrackPropertiesCommand`）として提供されます。

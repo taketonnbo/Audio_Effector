@@ -1444,7 +1444,7 @@ Phase 1（#296）では、MCP 基盤・DI・リポジトリ疎通・エラーハ
 `StatsTools`（`AudioEffector.McpServer/Tools/StatsTools.cs`）および `StatsDtos`（`AudioEffector.McpServer/Dtos/StatsDtos.cs`）に、リスニング統計・よく聴く曲ランキング・ライブラリ全体統計を読み取り専用で取得する 3 ツールを実装します。
 
 - **既存業務ロジックの再利用とキャッシュ鮮度検知**:
-  - `ListeningStatsApplicationService`（`GetTrackStat`, `GetTopPlayedTracks`, `GetTopPlayedTracksForAlbum`, `GetAllStatsSnapshot`）および `LibraryStatsApplicationService`（`GetStats`, `GetStatsForRange`）を呼び出し、集計ロジックを重複実装しません。
+  - `ListeningStatsApplicationService`（`GetTrackStat`, `GetTopPlayedTracks`, `GetTopPlayedTracksForAlbum`, `GetAllStatsSnapshot` → `ListeningStatsSnapshot` 返却）および `LibraryStatsApplicationService`（`GetStats`, `GetStatsForRange`）を呼び出し、集計ロジックを重複実装しません（#870 で `ListeningStatsSnapshot` ReadModel へ追従、MCP 出力 JSON スキーマ不変）。
   - 両サービスが依存する `JsonListeningStatsRepository`（および `JsonTrackRepository`）は `FileMetadataSnapshot` による外部更新鮮度検知・自動再読込と `IJsonFileLockHelper` によるプロセス間ファイルロックを実装しているため、WPF 本体側が `ListeningStats.json` を更新した直後でも MCP サーバを再起動せずに最新の統計データを参照できます。
   - Audio Effector（WPF 本体）が未起動の状態でも全 3 ツールが安全に動作し、データ 0 件時もエラーとせず空配列・0 件の正常応答を返却します。
 

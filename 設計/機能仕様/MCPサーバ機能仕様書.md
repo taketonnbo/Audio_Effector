@@ -346,4 +346,4 @@ Phase 2 では、共通の入出力規約のもとで以下の機能カテゴリ
 
 - **エンティティ UI 関心事分離同期（#811）**: `Track.DurationString` のドメイン層廃止に伴い、`PlaybackIpcCommandHandler`・`LibraryDtos`・`PlaybackDtos` 側で `Track.Duration` から直接フォーマットする形へ適合（MCP ツール・リソースの入出力契約に変更なし）。
 - 内部型同期（#866）: McpLaunchMode / PlaybackState / StatsPeriodFilter / TagMatchMode 等を AudioEffector.Domain.Enums へ集約し、IPC・MCP ツール／リソースの参照を追従（機能仕様への変更なし）。
-- 内部型同期（#868）: `ReadModels`（`LibraryStatsSnapshot` / `Ranked*Stat` / `TagSummary` 等）および `ValueObjects`（`StatsDateRange` / `FavoriteTrackEntry` 等）へのモデル整理に伴い MCP ツール／リソース・DTO の参照を追従（入出力契約への変更なし）。
+- 内部型同期（#868, #870）: `ReadModels`（`ListeningStatsSnapshot` / `LibraryStatsSnapshot` / `Ranked*Stat` / `TagSummary` 等）および `ValueObjects`（`StatsDateRange` / `FavoriteTrackEntry` / `TrackPlayRecord` 等）へのモデル整理に伴い MCP ツール／リソース・DTO の参照を追従（入出力契約への変更なし）。
