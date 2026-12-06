@@ -24,10 +24,10 @@ Audio Effector における「アプリケーション層の開かれた入出�
        記載されている場合に違反として検知する（UI 完結行・参照行・拡張構想セクション・index.md は対象外）。
   4. DUPLICATE_METHOD_ACROSS_USECASES (多対 1 検知)
      - 同一の `ServiceName.MethodName` が複数の実装済み UC-* 行へ重複記載されている場合に違反として検知する。
-  5. MISSING_IMPLEMENTATION_FILE / BROKEN_IMPLEMENTATION_FILE_LINK (実装ファイルパス記載・実在チェック)
+  5. MISSING_IMPLEMENTATION_FILE / MULTIPLE_IMPLEMENTATION_FILES / BROKEN_IMPLEMENTATION_FILE_LINK / IMPLEMENTATION_FILE_MISMATCH (実装ファイルパス記載・実在・整合チェック)
      - 各実装済み UC-* 行（`ServiceName.MethodName` を持つ行）に Application 層の実装ファイルへの
-       Markdown 相対リンク（AudioEffector.Application/ApplicationServices/...）が 1 件以上記載され、
-       リンク先が実在することを検証する。
+       Markdown 相対リンク（AudioEffector.Application/ApplicationServices/...）が 1 件のみ記載され、
+       リンク先が実在し、かつ該当 `ServiceName.MethodName` の実ファイルパスと一致することを検証する。
   6. OVERLOADED_PUBLIC_METHOD (C# オーバーロード禁止チェック)
      - ユースケース担当サービス（*ApplicationService.cs 等）のメインクラス直下に、同名 public メソッドの
        オーバーロードが複数定義されている場合に違反として検知する。
@@ -538,7 +538,7 @@ def scan_application_services(
 def extract_spec_references_from_markdown(rel_path: str, md_text: str) -> List[SpecMethodRef]:
     """
     単一 Markdown テキストから `ServiceName.MethodName` 形式の参照を抽出する。
-    フェンスコードブロック（``` または ~~~）内は無視する。
+    フェンスコードブロック（``` または ~~~）および「拡張構想 / 未実装」セクション内は無視する。
     """
     norm = normalize_rel_path(rel_path)
     cleaned = md_text.lstrip("\ufeff")
@@ -547,6 +547,8 @@ def extract_spec_references_from_markdown(rel_path: str, md_text: str) -> List[S
     in_fence = False
     fence_char = ""
     fence_len = 0
+    in_excluded_section = False
+    excluded_heading_level = 99
 
     for line_no, line in enumerate(cleaned.splitlines(), start=1):
         stripped = line.lstrip()
@@ -564,6 +566,21 @@ def extract_spec_references_from_markdown(rel_path: str, md_text: str) -> List[S
             continue
 
         if in_fence:
+            continue
+
+        heading_match = MD_HEADING_RE.match(stripped)
+        if heading_match:
+            level = len(heading_match.group(1))
+            title = heading_match.group(2)
+            if _is_excluded_heading(title):
+                in_excluded_section = True
+                excluded_heading_level = level
+            elif in_excluded_section and level <= excluded_heading_level:
+                in_excluded_section = False
+                excluded_heading_level = 99
+            continue
+
+        if in_excluded_section:
             continue
 
         for m in SPEC_METHOD_REF_RE.finditer(line):
@@ -607,13 +624,14 @@ def _detect_table_columns(cells: Sequence[str]) -> Tuple[int, Optional[int], Opt
     for idx, cell in enumerate(cells):
         norm = cell.strip()
         lower = norm.lower()
-        if lower in {"id", "ユースケースid", "uc id", "uc_id"}:
+        lower_compact = re.sub(r"\s+", "", lower)
+        if lower_compact in {"id", "ユースケースid", "ucid", "uc_id"}:
             id_col = idx
-        elif ("公開api" in lower) or ("対応api" in lower) or ("applicationservice" in lower):
+        elif ("公開api" in lower_compact) or ("対応api" in lower_compact) or ("applicationservice" in lower_compact):
             api_col = idx
-        elif "実装ファイル" in norm:
+        elif "実装ファイル" in lower_compact:
             file_col = idx
-        elif norm == "状態":
+        elif "状態" in lower_compact:
             status_col = idx
 
     return id_col, api_col, file_col, status_col
@@ -708,15 +726,24 @@ def extract_implemented_usecase_rows_from_markdown(rel_path: str, md_text: str) 
             continue
 
         if status_col is not None and status_col < len(cells):
-            if _is_excluded_heading(cells[status_col]):
+            status_cell = cells[status_col]
+            if _is_excluded_heading(status_cell) and ("実装済み" not in status_cell):
                 continue
 
         api_text = cells[api_col] if (api_col is not None and api_col < len(cells)) else row_stripped
-        if _is_excluded_heading(api_text):
+        file_text = cells[file_col] if (file_col is not None and file_col < len(cells)) else row_stripped
+
+        # 他列（概要列等）への ServiceName.MethodName 混入も 1 対多・重複チェック対象にするため、
+        # 実装ファイル列を除く全セルからメソッド参照を抽出する
+        if file_col is not None and file_col < len(cells):
+            method_search_text = " | ".join(c for i, c in enumerate(cells) if i != file_col)
+        else:
+            method_search_text = row_stripped
+
+        method_refs = tuple((m.group(1), m.group(2)) for m in SPEC_METHOD_REF_RE.finditer(method_search_text))
+        if not method_refs and _is_excluded_heading(api_text):
             continue
 
-        file_text = cells[file_col] if (file_col is not None and file_col < len(cells)) else row_stripped
-        method_refs = tuple((m.group(1), m.group(2)) for m in SPEC_METHOD_REF_RE.finditer(api_text))
         link_targets = tuple(m.group(2).strip() for m in MD_LINK_RE.finditer(file_text))
 
         rows.append(
@@ -907,10 +934,35 @@ def _build_report(
     }
 
 
+def _collect_documented_keys(
+    spec_refs: Sequence[SpecMethodRef],
+    usecase_rows: Sequence[UseCaseTableRow],
+) -> Set[Tuple[str, str]]:
+    """
+    UNDOCUMENTED_PUBLIC_METHOD 判定用の記載済み (service, method) 集合を構築する。
+    - index.md は記載済みカウントから除外する。
+    - 実装済み UC-* テーブルを持つ仕様書では、表外や他セクションへの抜け道記載を防ぐため
+      usecase_rows 内の参照のみを記載済みとして採用する。
+    - UC-* テーブルを持たない簡易仕様書（テスト用箇条書き等）では spec_refs を採用する。
+    """
+    uc_table_files = {row.file for row in usecase_rows}
+    documented: Set[Tuple[str, str]] = set()
+    for row in usecase_rows:
+        documented.update(row.method_refs)
+    for ref in spec_refs:
+        if Path(ref.file).name.lower() == "index.md":
+            continue
+        if ref.file in uc_table_files:
+            continue
+        documented.add((ref.service, ref.method))
+    return documented
+
+
 def _collect_strict_1to1_violations(
     *,
     repo_root: Path,
     usecase_rows: Sequence[UseCaseTableRow],
+    all_service_methods: Dict[str, Dict[str, PublicMethodInfo]],
     overloaded_methods: Sequence[PublicMethodInfo],
     app_services_rel_dir: str,
 ) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]], List[Dict[str, Any]], List[Dict[str, Any]]]:
@@ -967,14 +1019,14 @@ def _collect_strict_1to1_violations(
             method_to_rows.setdefault(key, []).append(row)
 
         first_svc, first_mth = row.method_refs[0]
+        expected_info = all_service_methods.get(first_svc, {}).get(first_mth)
         doc_dir = (resolved_repo_root / row.file).parent
-        app_links: List[Tuple[str, Path]] = []
+        app_links: List[Tuple[str, Path, str]] = []
 
         for raw_target in row.link_targets:
             target_no_frag = raw_target.split("#", 1)[0].strip()
             if not target_no_frag:
                 continue
-            target_norm = normalize_rel_path(target_no_frag)
             resolved_target = (doc_dir / target_no_frag).resolve()
             rel_from_repo = ""
             try:
@@ -982,8 +1034,9 @@ def _collect_strict_1to1_violations(
             except ValueError:
                 rel_from_repo = ""
 
-            if (f"{norm_app_dir}/" in target_norm) or (rel_from_repo.startswith(f"{norm_app_dir}/")):
-                app_links.append((raw_target, resolved_target))
+            # .. によるディレクトリ逸脱を防ぐため、正規化後のリポジトリ相対パスのみで判定する
+            if rel_from_repo.startswith(f"{norm_app_dir}/"):
+                app_links.append((raw_target, resolved_target, rel_from_repo))
 
         if not app_links:
             impl_file_issues.append(
@@ -1002,14 +1055,25 @@ def _collect_strict_1to1_violations(
                 }
             )
         else:
-            for raw_target, resolved_target in app_links:
-                in_repo = False
-                try:
-                    resolved_target.relative_to(resolved_repo_root)
-                    in_repo = True
-                except ValueError:
-                    in_repo = False
-                if not (in_repo and resolved_target.is_file()):
+            if len(app_links) > 1:
+                impl_file_issues.append(
+                    {
+                        "rule_id": "MULTIPLE_IMPLEMENTATION_FILES",
+                        "file": row.file,
+                        "line": row.line,
+                        "uc_id": row.uc_id,
+                        "service": first_svc,
+                        "method": first_mth,
+                        "link_count": len(app_links),
+                        "blocking_reason": "multiple_implementation_files",
+                        "reason": (
+                            f"{row.uc_id} 行に実装ファイルリンクが {len(app_links)} 件記載されています"
+                            "（1 ユースケース = 1 実装ファイルリンク規約違反）。"
+                        ),
+                    }
+                )
+            for raw_target, resolved_target, rel_from_repo in app_links:
+                if not resolved_target.is_file():
                     impl_file_issues.append(
                         {
                             "rule_id": "BROKEN_IMPLEMENTATION_FILE_LINK",
@@ -1021,6 +1085,25 @@ def _collect_strict_1to1_violations(
                             "link_target": raw_target,
                             "blocking_reason": "broken_implementation_file_link",
                             "reason": f"{row.uc_id} 行の実装ファイルリンク '{raw_target}' のリンク先が実在しません。",
+                        }
+                    )
+                elif expected_info is not None and rel_from_repo != expected_info.file:
+                    impl_file_issues.append(
+                        {
+                            "rule_id": "IMPLEMENTATION_FILE_MISMATCH",
+                            "file": row.file,
+                            "line": row.line,
+                            "uc_id": row.uc_id,
+                            "service": first_svc,
+                            "method": first_mth,
+                            "link_target": raw_target,
+                            "expected_file": expected_info.file,
+                            "actual_file": rel_from_repo,
+                            "blocking_reason": "implementation_file_mismatch",
+                            "reason": (
+                                f"{row.uc_id} 行の実装ファイルリンク '{rel_from_repo}' が "
+                                f"'{first_svc}.{first_mth}' の実ファイル '{expected_info.file}' と一致しません。"
+                            ),
                         }
                     )
 
@@ -1097,11 +1180,9 @@ def run_check(
         resolved_base_ref = res_ref or base_ref
 
     # 1. 仕様書 → 実コード実在チェック (STALE_SPEC_REFERENCE)
-    documented_keys: Set[Tuple[str, str]] = set()
+    documented_keys = _collect_documented_keys(spec_refs, usecase_rows)
     stale_spec_references: List[Dict[str, Any]] = []
     for ref in spec_refs:
-        if Path(ref.file).name.lower() != "index.md":
-            documented_keys.add((ref.service, ref.method))
         service_map = all_service_methods.get(ref.service)
         if service_map is None:
             stale_spec_references.append(
@@ -1154,6 +1235,7 @@ def run_check(
         _collect_strict_1to1_violations(
             repo_root=repo_root,
             usecase_rows=usecase_rows,
+            all_service_methods=all_service_methods,
             overloaded_methods=overloaded_methods,
             app_services_rel_dir=app_services_rel_dir,
         )
@@ -1351,12 +1433,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
 
     if args.update_baseline:
         _, _, coverage_targets = scan_application_services(repo_root)
-        _, spec_refs = scan_usecase_specs(repo_root)
-        documented_keys = {
-            (r.service, r.method)
-            for r in spec_refs
-            if Path(r.file).name.lower() != "index.md"
-        }
+        _, spec_refs, usecase_rows = scan_usecase_specs_detailed(repo_root)
+        documented_keys = _collect_documented_keys(spec_refs, usecase_rows)
         undoc = [m for m in coverage_targets if (m.service, m.method) not in documented_keys]
         payload = save_baseline(baseline_path, undoc)
         if args.json:
