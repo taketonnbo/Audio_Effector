@@ -1,22 +1,22 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 using AudioEffector.Domain.Entities.DataTransfer;
 using AudioEffector.Domain.ValueObjects;
 
-namespace AudioEffector.Domain.Repositories;
+namespace AudioEffector.Application.Ports;
 
 /// <summary>
-/// ポータブルデバイス（MTP）との通信および楽曲転送を担当するリポジトリインターフェース
+/// ポータブルデバイス（MTP／リムーバブルストレージ）との通信、楽曲転送、補助ファイル同梱転送、逆転送および削除コマンドを担当する外部デバイスゲートウェイポートです
 /// </summary>
-public interface IDataTransferRepository
+public interface IDeviceTransferGateway
 {
     /// <summary>
     /// デバイスが接続されているかどうかを確認します
     /// </summary>
     /// <param name="cancellationToken">キャンセレーショントークン</param>
-    /// <returns>接続されている場合はtrue</returns>
+    /// <returns>接続されている場合は <see langword="true"/></returns>
     Task<bool> IsDeviceConnectedAsync(CancellationToken cancellationToken = default);
 
     /// <summary>
@@ -40,7 +40,7 @@ public interface IDataTransferRepository
     /// <param name="destinationFolder">転送先デバイスフォルダパス</param>
     /// <param name="progress">進捗通知（0.0〜1.0）</param>
     /// <param name="cancellationToken">キャンセレーショントークン</param>
-    /// <returns>転送成功時はtrue</returns>
+    /// <returns>転送成功時は <see langword="true"/></returns>
     Task<bool> TransferTrackAsync(
         AudioPath sourceFilePath,
         string destinationFolder,
@@ -54,7 +54,7 @@ public interface IDataTransferRepository
     /// <param name="destinationFolder">転送先デバイスフォルダパス</param>
     /// <param name="destinationFileName">転送先ファイル名（省略時は転送元ファイル名を使用）</param>
     /// <param name="cancellationToken">キャンセレーショントークン</param>
-    /// <returns>転送成功時はtrue</returns>
+    /// <returns>転送成功時は <see langword="true"/></returns>
     Task<bool> TransferCompanionFileAsync(
         string sourceFilePath,
         string destinationFolder,
@@ -68,7 +68,7 @@ public interface IDataTransferRepository
     /// <param name="destinationFilePath">PC 側の保存先フルファイルパス</param>
     /// <param name="progress">進捗通知（0.0〜1.0）</param>
     /// <param name="cancellationToken">キャンセレーショントークン</param>
-    /// <returns>ダウンロード成功時はtrue</returns>
+    /// <returns>ダウンロード成功時は <see langword="true"/></returns>
     Task<bool> DownloadTrackFromDeviceAsync(
         string deviceFilePath,
         string destinationFilePath,
@@ -80,6 +80,6 @@ public interface IDataTransferRepository
     /// </summary>
     /// <param name="deviceFilePath">デバイス上のファイルパス</param>
     /// <param name="cancellationToken">キャンセレーショントークン</param>
-    /// <returns>削除成功時はtrue</returns>
+    /// <returns>削除成功時は <see langword="true"/></returns>
     Task<bool> DeleteDeviceTrackAsync(string deviceFilePath, CancellationToken cancellationToken = default);
 }

@@ -25,3 +25,4 @@
 - **音声認識モデル (`LocalSpeechModelInfo`)**:
   - **管理**: `LrcGeneratorView` 内のモデル選択・ダウンロード・カスタムパス指定 UI。
 - 内部型同期（#864）: イベント定義の `AudioEffector.Application.Events`（`IApplicationEvent`）移設に伴い `LyricsApplicationService` のイベント参照を更新（ユースケース仕様への変更なし）。
+- 内部型同期（#865）: LRC 生成入出力 DTO 群および外部 I/O ポート（`IAudioAlignmentEngine`, `ILocalSpeechModelManager`, `ITextEncodingService`, `ILyricsProvider`）の `AudioEffector.Application.Ports` 移設に伴い参照を更新（ユースケース仕様への変更なし）。

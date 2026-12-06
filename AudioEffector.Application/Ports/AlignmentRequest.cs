@@ -1,12 +1,13 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
+using AudioEffector.Domain.ValueObjects;
 
-namespace AudioEffector.Domain.ValueObjects;
+namespace AudioEffector.Application.Ports;
 
 /// <summary>
-/// 音声アライメント／文字起こしエンジンへ渡すエンジン非依存のリクエストモデルです
+/// 音声アライメント／文字起こしエンジンへ渡すエンジン非依存のリクエスト DTO です
 /// </summary>
 public sealed record AlignmentRequest
 {

@@ -1,4 +1,5 @@
 ﻿using AudioEffector.Application.Common;
+using AudioEffector.Application.Ports;
 using AudioEffector.Domain.Repositories;
 using AudioEffector.Domain.Services;
 using AudioEffector.Infrastructure.Audio;
@@ -78,7 +79,7 @@ public static class DependencyInjection
             sp.GetRequiredService<IJsonFileLockHelper>()));
 
         // データ転送アダプターおよび音声変換サービス
-        services.AddSingleton<IDataTransferRepository, MtpDataTransferAdapter>();
+        services.AddSingleton<IDeviceTransferGateway, MtpDataTransferAdapter>();
         services.TryAddSingleton<IDeviceStorageGateway, PortableDeviceStorageGateway>();
         services.AddSingleton<IAudioTranscodeService, MediaFoundationAudioTranscodeService>();
 

@@ -1,9 +1,9 @@
-﻿using System;
+using System;
 
-namespace AudioEffector.Domain.ValueObjects;
+namespace AudioEffector.Application.Ports;
 
 /// <summary>
-/// 入力歌詞テキストファイルの文字コードおよび行数検査結果を表す不変の値オブジェクトです
+/// 入力歌詞テキストファイルの文字コードおよび行数検査結果を表す不変の DTO です
 /// </summary>
 public sealed record TextEncodingInspectionResult
 {

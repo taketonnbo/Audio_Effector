@@ -6,8 +6,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using AudioEffector.Application.Common;
-using AudioEffector.Domain.Services;
-using AudioEffector.Domain.ValueObjects;
+using AudioEffector.Application.Ports;
 using NLog;
 using Whisper.net.Ggml;
 

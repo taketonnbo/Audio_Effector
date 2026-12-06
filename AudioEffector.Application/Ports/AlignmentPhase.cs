@@ -1,4 +1,4 @@
-﻿namespace AudioEffector.Domain.ValueObjects;
+namespace AudioEffector.Application.Ports;
 
 /// <summary>
 /// LRC 自動生成・文字起こし処理の現在フェーズを表す列挙体です

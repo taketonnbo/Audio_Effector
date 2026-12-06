@@ -2,8 +2,8 @@
 using System.Windows;
 using System.Windows.Controls;
 using AudioEffector.Application.ApplicationServices;
+using AudioEffector.Application.Ports;
 using AudioEffector.Domain.Entities;
-using AudioEffector.Domain.Repositories;
 using AudioEffector.Presentation.ViewModels;
 using AudioEffector.Presentation.Views;
 using AudioEffector.Tests.Presentation.Diagnostics;
@@ -38,7 +38,7 @@ public sealed class DeviceSyncViewTests
                 albums,
                 () => albums,
                 () => { },
-                dataTransferService: new DataTransferApplicationService(new Mock<IDataTransferRepository>().Object));
+                dataTransferService: new DataTransferApplicationService(new Mock<IDeviceTransferGateway>().Object));
             using var converterResources = WpfStaTestHelper.EnsureAppConverterResources();
 
             Window? hostWindow = null;
@@ -116,7 +116,7 @@ public sealed class DeviceSyncViewTests
                 getFileSizeBytes: _ => 1024L,
                 readDeviceStorageSpace: (_, _) => (true, 1024L * 1024L, 1024L * 1024L * 10L),
                 settingsService: null,
-                dataTransferService: new DataTransferApplicationService(new Mock<IDataTransferRepository>().Object));
+                dataTransferService: new DataTransferApplicationService(new Mock<IDeviceTransferGateway>().Object));
 
             Window? hostWindow = null;
             try

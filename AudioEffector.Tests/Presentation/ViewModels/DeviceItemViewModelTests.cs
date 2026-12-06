@@ -4,8 +4,8 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using AudioEffector.Application.ApplicationServices;
+using AudioEffector.Application.Ports;
 using AudioEffector.Domain.Entities.DataTransfer;
-using AudioEffector.Domain.Repositories;
 using AudioEffector.Presentation.ViewModels;
 using Moq;
 using Xunit;
@@ -96,7 +96,7 @@ public sealed class DeviceItemViewModelTests
     public async Task DeviceSyncViewModel_読み込みと削除_ItemViewModel経由で正しく反映されること()
     {
         // Arrange
-        var mockRepo = new Mock<IDataTransferRepository>();
+        var mockRepo = new Mock<IDeviceTransferGateway>();
         var track = new DeviceTrack("01.mp3", "Artist A", "Album A", @"E:\Music\01.mp3", 1024);
         var album = new DeviceAlbum("Album A", "Artist A", @"E:\Music\Album A", new[] { track });
 

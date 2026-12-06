@@ -4,8 +4,8 @@ using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using AudioEffector.Application.Ports;
 using AudioEffector.Domain.Entities.DataTransfer;
-using AudioEffector.Domain.Repositories;
 using AudioEffector.Domain.ValueObjects;
 
 namespace AudioEffector.Infrastructure.DataTransfer;
@@ -13,7 +13,7 @@ namespace AudioEffector.Infrastructure.DataTransfer;
 /// <summary>
 /// ポータブルオーディオ機器およびリムーバブルストレージとの通信・楽曲データ転送を行うアダプタークラス
 /// </summary>
-public class MtpDataTransferAdapter : IDataTransferRepository
+public class MtpDataTransferAdapter : IDeviceTransferGateway
 {
     private static readonly NLog.Logger Logger = NLog.LogManager.GetCurrentClassLogger();
 

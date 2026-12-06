@@ -1,10 +1,9 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
-using AudioEffector.Domain.ValueObjects;
 
-namespace AudioEffector.Domain.Services;
+namespace AudioEffector.Application.Ports;
 
 /// <summary>
 /// ローカル音声認識モデルファイルの配置状態確認・手動ファイル指定・自動ダウンロードを管理するポートを定義します

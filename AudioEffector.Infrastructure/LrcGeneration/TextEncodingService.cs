@@ -3,8 +3,7 @@ using System.IO;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
-using AudioEffector.Domain.Services;
-using AudioEffector.Domain.ValueObjects;
+using AudioEffector.Application.Ports;
 
 namespace AudioEffector.Infrastructure.LrcGeneration;
 

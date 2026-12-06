@@ -497,6 +497,7 @@
         "AudioEffector.Domain/**/*Device*",
         "AudioEffector.Domain/**/*DataTransfer*",
         "AudioEffector.Application/**/*DataTransfer*",
+        "AudioEffector.Application/**/*DeviceTransfer*",
         "AudioEffector.Infrastructure/DataTransfer/**"
       ],
       "primary_specs": [
@@ -665,6 +666,7 @@
         "AudioEffector/AppCompositionRoot.cs",
         "AudioEffector.Application/Common/**",
         "AudioEffector.Application/Events/**",
+        "AudioEffector.Application/Ports/**",
         "AudioEffector.Domain/ValueObjects/**",
         "AudioEffector.Infrastructure/IO/**",
         "AudioEffector.Infrastructure/Logging/**"
@@ -778,10 +780,11 @@
       "name": "LRC自動生成（バックエンド・アライメント・文字起こし・文字コード）",
       "code_patterns": [
         "AudioEffector.Domain/**/*Alignment*",
-        "AudioEffector.Domain/**/*TextEncoding*",
-        "AudioEffector.Domain/**/*LocalSpeechModel*",
         "AudioEffector.Domain/**/*LrcGeneration*",
         "AudioEffector.Domain/**/*LyricsForcedAligner*",
+        "AudioEffector.Application/**/*Alignment*",
+        "AudioEffector.Application/**/*TextEncoding*",
+        "AudioEffector.Application/**/*LocalSpeechModel*",
         "AudioEffector.Application/**/*LrcGeneration*",
         "AudioEffector.Infrastructure/LrcGeneration/**"
       ],

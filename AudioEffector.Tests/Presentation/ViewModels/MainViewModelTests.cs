@@ -8,6 +8,7 @@ using System.Windows.Media.Imaging;
 using AudioEffector.Application.ApplicationServices;
 using AudioEffector.Application.Common;
 using AudioEffector.Application.Events;
+using AudioEffector.Application.Ports;
 using AudioEffector.Domain.Entities;
 using AudioEffector.Domain.Repositories;
 using AudioEffector.Domain.Services;
@@ -2996,7 +2997,7 @@ public sealed class MainViewModelTests
         gatewayMock.Setup(g => g.GetConnectedDevices()).Returns(new[] { expectedDevice });
 
         var sharedDataTransferService = new DataTransferApplicationService(
-            new Mock<IDataTransferRepository>().Object,
+            new Mock<IDeviceTransferGateway>().Object,
             settingsService: settingsMock.Object,
             deviceStorageGateway: gatewayMock.Object);
 

@@ -1,8 +1,8 @@
-﻿using System.Threading;
+using System.Threading;
 using System.Threading.Tasks;
 using AudioEffector.Domain.Entities;
 
-namespace AudioEffector.Domain.Services;
+namespace AudioEffector.Application.Ports;
 
 /// <summary>
 /// 楽曲エンティティに対応する歌詞データを非同期で探索・読み込むポートインターフェースです

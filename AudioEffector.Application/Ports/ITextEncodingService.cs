@@ -1,8 +1,7 @@
-﻿using System.Threading;
+using System.Threading;
 using System.Threading.Tasks;
-using AudioEffector.Domain.ValueObjects;
 
-namespace AudioEffector.Domain.Services;
+namespace AudioEffector.Application.Ports;
 
 /// <summary>
 /// 入力テキストファイルの文字コード判定・UTF-8 変換読み込みおよび LRC ファイルの UTF-8 書き出しを定義するポートです

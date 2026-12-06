@@ -1,9 +1,9 @@
-﻿using System;
+using System;
 
-namespace AudioEffector.Domain.ValueObjects;
+namespace AudioEffector.Application.Ports;
 
 /// <summary>
-/// LRC 自動生成・文字起こし処理の進捗情報を表す不変の値オブジェクトです
+/// LRC 自動生成・文字起こし処理の進捗情報を表す不変の DTO です
 /// </summary>
 public sealed record AlignmentProgress
 {

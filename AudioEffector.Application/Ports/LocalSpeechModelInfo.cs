@@ -1,9 +1,9 @@
-﻿using System;
+using System;
 
-namespace AudioEffector.Domain.ValueObjects;
+namespace AudioEffector.Application.Ports;
 
 /// <summary>
-/// ローカル音声認識モデルの識別情報・配置パス・利用可否を表す不変の値オブジェクトです
+/// ローカル音声認識モデルの識別情報・配置パス・利用可否を表す不変の DTO です
 /// </summary>
 public sealed record LocalSpeechModelInfo
 {

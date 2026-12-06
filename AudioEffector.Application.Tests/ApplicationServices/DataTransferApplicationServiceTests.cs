@@ -5,9 +5,9 @@ using System.Threading;
 using System.Threading.Tasks;
 using AudioEffector.Application.ApplicationServices;
 using AudioEffector.Application.Common;
+using AudioEffector.Application.Ports;
 using AudioEffector.Domain.Entities;
 using AudioEffector.Domain.Entities.DataTransfer;
-using AudioEffector.Domain.Repositories;
 using AudioEffector.Domain.ValueObjects;
 using Moq;
 using Xunit;
@@ -41,13 +41,13 @@ public sealed class DataTransferApplicationServiceTests
     }
 
     /// <summary>
-    /// IsDeviceConnectedAsync呼び出し時に、IDataTransferRepositoryの結果をそのまま返すかを検証します。
+    /// IsDeviceConnectedAsync呼び出し時に、IDeviceTransferGatewayの結果をそのまま返すかを検証します。
     /// </summary>
     [Fact]
-    public async Task IsDeviceConnectedAsync_呼び出し時_IDataTransferRepositoryの結果を返すこと()
+    public async Task IsDeviceConnectedAsync_呼び出し時_IDeviceTransferGatewayの結果を返すこと()
     {
         // Arrange
-        var mockRepo = new Mock<IDataTransferRepository>();
+        var mockRepo = new Mock<IDeviceTransferGateway>();
         mockRepo.Setup(r => r.IsDeviceConnectedAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(true);
 
@@ -76,7 +76,7 @@ public sealed class DataTransferApplicationServiceTests
             new("DeviceAlbum", "WALKMAN", @"E:\Music\DeviceAlbum")
         };
 
-        var mockRepo = new Mock<IDataTransferRepository>();
+        var mockRepo = new Mock<IDeviceTransferGateway>();
         mockRepo.Setup(r => r.GetDeviceTracksAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(tracks);
         mockRepo.Setup(r => r.GetDeviceAlbumsAsync(It.IsAny<CancellationToken>()))
@@ -106,7 +106,7 @@ public sealed class DataTransferApplicationServiceTests
         var t2 = CreateTestTrack("Track2");
         var t3 = CreateTestTrack("Track3");
 
-        var mockRepo = new Mock<IDataTransferRepository>();
+        var mockRepo = new Mock<IDeviceTransferGateway>();
         mockRepo.Setup(r => r.TransferTrackAsync(t1.FilePath, @"E:\Music", null, It.IsAny<CancellationToken>()))
             .ReturnsAsync(true);
         mockRepo.Setup(r => r.TransferTrackAsync(t2.FilePath, @"E:\Music", null, It.IsAny<CancellationToken>()))
@@ -132,7 +132,7 @@ public sealed class DataTransferApplicationServiceTests
     public async Task TransferTracksAsync_空コレクション指定_転送を実行せず0を返すこと()
     {
         // Arrange
-        var mockRepo = new Mock<IDataTransferRepository>();
+        var mockRepo = new Mock<IDeviceTransferGateway>();
         var sut = new DataTransferApplicationService(mockRepo.Object);
 
         // Act
@@ -154,7 +154,7 @@ public sealed class DataTransferApplicationServiceTests
         var t1 = CreateTestTrack("T1");
         var t2 = CreateTestTrack("T2");
 
-        var mockRepo = new Mock<IDataTransferRepository>();
+        var mockRepo = new Mock<IDeviceTransferGateway>();
         mockRepo.Setup(r => r.TransferTrackAsync(It.IsAny<AudioPath>(), It.IsAny<string>(), null, It.IsAny<CancellationToken>()))
             .ReturnsAsync(true);
 
@@ -180,7 +180,7 @@ public sealed class DataTransferApplicationServiceTests
     public async Task DeleteDeviceTrackAsync_指定パス_リポジトリの削除メソッドを呼び出し結果を返すこと()
     {
         // Arrange
-        var mockRepo = new Mock<IDataTransferRepository>();
+        var mockRepo = new Mock<IDeviceTransferGateway>();
         mockRepo.Setup(r => r.DeleteDeviceTrackAsync(@"E:\Music\delete_me.mp3", It.IsAny<CancellationToken>()))
             .ReturnsAsync(true);
 
@@ -215,7 +215,7 @@ public sealed class DataTransferApplicationServiceTests
             album: "Album",
             duration: TimeSpan.FromMinutes(3));
 
-        var mockRepo = new Mock<IDataTransferRepository>();
+        var mockRepo = new Mock<IDeviceTransferGateway>();
         mockRepo.Setup(r => r.TransferTrackAsync(It.Is<AudioPath>(p => p.Value == tempM4a), @"E:\Music", null, It.IsAny<CancellationToken>()))
             .ReturnsAsync(true);
 
@@ -262,7 +262,7 @@ public sealed class DataTransferApplicationServiceTests
             album: "Album",
             duration: TimeSpan.FromMinutes(3));
 
-        var mockRepo = new Mock<IDataTransferRepository>();
+        var mockRepo = new Mock<IDeviceTransferGateway>();
         mockRepo.Setup(r => r.TransferTrackAsync(mp4Track.FilePath, @"E:\Music", null, It.IsAny<CancellationToken>()))
             .ReturnsAsync(true);
 
@@ -305,7 +305,7 @@ public sealed class DataTransferApplicationServiceTests
             album: "Album",
             duration: TimeSpan.FromMinutes(4));
 
-        var mockRepo = new Mock<IDataTransferRepository>();
+        var mockRepo = new Mock<IDeviceTransferGateway>();
         mockRepo.Setup(r => r.TransferTrackAsync(It.Is<AudioPath>(p => p.Value == tempMp3), @"E:\Music", null, It.IsAny<CancellationToken>()))
             .ReturnsAsync(true);
 
@@ -372,7 +372,7 @@ public sealed class DataTransferApplicationServiceTests
             var t2 = new Track(TrackId.New(), AudioPath.Create(alignedAudio), "Aligned", "Artist", "Album", TimeSpan.FromMinutes(3));
             var t3 = new Track(TrackId.New(), AudioPath.Create(transcribedAudio), "Transcribed", "Artist", "Album", TimeSpan.FromMinutes(3));
 
-            var mockRepo = new Mock<IDataTransferRepository>();
+            var mockRepo = new Mock<IDeviceTransferGateway>();
             mockRepo.Setup(r => r.TransferTrackAsync(It.IsAny<AudioPath>(), @"E:\Music", null, It.IsAny<CancellationToken>()))
                 .ReturnsAsync(true);
             mockRepo.Setup(r => r.TransferCompanionFileAsync(It.IsAny<string>(), @"E:\Music", It.IsAny<string>(), It.IsAny<CancellationToken>()))
@@ -441,7 +441,7 @@ public sealed class DataTransferApplicationServiceTests
             var t1 = new Track(TrackId.New(), AudioPath.Create(audio1), "T1", "Artist", "Album", TimeSpan.FromMinutes(3));
             var t2 = new Track(TrackId.New(), AudioPath.Create(audio2), "T2", "Artist", "Album", TimeSpan.FromMinutes(3));
 
-            var mockRepo = new Mock<IDataTransferRepository>();
+            var mockRepo = new Mock<IDeviceTransferGateway>();
             mockRepo.Setup(r => r.TransferTrackAsync(It.IsAny<AudioPath>(), @"E:\Music", null, It.IsAny<CancellationToken>()))
                 .ReturnsAsync(true);
             mockRepo.Setup(r => r.TransferCompanionFileAsync(lrc1, @"E:\Music", "01.lrc", It.IsAny<CancellationToken>()))
@@ -477,7 +477,7 @@ public sealed class DataTransferApplicationServiceTests
     {
         // Arrange
         var track = CreateTestTrack("FallbackSong");
-        var mockRepo = new Mock<IDataTransferRepository>();
+        var mockRepo = new Mock<IDeviceTransferGateway>();
         mockRepo.Setup(r => r.TransferTrackAsync(track.FilePath, @"E:\Music", null, It.IsAny<CancellationToken>()))
             .ReturnsAsync(true);
 
@@ -512,7 +512,7 @@ public sealed class DataTransferApplicationServiceTests
         var t1 = CreateTestTrack("FailTrack");
         var t2 = CreateTestTrack("SuccessTrack");
 
-        var mockRepo = new Mock<IDataTransferRepository>();
+        var mockRepo = new Mock<IDeviceTransferGateway>();
         mockRepo.Setup(r => r.TransferTrackAsync(t1.FilePath, @"E:\Music", null, It.IsAny<CancellationToken>()))
             .ThrowsAsync(new IOException("ディスク書き込みエラー"));
         mockRepo.Setup(r => r.TransferTrackAsync(t2.FilePath, @"E:\Music", null, It.IsAny<CancellationToken>()))
@@ -542,7 +542,7 @@ public sealed class DataTransferApplicationServiceTests
         var t2 = CreateTestTrack("Second");
         using var cts = new CancellationTokenSource();
 
-        var mockRepo = new Mock<IDataTransferRepository>();
+        var mockRepo = new Mock<IDeviceTransferGateway>();
         mockRepo.Setup(r => r.TransferTrackAsync(t1.FilePath, @"E:\Music", null, It.IsAny<CancellationToken>()))
             .ReturnsAsync(() =>
             {
@@ -568,7 +568,7 @@ public sealed class DataTransferApplicationServiceTests
     public void GetConnectedDevices_ゲートウェイ設定時と未設定時_接続デバイス一覧または空を返すこと()
     {
         // Arrange
-        var mockRepo = new Mock<IDataTransferRepository>();
+        var mockRepo = new Mock<IDeviceTransferGateway>();
         var descriptor = new ConnectedDeviceDescriptor("FS:USB|E:\\", "USB (E:\\)", ConnectedDeviceKind.FileSystem, @"E:\");
         var mockGateway = new Mock<IDeviceStorageGateway>();
         mockGateway.Setup(g => g.GetConnectedDevices()).Returns(new[] { descriptor });
@@ -593,7 +593,7 @@ public sealed class DataTransferApplicationServiceTests
     public void GetDirectoryEntriesおよびGetParentDirectoryPath_正常パス指定時_一覧と親パスを返すこと()
     {
         // Arrange
-        var mockRepo = new Mock<IDataTransferRepository>();
+        var mockRepo = new Mock<IDeviceTransferGateway>();
         var mockClient = new Mock<IDeviceStorageClient>();
         mockClient.Setup(c => c.Kind).Returns(ConnectedDeviceKind.Mtp);
         mockClient.Setup(c => c.IsConnected).Returns(true);
@@ -625,7 +625,7 @@ public sealed class DataTransferApplicationServiceTests
     {
         // Arrange
         var settings = new AppSettings();
-        var mockRepo = new Mock<IDataTransferRepository>();
+        var mockRepo = new Mock<IDeviceTransferGateway>();
         var mockSettings = new Mock<ISettingsService>();
         mockSettings.Setup(s => s.LoadSettings()).Returns(settings);
         mockSettings.Setup(s => s.UpdateSettings(It.IsAny<Action<AppSettings>>()))
@@ -661,7 +661,7 @@ public sealed class DataTransferApplicationServiceTests
         // Arrange
         var currentSettings = new AppSettings();
         currentSettings.DeviceDefaultTransferFolders["MTP:WALKMAN"] = @"\Internal\OldMusic";
-        var mockRepo = new Mock<IDataTransferRepository>();
+        var mockRepo = new Mock<IDeviceTransferGateway>();
         var mockSettings = new Mock<ISettingsService>();
         mockSettings.Setup(s => s.LoadSettings()).Returns(() => currentSettings);
 
@@ -687,7 +687,7 @@ public sealed class DataTransferApplicationServiceTests
     public void BuildTransferPrecheckSummary_複数形式トラックと空き容量指定時_内訳と容量不足を正確に算出すること()
     {
         // Arrange
-        var mockRepo = new Mock<IDataTransferRepository>();
+        var mockRepo = new Mock<IDeviceTransferGateway>();
         var sut = new DataTransferApplicationService(mockRepo.Object);
         var tracks = new[]
         {
@@ -718,7 +718,7 @@ public sealed class DataTransferApplicationServiceTests
     public async Task BuildDeviceAudioIndexAsyncおよびEvaluateTracksOnDevice_既存曲存在時_該当トラックのみOnDeviceと判定すること()
     {
         // Arrange
-        var mockRepo = new Mock<IDataTransferRepository>();
+        var mockRepo = new Mock<IDeviceTransferGateway>();
         var mockClient = new Mock<IDeviceStorageClient>();
         mockClient.Setup(c => c.Kind).Returns(ConnectedDeviceKind.Mtp);
         mockClient.Setup(c => c.IsConnected).Returns(true);
@@ -790,7 +790,7 @@ public sealed class DataTransferApplicationServiceTests
             var mockParser = new Mock<AudioEffector.Domain.Services.ILrcParser>();
             mockParser.Setup(p => p.ClassifyOrigin(It.IsAny<string>())).Returns(LrcOriginType.ManualOrExternal);
 
-            var mockRepo = new Mock<IDataTransferRepository>();
+            var mockRepo = new Mock<IDeviceTransferGateway>();
             var sut = new DataTransferApplicationService(mockRepo.Object, mockTranscoder.Object, lrcParser: mockParser.Object);
 
             // Act
@@ -844,7 +844,7 @@ public sealed class DataTransferApplicationServiceTests
                 .Callback(() => cts.Cancel())
                 .Returns(Task.CompletedTask);
 
-            var mockRepo = new Mock<IDataTransferRepository>();
+            var mockRepo = new Mock<IDeviceTransferGateway>();
             var sut = new DataTransferApplicationService(mockRepo.Object);
 
             // Act
@@ -874,7 +874,7 @@ public sealed class DataTransferApplicationServiceTests
     public async Task ScanDeviceAlbumsAsyncおよびDeleteDeviceAlbumAsync_正常構成時_整列取得と空親フォルダ削除を行うこと()
     {
         // Arrange
-        var mockRepo = new Mock<IDataTransferRepository>();
+        var mockRepo = new Mock<IDeviceTransferGateway>();
         var deletedDirs = new List<string>();
         var mockClient = new Mock<IDeviceStorageClient>();
         mockClient.Setup(c => c.Kind).Returns(ConnectedDeviceKind.Mtp);
@@ -942,7 +942,7 @@ public sealed class DataTransferApplicationServiceTests
                 .Callback<string, string, CancellationToken>((_, dest, _) => File.WriteAllText(dest, "downloaded"))
                 .Returns(Task.CompletedTask);
 
-            var mockRepo = new Mock<IDataTransferRepository>();
+            var mockRepo = new Mock<IDeviceTransferGateway>();
             var sut = new DataTransferApplicationService(mockRepo.Object);
 
             // Act

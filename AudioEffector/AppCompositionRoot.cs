@@ -2,6 +2,7 @@ using System;
 using AudioEffector.Application;
 using AudioEffector.Application.ApplicationServices;
 using AudioEffector.Application.Common;
+using AudioEffector.Application.Ports;
 using AudioEffector.Domain.Repositories;
 using AudioEffector.Domain.Services;
 using AudioEffector.Infrastructure;
@@ -44,6 +45,7 @@ internal static class AppCompositionRoot
         typeof(IAlbumArtDiskCache),
         typeof(IEventBus),
         typeof(IAudioTranscodeService),
+        typeof(IDeviceTransferGateway),
         typeof(ILrcParser),
         typeof(ILyricsProvider),
         typeof(ITextEncodingService),
