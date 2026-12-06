@@ -8,6 +8,7 @@ using AudioEffector.Application.ApplicationServices;
 using AudioEffector.Application.Common;
 using AudioEffector.Application.Events;
 using AudioEffector.Domain.Entities;
+using AudioEffector.Domain.Enums;
 using AudioEffector.Domain.ValueObjects;
 
 namespace AudioEffector.Presentation.ViewModels;
