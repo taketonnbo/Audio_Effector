@@ -2,7 +2,7 @@
 
 ## 1. 概要 (Overview)
 
-テーマ、起動、オーディオ、再生、ショートカットの設定を変更する。対象はAppSettings。変更は各プロパティのSetterで保存する。
+テーマ、起動、オーディオ、再生、ショートカットの設定を変更する。対象は Domain 層の不変 `AppSettings`（5 つの関心事別 VO）、Application 層の不変 `SystemAppSettings`、および Presentation 層の `UiSettings`。変更は各プロパティの Setter で不変更新・保存する。
 
 ## 2. 実装イメージ（モックアップ）
 
@@ -110,11 +110,11 @@
 - [ショートカット入力UI仕様書](../ショートカット入力/ショートカット入力UI仕様書.md)
 - [コードビハインド](../../../AudioEffector/Presentation/Views/SettingsDialog.xaml.cs)
 - [SettingsViewModel](../../../AudioEffector/Presentation/ViewModels/SettingsViewModel.cs)
-- [イコライザーUI仕様書](../イコライザー/イコライザーUI仕様書.md)（イコライザー自動切替ルール設定ダイアログ `EqualizerAutoSwitchSettingsDialog.xaml` は `AppSettings` へ統合永続化）
+- [イコライザーUI仕様書](../イコライザー/イコライザーUI仕様書.md)（イコライザー自動切替ルール設定ダイアログ `EqualizerAutoSwitchSettingsDialog.xaml` は `AppSettings.Equalizer` へ統合永続化）
 - 共通スタイル同期（#750）: `SettingsDialog.xaml`（`SecondaryButtonStyle` / `DestructiveButtonStyle`）・`DataMigrationDialog.xaml`・`EqualizerAutoSwitchSettingsDialog.xaml` のインラインボタンを共通ボタンスタイルへ統一。
 - 共通スタイル同期（#751）: `SettingsDialog.xaml` の全 13 個の `ComboBox` を `NeonComboBoxStyle`、全 3 個の `TextBox` を `StandardTextBoxStyle` へ統一。
 - 共通スタイル同期（#752）: `SettingsDialog.xaml` のカテゴリナビゲーション行コンテナを `StandardListBoxItemStyle` へ統一。
 
 - レイヤー境界分離同期（#820）: `SettingsViewModel` の自動起動設定・ディレクトリ操作を `IStartupManager` / `IFileSystemService` ポート経由へ移譲（UI 仕様への変更なし）。
-- 内部型同期（#866）: AudioOutputMode / DsdOutputMode / McpLaunchMode / ShuffleMode の AudioEffector.Domain.Enums 集約に伴い SettingsViewModel の参照を更新（UI 仕様への変更なし）。
+- 内部型同期（#871）: `AppSettings` を 5 つの関心事別不変設定 VO へ分割し、システム運用設定（`SystemAppSettings` / `McpLaunchMode`）を `AudioEffector.Application.Settings` へ分離したことに伴い `SettingsViewModel` の参照を不変更新 API へ追従（UI 仕様への変更なし）。
 - 内部型同期（#868）: `ShuffleSettings` の `AudioEffector.Domain.ValueObjects` 移設・不変化（`With*` / `ShuffleSettings.Default`）に伴い `SettingsViewModel` の更新・リセット処理を追従（UI 仕様への変更なし）。
