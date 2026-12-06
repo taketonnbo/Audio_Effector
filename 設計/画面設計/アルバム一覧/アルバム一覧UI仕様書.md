@@ -92,7 +92,7 @@
 - **ソート・表示切替 (#798)**: ソート基準は `AlbumSortOption`（`SelectedSortOptionItem` / 互換キー `SelectedSortOption`）による 7 項目（`Artist`: アーティスト、`Album`: アルバム名、`ReleaseYear`: リリース年、`TrackCount`: 収録数、`TotalDuration`: 収録時間、`AudioQuality`: ハイレゾ・ロスレス、`DataSize`: データサイズ）。昇降順は `ToggleSortDirectionCommand` で切り替え、同値時は決定論的タイブレーク（`Artist` → `Title`、`OrdinalIgnoreCase`）を適用する。`ReleaseYear` は未設定（`Year == 0`）を昇降順にかかわらず末尾に配置し、`AudioQuality` は Hi-Res（2）＞ Lossless（1）＞ 標準（0）の 3 段階ランク、`DataSize` は `Album.TotalFileSizeBytes` で比較する。ソート変更・昇降順切替時は展開中の収録曲トレイ（`ExpandedAlbum`）を自動クローズする。グリッド/リスト切替は `ToggleViewCommand`。
 - **アルバム検索・クリア (Issue #687)**: `AlbumSearchKeyword` の入力に応じて既定 200ms のデバウンス後に `FilteredAlbums` をリアルタイム絞り込みする（`Album.Title` / `Album.Artist` / 収録 `Track.Title` に対する大文字小文字非区別の空白区切り AND 部分一致）。他機能が参照する元コレクション `Albums` は破壊せず、キーワード変更時は展開中の収録曲トレイ（`ExpandedAlbum`）を自動クローズする。クリアボタン（`✕`、`ClearAlbumSearchCommand`）押下で即時全件復元し、一致 0 件時は空状態メッセージ（`IsAlbumSearchEmpty`）を表示する。
 - **作品数サマリー表示 (Issue #688)**: `AlbumSummaryText` は通常時 `全 {0:N0} 作品`（`CultureInfo.InvariantCulture` による 3 桁カンマ区切り）、検索絞り込み時は `{0:N0} / {1:N0} 作品` 形式で表示し、ライブラリ読み込み・差分同期・削除・検索絞り込み・検索クリアに応じて即時更新する。
-- **再生**: アルバムの再生ボタンまたは右クリック「再生」は `PlayAlbumCommand`（シャッフルON時はアルバム内のランダム曲から再生開始）、展開トラックのクリックは `PlayTrackCommand` を `AudioApplicationService` 経由で実行する。
+- **再生**: アルバムの再生ボタンまたは右クリック「再生」は `PlayAlbumCommand`（シャッフルON時はアルバム内のランダム曲から再生開始）、展開トラックのクリックは `PlayTrackCommand` を `AudioApplicationService.PlayCollectionAsync` 経由で実行する（#891）。
 - **コンテキストメニュー**:
   - アルバム: 「再生」「次に再生」「最後に再生」「アルバム詳細情報を表示」「お気に入りに追加/解除」「プレイリストに追加...」「削除」
   - トラック: 「再生」「次に再生」「最後に再生」「お気に入りに追加/解除」「プレイリストに追加...」「プロパティ」「ファイルの場所を開く」「削除」
