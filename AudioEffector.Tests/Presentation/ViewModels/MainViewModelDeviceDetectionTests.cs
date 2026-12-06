@@ -61,7 +61,7 @@ public sealed class MainViewModelDeviceDetectionTests
             var dispatcher = new ImmediateDispatcherStub();
 
             var settingsMock = new Mock<ISettingsService>();
-            settingsMock.Setup(s => s.LoadSettings()).Returns(new AppSettings());
+            settingsMock.Setup(s => s.LoadSettingsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(new AppSettings());
 
             var audioServiceMock = new Mock<IAudioService>();
             audioServiceMock.Setup(a => a.UserQueue).Returns(Array.Empty<Track>());

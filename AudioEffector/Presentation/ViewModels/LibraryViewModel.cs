@@ -795,7 +795,7 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
         _trackMetadataLoaderOverride = trackMetadataLoader;
         _fileEnumeratorOverride = fileEnumerator;
         Playlist = playlistViewModel;
-        AppSettings? initialSettings = _settingsService.LoadSettings();
+        AppSettings? initialSettings = SettingsSyncRunner.LoadSettings(_settingsService);
         UiSettings? initialUiSettings = _uiSettingsService.LoadSettings();
         _currentLibraryPath = initialSettings?.Library.LastLibraryPath?.Value;
         _albumArtSize = initialUiSettings != null && Enum.IsDefined(initialUiSettings.AlbumArtSize)
@@ -872,7 +872,7 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
     {
         string? targetFolder = !string.IsNullOrWhiteSpace(CurrentLibraryPath)
             ? CurrentLibraryPath
-            : _settingsService.LoadSettings()?.Library.LastLibraryPath?.Value;
+            : SettingsSyncRunner.LoadSettings(_settingsService)?.Library.LastLibraryPath?.Value;
         return LoadLibraryAsync(targetFolder, cancellationToken);
     }
 
@@ -884,9 +884,10 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
     /// <returns>差分同期の実行結果</returns>
     public async Task<LibrarySyncResult> LoadLibraryAsync(string? rootFolder = null, CancellationToken cancellationToken = default)
     {
+        AppSettings? settings = null;
         if (string.IsNullOrWhiteSpace(rootFolder))
         {
-            var settings = _settingsService.LoadSettings();
+            settings = await _settingsService.LoadSettingsAsync(cancellationToken);
             string? savedLibraryPath = settings?.Library.LastLibraryPath?.Value;
             rootFolder = !string.IsNullOrWhiteSpace(savedLibraryPath)
                 ? savedLibraryPath
@@ -913,7 +914,8 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
         ScanProgress = 0.0;
         IsLoading = true;
 
-        bool detectModified = _settingsService.LoadSettings()?.Library.DetectMetadataChangesOnRescan ?? false;
+        settings ??= await _settingsService.LoadSettingsAsync(token);
+        bool detectModified = settings?.Library.DetectMetadataChangesOnRescan ?? false;
 
         Dictionary<string, Track> existingTracksByPath = new(StringComparer.OrdinalIgnoreCase);
         Dictionary<string, DateTime> previousWriteTimes = new(StringComparer.OrdinalIgnoreCase);

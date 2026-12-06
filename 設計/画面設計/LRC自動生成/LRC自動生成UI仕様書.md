@@ -406,3 +406,4 @@ flowchart TD
 - 共通スタイル同期（#752）: `LrcGeneratorView.xaml` のモデル状態バッジを `FormatBadgeBorderStyle`、プレビュー行コンテナを `StandardListBoxItemStyle` へ統一。
 - 内部型同期（#865）: LRC 自動生成入出力 DTO 群（`AlignmentPhase` / `AlignmentProgress` / `LocalSpeechModelInfo` / `TextEncodingInspectionResult` 等）の `AudioEffector.Application.Ports` 移設に伴い `LrcGeneratorViewModel` の参照を更新（UI 仕様への変更なし）。
 - 内部型同期（#866, #871）: `LrcGenerationMode` の `AudioEffector.Domain.Enums` 集約および `AppSettings.LrcGeneration`（`LrcGenerationSettings`）不変設定 VO 分割に伴い `LrcGeneratorViewModel` の参照を追従（UI 仕様への変更なし）。
+- 1 対 1 リファクタリング同期（#894）: `LrcGeneratorViewModel` の `.lrc` パス解決・存在確認・フォーマット整形を `LrcGenerationHelper` へ分離し、`ISettingsService` 参照を非同期 API / `SettingsSyncRunner` へ追従（UI 仕様への変更なし）。

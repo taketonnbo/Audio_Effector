@@ -100,7 +100,7 @@ public partial class App : System.Windows.Application
         // テーマ設定・ログ出力設定・データ保存先ディレクトリの適用（各 ViewModel 解決前に確定させる）
         // ※settings.json および ui_settings.json は既定ディレクトリ固定のため、UpdateDataDirectory 実行前に解決・読み込みする
         var settingsService = ServiceProvider.GetRequiredService<ISettingsService>();
-        var systemSettings = settingsService.LoadSystemSettings();
+        var systemSettings = SettingsSyncRunner.LoadSystemSettings(settingsService);
         var uiSettingsService = ServiceProvider.GetRequiredService<IUiSettingsService>();
         var uiSettings = uiSettingsService.LoadSettings();
 

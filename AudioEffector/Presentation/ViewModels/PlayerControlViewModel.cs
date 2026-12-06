@@ -229,7 +229,7 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
                 // 設定の永続化
                 try
                 {
-                    _settingsService.UpdateSettings(settings => settings.WithPlayback(p => p.WithVolume(value)));
+                    SettingsSyncRunner.UpdateSettings(_settingsService, settings => settings.WithPlayback(p => p.WithVolume(value)));
                 }
                 catch
                 {
@@ -969,7 +969,7 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
         // 設定の反映
         try
         {
-            var settings = _settingsService.LoadSettings();
+            var settings = SettingsSyncRunner.LoadSettings(_settingsService);
             float initialVolume = settings.Playback.Volume.Value;
             _volume = initialVolume;
             _preMuteVolume = initialVolume > 0.0001f ? initialVolume : 1.0f;

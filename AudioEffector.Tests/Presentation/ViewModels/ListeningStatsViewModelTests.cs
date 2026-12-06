@@ -76,7 +76,7 @@ public sealed class ListeningStatsViewModelTests
         var metadataMock = new Mock<IMetadataExtractor>();
         var eventBusMock = new Mock<IEventBus>();
         var settingsMock = new Mock<ISettingsService>();
-        settingsMock.Setup(s => s.LoadSettings()).Returns(new AppSettings());
+        settingsMock.Setup(s => s.LoadSettingsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(new AppSettings());
 
         var libraryService = new LibraryApplicationService(
             trackRepoMock.Object,
@@ -330,7 +330,7 @@ public sealed class ListeningStatsViewModelTests
         var metadataMock = new Mock<IMetadataExtractor>();
         var eventBusMock = new Mock<IEventBus>();
         var settingsMock = new Mock<ISettingsService>();
-        settingsMock.Setup(s => s.LoadSettings()).Returns(new AppSettings());
+        settingsMock.Setup(s => s.LoadSettingsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(new AppSettings());
 
         var albumAId = AlbumId.New();
         var albumBId = AlbumId.New();
@@ -487,7 +487,7 @@ public sealed class ListeningStatsViewModelTests
         var metadataMock = new Mock<IMetadataExtractor>();
         var eventBusMock = new Mock<IEventBus>();
         var settingsMock = new Mock<ISettingsService>();
-        settingsMock.Setup(s => s.LoadSettings()).Returns(new AppSettings());
+        settingsMock.Setup(s => s.LoadSettingsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(new AppSettings());
 
         var libraryService = new LibraryApplicationService(
             trackRepoMock.Object,

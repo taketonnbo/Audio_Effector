@@ -79,6 +79,7 @@ public class SettingsViewModel : ViewModelBase
     private bool _hasPendingTabBackgroundSave;
     private DispatcherTimer? _shuffleSettingsSaveTimer;
     private bool _hasPendingShuffleSettingsSave;
+    private bool _isApplyingDataDirectoryChange;
 
     /// <summary>
     /// データ保存先ディレクトリが正常に変更された際に発火するイベント
@@ -209,7 +210,7 @@ public class SettingsViewModel : ViewModelBase
             {
                 _systemSettings = _systemSettings.WithAutoStart(value);
                 OnPropertyChanged();
-                _settingsService.UpdateSystemSettings(settings => settings.WithAutoStart(value));
+                SettingsSyncRunner.UpdateSystemSettings(_settingsService, settings => settings.WithAutoStart(value));
                 (_startupManager ?? App.ServiceProvider?.GetService<IStartupManager>())?.SetAutoStart(value);
             }
         }
@@ -227,7 +228,7 @@ public class SettingsViewModel : ViewModelBase
             {
                 _systemSettings = _systemSettings.WithStartMinimized(value);
                 OnPropertyChanged();
-                _settingsService.UpdateSystemSettings(settings => settings.WithStartMinimized(value));
+                SettingsSyncRunner.UpdateSystemSettings(_settingsService, settings => settings.WithStartMinimized(value));
             }
         }
     }
@@ -259,7 +260,7 @@ public class SettingsViewModel : ViewModelBase
             {
                 _systemSettings = _systemSettings.WithMcpDefaultLaunchMode(newValue);
                 OnPropertyChanged();
-                _settingsService.UpdateSystemSettings(settings => settings.WithMcpDefaultLaunchMode(newValue));
+                SettingsSyncRunner.UpdateSystemSettings(_settingsService, settings => settings.WithMcpDefaultLaunchMode(newValue));
             }
         }
     }
@@ -409,7 +410,7 @@ public class SettingsViewModel : ViewModelBase
             {
                 _appSettings = _appSettings.WithPlayback(p => p.WithVolume(value));
                 OnPropertyChanged();
-                _settingsService.UpdateSettings(settings => settings.WithPlayback(p => p.WithVolume(value)));
+                SettingsSyncRunner.UpdateSettings(_settingsService, settings => settings.WithPlayback(p => p.WithVolume(value)));
                 if (_audioService != null)
                 {
                     _audioService.Volume = _appSettings.Playback.Volume.Value;
@@ -430,7 +431,7 @@ public class SettingsViewModel : ViewModelBase
             {
                 _appSettings = _appSettings.WithPlayback(p => p.WithEnableNormalize(value));
                 OnPropertyChanged();
-                _settingsService.UpdateSettings(settings => settings.WithPlayback(p => p.WithEnableNormalize(value)));
+                SettingsSyncRunner.UpdateSettings(_settingsService, settings => settings.WithPlayback(p => p.WithEnableNormalize(value)));
             }
         }
     }
@@ -447,7 +448,7 @@ public class SettingsViewModel : ViewModelBase
             {
                 _appSettings = _appSettings.WithPlayback(p => p.WithAutoPlayNextAlbum(value));
                 OnPropertyChanged();
-                _settingsService.UpdateSettings(settings => settings.WithPlayback(p => p.WithAutoPlayNextAlbum(value)));
+                SettingsSyncRunner.UpdateSettings(_settingsService, settings => settings.WithPlayback(p => p.WithAutoPlayNextAlbum(value)));
                 AutoPlayNextAlbumChanged?.Invoke(value);
             }
         }
@@ -468,7 +469,7 @@ public class SettingsViewModel : ViewModelBase
                 OnPropertyChanged();
                 OnPropertyChanged(nameof(LrcDefaultOffsetDisplayText));
                 OnPropertyChanged(nameof(CanResetLrcDefaultOffset));
-                _settingsService.UpdateSettings(settings => settings.WithLrcGeneration(lrc => lrc.WithDefaultOffsetSeconds(normalized)));
+                SettingsSyncRunner.UpdateSettings(_settingsService, settings => settings.WithLrcGeneration(lrc => lrc.WithDefaultOffsetSeconds(normalized)));
                 CommandManager.InvalidateRequerySuggested();
             }
         }
@@ -506,7 +507,7 @@ public class SettingsViewModel : ViewModelBase
             {
                 _appSettings = _appSettings.WithLibrary(library => library.WithDetectMetadataChangesOnRescan(value));
                 OnPropertyChanged();
-                _settingsService.UpdateSettings(settings => settings.WithLibrary(library => library.WithDetectMetadataChangesOnRescan(value)));
+                SettingsSyncRunner.UpdateSettings(_settingsService, settings => settings.WithLibrary(library => library.WithDetectMetadataChangesOnRescan(value)));
             }
         }
     }
@@ -765,7 +766,7 @@ public class SettingsViewModel : ViewModelBase
                 OnPropertyChanged(nameof(IsWasapiExclusiveSelected));
                 OnPropertyChanged(nameof(IsDoPModeAvailable));
                 OnPropertyChanged(nameof(OutputModeNoticeText));
-                _settingsService.UpdateSettings(settings => settings.WithPlayback(p => p.WithAudioOutputMode(value)));
+                SettingsSyncRunner.UpdateSettings(_settingsService, settings => settings.WithPlayback(p => p.WithAudioOutputMode(value)));
                 _audioService?.UpdateAudioOutputSettings(
                     _appSettings.Playback.AudioOutputMode,
                     _appSettings.Playback.FollowSourceSampleRate,
@@ -792,7 +793,7 @@ public class SettingsViewModel : ViewModelBase
                 _appSettings = _appSettings.WithPlayback(p => p.WithFollowSourceSampleRate(value));
                 OnPropertyChanged();
                 OnPropertyChanged(nameof(IsManualSampleRateEnabled));
-                _settingsService.UpdateSettings(settings => settings.WithPlayback(p => p.WithFollowSourceSampleRate(value)));
+                SettingsSyncRunner.UpdateSettings(_settingsService, settings => settings.WithPlayback(p => p.WithFollowSourceSampleRate(value)));
                 _audioService?.UpdateAudioOutputSettings(
                     _appSettings.Playback.AudioOutputMode,
                     _appSettings.Playback.FollowSourceSampleRate,
@@ -819,7 +820,7 @@ public class SettingsViewModel : ViewModelBase
                 _appSettings = _appSettings.WithPlayback(p => p.WithDsdOutputMode(value));
                 OnPropertyChanged();
                 OnPropertyChanged(nameof(OutputModeNoticeText));
-                _settingsService.UpdateSettings(settings => settings.WithPlayback(p => p.WithDsdOutputMode(value)));
+                SettingsSyncRunner.UpdateSettings(_settingsService, settings => settings.WithPlayback(p => p.WithDsdOutputMode(value)));
                 _audioService?.UpdateAudioOutputSettings(
                     _appSettings.Playback.AudioOutputMode,
                     _appSettings.Playback.FollowSourceSampleRate,
@@ -873,7 +874,7 @@ public class SettingsViewModel : ViewModelBase
             {
                 _appSettings = _appSettings.WithPlayback(p => p.WithSampleRate(value));
                 OnPropertyChanged();
-                _settingsService.UpdateSettings(settings => settings.WithPlayback(p => p.WithSampleRate(value)));
+                SettingsSyncRunner.UpdateSettings(_settingsService, settings => settings.WithPlayback(p => p.WithSampleRate(value)));
                 _audioService?.UpdateAudioProperties(_appSettings.Playback.SampleRate, _appSettings.Playback.AudioBufferSizeMs);
             }
         }
@@ -891,7 +892,7 @@ public class SettingsViewModel : ViewModelBase
             {
                 _appSettings = _appSettings.WithPlayback(p => p.WithAudioBufferSizeMs(value));
                 OnPropertyChanged();
-                _settingsService.UpdateSettings(settings => settings.WithPlayback(p => p.WithAudioBufferSizeMs(value)));
+                SettingsSyncRunner.UpdateSettings(_settingsService, settings => settings.WithPlayback(p => p.WithAudioBufferSizeMs(value)));
                 _audioService?.UpdateAudioProperties(_appSettings.Playback.SampleRate, _appSettings.Playback.AudioBufferSizeMs);
             }
         }
@@ -909,7 +910,7 @@ public class SettingsViewModel : ViewModelBase
             {
                 _appSettings = _appSettings.WithDeviceTransfer(t => t.WithConvertMp4ToM4a(value));
                 OnPropertyChanged();
-                _settingsService.UpdateSettings(settings => settings.WithDeviceTransfer(t => t.WithConvertMp4ToM4a(value)));
+                SettingsSyncRunner.UpdateSettings(_settingsService, settings => settings.WithDeviceTransfer(t => t.WithConvertMp4ToM4a(value)));
             }
         }
     }
@@ -926,7 +927,7 @@ public class SettingsViewModel : ViewModelBase
             {
                 _appSettings = _appSettings.WithDeviceTransfer(t => t.WithConvertFlacToMp3(value));
                 OnPropertyChanged();
-                _settingsService.UpdateSettings(settings => settings.WithDeviceTransfer(t => t.WithConvertFlacToMp3(value)));
+                SettingsSyncRunner.UpdateSettings(_settingsService, settings => settings.WithDeviceTransfer(t => t.WithConvertFlacToMp3(value)));
             }
         }
     }
@@ -943,7 +944,7 @@ public class SettingsViewModel : ViewModelBase
             {
                 _appSettings = _appSettings.WithDeviceTransfer(t => t.WithTransferManualLrcFiles(value));
                 OnPropertyChanged();
-                _settingsService.UpdateSettings(settings => settings.WithDeviceTransfer(t => t.WithTransferManualLrcFiles(value)));
+                SettingsSyncRunner.UpdateSettings(_settingsService, settings => settings.WithDeviceTransfer(t => t.WithTransferManualLrcFiles(value)));
             }
         }
     }
@@ -960,7 +961,7 @@ public class SettingsViewModel : ViewModelBase
             {
                 _appSettings = _appSettings.WithDeviceTransfer(t => t.WithTransferTextAlignedLrcFiles(value));
                 OnPropertyChanged();
-                _settingsService.UpdateSettings(settings => settings.WithDeviceTransfer(t => t.WithTransferTextAlignedLrcFiles(value)));
+                SettingsSyncRunner.UpdateSettings(_settingsService, settings => settings.WithDeviceTransfer(t => t.WithTransferTextAlignedLrcFiles(value)));
             }
         }
     }
@@ -977,7 +978,7 @@ public class SettingsViewModel : ViewModelBase
             {
                 _appSettings = _appSettings.WithDeviceTransfer(t => t.WithTransferTranscribedLrcFiles(value));
                 OnPropertyChanged();
-                _settingsService.UpdateSettings(settings => settings.WithDeviceTransfer(t => t.WithTransferTranscribedLrcFiles(value)));
+                SettingsSyncRunner.UpdateSettings(_settingsService, settings => settings.WithDeviceTransfer(t => t.WithTransferTranscribedLrcFiles(value)));
             }
         }
     }
@@ -1150,7 +1151,7 @@ public class SettingsViewModel : ViewModelBase
             {
                 _systemSettings = _systemSettings.WithLogLevel(normalized);
                 OnPropertyChanged();
-                _settingsService.UpdateSystemSettings(settings => settings.WithLogLevel(normalized));
+                SettingsSyncRunner.UpdateSystemSettings(_settingsService, settings => settings.WithLogLevel(normalized));
                 if (_logConfigurationManager != null)
                 {
                     string? activeLogDirectory = _logConfigurationManager.IsCustomLogDirectory
@@ -1602,13 +1603,13 @@ public class SettingsViewModel : ViewModelBase
             "AudioEffector");
         _defaultLogDirectoryFallback = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "logs"))
             .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        _appSettings = _settingsService.LoadSettings() ?? AppSettings.Default;
-        _systemSettings = _settingsService.LoadSystemSettings() ?? SystemAppSettings.Default;
+        _appSettings = SettingsSyncRunner.LoadSettings(_settingsService) ?? AppSettings.Default;
+        _systemSettings = SettingsSyncRunner.LoadSystemSettings(_settingsService) ?? SystemAppSettings.Default;
         _uiSettings = _uiSettingsService.LoadSettings();
         _selectedTabBackgroundTarget = AvailableTabBackgroundTargets[0];
 
-        BrowseDataDirectoryCommand = new RelayCommand(_ => BrowseDataDirectory());
-        ResetDataDirectoryCommand = new RelayCommand(_ => ResetDataDirectory(), _ => IsCustomDataDirectory);
+        BrowseDataDirectoryCommand = new RelayCommand(async _ => await BrowseDataDirectoryAsync());
+        ResetDataDirectoryCommand = new RelayCommand(async _ => await ResetDataDirectoryAsync(), _ => IsCustomDataDirectory);
         BrowseLogDirectoryCommand = new RelayCommand(_ => BrowseLogDirectory());
         ResetLogDirectoryCommand = new RelayCommand(_ => ResetLogDirectory(), _ => IsCustomLogDirectory);
         OpenLogFolderCommand = new RelayCommand(_ => OpenLogFolder());
@@ -1679,113 +1680,145 @@ public class SettingsViewModel : ViewModelBase
             : string.Create(CultureInfo.InvariantCulture, $"{sign}{normalized:0.00}s");
     }
 
-    private void BrowseDataDirectory()
+    /// <summary>
+    /// データ保存先フォルダを選択して移行・変更します。
+    /// </summary>
+    /// <returns>非同期処理タスク</returns>
+    internal Task BrowseDataDirectoryAsync()
     {
         string? selectedPath = _folderPicker(DataDirectoryPath, "データ保存先フォルダを選択してください");
         if (string.IsNullOrWhiteSpace(selectedPath))
         {
-            return;
+            return Task.CompletedTask;
         }
 
-        ApplyDataDirectoryChange(selectedPath);
+        return ApplyDataDirectoryChangeAsync(selectedPath);
     }
 
-    private void ResetDataDirectory()
+    /// <summary>
+    /// データ保存先フォルダを既定のフォルダへリセットします。
+    /// </summary>
+    /// <returns>非同期処理タスク</returns>
+    internal Task ResetDataDirectoryAsync()
     {
         if (!IsCustomDataDirectory)
         {
+            return Task.CompletedTask;
+        }
+
+        return ApplyDataDirectoryChangeAsync(null);
+    }
+
+    private async Task ApplyDataDirectoryChangeAsync(string? targetDirectory)
+    {
+        if (_isApplyingDataDirectoryChange)
+        {
             return;
         }
 
-        ApplyDataDirectoryChange(null);
-    }
-
-    private void ApplyDataDirectoryChange(string? targetDirectory)
-    {
-        string currentDirectory = DataDirectoryPath;
-        string defaultDirectory = _dataDirectoryProvider?.DefaultDataDirectory ?? _defaultDataDirectoryFallback;
-        string displayTarget = string.IsNullOrWhiteSpace(targetDirectory)
-            ? defaultDirectory
-            : targetDirectory.Trim();
-
-        if (_dataDirectoryMigrationService != null)
+        _isApplyingDataDirectoryChange = true;
+        try
         {
-            if (_dataDirectoryMigrationService.IsSameDirectory(currentDirectory, displayTarget))
-            {
-                return;
-            }
+            string currentDirectory = DataDirectoryPath;
+            string defaultDirectory = _dataDirectoryProvider?.DefaultDataDirectory ?? _defaultDataDirectoryFallback;
+            string displayTarget = string.IsNullOrWhiteSpace(targetDirectory)
+                ? defaultDirectory
+                : targetDirectory.Trim();
 
-            DataMigrationMode migrationMode = DataMigrationMode.None;
-            if (_dataDirectoryMigrationService.HasExistingDataFiles(currentDirectory))
+            if (_dataDirectoryMigrationService != null)
             {
-                bool destinationHasExisting = _dataDirectoryMigrationService.HasExistingDataFiles(displayTarget);
-                DataMigrationChoice choice = _migrationPrompt(currentDirectory, displayTarget, destinationHasExisting);
-                if (choice == DataMigrationChoice.Cancel)
+                if (DataDirectoryMigrationHelper.IsSameDirectory(currentDirectory, displayTarget))
                 {
                     return;
                 }
 
-                migrationMode = choice switch
+                DataMigrationMode migrationMode = DataMigrationMode.None;
+                if (DataDirectoryMigrationHelper.HasExistingDataFiles(currentDirectory, _fileSystemService))
                 {
-                    DataMigrationChoice.Copy => DataMigrationMode.Copy,
-                    DataMigrationChoice.Move => DataMigrationMode.Move,
-                    _ => DataMigrationMode.None,
-                };
-            }
+                    bool destinationHasExisting = DataDirectoryMigrationHelper.HasExistingDataFiles(displayTarget, _fileSystemService);
+                    DataMigrationChoice choice = _migrationPrompt(currentDirectory, displayTarget, destinationHasExisting);
+                    if (choice == DataMigrationChoice.Cancel)
+                    {
+                        return;
+                    }
 
-            DataDirectoryChangeResult result = _dataDirectoryMigrationService.ChangeDataDirectory(targetDirectory, migrationMode);
-            if (!result.Succeeded)
-            {
-                _messageNotifier(
-                    result.ErrorMessage ?? "データ保存先の変更に失敗しました。",
-                    "データ保存先の変更エラー",
-                    true);
+                    migrationMode = choice switch
+                    {
+                        DataMigrationChoice.Copy => DataMigrationMode.Copy,
+                        DataMigrationChoice.Move => DataMigrationMode.Move,
+                        _ => DataMigrationMode.None,
+                    };
+                }
+
+                DataDirectoryChangeResult result = await _dataDirectoryMigrationService.ChangeDataDirectoryAsync(targetDirectory, migrationMode);
+                if (!result.Succeeded)
+                {
+                    _messageNotifier(
+                        result.ErrorMessage ?? "データ保存先の変更に失敗しました。",
+                        "データ保存先の変更エラー",
+                        true);
+                    return;
+                }
+
+                if (result.Changed)
+                {
+                    _systemSettings = _systemSettings.WithDataDirectoryPath(IsCustomDataDirectory ? result.EffectivePath : null);
+                    OnPropertyChanged(nameof(DataDirectoryPath));
+                    OnPropertyChanged(nameof(IsCustomDataDirectory));
+                    CommandManager.InvalidateRequerySuggested();
+                    DataDirectoryChanged?.Invoke();
+
+                    if (!string.IsNullOrWhiteSpace(result.ErrorMessage))
+                    {
+                        _messageNotifier(result.ErrorMessage, "データ保存先の変更", false);
+                    }
+                    else
+                    {
+                        _toastService?.ShowSuccess($"データ保存先を変更しました（{result.EffectivePath}）");
+                    }
+                }
+
                 return;
             }
 
-            if (result.Changed)
-            {
-                _systemSettings = _systemSettings.WithDataDirectoryPath(IsCustomDataDirectory ? result.EffectivePath : null);
-                OnPropertyChanged(nameof(DataDirectoryPath));
-                OnPropertyChanged(nameof(IsCustomDataDirectory));
-                CommandManager.InvalidateRequerySuggested();
-                DataDirectoryChanged?.Invoke();
+            string? nextPersistedPath = string.IsNullOrWhiteSpace(targetDirectory)
+                ? null
+                : string.Equals(
+                    targetDirectory.Trim().TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
+                    defaultDirectory.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
+                    StringComparison.OrdinalIgnoreCase)
+                    ? null
+                    : targetDirectory.Trim();
 
-                if (!string.IsNullOrWhiteSpace(result.ErrorMessage))
-                {
-                    _messageNotifier(result.ErrorMessage, "データ保存先の変更", false);
-                }
-                else
-                {
-                    _toastService?.ShowSuccess($"データ保存先を変更しました（{result.EffectivePath}）");
-                }
+            if (string.Equals(_systemSettings.DataDirectoryPath, nextPersistedPath, StringComparison.OrdinalIgnoreCase))
+            {
+                return;
             }
 
-            return;
+            _systemSettings = _systemSettings.WithDataDirectoryPath(nextPersistedPath);
+            await _settingsService.UpdateSystemSettingsAsync(settings => settings.WithDataDirectoryPath(nextPersistedPath));
+            _dataDirectoryProvider?.UpdateDataDirectory(nextPersistedPath);
+            OnPropertyChanged(nameof(DataDirectoryPath));
+            OnPropertyChanged(nameof(IsCustomDataDirectory));
+            CommandManager.InvalidateRequerySuggested();
+            DataDirectoryChanged?.Invoke();
+            _toastService?.ShowSuccess($"データ保存先を変更しました（{DataDirectoryPath}）");
         }
-
-        string? nextPersistedPath = string.IsNullOrWhiteSpace(targetDirectory)
-            ? null
-            : string.Equals(
-                targetDirectory.Trim().TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
-                defaultDirectory.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
-                StringComparison.OrdinalIgnoreCase)
-                ? null
-                : targetDirectory.Trim();
-
-        if (string.Equals(_systemSettings.DataDirectoryPath, nextPersistedPath, StringComparison.OrdinalIgnoreCase))
+        catch (OperationCanceledException)
         {
-            return;
+            // キャンセル時はエラー通知を行わず終了
         }
-
-        _systemSettings = _systemSettings.WithDataDirectoryPath(nextPersistedPath);
-        _settingsService.UpdateSystemSettings(settings => settings.WithDataDirectoryPath(nextPersistedPath));
-        _dataDirectoryProvider?.UpdateDataDirectory(nextPersistedPath);
-        OnPropertyChanged(nameof(DataDirectoryPath));
-        OnPropertyChanged(nameof(IsCustomDataDirectory));
-        CommandManager.InvalidateRequerySuggested();
-        DataDirectoryChanged?.Invoke();
-        _toastService?.ShowSuccess($"データ保存先を変更しました（{DataDirectoryPath}）");
+        catch (Exception ex)
+        {
+            _messageNotifier(
+                $"データ保存先の変更に失敗しました: {ex.Message}",
+                "データ保存先の変更エラー",
+                true);
+        }
+        finally
+        {
+            _isApplyingDataDirectoryChange = false;
+        }
     }
 
     private string? ShowDefaultFolderPicker(string? initialDirectory, string title)
@@ -1906,7 +1939,7 @@ public class SettingsViewModel : ViewModelBase
 
             string? persistedPath = _logConfigurationManager.IsCustomLogDirectory ? result.EffectiveLogDirectory : null;
             _systemSettings = _systemSettings.WithLogDirectoryPath(persistedPath);
-            _settingsService.UpdateSystemSettings(settings => settings.WithLogDirectoryPath(persistedPath));
+            SettingsSyncRunner.UpdateSystemSettings(_settingsService, settings => settings.WithLogDirectoryPath(persistedPath));
             OnPropertyChanged(nameof(LogDirectoryPath));
             OnPropertyChanged(nameof(IsCustomLogDirectory));
             CommandManager.InvalidateRequerySuggested();
@@ -1918,7 +1951,7 @@ public class SettingsViewModel : ViewModelBase
             : rawTarget;
 
         _systemSettings = _systemSettings.WithLogDirectoryPath(nextPersistedPath);
-        _settingsService.UpdateSystemSettings(settings => settings.WithLogDirectoryPath(nextPersistedPath));
+        SettingsSyncRunner.UpdateSystemSettings(_settingsService, settings => settings.WithLogDirectoryPath(nextPersistedPath));
         OnPropertyChanged(nameof(LogDirectoryPath));
         OnPropertyChanged(nameof(IsCustomLogDirectory));
         CommandManager.InvalidateRequerySuggested();
@@ -2410,7 +2443,7 @@ public class SettingsViewModel : ViewModelBase
     {
         _hasPendingShuffleSettingsSave = false;
         ShuffleSettings snapshot = _appSettings.Playback.ShuffleSettings;
-        _settingsService.UpdateSettings(settings => settings.WithPlayback(p => p.WithShuffleSettings(snapshot)));
+        SettingsSyncRunner.UpdateSettings(_settingsService, settings => settings.WithPlayback(p => p.WithShuffleSettings(snapshot)));
         _audioService?.ApplyShuffleSettings(snapshot);
     }
 

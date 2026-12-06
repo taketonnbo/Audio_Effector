@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Threading;
+using System.Threading.Tasks;
 using AudioEffector.Application.Common;
 
 namespace AudioEffector.Application.ApplicationServices;
@@ -48,48 +50,13 @@ public sealed class DataDirectoryMigrationService : IDataDirectoryMigrationServi
     public IReadOnlyList<string> ManagedFileNames => DefaultManagedFileNames;
 
     /// <inheritdoc />
-    public bool HasExistingDataFiles(string sourceDirectory)
+    public async Task<DataDirectoryChangeResult> ChangeDataDirectoryAsync(
+        string? targetDirectory,
+        DataMigrationMode migrationMode,
+        CancellationToken cancellationToken = default)
     {
-        if (string.IsNullOrWhiteSpace(sourceDirectory) || !Directory.Exists(sourceDirectory))
-        {
-            return false;
-        }
+        cancellationToken.ThrowIfCancellationRequested();
 
-        foreach (string fileName in ManagedFileNames)
-        {
-            string path = Path.Combine(sourceDirectory, fileName);
-            if (File.Exists(path))
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    /// <inheritdoc />
-    public bool IsSameDirectory(string? pathA, string? pathB)
-    {
-        if (string.IsNullOrWhiteSpace(pathA) || string.IsNullOrWhiteSpace(pathB))
-        {
-            return false;
-        }
-
-        try
-        {
-            string normalizedA = DataDirectoryProvider.NormalizeDirectoryPath(pathA);
-            string normalizedB = DataDirectoryProvider.NormalizeDirectoryPath(pathB);
-            return string.Equals(normalizedA, normalizedB, StringComparison.OrdinalIgnoreCase);
-        }
-        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
-        {
-            return false;
-        }
-    }
-
-    /// <inheritdoc />
-    public DataDirectoryChangeResult ChangeDataDirectory(string? targetDirectory, DataMigrationMode migrationMode)
-    {
         string sourceDirectory = _dataDirectoryProvider.DataDirectory;
         string defaultDirectory = _dataDirectoryProvider.DefaultDataDirectory;
         string? previousPersistedValue = _dataDirectoryProvider.IsCustomDirectory ? sourceDirectory : null;
@@ -123,7 +90,7 @@ public sealed class DataDirectoryMigrationService : IDataDirectoryMigrationServi
                 ErrorMessage: $"指定されたフォルダパスが無効です: {ex.Message}");
         }
 
-        if (IsSameDirectory(sourceDirectory, resolvedTarget))
+        if (DataDirectoryProvider.IsSameDirectory(sourceDirectory, resolvedTarget))
         {
             return new DataDirectoryChangeResult(
                 Succeeded: true,
@@ -158,6 +125,8 @@ public sealed class DataDirectoryMigrationService : IDataDirectoryMigrationServi
             {
                 foreach (string fileName in ManagedFileNames)
                 {
+                    cancellationToken.ThrowIfCancellationRequested();
+
                     string sourcePath = Path.Combine(sourceDirectory, fileName);
                     if (!File.Exists(sourcePath))
                     {
@@ -174,7 +143,7 @@ public sealed class DataDirectoryMigrationService : IDataDirectoryMigrationServi
                         overwrittenBackups.Add((destinationPath, backupPath));
                     }
 
-                    CopyFileWithLocks(sourcePath, destinationPath);
+                    await CopyFileWithLocksAsync(sourcePath, destinationPath, cancellationToken).ConfigureAwait(false);
                     if (!destinationExisted)
                     {
                         createdDestinationFiles.Add(destinationPath);
@@ -203,7 +172,9 @@ public sealed class DataDirectoryMigrationService : IDataDirectoryMigrationServi
         bool settingsUpdated = false;
         try
         {
-            _settingsService.UpdateSystemSettings(settings => settings.WithDataDirectoryPath(persistedValue));
+            await _settingsService
+                .UpdateSystemSettingsAsync(settings => settings.WithDataDirectoryPath(persistedValue), cancellationToken)
+                .ConfigureAwait(false);
             settingsUpdated = true;
             _dataDirectoryProvider.UpdateDataDirectory(persistedValue);
         }
@@ -213,7 +184,9 @@ public sealed class DataDirectoryMigrationService : IDataDirectoryMigrationServi
             {
                 try
                 {
-                    _settingsService.UpdateSystemSettings(settings => settings.WithDataDirectoryPath(previousPersistedValue));
+                    await _settingsService
+                        .UpdateSystemSettingsAsync(settings => settings.WithDataDirectoryPath(previousPersistedValue), CancellationToken.None)
+                        .ConfigureAwait(false);
                 }
                 catch
                 {
@@ -241,7 +214,9 @@ public sealed class DataDirectoryMigrationService : IDataDirectoryMigrationServi
             {
                 try
                 {
-                    using IDisposable sourceLock = _fileLockHelper.AcquireLock(sourcePath);
+                    using IDisposable sourceLock = await _fileLockHelper
+                        .AcquireLockAsync(sourcePath, cancellationToken: cancellationToken)
+                        .ConfigureAwait(false);
                     if (File.Exists(sourcePath))
                     {
                         File.Delete(sourcePath);
@@ -267,23 +242,29 @@ public sealed class DataDirectoryMigrationService : IDataDirectoryMigrationServi
             ErrorMessage: cleanupWarning);
     }
 
-    private void CopyFileWithLocks(string sourcePath, string destinationPath)
+    private async Task CopyFileWithLocksAsync(string sourcePath, string destinationPath, CancellationToken cancellationToken)
     {
         // デッドロック防止のためパス辞書順でロックを取得する
         bool sourceFirst = string.Compare(sourcePath, destinationPath, StringComparison.OrdinalIgnoreCase) <= 0;
         string firstLockPath = sourceFirst ? sourcePath : destinationPath;
         string secondLockPath = sourceFirst ? destinationPath : sourcePath;
 
-        using IDisposable firstLock = _fileLockHelper.AcquireLock(firstLockPath);
-        using IDisposable secondLock = _fileLockHelper.AcquireLock(secondLockPath);
+        using IDisposable firstLock = await _fileLockHelper
+            .AcquireLockAsync(firstLockPath, cancellationToken: cancellationToken)
+            .ConfigureAwait(false);
+        using IDisposable secondLock = await _fileLockHelper
+            .AcquireLockAsync(secondLockPath, cancellationToken: cancellationToken)
+            .ConfigureAwait(false);
 
         if (!File.Exists(sourcePath))
         {
             return;
         }
 
-        string content = File.ReadAllText(sourcePath);
-        _fileLockHelper.WriteAllTextAtomic(destinationPath, content);
+        string content = await File.ReadAllTextAsync(sourcePath, cancellationToken).ConfigureAwait(false);
+        await _fileLockHelper
+            .WriteAllTextAtomicAsync(destinationPath, content, cancellationToken)
+            .ConfigureAwait(false);
     }
 
     private static void RollbackCopiedFiles(

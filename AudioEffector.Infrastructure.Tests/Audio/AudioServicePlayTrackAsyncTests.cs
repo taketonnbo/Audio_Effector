@@ -50,8 +50,8 @@ public sealed class AudioServicePlayTrackAsyncTests : IDisposable
 
         var settingsService = new Mock<ISettingsService>();
         settingsService
-            .Setup(s => s.LoadSettings())
-            .Returns(() =>
+            .Setup(s => s.LoadSettingsAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() =>
             {
                 // デコード後・出力デバイス開始前に期限切れ（キャンセル）が発生した状況を再現する
                 cts.Cancel();
@@ -91,8 +91,8 @@ public sealed class AudioServicePlayTrackAsyncTests : IDisposable
         int loadCount = 0;
         var settingsService = new Mock<ISettingsService>();
         settingsService
-            .Setup(s => s.LoadSettings())
-            .Returns(() =>
+            .Setup(s => s.LoadSettingsAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() =>
             {
                 if (Interlocked.Increment(ref loadCount) == 1)
                 {
@@ -195,8 +195,8 @@ public sealed class AudioServicePlayTrackAsyncTests : IDisposable
         int loadCall = 0;
         var settingsService = new Mock<ISettingsService>();
         settingsService
-            .Setup(s => s.LoadSettings())
-            .Returns(() =>
+            .Setup(s => s.LoadSettingsAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() =>
             {
                 // 2回目（B の準備）でキャンセルする
                 if (Interlocked.Increment(ref loadCall) == 2)
@@ -242,8 +242,8 @@ public sealed class AudioServicePlayTrackAsyncTests : IDisposable
         AudioService? sut = null;
         var settingsService = new Mock<ISettingsService>();
         settingsService
-            .Setup(s => s.LoadSettings())
-            .Returns(() =>
+            .Setup(s => s.LoadSettingsAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() =>
             {
                 sut!.Stop();
                 return new AppSettings();
@@ -274,8 +274,8 @@ public sealed class AudioServicePlayTrackAsyncTests : IDisposable
         AudioService? sut = null;
         var settingsService = new Mock<ISettingsService>();
         settingsService
-            .Setup(s => s.LoadSettings())
-            .Returns(() =>
+            .Setup(s => s.LoadSettingsAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() =>
             {
                 sut!.Volume = 0f;
                 return new AppSettings();
@@ -831,7 +831,7 @@ public sealed class AudioServicePlayTrackAsyncTests : IDisposable
     private static ISettingsService CreateDefaultSettingsService()
     {
         var settingsService = new Mock<ISettingsService>();
-        settingsService.Setup(s => s.LoadSettings()).Returns(() => new AppSettings());
+        settingsService.Setup(s => s.LoadSettingsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() => new AppSettings());
         return settingsService.Object;
     }
 

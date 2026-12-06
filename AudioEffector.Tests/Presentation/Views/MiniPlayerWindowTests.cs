@@ -782,7 +782,7 @@ public sealed class MiniPlayerWindowTests
         var audioEngineMock = new Mock<IAudioEngine>();
         var eventBus = new InMemoryEventBus();
         var settingsServiceMock = new Mock<ISettingsService>();
-        settingsServiceMock.Setup(s => s.LoadSettings()).Returns(new AppSettings());
+        settingsServiceMock.Setup(s => s.LoadSettingsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(new AppSettings());
         return new PlayerControlViewModel(
             audioServiceMock.Object,
             audioEngineMock.Object,
@@ -1367,7 +1367,7 @@ public sealed class MiniPlayerWindowTests
         }
 
         var appSettingsServiceMock = new Mock<ISettingsService>();
-        appSettingsServiceMock.Setup(s => s.LoadSettings()).Returns(new AppSettings());
+        appSettingsServiceMock.Setup(s => s.LoadSettingsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(new AppSettings());
         var settingsServiceMock = new Mock<IUiSettingsService>();
         settingsServiceMock.Setup(s => s.LoadSettings()).Returns(new UiSettings());
 

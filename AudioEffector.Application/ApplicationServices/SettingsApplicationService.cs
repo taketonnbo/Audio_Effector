@@ -63,116 +63,9 @@ public class SettingsApplicationService : ISettingsService, IDisposable
     }
 
     /// <summary>
-    /// ドメイン設定全体を読み込みます
+    /// 保持している設定のメモリキャッシュを無効化し、次回読み込み時にディスクから再取得させます
     /// </summary>
-    /// <returns>読み込んだ不変ドメイン設定</returns>
-    public AppSettings LoadSettings() => LoadSettingsSnapshot().Domain;
-
-    /// <summary>
-    /// システム運用設定全体を読み込みます
-    /// </summary>
-    /// <returns>読み込んだ不変システム運用設定</returns>
-    public SystemAppSettings LoadSystemSettings() => LoadSettingsSnapshot().System;
-
-    private (AppSettings Domain, SystemAppSettings System) LoadSettingsSnapshot()
-    {
-        FileMetadataSnapshot currentMetadata = _fileLockHelper.GetFileMetadata(_settingsFilePath);
-        lock (_cacheLock)
-        {
-            if (_hasCache && _cachedDomainSettings is not null && _cachedSystemSettings is not null && currentMetadata == _cachedMetadata)
-            {
-                return (_cachedDomainSettings, _cachedSystemSettings);
-            }
-        }
-
-        try
-        {
-            using IDisposable fileLock = _fileLockHelper.AcquireLock(_settingsFilePath);
-
-            FileMetadataSnapshot lockedMetadata = _fileLockHelper.GetFileMetadata(_settingsFilePath);
-            lock (_cacheLock)
-            {
-                if (_hasCache && _cachedDomainSettings is not null && _cachedSystemSettings is not null && lockedMetadata == _cachedMetadata)
-                {
-                    return (_cachedDomainSettings, _cachedSystemSettings);
-                }
-            }
-
-            AppSettings loadedDomain;
-            SystemAppSettings loadedSystem;
-            if (!lockedMetadata.Exists)
-            {
-                loadedDomain = AppSettings.Default;
-                loadedSystem = SystemAppSettings.Default;
-            }
-            else
-            {
-                var json = File.ReadAllText(_settingsFilePath);
-                SettingsFileDocument document = SettingsFileDocument.Parse(json);
-                loadedDomain = document.ToDomainSettings();
-                loadedSystem = document.ToSystemSettings();
-            }
-
-            lock (_cacheLock)
-            {
-                _cachedDomainSettings = loadedDomain;
-                _cachedSystemSettings = loadedSystem;
-                _cachedMetadata = lockedMetadata;
-                _hasCache = true;
-            }
-
-            return (loadedDomain, loadedSystem);
-        }
-        catch (Exception ex) when (ex is not FileLockTimeoutException)
-        {
-            return (AppSettings.Default, SystemAppSettings.Default);
-        }
-    }
-
-    /// <summary>
-    /// ドメイン設定全体を保存します
-    /// </summary>
-    /// <param name="settings">保存するドメイン設定</param>
-    public void SaveSettings(AppSettings settings)
-    {
-        ArgumentNullException.ThrowIfNull(settings);
-        WriteSettings(document => document.ApplyDomainSettings(settings));
-    }
-
-    /// <inheritdoc />
-    public void UpdateSettings(Func<AppSettings, AppSettings> update)
-    {
-        ArgumentNullException.ThrowIfNull(update);
-        WriteSettings(document =>
-        {
-            AppSettings updated = update(document.ToDomainSettings()) ?? AppSettings.Default;
-            document.ApplyDomainSettings(updated);
-        });
-    }
-
-    /// <summary>
-    /// システム運用設定全体を保存します
-    /// </summary>
-    /// <param name="settings">保存するシステム運用設定</param>
-    public void SaveSystemSettings(SystemAppSettings settings)
-    {
-        ArgumentNullException.ThrowIfNull(settings);
-        WriteSettings(document => document.ApplySystemSettings(settings));
-    }
-
-    /// <inheritdoc />
-    public void UpdateSystemSettings(Func<SystemAppSettings, SystemAppSettings> update)
-    {
-        ArgumentNullException.ThrowIfNull(update);
-        WriteSettings(document =>
-        {
-            SystemAppSettings updated = update(document.ToSystemSettings()) ?? SystemAppSettings.Default;
-            document.ApplySystemSettings(updated);
-        });
-    }
-
-    /// <inheritdoc />
-    public void InvalidateCache()
+    internal void InvalidateCache()
     {
         lock (_cacheLock)
         {
@@ -180,35 +73,6 @@ public class SettingsApplicationService : ISettingsService, IDisposable
             _cachedSystemSettings = null;
             _cachedMetadata = FileMetadataSnapshot.Missing;
             _hasCache = false;
-        }
-    }
-
-    private void WriteSettings(Action<SettingsFileDocument> apply)
-    {
-        try
-        {
-            using IDisposable fileLock = _fileLockHelper.AcquireLock(_settingsFilePath);
-            var document = File.Exists(_settingsFilePath)
-                ? SettingsFileDocument.Parse(File.ReadAllText(_settingsFilePath))
-                : new SettingsFileDocument();
-            apply(document);
-            var json = JsonSerializer.Serialize(document, _jsonOptions);
-            _fileLockHelper.WriteAllTextAtomic(_settingsFilePath, json);
-            FileMetadataSnapshot writtenMetadata = _fileLockHelper.GetFileMetadata(_settingsFilePath);
-
-            AppSettings updatedDomain = document.ToDomainSettings();
-            SystemAppSettings updatedSystem = document.ToSystemSettings();
-            lock (_cacheLock)
-            {
-                _cachedDomainSettings = updatedDomain;
-                _cachedSystemSettings = updatedSystem;
-                _cachedMetadata = writtenMetadata;
-                _hasCache = true;
-            }
-        }
-        catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException)
-        {
-            System.Diagnostics.Trace.TraceWarning(ex.Message);
         }
     }
 

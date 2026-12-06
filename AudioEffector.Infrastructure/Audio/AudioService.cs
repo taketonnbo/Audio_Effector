@@ -523,7 +523,7 @@ public class AudioService : IAudioService
         ShuffleSettings? loadedShuffleSettings = null;
         try
         {
-            var loaded = _settingsService.LoadSettings();
+            var loaded = LoadSettingsSync(_settingsService);
             loadedShuffleSettings = loaded?.Playback.ShuffleSettings;
         }
         catch (Exception ex)
@@ -2038,7 +2038,7 @@ public class AudioService : IAudioService
     {
         if (_settingsService != null)
         {
-            return _settingsService.LoadSettings();
+            return LoadSettingsSync(_settingsService);
         }
 
         using var fallbackRepo = new AudioEffector.Infrastructure.Repository.JsonSettingsRepository();
@@ -2046,7 +2046,17 @@ public class AudioService : IAudioService
             fallbackRepo,
             null,
             AudioEffector.Infrastructure.Repository.JsonFileLockHelper.Default);
-        return fallbackSettings.LoadSettings();
+        return LoadSettingsSync(fallbackSettings);
+    }
+
+    private static AppSettings LoadSettingsSync(AudioEffector.Application.ApplicationServices.ISettingsService settingsService)
+    {
+        if (System.Threading.SynchronizationContext.Current == null)
+        {
+            return settingsService.LoadSettingsAsync().GetAwaiter().GetResult();
+        }
+
+        return Task.Run(() => settingsService.LoadSettingsAsync()).GetAwaiter().GetResult();
     }
 
     private static float CalculateNormalizeGain(string filePath, Func<bool> isCancelled, out bool cancelled)

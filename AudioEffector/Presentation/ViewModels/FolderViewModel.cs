@@ -13,6 +13,7 @@ using AudioEffector.Application.Common;
 using AudioEffector.Domain.Entities;
 using AudioEffector.Domain.ValueObjects;
 using AudioEffector.Presentation.Services;
+using AudioEffector.Presentation.Settings;
 using AudioEffector.Presentation.Views;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Win32;
@@ -298,7 +299,7 @@ public class FolderViewModel : ViewModelBase, IDisposable
             ?? App.ServiceProvider?.GetService<IFileSystemService>()
             ?? DefaultFileSystemService.Instance;
 
-        var initialSettings = _settingsService.LoadSettings();
+        var initialSettings = SettingsSyncRunner.LoadSettings(_settingsService);
         _currentFolderPath = QuickAccessFolderEntry.NormalizeFolderPath(initialSettings?.Library.LastLibraryPath?.Value);
         LoadFolderCollections(initialSettings);
 
@@ -744,7 +745,7 @@ public class FolderViewModel : ViewModelBase, IDisposable
             }
 
             List<RecentScannedFolderEntry> snapshot = RecentScannedFolders.Select(item => item.ToEntity()).ToList();
-            _settingsService.UpdateSettings(settings => settings.WithLibrary(library =>
+            SettingsSyncRunner.UpdateSettings(_settingsService, settings => settings.WithLibrary(library =>
             {
                 LibrarySettings updated = library.WithRecentScannedFolders(snapshot);
                 return persistLastLibraryPath ? updated.WithLastLibraryPath(normalizedPath) : updated;
@@ -759,20 +760,20 @@ public class FolderViewModel : ViewModelBase, IDisposable
     private void PersistSelectedFolderPath(string selectedPath)
     {
         string normalized = QuickAccessFolderEntry.NormalizeFolderPath(selectedPath);
-        _settingsService.UpdateSettings(settings => settings.WithLibrary(library => library.WithLastLibraryPath(normalized)));
+        SettingsSyncRunner.UpdateSettings(_settingsService, settings => settings.WithLibrary(library => library.WithLastLibraryPath(normalized)));
         CurrentFolderPath = normalized;
     }
 
     private void PersistQuickAccessFolders()
     {
         List<QuickAccessFolderEntry> snapshot = QuickAccessFolders.Select(item => item.ToEntity()).ToList();
-        _settingsService.UpdateSettings(settings => settings.WithLibrary(library => library.WithQuickAccessFolders(snapshot)));
+        SettingsSyncRunner.UpdateSettings(_settingsService, settings => settings.WithLibrary(library => library.WithQuickAccessFolders(snapshot)));
     }
 
     private void PersistRecentScannedFolders()
     {
         List<RecentScannedFolderEntry> snapshot = RecentScannedFolders.Select(item => item.ToEntity()).ToList();
-        _settingsService.UpdateSettings(settings => settings.WithLibrary(library => library.WithRecentScannedFolders(snapshot)));
+        SettingsSyncRunner.UpdateSettings(_settingsService, settings => settings.WithLibrary(library => library.WithRecentScannedFolders(snapshot)));
     }
 
     private void ExecuteFolderScan(string folderPath, bool persistLastLibraryPath = false)

@@ -37,9 +37,10 @@ public sealed class FolderViewModelTests : IDisposable
     public FolderViewModelTests()
     {
         _settings = AppSettings.Default;
-        _settingsServiceMock.Setup(s => s.UpdateSettings(It.IsAny<Func<AppSettings, AppSettings>>()))
-            .Callback<Func<AppSettings, AppSettings>>(update => _settings = update(_settings));
-        _settingsServiceMock.Setup(s => s.LoadSettings()).Returns(() => _settings);
+        _settingsServiceMock.Setup(s => s.UpdateSettingsAsync(It.IsAny<Func<AppSettings, AppSettings>>(), It.IsAny<CancellationToken>()))
+            .Callback<Func<AppSettings, AppSettings>, CancellationToken>((update, _) => _settings = update(_settings))
+            .Returns(Task.CompletedTask);
+        _settingsServiceMock.Setup(s => s.LoadSettingsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() => _settings);
 
         _libraryAppService = new LibraryApplicationService(
             _trackRepoMock.Object,
@@ -123,7 +124,7 @@ public sealed class FolderViewModelTests : IDisposable
         Assert.False(scanCalled);
         Assert.Equal(_tempDir, sut.CurrentFolderPath);
         Assert.Equal(FolderPath.Create(_tempDir), _settings.Library.LastLibraryPath);
-        _settingsServiceMock.Verify(s => s.UpdateSettings(It.IsAny<Func<AppSettings, AppSettings>>()), Times.Once);
+        _settingsServiceMock.Verify(s => s.UpdateSettingsAsync(It.IsAny<Func<AppSettings, AppSettings>>(), It.IsAny<CancellationToken>()), Times.Once);
         Assert.False(string.IsNullOrWhiteSpace(sut.ScanStatusText));
     }
 
@@ -148,7 +149,7 @@ public sealed class FolderViewModelTests : IDisposable
         // Assert
         Assert.False(scanCalled);
         Assert.Equal(@"C:\Initial\Music", sut.CurrentFolderPath);
-        _settingsServiceMock.Verify(s => s.UpdateSettings(It.IsAny<Func<AppSettings, AppSettings>>()), Times.Never);
+        _settingsServiceMock.Verify(s => s.UpdateSettingsAsync(It.IsAny<Func<AppSettings, AppSettings>>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     /// <summary>
@@ -171,7 +172,7 @@ public sealed class FolderViewModelTests : IDisposable
         Assert.Equal(_tempDir, sut.CurrentFolderPath);
         Assert.Equal(FolderPath.Create(_tempDir), _settings.Library.LastLibraryPath);
         Assert.Equal(_tempDir, scannedPath);
-        _settingsServiceMock.Verify(s => s.UpdateSettings(It.IsAny<Func<AppSettings, AppSettings>>()), Times.Once);
+        _settingsServiceMock.Verify(s => s.UpdateSettingsAsync(It.IsAny<Func<AppSettings, AppSettings>>(), It.IsAny<CancellationToken>()), Times.Once);
     }
 
     /// <summary>
@@ -747,7 +748,7 @@ public sealed class FolderViewModelTests : IDisposable
     {
         // Arrange
         var settings = AppSettings.Default.WithLibrary(lib => lib.WithLastLibraryPath(_tempDir));
-        _settingsServiceMock.Setup(s => s.LoadSettings()).Returns(settings);
+        _settingsServiceMock.Setup(s => s.LoadSettingsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(settings);
         var fileSystemMock = new Mock<IFileSystemService>();
         fileSystemMock.Setup(fs => fs.DirectoryExists(It.IsAny<string?>())).Returns(false);
 

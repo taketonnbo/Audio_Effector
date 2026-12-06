@@ -107,22 +107,34 @@ public class LyricsApplicationService
     }
 
     /// <summary>
-    /// 指定された楽曲ファイルパスに対応するキャッシュを破棄し、更新通知（イベントおよび <see cref="IEventBus"/>）を発行します
+    /// 保持しているすべての歌詞キャッシュを消去します
     /// </summary>
-    /// <param name="trackFilePath">キャッシュを破棄する対象楽曲のファイルパス</param>
-    public void InvalidateCache(string trackFilePath)
+    internal void ClearCache()
+    {
+        lock (_cacheLock)
+        {
+            _cacheMap.Clear();
+            _lruList.Clear();
+            _cacheVersion++;
+        }
+    }
+
+    /// <summary>
+    /// 指定された楽曲ファイルパスが現在キャッシュに存在するかどうかを確認します
+    /// </summary>
+    /// <param name="trackFilePath">確認対象の楽曲ファイルパス</param>
+    /// <param name="document">キャッシュされていた歌詞ドキュメント（歌詞なしキャッシュの場合は <see langword="null"/>）</param>
+    /// <returns>キャッシュに存在する場合は <see langword="true"/></returns>
+    internal bool TryGetCached(string trackFilePath, out LyricsDocument? document)
     {
         string key = NormalizeKey(trackFilePath);
         if (string.IsNullOrEmpty(key))
         {
-            return;
+            document = null;
+            return false;
         }
 
-        RemoveFromCacheAndBumpVersion(key);
-
-        var updatedEvent = new LyricsUpdatedEvent(key, Document: null);
-        RaiseLyricsUpdatedSafe(updatedEvent);
-        _ = PublishEventSafeAsync(updatedEvent, CancellationToken.None);
+        return TryGetFromCacheOrVersion(key, out document, out _);
     }
 
     /// <summary>
@@ -148,37 +160,6 @@ public class LyricsApplicationService
         var updatedEvent = new LyricsUpdatedEvent(key, updatedDocument);
         RaiseLyricsUpdatedSafe(updatedEvent);
         await _eventBus.PublishAsync(updatedEvent, cancellationToken).ConfigureAwait(false);
-    }
-
-    /// <summary>
-    /// 保持しているすべての歌詞キャッシュを消去します
-    /// </summary>
-    public void ClearCache()
-    {
-        lock (_cacheLock)
-        {
-            _cacheMap.Clear();
-            _lruList.Clear();
-            _cacheVersion++;
-        }
-    }
-
-    /// <summary>
-    /// 指定された楽曲ファイルパスが現在キャッシュに存在するかどうかを確認します
-    /// </summary>
-    /// <param name="trackFilePath">確認対象の楽曲ファイルパス</param>
-    /// <param name="document">キャッシュされていた歌詞ドキュメント（歌詞なしキャッシュの場合は <see langword="null"/>）</param>
-    /// <returns>キャッシュに存在する場合は <see langword="true"/></returns>
-    public bool TryGetCached(string trackFilePath, out LyricsDocument? document)
-    {
-        string key = NormalizeKey(trackFilePath);
-        if (string.IsNullOrEmpty(key))
-        {
-            document = null;
-            return false;
-        }
-
-        return TryGetFromCacheOrVersion(key, out document, out _);
     }
 
     private long GetCacheVersion()
@@ -272,18 +253,6 @@ public class LyricsApplicationService
                     // 個々の購読者の例外で後続購読者や EventBus 配信が阻害されないよう保護
                 }
             }
-        }
-    }
-
-    private async Task PublishEventSafeAsync(LyricsUpdatedEvent updatedEvent, CancellationToken cancellationToken)
-    {
-        try
-        {
-            await _eventBus.PublishAsync(updatedEvent, cancellationToken).ConfigureAwait(false);
-        }
-        catch
-        {
-            // 同期 InvalidateCache 経由の発行時は呼び出し元を阻害しない
         }
     }
 

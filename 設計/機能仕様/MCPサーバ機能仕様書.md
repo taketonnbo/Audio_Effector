@@ -284,7 +284,7 @@ Phase 2 では、共通の入出力規約のもとで以下の機能カテゴリ
 | **リスニング統計・ライブラリ統計** | 全体／特定トラックのリスニング統計参照（`get_listening_stats` 実装済み）、全体／アルバム別のよく聴く曲ランキング取得（`get_top_played_tracks` 実装済み）、およびライブラリ構成・ジャンル分布・音質分布・期間別統計の取得（`get_library_stats` 実装済み）を実行する | #640（リスニング統計・ライブラリ統計） |
 | **イコライザー・プリセット** | 組み込み・カスタムプリセット一覧の参照（`list_equalizer_presets` 実装済み）、カスタムプリセットの保存・削除（`save_equalizer_preset`, `delete_equalizer_preset` 実装済み）、および起動中本体への現在状態参照・プリセット適用・バンド／バイパス／プリアンプ／リミッター調整（`get_equalizer_state`, `apply_equalizer_preset`, `set_equalizer_bands` 実装済み）を実行する | #637（イコライザー・プリセット制御） |
 | **MCP Resources / Prompts** | 現在再生状態・ライブラリ概要・タグクラウド・プレイリスト一覧の読み取り専用 JSON リソース公開（`audioeffector://*` 4 種実装済み）および定型ワークフロープロンプト（`create_mood_playlist`, `analyze_listening_habits`, `tune_equalizer_for_current_track` 実装済み）を提供する | #642（MCP Resources / Prompts 導入） |
-| **アプリケーション設定** | 監視フォルダや表示設定などの現在値を確認・調整する | Phase 2 順次追加 |
+| **アプリケーション設定** | 監視フォルダや表示設定などの現在値を確認・調整する（`launch_app` 省略時の起動モード参照は `ISettingsService.LoadSystemSettingsAsync` を使用、#894） | Phase 2 順次追加 |
 | **再生制御・再生キュー連携** | 現在の再生状態・再生中トラック・位置・音量・ミュート状態・キュー件数（`get_playback_state` 実装済み）および再生キュー内容（`get_playback_queue` 実装済み）を照会し、検索した楽曲・アルバム・プレイリストの再生開始（`play_track`, `play_album`, `play_playlist` 実装済み）、再生キューへの追加（`enqueue_tracks` 実装済み）、基本再生制御（`pause_playback`, `resume_playback`, `stop_playback`, `next_track`, `previous_track` 実装済み）、音量変更・ミュート切替・再生位置シーク（`set_volume`, `toggle_mute`, `seek_playback` 実装済み）、および再生中トラックのお気に入り登録・解除（`favorite_current_track` 実装済み）を実行する | #306（曲の再生）, #328（再生状態の取得）, #329（基本再生制御）, #330（アルバム・プレイリスト再生）, #333（再生キューの参照）, #334（再生キューの追加）, #638（音量・ミュート・シーク）, #641（お気に入り登録・解除）ほか |
 
 ### 2.11 Audio Effector デスクトップアプリ本体との共存動作

@@ -159,7 +159,7 @@
 - [歌詞表示 UI仕様書](../画面設計/歌詞表示/歌詞表示UI仕様書.md)（右側タブ下部拡張領域のレイアウト・LRC 生成画面への起動導線）
 - [全体レイアウト・ペイン構成UI仕様書](../画面設計/全体レイアウト・ペイン構成/全体レイアウト・ペイン構成UI仕様書.md)
 - [ドメイン層詳細設計書](../詳細設計/アーキテクチャ/ドメイン層詳細設計書.md)（`LyricsForcedAligner`・`LrcGenerationMode`・`AlignmentSegment`）
-- [アプリケーション層詳細設計書](../詳細設計/アーキテクチャ/アプリケーション層詳細設計書.md)（`LrcGenerationApplicationService`・`Application.Ports` の `IAudioAlignmentEngine` / `ILocalSpeechModelManager` / `ITextEncodingService` および入出力 DTO 群、#865 で Domain 層から分離）
+- [アプリケーション層詳細設計書](../詳細設計/アーキテクチャ/アプリケーション層詳細設計書.md)（`LrcGenerationApplicationService`・`LrcGenerationHelper`・`Application.Ports` の `IAudioAlignmentEngine` / `ILocalSpeechModelManager` / `ITextEncodingService` および入出力 DTO 群、#865 で Domain 層から分離、#894 でパス解決・整形補助を `LrcGenerationHelper` へ分離）
 - [インフラストラクチャ層詳細設計書](../詳細設計/アーキテクチャ/インフラストラクチャ層詳細設計書.md)（`WhisperLocalAlignmentEngine`・`WhisperModelManager`・`TextEncodingService`・`AudioPcmDecoder`）
 - [プレゼンテーション層詳細設計書](../詳細設計/アーキテクチャ/プレゼンテーション層詳細設計書.md)（`LrcGeneratorViewModel`・`LrcPreviewLineViewModel`・`LrcGeneratorView`・`RightExtensionPanelType.LrcGenerator`）
 - 補足（#749）: LRC 自動生成ビュー（LrcGeneratorView.xaml）のバナー・ドロップゾーンを CommonControlStyles.xaml の共通サーフェススタイル（SurfaceCardBorderStyle / SurfacePanelBorderStyle）へ統一しました（機能仕様への変更なし）。

@@ -209,37 +209,22 @@ public sealed class LrcGeneratorViewModelTests
             }
         }
 
-        public AppSettings LoadSettings()
+        public Task<AppSettings> LoadSettingsAsync(CancellationToken cancellationToken = default)
         {
             lock (_sync)
             {
-                return _settings;
+                return Task.FromResult(_settings);
             }
         }
 
-        public void SaveSettings(AppSettings settings)
+        public Task SaveSettingsAsync(AppSettings settings, CancellationToken cancellationToken = default)
         {
             lock (_sync)
             {
                 _settings = settings;
             }
-        }
 
-        public Task<AppSettings> LoadSettingsAsync(CancellationToken cancellationToken = default)
-            => Task.FromResult(LoadSettings());
-
-        public Task SaveSettingsAsync(AppSettings settings, CancellationToken cancellationToken = default)
-        {
-            SaveSettings(settings);
             return Task.CompletedTask;
-        }
-
-        public void UpdateSettings(Func<AppSettings, AppSettings> update)
-        {
-            lock (_sync)
-            {
-                _settings = update(_settings);
-            }
         }
 
         public Task UpdateSettingsAsync(Func<AppSettings, AppSettings> update, CancellationToken cancellationToken = default)
@@ -253,37 +238,22 @@ public sealed class LrcGeneratorViewModelTests
             return Task.CompletedTask;
         }
 
-        public AudioEffector.Application.Settings.SystemAppSettings LoadSystemSettings()
+        public Task<AudioEffector.Application.Settings.SystemAppSettings> LoadSystemSettingsAsync(CancellationToken cancellationToken = default)
         {
             lock (_sync)
             {
-                return _systemSettings;
+                return Task.FromResult(_systemSettings);
             }
         }
 
-        public void SaveSystemSettings(AudioEffector.Application.Settings.SystemAppSettings settings)
+        public Task SaveSystemSettingsAsync(AudioEffector.Application.Settings.SystemAppSettings settings, CancellationToken cancellationToken = default)
         {
             lock (_sync)
             {
                 _systemSettings = settings;
             }
-        }
 
-        public Task<AudioEffector.Application.Settings.SystemAppSettings> LoadSystemSettingsAsync(CancellationToken cancellationToken = default)
-            => Task.FromResult(LoadSystemSettings());
-
-        public Task SaveSystemSettingsAsync(AudioEffector.Application.Settings.SystemAppSettings settings, CancellationToken cancellationToken = default)
-        {
-            SaveSystemSettings(settings);
             return Task.CompletedTask;
-        }
-
-        public void UpdateSystemSettings(Func<AudioEffector.Application.Settings.SystemAppSettings, AudioEffector.Application.Settings.SystemAppSettings> update)
-        {
-            lock (_sync)
-            {
-                _systemSettings = update(_systemSettings);
-            }
         }
 
         public Task UpdateSystemSettingsAsync(Func<AudioEffector.Application.Settings.SystemAppSettings, AudioEffector.Application.Settings.SystemAppSettings> update, CancellationToken cancellationToken = default)
@@ -311,7 +281,8 @@ public sealed class LrcGeneratorViewModelTests
         var modelMgr = new FakeModelManager { IsAvailable = modelAvailable };
         var eventBus = new InMemoryEventBus();
         var lyricsSvc = new LyricsApplicationService(new StubLyricsProvider(), eventBus);
-        var genSvc = new LrcGenerationApplicationService(engine, textSvc, modelMgr, lrcParser ?? new StubLrcParser(), lyricsSvc);
+        StubLrcParser resolvedLrcParser = lrcParser ?? new StubLrcParser();
+        var genSvc = new LrcGenerationApplicationService(engine, textSvc, modelMgr, resolvedLrcParser, lyricsSvc);
 
         audioMock ??= new Mock<IAudioService>();
         ISettingsService resolvedSettings = settingsService ?? new FakeSettingsService(acceptedCopyrightGuideline);
@@ -323,7 +294,8 @@ public sealed class LrcGeneratorViewModelTests
             selectModelFileFunc: () => null,
             openFolderAction: _ => { },
             fileExistsFunc: fileExistsFunc ?? (_ => true),
-            settingsService: resolvedSettings);
+            settingsService: resolvedSettings,
+            lrcParser: resolvedLrcParser);
 
         return (sut, engine, textSvc, modelMgr, lyricsSvc);
     }
@@ -1880,7 +1852,7 @@ public sealed class LrcGeneratorViewModelTests
     {
         // Arrange
         var fakeSettings = new FakeSettingsService(hasAcceptedLrcCopyrightGuideline: true);
-        fakeSettings.UpdateSettings(s => s.WithLrcGeneration(lrc => lrc.WithDefaultOffsetSeconds(-0.3)));
+        await fakeSettings.UpdateSettingsAsync(s => s.WithLrcGeneration(lrc => lrc.WithDefaultOffsetSeconds(-0.3)));
 
         var (sut, engine, _, _, _) = CreateSut(settingsService: fakeSettings);
         engine.Handler = (request, _, _) =>
@@ -1922,7 +1894,7 @@ public sealed class LrcGeneratorViewModelTests
             Assert.Contains("[04.70]二行目の歌詞", sut.PreviewLrcText);
 
             // Act 2: 設定画面相当でデフォルトオフセットを +0.5s へ変更し、再生成して音声文字起こしを実行
-            fakeSettings.UpdateSettings(s => s.WithLrcGeneration(lrc => lrc.WithDefaultOffsetSeconds(0.5)));
+            await fakeSettings.UpdateSettingsAsync(s => s.WithLrcGeneration(lrc => lrc.WithDefaultOffsetSeconds(0.5)));
             sut.RegenerateCommand.Execute(null);
             await sut.TranscribeFromAudioAsync();
 
@@ -1945,7 +1917,7 @@ public sealed class LrcGeneratorViewModelTests
     {
         // Arrange
         var fakeSettings = new FakeSettingsService(hasAcceptedLrcCopyrightGuideline: true);
-        fakeSettings.UpdateSettings(s => s.WithLrcGeneration(lrc => lrc.WithDefaultOffsetSeconds(-0.3)));
+        await fakeSettings.UpdateSettingsAsync(s => s.WithLrcGeneration(lrc => lrc.WithDefaultOffsetSeconds(-0.3)));
 
         var (sut, engine, textSvc, _, _) = CreateSut(settingsService: fakeSettings);
         engine.Handler = (request, _, _) =>

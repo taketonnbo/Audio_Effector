@@ -93,7 +93,7 @@ public sealed class AlbumDetailViewTests
         var audioServiceMock = new Mock<IAudioService>();
         audioServiceMock.Setup(a => a.IsPlaying).Returns(isPlaying);
         var settingsServiceMock = new Mock<ISettingsService>();
-        settingsServiceMock.Setup(s => s.LoadSettings()).Returns(new AppSettings());
+        settingsServiceMock.Setup(s => s.LoadSettingsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(new AppSettings());
 
         var libraryVm = new LibraryViewModel(
             libraryAppService,

@@ -1,5 +1,7 @@
 using System;
 using System.IO;
+using System.Threading;
+using System.Threading.Tasks;
 using AudioEffector.Application.ApplicationServices;
 using AudioEffector.Application.Common;
 using AudioEffector.Application.Settings;
@@ -27,6 +29,8 @@ public sealed class DataDirectoryMigrationServiceTests : IDisposable
         var mock = new Mock<IJsonFileLockHelper>();
         mock.Setup(h => h.AcquireLock(It.IsAny<string>(), It.IsAny<TimeSpan?>()))
             .Returns(Mock.Of<IDisposable>());
+        mock.Setup(h => h.AcquireLockAsync(It.IsAny<string>(), It.IsAny<TimeSpan?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Mock.Of<IDisposable>());
         mock.Setup(h => h.WriteAllTextAtomic(It.IsAny<string>(), It.IsAny<string>()))
             .Callback<string, string>((path, content) =>
             {
@@ -38,6 +42,18 @@ public sealed class DataDirectoryMigrationServiceTests : IDisposable
 
                 File.WriteAllText(path, content);
             });
+        mock.Setup(h => h.WriteAllTextAtomicAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .Callback<string, string, CancellationToken>((path, content, _) =>
+            {
+                string? dir = Path.GetDirectoryName(path);
+                if (!string.IsNullOrEmpty(dir))
+                {
+                    Directory.CreateDirectory(dir);
+                }
+
+                File.WriteAllText(path, content);
+            })
+            .Returns(Task.CompletedTask);
         return mock.Object;
     }
 
@@ -45,7 +61,7 @@ public sealed class DataDirectoryMigrationServiceTests : IDisposable
     /// Copy モードで保存先を変更した際、管理対象 5 ファイルのみが新先へコピーされ settings.json はコピーされず元ファイルも保持されることを検証します。
     /// </summary>
     [Fact]
-    public void ChangeDataDirectory_Copyモード指定時_管理対象ファイルがコピーされsettingsJsonは除外され元ファイルが保持されること()
+    public async Task ChangeDataDirectoryAsync_Copyモード指定時_管理対象ファイルがコピーされsettingsJsonは除外され元ファイルが保持されること()
     {
         // Arrange
         string sourceDir = Path.Combine(_tempRoot, "Source");
@@ -59,13 +75,14 @@ public sealed class DataDirectoryMigrationServiceTests : IDisposable
         var provider = new DataDirectoryProvider(sourceDir);
         var persistedSettings = SystemAppSettings.Default.WithDataDirectoryPath(sourceDir);
         var settingsMock = new Mock<ISettingsService>();
-        settingsMock.Setup(s => s.UpdateSystemSettings(It.IsAny<Func<SystemAppSettings, SystemAppSettings>>()))
-            .Callback<Func<SystemAppSettings, SystemAppSettings>>(update => persistedSettings = update(persistedSettings));
+        settingsMock.Setup(s => s.UpdateSystemSettingsAsync(It.IsAny<Func<SystemAppSettings, SystemAppSettings>>(), It.IsAny<CancellationToken>()))
+            .Callback<Func<SystemAppSettings, SystemAppSettings>, CancellationToken>((update, _) => persistedSettings = update(persistedSettings))
+            .Returns(Task.CompletedTask);
 
         var sut = new DataDirectoryMigrationService(provider, settingsMock.Object, CreateSimpleFileLockHelper());
 
         // Act
-        var result = sut.ChangeDataDirectory(targetDir, DataMigrationMode.Copy);
+        var result = await sut.ChangeDataDirectoryAsync(targetDir, DataMigrationMode.Copy);
 
         // Assert
         Assert.True(result.Succeeded);
@@ -86,7 +103,7 @@ public sealed class DataDirectoryMigrationServiceTests : IDisposable
     /// Move モードで保存先を変更した際、管理対象ファイルが新先へ移動されて元ファイルが削除され、settings.json は元フォルダに残ることを検証します。
     /// </summary>
     [Fact]
-    public void ChangeDataDirectory_Moveモード指定時_管理対象ファイルが移動し元ファイルが削除されること()
+    public async Task ChangeDataDirectoryAsync_Moveモード指定時_管理対象ファイルが移動し元ファイルが削除されること()
     {
         // Arrange
         string sourceDir = Path.Combine(_tempRoot, "SourceMove");
@@ -99,13 +116,14 @@ public sealed class DataDirectoryMigrationServiceTests : IDisposable
         var provider = new DataDirectoryProvider(sourceDir);
         var persistedSettings = SystemAppSettings.Default.WithDataDirectoryPath(sourceDir);
         var settingsMock = new Mock<ISettingsService>();
-        settingsMock.Setup(s => s.UpdateSystemSettings(It.IsAny<Func<SystemAppSettings, SystemAppSettings>>()))
-            .Callback<Func<SystemAppSettings, SystemAppSettings>>(update => persistedSettings = update(persistedSettings));
+        settingsMock.Setup(s => s.UpdateSystemSettingsAsync(It.IsAny<Func<SystemAppSettings, SystemAppSettings>>(), It.IsAny<CancellationToken>()))
+            .Callback<Func<SystemAppSettings, SystemAppSettings>, CancellationToken>((update, _) => persistedSettings = update(persistedSettings))
+            .Returns(Task.CompletedTask);
 
         var sut = new DataDirectoryMigrationService(provider, settingsMock.Object, CreateSimpleFileLockHelper());
 
         // Act
-        var result = sut.ChangeDataDirectory(targetDir, DataMigrationMode.Move);
+        var result = await sut.ChangeDataDirectoryAsync(targetDir, DataMigrationMode.Move);
 
         // Assert
         Assert.True(result.Succeeded);
@@ -123,7 +141,7 @@ public sealed class DataDirectoryMigrationServiceTests : IDisposable
     /// None モード指定時はファイルをコピーせず保存先パスと設定のみ切り替わることを検証します。
     /// </summary>
     [Fact]
-    public void ChangeDataDirectory_Noneモード指定時_ファイル移行せず保存先のみ切り替わること()
+    public async Task ChangeDataDirectoryAsync_Noneモード指定時_ファイル移行せず保存先のみ切り替わること()
     {
         // Arrange
         string sourceDir = Path.Combine(_tempRoot, "SourceNone");
@@ -134,13 +152,14 @@ public sealed class DataDirectoryMigrationServiceTests : IDisposable
         var provider = new DataDirectoryProvider(sourceDir);
         var persistedSettings = SystemAppSettings.Default;
         var settingsMock = new Mock<ISettingsService>();
-        settingsMock.Setup(s => s.UpdateSystemSettings(It.IsAny<Func<SystemAppSettings, SystemAppSettings>>()))
-            .Callback<Func<SystemAppSettings, SystemAppSettings>>(update => persistedSettings = update(persistedSettings));
+        settingsMock.Setup(s => s.UpdateSystemSettingsAsync(It.IsAny<Func<SystemAppSettings, SystemAppSettings>>(), It.IsAny<CancellationToken>()))
+            .Callback<Func<SystemAppSettings, SystemAppSettings>, CancellationToken>((update, _) => persistedSettings = update(persistedSettings))
+            .Returns(Task.CompletedTask);
 
         var sut = new DataDirectoryMigrationService(provider, settingsMock.Object, CreateSimpleFileLockHelper());
 
         // Act
-        var result = sut.ChangeDataDirectory(targetDir, DataMigrationMode.None);
+        var result = await sut.ChangeDataDirectoryAsync(targetDir, DataMigrationMode.None);
 
         // Assert
         Assert.True(result.Succeeded);
@@ -156,7 +175,7 @@ public sealed class DataDirectoryMigrationServiceTests : IDisposable
     /// 現在の保存先と同一のディレクトリを指定した場合、変更なし（Changed=false）として安全に終了することを検証します。
     /// </summary>
     [Fact]
-    public void ChangeDataDirectory_同一ディレクトリ指定時_変更なしで成功を返すこと()
+    public async Task ChangeDataDirectoryAsync_同一ディレクトリ指定時_変更なしで成功を返すこと()
     {
         // Arrange
         string sourceDir = Path.Combine(_tempRoot, "SameDir");
@@ -165,12 +184,12 @@ public sealed class DataDirectoryMigrationServiceTests : IDisposable
         var sut = new DataDirectoryMigrationService(provider, settingsMock.Object, CreateSimpleFileLockHelper());
 
         // Act
-        var result = sut.ChangeDataDirectory(sourceDir + Path.DirectorySeparatorChar, DataMigrationMode.Copy);
+        var result = await sut.ChangeDataDirectoryAsync(sourceDir + Path.DirectorySeparatorChar, DataMigrationMode.Copy);
 
         // Assert
         Assert.True(result.Succeeded);
         Assert.False(result.Changed);
-        settingsMock.Verify(s => s.UpdateSystemSettings(It.IsAny<Func<SystemAppSettings, SystemAppSettings>>()), Times.Never);
+        settingsMock.Verify(s => s.UpdateSystemSettingsAsync(It.IsAny<Func<SystemAppSettings, SystemAppSettings>>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     /// <summary>
@@ -184,11 +203,8 @@ public sealed class DataDirectoryMigrationServiceTests : IDisposable
         Directory.CreateDirectory(dir);
         File.WriteAllText(Path.Combine(dir, "settings.json"), "{}");
 
-        var provider = new DataDirectoryProvider(dir);
-        var sut = new DataDirectoryMigrationService(provider, Mock.Of<ISettingsService>(), CreateSimpleFileLockHelper());
-
         // Act
-        bool hasData = sut.HasExistingDataFiles(dir);
+        bool hasData = DataDirectoryMigrationHelper.HasExistingDataFiles(dir);
 
         // Assert
         Assert.False(hasData);
@@ -198,7 +214,7 @@ public sealed class DataDirectoryMigrationServiceTests : IDisposable
     /// 無効なパス文字を含むディレクトリを指定した場合、変更されず失敗結果を返すことを検証します。
     /// </summary>
     [Fact]
-    public void ChangeDataDirectory_無効パス指定時_設定変更されず失敗を返すこと()
+    public async Task ChangeDataDirectoryAsync_無効パス指定時_設定変更されず失敗を返すこと()
     {
         // Arrange
         string sourceDir = Path.Combine(_tempRoot, "SourceInvalid");
@@ -207,21 +223,21 @@ public sealed class DataDirectoryMigrationServiceTests : IDisposable
         var sut = new DataDirectoryMigrationService(provider, settingsMock.Object, CreateSimpleFileLockHelper());
 
         // Act
-        var result = sut.ChangeDataDirectory("Z:\0invalid\\path", DataMigrationMode.Copy);
+        var result = await sut.ChangeDataDirectoryAsync("Z:\0invalid\\path", DataMigrationMode.Copy);
 
         // Assert
         Assert.False(result.Succeeded);
         Assert.False(result.Changed);
         Assert.Equal(sourceDir, result.EffectivePath);
         Assert.False(string.IsNullOrWhiteSpace(result.ErrorMessage));
-        settingsMock.Verify(s => s.UpdateSystemSettings(It.IsAny<Func<SystemAppSettings, SystemAppSettings>>()), Times.Never);
+        settingsMock.Verify(s => s.UpdateSystemSettingsAsync(It.IsAny<Func<SystemAppSettings, SystemAppSettings>>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     /// <summary>
     /// 複数ファイルのコピー途中で IOException が発生した場合、新規作成ファイルが削除され既存上書きファイルが元内容へロールバックされることを検証します。
     /// </summary>
     [Fact]
-    public void ChangeDataDirectory_コピー途中失敗時_新規ファイル削除と既存ファイル復元へロールバックされること()
+    public async Task ChangeDataDirectoryAsync_コピー途中失敗時_新規ファイル削除と既存ファイル復元へロールバックされること()
     {
         // Arrange
         string sourceDir = Path.Combine(_tempRoot, "SourceRollback");
@@ -237,10 +253,10 @@ public sealed class DataDirectoryMigrationServiceTests : IDisposable
         var settingsMock = new Mock<ISettingsService>();
 
         var lockHelperMock = new Mock<IJsonFileLockHelper>();
-        lockHelperMock.Setup(h => h.AcquireLock(It.IsAny<string>(), It.IsAny<TimeSpan?>()))
-            .Returns(Mock.Of<IDisposable>());
-        lockHelperMock.Setup(h => h.WriteAllTextAtomic(It.IsAny<string>(), It.IsAny<string>()))
-            .Callback<string, string>((path, content) =>
+        lockHelperMock.Setup(h => h.AcquireLockAsync(It.IsAny<string>(), It.IsAny<TimeSpan?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Mock.Of<IDisposable>());
+        lockHelperMock.Setup(h => h.WriteAllTextAtomicAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .Callback<string, string, CancellationToken>((path, content, _) =>
             {
                 if (path.EndsWith("favorites.json", StringComparison.OrdinalIgnoreCase))
                 {
@@ -248,12 +264,13 @@ public sealed class DataDirectoryMigrationServiceTests : IDisposable
                 }
 
                 File.WriteAllText(path, content);
-            });
+            })
+            .Returns(Task.CompletedTask);
 
         var sut = new DataDirectoryMigrationService(provider, settingsMock.Object, lockHelperMock.Object);
 
         // Act
-        var result = sut.ChangeDataDirectory(targetDir, DataMigrationMode.Copy);
+        var result = await sut.ChangeDataDirectoryAsync(targetDir, DataMigrationMode.Copy);
 
         // Assert
         Assert.False(result.Succeeded);
@@ -263,14 +280,14 @@ public sealed class DataDirectoryMigrationServiceTests : IDisposable
         Assert.False(File.Exists(Path.Combine(targetDir, "playlists.json")));
         Assert.False(File.Exists(Path.Combine(targetDir, "favorites.json")));
         Assert.Empty(Directory.GetFiles(targetDir, "*.bak_*"));
-        settingsMock.Verify(s => s.UpdateSystemSettings(It.IsAny<Func<SystemAppSettings, SystemAppSettings>>()), Times.Never);
+        settingsMock.Verify(s => s.UpdateSystemSettingsAsync(It.IsAny<Func<SystemAppSettings, SystemAppSettings>>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     /// <summary>
-    /// UpdateSettings がロックタイムアウト例外を送出した場合、コピー済みファイルがロールバックされ失敗結果が返ることを検証します。
+    /// UpdateSystemSettingsAsync がロックタイムアウト例外を送出した場合、コピー済みファイルがロールバックされ失敗結果が返ることを検証します。
     /// </summary>
     [Fact]
-    public void ChangeDataDirectory_UpdateSettings失敗時_コピー済みファイルがロールバックされ失敗を返すこと()
+    public async Task ChangeDataDirectoryAsync_UpdateSettings失敗時_コピー済みファイルがロールバックされ失敗を返すこと()
     {
         // Arrange
         string sourceDir = Path.Combine(_tempRoot, "SourceSettingsFail");
@@ -280,13 +297,13 @@ public sealed class DataDirectoryMigrationServiceTests : IDisposable
 
         var provider = new DataDirectoryProvider(sourceDir);
         var settingsMock = new Mock<ISettingsService>();
-        settingsMock.Setup(s => s.UpdateSystemSettings(It.IsAny<Func<SystemAppSettings, SystemAppSettings>>()))
-            .Throws(new FileLockTimeoutException("settings.json", TimeSpan.FromSeconds(5)));
+        settingsMock.Setup(s => s.UpdateSystemSettingsAsync(It.IsAny<Func<SystemAppSettings, SystemAppSettings>>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new FileLockTimeoutException("settings.json", TimeSpan.FromSeconds(5)));
 
         var sut = new DataDirectoryMigrationService(provider, settingsMock.Object, CreateSimpleFileLockHelper());
 
         // Act
-        var result = sut.ChangeDataDirectory(targetDir, DataMigrationMode.Copy);
+        var result = await sut.ChangeDataDirectoryAsync(targetDir, DataMigrationMode.Copy);
 
         // Assert
         Assert.False(result.Succeeded);
@@ -299,7 +316,7 @@ public sealed class DataDirectoryMigrationServiceTests : IDisposable
     /// UpdateDataDirectory が例外を送出した場合、settings.json の値が元へ戻されコピーファイルもロールバックされることを検証します。
     /// </summary>
     [Fact]
-    public void ChangeDataDirectory_UpdateDataDirectory失敗時_設定値とファイルがロールバックされること()
+    public async Task ChangeDataDirectoryAsync_UpdateDataDirectory失敗時_設定値とファイルがロールバックされること()
     {
         // Arrange
         string sourceDir = Path.Combine(_tempRoot, "SourceProviderFail");
@@ -316,13 +333,14 @@ public sealed class DataDirectoryMigrationServiceTests : IDisposable
 
         var persistedSettings = SystemAppSettings.Default.WithDataDirectoryPath(sourceDir);
         var settingsMock = new Mock<ISettingsService>();
-        settingsMock.Setup(s => s.UpdateSystemSettings(It.IsAny<Func<SystemAppSettings, SystemAppSettings>>()))
-            .Callback<Func<SystemAppSettings, SystemAppSettings>>(update => persistedSettings = update(persistedSettings));
+        settingsMock.Setup(s => s.UpdateSystemSettingsAsync(It.IsAny<Func<SystemAppSettings, SystemAppSettings>>(), It.IsAny<CancellationToken>()))
+            .Callback<Func<SystemAppSettings, SystemAppSettings>, CancellationToken>((update, _) => persistedSettings = update(persistedSettings))
+            .Returns(Task.CompletedTask);
 
         var sut = new DataDirectoryMigrationService(providerMock.Object, settingsMock.Object, CreateSimpleFileLockHelper());
 
         // Act
-        var result = sut.ChangeDataDirectory(targetDir, DataMigrationMode.Copy);
+        var result = await sut.ChangeDataDirectoryAsync(targetDir, DataMigrationMode.Copy);
 
         // Assert
         Assert.False(result.Succeeded);
@@ -335,7 +353,7 @@ public sealed class DataDirectoryMigrationServiceTests : IDisposable
     /// Move モードでコピーと切替完了後に元ファイル削除のみ失敗した場合、切替成功を維持しつつ警告メッセージを返すことを検証します。
     /// </summary>
     [Fact]
-    public void ChangeDataDirectory_Moveモードで元ファイル削除失敗時_切替成功を維持し警告メッセージを返すこと()
+    public async Task ChangeDataDirectoryAsync_Moveモードで元ファイル削除失敗時_切替成功を維持し警告メッセージを返すこと()
     {
         // Arrange
         string sourceDir = Path.Combine(_tempRoot, "SourceMoveWarn");
@@ -347,13 +365,14 @@ public sealed class DataDirectoryMigrationServiceTests : IDisposable
         var provider = new DataDirectoryProvider(sourceDir);
         var persistedSettings = SystemAppSettings.Default.WithDataDirectoryPath(sourceDir);
         var settingsMock = new Mock<ISettingsService>();
-        settingsMock.Setup(s => s.UpdateSystemSettings(It.IsAny<Func<SystemAppSettings, SystemAppSettings>>()))
-            .Callback<Func<SystemAppSettings, SystemAppSettings>>(update => persistedSettings = update(persistedSettings));
+        settingsMock.Setup(s => s.UpdateSystemSettingsAsync(It.IsAny<Func<SystemAppSettings, SystemAppSettings>>(), It.IsAny<CancellationToken>()))
+            .Callback<Func<SystemAppSettings, SystemAppSettings>, CancellationToken>((update, _) => persistedSettings = update(persistedSettings))
+            .Returns(Task.CompletedTask);
 
         int sourceLockCalls = 0;
         var lockHelperMock = new Mock<IJsonFileLockHelper>();
-        lockHelperMock.Setup(h => h.AcquireLock(It.IsAny<string>(), It.IsAny<TimeSpan?>()))
-            .Returns<string, TimeSpan?>((path, _) =>
+        lockHelperMock.Setup(h => h.AcquireLockAsync(It.IsAny<string>(), It.IsAny<TimeSpan?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((string path, TimeSpan? _, CancellationToken _) =>
             {
                 if (string.Equals(path, sourcePlaylist, StringComparison.OrdinalIgnoreCase))
                 {
@@ -366,13 +385,14 @@ public sealed class DataDirectoryMigrationServiceTests : IDisposable
 
                 return Mock.Of<IDisposable>();
             });
-        lockHelperMock.Setup(h => h.WriteAllTextAtomic(It.IsAny<string>(), It.IsAny<string>()))
-            .Callback<string, string>((path, content) => File.WriteAllText(path, content));
+        lockHelperMock.Setup(h => h.WriteAllTextAtomicAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .Callback<string, string, CancellationToken>((path, content, _) => File.WriteAllText(path, content))
+            .Returns(Task.CompletedTask);
 
         var sut = new DataDirectoryMigrationService(provider, settingsMock.Object, lockHelperMock.Object);
 
         // Act
-        var result = sut.ChangeDataDirectory(targetDir, DataMigrationMode.Move);
+        var result = await sut.ChangeDataDirectoryAsync(targetDir, DataMigrationMode.Move);
 
         // Assert
         Assert.True(result.Succeeded);
@@ -381,6 +401,28 @@ public sealed class DataDirectoryMigrationServiceTests : IDisposable
         Assert.True(File.Exists(Path.Combine(targetDir, "playlists.json")));
         Assert.NotNull(result.ErrorMessage);
         Assert.Contains("playlists.json", result.ErrorMessage);
+    }
+
+    /// <summary>
+    /// DataDirectoryMigrationHelper.IsSameDirectory が末尾区切り・大文字小文字の違いを吸収して同一ディレクトリ判定することを検証します。
+    /// </summary>
+    [Fact]
+    public void IsSameDirectory_末尾区切りや大文字小文字の違いを吸収して同一ディレクトリ判定すること()
+    {
+        // Arrange
+        string dirA = Path.Combine(_tempRoot, "SameDirTest");
+        string dirB = Path.Combine(_tempRoot, "samedirtest") + Path.DirectorySeparatorChar;
+        string dirC = Path.Combine(_tempRoot, "OtherDirTest");
+
+        // Act
+        bool sameCaseAndSlash = DataDirectoryMigrationHelper.IsSameDirectory(dirA, dirB);
+        bool differentDir = DataDirectoryMigrationHelper.IsSameDirectory(dirA, dirC);
+        bool nullTarget = DataDirectoryMigrationHelper.IsSameDirectory(dirA, null);
+
+        // Assert
+        Assert.True(sameCaseAndSlash);
+        Assert.False(differentDir);
+        Assert.False(nullTarget);
     }
 
     public void Dispose()

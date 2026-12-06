@@ -646,7 +646,7 @@ public sealed class MainWindowTests
         IServiceProvider? previousProvider = App.ServiceProvider;
         var storedUiSettings = new UiSettings { IsSidebarPinned = true };
         var settingsMock = new Mock<ISettingsService>();
-        settingsMock.Setup(s => s.LoadSettings()).Returns(new AppSettings());
+        settingsMock.Setup(s => s.LoadSettingsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(new AppSettings());
         var uiSettingsMock = new Mock<IUiSettingsService>();
         uiSettingsMock.Setup(s => s.LoadSettings()).Returns(() => storedUiSettings);
         uiSettingsMock

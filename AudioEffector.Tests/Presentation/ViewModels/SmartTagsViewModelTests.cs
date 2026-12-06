@@ -175,7 +175,7 @@ public sealed class SmartTagsViewModelTests
         var eventBus = new InMemoryEventBus();
         var libraryService = new LibraryApplicationService(trackRepo.Object, favoriteRepo.Object, metadataExtractor.Object, eventBus);
         var settingsService = new Mock<ISettingsService>();
-        settingsService.Setup(s => s.LoadSettings()).Returns(new AppSettings());
+        settingsService.Setup(s => s.LoadSettingsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(new AppSettings());
 
         var libraryVm = new LibraryViewModel(libraryService, audioService, settingsService.Object);
         foreach (Album album in albums)

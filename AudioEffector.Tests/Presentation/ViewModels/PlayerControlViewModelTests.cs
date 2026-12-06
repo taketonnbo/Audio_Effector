@@ -26,9 +26,10 @@ public sealed class PlayerControlViewModelTests
 
     public PlayerControlViewModelTests()
     {
-        _settingsServiceMock.Setup(s => s.UpdateSettings(It.IsAny<Func<AppSettings, AppSettings>>()))
-            .Callback<Func<AppSettings, AppSettings>>(update => _persistedSettings = update(_persistedSettings));
-        _settingsServiceMock.Setup(s => s.LoadSettings()).Returns(() => _persistedSettings);
+        _settingsServiceMock.Setup(s => s.UpdateSettingsAsync(It.IsAny<Func<AppSettings, AppSettings>>(), It.IsAny<CancellationToken>()))
+            .Callback<Func<AppSettings, AppSettings>, CancellationToken>((update, _) => _persistedSettings = update(_persistedSettings))
+            .Returns(Task.CompletedTask);
+        _settingsServiceMock.Setup(s => s.LoadSettingsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() => _persistedSettings);
     }
 
     /// <summary>
@@ -72,7 +73,7 @@ public sealed class PlayerControlViewModelTests
         Assert.Equal("75%", sut.VolumePercent);
         _audioServiceMock.VerifySet(a => a.Volume = 0.75f, Times.AtLeastOnce);
         Assert.True(Math.Abs(_persistedSettings.Playback.Volume.Value - 0.75f) < 0.01f);
-        _settingsServiceMock.Verify(s => s.UpdateSettings(It.IsAny<Func<AppSettings, AppSettings>>()), Times.Once);
+        _settingsServiceMock.Verify(s => s.UpdateSettingsAsync(It.IsAny<Func<AppSettings, AppSettings>>(), It.IsAny<CancellationToken>()), Times.Once);
     }
 
     /// <summary>

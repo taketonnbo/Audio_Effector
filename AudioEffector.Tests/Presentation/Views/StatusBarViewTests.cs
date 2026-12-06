@@ -268,9 +268,10 @@ public sealed class StatusBarViewTests
     {
         var settings = new AppSettings();
         var settingsMock = new Mock<ISettingsService>();
-        settingsMock.Setup(s => s.LoadSettings()).Returns(() => settings);
-        settingsMock.Setup(s => s.UpdateSettings(It.IsAny<Func<AppSettings, AppSettings>>()))
-            .Callback<Func<AppSettings, AppSettings>>(update => settings = update(settings));
+        settingsMock.Setup(s => s.LoadSettingsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() => settings);
+        settingsMock.Setup(s => s.UpdateSettingsAsync(It.IsAny<Func<AppSettings, AppSettings>>(), It.IsAny<CancellationToken>()))
+            .Callback<Func<AppSettings, AppSettings>, CancellationToken>((update, _) => settings = update(settings))
+            .Returns(Task.CompletedTask);
 
         var audioServiceMock = new Mock<IAudioService>();
         audioServiceMock.Setup(a => a.UserQueue).Returns(Array.Empty<Track>());

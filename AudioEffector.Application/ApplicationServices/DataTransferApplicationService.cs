@@ -232,7 +232,7 @@ public class DataTransferApplicationService
 
         try
         {
-            var folders = _settingsService.LoadSettings()?.DeviceTransfer.DeviceDefaultTransferFolders;
+            var folders = SettingsServiceSyncBridge.LoadSettings(_settingsService)?.DeviceTransfer.DeviceDefaultTransferFolders;
             if (folders == null || folders.Count == 0)
             {
                 return string.Empty;
@@ -272,8 +272,12 @@ public class DataTransferApplicationService
             return;
         }
 
-        _settingsService?.UpdateSettings(settings =>
-            settings.WithDeviceTransfer(t => t.WithDeviceDefaultTransferFolder(deviceKey, folderPath)));
+        if (_settingsService != null)
+        {
+            SettingsServiceSyncBridge.UpdateSettings(
+                _settingsService,
+                settings => settings.WithDeviceTransfer(t => t.WithDeviceDefaultTransferFolder(deviceKey, folderPath)));
+        }
     }
 
     /// <summary>
@@ -287,8 +291,12 @@ public class DataTransferApplicationService
             return;
         }
 
-        _settingsService?.UpdateSettings(settings =>
-            settings.WithDeviceTransfer(t => t.WithDeviceDefaultTransferFolder(deviceKey, null)));
+        if (_settingsService != null)
+        {
+            SettingsServiceSyncBridge.UpdateSettings(
+                _settingsService,
+                settings => settings.WithDeviceTransfer(t => t.WithDeviceDefaultTransferFolder(deviceKey, null)));
+        }
     }
 
     // =========================================================================

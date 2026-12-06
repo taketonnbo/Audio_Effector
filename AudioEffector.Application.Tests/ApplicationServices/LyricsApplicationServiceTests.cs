@@ -193,10 +193,10 @@ public sealed class LyricsApplicationServiceTests
     }
 
     /// <summary>
-    /// 同期 InvalidateCache を呼び出した場合、キャッシュが破棄され LyricsUpdated イベントおよび IEventBus へ通知されることを検証します。
+    /// InvalidateCacheAsync（updatedDocument: null）を呼び出した場合、キャッシュが破棄され LyricsUpdated イベントおよび IEventBus へ通知されることを検証します。
     /// </summary>
     [Fact]
-    public async Task InvalidateCache_対象パス指定_キャッシュが破棄され次回読み込みで最新化されること()
+    public async Task InvalidateCacheAsync_更新ドキュメント省略時_キャッシュが破棄され次回読み込みで最新化されること()
     {
         // Arrange
         Track track = CreateTrack(@"C:\Music\sync_invalidate.flac");
@@ -224,13 +224,14 @@ public sealed class LyricsApplicationServiceTests
         current = v2;
 
         // Act
-        sut.InvalidateCache(track.FilePath);
+        await sut.InvalidateCacheAsync(track.FilePath);
         LyricsUpdatedEvent busEvent = await publishedTcs.Task.WaitAsync(TimeSpan.FromSeconds(3));
         LyricsDocument? reloaded = await sut.LoadForTrackAsync(track);
 
         // Assert
         Assert.NotNull(receivedDirect);
         Assert.Equal(track.FilePath, receivedDirect!.TrackFilePath);
+        Assert.Null(receivedDirect.Document);
         Assert.Equal(track.FilePath, busEvent.TrackFilePath);
         Assert.Same(v2, reloaded);
         Assert.Equal(2, fakeProvider.CallCount);
@@ -463,7 +464,7 @@ public sealed class LyricsApplicationServiceTests
         sut.LyricsUpdated += (_, e) => secondSubscriberReceived = e;
 
         // Act
-        Exception? ex = Record.Exception(() => sut.InvalidateCache(track.FilePath));
+        Exception? ex = await Record.ExceptionAsync(() => sut.InvalidateCacheAsync(track.FilePath));
         LyricsUpdatedEvent busEvent = await busReceivedTcs.Task.WaitAsync(TimeSpan.FromSeconds(3));
 
         // Assert

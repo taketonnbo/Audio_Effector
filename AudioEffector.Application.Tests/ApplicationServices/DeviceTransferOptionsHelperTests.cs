@@ -1,4 +1,5 @@
 using System.IO;
+using System.Threading;
 using AudioEffector.Application.ApplicationServices;
 using AudioEffector.Application.Common;
 using AudioEffector.Domain.Entities;
@@ -20,7 +21,7 @@ public sealed class DeviceTransferOptionsHelperTests
     {
         // Arrange
         var mockSettings = new Mock<ISettingsService>();
-        mockSettings.Setup(s => s.LoadSettings()).Returns(
+        mockSettings.Setup(s => s.LoadSettingsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(
             AppSettings.Default.WithDeviceTransfer(t => t
                 .WithConvertMp4ToM4a(true)
                 .WithConvertFlacToMp3(true)
@@ -48,7 +49,7 @@ public sealed class DeviceTransferOptionsHelperTests
     {
         // Arrange
         var mockSettings = new Mock<ISettingsService>();
-        mockSettings.Setup(s => s.LoadSettings()).Throws(new IOException("read error"));
+        mockSettings.Setup(s => s.LoadSettingsAsync(It.IsAny<CancellationToken>())).ThrowsAsync(new IOException("read error"));
 
         // Act
         var (transcode, lrc) = DeviceTransferOptionsHelper.ResolveTransferOptions(mockSettings.Object);

@@ -79,7 +79,9 @@ public sealed class AppTools
         {
             if (!hasExplicitMode)
             {
-                SystemAppSettings settings = _settingsService.LoadSystemSettings();
+                SystemAppSettings settings = await _settingsService
+                    .LoadSystemSettingsAsync(cancellationToken)
+                    .ConfigureAwait(false);
                 launchMode = MapLaunchMode(settings.McpDefaultLaunchMode);
             }
 

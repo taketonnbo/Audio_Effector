@@ -85,3 +85,4 @@
 - 共通スタイル同期（#752）: `EqualizerView.xaml` の A/B スロット・スライダー/カーブタブを `SegmentToggleButtonStyle`、縦スライダーを `CommonControlStyles.xaml` の `NeonVerticalSliderStyle` へ統一。
 - 集約指向リポジトリ同期（#819）: `EqualizerViewModel` の自動切替設定ダイアログにおける既存タグ一覧取得を `ITagRepository.GetAllTagAssignmentsAsync` へ移行（UI 仕様への変更なし）。
 - 内部型同期（#864）: イベント定義の `AudioEffector.Application.Events`（`IApplicationEvent`）移設に伴い `EqualizerViewModel` のイベント参照を更新（UI 仕様への変更なし）。
+- 1 対 1 リファクタリング同期（#894）: `EqualizerViewModel` の Auto Gain 算出を Domain 層 `EqualizerSettings.CalculateAutoGainPreampDb` へ、出力デバイス列挙を `IAudioOutputDeviceMonitor` へ、`ISettingsService` 呼び出しを非同期 API / `SettingsSyncRunner` へ追従（UI 仕様への変更なし）。

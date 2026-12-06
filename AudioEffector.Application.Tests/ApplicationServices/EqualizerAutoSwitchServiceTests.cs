@@ -47,7 +47,7 @@ public sealed class EqualizerAutoSwitchServiceTests
             .WithGenrePresetMappings(new Dictionary<string, string> { ["Rock"] = "Rock" })
             .WithDevicePresetMappings(new Dictionary<string, string> { ["Headphones"] = "Bass Boost" }));
         var settingsServiceMock = new Mock<ISettingsService>();
-        settingsServiceMock.Setup(s => s.LoadSettings()).Returns(settings);
+        settingsServiceMock.Setup(s => s.LoadSettingsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(settings);
 
         var track = CreateTrack(@"C:\Music\track1.flac", "Rock");
         var tagRepoMock = new Mock<ITagRepository>();
@@ -86,7 +86,7 @@ public sealed class EqualizerAutoSwitchServiceTests
             .WithGenrePresetMappings(new Dictionary<string, string> { ["Pop"] = "Pop" })
             .WithDevicePresetMappings(new Dictionary<string, string> { ["Speakers"] = "Classic" }));
         var settingsServiceMock = new Mock<ISettingsService>();
-        settingsServiceMock.Setup(s => s.LoadSettings()).Returns(settings);
+        settingsServiceMock.Setup(s => s.LoadSettingsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(settings);
 
         var track = CreateTrack(@"C:\Music\track2.mp3", "Pop");
         var tagRepoMock = new Mock<ITagRepository>();
@@ -121,7 +121,7 @@ public sealed class EqualizerAutoSwitchServiceTests
             .WithEnableAutoSwitch(true)
             .WithDevicePresetMappings(new Dictionary<string, string> { ["DAC-01"] = "Vocal" }));
         var settingsServiceMock = new Mock<ISettingsService>();
-        settingsServiceMock.Setup(s => s.LoadSettings()).Returns(settings);
+        settingsServiceMock.Setup(s => s.LoadSettingsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(settings);
 
         var tagRepoMock = new Mock<ITagRepository>();
         tagRepoMock.Setup(r => r.GetTagsByTrackIdAsync(It.IsAny<TrackId>(), It.IsAny<CancellationToken>()))
@@ -155,7 +155,7 @@ public sealed class EqualizerAutoSwitchServiceTests
             .WithEnableAutoSwitch(false)
             .WithGenrePresetMappings(new Dictionary<string, string> { ["Rock"] = "Rock" }));
         var settingsServiceMock = new Mock<ISettingsService>();
-        settingsServiceMock.Setup(s => s.LoadSettings()).Returns(settings);
+        settingsServiceMock.Setup(s => s.LoadSettingsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(settings);
 
         var tagRepoMock = new Mock<ITagRepository>();
         tagRepoMock.Setup(r => r.GetTagsByTrackIdAsync(It.IsAny<TrackId>(), It.IsAny<CancellationToken>()))
@@ -188,7 +188,7 @@ public sealed class EqualizerAutoSwitchServiceTests
             .WithGenrePresetMappings(new Dictionary<string, string> { ["Rock"] = "Rock" })
             .WithDevicePresetMappings(new Dictionary<string, string> { ["Speakers"] = "Classic" }));
         var settingsServiceMock = new Mock<ISettingsService>();
-        settingsServiceMock.Setup(s => s.LoadSettings()).Returns(settings);
+        settingsServiceMock.Setup(s => s.LoadSettingsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(settings);
         var tagRepoMock = new Mock<ITagRepository>();
         tagRepoMock.Setup(r => r.GetTagsByTrackIdAsync(It.IsAny<TrackId>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(Array.Empty<TagName>());

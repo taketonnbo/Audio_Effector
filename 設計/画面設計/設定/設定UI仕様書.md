@@ -79,7 +79,7 @@
 
 ## 6. アニメーションとインタラクション
 
-各入力は `TwoWay` バインディングで `SettingsViewModel` のプロパティSetterへ即時反映され、ドメイン／オーディオ／システム設定は `settings.json`（`ISettingsService`）、UI テーマ・外観・背景・ミニプレイヤー・ショートカット等のプレゼンテーション設定は `ui_settings.json`（`IUiSettingsService`、既存 `settings.json` からの初回自動移行対応、#815）へ保存されると同時に以下の副作用がリアルタイム実行される：
+各入力は `TwoWay` バインディングで `SettingsViewModel` のプロパティSetterへ即時反映され、ドメイン／オーディオ／システム設定は `settings.json`（`ISettingsService` の非同期単一公開 API および同期コンテキスト用 `SettingsSyncRunner` 経由、#894）、UI テーマ・外観・背景・ミニプレイヤー・ショートカット等のプレゼンテーション設定は `ui_settings.json`（`IUiSettingsService`、既存 `settings.json` からの初回自動移行対応、#815）へ保存されると同時に以下の副作用がリアルタイム実行される：
 - **テーマ変更**: `ThemeManager.ApplyTheme()` によりアプリ全体のテーマリソースを即時差し替え。
 - **サイドパネル各タブの背景変更 (Issue #130 / #579)**: `SettingsViewModel.TabBackgroundSettingsChanged` 経由で `MainViewModel.ApplyTabBackgroundSettings()` を即時呼び出し、メインウィンドウの背景表示へバックグラウンド非同期・世代番号ガード付きで反映する。設定画面プレビュー枠のぼかし半径スライダー操作時はキャッシュヒット時即時反映・ミス時 `50ms` UI デバウンスで縮小オフスクリーン事前ブラー画像を更新し、ディスク書き込みは UI スレッド上で `150ms` デバウンスしてタブ切替・ダイアログ終了時（`FlushPendingTabBackgroundSave()`）に確実に永続化する。
 - **アルバム一覧のアートサイズ変更 (Issue #190)**: `SettingsViewModel.AlbumArtSizeChanged` 経由で `MainViewModel` から `LibraryViewModel.ApplyAlbumArtSize()` を即時呼び出し、アルバム一覧グリッド表示のカード・アート・ソケットトレイ・再生ボタンサイズをリアルタイム更新する。
@@ -91,7 +91,7 @@
 - **ミニプレイヤーデザイン・回転設定変更 (Issue #261)**: 表示中の `MiniPlayerWindow` に対して `UpdateDesignSettings()` を即時反映し、レイアウト・ウィンドウサイズ・回転アニメーションを切り替える。
 - **サンプルレート / バッファサイズ / 出力モード / ソースサンプルレート自動追従 / DSD 出力方式変更 (Issue #563)**: `IAudioService.UpdateAudioProperties()` および `IAudioService.UpdateAudioOutputSettings()` へ即時反映し、`settings.json` へ永続化する。「オーディオデバイス」カテゴリに、出力モード（WASAPI 共有 / WASAPI 排他 / WaveOut）、ソースサンプルレート自動追従（ON 時は手動サンプリングレート選択を非活性）、手動サンプリングレート（`44100`〜`352800` Hz）、DSD 出力方式（リアルタイム PCM 変換 / DoP）、および排他・DoP 時の注意事項・自動フォールバック案内（`OutputModeNoticeText`）を配置する。
 - **ショートカット変更**: ダイアログを閉じた後に `MainViewModel.SettingsUpdated` イベント経由で `MainWindow` および `MiniPlayerWindow` の `WindowShortcutHandler` へ最新設定を反映。
-- **データ保存先変更 (Issue #45 / #714)**: `IDataDirectoryMigrationService` で保存先検証・既存データ移行（コピー／移動／移行なし）と `IDataDirectoryProvider.UpdateDataDirectory()` を実行し、`SettingsViewModel.DataDirectoryChanged` 経由で `MainViewModel` がプレイリスト・お気に入り・再生履歴・イコライザープリセットを即時再読込するとともに、警告なしでの切替完了時に成功トースト通知（`IToastService.ShowSuccess`）を発行する。
+- **データ保存先変更 (Issue #45 / #714 / #894)**: `DataDirectoryMigrationHelper` による同一ディレクトリ／既存データ有無判定のうえ、`IDataDirectoryMigrationService.ChangeDataDirectoryAsync` で非同期に既存データ移行（コピー／移動／移行なし）と `IDataDirectoryProvider.UpdateDataDirectory()` を実行し、`SettingsViewModel.DataDirectoryChanged` 経由で `MainViewModel` がプレイリスト・お気に入り・再生履歴・イコライザープリセットを即時再読込するとともに、警告なしでの切替完了時に成功トースト通知（`IToastService.ShowSuccess`）を発行する。
 - **ログ出力設定変更 (Issue #46)**: `ILogConfigurationManager.ApplyConfiguration()` により NLog の `LoggingRules` 最小レベルおよび `FileTarget`（`logfile`）の出力先・アーカイブ先を動的更新し、`LogManager.ReconfigExistingLoggers()` でアプリ再起動なしに即時反映する。
 - **再生履歴・リスニング統計全リセット (Issue #454 / #713 / #714)**: 共通カスタムダイアログによる警告確認（`IDialogService` / `CommonMessageDialog`、既定「いいえ」）で承認された場合、`ListeningStatsApplicationService.ResetAllStats()` が `ListeningStats.json` を空データへ原子初期化して `StatsReset` イベントを発火し、「最近再生した曲」・右側「ダッシュボード」・左側「リスニング統計」の 3 画面を即座に空状態へ同期して非ブロッキングの成功トースト通知（`IToastService.ShowSuccess`）を表示する（従来の完了 `MessageBox` は廃止）。キャンセル時はデータを一切変更せず保持する。
 

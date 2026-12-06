@@ -341,14 +341,14 @@ public sealed class JsonRepositoryConcurrencyAndDiTests : IDisposable
         // Act
         if (hasPreset)
         {
-            sut.SaveSettings(AppSettings.Default.WithPlayback(p => p.WithVolume(0.35f)));
+            await sut.SaveSettingsAsync(AppSettings.Default.WithPlayback(p => p.WithVolume(0.35f)));
             Assert.Equal("legacy", await sut.GetSettingAsync<string>("CustomPreset"));
         }
         await sut.SaveSettingAsync("CustomPreset", "updated");
         using var secondRepository = new JsonSettingsRepository(path);
         using var second = new SettingsApplicationService(secondRepository, directory, JsonFileLockHelper.Default);
         await Task.WhenAll(
-            Task.Run(() => sut.UpdateSystemSettings(settings => settings.WithAutoStart(true))),
+            sut.UpdateSystemSettingsAsync(settings => settings.WithAutoStart(true)),
             second.UpdateSettingsAsync(settings => settings.WithPlayback(p => p.WithAudioBufferSizeMs(240))));
 
         // Assert
@@ -497,7 +497,7 @@ public sealed class JsonRepositoryConcurrencyAndDiTests : IDisposable
         using var sut = new SettingsApplicationService(repo, directory, JsonFileLockHelper.Default);
 
         // Act
-        AppSettings initial = sut.LoadSettings();
+        AppSettings initial = await sut.LoadSettingsAsync();
         await sut.UpdateSettingsAsync(settings => settings.WithLrcGeneration(lrc => lrc.WithHasAcceptedCopyrightGuideline(true)));
 
         using var reloadRepo = new JsonSettingsRepository(path);

@@ -38,9 +38,10 @@ public sealed class EqualizerViewModelTests
 
     public EqualizerViewModelTests()
     {
-        _settingsServiceMock.Setup(s => s.UpdateSettings(It.IsAny<Func<AppSettings, AppSettings>>()))
-            .Callback<Func<AppSettings, AppSettings>>(update => _persistedSettings = update(_persistedSettings));
-        _settingsServiceMock.Setup(s => s.LoadSettings()).Returns(() => _persistedSettings);
+        _settingsServiceMock.Setup(s => s.UpdateSettingsAsync(It.IsAny<Func<AppSettings, AppSettings>>(), It.IsAny<CancellationToken>()))
+            .Callback<Func<AppSettings, AppSettings>, CancellationToken>((update, _) => _persistedSettings = update(_persistedSettings))
+            .Returns(Task.CompletedTask);
+        _settingsServiceMock.Setup(s => s.LoadSettingsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() => _persistedSettings);
         _settingsRepoMock.Setup(r => r.GetValueAsync(It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync((string?)null);
         _audioEngineMock.Setup(e => e.SetEqualizerBandGainAsync(It.IsAny<int>(), It.IsAny<float>(), It.IsAny<CancellationToken>()))
@@ -115,7 +116,7 @@ public sealed class EqualizerViewModelTests
         Assert.Same(preset, sut.SelectedPreset);
         Assert.False(sut.IsCustom);
         Assert.True(_persistedSettings.Equalizer.LastUsedEffectPreset == "Bass Boost");
-        _settingsServiceMock.Verify(s => s.UpdateSettings(It.IsAny<Func<AppSettings, AppSettings>>()), Times.AtLeastOnce());
+        _settingsServiceMock.Verify(s => s.UpdateSettingsAsync(It.IsAny<Func<AppSettings, AppSettings>>(), It.IsAny<CancellationToken>()), Times.AtLeastOnce());
     }
 
     /// <summary>
@@ -138,7 +139,7 @@ public sealed class EqualizerViewModelTests
         // Assert
         Assert.Equal(0.8, sut.Volume, 2);
         Assert.True(Math.Abs(_persistedSettings.Playback.Volume.Value - 0.8f) < 0.01f);
-        _settingsServiceMock.Verify(s => s.UpdateSettings(It.IsAny<Func<AppSettings, AppSettings>>()), Times.AtLeastOnce());
+        _settingsServiceMock.Verify(s => s.UpdateSettingsAsync(It.IsAny<Func<AppSettings, AppSettings>>(), It.IsAny<CancellationToken>()), Times.AtLeastOnce());
     }
 
     /// <summary>
@@ -273,7 +274,7 @@ public sealed class EqualizerViewModelTests
     public void コンストラクタとピーク更新_保存済み設定が復元されクリップ閾値超過で警告が有効になる()
     {
         // Arrange
-        _settingsServiceMock.Setup(s => s.LoadSettings()).Returns(AppSettings.Default
+        _settingsServiceMock.Setup(s => s.LoadSettingsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(AppSettings.Default
             .WithPlayback(p => p.WithVolume(0.6f))
             .WithEqualizer(eq => eq
                 .WithIsEqualizerEnabled(false)
@@ -368,7 +369,7 @@ public sealed class EqualizerViewModelTests
         uiSettingsMock.Setup(s => s.UpdateSettings(It.IsAny<Action<UiSettings>>()))
             .Callback<Action<UiSettings>>(action => action(persistedUiSettings));
 
-        _settingsServiceMock.Setup(s => s.LoadSettings()).Returns(AppSettings.Default.WithPlayback(p => p.WithVolume(0.5f)));
+        _settingsServiceMock.Setup(s => s.LoadSettingsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(AppSettings.Default.WithPlayback(p => p.WithVolume(0.5f)));
 
         using var sut = new EqualizerViewModel(
             _equalizerAppService,
@@ -555,7 +556,7 @@ public sealed class EqualizerViewModelTests
 
         _persistedSettings = _persistedSettings.WithEqualizer(eq => eq.WithDevicePresetMappings(
             new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { ["Sony Headphones"] = "Jazz" }));
-        _settingsServiceMock.Setup(s => s.LoadSettings()).Returns(() => _persistedSettings);
+        _settingsServiceMock.Setup(s => s.LoadSettingsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() => _persistedSettings);
 
         using var autoSwitchService = new EqualizerAutoSwitchService(
             _equalizerAppService,
