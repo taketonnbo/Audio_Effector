@@ -475,20 +475,22 @@ public sealed class RecentViewModelTests : IDisposable
 
             // Assert 1: 表示は100件だが、永続化側の全105曲統計・PlayEventsは切り捨てられない
             Assert.Equal(RecentViewModel.MaxHistoryCount, sut.FilteredEntries.Count);
-            ListeningStatsData afterRecord = await statsRepo.GetSnapshotAsync();
-            Assert.Equal(105, afterRecord.TrackStats.Count);
-            Assert.Equal(1, afterRecord.FindTrackStat(firstTrack.Id)!.PlayCount);
-            Assert.Single(afterRecord.PlayEvents);
+            var statsAfterRecord = await statsRepo.GetAllTrackStatsAsync();
+            var recordsAfterRecord = await statsRepo.GetPlayRecordsAsync();
+            Assert.Equal(105, statsAfterRecord.Count);
+            Assert.Equal(1, statsAfterRecord.Single(s => s.TrackId == firstTrack.Id).PlayCount);
+            Assert.Single(recordsAfterRecord);
 
             // Act 2: 履歴クリア
             sut.ClearHistory();
 
             // Assert 2: 履歴表示は空になるが、統計本体とPlayEventsは保持される
             Assert.Empty(sut.FilteredEntries);
-            ListeningStatsData afterClear = await statsRepo.GetSnapshotAsync();
-            Assert.Equal(105, afterClear.TrackStats.Count);
-            Assert.Equal(1, afterClear.FindTrackStat(firstTrack.Id)!.PlayCount);
-            Assert.Single(afterClear.PlayEvents);
+            var statsAfterClear = await statsRepo.GetAllTrackStatsAsync();
+            var recordsAfterClear = await statsRepo.GetPlayRecordsAsync();
+            Assert.Equal(105, statsAfterClear.Count);
+            Assert.Equal(1, statsAfterClear.Single(s => s.TrackId == firstTrack.Id).PlayCount);
+            Assert.Single(recordsAfterClear);
         }
         finally
         {

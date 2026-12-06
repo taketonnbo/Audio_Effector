@@ -1,12 +1,13 @@
 using System;
 using AudioEffector.Domain.Entities;
+using AudioEffector.Domain.ReadModels;
 using AudioEffector.Domain.ValueObjects;
 using Xunit;
 
 namespace AudioEffector.Domain.Tests.Entities;
 
 /// <summary>
-/// <see cref="TrackListeningStat"/>・<see cref="TrackPlayRecord"/>・<see cref="ListeningStatsData"/> のドメイン振る舞いを検証するテストクラス
+/// <see cref="TrackListeningStat"/>・<see cref="TrackPlayRecord"/>・<see cref="ListeningStatsSnapshot"/> のドメイン振る舞いを検証するテストクラス
 /// </summary>
 public sealed class TrackListeningStatTests
 {
@@ -73,10 +74,10 @@ public sealed class TrackListeningStatTests
     }
 
     /// <summary>
-    /// ListeningStatsData の FindTrackStat が大文字小文字を区別せず一致し、Clone が独立コピーを生成することを検証します。
+    /// TrackPlayRecord が値等価性と不正入力ガード（空GUID拒否・負の再生時間クランプ）を満たすことを検証します。
     /// </summary>
     [Fact]
-    public void ListeningStatsData_FindTrackStatおよびClone_大文字小文字非区別検索と独立複製が行われること()
+    public void TrackPlayRecord_FromTrackおよび値等価性_正常生成と負の再生時間クランプと空GUID拒否が行われること()
     {
         // Arrange
         var track = new Track
@@ -87,26 +88,19 @@ public sealed class TrackListeningStatTests
             Album = "Album",
             Duration = TimeSpan.FromSeconds(200),
         };
-        var stat = TrackListeningStat.FromTrack(track);
         var playedAt = new DateTime(2026, 11, 29, 13, 0, 0);
-        stat.RecordPlaybackCompleted(playedAt, track.Duration);
-        var playEvent = TrackPlayRecord.FromTrack(track, playedAt);
-        var sut = new ListeningStatsData([stat], [playEvent]);
 
         // Act
-        TrackListeningStat? found = sut.FindTrackStat(track.Id);
-        ListeningStatsData cloned = sut.Clone();
-        cloned.RecordPlayback(track.Id, playedAt.AddMinutes(5), TimeSpan.FromSeconds(180));
+        var record1 = TrackPlayRecord.FromTrack(track, playedAt);
+        var record2 = new TrackPlayRecord(playedAt, track.Id, TimeSpan.FromSeconds(200));
+        var clamped = new TrackPlayRecord(playedAt, track.Id, TimeSpan.FromSeconds(-10));
 
         // Assert
-        Assert.NotNull(found);
-        Assert.Equal(track.Id, found!.TrackId);
-        Assert.Equal(1, found.PlayCount);
-        Assert.Equal(1, sut.TrackStats[0].PlayCount);
-        Assert.Equal(2, cloned.TrackStats[0].PlayCount);
-        Assert.Equal(2, cloned.PlayEvents.Count);
-        Assert.Single(sut.PlayEvents);
-        Assert.Equal(playedAt, cloned.PlayEvents[0].PlayedAt);
+        Assert.Equal(record1, record2);
+        Assert.Equal(track.Id, record1.TrackId);
+        Assert.Equal(TimeSpan.FromSeconds(200), record1.PlayedDuration);
+        Assert.Equal(TimeSpan.Zero, clamped.PlayedDuration);
+        Assert.Throws<ArgumentException>(() => new TrackPlayRecord(playedAt, default, TimeSpan.FromSeconds(60)));
     }
 
     /// <summary>
@@ -133,62 +127,55 @@ public sealed class TrackListeningStatTests
     }
 
     /// <summary>
-    /// ListeningStatsData の集約メソッドで再生完了・最近再生・クリア・件数制限取得が一貫して機能することを検証します。
+    /// ListeningStatsSnapshot が読み取り専用の不変コレクションを公開し、Empty が空スナップショットを返すことを検証します。
     /// </summary>
     [Fact]
-    public void ListeningStatsData_集約メソッド経由操作_統計と履歴が一貫更新され公開コレクションは読み取り専用であること()
+    public void ListeningStatsSnapshot_生成およびEmpty_公開コレクションが読み取り専用であること()
     {
         // Arrange
-        var sut = new ListeningStatsData();
         var track1 = AudioEffector.Domain.ValueObjects.TrackId.New();
-        var track2 = AudioEffector.Domain.ValueObjects.TrackId.New();
         var t1 = new DateTime(2026, 11, 29, 10, 0, 0);
-        var t2 = new DateTime(2026, 11, 29, 11, 0, 0);
+        var stat = new TrackListeningStat(track1, playCount: 1, totalListeningDuration: TimeSpan.FromSeconds(180), lastPlayedAt: t1, recentPlayedAt: t1);
+        var record = new TrackPlayRecord(t1, track1, TimeSpan.FromSeconds(180));
 
         // Act
-        sut.RecordPlayback(track1, t1, TimeSpan.FromSeconds(180));
-        sut.RecordRecentPlayed(track2, t2);
-        var top1 = sut.GetRecentEntries(maxCount: 1);
-        bool clearedTrack2 = sut.ClearRecentPlayed(track2);
-        var afterClearTrack2 = sut.GetRecentEntries();
-        sut.ClearAllRecentPlayed();
+        var sut = new ListeningStatsSnapshot([stat], [record]);
 
         // Assert
-        Assert.Single(top1);
-        Assert.Equal(track2, top1[0].TrackId);
-        Assert.True(clearedTrack2);
-        Assert.Single(afterClearTrack2);
-        Assert.Equal(track1, afterClearTrack2[0].TrackId);
-        Assert.Empty(sut.GetRecentEntries());
-        Assert.Equal(1, sut.FindTrackStat(track1)!.PlayCount);
+        Assert.Single(sut.TrackStats);
+        Assert.Single(sut.PlayRecords);
+        Assert.Equal(track1, sut.TrackStats[0].TrackId);
+        Assert.Equal(record, sut.PlayRecords[0]);
+        Assert.Empty(ListeningStatsSnapshot.Empty.TrackStats);
+        Assert.Empty(ListeningStatsSnapshot.Empty.PlayRecords);
         Assert.Throws<NotSupportedException>(() => ((System.Collections.Generic.ICollection<TrackListeningStat>)sut.TrackStats).Clear());
-        Assert.Throws<NotSupportedException>(() => ((System.Collections.Generic.ICollection<TrackPlayRecord>)sut.PlayEvents).Clear());
+        Assert.Throws<NotSupportedException>(() => ((System.Collections.Generic.ICollection<TrackPlayRecord>)sut.PlayRecords).Clear());
     }
 
     /// <summary>
-    /// TrackListeningStat が Entity&lt;TrackId&gt; ベースの同一性判定・ハッシュコード一致（Clone 含む）を満たすことを検証します。
+    /// TrackListeningStat が Entity&lt;TrackId&gt; ベースの同一性判定・ハッシュコード一致を満たすことを検証します。
     /// </summary>
     [Fact]
-    public void EqualsおよびGetHashCode_同一TrackIdの別インスタンスやClone後_等価かつ同一ハッシュとなること()
+    public void EqualsおよびGetHashCode_同一TrackIdの別インスタンス_等価かつ同一ハッシュとなること()
     {
         // Arrange
         var sharedId = AudioEffector.Domain.ValueObjects.TrackId.New();
         var original = new TrackListeningStat(sharedId, playCount: 3, totalListeningDuration: TimeSpan.FromMinutes(9));
-        var cloned = original.Clone();
+        var sameIdSameState = new TrackListeningStat(sharedId, playCount: 3, totalListeningDuration: TimeSpan.FromMinutes(9));
         var differentCountSameId = new TrackListeningStat(sharedId, playCount: 10);
         var otherId = new TrackListeningStat(AudioEffector.Domain.ValueObjects.TrackId.New(), playCount: 3);
 
         // Act
-        var set = new System.Collections.Generic.HashSet<TrackListeningStat> { original, cloned, differentCountSameId, otherId };
+        var set = new System.Collections.Generic.HashSet<TrackListeningStat> { original, sameIdSameState, differentCountSameId, otherId };
 
         // Assert
         Assert.Equal(sharedId, original.Id);
         Assert.Equal(sharedId, original.TrackId);
-        Assert.True(original.Equals(cloned));
-        Assert.True(original.Equals((object)cloned));
-        Assert.True(original == cloned);
-        Assert.False(original != cloned);
-        Assert.Equal(original.GetHashCode(), cloned.GetHashCode());
+        Assert.True(original.Equals(sameIdSameState));
+        Assert.True(original.Equals((object)sameIdSameState));
+        Assert.True(original == sameIdSameState);
+        Assert.False(original != sameIdSameState);
+        Assert.Equal(original.GetHashCode(), sameIdSameState.GetHashCode());
         Assert.True(original.Equals(differentCountSameId));
         Assert.Equal(original.GetHashCode(), differentCountSameId.GetHashCode());
         Assert.False(original.Equals(otherId));

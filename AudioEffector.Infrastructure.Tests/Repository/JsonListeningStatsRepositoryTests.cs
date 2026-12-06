@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using AudioEffector.Application.Common;
 using AudioEffector.Domain.Entities;
 using AudioEffector.Domain.Repositories;
+using AudioEffector.Domain.ValueObjects;
 using AudioEffector.Infrastructure.Repository;
 using Xunit;
 
@@ -46,10 +47,10 @@ public sealed class JsonListeningStatsRepositoryTests : IDisposable
     }
 
     /// <summary>
-    /// 曲別統計と日時毎再生履歴イベントを保存した後に読み込むと、同じ内容で正確に復元されることを検証します。
+    /// 曲別統計と日時毎再生履歴記録を保存した後に読み込むと、同じ内容で正確に復元されることを検証します。
     /// </summary>
     [Fact]
-    public async Task RecordPlaybackAndGetSnapshot_統計と再生イベント保存時_同じ内容で復元されること()
+    public async Task RecordPlaybackAndRead_統計と再生記録保存時_同じ内容で復元されること()
     {
         // Arrange
         string statsPath = Path.Combine(_tempDir, "ListeningStats.json");
@@ -59,31 +60,28 @@ public sealed class JsonListeningStatsRepositoryTests : IDisposable
 
         // Act
         await sut.RecordPlaybackAsync(track.Id, playedAt, track.Duration);
-        ListeningStatsData loaded = await sut.GetSnapshotAsync();
         TrackListeningStat? single = await sut.GetTrackStatAsync(track.Id);
         var allStats = await sut.GetAllTrackStatsAsync();
-        var playEvents = await sut.GetPlayEventsAsync();
+        var playRecords = await sut.GetPlayRecordsAsync();
 
         // Assert
         string rawJson = File.ReadAllText(statsPath);
         Assert.Contains($"\"SchemaVersion\": {JsonListeningStatsRepository.CurrentSchemaVersion}", rawJson, StringComparison.Ordinal);
-        Assert.Single(loaded.TrackStats);
-        Assert.Single(loaded.PlayEvents);
         Assert.NotNull(single);
         Assert.Single(allStats);
-        Assert.Single(playEvents);
-        Assert.Equal(track.Id, loaded.TrackStats[0].TrackId);
-        Assert.Equal(1, loaded.TrackStats[0].PlayCount);
-        Assert.Equal(TimeSpan.FromSeconds(243), loaded.TrackStats[0].TotalListeningDuration);
-        Assert.Equal(playedAt, loaded.TrackStats[0].LastPlayedAt);
-        Assert.Equal(playedAt, loaded.PlayEvents[0].PlayedAt);
+        Assert.Single(playRecords);
+        Assert.Equal(track.Id, allStats[0].TrackId);
+        Assert.Equal(1, allStats[0].PlayCount);
+        Assert.Equal(TimeSpan.FromSeconds(243), allStats[0].TotalListeningDuration);
+        Assert.Equal(playedAt, allStats[0].LastPlayedAt);
+        Assert.Equal(playedAt, playRecords[0].PlayedAt);
     }
 
     /// <summary>
     /// 破損した ListeningStats.json を読み込んでも例外を送出せず空データへフォールバックすることを検証します。
     /// </summary>
     [Fact]
-    public async Task GetSnapshotAsync_破損したJSONファイルの場合_空データを返すこと()
+    public async Task ReadApis_破損したJSONファイルの場合_空データを返すこと()
     {
         // Arrange
         string statsPath = Path.Combine(_tempDir, "ListeningStats.json");
@@ -91,11 +89,12 @@ public sealed class JsonListeningStatsRepositoryTests : IDisposable
         var sut = new JsonListeningStatsRepository(statsPath);
 
         // Act
-        ListeningStatsData loaded = await sut.GetSnapshotAsync();
+        var trackStats = await sut.GetAllTrackStatsAsync();
+        var playRecords = await sut.GetPlayRecordsAsync();
 
         // Assert
-        Assert.Empty(loaded.TrackStats);
-        Assert.Empty(loaded.PlayEvents);
+        Assert.Empty(trackStats);
+        Assert.Empty(playRecords);
     }
 
     /// <summary>
@@ -118,42 +117,42 @@ public sealed class JsonListeningStatsRepositoryTests : IDisposable
 
         // Assert
         Assert.Empty(await recentRepo.GetRecentAsync());
-        ListeningStatsData afterClear = await sut.GetSnapshotAsync();
-        TrackListeningStat? preserved = afterClear.FindTrackStat(track.Id);
+        TrackListeningStat? preserved = await sut.GetTrackStatAsync(track.Id);
+        var playRecords = await sut.GetPlayRecordsAsync();
         Assert.NotNull(preserved);
         Assert.Equal(1, preserved!.PlayCount);
         Assert.Equal(TimeSpan.FromSeconds(195), preserved.TotalListeningDuration);
         Assert.Null(preserved.RecentPlayedAt);
-        Assert.Single(afterClear.PlayEvents);
+        Assert.Single(playRecords);
     }
 
     /// <summary>
     /// 同一 ListeningStats.json を参照する 2 インスタンス間で、一方の更新後に他方が自動リロードで最新データを取得できることを検証します。
     /// </summary>
     [Fact]
-    public async Task GetSnapshotAsync_2インスタンス間更新時_他方が自動リロードで最新データを取得できること()
+    public async Task GetAllTrackStatsAsync_2インスタンス間更新時_他方が自動リロードで最新データを取得できること()
     {
         // Arrange
         string statsPath = Path.Combine(_tempDir, "ListeningStats.json");
         var writer = new JsonListeningStatsRepository(statsPath);
         var sut = new JsonListeningStatsRepository(statsPath);
-        Assert.Empty((await sut.GetSnapshotAsync()).TrackStats);
+        Assert.Empty(await sut.GetAllTrackStatsAsync());
 
         // Act
         var track = CreateTrack("SyncedSong", 210);
         await writer.RecordPlaybackAsync(track.Id, new DateTime(2026, 11, 29, 4, 0, 0), track.Duration);
-        ListeningStatsData reloaded = await sut.GetSnapshotAsync();
+        var reloaded = await sut.GetAllTrackStatsAsync();
 
         // Assert
-        Assert.Single(reloaded.TrackStats);
-        Assert.Equal(track.Id, reloaded.TrackStats[0].TrackId);
+        Assert.Single(reloaded);
+        Assert.Equal(track.Id, reloaded[0].TrackId);
     }
 
     /// <summary>
     /// DataDirectoryProvider の保存先ディレクトリが切り替わった場合、新ディレクトリの ListeningStats.json へ自動追従することを検証します。
     /// </summary>
     [Fact]
-    public async Task GetSnapshotAsync_DataDirectoryProvider切替後_新ディレクトリのListeningStatsJsonへ追従すること()
+    public async Task GetAllTrackStatsAsync_DataDirectoryProvider切替後_新ディレクトリのListeningStatsJsonへ追従すること()
     {
         // Arrange
         string dirA = Path.Combine(_tempDir, "DirA");
@@ -169,13 +168,13 @@ public sealed class JsonListeningStatsRepositoryTests : IDisposable
 
         // Act
         provider.UpdateDataDirectory(dirB);
-        Assert.Empty((await sut.GetSnapshotAsync()).TrackStats);
+        Assert.Empty(await sut.GetAllTrackStatsAsync());
         await sut.RecordPlaybackAsync(trackB.Id, new DateTime(2026, 11, 29, 6, 0, 0), trackB.Duration);
 
         // Assert
         Assert.True(File.Exists(Path.Combine(dirA, "ListeningStats.json")));
         Assert.True(File.Exists(Path.Combine(dirB, "ListeningStats.json")));
-        Assert.Equal(trackB.Id, Assert.Single((await sut.GetSnapshotAsync()).TrackStats).TrackId);
+        Assert.Equal(trackB.Id, Assert.Single(await sut.GetAllTrackStatsAsync()).TrackId);
     }
 
     /// <summary>
@@ -189,19 +188,21 @@ public sealed class JsonListeningStatsRepositoryTests : IDisposable
         var sut = new JsonListeningStatsRepository(statsPath);
         var track = CreateTrack("CurrentTrack");
         await sut.RecordPlaybackAsync(track.Id, new DateTime(2026, 5, 10, 20, 0, 0), TimeSpan.FromMinutes(3));
-        Assert.NotEmpty((await sut.GetSnapshotAsync()).TrackStats);
+        Assert.NotEmpty(await sut.GetAllTrackStatsAsync());
 
         // Act
         await sut.ClearAllAsync();
-        ListeningStatsData afterClear = await sut.GetSnapshotAsync();
+        var statsAfterClear = await sut.GetAllTrackStatsAsync();
+        var recordsAfterClear = await sut.GetPlayRecordsAsync();
         var freshReader = new JsonListeningStatsRepository(statsPath);
-        ListeningStatsData reloaded = await freshReader.GetSnapshotAsync();
+        var reloadedStats = await freshReader.GetAllTrackStatsAsync();
+        var reloadedRecords = await freshReader.GetPlayRecordsAsync();
 
         // Assert
-        Assert.Empty(afterClear.TrackStats);
-        Assert.Empty(afterClear.PlayEvents);
-        Assert.Empty(reloaded.TrackStats);
-        Assert.Empty(reloaded.PlayEvents);
+        Assert.Empty(statsAfterClear);
+        Assert.Empty(recordsAfterClear);
+        Assert.Empty(reloadedStats);
+        Assert.Empty(reloadedRecords);
         Assert.Empty(await ((IRecentTrackRepository)freshReader).GetRecentAsync());
     }
 
@@ -215,7 +216,7 @@ public sealed class JsonListeningStatsRepositoryTests : IDisposable
         string statsPath = Path.Combine(_tempDir, "concurrent_stats.json");
         const int totalWrites = 12;
         var baseTime = new DateTime(2026, 11, 29, 10, 0, 0);
-        var trackId = AudioEffector.Domain.ValueObjects.TrackId.New();
+        var trackId = TrackId.New();
 
         // Act
         Task[] tasks = Enumerable.Range(0, totalWrites).Select(i => Task.Run(async () =>
@@ -228,12 +229,12 @@ public sealed class JsonListeningStatsRepositoryTests : IDisposable
 
         var sut = new JsonListeningStatsRepository(statsPath);
         TrackListeningStat? stat = await sut.GetTrackStatAsync(trackId);
-        var events = await sut.GetPlayEventsAsync();
+        var records = await sut.GetPlayRecordsAsync();
 
         // Assert
         Assert.NotNull(stat);
         Assert.Equal(totalWrites, stat!.PlayCount);
-        Assert.Equal(totalWrites, events.Count);
+        Assert.Equal(totalWrites, records.Count);
     }
 
     /// <summary>
@@ -241,11 +242,11 @@ public sealed class JsonListeningStatsRepositoryTests : IDisposable
     /// 再保存後も PlayEvents キー名が維持されることを検証します。
     /// </summary>
     [Fact]
-    public async Task GetPlayEventsAsync_既存PlayEvents形式JSONを読み込みTrackPlayRecordとして復元し再保存互換を維持すること()
+    public async Task GetPlayRecordsAsync_既存PlayEvents形式JSONを読み込みTrackPlayRecordとして復元し再保存互換を維持すること()
     {
         // Arrange
         string statsPath = Path.Combine(_tempDir, "legacy_playevents.json");
-        var trackId = AudioEffector.Domain.ValueObjects.TrackId.New();
+        var trackId = TrackId.New();
         var playedAt = new DateTime(2026, 12, 1, 20, 15, 0);
         string legacyJson = $$"""
         {
@@ -273,14 +274,75 @@ public sealed class JsonListeningStatsRepositoryTests : IDisposable
         var sut = new JsonListeningStatsRepository(statsPath);
 
         // Act
-        var records = await sut.GetPlayEventsAsync();
+        var records = await sut.GetPlayRecordsAsync();
         await sut.RecordPlaybackAsync(trackId, playedAt.AddMinutes(5), TimeSpan.FromSeconds(180));
         string savedJson = await File.ReadAllTextAsync(statsPath);
 
         // Assert
         Assert.Single(records);
-        Assert.Equal(new AudioEffector.Domain.ValueObjects.TrackPlayRecord(playedAt, trackId, TimeSpan.FromSeconds(215.5)), records[0]);
+        Assert.Equal(new TrackPlayRecord(playedAt, trackId, TimeSpan.FromSeconds(215.5)), records[0]);
         Assert.Contains("\"PlayEvents\"", savedJson, StringComparison.Ordinal);
         Assert.Contains("\"PlayedDurationSeconds\"", savedJson, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// GetPlayRecordsAsync に期間範囲（StatsDateRange）を指定した場合、境界値（開始含む・終了除く）に従って該当レコードのみ抽出されることを検証します。
+    /// </summary>
+    [Fact]
+    public async Task GetPlayRecordsAsync_期間範囲指定時_対象期間内のTrackPlayRecordのみ抽出されること()
+    {
+        // Arrange
+        string statsPath = Path.Combine(_tempDir, "range_filter_stats.json");
+        var sut = new JsonListeningStatsRepository(statsPath);
+        var trackId = TrackId.New();
+        var tBefore = new DateTime(2026, 11, 30, 23, 59, 59);
+        var tStart = new DateTime(2026, 12, 1, 0, 0, 0);
+        var tMiddle = new DateTime(2026, 12, 3, 12, 0, 0);
+        var tEndExclusive = new DateTime(2026, 12, 5, 0, 0, 0);
+
+        await sut.RecordPlaybackAsync(trackId, tBefore, TimeSpan.FromSeconds(180));
+        await sut.RecordPlaybackAsync(trackId, tStart, TimeSpan.FromSeconds(180));
+        await sut.RecordPlaybackAsync(trackId, tMiddle, TimeSpan.FromSeconds(180));
+        await sut.RecordPlaybackAsync(trackId, tEndExclusive, TimeSpan.FromSeconds(180));
+
+        var range = StatsDateRange.ForDateRange(tStart, tEndExclusive);
+
+        // Act
+        var filtered = await sut.GetPlayRecordsAsync(range);
+        var allByNull = await sut.GetPlayRecordsAsync(null);
+        var allByUnbounded = await sut.GetPlayRecordsAsync(StatsDateRange.AllTime);
+
+        // Assert
+        Assert.Equal(2, filtered.Count);
+        Assert.Equal([tStart, tMiddle], filtered.Select(r => r.PlayedAt).ToArray());
+        Assert.Equal(4, allByNull.Count);
+        Assert.Equal(4, allByUnbounded.Count);
+    }
+
+    /// <summary>
+    /// GetTrackStatAsync の返却インスタンスを外部で変更しても、リポジトリ内部キャッシュが汚染されないことを検証します。
+    /// </summary>
+    [Fact]
+    public async Task GetTrackStatAsync_返却インスタンスを変更しても内部キャッシュが汚染されないこと()
+    {
+        // Arrange
+        string statsPath = Path.Combine(_tempDir, "cache_isolation_stats.json");
+        var sut = new JsonListeningStatsRepository(statsPath);
+        var trackId = TrackId.New();
+        var playedAt = new DateTime(2026, 12, 1, 10, 0, 0);
+        await sut.RecordPlaybackAsync(trackId, playedAt, TimeSpan.FromSeconds(180));
+
+        // Act
+        TrackListeningStat? fetched = await sut.GetTrackStatAsync(trackId);
+        Assert.NotNull(fetched);
+        fetched!.RecordPlaybackCompleted(playedAt.AddMinutes(5), TimeSpan.FromSeconds(180));
+        fetched.ClearRecentPlayed();
+
+        TrackListeningStat? fetchedAgain = await sut.GetTrackStatAsync(trackId);
+
+        // Assert
+        Assert.NotNull(fetchedAgain);
+        Assert.Equal(1, fetchedAgain!.PlayCount);
+        Assert.Equal(playedAt, fetchedAgain.RecentPlayedAt);
     }
 }

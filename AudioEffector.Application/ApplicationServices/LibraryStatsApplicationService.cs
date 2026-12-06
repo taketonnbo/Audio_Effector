@@ -102,10 +102,10 @@ public sealed class LibraryStatsApplicationService
         DateTime now)
     {
         int effectiveTopCount = Math.Max(0, topCount);
-        ListeningStatsData data = LoadDataSafe();
+        IReadOnlyList<TrackPlayRecord> playRecords = LoadPlayRecordsSafe(dateRange);
         Dictionary<TrackId, Track> libraryTrackMap = BuildLibraryTrackMap(libraryTracks);
 
-        List<TrackPlayRecord> filteredEvents = data.PlayEvents
+        List<TrackPlayRecord> filteredEvents = playRecords
             .Where(ev => dateRange.Contains(ev.PlayedAt))
             .ToList();
 
@@ -121,10 +121,11 @@ public sealed class LibraryStatsApplicationService
             .Select(ev => NormalizePlayEvent(ev, libraryTrackMap))
             .ToList();
 
-        // 全期間かつ PlayEvents が未記録の旧データのみ存在する場合の安全なフォールバック
-        if (records.Count == 0 && dateRange.IsUnbounded && data.PlayEvents.Count == 0)
+        // 全期間かつ再生記録が未記録の旧データのみ存在する場合の安全なフォールバック
+        if (records.Count == 0 && dateRange.IsUnbounded)
         {
-            List<TrackListeningStat> positiveStats = data.TrackStats
+            IReadOnlyList<TrackListeningStat> trackStats = LoadTrackStatsSafe();
+            List<TrackListeningStat> positiveStats = trackStats
                 .Where(stat => stat.PlayCount > 0)
                 .ToList();
             if (positiveStats.Count > 0)
@@ -160,16 +161,31 @@ public sealed class LibraryStatsApplicationService
             habits);
     }
 
-    private ListeningStatsData LoadDataSafe()
+    private IReadOnlyList<TrackPlayRecord> LoadPlayRecordsSafe(StatsDateRange dateRange)
     {
         try
         {
-            return _repository.GetSnapshotAsync().GetAwaiter().GetResult();
+            return _repository.GetPlayRecordsAsync(dateRange).GetAwaiter().GetResult()
+                ?? Array.Empty<TrackPlayRecord>();
         }
         catch (Exception ex) when (IsStorageUnavailable(ex))
         {
-            Trace.TraceWarning($"ライブラリ全体リスニング統計の読み込みに失敗しました: {ex.Message}");
-            return new ListeningStatsData();
+            Trace.TraceWarning($"ライブラリ全体リスニング統計の再生履歴読み込みに失敗しました: {ex.Message}");
+            return Array.Empty<TrackPlayRecord>();
+        }
+    }
+
+    private IReadOnlyList<TrackListeningStat> LoadTrackStatsSafe()
+    {
+        try
+        {
+            return _repository.GetAllTrackStatsAsync().GetAwaiter().GetResult()
+                ?? Array.Empty<TrackListeningStat>();
+        }
+        catch (Exception ex) when (IsStorageUnavailable(ex))
+        {
+            Trace.TraceWarning($"ライブラリ全体リスニング統計の楽曲統計読み込みに失敗しました: {ex.Message}");
+            return Array.Empty<TrackListeningStat>();
         }
     }
 

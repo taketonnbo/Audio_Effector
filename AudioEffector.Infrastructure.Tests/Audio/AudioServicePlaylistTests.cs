@@ -733,7 +733,7 @@ public sealed class AudioServicePlaylistTests
         // Arrange
         var tracks = CreateSampleTracks(5);
         var capturingGenerator = new CapturingShuffleOrderGenerator();
-        var statsData = new ListeningStatsData(
+        var statsData = new AudioEffector.Domain.ReadModels.ListeningStatsSnapshot(
             [
                 new TrackListeningStat(
                     tracks[1].Id,
@@ -846,7 +846,7 @@ public sealed class AudioServicePlaylistTests
         };
         var settingsService = new StubSettingsService(persistedSettings);
         var capturingGenerator = new CapturingShuffleOrderGenerator();
-        var statsRepo = new StubListeningStatsRepository(new ListeningStatsData(
+        var statsRepo = new StubListeningStatsRepository(new AudioEffector.Domain.ReadModels.ListeningStatsSnapshot(
             [
                 new TrackListeningStat(
                     tracks[1].Id,
@@ -910,35 +910,51 @@ public sealed class AudioServicePlaylistTests
 
     private sealed class StubListeningStatsRepository : AudioEffector.Domain.Repositories.IListeningStatsRepository
     {
-        private ListeningStatsData _data;
+        private readonly List<TrackListeningStat> _trackStats;
+        private readonly List<TrackPlayRecord> _playRecords;
 
-        public StubListeningStatsRepository(ListeningStatsData data)
+        public StubListeningStatsRepository(AudioEffector.Domain.ReadModels.ListeningStatsSnapshot data)
         {
-            _data = data;
+            _trackStats = data.TrackStats.ToList();
+            _playRecords = data.PlayRecords.ToList();
         }
 
         public Task<TrackListeningStat?> GetTrackStatAsync(AudioEffector.Domain.ValueObjects.TrackId trackId, CancellationToken cancellationToken = default)
-            => Task.FromResult(_data.FindTrackStat(trackId)?.Clone());
+            => Task.FromResult(_trackStats.FirstOrDefault(s => s.TrackId == trackId));
 
         public Task<IReadOnlyList<TrackListeningStat>> GetAllTrackStatsAsync(CancellationToken cancellationToken = default)
-            => Task.FromResult<IReadOnlyList<TrackListeningStat>>(_data.TrackStats.Select(s => s.Clone()).ToList());
+            => Task.FromResult<IReadOnlyList<TrackListeningStat>>(_trackStats.ToList());
 
-        public Task<IReadOnlyList<TrackPlayRecord>> GetPlayEventsAsync(CancellationToken cancellationToken = default)
-            => Task.FromResult<IReadOnlyList<TrackPlayRecord>>(_data.PlayEvents.ToList());
-
-        public Task<ListeningStatsData> GetSnapshotAsync(CancellationToken cancellationToken = default)
-            => Task.FromResult(_data.Clone());
+        public Task<IReadOnlyList<TrackPlayRecord>> GetPlayRecordsAsync(
+            StatsDateRange? range = null,
+            CancellationToken cancellationToken = default)
+            => Task.FromResult<IReadOnlyList<TrackPlayRecord>>(
+                range == null || range.IsUnbounded
+                    ? _playRecords.ToList()
+                    : _playRecords.Where(r => range.Contains(r.PlayedAt)).ToList());
 
         public Task<TrackListeningStat> RecordPlaybackAsync(
             AudioEffector.Domain.ValueObjects.TrackId trackId,
             DateTime playedAt,
             TimeSpan playedDuration,
             CancellationToken cancellationToken = default)
-            => Task.FromResult(_data.RecordPlayback(trackId, playedAt, playedDuration).Clone());
+        {
+            TrackListeningStat? stat = _trackStats.FirstOrDefault(s => s.TrackId == trackId);
+            if (stat == null)
+            {
+                stat = new TrackListeningStat(trackId);
+                _trackStats.Add(stat);
+            }
+
+            stat.RecordPlaybackCompleted(playedAt, playedDuration);
+            _playRecords.Add(new TrackPlayRecord(playedAt, trackId, playedDuration));
+            return Task.FromResult(stat);
+        }
 
         public Task ClearAllAsync(CancellationToken cancellationToken = default)
         {
-            _data = new ListeningStatsData();
+            _trackStats.Clear();
+            _playRecords.Clear();
             return Task.CompletedTask;
         }
     }

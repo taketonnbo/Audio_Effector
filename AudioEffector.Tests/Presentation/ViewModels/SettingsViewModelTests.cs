@@ -10,6 +10,7 @@ using AudioEffector.Presentation.Services;
 using AudioEffector.Presentation.Settings;
 using AudioEffector.Presentation.ViewModels;
 using AudioEffector.Tests.Presentation.Helpers;
+using AudioEffector.Tests.TestDoubles;
 using Moq;
 using Xunit;
 
@@ -703,7 +704,7 @@ public class SettingsViewModelTests
         using var statsService = new ListeningStatsApplicationService(statsRepo, _audioServiceMock.Object);
         statsService.RecordPlaybackCompleted(track);
         Assert.Single(statsRepo.CurrentSnapshot.TrackStats);
-        Assert.Single(statsRepo.CurrentSnapshot.PlayEvents);
+        Assert.Single(statsRepo.CurrentSnapshot.PlayRecords);
 
         string? promptTitle = null;
         string? promptMessage = null;
@@ -747,7 +748,7 @@ public class SettingsViewModelTests
         Assert.Contains("元に戻せません", promptMessage);
         Assert.Contains("音楽ファイル本体・プレイリスト・お気に入りには影響しません", promptMessage);
         Assert.Empty(statsRepo.CurrentSnapshot.TrackStats);
-        Assert.Empty(statsRepo.CurrentSnapshot.PlayEvents);
+        Assert.Empty(statsRepo.CurrentSnapshot.PlayRecords);
         Assert.Equal(1, resetEventCount);
         Assert.Equal(false, notifiedIsError);
         Assert.Equal("リセット完了", notifiedTitle);
@@ -795,7 +796,7 @@ public class SettingsViewModelTests
 
         // Assert
         Assert.Single(statsRepo.CurrentSnapshot.TrackStats);
-        Assert.Single(statsRepo.CurrentSnapshot.PlayEvents);
+        Assert.Single(statsRepo.CurrentSnapshot.PlayRecords);
         Assert.Equal(0, resetEventCount);
         Assert.Equal(0, notifyCount);
     }
@@ -1452,7 +1453,7 @@ public class SettingsViewModelTests
 
         // Assert
         Assert.Single(statsRepo.CurrentSnapshot.TrackStats);
-        Assert.Single(statsRepo.CurrentSnapshot.PlayEvents);
+        Assert.Single(statsRepo.CurrentSnapshot.PlayRecords);
         var call = Assert.Single(dialogService.Calls);
         Assert.Equal(nameof(IDialogService.ShowConfirmation), call.MethodName);
         Assert.Equal("再生履歴・リスニング統計のリセット確認", call.Title);
@@ -1593,37 +1594,5 @@ public class SettingsViewModelTests
     {
         return Convert.FromBase64String(
             "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==");
-    }
-
-    private sealed class InMemoryListeningStatsRepository : IListeningStatsRepository
-    {
-        private ListeningStatsData _data = new();
-
-        public ListeningStatsData CurrentSnapshot => _data.Clone();
-
-        public Task<TrackListeningStat?> GetTrackStatAsync(AudioEffector.Domain.ValueObjects.TrackId trackId, CancellationToken cancellationToken = default)
-            => Task.FromResult(_data.FindTrackStat(trackId)?.Clone());
-
-        public Task<IReadOnlyList<TrackListeningStat>> GetAllTrackStatsAsync(CancellationToken cancellationToken = default)
-            => Task.FromResult<IReadOnlyList<TrackListeningStat>>(_data.TrackStats.Select(s => s.Clone()).ToList());
-
-        public Task<IReadOnlyList<TrackPlayRecord>> GetPlayEventsAsync(CancellationToken cancellationToken = default)
-            => Task.FromResult<IReadOnlyList<TrackPlayRecord>>(_data.PlayEvents.ToList());
-
-        public Task<ListeningStatsData> GetSnapshotAsync(CancellationToken cancellationToken = default)
-            => Task.FromResult(_data.Clone());
-
-        public Task<TrackListeningStat> RecordPlaybackAsync(
-            AudioEffector.Domain.ValueObjects.TrackId trackId,
-            DateTime playedAt,
-            TimeSpan playedDuration,
-            CancellationToken cancellationToken = default)
-            => Task.FromResult(_data.RecordPlayback(trackId, playedAt, playedDuration).Clone());
-
-        public Task ClearAllAsync(CancellationToken cancellationToken = default)
-        {
-            _data = new ListeningStatsData();
-            return Task.CompletedTask;
-        }
     }
 }
