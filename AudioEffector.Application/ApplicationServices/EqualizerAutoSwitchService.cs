@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using AudioEffector.Application.Common;
 using AudioEffector.Domain.Entities;
 using AudioEffector.Domain.Repositories;
+using AudioEffector.Domain.ValueObjects;
 
 namespace AudioEffector.Application.ApplicationServices;
 
@@ -281,13 +282,16 @@ public sealed class EqualizerAutoSwitchService : IDisposable
 
         try
         {
-            IReadOnlyList<string> tags = await _tagRepository
+            IReadOnlyList<TagName> tags = await _tagRepository
                 .GetTagsByTrackIdAsync(track.Id, cancellationToken)
                 .ConfigureAwait(false);
             if (tags != null && tags.Count > 0)
             {
-                return tags.ToList();
+                track.ReplaceTags(tags);
+                return tags.Select(t => t.Value).ToList();
             }
+
+            track.ReplaceTags(Array.Empty<TagName>());
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {

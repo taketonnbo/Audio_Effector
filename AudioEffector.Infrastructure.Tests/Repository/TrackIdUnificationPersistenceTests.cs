@@ -142,7 +142,7 @@ public sealed class TrackIdUnificationPersistenceTests : IDisposable
         Assert.True(favorites[0].IsFavorite);
 
         // Assert 3: スマートタグが TrackId で維持されていること
-        Assert.Equal(["Chill", "NightDrive"], await reloadedTagRepo.GetTagsByTrackIdAsync(movedTrack.Id));
+        Assert.Equal([TagName.From("Chill"), TagName.From("NightDrive")], await reloadedTagRepo.GetTagsByTrackIdAsync(movedTrack.Id));
         Assert.Single(tagService.FilterTracks([movedTrack], ["Chill"], TagMatchMode.And));
 
         // Assert 4: リスニング統計・再生履歴・最近再生した曲が TrackId で維持・合算されていること

@@ -547,8 +547,8 @@ public sealed class SmartTagsViewModel : ViewModelBase, IDisposable
             return;
         }
 
-        IReadOnlyList<TrackId> targetTrackIds = ResolveEditTargetTrackIds();
-        if (targetTrackIds.Count == 0)
+        IReadOnlyList<Track> targetTracks = ResolveEditTargetTracks();
+        if (targetTracks.Count == 0)
         {
             return;
         }
@@ -556,13 +556,13 @@ public sealed class SmartTagsViewModel : ViewModelBase, IDisposable
         try
         {
             _suppressTagsChangedRefresh = true;
-            if (_editScope == TagEditScope.Album && targetTrackIds.Count > 1)
+            if (_editScope == TagEditScope.Album && targetTracks.Count > 1)
             {
-                _tagsService.AddTagToTracks(targetTrackIds, normalized);
+                _tagsService.AddTagToTracks(targetTracks, normalized);
             }
             else
             {
-                _tagsService.AddTagToTrack(targetTrackIds[0], normalized);
+                _tagsService.AddTagToTrack(targetTracks[0], normalized);
             }
         }
         finally
@@ -599,8 +599,8 @@ public sealed class SmartTagsViewModel : ViewModelBase, IDisposable
             return;
         }
 
-        IReadOnlyList<TrackId> targetTrackIds = ResolveEditTargetTrackIds();
-        if (targetTrackIds.Count == 0)
+        IReadOnlyList<Track> targetTracks = ResolveEditTargetTracks();
+        if (targetTracks.Count == 0)
         {
             return;
         }
@@ -608,13 +608,13 @@ public sealed class SmartTagsViewModel : ViewModelBase, IDisposable
         try
         {
             _suppressTagsChangedRefresh = true;
-            if (_editScope == TagEditScope.Album && targetTrackIds.Count > 1)
+            if (_editScope == TagEditScope.Album && targetTracks.Count > 1)
             {
-                _tagsService.RemoveTagFromTracks(targetTrackIds, tag);
+                _tagsService.RemoveTagFromTracks(targetTracks, tag);
             }
             else
             {
-                _tagsService.RemoveTagFromTrack(targetTrackIds[0], tag);
+                _tagsService.RemoveTagFromTrack(targetTracks[0], tag);
             }
         }
         finally
@@ -913,9 +913,16 @@ public sealed class SmartTagsViewModel : ViewModelBase, IDisposable
     private void RefreshCore()
     {
         // 1. 対象曲のタグ一覧と所属アルバム曲数を更新
-        IReadOnlyList<string> targetTags = _targetTrack != null
-            ? _tagsService.GetTagsForTrack(_targetTrack.Id)
-            : Array.Empty<string>();
+        IReadOnlyList<string> targetTags;
+        if (_targetTrack != null)
+        {
+            _tagsService.HydrateTrackTags(_targetTrack);
+            targetTags = _targetTrack.Tags.Select(t => t.Value).ToArray();
+        }
+        else
+        {
+            targetTags = Array.Empty<string>();
+        }
 
         TargetTrackTags.Clear();
         foreach (string tag in targetTags)
@@ -997,11 +1004,11 @@ public sealed class SmartTagsViewModel : ViewModelBase, IDisposable
         CommandManager.InvalidateRequerySuggested();
     }
 
-    private IReadOnlyList<TrackId> ResolveEditTargetTrackIds()
+    private IReadOnlyList<Track> ResolveEditTargetTracks()
     {
         if (_targetTrack == null || _targetTrack.Id.Value == Guid.Empty)
         {
-            return Array.Empty<TrackId>();
+            return Array.Empty<Track>();
         }
 
         if (_editScope == TagEditScope.Album)
@@ -1009,19 +1016,24 @@ public sealed class SmartTagsViewModel : ViewModelBase, IDisposable
             Album? album = ResolveAlbumForTrack(_targetTrack);
             if (album != null)
             {
-                List<TrackId> albumTrackIds = album.Tracks
-                    .Where(t => t.Id.Value != Guid.Empty)
-                    .Select(t => t.Id)
-                    .Distinct()
-                    .ToList();
-                if (albumTrackIds.Count > 0)
+                var albumTracks = new List<Track>();
+                var seen = new HashSet<TrackId>();
+                foreach (Track track in album.Tracks)
                 {
-                    return albumTrackIds;
+                    if (track != null && track.Id.Value != Guid.Empty && seen.Add(track.Id))
+                    {
+                        albumTracks.Add(track);
+                    }
+                }
+
+                if (albumTracks.Count > 0)
+                {
+                    return albumTracks;
                 }
             }
         }
 
-        return [_targetTrack.Id];
+        return [_targetTrack];
     }
 
     private List<Track> GetLibraryTracksSnapshot()

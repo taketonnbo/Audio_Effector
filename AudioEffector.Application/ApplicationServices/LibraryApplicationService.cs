@@ -29,6 +29,7 @@ public class LibraryApplicationService
     private readonly IEventBus _eventBus;
     private readonly ITrackScanCacheStore? _trackScanCacheStore;
     private readonly IFileSystemService _fileSystemService;
+    private readonly ITagRepository? _tagRepository;
 
     /// <summary>
     /// LibraryApplicationServiceを初期化します
@@ -39,13 +40,15 @@ public class LibraryApplicationService
     /// <param name="eventBus">イベントバス</param>
     /// <param name="trackScanCacheStore">スキャンキャッシュ差分検知ストア（未指定時はリポジトリが実装していれば自動利用）</param>
     /// <param name="fileSystemService">ファイルシステム操作サービス（未指定時は既定実装）</param>
+    /// <param name="tagRepository">カスタムタグリポジトリ（未指定時はタグハイドレーションをスキップ）</param>
     public LibraryApplicationService(
         ITrackRepository trackRepository,
         IFavoriteRepository favoriteRepository,
         IMetadataExtractor metadataExtractor,
         IEventBus eventBus,
         ITrackScanCacheStore? trackScanCacheStore = null,
-        IFileSystemService? fileSystemService = null)
+        IFileSystemService? fileSystemService = null,
+        ITagRepository? tagRepository = null)
     {
         _trackRepository = trackRepository ?? throw new ArgumentNullException(nameof(trackRepository));
         _favoriteRepository = favoriteRepository ?? throw new ArgumentNullException(nameof(favoriteRepository));
@@ -53,6 +56,7 @@ public class LibraryApplicationService
         _eventBus = eventBus ?? throw new ArgumentNullException(nameof(eventBus));
         _trackScanCacheStore = trackScanCacheStore ?? (trackRepository as ITrackScanCacheStore);
         _fileSystemService = fileSystemService ?? DefaultFileSystemService.Instance;
+        _tagRepository = tagRepository;
     }
 
     /// <summary>
@@ -147,6 +151,59 @@ public class LibraryApplicationService
     }
 
     /// <summary>
+    /// タグ割り当て辞書とトラック一覧を <see cref="TrackId"/> で突き合わせて各トラックの <see cref="Track.Tags"/> を同期（ハイドレーション）します
+    /// </summary>
+    /// <param name="tagAssignments">楽曲IDごとのタグ名一覧辞書</param>
+    /// <param name="tracks">同期対象のトラック一覧</param>
+    public static void ApplyTags(
+        IReadOnlyDictionary<TrackId, IReadOnlyList<TagName>> tagAssignments,
+        IEnumerable<Track> tracks)
+    {
+        ArgumentNullException.ThrowIfNull(tagAssignments);
+        ArgumentNullException.ThrowIfNull(tracks);
+
+        foreach (Track track in tracks)
+        {
+            if (track == null || track.Id.Value == Guid.Empty)
+            {
+                continue;
+            }
+
+            if (tagAssignments.TryGetValue(track.Id, out IReadOnlyList<TagName>? tags) && tags.Count > 0)
+            {
+                track.ReplaceTags(tags);
+            }
+            else
+            {
+                track.ReplaceTags(Array.Empty<TagName>());
+            }
+        }
+    }
+
+    /// <summary>
+    /// カスタムタグリポジトリから最新割り当てを取得し、指定されたトラック一覧の <see cref="Track.Tags"/> を同期（ハイドレーション）します
+    /// </summary>
+    /// <param name="tracks">同期対象のトラック一覧</param>
+    /// <param name="cancellationToken">キャンセレーショントークン</param>
+    /// <returns>非同期処理タスク</returns>
+    public async Task ReconcileTagsAsync(
+        IEnumerable<Track> tracks,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(tracks);
+
+        if (_tagRepository == null)
+        {
+            return;
+        }
+
+        IReadOnlyDictionary<TrackId, IReadOnlyList<TagName>> assignments = await _tagRepository
+            .GetAllTagAssignmentsAsync(cancellationToken)
+            .ConfigureAwait(false);
+        ApplyTags(assignments, tracks);
+    }
+
+    /// <summary>
     /// 指定されたフォルダから再帰的に音声ファイルをスキャンし、ライブラリに登録します
     /// </summary>
     /// <param name="folderPath">スキャン対象のフォルダパス</param>
@@ -219,6 +276,7 @@ public class LibraryApplicationService
 
         var resolvedTracks = ResolveTrackIdentitiesCore(existingTracks, candidateTracks);
         await ReconcileFavoritesAsync(resolvedTracks, cancellationToken).ConfigureAwait(false);
+        await ReconcileTagsAsync(resolvedTracks, cancellationToken).ConfigureAwait(false);
         await SyncAvailabilityAndScanCacheAsync(resolvedTracks, scannedWriteTimesByPath, cancellationToken).ConfigureAwait(false);
         return resolvedTracks;
     }
@@ -375,6 +433,8 @@ public class LibraryApplicationService
                 {
                     await ReconcileFavoritesAsync(phase1RestoredTracks, cancellationToken).ConfigureAwait(false);
                 }
+
+                await ReconcileTagsAsync(phase1RestoredTracks, cancellationToken).ConfigureAwait(false);
 
                 restoredFromCache = true;
                 if (onPhase1Restored != null)
@@ -625,6 +685,11 @@ public class LibraryApplicationService
         if (request.ReconcileFavorites && (!restoredFromCache || hasDiff))
         {
             await ReconcileFavoritesAsync(finalTracks, cancellationToken).ConfigureAwait(false);
+        }
+
+        if (!restoredFromCache || hasDiff)
+        {
+            await ReconcileTagsAsync(finalTracks, cancellationToken).ConfigureAwait(false);
         }
 
         if (request.AutoPersist && (!restoredFromCache || hasDiff) && !cancellationToken.IsCancellationRequested)
@@ -942,6 +1007,7 @@ public class LibraryApplicationService
         // お気に入り永続化データ（favorites.json）を正本として最新の IsFavorite 状態をメモリ上で反映する（読み取り専用のため書き込みは行わない）
         var favoriteEntries = await GetFavoriteEntriesAsync(cancellationToken).ConfigureAwait(false);
         var matchedFavorites = ApplyFavorites(favoriteEntries, allTracks);
+        await ReconcileTagsAsync(allTracks, cancellationToken).ConfigureAwait(false);
         var favoriteTrackIds = matchedFavorites
             .Select(t => t.Id)
             .ToHashSet();
@@ -1048,6 +1114,7 @@ public class LibraryApplicationService
     {
         var tracks = await _trackRepository.GetAvailableAsync(cancellationToken).ConfigureAwait(false);
         await ReconcileFavoritesAsync(tracks, cancellationToken).ConfigureAwait(false);
+        await ReconcileTagsAsync(tracks, cancellationToken).ConfigureAwait(false);
         return AggregateAlbums(tracks);
     }
 
@@ -1104,6 +1171,7 @@ public class LibraryApplicationService
         {
             var favoriteEntries = await GetFavoriteEntriesAsync(cancellationToken).ConfigureAwait(false);
             ApplyFavorites(favoriteEntries, allTracks);
+            await ReconcileTagsAsync(allTracks, cancellationToken).ConfigureAwait(false);
         }
 
         IEnumerable<Album> filtered = AggregateAlbums(allTracks);
@@ -1165,6 +1233,7 @@ public class LibraryApplicationService
         // お気に入り永続化データ（favorites.json）を正本として全曲で読み取り専用照合を行い、最新の IsFavorite を反映する
         var favoriteEntries = await GetFavoriteEntriesAsync(cancellationToken).ConfigureAwait(false);
         ApplyFavorites(favoriteEntries, tracks);
+        await ReconcileTagsAsync(tracks, cancellationToken).ConfigureAwait(false);
         var resolvedIdentities = AlbumGroupingResolver.ResolveAndApply(tracks);
 
         var matchingTracks = tracks

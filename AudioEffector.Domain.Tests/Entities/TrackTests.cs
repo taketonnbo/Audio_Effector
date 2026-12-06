@@ -360,4 +360,47 @@ public class TrackTests
         Assert.Equal(fromInit.BitsPerSample, fromCtor.BitsPerSample);
         Assert.Equal(fromInit.FileSizeBytes, fromCtor.FileSizeBytes);
     }
+
+    /// <summary>
+    /// Track のカスタムタグアクセサ（Tags / AddTag / RemoveTag / HasTag / ReplaceTags）が
+    /// 大文字小文字非区別での重複防止・空タグ無視・読み取り専用保護を保証することを検証します。
+    /// </summary>
+    [Fact]
+    public void カスタムタグアクセサ_追加削除置換と重複防止_不変条件が保護されること()
+    {
+        // Arrange
+        var sut = new Track();
+
+        // Act & Assert: 追加と大文字小文字非区別での重複防止
+        Assert.Empty(sut.Tags);
+        Assert.False(sut.AddTag(default));
+        Assert.True(sut.AddTag(TagName.From("#Chill")));
+        Assert.False(sut.AddTag(TagName.From("chill")));
+        Assert.False(sut.AddTag(TagName.From("CHILL")));
+        Assert.True(sut.AddTag(TagName.From("Night")));
+
+        Assert.Equal(2, sut.Tags.Count);
+        Assert.Equal("Chill", sut.Tags[0].Value);
+        Assert.Equal("Night", sut.Tags[1].Value);
+        Assert.True(sut.HasTag(TagName.From("CHILL")));
+        Assert.False(sut.HasTag(TagName.From("Study")));
+        Assert.False(sut.HasTag(default));
+
+        // 外部からの改変不可（読み取り専用）
+        Assert.Throws<NotSupportedException>(() => ((System.Collections.Generic.IList<TagName>)sut.Tags).Clear());
+
+        // 削除（大文字小文字非区別）
+        Assert.False(sut.RemoveTag(default));
+        Assert.True(sut.RemoveTag(TagName.From("chill")));
+        Assert.False(sut.RemoveTag(TagName.From("Chill")));
+        Assert.Single(sut.Tags);
+        Assert.Equal("Night", sut.Tags[0].Value);
+
+        // ReplaceTags（重複・空タグ除去および null クリア）
+        sut.ReplaceTags([TagName.From("Drive"), TagName.From("drive"), default, TagName.From("Focus")]);
+        Assert.Equal([TagName.From("Drive"), TagName.From("Focus")], sut.Tags);
+
+        sut.ReplaceTags(null);
+        Assert.Empty(sut.Tags);
+    }
 }

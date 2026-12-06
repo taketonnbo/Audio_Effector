@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
 using AudioEffector.Domain.ValueObjects;
 
 namespace AudioEffector.Domain.Entities;
@@ -8,6 +10,8 @@ namespace AudioEffector.Domain.Entities;
 /// </summary>
 public class Track : Entity<TrackId>
 {
+    private readonly List<TagName> _tags = new();
+    private readonly ReadOnlyCollection<TagName> _readOnlyTags;
     private AlbumId _albumId;
     private AudioPath _filePath;
     private string _title = string.Empty;
@@ -28,6 +32,11 @@ public class Track : Entity<TrackId>
     private long? _fileSizeBytes;
     private AudioContentHash? _contentHash;
     private bool _isAvailable = true;
+
+    /// <summary>
+    /// 楽曲に付与されているカスタムタグ一覧（読み取り専用）
+    /// </summary>
+    public IReadOnlyList<TagName> Tags => _readOnlyTags;
 
     /// <summary>
     /// 音声コンテンツの高速パーシャルハッシュ（未計算時はnull）
@@ -217,6 +226,7 @@ public class Track : Entity<TrackId>
         : base(TrackId.New())
     {
         _albumId = AlbumId.New();
+        _readOnlyTags = _tags.AsReadOnly();
     }
 
     /// <summary>
@@ -287,6 +297,7 @@ public class Track : Entity<TrackId>
         _fileSizeBytes = fileSizeBytes.HasValue ? Math.Max(0L, fileSizeBytes.Value) : null;
         _contentHash = contentHash;
         _isAvailable = isAvailable;
+        _readOnlyTags = _tags.AsReadOnly();
     }
 
     /// <summary>
@@ -326,6 +337,65 @@ public class Track : Entity<TrackId>
     public void SetFavorite(bool isFavorite)
     {
         _isFavorite = isFavorite;
+    }
+
+    /// <summary>
+    /// カスタムタグを追加します（空タグおよび大文字・小文字非区別での重複を防止します）
+    /// </summary>
+    /// <param name="tag">追加するタグ名</param>
+    /// <returns>新規に追加された場合は true、空または既に付与済みの場合は false</returns>
+    public bool AddTag(TagName tag)
+    {
+        if (tag.IsEmpty || _tags.Contains(tag))
+        {
+            return false;
+        }
+
+        _tags.Add(tag);
+        return true;
+    }
+
+    /// <summary>
+    /// カスタムタグを削除します（大文字・小文字非区別で一致するタグを削除します）
+    /// </summary>
+    /// <param name="tag">削除するタグ名</param>
+    /// <returns>削除された場合は true、該当タグが存在しない場合は false</returns>
+    public bool RemoveTag(TagName tag)
+    {
+        if (tag.IsEmpty)
+        {
+            return false;
+        }
+
+        return _tags.Remove(tag);
+    }
+
+    /// <summary>
+    /// 指定されたカスタムタグが付与されているかどうかを判定します（大文字・小文字非区別）
+    /// </summary>
+    /// <param name="tag">判定するタグ名</param>
+    /// <returns>付与されている場合は true</returns>
+    public bool HasTag(TagName tag)
+    {
+        return !tag.IsEmpty && _tags.Contains(tag);
+    }
+
+    /// <summary>
+    /// 楽曲のカスタムタグ一覧を指定されたタグ集合で置き換えます（空タグ・重複は自動排除します）
+    /// </summary>
+    /// <param name="tags">反映するタグ一覧（null の場合は全タグをクリア）</param>
+    public void ReplaceTags(IEnumerable<TagName>? tags)
+    {
+        _tags.Clear();
+        if (tags == null)
+        {
+            return;
+        }
+
+        foreach (TagName tag in tags)
+        {
+            AddTag(tag);
+        }
     }
 
     /// <summary>

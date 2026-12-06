@@ -1,11 +1,12 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.ObjectModel;
 using System.IO;
+using System.Linq;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using AudioEffector.Application.Common;
-using AudioEffector.Domain.Entities;
 using AudioEffector.Domain.Repositories;
 using AudioEffector.Domain.ValueObjects;
 
@@ -26,7 +27,7 @@ public sealed class JsonTagRepository : ITagRepository
     private readonly Func<string> _filePathResolver;
     private readonly IJsonFileLockHelper _fileLockHelper;
     private readonly object _syncLock = new();
-    private TrackTagData _cachedData = new();
+    private TrackTagStore _cachedStore = new();
     private string? _lastLoadedFilePath;
     private FileMetadataSnapshot _lastLoadedMetadata = FileMetadataSnapshot.Missing;
     private bool _isLoaded;
@@ -35,6 +36,152 @@ public sealed class JsonTagRepository : ITagRepository
     {
         public int SchemaVersion { get; set; } = CurrentSchemaVersion;
         public Dictionary<string, List<string?>?>? TrackTags { get; set; }
+    }
+
+    /// <summary>
+    /// JSON ファイル全体の楽曲別タグ辞書キャッシュを管理する Infrastructure 層内部永続化ストア
+    /// </summary>
+    private sealed class TrackTagStore
+    {
+        private readonly Dictionary<TrackId, List<TagName>> _trackTags = new();
+
+        public IEnumerable<KeyValuePair<TrackId, List<TagName>>> Entries => _trackTags;
+
+        public TagName ResolveCanonicalTagName(TagName tag)
+        {
+            if (tag.IsEmpty)
+            {
+                return default;
+            }
+
+            foreach (List<TagName> tags in _trackTags.Values)
+            {
+                foreach (TagName existing in tags)
+                {
+                    if (existing == tag)
+                    {
+                        return existing;
+                    }
+                }
+            }
+
+            return tag;
+        }
+
+        public TagName[] GetTags(TrackId trackId)
+        {
+            if (trackId.Value == Guid.Empty)
+            {
+                return Array.Empty<TagName>();
+            }
+
+            if (_trackTags.TryGetValue(trackId, out List<TagName>? tags) && tags.Count > 0)
+            {
+                return tags.ToArray();
+            }
+
+            return Array.Empty<TagName>();
+        }
+
+        public ReadOnlyDictionary<TrackId, IReadOnlyList<TagName>> ToReadOnlySnapshot()
+        {
+            var snapshot = new Dictionary<TrackId, IReadOnlyList<TagName>>(_trackTags.Count);
+            foreach (KeyValuePair<TrackId, List<TagName>> entry in _trackTags)
+            {
+                if (entry.Value.Count > 0)
+                {
+                    snapshot[entry.Key] = entry.Value.ToArray();
+                }
+            }
+
+            return new ReadOnlyDictionary<TrackId, IReadOnlyList<TagName>>(snapshot);
+        }
+
+        public bool AddTag(TrackId trackId, TagName tag)
+        {
+            if (trackId.Value == Guid.Empty || tag.IsEmpty)
+            {
+                return false;
+            }
+
+            if (!_trackTags.TryGetValue(trackId, out List<TagName>? tags))
+            {
+                tags = new List<TagName>();
+                _trackTags[trackId] = tags;
+            }
+
+            if (tags.Contains(tag))
+            {
+                return false;
+            }
+
+            tags.Add(tag);
+            return true;
+        }
+
+        public int AddTagToTracks(IEnumerable<TrackId> trackIds, TagName tag)
+        {
+            if (tag.IsEmpty)
+            {
+                return 0;
+            }
+
+            TagName canonicalTag = ResolveCanonicalTagName(tag);
+            int addedCount = 0;
+            foreach (TrackId trackId in trackIds.Where(id => id.Value != Guid.Empty).Distinct())
+            {
+                if (AddTag(trackId, canonicalTag))
+                {
+                    addedCount++;
+                }
+            }
+
+            return addedCount;
+        }
+
+        public bool RemoveTag(TrackId trackId, TagName tag)
+        {
+            if (trackId.Value == Guid.Empty || tag.IsEmpty)
+            {
+                return false;
+            }
+
+            if (!_trackTags.TryGetValue(trackId, out List<TagName>? tags))
+            {
+                return false;
+            }
+
+            if (!tags.Remove(tag))
+            {
+                return false;
+            }
+
+            if (tags.Count == 0)
+            {
+                _trackTags.Remove(trackId);
+            }
+
+            return true;
+        }
+
+        public int RemoveTagFromTracks(IEnumerable<TrackId> trackIds, TagName tag)
+        {
+            if (tag.IsEmpty)
+            {
+                return 0;
+            }
+
+            int removedCount = 0;
+            foreach (TrackId trackId in trackIds.Where(id => id.Value != Guid.Empty).Distinct())
+            {
+                if (RemoveTag(trackId, tag))
+                {
+                    removedCount++;
+                }
+            }
+
+            return removedCount;
+        }
     }
 
     /// <summary>
@@ -82,67 +229,61 @@ public sealed class JsonTagRepository : ITagRepository
         && string.Equals(_lastLoadedFilePath, filePath, StringComparison.OrdinalIgnoreCase)
         && currentMetadata == _lastLoadedMetadata;
 
-    private TrackTagData EnsureLoadedLocked()
+    private TrackTagStore EnsureLoadedLocked()
     {
         string filePath = _filePathResolver();
         FileMetadataSnapshot currentMetadata = _fileLockHelper.GetFileMetadata(filePath);
         if (IsCacheFresh(filePath, currentMetadata))
         {
-            return _cachedData;
+            return _cachedStore;
         }
 
         using IDisposable fileLock = _fileLockHelper.AcquireLock(filePath);
-        _cachedData = ReadDataFromFile(filePath);
+        _cachedStore = ReadStoreFromFile(filePath);
         _lastLoadedFilePath = filePath;
         _lastLoadedMetadata = _fileLockHelper.GetFileMetadata(filePath);
         _isLoaded = true;
-        return _cachedData;
+        return _cachedStore;
     }
 
     /// <inheritdoc />
-    public Task<IReadOnlyList<string>> GetTagsByTrackIdAsync(
+    public Task<IReadOnlyList<TagName>> GetTagsByTrackIdAsync(
         TrackId trackId,
         CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (trackId.Value == Guid.Empty)
         {
-            return Task.FromResult<IReadOnlyList<string>>(Array.Empty<string>());
+            return Task.FromResult<IReadOnlyList<TagName>>(Array.Empty<TagName>());
         }
 
         lock (_syncLock)
         {
-            TrackTagData data = EnsureLoadedLocked();
-            return Task.FromResult(data.GetTags(trackId));
+            TrackTagStore store = EnsureLoadedLocked();
+            return Task.FromResult<IReadOnlyList<TagName>>(store.GetTags(trackId));
         }
     }
 
     /// <inheritdoc />
-    public Task<IReadOnlyDictionary<TrackId, IReadOnlyList<string>>> GetAllTagAssignmentsAsync(
+    public Task<IReadOnlyDictionary<TrackId, IReadOnlyList<TagName>>> GetAllTagAssignmentsAsync(
         CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
         lock (_syncLock)
         {
-            TrackTagData data = EnsureLoadedLocked();
-            return Task.FromResult(data.ToReadOnlySnapshot());
+            TrackTagStore store = EnsureLoadedLocked();
+            return Task.FromResult<IReadOnlyDictionary<TrackId, IReadOnlyList<TagName>>>(store.ToReadOnlySnapshot());
         }
     }
 
     /// <inheritdoc />
     public Task<bool> AddTagAsync(
         TrackId trackId,
-        string tag,
+        TagName tag,
         CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        if (trackId.Value == Guid.Empty)
-        {
-            return Task.FromResult(false);
-        }
-
-        string normalized = TrackTagData.NormalizeTag(tag);
-        if (string.IsNullOrEmpty(normalized))
+        if (trackId.Value == Guid.Empty || tag.IsEmpty)
         {
             return Task.FromResult(false);
         }
@@ -151,16 +292,16 @@ public sealed class JsonTagRepository : ITagRepository
         {
             string filePath = _filePathResolver();
             using IDisposable fileLock = _fileLockHelper.AcquireLock(filePath);
-            TrackTagData data = ReadDataFromFile(filePath);
-            string canonicalTag = data.ResolveCanonicalTagName(normalized);
-            bool added = data.AddTag(trackId, canonicalTag);
+            TrackTagStore store = ReadStoreFromFile(filePath);
+            TagName canonicalTag = store.ResolveCanonicalTagName(tag);
+            bool added = store.AddTag(trackId, canonicalTag);
             if (added)
             {
-                WriteDataLocked(filePath, data);
+                WriteStoreLocked(filePath, store);
             }
             else
             {
-                UpdateCacheMetadataLocked(filePath, data);
+                UpdateCacheMetadataLocked(filePath, store);
             }
 
             return Task.FromResult(added);
@@ -170,14 +311,13 @@ public sealed class JsonTagRepository : ITagRepository
     /// <inheritdoc />
     public Task<int> AddTagToTracksAsync(
         IEnumerable<TrackId> trackIds,
-        string tag,
+        TagName tag,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(trackIds);
         cancellationToken.ThrowIfCancellationRequested();
 
-        string normalized = TrackTagData.NormalizeTag(tag);
-        if (string.IsNullOrEmpty(normalized))
+        if (tag.IsEmpty)
         {
             return Task.FromResult(0);
         }
@@ -186,15 +326,15 @@ public sealed class JsonTagRepository : ITagRepository
         {
             string filePath = _filePathResolver();
             using IDisposable fileLock = _fileLockHelper.AcquireLock(filePath);
-            TrackTagData data = ReadDataFromFile(filePath);
-            int addedCount = data.AddTagToTracks(trackIds, normalized);
+            TrackTagStore store = ReadStoreFromFile(filePath);
+            int addedCount = store.AddTagToTracks(trackIds, tag);
             if (addedCount > 0)
             {
-                WriteDataLocked(filePath, data);
+                WriteStoreLocked(filePath, store);
             }
             else
             {
-                UpdateCacheMetadataLocked(filePath, data);
+                UpdateCacheMetadataLocked(filePath, store);
             }
 
             return Task.FromResult(addedCount);
@@ -204,17 +344,11 @@ public sealed class JsonTagRepository : ITagRepository
     /// <inheritdoc />
     public Task<bool> RemoveTagAsync(
         TrackId trackId,
-        string tag,
+        TagName tag,
         CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        if (trackId.Value == Guid.Empty)
-        {
-            return Task.FromResult(false);
-        }
-
-        string normalized = TrackTagData.NormalizeTag(tag);
-        if (string.IsNullOrEmpty(normalized))
+        if (trackId.Value == Guid.Empty || tag.IsEmpty)
         {
             return Task.FromResult(false);
         }
@@ -223,15 +357,15 @@ public sealed class JsonTagRepository : ITagRepository
         {
             string filePath = _filePathResolver();
             using IDisposable fileLock = _fileLockHelper.AcquireLock(filePath);
-            TrackTagData data = ReadDataFromFile(filePath);
-            bool removed = data.RemoveTag(trackId, normalized);
+            TrackTagStore store = ReadStoreFromFile(filePath);
+            bool removed = store.RemoveTag(trackId, tag);
             if (removed)
             {
-                WriteDataLocked(filePath, data);
+                WriteStoreLocked(filePath, store);
             }
             else
             {
-                UpdateCacheMetadataLocked(filePath, data);
+                UpdateCacheMetadataLocked(filePath, store);
             }
 
             return Task.FromResult(removed);
@@ -241,14 +375,13 @@ public sealed class JsonTagRepository : ITagRepository
     /// <inheritdoc />
     public Task<int> RemoveTagFromTracksAsync(
         IEnumerable<TrackId> trackIds,
-        string tag,
+        TagName tag,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(trackIds);
         cancellationToken.ThrowIfCancellationRequested();
 
-        string normalized = TrackTagData.NormalizeTag(tag);
-        if (string.IsNullOrEmpty(normalized))
+        if (tag.IsEmpty)
         {
             return Task.FromResult(0);
         }
@@ -257,34 +390,34 @@ public sealed class JsonTagRepository : ITagRepository
         {
             string filePath = _filePathResolver();
             using IDisposable fileLock = _fileLockHelper.AcquireLock(filePath);
-            TrackTagData data = ReadDataFromFile(filePath);
-            int removedCount = data.RemoveTagFromTracks(trackIds, normalized);
+            TrackTagStore store = ReadStoreFromFile(filePath);
+            int removedCount = store.RemoveTagFromTracks(trackIds, tag);
             if (removedCount > 0)
             {
-                WriteDataLocked(filePath, data);
+                WriteStoreLocked(filePath, store);
             }
             else
             {
-                UpdateCacheMetadataLocked(filePath, data);
+                UpdateCacheMetadataLocked(filePath, store);
             }
 
             return Task.FromResult(removedCount);
         }
     }
 
-    private void UpdateCacheMetadataLocked(string filePath, TrackTagData data)
+    private void UpdateCacheMetadataLocked(string filePath, TrackTagStore store)
     {
-        _cachedData = data;
+        _cachedStore = store;
         _lastLoadedFilePath = filePath;
         _lastLoadedMetadata = _fileLockHelper.GetFileMetadata(filePath);
         _isLoaded = true;
     }
 
-    private static TrackTagData ReadDataFromFile(string filePath)
+    private static TrackTagStore ReadStoreFromFile(string filePath)
     {
         if (!File.Exists(filePath))
         {
-            return new TrackTagData();
+            return new TrackTagStore();
         }
 
         try
@@ -293,10 +426,10 @@ public sealed class JsonTagRepository : ITagRepository
             TrackTagsFileDto? dto = JsonSerializer.Deserialize<TrackTagsFileDto>(json);
             if (dto == null)
             {
-                return new TrackTagData();
+                return new TrackTagStore();
             }
 
-            var data = new TrackTagData();
+            var store = new TrackTagStore();
 
             if (dto.TrackTags != null)
             {
@@ -312,40 +445,40 @@ public sealed class JsonTagRepository : ITagRepository
                     TrackId trackId = TrackId.From(parsedGuid);
                     foreach (string? rawTag in entry.Value)
                     {
-                        data.AddTag(trackId, rawTag);
+                        if (TagName.TryParse(rawTag, out TagName parsedTag))
+                        {
+                            store.AddTag(trackId, parsedTag);
+                        }
                     }
                 }
             }
 
-            return data;
+            return store;
         }
         catch (Exception ex) when (ex is JsonException or OverflowException)
         {
-            return new TrackTagData();
+            return new TrackTagStore();
         }
     }
 
-    private void WriteDataLocked(string filePath, TrackTagData data)
+    private void WriteStoreLocked(string filePath, TrackTagStore store)
     {
         var dtoTrackTags = new Dictionary<string, List<string?>?>(StringComparer.OrdinalIgnoreCase);
-        var normalizedSnapshot = new TrackTagData();
+        var normalizedSnapshot = new TrackTagStore();
 
-        foreach (KeyValuePair<TrackId, IReadOnlyList<string>> entry in data.TrackTags)
+        foreach (KeyValuePair<TrackId, List<TagName>> entry in store.Entries)
         {
-            if (entry.Key.Value == Guid.Empty || entry.Value == null || entry.Value.Count == 0)
+            if (entry.Key.Value == Guid.Empty || entry.Value.Count == 0)
             {
                 continue;
             }
 
             var cleaned = new List<string?>();
-            foreach (string rawTag in entry.Value)
+            foreach (TagName tag in entry.Value)
             {
-                string normalized = TrackTagData.NormalizeTag(rawTag);
-                if (!string.IsNullOrEmpty(normalized) &&
-                    !cleaned.Exists(existing => string.Equals(existing, normalized, StringComparison.OrdinalIgnoreCase)))
+                if (!tag.IsEmpty && normalizedSnapshot.AddTag(entry.Key, tag))
                 {
-                    cleaned.Add(normalized);
-                    normalizedSnapshot.AddTag(entry.Key, normalized);
+                    cleaned.Add(tag.Value);
                 }
             }
 

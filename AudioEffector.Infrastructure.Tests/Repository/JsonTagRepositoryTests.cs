@@ -52,9 +52,9 @@ public sealed class JsonTagRepositoryTests : IDisposable
         var trackIdB = TrackId.New();
 
         // Act
-        await writer.AddTagAsync(trackIdA, "#Chill");
-        await writer.AddTagAsync(trackIdA, "Night");
-        await writer.AddTagAsync(trackIdB, "Drive");
+        await writer.AddTagAsync(trackIdA, TagName.From("#Chill"));
+        await writer.AddTagAsync(trackIdA, TagName.From("Night"));
+        await writer.AddTagAsync(trackIdB, TagName.From("Drive"));
         var tagsA = await sut.GetTagsByTrackIdAsync(trackIdA);
         var tagsB = await sut.GetTagsByTrackIdAsync(trackIdB);
         var all = await sut.GetAllTagAssignmentsAsync();
@@ -63,8 +63,8 @@ public sealed class JsonTagRepositoryTests : IDisposable
         Assert.True(File.Exists(filePath));
         string rawJson = File.ReadAllText(filePath);
         Assert.Contains($"\"SchemaVersion\": {JsonTagRepository.CurrentSchemaVersion}", rawJson, StringComparison.Ordinal);
-        Assert.Equal(["Chill", "Night"], tagsA);
-        Assert.Equal(["Drive"], tagsB);
+        Assert.Equal([TagName.From("Chill"), TagName.From("Night")], tagsA);
+        Assert.Equal([TagName.From("Drive")], tagsB);
         Assert.Equal(2, all.Count);
     }
 
@@ -103,11 +103,11 @@ public sealed class JsonTagRepositoryTests : IDisposable
         var syncTrackId = TrackId.New();
 
         // Act
-        await writer.AddTagAsync(syncTrackId, "Study");
+        await writer.AddTagAsync(syncTrackId, TagName.From("Study"));
         var actual = await sut.GetTagsByTrackIdAsync(syncTrackId);
 
         // Assert
-        Assert.Equal(["Study"], actual);
+        Assert.Equal([TagName.From("Study")], actual);
     }
 
     /// <summary>
@@ -125,7 +125,7 @@ public sealed class JsonTagRepositoryTests : IDisposable
         Task[] tasks = Enumerable.Range(0, totalWrites).Select(i => Task.Run(async () =>
         {
             var repo = new JsonTagRepository(filePath);
-            await repo.AddTagAsync(trackIds[i], $"Tag_{i:D2}");
+            await repo.AddTagAsync(trackIds[i], TagName.From($"Tag_{i:D2}"));
         })).ToArray();
 
         await Task.WhenAll(tasks);
@@ -137,7 +137,7 @@ public sealed class JsonTagRepositoryTests : IDisposable
         Assert.Equal(totalWrites, actual.Count);
         for (int i = 0; i < totalWrites; i++)
         {
-            Assert.Equal([$"Tag_{i:D2}"], actual[trackIds[i]]);
+            Assert.Equal([TagName.From($"Tag_{i:D2}")], actual[trackIds[i]]);
         }
     }
 
@@ -159,15 +159,64 @@ public sealed class JsonTagRepositoryTests : IDisposable
         var trackIdB = TrackId.New();
 
         // Act
-        await sut.AddTagAsync(trackIdA, "DirATag");
+        await sut.AddTagAsync(trackIdA, TagName.From("DirATag"));
         provider.UpdateDataDirectory(dirB);
         var inDirB = await sut.GetAllTagAssignmentsAsync();
-        await sut.AddTagAsync(trackIdB, "DirBTag");
+        await sut.AddTagAsync(trackIdB, TagName.From("DirBTag"));
 
         // Assert
         Assert.Empty(inDirB);
         Assert.True(File.Exists(Path.Combine(dirA, "TrackTags.json")));
         Assert.True(File.Exists(Path.Combine(dirB, "TrackTags.json")));
-        Assert.Equal(["DirBTag"], await sut.GetTagsByTrackIdAsync(trackIdB));
+        Assert.Equal([TagName.From("DirBTag")], await sut.GetTagsByTrackIdAsync(trackIdB));
+    }
+
+    /// <summary>
+    /// 既存の TrackTags.json フォーマット（SchemaVersion: 1 / TrackTags 辞書）を破壊せず読み書きでき、
+    /// 既存タグの正規表記統一・最後のタグ削除時の空エントリ除去が維持されることを検証します。
+    /// </summary>
+    [Fact]
+    public async Task 既存TrackTagsJson後方互換性_読み込み表記統一および追記削除が互換フォーマットで維持されること()
+    {
+        // Arrange: 既存フォーマットの TrackTags.json を直接配置
+        string filePath = Path.Combine(_tempDirectory, "TrackTags.json");
+        var trackIdA = TrackId.New();
+        var trackIdB = TrackId.New();
+        string legacyJson = $$"""
+        {
+          "SchemaVersion": 1,
+          "TrackTags": {
+            "{{trackIdA}}": ["Chill", "Night", "  #chill  "]
+          }
+        }
+        """;
+        await File.WriteAllTextAsync(filePath, legacyJson);
+
+        var sut = new JsonTagRepository(filePath);
+
+        // Act 1: 既存ファイルからの読み込み（重複・前後空白・先頭 # を安全に正規化）
+        var loadedA = await sut.GetTagsByTrackIdAsync(trackIdA);
+        Assert.Equal(2, loadedA.Count);
+        Assert.Equal("Chill", loadedA[0].Value);
+        Assert.Equal("Night", loadedA[1].Value);
+
+        // Act 2: 別曲へ表記揺れで追加 → 既存正規表記 "Chill" へ統一されること
+        int addedCount = await sut.AddTagToTracksAsync([trackIdA, trackIdB], TagName.From("CHILL"));
+        Assert.Equal(1, addedCount);
+        var loadedB = await sut.GetTagsByTrackIdAsync(trackIdB);
+        Assert.Single(loadedB);
+        Assert.Equal("Chill", loadedB[0].Value);
+
+        // Act 3: trackIdB の最後のタグを削除 → JSON から空エントリが除去され互換スキーマが維持されること
+        bool removed = await sut.RemoveTagAsync(trackIdB, TagName.From("chill"));
+        Assert.True(removed);
+        Assert.Empty(await sut.GetTagsByTrackIdAsync(trackIdB));
+
+        string persistedJson = await File.ReadAllTextAsync(filePath);
+        Assert.Contains("\"SchemaVersion\": 1", persistedJson, StringComparison.Ordinal);
+        Assert.Contains($"\"{trackIdA}\"", persistedJson, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain($"\"{trackIdB}\"", persistedJson, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("\"Chill\"", persistedJson, StringComparison.Ordinal);
+        Assert.Contains("\"Night\"", persistedJson, StringComparison.Ordinal);
     }
 }

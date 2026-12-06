@@ -440,7 +440,7 @@ public sealed class JsonRepositoryConcurrencyAndDiTests : IDisposable
         await playlistRepo.SaveAsync(new UserPlaylist(PlaylistId.New(), "DiPlaylist", [sampleTrack.Id], DateTime.UtcNow, DateTime.UtcNow));
         await favoriteRepo.AddAsync(sampleTrack.Id);
         await recentRepo.RecordPlayedAsync(sampleTrack.Id, DateTime.UtcNow);
-        await tagRepo.AddTagAsync(sampleTrack.Id, "DiTag");
+        await tagRepo.AddTagAsync(sampleTrack.Id, TagName.From("DiTag"));
 
         var appSettings = new AppSettings { Volume = 0.77f };
         await settingsService.SaveSettingsAsync(appSettings);
