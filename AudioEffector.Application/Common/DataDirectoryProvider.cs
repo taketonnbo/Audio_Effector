@@ -87,6 +87,31 @@ public sealed class DataDirectoryProvider : IDataDirectoryProvider
     }
 
     /// <summary>
+    /// 2 つのディレクトリパスが正規化後に同一ディレクトリを指すかどうかを判定します
+    /// </summary>
+    /// <param name="pathA">比較対象のパス 1</param>
+    /// <param name="pathB">比較対象のパス 2</param>
+    /// <returns>同一ディレクトリであれば <see langword="true"/></returns>
+    public static bool IsSameDirectory(string? pathA, string? pathB)
+    {
+        if (string.IsNullOrWhiteSpace(pathA) || string.IsNullOrWhiteSpace(pathB))
+        {
+            return false;
+        }
+
+        try
+        {
+            string normalizedA = NormalizeDirectoryPath(pathA);
+            string normalizedB = NormalizeDirectoryPath(pathB);
+            return string.Equals(normalizedA, normalizedB, StringComparison.OrdinalIgnoreCase);
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
     /// ディレクトリパスを絶対パスへ展開し、ルート以外では末尾セパレータを除去した正規化パスを返します
     /// </summary>
     /// <param name="path">正規化対象のディレクトリパス</param>

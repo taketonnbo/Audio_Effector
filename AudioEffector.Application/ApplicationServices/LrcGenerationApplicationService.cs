@@ -334,42 +334,6 @@ public class LrcGenerationApplicationService
     }
 
     /// <summary>
-    /// 対象楽曲の既定 `.lrc` 保存先パス（音声ファイルと同階層・同名 `.lrc`）を解決します
-    /// </summary>
-    /// <param name="track">対象楽曲</param>
-    /// <returns>既定の `.lrc` ファイルパス</returns>
-    public string ResolveDefaultLrcPath(Track track)
-    {
-        ArgumentNullException.ThrowIfNull(track);
-        if (string.IsNullOrWhiteSpace(track.FilePath))
-        {
-            throw new ArgumentException("楽曲のファイルパスが設定されていません。", nameof(track));
-        }
-
-        return Path.ChangeExtension(track.FilePath, ".lrc");
-    }
-
-    /// <summary>
-    /// 保存先に既に `.lrc` ファイルが存在するかどうかを確認します
-    /// </summary>
-    /// <param name="track">対象楽曲</param>
-    /// <param name="destinationPath">明示的な保存先パス（省略時は既定の `.lrc` パス）</param>
-    /// <returns>既に存在する場合は <see langword="true"/></returns>
-    public bool LrcFileExists(Track track, string? destinationPath = null)
-    {
-        if (track is null || string.IsNullOrWhiteSpace(track.FilePath))
-        {
-            return false;
-        }
-
-        string targetPath = string.IsNullOrWhiteSpace(destinationPath)
-            ? ResolveDefaultLrcPath(track)
-            : destinationPath.Trim();
-
-        return File.Exists(targetPath);
-    }
-
-    /// <summary>
     /// 対象楽曲の既定保存先に存在する `.lrc` ファイルを読み込み、<see cref="LyricsDocument"/> として復元します
     /// </summary>
     /// <param name="track">対象楽曲</param>
@@ -389,7 +353,7 @@ public class LrcGenerationApplicationService
         string lrcPath;
         try
         {
-            lrcPath = ResolveDefaultLrcPath(track);
+            lrcPath = LrcGenerationHelper.ResolveDefaultLrcPath(track);
         }
         catch (ArgumentException ex)
         {
@@ -440,17 +404,6 @@ public class LrcGenerationApplicationService
     }
 
     /// <summary>
-    /// <see cref="LyricsDocument"/> を LRC 形式の文字列へ整形します
-    /// </summary>
-    /// <param name="document">整形対象の歌詞ドキュメント</param>
-    /// <returns>LRC 文字列</returns>
-    public string FormatDocument(LyricsDocument document)
-    {
-        ArgumentNullException.ThrowIfNull(document);
-        return _lrcParser.Format(document);
-    }
-
-    /// <summary>
     /// ステップ 3: 生成・調整済みの <see cref="LyricsDocument"/> を UTF-8（BOM なし）の `.lrc` ファイルとして保存し、
     /// <see cref="LyricsApplicationService"/> へキャッシュ無効化・即時反映通知を発行します
     /// </summary>
@@ -481,7 +434,7 @@ public class LrcGenerationApplicationService
         try
         {
             targetPath = string.IsNullOrWhiteSpace(destinationPath)
-                ? ResolveDefaultLrcPath(track)
+                ? LrcGenerationHelper.ResolveDefaultLrcPath(track)
                 : Path.GetFullPath(destinationPath.Trim());
         }
         catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
@@ -492,13 +445,13 @@ public class LrcGenerationApplicationService
 
         try
         {
-            string lrcContent = _lrcParser.Format(document);
+            string lrcContent = LrcGenerationHelper.FormatDocument(document, _lrcParser);
             await _textEncodingService
                 .SaveLrcFileAsync(targetPath, lrcContent, overwrite, cancellationToken)
                 .ConfigureAwait(false);
 
             // 既定の探索先（楽曲と同階層・同名 .lrc）へ保存した場合のみ歌詞表示キャッシュを更新通知する
-            string defaultLrcPath = Path.GetFullPath(ResolveDefaultLrcPath(track));
+            string defaultLrcPath = Path.GetFullPath(LrcGenerationHelper.ResolveDefaultLrcPath(track));
             if (string.Equals(targetPath, defaultLrcPath, StringComparison.OrdinalIgnoreCase))
             {
                 LyricsDocument savedDocument = document.WithSource(LyricsSourceType.LrcFile, targetPath);

@@ -40,7 +40,7 @@ public static class DeviceTransferOptionsHelper
 
         try
         {
-            var settings = settingsService.LoadSettings();
+            var settings = SettingsServiceSyncBridge.LoadSettings(settingsService);
             if (settings == null)
             {
                 return (new AudioTranscodeOptions(), new LrcTransferOptions());

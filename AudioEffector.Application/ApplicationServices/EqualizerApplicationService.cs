@@ -235,30 +235,6 @@ public class EqualizerApplicationService
     }
 
     /// <summary>
-    /// 全バンドゲインの最大正ブースト量に応じて、クリッピングを防止するための推奨プリアンプゲイン（dB）を算出します
-    /// </summary>
-    /// <param name="bandGainsDb">各バンドのゲイン値（dB）コレクション</param>
-    /// <returns>自動算出されたプリアンプゲイン（-12.0dB〜0.0dB）</returns>
-    public static float CalculateAutoGainPreampDb(IEnumerable<float>? bandGainsDb)
-    {
-        if (bandGainsDb == null)
-        {
-            return 0.0f;
-        }
-
-        float maxPositiveGain = 0.0f;
-        foreach (float gain in bandGainsDb)
-        {
-            if (float.IsFinite(gain) && gain > maxPositiveGain)
-            {
-                maxPositiveGain = gain;
-            }
-        }
-
-        return EqualizerSettings.NormalizePreampDb(-maxPositiveGain);
-    }
-
-    /// <summary>
     /// 現在のイコライザー出力ピークレベル（リニア最大絶対振幅）を取得します
     /// </summary>
     /// <returns>ピークレベル（0.0 以上）</returns>

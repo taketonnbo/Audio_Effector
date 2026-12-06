@@ -1,4 +1,6 @@
 using System.Collections.Generic;
+using System.Threading;
+using System.Threading.Tasks;
 
 namespace AudioEffector.Application.ApplicationServices;
 
@@ -13,27 +15,16 @@ public interface IDataDirectoryMigrationService
     IReadOnlyList<string> ManagedFileNames { get; }
 
     /// <summary>
-    /// 指定されたディレクトリに管理対象の既存データファイルが 1 件以上存在するかどうかを判定します
-    /// </summary>
-    /// <param name="sourceDirectory">確認対象のディレクトリパス</param>
-    /// <returns>既存データファイルが存在する場合は true</returns>
-    bool HasExistingDataFiles(string sourceDirectory);
-
-    /// <summary>
-    /// 2 つのディレクトリパスが正規化後に同一ディレクトリを指すかどうかを判定します
-    /// </summary>
-    /// <param name="pathA">比較対象のパス 1</param>
-    /// <param name="pathB">比較対象のパス 2</param>
-    /// <returns>同一ディレクトリであれば true</returns>
-    bool IsSameDirectory(string? pathA, string? pathB);
-
-    /// <summary>
-    /// データ保存先ディレクトリを変更し、指定された方式で既存データファイルを移行したうえで設定とプロバイダへ即時反映します
+    /// データ保存先ディレクトリを変更し、指定された方式で既存データファイルを移行したうえで設定とプロバイダへ非同期で即時反映します
     /// </summary>
     /// <param name="targetDirectory">新しい保存先ディレクトリパス（null または空白時は既定ディレクトリへリセット）</param>
     /// <param name="migrationMode">既存データファイルの移行方式</param>
+    /// <param name="cancellationToken">キャンセレーショントークン</param>
     /// <returns>変更および移行の実行結果</returns>
-    DataDirectoryChangeResult ChangeDataDirectory(string? targetDirectory, DataMigrationMode migrationMode);
+    Task<DataDirectoryChangeResult> ChangeDataDirectoryAsync(
+        string? targetDirectory,
+        DataMigrationMode migrationMode,
+        CancellationToken cancellationToken = default);
 }
 
 /// <summary>

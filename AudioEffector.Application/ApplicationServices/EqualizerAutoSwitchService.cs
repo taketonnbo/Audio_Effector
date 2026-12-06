@@ -78,7 +78,7 @@ public sealed class EqualizerAutoSwitchService : IDisposable
     /// 検出済みのアクティブ出力デバイス一覧を取得します
     /// </summary>
     /// <returns>アクティブ出力デバイス一覧</returns>
-    public IReadOnlyList<AudioOutputDeviceInfo> GetActiveOutputDevices()
+    internal IReadOnlyList<AudioOutputDeviceInfo> GetActiveOutputDevices()
     {
         if (_disposed || _deviceMonitor == null)
         {
@@ -148,7 +148,7 @@ public sealed class EqualizerAutoSwitchService : IDisposable
             _lastTrack = track;
             _lastDevice = device;
 
-            AppSettings settings = _settingsService.LoadSettings();
+            AppSettings settings = await _settingsService.LoadSettingsAsync(linkedToken).ConfigureAwait(false);
             string deviceName = !string.IsNullOrWhiteSpace(device?.FriendlyName) ? device.FriendlyName : "未検出";
             string trackGenre = !string.IsNullOrWhiteSpace(track?.Genre) ? track.Genre.Trim() : string.Empty;
             List<string> trackTags = await GetTrackTagsSafeAsync(track, linkedToken).ConfigureAwait(false);

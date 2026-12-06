@@ -218,7 +218,9 @@ public static class DevicePathHelper
         var fs = fileSystemService ?? DefaultFileSystemService.Instance;
         try
         {
-            string? libraryPath = settingsService?.LoadSettings()?.Library.LastLibraryPath?.Value;
+            string? libraryPath = settingsService == null
+                ? null
+                : SettingsServiceSyncBridge.LoadSettings(settingsService)?.Library.LastLibraryPath?.Value;
             if (!string.IsNullOrWhiteSpace(libraryPath) && fs.DirectoryExists(libraryPath))
             {
                 return libraryPath;
@@ -248,7 +250,7 @@ public static class DevicePathHelper
 
         try
         {
-            string? libraryPath = settingsService.LoadSettings()?.Library.LastLibraryPath?.Value;
+            string? libraryPath = SettingsServiceSyncBridge.LoadSettings(settingsService)?.Library.LastLibraryPath?.Value;
             if (string.IsNullOrWhiteSpace(libraryPath))
             {
                 return false;

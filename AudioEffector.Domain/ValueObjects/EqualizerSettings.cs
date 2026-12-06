@@ -186,6 +186,30 @@ public sealed record EqualizerSettings
     /// <returns>正規化済みの <see cref="Gain"/></returns>
     public static Gain NormalizePreampGain(Gain gain) => Gain.FromDecibels(NormalizePreampDb(gain.Value));
 
+    /// <summary>
+    /// 全バンドゲインの最大正ブースト量に応じて、クリッピングを防止するための推奨プリアンプゲイン（dB）を算出します
+    /// </summary>
+    /// <param name="bandGainsDb">各バンドのゲイン値（dB）コレクション</param>
+    /// <returns>自動算出されたプリアンプゲイン（-12.0dB〜0.0dB）</returns>
+    public static float CalculateAutoGainPreampDb(IEnumerable<float>? bandGainsDb)
+    {
+        if (bandGainsDb == null)
+        {
+            return 0.0f;
+        }
+
+        float maxPositiveGain = 0.0f;
+        foreach (float gain in bandGainsDb)
+        {
+            if (float.IsFinite(gain) && gain > maxPositiveGain)
+            {
+                maxPositiveGain = gain;
+            }
+        }
+
+        return NormalizePreampDb(-maxPositiveGain);
+    }
+
     /// <inheritdoc />
     public bool Equals(EqualizerSettings? other)
     {
