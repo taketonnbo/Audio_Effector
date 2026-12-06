@@ -1318,7 +1318,7 @@ namespace AudioEffector.Presentation.ViewModels
                 _audioServiceOwnedByFallbackProvider = true;
             }
             _audioApplicationService = App.ServiceProvider?.GetService<AudioApplicationService>()
-                ?? AudioApplicationService.CreateForAudioService(_audioService, ResolveService<IEventBus>());
+                ?? AudioApplicationServiceFactory.CreateForAudioService(_audioService, ResolveService<IEventBus>());
             _metadataExtractor = App.ServiceProvider?.GetService<IMetadataExtractor>()
                 ?? AppCompositionRoot.CreateDefaultMetadataExtractor();
             _fileSystemService = App.ServiceProvider?.GetService<IFileSystemService>() ?? DefaultFileSystemService.Instance;
