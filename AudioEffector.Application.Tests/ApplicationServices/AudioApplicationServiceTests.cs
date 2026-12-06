@@ -4,8 +4,8 @@ using System.Threading;
 using System.Threading.Tasks;
 using AudioEffector.Application.ApplicationServices;
 using AudioEffector.Application.Common;
+using AudioEffector.Application.Events;
 using AudioEffector.Domain.Entities;
-using AudioEffector.Domain.Events;
 using AudioEffector.Domain.Repositories;
 using AudioEffector.Domain.Services;
 using AudioEffector.Domain.ValueObjects;
@@ -99,7 +99,7 @@ public sealed class AudioApplicationServiceTests
         Assert.Null(sut.CurrentTrack);
         mockEngine.Verify(e => e.LoadTrackAsync(It.IsAny<Track>(), It.IsAny<CancellationToken>()), Times.Never);
         mockEngine.Verify(e => e.PlayAsync(It.IsAny<CancellationToken>()), Times.Never);
-        mockEventBus.Verify(b => b.PublishAsync(It.IsAny<IDomainEvent>(), It.IsAny<CancellationToken>()), Times.Never);
+        mockEventBus.Verify(b => b.PublishAsync(It.IsAny<IApplicationEvent>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     /// <summary>

@@ -1713,7 +1713,7 @@ public sealed class PlayerControlViewModelTests
 
         // Act 2: トラック切替イベント受信
         int resetBeforeTrackChange = sut.SpectrumAnalyzer.SpectrumResetRevision;
-        await sut.HandleAsync(new AudioEffector.Domain.Events.TrackChangedEvent(
+        await sut.HandleAsync(new AudioEffector.Application.Events.TrackChangedEvent(
             new Track { FilePath = @"C:\Music\next.flac", Title = "Next" },
             TimeSpan.Zero));
 

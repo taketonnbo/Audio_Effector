@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 using AudioEffector.Application.Common;
-using AudioEffector.Domain.Events;
+using AudioEffector.Application.Events;
 using Xunit;
 
 namespace AudioEffector.Application.Tests.Common;
@@ -13,12 +13,12 @@ namespace AudioEffector.Application.Tests.Common;
 /// </summary>
 public sealed class InMemoryEventBusTests
 {
-    private sealed record TestSampleEvent(string Message) : IDomainEvent
+    private sealed record TestSampleEvent(string Message) : IApplicationEvent
     {
         public DateTime OccurredOn { get; } = DateTime.UtcNow;
     }
 
-    private sealed record AnotherSampleEvent(int Value) : IDomainEvent
+    private sealed record AnotherSampleEvent(int Value) : IApplicationEvent
     {
         public DateTime OccurredOn { get; } = DateTime.UtcNow;
     }
