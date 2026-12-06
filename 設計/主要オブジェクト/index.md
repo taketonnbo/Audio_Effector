@@ -142,3 +142,4 @@ classDiagram
 ### 3.2 関連する永続化集約
 - **`TrackTagData`（`AudioEffector.Domain/Entities/TrackTagData.cs` / `TrackTags.json`）**: 音声ファイルのタグ領域を改変せず、`TrackId` ごとに正規化済みカスタムタグ一覧を独立管理する集約です（`SmartTagsView.xaml` で利用）。
 - **`ListeningStatsData`（`AudioEffector.Domain/Entities/ListeningStatsData.cs` / `ListeningStats.json`）**: 楽曲別累計統計（`TrackListeningStat`、直近再生日時 `RecentPlayedAt` を含む）と日時別再生イベント履歴（`TrackPlayEvent`）を一元保持し、`RecentView.xaml` および統計画面（`LibraryStatsView.xaml` / `ListeningStatsView.xaml`）の正本となります。
+- 内部型同期（#866）: Domain 層の全列挙型（AudioOutputMode / DsdOutputMode / McpLaunchMode / ShuffleMode / StatsPeriodFilter / TagMatchMode / RepeatMode / TrackIdentityMatchStage / LrcGenerationMode / LrcOriginType / LyricsSourceType / PlaybackState）を AudioEffector.Domain/Enums/（名前空間 AudioEffector.Domain.Enums）へ 1 ファイル 1 型で集約（主要オブジェクトのドメイン仕様への変更なし）。

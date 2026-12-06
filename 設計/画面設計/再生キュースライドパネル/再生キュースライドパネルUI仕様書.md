@@ -110,3 +110,4 @@
 
 - エンティティ UI 関心事分離同期（#811）: `PlayerControlViewModel.SyncTrackPlayingStates` を共有 `TrackItemViewModel` 経由の再生状態更新へ移行（パネル構成・D&D 操作仕様に変更なし）。
 - 内部型同期（#864）: イベント定義の `AudioEffector.Application.Events`（`IApplicationEvent`）移設に伴い `PlayerControlViewModel` / `NowPlayingViewModel` のイベント参照を更新（UI 仕様への変更なし）。
+- 内部型同期（#866）: PlaybackState / RepeatMode 等の AudioEffector.Domain.Enums 集約に伴い PlayerControlViewModel の参照を更新（UI 仕様への変更なし）。

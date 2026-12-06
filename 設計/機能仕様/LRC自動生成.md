@@ -166,3 +166,4 @@
 - 共通スタイル同期（#750）: `LrcGeneratorView.xaml` の重複ボタンスタイルを `CommonControlStyles.xaml` の共通ボタンスタイル群へ統一。
 - 共通スタイル同期（#751）: LrcGeneratorView.xaml のインライン編集入力欄を StandardTextBoxStyle へ統一。
 - 共通スタイル同期（#752）: `LrcGeneratorView.xaml` のモデル状態バッジを `FormatBadgeBorderStyle`、プレビュー行コンテナを `StandardListBoxItemStyle` へ統一。
+- 内部型同期（#866）: LrcGenerationMode を AudioEffector.Domain.Enums へ集約し、関連サービス・ポート・ViewModel の参照を追従（機能仕様への変更なし）。

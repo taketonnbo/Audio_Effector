@@ -667,6 +667,7 @@
         "AudioEffector.Application/Common/**",
         "AudioEffector.Application/Events/**",
         "AudioEffector.Application/Ports/**",
+        "AudioEffector.Domain/Enums/**",
         "AudioEffector.Domain/ValueObjects/**",
         "AudioEffector.Infrastructure/IO/**",
         "AudioEffector.Infrastructure/Logging/**"
