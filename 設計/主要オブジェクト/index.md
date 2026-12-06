@@ -14,6 +14,9 @@
 | **再生キュー** | PlayQueue | コンテナ / ワークスペース（ランタイム状態） | `PlayQueueSidePanel.xaml`（2層セクション `UserQueue` + `AlbumQueue`、D&D 並び替え・昇格移動、および `PlayHistory` タブ）、`MiniPlayerWindow.xaml`（下部連結キュー）。 | 右側パネルおよび上部バーの現在再生曲表示。 | 複数選択やミニプレイヤー側キュー操作の拡張。 | [04_再生キュー_PlayQueue.md](04_再生キュー_PlayQueue.md) |
 | **エフェクトプリセット** | EqualizerPreset | セカンダリ / 設定 | プリセット選択コンボボックス（`EqualizerViewModel.Presets`）。 | `EqualizerView.xaml`（Sliders / Frequency Curve 2 タブ、10バンド EQ、A/B スロット比較、Bypass、Preamp/AutoGain/Limiter、AutoSwitch、マスター音量）。 | 再生画面と併用しやすいモードレス配置への拡張。 | [05_エフェクトプリセット_EqualizerPreset.md](05_エフェクトプリセット_EqualizerPreset.md) |
 | **接続機器** | Device | セカンダリ / ロケーション | `DeviceSyncView.xaml` のデバイス選択コンボボックス（`DeviceBrowserViewModel.RemovableDrives` / 要素: `MainViewModel.DeviceViewModel`）。 | `DeviceSyncView.xaml` のディレクトリブラウザ（既定フォルダ記憶・容量予測バー・形式変換・`.lrc` 同梱転送・キャンセル対応）および `DeviceManagerDialog.xaml`（`DeviceAlbum` / `DeviceTrack` の一覧・削除・端末→PC 取り込み）。 | 常時接続ドライブの除外設定等の細分化。 | [06_接続機器_Device.md](06_接続機器_Device.md) |
+| **リスニング統計** | TrackListeningStat | プライマリ / 独立集約ルート | `LibraryStatsView.xaml`（期間別 KPI・TOP 10・推移・聴取傾向）、`ListeningStatsView.xaml`（よく聴く曲ランキング）、`RecentView.xaml`（最近再生した曲一覧）。 | 個別楽曲の累計再生回数・累計再生時間・最終再生日時（`ListeningStatsApplicationService.GetTrackStat`）。 | 期間比較・エクスポート機能の検討。 | [07_リスニング統計_TrackListeningStat.md](07_リスニング統計_TrackListeningStat.md) |
+| **アプリ設定** | AppSettings | セカンダリ / 不変設定ルート | — | `SettingsDialog.xaml`（5 つの不変設定 VO：`Playback`, `Equalizer`, `Library`, `DeviceTransfer`, `LrcGeneration` をカテゴリ別セクションで編集。システム運用設定は Application 層 `SystemAppSettings`、UI 設定は Presentation 層 `UiSettings` へ分離）。 | プロファイル切替・設定インポート／エクスポートの検討。 | [08_アプリ設定_AppSettings.md](08_アプリ設定_AppSettings.md) |
+| **歌詞ドキュメント** | LyricsDocument | セカンダリ / 値オブジェクト | — | `LyricsView.xaml`（同期ハイライト・自動スクロール・行クリックシーク・非同期閲覧）および `LrcGeneratorDialog.xaml`（テキスト強制アライメント／音声文字起こし生成・オフセット調整プレビュー）。 | 歌詞編集・マルチ言語訳詞表示の拡張。 | [09_歌詞ドキュメント_LyricsDocument.md](09_歌詞ドキュメント_LyricsDocument.md) |
 
 ---
 
@@ -127,6 +130,31 @@ classDiagram
         +long FileSizeBytes
     }
 
+    class AppSettings {
+        <<record>>
+        +AudioPlaybackSettings Playback
+        +EqualizerSettings Equalizer
+        +LibrarySettings Library
+        +DeviceTransferSettings DeviceTransfer
+        +LrcGenerationSettings LrcGeneration
+    }
+
+    class LyricsDocument {
+        <<ValueObject>>
+        +IReadOnlyList~LyricLine~ Lines
+        +bool IsSynced
+        +LrcOriginType OriginType
+        +TimeSpan Offset
+        +LyricsSourceType SourceType
+    }
+
+    class LyricLine {
+        <<ValueObject>>
+        +int Index
+        +TimeSpan? Timestamp
+        +string Text
+    }
+
     Album "1" *-- "1..*" Track : 内包 (Contains)
     FavoriteTrackEntry "0..1" ..> "1" Track : TrackId 参照 (favorites.json)
     Track "1" *-- "0..*" TagName : カスタムタグ保持 (TrackTags.json 永続化分離)
@@ -140,6 +168,9 @@ classDiagram
     DeviceAlbum "1" *-- "0..*" DeviceTrack : 内包 (Contains)
     DeviceViewModel "0..*" ..> Track : 転送・取り込み
     DeviceViewModel "0..*" ..> Album : 転送・取り込み
+    LyricsDocument "1" *-- "0..*" LyricLine : 歌詞行保持
+    LyricsDocument "0..1" ..> "1" Track : 楽曲の同期/非同期歌詞
+    AppSettings ..> EqualizerPreset : LastUsedEffectPreset / AutoSwitch 参照
 ```
 
 ---
@@ -154,7 +185,9 @@ classDiagram
   - `PlaylistItemViewModel`: `UserPlaylist` をラップし、2×2 分割サムネイル用パス（`ThumbnailTrackPaths` / `Thumbnail1`〜`Thumbnail4`）とメタデータ変更通知を管理します。
   - `DeviceAlbumItemViewModel` / `DeviceTrackItemViewModel`: `DeviceAlbum` / `DeviceTrack` をラップし、`IsSelected` / `IsExpanded` および UI コレクション変更通知を管理します。
 
-### 3.2 関連する永続化集約・値オブジェクト
+### 3.2 関連する永続化集約・値オブジェクト・ReadModel
 - **`TagName`（`AudioEffector.Domain/ValueObjects/TagName.cs`）および `TrackTags.json`**: 音声ファイルのタグ領域を改変せず、`TagName` 値オブジェクト（正規化・大文字小文字非区別等価性）として `Track.Tags` に保持し、永続化辞書は Infrastructure 層 `JsonTagRepository` 内部ストアで `TrackId` 単位に独立管理します（`SmartTagsView.xaml` で利用、#869）。
-- **`TrackListeningStat`（`AudioEffector.Domain/Entities/TrackListeningStat.cs`）および `TrackPlayRecord`（`ValueObjects` / `ListeningStats.json`）**: 楽曲単位の独立集約ルート `TrackListeningStat`（直近再生日時 `RecentPlayedAt` を含む）と不変の再生記録 `TrackPlayRecord` をドメイン中心モデルとし、ファイル丸ごとコンテナは Infrastructure 層 `JsonListeningStatsRepository` 内部ストアへ分離しています（読み取りスナップショットは `ReadModels/ListeningStatsSnapshot.cs`、`RecentView.xaml`・`LibraryStatsView.xaml`・`ListeningStatsView.xaml` で利用、#870）。
-- 内部型同期（#866 / #868 / #871）: Domain 層の全列挙型は `AudioEffector.Domain/Enums/` へ 1 ファイル 1 型で集約し、非 Entity モデル（`TrackPlayRecord` / `StatsDateRange` / `LyricsDocument` / `ShuffleSettings` / `QuickAccessFolderEntry` / `RecentScannedFolderEntry` / `FavoriteTrackEntry` / `RecentTrackEntry` および `AppSettings` 関心事別不変設定 VO 5 種：`AudioPlaybackSettings` / `EqualizerSettings` / `LibrarySettings` / `DeviceTransferSettings` / `LrcGenerationSettings`）は `AudioEffector.Domain/ValueObjects/`、集計読み取りモデル（`LibraryStatsSummary` / `Ranked*Stat` / `ListeningTrendPoint` / `ListeningHabit*` / `LibraryStatsSnapshot` / `TagSummary`）は `AudioEffector.Domain/ReadModels/`、システム運用設定（`SystemAppSettings` / `McpLaunchMode`）は `AudioEffector.Application/Settings/` へ整理済み（主要オブジェクトのドメイン仕様への変更なし）。
+- **`TrackListeningStat`（`AudioEffector.Domain/Entities/TrackListeningStat.cs`）および `TrackPlayRecord`（`ValueObjects` / `ListeningStats.json`）**: 楽曲単位の独立集約ルート `TrackListeningStat`（直近再生日時 `RecentPlayedAt` を含む）と不変の再生記録 `TrackPlayRecord` をドメイン中心モデルとし、ファイル丸ごとコンテナは Infrastructure 層 `JsonListeningStatsRepository` 内部ストアへ分離しています（読み取りスナップショットは `ReadModels/ListeningStatsSnapshot.cs`、`RecentView.xaml`・`LibraryStatsView.xaml`・`ListeningStatsView.xaml` で利用、#870）。詳細は [07_リスニング統計_TrackListeningStat.md](07_リスニング統計_TrackListeningStat.md) を参照してください。
+- **`AppSettings` と 5 つの不変設定 VO（`AudioEffector.Domain/Entities/AppSettings.cs` / `ValueObjects/*Settings.cs`）**: 音楽ドメイン設定を 5 つの不変 `sealed record`（`AudioPlaybackSettings`, `EqualizerSettings`, `LibrarySettings`, `DeviceTransferSettings`, `LrcGenerationSettings`）へ分割して `AppSettings` で束ね、システム運用設定は Application 層 `SystemAppSettings`（`AudioEffector.Application/Settings/`）、UI 外観・レイアウト設定は Presentation 層 `UiSettings`（`AudioEffector/Presentation/Settings/`）へ 3 層分離しています（#815, #871）。詳細は [08_アプリ設定_AppSettings.md](08_アプリ設定_AppSettings.md) を参照してください。
+- **`LyricsDocument` / `LyricLine`（`AudioEffector.Domain/ValueObjects/`）**: 同期／非同期歌詞データと O(log N) 二分探索による現在行特定・シーク位置計算を不変値オブジェクトとしてカプセル化しています（#868）。詳細は [09_歌詞ドキュメント_LyricsDocument.md](09_歌詞ドキュメント_LyricsDocument.md) を参照してください。
+- **ドメイン層 6 ディレクトリ構成（#864〜#871 完了）**: `Entities/`（エンティティおよび設定ルート）、`Enums/`（全ドメイン列挙型を 1 ファイル 1 型で一元管理）、`ValueObjects/`（不変値オブジェクト群）、`ReadModels/`（集計・表示用読み取り専用モデル群）、`Services/`（純粋計算・照合ドメインサービス）、`Repositories/`（集約指向非同期リポジトリ契約）へ整理しています（詳細は [ドメイン層詳細設計書](../詳細設計/アーキテクチャ/ドメイン層詳細設計書.md) を参照）。

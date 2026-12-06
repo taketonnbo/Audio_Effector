@@ -107,6 +107,12 @@
       href: 主要オブジェクト/05_エフェクトプリセット_EqualizerPreset.md
     - name: 06. 接続機器 (Device)
       href: 主要オブジェクト/06_接続機器_Device.md
+    - name: 07. リスニング統計 (TrackListeningStat)
+      href: 主要オブジェクト/07_リスニング統計_TrackListeningStat.md
+    - name: 08. アプリ設定 (AppSettings)
+      href: 主要オブジェクト/08_アプリ設定_AppSettings.md
+    - name: 09. 歌詞ドキュメント (LyricsDocument)
+      href: 主要オブジェクト/09_歌詞ドキュメント_LyricsDocument.md
     - name: インタラクション標準化ガイドライン
       href: 主要オブジェクト/インタラクション標準化ガイドライン.md
 - name: デザインシステム
