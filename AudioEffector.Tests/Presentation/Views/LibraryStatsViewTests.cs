@@ -6,6 +6,7 @@ using System.Windows.Controls;
 using AudioEffector.Application.ApplicationServices;
 using AudioEffector.Application.Common;
 using AudioEffector.Domain.Entities;
+using AudioEffector.Domain.ValueObjects;
 using AudioEffector.Domain.Repositories;
 using AudioEffector.Presentation.ViewModels;
 using AudioEffector.Presentation.Views;
@@ -65,8 +66,8 @@ public sealed class LibraryStatsViewTests
         public System.Threading.Tasks.Task<IReadOnlyList<TrackListeningStat>> GetAllTrackStatsAsync(System.Threading.CancellationToken cancellationToken = default)
             => System.Threading.Tasks.Task.FromResult<IReadOnlyList<TrackListeningStat>>(_data.TrackStats.Select(s => s.Clone()).ToList());
 
-        public System.Threading.Tasks.Task<IReadOnlyList<TrackPlayEvent>> GetPlayEventsAsync(System.Threading.CancellationToken cancellationToken = default)
-            => System.Threading.Tasks.Task.FromResult<IReadOnlyList<TrackPlayEvent>>(_data.PlayEvents.Select(e => e.Clone()).ToList());
+        public System.Threading.Tasks.Task<IReadOnlyList<TrackPlayRecord>> GetPlayEventsAsync(System.Threading.CancellationToken cancellationToken = default)
+            => System.Threading.Tasks.Task.FromResult<IReadOnlyList<TrackPlayRecord>>(_data.PlayEvents.ToList());
 
         public System.Threading.Tasks.Task<ListeningStatsData> GetSnapshotAsync(System.Threading.CancellationToken cancellationToken = default)
             => System.Threading.Tasks.Task.FromResult(_data.Clone());

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using AudioEffector.Domain.Entities;
+using AudioEffector.Domain.ValueObjects;
 using AudioEffector.Domain.Enums;
 using AudioEffector.Infrastructure.Audio;
 using Xunit;
@@ -603,7 +604,8 @@ public sealed class AudioServicePlaylistTests
 
         // Act
         sut.ApplyShuffleSettings(newSettings);
-        newSettings.ArtistAffinity = 1.0; // 呼び出し側の変更が内部へ波及しないこと
+        ShuffleSettings modifiedSettings = newSettings.WithArtistAffinity(1.0); // 呼び出し側の派生変更が内部へ波及しないこと
+        Assert.Equal(1.0, modifiedSettings.ArtistAffinity);
 
         // Assert（Probabilistic モード切替時は SelectNextTrack で AlbumQueue が再構成され、UserQueue は維持されること）
         Assert.Equal(-0.5, sut.ShuffleSettings.ArtistAffinity);
@@ -744,7 +746,7 @@ public sealed class AudioServicePlaylistTests
                     totalListeningDuration: TimeSpan.FromMinutes(9),
                     lastPlayedAt: DateTime.UtcNow),
             ],
-            Array.Empty<TrackPlayEvent>());
+            Array.Empty<TrackPlayRecord>());
         var statsRepo = new StubListeningStatsRepository(statsData);
         using var sut = new AudioService(
             shuffleOrderGenerator: capturingGenerator,
@@ -852,7 +854,7 @@ public sealed class AudioServicePlaylistTests
                     totalListeningDuration: TimeSpan.FromMinutes(120),
                     lastPlayedAt: DateTime.UtcNow),
             ],
-            Array.Empty<TrackPlayEvent>()));
+            Array.Empty<TrackPlayRecord>()));
 
         using var sut = new AudioService(
             settingsService: settingsService,
@@ -921,8 +923,8 @@ public sealed class AudioServicePlaylistTests
         public Task<IReadOnlyList<TrackListeningStat>> GetAllTrackStatsAsync(CancellationToken cancellationToken = default)
             => Task.FromResult<IReadOnlyList<TrackListeningStat>>(_data.TrackStats.Select(s => s.Clone()).ToList());
 
-        public Task<IReadOnlyList<TrackPlayEvent>> GetPlayEventsAsync(CancellationToken cancellationToken = default)
-            => Task.FromResult<IReadOnlyList<TrackPlayEvent>>(_data.PlayEvents.Select(e => e.Clone()).ToList());
+        public Task<IReadOnlyList<TrackPlayRecord>> GetPlayEventsAsync(CancellationToken cancellationToken = default)
+            => Task.FromResult<IReadOnlyList<TrackPlayRecord>>(_data.PlayEvents.ToList());
 
         public Task<ListeningStatsData> GetSnapshotAsync(CancellationToken cancellationToken = default)
             => Task.FromResult(_data.Clone());

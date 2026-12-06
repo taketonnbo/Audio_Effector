@@ -1,6 +1,6 @@
 using System;
-using AudioEffector.Domain.Entities;
 using AudioEffector.Domain.Enums;
+using AudioEffector.Domain.ValueObjects;
 using Xunit;
 
 namespace AudioEffector.Domain.Tests.Entities;
@@ -43,14 +43,14 @@ public sealed class ShuffleSettingsTests
     [InlineData(double.NegativeInfinity, 0.0)]
     public void パラメータプロパティ_境界値および異常値代入時_安全に正規化されること(double input, double expected)
     {
-        // Arrange
-        var sut = new ShuffleSettings();
-
-        // Act
-        sut.ArtistAffinity = input;
-        sut.AlbumAffinity = input;
-        sut.YearAffinity = input;
-        sut.PlayCountBalance = input;
+        // Arrange & Act
+        var sut = new ShuffleSettings
+        {
+            ArtistAffinity = input,
+            AlbumAffinity = input,
+            YearAffinity = input,
+            PlayCountBalance = input,
+        };
 
         // Assert
         Assert.Equal(expected, sut.ArtistAffinity);
@@ -73,20 +73,21 @@ public sealed class ShuffleSettingsTests
     public void Mode_未定義の列挙値代入時_FullCycleへフォールバックすること()
     {
         // Arrange
-        var sut = new ShuffleSettings { Mode = ShuffleMode.Probabilistic };
+        var initial = new ShuffleSettings { Mode = ShuffleMode.Probabilistic };
 
         // Act
-        sut.Mode = (ShuffleMode)999;
+        ShuffleSettings sut = initial.WithMode((ShuffleMode)999);
 
         // Assert
         Assert.Equal(ShuffleMode.FullCycle, sut.Mode);
+        Assert.Equal(ShuffleMode.Probabilistic, initial.Mode);
     }
 
     /// <summary>
-    /// Clone で複製したインスタンスは元と等価であり、変更しても元インスタンスへ影響しないことを検証します。
+    /// With 系メソッドで更新したインスタンスは元インスタンスを変更せず、等価性判定が正しく機能することを検証します。
     /// </summary>
     [Fact]
-    public void Clone_複製後に片方を変更した場合_元インスタンスへ影響せず等価性判定が正しく機能すること()
+    public void With更新メソッド_一部パラメータを変更した場合_元インスタンスへ影響せず等価性判定が正しく機能すること()
     {
         // Arrange
         var sut = new ShuffleSettings
@@ -99,36 +100,26 @@ public sealed class ShuffleSettingsTests
         };
 
         // Act
-        ShuffleSettings cloned = sut.Clone();
+        var same = new ShuffleSettings(ShuffleMode.Probabilistic, -0.75, 0.25, 0.5, -0.5);
+        ShuffleSettings updated = sut.WithArtistAffinity(1.0);
 
         // Assert
         Assert.False(sut.IsDefault);
-        Assert.Equal(sut, cloned);
-        Assert.Equal(sut.GetHashCode(), cloned.GetHashCode());
-
-        cloned.ArtistAffinity = 1.0;
+        Assert.Equal(sut, same);
+        Assert.Equal(sut.GetHashCode(), same.GetHashCode());
         Assert.Equal(-0.75, sut.ArtistAffinity);
-        Assert.NotEqual(sut, cloned);
+        Assert.Equal(1.0, updated.ArtistAffinity);
+        Assert.NotEqual(sut, updated);
     }
 
     /// <summary>
-    /// ResetToDefaults を呼び出した場合、すべての設定値が既定値へ戻ることを検証します。
+    /// ShuffleSettings.Default が既定値（一巡保証・全パラメータ 0.0）を表すことを検証します。
     /// </summary>
     [Fact]
-    public void ResetToDefaults_カスタマイズ設定後に呼び出した場合_既定値へ戻ること()
+    public void Default_既定静的インスタンス参照時_一巡保証かつ全パラメータ0であること()
     {
-        // Arrange
-        var sut = new ShuffleSettings
-        {
-            Mode = ShuffleMode.Probabilistic,
-            ArtistAffinity = -0.8,
-            AlbumAffinity = 0.6,
-            YearAffinity = -0.4,
-            PlayCountBalance = 0.9,
-        };
-
         // Act
-        sut.ResetToDefaults();
+        ShuffleSettings sut = ShuffleSettings.Default;
 
         // Assert
         Assert.True(sut.IsDefault);

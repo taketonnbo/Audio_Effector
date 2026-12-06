@@ -61,8 +61,8 @@ public sealed class LibraryStatsViewModelTests
         public Task<IReadOnlyList<TrackListeningStat>> GetAllTrackStatsAsync(CancellationToken cancellationToken = default)
             => Task.FromResult<IReadOnlyList<TrackListeningStat>>(_data.TrackStats.Select(s => s.Clone()).ToList());
 
-        public Task<IReadOnlyList<TrackPlayEvent>> GetPlayEventsAsync(CancellationToken cancellationToken = default)
-            => Task.FromResult<IReadOnlyList<TrackPlayEvent>>(_data.PlayEvents.Select(e => e.Clone()).ToList());
+        public Task<IReadOnlyList<TrackPlayRecord>> GetPlayEventsAsync(CancellationToken cancellationToken = default)
+            => Task.FromResult<IReadOnlyList<TrackPlayRecord>>(_data.PlayEvents.ToList());
 
         public Task<ListeningStatsData> GetSnapshotAsync(CancellationToken cancellationToken = default)
             => Task.FromResult(_data.Clone());
@@ -150,9 +150,9 @@ public sealed class LibraryStatsViewModelTests
         var data = new ListeningStatsData(
             Array.Empty<TrackListeningStat>(),
             [
-                TrackPlayEvent.FromTrack(t1, new DateTime(2026, 5, 12, 21, 0, 0)),
-                TrackPlayEvent.FromTrack(t1, new DateTime(2026, 5, 13, 21, 30, 0)),
-                TrackPlayEvent.FromTrack(t2, new DateTime(2025, 10, 5, 9, 0, 0)),
+                TrackPlayRecord.FromTrack(t1, new DateTime(2026, 5, 12, 21, 0, 0)),
+                TrackPlayRecord.FromTrack(t1, new DateTime(2026, 5, 13, 21, 30, 0)),
+                TrackPlayRecord.FromTrack(t2, new DateTime(2025, 10, 5, 9, 0, 0)),
             ]);
 
         var repo = new InMemoryListeningStatsRepository(data);
@@ -205,9 +205,9 @@ public sealed class LibraryStatsViewModelTests
         var data = new ListeningStatsData(
             Array.Empty<TrackListeningStat>(),
             [
-                TrackPlayEvent.FromTrack(t1, now.AddHours(-3)),
-                TrackPlayEvent.FromTrack(t1, now.AddHours(-2)),
-                TrackPlayEvent.FromTrack(t2, now.AddHours(-1)),
+                TrackPlayRecord.FromTrack(t1, now.AddHours(-3)),
+                TrackPlayRecord.FromTrack(t1, now.AddHours(-2)),
+                TrackPlayRecord.FromTrack(t2, now.AddHours(-1)),
             ]);
 
         var repo = new InMemoryListeningStatsRepository(data);
@@ -282,7 +282,7 @@ public sealed class LibraryStatsViewModelTests
 
         var data = new ListeningStatsData(
             Array.Empty<TrackListeningStat>(),
-            [TrackPlayEvent.FromTrack(t1, now.AddHours(-1))]);
+            [TrackPlayRecord.FromTrack(t1, now.AddHours(-1))]);
 
         var repo = new InMemoryListeningStatsRepository(data);
         var audioMock = new Mock<IAudioService>();
@@ -415,8 +415,8 @@ public sealed class LibraryStatsViewModelTests
         var mixedData = new ListeningStatsData(
             Array.Empty<TrackListeningStat>(),
             [
-                TrackPlayEvent.FromTrack(existingTrack, now.AddHours(-2)),
-                TrackPlayEvent.FromTrack(removedTrack, now.AddHours(-1)),
+                TrackPlayRecord.FromTrack(existingTrack, now.AddHours(-2)),
+                TrackPlayRecord.FromTrack(removedTrack, now.AddHours(-1)),
             ]);
 
         var audioMock = new Mock<IAudioService>();
@@ -474,7 +474,7 @@ public sealed class LibraryStatsViewModelTests
 
         var data = new ListeningStatsData(
             Array.Empty<TrackListeningStat>(),
-            [TrackPlayEvent.FromTrack(deletedArtistBTrack, now.AddHours(-1))]);
+            [TrackPlayRecord.FromTrack(deletedArtistBTrack, now.AddHours(-1))]);
 
         var repo = new InMemoryListeningStatsRepository(data);
         var audioMock = new Mock<IAudioService>();
@@ -521,8 +521,8 @@ public sealed class LibraryStatsViewModelTests
         var data = new ListeningStatsData(
             Array.Empty<TrackListeningStat>(),
             [
-                TrackPlayEvent.FromTrack(t1, new DateTime(2026, 5, 1, 21, 0, 0)),
-                TrackPlayEvent.FromTrack(t2, new DateTime(2026, 5, 10, 9, 0, 0)),
+                TrackPlayRecord.FromTrack(t1, new DateTime(2026, 5, 1, 21, 0, 0)),
+                TrackPlayRecord.FromTrack(t2, new DateTime(2026, 5, 10, 9, 0, 0)),
             ]);
 
         var repo = new InMemoryListeningStatsRepository(data);
@@ -584,7 +584,7 @@ public sealed class LibraryStatsViewModelTests
 
         var data = new ListeningStatsData(
             Array.Empty<TrackListeningStat>(),
-            [TrackPlayEvent.FromTrack(t1, now.AddHours(-1))]);
+            [TrackPlayRecord.FromTrack(t1, now.AddHours(-1))]);
 
         var repo = new InMemoryListeningStatsRepository(data);
         var audioMock = new Mock<IAudioService>();
@@ -645,7 +645,7 @@ public sealed class LibraryStatsViewModelTests
         Track t1 = CreateTrack("Lazy Stat Track", "Artist 1", "Album 1", @"C:\music\lazy_stat.mp3");
         var data = new ListeningStatsData(
             Array.Empty<TrackListeningStat>(),
-            [TrackPlayEvent.FromTrack(t1, now.AddMinutes(-10))]);
+            [TrackPlayRecord.FromTrack(t1, now.AddMinutes(-10))]);
         var repo = new InMemoryListeningStatsRepository(data);
         var audioMock = new Mock<IAudioService>();
         var (libraryVm, playlistVm, _) = CreateLibraryAndPlaylist(audioMock.Object, [t1]);
@@ -686,7 +686,7 @@ public sealed class LibraryStatsViewModelTests
         Track missingTrack = CreateTrack("Missing Song", "Artist X", "Album X", @"C:\music\missing.mp3");
         var data = new ListeningStatsData(
             Array.Empty<TrackListeningStat>(),
-            [TrackPlayEvent.FromTrack(t1, now.AddMinutes(-10))]);
+            [TrackPlayRecord.FromTrack(t1, now.AddMinutes(-10))]);
         var repo = new InMemoryListeningStatsRepository(data);
         var audioMock = new Mock<IAudioService>();
         var (libraryVm, playlistVm, _) = CreateLibraryAndPlaylist(audioMock.Object, [t1]);
@@ -734,7 +734,7 @@ public sealed class LibraryStatsViewModelTests
         Track t1 = CreateTrack("Top Song 1", "Artist 1", "Album 1", @"C:\music\top1.mp3");
         var data = new ListeningStatsData(
             Array.Empty<TrackListeningStat>(),
-            [TrackPlayEvent.FromTrack(t1, now.AddMinutes(-10))]);
+            [TrackPlayRecord.FromTrack(t1, now.AddMinutes(-10))]);
         var repo = new InMemoryListeningStatsRepository(data);
         var audioMock = new Mock<IAudioService>();
         var (libraryVm, playlistVm, _) = CreateLibraryAndPlaylist(audioMock.Object, [t1]);
@@ -794,10 +794,10 @@ public sealed class LibraryStatsViewModelTests
             Array.Empty<TrackListeningStat>(),
             [
                 // 土曜 21時台に 2 回
-                TrackPlayEvent.FromTrack(t1, new DateTime(2026, 5, 16, 21, 5, 0)),
-                TrackPlayEvent.FromTrack(t1, new DateTime(2026, 5, 16, 21, 30, 0)),
+                TrackPlayRecord.FromTrack(t1, new DateTime(2026, 5, 16, 21, 5, 0)),
+                TrackPlayRecord.FromTrack(t1, new DateTime(2026, 5, 16, 21, 30, 0)),
                 // 水曜 9時台に 1 回
-                TrackPlayEvent.FromTrack(t2, new DateTime(2026, 5, 13, 9, 10, 0)),
+                TrackPlayRecord.FromTrack(t2, new DateTime(2026, 5, 13, 9, 10, 0)),
             ]);
 
         var repo = new InMemoryListeningStatsRepository(data);

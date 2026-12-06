@@ -8,6 +8,7 @@ using AudioEffector.Application.ApplicationServices;
 using AudioEffector.Application.Common;
 using AudioEffector.Domain.Entities;
 using AudioEffector.Domain.Repositories;
+using AudioEffector.Domain.ValueObjects;
 using AudioEffector.Infrastructure.Library;
 using AudioEffector.Presentation.Services;
 using AudioEffector.Presentation.ViewModels;
@@ -410,8 +411,8 @@ public sealed class FolderViewModelTests : IDisposable
 
         _settings.QuickAccessFolders = new()
         {
-            new QuickAccessFolderEntry { Name = "ジャズ", Path = existingDir },
-            new QuickAccessFolderEntry { Name = "削除済み", Path = missingDir },
+            new QuickAccessFolderEntry("ジャズ", FolderPath.FromNullable(existingDir)),
+            new QuickAccessFolderEntry("削除済み", FolderPath.FromNullable(missingDir)),
         };
 
         string? scannedPath = null;
@@ -529,11 +530,11 @@ public sealed class FolderViewModelTests : IDisposable
                 _settings.LastLibraryPath = _tempDir;
                 _settings.QuickAccessFolders = new()
                 {
-                    new QuickAccessFolderEntry { Name = "ハイレゾ", Path = _tempDir },
+                    new QuickAccessFolderEntry("ハイレゾ", FolderPath.FromNullable(_tempDir)),
                 };
                 _settings.RecentScannedFolders = new()
                 {
-                    new RecentScannedFolderEntry { Path = _tempDir, LastScannedAtUtc = DateTime.UtcNow },
+                    new RecentScannedFolderEntry(FolderPath.FromNullable(_tempDir), DateTime.UtcNow),
                 };
 
                 using var sut = new FolderViewModel(_settingsServiceMock.Object, _ => { });
@@ -586,7 +587,7 @@ public sealed class FolderViewModelTests : IDisposable
         // Arrange
         _settings.RecentScannedFolders = new()
         {
-            new RecentScannedFolderEntry { Path = _tempDir, LastScannedAtUtc = DateTime.UtcNow },
+            new RecentScannedFolderEntry(FolderPath.FromNullable(_tempDir), DateTime.UtcNow),
         };
         var dialogMock = new Mock<IDialogService>();
         dialogMock
@@ -621,7 +622,7 @@ public sealed class FolderViewModelTests : IDisposable
         // Arrange
         _settings.QuickAccessFolders = new()
         {
-            new QuickAccessFolderEntry { Name = "元の名前", Path = _tempDir },
+            new QuickAccessFolderEntry("元の名前", FolderPath.FromNullable(_tempDir)),
         };
         using var sut = new FolderViewModel(
             _settingsServiceMock.Object,
@@ -680,11 +681,11 @@ public sealed class FolderViewModelTests : IDisposable
         _settings.LastLibraryPath = _tempDir;
         _settings.QuickAccessFolders = new()
         {
-            new QuickAccessFolderEntry { Name = "テスト", Path = _tempDir },
+            new QuickAccessFolderEntry("テスト", FolderPath.FromNullable(_tempDir)),
         };
         _settings.RecentScannedFolders = new()
         {
-            new RecentScannedFolderEntry { Path = _tempDir, LastScannedAtUtc = DateTime.UtcNow },
+            new RecentScannedFolderEntry(FolderPath.FromNullable(_tempDir), DateTime.UtcNow),
         };
 
         using var enteredLoadGate = new ManualResetEventSlim(false);

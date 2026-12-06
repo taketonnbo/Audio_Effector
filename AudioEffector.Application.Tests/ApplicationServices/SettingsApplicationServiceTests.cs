@@ -9,6 +9,7 @@ using AudioEffector.Application.ApplicationServices;
 using AudioEffector.Application.Common;
 using AudioEffector.Domain.Entities;
 using AudioEffector.Domain.Repositories;
+using AudioEffector.Domain.ValueObjects;
 using Moq;
 using Xunit;
 
@@ -581,17 +582,17 @@ public sealed class SettingsApplicationServiceTests
             {
                 s.QuickAccessFolders = new()
                 {
-                    new QuickAccessFolderEntry { Name = "お気に入りFLAC", Path = @"D:\FLAC" },
+                    new QuickAccessFolderEntry("お気に入りFLAC", FolderPath.Create(@"D:\FLAC")),
                 };
                 s.RecentScannedFolders = new()
                 {
-                    new RecentScannedFolderEntry { Path = @"D:\FLAC", LastScannedAtUtc = scannedAt },
+                    new RecentScannedFolderEntry(FolderPath.Create(@"D:\FLAC"), scannedAt),
                 };
             });
 
             // キャッシュから返却されたインスタンスを破壊しても内部キャッシュへ波及しないことを確認
             AppSettings cachedCopy = sut.LoadSettings();
-            cachedCopy.QuickAccessFolders[0].Name = "書き換え";
+            cachedCopy.QuickAccessFolders[0] = cachedCopy.QuickAccessFolders[0] with { Name = "書き換え" };
             cachedCopy.RecentScannedFolders.Clear();
 
             AppSettings secondCachedCopy = sut.LoadSettings();
@@ -607,13 +608,14 @@ public sealed class SettingsApplicationServiceTests
 
             Assert.Single(persisted.QuickAccessFolders);
             Assert.Equal("お気に入りFLAC", persisted.QuickAccessFolders[0].Name);
-            Assert.Equal(@"D:\FLAC", persisted.QuickAccessFolders[0].Path);
+            Assert.Equal(FolderPath.Create(@"D:\FLAC"), persisted.QuickAccessFolders[0].Path);
             Assert.Single(persisted.RecentScannedFolders);
-            Assert.Equal(@"D:\FLAC", persisted.RecentScannedFolders[0].Path);
+            Assert.Equal(FolderPath.Create(@"D:\FLAC"), persisted.RecentScannedFolders[0].Path);
             Assert.Equal(scannedAt, persisted.RecentScannedFolders[0].LastScannedAtUtc);
 
-            // 計算プロパティ（DisplayName / FormattedLastScannedAt）が JSON へ出力されないことを確認
+            // 既存の JSON 文字列形式互換（Path がオブジェクトではなく文字列として出力されること）および計算プロパティ非出力を確認
             string rawSettingsJson = File.ReadAllText(Path.Combine(tempDir, "settings.json"));
+            Assert.Contains("\"Path\": \"D:\\\\FLAC\"", rawSettingsJson, StringComparison.Ordinal);
             Assert.DoesNotContain("\"DisplayName\"", rawSettingsJson, StringComparison.Ordinal);
             Assert.DoesNotContain("\"FormattedLastScannedAt\"", rawSettingsJson, StringComparison.Ordinal);
         }

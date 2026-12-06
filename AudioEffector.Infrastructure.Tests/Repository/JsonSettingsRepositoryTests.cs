@@ -397,7 +397,7 @@ public sealed class JsonSettingsRepositoryTests : IDisposable
 
         var settingsToSave = new AudioEffector.Domain.Entities.AppSettings
         {
-            ShuffleSettings = new AudioEffector.Domain.Entities.ShuffleSettings
+            ShuffleSettings = new AudioEffector.Domain.ValueObjects.ShuffleSettings
             {
                 Mode = AudioEffector.Domain.Enums.ShuffleMode.Probabilistic,
                 ArtistAffinity = -0.6,

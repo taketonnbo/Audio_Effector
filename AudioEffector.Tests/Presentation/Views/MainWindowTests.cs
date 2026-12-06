@@ -13,6 +13,7 @@ using AudioEffector.Application.Ports;
 using AudioEffector.Domain.Entities;
 using AudioEffector.Domain.Repositories;
 using AudioEffector.Domain.Services;
+using AudioEffector.Domain.ValueObjects;
 using AudioEffector.Infrastructure.Audio;
 using AudioEffector.Infrastructure.Library;
 using AudioEffector.Presentation.Services;

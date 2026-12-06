@@ -235,4 +235,52 @@ public sealed class JsonListeningStatsRepositoryTests : IDisposable
         Assert.Equal(totalWrites, stat!.PlayCount);
         Assert.Equal(totalWrites, events.Count);
     }
+
+    /// <summary>
+    /// 既存の PlayEvents キーを持つ ListeningStats.json を TrackPlayRecord として後方互換読み込みでき、
+    /// 再保存後も PlayEvents キー名が維持されることを検証します。
+    /// </summary>
+    [Fact]
+    public async Task GetPlayEventsAsync_既存PlayEvents形式JSONを読み込みTrackPlayRecordとして復元し再保存互換を維持すること()
+    {
+        // Arrange
+        string statsPath = Path.Combine(_tempDir, "legacy_playevents.json");
+        var trackId = AudioEffector.Domain.ValueObjects.TrackId.New();
+        var playedAt = new DateTime(2026, 12, 1, 20, 15, 0);
+        string legacyJson = $$"""
+        {
+          "SchemaVersion": 1,
+          "TrackStats": [
+            {
+              "TrackId": "{{trackId.Value}}",
+              "PlayCount": 1,
+              "TotalListeningSeconds": 215.5,
+              "LastPlayedAt": "2026-12-01T20:15:00",
+              "RecentPlayedAt": "2026-12-01T20:15:00"
+            }
+          ],
+          "PlayEvents": [
+            {
+              "PlayedAt": "2026-12-01T20:15:00",
+              "TrackId": "{{trackId.Value}}",
+              "PlayedDurationSeconds": 215.5
+            }
+          ]
+        }
+        """;
+        await File.WriteAllTextAsync(statsPath, legacyJson);
+
+        var sut = new JsonListeningStatsRepository(statsPath);
+
+        // Act
+        var records = await sut.GetPlayEventsAsync();
+        await sut.RecordPlaybackAsync(trackId, playedAt.AddMinutes(5), TimeSpan.FromSeconds(180));
+        string savedJson = await File.ReadAllTextAsync(statsPath);
+
+        // Assert
+        Assert.Single(records);
+        Assert.Equal(new AudioEffector.Domain.ValueObjects.TrackPlayRecord(playedAt, trackId, TimeSpan.FromSeconds(215.5)), records[0]);
+        Assert.Contains("\"PlayEvents\"", savedJson, StringComparison.Ordinal);
+        Assert.Contains("\"PlayedDurationSeconds\"", savedJson, StringComparison.Ordinal);
+    }
 }
