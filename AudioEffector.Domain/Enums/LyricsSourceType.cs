@@ -1,4 +1,4 @@
-﻿namespace AudioEffector.Domain.ValueObjects;
+namespace AudioEffector.Domain.Enums;
 
 /// <summary>
 /// 歌詞データの取得元ソース種別を表します

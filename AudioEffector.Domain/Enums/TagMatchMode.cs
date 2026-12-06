@@ -1,4 +1,4 @@
-namespace AudioEffector.Domain.Entities;
+namespace AudioEffector.Domain.Enums;
 
 /// <summary>
 /// スマートミックス生成時の複数タグに対する一致判定モードを表します
