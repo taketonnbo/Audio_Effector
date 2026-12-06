@@ -651,4 +651,54 @@ public sealed class PlaylistApplicationServiceTests
         Assert.Null(actual);
         mockEventBus.Verify(b => b.PublishAsync(It.IsAny<PlaylistUpdatedEvent>(), It.IsAny<CancellationToken>()), Times.Never);
     }
+
+    /// <summary>
+    /// SearchPlaylistsAsync で IncludeTracks=true を指定した場合に TracksByPlaylistId が一括解決されることを検証します。
+    /// </summary>
+    [Fact]
+    public async Task SearchPlaylistsAsync_IncludeTracks有効時_収録トラック一覧が解決されること()
+    {
+        // Arrange
+        var t1 = new Track(TrackId.New(), AudioPath.Create(@"C:\Music\s1.flac"), title: "S1", artist: "A", album: "Al", duration: TimeSpan.FromSeconds(180));
+        var p1 = new UserPlaylist(PlaylistId.New(), "Jazz List", [t1.Id]);
+
+        var mockPlaylistRepo = new Mock<IPlaylistRepository>();
+        mockPlaylistRepo.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>())).ReturnsAsync([p1]);
+        var mockTrackRepo = new Mock<ITrackRepository>();
+        mockTrackRepo.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>())).ReturnsAsync([t1]);
+
+        var sut = new PlaylistApplicationService(mockPlaylistRepo.Object, mockTrackRepo.Object, new Mock<IEventBus>().Object);
+
+        // Act
+        PlaylistSearchResult result = await sut.SearchPlaylistsAsync(new PlaylistSearchQuery(IncludeTracks: true));
+
+        // Assert
+        Assert.NotNull(result.TracksByPlaylistId);
+        Assert.True(result.TracksByPlaylistId!.TryGetValue(p1.Id, out IReadOnlyList<Track>? tracks));
+        Assert.Equal([t1.Id], tracks!.Select(t => t.Id).ToArray());
+    }
+
+    /// <summary>
+    /// GetPlaylistTracksAsync へ既に取得済みの UserPlaylist を渡した場合、リポジトリ再読込なしで収録トラックを解決することを検証します。
+    /// </summary>
+    [Fact]
+    public async Task GetPlaylistTracksAsync_既取得Playlist指定時_リポジトリ再読込せずトラック詳細を解決すること()
+    {
+        // Arrange
+        var t1 = new Track(TrackId.New(), AudioPath.Create(@"C:\Music\d1.flac"), title: "D1", artist: "A", album: "Al", duration: TimeSpan.FromSeconds(180));
+        var playlist = new UserPlaylist(PlaylistId.New(), "Direct", [t1.Id]);
+
+        var mockPlaylistRepo = new Mock<IPlaylistRepository>();
+        var mockTrackRepo = new Mock<ITrackRepository>();
+        mockTrackRepo.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>())).ReturnsAsync([t1]);
+
+        var sut = new PlaylistApplicationService(mockPlaylistRepo.Object, mockTrackRepo.Object, new Mock<IEventBus>().Object);
+
+        // Act
+        IReadOnlyList<Track> resolved = await sut.GetPlaylistTracksAsync(playlist.Id, playlist);
+
+        // Assert
+        Assert.Equal([t1.Id], resolved.Select(t => t.Id).ToArray());
+        mockPlaylistRepo.Verify(r => r.GetByIdAsync(It.IsAny<PlaylistId>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
 }

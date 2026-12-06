@@ -303,7 +303,7 @@ public sealed class AudioEffectorResourcesTests : IDisposable
         await _trackRepository.SaveRangeAsync([track1, track2]);
 
         _smartTagsService.AddTagToTracks([track1.Id, track2.Id], "#Chill");
-        _smartTagsService.AddTagToTrack(track1.Id, "#夜作業");
+        _smartTagsService.AddTagToTracks([track1.Id], "#夜作業");
 
         AudioEffectorResources sut = CreateSut();
 

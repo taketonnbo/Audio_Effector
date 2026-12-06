@@ -207,9 +207,9 @@ public sealed class PlaylistViewModelTests
             {
                 var editService = new PlaylistApplicationService(editPlaylistRepo, editTrackRepo, new InMemoryEventBus());
                 UserPlaylist loaded = Assert.Single(await editService.GetAllPlaylistsAsync());
-                IReadOnlyList<Track> added = PlaylistApplicationService.AddTracksPreservingOrder(loaded, [trackB]);
+                IReadOnlyList<Track> added = PlaylistTrackOperationHelper.AddTracksPreservingOrder(loaded, [trackB]);
                 Assert.Single(added);
-                await editService.SavePlaylistAsync(loaded);
+                await editPlaylistRepo.SaveAsync(loaded);
             }
 
             // Act 2: X を同じ ID で再登録し、別リポジトリから WPF と MCP の両方で曲順を確認
@@ -230,7 +230,7 @@ public sealed class PlaylistViewModelTests
                 sut.LoadPlaylists();
                 UserPlaylist reloaded = Assert.Single(sut.UserPlaylists);
                 await sut.SelectPlaylistAsync(reloaded);
-                IReadOnlyList<Track> mcpResolved = await playlistService.ResolvePlaylistTracksAsync(reloaded);
+                IReadOnlyList<Track> mcpResolved = await playlistService.GetPlaylistTracksAsync(reloaded.Id, reloaded);
 
                 // Assert 1: WPF・MCP ともに [A, X, B] で完全一致
                 Assert.Equal([trackA.Id, trackX.Id, trackB.Id], sut.PlaylistTracks.Select(t => t.Id).ToArray());
@@ -243,8 +243,8 @@ public sealed class PlaylistViewModelTests
             {
                 var deleteService = new PlaylistApplicationService(deletePlaylistRepo, deleteTrackRepo, new InMemoryEventBus());
                 UserPlaylist loadedForDelete = Assert.Single(await deleteService.GetAllPlaylistsAsync());
-                Assert.True(PlaylistApplicationService.RemoveTrackPreservingUnresolved(loadedForDelete, trackA));
-                await deleteService.SavePlaylistAsync(loadedForDelete);
+                Assert.True(PlaylistTrackOperationHelper.RemoveTrackPreservingUnresolved(loadedForDelete, trackA));
+                await deletePlaylistRepo.SaveAsync(loadedForDelete);
             }
 
             using (var finalTrackRepo = new JsonTrackRepository(tracksPath))
@@ -259,7 +259,7 @@ public sealed class PlaylistViewModelTests
                 sut.LoadPlaylists();
                 UserPlaylist finalPlaylist = Assert.Single(sut.UserPlaylists);
                 await sut.SelectPlaylistAsync(finalPlaylist);
-                IReadOnlyList<Track> finalMcpResolved = await playlistService.ResolvePlaylistTracksAsync(finalPlaylist);
+                IReadOnlyList<Track> finalMcpResolved = await playlistService.GetPlaylistTracksAsync(finalPlaylist.Id, finalPlaylist);
 
                 // Assert 2: 削除後も WPF・MCP ともに [X, B] で完全一致
                 Assert.Equal([trackX.Id, trackB.Id], sut.PlaylistTracks.Select(t => t.Id).ToArray());
@@ -489,15 +489,21 @@ public sealed class PlaylistViewModelTests
     {
         // Arrange
         var dialogService = new FakeDialogService { ConfirmationResult = confirmed };
-        var repoMock = new Mock<IPlaylistRepository>();
-        repoMock.Setup(r => r.SaveAsync(It.IsAny<UserPlaylist>(), It.IsAny<CancellationToken>()))
-            .Returns(Task.CompletedTask);
-        var service = new PlaylistApplicationService(repoMock.Object, _trackRepoMock.Object, _eventBus);
-        using var sut = new PlaylistViewModel(service, _libraryAppService, _audioServiceMock.Object, _eventBus, dialogService);
-
         var track = new Track { Title = "Track X", FilePath = @"C:\Music\x.mp3" };
         var playlist = new UserPlaylist(PlaylistId.New(), "My List");
         playlist.ReplaceTracks([track.Id]);
+        var repoMock = new Mock<IPlaylistRepository>();
+        repoMock.Setup(r => r.SaveAsync(It.IsAny<UserPlaylist>(), It.IsAny<CancellationToken>()))
+            .Returns(Task.CompletedTask);
+        repoMock.Setup(r => r.UpdateAsync(playlist.Id, It.IsAny<Func<UserPlaylist, bool>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((PlaylistId _, Func<UserPlaylist, bool> update, CancellationToken _) =>
+            {
+                update(playlist);
+                return playlist;
+            });
+        var service = new PlaylistApplicationService(repoMock.Object, _trackRepoMock.Object, _eventBus);
+        using var sut = new PlaylistViewModel(service, _libraryAppService, _audioServiceMock.Object, _eventBus, dialogService);
+
         await sut.SelectPlaylistAsync(playlist);
         sut.PlaylistTracks.Clear();
         sut.PlaylistTracks.Add(track);
@@ -582,10 +588,34 @@ public sealed class PlaylistViewModelTests
         // Arrange
         var dialogService = new FakeDialogService { ConfirmationResult = true };
         using var toastService = new FakeToastService();
+        var storedPlaylists = new List<UserPlaylist>();
         var repoMock = new Mock<IPlaylistRepository>();
-        repoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>())).ReturnsAsync(Array.Empty<UserPlaylist>());
-        repoMock.Setup(r => r.SaveAsync(It.IsAny<UserPlaylist>(), It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
-        repoMock.Setup(r => r.DeleteAsync(It.IsAny<PlaylistId>(), It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
+        repoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() => storedPlaylists.ToList());
+        repoMock.Setup(r => r.SaveAsync(It.IsAny<UserPlaylist>(), It.IsAny<CancellationToken>()))
+            .Callback<UserPlaylist, CancellationToken>((pl, _) => storedPlaylists.Add(pl))
+            .Returns(Task.CompletedTask);
+        repoMock.Setup(r => r.UpdateAsync(It.IsAny<PlaylistId>(), It.IsAny<Func<UserPlaylist, bool>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((PlaylistId id, Func<UserPlaylist, bool> update, CancellationToken _) =>
+            {
+                var target = storedPlaylists.FirstOrDefault(p => p.Id == id);
+                if (target is not null)
+                {
+                    update(target);
+                }
+
+                return target;
+            });
+        repoMock.Setup(r => r.DeleteAndReturnAsync(It.IsAny<PlaylistId>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((PlaylistId id, CancellationToken _) =>
+            {
+                var target = storedPlaylists.FirstOrDefault(p => p.Id == id);
+                if (target is not null)
+                {
+                    storedPlaylists.Remove(target);
+                }
+
+                return target;
+            });
         var service = new PlaylistApplicationService(repoMock.Object, _trackRepoMock.Object, _eventBus);
         using var sut = new PlaylistViewModel(service, _libraryAppService, _audioServiceMock.Object, _eventBus, dialogService, toastService);
 
@@ -661,9 +691,23 @@ public sealed class PlaylistViewModelTests
     {
         // Arrange
         var dialogService = new FakeDialogService();
+        var storedPlaylists = new List<UserPlaylist>();
         var repoMock = new Mock<IPlaylistRepository>();
-        repoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>())).ReturnsAsync(Array.Empty<UserPlaylist>());
-        repoMock.Setup(r => r.SaveAsync(It.IsAny<UserPlaylist>(), It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
+        repoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() => storedPlaylists.ToList());
+        repoMock.Setup(r => r.SaveAsync(It.IsAny<UserPlaylist>(), It.IsAny<CancellationToken>()))
+            .Callback<UserPlaylist, CancellationToken>((pl, _) => storedPlaylists.Add(pl))
+            .Returns(Task.CompletedTask);
+        repoMock.Setup(r => r.UpdateAsync(It.IsAny<PlaylistId>(), It.IsAny<Func<UserPlaylist, bool>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((PlaylistId id, Func<UserPlaylist, bool> update, CancellationToken _) =>
+            {
+                var target = storedPlaylists.FirstOrDefault(p => p.Id == id);
+                if (target is not null)
+                {
+                    update(target);
+                }
+
+                return target;
+            });
         var service = new PlaylistApplicationService(repoMock.Object, _trackRepoMock.Object, _eventBus);
         using var sut = new PlaylistViewModel(service, _libraryAppService, _audioServiceMock.Object, _eventBus, dialogService);
         sut.CreatePlaylistCommand.Execute("Existing Mix");
@@ -754,6 +798,12 @@ public sealed class PlaylistViewModelTests
         var pl = new UserPlaylist(PlaylistId.New(), "Drive", [t1.Id, t2.Id]);
         _trackRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync([t1, t2]);
+        _playlistRepoMock.Setup(r => r.UpdateAsync(pl.Id, It.IsAny<Func<UserPlaylist, bool>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((PlaylistId _, Func<UserPlaylist, bool> update, CancellationToken _) =>
+            {
+                update(pl);
+                return pl;
+            });
 
         using var sut = new PlaylistViewModel(_playlistAppService, _libraryAppService, _audioServiceMock.Object, _eventBus);
         sut.UserPlaylists.Add(pl);
@@ -928,6 +978,12 @@ public sealed class PlaylistViewModelTests
 
         _trackRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync([t1, t2, t3]);
+        _playlistRepoMock.Setup(r => r.UpdateAsync(pl.Id, It.IsAny<Func<UserPlaylist, bool>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((PlaylistId _, Func<UserPlaylist, bool> update, CancellationToken _) =>
+            {
+                update(pl);
+                return pl;
+            });
 
         using var sut = new PlaylistViewModel(_playlistAppService, _libraryAppService, _audioServiceMock.Object, _eventBus);
         sut.UserPlaylists.Add(pl);
@@ -943,7 +999,7 @@ public sealed class PlaylistViewModelTests
         Assert.Equal([1, 2, 3], sut.DisplayPlaylistTracks.Select(r => r.DisplayNumber).ToArray());
         Assert.Equal([t2.Id, t3.Id, t1.Id], pl.TrackIds.ToArray());
         Assert.Equal(t2.FilePath, sut.GetOrCreatePlaylistItem(pl).Thumbnail1);
-        _playlistRepoMock.Verify(r => r.SaveAsync(pl, It.IsAny<CancellationToken>()), Times.Once);
+        _playlistRepoMock.Verify(r => r.UpdateAsync(pl.Id, It.IsAny<Func<UserPlaylist, bool>>(), It.IsAny<CancellationToken>()), Times.Once);
     }
 
     /// <summary>
@@ -959,6 +1015,12 @@ public sealed class PlaylistViewModelTests
         pl.ReplaceTracks([t1.Id, t2.Id]);
         _trackRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync([t1, t2]);
+        _playlistRepoMock.Setup(r => r.UpdateAsync(pl.Id, It.IsAny<Func<UserPlaylist, bool>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((PlaylistId _, Func<UserPlaylist, bool> update, CancellationToken _) =>
+            {
+                update(pl);
+                return pl;
+            });
 
         using var sut = new PlaylistViewModel(_playlistAppService, _libraryAppService, _audioServiceMock.Object, _eventBus);
         sut.UserPlaylists.Add(pl);
@@ -990,9 +1052,15 @@ public sealed class PlaylistViewModelTests
         pl.ReplaceTracks([t1.Id, t2.Id]);
         _trackRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync([t1, t2]);
+        _playlistRepoMock.Setup(r => r.UpdateAsync(pl.Id, It.IsAny<Func<UserPlaylist, bool>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((PlaylistId _, Func<UserPlaylist, bool> update, CancellationToken _) =>
+            {
+                update(pl);
+                return pl;
+            });
 
         var failingRepoMock = new Mock<IPlaylistRepository>();
-        failingRepoMock.Setup(r => r.SaveAsync(It.IsAny<UserPlaylist>(), It.IsAny<CancellationToken>()))
+        failingRepoMock.Setup(r => r.UpdateAsync(It.IsAny<PlaylistId>(), It.IsAny<Func<UserPlaylist, bool>>(), It.IsAny<CancellationToken>()))
             .ThrowsAsync(new IOException("Disk full"));
         var failingService = new PlaylistApplicationService(failingRepoMock.Object, _trackRepoMock.Object, _eventBus);
         var dialogService = new FakeDialogService();
@@ -1026,6 +1094,12 @@ public sealed class PlaylistViewModelTests
 
         _trackRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync([t1, t2]);
+        _playlistRepoMock.Setup(r => r.UpdateAsync(pl.Id, It.IsAny<Func<UserPlaylist, bool>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((PlaylistId _, Func<UserPlaylist, bool> update, CancellationToken _) =>
+            {
+                update(pl);
+                return pl;
+            });
 
         using var sut = new PlaylistViewModel(_playlistAppService, _libraryAppService, _audioServiceMock.Object, _eventBus);
         sut.UserPlaylists.Add(pl);

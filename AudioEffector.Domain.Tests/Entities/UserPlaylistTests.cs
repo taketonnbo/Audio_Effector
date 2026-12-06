@@ -360,4 +360,23 @@ public class UserPlaylistTests
         Assert.Equal(originalUpdatedAt, sut.UpdatedAt);
         Assert.Throws<ArgumentException>(() => sut.RestoreMetadata("   ", originalUpdatedAt));
     }
+
+    /// <summary>
+    /// ReplaceTracksに自身のTrackIdsコレクションを直接渡した場合でも、一覧が消失せず順序が保持されることを検証します（#893）。
+    /// </summary>
+    [Fact]
+    public void ReplaceTracks_自身のTrackIdsを指定した場合_内容が消失せず維持されること()
+    {
+        // Arrange
+        var id1 = TrackId.New();
+        var id2 = TrackId.New();
+        var sut = new UserPlaylist(PlaylistId.New(), "SelfReplace", [id1, id2]);
+
+        // Act
+        sut.ReplaceTracks(sut.TrackIds);
+
+        // Assert
+        Assert.Equal(2, sut.TrackCount);
+        Assert.Equal([id1, id2], sut.TrackIds);
+    }
 }
