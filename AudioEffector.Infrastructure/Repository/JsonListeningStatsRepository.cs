@@ -27,7 +27,7 @@ public sealed class JsonListeningStatsRepository : IListeningStatsRepository, IR
     private readonly Func<string> _filePathResolver;
     private readonly IJsonFileLockHelper _fileLockHelper;
     private readonly object _syncLock = new();
-    private ListeningStatsData _cachedData = new();
+    private ListeningStatsStore _cachedStore = new();
     private string? _lastLoadedFilePath;
     private FileMetadataSnapshot _lastLoadedMetadata = FileMetadataSnapshot.Missing;
     private bool _isLoaded;
@@ -53,6 +53,119 @@ public sealed class JsonListeningStatsRepository : IListeningStatsRepository, IR
         public DateTime PlayedAt { get; set; }
         public Guid TrackId { get; set; }
         public double PlayedDurationSeconds { get; set; }
+    }
+
+    /// <summary>
+    /// ListeningStats.json のインメモリ表現および永続化更新を担う Infrastructure 内部ストア。
+    /// </summary>
+    private sealed class ListeningStatsStore
+    {
+        private readonly List<TrackListeningStat> _trackStats;
+        private readonly Dictionary<TrackId, TrackListeningStat> _trackStatIndex;
+        private readonly List<TrackPlayRecord> _playRecords;
+
+        public IReadOnlyList<TrackListeningStat> TrackStats => _trackStats;
+
+        public IReadOnlyList<TrackPlayRecord> PlayRecords => _playRecords;
+
+        public ListeningStatsStore()
+            : this(new List<TrackListeningStat>(), new List<TrackPlayRecord>())
+        {
+        }
+
+        public ListeningStatsStore(
+            List<TrackListeningStat> trackStats,
+            List<TrackPlayRecord> playRecords)
+        {
+            _trackStats = trackStats;
+            _playRecords = playRecords;
+            _trackStatIndex = new Dictionary<TrackId, TrackListeningStat>(trackStats.Count);
+            foreach (TrackListeningStat stat in trackStats)
+            {
+                _trackStatIndex.TryAdd(stat.TrackId, stat);
+            }
+        }
+
+        public TrackListeningStat? FindTrackStat(TrackId trackId)
+        {
+            if (trackId.Value == Guid.Empty)
+            {
+                return null;
+            }
+
+            return _trackStatIndex.TryGetValue(trackId, out TrackListeningStat? stat) ? stat : null;
+        }
+
+        public TrackListeningStat RecordPlayback(TrackId trackId, DateTime playedAt, TimeSpan playedDuration)
+        {
+            TimeSpan effectiveDuration = playedDuration > TimeSpan.Zero ? playedDuration : TimeSpan.Zero;
+            TrackListeningStat? existing = FindTrackStat(trackId);
+            if (existing == null)
+            {
+                existing = new TrackListeningStat(trackId);
+                _trackStats.Add(existing);
+                _trackStatIndex[trackId] = existing;
+            }
+
+            existing.RecordPlaybackCompleted(playedAt, effectiveDuration);
+            _playRecords.Add(new TrackPlayRecord(playedAt, trackId, effectiveDuration));
+            return existing;
+        }
+
+        public void RecordRecentPlayed(TrackId trackId, DateTime playedAt)
+        {
+            TrackListeningStat? existing = FindTrackStat(trackId);
+            if (existing == null)
+            {
+                existing = new TrackListeningStat(trackId, recentPlayedAt: playedAt);
+                _trackStats.Add(existing);
+                _trackStatIndex[trackId] = existing;
+            }
+            else
+            {
+                existing.RecordRecentPlayed(playedAt);
+            }
+        }
+
+        public bool ClearRecentPlayed(TrackId trackId)
+        {
+            TrackListeningStat? existing = FindTrackStat(trackId);
+            if (existing == null || !existing.RecentPlayedAt.HasValue)
+            {
+                return false;
+            }
+
+            existing.ClearRecentPlayed();
+            return true;
+        }
+
+        public void ClearAllRecentPlayed()
+        {
+            foreach (TrackListeningStat stat in _trackStats)
+            {
+                stat.ClearRecentPlayed();
+            }
+        }
+
+        public IReadOnlyList<RecentTrackEntry> GetRecentEntries(int? maxCount = null)
+        {
+            if (maxCount.HasValue && maxCount.Value <= 0)
+            {
+                return Array.Empty<RecentTrackEntry>();
+            }
+
+            IEnumerable<RecentTrackEntry> query = _trackStats
+                .Where(stat => stat.RecentPlayedAt.HasValue)
+                .OrderByDescending(stat => stat.RecentPlayedAt!.Value)
+                .Select(stat => stat.ToRecentTrackEntry()!);
+
+            if (maxCount.HasValue)
+            {
+                query = query.Take(maxCount.Value);
+            }
+
+            return query.ToList();
+        }
     }
 
     /// <summary>
@@ -100,21 +213,21 @@ public sealed class JsonListeningStatsRepository : IListeningStatsRepository, IR
         && string.Equals(_lastLoadedFilePath, filePath, StringComparison.OrdinalIgnoreCase)
         && currentMetadata == _lastLoadedMetadata;
 
-    private ListeningStatsData EnsureLoadedLocked()
+    private ListeningStatsStore EnsureLoadedLocked()
     {
         string filePath = _filePathResolver();
         FileMetadataSnapshot currentMetadata = _fileLockHelper.GetFileMetadata(filePath);
         if (IsCacheFresh(filePath, currentMetadata))
         {
-            return _cachedData;
+            return _cachedStore;
         }
 
         using IDisposable fileLock = _fileLockHelper.AcquireLock(filePath);
-        _cachedData = ReadDataFromFile(filePath);
+        _cachedStore = ReadStoreFromFile(filePath);
         _lastLoadedFilePath = filePath;
         _lastLoadedMetadata = _fileLockHelper.GetFileMetadata(filePath);
         _isLoaded = true;
-        return _cachedData;
+        return _cachedStore;
     }
 
     /// <inheritdoc />
@@ -130,8 +243,9 @@ public sealed class JsonListeningStatsRepository : IListeningStatsRepository, IR
 
         lock (_syncLock)
         {
-            ListeningStatsData data = EnsureLoadedLocked();
-            return Task.FromResult(data.FindTrackStat(trackId)?.Clone());
+            ListeningStatsStore store = EnsureLoadedLocked();
+            TrackListeningStat? stat = store.FindTrackStat(trackId);
+            return Task.FromResult(stat != null ? CopyTrackStat(stat) : null);
         }
     }
 
@@ -142,34 +256,25 @@ public sealed class JsonListeningStatsRepository : IListeningStatsRepository, IR
         cancellationToken.ThrowIfCancellationRequested();
         lock (_syncLock)
         {
-            ListeningStatsData data = EnsureLoadedLocked();
-            IReadOnlyList<TrackListeningStat> result = data.TrackStats.Select(stat => stat.Clone()).ToList();
+            ListeningStatsStore store = EnsureLoadedLocked();
+            IReadOnlyList<TrackListeningStat> result = store.TrackStats.Select(CopyTrackStat).ToList();
             return Task.FromResult(result);
         }
     }
 
     /// <inheritdoc />
-    public Task<IReadOnlyList<TrackPlayRecord>> GetPlayEventsAsync(
+    public Task<IReadOnlyList<TrackPlayRecord>> GetPlayRecordsAsync(
+        StatsDateRange? range = null,
         CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
         lock (_syncLock)
         {
-            ListeningStatsData data = EnsureLoadedLocked();
-            IReadOnlyList<TrackPlayRecord> result = data.PlayEvents.ToList();
+            ListeningStatsStore store = EnsureLoadedLocked();
+            IReadOnlyList<TrackPlayRecord> result = range == null || range.IsUnbounded
+                ? store.PlayRecords.ToList()
+                : store.PlayRecords.Where(record => range.Contains(record.PlayedAt)).ToList();
             return Task.FromResult(result);
-        }
-    }
-
-    /// <inheritdoc />
-    public Task<ListeningStatsData> GetSnapshotAsync(
-        CancellationToken cancellationToken = default)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        lock (_syncLock)
-        {
-            ListeningStatsData data = EnsureLoadedLocked();
-            return Task.FromResult(data.Clone());
         }
     }
 
@@ -190,10 +295,10 @@ public sealed class JsonListeningStatsRepository : IListeningStatsRepository, IR
         {
             string filePath = _filePathResolver();
             using IDisposable fileLock = _fileLockHelper.AcquireLock(filePath);
-            ListeningStatsData data = ReadDataFromFile(filePath);
-            TrackListeningStat updated = data.RecordPlayback(trackId, playedAt, playedDuration);
-            WriteDataLocked(filePath, data);
-            return Task.FromResult(updated.Clone());
+            ListeningStatsStore store = ReadStoreFromFile(filePath);
+            TrackListeningStat updated = store.RecordPlayback(trackId, playedAt, playedDuration);
+            WriteStoreLocked(filePath, store);
+            return Task.FromResult(CopyTrackStat(updated));
         }
     }
 
@@ -205,7 +310,7 @@ public sealed class JsonListeningStatsRepository : IListeningStatsRepository, IR
         {
             string filePath = _filePathResolver();
             using IDisposable fileLock = _fileLockHelper.AcquireLock(filePath);
-            WriteDataLocked(filePath, new ListeningStatsData());
+            WriteStoreLocked(filePath, new ListeningStatsStore());
             return Task.CompletedTask;
         }
     }
@@ -218,8 +323,8 @@ public sealed class JsonListeningStatsRepository : IListeningStatsRepository, IR
         cancellationToken.ThrowIfCancellationRequested();
         lock (_syncLock)
         {
-            ListeningStatsData data = EnsureLoadedLocked();
-            return Task.FromResult(data.GetRecentEntries(maxCount));
+            ListeningStatsStore store = EnsureLoadedLocked();
+            return Task.FromResult(store.GetRecentEntries(maxCount));
         }
     }
 
@@ -240,10 +345,10 @@ public sealed class JsonListeningStatsRepository : IListeningStatsRepository, IR
         {
             string filePath = _filePathResolver();
             using IDisposable fileLock = _fileLockHelper.AcquireLock(filePath);
-            ListeningStatsData data = ReadDataFromFile(filePath);
-            data.RecordRecentPlayed(trackId, playedAt);
-            WriteDataLocked(filePath, data);
-            return Task.FromResult(data.GetRecentEntries(maxCount));
+            ListeningStatsStore store = ReadStoreFromFile(filePath);
+            store.RecordRecentPlayed(trackId, playedAt);
+            WriteStoreLocked(filePath, store);
+            return Task.FromResult(store.GetRecentEntries(maxCount));
         }
     }
 
@@ -257,20 +362,20 @@ public sealed class JsonListeningStatsRepository : IListeningStatsRepository, IR
         {
             string filePath = _filePathResolver();
             using IDisposable fileLock = _fileLockHelper.AcquireLock(filePath);
-            ListeningStatsData data = ReadDataFromFile(filePath);
-            if (data.ClearRecentPlayed(trackId))
+            ListeningStatsStore store = ReadStoreFromFile(filePath);
+            if (store.ClearRecentPlayed(trackId))
             {
-                WriteDataLocked(filePath, data);
+                WriteStoreLocked(filePath, store);
             }
             else
             {
-                _cachedData = data.Clone();
+                _cachedStore = store;
                 _lastLoadedFilePath = filePath;
                 _lastLoadedMetadata = _fileLockHelper.GetFileMetadata(filePath);
                 _isLoaded = true;
             }
 
-            return Task.FromResult(data.GetRecentEntries());
+            return Task.FromResult(store.GetRecentEntries());
         }
     }
 
@@ -282,18 +387,18 @@ public sealed class JsonListeningStatsRepository : IListeningStatsRepository, IR
         {
             string filePath = _filePathResolver();
             using IDisposable fileLock = _fileLockHelper.AcquireLock(filePath);
-            ListeningStatsData data = ReadDataFromFile(filePath);
-            data.ClearAllRecentPlayed();
-            WriteDataLocked(filePath, data);
+            ListeningStatsStore store = ReadStoreFromFile(filePath);
+            store.ClearAllRecentPlayed();
+            WriteStoreLocked(filePath, store);
             return Task.CompletedTask;
         }
     }
 
-    private static ListeningStatsData ReadDataFromFile(string filePath)
+    private static ListeningStatsStore ReadStoreFromFile(string filePath)
     {
         if (!File.Exists(filePath))
         {
-            return new ListeningStatsData();
+            return new ListeningStatsStore();
         }
 
         try
@@ -302,7 +407,7 @@ public sealed class JsonListeningStatsRepository : IListeningStatsRepository, IR
             ListeningStatsFileDto? dto = JsonSerializer.Deserialize<ListeningStatsFileDto>(json);
             if (dto == null)
             {
-                return new ListeningStatsData();
+                return new ListeningStatsStore();
             }
 
             var seenTrackIds = new HashSet<TrackId>();
@@ -331,7 +436,7 @@ public sealed class JsonListeningStatsRepository : IListeningStatsRepository, IR
                 }
             }
 
-            var eventsList = new List<TrackPlayRecord>(dto.PlayEvents?.Count ?? 0);
+            var recordsList = new List<TrackPlayRecord>(dto.PlayEvents?.Count ?? 0);
             if (dto.PlayEvents != null)
             {
                 foreach (TrackPlayEventDto? item in dto.PlayEvents)
@@ -341,27 +446,27 @@ public sealed class JsonListeningStatsRepository : IListeningStatsRepository, IR
                         continue;
                     }
 
-                    eventsList.Add(new TrackPlayRecord(
+                    recordsList.Add(new TrackPlayRecord(
                         item.PlayedAt,
                         TrackId.From(item.TrackId),
                         TimeSpan.FromSeconds(SanitizeNonNegative(item.PlayedDurationSeconds))));
                 }
             }
 
-            return new ListeningStatsData(statsList, eventsList);
+            return new ListeningStatsStore(statsList, recordsList);
         }
         catch (Exception ex) when (ex is JsonException or OverflowException)
         {
-            return new ListeningStatsData();
+            return new ListeningStatsStore();
         }
     }
 
-    private void WriteDataLocked(string filePath, ListeningStatsData data)
+    private void WriteStoreLocked(string filePath, ListeningStatsStore store)
     {
         var dto = new ListeningStatsFileDto
         {
             SchemaVersion = CurrentSchemaVersion,
-            TrackStats = data.TrackStats.Select(stat => new TrackListeningStatDto
+            TrackStats = store.TrackStats.Select(stat => new TrackListeningStatDto
             {
                 TrackId = stat.TrackId.Value,
                 PlayCount = Math.Max(0, stat.PlayCount),
@@ -369,22 +474,30 @@ public sealed class JsonListeningStatsRepository : IListeningStatsRepository, IR
                 LastPlayedAt = stat.LastPlayedAt,
                 RecentPlayedAt = stat.RecentPlayedAt,
             }).ToList<TrackListeningStatDto?>(),
-            PlayEvents = data.PlayEvents.Select(ev => new TrackPlayEventDto
+            PlayEvents = store.PlayRecords.Select(record => new TrackPlayEventDto
             {
-                PlayedAt = ev.PlayedAt,
-                TrackId = ev.TrackId.Value,
-                PlayedDurationSeconds = SanitizeNonNegative(ev.PlayedDuration.TotalSeconds),
+                PlayedAt = record.PlayedAt,
+                TrackId = record.TrackId.Value,
+                PlayedDurationSeconds = SanitizeNonNegative(record.PlayedDuration.TotalSeconds),
             }).ToList<TrackPlayEventDto?>(),
         };
 
         string json = JsonSerializer.Serialize(dto, JsonOptions);
         _fileLockHelper.WriteAllTextAtomic(filePath, json);
 
-        _cachedData = data.Clone();
+        _cachedStore = store;
         _lastLoadedFilePath = filePath;
         _lastLoadedMetadata = _fileLockHelper.GetFileMetadata(filePath);
         _isLoaded = true;
     }
+
+    private static TrackListeningStat CopyTrackStat(TrackListeningStat stat) =>
+        new(
+            stat.TrackId,
+            stat.PlayCount,
+            stat.TotalListeningDuration,
+            stat.LastPlayedAt,
+            stat.RecentPlayedAt);
 
     private static double SanitizeNonNegative(double seconds)
     {
