@@ -701,4 +701,39 @@ public sealed class PlaylistApplicationServiceTests
         Assert.Equal([t1.Id], resolved.Select(t => t.Id).ToArray());
         mockPlaylistRepo.Verify(r => r.GetByIdAsync(It.IsAny<PlaylistId>(), It.IsAny<CancellationToken>()), Times.Never);
     }
+
+    /// <summary>
+    /// AddTracksAsync へ trackIds と未登録の解決済み Track エンティティを併用した場合でも、tracksById が補完されて全曲が返却されることを検証します（#893）。
+    /// </summary>
+    [Fact]
+    public async Task AddTracksAsync_TrackIdsとTrackエンティティ併用時_tracksByIdが補完され結果にすべて含まれること()
+    {
+        // Arrange
+        var persistedTrack = new Track(TrackId.New(), AudioPath.Create(@"C:\Music\persisted.flac"), title: "Persisted", artist: "A", album: "Al", duration: TimeSpan.FromSeconds(180));
+        var extraTrack = new Track(TrackId.New(), AudioPath.Create(@"C:\Music\extra.flac"), title: "Extra", artist: "A", album: "Al", duration: TimeSpan.FromSeconds(200));
+        var playlist = new UserPlaylist(PlaylistId.New(), "Hybrid");
+
+        var mockPlaylistRepo = new Mock<IPlaylistRepository>();
+        mockPlaylistRepo.Setup(r => r.UpdateAsync(playlist.Id, It.IsAny<Func<UserPlaylist, bool>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((PlaylistId _, Func<UserPlaylist, bool> update, CancellationToken _) =>
+            {
+                update(playlist);
+                return playlist;
+            });
+        var mockTrackRepo = new Mock<ITrackRepository>();
+        mockTrackRepo.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>())).ReturnsAsync([persistedTrack]);
+
+        var sut = new PlaylistApplicationService(mockPlaylistRepo.Object, mockTrackRepo.Object, new Mock<IEventBus>().Object);
+
+        // Act
+        PlaylistUpdateResult? actual = await sut.AddTracksAsync(
+            playlist.Id,
+            trackIds: [persistedTrack.Id],
+            tracks: [extraTrack]);
+
+        // Assert
+        Assert.NotNull(actual);
+        Assert.Equal(2, actual.ChangedCount);
+        Assert.Equal([extraTrack.Id, persistedTrack.Id], actual.Tracks.Select(t => t.Id).ToArray());
+    }
 }

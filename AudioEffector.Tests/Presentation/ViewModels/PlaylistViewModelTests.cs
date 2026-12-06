@@ -1229,4 +1229,76 @@ public sealed class PlaylistViewModelTests
             }
         }
     }
+
+    /// <summary>
+    /// 実 WPF Dispatcher 環境で選択中プレイリストをリネームした際、PlaylistUpdatedEvent 再入による UI スレッドの
+    /// 相互デッドロックや SelectedPlaylist 参照・収録曲一覧の食い違いを起こさず完了することを検証します（#893）。
+    /// </summary>
+    [Fact]
+    public async Task RenamePlaylistCore_実WPFDispatcherで選択中プレイリストリネーム時_デッドロックせず名称と選択状態が更新されること()
+    {
+        // Arrange
+        string tempDir = Path.Combine(Path.GetTempPath(), $"AudioEffectorPlaylistRenameSta_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            string playlistsPath = Path.Combine(tempDir, "playlists.json");
+            string tracksPath = Path.Combine(tempDir, "tracks.json");
+            string favoritesPath = Path.Combine(tempDir, "favorites.json");
+
+            var track1 = new Track(TrackId.New(), AudioPath.Create(Path.Combine(tempDir, "t1.flac")), title: "Track 1", artist: "Artist", album: "Album", duration: TimeSpan.FromSeconds(180));
+            var pl1 = new UserPlaylist(PlaylistId.New(), "Original Playlist", [track1.Id]);
+
+            using (var seedTrackRepo = new JsonTrackRepository(tracksPath))
+            using (var seedPlaylistRepo = new JsonPlaylistRepository(playlistsPath))
+            {
+                await seedTrackRepo.SaveRangeAsync([track1]);
+                await seedPlaylistRepo.SaveAsync(pl1);
+            }
+
+            WpfStaTestHelper.RunInStaThread(() =>
+            {
+                using var trackRepo = new JsonTrackRepository(tracksPath);
+                using var playlistRepo = new JsonPlaylistRepository(playlistsPath);
+                using var favRepo = new JsonFavoriteRepository(favoritesPath);
+                var eventBus = new InMemoryEventBus();
+                var playlistService = new PlaylistApplicationService(playlistRepo, trackRepo, eventBus, favRepo);
+                var libraryService = new LibraryApplicationService(trackRepo, favRepo, _metadataExtractor, eventBus);
+                var dialogService = new FakeDialogService();
+                using var toastService = new FakeToastService();
+                using var sut = new PlaylistViewModel(playlistService, libraryService, _audioServiceMock.Object, eventBus, dialogService, toastService);
+
+                sut.LoadPlaylists();
+                UserPlaylist target = Assert.Single(sut.UserPlaylists, p => p.Id == pl1.Id);
+                WpfStaTestHelper.WaitForTaskWithDispatcherPump(
+                    sut.SelectPlaylistAsync(target),
+                    TimeSpan.FromSeconds(5),
+                    "選択中プレイリストの初期ロードがタイムアウトしました。");
+                Assert.Single(sut.PlaylistTracks);
+
+                // Act: 選択中プレイリストを UI スレッド上でリネーム（相互デッドロックしないこと）
+                bool renamed = sut.RenamePlaylistCore(target, "Renamed Playlist");
+                WpfStaTestHelper.FlushDispatcher();
+
+                // Assert: 選択参照・表示名・収録曲・トーストが整合維持されること
+                Assert.True(renamed);
+                Assert.Same(target, sut.SelectedPlaylist);
+                Assert.Equal("Renamed Playlist", target.Name);
+                Assert.Equal("Renamed Playlist", sut.CurrentPlaylistName);
+                Assert.Equal([track1.Id], sut.PlaylistTracks.Select(t => t.Id).ToArray());
+                Assert.Contains(toastService.Calls, c => c.Type == ToastType.Success && c.Message.Contains("Renamed Playlist"));
+            });
+
+            using var verifyRepo = new JsonPlaylistRepository(playlistsPath);
+            IReadOnlyList<UserPlaylist> stored = await verifyRepo.GetAllAsync();
+            Assert.Equal("Renamed Playlist", Assert.Single(stored).Name);
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, recursive: true);
+            }
+        }
+    }
 }
