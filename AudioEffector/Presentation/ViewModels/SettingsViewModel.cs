@@ -79,6 +79,7 @@ public class SettingsViewModel : ViewModelBase
     private bool _hasPendingTabBackgroundSave;
     private DispatcherTimer? _shuffleSettingsSaveTimer;
     private bool _hasPendingShuffleSettingsSave;
+    private bool _isApplyingDataDirectoryChange;
 
     /// <summary>
     /// データ保存先ディレクトリが正常に変更された際に発火するイベント
@@ -1710,90 +1711,114 @@ public class SettingsViewModel : ViewModelBase
 
     private async Task ApplyDataDirectoryChangeAsync(string? targetDirectory)
     {
-        string currentDirectory = DataDirectoryPath;
-        string defaultDirectory = _dataDirectoryProvider?.DefaultDataDirectory ?? _defaultDataDirectoryFallback;
-        string displayTarget = string.IsNullOrWhiteSpace(targetDirectory)
-            ? defaultDirectory
-            : targetDirectory.Trim();
-
-        if (_dataDirectoryMigrationService != null)
+        if (_isApplyingDataDirectoryChange)
         {
-            if (DataDirectoryMigrationHelper.IsSameDirectory(currentDirectory, displayTarget))
-            {
-                return;
-            }
+            return;
+        }
 
-            DataMigrationMode migrationMode = DataMigrationMode.None;
-            if (DataDirectoryMigrationHelper.HasExistingDataFiles(currentDirectory, _fileSystemService))
+        _isApplyingDataDirectoryChange = true;
+        try
+        {
+            string currentDirectory = DataDirectoryPath;
+            string defaultDirectory = _dataDirectoryProvider?.DefaultDataDirectory ?? _defaultDataDirectoryFallback;
+            string displayTarget = string.IsNullOrWhiteSpace(targetDirectory)
+                ? defaultDirectory
+                : targetDirectory.Trim();
+
+            if (_dataDirectoryMigrationService != null)
             {
-                bool destinationHasExisting = DataDirectoryMigrationHelper.HasExistingDataFiles(displayTarget, _fileSystemService);
-                DataMigrationChoice choice = _migrationPrompt(currentDirectory, displayTarget, destinationHasExisting);
-                if (choice == DataMigrationChoice.Cancel)
+                if (DataDirectoryMigrationHelper.IsSameDirectory(currentDirectory, displayTarget))
                 {
                     return;
                 }
 
-                migrationMode = choice switch
+                DataMigrationMode migrationMode = DataMigrationMode.None;
+                if (DataDirectoryMigrationHelper.HasExistingDataFiles(currentDirectory, _fileSystemService))
                 {
-                    DataMigrationChoice.Copy => DataMigrationMode.Copy,
-                    DataMigrationChoice.Move => DataMigrationMode.Move,
-                    _ => DataMigrationMode.None,
-                };
-            }
+                    bool destinationHasExisting = DataDirectoryMigrationHelper.HasExistingDataFiles(displayTarget, _fileSystemService);
+                    DataMigrationChoice choice = _migrationPrompt(currentDirectory, displayTarget, destinationHasExisting);
+                    if (choice == DataMigrationChoice.Cancel)
+                    {
+                        return;
+                    }
 
-            DataDirectoryChangeResult result = await _dataDirectoryMigrationService.ChangeDataDirectoryAsync(targetDirectory, migrationMode);
-            if (!result.Succeeded)
-            {
-                _messageNotifier(
-                    result.ErrorMessage ?? "データ保存先の変更に失敗しました。",
-                    "データ保存先の変更エラー",
-                    true);
+                    migrationMode = choice switch
+                    {
+                        DataMigrationChoice.Copy => DataMigrationMode.Copy,
+                        DataMigrationChoice.Move => DataMigrationMode.Move,
+                        _ => DataMigrationMode.None,
+                    };
+                }
+
+                DataDirectoryChangeResult result = await _dataDirectoryMigrationService.ChangeDataDirectoryAsync(targetDirectory, migrationMode);
+                if (!result.Succeeded)
+                {
+                    _messageNotifier(
+                        result.ErrorMessage ?? "データ保存先の変更に失敗しました。",
+                        "データ保存先の変更エラー",
+                        true);
+                    return;
+                }
+
+                if (result.Changed)
+                {
+                    _systemSettings = _systemSettings.WithDataDirectoryPath(IsCustomDataDirectory ? result.EffectivePath : null);
+                    OnPropertyChanged(nameof(DataDirectoryPath));
+                    OnPropertyChanged(nameof(IsCustomDataDirectory));
+                    CommandManager.InvalidateRequerySuggested();
+                    DataDirectoryChanged?.Invoke();
+
+                    if (!string.IsNullOrWhiteSpace(result.ErrorMessage))
+                    {
+                        _messageNotifier(result.ErrorMessage, "データ保存先の変更", false);
+                    }
+                    else
+                    {
+                        _toastService?.ShowSuccess($"データ保存先を変更しました（{result.EffectivePath}）");
+                    }
+                }
+
                 return;
             }
 
-            if (result.Changed)
-            {
-                _systemSettings = _systemSettings.WithDataDirectoryPath(IsCustomDataDirectory ? result.EffectivePath : null);
-                OnPropertyChanged(nameof(DataDirectoryPath));
-                OnPropertyChanged(nameof(IsCustomDataDirectory));
-                CommandManager.InvalidateRequerySuggested();
-                DataDirectoryChanged?.Invoke();
+            string? nextPersistedPath = string.IsNullOrWhiteSpace(targetDirectory)
+                ? null
+                : string.Equals(
+                    targetDirectory.Trim().TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
+                    defaultDirectory.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
+                    StringComparison.OrdinalIgnoreCase)
+                    ? null
+                    : targetDirectory.Trim();
 
-                if (!string.IsNullOrWhiteSpace(result.ErrorMessage))
-                {
-                    _messageNotifier(result.ErrorMessage, "データ保存先の変更", false);
-                }
-                else
-                {
-                    _toastService?.ShowSuccess($"データ保存先を変更しました（{result.EffectivePath}）");
-                }
+            if (string.Equals(_systemSettings.DataDirectoryPath, nextPersistedPath, StringComparison.OrdinalIgnoreCase))
+            {
+                return;
             }
 
-            return;
+            _systemSettings = _systemSettings.WithDataDirectoryPath(nextPersistedPath);
+            await _settingsService.UpdateSystemSettingsAsync(settings => settings.WithDataDirectoryPath(nextPersistedPath));
+            _dataDirectoryProvider?.UpdateDataDirectory(nextPersistedPath);
+            OnPropertyChanged(nameof(DataDirectoryPath));
+            OnPropertyChanged(nameof(IsCustomDataDirectory));
+            CommandManager.InvalidateRequerySuggested();
+            DataDirectoryChanged?.Invoke();
+            _toastService?.ShowSuccess($"データ保存先を変更しました（{DataDirectoryPath}）");
         }
-
-        string? nextPersistedPath = string.IsNullOrWhiteSpace(targetDirectory)
-            ? null
-            : string.Equals(
-                targetDirectory.Trim().TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
-                defaultDirectory.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
-                StringComparison.OrdinalIgnoreCase)
-                ? null
-                : targetDirectory.Trim();
-
-        if (string.Equals(_systemSettings.DataDirectoryPath, nextPersistedPath, StringComparison.OrdinalIgnoreCase))
+        catch (OperationCanceledException)
         {
-            return;
+            // キャンセル時はエラー通知を行わず終了
         }
-
-        _systemSettings = _systemSettings.WithDataDirectoryPath(nextPersistedPath);
-        await _settingsService.UpdateSystemSettingsAsync(settings => settings.WithDataDirectoryPath(nextPersistedPath));
-        _dataDirectoryProvider?.UpdateDataDirectory(nextPersistedPath);
-        OnPropertyChanged(nameof(DataDirectoryPath));
-        OnPropertyChanged(nameof(IsCustomDataDirectory));
-        CommandManager.InvalidateRequerySuggested();
-        DataDirectoryChanged?.Invoke();
-        _toastService?.ShowSuccess($"データ保存先を変更しました（{DataDirectoryPath}）");
+        catch (Exception ex)
+        {
+            _messageNotifier(
+                $"データ保存先の変更に失敗しました: {ex.Message}",
+                "データ保存先の変更エラー",
+                true);
+        }
+        finally
+        {
+            _isApplyingDataDirectoryChange = false;
+        }
     }
 
     private string? ShowDefaultFolderPicker(string? initialDirectory, string title)
