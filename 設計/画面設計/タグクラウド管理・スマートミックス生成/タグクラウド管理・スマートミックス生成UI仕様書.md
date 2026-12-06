@@ -115,3 +115,4 @@
 - 共通スタイル同期（#752）: `SmartTagsView.xaml` のステータスバッジを `StatusBadgeBorderStyle`、タグチップを `TagChipBorderStyle`、AND/OR セグメント切替を `SegmentToggleButtonStyle` へ統一。
 - 参照キー統一同期（#810）: `SmartTagsViewModel` のタグ取得・付与・解除およびアルバム解決を `TrackId` ベースへ統一（UI レイアウト・操作仕様への変更なし）。
 - 内部型同期（#866）: TagMatchMode の AudioEffector.Domain.Enums 集約に伴い SmartTagsViewModel / SmartTagsView.xaml の名前空間参照を更新（UI 仕様への変更なし）。
+- 内部型同期（#868）: `TagSummary` の `AudioEffector.Domain.ReadModels` 移設に伴い `SmartTagsViewModel` / `TagCloudItemViewModel` の参照を追従（UI 仕様への変更なし）。

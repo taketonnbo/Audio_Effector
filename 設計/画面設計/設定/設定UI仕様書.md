@@ -117,3 +117,4 @@
 
 - レイヤー境界分離同期（#820）: `SettingsViewModel` の自動起動設定・ディレクトリ操作を `IStartupManager` / `IFileSystemService` ポート経由へ移譲（UI 仕様への変更なし）。
 - 内部型同期（#866）: AudioOutputMode / DsdOutputMode / McpLaunchMode / ShuffleMode の AudioEffector.Domain.Enums 集約に伴い SettingsViewModel の参照を更新（UI 仕様への変更なし）。
+- 内部型同期（#868）: `ShuffleSettings` の `AudioEffector.Domain.ValueObjects` 移設・不変化（`With*` / `ShuffleSettings.Default`）に伴い `SettingsViewModel` の更新・リセット処理を追従（UI 仕様への変更なし）。

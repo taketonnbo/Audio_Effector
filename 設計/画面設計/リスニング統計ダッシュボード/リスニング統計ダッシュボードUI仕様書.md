@@ -4,7 +4,7 @@
 
 メイン画面右側パネル下部拡張領域の 3 タブ（`歌詞` / `ダッシュボード` / `タグ`）のうち `ダッシュボード` タブに表示し、対象楽曲の累計統計（再生回数・累計時間・最終再生日時）と対象楽曲が所属するアルバム内の「アルバム内でよく聴く曲 TOP 5」を確認する軽量パネルの UI 仕様を定義する。
 
-- **主要対象オブジェクト**: [楽曲 (`Track`)](../../主要オブジェクト/01_楽曲_Track.md)、`TrackListeningStat`、`TrackPlayEvent`
+- **主要対象オブジェクト**: [楽曲 (`Track`)](../../主要オブジェクト/01_楽曲_Track.md)、`TrackListeningStat`、`TrackPlayRecord`
 - **配置コンポーネント**: `AudioEffector/Presentation/Views/ListeningStatsView.xaml`（`DataContext`: `MainViewModel.ListeningStats`）
 
 ---
