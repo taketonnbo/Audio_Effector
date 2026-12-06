@@ -41,7 +41,7 @@
      - `UNDOCUMENTED_PUBLIC_METHOD`: `*ApplicationService.cs` および `DataDirectoryMigrationService.cs` / `EqualizerAutoSwitchService.cs` の全 public ユースケースメソッドが仕様書に網羅されていること。
      - `MULTIPLE_METHODS_PER_USECASE`: 1 つの実装済み `UC-*` 行に 2 つ以上の `ServiceName.MethodName` が記載されていないこと（1 対多禁止）。
      - `DUPLICATE_METHOD_ACROSS_USECASES`: 同一の `ServiceName.MethodName` が複数の実装済み `UC-*` 行へ重複記載されていないこと（多対 1 禁止）。
-     - `MISSING_IMPLEMENTATION_FILE` / `BROKEN_IMPLEMENTATION_FILE_LINK`: 実装済み `UC-*` 行（`ServiceName.MethodName` を持つ行）に `AudioEffector.Application/ApplicationServices/...` への Markdown 相対リンクが記載され、リンク先が実在すること。
+     - `MISSING_IMPLEMENTATION_FILE` / `MULTIPLE_IMPLEMENTATION_FILES` / `BROKEN_IMPLEMENTATION_FILE_LINK` / `IMPLEMENTATION_FILE_MISMATCH`: 実装済み `UC-*` 行（`ServiceName.MethodName` を持つ行）に `AudioEffector.Application/ApplicationServices/...` への Markdown 相対リンクが **1 件のみ** 記載され、ディレクトリ逸脱なく実在し、かつ該当サービスの実ファイルと一致すること。
      - `OVERLOADED_PUBLIC_METHOD`: ユースケース担当サービスクラス内に同名 public メソッドのオーバーロードが複数定義されていないこと。
    - `AudioEffector.Application/ApplicationServices/` 以外の `*Service` クラス（Infrastructure 層や Presentation 層の内部クラス等）に対して `` `ClassName.MethodName` `` 形式のバッククォート表記を使用しないでください。
 
