@@ -409,13 +409,20 @@ public sealed class DataDirectoryMigrationServiceTests : IDisposable
     [Fact]
     public void IsSameDirectory_末尾区切りや大文字小文字の違いを吸収して同一ディレクトリ判定すること()
     {
+        // Arrange
         string dirA = Path.Combine(_tempRoot, "SameDirTest");
         string dirB = Path.Combine(_tempRoot, "samedirtest") + Path.DirectorySeparatorChar;
         string dirC = Path.Combine(_tempRoot, "OtherDirTest");
 
-        Assert.True(DataDirectoryMigrationHelper.IsSameDirectory(dirA, dirB));
-        Assert.False(DataDirectoryMigrationHelper.IsSameDirectory(dirA, dirC));
-        Assert.False(DataDirectoryMigrationHelper.IsSameDirectory(dirA, null));
+        // Act
+        bool sameCaseAndSlash = DataDirectoryMigrationHelper.IsSameDirectory(dirA, dirB);
+        bool differentDir = DataDirectoryMigrationHelper.IsSameDirectory(dirA, dirC);
+        bool nullTarget = DataDirectoryMigrationHelper.IsSameDirectory(dirA, null);
+
+        // Assert
+        Assert.True(sameCaseAndSlash);
+        Assert.False(differentDir);
+        Assert.False(nullTarget);
     }
 
     public void Dispose()

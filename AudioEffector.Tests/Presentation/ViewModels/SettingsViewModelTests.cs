@@ -1607,6 +1607,49 @@ public class SettingsViewModelTests
         startupManagerMock.Verify(m => m.SetAutoStart(false), Times.Once);
     }
 
+    /// <summary>
+    /// BrowseDataDirectoryAsync で非同期移行・保存処理が予期しない例外を送出した場合でも、
+    /// 未処理例外としてクラッシュせずエラー通知が行われ、再入ガードが解除されることを検証します。
+    /// </summary>
+    [Fact]
+    public async Task BrowseDataDirectoryAsync_非同期例外発生時_未処理例外にせずエラー通知して再入ガードが解除されること()
+    {
+        // Arrange
+        var providerMock = new Mock<AudioEffector.Application.Common.IDataDirectoryProvider>();
+        providerMock.SetupGet(p => p.DefaultDataDirectory).Returns(@"C:\Default");
+        providerMock.SetupGet(p => p.DataDirectory).Returns(@"C:\Default");
+        providerMock.SetupGet(p => p.IsCustomDirectory).Returns(false);
+
+        var fileSystemMock = new Mock<AudioEffector.Application.Common.IFileSystemService>();
+        fileSystemMock.Setup(fs => fs.DirectoryExists(It.IsAny<string?>())).Returns(false);
+
+        var migrationMock = new Mock<IDataDirectoryMigrationService>();
+        migrationMock.SetupSequence(m => m.ChangeDataDirectoryAsync(@"D:\BrokenDir", DataMigrationMode.None, It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new InvalidOperationException("unexpected failure"))
+            .ReturnsAsync(new DataDirectoryChangeResult(true, true, @"D:\BrokenDir", 0));
+
+        var notifiedMessages = new List<(string Message, string Title, bool IsError)>();
+        var sut = new SettingsViewModel(
+            _settingsServiceMock.Object,
+            _audioServiceMock.Object,
+            providerMock.Object,
+            migrationMock.Object,
+            folderPicker: _ => @"D:\BrokenDir",
+            migrationPrompt: null,
+            messageNotifier: (msg, title, isError) => notifiedMessages.Add((msg, title, isError)),
+            fileSystemService: fileSystemMock.Object);
+
+        // Act
+        await sut.BrowseDataDirectoryAsync();
+        await sut.BrowseDataDirectoryAsync();
+
+        // Assert
+        var notification = Assert.Single(notifiedMessages);
+        Assert.True(notification.IsError);
+        Assert.Contains("unexpected failure", notification.Message);
+        migrationMock.Verify(m => m.ChangeDataDirectoryAsync(@"D:\BrokenDir", DataMigrationMode.None, It.IsAny<CancellationToken>()), Times.Exactly(2));
+    }
+
     private static byte[] CreateMinimalPngBytes()
     {
         return Convert.FromBase64String(

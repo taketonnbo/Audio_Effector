@@ -15,11 +15,26 @@ public sealed class EqualizerSettingsTests
     [Fact]
     public void CalculateAutoGainPreampDb_入力パターンに応じて適切な推奨プリアンプゲインを算出すること()
     {
-        Assert.Equal(0.0f, EqualizerSettings.CalculateAutoGainPreampDb(null));
-        Assert.Equal(0.0f, EqualizerSettings.CalculateAutoGainPreampDb(Array.Empty<float>()));
-        Assert.Equal(0.0f, EqualizerSettings.CalculateAutoGainPreampDb([-6.0f, -1.5f, 0.0f]));
-        Assert.Equal(-5.5f, EqualizerSettings.CalculateAutoGainPreampDb([-3.0f, 5.5f, 2.0f]), precision: 2);
-        Assert.Equal(-12.0f, EqualizerSettings.CalculateAutoGainPreampDb([15.0f, 4.0f]), precision: 2);
-        Assert.Equal(-4.0f, EqualizerSettings.CalculateAutoGainPreampDb([float.NaN, float.PositiveInfinity, 4.0f]), precision: 2);
+        // Arrange
+        float[] negativeOnly = [-6.0f, -1.5f, 0.0f];
+        float[] mixedBoost = [-3.0f, 5.5f, 2.0f];
+        float[] overLimit = [15.0f, 4.0f];
+        float[] withNonFinite = [float.NaN, float.PositiveInfinity, 4.0f];
+
+        // Act
+        float nullResult = EqualizerSettings.CalculateAutoGainPreampDb(null);
+        float emptyResult = EqualizerSettings.CalculateAutoGainPreampDb(Array.Empty<float>());
+        float negativeResult = EqualizerSettings.CalculateAutoGainPreampDb(negativeOnly);
+        float mixedResult = EqualizerSettings.CalculateAutoGainPreampDb(mixedBoost);
+        float clampedResult = EqualizerSettings.CalculateAutoGainPreampDb(overLimit);
+        float nonFiniteIgnoredResult = EqualizerSettings.CalculateAutoGainPreampDb(withNonFinite);
+
+        // Assert
+        Assert.Equal(0.0f, nullResult);
+        Assert.Equal(0.0f, emptyResult);
+        Assert.Equal(0.0f, negativeResult);
+        Assert.Equal(-5.5f, mixedResult, precision: 2);
+        Assert.Equal(-12.0f, clampedResult, precision: 2);
+        Assert.Equal(-4.0f, nonFiniteIgnoredResult, precision: 2);
     }
 }
