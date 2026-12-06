@@ -62,37 +62,17 @@ public sealed class LibraryStatsApplicationService
     }
 
     /// <summary>
-    /// 指定された期間フィルタに対するライブラリ全体のリスニング統計を集計します
+    /// 指定された集計条件（期間プリセットまたは任意期間範囲・上限件数・ライブラリ楽曲一覧）に対するライブラリ全体のリスニング統計を集計します
     /// </summary>
-    /// <param name="periodFilter">期間フィルタ（今週／今月／今年／全期間）</param>
-    /// <param name="topCount">各ランキングの最大件数（既定 10 件）</param>
-    /// <param name="libraryTracks">最新メタデータ解決に利用するライブラリ楽曲一覧（任意）</param>
+    /// <param name="query">集計条件クエリ（省略時は全期間・既定件数で集計）</param>
     /// <returns>集計結果スナップショット</returns>
-    public LibraryStatsSnapshot GetStats(
-        StatsPeriodFilter periodFilter,
-        int topCount = DefaultTopCount,
-        IReadOnlyCollection<Track>? libraryTracks = null)
+    public LibraryStatsSnapshot GetStats(LibraryStatsQuery? query = null)
     {
+        LibraryStatsQuery effectiveQuery = query ?? new LibraryStatsQuery();
         DateTime now = _clock();
-        StatsDateRange dateRange = StatsDateRange.FromPeriodFilter(periodFilter, now);
-        return GetStatsForRangeCore(dateRange, topCount, libraryTracks, now);
-    }
-
-    /// <summary>
-    /// 任意の期間範囲（<see cref="StatsDateRange"/>）に対するライブラリ全体のリスニング統計を集計します
-    /// 将来の特定週・月・年単位ランキング拡張にも対応する共通集計エントリポイントです
-    /// </summary>
-    /// <param name="dateRange">集計対象期間（null 指定時は全期間）</param>
-    /// <param name="topCount">各ランキングの最大件数（既定 10 件）</param>
-    /// <param name="libraryTracks">最新メタデータ解決に利用するライブラリ楽曲一覧（任意）</param>
-    /// <returns>集計結果スナップショット</returns>
-    public LibraryStatsSnapshot GetStatsForRange(
-        StatsDateRange? dateRange,
-        int topCount = DefaultTopCount,
-        IReadOnlyCollection<Track>? libraryTracks = null)
-    {
-        DateTime now = _clock();
-        return GetStatsForRangeCore(dateRange ?? StatsDateRange.AllTime, topCount, libraryTracks, now);
+        StatsDateRange dateRange = effectiveQuery.DateRange
+            ?? StatsDateRange.FromPeriodFilter(effectiveQuery.PeriodFilter ?? StatsPeriodFilter.AllTime, now);
+        return GetStatsForRangeCore(dateRange, effectiveQuery.TopCount, effectiveQuery.LibraryTracks, now);
     }
 
     private LibraryStatsSnapshot GetStatsForRangeCore(

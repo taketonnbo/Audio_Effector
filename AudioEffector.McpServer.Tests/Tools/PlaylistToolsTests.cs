@@ -324,7 +324,7 @@ public sealed class PlaylistToolsTests
                 IReadOnlyList<UserPlaylist> loaded = await wpfService.GetAllPlaylistsAsync();
                 UserPlaylist single = Assert.Single(loaded);
                 Assert.Equal(savedPlaylistId, single.Id.Value);
-                await wpfService.SavePlaylistAsync(single);
+                await wpfPlaylistRepo.SaveAsync(single);
             }
 
             using (var mcpPlaylistRepo2 = new JsonPlaylistRepository(playlistsPath))

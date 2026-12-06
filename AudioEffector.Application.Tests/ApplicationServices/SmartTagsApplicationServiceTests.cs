@@ -171,10 +171,10 @@ public sealed class SmartTagsApplicationServiceTests
         var trackId2 = TrackId.New();
 
         // Act
-        bool added1 = sut.AddTagToTrack(trackId1, " #Chill ");
-        bool added2 = sut.AddTagToTrack(trackId2, "chill");
-        bool duplicate = sut.AddTagToTrack(trackId1, "CHILL");
-        bool removed = sut.RemoveTagFromTrack(trackId1, "#chill");
+        bool added1 = sut.AddTagToTracks([trackId1], " #Chill ") > 0;
+        bool added2 = sut.AddTagToTracks([trackId2], "chill") > 0;
+        bool duplicate = sut.AddTagToTracks([trackId1], "CHILL") > 0;
+        bool removed = sut.RemoveTagFromTracks([trackId1], "#chill") > 0;
 
         // Assert
         Assert.True(added1);
@@ -221,8 +221,8 @@ public sealed class SmartTagsApplicationServiceTests
         TrackId id3 = TrackId.New();
         sut.AddTagToTracks([id1, id2, id3], "MyChill");
         sut.AddTagToTracks([id1, id2], "Chillout");
-        sut.AddTagToTrack(id1, "Chill");
-        sut.AddTagToTrack(id1, "Rock");
+        sut.AddTagToTracks([id1], "Chill");
+        sut.AddTagToTracks([id1], "Rock");
 
         // Act
         IReadOnlyList<string> suggestions = sut.GetAutocompleteSuggestions("#ch", excludeTags: ["Chill"]);
@@ -245,8 +245,8 @@ public sealed class SmartTagsApplicationServiceTests
         Track t1 = CreateTrack("T1", @"C:\Music\1.flac");
         Track t2 = CreateTrack("T2", @"C:\Music\2.flac");
         sut.AddTagToTracks([t1.Id, t2.Id], "Chill");
-        sut.AddTagToTrack(t1.Id, "Night");
-        sut.AddTagToTrack(TrackId.New(), "OrphanTag");
+        sut.AddTagToTracks([t1.Id], "Night");
+        sut.AddTagToTracks([TrackId.New()], "OrphanTag");
 
         // Act
         IReadOnlyList<TagSummary> cloud = sut.GetTagCloud([t1, t2]);
@@ -271,10 +271,10 @@ public sealed class SmartTagsApplicationServiceTests
         Track t3 = CreateTrack("T3", @"C:\Music\3.flac");
         Track[] library = [t1, t2, t3];
 
-        sut.AddTagToTrack(t1.Id, "Chill");
-        sut.AddTagToTrack(t1.Id, "Night");
-        sut.AddTagToTrack(t2.Id, "Chill");
-        sut.AddTagToTrack(t3.Id, "Drive");
+        sut.AddTagToTracks([t1.Id], "Chill");
+        sut.AddTagToTracks([t1.Id], "Night");
+        sut.AddTagToTracks([t2.Id], "Chill");
+        sut.AddTagToTracks([t3.Id], "Drive");
 
         // Act
         IReadOnlyList<Track> andMatched = sut.FilterTracks(library, ["Chill", "Night"], TagMatchMode.And);
@@ -330,7 +330,7 @@ public sealed class SmartTagsApplicationServiceTests
         var sut = new SmartTagsApplicationService(new InMemoryTagRepository());
 
         // Act
-        string actual = sut.BuildSmartMixPlaylistName(tags, mode);
+        string actual = SmartTagsMixHelper.BuildSmartMixPlaylistName(tags, mode);
 
         // Assert
         Assert.Equal(expected, actual);
@@ -347,9 +347,9 @@ public sealed class SmartTagsApplicationServiceTests
         var sut = new SmartTagsApplicationService(repo);
         var t1 = TrackId.New();
         var t2 = TrackId.New();
-        sut.AddTagToTrack(t1, "Chill");
-        sut.AddTagToTrack(t2, "chill");
-        sut.AddTagToTrack(t2, "Night");
+        sut.AddTagToTracks([t1], "Chill");
+        sut.AddTagToTracks([t2], "chill");
+        sut.AddTagToTracks([t2], "Night");
 
         // Act
         IReadOnlyList<string> tagNames = await sut.GetAllTagNamesAsync();
@@ -373,20 +373,20 @@ public sealed class SmartTagsApplicationServiceTests
         Track track2 = CreateTrack("Song 2", @"C:\Music\s2.flac");
 
         // Act & Assert: 単曲追加同期
-        Assert.True(sut.AddTagToTrack(track1, "#Chill"));
+        Assert.Equal(1, sut.AddTagToTracks([track1.Id], "#Chill", [track1]));
         Assert.Equal([TagName.From("Chill")], track1.Tags);
 
         // Act & Assert: 複数曲一括追加同期（既存正規表記へ統一）
-        Assert.Equal(1, sut.AddTagToTracks([track1, track2], "CHILL"));
+        Assert.Equal(1, sut.AddTagToTracks([track1.Id, track2.Id], "CHILL", [track1, track2]));
         Assert.Equal("Chill", Assert.Single(track2.Tags).Value);
 
         // Act & Assert: 一括削除同期
-        Assert.Equal(2, sut.RemoveTagFromTracks([track1, track2], "chill"));
+        Assert.Equal(2, sut.RemoveTagFromTracks([track1.Id, track2.Id], "chill", [track1, track2]));
         Assert.Empty(track1.Tags);
         Assert.Empty(track2.Tags);
 
         // Act & Assert: HydrateTracksTags
-        sut.AddTagToTrack(track1.Id, "Focus");
+        sut.AddTagToTracks([track1.Id], "Focus");
         sut.HydrateTracksTags([track1, track2]);
         Assert.Equal([TagName.From("Focus")], track1.Tags);
         Assert.Empty(track2.Tags);

@@ -2101,9 +2101,9 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
     {
         try
         {
-            var loadedFavorites = await _libraryService
-                .GetFavoriteEntriesAsync(CancellationToken.None)
-                .ConfigureAwait(false);
+            var loadedFavorites = (await _libraryService
+                .GetFavoritesAsync(includeTracks: false, CancellationToken.None)
+                .ConfigureAwait(false)).Entries;
 
             lock (_favoritesLock)
             {
@@ -2300,7 +2300,7 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
             snapshot = _favoriteEntries.ToList();
         }
 
-        return LibraryApplicationService.ApplyFavorites(snapshot, tracks);
+        return LibraryTrackStateHelper.ApplyFavorites(snapshot, tracks);
     }
 
     private void RemoveFavoriteEntries(IEnumerable<Track> removedTracks)
@@ -2365,7 +2365,7 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
     {
         try
         {
-            return _libraryService.GetFavoriteEntriesAsync().GetAwaiter().GetResult();
+            return _libraryService.GetFavoritesAsync(includeTracks: false).GetAwaiter().GetResult().Entries;
         }
         catch (Exception ex)
         {
@@ -2476,10 +2476,10 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
     /// <returns>非同期タスク</returns>
     public async Task SearchAsync(string keyword)
     {
-        var results = await _libraryService.SearchTracksAsync(keyword);
+        var results = await _libraryService.SearchTracksAsync(new TrackSearchQuery(Keyword: keyword));
         RunOnUiThread(() =>
         {
-            _tracks.ReplaceAll(results);
+            _tracks.ReplaceAll(results.Tracks);
         });
     }
 

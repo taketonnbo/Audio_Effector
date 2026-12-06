@@ -160,27 +160,34 @@ public sealed class LibraryApplicationServiceTests : IDisposable
     }
 
     /// <summary>
-    /// SearchTracksAsync呼び出し時、ITrackRepositoryのSearchAsyncが呼ばれ検索結果が返るかを検証します。
+    /// SearchTracksAsync(TrackSearchQuery)呼び出し時、キーワード一致でトラックが絞り込まれるかを検証します。
     /// </summary>
     [Fact]
-    public async Task SearchTracksAsync_キーワード指定_ITrackRepositoryのSearchAsyncが呼ばれ結果を返すこと()
+    public async Task SearchTracksAsync_キーワード指定_キーワードに一致する結果を返すこと()
     {
         // Arrange
-        var tracks = new List<Track> { CreateSampleTrack("Jazz Morning") };
+        var tracks = new List<Track>
+        {
+            CreateSampleTrack("Jazz Morning", "Artist A", "Album 1"),
+            CreateSampleTrack("Rock Night", "Artist B", "Album 2", filePath: @"C:\Music\Rock.mp3")
+        };
         var mockTrackRepo = new Mock<ITrackRepository>();
-        mockTrackRepo.Setup(r => r.SearchAsync("jazz", It.IsAny<CancellationToken>()))
+        mockTrackRepo.Setup(r => r.GetAvailableAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(tracks);
 
         var mockFavRepo = new Mock<IFavoriteRepository>();
+        mockFavRepo.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Array.Empty<FavoriteTrackEntry>());
         var mockEventBus = new Mock<IEventBus>();
         var sut = new LibraryApplicationService(mockTrackRepo.Object, mockFavRepo.Object, new FakeMetadataExtractor(), mockEventBus.Object);
 
         // Act
-        var actual = await sut.SearchTracksAsync("jazz");
+        TrackSearchResult actual = await sut.SearchTracksAsync(new TrackSearchQuery(Keyword: "jazz"));
 
         // Assert
-        Assert.Single(actual);
-        Assert.Equal("Jazz Morning", actual[0].Title);
+        Assert.Equal(1, actual.TotalCount);
+        Track single = Assert.Single(actual.Tracks);
+        Assert.Equal("Jazz Morning", single.Title);
     }
 
     /// <summary>
@@ -203,10 +210,12 @@ public sealed class LibraryApplicationServiceTests : IDisposable
 
         // Act
         var actual = await sut.GetTrackByPathAsync(file);
+        var registeredOnly = await sut.GetTrackByPathAsync(file, includeUnregisteredFallback: false);
 
         // Assert
         Assert.NotNull(actual);
         Assert.Equal("fresh_track.wav", actual.Title);
+        Assert.Null(registeredOnly);
     }
 
     /// <summary>
@@ -246,57 +255,51 @@ public sealed class LibraryApplicationServiceTests : IDisposable
     }
 
     /// <summary>
-    /// お気に入り未登録のトラックに対してToggleFavoriteAsyncを呼び出した際、メタデータ付きでお気に入り追加されリポジトリに保存されるかを検証します。
+    /// お気に入り未登録のトラックIDに対してSetFavoriteStateAsync(true)を呼び出した際、リポジトリへ追加保存されるかを検証します。
     /// </summary>
     [Fact]
-    public async Task ToggleFavoriteAsync_お気に入り未登録トラック_お気に入り追加されリポジトリへ保存されること()
+    public async Task SetFavoriteStateAsync_お気に入り未登録トラック_お気に入り追加されリポジトリへ保存されること()
     {
         // Arrange
         var track = CreateSampleTrack("Song A", "Artist A", "Album A", isFavorite: false);
         var mockTrackRepo = new Mock<ITrackRepository>();
-        mockTrackRepo.Setup(r => r.GetByIdAsync(track.Id, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(track);
-
         var mockFavRepo = new Mock<IFavoriteRepository>();
+        mockFavRepo.Setup(r => r.ContainsAsync(track.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(false);
         var mockEventBus = new Mock<IEventBus>();
         var sut = new LibraryApplicationService(mockTrackRepo.Object, mockFavRepo.Object, new FakeMetadataExtractor(), mockEventBus.Object);
 
         // Act
-        var actual = await sut.ToggleFavoriteAsync(track.Id);
+        bool changed = await sut.SetFavoriteStateAsync(track.Id, true);
 
         // Assert
-        Assert.NotNull(actual);
-        Assert.True(actual.IsFavorite);
+        Assert.True(changed);
         mockFavRepo.Verify(
             r => r.AddAsync(track.Id, It.IsAny<CancellationToken>()),
             Times.Once);
-        mockTrackRepo.Verify(r => r.SaveAsync(track, It.IsAny<CancellationToken>()), Times.Once);
     }
 
     /// <summary>
-    /// お気に入り登録済みのトラックに対してToggleFavoriteAsyncを呼び出した際、お気に入り解除されリポジトリから削除されるかを検証します。
+    /// お気に入り登録済みのトラックIDに対してSetFavoriteStateAsync(false)を呼び出した際、リポジトリから削除されるかを検証します。
     /// </summary>
     [Fact]
-    public async Task ToggleFavoriteAsync_お気に入り登録済みトラック_お気に入り解除されリポジトリから削除されること()
+    public async Task SetFavoriteStateAsync_お気に入り登録済みトラック_お気に入り解除されリポジトリから削除されること()
     {
         // Arrange
         var track = CreateSampleTrack("Song B", isFavorite: true);
         var mockTrackRepo = new Mock<ITrackRepository>();
-        mockTrackRepo.Setup(r => r.GetByIdAsync(track.Id, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(track);
-
         var mockFavRepo = new Mock<IFavoriteRepository>();
+        mockFavRepo.Setup(r => r.ContainsAsync(track.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(true);
         var mockEventBus = new Mock<IEventBus>();
         var sut = new LibraryApplicationService(mockTrackRepo.Object, mockFavRepo.Object, new FakeMetadataExtractor(), mockEventBus.Object);
 
         // Act
-        var actual = await sut.ToggleFavoriteAsync(track.Id);
+        bool changed = await sut.SetFavoriteStateAsync(track.Id, false);
 
         // Assert
-        Assert.NotNull(actual);
-        Assert.False(actual.IsFavorite);
+        Assert.True(changed);
         mockFavRepo.Verify(r => r.RemoveAsync(track.Id, It.IsAny<CancellationToken>()), Times.Once);
-        mockTrackRepo.Verify(r => r.SaveAsync(track, It.IsAny<CancellationToken>()), Times.Once);
     }
 
     /// <summary>
@@ -323,11 +326,15 @@ public sealed class LibraryApplicationServiceTests : IDisposable
 
         // Act
         var favorites = await sut.GetFavoritesAsync();
+        var entriesOnly = await sut.GetFavoritesAsync(includeTracks: false);
 
         // Assert
-        Assert.Single(favorites);
-        Assert.Same(editedTrack, favorites[0]);
+        Assert.Single(favorites.Tracks);
+        Assert.Same(editedTrack, favorites.Tracks[0]);
         Assert.True(editedTrack.IsFavorite);
+        Assert.Single(favorites.Entries);
+        Assert.Empty(entriesOnly.Tracks);
+        Assert.Single(entriesOnly.Entries);
     }
 
     /// <summary>

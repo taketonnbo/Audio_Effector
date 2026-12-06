@@ -54,7 +54,7 @@ Domain 層の独立集約ルート（`TrackListeningStat`）、不変値オブ�
 | :--- | :--- | :--- | :--- | :---: | :--- |
 | **再生完了の自動記録** | Record Playback | `IAudioService.TrackPlaybackEnded` 発火時 | `TrackListeningStat` の累計更新および `TrackPlayRecord` の追記・永続化 | 実装済み | `ListeningStatsApplicationService.RecordPlaybackCompleted` ([ListeningStatsApplicationService.cs](../../AudioEffector.Application/ApplicationServices/ListeningStatsApplicationService.cs)) |
 | **最近再生した曲の記録・除外・クリア** | Manage Recent | 楽曲再生開始、または `RecentView.xaml` の除外／全クリア操作 | `RecentPlayedAt` の更新・解除（累計統計と `TrackPlayRecord` は保全） | 実装済み | `RecordRecentTrackAsync`, `RemoveRecentTrackAsync`, `ClearRecentTracksAsync` |
-| **期間別ライブラリ統計の集計・閲覧** | View Library Stats | サイドバー「統計」選択、期間フィルタ／任意期間指定 | 対象期間の KPI・ランキング・推移・聴取傾向を集計表示 | 実装済み | `LibraryStatsApplicationService.GetStats` / `GetStatsForRange` ([LibraryStatsApplicationService.cs](../../AudioEffector.Application/ApplicationServices/LibraryStatsApplicationService.cs)) |
+| **期間別ライブラリ統計の集計・閲覧** | View Library Stats | サイドバー「統計」選択、期間フィルタ／任意期間指定 | 対象期間の KPI・ランキング・推移・聴取傾向を集計表示 | 実装済み | `LibraryStatsApplicationService.GetStats(LibraryStatsQuery)` ([LibraryStatsApplicationService.cs](../../AudioEffector.Application/ApplicationServices/LibraryStatsApplicationService.cs)) |
 | **よく聴く曲ランキング表示** | View Top Tracks | ダッシュボード／アルバム統計表示 | 全体またはアルバム内の再生回数 TOP N を抽出 | 実装済み | `GetTopPlayedTracks`, `GetTopPlayedTracksForAlbum` |
 | **リスニング統計の全件リセット** | Reset All Stats | 統計画面または設定画面のリセット操作（確認ダイアログ付き） | 累計統計および再生履歴記録を全消去し `StatsReset` を通知 | 実装済み | `ListeningStatsApplicationService.ResetAllStats` |
 

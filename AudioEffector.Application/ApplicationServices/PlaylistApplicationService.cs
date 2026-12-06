@@ -53,94 +53,10 @@ public class PlaylistApplicationService
     /// <param name="playlist">保存対象のプレイリスト。</param>
     /// <param name="cancellationToken">キャンセレーショントークン。</param>
     /// <returns>非同期タスク。</returns>
-    public async Task SavePlaylistAsync(UserPlaylist playlist, CancellationToken cancellationToken = default)
+    internal async Task SavePlaylistAsync(UserPlaylist playlist, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(playlist);
         await _playlistRepository.SaveAsync(playlist, cancellationToken).ConfigureAwait(false);
-    }
-
-    /// <summary>
-    /// プレイリストの既存収録曲（<see cref="UserPlaylist.TrackIds"/>）の順序と未解決参照を保持したまま、
-    /// 指定された楽曲を重複なく末尾へ追加します。
-    /// </summary>
-    /// <param name="playlist">編集対象のプレイリスト。</param>
-    /// <param name="tracksToAdd">追加する楽曲一覧。</param>
-    /// <returns>実際に追加された楽曲の読み取り専用リスト。</returns>
-    public static IReadOnlyList<Track> AddTracksPreservingOrder(UserPlaylist playlist, IEnumerable<Track> tracksToAdd)
-    {
-        ArgumentNullException.ThrowIfNull(playlist);
-        ArgumentNullException.ThrowIfNull(tracksToAdd);
-
-        List<Track> candidatesToAdd = tracksToAdd.Where(t => t != null).ToList();
-        if (candidatesToAdd.Count == 0)
-        {
-            return Array.Empty<Track>();
-        }
-
-        var mergedIds = new List<TrackId>(playlist.TrackIds.Count + candidatesToAdd.Count);
-        var existingIdSet = new HashSet<TrackId>(playlist.TrackIds.Count + candidatesToAdd.Count);
-
-        foreach (TrackId existingId in playlist.TrackIds)
-        {
-            mergedIds.Add(existingId);
-            existingIdSet.Add(existingId);
-        }
-
-        var addedTracks = new List<Track>();
-        foreach (Track track in candidatesToAdd)
-        {
-            if (!existingIdSet.Add(track.Id))
-            {
-                continue;
-            }
-
-            mergedIds.Add(track.Id);
-            addedTracks.Add(track);
-        }
-
-        if (addedTracks.Count > 0)
-        {
-            playlist.ReplaceTracks(mergedIds);
-        }
-
-        return addedTracks;
-    }
-
-    /// <summary>
-    /// プレイリストに保存されている未解決トラック参照を保持したまま、指定された楽曲に対応する参照のみを取り除きます。
-    /// </summary>
-    /// <param name="playlist">編集対象のプレイリスト。</param>
-    /// <param name="trackToRemove">削除する楽曲。</param>
-    /// <returns>参照が削除された場合は <see langword="true"/>、一致する参照がなかった場合は <see langword="false"/>。</returns>
-    public static bool RemoveTrackPreservingUnresolved(UserPlaylist playlist, Track trackToRemove)
-    {
-        ArgumentNullException.ThrowIfNull(playlist);
-        ArgumentNullException.ThrowIfNull(trackToRemove);
-
-        var updatedIds = playlist.TrackIds.ToList();
-        int idIndex = updatedIds.FindIndex(id => id == trackToRemove.Id);
-        if (idIndex < 0)
-        {
-            return false;
-        }
-
-        updatedIds.RemoveAt(idIndex);
-        playlist.ReplaceTracks(updatedIds);
-        return true;
-    }
-
-    /// <summary>
-    /// 指定された楽曲一覧からプレイリストの <see cref="UserPlaylist.TrackIds"/> を順序通りに同期更新します。
-    /// </summary>
-    /// <param name="playlist">更新対象のプレイリスト。</param>
-    /// <param name="tracks">確定済みの収録楽曲一覧。</param>
-    public static void SyncPlaylistTracks(UserPlaylist playlist, IEnumerable<Track> tracks)
-    {
-        ArgumentNullException.ThrowIfNull(playlist);
-        ArgumentNullException.ThrowIfNull(tracks);
-
-        var trackList = tracks.Where(t => t != null).ToList();
-        playlist.ReplaceTracks(trackList.Select(t => t.Id));
     }
 
     /// <summary>
@@ -155,27 +71,50 @@ public class PlaylistApplicationService
     }
 
     /// <summary>
-    /// 指定されたプレイリスト名および任意の初期トラック（トラック ID・ファイルパス）から新しいプレイリストを作成・永続化します。
-    /// 指定されたトラックが 1 件でもライブラリに存在しない場合は <see cref="KeyNotFoundException"/> をスローし、不完全なプレイリストを保存しません。
+    /// 指定されたプレイリスト名および任意の初期トラック（トラック ID・ファイルパス・解決済み楽曲）から新しいプレイリストを作成・永続化します。
+    /// ID またはファイルパス指定されたトラックが 1 件でもライブラリに存在しない場合は <see cref="KeyNotFoundException"/> をスローし、不完全なプレイリストを保存しません。
     /// </summary>
     /// <param name="name">プレイリスト名（前後空白はトリムされ、空文字および上限超過は <see cref="ArgumentException"/>）。</param>
     /// <param name="initialTrackIds">初期登録するトラック ID 一覧（任意）。</param>
     /// <param name="initialFilePaths">初期登録する音声ファイル絶対パス一覧（任意）。</param>
+    /// <param name="initialTracks">初期登録する解決済みトラックエンティティ一覧（任意、ライブラリ検索を省略してそのまま登録する場合に使用）。</param>
     /// <param name="cancellationToken">キャンセレーショントークン。</param>
     /// <returns>作成されたプレイリスト・解決済み収録トラック一覧・重複スキップ一覧を含む結果。</returns>
     public async Task<PlaylistCreationResult> CreatePlaylistAsync(
         string name,
         IReadOnlyList<TrackId>? initialTrackIds = null,
         IReadOnlyList<string>? initialFilePaths = null,
+        IReadOnlyList<Track>? initialTracks = null,
         CancellationToken cancellationToken = default)
     {
         string normalizedName = ValidateAndNormalizePlaylistName(name);
 
         bool hasTrackIds = initialTrackIds is { Count: > 0 };
         bool hasFilePaths = initialFilePaths is { Count: > 0 };
+        bool hasInitialTracks = initialTracks is { Count: > 0 };
 
         var resolvedTracks = new List<Track>();
         var skippedItems = new List<string>();
+        var addedTrackIds = new HashSet<TrackId>();
+
+        if (hasInitialTracks)
+        {
+            foreach (Track track in initialTracks!)
+            {
+                if (track is null || track.Id.Value == Guid.Empty)
+                {
+                    continue;
+                }
+
+                if (!addedTrackIds.Add(track.Id))
+                {
+                    skippedItems.Add(track.Id.ToString());
+                    continue;
+                }
+
+                resolvedTracks.Add(track);
+            }
+        }
 
         if (hasTrackIds || hasFilePaths)
         {
@@ -190,7 +129,7 @@ public class PlaylistApplicationService
                     .GetAllAsync(cancellationToken)
                     .ConfigureAwait(false)
                     ?? Array.Empty<FavoriteTrackEntry>();
-                LibraryApplicationService.ApplyFavorites(favoriteEntries, allTracks);
+                LibraryTrackStateHelper.ApplyFavorites(favoriteEntries, allTracks);
             }
 
             var tracksById = new Dictionary<TrackId, Track>(allTracks.Count);
@@ -204,8 +143,6 @@ public class PlaylistApplicationService
                     tracksByPath.TryAdd(track.FilePath, track);
                 }
             }
-
-            var addedTrackIds = new HashSet<TrackId>();
 
             if (hasTrackIds)
             {
@@ -304,31 +241,61 @@ public class PlaylistApplicationService
     }
 
     /// <summary>
-    /// 指定されたプレイリストへ複数トラック（トラック ID・ファイルパス）を一括追加し、1 回の排他ロックで原子的に永続化します。
-    /// 指定されたトラックが 1 件でもライブラリに存在しない場合は <see cref="KeyNotFoundException"/> をスローし、プレイリストを変更しません。
+    /// 指定されたプレイリストへ複数トラック（トラック ID・ファイルパス・解決済み楽曲）を一括追加し、1 回の排他ロックで原子的に永続化します。
+    /// ID またはファイルパス指定されたトラックが 1 件でもライブラリに存在しない場合は <see cref="KeyNotFoundException"/> をスローし、プレイリストを変更しません。
     /// </summary>
     /// <param name="playlistId">編集対象のプレイリスト ID。</param>
     /// <param name="trackIds">追加するトラック ID 一覧（任意）。</param>
     /// <param name="filePaths">追加する音声ファイルの絶対パス一覧（任意）。</param>
+    /// <param name="tracks">追加する解決済みトラックエンティティ一覧（任意）。</param>
     /// <param name="cancellationToken">キャンセレーショントークン。</param>
     /// <returns>更新結果（対象プレイリストが存在しない場合は <see langword="null"/>）。</returns>
     public async Task<PlaylistUpdateResult?> AddTracksAsync(
         PlaylistId playlistId,
         IReadOnlyList<TrackId>? trackIds = null,
         IReadOnlyList<string>? filePaths = null,
+        IReadOnlyList<Track>? tracks = null,
         CancellationToken cancellationToken = default)
     {
         bool hasTrackIds = trackIds is { Count: > 0 };
         bool hasFilePaths = filePaths is { Count: > 0 };
-        if (!hasTrackIds && !hasFilePaths)
+        bool hasTracks = tracks is { Count: > 0 };
+        if (!hasTrackIds && !hasFilePaths && !hasTracks)
         {
-            throw new ArgumentException("追加する trackIds または filePaths を 1 件以上指定してください。", nameof(trackIds));
+            throw new ArgumentException("追加する trackIds、filePaths または tracks を 1 件以上指定してください。", nameof(trackIds));
         }
 
-        (Dictionary<TrackId, Track> tracksById, Dictionary<string, Track> tracksByPath) =
-            await LoadTrackLookupsAsync(cancellationToken).ConfigureAwait(false);
+        Dictionary<TrackId, Track> tracksById = new();
+        Dictionary<string, Track> tracksByPath = new(StringComparer.OrdinalIgnoreCase);
+
+        if (hasTrackIds || hasFilePaths)
+        {
+            (tracksById, tracksByPath) = await LoadTrackLookupsAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        if (hasTracks)
+        {
+            foreach (Track track in tracks!)
+            {
+                if (track is not null)
+                {
+                    tracksById.TryAdd(track.Id, track);
+                }
+            }
+        }
 
         var candidates = new List<(Track Track, string RawIdentifier)>();
+        if (hasTracks)
+        {
+            foreach (Track track in tracks!)
+            {
+                if (track is not null && track.Id.Value != Guid.Empty)
+                {
+                    candidates.Add((track, track.Id.ToString()));
+                }
+            }
+        }
+
         if (hasTrackIds)
         {
             foreach (TrackId trackId in trackIds!)
@@ -669,7 +636,7 @@ public class PlaylistApplicationService
                 .GetAllAsync(cancellationToken)
                 .ConfigureAwait(false)
                 ?? Array.Empty<FavoriteTrackEntry>();
-            LibraryApplicationService.ApplyFavorites(favoriteEntries, allTracks);
+            LibraryTrackStateHelper.ApplyFavorites(favoriteEntries, allTracks);
         }
 
         var tracksById = new Dictionary<TrackId, Track>(allTracks.Count);
@@ -762,21 +729,32 @@ public class PlaylistApplicationService
             .Take(query.Limit)
             .ToList();
 
-        return new PlaylistSearchResult(paged, totalCount, query.Offset, query.Limit);
+        IReadOnlyDictionary<PlaylistId, IReadOnlyList<Track>>? tracksByPlaylistId = null;
+        if (query.IncludeTracks && paged.Count > 0)
+        {
+            tracksByPlaylistId = await ResolvePlaylistTracksMapAsync(paged, cancellationToken).ConfigureAwait(false);
+        }
+
+        return new PlaylistSearchResult(paged, totalCount, query.Offset, query.Limit, tracksByPlaylistId);
     }
 
     /// <summary>
-    /// プレイリストに属するトラックエンティティのリストを順序通りに取得します
+    /// プレイリストに属するトラックエンティティのリストを順序通りに取得します。
+    /// 既に解決済みの <paramref name="playlist"/> が渡された場合はリポジトリ再読込を省略して直接解決します。
     /// </summary>
     /// <param name="playlistId">プレイリストID</param>
+    /// <param name="playlist">既に取得済みのプレイリストエンティティ（任意）</param>
     /// <param name="cancellationToken">キャンセレーショントークン</param>
     /// <returns>トラックエンティティのリスト</returns>
-    public async Task<IReadOnlyList<Track>> GetPlaylistTracksAsync(PlaylistId playlistId, CancellationToken cancellationToken = default)
+    public async Task<IReadOnlyList<Track>> GetPlaylistTracksAsync(
+        PlaylistId playlistId,
+        UserPlaylist? playlist = null,
+        CancellationToken cancellationToken = default)
     {
-        var playlist = await _playlistRepository.GetByIdAsync(playlistId, cancellationToken).ConfigureAwait(false);
-        if (playlist == null) return Array.Empty<Track>();
+        var targetPlaylist = playlist ?? await _playlistRepository.GetByIdAsync(playlistId, cancellationToken).ConfigureAwait(false);
+        if (targetPlaylist == null) return Array.Empty<Track>();
 
-        return await ResolvePlaylistTracksAsync(playlist, cancellationToken).ConfigureAwait(false);
+        return await ResolvePlaylistTracksAsync(targetPlaylist, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -785,7 +763,7 @@ public class PlaylistApplicationService
     /// <param name="playlist">対象のプレイリスト。</param>
     /// <param name="cancellationToken">キャンセレーショントークン。</param>
     /// <returns>解決されたトラックエンティティの読み取り専用リスト。</returns>
-    public async Task<IReadOnlyList<Track>> ResolvePlaylistTracksAsync(
+    internal async Task<IReadOnlyList<Track>> ResolvePlaylistTracksAsync(
         UserPlaylist playlist,
         CancellationToken cancellationToken = default)
     {
@@ -806,7 +784,7 @@ public class PlaylistApplicationService
     /// <param name="playlists">対象のプレイリスト一覧。</param>
     /// <param name="cancellationToken">キャンセレーショントークン。</param>
     /// <returns>プレイリスト ID をキー、解決されたトラック一覧を値とする読み取り専用辞書。</returns>
-    public async Task<IReadOnlyDictionary<PlaylistId, IReadOnlyList<Track>>> ResolvePlaylistTracksMapAsync(
+    internal async Task<IReadOnlyDictionary<PlaylistId, IReadOnlyList<Track>>> ResolvePlaylistTracksMapAsync(
         IReadOnlyList<UserPlaylist> playlists,
         CancellationToken cancellationToken = default)
     {
@@ -828,7 +806,7 @@ public class PlaylistApplicationService
                 .GetAllAsync(cancellationToken)
                 .ConfigureAwait(false)
                 ?? Array.Empty<FavoriteTrackEntry>();
-            LibraryApplicationService.ApplyFavorites(favoriteEntries, allTracks);
+            LibraryTrackStateHelper.ApplyFavorites(favoriteEntries, allTracks);
         }
 
         var tracksById = new Dictionary<TrackId, Track>(allTracks.Count);

@@ -178,11 +178,11 @@ public sealed class LibraryStatsApplicationServiceTests
         var sut = new LibraryStatsApplicationService(repo, () => now);
 
         // Act
-        LibraryStatsSnapshot week = sut.GetStats(StatsPeriodFilter.ThisWeek, libraryTracks: libraryTracks);
-        LibraryStatsSnapshot month = sut.GetStats(StatsPeriodFilter.ThisMonth, libraryTracks: libraryTracks);
-        LibraryStatsSnapshot year = sut.GetStats(StatsPeriodFilter.ThisYear, libraryTracks: libraryTracks);
-        LibraryStatsSnapshot allTime = sut.GetStats(StatsPeriodFilter.AllTime, libraryTracks: libraryTracks);
-        LibraryStatsSnapshot feb2026 = sut.GetStatsForRange(StatsDateRange.ForSpecificMonth(2026, 2), libraryTracks: libraryTracks);
+        LibraryStatsSnapshot week = sut.GetStats(new LibraryStatsQuery(PeriodFilter: StatsPeriodFilter.ThisWeek, LibraryTracks: libraryTracks));
+        LibraryStatsSnapshot month = sut.GetStats(new LibraryStatsQuery(PeriodFilter: StatsPeriodFilter.ThisMonth, LibraryTracks: libraryTracks));
+        LibraryStatsSnapshot year = sut.GetStats(new LibraryStatsQuery(PeriodFilter: StatsPeriodFilter.ThisYear, LibraryTracks: libraryTracks));
+        LibraryStatsSnapshot allTime = sut.GetStats(new LibraryStatsQuery(PeriodFilter: StatsPeriodFilter.AllTime, LibraryTracks: libraryTracks));
+        LibraryStatsSnapshot feb2026 = sut.GetStats(new LibraryStatsQuery(DateRange: StatsDateRange.ForSpecificMonth(2026, 2), LibraryTracks: libraryTracks));
 
         // Assert
         Assert.Equal(2, week.Summary.TotalPlayCount);
@@ -241,7 +241,7 @@ public sealed class LibraryStatsApplicationServiceTests
         var sut = new LibraryStatsApplicationService(new InMemoryListeningStatsRepository(data), () => now);
 
         // Act
-        LibraryStatsSnapshot snapshot = sut.GetStats(StatsPeriodFilter.AllTime, libraryTracks: libraryTracks);
+        LibraryStatsSnapshot snapshot = sut.GetStats(new LibraryStatsQuery(PeriodFilter: StatsPeriodFilter.AllTime, LibraryTracks: libraryTracks));
 
         // Assert
         Assert.Equal(10, snapshot.TopTracks.Count);
@@ -284,8 +284,8 @@ public sealed class LibraryStatsApplicationServiceTests
         var sut = new LibraryStatsApplicationService(new InMemoryListeningStatsRepository(data), () => now);
 
         // Act
-        LibraryStatsSnapshot week = sut.GetStats(StatsPeriodFilter.ThisWeek, libraryTracks: libraryTracks);
-        LibraryStatsSnapshot year = sut.GetStats(StatsPeriodFilter.ThisYear, libraryTracks: libraryTracks);
+        LibraryStatsSnapshot week = sut.GetStats(new LibraryStatsQuery(PeriodFilter: StatsPeriodFilter.ThisWeek, LibraryTracks: libraryTracks));
+        LibraryStatsSnapshot year = sut.GetStats(new LibraryStatsQuery(PeriodFilter: StatsPeriodFilter.ThisYear, LibraryTracks: libraryTracks));
 
         // Assert
         Assert.Equal(7, week.DailyTrends.Count);
@@ -345,7 +345,7 @@ public sealed class LibraryStatsApplicationServiceTests
         var sut = new LibraryStatsApplicationService(new InMemoryListeningStatsRepository(data), () => now);
 
         // Act
-        LibraryStatsSnapshot snapshot = sut.GetStats(StatsPeriodFilter.AllTime, libraryTracks: libraryTracks);
+        LibraryStatsSnapshot snapshot = sut.GetStats(new LibraryStatsQuery(PeriodFilter: StatsPeriodFilter.AllTime, LibraryTracks: libraryTracks));
 
         // Assert
         Assert.Single(snapshot.TopTracks);
@@ -368,8 +368,8 @@ public sealed class LibraryStatsApplicationServiceTests
         var errorSut = new LibraryStatsApplicationService(new ThrowingListeningStatsRepository(), () => now);
 
         // Act
-        LibraryStatsSnapshot emptySnapshot = emptySut.GetStats(StatsPeriodFilter.AllTime);
-        LibraryStatsSnapshot errorSnapshot = errorSut.GetStats(StatsPeriodFilter.ThisMonth);
+        LibraryStatsSnapshot emptySnapshot = emptySut.GetStats(new LibraryStatsQuery(PeriodFilter: StatsPeriodFilter.AllTime));
+        LibraryStatsSnapshot errorSnapshot = errorSut.GetStats(new LibraryStatsQuery(PeriodFilter: StatsPeriodFilter.ThisMonth));
 
         // Assert
         Assert.False(emptySnapshot.HasData);
@@ -407,8 +407,8 @@ public sealed class LibraryStatsApplicationServiceTests
         var sut = new LibraryStatsApplicationService(new InMemoryListeningStatsRepository(data), () => now);
 
         // Act
-        LibraryStatsSnapshot endOnly = sut.GetStatsForRange(new StatsDateRange(null, new DateTime(2025, 1, 1)), topCount: 0, libraryTracks: libraryTracks);
-        LibraryStatsSnapshot startOnly = sut.GetStatsForRange(new StatsDateRange(new DateTime(2026, 5, 1), null), libraryTracks: libraryTracks);
+        LibraryStatsSnapshot endOnly = sut.GetStats(new LibraryStatsQuery(DateRange: new StatsDateRange(null, new DateTime(2025, 1, 1)), TopCount: 0, LibraryTracks: libraryTracks));
+        LibraryStatsSnapshot startOnly = sut.GetStats(new LibraryStatsQuery(DateRange: new StatsDateRange(new DateTime(2026, 5, 1), null), LibraryTracks: libraryTracks));
 
         // Assert
         Assert.Equal(2, endOnly.Summary.TotalPlayCount);
@@ -446,8 +446,8 @@ public sealed class LibraryStatsApplicationServiceTests
         var sut = new LibraryStatsApplicationService(new InMemoryListeningStatsRepository(legacyData), () => now);
 
         // Act
-        LibraryStatsSnapshot allTime = sut.GetStats(StatsPeriodFilter.AllTime, libraryTracks: libraryTracks);
-        LibraryStatsSnapshot summaryOnly = sut.GetStats(StatsPeriodFilter.AllTime, topCount: 0, libraryTracks: libraryTracks);
+        LibraryStatsSnapshot allTime = sut.GetStats(new LibraryStatsQuery(PeriodFilter: StatsPeriodFilter.AllTime, LibraryTracks: libraryTracks));
+        LibraryStatsSnapshot summaryOnly = sut.GetStats(new LibraryStatsQuery(PeriodFilter: StatsPeriodFilter.AllTime, TopCount: 0, LibraryTracks: libraryTracks));
 
         // Assert
         Assert.True(allTime.HasData);
@@ -535,14 +535,14 @@ public sealed class LibraryStatsApplicationServiceTests
         var sut = new LibraryStatsApplicationService(new InMemoryListeningStatsRepository(data), () => now, trackRepo);
 
         // Act 1: 空配列を渡した場合（未ロード状態想定）→ ITrackRepository から全件補完されること
-        LibraryStatsSnapshot emptyArgSnapshot = sut.GetStats(StatsPeriodFilter.AllTime, libraryTracks: Array.Empty<Track>());
+        LibraryStatsSnapshot emptyArgSnapshot = sut.GetStats(new LibraryStatsQuery(PeriodFilter: StatsPeriodFilter.AllTime, LibraryTracks: Array.Empty<Track>()));
 
         // Act 2: オンライン曲のみ渡した場合 → 渡されたオンライン曲メタデータを優先しつつ、オフライン曲のみリポジトリから補完されること
-        LibraryStatsSnapshot partialArgSnapshot = sut.GetStats(StatsPeriodFilter.AllTime, libraryTracks: [onlineTrack]);
+        LibraryStatsSnapshot partialArgSnapshot = sut.GetStats(new LibraryStatsQuery(PeriodFilter: StatsPeriodFilter.AllTime, LibraryTracks: [onlineTrack]));
 
         // Act 3: 全件解決済みの配列を渡した場合 → 追加の GetAllAsync が呼ばれないこと
         int callCountBeforeFull = trackRepo.GetAllCallCount;
-        LibraryStatsSnapshot fullArgSnapshot = sut.GetStats(StatsPeriodFilter.AllTime, libraryTracks: [onlineTrack, offlineTrack]);
+        LibraryStatsSnapshot fullArgSnapshot = sut.GetStats(new LibraryStatsQuery(PeriodFilter: StatsPeriodFilter.AllTime, LibraryTracks: [onlineTrack, offlineTrack]));
 
         // Assert
         Assert.Equal(2, callCountBeforeFull);
@@ -599,7 +599,7 @@ public sealed class LibraryStatsApplicationServiceTests
         var sut = new LibraryStatsApplicationService(new InMemoryListeningStatsRepository(legacyData), () => now, trackRepo);
 
         // Act
-        LibraryStatsSnapshot snapshot = sut.GetStats(StatsPeriodFilter.AllTime, libraryTracks: Array.Empty<Track>());
+        LibraryStatsSnapshot snapshot = sut.GetStats(new LibraryStatsQuery(PeriodFilter: StatsPeriodFilter.AllTime, LibraryTracks: Array.Empty<Track>()));
 
         // Assert
         Assert.Equal(1, trackRepo.GetAllCallCount);

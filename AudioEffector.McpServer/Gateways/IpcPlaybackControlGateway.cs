@@ -824,7 +824,7 @@ public sealed class IpcPlaybackControlGateway : IPlaybackControlGateway
         }
 
         IReadOnlyList<Track> resolvedTracks = await _playlistService!
-            .ResolvePlaylistTracksAsync(resolvedPlaylist, cancellationToken)
+            .GetPlaylistTracksAsync(resolvedPlaylist.Id, resolvedPlaylist, cancellationToken)
             .ConfigureAwait(false);
 
         if (resolvedTracks.Count == 0)

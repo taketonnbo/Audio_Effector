@@ -50,9 +50,9 @@ public sealed class PlaylistPersistenceIntegrationTests
                 await Assert.ThrowsAsync<FileLockTimeoutException>(() => sut.GetAllPlaylistsAsync());
             }
 
-            // Act: ロック解放後に単一保存（SavePlaylistAsync）で新規追加
-            var added = new UserPlaylist(PlaylistId.New(), "新規プレイリスト");
-            await sut.SavePlaylistAsync(added);
+            // Act: ロック解放後に単一保存（CreatePlaylistAsync）で新規追加
+            var created = await sut.CreatePlaylistAsync("新規プレイリスト");
+            var added = created.Playlist;
 
             // Assert: 既存＋新規の 2 件が保存されている
             using var verifyRepo2 = new JsonPlaylistRepository(playlistsPath, shortTimeoutLockHelper);
@@ -101,25 +101,25 @@ public sealed class PlaylistPersistenceIntegrationTests
             {
                 var editService = new PlaylistApplicationService(editPlaylistRepo, editTrackRepo, new Mock<IEventBus>().Object);
                 UserPlaylist loaded = Assert.Single(await editService.GetAllPlaylistsAsync());
-                IReadOnlyList<Track> added = PlaylistApplicationService.AddTracksPreservingOrder(loaded, [trackB]);
+                IReadOnlyList<Track> added = PlaylistTrackOperationHelper.AddTracksPreservingOrder(loaded, [trackB]);
                 Assert.Single(added);
-                await editService.SavePlaylistAsync(loaded);
+                await editPlaylistRepo.SaveAsync(loaded);
             }
 
-            // Assert 1: 再読み込み後、WPF（TrackPaths）と MCP（ResolvePlaylistTracksAsync）がともに [A, B] 順で一致
+            // Assert 1: 再読み込み後、WPF（TrackPaths）と MCP（GetPlaylistTracksAsync）がともに [A, B] 順で一致
             using (var verifyTrackRepo = new JsonTrackRepository(tracksPath))
             using (var verifyPlaylistRepo = new JsonPlaylistRepository(playlistsPath))
             {
                 var verifyService = new PlaylistApplicationService(verifyPlaylistRepo, verifyTrackRepo, new Mock<IEventBus>().Object);
                 UserPlaylist reloaded = Assert.Single(await verifyService.GetAllPlaylistsAsync());
-                IReadOnlyList<Track> mcpResolved = await verifyService.ResolvePlaylistTracksAsync(reloaded);
+                IReadOnlyList<Track> mcpResolved = await verifyService.GetPlaylistTracksAsync(reloaded.Id, reloaded);
 
                 Assert.Equal([trackA.Id, trackB.Id], reloaded.TrackIds);
                 Assert.Equal([trackA.Id, trackB.Id], mcpResolved.Select(t => t.Id).ToArray());
 
                 // Act 2: Track A を削除して同期保存
-                PlaylistApplicationService.SyncPlaylistTracks(reloaded, [trackB]);
-                await verifyService.SavePlaylistAsync(reloaded);
+                PlaylistTrackOperationHelper.SyncPlaylistTracks(reloaded, [trackB]);
+                await verifyPlaylistRepo.SaveAsync(reloaded);
             }
 
             // Assert 2: 削除後の再読み込みで WPF・MCP ともに [B] のみになる
@@ -127,7 +127,7 @@ public sealed class PlaylistPersistenceIntegrationTests
             using var finalPlaylistRepo = new JsonPlaylistRepository(playlistsPath);
             var finalService = new PlaylistApplicationService(finalPlaylistRepo, finalTrackRepo, new Mock<IEventBus>().Object);
             UserPlaylist afterDelete = Assert.Single(await finalService.GetAllPlaylistsAsync());
-            IReadOnlyList<Track> finalResolved = await finalService.ResolvePlaylistTracksAsync(afterDelete);
+            IReadOnlyList<Track> finalResolved = await finalService.GetPlaylistTracksAsync(afterDelete.Id, afterDelete);
 
             Assert.Equal([trackB.Id], afterDelete.TrackIds);
             Assert.Equal([trackB.Id], finalResolved.Select(t => t.Id).ToArray());
@@ -177,9 +177,9 @@ public sealed class PlaylistPersistenceIntegrationTests
             {
                 var editService = new PlaylistApplicationService(editPlaylistRepo, editTrackRepo, new Mock<IEventBus>().Object);
                 UserPlaylist loaded = Assert.Single(await editService.GetAllPlaylistsAsync());
-                IReadOnlyList<Track> added = PlaylistApplicationService.AddTracksPreservingOrder(loaded, [trackB]);
+                IReadOnlyList<Track> added = PlaylistTrackOperationHelper.AddTracksPreservingOrder(loaded, [trackB]);
                 Assert.Single(added);
-                await editService.SavePlaylistAsync(loaded);
+                await editPlaylistRepo.SaveAsync(loaded);
             }
 
             // Assert 1: 再起動相当（別インスタンス）で読み直しても TrackIds は [A, X, B] を保持している
@@ -199,7 +199,7 @@ public sealed class PlaylistPersistenceIntegrationTests
             using var finalPlaylistRepo = new JsonPlaylistRepository(playlistsPath);
             var finalService = new PlaylistApplicationService(finalPlaylistRepo, finalTrackRepo, new Mock<IEventBus>().Object);
             UserPlaylist finalPlaylist = Assert.Single(await finalService.GetAllPlaylistsAsync());
-            IReadOnlyList<Track> resolved = await finalService.ResolvePlaylistTracksAsync(finalPlaylist);
+            IReadOnlyList<Track> resolved = await finalService.GetPlaylistTracksAsync(finalPlaylist.Id, finalPlaylist);
 
             // Assert 2: [A, X, B] の収録順が完全に復元される
             Assert.Equal([trackA.Id, trackX.Id, trackB.Id], resolved.Select(t => t.Id).ToArray());
@@ -287,8 +287,8 @@ public sealed class PlaylistPersistenceIntegrationTests
             IReadOnlyList<Track> existingAdded;
             using (var favLockHold = new FileStream(favoritesLockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None))
             {
-                emptyAdded = PlaylistApplicationService.AddTracksPreservingOrder(emptyPlaylist, [track1]);
-                existingAdded = PlaylistApplicationService.AddTracksPreservingOrder(existingPlaylist, [track2]);
+                emptyAdded = PlaylistTrackOperationHelper.AddTracksPreservingOrder(emptyPlaylist, [track1]);
+                existingAdded = PlaylistTrackOperationHelper.AddTracksPreservingOrder(existingPlaylist, [track2]);
             }
 
             // Assert 1: お気に入りロックに影響されず両方成功
@@ -298,7 +298,7 @@ public sealed class PlaylistPersistenceIntegrationTests
             Assert.Equal([track1.Id, track2.Id], existingPlaylist.TrackIds);
 
             // Act 2: 重複曲は追加されず空リストを返すこと
-            IReadOnlyList<Track> duplicateAdded = PlaylistApplicationService.AddTracksPreservingOrder(existingPlaylist, [track2]);
+            IReadOnlyList<Track> duplicateAdded = PlaylistTrackOperationHelper.AddTracksPreservingOrder(existingPlaylist, [track2]);
 
             // Assert 2: 重複曲は追加されない
             Assert.Empty(duplicateAdded);

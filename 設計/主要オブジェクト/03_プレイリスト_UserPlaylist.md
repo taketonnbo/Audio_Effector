@@ -32,7 +32,8 @@ Domain 層の集約属性（`UserPlaylist`）と、Presentation 層のサムネ�
 
 #### ドメインメソッドと不変条件
 - **名称変更・復元**: `Rename(string)` / `RestoreMetadata(string, DateTime)` は空または空白のみの名称を禁止（`ArgumentException`）し、前後空白をトリムする。
-- **楽曲列操作と `UpdatedAt` 更新**: `AddTrack`, `InsertTrack`, `RemoveTrack`, `RemoveAt`, `Reorder`, `Clear`, `ReplaceTracks`, `Rename`, `TouchUpdatedAt` の各ドメインメソッドは、状態変更時に `UpdatedAt` を `DateTime.UtcNow` で自動更新する。
+- **基本情報**: [03_プレイリスト管理.md](../ユースケース/03_プレイリスト管理.md) ユースケースと連携し、`UserPlaylist` を正本とする。
+- **楽曲列操作と `UpdatedAt` 更新**: `AddTrack`, `InsertTrack`, `RemoveTrack`, `RemoveAt`, `Reorder`, `Clear`, `ReplaceTracks`（自身の `TrackIds` や遅延列挙を受け取ってもスナップショット化により欠落させない）, `Rename`, `TouchUpdatedAt` の各ドメインメソッドは、状態変更時に `UpdatedAt` を `DateTime.UtcNow` で自動更新する。
 
 ### 3.2 Presentation 層の UI 表現 ([PlaylistItemViewModel.cs](../../AudioEffector/Presentation/ViewModels/PlaylistItemViewModel.cs))
 - `UserPlaylist` をラップし、2×2 分割サムネイル表示用の先頭最大 4 曲パス（`ThumbnailTrackPaths`, `Thumbnail1`〜`Thumbnail4`）を `UpdateThumbnailTrackPaths` 経由で管理する。

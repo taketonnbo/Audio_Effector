@@ -899,7 +899,11 @@ public sealed class LibraryStatsViewModel : ViewModelBase, IDisposable
     {
         IReadOnlyCollection<Track> libraryTracks = CollectLibraryTracks();
         Dictionary<TrackId, Track> libraryTrackMap = BuildLibraryTrackMap(libraryTracks);
-        _currentSnapshot = _libraryStatsService.GetStats(_selectedPeriodFilter, DefaultTopCount, libraryTracks);
+        _currentSnapshot = _libraryStatsService.GetStats(
+            new LibraryStatsQuery(
+                PeriodFilter: _selectedPeriodFilter,
+                TopCount: DefaultTopCount,
+                LibraryTracks: libraryTracks));
 
         TopTracks.Clear();
         int maxTrackPlays = _currentSnapshot.TopTracks.Count > 0 ? _currentSnapshot.TopTracks.Max(s => s.PlayCount) : 0;

@@ -194,8 +194,9 @@ public class UserPlaylist : Entity<PlaylistId>
     {
         ArgumentNullException.ThrowIfNull(trackIds);
 
+        TrackId[] snapshot = trackIds as TrackId[] ?? trackIds.ToArray();
         _trackIds.Clear();
-        _trackIds.AddRange(trackIds);
+        _trackIds.AddRange(snapshot);
 
         UpdatedAt = DateTime.UtcNow;
     }

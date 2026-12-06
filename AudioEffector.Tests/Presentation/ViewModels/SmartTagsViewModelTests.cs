@@ -245,8 +245,8 @@ public sealed class SmartTagsViewModelTests
         audioService.SetupGet(a => a.CurrentTrack).Returns(track1);
 
         var tagService = new SmartTagsApplicationService(new InMemoryTagRepository());
-        tagService.AddTagToTrack(track2.Id, "Chillout");
-        tagService.AddTagToTrack(track2.Id, "Classic");
+        tagService.AddTagToTracks([track2.Id], "Chillout");
+        tagService.AddTagToTracks([track2.Id], "Classic");
 
         using var sut = new SmartTagsViewModel(tagService, audioService.Object, new ImmediateUiDispatcherStub());
 
@@ -281,9 +281,9 @@ public sealed class SmartTagsViewModelTests
 
         using var libraryVm = CreateLibraryWithAlbums(audioService.Object, album);
         var tagService = new SmartTagsApplicationService(new InMemoryTagRepository(), _ => 0);
-        tagService.AddTagToTrack(track1.Id, "Chill");
-        tagService.AddTagToTrack(track2.Id, "Night");
-        tagService.AddTagToTrack(track3.Id, "Drive");
+        tagService.AddTagToTracks([track1.Id], "Chill");
+        tagService.AddTagToTracks([track2.Id], "Night");
+        tagService.AddTagToTracks([track3.Id], "Drive");
 
         using var sut = new SmartTagsViewModel(tagService, audioService.Object, new ImmediateUiDispatcherStub(), libraryVm);
 
@@ -408,7 +408,7 @@ public sealed class SmartTagsViewModelTests
         var audioService = new Mock<IAudioService>();
         audioService.SetupGet(a => a.CurrentTrack).Returns(track);
         var tagService = new SmartTagsApplicationService(new InMemoryTagRepository());
-        tagService.AddTagToTrack(track.Id, "NightDrive");
+        tagService.AddTagToTracks([track.Id], "NightDrive");
 
         // Act 1: コンストラクタ直後はタグクラウド・対象曲タグとも未集計であること
         using var sut = new SmartTagsViewModel(tagService, audioService.Object, new ImmediateUiDispatcherStub());
@@ -436,7 +436,7 @@ public sealed class SmartTagsViewModelTests
         var audioService = new Mock<IAudioService>();
         audioService.SetupGet(a => a.CurrentTrack).Returns(track);
         var tagService = new SmartTagsApplicationService(new InMemoryTagRepository());
-        tagService.AddTagToTrack(track.Id, "NightDrive");
+        tagService.AddTagToTracks([track.Id], "NightDrive");
         using var toastService = new FakeToastService();
 
         using var sut = new SmartTagsViewModel(
