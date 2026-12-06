@@ -1,4 +1,5 @@
 using AudioEffector.Domain.Entities;
+using AudioEffector.Domain.Enums;
 using NAudio.Wave;
 
 namespace AudioEffector.Infrastructure.Audio;

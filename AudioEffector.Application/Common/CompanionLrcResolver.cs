@@ -2,6 +2,7 @@ using System;
 using System.Buffers;
 using System.IO;
 using System.Text;
+using AudioEffector.Domain.Enums;
 using AudioEffector.Domain.Services;
 using AudioEffector.Domain.ValueObjects;
 

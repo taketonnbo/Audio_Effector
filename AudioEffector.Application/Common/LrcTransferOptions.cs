@@ -1,4 +1,5 @@
 using AudioEffector.Domain.Entities;
+using AudioEffector.Domain.Enums;
 using AudioEffector.Domain.ValueObjects;
 
 namespace AudioEffector.Application.Common;
