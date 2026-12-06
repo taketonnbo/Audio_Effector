@@ -84,3 +84,4 @@
 - 共通スタイル同期（#751）: EqualizerView.xaml の冗長 ComboBoxItem ローカルスタイルを撤去し、AutoEqImportDialog.xaml の入力欄を StandardTextBoxStyle へ統一。
 - 共通スタイル同期（#752）: `EqualizerView.xaml` の A/B スロット・スライダー/カーブタブを `SegmentToggleButtonStyle`、縦スライダーを `CommonControlStyles.xaml` の `NeonVerticalSliderStyle` へ統一。
 - 集約指向リポジトリ同期（#819）: `EqualizerViewModel` の自動切替設定ダイアログにおける既存タグ一覧取得を `ITagRepository.GetAllTagAssignmentsAsync` へ移行（UI 仕様への変更なし）。
+- 内部型同期（#864）: イベント定義の `AudioEffector.Application.Events`（`IApplicationEvent`）移設に伴い `EqualizerViewModel` のイベント参照を更新（UI 仕様への変更なし）。

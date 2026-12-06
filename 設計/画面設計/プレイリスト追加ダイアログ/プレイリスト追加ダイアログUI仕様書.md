@@ -92,3 +92,4 @@ ListBoxがスクロールを所有する。Recycling／Pixelなどの4条件は�
 - エンティティカプセル化同期（#819）: `PlaylistViewModel` のプレイリスト更新・ロールバックを `UserPlaylist` ドメインメソッド経由へ統一（UI 仕様への変更なし）。
 
 - エンティティ UI 関心事分離同期（#811）: `PlaylistSelectionDialog` の一覧および選択バインディングを `PlaylistItemViewModel`（`FilteredPlaylists` / `SelectedPlaylistItem`）へ移行し、4 分割サムネイル表示を Presentation 層 ViewModel から供給（画面レイアウト・操作仕様に変更なし）。
+- 内部型同期（#864）: イベント定義の `AudioEffector.Application.Events`（`IApplicationEvent`）移設に伴い `PlaylistViewModel` のイベント参照を更新（UI 仕様への変更なし）。

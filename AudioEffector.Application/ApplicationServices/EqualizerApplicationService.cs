@@ -6,8 +6,8 @@ using System.Text.Json.Serialization;
 using System.Threading;
 using System.Threading.Tasks;
 using AudioEffector.Application.Common;
+using AudioEffector.Application.Events;
 using AudioEffector.Domain.Entities;
-using AudioEffector.Domain.Events;
 using AudioEffector.Domain.Repositories;
 using AudioEffector.Domain.ValueObjects;
 

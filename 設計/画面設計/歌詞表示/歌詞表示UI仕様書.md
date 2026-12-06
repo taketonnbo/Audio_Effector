@@ -388,3 +388,4 @@ flowchart TD
 - 関連Issue: 親Epic [#401](https://github.com/taketonnbo/Audio_Effector/issues/401)、先行 [#402](https://github.com/taketonnbo/Audio_Effector/issues/402)、本Issue [#403](https://github.com/taketonnbo/Audio_Effector/issues/403)、後続 [#406](https://github.com/taketonnbo/Audio_Effector/issues/406)、関連 [#98](https://github.com/taketonnbo/Audio_Effector/issues/98)、[#100](https://github.com/taketonnbo/Audio_Effector/issues/100)、[#121](https://github.com/taketonnbo/Audio_Effector/issues/121)
 - 共通スタイル同期（#750）: `LyricsView.xaml` の重複ボタンスタイルを撤去し、`IconButtonStyle` / `PrimaryButtonStyle` / `SecondaryButtonStyle` / `SubtleButtonStyle` へ統一。
 - 共通スタイル同期（#752）: `LyricsView.xaml` のソース・同期種別バッジを `FormatBadgeBorderStyle` へ統一。
+- 内部型同期（#864）: イベント定義の `AudioEffector.Application.Events`（`IApplicationEvent`）移設に伴い `LyricsViewModel` のイベント参照を更新（UI 仕様への変更なし）。

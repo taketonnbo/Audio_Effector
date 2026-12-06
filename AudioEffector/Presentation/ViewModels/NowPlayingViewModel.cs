@@ -2,8 +2,8 @@
 using System.Threading;
 using System.Threading.Tasks;
 using AudioEffector.Application.Common;
+using AudioEffector.Application.Events;
 using AudioEffector.Domain.Entities;
-using AudioEffector.Domain.Events;
 
 namespace AudioEffector.Presentation.ViewModels;
 
