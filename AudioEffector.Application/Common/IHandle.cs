@@ -1,21 +1,21 @@
 ﻿using System.Threading;
 using System.Threading.Tasks;
-using AudioEffector.Domain.Events;
+using AudioEffector.Application.Events;
 
 namespace AudioEffector.Application.Common;
 
 /// <summary>
-/// ドメインイベントのハンドラーインターフェース
+/// アプリケーションイベントのハンドラーインターフェース
 /// </summary>
-/// <typeparam name="TEvent">処理対象のドメインイベント型</typeparam>
+/// <typeparam name="TEvent">処理対象のアプリケーションイベント型</typeparam>
 public interface IHandle<in TEvent>
-    where TEvent : IDomainEvent
+    where TEvent : IApplicationEvent
 {
     /// <summary>
-    /// ドメインイベントを非同期で処理します
+    /// アプリケーションイベントを非同期で処理します
     /// </summary>
-    /// <param name="domainEvent">受信したドメインイベント</param>
+    /// <param name="applicationEvent">受信したアプリケーションイベント</param>
     /// <param name="cancellationToken">キャンセレーショントークン</param>
     /// <returns>非同期タスク</returns>
-    Task HandleAsync(TEvent domainEvent, CancellationToken cancellationToken = default);
+    Task HandleAsync(TEvent applicationEvent, CancellationToken cancellationToken = default);
 }
