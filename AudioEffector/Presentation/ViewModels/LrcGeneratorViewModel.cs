@@ -13,8 +13,10 @@ using AudioEffector.Application.Common;
 using AudioEffector.Application.Ports;
 using AudioEffector.Domain.Entities;
 using AudioEffector.Domain.Enums;
+using AudioEffector.Domain.Services;
 using AudioEffector.Domain.ValueObjects;
 using AudioEffector.Presentation.Services;
+using AudioEffector.Presentation.Settings;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Win32;
 using NLog;
@@ -35,6 +37,7 @@ public sealed class LrcGeneratorViewModel : ViewModelBase, IDisposable
     private readonly IAudioService _audioService;
     private readonly IUiDispatcher _uiDispatcher;
     private readonly ISettingsService? _settingsService;
+    private readonly ILrcParser? _lrcParser;
     private readonly IToastService? _toastService;
     private readonly Func<string?> _selectTextFileFunc;
     private readonly Func<string?> _selectModelFileFunc;
@@ -521,7 +524,7 @@ public sealed class LrcGeneratorViewModel : ViewModelBase, IDisposable
 
             try
             {
-                return _generationService.ResolveDefaultLrcPath(_targetTrack);
+                return LrcGenerationHelper.ResolveDefaultLrcPath(_targetTrack);
             }
             catch (ArgumentException)
             {
@@ -815,14 +818,16 @@ public sealed class LrcGeneratorViewModel : ViewModelBase, IDisposable
     /// <param name="uiDispatcher">UI スレッドディスパッチャー</param>
     /// <param name="settingsService">アプリケーション設定サービス（著作権ガイドライン承諾状態およびデフォルトオフセット設定の読み込み・永続化用）</param>
     /// <param name="toastService">トースト通知サービス（任意）</param>
+    /// <param name="lrcParser">LRC フォーマッター（任意）</param>
     [ActivatorUtilitiesConstructor]
     public LrcGeneratorViewModel(
         LrcGenerationApplicationService generationService,
         IAudioService audioService,
         IUiDispatcher uiDispatcher,
         ISettingsService? settingsService,
-        IToastService? toastService = null)
-        : this(generationService, audioService, uiDispatcher, null, null, null, null, settingsService, toastService)
+        IToastService? toastService = null,
+        ILrcParser? lrcParser = null)
+        : this(generationService, audioService, uiDispatcher, null, null, null, null, settingsService, toastService, lrcParser)
     {
     }
 
@@ -838,6 +843,7 @@ public sealed class LrcGeneratorViewModel : ViewModelBase, IDisposable
     /// <param name="fileExistsFunc">音声ファイル存在確認デリゲート（任意・既定 <see cref="File.Exists"/>）</param>
     /// <param name="settingsService">アプリケーション設定サービス（任意）</param>
     /// <param name="toastService">トースト通知サービス（任意）</param>
+    /// <param name="lrcParser">LRC フォーマッター（任意）</param>
     internal LrcGeneratorViewModel(
         LrcGenerationApplicationService generationService,
         IAudioService audioService,
@@ -847,12 +853,14 @@ public sealed class LrcGeneratorViewModel : ViewModelBase, IDisposable
         Action<string>? openFolderAction,
         Func<string, bool>? fileExistsFunc = null,
         ISettingsService? settingsService = null,
-        IToastService? toastService = null)
+        IToastService? toastService = null,
+        ILrcParser? lrcParser = null)
     {
         _generationService = generationService ?? throw new ArgumentNullException(nameof(generationService));
         _audioService = audioService ?? throw new ArgumentNullException(nameof(audioService));
         _uiDispatcher = uiDispatcher ?? throw new ArgumentNullException(nameof(uiDispatcher));
         _settingsService = settingsService;
+        _lrcParser = lrcParser ?? App.ServiceProvider?.GetService<ILrcParser>();
         _toastService = toastService ?? App.ServiceProvider?.GetService<IToastService>();
         _selectTextFileFunc = selectTextFileFunc ?? ShowSelectTextFileDialog;
         _selectModelFileFunc = selectModelFileFunc ?? ShowSelectModelFileDialog;
@@ -959,7 +967,7 @@ public sealed class LrcGeneratorViewModel : ViewModelBase, IDisposable
             || resetCompletedResult
             || track is null
             || string.IsNullOrWhiteSpace(track.FilePath)
-            || !_generationService.LrcFileExists(track))
+            || !LrcGenerationHelper.LrcFileExists(track))
         {
             return Task.CompletedTask;
         }
@@ -1000,7 +1008,7 @@ public sealed class LrcGeneratorViewModel : ViewModelBase, IDisposable
                     return;
                 }
 
-                ApplyExistingLrcDocument(existingDocument, _generationService.ResolveDefaultLrcPath(track));
+                ApplyExistingLrcDocument(existingDocument, LrcGenerationHelper.ResolveDefaultLrcPath(track));
             });
         }
         catch (OperationCanceledException)
@@ -1057,7 +1065,7 @@ public sealed class LrcGeneratorViewModel : ViewModelBase, IDisposable
             sourceType: LyricsSourceType.LrcFile,
             sourcePath: existingLrcPath);
         GeneratedDocument = normalizedDocument;
-        PreviewLrcText = _generationService.FormatDocument(normalizedDocument);
+        PreviewLrcText = LrcGenerationHelper.FormatDocument(normalizedDocument, _lrcParser);
         SavedFilePath = existingLrcPath;
         SaveCompletedMessage = string.Empty;
         SaveErrorMessage = string.Empty;
@@ -1338,7 +1346,7 @@ public sealed class LrcGeneratorViewModel : ViewModelBase, IDisposable
         }
 
         SaveErrorMessage = string.Empty;
-        if (_generationService.LrcFileExists(_targetTrack))
+        if (LrcGenerationHelper.LrcFileExists(_targetTrack))
         {
             string fileName = Path.GetFileName(DestinationFilePath);
             OverwriteWarningMessage = $"同名の .lrc ファイルが既に存在します: {fileName}。上書き保存しますか？";
@@ -1759,7 +1767,7 @@ public sealed class LrcGeneratorViewModel : ViewModelBase, IDisposable
             HasUnsavedEdits = true;
         }
         OnPropertyChanged(nameof(GeneratedDocument));
-        PreviewLrcText = _generationService.FormatDocument(updated);
+        PreviewLrcText = LrcGenerationHelper.FormatDocument(updated, _lrcParser);
         SaveCompletedMessage = string.Empty;
     }
 
@@ -1995,7 +2003,7 @@ public sealed class LrcGeneratorViewModel : ViewModelBase, IDisposable
 
         try
         {
-            return settingsService.LoadSettings()?.LrcGeneration.HasAcceptedCopyrightGuideline ?? false;
+            return SettingsSyncRunner.LoadSettings(settingsService)?.LrcGeneration.HasAcceptedCopyrightGuideline ?? false;
         }
         catch (Exception ex)
         {
@@ -2013,7 +2021,7 @@ public sealed class LrcGeneratorViewModel : ViewModelBase, IDisposable
 
         try
         {
-            AppSettings? settings = _settingsService.LoadSettings();
+            AppSettings? settings = SettingsSyncRunner.LoadSettings(_settingsService);
             return settings is null
                 ? 0.0
                 : LrcGenerationSettings.NormalizeDefaultOffsetSeconds(settings.LrcGeneration.DefaultOffsetSeconds);

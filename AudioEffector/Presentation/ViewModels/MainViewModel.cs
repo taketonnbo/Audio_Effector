@@ -1673,7 +1673,7 @@ namespace AudioEffector.Presentation.ViewModels
             Recent.IsActiveView = CurrentViewType == ViewType.Recent;
             LibraryStats.IsActiveView = CurrentViewType == ViewType.ListeningStats;
 
-            var appSettings = _settingsService.LoadSettings();
+            var appSettings = SettingsSyncRunner.LoadSettings(_settingsService);
             _audioService.UpdateAudioProperties(appSettings.Playback.SampleRate, appSettings.Playback.AudioBufferSizeMs);
 
             _audioService.TrackChanged += OnTrackChanged;
@@ -1853,7 +1853,7 @@ namespace AudioEffector.Presentation.ViewModels
 
             _audioService.PlaylistEnded += OnPlaylistEnded;
 
-            var settings = _settingsService.LoadSettings();
+            var settings = SettingsSyncRunner.LoadSettings(_settingsService);
             var uiSettings = _uiSettingsService.LoadSettings();
             _autoPlayNextAlbum = settings.Playback.AutoPlayNextAlbum;
             _sidebarMode = uiSettings.GetEffectiveSidebarMode();
@@ -2877,7 +2877,7 @@ namespace AudioEffector.Presentation.ViewModels
 
                     // Save settings
                     // 設定を保存
-                    _settingsService.UpdateSettings(settings => settings.WithPlayback(p => p.WithVolume(value)));
+                    SettingsSyncRunner.UpdateSettings(_settingsService, settings => settings.WithPlayback(p => p.WithVolume(value)));
                 }
                 OnPropertyChanged();
                 OnPropertyChanged(nameof(VolumePercent));
@@ -3912,7 +3912,7 @@ namespace AudioEffector.Presentation.ViewModels
 
             try
             {
-                string? currentLibraryPath = _settingsService.LoadSettings().Library.LastLibraryPath?.Value;
+                string? currentLibraryPath = SettingsSyncRunner.LoadSettings(_settingsService).Library.LastLibraryPath?.Value;
                 if (!string.IsNullOrWhiteSpace(currentLibraryPath)
                     && DevicePathHelper.IsPathWithinDirectory(importedDestinationFolder, currentLibraryPath))
                 {
@@ -4115,7 +4115,7 @@ namespace AudioEffector.Presentation.ViewModels
         /// </summary>
         internal void ReloadAutoPlayNextAlbumSetting()
         {
-            _autoPlayNextAlbum = _settingsService.LoadSettings().Playback.AutoPlayNextAlbum;
+            _autoPlayNextAlbum = SettingsSyncRunner.LoadSettings(_settingsService).Playback.AutoPlayNextAlbum;
         }
 
         /// <summary>
@@ -4646,7 +4646,7 @@ namespace AudioEffector.Presentation.ViewModels
             string? targetDir = _dataDirectoryProvider?.DataDirectory;
             if (string.IsNullOrWhiteSpace(targetDir))
             {
-                var settings = loadedSettings ?? _settingsService.LoadSystemSettings() ?? SystemAppSettings.Default;
+                var settings = loadedSettings ?? SettingsSyncRunner.LoadSystemSettings(_settingsService) ?? SystemAppSettings.Default;
                 targetDir = !string.IsNullOrWhiteSpace(settings.DataDirectoryPath)
                     ? settings.DataDirectoryPath
                     : Path.Combine(
@@ -4734,7 +4734,7 @@ namespace AudioEffector.Presentation.ViewModels
             var (isRunning, pipeName) = GetMcpServerStatusSnapshot();
             StatusBar?.RefreshMcpStatus();
 
-            var systemSettings = _settingsService.LoadSystemSettings() ?? SystemAppSettings.Default;
+            var systemSettings = SettingsSyncRunner.LoadSystemSettings(_settingsService) ?? SystemAppSettings.Default;
             string dataDirectoryPath = ResolveDataDirectoryPath(systemSettings);
 
             return new Views.McpServerStatusSnapshot(

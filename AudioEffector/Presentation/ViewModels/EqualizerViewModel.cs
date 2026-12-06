@@ -45,6 +45,7 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
     private readonly IUiSettingsService _uiSettingsService;
     private readonly IAudioService _legacyAudioService;
     private readonly EqualizerAutoSwitchService? _autoSwitchService;
+    private readonly IAudioOutputDeviceMonitor? _deviceMonitor;
     private readonly SmartTagsApplicationService? _smartTagsService;
     private readonly LibraryApplicationService? _libraryService;
     private readonly IDialogService _dialogService;
@@ -113,7 +114,7 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
                 if (value != null)
                 {
                     _ = ApplyPresetAsync(value);
-                    _settingsService.UpdateSettings(settings => settings.WithEqualizer(eq => eq.WithLastUsedEffectPreset(value.Name)));
+                    SettingsSyncRunner.UpdateSettings(_settingsService, settings => settings.WithEqualizer(eq => eq.WithLastUsedEffectPreset(value.Name)));
                 }
             }
         }
@@ -152,7 +153,7 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
             if (SetProperty(ref _volume, clampedValue))
             {
                 _ = _audioService.SetVolumeAsync(VolumeValue.FromFloat((float)clampedValue));
-                _settingsService.UpdateSettings(settings => settings.WithPlayback(p => p.WithVolume((float)clampedValue)));
+                SettingsSyncRunner.UpdateSettings(_settingsService, settings => settings.WithPlayback(p => p.WithVolume((float)clampedValue)));
             }
         }
     }
@@ -172,7 +173,7 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
                 OnPropertyChanged(nameof(HeaderStatusToolTip));
                 NotifyCurveUpdated();
                 _ = ApplyAudioParameterFromUiAsync(() => _equalizerService.SetEnabledAsync(value));
-                _settingsService.UpdateSettings(settings => settings.WithEqualizer(eq => eq.WithIsEqualizerEnabled(value)));
+                SettingsSyncRunner.UpdateSettings(_settingsService, settings => settings.WithEqualizer(eq => eq.WithIsEqualizerEnabled(value)));
             }
         }
     }
@@ -250,7 +251,7 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
             {
                 OnPropertyChanged(nameof(PreampDbText));
                 _ = ApplyAudioParameterFromUiAsync(() => _equalizerService.SetPreampAsync(normalized));
-                _settingsService.UpdateSettings(settings => settings.WithEqualizer(eq => eq.WithPreampDb(normalized)));
+                SettingsSyncRunner.UpdateSettings(_settingsService, settings => settings.WithEqualizer(eq => eq.WithPreampDb(normalized)));
             }
         }
     }
@@ -270,7 +271,7 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
         {
             if (SetProperty(ref _isAutoGainEnabled, value))
             {
-                _settingsService.UpdateSettings(settings => settings.WithEqualizer(eq => eq.WithEnableAutoGain(value)));
+                SettingsSyncRunner.UpdateSettings(_settingsService, settings => settings.WithEqualizer(eq => eq.WithEnableAutoGain(value)));
                 if (value)
                 {
                     ApplyAutoGainFromCurrentBands();
@@ -290,7 +291,7 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
             if (SetProperty(ref _isLimiterEnabled, value))
             {
                 _ = ApplyAudioParameterFromUiAsync(() => _equalizerService.SetLimiterEnabledAsync(value));
-                _settingsService.UpdateSettings(settings => settings.WithEqualizer(eq => eq.WithEnableLimiter(value)));
+                SettingsSyncRunner.UpdateSettings(_settingsService, settings => settings.WithEqualizer(eq => eq.WithEnableLimiter(value)));
             }
         }
     }
@@ -502,7 +503,7 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
         {
             if (SetProperty(ref _isAutoSwitchEnabled, value))
             {
-                _settingsService.UpdateSettings(settings => settings.WithEqualizer(eq => eq.WithEnableAutoSwitch(value)));
+                SettingsSyncRunner.UpdateSettings(_settingsService, settings => settings.WithEqualizer(eq => eq.WithEnableAutoSwitch(value)));
                 if (!value)
                 {
                     AutoSwitchAppliedPreset = "-";
@@ -572,6 +573,7 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
     /// <param name="dialogService">共通カスタムダイアログサービス（任意）</param>
     /// <param name="toastService">トースト通知サービス（任意）</param>
     /// <param name="uiSettingsService">UI 設定サービス（任意）</param>
+    /// <param name="deviceMonitor">音声出力デバイスモニター（任意）</param>
     public EqualizerViewModel(
         EqualizerApplicationService equalizerService,
         AudioApplicationService audioService,
@@ -583,7 +585,8 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
         LibraryApplicationService? libraryService = null,
         IDialogService? dialogService = null,
         IToastService? toastService = null,
-        IUiSettingsService? uiSettingsService = null)
+        IUiSettingsService? uiSettingsService = null,
+        IAudioOutputDeviceMonitor? deviceMonitor = null)
     {
         _equalizerService = equalizerService ?? throw new ArgumentNullException(nameof(equalizerService));
         _audioService = audioService ?? throw new ArgumentNullException(nameof(audioService));
@@ -594,12 +597,13 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
             ?? new InMemoryUiSettingsService();
         _legacyAudioService = legacyAudioService ?? throw new ArgumentNullException(nameof(legacyAudioService));
         _autoSwitchService = autoSwitchService;
+        _deviceMonitor = deviceMonitor ?? App.ServiceProvider?.GetService<IAudioOutputDeviceMonitor>();
         _smartTagsService = smartTagsService;
         _libraryService = libraryService;
         _dialogService = dialogService ?? new DialogService();
         _toastService = toastService ?? App.ServiceProvider?.GetService<IToastService>();
 
-        var initialSettings = settingsService.LoadSettings();
+        var initialSettings = SettingsSyncRunner.LoadSettings(settingsService);
         var initialUiSettings = _uiSettingsService.LoadSettings();
         _volume = initialSettings.Playback.Volume.Value;
         _isEqualizerEnabled = initialSettings.Equalizer.IsEqualizerEnabled;
@@ -963,7 +967,7 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
 
     private void ApplyAutoGainFromCurrentBands()
     {
-        float recommendedPreamp = EqualizerApplicationService.CalculateAutoGainPreampDb(Bands.Select(b => b.Gain));
+        float recommendedPreamp = EqualizerSettings.CalculateAutoGainPreampDb(Bands.Select(b => b.Gain));
         PreampDb = recommendedPreamp;
     }
 
@@ -1079,7 +1083,7 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
     public async Task LoadPresetsAsync()
     {
         var presets = await _equalizerService.GetPresetsAsync();
-        string? lastUsedPreset = _settingsService.LoadSettings().Equalizer.LastUsedEffectPreset;
+        string? lastUsedPreset = (await _settingsService.LoadSettingsAsync()).Equalizer.LastUsedEffectPreset;
         RunOnUiThread(() =>
         {
             Presets.Clear();
@@ -1346,8 +1350,8 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
             OnPropertyChanged(nameof(SelectedPreset));
             OnPropertyChanged(nameof(HeaderStatusToolTip));
             NotifyDeletePresetStateChanged();
-            _settingsService.UpdateSettings(settings => settings.WithEqualizer(eq => eq.WithLastUsedEffectPreset(first.Preset.Name)));
         });
+        await _settingsService.UpdateSettingsAsync(settings => settings.WithEqualizer(eq => eq.WithLastUsedEffectPreset(first.Preset.Name)));
         await ApplyPresetAsync(first.Preset, first.PreampDb);
         _toastService?.ShowSuccess($"{importedList.Count} 件のプリセットをインポートしました");
 
@@ -1389,6 +1393,13 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
         }
 
         AutoEqParseResult parsed = result.Value;
+        await _settingsService.UpdateSettingsAsync(settings => settings.WithEqualizer(eq => eq.WithLastUsedEffectPreset(parsed.Preset.Name)));
+        if (parsed.PreampDb.HasValue)
+        {
+            float normalizedPreamp = EqualizerSettings.NormalizePreampDb(parsed.PreampDb.Value);
+            await _settingsService.UpdateSettingsAsync(settings => settings.WithEqualizer(eq => eq.WithPreampDb(normalizedPreamp)));
+        }
+
         RunOnUiThread(() =>
         {
             AddOrReplacePresetInCollection(parsed.Preset);
@@ -1396,7 +1407,6 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
             OnPropertyChanged(nameof(SelectedPreset));
             OnPropertyChanged(nameof(HeaderStatusToolTip));
             NotifyDeletePresetStateChanged();
-            _settingsService.UpdateSettings(settings => settings.WithEqualizer(eq => eq.WithLastUsedEffectPreset(parsed.Preset.Name)));
 
             _isApplyingPreset = true;
             try
@@ -1417,14 +1427,12 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
 
             if (parsed.PreampDb.HasValue)
             {
-                // サービス層で DSP へ適用済みのため、UI プロパティと設定永続化のみ同期して二重適用を防ぐ
+                // サービス層で DSP へ適用済みのため、UI プロパティ同期のみ行い二重適用を防ぐ
                 float normalized = EqualizerSettings.NormalizePreampDb(parsed.PreampDb.Value);
                 if (SetProperty(ref _preampDb, normalized, nameof(PreampDb)))
                 {
                     OnPropertyChanged(nameof(PreampDbText));
                 }
-
-                _settingsService.UpdateSettings(settings => settings.WithEqualizer(eq => eq.WithPreampDb(normalized)));
             }
             else if (_isAutoGainEnabled)
             {
@@ -1453,7 +1461,7 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
 
     private async Task OpenAutoSwitchSettingsDialogAsync()
     {
-        AppSettings settings = _settingsService.LoadSettings();
+        AppSettings settings = await _settingsService.LoadSettingsAsync();
 
         var knownTags = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         if (_smartTagsService != null)
@@ -1496,9 +1504,9 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
         }
 
         var knownDevices = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        if (_autoSwitchService != null)
+        if (_deviceMonitor != null)
         {
-            foreach (var dev in _autoSwitchService.GetActiveOutputDevices())
+            foreach (var dev in _deviceMonitor.GetActiveOutputDevices())
             {
                 if (!string.IsNullOrWhiteSpace(dev.FriendlyName))
                 {
@@ -1527,7 +1535,7 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
             return;
         }
 
-        _settingsService.UpdateSettings(s => s.WithEqualizer(eq => eq
+        await _settingsService.UpdateSettingsAsync(s => s.WithEqualizer(eq => eq
             .WithTagPresetMappings(dialog.TagMappings)
             .WithGenrePresetMappings(dialog.GenreMappings)
             .WithDevicePresetMappings(dialog.DeviceMappings)));
