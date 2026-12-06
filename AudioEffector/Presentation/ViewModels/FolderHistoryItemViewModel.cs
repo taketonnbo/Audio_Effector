@@ -1,6 +1,6 @@
 using System;
 using System.Globalization;
-using AudioEffector.Domain.Entities;
+using AudioEffector.Domain.ValueObjects;
 
 namespace AudioEffector.Presentation.ViewModels;
 
@@ -98,9 +98,5 @@ public class FolderHistoryItemViewModel : ViewModelBase
     /// 永続化用の <see cref="RecentScannedFolderEntry"/> へ変換します
     /// </summary>
     /// <returns>変換された <see cref="RecentScannedFolderEntry"/></returns>
-    public RecentScannedFolderEntry ToEntity() => new()
-    {
-        Path = Path,
-        LastScannedAtUtc = LastScannedAtUtc,
-    };
+    public RecentScannedFolderEntry ToEntity() => new(FolderPath.FromNullable(Path), LastScannedAtUtc);
 }

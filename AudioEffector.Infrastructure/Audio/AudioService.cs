@@ -36,7 +36,7 @@ public class AudioService : IAudioService
     private readonly IListeningStatsRepository? _listeningStatsRepository;
     private readonly float[] _equalizerBandGains = new float[10];
     private readonly List<Track> _recentShuffledTracks = new();
-    private ShuffleSettings _shuffleSettings = new();
+    private ShuffleSettings _shuffleSettings = ShuffleSettings.Default;
     private bool _hasExplicitShuffleSettings;
     private bool _hasLoadedShuffleSettings;
     private bool _isProbabilisticAlbumQueue;
@@ -421,7 +421,7 @@ public class AudioService : IAudioService
             EnsureShuffleSettingsLoaded();
             lock (_lock)
             {
-                return _shuffleSettings.Clone();
+                return _shuffleSettings;
             }
         }
     }
@@ -432,7 +432,7 @@ public class AudioService : IAudioService
     /// <param name="settings">適用するシャッフル設定（<see langword="null"/> の場合は既定値を適用）</param>
     public void ApplyShuffleSettings(ShuffleSettings? settings)
     {
-        ShuffleSettings normalized = settings?.Clone() ?? new ShuffleSettings();
+        ShuffleSettings normalized = settings ?? ShuffleSettings.Default;
         IReadOnlyDictionary<TrackId, int>? playCounts = normalized.PlayCountBalance != 0.0
             ? LoadPlayCountSnapshotDirect()
             : null;
@@ -524,7 +524,7 @@ public class AudioService : IAudioService
         try
         {
             var loaded = _settingsService.LoadSettings();
-            loadedShuffleSettings = loaded?.ShuffleSettings?.Clone();
+            loadedShuffleSettings = loaded?.ShuffleSettings;
         }
         catch (Exception ex)
         {
@@ -1581,7 +1581,7 @@ public class AudioService : IAudioService
             effectiveDsdOutputMode = _hasExplicitOutputSettings ? _dsdOutputMode : settings.DsdOutputMode;
             if (!_hasExplicitShuffleSettings && settings.ShuffleSettings != null)
             {
-                _shuffleSettings = settings.ShuffleSettings.Clone();
+                _shuffleSettings = settings.ShuffleSettings;
                 _hasLoadedShuffleSettings = true;
             }
         }

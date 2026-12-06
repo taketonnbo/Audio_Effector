@@ -2,6 +2,7 @@ using System.ComponentModel;
 using AudioEffector.Application.ApplicationServices;
 using AudioEffector.Domain.Entities;
 using AudioEffector.Domain.Enums;
+using AudioEffector.Domain.ReadModels;
 using AudioEffector.Domain.Repositories;
 using AudioEffector.Domain.Services;
 using AudioEffector.Domain.ValueObjects;
@@ -663,7 +664,7 @@ public sealed class StatsTools
                     Title: item.Title,
                     Artist: item.Artist,
                     Album: item.Album,
-                    FilePath: libraryTrack?.FilePath.Value ?? item.FilePath,
+                    FilePath: libraryTrack?.FilePath.Value ?? item.FilePath.Value,
                     PlayCount: item.PlayCount,
                     TotalListeningSeconds: Math.Round(item.TotalListeningDuration.TotalSeconds, 3),
                     TotalListeningDurationString: StatsDtoFormatting.FormatDuration(item.TotalListeningDuration),

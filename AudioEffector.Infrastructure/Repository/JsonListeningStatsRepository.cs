@@ -149,14 +149,14 @@ public sealed class JsonListeningStatsRepository : IListeningStatsRepository, IR
     }
 
     /// <inheritdoc />
-    public Task<IReadOnlyList<TrackPlayEvent>> GetPlayEventsAsync(
+    public Task<IReadOnlyList<TrackPlayRecord>> GetPlayEventsAsync(
         CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
         lock (_syncLock)
         {
             ListeningStatsData data = EnsureLoadedLocked();
-            IReadOnlyList<TrackPlayEvent> result = data.PlayEvents.Select(ev => ev.Clone()).ToList();
+            IReadOnlyList<TrackPlayRecord> result = data.PlayEvents.ToList();
             return Task.FromResult(result);
         }
     }
@@ -331,7 +331,7 @@ public sealed class JsonListeningStatsRepository : IListeningStatsRepository, IR
                 }
             }
 
-            var eventsList = new List<TrackPlayEvent>(dto.PlayEvents?.Count ?? 0);
+            var eventsList = new List<TrackPlayRecord>(dto.PlayEvents?.Count ?? 0);
             if (dto.PlayEvents != null)
             {
                 foreach (TrackPlayEventDto? item in dto.PlayEvents)
@@ -341,7 +341,7 @@ public sealed class JsonListeningStatsRepository : IListeningStatsRepository, IR
                         continue;
                     }
 
-                    eventsList.Add(new TrackPlayEvent(
+                    eventsList.Add(new TrackPlayRecord(
                         item.PlayedAt,
                         TrackId.From(item.TrackId),
                         TimeSpan.FromSeconds(SanitizeNonNegative(item.PlayedDurationSeconds))));

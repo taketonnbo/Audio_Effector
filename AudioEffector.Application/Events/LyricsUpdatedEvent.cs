@@ -1,5 +1,5 @@
 using System;
-using AudioEffector.Domain.Entities;
+using AudioEffector.Domain.ValueObjects;
 
 namespace AudioEffector.Application.Events;
 

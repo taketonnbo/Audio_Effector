@@ -15,6 +15,7 @@ public sealed class SettingsFileDocument
     {
         WriteIndented = true,
         IgnoreReadOnlyProperties = true,
+        Converters = { new FolderPathJsonConverter() },
     };
 
     /// <summary>アプリケーション全体の設定</summary>
@@ -37,16 +38,16 @@ public sealed class SettingsFileDocument
 
         if (root.TryGetProperty(nameof(Settings), out var settings) && settings.ValueKind == JsonValueKind.Object)
         {
-            var parsed = root.Deserialize<SettingsFileDocument>()!;
+            var parsed = root.Deserialize<SettingsFileDocument>(SerializerOptions)!;
             if (parsed.Values == null) throw new JsonException("キー別設定を読み込めません。");
             return parsed;
         }
 
         if (root.EnumerateObject().All(p => p.Value.ValueKind == JsonValueKind.String))
         {
-            return new SettingsFileDocument { Values = root.Deserialize<Dictionary<string, string>>()! };
+            return new SettingsFileDocument { Values = root.Deserialize<Dictionary<string, string>>(SerializerOptions)! };
         }
 
-        return new SettingsFileDocument { Settings = root.Deserialize<AppSettings>()! };
+        return new SettingsFileDocument { Settings = root.Deserialize<AppSettings>(SerializerOptions)! };
     }
 }

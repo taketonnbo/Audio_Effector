@@ -1,6 +1,6 @@
 using System;
 using System.Globalization;
-using AudioEffector.Domain.Entities;
+using AudioEffector.Domain.ReadModels;
 
 namespace AudioEffector.Presentation.ViewModels;
 

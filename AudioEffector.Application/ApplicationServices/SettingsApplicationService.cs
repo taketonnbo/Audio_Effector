@@ -8,6 +8,7 @@ using AudioEffector.Application.Common;
 using AudioEffector.Domain.Entities;
 using AudioEffector.Domain.Enums;
 using AudioEffector.Domain.Repositories;
+using AudioEffector.Domain.ValueObjects;
 
 namespace AudioEffector.Application.ApplicationServices;
 
@@ -310,7 +311,7 @@ public class SettingsApplicationService : ISettingsService, IDisposable
         TransferTextAlignedLrcFiles = source.TransferTextAlignedLrcFiles,
         TransferTranscribedLrcFiles = source.TransferTranscribedLrcFiles,
         DeviceDefaultTransferFolders = CloneStringDictionary(source.DeviceDefaultTransferFolders),
-        ShuffleSettings = source.ShuffleSettings?.Clone() ?? new ShuffleSettings(),
+        ShuffleSettings = source.ShuffleSettings ?? ShuffleSettings.Default,
     };
 
     private static Dictionary<string, string> CloneStringDictionary(Dictionary<string, string>? source) =>
@@ -327,7 +328,7 @@ public class SettingsApplicationService : ISettingsService, IDisposable
             {
                 if (entry is not null)
                 {
-                    cloned.Add(entry.Clone());
+                    cloned.Add(entry);
                 }
             }
         }
@@ -344,7 +345,7 @@ public class SettingsApplicationService : ISettingsService, IDisposable
             {
                 if (entry is not null)
                 {
-                    cloned.Add(entry.Clone());
+                    cloned.Add(entry);
                 }
             }
         }
