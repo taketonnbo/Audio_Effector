@@ -12,9 +12,9 @@ using AudioEffector.Domain.ValueObjects;
 namespace AudioEffector.Application.ApplicationServices;
 
 /// <summary>
-/// 機器転送におけるフォルダ名サニタイズ・転送先候補解決・重複判定インデックス構築を担当する内部ヘルパー
+/// 機器転送におけるフォルダ名サニタイズ・転送先候補解決・重複判定インデックス構築を担当するヘルパー
 /// </summary>
-internal static class DataTransferTrackKeyHelper
+public static class DataTransferTrackKeyHelper
 {
     private static readonly HashSet<char> InvalidFileNameChars = new(Path.GetInvalidFileNameChars());
 
@@ -72,7 +72,7 @@ internal static class DataTransferTrackKeyHelper
     /// </summary>
     /// <param name="fileNameOrPath">ファイル名またはファイルパス</param>
     /// <returns>正規化キー</returns>
-    internal static string NormalizeTrackDuplicateKey(string? fileNameOrPath)
+    public static string NormalizeTrackDuplicateKey(string? fileNameOrPath)
     {
         if (string.IsNullOrWhiteSpace(fileNameOrPath))
         {
@@ -89,7 +89,7 @@ internal static class DataTransferTrackKeyHelper
     /// <param name="rootPath">走査基準フォルダパス</param>
     /// <param name="fullFilePath">フルファイルパス</param>
     /// <returns>相対パス基準の重複判定キー</returns>
-    internal static string BuildDeviceRelativeDuplicateKey(string rootPath, string fullFilePath)
+    public static string BuildDeviceRelativeDuplicateKey(string rootPath, string fullFilePath)
     {
         string fileKey = NormalizeTrackDuplicateKey(fullFilePath);
         if (string.IsNullOrEmpty(fileKey))
@@ -126,7 +126,7 @@ internal static class DataTransferTrackKeyHelper
     /// <param name="representativeArtist">代表アーティスト名</param>
     /// <param name="representativeAlbum">代表アルバム名</param>
     /// <returns>重複判定キー</returns>
-    internal static string BuildExpectedTrackRelativeKey(
+    public static string BuildExpectedTrackRelativeKey(
         Track track,
         string? representativeArtist = null,
         string? representativeAlbum = null)
@@ -151,7 +151,7 @@ internal static class DataTransferTrackKeyHelper
     /// <param name="representativeArtist">代表アーティスト名</param>
     /// <param name="representativeAlbum">代表アルバム名</param>
     /// <returns>重複判定キー一覧</returns>
-    internal static IReadOnlyList<string> BuildExpectedTrackRelativeKeys(
+    public static IReadOnlyList<string> BuildExpectedTrackRelativeKeys(
         Track track,
         string? representativeArtist = null,
         string? representativeAlbum = null)
@@ -179,7 +179,7 @@ internal static class DataTransferTrackKeyHelper
     /// <param name="representativeArtist">代表アーティスト名</param>
     /// <param name="representativeAlbum">代表アルバム名</param>
     /// <returns>候補フォルダ一覧</returns>
-    internal static IReadOnlyList<(string ArtistFolder, string AlbumFolder)> BuildTrackCandidateDirectories(
+    public static IReadOnlyList<(string ArtistFolder, string AlbumFolder)> BuildTrackCandidateDirectories(
         Track track,
         string? representativeArtist = null,
         string? representativeAlbum = null)
@@ -199,7 +199,7 @@ internal static class DataTransferTrackKeyHelper
     /// </summary>
     /// <param name="name">元のフォルダ名</param>
     /// <returns>サニタイズ済みフォルダ名</returns>
-    internal static string SanitizeFolderName(string? name)
+    public static string SanitizeFolderName(string? name)
         => SanitizeFolderNameCore(name, replaceInvalidWithUnderscore: true, trimTrailingDots: true);
 
     /// <summary>
@@ -209,7 +209,7 @@ internal static class DataTransferTrackKeyHelper
     /// <param name="replaceInvalidWithUnderscore">無効文字をアンダースコアへ置換する場合は <see langword="true"/></param>
     /// <param name="trimTrailingDots">末尾ピリオド・空白を除去する場合は <see langword="true"/></param>
     /// <returns>サニタイズ済みフォルダ名</returns>
-    internal static string SanitizeFolderNameCore(string? name, bool replaceInvalidWithUnderscore, bool trimTrailingDots)
+    public static string SanitizeFolderNameCore(string? name, bool replaceInvalidWithUnderscore, bool trimTrailingDots)
     {
         if (string.IsNullOrWhiteSpace(name))
         {
@@ -254,138 +254,11 @@ internal static class DataTransferTrackKeyHelper
     }
 
     /// <summary>
-    /// 指定パスがデバイスのルートディレクトリ直下であるかを判定します
-    /// </summary>
-    /// <param name="kind">デバイス接続方式</param>
-    /// <param name="rootPath">ルートパス</param>
-    /// <param name="path">判定対象パス</param>
-    /// <returns>ルート直下の場合は <see langword="true"/></returns>
-    internal static bool IsDeviceRootPath(ConnectedDeviceKind kind, string? rootPath, string path)
-    {
-        if (string.IsNullOrWhiteSpace(path))
-        {
-            return true;
-        }
-
-        string normalizedPath = path.Trim().TrimEnd('\\', '/');
-        if (kind == ConnectedDeviceKind.Mtp)
-        {
-            return string.IsNullOrEmpty(normalizedPath);
-        }
-
-        string normalizedRoot = (rootPath ?? string.Empty).Trim().TrimEnd('\\', '/');
-        return string.Equals(normalizedPath, normalizedRoot, StringComparison.OrdinalIgnoreCase);
-    }
-
-    /// <summary>
-    /// 指定された転送先パスがルートパス配下または一致であるかを判定します
-    /// </summary>
-    /// <param name="destinationFolder">転送先パス</param>
-    /// <param name="rootPath">ルートパス</param>
-    /// <returns>配下または一致の場合は <see langword="true"/></returns>
-    internal static bool IsDestinationWithinRootPath(string destinationFolder, string? rootPath)
-    {
-        if (string.IsNullOrWhiteSpace(destinationFolder) || string.IsNullOrWhiteSpace(rootPath))
-        {
-            return false;
-        }
-
-        string normalizedDestination = Path.TrimEndingDirectorySeparator(destinationFolder.Trim());
-        string normalizedRoot = Path.TrimEndingDirectorySeparator(rootPath.Trim());
-        if (string.Equals(normalizedDestination, normalizedRoot, StringComparison.OrdinalIgnoreCase))
-        {
-            return true;
-        }
-
-        if (normalizedRoot.EndsWith(Path.DirectorySeparatorChar) || normalizedRoot.EndsWith(Path.AltDirectorySeparatorChar))
-        {
-            return normalizedDestination.StartsWith(normalizedRoot, StringComparison.OrdinalIgnoreCase);
-        }
-
-        return normalizedDestination.Length > normalizedRoot.Length
-            && normalizedDestination.StartsWith(normalizedRoot, StringComparison.OrdinalIgnoreCase)
-            && (normalizedDestination[normalizedRoot.Length] == Path.DirectorySeparatorChar
-                || normalizedDestination[normalizedRoot.Length] == Path.AltDirectorySeparatorChar);
-    }
-
-    /// <summary>
-    /// 指定パスが基準ディレクトリ自体またはその配下に属するかを判定します
-    /// </summary>
-    /// <param name="targetPath">対象パス</param>
-    /// <param name="baseDirectory">基準ディレクトリ</param>
-    /// <returns>配下または一致の場合は <see langword="true"/></returns>
-    internal static bool IsPathWithinDirectory(string? targetPath, string? baseDirectory)
-    {
-        if (string.IsNullOrWhiteSpace(targetPath) || string.IsNullOrWhiteSpace(baseDirectory))
-        {
-            return false;
-        }
-
-        try
-        {
-            string fullTarget = Path.GetFullPath(targetPath).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-            string fullBase = Path.GetFullPath(baseDirectory).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-
-            if (string.Equals(fullTarget, fullBase, StringComparison.OrdinalIgnoreCase))
-            {
-                return true;
-            }
-
-            string prefix = fullBase + Path.DirectorySeparatorChar;
-            return fullTarget.StartsWith(prefix, StringComparison.OrdinalIgnoreCase);
-        }
-        catch
-        {
-            return false;
-        }
-    }
-
-    /// <summary>
-    /// 2 つのデバイスパスが正規化後に同一であるかを判定します
-    /// </summary>
-    /// <param name="path1">パス 1</param>
-    /// <param name="path2">パス 2</param>
-    /// <returns>同一の場合は <see langword="true"/></returns>
-    internal static bool AreDevicePathsEqual(string path1, string path2)
-    {
-        string norm1 = NormalizeComparableDevicePath(path1);
-        string norm2 = NormalizeComparableDevicePath(path2);
-        return string.Equals(norm1, norm2, StringComparison.OrdinalIgnoreCase);
-    }
-
-    /// <summary>
-    /// デバイスパス文字列の親ディレクトリ部分を抽出します
-    /// </summary>
-    /// <param name="path">対象パス</param>
-    /// <returns>親ディレクトリパス</returns>
-    internal static string GetParentDirectory(string path)
-    {
-        if (string.IsNullOrEmpty(path))
-        {
-            return string.Empty;
-        }
-
-        path = path.TrimEnd('\\');
-        int index = path.LastIndexOf('\\');
-        if (index > 0)
-        {
-            return path.Substring(0, index);
-        }
-
-        if (index == 0)
-        {
-            return @"\";
-        }
-
-        return string.Empty;
-    }
-
-    /// <summary>
     /// PC アルバム群から既知の転送先アーティスト／アルバムフォルダマップを構築します
     /// </summary>
     /// <param name="albums">対象アルバム一覧</param>
     /// <returns>既知フォルダマップ</returns>
-    internal static Dictionary<string, HashSet<string>> CollectKnownTrackFolderTargets(IReadOnlyList<Album> albums)
+    public static Dictionary<string, HashSet<string>> CollectKnownTrackFolderTargets(IReadOnlyList<Album> albums)
     {
         var targets = new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase);
         var fallbackIdentities = BuildFallbackAlbumIdentitiesIfNeeded(albums);
@@ -437,12 +310,12 @@ internal static class DataTransferTrackKeyHelper
     /// <param name="knownTargetFolders">非再帰時の既知フォルダマップ</param>
     /// <param name="cancellationToken">キャンセレーショントークン</param>
     /// <returns>重複判定キーセット</returns>
-    internal static HashSet<string> BuildDeviceAudioIndex(
+    public static HashSet<string> BuildDeviceAudioIndex(
         IDeviceStorageClient client,
         string rootPath,
         bool recursive,
-        IReadOnlyDictionary<string, HashSet<string>>? knownTargetFolders,
-        CancellationToken cancellationToken)
+        IReadOnlyDictionary<string, HashSet<string>>? knownTargetFolders = null,
+        CancellationToken cancellationToken = default)
     {
         var index = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         if (client == null || !client.IsConnected || string.IsNullOrWhiteSpace(rootPath))
@@ -503,7 +376,7 @@ internal static class DataTransferTrackKeyHelper
     /// <param name="albums">PC 側アルバム一覧</param>
     /// <param name="deviceFileKeys">デバイスファイルキーセット</param>
     /// <returns>デバイス既存トラック集合</returns>
-    internal static HashSet<Track> EvaluateTracksOnDevice(
+    public static HashSet<Track> EvaluateTracksOnDevice(
         IReadOnlyList<Album> albums,
         IReadOnlySet<string> deviceFileKeys)
     {
@@ -1002,16 +875,5 @@ internal static class DataTransferTrackKeyHelper
         }
 
         return end == value.Length ? value : value.Substring(0, end);
-    }
-
-    private static string NormalizeComparableDevicePath(string path)
-    {
-        string normalized = path.Trim().Replace('/', '\\');
-        if (normalized == @"\")
-        {
-            return @"\";
-        }
-
-        return normalized.TrimEnd('\\');
     }
 }

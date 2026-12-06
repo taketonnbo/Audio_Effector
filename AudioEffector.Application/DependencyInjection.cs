@@ -27,6 +27,7 @@ public static class DependencyInjection
         services.AddSingleton<EqualizerApplicationService>();
         services.AddSingleton<EqualizerAutoSwitchService>();
         services.AddSingleton<DataTransferApplicationService>();
+        services.AddSingleton(sp => sp.GetRequiredService<DataTransferApplicationService>().StorageClientFactory);
         services.AddSingleton<SettingsApplicationService>();
         services.AddSingleton<ISettingsService>(sp => sp.GetRequiredService<SettingsApplicationService>());
         services.AddSingleton<IDataDirectoryMigrationService, DataDirectoryMigrationService>();

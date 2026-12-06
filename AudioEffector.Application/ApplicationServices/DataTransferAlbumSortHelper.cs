@@ -328,13 +328,13 @@ internal static class DataTransferAlbumSortHelper
             }
 
             string normalized = trackPath.Replace('/', '\\');
-            string albumDir = DataTransferTrackKeyHelper.GetParentDirectory(normalized);
+            string albumDir = DevicePathHelper.GetParentDirectory(normalized);
             if (string.IsNullOrEmpty(albumDir) || albumDir == @"\")
             {
                 return string.Empty;
             }
 
-            string artistDir = DataTransferTrackKeyHelper.GetParentDirectory(albumDir);
+            string artistDir = DevicePathHelper.GetParentDirectory(albumDir);
             if (string.IsNullOrEmpty(artistDir) || artistDir == @"\")
             {
                 return string.Empty;
