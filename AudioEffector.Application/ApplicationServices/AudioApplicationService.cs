@@ -4,8 +4,8 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using AudioEffector.Application.Common;
+using AudioEffector.Application.Events;
 using AudioEffector.Domain.Entities;
-using AudioEffector.Domain.Events;
 using AudioEffector.Domain.Repositories;
 using AudioEffector.Domain.Services;
 using AudioEffector.Domain.ValueObjects;
@@ -1458,33 +1458,33 @@ public class AudioApplicationService
         await PublishEventAsync(new PlaybackStateChangedEvent(PlaybackState.Playing), cancellationToken);
     }
 
-    private Task PublishEventAsync<TEvent>(TEvent domainEvent, CancellationToken cancellationToken)
-        where TEvent : IDomainEvent
+    private Task PublishEventAsync<TEvent>(TEvent applicationEvent, CancellationToken cancellationToken)
+        where TEvent : IApplicationEvent
     {
         return _eventBus != null
-            ? _eventBus.PublishAsync(domainEvent, cancellationToken)
+            ? _eventBus.PublishAsync(applicationEvent, cancellationToken)
             : Task.CompletedTask;
     }
 
-    private void PublishEventFireAndForget<TEvent>(TEvent domainEvent)
-        where TEvent : IDomainEvent
+    private void PublishEventFireAndForget<TEvent>(TEvent applicationEvent)
+        where TEvent : IApplicationEvent
     {
         if (_eventBus == null)
         {
             return;
         }
 
-        _ = PublishEventSafelyAsync(domainEvent);
+        _ = PublishEventSafelyAsync(applicationEvent);
     }
 
-    private async Task PublishEventSafelyAsync<TEvent>(TEvent domainEvent)
-        where TEvent : IDomainEvent
+    private async Task PublishEventSafelyAsync<TEvent>(TEvent applicationEvent)
+        where TEvent : IApplicationEvent
     {
         try
         {
             if (_eventBus != null)
             {
-                await _eventBus.PublishAsync(domainEvent);
+                await _eventBus.PublishAsync(applicationEvent);
             }
         }
         catch

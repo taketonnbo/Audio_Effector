@@ -6,8 +6,8 @@ using System.Threading.Tasks;
 using System.Windows.Input;
 using AudioEffector.Application.ApplicationServices;
 using AudioEffector.Application.Common;
+using AudioEffector.Application.Events;
 using AudioEffector.Domain.Entities;
-using AudioEffector.Domain.Events;
 using AudioEffector.Domain.ValueObjects;
 
 namespace AudioEffector.Presentation.ViewModels;
