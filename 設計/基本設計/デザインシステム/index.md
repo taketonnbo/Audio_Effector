@@ -1,7 +1,7 @@
 # Audio Effector デザインシステム仕様書
 
 - **対応する原典（Canon）**: [プロジェクト憲法](../../原典/共通/00_プロジェクト憲法.md)
-- **実装正本リソース**: [`DarkTheme.xaml`](../../../AudioEffector/Presentation/Themes/DarkTheme.xaml) / [`LightTheme.xaml`](../../../AudioEffector/Presentation/Themes/LightTheme.xaml) / [`CommonControlStyles.xaml`](../../../AudioEffector/Presentation/Themes/CommonControlStyles.xaml) / [`ScrollBarResources.xaml`](../../../AudioEffector/Presentation/Themes/ScrollBarResources.xaml) / [`TitleBarResources.xaml`](../../../AudioEffector/Presentation/Themes/TitleBarResources.xaml) / [`SpectrumAnalyzerResources.xaml`](../../../AudioEffector/Presentation/Themes/SpectrumAnalyzerResources.xaml) / [`App.xaml`](../../../AudioEffector/App.xaml)
+- **実装正本リソース**: `AudioEffector/Presentation/Themes/DarkTheme.xaml` / `AudioEffector/Presentation/Themes/LightTheme.xaml` / `AudioEffector/Presentation/Themes/CommonControlStyles.xaml` / `AudioEffector/Presentation/Themes/ScrollBarResources.xaml` / `AudioEffector/Presentation/Themes/TitleBarResources.xaml` / `AudioEffector/Presentation/Themes/SpectrumAnalyzerResources.xaml` / `AudioEffector/App.xaml`
 
 ---
 
@@ -15,7 +15,7 @@
 1. **オブジェクトの知覚性（High Affordance & Object-First）**:
    - 楽曲・アルバム・プレイリスト・接続機器などの主要オブジェクトを、サーフェス階層・角丸・枠線・アクセント表示で明確に識別可能とする。
 2. **テーマ適応とシグネチャーアクセント（Dark / Light Adaptive）**:
-   - `DarkTheme.xaml` と `LightTheme.xaml` で同一キー集合（109 キー）を保持し、[`ThemeManager.cs`](../../../AudioEffector/Presentation/Themes/ThemeManager.cs) により実行時に動的切替する。
+   - `DarkTheme.xaml` と `LightTheme.xaml` で同一キー集合（109 キー）を保持し、`AudioEffector/Presentation/Themes/ThemeManager.cs` により実行時に動的切替する。
    - テーマ背景上のアクセントには `NeonCyanBrush` / `DarkNeonCyanBrush`、暗幕オーバーレイ上には両テーマ共通の不変色 `AlwaysNeonCyanBrush` を使い分ける。
 3. **モードレス性と単一正本（Single Source of Truth）**:
    - カラー・タイポグラフィ・スペーシング・角丸・共通コントロールスタイルをリソース辞書群へ一元化し、各画面での色直書きおよび同等スタイルのローカル重複定義を禁止する。
@@ -34,16 +34,16 @@
 
 ### 2.2 実装正本リソース辞書（`App.xaml` マージ順）
 
-デザインシステムの実体は [`App.xaml`](../../../AudioEffector/App.xaml) の `MergedDictionaries` へ以下の順序で登録されます。
+デザインシステムの実体は `AudioEffector/App.xaml` の `MergedDictionaries` へ以下の順序で登録されます。
 
 | 順 | リソースファイル | 定義内容（As-Is） | 対応仕様書 |
 | :---: | :--- | :--- | :--- |
-| 1 | [`DarkTheme.xaml`](../../../AudioEffector/Presentation/Themes/DarkTheme.xaml) / [`LightTheme.xaml`](../../../AudioEffector/Presentation/Themes/LightTheme.xaml) | Dark / Light 両テーマのセマンティックトークン（同一 109 キー）。`ThemeManager.cs` により動的差し替え | [01. デザイントークン仕様書](01_デザイントークン仕様書.md) |
-| 2 | [`CommonControlStyles.xaml`](../../../AudioEffector/Presentation/Themes/CommonControlStyles.xaml) | サーフェス・ダイアログ・ボタン・入力・バッジ・タブ／セグメント・リスト行・ユーティリティの共通 28 スタイル | [02. 共通コントロールスタイル仕様書](02_共通コントロールスタイル仕様書.md) |
-| 3 | [`ScrollBarResources.xaml`](../../../AudioEffector/Presentation/Themes/ScrollBarResources.xaml) | 全画面の `ScrollBar` へ自動適用される Fluent 風暗黙グローバルスタイル（名前付き 5 キー＋暗黙 1 スタイル） | [02. 共通コントロールスタイル仕様書](02_共通コントロールスタイル仕様書.md) |
-| 4 | [`TitleBarResources.xaml`](../../../AudioEffector/Presentation/Themes/TitleBarResources.xaml) | カスタムタイトルバー・上部メニューバー・コマンドセンター検索トリガー・状態チップ専用スタイル群（12 スタイル＋3 テンプレート） | [02. 共通コントロールスタイル仕様書](02_共通コントロールスタイル仕様書.md) |
-| 5 | [`SpectrumAnalyzerResources.xaml`](../../../AudioEffector/Presentation/Themes/SpectrumAnalyzerResources.xaml) | スペクトラムアナライザ暗色計器コンソール専用のテーマ非追従固定パレット（30 ペア・60 キー） | [01. デザイントークン仕様書](01_デザイントークン仕様書.md) |
-| — | [`App.xaml`](../../../AudioEffector/App.xaml) | 上記 5 辞書の統合マージおよびグローバル `IValueConverter` 6 種（`BoolToVis`, `InvertBool`, `IndexConverter`, `IndexIsOddConverter`, `EnumToBool`, `NullToVis`）の登録 | 本索引 |
+| 1 | `AudioEffector/Presentation/Themes/DarkTheme.xaml` / `LightTheme.xaml` | Dark / Light 両テーマのセマンティックトークン（同一 109 キー）。`ThemeManager.cs` により動的差し替え | [01. デザイントークン仕様書](01_デザイントークン仕様書.md) |
+| 2 | `AudioEffector/Presentation/Themes/CommonControlStyles.xaml` | サーフェス・ダイアログ・ボタン・入力・バッジ・タブ／セグメント・リスト行・ユーティリティの共通 28 スタイル | [02. 共通コントロールスタイル仕様書](02_共通コントロールスタイル仕様書.md) |
+| 3 | `AudioEffector/Presentation/Themes/ScrollBarResources.xaml` | 全画面の `ScrollBar` へ自動適用される Fluent 風暗黙グローバルスタイル（名前付き 5 キー＋暗黙 1 スタイル） | [02. 共通コントロールスタイル仕様書](02_共通コントロールスタイル仕様書.md) |
+| 4 | `AudioEffector/Presentation/Themes/TitleBarResources.xaml` | カスタムタイトルバー・上部メニューバー・コマンドセンター検索トリガー・状態チップ専用スタイル群（12 スタイル＋3 テンプレート） | [02. 共通コントロールスタイル仕様書](02_共通コントロールスタイル仕様書.md) |
+| 5 | `AudioEffector/Presentation/Themes/SpectrumAnalyzerResources.xaml` | スペクトラムアナライザ暗色計器コンソール専用のテーマ非追従固定パレット（30 ペア・60 キー） | [01. デザイントークン仕様書](01_デザイントークン仕様書.md) |
+| — | `AudioEffector/App.xaml` | 上記 5 辞書の統合マージおよびグローバル `IValueConverter` 6 種（`BoolToVis`, `InvertBool`, `IndexConverter`, `IndexIsOddConverter`, `EnumToBool`, `NullToVis`）の登録 | 本索引 |
 
 ---
 
