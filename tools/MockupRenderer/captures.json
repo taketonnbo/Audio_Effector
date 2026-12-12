@@ -236,12 +236,5 @@
     "width": 1280,
     "height": 720,
     "output": "設計/基本設計/画面設計/スペクトラムアナライザ/images/スペクトラムアナライザ_mockup.png"
-  },
-  {
-    "view": "PlaylistTracksView",
-    "state": "default",
-    "width": 520,
-    "height": 260,
-    "output": "設計/基本設計/画面設計/スクロールバー/images/スクロールバー_mockup.png"
   }
 ]
