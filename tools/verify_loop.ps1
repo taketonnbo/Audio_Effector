@@ -751,7 +751,7 @@ function Get-ChangedFiles {
 
     $changed = New-Object System.Collections.Generic.HashSet[string] ([System.StringComparer]::OrdinalIgnoreCase)
 
-    $diffRes = Invoke-ExternalCommand -FilePath "git" -ArgumentList @("-c", "core.quotepath=false", "diff", "--name-only", "$BaseCommit..HEAD") -WorkingDirectory $repoRoot -TimeoutSeconds 30
+    $diffRes = Invoke-ExternalCommand -FilePath "git" -ArgumentList @("-c", "core.quotepath=false", "diff", "--name-only", "--no-renames", "$BaseCommit..HEAD") -WorkingDirectory $repoRoot -TimeoutSeconds 30
     if ($diffRes.StartFailed) {
         return [PSCustomObject]@{
             Success = $false
@@ -774,8 +774,8 @@ function Get-ChangedFiles {
     }
 
     $workingCommands = @(
-        @("-c", "core.quotepath=false", "diff", "--name-only", "--cached"),
-        @("-c", "core.quotepath=false", "diff", "--name-only"),
+        @("-c", "core.quotepath=false", "diff", "--name-only", "--no-renames", "--cached"),
+        @("-c", "core.quotepath=false", "diff", "--name-only", "--no-renames"),
         @("-c", "core.quotepath=false", "ls-files", "--others", "--exclude-standard")
     )
 
