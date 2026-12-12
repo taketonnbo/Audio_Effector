@@ -29,7 +29,7 @@
 
 | 仕様書 | 担当レイヤーと役割 |
 | :--- | :--- |
-| [**01. デザイントークン仕様書**](01_デザイントークン仕様書.md) | テーマトークン・透過／不透明サーフェス分離・計器専用例外パレットの使い分け制約および全カテゴリ別トークン定義（カラー、タイポグラフィ、スペーシング、角丸、エレベーション、モーション） |
+| [**01. デザイントークン仕様書**](01_デザイントークン仕様書.md) | テーマトークン・透過／不透明サーフェス分離・計器専用例外パレットの使い分け制約および全カテゴリ別トークン定義（カラー、タイポグラフィ、スペーシング、角丸、エレベーション） |
 | [**02. 共通コントロールスタイル仕様書**](02_共通コントロールスタイル仕様書.md) | `CommonControlStyles.xaml`（全 28 スタイル）・`ScrollBarResources.xaml`・`TitleBarResources.xaml`・単体再利用コントロール（ステータスバー部品・`MarqueeTextBlock`・共通ダイアログ・トースト）の使い分け制約およびカテゴリ別スタイル定義 |
 
 ### 2.2 実装正本リソース辞書（`App.xaml` マージ順）
@@ -54,13 +54,13 @@ flowchart TD
     subgraph Layer1 ["1. 実装正本テーマ値 (DarkTheme / LightTheme / SpectrumAnalyzerResources)"]
         C_Raw["カラー定義・グラデーション・静的シャドウ"]
         S_Raw["4px グリッド余白・標準角丸スケール"]
-        F_Raw["タイポグラフィ階層・モーション時間軸"]
+        F_Raw["タイポグラフィ階層"]
     end
 
     subgraph Layer2 ["2. セマンティックトークン (01_デザイントークン仕様書)"]
         C_Sem["不透明サーフェス / 透過サーフェス / 前景 / アクセント / セマンティック / バー専用 / 計器例外"]
         S_Sem["Spacing (2px-32px) / CornerRadius (0-12, Pill)"]
-        T_Sem["Typography (Display-Micro) / Motion (Instant-Slow)"]
+        T_Sem["Typography (Display-Micro) / Elevation (Flat, Surface, Shadow)"]
     end
 
     subgraph Layer3 ["3. 共通コントロールスタイル (02_共通コントロールスタイル仕様書)"]
