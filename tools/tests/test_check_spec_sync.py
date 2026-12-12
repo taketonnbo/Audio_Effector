@@ -123,7 +123,7 @@ class SpecMapRegressionTests(unittest.TestCase):
         self.assertEqual(
             primary_specs,
             {
-                "設計/基本設計/機能仕様/MCPサーバ機能仕様書.md",
+                "設計/基本設計/機能仕様/11_MCPサーバー連携.md",
                 "設計/詳細設計/機能別/MCPサーバ詳細設計書.md",
             },
         )
@@ -200,7 +200,7 @@ class SpecMapRegressionTests(unittest.TestCase):
         )
         self.assertEqual(result["unmapped_code_files"], [])
         self.assertNotIn("設計/基本設計/画面設計/再生操作/再生操作UI仕様書.md", primary_specs)
-        self.assertIn("設計/基本設計/機能仕様/再生キュー機能仕様書.md", related_specs)
+        self.assertIn("設計/基本設計/機能仕様/02_再生キュー.md", related_specs)
         self.assertIn("設計/基本設計/画面設計/再生操作/再生操作UI仕様書.md", related_specs)
 
     def test_Presentation層のUIやViewModel変更時は従来通りUI仕様書がPrimaryとして検知されること(self) -> None:
@@ -269,7 +269,7 @@ class SpecMapRegressionTests(unittest.TestCase):
             "AudioEffector.Infrastructure/Ipc/PlaybackIpcCommandHandler.cs",
             "AudioEffector.Application/ApplicationServices/PlaylistApplicationService.cs",
             "AudioEffector.McpServer.Tests/Tools/PlaylistToolsTests.cs",
-            "設計/基本設計/機能仕様/MCPサーバ機能仕様書.md",
+            "設計/基本設計/機能仕様/11_MCPサーバー連携.md",
             "設計/詳細設計/機能別/MCPサーバ詳細設計書.md",
             "設計/基本設計/ユースケース/03_プレイリスト管理.md",
             "設計/詳細設計/アーキテクチャ/アプリケーション層詳細設計書.md",
@@ -284,7 +284,7 @@ class SpecMapRegressionTests(unittest.TestCase):
         self.assertEqual(
             primary_updated,
             {
-                "設計/基本設計/機能仕様/MCPサーバ機能仕様書.md",
+                "設計/基本設計/機能仕様/11_MCPサーバー連携.md",
                 "設計/詳細設計/機能別/MCPサーバ詳細設計書.md",
                 "設計/基本設計/ユースケース/03_プレイリスト管理.md",
                 "設計/詳細設計/アーキテクチャ/アプリケーション層詳細設計書.md",
@@ -316,7 +316,7 @@ class SpecMapRegressionTests(unittest.TestCase):
                     primary_specs,
                     {
                         "設計/基本設計/画面設計/機器転送/機器転送UI仕様書.md",
-                        "設計/基本設計/機能仕様/機器転送.md",
+                        "設計/基本設計/機能仕様/06_機器転送・同期.md",
                     },
                 )
                 self.assertNotIn(
@@ -356,9 +356,9 @@ class SpecMapRegressionTests(unittest.TestCase):
                     },
                 )
                 self.assertNotIn("設計/基本設計/画面設計/機器転送/機器転送UI仕様書.md", primary_specs)
-                self.assertNotIn("設計/基本設計/機能仕様/機器転送.md", primary_specs)
+                self.assertNotIn("設計/基本設計/機能仕様/06_機器転送・同期.md", primary_specs)
                 self.assertIn("設計/基本設計/画面設計/機器転送/機器転送UI仕様書.md", related_specs)
-                self.assertIn("設計/基本設計/機能仕様/機器転送.md", related_specs)
+                self.assertIn("設計/基本設計/機能仕様/06_機器転送・同期.md", related_specs)
 
     def test_AutoEqのPresentation変更時にequalizerのみマッチしイコライザーUI仕様書がPrimary検知されること(self) -> None:
         # Arrange
@@ -653,7 +653,7 @@ class SpecMapRegressionTests(unittest.TestCase):
         self.assertEqual(result["unmapped_code_files"], [])
         self.assertNotIn("設計/基本設計/画面設計/歌詞表示/歌詞表示UI仕様書.md", primary_specs)
         self.assertIn("設計/基本設計/画面設計/歌詞表示/歌詞表示UI仕様書.md", related_specs)
-        self.assertIn("設計/基本設計/機能仕様/歌詞表示機能.md", primary_specs)
+        self.assertIn("設計/基本設計/機能仕様/07_歌詞表示・LRC自動生成.md", primary_specs)
         self.assertIn("設計/基本設計/ユースケース/07_歌詞表示・LRC自動生成.md", primary_specs)
         self.assertIn("設計/詳細設計/アーキテクチャ/アプリケーション層詳細設計書.md", primary_specs)
 
