@@ -1,7 +1,7 @@
 # 画面仕様一覧
 
 Audio Effectorにおける全31本のUI仕様書の一覧です。
-各画面の仕様書には、主要オブジェクト（Track, Album, UserPlaylist, PlayQueue, EqualizerPreset, Device等）およびインタラクション標準化ガイドラインに基づいた**ASCIIアートモックアップ**と、**Figmaデザインリンク**が配置されています。
+各画面の仕様書には、主要オブジェクト（Track, Album, UserPlaylist, PlayQueue, EqualizerPreset, Device等）に基づいた**ASCIIアートモックアップ**と、**Figmaデザインリンク**が配置されています。
 
 ---
 
