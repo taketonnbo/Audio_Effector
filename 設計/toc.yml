@@ -1,7 +1,6 @@
 - name: 設計仕様書トップ
   href: index.md
 - name: 原典（Canon）
-  href: 原典/index.md
   items:
     - name: 原典インデックス
       href: 原典/index.md

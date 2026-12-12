@@ -46,7 +46,7 @@ UI 仕様書作成および XAML 実装時は、以下のデザインシステ�
 - **標準角丸スケール（4 / 6 / 8 / 12）**: 標準コントロール `4px`、ダイアログ内セクション・行ボタン・浮遊パネル・トースト `6px`、コンテンツカード `8px`、ピル型タグチップ・状態トグル・主要カード `12px`、円形ボタン・バブル `Radius.Pill (9999px)`。
 
 ### 2.2 共通コントロールスタイルの優先利用ルール (`02_共通コントロールスタイル仕様書.md`)
-- **`CommonControlStyles.xaml` の優先利用とローカル重複スタイル禁止**: View 内に同等機能のローカルスタイルを重複定義せず、[`CommonControlStyles.xaml`](../../AudioEffector/Presentation/Themes/CommonControlStyles.xaml) の共通スタイル群（全 27 キー）を優先利用する。
+- **`CommonControlStyles.xaml` の優先利用とローカル重複スタイル禁止**: View 内に同等機能のローカルスタイルを重複定義せず、[`CommonControlStyles.xaml`](../../AudioEffector/Presentation/Themes/CommonControlStyles.xaml) の共通スタイル群（全 28 キー）を優先利用する。
 - **`{DynamicResource}` 参照の必須化**: テーマ切替へ動的追従させるため `Style="{DynamicResource <StyleKey>}"` で参照し、画面固有の幅・高さ・余白等は要素属性で微調整する（`Style.BasedOn` には `DynamicResource` 不可）。
 - **透過／不透明スタイルの使い分け**: 透過対象には `SurfaceCardBorderStyle` / `SurfacePanelBorderStyle`、不透明維持領域には `DialogSectionCardStyle` / `StandardTextBoxStyle` / `SearchBoxBorderStyle` / `NeonComboBoxStyle` 等を使用する。
 - **仕様書へのスタイルキー明記**: コントロール一覧に適用スタイルキーを明記し、楽曲・コレクション系リスト項目には行選択時の **左端ネオンシアンアクセント縦バー（幅 3px）** とホバーハイライト仕様を定義する。
