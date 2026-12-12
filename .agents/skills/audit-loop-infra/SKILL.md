@@ -115,7 +115,7 @@ Step 1 の収集結果をもとに、以下の観点 A〜E を順に監査しま
    Select-String -Path ".agents\rules\*.md", ".agents\skills\*\SKILL.md" -Pattern "https://github\.com/|仕様書同期・メンテナンスルール|PRレビュー・セルフレビューチェックリスト"
    ```
 6. **CLDD 基盤整合チェック（`.agents/rules/cldd_rules.md`・`distill-canon`・`collate-specs`・Gate 10）**:
-   - `python tools/check_canon_guard.py --validate` がエラー 0 件で通過すること、および仕様書作成スキル（`create-functional-spec`・`create-ui-spec`・`create-detailed-design`）・`ui_spec_rules.md`・`sync-specs`・`review-pr`・`run-dev-loop` が [cldd_rules.md](../../rules/cldd_rules.md) の最新方針（クラス図禁止・HTML スウォッチ禁止・原典保護・移行過渡期階層）と矛盾していないか確認する。
+   - `python tools/check_canon_guard.py --validate` がエラー 0 件で通過すること、および仕様書作成スキル（`create-functional-spec`・`create-ui-spec`・`create-detailed-design`）・`ui_spec_rules.md`・`sync-specs`・`review-pr`・`run-dev-loop` が [cldd_rules.md](../../rules/cldd_rules.md) の最新方針（クラス図禁止・HTML スウォッチ禁止・原典保護・フォルダ階層）と矛盾していないか確認する。
 
 #### 観点 B: 自動検知化済みによる不要ルール（スリム化候補）
 
