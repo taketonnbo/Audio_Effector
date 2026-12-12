@@ -5,7 +5,7 @@ description: Audio EffectorにおけるUI仕様書作成およびXAML実装時�
 # UI仕様書作成・XAML実装ルール (UI Specification Rules)
 
 本ドキュメントは、Audio Effector の画面・ビュー・UI コンポーネントの **画面設計（UI仕様書：CLDD 異本 / As-Is）** 作成および **XAML 実装** 時に遵守すべき必須ルールを定めます。
-[CLDD 運用ルール (cldd_rules.md)](cldd_rules.md) および [デザインシステム（設計/デザインシステム/）](../../設計/デザインシステム/index.md) の内容を継承し、視覚的一貫性・操作アフォーダンス・テーマ整合性を担保します。
+[CLDD 運用ルール (cldd_rules.md)](cldd_rules.md) および [デザインシステム（設計/基本設計/デザインシステム/）](../../設計/基本設計/デザインシステム/index.md) の内容を継承し、視覚的一貫性・操作アフォーダンス・テーマ整合性を担保します。
 
 ---
 
@@ -13,15 +13,17 @@ description: Audio EffectorにおけるUI仕様書作成およびXAML実装時�
 
 - **CLDD 位置づけ**: 画面設計 UI 仕様書は実実装（XAML / ViewModel）と同期する **異本（Variant / As-Is）** です。
 - **配置先**:
-  - 目標階層: `設計/基本設計/画面設計/<画面名>/<画面名>UI仕様書.md`
-  - 移行過渡期の現行パス: `設計/画面設計/<画面名>/<画面名>UI仕様書.md`（例: `設計/画面設計/全曲一覧/全曲一覧UI仕様書.md`、ファイル名は日本語）
-- **目次更新**: 新規作成時は `設計/index.md`・`設計/画面設計/index.md`・`設計/toc.yml` へ必ずリンクを追加し、新規画面カテゴリの場合は `設計/spec_map.json` も更新する。
-- **標準テンプレート・3 分類ファイル作成単位**: 6 セクション構成・As-Is ASCII モックアップ・作成後品質チェックリストの正本は [`create-ui-spec` スキル](../skills/create-ui-spec/SKILL.md) を参照する。
+  - 個別画面 UI 仕様書: `設計/基本設計/画面設計/<画面名>/<画面名>UI仕様書.md`（例: `設計/基本設計/画面設計/全曲一覧/全曲一覧UI仕様書.md`、ファイル名は日本語）
+  - 画面設計横断 2 ファイル（`設計/基本設計/画面設計/` 直下）:
+    - `設計/基本設計/画面設計/画面遷移・ナビゲーション設計書.md`（2 セクション構成：`## 1. 概要` / `## 2. 画面遷移図 (Mermaid)`）
+    - `設計/基本設計/画面設計/インタラクション設計書.md`（4 セクション構成：アプリ全体で統一する画面の反応・動き・フィードバック体系）
+- **目次更新**: 新規作成時は `設計/index.md`・`設計/基本設計/画面設計/index.md`・`設計/toc.yml` へ必ずリンクを追加し、新規画面カテゴリの場合は `設計/spec_map.json` も更新する。
+- **標準テンプレート・3 分類ファイル作成単位**: 6 セクション構成・横断 2 ファイルテンプレート・As-Is ASCII モックアップ・作成後品質チェックリストの正本は [`create-ui-spec` スキル](../skills/create-ui-spec/SKILL.md) を参照する。
 - **全ドキュメント共通の禁止事項**: 変更履歴ログ・同期ログ、異本間の「関連仕様書」セクション、普遍原則の重複記載の禁止は [cldd_rules.md](cldd_rules.md) Section 3 を参照する。
 - **画面設計 UI 仕様書での記載禁止事項**:
-  - **カラーコード（Hex）や HTML `<span>` カラー見本テーブルの重複記載**: 色値の正本は `DarkTheme.xaml` / `LightTheme.xaml` および [01_デザイントークン仕様書.md](../../設計/デザインシステム/01_デザイントークン仕様書.md) とし、UI 仕様書には **トークン名・共通スタイル名と適用箇所のみ** を記載する。
+  - **カラーコード（Hex）や HTML `<span>` カラー見本テーブルの重複記載**: 色値の正本は `DarkTheme.xaml` / `LightTheme.xaml` および [01_デザイントークン仕様書.md](../../設計/基本設計/デザインシステム/01_デザイントークン仕様書.md) とし、UI 仕様書には **トークン名・共通スタイル名と適用箇所のみ** を記載する。
   - **業務ルール・エラー判定条件・確認ダイアログ発火条件の重複記載**: 振る舞いの正本は機能仕様書へ一元化する。
-  - **パフォーマンス最適化要件の重複記載**: UI 仮想化・描画抑止・禁止エフェクト等の最適化方針は非機能詳細設計（過渡期: [00_共通パフォーマンス設計方針.md](../../設計/詳細設計/速度改善/00_共通パフォーマンス設計方針.md)）へ一元化し、UI 仕様書本文には重複記載しない（※XAML 実装時は非機能詳細設計を必ず遵守すること）。
+  - **パフォーマンス最適化要件の重複記載**: UI 仮想化・描画抑止・禁止エフェクト等の最適化方針は非機能詳細設計（[00_共通パフォーマンス設計方針.md](../../設計/詳細設計/非機能設計/00_共通パフォーマンス設計方針.md)）へ一元化し、UI 仕様書本文には重複記載しない（※XAML 実装時は非機能詳細設計を必ず遵守すること）。
   - **空の Figma プレースホルダー（「準備中」等）および To-Be モックアップの強制**: 実リンクが存在する場合のみ Figma リンクを記載し、ASCII モックアップは現在の実装（As-Is）を正確に記述する。
 
 ---
@@ -36,7 +38,7 @@ UI 仕様書作成および XAML 実装時は、以下のデザインシステ�
   - **`Presentation/Views/` 配下および `App.xaml` での色直書き禁止**: HEX カラー（`#RGB`, `#ARGB`, `#RRGGBB`, `#AARRGGBB`）および名前付き色（`Transparent` を除く）の直書きを禁止し、必ず `{DynamicResource <トークン名>}` を使用する。
   - **未定義リソース参照禁止**: すべての `{DynamicResource}` / `{StaticResource}` 参照は共通リソース辞書群（`DarkTheme.xaml` / `LightTheme.xaml` / `CommonControlStyles.xaml` / `ScrollBarResources.xaml` / `TitleBarResources.xaml` / `SpectrumAnalyzerResources.xaml` / `App.xaml`）または当該 XAML のローカルリソースに定義済みであること。
   - **Dark / Light キー一致要件**: `DarkTheme.xaml` と `LightTheme.xaml` のリソースキー集合は完全一致させる。
-  - **透過対象サーフェスと不透明維持サーフェスの分離**: 透過対象サーフェスには `SurfaceCardBrush` / `SurfaceCardBorderBrush` / `SurfacePanelBrush` / `SurfacePanelBorderBrush`、入力欄・ドロップダウン・ポップアップ・ダイアログ・タイトルバー・ステータスバーには不透明維持サーフェス（`ControlBackgroundBrush` / `BorderBrush` / `PanelBackgroundBrush` / `TitleBar*Brush` 等）を使用する（詳細: [01_デザイントークン仕様書.md](../../設計/デザインシステム/01_デザイントークン仕様書.md)）。
+  - **透過対象サーフェスと不透明維持サーフェスの分離**: 透過対象サーフェスには `SurfaceCardBrush` / `SurfaceCardBorderBrush` / `SurfacePanelBrush` / `SurfacePanelBorderBrush`、入力欄・ドロップダウン・ポップアップ・ダイアログ・タイトルバー・ステータスバーには不透明維持サーフェス（`ControlBackgroundBrush` / `BorderBrush` / `PanelBackgroundBrush` / `TitleBar*Brush` 等）を使用する（詳細: [01_デザイントークン仕様書.md](../../設計/基本設計/デザインシステム/01_デザイントークン仕様書.md)）。
   - **例外辞書（計器専用固定パレット）**: スペクトラムアナライザ固定色は [`SpectrumAnalyzerResources.xaml`](../../AudioEffector/Presentation/Themes/SpectrumAnalyzerResources.xaml) に分離管理し、通常 UI への流用を禁止する。
   - **自動検証ガード**: 上記規約は [`ThemeResourceTests.cs`](../../AudioEffector.Tests/Presentation/Themes/ThemeResourceTests.cs) により `dotnet test` で自動検証される。
 - **タイポグラフィスケール**: `Display: 24pt`, `Header1: 20pt`, `Header2: 16pt`, `Subheader: 14pt`, `Body: 13pt`, `Caption: 11pt`, `Micro: 9pt` のみ使用し、独自サイズを新設しない。
@@ -89,7 +91,7 @@ UI 仕様書作成および XAML 実装時は、以下のデザインシステ�
 
 ## 3. XAML 実装時のパフォーマンス参照（仕様書本文へは重複記載しない）
 
-XAML 実装時は、非機能詳細設計（過渡期: [00_共通パフォーマンス設計方針.md](../../設計/詳細設計/速度改善/00_共通パフォーマンス設計方針.md) / [速度改善詳細設計書インデックス](../../設計/詳細設計/速度改善/index.md)）に定められた UI 仮想化 4 属性・非表示要素の `Visibility="Collapsed"`・高負荷エフェクト排除・画像 `Freeze()` 等の規約を遵守してください（画面設計 UI 仕様書本文へ重複記載する必要はありません）。
+XAML 実装時は、非機能詳細設計（[00_共通パフォーマンス設計方針.md](../../設計/詳細設計/非機能設計/00_共通パフォーマンス設計方針.md) / [非機能設計書インデックス](../../設計/詳細設計/非機能設計/index.md)）に定められた UI 仮想化 4 属性・非表示要素の `Visibility="Collapsed"`・高負荷エフェクト排除・画像 `Freeze()` 等の規約を遵守してください（画面設計 UI 仕様書本文へ重複記載する必要はありません）。
 
 ---
 
