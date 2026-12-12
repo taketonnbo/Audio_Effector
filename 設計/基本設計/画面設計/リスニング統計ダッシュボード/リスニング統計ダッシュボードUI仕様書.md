@@ -99,7 +99,7 @@
 
 - [ListeningStatsView.xaml](../../../../AudioEffector/Presentation/Views/ListeningStatsView.xaml) / [ListeningStatsViewModel.cs](../../../../AudioEffector/Presentation/ViewModels/ListeningStatsViewModel.cs)
 - [機能仕様書: リスニング統計](../../機能仕様/09_リスニング統計.md)
-- [詳細設計書: リスニング統計ダッシュボード](../../../詳細設計/機能別/リスニング統計ダッシュボード.md)
+- [詳細設計書: リスニング統計](../../../詳細設計/機能別/09_リスニング統計.md)
 - [右側アルバム情報表示サイズ切り替え機能UI仕様書](../右側アルバム情報表示サイズ切り替え機能/右側アルバム情報表示サイズ切り替え機能UI仕様書.md)
 - [最近再生した曲UI仕様書](../最近再生した曲/最近再生した曲UI仕様書.md)
 - 関連 Issue: [#121](https://github.com/taketonnbo/Audio_Effector/issues/121), [#123](https://github.com/taketonnbo/Audio_Effector/issues/123), [#470](https://github.com/taketonnbo/Audio_Effector/issues/470), [#510](https://github.com/taketonnbo/Audio_Effector/issues/510), [#580](https://github.com/taketonnbo/Audio_Effector/issues/580)
