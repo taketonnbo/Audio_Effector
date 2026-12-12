@@ -1,88 +1,78 @@
 # イコライザー UI仕様書
 
-## 1. 概要 (Overview)
+- **対応する原典（Canon）**: [イコライザー・オーディオエフェクト 原典](../../../原典/機能要件/05_イコライザー・オーディオエフェクト.md)
+- **実装ファイル**: `EqualizerView.xaml` / `EqualizerView.xaml.cs` / `EqualizerViewModel.cs` / `AutoEqImportDialog.xaml` / `AutoEqImportDialog.xaml.cs` / `EqualizerAutoSwitchSettingsDialog.xaml` / `EqualizerAutoSwitchSettingsDialog.xaml.cs`
 
-周波数帯域ごとのゲイン、EQ バイパス（ON/OFF）、A/B 比較スロット、プリアンプ（Auto Gain / ソフトリミッター / 簡易出力ピークメーター）、マスター音量、およびエフェクトプリセットを操作する。対象は `EqualizerPreset` および `AppSettings` のイコライザー設定。
+## 1. 概要
 
-## 2. 実装イメージ（モックアップ）
+10 バンド周波数ゲイン、EQ 有効／バイパス切替、A/B 比較スロット、スマート自動切替ステータス、プリアンプ（Auto Gain / リミッター / 出力ピークメーター）、マスター音量、およびプリセット管理（保存・リセット・削除・JSON 入出力・AutoEQ 取込）を操作するメインワークスペース画面です。
+対象オブジェクトは `EqualizerPreset` および `AppSettings` のイコライザー設定であり、`DataContext` には `MainViewModel.Equalizer`（`EqualizerViewModel`）を使用します。本画面専用モーダルである `AutoEqImportDialog` および `EqualizerAutoSwitchSettingsDialog` の UI 構成も本仕様書へ統合記載します。
 
-### 2.1 ASCIIモックアップ
+## 2. 画面イメージ（ASCII モックアップ）
 
 ```text
-+--------------------------------------------------------------------------------------------------------------------+
-| [ EQ ON / BYPASS ]                                                          A/B: [ A ] [ B ]  [ A→B ] [ B→A ]     |
-+--------------------------------------------------------------------------------------------------------------------+
-| PREAMP     |   31    62   125   250   500    1k    2k    4k    8k   16k   |        VOL                             |
-|  0.0 dB    |                                                              |        [＋]                            |
-|  [●]  [|]  |   |     |     |     |    [●]    |     |     |     |     |    |         |                              |
-|   |   [|]  |   |     |    [●]    |     |    [●]    |     |     |     |    |        [●]                             |
-|   |  [CLIP]|   |    [●]    |    [●]    |     |    [●]    |     |     |    |         |                              |
-| [x]AutoGain|  [●]    |     |     |     |     |     |    [●]   [●]    |    |         |                              |
-| [x]Limiter |   |     |     |     |     |     |     |     |     |    [●]   |        [－]                            |
-+--------------------------------------------------------------------------------------------------------------------+
-|                      [ Rock            ▼ ]   [ SAVE ]   [ RESET ]   [ DELETE ]                                     |
-+--------------------------------------------------------------------------------------------------------------------+
++------------------------------------------------------------------------------------------------------------+
+| [ EQ ON / BYPASS ]                                                  A/B: [ A ] [ B ]  [ A→B ] [ B→A ]      |
++------------------------------------------------------------------------------------------------------------+
+| [x] 自動切替  出力: (デバイス名)  (ジャンル/タグ)  適用: (プリセット名) (理由)          [自動切替ルール設定] |
++------------------------------------------------------------------------------------------------------------+
+| PREAMP    | [スライダー] [カーブ]                             (カーブ時: バンド情報 / [x]スペクトラム重ね) |
+|  0.0 dB   |   31    62   125   250   500    1k    2k    4k    8k   16k   |      VOL                        |
+|  [●]  [|] |    |     |     |     |    [●]    |     |     |     |     |   |      [+]                        |
+|   |   [|] |    |     |    [●]    |     |    [●]    |     |     |     |   |       |                         |
+|   | [CLIP]|    |    [●]    |    [●]    |     |    [●]    |     |     |   |      [●]                        |
+| [x]AutoGn |   [●]    |     |     |     |     |     |    [●]   [●]    |   |       |                         |
+| [x]Limit  |    |     |     |     |     |     |     |     |     |    [●]  |      [-]                        |
++------------------------------------------------------------------------------------------------------------+
+|     [ Rock              ▼ ]  [SAVE] [RESET] [DELETE]  [IMPORT] [EXPORT] [AutoEQ]                           |
++------------------------------------------------------------------------------------------------------------+
 ```
-
-### 2.2 Figmaモックアップ
-- [Figmaデザイン（準備中 / 別タスクにて作成予定）](#)
 
 ## 3. 画面配置とペインレイアウト
 
-`CurrentViewType = Equalizer`、`DataContext` は `MainViewModel.Equalizer`（`EqualizerViewModel`）。
-- **上部ツールバー (`Auto`)**: 左側に EQ ON/OFF バイパストグル（`IsEqualizerEnabled` / `BypassStatusText`）、右側に A/B 比較スロット切替ボタン（`SelectSlotCommand`）および A→B / B→A コピーボタン（`CopySlotCommand`）を配置する。
-- **スマート自動切替バー (`Auto`)**: ツールバー直下に配置し、「自動切替 ON/OFF」チェックボックス（`IsAutoSwitchEnabled`）、現在の出力機器名、再生中トラックのジャンル／タグ、現在自動適用中のプリセット名・適用理由（タグ優先／ジャンル一致／出力機器既定）、および「自動切替ルール設定」ボタン（`EqualizerAutoSwitchSettingsDialog`）を提供する。
-- **中央メイン領域 (`*`)**: 左端に PREAMP パネル（`-12dB`〜`+12dB` 縦スライダー、現在 dB 値、簡易出力ピークメーター、`CLIP` 警告バッジ、`Auto Gain` / `Limiter` チェックボックス）、中央にタブ切替コントロール（「スライダー」タブ：10 バンド周波数スライダー列＋現在 dB 値＋ダブルクリック 0dB リセット / 「カーブ」タブ：`EqualizerCurveControl` による 10 バンド合成周波数特性カーブ・A/B 非アクティブ側ゴーストカーブ・ドラッグ操作・64 バンドスペクトラム重ね合わせ表示＆ON/OFF トグル・ホバー中バンド情報表示）、右端にマスター音量列（`"VOL"`）を配置する。選択タブおよびスペクトラム重ね合わせ ON/OFF は Presentation 層 `UiSettings`（`EqualizerSelectedTab`, `ShowEqualizerSpectrumOverlay`、#815）へ永続化・復元される。
-- **下部プリセット領域 (`Auto`)**: 中央寄せでプリセット選択 `ComboBox`、`"SAVE"`、`"RESET"`、`"DELETE"`、`"IMPORT"`（JSON 読込）、`"EXPORT"`（JSON 書出）、および `"AutoEQ"`（`AutoEqImportDialog` による Equalizer APO ParametricEQ / GraphicEQ 形式プロファイル取込・プレビュー）ボタンを配置する。
+- **配置位置**: 中央ワークスペース（`CurrentViewType = Equalizer`）。ルート `Grid`（`Margin="20,10"`, `VerticalAlignment="Center"`）の 4 行構成（`Auto / Auto / * / Auto`）。
+- **行レイアウト構成**:
+  - **Row 0（上部ツールバー）**: `DockPanel` 左端に EQ バイパストグル（`MinWidth="84"`, `Height="28"`）、右端に `A/B:` ラベル、スロット切替ボタン `A` / `B`（各 `34×28px`）、コピーボタン `A→B` / `B→A`（`Height="28"`）を配置。
+  - **Row 1（スマート自動切替バー）**: 左端に `自動切替` チェックボックス、右端に `自動切替ルール設定` ボタン（`Height="28"`）、中央 `WrapPanel` に現在の出力デバイス名・トラックコンテキスト（ジャンル／タグ）・適用中プリセット名と適用理由を表示。
+  - **Row 2（中央 3 列 `Grid`：`Auto / * / Auto`）**:
+    - **Col 0（PREAMP パネル）**: `PREAMP` 見出し、現在 dB 値、プリアンプ縦スライダー（`-12`〜`+12 dB`, `MinHeight="200"`）、縦出力ピークメーター（`8×180px`）＋ `CLIP` バッジ、`Auto Gain`・`Limiter` チェックボックスを縦配置。
+    - **Col 1（タブ切替エリア）**: 上部ヘッダーに `スライダー` / `カーブ` 切替ボタン（`Height="28"`）、カーブ選択時のみ右端にホバー中バンド情報（`HoveredBandInfo`）と `スペクトラム重ね合わせ` チェックボックスを表示。下部コンテンツは以下を排他表示：
+      - **スライダータブ**: `UniformGrid`（`Rows="1"`）で 10 バンド（周波数ラベル `12pt`・縦スライダー `-10`〜`+10 dB`, `MinHeight="230"`・現在ゲイン値 `10pt`）を均等配置。
+      - **カーブタブ**: `EqualizerCurveControl`（`MinHeight="280"`, 角丸 `6px`）に 10 バンド合成周波数特性カーブ・非アクティブスロットのゴーストカーブ・64 バンドスペクトラム背景重ね合わせを描画。
+    - **Col 2（マスター音量列）**: `VOL` 見出し、`+` ボタン（`30×30px`）、縦スライダー（`0.0`〜`1.0`, `MinHeight="250"`）、`-` ボタン（`30×30px`）を縦配置。
+  - **Row 3（下部プリセットバー）**: 中央寄せでプリセット `ComboBox`（`200×30px`）、`SAVE` / `RESET` / `DELETE` / `IMPORT` / `EXPORT`（各 `72×30px`）、`AutoEQ`（`76×30px`）を横配置。
+- **画面専用モーダルダイアログ**:
+  - **`AutoEqImportDialog`**: リサイズ可能ウィンドウ（既定 `620×520px`, 最小 `520×440px`, `CenterOwner`）。プリセット名入力行＋`.txt ファイル読込...` ボタン、説明ヒント、等幅フォント（`Consolas`）の複数行プロファイル入力欄、インラインエラーバナー（初期 `Collapsed`）、変換プレビュー領域、右下 `キャンセル` / `取り込んで適用` ボタンの 6 行構成。
+  - **`EqualizerAutoSwitchSettingsDialog`**: リサイズ可能ウィンドウ（既定 `640×520px`, 最小 `540×420px`, `CenterOwner`）。優先順位案内テキスト、3 タブ（`① スマートタグ` / `② 楽曲ジャンル` / `③ 出力デバイス`）内の 2 列 `DataGrid`（対象キー読み取り専用列＋適用プリセット `ComboBox` 列 `Width="220"`）、右下 `キャンセル` / `保存` ボタンの 3 行構成。
 
-## 4. デザイントークンの適用
+## 4. 適用するデザインシステム要素
 
-| トークン名 | カラー見本 (Preview) | カラーコード | 用途 |
-| :--- | :---: | :--- | :--- |
-| `ControlBackgroundBrush` | <span style="background-color:#232934;color:#F0F4F8;padding:2px 8px;border-radius:3px;">■ #232934</span> | `#232934` | ボタン・ComboBox背景 |
-| `ControlBackgroundHighlightBrush` | <span style="background-color:#2F3746;color:#F0F4F8;padding:2px 8px;border-radius:3px;">■ #2F3746</span> | `#2F3746` | ホバー背景・スライダー未充填レール |
-| `TextForegroundBrush` | <span style="background-color:#F0F4F8;color:#161920;padding:2px 8px;border-radius:3px;">■ #F0F4F8</span> | `#F0F4F8` | ボタン・ComboBoxテキスト |
-| `SecondaryTextForegroundBrush` | <span style="background-color:#A0AEC0;color:#161920;padding:2px 8px;border-radius:3px;">■ #A0AEC0</span> | `#A0AEC0` | 周波数ラベル・VOL見出し |
-| `NeonCyanBrush` | <span style="background-color:#00FFFF;color:#161920;padding:2px 8px;border-radius:3px;">■ #00FFFF</span> | `#00FFFF` | バンドスライダー充填・Thumb |
+- **サーフェス区分**:
+  - **透過対象サーフェス**: 上部ツールバー・スマート自動切替バー・PREAMP パネルの 3 セクションに `SurfacePanelBorderStyle`（`CornerRadius="8"`, `BorderThickness="1"`）を適用。
+  - **不透明維持サーフェス**: プリセット `ComboBox`、各種ボタン、周波数カーブプロット領域（`PanelBackgroundBrush` / `BorderBrush`）、および専用モーダル 2 種（`WindowBackgroundBrush` / `PanelBackgroundBrush` / `ControlBackgroundBrush`）は不透明維持。
+- **主要カラートークン**:
+  - `TextForegroundBrush`（主要テキスト・現在値）、`SecondaryTextForegroundBrush`（補足テキスト・帯域 dB 値・ゴーストカーブ・0 dB 基準線）、`MutedTextForegroundBrush`（見出し・周波数ラベル・バイパス時カーブ）
+  - `NeonCyanBrush`（アクティブ枠線・カーブノード枠線）、`DarkNeonCyanBrush`（バイパス ON 背景・音量スライダー充填部・出力ピークメーター・周波数カーブ・自動切替適用プリセット強調）、`InverseTextForegroundBrush`（バイパス ON 文字・選択中タブ／セグメント文字）
+  - `ControlBackgroundBrush` / `ControlBackgroundHighlightBrush` / `BorderBrush` / `SliderThumbBrush`（スライダートラック・つまみ・ボタン・枠線）
+  - `DangerBrush` / `DangerSurfaceBrush` / `OverlayForegroundBrush`（`CLIP` 警告時のメーターおよびバッジ、`AutoEqImportDialog` のインラインエラーバナー）
+- **共通コントロールスタイル・ローカルスタイル**:
+  - 共通スタイル: `SurfacePanelBorderStyle`, `SegmentToggleButtonStyle`（A/B スロット・スライダー／カーブタブ）, `SecondaryButtonStyle`, `PrimaryButtonStyle`, `DestructiveButtonStyle`, `IconButtonStyle`（音量 `+` / `-`）, `NeonVerticalSliderStyle`（PREAMP・10 バンド）, `NeonComboBoxStyle`, `StandardTextBoxStyle`（`AutoEqImportDialog`）
+  - ローカルスタイル: `EqBypassToggleButtonStyle`（`MultiTrigger` により非選択時ホバーと選択時を分離）、`NeonVolumeSliderStyle`（縦音量スライダー、`DarkNeonCyanBrush` 半透明充填）、`EqualizerAutoSwitchSettingsDialog` 内 `TabItem` / `DataGridColumnHeader` スタイル。
 
-帯域ラベル `12pt`、縦 `Slider` の最小高さ `250px`、つまみ `10×10px`、レール幅 `4px`。プリセット `ComboBox` は `200×30px`、下部操作 `Button` は `80×30px`、上下の `＋`／`－` ボタンは `30×30px`。
+## 5. 構成要素と状態表現
 
-## 5. 構成要素と共通コントロール
+- **EQ バイパス連動**: `IsEqualizerEnabled == false`（`BYPASS`）時は、スライダータブ全体の `Opacity` を `0.45` へ低下させ、カーブタブの周波数特性カーブを `BypassCurveBrush`（`MutedTextForegroundBrush`）へ切り替える。バイパス状態とプリセット名はタイトルバー右上の EQ 状態チップともリアルタイム同期する。
+- **出力ピークメーターと CLIP 警告**: `IsClipping == false` のときはメーターが `DarkNeonCyanBrush`、`CLIP` バッジが `ControlBackgroundBrush`（`Opacity="0.45"`, 文字 `MutedTextForegroundBrush`）。`IsClipping == true` でメーターとバッジ背景が `DangerBrush`（バッジ `Opacity="1.0"`, 文字 `OverlayForegroundBrush`）へ切り替わる。
+- **DELETE ボタンの無効状態**: 組み込みプリセット選択時は `DeletePresetCommand` が無効化され、共通スタイルにより `Opacity="0.45"` かつ `ToolTipService.ShowOnDisabled="True"` で無効理由（`DeletePresetToolTip`）を表示する。
+- **AutoEQ 取込ダイアログの状態**: 解析成功時のみ `取り込んで適用` ボタンを有効化し、プレビュー領域に検出形式・項目数・Preamp・10 バンド変換値を表示する。ファイルサイズ超過や読込・解析エラー時は `ErrorBannerBorder` を `Visible` 化してインライン表示し、プリセット名またはプロファイルテキストの再編集時に自動クリアする。
 
-- **EQ ON/OFF バイパストグル**: `IsEqualizerEnabled` に双方向バインドし、OFF（`BYPASS`）時は各バンドのスライダー値を保持したまま DSP フィルターを完全バイパスする。選択状態は `DarkNeonCyanBrush` / `InverseTextForegroundBrush` で強調し、`MultiTrigger` によりホバー時の選択ハイライト上書きを防止する。また、タイトルバー右上の EQ 状態チップ（`HeaderStatusText`: `"EQ ON"` / `"EQ OFF"`、`HeaderStatusToolTip`: 現在プリセット名を含む、`ToggleBypassCommand`）ともリアルタイムに双方向同期する（#678）。
-- **A/B 比較・コピー**: インメモリの 2 スロット（`A` / `B`）を切り替えて即時 DSP 反映し、`A→B` / `B→A` で 10 バンドゲインを複製する。
-- **PREAMP / Auto Gain / Limiter / ピークメーター**: `PreampDb`（`-12`〜`+12 dB`）、`IsAutoGainEnabled`（全バンド最大正ゲインに応じて `-maxGain` へ自動減衰）、`IsLimiterEnabled`（閾値超過時のソフトクリッピング）、および `OutputPeakLevel`（`0.0`〜`1.0`）・`IsClipping`（`CLIP` 赤色バッジ）を提供する。バイパス・プリアンプ・Auto Gain・Limiter の状態は `AppSettings.Equalizer`（`EqualizerSettings`）へ不変更新・永続化・起動時復元される。
-- 各バンドの縦スライダー（`NeonVerticalSliderStyle`）の `Gain` 範囲は `-10`〜`+10 dB`。
-- 右側のマスター音量スライダー（`NeonVolumeSliderStyle`、充填色 `#008B8B`）の範囲は `0.0`〜`1.0` で、`AppSettings.Playback.Volume` と双方向同期・永続化される。
-- プリセット `ComboBox` は `EqualizerApplicationService.GetPresetsAsync` により組み込みプリセットおよび `presets.json` に保存されたカスタムプリセットを表示し、選択中のプリセット名は `AppSettings.Equalizer.LastUsedEffectPreset` に保存・起動時復元される（自動切替ルール設定ダイアログの候補一覧は `SmartTagsApplicationService.GetAllTagNamesAsync` および `LibraryApplicationService.GetPersistedTracksAsync` 経由で取得し、リポジトリ直接依存を持たない、#837）。
+## 6. インタラクションとアニメーション
 
-## 6. アニメーションとインタラクション
-
-- **ゲイン・音量変更**: スライダー操作または `＋`／`－` ボタン押下（増減幅 `±0.05`）によりリアルタイムでDSPへ反映。
-- **保存 (`SAVE`)**: `SavePresetCommand` により `InputBox` ダイアログ（初期値 `"User Preset MM-dd HH:mm"`）を表示し、カスタムプリセットとして `presets.json` に保存する（既存の同名カスタムプリセットがある場合は上書き更新）。保存完了時は非ブロッキングの成功トースト通知（`IToastService.ShowSuccess`）を発行する。
-- **リセット (`RESET`)**: `ResetCommand` により全バンドを `0 dB`（Flat）に戻す。
-- **削除 (`DELETE`)**: `DeletePresetCommand` を実行。組み込み（デフォルト）プリセットが選択されている場合（`!preset.IsCustom`）は `DeletePresetCommand` の `CanExecute` を `false` にして `DELETE` ボタンを無効化し、ツールチップ（`ToolTipService.ShowOnDisabled="True"`）で「デフォルトプリセットは削除できません」と案内する（削除不可警告 `MessageBox` は廃止、#715）。カスタムプリセット選択時は即時有効化され、共通カスタムダイアログ（`IDialogService` / `CommonMessageDialog`、破壊的操作確認として安全側「いいえ」既定）を経て削除・保存する（削除完了時は情報トースト `IToastService.ShowInfo` を発行する）。
-- **AutoEQ 取込 (`AutoEqImportDialog`)**: ファイルサイズ上限超過（1MB 超）・ファイル読込失敗・プロファイル解析失敗時はモーダル `MessageBox` を重ねず、入力欄直下のインラインエラーバナー（`ErrorBannerBorder` / `ErrorBannerTextBlock`）へエラー内容を表示する。プリセット名／プロファイルテキストの再入力または別ファイル選択時にエラーバナーを自動クリアする（#715）。なお、JSON エクスポート／インポート・AutoEQ 取込の完了時は成功トースト通知（`IToastService.ShowSuccess`）を発行し、エラー通知は `IDialogService` 経由で表示する（#714）。
-- **外部連携からのリアルタイム同期**: MCP ツール（IPC 経由）や自動切替など画面外から `EqualizerPresetChangedEvent` / `EqualizerParametersChangedEvent` が発行された場合、10 バンドスライダー・周波数特性カーブ・EQ ON/OFF バイパス・プリアンプ・リミッター状態を UI スレッド上で即時同期する。保存済みカスタムプリセットが適用された場合は `Presets` 一覧と `SelectedPreset` へ反映し、手動調整や A/B スロット用の一時名（`"Custom"`, `"Slot A"`, `"Slot B"`）は一覧へ混入させない。また、タイトルバー上部メニューバーの「再生 → EQ プリセット」サブメニューから `SelectPresetCommand` 経由でプリセットを選択・適用できる。
-
-## 7. パフォーマンス最適化要件
-
-10バンド＋音量1本の固定要素で構成されるためコレクションのUI仮想化は対象外。スライダーテンプレートに `DropShadowEffect` / `BlurEffect` は使用しない。
-
-## 8. 関連Issue・仕様書
-
-- [EqualizerView.xaml](../../../../AudioEffector/Presentation/Views/EqualizerView.xaml)
-- [ユースケース](../../ユースケース/04_イコライザー・エフェクト.md)
-- [主要オブジェクト一覧](../../主要オブジェクト/index.md)
-- [デザイントークン](../../デザインシステム/01_デザイントークン仕様書.md)・[共通コントロール](../../デザインシステム/02_共通コントロールスタイル仕様書.md)
-- [コードビハインド](../../../../AudioEffector/Presentation/Views/EqualizerView.xaml.cs)
-- [EqualizerViewModel](../../../../AudioEffector/Presentation/ViewModels/EqualizerViewModel.cs)
-- 関連Issue: [#725](https://github.com/taketonnbo/Audio_Effector/issues/725)（プリセット保存時の名称入力を `IDialogService.ShowInput` 経由の日本語 UI・組み込みプリセット名衝突インラインバリデーション対応へ統合）
-- テーマトークン同期（#746）: `EqualizerView.xaml`・`AutoEqImportDialog.xaml` のハードコード色（`ClipWarningBrush`・`NeonVolumeBrush`・スライダーThumb・プリセットComboBox・削除ボタン・エラーバナー等）を `DangerBrush` / `DangerSurfaceBrush` / `DarkNeonCyanBrush` / `SliderThumbBrush` 等へ統一。
-- 共通スタイル同期（#749）: EqualizerView.xaml の 3 セクションパネルへ SurfacePanelBorderStyle（角丸 8px 統一）を適用。
-- 共通スタイル同期（#750）: `EqualizerView.xaml` / `AutoEqImportDialog.xaml` / `EqualizerAutoSwitchSettingsDialog.xaml` のボタンを共通ボタンスタイル群（`PrimaryButtonStyle` / `SecondaryButtonStyle` / `DestructiveButtonStyle` / `IconButtonStyle`）へ統一。
-- 共通スタイル同期（#751）: EqualizerView.xaml の冗長 ComboBoxItem ローカルスタイルを撤去し、AutoEqImportDialog.xaml の入力欄を StandardTextBoxStyle へ統一。
-- 共通スタイル同期（#752）: `EqualizerView.xaml` の A/B スロット・スライダー/カーブタブを `SegmentToggleButtonStyle`、縦スライダーを `CommonControlStyles.xaml` の `NeonVerticalSliderStyle` へ統一。
-- 集約指向リポジトリ同期（#819）: `EqualizerViewModel` の自動切替設定ダイアログにおける既存タグ一覧取得を `ITagRepository.GetAllTagAssignmentsAsync` へ移行（UI 仕様への変更なし）。
-- 内部型同期（#864）: イベント定義の `AudioEffector.Application.Events`（`IApplicationEvent`）移設に伴い `EqualizerViewModel` のイベント参照を更新（UI 仕様への変更なし）。
-- 1 対 1 リファクタリング同期（#894）: `EqualizerViewModel` の Auto Gain 算出を Domain 層 `EqualizerSettings.CalculateAutoGainPreampDb` へ、出力デバイス列挙を `IAudioOutputDeviceMonitor` へ、`ISettingsService` 呼び出しを非同期 API / `SettingsSyncRunner` へ追従（UI 仕様への変更なし）。
+- **スライダー・カーブ・音量操作**:
+  - 各バンドスライダー領域のダブルクリック（`OnBandSliderPreviewMouseLeftButtonDown`）またはカーブ制御ノードのダブルクリックで対象バンドを `0.0 dB` へリセットする。
+  - カーブタブでは制御ノードの上下ドラッグによるゲイン調整、ホバー時のバンド周波数・ゲイン表示、および再生中リアルタイム 64 バンドスペクトラムの背景重ね合わせ（表示状態は `UiSettings` へ保持）を提供する。
+  - マスター音量は縦スライダーまたは `+` / `-` ボタン（`IncreaseVolumeCommand` / `DecreaseVolumeCommand`）で即時変更する。
+- **プリセット・外部同期**:
+  - `SAVE` で共通文字入力ダイアログ経由の保存、`RESET` でフラットリセット、`DELETE` で確認ダイアログ経由の削除、`IMPORT` / `EXPORT` で JSON 入出力、`AutoEQ` で `AutoEqImportDialog` を開く。完了通知は非ブロッキングトーストで表示する。
+  - 画面外（タイトルバーメニュー・自動切替・MCP 連携）からのプリセット／パラメータ変更イベントを受信すると、スライダー・カーブ・バイパス・プリアンプ・リミッター表示を即時同期する。
+- **アニメーション**: 専用アニメーションは持たず、スライダー・カーブ・ピークメーター・背景スペクトラムのリアルタイム再描画で状態変化を表現する。
