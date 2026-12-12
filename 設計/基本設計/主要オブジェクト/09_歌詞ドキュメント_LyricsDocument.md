@@ -53,6 +53,5 @@
 | **LRC 自動生成・保存** | Generate / Save | 歌詞画面／コンテキストメニューから LRC 生成ダイアログを起動 | テキスト強制アライメント（`LyricsForcedAligner`）または音声直接文字起こしで `LyricsDocument` を生成し `.lrc` 保存・キャッシュ即時無効化（`LyricsUpdatedEvent`） | 実装済み | `LrcGenerationApplicationService.GenerateLrcAsync` / `TranscribeAudioToLrcAsync` / `SaveLrcAsync` ([LrcGenerationApplicationService.cs](../../../AudioEffector.Application/ApplicationServices/LrcGenerationApplicationService.cs)) |
 
 ## 5. 関連仕様書
-- [歌詞表示機能（機能仕様）](../機能仕様/歌詞表示機能.md) / [歌詞表示UI仕様書](../画面設計/歌詞表示/歌詞表示UI仕様書.md)
-- [LRC自動生成（機能仕様）](../機能仕様/LRC自動生成.md) / [LRC自動生成UI仕様書](../画面設計/LRC自動生成/LRC自動生成UI仕様書.md)
+- [歌詞表示・LRC自動生成（機能仕様）](../機能仕様/07_歌詞表示・LRC自動生成.md) / [歌詞表示UI仕様書](../画面設計/歌詞表示/歌詞表示UI仕様書.md) / [LRC自動生成UI仕様書](../画面設計/LRC自動生成/LRC自動生成UI仕様書.md)
 - [07. 歌詞表示・LRC自動生成（ユースケース）](../ユースケース/07_歌詞表示・LRC自動生成.md)

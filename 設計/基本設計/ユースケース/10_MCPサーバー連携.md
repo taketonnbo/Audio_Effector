@@ -1,7 +1,7 @@
 # ユースケース仕様書: MCPサーバー連携機能
 
 ## 1. 概要
-AI クライアントや外部ツールが Model Context Protocol（MCP）経由で Audio Effector の楽曲ライブラリ・再生制御・プレイリスト・イコライザー・スマートタグ・リスニング統計へ安全にアクセス・操作するためのユースケース群です。MCP サーバー（`AudioEffector.McpServer`）は既存の業務 `ApplicationService` を横断呼び出しして永続データおよび起動中 WPF 本体（Named Pipe IPC 経由）を操作します。詳細は [MCPサーバ機能仕様書](../機能仕様/MCPサーバ機能仕様書.md) および [MCPサーバ詳細設計書](../../詳細設計/機能別/MCPサーバ詳細設計書.md) を参照してください。
+AI クライアントや外部ツールが Model Context Protocol（MCP）経由で Audio Effector の楽曲ライブラリ・再生制御・プレイリスト・イコライザー・スマートタグ・リスニング統計へ安全にアクセス・操作するためのユースケース群です。MCP サーバー（`AudioEffector.McpServer`）は既存の業務 `ApplicationService` を横断呼び出しして永続データおよび起動中 WPF 本体（Named Pipe IPC 経由）を操作します。詳細は [MCPサーバー連携 機能仕様書](../機能仕様/11_MCPサーバー連携.md) および [MCPサーバ詳細設計書](../../詳細設計/機能別/MCPサーバ詳細設計書.md) を参照してください。
 
 ## 2. アクター
 - AI クライアント / 外部 MCP ツール
