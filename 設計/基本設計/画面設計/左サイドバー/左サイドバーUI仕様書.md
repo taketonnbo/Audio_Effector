@@ -63,11 +63,9 @@
   - **Selected（`IsChecked == true`）**: 背景 `ControlBackgroundHighlightBrush`、左端 `4px` 縦バー `NeonCyanBrush`（`Opacity="1"`）、文字・アイコン `NeonCyanBrush`。なお「アルバム」項目は `IsAlbumsSectionActive`（`OneWay`）へバインドし、`ViewType.Albums` と `ViewType.AlbumDetail` の双方で選択状態を維持する。
   - **ToolTip**: `DisplayMode == PinnedCollapsed` のときのみ `ToolTipService.IsEnabled="True"` とし、各項目名を表示する。
 
-## 6. インタラクションとアニメーション
+## 6. インタラクション
 
 - **操作トリガー**:
   - 各ナビゲーション項目クリックで `SwitchViewCommand` に該当 `ViewType` を渡して中央ワークスペースを切り替える。
   - 最下部の設定ボタンクリックで `ShowSettingsCommand` を実行し `SettingsDialog` を開く。
   - 表示モードはタイトルバーのサイドバー固定トグル（`ToggleSidebarPinCommand`）、上部 `表示` メニューのサブメニュー（`SetSidebarModeCommand`）、コマンドパレットから切替可能。
-- **アニメーション**:
-  - `AutoExpand` 時の `MouseEnter`（`50px → 200px`） / `MouseLeave`（`200px → 50px`）および表示モード切替時は、`RootBorder.Width` を `200ms`（`QuadraticEase EaseOut`）の `DoubleAnimation` で滑らかに伸縮する。初回ロード時はアニメーションなしで即時反映する。

@@ -63,11 +63,10 @@
 - **収録曲リスト（`TracksListBox`）**:
   - 左端 `3px` 縦バー（選択中または再生中で表示）、機器転送選択 `CheckBox`（`IsSelectionMode == true` 時のみ表示・転送中は `IsEnabled="False"`, `Opacity="0.4"`）、トラック番号（`0` は `-`、再生中は `▶`）、お気に入りトグル（`IconButtonStyle`, `☆`/`★`）、曲名（再生中 `NeonCyanBrush`＋`SemiBold`）、アーティスト、形式＋音質バッジ（`ToolTip` に `QualityInfo`）、再生時間、プレイリスト追加 `+` ボタン（`IconButtonStyle`）。
 
-## 6. インタラクションとアニメーション
+## 6. インタラクション
 
 - **操作トリガー**:
   - **戻り操作**: 「← アルバム一覧に戻る」ボタン、パンくずリストの親階層クリック、左サイドバー「アルバム」クリック、または表示中アルバム削除時の自動復帰により `ViewType.Albums` へ戻る。
   - **Hero 操作**: 全曲再生・シャッフル再生・次に再生・最後に再生・プレイリストに追加（`PlaylistSelectionDialog`）・削除（`CommonMessageDialog` 確認後に除外＆一覧へ復帰）。
   - **収録曲行操作**: 行クリック（`MouseLeftButtonDown` / `MouseLeftButtonUp`）で再生開始（子ボタン・`CheckBox` 押下時は行クリック再生を抑止）。
   - **右クリックメニュー**: 再生／停止、次に再生、最後に再生、お気に入りに追加／解除、プレイリストに追加...、プロパティ（`TrackPropertiesDialog`）、ファイルの場所を開く、削除（`CommonMessageDialog` 確認）。
-- **アニメーション**: 専用アニメーションなし（即時切替）。

@@ -65,11 +65,8 @@
 - **タブ 1「履歴」**:
   - `PlayHistoryItems`（インメモリ最大 100 件）を表示。各行はサムネイル・曲名・アーティスト・時間・削除 `✕` ボタンで構成する。0 件時は「再生履歴はありません」を表示。
 
-## 6. インタラクションとアニメーション
+## 6. インタラクション
 
-- **パネル開閉アニメーション**:
-  - 開く際は即座に `Visibility="Visible"`・`IsHitTestVisible="True"` とし、`TranslateTransform.X: 380 → 0`（`350ms`, `CubicEase EaseOut`）でスライドインする。
-  - 閉じる際は `0 → 380`（`300ms`, `CubicEase EaseIn`）でスライドアウトし、完了時に `Visibility="Collapsed"`・`IsHitTestVisible="False"` へ切り替える。
 - **ドラッグ＆ドロップ並び替え・昇格**:
   - `Tag="NoDrag"` 以外の領域をシステム閾値以上ドラッグすると開始し、`QueueInsertionAdorner`（`NeonCyanBrush` `2px` 水平ライン）と上下端 `32px` での自動スクロール（`14px`/ステップ）を表示する。
   - `UserQueue` 内・`AlbumQueue` 内の並び替え、および `AlbumQueue → UserQueue` の予約昇格を許可し、`UserQueue → AlbumQueue` の逆方向移動は `DragDropEffects.None` で禁止する。予約キュー 0 件時の `AlbumQueue` ドラッグ中は `EmptyUserQueueDropZone` を表示して昇格ドロップを受け付ける。

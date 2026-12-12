@@ -79,7 +79,7 @@
 - **転送中ロックと状態遷移（`IsTransferring == true`）**: 上部機器選択・ナビゲーション・フォルダ一覧・PC 側選択リストを非活性化し、進捗パネルを表示して実行ボタン文言を `TRANSFER SELECTED` から `TRANSFERRING...` へ切り替える。中止要求中（`IsCancelling == true`）は中止ボタン文言を `中止中...` へ変更する。
 - **転送ボタン無効状態**: 実行不可時は `TransferSelectedButton` を無効化し（ツールチップ `TransferDisabledToolTip` 付き）、直上に `TransferDisabledHintTextBlock` をインライン表示する。
 
-## 6. インタラクションとアニメーション
+## 6. インタラクション
 
 - **操作トリガー**:
   - 画面遷移時（`ViewType.DeviceSync`）に機器再検出を自動実行し、下部スペクトラムアナライザを格納する。
@@ -87,4 +87,3 @@
   - `↻ 機器を再検出` で `RefreshDrivesCommand`、`⚙ Manage` で `ShowDeviceManagerCommand`（`DeviceManagerDialog` 起動）を実行する。
   - `TRANSFER SELECTED` クリックで `TransferSelectedCommand` を実行し、必要時のみ `TransferConfirmationDialog` を表示後、転送を開始する。転送完了時は完全成功なら非ブロッキング成功トースト、失敗・スキップ・中断ありなら `TransferResultDialog` を表示する。
   - 転送中の `✕ 転送を中止` クリックで `CancelTransferCommand` を実行する。
-- **アニメーション**: 専用アニメーションは持たず、プログレスバー更新および進捗パネルの `Visibility` 切替で処理状態を表現する。

@@ -58,11 +58,10 @@
   - 左端 `3px` 選択／再生中アクセントバー、ドラッグハンドル `≡`（並び替え可能時 `Cursor="SizeNS"`, `Opacity="0.85"`／検索フィルタ中等 `CanReorderTracks == false` 時は `Cursor="Arrow"`, `Opacity="0.3"`）、機器転送選択 `CheckBox`（`IsSelectionMode == true` 時のみ表示・転送中無効）、`24×24px` サムネイル＋再生中暗幕 `▶`、連番、お気に入り星トグル（`☆`/`★`）、曲名（再生中 `NeonCyanBrush`）、アーティスト、アルバム、時間、形式バッジ（`FormatBadgeBorderStyle`）、プレイリスト除外 `✕` ボタン（`DangerBrush`）。
 - **空状態（Empty State）**: `IsTrackListEmpty == true` 時は `TrackListEmptyTitle` / `TrackListEmptySubtitle` を中央表示する（空プレイリスト時と検索 0 件時を出し分け）。
 
-## 6. インタラクションとアニメーション
+## 6. インタラクション
 
 - **操作トリガー**:
   - **ダブルクリック再生**: 楽曲行ダブルクリックでプレイリストコンテキスト再生（`PlayTrackFromPlaylistCommand`）。子ボタン・`CheckBox`・スクロールバー・余白起点の誤再生を除外する。
   - **ドラッグ＆ドロップ曲順並び替え**: `CanReorderTracks == true` のとき左ドラッグ移動がシステム閾値を超えると開始し、`QueueInsertionAdorner`（`NeonCyanBrush` 水平ライン）と上下端 `28px` 進入時の自動スクロール（`14px`/ステップ）を表示、ドロップ時に `ReorderTrackAsync` で即時永続化・サムネイル再計算する。
   - **除外と削除の区別**: 行末 `✕` または右クリック「プレイリストから除外」（`RemoveFromPlaylistCommand`）は `CommonMessageDialog` 確認後に当該プレイリストからのみ除外して情報トーストを発行し、右クリック「ライブラリから削除」（`DeleteTrackCommand`）はライブラリ全体から除外する。
   - **右クリックメニュー**: 再生、次に再生、最後に再生（キューに追加）、お気に入りに追加／解除、プレイリストに追加...、プレイリストから除外、プロパティ（`TrackPropertiesDialog`）、ファイルの場所を開く、ライブラリから削除。
-- **アニメーション**: 専用アニメーションなし（D&D 挿入インジケーターのみ軽量アドーナ描画）。

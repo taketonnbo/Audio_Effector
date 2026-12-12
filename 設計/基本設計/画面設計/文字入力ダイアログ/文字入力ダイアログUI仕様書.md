@@ -58,10 +58,9 @@
 - **正常状態**: `ValidationErrorTextBlock` は `Collapsed`、`CanConfirm == true` で `OkButton` を有効化する。
 - **バリデーションエラー状態（`HasValidationError == true`）**: `ValidationErrorTextBlock` を `DangerBrush` で表示し、`CanConfirm == false` により `OkButton` を無効化（`Opacity="0.45"`）する。
 
-## 6. インタラクションとアニメーション
+## 6. インタラクション
 
 - **操作トリガー**:
   - `Loaded` 時に自動で `InputTextBox.Focus()` および `SelectAll()` を実行し、即座に入力・上書き可能な状態とする。
   - 有効な入力状態で `OK` ボタンクリックまたは `Enter` キー（`IsDefault="True"`）押下により確定（`DialogResult = true`）する。
   - `キャンセル` ボタンクリック、`Esc` キー（`IsCancel="True"`）、または閉じるボタンにより取り消し（`DialogResult = false`）する。
-- **アニメーション**: 専用アニメーションは持たず、インラインエラー表示と `OK` ボタン活性の即時切替でフィードバックを提供する。

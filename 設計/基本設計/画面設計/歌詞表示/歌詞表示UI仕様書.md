@@ -76,11 +76,9 @@
 - **ローディング・エンプティ・エラー状態**: `IsLoading` は 3 ドット＋「歌詞を読み込んでいます...」、`IsLyricsNotFoundState` / `IsNoTrackState` / `HasError` は中央配置案内＋対象アクションボタンを排他表示する。未再生・読込中は再読み込み・LRC 生成ボタンを無効化する。
 - **フローティング復帰ボタン（`ResumeAutoScrollButton`）**: 手動スクロール一時停止時（`ShowResumeAutoScrollButton == true`）のみ下部中央（`Bottom="16"`, `Panel.ZIndex="10"`）に表示する。
 
-## 6. インタラクションとアニメーション
+## 6. インタラクション
 
 - **操作トリガー**:
   - シーク可能歌詞行の左クリック（`LyricRow_PreviewMouseLeftButtonDown` / `Up`）で該当時刻へ再生位置をシークし、自動スクロール追従へ即時復帰する。
   - マウスホイール（`PreviewMouseWheel`）や方向キー・`PageUp` / `PageDown`（`PreviewKeyDown`）による手動スクロールで自動追従を一時停止し、フローティングボタンを表示する（復帰ボタンクリック・行クリックシーク・楽曲切替・無操作 5 秒経過のいずれかで追従復帰）。
   - ヘッダー／エンプティ／エラーの「再読み込み」で `ReloadLyricsCommand`、「LRC を自動生成する」で `RequestGenerateLrcCommand`（`LrcGeneratorView` へ切替）、閉じるボタンで `ClosePanelCommand` を実行する。
-- **アニメーション**:
-  - アクティブ行切替時にビューポート中央付近へ滑らかに自動スクロールし、同一時刻グループは先頭行を基準に追従する。パネルや復帰ボタンの切替は `Visibility` 制御および軽量フェードで遷移する。

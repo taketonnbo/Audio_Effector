@@ -69,7 +69,7 @@
 - **正方形オーバーレイ層（`SquareOverlayControlsLayer`）**: `SquareArtAreaGrid.IsMouseOver == true` のときのみ `Visible`（通常時 `Collapsed`）。全オーバーレイボタンは `Focusable="False"` としフォーカス残留による表示固定を防止する。
 - **キュー開閉トグル**: 横長ヘッダーの `☰` ボタンは `IsMiniPlayerQueueOpen == true` で `NeonCyanBrush` へ強調し、ツールチップを「再生キューを表示」／「再生キューを閉じる」へ切り替える。
 
-## 6. インタラクションとアニメーション
+## 6. インタラクション
 
 - **移動・復帰・安全制御**:
   - ウィンドウ左ドラッグ（`DragMove()`）で一体型のまま自由移動する（`SquareSeekSlider` 上の操作時は `DragMove()` を抑止）。
@@ -78,6 +78,3 @@
   - `SquareSeekSlider` は `SeekSliderInteractionController` と同等のクリック／ドラッグ排他シーク制御を行う。
   - メイン画面と同じカスタムショートカットおよびハードウェアメディアキーに対応する。
   - 右クリックメニュー（両デザイン共通）：お気に入りに追加／解除、プレイリストに追加...、プロパティ表示（`TrackPropertiesDialog`）、ファイルの場所を開く、再生キューを表示／閉じる、削除。
-- **アニメーション**:
-  - **下部連結キュー開閉**: 展開時は即座に `Visible` 化して高さを `+250px`（`220ms`, `CubicEase EaseOut`）へ伸縮、格納時は `-250px`（`200ms`, `CubicEase EaseIn`）の完了後に `Collapsed` へ戻す。
-  - **正方形アルバムアート回転**: `SquareAlbumArt` かつ `MiniPlayerRotateAlbumArt == true` のとき、`IsPlaying == true` の間 `0° → 360°`（周期 20 秒、無限反復）で時計回り回転し、一時停止・停止時は現在角度で一時停止（`Pause`）、再開時に元の角度から継続（`Resume`）する。

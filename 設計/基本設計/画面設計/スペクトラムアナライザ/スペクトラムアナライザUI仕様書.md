@@ -64,7 +64,7 @@
   - `LIMITER GR` 数値は `IsLimiterGrActive == true` で `SpectrumLimiterActiveBrush` へ切り替える。
 - **周波数ラベルと dB グリッド余白**: 再生中（`IsPlaying == true`）のみ 6 分割周波数ラベルを表示し、`ShowDbGrid` の ON/OFF に応じて左マージン（`32px` / `4px`）を切り替えて `SpectrumCanvasControl` の目盛幅と整列させる。
 
-## 6. インタラクションとアニメーション
+## 6. インタラクション
 
 - **操作トリガー**:
   - ヘッダー中央の開閉ハンドルクリックで `SpectrumAnalyzer.ToggleSpectrumCommand` を実行する。
@@ -72,6 +72,5 @@
   - `PEAK` / `dB` トグルおよび歯車ポップアップ内の各チェックボックス・背景不透明度スライダーで表示カスタマイズを即時反映する（ポップアップ外クリックで自動クローズ `StaysOpen="False"`）。
   - `CLIP` カウンタボタンクリックで `ResetAudioClipCountCommand` を実行しクリップ回数をリセットする。
   - `SIGNAL PATH` ブロックのホバーで詳細ツールチップ（`SignalPathDetailToolTip`）を表示する。
-- **連携動作とアニメーション**:
-  - パネル開閉は `SpectrumSlidePanel` の `Height` を展開時 `300ms`（`QuadraticEase EaseOut` → `140px`）、格納時 `250ms`（`QuadraticEase EaseIn` → `0px`）でアニメーションする。
+- **画面間連携**:
   - 右側パネル最大化時は開閉に連動して右側アルバムアートおよび左カラム幅が追従し、機器転送画面（`ViewType.DeviceSync`）へ遷移した際は自動格納される。

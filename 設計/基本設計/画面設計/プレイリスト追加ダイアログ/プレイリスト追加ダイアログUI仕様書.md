@@ -57,10 +57,9 @@
 - **エンプティ状態（`IsEmpty == true`）**: プレイリスト 0 件時と検索ヒット 0 件時で案内見出し・補足を出し分けて中央表示する。
 - **`追加` ボタンの無効状態**: プレイリスト未選択時（`CanAdd == false`）は `OkButton` を無効化（`Opacity="0.45"`）し、`ToolTipService.ShowOnDisabled="True"` で案内ツールチップ（`AddButtonToolTip`）を表示する。
 
-## 6. インタラクションとアニメーション
+## 6. インタラクション
 
 - **操作トリガー**:
   - 検索ボックス入力（`UpdateSourceTrigger=PropertyChanged`）で `FilteredPlaylists` をリアルタイム絞り込みし、`✕` ボタン（`ClearSearchButton_Click`）で検索語をクリアする。
   - プレイリスト行選択後の `追加` ボタンクリック（`OkButton_Click`）、またはプレイリスト行のダブルクリック（`PlaylistsListBox_MouseDoubleClick`）で確定（`DialogResult = true`）し、呼び出し元が対象楽曲の追加と非ブロッキングトースト通知を行う。
   - `キャンセル` ボタンクリックまたは `Esc` キー押下で取り消し（`DialogResult = false`）する。
-- **アニメーション**: 専用アニメーションは持たず、インクリメンタル検索・行選択・ボタン活性の即時更新で応答を表現する。

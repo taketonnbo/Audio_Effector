@@ -72,7 +72,7 @@
 - **バーチャートの状態表現**: 各バケットは `IsPeak == true` で `NeonCyanBrush`、通常は `DarkNeonCyanBrush`、`PlayCount == 0` は `BorderBrush`（`Opacity="0.45"`）で色分けし、ホバー時に詳細ツールチップ（`ToolTipText`）を表示する。
 - **全リセット同期**: 設定画面でリスニング統計が全リセットされると、`StatsReset` イベントにより即座にエンプティ状態へ同期される。
 
-## 6. インタラクションとアニメーション
+## 6. インタラクション
 
 - **操作トリガー**:
   - 期間フィルタ（`SelectPeriodFilterCommand`）切替で KPI・TOP 10・推移グラフ・傾向グラフを即時再集計する。
@@ -80,4 +80,3 @@
   - **よく聴く曲 TOP 10**: 左クリックで `PlayTrackCommand` により即時再生、右クリックメニューから `今すぐ再生` / `次に再生` / `再生キューの最後に追加` / `プレイリストに追加...` / `アーティスト画面へ移動` を実行する。
   - **アーティスト／アルバム TOP 10**: アーティスト行クリック（`NavigateToArtistCommand`）でアーティスト一覧の該当項目へ、アルバム行クリック（`NavigateToAlbumCommand`）でアルバム詳細画面へ遷移する。
   - 推移グラフの `日別` / `月別`（`SelectDailyTrendCommand` / `SelectMonthlyTrendCommand`）、傾向グラフの `時間帯別` / `曜日別`（`SelectHourlyHabitCommand` / `SelectDayOfWeekHabitCommand`）で表示軸を即時切替する。
-- **アニメーション**: 専用アニメーションは持たず、セグメント切替とカード／バー高さの即時更新で応答を表現する。

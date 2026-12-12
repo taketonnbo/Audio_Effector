@@ -83,11 +83,10 @@
 - **プレビュー行の選択・インライン編集**: 選択行は左端 `3px` の `NeonCyanBrush` 縦バーで強調する。`IsEditing == true` の行のみ入力欄と `確定` / `取消` ボタンへ切り替え、書式エラー時は行内に `EditErrorMessage` を表示する。
 - **既存 `.lrc` がある楽曲での初期状態**: 対象楽曲に既存 `.lrc` が存在する場合は自動読込してプレビュー編集状態（`IsPreviewState`）で表示し、ツールバーの `↺ 再生成` で入力・待機またはモデル未配置状態へ遷移する。
 
-## 6. インタラクションとアニメーション
+## 6. インタラクション
 
 - **操作トリガー**:
   - `.txt` ドロップゾーンのクリック（`TextFileDropZone_MouseLeftButtonUp`）でファイル選択、ドラッグ＆ドロップ（`PreviewDragOver` / `DragLeave` / `Drop`）で `.txt` 読込を行う。
   - プレビュー行のクリック（`PreviewLineBorder_MouseLeftButtonUp`、非編集中のみ）で対象時刻へシーク確認を行い、`✎` で行編集開始、編集欄内の `Enter` / `Esc`（`EditTextBox_KeyDown`）で確定／取消を実行する。
   - ヘッダーの `← 歌詞へ戻る`（`BackToLyricsCommand`）で `LyricsView` へ戻り、`✕`（`CloseGeneratorCommand`）で下部拡張パネルを閉じる（生成・DL 中は無効化）。
   - `LRC を保存`（`SaveLrcCommand`）実行時、既存ファイルがある場合は `OverwriteConfirmBanner` を表示して上書き確認後に保存し、`保存先フォルダを開く`（`OpenSavedFolderCommand`）で保存先を開く。
-- **アニメーション**: 専用画面遷移アニメーションは持たず、`Visibility` による 6 状態の排他切替および進捗バーの確定／不定表示で処理経過を表現する。

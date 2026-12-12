@@ -76,7 +76,7 @@
 - **タグクラウド選択状態とエンプティ状態**: `HasAnyTags == false` 時は案内文を中央表示する。各タグチップは `IsSelected == true` で `NeonCyanBrush` 背景＋`InverseTextForegroundBrush` 文字・`SemiBold` へ切り替わり、非選択ホバー時は枠線を `NeonCyanBrush` へ強調する。
 - **ミックス名プレビューと再生ボタン**: タグ選択中（`HasSelectedTags == true`）のみプレビュー名を表示し、一致曲数 0 件時は `GenerateSmartMixCommand` 無効化により再生ボタンを非活性表示（`Opacity="0.45"`）とする。
 
-## 6. インタラクションとアニメーション
+## 6. インタラクション
 
 - **操作トリガー**:
   - タグ入力欄への入力（`UpdateSourceTrigger=PropertyChanged`）で既存タグのオートコンプリート候補を即時表示し、候補クリック（`SelectSuggestionCommand`）または `Enter` キー／`追加` ボタン（`AddTagCommand`）で現在スコープ（`この曲` / `アルバム全曲`）へタグを追加する。
@@ -84,4 +84,3 @@
   - タグクラウドチップクリック（`ToggleTagSelectionCommand`）・`AND` / `OR` 切替（`SetMatchModeCommand`）・`クリア`（`ClearSelectedTagsCommand`）で選択状態と一致曲数を即時更新する。
   - `スマートミックスを再生` クリック（`GenerateSmartMixCommand`）で一致楽曲のスマートミックスを再生開始し、完了時に非ブロッキング成功トースト通知を表示する。
   - 再生中以外の曲表示時は `再生中の曲に戻す`（`ReturnToPlayingTrackCommand`）で対象を現在再生中楽曲へ戻す。
-- **アニメーション**: 専用アニメーションは持たず、チップ選択・ホバーおよびリスト更新の即時反映で応答を表現する。

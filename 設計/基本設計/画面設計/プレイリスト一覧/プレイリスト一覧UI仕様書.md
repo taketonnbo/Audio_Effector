@@ -61,11 +61,10 @@
   - `IsPlaylistListEmpty == true` 時は `PlaylistListEmptyTitle` / `PlaylistListEmptySubtitle` を中央表示する。
   - 最下部フッターに上部 `1px` 境界線（`BorderBrush`）と総数サマリー（`PlaylistCountSummaryText`）を表示する。
 
-## 6. インタラクションとアニメーション
+## 6. インタラクション
 
 - **操作トリガー**:
   - **選択切替**: 左ペイン行クリック（またはパンくずドロップダウン選択）で `SelectedPlaylistItem` を切り替え、画面遷移なしで右ペイン詳細・楽曲一覧を即時更新する。
   - **新規作成・名称変更**: 「＋ 新規プレイリスト作成」または右クリック「名前の変更」で `InputBox`（日本語入力・重複バリデーション付き）を表示し、完了時に成功トーストを発行する。
   - **右クリックメニュー**: 再生（`PlayPlaylistCommand`）、シャッフル再生（`ShufflePlayPlaylistCommand`）、名前の変更（`RenamePlaylistCommand`）、削除（`DeletePlaylistCommand`、`CommonMessageDialog` 確認後に削除し情報トーストを発行）。
   - **ペイン幅変更**: 中央 `GridSplitter` ドラッグで左ペイン幅を `200px〜420px` の範囲で調整可能。
-- **アニメーション**: 専用アニメーションなし（即時切替）。
