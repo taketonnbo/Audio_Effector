@@ -77,10 +77,12 @@ CANON_EDIT_GUIDANCE = (
 
 CANON_ID_STRICT_RE = re.compile(r"^CN-[A-Z0-9]{2,6}-(?:INV-)?[0-9]{3}$")
 CANON_ID_CANDIDATE_RE = re.compile(r"\[([Cc][Nn]-[^\[\]\r\n]*)\]")
+CANON_ID_BARE_CANDIDATE_RE = re.compile(r"(?<![A-Za-z0-9_\[\-/])([Cc][Nn]-[A-Za-z0-9_-]+)")
 
 _FENCE_RE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
 _INLINE_CODE_RE = re.compile(r"(`+)(?!`)(.+?)(?<!`)\1(?!`)")
 _MARKDOWN_LINK_RE = re.compile(r"\[[^\]]*\]\(([^()\n]*(?:\([^()\n]*\)[^()\n]*)*)\)")
+_REF_LINK_DEF_RE = re.compile(r"^ {0,3}\[([^\]]+)\]:\s*(<[^>\r\n]+>|\S+)")
 _LINK_TITLE_RE = re.compile(r'\s+(?:"[^"]*"|\'[^\']*\'|\([^)]*\))\s*$')
 _PLACEHOLDER_RE = re.compile(r"<[^<>]+>")
 _SCHEME_RE = re.compile(r"^[a-zA-Z][a-zA-Z0-9+.-]+:")
@@ -264,6 +266,19 @@ def extract_local_link_target(raw_target: str) -> Optional[str]:
     if not target:
         return None
 
+    # CommonMark の角括弧囲み URL（例: <../../機能仕様/sample.md>, <../../機能仕様/スペース あり.md>）は、
+    # 内部にパス区切りまたはドットを含む実パス相当であれば外側 <> を除去して検証対象とする。
+    # 一方、<機能名>・<画面名>.md のようなテンプレートプレースホルダーは後続の _PLACEHOLDER_RE で除外する。
+    if (
+        target.startswith("<")
+        and target.endswith(">")
+        and "<" not in target[1:-1]
+        and ">" not in target[1:-1]
+    ):
+        inner = target[1:-1].strip()
+        if any(ch in inner for ch in ("/", "\\", ".")):
+            target = inner
+
     if _PLACEHOLDER_RE.search(target):
         return None
 
@@ -276,11 +291,38 @@ def extract_local_link_target(raw_target: str) -> Optional[str]:
     if not path_part:
         return None
 
-    decoded = urllib.parse.unquote(path_part).strip()
+    decoded = urllib.parse.unquote(path_part).strip().replace("\\", "/")
     if not decoded:
         return None
 
     return decoded
+
+
+def extract_requirement_id_candidates(cleaned_line: str) -> List[str]:
+    """コード除去済みの 1 行から角括弧付きおよび裸の CN-... 要件 ID 候補を出現順に抽出する。"""
+    found: List[Tuple[int, str]] = []
+    masked_chars = list(cleaned_line)
+
+    for m_bracket in CANON_ID_CANDIDATE_RE.finditer(cleaned_line):
+        found.append((m_bracket.start(), m_bracket.group(1)))
+        for idx in range(m_bracket.start(), m_bracket.end()):
+            masked_chars[idx] = " "
+
+    masked_line = "".join(masked_chars)
+    for m_bare in CANON_ID_BARE_CANDIDATE_RE.finditer(masked_line):
+        found.append((m_bare.start(), m_bare.group(1)))
+
+    found.sort(key=lambda item: item[0])
+    return [candidate for _, candidate in found]
+
+
+def extract_markdown_link_targets(cleaned_line: str) -> List[str]:
+    """コード除去済みの 1 行からインラインリンクおよび参照スタイルリンク定義のターゲット一覧を抽出する。"""
+    targets: List[str] = [m.group(1) for m in _MARKDOWN_LINK_RE.finditer(cleaned_line)]
+    m_ref = _REF_LINK_DEF_RE.match(cleaned_line)
+    if m_ref:
+        targets.append(m_ref.group(2))
+    return targets
 
 
 def iter_non_code_lines(text: str) -> List[Tuple[int, str]]:
@@ -376,9 +418,8 @@ def validate_canon_directory(repo_root: Path) -> Dict[str, Any]:
 
         text = md_path.read_text(encoding="utf-8-sig", errors="replace")
         for lineno, cleaned_line in iter_non_code_lines(text):
-            # 2. 要件 ID 書式検証および出現収集
-            for m_id in CANON_ID_CANDIDATE_RE.finditer(cleaned_line):
-                candidate_id = m_id.group(1)
+            # 2. 要件 ID 書式検証および出現収集（角括弧付きおよび裸の CN-... トークン双方を検査）
+            for candidate_id in extract_requirement_id_candidates(cleaned_line):
                 if not CANON_ID_STRICT_RE.match(candidate_id):
                     errors.append({
                         "rule_id": "CANON_ID_FORMAT_VIOLATION",
@@ -394,9 +435,8 @@ def validate_canon_directory(repo_root: Path) -> Dict[str, Any]:
                     total_valid_id_occurrences += 1
                     id_occurrences.setdefault(candidate_id, []).append((rel_file, lineno))
 
-            # 3. 依存方向（逆向きリンク禁止）検証
-            for m_link in _MARKDOWN_LINK_RE.finditer(cleaned_line):
-                raw_target = m_link.group(1)
+            # 3. 依存方向（逆向きリンク禁止）検証（インラインリンク＋参照スタイルリンク定義）
+            for raw_target in extract_markdown_link_targets(cleaned_line):
                 local_path = extract_local_link_target(raw_target)
                 if local_path is None:
                     continue
