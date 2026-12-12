@@ -1382,6 +1382,110 @@ $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
         self.assertIn("STALE_SPEC_REFERENCE", joined)
         self.assertIn("UNDOCUMENTED_PUBLIC_METHOD", joined)
 
+    def test_InvokeCanonGuardGateがスキップとFull強制および無断改変と整合違反を正しく処理すること(self) -> None:
+        # Arrange: サンドボックス Git リポジトリに check_canon_guard.py と原典を配置
+        repo_dir = self._create_minimal_local_repo("canon_gate_repo")
+        tools_dir = repo_dir / "tools"
+        tools_dir.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(REPO_ROOT / "tools" / "check_canon_guard.py", tools_dir / "check_canon_guard.py")
+
+        canon_index = repo_dir / "設計" / "原典" / "index.md"
+        canon_index.parent.mkdir(parents=True, exist_ok=True)
+        canon_index.write_text("# 原典\n- [憲法](共通/00_プロジェクト憲法.md)\n", encoding="utf-8")
+
+        canon_const = repo_dir / "設計" / "原典" / "共通" / "00_プロジェクト憲法.md"
+        canon_const.parent.mkdir(parents=True, exist_ok=True)
+        canon_const.write_text(
+            "# 原典：プロジェクト憲法\n- **[CN-APP-001] 正常要件**\n- **[CN-APP-INV-001]** 正常不変条件\n",
+            encoding="utf-8",
+        )
+        _run_git(["add", "."], cwd=repo_dir)
+        _run_git(["commit", "-m", "docs: add initial canon"], cwd=repo_dir)
+        base_commit = _run_git(["rev-parse", "HEAD"], cwd=repo_dir).stdout.strip()
+
+        loader = _ps_loader_snippet(
+            VERIFY_LOOP,
+            ["Stop-ProcessTree", "Invoke-ExternalCommand", "New-GateResult", "Invoke-CanonGuardGate"],
+        )
+        escaped_repo = str(repo_dir).replace("'", "''")
+        escaped_canon = str(canon_const).replace("'", "''")
+        out_json = self.base_dir / "canon_gate_cases.json"
+        escaped_json = str(out_json).replace("'", "''")
+
+        # Act 1〜3 を 1 回の PowerShell 起動で順次検証:
+        #  1) 非-Full で原典ドラフト・異本のみ変更 -> SKIPPED
+        #  2) -Full で原典未変更・正常原典 -> PASSED (validate_executed=True)
+        #  3) 非-Full で 設計/原典/ を無断改変 -> FAILED (unauthorized_canon_edit=True)
+        ps_all = loader + f"""
+$utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+$rSkipDraftAndVariant = Invoke-CanonGuardGate -RepoRootPath '{escaped_repo}' -BaseCommit '{base_commit}' -ChangedFiles @('設計/原典_draft/rfc.md', '設計/機能仕様/サンプル.md')
+$rFullPass            = Invoke-CanonGuardGate -RepoRootPath '{escaped_repo}' -BaseCommit '{base_commit}' -ChangedFiles @('README.md') -Full
+
+[System.IO.File]::WriteAllText('{escaped_canon}', "# 憲法`n- **[CN-APP-001] 無断改変**`n", $utf8NoBom)
+$rUnauthorizedFail    = Invoke-CanonGuardGate -RepoRootPath '{escaped_repo}' -BaseCommit '{base_commit}' -ChangedFiles @('設計/原典/共通/00_プロジェクト憲法.md')
+
+$payload = [PSCustomObject]@{{
+    skip_draft_variant = $rSkipDraftAndVariant
+    full_pass          = $rFullPass
+    unauthorized_fail  = $rUnauthorizedFail
+}}
+[System.IO.File]::WriteAllText('{escaped_json}', ($payload | ConvertTo-Json -Depth 6), $utf8NoBom)
+"""
+        res_all = _run_ps_command(ps_all, cwd=REPO_ROOT, timeout=60)
+        self.assertEqual(res_all.returncode, 0, msg=res_all.stdout + "\n" + res_all.stderr)
+        data = json.loads(out_json.read_text(encoding="utf-8"))
+
+        # Assert 1: ドラフト・異本のみ変更時は SKIPPED
+        self.assertTrue(data["skip_draft_variant"]["Passed"])
+        self.assertEqual(data["skip_draft_variant"]["GateResult"]["name"], "canon_guard")
+        self.assertEqual(data["skip_draft_variant"]["GateResult"]["status"], "SKIPPED")
+
+        # Assert 2: -Full 正常系は PASSED かつ --validate が実行されること
+        self.assertTrue(data["full_pass"]["Passed"])
+        self.assertEqual(data["full_pass"]["GateResult"]["status"], "PASSED")
+        self.assertTrue(data["full_pass"]["Report"]["validate_executed"])
+        self.assertFalse(data["full_pass"]["Report"]["unauthorized_canon_edit"])
+        self.assertEqual(data["full_pass"]["Report"]["validation_error_count"], 0)
+        self.assertEqual(data["full_pass"]["Report"]["unique_requirement_ids"], 2)
+
+        # Assert 3: 設計/原典/ の無断改変で FAILED かつガイドが含まれること
+        self.assertFalse(data["unauthorized_fail"]["Passed"])
+        self.assertEqual(data["unauthorized_fail"]["GateResult"]["status"], "FAILED")
+        self.assertTrue(data["unauthorized_fail"]["Report"]["unauthorized_canon_edit"])
+        self.assertIn("設計/原典/共通/00_プロジェクト憲法.md", data["unauthorized_fail"]["Report"]["changed_canon_files"])
+        unauth_details = "\n".join(data["unauthorized_fail"]["GateResult"]["details"])
+        self.assertIn("UNAUTHORIZED_CANON_EDIT", unauth_details)
+        self.assertIn("設計/原典_draft/", unauth_details)
+
+        # Act 4: 原典差分なしでもベース時点に 2 桁 ID 書式違反と逆向きリンクがある状態で -Full -> FAILED
+        canon_const.write_text(
+            "# 憲法\n- **[CN-APP-INV-01]** 2桁違反\n- [逆リンク](../../機能仕様/sample.md)\n",
+            encoding="utf-8",
+        )
+        _run_git(["add", "設計/原典/共通/00_プロジェクト憲法.md"], cwd=repo_dir)
+        _run_git(["commit", "-m", "docs: commit invalid canon as base"], cwd=repo_dir)
+        invalid_base = _run_git(["rev-parse", "HEAD"], cwd=repo_dir).stdout.strip()
+
+        val_fail_json = self.base_dir / "canon_gate_val_fail.json"
+        escaped_val_fail_json = str(val_fail_json).replace("'", "''")
+        ps_val_fail = loader + f"""
+$rValFail = Invoke-CanonGuardGate -RepoRootPath '{escaped_repo}' -BaseCommit '{invalid_base}' -ChangedFiles @() -Full
+$utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+[System.IO.File]::WriteAllText('{escaped_val_fail_json}', ($rValFail | ConvertTo-Json -Depth 6), $utf8NoBom)
+"""
+        res_val_fail = _run_ps_command(ps_val_fail, cwd=REPO_ROOT, timeout=60)
+        self.assertEqual(res_val_fail.returncode, 0, msg=res_val_fail.stdout + "\n" + res_val_fail.stderr)
+        val_fail = json.loads(val_fail_json.read_text(encoding="utf-8"))
+
+        # Assert 4
+        self.assertFalse(val_fail["Passed"])
+        self.assertEqual(val_fail["GateResult"]["status"], "FAILED")
+        self.assertFalse(val_fail["Report"]["unauthorized_canon_edit"])
+        self.assertEqual(val_fail["Report"]["validation_error_count"], 2)
+        val_details = "\n".join(val_fail["GateResult"]["details"])
+        self.assertIn("CANON_ID_FORMAT_VIOLATION", val_details)
+        self.assertIn("CANON_REVERSE_LINK_VIOLATION", val_details)
+
 
 if __name__ == "__main__":
     unittest.main()
