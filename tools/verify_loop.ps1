@@ -4,7 +4,7 @@
 
 .DESCRIPTION
     AI エージェントが自律開発ループの各イテレーション完了判定として単一コマンドで実行できる品質ゲートスクリプトです。
-    以下の 9 ゲートを順次実行し、全ゲート合格時に終了コード 0、いずれか失敗時に終了コード 1 を返します。
+    以下の 10 ゲートを順次実行し、全ゲート合格時に終了コード 0、いずれか失敗時に終了コード 1 を返します。
       1. 隔離ビルド検証 (build_rules.md 準拠、警告 0 必須、終了時 .agent_build 自動削除)
       2. 単体テスト検証 (ソリューション単位 dotnet test、フィルタおよびタイムアウト保護対応)
       3. 仕様書同期検証 (check_spec_sync.py --strict、設計/.agents 変更時および -Full 時は --validate で Markdown リンク切れも検証、途中反復時のみ -SkipSpecSync 許可)
@@ -14,6 +14,7 @@
       7. コミットメッセージ規約検証 (check_commit_messages.py による base..HEAD の規約チェック、未コミット時は 0 件 PASS)
       8. DDD・アーキテクチャ境界検証 (対象 C# 変更時または -Full 指定時に check_ddd_architecture.py --base を実行)
       9. ユースケース⇔アプリケーション層対応検証 (対象サービス/ユースケース仕様書変更時または -Full 指定時に check_usecase_app_mapping.py --base を実行)
+     10. 原典保護・整合検証 (設計/原典/ 変更時または -Full 指定時に check_canon_guard.py --base を実行。-Full 時は --validate も併用)
 
 .PARAMETER BaseBranch
     仕様書同期チェック、XAML 変更検出、およびライセンス同期チェックの比較ベースブランチ (既定: develop)
@@ -68,7 +69,7 @@
     ユースケース⇔アプリケーション層対応検証で既存ベースラインを無視し全公開メソッドの仕様書記載を強制する (--strict-all を転送)
 
 .PARAMETER Full
-    最終完了ゲートモード。-SkipSpecSync / -SkipLicenseSync / -SkipCommitMessageCheck / -SkipDddCheck / -SkipUseCaseMappingCheck を無効化し、XAML 等価性・Python ツールテスト・ライセンス記載同期・コミットメッセージ規約・DDD 境界検証・ユースケース⇔アプリケーション層対応検証を含めた全 9 ゲートを実行する
+    最終完了ゲートモード。-SkipSpecSync / -SkipLicenseSync / -SkipCommitMessageCheck / -SkipDddCheck / -SkipUseCaseMappingCheck を無効化し、XAML 等価性・Python ツールテスト・ライセンス記載同期・コミットメッセージ規約・DDD 境界検証・ユースケース⇔アプリケーション層対応検証・原典保護/整合検証を含めた全 10 ゲートを実行する
 
 .PARAMETER StrictWarnings
     ビルド警告が 1 件以上ある場合に失敗とする厳格モード (本ソリューションは現状警告 0 のため既定で有効)
@@ -1664,6 +1665,162 @@ function Invoke-UseCaseMappingGate {
     }
 }
 
+function Invoke-CanonGuardGate {
+    param(
+        [Parameter(Mandatory = $true)][string]$RepoRootPath,
+        [Parameter(Mandatory = $true)][string]$BaseCommit,
+        [string[]]$ChangedFiles = @(),
+        [switch]$Full,
+        [int]$TimeoutSeconds = 60
+    )
+
+    $canonScript = Join-Path $RepoRootPath "tools\check_canon_guard.py"
+    if (-not (Test-Path -LiteralPath $canonScript)) {
+        $msg = "tools/check_canon_guard.py が見つからないため原典保護・整合検証に失敗しました。"
+        return [PSCustomObject]@{
+            Passed     = $false
+            GateResult = (New-GateResult -Name "canon_guard" -Status "FAILED" -DurationSeconds 0 -ErrorCount 1 -Summary $msg)
+            Report     = $null
+        }
+    }
+
+    $canonTriggerFiles = @($ChangedFiles | Where-Object {
+        $_ -match '(?i)(^設計/原典(/|$)|^tools/check_canon_guard\.py$)'
+    })
+
+    if (-not $Full -and $canonTriggerFiles.Count -eq 0) {
+        $msg = "設計/原典/ および原典保護検証ツールの変更がないためスキップしました (-Full 指定で強制実行可能)。"
+        return [PSCustomObject]@{
+            Passed     = $true
+            GateResult = (New-GateResult -Name "canon_guard" -Status "SKIPPED" -DurationSeconds 0 -Summary $msg)
+            Report     = $null
+        }
+    }
+
+    # verify_loop.ps1 からは --allow-canon-edit を一切渡さず、エージェントによる安易な無効化を禁止する
+    $canonArgs = @("-B", $canonScript, "--base", $BaseCommit, "--json", "--repo-root", $RepoRootPath)
+    if ($Full) {
+        $canonArgs += "--validate"
+    }
+
+    $canonExec = Invoke-ExternalCommand -FilePath "python" -ArgumentList $canonArgs -WorkingDirectory $RepoRootPath -TimeoutSeconds $TimeoutSeconds
+    if ($canonExec.StartFailed) {
+        $msg = "コマンド '$($canonExec.FilePath)' の起動に失敗しました: $($canonExec.StartError)"
+        return [PSCustomObject]@{
+            Passed     = $false
+            GateResult = (New-GateResult -Name "canon_guard" -Status "FAILED" -DurationSeconds $canonExec.DurationSeconds -ErrorCount 1 -Summary $msg -Details @($canonExec.Command, $canonExec.StartError))
+            Report     = $null
+        }
+    }
+
+    if ($canonExec.TimedOut) {
+        $msg = "原典保護・整合検証がタイムアウトしました (${TimeoutSeconds}秒)。"
+        return [PSCustomObject]@{
+            Passed     = $false
+            GateResult = (New-GateResult -Name "canon_guard" -Status "FAILED" -DurationSeconds $canonExec.DurationSeconds -ErrorCount 1 -Summary $msg)
+            Report     = $null
+        }
+    }
+
+    $canonJson = $null
+    try {
+        if (-not [string]::IsNullOrWhiteSpace($canonExec.StdOut)) {
+            $canonJson = $canonExec.StdOut | ConvertFrom-Json
+        }
+    }
+    catch {
+        $canonJson = $null
+    }
+
+    if ($null -eq $canonJson) {
+        $msg = "check_canon_guard.py の出力解析に失敗しました (ExitCode=$($canonExec.ExitCode))。"
+        $detailLines = @(($canonExec.StdOut + "`n" + $canonExec.StdErr) -split "`r?`n" | Where-Object { $_.Trim() -ne "" } | Select-Object -Last 15)
+        return [PSCustomObject]@{
+            Passed     = $false
+            GateResult = (New-GateResult -Name "canon_guard" -Status "FAILED" -DurationSeconds $canonExec.DurationSeconds -ErrorCount 1 -Summary $msg -Details $detailLines)
+            Report     = $null
+        }
+    }
+
+    $getJsonProp = {
+        param($Obj, [string]$PropName, $DefaultValue)
+        if ($null -ne $Obj -and $null -ne $Obj.PSObject.Properties[$PropName]) {
+            return $Obj.PSObject.Properties[$PropName].Value
+        }
+        return $DefaultValue
+    }
+
+    $changedCanonFiles = @(& $getJsonProp $canonJson "changed_canon_files" @())
+    $validationErrors = @(& $getJsonProp $canonJson "validation_errors" @())
+    $warnings = @(& $getJsonProp $canonJson "warnings" @())
+    $jsonPassed = [bool](& $getJsonProp $canonJson "passed" $false)
+    $jsonBlockingCount = [int](& $getJsonProp $canonJson "blocking_count" 0)
+    $jsonSummary = [string](& $getJsonProp $canonJson "summary" "")
+    $jsonErrorMessage = [string](& $getJsonProp $canonJson "error_message" "")
+    $unauthorizedCanonEdit = [bool](& $getJsonProp $canonJson "unauthorized_canon_edit" $false)
+    $guidance = [string](& $getJsonProp $canonJson "guidance" "")
+
+    $reportSummary = [PSCustomObject][ordered]@{
+        passed                  = $jsonPassed
+        mode                    = [string](& $getJsonProp $canonJson "mode" "")
+        allow_canon_edit        = [bool](& $getJsonProp $canonJson "allow_canon_edit" $false)
+        validate_executed       = [bool](& $getJsonProp $canonJson "validate_executed" $false)
+        changed_canon_count     = [int](& $getJsonProp $canonJson "changed_canon_count" $changedCanonFiles.Count)
+        changed_canon_files     = @($changedCanonFiles | ForEach-Object { [string](& $getJsonProp $_ "path" "") })
+        unauthorized_canon_edit = $unauthorizedCanonEdit
+        scanned_file_count      = [int](& $getJsonProp $canonJson "scanned_file_count" 0)
+        total_requirement_ids   = [int](& $getJsonProp $canonJson "total_requirement_ids" 0)
+        unique_requirement_ids  = [int](& $getJsonProp $canonJson "unique_requirement_ids" 0)
+        validation_error_count  = [int](& $getJsonProp $canonJson "validation_error_count" $validationErrors.Count)
+        blocking_count          = $jsonBlockingCount
+        summary                 = $jsonSummary
+    }
+
+    if ($canonExec.ExitCode -ne 0 -or -not $jsonPassed) {
+        $errCount = [Math]::Max($jsonBlockingCount, 1)
+        $msg = if (-not [string]::IsNullOrWhiteSpace($jsonSummary)) { $jsonSummary } else { "原典保護・整合検証に失敗しました (ExitCode=$($canonExec.ExitCode))。" }
+        $detailLines = @()
+        if (-not [string]::IsNullOrWhiteSpace($jsonErrorMessage)) {
+            $detailLines += $jsonErrorMessage
+        }
+        if ($unauthorizedCanonEdit) {
+            foreach ($cf in ($changedCanonFiles | Select-Object -First 20)) {
+                $detailLines += ("[UNAUTHORIZED_CANON_EDIT] [{0}] {1}" -f [string](& $getJsonProp $cf "status" "M"), [string](& $getJsonProp $cf "path" ""))
+            }
+            if ($changedCanonFiles.Count -gt 20) {
+                $omittedCanon = $changedCanonFiles.Count - 20
+                $detailLines += "... 他 ${omittedCanon} 件の原典変更を省略"
+            }
+            if (-not [string]::IsNullOrWhiteSpace($guidance)) {
+                $detailLines += "[GUIDE] $guidance"
+            }
+        }
+        foreach ($ve in ($validationErrors | Select-Object -First 20)) {
+            $vFile = [string](& $getJsonProp $ve "file" "")
+            $vLine = [int](& $getJsonProp $ve "line" 0)
+            $vLoc = if ($vLine -gt 0) { "${vFile}:${vLine}" } else { $vFile }
+            $detailLines += ("[{0}] {1} -> {2}" -f [string](& $getJsonProp $ve "rule_id" ""), $vLoc, [string](& $getJsonProp $ve "message" ""))
+        }
+        if ($validationErrors.Count -gt 20) {
+            $omittedVal = $validationErrors.Count - 20
+            $detailLines += "... 他 ${omittedVal} 件省略（詳細は python tools/check_canon_guard.py --validate を直接実行して確認してください）"
+        }
+        return [PSCustomObject]@{
+            Passed     = $false
+            GateResult = (New-GateResult -Name "canon_guard" -Status "FAILED" -DurationSeconds $canonExec.DurationSeconds -WarningCount $warnings.Count -ErrorCount $errCount -Summary $msg -Details $detailLines)
+            Report     = $reportSummary
+        }
+    }
+
+    $msg = $jsonSummary
+    $warnDetails = @($warnings | Select-Object -First 20)
+    return [PSCustomObject]@{
+        Passed     = $true
+        GateResult = (New-GateResult -Name "canon_guard" -Status "PASSED" -DurationSeconds $canonExec.DurationSeconds -WarningCount $warnings.Count -ErrorCount 0 -Summary $msg -Details $warnDetails)
+        Report     = $reportSummary
+    }
+}
+
 $gateResults = New-Object System.Collections.Generic.List[object]
 $overallPassed = $true
 $cleanupSucceeded = $true
@@ -1674,6 +1831,7 @@ $licenseSyncReport = $null
 $commitMessageReport = $null
 $dddArchitectureReport = $null
 $useCaseMappingReport = $null
+$canonGuardReport = $null
 $branchName = Get-CurrentBranchName -WorkingDirectory $repoRoot
 $isWorktree = Test-IsGitWorktree -RepoPath $repoRoot
 $buildLockMutexName = "Local\AudioEffector_VerifyLoop_BuildLock"
@@ -1748,7 +1906,7 @@ try {
     # ==========================================================================
     # Gate 1: 隔離ビルド検証 (build_rules.md 準拠・名前付き Mutex 直列化)
     # ==========================================================================
-    Write-GateHeader -Title "Gate 1/9: 隔離ビルド検証 (dotnet build)"
+    Write-GateHeader -Title "Gate 1/10: 隔離ビルド検証 (dotnet build)"
 
     $lockRes = Invoke-WithBuildLock -MutexName $buildLockMutexName -TimeoutSeconds $BuildLockTimeoutSeconds -Bypass:$NoBuildLock -Action {
         param($LockInfo)
@@ -1858,7 +2016,7 @@ try {
     # ==========================================================================
     # Gate 2: 単体テスト検証 (ソリューション単位 dotnet test)
     # ==========================================================================
-    Write-GateHeader -Title "Gate 2/9: 単体テスト検証 (dotnet test)"
+    Write-GateHeader -Title "Gate 2/10: 単体テスト検証 (dotnet test)"
 
     $buildPassed = ($gateResults[0].status -eq "PASSED")
     if (-not $buildPassed) {
@@ -1934,7 +2092,7 @@ try {
     # ==========================================================================
     # Gate 3: 仕様書同期検証 (check_spec_sync.py)
     # ==========================================================================
-    Write-GateHeader -Title "Gate 3/9: 仕様書同期検証 (check_spec_sync.py)"
+    Write-GateHeader -Title "Gate 3/10: 仕様書同期検証 (check_spec_sync.py)"
 
     if ($SkipSpecSync -and -not $Full) {
         $msg = "-SkipSpecSync 指定によりスキップしました (最終ゲート・PR 作成前はスキップ禁止)。"
@@ -2090,7 +2248,7 @@ try {
     # ==========================================================================
     # Gate 4: XAML バインディング・インデクサ等価性検証 (check_equivalence.py)
     # ==========================================================================
-    Write-GateHeader -Title "Gate 4/9: XAML バインディング等価性検証 (check_equivalence.py)"
+    Write-GateHeader -Title "Gate 4/10: XAML バインディング等価性検証 (check_equivalence.py)"
 
     $changedFilesRes = Get-ChangedFiles -BaseCommit $resolvedBaseCommit
     if (-not $changedFilesRes.Success) {
@@ -2229,7 +2387,7 @@ try {
     # ==========================================================================
     # Gate 5: Python ツール単体テスト検証 (tools/tests)
     # ==========================================================================
-    Write-GateHeader -Title "Gate 5/9: Python ツール単体テスト検証 (unittest)"
+    Write-GateHeader -Title "Gate 5/10: Python ツール単体テスト検証 (unittest)"
 
     if (-not $changedFilesRes.Success) {
         $overallPassed = $false
@@ -2260,7 +2418,7 @@ try {
     # ==========================================================================
     # Gate 6: サードパーティライセンス記載同期検証 (check_license_sync.py)
     # ==========================================================================
-    Write-GateHeader -Title "Gate 6/9: サードパーティライセンス記載同期検証 (check_license_sync.py)"
+    Write-GateHeader -Title "Gate 6/10: サードパーティライセンス記載同期検証 (check_license_sync.py)"
 
     if (-not $changedFilesRes.Success) {
         $overallPassed = $false
@@ -2295,7 +2453,7 @@ try {
     # ==========================================================================
     # Gate 7: コミットメッセージ規約検証 (check_commit_messages.py)
     # ==========================================================================
-    Write-GateHeader -Title "Gate 7/9: コミットメッセージ規約検証 (check_commit_messages.py)"
+    Write-GateHeader -Title "Gate 7/10: コミットメッセージ規約検証 (check_commit_messages.py)"
 
     $commitRes = Invoke-CommitMessageGate -RepoRootPath $repoRoot -BaseCommit $resolvedBaseCommit -Full:$Full -SkipCommitMessageCheck:$SkipCommitMessageCheck -TimeoutSeconds 30
     $commitMessageReport = $commitRes.Report
@@ -2322,7 +2480,7 @@ try {
     # ==========================================================================
     # Gate 8: DDD・アーキテクチャ境界検証 (check_ddd_architecture.py)
     # ==========================================================================
-    Write-GateHeader -Title "Gate 8/9: DDD・アーキテクチャ境界検証 (check_ddd_architecture.py)"
+    Write-GateHeader -Title "Gate 8/10: DDD・アーキテクチャ境界検証 (check_ddd_architecture.py)"
 
     if (-not $changedFilesRes.Success) {
         $overallPassed = $false
@@ -2357,7 +2515,7 @@ try {
     # ==========================================================================
     # Gate 9: ユースケース⇔アプリケーション層対応検証 (check_usecase_app_mapping.py)
     # ==========================================================================
-    Write-GateHeader -Title "Gate 9/9: ユースケース⇔アプリケーション層対応検証 (check_usecase_app_mapping.py)"
+    Write-GateHeader -Title "Gate 9/10: ユースケース⇔アプリケーション層対応検証 (check_usecase_app_mapping.py)"
 
     if (-not $changedFilesRes.Success) {
         $overallPassed = $false
@@ -2384,6 +2542,41 @@ try {
         else {
             Write-Host "  [PASS] $($ucGate.summary)" -ForegroundColor Green
             foreach ($d in @($ucGate.details | Select-Object -First 10)) {
+                Write-Host "    [WARN] $d" -ForegroundColor Yellow
+            }
+        }
+    }
+
+    # ==========================================================================
+    # Gate 10: 原典保護・整合検証 (check_canon_guard.py)
+    # ==========================================================================
+    Write-GateHeader -Title "Gate 10/10: 原典保護・整合検証 (check_canon_guard.py)"
+
+    if (-not $changedFilesRes.Success) {
+        $overallPassed = $false
+        $msg = "変更ファイルの取得に失敗したため原典保護・整合検証を実行できません: $($changedFilesRes.Error)"
+        Write-Host "  [FAIL] $msg" -ForegroundColor Red
+        $gateResults.Add((New-GateResult -Name "canon_guard" -Status "FAILED" -DurationSeconds 0 -ErrorCount 1 -Summary $msg))
+    }
+    else {
+        $canonRes = Invoke-CanonGuardGate -RepoRootPath $repoRoot -BaseCommit $resolvedBaseCommit -ChangedFiles @($changedFilesRes.Files) -Full:$Full -TimeoutSeconds 60
+        $canonGuardReport = $canonRes.Report
+        $canonGate = $canonRes.GateResult
+        $gateResults.Add($canonGate)
+
+        if (-not $canonRes.Passed) {
+            $overallPassed = $false
+            Write-Host "  [FAIL] $($canonGate.summary)" -ForegroundColor Red
+            foreach ($d in @($canonGate.details)) {
+                Write-Host "    - $d" -ForegroundColor Red
+            }
+        }
+        elseif ($canonGate.status -eq "SKIPPED") {
+            Write-Host "  [SKIP] $($canonGate.summary)" -ForegroundColor Yellow
+        }
+        else {
+            Write-Host "  [PASS] $($canonGate.summary)" -ForegroundColor Green
+            foreach ($d in @($canonGate.details | Select-Object -First 10)) {
                 Write-Host "    [WARN] $d" -ForegroundColor Yellow
             }
         }
@@ -2461,6 +2654,7 @@ if (-not [string]::IsNullOrWhiteSpace($JsonOut)) {
         commit_messages             = $commitMessageReport
         ddd_architecture            = $dddArchitectureReport
         usecase_app_mapping         = $useCaseMappingReport
+        canon_guard                 = $canonGuardReport
         gates                       = @($gateResults.ToArray())
     }
 
