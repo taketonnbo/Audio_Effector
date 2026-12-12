@@ -57,7 +57,7 @@ WPF 内部実装（`AvTrace`）では、`PresentationTraceSources.Refresh()` を
 4. `PresentationTraceSources.DataBindingSource.Listeners.Add(this)`（テスト用 `BindingErrorTraceListener` は加えて `Trace.Listeners.Add(this)`）で登録する。
 5. `Dispose()` 時は `Flush()` → リスナー除去 → `Switch.Level = _originalLevel` 復元 → `PresentationTraceSources.Refresh()` の順で原状回復する。
 
-### 2.3 実行時バインディングエラー判定仕様（`AddIfBindingError` / `IsBindingErrorMessage`）
+### 2.3 実行時バインディングエラー判定仕様（`AddIfBindingError`）
 
 `BindingErrorTraceListener` は受信したトレースメッセージに対し、以下のいずれかのキーワード（`string.Contains`）を含む場合にバインディングエラーとして `Errors` へ捕捉します：
 
