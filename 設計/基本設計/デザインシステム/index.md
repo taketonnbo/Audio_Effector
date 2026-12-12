@@ -31,16 +31,16 @@
 
 ## 3. リソースファイル一覧 (`AudioEffector/Presentation/Themes/`・`App.xaml`)
 
-デザインシステムの実体は [`App.xaml`](../../AudioEffector/App.xaml) の `MergedDictionaries` へ以下の順序で登録されるテーマ・共通スタイル辞書群で構成されます。
+デザインシステムの実体は [`App.xaml`](../../../AudioEffector/App.xaml) の `MergedDictionaries` へ以下の順序で登録されるテーマ・共通スタイル辞書群で構成されます。
 
 | リソースファイル | 役割・定義内容 | 対応仕様書 |
 | :--- | :--- | :--- |
-| [`DarkTheme.xaml`](../../AudioEffector/Presentation/Themes/DarkTheme.xaml) / [`LightTheme.xaml`](../../AudioEffector/Presentation/Themes/LightTheme.xaml) | Dark / Light 両テーマのセマンティックカラートークン（同一 111 リソースキー）。[`ThemeManager.cs`](../../AudioEffector/Presentation/Themes/ThemeManager.cs) により動的切替 | [01. デザイントークン仕様書](01_デザイントークン仕様書.md) |
-| [`CommonControlStyles.xaml`](../../AudioEffector/Presentation/Themes/CommonControlStyles.xaml) | サーフェス・ダイアログ・ボタン・入力欄・コンボボックス・バッジ・タグチップ・タブ/セグメント・リスト行・ユーティリティの共通 27 スタイル | [02. 共通コントロールスタイル仕様書](02_共通コントロールスタイル仕様書.md) |
-| [`ScrollBarResources.xaml`](../../AudioEffector/Presentation/Themes/ScrollBarResources.xaml) | 全画面の `ScrollBar` に自動適用される Fluent 風暗黙グローバルスタイル | [02. 共通コントロールスタイル仕様書](02_共通コントロールスタイル仕様書.md) / [スクロールバーUI仕様書](../画面設計/スクロールバー/スクロールバーUI仕様書.md) |
-| [`TitleBarResources.xaml`](../../AudioEffector/Presentation/Themes/TitleBarResources.xaml) | カスタムタイトルバー・上部メニューバー・コマンドセンター検索トリガー・状態チップ専用スタイル群 | [02. 共通コントロールスタイル仕様書](02_共通コントロールスタイル仕様書.md) / [タイトルバーUI仕様書](../画面設計/タイトルバー/タイトルバーUI仕様書.md) |
-| [`SpectrumAnalyzerResources.xaml`](../../AudioEffector/Presentation/Themes/SpectrumAnalyzerResources.xaml) | スペクトラムアナライザ計器コンソール専用のテーマ非追従固定パレット（30 ペア・60 キー） | [01. デザイントークン仕様書](01_デザイントークン仕様書.md) / [スペクトラムアナライザUI仕様書](../画面設計/スペクトラムアナライザ/スペクトラムアナライザUI仕様書.md) |
-| [`App.xaml`](../../AudioEffector/App.xaml) | 上記リソース辞書の統合マージおよびグローバル `IValueConverter` 登録 | 本索引 / [プレゼンテーション層詳細設計書](../詳細設計/アーキテクチャ/プレゼンテーション層詳細設計書.md) |
+| [`DarkTheme.xaml`](../../../AudioEffector/Presentation/Themes/DarkTheme.xaml) / [`LightTheme.xaml`](../../../AudioEffector/Presentation/Themes/LightTheme.xaml) | Dark / Light 両テーマのセマンティックカラートークン（同一 111 リソースキー）。[`ThemeManager.cs`](../../../AudioEffector/Presentation/Themes/ThemeManager.cs) により動的切替 | [01. デザイントークン仕様書](01_デザイントークン仕様書.md) |
+| [`CommonControlStyles.xaml`](../../../AudioEffector/Presentation/Themes/CommonControlStyles.xaml) | サーフェス・ダイアログ・ボタン・入力欄・コンボボックス・バッジ・タグチップ・タブ/セグメント・リスト行・ユーティリティの共通 27 スタイル | [02. 共通コントロールスタイル仕様書](02_共通コントロールスタイル仕様書.md) |
+| [`ScrollBarResources.xaml`](../../../AudioEffector/Presentation/Themes/ScrollBarResources.xaml) | 全画面の `ScrollBar` に自動適用される Fluent 風暗黙グローバルスタイル | [02. 共通コントロールスタイル仕様書](02_共通コントロールスタイル仕様書.md) / [スクロールバーUI仕様書](../画面設計/スクロールバー/スクロールバーUI仕様書.md) |
+| [`TitleBarResources.xaml`](../../../AudioEffector/Presentation/Themes/TitleBarResources.xaml) | カスタムタイトルバー・上部メニューバー・コマンドセンター検索トリガー・状態チップ専用スタイル群 | [02. 共通コントロールスタイル仕様書](02_共通コントロールスタイル仕様書.md) / [タイトルバーUI仕様書](../画面設計/タイトルバー/タイトルバーUI仕様書.md) |
+| [`SpectrumAnalyzerResources.xaml`](../../../AudioEffector/Presentation/Themes/SpectrumAnalyzerResources.xaml) | スペクトラムアナライザ計器コンソール専用のテーマ非追従固定パレット（30 ペア・60 キー） | [01. デザイントークン仕様書](01_デザイントークン仕様書.md) / [スペクトラムアナライザUI仕様書](../画面設計/スペクトラムアナライザ/スペクトラムアナライザUI仕様書.md) |
+| [`App.xaml`](../../../AudioEffector/App.xaml) | 上記リソース辞書の統合マージおよびグローバル `IValueConverter` 登録 | 本索引 / [プレゼンテーション層詳細設計書](../../詳細設計/アーキテクチャ/プレゼンテーション層詳細設計書.md) |
 
 ---
 
@@ -87,5 +87,4 @@ flowchart TD
 
 - [全体レイアウト・ペイン構成UI仕様書](../画面設計/全体レイアウト・ペイン構成/全体レイアウト・ペイン構成UI仕様書.md)
 - [画面遷移・ナビゲーション設計書](../画面設計/画面遷移・ナビゲーション設計書.md)
-- [インタラクション標準化ガイドライン](../主要オブジェクト/インタラクション標準化ガイドライン.md)
-- [共通パフォーマンス設計方針](../詳細設計/速度改善/00_共通パフォーマンス設計方針.md)（[速度改善インデックス](../詳細設計/速度改善/index.md)）
+- [共通パフォーマンス設計方針](../../詳細設計/非機能設計/00_共通パフォーマンス設計方針.md)（[速度改善インデックス](../../詳細設計/非機能設計/index.md)）

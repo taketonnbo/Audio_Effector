@@ -117,13 +117,12 @@
 
 ## 8. 関連Issue・仕様書
 
-- [AllSongsView.xaml](../../../AudioEffector/Presentation/Views/AllSongsView.xaml) / [AllSongsViewModel.cs](../../../AudioEffector/Presentation/ViewModels/AllSongsViewModel.cs)
+- [AllSongsView.xaml](../../../../AudioEffector/Presentation/Views/AllSongsView.xaml) / [AllSongsViewModel.cs](../../../../AudioEffector/Presentation/ViewModels/AllSongsViewModel.cs)
 - [主要オブジェクト仕様: 楽曲 (`Track`)](../../主要オブジェクト/01_楽曲_Track.md)
-- [インタラクション標準化ガイドライン](../../主要オブジェクト/インタラクション標準化ガイドライン.md)
 - [ユースケース: 楽曲ライブラリ管理](../../ユースケース/02_楽曲ライブラリ管理.md)
 - [デザイントークン仕様書](../../デザインシステム/01_デザイントークン仕様書.md)
 - [共通コントロールスタイル仕様書](../../デザインシステム/02_共通コントロールスタイル仕様書.md)
-- [共通パフォーマンス設計方針](../../詳細設計/速度改善/00_共通パフォーマンス設計方針.md)
+- [共通パフォーマンス設計方針](../../../詳細設計/非機能設計/00_共通パフォーマンス設計方針.md)
 - テーマトークン同期（#746）: `AllSongsView.xaml` の再生中サムネイル暗幕オーバーレイ背景を `OverlaySurfaceBrush` へ統一。
 - 共通スタイル同期（#749）: AllSongsView.xaml のツールバー・カラムヘッダへ SurfacePanelBorderStyle を適用。
 - 共通スタイル同期（#750）: `AllSongsView.xaml` の重複ボタンスタイルを撤去し、`PrimaryButtonStyle` / `SecondaryButtonStyle` へ統一。

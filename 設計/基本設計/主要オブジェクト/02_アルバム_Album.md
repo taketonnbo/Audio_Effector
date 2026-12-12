@@ -22,7 +22,7 @@
 
 Domain 層の集約属性（`Album`）と、Presentation 層の表示・UI 状態属性（`AlbumItemViewModel`）を分離して管理します。
 
-### 3.1 Domain 属性 ([Album.cs](../../AudioEffector.Domain/Entities/Album.cs))
+### 3.1 Domain 属性 ([Album.cs](../../../AudioEffector.Domain/Entities/Album.cs))
 
 | プロパティ名 | 型 | 説明 | コレクション表示 | 展開・詳細表示 |
 | :--- | :--- | :--- | :---: | :---: |
@@ -36,7 +36,7 @@ Domain 層の集約属性（`Album`）と、Presentation 層の表示・UI 状�
 | **TotalFileSizeBytes** | `long` | 所属トラックのファイルサイズ合計（バイト、`FileSizeBytes == null` は `0L` 扱い、データサイズソートに使用） | - | - |
 | **ContainsHiRes / ContainsLossless** | `bool` | ハイレゾ / ロスレス楽曲を含むか | ○ (音質バッジ) | ○ |
 
-### 3.2 Presentation 層の UI 状態・表示属性 ([AlbumItemViewModel.cs](../../AudioEffector/Presentation/ViewModels/AlbumItemViewModel.cs))
+### 3.2 Presentation 層の UI 状態・表示属性 ([AlbumItemViewModel.cs](../../../AudioEffector/Presentation/ViewModels/AlbumItemViewModel.cs))
 
 | プロパティ名 | 型 | 説明 | コレクション表示 | 展開・詳細表示 |
 | :--- | :--- | :--- | :---: | :---: |
@@ -54,14 +54,14 @@ Domain 層の集約属性（`Album`）と、Presentation 層の表示・UI 状�
 
 | アクション名 | 動詞 | トリガー / 操作 | 影響・結果 | 状態 | 関連コマンド / 実装 |
 | :--- | :--- | :--- | :--- | :---: | :--- |
-| **一括再生する** | Play All | アルバムの再生ボタンクリック、または右クリック「再生」 | アルバム全曲をキューに展開し再生開始（シャッフルON時はランダム開始） | 実装済み | `PlayAlbumCommand` ([LibraryViewModel.cs](../../AudioEffector/Presentation/ViewModels/LibraryViewModel.cs)) |
+| **一括再生する** | Play All | アルバムの再生ボタンクリック、または右クリック「再生」 | アルバム全曲をキューに展開し再生開始（シャッフルON時はランダム開始） | 実装済み | `PlayAlbumCommand` ([LibraryViewModel.cs](../../../AudioEffector/Presentation/ViewModels/LibraryViewModel.cs)) |
 | **次に再生** | Play Next | アルバム右クリック「次に再生」 | アルバム全曲を予約キューの先頭に一括挿入 | 実装済み | `PlayNextAlbumCommand` |
 | **最後に再生** | Enqueue | アルバム右クリック「最後に再生」 | アルバム全曲を再生キューの末尾に追加 | 実装済み | `EnqueueAlbumCommand` |
 | **トラック一覧展開** | Expand Tracks | グリッド時: 下部トグルボタン押下 / リスト時: Expander押下 | 収録曲リスト（ソケットトレイまたはExpander）を展開 | 実装済み | `IsTracksExpanded` |
-| **プレイリスト追加** | Add to Playlist | アルバム内 `+` ボタン、または右クリック「プレイリストに追加...」 | プレイリスト選択ダイアログからアルバム収録曲を一括追加 | 実装済み | `ShowAddAlbumToPlaylistDialogCommand` ([PlaylistViewModel.cs](../../AudioEffector/Presentation/ViewModels/PlaylistViewModel.cs)) |
-| **削除する** | Delete | アルバム右クリック「削除」 | 確認ダイアログのうえアルバムと収録曲をライブラリ・お気に入りから除外 | 実装済み | `DeleteAlbumCommand` ([LibraryViewModel.cs](../../AudioEffector/Presentation/ViewModels/LibraryViewModel.cs)) |
-| **フォルダスキャン** | Scan Folder | フォルダ画面の「SCAN FOLDER」ボタン | 指定フォルダを走査しアルバム・楽曲を構築 | 実装済み | `LoadAndSyncFolderAsync` ([LibraryApplicationService.cs](../../AudioEffector.Application/ApplicationServices/LibraryApplicationService.cs)) |
-| **詳細情報画面の表示** | Show Details | グリッド右下情報ボタン、または右クリック「アルバム詳細情報を表示」 | 中央ワークスペースに `AlbumDetailView`（`ViewType.AlbumDetail`）を表示し、詳細メタデータと全収録曲を操作可能にする | 実装済み | `ShowAlbumInfoCommand` ([LibraryViewModel.cs](../../AudioEffector/Presentation/ViewModels/LibraryViewModel.cs)) / `AlbumDetailViewModel` |
+| **プレイリスト追加** | Add to Playlist | アルバム内 `+` ボタン、または右クリック「プレイリストに追加...」 | プレイリスト選択ダイアログからアルバム収録曲を一括追加 | 実装済み | `ShowAddAlbumToPlaylistDialogCommand` ([PlaylistViewModel.cs](../../../AudioEffector/Presentation/ViewModels/PlaylistViewModel.cs)) |
+| **削除する** | Delete | アルバム右クリック「削除」 | 確認ダイアログのうえアルバムと収録曲をライブラリ・お気に入りから除外 | 実装済み | `DeleteAlbumCommand` ([LibraryViewModel.cs](../../../AudioEffector/Presentation/ViewModels/LibraryViewModel.cs)) |
+| **フォルダスキャン** | Scan Folder | フォルダ画面の「SCAN FOLDER」ボタン | 指定フォルダを走査しアルバム・楽曲を構築 | 実装済み | `LoadAndSyncFolderAsync` ([LibraryApplicationService.cs](../../../AudioEffector.Application/ApplicationServices/LibraryApplicationService.cs)) |
+| **詳細情報画面の表示** | Show Details | グリッド右下情報ボタン、または右クリック「アルバム詳細情報を表示」 | 中央ワークスペースに `AlbumDetailView`（`ViewType.AlbumDetail`）を表示し、詳細メタデータと全収録曲を操作可能にする | 実装済み | `ShowAlbumInfoCommand` ([LibraryViewModel.cs](../../../AudioEffector/Presentation/ViewModels/LibraryViewModel.cs)) / `AlbumDetailViewModel` |
 
 ## 5. 関連仕様・設計指針
 - **一意の `AlbumId` と導出ドメインモデルの位置づけ（#332, #867）**: `Album` は `Entity<AlbumId>` を継承し、`TrackId` / `PlaylistId` と同じ純粋な強型付け GUID（`AlbumId.New()`）を識別子として同一性判定・ハッシュ化を行う。独立した永続化リポジトリは持たず、`Track` 群から `AlbumGroupingResolver`（`Track.AlbumArtist` 優先、未設定コンピレーションは `"Various Artists"` フォールバック）によって導出される読み取り寄りのドメインモデルとして位置づけ、同一作品の全トラックへ共通の `AlbumId` を割り当てて `tracks.json` へ永続化することで、WPF 本体・MCP サーバ・再起動を跨いで一貫した ID 指定操作（`LibraryApplicationService.GetAlbumByIdAsync` 等）が可能となる。メタデータ更新は `UpdateMetadata` 経由で正規化し、`AddTrack` / `ReplaceTracks` で同一 `TrackId` の重複混入を防止する。

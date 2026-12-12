@@ -62,18 +62,18 @@
 
 ListBox内のWrapPanelは仮想化パネルではない。標準の大量コレクション向けRecycling／Pixel条件はこの構成に適用されない。アートはAlbumArtLoaderで取得する。画面切替は親が担当。
 
-共通要件は[共通パフォーマンス設計方針](../../詳細設計/速度改善/00_共通パフォーマンス設計方針.md)および[UI スレッド・非同期制御・コレクション更新最適化詳細設計書](../../詳細設計/速度改善/03_UIスレッド・非同期制御・コレクション更新最適化.md)に従う。プレイリスト一覧の永続化読み込みは起動時同期ロードを廃止し、初回タブ表示時の `EnsurePlaylistsLoadedAsync()` で遅延読み込みする（#510）。多数の項目の標準指定は `IsVirtualizing=True / VirtualizationMode=Recycling / ScrollUnit=Pixel / CanContentScroll=True`。上記の個別構成と区別して適用範囲を判断する。
+共通要件は[共通パフォーマンス設計方針](../../../詳細設計/非機能設計/00_共通パフォーマンス設計方針.md)および[UI スレッド・非同期制御・コレクション更新最適化詳細設計書](../../../詳細設計/非機能設計/03_UIスレッド・非同期制御・コレクション更新最適化.md)に従う。プレイリスト一覧の永続化読み込みは起動時同期ロードを廃止し、初回タブ表示時の `EnsurePlaylistsLoadedAsync()` で遅延読み込みする（#510）。多数の項目の標準指定は `IsVirtualizing=True / VirtualizationMode=Recycling / ScrollUnit=Pixel / CanContentScroll=True`。上記の個別構成と区別して適用範囲を判断する。
 
 ## 8. 関連Issue・仕様書
 
-- [PlaylistSelectorView.xaml](../../../AudioEffector/Presentation/Views/PlaylistSelectorView.xaml)
+- [PlaylistSelectorView.xaml](../../../../AudioEffector/Presentation/Views/PlaylistSelectorView.xaml)
 - [ユースケース](../../ユースケース/03_プレイリスト管理.md)
 - [主要オブジェクト一覧](../../主要オブジェクト/index.md)
 - [デザイントークン](../../デザインシステム/01_デザイントークン仕様書.md)・[共通コントロール](../../デザインシステム/02_共通コントロールスタイル仕様書.md)
 - [プレイリスト内楽曲UI仕様書](../プレイリスト内楽曲/プレイリスト内楽曲UI仕様書.md)
 - [文字入力ダイアログUI仕様書](../文字入力ダイアログ/文字入力ダイアログUI仕様書.md)
-- [コードビハインド](../../../AudioEffector/Presentation/Views/PlaylistSelectorView.xaml.cs)
-- [PlaylistViewModel](../../../AudioEffector/Presentation/ViewModels/PlaylistViewModel.cs)
+- [コードビハインド](../../../../AudioEffector/Presentation/Views/PlaylistSelectorView.xaml.cs)
+- [PlaylistViewModel](../../../../AudioEffector/Presentation/ViewModels/PlaylistViewModel.cs)
 - 関連Issue: [#666](https://github.com/taketonnbo/Audio_Effector/issues/666)（遷移先 `PlaylistTracksView` の独自背景撤去・`Playlists` 共通タブ背景設定への統一連動）、[#715](https://github.com/taketonnbo/Audio_Effector/issues/715)（`PlaylistViewModel` のプレイリスト追加系コマンド `CanExecute` 事前ガード化および `PlaylistSelectionDialog` 未選択時 `ADD` ボタン無効化・本一覧画面のレイアウト影響なし）、[#725](https://github.com/taketonnbo/Audio_Effector/issues/725)（プレイリスト新規作成・名称変更時の入力ダイアログを `IDialogService.ShowInput` 経由の日本語 UI・重複名インラインバリデーション対応へ統合）
 - テーマトークン同期（#746）: `PlaylistSelectorView.xaml` の削除ボタン・ホバー背景直書きを `DangerBrush` / `ControlBackgroundHighlightBrush` へ統一。
 - 共通スタイル同期（#750）: `PlaylistSelectionDialog.xaml` の追加・キャンセルボタンを `PrimaryButtonStyle` / `SecondaryButtonStyle` へ統一。

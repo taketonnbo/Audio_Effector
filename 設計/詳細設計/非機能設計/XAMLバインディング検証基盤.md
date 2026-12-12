@@ -174,7 +174,6 @@ WPFの内部実装において、`PresentationTraceSources.Refresh()` をリス�
 
 ## 6. 関連ドキュメント・Issue
 - 関連Issue: #193, #194
-- 共通パフォーマンス設計方針: [速度改善/00_共通パフォーマンス設計方針.md](速度改善/00_共通パフォーマンス設計方針.md)
-- テスト方針書: [テスト方針書.md](テスト仕様/テスト方針書.md)
-- テストコード作成ルール: [.agents/rules/test_rules.md](../../.agents/rules/test_rules.md)
-- ビルド・検証ルール: [.agents/rules/build_rules.md](../../.agents/rules/build_rules.md)
+- 共通パフォーマンス設計方針: [非機能設計/00_共通パフォーマンス設計方針.md](00_共通パフォーマンス設計方針.md)
+- テストコード作成ルール: [.agents/rules/test_rules.md](../../../.agents/rules/test_rules.md)
+- ビルド・検証ルール: [.agents/rules/build_rules.md](../../../.agents/rules/build_rules.md)

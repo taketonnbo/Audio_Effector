@@ -219,7 +219,7 @@ stateDiagram-v2
 
 ## 7. パフォーマンス最適化要件
 
-[共通パフォーマンス設計方針](../../詳細設計/速度改善/00_共通パフォーマンス設計方針.md) に基づき、以下の要件を必須とする。
+[共通パフォーマンス設計方針](../../../詳細設計/非機能設計/00_共通パフォーマンス設計方針.md) に基づき、以下の要件を必須とする。
 
 ### 7.1 収録曲リストの UI 仮想化（親 `ScrollViewer` 禁止）
 収録曲リストは親 `ScrollViewer` の内側に配置してはならず、自前スクロールポートを持つ `ListBox` に以下の 4 属性を必須指定する。
@@ -259,9 +259,9 @@ ScrollViewer.CanContentScroll="True"
   - 後続実装 Issue: [#290](https://github.com/taketonnbo/Audio_Effector/issues/290)（ViewModel・画面遷移・高解像度アートワーク読込基盤）、[#291](https://github.com/taketonnbo/Audio_Effector/issues/291)（`AlbumDetailView` UI 実装・遷移導線接続）
   - 関連 Issue: [#168](https://github.com/taketonnbo/Audio_Effector/issues/168)（アルバム情報ボタン追加）、[#264](https://github.com/taketonnbo/Audio_Effector/issues/264)（アルバム一覧リスト展開楽曲情報拡充）
 - **実装参照**:
-  - [AlbumDetailView.xaml](../../../AudioEffector/Presentation/Views/AlbumDetailView.xaml)
-  - [AlbumDetailView.xaml.cs](../../../AudioEffector/Presentation/Views/AlbumDetailView.xaml.cs)
-  - [AlbumDetailViewModel.cs](../../../AudioEffector/Presentation/ViewModels/AlbumDetailViewModel.cs)
+  - [AlbumDetailView.xaml](../../../../AudioEffector/Presentation/Views/AlbumDetailView.xaml)
+  - [AlbumDetailView.xaml.cs](../../../../AudioEffector/Presentation/Views/AlbumDetailView.xaml.cs)
+  - [AlbumDetailViewModel.cs](../../../../AudioEffector/Presentation/ViewModels/AlbumDetailViewModel.cs)
 - **関連仕様書**:
   - [画面遷移・ナビゲーション設計書](../画面遷移・ナビゲーション設計書.md)
   - [アルバム一覧 UI仕様書](../アルバム一覧/アルバム一覧UI仕様書.md)
@@ -271,7 +271,7 @@ ScrollViewer.CanContentScroll="True"
   - [ユースケース: 02. 楽曲ライブラリ管理](../../ユースケース/02_楽曲ライブラリ管理.md)
   - [デザイントークン仕様書](../../デザインシステム/01_デザイントークン仕様書.md)
   - [共通コントロールスタイル仕様書](../../デザインシステム/02_共通コントロールスタイル仕様書.md)
-  - [共通パフォーマンス設計方針](../../詳細設計/速度改善/00_共通パフォーマンス設計方針.md)
+  - [共通パフォーマンス設計方針](../../../詳細設計/非機能設計/00_共通パフォーマンス設計方針.md)
 - 共通スタイル同期（#749）: AlbumDetailView.xaml の戻るバー・アルバムヘッダ・トラックリストヘッダへ SurfacePanelBorderStyle を適用。
 - 共通スタイル同期（#750）: `AlbumDetailView.xaml` の重複ボタンスタイルを撤去し、`PrimaryButtonStyle` / `SecondaryButtonStyle` / `DestructiveButtonStyle` / `SubtleButtonStyle` / `IconButtonStyle` へ統一。
 - 共通スタイル同期（#752）: `AlbumDetailView.xaml` の列ヘッダを `ColumnHeaderTextStyle`、形式バッジを `FormatBadgeBorderStyle`、収録曲リスト行を `StandardListBoxItemStyle` へ統一。

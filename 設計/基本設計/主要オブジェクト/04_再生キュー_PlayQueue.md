@@ -19,7 +19,7 @@
 
 ## 3. 属性（プロパティ）定義
 
-### 3.1 ランタイム状態 ([IAudioService.cs](../../AudioEffector.Application/ApplicationServices/IAudioService.cs) / [PlayerControlViewModel.cs](../../AudioEffector/Presentation/ViewModels/PlayerControlViewModel.cs))
+### 3.1 ランタイム状態 ([IAudioService.cs](../../../AudioEffector.Application/ApplicationServices/IAudioService.cs) / [PlayerControlViewModel.cs](../../../AudioEffector/Presentation/ViewModels/PlayerControlViewModel.cs))
 
 | プロパティ名 | 型 | 説明 | 実装箇所 |
 | :--- | :--- | :--- | :--- |
@@ -29,7 +29,7 @@
 | **PlayHistory** | `ObservableCollection<Track>` | 再生終了・スキップした楽曲のインメモリ履歴（最新順、上限100件） | `PlayerControlViewModel.PlayHistory` |
 | **CurrentTrack** | `Track?` | 現在再生中の楽曲エンティティ | `IAudioService.CurrentTrack` / `PlayerControlViewModel.CurrentTrack` |
 
-### 3.2 Presentation 層の UI バインディング投影 ([PlayerControlViewModel.cs](../../AudioEffector/Presentation/ViewModels/PlayerControlViewModel.cs))
+### 3.2 Presentation 層の UI バインディング投影 ([PlayerControlViewModel.cs](../../../AudioEffector/Presentation/ViewModels/PlayerControlViewModel.cs))
 
 | プロパティ名 | 型 | 説明 | 表示箇所 |
 | :--- | :--- | :--- | :--- |
@@ -43,18 +43,18 @@
 
 | アクション名 | 動詞 | トリガー / 操作 | 影響・結果 | 状態 | 関連コマンド / 実装 |
 | :--- | :--- | :--- | :--- | :---: | :--- |
-| **次に再生（予約割り込み）** | Play Next | 楽曲/アルバム右クリック「次に再生」 | 予約キュー（`UserQueue`）の先頭に割り込み挿入 | 実装済み | `PlayNextCommand` ([PlayerControlViewModel.cs](../../AudioEffector/Presentation/ViewModels/PlayerControlViewModel.cs)) |
+| **次に再生（予約割り込み）** | Play Next | 楽曲/アルバム右クリック「次に再生」 | 予約キュー（`UserQueue`）の先頭に割り込み挿入 | 実装済み | `PlayNextCommand` ([PlayerControlViewModel.cs](../../../AudioEffector/Presentation/ViewModels/PlayerControlViewModel.cs)) |
 | **最後に再生（末尾追加）** | Play Last / Enqueue | 楽曲/アルバム右クリック「最後に再生」 | 再生キューの末尾へ追加 | 実装済み | `PlayLastCommand`, `EnqueueTrackCommand` |
-| **パネル開閉トグル** | Toggle | プレイヤー部のキューアイコンボタン押下 | 右側スライドパネルの開閉アニメーション実行 | 実装済み | `TogglePlayQueuePanelCommand` ([MainViewModel.cs](../../AudioEffector/Presentation/ViewModels/MainViewModel.cs)) |
+| **パネル開閉トグル** | Toggle | プレイヤー部のキューアイコンボタン押下 | 右側スライドパネルの開閉アニメーション実行 | 実装済み | `TogglePlayQueuePanelCommand` ([MainViewModel.cs](../../../AudioEffector/Presentation/ViewModels/MainViewModel.cs)) |
 | **パネルを閉じる** | Close | パネル右上の閉じるボタン押下 | サイドパネルを右端へ格納し `Collapsed` 化 | 実装済み | `ClosePlayQueuePanelCommand` |
-| **タブ切り替え** | Switch Tab | 「再生リスト」「履歴」タブボタン押下 | 表示タブを切り替え（`0` / `1`） | 実装済み | `SelectQueueTabCommand` ([PlayerControlViewModel.cs](../../AudioEffector/Presentation/ViewModels/PlayerControlViewModel.cs)) |
+| **タブ切り替え** | Switch Tab | 「再生リスト」「履歴」タブボタン押下 | 表示タブを切り替え（`0` / `1`） | 実装済み | `SelectQueueTabCommand` ([PlayerControlViewModel.cs](../../../AudioEffector/Presentation/ViewModels/PlayerControlViewModel.cs)) |
 | **キュー内指定曲の再生** | Play From Queue | キュー内アイテムのクリック、または右クリック「再生」 | 該当トラックを即時再生しキューから除外 | 実装済み | `PlayFromQueueCommand` |
 | **履歴から再生** | Play From History | 履歴タブ内アイテムのクリック、または右クリック「再生」 | 該当トラックを即時再生し、自動的に「再生リスト」タブ（`0`）へ切替 | 実装済み | `PlayFromHistoryCommand` |
 | **予約キューのみクリア** | Clear User Queue | 予約キュー見出しの「予約をクリア」ボタン押下 | `AlbumQueue` を維持したまま `UserQueue` のみを全消去 | 実装済み | `ClearUserQueueCommand` |
 | **1曲削除（キュー/履歴）** | Remove | 各行の「✕」ボタン、または右クリック「キューから削除」「履歴から削除」 | 該当トラックをキューまたは履歴から除外 | 実装済み | `RemoveFromQueueCommand`, `RemoveFromHistoryCommand` |
 | **現在タブの全クリア** | Clear Current Tab | パネルヘッダー右上のゴミ箱アイコン押下 | 選択中タブに応じてキュー全消去（＋再生停止）または履歴全消去 | 実装済み | `ClearCurrentTabCommand` (`ClearQueueCommand` / `ClearHistoryCommand`) |
-| **D&D 並び替え・昇格移動** | Reorder / Promote | キュー行のドラッグ＆ドロップ操作（予約キューが空のときは `AlbumQueue` ドラッグ開始時に `EmptyUserQueueDropZone` を表示） | セクション内並び替えおよび `AlbumQueue` → `UserQueue` 昇格移動を `IAudioService` と即時同期 | 実装済み | `MoveUserQueueItem` / `MoveAlbumQueueItem` / `MoveAlbumQueueItemToUserQueue`, `EmptyUserQueueDropZone` ([PlayQueueSidePanel.xaml.cs](../../AudioEffector/Presentation/Views/PlayQueueSidePanel.xaml.cs)) |
-| **ミニプレイヤーキュー開閉** | Toggle / Close | ミニプレイヤーのキューボタンまたは右クリックメニュー操作 | ミニプレイヤー下部にキュー領域を延長展開（100px ↔ 350px）または格納 | 実装済み | `ToggleMiniPlayerQueueCommand`, `CloseMiniPlayerQueueCommand` ([PlayerControlViewModel.cs](../../AudioEffector/Presentation/ViewModels/PlayerControlViewModel.cs)) |
+| **D&D 並び替え・昇格移動** | Reorder / Promote | キュー行のドラッグ＆ドロップ操作（予約キューが空のときは `AlbumQueue` ドラッグ開始時に `EmptyUserQueueDropZone` を表示） | セクション内並び替えおよび `AlbumQueue` → `UserQueue` 昇格移動を `IAudioService` と即時同期 | 実装済み | `MoveUserQueueItem` / `MoveAlbumQueueItem` / `MoveAlbumQueueItemToUserQueue`, `EmptyUserQueueDropZone` ([PlayQueueSidePanel.xaml.cs](../../../AudioEffector/Presentation/Views/PlayQueueSidePanel.xaml.cs)) |
+| **ミニプレイヤーキュー開閉** | Toggle / Close | ミニプレイヤーのキューボタンまたは右クリックメニュー操作 | ミニプレイヤー下部にキュー領域を延長展開（100px ↔ 350px）または格納 | 実装済み | `ToggleMiniPlayerQueueCommand`, `CloseMiniPlayerQueueCommand` ([PlayerControlViewModel.cs](../../../AudioEffector/Presentation/ViewModels/PlayerControlViewModel.cs)) |
 
 ## 5. 拡張設計指針
 - **ミニプレイヤー連結キューの機能拡張**: 必要に応じてミニプレイヤー側でも予約キュー／アルバム残り曲のセクション表示や並び替え操作へ拡張可能。

@@ -119,10 +119,9 @@
 
 ## 8. 関連Issue・仕様書
 
-- [RecentView.xaml](../../../AudioEffector/Presentation/Views/RecentView.xaml) / [RecentViewModel.cs](../../../AudioEffector/Presentation/ViewModels/RecentViewModel.cs) / [RecentTrackItemViewModel.cs](../../../AudioEffector/Presentation/ViewModels/RecentTrackItemViewModel.cs) / [JsonListeningStatsRepository.cs](../../../AudioEffector.Infrastructure/Repository/JsonListeningStatsRepository.cs)
+- [RecentView.xaml](../../../../AudioEffector/Presentation/Views/RecentView.xaml) / [RecentViewModel.cs](../../../../AudioEffector/Presentation/ViewModels/RecentViewModel.cs) / [RecentTrackItemViewModel.cs](../../../../AudioEffector/Presentation/ViewModels/RecentTrackItemViewModel.cs) / [JsonListeningStatsRepository.cs](../../../../AudioEffector.Infrastructure/Repository/JsonListeningStatsRepository.cs)
 - [主要オブジェクト仕様: 楽曲 (`Track`)](../../主要オブジェクト/01_楽曲_Track.md)
 - [主要オブジェクト仕様: 再生キュー (`PlayQueue`)](../../主要オブジェクト/04_再生キュー_PlayQueue.md)
-- [インタラクション標準化ガイドライン](../../主要オブジェクト/インタラクション標準化ガイドライン.md)
 - [ユースケース: 楽曲再生・再生制御](../../ユースケース/01_楽曲再生・再生制御.md)
 - [デザイントークン仕様書](../../デザインシステム/01_デザイントークン仕様書.md)
 - [共通コントロールスタイル仕様書](../../デザインシステム/02_共通コントロールスタイル仕様書.md)

@@ -180,7 +180,7 @@
 
 ## 4. デザイントークンの適用
 
-カラートークンは [`DarkTheme.xaml`](../../../AudioEffector/Presentation/Themes/DarkTheme.xaml) および [`LightTheme.xaml`](../../../AudioEffector/Presentation/Themes/LightTheme.xaml) のセマンティックブラシのみを使用し、独自カラーコードの直書きを行わない。
+カラートークンは [`DarkTheme.xaml`](../../../../AudioEffector/Presentation/Themes/DarkTheme.xaml) および [`LightTheme.xaml`](../../../../AudioEffector/Presentation/Themes/LightTheme.xaml) のセマンティックブラシのみを使用し、独自カラーコードの直書きを行わない。
 
 ### 4.1 カラートークン適用一覧
 
@@ -366,7 +366,7 @@ flowchart TD
 
 ## 7. パフォーマンス最適化要件
 
-[共通パフォーマンス設計方針](../../詳細設計/速度改善/00_共通パフォーマンス設計方針.md) に基づき、以下の最適化要件を必須とする。
+[共通パフォーマンス設計方針](../../../詳細設計/非機能設計/00_共通パフォーマンス設計方針.md) に基づき、以下の最適化要件を必須とする。
 
 1. **プレビューリストの UI 仮想化（親 `ScrollViewer` の禁止）**:
    - 長大な楽曲の生成結果（数百行の歌詞・文字起こしセグメント）でも軽快に表示・スクロール・微調整できるよう、プレビューリストには親 `ScrollViewer` の内包を禁止し、`ListBox` へ以下の 4 属性を必ず指定する：
@@ -395,10 +395,10 @@ flowchart TD
 - [右側アルバム情報表示サイズ切り替え機能UI仕様書](../右側アルバム情報表示サイズ切り替え機能/右側アルバム情報表示サイズ切り替え機能UI仕様書.md)
 - [右側タブ開閉機能UI仕様書](../右側タブ開閉機能/右側タブ開閉機能UI仕様書.md)
 - [デザイントークン仕様書](../../デザインシステム/01_デザイントークン仕様書.md)・[共通コントロールスタイル仕様書](../../デザインシステム/02_共通コントロールスタイル仕様書.md)
-- [共通パフォーマンス設計方針](../../詳細設計/速度改善/00_共通パフォーマンス設計方針.md)
+- [共通パフォーマンス設計方針](../../../詳細設計/非機能設計/00_共通パフォーマンス設計方針.md)
 - [ユースケース: 01_楽曲再生・再生制御](../../ユースケース/01_楽曲再生・再生制御.md)
 - [主要オブジェクト一覧](../../主要オブジェクト/index.md)・[01_楽曲_Track](../../主要オブジェクト/01_楽曲_Track.md)
-- [LrcGeneratorView.xaml](../../../AudioEffector/Presentation/Views/LrcGeneratorView.xaml)・[LrcGeneratorViewModel.cs](../../../AudioEffector/Presentation/ViewModels/LrcGeneratorViewModel.cs)・[LrcPreviewLineViewModel.cs](../../../AudioEffector/Presentation/ViewModels/LrcPreviewLineViewModel.cs)・[MainWindow.xaml](../../../AudioEffector/Presentation/Views/MainWindow.xaml)
+- [LrcGeneratorView.xaml](../../../../AudioEffector/Presentation/Views/LrcGeneratorView.xaml)・[LrcGeneratorViewModel.cs](../../../../AudioEffector/Presentation/ViewModels/LrcGeneratorViewModel.cs)・[LrcPreviewLineViewModel.cs](../../../../AudioEffector/Presentation/ViewModels/LrcPreviewLineViewModel.cs)・[MainWindow.xaml](../../../../AudioEffector/Presentation/Views/MainWindow.xaml)
 - 関連Issue: 親Epic [#98](https://github.com/taketonnbo/Audio_Effector/issues/98)、先行 [#99](https://github.com/taketonnbo/Audio_Effector/issues/99)・[#403](https://github.com/taketonnbo/Audio_Effector/issues/403)、本Issue [#100](https://github.com/taketonnbo/Audio_Effector/issues/100)、後続 [#101](https://github.com/taketonnbo/Audio_Effector/issues/101)・[#102](https://github.com/taketonnbo/Audio_Effector/issues/102)、関連 [#401](https://github.com/taketonnbo/Audio_Effector/issues/401)・[#121](https://github.com/taketonnbo/Audio_Effector/issues/121)・[#714](https://github.com/taketonnbo/Audio_Effector/issues/714)（LRC 保存完了時の非ブロッキング成功トースト通知 `IToastService.ShowSuccess` 追加）・[#724](https://github.com/taketonnbo/Audio_Effector/issues/724)（未保存編集時のアプリ終了確認ガードおよび `HasUnsavedEdits` 公開）
 - 共通スタイル同期（#749）: LrcGeneratorView.xaml のバナー・ドロップゾーンへ SurfaceCardBorderStyle、フッター上インラインバーへ SurfacePanelBorderStyle を適用。
 - 共通スタイル同期（#750）: `LrcGeneratorView.xaml` の重複ローカルボタンスタイルを撤去し、共通ボタンスタイル群（`PrimaryButtonStyle` / `SecondaryButtonStyle` / `AccentOutlineButtonStyle` / `SubtleButtonStyle`）へ統一。

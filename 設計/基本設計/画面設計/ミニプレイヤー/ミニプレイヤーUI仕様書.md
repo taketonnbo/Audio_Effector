@@ -111,11 +111,11 @@
 
 ## 8. 関連Issue・仕様書
 
-- [MiniPlayerWindow.xaml](../../../AudioEffector/Presentation/Views/MiniPlayerWindow.xaml)
+- [MiniPlayerWindow.xaml](../../../../AudioEffector/Presentation/Views/MiniPlayerWindow.xaml)
 - [ユースケース](../../ユースケース/01_楽曲再生・再生制御.md)
 - [主要オブジェクト一覧](../../主要オブジェクト/index.md)
 - [デザイントークン](../../デザインシステム/01_デザイントークン仕様書.md)・[共通コントロール](../../デザインシステム/02_共通コントロールスタイル仕様書.md)
-- [再生キューダイアログUI仕様書](../再生キューダイアログ/再生キューダイアログUI仕様書.md)
-- [コードビハインド](../../../AudioEffector/Presentation/Views/MiniPlayerWindow.xaml.cs)
-- [PlayerControlViewModel](../../../AudioEffector/Presentation/ViewModels/PlayerControlViewModel.cs)
+- [再生キュースライドパネルUI仕様書](../再生キュースライドパネル/再生キュースライドパネルUI仕様書.md)
+- [コードビハインド](../../../../AudioEffector/Presentation/Views/MiniPlayerWindow.xaml.cs)
+- [PlayerControlViewModel](../../../../AudioEffector/Presentation/ViewModels/PlayerControlViewModel.cs)
 - テーマトークン同期（#746）: `MiniPlayerWindow.xaml` の正方形暗幕オーバーレイ・ボタン・削除メニュー色直書きを `OverlaySurfaceBrush` / `OverlayForegroundBrush` / `OverlayBorderBrush` / `DangerBrush` へ統一。

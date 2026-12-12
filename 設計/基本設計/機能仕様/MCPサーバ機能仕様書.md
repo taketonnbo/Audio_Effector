@@ -336,9 +336,9 @@ Phase 2 では、共通の入出力規約のもとで以下の機能カテゴリ
 
 ## 4. 関連ドキュメント・Issue
 
-- **詳細設計書**: [MCPサーバ詳細設計書](../詳細設計/MCPサーバ詳細設計書.md)
+- **詳細設計書**: [MCPサーバ詳細設計書](../../詳細設計/機能別/MCPサーバ詳細設計書.md)
 - **ユースケース仕様書**: [10_MCPサーバー連携.md](../ユースケース/10_MCPサーバー連携.md)
-- **アーキテクチャ設計**: [アーキテクチャ全体設計書](../詳細設計/アーキテクチャ/アーキテクチャ全体設計書.md)
+- **アーキテクチャ設計**: [アーキテクチャ全体設計書](../../詳細設計/アーキテクチャ/アーキテクチャ全体設計書.md)
 - **関連 Issue**:
   - 親 Epic: [#294](https://github.com/taketonnbo/Audio_Effector/issues/294)（C# による MCP サーバ機能の追加）
   - Phase 0（設計）: [#295](https://github.com/taketonnbo/Audio_Effector/issues/295), [#298](https://github.com/taketonnbo/Audio_Effector/issues/298), [#303](https://github.com/taketonnbo/Audio_Effector/issues/303)

@@ -19,7 +19,7 @@
 
 Domain 層の集約属性（`UserPlaylist`）と、Presentation 層のサムネイル・変更通知表現（`PlaylistItemViewModel`）を分離しています。
 
-### 3.1 Domain 属性 ([UserPlaylist.cs](../../AudioEffector.Domain/Entities/UserPlaylist.cs))
+### 3.1 Domain 属性 ([UserPlaylist.cs](../../../AudioEffector.Domain/Entities/UserPlaylist.cs))
 
 | プロパティ名 | 型 | 説明 | 左ペイン一覧 | 右ペイン詳細 |
 | :--- | :--- | :--- | :---: | :---: |
@@ -35,7 +35,7 @@ Domain 層の集約属性（`UserPlaylist`）と、Presentation 層のサムネ�
 - **基本情報**: [03_プレイリスト管理.md](../ユースケース/03_プレイリスト管理.md) ユースケースと連携し、`UserPlaylist` を正本とする。
 - **楽曲列操作と `UpdatedAt` 更新**: `AddTrack`, `InsertTrack`, `RemoveTrack`, `RemoveAt`, `Reorder`, `Clear`, `ReplaceTracks`（自身の `TrackIds` や遅延列挙を受け取ってもスナップショット化により欠落させない）, `Rename`, `TouchUpdatedAt` の各ドメインメソッドは、状態変更時に `UpdatedAt` を `DateTime.UtcNow` で自動更新する。
 
-### 3.2 Presentation 層の UI 表現 ([PlaylistItemViewModel.cs](../../AudioEffector/Presentation/ViewModels/PlaylistItemViewModel.cs))
+### 3.2 Presentation 層の UI 表現 ([PlaylistItemViewModel.cs](../../../AudioEffector/Presentation/ViewModels/PlaylistItemViewModel.cs))
 - `UserPlaylist` をラップし、2×2 分割サムネイル表示用の先頭最大 4 曲パス（`ThumbnailTrackPaths`, `Thumbnail1`〜`Thumbnail4`）を `UpdateThumbnailTrackPaths` 経由で管理する。
 - ドメイン側の名称・曲数・更新日時変更時は `SyncFromModel()` により UI へ一括再通知する。
 
@@ -43,7 +43,7 @@ Domain 層の集約属性（`UserPlaylist`）と、Presentation 層のサムネ�
 
 | アクション名 | 動詞 | トリガー / 操作 | 影響・結果 | 状態 | 関連コマンド / 実装 |
 | :--- | :--- | :--- | :--- | :---: | :--- |
-| **新規作成** | Create | 左ペイン上部「`+ Create New Playlist`」ボタン | `InputBox` で名称を入力し新規プレイリストを作成・永続化 | 実装済み | `CreatePlaylistCommand` ([PlaylistViewModel.cs](../../AudioEffector/Presentation/ViewModels/PlaylistViewModel.cs)) |
+| **新規作成** | Create | 左ペイン上部「`+ Create New Playlist`」ボタン | `InputBox` で名称を入力し新規プレイリストを作成・永続化 | 実装済み | `CreatePlaylistCommand` ([PlaylistViewModel.cs](../../../AudioEffector/Presentation/ViewModels/PlaylistViewModel.cs)) |
 | **プレイリスト選択・詳細表示** | Select | 左ペインのプレイリスト行クリック | `SelectedPlaylistItem` を切り替え、右ペインへ収録曲を非同期ロード（世代番号で競合防止） | 実装済み | `SelectedPlaylistItem` / `ShowPlaylistCommand` |
 | **一覧検索・ソート** | Filter / Sort | 左ペイン検索ボックス・ソート選択・昇降順ボタン | プレイリスト一覧の絞り込みおよび並び替えを実行 | 実装済み | `PlaylistSearchKeyword`, `ClearPlaylistSearchCommand`, `TogglePlaylistSortDirectionCommand` |
 | **収録曲検索** | Filter Tracks | 右ペイン楽曲検索ボックス | 選択中プレイリスト内の収録曲をキーワード絞り込み（適用中は D&D 並び替えを自動無効化） | 実装済み | `TrackSearchKeyword`, `ClearTrackSearchCommand` |
@@ -54,7 +54,7 @@ Domain 層の集約属性（`UserPlaylist`）と、Presentation 層のサムネ�
 | **楽曲を追加する** | Add Track | 楽曲/アルバムの `+` ボタン、または右クリック「プレイリストに追加...」 | `PlaylistSelectionDialog` で選択したプレイリストへ重複を除いて楽曲を追加 | 実装済み | `ShowAddToPlaylistDialogCommand`, `ShowAddAlbumToPlaylistDialogCommand` |
 | **収録曲を再生する** | Play Track | 右ペイン楽曲行のクリック、または右クリック「再生」 | 選択楽曲をプレイリスト文脈で再生開始 | 実装済み | `PlayTrackFromPlaylistCommand` |
 | **楽曲を除外する** | Remove Track | 右ペイン楽曲行右端「`-`」ボタン、または右クリック「プレイリストから除外」 | 確認ダイアログのうえプレイリストから該当曲を除外・保存 | 実装済み | `RemoveFromPlaylistCommand` |
-| **曲順 D&D 並び替え** | Reorder | 右ペイン楽曲行左端の `≡` ハンドルをドラッグ＆ドロップ | `QueueInsertionAdorner` で挿入位置を表示し、プレイリスト内曲順を更新・永続化（検索フィルタ適用中は `CanReorderTracks == false` で無効化） | 実装済み (#737) | `CanReorderTracks`, `ReorderTrackCommand`, [PlaylistApplicationService.cs](../../AudioEffector.Application/ApplicationServices/PlaylistApplicationService.cs) |
+| **曲順 D&D 並び替え** | Reorder | 右ペイン楽曲行左端の `≡` ハンドルをドラッグ＆ドロップ | `QueueInsertionAdorner` で挿入位置を表示し、プレイリスト内曲順を更新・永続化（検索フィルタ適用中は `CanReorderTracks == false` で無効化） | 実装済み (#737) | `CanReorderTracks`, `ReorderTrackCommand`, [PlaylistApplicationService.cs](../../../AudioEffector.Application/ApplicationServices/PlaylistApplicationService.cs) |
 | **スマートプレイリスト / M3U 入出力** | Smart / M3U | 条件抽出による動的プレイリスト、`.m3u` / `.m3u8` インポート・エクスポート | プレイリストの自動生成・外部連携 | 拡張構想 (#233) | — |
 
 ## 5. 拡張設計指針

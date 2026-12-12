@@ -66,18 +66,18 @@
 
 楽曲ListBoxはIsVirtualizing=True、Recycling、Pixel、CanContentScroll=Trueの4条件を指定し、親ScrollViewerは置かない。独自背景レイヤーおよびリアルタイム `BlurEffect` は撤去済みであり、事前ブラー・キャッシュ機構を備えた共通タブ背景レイヤー（`TabBackgroundLayer`）を透過表示する（#666）。アートは非同期取得、表示切替は親のContentTemplateで行う。
 
-共通要件は[共通パフォーマンス設計方針](../../詳細設計/速度改善/00_共通パフォーマンス設計方針.md)および[UI スレッド・非同期制御・コレクション更新最適化詳細設計書](../../詳細設計/速度改善/03_UIスレッド・非同期制御・コレクション更新最適化.md)に従う。プレイリスト一覧の読み込みは初回表示時の `EnsurePlaylistsLoadedAsync()` で遅延実行し、起動時の同期 I/O を回避する（#510）。多数の項目の標準指定は `IsVirtualizing=True / VirtualizationMode=Recycling / ScrollUnit=Pixel / CanContentScroll=True`。上記の個別構成と区別して適用範囲を判断する。
+共通要件は[共通パフォーマンス設計方針](../../../詳細設計/非機能設計/00_共通パフォーマンス設計方針.md)および[UI スレッド・非同期制御・コレクション更新最適化詳細設計書](../../../詳細設計/非機能設計/03_UIスレッド・非同期制御・コレクション更新最適化.md)に従う。プレイリスト一覧の読み込みは初回表示時の `EnsurePlaylistsLoadedAsync()` で遅延実行し、起動時の同期 I/O を回避する（#510）。多数の項目の標準指定は `IsVirtualizing=True / VirtualizationMode=Recycling / ScrollUnit=Pixel / CanContentScroll=True`。上記の個別構成と区別して適用範囲を判断する。
 
 ## 8. 関連Issue・仕様書
 
-- [PlaylistSelectorView.xaml](../../../AudioEffector/Presentation/Views/PlaylistSelectorView.xaml)（2ペイン統合済み、#736）
+- [PlaylistSelectorView.xaml](../../../../AudioEffector/Presentation/Views/PlaylistSelectorView.xaml)（2ペイン統合済み、#736）
 - [ユースケース](../../ユースケース/03_プレイリスト管理.md)
 - [主要オブジェクト一覧](../../主要オブジェクト/index.md)
 - [デザイントークン](../../デザインシステム/01_デザイントークン仕様書.md)・[共通コントロール](../../デザインシステム/02_共通コントロールスタイル仕様書.md)
 - [お気に入りUI仕様書](../お気に入り/お気に入りUI仕様書.md)
 - [ライブラリ全体リスニング統計UI仕様書](../ライブラリ全体リスニング統計/ライブラリ全体リスニング統計UI仕様書.md)
-- [コードビハインド](../../../AudioEffector/Presentation/Views/PlaylistSelectorView.xaml.cs)
-- [PlaylistViewModel](../../../AudioEffector/Presentation/ViewModels/PlaylistViewModel.cs)
+- [コードビハインド](../../../../AudioEffector/Presentation/Views/PlaylistSelectorView.xaml.cs)
+- [PlaylistViewModel](../../../../AudioEffector/Presentation/ViewModels/PlaylistViewModel.cs)
 - 関連Issue: [#666](https://github.com/taketonnbo/Audio_Effector/issues/666)（独自背景・リアルタイム `BlurEffect` 撤去と共通タブ背景レイヤー連動）、[#715](https://github.com/taketonnbo/Audio_Effector/issues/715)（`PlaylistViewModel` のプレイリスト追加系コマンド `CanExecute` 事前ガード化により未選択警告 `MessageBox` を廃止）、[#725](https://github.com/taketonnbo/Audio_Effector/issues/725)（`PlaylistViewModel` の新規作成・リネーム入力を `IDialogService.ShowInput` へ統合・本画面レイアウト影響なし）
 - テーマトークン同期（#746）: `PlaylistTracksView.xaml` の削除ボタン前景色直書きを `DangerBrush` へ統一。
 - 共通スタイル同期（#750）: `PlaylistSelectionDialog.xaml` の追加・キャンセルボタンを `PrimaryButtonStyle` / `SecondaryButtonStyle` へ統一。

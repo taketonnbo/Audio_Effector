@@ -65,10 +65,10 @@
 
 ## 8. 関連Issue・仕様書
 
-- [MainWindow.xaml](../../../AudioEffector/Presentation/Views/MainWindow.xaml)
+- [MainWindow.xaml](../../../../AudioEffector/Presentation/Views/MainWindow.xaml)
 - [ユースケース](../../ユースケース/01_楽曲再生・再生制御.md)
 - [主要オブジェクト一覧](../../主要オブジェクト/index.md)
 - [デザイントークン](../../デザインシステム/01_デザイントークン仕様書.md)・[共通コントロール](../../デザインシステム/02_共通コントロールスタイル仕様書.md)
-- [コードビハインド](../../../AudioEffector/Presentation/Views/MainWindow.xaml.cs)
-- [MainViewModel](../../../AudioEffector/Presentation/ViewModels/MainViewModel.cs)
+- [コードビハインド](../../../../AudioEffector/Presentation/Views/MainWindow.xaml.cs)
+- [MainViewModel](../../../../AudioEffector/Presentation/ViewModels/MainViewModel.cs)
 - 関連Issue（設計経緯）: [#107](https://github.com/taketonnbo/Audio_Effector/issues/107)、[#116](https://github.com/taketonnbo/Audio_Effector/issues/116)、[#580](https://github.com/taketonnbo/Audio_Effector/issues/580)

@@ -71,16 +71,16 @@
 
 ListBoxがスクロールを所有する。Recycling／Pixelなどの4条件は明示指定しない。固定数の操作要素に動的エフェクトは使わない。
 
-共通要件は[共通パフォーマンス設計方針](../../詳細設計/速度改善/00_共通パフォーマンス設計方針.md)および[UI スレッド・非同期制御・コレクション更新最適化詳細設計書](../../詳細設計/速度改善/03_UIスレッド・非同期制御・コレクション更新最適化.md)に従う。プレイリスト一覧が未ロードの状態でダイアログが開かれる場合は、`ShowAddTracksDialog` 冒頭の `EnsurePlaylistsLoaded()` により確実にロード済み状態を保証する（#510）。多数の項目の標準指定は `IsVirtualizing=True / VirtualizationMode=Recycling / ScrollUnit=Pixel / CanContentScroll=True`。上記の個別構成と区別して適用範囲を判断する。
+共通要件は[共通パフォーマンス設計方針](../../../詳細設計/非機能設計/00_共通パフォーマンス設計方針.md)および[UI スレッド・非同期制御・コレクション更新最適化詳細設計書](../../../詳細設計/非機能設計/03_UIスレッド・非同期制御・コレクション更新最適化.md)に従う。プレイリスト一覧が未ロードの状態でダイアログが開かれる場合は、`ShowAddTracksDialog` 冒頭の `EnsurePlaylistsLoaded()` により確実にロード済み状態を保証する（#510）。多数の項目の標準指定は `IsVirtualizing=True / VirtualizationMode=Recycling / ScrollUnit=Pixel / CanContentScroll=True`。上記の個別構成と区別して適用範囲を判断する。
 
 ## 8. 関連Issue・仕様書
 
-- [PlaylistSelectionDialog.xaml](../../../AudioEffector/Presentation/Views/PlaylistSelectionDialog.xaml)
+- [PlaylistSelectionDialog.xaml](../../../../AudioEffector/Presentation/Views/PlaylistSelectionDialog.xaml)
 - [ユースケース](../../ユースケース/03_プレイリスト管理.md)
 - [主要オブジェクト一覧](../../主要オブジェクト/index.md)
 - [デザイントークン](../../デザインシステム/01_デザイントークン仕様書.md)・[共通コントロール](../../デザインシステム/02_共通コントロールスタイル仕様書.md)
-- [コードビハインド](../../../AudioEffector/Presentation/Views/PlaylistSelectionDialog.xaml.cs)
-- [PlaylistViewModel](../../../AudioEffector/Presentation/ViewModels/PlaylistViewModel.cs)（#666 での背景プロパティ整理および #725 での `InputBox` の `IDialogService.ShowInput` 統合後も本ダイアログ連携・重複スキップ仕様に変更なし）
+- [コードビハインド](../../../../AudioEffector/Presentation/Views/PlaylistSelectionDialog.xaml.cs)
+- [PlaylistViewModel](../../../../AudioEffector/Presentation/ViewModels/PlaylistViewModel.cs)（#666 での背景プロパティ整理および #725 での `InputBox` の `IDialogService.ShowInput` 統合後も本ダイアログ連携・重複スキップ仕様に変更なし）
 - テーマトークン同期（#746）: `PlaylistSelectionDialog.xaml` の選択背景・ホバー背景・ADD ボタン色直書きを `NeonCyanBrush` / `InverseTextForegroundBrush` / `ControlBackgroundHighlightBrush` へ統一。
 - 共通スタイル同期（#750）: `PlaylistSelectionDialog.xaml` のインラインボタンを `PrimaryButtonStyle` / `SecondaryButtonStyle` へ統一。
 - 共通スタイル同期（#752）: `PlaylistSelectionDialog.xaml` のプレイリスト一覧行コンテナを `StandardListBoxItemStyle`（角丸 4・非選択時ホバー・フォーカス対応）へ統一。

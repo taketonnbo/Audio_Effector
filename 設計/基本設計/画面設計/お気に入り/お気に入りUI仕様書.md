@@ -59,7 +59,7 @@
    - **リアルタイム同期**: `LibraryViewModel.FavoriteToggled` / `TrackRemoved` / `AlbumRemoved` / `LibrarySynced` を購読し、表示中（`IsActiveView = true`）はフレーム内コアレッシングで即時反映、非表示中は `_isDirty` 遅延再構築する。MCP 同期やデータ保存先変更時は `NotifyFavoritesChanged()` で再同期する。
 2. **`TrackId` ベース永続化と照合仕様 (`FavoriteTrackEntry` / `JsonFavoriteRepository`)**:
    - **保存先とスキーマ**: `IDataDirectoryProvider` が解決するデータ保存先ディレクトリ（既定: `%AppData%\AudioEffector`、設定画面「データ管理・その他」から変更可能）配下の `favorites.json` に `TrackId` と `AddedAt` のみを持つ `FavoriteTrackEntry` の JSON 配列としてアトミック保存（`.tmp` 経由）する（#810）。保存先変更時は `LibraryViewModel.ReloadFavoritesFromRepository()` によりお気に入り一覧と表示状態を即時再読込し、一時的な I/O 読み取りエラー時には既存ファイルを空配列で上書き破壊しない保護機構を備える。
-   - **照合・移動耐性**: 楽曲ファイルの移動・リネーム・フォーマット差し替え時の同一性維持はライブラリ側の `TrackIdentityResolver`（#809）が一元的に担うため、お気に入り機能は `HashSet<TrackId>` による O(1) 一致判定のみで自動追従する（詳細は [ドメイン層詳細設計書](../../詳細設計/アーキテクチャ/ドメイン層詳細設計書.md) および [インフラストラクチャ層詳細設計書](../../詳細設計/アーキテクチャ/インフラストラクチャ層詳細設計書.md) を参照）。
+   - **照合・移動耐性**: 楽曲ファイルの移動・リネーム・フォーマット差し替え時の同一性維持はライブラリ側の `TrackIdentityResolver`（#809）が一元的に担うため、お気に入り機能は `HashSet<TrackId>` による O(1) 一致判定のみで自動追従する（詳細は [ドメイン層詳細設計書](../../../詳細設計/アーキテクチャ/ドメイン層詳細設計書.md) および [インフラストラクチャ層詳細設計書](../../../詳細設計/アーキテクチャ/インフラストラクチャ層詳細設計書.md) を参照）。
 
 ## 6. アニメーションとインタラクション
 
@@ -76,8 +76,8 @@
 
 ## 8. 関連Issue・仕様書
 
-- [FavoritesView.xaml](../../../AudioEffector/Presentation/Views/FavoritesView.xaml) / [FavoritesView.xaml.cs](../../../AudioEffector/Presentation/Views/FavoritesView.xaml.cs) / [FavoritesViewModel.cs](../../../AudioEffector/Presentation/ViewModels/FavoritesViewModel.cs)
-- [JsonFavoriteRepository.cs](../../../AudioEffector.Infrastructure/Repository/JsonFavoriteRepository.cs)
+- [FavoritesView.xaml](../../../../AudioEffector/Presentation/Views/FavoritesView.xaml) / [FavoritesView.xaml.cs](../../../../AudioEffector/Presentation/Views/FavoritesView.xaml.cs) / [FavoritesViewModel.cs](../../../../AudioEffector/Presentation/ViewModels/FavoritesViewModel.cs)
+- [JsonFavoriteRepository.cs](../../../../AudioEffector.Infrastructure/Repository/JsonFavoriteRepository.cs)
 - [ユースケース: 楽曲ライブラリ管理](../../ユースケース/02_楽曲ライブラリ管理.md)
 - [主要オブジェクト一覧](../../主要オブジェクト/index.md)
 - [デザイントークン](../../デザインシステム/01_デザイントークン仕様書.md)・[共通コントロール](../../デザインシステム/02_共通コントロールスタイル仕様書.md)

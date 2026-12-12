@@ -20,7 +20,7 @@
 
 Domain 層の独立集約ルート（`TrackListeningStat`）、不変値オブジェクト（`TrackPlayRecord`, `RecentTrackEntry`, `StatsDateRange`）、および集計用読み取り専用モデル（`ReadModels`）を責務別に分離しています。
 
-### 3.1 Domain エンティティ属性 ([TrackListeningStat.cs](../../AudioEffector.Domain/Entities/TrackListeningStat.cs))
+### 3.1 Domain エンティティ属性 ([TrackListeningStat.cs](../../../AudioEffector.Domain/Entities/TrackListeningStat.cs))
 
 | プロパティ名 | 型 | 説明 | 統計画面表示 | 最近再生表示 |
 | :--- | :--- | :--- | :---: | :---: |
@@ -45,20 +45,20 @@ Domain 層の独立集約ルート（`TrackListeningStat`）、不変値オブ�
 | **`ListeningStatsSnapshot`** | `AudioEffector.Domain.ReadModels` | 全楽曲の累計統計一覧（`TrackStats`）と再生履歴記録一覧（`PlayRecords`）を束ねる不変スナップショット（`Empty` 提供） |
 | **`LibraryStatsSnapshot` / `LibraryStatsSummary`** | `AudioEffector.Domain.ReadModels` | 対象期間の KPI サマリ・TOP N ランキング（`RankedTrackStat` / `RankedArtistStat` / `RankedAlbumStat`）・推移（`ListeningTrendPoint`）・聴取傾向（`ListeningHabitDistribution` / `ListeningHabitBucket`）を束ねる不変集計モデル |
 
-### 3.3 永続化分離 ([IListeningStatsRepository.cs](../../AudioEffector.Domain/Repositories/IListeningStatsRepository.cs))
+### 3.3 永続化分離 ([IListeningStatsRepository.cs](../../../AudioEffector.Domain/Repositories/IListeningStatsRepository.cs))
 - 永続化は `IListeningStatsRepository`（および `IRecentTrackRepository`）を実装する Infrastructure 層 `JsonListeningStatsRepository` が `ListeningStats.json` へ一元保存する（`SchemaVersion` やファイル丸ごとコンテナは内部 DTO / ストアへ隔離済み）。
 
 ## 4. アクション（操作）定義
 
 | アクション名 | 動詞 | トリガー / 操作 | 影響・結果 | 状態 | 関連コマンド / 実装 |
 | :--- | :--- | :--- | :--- | :---: | :--- |
-| **再生完了の自動記録** | Record Playback | `IAudioService.TrackPlaybackEnded` 発火時 | `TrackListeningStat` の累計更新および `TrackPlayRecord` の追記・永続化 | 実装済み | `ListeningStatsApplicationService.RecordPlaybackCompleted` ([ListeningStatsApplicationService.cs](../../AudioEffector.Application/ApplicationServices/ListeningStatsApplicationService.cs)) |
+| **再生完了の自動記録** | Record Playback | `IAudioService.TrackPlaybackEnded` 発火時 | `TrackListeningStat` の累計更新および `TrackPlayRecord` の追記・永続化 | 実装済み | `ListeningStatsApplicationService.RecordPlaybackCompleted` ([ListeningStatsApplicationService.cs](../../../AudioEffector.Application/ApplicationServices/ListeningStatsApplicationService.cs)) |
 | **最近再生した曲の記録・除外・クリア** | Manage Recent | 楽曲再生開始、または `RecentView.xaml` の除外／全クリア操作 | `RecentPlayedAt` の更新・解除（累計統計と `TrackPlayRecord` は保全） | 実装済み | `RecordRecentTrackAsync`, `RemoveRecentTrackAsync`, `ClearRecentTracksAsync` |
-| **期間別ライブラリ統計の集計・閲覧** | View Library Stats | サイドバー「統計」選択、期間フィルタ／任意期間指定 | 対象期間の KPI・ランキング・推移・聴取傾向を集計表示 | 実装済み | `LibraryStatsApplicationService.GetStats(LibraryStatsQuery)` ([LibraryStatsApplicationService.cs](../../AudioEffector.Application/ApplicationServices/LibraryStatsApplicationService.cs)) |
+| **期間別ライブラリ統計の集計・閲覧** | View Library Stats | サイドバー「統計」選択、期間フィルタ／任意期間指定 | 対象期間の KPI・ランキング・推移・聴取傾向を集計表示 | 実装済み | `LibraryStatsApplicationService.GetStats(LibraryStatsQuery)` ([LibraryStatsApplicationService.cs](../../../AudioEffector.Application/ApplicationServices/LibraryStatsApplicationService.cs)) |
 | **よく聴く曲ランキング表示** | View Top Tracks | ダッシュボード／アルバム統計表示 | 全体またはアルバム内の再生回数 TOP N を抽出 | 実装済み | `GetTopPlayedTracks`, `GetTopPlayedTracksForAlbum` |
 | **リスニング統計の全件リセット** | Reset All Stats | 統計画面または設定画面のリセット操作（確認ダイアログ付き） | 累計統計および再生履歴記録を全消去し `StatsReset` を通知 | 実装済み | `ListeningStatsApplicationService.ResetAllStats` |
 
 ## 5. 関連仕様書
-- [リスニング統計ダッシュボード（機能仕様）](../機能仕様/リスニング統計ダッシュボード.md) / [詳細設計](../詳細設計/リスニング統計ダッシュボード.md)
-- [ライブラリ全体リスニング統計（機能仕様）](../機能仕様/ライブラリ全体リスニング統計.md) / [詳細設計](../詳細設計/ライブラリ全体リスニング統計.md)
+- [リスニング統計ダッシュボード（機能仕様）](../機能仕様/リスニング統計ダッシュボード.md) / [詳細設計](../../詳細設計/機能別/リスニング統計ダッシュボード.md)
+- [ライブラリ全体リスニング統計（機能仕様）](../機能仕様/ライブラリ全体リスニング統計.md) / [詳細設計](../../詳細設計/機能別/ライブラリ全体リスニング統計.md)
 - [09. リスニング統計・ライブラリ全体統計（ユースケース）](../ユースケース/09_リスニング統計・ライブラリ全体統計.md)

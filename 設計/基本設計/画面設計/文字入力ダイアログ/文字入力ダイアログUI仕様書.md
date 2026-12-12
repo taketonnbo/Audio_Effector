@@ -85,12 +85,12 @@
 
 ## 8. 関連Issue・仕様書
 
-- [InputBox.xaml](../../../AudioEffector/Presentation/Views/InputBox.xaml)
-- [コードビハインド](../../../AudioEffector/Presentation/Views/InputBox.xaml.cs)
+- [InputBox.xaml](../../../../AudioEffector/Presentation/Views/InputBox.xaml)
+- [コードビハインド](../../../../AudioEffector/Presentation/Views/InputBox.xaml.cs)
 - [ユースケース](../../ユースケース/03_プレイリスト管理.md)
 - [主要オブジェクト一覧](../../主要オブジェクト/index.md)
 - [デザイントークン](../../デザインシステム/01_デザイントークン仕様書.md)・[共通コントロール](../../デザインシステム/02_共通コントロールスタイル仕様書.md)
-- [プレゼンテーション層詳細設計書](../../詳細設計/アーキテクチャ/プレゼンテーション層詳細設計書.md)
+- [プレゼンテーション層詳細設計書](../../../詳細設計/アーキテクチャ/プレゼンテーション層詳細設計書.md)
 - [ショートカット入力UI仕様書](../ショートカット入力/ショートカット入力UI仕様書.md)（`ShortcutInputBox` の警告インライン表示化に伴う文字入力ダイアログ影響なし確認、#715）
 - 関連Issue: [#710](https://github.com/taketonnbo/Audio_Effector/issues/710), [#725](https://github.com/taketonnbo/Audio_Effector/issues/725)
 - テーマトークン同期（#746）: `InputBox.xaml` のバリデーションエラー枠線・文言色を `DangerBrush` へ統一。

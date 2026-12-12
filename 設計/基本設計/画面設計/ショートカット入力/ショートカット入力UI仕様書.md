@@ -79,12 +79,12 @@
 
 ## 8. 関連Issue・仕様書
 
-- [ShortcutInputBox.xaml](../../../AudioEffector/Presentation/Views/ShortcutInputBox.xaml)
+- [ShortcutInputBox.xaml](../../../../AudioEffector/Presentation/Views/ShortcutInputBox.xaml)
 - [ユースケース](../../ユースケース/06_設定・カスタマイズ.md)
 - [主要オブジェクト一覧](../../主要オブジェクト/index.md)
 - [デザイントークン](../../デザインシステム/01_デザイントークン仕様書.md)・[共通コントロール](../../デザインシステム/02_共通コントロールスタイル仕様書.md)
 - [設定UI仕様書](../設定/設定UI仕様書.md)
-- [コードビハインド](../../../AudioEffector/Presentation/Views/ShortcutInputBox.xaml.cs)
+- [コードビハインド](../../../../AudioEffector/Presentation/Views/ShortcutInputBox.xaml.cs)
 - [文字入力ダイアログUI仕様書](../文字入力ダイアログ/文字入力ダイアログUI仕様書.md)（`InputBox` の刷新・`IDialogService` 統合に伴う `ShortcutInputBox` への影響なし確認、#725）
 - テーマトークン同期（#746）: `ShortcutInputBox.xaml` の重複・競合警告前景色を `WarningBrush` へ統一。
 - 共通スタイル同期（#750）: `InputBox.xaml` のダイアログアクションボタンを `PrimaryButtonStyle` / `SecondaryButtonStyle` へ統一。

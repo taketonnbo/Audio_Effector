@@ -52,8 +52,8 @@
 
 ## 8. 関連Issue・仕様書
 
-- [ScrollBarResources.xaml](../../../AudioEffector/Presentation/Themes/ScrollBarResources.xaml)
-- [DarkTheme.xaml](../../../AudioEffector/Presentation/Themes/DarkTheme.xaml) / [LightTheme.xaml](../../../AudioEffector/Presentation/Themes/LightTheme.xaml) / [App.xaml](../../../AudioEffector/App.xaml)
-- [スクロールバー詳細設計書](../../詳細設計/スクロールバー.md)
+- [ScrollBarResources.xaml](../../../../AudioEffector/Presentation/Themes/ScrollBarResources.xaml)
+- [DarkTheme.xaml](../../../../AudioEffector/Presentation/Themes/DarkTheme.xaml) / [LightTheme.xaml](../../../../AudioEffector/Presentation/Themes/LightTheme.xaml) / [App.xaml](../../../../AudioEffector/App.xaml)
+- [スクロールバー詳細設計書](../../../詳細設計/機能別/スクロールバー.md)
 - [デザイントークン](../../デザインシステム/01_デザイントークン仕様書.md)・[共通コントロール](../../デザインシステム/02_共通コントロールスタイル仕様書.md)
 - 関連Issue: [#180](https://github.com/taketonnbo/Audio_Effector/issues/180)

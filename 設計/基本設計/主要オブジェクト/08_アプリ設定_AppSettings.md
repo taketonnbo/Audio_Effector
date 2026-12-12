@@ -23,17 +23,17 @@
 | **`SystemAppSettings`** | Application (`AudioEffector.Application.Settings`) | `settings.json`（`SettingsFileDto` 経由） | システム運用設定（`DataDirectoryPath`, `LogLevel`, `LogDirectoryPath`, `AutoStart`, `StartMinimized`, `McpDefaultLaunchMode`） |
 | **`UiSettings`** | Presentation (`AudioEffector.Presentation.Settings`) | `ui_settings.json`（初回自動移行対応） | UI・外観設定（テーマ、レイアウト、グリッドサイズ、タブ背景、ショートカット、スペクトラム表示等） |
 
-### 3.1 `AppSettings` 構成要素 ([AppSettings.cs](../../AudioEffector.Domain/Entities/AppSettings.cs))
+### 3.1 `AppSettings` 構成要素 ([AppSettings.cs](../../../AudioEffector.Domain/Entities/AppSettings.cs))
 
 `AppSettings` は `sealed record` であり、`AppSettings.Default` 共有インスタンスと各関心事別 VO の置換／変換更新 API（`WithPlayback`, `WithEqualizer`, `WithLibrary`, `WithDeviceTransfer`, `WithLrcGeneration`）を提供します。
 
 | プロパティ名 | 型（不変 `sealed record`） | 主な保持設定・不変条件 | 定義ファイル |
 | :--- | :--- | :--- | :--- |
-| **Playback** | `AudioPlaybackSettings` | `Volume`（`Volume` VO、NaN/Infinity 時 `1.0`）、`SampleRate`（既定 `44100`）、`AudioBufferSizeMs`（既定 `100`）、`AudioOutputMode`（`WasapiShared` / `WasapiExclusive` / `WaveOut`）、`FollowSourceSampleRate`、`DsdOutputMode`（`PcmConversion` / `DoP`）、`EnableNormalize`、`AutoPlayNextAlbum`、`ShuffleSettings` | [AudioPlaybackSettings.cs](../../AudioEffector.Domain/ValueObjects/AudioPlaybackSettings.cs) |
-| **Equalizer** | `EqualizerSettings` | `IsEqualizerEnabled`、`LastUsedEffectPreset`、`PreampGain`（`Gain` VO、`-12.0`〜`+12.0 dB` クランプ）、`EnableAutoGain`、`EnableLimiter`、`EnableAutoSwitch`、読み取り専用マッピング辞書（`DevicePresetMappings`, `TagPresetMappings`, `GenrePresetMappings`、大文字小文字非区別・空白エントリ除去） | [EqualizerSettings.cs](../../AudioEffector.Domain/ValueObjects/EqualizerSettings.cs) |
-| **Library** | `LibrarySettings` | `LastLibraryPath`（`FolderPath?`）、`QuickAccessFolders`（`IReadOnlyList<QuickAccessFolderEntry>`、パス重複排除・空名時フォルダ名補完）、`RecentScannedFolders`（`IReadOnlyList<RecentScannedFolderEntry>`、上限 `MaxRecentScannedFolders = 10` 件）、`DetectMetadataChangesOnRescan` | [LibrarySettings.cs](../../AudioEffector.Domain/ValueObjects/LibrarySettings.cs) |
-| **DeviceTransfer** | `DeviceTransferSettings` | `ConvertMp4ToM4a`、`ConvertFlacToMp3`、`TransferManualLrcFiles`、`TransferTextAlignedLrcFiles`、`TransferTranscribedLrcFiles`、`DeviceDefaultTransferFolders`（`IReadOnlyDictionary<string, string>`、大文字小文字非区別、`WithDeviceDefaultTransferFolder` で追加・更新・削除） | [DeviceTransferSettings.cs](../../AudioEffector.Domain/ValueObjects/DeviceTransferSettings.cs) |
-| **LrcGeneration** | `LrcGenerationSettings` | `HasAcceptedCopyrightGuideline`、`DefaultOffsetSeconds`（`-10.0`〜`+10.0` 秒クランプ・小数第 2 位丸め・NaN/Infinity 時 `0.0`） | [LrcGenerationSettings.cs](../../AudioEffector.Domain/ValueObjects/LrcGenerationSettings.cs) |
+| **Playback** | `AudioPlaybackSettings` | `Volume`（`Volume` VO、NaN/Infinity 時 `1.0`）、`SampleRate`（既定 `44100`）、`AudioBufferSizeMs`（既定 `100`）、`AudioOutputMode`（`WasapiShared` / `WasapiExclusive` / `WaveOut`）、`FollowSourceSampleRate`、`DsdOutputMode`（`PcmConversion` / `DoP`）、`EnableNormalize`、`AutoPlayNextAlbum`、`ShuffleSettings` | [AudioPlaybackSettings.cs](../../../AudioEffector.Domain/ValueObjects/AudioPlaybackSettings.cs) |
+| **Equalizer** | `EqualizerSettings` | `IsEqualizerEnabled`、`LastUsedEffectPreset`、`PreampGain`（`Gain` VO、`-12.0`〜`+12.0 dB` クランプ）、`EnableAutoGain`、`EnableLimiter`、`EnableAutoSwitch`、読み取り専用マッピング辞書（`DevicePresetMappings`, `TagPresetMappings`, `GenrePresetMappings`、大文字小文字非区別・空白エントリ除去） | [EqualizerSettings.cs](../../../AudioEffector.Domain/ValueObjects/EqualizerSettings.cs) |
+| **Library** | `LibrarySettings` | `LastLibraryPath`（`FolderPath?`）、`QuickAccessFolders`（`IReadOnlyList<QuickAccessFolderEntry>`、パス重複排除・空名時フォルダ名補完）、`RecentScannedFolders`（`IReadOnlyList<RecentScannedFolderEntry>`、上限 `MaxRecentScannedFolders = 10` 件）、`DetectMetadataChangesOnRescan` | [LibrarySettings.cs](../../../AudioEffector.Domain/ValueObjects/LibrarySettings.cs) |
+| **DeviceTransfer** | `DeviceTransferSettings` | `ConvertMp4ToM4a`、`ConvertFlacToMp3`、`TransferManualLrcFiles`、`TransferTextAlignedLrcFiles`、`TransferTranscribedLrcFiles`、`DeviceDefaultTransferFolders`（`IReadOnlyDictionary<string, string>`、大文字小文字非区別、`WithDeviceDefaultTransferFolder` で追加・更新・削除） | [DeviceTransferSettings.cs](../../../AudioEffector.Domain/ValueObjects/DeviceTransferSettings.cs) |
+| **LrcGeneration** | `LrcGenerationSettings` | `HasAcceptedCopyrightGuideline`、`DefaultOffsetSeconds`（`-10.0`〜`+10.0` 秒クランプ・小数第 2 位丸め・NaN/Infinity 時 `0.0`） | [LrcGenerationSettings.cs](../../../AudioEffector.Domain/ValueObjects/LrcGenerationSettings.cs) |
 
 ### 3.2 永続化・後方互換契約
 - `SettingsApplicationService`（`ISettingsService`）が `SettingsFileDto` / `SettingsFileDocument` を介して既存フラット JSON 形式の `settings.json` との相互変換を行い、`AppSettings` と `SystemAppSettings` を相互非干渉で更新する。
@@ -43,11 +43,11 @@
 
 | アクション名 | 動詞 | トリガー / 操作 | 影響・結果 | 状態 | 関連コマンド / 実装 |
 | :--- | :--- | :--- | :--- | :---: | :--- |
-| **ドメイン設定の読み込み・保存** | Load / Save | アプリ起動時、設定画面の変更操作 | `settings.json` から `AppSettings` を復元・原子的保存 | 実装済み | `SettingsApplicationService.LoadSettingsAsync` / `SaveSettingsAsync` / `UpdateSettingsAsync` ([SettingsApplicationService.cs](../../AudioEffector.Application/ApplicationServices/SettingsApplicationService.cs)) |
+| **ドメイン設定の読み込み・保存** | Load / Save | アプリ起動時、設定画面の変更操作 | `settings.json` から `AppSettings` を復元・原子的保存 | 実装済み | `SettingsApplicationService.LoadSettingsAsync` / `SaveSettingsAsync` / `UpdateSettingsAsync` ([SettingsApplicationService.cs](../../../AudioEffector.Application/ApplicationServices/SettingsApplicationService.cs)) |
 | **システム運用設定の読み込み・保存** | Manage System | 設定画面のログ・自動起動・MCP・データ保存先設定 | `SystemAppSettings` を独立更新し、ドメイン設定へ干渉せず永続化 | 実装済み | `LoadSystemSettingsAsync` / `SaveSystemSettingsAsync` / `UpdateSystemSettingsAsync` |
-| **データ保存先ディレクトリ変更・移行** | Migrate Data Dir | 設定画面「データ保存先変更」操作 | `IDataDirectoryMigrationService.ChangeDataDirectoryAsync` により既存データ移行（`None` / `Copy` / `Move`）と `SystemAppSettings.DataDirectoryPath` 更新 | 実装済み | [DataDirectoryMigrationService.cs](../../AudioEffector.Application/ApplicationServices/DataDirectoryMigrationService.cs) |
+| **データ保存先ディレクトリ変更・移行** | Migrate Data Dir | 設定画面「データ保存先変更」操作 | `IDataDirectoryMigrationService.ChangeDataDirectoryAsync` により既存データ移行（`None` / `Copy` / `Move`）と `SystemAppSettings.DataDirectoryPath` 更新 | 実装済み | [DataDirectoryMigrationService.cs](../../../AudioEffector.Application/ApplicationServices/DataDirectoryMigrationService.cs) |
 
 ## 5. 関連仕様書
 - [設定UI仕様書](../画面設計/設定/設定UI仕様書.md)
 - [06. 設定・カスタマイズ（ユースケース）](../ユースケース/06_設定・カスタマイズ.md)
-- [ドメイン層詳細設計書](../詳細設計/アーキテクチャ/ドメイン層詳細設計書.md) / [アプリケーション層詳細設計書](../詳細設計/アーキテクチャ/アプリケーション層詳細設計書.md)
+- [ドメイン層詳細設計書](../../詳細設計/アーキテクチャ/ドメイン層詳細設計書.md) / [アプリケーション層詳細設計書](../../詳細設計/アーキテクチャ/アプリケーション層詳細設計書.md)

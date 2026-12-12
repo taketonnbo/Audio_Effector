@@ -19,7 +19,7 @@
 
 ## 3. 属性（プロパティ）定義
 
-### 3.1 Domain 属性 ([EqualizerPreset.cs](../../AudioEffector.Domain/Entities/EqualizerPreset.cs))
+### 3.1 Domain 属性 ([EqualizerPreset.cs](../../../AudioEffector.Domain/Entities/EqualizerPreset.cs))
 
 | プロパティ名 | 型 | 説明 | 表示箇所 |
 | :--- | :--- | :--- | :---: |
@@ -31,7 +31,7 @@
 
 ### 3.2 ドメイン不変条件・組み込みプリセット仕様
 - **識別子・バンド不変条件**: `EqualizerPresetId` に空 GUID（`Guid.Empty`）を指定することは禁止（`ArgumentException`）。`Bands` は最低 1 バンド必須、`Rename` は空・空白のみの名称を禁止する。
-- **ゲイン値範囲の使い分け**: ドメイン値オブジェクト `Gain`（[Gain.cs](../../AudioEffector.Domain/ValueObjects/Gain.cs)）の許容範囲は `-12.0dB`〜`+12.0dB`（範囲外はクランプ）。一方、`EqualizerView.xaml` の各バンドスライダー操作範囲は `-10dB`〜`+10dB`、Preamp スライダーは `-12dB`〜`+12dB` として提供する。
+- **ゲイン値範囲の使い分け**: ドメイン値オブジェクト `Gain`（[Gain.cs](../../../AudioEffector.Domain/ValueObjects/Gain.cs)）の許容範囲は `-12.0dB`〜`+12.0dB`（範囲外はクランプ）。一方、`EqualizerView.xaml` の各バンドスライダー操作範囲は `-10dB`〜`+10dB`、Preamp スライダーは `-12dB`〜`+12dB` として提供する。
 - **標準 10 バンド中心周波数**: `STANDARD_10_BAND_FREQUENCIES`（`31.25`, `62.5`, `125`, `250`, `500`, `1000`, `2000`, `4000`, `8000`, `16000` Hz）。
 - **組み込み 9 プリセット**: `EqualizerApplicationService.GetPresetsAsync` が固定 GUID を持つ 9 種の標準プリセット（`IsCustom = false`、削除不可）を提供する。
 
@@ -39,8 +39,8 @@
 
 | アクション名 | 動詞 | トリガー / 操作 | 影響・結果 | 状態 | 関連コマンド / 実装 |
 | :--- | :--- | :--- | :--- | :---: | :--- |
-| **プリセット選択** | Apply | プリセットコンボボックスから項目選択 | DSPエンジンへの10バンドゲイン即時適用と `AppSettings.Equalizer.LastUsedEffectPreset` への保存 | 実装済み | `SelectedPreset` セッター / `SelectPresetCommand` ([EqualizerViewModel.cs](../../AudioEffector/Presentation/ViewModels/EqualizerViewModel.cs)) |
-| **ゲイン調整・個別リセット** | Adjust / Reset Band | `Sliders` タブの縦型スライダーまたは `Frequency Curve` タブのカーブノード操作、バンド領域のダブルクリック | 指定周波数のゲインをリアルタイム変更。ダブルクリックで対象バンドを `0.0 dB` へリセット | 実装済み | `BandViewModel.Gain`, `BandViewModel.ResetGainCommand` ([BandViewModel.cs](../../AudioEffector/Presentation/ViewModels/BandViewModel.cs)) |
+| **プリセット選択** | Apply | プリセットコンボボックスから項目選択 | DSPエンジンへの10バンドゲイン即時適用と `AppSettings.Equalizer.LastUsedEffectPreset` への保存 | 実装済み | `SelectedPreset` セッター / `SelectPresetCommand` ([EqualizerViewModel.cs](../../../AudioEffector/Presentation/ViewModels/EqualizerViewModel.cs)) |
+| **ゲイン調整・個別リセット** | Adjust / Reset Band | `Sliders` タブの縦型スライダーまたは `Frequency Curve` タブのカーブノード操作、バンド領域のダブルクリック | 指定周波数のゲインをリアルタイム変更。ダブルクリックで対象バンドを `0.0 dB` へリセット | 実装済み | `BandViewModel.Gain`, `BandViewModel.ResetGainCommand` ([BandViewModel.cs](../../../AudioEffector/Presentation/ViewModels/BandViewModel.cs)) |
 | **表示タブ切替** | Switch Tab | `Sliders` / `Frequency Curve` タブボタン押下 | スライダー編集と周波数カーブ編集を切り替え | 実装済み | `SelectTabCommand` |
 | **EQ バイパス切替** | Toggle Bypass | Bypass トグルボタン押下 | EQ 処理の有効/バイパスを即時切替（`EQ ON` / `BYPASS`） | 実装済み | `ToggleBypassCommand` |
 | **A/B スロット比較・コピー** | Compare / Copy Slot | スロット `A` / `B` 切替ボタン、コピーボタン押下 | 2 系統の EQ 設定を瞬時に聞き比べ、片方から他方へ設定をコピー | 実装済み | `SelectSlotCommand`, `CopySlotCommand` |

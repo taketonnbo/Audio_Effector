@@ -113,10 +113,9 @@
 
 ## 8. 関連Issue・仕様書
 
-- [ArtistsView.xaml](../../../AudioEffector/Presentation/Views/ArtistsView.xaml) / [ArtistsViewModel.cs](../../../AudioEffector/Presentation/ViewModels/ArtistsViewModel.cs)
+- [ArtistsView.xaml](../../../../AudioEffector/Presentation/Views/ArtistsView.xaml) / [ArtistsViewModel.cs](../../../../AudioEffector/Presentation/ViewModels/ArtistsViewModel.cs)
 - [主要オブジェクト仕様: 楽曲 (`Track`)](../../主要オブジェクト/01_楽曲_Track.md)
 - [主要オブジェクト仕様: アルバム (`Album`)](../../主要オブジェクト/02_アルバム_Album.md)
-- [インタラクション標準化ガイドライン](../../主要オブジェクト/インタラクション標準化ガイドライン.md)
 - [ユースケース: 楽曲ライブラリ管理](../../ユースケース/02_楽曲ライブラリ管理.md)
 - [デザイントークン仕様書](../../デザインシステム/01_デザイントークン仕様書.md)
 - [共通コントロールスタイル仕様書](../../デザインシステム/02_共通コントロールスタイル仕様書.md)

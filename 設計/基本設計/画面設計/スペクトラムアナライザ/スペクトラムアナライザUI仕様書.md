@@ -42,7 +42,7 @@
 
 ## 4. デザイントークンの適用
 
-スペクトラムアナライザは、**テーマ連動する外殻 UI（ヘッダーバー・クイック設定ポップアップ）**に標準テーマトークンを、**テーマ非追従の暗色計器コンソール（展開パネル内の計測器・警告バッジ）**に専用リソース辞書 [`SpectrumAnalyzerResources.xaml`](../../../AudioEffector/Presentation/Themes/SpectrumAnalyzerResources.xaml) を適用します。
+スペクトラムアナライザは、**テーマ連動する外殻 UI（ヘッダーバー・クイック設定ポップアップ）**に標準テーマトークンを、**テーマ非追従の暗色計器コンソール（展開パネル内の計測器・警告バッジ）**に専用リソース辞書 [`SpectrumAnalyzerResources.xaml`](../../../../AudioEffector/Presentation/Themes/SpectrumAnalyzerResources.xaml) を適用します。
 
 ### 4.1 テーマ連動トークン（ヘッダーバー・クイック設定ポップアップ）
 
@@ -57,7 +57,7 @@
 
 ### 4.2 計器専用固定トークン（`SpectrumAnalyzerResources.xaml`）
 
-暗色計器コンソール内の計測視認性を Dark / Light 両テーマで一定に保つため、`SpectrumAnalyzerDrawerView.xaml` および `App.xaml` にマージした [`SpectrumAnalyzerResources.xaml`](../../../AudioEffector/Presentation/Themes/SpectrumAnalyzerResources.xaml) から全 30 ペア（Color / Brush）の専用トークンを参照します（全件定義は [01_デザイントークン仕様書.md](../../デザインシステム/01_デザイントークン仕様書.md) 2.3 節を参照）。
+暗色計器コンソール内の計測視認性を Dark / Light 両テーマで一定に保つため、`SpectrumAnalyzerDrawerView.xaml` および `App.xaml` にマージした [`SpectrumAnalyzerResources.xaml`](../../../../AudioEffector/Presentation/Themes/SpectrumAnalyzerResources.xaml) から全 30 ペア（Color / Brush）の専用トークンを参照します（全件定義は [01_デザイントークン仕様書.md](../../デザインシステム/01_デザイントークン仕様書.md) 2.3 節を参照）。
 
 | 代表トークン名 | カラー見本 (Preview) | 固定 Hex | 用途 |
 | :--- | :---: | :--- | :--- |
@@ -85,16 +85,16 @@
 
 ## 7. パフォーマンス最適化要件
 
-64本の固定要素であるためコレクションのUI仮想化は対象外。FFT更新は `SpectrumAnalyzerViewModel` で約30fps（`1000 / 30 ms`）にスロットリングし、非表示・停止・最小化時は解析を完全休止する。中央描画は `SpectrumCanvasControl` による単一要素 `OnRender` 描画とし、事前確保配列・DPI別キャッシュ済み `FormattedText`・フリーズ済み `Pen`/`Brush`・`WriteableBitmap` 行シフトを用いて 30fps 更新時のレイアウト再計算および GC 発生を極小化するとともに、`DropShadowEffect` や `VisualBrush`（水面反射）は一切使用しない（詳細: [02_WPF仮想化・レンダリング軽量化.md](../../詳細設計/速度改善/02_WPF仮想化・レンダリング軽量化.md)）。
+64本の固定要素であるためコレクションのUI仮想化は対象外。FFT更新は `SpectrumAnalyzerViewModel` で約30fps（`1000 / 30 ms`）にスロットリングし、非表示・停止・最小化時は解析を完全休止する。中央描画は `SpectrumCanvasControl` による単一要素 `OnRender` 描画とし、事前確保配列・DPI別キャッシュ済み `FormattedText`・フリーズ済み `Pen`/`Brush`・`WriteableBitmap` 行シフトを用いて 30fps 更新時のレイアウト再計算および GC 発生を極小化するとともに、`DropShadowEffect` や `VisualBrush`（水面反射）は一切使用しない（詳細: [02_WPF仮想化・レンダリング軽量化.md](../../../詳細設計/非機能設計/02_WPF仮想化・レンダリング軽量化.md)）。
 
 ## 8. 関連Issue・仕様書
 
-- [SpectrumAnalyzerDrawerView.xaml](../../../AudioEffector/Presentation/Views/SpectrumAnalyzerDrawerView.xaml)
-- [SpectrumAnalyzerResources.xaml](../../../AudioEffector/Presentation/Themes/SpectrumAnalyzerResources.xaml)
-- [MainWindow.xaml](../../../AudioEffector/Presentation/Views/MainWindow.xaml)
+- [SpectrumAnalyzerDrawerView.xaml](../../../../AudioEffector/Presentation/Views/SpectrumAnalyzerDrawerView.xaml)
+- [SpectrumAnalyzerResources.xaml](../../../../AudioEffector/Presentation/Themes/SpectrumAnalyzerResources.xaml)
+- [MainWindow.xaml](../../../../AudioEffector/Presentation/Views/MainWindow.xaml)
 - [ユースケース](../../ユースケース/01_楽曲再生・再生制御.md)
 - [主要オブジェクト一覧](../../主要オブジェクト/index.md)
 - [デザイントークン](../../デザインシステム/01_デザイントークン仕様書.md)・[共通コントロール](../../デザインシステム/02_共通コントロールスタイル仕様書.md)
-- [コードビハインド](../../../AudioEffector/Presentation/Views/MainWindow.xaml.cs)
-- [MainViewModel](../../../AudioEffector/Presentation/ViewModels/MainViewModel.cs) / [SpectrumAnalyzerViewModel](../../../AudioEffector/Presentation/ViewModels/SpectrumAnalyzerViewModel.cs)
+- [コードビハインド](../../../../AudioEffector/Presentation/Views/MainWindow.xaml.cs)
+- [MainViewModel](../../../../AudioEffector/Presentation/ViewModels/MainViewModel.cs) / [SpectrumAnalyzerViewModel](../../../../AudioEffector/Presentation/ViewModels/SpectrumAnalyzerViewModel.cs)
 - 関連Issue（設計経緯）: [#51](https://github.com/taketonnbo/Audio_Effector/issues/51)、[#87](https://github.com/taketonnbo/Audio_Effector/issues/87)、[#664](https://github.com/taketonnbo/Audio_Effector/issues/664)（メインタブ共通背景レイヤーの下部連動・リアルタイム `BlurEffect` 撤去・背景不透明度スライダー追加）、[#746](https://github.com/taketonnbo/Audio_Effector/issues/746)（計器専用リソース辞書 `SpectrumAnalyzerResources.xaml` への分離）、[#748](https://github.com/taketonnbo/Audio_Effector/issues/748)（デザイントークン仕様書および UI 仕様書の同期）、[#774](https://github.com/taketonnbo/Audio_Effector/issues/774)（`SpectrumAnalyzerViewModel` への責務分離）、[#815](https://github.com/taketonnbo/Audio_Effector/issues/815)（スペクトラム表示設定の Presentation 層 `IUiSettingsService` / `UiSettings` 分離）

@@ -76,14 +76,14 @@
 
 ## 8. 関連Issue・仕様書
 
-- [MainWindow.xaml](../../../AudioEffector/Presentation/Views/MainWindow.xaml)
+- [MainWindow.xaml](../../../../AudioEffector/Presentation/Views/MainWindow.xaml)
 - [ユースケース](../../ユースケース/01_楽曲再生・再生制御.md)
 - [主要オブジェクト一覧](../../主要オブジェクト/index.md)
 - [デザイントークン](../../デザインシステム/01_デザイントークン仕様書.md)・[共通コントロール](../../デザインシステム/02_共通コントロールスタイル仕様書.md)
 - [右側アルバム情報表示サイズ切り替え機能UI仕様書](../右側アルバム情報表示サイズ切り替え機能/右側アルバム情報表示サイズ切り替え機能UI仕様書.md)
-- [リアルタイム音声コールバック軽量化 詳細設計書](../../詳細設計/速度改善/04_リアルタイム音声コールバック軽量化.md)
-- [コードビハインド](../../../AudioEffector/Presentation/Views/MainWindow.xaml.cs)
-- [MainViewModel](../../../AudioEffector/Presentation/ViewModels/MainViewModel.cs)（DSD `.dsf` / `.dff` 再生および埋め込みカバーアート表示対応、#542）
+- [リアルタイム音声コールバック軽量化 詳細設計書](../../../詳細設計/非機能設計/04_リアルタイム音声コールバック軽量化.md)
+- [コードビハインド](../../../../AudioEffector/Presentation/Views/MainWindow.xaml.cs)
+- [MainViewModel](../../../../AudioEffector/Presentation/ViewModels/MainViewModel.cs)（DSD `.dsf` / `.dff` 再生および埋め込みカバーアート表示対応、#542）
 - [再生キュースライドパネルUI仕様書](../再生キュースライドパネル/再生キュースライドパネルUI仕様書.md)（.NET 10 移行に伴う再生キュー D&D 互換対応、#622／「次に再生」「再生キューに追加」実行時の情報トースト通知追加、#714／再生キュー全クリア操作の破壊的確認ダイアログ追加、#724／未定義 `ControlBorderBrush` の `BorderBrush` 統一に伴う再生操作 UI 影響なし確認、#745）
 - [スペクトラムアナライザUI仕様書](../スペクトラムアナライザ/スペクトラムアナライザUI仕様書.md)（#774 にて `SpectrumAnalyzerViewModel` へ責務分離し、`PlayerControlViewModel` からは再生状態変化・トラック切替時のリセット通知のみを疎結合連携）
 - [ショートカット入力UI仕様書](../ショートカット入力/ショートカット入力UI仕様書.md)（`ShortcutInputBox` の重複・競合警告インライン表示化に伴う再生操作 UI 影響なし確認、#715）

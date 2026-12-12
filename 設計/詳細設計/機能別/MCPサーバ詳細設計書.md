@@ -7,9 +7,9 @@
 本設計書は Phase 1（#296: 基盤構築・`stdio` 実装）、Phase 2（#301: 機能別 Tools / Resources の段階的追加）、および Phase 3（HTTP トランスポート対応）のすべてにおける実装基準（Single Source of Truth）となります。
 
 上位・関連ドキュメントとして以下を参照します：
-- 機能仕様書: [MCPサーバ機能仕様書.md](../機能仕様/MCPサーバ機能仕様書.md)
-- アーキテクチャ全体設計書: [アーキテクチャ全体設計書.md](アーキテクチャ/アーキテクチャ全体設計書.md)
-- 各層詳細設計書: [ドメイン層](アーキテクチャ/ドメイン層詳細設計書.md) / [アプリケーション層](アーキテクチャ/アプリケーション層詳細設計書.md) / [インフラストラクチャ層](アーキテクチャ/インフラストラクチャ層詳細設計書.md) / [プレゼンテーション層](アーキテクチャ/プレゼンテーション層詳細設計書.md)
+- 機能仕様書: [MCPサーバ機能仕様書.md](../../基本設計/機能仕様/MCPサーバ機能仕様書.md)
+- アーキテクチャ全体設計書: [アーキテクチャ全体設計書.md](../アーキテクチャ/アーキテクチャ全体設計書.md)
+- 各層詳細設計書: [ドメイン層](../アーキテクチャ/ドメイン層詳細設計書.md) / [アプリケーション層](../アーキテクチャ/アプリケーション層詳細設計書.md) / [インフラストラクチャ層](../アーキテクチャ/インフラストラクチャ層詳細設計書.md) / [プレゼンテーション層](../アーキテクチャ/プレゼンテーション層詳細設計書.md)
 
 ---
 
@@ -54,7 +54,7 @@ flowchart TD
 | `AudioEffector.Tests` | Library | `net10.0-windows` | `true` | 上記 5 プロジェクト | 4 層＋MCP サーバの単体テスト・統合テスト（xUnit + Moq）。 |
 
 > **前提条件（サブ Issue #298 / #303 との整合）**:
-> 非 Presentation 層に残存していた WPF 直接依存 5 ファイル（`Track.cs`, `Album.cs`, `DeviceAlbum.cs`, `AppSettings.cs`, `AudioService.cs`）および Application → Infrastructure 直接参照 4 箇所は、すべてサブ Issue #298 の設計および Issue #303 のリファクタリングにて解消済みです（詳細は [アーキテクチャ全体設計書 第6章](アーキテクチャ/アーキテクチャ全体設計書.md) を参照）。Phase 1（#296）では既存の単一プロジェクトから上記 5 プロジェクトへの分割・移設をそのまま実施できます。
+> 非 Presentation 層に残存していた WPF 直接依存 5 ファイル（`Track.cs`, `Album.cs`, `DeviceAlbum.cs`, `AppSettings.cs`, `AudioService.cs`）および Application → Infrastructure 直接参照 4 箇所は、すべてサブ Issue #298 の設計および Issue #303 のリファクタリングにて解消済みです（詳細は [アーキテクチャ全体設計書 第6章](../アーキテクチャ/アーキテクチャ全体設計書.md) を参照）。Phase 1（#296）では既存の単一プロジェクトから上記 5 プロジェクトへの分割・移設をそのまま実施できます。
 
 ### 2.2 共通ビルド設定と `Directory.Build.props` 活用方針
 
@@ -1615,7 +1615,7 @@ Phase 1（#296）では、MCP 基盤・DI・リポジトリ疎通・エラーハ
 
 ## 6. テスト・品質保証方針
 
-[テスト方針書](テスト仕様/テスト方針書.md) に従い、`AudioEffector.Tests/McpServer/` 配下へテストを対称配置します。
+テスト方針（[.agents/rules/test_rules.md](../../../.agents/rules/test_rules.md) および GitHub Wiki「テスト仕様」）に従い、`AudioEffector.McpServer.Tests/` 配下へテストを対称配置します。
 
 1. **ツールハンドラ単体テスト（トランスポート非依存）**:
    - 各 `*Tools` クラスを直接インスタンス化し、依存する `ApplicationService` / `ITrackRepository` / `IPlaybackControlGateway` を Moq で差し替えてテストする。
@@ -1630,14 +1630,13 @@ Phase 1（#296）では、MCP 基盤・DI・リポジトリ疎通・エラーハ
 
 ## 7. 関連ドキュメント・Issue
 
-- **機能仕様書**: [MCPサーバ機能仕様書](../機能仕様/MCPサーバ機能仕様書.md)
+- **機能仕様書**: [MCPサーバ機能仕様書](../../基本設計/機能仕様/MCPサーバ機能仕様書.md)
 - **アーキテクチャ設計**:
-  - [アーキテクチャ全体設計書](アーキテクチャ/アーキテクチャ全体設計書.md)
-  - [ドメイン層詳細設計書](アーキテクチャ/ドメイン層詳細設計書.md)
-  - [アプリケーション層詳細設計書](アーキテクチャ/アプリケーション層詳細設計書.md)
-  - [インフラストラクチャ層詳細設計書](アーキテクチャ/インフラストラクチャ層詳細設計書.md)
-  - [プレゼンテーション層詳細設計書](アーキテクチャ/プレゼンテーション層詳細設計書.md)
-  - [テスト方針書](テスト仕様/テスト方針書.md)
+  - [アーキテクチャ全体設計書](../アーキテクチャ/アーキテクチャ全体設計書.md)
+  - [ドメイン層詳細設計書](../アーキテクチャ/ドメイン層詳細設計書.md)
+  - [アプリケーション層詳細設計書](../アーキテクチャ/アプリケーション層詳細設計書.md)
+  - [インフラストラクチャ層詳細設計書](../アーキテクチャ/インフラストラクチャ層詳細設計書.md)
+  - [プレゼンテーション層詳細設計書](../アーキテクチャ/プレゼンテーション層詳細設計書.md)
 - **関連 Issue**: [#294](https://github.com/taketonnbo/Audio_Effector/issues/294), [#295](https://github.com/taketonnbo/Audio_Effector/issues/295), [#296](https://github.com/taketonnbo/Audio_Effector/issues/296), [#298](https://github.com/taketonnbo/Audio_Effector/issues/298), [#301](https://github.com/taketonnbo/Audio_Effector/issues/301), [#303](https://github.com/taketonnbo/Audio_Effector/issues/303), [#305](https://github.com/taketonnbo/Audio_Effector/issues/305), [#306](https://github.com/taketonnbo/Audio_Effector/issues/306), [#308](https://github.com/taketonnbo/Audio_Effector/issues/308), [#309](https://github.com/taketonnbo/Audio_Effector/issues/309), [#310](https://github.com/taketonnbo/Audio_Effector/issues/310), [#311](https://github.com/taketonnbo/Audio_Effector/issues/311), [#316](https://github.com/taketonnbo/Audio_Effector/issues/316), [#328](https://github.com/taketonnbo/Audio_Effector/issues/328), [#329](https://github.com/taketonnbo/Audio_Effector/issues/329), [#330](https://github.com/taketonnbo/Audio_Effector/issues/330), [#331](https://github.com/taketonnbo/Audio_Effector/issues/331), [#333](https://github.com/taketonnbo/Audio_Effector/issues/333), [#334](https://github.com/taketonnbo/Audio_Effector/issues/334), [#335](https://github.com/taketonnbo/Audio_Effector/issues/335), [#336](https://github.com/taketonnbo/Audio_Effector/issues/336), [#337](https://github.com/taketonnbo/Audio_Effector/issues/337), [#637](https://github.com/taketonnbo/Audio_Effector/issues/637), [#638](https://github.com/taketonnbo/Audio_Effector/issues/638), [#639](https://github.com/taketonnbo/Audio_Effector/issues/639), [#640](https://github.com/taketonnbo/Audio_Effector/issues/640), [#641](https://github.com/taketonnbo/Audio_Effector/issues/641), [#642](https://github.com/taketonnbo/Audio_Effector/issues/642), [#814](https://github.com/taketonnbo/Audio_Effector/issues/814)（統計ドメインモデルからの `RatioPercent` 分離に伴い `StatsTools.BuildPeriodListeningStats` で 1 位対比比率を算出する形へ適合。DTO 出力仕様に変更なし）, [#818](https://github.com/taketonnbo/Audio_Effector/issues/818)（`Track.FilePath` の `AudioPath` 統一に伴う `IpcPlaybackControlGateway` / `StatsTools` の文字列抽出適合。IPC 契約・DTO 出力仕様に変更なし）
 
 - **エンティティ UI 関心事分離同期（#811）**: `Track.DurationString` 廃止に伴い、`PlaybackIpcCommandHandler`・`LibraryDtos`・`PlaybackDtos` で `Track.Duration` から直接フォーマットする形へ適合（IPC 契約・DTO 出力仕様に変更なし）。

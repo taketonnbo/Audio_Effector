@@ -72,17 +72,17 @@
 
 ## 7. パフォーマンス最適化要件
 
-PC側アルバム一覧 `ListBox` には `VirtualizingStackPanel.IsVirtualizing="True"` および `VirtualizationMode="Recycling"` を指定する（機器ディレクトリ一覧および展開トラック `ItemsControl` は標準描画）。また、`DeviceBrowserViewModel` は `Albums.CollectionChanged`（`BulkObservableCollection<T>` による `Reset` 含む）および選択状態変更時のサマリ再計算を `DispatcherPriority.Background` でコアレッシングし、`UpdateSelectionSummary()` はコレクション複製を排除した 1 パス走査で実行することで大量アルバム読み込み時の $O(A \times T)$ 重複集計を防止する（詳細: [03_UIスレッド・非同期制御・コレクション更新最適化.md](../../詳細設計/速度改善/03_UIスレッド・非同期制御・コレクション更新最適化.md)）。
+PC側アルバム一覧 `ListBox` には `VirtualizingStackPanel.IsVirtualizing="True"` および `VirtualizationMode="Recycling"` を指定する（機器ディレクトリ一覧および展開トラック `ItemsControl` は標準描画）。また、`DeviceBrowserViewModel` は `Albums.CollectionChanged`（`BulkObservableCollection<T>` による `Reset` 含む）および選択状態変更時のサマリ再計算を `DispatcherPriority.Background` でコアレッシングし、`UpdateSelectionSummary()` はコレクション複製を排除した 1 パス走査で実行することで大量アルバム読み込み時の $O(A \times T)$ 重複集計を防止する（詳細: [03_UIスレッド・非同期制御・コレクション更新最適化.md](../../../詳細設計/非機能設計/03_UIスレッド・非同期制御・コレクション更新最適化.md)）。
 
 ## 8. 関連Issue・仕様書
 
-- [DeviceSyncView.xaml](../../../AudioEffector/Presentation/Views/DeviceSyncView.xaml)
+- [DeviceSyncView.xaml](../../../../AudioEffector/Presentation/Views/DeviceSyncView.xaml)
 - [ユースケース](../../ユースケース/05_機器転送・同期.md)
 - [主要オブジェクト一覧](../../主要オブジェクト/index.md)
 - [デザイントークン](../../デザインシステム/01_デザイントークン仕様書.md)・[共通コントロール](../../デザインシステム/02_共通コントロールスタイル仕様書.md)
 - [機器ストレージ管理UI仕様書](../機器ストレージ管理/機器ストレージ管理UI仕様書.md)
-- [コードビハインド](../../../AudioEffector/Presentation/Views/DeviceSyncView.xaml.cs)
-- [DeviceBrowserViewModel](../../../AudioEffector/Presentation/ViewModels/DeviceBrowserViewModel.cs)（対応拡張子定義を `AudioPath.SupportedExtensions` へ一元化、#562）
+- [コードビハインド](../../../../AudioEffector/Presentation/Views/DeviceSyncView.xaml.cs)
+- [DeviceBrowserViewModel](../../../../AudioEffector/Presentation/ViewModels/DeviceBrowserViewModel.cs)（対応拡張子定義を `AudioPath.SupportedExtensions` へ一元化、#562）
 - テーマトークン同期（#746）: `DeviceSyncView.xaml` の ComboBox・GridSplitter・フォルダアイコン・容量不足警告・転送ボタン色直書きを `ControlBackgroundBrush` / `BorderBrush` / `HiResBadgeBrush` / `DangerBrush` / `NeonCyanBrush` / `InverseTextForegroundBrush` 等へ統一。
 - 共通スタイル同期（#749）: DeviceSyncView.xaml のエンプティ状態カード・進捗パネルへ SurfaceCardBorderStyle（角丸 8px 統一）を適用。
 - 共通スタイル同期（#750）: `DeviceSyncView.xaml` のインラインボタンを `PrimaryButtonStyle` / `SecondaryButtonStyle` へ統一。

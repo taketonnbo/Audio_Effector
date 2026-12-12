@@ -99,17 +99,17 @@
 
 カテゴリは6件の固定リスト。詳細はDataTriggerで選択カテゴリだけVisible、それ以外Collapsed。右側コンテンツ領域全体を単一の `ScrollViewer` でスクロールする構成とし、個別カテゴリ内の二重スクロールは設けない。プレビュー枠はリアルタイム `BlurEffect` を使用せず、`CacheMode="BitmapCache"` を設定した単一の `TabBackgroundPreviewImage` へ縮小オフスクリーン事前ブラー済み（長辺 `360px`）・`Freeze()` 済みキャッシュ画像を表示する（#579）。
 
-共通要件は[共通パフォーマンス設計方針](../../詳細設計/速度改善/00_共通パフォーマンス設計方針.md)に従う。多数の項目の標準指定は `IsVirtualizing=True / VirtualizationMode=Recycling / ScrollUnit=Pixel / CanContentScroll=True`。上記の個別構成と区別して適用範囲を判断する。
+共通要件は[共通パフォーマンス設計方針](../../../詳細設計/非機能設計/00_共通パフォーマンス設計方針.md)に従う。多数の項目の標準指定は `IsVirtualizing=True / VirtualizationMode=Recycling / ScrollUnit=Pixel / CanContentScroll=True`。上記の個別構成と区別して適用範囲を判断する。
 
 ## 8. 関連Issue・仕様書
 
-- [SettingsDialog.xaml](../../../AudioEffector/Presentation/Views/SettingsDialog.xaml)
+- [SettingsDialog.xaml](../../../../AudioEffector/Presentation/Views/SettingsDialog.xaml)
 - [ユースケース](../../ユースケース/06_設定・カスタマイズ.md)
 - [主要オブジェクト一覧](../../主要オブジェクト/index.md)
 - [デザイントークン](../../デザインシステム/01_デザイントークン仕様書.md)・[共通コントロール](../../デザインシステム/02_共通コントロールスタイル仕様書.md)
 - [ショートカット入力UI仕様書](../ショートカット入力/ショートカット入力UI仕様書.md)
-- [コードビハインド](../../../AudioEffector/Presentation/Views/SettingsDialog.xaml.cs)
-- [SettingsViewModel](../../../AudioEffector/Presentation/ViewModels/SettingsViewModel.cs)
+- [コードビハインド](../../../../AudioEffector/Presentation/Views/SettingsDialog.xaml.cs)
+- [SettingsViewModel](../../../../AudioEffector/Presentation/ViewModels/SettingsViewModel.cs)
 - [イコライザーUI仕様書](../イコライザー/イコライザーUI仕様書.md)（イコライザー自動切替ルール設定ダイアログ `EqualizerAutoSwitchSettingsDialog.xaml` は `AppSettings.Equalizer` へ統合永続化）
 - 共通スタイル同期（#750）: `SettingsDialog.xaml`（`SecondaryButtonStyle` / `DestructiveButtonStyle`）・`DataMigrationDialog.xaml`・`EqualizerAutoSwitchSettingsDialog.xaml` のインラインボタンを共通ボタンスタイルへ統一。
 - 共通スタイル同期（#751）: `SettingsDialog.xaml` の全 13 個の `ComboBox` を `NeonComboBoxStyle`、全 3 個の `TextBox` を `StandardTextBoxStyle` へ統一。

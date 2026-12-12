@@ -17,7 +17,7 @@
 
 ## 3. 属性（プロパティ）定義
 
-### 3.1 `LyricsDocument` 属性 ([LyricsDocument.cs](../../AudioEffector.Domain/ValueObjects/LyricsDocument.cs))
+### 3.1 `LyricsDocument` 属性 ([LyricsDocument.cs](../../../AudioEffector.Domain/ValueObjects/LyricsDocument.cs))
 
 | プロパティ名 | 型 | 説明 |
 | :--- | :--- | :--- |
@@ -29,7 +29,7 @@
 | **SourceType / SourcePath** | `LyricsSourceType` / `string?` | 歌詞取得元ソース種別（`None` / `LrcFile` / `EmbeddedTag`）および読み込み元ファイルパス |
 | **HasLines / HasVisibleLyrics** | `bool` | 歌詞行を 1 行以上持つか／間奏空行以外の表示可能テキスト行を 1 行以上持つか |
 
-### 3.2 `LyricLine` 属性 ([LyricLine.cs](../../AudioEffector.Domain/ValueObjects/LyricLine.cs))
+### 3.2 `LyricLine` 属性 ([LyricLine.cs](../../../AudioEffector.Domain/ValueObjects/LyricLine.cs))
 
 | プロパティ名 | 型 | 説明 |
 | :--- | :--- | :--- |
@@ -48,9 +48,9 @@
 
 | アクション名 | 動詞 | トリガー / 操作 | 影響・結果 | 状態 | 関連コマンド / 実装 |
 | :--- | :--- | :--- | :--- | :---: | :--- |
-| **歌詞の非同期読み込み・キャッシュ** | Load Lyrics | 楽曲再生開始・切替時 | 外部 `.lrc` 優先 → 埋め込み歌詞タグフォールバックで `LyricsDocument` を取得・LRU キャッシュ | 実装済み | `LyricsApplicationService.LoadForTrackAsync` ([LyricsApplicationService.cs](../../AudioEffector.Application/ApplicationServices/LyricsApplicationService.cs)) |
-| **同期行ハイライト・行クリックシーク** | Sync / Seek | 再生位置更新、または歌詞行クリック | `FindActiveLineRange` でアクティブ行を更新、クリック時は `GetSeekPosition` の位置へシーク | 実装済み | [LyricsViewModel.cs](../../AudioEffector/Presentation/ViewModels/LyricsViewModel.cs) |
-| **LRC 自動生成・保存** | Generate / Save | 歌詞画面／コンテキストメニューから LRC 生成ダイアログを起動 | テキスト強制アライメント（`LyricsForcedAligner`）または音声直接文字起こしで `LyricsDocument` を生成し `.lrc` 保存・キャッシュ即時無効化（`LyricsUpdatedEvent`） | 実装済み | `LrcGenerationApplicationService.GenerateLrcAsync` / `TranscribeAudioToLrcAsync` / `SaveLrcAsync` ([LrcGenerationApplicationService.cs](../../AudioEffector.Application/ApplicationServices/LrcGenerationApplicationService.cs)) |
+| **歌詞の非同期読み込み・キャッシュ** | Load Lyrics | 楽曲再生開始・切替時 | 外部 `.lrc` 優先 → 埋め込み歌詞タグフォールバックで `LyricsDocument` を取得・LRU キャッシュ | 実装済み | `LyricsApplicationService.LoadForTrackAsync` ([LyricsApplicationService.cs](../../../AudioEffector.Application/ApplicationServices/LyricsApplicationService.cs)) |
+| **同期行ハイライト・行クリックシーク** | Sync / Seek | 再生位置更新、または歌詞行クリック | `FindActiveLineRange` でアクティブ行を更新、クリック時は `GetSeekPosition` の位置へシーク | 実装済み | [LyricsViewModel.cs](../../../AudioEffector/Presentation/ViewModels/LyricsViewModel.cs) |
+| **LRC 自動生成・保存** | Generate / Save | 歌詞画面／コンテキストメニューから LRC 生成ダイアログを起動 | テキスト強制アライメント（`LyricsForcedAligner`）または音声直接文字起こしで `LyricsDocument` を生成し `.lrc` 保存・キャッシュ即時無効化（`LyricsUpdatedEvent`） | 実装済み | `LrcGenerationApplicationService.GenerateLrcAsync` / `TranscribeAudioToLrcAsync` / `SaveLrcAsync` ([LrcGenerationApplicationService.cs](../../../AudioEffector.Application/ApplicationServices/LrcGenerationApplicationService.cs)) |
 
 ## 5. 関連仕様書
 - [歌詞表示機能（機能仕様）](../機能仕様/歌詞表示機能.md) / [歌詞表示UI仕様書](../画面設計/歌詞表示/歌詞表示UI仕様書.md)

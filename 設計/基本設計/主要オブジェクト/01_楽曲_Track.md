@@ -26,7 +26,7 @@
 
 Domain 層の純粋なエンティティ属性（`Track`）と、Presentation 層の表示整形・UI 一時状態（`TrackItemViewModel` / `TrackDisplayFormatter`）を明確に分離しています。
 
-### 3.1 Domain 属性 ([Track.cs](../../AudioEffector.Domain/Entities/Track.cs))
+### 3.1 Domain 属性 ([Track.cs](../../../AudioEffector.Domain/Entities/Track.cs))
 
 | プロパティ名 | 型 | 説明 | コレクション表示 | シングル表示 |
 | :--- | :--- | :--- | :---: | :---: |
@@ -53,7 +53,7 @@ Domain 層の純粋なエンティティ属性（`Track`）と、Presentation �
 | **Tags** | `IReadOnlyList<TagName>` | 楽曲に付与されているカスタムタグ一覧（読み取り専用。操作は `AddTag` / `RemoveTag` / `HasTag` / `ReplaceTags` 経由で大文字・小文字非区別重複防止を保護し、永続化は `TrackTags.json` で独立管理） | ○ (タグチップ) | ○ |
 | **FileSizeBytes** | `long?` | 音声ファイルのサイズ（バイト、未取得時は `null`。アルバム合計容量表示・データサイズソート・プロパティ表示に利用。※スキャンキャッシュ差分検知用の `FileLastWriteTimeUtc` は Infrastructure 層 `ITrackScanCacheStore` へ分離） | - | ○ |
 
-### 3.2 Presentation 層の UI 状態・表示整形 ([TrackItemViewModel.cs](../../AudioEffector/Presentation/ViewModels/TrackItemViewModel.cs) / [TrackDisplayFormatter.cs](../../AudioEffector/Presentation/ViewModels/TrackDisplayFormatter.cs))
+### 3.2 Presentation 層の UI 状態・表示整形 ([TrackItemViewModel.cs](../../../AudioEffector/Presentation/ViewModels/TrackItemViewModel.cs) / [TrackDisplayFormatter.cs](../../../AudioEffector/Presentation/ViewModels/TrackDisplayFormatter.cs))
 
 | プロパティ名 | 型 | 説明 | コレクション表示 | シングル表示 |
 | :--- | :--- | :--- | :---: | :---: |
@@ -63,7 +63,7 @@ Domain 層の純粋なエンティティ属性（`Track`）と、Presentation �
 | **IsSelected** | `bool` | 機器転送選択モード等の選択状態（`IsOnDevice == true` の場合は選択不可） | ○ (CheckBox) | - |
 | **IsOnDevice** | `bool` | 接続先デバイスの指定フォルダ配下に既に存在するかどうか（`true` 遷移時は `IsSelected` を自動解除） | ○ (グレーアウト) | - |
 
-### 3.3 値オブジェクト `TagName` によるカスタムタグ管理と永続化分離 ([TagName.cs](../../AudioEffector.Domain/ValueObjects/TagName.cs))
+### 3.3 値オブジェクト `TagName` によるカスタムタグ管理と永続化分離 ([TagName.cs](../../../AudioEffector.Domain/ValueObjects/TagName.cs))
 - ユーザー定義タグは不変値オブジェクト `TagName`（前後空白・先頭 `#` / `＃` 除去、空文字拒否、大文字・小文字非区別等価性）として表現し、`Track` エンティティの読み取り専用コレクション `Tags` および操作メソッド（`AddTag` / `RemoveTag` / `HasTag` / `ReplaceTags`）を通じて重複防止の不変条件を保護します（#869）。
 - 永続化は音声ファイルのメタデータを一切改変せず、`ITagRepository`（具象: `JsonTagRepository` 内部ストア）が `TrackId` をキーに `TrackTags.json` へ独立保存し、ライブラリ読込・タグ更新時の `Track.Tags` ハイドレーション／同期を Application 層（`LibraryApplicationService` / `SmartTagsApplicationService`）が一貫管理します。
 - UI 上では `SmartTagsView.xaml` からタグ付与・削除・AND / OR 条件抽出を操作できます。
@@ -81,12 +81,12 @@ Domain 層の純粋なエンティティ属性（`Track`）と、Presentation �
 
 | アクション名 | 動詞 | トリガー / 操作 | 影響・結果 | 状態 | 関連コマンド / 実装 |
 | :--- | :--- | :--- | :--- | :---: | :--- |
-| **再生する** | Play | 楽曲ダブルクリック/ボタンクリック、または右クリック「再生」 | 選択曲の再生開始 | 実装済み | `PlayTrackCommand` ([PlayerControlViewModel.cs](../../AudioEffector/Presentation/ViewModels/PlayerControlViewModel.cs)) |
+| **再生する** | Play | 楽曲ダブルクリック/ボタンクリック、または右クリック「再生」 | 選択曲の再生開始 | 実装済み | `PlayTrackCommand` ([PlayerControlViewModel.cs](../../../AudioEffector/Presentation/ViewModels/PlayerControlViewModel.cs)) |
 | **次に再生** | Play Next | 楽曲右クリック「次に再生」 | 予約キューの先頭に割り込み挿入 | 実装済み | `PlayNextCommand` |
 | **最後に再生** | Enqueue | 楽曲右クリック「最後に再生」 | 再生キューの末尾へ追加 | 実装済み | `EnqueueTrackCommand` / `PlayLastCommand` |
-| **お気に入り切替** | Toggle Favorite | お気に入りボタン、または右クリック「お気に入りに追加/解除」 | `IsFavorite` の反転と `favorites.json` への `TrackId` 永続化 | 実装済み | `ToggleFavoriteCommand` ([LibraryViewModel.cs](../../AudioEffector/Presentation/ViewModels/LibraryViewModel.cs)) |
-| **プレイリスト追加** | Add to Playlist | `+` ボタン、または右クリック「プレイリストに追加...」 | プレイリスト選択ダイアログから対象リストへ楽曲を追加 | 実装済み | `ShowAddToPlaylistDialogCommand` ([PlaylistViewModel.cs](../../AudioEffector/Presentation/ViewModels/PlaylistViewModel.cs)) |
-| **プロパティ表示** | Properties | 楽曲右クリック「プロパティ」／ミニプレイヤー「プロパティ表示」 | テーマ準拠の `TrackPropertiesDialog` を表示し、基本メタデータ・音質詳細・ファイルサイズ・ファイルパスを表示。ダイアログ内から「パスをコピー」（`IToastService` 連携）・「ファイルの場所を開く」・「閉じる」／`Esc` を提供 | 実装済み | `ShowTrackPropertiesCommand` ([LibraryViewModel.cs](../../AudioEffector/Presentation/ViewModels/LibraryViewModel.cs) / [TrackPropertiesDialog.xaml](../../AudioEffector/Presentation/Views/TrackPropertiesDialog.xaml)) |
+| **お気に入り切替** | Toggle Favorite | お気に入りボタン、または右クリック「お気に入りに追加/解除」 | `IsFavorite` の反転と `favorites.json` への `TrackId` 永続化 | 実装済み | `ToggleFavoriteCommand` ([LibraryViewModel.cs](../../../AudioEffector/Presentation/ViewModels/LibraryViewModel.cs)) |
+| **プレイリスト追加** | Add to Playlist | `+` ボタン、または右クリック「プレイリストに追加...」 | プレイリスト選択ダイアログから対象リストへ楽曲を追加 | 実装済み | `ShowAddToPlaylistDialogCommand` ([PlaylistViewModel.cs](../../../AudioEffector/Presentation/ViewModels/PlaylistViewModel.cs)) |
+| **プロパティ表示** | Properties | 楽曲右クリック「プロパティ」／ミニプレイヤー「プロパティ表示」 | テーマ準拠の `TrackPropertiesDialog` を表示し、基本メタデータ・音質詳細・ファイルサイズ・ファイルパスを表示。ダイアログ内から「パスをコピー」（`IToastService` 連携）・「ファイルの場所を開く」・「閉じる」／`Esc` を提供 | 実装済み | `ShowTrackPropertiesCommand` ([LibraryViewModel.cs](../../../AudioEffector/Presentation/ViewModels/LibraryViewModel.cs) / [TrackPropertiesDialog.xaml](../../../AudioEffector/Presentation/Views/TrackPropertiesDialog.xaml)) |
 | **ファイルの場所** | Open Location | 楽曲右クリック「ファイルの場所を開く」 | エクスプローラーで該当ファイルを選択表示 | 実装済み | `OpenFileLocationCommand` |
 | **削除する** | Delete | 楽曲右クリック「削除」 | 確認ダイアログのうえライブラリおよびお気に入りから除外（実ファイルは非削除） | 実装済み | `DeleteTrackCommand` |
 | **複数選択一括操作 / D&D 投入 / Undo** | Bulk / D&D / Undo | 複数行選択後のD&D投入、一括ファイルメタデータ編集、`Ctrl+Z` 取り消し | キュー・プレイリストへの直接D&D投入および操作復元 | 拡張構想 (#233) | — |

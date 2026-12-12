@@ -87,17 +87,17 @@
 
 履歴ListBoxにはIsVirtualizing=True、Recycling、Pixel、CanContentScroll=Trueを指定。キューのセクションはScrollViewer内のItemsControlでUI仮想化を行わない。閉状態はコードビハインドでCollapsed。動的な影やぼかしを曲行に追加しない。
 
-共通要件は[共通パフォーマンス設計方針](../../詳細設計/速度改善/00_共通パフォーマンス設計方針.md)に従う。多数の項目の標準指定は `IsVirtualizing=True / VirtualizationMode=Recycling / ScrollUnit=Pixel / CanContentScroll=True`。上記の個別構成と区別して適用範囲を判断する。
+共通要件は[共通パフォーマンス設計方針](../../../詳細設計/非機能設計/00_共通パフォーマンス設計方針.md)に従う。多数の項目の標準指定は `IsVirtualizing=True / VirtualizationMode=Recycling / ScrollUnit=Pixel / CanContentScroll=True`。上記の個別構成と区別して適用範囲を判断する。
 
 ## 8. 関連Issue・仕様書
 
-- [PlayQueueSidePanel.xaml](../../../AudioEffector/Presentation/Views/PlayQueueSidePanel.xaml)
+- [PlayQueueSidePanel.xaml](../../../../AudioEffector/Presentation/Views/PlayQueueSidePanel.xaml)
 - [ユースケース](../../ユースケース/01_楽曲再生・再生制御.md)
 - [主要オブジェクト一覧](../../主要オブジェクト/index.md)
 - [デザイントークン](../../デザインシステム/01_デザイントークン仕様書.md)・[共通コントロール](../../デザインシステム/02_共通コントロールスタイル仕様書.md)
-- [コードビハインド](../../../AudioEffector/Presentation/Views/PlayQueueSidePanel.xaml.cs)
-- [PlayerControlViewModel](../../../AudioEffector/Presentation/ViewModels/PlayerControlViewModel.cs)
-- [リアルタイム音声コールバック軽量化 詳細設計書](../../詳細設計/速度改善/04_リアルタイム音声コールバック軽量化.md)
+- [コードビハインド](../../../../AudioEffector/Presentation/Views/PlayQueueSidePanel.xaml.cs)
+- [PlayerControlViewModel](../../../../AudioEffector/Presentation/ViewModels/PlayerControlViewModel.cs)
+- [リアルタイム音声コールバック軽量化 詳細設計書](../../../詳細設計/非機能設計/04_リアルタイム音声コールバック軽量化.md)
 - 関連Issue（設計経緯）: [#211](https://github.com/taketonnbo/Audio_Effector/issues/211)、[#216](https://github.com/taketonnbo/Audio_Effector/issues/216)、[#217](https://github.com/taketonnbo/Audio_Effector/issues/217)、[#225](https://github.com/taketonnbo/Audio_Effector/issues/225)、[#542](https://github.com/taketonnbo/Audio_Effector/issues/542)（DSD 音源の再生・アートワーク連携対応）、[#622](https://github.com/taketonnbo/Audio_Effector/issues/622)（.NET 10 移行に伴う D&D の BinaryFormatter 非依存化対応）、[#638](https://github.com/taketonnbo/Audio_Effector/issues/638)（MCP 音量変更・ミュート切替・シーク連携時の `PlayerControlViewModel` 双方向同期・再生キュー非干渉）、[#613](https://github.com/taketonnbo/Audio_Effector/issues/613)・[#614](https://github.com/taketonnbo/Audio_Effector/issues/614)・[#615](https://github.com/taketonnbo/Audio_Effector/issues/615)・[#664](https://github.com/taketonnbo/Audio_Effector/issues/664)（`PlayerControlViewModel` 共有に伴うスペクトラム3ペイン計測器化・背景不透明度永続化・キュー動作影響なし確認）、[#715](https://github.com/taketonnbo/Audio_Effector/issues/715)（`ShortcutInputBox` の警告インライン表示化に伴う再生キュー動作影響なし確認）、[#724](https://github.com/taketonnbo/Audio_Effector/issues/724)（再生キュー全クリア操作に対する事前確認ガード追加）
 - テーマトークン同期（#746）: 全 View ハードコード色廃止に伴う再生キュースライドパネル UI への影響なし確認。
 - 共通スタイル同期（#749）: PlayQueueSidePanel.xaml のヘッダ・タブバーへ SurfacePanelBorderStyle を適用。
