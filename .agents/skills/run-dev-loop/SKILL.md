@@ -8,10 +8,10 @@ description: Issue 着手から実装・統合検証（tools/verify_loop.ps1）�
 このスキルは、Audio Effector リポジトリにおいて **Issue 着手から PR 作成・独立エージェントによる PR レビュー・指摘対応・収束・改善ループまで** を、安全・高速・再現可能に一気通貫で自律反復するための標準ワークフローを定義します。
 
 本スキルを実行する際は、必ず以下の前提ルールおよび連携スキルを遵守してください：
-- **必須ルール**: [loop_engineering_rules.md](../../rules/loop_engineering_rules.md)（Verifier 保護・停止条件・ロールバック・コンテキスト分離・改善ループ・並列運用基準）
+- **必須ルール**: [loop_engineering_rules.md](../../rules/loop_engineering_rules.md)（Verifier 保護・停止条件・ロールバック・コンテキスト分離・改善ループ・並列運用基準）、[cldd_rules.md](../../rules/cldd_rules.md)（原典保護・異本 As-Is 同期・校合原則）
 - **関連ルール**: [branch_operation_rules.md](../../rules/branch_operation_rules.md), [git_operation_rules.md](../../rules/git_operation_rules.md), [build_rules.md](../../rules/build_rules.md), [test_rules.md](../../rules/test_rules.md), [issue_pr_rules.md](../../rules/issue_pr_rules.md)
-- **連携ツール**: `tools/verify_loop.ps1`, `tools/worktree_manager.ps1`, `tools/sync_branch.ps1`
-- **連携スキル**: `create-pr-from-issue`, `review-pr`, `address-pr-review`, `sync-specs`, `check-equivalence`, `generate-detailed-issue`（※公式 PR レビュー `review-pr` は独立サブエージェントまたは別セッションで実施）
+- **連携ツール**: `tools/verify_loop.ps1`（全 10 ゲート）, `tools/worktree_manager.ps1`, `tools/sync_branch.ps1`, `tools/check_canon_guard.py`
+- **連携スキル**: `create-pr-from-issue`, `review-pr`, `address-pr-review`, `sync-specs`, `collate-specs`, `distill-canon`, `check-equivalence`, `generate-detailed-issue`（※公式 PR レビュー `review-pr` は独立サブエージェントまたは別セッションで実施）
 
 ---
 
@@ -36,7 +36,7 @@ flowchart TD
 ## ワークフロー手順
 
 ### Phase 0: 準備・完了条件（Done 定義）の固定
-1. 対象 Issue の内容を `gh issue view <Issue番号>` で読み込み、関連コード・設計書（`設計/`）を調査する。
+1. 対象 Issue の内容を `gh issue view <Issue番号>` で読み込み、関連コード・**該当機能の原典（`設計/原典/index.md` および `設計/原典/共通/`・`設計/原典/機能要件/` の要件・不変条件）**・異本設計書（`設計/`）を調査する。
 2. 以下の **Done 定義** を作業開始時に明確化する：
    - 対象ベースブランチ `<BaseBranch>`: 通常 Issue は `develop`、Epic 配下の子 Issue は当該 Epic の統合ブランチ（`epic/<Epic番号>-<説明>`）
    - 受け入れ条件（Issue の期待される動作チェックリスト）
@@ -68,7 +68,9 @@ flowchart TD
      4. **DI・並行書き込み回帰テスト**: `AudioEffector.Infrastructure.Tests/Repository/JsonRepositoryConcurrencyAndDiTests.cs` のカスタム `dataDirectory` テストおよび専用リポジトリテストへ検証ケースを追加する。
 2. [test_rules.md](../../rules/test_rules.md) に準拠した単体テストを追加・更新する。
    - **既存テストファイルの追記優先ガード（上書き禁止）**: 編集前に対象テストファイルの存在を確認し、既存ファイルがある場合は `write_file(Overwrite: true)` による全体上書きを行わず、`edit_file` 等で既存テストケースを保全したまま追記・更新する。編集後に `git diff` で既存テストの誤欠落がないことを確認する。
-3. 仕様・UI・永続化・アーキテクチャ境界に変更が生じる場合は、該当する `設計/` 配下の仕様書も更新する（必要に応じて `sync-specs` スキルを参照）。
+3. 仕様・UI・永続化・アーキテクチャ境界に変更が生じる場合は、[cldd_rules.md](../../rules/cldd_rules.md) に従い該当する **異本仕様書（As-Is）** の本文・表・図を実コードに合わせて直接同期する（必要に応じて [sync-specs](../sync-specs/SKILL.md) を参照）。
+   - **確定済み原典（`設計/原典/`）の保護**: 実装ループ中に確定済み原典（`設計/原典/`）を直接変更してはならない（Gate 10 `tools/check_canon_guard.py` でブロック対象）。原典への新要件追加や既存要件の改定が必要と判断した場合は、[distill-canon](../distill-canon/SKILL.md) スキルで `設計/原典_draft/` へドラフト／RFC 提案を作成するか、人間レビュー用 Issue を起票して承認・確定を仰ぐ。
+   - 必要に応じて、実装・異本同期完了後に [collate-specs](../collate-specs/SKILL.md) で原典との要件漏れ・不変条件違反がないか確認する。
 
 ### Phase 2: 統合検証（`tools/verify_loop.ps1`）
 1. **途中イテレーション（高速ループ）**:
@@ -77,7 +79,7 @@ flowchart TD
    .\tools\verify_loop.ps1 -BaseBranch "<BaseBranch>" -SkipSpecSync -TestFilter "<対象テストフィルタ>" -JsonOut ".agent_logs\verify_iter.json"
    ```
 2. **最終完了ゲート（コミット・PR 作成前に必須）**:
-   - 実装・仕様書更新の完了後、[loop_engineering_rules.md](../../rules/loop_engineering_rules.md) Section 1 に従い `-Full` モードで全 7 ゲートを実行し、終了コード `0` および `.agent_build/` 非残留を確認する（製品 `*.csproj` や外部アセット／モデル定義変更時は `THIRD-PARTY-NOTICES.md` の更新要否も反映する。明示的に最新取得する場合は `-FetchBase` を併用）。
+   - 実装・仕様書更新の完了後、[loop_engineering_rules.md](../../rules/loop_engineering_rules.md) Section 1 に従い `-Full` モードで **全 10 ゲート（Gate 10 原典保護含む）** を実行し、終了コード `0` および `.agent_build/` 非残留を確認する（製品 `*.csproj` や外部アセット／モデル定義変更時は `THIRD-PARTY-NOTICES.md` の更新要否も反映する。明示的に最新取得する場合は `-FetchBase` を併用）。
    ```powershell
    .\tools\verify_loop.ps1 -Full -BaseBranch "<BaseBranch>" -PreferOriginBase -JsonOut ".agent_logs\verify_issue_<Issue番号>.json"
    ```
@@ -94,7 +96,7 @@ flowchart TD
 2. **PR 作成前の `origin/<BaseBranch>` 最新化と自動コンフリクト解消プロトコル**:
    - 未コミット変更がない状態で `.\tools\sync_branch.ps1 -BaseBranch "<BaseBranch>" -Json` を実行し、結果に応じて対応する（自動解消許可範囲とエスカレーション境界の正本: [loop_engineering_rules.md](../../rules/loop_engineering_rules.md) Section 4）：
      - `UP_TO_DATE`（終了コード `0`）: そのまま Push・PR 作成へ進む。
-     - `MERGED`（終了コード `0`）: `.\tools\verify_loop.ps1 -Full -BaseBranch "<BaseBranch>" -PreferOriginBase -JsonOut ".agent_logs\verify_final_<Issue番号>.json"` で全 7 ゲート合格を再確認してから Push する。
+     - `MERGED`（終了コード `0`）: `.\tools\verify_loop.ps1 -Full -BaseBranch "<BaseBranch>" -PreferOriginBase -JsonOut ".agent_logs\verify_final_<Issue番号>.json"` で全 10 ゲート合格を再確認してから Push する。
      - `CONFLICT`（終了コード `2`）: 自動解消許可範囲であれば解消・ステージングし、**マージコミット確定前（`MERGE_HEAD` 保持状態）に** `verify_loop.ps1 -Full` 合格を確認して `git commit --no-edit` で確定する。ロジック衝突または再検証連続 2 回失敗時は直ちに `.\tools\sync_branch.ps1 -BaseBranch "<BaseBranch>" -Abort -Json` でロールバックしユーザーへエスカレーションする。
 3. リモートへプッシュし、`gh pr create --base "<BaseBranch>" --title "[種別] ..." --body-file <一時ファイル>` で PR を作成する（通常 Issue は `--base develop`、Epic 子 Issue は `--base epic/<Epic番号>-<説明>`。一時ファイルは [issue_pr_rules.md](../../rules/issue_pr_rules.md) Section 3 に従い `@'...'@` またはリテラル書き込みで UTF-8 出力し、使用後に削除）。
    - PR 本文には `Closes #<Issue番号>`、概要、対応内容、検証結果、仕様書同期結果、**ライセンス記載更新要否の確認結果（`THIRD-PARTY-NOTICES.md` 更新有無または更新不要の理由、`check_license_sync.py` 結果）**、スコープ差分を記載する。
@@ -107,14 +109,14 @@ flowchart TD
 独立エージェント（または人間のレビュアー）から PR にレビューコメントが投稿された後、以下のループを収束するまで反復する（最大 5 往復）：
 1. `address-pr-review` スキルの手順に従い、レビュー総評・全インラインコメント・通常コメントを取得し、コードベースと照合して妥当性を判定する（妥当 / 一部妥当・代替案 / 妥当でない・スコープ外）。
 2. 妥当と判定した指摘を修正し、必要に応じて単体テスト・仕様書を更新する。
-3. **`.\tools\verify_loop.ps1 -Full -BaseBranch "<BaseBranch>" -PreferOriginBase -JsonOut ".agent_logs\verify_review.json"` を実行**し、全 7 ゲート合格（終了コード `0`）を確認する。
+3. **`.\tools\verify_loop.ps1 -Full -BaseBranch "<BaseBranch>" -PreferOriginBase -JsonOut ".agent_logs\verify_review.json"` を実行**し、全 10 ゲート合格（終了コード `0`）を確認する。
 4. 対応単位ごとに分割コミットし、Push 前に `python tools/check_commit_messages.py --base "<BaseBranch>" --prefer-origin-base` で追加コミットを含む全コミットの規約エラー 0 件を確認したうえで通常プッシュ（`git push origin <ブランチ名>`、`--force` 禁止）を行う。
 5. 各インラインコメントへの個別返信（判定結果・修正内容・コミットハッシュ）および総括コメントを投稿し、必要なら PR 本文を更新する。
 6. `git status -sb` と `git log origin/<ブランチ名>..HEAD --oneline` が空であることを確認したうえで、**再度独立エージェントへ再レビューを依頼する**。
    - **2 回目以降の再レビューで指摘が 0 件の場合でも、必ず「指摘解消確認・新規指摘なし・LGTM（マージ可能）」のレビューコメントを PR へ投稿**させ、それをもって収束（Phase 6 へ遷移）とする。
 7. **マージ前の追従同期（他並列 PR の先行マージにより `BEHIND` / `CONFLICTING` となった場合）**:
    - `.\tools\sync_branch.ps1 -BaseBranch "<BaseBranch>" -Json` を実行して最新の `origin/<BaseBranch>` を非破壊マージで取り込む（`CONFLICT` 時は Phase 4 手順 2 の自動コンフリクト解消プロトコルまたは `-Abort` エスカレーションを適用）。
-   - マージコミットが生成された場合は、必ず `.\tools\verify_loop.ps1 -Full -BaseBranch "<BaseBranch>" -PreferOriginBase` の全 7 ゲート合格を確認したうえで通常 Push し、マージ可能なクリーン状態を保証する。
+   - マージコミットが生成された場合は、必ず `.\tools\verify_loop.ps1 -Full -BaseBranch "<BaseBranch>" -PreferOriginBase` の全 10 ゲート合格を確認したうえで通常 Push し、マージ可能なクリーン状態を保証する。
 
 ### Phase 6: 振り返り・改善ループ（メタ改善）
 PR の全指摘が解消・完了（または安全停止）したタイミングで、[loop_engineering_rules.md](../../rules/loop_engineering_rules.md) Section 6（足切り基準・重複確認・ハイブリッド集約・`要確認` ステータス分離・ハイブリッド棚卸し）に従って振り返りを実施する：
@@ -134,7 +136,7 @@ PR の全指摘が解消・完了（または安全停止）したタイミン�
 - [ ] 新規 JSON 永続化リポジトリ／データファイルを追加した場合、必須連動 4 点セット（動的パス解決・DI 登録／`DataDirectoryMigrationService.DefaultManagedFileNames`／`MainViewModel.ReloadDataAfterDirectoryChange()`／`JsonRepositoryConcurrencyAndDiTests` および専用リポジトリテスト）を漏れなく確認した
 - [ ] 単体テストの追加・更新時に既存テストファイルの存在を事前確認し、`edit_file` 等による追記優先で既存テストケースが誤って削除・上書きされていないことを `git diff` 等で確認した
 - [ ] Verifier 保護（テスト改ざん・基準緩和なし）と停止条件を順守した
-- [ ] 最終ゲートとして `.\tools\verify_loop.ps1 -Full -BaseBranch "<BaseBranch>" -PreferOriginBase` が終了コード `0`（全 7 ゲート合格）で通過し、`.agent_build/` が残留していない
+- [ ] 最終ゲートとして `.\tools\verify_loop.ps1 -Full -BaseBranch "<BaseBranch>" -PreferOriginBase` が終了コード `0`（全 10 ゲート合格・Gate 10 原典保護含む）で通過し、`.agent_build/` が残留していない
 - [ ] パッケージ・外部モデル・外部素材の変更有無を確認し、`THIRD-PARTY-NOTICES.md` のライセンス記載更新要否（更新または更新不要の理由）を PR 本文へ明記した
 - [ ] 意味のある単位で分割コミットし、対象ベースブランチ（`develop` または Epic 統合ブランチ）向けに PR を作成した
 - [ ] 公式 PR レビューは独立エージェント（サブエージェント / 別セッション）で実施し、コンテキスト分離を守った

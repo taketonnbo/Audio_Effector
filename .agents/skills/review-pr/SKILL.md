@@ -40,13 +40,13 @@ git diff <BaseBranch>...HEAD
 ```
 
 #### 参照すべきプロジェクト基準・設計書
-変更内容に応じて該当するルール・設計書を必ず確認します（全チェック項目のマスター一覧は GitHub Wiki の `PRレビュー・セルフレビューチェックリスト` を参照）：
-- **Git / PR 運用・コミット粒度**: `.agents/rules/branch_operation_rules.md`, `.agents/rules/git_operation_rules.md`, `.agents/rules/issue_pr_rules.md`
-- **ビルド・テスト**: `.agents/rules/build_rules.md`, `.agents/rules/test_rules.md`
+変更内容に応じて該当するリポジトリ内ルール・設計書を必ず確認します（セルフレビュー基準および重要度基準の正本は [issue_pr_rules.md](../../rules/issue_pr_rules.md) を参照）：
+- **Git / PR 運用・コミット粒度**: [branch_operation_rules.md](../../rules/branch_operation_rules.md), [git_operation_rules.md](../../rules/git_operation_rules.md), [issue_pr_rules.md](../../rules/issue_pr_rules.md)
+- **CLDD・原典保護・仕様書同期**: [cldd_rules.md](../../rules/cldd_rules.md), `設計/原典/index.md`（および対象機能の `設計/原典/` 配下）, `設計/spec_map.json`
+- **ビルド・テスト**: [build_rules.md](../../rules/build_rules.md), [test_rules.md](../../rules/test_rules.md)
 - **アーキテクチャ・規約**: `設計/詳細設計/アーキテクチャ/アーキテクチャ全体設計書.md`, `設計/詳細設計/アーキテクチャ/静的解析およびコーディング規約.md`
 - **パフォーマンス**: `設計/詳細設計/速度改善/index.md`, `設計/詳細設計/速度改善/00_共通パフォーマンス設計方針.md`（および該当路線の詳細設計書）
-- **UI / デザイン / バインディング**: `設計/デザインシステム/01_デザイントークン仕様書.md`, `.agents/rules/ui_spec_rules.md`, `設計/詳細設計/XAMLバインディング検証基盤.md`, および対象画面の `設計/画面設計/<画面名>/*UI仕様書.md`
-- **仕様書同期・メンテナンス**: GitHub Wiki の `仕様書同期・メンテナンスルール` および `設計/spec_map.json`
+- **UI / デザイン / バインディング**: `設計/デザインシステム/01_デザイントークン仕様書.md`, [ui_spec_rules.md](../../rules/ui_spec_rules.md), `設計/詳細設計/XAMLバインディング検証基盤.md`, および対象画面の `設計/画面設計/<画面名>/*UI仕様書.md`
 
 ---
 
@@ -76,33 +76,38 @@ git diff <BaseBranch>...HEAD
 レビュー対象ブランチがローカルにチェックアウトされている（または切り替え可能な）場合、以下を実行して事実確認を行います（`.agents/rules/build_rules.md` 厳守）：
 
 ```powershell
+# 推奨: 統合検証ハーネス（全 10 ゲート一括検証: 隔離ビルド・全5テストプロジェクト・仕様書同期・XAML等価性・Pythonツールテスト・ライセンス同期・コミットメッセージ・DDD境界・ユースケース対応・Gate 10 原典保護）
+.\tools\verify_loop.ps1 -Full -BaseBranch "<baseRefName>" -PreferOriginBase
+
+# --- 個別検証コマンド ---
 # 1. 隔離ビルド（エラー 0・警告 0 の確認）
-dotnet build AudioEffector.sln -p:OutDir="$(Get-Location)\.agent_build\"
+dotnet build AudioEffector.sln -p:UseArtifactsOutput=true -p:ArtifactsPath="$(Get-Location)\.agent_build"
+dotnet test AudioEffector.sln -p:UseArtifactsOutput=true -p:ArtifactsPath="$(Get-Location)\.agent_build" --no-build
 Remove-Item -Recurse -Force -Path '.agent_build' -ErrorAction SilentlyContinue
 
-# 2. 単体テスト実行（全件合格・ハングなしを確認）
-dotnet test AudioEffector.Tests\AudioEffector.Tests.csproj
-
-# 3. XAML 変更を含む場合は静的バインディング・固定インデクサ検証
+# 2. XAML 変更を含む場合は静的バインディング・固定インデクサ検証
 python tools/check_equivalence.py --indexer
 
-# 4. 仕様書同期チェック（変更コードに対応する設計仕様書の更新漏れ確認）
+# 3. 仕様書同期チェック（変更コードに対応する異本仕様書の更新漏れ・リンク切れ確認）
 # ※ PR レビュー時は PR の baseRefName（通常は develop、Epic 子 Issue PR は epic/<Epic番号>-<説明>）を基準に比較する
-python tools/check_spec_sync.py --base origin/<baseRefName>
+python tools/check_spec_sync.py --base origin/<baseRefName> --strict
+python tools/check_spec_sync.py --validate
 # ※ PR 対象ブランチをチェックアウトしていない場合は、PR の変更ファイル一覧を --files で渡して確認可能
 
-# 5. サードパーティライセンス記載同期チェック（製品 *.csproj のパッケージ追加・更新、外部アセット/モデル変更時の THIRD-PARTY-NOTICES.md 更新漏れ・LGPLリスク確認）
+# 4. サードパーティライセンス記載同期チェック（製品 *.csproj のパッケージ追加・更新、外部アセット/モデル変更時の THIRD-PARTY-NOTICES.md 更新漏れ・LGPLリスク確認）
 python tools/check_license_sync.py --base origin/<baseRefName> --strict
-# ※ PR 対象ブランチをチェックアウトしていない場合は、PR の変更ファイル一覧を --files で渡して確認可能
 
-# 6. コミットメッセージ規約チェック（小文字 Type・日本語現在形 Subject・Merge/Revert 免除の機械検証）
+# 5. コミットメッセージ規約チェック（小文字 Type・日本語現在形 Subject・Merge/Revert 免除の機械検証）
 python tools/check_commit_messages.py --base origin/<baseRefName>
 
-# 7. DDD・レイヤー境界順守チェック（Domain 層の UI/シリアライズ/外部層依存および Presentation 層の Infrastructure・I*Repository 直接依存を機械検証）
+# 6. DDD・レイヤー境界順守チェック（Domain 層の UI/シリアライズ/外部層依存および Presentation 層の Infrastructure・I*Repository 直接依存を機械検証）
 python tools/check_ddd_architecture.py --base origin/<baseRefName>
 
-# 8. ユースケース⇔アプリケーション層対応チェック（設計/ユースケース/*.md の Service.Method 実在性および ApplicationService 公開メソッドの仕様書網羅を機械検証）
+# 7. ユースケース⇔アプリケーション層対応チェック（設計/ユースケース/*.md の Service.Method 実在性および ApplicationService 公開メソッドの仕様書網羅を機械検証）
 python tools/check_usecase_app_mapping.py --base origin/<baseRefName>
+
+# 8. Gate 10 原典保護・整合検証（確定済み原典 設計/原典/ の無断改変検知・3 桁要件 ID 書式/重複・逆向きリンク禁止・階層規約を機械検証）
+python tools/check_canon_guard.py --base origin/<baseRefName> --validate
 ```
 
 > **注意**: テストがバックグラウンド実行になった場合は長時間放置せずログ進行を監視し、ハング時は速やかに中断して原因を報告します。また、未コミット変更がある状態では勝手に `git checkout` を行わないでください。
@@ -143,12 +148,12 @@ python tools/check_usecase_app_mapping.py --base origin/<baseRefName>
    - **非同期並列度制御・遅延初期化・共有タスクのキャンセル分離**: `SemaphoreSlim` 並列度制御、共有非同期初期化タスクの `CancellationToken.None` 完走＋`WaitAsync(ct)` 分離、同期フォールバック／先行書き込み競合に対する `volatile`＋`onlyIfNotLoaded` 二重ガード（原則 9）。
    - **リアルタイムオーディオと NAudio `WaveBuffer` 互換**: ゼロアロケーション・ノンブロッキング規約に加え、`ISampleProvider.Read` 内で `buffer` に対する `Array.Copy` / `Array.Clear` / `Span` 実体型依存操作を行わず、`Buffer.BlockCopy` またはインデックス指定ループを使用しているか（原則 10）。
 5. **UI / XAML・テーマ・インタラクション**（正本: [ui_spec_rules.md](../../rules/ui_spec_rules.md)、静的バインディング検証は Step 3 の `check_equivalence.py --indexer` へ委譲）:
-   - Dark / Light 両テーマ視認性、色直書き禁止、`CommonControlStyles.xaml` 優先利用（`ui_spec_rules.md` Section 3.1〜3.2）。
-   - **選択状態ボタンのホバー競合回避**: `ControlTemplate.Triggers` での無条件 `IsMouseOver` 背景上書きを禁止し、`Style.Triggers` の `MultiDataTrigger` で非選択／選択ホバーを分離しているか（`ui_spec_rules.md` Section 3.3）。
+   - Dark / Light 両テーマ視認性、色直書き禁止、`CommonControlStyles.xaml` 優先利用（`ui_spec_rules.md` Section 2.1〜2.2）。
+   - **選択状態ボタンのホバー競合回避**: `ControlTemplate.Triggers` での無条件 `IsMouseOver` 背景上書きを禁止し、`Style.Triggers` の `MultiDataTrigger` で非選択／選択ホバーを分離しているか（`ui_spec_rules.md` Section 2.3）。
    - **`BindsTwoWayByDefault` の `Mode=OneWay` 明示**: `ProgressBar.Value`（`RangeBase.Value`）等へ読み取り専用プロパティをバインドする際の `Mode=OneWay` 漏れ（実行時 `InvalidOperationException` 防止）。
    - **`CanExecute` 更新漏れと操作境界**: `RelayCommand` の状態遷移時に `InvalidateRequerySuggested()` / `CanExecuteChanged` が発火し実 WPF でボタン非活性固着しないか、列ヘッダー幅ズレ、`MouseDoubleClick` の `OriginalSource` 判定、実データ結合。
    - **破壊的データ操作・警告文言の三点突合**: UI 仕様書・PR 本文・実 XAML 表示文言／確認ダイアログ文言（削除対象・削除非対象・復元不可の明記）が一致しているか。
-6. **テスト品質・仕様書同期・ライセンス記載確認**（正本: [test_rules.md](../../rules/test_rules.md)、仕様書・ライセンス機械検証は Step 3 の `check_spec_sync.py` / `check_license_sync.py --strict` へ委譲）:
+6. **テスト品質・仕様書同期・CLDD 原典整合・ライセンス記載確認**（正本: [test_rules.md](../../rules/test_rules.md)・[cldd_rules.md](../../rules/cldd_rules.md)、仕様書・ライセンス・原典保護の機械検証は Step 3 の `check_spec_sync.py` / `check_license_sync.py --strict` / `check_canon_guard.py` へ委譲）:
    - **基本規約**: 5 テストプロジェクト 1 対 1 対称配置、`sut` 命名、AAA コメント、日本語テスト名・XML コメント、`using` 破棄、`WpfStaTestHelper` 利用（`test_rules.md` Section 1〜6.2）。
    - **変更領域別の必須回帰テスト**（`test_rules.md` Section 6.2〜7）:
      - WPF 実ホスト `Window` 検証（非同期コマンドの `CheckAccess()` 分岐スタブ、`BindingErrorTraceListener`、仮想化 `ListBox` 可視領域・自動スクロール、`Button.IsEnabled` 遷移、破壊的警告文言の `x:Name`＋`FindName` 検証）。
@@ -159,10 +164,13 @@ python tools/check_usecase_app_mapping.py --base origin/<baseRefName>
      - **本文・表・図の旧記述直接書き換え確認**: 仕様書の変更差分がある場合は、ファイル全体の本文・属性表（列見出し含む）・責務文・Mermaid 図に古いプロパティ名・クラス名・レイヤー配置が残っていないかを確認し、矛盾する旧記述が直接書き換えられていることを検証する。
      - **主要オブジェクト・ユースケース新規追加時の同期網羅確認**: 主要オブジェクト（`AudioEffector.Domain/Entities/**`）やアプリケーション層入出力（`AudioEffector.Application/ApplicationServices/**` / ユースケース）が新規追加された PR では、`設計/主要オブジェクト/`・`設計/ユースケース/`・各層詳細設計書へ漏れなく反映されていることを確認する。
      - **内部リファクタリング時の不要追記回避**: 純粋な内部リファクタリングで仕様・UI・永続化契約に変更がない場合は、無意味な末尾追記で仕様書を汚さず、PR 本文へ更新不要理由を明記する（`設計/spec_map.json` のマッピング粒度が過剰な場合は改善候補として記録する）。
+   - **CLDD 原典保護（Gate 10）と簡易校合（必須チェック）**:
+     - **確定済み原典（`設計/原典/`）の無断改変確認**: Step 3 の `check_canon_guard.py` 結果および PR 差分を確認し、人間の明示承認を伴う原典確定 PR 以外で `設計/原典/` 配下に編集・削除・追加が混入していないか検証する（無断改変は 🔴 Critical）。
+     - **原典との簡易校合**: 変更対象機能に対応する原典（`設計/原典/共通/`・`設計/原典/機能要件/`）が存在する場合、変更後の実装および異本（As-Is）が該当原典の要件（`CN-<AREA>-NNN`）・不変条件（`CN-<AREA>-INV-NNN`）・対象外要件に違反していないか簡易校合を行う。違反が疑われる場合は 🟠 High 以上として指摘し、領域全体の網羅的な 4 分類突合が必要な場合は [collate-specs](../collate-specs/SKILL.md) の実行を推奨する。
 
-#### 重要度基準
-- 🔴 **Critical**: マージブロッカー（クラッシュ、UI フリーズ、状態破綻・イベント多重発火、データ破損）
-- 🟠 **High**: 重大な不具合・機能欠損（実アプリ上で動作しない・ボタン非活性固着、`lock` 保持中の同期 UI ディスパッチ等のデッドロックリスク、**`PublishSingleFile` による LGPL 静的結合等のライセンス違反リスク・`bin/` 配下 DLL 誤追跡**、誤操作による意図しない挙動、明確な仕様違反）
+#### 重要度基準（正本: [issue_pr_rules.md](../../rules/issue_pr_rules.md) Section 2.4）
+- 🔴 **Critical**: マージブロッカー（クラッシュ、UI フリーズ、状態破綻・イベント多重発火、データ破損、**確定済み原典 `設計/原典/` の無断改変**）
+- 🟠 **High**: 重大な不具合・機能欠損（実アプリ上で動作しない・ボタン非活性固着、`lock` 保持中の同期 UI ディスパッチ等のデッドロックリスク、**`PublishSingleFile` による LGPL 静的結合等のライセンス違反リスク・`bin/` 配下 DLL 誤追跡**、誤操作による意図しない挙動、**明確な原典要件・不変条件違反**）
 - 🟡 **Medium**: 品質・UX・保守性・運用規約改善（**コミット粒度の過大・単一コミット集約**、**仕様・UI・永続化変更に伴う該当仕様書の未更新**、**`check_spec_sync.py --strict` 通過目的の仕様書末尾への形式的追記のみ（本文・表・図の旧記述未修正）**、**製品 `*.csproj` のパッケージ追加・更新に伴う `THIRD-PARTY-NOTICES.md` の更新漏れ**、テーマ視認性低下、レイアウトズレ、デバウンス欠如、ソート不安定、軽微な `CanExecute` 更新漏れ）
 - 🟢 **Low**: 軽微・改善提案（テスト拡充、`using` 化、文言・規約微調整）
 
