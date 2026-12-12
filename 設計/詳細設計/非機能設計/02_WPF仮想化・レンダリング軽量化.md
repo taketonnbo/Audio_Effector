@@ -196,7 +196,7 @@ classDiagram
    - コンストラクタでは `_container`（`Grid`）と `_staticTextBlock`（`TextBlock`）のみ生成し、`_scrollCanvas`・`_scrollTextBlock1`・`_scrollTextBlock2`・`_transform` は `null` のまま保持する（通常時の内部要素数を 6 → 2、テキスト要素を 3 → 1 へ削減）。
    - `StartMarqueeAnimation()` 実行時（ホバー＋待機時間経過＋テキスト溢れ確定時）に初めて `EnsureScrollVisuals()` を呼び出してスクロール要素を生成・スタイル同期・`_container.Children` へ追加する。
    - `OnTextPropertyChanged` や `UpdateTextBlockStyle()` では、`_scrollTextBlock1` / `_scrollTextBlock2` が生成済み（非 `null`）の場合のみ更新する。
-   - 公開 API（`Text`, `ScrollSpeed`, `HoverDelay`, `EndDelay`, `IsHovered`, `IsScrolling`, `IsOverflowing()`, `MeasureTextWidth()`）および外部仕様（[テキストループ表示機能.md](../../基本設計/機能仕様/テキストループ表示機能.md)）は完全維持する。
+   - 公開 API（`Text`, `ScrollSpeed`, `HoverDelay`, `EndDelay`, `IsHovered`, `IsScrolling`, `IsOverflowing()`, `MeasureTextWidth()`）および外部仕様は完全維持する。
 
 #### 3.2.4 スペクトラムバー描画の `ScaleTransform` 化設計（#507）
 
@@ -326,7 +326,6 @@ flowchart TD
   - [全体レイアウト・ペイン構成UI仕様書.md](../../基本設計/画面設計/全体レイアウト・ペイン構成/全体レイアウト・ペイン構成UI仕様書.md)
   - [スペクトラムアナライザ.md](../機能別/スペクトラムアナライザ.md)
   - [スペクトラムアナライザUI仕様書.md](../../基本設計/画面設計/スペクトラムアナライザ/スペクトラムアナライザUI仕様書.md)
-  - [テキストループ表示機能.md](../../基本設計/機能仕様/テキストループ表示機能.md)
   - [プレゼンテーション層詳細設計書.md](../アーキテクチャ/プレゼンテーション層詳細設計書.md)
 - 関連 Epic / Issue: #492, #493, #495, #503, #504, #505, #506, #507
 
