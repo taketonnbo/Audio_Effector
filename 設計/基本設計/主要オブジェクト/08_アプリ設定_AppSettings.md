@@ -1,53 +1,56 @@
-# オブジェクト抽出テーブル: アプリ設定 (AppSettings)
+# 主要オブジェクト仕様書: アプリ設定 (AppSettings)
 
-## 1. 基本情報
+- **対応する原典（Canon）**: [ドメインルール 原典](../../原典/共通/01_ドメインルール.md)
+- **正本実装**: `AudioEffector.Domain/Entities/AppSettings.cs`（構成値オブジェクト: `AudioPlaybackSettings.cs`, `EqualizerSettings.cs`, `LibrarySettings.cs`, `DeviceTransferSettings.cs`, `LrcGenerationSettings.cs`）
+
+## 1. 基本情報（ドメイン責務）
+
 - **オブジェクト名**: アプリ設定（ドメイン設定ルート）
-- **英語名**: AppSettings（構成 VO: `AudioPlaybackSettings`, `EqualizerSettings`, `LibrarySettings`, `DeviceTransferSettings`, `LrcGenerationSettings`）
-- **分類**: セカンダリオブジェクト / 不変設定ルートモデル
-- **責務**: 音楽再生・イコライザー・ライブラリ・外部機器転送・LRC 歌詞自動生成の 5 つのドメイン関心事に属するユーザー設定を不変値オブジェクト群として束ね、範囲検証・正規化・安全な不変更新 API（`With*`）を提供する。
+- **英語名**: `AppSettings`
+- **分類**: 不変設定ルートモデル（`sealed record`、5 つの不変設定値オブジェクトを集約）
+- **責務**: 音楽再生・イコライザー・ライブラリ・外部機器転送・LRC 歌詞自動生成の 5 つの音楽ドメイン設定のみを不変値オブジェクト群として束ね、数値・列挙・コレクションの範囲検証・正規化と安全な不変更新 API（`With*`）を提供する。システム運用設定（データ保存先・ログ・OS 自動起動・MCP 起動モード等）および UI 外観設定（テーマ・レイアウト・ショートカット等）はドメイン境界外として混在させない（`[CN-DOM-INV-009]`）。
 
-## 2. コレクション / シングル構成
+## 2. 主要属性の定義
 
-> [!IMPORTANT]
-> **コレクション / シングル構成**:
-> - **シングル表示**: `SettingsDialog.xaml`（`ViewType.Settings`、[設定UI仕様書](../画面設計/設定/設定UI仕様書.md)）にてカテゴリ別セクション（オーディオ再生・出力・シャッフル、ライブラリ・フォルダ、機器転送・変換・`.lrc` 同梱、LRC 自動生成、外観・UI、システム・ログ・データ保存先・MCP）として編集する。
-> - **関連画面からの部分更新**: 再生画面の音量・シャッフル設定、イコライザー画面のプリセット・DSP・AutoSwitch 設定、フォルダ画面のクイックアクセス／スキャン履歴、機器転送画面の既定転送先フォルダ等からも `SettingsApplicationService.UpdateSettingsAsync(...)` 経由で不変更新される。
+### 2.1 `AppSettings` ルート属性
 
-## 3. 属性（プロパティ）定義と 3 層設定境界
+| 属性名 | 型 | 意味・不変制約 |
+| :--- | :--- | :--- |
+| **Playback** | `AudioPlaybackSettings` | オーディオ再生・出力方式・シャッフルに関する不変設定（`null` 指定時は `AudioPlaybackSettings.Default` へ正規化）。 |
+| **Equalizer** | `EqualizerSettings` | イコライザー DSP・プリセット・自動切替ルールに関する不変設定（`null` 指定時は `EqualizerSettings.Default` へ正規化）。 |
+| **Library** | `LibrarySettings` | ライブラリ参照パス・クイックアクセス・最近のスキャン履歴に関する不変設定（`null` 指定時は `LibrarySettings.Default` へ正規化）。 |
+| **DeviceTransfer** | `DeviceTransferSettings` | 外部機器転送時の音声変換・歌詞同梱・機器別既定転送先に関する不変設定（`null` 指定時は `DeviceTransferSettings.Default` へ正規化）。 |
+| **LrcGeneration** | `LrcGenerationSettings` | LRC 歌詞自動生成に関する不変設定（`null` 指定時は `LrcGenerationSettings.Default` へ正規化）。 |
 
-設定モデルは以下の 3 層へ責務分離されており、`AppSettings` は音楽ドメイン設定のみを保持します（#815, #871）。
+### 2.2 構成値オブジェクトの主要属性と不変制約
 
-| 設定モデル | 配置層 | 永続化ファイル | 担当する関心事 |
-| :--- | :--- | :--- | :--- |
-| **`AppSettings`** | Domain (`AudioEffector.Domain.Entities`) | `settings.json`（`SettingsFileDto` 経由） | 音楽ドメイン設定（再生・EQ・ライブラリ・機器転送・LRC 生成） |
-| **`SystemAppSettings`** | Application (`AudioEffector.Application.Settings`) | `settings.json`（`SettingsFileDto` 経由） | システム運用設定（`DataDirectoryPath`, `LogLevel`, `LogDirectoryPath`, `AutoStart`, `StartMinimized`, `McpDefaultLaunchMode`） |
-| **`UiSettings`** | Presentation (`AudioEffector.Presentation.Settings`) | `ui_settings.json`（初回自動移行対応） | UI・外観設定（テーマ、レイアウト、グリッドサイズ、タブ背景、ショートカット、スペクトラム表示等） |
+| 属性名 | 型 | 意味・不変制約 |
+| :--- | :--- | :--- |
+| **Playback.Volume** | `Volume` | マスター音量（`0.0`〜`1.0`、既定 `1.0`）。`NaN`・無限大は既定値 `1.0`、範囲外は `0.0`〜`1.0` へクランプ（`[CN-DOM-INV-007]`）。 |
+| **Playback.SampleRate** / **AudioBufferSizeMs** | `int` / `int` | サンプリングレート（Hz、既定 `44100`）およびバッファサイズ（ms、既定 `100`）。`0` 以下指定時は各既定値へフォールバックする。 |
+| **Playback.AudioOutputMode** / **DsdOutputMode** | `AudioOutputMode` / `DsdOutputMode` | 出力モード（既定 `WasapiShared`）および DSD 出力方式（既定 `PcmConversion`）。未定義列挙値は既定値へフォールバックする。 |
+| **Playback.FollowSourceSampleRate** / **EnableNormalize** / **AutoPlayNextAlbum** | `bool` | ソースサンプルレート追従（既定 `false`）、音量正規化（既定 `false`）、次アルバム自動再生（既定 `true`）。 |
+| **Playback.ShuffleSettings** | `ShuffleSettings` | シャッフル選曲モード（既定 `FullCycle`）および 4 係数（`ArtistAffinity`, `AlbumAffinity`, `YearAffinity`, `PlayCountBalance`、各 `-1.0`〜`+1.0` クランプ、非有限値は `0.0`、`[CN-DOM-INV-007]`）。`null` 時は `ShuffleSettings.Default`。 |
+| **Equalizer.IsEqualizerEnabled** / **EnableAutoGain** / **EnableLimiter** / **EnableAutoSwitch** | `bool` | EQ 有効（既定 `true`）、オートゲイン（既定 `true`）、ソフトリミッター（既定 `true`）、自動切替（既定 `false`）。 |
+| **Equalizer.LastUsedEffectPreset** | `string?` | 前回適用されていたプリセット名（未設定時は `null`）。 |
+| **Equalizer.PreampGain** | `Gain` | プリアンプゲイン（既定 `Gain.Zero`、`-12.0`〜`+12.0 dB` クランプ、`NaN`・無限大は `0.0f` へ正規化、`[CN-DOM-INV-007]`）。 |
+| **Equalizer.DevicePresetMappings** / **TagPresetMappings** / **GenrePresetMappings** | `IReadOnlyDictionary<string, string>` | 出力デバイス・タグ・ジャンル別のプリセット紐づけ辞書。大文字・小文字非区別、キーまたは値が空白のエントリを除外し前後空白をトリムする。 |
+| **Library.LastLibraryPath** | `FolderPath?` | 最終参照ライブラリフォルダパス（空パス指定時は `null` へ正規化）。 |
+| **Library.QuickAccessFolders** | `IReadOnlyList<QuickAccessFolderEntry>` | クイックアクセスフォルダ一覧。空パス除外・大文字小文字非区別でパス重複排除・表示名空白時はフォルダ末尾名へ補完する。 |
+| **Library.RecentScannedFolders** | `IReadOnlyList<RecentScannedFolderEntry>` | 最近スキャンしたフォルダ履歴一覧。空パス除外・パス重複排除・最大 `MaxRecentScannedFolders = 10` 件へ制限する。 |
+| **Library.DetectMetadataChangesOnRescan** | `bool` | 再スキャン時のメタデータ変更検知フラグ（既定 `false`）。 |
+| **DeviceTransfer.ConvertMp4ToM4a** / **ConvertFlacToMp3** | `bool` | 転送時の MP4→M4A / FLAC→MP3 自動変換フラグ（既定 `false`）。 |
+| **DeviceTransfer.TransferManualLrcFiles** / **TransferTextAlignedLrcFiles** / **TransferTranscribedLrcFiles** | `bool` | 種別別 `.lrc` 歌詞ファイルの同梱転送フラグ（既定 `false`）。 |
+| **DeviceTransfer.DeviceDefaultTransferFolders** | `IReadOnlyDictionary<string, string>` | 機器識別子ごとの既定転送先フォルダ辞書（大文字・小文字非区別、空白キー・`null` 値を除外）。 |
+| **LrcGeneration.HasAcceptedCopyrightGuideline** | `bool` | LRC 自動生成の著作権・利用ガイドライン承諾状態（既定 `false`）。 |
+| **LrcGeneration.DefaultOffsetSeconds** | `double` | LRC 自動生成時の初期全体オフセット秒数（既定 `0.0`、`-10.0`〜`+10.0` 秒クランプ・小数点第 2 位四捨五入、`NaN`・無限大は `0.0` へ正規化、`[CN-DOM-INV-007]`）。 |
 
-### 3.1 `AppSettings` 構成要素 ([AppSettings.cs](../../../AudioEffector.Domain/Entities/AppSettings.cs))
+## 3. アクション（操作）定義
 
-`AppSettings` は `sealed record` であり、`AppSettings.Default` 共有インスタンスと各関心事別 VO の置換／変換更新 API（`WithPlayback`, `WithEqualizer`, `WithLibrary`, `WithDeviceTransfer`, `WithLrcGeneration`）を提供します。
-
-| プロパティ名 | 型（不変 `sealed record`） | 主な保持設定・不変条件 | 定義ファイル |
-| :--- | :--- | :--- | :--- |
-| **Playback** | `AudioPlaybackSettings` | `Volume`（`Volume` VO、NaN/Infinity 時 `1.0`）、`SampleRate`（既定 `44100`）、`AudioBufferSizeMs`（既定 `100`）、`AudioOutputMode`（`WasapiShared` / `WasapiExclusive` / `WaveOut`）、`FollowSourceSampleRate`、`DsdOutputMode`（`PcmConversion` / `DoP`）、`EnableNormalize`、`AutoPlayNextAlbum`、`ShuffleSettings` | [AudioPlaybackSettings.cs](../../../AudioEffector.Domain/ValueObjects/AudioPlaybackSettings.cs) |
-| **Equalizer** | `EqualizerSettings` | `IsEqualizerEnabled`、`LastUsedEffectPreset`、`PreampGain`（`Gain` VO、`-12.0`〜`+12.0 dB` クランプ）、`EnableAutoGain`、`EnableLimiter`、`EnableAutoSwitch`、読み取り専用マッピング辞書（`DevicePresetMappings`, `TagPresetMappings`, `GenrePresetMappings`、大文字小文字非区別・空白エントリ除去） | [EqualizerSettings.cs](../../../AudioEffector.Domain/ValueObjects/EqualizerSettings.cs) |
-| **Library** | `LibrarySettings` | `LastLibraryPath`（`FolderPath?`）、`QuickAccessFolders`（`IReadOnlyList<QuickAccessFolderEntry>`、パス重複排除・空名時フォルダ名補完）、`RecentScannedFolders`（`IReadOnlyList<RecentScannedFolderEntry>`、上限 `MaxRecentScannedFolders = 10` 件）、`DetectMetadataChangesOnRescan` | [LibrarySettings.cs](../../../AudioEffector.Domain/ValueObjects/LibrarySettings.cs) |
-| **DeviceTransfer** | `DeviceTransferSettings` | `ConvertMp4ToM4a`、`ConvertFlacToMp3`、`TransferManualLrcFiles`、`TransferTextAlignedLrcFiles`、`TransferTranscribedLrcFiles`、`DeviceDefaultTransferFolders`（`IReadOnlyDictionary<string, string>`、大文字小文字非区別、`WithDeviceDefaultTransferFolder` で追加・更新・削除） | [DeviceTransferSettings.cs](../../../AudioEffector.Domain/ValueObjects/DeviceTransferSettings.cs) |
-| **LrcGeneration** | `LrcGenerationSettings` | `HasAcceptedCopyrightGuideline`、`DefaultOffsetSeconds`（`-10.0`〜`+10.0` 秒クランプ・小数第 2 位丸め・NaN/Infinity 時 `0.0`） | [LrcGenerationSettings.cs](../../../AudioEffector.Domain/ValueObjects/LrcGenerationSettings.cs) |
-
-### 3.2 永続化・後方互換契約
-- `SettingsApplicationService`（`ISettingsService`）が `SettingsFileDto` / `SettingsFileDocument` を介して既存フラット JSON 形式の `settings.json` との相互変換を行い、`AppSettings` と `SystemAppSettings` を相互非干渉で更新する。
-- ミュータブルな `List<T>` / `Dictionary<K,V>` の直接公開を排除し、`FileMetadataSnapshot` 鮮度監視付きメモリキャッシュによりディープコピー不要で安全に共有返却する。
-
-## 4. アクション（操作）定義
-
-| アクション名 | 動詞 | トリガー / 操作 | 影響・結果 | 状態 | 関連コマンド / 実装 |
-| :--- | :--- | :--- | :--- | :---: | :--- |
-| **ドメイン設定の読み込み・保存** | Load / Save | アプリ起動時、設定画面の変更操作 | `settings.json` から `AppSettings` を復元・原子的保存 | 実装済み | `SettingsApplicationService.LoadSettingsAsync` / `SaveSettingsAsync` / `UpdateSettingsAsync` ([SettingsApplicationService.cs](../../../AudioEffector.Application/ApplicationServices/SettingsApplicationService.cs)) |
-| **システム運用設定の読み込み・保存** | Manage System | 設定画面のログ・自動起動・MCP・データ保存先設定 | `SystemAppSettings` を独立更新し、ドメイン設定へ干渉せず永続化 | 実装済み | `LoadSystemSettingsAsync` / `SaveSystemSettingsAsync` / `UpdateSystemSettingsAsync` |
-| **データ保存先ディレクトリ変更・移行** | Migrate Data Dir | 設定画面「データ保存先変更」操作 | `IDataDirectoryMigrationService.ChangeDataDirectoryAsync` により既存データ移行（`None` / `Copy` / `Move`）と `SystemAppSettings.DataDirectoryPath` 更新 | 実装済み | [DataDirectoryMigrationService.cs](../../../AudioEffector.Application/ApplicationServices/DataDirectoryMigrationService.cs) |
-
-## 5. 関連仕様書
-- [設定UI仕様書](../画面設計/設定/設定UI仕様書.md)
-- [06. 設定・カスタマイズ（ユースケース）](../ユースケース/06_設定・カスタマイズ.md)
-- [ドメイン層詳細設計書](../../詳細設計/アーキテクチャ/ドメイン層詳細設計書.md) / [アプリケーション層詳細設計書](../../詳細設計/アーキテクチャ/アプリケーション層詳細設計書.md)
+| アクション名 | 動詞 | 状態変化・結果 |
+| :--- | :--- | :--- |
+| **既定設定取得（`AppSettings.Default`）** | Get Default | 5 つの構成 VO がすべて既定値で初期化された不変共有インスタンスを返す。 |
+| **区分別不変更新（`WithPlayback` / `WithEqualizer` / `WithLibrary` / `WithDeviceTransfer` / `WithLrcGeneration`）** | Update Section | 対象区分の VO 置換または変換関数（`Func<T, T>`）により新しい `AppSettings` を生成する（`null` 指定時は該当区分の既定 VO を適用、元インスタンスは不変）。 |
+| **個別項目不変更新（各 VO の `With*`）** | Update Field | 各構成 VO の個別設定を範囲正規化・クランプ付きで更新した新しいインスタンスを返す（`DeviceTransferSettings.WithDeviceDefaultTransferFolder` は空白パス指定で該当機器エントリを削除）。 |
+| **オートゲイン推奨プリアンプ算出（`EqualizerSettings.CalculateAutoGainPreampDb`）** | Calculate | バンドゲイン群の最大正ブースト量からクリッピング防止用の推奨プリアンプ値（`-12.0`〜`0.0 dB`）を算出する（状態変更なし）。 |
+| **数値・範囲正規化（`NormalizeVolume` / `NormalizePreampDb` / `NormalizeParameter` / `NormalizeDefaultOffsetSeconds`）** | Normalize | `NaN`・無限大・範囲外入力を有効範囲または安全既定値へ正規化する（`[CN-DOM-INV-007]`）。 |
