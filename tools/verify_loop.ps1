@@ -1547,7 +1547,7 @@ function Invoke-UseCaseMappingGate {
     }
 
     $ucTriggerFiles = @($ChangedFiles | Where-Object {
-        $_ -match '(?i)(^AudioEffector\.Application/ApplicationServices/.*\.cs$|^設計/ユースケース/.*\.md$|^tools/check_usecase_app_mapping\.py$|^tools/usecase_app_mapping_baseline\.json$)'
+        $_ -match '(?i)(^AudioEffector\.Application/ApplicationServices/.*\.cs$|^設計/基本設計/ユースケース/.*\.md$|^tools/check_usecase_app_mapping\.py$|^tools/usecase_app_mapping_baseline\.json$)'
     })
 
     if (-not $Full -and $ucTriggerFiles.Count -eq 0) {

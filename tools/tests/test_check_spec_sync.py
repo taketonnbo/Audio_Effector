@@ -123,13 +123,13 @@ class SpecMapRegressionTests(unittest.TestCase):
         self.assertEqual(
             primary_specs,
             {
-                "設計/機能仕様/MCPサーバ機能仕様書.md",
-                "設計/詳細設計/MCPサーバ詳細設計書.md",
+                "設計/基本設計/機能仕様/MCPサーバ機能仕様書.md",
+                "設計/詳細設計/機能別/MCPサーバ詳細設計書.md",
             },
         )
-        self.assertNotIn("設計/画面設計/再生操作/再生操作UI仕様書.md", primary_specs)
+        self.assertNotIn("設計/基本設計/画面設計/再生操作/再生操作UI仕様書.md", primary_specs)
         self.assertNotIn(
-            "設計/画面設計/再生キュースライドパネル/再生キュースライドパネルUI仕様書.md",
+            "設計/基本設計/画面設計/再生キュースライドパネル/再生キュースライドパネルUI仕様書.md",
             primary_specs,
         )
 
@@ -168,13 +168,13 @@ class SpecMapRegressionTests(unittest.TestCase):
         self.assertEqual(
             primary_specs,
             {
-                "設計/ユースケース/03_プレイリスト管理.md",
+                "設計/基本設計/ユースケース/03_プレイリスト管理.md",
                 "設計/詳細設計/アーキテクチャ/アプリケーション層詳細設計書.md",
             },
         )
         self.assertEqual(result["unmapped_code_files"], [])
-        self.assertNotIn("設計/画面設計/プレイリスト一覧/プレイリスト一覧UI仕様書.md", primary_specs)
-        self.assertIn("設計/画面設計/プレイリスト一覧/プレイリスト一覧UI仕様書.md", related_specs)
+        self.assertNotIn("設計/基本設計/画面設計/プレイリスト一覧/プレイリスト一覧UI仕様書.md", primary_specs)
+        self.assertIn("設計/基本設計/画面設計/プレイリスト一覧/プレイリスト一覧UI仕様書.md", related_specs)
 
     def test_Application層のAudioApplicationService変更時にWPF再生UI仕様書がPrimary必須とならずユースケースとアプリ層設計書がPrimary検知されること(self) -> None:
         # Arrange
@@ -194,45 +194,45 @@ class SpecMapRegressionTests(unittest.TestCase):
         self.assertEqual(
             primary_specs,
             {
-                "設計/ユースケース/01_楽曲再生・再生制御.md",
+                "設計/基本設計/ユースケース/01_楽曲再生・再生制御.md",
                 "設計/詳細設計/アーキテクチャ/アプリケーション層詳細設計書.md",
             },
         )
         self.assertEqual(result["unmapped_code_files"], [])
-        self.assertNotIn("設計/画面設計/再生操作/再生操作UI仕様書.md", primary_specs)
-        self.assertIn("設計/機能仕様/再生キュー機能仕様書.md", related_specs)
-        self.assertIn("設計/画面設計/再生操作/再生操作UI仕様書.md", related_specs)
+        self.assertNotIn("設計/基本設計/画面設計/再生操作/再生操作UI仕様書.md", primary_specs)
+        self.assertIn("設計/基本設計/機能仕様/再生キュー機能仕様書.md", related_specs)
+        self.assertIn("設計/基本設計/画面設計/再生操作/再生操作UI仕様書.md", related_specs)
 
     def test_Presentation層のUIやViewModel変更時は従来通りUI仕様書がPrimaryとして検知されること(self) -> None:
         # Arrange
         cases = [
             (
                 "AudioEffector/Presentation/ViewModels/PlaylistViewModel.cs",
-                "設計/画面設計/プレイリスト一覧/プレイリスト一覧UI仕様書.md",
+                "設計/基本設計/画面設計/プレイリスト一覧/プレイリスト一覧UI仕様書.md",
             ),
             (
                 "AudioEffector/Presentation/Views/PlayQueueSidePanel.xaml",
-                "設計/画面設計/再生キュースライドパネル/再生キュースライドパネルUI仕様書.md",
+                "設計/基本設計/画面設計/再生キュースライドパネル/再生キュースライドパネルUI仕様書.md",
             ),
             (
                 "AudioEffector/Presentation/ViewModels/PlayerControlViewModel.cs",
-                "設計/画面設計/再生操作/再生操作UI仕様書.md",
+                "設計/基本設計/画面設計/再生操作/再生操作UI仕様書.md",
             ),
             (
                 "AudioEffector/Presentation/ViewModels/LibraryViewModel.cs",
-                "設計/画面設計/アルバム一覧/アルバム一覧UI仕様書.md",
+                "設計/基本設計/画面設計/アルバム一覧/アルバム一覧UI仕様書.md",
             ),
             (
                 "AudioEffector/Presentation/Views/MainWindow.xaml",
-                "設計/画面設計/全体レイアウト・ペイン構成/全体レイアウト・ペイン構成UI仕様書.md",
+                "設計/基本設計/画面設計/全体レイアウト・ペイン構成/全体レイアウト・ペイン構成UI仕様書.md",
             ),
             (
                 "AudioEffector/Presentation/ViewModels/EqualizerViewModel.cs",
-                "設計/画面設計/イコライザー/イコライザーUI仕様書.md",
+                "設計/基本設計/画面設計/イコライザー/イコライザーUI仕様書.md",
             ),
             (
                 "AudioEffector/Presentation/Views/SettingsDialog.xaml",
-                "設計/画面設計/設定/設定UI仕様書.md",
+                "設計/基本設計/画面設計/設定/設定UI仕様書.md",
             ),
         ]
 
@@ -269,9 +269,9 @@ class SpecMapRegressionTests(unittest.TestCase):
             "AudioEffector.Infrastructure/Ipc/PlaybackIpcCommandHandler.cs",
             "AudioEffector.Application/ApplicationServices/PlaylistApplicationService.cs",
             "AudioEffector.McpServer.Tests/Tools/PlaylistToolsTests.cs",
-            "設計/機能仕様/MCPサーバ機能仕様書.md",
-            "設計/詳細設計/MCPサーバ詳細設計書.md",
-            "設計/ユースケース/03_プレイリスト管理.md",
+            "設計/基本設計/機能仕様/MCPサーバ機能仕様書.md",
+            "設計/詳細設計/機能別/MCPサーバ詳細設計書.md",
+            "設計/基本設計/ユースケース/03_プレイリスト管理.md",
             "設計/詳細設計/アーキテクチャ/アプリケーション層詳細設計書.md",
         ]
 
@@ -284,9 +284,9 @@ class SpecMapRegressionTests(unittest.TestCase):
         self.assertEqual(
             primary_updated,
             {
-                "設計/機能仕様/MCPサーバ機能仕様書.md",
-                "設計/詳細設計/MCPサーバ詳細設計書.md",
-                "設計/ユースケース/03_プレイリスト管理.md",
+                "設計/基本設計/機能仕様/MCPサーバ機能仕様書.md",
+                "設計/詳細設計/機能別/MCPサーバ詳細設計書.md",
+                "設計/基本設計/ユースケース/03_プレイリスト管理.md",
                 "設計/詳細設計/アーキテクチャ/アプリケーション層詳細設計書.md",
             },
         )
@@ -315,16 +315,16 @@ class SpecMapRegressionTests(unittest.TestCase):
                 self.assertEqual(
                     primary_specs,
                     {
-                        "設計/画面設計/機器転送/機器転送UI仕様書.md",
-                        "設計/機能仕様/機器転送.md",
+                        "設計/基本設計/画面設計/機器転送/機器転送UI仕様書.md",
+                        "設計/基本設計/機能仕様/機器転送.md",
                     },
                 )
                 self.assertNotIn(
-                    "設計/画面設計/機器ストレージ管理/機器ストレージ管理UI仕様書.md",
+                    "設計/基本設計/画面設計/機器ストレージ管理/機器ストレージ管理UI仕様書.md",
                     primary_specs,
                 )
                 self.assertIn(
-                    "設計/画面設計/機器ストレージ管理/機器ストレージ管理UI仕様書.md",
+                    "設計/基本設計/画面設計/機器ストレージ管理/機器ストレージ管理UI仕様書.md",
                     related_specs,
                 )
 
@@ -352,13 +352,13 @@ class SpecMapRegressionTests(unittest.TestCase):
                 self.assertEqual(
                     primary_specs,
                     {
-                        "設計/画面設計/機器ストレージ管理/機器ストレージ管理UI仕様書.md",
+                        "設計/基本設計/画面設計/機器ストレージ管理/機器ストレージ管理UI仕様書.md",
                     },
                 )
-                self.assertNotIn("設計/画面設計/機器転送/機器転送UI仕様書.md", primary_specs)
-                self.assertNotIn("設計/機能仕様/機器転送.md", primary_specs)
-                self.assertIn("設計/画面設計/機器転送/機器転送UI仕様書.md", related_specs)
-                self.assertIn("設計/機能仕様/機器転送.md", related_specs)
+                self.assertNotIn("設計/基本設計/画面設計/機器転送/機器転送UI仕様書.md", primary_specs)
+                self.assertNotIn("設計/基本設計/機能仕様/機器転送.md", primary_specs)
+                self.assertIn("設計/基本設計/画面設計/機器転送/機器転送UI仕様書.md", related_specs)
+                self.assertIn("設計/基本設計/機能仕様/機器転送.md", related_specs)
 
     def test_AutoEqのPresentation変更時にequalizerのみマッチしイコライザーUI仕様書がPrimary検知されること(self) -> None:
         # Arrange
@@ -383,11 +383,11 @@ class SpecMapRegressionTests(unittest.TestCase):
                 self.assertEqual(result["unmapped_code_files"], [])
                 self.assertEqual(
                     primary_specs,
-                    {"設計/画面設計/イコライザー/イコライザーUI仕様書.md"},
+                    {"設計/基本設計/画面設計/イコライザー/イコライザーUI仕様書.md"},
                 )
-                self.assertIn("設計/ユースケース/04_イコライザー・エフェクト.md", related_specs)
+                self.assertIn("設計/基本設計/ユースケース/04_イコライザー・エフェクト.md", related_specs)
                 self.assertIn(
-                    "設計/主要オブジェクト/05_エフェクトプリセット_EqualizerPreset.md",
+                    "設計/基本設計/主要オブジェクト/05_エフェクトプリセット_EqualizerPreset.md",
                     related_specs,
                 )
 
@@ -408,15 +408,15 @@ class SpecMapRegressionTests(unittest.TestCase):
         self.assertEqual(
             primary_specs,
             {
-                "設計/ユースケース/04_イコライザー・エフェクト.md",
+                "設計/基本設計/ユースケース/04_イコライザー・エフェクト.md",
                 "設計/詳細設計/アーキテクチャ/アプリケーション層詳細設計書.md",
             },
         )
         self.assertEqual(result["unmapped_code_files"], [])
-        self.assertNotIn("設計/画面設計/イコライザー/イコライザーUI仕様書.md", primary_specs)
-        self.assertIn("設計/画面設計/イコライザー/イコライザーUI仕様書.md", related_specs)
+        self.assertNotIn("設計/基本設計/画面設計/イコライザー/イコライザーUI仕様書.md", primary_specs)
+        self.assertIn("設計/基本設計/画面設計/イコライザー/イコライザーUI仕様書.md", related_specs)
         self.assertIn(
-            "設計/主要オブジェクト/05_エフェクトプリセット_EqualizerPreset.md",
+            "設計/基本設計/主要オブジェクト/05_エフェクトプリセット_EqualizerPreset.md",
             related_specs,
         )
 
@@ -446,7 +446,7 @@ class SpecMapRegressionTests(unittest.TestCase):
         self.assertIn("設計/詳細設計/アーキテクチャ/アーキテクチャ全体設計書.md", app_primary)
         self.assertIn("設計/詳細設計/アーキテクチャ/インフラストラクチャ層詳細設計書.md", app_related)
         self.assertIn("設計/詳細設計/アーキテクチャ/アプリケーション層詳細設計書.md", app_related)
-        self.assertIn("設計/ユースケース/04_イコライザー・エフェクト.md", app_related)
+        self.assertIn("設計/基本設計/ユースケース/04_イコライザー・エフェクト.md", app_related)
 
         # Assert (Infrastructure 層実装)
         infra_matched_ids = [m["id"] for m in res_infra["matched_entries"]]
@@ -457,7 +457,7 @@ class SpecMapRegressionTests(unittest.TestCase):
         self.assertEqual(infra_primary, set())
         self.assertIn("設計/詳細設計/アーキテクチャ/インフラストラクチャ層詳細設計書.md", infra_related)
         self.assertIn("設計/詳細設計/アーキテクチャ/アーキテクチャ全体設計書.md", infra_related)
-        self.assertIn("設計/ユースケース/04_イコライザー・エフェクト.md", infra_related)
+        self.assertIn("設計/基本設計/ユースケース/04_イコライザー・エフェクト.md", infra_related)
 
         # Assert (全 5 ファイル一括指定)
         self.assertEqual(res_all["unmapped_code_files"], [])
@@ -471,33 +471,33 @@ class SpecMapRegressionTests(unittest.TestCase):
         cases = [
             (
                 "AudioEffector.Domain/Entities/Track.cs",
-                "設計/主要オブジェクト/01_楽曲_Track.md",
-                "設計/画面設計/アルバム一覧/アルバム一覧UI仕様書.md",
+                "設計/基本設計/主要オブジェクト/01_楽曲_Track.md",
+                "設計/基本設計/画面設計/アルバム一覧/アルバム一覧UI仕様書.md",
             ),
             (
                 "AudioEffector.Domain/Entities/Album.cs",
-                "設計/主要オブジェクト/02_アルバム_Album.md",
-                "設計/画面設計/アルバム一覧/アルバム一覧UI仕様書.md",
+                "設計/基本設計/主要オブジェクト/02_アルバム_Album.md",
+                "設計/基本設計/画面設計/アルバム一覧/アルバム一覧UI仕様書.md",
             ),
             (
                 "AudioEffector.Domain/Entities/UserPlaylist.cs",
-                "設計/主要オブジェクト/03_プレイリスト_UserPlaylist.md",
-                "設計/画面設計/プレイリスト一覧/プレイリスト一覧UI仕様書.md",
+                "設計/基本設計/主要オブジェクト/03_プレイリスト_UserPlaylist.md",
+                "設計/基本設計/画面設計/プレイリスト一覧/プレイリスト一覧UI仕様書.md",
             ),
             (
                 "AudioEffector.Domain/Entities/EqualizerPreset.cs",
-                "設計/主要オブジェクト/05_エフェクトプリセット_EqualizerPreset.md",
-                "設計/画面設計/イコライザー/イコライザーUI仕様書.md",
+                "設計/基本設計/主要オブジェクト/05_エフェクトプリセット_EqualizerPreset.md",
+                "設計/基本設計/画面設計/イコライザー/イコライザーUI仕様書.md",
             ),
             (
                 "AudioEffector.Domain/Entities/DataTransfer/DeviceAlbum.cs",
-                "設計/主要オブジェクト/06_接続機器_Device.md",
-                "設計/画面設計/機器転送/機器転送UI仕様書.md",
+                "設計/基本設計/主要オブジェクト/06_接続機器_Device.md",
+                "設計/基本設計/画面設計/機器転送/機器転送UI仕様書.md",
             ),
             (
                 "AudioEffector.Domain/Entities/DataTransfer/DeviceTrack.cs",
-                "設計/主要オブジェクト/06_接続機器_Device.md",
-                "設計/画面設計/機器転送/機器転送UI仕様書.md",
+                "設計/基本設計/主要オブジェクト/06_接続機器_Device.md",
+                "設計/基本設計/画面設計/機器転送/機器転送UI仕様書.md",
             ),
         ]
 
@@ -509,7 +509,7 @@ class SpecMapRegressionTests(unittest.TestCase):
                 self.assertEqual(result["unmapped_code_files"], [])
                 self.assertIn(expected_object_spec, primary_specs)
                 self.assertIn("設計/詳細設計/アーキテクチャ/ドメイン層詳細設計書.md", primary_specs)
-                self.assertNotIn("設計/主要オブジェクト/index.md", primary_specs)
+                self.assertNotIn("設計/基本設計/主要オブジェクト/index.md", primary_specs)
                 self.assertNotIn(excluded_ui_spec, primary_specs)
 
     def test_Domain_Entities配下へ未登録の新規エンティティ追加時に主要オブジェクトindexとドメイン層詳細設計書がPrimary検知されること(self) -> None:
@@ -530,7 +530,7 @@ class SpecMapRegressionTests(unittest.TestCase):
                 self.assertEqual(
                     primary_specs,
                     {
-                        "設計/主要オブジェクト/index.md",
+                        "設計/基本設計/主要オブジェクト/index.md",
                         "設計/詳細設計/アーキテクチャ/ドメイン層詳細設計書.md",
                     },
                 )
@@ -540,43 +540,43 @@ class SpecMapRegressionTests(unittest.TestCase):
         existing_cases = [
             (
                 "AudioEffector.Application/ApplicationServices/AudioApplicationService.cs",
-                "設計/ユースケース/01_楽曲再生・再生制御.md",
-                "設計/画面設計/再生操作/再生操作UI仕様書.md",
+                "設計/基本設計/ユースケース/01_楽曲再生・再生制御.md",
+                "設計/基本設計/画面設計/再生操作/再生操作UI仕様書.md",
             ),
             (
                 "AudioEffector.Application/ApplicationServices/NextTrackResult.cs",
-                "設計/ユースケース/01_楽曲再生・再生制御.md",
-                "設計/画面設計/再生操作/再生操作UI仕様書.md",
+                "設計/基本設計/ユースケース/01_楽曲再生・再生制御.md",
+                "設計/基本設計/画面設計/再生操作/再生操作UI仕様書.md",
             ),
             (
                 "AudioEffector.Application/ApplicationServices/LibraryApplicationService.cs",
-                "設計/ユースケース/02_楽曲ライブラリ管理.md",
-                "設計/画面設計/アルバム一覧/アルバム一覧UI仕様書.md",
+                "設計/基本設計/ユースケース/02_楽曲ライブラリ管理.md",
+                "設計/基本設計/画面設計/アルバム一覧/アルバム一覧UI仕様書.md",
             ),
             (
                 "AudioEffector.Application/ApplicationServices/TrackSearchQuery.cs",
-                "設計/ユースケース/02_楽曲ライブラリ管理.md",
-                "設計/画面設計/アルバム一覧/アルバム一覧UI仕様書.md",
+                "設計/基本設計/ユースケース/02_楽曲ライブラリ管理.md",
+                "設計/基本設計/画面設計/アルバム一覧/アルバム一覧UI仕様書.md",
             ),
             (
                 "AudioEffector.Application/ApplicationServices/PlaylistApplicationService.cs",
-                "設計/ユースケース/03_プレイリスト管理.md",
-                "設計/画面設計/プレイリスト一覧/プレイリスト一覧UI仕様書.md",
+                "設計/基本設計/ユースケース/03_プレイリスト管理.md",
+                "設計/基本設計/画面設計/プレイリスト一覧/プレイリスト一覧UI仕様書.md",
             ),
             (
                 "AudioEffector.Application/ApplicationServices/EqualizerApplicationService.cs",
-                "設計/ユースケース/04_イコライザー・エフェクト.md",
-                "設計/画面設計/イコライザー/イコライザーUI仕様書.md",
+                "設計/基本設計/ユースケース/04_イコライザー・エフェクト.md",
+                "設計/基本設計/画面設計/イコライザー/イコライザーUI仕様書.md",
             ),
             (
                 "AudioEffector.Application/ApplicationServices/DataTransferApplicationService.cs",
-                "設計/ユースケース/05_機器転送・同期.md",
-                "設計/画面設計/機器転送/機器転送UI仕様書.md",
+                "設計/基本設計/ユースケース/05_機器転送・同期.md",
+                "設計/基本設計/画面設計/機器転送/機器転送UI仕様書.md",
             ),
             (
                 "AudioEffector.Application/ApplicationServices/SettingsApplicationService.cs",
-                "設計/ユースケース/06_設定・カスタマイズ.md",
-                "設計/画面設計/設定/設定UI仕様書.md",
+                "設計/基本設計/ユースケース/06_設定・カスタマイズ.md",
+                "設計/基本設計/画面設計/設定/設定UI仕様書.md",
             ),
         ]
 
@@ -591,7 +591,7 @@ class SpecMapRegressionTests(unittest.TestCase):
                     "設計/詳細設計/アーキテクチャ/アプリケーション層詳細設計書.md",
                     primary_specs,
                 )
-                self.assertNotIn("設計/ユースケース/index.md", primary_specs)
+                self.assertNotIn("設計/基本設計/ユースケース/index.md", primary_specs)
                 self.assertNotIn(excluded_ui_spec, primary_specs)
 
         # Arrange (未登録の新規 ApplicationService / 入出力 DTO)
@@ -612,7 +612,7 @@ class SpecMapRegressionTests(unittest.TestCase):
                 self.assertEqual(
                     primary_specs,
                     {
-                        "設計/ユースケース/index.md",
+                        "設計/基本設計/ユースケース/index.md",
                         "設計/詳細設計/アーキテクチャ/アプリケーション層詳細設計書.md",
                     },
                 )
@@ -651,10 +651,10 @@ class SpecMapRegressionTests(unittest.TestCase):
 
         # Assert
         self.assertEqual(result["unmapped_code_files"], [])
-        self.assertNotIn("設計/画面設計/歌詞表示/歌詞表示UI仕様書.md", primary_specs)
-        self.assertIn("設計/画面設計/歌詞表示/歌詞表示UI仕様書.md", related_specs)
-        self.assertIn("設計/機能仕様/歌詞表示機能.md", primary_specs)
-        self.assertIn("設計/ユースケース/07_歌詞表示・LRC自動生成.md", primary_specs)
+        self.assertNotIn("設計/基本設計/画面設計/歌詞表示/歌詞表示UI仕様書.md", primary_specs)
+        self.assertIn("設計/基本設計/画面設計/歌詞表示/歌詞表示UI仕様書.md", related_specs)
+        self.assertIn("設計/基本設計/機能仕様/歌詞表示機能.md", primary_specs)
+        self.assertIn("設計/基本設計/ユースケース/07_歌詞表示・LRC自動生成.md", primary_specs)
         self.assertIn("設計/詳細設計/アーキテクチャ/アプリケーション層詳細設計書.md", primary_specs)
 
     def test_実リポジトリの設計およびagents配下にMarkdown相対リンク切れが0件であること(self) -> None:
@@ -704,7 +704,7 @@ class SpecMapRegressionTests(unittest.TestCase):
                     "primary_specs": [
                         "設計/原典/共通/00_プロジェクト憲法.md",
                         "設計/原典_draft/sample.md",
-                        "設計/機能仕様/サンプル.md",
+                        "設計/基本設計/機能仕様/サンプル.md",
                     ],
                     "related_specs": [],
                 }
@@ -713,7 +713,7 @@ class SpecMapRegressionTests(unittest.TestCase):
         syn_result = check_spec_sync.analyze_changes(["src/Sample.cs"], synthetic_map)
         self.assertEqual(
             [item["spec"] for item in syn_result["primary_missing"]],
-            ["設計/機能仕様/サンプル.md"],
+            ["設計/基本設計/機能仕様/サンプル.md"],
         )
 
 
@@ -740,7 +740,7 @@ class MarkdownLinkValidationTests(unittest.TestCase):
         self._write("設計/詳細設計/日本語ファイル.md", "# 日本語\n")
         self._write("設計/詳細設計/assets/img.png", "dummy")
         self._write(
-            "設計/詳細設計/速度改善/路線A.md",
+            "設計/詳細設計/非機能設計/路線A.md",
             "\n".join([
                 "# 路線 A",
                 "- [同階層](./路線A.md)",

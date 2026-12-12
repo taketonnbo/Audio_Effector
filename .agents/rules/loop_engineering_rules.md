@@ -18,7 +18,7 @@ description: AI エージェントによる自律開発ループ（ループエ�
   - 実装・修正の途上では、`-SkipSpecSync` や `-TestFilter "<条件>"` を用いて対象領域を高速に反復検証して構いません。
   - 検証ログや構造化結果 JSON は `.agent_logs/` 配下へ出力します（例: `-JsonOut ".agent_logs/verify_iter.json"`）。
 - **最終完了ゲート（PR 作成前・レビュー指摘対応完了前）**:
-  - **必ず `.\tools\verify_loop.ps1 -Full` を実行**し、隔離ビルド（エラー 0・警告 0）・全単体テスト合格・仕様書同期（未更新 Primary 0 件・Markdown リンク切れ 0 件）・XAML バインディング等価性チェック・Python ツール単体テスト（`tools/tests`）・サードパーティライセンス記載同期チェック（`tools/check_license_sync.py --strict`、`THIRD-PARTY-NOTICES.md` 更新要否・`PublishSingleFile` LGPL リスク・`bin/` DLL 誤追跡）・コミットメッセージ規約検証（`tools/check_commit_messages.py`）・DDD・アーキテクチャ境界検証（`tools/check_ddd_architecture.py --base`）・ユースケース⇔アプリケーション層対応検証（`tools/check_usecase_app_mapping.py --base`：厳密 1 対 1 対応・陳腐化参照・未記載公開メソッド・実装ファイルリンク・オーバーロード禁止検証）・原典保護・整合検証（`tools/check_canon_guard.py --base ... --validate`：確定済み原典 `設計/原典/` の無断改変検知・3 桁要件 ID 書式/重複・逆向きリンク禁止・階層規約検証）の全 10 ゲートが終了コード `0` で合格することを確認します。
+  - **必ず `.\tools\verify_loop.ps1 -Full` を実行**し、隔離ビルド（エラー 0・警告 0）・全単体テスト合格・仕様書同期（未更新 Primary 0 件・Markdown リンク切れ 0 件）・XAML バインディング等価性チェック・Python ツール単体テスト（`tools/tests`）・サードパーティライセンス記載同期チェック（`tools/check_license_sync.py --strict`、`THIRD-PARTY-NOTICES.md` 更新要否・`PublishSingleFile` LGPL リスク・`bin/` DLL 誤追跡）・コミットメッセージ規約検証（`tools/check_commit_messages.py`）・DDD・アーキテクチャ境界検証（`tools/check_ddd_architecture.py --base`）・ユースケース⇔アプリケーション層対応検証（`tools/check_usecase_app_mapping.py --base`：厳密 1 対 1 対応・陳腐化参照・未記載公開メソッド・オーバーロード禁止検証）・原典保護・整合検証（`tools/check_canon_guard.py --base ... --validate`：確定済み原典 `設計/原典/` の無断改変検知・3 桁要件 ID 書式/重複・逆向きリンク禁止・階層規約検証）の全 10 ゲートが終了コード `0` で合格することを確認します。
   - 最終ゲートでの `-SkipSpecSync`・`-SkipLicenseSync`・`-SkipCommitMessageCheck`・`-SkipDddCheck`・`-SkipUseCaseMappingCheck`・`-TestFilter` による絞り込みおよび原典保護チェックの無効化は禁止します。
 
 ---

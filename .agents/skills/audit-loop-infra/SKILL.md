@@ -115,7 +115,7 @@ Step 1 の収集結果をもとに、以下の観点 A〜E を順に監査しま
    Select-String -Path ".agents\rules\*.md", ".agents\skills\*\SKILL.md" -Pattern "https://github\.com/|仕様書同期・メンテナンスルール|PRレビュー・セルフレビューチェックリスト"
    ```
 6. **CLDD 基盤整合チェック（`.agents/rules/cldd_rules.md`・`distill-canon`・`collate-specs`・Gate 10）**:
-   - `python tools/check_canon_guard.py --validate` がエラー 0 件で通過すること、および仕様書作成スキル（`create-functional-spec`・`create-ui-spec`・`create-detailed-design`）・`ui_spec_rules.md`・`sync-specs`・`review-pr`・`run-dev-loop` が [cldd_rules.md](../../rules/cldd_rules.md) の最新方針（クラス図禁止・HTML スウォッチ禁止・原典保護・移行過渡期階層）と矛盾していないか確認する。
+   - `python tools/check_canon_guard.py --validate` がエラー 0 件で通過すること、および仕様書作成スキル（`create-functional-spec`・`create-ui-spec`・`create-detailed-design`）・`ui_spec_rules.md`・`sync-specs`・`review-pr`・`run-dev-loop` が [cldd_rules.md](../../rules/cldd_rules.md) の最新方針（クラス図禁止・HTML スウォッチ禁止・原典保護・フォルダ階層）と矛盾していないか確認する。
 
 #### 観点 B: 自動検知化済みによる不要ルール（スリム化候補）
 
@@ -131,7 +131,7 @@ Step 1 の収集結果をもとに、以下の観点 A〜E を順に監査しま
      - Gate 6: `tools/check_license_sync.py --strict`（`THIRD-PARTY-NOTICES.md` 更新要否・`PublishSingleFile` LGPL リスク・`bin/` DLL 誤追跡）
      - Gate 7: `tools/check_commit_messages.py`（Semantic Commit Message 規約）
      - Gate 8: `tools/check_ddd_architecture.py --base`（Domain 層 UI/シリアライズ/外部層依存・ViewModel からの Infrastructure / `I*Repository` 直接依存）
-     - Gate 9: `tools/check_usecase_app_mapping.py --base`（`設計/ユースケース/*.md` の `ServiceName.MethodName` 実在性および `ApplicationService` 公開メソッドの網羅検証）
+     - Gate 9: `tools/check_usecase_app_mapping.py --base`（`設計/基本設計/ユースケース/*.md` の `ServiceName.MethodName` 実在性および `ApplicationService` 公開メソッドの網羅検証）
      - Gate 10: `tools/check_canon_guard.py --base ... --validate`（確定済み原典 `設計/原典/` の無断改変検知・3 桁要件 ID 書式/重複・逆向きリンク禁止・階層規約検証）
 2. **スリム化候補の判定基準**:
    - 機械検証ツールで 100% 検知可能な手順・チェック項目が、複数段落の手動確認手順として重複記述されている → **「ツール実行 1 行＋判断基準のみ」へ圧縮**する候補として記録。

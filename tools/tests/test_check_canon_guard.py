@@ -70,9 +70,8 @@ class CanonGuardPathAndPatternTests(unittest.TestCase):
             "設計/原典_draft/README.md",
             "設計/原典_draft/機能要件/01_draft.md",
             "設計/基本設計/機能仕様/再生キュー.md",
-            "設計/詳細設計/再生キュー.md",
-            "設計/機能仕様/再生キュー機能仕様書.md",
-            "設計/画面設計/再生操作/再生操作UI仕様書.md",
+            "設計/詳細設計/機能別/再生キュー.md",
+            "設計/基本設計/画面設計/再生操作/再生操作UI仕様書.md",
             "設計/index.md",
             "tools/check_canon_guard.py",
         ):
@@ -82,14 +81,16 @@ class CanonGuardPathAndPatternTests(unittest.TestCase):
     def test_is_forbidden_variant_pathが全異本ディレクトリを判定し原典内を許可すること(self) -> None:
         # Arrange & Act & Assert
         for forbidden in (
+            "設計/基本設計",
             "設計/基本設計/機能仕様/01.md",
+            "設計/基本設計/画面設計/設定/設定UI仕様書.md",
+            "設計/基本設計/ユースケース/01_楽曲再生・再生制御.md",
+            "設計/基本設計/主要オブジェクト/01_楽曲_Track.md",
+            "設計/基本設計/デザインシステム/01_デザイントークン仕様書.md",
+            "設計/詳細設計",
             "設計/詳細設計/アーキテクチャ/全体.md",
-            "設計/機能仕様/再生キュー機能仕様書.md",
-            "設計/画面設計/設定/設定UI仕様書.md",
-            "設計/ユースケース/01_楽曲再生・再生制御.md",
-            "設計/主要オブジェクト/01_楽曲_Track.md",
-            "設計/デザインシステム/01_デザイントークン仕様書.md",
-            "設計/機能仕様",
+            "設計/詳細設計/機能別/再生キュー.md",
+            "設計/詳細設計/非機能設計/00_共通パフォーマンス設計方針.md",
         ):
             with self.subTest(path=forbidden):
                 self.assertTrue(check_canon_guard.is_forbidden_variant_path(forbidden))
@@ -145,7 +146,7 @@ class CanonGuardDiffCliTests(unittest.TestCase):
             "# 憲法\n- **[CN-APP-001] 要件**\n- **[CN-APP-INV-001]** 不変条件\n",
         )
         self._write("設計/原典_draft/README.md", "# ドラフト置き場\n")
-        self._write("設計/機能仕様/サンプル.md", "# 機能仕様\n")
+        self._write("設計/基本設計/機能仕様/サンプル.md", "# 機能仕様\n")
         _run_git(["add", "."], cwd=self.repo_dir)
         _run_git(["commit", "-m", "chore: initial canon"], cwd=self.repo_dir)
         _run_git(["checkout", "-b", "feat/test-work"], cwd=self.repo_dir)
@@ -171,12 +172,12 @@ class CanonGuardDiffCliTests(unittest.TestCase):
         self.assertFalse(data["unauthorized_canon_edit"])
 
     def test_設計原典_draftや異本のみの変更では終了コード0でPASSすること(self) -> None:
-        # Arrange: ドラフトおよび新旧各異本へ変更・新規追加（コミット済み＋未コミット）
+        # Arrange: ドラフトおよび各異本へ変更・新規追加（コミット済み＋未コミット）
         self._write("設計/原典_draft/機能要件/99_新規案.md", "# ドラフト\n- **[CN-NEW-001]** 案\n")
         self._write("設計/基本設計/機能仕様/新規.md", "# 基本設計\n")
-        self._write("設計/詳細設計/新規詳細.md", "# 詳細設計\n")
-        self._write("設計/機能仕様/サンプル.md", "# 機能仕様（更新）\n")
-        self._write("設計/画面設計/サンプル/UI.md", "# UI\n")
+        self._write("設計/詳細設計/機能別/新規詳細.md", "# 詳細設計\n")
+        self._write("設計/基本設計/機能仕様/サンプル.md", "# 機能仕様（更新）\n")
+        self._write("設計/基本設計/画面設計/サンプル/UI.md", "# UI\n")
         _run_git(["add", "."], cwd=self.repo_dir)
         _run_git(["commit", "-m", "docs: update draft and variants"], cwd=self.repo_dir)
         # 未追跡のドラフトも追加
@@ -350,7 +351,7 @@ class CanonGuardValidateCliTests(unittest.TestCase):
                 "- **[CN-APP-INV-001]** ファイル非破壊",
                 "```markdown",
                 "- **[CN-APP-INV-01]** コードブロック内の例示は無視される",
-                "[異本リンク例](../../機能仕様/sample.md)",
+                "[異本リンク例](../../基本設計/機能仕様/sample.md)",
                 "```",
             ]) + "\n",
         )
@@ -447,14 +448,14 @@ class CanonGuardValidateCliTests(unittest.TestCase):
             "\n".join([
                 "# 再生キュー",
                 "- **[CN-PQ-001] 要件**",
-                "- [基本設計](../../基本設計/機能仕様/再生キュー.md)",
-                "- [詳細設計](../../詳細設計/再生キュー.md#sec1)",
-                "- [機能仕様](../../機能仕様/再生キュー機能仕様書.md)",
-                "- [画面設計](../../画面設計/再生操作/再生操作UI仕様書.md)",
-                "- [ユースケース](../../ユースケース/01_楽曲再生・再生制御.md)",
-                "- [主要オブジェクト](../../主要オブジェクト/04_再生キュー_PlayQueue.md)",
-                "- [デザインシステム](../../デザインシステム/01_デザイントークン仕様書.md)",
-                "- [ルート相対](/設計/詳細設計/再生キュー.md)",
+                "- [基本設計（機能仕様）](../../基本設計/機能仕様/再生キュー機能仕様書.md)",
+                "- [基本設計（画面設計）](../../基本設計/画面設計/再生操作/再生操作UI仕様書.md)",
+                "- [基本設計（ユースケース）](../../基本設計/ユースケース/01_楽曲再生・再生制御.md)",
+                "- [基本設計（主要オブジェクト）](../../基本設計/主要オブジェクト/04_再生キュー_PlayQueue.md)",
+                "- [基本設計（デザインシステム）](../../基本設計/デザインシステム/01_デザイントークン仕様書.md)",
+                "- [詳細設計（機能別）](../../詳細設計/機能別/再生キュー.md#sec1)",
+                "- [詳細設計（非機能設計）](../../詳細設計/非機能設計/00_共通パフォーマンス設計方針.md)",
+                "- [ルート相対](/設計/詳細設計/機能別/再生キュー.md)",
             ]) + "\n",
         )
 
@@ -539,17 +540,17 @@ class CanonGuardValidateCliTests(unittest.TestCase):
             "\n".join([
                 "# 原典：再生キュー",
                 "- **[CN-PQ-001] 要件**",
-                "- [角括弧URL逆リンク](<../../機能仕様/sample.md>)",
-                "- [角括弧スペース付きURL逆リンク](<../../画面設計/再生操作/UI 仕様書.md>)",
+                "- [角括弧URL逆リンク](<../../基本設計/機能仕様/sample.md>)",
+                "- [角括弧スペース付きURL逆リンク](<../../基本設計/画面設計/再生操作/UI 仕様書.md>)",
                 "- [角括弧原典内リンク](<../共通/00_プロジェクト憲法.md>)",
                 "- [プレースホルダー1](<機能名>.md)",
                 "- [プレースホルダー2](<画面名>)",
-                "- [プレースホルダー3](../../機能仕様/<機能名>.md)",
+                "- [プレースホルダー3](../../基本設計/機能仕様/<機能名>.md)",
                 "- [外部角括弧URL](<https://example.com/機能仕様/sample.md>)",
                 "",
-                "[ref1]: ../../詳細設計/再生キュー.md",
+                "[ref1]: ../../詳細設計/機能別/再生キュー.md",
                 "[ref2]: <../../基本設計/機能仕様/再生キュー 仕様.md>",
-                "[ref3]: ..\\..\\ユースケース\\01_楽曲再生・再生制御.md",
+                "[ref3]: ..\\..\\基本設計\\ユースケース\\01_楽曲再生・再生制御.md",
                 "[ref_ok]: ../共通/00_プロジェクト憲法.md",
             ]) + "\n",
         )
@@ -567,11 +568,11 @@ class CanonGuardValidateCliTests(unittest.TestCase):
         self.assertEqual(
             resolved_paths,
             sorted([
-                "設計/機能仕様/sample.md",
-                "設計/画面設計/再生操作/UI 仕様書.md",
-                "設計/詳細設計/再生キュー.md",
+                "設計/基本設計/機能仕様/sample.md",
+                "設計/基本設計/画面設計/再生操作/UI 仕様書.md",
+                "設計/詳細設計/機能別/再生キュー.md",
                 "設計/基本設計/機能仕様/再生キュー 仕様.md",
-                "設計/ユースケース/01_楽曲再生・再生制御.md",
+                "設計/基本設計/ユースケース/01_楽曲再生・再生制御.md",
             ]),
         )
 

@@ -8,14 +8,14 @@ Audio Effector における「アプリケーション層の開かれた入出�
 
 検証ルール:
   1. STALE_SPEC_REFERENCE (仕様書 → 実コード実在チェック)
-     - 設計/ユースケース/*.md に記載された `ServiceName.MethodName` が
+     - 設計/基本設計/ユースケース/*.md に記載された `ServiceName.MethodName` が
        AudioEffector.Application/ApplicationServices/ 配下の実ソース上に
        public メソッドとして実在することを検証する（存在しない参照は常に即ブロック）。
   2. UNDOCUMENTED_PUBLIC_METHOD (実コード → 仕様書網羅チェック)
      - AudioEffector.Application/ApplicationServices/*ApplicationService.cs および
        明示対象のユースケース担当サービス（DataDirectoryMigrationService.cs, EqualizerAutoSwitchService.cs）の
        トップレベル public クラス直下に定義された public ユースケースメソッドが、
-       いずれかの 設計/ユースケース/*.md（index.md 除く）に記載されていることを検証する。
+       いずれかの 設計/基本設計/ユースケース/*.md（index.md 除く）に記載されていることを検証する。
      - 既存の未記載分はラチェット方式のベースライン（tools/usecase_app_mapping_baseline.json）で管理し、
        新規の未記載公開メソッド追加を即座にブロックする。
      - --strict-all 指定時はベースラインを無視し、全公開メソッドの記載を強制する。
@@ -24,11 +24,7 @@ Audio Effector における「アプリケーション層の開かれた入出�
        記載されている場合に違反として検知する（UI 完結行・参照行・拡張構想セクション・index.md は対象外）。
   4. DUPLICATE_METHOD_ACROSS_USECASES (多対 1 検知)
      - 同一の `ServiceName.MethodName` が複数の実装済み UC-* 行へ重複記載されている場合に違反として検知する。
-  5. MISSING_IMPLEMENTATION_FILE / MULTIPLE_IMPLEMENTATION_FILES / BROKEN_IMPLEMENTATION_FILE_LINK / IMPLEMENTATION_FILE_MISMATCH (実装ファイルパス記載・実在・整合チェック)
-     - 各実装済み UC-* 行（`ServiceName.MethodName` を持つ行）に Application 層の実装ファイルへの
-       Markdown 相対リンク（AudioEffector.Application/ApplicationServices/...）が 1 件のみ記載され、
-       リンク先が実在し、かつ該当 `ServiceName.MethodName` の実ファイルパスと一致することを検証する。
-  6. OVERLOADED_PUBLIC_METHOD (C# オーバーロード禁止チェック)
+  5. OVERLOADED_PUBLIC_METHOD (C# オーバーロード禁止チェック)
      - ユースケース担当サービス（*ApplicationService.cs 等）のメインクラス直下に、同名 public メソッドの
        オーバーロードが複数定義されている場合に違反として検知する。
 
@@ -70,7 +66,7 @@ from check_ddd_architecture import (  # noqa: E402
 DEFAULT_REPO_ROOT = TOOLS_DIR.parent
 DEFAULT_BASELINE_REL_PATH = "tools/usecase_app_mapping_baseline.json"
 DEFAULT_APP_SERVICES_REL_DIR = "AudioEffector.Application/ApplicationServices"
-DEFAULT_USECASE_DOCS_REL_DIR = "設計/ユースケース"
+DEFAULT_USECASE_DOCS_REL_DIR = "設計/基本設計/ユースケース"
 BASELINE_SCHEMA_VERSION = "1.0"
 
 # *ApplicationService.cs 以外で 1 対 1 ユースケース網羅・オーバーロード検証の対象に含めるユースケース担当サービスファイル
@@ -99,9 +95,6 @@ SPEC_METHOD_REF_RE = re.compile(
 
 # 実装済みユースケース一覧テーブルの UC-* ID セルパターン
 UC_ID_CELL_RE = re.compile(r"^\*{0,2}`?(UC-[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*)`?\*{0,2}$")
-
-# Markdown リンク抽出パターン
-MD_LINK_RE = re.compile(r"\[([^\]]+)\]\(([^)]+)\)")
 
 # Markdown テーブル区切り行判定パターン
 MD_TABLE_SEP_CELL_RE = re.compile(r"^:?-{2,}:?$")
@@ -213,9 +206,7 @@ class UseCaseTableRow:
     file: str
     line: int
     method_refs: Tuple[Tuple[str, str], ...]
-    link_targets: Tuple[str, ...]
     api_text: str
-    file_text: str
 
 
 def _compute_line_starts(text: str) -> List[int]:
@@ -731,10 +722,9 @@ def extract_implemented_usecase_rows_from_markdown(rel_path: str, md_text: str) 
                 continue
 
         api_text = cells[api_col] if (api_col is not None and api_col < len(cells)) else row_stripped
-        file_text = cells[file_col] if (file_col is not None and file_col < len(cells)) else row_stripped
 
         # 他列（概要列等）への ServiceName.MethodName 混入も 1 対多・重複チェック対象にするため、
-        # 実装ファイル列を除く全セルからメソッド参照を抽出する
+        # 旧形式テーブルに実装ファイル列が残っている場合のみその列を除外して全セルからメソッド参照を抽出する
         if file_col is not None and file_col < len(cells):
             method_search_text = " | ".join(c for i, c in enumerate(cells) if i != file_col)
         else:
@@ -744,17 +734,13 @@ def extract_implemented_usecase_rows_from_markdown(rel_path: str, md_text: str) 
         if not method_refs and _is_excluded_heading(api_text):
             continue
 
-        link_targets = tuple(m.group(2).strip() for m in MD_LINK_RE.finditer(file_text))
-
         rows.append(
             UseCaseTableRow(
                 uc_id=uc_match.group(1),
                 file=norm,
                 line=line_no,
                 method_refs=method_refs,
-                link_targets=link_targets,
                 api_text=api_text,
-                file_text=file_text,
             )
         )
 
@@ -766,7 +752,7 @@ def scan_usecase_specs_detailed(
     usecase_docs_rel_dir: str = DEFAULT_USECASE_DOCS_REL_DIR,
 ) -> Tuple[List[str], List[SpecMethodRef], List[UseCaseTableRow]]:
     """
-    設計/ユースケース/*.md を走査して以下を返す:
+    設計/基本設計/ユースケース/*.md を走査して以下を返す:
       1. 走査した仕様書一覧
       2. 全 `ServiceName.MethodName` 参照一覧
       3. 実装済みユースケース一覧テーブルの UC-* 行一覧（index.md および拡張構想除外済み）
@@ -799,7 +785,7 @@ def scan_usecase_specs(
     repo_root: Path,
     usecase_docs_rel_dir: str = DEFAULT_USECASE_DOCS_REL_DIR,
 ) -> Tuple[List[str], List[SpecMethodRef]]:
-    """設計/ユースケース/*.md を走査して `ServiceName.MethodName` 参照一覧を返す。"""
+    """設計/基本設計/ユースケース/*.md を走査して `ServiceName.MethodName` 参照一覧を返す。"""
     scanned_docs, all_refs, _ = scan_usecase_specs_detailed(
         repo_root, usecase_docs_rel_dir=usecase_docs_rel_dir
     )
@@ -852,7 +838,7 @@ def save_baseline(baseline_path: Path, undocumented_methods: Iterable[PublicMeth
     payload: Dict[str, Any] = {
         "$schema_version": BASELINE_SCHEMA_VERSION,
         "description": (
-            "ユースケース仕様書（設計/ユースケース/*.md）⇔ アプリケーション層公開メソッド対応チェックの"
+            "ユースケース仕様書（設計/基本設計/ユースケース/*.md）⇔ アプリケーション層公開メソッド対応チェックの"
             "既存未記載ベースライン（ラチェット管理用）。新規未記載公開メソッドの追加をブロックし、"
             "#852（#839）等の仕様書同期完了に合わせて 0 件へ引き締める。"
         ),
@@ -883,7 +869,6 @@ def _build_report(
     undocumented_methods: Optional[List[Dict[str, Any]]] = None,
     multiple_methods_per_usecase: Optional[List[Dict[str, Any]]] = None,
     duplicate_method_across_usecases: Optional[List[Dict[str, Any]]] = None,
-    implementation_file_issues: Optional[List[Dict[str, Any]]] = None,
     overloaded_public_methods: Optional[List[Dict[str, Any]]] = None,
     blocking_issues: Optional[List[Dict[str, Any]]] = None,
     blocking_count: Optional[int] = None,
@@ -897,9 +882,8 @@ def _build_report(
     undoc_list = undocumented_methods if undocumented_methods is not None else []
     multi_list = multiple_methods_per_usecase if multiple_methods_per_usecase is not None else []
     dup_list = duplicate_method_across_usecases if duplicate_method_across_usecases is not None else []
-    impl_list = implementation_file_issues if implementation_file_issues is not None else []
     overload_list = overloaded_public_methods if overloaded_public_methods is not None else []
-    strict_1to1_count = len(multi_list) + len(dup_list) + len(impl_list) + len(overload_list)
+    strict_1to1_count = len(multi_list) + len(dup_list) + len(overload_list)
     return {
         "passed": passed,
         "mode": mode,
@@ -917,7 +901,6 @@ def _build_report(
         "undocumented_method_count": len(undoc_list),
         "multiple_methods_per_usecase_count": len(multi_list),
         "duplicate_method_across_usecases_count": len(dup_list),
-        "implementation_file_issue_count": len(impl_list),
         "overloaded_public_method_count": len(overload_list),
         "strict_1to1_violation_count": strict_1to1_count,
         "blocking_count": b_count,
@@ -925,7 +908,6 @@ def _build_report(
         "undocumented_methods": undoc_list,
         "multiple_methods_per_usecase": multi_list,
         "duplicate_method_across_usecases": dup_list,
-        "implementation_file_issues": impl_list,
         "overloaded_public_methods": overload_list,
         "blocking_issues": b_issues,
         "ratchet_candidates": ratchet_candidates if ratchet_candidates is not None else [],
@@ -960,19 +942,15 @@ def _collect_documented_keys(
 
 def _collect_strict_1to1_violations(
     *,
-    repo_root: Path,
     usecase_rows: Sequence[UseCaseTableRow],
-    all_service_methods: Dict[str, Dict[str, PublicMethodInfo]],
     overloaded_methods: Sequence[PublicMethodInfo],
-    app_services_rel_dir: str,
-) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]], List[Dict[str, Any]], List[Dict[str, Any]]]:
+) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]], List[Dict[str, Any]]]:
     """
     実装済み UC-* 行およびユースケースサービス定義に対して厳密 1 対 1 検証ルールを適用し、
-    (multiple_methods, duplicate_methods, impl_file_issues, overloaded_issues) を返す。
+    (multiple_methods, duplicate_methods, overloaded_issues) を返す。
     """
     multiple_methods: List[Dict[str, Any]] = []
     duplicate_methods: List[Dict[str, Any]] = []
-    impl_file_issues: List[Dict[str, Any]] = []
     overloaded_issues: List[Dict[str, Any]] = []
 
     for info in overloaded_methods:
@@ -992,8 +970,6 @@ def _collect_strict_1to1_violations(
         )
 
     method_to_rows: Dict[Tuple[str, str], List[UseCaseTableRow]] = {}
-    norm_app_dir = normalize_rel_path(app_services_rel_dir).rstrip("/")
-    resolved_repo_root = repo_root.resolve()
 
     for row in usecase_rows:
         if not row.method_refs:
@@ -1017,95 +993,6 @@ def _collect_strict_1to1_violations(
 
         for key in dict.fromkeys(row.method_refs):
             method_to_rows.setdefault(key, []).append(row)
-
-        first_svc, first_mth = row.method_refs[0]
-        expected_info = all_service_methods.get(first_svc, {}).get(first_mth)
-        doc_dir = (resolved_repo_root / row.file).parent
-        app_links: List[Tuple[str, Path, str]] = []
-
-        for raw_target in row.link_targets:
-            target_no_frag = raw_target.split("#", 1)[0].strip()
-            if not target_no_frag:
-                continue
-            resolved_target = (doc_dir / target_no_frag).resolve()
-            rel_from_repo = ""
-            try:
-                rel_from_repo = normalize_rel_path(str(resolved_target.relative_to(resolved_repo_root)))
-            except ValueError:
-                rel_from_repo = ""
-
-            # .. によるディレクトリ逸脱を防ぐため、正規化後のリポジトリ相対パスのみで判定する
-            if rel_from_repo.startswith(f"{norm_app_dir}/"):
-                app_links.append((raw_target, resolved_target, rel_from_repo))
-
-        if not app_links:
-            impl_file_issues.append(
-                {
-                    "rule_id": "MISSING_IMPLEMENTATION_FILE",
-                    "file": row.file,
-                    "line": row.line,
-                    "uc_id": row.uc_id,
-                    "service": first_svc,
-                    "method": first_mth,
-                    "blocking_reason": "missing_implementation_file",
-                    "reason": (
-                        f"{row.uc_id} 行に Application 層実装ファイル "
-                        f"({norm_app_dir}/...) への Markdown 相対リンクが記載されていません。"
-                    ),
-                }
-            )
-        else:
-            if len(app_links) > 1:
-                impl_file_issues.append(
-                    {
-                        "rule_id": "MULTIPLE_IMPLEMENTATION_FILES",
-                        "file": row.file,
-                        "line": row.line,
-                        "uc_id": row.uc_id,
-                        "service": first_svc,
-                        "method": first_mth,
-                        "link_count": len(app_links),
-                        "blocking_reason": "multiple_implementation_files",
-                        "reason": (
-                            f"{row.uc_id} 行に実装ファイルリンクが {len(app_links)} 件記載されています"
-                            "（1 ユースケース = 1 実装ファイルリンク規約違反）。"
-                        ),
-                    }
-                )
-            for raw_target, resolved_target, rel_from_repo in app_links:
-                if not resolved_target.is_file():
-                    impl_file_issues.append(
-                        {
-                            "rule_id": "BROKEN_IMPLEMENTATION_FILE_LINK",
-                            "file": row.file,
-                            "line": row.line,
-                            "uc_id": row.uc_id,
-                            "service": first_svc,
-                            "method": first_mth,
-                            "link_target": raw_target,
-                            "blocking_reason": "broken_implementation_file_link",
-                            "reason": f"{row.uc_id} 行の実装ファイルリンク '{raw_target}' のリンク先が実在しません。",
-                        }
-                    )
-                elif expected_info is not None and rel_from_repo != expected_info.file:
-                    impl_file_issues.append(
-                        {
-                            "rule_id": "IMPLEMENTATION_FILE_MISMATCH",
-                            "file": row.file,
-                            "line": row.line,
-                            "uc_id": row.uc_id,
-                            "service": first_svc,
-                            "method": first_mth,
-                            "link_target": raw_target,
-                            "expected_file": expected_info.file,
-                            "actual_file": rel_from_repo,
-                            "blocking_reason": "implementation_file_mismatch",
-                            "reason": (
-                                f"{row.uc_id} 行の実装ファイルリンク '{rel_from_repo}' が "
-                                f"'{first_svc}.{first_mth}' の実ファイル '{expected_info.file}' と一致しません。"
-                            ),
-                        }
-                    )
 
     for (svc, mth), rows_for_method in sorted(method_to_rows.items()):
         if len(rows_for_method) < 2:
@@ -1132,7 +1019,7 @@ def _collect_strict_1to1_violations(
                 }
             )
 
-    return multiple_methods, duplicate_methods, impl_file_issues, overloaded_issues
+    return multiple_methods, duplicate_methods, overloaded_issues
 
 
 def run_check(
@@ -1225,20 +1112,15 @@ def run_check(
             "line": info.line,
             "service": info.service,
             "method": info.method,
-            "reason": f"公開ユースケースメソッド '{info.service}.{info.method}' が 設計/ユースケース/*.md に未記載です。",
+            "reason": f"公開ユースケースメソッド '{info.service}.{info.method}' が {usecase_docs_rel_dir}/*.md に未記載です。",
         }
         for info in undocumented_infos
     ]
 
-    # 3. 厳密 1 対 1 検証ルール (1 対多・多対 1・実装ファイルパス・オーバーロード禁止)
-    multiple_methods, duplicate_methods, impl_file_issues, overloaded_issues = (
-        _collect_strict_1to1_violations(
-            repo_root=repo_root,
-            usecase_rows=usecase_rows,
-            all_service_methods=all_service_methods,
-            overloaded_methods=overloaded_methods,
-            app_services_rel_dir=app_services_rel_dir,
-        )
+    # 3. 厳密 1 対 1 検証ルール (1 対多・多対 1・オーバーロード禁止)
+    multiple_methods, duplicate_methods, overloaded_issues = _collect_strict_1to1_violations(
+        usecase_rows=usecase_rows,
+        overloaded_methods=overloaded_methods,
     )
 
     # 4. ベースライン照合 & ブロッキング判定
@@ -1265,7 +1147,6 @@ def run_check(
                 undocumented_methods=undocumented_dicts,
                 multiple_methods_per_usecase=multiple_methods,
                 duplicate_method_across_usecases=duplicate_methods,
-                implementation_file_issues=impl_file_issues,
                 overloaded_public_methods=overloaded_issues,
                 blocking_count=1,
             )
@@ -1282,7 +1163,6 @@ def run_check(
         blocking_issues.append({**stale, "blocking_reason": "stale_spec_reference"})
     blocking_issues.extend(multiple_methods)
     blocking_issues.extend(duplicate_methods)
-    blocking_issues.extend(impl_file_issues)
     blocking_issues.extend(overloaded_issues)
 
     current_undoc_keys = {(info.service, info.method) for info in undocumented_infos}
@@ -1310,9 +1190,7 @@ def run_check(
                 " `python tools/check_usecase_app_mapping.py --update-baseline` でベースラインを引き締めてください。"
             )
 
-    strict_1to1_cnt = (
-        len(multiple_methods) + len(duplicate_methods) + len(impl_file_issues) + len(overloaded_issues)
-    )
+    strict_1to1_cnt = len(multiple_methods) + len(duplicate_methods) + len(overloaded_issues)
     passed = len(blocking_issues) == 0
     if passed:
         if strict_all:
@@ -1354,7 +1232,6 @@ def run_check(
         undocumented_methods=undocumented_dicts,
         multiple_methods_per_usecase=multiple_methods,
         duplicate_method_across_usecases=duplicate_methods,
-        implementation_file_issues=impl_file_issues,
         overloaded_public_methods=overloaded_issues,
         blocking_issues=blocking_issues,
         ratchet_candidates=ratchet_candidates,
@@ -1381,7 +1258,7 @@ def _print_human_report(report: Dict[str, Any]) -> None:
 
 def build_arg_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        description="ユースケース仕様書（設計/ユースケース/*.md）⇔ アプリケーション層公開メソッド対応チェッカー"
+        description="ユースケース仕様書（設計/基本設計/ユースケース/*.md）⇔ アプリケーション層公開メソッド対応チェッカー"
     )
     parser.add_argument("--base", default=None, help="比較ベースブランチ/コミット（検証メタデータ記録用）")
     parser.add_argument(

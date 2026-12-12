@@ -68,7 +68,7 @@ class CheckUseCaseAppMappingTests(unittest.TestCase):
             "}\n",
         )
         self._write(
-            "設計/ユースケース/01_サンプル.md",
+            "設計/基本設計/ユースケース/01_サンプル.md",
             "# サンプルユースケース\n\n"
             "| 操作 | 対応API |\n"
             "| :--- | :--- |\n"
@@ -121,7 +121,7 @@ class CheckUseCaseAppMappingTests(unittest.TestCase):
             "}\n",
         )
         self._write(
-            "設計/ユースケース/01_高度API.md",
+            "設計/基本設計/ユースケース/01_高度API.md",
             "# 高度 API\n\n"
             "- `AdvancedApplicationService.Load`\n"
             "- `AdvancedApplicationService.Parse`\n"
@@ -156,7 +156,7 @@ class CheckUseCaseAppMappingTests(unittest.TestCase):
             "}\n",
         )
         self._write(
-            "設計/ユースケース/01_楽曲再生.md",
+            "設計/基本設計/ユースケース/01_楽曲再生.md",
             "# 再生\n\n"
             "- 実在: `AudioApplicationService.PlayTrack`\n"
             "- 削除済みメソッド: `AudioApplicationService.LegacyRemovedMethod`\n"
@@ -192,7 +192,7 @@ class CheckUseCaseAppMappingTests(unittest.TestCase):
             "}\n",
         )
         self._write(
-            "設計/ユースケース/02_ライブラリ.md",
+            "設計/基本設計/ユースケース/02_ライブラリ.md",
             "# ライブラリ\n\n- 実行: `LibraryApplicationService.DocumentedMethod`\n",
         )
 
@@ -238,7 +238,7 @@ class CheckUseCaseAppMappingTests(unittest.TestCase):
 
         # Act 4: LegacyMethod と NewUndocumentedMethod を仕様書へ記載 -> PASS かつラチェット縮小候補 1 件
         self._write(
-            "設計/ユースケース/02_ライブラリ.md",
+            "設計/基本設計/ユースケース/02_ライブラリ.md",
             "# ライブラリ\n\n"
             "- `LibraryApplicationService.DocumentedMethod`\n"
             "- `LibraryApplicationService.LegacyMethod`\n"
@@ -316,12 +316,12 @@ class CheckUseCaseAppMappingTests(unittest.TestCase):
             "}\n",
         )
         self._write(
-            "設計/ユースケース/index.md",
+            "設計/基本設計/ユースケース/index.md",
             "# ユースケース一覧\n\n"
             "- 例: `SampleApplicationService.PlayAsync(...)`\n",
         )
         self._write(
-            "設計/ユースケース/01_サンプル.md",
+            "設計/基本設計/ユースケース/01_サンプル.md",
             "# サンプル\n\n"
             "## 3. ユースケース一覧（実装済み）\n\n"
             "| ID | ユースケース名 | 概要 | トリガー / 操作 | 状態 | 関連オブジェクト | 対応 ApplicationService / 公開API | 関連実装ファイル |\n"
@@ -356,7 +356,7 @@ class CheckUseCaseAppMappingTests(unittest.TestCase):
             "}\n",
         )
         self._write(
-            "設計/ユースケース/01_サンプル.md",
+            "設計/基本設計/ユースケース/01_サンプル.md",
             "# サンプル\n\n"
             "## 3. ユースケース一覧（実装済み）\n\n"
             "| ID | ユースケース名 | 対応 ApplicationService / 公開API | 関連実装ファイル |\n"
@@ -387,7 +387,7 @@ class CheckUseCaseAppMappingTests(unittest.TestCase):
             "}\n",
         )
         self._write(
-            "設計/ユースケース/01_サンプルA.md",
+            "設計/基本設計/ユースケース/01_サンプルA.md",
             "# サンプルA\n\n"
             "## 3. ユースケース一覧（実装済み）\n\n"
             "| ID | ユースケース名 | 対応 ApplicationService / 公開API | 関連実装ファイル |\n"
@@ -395,7 +395,7 @@ class CheckUseCaseAppMappingTests(unittest.TestCase):
             "| **UC-A-01** | 再生A | `SampleApplicationService.Play()` | [SampleApplicationService.cs](../../AudioEffector.Application/ApplicationServices/SampleApplicationService.cs) |\n",
         )
         self._write(
-            "設計/ユースケース/02_サンプルB.md",
+            "設計/基本設計/ユースケース/02_サンプルB.md",
             "# サンプルB\n\n"
             "## 3. ユースケース一覧（実装済み）\n\n"
             "| ID | ユースケース名 | 対応 ApplicationService / 公開API | 関連実装ファイル |\n"
@@ -419,7 +419,7 @@ class CheckUseCaseAppMappingTests(unittest.TestCase):
         self.assertEqual(issue["first_uc_id"], "UC-A-01")
         self.assertEqual(issue["uc_id"], "UC-B-01")
 
-    def test_実装ファイルパス欠落およびリンク切れが検知されること(self) -> None:
+    def test_CLDD標準の関連実装ファイル列なし7列テーブルで正常合格すること(self) -> None:
         # Arrange
         self._write(
             "AudioEffector.Application/ApplicationServices/SampleApplicationService.cs",
@@ -431,24 +431,25 @@ class CheckUseCaseAppMappingTests(unittest.TestCase):
             "}\n",
         )
         self._write(
-            "設計/ユースケース/01_サンプル.md",
+            "設計/基本設計/ユースケース/01_サンプル.md",
             "# サンプル\n\n"
-            "## 3. ユースケース一覧（実装済み）\n\n"
-            "| ID | ユースケース名 | 対応 ApplicationService / 公開API | 関連実装ファイル |\n"
-            "| :--- | :--- | :--- | :--- |\n"
-            "| **UC-01** | 再生 | `SampleApplicationService.Play()` | - |\n"
-            "| **UC-02** | 停止 | `SampleApplicationService.Stop()` | [GhostService.cs](../../AudioEffector.Application/ApplicationServices/GhostService.cs) |\n",
+            "## 2. ユースケース一覧\n\n"
+            "| ID | 原典 ID | ユースケース名 | 概要 | 主なトリガー | 関連オブジェクト | 対応 ApplicationService / 公開 API |\n"
+            "| :--- | :--- | :--- | :--- | :--- | :--- | :--- |\n"
+            "| **UC-01** | `CN-PLY-001` | 再生 | 再生する | 再生ボタン | Track | `SampleApplicationService.Play()` |\n"
+            "| **UC-02** | `CN-PLY-002` | 停止 | 停止する | 停止ボタン | Track | `SampleApplicationService.Stop()` |\n"
+            "| **UC-03** | - | パネル開閉 | パネルを開閉する | トグルボタン | - | UI完結（Application層なし） |\n",
         )
 
         # Act
         report = checker.run_check(repo_root=self.repo_dir, strict_all=True)
 
         # Assert
-        self.assertFalse(report["passed"])
-        self.assertEqual(report["implementation_file_issue_count"], 2)
-        self.assertEqual(report["blocking_count"], 2)
-        rule_ids = {item["rule_id"] for item in report["blocking_issues"]}
-        self.assertEqual(rule_ids, {"MISSING_IMPLEMENTATION_FILE", "BROKEN_IMPLEMENTATION_FILE_LINK"})
+        self.assertTrue(report["passed"], msg=report)
+        self.assertEqual(report["total_public_methods"], 2)
+        self.assertEqual(report["documented_public_methods"], 2)
+        self.assertEqual(report["strict_1to1_violation_count"], 0)
+        self.assertEqual(report["blocking_count"], 0)
 
     def test_ユースケースサービスのオーバーロード検知と補助サービス網羅対象およびインターフェース除外(self) -> None:
         # Arrange
@@ -479,7 +480,7 @@ class CheckUseCaseAppMappingTests(unittest.TestCase):
             "}\n",
         )
         self._write(
-            "設計/ユースケース/01_サンプル.md",
+            "設計/基本設計/ユースケース/01_サンプル.md",
             "# サンプル\n\n"
             "## 3. ユースケース一覧（実装済み）\n\n"
             "| ID | ユースケース名 | 対応 ApplicationService / 公開API | 関連実装ファイル |\n"
@@ -501,7 +502,7 @@ class CheckUseCaseAppMappingTests(unittest.TestCase):
         self.assertEqual(report["blocking_issues"][0]["service"], "SampleApplicationService")
         self.assertEqual(report["blocking_issues"][0]["method"], "Play")
 
-    def test_実装ファイルリンクの複数記載と別サービス誤リンクとディレクトリ逸脱が検知されること(self) -> None:
+    def test_関連実装ファイル列がない状態でも陳腐化参照や複数メソッドや重複メソッドが厳格検知されること(self) -> None:
         # Arrange
         self._write(
             "AudioEffector.Application/ApplicationServices/SampleApplicationService.cs",
@@ -514,28 +515,14 @@ class CheckUseCaseAppMappingTests(unittest.TestCase):
             "}\n",
         )
         self._write(
-            "AudioEffector.Application/ApplicationServices/OtherApplicationService.cs",
-            "namespace AudioEffector.Application.ApplicationServices;\n"
-            "public sealed class OtherApplicationService\n"
-            "{\n"
-            "    public void Other() { }\n"
-            "}\n",
-        )
-        self._write(
-            "AudioEffector.Domain/Entities/Track.cs",
-            "namespace AudioEffector.Domain.Entities;\n"
-            "public sealed class Track { }\n",
-        )
-        self._write(
-            "設計/ユースケース/01_サンプル.md",
+            "設計/基本設計/ユースケース/01_サンプル.md",
             "# サンプル\n\n"
-            "## 3. ユースケース一覧（実装済み）\n\n"
-            "| ID | ユースケース名 | 公開 API | 関連実装ファイル | 実装状態 |\n"
-            "| :--- | :--- | :--- | :--- | :---: |\n"
-            "| **UC-01** | 複数リンク | `SampleApplicationService.Play()` | [SampleApplicationService.cs](../../AudioEffector.Application/ApplicationServices/SampleApplicationService.cs), [OtherApplicationService.cs](../../AudioEffector.Application/ApplicationServices/OtherApplicationService.cs) | 実装済み |\n"
-            "| **UC-02** | 別サービス誤リンク | `SampleApplicationService.Pause()` | [OtherApplicationService.cs](../../AudioEffector.Application/ApplicationServices/OtherApplicationService.cs) | 実装済み |\n"
-            "| **UC-03** | ディレクトリ逸脱 | `SampleApplicationService.Stop()` | [Track.cs](../../AudioEffector.Application/ApplicationServices/../../AudioEffector.Domain/Entities/Track.cs) | 実装済み |\n"
-            "| **UC-04** | 正常 | `OtherApplicationService.Other()` | [OtherApplicationService.cs](../../AudioEffector.Application/ApplicationServices/OtherApplicationService.cs) | 実装済み |\n",
+            "## 2. ユースケース一覧\n\n"
+            "| ID | 原典 ID | ユースケース名 | 公開 API |\n"
+            "| :--- | :--- | :--- | :--- |\n"
+            "| **UC-01** | `CN-PLY-001` | 複数メソッド | `SampleApplicationService.Play()`, `SampleApplicationService.Pause()` |\n"
+            "| **UC-02** | `CN-PLY-002` | 重複メソッド | `SampleApplicationService.Play()` |\n"
+            "| **UC-03** | `CN-PLY-003` | 陳腐化参照 | `SampleApplicationService.Ghost()` |\n",
         )
 
         # Act
@@ -543,14 +530,21 @@ class CheckUseCaseAppMappingTests(unittest.TestCase):
 
         # Assert
         self.assertFalse(report["passed"])
-        self.assertEqual(report["implementation_file_issue_count"], 4)
+        self.assertEqual(report["multiple_methods_per_usecase_count"], 1)
+        self.assertEqual(report["duplicate_method_across_usecases_count"], 1)
+        self.assertEqual(report["stale_spec_reference_count"], 1)
+        self.assertEqual(report["undocumented_method_count"], 1)
         self.assertEqual(report["blocking_count"], 4)
-        issues_by_uc = {}
-        for issue in report["blocking_issues"]:
-            issues_by_uc.setdefault(issue["uc_id"], set()).add(issue["rule_id"])
-        self.assertEqual(issues_by_uc["UC-01"], {"MULTIPLE_IMPLEMENTATION_FILES", "IMPLEMENTATION_FILE_MISMATCH"})
-        self.assertEqual(issues_by_uc["UC-02"], {"IMPLEMENTATION_FILE_MISMATCH"})
-        self.assertEqual(issues_by_uc["UC-03"], {"MISSING_IMPLEMENTATION_FILE"})
+        rule_ids = {item["rule_id"] for item in report["blocking_issues"]}
+        self.assertEqual(
+            rule_ids,
+            {
+                "MULTIPLE_METHODS_PER_USECASE",
+                "DUPLICATE_METHOD_ACROSS_USECASES",
+                "STALE_SPEC_REFERENCE",
+                "UNDOCUMENTED_PUBLIC_METHOD",
+            },
+        )
 
     def test_未実装セクションや表外記載や他列記載や一部未実装表記による1対1回避穴を防止すること(self) -> None:
         # Arrange
@@ -568,7 +562,7 @@ class CheckUseCaseAppMappingTests(unittest.TestCase):
             "}\n",
         )
         self._write(
-            "設計/ユースケース/01_サンプル.md",
+            "設計/基本設計/ユースケース/01_サンプル.md",
             "# サンプル\n\n"
             "## 3. ユースケース一覧（実装済み）\n\n"
             "| ID | ユースケース名 | 概要 | 公開 API | 関連実装ファイル | 実装状態 |\n"

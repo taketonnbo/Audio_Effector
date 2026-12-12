@@ -29,10 +29,10 @@ description: 実コードと設計/配下の異本仕様書（As-Is）の乖離�
 ### Step 1: ルール・対象範囲の確認
 
 1. **基準ルールの確認（リポジトリ内自己完結）**:
-   - [cldd_rules.md](../../rules/cldd_rules.md)（3 層構造・権限分離・全ドキュメント共通の禁止事項・全 7 異本カテゴリ作成基準・移行過渡期階層）を前提とします。
+   - [cldd_rules.md](../../rules/cldd_rules.md)（3 層構造・権限分離・全ドキュメント共通の禁止事項・全 7 異本カテゴリ作成基準・フォルダ階層）を前提とします。
    - 各異本カテゴリのテンプレート・記載方針は以下に従います：
      - 機能仕様: [create-functional-spec](../create-functional-spec/SKILL.md)
-     - 画面設計（UI 仕様）: [create-ui-spec](../create-ui-spec/SKILL.md) および [ui_spec_rules.md](../../rules/ui_spec_rules.md)、`設計/デザインシステム/01_デザイントークン仕様書.md`
+     - 画面設計（UI 仕様）: [create-ui-spec](../create-ui-spec/SKILL.md) および [ui_spec_rules.md](../../rules/ui_spec_rules.md)、`設計/基本設計/デザインシステム/01_デザイントークン仕様書.md`
      - 詳細設計（機能別・アーキテクチャ・非機能）: [create-detailed-design](../create-detailed-design/SKILL.md)
      - ユースケース・主要オブジェクト・デザインシステム: [cldd_rules.md](../../rules/cldd_rules.md) Section 5.2〜5.4
 2. **対象異本の特定**:
@@ -50,7 +50,7 @@ description: 実コードと設計/配下の異本仕様書（As-Is）の乖離�
      ```
    - 全体監査の場合は以下も併せて確認します：
      - `設計/` 配下の重複ファイル（例: `* (1).md` 等のコピー残骸）
-     - `設計/index.md`・`設計/画面設計/index.md`・`設計/toc.yml` と実ファイル一覧の不一致・リンク切れ
+     - `設計/index.md`・`設計/基本設計/画面設計/index.md`・`設計/toc.yml` と実ファイル一覧の不一致・リンク切れ
      - `設計/spec_map.json` に未登録の `AudioEffector/` 新規画面・新規機能ファイル
 
 ---
@@ -63,7 +63,7 @@ description: 実コードと設計/配下の異本仕様書（As-Is）の乖離�
 1. **UI・レイアウト・インタラクション**: ペイン構成、ツールバー、ボタン、検索・ソート、コンテキストメニュー、ダブルクリック、キーボードショートカット、空状態表示、使用しているテーマブラシ名（`DynamicResource`）・共通コントロールスタイル名。
 2. **機能仕様・振る舞い**: 記録・発火タイミング、上限件数、重複制御、フォールバック挙動、エラーハンドリング、設定項目、対応する原典要件 ID（`[CN-<AREA>-NNN]`）との対応。
 3. **データ・永続化・I/F**: 保存先ファイルパス・JSON スキーマ・エンティティの役割、リポジトリ・サービスの責務と境界。
-4. **ユースケース ⇔ アプリケーション層対応**: `設計/ユースケース/*.md` 内の `` `ServiceName.MethodName` `` が `AudioEffector.Application/ApplicationServices/` の実 `public` メソッドと一致し、新規・変更された公開ユースケースメソッドが漏れなく記載されていること（`tools/check_usecase_app_mapping.py` で機械照合）。
+4. **ユースケース ⇔ アプリケーション層対応**: `設計/基本設計/ユースケース/*.md` 内の `` `ServiceName.MethodName` `` が `AudioEffector.Application/ApplicationServices/` の実 `public` メソッドと一致し、新規・変更された公開ユースケースメソッドが漏れなく記載されていること（`tools/check_usecase_app_mapping.py` で機械照合）。
 5. **状態遷移・ナビゲーション**: 画面遷移トリガー、戻り先、他画面・再生キュー・ライブラリとの連携。
 
 ---
@@ -91,11 +91,11 @@ description: 実コードと設計/配下の異本仕様書（As-Is）の乖離�
    - **原典リンク・ID アンカーの整備**: 該当する原典が存在する場合、冒頭に原典への相対リンクを記載し（依存方向は「異本 → 原典」のみ）、機能仕様・ユースケースには `[CN-<AREA>-NNN]` を併記します。
 2. 関連する他ドキュメントから重複記載を整理し、各カテゴリの責務境界（機能仕様／画面設計／詳細設計／デザインシステム）を守ります。
 3. **主要オブジェクトまたは Application 層入出力（ユースケース）を新規追加した場合**は、以下をセットで同期します：
-   - 主要オブジェクト（`AudioEffector.Domain/Entities/**`）追加時: `設計/主要オブジェクト/index.md`・個別仕様書（必要時）・`設計/詳細設計/アーキテクチャ/ドメイン層詳細設計書.md`
-   - Application 層入出力（`AudioEffector.Application/ApplicationServices/**` / ユースケース）追加時: `設計/ユースケース/index.md`・該当領域の `設計/ユースケース/*.md`・`設計/詳細設計/アーキテクチャ/アプリケーション層詳細設計書.md`
+   - 主要オブジェクト（`AudioEffector.Domain/Entities/**`）追加時: `設計/基本設計/主要オブジェクト/index.md`・個別仕様書（必要時）・`設計/詳細設計/アーキテクチャ/ドメイン層詳細設計書.md`
+   - Application 層入出力（`AudioEffector.Application/ApplicationServices/**` / ユースケース）追加時: `設計/基本設計/ユースケース/index.md`・該当領域の `設計/基本設計/ユースケース/*.md`・`設計/詳細設計/アーキテクチャ/アプリケーション層詳細設計書.md`
 4. 完全に新しい画面・独立機能カテゴリ・主要オブジェクトの新設、または既存仕様書の統廃合・リネームが発生した場合のみ、以下も漏れなく同期します（通常の仕様記述修正や既存機能への補助クラス追加では `spec_map.json` の更新は不要）：
    - `設計/spec_map.json`（ワイルドカード単位で維持）
-   - `設計/index.md` / `設計/画面設計/index.md` / `設計/toc.yml`（該当する場合）
+   - `設計/index.md` / `設計/基本設計/画面設計/index.md` / `設計/toc.yml`（該当する場合）
 
 ---
 
@@ -105,7 +105,7 @@ description: 実コードと設計/配下の異本仕様書（As-Is）の乖離�
    ```powershell
    # spec_map.json 内の全仕様書パスの実在・相対リンク切れ検証
    python tools/check_spec_sync.py --validate
-   # 設計/ユースケース/*.md の ServiceName.MethodName 実在・網羅検証
+   # 設計/基本設計/ユースケース/*.md の ServiceName.MethodName 実在・網羅検証
    python tools/check_usecase_app_mapping.py
    # 確定済み原典（設計/原典/）が無断変更されていないこと・構造整合の検証（Gate 10）
    python tools/check_canon_guard.py --base "<BaseBranch>" --prefer-origin-base --validate

@@ -44,9 +44,9 @@ git diff <BaseBranch>...HEAD
 - **Git / PR 運用・コミット粒度**: [branch_operation_rules.md](../../rules/branch_operation_rules.md), [git_operation_rules.md](../../rules/git_operation_rules.md), [issue_pr_rules.md](../../rules/issue_pr_rules.md)
 - **CLDD・原典保護・仕様書同期**: [cldd_rules.md](../../rules/cldd_rules.md), `設計/原典/index.md`（および対象機能の `設計/原典/` 配下）, `設計/spec_map.json`
 - **ビルド・テスト**: [build_rules.md](../../rules/build_rules.md), [test_rules.md](../../rules/test_rules.md)
-- **アーキテクチャ・規約**: `設計/詳細設計/アーキテクチャ/アーキテクチャ全体設計書.md`, `設計/詳細設計/アーキテクチャ/静的解析およびコーディング規約.md`
-- **パフォーマンス**: `設計/詳細設計/速度改善/index.md`, `設計/詳細設計/速度改善/00_共通パフォーマンス設計方針.md`（および該当路線の詳細設計書）
-- **UI / デザイン / バインディング**: `設計/デザインシステム/01_デザイントークン仕様書.md`, [ui_spec_rules.md](../../rules/ui_spec_rules.md), `設計/詳細設計/XAMLバインディング検証基盤.md`, および対象画面の `設計/画面設計/<画面名>/*UI仕様書.md`
+- **アーキテクチャ・規約**: `設計/詳細設計/アーキテクチャ/アーキテクチャ全体設計書.md`、`.editorconfig`（コーディング規約の正本は GitHub Wiki「静的解析・コーディング規約」およびビルド静的解析アナライザ）
+- **パフォーマンス**: `設計/詳細設計/非機能設計/index.md`, `設計/詳細設計/非機能設計/00_共通パフォーマンス設計方針.md`（および該当路線の詳細設計書）
+- **UI / デザイン / バインディング**: `設計/基本設計/デザインシステム/01_デザイントークン仕様書.md`, [ui_spec_rules.md](../../rules/ui_spec_rules.md), `設計/詳細設計/非機能設計/XAMLバインディング検証基盤.md`, および対象画面の `設計/基本設計/画面設計/<画面名>/*UI仕様書.md`
 
 ---
 
@@ -103,7 +103,7 @@ python tools/check_commit_messages.py --base origin/<baseRefName>
 # 6. DDD・レイヤー境界順守チェック（Domain 層の UI/シリアライズ/外部層依存および Presentation 層の Infrastructure・I*Repository 直接依存を機械検証）
 python tools/check_ddd_architecture.py --base origin/<baseRefName>
 
-# 7. ユースケース⇔アプリケーション層対応チェック（設計/ユースケース/*.md の Service.Method 実在性および ApplicationService 公開メソッドの仕様書網羅を機械検証）
+# 7. ユースケース⇔アプリケーション層対応チェック（設計/基本設計/ユースケース/*.md の Service.Method 実在性および ApplicationService 公開メソッドの仕様書網羅を機械検証）
 python tools/check_usecase_app_mapping.py --base origin/<baseRefName>
 
 # 8. Gate 10 原典保護・整合検証（確定済み原典 設計/原典/ の無断改変検知・3 桁要件 ID 書式/重複・逆向きリンク禁止・階層規約を機械検証）
@@ -131,7 +131,7 @@ python tools/check_canon_guard.py --base origin/<baseRefName> --validate
      - Domain 層に UI 一時状態・表示整形・`INotifyPropertyChanged`・`[JsonIgnore]`・`SchemaVersion` が混入していないか
      - エンティティの不変条件がドメインメソッドで守られているか（不要な `public set` や可変コレクション露出がないか）
      - Presentation 層から Infrastructure 層・`TagLib`・直接ファイル I/O・ドメインリポジトリ（`I*Repository`）へ直接依存していないか（ViewModel から `ApplicationService` をバイパスする二重経路を生んでいないか）
-     - **アプリケーション層 ⇔ ユースケース 1 対 1 対応**（機械検証は Step 3 の `check_usecase_app_mapping.py` と併用）：`ApplicationService` の新規・変更公開 API が `設計/ユースケース/*.md` と 1 対 1 対応しているか、改名・削除による陳腐化参照が残っていないか
+     - **アプリケーション層 ⇔ ユースケース 1 対 1 対応**（機械検証は Step 3 の `check_usecase_app_mapping.py` と併用）：`ApplicationService` の新規・変更公開 API が `設計/基本設計/ユースケース/*.md` と 1 対 1 対応しているか、改名・削除による陳腐化参照が残っていないか
    - 新規 JSON 永続化リポジトリ／データファイル追加時の 4 点セット片落ちチェック（Step 2 項目 5 参照）。
    - イベント購読による単一通知経路と明示リフレッシュ呼び出しの重複による二重リフレッシュ防止、購読解除・`Dispose` 漏れ。
    - スレッド境界とデッドロック防止：`lock` 保持中の同期 `_uiDispatcher.Invoke(...)` 等を禁止し、ロック解放後ディスパッチ・`BeginInvoke`・`volatile` 等のスレッド安全設計を確認する。
@@ -141,7 +141,7 @@ python tools/check_canon_guard.py --base origin/<baseRefName> --validate
    - **既存ファイル保護と途中キャンセル後始末**: `File.Exists` 事前チェック＋`FileMode.CreateNew`＋`destCreated` フラグにより、既存同名ファイルの 0 バイト誤上書き・誤削除を防ぎ、今回新規作成した不完全ファイルのみを削除する構成になっているか。
    - **双方向転送の切断検知と並行アクセス直列化**: 転送元・保存先ルート消失の回復不能中断（`WasAbortedByFatalError` 等）、およびキャンセル直後の後続操作と進行中の非スレッドセーフ同期 I/O（`MediaDevice` / WPD COM 等）の競合防止。
    - `public` 要素への日本語 XML コメント（句点なし・`<param>`/`<returns>` 完備）および命名規則。
-4. **パフォーマンス最適化**（正本: [00_共通パフォーマンス設計方針.md](../../../設計/詳細設計/速度改善/00_共通パフォーマンス設計方針.md) 共通 10 原則）:
+4. **パフォーマンス最適化**（正本: [00_共通パフォーマンス設計方針.md](../../../設計/詳細設計/非機能設計/00_共通パフォーマンス設計方針.md) 共通 10 原則）:
    - `CollectionChanged` コアレッシング・一括更新・重複集計（$O(A \times T)$ 等）の排除、キャッシュ優先＆差分更新、検索デバウンス、非表示パネルの `Visibility="Collapsed"`、高負荷エフェクト禁止、画像 `Freeze()`（原則 1〜8）。
    - **安全な `Dispatcher` ガード**: 遅延ディスパッチで MTA スレッドプールの暗黙非ポンプ `Dispatcher` を誤参照しない `!IsThreadPoolThread && GetApartmentState() == ApartmentState.STA` 限定ガード（原則 4）。
    - **UI 仮想化とビューポート整合**: 親 `ScrollViewer` 禁止＋UI 仮想化 4 属性に加え、`ScrollViewer.CanContentScroll="True"` の `ListBox` で `ItemsPresenter.Margin` 等によるビューポート縮小・コンテナ消滅が起きないか（原則 5）。
@@ -162,7 +162,7 @@ python tools/check_canon_guard.py --base origin/<baseRefName> --validate
    - **仕様書同期・ライセンス記載確認**: Step 3 の `check_spec_sync.py`・`check_license_sync.py --strict` 結果と突き合わせ、PR 本文に仕様書同期結果（または更新不要理由・スコープ差分）および `THIRD-PARTY-NOTICES.md` 更新要否確認結果が明記されているか、LGPL 静的結合リスクや `bin/` 配下 DLL 誤追跡がないかを確認する。
      - **形式的な末尾追記の禁止**: `check_spec_sync.py --strict` を通過させるためだけに、仕様書末尾へ「〜同期（#NNN）: ...」のような 1〜2 行メモを追記するだけの形式的な更新を禁止する。
      - **本文・表・図の旧記述直接書き換え確認**: 仕様書の変更差分がある場合は、ファイル全体の本文・属性表（列見出し含む）・責務文・Mermaid 図に古いプロパティ名・クラス名・レイヤー配置が残っていないかを確認し、矛盾する旧記述が直接書き換えられていることを検証する。
-     - **主要オブジェクト・ユースケース新規追加時の同期網羅確認**: 主要オブジェクト（`AudioEffector.Domain/Entities/**`）やアプリケーション層入出力（`AudioEffector.Application/ApplicationServices/**` / ユースケース）が新規追加された PR では、`設計/主要オブジェクト/`・`設計/ユースケース/`・各層詳細設計書へ漏れなく反映されていることを確認する。
+     - **主要オブジェクト・ユースケース新規追加時の同期網羅確認**: 主要オブジェクト（`AudioEffector.Domain/Entities/**`）やアプリケーション層入出力（`AudioEffector.Application/ApplicationServices/**` / ユースケース）が新規追加された PR では、`設計/基本設計/主要オブジェクト/`・`設計/基本設計/ユースケース/`・各層詳細設計書へ漏れなく反映されていることを確認する。
      - **内部リファクタリング時の不要追記回避**: 純粋な内部リファクタリングで仕様・UI・永続化契約に変更がない場合は、無意味な末尾追記で仕様書を汚さず、PR 本文へ更新不要理由を明記する（`設計/spec_map.json` のマッピング粒度が過剰な場合は改善候補として記録する）。
    - **CLDD 原典保護（Gate 10）と簡易校合（必須チェック）**:
      - **確定済み原典（`設計/原典/`）の無断改変確認**: Step 3 の `check_canon_guard.py` 結果および PR 差分を確認し、人間の明示承認を伴う原典確定 PR 以外で `設計/原典/` 配下に編集・削除・追加が混入していないか検証する（無断改変は 🔴 Critical）。

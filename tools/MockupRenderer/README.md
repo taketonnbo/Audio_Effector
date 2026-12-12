@@ -1,6 +1,6 @@
 # MockupRenderer
 
-本番のWPF XAMLとApp.xamlのリソースを読み込み、画面を表示せずPNGを描画する。画面仕様の[画像一覧](captures.json)は36件、[仕様書一覧](../../設計/画面設計/index.md)は26件。
+本番のWPF XAMLとApp.xamlのリソースを読み込み、画面を表示せずPNGを描画する。画面仕様の[画像一覧](captures.json)は36件、[仕様書一覧](../../設計/基本設計/画面設計/index.md)は26件。
 
 ## 再生成
 
@@ -15,7 +15,7 @@ dotnet build tools/MockupRenderer/MockupRenderer.csproj -p:OutDir="$uiBuild"
 単体で生成する場合:
 
 ```powershell
-& .agent_build/MockupRenderer.exe --view LibraryView --state grid --output "設計/画面設計/アルバム一覧/images/アルバム一覧_グリッド.png" --width 800 --height 500
+& .agent_build/MockupRenderer.exe --view LibraryView --state grid --output "設計/基本設計/画面設計/アルバム一覧/images/アルバム一覧_グリッド.png" --width 800 --height 500
 ```
 
 ## 引数
