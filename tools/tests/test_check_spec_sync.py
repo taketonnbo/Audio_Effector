@@ -617,7 +617,7 @@ class SpecMapRegressionTests(unittest.TestCase):
                     },
                 )
 
-    def test_Infrastructure_Repository変更時にインフラストラクチャ層詳細設計書がPrimary検知されUI仕様書が誤検知されないこと(self) -> None:
+    def test_Infrastructure_Repository変更時にインフラストラクチャ層詳細設計書とデータモデル永続化設計書がPrimary検知されUI仕様書が誤検知されないこと(self) -> None:
         # Arrange
         cases = [
             "AudioEffector.Infrastructure/Repository/JsonTrackRepository.cs",
@@ -634,7 +634,10 @@ class SpecMapRegressionTests(unittest.TestCase):
                 self.assertIn("infrastructure-repository", matched_ids)
                 self.assertEqual(
                     primary_specs,
-                    {"設計/詳細設計/アーキテクチャ/インフラストラクチャ層詳細設計書.md"},
+                    {
+                        "設計/詳細設計/アーキテクチャ/インフラストラクチャ層詳細設計書.md",
+                        "設計/詳細設計/アーキテクチャ/データモデル・永続化設計書.md",
+                    },
                 )
 
     def test_Lyricsバックエンド変更時に歌詞表示UI仕様書がPrimary誤検知されないこと(self) -> None:

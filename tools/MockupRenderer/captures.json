@@ -204,34 +204,6 @@
   },
   {
     "view": "MainWindow",
-    "state": "default",
-    "width": 1280,
-    "height": 720,
-    "output": "設計/基本設計/画面設計/右側タブ開閉機能/images/右側タブ開閉機能_mockup.png"
-  },
-  {
-    "view": "MainWindow",
-    "state": "closed",
-    "width": 1280,
-    "height": 720,
-    "output": "設計/基本設計/画面設計/右側タブ開閉機能/images/右側タブ開閉機能_閉.png"
-  },
-  {
-    "view": "MainWindow",
-    "state": "maximized",
-    "width": 1920,
-    "height": 1000,
-    "output": "設計/基本設計/画面設計/右側アルバム情報表示サイズ切り替え機能/images/右側アルバム情報表示サイズ切り替え機能_mockup.png"
-  },
-  {
-    "view": "MainWindow",
-    "state": "default",
-    "width": 1280,
-    "height": 720,
-    "output": "設計/基本設計/画面設計/右側アルバム情報表示サイズ切り替え機能/images/右側アルバム情報表示サイズ切り替え機能_コンパクト.png"
-  },
-  {
-    "view": "MainWindow",
     "state": "spectrum",
     "width": 1280,
     "height": 720,
