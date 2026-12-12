@@ -45,6 +45,10 @@ if sys.platform == "win32":
 REPO_ROOT = Path(__file__).resolve().parent.parent
 SPEC_MAP_PATH = REPO_ROOT / "設計" / "spec_map.json"
 DEFAULT_LINK_CHECK_DIRS: Tuple[str, ...] = ("設計", ".agents")
+# CLDD 権限分離: 確定済み原典（設計/原典/）とドラフト領域（設計/原典_draft/）は
+# エージェントによる自動同期義務（Primary/Related 仕様書同期）の対象外とする。
+# （ただし 設計/原典/ 配下の Markdown 相対リンク切れ検証 --validate / --check-links 対象には含める）
+CANON_SYNC_EXCLUDED_DIRS: Tuple[str, ...] = ("設計/原典", "設計/原典_draft")
 
 _FENCE_RE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
 _INLINE_CODE_RE = re.compile(r"(`+)(?!`)(.+?)(?<!`)\1(?!`)")
@@ -60,6 +64,12 @@ def normalize_path(path_str: str) -> str:
     while normalized.startswith("./"):
         normalized = normalized[2:]
     return normalized
+
+
+def is_canon_sync_excluded(path_str: str) -> bool:
+    """確定済み原典（設計/原典/）または原典ドラフト（設計/原典_draft/）配下か判定する。"""
+    norm = normalize_path(path_str)
+    return any(norm == d or norm.startswith(f"{d}/") for d in CANON_SYNC_EXCLUDED_DIRS)
 
 
 def match_pattern(file_path: str, pattern: str) -> bool:
@@ -321,7 +331,10 @@ def analyze_changes(
     ignore_patterns = spec_map.get("ignore_patterns", [])
     mappings = spec_map.get("mappings", [])
 
-    updated_specs = {f for f in changed_files if f.startswith("設計/")}
+    updated_specs = {
+        f for f in changed_files
+        if f.startswith("設計/") and not is_canon_sync_excluded(f)
+    }
     code_files = [
         f for f in changed_files
         if not any(match_pattern(f, pat) for pat in ignore_patterns)
@@ -339,9 +352,13 @@ def analyze_changes(
             if matches_entry(code_file, entry):
                 file_matched = True
                 for spec in entry.get("primary_specs", []):
-                    primary_to_triggers.setdefault(normalize_path(spec), set()).add(code_file)
+                    norm_spec = normalize_path(spec)
+                    if not is_canon_sync_excluded(norm_spec):
+                        primary_to_triggers.setdefault(norm_spec, set()).add(code_file)
                 for spec in entry.get("related_specs", []):
-                    related_to_triggers.setdefault(normalize_path(spec), set()).add(code_file)
+                    norm_spec = normalize_path(spec)
+                    if not is_canon_sync_excluded(norm_spec):
+                        related_to_triggers.setdefault(norm_spec, set()).add(code_file)
         if not file_matched:
             unmapped_code_files.append(code_file)
 
@@ -355,8 +372,16 @@ def analyze_changes(
                 "id": entry.get("id", ""),
                 "name": entry.get("name", ""),
                 "triggered_by": sorted(triggers),
-                "primary_specs": [normalize_path(s) for s in entry.get("primary_specs", [])],
-                "related_specs": [normalize_path(s) for s in entry.get("related_specs", [])],
+                "primary_specs": [
+                    normalize_path(s)
+                    for s in entry.get("primary_specs", [])
+                    if not is_canon_sync_excluded(s)
+                ],
+                "related_specs": [
+                    normalize_path(s)
+                    for s in entry.get("related_specs", [])
+                    if not is_canon_sync_excluded(s)
+                ],
             })
 
     # Primary に含まれる仕様書は Related から除外
