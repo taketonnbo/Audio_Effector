@@ -1486,6 +1486,69 @@ $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
         self.assertIn("CANON_ID_FORMAT_VIOLATION", val_details)
         self.assertIn("CANON_REVERSE_LINK_VIOLATION", val_details)
 
+        # Act 5: git mv 設計/原典/... -> 設計/原典_draft/...（ステージ済み・コミット済み）で
+        # Get-ChangedFiles が移動元を返し、非 -Full の Invoke-CanonGuardGate が SKIPPED にならず FAILED でブロックすること
+        mv_repo = self._create_minimal_local_repo("canon_mv_gate_repo")
+        mv_tools = mv_repo / "tools"
+        mv_tools.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(REPO_ROOT / "tools" / "check_canon_guard.py", mv_tools / "check_canon_guard.py")
+        mv_canon = mv_repo / "設計" / "原典" / "共通" / "00_プロジェクト憲法.md"
+        mv_canon.parent.mkdir(parents=True, exist_ok=True)
+        mv_canon.write_text("# 原典：プロジェクト憲法\n- **[CN-APP-001] 正常**\n", encoding="utf-8")
+        mv_draft_dir = mv_repo / "設計" / "原典_draft"
+        mv_draft_dir.mkdir(parents=True, exist_ok=True)
+        (mv_draft_dir / "README.md").write_text("# ドラフト\n", encoding="utf-8")
+        _run_git(["add", "."], cwd=mv_repo)
+        _run_git(["commit", "-m", "docs: add canon for mv test"], cwd=mv_repo)
+        mv_base = _run_git(["rev-parse", "HEAD"], cwd=mv_repo).stdout.strip()
+
+        _run_git(
+            ["mv", "設計/原典/共通/00_プロジェクト憲法.md", "設計/原典_draft/00_プロジェクト憲法.md"],
+            cwd=mv_repo,
+        )
+
+        mv_loader = _ps_loader_snippet(
+            VERIFY_LOOP,
+            ["Stop-ProcessTree", "Invoke-ExternalCommand", "Get-ChangedFiles", "New-GateResult", "Invoke-CanonGuardGate"],
+        )
+        escaped_mv_repo = str(mv_repo).replace("'", "''")
+        mv_json = self.base_dir / "canon_gate_mv.json"
+        escaped_mv_json = str(mv_json).replace("'", "''")
+        ps_mv = mv_loader + f"""
+$repoRoot = '{escaped_mv_repo}'
+$cfStaged = Get-ChangedFiles -BaseCommit '{mv_base}'
+$rStaged  = Invoke-CanonGuardGate -RepoRootPath $repoRoot -BaseCommit '{mv_base}' -ChangedFiles @($cfStaged.Files)
+
+& git -C $repoRoot commit -m 'docs: unauthorized git mv canon to draft' | Out-Null
+if ($LASTEXITCODE -ne 0) {{ throw "git commit mv failed" }}
+
+$cfCommitted = Get-ChangedFiles -BaseCommit '{mv_base}'
+$rCommitted  = Invoke-CanonGuardGate -RepoRootPath $repoRoot -BaseCommit '{mv_base}' -ChangedFiles @($cfCommitted.Files)
+
+$payload = [PSCustomObject]@{{
+    staged_files    = @($cfStaged.Files)
+    staged_gate     = $rStaged
+    committed_files = @($cfCommitted.Files)
+    committed_gate  = $rCommitted
+}}
+$utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+[System.IO.File]::WriteAllText('{escaped_mv_json}', ($payload | ConvertTo-Json -Depth 6), $utf8NoBom)
+"""
+        res_mv = _run_ps_command(ps_mv, cwd=REPO_ROOT, timeout=60)
+        self.assertEqual(res_mv.returncode, 0, msg=res_mv.stdout + "\n" + res_mv.stderr)
+        mv_data = json.loads(mv_json.read_text(encoding="utf-8"))
+
+        # Assert 5 (ステージ済み・コミット済み双方で移動元 設計/原典/... が検出され Gate 10 が FAILED となること)
+        self.assertIn("設計/原典/共通/00_プロジェクト憲法.md", mv_data["staged_files"])
+        self.assertFalse(mv_data["staged_gate"]["Passed"])
+        self.assertEqual(mv_data["staged_gate"]["GateResult"]["status"], "FAILED")
+        self.assertTrue(mv_data["staged_gate"]["Report"]["unauthorized_canon_edit"])
+
+        self.assertIn("設計/原典/共通/00_プロジェクト憲法.md", mv_data["committed_files"])
+        self.assertFalse(mv_data["committed_gate"]["Passed"])
+        self.assertEqual(mv_data["committed_gate"]["GateResult"]["status"], "FAILED")
+        self.assertTrue(mv_data["committed_gate"]["Report"]["unauthorized_canon_edit"])
+
 
 if __name__ == "__main__":
     unittest.main()

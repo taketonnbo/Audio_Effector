@@ -253,6 +253,30 @@ class CanonGuardDiffCliTests(unittest.TestCase):
         self.assertEqual(d_deleted["changed_canon_files"][0]["status"], "D")
         self.assertEqual(d_deleted["changed_canon_files"][0]["path"], "設計/原典/共通/00_プロジェクト憲法.md")
 
+        # Case 6: git mv で設計/原典/ から 設計/原典_draft/ へリネーム移動（ステージ済み・コミット済み双方）
+        _run_git(["reset", "--hard", "develop"], cwd=self.repo_dir)
+        _run_git(
+            ["mv", "設計/原典/共通/00_プロジェクト憲法.md", "設計/原典_draft/00_プロジェクト憲法.md"],
+            cwd=self.repo_dir,
+        )
+        res_mv_staged = _run_cli(["--base", "develop", "--repo-root", str(self.repo_dir), "--json"], cwd=self.repo_dir)
+        self.assertEqual(res_mv_staged.returncode, 1, msg=res_mv_staged.stdout + res_mv_staged.stderr)
+        d_mv_staged = json.loads(res_mv_staged.stdout)
+        self.assertTrue(d_mv_staged["unauthorized_canon_edit"])
+        self.assertEqual(d_mv_staged["changed_canon_files"][0]["status"], "D")
+        self.assertEqual(d_mv_staged["changed_canon_files"][0]["path"], "設計/原典/共通/00_プロジェクト憲法.md")
+
+        _run_git(["commit", "-m", "docs: unauthorized rename move"], cwd=self.repo_dir)
+        res_mv_committed = _run_cli(
+            ["--base", "develop", "--committed-only", "--repo-root", str(self.repo_dir), "--json"],
+            cwd=self.repo_dir,
+        )
+        self.assertEqual(res_mv_committed.returncode, 1, msg=res_mv_committed.stdout + res_mv_committed.stderr)
+        d_mv_committed = json.loads(res_mv_committed.stdout)
+        self.assertTrue(d_mv_committed["unauthorized_canon_edit"])
+        self.assertEqual(d_mv_committed["changed_canon_files"][0]["status"], "D")
+        self.assertEqual(d_mv_committed["changed_canon_files"][0]["path"], "設計/原典/共通/00_プロジェクト憲法.md")
+
     def test_allow_canon_edit指定時は原典変更が許可されvalidate併用時は整合違反を引き続き検知すること(self) -> None:
         # Arrange: 原典へ正常な要件を追記
         self._write(
@@ -477,6 +501,79 @@ class CanonGuardValidateCliTests(unittest.TestCase):
         self.assertGreater(data["unique_requirement_ids"], 0)
         self.assertEqual(data["total_requirement_ids"], data["unique_requirement_ids"])
         self.assertEqual(data["validation_error_count"], 0)
+
+    def test_角括弧なしの裸CNトークンによる書式違反および重複IDが検出されること(self) -> None:
+        # Arrange
+        self._write("設計/原典/index.md", "# 原典\n- コード内例示: `CN-PQ-INV-01` / `CN-<AREA>-NNN`\n")
+        self._write(
+            "設計/原典/機能要件/02_再生キュー.md",
+            "\n".join([
+                "# 原典：再生キュー",
+                "- **[CN-PQ-001] 正常要件**",
+                "- **CN-PQ-INV-01** 角括弧抜けかつ2桁違反",
+                "- 通常文中の CN-TST-02 参照も書式違反として検知",
+                "- 角括弧抜けで既存IDと重複する CN-PQ-001 記載",
+                "- 外部URL内のトークンは非誤検知: [Ref](https://example.com/CN-PQ-01)",
+            ]) + "\n",
+        )
+
+        # Act
+        res = _run_cli(["--validate", "--repo-root", str(self.root), "--json"], cwd=self.root)
+
+        # Assert
+        self.assertEqual(res.returncode, 1, msg=res.stdout + res.stderr)
+        data = json.loads(res.stdout)
+        self.assertFalse(data["passed"])
+        fmt_errors = [e for e in data["validation_errors"] if e["rule_id"] == "CANON_ID_FORMAT_VIOLATION"]
+        dup_errors = [e for e in data["validation_errors"] if e["rule_id"] == "CANON_ID_DUPLICATE"]
+        self.assertEqual([e["requirement_id"] for e in fmt_errors], ["CN-PQ-INV-01", "CN-TST-02"])
+        self.assertEqual(len(dup_errors), 1)
+        self.assertEqual(dup_errors[0]["requirement_id"], "CN-PQ-001")
+        self.assertEqual(dup_errors[0]["line"], 5)
+
+    def test_CommonMark角括弧囲みURLおよび参照スタイルリンク定義による逆向きリンクが検出されプレースホルダーは誤検知しないこと(self) -> None:
+        # Arrange
+        self._write("設計/原典/index.md", "# 原典\n")
+        self._write(
+            "設計/原典/機能要件/02_再生キュー.md",
+            "\n".join([
+                "# 原典：再生キュー",
+                "- **[CN-PQ-001] 要件**",
+                "- [角括弧URL逆リンク](<../../機能仕様/sample.md>)",
+                "- [角括弧スペース付きURL逆リンク](<../../画面設計/再生操作/UI 仕様書.md>)",
+                "- [角括弧原典内リンク](<../共通/00_プロジェクト憲法.md>)",
+                "- [プレースホルダー1](<機能名>.md)",
+                "- [プレースホルダー2](<画面名>)",
+                "- [プレースホルダー3](../../機能仕様/<機能名>.md)",
+                "- [外部角括弧URL](<https://example.com/機能仕様/sample.md>)",
+                "",
+                "[ref1]: ../../詳細設計/再生キュー.md",
+                "[ref2]: <../../基本設計/機能仕様/再生キュー 仕様.md>",
+                "[ref3]: ..\\..\\ユースケース\\01_楽曲再生・再生制御.md",
+                "[ref_ok]: ../共通/00_プロジェクト憲法.md",
+            ]) + "\n",
+        )
+
+        # Act
+        res = _run_cli(["--validate", "--repo-root", str(self.root), "--json"], cwd=self.root)
+
+        # Assert
+        self.assertEqual(res.returncode, 1, msg=res.stdout + res.stderr)
+        data = json.loads(res.stdout)
+        self.assertFalse(data["passed"])
+        rev_errors = [e for e in data["validation_errors"] if e["rule_id"] == "CANON_REVERSE_LINK_VIOLATION"]
+        self.assertEqual(len(rev_errors), 5, msg=f"検出結果: {rev_errors}")
+        resolved_paths = sorted(e["resolved_path"] for e in rev_errors)
+        self.assertEqual(
+            resolved_paths,
+            sorted([
+                "設計/機能仕様/sample.md",
+                "設計/画面設計/再生操作/UI 仕様書.md",
+                "設計/詳細設計/再生キュー.md",
+                "設計/基本設計/機能仕様/再生キュー 仕様.md",
+                "設計/ユースケース/01_楽曲再生・再生制御.md",
+            ]),
+        )
 
 
 if __name__ == "__main__":
