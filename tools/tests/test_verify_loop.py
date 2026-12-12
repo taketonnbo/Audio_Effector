@@ -1302,7 +1302,7 @@ $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
             "}\n",
             encoding="utf-8",
         )
-        uc_file = repo_dir / "設計" / "ユースケース" / "01_サンプル.md"
+        uc_file = repo_dir / "設計" / "基本設計" / "ユースケース" / "01_サンプル.md"
         uc_file.parent.mkdir(parents=True, exist_ok=True)
         uc_file.write_text(
             "# サンプル\n\n- 実行: `SampleApplicationService.ExecuteAsync`\n",
@@ -1364,7 +1364,7 @@ $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
         fail_json = self.base_dir / "uc_gate_fail.json"
         escaped_fail_json = str(fail_json).replace("'", "''")
         ps_fail = loader + f"""
-$rFail = Invoke-UseCaseMappingGate -RepoRootPath '{escaped_repo}' -BaseCommit '{base_commit}' -ChangedFiles @('設計/ユースケース/01_サンプル.md')
+$rFail = Invoke-UseCaseMappingGate -RepoRootPath '{escaped_repo}' -BaseCommit '{base_commit}' -ChangedFiles @('設計/基本設計/ユースケース/01_サンプル.md')
 $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
 [System.IO.File]::WriteAllText('{escaped_fail_json}', ($rFail | ConvertTo-Json -Depth 6), $utf8NoBom)
 """
@@ -1418,7 +1418,7 @@ $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
         #  3) 非-Full で 設計/原典/ を無断改変 -> FAILED (unauthorized_canon_edit=True)
         ps_all = loader + f"""
 $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
-$rSkipDraftAndVariant = Invoke-CanonGuardGate -RepoRootPath '{escaped_repo}' -BaseCommit '{base_commit}' -ChangedFiles @('設計/原典_draft/rfc.md', '設計/機能仕様/サンプル.md')
+$rSkipDraftAndVariant = Invoke-CanonGuardGate -RepoRootPath '{escaped_repo}' -BaseCommit '{base_commit}' -ChangedFiles @('設計/原典_draft/rfc.md', '設計/基本設計/機能仕様/サンプル.md')
 $rFullPass            = Invoke-CanonGuardGate -RepoRootPath '{escaped_repo}' -BaseCommit '{base_commit}' -ChangedFiles @('README.md') -Full
 
 [System.IO.File]::WriteAllText('{escaped_canon}', "# 憲法`n- **[CN-APP-001] 無断改変**`n", $utf8NoBom)
@@ -1459,7 +1459,7 @@ $payload = [PSCustomObject]@{{
 
         # Act 4: 原典差分なしでもベース時点に 2 桁 ID 書式違反と逆向きリンクがある状態で -Full -> FAILED
         canon_const.write_text(
-            "# 憲法\n- **[CN-APP-INV-01]** 2桁違反\n- [逆リンク](../../機能仕様/sample.md)\n",
+            "# 憲法\n- **[CN-APP-INV-01]** 2桁違反\n- [逆リンク](../../基本設計/機能仕様/sample.md)\n",
             encoding="utf-8",
         )
         _run_git(["add", "設計/原典/共通/00_プロジェクト憲法.md"], cwd=repo_dir)
