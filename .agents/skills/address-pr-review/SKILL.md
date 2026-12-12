@@ -35,7 +35,7 @@ description: PRのレビュー指摘コメントを取得し、コードベー�
 
 ### 3. 修正実装とテスト拡充
 - 妥当と判定した指摘をすべて実装します。
-- **仕様書の追従更新（必須チェック）**: レビュー指摘対応によって画面 UI・操作挙動・永続化形式・アーキテクチャ制約などの仕様に変更が生じた場合は、GitHub Wiki `仕様書同期・メンテナンスルール` に従い、該当する `設計/` 配下の仕様書も必ずあわせて更新します（別コミット `docs: 📝 #<Issue番号> ...` として分割）。
+- **異本仕様書の追従更新（必須チェック）**: レビュー指摘対応によって画面 UI・操作挙動・永続化形式・アーキテクチャ制約などの仕様に変更が生じた場合は、[cldd_rules.md](../../rules/cldd_rules.md) に従い、該当する `設計/` 配下の異本仕様書（As-Is）の本文・表・図を直接更新します（別コミット `docs: 📝 #<Issue番号> ...` として分割。末尾への変更履歴メモ追記のみは禁止。確定済み原典 `設計/原典/` は直接編集禁止のため、原典改定が必要な場合は `distill-canon` / RFC 提案とする）。
 - **パフォーマンス方針の順守**: `設計/詳細設計/速度改善/00_共通パフォーマンス設計方針.md`（および該当路線の詳細設計書）の共通 10 原則（スロットリング/デバウンス、不要な通知抑止、UI 仮想化の維持、`Freeze()`、キャッシュ優先・差分更新、コレクション一括更新、非同期並列度制御、リアルタイム音声コールバックのゼロアロケーション・ノンブロッキング等）に反していないか確認します。
 - **テストルール（`.agents/rules/test_rules.md`）の順守**:
   - テストメソッド名は日本語の `テスト対象の処理_テスト事前条件_期待される結果` 形式、XML コメント・`// Arrange` / `// Act` / `// Assert`・`sut` 命名を徹底します。
@@ -44,7 +44,7 @@ description: PRのレビュー指摘コメントを取得し、コードベー�
   - XAML ビューの変更を含む場合は、`BindingErrorTraceListener` によるビュー実体のバインディングエラー 0 件テストや `ThemeResourceTests` の追加を検討します。
 
 ### 4. 統合検証ハーネスによる隔離ビルド・テスト検証（`.agents/rules/build_rules.md` / `loop_engineering_rules.md` 厳守）
-- ユーザーのデバッグ実行および他並列ワークツリーを阻害しないよう、原則として統合検証ハーネス **`tools/verify_loop.ps1 -Full`** を用いて隔離ビルド・全単体テスト・仕様書同期・XAML バインディング等価性・Python ツール単体テスト・サードパーティライセンス記載同期・コミットメッセージ規約検証の全 7 ゲートを一括検証します。
+- ユーザーのデバッグ実行および他並列ワークツリーを阻害しないよう、原則として統合検証ハーネス **`tools/verify_loop.ps1 -Full`** を用いて隔離ビルド・全単体テスト・仕様書同期・XAML バインディング等価性・Python ツール単体テスト・サードパーティライセンス記載同期・コミットメッセージ規約・DDD 境界・ユースケース対応・原典保護（Gate 10）の全 10 ゲートを一括検証します。
   - `-BaseBranch` には PR の `baseRefName`（通常 PR は `develop`、Epic 子 Issue PR は当該 Epic の統合ブランチ `epic/<Epic番号>-<説明>`）を指定します。
   ```powershell
   .\tools\verify_loop.ps1 -Full -BaseBranch "<baseRefName>" -PreferOriginBase -JsonOut ".agent_logs\verify_review.json"
@@ -97,7 +97,7 @@ description: PRのレビュー指摘コメントを取得し、コードベー�
 ## 完了チェックリスト
 - [ ] PR のレビュー総評・全インラインコメント・通常コメントを漏れなく確認した
 - [ ] 全指摘についてコードベースの裏付けをもとに妥当性を判定した
-- [ ] `.\tools\verify_loop.ps1 -Full -BaseBranch "<baseRefName>" -PreferOriginBase -JsonOut ".agent_logs\verify_review.json"` で全 7 ゲート合格（エラー 0・警告 0・全テスト合格・仕様書同期 OK・XAML 等価性 OK・Python ツールテスト合格・ライセンス記載同期 OK・コミットメッセージ規約 OK）、`.agent_build/` 非残留を確認した
+- [ ] `.\tools\verify_loop.ps1 -Full -BaseBranch "<baseRefName>" -PreferOriginBase -JsonOut ".agent_logs\verify_review.json"` で全 10 ゲート合格（エラー 0・警告 0・全テスト合格・仕様書同期 OK・XAML 等価性 OK・Python ツールテスト合格・ライセンス記載同期 OK・コミットメッセージ規約 OK・DDD 境界 OK・ユースケース対応 OK・Gate 10 原典保護 OK）、`.agent_build/` 非残留を確認した
 - [ ] Push 前に `python tools/check_commit_messages.py --base "<baseRefName>" --prefer-origin-base` を実行し、追加コミットを含む全コミットが規約エラー 0 件で合格することを確認した
 - [ ] 変更内容を意味のある単位ごとにコミット分割し、リモートへプッシュ（`git push origin <ブランチ名>`）まで完了した
 - [ ] PR 本文（必要な場合）を更新し、全インライン指摘への個別返信と総括コメントを投稿した

@@ -9,6 +9,8 @@
     "AudioEffector.McpServer.Tests/**",
     "tools/**",
     ".agents/**",
+    "設計/原典/**",
+    "設計/原典_draft/**",
     "設計/**",
     "api/**",
     "_site/**",

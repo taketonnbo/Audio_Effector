@@ -664,6 +664,58 @@ class SpecMapRegressionTests(unittest.TestCase):
         # Assert
         self.assertEqual(broken, [], f"Markdown 相対リンク切れが検出されました: {broken}")
 
+    def test_設計原典と原典ドラフトがspec_mapの自動更新義務対象外であること(self) -> None:
+        # Arrange & Act: ignore_patterns と mappings の登録状態を確認
+        ignore_patterns = self.spec_map.get("ignore_patterns", [])
+        self.assertIn("設計/原典/**", ignore_patterns)
+        self.assertIn("設計/原典_draft/**", ignore_patterns)
+
+        for entry in self.spec_map.get("mappings", []):
+            for key in ("primary_specs", "related_specs"):
+                for spec in entry.get(key, []):
+                    self.assertFalse(
+                        check_spec_sync.is_canon_sync_excluded(spec),
+                        msg=f"spec_map.json の {entry.get('id')}.{key} に原典/ドラフトが登録されています: {spec}",
+                    )
+
+        # Act: 原典・ドラフトの変更ファイルは同期対象コードにも updated_specs にもならないこと
+        result = check_spec_sync.analyze_changes(
+            [
+                "設計/原典/共通/00_プロジェクト憲法.md",
+                "設計/原典_draft/機能要件/draft_sample.md",
+            ],
+            self.spec_map,
+        )
+
+        # Assert
+        self.assertEqual(result["code_files"], [])
+        self.assertEqual(result["updated_specs"], [])
+        self.assertEqual(result["primary_missing"], [])
+        self.assertEqual(result["unmapped_code_files"], [])
+
+        # 防御チェック: 仮にマッピングへ原典パスが含まれていても Primary 必須として出力されないこと
+        synthetic_map = {
+            "ignore_patterns": ["設計/原典/**", "設計/原典_draft/**"],
+            "mappings": [
+                {
+                    "id": "synthetic",
+                    "name": "テスト",
+                    "code_patterns": ["src/**"],
+                    "primary_specs": [
+                        "設計/原典/共通/00_プロジェクト憲法.md",
+                        "設計/原典_draft/sample.md",
+                        "設計/機能仕様/サンプル.md",
+                    ],
+                    "related_specs": [],
+                }
+            ],
+        }
+        syn_result = check_spec_sync.analyze_changes(["src/Sample.cs"], synthetic_map)
+        self.assertEqual(
+            [item["spec"] for item in syn_result["primary_missing"]],
+            ["設計/機能仕様/サンプル.md"],
+        )
+
 
 class MarkdownLinkValidationTests(unittest.TestCase):
     """Markdown 相対リンク切れ検証ロジックおよび CLI オプションの単体テスト。"""
@@ -865,6 +917,49 @@ class MarkdownLinkValidationTests(unittest.TestCase):
         self.assertEqual(ng_links_json["broken_links"][0]["source_file"], "設計/壊れ.md")
         self.assertEqual(ng_links_json["broken_links"][0]["line"], 2)
         self.assertEqual(ng_links_json["broken_links"][0]["target"], "./不存在.md")
+
+    def test_設計原典配下のMarkdown相対リンク切れがvalidateとcheck_linksで検出されること(self) -> None:
+        # Arrange
+        self._write("設計/原典/共通/00_プロジェクト憲法.md", "# 憲法\n")
+        self._write(
+            "設計/原典/index.md",
+            "# 原典インデックス\n- [正常](共通/00_プロジェクト憲法.md)\n- [切れ](共通/存在しない原典.md)\n",
+        )
+        self._write(
+            "設計/spec_map.json",
+            json.dumps({"ignore_patterns": ["設計/原典/**", "設計/原典_draft/**"], "mappings": []}, ensure_ascii=False),
+        )
+        script_path = TOOLS_DIR / "check_spec_sync.py"
+
+        # Act
+        res_val = subprocess.run(
+            [sys.executable, "-B", str(script_path), "--repo-root", str(self.root), "--validate", "--json"],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            check=False,
+        )
+        res_links = subprocess.run(
+            [sys.executable, "-B", str(script_path), "--repo-root", str(self.root), "--check-links", "--json"],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            check=False,
+        )
+
+        # Assert
+        self.assertEqual(res_val.returncode, 1, msg=res_val.stdout + res_val.stderr)
+        val_json = json.loads(res_val.stdout)
+        self.assertFalse(val_json["valid"])
+        self.assertEqual(val_json["broken_link_count"], 1)
+        self.assertEqual(val_json["broken_links"][0]["source_file"], "設計/原典/index.md")
+        self.assertEqual(val_json["broken_links"][0]["target"], "共通/存在しない原典.md")
+
+        self.assertEqual(res_links.returncode, 1, msg=res_links.stdout + res_links.stderr)
+        links_json = json.loads(res_links.stdout)
+        self.assertFalse(links_json["valid"])
+        self.assertEqual(links_json["broken_link_count"], 1)
+        self.assertEqual(links_json["broken_links"][0]["source_file"], "設計/原典/index.md")
 
 
 if __name__ == "__main__":
