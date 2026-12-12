@@ -124,7 +124,7 @@ class SpecMapRegressionTests(unittest.TestCase):
             primary_specs,
             {
                 "設計/基本設計/機能仕様/11_MCPサーバー連携.md",
-                "設計/詳細設計/機能別/MCPサーバ詳細設計書.md",
+                "設計/詳細設計/機能別/11_MCPサーバー連携.md",
             },
         )
         self.assertNotIn("設計/基本設計/画面設計/再生操作/再生操作UI仕様書.md", primary_specs)
@@ -270,7 +270,7 @@ class SpecMapRegressionTests(unittest.TestCase):
             "AudioEffector.Application/ApplicationServices/PlaylistApplicationService.cs",
             "AudioEffector.McpServer.Tests/Tools/PlaylistToolsTests.cs",
             "設計/基本設計/機能仕様/11_MCPサーバー連携.md",
-            "設計/詳細設計/機能別/MCPサーバ詳細設計書.md",
+            "設計/詳細設計/機能別/11_MCPサーバー連携.md",
             "設計/基本設計/ユースケース/03_プレイリスト管理.md",
             "設計/詳細設計/アーキテクチャ/アプリケーション層詳細設計書.md",
         ]
@@ -285,7 +285,7 @@ class SpecMapRegressionTests(unittest.TestCase):
             primary_updated,
             {
                 "設計/基本設計/機能仕様/11_MCPサーバー連携.md",
-                "設計/詳細設計/機能別/MCPサーバ詳細設計書.md",
+                "設計/詳細設計/機能別/11_MCPサーバー連携.md",
                 "設計/基本設計/ユースケース/03_プレイリスト管理.md",
                 "設計/詳細設計/アーキテクチャ/アプリケーション層詳細設計書.md",
             },
