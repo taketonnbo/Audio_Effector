@@ -54,13 +54,15 @@ sequenceDiagram
     Note over GenApp,Engine: バックグラウンドスレッド (再生スレッド非阻害・CancellationToken 伝播)
     GenApp->>Engine: GenerateAsync(request, progress, ct)
     Engine->>FS: 音声 16kHz Mono デコード → ローカル Whisper 推論 → DP アライメント
-    Engine-->>GenVM: AlignmentResult (デフォルトオフセット適用・プレビュー表示)
+    Engine-->>GenApp: AlignmentResult
+    GenApp-->>GenVM: Result<AlignmentResult> (デフォルトオフセット適用・プレビュー表示)
 
     User->>GenVM: 微調整後に保存実行 (既存時は上書き承諾)
     GenVM->>GenApp: SaveLrcAsync(track, document, overwrite)
     GenApp->>FS: UTF-8 (BOM なし) 一時ファイル書出 → 原子的置換 (.lrc)
     GenApp->>LyrApp: InvalidateCacheAsync(track.FilePath, savedDocument)
-    LyrApp-->>GenVM: LyricsUpdatedEvent 経由で LyricsViewModel へ即時反映
+    Note over LyrApp: LyricsUpdatedEvent 発行（LyricsViewModel が購読し表示へ即時反映）
+    GenApp-->>GenVM: Result<string> (保存先パス返却)
 ```
 
 ### 3.2 スレッド境界・排他制御・ライフサイクル
