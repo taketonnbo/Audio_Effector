@@ -545,15 +545,21 @@
                         <Setter Property="Template">
                             <Setter.Value>
                                 <ControlTemplate TargetType="ToggleButton">
-                                    <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="8">
-                                        <Path x:Name="IconPath" Data="M10,6l-4,4l4,4" Stroke="{DynamicResource NeonCyanBrush}" StrokeThickness="2" Stretch="None" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                    <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="8" SnapsToDevicePixels="True">
+                                        <Grid>
+                                            <Border x:Name="StateOverlay" Background="Transparent" CornerRadius="7" IsHitTestVisible="False"/>
+                                            <Path x:Name="IconPath" Data="M10,6l-4,4l4,4" Stroke="{DynamicResource NeonCyanBrush}" StrokeThickness="2" Stretch="None" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                        </Grid>
                                     </Border>
                                     <ControlTemplate.Triggers>
                                         <Trigger Property="IsChecked" Value="True">
                                             <Setter TargetName="IconPath" Property="Data" Value="M6,6l4,4l-4,4"/>
                                         </Trigger>
                                         <Trigger Property="IsMouseOver" Value="True">
-                                            <Setter Property="Background" Value="{DynamicResource ControlBackgroundHighlightBrush}"/>
+                                            <Setter TargetName="StateOverlay" Property="Background" Value="{DynamicResource StateHoverOverlayBrush}"/>
+                                        </Trigger>
+                                        <Trigger Property="IsPressed" Value="True">
+                                            <Setter TargetName="StateOverlay" Property="Background" Value="{DynamicResource StatePressedOverlayBrush}"/>
                                         </Trigger>
                                     </ControlTemplate.Triggers>
                                 </ControlTemplate>
@@ -1414,10 +1420,25 @@
                                         BorderBrush="{TemplateBinding BorderBrush}"
                                         BorderThickness="{TemplateBinding BorderThickness}"
                                         CornerRadius="14"
-                                        Padding="{TemplateBinding Padding}"
                                         SnapsToDevicePixels="True">
-                                    <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                    <Grid>
+                                        <Border x:Name="StateOverlay"
+                                                Background="Transparent"
+                                                CornerRadius="13"
+                                                IsHitTestVisible="False"/>
+                                        <ContentPresenter Margin="{TemplateBinding Padding}"
+                                                          HorizontalAlignment="Center"
+                                                          VerticalAlignment="Center"/>
+                                    </Grid>
                                 </Border>
+                                <ControlTemplate.Triggers>
+                                    <Trigger Property="IsMouseOver" Value="True">
+                                        <Setter TargetName="StateOverlay" Property="Background" Value="{DynamicResource StateHoverOverlayBrush}"/>
+                                    </Trigger>
+                                    <Trigger Property="IsPressed" Value="True">
+                                        <Setter TargetName="StateOverlay" Property="Background" Value="{DynamicResource StatePressedOverlayBrush}"/>
+                                    </Trigger>
+                                </ControlTemplate.Triggers>
                             </ControlTemplate>
                         </Setter.Value>
                     </Setter>
@@ -1427,16 +1448,14 @@
                         </DataTrigger>
                         <Trigger Property="IsMouseOver" Value="True">
                             <Setter Property="Opacity" Value="1.0"/>
-                            <Setter Property="Background" Value="{DynamicResource TitleBarDropdownItemHoverBrush}"/>
-                            <Setter Property="BorderBrush" Value="{DynamicResource NeonCyanBrush}"/>
-                        </Trigger>
-                        <Trigger Property="IsPressed" Value="True">
-                            <Setter Property="Opacity" Value="0.95"/>
-                            <Setter Property="Background" Value="{DynamicResource TitleBarButtonPressedBrush}"/>
                             <Setter Property="BorderBrush" Value="{DynamicResource NeonCyanBrush}"/>
                         </Trigger>
                         <Trigger Property="IsKeyboardFocused" Value="True">
                             <Setter Property="Opacity" Value="1.0"/>
+                            <Setter Property="BorderBrush" Value="{DynamicResource NeonCyanBrush}"/>
+                        </Trigger>
+                        <Trigger Property="IsPressed" Value="True">
+                            <Setter Property="Opacity" Value="0.95"/>
                             <Setter Property="BorderBrush" Value="{DynamicResource NeonCyanBrush}"/>
                         </Trigger>
                     </Style.Triggers>
@@ -1714,20 +1733,27 @@
                                                     <ControlTemplate TargetType="Button">
                                                         <Border x:Name="CloseButtonBorder"
                                                                 Background="{TemplateBinding Background}"
-                                                                CornerRadius="4">
-                                                            <TextBlock Text="✕"
-                                                                       FontSize="11"
-                                                                       HorizontalAlignment="Center"
-                                                                       VerticalAlignment="Center"
-                                                                       Foreground="{TemplateBinding Foreground}"/>
+                                                                CornerRadius="4"
+                                                                SnapsToDevicePixels="True">
+                                                            <Grid>
+                                                                <Border x:Name="StateOverlay"
+                                                                        Background="Transparent"
+                                                                        CornerRadius="4"
+                                                                        IsHitTestVisible="False"/>
+                                                                <TextBlock Text="✕"
+                                                                           FontSize="11"
+                                                                           HorizontalAlignment="Center"
+                                                                           VerticalAlignment="Center"
+                                                                           Foreground="{TemplateBinding Foreground}"/>
+                                                            </Grid>
                                                         </Border>
                                                         <ControlTemplate.Triggers>
                                                             <Trigger Property="IsMouseOver" Value="True">
-                                                                <Setter TargetName="CloseButtonBorder" Property="Background" Value="{DynamicResource ControlBackgroundHighlightBrush}"/>
+                                                                <Setter TargetName="StateOverlay" Property="Background" Value="{DynamicResource StateHoverOverlayBrush}"/>
                                                                 <Setter Property="Foreground" Value="{DynamicResource TextForegroundBrush}"/>
                                                             </Trigger>
                                                             <Trigger Property="IsPressed" Value="True">
-                                                                <Setter TargetName="CloseButtonBorder" Property="Opacity" Value="0.75"/>
+                                                                <Setter TargetName="StateOverlay" Property="Background" Value="{DynamicResource StatePressedOverlayBrush}"/>
                                                             </Trigger>
                                                         </ControlTemplate.Triggers>
                                                     </ControlTemplate>
