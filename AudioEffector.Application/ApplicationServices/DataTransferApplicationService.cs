@@ -21,6 +21,8 @@ namespace AudioEffector.Application.ApplicationServices;
 /// </summary>
 public class DataTransferApplicationService
 {
+    private static readonly char[] PathSeparators = { '\\', '/' };
+
     private readonly IDeviceTransferGateway _deviceTransferGateway;
     private readonly IAudioTranscodeService? _audioTranscodeService;
     private readonly ISettingsService? _settingsService;
@@ -322,7 +324,7 @@ public class DataTransferApplicationService
     }
 
     // =========================================================================
-    // UC-DEV-07, UC-DEV-19: 機器内アルバム／楽曲スキャン・削除
+    // UC-DEV-07, UC-DEV-19, UC-DEV-22, UC-DEV-23: 機器内アルバム／楽曲スキャン・遅延読込・削除
     // =========================================================================
 
     /// <summary>
@@ -365,6 +367,120 @@ public class DataTransferApplicationService
     }
 
     /// <summary>
+    /// ファイル列挙（<see cref="IDeviceStorageClient.GetFiles"/>）を行わず、ディレクトリ階層のみから
+    /// 接続機器内のアルバム概要一覧（同名アルバムの <c>Various Artists</c> 統合・システムフォルダ除外含む）を高速取得します
+    /// </summary>
+    /// <param name="deviceClient">対象デバイスクライアント</param>
+    /// <param name="basePath">走査の起点ディレクトリパス</param>
+    /// <param name="cancellationToken">キャンセレーショントークン</param>
+    /// <returns>未読み込み状態（<see cref="DeviceAlbum.AreTracksLoaded"/> が <see langword="false"/>）のアルバム一覧</returns>
+    public Task<IReadOnlyList<DeviceAlbum>> ScanDeviceAlbumSummariesAsync(
+        IDeviceStorageClient deviceClient,
+        string basePath,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(deviceClient);
+
+        return Task.Run<IReadOnlyList<DeviceAlbum>>(() =>
+        {
+            var loadedAlbums = new List<DeviceAlbum>();
+            if (!deviceClient.IsConnected || string.IsNullOrWhiteSpace(basePath))
+            {
+                return loadedAlbums;
+            }
+
+            var visitedPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            ScanDeviceAlbumSummariesRecursive(
+                deviceClient,
+                basePath,
+                isRootBasePath: true,
+                loadedAlbums,
+                visitedPaths,
+                cancellationToken);
+            return loadedAlbums.OrderBy(a => a.Artist).ThenBy(a => a.Title).ToList();
+        }, cancellationToken);
+    }
+
+    /// <summary>
+    /// 指定された単一デバイスアルバムの関連フォルダ配下から対応音声ファイルをオンデマンド取得し、
+    /// 収録トラック一覧の反映および楽曲順整列（PC 側トラック番号優先＋自然順）を行います
+    /// </summary>
+    /// <param name="deviceClient">対象デバイスクライアント</param>
+    /// <param name="album">収録楽曲を読み込む対象のデバイスアルバム</param>
+    /// <param name="pcAlbums">PC 側ライブラリのアルバム一覧（トラック番号参照用・任意）</param>
+    /// <param name="cancellationToken">キャンセレーショントークン</param>
+    /// <returns>整列済みの収録トラック一覧</returns>
+    public Task<IReadOnlyList<DeviceTrack>> LoadDeviceAlbumTracksAsync(
+        IDeviceStorageClient deviceClient,
+        DeviceAlbum album,
+        IReadOnlyList<Album>? pcAlbums = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(deviceClient);
+        ArgumentNullException.ThrowIfNull(album);
+
+        return Task.Run<IReadOnlyList<DeviceTrack>>(() =>
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (!deviceClient.IsConnected)
+            {
+                return Array.Empty<DeviceTrack>();
+            }
+
+            var folderPaths = album.FolderPaths.Count > 0
+                ? album.FolderPaths
+                : (!album.Path.IsEmpty ? new[] { album.Path } : Array.Empty<DevicePath>());
+
+            var collectedTracks = new List<DeviceTrack>();
+            foreach (var folderPath in folderPaths)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (folderPath.IsEmpty)
+                {
+                    continue;
+                }
+
+                try
+                {
+                    if (deviceClient.Kind == ConnectedDeviceKind.FileSystem
+                        && !deviceClient.DirectoryExists(folderPath.Value))
+                    {
+                        continue;
+                    }
+
+                    string? parentDir = deviceClient.Kind == ConnectedDeviceKind.FileSystem
+                        ? Path.GetDirectoryName(folderPath.Value)
+                        : DevicePathHelper.GetParentDirectory(folderPath.Value);
+                    string artistName = (!string.IsNullOrEmpty(parentDir) ? Path.GetFileName(parentDir) : null) ?? album.Artist;
+
+                    foreach (var file in deviceClient.GetFiles(folderPath.Value))
+                    {
+                        cancellationToken.ThrowIfCancellationRequested();
+                        if (!AudioPath.SupportedExtensions.Contains(Path.GetExtension(file).ToLower(CultureInfo.InvariantCulture)))
+                        {
+                            continue;
+                        }
+
+                        collectedTracks.Add(new DeviceTrack(Path.GetFileName(file), artistName, album.Title, file));
+                    }
+                }
+                catch (OperationCanceledException)
+                {
+                    throw;
+                }
+                catch (Exception ex)
+                {
+                    Debug.WriteLine($"Error loading tracks in directory {folderPath.Value}: {ex.Message}");
+                }
+            }
+
+            album.ReplaceTracks(collectedTracks);
+            DataTransferAlbumSortHelper.SortAlbumTracks(album, pcAlbums);
+            return album.Tracks.ToList();
+        }, cancellationToken);
+    }
+
+    /// <summary>
     /// 接続機器上の指定された楽曲ファイルまたはアルバムフォルダを削除します
     /// </summary>
     /// <param name="request">削除リクエスト</param>
@@ -385,7 +501,11 @@ public class DataTransferApplicationService
 
         if (request.Album != null)
         {
-            await DeleteAlbumFromClientAsync(request.DeviceClient, request.Album, cancellationToken).ConfigureAwait(false);
+            await DeleteAlbumFromClientAsync(
+                request.DeviceClient,
+                request.Album,
+                request.DeviceRootPath,
+                cancellationToken).ConfigureAwait(false);
             return true;
         }
 
@@ -394,7 +514,11 @@ public class DataTransferApplicationService
             return false;
         }
 
-        await DeleteTrackFromClientAsync(request.DeviceClient, request.DeviceFilePath, cancellationToken).ConfigureAwait(false);
+        await DeleteTrackFromClientAsync(
+            request.DeviceClient,
+            request.DeviceFilePath,
+            request.DeviceRootPath,
+            cancellationToken).ConfigureAwait(false);
         return true;
     }
 
@@ -854,11 +978,14 @@ public class DataTransferApplicationService
     private static Task DeleteTrackFromClientAsync(
         IDeviceStorageClient deviceClient,
         string deviceFilePath,
+        string? deviceRootPath,
         CancellationToken cancellationToken)
     {
         return Task.Run(() =>
         {
             cancellationToken.ThrowIfCancellationRequested();
+            EnsureDeleteTargetWithinRoot(deviceClient.Kind, deviceFilePath, deviceRootPath);
+
             if (deviceClient.Kind == ConnectedDeviceKind.FileSystem)
             {
                 if (deviceClient.FileExists(deviceFilePath))
@@ -876,24 +1003,28 @@ public class DataTransferApplicationService
     private static Task DeleteAlbumFromClientAsync(
         IDeviceStorageClient deviceClient,
         DeviceAlbum album,
+        string? deviceRootPath,
         CancellationToken cancellationToken)
     {
         return Task.Run(() =>
         {
             cancellationToken.ThrowIfCancellationRequested();
+            var albumPaths = ResolveAlbumDirectoryPaths(deviceClient.Kind, album);
             if (deviceClient.Kind == ConnectedDeviceKind.FileSystem)
             {
-                var albumPaths = album.Tracks.Select(t => Path.GetDirectoryName(t.Path)).Distinct().ToList();
                 foreach (var path in albumPaths)
                 {
                     cancellationToken.ThrowIfCancellationRequested();
-                    if (!string.IsNullOrEmpty(path) && deviceClient.DirectoryExists(path))
+                    EnsureDeleteTargetWithinRoot(deviceClient.Kind, path, deviceRootPath);
+
+                    if (deviceClient.DirectoryExists(path))
                     {
                         deviceClient.DeleteDirectory(path, recursive: true);
                     }
 
-                    string? parentArtistPath = !string.IsNullOrEmpty(path) ? Path.GetDirectoryName(path) : null;
+                    string? parentArtistPath = Path.GetDirectoryName(path);
                     if (!string.IsNullOrEmpty(parentArtistPath)
+                        && IsPathStrictlyWithinDeviceRoot(deviceClient.Kind, parentArtistPath, deviceRootPath)
                         && deviceClient.DirectoryExists(parentArtistPath)
                         && !deviceClient.GetDirectories(parentArtistPath).Any()
                         && !deviceClient.GetFiles(parentArtistPath).Any())
@@ -904,28 +1035,147 @@ public class DataTransferApplicationService
             }
             else
             {
-                var albumPaths = album.Tracks.Select(t => DevicePathHelper.GetParentDirectory(t.Path)).Distinct().ToList();
                 foreach (var path in albumPaths)
                 {
                     cancellationToken.ThrowIfCancellationRequested();
-                    if (!string.IsNullOrEmpty(path))
-                    {
-                        deviceClient.DeleteDirectory(path, recursive: true);
+                    EnsureDeleteTargetWithinRoot(deviceClient.Kind, path, deviceRootPath);
 
-                        string parentArtistPath = DevicePathHelper.GetParentDirectory(path);
-                        if (!string.IsNullOrEmpty(parentArtistPath))
+                    deviceClient.DeleteDirectory(path, recursive: true);
+
+                    string parentArtistPath = DevicePathHelper.GetParentDirectory(path);
+                    if (!string.IsNullOrEmpty(parentArtistPath)
+                        && IsPathStrictlyWithinDeviceRoot(deviceClient.Kind, parentArtistPath, deviceRootPath))
+                    {
+                        bool hasRemainingDirs = deviceClient.GetDirectories(parentArtistPath).Any();
+                        bool hasRemainingFiles = deviceClient.GetFiles(parentArtistPath).Any();
+                        if (!hasRemainingDirs && !hasRemainingFiles)
                         {
-                            bool hasRemainingDirs = deviceClient.GetDirectories(parentArtistPath).Any();
-                            bool hasRemainingFiles = deviceClient.GetFiles(parentArtistPath).Any();
-                            if (!hasRemainingDirs && !hasRemainingFiles)
-                            {
-                                deviceClient.DeleteDirectory(parentArtistPath, recursive: true);
-                            }
+                            deviceClient.DeleteDirectory(parentArtistPath, recursive: true);
                         }
                     }
                 }
             }
         }, cancellationToken);
+    }
+
+    private static List<string> ResolveAlbumDirectoryPaths(ConnectedDeviceKind kind, DeviceAlbum album)
+    {
+        var paths = new List<string>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        void TryAdd(string? candidate)
+        {
+            if (string.IsNullOrWhiteSpace(candidate))
+            {
+                return;
+            }
+
+            string trimmed = candidate.Trim();
+            if (seen.Add(trimmed))
+            {
+                paths.Add(trimmed);
+            }
+        }
+
+        foreach (var folderPath in album.FolderPaths)
+        {
+            if (!folderPath.IsEmpty)
+            {
+                TryAdd(folderPath.Value);
+            }
+        }
+
+        if (!album.Path.IsEmpty)
+        {
+            TryAdd(album.Path.Value);
+        }
+
+        foreach (var track in album.Tracks)
+        {
+            string? trackDir = kind == ConnectedDeviceKind.FileSystem
+                ? Path.GetDirectoryName(track.Path.Value)
+                : DevicePathHelper.GetParentDirectory(track.Path.Value);
+            TryAdd(trackDir);
+        }
+
+        return paths;
+    }
+
+    private static void EnsureDeleteTargetWithinRoot(
+        ConnectedDeviceKind kind,
+        string targetPath,
+        string? deviceRootPath)
+    {
+        if (string.IsNullOrWhiteSpace(deviceRootPath))
+        {
+            if (ContainsParentTraversalSegment(targetPath))
+            {
+                throw new InvalidOperationException($"不正な削除対象パスが指定されました: {targetPath}");
+            }
+
+            return;
+        }
+
+        if (!IsPathStrictlyWithinDeviceRoot(kind, targetPath, deviceRootPath))
+        {
+            throw new InvalidOperationException($"デバイスルート境界外のパスは削除できません: {targetPath}");
+        }
+    }
+
+    private static bool IsPathStrictlyWithinDeviceRoot(
+        ConnectedDeviceKind kind,
+        string targetPath,
+        string? deviceRootPath)
+    {
+        if (string.IsNullOrWhiteSpace(targetPath) || ContainsParentTraversalSegment(targetPath))
+        {
+            return false;
+        }
+
+        if (string.IsNullOrWhiteSpace(deviceRootPath))
+        {
+            return !DevicePathHelper.IsDeviceRootPath(kind, deviceRootPath, targetPath);
+        }
+
+        if (kind == ConnectedDeviceKind.FileSystem)
+        {
+            if (!DevicePathHelper.IsPathWithinDirectory(targetPath, deviceRootPath))
+            {
+                return false;
+            }
+
+            try
+            {
+                string fullTarget = Path.GetFullPath(targetPath).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+                string fullRoot = Path.GetFullPath(deviceRootPath).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+                return !string.Equals(fullTarget, fullRoot, StringComparison.OrdinalIgnoreCase);
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        return DevicePathHelper.IsDestinationWithinRootPath(targetPath, deviceRootPath)
+            && !DevicePathHelper.AreDevicePathsEqual(targetPath, deviceRootPath);
+    }
+
+    private static bool ContainsParentTraversalSegment(string path)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return false;
+        }
+
+        foreach (var segment in path.Split(PathSeparators, StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (segment == "..")
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static void ReportProgress(
@@ -1086,6 +1336,7 @@ public class DataTransferApplicationService
                 var existingAlbum = loadedAlbums.FirstOrDefault(a => string.Equals(a.Title, albumName, StringComparison.OrdinalIgnoreCase));
                 if (existingAlbum != null)
                 {
+                    existingAlbum.AddFolderPath(path);
                     if (existingAlbum.Artist != artistName && !existingAlbum.Artist.Contains("Various Artists"))
                     {
                         existingAlbum.UpdateArtist("Various Artists");
@@ -1139,6 +1390,88 @@ public class DataTransferApplicationService
         catch (Exception ex)
         {
             Debug.WriteLine($"Error scanning subdirectories in {path}: {ex.Message}");
+        }
+    }
+
+    private static void ScanDeviceAlbumSummariesRecursive(
+        IDeviceStorageClient deviceClient,
+        string path,
+        bool isRootBasePath,
+        List<DeviceAlbum> loadedAlbums,
+        HashSet<string> visitedPaths,
+        CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (!visitedPaths.Add(path))
+        {
+            return;
+        }
+
+        List<string> validSubDirs = new();
+        try
+        {
+            foreach (var dir in deviceClient.GetDirectories(path))
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                string name = Path.GetFileName(dir);
+                if (ShouldSkipScanDirectory(deviceClient.Kind, name))
+                {
+                    continue;
+                }
+
+                validSubDirs.Add(dir);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            Debug.WriteLine($"Error scanning summary subdirectories in {path}: {ex.Message}");
+            return;
+        }
+
+        if (validSubDirs.Count > 0)
+        {
+            foreach (var subDir in validSubDirs)
+            {
+                ScanDeviceAlbumSummariesRecursive(
+                    deviceClient,
+                    subDir,
+                    isRootBasePath: false,
+                    loadedAlbums,
+                    visitedPaths,
+                    cancellationToken);
+            }
+
+            return;
+        }
+
+        if (isRootBasePath)
+        {
+            return;
+        }
+
+        string albumName = Path.GetFileName(path) ?? "Unknown Album";
+        string? parentDir = deviceClient.Kind == ConnectedDeviceKind.FileSystem
+            ? Path.GetDirectoryName(path)
+            : DevicePathHelper.GetParentDirectory(path);
+        string artistName = (!string.IsNullOrEmpty(parentDir) ? Path.GetFileName(parentDir) : null) ?? "Unknown Artist";
+
+        var existingAlbum = loadedAlbums.FirstOrDefault(a => string.Equals(a.Title, albumName, StringComparison.OrdinalIgnoreCase));
+        if (existingAlbum != null)
+        {
+            existingAlbum.AddFolderPath(path);
+            if (!string.Equals(existingAlbum.Artist, artistName, StringComparison.OrdinalIgnoreCase)
+                && !existingAlbum.Artist.Contains("Various Artists", StringComparison.OrdinalIgnoreCase))
+            {
+                existingAlbum.UpdateArtist("Various Artists");
+            }
+        }
+        else
+        {
+            loadedAlbums.Add(new DeviceAlbum(albumName, artistName, path, areTracksLoaded: false));
         }
     }
 
