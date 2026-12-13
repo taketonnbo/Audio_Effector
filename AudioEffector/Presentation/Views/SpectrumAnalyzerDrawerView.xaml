@@ -36,12 +36,31 @@
                                 BorderBrush="{TemplateBinding BorderBrush}"
                                 BorderThickness="{TemplateBinding BorderThickness}"
                                 CornerRadius="3"
-                                Padding="{TemplateBinding Padding}">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                SnapsToDevicePixels="True">
+                            <Grid>
+                                <Border x:Name="StateOverlay"
+                                        Background="Transparent"
+                                        CornerRadius="2"
+                                        IsHitTestVisible="False"/>
+                                <ContentPresenter Margin="{TemplateBinding Padding}"
+                                                  HorizontalAlignment="Center"
+                                                  VerticalAlignment="Center"/>
+                            </Grid>
                         </Border>
                         <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="ChipBorder" Property="Background" Value="{DynamicResource ControlBackgroundHighlightBrush}"/>
+                            <MultiDataTrigger>
+                                <MultiDataTrigger.Conditions>
+                                    <Condition Binding="{Binding Tag, RelativeSource={RelativeSource Self}}" Value="False"/>
+                                    <Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource Self}}" Value="True"/>
+                                </MultiDataTrigger.Conditions>
+                                <Setter TargetName="StateOverlay" Property="Background" Value="{DynamicResource StateHoverOverlayBrush}"/>
+                            </MultiDataTrigger>
+                            <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource Self}}" Value="True">
+                                <Setter TargetName="StateOverlay" Property="Background" Value="{DynamicResource StateSelectedOverlayBrush}"/>
+                                <Setter Property="Foreground" Value="{DynamicResource TextForegroundBrush}"/>
+                            </DataTrigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="StateOverlay" Property="Background" Value="{DynamicResource StatePressedOverlayBrush}"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -67,16 +86,39 @@
                                 BorderBrush="{TemplateBinding BorderBrush}"
                                 BorderThickness="{TemplateBinding BorderThickness}"
                                 CornerRadius="3"
-                                Padding="{TemplateBinding Padding}">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                SnapsToDevicePixels="True">
+                            <Grid>
+                                <Border x:Name="StateOverlay"
+                                        Background="Transparent"
+                                        CornerRadius="2"
+                                        IsHitTestVisible="False"/>
+                                <ContentPresenter Margin="{TemplateBinding Padding}"
+                                                  HorizontalAlignment="Center"
+                                                  VerticalAlignment="Center"/>
+                            </Grid>
                         </Border>
                         <ControlTemplate.Triggers>
+                            <MultiTrigger>
+                                <MultiTrigger.Conditions>
+                                    <Condition Property="IsChecked" Value="False"/>
+                                    <Condition Property="IsMouseOver" Value="True"/>
+                                </MultiTrigger.Conditions>
+                                <Setter TargetName="StateOverlay" Property="Background" Value="{DynamicResource StateHoverOverlayBrush}"/>
+                                <Setter TargetName="ToggleBorder" Property="BorderBrush" Value="{DynamicResource BorderBrush}"/>
+                            </MultiTrigger>
                             <Trigger Property="IsChecked" Value="True">
-                                <Setter TargetName="ToggleBorder" Property="Background" Value="{DynamicResource ControlBackgroundHighlightBrush}"/>
+                                <Setter TargetName="StateOverlay" Property="Background" Value="{DynamicResource StateSelectedOverlayBrush}"/>
                                 <Setter Property="Foreground" Value="{DynamicResource TextForegroundBrush}"/>
                             </Trigger>
-                            <Trigger Property="IsMouseOver" Value="True">
+                            <MultiTrigger>
+                                <MultiTrigger.Conditions>
+                                    <Condition Property="IsChecked" Value="True"/>
+                                    <Condition Property="IsMouseOver" Value="True"/>
+                                </MultiTrigger.Conditions>
                                 <Setter TargetName="ToggleBorder" Property="BorderBrush" Value="{DynamicResource BorderBrush}"/>
+                            </MultiTrigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="StateOverlay" Property="Background" Value="{DynamicResource StatePressedOverlayBrush}"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -122,16 +164,22 @@
                     <Button Command="{Binding SpectrumAnalyzer.ToggleSpectrumCommand}" Background="Transparent" BorderThickness="0" Cursor="Hand" Padding="10,2" VerticalAlignment="Center">
                         <Button.Template>
                             <ControlTemplate TargetType="Button">
-                                <Border Background="{TemplateBinding Background}" CornerRadius="3" Padding="{TemplateBinding Padding}">
-                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                        <Path x:Name="ArrowIcon" Width="9" Height="9" Stretch="Uniform" Fill="{DynamicResource MutedTextForegroundBrush}" Margin="0,0,6,0"
-                                              Data="M7.41,8.58L12,13.17L16.59,8.58L18,10L12,16L6,10L7.41,8.58Z"/>
-                                        <TextBlock Text="SPECTRUM ANALYZER" FontSize="9" FontWeight="Bold" Foreground="{DynamicResource MutedTextForegroundBrush}" VerticalAlignment="Center"/>
-                                    </StackPanel>
+                                <Border Background="{TemplateBinding Background}" CornerRadius="3" SnapsToDevicePixels="True">
+                                    <Grid>
+                                        <Border x:Name="StateOverlay" Background="Transparent" CornerRadius="3" IsHitTestVisible="False"/>
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="{TemplateBinding Padding}">
+                                            <Path x:Name="ArrowIcon" Width="9" Height="9" Stretch="Uniform" Fill="{DynamicResource MutedTextForegroundBrush}" Margin="0,0,6,0"
+                                                  Data="M7.41,8.58L12,13.17L16.59,8.58L18,10L12,16L6,10L7.41,8.58Z"/>
+                                            <TextBlock Text="SPECTRUM ANALYZER" FontSize="9" FontWeight="Bold" Foreground="{DynamicResource MutedTextForegroundBrush}" VerticalAlignment="Center"/>
+                                        </StackPanel>
+                                    </Grid>
                                 </Border>
                                 <ControlTemplate.Triggers>
                                     <Trigger Property="IsMouseOver" Value="True">
-                                        <Setter Property="Background" Value="{DynamicResource ControlBackgroundHighlightBrush}"/>
+                                        <Setter TargetName="StateOverlay" Property="Background" Value="{DynamicResource StateHoverOverlayBrush}"/>
+                                    </Trigger>
+                                    <Trigger Property="IsPressed" Value="True">
+                                        <Setter TargetName="StateOverlay" Property="Background" Value="{DynamicResource StatePressedOverlayBrush}"/>
                                     </Trigger>
                                     <DataTrigger Binding="{Binding SpectrumAnalyzer.IsSpectrumVisible}" Value="False">
                                         <Setter TargetName="ArrowIcon" Property="Data" Value="M7.41,15.41L12,10.83L16.59,15.41L18,14L12,8L6,14L7.41,15.41Z"/>
@@ -144,42 +192,24 @@
                     <!-- Display Mode Chips (Visible when expanded) -->
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,0,0"
                                 Visibility="{Binding SpectrumAnalyzer.IsSpectrumVisible, Converter={StaticResource DrawerBoolToVis}}">
-                        <Button Content="BAR" Command="{Binding SpectrumAnalyzer.SetSpectrumDisplayModeCommand}" CommandParameter="Bars" ToolTip="64バンドスペクトラム＋ピークホールド">
-                            <Button.Style>
-                                <Style TargetType="Button" BasedOn="{StaticResource ModeChipButtonStyle}">
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding SpectrumAnalyzer.IsBarsMode}" Value="True">
-                                            <Setter Property="Background" Value="{DynamicResource ControlBackgroundHighlightBrush}"/>
-                                            <Setter Property="Foreground" Value="{DynamicResource TextForegroundBrush}"/>
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </Button.Style>
-                        </Button>
-                        <Button Content="M/S" Command="{Binding SpectrumAnalyzer.SetSpectrumDisplayModeCommand}" CommandParameter="MidSide" ToolTip="Mid / Side 2色重ね合わせ">
-                            <Button.Style>
-                                <Style TargetType="Button" BasedOn="{StaticResource ModeChipButtonStyle}">
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding SpectrumAnalyzer.IsMidSideMode}" Value="True">
-                                            <Setter Property="Background" Value="{DynamicResource ControlBackgroundHighlightBrush}"/>
-                                            <Setter Property="Foreground" Value="{DynamicResource TextForegroundBrush}"/>
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </Button.Style>
-                        </Button>
-                        <Button Content="SPEC" Command="{Binding SpectrumAnalyzer.SetSpectrumDisplayModeCommand}" CommandParameter="Spectrogram" ToolTip="ウォーターフォール（スペクトログラム）">
-                            <Button.Style>
-                                <Style TargetType="Button" BasedOn="{StaticResource ModeChipButtonStyle}">
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding SpectrumAnalyzer.IsSpectrogramMode}" Value="True">
-                                            <Setter Property="Background" Value="{DynamicResource ControlBackgroundHighlightBrush}"/>
-                                            <Setter Property="Foreground" Value="{DynamicResource TextForegroundBrush}"/>
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </Button.Style>
-                        </Button>
+                        <Button Content="BAR"
+                                Style="{StaticResource ModeChipButtonStyle}"
+                                Tag="{Binding SpectrumAnalyzer.IsBarsMode}"
+                                Command="{Binding SpectrumAnalyzer.SetSpectrumDisplayModeCommand}"
+                                CommandParameter="Bars"
+                                ToolTip="64バンドスペクトラム＋ピークホールド"/>
+                        <Button Content="M/S"
+                                Style="{StaticResource ModeChipButtonStyle}"
+                                Tag="{Binding SpectrumAnalyzer.IsMidSideMode}"
+                                Command="{Binding SpectrumAnalyzer.SetSpectrumDisplayModeCommand}"
+                                CommandParameter="MidSide"
+                                ToolTip="Mid / Side 2色重ね合わせ"/>
+                        <Button Content="SPEC"
+                                Style="{StaticResource ModeChipButtonStyle}"
+                                Tag="{Binding SpectrumAnalyzer.IsSpectrogramMode}"
+                                Command="{Binding SpectrumAnalyzer.SetSpectrumDisplayModeCommand}"
+                                CommandParameter="Spectrogram"
+                                ToolTip="ウォーターフォール（スペクトログラム）"/>
                     </StackPanel>
                 </StackPanel>
 
@@ -208,15 +238,33 @@
                                             BorderBrush="{DynamicResource BorderBrush}"
                                             BorderThickness="1"
                                             CornerRadius="3"
-                                            Padding="{TemplateBinding Padding}">
-                                        <ContentPresenter x:Name="ClipText"
-                                                          HorizontalAlignment="Center" VerticalAlignment="Center"
-                                                          TextElement.Foreground="{DynamicResource MutedTextForegroundBrush}"/>
+                                            SnapsToDevicePixels="True">
+                                        <Grid>
+                                            <Border x:Name="StateOverlay"
+                                                    Background="Transparent"
+                                                    CornerRadius="2"
+                                                    IsHitTestVisible="False"/>
+                                            <ContentPresenter x:Name="ClipText"
+                                                              Margin="{TemplateBinding Padding}"
+                                                              HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                              TextElement.Foreground="{DynamicResource MutedTextForegroundBrush}"/>
+                                        </Grid>
                                     </Border>
                                     <ControlTemplate.Triggers>
-                                        <Trigger Property="IsMouseOver" Value="True">
-                                            <Setter TargetName="ClipBorder" Property="Background" Value="{DynamicResource ControlBackgroundHighlightBrush}"/>
-                                        </Trigger>
+                                        <MultiDataTrigger>
+                                            <MultiDataTrigger.Conditions>
+                                                <Condition Binding="{Binding SpectrumAnalyzer.HasAudioClip}" Value="False"/>
+                                                <Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource Self}}" Value="True"/>
+                                            </MultiDataTrigger.Conditions>
+                                            <Setter TargetName="StateOverlay" Property="Background" Value="{DynamicResource StateHoverOverlayBrush}"/>
+                                        </MultiDataTrigger>
+                                        <MultiDataTrigger>
+                                            <MultiDataTrigger.Conditions>
+                                                <Condition Binding="{Binding SpectrumAnalyzer.HasAudioClip}" Value="False"/>
+                                                <Condition Binding="{Binding IsPressed, RelativeSource={RelativeSource Self}}" Value="True"/>
+                                            </MultiDataTrigger.Conditions>
+                                            <Setter TargetName="StateOverlay" Property="Background" Value="{DynamicResource StatePressedOverlayBrush}"/>
+                                        </MultiDataTrigger>
                                         <DataTrigger Binding="{Binding SpectrumAnalyzer.HasAudioClip}" Value="True">
                                             <Setter TargetName="ClipBorder" Property="Background" Value="{DynamicResource SpectrumClipBackgroundBrush}"/>
                                             <Setter TargetName="ClipBorder" Property="BorderBrush" Value="{DynamicResource SpectrumClipBorderBrush}"/>
@@ -262,42 +310,21 @@
 
                                 <TextBlock Text="中央表示モード" FontSize="10" Foreground="{DynamicResource TextForegroundBrush}" Margin="0,0,0,4"/>
                                 <UniformGrid Columns="3" Margin="0,0,0,8">
-                                    <Button Content="64-Bar" Command="{Binding SpectrumAnalyzer.SetSpectrumDisplayModeCommand}" CommandParameter="Bars">
-                                        <Button.Style>
-                                            <Style TargetType="Button" BasedOn="{StaticResource ModeChipButtonStyle}">
-                                                <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding SpectrumAnalyzer.IsBarsMode}" Value="True">
-                                                        <Setter Property="Background" Value="{DynamicResource ControlBackgroundHighlightBrush}"/>
-                                                        <Setter Property="Foreground" Value="{DynamicResource TextForegroundBrush}"/>
-                                                    </DataTrigger>
-                                                </Style.Triggers>
-                                            </Style>
-                                        </Button.Style>
-                                    </Button>
-                                    <Button Content="Mid/Side" Command="{Binding SpectrumAnalyzer.SetSpectrumDisplayModeCommand}" CommandParameter="MidSide">
-                                        <Button.Style>
-                                            <Style TargetType="Button" BasedOn="{StaticResource ModeChipButtonStyle}">
-                                                <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding SpectrumAnalyzer.IsMidSideMode}" Value="True">
-                                                        <Setter Property="Background" Value="{DynamicResource ControlBackgroundHighlightBrush}"/>
-                                                        <Setter Property="Foreground" Value="{DynamicResource TextForegroundBrush}"/>
-                                                    </DataTrigger>
-                                                </Style.Triggers>
-                                            </Style>
-                                        </Button.Style>
-                                    </Button>
-                                    <Button Content="Waterfall" Command="{Binding SpectrumAnalyzer.SetSpectrumDisplayModeCommand}" CommandParameter="Spectrogram">
-                                        <Button.Style>
-                                            <Style TargetType="Button" BasedOn="{StaticResource ModeChipButtonStyle}">
-                                                <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding SpectrumAnalyzer.IsSpectrogramMode}" Value="True">
-                                                        <Setter Property="Background" Value="{DynamicResource ControlBackgroundHighlightBrush}"/>
-                                                        <Setter Property="Foreground" Value="{DynamicResource TextForegroundBrush}"/>
-                                                    </DataTrigger>
-                                                </Style.Triggers>
-                                            </Style>
-                                        </Button.Style>
-                                    </Button>
+                                    <Button Content="64-Bar"
+                                            Style="{StaticResource ModeChipButtonStyle}"
+                                            Tag="{Binding SpectrumAnalyzer.IsBarsMode}"
+                                            Command="{Binding SpectrumAnalyzer.SetSpectrumDisplayModeCommand}"
+                                            CommandParameter="Bars"/>
+                                    <Button Content="Mid/Side"
+                                            Style="{StaticResource ModeChipButtonStyle}"
+                                            Tag="{Binding SpectrumAnalyzer.IsMidSideMode}"
+                                            Command="{Binding SpectrumAnalyzer.SetSpectrumDisplayModeCommand}"
+                                            CommandParameter="MidSide"/>
+                                    <Button Content="Waterfall"
+                                            Style="{StaticResource ModeChipButtonStyle}"
+                                            Tag="{Binding SpectrumAnalyzer.IsSpectrogramMode}"
+                                            Command="{Binding SpectrumAnalyzer.SetSpectrumDisplayModeCommand}"
+                                            CommandParameter="Spectrogram"/>
                                 </UniformGrid>
 
                                 <CheckBox Content="ピークホールド表示" IsChecked="{Binding SpectrumAnalyzer.ShowPeakHold}"
