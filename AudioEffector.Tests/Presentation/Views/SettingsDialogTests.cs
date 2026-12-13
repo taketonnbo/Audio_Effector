@@ -1112,4 +1112,42 @@ public sealed class SettingsDialogTests
             Assert.False(listener.HasErrors, $"バインディングエラーが発生しました: {string.Join("; ", listener.Errors)}");
         });
     }
+
+    /// <summary>
+    /// 「オーディオデバイス」カテゴリで WASAPI 排他＋DoP 選択時に、音量（DAC 側調整）およびスペクトラムアナライザー OFF の案内テキストが表示されバインディングエラーが発生しないことを検証します。
+    /// </summary>
+    [Fact]
+    public void オーディオデバイスカテゴリ_WASAPI排他DoP選択時_音量DAC調整とスペクトラムアナライザーOFFの案内が表示されること()
+    {
+        RunInStaThread(() =>
+        {
+            // Arrange
+            using var listener = new BindingErrorTraceListener();
+            var storedSettings = AppSettings.Default.WithPlayback(p => p
+                .WithAudioOutputMode(AudioOutputMode.WasapiExclusive)
+                .WithDsdOutputMode(DsdOutputMode.DoP));
+            var settingsServiceMock = new Mock<ISettingsService>();
+            settingsServiceMock.Setup(s => s.LoadSettingsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() => storedSettings);
+            var audioServiceMock = new Mock<IAudioService>();
+            var vm = new SettingsViewModel(settingsServiceMock.Object, audioServiceMock.Object);
+            vm.SelectedCategory = "オーディオデバイス";
+
+            // Act
+            var sut = new SettingsDialog(vm);
+            var rootContent = Assert.IsAssignableFrom<FrameworkElement>(sut.Content);
+            rootContent.Measure(new Size(760, 560));
+            rootContent.Arrange(new Rect(0, 0, 760, 560));
+            rootContent.UpdateLayout();
+
+            var noticeTextBlock = Assert.IsType<TextBlock>(sut.FindName("OutputModeNoticeTextBlock"));
+
+            // Assert
+            Assert.Contains("DoP", noticeTextBlock.Text);
+            Assert.Contains("DAC", noticeTextBlock.Text);
+            Assert.Contains("音量", noticeTextBlock.Text);
+            Assert.Contains("スペクトラムアナライザー", noticeTextBlock.Text);
+            Assert.Contains("OFF", noticeTextBlock.Text);
+            Assert.False(listener.HasErrors, $"バインディングエラーが発生しました: {string.Join("; ", listener.Errors)}");
+        });
+    }
 }

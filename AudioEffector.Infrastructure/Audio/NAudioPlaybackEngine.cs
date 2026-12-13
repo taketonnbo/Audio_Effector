@@ -19,6 +19,7 @@ public class NAudioPlaybackEngine : IAudioEngine
 {
     private static readonly Logger Logger = LogManager.GetCurrentClassLogger();
     private readonly object _lock = new();
+    private readonly object _outputTransitionLock = new();
     private readonly IAudioOutputFactory _outputFactory;
     private readonly float[] _equalizerBandGains = new float[EqualizerPreset.STANDARD_10_BAND_FREQUENCIES.Length];
     private IWavePlayer? _outputDevice;
@@ -29,6 +30,7 @@ public class NAudioPlaybackEngine : IAudioEngine
     private SampleAggregator? _sampleAggregator;
     private PositionTrackingSampleProvider? _positionTracker;
     private long _totalDurationTicks;
+    private long _loadRequestSequence;
     private int _endOfStreamReachedFlag;
     private float _currentVolume = 0.5f;
     private bool _equalizerEnabled = true;
@@ -106,6 +108,12 @@ public class NAudioPlaybackEngine : IAudioEngine
     public Task LoadTrackAsync(Track track, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(track);
+        if (cancellationToken.IsCancellationRequested)
+        {
+            return Task.FromCanceled(cancellationToken);
+        }
+
+        long requestSequence = Interlocked.Increment(ref _loadRequestSequence);
 
         return Task.Run(() =>
         {
@@ -130,16 +138,18 @@ public class NAudioPlaybackEngine : IAudioEngine
 
                 // DSP チェーンおよび出力デバイスをローカル変数上で構築・初期化し、成功後のみ所有権を移譲する
                 var preparedEqualizer = new EqualizerDsp(preparedReadAheadBuffer, EqualizerPreset.STANDARD_10_BAND_FREQUENCIES);
+                float initialVolume;
                 lock (_lock)
                 {
                     preparedEqualizer.SetAllGains(_equalizerBandGains);
                     preparedEqualizer.IsEnabled = _equalizerEnabled;
                     preparedEqualizer.SetPreampGain(_equalizerPreampDb);
                     preparedEqualizer.IsLimiterEnabled = _equalizerLimiterEnabled;
+                    initialVolume = _currentVolume;
                 }
                 var preparedVolumeProvider = new VolumeSampleProvider(preparedEqualizer)
                 {
-                    Volume = _currentVolume
+                    Volume = VolumeCurve.ToLinearGain(initialVolume)
                 };
                 var preparedSampleAggregator = new SampleAggregator(preparedVolumeProvider, 1024);
 
@@ -149,48 +159,80 @@ public class NAudioPlaybackEngine : IAudioEngine
                 var endDetector = new EndOfStreamProvider(preparedPositionTracker);
                 endDetector.EndOfStream += () => Interlocked.Exchange(ref _endOfStreamReachedFlag, 1);
 
-                AudioOutputCreationResult outputResult = _outputFactory.CreateAndInitOutputDevice(
-                    endDetector,
-                    AudioOutputFactory.DefaultOutputLatencyMs);
-                preparedOutputDevice = outputResult.OutputDevice;
-                preparedOutputDevice.PlaybackStopped += OnOutputDevicePlaybackStopped;
-
-                cancellationToken.ThrowIfCancellationRequested();
-
-                lock (_lock)
+                // 排他出力デバイスの自己競合（AUDCLNT_E_DEVICE_IN_USE: 0x8889000A）を防止するため、
+                // 旧出力デバイスの先行解放・新規初期化・確定（または失敗時破棄）までを遷移ロックで直列化する
+                lock (_outputTransitionLock)
                 {
-                    CleanupCurrentPlayback();
+                    try
+                    {
+                        cancellationToken.ThrowIfCancellationRequested();
 
-                    preparedEqualizer.SetAllGains(_equalizerBandGains);
-                    preparedEqualizer.IsEnabled = _equalizerEnabled;
-                    preparedEqualizer.SetPreampGain(_equalizerPreampDb);
-                    preparedEqualizer.IsLimiterEnabled = _equalizerLimiterEnabled;
+                        lock (_lock)
+                        {
+                            if (_disposed || Interlocked.Read(ref _loadRequestSequence) != requestSequence)
+                            {
+                                return;
+                            }
 
-                    _audioFileReader = preparedAudioFile;
-                    preparedAudioFile = null;
-                    _readAheadBuffer = preparedReadAheadBuffer;
-                    preparedReadAheadBuffer = null;
-                    Volatile.Write(ref _equalizer, preparedEqualizer);
-                    _volumeProvider = preparedVolumeProvider;
-                    preparedSampleAggregator.FftCalculated += OnSampleAggregatorFftCalculated;
-                    Volatile.Write(ref _sampleAggregator, preparedSampleAggregator);
-                    Volatile.Write(ref _positionTracker, preparedPositionTracker);
-                    Interlocked.Exchange(ref _totalDurationTicks, totalTicks);
-                    Interlocked.Exchange(ref _endOfStreamReachedFlag, 0);
-                    _outputDevice = preparedOutputDevice;
-                    preparedOutputDevice = null;
+                            CleanupCurrentPlayback();
+                        }
+
+                        cancellationToken.ThrowIfCancellationRequested();
+                        if (Interlocked.Read(ref _loadRequestSequence) != requestSequence)
+                        {
+                            return;
+                        }
+
+                        AudioOutputCreationResult outputResult = _outputFactory.CreateAndInitOutputDevice(
+                            endDetector,
+                            AudioOutputFactory.DefaultOutputLatencyMs);
+                        preparedOutputDevice = outputResult.OutputDevice;
+                        preparedOutputDevice.PlaybackStopped += OnOutputDevicePlaybackStopped;
+
+                        cancellationToken.ThrowIfCancellationRequested();
+
+                        lock (_lock)
+                        {
+                            if (_disposed || Interlocked.Read(ref _loadRequestSequence) != requestSequence)
+                            {
+                                return;
+                            }
+
+                            CleanupCurrentPlayback();
+
+                            preparedEqualizer.SetAllGains(_equalizerBandGains);
+                            preparedEqualizer.IsEnabled = _equalizerEnabled;
+                            preparedEqualizer.SetPreampGain(_equalizerPreampDb);
+                            preparedEqualizer.IsLimiterEnabled = _equalizerLimiterEnabled;
+                            preparedVolumeProvider.Volume = VolumeCurve.ToLinearGain(_currentVolume);
+
+                            _audioFileReader = preparedAudioFile;
+                            preparedAudioFile = null;
+                            _readAheadBuffer = preparedReadAheadBuffer;
+                            preparedReadAheadBuffer = null;
+                            Volatile.Write(ref _equalizer, preparedEqualizer);
+                            _volumeProvider = preparedVolumeProvider;
+                            preparedSampleAggregator.FftCalculated += OnSampleAggregatorFftCalculated;
+                            Volatile.Write(ref _sampleAggregator, preparedSampleAggregator);
+                            Volatile.Write(ref _positionTracker, preparedPositionTracker);
+                            Interlocked.Exchange(ref _totalDurationTicks, totalTicks);
+                            Interlocked.Exchange(ref _endOfStreamReachedFlag, 0);
+                            Volatile.Write(ref _outputDevice, preparedOutputDevice);
+                            preparedOutputDevice = null;
+                        }
+                    }
+                    finally
+                    {
+                        DisposePreparedResources(preparedOutputDevice, preparedReadAheadBuffer, preparedAudioFile);
+                        preparedOutputDevice = null;
+                        preparedReadAheadBuffer = null;
+                        preparedAudioFile = null;
+                    }
                 }
             }
             finally
             {
-                if (preparedOutputDevice != null)
-                {
-                    preparedOutputDevice.PlaybackStopped -= OnOutputDevicePlaybackStopped;
-                    preparedOutputDevice.Dispose();
-                }
-
-                preparedReadAheadBuffer?.Dispose();
-                preparedAudioFile?.Dispose();
+                DisposePreparedResources(preparedOutputDevice, preparedReadAheadBuffer, preparedAudioFile);
             }
         }, cancellationToken);
     }
@@ -299,10 +341,10 @@ public class NAudioPlaybackEngine : IAudioEngine
         {
             lock (_lock)
             {
-                _currentVolume = Math.Clamp(volume, 0.0f, 1.0f);
+                _currentVolume = float.IsNaN(volume) ? 0.0f : Math.Clamp(volume, 0.0f, 1.0f);
                 if (_volumeProvider != null)
                 {
-                    _volumeProvider.Volume = _currentVolume;
+                    _volumeProvider.Volume = VolumeCurve.ToLinearGain(_currentVolume);
                 }
             }
         }, cancellationToken);
@@ -440,16 +482,24 @@ public class NAudioPlaybackEngine : IAudioEngine
 
     private void OnOutputDevicePlaybackStopped(object? sender, StoppedEventArgs e)
     {
+        if (!ReferenceEquals(sender, Volatile.Read(ref _outputDevice)))
+        {
+            return;
+        }
+
         if (e.Exception != null)
         {
             Logger.Warn(e.Exception, "NAudioPlaybackEngine の出力デバイスが例外により停止しました。非同期でクリーンアップします。");
             _ = Task.Run(() =>
             {
-                lock (_lock)
+                lock (_outputTransitionLock)
                 {
-                    if (ReferenceEquals(sender, _outputDevice))
+                    lock (_lock)
                     {
-                        CleanupCurrentPlayback();
+                        if (ReferenceEquals(sender, _outputDevice))
+                        {
+                            CleanupCurrentPlayback();
+                        }
                     }
                 }
             });
@@ -463,6 +513,58 @@ public class NAudioPlaybackEngine : IAudioEngine
         }
     }
 
+    private void DisposePreparedResources(
+        IWavePlayer? preparedOutputDevice,
+        BufferedAsyncSampleProvider? preparedReadAheadBuffer,
+        AudioSampleStream? preparedAudioFile)
+    {
+        if (preparedOutputDevice != null)
+        {
+            preparedOutputDevice.PlaybackStopped -= OnOutputDevicePlaybackStopped;
+            try
+            {
+                preparedOutputDevice.Stop();
+            }
+            catch (Exception ex)
+            {
+                Logger.Warn(ex, "準備中出力デバイスの停止中に例外が発生しましたが、破棄処理を継続します。");
+            }
+
+            try
+            {
+                preparedOutputDevice.Dispose();
+            }
+            catch (Exception ex)
+            {
+                Logger.Warn(ex, "準備中出力デバイスの破棄中に例外が発生しましたが、後続リソースの解放を継続します。");
+            }
+        }
+
+        if (preparedReadAheadBuffer != null)
+        {
+            try
+            {
+                preparedReadAheadBuffer.Dispose();
+            }
+            catch (Exception ex)
+            {
+                Logger.Warn(ex, "準備中先読みバッファの破棄中に例外が発生しましたが、後続リソースの解放を継続します。");
+            }
+        }
+
+        if (preparedAudioFile != null)
+        {
+            try
+            {
+                preparedAudioFile.Dispose();
+            }
+            catch (Exception ex)
+            {
+                Logger.Warn(ex, "準備中音声ファイルリーダーの破棄中に例外が発生しました。");
+            }
+        }
+    }
+
     private void CleanupCurrentPlayback()
     {
         var aggregator = Volatile.Read(ref _sampleAggregator);
@@ -472,10 +574,10 @@ public class NAudioPlaybackEngine : IAudioEngine
             Volatile.Write(ref _sampleAggregator, null);
         }
 
-        if (_outputDevice != null)
+        IWavePlayer? device = _outputDevice;
+        Volatile.Write(ref _outputDevice, null);
+        if (device != null)
         {
-            var device = _outputDevice;
-            _outputDevice = null;
             device.PlaybackStopped -= OnOutputDevicePlaybackStopped;
             try
             {
@@ -590,10 +692,13 @@ public class NAudioPlaybackEngine : IAudioEngine
         {
             lock (_lock)
             {
+                _disposed = true;
                 CleanupCurrentPlayback();
             }
         }
-
-        _disposed = true;
+        else
+        {
+            _disposed = true;
+        }
     }
 }

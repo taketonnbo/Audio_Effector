@@ -1364,6 +1364,34 @@ public class SettingsViewModelTests
     }
 
     /// <summary>
+    /// DoP 出力方式選択時の注意事項テキストに、DAC 側での音量調整とスペクトラムアナライザー OFF・EQ バイパスの案内が含まれることを検証します。
+    /// </summary>
+    [Theory]
+    [InlineData(AudioOutputMode.WasapiExclusive)]
+    [InlineData(AudioOutputMode.WasapiShared)]
+    public void OutputModeNoticeText_DoP選択時_DAC音量調整とスペクトラムアナライザーOFFの案内を含むこと(AudioOutputMode outputMode)
+    {
+        // Arrange
+        var storedSettings = AppSettings.Default.WithPlayback(p => p
+            .WithAudioOutputMode(outputMode)
+            .WithDsdOutputMode(DsdOutputMode.DoP));
+        var settingsServiceMock = new Mock<ISettingsService>();
+        settingsServiceMock.Setup(s => s.LoadSettingsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() => storedSettings);
+        var sut = new SettingsViewModel(settingsServiceMock.Object, _audioServiceMock.Object);
+
+        // Act
+        string notice = sut.OutputModeNoticeText;
+
+        // Assert
+        Assert.Contains("DoP", notice);
+        Assert.Contains("DAC", notice);
+        Assert.Contains("音量", notice);
+        Assert.Contains("スペクトラムアナライザー", notice);
+        Assert.Contains("OFF", notice);
+        Assert.Contains("バイパス", notice);
+    }
+
+    /// <summary>
     /// シャッフル再生設定の初期ロード復元・モードおよび各スライダー変更時の永続化と AudioService 反映・
     /// ResetShuffleSettingsCommand による既定値リセットを検証します。
     /// </summary>

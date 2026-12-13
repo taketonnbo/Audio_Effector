@@ -148,7 +148,9 @@ public sealed class DsdDoPWaveProviderTests : IDisposable
         // Assert
         Assert.Equal(AudioOutputBackend.WasapiExclusiveEventSync, exclusiveResult.Backend);
         Assert.False(exclusiveResult.IsFallback);
-        Assert.Same(fakeExclusive, exclusiveResult.OutputDevice);
+        var wrappedExclusive = Assert.IsType<WasapiExclusiveWavePlayer>(exclusiveResult.OutputDevice);
+        Assert.Same(fakeExclusive, wrappedExclusive.InnerPlayer);
+        wrappedExclusive.Dispose();
 
         // Arrange: 排他初期化失敗 → 共有モードへフォールバック
         using var fallbackShared = new FakeWavePlayer();
@@ -322,6 +324,221 @@ public sealed class DsdDoPWaveProviderTests : IDisposable
         Assert.False(audioService.IsDoPActive);
         Assert.Contains("PCM 変換へフォールバック", audioService.ActiveOutputStatusText);
         Assert.Equal(1, sharedCreateCount);
+    }
+
+    /// <summary>
+    /// 32-bit コンテナ形式（32-bit Extensible / 32-bit PCM / 24-bit in 32-bit Extensible）で
+    /// DSF（LSB-first）が DoP v1.1 規格の上位 24-bit 詰め・下位 8-bit ゼロ埋めおよび交互マーカー 0x05/0xFA で出力されることを検証します。
+    /// </summary>
+    [Theory]
+    [InlineData(DoPContainerFormat.Pcm32Extensible, true, 32)]
+    [InlineData(DoPContainerFormat.Pcm32, false, 32)]
+    [InlineData(DoPContainerFormat.Pcm24In32Extensible, true, 24)]
+    public void Read_32bitコンテナ形式のDSFファイル_下位0x00埋めとLSB反転および交互マーカーが正しく生成されること(
+        DoPContainerFormat containerFormat,
+        bool expectExtensible,
+        int expectedValidBits)
+    {
+        // Arrange: ch0/ch1 ともに [0x80, 0x01, 0xC0, 0x03]（LSB-first のため反転後は [0x01, 0x80, 0x03, 0xC0]）
+        string dsfPath = CreateSyntheticDsfFile(
+            $"dop_32bit_{containerFormat}.dsf",
+            sampleRate: 2_822_400,
+            channels: 2,
+            blockSizePerChannel: 4,
+            blocksCount: 2,
+            isLsbFirst: true,
+            perChannelPattern: [0x80, 0x01, 0xC0, 0x03]);
+
+        using var sut = new DsdDoPWaveProvider(dsfPath, containerFormat);
+        byte[] buffer = new byte[16]; // 2ch × 4byte × 2frame = 16 bytes
+
+        // Act
+        int read = sut.Read(buffer, 0, buffer.Length);
+
+        // Assert: WaveFormat とコンテナ属性
+        Assert.Equal(containerFormat, sut.ContainerFormat);
+        Assert.Equal(4, sut.BytesPerSample);
+        Assert.Equal(176_400, sut.WaveFormat.SampleRate);
+        Assert.Equal(32, sut.WaveFormat.BitsPerSample);
+        Assert.Equal(2, sut.WaveFormat.Channels);
+        Assert.Equal(8, sut.WaveFormat.BlockAlign);
+        Assert.Equal(expectExtensible, sut.WaveFormat is PcmWaveFormatExtensible);
+        if (sut.WaveFormat is PcmWaveFormatExtensible ext)
+        {
+            Assert.Equal(expectedValidBits, ext.ValidBitsPerSample);
+            Assert.Equal(WaveFormatEncoding.Extensible, ext.Encoding);
+            Assert.Equal(PcmWaveFormatExtensible.PcmSubFormat, ext.SubFormat);
+        }
+        else
+        {
+            Assert.Equal(WaveFormatEncoding.Pcm, sut.WaveFormat.Encoding);
+        }
+
+        // Assert: Frame 0 (marker = 0x05): b0 = 0x01, b1 = 0x80 -> [0x00, 0x80, 0x01, 0x05]
+        Assert.Equal(16, read);
+        Assert.Equal(new byte[]
+        {
+            0x00, 0x80, 0x01, 0x05,
+            0x00, 0x80, 0x01, 0x05,
+            0x00, 0xC0, 0x03, 0xFA,
+            0x00, 0xC0, 0x03, 0xFA
+        }, buffer);
+    }
+
+    /// <summary>
+    /// 32-bit コンテナ形式の DSDIFF（.dff・MSB-first）でビット反転を行わずに
+    /// [0x00, b1, b0, marker] の順で DoP v1.1 フレームが出力されることを検証します。
+    /// </summary>
+    [Fact]
+    public void Read_32bitコンテナ形式のDFFファイル_MSB順そのまま上位24bit詰めフレームを生成すること()
+    {
+        // Arrange: ch0=[0x12, 0x34, 0xAA, 0xCC], ch1=[0x56, 0x78, 0xBB, 0xDD]
+        string dffPath = CreateSyntheticDffFile(
+            "dop_32bit_dsd128.dff",
+            sampleRate: 5_644_800,
+            channels: 2,
+            interleavedAudioBytes: [0x12, 0x56, 0x34, 0x78, 0xAA, 0xBB, 0xCC, 0xDD]);
+
+        using var sut = new DsdDoPWaveProvider(dffPath, DoPContainerFormat.Pcm32Extensible);
+        byte[] buffer = new byte[16];
+
+        // Act
+        int read = sut.Read(buffer, 0, buffer.Length);
+
+        // Assert
+        Assert.Equal(352_800, sut.WaveFormat.SampleRate);
+        Assert.Equal(32, sut.WaveFormat.BitsPerSample);
+        Assert.Equal(16, read);
+        Assert.Equal(new byte[]
+        {
+            0x00, 0x34, 0x12, 0x05,
+            0x00, 0x78, 0x56, 0x05,
+            0x00, 0xCC, 0xAA, 0xFA,
+            0x00, 0xDD, 0xBB, 0xFA
+        }, buffer);
+    }
+
+    /// <summary>
+    /// 32-bit コンテナ形式で Length / Position / TotalTime / フレーム境界整列 / シーク後のマーカー偶奇整合および EOF 通知が正しく連動することを検証します。
+    /// </summary>
+    [Fact]
+    public void PositionとSeek_32bitコンテナ形式_LengthとTotalTimeおよびマーカー偶奇とEOF通知が整合すること()
+    {
+        // Arrange: 合計 4 DoP フレーム（blockSizePerChannel=4, blocksCount=2 -> 8 DSD bytes/ch -> 4 DoP frames）
+        string dsfPath = CreateSyntheticDsfFile(
+            "dop_32bit_seek.dsf",
+            sampleRate: 2_822_400,
+            channels: 2,
+            blockSizePerChannel: 4,
+            blocksCount: 2,
+            isLsbFirst: true,
+            perChannelPattern: [0x80, 0x01, 0xC0, 0x03]);
+
+        using var provider24 = new DsdDoPWaveProvider(dsfPath, DoPContainerFormat.Pcm24Packed);
+        using var sut = new DsdDoPWaveProvider(dsfPath, DoPContainerFormat.Pcm32);
+        int endOfStreamCount = 0;
+        sut.EndOfStream += () => endOfStreamCount++;
+
+        // Assert: 24-bit (6 bytes/frame × 4 = 24) と 32-bit (8 bytes/frame × 4 = 32) の比率および TotalTime 一致
+        Assert.Equal(24, provider24.Length);
+        Assert.Equal(32, sut.Length);
+        Assert.Equal(provider24.TotalTime, sut.TotalTime);
+
+        // Act & Assert: 1 フレーム未満（7 bytes）要求は 0 を返し EOF 通知しない
+        byte[] smallBuf = new byte[10];
+        Assert.Equal(0, sut.Read(smallBuf, 0, 7));
+        Assert.Equal(0, sut.Position);
+        Assert.Equal(0, endOfStreamCount);
+
+        // Act & Assert: 非フレーム境界サイズ（10 bytes）要求時は 1 フレーム（8 bytes）のみ出力して境界整列
+        int partialRead = sut.Read(smallBuf, 0, 10);
+        Assert.Equal(8, partialRead);
+        Assert.Equal(8, sut.Position);
+        Assert.Equal(0x05, smallBuf[3]);
+
+        // Act & Assert: 非フレーム境界バイト位置（11）へシークすると Frame 1（8 bytes）へ切り捨て整列し奇数マーカー 0xFA
+        sut.Position = 11;
+        Assert.Equal(8, sut.Position);
+        byte[] oneFrame = new byte[8];
+        Assert.Equal(8, sut.Read(oneFrame, 0, oneFrame.Length));
+        Assert.Equal(0x00, oneFrame[0]);
+        Assert.Equal(0xFA, oneFrame[3]);
+        Assert.Equal(16, sut.Position);
+
+        // Act & Assert: Seek(16, Begin)（偶数 Frame 2）後は 0x05 マーカー
+        long seekedPos = sut.Seek(16, SeekOrigin.Begin);
+        Assert.Equal(16, seekedPos);
+        Assert.Equal(8, sut.Read(oneFrame, 0, oneFrame.Length));
+        Assert.Equal(0x05, oneFrame[3]);
+        Assert.Equal(24, sut.Position);
+
+        // Act & Assert: 残りを読み切ると EOF 通知が 1 回だけ発火する
+        Assert.Equal(8, sut.Read(oneFrame, 0, oneFrame.Length));
+        Assert.Equal(0xFA, oneFrame[3]);
+        Assert.Equal(32, sut.Position);
+        Assert.Equal(0, sut.Read(oneFrame, 0, oneFrame.Length));
+        Assert.Equal(0, sut.Read(oneFrame, 0, oneFrame.Length));
+        Assert.Equal(1, endOfStreamCount);
+
+        // Act & Assert: 先頭へシークすると再度読み取り可能となり、再末尾到達で EOF が再通知される
+        sut.Position = 0;
+        byte[] allBuf = new byte[64];
+        Assert.Equal(32, sut.Read(allBuf, 0, allBuf.Length));
+        Assert.Equal(0, sut.Read(allBuf, 0, allBuf.Length));
+        Assert.Equal(2, endOfStreamCount);
+    }
+
+    /// <summary>
+    /// SetContainerFormat による動的コンテナ切替で WaveFormat・Length・BytesPerSample・TotalTime が整合更新され、
+    /// 不正値や Dispose 後呼び出しで適切な例外が送出されることを検証します。
+    /// </summary>
+    [Fact]
+    public void SetContainerFormat_コンテナ切替および異常系_属性整合と例外送出が正しいこと()
+    {
+        // Arrange
+        string dsfPath = CreateSyntheticDsfFile(
+            "dop_switch_container.dsf",
+            sampleRate: 2_822_400,
+            channels: 2,
+            blockSizePerChannel: 4,
+            blocksCount: 2,
+            isLsbFirst: true,
+            perChannelPattern: [0x80, 0x01, 0xC0, 0x03]);
+
+        var sut = new DsdDoPWaveProvider(dsfPath);
+        TimeSpan expectedTotalTime = sut.TotalTime;
+        try
+        {
+            // Act: 24-bit Packed -> 32-bit Extensible -> 24-bit Packed Extensible
+            sut.SetContainerFormat(DoPContainerFormat.Pcm32Extensible);
+            long length32 = sut.Length;
+            int bytes32 = sut.BytesPerSample;
+            TimeSpan totalTime32 = sut.TotalTime;
+
+            sut.SetContainerFormat(DoPContainerFormat.Pcm24PackedExtensible);
+            long length24Ext = sut.Length;
+            int bytes24Ext = sut.BytesPerSample;
+            WaveFormat wf24Ext = sut.WaveFormat;
+
+            // Assert
+            Assert.Equal(32, length32);
+            Assert.Equal(4, bytes32);
+            Assert.Equal(expectedTotalTime, totalTime32);
+            Assert.Equal(24, length24Ext);
+            Assert.Equal(3, bytes24Ext);
+            var ext24 = Assert.IsType<PcmWaveFormatExtensible>(wf24Ext);
+            Assert.Equal(24, ext24.BitsPerSample);
+            Assert.Equal(24, ext24.ValidBitsPerSample);
+
+            Assert.Throws<ArgumentOutOfRangeException>(() => sut.SetContainerFormat((DoPContainerFormat)999));
+        }
+        finally
+        {
+            sut.Dispose();
+        }
+
+        // Assert: Dispose 後は ObjectDisposedException
+        Assert.Throws<ObjectDisposedException>(() => sut.SetContainerFormat(DoPContainerFormat.Pcm32));
     }
 
     private string CreateSyntheticDffFile(

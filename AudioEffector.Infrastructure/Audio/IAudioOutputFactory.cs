@@ -30,7 +30,7 @@ public interface IAudioOutputFactory
     }
 
     /// <summary>
-    /// 指定された <see cref="IWaveProvider"/>（DoP 24bit PCM 枠等）を出力モードに従って初期化します
+    /// 指定された <see cref="IWaveProvider"/>（DoP 24-bit/32-bit コンテナ PCM 枠等）を出力モードに従って初期化します
     /// </summary>
     /// <param name="waveProvider">出力デバイスへ接続するウェーブプロバイダー</param>
     /// <param name="latencyMs">要求レイテンシ（ミリ秒）</param>

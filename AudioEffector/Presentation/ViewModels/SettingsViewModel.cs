@@ -844,13 +844,13 @@ public class SettingsViewModel : ViewModelBase
             if (_appSettings.Playback.AudioOutputMode == AudioOutputMode.WasapiExclusive)
             {
                 return _appSettings.Playback.DsdOutputMode == DsdOutputMode.DoP
-                    ? "※ WASAPI 排他モード再生中は他アプリの音声が停止します。DoP 出力時は EQ・ソフト音量・ノーマライズが自動バイパスされ、非対応デバイスでは自動的に PCM 変換へフォールバックします。"
+                    ? "※ WASAPI 排他モード再生中は他アプリの音声が停止します。DoP（DSD ネイティブ）出力時はビットパーフェクト維持のため、アプリ側の音量調整・ミュート、スペクトラムアナライザー（OFF）、EQ・ノーマライズがバイパスされます。音量は DAC・出力機器側で調整してください（非対応デバイスでは自動的に PCM 変換へフォールバックします）。"
                     : "※ WASAPI 排他モード再生中は他アプリの音声が停止します。デバイスが非対応・占有中の場合は自動的に共有モードへフォールバックします。";
             }
 
             if (_appSettings.Playback.DsdOutputMode == DsdOutputMode.DoP)
             {
-                return "※ DoP 出力は WASAPI 排他モード選択時のみ有効です。現在の出力モードでは自動的にリアルタイム PCM 変換で再生されます。";
+                return "※ DoP 出力は WASAPI 排他モード選択時のみ有効です。現在の出力モードでは自動的にリアルタイム PCM 変換で再生されます（DoP 出力時はアプリ側の音量調整・ミュート、スペクトラムアナライザー（OFF）、EQ・ノーマライズがバイパスされ、音量は DAC・出力機器側での調整が必要です）。";
             }
 
             if (_appSettings.Playback.AudioOutputMode == AudioOutputMode.WaveOut)

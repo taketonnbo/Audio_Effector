@@ -5,15 +5,47 @@ using NAudio.Wave;
 namespace AudioEffector.Infrastructure.Audio;
 
 /// <summary>
-/// 非圧縮 DSD 音源（.dsf / .dff）を DoP (DSD over PCM v1.1) 24bit PCM フレームへパッキングして出力する <see cref="WaveStream"/>
+/// <see cref="DsdDoPWaveProvider"/> が DoP v1.1 パケットを格納する PCM コンテナフォーマット種別
+/// </summary>
+public enum DoPContainerFormat
+{
+    /// <summary>
+    /// 24-bit パック整数 PCM（3 バイト/サンプル、リトルエンディアン、標準 <c>WAVE_FORMAT_PCM</c>）
+    /// </summary>
+    Pcm24Packed,
+
+    /// <summary>
+    /// 24-bit パック整数 PCM（3 バイト/サンプル、リトルエンディアン、<c>WAVEFORMATEXTENSIBLE</c>）
+    /// </summary>
+    Pcm24PackedExtensible,
+
+    /// <summary>
+    /// 24-bit in 32-bit コンテナ整数 PCM（4 バイト/サンプル、上位 24-bit 有効・下位 8-bit ゼロ埋め、<c>WAVEFORMATEXTENSIBLE</c>）
+    /// </summary>
+    Pcm24In32Extensible,
+
+    /// <summary>
+    /// 32-bit コンテナ整数 PCM（4 バイト/サンプル、上位 24-bit に DoP パケット・下位 8-bit ゼロ埋め、<c>WAVEFORMATEXTENSIBLE</c>）
+    /// </summary>
+    Pcm32Extensible,
+
+    /// <summary>
+    /// 32-bit コンテナ整数 PCM（4 バイト/サンプル、上位 24-bit に DoP パケット・下位 8-bit ゼロ埋め、標準 <c>WAVE_FORMAT_PCM</c>）
+    /// </summary>
+    Pcm32
+}
+
+/// <summary>
+/// 非圧縮 DSD 音源（.dsf / .dff）を DoP (DSD over PCM v1.1) の 24-bit パックまたは 32-bit コンテナ PCM フレームへパッキングして出力する <see cref="WaveStream"/>
 /// </summary>
 public sealed class DsdDoPWaveProvider : WaveStream
 {
     private const byte DoPMarkerFirst = 0x05;
     private const byte DoPMarkerSecond = 0xFA;
     private const byte DsdSilenceByte = 0x69;
-    private const int BytesPerDoPSample = 3; // 24bit PCM (LSB: dsdLow, Mid: dsdHigh, MSB: marker)
-    private const int DsdBytesPerDoPFramePerChannel = 2; // 16 DSD bits per 24bit PCM frame
+    private const int BytesPerDoPSample24Bit = 3; // 24bit PCM (LSB: dsdLow, Mid: dsdHigh, MSB: marker)
+    private const int BytesPerDoPSample32Bit = 4; // 32bit container PCM (LSB: 0x00, Mid1: dsdLow, Mid2: dsdHigh, MSB: marker)
+    private const int DsdBytesPerDoPFramePerChannel = 2; // 16 DSD bits per DoP PCM frame
     private const int DffReadFramesChunk = 1024;
 
     private static readonly byte[] BitReverseLut = BuildBitReverseLut();
@@ -21,15 +53,18 @@ public sealed class DsdDoPWaveProvider : WaveStream
     private readonly Stream _stream;
     private readonly bool _leaveOpen;
     private readonly DsdFileHeader _header;
-    private readonly WaveFormat _waveFormat;
+    private readonly int _dopPcmSampleRate;
     private readonly int _channels;
     private readonly long _totalDoPFrames;
     private readonly long _totalDsdBytesPerChannel;
-    private readonly long _lengthBytes;
     private readonly byte[] _ioBuffer;
     private readonly byte[][] _channelByteBuffer;
     private readonly object _lock = new();
 
+    private DoPContainerFormat _containerFormat;
+    private WaveFormat _waveFormat;
+    private int _bytesPerSample;
+    private long _lengthBytes;
     private int _channelByteBufferOffset;
     private int _channelByteBufferAvailable;
     private long _currentDsdBytePerChannel;
@@ -44,20 +79,41 @@ public sealed class DsdDoPWaveProvider : WaveStream
     public event Action? EndOfStream;
 
     /// <summary>
-    /// 指定された DSD ファイルパスから DoP ストリームプロバイダーを初期化します
+    /// 指定された DSD ファイルパスから DoP ストリームプロバイダーを初期化します（既定: 24-bit パック PCM）
     /// </summary>
     /// <param name="filePath">DSD ファイルパス（.dsf / .dff）</param>
     public DsdDoPWaveProvider(string filePath)
-        : this(OpenFileStream(filePath), leaveOpen: false)
+        : this(filePath, DoPContainerFormat.Pcm24Packed)
     {
     }
 
     /// <summary>
-    /// シーク可能な DSD ストリームから DoP ストリームプロバイダーを初期化します
+    /// 指定された DSD ファイルパスとコンテナフォーマットから DoP ストリームプロバイダーを初期化します
+    /// </summary>
+    /// <param name="filePath">DSD ファイルパス（.dsf / .dff）</param>
+    /// <param name="containerFormat">DoP パケットを格納する PCM コンテナフォーマット種別</param>
+    public DsdDoPWaveProvider(string filePath, DoPContainerFormat containerFormat)
+        : this(OpenFileStream(filePath), leaveOpen: false, containerFormat: containerFormat)
+    {
+    }
+
+    /// <summary>
+    /// シーク可能な DSD ストリームから DoP ストリームプロバイダーを初期化します（既定: 24-bit パック PCM）
     /// </summary>
     /// <param name="stream">DSD ストリーム</param>
     /// <param name="leaveOpen">破棄時に元ストリームを閉じない場合は true</param>
     public DsdDoPWaveProvider(Stream stream, bool leaveOpen = false)
+        : this(stream, leaveOpen, DoPContainerFormat.Pcm24Packed)
+    {
+    }
+
+    /// <summary>
+    /// シーク可能な DSD ストリームとコンテナフォーマットから DoP ストリームプロバイダーを初期化します
+    /// </summary>
+    /// <param name="stream">DSD ストリーム</param>
+    /// <param name="leaveOpen">破棄時に元ストリームを閉じない場合は true</param>
+    /// <param name="containerFormat">DoP パケットを格納する PCM コンテナフォーマット種別</param>
+    public DsdDoPWaveProvider(Stream stream, bool leaveOpen, DoPContainerFormat containerFormat)
     {
         ArgumentNullException.ThrowIfNull(stream);
         _stream = stream;
@@ -77,8 +133,10 @@ public sealed class DsdDoPWaveProvider : WaveStream
                 throw new NotSupportedException($"DoP v1.1 非対応の DSD サンプリングレートです: {_header.SampleRate} Hz");
             }
 
+            _dopPcmSampleRate = dopPcmRate;
             _channels = _header.Channels;
-            _waveFormat = new WaveFormat(dopPcmRate, 24, _channels);
+            (_waveFormat, _bytesPerSample) = CreateWaveFormat(_dopPcmSampleRate, _channels, containerFormat);
+            _containerFormat = containerFormat;
 
             long maxBytesPerChannelFromAudio = _header.AudioDataSize / _channels;
             long declaredBytesPerChannel = (_header.SampleCountPerChannel + 7L) / 8L;
@@ -87,7 +145,7 @@ public sealed class DsdDoPWaveProvider : WaveStream
                 : maxBytesPerChannelFromAudio;
 
             _totalDoPFrames = _totalDsdBytesPerChannel / DsdBytesPerDoPFramePerChannel;
-            _lengthBytes = _totalDoPFrames * _channels * BytesPerDoPSample;
+            _lengthBytes = _totalDoPFrames * _channels * _bytesPerSample;
 
             int perChannelChunkSize = _header.ContainerType == DsdContainerType.Dsf
                 ? _header.BlockSizePerChannel
@@ -139,11 +197,110 @@ public sealed class DsdDoPWaveProvider : WaveStream
     /// </summary>
     public DsdFileHeader Header => _header;
 
-    /// <inheritdoc />
-    public override WaveFormat WaveFormat => _waveFormat;
+    /// <summary>
+    /// 現在適用されている DoP コンテナフォーマット種別を取得します
+    /// </summary>
+    public DoPContainerFormat ContainerFormat
+    {
+        get
+        {
+            lock (_lock)
+            {
+                return _containerFormat;
+            }
+        }
+    }
+
+    /// <summary>
+    /// 現在のコンテナ形式における 1 サンプルあたりのバイト幅（3 または 4）を取得します
+    /// </summary>
+    public int BytesPerSample
+    {
+        get
+        {
+            lock (_lock)
+            {
+                return _bytesPerSample;
+            }
+        }
+    }
+
+    /// <summary>
+    /// DoP 出力に使用する PCM コンテナフォーマットを切り替えます（排他フォーマットネゴシエーション用）
+    /// </summary>
+    /// <param name="containerFormat">切り替え先の PCM コンテナフォーマット種別</param>
+    /// <exception cref="ObjectDisposedException">破棄済みのインスタンスに対して呼び出された場合</exception>
+    /// <exception cref="ArgumentOutOfRangeException">サポートされていないコンテナフォーマット種別が指定された場合</exception>
+    public void SetContainerFormat(DoPContainerFormat containerFormat)
+    {
+        lock (_lock)
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            (WaveFormat format, int bytesPerSample) = CreateWaveFormat(_dopPcmSampleRate, _channels, containerFormat);
+            _containerFormat = containerFormat;
+            _waveFormat = format;
+            _bytesPerSample = bytesPerSample;
+            _lengthBytes = _totalDoPFrames * _channels * _bytesPerSample;
+        }
+    }
+
+    /// <summary>
+    /// 指定された DoP PCM サンプルレート・チャネル数・コンテナ形式に対応する <see cref="NAudio.Wave.WaveFormat"/> とサンプルバイト幅を生成します
+    /// </summary>
+    /// <param name="dopPcmSampleRate">DoP 用 PCM サンプルレート（Hz）</param>
+    /// <param name="channels">チャネル数</param>
+    /// <param name="containerFormat">DoP コンテナフォーマット種別</param>
+    /// <returns>出力 <see cref="NAudio.Wave.WaveFormat"/> と 1 サンプルあたりのバイト幅（3 または 4）</returns>
+    /// <exception cref="ArgumentOutOfRangeException">サポートされていないコンテナフォーマット種別が指定された場合</exception>
+    internal static (WaveFormat Format, int BytesPerSample) CreateWaveFormat(
+        int dopPcmSampleRate,
+        int channels,
+        DoPContainerFormat containerFormat)
+    {
+        return containerFormat switch
+        {
+            DoPContainerFormat.Pcm24Packed => (
+                new WaveFormat(dopPcmSampleRate, bits: 24, channels: channels),
+                BytesPerDoPSample24Bit),
+            DoPContainerFormat.Pcm24PackedExtensible => (
+                new PcmWaveFormatExtensible(dopPcmSampleRate, containerBitsPerSample: 24, validBitsPerSample: 24, channels: channels),
+                BytesPerDoPSample24Bit),
+            DoPContainerFormat.Pcm24In32Extensible => (
+                new PcmWaveFormatExtensible(dopPcmSampleRate, containerBitsPerSample: 32, validBitsPerSample: 24, channels: channels),
+                BytesPerDoPSample32Bit),
+            DoPContainerFormat.Pcm32Extensible => (
+                new PcmWaveFormatExtensible(dopPcmSampleRate, containerBitsPerSample: 32, validBitsPerSample: 32, channels: channels),
+                BytesPerDoPSample32Bit),
+            DoPContainerFormat.Pcm32 => (
+                new WaveFormat(dopPcmSampleRate, bits: 32, channels: channels),
+                BytesPerDoPSample32Bit),
+            _ => throw new ArgumentOutOfRangeException(nameof(containerFormat), containerFormat, "サポートされていない DoP コンテナフォーマット種別です。")
+        };
+    }
 
     /// <inheritdoc />
-    public override long Length => _lengthBytes;
+    public override WaveFormat WaveFormat
+    {
+        get
+        {
+            lock (_lock)
+            {
+                return _waveFormat;
+            }
+        }
+    }
+
+    /// <inheritdoc />
+    public override long Length
+    {
+        get
+        {
+            lock (_lock)
+            {
+                return _lengthBytes;
+            }
+        }
+    }
 
     /// <inheritdoc />
     public override long Position
@@ -152,7 +309,7 @@ public sealed class DsdDoPWaveProvider : WaveStream
         {
             lock (_lock)
             {
-                return _currentDoPFrame * _channels * BytesPerDoPSample;
+                return _currentDoPFrame * _channels * _bytesPerSample;
             }
         }
         set
@@ -160,7 +317,7 @@ public sealed class DsdDoPWaveProvider : WaveStream
             lock (_lock)
             {
                 ObjectDisposedException.ThrowIf(_disposed, this);
-                long bytesPerFrame = (long)_channels * BytesPerDoPSample;
+                long bytesPerFrame = (long)_channels * _bytesPerSample;
                 long clampedBytes = Math.Clamp(value, 0, _lengthBytes);
                 long targetFrame = bytesPerFrame > 0 ? clampedBytes / bytesPerFrame : 0;
                 targetFrame = Math.Clamp(targetFrame, 0, _totalDoPFrames);
@@ -176,7 +333,7 @@ public sealed class DsdDoPWaveProvider : WaveStream
     public override int Read(byte[] buffer, int offset, int count)
     {
         ArgumentNullException.ThrowIfNull(buffer);
-        if (offset < 0 || count < 0 || offset + count > buffer.Length)
+        if (offset < 0 || count < 0 || offset > buffer.Length - count)
         {
             throw new ArgumentOutOfRangeException(nameof(count));
         }
@@ -188,7 +345,8 @@ public sealed class DsdDoPWaveProvider : WaveStream
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
 
-            int bytesPerFrame = _channels * BytesPerDoPSample;
+            int bytesPerSample = _bytesPerSample;
+            int bytesPerFrame = _channels * bytesPerSample;
             int requestedFrames = count / bytesPerFrame;
             if (requestedFrames <= 0 || _currentDoPFrame >= _totalDoPFrames)
             {
@@ -206,6 +364,7 @@ public sealed class DsdDoPWaveProvider : WaveStream
                 int framesToProduce = (int)Math.Min(requestedFrames, remainingFrames);
                 int writePos = offset;
                 int framesProduced = 0;
+                bool is32BitContainer = bytesPerSample == BytesPerDoPSample32Bit;
 
                 while (framesProduced < framesToProduce)
                 {
@@ -227,10 +386,22 @@ public sealed class DsdDoPWaveProvider : WaveStream
                             b1 = BitReverseLut[b1];
                         }
 
-                        // 24bit Little-Endian PCM 枠: [0]=後半8bit(LSB), [1]=前半8bit(Mid), [2]=DoPマーカー(MSB)
-                        buffer[writePos++] = b1;
-                        buffer[writePos++] = b0;
-                        buffer[writePos++] = marker;
+                        if (is32BitContainer)
+                        {
+                            // 32-bit コンテナ Little-Endian (DoP v1.1 MSB-aligned 24-bit in 32-bit slot):
+                            // [0]=0x00(パディング), [1]=後半8bit(b1), [2]=前半8bit(b0), [3]=DoPマーカー(0x05/0xFA)
+                            buffer[writePos++] = 0x00;
+                            buffer[writePos++] = b1;
+                            buffer[writePos++] = b0;
+                            buffer[writePos++] = marker;
+                        }
+                        else
+                        {
+                            // 24-bit パック Little-Endian: [0]=後半8bit(b1), [1]=前半8bit(b0), [2]=DoPマーカー(0x05/0xFA)
+                            buffer[writePos++] = b1;
+                            buffer[writePos++] = b0;
+                            buffer[writePos++] = marker;
+                        }
                     }
 
                     _useSecondMarker = !_useSecondMarker;
