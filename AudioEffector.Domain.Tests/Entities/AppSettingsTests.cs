@@ -412,4 +412,34 @@ public sealed class AppSettingsTests
         Assert.True(updated.LrcGeneration.HasAcceptedCopyrightGuideline);
         Assert.Equal(0.4, updated.LrcGeneration.DefaultOffsetSeconds);
     }
+
+    /// <summary>
+    /// <see cref="AudioPlaybackSettings"/> の <c>OutputDeviceId</c> / <c>OutputDeviceName</c> の既定値（システム既定 = null）、
+    /// 空白正規化、およびシステム既定へ戻した際の表示名クリアを検証します。
+    /// </summary>
+    [Fact]
+    public void AudioPlaybackSettings_出力デバイス設定の既定値と正規化および不変更新が正しく動作すること()
+    {
+        // Arrange
+        var defaults = AudioPlaybackSettings.Default;
+
+        // Act
+        var selected = defaults.WithOutputDevice("  {0.0.0.00000000}.{dac-01}  ", "  USB DAC  ");
+        var backToDefault = selected.WithOutputDevice("   ", "Residual Name");
+        var directWhitespace = new AudioPlaybackSettings
+        {
+            OutputDeviceId = "   ",
+            OutputDeviceName = "\t",
+        };
+
+        // Assert
+        Assert.Null(defaults.OutputDeviceId);
+        Assert.Null(defaults.OutputDeviceName);
+        Assert.Equal("{0.0.0.00000000}.{dac-01}", selected.OutputDeviceId);
+        Assert.Equal("USB DAC", selected.OutputDeviceName);
+        Assert.Null(backToDefault.OutputDeviceId);
+        Assert.Null(backToDefault.OutputDeviceName);
+        Assert.Null(directWhitespace.OutputDeviceId);
+        Assert.Null(directWhitespace.OutputDeviceName);
+    }
 }
