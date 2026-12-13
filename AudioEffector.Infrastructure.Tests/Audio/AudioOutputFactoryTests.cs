@@ -817,6 +817,615 @@ public sealed class AudioOutputFactoryTests : IDisposable
         Assert.True(signalPath.IsBitExact);
     }
 
+    /// <summary>
+    /// 同一デバイス上で同時に 1 つしか WASAPI 排他オープンを許さない（未 Dispose の排他デバイスが残っていると
+    /// 排他・共有の双方で COMException 0x8889000A を送出する）単一占有モックファクトリ。
+    /// </summary>
+    private sealed class SingleOccupancyExclusiveOutputFactory : IAudioOutputFactory
+    {
+        private const int AudclntEDeviceInUse = unchecked((int)0x8889000A);
+        private readonly object _stateLock = new();
+        private readonly AudioOutputFactory _inner;
+        private readonly List<ExclusiveTrackingWavePlayer> _exclusivePlayers = [];
+        private readonly List<AudioOutputCreationResult> _creationResults = [];
+        private readonly Action<int>? _onBeforeExclusiveInit;
+        private readonly Func<int, bool>? _shouldFailAllBackends;
+        private int _exclusiveInitAttemptSequence;
+        private int _activeExclusiveCount;
+        private int _maxConcurrentExclusiveCount;
+        private int _sharedAttemptCount;
+        private int _waveOutAttemptCount;
+        private int _createCallCount;
+
+        public SingleOccupancyExclusiveOutputFactory(
+            Action<int>? onBeforeExclusiveInit = null,
+            Func<int, bool>? shouldFailAllBackends = null)
+        {
+            _onBeforeExclusiveInit = onBeforeExclusiveInit;
+            _shouldFailAllBackends = shouldFailAllBackends;
+            _inner = new AudioOutputFactory(
+                wasapiSharedCreator: _ =>
+                {
+                    int attempt = Interlocked.Increment(ref _sharedAttemptCount);
+                    return new ExclusiveTrackingWavePlayer(
+                        isExclusive: false,
+                        onInit: () =>
+                        {
+                            if (_shouldFailAllBackends?.Invoke(Volatile.Read(ref _createCallCount)) == true)
+                            {
+                                throw new InvalidOperationException($"Simulated shared failure #{attempt}");
+                            }
+
+                            lock (_stateLock)
+                            {
+                                if (_activeExclusiveCount > 0)
+                                {
+                                    throw Marshal.GetExceptionForHR(AudclntEDeviceInUse)!;
+                                }
+                            }
+                        },
+                        onDispose: () => { });
+                },
+                wasapiExclusiveCreator: _ =>
+                {
+                    ExclusiveTrackingWavePlayer? created = null;
+                    created = new ExclusiveTrackingWavePlayer(
+                        isExclusive: true,
+                        onInit: () =>
+                        {
+                            int initSequence = Interlocked.Increment(ref _exclusiveInitAttemptSequence);
+                            _onBeforeExclusiveInit?.Invoke(initSequence);
+
+                            if (_shouldFailAllBackends?.Invoke(Volatile.Read(ref _createCallCount)) == true)
+                            {
+                                throw new InvalidOperationException($"Simulated exclusive failure #{initSequence}");
+                            }
+
+                            lock (_stateLock)
+                            {
+                                if (_activeExclusiveCount > 0)
+                                {
+                                    throw Marshal.GetExceptionForHR(AudclntEDeviceInUse)!;
+                                }
+
+                                _activeExclusiveCount++;
+                                if (_activeExclusiveCount > _maxConcurrentExclusiveCount)
+                                {
+                                    _maxConcurrentExclusiveCount = _activeExclusiveCount;
+                                }
+
+                                created!.MarkExclusiveAcquired();
+                            }
+                        },
+                        onDispose: () =>
+                        {
+                            lock (_stateLock)
+                            {
+                                if (created!.TryReleaseExclusive())
+                                {
+                                    _activeExclusiveCount--;
+                                }
+                            }
+                        });
+
+                    lock (_stateLock)
+                    {
+                        _exclusivePlayers.Add(created);
+                    }
+
+                    return created;
+                },
+                waveOutCreator: _ =>
+                {
+                    int attempt = Interlocked.Increment(ref _waveOutAttemptCount);
+                    return new ExclusiveTrackingWavePlayer(
+                        isExclusive: false,
+                        onInit: () =>
+                        {
+                            if (_shouldFailAllBackends?.Invoke(Volatile.Read(ref _createCallCount)) == true)
+                            {
+                                throw new InvalidOperationException($"Simulated WaveOut failure #{attempt}");
+                            }
+                        },
+                        onDispose: () => { });
+                });
+        }
+
+        public int ActiveExclusiveCount
+        {
+            get { lock (_stateLock) { return _activeExclusiveCount; } }
+        }
+
+        public int MaxConcurrentExclusiveCount
+        {
+            get { lock (_stateLock) { return _maxConcurrentExclusiveCount; } }
+        }
+
+        public int SharedAttemptCount => Volatile.Read(ref _sharedAttemptCount);
+
+        public int WaveOutAttemptCount => Volatile.Read(ref _waveOutAttemptCount);
+
+        public ExclusiveTrackingWavePlayer[] GetExclusivePlayersSnapshot()
+        {
+            lock (_stateLock)
+            {
+                return _exclusivePlayers.ToArray();
+            }
+        }
+
+        public AudioOutputCreationResult[] GetCreationResultsSnapshot()
+        {
+            lock (_stateLock)
+            {
+                return _creationResults.ToArray();
+            }
+        }
+
+        public AudioOutputCreationResult CreateAndInitOutputDevice(ISampleProvider sourceProvider, int latencyMs)
+        {
+            return CreateAndInitOutputDevice(sourceProvider, latencyMs, AudioOutputMode.WasapiShared);
+        }
+
+        public AudioOutputCreationResult CreateAndInitOutputDevice(
+            ISampleProvider sourceProvider,
+            int latencyMs,
+            AudioOutputMode outputMode)
+        {
+            Interlocked.Increment(ref _createCallCount);
+            AudioOutputCreationResult result = _inner.CreateAndInitOutputDevice(sourceProvider, latencyMs, outputMode);
+            lock (_stateLock)
+            {
+                _creationResults.Add(result);
+            }
+
+            return result;
+        }
+
+        public AudioOutputCreationResult CreateAndInitWaveProviderOutputDevice(
+            IWaveProvider waveProvider,
+            int latencyMs,
+            AudioOutputMode outputMode,
+            bool allowFallback = true)
+        {
+            Interlocked.Increment(ref _createCallCount);
+            AudioOutputCreationResult result = _inner.CreateAndInitWaveProviderOutputDevice(
+                waveProvider,
+                latencyMs,
+                outputMode,
+                allowFallback);
+            lock (_stateLock)
+            {
+                _creationResults.Add(result);
+            }
+
+            return result;
+        }
+    }
+
+    private sealed class ExclusiveTrackingWavePlayer : IWavePlayer
+    {
+        private readonly Action _onInit;
+        private readonly Action _onDispose;
+        private bool _exclusiveAcquired;
+        private volatile bool _stopped;
+        private volatile bool _stoppedBeforeDispose;
+        private volatile bool _disposed;
+
+        public ExclusiveTrackingWavePlayer(bool isExclusive, Action onInit, Action onDispose)
+        {
+            IsExclusive = isExclusive;
+            _onInit = onInit;
+            _onDispose = onDispose;
+        }
+
+        public bool IsExclusive { get; }
+
+        public float Volume { get; set; } = 1.0f;
+
+        public NAudio.Wave.PlaybackState PlaybackState { get; private set; } = NAudio.Wave.PlaybackState.Stopped;
+
+        public WaveFormat OutputWaveFormat { get; private set; } = WaveFormat.CreateIeeeFloatWaveFormat(44100, 2);
+
+        public bool Disposed => _disposed;
+
+        public bool StoppedBeforeDispose => _stoppedBeforeDispose;
+
+        public event EventHandler<StoppedEventArgs>? PlaybackStopped;
+
+        public void MarkExclusiveAcquired()
+        {
+            _exclusiveAcquired = true;
+        }
+
+        public bool TryReleaseExclusive()
+        {
+            if (!_exclusiveAcquired)
+            {
+                return false;
+            }
+
+            _exclusiveAcquired = false;
+            return true;
+        }
+
+        public void Init(IWaveProvider waveProvider)
+        {
+            OutputWaveFormat = waveProvider.WaveFormat;
+            _onInit();
+        }
+
+        public void Play()
+        {
+            PlaybackState = NAudio.Wave.PlaybackState.Playing;
+        }
+
+        public void Pause()
+        {
+            PlaybackState = NAudio.Wave.PlaybackState.Paused;
+        }
+
+        public void Stop()
+        {
+            PlaybackState = NAudio.Wave.PlaybackState.Stopped;
+            _stopped = true;
+        }
+
+        public void RaisePlaybackStopped(Exception? exception)
+        {
+            PlaybackState = NAudio.Wave.PlaybackState.Stopped;
+            PlaybackStopped?.Invoke(this, new StoppedEventArgs(exception));
+        }
+
+        public void Dispose()
+        {
+            if (!_disposed)
+            {
+                _stoppedBeforeDispose = _stopped;
+                _disposed = true;
+                _onDispose();
+            }
+        }
+    }
+
+    /// <summary>
+    /// WASAPI 排他再生中から PlayTrackAsync / PlayPlaylistAsync / NextAsync で別曲へ切り替えても自己競合（0x8889000A）を起こさず、
+    /// 常に旧排他デバイス解放後に WasapiExclusiveEventSync（IsFallback == false）で切り替わることを検証します。
+    /// </summary>
+    [Fact]
+    public async Task AudioService_WASAPI排他再生中からの曲切替時_自己競合せず排他モードのまま切り替わること()
+    {
+        // Arrange
+        var factory = new SingleOccupancyExclusiveOutputFactory();
+        var track1 = CreateTestTrack("Exclusive Track 1");
+        var track2 = CreateTestTrack("Exclusive Track 2");
+        var track3 = CreateTestTrack("Exclusive Track 3");
+        var track4 = CreateTestTrack("Exclusive Track 4");
+
+        using var sut = new AudioService(
+            ImmediateUiDispatcher.Instance,
+            settingsService: CreateDefaultSettingsService(),
+            outputFactory: factory);
+        sut.UpdateAudioOutputSettings(
+            AudioOutputMode.WasapiExclusive,
+            followSourceSampleRate: true,
+            DsdOutputMode.PcmConversion);
+
+        // Act
+        bool started1 = await sut.PlayTrackAsync(track1);
+        bool started2 = await sut.PlayTrackAsync(track2);
+        Track? started3 = await sut.PlayPlaylistAsync([track3, track4], startTrack: track3, shuffle: false, repeat: false);
+        NextTrackResult nextResult = await sut.NextAsync();
+
+        // Assert
+        Assert.True(started1);
+        Assert.True(started2);
+        Assert.NotNull(started3);
+        Assert.Equal(NextTrackResult.Started, nextResult);
+        Assert.True(sut.IsPlaying);
+        Assert.Equal(track4.Title, sut.CurrentTrack?.Title);
+        Assert.Equal("WASAPI 排他モード", sut.ActiveOutputStatusText);
+        Assert.Equal(0, factory.SharedAttemptCount);
+        Assert.Equal(0, factory.WaveOutAttemptCount);
+        Assert.Equal(1, factory.MaxConcurrentExclusiveCount);
+        Assert.Equal(1, factory.ActiveExclusiveCount);
+
+        AudioOutputCreationResult[] results = factory.GetCreationResultsSnapshot();
+        Assert.Equal(4, results.Length);
+        Assert.All(results, r =>
+        {
+            Assert.Equal(AudioOutputBackend.WasapiExclusiveEventSync, r.Backend);
+            Assert.False(r.IsFallback);
+        });
+
+        ExclusiveTrackingWavePlayer[] players = factory.GetExclusivePlayersSnapshot();
+        Assert.Equal(4, players.Length);
+        for (int i = 0; i < players.Length - 1; i++)
+        {
+            Assert.True(players[i].StoppedBeforeDispose);
+            Assert.True(players[i].Disposed);
+        }
+
+        Assert.False(players[^1].Disposed);
+    }
+
+    /// <summary>
+    /// WASAPI 排他一時停止中から PlayTrackAsync / PlayPlaylistAsync / NextAsync で別曲へ切り替えても自己競合（0x8889000A）を起こさず、
+    /// WasapiExclusiveEventSync（IsFallback == false）で再生開始されることを検証します。
+    /// </summary>
+    [Fact]
+    public async Task AudioService_WASAPI排他一時停止中からの曲切替時_自己競合せず排他モードのまま切り替わること()
+    {
+        // Arrange
+        var factory = new SingleOccupancyExclusiveOutputFactory();
+        var track1 = CreateTestTrack("Paused Exclusive Track 1");
+        var track2 = CreateTestTrack("Paused Exclusive Track 2");
+        var track3 = CreateTestTrack("Paused Exclusive Track 3");
+        var track4 = CreateTestTrack("Paused Exclusive Track 4");
+
+        using var sut = new AudioService(
+            ImmediateUiDispatcher.Instance,
+            settingsService: CreateDefaultSettingsService(),
+            outputFactory: factory);
+        sut.UpdateAudioOutputSettings(
+            AudioOutputMode.WasapiExclusive,
+            followSourceSampleRate: true,
+            DsdOutputMode.PcmConversion);
+
+        // Act
+        Assert.True(await sut.PlayTrackAsync(track1));
+        Assert.True(sut.Pause());
+        Assert.True(sut.IsPaused);
+
+        bool switchedByPlayTrack = await sut.PlayTrackAsync(track2);
+        Assert.True(sut.Pause());
+        Assert.True(sut.IsPaused);
+
+        Track? switchedByPlaylist = await sut.PlayPlaylistAsync([track3, track4], startTrack: track3, shuffle: false, repeat: false);
+        Assert.True(sut.Pause());
+        Assert.True(sut.IsPaused);
+
+        NextTrackResult switchedByNext = await sut.NextAsync();
+
+        // Assert
+        Assert.True(switchedByPlayTrack);
+        Assert.NotNull(switchedByPlaylist);
+        Assert.Equal(NextTrackResult.Started, switchedByNext);
+        Assert.True(sut.IsPlaying);
+        Assert.False(sut.IsPaused);
+        Assert.Equal(track4.Title, sut.CurrentTrack?.Title);
+        Assert.Equal("WASAPI 排他モード", sut.ActiveOutputStatusText);
+        Assert.Equal(0, factory.SharedAttemptCount);
+        Assert.Equal(0, factory.WaveOutAttemptCount);
+        Assert.Equal(1, factory.MaxConcurrentExclusiveCount);
+        Assert.Equal(1, factory.ActiveExclusiveCount);
+
+        AudioOutputCreationResult[] results = factory.GetCreationResultsSnapshot();
+        Assert.Equal(4, results.Length);
+        Assert.All(results, r =>
+        {
+            Assert.Equal(AudioOutputBackend.WasapiExclusiveEventSync, r.Backend);
+            Assert.False(r.IsFallback);
+        });
+
+        ExclusiveTrackingWavePlayer[] players = factory.GetExclusivePlayersSnapshot();
+        Assert.Equal(4, players.Length);
+        for (int i = 0; i < players.Length - 1; i++)
+        {
+            Assert.True(players[i].StoppedBeforeDispose);
+            Assert.True(players[i].Disposed);
+        }
+
+        Assert.False(players[^1].Disposed);
+    }
+
+    /// <summary>
+    /// WASAPI 排他再生中に連続スキップが競合し、先行切替が新出力デバイス初期化中に後続要求に追い越された場合でも、
+    /// 自己競合・リソースリーク・旧デバイス遅延 PlaybackStopped 誤遷移を起こさず最新要求のみ排他確定することを検証します。
+    /// </summary>
+    [Fact]
+    public async Task AudioService_WASAPI排他連続スキップ競合時_自己競合やリークなく最新要求のみ排他確定すること()
+    {
+        // Arrange
+        using var secondInitEntered = new ManualResetEventSlim(false);
+        using var allowSecondInitToFinish = new ManualResetEventSlim(false);
+
+        var factory = new SingleOccupancyExclusiveOutputFactory(
+            onBeforeExclusiveInit: initSequence =>
+            {
+                if (initSequence == 2)
+                {
+                    secondInitEntered.Set();
+                    Assert.True(allowSecondInitToFinish.Wait(TimeSpan.FromSeconds(5)));
+                }
+            });
+
+        var track1 = CreateTestTrack("Skip Race Track 1");
+        var track2 = CreateTestTrack("Skip Race Track 2");
+        var track3 = CreateTestTrack("Skip Race Track 3");
+
+        using var sut = new AudioService(
+            ImmediateUiDispatcher.Instance,
+            settingsService: CreateDefaultSettingsService(),
+            outputFactory: factory);
+        sut.UpdateAudioOutputSettings(
+            AudioOutputMode.WasapiExclusive,
+            followSourceSampleRate: true,
+            DsdOutputMode.PcmConversion);
+
+        Assert.True(await sut.PlayTrackAsync(track1));
+        ExclusiveTrackingWavePlayer firstPlayer = factory.GetExclusivePlayersSnapshot()[0];
+
+        int staleStoppedEvents = 0;
+        int staleStateFalseEvents = 0;
+
+        // Act: 2 曲目の出力初期化中に 3 曲目で追い越し、さらに旧 1 曲目の遅延 PlaybackStopped も発生させる
+        Task<bool> playTrack2Task = sut.PlayTrackAsync(track2);
+        Assert.True(secondInitEntered.Wait(TimeSpan.FromSeconds(5)));
+
+        // 旧 1 曲目は 2 曲目の Init 前にすでに解放済みであること
+        Assert.True(firstPlayer.Disposed);
+        Assert.Equal(0, factory.ActiveExclusiveCount);
+
+        sut.PlaybackStopped += () => Interlocked.Increment(ref staleStoppedEvents);
+        sut.PlaybackStateChanged += playing =>
+        {
+            if (!playing)
+            {
+                Interlocked.Increment(ref staleStateFalseEvents);
+            }
+        };
+
+        Task<bool> playTrack3Task = sut.PlayTrackAsync(track3);
+        firstPlayer.RaisePlaybackStopped(new InvalidOperationException("Delayed stale stop during switch"));
+        allowSecondInitToFinish.Set();
+
+        bool started2 = await playTrack2Task;
+        bool started3 = await playTrack3Task;
+
+        // 切替確定後にも旧デバイスからの遅延停止を再度シミュレート
+        firstPlayer.RaisePlaybackStopped(new InvalidOperationException("Delayed stale stop after switch"));
+
+        // Assert
+        Assert.False(started2);
+        Assert.True(started3);
+        Assert.True(sut.IsPlaying);
+        Assert.Equal(track3.Title, sut.CurrentTrack?.Title);
+        Assert.Equal("WASAPI 排他モード", sut.ActiveOutputStatusText);
+        Assert.Equal(0, factory.SharedAttemptCount);
+        Assert.Equal(0, factory.WaveOutAttemptCount);
+        Assert.Equal(1, factory.MaxConcurrentExclusiveCount);
+        Assert.Equal(1, factory.ActiveExclusiveCount);
+        Assert.Equal(0, staleStoppedEvents);
+        Assert.Equal(0, staleStateFalseEvents);
+
+        ExclusiveTrackingWavePlayer[] players = factory.GetExclusivePlayersSnapshot();
+        Assert.Equal(3, players.Length);
+        Assert.True(players[0].Disposed);
+        Assert.True(players[1].Disposed);
+        Assert.False(players[2].Disposed);
+    }
+
+    /// <summary>
+    /// WASAPI 排他再生中から別曲へ切り替えた際に新曲の全出力バックエンド初期化が失敗した場合、
+    /// 旧・新デバイスのリソースリークを起こさず停止状態へ整合し、直後の正常曲再生が排他モードで成功することを検証します。
+    /// </summary>
+    [Fact]
+    public async Task AudioService_WASAPI排他切替で新曲出力初期化失敗時_リークせず停止状態整合し次回排他再生できること()
+    {
+        // Arrange
+        var factory = new SingleOccupancyExclusiveOutputFactory(
+            shouldFailAllBackends: createCallCount => createCallCount == 2);
+
+        var track1 = CreateTestTrack("Recovery Track 1");
+        var track2 = CreateTestTrack("Failing Output Track 2");
+        var track3 = CreateTestTrack("Recovery Track 3");
+
+        using var sut = new AudioService(
+            ImmediateUiDispatcher.Instance,
+            settingsService: CreateDefaultSettingsService(),
+            outputFactory: factory);
+        sut.UpdateAudioOutputSettings(
+            AudioOutputMode.WasapiExclusive,
+            followSourceSampleRate: true,
+            DsdOutputMode.PcmConversion);
+
+        Assert.True(await sut.PlayTrackAsync(track1));
+        Assert.True(sut.IsPlaying);
+
+        var stateChanges = new List<bool>();
+        sut.PlaybackStateChanged += isPlaying => stateChanges.Add(isPlaying);
+
+        // Act 1: 2 曲目の出力デバイス初期化が全バックエンド失敗
+        bool started2 = await sut.PlayTrackAsync(track2);
+
+        // Assert 1: リークゼロかつ停止状態へ整合（UI へ false 通知済み）
+        Assert.False(started2);
+        Assert.False(sut.IsPlaying);
+        Assert.False(sut.IsPaused);
+        Assert.Equal(0, factory.ActiveExclusiveCount);
+        Assert.Contains(false, stateChanges);
+        Assert.All(factory.GetExclusivePlayersSnapshot(), p => Assert.True(p.Disposed));
+
+        // Act 2: 直後に 3 曲目を再生すると排他モードで正常に復旧できる
+        bool started3 = await sut.PlayTrackAsync(track3);
+
+        // Assert 2
+        Assert.True(started3);
+        Assert.True(sut.IsPlaying);
+        Assert.Equal(track3.Title, sut.CurrentTrack?.Title);
+        Assert.Equal("WASAPI 排他モード", sut.ActiveOutputStatusText);
+        Assert.Equal(1, factory.ActiveExclusiveCount);
+        Assert.Equal(1, factory.MaxConcurrentExclusiveCount);
+        AudioOutputCreationResult lastResult = factory.GetCreationResultsSnapshot()[^1];
+        Assert.Equal(AudioOutputBackend.WasapiExclusiveEventSync, lastResult.Backend);
+        Assert.False(lastResult.IsFallback);
+    }
+
+    /// <summary>
+    /// WASAPI 排他再生中に破損ファイルを PlayTrackAsync で指定した場合、準備段階で失敗するため旧排他デバイスが先行解放されず再生継続することを検証します。
+    /// </summary>
+    [Fact]
+    public async Task AudioService_WASAPI排他再生中に破損ファイル指定時_旧排他デバイスを解放せず再生継続すること()
+    {
+        // Arrange
+        var factory = new SingleOccupancyExclusiveOutputFactory();
+        var validTrack = CreateTestTrack("Valid Exclusive Track");
+        string corruptPath = Path.Combine(Path.GetTempPath(), $"AudioOutputFactoryCorrupt_{Guid.NewGuid():N}.wav");
+        await File.WriteAllBytesAsync(corruptPath, [0x01, 0x02, 0x03, 0x04]);
+        try
+        {
+            var corruptTrack = new Track(
+                id: TrackId.New(),
+                filePath: AudioPath.Create(corruptPath),
+                title: "Corrupt Track",
+                artist: "Test Artist",
+                album: "Test Album",
+                duration: TimeSpan.FromSeconds(0.5),
+                year: 2026,
+                trackNumber: 2,
+                bitrate: 1411,
+                sampleRate: 44100,
+                bitsPerSample: 16,
+                format: "WAV",
+                genre: "Test");
+
+            using var sut = new AudioService(
+                ImmediateUiDispatcher.Instance,
+                settingsService: CreateDefaultSettingsService(),
+                outputFactory: factory);
+            sut.UpdateAudioOutputSettings(
+                AudioOutputMode.WasapiExclusive,
+                followSourceSampleRate: true,
+                DsdOutputMode.PcmConversion);
+
+            Assert.True(await sut.PlayTrackAsync(validTrack));
+            ExclusiveTrackingWavePlayer activePlayer = factory.GetExclusivePlayersSnapshot()[0];
+
+            // Act
+            bool startedCorrupt = await sut.PlayTrackAsync(corruptTrack);
+
+            // Assert
+            Assert.False(startedCorrupt);
+            Assert.True(sut.IsPlaying);
+            Assert.False(activePlayer.Disposed);
+            Assert.Equal(1, factory.ActiveExclusiveCount);
+            Assert.Equal("WASAPI 排他モード", sut.ActiveOutputStatusText);
+        }
+        finally
+        {
+            if (File.Exists(corruptPath))
+            {
+                try
+                {
+                    File.Delete(corruptPath);
+                }
+                catch (IOException)
+                {
+                }
+            }
+        }
+    }
+
     private static ISettingsService CreateDefaultSettingsService()
     {
         var settingsMock = new Mock<ISettingsService>();
