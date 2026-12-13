@@ -1838,4 +1838,71 @@ public class SettingsViewModelTests
         Assert.Equal("dev-dac", persisted.Playback.OutputDeviceId);
         Assert.Equal("USB DAC", persisted.Playback.OutputDeviceName);
     }
+
+    /// <summary>
+    /// EnableGlobalShortcuts の切替が UI 設定へ即時永続化され、IGlobalHotkeyManager の登録・解除および競合警告・トースト通知と連動することを検証します
+    /// </summary>
+    [Fact]
+    public void EnableGlobalShortcuts_有効化および無効化時_永続化とホットキー登録解除および警告案内が正しく動作すること()
+    {
+        // Arrange
+        var uiSettingsService = new InMemoryUiSettingsService(new UiSettings
+        {
+            EnableGlobalShortcuts = false,
+            PlayPauseShortcut = AudioEffector.Presentation.Views.ShortcutKeyHelper.CreateConfig(System.Windows.Input.Key.P, System.Windows.Input.ModifierKeys.Control | System.Windows.Input.ModifierKeys.Shift),
+            MuteShortcut = AudioEffector.Presentation.Views.ShortcutKeyHelper.CreateConfig(System.Windows.Input.Key.M, System.Windows.Input.ModifierKeys.None),
+        });
+        var hotkeyManagerMock = new Mock<AudioEffector.Application.Common.IGlobalHotkeyManager>();
+        hotkeyManagerMock.SetupGet(m => m.IsAttached).Returns(true);
+        hotkeyManagerMock
+            .Setup(m => m.RegisterHotkeys(It.IsAny<IEnumerable<AudioEffector.Application.Common.GlobalHotkeyRegistrationRequest>>()))
+            .Returns(new AudioEffector.Application.Common.GlobalHotkeyRegistrationSummary(
+                Registered:
+                [
+                    new AudioEffector.Application.Common.GlobalHotkeyRegistrationEntry(
+                        AudioEffector.Application.Common.GlobalHotkeyAction.PlayPause,
+                        "再生 / 一時停止",
+                        "Ctrl + Shift + P",
+                        AudioEffector.Application.Common.GlobalHotkeySkipReason.None)
+                ],
+                Skipped:
+                [
+                    new AudioEffector.Application.Common.GlobalHotkeyRegistrationEntry(
+                        AudioEffector.Application.Common.GlobalHotkeyAction.Mute,
+                        "ミュート切り替え",
+                        "M",
+                        AudioEffector.Application.Common.GlobalHotkeySkipReason.SingleKeyNotAllowed)
+                ],
+                Failed: Array.Empty<AudioEffector.Application.Common.GlobalHotkeyRegistrationEntry>()));
+        var toastServiceMock = new Mock<AudioEffector.Presentation.Services.IToastService>();
+
+        var sut = new SettingsViewModel(
+            _settingsServiceMock.Object,
+            _audioServiceMock.Object,
+            toastService: toastServiceMock.Object,
+            uiSettingsService: uiSettingsService,
+            globalHotkeyManager: hotkeyManagerMock.Object);
+
+        // Act 1: 有効化
+        Assert.False(sut.EnableGlobalShortcuts);
+        sut.EnableGlobalShortcuts = true;
+
+        // Assert 1
+        Assert.True(uiSettingsService.LoadSettings().EnableGlobalShortcuts);
+        Assert.True(sut.HasGlobalShortcutStatusMessage);
+        Assert.Contains("ミュート切り替え", sut.GlobalShortcutStatusMessage);
+        hotkeyManagerMock.Verify(
+            m => m.RegisterHotkeys(It.IsAny<IEnumerable<AudioEffector.Application.Common.GlobalHotkeyRegistrationRequest>>()),
+            Times.Once);
+        toastServiceMock.Verify(t => t.ShowWarning(It.IsAny<string>()), Times.Once);
+
+        // Act 2: 無効化
+        sut.EnableGlobalShortcuts = false;
+
+        // Assert 2
+        Assert.False(uiSettingsService.LoadSettings().EnableGlobalShortcuts);
+        Assert.False(sut.HasGlobalShortcutStatusMessage);
+        Assert.Equal(string.Empty, sut.GlobalShortcutStatusMessage);
+        hotkeyManagerMock.Verify(m => m.UnregisterAll(), Times.Once);
+    }
 }
