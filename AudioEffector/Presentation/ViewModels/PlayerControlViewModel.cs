@@ -142,8 +142,10 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
         get => _currentTrack;
         set
         {
+            var previousTrack = _currentTrack;
             if (SetProperty(ref _currentTrack, value))
             {
+                ClearPreviousTrackPlayingState(previousTrack, value);
                 AdvancePlaybackListWindowForTrack(value);
                 UpdateTrackDisplays(value);
                 SyncTrackPlayingStates(value);
@@ -774,6 +776,32 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
         UpdatePlaybackListDisplayNumbers();
         OnPropertyChanged(nameof(TotalPlaybackListCount));
         OnPropertyChanged(nameof(PlaybackListTracksCountText));
+    }
+
+    private void ClearPreviousTrackPlayingState(Track? previousTrack, Track? nextTrack)
+    {
+        if (previousTrack == null || IsSameTrack(previousTrack, nextTrack))
+        {
+            return;
+        }
+
+        if (_trackItemResolver != null)
+        {
+            var previousSharedItem = _trackItemResolver(previousTrack);
+            if (previousSharedItem.IsPlaying)
+            {
+                previousSharedItem.SetPlaying(false);
+            }
+        }
+
+        for (int i = 0; i < _playbackListTrackItems.Count; i++)
+        {
+            var item = _playbackListTrackItems[i];
+            if (item != null && IsSameTrack(item.Model, previousTrack) && item.IsPlaying)
+            {
+                item.SetPlaying(false);
+            }
+        }
     }
 
     private void AdvancePlaybackListWindowForTrack(Track? track)
