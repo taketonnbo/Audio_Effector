@@ -90,6 +90,51 @@ public sealed class DeviceItemViewModelTests
     }
 
     /// <summary>
+    /// 未読み込み状態の DeviceAlbumItemViewModel について、初期は曲数非表示、IsExpanded=true でオンデマンド読込が1回起動され、
+    /// 読込完了後の空フォルダ・曲あり表示および再展開キャッシュ再利用が正しく機能することを検証します。
+    /// </summary>
+    [Fact]
+    public async Task DeviceAlbumItemViewModel_未読み込み状態から展開時_オンデマンド読込が1回起動され表示状態が遷移すること()
+    {
+        // Arrange
+        var model = new DeviceAlbum("Lazy Album", "Artist L", @"\Music\Artist L\Lazy Album", areTracksLoaded: false);
+        int expandCallCount = 0;
+        var sut = new DeviceAlbumItemViewModel(model, item =>
+        {
+            expandCallCount++;
+            item.Model.ReplaceTracks(Array.Empty<DeviceTrack>());
+            item.SyncFromModel();
+            return Task.CompletedTask;
+        });
+
+        // Assert 1: 初期（未読み込み）
+        Assert.False(sut.IsTracksLoaded);
+        Assert.False(sut.IsTracksLoading);
+        Assert.False(sut.ShowTrackCount);
+        Assert.Equal(string.Empty, sut.TrackCountText);
+        Assert.False(sut.IsTracksEmpty);
+
+        // Act 1: 展開トリガー
+        sut.IsExpanded = true;
+        Assert.NotNull(sut.ActiveTrackLoadTask);
+        await sut.ActiveTrackLoadTask!;
+
+        // Assert 2: 空フォルダとして 0 曲確定
+        Assert.Equal(1, expandCallCount);
+        Assert.True(sut.IsTracksLoaded);
+        Assert.True(sut.ShowTrackCount);
+        Assert.Equal("0 tracks", sut.TrackCountText);
+        Assert.True(sut.IsTracksEmpty);
+
+        // Act 2: 一度閉じて再展開しても再読み込みされない（キャッシュ再利用）
+        sut.IsExpanded = false;
+        sut.IsExpanded = true;
+
+        // Assert 3
+        Assert.Equal(1, expandCallCount);
+    }
+
+    /// <summary>
     /// DeviceSyncViewModel がドメインエンティティを ItemViewModel でラップして保持し、削除時に UI コレクションから除去することを検証します。
     /// </summary>
     [Fact]

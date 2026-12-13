@@ -91,11 +91,21 @@ public sealed class DeviceManagerViewModelTests
             using var sut = CreateSut(device, tempRoot, new List<Album>());
             await sut.InitialLoadTask;
 
-            // Assert
+            // Assert 1: 初回ロード時はディレクトリ階層のみ取得され未読み込み状態であること
             Assert.False(sut.IsLoading);
             var album = Assert.Single(sut.DeviceAlbums);
             Assert.Equal("SharedAlbum", album.Title);
             Assert.Equal("Various Artists", album.Artist);
+            Assert.False(album.IsTracksLoaded);
+            Assert.Empty(album.Tracks);
+
+            // Act 2: アルバムを展開してオンデマンド読み込みを実行
+            album.IsExpanded = true;
+            Assert.NotNull(album.ActiveTrackLoadTask);
+            await album.ActiveTrackLoadTask!;
+
+            // Assert 2: 展開後に複数フォルダ結合アルバムの収録楽曲が楽曲順へ整列されること
+            Assert.True(album.IsTracksLoaded);
             Assert.Equal(
                 new[] { "1-TrackA.mp3", "2-TrackB.mp3", "3-TrackC.mp3", "10-TrackJ.mp3" },
                 album.Tracks.Select(t => t.Title).ToArray());
@@ -706,6 +716,10 @@ public sealed class DeviceManagerViewModelTests
 
         public Action<string, Stream>? OnDownloadFile { get; set; }
 
+        public Func<string, IEnumerable<string>>? OnGetDirectories { get; set; }
+
+        public Func<string, IEnumerable<string>>? OnGetFiles { get; set; }
+
         public bool IsConnected
         {
             get
@@ -747,9 +761,11 @@ public sealed class DeviceManagerViewModelTests
         {
         }
 
-        public IEnumerable<string> GetDirectories(string path) => Array.Empty<string>();
+        public IEnumerable<string> GetDirectories(string path)
+            => OnGetDirectories != null ? OnGetDirectories(path) : Array.Empty<string>();
 
-        public IEnumerable<string> GetFiles(string path) => Array.Empty<string>();
+        public IEnumerable<string> GetFiles(string path)
+            => OnGetFiles != null ? OnGetFiles(path) : Array.Empty<string>();
 
         public bool FileExists(string path)
         {
@@ -1007,5 +1023,316 @@ public sealed class DeviceManagerViewModelTests
                 Directory.Delete(tempRoot, recursive: true);
             }
         }
+    }
+
+    /// <summary>
+    /// 起動時 LoadAlbumsAsync では GetFiles を呼び出さず、Expander 展開時にのみ対象アルバムの GetFiles が1回呼ばれ、
+    /// 再展開時はキャッシュ再利用され、空フォルダ展開時は 0 曲として確定することを検証します。
+    /// </summary>
+    [Fact]
+    public async Task LoadAlbumsAsync_展開時オンデマンド読込とキャッシュ再利用および空フォルダ確定が正しく機能すること()
+    {
+        // Arrange
+        var getFilesCalls = new List<string>();
+        var fakeMtp = new FakeImportMtpClient();
+        fakeMtp.Connect();
+        fakeMtp.OnGetDirectories = path => path switch
+        {
+            @"\Music" => new[] { @"\Music\ArtistA", @"\Music\ArtistB" },
+            @"\Music\ArtistA" => new[] { @"\Music\ArtistA\AlbumOne" },
+            @"\Music\ArtistB" => new[] { @"\Music\ArtistB\EmptyAlbum" },
+            _ => Array.Empty<string>()
+        };
+        fakeMtp.OnGetFiles = path =>
+        {
+            getFilesCalls.Add(path);
+            return path switch
+            {
+                @"\Music\ArtistA\AlbumOne" => new[]
+                {
+                    @"\Music\ArtistA\AlbumOne\10.mp3",
+                    @"\Music\ArtistA\AlbumOne\2.mp3"
+                },
+                _ => Array.Empty<string>()
+            };
+        };
+
+        var device = new MainViewModel.DeviceViewModel
+        {
+            Name = "Fake MTP",
+            Type = MainViewModel.DeviceType.MTP,
+            RootPath = @"\"
+        };
+
+        // Act 1: 初期読み込み
+        using var sut = CreateSut(device, @"\Music", new List<Album>(), resolveMtpClient: _ => fakeMtp);
+        await sut.InitialLoadTask;
+
+        // Assert 1: 初期読み込みでは GetFiles が 0 回
+        Assert.Empty(getFilesCalls);
+        Assert.Equal(2, sut.DeviceAlbums.Count);
+        var albumOne = Assert.Single(sut.DeviceAlbums, a => a.Title == "AlbumOne");
+        var emptyAlbum = Assert.Single(sut.DeviceAlbums, a => a.Title == "EmptyAlbum");
+        Assert.False(albumOne.IsTracksLoaded);
+        Assert.False(emptyAlbum.IsTracksLoaded);
+
+        // Act 2: AlbumOne を展開
+        albumOne.IsExpanded = true;
+        Assert.NotNull(albumOne.ActiveTrackLoadTask);
+        await albumOne.ActiveTrackLoadTask!;
+
+        // Assert 2: AlbumOne のみ GetFiles が 1 回呼ばれ自然順整列される
+        Assert.Single(getFilesCalls);
+        Assert.Equal(@"\Music\ArtistA\AlbumOne", getFilesCalls[0]);
+        Assert.True(albumOne.IsTracksLoaded);
+        Assert.Equal(new[] { "2.mp3", "10.mp3" }, albumOne.Tracks.Select(t => t.Title).ToArray());
+
+        // Act 3: 閉じて再展開（キャッシュ再利用で GetFiles は増えない）
+        albumOne.IsExpanded = false;
+        albumOne.IsExpanded = true;
+        await sut.EnsureAlbumTracksLoadedAsync(albumOne);
+        Assert.Single(getFilesCalls);
+
+        // Act 4: 空フォルダを展開
+        emptyAlbum.IsExpanded = true;
+        Assert.NotNull(emptyAlbum.ActiveTrackLoadTask);
+        await emptyAlbum.ActiveTrackLoadTask!;
+
+        // Assert 4: 空フォルダが 0 曲として確定
+        Assert.Equal(2, getFilesCalls.Count);
+        Assert.True(emptyAlbum.IsTracksLoaded);
+        Assert.True(emptyAlbum.IsTracksEmpty);
+        Assert.Equal("0 tracks", emptyAlbum.TrackCountText);
+    }
+
+    /// <summary>
+    /// 未展開（未読み込み）のままアルバム削除を実行した場合でも、対象アルバムフォルダおよび
+    /// 空になった親アーティストフォルダが安全に削除されることを検証します。
+    /// </summary>
+    [Fact]
+    public async Task ExecuteDeleteAlbum_未展開アルバム削除時_アルバムフォルダと空の親アーティストフォルダが削除されること()
+    {
+        // Arrange
+        string tempRoot = Path.Combine(Path.GetTempPath(), $"ae-devmgr-lazy-del-{Guid.NewGuid():N}");
+        string artistDir = Path.Combine(tempRoot, "SoloArtist");
+        string albumDir = Path.Combine(artistDir, "UnexpandedAlbum");
+        Directory.CreateDirectory(albumDir);
+        File.WriteAllText(Path.Combine(albumDir, "01.mp3"), "audio-bytes");
+
+        try
+        {
+            var device = new MainViewModel.DeviceViewModel
+            {
+                Name = "Test USB",
+                Type = MainViewModel.DeviceType.FileSystem,
+                RootPath = tempRoot
+            };
+            var dialogService = new FakeDialogService { ConfirmationResult = true };
+            using var sut = CreateSut(device, tempRoot, new List<Album>(), dialogService: dialogService);
+            await sut.InitialLoadTask;
+
+            var albumVm = Assert.Single(sut.DeviceAlbums);
+            Assert.False(albumVm.IsTracksLoaded);
+            Assert.Empty(albumVm.Tracks);
+
+            // Act: 未展開のまま削除
+            await sut.ExecuteDeleteAlbum(albumVm, skipConfirm: false);
+
+            // Assert
+            Assert.Empty(sut.DeviceAlbums);
+            Assert.False(Directory.Exists(albumDir));
+            Assert.False(Directory.Exists(artistDir));
+            Assert.True(Directory.Exists(tempRoot));
+        }
+        finally
+        {
+            if (Directory.Exists(tempRoot))
+            {
+                Directory.Delete(tempRoot, recursive: true);
+            }
+        }
+    }
+
+    /// <summary>
+    /// 未展開（未読み込み）のアルバムに対して PC 逆取り込み（ImportAlbumAsync）を実行した場合、
+    /// 直前にオンデマンド読み込みが行われて正常にインポートされることを検証します。
+    /// </summary>
+    [Fact]
+    public async Task ImportAlbumAsync_未展開アルバム指定時_直前にオンデマンド読込して正常に逆取り込みされること()
+    {
+        // Arrange
+        string tempRoot = Path.Combine(Path.GetTempPath(), $"ae-devmgr-lazy-imp-{Guid.NewGuid():N}");
+        string deviceRoot = Path.Combine(tempRoot, "Device");
+        string albumDir = Path.Combine(deviceRoot, "LazyArtist", "LazyAlbum");
+        string destDir = Path.Combine(tempRoot, "Dest");
+        Directory.CreateDirectory(albumDir);
+        Directory.CreateDirectory(destDir);
+        File.WriteAllText(Path.Combine(albumDir, "01_Lazy.mp3"), "lazy-audio-1");
+        File.WriteAllText(Path.Combine(albumDir, "02_Lazy.flac"), "lazy-audio-2");
+
+        try
+        {
+            var device = new MainViewModel.DeviceViewModel
+            {
+                Name = "Test USB",
+                Type = MainViewModel.DeviceType.FileSystem,
+                RootPath = deviceRoot
+            };
+            TransferResultSummary? capturedSummary = null;
+            using var sut = CreateSut(
+                device,
+                deviceRoot,
+                new List<Album>(),
+                selectDestinationFolder: _ => destDir,
+                showImportResult: s => capturedSummary = s);
+            await sut.InitialLoadTask;
+
+            var albumVm = Assert.Single(sut.DeviceAlbums);
+            Assert.False(albumVm.IsTracksLoaded);
+            Assert.Empty(albumVm.Tracks);
+
+            // Act: 未展開のまま逆取り込み実行
+            var summary = await sut.ImportAlbumAsync(albumVm.Model);
+
+            // Assert
+            Assert.NotNull(summary);
+            Assert.Same(summary, capturedSummary);
+            Assert.True(albumVm.IsTracksLoaded);
+            Assert.Equal(2, albumVm.Tracks.Count);
+            Assert.Equal(2, summary!.SuccessCount);
+            Assert.Equal(0, summary.FailedCount);
+            Assert.Equal("lazy-audio-1", File.ReadAllText(Path.Combine(destDir, "LazyArtist", "LazyAlbum", "01_Lazy.mp3")));
+            Assert.Equal("lazy-audio-2", File.ReadAllText(Path.Combine(destDir, "LazyArtist", "LazyAlbum", "02_Lazy.flac")));
+        }
+        finally
+        {
+            if (Directory.Exists(tempRoot))
+            {
+                Directory.Delete(tempRoot, recursive: true);
+            }
+        }
+    }
+
+    /// <summary>
+    /// アルバム展開時のオンデマンド読み込みで GetFiles() が失敗した場合、エラーダイアログが表示され
+    /// IsTracksLoaded が false のまま維持され、再展開によりリトライ成功することを検証します。
+    /// </summary>
+    [Fact]
+    public async Task LoadAlbumsAsync_展開時GetFiles失敗時にエラー通知され再展開でリトライ成功すること()
+    {
+        // Arrange
+        bool shouldFail = true;
+        var fakeMtp = new FakeImportMtpClient();
+        fakeMtp.Connect();
+        fakeMtp.OnGetDirectories = path => path switch
+        {
+            @"\Music" => new[] { @"\Music\ArtistR" },
+            @"\Music\ArtistR" => new[] { @"\Music\ArtistR\RetryAlbum" },
+            _ => Array.Empty<string>()
+        };
+        fakeMtp.OnGetFiles = path =>
+        {
+            if (shouldFail)
+            {
+                throw new IOException("MTP transient error");
+            }
+
+            return new[] { @"\Music\ArtistR\RetryAlbum\01_Recovered.mp3" };
+        };
+
+        var dialogService = new FakeDialogService();
+        var device = new MainViewModel.DeviceViewModel
+        {
+            Name = "Fake MTP",
+            Type = MainViewModel.DeviceType.MTP,
+            RootPath = @"\"
+        };
+
+        using var sut = CreateSut(
+            device,
+            @"\Music",
+            new List<Album>(),
+            resolveMtpClient: _ => fakeMtp,
+            dialogService: dialogService);
+        await sut.InitialLoadTask;
+
+        var albumVm = Assert.Single(sut.DeviceAlbums);
+
+        // Act 1: 初回展開で失敗
+        albumVm.IsExpanded = true;
+        Assert.NotNull(albumVm.ActiveTrackLoadTask);
+        await albumVm.ActiveTrackLoadTask!;
+
+        // Assert 1: エラー通知され、未読み込み状態が維持される（0 tracks 確定しない）
+        Assert.False(albumVm.IsTracksLoaded);
+        Assert.False(albumVm.IsTracksLoading);
+        Assert.Empty(albumVm.Tracks);
+        var errorCall = Assert.Single(dialogService.Calls);
+        Assert.Equal(nameof(IDialogService.ShowError), errorCall.MethodName);
+
+        // Act 2: 復旧後に閉じて再展開してリトライ
+        shouldFail = false;
+        albumVm.IsExpanded = false;
+        albumVm.IsExpanded = true;
+        Assert.NotNull(albumVm.ActiveTrackLoadTask);
+        await albumVm.ActiveTrackLoadTask!;
+
+        // Assert 2: 正常に読み込まれる
+        Assert.True(albumVm.IsTracksLoaded);
+        var track = Assert.Single(albumVm.Tracks);
+        Assert.Equal("01_Recovered.mp3", track.Title);
+    }
+
+    /// <summary>
+    /// クライアント一時未解決（client == null による同期完了経路）で展開読み込みが終了した場合でも
+    /// 進行中タスク辞書に完了済みタスクが残留せず、復旧後の再展開で正常読み込みできることを検証します。
+    /// </summary>
+    [Fact]
+    public async Task EnsureAlbumTracksLoadedAsync_クライアント解決失敗で同期終了しても再読込不能にならず復旧後に取得できること()
+    {
+        // Arrange
+        bool returnNullClient = false;
+        var fakeMtp = new FakeImportMtpClient();
+        fakeMtp.Connect();
+        fakeMtp.OnGetDirectories = path => path switch
+        {
+            @"\Music" => new[] { @"\Music\ArtistN" },
+            @"\Music\ArtistN" => new[] { @"\Music\ArtistN\NullClientAlbum" },
+            _ => Array.Empty<string>()
+        };
+        fakeMtp.OnGetFiles = _ => new[] { @"\Music\ArtistN\NullClientAlbum\01_Back.mp3" };
+
+        var device = new MainViewModel.DeviceViewModel
+        {
+            Name = "Fake MTP",
+            Type = MainViewModel.DeviceType.MTP,
+            RootPath = @"\"
+        };
+
+        using var sut = CreateSut(
+            device,
+            @"\Music",
+            new List<Album>(),
+            resolveMtpClient: _ => returnNullClient ? null : fakeMtp);
+        await sut.InitialLoadTask;
+
+        var albumVm = Assert.Single(sut.DeviceAlbums);
+
+        // Act 1: クライアント一時解決失敗（同期完了経路）
+        returnNullClient = true;
+        await sut.EnsureAlbumTracksLoadedAsync(albumVm);
+
+        // Assert 1: 未読み込みのまま維持される
+        Assert.False(albumVm.IsTracksLoaded);
+        Assert.False(albumVm.IsTracksLoading);
+
+        // Act 2: クライアント復旧後に再度読み込み要求（辞書に残留していなければ再実行される）
+        returnNullClient = false;
+        await sut.EnsureAlbumTracksLoadedAsync(albumVm);
+
+        // Assert 2: 正常に楽曲が取得される
+        Assert.True(albumVm.IsTracksLoaded);
+        var track = Assert.Single(albumVm.Tracks);
+        Assert.Equal("01_Back.mp3", track.Title);
     }
 }
