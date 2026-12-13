@@ -1,8 +1,10 @@
 using System;
+using System.Collections.Generic;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
+using AudioEffector.Application.Common;
 using AudioEffector.Presentation.Settings;
 
 namespace AudioEffector.Presentation.Views;
@@ -331,5 +333,121 @@ public static class ShortcutKeyHelper
 
         // 修飾キーなし、または Shift のみの入力は通常の文字入力・Space・矢印移動を妨げないようスキップする
         return modifiers == ModifierKeys.None || modifiers == ModifierKeys.Shift;
+    }
+
+    /// <summary>
+    /// WPF の <see cref="Key"/> を Win32 仮想キーコードへ変換します
+    /// </summary>
+    /// <param name="key">変換対象のキー</param>
+    /// <returns>Win32 仮想キーコード（未割り当てや変換不可時は 0）</returns>
+    public static uint ToVirtualKeyCode(Key key)
+    {
+        if (key == Key.None)
+        {
+            return 0;
+        }
+
+        int virtualKey = KeyInterop.VirtualKeyFromKey(key);
+        return virtualKey > 0 ? (uint)virtualKey : 0;
+    }
+
+    /// <summary>
+    /// <see cref="ShortcutModifiers"/> をグローバルホットキー用の <see cref="GlobalHotkeyModifiers"/> へ変換します
+    /// </summary>
+    /// <param name="modifiers">変換元の修飾キーフラグ</param>
+    /// <returns>対応する <see cref="GlobalHotkeyModifiers"/></returns>
+    public static GlobalHotkeyModifiers ToGlobalHotkeyModifiers(ShortcutModifiers modifiers)
+    {
+        return (GlobalHotkeyModifiers)(int)(modifiers & ValidModifiersMask);
+    }
+
+    /// <summary>
+    /// WPF の <see cref="ModifierKeys"/> をグローバルホットキー用の <see cref="GlobalHotkeyModifiers"/> へ変換します
+    /// </summary>
+    /// <param name="modifiers">変換元の修飾キー</param>
+    /// <returns>対応する <see cref="GlobalHotkeyModifiers"/></returns>
+    public static GlobalHotkeyModifiers ToGlobalHotkeyModifiers(ModifierKeys modifiers)
+    {
+        return ToGlobalHotkeyModifiers(FromWpfModifiers(modifiers));
+    }
+
+    /// <summary>
+    /// <see cref="UiSettings"/> の 7 操作ショートカット設定からグローバルホットキー登録要求一覧を構築します
+    /// </summary>
+    /// <param name="settings">UI 設定（null 時は空一覧）</param>
+    /// <returns>グローバルホットキー登録要求一覧</returns>
+    public static IReadOnlyList<GlobalHotkeyRegistrationRequest> BuildGlobalHotkeyRequests(UiSettings? settings)
+    {
+        if (settings == null)
+        {
+            return Array.Empty<GlobalHotkeyRegistrationRequest>();
+        }
+
+        return new[]
+        {
+            CreateGlobalHotkeyRequest(GlobalHotkeyAction.PlayPause, "再生 / 一時停止", settings.PlayPauseShortcut, allowRepeat: false),
+            CreateGlobalHotkeyRequest(GlobalHotkeyAction.Stop, "停止", settings.StopShortcut, allowRepeat: false),
+            CreateGlobalHotkeyRequest(GlobalHotkeyAction.Next, "次の曲へ", settings.NextShortcut, allowRepeat: false),
+            CreateGlobalHotkeyRequest(GlobalHotkeyAction.Previous, "前の曲へ", settings.PreviousShortcut, allowRepeat: false),
+            CreateGlobalHotkeyRequest(GlobalHotkeyAction.Mute, "ミュート切り替え", settings.MuteShortcut, allowRepeat: false),
+            CreateGlobalHotkeyRequest(GlobalHotkeyAction.VolumeUp, "音量を上げる", settings.VolumeUpShortcut, allowRepeat: true),
+            CreateGlobalHotkeyRequest(GlobalHotkeyAction.VolumeDown, "音量を下げる", settings.VolumeDownShortcut, allowRepeat: true),
+        };
+    }
+
+    /// <summary>
+    /// グローバルホットキー操作種別に対応するコマンドを実行します
+    /// </summary>
+    /// <param name="action">発火したグローバルホットキー操作種別</param>
+    /// <param name="target">コマンド実行先</param>
+    /// <returns>コマンドを実行した場合は <see langword="true"/></returns>
+    public static bool TryExecuteGlobalHotkeyAction(GlobalHotkeyAction action, IShortcutCommandTarget? target)
+    {
+        if (target == null)
+        {
+            return false;
+        }
+
+        ICommand? command = action switch
+        {
+            GlobalHotkeyAction.PlayPause => target.TogglePlayPauseCommand,
+            GlobalHotkeyAction.Stop => target.StopCommand,
+            GlobalHotkeyAction.Next => target.NextCommand,
+            GlobalHotkeyAction.Previous => target.PreviousCommand,
+            GlobalHotkeyAction.Mute => target.ToggleMuteCommand,
+            GlobalHotkeyAction.VolumeUp => target.IncreaseVolumeCommand,
+            GlobalHotkeyAction.VolumeDown => target.DecreaseVolumeCommand,
+            _ => null
+        };
+
+        if (command == null || !command.CanExecute(null))
+        {
+            return false;
+        }
+
+        command.Execute(null);
+        return true;
+    }
+
+    private static GlobalHotkeyRegistrationRequest CreateGlobalHotkeyRequest(
+        GlobalHotkeyAction action,
+        string displayName,
+        ShortcutKeyConfig? config,
+        bool allowRepeat)
+    {
+        Key key = config != null ? ToWpfKey(config.Key) : Key.None;
+        uint virtualKey = ToVirtualKeyCode(key);
+        GlobalHotkeyModifiers modifiers = config != null
+            ? ToGlobalHotkeyModifiers(config.Modifiers)
+            : GlobalHotkeyModifiers.None;
+
+        return new GlobalHotkeyRegistrationRequest(
+            action,
+            displayName,
+            FormatShortcutText(config),
+            virtualKey,
+            modifiers,
+            IsMediaKey(key),
+            allowRepeat);
     }
 }
