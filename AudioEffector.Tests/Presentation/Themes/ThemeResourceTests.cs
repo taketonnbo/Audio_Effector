@@ -7,6 +7,7 @@ using System.Windows;
 using System.Windows.Media;
 using System.Xml;
 using System.Xml.Linq;
+using AudioEffector.Tests.Presentation.Helpers;
 using Xunit;
 
 namespace AudioEffector.Tests.Presentation.Themes;
@@ -3207,6 +3208,436 @@ public class ThemeResourceTests
 
             comboItem.IsSelected = true;
             Assert.Equal(expectedSelectedOverlay, Assert.IsType<SolidColorBrush>(comboOverlay.Background).Color);
+        });
+    }
+
+    /// <summary>
+    /// 個別ホバー・選択スタイル統一対象の各 View（Library / Artists / Lyrics / PlayQueue / Sidebar / Breadcrumb / Spectrum / MainWindow / Equalizer / MiniPlayer）が
+    /// StateOverlay 構造・状態オーバーレイトークン・角丸整合・例外維持（計器固定色・非ホバー用途・不透明サーフェス）を満たし、
+    /// 不透明ホバー上書きへの逆戻りおよび高負荷エフェクトの追加がないことを検証します（Issue #830）。
+    /// </summary>
+    [Fact]
+    public void Views_個別状態オーバーレイ導入対象_StateOverlay構造と例外維持および逆戻り防止を満たすこと()
+    {
+        // Arrange
+        string rootDir = FindWorkspaceRoot();
+        string viewsDir = Path.Combine(rootDir, "AudioEffector", "Presentation", "Views");
+        string themesDir = Path.Combine(rootDir, "AudioEffector", "Presentation", "Themes");
+
+        static XDocument LoadDoc(string path) => XDocument.Parse(File.ReadAllText(path));
+        static bool HasHeavyEffect(XElement element) => element.Descendants().Any(e =>
+            string.Equals(e.Name.LocalName, "DropShadowEffect", StringComparison.Ordinal) ||
+            string.Equals(e.Name.LocalName, "BlurEffect", StringComparison.Ordinal) ||
+            e.Name.LocalName.EndsWith("ShaderEffect", StringComparison.Ordinal));
+        static bool HasStateOverlaySetter(XElement scope, string expectedBrush) => scope.Descendants().Any(e =>
+            e.Name.LocalName == "Setter" &&
+            string.Equals(e.Attribute("TargetName")?.Value, "StateOverlay", StringComparison.Ordinal) &&
+            string.Equals(e.Attribute("Property")?.Value, "Background", StringComparison.Ordinal) &&
+            string.Equals(e.Attribute("Value")?.Value, $"{{DynamicResource {expectedBrush}}}", StringComparison.Ordinal));
+
+        // Act
+        var sut = new Dictionary<string, XDocument>(StringComparer.Ordinal)
+        {
+            ["LibraryView"] = LoadDoc(Path.Combine(viewsDir, "LibraryView.xaml")),
+            ["ArtistsView"] = LoadDoc(Path.Combine(viewsDir, "ArtistsView.xaml")),
+            ["LyricsView"] = LoadDoc(Path.Combine(viewsDir, "LyricsView.xaml")),
+            ["PlayQueueSidePanel"] = LoadDoc(Path.Combine(viewsDir, "PlayQueueSidePanel.xaml")),
+            ["SidebarControl"] = LoadDoc(Path.Combine(viewsDir, "SidebarControl.xaml")),
+            ["BreadcrumbBarView"] = LoadDoc(Path.Combine(viewsDir, "BreadcrumbBarView.xaml")),
+            ["SpectrumAnalyzerDrawerView"] = LoadDoc(Path.Combine(viewsDir, "SpectrumAnalyzerDrawerView.xaml")),
+            ["MainWindow"] = LoadDoc(Path.Combine(viewsDir, "MainWindow.xaml")),
+            ["EqualizerView"] = LoadDoc(Path.Combine(viewsDir, "EqualizerView.xaml")),
+            ["MiniPlayerWindow"] = LoadDoc(Path.Combine(viewsDir, "MiniPlayerWindow.xaml")),
+            ["StatusBarView"] = LoadDoc(Path.Combine(viewsDir, "StatusBarView.xaml")),
+            ["TitleBarResources"] = LoadDoc(Path.Combine(themesDir, "TitleBarResources.xaml"))
+        };
+        XDocument libraryDoc = sut["LibraryView"];
+        XDocument artistsDoc = sut["ArtistsView"];
+        XDocument lyricsDoc = sut["LyricsView"];
+        XDocument playQueueDoc = sut["PlayQueueSidePanel"];
+        XDocument sidebarDoc = sut["SidebarControl"];
+        XDocument breadcrumbDoc = sut["BreadcrumbBarView"];
+        XDocument spectrumDoc = sut["SpectrumAnalyzerDrawerView"];
+        XDocument mainWindowDoc = sut["MainWindow"];
+        XDocument equalizerDoc = sut["EqualizerView"];
+        XDocument miniPlayerDoc = sut["MiniPlayerWindow"];
+        XDocument statusBarDoc = sut["StatusBarView"];
+        XDocument titleBarResDoc = sut["TitleBarResources"];
+
+        // Assert 1: LibraryView.xaml (ListTrackRowBorderStyle)
+        XElement listTrackRowStyle = libraryDoc.Descendants().Single(e =>
+            e.Name.LocalName == "Style" &&
+            string.Equals(e.Attribute(XamlNamespace + "Key")?.Value, "ListTrackRowBorderStyle", StringComparison.Ordinal));
+        Assert.DoesNotContain("ControlBackgroundHighlightBrush", listTrackRowStyle.ToString(), StringComparison.Ordinal);
+        Assert.Contains("{DynamicResource StateHoverOverlayBrush}", listTrackRowStyle.ToString(), StringComparison.Ordinal);
+        Assert.False(HasHeavyEffect(listTrackRowStyle));
+
+        // Assert 2: ArtistsView.xaml (AlbumCard)
+        XElement albumCardBorder = artistsDoc.Descendants().Single(e =>
+            e.Name.LocalName == "Border" &&
+            string.Equals(e.Attribute(XamlNamespace + "Name")?.Value, "AlbumCard", StringComparison.Ordinal));
+        XElement albumCardTemplate = albumCardBorder.Ancestors().First(e => e.Name.LocalName == "ControlTemplate");
+        Assert.Null(albumCardBorder.Attribute("Padding"));
+        Assert.Equal("6", albumCardBorder.Attribute("CornerRadius")?.Value);
+        XElement albumCardOverlay = albumCardBorder.Descendants().Single(e =>
+            e.Name.LocalName == "Border" &&
+            string.Equals(e.Attribute(XamlNamespace + "Name")?.Value, "StateOverlay", StringComparison.Ordinal));
+        Assert.Equal("5", albumCardOverlay.Attribute("CornerRadius")?.Value);
+        Assert.Equal("False", albumCardOverlay.Attribute("IsHitTestVisible")?.Value);
+        Assert.True(HasStateOverlaySetter(albumCardTemplate, "StateHoverOverlayBrush"));
+        Assert.True(HasStateOverlaySetter(albumCardTemplate, "StatePressedOverlayBrush"));
+        Assert.Contains("{DynamicResource NeonCyanBrush}", albumCardTemplate.ToString(), StringComparison.Ordinal);
+        Assert.DoesNotContain("ControlBackgroundHighlightBrush", artistsDoc.ToString(), StringComparison.Ordinal);
+        Assert.False(HasHeavyEffect(albumCardTemplate));
+
+        // Assert 3: LyricsView.xaml (LyricRowBorder)
+        XElement lyricRowBorder = lyricsDoc.Descendants().Single(e =>
+            e.Name.LocalName == "Border" &&
+            string.Equals(e.Attribute(XamlNamespace + "Name")?.Value, "LyricRowBorder", StringComparison.Ordinal));
+        XElement lyricOverlay = lyricRowBorder.Descendants().Single(e =>
+            e.Name.LocalName == "Border" &&
+            string.Equals(e.Attribute(XamlNamespace + "Name")?.Value, "StateOverlay", StringComparison.Ordinal));
+        Assert.Equal("4", lyricOverlay.Attribute("CornerRadius")?.Value);
+        Assert.Equal("False", lyricOverlay.Attribute("IsHitTestVisible")?.Value);
+        Assert.Contains("{DynamicResource StateHoverOverlayBrush}", lyricOverlay.ToString(), StringComparison.Ordinal);
+        Assert.Contains("{DynamicResource StateSelectedOverlayBrush}", lyricOverlay.ToString(), StringComparison.Ordinal);
+        Assert.DoesNotContain("ControlBackgroundHighlightBrush", lyricsDoc.ToString(), StringComparison.Ordinal);
+        Assert.False(HasHeavyEffect(lyricRowBorder));
+
+        // Assert 4: PlayQueueSidePanel.xaml (ItemBorder / HistoryItemBorder / IconButtonStyle 統一)
+        XElement queueItemBorder = playQueueDoc.Descendants().Single(e =>
+            e.Name.LocalName == "Border" &&
+            string.Equals(e.Attribute(XamlNamespace + "Name")?.Value, "ItemBorder", StringComparison.Ordinal));
+        XElement historyItemBorder = playQueueDoc.Descendants().Single(e =>
+            e.Name.LocalName == "Border" &&
+            string.Equals(e.Attribute(XamlNamespace + "Name")?.Value, "HistoryItemBorder", StringComparison.Ordinal));
+        foreach (XElement rowBorder in new[] { queueItemBorder, historyItemBorder })
+        {
+            Assert.Null(rowBorder.Attribute("Padding"));
+            XElement overlay = rowBorder.Descendants().Single(e =>
+                e.Name.LocalName == "Border" &&
+                string.Equals(e.Attribute(XamlNamespace + "Name")?.Value, "StateOverlay", StringComparison.Ordinal));
+            Assert.Equal("6", overlay.Attribute("CornerRadius")?.Value);
+            Assert.Equal("False", overlay.Attribute("IsHitTestVisible")?.Value);
+            XElement dataTemplate = rowBorder.Ancestors().First(e => e.Name.LocalName == "DataTemplate");
+            Assert.True(HasStateOverlaySetter(dataTemplate, "StateHoverOverlayBrush"));
+            Assert.False(HasHeavyEffect(dataTemplate));
+        }
+        int iconButtonCount = playQueueDoc.Descendants().Count(e =>
+            e.Name.LocalName == "Button" &&
+            string.Equals(e.Attribute("Style")?.Value, "{DynamicResource IconButtonStyle}", StringComparison.Ordinal));
+        Assert.True(iconButtonCount >= 4, $"PlayQueueSidePanel.xaml の IconButtonStyle 参照数が不足しています: {iconButtonCount}");
+        Assert.Contains(playQueueDoc.Descendants(), e =>
+            e.Name.LocalName == "Button" &&
+            string.Equals(e.Attribute("Tag")?.Value, "NoDrag", StringComparison.Ordinal) &&
+            string.Equals(e.Attribute("Style")?.Value, "{DynamicResource IconButtonStyle}", StringComparison.Ordinal));
+        Assert.DoesNotContain("ControlBackgroundHighlightBrush", playQueueDoc.ToString(), StringComparison.Ordinal);
+
+        // Assert 5: SidebarControl.xaml (SidebarRadioButtonStyle / SidebarButtonStyle, ベース背景不透明維持)
+        XElement sidebarRadioStyle = sidebarDoc.Descendants().Single(e =>
+            e.Name.LocalName == "Style" &&
+            string.Equals(e.Attribute(XamlNamespace + "Key")?.Value, "SidebarRadioButtonStyle", StringComparison.Ordinal));
+        XElement sidebarButtonStyle = sidebarDoc.Descendants().Single(e =>
+            e.Name.LocalName == "Style" &&
+            string.Equals(e.Attribute(XamlNamespace + "Key")?.Value, "SidebarButtonStyle", StringComparison.Ordinal));
+        Assert.True(HasStateOverlaySetter(sidebarRadioStyle, "StateHoverOverlayBrush"));
+        Assert.True(HasStateOverlaySetter(sidebarRadioStyle, "StateSelectedOverlayBrush"));
+        Assert.True(HasStateOverlaySetter(sidebarRadioStyle, "StatePressedOverlayBrush"));
+        Assert.Contains(sidebarRadioStyle.Descendants(), e =>
+            e.Name.LocalName == "Border" &&
+            string.Equals(e.Attribute(XamlNamespace + "Name")?.Value, "AccentLine", StringComparison.Ordinal) &&
+            string.Equals(e.Attribute("Width")?.Value, "4", StringComparison.Ordinal));
+        Assert.True(HasStateOverlaySetter(sidebarButtonStyle, "StateHoverOverlayBrush"));
+        Assert.True(HasStateOverlaySetter(sidebarButtonStyle, "StatePressedOverlayBrush"));
+        Assert.DoesNotContain("ControlBackgroundHighlightBrush", sidebarDoc.ToString(), StringComparison.Ordinal);
+        Assert.False(HasHeavyEffect(sidebarRadioStyle));
+        Assert.False(HasHeavyEffect(sidebarButtonStyle));
+
+        // Assert 6: BreadcrumbBarView.xaml (BreadcrumbSegmentButtonStyle / BreadcrumbChevronButtonStyle)
+        foreach (string key in new[] { "BreadcrumbSegmentButtonStyle", "BreadcrumbChevronButtonStyle" })
+        {
+            XElement style = breadcrumbDoc.Descendants().Single(e =>
+                e.Name.LocalName == "Style" &&
+                string.Equals(e.Attribute(XamlNamespace + "Key")?.Value, key, StringComparison.Ordinal));
+            XElement overlay = style.Descendants().Single(e =>
+                e.Name.LocalName == "Border" &&
+                string.Equals(e.Attribute(XamlNamespace + "Name")?.Value, "StateOverlay", StringComparison.Ordinal));
+            Assert.Equal("4", overlay.Attribute("CornerRadius")?.Value);
+            Assert.Equal("False", overlay.Attribute("IsHitTestVisible")?.Value);
+            Assert.True(HasStateOverlaySetter(style, "StateHoverOverlayBrush"));
+            Assert.True(HasStateOverlaySetter(style, "StatePressedOverlayBrush"));
+            Assert.True(HasStateOverlaySetter(style, "TitleBarActiveIndicatorBrush"));
+            Assert.False(HasHeavyEffect(style));
+        }
+        Assert.DoesNotContain("ControlBackgroundHighlightBrush", breadcrumbDoc.ToString(), StringComparison.Ordinal);
+
+        // Assert 7: SpectrumAnalyzerDrawerView.xaml (ModeChip / OptionChip / Toggle / Clip + 計器固定トークン例外維持)
+        Assert.DoesNotContain("ControlBackgroundHighlightBrush", spectrumDoc.ToString(), StringComparison.Ordinal);
+        foreach (string key in new[] { "ModeChipButtonStyle", "OptionChipToggleStyle" })
+        {
+            XElement style = spectrumDoc.Descendants().Single(e =>
+                e.Name.LocalName == "Style" &&
+                string.Equals(e.Attribute(XamlNamespace + "Key")?.Value, key, StringComparison.Ordinal));
+            XElement overlay = style.Descendants().Single(e =>
+                e.Name.LocalName == "Border" &&
+                string.Equals(e.Attribute(XamlNamespace + "Name")?.Value, "StateOverlay", StringComparison.Ordinal));
+            Assert.Equal("2", overlay.Attribute("CornerRadius")?.Value);
+            Assert.Equal("False", overlay.Attribute("IsHitTestVisible")?.Value);
+            Assert.True(HasStateOverlaySetter(style, "StateHoverOverlayBrush"));
+            Assert.True(HasStateOverlaySetter(style, "StateSelectedOverlayBrush"));
+            Assert.True(HasStateOverlaySetter(style, "StatePressedOverlayBrush"));
+            Assert.False(HasHeavyEffect(style));
+        }
+        XElement clipBorder = spectrumDoc.Descendants().Single(e =>
+            e.Name.LocalName == "Border" &&
+            string.Equals(e.Attribute(XamlNamespace + "Name")?.Value, "ClipBorder", StringComparison.Ordinal));
+        XElement clipTemplate = clipBorder.Ancestors().First(e => e.Name.LocalName == "ControlTemplate");
+        XElement clipOverlay = clipBorder.Descendants().Single(e =>
+            e.Name.LocalName == "Border" &&
+            string.Equals(e.Attribute(XamlNamespace + "Name")?.Value, "StateOverlay", StringComparison.Ordinal));
+        Assert.Equal("2", clipOverlay.Attribute("CornerRadius")?.Value);
+        Assert.Equal("False", clipOverlay.Attribute("IsHitTestVisible")?.Value);
+        Assert.True(HasStateOverlaySetter(clipTemplate, "StateHoverOverlayBrush"));
+        Assert.Contains("{DynamicResource SpectrumClipBackgroundBrush}", clipTemplate.ToString(), StringComparison.Ordinal);
+        Assert.Contains("{DynamicResource SpectrumClipBorderBrush}", clipTemplate.ToString(), StringComparison.Ordinal);
+        Assert.Contains("{DynamicResource SpectrumClipHoverBackgroundBrush}", clipTemplate.ToString(), StringComparison.Ordinal);
+        Assert.Contains("{DynamicResource SpectrumBadgeForegroundBrush}", clipTemplate.ToString(), StringComparison.Ordinal);
+        Assert.False(HasHeavyEffect(clipTemplate));
+
+        // Assert 8: MainWindow.xaml (右パネル開閉トグル / ZenModeExitButton / ToastCloseButton + TrackBackground 例外維持)
+        XElement rightPanelToggle = mainWindowDoc.Descendants().Single(e =>
+            e.Name.LocalName == "ToggleButton" &&
+            string.Equals(e.Attribute("IsChecked")?.Value, "{Binding IsRightPanelOpen}", StringComparison.Ordinal));
+        XElement rightPanelOverlay = rightPanelToggle.Descendants().Single(e =>
+            e.Name.LocalName == "Border" &&
+            string.Equals(e.Attribute(XamlNamespace + "Name")?.Value, "StateOverlay", StringComparison.Ordinal));
+        Assert.Equal("7", rightPanelOverlay.Attribute("CornerRadius")?.Value);
+        Assert.Equal("False", rightPanelOverlay.Attribute("IsHitTestVisible")?.Value);
+        Assert.True(HasStateOverlaySetter(rightPanelToggle, "StateHoverOverlayBrush"));
+        Assert.True(HasStateOverlaySetter(rightPanelToggle, "StatePressedOverlayBrush"));
+        Assert.DoesNotContain("ControlBackgroundHighlightBrush", rightPanelToggle.ToString(), StringComparison.Ordinal);
+        Assert.False(HasHeavyEffect(rightPanelToggle));
+
+        XElement zenExitButton = mainWindowDoc.Descendants().Single(e =>
+            e.Name.LocalName == "Button" &&
+            string.Equals(e.Attribute(XamlNamespace + "Name")?.Value, "ZenModeExitButton", StringComparison.Ordinal));
+        XElement zenOverlay = zenExitButton.Descendants().Single(e =>
+            e.Name.LocalName == "Border" &&
+            string.Equals(e.Attribute(XamlNamespace + "Name")?.Value, "StateOverlay", StringComparison.Ordinal));
+        Assert.Equal("13", zenOverlay.Attribute("CornerRadius")?.Value);
+        Assert.Equal("False", zenOverlay.Attribute("IsHitTestVisible")?.Value);
+        Assert.True(HasStateOverlaySetter(zenExitButton, "StateHoverOverlayBrush"));
+        Assert.True(HasStateOverlaySetter(zenExitButton, "StatePressedOverlayBrush"));
+        Assert.DoesNotContain("TitleBarDropdownItemHoverBrush", zenExitButton.ToString(), StringComparison.Ordinal);
+        Assert.DoesNotContain("TitleBarButtonPressedBrush", zenExitButton.ToString(), StringComparison.Ordinal);
+        List<string?> zenTriggerProps = zenExitButton.Descendants()
+            .Single(e => e.Name.LocalName == "Style.Triggers")
+            .Elements()
+            .Where(t => t.Name.LocalName == "Trigger")
+            .Select(t => t.Attribute("Property")?.Value)
+            .ToList();
+        Assert.True(
+            zenTriggerProps.IndexOf("IsKeyboardFocused") >= 0 &&
+            zenTriggerProps.IndexOf("IsPressed") > zenTriggerProps.IndexOf("IsKeyboardFocused"),
+            "ZenModeExitButton の Style.Triggers で IsPressed は IsKeyboardFocused より後ろに配置してください。");
+        Assert.False(HasHeavyEffect(zenExitButton));
+
+        XElement toastCloseButton = mainWindowDoc.Descendants().Single(e =>
+            e.Name.LocalName == "Button" &&
+            string.Equals(e.Attribute(XamlNamespace + "Name")?.Value, "ToastCloseButton", StringComparison.Ordinal));
+        Assert.True(HasStateOverlaySetter(toastCloseButton, "StateHoverOverlayBrush"));
+        Assert.True(HasStateOverlaySetter(toastCloseButton, "StatePressedOverlayBrush"));
+        Assert.DoesNotContain("ControlBackgroundHighlightBrush", toastCloseButton.ToString(), StringComparison.Ordinal);
+        Assert.False(HasHeavyEffect(toastCloseButton));
+
+        // MainWindow.xaml 例外維持: TrackBackground の非ホバー ControlBackgroundHighlightBrush
+        XElement trackBackground = mainWindowDoc.Descendants().Single(e =>
+            e.Name.LocalName == "Border" &&
+            string.Equals(e.Attribute(XamlNamespace + "Name")?.Value, "TrackBackground", StringComparison.Ordinal));
+        Assert.Equal("{DynamicResource ControlBackgroundHighlightBrush}", trackBackground.Attribute("Background")?.Value);
+
+        // Assert 9: EqualizerView.xaml (EqBypassToggleButtonStyle: 非選択ホバー StateOverlay + ON 強調維持)
+        XElement eqBypassStyle = equalizerDoc.Descendants().Single(e =>
+            e.Name.LocalName == "Style" &&
+            string.Equals(e.Attribute(XamlNamespace + "Key")?.Value, "EqBypassToggleButtonStyle", StringComparison.Ordinal));
+        XElement eqOverlay = eqBypassStyle.Descendants().Single(e =>
+            e.Name.LocalName == "Border" &&
+            string.Equals(e.Attribute(XamlNamespace + "Name")?.Value, "StateOverlay", StringComparison.Ordinal));
+        Assert.Equal("3", eqOverlay.Attribute("CornerRadius")?.Value);
+        Assert.Equal("False", eqOverlay.Attribute("IsHitTestVisible")?.Value);
+        Assert.True(HasStateOverlaySetter(eqBypassStyle, "StateHoverOverlayBrush"));
+        Assert.True(HasStateOverlaySetter(eqBypassStyle, "StatePressedOverlayBrush"));
+        Assert.Contains("{DynamicResource DarkNeonCyanBrush}", eqBypassStyle.ToString(), StringComparison.Ordinal);
+        Assert.Contains("{DynamicResource InverseTextForegroundBrush}", eqBypassStyle.ToString(), StringComparison.Ordinal);
+        Assert.DoesNotContain("ControlBackgroundHighlightBrush", equalizerDoc.ToString(), StringComparison.Ordinal);
+        Assert.False(HasHeavyEffect(eqBypassStyle));
+
+        // Assert 10: MiniPlayerWindow.xaml (IconButtonStyle / QueueActionButtonStyle / QueueItemBorder + 不透明外枠・プレースホルダ維持)
+        foreach (var (key, expectedRadius) in new[] { ("IconButtonStyle", "15"), ("QueueActionButtonStyle", "4") })
+        {
+            XElement style = miniPlayerDoc.Descendants().Single(e =>
+                e.Name.LocalName == "Style" &&
+                string.Equals(e.Attribute(XamlNamespace + "Key")?.Value, key, StringComparison.Ordinal));
+            XElement overlay = style.Descendants().Single(e =>
+                e.Name.LocalName == "Border" &&
+                string.Equals(e.Attribute(XamlNamespace + "Name")?.Value, "StateOverlay", StringComparison.Ordinal));
+            Assert.Equal(expectedRadius, overlay.Attribute("CornerRadius")?.Value);
+            Assert.Equal("False", overlay.Attribute("IsHitTestVisible")?.Value);
+            Assert.True(HasStateOverlaySetter(style, "StateHoverOverlayBrush"));
+            Assert.True(HasStateOverlaySetter(style, "StatePressedOverlayBrush"));
+            Assert.DoesNotContain("ControlBackgroundHighlightBrush", style.ToString(), StringComparison.Ordinal);
+            Assert.False(HasHeavyEffect(style));
+        }
+        XElement miniQueueItemBorder = miniPlayerDoc.Descendants().Single(e =>
+            e.Name.LocalName == "Border" &&
+            string.Equals(e.Attribute(XamlNamespace + "Name")?.Value, "QueueItemBorder", StringComparison.Ordinal));
+        XElement miniQueueTemplate = miniQueueItemBorder.Ancestors().First(e => e.Name.LocalName == "DataTemplate");
+        Assert.Null(miniQueueItemBorder.Attribute("Padding"));
+        Assert.True(HasStateOverlaySetter(miniQueueTemplate, "StateHoverOverlayBrush"));
+        Assert.False(HasHeavyEffect(miniQueueTemplate));
+
+        // Assert 11: 不透明維持サーフェス境界（StatusBarView / TitleBarResources）のベース背景不透明性が損なわれていないこと
+        XElement statusBarRoot = statusBarDoc.Descendants().Single(e =>
+            e.Name.LocalName == "Border" &&
+            string.Equals(e.Attribute(XamlNamespace + "Name")?.Value, "StatusBarRootBorder", StringComparison.Ordinal));
+        Assert.Equal("{DynamicResource StatusBarBackgroundBrush}", statusBarRoot.Attribute("Background")?.Value);
+        Assert.DoesNotContain("SurfacePanel", statusBarDoc.ToString(), StringComparison.Ordinal);
+        Assert.DoesNotContain("SurfacePanel", titleBarResDoc.ToString(), StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// DarkTheme / LightTheme 両テーマで個別状態オーバーレイ導入対象の各 View スタイル
+    /// （SidebarControl / EqualizerView / SpectrumAnalyzerDrawerView / BreadcrumbBarView / MiniPlayerWindow）を実 WPF テンプレート適用し、
+    /// StateOverlay の解決・非ヒットテスト属性・選択状態遷移（および EqBypassToggleButtonStyle の ON 強調維持）が成立することを検証します（Issue #830）。
+    /// </summary>
+    [Theory]
+    [InlineData("DarkTheme.xaml")]
+    [InlineData("LightTheme.xaml")]
+    public void Views_個別状態オーバーレイ実WPFテンプレート適用時_両テーマでStateOverlay解決と選択切替が成立すること(string themeFileName)
+    {
+        WpfStaTestHelper.RunInStaThread(() =>
+        {
+            // Arrange
+            using var converterScope = WpfStaTestHelper.EnsureAppConverterResources();
+            var themeDict = WpfStaTestHelper.CreateThemeDictionary(themeFileName);
+            var expectedSelectedOverlay = Assert.IsType<SolidColorBrush>(themeDict["StateSelectedOverlayBrush"]).Color;
+            var expectedDarkNeonCyan = Assert.IsType<SolidColorBrush>(themeDict["DarkNeonCyanBrush"]).Color;
+            var expectedControlBg = Assert.IsType<SolidColorBrush>(themeDict["ControlBackgroundBrush"]).Color;
+
+            // Act & Assert 1: SidebarControl の SidebarRadioButtonStyle / SidebarButtonStyle
+            var sidebar = new AudioEffector.Presentation.Views.SidebarControl();
+            sidebar.Resources.MergedDictionaries.Add(themeDict);
+            var sidebarRadio = new System.Windows.Controls.RadioButton
+            {
+                Resources = sidebar.Resources,
+                Style = Assert.IsType<Style>(sidebar.Resources["SidebarRadioButtonStyle"]),
+                IsChecked = false
+            };
+            Assert.True(sidebarRadio.ApplyTemplate());
+            var sidebarRadioOverlay = Assert.IsType<System.Windows.Controls.Border>(sidebarRadio.Template.FindName("StateOverlay", sidebarRadio));
+            var accentLine = Assert.IsType<System.Windows.Controls.Border>(sidebarRadio.Template.FindName("AccentLine", sidebarRadio));
+            Assert.False(sidebarRadioOverlay.IsHitTestVisible);
+            Assert.Equal(Colors.Transparent, Assert.IsType<SolidColorBrush>(sidebarRadioOverlay.Background).Color);
+            Assert.Equal(0.0, accentLine.Opacity);
+
+            sidebarRadio.IsChecked = true;
+            Assert.Equal(expectedSelectedOverlay, Assert.IsType<SolidColorBrush>(sidebarRadioOverlay.Background).Color);
+            Assert.Equal(1.0, accentLine.Opacity);
+
+            var sidebarButton = new System.Windows.Controls.Button
+            {
+                Resources = sidebar.Resources,
+                Style = Assert.IsType<Style>(sidebar.Resources["SidebarButtonStyle"])
+            };
+            Assert.True(sidebarButton.ApplyTemplate());
+            var sidebarButtonOverlay = Assert.IsType<System.Windows.Controls.Border>(sidebarButton.Template.FindName("StateOverlay", sidebarButton));
+            Assert.False(sidebarButtonOverlay.IsHitTestVisible);
+            Assert.Equal(Colors.Transparent, Assert.IsType<SolidColorBrush>(sidebarButtonOverlay.Background).Color);
+
+            // Act & Assert 2: EqualizerView の EqBypassToggleButtonStyle（ON 時は DarkNeonCyanBrush 維持・StateOverlay 透過維持）
+            var eqView = new AudioEffector.Presentation.Views.EqualizerView();
+            eqView.Resources.MergedDictionaries.Add(themeDict);
+            var eqToggle = new System.Windows.Controls.Primitives.ToggleButton
+            {
+                Resources = eqView.Resources,
+                Style = Assert.IsType<Style>(eqView.Resources["EqBypassToggleButtonStyle"]),
+                IsChecked = false
+            };
+            Assert.True(eqToggle.ApplyTemplate());
+            var eqBd = Assert.IsType<System.Windows.Controls.Border>(eqToggle.Template.FindName("Bd", eqToggle));
+            var eqOverlay = Assert.IsType<System.Windows.Controls.Border>(eqToggle.Template.FindName("StateOverlay", eqToggle));
+            Assert.False(eqOverlay.IsHitTestVisible);
+            Assert.Equal(expectedControlBg, Assert.IsType<SolidColorBrush>(eqBd.Background).Color);
+            Assert.Equal(Colors.Transparent, Assert.IsType<SolidColorBrush>(eqOverlay.Background).Color);
+
+            eqToggle.IsChecked = true;
+            Assert.Equal(expectedDarkNeonCyan, Assert.IsType<SolidColorBrush>(eqBd.Background).Color);
+            Assert.Equal(Colors.Transparent, Assert.IsType<SolidColorBrush>(eqOverlay.Background).Color);
+
+            // Act & Assert 3: SpectrumAnalyzerDrawerView の ModeChipButtonStyle / OptionChipToggleStyle
+            var spectrumView = new AudioEffector.Presentation.Views.SpectrumAnalyzerDrawerView();
+            spectrumView.Resources.MergedDictionaries.Add(themeDict);
+            var modeChip = new System.Windows.Controls.Button
+            {
+                Resources = spectrumView.Resources,
+                Style = Assert.IsType<Style>(spectrumView.Resources["ModeChipButtonStyle"]),
+                Tag = false
+            };
+            Assert.True(modeChip.ApplyTemplate());
+            var modeOverlay = Assert.IsType<System.Windows.Controls.Border>(modeChip.Template.FindName("StateOverlay", modeChip));
+            Assert.False(modeOverlay.IsHitTestVisible);
+            Assert.Equal(Colors.Transparent, Assert.IsType<SolidColorBrush>(modeOverlay.Background).Color);
+            modeChip.Tag = true;
+            Assert.Equal(expectedSelectedOverlay, Assert.IsType<SolidColorBrush>(modeOverlay.Background).Color);
+
+            var optionToggle = new System.Windows.Controls.Primitives.ToggleButton
+            {
+                Resources = spectrumView.Resources,
+                Style = Assert.IsType<Style>(spectrumView.Resources["OptionChipToggleStyle"]),
+                IsChecked = false
+            };
+            Assert.True(optionToggle.ApplyTemplate());
+            var optionOverlay = Assert.IsType<System.Windows.Controls.Border>(optionToggle.Template.FindName("StateOverlay", optionToggle));
+            Assert.False(optionOverlay.IsHitTestVisible);
+            Assert.Equal(Colors.Transparent, Assert.IsType<SolidColorBrush>(optionOverlay.Background).Color);
+            optionToggle.IsChecked = true;
+            Assert.Equal(expectedSelectedOverlay, Assert.IsType<SolidColorBrush>(optionOverlay.Background).Color);
+
+            // Act & Assert 4: BreadcrumbBarView の BreadcrumbSegmentButtonStyle / BreadcrumbChevronButtonStyle
+            var breadcrumbView = new AudioEffector.Presentation.Views.BreadcrumbBarView();
+            breadcrumbView.Resources.MergedDictionaries.Add(themeDict);
+            foreach (string styleKey in new[] { "BreadcrumbSegmentButtonStyle", "BreadcrumbChevronButtonStyle" })
+            {
+                var btn = new System.Windows.Controls.Button
+                {
+                    Resources = breadcrumbView.Resources,
+                    Style = Assert.IsType<Style>(breadcrumbView.Resources[styleKey])
+                };
+                Assert.True(btn.ApplyTemplate(), $"{styleKey} の ApplyTemplate に失敗しました。");
+                var overlay = Assert.IsType<System.Windows.Controls.Border>(btn.Template.FindName("StateOverlay", btn));
+                Assert.False(overlay.IsHitTestVisible);
+                Assert.Equal(Colors.Transparent, Assert.IsType<SolidColorBrush>(overlay.Background).Color);
+            }
+
+            // Act & Assert 5: MiniPlayerWindow の IconButtonStyle / QueueActionButtonStyle（実環境 %APPDATA% 依存を避けるためモック注入）
+            var uiSettingsServiceMock = new Moq.Mock<AudioEffector.Presentation.Settings.IUiSettingsService>();
+            uiSettingsServiceMock
+                .Setup(s => s.LoadSettings())
+                .Returns(new AudioEffector.Presentation.Settings.UiSettings());
+            var miniPlayer = new AudioEffector.Presentation.Views.MiniPlayerWindow(uiSettingsServiceMock.Object);
+            miniPlayer.Resources.MergedDictionaries.Add(themeDict);
+            foreach (string styleKey in new[] { "IconButtonStyle", "QueueActionButtonStyle" })
+            {
+                var sut = new System.Windows.Controls.Button
+                {
+                    Resources = miniPlayer.Resources,
+                    Style = Assert.IsType<Style>(miniPlayer.Resources[styleKey])
+                };
+                Assert.True(sut.ApplyTemplate(), $"MiniPlayerWindow.{styleKey} の ApplyTemplate に失敗しました。");
+                var overlay = Assert.IsType<System.Windows.Controls.Border>(sut.Template.FindName("StateOverlay", sut));
+                Assert.False(overlay.IsHitTestVisible);
+                Assert.Equal(Colors.Transparent, Assert.IsType<SolidColorBrush>(overlay.Background).Color);
+            }
         });
     }
 

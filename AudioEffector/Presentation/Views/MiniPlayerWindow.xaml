@@ -21,17 +21,23 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border Background="{TemplateBinding Background}" CornerRadius="15">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        <Border Background="{TemplateBinding Background}" CornerRadius="15" SnapsToDevicePixels="True">
+                            <Grid>
+                                <Border x:Name="StateOverlay" Background="Transparent" CornerRadius="15" IsHitTestVisible="False"/>
+                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Grid>
                         </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="StateOverlay" Property="Background" Value="{DynamicResource StateHoverOverlayBrush}"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="StateOverlay" Property="Background" Value="{DynamicResource StatePressedOverlayBrush}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
-            <Style.Triggers>
-                <Trigger Property="IsMouseOver" Value="True">
-                    <Setter Property="Background" Value="{DynamicResource ControlBackgroundHighlightBrush}"/>
-                </Trigger>
-            </Style.Triggers>
         </Style>
 
         <Style TargetType="Button" x:Key="QueueActionButtonStyle">
@@ -41,17 +47,23 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border Background="{TemplateBinding Background}" CornerRadius="4">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        <Border Background="{TemplateBinding Background}" CornerRadius="4" SnapsToDevicePixels="True">
+                            <Grid>
+                                <Border x:Name="StateOverlay" Background="Transparent" CornerRadius="4" IsHitTestVisible="False"/>
+                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Grid>
                         </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="StateOverlay" Property="Background" Value="{DynamicResource StateHoverOverlayBrush}"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="StateOverlay" Property="Background" Value="{DynamicResource StatePressedOverlayBrush}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
-            <Style.Triggers>
-                <Trigger Property="IsMouseOver" Value="True">
-                    <Setter Property="Background" Value="{DynamicResource ControlBackgroundHighlightBrush}"/>
-                </Trigger>
-            </Style.Triggers>
         </Style>
 
         <Style TargetType="Button" x:Key="SquareOverlayIconButtonStyle">
@@ -650,14 +662,18 @@
                                     <Border x:Name="QueueItemBorder"
                                             Background="Transparent"
                                             CornerRadius="4"
-                                            Margin="0,1"
-                                            Padding="4,4">
+                                            Margin="0,1">
                                         <Grid>
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="Auto"/>
-                                                <ColumnDefinition Width="*"/>
-                                                <ColumnDefinition Width="Auto"/>
-                                            </Grid.ColumnDefinitions>
+                                            <Border x:Name="StateOverlay"
+                                                    Background="Transparent"
+                                                    CornerRadius="4"
+                                                    IsHitTestVisible="False"/>
+                                            <Grid Margin="4,4">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                </Grid.ColumnDefinitions>
 
                                             <!-- Play Button -->
                                             <Button Grid.Column="0"
@@ -710,11 +726,12 @@
                                                       Fill="{DynamicResource MutedTextForegroundBrush}"
                                                       Width="9" Height="9" Stretch="Uniform"/>
                                             </Button>
+                                            </Grid>
                                         </Grid>
                                     </Border>
                                     <DataTemplate.Triggers>
                                         <Trigger Property="IsMouseOver" Value="True" SourceName="QueueItemBorder">
-                                            <Setter TargetName="QueueItemBorder" Property="Background" Value="{DynamicResource ControlBackgroundBrush}"/>
+                                            <Setter TargetName="StateOverlay" Property="Background" Value="{DynamicResource StateHoverOverlayBrush}"/>
                                         </Trigger>
                                     </DataTemplate.Triggers>
                                 </DataTemplate>

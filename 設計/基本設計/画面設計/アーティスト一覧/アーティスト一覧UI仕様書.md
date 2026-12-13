@@ -46,7 +46,7 @@
 - **主要カラートークン**:
   - `NeonCyanBrush`（左ペイン選択行の左端 `3px` 縦バー、詳細ヘッダー円形アバター枠線、アルバムカードホバー枠線、お気に入り `★`、再生中曲名）
   - `TextForegroundBrush`（アーティスト名・曲名・アルバム名）、`SecondaryTextForegroundBrush`（サマリー・Empty State 見出し）、`MutedTextForegroundBrush`（件数・アルバム名補足・再生時間・セクション見出し・未登録 `☆`）
-  - `ControlBackgroundHighlightBrush`（リスト行ホバー・選択、アルバムカードホバー背景）
+  - `StateHoverOverlayBrush` / `StateSelectedOverlayBrush` / `StatePressedOverlayBrush`（リスト行 `StandardListBoxItemStyle` およびアルバムカード `AlbumCard` 内 `StateOverlay` のホバー・選択・押下重ね掛け）
 - **共通コントロールスタイル**:
   - `SurfacePanelBorderStyle`、`PrimaryButtonStyle`、`SecondaryButtonStyle`、`SearchBoxBorderStyle`、`SearchBoxTextBoxStyle`、`NeonComboBoxStyle`、`StandardListBoxItemStyle`。
 
@@ -56,7 +56,7 @@
 - **左ペイン（`ArtistsListBox`）**: 左端 `3px` 選択アクセントバー、`36×36px` 円形アバター（代表曲アルバムアート）、アーティスト名（`13pt / SemiBold`）、`N アルバム • M 曲` サマリー（`11pt`）。
 - **右ペイン（選択アーティスト詳細）**:
   - **詳細ヘッダー**: `56×56px` 円形アバター（`NeonCyanBrush` 枠線）、アーティスト名（`18pt / Bold`）、サマリー、「▶ すべて再生」（`PrimaryButtonStyle`）、「シャッフル」（`SecondaryButtonStyle`）。
-  - **所属アルバム横リスト**: 幅 `180px`・角丸 `6px` のボタンカード（`40×40px` 角丸 `4px` ジャケット＋タイトル＋曲数）。ホバー時に背景 `ControlBackgroundHighlightBrush`・枠線 `NeonCyanBrush` へ強調。
+  - **所属アルバム横リスト**: 幅 `180px`・角丸 `6px` のボタンカード（`40×40px` 角丸 `4px` ジャケット＋タイトル＋曲数）。`AlbumCard` 内の `StateOverlay`（角丸 `5px`・`IsHitTestVisible="False"`）により、ホバー時に `StateHoverOverlayBrush` と枠線 `NeonCyanBrush`、押下時に `StatePressedOverlayBrush` を重ね掛けする。
   - **所属楽曲リスト（`ArtistTracksListBox`）**: 連番（`AlternationIndex` 基準）、お気に入りトグル（`☆`/`★`）、曲名（再生中 `NeonCyanBrush`）、アルバム名、再生時間。
 - **空状態（Empty State）**: 表示対象アーティストが 0 件のとき「表示するアーティストがありません」および案内文言を表示する。
 

@@ -59,7 +59,7 @@
   - `NeonCyanBrush`（音符アイコン・同期バッジ文字・アクティブ行の左端 `3px` 縦バーおよび文字・ローディングドット・フローティング復帰ボタン文字／枠線／ホバー背景）
   - `TextForegroundBrush`（見出し・非同期歌詞本文・ホバー中シーク可能行・エンプティ／エラー見出し）
   - `SecondaryTextForegroundBrush`（アクティブ前後近接行・補足メッセージ）、`MutedTextForegroundBrush`（既歌唱／遠方行・間奏ドット `• • •`・同期なしバッジ文字・ローディング文言）
-  - `ControlBackgroundBrush` / `ControlBackgroundHighlightBrush` / `BorderBrush`（バッジ・フローティング復帰ボタン・アクティブ／ホバー行背景・境界線）、`InverseTextForegroundBrush`（フローティング復帰ボタンホバー時文字）
+  - `ControlBackgroundBrush` / `BorderBrush`（バッジ・フローティング復帰ボタン・境界線）、`StateHoverOverlayBrush` / `StateSelectedOverlayBrush`（`LyricRowBorder` 内 `StateOverlay` によるシーク可能行ホバーおよびアクティブ行の半透明重ね掛け）、`InverseTextForegroundBrush`（フローティング復帰ボタンホバー時文字）
 - **共通コントロールスタイル・ローカルスタイル**:
   - 共通スタイル: `FormatBadgeBorderStyle`（`SourceTypeBadge`）, `IconButtonStyle`（ヘッダー 3 ボタン）, `PrimaryButtonStyle`（未検出時 `LRC を自動生成する`）, `SecondaryButtonStyle`（再読み込み）, `SubtleButtonStyle`（エラー時 `LRC を自動生成する`）。
   - ローカルスタイル: `LyricsFloatingResumeButtonStyle`（角丸 `9999px` ピルボタン）, `LyricsListBoxTemplate`。
@@ -68,11 +68,11 @@
 
 - **ソース・同期種別バッジ（`SourceTypeBadge`）**: `HasSourceBadge == true` で表示し、`IsSynced == true` のとき `NeonCyanBrush`、`false`（`同期なし`）のとき `MutedTextForegroundBrush` で表示する。
 - **歌詞行の状態別スタイル**:
-  - **アクティブ行（`IsActive == true`）**: 左端 `3px` 縦バー（`ActiveAccentBar`）を `NeonCyanBrush`、行背景を `ControlBackgroundHighlightBrush`、テキストを `NeonCyanBrush`・`SemiBold`（通常 `14pt` / コンパクト `13pt`）で強調。同一タイムスタンプ複数行は同時に強調する。
+  - **アクティブ行（`IsActive == true`）**: 左端 `3px` 縦バー（`ActiveAccentBar`）を `NeonCyanBrush`、行内 `StateOverlay`（角丸 `4px`・`IsHitTestVisible="False"`）を `StateSelectedOverlayBrush`、テキストを `NeonCyanBrush`・`SemiBold`（通常 `14pt` / コンパクト `13pt`）で強調。同一タイムスタンプ複数行は同時に強調する。
   - **前後近接行（`IsNearActive == true`）**: `SecondaryTextForegroundBrush`、それ以外の同期行は `MutedTextForegroundBrush`。
   - **非同期歌詞行（`IsSynced == false`）**: 全行を `TextForegroundBrush` で均一表示し、シーク不可（`Cursor="Arrow"`）。
   - **間奏空行（`IsInstrumental == true`）**: `• • •`（`11pt`, `MutedTextForegroundBrush`）を表示し、シーク・ホバー対象外とする。
-  - **シーク可能行ホバー（`IsSeekable == true`）**: `Cursor="Hand"`・ツールチップに `[mm:ss]`（`TimestampDisplay`）を表示し、背景 `ControlBackgroundHighlightBrush`・文字 `TextForegroundBrush` へ強調する。
+  - **シーク可能行ホバー（`IsSeekable == true`）**: `Cursor="Hand"`・ツールチップに `[mm:ss]`（`TimestampDisplay`）を表示し、非アクティブ時は `StateOverlay` へ `StateHoverOverlayBrush` を重ね掛けして文字を `TextForegroundBrush` へ強調する。
 - **ローディング・エンプティ・エラー状態**: `IsLoading` は 3 ドット＋「歌詞を読み込んでいます...」、`IsLyricsNotFoundState` / `IsNoTrackState` / `HasError` は中央配置案内＋対象アクションボタンを排他表示する。未再生・読込中は再読み込み・LRC 生成ボタンを無効化する。
 - **フローティング復帰ボタン（`ResumeAutoScrollButton`）**: 手動スクロール一時停止時（`ShowResumeAutoScrollButton == true`）のみ下部中央（`Bottom="16"`, `Panel.ZIndex="10"`）に表示する。
 
