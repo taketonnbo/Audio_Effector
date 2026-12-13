@@ -65,6 +65,7 @@ public sealed class AudioOutputFactoryTests : IDisposable
         private readonly bool _throwOnStopOrDispose;
         private readonly bool _raisePlaybackStoppedOnStop;
         private readonly Func<IWaveProvider, Exception?>? _initValidator;
+        private readonly Action? _onStopCallback;
         private volatile bool _disposed;
         private int _playCallCount;
         private int _pauseCallCount;
@@ -74,12 +75,14 @@ public sealed class AudioOutputFactoryTests : IDisposable
             bool throwOnInit = false,
             bool throwOnStopOrDispose = false,
             Func<IWaveProvider, Exception?>? initValidator = null,
-            bool raisePlaybackStoppedOnStop = false)
+            bool raisePlaybackStoppedOnStop = false,
+            Action? onStopCallback = null)
         {
             _throwOnInit = throwOnInit;
             _throwOnStopOrDispose = throwOnStopOrDispose;
             _initValidator = initValidator;
             _raisePlaybackStoppedOnStop = raisePlaybackStoppedOnStop;
+            _onStopCallback = onStopCallback;
         }
 
         public float Volume { get; set; } = 1.0f;
@@ -140,6 +143,7 @@ public sealed class AudioOutputFactoryTests : IDisposable
             bool wasActive = PlaybackState != NAudio.Wave.PlaybackState.Stopped;
             Interlocked.Increment(ref _stopCallCount);
             PlaybackState = NAudio.Wave.PlaybackState.Stopped;
+            _onStopCallback?.Invoke();
             if (_throwOnStopOrDispose)
             {
                 throw new InvalidOperationException("Simulated Stop failure");
@@ -1048,6 +1052,158 @@ public sealed class AudioOutputFactoryTests : IDisposable
         Assert.False(sut.IsPlaying);
         Assert.False(sut.IsPaused);
         Assert.Equal(1, stoppedEventCount);
+    }
+
+    /// <summary>
+    /// AudioService.Pause の実行中（AudioService._lock 保持中）に排他出力の内部 Stop 待機スレッドとは別スレッドから例外付き PlaybackStopped が発火しても、
+    /// デッドロックせず非同期クリーンアップ・停止状態復帰および単一の停止通知が完了することを検証します。
+    /// </summary>
+    [Fact]
+    public async Task AudioService_WASAPI排他モードのPause内部Stop中に別スレッドから例外停止発火時_デッドロックせず停止状態へ復帰すること()
+    {
+        // Arrange
+        FakeWavePlayer? innerExclusivePlayer = null;
+        int stopCallbackEntered = 0;
+        using var workerCompleted = new ManualResetEventSlim(false);
+        var factory = new AudioOutputFactory(
+            wasapiSharedCreator: _ => new FakeWavePlayer(),
+            wasapiExclusiveCreator: _ =>
+            {
+                innerExclusivePlayer = new FakeWavePlayer(
+                    raisePlaybackStoppedOnStop: false,
+                    onStopCallback: () =>
+                    {
+                        if (Interlocked.Increment(ref stopCallbackEntered) == 1)
+                        {
+                            // WasapiOut.Stop() が playThread.Join() で待機中に、playThread 側から例外付き PlaybackStopped が発火する状況を再現
+                            var worker = Task.Run(() =>
+                            {
+                                innerExclusivePlayer!.RaisePlaybackStopped(
+                                    new InvalidOperationException("USB-DAC removed during pause stop"));
+                                workerCompleted.Set();
+                            });
+
+                            Assert.True(
+                                workerCompleted.Wait(TimeSpan.FromSeconds(5)),
+                                "AudioService.Pause 中の別スレッド例外停止処理が AudioService._lock とデッドロックしました。");
+                            worker.GetAwaiter().GetResult();
+                        }
+                    });
+                return innerExclusivePlayer;
+            },
+            waveOutCreator: _ => new FakeWavePlayer());
+
+        var track = CreateTestTrack("WASAPI Exclusive Pause Stop Exception Deadlock Test");
+        using var sut = new AudioService(
+            ImmediateUiDispatcher.Instance,
+            settingsService: CreateDefaultSettingsService(),
+            outputFactory: factory);
+        sut.UpdateAudioOutputSettings(
+            AudioOutputMode.WasapiExclusive,
+            followSourceSampleRate: true,
+            DsdOutputMode.PcmConversion);
+
+        int stoppedEventCount = 0;
+        int stateFalseCount = 0;
+        sut.PlaybackStopped += () => Interlocked.Increment(ref stoppedEventCount);
+        sut.PlaybackStateChanged += isPlaying =>
+        {
+            if (!isPlaying)
+            {
+                Interlocked.Increment(ref stateFalseCount);
+            }
+        };
+
+        Assert.True(await sut.PlayTrackAsync(track));
+        Assert.NotNull(innerExclusivePlayer);
+
+        // Act: AudioService._lock 保持中の Pause() 実行中に playThread 側から例外停止が発火する
+        bool pauseResult = sut.Pause();
+
+        int waitGuard = 0;
+        while (!innerExclusivePlayer!.Disposed && waitGuard++ < 100)
+        {
+            await Task.Delay(20);
+        }
+
+        // Assert: デッドロックせず、戻り値 false・PlaybackStateChanged(false) 1 回・非同期解放完了で停止状態へ復帰する
+        Assert.False(pauseResult);
+        Assert.True(innerExclusivePlayer.Disposed);
+        Assert.False(sut.IsPlaying);
+        Assert.False(sut.IsPaused);
+        Assert.Equal(1, stoppedEventCount);
+        Assert.Equal(1, stateFalseCount);
+    }
+
+    /// <summary>
+    /// AudioService.TogglePlayPause を WASAPI 排他モードで連続実行したとき、停止誤遷移せず一時停止と再開を切り替えられることを検証します。
+    /// </summary>
+    [Fact]
+    public async Task AudioService_WASAPI排他モードでTogglePlayPause実行時_停止誤遷移せず一時停止と再開を切り替えられること()
+    {
+        // Arrange
+        FakeWavePlayer? innerExclusivePlayer = null;
+        var factory = new AudioOutputFactory(
+            wasapiSharedCreator: _ => new FakeWavePlayer(),
+            wasapiExclusiveCreator: _ =>
+            {
+                innerExclusivePlayer = new FakeWavePlayer(raisePlaybackStoppedOnStop: true);
+                return innerExclusivePlayer;
+            },
+            waveOutCreator: _ => new FakeWavePlayer());
+
+        var track = CreateTestTrack("WASAPI Exclusive TogglePlayPause Test");
+        using var sut = new AudioService(
+            ImmediateUiDispatcher.Instance,
+            settingsService: CreateDefaultSettingsService(),
+            outputFactory: factory);
+        sut.UpdateAudioOutputSettings(
+            AudioOutputMode.WasapiExclusive,
+            followSourceSampleRate: true,
+            DsdOutputMode.PcmConversion);
+
+        int stoppedEventCount = 0;
+        sut.PlaybackStopped += () => Interlocked.Increment(ref stoppedEventCount);
+
+        Assert.True(await sut.PlayTrackAsync(track));
+        Assert.NotNull(innerExclusivePlayer);
+
+        var pausedNotified = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var resumedNotified = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        sut.PlaybackStateChanged += isPlaying =>
+        {
+            if (!isPlaying)
+            {
+                pausedNotified.TrySetResult(false);
+            }
+            else if (pausedNotified.Task.IsCompleted)
+            {
+                resumedNotified.TrySetResult(true);
+            }
+        };
+
+        // Act: 1 回目のトグルで一時停止
+        sut.TogglePlayPause();
+        bool stateAfterPause = await pausedNotified.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        // Assert
+        Assert.False(stateAfterPause);
+        Assert.True(sut.IsPaused);
+        Assert.False(sut.IsPlaying);
+        Assert.Equal(0, stoppedEventCount);
+        Assert.Equal(1, innerExclusivePlayer!.StopCallCount);
+        Assert.Equal(0, innerExclusivePlayer.PauseCallCount);
+
+        // Act: 2 回目のトグルで再開
+        sut.TogglePlayPause();
+        bool stateAfterResume = await resumedNotified.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        // Assert
+        Assert.True(stateAfterResume);
+        Assert.True(sut.IsPlaying);
+        Assert.False(sut.IsPaused);
+        Assert.Equal(0, stoppedEventCount);
+        Assert.Equal(2, innerExclusivePlayer.PlayCallCount);
     }
 
     private static ISettingsService CreateDefaultSettingsService()
