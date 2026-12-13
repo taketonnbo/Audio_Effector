@@ -69,6 +69,11 @@ public sealed class DeviceManagerDialogTests
                 var importPanel = Assert.IsType<Border>(sut.FindName("ImportProgressPanel"));
                 var progressBar = Assert.IsType<ProgressBar>(sut.FindName("ImportProgressBar"));
                 var cancelButton = Assert.IsType<Button>(sut.FindName("CancelImportButton"));
+                var albumsControl = Assert.IsType<ItemsControl>(sut.FindName("DeviceAlbumsItemsControl"));
+
+                // Assert 0: アルバム一覧に UI 仮想化が適用されていること
+                Assert.True(VirtualizingPanel.GetIsVirtualizing(albumsControl));
+                Assert.Equal(VirtualizationMode.Recycling, VirtualizingPanel.GetVirtualizationMode(albumsControl));
 
                 // Assert 1: 初期状態（非逆転送）は進捗パネル非表示・中止ボタン非活性
                 Assert.Equal(Visibility.Collapsed, importPanel.Visibility);

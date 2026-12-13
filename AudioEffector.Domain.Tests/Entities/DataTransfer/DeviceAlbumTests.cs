@@ -151,4 +151,46 @@ public sealed class DeviceAlbumTests
         Assert.Same(track2, album.Tracks[0]);
         Assert.Same(track1Duplicate, album.Tracks[1]);
     }
+
+    /// <summary>
+    /// FolderPaths および AddFolderPath が初期パスを保持し、複数フォルダ追加と大文字小文字重複排除・空パス検証を行うことを検証します。
+    /// </summary>
+    [Fact]
+    public void FolderPaths_複数フォルダ追加と重複排除_空パス指定時はArgumentExceptionとなること()
+    {
+        // Arrange
+        var album = new DeviceAlbum("Shared Album", "Artist A", @"\Music\Artist A\Shared Album", areTracksLoaded: false);
+
+        // Act
+        album.AddFolderPath(@"\Music\Artist B\Shared Album");
+        album.AddFolderPath(@"\music\artist b\shared album");
+
+        // Assert
+        Assert.False(album.AreTracksLoaded);
+        Assert.Equal(2, album.FolderPaths.Count);
+        Assert.Equal(DevicePath.Create(@"\Music\Artist A\Shared Album"), album.FolderPaths[0]);
+        Assert.Equal(DevicePath.Create(@"\Music\Artist B\Shared Album"), album.FolderPaths[1]);
+        Assert.Throws<ArgumentException>(() => album.AddFolderPath(DevicePath.Empty));
+    }
+
+    /// <summary>
+    /// 未読み込み状態の DeviceAlbum に対し MarkTracksLoaded または ReplaceTracks を呼ぶと AreTracksLoaded が true へ遷移することを検証します。
+    /// </summary>
+    [Fact]
+    public void AreTracksLoaded_未読み込みからMarkTracksLoadedまたはReplaceTracksで読み込み済みへ遷移すること()
+    {
+        // Arrange
+        var emptyAlbum = new DeviceAlbum("Empty Album", "Artist A", @"\Music\Artist A\Empty Album", areTracksLoaded: false);
+        var loadedAlbum = new DeviceAlbum("Loaded Album", "Artist A", @"\Music\Artist A\Loaded Album", areTracksLoaded: false);
+
+        // Act
+        emptyAlbum.MarkTracksLoaded();
+        loadedAlbum.ReplaceTracks(Array.Empty<DeviceTrack>());
+
+        // Assert
+        Assert.True(emptyAlbum.AreTracksLoaded);
+        Assert.Empty(emptyAlbum.Tracks);
+        Assert.True(loadedAlbum.AreTracksLoaded);
+        Assert.Empty(loadedAlbum.Tracks);
+    }
 }
