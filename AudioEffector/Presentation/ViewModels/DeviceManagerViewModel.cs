@@ -363,11 +363,15 @@ public class DeviceManagerViewModel : ViewModelBase, IDisposable
         }
         catch (Exception ex)
         {
+            Logger.Error(ex, "デバイス内のアルバム読み込みに失敗しました。device={DeviceName}, basePath={BasePath}, hresult=0x{HResult:X8}", _currentDevice.Name, _basePath, ex.HResult);
             if (!_isDisposed)
             {
-                _dialogService.ShowError(
-                    $"デバイス内のアルバム読み込みに失敗しました: {ex.Message}",
-                    "読み込みエラー");
+                bool isMtp = _currentDevice.Type == MainViewModel.DeviceType.MTP;
+                string message = DeviceTransferErrorMessageResolver.ResolveErrorMessage(
+                    ex,
+                    "デバイス内のアルバム読み込みに失敗しました",
+                    isMtpDevice: isMtp);
+                _dialogService.ShowError(message, "読み込みエラー", ex.ToString());
             }
         }
 
@@ -631,9 +635,13 @@ public class DeviceManagerViewModel : ViewModelBase, IDisposable
         }
         catch (Exception ex)
         {
-            _dialogService.ShowError(
-                $"ファイルの削除に失敗しました: {ex.Message}",
-                "削除エラー");
+            Logger.Error(ex, "デバイス内ファイルの削除に失敗しました。device={DeviceName}, path={TrackPath}, hresult=0x{HResult:X8}", _currentDevice.Name, track.Path, ex.HResult);
+            bool isMtp = _currentDevice.Type == MainViewModel.DeviceType.MTP;
+            string message = DeviceTransferErrorMessageResolver.ResolveErrorMessage(
+                ex,
+                "ファイルの削除に失敗しました",
+                isMtpDevice: isMtp);
+            _dialogService.ShowError(message, "削除エラー", ex.ToString());
         }
 
         if (deleteSuccess)
@@ -706,9 +714,13 @@ public class DeviceManagerViewModel : ViewModelBase, IDisposable
         }
         catch (Exception ex)
         {
-            _dialogService.ShowError(
-                $"アルバムの削除に失敗しました: {ex.Message}",
-                "削除エラー");
+            Logger.Error(ex, "デバイス内アルバムの削除に失敗しました。device={DeviceName}, album={AlbumTitle}, hresult=0x{HResult:X8}", _currentDevice.Name, album.Title, ex.HResult);
+            bool isMtp = _currentDevice.Type == MainViewModel.DeviceType.MTP;
+            string message = DeviceTransferErrorMessageResolver.ResolveErrorMessage(
+                ex,
+                "アルバムの削除に失敗しました",
+                isMtpDevice: isMtp);
+            _dialogService.ShowError(message, "削除エラー", ex.ToString());
         }
 
         if (deleteSuccess)
