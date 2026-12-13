@@ -138,16 +138,18 @@ public class NAudioPlaybackEngine : IAudioEngine
 
                 // DSP チェーンおよび出力デバイスをローカル変数上で構築・初期化し、成功後のみ所有権を移譲する
                 var preparedEqualizer = new EqualizerDsp(preparedReadAheadBuffer, EqualizerPreset.STANDARD_10_BAND_FREQUENCIES);
+                float initialVolume;
                 lock (_lock)
                 {
                     preparedEqualizer.SetAllGains(_equalizerBandGains);
                     preparedEqualizer.IsEnabled = _equalizerEnabled;
                     preparedEqualizer.SetPreampGain(_equalizerPreampDb);
                     preparedEqualizer.IsLimiterEnabled = _equalizerLimiterEnabled;
+                    initialVolume = _currentVolume;
                 }
                 var preparedVolumeProvider = new VolumeSampleProvider(preparedEqualizer)
                 {
-                    Volume = _currentVolume
+                    Volume = VolumeCurve.ToLinearGain(initialVolume)
                 };
                 var preparedSampleAggregator = new SampleAggregator(preparedVolumeProvider, 1024);
 
@@ -202,7 +204,7 @@ public class NAudioPlaybackEngine : IAudioEngine
                             preparedEqualizer.IsEnabled = _equalizerEnabled;
                             preparedEqualizer.SetPreampGain(_equalizerPreampDb);
                             preparedEqualizer.IsLimiterEnabled = _equalizerLimiterEnabled;
-                            preparedVolumeProvider.Volume = _currentVolume;
+                            preparedVolumeProvider.Volume = VolumeCurve.ToLinearGain(_currentVolume);
 
                             _audioFileReader = preparedAudioFile;
                             preparedAudioFile = null;
@@ -339,10 +341,10 @@ public class NAudioPlaybackEngine : IAudioEngine
         {
             lock (_lock)
             {
-                _currentVolume = Math.Clamp(volume, 0.0f, 1.0f);
+                _currentVolume = float.IsNaN(volume) ? 0.0f : Math.Clamp(volume, 0.0f, 1.0f);
                 if (_volumeProvider != null)
                 {
-                    _volumeProvider.Volume = _currentVolume;
+                    _volumeProvider.Volume = VolumeCurve.ToLinearGain(_currentVolume);
                 }
             }
         }, cancellationToken);

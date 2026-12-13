@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
@@ -9,6 +10,7 @@ using AudioEffector.Domain.Enums;
 using AudioEffector.Domain.ValueObjects;
 using AudioEffector.Infrastructure.Audio;
 using NAudio.Wave;
+using NAudio.Wave.SampleProviders;
 using Xunit;
 
 namespace AudioEffector.Infrastructure.Tests.Audio;
@@ -376,6 +378,52 @@ public sealed class NAudioPlaybackEngineTests : IDisposable
         Assert.Equal(AudioEffector.Domain.Enums.PlaybackState.Playing, sut.CurrentState);
         Assert.Equal(1, factory.ActiveCount);
         Assert.Equal(1, factory.MaxConcurrentActiveCount);
+    }
+
+    /// <summary>
+    /// NAudioPlaybackEngine の LoadTrackAsync および SetVolumeAsync において、Volume プロパティは UI 音量値（0.0〜1.0）を維持しつつ、
+    /// 内部の _volumeProvider.Volume へ対数カーブ変換後の実効ゲインが適用されることを検証します。
+    /// </summary>
+    [Fact]
+    public async Task SetVolumeAsyncとLoadTrackAsync_音量設定とロード時_UI音量を維持しつつ出力ゲインへ対数カーブを適用する()
+    {
+        // Arrange
+        var factory = new SingleOccupancyOutputFactory();
+        using var sut = new NAudioPlaybackEngine(factory);
+        var track = CreateTestTrack("Logarithmic Volume Engine Track");
+        FieldInfo? volumeProviderField = typeof(NAudioPlaybackEngine).GetField("_volumeProvider", BindingFlags.Instance | BindingFlags.NonPublic);
+        Assert.NotNull(volumeProviderField);
+
+        // Act & Assert 1: ロード前から既定音量（0.5f）でロードすると対数ゲインが設定される
+        await sut.LoadTrackAsync(track);
+        var volumeProvider = Assert.IsType<VolumeSampleProvider>(volumeProviderField.GetValue(sut));
+        Assert.Equal(0.5f, sut.Volume);
+        Assert.Equal(VolumeCurve.ToLinearGain(0.5f), volumeProvider.Volume);
+
+        // Act & Assert 2: 5% 小音量へ変更すると対数ゲインへ更新され、UI 音量は 0.05f のまま
+        await sut.SetVolumeAsync(0.05f);
+        Assert.Equal(0.05f, sut.Volume);
+        Assert.Equal(VolumeCurve.ToLinearGain(0.05f), volumeProvider.Volume);
+
+        // Act & Assert 3: 100% で厳密に 1.0f、0% および NaN で厳密に 0.0f
+        await sut.SetVolumeAsync(1.0f);
+        Assert.Equal(1.0f, sut.Volume);
+        Assert.Equal(1.0f, volumeProvider.Volume);
+
+        await sut.SetVolumeAsync(0.0f);
+        Assert.Equal(0.0f, sut.Volume);
+        Assert.Equal(0.0f, volumeProvider.Volume);
+
+        await sut.SetVolumeAsync(float.NaN);
+        Assert.Equal(0.0f, sut.Volume);
+        Assert.Equal(0.0f, volumeProvider.Volume);
+
+        // Act & Assert 4: 再ロード時も現在の UI 音量に対する対数ゲインが引き継がれる
+        await sut.SetVolumeAsync(0.1f);
+        await sut.LoadTrackAsync(track);
+        var reloadedVolumeProvider = Assert.IsType<VolumeSampleProvider>(volumeProviderField.GetValue(sut));
+        Assert.Equal(0.1f, sut.Volume);
+        Assert.Equal(VolumeCurve.ToLinearGain(0.1f), reloadedVolumeProvider.Volume);
     }
 
     private Track CreateTestTrack(string title)
