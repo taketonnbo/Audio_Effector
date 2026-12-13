@@ -15,7 +15,7 @@ description: ループ基盤（AGENTS.md・.agents/rules/・.agents/skills/・to
 
 1. **既定は読み取り専用の監査・レポート出力（無断改変の禁止）**:
    - 本スキルは既定で **読み取り専用の監査・トリアージレポート作成** のみを行います。
-   - ユーザーの明示的な承認なしに、`.agents/`・`tools/`・`設計/spec_map.json` のファイル編集・削除、および GitHub Epic `#371` 本文の書き換え・Issue 起票／クローズを **直接実行してはなりません**。
+   - ユーザーの明示的な承認なしに、`AGENTS.md`・`.agents/`・`tools/`・`設計/spec_map.json` のファイル編集・削除、および GitHub Epic `#371` 本文の書き換え・Issue 起票／クローズを **直接実行してはなりません**。
    - ユーザーへレポートを提示し、対応方針（改修用 Issue / Epic 起票、指定範囲の直接整理、`#371` 本文整理、見送り）の承認を得た場合のみ、Step 4 の実行フローへ進みます。
 2. **作業ツリーのクリーン維持**:
    - 監査コマンド実行時に一時ファイルをリポジトリ内へ残さないこと（分析ログを保存する必要がある場合は `.gitignore` 登録済みの `.agent_logs/` 配下のみを使用）。
@@ -61,8 +61,8 @@ $targets | ForEach-Object {
     }
 } | Sort-Object -Property Lines -Descending | Format-Table -AutoSize
 
-# 2. spec_map.json 実在チェックおよび Markdown 相対リンク切れ検証
-python tools/check_spec_sync.py --validate
+# 2. spec_map.json 実在チェックおよび Markdown 相対リンク切れ検証（AGENTS.md 含む）
+python tools/check_spec_sync.py --validate --link-dirs 設計 .agents AGENTS.md
 if ($LASTEXITCODE -ne 0) { Write-Warning "check_spec_sync.py --validate で不整合が検出されました" }
 
 # 3. #371 本文・コメントおよび関連 Issue 一覧の取得（UTF-8 出力）
@@ -104,14 +104,14 @@ Step 1 の収集結果をもとに、以下の観点 A〜E を順に監査しま
    } | Format-Table -AutoSize
    ```
 3. **相対リンク切れ・`設計/spec_map.json` 整合性**:
-   - Step 1 の `python tools/check_spec_sync.py --validate`（および `.agents/` 限定確認の `python tools/check_spec_sync.py --check-links --link-dirs .agents`）の結果を確認し、リンク切れ・欠落パスをすべて記録する。
+   - Step 1 の `python tools/check_spec_sync.py --validate --link-dirs 設計 .agents AGENTS.md`（および `AGENTS.md`・`.agents/` 限定確認の `python tools/check_spec_sync.py --check-links --link-dirs .agents AGENTS.md`）の結果を確認し、リンク切れ・欠落パスをすべて記録する。
 4. **PowerShell 5.1 非互換構文の混入チェック**:
    - ルール・スキル内の PowerShell コードブロックに `&&` 演算子が混入していないか確認する。
    ```powershell
    Select-String -Path "AGENTS.md", ".agents\rules\*.md", ".agents\skills\*\SKILL.md" -Pattern "&&"
    ```
 5. **外部ドキュメント参照の再混入チェック（リポジトリ内自己完結の検証）**:
-   - `.agents/rules/`・`.agents/skills/` は外部リポジトリ・外部 URL に依存せずリポジトリ内で自己完結する原則のため、外部ドキュメント URL（`https://github.com/` 等）や廃止済み外部ページ名（`仕様書同期・メンテナンスルール` 等）への参照が再混入していないか確認する。
+   - `AGENTS.md`・`.agents/rules/`・`.agents/skills/` は外部リポジトリ・外部 URL に依存せずリポジトリ内で自己完結する原則のため、外部ドキュメント URL（`https://github.com/` 等）や廃止済み外部ページ名（`仕様書同期・メンテナンスルール` 等）への参照が再混入していないか確認する。
    ```powershell
    Select-String -Path "AGENTS.md", ".agents\rules\*.md", ".agents\skills\*\SKILL.md" -Pattern "https://github\.com/|仕様書同期・メンテナンスルール|PRレビュー・セルフレビューチェックリスト"
    ```
@@ -202,7 +202,7 @@ Step 1 の収集結果をもとに、以下の観点 A〜E を順に監査しま
 | **D. 肥大化・トークン効率** | 0 | 0 | 0 | 0 | - |
 | **E. `#371` バックログ衛生管理** | 0 | 0 | 0 | 0 | - |
 
-- `python tools/check_spec_sync.py --validate` 結果: `PASS / FAIL`（エラー件数・概要）
+- `python tools/check_spec_sync.py --validate --link-dirs 設計 .agents AGENTS.md` 結果: `PASS / FAIL`（エラー件数・概要）
 
 ### 2. 削除・スリム化推奨一覧（観点 B・D）
 
@@ -252,9 +252,9 @@ Step 1 の収集結果をもとに、以下の観点 A〜E を順に監査しま
 
 1. **改修用 Issue / Epic 起票が承認された場合**:
    - [generate-detailed-issue](../generate-detailed-issue/SKILL.md) スキルに従い、対象ファイル・修正方針・期待される動作を明記した Issue（複数件をまとめる場合は Epic）を起票する。
-2. **`.agents/`・`tools/`・`設計/spec_map.json` の整理が承認された場合**:
+2. **`AGENTS.md`・`.agents/`・`tools/`・`設計/spec_map.json` の整理が承認された場合**:
    - 必ず作業用ブランチ（または専用ワークツリー）上で変更を実施する（`develop` / `main` 直接編集禁止）。
-   - 変更後は `python tools/check_spec_sync.py --validate` および `.\tools\verify_loop.ps1 -Full -BaseBranch "<BaseBranch>" -PreferOriginBase` の全 10 ゲート合格（終了コード `0`）を確認する。
+   - 変更後は `python tools/check_spec_sync.py --validate --link-dirs 設計 .agents AGENTS.md` および `.\tools\verify_loop.ps1 -Full -BaseBranch "<BaseBranch>" -PreferOriginBase` の全 10 ゲート合格（終了コード `0`）を確認する。
    - 設計仕様書側の乖離も併せて解消する場合は [sync-specs](../sync-specs/SKILL.md) の手順を併用する。
 3. **`#371` 本文の整理が承認された場合**:
    - 既存の構成・確定済みタスク・完了済み履歴を壊さないよう、最新の `gh issue view 371 --json body` をベースに必要箇所のみ更新する。
@@ -267,7 +267,7 @@ Step 1 の収集結果をもとに、以下の観点 A〜E を順に監査しま
 
 - [ ] 棚卸し対象 5 スコープ（`AGENTS.md`・`.agents/rules/*.md`・`.agents/skills/*/SKILL.md`・`tools/*.ps1` / `*.py` / `tests/test_*.py`・`設計/spec_map.json`・Epic `#371`）を漏れなく確認した
 - [ ] 5 つの監査観点（A: 陳腐化・旧表記・矛盾 / B: 自動検知化済みによる不要ルール / C: 重複記載・SSoT 違反 / D: 肥大化・トークン効率 / E: `#371` バックログ衛生管理）をすべて実施した
-- [ ] `python tools/check_spec_sync.py --validate` を実行し、相対リンク切れおよび `spec_map.json` 実在性を機械検証した
-- [ ] ユーザー承認前に `.agents/`・`tools/`・`設計/spec_map.json`・`#371` 本文を一切改変していない（読み取り専用ガード順守）
+- [ ] `python tools/check_spec_sync.py --validate --link-dirs 設計 .agents AGENTS.md` を実行し、`AGENTS.md` を含む相対リンク切れおよび `spec_map.json` 実在性を機械検証した
+- [ ] ユーザー承認前に `AGENTS.md`・`.agents/`・`tools/`・`設計/spec_map.json`・`#371` 本文を一切改変していない（読み取り専用ガード順守）
 - [ ] 標準テンプレートの 5 セクション（サマリ表、削除・スリム化推奨一覧、統合・正本化推奨一覧、旧表記・リンク切れ一覧、`#371` 整理案）を網羅したレポートを提示した
-- [ ] ユーザー承認後の実行を行った場合、更新後の検証（`check_spec_sync.py --validate` / `verify_loop.ps1 -Full` / `gh issue view 371`）を完了し、一時ファイルをリポジトリ内へ残していない
+- [ ] ユーザー承認後の実行を行った場合、更新後の検証（`check_spec_sync.py --validate --link-dirs 設計 .agents AGENTS.md` / `verify_loop.ps1 -Full` / `gh issue view 371`）を完了し、一時ファイルをリポジトリ内へ残していない
