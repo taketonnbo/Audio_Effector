@@ -58,6 +58,7 @@ public class SettingsViewModel : ViewModelBase
     private readonly IDialogService _dialogService;
     private readonly IToastService? _toastService;
     private readonly IStartupManager? _startupManager;
+    private readonly IGlobalHotkeyManager? _globalHotkeyManager;
     private readonly IFileSystemService _fileSystemService;
     private readonly Func<string?, string, string?> _folderPicker;
     private readonly Func<string, string, bool, DataMigrationChoice> _migrationPrompt;
@@ -83,6 +84,7 @@ public class SettingsViewModel : ViewModelBase
     private bool _isApplyingDataDirectoryChange;
     private AudioOutputDeviceOption? _selectedOutputDevice;
     private bool _isRefreshingOutputDevices;
+    private string _globalShortcutStatusMessage = string.Empty;
 
     /// <summary>
     /// データ保存先ディレクトリが正常に変更された際に発火するイベント
@@ -1132,6 +1134,46 @@ public class SettingsViewModel : ViewModelBase
     // --- Shortcuts ---
 
     /// <summary>
+    /// アプリが非アクティブまたは最小化状態でもショートカットキーを有効にするかどうか（グローバルショートカット）を取得または設定します
+    /// </summary>
+    public bool EnableGlobalShortcuts
+    {
+        get => _uiSettings.EnableGlobalShortcuts;
+        set
+        {
+            if (_uiSettings.EnableGlobalShortcuts != value)
+            {
+                _uiSettings.EnableGlobalShortcuts = value;
+                OnPropertyChanged();
+                _uiSettingsService.UpdateSettings(settings => settings.EnableGlobalShortcuts = value);
+                ApplyGlobalHotkeysFromSettings(notifyToast: value);
+            }
+        }
+    }
+
+    /// <summary>
+    /// グローバルショートカット登録時の競合・単一キー除外に関する案内メッセージを取得します
+    /// </summary>
+    public string GlobalShortcutStatusMessage
+    {
+        get => _globalShortcutStatusMessage;
+        private set
+        {
+            if (_globalShortcutStatusMessage != value)
+            {
+                _globalShortcutStatusMessage = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(HasGlobalShortcutStatusMessage));
+            }
+        }
+    }
+
+    /// <summary>
+    /// グローバルショートカットの警告・案内メッセージが表示対象かどうかを取得します
+    /// </summary>
+    public bool HasGlobalShortcutStatusMessage => !string.IsNullOrWhiteSpace(_globalShortcutStatusMessage);
+
+    /// <summary>
     /// 再生/一時停止のショートカットキー設定を取得または設定します
     /// </summary>
     public ShortcutKeyConfig PlayPauseShortcut
@@ -1142,6 +1184,7 @@ public class SettingsViewModel : ViewModelBase
             _uiSettings.PlayPauseShortcut = value;
             OnPropertyChanged();
             _uiSettingsService.UpdateSettings(settings => settings.PlayPauseShortcut = value);
+            RefreshGlobalHotkeysIfEnabled();
         }
     }
 
@@ -1156,6 +1199,7 @@ public class SettingsViewModel : ViewModelBase
             _uiSettings.StopShortcut = value;
             OnPropertyChanged();
             _uiSettingsService.UpdateSettings(settings => settings.StopShortcut = value);
+            RefreshGlobalHotkeysIfEnabled();
         }
     }
 
@@ -1170,6 +1214,7 @@ public class SettingsViewModel : ViewModelBase
             _uiSettings.NextShortcut = value;
             OnPropertyChanged();
             _uiSettingsService.UpdateSettings(settings => settings.NextShortcut = value);
+            RefreshGlobalHotkeysIfEnabled();
         }
     }
 
@@ -1184,6 +1229,7 @@ public class SettingsViewModel : ViewModelBase
             _uiSettings.PreviousShortcut = value;
             OnPropertyChanged();
             _uiSettingsService.UpdateSettings(settings => settings.PreviousShortcut = value);
+            RefreshGlobalHotkeysIfEnabled();
         }
     }
 
@@ -1198,6 +1244,7 @@ public class SettingsViewModel : ViewModelBase
             _uiSettings.MuteShortcut = value;
             OnPropertyChanged();
             _uiSettingsService.UpdateSettings(settings => settings.MuteShortcut = value);
+            RefreshGlobalHotkeysIfEnabled();
         }
     }
 
@@ -1212,6 +1259,7 @@ public class SettingsViewModel : ViewModelBase
             _uiSettings.VolumeUpShortcut = value;
             OnPropertyChanged();
             _uiSettingsService.UpdateSettings(settings => settings.VolumeUpShortcut = value);
+            RefreshGlobalHotkeysIfEnabled();
         }
     }
 
@@ -1226,6 +1274,47 @@ public class SettingsViewModel : ViewModelBase
             _uiSettings.VolumeDownShortcut = value;
             OnPropertyChanged();
             _uiSettingsService.UpdateSettings(settings => settings.VolumeDownShortcut = value);
+            RefreshGlobalHotkeysIfEnabled();
+        }
+    }
+
+    private void RefreshGlobalHotkeysIfEnabled()
+    {
+        if (_uiSettings.EnableGlobalShortcuts)
+        {
+            ApplyGlobalHotkeysFromSettings(notifyToast: false);
+        }
+    }
+
+    private void ApplyGlobalHotkeysFromSettings(bool notifyToast)
+    {
+        if (!_uiSettings.EnableGlobalShortcuts)
+        {
+            _globalHotkeyManager?.UnregisterAll();
+            GlobalShortcutStatusMessage = string.Empty;
+            return;
+        }
+
+        if (_globalHotkeyManager is not { IsAttached: true })
+        {
+            GlobalShortcutStatusMessage = string.Empty;
+            return;
+        }
+
+        GlobalHotkeyRegistrationSummary summary = _globalHotkeyManager.RegisterHotkeys(
+            ShortcutKeyHelper.BuildGlobalHotkeyRequests(_uiSettings));
+
+        if (summary.HasWarnings)
+        {
+            GlobalShortcutStatusMessage = summary.BuildWarningMessage();
+            if (notifyToast)
+            {
+                _toastService?.ShowWarning("一部のグローバルショートカットを登録できませんでした。詳細は設定画面を確認してください。");
+            }
+        }
+        else
+        {
+            GlobalShortcutStatusMessage = string.Empty;
         }
     }
 
@@ -1644,6 +1733,7 @@ public class SettingsViewModel : ViewModelBase
     /// <param name="fileSystemService">ファイルシステム操作サービス（任意）</param>
     /// <param name="uiSettingsService">UI 設定サービス（任意）</param>
     /// <param name="outputDeviceMonitor">音声出力デバイスモニター（任意）</param>
+    /// <param name="globalHotkeyManager">グローバルホットキー管理サービス（任意）</param>
     [ActivatorUtilitiesConstructor]
     public SettingsViewModel(
         ISettingsService settingsService,
@@ -1657,7 +1747,8 @@ public class SettingsViewModel : ViewModelBase
         IStartupManager? startupManager = null,
         IFileSystemService? fileSystemService = null,
         IUiSettingsService? uiSettingsService = null,
-        IAudioOutputDeviceMonitor? outputDeviceMonitor = null)
+        IAudioOutputDeviceMonitor? outputDeviceMonitor = null,
+        IGlobalHotkeyManager? globalHotkeyManager = null)
         : this(
             settingsService,
             audioService,
@@ -1677,7 +1768,8 @@ public class SettingsViewModel : ViewModelBase
             startupManager: startupManager,
             fileSystemService: fileSystemService,
             uiSettingsService: uiSettingsService,
-            outputDeviceMonitor: outputDeviceMonitor)
+            outputDeviceMonitor: outputDeviceMonitor,
+            globalHotkeyManager: globalHotkeyManager)
     {
     }
 
@@ -1703,6 +1795,7 @@ public class SettingsViewModel : ViewModelBase
     /// <param name="fileSystemService">ファイルシステム操作サービス（任意）</param>
     /// <param name="uiSettingsService">UI 設定サービス（任意）</param>
     /// <param name="outputDeviceMonitor">音声出力デバイスモニター（任意）</param>
+    /// <param name="globalHotkeyManager">グローバルホットキー管理サービス（任意）</param>
     internal SettingsViewModel(
         ISettingsService settingsService,
         IAudioService audioService,
@@ -1722,7 +1815,8 @@ public class SettingsViewModel : ViewModelBase
         IStartupManager? startupManager = null,
         IFileSystemService? fileSystemService = null,
         IUiSettingsService? uiSettingsService = null,
-        IAudioOutputDeviceMonitor? outputDeviceMonitor = null)
+        IAudioOutputDeviceMonitor? outputDeviceMonitor = null,
+        IGlobalHotkeyManager? globalHotkeyManager = null)
     {
         _settingsService = settingsService;
         _uiSettingsService = uiSettingsService
@@ -1737,6 +1831,7 @@ public class SettingsViewModel : ViewModelBase
         _dialogService = dialogService ?? new DialogService();
         _toastService = toastService ?? App.ServiceProvider?.GetService<IToastService>();
         _startupManager = startupManager ?? App.ServiceProvider?.GetService<IStartupManager>();
+        _globalHotkeyManager = globalHotkeyManager ?? App.ServiceProvider?.GetService<IGlobalHotkeyManager>();
         _fileSystemService = fileSystemService
             ?? App.ServiceProvider?.GetService<IFileSystemService>()
             ?? DefaultFileSystemService.Instance;
