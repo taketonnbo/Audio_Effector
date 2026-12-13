@@ -61,6 +61,6 @@
 ## 6. インタラクション
 
 - **操作トリガー**:
-  - 入力欄クリック（`PreviewMouseDown`）でキーボードフォーカスを取得し、入力待機状態へ移行するとともに `HwndSource` フックで Win32 `WM_APPCOMMAND`（ハードウェアメディアキー）を受付開始する。
+  - 入力欄クリック（`PreviewMouseDown`）でキーボードフォーカスを取得し、入力待機状態へ移行するとともに `IGlobalHotkeyManager.Suspend()` で自アプリのグローバルホットキーを一時停止（入力横取り・誤競合防止）し、`HwndSource` フックで Win32 `WM_APPCOMMAND`（ハードウェアメディアキー）を受付開始する。
   - `PreviewKeyDown` で単一キー・修飾キー付きキー・IME 有効時実キー・メディアキーを受け付けて `Shortcut` を更新する（修飾キー単体や IME 切替キーは無視）。`Delete` / `BackSpace` 押下で割当をクリアする。
-  - フォーカス喪失（`LostKeyboardFocus`）および `Unloaded` 時に `HwndSource` フックを解除し、一時背景をクリアして現在の `Shortcut` 表示文字列へ戻す。
+  - フォーカス喪失（`LostKeyboardFocus`）および `Unloaded` 時に `IGlobalHotkeyManager.Resume()` でグローバルホットキーを再開し、`HwndSource` フックを解除して一時背景をクリアし現在の `Shortcut` 表示文字列へ戻す。

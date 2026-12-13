@@ -4392,7 +4392,8 @@ namespace AudioEffector.Presentation.ViewModels
                 toastService: _toastService,
                 startupManager: App.ServiceProvider?.GetService<IStartupManager>() ?? AppCompositionRoot.CreateDefaultStartupManager(),
                 fileSystemService: _fileSystemService,
-                uiSettingsService: _uiSettingsService);
+                uiSettingsService: _uiSettingsService,
+                globalHotkeyManager: App.ServiceProvider?.GetService<IGlobalHotkeyManager>());
 
             void OnDataDirectoryChanged() => ReloadDataAfterDirectoryChange();
             void OnAlbumArtSizeChanged(AlbumArtGridSize size) => Library?.ApplyAlbumArtSize(size);
@@ -4415,6 +4416,7 @@ namespace AudioEffector.Presentation.ViewModels
             }
             finally
             {
+                settingsViewModel.DetachExternalSubscriptions();
                 settingsViewModel.DataDirectoryChanged -= OnDataDirectoryChanged;
                 settingsViewModel.AlbumArtSizeChanged -= OnAlbumArtSizeChanged;
                 settingsViewModel.AutoPlayNextAlbumChanged -= OnAutoPlayNextAlbumChanged;

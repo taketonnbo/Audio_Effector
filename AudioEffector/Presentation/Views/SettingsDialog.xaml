@@ -375,7 +375,7 @@
                     </StackPanel>
 
                     <!-- Audio Devices Settings Panel -->
-                    <StackPanel Margin="10">
+                    <StackPanel Margin="10,4,10,4">
                         <StackPanel.Style>
                             <Style TargetType="StackPanel">
                                 <Setter Property="Visibility" Value="Collapsed"/>
@@ -386,9 +386,34 @@
                                 </Style.Triggers>
                             </Style>
                         </StackPanel.Style>
-                        <TextBlock Text="オーディオデバイス設定" FontSize="20" FontWeight="Bold" Margin="0,0,0,14"/>
+                        <TextBlock Text="オーディオデバイス設定" FontSize="20" FontWeight="Bold" Margin="0,0,0,8"/>
 
-                        <TextBlock Text="出力モード" Margin="0,0,0,4" Foreground="{DynamicResource SecondaryTextForegroundBrush}"/>
+                        <TextBlock Text="出力デバイス" Margin="0,0,0,2" Foreground="{DynamicResource SecondaryTextForegroundBrush}"/>
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,2">
+                            <ComboBox x:Name="OutputDeviceComboBox"
+                                      ItemsSource="{Binding AvailableOutputDevices}"
+                                      SelectedItem="{Binding SelectedOutputDevice, Mode=TwoWay}"
+                                      DisplayMemberPath="DisplayName"
+                                      Style="{DynamicResource NeonComboBoxStyle}"
+                                      Width="340"
+                                      HorizontalAlignment="Left"
+                                      Padding="8,4"/>
+                            <Button x:Name="RefreshOutputDevicesButton"
+                                    Content="再検出"
+                                    Style="{DynamicResource SecondaryButtonStyle}"
+                                    Command="{Binding RefreshOutputDevicesCommand}"
+                                    Padding="12,4"
+                                    Margin="8,0,0,0"
+                                    ToolTip="接続中の音声出力デバイス一覧を再取得します"/>
+                        </StackPanel>
+                        <TextBlock x:Name="OutputDeviceFallbackNoticeTextBlock"
+                                   Text="※選択した出力デバイスが未接続または利用できない場合は、自動的にシステム既定デバイスへフォールバックして再生します。"
+                                   TextWrapping="Wrap"
+                                   FontSize="11"
+                                   Foreground="{DynamicResource SecondaryTextForegroundBrush}"
+                                   Margin="0,0,0,8"/>
+
+                        <TextBlock Text="出力モード" Margin="0,0,0,2" Foreground="{DynamicResource SecondaryTextForegroundBrush}"/>
                         <ComboBox ItemsSource="{Binding AvailableAudioOutputModes}"
                                   SelectedValue="{Binding SelectedAudioOutputMode, Mode=TwoWay}"
                                   SelectedValuePath="Mode"
@@ -396,29 +421,29 @@
                                   Style="{DynamicResource NeonComboBoxStyle}"
                                   Width="340"
                                   HorizontalAlignment="Left"
-                                  Padding="8,5"
-                                  Margin="0,0,0,10"/>
+                                  Padding="8,4"
+                                  Margin="0,0,0,8"/>
 
                         <CheckBox Content="楽曲のサンプリングレートに自動追従する（リサンプリングをバイパス）"
                                   IsChecked="{Binding FollowSourceSampleRate, Mode=TwoWay}"
                                   Foreground="{DynamicResource TextForegroundBrush}"
-                                  Margin="0,0,0,10"/>
+                                  Margin="0,0,0,8"/>
 
-                        <Grid Margin="0,0,0,12" HorizontalAlignment="Left">
+                        <Grid Margin="0,0,0,8" HorizontalAlignment="Left">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="210"/>
                                 <ColumnDefinition Width="16"/>
                                 <ColumnDefinition Width="210"/>
                             </Grid.ColumnDefinitions>
                             <StackPanel Grid.Column="0">
-                                <TextBlock Text="サンプリングレート（手動固定時）" Margin="0,0,0,4" Foreground="{DynamicResource SecondaryTextForegroundBrush}"/>
+                                <TextBlock Text="サンプリングレート（手動固定時）" Margin="0,0,0,2" Foreground="{DynamicResource SecondaryTextForegroundBrush}"/>
                                 <ComboBox ItemsSource="{Binding AvailableSampleRates}"
                                           SelectedItem="{Binding SelectedSampleRate, Mode=TwoWay}"
                                           IsEnabled="{Binding IsManualSampleRateEnabled}"
                                           Style="{DynamicResource NeonComboBoxStyle}"
                                           Width="200"
                                           HorizontalAlignment="Left"
-                                          Padding="8,5">
+                                          Padding="8,4">
                                     <ComboBox.ItemTemplate>
                                         <DataTemplate>
                                             <TextBlock Text="{Binding StringFormat='{}{0} Hz'}"/>
@@ -427,13 +452,13 @@
                                 </ComboBox>
                             </StackPanel>
                             <StackPanel Grid.Column="2">
-                                <TextBlock Text="バッファサイズ (レイテンシ)" Margin="0,0,0,4" Foreground="{DynamicResource SecondaryTextForegroundBrush}"/>
+                                <TextBlock Text="バッファサイズ (レイテンシ)" Margin="0,0,0,2" Foreground="{DynamicResource SecondaryTextForegroundBrush}"/>
                                 <ComboBox ItemsSource="{Binding AvailableBufferSizes}"
                                           SelectedItem="{Binding SelectedBufferSize, Mode=TwoWay}"
                                           Style="{DynamicResource NeonComboBoxStyle}"
                                           Width="200"
                                           HorizontalAlignment="Left"
-                                          Padding="8,5">
+                                          Padding="8,4">
                                     <ComboBox.ItemTemplate>
                                         <DataTemplate>
                                             <TextBlock Text="{Binding StringFormat='{}{0} ms'}"/>
@@ -443,7 +468,7 @@
                             </StackPanel>
                         </Grid>
 
-                        <TextBlock Text="DSD 出力方式" Margin="0,0,0,4" Foreground="{DynamicResource SecondaryTextForegroundBrush}"/>
+                        <TextBlock Text="DSD 出力方式" Margin="0,0,0,2" Foreground="{DynamicResource SecondaryTextForegroundBrush}"/>
                         <ComboBox ItemsSource="{Binding AvailableDsdOutputModes}"
                                   SelectedValue="{Binding SelectedDsdOutputMode, Mode=TwoWay}"
                                   SelectedValuePath="Mode"
@@ -451,15 +476,15 @@
                                   Style="{DynamicResource NeonComboBoxStyle}"
                                   Width="360"
                                   HorizontalAlignment="Left"
-                                  Padding="8,5"
-                                  Margin="0,0,0,8"/>
+                                  Padding="8,4"
+                                  Margin="0,0,0,6"/>
 
                         <TextBlock x:Name="OutputModeNoticeTextBlock"
                                    Text="{Binding OutputModeNoticeText}"
                                    TextWrapping="Wrap"
-                                   FontSize="12"
+                                   FontSize="11"
                                    Foreground="{DynamicResource MutedTextForegroundBrush}"
-                                   Margin="0,0,0,4"/>
+                                   Margin="0,0,0,0"/>
                     </StackPanel>
 
                     <!-- Effect & Playback Settings Panel -->
@@ -736,6 +761,36 @@
                             </Style>
                         </StackPanel.Style>
                         <TextBlock Text="キーボードショートカット設定" FontSize="20" FontWeight="Bold" Margin="0,0,0,20"/>
+
+                        <CheckBox x:Name="EnableGlobalShortcutsCheckBox"
+                                  Content="アプリがバックグラウンドでもショートカットキーを有効にする（グローバルショートカット）"
+                                  IsChecked="{Binding EnableGlobalShortcuts, Mode=TwoWay}"
+                                  Margin="0,0,0,5"
+                                  Foreground="{DynamicResource TextForegroundBrush}"
+                                  VerticalContentAlignment="Center"/>
+                        <TextBlock x:Name="GlobalShortcutsNoteTextBlock"
+                                   Text="※修飾キー（Ctrl / Alt / Win）付きのショートカット、またはハードウェアメディアキーのみグローバル登録の対象となります。修飾キーなしの単一キーや他アプリと競合するキーは自動的にスキップされます。"
+                                   FontSize="12"
+                                   Foreground="{DynamicResource SecondaryTextForegroundBrush}"
+                                   Margin="20,0,0,12"
+                                   TextWrapping="Wrap"/>
+                        <TextBlock x:Name="GlobalShortcutWarningTextBlock"
+                                   Text="{Binding GlobalShortcutStatusMessage, Mode=OneWay}"
+                                   FontSize="12"
+                                   Foreground="{DynamicResource WarningBrush}"
+                                   Margin="20,0,0,15"
+                                   TextWrapping="Wrap">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding HasGlobalShortcutStatusMessage}" Value="True">
+                                            <Setter Property="Visibility" Value="Visible"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
 
                         <local:ShortcutInputBox Label="再生 / 一時停止" Shortcut="{Binding PlayPauseShortcut, Mode=TwoWay}"/>
                         <local:ShortcutInputBox Label="停止" Shortcut="{Binding StopShortcut, Mode=TwoWay}"/>

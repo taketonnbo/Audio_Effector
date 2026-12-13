@@ -23,6 +23,7 @@ public sealed class WindowShortcutHandler
     private readonly Func<long> _timestampProvider;
     private readonly double _ticksPerMillisecond;
     private UiSettings _settings = new();
+    private Func<Key, ModifierKeys, bool>? _globalHotkeyRegisteredPredicate;
     private Key _lastMediaKey = Key.None;
     private MediaKeySource _lastMediaKeySource = MediaKeySource.None;
     private long _lastMediaKeyTimestamp;
@@ -53,6 +54,15 @@ public sealed class WindowShortcutHandler
     public void UpdateSettings(UiSettings? settings)
     {
         _settings = settings ?? new UiSettings();
+    }
+
+    /// <summary>
+    /// 指定されたキー入力がグローバルホットキーとして登録済みかどうかを判定する述語を設定します（二重発火防止用）
+    /// </summary>
+    /// <param name="predicate">グローバルホットキー登録済み判定述語（解除時は <see langword="null"/>）</param>
+    public void SetGlobalHotkeyRegisteredPredicate(Func<Key, ModifierKeys, bool>? predicate)
+    {
+        _globalHotkeyRegisteredPredicate = predicate;
     }
 
     /// <summary>
@@ -95,6 +105,12 @@ public sealed class WindowShortcutHandler
         if (ShortcutKeyHelper.ShouldSkipForTextInput(key, modifiers, focusedElement))
         {
             return false;
+        }
+
+        // グローバルホットキーとして OS 登録済みのキーは WM_HOTKEY 側で処理されるため、アクティブ時の二重発火を抑止する
+        if (IsHandledByGlobalHotkey(key, modifiers))
+        {
+            return true;
         }
 
         bool isMediaKey = ShortcutKeyHelper.IsMediaKey(key);
@@ -177,6 +193,12 @@ public sealed class WindowShortcutHandler
 
         // WM_KEYDOWN と WM_APPCOMMAND の双方を送出するドライバ環境での二重発火を抑止する
         if (IsCrossSourceDuplicate(mediaKey, MediaKeySource.AppCommand))
+        {
+            return true;
+        }
+
+        // グローバルホットキーとして OS 登録済みのメディアキーは WM_HOTKEY 側で処理されるため二重発火を抑止する
+        if (IsHandledByGlobalHotkey(mediaKey, modifiers))
         {
             return true;
         }
@@ -344,5 +366,12 @@ public sealed class WindowShortcutHandler
         _lastMediaKey = mediaKey;
         _lastMediaKeySource = source;
         _lastMediaKeyTimestamp = _timestampProvider();
+    }
+
+    private bool IsHandledByGlobalHotkey(Key key, ModifierKeys modifiers)
+    {
+        return _settings.EnableGlobalShortcuts
+            && _globalHotkeyRegisteredPredicate != null
+            && _globalHotkeyRegisteredPredicate(key, modifiers);
     }
 }

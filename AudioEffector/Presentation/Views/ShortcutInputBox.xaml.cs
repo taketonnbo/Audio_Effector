@@ -6,7 +6,9 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
+using AudioEffector.Application.Common;
 using AudioEffector.Presentation.Settings;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace AudioEffector.Presentation.Views;
 
@@ -28,6 +30,7 @@ public partial class ShortcutInputBox : UserControl
     private Key _lastCapturedMediaKey = Key.None;
     private MediaKeyCaptureSource _lastCapturedMediaKeySource = MediaKeyCaptureSource.None;
     private long _lastCapturedMediaKeyTimestamp;
+    private IGlobalHotkeyManager? _suspendedHotkeyManager;
 
     /// <summary>
     /// ショートカットキー設定を表す依存関係プロパティ
@@ -114,6 +117,7 @@ public partial class ShortcutInputBox : UserControl
 
     private void ShortcutInputBox_Unloaded(object sender, RoutedEventArgs e)
     {
+        ResumeGlobalHotkeys();
         DetachAppCommandHook();
     }
 
@@ -125,6 +129,7 @@ public partial class ShortcutInputBox : UserControl
 
     private void InputTextBox_GotKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)
     {
+        SuspendGlobalHotkeys();
         InputTextBox.SetResourceReference(Control.BackgroundProperty, "ControlBackgroundHighlightBrush");
         InputTextBox.Text = "キーを入力してください...";
         AttachAppCommandHook();
@@ -132,9 +137,36 @@ public partial class ShortcutInputBox : UserControl
 
     private void InputTextBox_LostKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)
     {
+        ResumeGlobalHotkeys();
         DetachAppCommandHook();
         InputTextBox.ClearValue(Control.BackgroundProperty);
         UpdateDisplayText();
+    }
+
+    private void SuspendGlobalHotkeys()
+    {
+        if (_suspendedHotkeyManager != null)
+        {
+            return;
+        }
+
+        var manager = App.ServiceProvider?.GetService<IGlobalHotkeyManager>();
+        if (manager != null)
+        {
+            manager.Suspend();
+            _suspendedHotkeyManager = manager;
+        }
+    }
+
+    private void ResumeGlobalHotkeys()
+    {
+        if (_suspendedHotkeyManager == null)
+        {
+            return;
+        }
+
+        _suspendedHotkeyManager.Resume();
+        _suspendedHotkeyManager = null;
     }
 
     private void AttachAppCommandHook()

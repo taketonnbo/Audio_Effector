@@ -223,4 +223,101 @@ public sealed class EqualizerAutoSwitchServiceTests
         var ex = Record.Exception(() => monitorMock.Raise(m => m.DefaultOutputDeviceChanged += null!, monitorMock.Object, new AudioOutputDeviceInfo("dev-2", "Other")));
         Assert.Null(ex);
     }
+
+    /// <summary>
+    /// 明示的な出力デバイスが設定されておりアクティブな場合は、OS 既定デバイスではなく指定デバイスで自動切替ルールが評価され、
+    /// 未接続時は OS 既定デバイスへフォールバックすることを検証します。
+    /// </summary>
+    [Fact]
+    public async Task EvaluateAndApplyAsync_明示出力デバイス指定時_アクティブなら指定デバイス優先で未接続時は既定デバイスへフォールバックすること()
+    {
+        // Arrange
+        var activeDevices = new List<AudioOutputDeviceInfo>
+        {
+            new("dev-default", "Speakers"),
+            new("dev-dac", "USB DAC")
+        };
+
+        var currentSettings = AppSettings.Default
+            .WithPlayback(p => p.WithOutputDevice("dev-dac", "USB DAC"))
+            .WithEqualizer(eq => eq
+                .WithEnableAutoSwitch(true)
+                .WithDevicePresetMappings(new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+                {
+                    ["USB DAC"] = "Jazz",
+                    ["Speakers"] = "Flat"
+                }));
+
+        var settingsServiceMock = new Mock<ISettingsService>();
+        settingsServiceMock.Setup(s => s.LoadSettingsAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() => currentSettings);
+
+        var tagRepoMock = new Mock<ITagRepository>();
+        tagRepoMock.Setup(r => r.GetTagsByTrackIdAsync(It.IsAny<TrackId>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Array.Empty<TagName>());
+
+        var monitorMock = new Mock<IAudioOutputDeviceMonitor>();
+        monitorMock.Setup(m => m.GetDefaultOutputDevice())
+            .Returns(new AudioOutputDeviceInfo("dev-default", "Speakers"));
+        monitorMock.Setup(m => m.GetActiveOutputDevices())
+            .Returns(() => activeDevices);
+
+        var engineMock = new Mock<IAudioEngine>();
+        var settingsRepoMock = new Mock<ISettingsRepository>();
+        var eventBus = new InMemoryEventBus();
+        var eqService = new EqualizerApplicationService(engineMock.Object, settingsRepoMock.Object, eventBus);
+        var audioServiceMock = new Mock<IAudioService>();
+        using var sut = new EqualizerAutoSwitchService(
+            eqService,
+            settingsServiceMock.Object,
+            tagRepoMock.Object,
+            monitorMock.Object,
+            audioServiceMock.Object);
+
+        // Act 1: 明示指定デバイス（USB DAC）が接続中
+        var dacStatus = await sut.EvaluateAndApplyAsync();
+
+        // Assert 1: OS 既定（Speakers）ではなく USB DAC が評価対象となること
+        Assert.Equal("USB DAC", dacStatus.CurrentDeviceName);
+        Assert.Equal(EqualizerAutoSwitchReason.OutputDevice, dacStatus.Reason);
+        Assert.Equal("Jazz", dacStatus.AppliedPresetName);
+
+        // Act 2: USB DAC を取り外し（アクティブ一覧から除外）
+        activeDevices.RemoveAll(d => d.DeviceId == "dev-dac");
+        var fallbackStatus = await sut.EvaluateAndApplyAsync();
+
+        // Assert 2: システム既定（Speakers）へフォールバックして評価されること
+        Assert.Equal("Speakers", fallbackStatus.CurrentDeviceName);
+        Assert.Equal(EqualizerAutoSwitchReason.OutputDevice, fallbackStatus.Reason);
+        Assert.Equal("Flat", fallbackStatus.AppliedPresetName);
+    }
+
+    /// <summary>
+    /// SettingsFileDocument で OutputDeviceId / OutputDeviceName の往復保存および未定義旧 JSON からの互換読み込みができることを検証します。
+    /// </summary>
+    [Fact]
+    public void SettingsFileDocument_出力デバイス設定の往復シリアライズと旧JSON互換読み込みが正常に動作すること()
+    {
+        // Arrange: 旧形式 JSON（OutputDeviceId / OutputDeviceName なし）
+        const string legacyJson = """{"Settings":{"Volume":0.8,"SampleRate":48000},"Values":{}}""";
+
+        // Act 1: 旧形式読み込み
+        var legacyDoc = SettingsFileDocument.Parse(legacyJson);
+        var legacyDomain = legacyDoc.ToDomainSettings();
+
+        // Assert 1: 未定義時はシステム既定（null）になること
+        Assert.Null(legacyDomain.Playback.OutputDeviceId);
+        Assert.Null(legacyDomain.Playback.OutputDeviceName);
+
+        // Act 2: 出力デバイス設定を適用してシリアライズ・再パース
+        var updatedDomain = legacyDomain.WithPlayback(p => p.WithOutputDevice("dev-usb-dac", "USB DAC Pro"));
+        var saveDoc = new SettingsFileDocument();
+        saveDoc.ApplyDomainSettings(updatedDomain);
+        string serialized = System.Text.Json.JsonSerializer.Serialize(saveDoc, SettingsFileDocument.SerializerOptions);
+        var roundTripped = SettingsFileDocument.Parse(serialized).ToDomainSettings();
+
+        // Assert 2: OutputDeviceId / OutputDeviceName が保持されること
+        Assert.Equal("dev-usb-dac", roundTripped.Playback.OutputDeviceId);
+        Assert.Equal("USB DAC Pro", roundTripped.Playback.OutputDeviceName);
+    }
 }

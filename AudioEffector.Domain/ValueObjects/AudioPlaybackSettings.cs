@@ -27,6 +27,8 @@ public sealed record AudioPlaybackSettings
     private readonly int _audioBufferSizeMs = DefaultAudioBufferSizeMs;
     private readonly AudioOutputMode _audioOutputMode = AudioOutputMode.WasapiShared;
     private readonly DsdOutputMode _dsdOutputMode = DsdOutputMode.PcmConversion;
+    private readonly string? _outputDeviceId;
+    private readonly string? _outputDeviceName;
     private readonly ShuffleSettings _shuffleSettings = ShuffleSettings.Default;
 
     /// <summary>
@@ -77,6 +79,24 @@ public sealed record AudioPlaybackSettings
     {
         get => _dsdOutputMode;
         init => _dsdOutputMode = Enum.IsDefined(value) ? value : DsdOutputMode.PcmConversion;
+    }
+
+    /// <summary>
+    /// 音声出力デバイスの識別子（WASAPI <c>MMDevice.ID</c>。<see langword="null"/> または空白はシステム既定デバイスを意味する）
+    /// </summary>
+    public string? OutputDeviceId
+    {
+        get => _outputDeviceId;
+        init => _outputDeviceId = NormalizeOptionalText(value);
+    }
+
+    /// <summary>
+    /// 選択済み音声出力デバイスの表示名（未接続時の UI 案内用。システム既定時は <see langword="null"/>）
+    /// </summary>
+    public string? OutputDeviceName
+    {
+        get => _outputDeviceName;
+        init => _outputDeviceName = NormalizeOptionalText(value);
     }
 
     /// <summary>
@@ -150,6 +170,22 @@ public sealed record AudioPlaybackSettings
     public AudioPlaybackSettings WithDsdOutputMode(DsdOutputMode dsdOutputMode) => this with { DsdOutputMode = dsdOutputMode };
 
     /// <summary>
+    /// 音声出力デバイス識別子および表示名を更新した新しい <see cref="AudioPlaybackSettings"/> を返します
+    /// </summary>
+    /// <param name="outputDeviceId">出力デバイス識別子（<see langword="null"/> または空白時はシステム既定デバイス）</param>
+    /// <param name="outputDeviceName">出力デバイス表示名（システム既定時は自動的に <see langword="null"/> に正規化）</param>
+    /// <returns>更新された <see cref="AudioPlaybackSettings"/></returns>
+    public AudioPlaybackSettings WithOutputDevice(string? outputDeviceId, string? outputDeviceName = null)
+    {
+        string? normalizedId = NormalizeOptionalText(outputDeviceId);
+        return this with
+        {
+            OutputDeviceId = normalizedId,
+            OutputDeviceName = normalizedId is null ? null : NormalizeOptionalText(outputDeviceName),
+        };
+    }
+
+    /// <summary>
     /// ノーマライズ設定を更新した新しい <see cref="AudioPlaybackSettings"/> を返します
     /// </summary>
     /// <param name="enableNormalize">ノーマライズを有効にする場合は true</param>
@@ -184,5 +220,10 @@ public sealed record AudioPlaybackSettings
         }
 
         return Volume.FromFloat(value.Value, value.IsMuted);
+    }
+
+    private static string? NormalizeOptionalText(string? value)
+    {
+        return string.IsNullOrWhiteSpace(value) ? null : value.Trim();
     }
 }
