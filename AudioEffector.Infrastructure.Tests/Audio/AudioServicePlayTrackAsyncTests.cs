@@ -58,7 +58,7 @@ public sealed class AudioServicePlayTrackAsyncTests : IDisposable
                 return new AppSettings();
             });
 
-        using var sut = new AudioService(ImmediateUiDispatcher.Instance, settingsService.Object);
+        using var sut = new AudioService(ImmediateUiDispatcher.Instance, settingsService.Object, new CapturingOutputFactory());
         sut.EnqueueTracks([trackB], playNext: false);
 
         int trackChangedCount = 0;
@@ -103,7 +103,7 @@ public sealed class AudioServicePlayTrackAsyncTests : IDisposable
                 return new AppSettings();
             });
 
-        sut = new AudioService(ImmediateUiDispatcher.Instance, settingsService.Object);
+        sut = new AudioService(ImmediateUiDispatcher.Instance, settingsService.Object, new CapturingOutputFactory());
         using (sut)
         {
             sut.EnqueueTracks([trackB, trackC], playNext: false);
@@ -135,7 +135,7 @@ public sealed class AudioServicePlayTrackAsyncTests : IDisposable
         _tempFiles.Add(corruptPath);
 
         var corruptTrack = CreateTrack(corruptPath, "Corrupt Track");
-        using var sut = new AudioService(ImmediateUiDispatcher.Instance, CreateDefaultSettingsService());
+        using var sut = new AudioService(ImmediateUiDispatcher.Instance, CreateDefaultSettingsService(), new CapturingOutputFactory());
         sut.EnqueueTracks([corruptTrack], playNext: false);
 
         int trackChangedCount = 0;
@@ -165,7 +165,7 @@ public sealed class AudioServicePlayTrackAsyncTests : IDisposable
 
         var trackA = CreateTrack(wavPathA, "Track A");
         var trackB = CreateTrack(corruptPathB, "Corrupt B");
-        using var sut = new AudioService(ImmediateUiDispatcher.Instance, CreateDefaultSettingsService());
+        using var sut = new AudioService(ImmediateUiDispatcher.Instance, CreateDefaultSettingsService(), new CapturingOutputFactory());
 
         bool startedA = await sut.PlayTrackAsync(trackA);
         Assert.True(startedA);
@@ -207,7 +207,8 @@ public sealed class AudioServicePlayTrackAsyncTests : IDisposable
                 return new AppSettings();
             });
 
-        using var sut = new AudioService(ImmediateUiDispatcher.Instance, settingsService.Object);
+        var outputFactory = new CapturingOutputFactory();
+        using var sut = new AudioService(ImmediateUiDispatcher.Instance, settingsService.Object, outputFactory);
         var nextTrackStarted = new TaskCompletionSource<Track>(TaskCreationOptions.RunContinuationsAsynchronously);
         sut.TrackChanged += t =>
         {
@@ -224,6 +225,7 @@ public sealed class AudioServicePlayTrackAsyncTests : IDisposable
         await Assert.ThrowsAsync<OperationCanceledException>(() => sut.PlayTrackAsync(trackB, cts.Token));
 
         // Assert: A が自然終了すると B がキューから消費されて再生へ遷移する
+        outputFactory.LastPlayer!.SimulateNaturalEnd();
         Track startedTrack = await nextTrackStarted.Task.WaitAsync(TimeSpan.FromSeconds(3));
         Assert.Same(trackB, startedTrack);
         Assert.Empty(sut.UserQueue);
@@ -249,7 +251,7 @@ public sealed class AudioServicePlayTrackAsyncTests : IDisposable
                 return new AppSettings();
             });
 
-        sut = new AudioService(ImmediateUiDispatcher.Instance, settingsService.Object);
+        sut = new AudioService(ImmediateUiDispatcher.Instance, settingsService.Object, new CapturingOutputFactory());
         using (sut)
         {
             // Act
@@ -281,7 +283,7 @@ public sealed class AudioServicePlayTrackAsyncTests : IDisposable
                 return new AppSettings();
             });
 
-        sut = new AudioService(ImmediateUiDispatcher.Instance, settingsService.Object);
+        sut = new AudioService(ImmediateUiDispatcher.Instance, settingsService.Object, new CapturingOutputFactory());
         using (sut)
         {
             sut.Volume = 0.8f;
@@ -322,7 +324,7 @@ public sealed class AudioServicePlayTrackAsyncTests : IDisposable
                 action();
             });
 
-        sut = new AudioService(dispatcher.Object, CreateDefaultSettingsService());
+        sut = new AudioService(dispatcher.Object, CreateDefaultSettingsService(), new CapturingOutputFactory());
         using (sut)
         {
             var notifiedTracks = new List<Track?>();
@@ -349,7 +351,7 @@ public sealed class AudioServicePlayTrackAsyncTests : IDisposable
             .Select(i => CreateTrack(CreateSilentWavFile(durationSeconds: 0.5), $"Track {i}"))
             .ToList();
 
-        using var sut = new AudioService(ImmediateUiDispatcher.Instance, CreateDefaultSettingsService());
+        using var sut = new AudioService(ImmediateUiDispatcher.Instance, CreateDefaultSettingsService(), new CapturingOutputFactory());
         bool? notifiedShuffle = null;
         bool? notifiedRepeat = null;
         sut.ShuffleChanged += v => notifiedShuffle = v;
@@ -381,7 +383,7 @@ public sealed class AudioServicePlayTrackAsyncTests : IDisposable
             .Select(i => CreateTrack(CreateSilentWavFile(durationSeconds: 0.5), $"Shuffle Track {i}"))
             .ToList();
 
-        using var sut = new AudioService(ImmediateUiDispatcher.Instance, CreateDefaultSettingsService());
+        using var sut = new AudioService(ImmediateUiDispatcher.Instance, CreateDefaultSettingsService(), new CapturingOutputFactory());
 
         // Act
         Track? started = await sut.PlayPlaylistAsync(tracks, startTrack: null, shuffle: true, repeat: null);
@@ -406,7 +408,7 @@ public sealed class AudioServicePlayTrackAsyncTests : IDisposable
             .Select(i => CreateTrack(CreateSilentWavFile(durationSeconds: 0.5), $"Keep Track {i}"))
             .ToList();
 
-        using var sut = new AudioService(ImmediateUiDispatcher.Instance, CreateDefaultSettingsService());
+        using var sut = new AudioService(ImmediateUiDispatcher.Instance, CreateDefaultSettingsService(), new CapturingOutputFactory());
         sut.IsShuffleEnabled = false;
         sut.IsRepeatEnabled = true;
 
@@ -436,7 +438,7 @@ public sealed class AudioServicePlayTrackAsyncTests : IDisposable
     public void IsShuffleEnabledとIsRepeatEnabled_値変更時_変更通知イベントが発火される()
     {
         // Arrange
-        using var sut = new AudioService(ImmediateUiDispatcher.Instance, CreateDefaultSettingsService());
+        using var sut = new AudioService(ImmediateUiDispatcher.Instance, CreateDefaultSettingsService(), new CapturingOutputFactory());
         var shuffleValues = new List<bool>();
         var repeatValues = new List<bool>();
         sut.ShuffleChanged += v => shuffleValues.Add(v);
@@ -471,7 +473,7 @@ public sealed class AudioServicePlayTrackAsyncTests : IDisposable
                 action();
             });
 
-        sut = new AudioService(dispatcher.Object, CreateDefaultSettingsService());
+        sut = new AudioService(dispatcher.Object, CreateDefaultSettingsService(), new CapturingOutputFactory());
         using (sut)
         {
             var notifiedTracks = new List<Track?>();
@@ -506,7 +508,7 @@ public sealed class AudioServicePlayTrackAsyncTests : IDisposable
         var trackC = CreateTrack(CreateSilentWavFile(durationSeconds: 0.5), "Track C");
         List<Track> playlist = [trackA, trackB, trackA, trackC];
 
-        using var sut = new AudioService(ImmediateUiDispatcher.Instance, CreateDefaultSettingsService());
+        using var sut = new AudioService(ImmediateUiDispatcher.Instance, CreateDefaultSettingsService(), new CapturingOutputFactory());
         string? notifiedSourceName = null;
         sut.QueueSourceNameChanged += name => notifiedSourceName = name;
 
@@ -538,7 +540,7 @@ public sealed class AudioServicePlayTrackAsyncTests : IDisposable
         var trackB = CreateTrack(CreateSilentWavFile(durationSeconds: 1.0), "Track B");
         List<Track> playlist = [trackA, trackB, trackA];
 
-        using var sut = new AudioService(ImmediateUiDispatcher.Instance, CreateDefaultSettingsService());
+        using var sut = new AudioService(ImmediateUiDispatcher.Instance, CreateDefaultSettingsService(), new CapturingOutputFactory());
         var notifiedTrackTitles = new List<string?>();
         int playlistEndedCount = 0;
         sut.TrackChanged += t => notifiedTrackTitles.Add(t?.Title);
@@ -579,7 +581,7 @@ public sealed class AudioServicePlayTrackAsyncTests : IDisposable
         var trackB = CreateTrack(CreateSilentWavFile(durationSeconds: 1.0), "Track B");
         var trackC = CreateTrack(CreateSilentWavFile(durationSeconds: 1.0), "Track C");
 
-        using var sut = new AudioService(ImmediateUiDispatcher.Instance, CreateDefaultSettingsService());
+        using var sut = new AudioService(ImmediateUiDispatcher.Instance, CreateDefaultSettingsService(), new CapturingOutputFactory());
         var notifiedTrackTitles = new List<string?>();
         int playlistEndedCount = 0;
         sut.TrackChanged += t => notifiedTrackTitles.Add(t?.Title);
@@ -612,7 +614,7 @@ public sealed class AudioServicePlayTrackAsyncTests : IDisposable
         // Arrange
         string wavPath = CreateSilentWavFile(durationSeconds: 1.5);
         var track = CreateTrack(wavPath, "State Transition Track");
-        using var sut = new AudioService(ImmediateUiDispatcher.Instance, CreateDefaultSettingsService());
+        using var sut = new AudioService(ImmediateUiDispatcher.Instance, CreateDefaultSettingsService(), new CapturingOutputFactory());
 
         // Assert (初期状態: 停止)
         Assert.Null(sut.CurrentTrack);
@@ -656,7 +658,7 @@ public sealed class AudioServicePlayTrackAsyncTests : IDisposable
         // Arrange
         string wavPath = CreateSilentWavFile(durationSeconds: 1.0);
         var track = CreateTrack(wavPath, "Pause Resume Track");
-        using var sut = new AudioService(ImmediateUiDispatcher.Instance, CreateDefaultSettingsService());
+        using var sut = new AudioService(ImmediateUiDispatcher.Instance, CreateDefaultSettingsService(), new CapturingOutputFactory());
 
         var stateChanges = new List<bool>();
         sut.PlaybackStateChanged += isPlaying => stateChanges.Add(isPlaying);
@@ -702,7 +704,7 @@ public sealed class AudioServicePlayTrackAsyncTests : IDisposable
         string wavPath2 = CreateSilentWavFile(durationSeconds: 1.0);
         var track1 = CreateTrack(wavPath1, "Track 1");
         var track2 = CreateTrack(wavPath2, "Track 2");
-        using var sut = new AudioService(ImmediateUiDispatcher.Instance, CreateDefaultSettingsService());
+        using var sut = new AudioService(ImmediateUiDispatcher.Instance, CreateDefaultSettingsService(), new CapturingOutputFactory());
 
         Track? started = await sut.PlayPlaylistAsync([track1, track2], shuffle: false, repeat: false);
         Assert.NotNull(started);
@@ -736,7 +738,7 @@ public sealed class AudioServicePlayTrackAsyncTests : IDisposable
         string wavPathNextAlbum = CreateSilentWavFile(durationSeconds: 1.0);
         var track1 = CreateTrack(wavPath1, "Album1 Last Track");
         var nextAlbumTrack = CreateTrack(wavPathNextAlbum, "Album2 First Track");
-        using var sut = new AudioService(ImmediateUiDispatcher.Instance, CreateDefaultSettingsService());
+        using var sut = new AudioService(ImmediateUiDispatcher.Instance, CreateDefaultSettingsService(), new CapturingOutputFactory());
 
         Track? started = await sut.PlayPlaylistAsync([track1], shuffle: false, repeat: false);
         Assert.NotNull(started);
@@ -772,7 +774,7 @@ public sealed class AudioServicePlayTrackAsyncTests : IDisposable
 
         var track1 = CreateTrack(wavPath1, "Track 1");
         var corruptTrack = CreateTrack(corruptPath, "Corrupt Next Track");
-        using var sut = new AudioService(ImmediateUiDispatcher.Instance, CreateDefaultSettingsService());
+        using var sut = new AudioService(ImmediateUiDispatcher.Instance, CreateDefaultSettingsService(), new CapturingOutputFactory());
 
         Track? started = await sut.PlayPlaylistAsync([track1, corruptTrack], shuffle: false, repeat: false);
         Assert.NotNull(started);
@@ -796,7 +798,7 @@ public sealed class AudioServicePlayTrackAsyncTests : IDisposable
         // Arrange
         string wavPath = CreateSilentWavFile(durationSeconds: 1.0);
         var track = CreateTrack(wavPath, "Previous Track");
-        using var sut = new AudioService(ImmediateUiDispatcher.Instance, CreateDefaultSettingsService());
+        using var sut = new AudioService(ImmediateUiDispatcher.Instance, CreateDefaultSettingsService(), new CapturingOutputFactory());
 
         // Act & Assert 1: 停止中（トラック未選択）
         Assert.False(await sut.PreviousAsync());
@@ -1016,6 +1018,8 @@ public sealed class AudioServicePlayTrackAsyncTests : IDisposable
 
         public ISampleProvider? LastSourceProvider { get; private set; }
 
+        public NullWavePlayer? LastPlayer => _createdPlayers.Count > 0 ? _createdPlayers[^1] : null;
+
         public AudioOutputCreationResult CreateAndInitOutputDevice(ISampleProvider sourceProvider, int latencyMs)
         {
             return CreateAndInitOutputDevice(sourceProvider, latencyMs, AudioEffector.Domain.Enums.AudioOutputMode.WasapiShared);
@@ -1045,6 +1049,8 @@ public sealed class AudioServicePlayTrackAsyncTests : IDisposable
 
     private sealed class NullWavePlayer : IWavePlayer
     {
+        private IWaveProvider? _waveProvider;
+
         public float Volume { get; set; } = 1.0f;
 
         public NAudio.Wave.PlaybackState PlaybackState { get; private set; } = NAudio.Wave.PlaybackState.Stopped;
@@ -1055,6 +1061,7 @@ public sealed class AudioServicePlayTrackAsyncTests : IDisposable
 
         public void Init(IWaveProvider waveProvider)
         {
+            _waveProvider = waveProvider;
             OutputWaveFormat = waveProvider.WaveFormat;
         }
 
@@ -1070,6 +1077,20 @@ public sealed class AudioServicePlayTrackAsyncTests : IDisposable
 
         public void Stop()
         {
+            PlaybackState = NAudio.Wave.PlaybackState.Stopped;
+            PlaybackStopped?.Invoke(this, new StoppedEventArgs());
+        }
+
+        public void SimulateNaturalEnd()
+        {
+            if (_waveProvider != null)
+            {
+                byte[] buffer = new byte[8192];
+                while (_waveProvider.Read(buffer, 0, buffer.Length) > 0)
+                {
+                }
+            }
+
             PlaybackState = NAudio.Wave.PlaybackState.Stopped;
             PlaybackStopped?.Invoke(this, new StoppedEventArgs());
         }
