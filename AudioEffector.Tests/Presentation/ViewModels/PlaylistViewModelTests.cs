@@ -1411,4 +1411,98 @@ public sealed class PlaylistViewModelTests
         Assert.Single(sut.UserPlaylists);
         Assert.Equal("Existing", sut.UserPlaylists[0].Name);
     }
+
+    /// <summary>
+    /// SyncPlaylistsFromRepositoryAsync が外部更新を反映し、左ペイン検索・ソート条件と右ペイン選択中プレイリスト詳細（楽曲検索キーワード含む）を最新化することを検証します。
+    /// </summary>
+    [Fact]
+    public async Task SyncPlaylistsFromRepositoryAsync_外部更新時に一覧と選択中プレイリストを最新化し検索条件を維持すること()
+    {
+        // Arrange
+        var track1 = new Track { FilePath = @"C:\Music\jazz_a.mp3", Title = "Midnight Jazz" };
+        var track2 = new Track { FilePath = @"C:\Music\pop_b.mp3", Title = "Sunny Pop" };
+        var track3 = new Track { FilePath = @"C:\Music\jazz_c.mp3", Title = "Smooth Jazz" };
+        _trackRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync([track1, track2, track3]);
+
+        var playlistId = PlaylistId.New();
+        var initialPlaylist = new UserPlaylist(playlistId, "Chill Beats", [track1.Id, track2.Id]);
+        var updatedPlaylist = new UserPlaylist(playlistId, "Chill Beats Updated", [track1.Id, track2.Id, track3.Id]);
+        var addedPlaylist = new UserPlaylist(PlaylistId.New(), "Chill Night", [track3.Id]);
+
+        List<UserPlaylist> currentRepoState = [initialPlaylist];
+        _playlistRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() => currentRepoState.ToList());
+
+        using var sut = new PlaylistViewModel(
+            _playlistAppService,
+            _libraryAppService,
+            _audioServiceMock.Object,
+            _eventBus);
+
+        await sut.EnsurePlaylistsLoadedAsync();
+        sut.PlaylistSearchKeyword = "Chill";
+        await sut.SelectPlaylistAsync(initialPlaylist);
+        sut.TrackSearchKeyword = "Jazz";
+        Assert.Single(sut.DisplayPlaylistTracks);
+
+        currentRepoState = [updatedPlaylist, addedPlaylist];
+
+        // Act
+        await sut.SyncPlaylistsFromRepositoryAsync();
+
+        // Assert
+        Assert.Equal("Chill", sut.PlaylistSearchKeyword);
+        Assert.Equal("Jazz", sut.TrackSearchKeyword);
+        Assert.Equal(2, sut.UserPlaylists.Count);
+        Assert.Equal(2, sut.FilteredPlaylists.Count);
+        Assert.NotNull(sut.SelectedPlaylist);
+        Assert.Equal(playlistId, sut.SelectedPlaylist!.Id);
+        Assert.Equal("Chill Beats Updated", sut.CurrentPlaylistName);
+        Assert.Equal(playlistId, sut.SelectedPlaylistItem!.Model.Id);
+        Assert.Equal(3, sut.PlaylistTracks.Count);
+        Assert.Equal(2, sut.DisplayPlaylistTracks.Count);
+    }
+
+    /// <summary>
+    /// SyncPlaylistsFromRepositoryAsync 実行時に選択中プレイリストが外部削除されていた場合、クラッシュせず選択解除されることを検証します。
+    /// </summary>
+    [Fact]
+    public async Task SyncPlaylistsFromRepositoryAsync_選択中プレイリストが外部削除された場合_選択解除されること()
+    {
+        // Arrange
+        var track1 = new Track { FilePath = @"C:\Music\song_1.mp3", Title = "Song 1" };
+        _trackRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync([track1]);
+
+        var targetPlaylist = new UserPlaylist(PlaylistId.New(), "To Be Deleted", [track1.Id]);
+        var remainingPlaylist = new UserPlaylist(PlaylistId.New(), "Remaining", []);
+
+        List<UserPlaylist> currentRepoState = [targetPlaylist, remainingPlaylist];
+        _playlistRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() => currentRepoState.ToList());
+
+        using var sut = new PlaylistViewModel(
+            _playlistAppService,
+            _libraryAppService,
+            _audioServiceMock.Object,
+            _eventBus);
+
+        await sut.EnsurePlaylistsLoadedAsync();
+        await sut.SelectPlaylistAsync(targetPlaylist);
+        Assert.NotNull(sut.SelectedPlaylist);
+
+        currentRepoState = [remainingPlaylist];
+
+        // Act
+        await sut.SyncPlaylistsFromRepositoryAsync();
+
+        // Assert
+        Assert.Single(sut.UserPlaylists);
+        Assert.Equal(remainingPlaylist.Id, sut.UserPlaylists[0].Id);
+        Assert.Null(sut.SelectedPlaylist);
+        Assert.Null(sut.SelectedPlaylistItem);
+        Assert.Empty(sut.PlaylistTracks);
+        Assert.Empty(sut.DisplayPlaylistTracks);
+    }
 }

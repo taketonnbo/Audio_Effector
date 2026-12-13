@@ -2647,6 +2647,70 @@ public sealed class PlaybackIpcCommandHandlerTests
         Assert.Equal(0, recordingDispatcher.InvokeCount);
     }
 
+    /// <summary>
+    /// sync_playlists コマンド受領時に UI スレッドディスパッチャー経由で onPlaylistsSynced コールバックが実行され、成功応答が返ることを検証します。
+    /// </summary>
+    [Fact]
+    public async Task HandleAsync_SyncPlaylists_UIスレッドでコールバックを実行し成功応答を返す()
+    {
+        // Arrange
+        var trackRepo = new Mock<ITrackRepository>();
+        var libraryService = CreateLibraryService(trackRepo.Object);
+        var audioService = new Mock<IAudioService>();
+        var recordingDispatcher = new RecordingUiDispatcher();
+        int syncCount = 0;
+
+        var sut = new PlaybackIpcCommandHandler(
+            trackRepo.Object,
+            libraryService,
+            audioService.Object,
+            recordingDispatcher,
+            onPlaylistsSynced: () => syncCount++);
+
+        var request = new AppIpcRequest(Command: AppIpcServer.COMMAND_SYNC_PLAYLISTS);
+
+        // Act
+        AppIpcResponse response = await sut.HandleAsync(request);
+
+        // Assert
+        Assert.True(response.Ok);
+        Assert.Equal(1, recordingDispatcher.InvokeCount);
+        Assert.Equal(1, syncCount);
+    }
+
+    /// <summary>
+    /// sync_playlists コマンドで要求期限を超過している場合、コールバックを呼ばずに OperationCanceledException をスローすることを検証します。
+    /// </summary>
+    [Fact]
+    public async Task HandleAsync_SyncPlaylists_要求期限超過時はコールバックを呼ばずOperationCanceledExceptionをスローする()
+    {
+        // Arrange
+        DateTimeOffset now = new(2026, 4, 1, 12, 0, 0, TimeSpan.Zero);
+        var trackRepo = new Mock<ITrackRepository>();
+        var libraryService = CreateLibraryService(trackRepo.Object);
+        var audioService = new Mock<IAudioService>();
+        var recordingDispatcher = new RecordingUiDispatcher();
+        int syncCount = 0;
+
+        var sut = new PlaybackIpcCommandHandler(
+            trackRepo.Object,
+            libraryService,
+            audioService.Object,
+            recordingDispatcher,
+            _ => true,
+            () => now,
+            onPlaylistsSynced: () => syncCount++);
+
+        var request = new AppIpcRequest(
+            Command: AppIpcServer.COMMAND_SYNC_PLAYLISTS,
+            DeadlineUtc: now.AddSeconds(-1));
+
+        // Act & Assert
+        await Assert.ThrowsAsync<OperationCanceledException>(() => sut.HandleAsync(request));
+        Assert.Equal(0, recordingDispatcher.InvokeCount);
+        Assert.Equal(0, syncCount);
+    }
+
     private static EqualizerApplicationService CreateEqualizerService(IAudioEngine? audioEngine = null)
     {
         IAudioEngine engine = audioEngine ?? new Mock<IAudioEngine>().Object;

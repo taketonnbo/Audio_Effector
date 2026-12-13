@@ -6,6 +6,7 @@ using AudioEffector.Domain.Entities;
 using AudioEffector.Domain.Repositories;
 using AudioEffector.Domain.ValueObjects;
 using AudioEffector.Infrastructure.Repository;
+using AudioEffector.McpServer.Gateways;
 using AudioEffector.McpServer.Protocol;
 using AudioEffector.McpServer.Tools;
 using Microsoft.Extensions.Logging;
@@ -1366,6 +1367,291 @@ public sealed class PlaylistToolsTests
                 Directory.Delete(tempDir, recursive: true);
             }
         }
+    }
+
+    /// <summary>
+    /// プレイリストの作成・編集・削除ツール成功時に IPC 同期通知が呼び出されることを検証します。
+    /// </summary>
+    [Fact]
+    public async Task MutationTools_成功時_IPCプレイリスト同期通知が呼び出される()
+    {
+        // Arrange
+        var t1 = CreateTrack("Song A", "Artist A", "Album A", @"C:\Music\a.flac");
+        var t2 = CreateTrack("Song B", "Artist B", "Album B", @"C:\Music\b.flac");
+        var stored = new List<UserPlaylist>();
+
+        var playlistRepoMock = new Mock<IPlaylistRepository>();
+        playlistRepoMock
+            .Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() => stored.ToList());
+        playlistRepoMock
+            .Setup(r => r.SaveAsync(It.IsAny<UserPlaylist>(), It.IsAny<CancellationToken>()))
+            .Callback<UserPlaylist, CancellationToken>((item, _) =>
+            {
+                int idx = stored.FindIndex(p => p.Id == item.Id);
+                if (idx >= 0)
+                {
+                    stored[idx] = item;
+                }
+                else
+                {
+                    stored.Add(item);
+                }
+            })
+            .Returns(Task.CompletedTask);
+        playlistRepoMock
+            .Setup(r => r.UpdateAsync(It.IsAny<PlaylistId>(), It.IsAny<Func<UserPlaylist, bool>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((PlaylistId id, Func<UserPlaylist, bool> update, CancellationToken _) =>
+            {
+                UserPlaylist? target = stored.FirstOrDefault(p => p.Id == id);
+                if (target is null)
+                {
+                    return null;
+                }
+
+                update(target);
+                return target;
+            });
+        playlistRepoMock
+            .Setup(r => r.DeleteAndReturnAsync(It.IsAny<PlaylistId>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((PlaylistId id, CancellationToken _) =>
+            {
+                int idx = stored.FindIndex(p => p.Id == id);
+                if (idx < 0)
+                {
+                    return null;
+                }
+
+                UserPlaylist removed = stored[idx];
+                stored.RemoveAt(idx);
+                return removed;
+            });
+
+        var trackRepoMock = new Mock<ITrackRepository>();
+        trackRepoMock
+            .Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync([t1, t2]);
+
+        var gatewayMock = new Mock<IPlaybackControlGateway>();
+        gatewayMock
+            .Setup(g => g.NotifyPlaylistsChangedAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(PlaybackControlResult<bool>.Success(true));
+
+        var dataDirMock = new Mock<IDataDirectoryProvider>();
+        dataDirMock.SetupGet(d => d.IsCustomDirectory).Returns(false);
+
+        var playlistService = new PlaylistApplicationService(
+            playlistRepoMock.Object,
+            trackRepoMock.Object,
+            new Mock<IEventBus>().Object);
+        var loggerMock = new Mock<ILogger<PlaylistTools>>();
+        var sut = new PlaylistTools(playlistService, loggerMock.Object, gatewayMock.Object, dataDirMock.Object);
+
+        // Act 1: create_playlist
+        CallToolResult createRes = await sut.CreatePlaylistAsync("Sync Test", [t1.Id.Value.ToString("D")]);
+        Assert.False(createRes.IsError ?? false);
+        string playlistId = stored[0].Id.Value.ToString("D");
+
+        // Act 2: add_tracks_to_playlist
+        CallToolResult addRes = await sut.AddTracksToPlaylistAsync(playlistId, [t2.Id.Value.ToString("D")]);
+        Assert.False(addRes.IsError ?? false);
+
+        // Act 3: reorder_playlist_track
+        CallToolResult reorderRes = await sut.ReorderPlaylistTrackAsync(playlistId, 0, 1);
+        Assert.False(reorderRes.IsError ?? false);
+
+        // Act 4: rename_playlist
+        CallToolResult renameRes = await sut.RenamePlaylistAsync(playlistId, "Renamed Sync Test");
+        Assert.False(renameRes.IsError ?? false);
+
+        // Act 5: remove_tracks_from_playlist
+        CallToolResult removeRes = await sut.RemoveTracksFromPlaylistAsync(playlistId, indices: [0]);
+        Assert.False(removeRes.IsError ?? false);
+
+        // Act 6: delete_playlist (by ID)
+        CallToolResult deleteByIdRes = await sut.DeletePlaylistAsync(playlistId: playlistId);
+        Assert.False(deleteByIdRes.IsError ?? false);
+
+        // Act 7 & 8: create_playlist + delete_playlist (by name)
+        CallToolResult create2Res = await sut.CreatePlaylistAsync("Delete By Name");
+        Assert.False(create2Res.IsError ?? false);
+        CallToolResult deleteByNameRes = await sut.DeletePlaylistAsync(playlistName: "Delete By Name");
+        Assert.False(deleteByNameRes.IsError ?? false);
+
+        // Assert: 全 8 回の永続化操作それぞれで IPC 同期通知が呼ばれていること
+        gatewayMock.Verify(g => g.NotifyPlaylistsChangedAsync(It.IsAny<CancellationToken>()), Times.Exactly(8));
+    }
+
+    /// <summary>
+    /// WPF 本体未起動または IPC 通知失敗・例外時でも永続化および成功応答に影響しないことを検証します。
+    /// </summary>
+    [Fact]
+    public async Task CreatePlaylistAsync_WPF未起動またはIPC例外発生時_永続化と成功応答に影響しない()
+    {
+        // Arrange
+        var stored = new List<UserPlaylist>();
+        var playlistRepoMock = new Mock<IPlaylistRepository>();
+        playlistRepoMock
+            .Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() => stored.ToList());
+        playlistRepoMock
+            .Setup(r => r.SaveAsync(It.IsAny<UserPlaylist>(), It.IsAny<CancellationToken>()))
+            .Callback<UserPlaylist, CancellationToken>((item, _) =>
+            {
+                int idx = stored.FindIndex(p => p.Id == item.Id);
+                if (idx >= 0)
+                {
+                    stored[idx] = item;
+                }
+                else
+                {
+                    stored.Add(item);
+                }
+            })
+            .Returns(Task.CompletedTask);
+        playlistRepoMock
+            .Setup(r => r.UpdateAsync(It.IsAny<PlaylistId>(), It.IsAny<Func<UserPlaylist, bool>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((PlaylistId id, Func<UserPlaylist, bool> update, CancellationToken _) =>
+            {
+                UserPlaylist? target = stored.FirstOrDefault(p => p.Id == id);
+                if (target is null)
+                {
+                    return null;
+                }
+
+                update(target);
+                return target;
+            });
+        playlistRepoMock
+            .Setup(r => r.DeleteAndReturnAsync(It.IsAny<PlaylistId>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((PlaylistId id, CancellationToken _) =>
+            {
+                int idx = stored.FindIndex(p => p.Id == id);
+                if (idx < 0)
+                {
+                    return null;
+                }
+
+                UserPlaylist removed = stored[idx];
+                stored.RemoveAt(idx);
+                return removed;
+            });
+
+        var trackRepoMock = new Mock<ITrackRepository>();
+        trackRepoMock
+            .Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Array.Empty<Track>());
+
+        var playlistService = new PlaylistApplicationService(
+            playlistRepoMock.Object,
+            trackRepoMock.Object,
+            new Mock<IEventBus>().Object);
+        var loggerMock = new Mock<ILogger<PlaylistTools>>();
+
+        var notRunningGateway = new Mock<IPlaybackControlGateway>();
+        notRunningGateway
+            .Setup(g => g.NotifyPlaylistsChangedAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(PlaybackControlResult<bool>.Failure(McpErrorCodes.WPF_APP_NOT_RUNNING, "WPF not running"));
+
+        var sutNotRunning = new PlaylistTools(playlistService, loggerMock.Object, notRunningGateway.Object);
+
+        var throwingGateway = new Mock<IPlaybackControlGateway>();
+        throwingGateway
+            .Setup(g => g.NotifyPlaylistsChangedAsync(It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new IOException("pipe broken"));
+
+        var sutThrowing = new PlaylistTools(playlistService, loggerMock.Object, throwingGateway.Object);
+
+        // Act
+        CallToolResult res1 = await sutNotRunning.CreatePlaylistAsync("Offline List 1");
+        CallToolResult res2 = await sutThrowing.CreatePlaylistAsync("Offline List 2");
+
+        // Assert
+        Assert.False(res1.IsError ?? false);
+        Assert.False(res2.IsError ?? false);
+        Assert.Equal(2, stored.Count);
+        notRunningGateway.Verify(g => g.NotifyPlaylistsChangedAsync(It.IsAny<CancellationToken>()), Times.Once);
+        throwingGateway.Verify(g => g.NotifyPlaylistsChangedAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    /// <summary>
+    /// カスタム --data-dir 使用時は WPF 本体への IPC 同期通知をスキップすることを検証します。
+    /// </summary>
+    [Fact]
+    public async Task CreatePlaylistAsync_カスタムデータディレクトリ指定時_IPC同期通知をスキップする()
+    {
+        // Arrange
+        var stored = new List<UserPlaylist>();
+        var playlistRepoMock = new Mock<IPlaylistRepository>();
+        playlistRepoMock
+            .Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() => stored.ToList());
+        playlistRepoMock
+            .Setup(r => r.SaveAsync(It.IsAny<UserPlaylist>(), It.IsAny<CancellationToken>()))
+            .Callback<UserPlaylist, CancellationToken>((item, _) =>
+            {
+                int idx = stored.FindIndex(p => p.Id == item.Id);
+                if (idx >= 0)
+                {
+                    stored[idx] = item;
+                }
+                else
+                {
+                    stored.Add(item);
+                }
+            })
+            .Returns(Task.CompletedTask);
+        playlistRepoMock
+            .Setup(r => r.UpdateAsync(It.IsAny<PlaylistId>(), It.IsAny<Func<UserPlaylist, bool>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((PlaylistId id, Func<UserPlaylist, bool> update, CancellationToken _) =>
+            {
+                UserPlaylist? target = stored.FirstOrDefault(p => p.Id == id);
+                if (target is null)
+                {
+                    return null;
+                }
+
+                update(target);
+                return target;
+            });
+        playlistRepoMock
+            .Setup(r => r.DeleteAndReturnAsync(It.IsAny<PlaylistId>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((PlaylistId id, CancellationToken _) =>
+            {
+                int idx = stored.FindIndex(p => p.Id == id);
+                if (idx < 0)
+                {
+                    return null;
+                }
+
+                UserPlaylist removed = stored[idx];
+                stored.RemoveAt(idx);
+                return removed;
+            });
+
+        var trackRepoMock = new Mock<ITrackRepository>();
+        trackRepoMock
+            .Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Array.Empty<Track>());
+
+        var gatewayMock = new Mock<IPlaybackControlGateway>();
+        var customDirMock = new Mock<IDataDirectoryProvider>();
+        customDirMock.SetupGet(d => d.IsCustomDirectory).Returns(true);
+
+        var playlistService = new PlaylistApplicationService(
+            playlistRepoMock.Object,
+            trackRepoMock.Object,
+            new Mock<IEventBus>().Object);
+        var loggerMock = new Mock<ILogger<PlaylistTools>>();
+        var sut = new PlaylistTools(playlistService, loggerMock.Object, gatewayMock.Object, customDirMock.Object);
+
+        // Act
+        CallToolResult res = await sut.CreatePlaylistAsync("Custom Dir List");
+
+        // Assert
+        Assert.False(res.IsError ?? false);
+        Assert.Single(stored);
+        gatewayMock.Verify(g => g.NotifyPlaylistsChangedAsync(It.IsAny<CancellationToken>()), Times.Never);
     }
 
     private static PlaylistTools CreateSut(
