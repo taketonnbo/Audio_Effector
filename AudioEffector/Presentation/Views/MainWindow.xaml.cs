@@ -8,6 +8,7 @@ using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Threading;
 using AudioEffector.Application.ApplicationServices;
+using AudioEffector.Application.Common;
 using AudioEffector.Domain.Entities;
 using AudioEffector.Presentation.Services;
 using AudioEffector.Presentation.Settings;
@@ -46,12 +47,14 @@ public partial class MainWindow : Window
     private readonly ISettingsService _settingsService;
     private readonly IUiSettingsService _uiSettingsService;
     private readonly IDialogService _dialogService;
+    private readonly IGlobalHotkeyManager? _globalHotkeyManager;
     private readonly WindowShortcutHandler _shortcutHandler = new();
     private readonly SeekSliderInteractionController _seekSliderController = new();
     private MainViewModel? _subscribedViewModel;
     private Action? _settingsUpdatedHandler;
     private HwndSource? _hwndSource;
     private MiniPlayerWindow? _miniPlayer;
+    private bool _isGlobalHotkeySubscribed;
     private bool _isRestoringFromMiniPlayer;
     private bool _suppressStartMinimized;
     private bool _isClosed;
@@ -62,7 +65,8 @@ public partial class MainWindow : Window
     public MainWindow()
         : this(
             App.ServiceProvider?.GetService<MainViewModel>() ?? new MainViewModel(),
-            App.ServiceProvider?.GetService<IDialogService>())
+            App.ServiceProvider?.GetService<IDialogService>(),
+            App.ServiceProvider?.GetService<IGlobalHotkeyManager>())
     {
     }
 
@@ -71,8 +75,12 @@ public partial class MainWindow : Window
     /// </summary>
     /// <param name="viewModel">メインViewModel</param>
     /// <param name="dialogService">共通カスタムダイアログサービス（任意）</param>
+    /// <param name="globalHotkeyManager">グローバルホットキー管理サービス（任意）</param>
     [ActivatorUtilitiesConstructor]
-    public MainWindow(MainViewModel viewModel, IDialogService? dialogService = null)
+    public MainWindow(
+        MainViewModel viewModel,
+        IDialogService? dialogService = null,
+        IGlobalHotkeyManager? globalHotkeyManager = null)
     {
         InitializeComponent();
         AttachSeekSliderHandlers();
@@ -89,7 +97,10 @@ public partial class MainWindow : Window
         _dialogService = dialogService
             ?? App.ServiceProvider?.GetService<IDialogService>()
             ?? new DialogService();
+        _globalHotkeyManager = globalHotkeyManager
+            ?? App.ServiceProvider?.GetService<IGlobalHotkeyManager>();
 
+        _shortcutHandler.SetGlobalHotkeyRegisteredPredicate(IsGlobalHotkeyRegistered);
         _shortcutHandler.UpdateSettings(_uiSettingsService.LoadSettings());
         this.Loaded += MainWindow_Loaded;
     }
@@ -162,6 +173,50 @@ public partial class MainWindow : Window
     {
         this.InputBindings.Clear();
         _shortcutHandler.UpdateSettings(settings);
+        ApplyGlobalHotkeys(settings);
+    }
+
+    private void ApplyGlobalHotkeys(UiSettings? settings)
+    {
+        if (_isClosed || _globalHotkeyManager == null || !_globalHotkeyManager.IsAttached)
+        {
+            return;
+        }
+
+        if (settings?.EnableGlobalShortcuts == true)
+        {
+            _globalHotkeyManager.RegisterHotkeys(ShortcutKeyHelper.BuildGlobalHotkeyRequests(settings));
+        }
+        else
+        {
+            _globalHotkeyManager.UnregisterAll();
+        }
+    }
+
+    private bool IsGlobalHotkeyRegistered(Key key, ModifierKeys modifiers)
+    {
+        if (_globalHotkeyManager == null)
+        {
+            return false;
+        }
+
+        uint virtualKey = ShortcutKeyHelper.ToVirtualKeyCode(key);
+        if (virtualKey == 0)
+        {
+            return false;
+        }
+
+        return _globalHotkeyManager.IsRegistered(virtualKey, ShortcutKeyHelper.ToGlobalHotkeyModifiers(modifiers));
+    }
+
+    private void OnGlobalHotkeyPressed(GlobalHotkeyAction action)
+    {
+        if (_isClosed)
+        {
+            return;
+        }
+
+        ShortcutKeyHelper.TryExecuteGlobalHotkeyAction(action, DataContext as IShortcutCommandTarget);
     }
 
     /// <summary>
@@ -539,6 +594,18 @@ public partial class MainWindow : Window
 
         _hwndSource = HwndSource.FromVisual(this) as HwndSource;
         _hwndSource?.AddHook(WndProc);
+
+        if (_hwndSource != null && _globalHotkeyManager != null)
+        {
+            _globalHotkeyManager.Attach(_hwndSource.Handle);
+            if (!_isGlobalHotkeySubscribed)
+            {
+                _globalHotkeyManager.HotkeyPressed += OnGlobalHotkeyPressed;
+                _isGlobalHotkeySubscribed = true;
+            }
+
+            ApplyGlobalHotkeys(_uiSettingsService.LoadSettings());
+        }
     }
 
     /// <summary>
@@ -567,6 +634,16 @@ public partial class MainWindow : Window
     {
         if (_isClosed)
         {
+            return IntPtr.Zero;
+        }
+
+        if (msg == IGlobalHotkeyManager.WmHotkey)
+        {
+            if (_globalHotkeyManager?.HandleWindowMessage(msg, wParam) == true)
+            {
+                handled = true;
+            }
+
             return IntPtr.Zero;
         }
 
@@ -959,6 +1036,17 @@ public partial class MainWindow : Window
         DetachSeekSliderHandlers();
         _seekSliderController.ResetOnClose(CancelSeekDrag);
         DetachSettingsUpdatedHandler();
+
+        if (_globalHotkeyManager != null)
+        {
+            if (_isGlobalHotkeySubscribed)
+            {
+                _globalHotkeyManager.HotkeyPressed -= OnGlobalHotkeyPressed;
+                _isGlobalHotkeySubscribed = false;
+            }
+
+            _globalHotkeyManager.Dispose();
+        }
 
         if (_hwndSource != null)
         {

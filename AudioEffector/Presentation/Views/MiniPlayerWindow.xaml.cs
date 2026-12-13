@@ -9,8 +9,10 @@ using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Threading;
+using AudioEffector.Application.Common;
 using AudioEffector.Presentation.Settings;
 using AudioEffector.Presentation.ViewModels;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace AudioEffector.Presentation.Views;
 
@@ -51,6 +53,7 @@ public partial class MiniPlayerWindow : Window
     private const double AlbumArtRotationDurationSeconds = 20.0;
 
     private readonly IUiSettingsService _uiSettingsService;
+    private readonly IGlobalHotkeyManager? _globalHotkeyManager;
     private readonly WindowShortcutHandler _shortcutHandler = new();
     private readonly Func<ModifierKeys>? _modifiersProvider;
     private MainViewModel? _subscribedViewModel;
@@ -140,7 +143,19 @@ public partial class MiniPlayerWindow : Window
             ?? new UiSettingsService(
                 dataDirectoryProvider: null,
                 fileLockHelper: AudioEffector.Infrastructure.Repository.JsonFileLockHelper.Default);
+        _globalHotkeyManager = App.ServiceProvider?.GetService<IGlobalHotkeyManager>();
 
+        _shortcutHandler.SetGlobalHotkeyRegisteredPredicate((key, modifiers) =>
+        {
+            if (_globalHotkeyManager == null)
+            {
+                return false;
+            }
+
+            uint virtualKey = ShortcutKeyHelper.ToVirtualKeyCode(key);
+            return virtualKey != 0
+                && _globalHotkeyManager.IsRegistered(virtualKey, ShortcutKeyHelper.ToGlobalHotkeyModifiers(modifiers));
+        });
         _shortcutHandler.UpdateSettings(_uiSettingsService.LoadSettings());
 
         this.Loaded += MiniPlayerWindow_Loaded;

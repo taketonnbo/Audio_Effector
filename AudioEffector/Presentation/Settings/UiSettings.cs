@@ -137,6 +137,11 @@ public class UiSettings
     public double? MiniPlayerLeft { get; set; }
 
     /// <summary>
+    /// アプリが非アクティブまたは最小化状態でも登録済みショートカットキーを有効にするかどうか（グローバルショートカット、既定: false）
+    /// </summary>
+    public bool EnableGlobalShortcuts { get; set; }
+
+    /// <summary>
     /// 再生/一時停止ショートカットキー設定
     /// </summary>
     public ShortcutKeyConfig PlayPauseShortcut { get; set; } = new();
@@ -280,6 +285,7 @@ public class UiSettings
         MiniPlayerRotateAlbumArt = MiniPlayerRotateAlbumArt,
         MiniPlayerTop = MiniPlayerTop,
         MiniPlayerLeft = MiniPlayerLeft,
+        EnableGlobalShortcuts = EnableGlobalShortcuts,
         PlayPauseShortcut = CloneShortcut(PlayPauseShortcut),
         StopShortcut = CloneShortcut(StopShortcut),
         NextShortcut = CloneShortcut(NextShortcut),
