@@ -1301,4 +1301,114 @@ public sealed class PlaylistViewModelTests
             }
         }
     }
+
+    /// <summary>
+    /// 初回ロード済み状態であっても ReloadPlaylistsFromRepositoryAsync がリポジトリから最新のプレイリスト一覧を強制再読み込みすることを検証します
+    /// </summary>
+    [Fact]
+    public async Task ReloadPlaylistsFromRepositoryAsync_外部更新後に強制再読込した場合_既存ロード済みでも最新一覧が反映されること()
+    {
+        // Arrange
+        var initialPlaylist = new UserPlaylist(PlaylistId.New(), "Initial Playlist", []);
+        var externalPlaylist = new UserPlaylist(PlaylistId.New(), "MCP Added Playlist", []);
+        var renamedInitial = new UserPlaylist(initialPlaylist.Id, "Initial Playlist (Updated)", []);
+
+        IReadOnlyList<UserPlaylist> currentRepoState = [initialPlaylist];
+        _playlistRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() => currentRepoState);
+
+        using var sut = new PlaylistViewModel(
+            _playlistAppService,
+            _libraryAppService,
+            _audioServiceMock.Object,
+            _eventBus);
+
+        await sut.EnsurePlaylistsLoadedAsync();
+        Assert.Single(sut.UserPlaylists);
+
+        // 外部要因（MCP サーバ等）でプレイリストが更新された状態を模擬
+        currentRepoState = [renamedInitial, externalPlaylist];
+
+        // Act
+        await sut.ReloadPlaylistsFromRepositoryAsync();
+
+        // Assert
+        Assert.False(sut.HasLoadError);
+        Assert.Equal(2, sut.UserPlaylists.Count);
+        Assert.Contains(sut.UserPlaylists, p => p.Id == initialPlaylist.Id && p.Name == "Initial Playlist (Updated)");
+        Assert.Contains(sut.UserPlaylists, p => p.Id == externalPlaylist.Id && p.Name == "MCP Added Playlist");
+        Assert.Equal(2, sut.FilteredPlaylists.Count);
+    }
+
+    /// <summary>
+    /// ReloadSelectedPlaylistPreservingSearchAsync が選択中プレイリストの楽曲検索キーワードを維持したまま最新の楽曲一覧とプレイリスト名を同期することを検証します
+    /// </summary>
+    [Fact]
+    public async Task ReloadSelectedPlaylistPreservingSearchAsync_検索キーワード設定中に再読込した場合_検索条件を維持したまま最新トラックが反映されること()
+    {
+        // Arrange
+        var track1 = new Track { FilePath = @"C:\Music\jazz_1.mp3", Title = "Midnight Jazz" };
+        var track2 = new Track { FilePath = @"C:\Music\rock_1.mp3", Title = "Electric Rock" };
+        var track3 = new Track { FilePath = @"C:\Music\jazz_2.mp3", Title = "Blue Jazz" };
+        _trackRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync([track1, track2, track3]);
+
+        var initialPlaylist = new UserPlaylist(PlaylistId.New(), "My List", [track1.Id, track2.Id]);
+        var updatedPlaylist = new UserPlaylist(initialPlaylist.Id, "My List v2", [track1.Id, track2.Id, track3.Id]);
+
+        using var sut = new PlaylistViewModel(
+            _playlistAppService,
+            _libraryAppService,
+            _audioServiceMock.Object,
+            _eventBus);
+
+        await sut.SelectPlaylistAsync(initialPlaylist);
+        sut.TrackSearchKeyword = "Jazz";
+        Assert.Single(sut.DisplayPlaylistTracks);
+
+        // Act
+        await sut.ReloadSelectedPlaylistPreservingSearchAsync(updatedPlaylist);
+
+        // Assert
+        Assert.Equal("Jazz", sut.TrackSearchKeyword);
+        Assert.Equal("My List v2", sut.CurrentPlaylistName);
+        Assert.Equal(3, sut.PlaylistTracks.Count);
+        Assert.Equal(2, sut.DisplayPlaylistTracks.Count);
+        Assert.All(sut.DisplayPlaylistTracks, row => Assert.Contains("Jazz", row.Track.Title));
+    }
+
+    /// <summary>
+    /// ReloadPlaylistsFromRepositoryAsync の読み込み失敗時、表示中のプレイリスト一覧を破壊せずエラー状態を記録することを検証します
+    /// </summary>
+    [Fact]
+    public async Task ReloadPlaylistsFromRepositoryAsync_読み込み失敗時_既存一覧を破壊せずエラー状態を記録すること()
+    {
+        // Arrange
+        var existingPlaylist = new UserPlaylist(PlaylistId.New(), "Existing", []);
+        bool shouldThrow = false;
+        _playlistRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+            .Returns(() => shouldThrow
+                ? Task.FromException<IReadOnlyList<UserPlaylist>>(new IOException("file locked"))
+                : Task.FromResult<IReadOnlyList<UserPlaylist>>([existingPlaylist]));
+
+        using var sut = new PlaylistViewModel(
+            _playlistAppService,
+            _libraryAppService,
+            _audioServiceMock.Object,
+            _eventBus);
+
+        await sut.EnsurePlaylistsLoadedAsync();
+        Assert.Single(sut.UserPlaylists);
+
+        shouldThrow = true;
+
+        // Act
+        await sut.ReloadPlaylistsFromRepositoryAsync();
+
+        // Assert
+        Assert.True(sut.HasLoadError);
+        Assert.NotNull(sut.LastErrorMessage);
+        Assert.Single(sut.UserPlaylists);
+        Assert.Equal("Existing", sut.UserPlaylists[0].Name);
+    }
 }

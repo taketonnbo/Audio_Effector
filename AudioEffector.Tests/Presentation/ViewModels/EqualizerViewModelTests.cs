@@ -1066,4 +1066,165 @@ public sealed class EqualizerViewModelTests
         Assert.Contains(sut.Presets, p => p.IsCustom && p.Name == "Night Acoustic");
         Assert.Equal("Night Acoustic", sut.SelectedPreset?.Name);
     }
+
+    /// <summary>
+    /// ReloadPresetsPreservingStateAsync を実行した際、現在適用中のバンドゲイン・プリアンプ・IsCustom および DSP 状態を上書きせずに
+    /// プリセット一覧のみを最新化することを検証します
+    /// </summary>
+    [Fact]
+    public async Task ReloadPresetsPreservingStateAsync_カスタム調整中にプリセット一覧を再読込した場合_適用中バンドゲインとDSP状態を維持したまま一覧のみ更新されること()
+    {
+        // Arrange
+        string tempDir = Path.Combine(Path.GetTempPath(), $"AudioEffector_EqReload_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var dataDirProvider = new StaticDataDirectoryProvider(tempDir);
+            using var settingsRepo = new JsonSettingsRepository(Path.Combine(tempDir, "settings.json"));
+            var equalizerService = new EqualizerApplicationService(
+                _audioEngineMock.Object,
+                settingsRepo,
+                _eventBus,
+                _legacyAudioServiceMock.Object,
+                dataDirProvider);
+
+            using var sut = new EqualizerViewModel(
+                equalizerService,
+                _audioAppService,
+                _eventBus,
+                _settingsServiceMock.Object,
+                _legacyAudioServiceMock.Object);
+
+            await sut.InitializationTask;
+
+            // 現在のバンドゲインをユーザー手動調整状態にする
+            sut.Bands[0].Gain = 4.5f;
+            sut.Bands[5].Gain = -3.0f;
+            sut.PreampDb = -2.0f;
+            float[] expectedGains = sut.Bands.Select(b => b.Gain).ToArray();
+            bool expectedIsCustom = sut.IsCustom;
+            float expectedPreamp = sut.PreampDb;
+
+            // 外部プロセス（MCP サーバ等）によるカスタムプリセット追加を模擬
+            var externalPreset = EqualizerPreset.Create10Band(
+                "MCP External Preset",
+                [1f, 2f, 3f, 0f, 0f, 0f, 0f, -1f, -2f, -3f],
+                isCustom: true);
+            await equalizerService.SaveCustomPresetAsync(externalPreset);
+
+            _audioEngineMock.Invocations.Clear();
+            _legacyAudioServiceMock.Invocations.Clear();
+
+            // Act
+            await sut.ReloadPresetsPreservingStateAsync();
+
+            // Assert: プリセット一覧が最新化されること
+            Assert.Contains(sut.Presets, p => p.IsCustom && p.Name == "MCP External Preset");
+
+            // Assert: 適用中のバンドゲイン・プリアンプ・IsCustom・DSP 状態が一切上書きされないこと
+            Assert.Equal(expectedGains, sut.Bands.Select(b => b.Gain).ToArray());
+            Assert.Equal(expectedPreamp, sut.PreampDb);
+            Assert.Equal(expectedIsCustom, sut.IsCustom);
+            _audioEngineMock.Verify(
+                e => e.SetEqualizerAllGainsAsync(It.IsAny<float[]>(), It.IsAny<CancellationToken>()),
+                Times.Never);
+            _audioEngineMock.Verify(
+                e => e.SetEqualizerBandGainAsync(It.IsAny<int>(), It.IsAny<float>(), It.IsAny<CancellationToken>()),
+                Times.Never);
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, recursive: true);
+            }
+        }
+    }
+
+    /// <summary>
+    /// 選択中のカスタムプリセットが外部から削除された状態で ReloadPresetsPreservingStateAsync を実行した場合、
+    /// バンドゲインを維持したまま SelectedPreset が null となり削除コマンドが無効化されることを検証します
+    /// </summary>
+    [Fact]
+    public async Task ReloadPresetsPreservingStateAsync_選択中カスタムプリセットが外部削除された場合_バンドゲインを維持したままSelectedPresetがNullになること()
+    {
+        // Arrange
+        string tempDir = Path.Combine(Path.GetTempPath(), $"AudioEffector_EqReloadDel_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var dataDirProvider = new StaticDataDirectoryProvider(tempDir);
+            using var settingsRepo = new JsonSettingsRepository(Path.Combine(tempDir, "settings.json"));
+            var equalizerService = new EqualizerApplicationService(
+                _audioEngineMock.Object,
+                settingsRepo,
+                _eventBus,
+                _legacyAudioServiceMock.Object,
+                dataDirProvider);
+
+            var customPreset = EqualizerPreset.Create10Band(
+                "ToBeDeleted",
+                [2f, 2f, 1f, 0f, 0f, 0f, 0f, 0f, 1f, 2f],
+                isCustom: true);
+            await equalizerService.SaveCustomPresetAsync(customPreset);
+
+            using var sut = new EqualizerViewModel(
+                equalizerService,
+                _audioAppService,
+                _eventBus,
+                _settingsServiceMock.Object,
+                _legacyAudioServiceMock.Object);
+
+            await sut.InitializationTask;
+            sut.SelectedPreset = sut.Presets.First(p => p.Name == "ToBeDeleted");
+            await Task.Delay(50);
+            float[] expectedGains = sut.Bands.Select(b => b.Gain).ToArray();
+            Assert.True(sut.CanDeleteSelectedPreset);
+
+            // 外部からカスタムプリセットを削除
+            await equalizerService.DeleteCustomPresetAsync(customPreset.Name);
+            _audioEngineMock.Invocations.Clear();
+
+            // Act
+            await sut.ReloadPresetsPreservingStateAsync();
+
+            // Assert
+            Assert.DoesNotContain(sut.Presets, p => p.Name == "ToBeDeleted");
+            Assert.Null(sut.SelectedPreset);
+            Assert.False(sut.CanDeleteSelectedPreset);
+            Assert.False(sut.DeletePresetCommand.CanExecute(null));
+            Assert.Equal(expectedGains, sut.Bands.Select(b => b.Gain).ToArray());
+            _audioEngineMock.Verify(
+                e => e.SetEqualizerAllGainsAsync(It.IsAny<float[]>(), It.IsAny<CancellationToken>()),
+                Times.Never);
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, recursive: true);
+            }
+        }
+    }
+
+    private sealed class StaticDataDirectoryProvider(string directoryPath) : IDataDirectoryProvider
+    {
+        public string DefaultDataDirectory => directoryPath;
+
+        public string DataDirectory => directoryPath;
+
+        public bool IsCustomDirectory => true;
+
+        public event Action<string>? DataDirectoryChanged
+        {
+            add { }
+            remove { }
+        }
+
+        public string GetFilePath(string fileName) => Path.Combine(directoryPath, fileName);
+
+        public void UpdateDataDirectory(string? dataDirectory)
+        {
+        }
+    }
 }
