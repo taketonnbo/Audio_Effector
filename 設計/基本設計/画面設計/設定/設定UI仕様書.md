@@ -74,7 +74,7 @@
   - 左カテゴリ選択（`CategoryListBox_SelectionChanged`）で右詳細パネルを切り替え、スクロール位置を先頭へ戻す。
   - 各コンボボックス・チェックボックス・スライダー・ボタン操作は即時反映・保存される（背景スライダーおよびシャッフルスライダーはデバウンス保存＋ダイアログ終了時フラッシュで反映）。
   - 出力デバイス選択変更時は `AppSettings.Playback.OutputDeviceId` / `OutputDeviceName` を即時保存し、`IAudioService.UpdateOutputDevice(...)` へ反映する（再生中／一時停止中の場合は現在の再生位置と再生状態を維持したまま出力デバイスを再初期化する）。`再検出` ボタン（`RefreshOutputDevicesCommand`）押下で接続中デバイス一覧を再取得する。
-  - データ保存先変更時、既存データがある場合は `DataMigrationDialog` を表示し（変更先にも既存データがある場合は `DestinationOverwriteWarningBorder` を表示して安全側選択肢を案内）、切替完了後に各画面を再読込＋成功トースト通知を行う。
+  - データ保存先変更時、既存データがある場合は `DataMigrationDialog` を表示し（変更先にも既存データがある場合は `DestinationOverwriteWarningBorder` を表示して安全側選択肢を案内）、切替完了後に各画面を再読込＋成功トースト通知を行う。データ保存先変更やログフォルダオープンで例外が発生した場合は、元例外を NLog へ記録したうえで `UserFacingErrorMessageResolver` による日本語エラーメッセージを表示する（生の英語例外文字列は本文へ露出させず、必要時は折りたたみ詳細へ格納）。
   - `再生履歴・リスニング統計をすべてリセット` クリック時は破壊的操作確認ダイアログ（安全側既定）を経て初期化し、統計関連画面を空状態へ即時同期＋成功トースト通知を行う。
   - グローバルショートカット設定（`EnableGlobalShortcuts`）の切替および有効状態でのショートカット変更時は `UiSettings` へ即時保存し、`IGlobalHotkeyManager` へ即時反映する（単一キー除外や他アプリ競合がある場合は `GlobalShortcutWarningTextBlock` および有効化時の警告トーストで案内）。`ShortcutInputBox` 入力フォーカス中は自アプリ登録キーとの誤競合を防ぐため一時サスペンドし、フォーカス喪失時に再開する。
   - `閉じる` ボタンクリックでダイアログを終了し、変更されたショートカットや設定をメインウィンドウ・ミニプレイヤーへ反映する。
