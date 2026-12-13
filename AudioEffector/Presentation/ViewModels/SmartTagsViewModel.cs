@@ -508,6 +508,37 @@ public sealed class SmartTagsViewModel : ViewModelBase, IDisposable
     }
 
     /// <summary>
+    /// 外部更新（MCP サーバからの IPC 通知等）を受けて永続化リポジトリの最新状態を画面へ反映します。
+    /// タグパネル表示中（<see cref="IsActiveView"/> が <see langword="true"/>）は即時再描画し、
+    /// 非表示時は次回表示時の遅延再描画を予約します。
+    /// </summary>
+    public void SyncFromRepository()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _uiDispatcher.Invoke(() =>
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            if (_isActiveView)
+            {
+                _isDirty = false;
+                RefreshCore();
+            }
+            else
+            {
+                _isDirty = true;
+            }
+        });
+    }
+
+    /// <summary>
     /// 対象曲タグ・タグクラウド・一致曲数を最新状態へ再読み込みします
     /// </summary>
     public void Refresh()
