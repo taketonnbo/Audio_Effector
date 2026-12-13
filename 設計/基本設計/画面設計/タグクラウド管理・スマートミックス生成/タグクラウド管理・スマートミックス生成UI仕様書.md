@@ -84,3 +84,4 @@
   - タグクラウドチップクリック（`ToggleTagSelectionCommand`）・`AND` / `OR` 切替（`SetMatchModeCommand`）・`クリア`（`ClearSelectedTagsCommand`）で選択状態と一致曲数を即時更新する。
   - `スマートミックスを再生` クリック（`GenerateSmartMixCommand`）で一致楽曲のスマートミックスを再生開始し、完了時に非ブロッキング成功トースト通知を表示する。
   - 再生中以外の曲表示時は `再生中の曲に戻す`（`ReturnToPlayingTrackCommand`）で対象を現在再生中楽曲へ戻す。
+  - MCP サーバからの IPC 自動同期通知（`sync_smart_tags` → `SmartTagsViewModel.SyncFromRepository`）受信時は、タグパネル表示中であればタグクラウド・対象曲タグ一覧・一致曲数（削除済み選択タグの自動解除含む）を即時最新化し、非表示時は次回表示時の遅延再描画を予約する。
