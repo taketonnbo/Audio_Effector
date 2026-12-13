@@ -1212,4 +1212,127 @@ public sealed class DeviceManagerViewModelTests
             }
         }
     }
+
+    /// <summary>
+    /// アルバム展開時のオンデマンド読み込みで GetFiles() が失敗した場合、エラーダイアログが表示され
+    /// IsTracksLoaded が false のまま維持され、再展開によりリトライ成功することを検証します。
+    /// </summary>
+    [Fact]
+    public async Task LoadAlbumsAsync_展開時GetFiles失敗時にエラー通知され再展開でリトライ成功すること()
+    {
+        // Arrange
+        bool shouldFail = true;
+        var fakeMtp = new FakeImportMtpClient();
+        fakeMtp.Connect();
+        fakeMtp.OnGetDirectories = path => path switch
+        {
+            @"\Music" => new[] { @"\Music\ArtistR" },
+            @"\Music\ArtistR" => new[] { @"\Music\ArtistR\RetryAlbum" },
+            _ => Array.Empty<string>()
+        };
+        fakeMtp.OnGetFiles = path =>
+        {
+            if (shouldFail)
+            {
+                throw new IOException("MTP transient error");
+            }
+
+            return new[] { @"\Music\ArtistR\RetryAlbum\01_Recovered.mp3" };
+        };
+
+        var dialogService = new FakeDialogService();
+        var device = new MainViewModel.DeviceViewModel
+        {
+            Name = "Fake MTP",
+            Type = MainViewModel.DeviceType.MTP,
+            RootPath = @"\"
+        };
+
+        using var sut = CreateSut(
+            device,
+            @"\Music",
+            new List<Album>(),
+            resolveMtpClient: _ => fakeMtp,
+            dialogService: dialogService);
+        await sut.InitialLoadTask;
+
+        var albumVm = Assert.Single(sut.DeviceAlbums);
+
+        // Act 1: 初回展開で失敗
+        albumVm.IsExpanded = true;
+        Assert.NotNull(albumVm.ActiveTrackLoadTask);
+        await albumVm.ActiveTrackLoadTask!;
+
+        // Assert 1: エラー通知され、未読み込み状態が維持される（0 tracks 確定しない）
+        Assert.False(albumVm.IsTracksLoaded);
+        Assert.False(albumVm.IsTracksLoading);
+        Assert.Empty(albumVm.Tracks);
+        var errorCall = Assert.Single(dialogService.Calls);
+        Assert.Equal(nameof(IDialogService.ShowError), errorCall.MethodName);
+
+        // Act 2: 復旧後に閉じて再展開してリトライ
+        shouldFail = false;
+        albumVm.IsExpanded = false;
+        albumVm.IsExpanded = true;
+        Assert.NotNull(albumVm.ActiveTrackLoadTask);
+        await albumVm.ActiveTrackLoadTask!;
+
+        // Assert 2: 正常に読み込まれる
+        Assert.True(albumVm.IsTracksLoaded);
+        var track = Assert.Single(albumVm.Tracks);
+        Assert.Equal("01_Recovered.mp3", track.Title);
+    }
+
+    /// <summary>
+    /// クライアント一時未解決（client == null による同期完了経路）で展開読み込みが終了した場合でも
+    /// 進行中タスク辞書に完了済みタスクが残留せず、復旧後の再展開で正常読み込みできることを検証します。
+    /// </summary>
+    [Fact]
+    public async Task EnsureAlbumTracksLoadedAsync_クライアント解決失敗で同期終了しても再読込不能にならず復旧後に取得できること()
+    {
+        // Arrange
+        bool returnNullClient = false;
+        var fakeMtp = new FakeImportMtpClient();
+        fakeMtp.Connect();
+        fakeMtp.OnGetDirectories = path => path switch
+        {
+            @"\Music" => new[] { @"\Music\ArtistN" },
+            @"\Music\ArtistN" => new[] { @"\Music\ArtistN\NullClientAlbum" },
+            _ => Array.Empty<string>()
+        };
+        fakeMtp.OnGetFiles = _ => new[] { @"\Music\ArtistN\NullClientAlbum\01_Back.mp3" };
+
+        var device = new MainViewModel.DeviceViewModel
+        {
+            Name = "Fake MTP",
+            Type = MainViewModel.DeviceType.MTP,
+            RootPath = @"\"
+        };
+
+        using var sut = CreateSut(
+            device,
+            @"\Music",
+            new List<Album>(),
+            resolveMtpClient: _ => returnNullClient ? null : fakeMtp);
+        await sut.InitialLoadTask;
+
+        var albumVm = Assert.Single(sut.DeviceAlbums);
+
+        // Act 1: クライアント一時解決失敗（同期完了経路）
+        returnNullClient = true;
+        await sut.EnsureAlbumTracksLoadedAsync(albumVm);
+
+        // Assert 1: 未読み込みのまま維持される
+        Assert.False(albumVm.IsTracksLoaded);
+        Assert.False(albumVm.IsTracksLoading);
+
+        // Act 2: クライアント復旧後に再度読み込み要求（辞書に残留していなければ再実行される）
+        returnNullClient = false;
+        await sut.EnsureAlbumTracksLoadedAsync(albumVm);
+
+        // Assert 2: 正常に楽曲が取得される
+        Assert.True(albumVm.IsTracksLoaded);
+        var track = Assert.Single(albumVm.Tracks);
+        Assert.Equal("01_Back.mp3", track.Title);
+    }
 }

@@ -1115,4 +1115,71 @@ public sealed class DataTransferApplicationServiceTests
         await Assert.ThrowsAsync<InvalidOperationException>(() => sut.DeleteDeviceContentAsync(
             new DeviceContentDeleteRequest(DeviceClient: mockClient.Object, DeviceFilePath: @"\Music\..\Secret\file.mp3", DeviceRootPath: @"\Music")));
     }
+
+    /// <summary>
+    /// LoadDeviceAlbumTracksAsync で GetFiles() が例外を送出した場合、例外を握りつぶさず上位へ伝播し、
+    /// AreTracksLoaded を false のまま維持して後続リトライで正常取得できることを検証します。
+    /// </summary>
+    /// <returns>非同期タスク</returns>
+    [Fact]
+    public async Task LoadDeviceAlbumTracksAsync_GetFiles失敗時_例外が伝播しAreTracksLoadedがfalseのまま再試行できること()
+    {
+        // Arrange
+        bool shouldFail = true;
+        var mockClient = new Mock<IDeviceStorageClient>();
+        mockClient.Setup(c => c.Kind).Returns(ConnectedDeviceKind.Mtp);
+        mockClient.Setup(c => c.IsConnected).Returns(true);
+        mockClient.Setup(c => c.GetFiles(@"\Music\ArtistA\AlbumA"))
+            .Returns(() =>
+            {
+                if (shouldFail)
+                {
+                    throw new IOException("MTP communication failed");
+                }
+
+                return new[] { @"\Music\ArtistA\AlbumA\01.mp3" };
+            });
+
+        var album = new DeviceAlbum("AlbumA", "ArtistA", @"\Music\ArtistA\AlbumA", areTracksLoaded: false);
+        var sut = new DataTransferApplicationService(new Mock<IDeviceTransferGateway>().Object);
+
+        // Act & Assert 1: 失敗時は例外伝播し AreTracksLoaded は false のまま
+        await Assert.ThrowsAsync<IOException>(() => sut.LoadDeviceAlbumTracksAsync(mockClient.Object, album));
+        Assert.False(album.AreTracksLoaded);
+        Assert.Empty(album.Tracks);
+
+        // Act & Assert 2: 復旧後のリトライで正常読み込み・AreTracksLoaded == true
+        shouldFail = false;
+        var tracks = await sut.LoadDeviceAlbumTracksAsync(mockClient.Object, album);
+        Assert.True(album.AreTracksLoaded);
+        var track = Assert.Single(tracks);
+        Assert.Equal("01.mp3", track.Title);
+    }
+
+    /// <summary>
+    /// 複数フォルダを持つアルバムの削除で 2 件目以降に境界外パスが含まれる場合、
+    /// 事前一括検証により 1 件目の正常フォルダも一切削除せずに拒否することを検証します。
+    /// </summary>
+    /// <returns>非同期タスク</returns>
+    [Fact]
+    public async Task DeleteDeviceContentAsync_複数フォルダの2件目が境界外パスの場合_1件目も削除せず事前に拒否すること()
+    {
+        // Arrange
+        var deletedDirs = new List<string>();
+        var mockClient = new Mock<IDeviceStorageClient>();
+        mockClient.Setup(c => c.Kind).Returns(ConnectedDeviceKind.Mtp);
+        mockClient.Setup(c => c.IsConnected).Returns(true);
+        mockClient.Setup(c => c.DeleteDirectory(It.IsAny<string>(), It.IsAny<bool>()))
+            .Callback<string, bool>((path, _) => deletedDirs.Add(path));
+
+        var mixedAlbum = new DeviceAlbum("SharedAlbum", "Various Artists", @"\Music\ArtistA\SharedAlbum", areTracksLoaded: false);
+        mixedAlbum.AddFolderPath(@"\Outside\ArtistB\SharedAlbum");
+
+        var sut = new DataTransferApplicationService(new Mock<IDeviceTransferGateway>().Object);
+
+        // Act & Assert
+        await Assert.ThrowsAsync<InvalidOperationException>(() => sut.DeleteDeviceContentAsync(
+            new DeviceContentDeleteRequest(DeviceClient: mockClient.Object, Album: mixedAlbum, DeviceRootPath: @"\Music")));
+        Assert.Empty(deletedDirs);
+    }
 }
