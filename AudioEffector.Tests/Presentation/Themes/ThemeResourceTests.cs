@@ -3619,8 +3619,12 @@ public class ThemeResourceTests
                 Assert.Equal(Colors.Transparent, Assert.IsType<SolidColorBrush>(overlay.Background).Color);
             }
 
-            // Act & Assert 5: MiniPlayerWindow の IconButtonStyle / QueueActionButtonStyle
-            var miniPlayer = new AudioEffector.Presentation.Views.MiniPlayerWindow();
+            // Act & Assert 5: MiniPlayerWindow の IconButtonStyle / QueueActionButtonStyle（実環境 %APPDATA% 依存を避けるためモック注入）
+            var uiSettingsServiceMock = new Moq.Mock<AudioEffector.Presentation.Settings.IUiSettingsService>();
+            uiSettingsServiceMock
+                .Setup(s => s.LoadSettings())
+                .Returns(new AudioEffector.Presentation.Settings.UiSettings());
+            var miniPlayer = new AudioEffector.Presentation.Views.MiniPlayerWindow(uiSettingsServiceMock.Object);
             miniPlayer.Resources.MergedDictionaries.Add(themeDict);
             foreach (string styleKey in new[] { "IconButtonStyle", "QueueActionButtonStyle" })
             {
