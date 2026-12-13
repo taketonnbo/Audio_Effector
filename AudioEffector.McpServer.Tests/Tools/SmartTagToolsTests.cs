@@ -536,6 +536,87 @@ public sealed class SmartTagToolsTests : IDisposable
         failingGateway.Verify(g => g.NotifyPlaylistsChangedAsync(It.IsAny<CancellationToken>()), Times.Once);
     }
 
+    /// <summary>
+    /// add_tags_to_tracks および remove_tags_from_tracks で実際に変更が発生した場合のみ IPC スマートタグ同期通知が呼ばれることを検証します。
+    /// </summary>
+    [Fact]
+    public async Task AddAndRemoveTagsToTracksAsync_変更発生時のみIPCスマートタグ同期通知が呼び出される()
+    {
+        // Arrange
+        Track track = CreateTrack("Tag Sync Track", "Artist T", "Album T", @"C:\Music\tag_sync.flac");
+        await _trackRepository.SaveRangeAsync([track]);
+        string trackId = track.Id.Value.ToString("D");
+
+        var gatewayMock = new Mock<IPlaybackControlGateway>();
+        gatewayMock
+            .Setup(g => g.NotifySmartTagsChangedAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(PlaybackControlResult<bool>.Success(true));
+
+        var dataDirMock = new Mock<IDataDirectoryProvider>();
+        dataDirMock.SetupGet(d => d.IsCustomDirectory).Returns(false);
+
+        SmartTagTools sut = CreateSut(gatewayMock.Object, dataDirMock.Object);
+
+        // Act 1: 新規付与（changed > 0 → 通知あり）
+        CallToolResult addRes = await sut.AddTagsToTracksAsync(["Chill"], trackIds: [trackId]);
+        // Act 2: 重複付与（changed == 0 → 通知なし）
+        CallToolResult dupAddRes = await sut.AddTagsToTracksAsync(["Chill"], trackIds: [trackId]);
+        // Act 3: 削除（changed > 0 → 通知あり）
+        CallToolResult removeRes = await sut.RemoveTagsFromTracksAsync(["Chill"], trackIds: [trackId]);
+        // Act 4: 未付与タグ削除（changed == 0 → 通知なし）
+        CallToolResult noopRemoveRes = await sut.RemoveTagsFromTracksAsync(["Chill"], trackIds: [trackId]);
+
+        // Assert
+        Assert.False(addRes.IsError ?? false);
+        Assert.False(dupAddRes.IsError ?? false);
+        Assert.False(removeRes.IsError ?? false);
+        Assert.False(noopRemoveRes.IsError ?? false);
+        gatewayMock.Verify(g => g.NotifySmartTagsChangedAsync(It.IsAny<CancellationToken>()), Times.Exactly(2));
+    }
+
+    /// <summary>
+    /// カスタム --data-dir 使用時は IPC スマートタグ同期通知をスキップし、WPF 未起動・IPC 例外時でも成功応答と永続化を維持することを検証します。
+    /// </summary>
+    [Fact]
+    public async Task AddAndRemoveTagsToTracksAsync_カスタムディレクトリ時スキップおよびIPC失敗時成功維持()
+    {
+        // Arrange
+        Track track = CreateTrack("Offline Tag Track", "Artist O", "Album O", @"C:\Music\offline_tag.flac");
+        await _trackRepository.SaveRangeAsync([track]);
+        string trackId = track.Id.Value.ToString("D");
+
+        var customGateway = new Mock<IPlaybackControlGateway>();
+        var customDirMock = new Mock<IDataDirectoryProvider>();
+        customDirMock.SetupGet(d => d.IsCustomDirectory).Returns(true);
+        SmartTagTools sutCustom = CreateSut(customGateway.Object, customDirMock.Object);
+
+        var notRunningGateway = new Mock<IPlaybackControlGateway>();
+        notRunningGateway
+            .Setup(g => g.NotifySmartTagsChangedAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(PlaybackControlResult<bool>.Failure(McpErrorCodes.WPF_APP_NOT_RUNNING, "WPF not running"));
+        SmartTagTools sutNotRunning = CreateSut(notRunningGateway.Object);
+
+        var throwingGateway = new Mock<IPlaybackControlGateway>();
+        throwingGateway
+            .Setup(g => g.NotifySmartTagsChangedAsync(It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new IOException("pipe broken"));
+        SmartTagTools sutThrowing = CreateSut(throwingGateway.Object);
+
+        // Act
+        CallToolResult customAddRes = await sutCustom.AddTagsToTracksAsync(["CustomTag"], trackIds: [trackId]);
+        CallToolResult notRunningAddRes = await sutNotRunning.AddTagsToTracksAsync(["OfflineTag"], trackIds: [trackId]);
+        CallToolResult throwingRemoveRes = await sutThrowing.RemoveTagsFromTracksAsync(["OfflineTag"], trackIds: [trackId]);
+
+        // Assert
+        Assert.False(customAddRes.IsError ?? false);
+        Assert.False(notRunningAddRes.IsError ?? false);
+        Assert.False(throwingRemoveRes.IsError ?? false);
+        customGateway.Verify(g => g.NotifySmartTagsChangedAsync(It.IsAny<CancellationToken>()), Times.Never);
+        notRunningGateway.Verify(g => g.NotifySmartTagsChangedAsync(It.IsAny<CancellationToken>()), Times.Once);
+        throwingGateway.Verify(g => g.NotifySmartTagsChangedAsync(It.IsAny<CancellationToken>()), Times.Once);
+        Assert.Equal(["CustomTag"], _smartTagsService.GetTagsForTrack(track.Id));
+    }
+
     private SmartTagTools CreateSut(
         IPlaybackControlGateway? playbackGateway = null,
         IDataDirectoryProvider? dataDirectoryProvider = null)
