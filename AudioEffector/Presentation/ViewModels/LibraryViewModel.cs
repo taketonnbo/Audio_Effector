@@ -938,6 +938,7 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
             if (_stagedChunkTracks.Count > 0)
             {
                 RemoveStagedChunksFromTracksOnUiThread();
+                SyncAlbumsFromTracks();
             }
 
             foreach (var track in Tracks)
@@ -1251,8 +1252,9 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
             chunkDispatchState.ClearPending();
             if (ReferenceEquals(_loadCts, currentCts))
             {
-                if (token.IsCancellationRequested && Volatile.Read(ref _scanGeneration) == scanGeneration)
+                if (Volatile.Read(ref _scanGeneration) == scanGeneration)
                 {
+                    bool resetProgress = token.IsCancellationRequested;
                     RunOnUiThread(() =>
                     {
                         if (_stagedChunkTracks.Count > 0)
@@ -1261,7 +1263,10 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
                             SyncAlbumsFromTracks();
                         }
 
-                        ScanProgress = 0.0;
+                        if (resetProgress)
+                        {
+                            ScanProgress = 0.0;
+                        }
                     });
                 }
 
