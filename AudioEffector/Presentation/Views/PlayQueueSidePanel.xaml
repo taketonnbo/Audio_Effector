@@ -220,7 +220,7 @@
                                 <Grid>
                                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
                                         <TextBlock x:Name="TabTitle" Text="再生リスト" FontSize="13" FontWeight="Normal" Foreground="{DynamicResource MutedTextForegroundBrush}"/>
-                                        <TextBlock x:Name="TabCount" Text="{Binding PlayQueue.Count, StringFormat=' ({0})'}" FontSize="12" Foreground="{DynamicResource MutedTextForegroundBrush}" Margin="2,0,0,0"/>
+                                        <TextBlock x:Name="TabCount" Text="{Binding TotalPlayQueueCount, StringFormat=' ({0})'}" FontSize="12" Foreground="{DynamicResource MutedTextForegroundBrush}" Margin="2,0,0,0"/>
                                     </StackPanel>
                                     <Border x:Name="ActiveIndicator" Height="2" Background="{DynamicResource AlwaysNeonCyanBrush}" VerticalAlignment="Bottom" Visibility="Collapsed"/>
                                 </Grid>
@@ -391,7 +391,7 @@
                                                        VerticalAlignment="Center"
                                                        Margin="0,0,8,0"/>
                                             <TextBlock Grid.Column="1"
-                                                       Text="{Binding AlbumQueue.Count, StringFormat='{}残り {0} 曲'}"
+                                                       Text="{Binding RemainingAlbumQueueCount, StringFormat='{}残り {0} 曲'}"
                                                        FontSize="11" Foreground="{DynamicResource MutedTextForegroundBrush}" VerticalAlignment="Center"/>
                                         </Grid>
                                     </Border>

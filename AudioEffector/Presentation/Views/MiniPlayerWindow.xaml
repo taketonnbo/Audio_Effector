@@ -572,7 +572,7 @@
                                            FontSize="12" FontWeight="Bold"
                                            Foreground="{DynamicResource NeonCyanBrush}"
                                            VerticalAlignment="Center"/>
-                                <TextBlock Text="{Binding PlayQueue.Count, StringFormat=' ({0})'}"
+                                <TextBlock Text="{Binding TotalPlayQueueCount, StringFormat=' ({0})'}"
                                            FontSize="11"
                                            Foreground="{DynamicResource MutedTextForegroundBrush}"
                                            VerticalAlignment="Center" Margin="2,0,0,0"/>
