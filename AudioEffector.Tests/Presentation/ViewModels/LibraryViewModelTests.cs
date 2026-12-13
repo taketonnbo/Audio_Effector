@@ -3318,4 +3318,235 @@ public sealed class LibraryViewModelTests : IDisposable
         Assert.Equal(0, propertyChangedCount);
         Assert.Equal(0, tracksCollectionChangedCount);
     }
+
+    /// <summary>
+    /// 初回大量スキャン時に全件完了を待たずチャンク単位で Tracks・Albums へ段階反映され、
+    /// 最終確定時に 5 段階照合済み ID およびアルバムグルーピングが重複・欠落なく整合することを検証します。
+    /// </summary>
+    [Fact]
+    public async Task LoadLibraryAsync_初回スキャン時_チャンク単位で段階反映され最終確定時に重複なく整合すること()
+    {
+        // Arrange
+        string musicDir = Path.Combine(_tempDirectory.FullName, "chunk_initial_music");
+        string dataDir = Path.Combine(_tempDirectory.FullName, "chunk_initial_data");
+        Directory.CreateDirectory(musicDir);
+        Directory.CreateDirectory(dataDir);
+
+        var originalContents = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
+        for (int i = 1; i <= 12; i++)
+        {
+            string filePath = Path.Combine(musicDir, $"song_{i:D2}.mp3");
+            byte[] payload = [(byte)i, 0xAA, 0xBB];
+            await File.WriteAllBytesAsync(filePath, payload);
+            originalContents[filePath] = payload;
+        }
+
+        // 既存オフライン曲（song_01.mp3 と同一パス）を永続化しておき、最終確定時の 5 段階照合 ID 引き継ぎも同時に検証
+        string firstFile = Path.Combine(musicDir, "song_01.mp3");
+        var persistedOfflineTrack = new Track(
+            id: TrackId.New(),
+            filePath: AudioPath.Create(firstFile),
+            title: "song_01",
+            artist: "Chunk Artist",
+            album: "Chunk Album 1",
+            duration: TimeSpan.FromSeconds(180),
+            trackNumber: 1,
+            isAvailable: false);
+
+        using var realTrackRepo = new JsonTrackRepository(Path.Combine(dataDir, "tracks.json"));
+        await realTrackRepo.SaveRangeAsync([persistedOfflineTrack]);
+
+        _favoriteRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Array.Empty<FavoriteTrackEntry>());
+        var appService = new LibraryApplicationService(realTrackRepo, _favoriteRepoMock.Object, _metadataExtractor, _eventBus);
+
+        using var sut = new LibraryViewModel(
+            appService,
+            _audioServiceMock.Object,
+            _settingsServiceMock.Object,
+            playlistViewModel: null,
+            trackMetadataLoader: file =>
+            {
+                string name = Path.GetFileNameWithoutExtension(file);
+                int num = int.Parse(name["song_".Length..], System.Globalization.CultureInfo.InvariantCulture);
+                return new Track(
+                    id: TrackId.New(),
+                    filePath: AudioPath.Create(file),
+                    title: name,
+                    artist: "Chunk Artist",
+                    album: num <= 6 ? "Chunk Album 1" : "Chunk Album 2",
+                    duration: TimeSpan.FromSeconds(180),
+                    trackNumber: (uint)num);
+            });
+        sut.ScanChunkSize = 5;
+
+        var observedTrackCounts = new List<int>();
+        sut.Tracks.CollectionChanged += (_, _) => observedTrackCounts.Add(sut.Tracks.Count);
+
+        // Act
+        var result = await sut.LoadLibraryAsync(musicDir);
+
+        // Assert: 完了前の中間段階（5 件・10 件）が観測され、最終確定で 12 件に整合していること
+        Assert.Contains(observedTrackCounts, count => count > 0 && count < 12);
+        Assert.Equal(12, sut.Tracks.Count);
+        Assert.Equal(12, result.TotalTrackCount);
+        Assert.Equal(2, sut.Albums.Count);
+        Assert.Equal(12, sut.Tracks.Select(t => t.FilePath.Value).Distinct(StringComparer.OrdinalIgnoreCase).Count());
+        Assert.All(sut.Tracks, t => Assert.True(t.IsAvailable));
+
+        // 5 段階照合により song_01.mp3 は永続 TrackId が引き継がれ、仮チャンクの重複が残らないこと
+        var reconciledFirst = Assert.Single(sut.Tracks, t =>
+            string.Equals(t.FilePath.Value, firstFile, StringComparison.OrdinalIgnoreCase));
+        Assert.Equal(persistedOfflineTrack.Id, reconciledFirst.Id);
+
+        // CN-LIB-INV-001: 実ファイルが改変・削除されていないこと
+        foreach (var kvp in originalContents)
+        {
+            Assert.True(File.Exists(kvp.Key));
+            Assert.Equal(kvp.Value, await File.ReadAllBytesAsync(kvp.Key));
+        }
+    }
+
+    /// <summary>
+    /// スキャン途中のフォルダ連続切替および外部キャンセル時に、古い世代のチャンクが混入せず
+    /// 最新フォルダの結果のみが反映されることを検証します。
+    /// </summary>
+    [Fact]
+    public async Task LoadLibraryAsync_フォルダ連続切替およびキャンセル時_古い世代のチャンクが混入しないこと()
+    {
+        // Arrange
+        string folderA = Path.Combine(_tempDirectory.FullName, "chunk_folder_a");
+        string folderB = Path.Combine(_tempDirectory.FullName, "chunk_folder_b");
+        Directory.CreateDirectory(folderA);
+        Directory.CreateDirectory(folderB);
+
+        for (int i = 1; i <= 10; i++)
+        {
+            await File.WriteAllTextAsync(Path.Combine(folderA, $"a_{i:D2}.mp3"), "a");
+        }
+
+        for (int i = 1; i <= 4; i++)
+        {
+            await File.WriteAllTextAsync(Path.Combine(folderB, $"b_{i:D2}.mp3"), "b");
+        }
+
+        _trackRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Array.Empty<Track>());
+        _favoriteRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Array.Empty<FavoriteTrackEntry>());
+
+        using var firstChunkObserved = new ManualResetEventSlim(false);
+        using var releaseFolderA = new ManualResetEventSlim(false);
+        int folderAParsedCount = 0;
+
+        var appService = new LibraryApplicationService(_trackRepoMock.Object, _favoriteRepoMock.Object, _metadataExtractor, _eventBus);
+        using var sut = new LibraryViewModel(
+            appService,
+            _audioServiceMock.Object,
+            _settingsServiceMock.Object,
+            playlistViewModel: null,
+            trackMetadataLoader: file =>
+            {
+                if (file.StartsWith(folderA, StringComparison.OrdinalIgnoreCase))
+                {
+                    int n = Interlocked.Increment(ref folderAParsedCount);
+                    if (n > 3)
+                    {
+                        releaseFolderA.Wait(TimeSpan.FromSeconds(5));
+                    }
+                }
+
+                return new Track(
+                    id: TrackId.New(),
+                    filePath: AudioPath.Create(file),
+                    title: Path.GetFileNameWithoutExtension(file),
+                    artist: file.StartsWith(folderA, StringComparison.OrdinalIgnoreCase) ? "Artist A" : "Artist B",
+                    album: file.StartsWith(folderA, StringComparison.OrdinalIgnoreCase) ? "Album A" : "Album B",
+                    duration: TimeSpan.FromSeconds(120));
+            });
+        sut.ScanChunkSize = 2;
+        sut.Tracks.CollectionChanged += (_, _) =>
+        {
+            if (sut.Tracks.Count > 0)
+            {
+                firstChunkObserved.Set();
+            }
+        };
+
+        // Act 1: folderA スキャン開始後、チャンク反映を待って folderB へ連続切替
+        Task<LibrarySyncResult> scanATask = sut.LoadLibraryAsync(folderA);
+        Assert.True(firstChunkObserved.Wait(TimeSpan.FromSeconds(5)));
+
+        Task<LibrarySyncResult> scanBTask = sut.LoadLibraryAsync(folderB);
+        releaseFolderA.Set();
+
+        await Task.WhenAll(scanATask, scanBTask);
+
+        // Assert 1: folderB の 4 曲のみが存在し、folderA の古いチャンクは 1 件も混入していないこと
+        Assert.Equal(4, sut.Tracks.Count);
+        Assert.All(sut.Tracks, t => Assert.StartsWith(folderB, t.FilePath.Value, StringComparison.OrdinalIgnoreCase));
+        Assert.Single(sut.Albums);
+        Assert.Equal("Album B", sut.Albums[0].Title);
+
+        // Act 2: 外部キャンセル時は仮チャンクが残留せず正常終了すること
+        using var externalCts = new CancellationTokenSource();
+        externalCts.Cancel();
+        await sut.LoadLibraryAsync(folderA, externalCts.Token);
+
+        // Assert 2: キャンセル前の確定状態（folderB の 4 曲）が破壊されていないこと
+        Assert.Equal(4, sut.Tracks.Count);
+        Assert.All(sut.Tracks, t => Assert.StartsWith(folderB, t.FilePath.Value, StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>
+    /// チャンク段階反映中に非表示の AllSongsViewModel が _isDirty 遅延再構築を維持し、
+    /// アクティブ化時に最終確定トラック全件が重複なく反映されることを検証します。
+    /// </summary>
+    [Fact]
+    public async Task LoadLibraryAsync_チャンク段階反映時_AllSongsViewModelの非表示遅延再構築と整合すること()
+    {
+        // Arrange
+        string musicDir = Path.Combine(_tempDirectory.FullName, "chunk_allsongs_dir");
+        Directory.CreateDirectory(musicDir);
+        for (int i = 1; i <= 11; i++)
+        {
+            await File.WriteAllTextAsync(Path.Combine(musicDir, $"track_{i:D2}.mp3"), "data");
+        }
+
+        _trackRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Array.Empty<Track>());
+        _favoriteRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Array.Empty<FavoriteTrackEntry>());
+
+        var appService = new LibraryApplicationService(_trackRepoMock.Object, _favoriteRepoMock.Object, _metadataExtractor, _eventBus);
+        using var libraryVm = new LibraryViewModel(
+            appService,
+            _audioServiceMock.Object,
+            _settingsServiceMock.Object,
+            playlistViewModel: null,
+            trackMetadataLoader: file => new Track(
+                id: TrackId.New(),
+                filePath: AudioPath.Create(file),
+                title: Path.GetFileNameWithoutExtension(file),
+                artist: "Artist",
+                album: "Album",
+                duration: TimeSpan.FromSeconds(150)));
+        libraryVm.ScanChunkSize = 4;
+
+        using var allSongsVm = new AllSongsViewModel(libraryVm, _audioServiceMock.Object, TimeSpan.Zero);
+        allSongsVm.IsActiveView = false;
+
+        // Act 1: 非表示のままチャンクスキャン実行
+        await libraryVm.LoadLibraryAsync(musicDir);
+
+        // Assert 1: 非表示中は遅延（DisplayTracks 未構築）
+        Assert.Empty(allSongsVm.DisplayTracks);
+
+        // Act 2: ビューをアクティブ化
+        allSongsVm.IsActiveView = true;
+
+        // Assert 2: 確定済み 11 曲が重複なく再構築されること
+        Assert.Equal(11, allSongsVm.DisplayTracks.Count);
+        Assert.Equal(11, allSongsVm.FilteredTracks.Count);
+    }
 }

@@ -1473,4 +1473,173 @@ public sealed class LibraryApplicationServiceTests : IDisposable
         Assert.Equal([TagName.From("Chill"), TagName.From("Night")], hydrated1.Tags);
         Assert.Empty(hydrated2.Tags);
     }
+
+    /// <summary>
+    /// ScanFolderAsync に chunkProgress を指定した際、チャンクサイズ単位で複数回段階通知され、
+    /// 最終返却件数と一致し、オフライン曲混入や実ファイル改変が起きないことを検証します。
+    /// </summary>
+    [Fact]
+    public async Task ScanFolderAsync_チャンク進捗指定時_チャンクサイズ単位で複数回通知され最終返却件数と一致すること()
+    {
+        // Arrange
+        string scanDir = Path.Combine(_tempDirectory, "chunk_scan_dir");
+        Directory.CreateDirectory(scanDir);
+        var originalContents = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
+        for (int i = 1; i <= 12; i++)
+        {
+            string path = Path.Combine(scanDir, $"track_{i:D2}.mp3");
+            byte[] bytes = [(byte)i, (byte)(i + 1), (byte)(i + 2)];
+            await File.WriteAllBytesAsync(path, bytes);
+            originalContents[path] = bytes;
+        }
+
+        var mockTrackRepo = new Mock<ITrackRepository>();
+        mockTrackRepo.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Array.Empty<Track>());
+        var mockFavRepo = new Mock<IFavoriteRepository>();
+        mockFavRepo.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Array.Empty<FavoriteTrackEntry>());
+
+        var sut = new LibraryApplicationService(
+            mockTrackRepo.Object,
+            mockFavRepo.Object,
+            new FakeMetadataExtractor(),
+            new Mock<IEventBus>().Object);
+
+        var reportedChunks = new List<IReadOnlyList<Track>>();
+        var chunkLock = new object();
+        var chunkProgress = new DirectTestProgress<IReadOnlyList<Track>>(chunk =>
+        {
+            lock (chunkLock)
+            {
+                reportedChunks.Add(chunk);
+            }
+        });
+
+        // Act
+        var resolved = await sut.ScanFolderAsync(
+            scanDir,
+            progress: null,
+            chunkProgress: chunkProgress,
+            chunkSize: 5);
+
+        // Assert
+        Assert.Equal(12, resolved.Count);
+        Assert.Equal(3, reportedChunks.Count);
+        Assert.Equal([5, 5, 2], reportedChunks.Select(c => c.Count).ToArray());
+        Assert.Equal(resolved.Count, reportedChunks.Sum(c => c.Count));
+        Assert.All(reportedChunks.SelectMany(c => c), t => Assert.True(t.IsAvailable));
+
+        // CN-LIB-INV-001: ディスク上の実ファイルが改変されていないこと
+        foreach (var kvp in originalContents)
+        {
+            Assert.True(File.Exists(kvp.Key));
+            Assert.Equal(kvp.Value, await File.ReadAllBytesAsync(kvp.Key));
+        }
+    }
+
+    /// <summary>
+    /// LoadAndSyncFolderAsync に chunkProgress を指定した際、既定チャンクサイズ（50 曲）単位で複数回段階通知され、
+    /// 5 段階照合による既存オフライン曲の ID 引き継ぎおよび最終確定件数と整合することを検証します。
+    /// </summary>
+    [Fact]
+    public async Task LoadAndSyncFolderAsync_チャンク進捗指定時_チャンクサイズ単位で段階通知され最終確定リストと一致すること()
+    {
+        // Arrange
+        const string rootFolder = @"C:\VirtualChunkMusic";
+        var fakeFs = new InMemoryFileSystemService();
+        fakeFs.AddDirectory(rootFolder);
+
+        var offlinePersistedTrack = new Track(
+            id: TrackId.New(),
+            filePath: AudioPath.Create($@"{rootFolder}\track_001.flac"),
+            title: "Track 001",
+            artist: "Artist A",
+            album: "Album A",
+            duration: TimeSpan.FromSeconds(180),
+            trackNumber: 1,
+            isAvailable: false);
+        var unrelatedOfflineTrack = new Track(
+            id: TrackId.New(),
+            filePath: AudioPath.Create(@"C:\OtherFolder\offline.flac"),
+            title: "Offline Only",
+            artist: "Other",
+            album: "Other Album",
+            duration: TimeSpan.FromSeconds(200),
+            trackNumber: 1,
+            isAvailable: false);
+
+        for (int i = 1; i <= 120; i++)
+        {
+            fakeFs.AddFile(
+                $@"{rootFolder}\track_{i:D3}.flac",
+                new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc),
+                1024 + i);
+        }
+
+        var mockTrackRepo = new Mock<ITrackRepository>();
+        mockTrackRepo.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync([offlinePersistedTrack, unrelatedOfflineTrack]);
+        var mockFavRepo = new Mock<IFavoriteRepository>();
+        mockFavRepo.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Array.Empty<FavoriteTrackEntry>());
+
+        var sut = new LibraryApplicationService(
+            mockTrackRepo.Object,
+            mockFavRepo.Object,
+            new Mock<IMetadataExtractor>().Object,
+            new Mock<IEventBus>().Object,
+            fileSystemService: fakeFs);
+
+        var reportedChunks = new List<IReadOnlyList<Track>>();
+        var chunkLock = new object();
+        var chunkProgress = new DirectTestProgress<IReadOnlyList<Track>>(chunk =>
+        {
+            lock (chunkLock)
+            {
+                reportedChunks.Add(chunk);
+            }
+        });
+
+        // Act
+        var plan = await sut.LoadAndSyncFolderAsync(
+            new LibraryFolderSyncRequest
+            {
+                FolderPath = rootFolder,
+                MaxDegreeOfParallelism = 4,
+                MetadataExtractorOverride = file =>
+                {
+                    string name = Path.GetFileNameWithoutExtension(file);
+                    return new Track(
+                        id: TrackId.New(),
+                        filePath: AudioPath.Create(file),
+                        title: name.Replace("track_", "Track ", StringComparison.OrdinalIgnoreCase),
+                        artist: "Artist A",
+                        album: "Album A",
+                        duration: TimeSpan.FromSeconds(180));
+                }
+            },
+            chunkProgress: chunkProgress);
+
+        // Assert
+        Assert.Equal(120, plan.AddedTracks.Count);
+        Assert.Equal(120, plan.FinalTracks.Count);
+        Assert.Equal(3, reportedChunks.Count);
+        Assert.Equal([50, 50, 20], reportedChunks.Select(c => c.Count).OrderByDescending(x => x).ToArray());
+        Assert.Equal(plan.AddedTracks.Count, reportedChunks.Sum(c => c.Count));
+
+        // CN-LIB-004: 最終確定リストでは既存オフライン曲の TrackId が引き継がれていること
+        var matchedTrack = Assert.Single(plan.FinalTracks, t =>
+            string.Equals(t.FilePath.Value, offlinePersistedTrack.FilePath.Value, StringComparison.OrdinalIgnoreCase));
+        Assert.Equal(offlinePersistedTrack.Id, matchedTrack.Id);
+
+        // CN-LIB-INV-003: 別フォルダのオフライン曲がチャンクにも最終確定リストにも混入していないこと
+        Assert.DoesNotContain(reportedChunks.SelectMany(c => c), t => t.Id == unrelatedOfflineTrack.Id || !t.IsAvailable);
+        Assert.DoesNotContain(plan.FinalTracks, t => t.Id == unrelatedOfflineTrack.Id || !t.IsAvailable);
+    }
+
+    private sealed class DirectTestProgress<T>(Action<T> handler) : IProgress<T>
+    {
+        public void Report(T value) => handler(value);
+    }
 }
