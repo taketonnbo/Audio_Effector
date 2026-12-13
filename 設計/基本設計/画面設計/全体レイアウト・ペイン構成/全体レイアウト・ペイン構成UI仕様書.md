@@ -93,7 +93,7 @@ Audio Effector のメインウィンドウ（`MainWindow`）全体のペイン�
 - **右側パネル右上サイズ切替ボタン（`AlbumViewSizeModeButton`, `28×28px`）**: 拡大／縮小の単一ボタン（`ToggleAlbumViewSizeModeCommand`）。最大化時は縮小アイコン、コンパクト時は拡大アイコンを表示し、ホバー時に `NeonCyanBrush`。楽曲未再生時は無効化（`Opacity="0.4"`, `Cursor="Arrow"`, ツールチップ「楽曲を再生すると拡張パネルを開けます」）。
 - **右側パネル（最大化表示 `IsAlbumViewMaximized = True`）**:
   - 左カラム: 7px メタリックベゼル付きアルバムアート、`PlaybackListName` / `PlaybackListSubtitle`（`MarqueeTextBlock`）、音質バッジ・詳細、Player Pod（曲名 `MarqueeTextBlock`、キュー／プレイリスト追加／お気に入り星ボタン、シャッフル・前・`48×48px` 円形再生/一時停止・次・リピート、`NowPlayingSeekSlider`、経過／総時間）。
-  - 右カラム: ヘッダー（`Playlist: {PlaybackListName}` と `{Count} Tracks`、0 件時は件数非表示）および収録曲リスト `PlaybackListTrackItems`（0 件時は空状態「プレイリストは空です」を表示）。各行は左端にトラック番号（再生中は `▶`、一時停止中は `⏸`）、中央に曲名（`MarqueeTextBlock`）、右端に再生時間を配置し、奇数行ゼブラ・ホバー時 `AccentHoverBackgroundBrush`・再生中 `AccentSelectedBackgroundBrush` ＋曲名 `NeonCyanBrush` を適用する。
+  - 右カラム: ヘッダー（`Playlist: {PlaybackListName}` と `{TotalPlaybackListCount} Tracks`、0 件時は件数非表示）および収録曲リスト `PlaybackListBox`（`PlaybackListTrackItems`：最大 100 曲のスライディングウィンドウ表示・再生進行や削除に連動して自動補充、0 件時は空状態「プレイリストは空です」を表示）。各行は左端に表示連番 `PlaybackListNumber`（再生中は `▶`、一時停止中は `⏸`）、中央に曲名（`MarqueeTextBlock`）、右端に再生時間を配置し、奇数行ゼブラ（`IsPlaybackListOddRow`）・ホバー時 `AccentHoverBackgroundBrush`・再生中 `AccentSelectedBackgroundBrush` ＋曲名 `NeonCyanBrush` を適用する。
 - **右側パネル（コンパクト表示 `IsAlbumViewMaximized = False`）**:
   - 上部プレイヤー行: `50×50px` サムネイル、曲名・アーティスト（`MarqueeTextBlock`、右上ボタン回避の右余白 `38px`）、音質バッジ、再生制御 6 ボタン、中央 `CompactSeekSlider`、右端にプレイリスト追加・お気に入り星ボタン。
   - 下部拡張領域（`RightExtensionAreaGrid`）: `UnderlineTabButtonStyle` による 3 タブバー（`歌詞` / `ダッシュボード` / `タグ`）の下に `LyricsView`・`LrcGeneratorView`・`ListeningStatsView`・`SmartTagsView` を排他表示する。

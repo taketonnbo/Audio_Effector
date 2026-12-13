@@ -48,7 +48,7 @@
   - **正方形デザイン（`SquareAlbumArt`）**: 幅 `220px`、高さ `284px`（キュー展開時 `534px`）。`SquareLayoutGrid`（`218×282px`）を 2 行構成：
     - `Row 0 (218px)` 上部アート領域（`SquareArtAreaGrid`）：回転 ON 時は直径 `184×184px` の円形クリップ窓、回転 OFF 時は全面静止表示、前面にホバー時のみ表示される非回転オーバーレイ層（右上 `⤢`＋中央カプセル `⏮` / `▶・⏸` / `⏭`）。
     - `Row 1 (64px)` 下部情報＆シークドック（`SquareInfoDockGrid`）：曲名・アルバム名（フォールバック付）・シークバーと経過／総時間。
-  - **下部連結キュー領域（`QueueDrawerContainer`）**: サブヘッダー（`再生キュー (件数)`・全クリア・格納 `▲`）および `MiniQueueListBox`（各行：再生・曲名/アーティスト・削除 `×`）。
+  - **下部連結キュー領域（`QueueDrawerContainer`）**: サブヘッダー（`再生キュー ({TotalPlayQueueCount})`・全クリア・格納 `▲`）および `MiniQueueListBox`（各行：再生・曲名/アーティスト・削除 `×`）。
 
 ## 4. 適用するデザインシステム要素
 

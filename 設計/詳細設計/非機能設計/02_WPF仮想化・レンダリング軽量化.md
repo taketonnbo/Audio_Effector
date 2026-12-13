@@ -33,6 +33,7 @@ flowchart LR
 | **固定サイズ $O(1)$ 可視範囲算出** | `VirtualizingWrapPanel`（`VirtualizingPanel` 継承・`IScrollInfo` 実装） | 均一なカード占有サイズ（`ItemWidth` × `ItemHeight`）から列数 $C = \max(1, \lfloor W / w \rfloor)$、総行数 $R = \lceil N / C \rceil$、上下 1 行バッファ付き可視範囲 $[i_{\text{start}}, i_{\text{end}}]$、および行単位中央揃え X 座標を $O(1)$ で算出する |
 | **コンテナリサイクルと状態整合** | `LibraryView.xaml`（`AlbumGridListBox`） | `ListBox` に `IsVirtualizing="True"`, `VirtualizationMode="Recycling"`, `ScrollUnit="Pixel"`, `CanContentScroll="True"` を設定し、画面外コンテナを `IRecyclingItemContainerGenerator.Recycle` で再利用する。リサイクル時は `AlbumArtLoader` のパス一致ガードと `AlbumItemViewModel.IsTracksExpanded` 同期により旧カード残像を防止する |
 | **境界・リサイズ保護** | `VirtualizingWrapPanel` | アイテム 0 件・幅 0 / `Infinity` 時は安全に空レイアウトを返し、ウィンドウリサイズおよび `OnItemsChanged(Reset)` 時は `VerticalOffset` を有効範囲へクランプする |
+| **右側再生リスト UI 仮想化と行モデル連番** | `MainWindow.xaml`（`PlaybackListBox`） / `TrackItemViewModel` | `<ScrollViewer>`＋`<ItemsControl AlternationCount="999">` を廃止し、UI 仮想化 4 属性（`IsVirtualizing="True"`, `VirtualizationMode="Recycling"`, `ScrollUnit="Pixel"`, `CanContentScroll="True"`）付き `ListBox` へ移行する。連番・ゼブラ背景は `AlternationIndex` 非依存の `TrackItemViewModel.PlaybackListNumber` / `IsPlaybackListOddRow` へバインドし、差分更新・コンテナリサイクル時のズレを防止する |
 
 ### 2.2 タブ View 遅延生成とインスタンス保持（`CachedViewHost`）
 
