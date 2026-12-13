@@ -2874,6 +2874,342 @@ public class ThemeResourceTests
         }
     }
 
+    /// <summary>
+    /// CommonControlStyles.xaml の状態オーバーレイ対象 10 スタイルが、外枠 Border 内の Grid に
+    /// StateOverlay 層（IsHitTestVisible="False"・角丸整合）と ContentPresenter（Margin="{TemplateBinding Padding}"）を持つ 2 層構造へ統一され、
+    /// 不透明 ControlBackgroundHighlightBrush のホバー・選択上書きへ逆戻りしていないこと、
+    /// および ShaderEffect / DropShadowEffect / BlurEffect が含まれないことを検証します（Issue #829）。
+    /// </summary>
+    [Fact]
+    public void CommonControlStyles_状態オーバーレイ導入対象スタイル_StateOverlay構造と状態オーバーレイトークン参照および角丸整合を満たすこと()
+    {
+        // Arrange
+        string rootDir = FindWorkspaceRoot();
+        string commonStylesPath = Path.Combine(rootDir, "AudioEffector", "Presentation", "Themes", "CommonControlStyles.xaml");
+        Assert.True(File.Exists(commonStylesPath), $"CommonControlStyles.xaml が見つかりません: {commonStylesPath}");
+        XDocument doc = XDocument.Parse(File.ReadAllText(commonStylesPath));
+
+        (string StyleKey, string OuterBorderName, string? ExpectedOuterRadius, string? ExpectedOverlayRadius)[] targetSpecs =
+        [
+            ("SecondaryButtonStyle", "RootBorder", "4", "3"),
+            ("SubtleButtonStyle", "RootBorder", "4", "3"),
+            ("IconButtonStyle", "RootBorder", "4", "3"),
+            ("RankingRowButtonStyle", "RootBorder", "6", "5"),
+            ("UnderlineTabButtonStyle", "TabBorder", null, null),
+            ("SegmentToggleRadioButtonStyle", "RootBorder", "4", "3"),
+            ("SegmentToggleButtonStyle", "RootBorder", "4", "3"),
+            ("StandardListBoxItemStyle", "RootBorder", "4", "3"),
+            ("SortableColumnHeaderButtonStyle", "HeaderBorder", "3", "2")
+        ];
+
+        // Act & Assert: 高負荷エフェクトが一切導入されていないこと
+        Assert.DoesNotContain(doc.Descendants(), e =>
+            string.Equals(e.Name.LocalName, "DropShadowEffect", StringComparison.Ordinal) ||
+            string.Equals(e.Name.LocalName, "BlurEffect", StringComparison.Ordinal) ||
+            e.Name.LocalName.EndsWith("ShaderEffect", StringComparison.Ordinal));
+
+        foreach (var (styleKey, outerBorderName, expectedOuterRadius, expectedOverlayRadius) in targetSpecs)
+        {
+            XElement sut = doc.Descendants().Single(e =>
+                e.Name.LocalName == "Style" &&
+                string.Equals(e.Attribute(XamlNamespace + "Key")?.Value, styleKey, StringComparison.Ordinal));
+
+            // 対象スタイルに不透明ホバー上書き（ControlBackgroundHighlightBrush）が残存していないこと
+            Assert.DoesNotContain("ControlBackgroundHighlightBrush", sut.ToString(), StringComparison.Ordinal);
+
+            // ControlTemplate の 2 層構造（外枠 Border -> Grid -> [StateOverlay, ContentPresenter]）検証
+            XElement template = sut.Descendants().Single(e => e.Name.LocalName == "ControlTemplate");
+            XElement outerBorder = template.Elements().Single(e =>
+                e.Name.LocalName == "Border" &&
+                string.Equals(e.Attribute(XamlNamespace + "Name")?.Value, outerBorderName, StringComparison.Ordinal));
+            Assert.Null(outerBorder.Attribute("Padding"));
+            Assert.Equal(expectedOuterRadius, outerBorder.Attribute("CornerRadius")?.Value);
+
+            XElement innerGrid = outerBorder.Elements().Single(e => e.Name.LocalName == "Grid");
+            List<XElement> gridChildren = innerGrid.Elements().ToList();
+            Assert.Equal(2, gridChildren.Count);
+
+            XElement stateOverlay = gridChildren[0];
+            Assert.Equal("Border", stateOverlay.Name.LocalName);
+            Assert.Equal("StateOverlay", stateOverlay.Attribute(XamlNamespace + "Name")?.Value);
+            Assert.Equal("Transparent", stateOverlay.Attribute("Background")?.Value);
+            Assert.Equal("False", stateOverlay.Attribute("IsHitTestVisible")?.Value);
+            Assert.Equal(expectedOverlayRadius, stateOverlay.Attribute("CornerRadius")?.Value);
+
+            XElement contentPresenter = gridChildren[1];
+            Assert.Equal("ContentPresenter", contentPresenter.Name.LocalName);
+            Assert.Equal("{TemplateBinding Padding}", contentPresenter.Attribute("Margin")?.Value);
+
+            // StateOverlay を対象とする StateHoverOverlayBrush Setter が存在すること
+            Assert.Contains(template.Descendants(), e =>
+                e.Name.LocalName == "Setter" &&
+                string.Equals(e.Attribute("TargetName")?.Value, "StateOverlay", StringComparison.Ordinal) &&
+                string.Equals(e.Attribute("Property")?.Value, "Background", StringComparison.Ordinal) &&
+                string.Equals(e.Attribute("Value")?.Value, "{DynamicResource StateHoverOverlayBrush}", StringComparison.Ordinal));
+
+            // フォーカス枠線（NeonCyanBrush）と無効状態（Opacity="0.45"）が維持されていること
+            Assert.Contains("IsKeyboardFocused", sut.ToString(), StringComparison.Ordinal);
+            Assert.Contains("{DynamicResource NeonCyanBrush}", sut.ToString(), StringComparison.Ordinal);
+            Assert.Contains("Property=\"Opacity\" Value=\"0.45\"", sut.ToString(), StringComparison.Ordinal);
+        }
+
+        // 押下状態を持つボタン・タブ・セグメントに StatePressedOverlayBrush が設定されていること
+        string[] pressedTargetStyles =
+        [
+            "SecondaryButtonStyle",
+            "SubtleButtonStyle",
+            "IconButtonStyle",
+            "RankingRowButtonStyle",
+            "SortableColumnHeaderButtonStyle",
+            "UnderlineTabButtonStyle",
+            "SegmentToggleRadioButtonStyle",
+            "SegmentToggleButtonStyle"
+        ];
+        foreach (string styleKey in pressedTargetStyles)
+        {
+            XElement styleEl = doc.Descendants().Single(e =>
+                e.Name.LocalName == "Style" &&
+                string.Equals(e.Attribute(XamlNamespace + "Key")?.Value, styleKey, StringComparison.Ordinal));
+            Assert.Contains(styleEl.Descendants(), e =>
+                e.Name.LocalName == "Setter" &&
+                string.Equals(e.Attribute("TargetName")?.Value, "StateOverlay", StringComparison.Ordinal) &&
+                string.Equals(e.Attribute("Property")?.Value, "Background", StringComparison.Ordinal) &&
+                string.Equals(e.Attribute("Value")?.Value, "{DynamicResource StatePressedOverlayBrush}", StringComparison.Ordinal));
+        }
+
+        // StandardListBoxItemStyle: ゼブラは RootBorder、ホバー/選択は StateOverlay へ分離されていること
+        XElement listItemStyle = doc.Descendants().Single(e =>
+            e.Name.LocalName == "Style" &&
+            string.Equals(e.Attribute(XamlNamespace + "Key")?.Value, "StandardListBoxItemStyle", StringComparison.Ordinal));
+        Assert.Contains(listItemStyle.Descendants(), e =>
+            e.Name.LocalName == "Setter" &&
+            string.Equals(e.Attribute("TargetName")?.Value, "RootBorder", StringComparison.Ordinal) &&
+            string.Equals(e.Attribute("Value")?.Value, "{DynamicResource ZebraOddBackgroundBrush}", StringComparison.Ordinal));
+        Assert.Contains(listItemStyle.Descendants(), e =>
+            e.Name.LocalName == "Setter" &&
+            string.Equals(e.Attribute("TargetName")?.Value, "StateOverlay", StringComparison.Ordinal) &&
+            string.Equals(e.Attribute("Value")?.Value, "{DynamicResource StateSelectedOverlayBrush}", StringComparison.Ordinal));
+
+        // SegmentToggleRadioButtonStyle / SegmentToggleButtonStyle: 選択中ホバー分離規約（無条件 IsMouseOver Trigger 禁止・選択中は NeonCyanBrush/DarkNeonCyanBrush 維持）
+        foreach (string segmentKey in new[] { "SegmentToggleRadioButtonStyle", "SegmentToggleButtonStyle" })
+        {
+            XElement segmentStyle = doc.Descendants().Single(e =>
+                e.Name.LocalName == "Style" &&
+                string.Equals(e.Attribute(XamlNamespace + "Key")?.Value, segmentKey, StringComparison.Ordinal));
+            Assert.DoesNotContain(segmentStyle.Descendants(), e =>
+                e.Name.LocalName == "Trigger" &&
+                string.Equals(e.Attribute("Property")?.Value, "IsMouseOver", StringComparison.Ordinal));
+            Assert.Contains("{DynamicResource NeonCyanBrush}", segmentStyle.ToString(), StringComparison.Ordinal);
+            Assert.Contains("{DynamicResource DarkNeonCyanBrush}", segmentStyle.ToString(), StringComparison.Ordinal);
+            Assert.Contains("{DynamicResource InverseTextForegroundBrush}", segmentStyle.ToString(), StringComparison.Ordinal);
+        }
+
+        // NeonComboBoxStyle の ItemContainerStyle (ComboBoxItem): StateOverlay 化され PART_Popup の不透明維持が保たれていること
+        XElement comboStyle = doc.Descendants().Single(e =>
+            e.Name.LocalName == "Style" &&
+            string.Equals(e.Attribute(XamlNamespace + "Key")?.Value, "NeonComboBoxStyle", StringComparison.Ordinal));
+        XElement comboItemStyle = comboStyle.Descendants().Single(e =>
+            e.Name.LocalName == "Style" &&
+            string.Equals(e.Attribute("TargetType")?.Value, "ComboBoxItem", StringComparison.Ordinal));
+        Assert.DoesNotContain("ControlBackgroundHighlightBrush", comboItemStyle.ToString(), StringComparison.Ordinal);
+        XElement comboItemBorder = comboItemStyle.Descendants().Single(e =>
+            e.Name.LocalName == "Border" &&
+            string.Equals(e.Attribute(XamlNamespace + "Name")?.Value, "ItemBorder", StringComparison.Ordinal));
+        Assert.Null(comboItemBorder.Attribute("Padding"));
+        XElement comboOverlay = comboItemBorder.Elements().Single(e => e.Name.LocalName == "Grid").Elements().First();
+        Assert.Equal("StateOverlay", comboOverlay.Attribute(XamlNamespace + "Name")?.Value);
+        Assert.Equal("False", comboOverlay.Attribute("IsHitTestVisible")?.Value);
+        Assert.Contains(comboItemStyle.Descendants(), e =>
+            e.Name.LocalName == "Setter" &&
+            string.Equals(e.Attribute("TargetName")?.Value, "StateOverlay", StringComparison.Ordinal) &&
+            string.Equals(e.Attribute("Value")?.Value, "{DynamicResource StateHoverOverlayBrush}", StringComparison.Ordinal));
+        Assert.Contains(comboItemStyle.Descendants(), e =>
+            e.Name.LocalName == "Setter" &&
+            string.Equals(e.Attribute("TargetName")?.Value, "StateOverlay", StringComparison.Ordinal) &&
+            string.Equals(e.Attribute("Value")?.Value, "{DynamicResource StateSelectedOverlayBrush}", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// 例外スタイル（PrimaryButtonStyle / AccentOutlineButtonStyle / DestructiveButtonStyle）が
+    /// State*OverlayBrush による白飛び・色相損失を起こさず現行のアクセント／セマンティック演出を維持し、
+    /// DestructiveButtonStyle は不透明下地（ControlBackgroundBrush）上に StateOverlay で DangerSurfaceBrush を重ねること、
+    /// および NeonVerticalSliderStyle がトラック背景に ControlBackgroundHighlightBrush を維持していることを検証します（Issue #829）。
+    /// </summary>
+    [Fact]
+    public void CommonControlStyles_例外スタイル確認_アクセント塗りおよび専用セマンティック演出を維持していること()
+    {
+        // Arrange
+        string rootDir = FindWorkspaceRoot();
+        string commonStylesPath = Path.Combine(rootDir, "AudioEffector", "Presentation", "Themes", "CommonControlStyles.xaml");
+        XDocument doc = XDocument.Parse(File.ReadAllText(commonStylesPath));
+
+        // Act
+        XElement primaryStyle = doc.Descendants().Single(e =>
+            e.Name.LocalName == "Style" &&
+            string.Equals(e.Attribute(XamlNamespace + "Key")?.Value, "PrimaryButtonStyle", StringComparison.Ordinal));
+        XElement accentOutlineStyle = doc.Descendants().Single(e =>
+            e.Name.LocalName == "Style" &&
+            string.Equals(e.Attribute(XamlNamespace + "Key")?.Value, "AccentOutlineButtonStyle", StringComparison.Ordinal));
+        XElement destructiveStyle = doc.Descendants().Single(e =>
+            e.Name.LocalName == "Style" &&
+            string.Equals(e.Attribute(XamlNamespace + "Key")?.Value, "DestructiveButtonStyle", StringComparison.Ordinal));
+        XElement sliderStyle = doc.Descendants().Single(e =>
+            e.Name.LocalName == "Style" &&
+            string.Equals(e.Attribute(XamlNamespace + "Key")?.Value, "NeonVerticalSliderStyle", StringComparison.Ordinal));
+
+        // Assert: PrimaryButtonStyle は NeonCyanBrush + InverseTextForegroundBrush + Opacity="0.88" / "0.78" を維持
+        string primaryXml = primaryStyle.ToString();
+        Assert.Contains("{DynamicResource NeonCyanBrush}", primaryXml, StringComparison.Ordinal);
+        Assert.Contains("{DynamicResource InverseTextForegroundBrush}", primaryXml, StringComparison.Ordinal);
+        Assert.Contains("Property=\"Opacity\" Value=\"0.88\"", primaryXml, StringComparison.Ordinal);
+        Assert.Contains("Property=\"Opacity\" Value=\"0.78\"", primaryXml, StringComparison.Ordinal);
+        Assert.DoesNotContain("StateHoverOverlayBrush", primaryXml, StringComparison.Ordinal);
+        Assert.DoesNotContain("StateSelectedOverlayBrush", primaryXml, StringComparison.Ordinal);
+        Assert.DoesNotContain("StatePressedOverlayBrush", primaryXml, StringComparison.Ordinal);
+
+        // Assert: AccentOutlineButtonStyle は AccentHoverBackgroundBrush / AccentSelectedBackgroundBrush を維持
+        string accentOutlineXml = accentOutlineStyle.ToString();
+        Assert.Contains("{DynamicResource AccentHoverBackgroundBrush}", accentOutlineXml, StringComparison.Ordinal);
+        Assert.Contains("{DynamicResource AccentSelectedBackgroundBrush}", accentOutlineXml, StringComparison.Ordinal);
+        Assert.DoesNotContain("StateHoverOverlayBrush", accentOutlineXml, StringComparison.Ordinal);
+        Assert.DoesNotContain("StateSelectedOverlayBrush", accentOutlineXml, StringComparison.Ordinal);
+        Assert.DoesNotContain("StatePressedOverlayBrush", accentOutlineXml, StringComparison.Ordinal);
+
+        // Assert: DestructiveButtonStyle は不透明下地維持のため StateOverlay へ DangerSurfaceBrush を適用し、汎用白黒オーバーレイは不使用
+        string destructiveXml = destructiveStyle.ToString();
+        Assert.Contains("{DynamicResource ControlBackgroundBrush}", destructiveXml, StringComparison.Ordinal);
+        Assert.Contains("{DynamicResource DangerSurfaceBrush}", destructiveXml, StringComparison.Ordinal);
+        Assert.Contains(destructiveStyle.Descendants(), e =>
+            e.Name.LocalName == "Border" &&
+            string.Equals(e.Attribute(XamlNamespace + "Name")?.Value, "StateOverlay", StringComparison.Ordinal) &&
+            string.Equals(e.Attribute("CornerRadius")?.Value, "3", StringComparison.Ordinal) &&
+            string.Equals(e.Attribute("IsHitTestVisible")?.Value, "False", StringComparison.Ordinal));
+        Assert.Contains(destructiveStyle.Descendants(), e =>
+            e.Name.LocalName == "Setter" &&
+            string.Equals(e.Attribute("TargetName")?.Value, "StateOverlay", StringComparison.Ordinal) &&
+            string.Equals(e.Attribute("Property")?.Value, "Background", StringComparison.Ordinal) &&
+            string.Equals(e.Attribute("Value")?.Value, "{DynamicResource DangerSurfaceBrush}", StringComparison.Ordinal));
+        Assert.DoesNotContain("StateHoverOverlayBrush", destructiveXml, StringComparison.Ordinal);
+        Assert.DoesNotContain("StateSelectedOverlayBrush", destructiveXml, StringComparison.Ordinal);
+        Assert.DoesNotContain("StatePressedOverlayBrush", destructiveXml, StringComparison.Ordinal);
+
+        // Assert: NeonVerticalSliderStyle はトラック背景に ControlBackgroundHighlightBrush を維持
+        Assert.Contains("{DynamicResource ControlBackgroundHighlightBrush}", sliderStyle.ToString(), StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// DarkTheme / LightTheme 両テーマと CommonControlStyles.xaml を組み合わせた実 WPF テンプレート適用時、
+    /// 各対象コントロールで StateOverlay が非ヒットテスト対象として生成され、ListBoxItem・ComboBoxItem の選択時に
+    /// StateSelectedOverlayBrush が適用されること、および SegmentToggle の選択時に StateOverlay が透過のまま
+    /// RootBorder へ NeonCyanBrush が適用されることを検証します（Issue #829）。
+    /// </summary>
+    [Theory]
+    [InlineData("Presentation/Themes/DarkTheme.xaml")]
+    [InlineData("Presentation/Themes/LightTheme.xaml")]
+    public void CommonControlStyles_実WPFテンプレート適用時_両テーマでStateOverlay解決と選択切替が成立すること(string themeRelativePath)
+    {
+        RunInStaThread(() =>
+        {
+            // Arrange
+            var themeDict = new ResourceDictionary
+            {
+                Source = new Uri($"pack://application:,,,/AudioEffector;component/{themeRelativePath}", UriKind.Absolute)
+            };
+            var commonDict = new ResourceDictionary
+            {
+                Source = new Uri("pack://application:,,,/AudioEffector;component/Presentation/Themes/CommonControlStyles.xaml", UriKind.Absolute)
+            };
+            var merged = new ResourceDictionary();
+            merged.MergedDictionaries.Add(themeDict);
+            merged.MergedDictionaries.Add(commonDict);
+
+            var expectedSelectedOverlay = Assert.IsType<SolidColorBrush>(themeDict["StateSelectedOverlayBrush"]).Color;
+            var expectedNeonCyan = Assert.IsType<SolidColorBrush>(themeDict["NeonCyanBrush"]).Color;
+            var expectedControlBg = Assert.IsType<SolidColorBrush>(themeDict["ControlBackgroundBrush"]).Color;
+
+            // Act & Assert 1: 対象ボタンスタイル群で StateOverlay が解決でき初期透明かつ IsHitTestVisible=false であること
+            string[] buttonStyleKeys =
+            [
+                "SecondaryButtonStyle",
+                "DestructiveButtonStyle",
+                "SubtleButtonStyle",
+                "IconButtonStyle",
+                "RankingRowButtonStyle",
+                "SortableColumnHeaderButtonStyle",
+                "UnderlineTabButtonStyle",
+                "SegmentToggleButtonStyle"
+            ];
+            foreach (string styleKey in buttonStyleKeys)
+            {
+                var sut = new System.Windows.Controls.Button
+                {
+                    Resources = merged,
+                    Style = (Style)commonDict[styleKey],
+                    Tag = false
+                };
+                Assert.True(sut.ApplyTemplate(), $"{styleKey} の ApplyTemplate に失敗しました。");
+                var overlay = Assert.IsType<System.Windows.Controls.Border>(sut.Template.FindName("StateOverlay", sut));
+                Assert.False(overlay.IsHitTestVisible);
+                Assert.Equal(Colors.Transparent, Assert.IsType<SolidColorBrush>(overlay.Background).Color);
+            }
+
+            // Act & Assert 2: SegmentToggleRadioButtonStyle の選択切替（非選択は ControlBackgroundBrush、選択は NeonCyanBrush・StateOverlay 透明維持）
+            var segmentRadio = new System.Windows.Controls.RadioButton
+            {
+                Resources = merged,
+                Style = (Style)commonDict["SegmentToggleRadioButtonStyle"],
+                IsChecked = false
+            };
+            Assert.True(segmentRadio.ApplyTemplate());
+            var radioRoot = Assert.IsType<System.Windows.Controls.Border>(segmentRadio.Template.FindName("RootBorder", segmentRadio));
+            var radioOverlay = Assert.IsType<System.Windows.Controls.Border>(segmentRadio.Template.FindName("StateOverlay", segmentRadio));
+            Assert.False(radioOverlay.IsHitTestVisible);
+            Assert.Equal(expectedControlBg, Assert.IsType<SolidColorBrush>(radioRoot.Background).Color);
+            Assert.Equal(Colors.Transparent, Assert.IsType<SolidColorBrush>(radioOverlay.Background).Color);
+
+            segmentRadio.IsChecked = true;
+            Assert.Equal(expectedNeonCyan, Assert.IsType<SolidColorBrush>(radioRoot.Background).Color);
+            Assert.Equal(Colors.Transparent, Assert.IsType<SolidColorBrush>(radioOverlay.Background).Color);
+
+            // Act & Assert 3: StandardListBoxItemStyle の選択切替で StateOverlay に StateSelectedOverlayBrush が適用され RootBorder の下地が壊れないこと
+            var listBoxItem = new System.Windows.Controls.ListBoxItem
+            {
+                Resources = merged,
+                Style = (Style)commonDict["StandardListBoxItemStyle"],
+                IsSelected = false
+            };
+            Assert.True(listBoxItem.ApplyTemplate());
+            var listRoot = Assert.IsType<System.Windows.Controls.Border>(listBoxItem.Template.FindName("RootBorder", listBoxItem));
+            var listOverlay = Assert.IsType<System.Windows.Controls.Border>(listBoxItem.Template.FindName("StateOverlay", listBoxItem));
+            Assert.False(listOverlay.IsHitTestVisible);
+            Assert.Equal(Colors.Transparent, Assert.IsType<SolidColorBrush>(listRoot.Background).Color);
+            Assert.Equal(Colors.Transparent, Assert.IsType<SolidColorBrush>(listOverlay.Background).Color);
+
+            listBoxItem.IsSelected = true;
+            Assert.Equal(Colors.Transparent, Assert.IsType<SolidColorBrush>(listRoot.Background).Color);
+            Assert.Equal(expectedSelectedOverlay, Assert.IsType<SolidColorBrush>(listOverlay.Background).Color);
+
+            // Act & Assert 4: NeonComboBoxStyle の ComboBoxItem で選択時に StateSelectedOverlayBrush が適用されること
+            var comboStyle = (Style)commonDict["NeonComboBoxStyle"];
+            var itemContainerStyleSetter = comboStyle.Setters
+                .OfType<Setter>()
+                .Single(s => s.Property == System.Windows.Controls.ItemsControl.ItemContainerStyleProperty);
+            var comboItem = new System.Windows.Controls.ComboBoxItem
+            {
+                Resources = merged,
+                Style = Assert.IsType<Style>(itemContainerStyleSetter.Value),
+                IsSelected = false
+            };
+            Assert.True(comboItem.ApplyTemplate());
+            var comboOverlay = Assert.IsType<System.Windows.Controls.Border>(comboItem.Template.FindName("StateOverlay", comboItem));
+            Assert.False(comboOverlay.IsHitTestVisible);
+            Assert.Equal(Colors.Transparent, Assert.IsType<SolidColorBrush>(comboOverlay.Background).Color);
+
+            comboItem.IsSelected = true;
+            Assert.Equal(expectedSelectedOverlay, Assert.IsType<SolidColorBrush>(comboOverlay.Background).Color);
+        });
+    }
+
     private static string FindWorkspaceRoot()
     {
         var current = AppDomain.CurrentDomain.BaseDirectory;
