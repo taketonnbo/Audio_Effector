@@ -532,11 +532,13 @@ public class SettingsViewModel : ViewModelBase
     /// <param name="DisplayName">画面表示名</param>
     /// <param name="IsSystemDefault">システム既定デバイス選択肢の場合は <see langword="true"/></param>
     /// <param name="IsDisconnected">保存済みデバイスが現在未接続の場合は <see langword="true"/></param>
+    /// <param name="RawDeviceName">永続化用の元デバイス名（未接続時の再選択で別デバイス名へ上書きされるのを防止）</param>
     public sealed record AudioOutputDeviceOption(
         string? DeviceId,
         string DisplayName,
         bool IsSystemDefault = false,
-        bool IsDisconnected = false);
+        bool IsDisconnected = false,
+        string? RawDeviceName = null);
 
     /// <summary>
     /// オーディオ出力モードの表示用選択肢アイテム
@@ -777,7 +779,7 @@ public class SettingsViewModel : ViewModelBase
             string? nextDeviceId = value.IsSystemDefault ? null : value.DeviceId;
             string? nextDeviceName = value.IsSystemDefault
                 ? null
-                : (value.IsDisconnected ? _appSettings.Playback.OutputDeviceName : value.DisplayName);
+                : (value.IsDisconnected ? value.RawDeviceName : value.DisplayName);
 
             bool settingsChanged = !string.Equals(_appSettings.Playback.OutputDeviceId, nextDeviceId, StringComparison.Ordinal)
                 || !string.Equals(_appSettings.Playback.OutputDeviceName, nextDeviceName, StringComparison.Ordinal);
@@ -830,7 +832,8 @@ public class SettingsViewModel : ViewModelBase
                     DeviceId: device.DeviceId,
                     DisplayName: displayName,
                     IsSystemDefault: false,
-                    IsDisconnected: false));
+                    IsDisconnected: false,
+                    RawDeviceName: displayName));
             }
 
             string? savedDeviceId = _appSettings.Playback.OutputDeviceId;
@@ -853,7 +856,8 @@ public class SettingsViewModel : ViewModelBase
                         DeviceId: savedDeviceId,
                         DisplayName: $"{savedName}（未接続）",
                         IsSystemDefault: false,
-                        IsDisconnected: true);
+                        IsDisconnected: true,
+                        RawDeviceName: _appSettings.Playback.OutputDeviceName);
                     options.Add(disconnectedOption);
                     selectedOption = disconnectedOption;
                 }
