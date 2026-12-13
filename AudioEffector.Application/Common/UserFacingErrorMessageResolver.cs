@@ -303,7 +303,8 @@ public static class UserFacingErrorMessageResolver
             return TIMEOUT_ERROR_MESSAGE;
         }
 
-        if (target is ArgumentException or NotSupportedException)
+        if (target is (ArgumentException and not ArgumentNullException and not ArgumentOutOfRangeException)
+            or NotSupportedException)
         {
             return INVALID_PATH_MESSAGE;
         }
