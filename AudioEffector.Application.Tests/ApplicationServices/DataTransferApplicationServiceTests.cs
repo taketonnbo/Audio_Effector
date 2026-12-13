@@ -1182,4 +1182,59 @@ public sealed class DataTransferApplicationServiceTests
             new DeviceContentDeleteRequest(DeviceClient: mockClient.Object, Album: mixedAlbum, DeviceRootPath: @"\Music")));
         Assert.Empty(deletedDirs);
     }
+
+    /// <summary>
+    /// 転送・逆取り込みで英語生例外（COMException / IOException）が発生した際、
+    /// FailedItems.ErrorReason および FatalErrorMessage に生英語が露出せず日本語メッセージが格納され、ロガーへ元例外が記録されることを検証します。
+    /// </summary>
+    /// <returns>非同期タスク</returns>
+    [Fact]
+    public async Task ImportAndTransfer_英語生例外発生時_失敗理由と致命的中断文言に生英語を露出せずロガーへ記録すること()
+    {
+        // Arrange
+        string tempRoot = Path.Combine(Path.GetTempPath(), $"AE_ImportErrTest_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempRoot);
+        try
+        {
+            var album = new DeviceAlbum("Album", "Artist", @"\Music\Artist\Album");
+            var track = new DeviceTrack("01_Test.mp3", "Artist", "Album", @"\Music\Artist\Album\01_Test.mp3");
+
+            var comEx = (Exception)Activator.CreateInstance(
+                typeof(System.Runtime.InteropServices.COMException),
+                "WPD_E_DEVICE_NOT_CONNECTED",
+                unchecked((int)0x8007048F))!;
+            var mockClient = new Mock<IDeviceStorageClient>();
+            mockClient.Setup(c => c.Kind).Returns(ConnectedDeviceKind.Mtp);
+            mockClient.Setup(c => c.IsConnected).Returns(true);
+            mockClient.Setup(c => c.DownloadFileAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+                .ThrowsAsync(comEx);
+            mockClient.Setup(c => c.IsFatalTransferException(It.IsAny<string>(), comEx)).Returns(true);
+
+            var mockLogger = new Mock<IAppLogger>();
+            var mockRepo = new Mock<IDeviceTransferGateway>();
+            var sut = new DataTransferApplicationService(mockRepo.Object, logger: mockLogger.Object);
+
+            // Act
+            var summary = await sut.ImportTracksFromDeviceAsync(
+                mockClient.Object,
+                @"\Music",
+                new[] { (album, track) },
+                tempRoot);
+
+            // Assert
+            Assert.True(summary.WasAbortedByFatalError);
+            Assert.NotNull(summary.FatalErrorMessage);
+            Assert.Contains("取り込みを中断しました。", summary.FatalErrorMessage);
+            Assert.DoesNotContain("WPD_E_DEVICE_NOT_CONNECTED", summary.FatalErrorMessage);
+
+            var failedItem = Assert.Single(summary.FailedItems);
+            Assert.Equal(DeviceTransferErrorMessageResolver.MTP_DISCONNECTED_MESSAGE, failedItem.ErrorReason);
+            Assert.DoesNotContain("WPD_E_DEVICE_NOT_CONNECTED", failedItem.ErrorReason);
+            mockLogger.Verify(l => l.Error(It.IsAny<string>(), comEx), Times.Once);
+        }
+        finally
+        {
+            if (Directory.Exists(tempRoot)) Directory.Delete(tempRoot, recursive: true);
+        }
+    }
 }
