@@ -169,6 +169,13 @@ public partial class App : System.Windows.Application
                 {
                     _ = SyncPlaylistsFromIpcAsync(vm);
                 }
+            },
+            onEqualizerPresetsSynced: () =>
+            {
+                if (mainWindow.DataContext is AudioEffector.Presentation.ViewModels.MainViewModel vm && vm.Equalizer is not null)
+                {
+                    _ = SyncEqualizerPresetsFromIpcAsync(vm);
+                }
             });
         _ipcServer = new AppIpcServer(ipcCommandHandler);
         _ipcServer.Start();
@@ -242,6 +249,23 @@ public partial class App : System.Windows.Application
         catch (Exception ex)
         {
             Logger.Warn(ex, "MCP IPC 通知によるプレイリスト画面の自動同期に失敗しました。");
+        }
+    }
+
+    private static async Task SyncEqualizerPresetsFromIpcAsync(AudioEffector.Presentation.ViewModels.MainViewModel vm)
+    {
+        if (vm.Equalizer is null)
+        {
+            return;
+        }
+
+        try
+        {
+            await vm.Equalizer.SyncPresetsFromRepositoryAsync();
+        }
+        catch (Exception ex)
+        {
+            Logger.Warn(ex, "MCP IPC 通知によるイコライザープリセット一覧の自動同期に失敗しました。");
         }
     }
 
