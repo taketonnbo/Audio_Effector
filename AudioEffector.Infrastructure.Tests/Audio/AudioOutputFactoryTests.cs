@@ -1,12 +1,16 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
+using AudioEffector.Application.ApplicationServices;
 using AudioEffector.Application.Common;
 using AudioEffector.Domain.Entities;
 using AudioEffector.Domain.Enums;
 using AudioEffector.Domain.ValueObjects;
 using AudioEffector.Infrastructure.Audio;
+using Moq;
 using NAudio.Wave;
 using Xunit;
 
@@ -59,19 +63,26 @@ public sealed class AudioOutputFactoryTests : IDisposable
     {
         private readonly bool _throwOnInit;
         private readonly bool _throwOnStopOrDispose;
+        private readonly Func<IWaveProvider, Exception?>? _initValidator;
         private volatile bool _disposed;
 
-        public FakeWavePlayer(bool throwOnInit = false, bool throwOnStopOrDispose = false)
+        public FakeWavePlayer(
+            bool throwOnInit = false,
+            bool throwOnStopOrDispose = false,
+            Func<IWaveProvider, Exception?>? initValidator = null)
         {
             _throwOnInit = throwOnInit;
             _throwOnStopOrDispose = throwOnStopOrDispose;
+            _initValidator = initValidator;
         }
 
         public float Volume { get; set; } = 1.0f;
 
         public NAudio.Wave.PlaybackState PlaybackState { get; private set; } = NAudio.Wave.PlaybackState.Stopped;
 
-        public WaveFormat OutputWaveFormat { get; } = WaveFormat.CreateIeeeFloatWaveFormat(44100, 2);
+        public WaveFormat OutputWaveFormat { get; private set; } = WaveFormat.CreateIeeeFloatWaveFormat(44100, 2);
+
+        public WaveFormat? InitializedWaveFormat { get; private set; }
 
         public bool InitCalled { get; private set; }
 
@@ -82,6 +93,18 @@ public sealed class AudioOutputFactoryTests : IDisposable
         public void Init(IWaveProvider waveProvider)
         {
             InitCalled = true;
+            InitializedWaveFormat = waveProvider.WaveFormat;
+            OutputWaveFormat = waveProvider.WaveFormat;
+
+            if (_initValidator != null)
+            {
+                Exception? validationException = _initValidator(waveProvider);
+                if (validationException != null)
+                {
+                    throw validationException;
+                }
+            }
+
             if (_throwOnInit)
             {
                 throw new InvalidOperationException("Simulated Init failure");
@@ -298,7 +321,7 @@ public sealed class AudioOutputFactoryTests : IDisposable
             format: "WAV",
             genre: "Test");
 
-        using var sut = new AudioService(ImmediateUiDispatcher.Instance, settingsService: null, outputFactory: factory);
+        using var sut = new AudioService(ImmediateUiDispatcher.Instance, settingsService: CreateDefaultSettingsService(), outputFactory: factory);
         bool firstStarted = await sut.PlayTrackAsync(track);
         Assert.True(firstStarted);
         Assert.NotNull(firstPlayer);
@@ -346,7 +369,7 @@ public sealed class AudioOutputFactoryTests : IDisposable
             _ => new FakeWavePlayer());
 
         var track = CreateTestTrack("Stale Device Event Test");
-        using var sut = new AudioService(ImmediateUiDispatcher.Instance, settingsService: null, outputFactory: factory);
+        using var sut = new AudioService(ImmediateUiDispatcher.Instance, settingsService: CreateDefaultSettingsService(), outputFactory: factory);
 
         Assert.True(await sut.PlayTrackAsync(track));
         Assert.NotNull(firstPlayer);
@@ -396,7 +419,7 @@ public sealed class AudioOutputFactoryTests : IDisposable
             _ => new FakeWavePlayer());
 
         var track = CreateTestTrack("Latency Clamp Integration Test");
-        using var sut = new AudioService(ImmediateUiDispatcher.Instance, settingsService: null, outputFactory: factory);
+        using var sut = new AudioService(ImmediateUiDispatcher.Instance, settingsService: CreateDefaultSettingsService(), outputFactory: factory);
         sut.UpdateAudioProperties(44100, requestedMs);
 
         // Act
@@ -443,6 +466,364 @@ public sealed class AudioOutputFactoryTests : IDisposable
         Assert.True(failingPlayer.Disposed);
         Assert.Equal(AudioEffector.Domain.Enums.PlaybackState.Stopped, sut.CurrentState);
         Assert.Equal(TimeSpan.Zero, sut.TotalDuration);
+    }
+
+    /// <summary>
+    /// WASAPI 排他モードで 32-bit float が NotSupportedException になる環境でも、デバイスが受け付ける整数 PCM（32-bit / 24-bit in 32-bit / 24-bit / 16-bit）へ変換して排他初期化に成功することを検証します。
+    /// </summary>
+    [Theory]
+    [InlineData(32, 32, false)]
+    [InlineData(32, 24, true)]
+    [InlineData(24, 24, false)]
+    [InlineData(16, 16, false)]
+    public void CreateAndInitOutputDevice_WASAPI排他でFloat非対応かつ整数PCM対応デバイス時_整数PCM変換で排他初期化に成功すること(
+        int acceptedContainerBits,
+        int acceptedValidBits,
+        bool requireExtensible)
+    {
+        // Arrange
+        var createdExclusivePlayers = new List<FakeWavePlayer>();
+        bool sharedCalled = false;
+        var sut = new AudioOutputFactory(
+            wasapiSharedCreator: _ =>
+            {
+                sharedCalled = true;
+                return new FakeWavePlayer();
+            },
+            wasapiExclusiveCreator: _ =>
+            {
+                var player = new FakeWavePlayer(initValidator: provider =>
+                {
+                    WaveFormat wf = provider.WaveFormat;
+                    if (wf.Encoding == WaveFormatEncoding.IeeeFloat)
+                    {
+                        return new NotSupportedException("Can't find a supported format to use");
+                    }
+
+                    bool isExtensible = wf is PcmWaveFormatExtensible;
+                    int validBits = wf is PcmWaveFormatExtensible ext ? ext.ValidBitsPerSample : wf.BitsPerSample;
+                    bool matches = wf.BitsPerSample == acceptedContainerBits
+                        && validBits == acceptedValidBits
+                        && isExtensible == requireExtensible;
+
+                    return matches ? null : new NotSupportedException($"Unsupported format: {wf}");
+                });
+                createdExclusivePlayers.Add(player);
+                return player;
+            },
+            waveOutCreator: _ => new FakeWavePlayer());
+
+        // Act
+        AudioOutputCreationResult result = sut.CreateAndInitOutputDevice(
+            new DummySampleProvider(),
+            latencyMs: 100,
+            outputMode: AudioOutputMode.WasapiExclusive);
+
+        // Assert
+        Assert.Equal(AudioOutputBackend.WasapiExclusiveEventSync, result.Backend);
+        Assert.False(result.IsFallback);
+        Assert.Null(result.FallbackReason);
+        Assert.False(sharedCalled);
+
+        var activePlayer = Assert.IsType<FakeWavePlayer>(result.OutputDevice);
+        Assert.False(activePlayer.Disposed);
+        Assert.NotNull(activePlayer.InitializedWaveFormat);
+        Assert.Equal(acceptedContainerBits, activePlayer.InitializedWaveFormat!.BitsPerSample);
+        Assert.Equal(requireExtensible, activePlayer.InitializedWaveFormat is PcmWaveFormatExtensible);
+
+        // 成功前に失敗した試行デバイスはすべて破棄されていること
+        foreach (FakeWavePlayer player in createdExclusivePlayers)
+        {
+            if (!ReferenceEquals(player, activePlayer))
+            {
+                Assert.True(player.Disposed);
+            }
+        }
+
+        result.OutputDevice.Dispose();
+    }
+
+    /// <summary>
+    /// WASAPI 排他モードで全候補フォーマットの初期化に失敗した場合のみ WASAPI 共有モードへフォールバックし、元の 32-bit float で初期化されることを検証します。
+    /// </summary>
+    [Fact]
+    public void CreateAndInitOutputDevice_WASAPI排他で全候補フォーマット失敗時_WASAPI共有モードへフォールバックすること()
+    {
+        // Arrange
+        var exclusivePlayers = new List<FakeWavePlayer>();
+        using var sharedPlayer = new FakeWavePlayer();
+        var sut = new AudioOutputFactory(
+            wasapiSharedCreator: _ => sharedPlayer,
+            wasapiExclusiveCreator: _ =>
+            {
+                var player = new FakeWavePlayer(initValidator: _ => new NotSupportedException("Can't find a supported format to use"));
+                exclusivePlayers.Add(player);
+                return player;
+            },
+            waveOutCreator: _ => new FakeWavePlayer());
+
+        // Act
+        AudioOutputCreationResult result = sut.CreateAndInitOutputDevice(
+            new DummySampleProvider(),
+            latencyMs: 200,
+            outputMode: AudioOutputMode.WasapiExclusive);
+
+        // Assert
+        Assert.Equal(AudioOutputBackend.WasapiSharedEventSync, result.Backend);
+        Assert.True(result.IsFallback);
+        Assert.NotNull(result.FallbackReason);
+        Assert.Contains("32-bit PCM", result.FallbackReason, StringComparison.Ordinal);
+        Assert.Contains("16-bit PCM", result.FallbackReason, StringComparison.Ordinal);
+        Assert.Same(sharedPlayer, result.OutputDevice);
+        Assert.Equal(WaveFormatEncoding.IeeeFloat, sharedPlayer.InitializedWaveFormat?.Encoding);
+        Assert.Equal(8, exclusivePlayers.Count);
+        Assert.All(exclusivePlayers, player => Assert.True(player.Disposed));
+    }
+
+    /// <summary>
+    /// 事前照会で特定フォーマットのみ対応と判定された場合、そのフォーマットのみが WASAPI 排他初期化に渡されることを検証します。
+    /// </summary>
+    [Fact]
+    public void CreateAndInitOutputDevice_事前照会で32bit整数PCMのみ対応時_対象フォーマットのみ試行して成功すること()
+    {
+        // Arrange
+        int exclusiveCreateCount = 0;
+        FakeWavePlayer? createdPlayer = null;
+        var sut = new AudioOutputFactory(
+            wasapiSharedCreator: _ => new FakeWavePlayer(),
+            wasapiExclusiveCreator: _ =>
+            {
+                exclusiveCreateCount++;
+                createdPlayer = new FakeWavePlayer();
+                return createdPlayer;
+            },
+            waveOutCreator: _ => new FakeWavePlayer(),
+            exclusiveFormatSupportChecker: wf => wf.Encoding == WaveFormatEncoding.Pcm && wf.BitsPerSample == 32);
+
+        // Act
+        AudioOutputCreationResult result = sut.CreateAndInitOutputDevice(
+            new DummySampleProvider(),
+            latencyMs: 100,
+            outputMode: AudioOutputMode.WasapiExclusive);
+
+        // Assert
+        Assert.Equal(AudioOutputBackend.WasapiExclusiveEventSync, result.Backend);
+        Assert.False(result.IsFallback);
+        Assert.Equal(1, exclusiveCreateCount);
+        Assert.NotNull(createdPlayer);
+        Assert.Equal(WaveFormatEncoding.Pcm, createdPlayer!.InitializedWaveFormat?.Encoding);
+        Assert.Equal(32, createdPlayer.InitializedWaveFormat?.BitsPerSample);
+        result.OutputDevice.Dispose();
+    }
+
+    /// <summary>
+    /// 事前照会で全フォーマット非対応と判定された場合（Bluetooth や非対応サンプルレート等）、排他デバイスを生成せず共有モードへ安全にフォールバックすることを検証します。
+    /// </summary>
+    [Fact]
+    public void CreateAndInitOutputDevice_事前照会で全候補非対応時_排他生成を省略して共有モードへフォールバックすること()
+    {
+        // Arrange
+        int exclusiveCreateCount = 0;
+        using var sharedPlayer = new FakeWavePlayer();
+        var sut = new AudioOutputFactory(
+            wasapiSharedCreator: _ => sharedPlayer,
+            wasapiExclusiveCreator: _ =>
+            {
+                exclusiveCreateCount++;
+                return new FakeWavePlayer();
+            },
+            waveOutCreator: _ => new FakeWavePlayer(),
+            exclusiveFormatSupportChecker: _ => false);
+
+        // Act
+        AudioOutputCreationResult result = sut.CreateAndInitOutputDevice(
+            new DummySampleProvider(),
+            latencyMs: 100,
+            outputMode: AudioOutputMode.WasapiExclusive);
+
+        // Assert
+        Assert.Equal(0, exclusiveCreateCount);
+        Assert.Equal(AudioOutputBackend.WasapiSharedEventSync, result.Backend);
+        Assert.True(result.IsFallback);
+        Assert.NotNull(result.FallbackReason);
+        Assert.Contains("対応フォーマットなし", result.FallbackReason, StringComparison.Ordinal);
+        Assert.Same(sharedPlayer, result.OutputDevice);
+    }
+
+    /// <summary>
+    /// 他プロセス占有（AUDCLNT_E_DEVICE_IN_USE）や排他禁止（AUDCLNT_E_EXCLUSIVE_MODE_NOT_ALLOWED）の COMException 発生時は、残りの候補を試行せず即座に共有モードへフォールバックすることを検証します。
+    /// </summary>
+    [Theory]
+    [InlineData(unchecked((int)0x8889000A))]
+    [InlineData(unchecked((int)0x8889000E))]
+    public void CreateAndInitOutputDevice_排他不可COMException発生時_後続候補を打ち切って共有モードへフォールバックすること(int hresult)
+    {
+        // Arrange
+        int exclusiveCreateCount = 0;
+        using var sharedPlayer = new FakeWavePlayer();
+        var sut = new AudioOutputFactory(
+            wasapiSharedCreator: _ => sharedPlayer,
+            wasapiExclusiveCreator: _ =>
+            {
+                exclusiveCreateCount++;
+                return new FakeWavePlayer(initValidator: _ => Marshal.GetExceptionForHR(hresult));
+            },
+            waveOutCreator: _ => new FakeWavePlayer());
+
+        // Act
+        AudioOutputCreationResult result = sut.CreateAndInitOutputDevice(
+            new DummySampleProvider(),
+            latencyMs: 100,
+            outputMode: AudioOutputMode.WasapiExclusive);
+
+        // Assert
+        Assert.Equal(1, exclusiveCreateCount);
+        Assert.Equal(AudioOutputBackend.WasapiSharedEventSync, result.Backend);
+        Assert.True(result.IsFallback);
+        Assert.Same(sharedPlayer, result.OutputDevice);
+    }
+
+    /// <summary>
+    /// CreateAndInitWaveProviderOutputDevice（DoP 経路）で allowFallback=false 指定時、従来通り IWaveProvider をそのまま渡し失敗時に例外を送出することを検証します。
+    /// </summary>
+    [Fact]
+    public void CreateAndInitWaveProviderOutputDevice_DoP相当のallowFallbackFalse失敗時_フォールバックせず例外を送出すること()
+    {
+        // Arrange
+        bool sharedCalled = false;
+        using var failingExclusive = new FakeWavePlayer(throwOnInit: true);
+        var sut = new AudioOutputFactory(
+            wasapiSharedCreator: _ =>
+            {
+                sharedCalled = true;
+                return new FakeWavePlayer();
+            },
+            wasapiExclusiveCreator: _ => failingExclusive,
+            waveOutCreator: _ => new FakeWavePlayer());
+        var waveProvider = new SampleToPcmWaveProvider(new DummySampleProvider(), PcmOutputFormat.Pcm24);
+
+        // Act & Assert
+        Assert.Throws<InvalidOperationException>(() => sut.CreateAndInitWaveProviderOutputDevice(
+            waveProvider,
+            latencyMs: 100,
+            outputMode: AudioOutputMode.WasapiExclusive,
+            allowFallback: false));
+        Assert.True(failingExclusive.Disposed);
+        Assert.False(sharedCalled);
+    }
+
+    /// <summary>
+    /// 整数 PCM 全候補が非対応でも 32-bit IEEE Float に対応している排他デバイスであれば、最終候補で排他初期化に成功することを検証します。
+    /// </summary>
+    [Fact]
+    public void CreateAndInitOutputDevice_WASAPI排他で32bitFloatのみ対応時_最終候補で排他初期化に成功すること()
+    {
+        // Arrange
+        var createdExclusivePlayers = new List<FakeWavePlayer>();
+        var sut = new AudioOutputFactory(
+            wasapiSharedCreator: _ => new FakeWavePlayer(),
+            wasapiExclusiveCreator: _ =>
+            {
+                var player = new FakeWavePlayer(initValidator: provider =>
+                    provider.WaveFormat.Encoding == WaveFormatEncoding.IeeeFloat
+                        ? null
+                        : new NotSupportedException("Only 32-bit float is supported"));
+                createdExclusivePlayers.Add(player);
+                return player;
+            },
+            waveOutCreator: _ => new FakeWavePlayer());
+
+        // Act
+        AudioOutputCreationResult result = sut.CreateAndInitOutputDevice(
+            new DummySampleProvider(),
+            latencyMs: 100,
+            outputMode: AudioOutputMode.WasapiExclusive);
+
+        // Assert
+        Assert.Equal(AudioOutputBackend.WasapiExclusiveEventSync, result.Backend);
+        Assert.False(result.IsFallback);
+        Assert.Equal(8, createdExclusivePlayers.Count);
+        var activePlayer = Assert.IsType<FakeWavePlayer>(result.OutputDevice);
+        Assert.Equal(WaveFormatEncoding.IeeeFloat, activePlayer.InitializedWaveFormat?.Encoding);
+        for (int i = 0; i < createdExclusivePlayers.Count - 1; i++)
+        {
+            Assert.True(createdExclusivePlayers[i].Disposed);
+        }
+
+        result.OutputDevice.Dispose();
+    }
+
+    /// <summary>
+    /// 事前照会デリゲートが例外をスローした場合でも直接試行へフォールバックし、対応整数 PCM で排他初期化に成功することを検証します。
+    /// </summary>
+    [Fact]
+    public void CreateAndInitOutputDevice_事前照会が例外送出時_直接試行へ移行して排他初期化に成功すること()
+    {
+        // Arrange
+        var sut = new AudioOutputFactory(
+            wasapiSharedCreator: _ => new FakeWavePlayer(),
+            wasapiExclusiveCreator: _ => new FakeWavePlayer(initValidator: provider =>
+                provider.WaveFormat.Encoding == WaveFormatEncoding.Pcm && provider.WaveFormat.BitsPerSample == 16
+                    ? null
+                    : new NotSupportedException("Only 16-bit PCM is supported")),
+            waveOutCreator: _ => new FakeWavePlayer(),
+            exclusiveFormatSupportChecker: _ => throw new InvalidOperationException("Simulated probe failure"));
+
+        // Act
+        AudioOutputCreationResult result = sut.CreateAndInitOutputDevice(
+            new DummySampleProvider(),
+            latencyMs: 100,
+            outputMode: AudioOutputMode.WasapiExclusive);
+
+        // Assert
+        Assert.Equal(AudioOutputBackend.WasapiExclusiveEventSync, result.Backend);
+        Assert.False(result.IsFallback);
+        var activePlayer = Assert.IsType<FakeWavePlayer>(result.OutputDevice);
+        Assert.Equal(16, activePlayer.InitializedWaveFormat?.BitsPerSample);
+        result.OutputDevice.Dispose();
+    }
+
+    /// <summary>
+    /// AudioService で WASAPI 排他モード設定時に 32-bit float 非対応・整数 PCM 対応デバイスへ再生すると、WASAPI Exclusive かつビットパーフェクトとして反映されることを検証します。
+    /// </summary>
+    [Fact]
+    public async Task AudioService_WASAPI排他モードでFloat非対応かつ整数PCM対応デバイス再生時_排他出力とシグナルパスが正しく反映されること()
+    {
+        // Arrange
+        var factory = new AudioOutputFactory(
+            wasapiSharedCreator: _ => new FakeWavePlayer(),
+            wasapiExclusiveCreator: _ => new FakeWavePlayer(initValidator: provider =>
+                provider.WaveFormat.Encoding == WaveFormatEncoding.Pcm && provider.WaveFormat.BitsPerSample == 24
+                    ? null
+                    : new NotSupportedException("Only 24-bit integer PCM is supported in exclusive mode")),
+            waveOutCreator: _ => new FakeWavePlayer());
+
+        var track = CreateTestTrack("WASAPI Exclusive PCM Playback Test");
+        using var sut = new AudioService(ImmediateUiDispatcher.Instance, settingsService: CreateDefaultSettingsService(), outputFactory: factory);
+        sut.UpdateAudioOutputSettings(
+            AudioOutputMode.WasapiExclusive,
+            followSourceSampleRate: true,
+            DsdOutputMode.PcmConversion);
+        sut.SetEqualizerEnabled(false);
+
+        // Act
+        bool started = await sut.PlayTrackAsync(track);
+        AudioSignalPathInfo signalPath = sut.GetCurrentSignalPathInfo();
+
+        // Assert
+        Assert.True(started);
+        Assert.Equal("WASAPI 排他モード", sut.ActiveOutputStatusText);
+        Assert.Equal("WASAPI Exclusive", signalPath.OutputModeLabel);
+        Assert.True(signalPath.IsBitExact);
+    }
+
+    private static ISettingsService CreateDefaultSettingsService()
+    {
+        var settingsMock = new Mock<ISettingsService>();
+        settingsMock
+            .Setup(s => s.LoadSettingsAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new AppSettings());
+        return settingsMock.Object;
     }
 
     private Track CreateTestTrack(string title)
