@@ -297,7 +297,7 @@ public partial class App : System.Windows.Application
     {
         ArgumentNullException.ThrowIfNull(exception);
 
-        string message = $"予期しないエラーが発生しました。\n{exception.Message}";
+        string message = UserFacingErrorMessageResolver.ResolveUnhandledExceptionMessage(exception);
         const string title = "予期しないエラー";
         string details = exception.ToString();
         return (message, title, details);
