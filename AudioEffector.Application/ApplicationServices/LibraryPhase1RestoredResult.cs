@@ -72,6 +72,11 @@ public sealed class LibraryFolderSyncRequest
     public int MaxDegreeOfParallelism { get; init; } = 4;
 
     /// <summary>
+    /// メタデータ抽出時にチャンク進捗通知を行う楽曲件数（0 以下の場合は <see cref="LibraryApplicationService.DefaultScanChunkSize"/> を使用）
+    /// </summary>
+    public int ScanChunkSize { get; init; } = LibraryApplicationService.DefaultScanChunkSize;
+
+    /// <summary>
     /// フォルダ配下のファイル列挙を差し替えるデリゲート（主にテスト用）
     /// </summary>
     public Func<string, IEnumerable<string>>? FileEnumeratorOverride { get; init; }
