@@ -32,7 +32,7 @@ flowchart LR
 | `SystemTools` / `LibraryTools` / `PlaylistTools` / `AppTools` / `PlaybackTools` / `EqualizerTools` / `SmartTagTools` / `StatsTools` | McpServer (Tools) | 入力検証・ApplicationService / Gateway 委譲・DTO 変換（業務ロジックを重複実装しない） |
 | `AudioEffectorResources` / `AudioEffectorPrompts` | McpServer (Resources/Prompts) | 読み取り専用 4 リソース（`audioeffector://...`）および定型 3 プロンプトの提供 |
 | `McpResponseFormatter` / `McpErrorMapper` / `McpErrorCodes` / `McpJsonOptions` | McpServer (Protocol) | 統一 JSON エンベロープ整形、`Result` / 例外から 8 種標準エラーコードへの変換、スタックトレース・機密パスの非露出 |
-| `IPlaybackControlGateway` / `IpcPlaybackControlGateway` | McpServer (Gateway) | Named Pipe IPC 経由で起動中 WPF 本体へ再生・キュー・音量・シーク・お気に入り同期・リアルタイム EQ 制御コマンドを送信 |
+| `IPlaybackControlGateway` / `IpcPlaybackControlGateway` | McpServer (Gateway) | Named Pipe IPC 経由で起動中 WPF 本体へ再生・キュー・音量・シーク・お気に入り同期・リアルタイム EQ 制御・プレイリスト画面同期通知（`sync_playlists`）コマンドを送信 |
 | `IAppLauncher` / `WpfAppLauncher` / `SessionFileAppLaunchCoordinator` / `NamedPipeIpcReadinessProbe` | McpServer (Gateway) | 実行パス解決、セッション単位 OS ファイルロックによる同時起動調停、多重起動防止、`ping` による IPC 準備完了待機 |
 | `AppIpcServer` / `PlaybackIpcCommandHandler` / `IpcPipeNameResolver` | Infrastructure (IPC) | ユーザー SID ハッシュ＋セッション ID 隔離パイプ名解決、バックグラウンド待受、`IUiDispatcher` 経由での WPF UI スレッド安全実行 |
 | `McpServerStatusDialog` | Presentation | WPF 本体側の IPC 待受状態・接続パイプ名・MCP 既定起動モード・データ保存先の可視化 |
@@ -112,3 +112,4 @@ sequenceDiagram
   }
   ```
 - **共有ストア整合契約**: 全 `Json*Repository` は `IJsonFileLockHelper` による OS ファイルロック（`{_filePath}.lock`・待機タイムアウト既定 `5000ms`、超過時は `CONFLICT_LOCK_TIMEOUT`）・一意一時ファイル（`{_filePath}.{ProcessId}.{Guid}.tmp`）原子的置換・`FileMetadataSnapshot` 鮮度検知による自動リロードを統一適用する。
+- **永続化データ更新後の WPF 画面自動同期契約**: `PlaylistTools`（`create_playlist` / `add_tracks_to_playlist` / `remove_tracks_from_playlist` / `reorder_playlist_track` / `rename_playlist` / `delete_playlist`）および `SmartTagTools.GenerateSmartMixAsync`（`saveAsPlaylist: true` 時）は、`playlists.json` 永続化成功後、既定データディレクトリ使用中（`IDataDirectoryProvider.IsCustomDirectory == false`）であれば `IPlaybackControlGateway.NotifyPlaylistsChangedAsync`（IPC コマンド `sync_playlists`）をベストエフォート送信する。WPF 本体側は `PlaybackIpcCommandHandler`（`onPlaylistsSynced`）経由で `PlaylistViewModel.SyncPlaylistsFromRepositoryAsync()` を非同期実行し、一覧・検索・ソート条件・選択中プレイリスト詳細を最新化する（選択中プレイリスト削除時は選択解除し、`PlaylistTracks` 表示中なら `Playlists` へフォールバック）。WPF 未起動時や IPC 通知失敗時も永続化済みの成功応答を維持する。
