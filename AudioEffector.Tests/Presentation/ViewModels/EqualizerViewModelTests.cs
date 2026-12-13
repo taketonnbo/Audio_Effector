@@ -1257,12 +1257,18 @@ public sealed class EqualizerViewModelTests
             sut.PreampDb = 3.5f;
             float[] expectedGains = sut.Bands.Select(b => b.Gain).ToArray();
 
-            // 外部（MCP 等）から新規カスタムプリセット追加および既存カスタムプリセット上書き
+            // 外部（MCP 等）から新規カスタムプリセット追加および選択中プリセットの大文字小文字違い上書き
             var addedCustom = EqualizerPreset.Create10Band(
                 "MCP Added EQ",
                 [-1f, 0f, 1f, 2f, 1f, 0f, 0f, 0f, 0f, 0f],
                 isCustom: true);
             await equalizerService.SaveCustomPresetAsync(addedCustom);
+
+            var overwrittenCustom = EqualizerPreset.Create10Band(
+                "my custom eq",
+                [-3f, -2f, -1f, 0f, 1f, 2f, 3f, 2f, 1f, 0f],
+                isCustom: true);
+            await equalizerService.SaveCustomPresetAsync(overwrittenCustom);
             _audioEngineMock.Invocations.Clear();
 
             // Act
@@ -1271,7 +1277,7 @@ public sealed class EqualizerViewModelTests
             // Assert
             Assert.Contains(sut.Presets, p => p.Name == "MCP Added EQ");
             Assert.NotNull(sut.SelectedPreset);
-            Assert.Equal("My Custom EQ", sut.SelectedPreset!.Name);
+            Assert.Equal("my custom eq", sut.SelectedPreset!.Name);
             Assert.True(sut.CanDeleteSelectedPreset);
             Assert.Equal(3.5f, sut.PreampDb);
             Assert.Equal(expectedGains, sut.Bands.Select(b => b.Gain).ToArray());
