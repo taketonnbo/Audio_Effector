@@ -651,9 +651,46 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
     {
         if (IsTransferring) return;
 
+        var connectedDevices = _dataTransferService.GetConnectedDevices();
+        ApplyConnectedDevices(connectedDevices);
+    }
+
+    /// <summary>
+    /// 接続されているリムーバブルドライブとMTPデバイスをバックグラウンド非同期で検出し、UI スレッドへリストを反映します
+    /// </summary>
+    /// <param name="cancellationToken">キャンセレーショントークン</param>
+    /// <returns>検出・反映完了タスク</returns>
+    public async Task RefreshDrivesAsync(CancellationToken cancellationToken = default)
+    {
+        if (IsTransferring)
+        {
+            return;
+        }
+
+        IReadOnlyList<ConnectedDeviceDescriptor> connectedDevices = await Task
+            .Run(() => _dataTransferService.GetConnectedDevices(), cancellationToken)
+            .ConfigureAwait(false);
+
+        if (cancellationToken.IsCancellationRequested)
+        {
+            return;
+        }
+
+        RunOnUiThread(() =>
+        {
+            if (IsTransferring)
+            {
+                return;
+            }
+
+            ApplyConnectedDevices(connectedDevices);
+        });
+    }
+
+    private void ApplyConnectedDevices(IReadOnlyList<ConnectedDeviceDescriptor> connectedDevices)
+    {
         RemovableDrives.Clear();
 
-        var connectedDevices = _dataTransferService.GetConnectedDevices();
         foreach (var descriptor in connectedDevices)
         {
             var deviceVm = new MainViewModel.DeviceViewModel

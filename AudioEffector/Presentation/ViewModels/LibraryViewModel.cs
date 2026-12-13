@@ -2237,6 +2237,25 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
     public void ReloadFavoritesFromRepository()
     {
         var loadedFavorites = LoadFavoriteEntriesSafe();
+        ApplyReloadedFavoriteEntries(loadedFavorites);
+    }
+
+    /// <summary>
+    /// リポジトリからお気に入り一覧を非同期で再読み込みし、現在のライブラリ内トラックのお気に入り表示状態を安全に同期します
+    /// 読み込みに失敗した場合は例外を送出し、既存のお気に入り状態・表示を破壊しません
+    /// </summary>
+    /// <param name="cancellationToken">キャンセレーショントークン</param>
+    /// <returns>再読み込み完了タスク</returns>
+    public async Task ReloadFavoritesFromRepositoryAsync(CancellationToken cancellationToken = default)
+    {
+        var result = await _libraryService
+            .GetFavoritesAsync(includeTracks: false, cancellationToken)
+            .ConfigureAwait(false);
+        ApplyReloadedFavoriteEntries(result.Entries);
+    }
+
+    private void ApplyReloadedFavoriteEntries(IReadOnlyList<FavoriteTrackEntry> loadedFavorites)
+    {
         lock (_favoritesLock)
         {
             _favoriteEntries.Clear();

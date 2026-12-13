@@ -267,6 +267,39 @@ public sealed class RecentViewModel : ViewModelBase, IDisposable
     }
 
     /// <summary>
+    /// リポジトリから再生履歴をバックグラウンド非同期で再読み込みし、表示リストを更新します
+    /// 読み込みに失敗した場合は例外を送出し、既存の表示リストを破壊しません
+    /// </summary>
+    /// <param name="cancellationToken">キャンセレーショントークン</param>
+    /// <returns>読み込み完了タスク</returns>
+    public async Task LoadHistoryAsync(CancellationToken cancellationToken = default)
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        IReadOnlyList<RecentTrackEntry> entries = await _listeningStatsService
+            .GetRecentTracksAsync(MaxHistoryCount, cancellationToken)
+            .ConfigureAwait(false);
+
+        if (_disposed)
+        {
+            return;
+        }
+
+        RunOnUiThread(() =>
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            DisplayHistory(entries);
+        });
+    }
+
+    /// <summary>
     /// 再生された楽曲を履歴の先頭に追加・更新し、表示側の上限を維持しつつ永続化します
     /// </summary>
     /// <param name="track">再生されたトラック</param>
