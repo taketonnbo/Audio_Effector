@@ -110,3 +110,154 @@ jobs:
           if ($LASTEXITCODE -ne 0) {
             exit $LASTEXITCODE
           }
+
+  release-publish:
+    name: Release Publish Check
+    if: >-
+      (github.event_name == 'pull_request' && github.base_ref == 'main') ||
+      (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+      github.event_name == 'workflow_dispatch'
+    runs-on: windows-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: powershell
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+      DOTNET_NOLOGO: '1'
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Cache NuGet packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', '**/Directory.Build.props') }}
+          restore-keys: |
+            nuget-${{ runner.os }}-
+
+      - name: Publish AudioEffector and AudioEffector.McpServer (Release)
+        run: |
+          $artifactsPath = Join-Path $env:RUNNER_TEMP "audio-effector-release-build"
+          $publishRoot = Join-Path $env:RUNNER_TEMP "audio-effector-release-publish"
+          $appPublishDir = Join-Path $publishRoot "AudioEffector"
+          $mcpPublishDir = Join-Path $publishRoot "AudioEffector.McpServer"
+
+          if (Test-Path $publishRoot) {
+            Remove-Item -Recurse -Force $publishRoot
+          }
+          New-Item -ItemType Directory -Path $appPublishDir -Force | Out-Null
+          New-Item -ItemType Directory -Path $mcpPublishDir -Force | Out-Null
+
+          # LGPL ライセンス遵守のため単一ファイル発行（PublishSingleFile）は使用しない
+          dotnet publish AudioEffector/AudioEffector.csproj -c Release -warnaserror -p:UseArtifactsOutput=true -p:ArtifactsPath="$artifactsPath" -o "$appPublishDir"
+          if ($LASTEXITCODE -ne 0) {
+            exit $LASTEXITCODE
+          }
+
+          dotnet publish AudioEffector.McpServer/AudioEffector.McpServer.csproj -c Release -warnaserror -p:UseArtifactsOutput=true -p:ArtifactsPath="$artifactsPath" -o "$mcpPublishDir"
+          if ($LASTEXITCODE -ne 0) {
+            exit $LASTEXITCODE
+          }
+
+      - name: Verify required publish files
+        run: |
+          $publishRoot = Join-Path $env:RUNNER_TEMP "audio-effector-release-publish"
+          $appPublishDir = Join-Path $publishRoot "AudioEffector"
+          $mcpPublishDir = Join-Path $publishRoot "AudioEffector.McpServer"
+
+          $requiredChecks = @(
+            @{
+              Name = "AudioEffector"
+              Dir = $appPublishDir
+              Files = @(
+                "AudioEffector.exe",
+                "AudioEffector.dll",
+                "nlog.config",
+                "LICENSE",
+                "THIRD-PARTY-NOTICES.md",
+                "NAudio.dll",
+                "NAudio.Core.dll",
+                "NAudio.Wasapi.dll",
+                "TagLibSharp.dll",
+                "NLog.dll",
+                "MediaDevices.dll",
+                "Whisper.net.dll"
+              )
+            },
+            @{
+              Name = "AudioEffector.McpServer"
+              Dir = $mcpPublishDir
+              Files = @(
+                "AudioEffector.McpServer.exe",
+                "AudioEffector.McpServer.dll",
+                "nlog.mcp.config",
+                "LICENSE",
+                "THIRD-PARTY-NOTICES.md",
+                "ModelContextProtocol.dll",
+                "NAudio.dll",
+                "TagLibSharp.dll",
+                "NLog.dll"
+              )
+            }
+          )
+
+          $missing = @()
+          foreach ($check in $requiredChecks) {
+            foreach ($file in $check.Files) {
+              $fullPath = Join-Path $check.Dir $file
+              if (-not (Test-Path -LiteralPath $fullPath -PathType Leaf)) {
+                $missing += "$($check.Name): $file (missing)"
+              }
+              elseif ((Get-Item -LiteralPath $fullPath).Length -le 0) {
+                $missing += "$($check.Name): $file (empty)"
+              }
+            }
+          }
+
+          if ($missing.Count -gt 0) {
+            Write-Error ("Required publish files are missing or empty:`n - " + ($missing -join "`n - "))
+            exit 1
+          }
+
+          Write-Host "All required publish files verified successfully."
+
+      - name: Create Release ZIP archives
+        id: package-release
+        run: |
+          $publishRoot = Join-Path $env:RUNNER_TEMP "audio-effector-release-publish"
+          $appPublishDir = Join-Path $publishRoot "AudioEffector"
+          $mcpPublishDir = Join-Path $publishRoot "AudioEffector.McpServer"
+          $artifactDir = Join-Path $env:RUNNER_TEMP "audio-effector-release-artifacts"
+
+          if (Test-Path $artifactDir) {
+            Remove-Item -Recurse -Force $artifactDir
+          }
+          New-Item -ItemType Directory -Path $artifactDir -Force | Out-Null
+
+          $appZip = Join-Path $artifactDir "AudioEffector-Release.zip"
+          $mcpZip = Join-Path $artifactDir "AudioEffector.McpServer-Release.zip"
+
+          Compress-Archive -Path (Join-Path $appPublishDir "*") -DestinationPath $appZip -Force
+          Compress-Archive -Path (Join-Path $mcpPublishDir "*") -DestinationPath $mcpZip -Force
+
+          if (-not (Test-Path -LiteralPath $appZip -PathType Leaf) -or -not (Test-Path -LiteralPath $mcpZip -PathType Leaf)) {
+            Write-Error "Failed to create Release ZIP archives."
+            exit 1
+          }
+
+          Add-Content -Path $env:GITHUB_OUTPUT -Value "artifact_dir=$artifactDir"
+
+      - name: Upload Release publish artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: AudioEffector-Release-Publish
+          path: ${{ steps.package-release.outputs.artifact_dir }}/*.zip
+          retention-days: 14
+          if-no-files-found: error
