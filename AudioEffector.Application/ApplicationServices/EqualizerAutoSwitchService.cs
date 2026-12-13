@@ -66,6 +66,7 @@ public sealed class EqualizerAutoSwitchService : IDisposable
         if (_audioService != null)
         {
             _audioService.TrackChanged += OnTrackChanged;
+            _audioService.OutputDeviceChanged += OnOutputDeviceChanged;
         }
 
         if (_deviceMonitor != null)
@@ -113,6 +114,7 @@ public sealed class EqualizerAutoSwitchService : IDisposable
         Track? trackOverride,
         bool hasDeviceOverride,
         AudioOutputDeviceInfo? deviceOverride,
+        AudioOutputDeviceInfo? defaultDeviceHint = null,
         CancellationToken cancellationToken = default)
     {
         if (_disposed)
@@ -144,11 +146,13 @@ public sealed class EqualizerAutoSwitchService : IDisposable
             }
 
             Track? track = hasTrackOverride ? trackOverride : (_audioService?.CurrentTrack ?? _lastTrack);
-            AudioOutputDeviceInfo? device = hasDeviceOverride ? deviceOverride : (_deviceMonitor?.GetDefaultOutputDevice() ?? _lastDevice);
+            AppSettings settings = await _settingsService.LoadSettingsAsync(linkedToken).ConfigureAwait(false);
+            AudioOutputDeviceInfo? device = hasDeviceOverride
+                ? deviceOverride
+                : ResolveEffectiveOutputDevice(settings.Playback.OutputDeviceId, defaultDeviceHint);
             _lastTrack = track;
             _lastDevice = device;
 
-            AppSettings settings = await _settingsService.LoadSettingsAsync(linkedToken).ConfigureAwait(false);
             string deviceName = !string.IsNullOrWhiteSpace(device?.FriendlyName) ? device.FriendlyName : "未検出";
             string trackGenre = !string.IsNullOrWhiteSpace(track?.Genre) ? track.Genre.Trim() : string.Empty;
             List<string> trackTags = await GetTrackTagsSafeAsync(track, linkedToken).ConfigureAwait(false);
@@ -339,6 +343,25 @@ public sealed class EqualizerAutoSwitchService : IDisposable
         });
     }
 
+    private AudioOutputDeviceInfo? ResolveEffectiveOutputDevice(
+        string? configuredOutputDeviceId,
+        AudioOutputDeviceInfo? defaultDeviceHint)
+    {
+        if (!string.IsNullOrWhiteSpace(configuredOutputDeviceId) && _deviceMonitor != null)
+        {
+            IReadOnlyList<AudioOutputDeviceInfo> activeDevices = _deviceMonitor.GetActiveOutputDevices();
+            foreach (AudioOutputDeviceInfo activeDevice in activeDevices)
+            {
+                if (string.Equals(activeDevice.DeviceId, configuredOutputDeviceId, StringComparison.OrdinalIgnoreCase))
+                {
+                    return activeDevice;
+                }
+            }
+        }
+
+        return defaultDeviceHint ?? _deviceMonitor?.GetDefaultOutputDevice() ?? _lastDevice;
+    }
+
     private void OnDefaultOutputDeviceChanged(object? sender, AudioOutputDeviceInfo? device)
     {
         if (_disposed)
@@ -353,8 +376,33 @@ public sealed class EqualizerAutoSwitchService : IDisposable
                 await EvaluateAndApplyCoreAsync(
                     hasTrackOverride: false,
                     trackOverride: null,
-                    hasDeviceOverride: true,
-                    deviceOverride: device).ConfigureAwait(false);
+                    hasDeviceOverride: false,
+                    deviceOverride: null,
+                    defaultDeviceHint: device).ConfigureAwait(false);
+            }
+            catch (Exception)
+            {
+                // バックグラウンドイベント処理での未処理例外を防止
+            }
+        });
+    }
+
+    private void OnOutputDeviceChanged(string? outputDeviceId)
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await EvaluateAndApplyCoreAsync(
+                    hasTrackOverride: false,
+                    trackOverride: null,
+                    hasDeviceOverride: false,
+                    deviceOverride: null).ConfigureAwait(false);
             }
             catch (Exception)
             {
@@ -377,6 +425,7 @@ public sealed class EqualizerAutoSwitchService : IDisposable
         if (_audioService != null)
         {
             _audioService.TrackChanged -= OnTrackChanged;
+            _audioService.OutputDeviceChanged -= OnOutputDeviceChanged;
         }
 
         if (_deviceMonitor != null)

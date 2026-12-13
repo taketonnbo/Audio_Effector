@@ -407,6 +407,25 @@ public interface IAudioService : IDisposable
     }
 
     /// <summary>
+    /// 使用する音声出力デバイス識別子を更新します（<see langword="null"/> または空白でシステム既定デバイス）。
+    /// 再生中または一時停止中の場合は、再生位置と再生状態を保持したまま新しい出力デバイスへ再初期化します
+    /// </summary>
+    /// <param name="outputDeviceId">出力デバイス識別子（WASAPI <c>MMDevice.ID</c>。<see langword="null"/> でシステム既定）</param>
+    [LogDescription("音声出力デバイスを更新します")]
+    void UpdateOutputDevice(string? outputDeviceId)
+    {
+    }
+
+    /// <summary>
+    /// アプリ側で設定された音声出力デバイス識別子が変更された際に発生するイベント（システム既定時は <see langword="null"/>）
+    /// </summary>
+    event Action<string?>? OutputDeviceChanged
+    {
+        add { }
+        remove { }
+    }
+
+    /// <summary>
     /// 現在 DoP (DSD over PCM) ネイティブ出力がアクティブかどうかを取得します
     /// </summary>
     bool IsDoPActive => false;

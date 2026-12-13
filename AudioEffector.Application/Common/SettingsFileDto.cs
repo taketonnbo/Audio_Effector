@@ -59,6 +59,12 @@ public sealed class SettingsFileDto
     /// <summary>DSD 音源の出力方式</summary>
     public DsdOutputMode DsdOutputMode { get; set; } = DsdOutputMode.PcmConversion;
 
+    /// <summary>音声出力デバイスの識別子（WASAPI MMDevice.ID。null または空白時はシステム既定デバイス）</summary>
+    public string? OutputDeviceId { get; set; }
+
+    /// <summary>選択済み音声出力デバイスの表示名（未接続時の UI 案内用）</summary>
+    public string? OutputDeviceName { get; set; }
+
     /// <summary>前回終了時に適用されていたエフェクトプリセットの名前</summary>
     public string? LastUsedEffectPreset { get; set; }
 
@@ -137,6 +143,8 @@ public sealed class SettingsFileDto
             AudioOutputMode = AudioOutputMode,
             FollowSourceSampleRate = FollowSourceSampleRate,
             DsdOutputMode = DsdOutputMode,
+            OutputDeviceId = OutputDeviceId,
+            OutputDeviceName = string.IsNullOrWhiteSpace(OutputDeviceId) ? null : OutputDeviceName,
             EnableNormalize = EnableNormalize,
             AutoPlayNextAlbum = AutoPlayNextAlbum,
             ShuffleSettings = ShuffleSettings ?? ShuffleSettings.Default,
@@ -225,6 +233,8 @@ public sealed class SettingsFileDto
         AudioOutputMode = playback.AudioOutputMode;
         FollowSourceSampleRate = playback.FollowSourceSampleRate;
         DsdOutputMode = playback.DsdOutputMode;
+        OutputDeviceId = playback.OutputDeviceId;
+        OutputDeviceName = playback.OutputDeviceName;
         ShuffleSettings = playback.ShuffleSettings;
 
         LastUsedEffectPreset = equalizer.LastUsedEffectPreset;
