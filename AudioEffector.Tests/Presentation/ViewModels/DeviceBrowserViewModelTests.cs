@@ -245,6 +245,7 @@ public sealed class DeviceBrowserViewModelTests
                 RootPath = tempRoot
             };
             sut.SelectedDevice = fsDevice;
+            await sut.RefreshSelectedDeviceStorageAsync();
 
             // Act
             sut.CurrentDevicePath = folder1;
@@ -397,8 +398,9 @@ public sealed class DeviceBrowserViewModelTests
     /// <summary>
     /// 機器ごとに既定転送先フォルダを登録・永続化でき、再選択時に各機器の既定フォルダへ独立して自動遷移することを検証します。
     /// </summary>
+    /// <returns>非同期タスク</returns>
     [Fact]
-    public void 既定転送先フォルダ_複数機器で登録して再選択時_各機器の既定フォルダへ自動遷移すること()
+    public async Task 既定転送先フォルダ_複数機器で登録して再選択時_各機器の既定フォルダへ自動遷移すること()
     {
         // Arrange
         string tempRootA = Path.Combine(Path.GetTempPath(), $"AE_DefA_{Guid.NewGuid():N}");
@@ -436,11 +438,15 @@ public sealed class DeviceBrowserViewModelTests
                 settingsService: settingsService))
             {
                 sut.SelectedDevice = deviceA;
+                await sut.CheckDeviceAlbumsAsync();
+                await sut.RefreshSelectedDeviceStorageAsync();
                 sut.CurrentDevicePath = musicDirA;
                 sut.SetDefaultFolderCommand.Execute(null);
                 Assert.True(sut.IsCurrentFolderDefault);
 
                 sut.SelectedDevice = deviceB;
+                await sut.CheckDeviceAlbumsAsync();
+                await sut.RefreshSelectedDeviceStorageAsync();
                 sut.CurrentDevicePath = musicDirB;
                 sut.SetDefaultFolderCommand.Execute(null);
                 Assert.True(sut.IsCurrentFolderDefault);
@@ -455,10 +461,14 @@ public sealed class DeviceBrowserViewModelTests
                 settingsService: settingsService);
 
             reloadedSut.SelectedDevice = deviceA;
+            await reloadedSut.CheckDeviceAlbumsAsync();
+            await reloadedSut.RefreshSelectedDeviceStorageAsync();
             string restoredPathA = reloadedSut.CurrentDevicePath;
             bool isDefaultA = reloadedSut.IsCurrentFolderDefault;
 
             reloadedSut.SelectedDevice = deviceB;
+            await reloadedSut.CheckDeviceAlbumsAsync();
+            await reloadedSut.RefreshSelectedDeviceStorageAsync();
             string restoredPathB = reloadedSut.CurrentDevicePath;
             bool isDefaultB = reloadedSut.IsCurrentFolderDefault;
 
@@ -478,8 +488,9 @@ public sealed class DeviceBrowserViewModelTests
     /// <summary>
     /// 登録済みの既定転送先フォルダが機器上から削除されていた場合、例外なくルートフォルダへフォールバックし通知メッセージが表示されることを検証します。
     /// </summary>
+    /// <returns>非同期タスク</returns>
     [Fact]
-    public void 既定転送先フォルダ_登録先フォルダ削除済みの場合_ルートへフォールバックし通知すること()
+    public async Task 既定転送先フォルダ_登録先フォルダ削除済みの場合_ルートへフォールバックし通知すること()
     {
         // Arrange
         string tempRoot = Path.Combine(Path.GetTempPath(), $"AE_Fallback_{Guid.NewGuid():N}");
@@ -509,6 +520,8 @@ public sealed class DeviceBrowserViewModelTests
 
             // Act
             sut.SelectedDevice = device;
+            await sut.CheckDeviceAlbumsAsync();
+            await sut.RefreshSelectedDeviceStorageAsync();
 
             // Assert
             Assert.Equal(tempRoot, sut.CurrentDevicePath);
@@ -525,8 +538,9 @@ public sealed class DeviceBrowserViewModelTests
     /// <summary>
     /// ToggleDefaultFolderCommandおよびClearDefaultFolderCommandにより、既定フォルダ登録・解除が正常に切り替わることを検証します。
     /// </summary>
+    /// <returns>非同期タスク</returns>
     [Fact]
-    public void ToggleDefaultFolderCommand_登録済みフォルダで実行時_設定解除されること()
+    public async Task ToggleDefaultFolderCommand_登録済みフォルダで実行時_設定解除されること()
     {
         // Arrange
         string tempRoot = Path.Combine(Path.GetTempPath(), $"AE_Toggle_{Guid.NewGuid():N}");
@@ -553,6 +567,8 @@ public sealed class DeviceBrowserViewModelTests
                 settingsService: settingsService);
 
             sut.SelectedDevice = device;
+            await sut.CheckDeviceAlbumsAsync();
+            await sut.RefreshSelectedDeviceStorageAsync();
             sut.CurrentDevicePath = musicDir;
 
             // Act
@@ -579,8 +595,9 @@ public sealed class DeviceBrowserViewModelTests
     /// <summary>
     /// ResolveDeviceKeyがMTP/FileSystem/明示DeviceKeyを正しく解決し、パス末尾区切りや大文字小文字の違いを吸収してIsCurrentFolderDefaultを判定することを検証します。
     /// </summary>
+    /// <returns>非同期タスク</returns>
     [Fact]
-    public void ResolveDeviceKeyおよびパス正規化_各種機器形式とパス表記ゆれ_正しく識別および既定判定されること()
+    public async Task ResolveDeviceKeyおよびパス正規化_各種機器形式とパス表記ゆれ_正しく識別および既定判定されること()
     {
         // Arrange
         var explicitDevice = new MainViewModel.DeviceViewModel
@@ -618,6 +635,8 @@ public sealed class DeviceBrowserViewModelTests
         string keyFs = DeviceBrowserViewModel.ResolveDeviceKey(fsDevice);
 
         sut.SelectedDevice = fsDevice;
+        await sut.CheckDeviceAlbumsAsync();
+        await sut.RefreshSelectedDeviceStorageAsync();
         sut.CurrentDevicePath = @"e:/music";
 
         // Assert
@@ -630,8 +649,9 @@ public sealed class DeviceBrowserViewModelTests
     /// <summary>
     /// ルートフォールバック通知が表示された後、ユーザーが手動で別フォルダへ移動すると通知がクリアされることを検証します。
     /// </summary>
+    /// <returns>非同期タスク</returns>
     [Fact]
-    public void NavigateDirectory_フォールバック通知表示後に手動移動時_通知がクリアされること()
+    public async Task NavigateDirectory_フォールバック通知表示後に手動移動時_通知がクリアされること()
     {
         // Arrange
         string tempRoot = Path.Combine(Path.GetTempPath(), $"AE_NavClear_{Guid.NewGuid():N}");
@@ -660,6 +680,8 @@ public sealed class DeviceBrowserViewModelTests
                 settingsService: settingsService);
 
             sut.SelectedDevice = device;
+            await sut.CheckDeviceAlbumsAsync();
+            await sut.RefreshSelectedDeviceStorageAsync();
             Assert.True(sut.HasDefaultFolderStatusMessage);
 
             // Act
@@ -669,6 +691,7 @@ public sealed class DeviceBrowserViewModelTests
                 FullPath = subDir,
                 IsFolder = true
             });
+            await sut.CheckDeviceAlbumsAsync();
 
             // Assert
             Assert.Equal(subDir, sut.CurrentDevicePath);
@@ -952,9 +975,12 @@ public sealed class DeviceBrowserViewModelTests
             };
             sut.SelectedDevice = fsDevice;
             sut.CurrentDevicePath = musicDir;
+            await sut.CheckDeviceAlbumsAsync();
+            await sut.RefreshSelectedDeviceStorageAsync();
 
             // Act
             await sut.TransferSelectedAsync();
+            await sut.RefreshSelectedDeviceStorageAsync();
 
             // 同じフォルダの再読込後も状態が維持されることを確認
             await sut.CheckDeviceAlbumsAsync();
@@ -1041,9 +1067,12 @@ public sealed class DeviceBrowserViewModelTests
                 RootPath = deviceRoot
             };
             sut.SelectedDevice = fsDevice;
+            await sut.CheckDeviceAlbumsAsync();
+            await sut.RefreshSelectedDeviceStorageAsync();
 
             // Act
             await sut.TransferSelectedAsync();
+            await sut.RefreshSelectedDeviceStorageAsync();
 
             // 同じルートフォルダの再読込を実行しても状態が維持されること
             sut.RefreshDirectoryCommand.Execute(null);
@@ -1139,9 +1168,12 @@ public sealed class DeviceBrowserViewModelTests
                 RootPath = deviceRoot
             };
             sut.CurrentDevicePath = musicDir;
+            await sut.CheckDeviceAlbumsAsync();
+            await sut.RefreshSelectedDeviceStorageAsync();
 
             // Act
             await sut.TransferSelectedAsync();
+            await sut.RefreshSelectedDeviceStorageAsync();
 
             // Assert
             Assert.True(File.Exists(Path.Combine(musicDir, "M2U", "DIVERSITY", "01.mp3")));
@@ -1247,6 +1279,7 @@ public sealed class DeviceBrowserViewModelTests
 
             // 初回走査で旧末尾ピリオド配置の track2 が既に認識されていること
             await sut.CheckDeviceAlbumsAsync();
+            await sut.RefreshSelectedDeviceStorageAsync();
             Assert.False(track1.IsOnDevice);
             Assert.True(track2.IsOnDevice);
             Assert.False(album.IsOnDevice);
@@ -1267,6 +1300,7 @@ public sealed class DeviceBrowserViewModelTests
 
             allowScanToComplete.Set();
             await transferTask;
+            await sut.RefreshSelectedDeviceStorageAsync();
 
             // 同じルートフォルダの再読込後も状態が維持されること
             await sut.CheckDeviceAlbumsAsync();
@@ -1294,6 +1328,7 @@ public sealed class DeviceBrowserViewModelTests
 
             album.IsSelected = true;
             await sut.TransferSelectedAsync();
+            await sut.RefreshSelectedDeviceStorageAsync();
             await sut.CheckDeviceAlbumsAsync();
 
             Assert.True(fakeMtp.FileExists(@"\Music\M2U\DIVERSITY\01.mp3"));
@@ -1433,9 +1468,11 @@ public sealed class DeviceBrowserViewModelTests
                 RootPath = @"\"
             };
             await sut.CheckDeviceAlbumsAsync();
+            await sut.RefreshSelectedDeviceStorageAsync();
 
             // Act
             await sut.TransferSelectedAsync();
+            await sut.RefreshSelectedDeviceStorageAsync();
 
             // Assert
             Assert.Single(notifications);
@@ -1509,8 +1546,10 @@ public sealed class DeviceBrowserViewModelTests
             // Act 1: アルバム一括転送（無変換）
             sut.CurrentDevicePath = bulkDir;
             await sut.CheckDeviceAlbumsAsync();
+            await sut.RefreshSelectedDeviceStorageAsync();
             album.IsSelected = true;
             await sut.TransferSelectedAsync();
+            await sut.RefreshSelectedDeviceStorageAsync();
 
             // Assert 1
             Assert.True(File.Exists(Path.Combine(bulkDir, "A", "作品X", "01.flac")));
@@ -1531,6 +1570,7 @@ public sealed class DeviceBrowserViewModelTests
 
             track1.IsSelected = true;
             await sut.TransferSelectedAsync();
+            await sut.RefreshSelectedDeviceStorageAsync();
             Assert.True(File.Exists(Path.Combine(singleDir, "A", "作品X", "01.flac")));
             Assert.True(track1.IsOnDevice);
             Assert.False(track2.IsOnDevice);
@@ -1538,6 +1578,7 @@ public sealed class DeviceBrowserViewModelTests
 
             track2.IsSelected = true;
             await sut.TransferSelectedAsync();
+            await sut.RefreshSelectedDeviceStorageAsync();
 
             // Assert 2
             Assert.True(File.Exists(Path.Combine(singleDir, "A", "作品X", "02.flac")));
@@ -1552,6 +1593,7 @@ public sealed class DeviceBrowserViewModelTests
             await sut.CheckDeviceAlbumsAsync();
             album.IsSelected = true;
             await sut.TransferSelectedAsync();
+            await sut.RefreshSelectedDeviceStorageAsync();
 
             // Assert 3
             Assert.True(File.Exists(Path.Combine(mp3Dir, "A", "作品X", "01.mp3")));
@@ -1631,11 +1673,13 @@ public sealed class DeviceBrowserViewModelTests
             };
             sut.CurrentDevicePath = musicDir;
             await sut.CheckDeviceAlbumsAsync();
+            await sut.RefreshSelectedDeviceStorageAsync();
 
             // Act: コンピレーションと Artist X の "Best" のみ転送（Artist Y の "Best" は未選択）
             compAlbum.IsSelected = true;
             bestAlbumX.IsSelected = true;
             await sut.TransferSelectedAsync();
+            await sut.RefreshSelectedDeviceStorageAsync();
 
             // Assert
             Assert.Equal(AlbumGroupingResolver.VariousArtistsName, compAlbum.Artist);
@@ -1707,10 +1751,12 @@ public sealed class DeviceBrowserViewModelTests
             };
             sut.CurrentDevicePath = @"\Music";
             await sut.CheckDeviceAlbumsAsync();
+            await sut.RefreshSelectedDeviceStorageAsync();
 
             // Act
             album.IsSelected = true;
             await sut.TransferSelectedAsync();
+            await sut.RefreshSelectedDeviceStorageAsync();
 
             // Assert
             Assert.True(fakeMtp.FileExists(@"\Music\A\作品X\01.mp3"));
@@ -1783,6 +1829,7 @@ public sealed class DeviceBrowserViewModelTests
                     RootPath = deviceRoot
                 };
                 await sut.CheckDeviceAlbumsAsync();
+                await sut.RefreshSelectedDeviceStorageAsync();
 
                 // 旧配置の track2 が既転送として認識され選択不可（非音声 01.jpg は track1 に影響しない）
                 Assert.False(track1.IsOnDevice);
@@ -1798,6 +1845,7 @@ public sealed class DeviceBrowserViewModelTests
                 Assert.False(track2.IsSelected);
 
                 await sut.TransferSelectedAsync();
+                await sut.RefreshSelectedDeviceStorageAsync();
 
                 // Assert 1: track1 は新配置へ保存され、track2 は新配置へ二重転送されない
                 Assert.True(File.Exists(Path.Combine(deviceRoot, "A", "作品X", "01.flac")));
@@ -1839,6 +1887,7 @@ public sealed class DeviceBrowserViewModelTests
                     RootPath = @"\"
                 };
                 await mtpSut.CheckDeviceAlbumsAsync();
+                await mtpSut.RefreshSelectedDeviceStorageAsync();
 
                 Assert.False(track1.IsOnDevice);
                 Assert.True(track2.IsOnDevice);
@@ -1846,6 +1895,7 @@ public sealed class DeviceBrowserViewModelTests
 
                 album.IsSelected = true;
                 await mtpSut.TransferSelectedAsync();
+                await mtpSut.RefreshSelectedDeviceStorageAsync();
 
                 Assert.True(fakeMtp.FileExists(@"\A\作品X\01.flac"));
                 Assert.False(fakeMtp.FileExists(@"\A\作品X\02.flac"));
@@ -1928,10 +1978,12 @@ public sealed class DeviceBrowserViewModelTests
                 };
                 fsSut.CurrentDevicePath = musicDir;
                 await fsSut.CheckDeviceAlbumsAsync();
+                await fsSut.RefreshSelectedDeviceStorageAsync();
 
                 // Act 1: Artist X / Best のみ転送
                 soloAlbum.IsSelected = true;
                 await fsSut.TransferSelectedAsync();
+                await fsSut.RefreshSelectedDeviceStorageAsync();
 
                 // Assert 1: Various Artists / Best は旧配置誤衝突せず未転送のまま選択可能
                 Assert.True(File.Exists(Path.Combine(musicDir, "Artist X", "Best", "01.mp3")));
@@ -1944,6 +1996,7 @@ public sealed class DeviceBrowserViewModelTests
                 compAlbum.IsSelected = true;
                 Assert.True(compTrack.IsSelected);
                 await fsSut.TransferSelectedAsync();
+                await fsSut.RefreshSelectedDeviceStorageAsync();
 
                 // Assert 2
                 Assert.True(File.Exists(Path.Combine(musicDir, "Various Artists", "Best", "01.mp3")));
@@ -1971,9 +2024,11 @@ public sealed class DeviceBrowserViewModelTests
                 };
                 mtpSut.CurrentDevicePath = @"\Music";
                 await mtpSut.CheckDeviceAlbumsAsync();
+                await mtpSut.RefreshSelectedDeviceStorageAsync();
 
                 soloAlbum.IsSelected = true;
                 await mtpSut.TransferSelectedAsync();
+                await mtpSut.RefreshSelectedDeviceStorageAsync();
 
                 Assert.True(fakeMtp.FileExists(@"\Music\Artist X\Best\01.mp3"));
                 Assert.True(soloAlbum.IsOnDevice);
@@ -1982,6 +2037,7 @@ public sealed class DeviceBrowserViewModelTests
 
                 compAlbum.IsSelected = true;
                 await mtpSut.TransferSelectedAsync();
+                await mtpSut.RefreshSelectedDeviceStorageAsync();
 
                 Assert.True(fakeMtp.FileExists(@"\Music\Various Artists\Best\01.mp3"));
                 Assert.True(compAlbum.IsOnDevice);
@@ -2109,9 +2165,11 @@ public sealed class DeviceBrowserViewModelTests
                     RootPath = deviceRoot
                 };
                 await fsSut.CheckDeviceAlbumsAsync();
+                await fsSut.RefreshSelectedDeviceStorageAsync();
 
                 album.IsSelected = true;
                 await fsSut.TransferSelectedAsync();
+                await fsSut.RefreshSelectedDeviceStorageAsync();
 
                 Assert.True(File.Exists(Path.Combine(deviceRoot, "M2U", "DIVERSITY", "01.mp3")));
                 Assert.True(File.Exists(Path.Combine(deviceRoot, "M2U", "DIVERSITY", "02.mp3")));
@@ -2146,9 +2204,11 @@ public sealed class DeviceBrowserViewModelTests
                     RootPath = @"\"
                 };
                 await mtpSut.CheckDeviceAlbumsAsync();
+                await mtpSut.RefreshSelectedDeviceStorageAsync();
 
                 album.IsSelected = true;
                 await mtpSut.TransferSelectedAsync();
+                await mtpSut.RefreshSelectedDeviceStorageAsync();
 
                 Assert.True(fakeMtp.FileExists(@"\M2U\DIVERSITY\01.mp3"));
                 Assert.True(fakeMtp.FileExists(@"\M2U\DIVERSITY\02.mp3"));
@@ -2218,9 +2278,11 @@ public sealed class DeviceBrowserViewModelTests
                 };
                 sut.CurrentDevicePath = fsMusicDir;
                 await sut.CheckDeviceAlbumsAsync();
+                await sut.RefreshSelectedDeviceStorageAsync();
 
                 album.IsSelected = true;
                 await sut.TransferSelectedAsync();
+                await sut.RefreshSelectedDeviceStorageAsync();
 
                 Assert.True(File.Exists(Path.Combine(fsMusicDir, expectedArtistFolder, expectedAlbumFolder, "01.flac")));
                 Assert.False(Directory.Exists(Path.Combine(fsMusicDir, "VISUAL ARTS  Key")));
@@ -2236,6 +2298,7 @@ public sealed class DeviceBrowserViewModelTests
 
                 album.IsSelected = true;
                 await sut.TransferSelectedAsync();
+                await sut.RefreshSelectedDeviceStorageAsync();
                 await sut.CheckDeviceAlbumsAsync();
 
                 Assert.True(File.Exists(Path.Combine(fsDeviceRoot, expectedArtistFolder, expectedAlbumFolder, "01.flac")));
@@ -2265,9 +2328,11 @@ public sealed class DeviceBrowserViewModelTests
                 };
                 sut.CurrentDevicePath = @"\Music";
                 await sut.CheckDeviceAlbumsAsync();
+                await sut.RefreshSelectedDeviceStorageAsync();
 
                 album.IsSelected = true;
                 await sut.TransferSelectedAsync();
+                await sut.RefreshSelectedDeviceStorageAsync();
 
                 Assert.True(fakeMtp.FileExists($@"\Music\{expectedArtistFolder}\{expectedAlbumFolder}\01.flac"));
                 Assert.True(track.IsOnDevice);
@@ -2281,6 +2346,7 @@ public sealed class DeviceBrowserViewModelTests
 
                 album.IsSelected = true;
                 await sut.TransferSelectedAsync();
+                await sut.RefreshSelectedDeviceStorageAsync();
                 await sut.CheckDeviceAlbumsAsync();
 
                 Assert.True(fakeMtp.FileExists($@"\{expectedArtistFolder}\{expectedAlbumFolder}\01.flac"));
@@ -2360,6 +2426,7 @@ public sealed class DeviceBrowserViewModelTests
                 // サブフォルダ確認
                 sut.CurrentDevicePath = fsMusicDir;
                 await sut.CheckDeviceAlbumsAsync();
+                await sut.RefreshSelectedDeviceStorageAsync();
                 Assert.True(track.IsOnDevice);
                 Assert.True(album.IsOnDevice);
                 Assert.Empty(DeviceBrowserViewModel.CollectTransferTargetTracks(albums));
@@ -2401,6 +2468,7 @@ public sealed class DeviceBrowserViewModelTests
 
                 sut.CurrentDevicePath = @"\Music";
                 await sut.CheckDeviceAlbumsAsync();
+                await sut.RefreshSelectedDeviceStorageAsync();
                 Assert.True(track.IsOnDevice);
                 Assert.True(album.IsOnDevice);
 
@@ -2500,6 +2568,7 @@ public sealed class DeviceBrowserViewModelTests
                 // サブフォルダで再走査 → 1・2 曲目は既転送、3 曲目のみ未転送
                 sut.CurrentDevicePath = fsMusicDir;
                 await sut.CheckDeviceAlbumsAsync();
+                await sut.RefreshSelectedDeviceStorageAsync();
                 Assert.True(track1.IsOnDevice);
                 Assert.True(track2.IsOnDevice);
                 Assert.False(track3.IsOnDevice);
@@ -2508,6 +2577,7 @@ public sealed class DeviceBrowserViewModelTests
                 // アルバム選択＆転送 → 未転送の 3 曲目だけ新 _ 置換フォルダへ保存
                 album.IsSelected = true;
                 await sut.TransferSelectedAsync();
+                await sut.RefreshSelectedDeviceStorageAsync();
                 Assert.True(File.Exists(Path.Combine(fsMusicDir, newArtistFolder, newAlbumFolder, "03.flac")));
                 Assert.False(File.Exists(Path.Combine(fsMusicDir, newArtistFolder, newAlbumFolder, "01.flac")));
                 Assert.False(File.Exists(Path.Combine(fsMusicDir, newArtistFolder, newAlbumFolder, "02.flac")));
@@ -2529,6 +2599,7 @@ public sealed class DeviceBrowserViewModelTests
 
                 album.IsSelected = true;
                 await sut.TransferSelectedAsync();
+                await sut.RefreshSelectedDeviceStorageAsync();
                 Assert.True(File.Exists(Path.Combine(fsDeviceRoot, newArtistFolder, newAlbumFolder, "03.flac")));
                 Assert.False(File.Exists(Path.Combine(fsDeviceRoot, newArtistFolder, newAlbumFolder, "01.flac")));
                 Assert.False(File.Exists(Path.Combine(fsDeviceRoot, newArtistFolder, newAlbumFolder, "02.flac")));
@@ -2556,12 +2627,14 @@ public sealed class DeviceBrowserViewModelTests
 
                 sut.CurrentDevicePath = @"\Music";
                 await sut.CheckDeviceAlbumsAsync();
+                await sut.RefreshSelectedDeviceStorageAsync();
                 Assert.True(track1.IsOnDevice);
                 Assert.True(track2.IsOnDevice);
                 Assert.False(track3.IsOnDevice);
 
                 album.IsSelected = true;
                 await sut.TransferSelectedAsync();
+                await sut.RefreshSelectedDeviceStorageAsync();
                 Assert.True(fakeMtp.FileExists($@"\Music\{newArtistFolder}\{newAlbumFolder}\03.flac"));
                 Assert.False(fakeMtp.FileExists($@"\Music\{newArtistFolder}\{newAlbumFolder}\01.flac"));
                 Assert.False(fakeMtp.FileExists($@"\Music\{newArtistFolder}\{newAlbumFolder}\02.flac"));
@@ -2581,6 +2654,7 @@ public sealed class DeviceBrowserViewModelTests
 
                 album.IsSelected = true;
                 await sut.TransferSelectedAsync();
+                await sut.RefreshSelectedDeviceStorageAsync();
                 Assert.True(fakeMtp.FileExists($@"\{newArtistFolder}\{newAlbumFolder}\03.flac"));
                 Assert.False(fakeMtp.FileExists($@"\{newArtistFolder}\{newAlbumFolder}\01.flac"));
                 Assert.False(fakeMtp.FileExists($@"\{newArtistFolder}\{newAlbumFolder}\02.flac"));
@@ -2715,6 +2789,7 @@ public sealed class DeviceBrowserViewModelTests
 
                 fsAlbum.IsSelected = true;
                 await fsSut.TransferSelectedAsync();
+                await fsSut.RefreshSelectedDeviceStorageAsync();
 
                 string fsAlbumDir = Path.Combine(fsDeviceDir, "ArtistA", "AlbumA");
                 Assert.True(File.Exists(Path.Combine(fsAlbumDir, "01_Manual.mp3")));
@@ -2755,6 +2830,7 @@ public sealed class DeviceBrowserViewModelTests
 
                 mtpAlbum.IsSelected = true;
                 await mtpSut.TransferSelectedAsync();
+                await mtpSut.RefreshSelectedDeviceStorageAsync();
 
                 Assert.True(fakeMtp.FileExists(@"\Music\ArtistA\AlbumA\01_Manual.mp3"));
                 Assert.True(fakeMtp.FileExists(@"\Music\ArtistA\AlbumA\02_Aligned.mp3"));
@@ -2869,6 +2945,7 @@ public sealed class DeviceBrowserViewModelTests
                     RootPath = fsDeviceDir
                 };
                 await fsSut.CheckDeviceAlbumsAsync();
+                await fsSut.RefreshSelectedDeviceStorageAsync();
 
                 Assert.False(t1.IsOnDevice);
                 Assert.True(t2.IsOnDevice);
@@ -3205,6 +3282,7 @@ public sealed class DeviceBrowserViewModelTests
 
             // Act
             await sut.TransferSelectedAsync();
+            await sut.RefreshSelectedDeviceStorageAsync();
 
             // Assert
             Assert.Equal(1, confirmCallCount);
@@ -3287,6 +3365,7 @@ public sealed class DeviceBrowserViewModelTests
 
             // Act
             await sut.TransferSelectedAsync();
+            await sut.RefreshSelectedDeviceStorageAsync();
 
             // Assert
             Assert.Equal(0, confirmCallCount);
@@ -3433,6 +3512,7 @@ public sealed class DeviceBrowserViewModelTests
 
             // Act
             await sut.TransferSelectedAsync();
+            await sut.RefreshSelectedDeviceStorageAsync();
 
             // Assert
             Assert.Equal(0, confirmCallCount);
@@ -3539,6 +3619,7 @@ public sealed class DeviceBrowserViewModelTests
             Assert.False(sut.CancelTransferCommand.CanExecute(null));
 
             await transferTask;
+            await sut.RefreshSelectedDeviceStorageAsync();
 
             // Assert
             Assert.NotNull(capturedSummary);
@@ -3704,6 +3785,7 @@ public sealed class DeviceBrowserViewModelTests
                 RootPath = deviceDir
             };
             await sut.CheckDeviceAlbumsAsync();
+            await sut.RefreshSelectedDeviceStorageAsync();
 
             // Act
             var transferTask = sut.TransferSelectedAsync();
@@ -4027,10 +4109,9 @@ public sealed class DeviceBrowserViewModelTests
     [Fact]
     public void ScheduleSelectionSummaryUpdate_STAディスパッチャ上で連続変更時_DispatcherPriorityBackgroundで1回にコアレッシングされること()
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
-            var dispatcher = System.Windows.Threading.Dispatcher.CurrentDispatcher;
             var albums = new ObservableCollection<AlbumItemViewModel>();
             int getAlbumsCallCount = 0;
             const long trackSizeBytes = 2048L;
@@ -4071,7 +4152,7 @@ public sealed class DeviceBrowserViewModelTests
             }
 
             int callsBeforePump = getAlbumsCallCount;
-            PumpDispatcher(dispatcher, System.Windows.Threading.DispatcherPriority.Background);
+            WpfStaTestHelper.FlushDispatcher(System.Windows.Threading.DispatcherPriority.Background);
 
             // Assert: ディスパッチャフラッシュ前は未実行であり、フラッシュ後に 1 回のみ集計されること
             Assert.Equal(0, callsBeforePump);
@@ -4089,10 +4170,9 @@ public sealed class DeviceBrowserViewModelTests
     [Fact]
     public void ScheduleSelectionSummaryUpdate_ディスパッチャ予約後にDispose実行時_予約済みコールバックによる集計が抑止されること()
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
-            var dispatcher = System.Windows.Threading.Dispatcher.CurrentDispatcher;
             var track = new TrackItemViewModel(new Track { Title = "T1", Artist = "A1", Album = "Alb1", FilePath = @"C:\M\DisposeGuard.flac" });
             var album = CreateAlbumItem("Alb1", "A1", 2024, [track]);
             var albums = new ObservableCollection<AlbumItemViewModel> { album };
@@ -4113,59 +4193,11 @@ public sealed class DeviceBrowserViewModelTests
             // Act: Background コールバック予約直後に Dispose し、その後ディスパッチャをフラッシュ
             album.IsSelected = true;
             sut.Dispose();
-            PumpDispatcher(dispatcher, System.Windows.Threading.DispatcherPriority.Background);
+            WpfStaTestHelper.FlushDispatcher(System.Windows.Threading.DispatcherPriority.Background);
 
             // Assert: Dispose 後は予約済みコールバックが実行されても集計が抑止されること
             Assert.Equal(0, getAlbumsCallCount);
         });
-    }
-
-    private static void RunInStaThread(Action action)
-    {
-        Exception? threadEx = null;
-        var thread = new Thread(() =>
-        {
-            try
-            {
-                var dispatcher = System.Windows.Threading.Dispatcher.CurrentDispatcher;
-                SynchronizationContext.SetSynchronizationContext(
-                    new System.Windows.Threading.DispatcherSynchronizationContext(dispatcher));
-                action();
-            }
-            catch (Exception ex)
-            {
-                threadEx = ex;
-            }
-            finally
-            {
-                System.Windows.Threading.Dispatcher.CurrentDispatcher.InvokeShutdown();
-            }
-        });
-
-        thread.SetApartmentState(ApartmentState.STA);
-        thread.Start();
-        thread.Join();
-
-        if (threadEx != null)
-        {
-            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(threadEx).Throw();
-        }
-    }
-
-    private static void PumpDispatcher(
-        System.Windows.Threading.Dispatcher dispatcher,
-        System.Windows.Threading.DispatcherPriority priority)
-    {
-        var frame = new System.Windows.Threading.DispatcherFrame();
-        dispatcher.BeginInvoke(
-            priority,
-            new System.Windows.Threading.DispatcherOperationCallback(f =>
-            {
-                ((System.Windows.Threading.DispatcherFrame)f).Continue = false;
-                return null;
-            }),
-            frame);
-        System.Windows.Threading.Dispatcher.PushFrame(frame);
     }
 
     private sealed class FakeMtpDeviceClient : DeviceBrowserViewModel.IMtpDeviceClient
@@ -4491,6 +4523,7 @@ public sealed class DeviceBrowserViewModelTests
             RootPath = @"\"
         };
         await sut.CheckDeviceAlbumsAsync();
+        await sut.RefreshSelectedDeviceStorageAsync();
         fakeMtp.Disconnect();
         sut.RefreshTransferGuardState();
 
@@ -4593,6 +4626,7 @@ public sealed class DeviceBrowserViewModelTests
 
             // Act
             await sut.TransferSelectedAsync();
+            await sut.RefreshSelectedDeviceStorageAsync();
 
             // Assert
             var toast = Assert.Single(toastService.Calls);
