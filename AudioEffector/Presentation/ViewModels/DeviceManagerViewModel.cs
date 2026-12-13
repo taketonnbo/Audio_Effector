@@ -402,6 +402,8 @@ public class DeviceManagerViewModel : ViewModelBase, IDisposable
             return Task.CompletedTask;
         }
 
+        TaskCompletionSource<object?>? newLoadTcs = null;
+        Task sharedTask;
         lock (_trackLoadSync)
         {
             if (albumItem.IsTracksLoaded || _isDisposed)
@@ -414,16 +416,24 @@ public class DeviceManagerViewModel : ViewModelBase, IDisposable
                 return existingTask;
             }
 
-            var loadTask = LoadAlbumTracksCoreAsync(albumItem);
-            _inFlightTrackLoads[albumItem] = loadTask;
-            return loadTask;
+            newLoadTcs = new TaskCompletionSource<object?>(TaskCreationOptions.RunContinuationsAsynchronously);
+            sharedTask = newLoadTcs.Task;
+            _inFlightTrackLoads[albumItem] = sharedTask;
         }
+
+        _ = LoadAlbumTracksCoreAsync(albumItem, newLoadTcs);
+        return sharedTask;
     }
 
-    private async Task LoadAlbumTracksCoreAsync(DeviceAlbumItemViewModel albumItem)
+    private async Task LoadAlbumTracksCoreAsync(DeviceAlbumItemViewModel albumItem, TaskCompletionSource<object?> completionSource)
     {
-        var loadCts = Volatile.Read(ref _loadCts);
-        CancellationToken loadToken = loadCts != null ? loadCts.Token : CancellationToken.None;
+        CancellationToken loadToken = GetCurrentLoadToken();
+        if (_isDisposed || loadToken.IsCancellationRequested)
+        {
+            RemoveInFlightTrackLoad(albumItem, completionSource.Task);
+            completionSource.TrySetResult(null);
+            return;
+        }
 
         RunOnUiThread(() => albumItem.IsTracksLoading = true);
 
@@ -437,11 +447,11 @@ public class DeviceManagerViewModel : ViewModelBase, IDisposable
                     albumItem.Model,
                     _pcAlbums,
                     loadToken);
-            }
 
-            if (!_isDisposed && !loadToken.IsCancellationRequested)
-            {
-                RunOnUiThread(() => albumItem.SyncFromModel());
+                if (!_isDisposed && !loadToken.IsCancellationRequested)
+                {
+                    RunOnUiThread(() => albumItem.SyncFromModel());
+                }
             }
         }
         catch (OperationCanceledException)
@@ -459,15 +469,48 @@ public class DeviceManagerViewModel : ViewModelBase, IDisposable
         }
         finally
         {
-            lock (_trackLoadSync)
-            {
-                _inFlightTrackLoads.Remove(albumItem);
-            }
+            RemoveInFlightTrackLoad(albumItem, completionSource.Task);
 
             if (!_isDisposed)
             {
                 RunOnUiThread(() => albumItem.IsTracksLoading = false);
             }
+
+            completionSource.TrySetResult(null);
+        }
+    }
+
+    private void RemoveInFlightTrackLoad(DeviceAlbumItemViewModel albumItem, Task expectedTask)
+    {
+        lock (_trackLoadSync)
+        {
+            if (_inFlightTrackLoads.TryGetValue(albumItem, out var current) && ReferenceEquals(current, expectedTask))
+            {
+                _inFlightTrackLoads.Remove(albumItem);
+            }
+        }
+    }
+
+    private CancellationToken GetCurrentLoadToken()
+    {
+        if (_isDisposed)
+        {
+            return new CancellationToken(canceled: true);
+        }
+
+        var loadCts = Volatile.Read(ref _loadCts);
+        if (loadCts == null)
+        {
+            return CancellationToken.None;
+        }
+
+        try
+        {
+            return loadCts.Token;
+        }
+        catch (ObjectDisposedException)
+        {
+            return new CancellationToken(canceled: true);
         }
     }
 
@@ -789,8 +832,7 @@ public class DeviceManagerViewModel : ViewModelBase, IDisposable
                     var client = DeviceStorageClientBridge.ResolveClient(_dataTransferService, _currentDevice, _customResolveMtpClient, _fileSystemService);
                     if (client != null)
                     {
-                        var loadCts = Volatile.Read(ref _loadCts);
-                        CancellationToken loadToken = loadCts != null ? loadCts.Token : CancellationToken.None;
+                        CancellationToken loadToken = GetCurrentLoadToken();
                         await _dataTransferService.LoadDeviceAlbumTracksAsync(client, album, _pcAlbums, loadToken);
                     }
                 }
