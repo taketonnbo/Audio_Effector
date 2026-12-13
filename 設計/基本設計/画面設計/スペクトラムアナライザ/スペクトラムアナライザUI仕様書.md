@@ -48,15 +48,15 @@
   - **不透明維持サーフェス（外殻 UI）**: ヘッダーバー（`ControlBackgroundBrush` / `BorderBrush`）およびクイック設定 `Popup`（`PanelBackgroundBrush` / `BorderBrush`, 角丸 `6px`）は標準テーマトークンで不透明維持。
   - **計器専用暗色サーフェス（展開パネル内部）**: 展開パネル背面の `SpectrumBackgroundOverlay` はテーマ非追従の例外リソース辞書 `SpectrumAnalyzerResources.xaml`（`SpectrumBackdropBrush`）を用い、カスタムタブ背景表示中のみ不透明度を `SpectrumBackgroundOverlayOpacity`（メインタブ背景非表示時は不透明度 `1.0` 固定）へ連動させる。
 - **主要カラートークン**:
-  - 標準テーマトークン（外殻 UI）: `ControlBackgroundBrush`, `PanelBackgroundBrush`, `ControlBackgroundHighlightBrush`, `BorderBrush`, `TextForegroundBrush`, `MutedTextForegroundBrush`
+  - 標準テーマトークン（外殻 UI）: `ControlBackgroundBrush`, `PanelBackgroundBrush`, `BorderBrush`, `TextForegroundBrush`, `MutedTextForegroundBrush`, `StateHoverOverlayBrush`, `StateSelectedOverlayBrush`, `StatePressedOverlayBrush`（`ModeChipButtonStyle`・`OptionChipToggleStyle`・開閉ハンドル・非クリップ時 `CLIP` ボタンの `StateOverlay` 重ね掛け）
   - 計器専用固定トークン（`SpectrumAnalyzerResources.xaml`）: `SpectrumBackdropBrush`, `SpectrumDividerBrush`, `SpectrumMeterTrackBrush`, `SpectrumRmsOverlayBrush`, `SpectrumPeakHoldLineBrush`, `SpectrumPhaseTrackBrush`, `SpectrumPhaseCenterLineBrush`, `SpectrumPhasePositiveBarBrush`, `SpectrumPhaseNegativeBarBrush`, `SpectrumPhasePositiveTextBrush`, `SpectrumPhaseNegativeTextBrush`, `SpectrumClipBackgroundBrush`, `SpectrumClipBorderBrush`, `SpectrumClipHoverBackgroundBrush`, `SpectrumLimiterActiveBrush`, `SpectrumLowBandBrush`, `SpectrumMidBandBrush`, `SpectrumHighBandBrush`, `SpectrumStatusGoodBadgeBrush`, `SpectrumStatusNormalBadgeBrush`, `SpectrumStatusWarnBadgeBrush`, `SpectrumStatusNeutralBadgeBrush`, `SpectrumChipBackgroundBrush`, `SpectrumArrowForegroundBrush`, `SpectrumSignalOutputForegroundBrush`, `SpectrumLabelForegroundBrush`, `SpectrumValuePrimaryForegroundBrush`, `SpectrumValueSecondaryForegroundBrush`, `SpectrumValueHighlightForegroundBrush`, `SpectrumBadgeForegroundBrush`
   - アルバムアート連動動的ブラシ: `SpectrumBarBrush` / `SpectrumBorderBrush`（中央スペクトラム・ベースライン・Goniometer アクセント・L/R ピークメーター）
-- **ローカルスタイル**: `ModeChipButtonStyle`（表示モードチップ）, `OptionChipToggleStyle`（`PEAK` / `dB` / 歯車トグル）。
+- **ローカルスタイル**: `ModeChipButtonStyle`（表示モードチップ：`Tag` バインディング＋`StateOverlay` による非選択ホバー・選択中・押下表現）, `OptionChipToggleStyle`（`PEAK` / `dB` / 歯車トグル：`StateOverlay` による非選択ホバー・選択中・押下表現）。
 
 ## 5. 構成要素と状態表現
 
-- **開閉ハンドル矢印**: `IsSpectrumVisible == true` で下向き矢印、`false` で上向き矢印へ切り替わる。展開時のみモードチップ・オプション群・歯車ボタンを表示する。
-- **CLIP カウンタボタン**: 通常時は透明背景・`BorderBrush` 枠・`MutedTextForegroundBrush` 文字。`HasAudioClip == true` で `SpectrumClipBackgroundBrush` / `SpectrumClipBorderBrush` / `SpectrumBadgeForegroundBrush` へ強調し、ホバー時は `MultiDataTrigger` により `SpectrumClipHoverBackgroundBrush` へ切り替える。
+- **開閉ハンドル矢印**: `IsSpectrumVisible == true` で下向き矢印、`false` で上向き矢印へ切り替わる（ホバー／押下は `StateOverlay` へ `StateHoverOverlayBrush` / `StatePressedOverlayBrush`）。展開時のみモードチップ・オプション群・歯車ボタンを表示する。
+- **CLIP カウンタボタン**: 通常時（`HasAudioClip == false`）は透明背景・`BorderBrush` 枠・`MutedTextForegroundBrush` 文字とし、ホバー／押下時は `StateOverlay` へ `StateHoverOverlayBrush` / `StatePressedOverlayBrush` を重ね掛けする。`HasAudioClip == true` では計器専用固定トークン（`SpectrumClipBackgroundBrush` / `SpectrumClipBorderBrush` / `SpectrumBadgeForegroundBrush`）へ強調し、ホバー時は `MultiDataTrigger` により `SpectrumClipHoverBackgroundBrush`（例外維持）へ切り替える。
 - **計測ステータスバッジと警告表示**:
   - 位相相関数値は `IsPhaseNegative == true` で `SpectrumPhaseNegativeTextBrush` へ切り替え、逆相バーを中央から左へ伸長させる。
   - `CREST (DR)` バッジは `WIDE`（Good）/ `NORM`（Normal）/ `LOUD`（Warn）/ その他（Neutral）で背景トークンを切り替える。

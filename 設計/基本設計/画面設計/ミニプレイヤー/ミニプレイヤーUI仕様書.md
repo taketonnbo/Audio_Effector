@@ -55,7 +55,8 @@
 - **サーフェス区分**: 不透明維持サーフェス（ウィンドウ本体・下部ドック・連結キュー・コンテキストメニューのすべてを不透明維持）。
 - **主要カラートークン**:
   - `WindowBackgroundBrush`（ウィンドウ背景・下部ドック背景・シークバーサム枠線）、`BorderBrush`（外枠・ドック境界線・円形窓枠線・シークバートラック）
-  - `ControlBackgroundHighlightBrush`（アート未設定時背景・ボタンホバー背景）
+  - `ControlBackgroundHighlightBrush`（アート未設定時プレースホルダ背景〔非ホバー用途〕）
+  - `StateHoverOverlayBrush` / `StatePressedOverlayBrush`（`IconButtonStyle`・`QueueActionButtonStyle`・連結キュー行 `QueueItemBorder` 内 `StateOverlay` のホバー・押下重ね掛け）
   - `OverlaySurfaceBrush` / `OverlayForegroundBrush` / `OverlayBorderBrush`（正方形アート上のホバー操作カプセル・復帰ボタン背景／前景／枠線）
   - `NeonCyanBrush` / `AlwaysNeonCyanBrush`（再生ボタン強調・展開中キューアイコン・シークバー進捗およびサム）
   - `TextForegroundBrush`（曲名・通常アイコン）、`SecondaryTextForegroundBrush`（アーティスト・アルバム名）、`MutedTextForegroundBrush`（経過／総時間・フォールバック `♫`）
@@ -67,7 +68,7 @@
 - **アートワーク**: `MiniPlayerAlbumArtImage` を表示し、未設定・未再生時は背面フォールバック `♫` を維持する。
 - **テキスト表示**: 横長では曲名（`14pt / Bold`）・アーティスト（`12pt`）が `MiniPlayerInfoArea` ホバー連動、正方形では曲名（`12.5pt / Bold`）・アルバム名（`11pt`, `AlbumDisplayFallbackConverter` 経由）が `SquareInfoDockGrid` ホバー連動の `MarqueeTextBlock` となる。
 - **正方形オーバーレイ層（`SquareOverlayControlsLayer`）**: `SquareArtAreaGrid.IsMouseOver == true` のときのみ `Visible`（通常時 `Collapsed`）。全オーバーレイボタンは `Focusable="False"` としフォーカス残留による表示固定を防止する。
-- **キュー開閉トグル**: 横長ヘッダーの `☰` ボタンは `IsMiniPlayerQueueOpen == true` で `NeonCyanBrush` へ強調し、ツールチップを「再生キューを表示」／「再生キューを閉じる」へ切り替える。
+- **キュー開閉トグル・キュー行状態**: 横長ヘッダーの `☰` ボタンは `IsMiniPlayerQueueOpen == true` で `NeonCyanBrush` へ強調し、ツールチップを「再生キューを表示」／「再生キューを閉じる」へ切り替える。操作ボタン（`IconButtonStyle` / `QueueActionButtonStyle`）および連結キュー行（`QueueItemBorder`）は不透明サーフェス上に `StateOverlay`（`StateHoverOverlayBrush` / `StatePressedOverlayBrush`）を重ね掛けする。
 
 ## 6. インタラクション
 

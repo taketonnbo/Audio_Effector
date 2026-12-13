@@ -77,6 +77,7 @@ Audio Effector のメインウィンドウ（`MainWindow`）全体のペイン�
   - `ZebraOddBackgroundBrush`（右側収録曲リスト奇数行ゼブラ）
   - `AccentHoverBackgroundBrush` / `AccentSelectedBackgroundBrush`（右側収録曲行ホバー・再生中背景）
   - `HiResBadgeBrush`（音質ラベル前景）、`OverlayBackdropBrush`（読込中オーバーレイ暗幕）
+  - `StateHoverOverlayBrush` / `StatePressedOverlayBrush`（右パネル開閉ハンドル、`ZenModeExitButton`、`ToastCloseButton`、パンくずバーのセグメント／シェブロンボタン内 `StateOverlay` のホバー・押下重ね掛け）
   - `SuccessBrush` / `WarningBrush` / `DangerBrush`（トースト通知種別アクセント）
 - **共通コントロールスタイル・リソース**:
   - `UnderlineTabButtonStyle`（右側下部 3 タブバー `歌詞` / `ダッシュボード` / `タグ`）
@@ -86,9 +87,9 @@ Audio Effector のメインウィンドウ（`MainWindow`）全体のペイン�
 
 ## 5. 構成要素と状態表現
 
-- **パンくずリスト（`BreadcrumbBarView`）**: `LeftPaneGrid` の `Row 0` に配置し、現在ビュー・階層パス・兄弟切替ドロップダウンを表示。`IsBreadcrumbVisible == false` で `Visibility="Collapsed"`。
+- **パンくずリスト（`BreadcrumbBarView`）**: `LeftPaneGrid` の `Row 0` に配置し、現在ビュー・階層パス・兄弟切替ドロップダウンを表示（`BreadcrumbSegmentButtonStyle` / `BreadcrumbChevronButtonStyle` は `StateOverlay` へ `StateHoverOverlayBrush` / `StatePressedOverlayBrush` / ドロップダウン開時 `TitleBarActiveIndicatorBrush` を重ね掛け、`BreadcrumbRootBorder` およびドロップダウン外枠は不透明維持）。`IsBreadcrumbVisible == false` で `Visibility="Collapsed"`。
 - **読込中オーバーレイ**: `IsMainLoadingOverlayVisible == true`（`IsLoading == true` かつ `CurrentViewType != ViewType.Folders`）のとき `OverlayBackdropBrush` 上に `LOADING...` を表示。
-- **右側パネル開閉ハンドル（`ToggleButton`）**: `IsRightPanelOpen` に双方向バインド。閉状態（`False`）は左向き矢印 `<` かつ縦区切り線 `Collapsed`、開状態（`True`）は右向き矢印 `>` かつ縦区切り線 `Visible`。ホバー時は `ControlBackgroundHighlightBrush`。
+- **右側パネル開閉ハンドル（`ToggleButton`）**: `IsRightPanelOpen` に双方向バインド。閉状態（`False`）は左向き矢印 `<` かつ縦区切り線 `Collapsed`、開状態（`True`）は右向き矢印 `>` かつ縦区切り線 `Visible`。ホバー／押下時は `StateOverlay`（角丸 `7px`・`IsHitTestVisible="False"`）へ `StateHoverOverlayBrush` / `StatePressedOverlayBrush` を重ね掛けする。
 - **右側パネル右上サイズ切替ボタン（`AlbumViewSizeModeButton`, `28×28px`）**: 拡大／縮小の単一ボタン（`ToggleAlbumViewSizeModeCommand`）。最大化時は縮小アイコン、コンパクト時は拡大アイコンを表示し、ホバー時に `NeonCyanBrush`。楽曲未再生時は無効化（`Opacity="0.4"`, `Cursor="Arrow"`, ツールチップ「楽曲を再生すると拡張パネルを開けます」）。
 - **右側パネル（最大化表示 `IsAlbumViewMaximized = True`）**:
   - 左カラム: 7px メタリックベゼル付きアルバムアート、`PlaybackListName` / `PlaybackListSubtitle`（`MarqueeTextBlock`）、音質バッジ・詳細、Player Pod（曲名 `MarqueeTextBlock`、キュー／プレイリスト追加／お気に入り星ボタン、シャッフル・前・`48×48px` 円形再生/一時停止・次・リピート、`NowPlayingSeekSlider`、経過／総時間）。
@@ -97,8 +98,8 @@ Audio Effector のメインウィンドウ（`MainWindow`）全体のペイン�
   - 上部プレイヤー行: `50×50px` サムネイル、曲名・アーティスト（`MarqueeTextBlock`、右上ボタン回避の右余白 `38px`）、音質バッジ、再生制御 6 ボタン、中央 `CompactSeekSlider`、右端にプレイリスト追加・お気に入り星ボタン。
   - 下部拡張領域（`RightExtensionAreaGrid`）: `UnderlineTabButtonStyle` による 3 タブバー（`歌詞` / `ダッシュボード` / `タグ`）の下に `LyricsView`・`LrcGeneratorView`・`ListeningStatsView`・`SmartTagsView` を排他表示する。
 - **下部ステータスバー（`StatusBarView`）**: 左に再生状態・ライブラリ規模サマリ・EQ 状態＆プリセット名、右に音源フォーマット＆音質バッジ・接続中機器（接続時のみ）・MCP 稼働状態を表示。`IsStatusBarVisible == false` で `Collapsed`。
-- **フォーカスモード解除ボタン（`ZenModeExitButton`）**: `IsZenMode == true` 時のみクライアント右上（`Panel.ZIndex="40"`）に表示。右パネル開時は右余白を `52px` へ広げてサイズ切替ボタンと重ならない位置へ調整する。
-- **トースト通知オーバーレイ（`ToastOverlayHost`）**: クライアント右下（`Panel.ZIndex="60"`）に幅 `320px` のカードを最大 3 件積載。通知 0 件時は `Collapsed` かつ `IsHitTestVisible="False"`。`SpectrumAnalyzer.IsSpectrumVisible` と `IsPlayQueuePanelOpen` に応じて右・下マージンを 4 段階で自動調整する。
+- **フォーカスモード解除ボタン（`ZenModeExitButton`）**: `IsZenMode == true` 時のみクライアント右上（`Panel.ZIndex="40"`）に表示。右パネル開時は右余白を `52px` へ広げてサイズ切替ボタンと重ならない位置へ調整する。ホバー／押下時は `ExitPillBorder` 内 `StateOverlay`（角丸 `13px`・`IsHitTestVisible="False"`）へ `StateHoverOverlayBrush` / `StatePressedOverlayBrush` を重ね掛けし、`NeonCyanBrush` 枠線と不透明度（`1.0` / `0.95`）を連動させる。
+- **トースト通知オーバーレイ（`ToastOverlayHost`）**: クライアント右下（`Panel.ZIndex="60"`）に幅 `320px` の不透明カードを最大 3 件積載（`ToastCloseButton` のホバー／押下は `StateOverlay` へ `StateHoverOverlayBrush` / `StatePressedOverlayBrush`）。通知 0 件時は `Collapsed` かつ `IsHitTestVisible="False"`。`SpectrumAnalyzer.IsSpectrumVisible` と `IsPlayQueuePanelOpen` に応じて右・下マージンを 4 段階で自動調整する。
 
 ## 6. インタラクション
 

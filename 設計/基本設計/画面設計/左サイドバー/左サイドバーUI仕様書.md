@@ -46,7 +46,7 @@
 - **主要カラートークン**:
   - `PanelBackgroundBrush`（サイドバー `RootBorder` 背景）
   - `BorderBrush`（右端 `1px` 境界線 `BorderThickness="0,0,1,0"`）
-  - `ControlBackgroundHighlightBrush`（ナビゲーション項目・設定ボタンのホバーおよび選択背景）
+  - `StateHoverOverlayBrush` / `StateSelectedOverlayBrush` / `StatePressedOverlayBrush`（ナビゲーション項目 `SidebarRadioButtonStyle` および設定ボタン `SidebarButtonStyle` 内の `StateOverlay` 重ね掛け）
   - `TextForegroundBrush`（通常時の文字・アイコン前景色）
   - `NeonCyanBrush`（選択中の左端 `4px` アクセント縦バーおよび選択時／設定ホバー時の文字・アイコン前景色）
 - **ローカルスタイル**: `SidebarRadioButtonStyle`、`SidebarButtonStyle`、`SidebarIconStyle`、`SidebarTextStyle`。
@@ -58,9 +58,10 @@
   - 「機器転送」は `IsDeviceConnected == true` のときのみ表示し、未接続時は `Visibility="Collapsed"`。
   - 最下部に「設定」ボタン（`SettingsSidebarButton`）を配置する。
 - **状態スタイル**:
-  - **Normal**: 背景 `Transparent`、文字・アイコン `TextForegroundBrush`、左端アクセントバー `Opacity="0"`。
-  - **Hover**: 背景 `ControlBackgroundHighlightBrush`（設定ボタンは前景も `NeonCyanBrush`）。
-  - **Selected（`IsChecked == true`）**: 背景 `ControlBackgroundHighlightBrush`、左端 `4px` 縦バー `NeonCyanBrush`（`Opacity="1"`）、文字・アイコン `NeonCyanBrush`。なお「アルバム」項目は `IsAlbumsSectionActive`（`OneWay`）へバインドし、`ViewType.Albums` と `ViewType.AlbumDetail` の双方で選択状態を維持する。
+  - **Normal**: 背景 `Transparent`、`StateOverlay` 透明、文字・アイコン `TextForegroundBrush`、左端アクセントバー `Opacity="0"`。
+  - **Hover（非選択時）**: `StateOverlay` へ `StateHoverOverlayBrush` を重ね掛け（設定ボタンは前景も `NeonCyanBrush`）。
+  - **Selected（`IsChecked == true`）**: `StateOverlay` へ `StateSelectedOverlayBrush` を重ね掛け、左端 `4px` 縦バー `NeonCyanBrush`（`Opacity="1"`）、文字・アイコン `NeonCyanBrush`。なお「アルバム」項目は `IsAlbumsSectionActive`（`OneWay`）へバインドし、`ViewType.Albums` と `ViewType.AlbumDetail` の双方で選択状態を維持する。
+  - **Pressed**: `StateOverlay` へ `StatePressedOverlayBrush` を重ね掛け（押下フィードバックを最優先）。
   - **ToolTip**: `DisplayMode == PinnedCollapsed` のときのみ `ToolTipService.IsEnabled="True"` とし、各項目名を表示する。
 
 ## 6. インタラクション
