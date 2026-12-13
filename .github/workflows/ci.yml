@@ -40,6 +40,11 @@ jobs:
         with:
           dotnet-version: '10.0.x'
 
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+
       - name: Cache NuGet packages
         uses: actions/cache@v4
         with:
@@ -56,13 +61,60 @@ jobs:
             exit $LASTEXITCODE
           }
 
-      - name: Run unit tests (all 5 test projects)
+      - name: Run unit tests (all 5 test projects with coverage)
         run: |
           $artifactsPath = Join-Path $env:GITHUB_WORKSPACE ".agent_build"
-          dotnet test AudioEffector.sln --no-build -p:UseArtifactsOutput=true -p:ArtifactsPath="$artifactsPath" --verbosity normal
+          $coverageDir = Join-Path $env:RUNNER_TEMP "coverage"
+          if (Test-Path $coverageDir) {
+            Remove-Item -Recurse -Force $coverageDir
+          }
+          dotnet test AudioEffector.sln --no-build -p:UseArtifactsOutput=true -p:ArtifactsPath="$artifactsPath" --verbosity normal --collect:"XPlat Code Coverage" --results-directory "$coverageDir"
           if ($LASTEXITCODE -ne 0) {
             exit $LASTEXITCODE
           }
+
+      - name: Publish coverage summary to Step Summary
+        env:
+          PYTHONUTF8: '1'
+        run: |
+          $coverageDir = Join-Path $env:RUNNER_TEMP "coverage"
+          python tools/format_coverage_summary.py --coverage-dir "$coverageDir" --summary-file "$env:GITHUB_STEP_SUMMARY"
+          if ($LASTEXITCODE -ne 0) {
+            exit $LASTEXITCODE
+          }
+
+      - name: Generate HTML coverage report
+        run: |
+          $coverageDir = Join-Path $env:RUNNER_TEMP "coverage"
+          $reportDir = Join-Path $env:RUNNER_TEMP "coverage-report"
+          $toolsDir = Join-Path $env:RUNNER_TEMP "dotnet-tools"
+          $reportGenerator = Join-Path $toolsDir "reportgenerator.exe"
+          if (Test-Path $reportDir) {
+            Remove-Item -Recurse -Force $reportDir
+          }
+          if (-not (Test-Path $reportGenerator)) {
+            dotnet tool install --tool-path "$toolsDir" dotnet-reportgenerator-globaltool
+            if ($LASTEXITCODE -ne 0) {
+              exit $LASTEXITCODE
+            }
+          }
+          & $reportGenerator `
+            "-reports:$coverageDir\**\coverage.cobertura.xml" `
+            "-targetdir:$reportDir" `
+            "-reporttypes:Html" `
+            "-assemblyfilters:+AudioEffector;+AudioEffector.Application;+AudioEffector.Domain;+AudioEffector.Infrastructure;+AudioEffector.McpServer" `
+            "-filefilters:-**/obj/**;-**/bin/**;-**/*.g.cs;-**/*.g.i.cs;-**/*.Designer.cs;-**/*.designer.cs"
+          if ($LASTEXITCODE -ne 0) {
+            exit $LASTEXITCODE
+          }
+
+      - name: Upload HTML coverage report
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-report
+          path: ${{ runner.temp }}/coverage-report
+          retention-days: 14
+          if-no-files-found: error
 
   license-sync:
     name: License Sync
