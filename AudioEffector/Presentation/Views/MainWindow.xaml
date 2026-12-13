@@ -961,14 +961,14 @@
                                 </TextBlock>
 
                                 <!-- Right: Track Count (e.g. "14 Tracks") -->
-                                <TextBlock Grid.Column="1" Text="{Binding PlaybackListTracks.Count, StringFormat='{}{0} Tracks'}" 
+                                <TextBlock Grid.Column="1" Text="{Binding TotalPlaybackListCount, StringFormat='{}{0} Tracks'}" 
                                            FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource MutedTextForegroundBrush}" 
                                            VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,0,28,0">
                                     <TextBlock.Style>
                                         <Style TargetType="TextBlock">
                                             <Setter Property="Visibility" Value="Visible"/>
                                             <Style.Triggers>
-                                                <DataTrigger Binding="{Binding PlaybackListTracks.Count}" Value="0">
+                                                <DataTrigger Binding="{Binding TotalPlaybackListCount}" Value="0">
                                                     <Setter Property="Visibility" Value="Collapsed"/>
                                                 </DataTrigger>
                                             </Style.Triggers>
@@ -978,13 +978,13 @@
                             </Grid>
 
                             <Grid Grid.Row="1">
-                                <!-- Empty State: PlaybackListTracks.Count == 0 -->
+                                <!-- Empty State: TotalPlaybackListCount == 0 -->
                                 <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Margin="0,40">
                                     <StackPanel.Style>
                                         <Style TargetType="StackPanel">
                                             <Setter Property="Visibility" Value="Collapsed"/>
                                             <Style.Triggers>
-                                                <DataTrigger Binding="{Binding PlaybackListTracks.Count}" Value="0">
+                                                <DataTrigger Binding="{Binding TotalPlaybackListCount}" Value="0">
                                                     <Setter Property="Visibility" Value="Visible"/>
                                                 </DataTrigger>
                                             </Style.Triggers>
@@ -994,18 +994,44 @@
                                     <TextBlock Text="プレイリストは空です" FontSize="13" Foreground="{DynamicResource MutedTextForegroundBrush}" HorizontalAlignment="Center"/>
                                 </StackPanel>
 
-                                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                                <ItemsControl ItemsSource="{Binding PlaybackListTrackItems}" AlternationCount="999" HorizontalContentAlignment="Stretch">
-                                    <ItemsControl.ItemTemplate>
+                                <ListBox x:Name="PlaybackListBox"
+                                         ItemsSource="{Binding PlaybackListTrackItems}"
+                                         Background="Transparent"
+                                         BorderThickness="0"
+                                         Padding="0"
+                                         HorizontalContentAlignment="Stretch"
+                                         ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                         ScrollViewer.VerticalScrollBarVisibility="Auto"
+                                         ScrollViewer.CanContentScroll="True"
+                                         VirtualizingPanel.IsVirtualizing="True"
+                                         VirtualizingPanel.VirtualizationMode="Recycling"
+                                         VirtualizingPanel.ScrollUnit="Pixel">
+                                    <ListBox.ItemContainerStyle>
+                                        <Style TargetType="ListBoxItem">
+                                            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                                            <Setter Property="Padding" Value="0"/>
+                                            <Setter Property="Margin" Value="0"/>
+                                            <Setter Property="Background" Value="Transparent"/>
+                                            <Setter Property="BorderThickness" Value="0"/>
+                                            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+                                            <Setter Property="Template">
+                                                <Setter.Value>
+                                                    <ControlTemplate TargetType="ListBoxItem">
+                                                        <ContentPresenter/>
+                                                    </ControlTemplate>
+                                                </Setter.Value>
+                                            </Setter>
+                                        </Style>
+                                    </ListBox.ItemContainerStyle>
+                                    <ListBox.ItemTemplate>
                                         <DataTemplate>
-                                            <Border x:Name="RootItemBorder" 
-                                                    Tag="{Binding RelativeSource={RelativeSource AncestorType=ContentPresenter}, Path=(ItemsControl.AlternationIndex)}"
+                                            <Border x:Name="RootItemBorder"
                                                     CornerRadius="6" Margin="0,2">
                                                 <Border.Style>
                                                     <Style TargetType="Border">
                                                         <Setter Property="Background" Value="Transparent"/>
                                                         <Style.Triggers>
-                                                            <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource Self}, Converter={StaticResource IndexIsOddConverter}}" Value="True">
+                                                            <DataTrigger Binding="{Binding IsPlaybackListOddRow}" Value="True">
                                                                 <Setter Property="Background" Value="{DynamicResource ZebraOddBackgroundBrush}"/>
                                                             </DataTrigger>
                                                         </Style.Triggers>
@@ -1052,14 +1078,14 @@
                                                     </Button.ContextMenu>
                                                     <Grid HorizontalAlignment="Stretch">
                                                         <Grid.ColumnDefinitions>
-                                                            <ColumnDefinition Width="28"/> <!-- Track Number / Playing / Paused Indicator (Inline) -->
+                                                            <ColumnDefinition Width="Auto" MinWidth="28"/> <!-- Track Number / Playing / Paused Indicator (Inline) -->
                                                             <ColumnDefinition Width="*"/>  <!-- Track Title -->
                                                             <ColumnDefinition Width="45"/> <!-- Duration -->
                                                         </Grid.ColumnDefinitions>
 
-                                                        <!-- Track Number (Index + 1, 非再生時のみ表示: Tagから確実に取得) -->
-                                                        <TextBlock Grid.Column="0" Text="{Binding Tag, ElementName=RootItemBorder, Converter={StaticResource IndexConverter}, StringFormat='{}{0:00}.'}" 
-                                                                   Foreground="{DynamicResource MutedTextForegroundBrush}" FontSize="12" VerticalAlignment="Center" HorizontalAlignment="Left">
+                                                        <!-- Track Number (非再生時のみ表示: 表示行モデルの連番を使用) -->
+                                                        <TextBlock Grid.Column="0" Text="{Binding PlaybackListNumber, StringFormat='{}{0:00}.'}" 
+                                                                   Foreground="{DynamicResource MutedTextForegroundBrush}" FontSize="12" VerticalAlignment="Center" HorizontalAlignment="Left" Margin="0,0,4,0">
                                                             <TextBlock.Style>
                                                                 <Style TargetType="TextBlock">
                                                                     <Setter Property="Visibility" Value="Visible"/>
@@ -1133,9 +1159,8 @@
                                                 </Button>
                                             </Border>
                                         </DataTemplate>
-                                    </ItemsControl.ItemTemplate>
-                                </ItemsControl>
-                                </ScrollViewer>
+                                    </ListBox.ItemTemplate>
+                                </ListBox>
                             </Grid>
                         </Grid>
                     </Border>
