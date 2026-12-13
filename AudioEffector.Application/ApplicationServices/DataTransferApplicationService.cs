@@ -440,37 +440,26 @@ public class DataTransferApplicationService
                     continue;
                 }
 
-                try
+                if (deviceClient.Kind == ConnectedDeviceKind.FileSystem
+                    && !deviceClient.DirectoryExists(folderPath.Value))
                 {
-                    if (deviceClient.Kind == ConnectedDeviceKind.FileSystem
-                        && !deviceClient.DirectoryExists(folderPath.Value))
+                    continue;
+                }
+
+                string? parentDir = deviceClient.Kind == ConnectedDeviceKind.FileSystem
+                    ? Path.GetDirectoryName(folderPath.Value)
+                    : DevicePathHelper.GetParentDirectory(folderPath.Value);
+                string artistName = (!string.IsNullOrEmpty(parentDir) ? Path.GetFileName(parentDir) : null) ?? album.Artist;
+
+                foreach (var file in deviceClient.GetFiles(folderPath.Value))
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    if (!AudioPath.SupportedExtensions.Contains(Path.GetExtension(file).ToLower(CultureInfo.InvariantCulture)))
                     {
                         continue;
                     }
 
-                    string? parentDir = deviceClient.Kind == ConnectedDeviceKind.FileSystem
-                        ? Path.GetDirectoryName(folderPath.Value)
-                        : DevicePathHelper.GetParentDirectory(folderPath.Value);
-                    string artistName = (!string.IsNullOrEmpty(parentDir) ? Path.GetFileName(parentDir) : null) ?? album.Artist;
-
-                    foreach (var file in deviceClient.GetFiles(folderPath.Value))
-                    {
-                        cancellationToken.ThrowIfCancellationRequested();
-                        if (!AudioPath.SupportedExtensions.Contains(Path.GetExtension(file).ToLower(CultureInfo.InvariantCulture)))
-                        {
-                            continue;
-                        }
-
-                        collectedTracks.Add(new DeviceTrack(Path.GetFileName(file), artistName, album.Title, file));
-                    }
-                }
-                catch (OperationCanceledException)
-                {
-                    throw;
-                }
-                catch (Exception ex)
-                {
-                    Debug.WriteLine($"Error loading tracks in directory {folderPath.Value}: {ex.Message}");
+                    collectedTracks.Add(new DeviceTrack(Path.GetFileName(file), artistName, album.Title, file));
                 }
             }
 
@@ -1010,12 +999,19 @@ public class DataTransferApplicationService
         {
             cancellationToken.ThrowIfCancellationRequested();
             var albumPaths = ResolveAlbumDirectoryPaths(deviceClient.Kind, album);
+
+            // 複数フォルダの一部でも境界外・不正パスが含まれる場合は一切削除せず事前に拒否する (CN-DEV-INV-001)
+            foreach (var path in albumPaths)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                EnsureDeleteTargetWithinRoot(deviceClient.Kind, path, deviceRootPath);
+            }
+
             if (deviceClient.Kind == ConnectedDeviceKind.FileSystem)
             {
                 foreach (var path in albumPaths)
                 {
                     cancellationToken.ThrowIfCancellationRequested();
-                    EnsureDeleteTargetWithinRoot(deviceClient.Kind, path, deviceRootPath);
 
                     if (deviceClient.DirectoryExists(path))
                     {
@@ -1038,7 +1034,6 @@ public class DataTransferApplicationService
                 foreach (var path in albumPaths)
                 {
                     cancellationToken.ThrowIfCancellationRequested();
-                    EnsureDeleteTargetWithinRoot(deviceClient.Kind, path, deviceRootPath);
 
                     deviceClient.DeleteDirectory(path, recursive: true);
 
