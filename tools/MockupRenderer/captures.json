@@ -63,14 +63,14 @@
     "output": "設計/基本設計/画面設計/プレイリスト一覧/images/プレイリスト一覧_mockup.png"
   },
   {
-    "view": "PlaylistTracksView",
+    "view": "PlaylistSelectorView",
     "state": "default",
     "width": 800,
     "height": 500,
     "output": "設計/基本設計/画面設計/プレイリスト内楽曲/images/プレイリスト内楽曲_mockup.png"
   },
   {
-    "view": "PlaylistTracksView",
+    "view": "FavoritesView",
     "state": "favorites",
     "width": 800,
     "height": 500,

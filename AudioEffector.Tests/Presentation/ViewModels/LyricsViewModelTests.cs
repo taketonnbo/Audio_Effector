@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Threading;
@@ -27,6 +28,79 @@ public sealed class LyricsViewModelTests
         public void Invoke(Action action) => action();
 
         public void BeginInvoke(Action action) => action();
+    }
+
+    private sealed class QueuedUiDispatcherStub : IUiDispatcher, IDisposable
+    {
+        private readonly ConcurrentQueue<Action> _queue = new();
+        private readonly SemaphoreSlim _signal = new(0);
+        private volatile bool _disposed;
+
+        public void Invoke(Action action) => action();
+
+        public void BeginInvoke(Action action)
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            _queue.Enqueue(action);
+            try
+            {
+                _signal.Release();
+            }
+            catch (ObjectDisposedException)
+            {
+                // Dispose 完了直後の遅延コールバックは無視
+            }
+        }
+
+        public void DrainAll()
+        {
+            while (_queue.TryDequeue(out Action? action))
+            {
+                action();
+            }
+        }
+
+        public async Task<bool> WaitAndDrainUntilAsync(Func<bool> condition, int timeoutMs = 5000)
+        {
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            DrainAll();
+            while (!condition())
+            {
+                int remainingMs = timeoutMs - (int)sw.ElapsedMilliseconds;
+                if (remainingMs <= 0)
+                {
+                    break;
+                }
+
+                try
+                {
+                    await _signal.WaitAsync(Math.Min(remainingMs, 50));
+                }
+                catch (ObjectDisposedException)
+                {
+                    break;
+                }
+
+                DrainAll();
+            }
+
+            return condition();
+        }
+
+        public void Dispose()
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            _disposed = true;
+            _signal.Dispose();
+        }
     }
 
     private sealed class ControlledLyricsProviderStub : ILyricsProvider
@@ -413,16 +487,17 @@ public sealed class LyricsViewModelTests
         var eventBus = new InMemoryEventBus();
         var provider = new ControlledLyricsProviderStub((_, _) => Task.FromResult<LyricsDocument?>(CreateSyncedDocument()));
         var appService = new LyricsApplicationService(provider, eventBus);
+        using var dispatcher = new QueuedUiDispatcherStub();
         using var sut = new LyricsViewModel(
             audioMock.Object,
             eventBus,
             appService,
-            new ImmediateDispatcherStub(),
+            dispatcher,
             syncInterval: TimeSpan.FromMilliseconds(50),
-            autoScrollResumeDelay: TimeSpan.FromMilliseconds(80));
+            autoScrollResumeDelay: TimeSpan.FromSeconds(30));
 
         await eventBus.PublishAsync(new TrackChangedEvent(track1, TimeSpan.Zero));
-        Assert.True(await WaitUntilAsync(() => !sut.IsLoading && sut.HasLyrics));
+        Assert.True(await dispatcher.WaitAndDrainUntilAsync(() => !sut.IsLoading && sut.HasLyrics));
         sut.UpdatePlaybackPosition(TimeSpan.FromSeconds(12));
 
         var scrollRequests = new List<int>();
@@ -442,20 +517,52 @@ public sealed class LyricsViewModelTests
         Assert.False(sut.IsAutoScrollResumeTimerRunning);
         Assert.Equal(4, Assert.Single(scrollRequests));
 
-        // Act & Assert 2: 自動復帰タイマー満了で自動復帰する
-        scrollRequests.Clear();
-        sut.NotifyManualScroll();
-        Assert.True(sut.IsAutoScrollPaused);
-        bool autoResumed = await WaitUntilAsync(() => !sut.IsAutoScrollPaused, timeoutMs: 2000);
-        Assert.True(autoResumed);
-        Assert.Equal(4, Assert.Single(scrollRequests));
+        // Act & Assert 2 & 3: 再スクロールリセット後も一時停止とタイマー稼働を維持し、自動復帰タイマー満了で自動復帰する
+        var autoResumeEventBus = new InMemoryEventBus();
+        var autoResumeAppService = new LyricsApplicationService(provider, autoResumeEventBus);
+        using var autoResumeDispatcher = new QueuedUiDispatcherStub();
+        using var autoResumeSut = new LyricsViewModel(
+            audioMock.Object,
+            autoResumeEventBus,
+            autoResumeAppService,
+            autoResumeDispatcher,
+            syncInterval: TimeSpan.FromMilliseconds(50),
+            autoScrollResumeDelay: TimeSpan.FromMilliseconds(100));
 
-        // Act & Assert 3: 楽曲切替で即時解除される
+        await autoResumeEventBus.PublishAsync(new TrackChangedEvent(track1, TimeSpan.Zero));
+        Assert.True(await autoResumeDispatcher.WaitAndDrainUntilAsync(() => !autoResumeSut.IsLoading && autoResumeSut.HasLyrics));
+        autoResumeSut.UpdatePlaybackPosition(TimeSpan.FromSeconds(42));
+
+        var autoResumeScrollRequests = new List<int>();
+        autoResumeSut.ScrollToLineRequested += idx => autoResumeScrollRequests.Add(idx);
+
+        autoResumeSut.NotifyManualScroll();
+        Assert.True(autoResumeSut.IsAutoScrollPaused);
+        Assert.True(autoResumeSut.IsAutoScrollResumeTimerRunning);
+
+        // 再スクロールによるタイマーリセット時も一時停止状態とタイマー稼働を維持する
+        autoResumeSut.NotifyManualScroll();
+        Assert.True(autoResumeSut.IsAutoScrollPaused);
+        Assert.True(autoResumeSut.IsAutoScrollResumeTimerRunning);
+
+        bool autoResumed = await autoResumeDispatcher.WaitAndDrainUntilAsync(
+            () => !autoResumeSut.IsAutoScrollPaused
+                && !autoResumeSut.IsAutoScrollResumeTimerRunning
+                && autoResumeScrollRequests.Count > 0,
+            timeoutMs: 5000);
+        Assert.True(autoResumed);
+        Assert.False(autoResumeSut.IsAutoScrollPaused);
+        Assert.False(autoResumeSut.IsAutoScrollResumeTimerRunning);
+        Assert.Equal(4, Assert.Single(autoResumeScrollRequests));
+
+        // Act & Assert 4: 楽曲切替で即時解除される
         sut.NotifyManualScroll();
         Assert.True(sut.IsAutoScrollPaused);
         await eventBus.PublishAsync(new TrackChangedEvent(track2, TimeSpan.Zero));
+        dispatcher.DrainAll();
         Assert.False(sut.IsAutoScrollPaused);
         Assert.False(sut.IsAutoScrollResumeTimerRunning);
+        Assert.True(await dispatcher.WaitAndDrainUntilAsync(() => !sut.IsLoading && sut.CurrentTrack == track2));
     }
 
     /// <summary>
