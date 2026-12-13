@@ -33,6 +33,7 @@ public static class DependencyInjection
         services.AddSingleton<IDataDirectoryProvider>(new DataDirectoryProvider(dataDirectory));
         services.TryAddSingleton<IFileSystemService>(LocalFileSystemService.Instance);
         services.TryAddSingleton<IStartupManager, WindowsStartupManager>();
+        services.TryAddSingleton<IGlobalHotkeyManager, GlobalHotkeyManager>();
         services.TryAddSingleton<IJsonFileLockHelper>(JsonFileLockHelper.Default);
 
         // 音声再生エンジン（リソース管理・排他制御のためSingleton）
