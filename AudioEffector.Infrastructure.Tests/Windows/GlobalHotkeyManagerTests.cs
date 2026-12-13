@@ -300,4 +300,115 @@ public sealed class GlobalHotkeyManagerTests
         Assert.Empty(activeIds);
         Assert.False(sut.IsAttached);
     }
+
+    /// <summary>
+    /// ウィンドウハンドル未確定（NoWindowHandle）時の BuildWarningMessage が単一キー除外と混同せず正確な案内文を構築することを検証します
+    /// </summary>
+    [Fact]
+    public void BuildWarningMessage_NoWindowHandleスキップ時_ウィンドウハンドル未確定として正確に案内されること()
+    {
+        // Arrange
+        using var sut = new GlobalHotkeyManager((_, _, _, _) => true, (_, _) => true);
+        var requests = new[]
+        {
+            new GlobalHotkeyRegistrationRequest(
+                GlobalHotkeyAction.PlayPause,
+                "再生 / 一時停止",
+                "Ctrl + Shift + P",
+                VkP,
+                GlobalHotkeyModifiers.Control | GlobalHotkeyModifiers.Shift,
+                IsMediaKey: false,
+                AllowRepeat: false),
+        };
+
+        // Act
+        GlobalHotkeyRegistrationSummary summary = sut.RegisterHotkeys(requests);
+        string message = summary.BuildWarningMessage();
+
+        // Assert
+        Assert.Single(summary.Skipped);
+        Assert.Equal(GlobalHotkeySkipReason.NoWindowHandle, summary.Skipped[0].Reason);
+        Assert.Contains("ウィンドウハンドル未確定", message);
+        Assert.DoesNotContain("修飾キー", message);
+    }
+
+    /// <summary>
+    /// Suspend 中の RegisterHotkeys は既存 LastSummary を維持し、Resume 後に最新サマリーで LastSummary と RegistrationSummaryChanged が更新されること、
+    /// および HotkeyPressed ハンドラ内からの再入呼び出しが安全に完了することを検証します
+    /// </summary>
+    [Fact]
+    public void Suspend中の再登録とResume通知およびHotkeyPressed再入_最新サマリー同期と再入耐性が正しく動作すること()
+    {
+        // Arrange
+        int lastRegisteredId = 0;
+        using var sut = new GlobalHotkeyManager(
+            (_, id, _, _) =>
+            {
+                lastRegisteredId = id;
+                return true;
+            },
+            (_, _) => true);
+        sut.Attach(new IntPtr(0x4000));
+
+        var notifiedSummaries = new List<GlobalHotkeyRegistrationSummary>();
+        sut.RegistrationSummaryChanged += s => notifiedSummaries.Add(s);
+
+        var initialRequests = new[]
+        {
+            new GlobalHotkeyRegistrationRequest(
+                GlobalHotkeyAction.PlayPause,
+                "再生 / 一時停止",
+                "Ctrl + P",
+                VkP,
+                GlobalHotkeyModifiers.Control,
+                IsMediaKey: false,
+                AllowRepeat: false),
+        };
+        var updatedRequestsWithSingleKey = new[]
+        {
+            new GlobalHotkeyRegistrationRequest(
+                GlobalHotkeyAction.PlayPause,
+                "再生 / 一時停止",
+                "Space",
+                VkSpace,
+                GlobalHotkeyModifiers.None,
+                IsMediaKey: false,
+                AllowRepeat: false),
+        };
+
+        // Act 1: 初回登録 → Suspend 中に単一キーへ変更 → Resume
+        sut.RegisterHotkeys(initialRequests);
+        int countBeforeSuspend = notifiedSummaries.Count;
+
+        sut.Suspend();
+        sut.RegisterHotkeys(updatedRequestsWithSingleKey);
+
+        // Suspend 中は通知が増えず、LastSummary も直前値を保持
+        Assert.Equal(countBeforeSuspend, notifiedSummaries.Count);
+        Assert.Single(sut.LastSummary.Registered);
+
+        sut.Resume();
+
+        // Assert 1: Resume 後に単一キー除外サマリーが LastSummary およびイベントへ反映されること
+        Assert.Equal(countBeforeSuspend + 1, notifiedSummaries.Count);
+        Assert.True(sut.LastSummary.HasWarnings);
+        Assert.Single(sut.LastSummary.Skipped);
+        Assert.Equal(GlobalHotkeySkipReason.SingleKeyNotAllowed, sut.LastSummary.Skipped[0].Reason);
+
+        // Act 2: HotkeyPressed ハンドラ内から UnregisterAll() を再入呼び出ししてもデッドロック・例外が発生しないこと
+        sut.RegisterHotkeys(initialRequests);
+        bool reentrantCompleted = false;
+        sut.HotkeyPressed += _ =>
+        {
+            sut.UnregisterAll();
+            reentrantCompleted = true;
+        };
+
+        bool handled = sut.HandleWindowMessage(GlobalHotkeyManager.WmHotkey, new IntPtr(lastRegisteredId));
+
+        // Assert 2
+        Assert.True(handled);
+        Assert.True(reentrantCompleted);
+        Assert.False(sut.IsRegistered(VkP, GlobalHotkeyModifiers.Control));
+    }
 }

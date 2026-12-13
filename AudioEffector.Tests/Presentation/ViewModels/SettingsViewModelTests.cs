@@ -1905,4 +1905,76 @@ public class SettingsViewModelTests
         Assert.Equal(string.Empty, sut.GlobalShortcutStatusMessage);
         hotkeyManagerMock.Verify(m => m.UnregisterAll(), Times.Once);
     }
+
+    /// <summary>
+    /// Suspend 中のショートカット変更で既存警告が消去されず Resume 後の RegistrationSummaryChanged で最新警告へ更新されること、
+    /// 設定画面再表示時に LastSummary が初期表示されること、および DetachExternalSubscriptions で購読解除されることを検証します
+    /// </summary>
+    [Fact]
+    public void EnableGlobalShortcuts_Suspend中変更とResume後同期および再表示時の初期警告復元が正しく動作すること()
+    {
+        // Arrange
+        var initialWarningSummary = new AudioEffector.Application.Common.GlobalHotkeyRegistrationSummary(
+            Registered: Array.Empty<AudioEffector.Application.Common.GlobalHotkeyRegistrationEntry>(),
+            Skipped:
+            [
+                new AudioEffector.Application.Common.GlobalHotkeyRegistrationEntry(
+                    AudioEffector.Application.Common.GlobalHotkeyAction.Mute,
+                    "ミュート切り替え",
+                    "M",
+                    AudioEffector.Application.Common.GlobalHotkeySkipReason.SingleKeyNotAllowed)
+            ],
+            Failed: Array.Empty<AudioEffector.Application.Common.GlobalHotkeyRegistrationEntry>());
+
+        var resumedConflictSummary = new AudioEffector.Application.Common.GlobalHotkeyRegistrationSummary(
+            Registered: Array.Empty<AudioEffector.Application.Common.GlobalHotkeyRegistrationEntry>(),
+            Skipped: Array.Empty<AudioEffector.Application.Common.GlobalHotkeyRegistrationEntry>(),
+            Failed:
+            [
+                new AudioEffector.Application.Common.GlobalHotkeyRegistrationEntry(
+                    AudioEffector.Application.Common.GlobalHotkeyAction.PlayPause,
+                    "再生 / 一時停止",
+                    "Ctrl + Shift + P",
+                    AudioEffector.Application.Common.GlobalHotkeySkipReason.RegistrationConflict)
+            ]);
+
+        bool isSuspended = false;
+        var hotkeyManagerMock = new Mock<AudioEffector.Application.Common.IGlobalHotkeyManager>();
+        hotkeyManagerMock.SetupGet(m => m.IsAttached).Returns(true);
+        hotkeyManagerMock.SetupGet(m => m.IsSuspended).Returns(() => isSuspended);
+        hotkeyManagerMock.SetupGet(m => m.LastSummary).Returns(initialWarningSummary);
+        hotkeyManagerMock
+            .Setup(m => m.RegisterHotkeys(It.IsAny<IEnumerable<AudioEffector.Application.Common.GlobalHotkeyRegistrationRequest>>()))
+            .Returns(() => isSuspended ? AudioEffector.Application.Common.GlobalHotkeyRegistrationSummary.Empty : resumedConflictSummary);
+
+        var uiSettingsService = new InMemoryUiSettingsService(new UiSettings { EnableGlobalShortcuts = true });
+
+        // Act 1: EnableGlobalShortcuts == true で再表示した際に既存警告が初期表示されること
+        var sut = new SettingsViewModel(
+            _settingsServiceMock.Object,
+            _audioServiceMock.Object,
+            uiSettingsService: uiSettingsService,
+            globalHotkeyManager: hotkeyManagerMock.Object);
+
+        Assert.True(sut.HasGlobalShortcutStatusMessage);
+        Assert.Contains("ミュート切り替え", sut.GlobalShortcutStatusMessage);
+
+        // Act 2: Suspend 中（ShortcutInputBox フォーカス中）にショートカットを変更しても既存警告が消えないこと
+        isSuspended = true;
+        sut.PlayPauseShortcut = AudioEffector.Presentation.Views.ShortcutKeyHelper.CreateConfig(
+            System.Windows.Input.Key.P,
+            System.Windows.Input.ModifierKeys.Control | System.Windows.Input.ModifierKeys.Shift);
+        Assert.Contains("ミュート切り替え", sut.GlobalShortcutStatusMessage);
+
+        // Act 3: Resume() 後の RegistrationSummaryChanged で最新警告へ更新されること
+        isSuspended = false;
+        hotkeyManagerMock.Raise(m => m.RegistrationSummaryChanged += null, resumedConflictSummary);
+        Assert.Contains("再生 / 一時停止", sut.GlobalShortcutStatusMessage);
+        Assert.Contains("競合", sut.GlobalShortcutStatusMessage);
+
+        // Act 4: DetachExternalSubscriptions 後はイベント通知を受け取らないこと
+        sut.DetachExternalSubscriptions();
+        hotkeyManagerMock.Raise(m => m.RegistrationSummaryChanged += null, AudioEffector.Application.Common.GlobalHotkeyRegistrationSummary.Empty);
+        Assert.Contains("再生 / 一時停止", sut.GlobalShortcutStatusMessage);
+    }
 }
