@@ -128,19 +128,22 @@ public sealed class PositionTrackingSampleProviderTests
         long totalTicks = TimeSpan.FromMinutes(5).Ticks;
         var source = new EndlessTestSampleProvider(sampleRate, channels);
         var sut = new PositionTrackingSampleProvider(source, totalTicks);
-        using var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(250));
+        var syncTimeout = TimeSpan.FromSeconds(10);
+        var completionTimeout = TimeSpan.FromSeconds(15);
+        using var allReady = new CountdownEvent(3);
+        using var startGate = new ManualResetEventSlim(false);
+        using var cts = new CancellationTokenSource();
 
         long readCount = 0;
         long pollCount = 0;
         long seekCount = 0;
-        using var allStarted = new CountdownEvent(3);
 
-        // Act: 3スレッドすべての起動を同期し、並列高負荷環境でも各処理が確実に実行されることを保証する
+        // Act: 3スレッドすべての起動完了を待ってから計測タイマーを開始し、高負荷時の起動遅延による早期キャンセルを防止する
         var audioTask = Task.Factory.StartNew(() =>
         {
             var buf = new float[1024];
-            allStarted.Signal();
-            allStarted.Wait(cts.Token);
+            allReady.Signal();
+            Assert.True(startGate.Wait(syncTimeout), "オーディオスレッドの開始合図待機がタイムアウトしました。");
             while (!cts.IsCancellationRequested || Interlocked.Read(ref readCount) < 10)
             {
                 sut.Read(buf, 0, buf.Length);
@@ -150,8 +153,8 @@ public sealed class PositionTrackingSampleProviderTests
 
         var uiPollTask = Task.Factory.StartNew(() =>
         {
-            allStarted.Signal();
-            allStarted.Wait(cts.Token);
+            allReady.Signal();
+            Assert.True(startGate.Wait(syncTimeout), "UIポーリングスレッドの開始合図待機がタイムアウトしました。");
             while (!cts.IsCancellationRequested || Interlocked.Read(ref pollCount) < 10)
             {
                 long ticks = sut.CurrentTimeTicks;
@@ -163,8 +166,8 @@ public sealed class PositionTrackingSampleProviderTests
         var seekTask = Task.Factory.StartNew(() =>
         {
             long step = 0;
-            allStarted.Signal();
-            allStarted.Wait(cts.Token);
+            allReady.Signal();
+            Assert.True(startGate.Wait(syncTimeout), "シークスレッドの開始合図待機がタイムアウトしました。");
             while (!cts.IsCancellationRequested || Interlocked.Read(ref seekCount) < 10)
             {
                 long target = (step % 300) * TimeSpan.TicksPerSecond;
@@ -174,7 +177,18 @@ public sealed class PositionTrackingSampleProviderTests
             }
         }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
 
-        await Task.WhenAll(audioTask, uiPollTask, seekTask);
+        try
+        {
+            Assert.True(allReady.Wait(syncTimeout), "並行テストスレッドの起動同期がタイムアウトしました。");
+            cts.CancelAfter(TimeSpan.FromMilliseconds(250));
+            startGate.Set();
+            await Task.WhenAll(audioTask, uiPollTask, seekTask).WaitAsync(completionTimeout);
+        }
+        finally
+        {
+            cts.Cancel();
+            startGate.Set();
+        }
 
         // Assert
         Assert.True(Interlocked.Read(ref readCount) > 0);

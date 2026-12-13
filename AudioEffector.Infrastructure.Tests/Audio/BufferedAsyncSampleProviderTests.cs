@@ -297,13 +297,23 @@ public sealed class BufferedAsyncSampleProviderTests
     {
         // Arrange
         Exception? capturedException = null;
+        using var errorCallbackInvoked = new ManualResetEventSlim(false);
         var source = new PatternSampleProvider(totalSamples: 8000, throwOnRead: true);
         using var sut = new BufferedAsyncSampleProvider(
             source,
             bufferDurationSeconds: 0.5,
-            decodeErrorCallback: ex => capturedException = ex);
+            decodeErrorCallback: ex =>
+            {
+                Volatile.Write(ref capturedException, ex);
+                errorCallbackInvoked.Set();
+            });
 
-        Assert.True(sut.Prime(minSamples: 1024, timeoutMs: 2000));
+        Assert.True(
+            errorCallbackInvoked.Wait(TimeSpan.FromSeconds(10)),
+            "上流デコード例外コールバックが制限時間内に通知されませんでした。");
+        Assert.True(
+            sut.Prime(minSamples: 1024, timeoutMs: 5000),
+            "上流デコード例外後の EOF 遷移が制限時間内に完了しませんでした。");
         var buffer = new float[256];
 
         // Act
@@ -312,7 +322,7 @@ public sealed class BufferedAsyncSampleProviderTests
         // Assert
         Assert.Equal(0, read);
         Assert.True(sut.IsDrainedToEnd);
-        Assert.IsType<InvalidOperationException>(capturedException);
+        Assert.IsType<InvalidOperationException>(Volatile.Read(ref capturedException));
     }
 
     /// <summary>
