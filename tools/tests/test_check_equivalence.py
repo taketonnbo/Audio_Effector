@@ -796,6 +796,223 @@ class UserControlStaticResourceTests(unittest.TestCase):
         self.assertEqual(warns_or_fails, [], msg=warns_or_fails)
         self.assertTrue(any(r.status == "PASS" and r.category == "XAML StaticResource" for r in results))
 
+    def test_ネスト要素のResources定義は配下子要素ではPASSし兄弟および親要素からのスコープ外参照はWARN検知されること(self) -> None:
+        # Arrange
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self._write_app_xaml(root)
+            _write_text(
+                root / "AudioEffector" / "Presentation" / "Themes" / "NestedScopedDict.xaml",
+                """
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Style x:Key="NestedDictStyle" TargetType="Button"/>
+</ResourceDictionary>
+""",
+            )
+            # 1) 正当な配下子要素からの参照のみ → PASS
+            _write_text(
+                root / "AudioEffector" / "Presentation" / "Views" / "ValidNestedScopeView.xaml",
+                """
+<UserControl x:Class="AudioEffector.Presentation.Views.ValidNestedScopeView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Grid>
+        <Border>
+            <Border.Resources>
+                <ResourceDictionary>
+                    <ResourceDictionary.MergedDictionaries>
+                        <ResourceDictionary Source="../Themes/NestedScopedDict.xaml"/>
+                    </ResourceDictionary.MergedDictionaries>
+                    <BooleanToVisibilityConverter x:Key="LocalNestedConv"/>
+                </ResourceDictionary>
+            </Border.Resources>
+            <Button Style="{StaticResource NestedDictStyle}"
+                    Visibility="{Binding IsVisible, Converter={StaticResource LocalNestedConv}}"/>
+        </Border>
+    </Grid>
+</UserControl>
+""",
+            )
+            auditor_ok = sut.EquivalenceAuditor(root)
+            results_ok = auditor_ok.verify_usercontrol_static_resources()
+
+            # 2) 兄弟要素および親要素からのスコープ外参照 → WARN
+            _write_text(
+                root / "AudioEffector" / "Presentation" / "Views" / "InvalidNestedScopeView.xaml",
+                """
+<UserControl x:Class="AudioEffector.Presentation.Views.InvalidNestedScopeView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Grid Tag="{StaticResource ParentOutOfScopeConv}">
+        <Border>
+            <Border.Resources>
+                <ResourceDictionary>
+                    <ResourceDictionary.MergedDictionaries>
+                        <ResourceDictionary Source="../Themes/NestedScopedDict.xaml"/>
+                    </ResourceDictionary.MergedDictionaries>
+                    <BooleanToVisibilityConverter x:Key="ParentOutOfScopeConv"/>
+                    <BooleanToVisibilityConverter x:Key="SiblingOutOfScopeConv"/>
+                </ResourceDictionary>
+            </Border.Resources>
+            <TextBlock Visibility="{Binding IsVisible, Converter={StaticResource SiblingOutOfScopeConv}}"/>
+        </Border>
+        <Button Style="{StaticResource NestedDictStyle}"
+                Visibility="{Binding IsVisible, Converter={StaticResource SiblingOutOfScopeConv}}"/>
+    </Grid>
+</UserControl>
+""",
+            )
+            auditor_ng = sut.EquivalenceAuditor(root)
+            results_ng = auditor_ng.verify_usercontrol_static_resources()
+
+        # Assert
+        self.assertEqual([r for r in results_ok if r.status == "WARN"], [], msg=results_ok)
+
+        warns_ng = [r for r in results_ng if r.status == "WARN"]
+        self.assertEqual(
+            sorted(w.item_name for w in warns_ng),
+            [
+                "InvalidNestedScopeView.NestedDictStyle",
+                "InvalidNestedScopeView.ParentOutOfScopeConv",
+                "InvalidNestedScopeView.SiblingOutOfScopeConv",
+            ],
+            msg=warns_ng,
+        )
+
+    def test_複数行属性値や複数行StaticResource要素およびシングルクォート記法が漏れなく検知されること(self) -> None:
+        # Arrange
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self._write_app_xaml(root)
+            xaml_path = _write_text(
+                root / "AudioEffector" / "Presentation" / "Views" / "MultilineSyntaxView.xaml",
+                """
+<UserControl x:Class="AudioEffector.Presentation.Views.MultilineSyntaxView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <StackPanel>
+        <Border Visibility="{Binding IsVisible,
+                                     Converter={StaticResource MultiLineMissing}}"
+                Style='{StaticResource SingleQuotedAttr}'
+                Tag="{StaticResource 'QuotedKeyName'}">
+            <Border.Background>
+                <StaticResource
+                    ResourceKey='MultiLineElementKey'/>
+            </Border.Background>
+        </Border>
+    </StackPanel>
+</UserControl>
+""",
+            )
+
+            # Act
+            flat_refs = sut.XamlParser.parse_static_resources(xaml_path)
+            auditor = sut.EquivalenceAuditor(root)
+            results = auditor.verify_usercontrol_static_resources()
+
+        # Assert (フラットパーサーの複数行・クォート抽出と行番号)
+        flat_by_key = {ref.key: ref for ref in flat_refs}
+        self.assertEqual(
+            set(flat_by_key.keys()),
+            {"MultiLineMissing", "SingleQuotedAttr", "QuotedKeyName", "MultiLineElementKey"},
+        )
+        self.assertEqual(flat_by_key["MultiLineMissing"].line_number, 7)
+        self.assertEqual(flat_by_key["SingleQuotedAttr"].line_number, 8)
+        self.assertEqual(flat_by_key["QuotedKeyName"].line_number, 9)
+        self.assertEqual(flat_by_key["MultiLineElementKey"].line_number, 11)
+
+        # Assert (スコープ検証での全件 WARN 検知)
+        warns = [r for r in results if r.status == "WARN"]
+        self.assertEqual(
+            sorted(w.item_name for w in warns),
+            [
+                "MultilineSyntaxView.MultiLineElementKey",
+                "MultilineSyntaxView.MultiLineMissing",
+                "MultilineSyntaxView.QuotedKeyName",
+                "MultilineSyntaxView.SingleQuotedAttr",
+            ],
+            msg=warns,
+        )
+
+    def test_相対パスResourceDictionaryは解決され外部アセンブリcomponent_URIは誤解決されないこと(self) -> None:
+        # Arrange
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self._write_app_xaml(root)
+            _write_text(
+                root / "AudioEffector" / "Presentation" / "Themes" / "RelativePartResources.xaml",
+                """
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Style x:Key="RelativeButtonStyle" TargetType="Button"/>
+</ResourceDictionary>
+""",
+            )
+            _write_text(
+                root / "AudioEffector" / "Presentation" / "Views" / "RelativeMergedView.xaml",
+                """
+<UserControl x:Class="AudioEffector.Presentation.Views.RelativeMergedView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <UserControl.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="../Themes/RelativePartResources.xaml"/>
+            </ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
+    </UserControl.Resources>
+    <Button Style="{StaticResource RelativeButtonStyle}"/>
+</UserControl>
+""",
+            )
+            _write_text(
+                root / "AudioEffector" / "Presentation" / "Views" / "ExternalAssemblyMergedView.xaml",
+                """
+<UserControl x:Class="AudioEffector.Presentation.Views.ExternalAssemblyMergedView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <UserControl.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="pack://application:,,,/ExternalLib;component/Presentation/Themes/RelativePartResources.xaml"/>
+                <ResourceDictionary Source="/ExternalLib;component/Presentation/Themes/RelativePartResources.xaml"/>
+            </ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
+    </UserControl.Resources>
+    <Button Style="{StaticResource RelativeButtonStyle}"/>
+</UserControl>
+""",
+            )
+
+            # Act
+            auditor = sut.EquivalenceAuditor(root)
+            results = auditor.verify_usercontrol_static_resources()
+
+        # Assert
+        warns = [r for r in results if r.status == "WARN"]
+        self.assertEqual(
+            [w.item_name for w in warns],
+            ["ExternalAssemblyMergedView.RelativeButtonStyle"],
+            msg=warns,
+        )
+
+    def test_既知レガシー許可リストが実リポジトリの検出結果と完全一致し余剰エントリがないこと(self) -> None:
+        # Arrange
+        auditor = sut.EquivalenceAuditor(REPO_ROOT)
+        expected_legacy = {
+            f"{view_name}.{key}"
+            for view_name, keys in sut.EquivalenceAuditor.KNOWN_LEGACY_APP_STATIC_RESOURCES.items()
+            for key in keys
+        }
+
+        # Act
+        results = auditor.verify_usercontrol_static_resources(include_legacy=True)
+        detected_legacy = {r.item_name for r in results if r.status == "WARN"}
+
+        # Assert
+        self.assertEqual(detected_legacy, expected_legacy)
+
 
 if __name__ == "__main__":
     unittest.main()
