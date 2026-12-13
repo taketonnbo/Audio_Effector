@@ -1176,8 +1176,19 @@ public sealed class EqualizerViewModelTests
                 _legacyAudioServiceMock.Object);
 
             await sut.InitializationTask;
+            var gainAppliedTcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            sut.Bands[0].PropertyChanged += (_, args) =>
+            {
+                if (args.PropertyName == nameof(BandViewModel.Gain) && Math.Abs(sut.Bands[0].Gain - 2f) < 0.001f)
+                {
+                    gainAppliedTcs.TrySetResult(true);
+                }
+            };
             sut.SelectedPreset = sut.Presets.First(p => p.Name == "ToBeDeleted");
-            await Task.Delay(50);
+            if (Math.Abs(sut.Bands[0].Gain - 2f) >= 0.001f)
+            {
+                await gainAppliedTcs.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            }
             float[] expectedGains = sut.Bands.Select(b => b.Gain).ToArray();
             Assert.True(sut.CanDeleteSelectedPreset);
 

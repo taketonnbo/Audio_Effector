@@ -39,6 +39,33 @@ public sealed class MainViewModelTests
         public void BeginInvoke(Action action) => action();
     }
 
+    private sealed class CurrentDispatcherStub(System.Windows.Threading.Dispatcher dispatcher) : IUiDispatcher
+    {
+        public void Invoke(Action action)
+        {
+            if (dispatcher.CheckAccess())
+            {
+                action();
+            }
+            else if (!dispatcher.HasShutdownStarted && !dispatcher.HasShutdownFinished)
+            {
+                dispatcher.Invoke(action);
+            }
+        }
+
+        public void BeginInvoke(Action action)
+        {
+            if (dispatcher.CheckAccess())
+            {
+                action();
+            }
+            else if (!dispatcher.HasShutdownStarted && !dispatcher.HasShutdownFinished)
+            {
+                dispatcher.BeginInvoke(action);
+            }
+        }
+    }
+
     private sealed class EmptyLyricsProviderStub : ILyricsProvider
     {
         public System.Threading.Tasks.Task<LyricsDocument?> LoadLyricsAsync(
@@ -3766,5 +3793,371 @@ public sealed class MainViewModelTests
         services.AddSingleton<LibraryStatsApplicationService>();
 
         return services.BuildServiceProvider();
+    }
+
+    /// <summary>
+    /// お気に入りリポジトリの読み込みが I/O 例外で失敗した場合、既存トラックのお気に入り表示状態が破壊されず、
+    /// エラートーストが通知されることを検証します
+    /// </summary>
+    [Fact]
+    public async Task RefreshWorkspaceAsync_お気に入り読み込み失敗時_既存お気に入り状態を破壊せずエラートーストが通知されること()
+    {
+        // Arrange
+        string tempDir = Path.Combine(Path.GetTempPath(), $"AudioEffector_RefreshFavErr_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        IServiceProvider? prevProvider = App.ServiceProvider;
+
+        var track = new Track { FilePath = @"C:\Music\fav_keep.mp3", Title = "Keep Favorite" };
+        bool shouldFailFavorites = false;
+
+        var favoriteRepoMock = new Mock<IFavoriteRepository>();
+        favoriteRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+            .Returns(() => shouldFailFavorites
+                ? Task.FromException<IReadOnlyList<FavoriteTrackEntry>>(new IOException("favorites locked"))
+                : Task.FromResult<IReadOnlyList<FavoriteTrackEntry>>([new FavoriteTrackEntry(track.Id, DateTime.UtcNow)]));
+
+        var trackRepoMock = new Mock<ITrackRepository>();
+        trackRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>())).ReturnsAsync([track]);
+
+        var playlistRepoMock = new Mock<IPlaylistRepository>();
+        playlistRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>())).ReturnsAsync(Array.Empty<UserPlaylist>());
+
+        var recentRepoMock = new Mock<IRecentTrackRepository>();
+        recentRepoMock.Setup(r => r.GetRecentAsync(It.IsAny<int?>(), It.IsAny<CancellationToken>())).ReturnsAsync(Array.Empty<RecentTrackEntry>());
+
+        var tagRepoMock = new Mock<ITagRepository>();
+        tagRepoMock.Setup(r => r.GetAllTagAssignmentsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(new Dictionary<TrackId, IReadOnlyList<TagName>>());
+        tagRepoMock.Setup(r => r.GetTagsByTrackIdAsync(It.IsAny<TrackId>(), It.IsAny<CancellationToken>())).ReturnsAsync(Array.Empty<TagName>());
+
+        var statsRepoMock = new Mock<IListeningStatsRepository>();
+        statsRepoMock.Setup(r => r.GetAllTrackStatsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(Array.Empty<TrackListeningStat>());
+        statsRepoMock.Setup(r => r.GetPlayRecordsAsync(It.IsAny<StatsDateRange?>(), It.IsAny<CancellationToken>())).ReturnsAsync(Array.Empty<TrackPlayRecord>());
+
+        var audioServiceMock = new Mock<IAudioService>();
+        audioServiceMock.Setup(a => a.UserQueue).Returns(Array.Empty<Track>());
+        audioServiceMock.Setup(a => a.AlbumQueue).Returns(Array.Empty<Track>());
+
+        var settingsMock = new Mock<ISettingsService>();
+        settingsMock.Setup(s => s.LoadSettingsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(new AppSettings());
+
+        var dataDirMock = new Mock<IDataDirectoryProvider>();
+        dataDirMock.Setup(d => d.DataDirectory).Returns(tempDir);
+        dataDirMock.Setup(d => d.DefaultDataDirectory).Returns(tempDir);
+        dataDirMock.Setup(d => d.GetFilePath(It.IsAny<string>())).Returns<string>(name => Path.Combine(tempDir, name));
+
+        var eventBus = new InMemoryEventBus();
+        var libraryService = new LibraryApplicationService(trackRepoMock.Object, favoriteRepoMock.Object, new TagLibMetadataExtractor(), eventBus);
+        var playlistService = new PlaylistApplicationService(playlistRepoMock.Object, trackRepoMock.Object, eventBus, favoriteRepoMock.Object);
+        var smartTagsService = new SmartTagsApplicationService(tagRepoMock.Object);
+        var lyricsService = new LyricsApplicationService(new EmptyLyricsProviderStub(), eventBus);
+        var audioAppService = AudioApplicationServiceFactory.CreateForAudioService(audioServiceMock.Object, eventBus);
+        using var toastService = new AudioEffector.Tests.Presentation.Helpers.FakeToastService();
+
+        var services = new ServiceCollection();
+        services.AddSingleton<IEventBus>(eventBus);
+        services.AddSingleton<IUiDispatcher>(new ImmediateDispatcherStub());
+        services.AddSingleton(dataDirMock.Object);
+        services.AddSingleton<IToastService>(toastService);
+        services.AddSingleton(settingsMock.Object);
+        services.AddSingleton<IUiSettingsService>(new InMemoryUiSettingsService());
+        services.AddSingleton(audioServiceMock.Object);
+        services.AddSingleton(audioAppService);
+        services.AddSingleton(new Mock<IAudioEngine>().Object);
+        services.AddSingleton(statsRepoMock.Object);
+        services.AddSingleton(recentRepoMock.Object);
+        services.AddSingleton(playlistRepoMock.Object);
+        services.AddSingleton(tagRepoMock.Object);
+        services.AddSingleton(libraryService);
+        services.AddSingleton(playlistService);
+        services.AddSingleton(smartTagsService);
+        services.AddSingleton(lyricsService);
+        services.AddSingleton(new Mock<IAudioTranscodeService>().Object);
+        services.AddSingleton<ListeningStatsApplicationService>();
+        services.AddSingleton<LibraryStatsApplicationService>();
+        services.AddSingleton<PlaylistViewModel>(sp => new PlaylistViewModel(
+            playlistService,
+            libraryService,
+            audioServiceMock.Object,
+            eventBus,
+            new AudioEffector.Tests.Presentation.Helpers.FakeDialogService(),
+            toastService));
+        services.AddSingleton<LibraryViewModel>(sp => new LibraryViewModel(
+            libraryService,
+            audioServiceMock.Object,
+            settingsMock.Object,
+            sp.GetRequiredService<PlaylistViewModel>(),
+            new AudioEffector.Tests.Presentation.Helpers.FakeDialogService(),
+            toastService,
+            uiSettingsService: sp.GetRequiredService<IUiSettingsService>(),
+            audioApplicationService: audioAppService));
+
+        using var provider = services.BuildServiceProvider();
+        App.ServiceProvider = provider;
+        try
+        {
+            using var sut = new MainViewModel(dataDirMock.Object, dataDirectoryMigrationService: null);
+            sut.Library!.Tracks.Add(track);
+            await sut.Library.ReloadFavoritesFromRepositoryAsync();
+            Assert.True(track.IsFavorite);
+
+            shouldFailFavorites = true;
+
+            // Act
+            await sut.RefreshWorkspaceAsync();
+
+            // Assert: 既存のお気に入り状態が破壊されず、エラートーストが通知されること
+            Assert.True(track.IsFavorite);
+            Assert.True(sut.Library.IsTrackFavorite(track));
+            Assert.False(sut.IsRefreshing);
+            Assert.Contains(toastService.Calls, c => c.Type == ToastType.Error);
+            Assert.DoesNotContain(toastService.Calls, c => c.Type == ToastType.Success);
+        }
+        finally
+        {
+            App.ServiceProvider = prevProvider;
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, recursive: true);
+            }
+        }
+    }
+
+    /// <summary>
+    /// 実 WPF の PlaylistSelectorView（PlaylistsListBox.SelectedItem の TwoWay バインディング接続状態）上で
+    /// RefreshWorkspaceAsync を実行した際、外部更新時は検索キーワード維持かつトラック二重読込が発生せず、
+    /// 外部削除時は ViewType.PlaylistTracks から ViewType.Playlists へ確実にフォールバックすることを検証します
+    /// </summary>
+    [Fact]
+    public void RefreshWorkspaceAsync_実PlaylistSelectorView結合時_TwoWayバインディング下で検索語維持と削除済みフォールバックが機能すること()
+    {
+        AudioEffector.Tests.Presentation.Helpers.WpfStaTestHelper.RunInStaThread(() =>
+        {
+            // Arrange
+            string tempDir = Path.Combine(Path.GetTempPath(), $"AudioEffector_RefreshPlaylistView_{Guid.NewGuid():N}");
+            Directory.CreateDirectory(tempDir);
+            IServiceProvider? prevProvider = App.ServiceProvider;
+
+            var track1 = new Track { FilePath = @"C:\Music\pl_view_1.mp3", Title = "Alpha Jazz" };
+            var track2 = new Track { FilePath = @"C:\Music\pl_view_2.mp3", Title = "Beta Rock" };
+            var track3 = new Track { FilePath = @"C:\Music\pl_view_3.mp3", Title = "Gamma Jazz" };
+            var initialPlaylist = new UserPlaylist(PlaylistId.New(), "Drive Mix", [track1.Id, track2.Id]);
+            var updatedPlaylist = new UserPlaylist(initialPlaylist.Id, "Drive Mix v2", [track1.Id, track2.Id, track3.Id]);
+
+            IReadOnlyList<UserPlaylist> currentPlaylists = [initialPlaylist];
+            int trackRepoQueryCount = 0;
+
+            var trackRepoMock = new Mock<ITrackRepository>();
+            trackRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+                .Returns(() =>
+                {
+                    Interlocked.Increment(ref trackRepoQueryCount);
+                    return Task.FromResult<IReadOnlyList<Track>>([track1, track2, track3]);
+                });
+
+            var playlistRepoMock = new Mock<IPlaylistRepository>();
+            playlistRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() => currentPlaylists);
+
+            var favoriteRepoMock = new Mock<IFavoriteRepository>();
+            favoriteRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>())).ReturnsAsync(Array.Empty<FavoriteTrackEntry>());
+            var recentRepoMock = new Mock<IRecentTrackRepository>();
+            recentRepoMock.Setup(r => r.GetRecentAsync(It.IsAny<int?>(), It.IsAny<CancellationToken>())).ReturnsAsync(Array.Empty<RecentTrackEntry>());
+            var tagRepoMock = new Mock<ITagRepository>();
+            tagRepoMock.Setup(r => r.GetAllTagAssignmentsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(new Dictionary<TrackId, IReadOnlyList<TagName>>());
+            tagRepoMock.Setup(r => r.GetTagsByTrackIdAsync(It.IsAny<TrackId>(), It.IsAny<CancellationToken>())).ReturnsAsync(Array.Empty<TagName>());
+            var statsRepoMock = new Mock<IListeningStatsRepository>();
+            statsRepoMock.Setup(r => r.GetAllTrackStatsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(Array.Empty<TrackListeningStat>());
+            statsRepoMock.Setup(r => r.GetPlayRecordsAsync(It.IsAny<StatsDateRange?>(), It.IsAny<CancellationToken>())).ReturnsAsync(Array.Empty<TrackPlayRecord>());
+
+            var audioServiceMock = new Mock<IAudioService>();
+            audioServiceMock.Setup(a => a.UserQueue).Returns(Array.Empty<Track>());
+            audioServiceMock.Setup(a => a.AlbumQueue).Returns(Array.Empty<Track>());
+            var settingsMock = new Mock<ISettingsService>();
+            settingsMock.Setup(s => s.LoadSettingsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(new AppSettings());
+
+            var dataDirMock = new Mock<IDataDirectoryProvider>();
+            dataDirMock.Setup(d => d.DataDirectory).Returns(tempDir);
+            dataDirMock.Setup(d => d.DefaultDataDirectory).Returns(tempDir);
+            dataDirMock.Setup(d => d.GetFilePath(It.IsAny<string>())).Returns<string>(name => Path.Combine(tempDir, name));
+
+            var eventBus = new InMemoryEventBus();
+            var libraryService = new LibraryApplicationService(trackRepoMock.Object, favoriteRepoMock.Object, new TagLibMetadataExtractor(), eventBus);
+            var playlistService = new PlaylistApplicationService(playlistRepoMock.Object, trackRepoMock.Object, eventBus, favoriteRepoMock.Object);
+            var smartTagsService = new SmartTagsApplicationService(tagRepoMock.Object);
+            var lyricsService = new LyricsApplicationService(new EmptyLyricsProviderStub(), eventBus);
+            var audioAppService = AudioApplicationServiceFactory.CreateForAudioService(audioServiceMock.Object, eventBus);
+            using var toastService = new AudioEffector.Tests.Presentation.Helpers.FakeToastService();
+
+            var currentDispatcherStub = new CurrentDispatcherStub(System.Windows.Threading.Dispatcher.CurrentDispatcher);
+            var services = new ServiceCollection();
+            services.AddSingleton<IEventBus>(eventBus);
+            services.AddSingleton<IUiDispatcher>(currentDispatcherStub);
+            services.AddSingleton(dataDirMock.Object);
+            services.AddSingleton<IToastService>(toastService);
+            services.AddSingleton(settingsMock.Object);
+            services.AddSingleton<IUiSettingsService>(new InMemoryUiSettingsService());
+            services.AddSingleton(audioServiceMock.Object);
+            services.AddSingleton(audioAppService);
+            services.AddSingleton(new Mock<IAudioEngine>().Object);
+            services.AddSingleton(statsRepoMock.Object);
+            services.AddSingleton(recentRepoMock.Object);
+            services.AddSingleton(playlistRepoMock.Object);
+            services.AddSingleton(tagRepoMock.Object);
+            services.AddSingleton(libraryService);
+            services.AddSingleton(playlistService);
+            services.AddSingleton(smartTagsService);
+            services.AddSingleton(lyricsService);
+            services.AddSingleton(new Mock<IAudioTranscodeService>().Object);
+            services.AddSingleton<ListeningStatsApplicationService>();
+            services.AddSingleton<LibraryStatsApplicationService>();
+            services.AddSingleton<PlaylistViewModel>(sp => new PlaylistViewModel(
+                playlistService,
+                libraryService,
+                audioServiceMock.Object,
+                eventBus,
+                new AudioEffector.Tests.Presentation.Helpers.FakeDialogService(),
+                toastService,
+                audioAppService,
+                currentDispatcherStub));
+            services.AddSingleton<LibraryViewModel>(sp => new LibraryViewModel(
+                libraryService,
+                audioServiceMock.Object,
+                settingsMock.Object,
+                sp.GetRequiredService<PlaylistViewModel>(),
+                new AudioEffector.Tests.Presentation.Helpers.FakeDialogService(),
+                toastService,
+                uiSettingsService: sp.GetRequiredService<IUiSettingsService>(),
+                audioApplicationService: audioAppService));
+
+            using var converterScope = AudioEffector.Tests.Presentation.Helpers.WpfStaTestHelper.EnsureAppConverterResources();
+            using var provider = services.BuildServiceProvider();
+            App.ServiceProvider = provider;
+
+            System.Windows.Window? hostWindow = null;
+            try
+            {
+                using var sut = new MainViewModel(dataDirMock.Object, dataDirectoryMigrationService: null);
+                var view = new PlaylistSelectorView { DataContext = sut.Playlist };
+                hostWindow = new System.Windows.Window
+                {
+                    Width = 960,
+                    Height = 600,
+                    ShowInTaskbar = false,
+                    WindowStyle = System.Windows.WindowStyle.None,
+                    Left = -20000,
+                    Top = -20000,
+                    Content = view
+                };
+                hostWindow.Resources.MergedDictionaries.Add(AudioEffector.Tests.Presentation.Helpers.WpfStaTestHelper.CreateThemeDictionary("DarkTheme.xaml"));
+                hostWindow.Resources.MergedDictionaries.Add(AudioEffector.Tests.Presentation.Helpers.WpfStaTestHelper.CreateThemeDictionary("CommonControlStyles.xaml"));
+                hostWindow.Show();
+                hostWindow.UpdateLayout();
+
+                AudioEffector.Tests.Presentation.Helpers.WpfStaTestHelper.WaitForTaskWithDispatcherPump(
+                    sut.Playlist!.EnsurePlaylistsLoadedAsync(),
+                    TimeSpan.FromSeconds(5));
+                AudioEffector.Tests.Presentation.Helpers.WpfStaTestHelper.WaitForTaskWithDispatcherPump(
+                    sut.Playlist.SelectPlaylistAsync(sut.Playlist.UserPlaylists[0]),
+                    TimeSpan.FromSeconds(5));
+                sut.Playlist.TrackSearchKeyword = "Jazz";
+                sut.CurrentViewType = ViewType.PlaylistTracks;
+                hostWindow.UpdateLayout();
+                Assert.Single(sut.Playlist.DisplayPlaylistTracks);
+
+                // Act 1: 外部更新（リネーム＋曲追加）後にリフレッシュ → 検索語維持・二重読込なし
+                currentPlaylists = [updatedPlaylist];
+                Interlocked.Exchange(ref trackRepoQueryCount, 0);
+                AudioEffector.Tests.Presentation.Helpers.WpfStaTestHelper.WaitForTaskWithDispatcherPump(
+                    sut.RefreshWorkspaceAsync(),
+                    TimeSpan.FromSeconds(5));
+                AudioEffector.Tests.Presentation.Helpers.WpfStaTestHelper.FlushDispatcher();
+                hostWindow.UpdateLayout();
+
+                // Assert 1
+                Assert.Equal("Drive Mix v2", sut.Playlist.CurrentPlaylistName);
+                Assert.Equal("Jazz", sut.Playlist.TrackSearchKeyword);
+                Assert.Equal(2, sut.Playlist.DisplayPlaylistTracks.Count);
+                Assert.Equal(ViewType.PlaylistTracks, sut.CurrentViewType);
+                // サムネイル構築 1 回 + 選択プレイリスト楽曲読込 1 回の最大 2 回以内（TwoWay 暴発による追加読込がないこと）
+                Assert.True(Volatile.Read(ref trackRepoQueryCount) <= 2, $"トラックリポジトリ読込回数が多すぎます: {trackRepoQueryCount}");
+
+                // Act 2: 外部削除後にリフレッシュ → TwoWay バインディング経由でも ViewType.Playlists へフォールバックすること
+                currentPlaylists = [];
+                AudioEffector.Tests.Presentation.Helpers.WpfStaTestHelper.WaitForTaskWithDispatcherPump(
+                    sut.RefreshWorkspaceAsync(),
+                    TimeSpan.FromSeconds(5));
+                AudioEffector.Tests.Presentation.Helpers.WpfStaTestHelper.FlushDispatcher();
+                hostWindow.UpdateLayout();
+
+                // Assert 2
+                Assert.Null(sut.Playlist.SelectedPlaylist);
+                Assert.Empty(sut.Playlist.UserPlaylists);
+                Assert.Equal(ViewType.Playlists, sut.CurrentViewType);
+            }
+            finally
+            {
+                hostWindow?.Close();
+                App.ServiceProvider = prevProvider;
+                if (Directory.Exists(tempDir))
+                {
+                    Directory.Delete(tempDir, recursive: true);
+                }
+            }
+        });
+    }
+
+    /// <summary>
+    /// 非 DI フォールバック経路（App.ServiceProvider が未登録で一時 DataDirectoryProvider のみを注入）においても
+    /// RefreshWorkspaceAsync が例外なく完走し完了トーストが通知されることを検証します
+    /// </summary>
+    [Fact]
+    public async Task RefreshWorkspaceAsync_非DIフォールバック経路_一時データディレクトリ隔離下で例外なく完走すること()
+    {
+        // Arrange
+        string tempDir = Path.Combine(Path.GetTempPath(), $"AudioEffector_RefreshNonDi_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        IServiceProvider? prevProvider = App.ServiceProvider;
+
+        var dataDirMock = new Mock<IDataDirectoryProvider>();
+        dataDirMock.Setup(d => d.DataDirectory).Returns(tempDir);
+        dataDirMock.Setup(d => d.DefaultDataDirectory).Returns(tempDir);
+        dataDirMock.Setup(d => d.GetFilePath(It.IsAny<string>())).Returns<string>(name => Path.Combine(tempDir, name));
+
+        // 最小限の基盤スタブのみを登録（Playlist/Library/Equalizer/Toast 等は非 DI フォールバック生成させる）
+        var audioServiceMock = new Mock<IAudioService>();
+        audioServiceMock.Setup(a => a.UserQueue).Returns(Array.Empty<Track>());
+        audioServiceMock.Setup(a => a.AlbumQueue).Returns(Array.Empty<Track>());
+        var settingsMock = new Mock<ISettingsService>();
+        settingsMock.Setup(s => s.LoadSettingsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(new AppSettings());
+
+        var services = new ServiceCollection();
+        services.AddSingleton<IUiDispatcher>(new ImmediateDispatcherStub());
+        services.AddSingleton(dataDirMock.Object);
+        services.AddSingleton(settingsMock.Object);
+        services.AddSingleton<IUiSettingsService>(new InMemoryUiSettingsService());
+        services.AddSingleton(audioServiceMock.Object);
+        services.AddSingleton(new Mock<IAudioEngine>().Object);
+
+        using var provider = services.BuildServiceProvider();
+        App.ServiceProvider = provider;
+        try
+        {
+            using var sut = new MainViewModel(dataDirMock.Object, dataDirectoryMigrationService: null);
+
+            // Act
+            await sut.RefreshWorkspaceAsync();
+
+            // Assert
+            Assert.False(sut.IsRefreshing);
+            Assert.True(sut.RefreshWorkspaceCommand.CanExecute(null));
+            Assert.Contains(sut.ToastNotifications, n => n.Type == ToastType.Success && n.Message.Contains("最新の状態に更新"));
+        }
+        finally
+        {
+            App.ServiceProvider = prevProvider;
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, recursive: true);
+            }
+        }
     }
 }

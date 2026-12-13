@@ -895,6 +895,161 @@ public sealed class MainWindowTests
         });
     }
 
+    /// <summary>
+    /// ユーザーが F5 キーをカスタム再生ショートカットへ割り当てている場合、
+    /// カスタムショートカットが優先発火して手動画面リフレッシュが横取りしないこと、
+    /// および未割り当て時のみ F5 で手動画面リフレッシュが発火することを検証します
+    /// </summary>
+    [Fact]
+    public void HandleShortcutOrWorkspaceRefreshKeyInput_F5をカスタムショートカットに割り当て済みの場合_カスタム割り当てが優先され未割り当て時のみリフレッシュが発火すること()
+    {
+        WpfStaTestHelper.RunInStaThread(() =>
+        {
+            // Arrange
+            string tempDir = Path.Combine(Path.GetTempPath(), $"AudioEffector_MainWindowF5Custom_{Guid.NewGuid():N}");
+            Directory.CreateDirectory(tempDir);
+            IServiceProvider? previousProvider = App.ServiceProvider;
+            var settingsMock = new Mock<ISettingsService>();
+            settingsMock.Setup(s => s.LoadSettingsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(new AppSettings());
+            var uiSettingsMock = new Mock<IUiSettingsService>();
+            uiSettingsMock.Setup(s => s.LoadSettings()).Returns(new UiSettings());
+
+            int playlistReloadCount = 0;
+            var playlistRepoMock = new Mock<IPlaylistRepository>();
+            playlistRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+                .Returns(() =>
+                {
+                    Interlocked.Increment(ref playlistReloadCount);
+                    return Task.FromResult<IReadOnlyList<UserPlaylist>>(Array.Empty<UserPlaylist>());
+                });
+
+            var tagRepoMock = new Mock<ITagRepository>();
+            tagRepoMock.Setup(r => r.GetAllTagAssignmentsAsync(It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new System.Collections.Generic.Dictionary<TrackId, System.Collections.Generic.IReadOnlyList<TagName>>());
+            tagRepoMock.Setup(r => r.GetTagsByTrackIdAsync(It.IsAny<TrackId>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(Array.Empty<TagName>());
+
+            using var toastService = new FakeToastService();
+            var dataDirMock = new Mock<IDataDirectoryProvider>();
+            dataDirMock.Setup(d => d.DataDirectory).Returns(tempDir);
+            dataDirMock.Setup(d => d.DefaultDataDirectory).Returns(tempDir);
+            dataDirMock.Setup(d => d.GetFilePath(It.IsAny<string>())).Returns<string>(name => Path.Combine(tempDir, name));
+
+            var audioServiceMock = new Mock<IAudioService>();
+            audioServiceMock.Setup(a => a.UserQueue).Returns(Array.Empty<Track>());
+            audioServiceMock.Setup(a => a.AlbumQueue).Returns(Array.Empty<Track>());
+
+            var trackRepoMock = new Mock<ITrackRepository>();
+            trackRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>())).ReturnsAsync(Array.Empty<Track>());
+            var favoriteRepoMock = new Mock<IFavoriteRepository>();
+            favoriteRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>())).ReturnsAsync(Array.Empty<FavoriteTrackEntry>());
+            var recentRepoMock = new Mock<IRecentTrackRepository>();
+            recentRepoMock.Setup(r => r.GetRecentAsync(It.IsAny<int?>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(Array.Empty<RecentTrackEntry>());
+            var statsRepoMock = new Mock<IListeningStatsRepository>();
+            statsRepoMock.Setup(r => r.GetAllTrackStatsAsync(It.IsAny<CancellationToken>()))
+                .ReturnsAsync(Array.Empty<TrackListeningStat>());
+            statsRepoMock.Setup(r => r.GetPlayRecordsAsync(It.IsAny<StatsDateRange?>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(Array.Empty<TrackPlayRecord>());
+            var lyricsProviderMock = new Mock<ILyricsProvider>();
+            var eventBus = new InMemoryEventBus();
+            var libraryService = new LibraryApplicationService(trackRepoMock.Object, favoriteRepoMock.Object, new TagLibMetadataExtractor(), eventBus);
+            var lyricsService = new LyricsApplicationService(lyricsProviderMock.Object, eventBus);
+            var playlistService = new PlaylistApplicationService(playlistRepoMock.Object, trackRepoMock.Object, eventBus, favoriteRepoMock.Object);
+            var smartTagsService = new SmartTagsApplicationService(tagRepoMock.Object);
+            var audioAppService = AudioApplicationServiceFactory.CreateForAudioService(audioServiceMock.Object, eventBus);
+            using var playlistViewModel = new PlaylistViewModel(playlistService, libraryService, audioServiceMock.Object, eventBus, new FakeDialogService(), toastService);
+            var uiDispatcherMock = new Mock<IUiDispatcher>();
+            uiDispatcherMock.Setup(d => d.Invoke(It.IsAny<Action>())).Callback<Action>(a => a());
+            uiDispatcherMock.Setup(d => d.BeginInvoke(It.IsAny<Action>())).Callback<Action>(a => a());
+
+            var services = new ServiceCollection();
+            services.AddSingleton<IEventBus>(eventBus);
+            services.AddSingleton(uiDispatcherMock.Object);
+            services.AddSingleton(dataDirMock.Object);
+            services.AddSingleton<IToastService>(toastService);
+            services.AddSingleton(settingsMock.Object);
+            services.AddSingleton(uiSettingsMock.Object);
+            services.AddSingleton(audioServiceMock.Object);
+            services.AddSingleton(audioAppService);
+            services.AddSingleton(new Mock<IAudioEngine>().Object);
+            services.AddSingleton(statsRepoMock.Object);
+            services.AddSingleton(recentRepoMock.Object);
+            services.AddSingleton(playlistRepoMock.Object);
+            services.AddSingleton(tagRepoMock.Object);
+            services.AddSingleton(playlistService);
+            services.AddSingleton(playlistViewModel);
+            services.AddSingleton(smartTagsService);
+            services.AddSingleton(new Mock<IAudioTranscodeService>().Object);
+            services.AddSingleton(libraryService);
+            services.AddSingleton(lyricsService);
+            services.AddSingleton<ListeningStatsApplicationService>();
+            services.AddSingleton<PlayerControlViewModel>();
+
+            using var provider = services.BuildServiceProvider();
+            try
+            {
+                App.ServiceProvider = provider;
+                using var sut = new MainViewModel();
+                WpfStaTestHelper.WaitForTaskWithDispatcherPump(
+                    sut.Playlist!.EnsurePlaylistsLoadedAsync(),
+                    TimeSpan.FromSeconds(5));
+                Interlocked.Exchange(ref playlistReloadCount, 0);
+
+                int customPlayPauseCount = 0;
+                var customTarget = new Mock<IShortcutCommandTarget>();
+                customTarget.Setup(t => t.TogglePlayPauseCommand).Returns(new RelayCommand(_ => customPlayPauseCount++));
+
+                var shortcutHandler = new WindowShortcutHandler();
+                shortcutHandler.UpdateSettings(new UiSettings
+                {
+                    PlayPauseShortcut = ShortcutKeyHelper.CreateConfig(Key.F5, ModifierKeys.None)
+                });
+
+                // Act 1: F5 がカスタムショートカットに割り当てられている場合はカスタム側が優先発火する
+                bool handledByCustom = MainWindow.HandleShortcutOrWorkspaceRefreshKeyInput(
+                    shortcutHandler,
+                    Key.F5,
+                    ModifierKeys.None,
+                    sut,
+                    customTarget.Object,
+                    focusedElement: null);
+
+                // Assert 1
+                Assert.True(handledByCustom);
+                Assert.Equal(1, customPlayPauseCount);
+                Assert.Equal(0, Volatile.Read(ref playlistReloadCount));
+                Assert.Empty(toastService.Calls);
+
+                // Act 2: カスタム割り当てを解除した後は F5 で手動画面リフレッシュが発火する
+                shortcutHandler.UpdateSettings(new UiSettings { PlayPauseShortcut = new ShortcutKeyConfig() });
+                bool handledByRefresh = MainWindow.HandleShortcutOrWorkspaceRefreshKeyInput(
+                    shortcutHandler,
+                    Key.F5,
+                    ModifierKeys.None,
+                    sut,
+                    customTarget.Object,
+                    focusedElement: null);
+                WpfStaTestHelper.WaitUntilWithDispatcherPump(
+                    () => !sut.IsRefreshing && toastService.Calls.Count >= 1,
+                    TimeSpan.FromSeconds(5));
+
+                // Assert 2
+                Assert.True(handledByRefresh);
+                Assert.Equal(1, customPlayPauseCount);
+                Assert.Equal(1, Volatile.Read(ref playlistReloadCount));
+            }
+            finally
+            {
+                App.ServiceProvider = previousProvider;
+                if (Directory.Exists(tempDir))
+                {
+                    Directory.Delete(tempDir, recursive: true);
+                }
+            }
+        });
+    }
+
     private static ServiceProvider CreateMinimalZenModeTestServiceProvider(
         ISettingsService settingsService,
         IUiSettingsService? uiSettingsService = null)
