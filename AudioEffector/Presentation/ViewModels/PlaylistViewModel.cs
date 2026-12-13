@@ -690,6 +690,64 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
     }
 
     /// <summary>
+    /// 外部更新（MCP サーバからの IPC 通知等）を受けて永続化リポジトリからプレイリスト一覧および選択中プレイリスト詳細を非同期で最新化します。
+    /// 現在の左ペイン検索・ソート条件および右ペイン楽曲検索キーワードを維持し、選択中プレイリストが削除されていた場合は安全に選択解除します。
+    /// </summary>
+    /// <param name="cancellationToken">キャンセレーショントークン</param>
+    /// <returns>再同期完了タスク</returns>
+    public async Task SyncPlaylistsFromRepositoryAsync(CancellationToken cancellationToken = default)
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+
+        PlaylistId? selectedPlaylistIdBeforeReload = null;
+        RunOnUiThread(() =>
+        {
+            selectedPlaylistIdBeforeReload = _selectedPlaylist?.Id;
+        });
+
+        await ReloadPlaylistsFromRepositoryAsync(cancellationToken).ConfigureAwait(false);
+        if (_disposed || HasLoadError || cancellationToken.IsCancellationRequested)
+        {
+            return;
+        }
+
+        Task? selectionSyncTask = null;
+        RunOnUiThread(() =>
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            PlaylistId? targetPlaylistId = selectedPlaylistIdBeforeReload ?? _selectedPlaylist?.Id;
+            if (!targetPlaylistId.HasValue)
+            {
+                return;
+            }
+
+            UserPlaylist? matched = UserPlaylists.FirstOrDefault(p => p.Id == targetPlaylistId.Value);
+            if (matched != null)
+            {
+                selectionSyncTask = ReloadSelectedPlaylistPreservingSearchAsync(matched);
+            }
+            else
+            {
+                selectionSyncTask = SelectPlaylistAsync(null);
+            }
+        });
+
+        if (selectionSyncTask != null)
+        {
+            await selectionSyncTask.ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
     /// 永続化済みプレイリストを読み込みます。
     /// 読み込みに失敗した場合は空データと区別してエラー状態を記録し、表示中の一覧を破壊しません。
     /// </summary>
