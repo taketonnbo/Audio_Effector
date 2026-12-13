@@ -17,9 +17,11 @@
 | 属性名 | 型 | 意味・不変制約 |
 | :--- | :--- | :--- |
 | **Id** / **Path** | `DevicePath` | 機器上のアルバムフォルダパスを表す識別子（`Path` は基底 `Entity<DevicePath>.Id` へ委譲）。大文字・小文字非区別で実型一致＋`Id` による同一性判定を行う（`[CN-DOM-INV-001]`）。 |
+| **FolderPaths** | `IReadOnlyList<DevicePath>` | アルバムに紐づく機器上の全フォルダパス一覧（読み取り専用）。初期生成時に `Path` を保持し、`Various Artists` 統合時は複数アーティスト配下の同名アルバムフォルダ群を重複排除して保持する。 |
 | **Title** | `string` | アルバムタイトル。空・空白時は `"Unknown Album"` へ補完し、前後空白をトリムする。 |
 | **Artist** | `string` | アルバムアーティスト名。空・空白時は `"Unknown Artist"` へ補完し、前後空白をトリムする。 |
 | **Tracks** | `IReadOnlyList<DeviceTrack>` | 収録デバイストラック一覧（読み取り専用）。同一 `DevicePath`（大文字・小文字非区別）のトラック重複保持を禁止する（先勝ち、`[CN-DOM-INV-006]`）。 |
+| **AreTracksLoaded** | `bool` | 収録楽曲がデバイスから読み込み済みかどうかを示す状態フラグ（遅延読み込み初期生成時は `false`、`MarkTracksLoaded` / `ReplaceTracks` 実行後に `true`）。 |
 
 ### 2.2 `DeviceTrack` エンティティ属性
 
@@ -47,7 +49,9 @@
 | アクション名 | 動詞 | 状態変化・結果 |
 | :--- | :--- | :--- |
 | **アーティスト名更新（`DeviceAlbum.UpdateArtist`）** | Update Artist | 複数フォルダ統合時などに `Artist` を更新する（空・空白時は `"Unknown Artist"` へ補完、前後空白トリム）。 |
+| **関連フォルダパス追加（`DeviceAlbum.AddFolderPath`）** | Add Folder Path | 空の `DevicePath` を拒否（`ArgumentException`）し、未登録のフォルダパスのみ `FolderPaths` 末尾へ追加する。 |
+| **楽曲読み込み完了マーク（`DeviceAlbum.MarkTracksLoaded`）** | Mark Tracks Loaded | `AreTracksLoaded` を `true` に設定する（空フォルダ展開時の 0 曲確定を含む）。 |
 | **デバイストラック追加（`DeviceAlbum.AddTrack` / `AddTracks`）** | Add Track | `null` を拒否し、同一 `DevicePath` のトラックが未収録の場合のみ `Tracks` 末尾へ追加する（`[CN-DOM-INV-006]`）。 |
 | **デバイストラック除外（`DeviceAlbum.RemoveTrack`）** | Remove Track | 指定 `DeviceTrack` を `Tracks` から除外し、成否を返す（`null` 禁止）。 |
-| **デバイストラック一括置換（`DeviceAlbum.ReplaceTracks`）** | Replace Tracks | `Tracks` を指定一覧で順序付き置換する。`null` 要素を拒否し、同一 `DevicePath` の重複は先勝ちで除外する（`[CN-DOM-INV-006]`）。 |
+| **デバイストラック一括置換（`DeviceAlbum.ReplaceTracks`）** | Replace Tracks | `Tracks` を指定一覧で順序付き置換し `AreTracksLoaded = true` とする。`null` 要素を拒否し、同一 `DevicePath` の重複は先勝ちで除外する（`[CN-DOM-INV-006]`）。 |
 | **デバイスパス生成（`DevicePath.Create` / `TryCreate` / `FromNullable`）** | Create Path | 文字列を前後空白トリムして `DevicePath` を生成する（`Create` は空・空白を `ArgumentException` で拒否、`TryCreate` は `null`、`FromNullable` は `Empty` を返す）。 |
