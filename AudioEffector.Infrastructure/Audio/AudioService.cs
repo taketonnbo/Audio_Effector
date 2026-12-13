@@ -2301,7 +2301,7 @@ public class AudioService : IAudioService
                 if (_outputDevice.PlaybackState == NAudio.Wave.PlaybackState.Playing)
                 {
                     _outputDevice.Pause();
-                    pausedNow = true;
+                    pausedNow = _outputDevice.PlaybackState == NAudio.Wave.PlaybackState.Paused;
                 }
                 else if (_outputDevice.PlaybackState == NAudio.Wave.PlaybackState.Paused)
                 {
@@ -2904,6 +2904,10 @@ public class AudioService : IAudioService
             if (_wasPlayingBeforeSeek)
             {
                 _outputDevice?.Pause();
+                if (_outputDevice?.PlaybackState != NAudio.Wave.PlaybackState.Paused)
+                {
+                    _wasPlayingBeforeSeek = false;
+                }
             }
         }
     }

@@ -20,6 +20,8 @@ public sealed class WasapiExclusiveWavePlayer : IWavePlayer
     private readonly IWavePlayer _innerPlayer;
     private PlaybackState _logicalState;
     private bool _suppressPauseStop;
+    private bool _isPauseStopping;
+    private StoppedEventArgs? _deferredPauseExceptionArgs;
     private bool _disposed;
 
     /// <summary>
@@ -117,7 +119,6 @@ public sealed class WasapiExclusiveWavePlayer : IWavePlayer
                 }
 
                 _logicalState = PlaybackState.Playing;
-                _suppressPauseStop = false;
             }
 
             try
@@ -138,6 +139,16 @@ public sealed class WasapiExclusiveWavePlayer : IWavePlayer
 
                 throw;
             }
+            finally
+            {
+                lock (_stateLock)
+                {
+                    if (!_disposed)
+                    {
+                        _suppressPauseStop = false;
+                    }
+                }
+            }
         }
     }
 
@@ -146,35 +157,67 @@ public sealed class WasapiExclusiveWavePlayer : IWavePlayer
     /// </summary>
     public void Pause()
     {
-        lock (_operationLock)
+        StoppedEventArgs? deferredExceptionArgs = null;
+
+        try
         {
-            lock (_stateLock)
-            {
-                if (_disposed || _logicalState != PlaybackState.Playing)
-                {
-                    return;
-                }
-
-                _logicalState = PlaybackState.Paused;
-                _suppressPauseStop = true;
-            }
-
-            try
-            {
-                _innerPlayer.Stop();
-            }
-            catch
+            lock (_operationLock)
             {
                 lock (_stateLock)
                 {
-                    if (!_disposed)
+                    if (_disposed || _logicalState != PlaybackState.Playing)
                     {
-                        _suppressPauseStop = false;
-                        _logicalState = PlaybackState.Stopped;
+                        return;
                     }
+
+                    _logicalState = PlaybackState.Paused;
+                    _suppressPauseStop = true;
+                    _isPauseStopping = true;
+                    _deferredPauseExceptionArgs = null;
                 }
 
-                throw;
+                try
+                {
+                    _innerPlayer.Stop();
+                }
+                catch
+                {
+                    lock (_stateLock)
+                    {
+                        if (!_disposed)
+                        {
+                            _suppressPauseStop = false;
+                            _logicalState = PlaybackState.Stopped;
+                        }
+                    }
+
+                    throw;
+                }
+                finally
+                {
+                    lock (_stateLock)
+                    {
+                        _isPauseStopping = false;
+                        deferredExceptionArgs = _disposed ? null : _deferredPauseExceptionArgs;
+                        _deferredPauseExceptionArgs = null;
+                    }
+                }
+            }
+        }
+        finally
+        {
+            if (deferredExceptionArgs != null)
+            {
+                bool isDisposed;
+                lock (_stateLock)
+                {
+                    isDisposed = _disposed;
+                }
+
+                if (!isDisposed)
+                {
+                    PlaybackStopped?.Invoke(this, deferredExceptionArgs);
+                }
             }
         }
     }
@@ -218,6 +261,8 @@ public sealed class WasapiExclusiveWavePlayer : IWavePlayer
                     wasPlaying = _logicalState == PlaybackState.Playing;
                     _disposed = true;
                     _suppressPauseStop = false;
+                    _isPauseStopping = false;
+                    _deferredPauseExceptionArgs = null;
                     _logicalState = PlaybackState.Stopped;
                     shouldDispose = true;
                 }
@@ -261,7 +306,17 @@ public sealed class WasapiExclusiveWavePlayer : IWavePlayer
             {
                 _suppressPauseStop = false;
                 _logicalState = PlaybackState.Stopped;
-                shouldForward = true;
+                if (_isPauseStopping)
+                {
+                    // Pause() の内部 Stop()（playThread.Join()）待機中は playThread 上で外部通知を行わず退避し、
+                    // 呼び出し側ロック（AudioService._lock 等）との循環待ちデッドロックを防止する
+                    _deferredPauseExceptionArgs = e;
+                    shouldForward = false;
+                }
+                else
+                {
+                    shouldForward = true;
+                }
             }
             else if (_suppressPauseStop)
             {
