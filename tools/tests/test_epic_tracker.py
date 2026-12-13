@@ -218,6 +218,172 @@ class EpicTrackerParserTests(unittest.TestCase):
         self.assertTrue(next_info["primary_action"]["parallel"])
         self.assertIn("並列スロット上限 0/2 により最大 2 件を提案", next_info["primary_action"]["summary"])
 
+    def test_更新対象の仕様書や期待される動作や関連Issueのチェックリストに含まれる別Issue番号を誤抽出しない(self) -> None:
+        # Arrange: Epic #835 形式（仕様書チェックリスト等に別 Issue 番号が混在）
+        body = """
+### 2. サブ Issue 一覧 (Sub-Issues)
+
+| 順序 | 対象領域 | 状態 | Issue | 内容・対象機能 | 依存 |
+| :---: | :---: | :---: | :--- | :--- | :--- |
+| 1 | 再生経路統一 | 完了 | #836 | 再生・キュー操作集約 | なし |
+| 1 | API整理 | 未着手 | #837 | 重複 API 整理 | なし |
+| 2 | 検証基盤強化 | 未着手 | #840 | ユースケース対応チェック | #836, #837 |
+
+#### 進捗チェックリスト
+- [x] #836 再生・キュー操作集約
+- [ ] #837 重複 API 整理
+- [ ] #840 ユースケース対応チェック
+- [ ] #841 テーブル未掲載の追加タスク (depends: #840)
+
+### 3. 期待される動作 (Expected Behavior)
+- [x] #837 の動作が正常であること
+- [ ] 参照 #851 の基準を満たすこと
+
+### 4. 更新対象の仕様書 (Target Specs)
+- [x] `設計/詳細設計/再生キュー.md`（#837）
+- [ ] `設計/ユースケース/index.md`（移管先 `#852` で対応）
+
+#### 補足仕様書
+- [ ] #853 サブセクション配下の仕様書参照
+
+### 5. 関連Issue (Related Issues)
+- [ ] #854 関連 Epic
+
+| 関連 Issue | 概要 |
+| :--- | :--- |
+| #856 | 関連テーブル内 Issue |
+
+### 6. 追加残タスク
+- [ ] **[#842](https://github.com/owner/repo/issues/842)** 強調リンク子タスク (depends: #841)
+- [ ] [order: 6] #843 先頭orderタグ付き子タスク (依存: なし)
+- [ ] `設計/機能仕様/foo.md`（`#855` 参照）
+- [ ] PR #857 がマージ済みであること
+"""
+        # Act
+        specs, warnings = epic_tracker.parse_epic_body(body, epic_number=835)
+        by_num = {s.number: s for s in specs}
+
+        # Assert
+        self.assertEqual(warnings, [])
+        self.assertEqual([s.number for s in specs], [836, 837, 840, 841, 842, 843])
+        for excluded in (851, 852, 853, 854, 855, 856, 857):
+            self.assertNotIn(excluded, by_num)
+        self.assertTrue(by_num[836].checked_in_epic)
+        # 期待される動作・更新対象の仕様書側の [x] で既存子 Issue のチェック状態が汚染されないこと
+        self.assertFalse(by_num[837].checked_in_epic)
+        self.assertEqual(by_num[841].depends_on, [840])
+        self.assertEqual(by_num[842].depends_on, [841])
+        self.assertEqual(by_num[842].title_hint, "強調リンク子タスク")
+        self.assertEqual(by_num[843].order, 6)
+        self.assertEqual(by_num[843].depends_on, [])
+
+    def test_依存列の括弧内並列メモからIssue番号を誤抽出せずexplicit_no_dependsと並列実行候補を正しく解決する(self) -> None:
+        # Arrange: Epic #863 形式（依存列セルに全角・半角括弧の並列可メモを含む）
+        body = """
+### 2. サブ Issue 一覧 (Sub-Issues)
+
+| 順序 | 対象領域 | 状態 | Issue | 内容・対象機能 | 依存 | PR |
+| :---: | :---: | :---: | :--- | :--- | :--- | :--- |
+| 1 | イベント層分離 | 未着手 | #864 | Domain.Events の移設 | なし | - |
+| 2 | ポート分離 | 未着手 | #865 | DTO・ポート責務整理 | なし（#864 と並列可） | - |
+| 3 | Enum 集約 | 未着手 | #866 | Enum 集約 | #864, #865 | - |
+| 4 | Entity 基盤 | 未着手 | #867 | Entity 基底クラス導入 | #866 | - |
+| 5 | VO 整理 | 未着手 | #868 | ValueObjects 整理 | #866, #867 | - |
+| 6 | タグ VO 化 | 未着手 | #869 | TagName 導入 | #867, #868 | - |
+| 7 | 統計集約整理 | 未着手 | #870 | リスニング統計整理 | #867, #868（#869 と並列可） | - |
+| 8 | 半角括弧並列 | 未着手 | #871 | 半角括弧並列メモ検証 | #867, #868 (#869 と並行可) | - |
+| 9 | 半角依存なし | 未着手 | #872 | 半角括弧依存なし検証 | なし (#864 と並列可) | - |
+| 10 | 入れ子括弧 | 未着手 | #873 | 入れ子括弧メモ検証 | 特になし（#864（前段）参考） | - |
+"""
+        # Act
+        specs, warnings = epic_tracker.parse_epic_body(body, epic_number=863)
+        by_num = {s.number: s for s in specs}
+
+        # Assert: パース結果（括弧内の並列メモ Issue 番号が混入しないこと）
+        self.assertEqual(warnings, [])
+        self.assertEqual(by_num[864].depends_on, [])
+        self.assertTrue(by_num[864].explicit_no_depends)
+        self.assertEqual(by_num[865].depends_on, [])
+        self.assertTrue(by_num[865].explicit_no_depends)
+        self.assertEqual(by_num[872].depends_on, [])
+        self.assertTrue(by_num[872].explicit_no_depends)
+        self.assertEqual(by_num[873].depends_on, [])
+        self.assertTrue(by_num[873].explicit_no_depends)
+        self.assertEqual(by_num[866].depends_on, [864, 865])
+        self.assertEqual(by_num[869].depends_on, [867, 868])
+        self.assertEqual(by_num[870].depends_on, [867, 868])
+        self.assertEqual(by_num[871].depends_on, [867, 868])
+
+        # Act 2: 初期状態では #864, #865, #872 が最大 3 並列で着手提案されること
+        live_initial = {
+            n: {"number": n, "title": f"T{n}", "state": "OPEN", "url": "", "labels": []}
+            for n in range(864, 874)
+        }
+        classified_initial = epic_tracker.classify_child_statuses(
+            specs=specs,
+            live_issues=live_initial,
+            prs_by_issue={n: [] for n in range(864, 874)},
+            unresolved_threads_by_pr={},
+            local_branch_issues=set(),
+            blocked_overrides={},
+        )
+        next_initial = epic_tracker.compute_next_actions(classified_initial, epic_number=863, max_parallel=3)
+        self.assertEqual(next_initial["primary_action"]["action"], "start_issue")
+        self.assertEqual(next_initial["primary_action"]["issues"], [864, 865, 872])
+        self.assertTrue(next_initial["primary_action"]["parallel"])
+
+        # Act 3: #864〜#868 および #872, #873 完了後は #869, #870, #871 が並列着手候補になること
+        merged_nums = {864, 865, 866, 867, 868, 872, 873}
+        live_mid = {
+            n: {"number": n, "title": f"T{n}", "state": "CLOSED" if n in merged_nums else "OPEN", "url": "", "labels": []}
+            for n in range(864, 874)
+        }
+        classified_mid = epic_tracker.classify_child_statuses(
+            specs=specs,
+            live_issues=live_mid,
+            prs_by_issue={n: [] for n in range(864, 874)},
+            unresolved_threads_by_pr={},
+            local_branch_issues=set(),
+            blocked_overrides={},
+        )
+        next_mid = epic_tracker.compute_next_actions(classified_mid, epic_number=863, max_parallel=3)
+        self.assertEqual(next_mid["primary_action"]["action"], "start_issue")
+        self.assertEqual(next_mid["primary_action"]["issues"], [869, 870, 871])
+        self.assertTrue(next_mid["primary_action"]["parallel"])
+
+    def test_依存列の明示depends括弧記法との互換性を維持しつつ補足括弧を除外する(self) -> None:
+        # Arrange
+        body = """
+| 順序 | 子 Issue | 依存 | 内容 |
+| :---: | :--- | :--- | :--- |
+| 1 | #901 | - | 基盤 |
+| 2 | #902 | (depends on #901) | 括弧内 depends on 互換 |
+| 3 | #903 | depends: #901, #902（#904 と並列可） | depends + 全角並列メモ |
+| 4 | #904 | （依存: #901） | 全角括弧内 依存指定 |
+| 5 | #905 | #901（基盤）, #902（処理）（#906 と並列可） | 要素ごと括弧注記付き |
+| 6 | #906 | （#901 と並列可） | 括弧内並列メモのみ |
+| 7 | #907 | （依存: なし） | 全角括弧内 依存なし |
+| 8 | #908 | （要調整） | 非依存メモのみは暗黙依存を維持 |
+"""
+        # Act
+        specs, warnings = epic_tracker.parse_epic_body(body, epic_number=900)
+        by_num = {s.number: s for s in specs}
+
+        # Assert
+        self.assertEqual(warnings, [])
+        self.assertEqual(by_num[901].depends_on, [])
+        self.assertEqual(by_num[902].depends_on, [901])
+        self.assertEqual(by_num[903].depends_on, [901, 902])
+        self.assertEqual(by_num[904].depends_on, [901])
+        self.assertEqual(by_num[905].depends_on, [901, 902])
+        self.assertEqual(by_num[906].depends_on, [])
+        self.assertTrue(by_num[906].explicit_no_depends)
+        self.assertEqual(by_num[907].depends_on, [])
+        self.assertTrue(by_num[907].explicit_no_depends)
+        # （要調整）は explicit_no_depends にならず前段順序 7 の暗黙依存を維持する
+        self.assertFalse(by_num[908].explicit_no_depends)
+        self.assertEqual(by_num[908].depends_on, [907])
+
 
 class EpicTrackerPrAndApiTests(unittest.TestCase):
     """PR 紐付け・GraphQL 変数バインド・API エラーハンドリングのテスト。"""
