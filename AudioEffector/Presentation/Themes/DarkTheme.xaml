@@ -71,6 +71,11 @@
     <Color x:Key="SurfacePanelColor">#CC141820</Color>
     <Color x:Key="SurfacePanelBorderColor">#24FFFFFF</Color>
 
+    <!-- State Overlay Colors (Translucent State Layers) -->
+    <Color x:Key="StateHoverOverlayColor">#18FFFFFF</Color>
+    <Color x:Key="StateSelectedOverlayColor">#26FFFFFF</Color>
+    <Color x:Key="StatePressedOverlayColor">#0FFFFFFF</Color>
+
     <!-- Brushes -->
     <SolidColorBrush x:Key="WindowBackgroundBrush" Color="{StaticResource WindowBackgroundColor}"/>
     <SolidColorBrush x:Key="PanelBackgroundBrush" Color="{StaticResource PanelBackgroundColor}"/>
@@ -139,6 +144,11 @@
     <SolidColorBrush x:Key="SurfaceCardBorderBrush" Color="{StaticResource SurfaceCardBorderColor}"/>
     <SolidColorBrush x:Key="SurfacePanelBrush" Color="{StaticResource SurfacePanelColor}"/>
     <SolidColorBrush x:Key="SurfacePanelBorderBrush" Color="{StaticResource SurfacePanelBorderColor}"/>
+
+    <!-- State Overlay Brushes (Translucent State Layers) -->
+    <SolidColorBrush x:Key="StateHoverOverlayBrush" Color="{StaticResource StateHoverOverlayColor}"/>
+    <SolidColorBrush x:Key="StateSelectedOverlayBrush" Color="{StaticResource StateSelectedOverlayColor}"/>
+    <SolidColorBrush x:Key="StatePressedOverlayBrush" Color="{StaticResource StatePressedOverlayColor}"/>
 
     <!-- Constant Accent Colors (for Dark Surfaces like Album Art Overlay) -->
     <Color x:Key="AlwaysNeonCyanColor">#00FFFF</Color>
