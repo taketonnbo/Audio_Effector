@@ -29,6 +29,7 @@ public class DataTransferApplicationService
     private readonly ILrcParser? _lrcParser;
     private readonly IDeviceStorageGateway? _deviceStorageGateway;
     private readonly IFileSystemService _fileSystemService;
+    private readonly IAppLogger? _logger;
 
     /// <summary>
     /// 接続デバイス検出ゲートウェイが構成されているかどうかを取得します
@@ -49,13 +50,15 @@ public class DataTransferApplicationService
     /// <param name="lrcParser">LRC 生成元種別判別パーサー（省略時は LRC 同梱無効）</param>
     /// <param name="deviceStorageGateway">接続デバイス検出およびストレージクライアント解決ゲートウェイ（任意）</param>
     /// <param name="fileSystemService">ローカルファイルシステム操作サービス（任意）</param>
+    /// <param name="logger">アプリケーションロガー（任意。未指定時は Trace へ出力）</param>
     public DataTransferApplicationService(
         IDeviceTransferGateway deviceTransferGateway,
         IAudioTranscodeService? audioTranscodeService = null,
         ISettingsService? settingsService = null,
         ILrcParser? lrcParser = null,
         IDeviceStorageGateway? deviceStorageGateway = null,
-        IFileSystemService? fileSystemService = null)
+        IFileSystemService? fileSystemService = null,
+        IAppLogger? logger = null)
     {
         _deviceTransferGateway = deviceTransferGateway ?? throw new ArgumentNullException(nameof(deviceTransferGateway));
         _audioTranscodeService = audioTranscodeService;
@@ -63,6 +66,7 @@ public class DataTransferApplicationService
         _lrcParser = lrcParser;
         _deviceStorageGateway = deviceStorageGateway;
         _fileSystemService = fileSystemService ?? DefaultFileSystemService.Instance;
+        _logger = logger;
         StorageClientFactory = new DeviceStorageClientFactory(_deviceStorageGateway, _fileSystemService);
     }
 
@@ -645,8 +649,11 @@ public class DataTransferApplicationService
                 }
                 catch (Exception ex)
                 {
-                    Debug.WriteLine($"デバイス楽曲の逆転送に失敗しました ({track.Path}): {ex.Message}");
-                    failedItems.Add(new TransferFailedItem(displayTitle, fileName, ex.Message));
+                    LogError($"デバイス楽曲の逆転送に失敗しました (path={track.Path}, hresult=0x{ex.HResult:X8})", ex);
+                    string userReason = DeviceTransferErrorMessageResolver.ResolveErrorMessage(
+                        ex,
+                        isMtpDevice: sourceDevice.Kind == ConnectedDeviceKind.Mtp);
+                    failedItems.Add(new TransferFailedItem(displayTitle, fileName, userReason));
                     processed++;
                     ReportProgress(null, detailProgress, processed, total, fileName, "エラー");
 
@@ -654,7 +661,10 @@ public class DataTransferApplicationService
                         && sourceDevice.IsFatalTransferException(sourceRootPath ?? string.Empty, ex))
                     {
                         wasAbortedByFatalError = true;
-                        fatalErrorMessage = $"MTP デバイスとの通信が切断されたため取り込みを中断しました: {ex.Message}";
+                        fatalErrorMessage = DeviceTransferErrorMessageResolver.ResolveFatalAbortMessage(
+                            ex,
+                            isMtpDevice: true,
+                            isImport: true);
                         break;
                     }
 
@@ -664,7 +674,10 @@ public class DataTransferApplicationService
                             || (!string.IsNullOrWhiteSpace(sourceRootPath) && !sourceDevice.DirectoryExists(sourceRootPath))))
                     {
                         wasAbortedByFatalError = true;
-                        fatalErrorMessage = $"保存先フォルダまたは接続ドライブにアクセスできなくなったため取り込みを中断しました: {ex.Message}";
+                        fatalErrorMessage = DeviceTransferErrorMessageResolver.ResolveFatalAbortMessage(
+                            ex,
+                            isMtpDevice: false,
+                            isImport: true);
                         break;
                     }
                 }
@@ -780,8 +793,9 @@ public class DataTransferApplicationService
             }
             catch (Exception ex)
             {
-                Debug.WriteLine($"トラック {track.FilePath} の転送中にエラーが発生しました: {ex.Message}");
-                failedItems.Add(new TransferFailedItem(displayTitle, sourceFileName, ex.Message));
+                LogError($"トラック転送中にエラーが発生しました (path={track.FilePath}, hresult=0x{ex.HResult:X8})", ex);
+                string userReason = DeviceTransferErrorMessageResolver.ResolveErrorMessage(ex);
+                failedItems.Add(new TransferFailedItem(displayTitle, sourceFileName, userReason));
             }
 
             double ratio = (double)(i + 1) / total;
@@ -938,17 +952,21 @@ public class DataTransferApplicationService
                         TryCleanupIncompleteDeviceFile(targetDevice, destPathForCleanup);
                     }
 
-                    Debug.WriteLine($"デバイスへのトラック転送に失敗しました ({track.FilePath}): {ex.Message}");
-                    failedItems.Add(new TransferFailedItem(displayTitle, sourceFileName, ex.Message));
+                    LogError($"デバイスへのトラック転送に失敗しました (path={track.FilePath}, deviceKind={targetDevice.Kind}, hresult=0x{ex.HResult:X8})", ex);
+                    string userReason = DeviceTransferErrorMessageResolver.ResolveErrorMessage(
+                        ex,
+                        isMtpDevice: targetDevice.Kind == ConnectedDeviceKind.Mtp);
+                    failedItems.Add(new TransferFailedItem(displayTitle, sourceFileName, userReason));
                     processed++;
                     ReportProgress(request.Progress, request.DetailProgress, processed, total, sourceFileName, "エラー");
 
                     if (targetDevice.IsFatalTransferException(request.DestinationFolder, ex))
                     {
                         wasAbortedByFatalError = true;
-                        fatalErrorMessage = targetDevice.Kind == ConnectedDeviceKind.Mtp
-                            ? $"MTP デバイスとの通信が切断されたため転送を中断しました: {ex.Message}"
-                            : $"転送先ドライブまたはフォルダにアクセスできなくなったため転送を中断しました: {ex.Message}";
+                        fatalErrorMessage = DeviceTransferErrorMessageResolver.ResolveFatalAbortMessage(
+                            ex,
+                            isMtpDevice: targetDevice.Kind == ConnectedDeviceKind.Mtp,
+                            isImport: false);
                         break;
                     }
                 }
@@ -1539,8 +1557,19 @@ public class DataTransferApplicationService
         }
         catch (Exception ex)
         {
-            Debug.WriteLine($"同梱 LRC ファイルの転送に失敗しました ({lrcSourceFilePath}): {ex.Message}");
+            LogError($"同梱 LRC ファイルの転送に失敗しました (path={lrcSourceFilePath})", ex);
         }
+    }
+
+    private void LogError(string message, Exception exception)
+    {
+        if (_logger != null)
+        {
+            _logger.Error(message, exception);
+            return;
+        }
+
+        Trace.TraceError($"[DataTransferApplicationService] {message}: {exception}");
     }
 
     private sealed class PassthroughAudioTranscodeService : IAudioTranscodeService
