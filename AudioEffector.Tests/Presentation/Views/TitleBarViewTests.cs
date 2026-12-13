@@ -704,6 +704,91 @@ public sealed class TitleBarViewTests
         });
     }
 
+    /// <summary>
+    /// 画面リフレッシュの 2 導線（表示メニュー ViewRefreshMenuItem およびタイトルバー拡張エリア RefreshWorkspaceButton）の
+    /// コマンドバインディング・InputGestureText・ToolTip・AutomationProperties.Name・実行中非活性連動が
+    /// Dark / Light 両テーマでバインディングエラー 0 件で動作することを検証します
+    /// </summary>
+    [Fact]
+    public void TitleBarView_画面リフレッシュ導線_メニュー項目とタイトルバーボタンのバインディング属性および活性連動が仕様通りであること()
+    {
+        WpfStaTestHelper.RunInStaThread(() =>
+        {
+            // Arrange
+            using var listener = new BindingErrorTraceListener();
+            var vm = new FakeTitleBarDataContext();
+            var sut = new TitleBarView { DataContext = vm };
+            var hostWindow = new Window
+            {
+                Width = 1100,
+                Height = 120,
+                ShowInTaskbar = false,
+                WindowStyle = WindowStyle.None,
+                Left = -20000,
+                Top = -20000,
+                Content = sut
+            };
+            hostWindow.Resources.MergedDictionaries.Add(WpfStaTestHelper.CreateThemeDictionary("DarkTheme.xaml"));
+
+            try
+            {
+                hostWindow.Show();
+                hostWindow.UpdateLayout();
+
+                var viewMenu = Assert.IsType<MenuItem>(sut.FindName("ViewMenuItem"));
+                var refreshMenuItem = Assert.IsType<MenuItem>(sut.FindName("ViewRefreshMenuItem"));
+                var refreshButton = Assert.IsType<Button>(sut.FindName("RefreshWorkspaceButton"));
+
+                viewMenu.IsSubmenuOpen = true;
+                hostWindow.UpdateLayout();
+
+                // Assert: 初期プロパティ・アクセシビリティ・WindowChrome ヒットテスト
+                Assert.Equal("表示を最新の状態に更新", refreshMenuItem.Header);
+                Assert.Equal("F5", refreshMenuItem.InputGestureText);
+                Assert.Same(vm.RefreshWorkspaceCommand, refreshMenuItem.Command);
+                Assert.True(refreshMenuItem.IsEnabled);
+
+                Assert.Same(vm.RefreshWorkspaceCommand, refreshButton.Command);
+                Assert.Equal("画面を最新の状態に更新 (F5)", refreshButton.ToolTip as string);
+                Assert.Equal(
+                    "画面を最新の状態に更新",
+                    System.Windows.Automation.AutomationProperties.GetName(refreshButton));
+                Assert.True(WindowChrome.GetIsHitTestVisibleInChrome(refreshButton));
+                Assert.True(refreshButton.IsEnabled);
+
+                // Act 1: タイトルバーボタンおよびメニュー項目から実行
+                WpfStaTestHelper.InvokeControlCommandAndFlush(refreshButton);
+                WpfStaTestHelper.InvokeMenuItemCommandAndFlush(refreshMenuItem);
+
+                // Assert 1
+                Assert.Equal(2, vm.RefreshExecutionCount);
+
+                // Act 2: リフレッシュ実行中（IsRefreshing=true）に遷移した際、追加ユーザー入力なしで即座に非活性になること
+                vm.IsRefreshing = true;
+                hostWindow.UpdateLayout();
+
+                // Assert 2
+                Assert.False(refreshButton.IsEnabled);
+                Assert.False(refreshMenuItem.IsEnabled);
+
+                // Act 3: 完了（IsRefreshing=false）＋ Light テーマ切替で活性復帰・エラー 0 件であること
+                vm.IsRefreshing = false;
+                hostWindow.Resources.MergedDictionaries.Clear();
+                hostWindow.Resources.MergedDictionaries.Add(WpfStaTestHelper.CreateThemeDictionary("LightTheme.xaml"));
+                hostWindow.UpdateLayout();
+
+                // Assert 3
+                Assert.True(refreshButton.IsEnabled);
+                Assert.True(refreshMenuItem.IsEnabled);
+                Assert.False(listener.HasErrors, $"バインディングエラーが発生しました: {string.Join("; ", listener.Errors)}");
+            }
+            finally
+            {
+                hostWindow.Close();
+            }
+        });
+    }
+
     private static void InvokeToggleButton(ToggleButton button)
     {
         MethodInfo? onClick = typeof(ToggleButton).GetMethod("OnClick", BindingFlags.Instance | BindingFlags.NonPublic);
@@ -755,6 +840,8 @@ public sealed class TitleBarViewTests
         private bool _isDashboardViewVisible;
         private bool _isTagsViewVisible;
         private bool _isLrcGeneratorViewVisible;
+        private bool _isRefreshing;
+        private readonly RelayCommand _refreshWorkspaceCommand;
         private FakeEqualizerState? _equalizer = new();
 
         public event PropertyChangedEventHandler? PropertyChanged;
@@ -791,6 +878,8 @@ public sealed class TitleBarViewTests
             ToggleStatusBarCommand = new RelayCommand(_ => IsStatusBarVisible = !IsStatusBarVisible);
             ToggleThemeCommand = new RelayCommand(_ => IsDarkTheme = !IsDarkTheme);
             OpenCommandPaletteCommand = new RelayCommand(_ => { });
+            _refreshWorkspaceCommand = new RelayCommand(_ => RefreshExecutionCount++, _ => !IsRefreshing);
+            RefreshWorkspaceCommand = _refreshWorkspaceCommand;
             ScanFolderCommand = new RelayCommand(_ => { });
             CreatePlaylistCommand = new RelayCommand(_ => { });
             OpenDataDirectoryCommand = new RelayCommand(_ => { });
@@ -1021,6 +1110,24 @@ public sealed class TitleBarViewTests
         public ICommand ToggleThemeCommand { get; }
 
         public ICommand OpenCommandPaletteCommand { get; }
+
+        public ICommand RefreshWorkspaceCommand { get; }
+
+        public int RefreshExecutionCount { get; private set; }
+
+        public bool IsRefreshing
+        {
+            get => _isRefreshing;
+            set
+            {
+                if (_isRefreshing != value)
+                {
+                    _isRefreshing = value;
+                    OnPropertyChanged();
+                    _refreshWorkspaceCommand.RaiseCanExecuteChanged();
+                }
+            }
+        }
 
         public ICommand ScanFolderCommand { get; }
 
