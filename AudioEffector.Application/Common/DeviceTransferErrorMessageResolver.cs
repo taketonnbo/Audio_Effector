@@ -54,6 +54,7 @@ public static class DeviceTransferErrorMessageResolver
 
     private const int HRESULT_FACILITY_MASK = unchecked((int)0xFFFF0000);
     private const int HRESULT_FACILITY_WIN32 = unchecked((int)0x80070000);
+    private const int HRESULT_FACILITY_MEDIA_FOUNDATION = unchecked((int)0xC00D0000);
     private const int HRESULT_ERROR_NOT_READY = unchecked((int)0x80070015);
     private const int HRESULT_ERROR_GEN_FAILURE = unchecked((int)0x8007001F);
     private const int HRESULT_ERROR_BAD_NET_NAME = unchecked((int)0x80070043);
@@ -79,7 +80,7 @@ public static class DeviceTransferErrorMessageResolver
     {
         ArgumentNullException.ThrowIfNull(exception);
 
-        if (UserFacingErrorMessageResolver.ContainsException<COMException>(exception))
+        if (FindException<COMException>(exception) is COMException comEx && !IsMediaFoundationHResult(comEx.HResult))
         {
             return true;
         }
@@ -135,18 +136,21 @@ public static class DeviceTransferErrorMessageResolver
     {
         ArgumentNullException.ThrowIfNull(exception);
 
-        if (isMtpDevice || UserFacingErrorMessageResolver.ContainsException<COMException>(exception))
+        bool isMtpComDisconnect = FindException<COMException>(exception) is COMException comEx
+            && !IsMediaFoundationHResult(comEx.HResult);
+
+        if (isMtpDevice || isMtpComDisconnect)
         {
             string header = isImport
                 ? "MTP デバイスとの通信が切断されたため取り込みを中断しました。"
                 : "MTP デバイスとの通信が切断されたため転送を中断しました。";
-            return $"{header}{MTP_DISCONNECTED_MESSAGE}";
+            return $"{header}USB ケーブルの接続と端末の画面ロック解除（ファイル転送モード）をご確認のうえ再試行してください。";
         }
 
         string fsHeader = isImport
             ? "保存先フォルダまたは接続ドライブにアクセスできなくなったため取り込みを中断しました。"
             : "転送先ドライブまたはフォルダにアクセスできなくなったため転送を中断しました。";
-        return $"{fsHeader}{DEVICE_NOT_FOUND_MESSAGE}";
+        return $"{fsHeader}機器の接続状態をご確認のうえ再試行してください。";
     }
 
     private static string ResolveDeviceExceptionDetail(Exception exception, bool isMtpDevice)
@@ -158,9 +162,11 @@ public static class DeviceTransferErrorMessageResolver
             return UserFacingErrorMessageResolver.OUT_OF_MEMORY_MESSAGE;
         }
 
-        if (UserFacingErrorMessageResolver.ContainsException<COMException>(target))
+        if (FindException<COMException>(target) is COMException comEx)
         {
-            return MTP_DISCONNECTED_MESSAGE;
+            return IsMediaFoundationHResult(comEx.HResult)
+                ? TRANSCODE_FAILED_MESSAGE
+                : MTP_DISCONNECTED_MESSAGE;
         }
 
         if (target is UnauthorizedAccessException or SecurityException
@@ -212,10 +218,17 @@ public static class DeviceTransferErrorMessageResolver
             return IO_ERROR_MESSAGE;
         }
 
-        if (target is InvalidDataException or FormatException)
+        if (FindException<InvalidDataException>(target) is InvalidDataException invalidDataEx)
         {
-            return UserFacingErrorMessageResolver.IsSafeUserMessage(target.Message)
-                ? target.Message.Trim()
+            return UserFacingErrorMessageResolver.IsSafeUserMessage(invalidDataEx.Message)
+                ? invalidDataEx.Message.Trim()
+                : TRANSCODE_FAILED_MESSAGE;
+        }
+
+        if (FindException<FormatException>(target) is FormatException formatEx)
+        {
+            return UserFacingErrorMessageResolver.IsSafeUserMessage(formatEx.Message)
+                ? formatEx.Message.Trim()
                 : TRANSCODE_FAILED_MESSAGE;
         }
 
@@ -249,6 +262,11 @@ public static class DeviceTransferErrorMessageResolver
     private static bool IsWin32HResult(Exception exception)
     {
         return (exception.HResult & HRESULT_FACILITY_MASK) == HRESULT_FACILITY_WIN32;
+    }
+
+    private static bool IsMediaFoundationHResult(int hResult)
+    {
+        return (hResult & HRESULT_FACILITY_MASK) == HRESULT_FACILITY_MEDIA_FOUNDATION;
     }
 
     private static bool IsTranscodeIndicatorPresent(Exception exception)
