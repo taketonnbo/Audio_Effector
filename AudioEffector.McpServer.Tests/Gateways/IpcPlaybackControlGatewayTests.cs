@@ -2129,4 +2129,67 @@ public sealed class IpcPlaybackControlGatewayTests : IDisposable
         Assert.False(result.IsSuccess);
         Assert.Equal(McpErrorCodes.WPF_APP_NOT_RUNNING, result.ErrorCode);
     }
+
+    /// <summary>
+    /// NotifyEqualizerPresetsChangedAsync で sync_equalizer_presets コマンドを送信し、IPC サーバ側コールバック実行と成功応答を受信できることを検証します。
+    /// </summary>
+    [Fact]
+    public async Task NotifyEqualizerPresetsChangedAsync_IPCサーバ稼働時_sync_equalizer_presetsを送信し成功応答を返す()
+    {
+        // Arrange
+        string pipeName = $"AudioEffector.Ipc.SyncEqPresets.{Guid.NewGuid():N}";
+        var trackRepo = new Mock<ITrackRepository>();
+        var libraryService = new LibraryApplicationService(
+            trackRepo.Object,
+            new Mock<IFavoriteRepository>().Object,
+            new Mock<IMetadataExtractor>().Object,
+            new Mock<IEventBus>().Object);
+        var audioService = new Mock<IAudioService>();
+
+        int syncCallbackCount = 0;
+        var commandHandler = new PlaybackIpcCommandHandler(
+            trackRepo.Object,
+            libraryService,
+            audioService.Object,
+            ImmediateUiDispatcher.Instance,
+            onEqualizerPresetsSynced: () => syncCallbackCount++);
+
+        using var server = new AppIpcServer(pipeName, commandHandler);
+        await StartServerAndWaitUntilReadyAsync(server, pipeName);
+
+        var sut = new IpcPlaybackControlGateway(
+            pipeName,
+            commandTimeout: DefaultTestCommandTimeout,
+            connectTimeout: DefaultTestConnectTimeout,
+            NullLogger<IpcPlaybackControlGateway>.Instance);
+
+        // Act
+        PlaybackControlResult<bool> result = await sut.NotifyEqualizerPresetsChangedAsync();
+
+        // Assert
+        Assert.True(result.IsSuccess);
+        Assert.True(result.Value);
+        Assert.Equal(1, syncCallbackCount);
+    }
+
+    /// <summary>
+    /// NotifyEqualizerPresetsChangedAsync で IPC サーバ未起動時に WPF_APP_NOT_RUNNING を返すことを検証します。
+    /// </summary>
+    [Fact]
+    public async Task NotifyEqualizerPresetsChangedAsync_IPCサーバ未起動時_WPF_APP_NOT_RUNNINGを返す()
+    {
+        // Arrange
+        var sut = new IpcPlaybackControlGateway(
+            $"AudioEffector.Ipc.MissingEqPresets.{Guid.NewGuid():N}",
+            commandTimeout: TimeSpan.FromMilliseconds(300),
+            connectTimeout: TimeSpan.FromMilliseconds(100),
+            NullLogger<IpcPlaybackControlGateway>.Instance);
+
+        // Act
+        PlaybackControlResult<bool> result = await sut.NotifyEqualizerPresetsChangedAsync();
+
+        // Assert
+        Assert.False(result.IsSuccess);
+        Assert.Equal(McpErrorCodes.WPF_APP_NOT_RUNNING, result.ErrorCode);
+    }
 }
