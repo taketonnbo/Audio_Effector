@@ -15,7 +15,7 @@
 1. **オブジェクトの知覚性（High Affordance & Object-First）**:
    - 楽曲・アルバム・プレイリスト・接続機器などの主要オブジェクトを、サーフェス階層・角丸・枠線・アクセント表示で明確に識別可能とする。
 2. **テーマ適応とシグネチャーアクセント（Dark / Light Adaptive）**:
-   - `DarkTheme.xaml` と `LightTheme.xaml` で同一キー集合（109 キー）を保持し、`AudioEffector/Presentation/Themes/ThemeManager.cs` により実行時に動的切替する。
+   - `DarkTheme.xaml` と `LightTheme.xaml` で同一キー集合（115 キー）を保持し、`AudioEffector/Presentation/Themes/ThemeManager.cs` により実行時に動的切替する。
    - テーマ背景上のアクセントには `NeonCyanBrush` / `DarkNeonCyanBrush`、暗幕オーバーレイ上には両テーマ共通の不変色 `AlwaysNeonCyanBrush` を使い分ける。
 3. **モードレス性と単一正本（Single Source of Truth）**:
    - カラー・タイポグラフィ・スペーシング・角丸・共通コントロールスタイルをリソース辞書群へ一元化し、各画面での色直書きおよび同等スタイルのローカル重複定義を禁止する。
@@ -29,7 +29,7 @@
 
 | 仕様書 | 担当レイヤーと役割 |
 | :--- | :--- |
-| [**01. デザイントークン仕様書**](01_デザイントークン仕様書.md) | テーマトークン・透過／不透明サーフェス分離・計器専用例外パレットの使い分け制約および全カテゴリ別トークン定義（カラー、タイポグラフィ、スペーシング、角丸、エレベーション） |
+| [**01. デザイントークン仕様書**](01_デザイントークン仕様書.md) | テーマトークン・透過／不透明サーフェス分離・状態オーバーレイ層（State Layer）・計器専用例外パレットの使い分け制約および全カテゴリ別トークン定義（カラー、タイポグラフィ、スペーシング、角丸、エレベーション） |
 | [**02. 共通コントロールスタイル仕様書**](02_共通コントロールスタイル仕様書.md) | `CommonControlStyles.xaml`（全 28 スタイル）・`ScrollBarResources.xaml`・`TitleBarResources.xaml`・単体再利用コントロール（ステータスバー部品・`MarqueeTextBlock`・共通ダイアログ・トースト）の使い分け制約およびカテゴリ別スタイル定義 |
 
 ### 2.2 実装正本リソース辞書（`App.xaml` マージ順）
@@ -38,7 +38,7 @@
 
 | 順 | リソースファイル | 定義内容（As-Is） | 対応仕様書 |
 | :---: | :--- | :--- | :--- |
-| 1 | `AudioEffector/Presentation/Themes/DarkTheme.xaml` / `LightTheme.xaml` | Dark / Light 両テーマのセマンティックトークン（同一 109 キー）。`ThemeManager.cs` により動的差し替え | [01. デザイントークン仕様書](01_デザイントークン仕様書.md) |
+| 1 | `AudioEffector/Presentation/Themes/DarkTheme.xaml` / `LightTheme.xaml` | Dark / Light 両テーマのセマンティックトークン（同一 115 キー）。`ThemeManager.cs` により動的差し替え | [01. デザイントークン仕様書](01_デザイントークン仕様書.md) |
 | 2 | `AudioEffector/Presentation/Themes/CommonControlStyles.xaml` | サーフェス・ダイアログ・ボタン・入力・バッジ・タブ／セグメント・リスト行・ユーティリティの共通 28 スタイル | [02. 共通コントロールスタイル仕様書](02_共通コントロールスタイル仕様書.md) |
 | 3 | `AudioEffector/Presentation/Themes/ScrollBarResources.xaml` | 全画面の `ScrollBar` へ自動適用される Fluent 風暗黙グローバルスタイル（名前付き 5 キー＋暗黙 1 スタイル） | [02. 共通コントロールスタイル仕様書](02_共通コントロールスタイル仕様書.md) |
 | 4 | `AudioEffector/Presentation/Themes/TitleBarResources.xaml` | カスタムタイトルバー・上部メニューバー・コマンドセンター検索トリガー・状態チップ専用スタイル群（12 スタイル＋3 テンプレート） | [02. 共通コントロールスタイル仕様書](02_共通コントロールスタイル仕様書.md) |
@@ -58,7 +58,7 @@ flowchart TD
     end
 
     subgraph Layer2 ["2. セマンティックトークン (01_デザイントークン仕様書)"]
-        C_Sem["不透明サーフェス / 透過サーフェス / 前景 / アクセント / セマンティック / バー専用 / 計器例外"]
+        C_Sem["不透明サーフェス / 透過サーフェス / 前景 / アクセント / セマンティック / 状態オーバーレイ / バー専用 / 計器例外"]
         S_Sem["Spacing (2px-32px) / CornerRadius (0-12, Pill)"]
         T_Sem["Typography (Display-Micro) / Elevation (Flat, Surface, Shadow)"]
     end
