@@ -1115,6 +1115,17 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
     }
 
     /// <summary>
+    /// 外部更新（MCP サーバからの IPC 通知等）を受けて、現在適用中の DSP ゲイン・プリアンプ・カスタム調整状態を破壊せずに
+    /// プリセット一覧のみを永続化リポジトリから最新化します。
+    /// </summary>
+    /// <param name="cancellationToken">キャンセレーショントークン</param>
+    /// <returns>非同期タスク</returns>
+    public Task SyncPresetsFromRepositoryAsync(CancellationToken cancellationToken = default)
+    {
+        return ReloadPresetsPreservingStateAsync(cancellationToken);
+    }
+
+    /// <summary>
     /// 現在適用中のバンドゲイン・DSP 状態・カスタム調整値を維持したまま、プリセット一覧のみを永続化リポジトリから最新化します
     /// </summary>
     /// <param name="cancellationToken">キャンセレーショントークン</param>
@@ -1161,7 +1172,8 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
                     if (previousSelected != null)
                     {
                         matched = Presets.FirstOrDefault(p => previousId.HasValue && p.Id == previousId.Value)
-                            ?? Presets.FirstOrDefault(p => string.Equals(p.Name, previousName, StringComparison.Ordinal));
+                            ?? Presets.FirstOrDefault(p => string.Equals(p.Name, previousName, StringComparison.Ordinal))
+                            ?? Presets.FirstOrDefault(p => string.Equals(p.Name, previousName, StringComparison.OrdinalIgnoreCase));
                     }
                 }
 
