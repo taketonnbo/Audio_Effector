@@ -63,17 +63,23 @@ public sealed class AudioOutputFactoryTests : IDisposable
     {
         private readonly bool _throwOnInit;
         private readonly bool _throwOnStopOrDispose;
+        private readonly bool _raisePlaybackStoppedOnStop;
         private readonly Func<IWaveProvider, Exception?>? _initValidator;
         private volatile bool _disposed;
+        private int _playCallCount;
+        private int _pauseCallCount;
+        private int _stopCallCount;
 
         public FakeWavePlayer(
             bool throwOnInit = false,
             bool throwOnStopOrDispose = false,
-            Func<IWaveProvider, Exception?>? initValidator = null)
+            Func<IWaveProvider, Exception?>? initValidator = null,
+            bool raisePlaybackStoppedOnStop = false)
         {
             _throwOnInit = throwOnInit;
             _throwOnStopOrDispose = throwOnStopOrDispose;
             _initValidator = initValidator;
+            _raisePlaybackStoppedOnStop = raisePlaybackStoppedOnStop;
         }
 
         public float Volume { get; set; } = 1.0f;
@@ -85,6 +91,12 @@ public sealed class AudioOutputFactoryTests : IDisposable
         public WaveFormat? InitializedWaveFormat { get; private set; }
 
         public bool InitCalled { get; private set; }
+
+        public int PlayCallCount => Volatile.Read(ref _playCallCount);
+
+        public int PauseCallCount => Volatile.Read(ref _pauseCallCount);
+
+        public int StopCallCount => Volatile.Read(ref _stopCallCount);
 
         public bool Disposed => _disposed;
 
@@ -113,20 +125,29 @@ public sealed class AudioOutputFactoryTests : IDisposable
 
         public void Play()
         {
+            Interlocked.Increment(ref _playCallCount);
             PlaybackState = NAudio.Wave.PlaybackState.Playing;
         }
 
         public void Pause()
         {
+            Interlocked.Increment(ref _pauseCallCount);
             PlaybackState = NAudio.Wave.PlaybackState.Paused;
         }
 
         public void Stop()
         {
+            bool wasActive = PlaybackState != NAudio.Wave.PlaybackState.Stopped;
+            Interlocked.Increment(ref _stopCallCount);
             PlaybackState = NAudio.Wave.PlaybackState.Stopped;
             if (_throwOnStopOrDispose)
             {
                 throw new InvalidOperationException("Simulated Stop failure");
+            }
+
+            if (wasActive && _raisePlaybackStoppedOnStop)
+            {
+                PlaybackStopped?.Invoke(this, new StoppedEventArgs());
             }
         }
 
@@ -525,7 +546,8 @@ public sealed class AudioOutputFactoryTests : IDisposable
         Assert.Null(result.FallbackReason);
         Assert.False(sharedCalled);
 
-        var activePlayer = Assert.IsType<FakeWavePlayer>(result.OutputDevice);
+        var wrappedPlayer = Assert.IsType<WasapiExclusiveWavePlayer>(result.OutputDevice);
+        var activePlayer = Assert.IsType<FakeWavePlayer>(wrappedPlayer.InnerPlayer);
         Assert.False(activePlayer.Disposed);
         Assert.NotNull(activePlayer.InitializedWaveFormat);
         Assert.Equal(acceptedContainerBits, activePlayer.InitializedWaveFormat!.BitsPerSample);
@@ -743,7 +765,8 @@ public sealed class AudioOutputFactoryTests : IDisposable
         Assert.Equal(AudioOutputBackend.WasapiExclusiveEventSync, result.Backend);
         Assert.False(result.IsFallback);
         Assert.Equal(8, createdExclusivePlayers.Count);
-        var activePlayer = Assert.IsType<FakeWavePlayer>(result.OutputDevice);
+        var wrappedPlayer = Assert.IsType<WasapiExclusiveWavePlayer>(result.OutputDevice);
+        var activePlayer = Assert.IsType<FakeWavePlayer>(wrappedPlayer.InnerPlayer);
         Assert.Equal(WaveFormatEncoding.IeeeFloat, activePlayer.InitializedWaveFormat?.Encoding);
         for (int i = 0; i < createdExclusivePlayers.Count - 1; i++)
         {
@@ -778,7 +801,8 @@ public sealed class AudioOutputFactoryTests : IDisposable
         // Assert
         Assert.Equal(AudioOutputBackend.WasapiExclusiveEventSync, result.Backend);
         Assert.False(result.IsFallback);
-        var activePlayer = Assert.IsType<FakeWavePlayer>(result.OutputDevice);
+        var wrappedPlayer = Assert.IsType<WasapiExclusiveWavePlayer>(result.OutputDevice);
+        var activePlayer = Assert.IsType<FakeWavePlayer>(wrappedPlayer.InnerPlayer);
         Assert.Equal(16, activePlayer.InitializedWaveFormat?.BitsPerSample);
         result.OutputDevice.Dispose();
     }
@@ -815,6 +839,215 @@ public sealed class AudioOutputFactoryTests : IDisposable
         Assert.Equal("WASAPI 排他モード", sut.ActiveOutputStatusText);
         Assert.Equal("WASAPI Exclusive", signalPath.OutputModeLabel);
         Assert.True(signalPath.IsBitExact);
+    }
+
+    /// <summary>
+    /// CreateAndInitWaveProviderOutputDevice（DoP 排他経路）成功時に WasapiExclusiveWavePlayer でラップされ、共有モード・WaveOut には影響しないことを検証します。
+    /// </summary>
+    [Fact]
+    public void CreateAndInitWaveProviderOutputDevice_WASAPI排他成功時_WasapiExclusiveWavePlayerでラップされて返ること()
+    {
+        // Arrange
+        using var innerExclusive = new FakeWavePlayer(raisePlaybackStoppedOnStop: true);
+        using var innerShared = new FakeWavePlayer();
+        using var innerWaveOut = new FakeWavePlayer();
+        var sut = new AudioOutputFactory(
+            wasapiSharedCreator: _ => innerShared,
+            wasapiExclusiveCreator: _ => innerExclusive,
+            waveOutCreator: _ => innerWaveOut);
+        var waveProvider = new SampleToPcmWaveProvider(new DummySampleProvider(), PcmOutputFormat.Pcm24);
+
+        // Act
+        AudioOutputCreationResult exclusiveResult = sut.CreateAndInitWaveProviderOutputDevice(
+            waveProvider,
+            latencyMs: 100,
+            outputMode: AudioOutputMode.WasapiExclusive,
+            allowFallback: false);
+        AudioOutputCreationResult sharedResult = sut.CreateAndInitWaveProviderOutputDevice(
+            waveProvider,
+            latencyMs: 100,
+            outputMode: AudioOutputMode.WasapiShared);
+        AudioOutputCreationResult waveOutResult = sut.CreateAndInitWaveProviderOutputDevice(
+            waveProvider,
+            latencyMs: 100,
+            outputMode: AudioOutputMode.WaveOut);
+
+        // Assert
+        var wrappedExclusive = Assert.IsType<WasapiExclusiveWavePlayer>(exclusiveResult.OutputDevice);
+        Assert.Same(innerExclusive, wrappedExclusive.InnerPlayer);
+        Assert.Same(innerShared, sharedResult.OutputDevice);
+        Assert.Same(innerWaveOut, waveOutResult.OutputDevice);
+
+        wrappedExclusive.Dispose();
+    }
+
+    /// <summary>
+    /// AudioService の WASAPI 排他再生で Pause と ResumeAsync を実行したとき、内部デバイスが Stop されて DMA ループを防ぎつつ、停止誤遷移せず一時停止維持および再開できることを検証します。
+    /// </summary>
+    [Fact]
+    public async Task AudioService_WASAPI排他モードでPauseとResumeAsync実行時_停止誤遷移せず一時停止と再開ができること()
+    {
+        // Arrange
+        FakeWavePlayer? innerExclusivePlayer = null;
+        var factory = new AudioOutputFactory(
+            wasapiSharedCreator: _ => new FakeWavePlayer(),
+            wasapiExclusiveCreator: _ =>
+            {
+                innerExclusivePlayer = new FakeWavePlayer(raisePlaybackStoppedOnStop: true);
+                return innerExclusivePlayer;
+            },
+            waveOutCreator: _ => new FakeWavePlayer());
+
+        var track = CreateTestTrack("WASAPI Exclusive Pause Resume Test");
+        using var sut = new AudioService(
+            ImmediateUiDispatcher.Instance,
+            settingsService: CreateDefaultSettingsService(),
+            outputFactory: factory);
+        sut.UpdateAudioOutputSettings(
+            AudioOutputMode.WasapiExclusive,
+            followSourceSampleRate: true,
+            DsdOutputMode.PcmConversion);
+
+        int stoppedEventCount = 0;
+        var stateChanges = new List<bool>();
+        sut.PlaybackStopped += () => Interlocked.Increment(ref stoppedEventCount);
+        sut.PlaybackStateChanged += isPlaying => stateChanges.Add(isPlaying);
+
+        Assert.True(await sut.PlayTrackAsync(track));
+        Assert.NotNull(innerExclusivePlayer);
+        Assert.True(sut.IsPlaying);
+        Assert.False(sut.IsPaused);
+
+        // Act: 一時停止
+        bool paused = sut.Pause();
+
+        // Assert: 内部 Stop が呼ばれつつ、停止イベントは誤発火せず Paused 状態を維持する
+        Assert.True(paused);
+        Assert.False(sut.IsPlaying);
+        Assert.True(sut.IsPaused);
+        Assert.Equal(0, stoppedEventCount);
+        Assert.Equal(1, innerExclusivePlayer!.StopCallCount);
+        Assert.Equal(0, innerExclusivePlayer.PauseCallCount);
+        Assert.Equal(NAudio.Wave.PlaybackState.Stopped, innerExclusivePlayer.PlaybackState);
+
+        // Act: 再開
+        bool resumed = await sut.ResumeAsync();
+
+        // Assert: 同一デバイスで内部 Play が再呼び出しされ Playing に復帰する
+        Assert.True(resumed);
+        Assert.True(sut.IsPlaying);
+        Assert.False(sut.IsPaused);
+        Assert.Equal(0, stoppedEventCount);
+        Assert.Equal(2, innerExclusivePlayer.PlayCallCount);
+        Assert.False(innerExclusivePlayer.Disposed);
+        Assert.Contains(false, stateChanges);
+        Assert.True(stateChanges[^1]);
+    }
+
+    /// <summary>
+    /// AudioService の WASAPI 排他再生で PauseForSeek と ResumeAfterSeek を実行したとき、シーク中の一時停止で停止誤遷移せずシーク位置から再開できることを検証します。
+    /// </summary>
+    [Fact]
+    public async Task AudioService_WASAPI排他モードでPauseForSeekとResumeAfterSeek実行時_停止誤遷移せず再開できること()
+    {
+        // Arrange
+        FakeWavePlayer? innerExclusivePlayer = null;
+        var factory = new AudioOutputFactory(
+            wasapiSharedCreator: _ => new FakeWavePlayer(),
+            wasapiExclusiveCreator: _ =>
+            {
+                innerExclusivePlayer = new FakeWavePlayer(raisePlaybackStoppedOnStop: true);
+                return innerExclusivePlayer;
+            },
+            waveOutCreator: _ => new FakeWavePlayer());
+
+        var track = CreateTestTrack("WASAPI Exclusive Seek Pause Test");
+        using var sut = new AudioService(
+            ImmediateUiDispatcher.Instance,
+            settingsService: CreateDefaultSettingsService(),
+            outputFactory: factory);
+        sut.UpdateAudioOutputSettings(
+            AudioOutputMode.WasapiExclusive,
+            followSourceSampleRate: true,
+            DsdOutputMode.PcmConversion);
+
+        int stoppedEventCount = 0;
+        sut.PlaybackStopped += () => Interlocked.Increment(ref stoppedEventCount);
+
+        Assert.True(await sut.PlayTrackAsync(track));
+        Assert.NotNull(innerExclusivePlayer);
+
+        // Act: シーク開始一時停止 → シーク → シーク終了再開
+        sut.PauseForSeek();
+
+        // Assert: シークドラッグ中は内部 Stop されつつ論理 Paused を維持し、PlaybackStopped を誤発火しない
+        Assert.False(sut.IsPlaying);
+        Assert.True(sut.IsPaused);
+        Assert.Equal(0, stoppedEventCount);
+        Assert.Equal(1, innerExclusivePlayer!.StopCallCount);
+        Assert.Equal(0, innerExclusivePlayer.PauseCallCount);
+
+        sut.SeekTo(0.4);
+        sut.ResumeAfterSeek();
+
+        // Assert: 再開後に Playing へ復帰し、シーク先位置が維持されている
+        Assert.True(sut.IsPlaying);
+        Assert.False(sut.IsPaused);
+        Assert.Equal(0, stoppedEventCount);
+        Assert.Equal(2, innerExclusivePlayer.PlayCallCount);
+        Assert.True(sut.CurrentTime >= TimeSpan.FromMilliseconds(150));
+    }
+
+    /// <summary>
+    /// AudioService の WASAPI 排他再生で一時停止中にデバイス抜去等の例外付き PlaybackStopped が発火した場合、非同期クリーンアップされ停止状態へ復帰することを検証します。
+    /// </summary>
+    [Fact]
+    public async Task AudioService_WASAPI排他モードの一時停止中に例外停止発火時_非同期クリーンアップされ停止状態へ復帰すること()
+    {
+        // Arrange
+        FakeWavePlayer? innerExclusivePlayer = null;
+        var factory = new AudioOutputFactory(
+            wasapiSharedCreator: _ => new FakeWavePlayer(),
+            wasapiExclusiveCreator: _ =>
+            {
+                innerExclusivePlayer = new FakeWavePlayer(raisePlaybackStoppedOnStop: true);
+                return innerExclusivePlayer;
+            },
+            waveOutCreator: _ => new FakeWavePlayer());
+
+        var track = CreateTestTrack("WASAPI Exclusive Paused Disconnect Test");
+        using var sut = new AudioService(
+            ImmediateUiDispatcher.Instance,
+            settingsService: CreateDefaultSettingsService(),
+            outputFactory: factory);
+        sut.UpdateAudioOutputSettings(
+            AudioOutputMode.WasapiExclusive,
+            followSourceSampleRate: true,
+            DsdOutputMode.PcmConversion);
+
+        int stoppedEventCount = 0;
+        sut.PlaybackStopped += () => Interlocked.Increment(ref stoppedEventCount);
+
+        Assert.True(await sut.PlayTrackAsync(track));
+        Assert.NotNull(innerExclusivePlayer);
+        Assert.True(sut.Pause());
+        Assert.True(sut.IsPaused);
+        Assert.Equal(0, stoppedEventCount);
+
+        // Act: 一時停止中にデバイス切断例外が発生
+        innerExclusivePlayer!.RaisePlaybackStopped(new InvalidOperationException("USB-DAC unplugged while paused"));
+
+        int waitGuard = 0;
+        while (!innerExclusivePlayer.Disposed && waitGuard++ < 100)
+        {
+            await Task.Delay(20);
+        }
+
+        // Assert
+        Assert.True(innerExclusivePlayer.Disposed);
+        Assert.False(sut.IsPlaying);
+        Assert.False(sut.IsPaused);
+        Assert.Equal(1, stoppedEventCount);
     }
 
     /// <summary>
