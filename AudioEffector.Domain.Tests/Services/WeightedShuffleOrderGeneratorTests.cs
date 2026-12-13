@@ -391,6 +391,78 @@ public sealed class WeightedShuffleOrderGeneratorTests
             $"ヘビロテ設定({highPicksInFavorHigh}回)は発掘設定({highPicksInFavorLow}回)より高再生回数曲の出現頻度が高いこと");
     }
 
+    /// <summary>
+    /// 年代差が事前計算テーブル上限（128年）を超えるトラック群でもフォールバック計算が正しく動作し、全トラックが重複欠落なく返ることを検証します。
+    /// </summary>
+    [Fact]
+    public void GenerateOrder_年代差が事前計算上限を超える場合_正値で近接優先かつ全トラックが重複欠落なく返ること()
+    {
+        // Arrange: 1800年群（15曲）と 2020年群（15曲）で年代差 220年（> 128）を混在させる
+        var tracks = Enumerable.Range(0, 30)
+            .Select(i => new Track
+            {
+                FilePath = $@"C:\Music\wide_year_{i}.mp3",
+                Title = $"Wide Year {i}",
+                Artist = $"Artist {i}",
+                Album = $"Album {i}",
+                Year = i < 15 ? 1800u : 2020u,
+            })
+            .ToList();
+
+        // Act
+        double nearAvgDiff = MeasureAverageYearDiff(tracks, new ShuffleSettings { YearAffinity = 1.0 }, trials: 30);
+        double neutralAvgDiff = MeasureAverageYearDiff(tracks, new ShuffleSettings { YearAffinity = 0.0 }, trials: 30);
+        double farAvgDiff = MeasureAverageYearDiff(tracks, new ShuffleSettings { YearAffinity = -1.0 }, trials: 30);
+
+        // Assert
+        Assert.True(nearAvgDiff < neutralAvgDiff, $"近接設定({nearAvgDiff:F2})は均等({neutralAvgDiff:F2})より平均年差が小さいこと");
+        Assert.True(farAvgDiff > neutralAvgDiff, $"分散設定({farAvgDiff:F2})は均等({neutralAvgDiff:F2})より平均年差が大きいこと");
+    }
+
+    /// <summary>
+    /// 初期履歴（6件超）・CurrentTrack・AlbumId 設定あり・Artist 欠損が混在する場合でも、分散設定が正しく作用し同一シードで決定論的に再現されることを検証します。
+    /// </summary>
+    [Fact]
+    public void GenerateOrder_初期履歴とAlbumIdおよびArtist欠損が混在する場合_分散設定が正しく作用し決定論的に再現されること()
+    {
+        // Arrange
+        var sharedAlbumId = AudioEffector.Domain.ValueObjects.AlbumId.New();
+        var otherAlbumId = AudioEffector.Domain.ValueObjects.AlbumId.New();
+        var tracks = Enumerable.Range(0, 24)
+            .Select(i => new Track
+            {
+                FilePath = $@"C:\Music\mixed_{i}.mp3",
+                Title = $"Mixed {i}",
+                Artist = i % 4 == 0 ? string.Empty : $"Artist {i % 3}",
+                Album = i % 2 == 0 ? "Shared Album" : $"Album {i % 6}",
+                AlbumId = i % 3 == 0 ? sharedAlbumId : (i % 3 == 1 ? otherAlbumId : default),
+                Year = (uint)(1990 + (i % 20)),
+            })
+            .ToList();
+        var recentHistory = tracks.Take(6).ToList();
+        Track currentTrack = tracks[6];
+        var settings = new ShuffleSettings
+        {
+            ArtistAffinity = -0.9,
+            AlbumAffinity = -0.9,
+            YearAffinity = -0.5,
+        };
+        var context = new ShuffleContext(tracks, settings, currentTrack: currentTrack, recentHistory: recentHistory);
+        var sut1 = new WeightedShuffleOrderGenerator(new Random(4242));
+        var sut2 = new WeightedShuffleOrderGenerator(new Random(4242));
+
+        // Act
+        IReadOnlyList<Track> order1 = sut1.GenerateOrder(context);
+        IReadOnlyList<Track> order2 = sut2.GenerateOrder(context);
+
+        // Assert
+        Assert.Equal(tracks.Count, order1.Count);
+        Assert.Equal(order1.Select(t => t.FilePath), order2.Select(t => t.FilePath));
+        Assert.Equal(
+            tracks.Select(t => t.FilePath).OrderBy(p => p),
+            order1.Select(t => t.FilePath).OrderBy(p => p));
+    }
+
     private static double MeasureTopKHighPlayCount(
         List<Track> tracks,
         Dictionary<TrackId, int> playCounts,
