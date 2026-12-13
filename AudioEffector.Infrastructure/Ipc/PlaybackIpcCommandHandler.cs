@@ -76,6 +76,7 @@ public sealed class PlaybackIpcCommandHandler : IAppIpcCommandHandler
     private readonly Func<DateTimeOffset> _utcNow;
     private readonly Action<Track, bool>? _onFavoriteSynced;
     private readonly Action? _onPlaylistsSynced;
+    private readonly Action? _onEqualizerPresetsSynced;
 
     /// <summary>
     /// <see cref="PlaybackIpcCommandHandler"/> の新しいインスタンスを初期化します。
@@ -88,6 +89,7 @@ public sealed class PlaybackIpcCommandHandler : IAppIpcCommandHandler
     /// <param name="equalizerService">イコライザーアプリケーションサービス（イコライザー制御コマンド対応時に指定）。</param>
     /// <param name="onFavoriteSynced">お気に入り状態更新後に UI スレッド上で実行される WPF 画面同期コールバック（任意）。</param>
     /// <param name="onPlaylistsSynced">プレイリスト変更通知受領時に UI スレッド上で実行される WPF 画面同期コールバック（任意）。</param>
+    /// <param name="onEqualizerPresetsSynced">イコライザープリセット変更通知受領時に UI スレッド上で実行される WPF 画面同期コールバック（任意）。</param>
     public PlaybackIpcCommandHandler(
         ITrackRepository trackRepository,
         LibraryApplicationService libraryService,
@@ -96,8 +98,9 @@ public sealed class PlaybackIpcCommandHandler : IAppIpcCommandHandler
         PlaylistApplicationService? playlistService = null,
         EqualizerApplicationService? equalizerService = null,
         Action<Track, bool>? onFavoriteSynced = null,
-        Action? onPlaylistsSynced = null)
-        : this(trackRepository, libraryService, audioService, uiDispatcher, File.Exists, static () => DateTimeOffset.UtcNow, playlistService, equalizerService, onFavoriteSynced, onPlaylistsSynced)
+        Action? onPlaylistsSynced = null,
+        Action? onEqualizerPresetsSynced = null)
+        : this(trackRepository, libraryService, audioService, uiDispatcher, File.Exists, static () => DateTimeOffset.UtcNow, playlistService, equalizerService, onFavoriteSynced, onPlaylistsSynced, onEqualizerPresetsSynced)
     {
     }
 
@@ -114,6 +117,7 @@ public sealed class PlaybackIpcCommandHandler : IAppIpcCommandHandler
     /// <param name="equalizerService">イコライザーアプリケーションサービス（任意）。</param>
     /// <param name="onFavoriteSynced">お気に入り状態更新後に UI スレッド上で実行される WPF 画面同期コールバック（任意）。</param>
     /// <param name="onPlaylistsSynced">プレイリスト変更通知受領時に UI スレッド上で実行される WPF 画面同期コールバック（任意）。</param>
+    /// <param name="onEqualizerPresetsSynced">イコライザープリセット変更通知受領時に UI スレッド上で実行される WPF 画面同期コールバック（任意）。</param>
     internal PlaybackIpcCommandHandler(
         ITrackRepository trackRepository,
         LibraryApplicationService libraryService,
@@ -124,7 +128,8 @@ public sealed class PlaybackIpcCommandHandler : IAppIpcCommandHandler
         PlaylistApplicationService? playlistService = null,
         EqualizerApplicationService? equalizerService = null,
         Action<Track, bool>? onFavoriteSynced = null,
-        Action? onPlaylistsSynced = null)
+        Action? onPlaylistsSynced = null,
+        Action? onEqualizerPresetsSynced = null)
     {
         ArgumentNullException.ThrowIfNull(trackRepository);
         ArgumentNullException.ThrowIfNull(libraryService);
@@ -142,6 +147,7 @@ public sealed class PlaybackIpcCommandHandler : IAppIpcCommandHandler
         _utcNow = utcNow ?? (static () => DateTimeOffset.UtcNow);
         _onFavoriteSynced = onFavoriteSynced;
         _onPlaylistsSynced = onPlaylistsSynced;
+        _onEqualizerPresetsSynced = onEqualizerPresetsSynced;
     }
 
     /// <inheritdoc />
@@ -242,6 +248,11 @@ public sealed class PlaybackIpcCommandHandler : IAppIpcCommandHandler
         if (string.Equals(request.Command, AppIpcServer.COMMAND_SYNC_PLAYLISTS, StringComparison.OrdinalIgnoreCase))
         {
             return HandleSyncPlaylists(request, cancellationToken);
+        }
+
+        if (string.Equals(request.Command, AppIpcServer.COMMAND_SYNC_EQUALIZER_PRESETS, StringComparison.OrdinalIgnoreCase))
+        {
+            return HandleSyncEqualizerPresets(request, cancellationToken);
         }
 
         return AppIpcResponse.Failure(AppIpcErrorCodes.UNSUPPORTED_COMMAND, "unsupported_command");
@@ -2191,6 +2202,30 @@ public sealed class PlaybackIpcCommandHandler : IAppIpcCommandHandler
         }
 
         return AppIpcResponse.SuccessSyncPlaylists();
+    }
+
+    private AppIpcResponse HandleSyncEqualizerPresets(AppIpcRequest request, CancellationToken cancellationToken)
+    {
+        ThrowIfCancelledOrExpired(request.DeadlineUtc, cancellationToken);
+
+        bool aborted = false;
+        _uiDispatcher.Invoke(() =>
+        {
+            if (cancellationToken.IsCancellationRequested || IsExpired(request.DeadlineUtc))
+            {
+                aborted = true;
+                return;
+            }
+
+            _onEqualizerPresetsSynced?.Invoke();
+        });
+
+        if (aborted)
+        {
+            throw new OperationCanceledException("要求期限を超過したためイコライザープリセット同期処理を中止しました。", cancellationToken);
+        }
+
+        return AppIpcResponse.SuccessSyncEqualizerPresets();
     }
 
     private static List<AppIpcEqualizerBandInfo> CreateEqualizerBandInfos(EqualizerPreset preset)
