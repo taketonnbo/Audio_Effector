@@ -2519,6 +2519,196 @@ public class ThemeResourceTests
     }
 
     /// <summary>
+    /// 状態オーバーレイ用デザイントークン（StateHoverOverlay / StateSelectedOverlay / StatePressedOverlay）の
+    /// Color・SolidColorBrush 3 ペア（6 キー）が DarkTheme / LightTheme 両方に半透明（0 &lt; A &lt; 255）で定義され、
+    /// 既存の ControlBackgroundHighlightColor / ControlBackgroundHighlightBrush が完全不透明（0xFF）を維持していることを検証します（Issue #828）。
+    /// </summary>
+    [Fact]
+    public void Theme_状態オーバーレイトークン確認_両テーマに3ペアが半透明で定義されControlBackgroundHighlightBrushは不透明を維持すること()
+    {
+        RunInStaThread(() =>
+        {
+            // Arrange
+            var darkUri = new Uri("pack://application:,,,/AudioEffector;component/Presentation/Themes/DarkTheme.xaml");
+            var lightUri = new Uri("pack://application:,,,/AudioEffector;component/Presentation/Themes/LightTheme.xaml");
+            string[] stateOverlayBaseNames =
+            [
+                "StateHoverOverlay",
+                "StateSelectedOverlay",
+                "StatePressedOverlay"
+            ];
+
+            // Act
+            var sut = new ResourceDictionary { Source = darkUri };
+            var lightDict = new ResourceDictionary { Source = lightUri };
+
+            // Assert
+            foreach (string baseName in stateOverlayBaseNames)
+            {
+                string colorKey = $"{baseName}Color";
+                string brushKey = $"{baseName}Brush";
+
+                Assert.True(sut.Contains(colorKey), $"DarkTheme.xaml に '{colorKey}' が定義されていません。");
+                Assert.True(lightDict.Contains(colorKey), $"LightTheme.xaml に '{colorKey}' が定義されていません。");
+                Assert.True(sut.Contains(brushKey), $"DarkTheme.xaml に '{brushKey}' が定義されていません。");
+                Assert.True(lightDict.Contains(brushKey), $"LightTheme.xaml に '{brushKey}' が定義されていません。");
+
+                var darkColor = Assert.IsType<Color>(sut[colorKey]);
+                var lightColor = Assert.IsType<Color>(lightDict[colorKey]);
+                var darkBrush = Assert.IsType<SolidColorBrush>(sut[brushKey]);
+                var lightBrush = Assert.IsType<SolidColorBrush>(lightDict[brushKey]);
+
+                Assert.Equal(darkColor, darkBrush.Color);
+                Assert.Equal(lightColor, lightBrush.Color);
+
+                // 両テーマとも厳密に半透明（0 < A < 255）であること
+                Assert.InRange(darkColor.A, (byte)1, (byte)254);
+                Assert.InRange(lightColor.A, (byte)1, (byte)254);
+                Assert.InRange(darkBrush.Color.A, (byte)1, (byte)254);
+                Assert.InRange(lightBrush.Color.A, (byte)1, (byte)254);
+
+                // Dark テーマは白ベース、Light テーマは黒ベースであること
+                Assert.Equal(0xFF, darkColor.R);
+                Assert.Equal(0xFF, darkColor.G);
+                Assert.Equal(0xFF, darkColor.B);
+                Assert.Equal(0x00, lightColor.R);
+                Assert.Equal(0x00, lightColor.G);
+                Assert.Equal(0x00, lightColor.B);
+            }
+
+            // 状態強度の段階関係（Dark: Pressed < Hover < Selected、Light: Hover < Selected < Pressed）
+            var darkHover = (Color)sut["StateHoverOverlayColor"];
+            var darkSelected = (Color)sut["StateSelectedOverlayColor"];
+            var darkPressed = (Color)sut["StatePressedOverlayColor"];
+            Assert.True(darkPressed.A < darkHover.A && darkHover.A < darkSelected.A,
+                $"DarkTheme の状態オーバーレイ強度順序が不正です (Pressed={darkPressed.A}, Hover={darkHover.A}, Selected={darkSelected.A})。");
+
+            var lightHover = (Color)lightDict["StateHoverOverlayColor"];
+            var lightSelected = (Color)lightDict["StateSelectedOverlayColor"];
+            var lightPressed = (Color)lightDict["StatePressedOverlayColor"];
+            Assert.True(lightHover.A < lightSelected.A && lightSelected.A < lightPressed.A,
+                $"LightTheme の状態オーバーレイ強度順序が不正です (Hover={lightHover.A}, Selected={lightSelected.A}, Pressed={lightPressed.A})。");
+
+            // 既存 ControlBackgroundHighlightColor / Brush は完全不透明（0xFF）を維持すること
+            var darkHighlightColor = Assert.IsType<Color>(sut["ControlBackgroundHighlightColor"]);
+            var lightHighlightColor = Assert.IsType<Color>(lightDict["ControlBackgroundHighlightColor"]);
+            var darkHighlightBrush = Assert.IsType<SolidColorBrush>(sut["ControlBackgroundHighlightBrush"]);
+            var lightHighlightBrush = Assert.IsType<SolidColorBrush>(lightDict["ControlBackgroundHighlightBrush"]);
+            Assert.Equal(0xFF, darkHighlightColor.A);
+            Assert.Equal(0xFF, lightHighlightColor.A);
+            Assert.Equal(0xFF, darkHighlightBrush.Color.A);
+            Assert.Equal(0xFF, lightHighlightBrush.Color.A);
+        });
+    }
+
+    /// <summary>
+    /// Dark / Light 両テーマにおいて、透過サーフェス（SurfaceCardBrush / SurfacePanelBrush）および
+    /// 不透明サーフェス（PanelBackgroundBrush / ControlBackgroundBrush / ゼブラ奇数行）上へ
+    /// StateHoverOverlayBrush / StateSelectedOverlayBrush / StatePressedOverlayBrush をアルファ合成した際に、
+    /// TextForegroundBrush との WCAG 2.1 コントラスト比基準（AA 通常テキスト 4.5 以上、不透明サーフェス上 7.0 以上）を
+    /// すべて満たすことを検証します（Issue #828）。
+    /// </summary>
+    [Fact]
+    public void Theme_状態オーバーレイコントラスト検証_DarkおよびLight両テーマで透過および不透明サーフェス合成時の主要文字可読性基準を満たすこと()
+    {
+        RunInStaThread(() =>
+        {
+            // Arrange
+            var darkDict = new ResourceDictionary { Source = new Uri("pack://application:,,,/AudioEffector;component/Presentation/Themes/DarkTheme.xaml") };
+            var lightDict = new ResourceDictionary { Source = new Uri("pack://application:,,,/AudioEffector;component/Presentation/Themes/LightTheme.xaml") };
+            const double overlayOpacity = 0.45;
+            const double wcagAaNormalTextMinimum = 4.5;
+            const double wcagAaaNormalTextMinimum = 7.0;
+
+            Color?[] backdrops =
+            [
+                null,                                // 背景画像なし（PanelBackgroundColor ベース）
+                Color.FromRgb(0xFF, 0xFF, 0xFF),     // 明背景
+                Color.FromRgb(0x00, 0x00, 0x00),     // 暗背景
+                Color.FromRgb(0x00, 0xE5, 0xFF),     // 高彩度シアン背景
+                Color.FromRgb(0xFF, 0xE6, 0x00)      // 高彩度イエロー背景
+            ];
+
+            string[] stateOverlayBrushKeys =
+            [
+                "StateHoverOverlayBrush",
+                "StateSelectedOverlayBrush",
+                "StatePressedOverlayBrush"
+            ];
+
+            (string Name, ResourceDictionary Dict)[] themes =
+            [
+                ("Dark", darkDict),
+                ("Light", lightDict)
+            ];
+
+            // Act
+            var sut = new List<(string CaseLabel, double ContrastRatio, double RequiredMinimum)>();
+            foreach (var (themeName, dict) in themes)
+            {
+                var windowBg = Assert.IsType<SolidColorBrush>(dict["WindowBackgroundBrush"]).Color;
+                var panelBg = Assert.IsType<SolidColorBrush>(dict["PanelBackgroundBrush"]).Color;
+                var controlBg = Assert.IsType<SolidColorBrush>(dict["ControlBackgroundBrush"]).Color;
+                var zebraOdd = Assert.IsType<SolidColorBrush>(dict["ZebraOddBackgroundBrush"]).Color;
+                var surfaceCard = Assert.IsType<SolidColorBrush>(dict["SurfaceCardBrush"]).Color;
+                var surfacePanel = Assert.IsType<SolidColorBrush>(dict["SurfacePanelBrush"]).Color;
+                var textColor = Assert.IsType<SolidColorBrush>(dict["TextForegroundBrush"]).Color;
+                var tabOverlay = Color.FromArgb((byte)Math.Round(overlayOpacity * 255.0), windowBg.R, windowBg.G, windowBg.B);
+
+                (string SurfaceName, Color BaseColor)[] opaqueSurfaces =
+                [
+                    ("PanelBackgroundBrush", panelBg),
+                    ("ControlBackgroundBrush", controlBg),
+                    ("PanelBackground+ZebraOdd", AlphaBlend(zebraOdd, panelBg))
+                ];
+
+                (string SurfaceName, Color SurfaceColor)[] translucentSurfaces =
+                [
+                    ("SurfaceCardBrush", surfaceCard),
+                    ("SurfacePanelBrush", surfacePanel)
+                ];
+
+                foreach (string stateKey in stateOverlayBrushKeys)
+                {
+                    Color stateOverlayColor = Assert.IsType<SolidColorBrush>(dict[stateKey]).Color;
+
+                    foreach (var (surfaceName, baseColor) in opaqueSurfaces)
+                    {
+                        Color effectiveBg = AlphaBlend(stateOverlayColor, baseColor);
+                        double ratio = CalculateContrastRatio(textColor, effectiveBg);
+                        sut.Add(($"{themeName} / {surfaceName} / {stateKey}", ratio, wcagAaaNormalTextMinimum));
+                    }
+
+                    foreach (Color? backdrop in backdrops)
+                    {
+                        Color baseBg = backdrop.HasValue ? AlphaBlend(tabOverlay, backdrop.Value) : panelBg;
+                        string backdropLabel = backdrop.HasValue
+                            ? backdrop.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)
+                            : "None";
+
+                        foreach (var (surfaceName, surfaceColor) in translucentSurfaces)
+                        {
+                            Color surfaceEffectiveBg = AlphaBlend(surfaceColor, baseBg);
+                            Color effectiveBg = AlphaBlend(stateOverlayColor, surfaceEffectiveBg);
+                            double ratio = CalculateContrastRatio(textColor, effectiveBg);
+                            sut.Add(($"{themeName} / {surfaceName} / backdrop={backdropLabel} / {stateKey}", ratio, wcagAaNormalTextMinimum));
+                        }
+                    }
+                }
+            }
+
+            // Assert
+            Assert.NotEmpty(sut);
+            foreach (var (caseLabel, contrastRatio, requiredMinimum) in sut)
+            {
+                Assert.True(
+                    contrastRatio >= requiredMinimum,
+                    $"{caseLabel} の TextForegroundBrush コントラスト比が WCAG 2.1 基準 ({requiredMinimum:F1}) を下回っています ({contrastRatio:F2})。");
+            }
+        });
+    }
+
+    /// <summary>
     /// 全 View XAML において、透過サーフェス（SurfaceCardBorderStyle / SurfacePanelBorderStyle / SurfaceCardBrush /
     /// SurfacePanelBrush / MetallicCardBackgroundBrush）の親子二重入れ子（二重透過）が 0 件であり、
     /// かつ描画負荷の高いリアルタイム BlurEffect / BitmapEffect が使用されていないことを検証します（Issue #755）。
