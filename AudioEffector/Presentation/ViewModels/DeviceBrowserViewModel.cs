@@ -41,6 +41,7 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
     private readonly IToastService? _toastService;
     private readonly IFileSystemService _fileSystemService;
     private readonly Action<string, string> _showMessage;
+    private readonly bool _hasCustomShowMessage;
     private readonly Func<TransferConfirmationRequest, bool> _confirmTransfer;
     private readonly Action<TransferResultSummary> _showTransferResult;
     private readonly Action<string>? _onLibraryImportCompleted;
@@ -228,11 +229,16 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
                             }
                             catch (Exception ex)
                             {
+                                Logger.Error(ex, "MTP デバイスへの接続に失敗しました。device={DeviceName}, hresult=0x{HResult:X8}", _selectedDevice?.Name, ex.HResult);
                                 DeviceDirectories.Clear();
                                 CurrentDevicePath = string.Empty;
                                 UpdateDefaultFolderState();
                                 CheckDeviceAlbums();
-                                _showMessage($"デバイスへの接続に失敗しました: {ex.Message}", "接続エラー");
+                                string message = DeviceTransferErrorMessageResolver.ResolveErrorMessage(
+                                    ex,
+                                    "デバイスへの接続に失敗しました",
+                                    isMtpDevice: true);
+                                NotifyErrorWithDetails(message, "接続エラー", ex);
                             }
                         }
                     }
@@ -609,6 +615,7 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
             ?? App.ServiceProvider?.GetService<IDialogService>()
             ?? new DialogService();
         _toastService = toastService ?? App.ServiceProvider?.GetService<IToastService>();
+        _hasCustomShowMessage = showMessage != null;
         _showMessage = showMessage ?? DefaultShowMessage;
         _confirmTransfer = confirmTransfer ?? DefaultConfirmTransfer;
         _onLibraryImportCompleted = onLibraryImportCompleted;
@@ -751,10 +758,15 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
         }
         catch (Exception ex)
         {
-            System.Diagnostics.Debug.WriteLine($"Error loading directories: {ex.Message}");
+            Logger.Error(ex, "デバイスフォルダの読み込みに失敗しました。device={DeviceName}, path={Path}, hresult=0x{HResult:X8}", SelectedDevice?.Name, path, ex.HResult);
             if (showErrorMessage)
             {
-                _showMessage($"フォルダの読み込みに失敗しました: {ex.Message}", "読み込みエラー");
+                bool isMtp = SelectedDevice?.Type == MainViewModel.DeviceType.MTP;
+                string message = DeviceTransferErrorMessageResolver.ResolveErrorMessage(
+                    ex,
+                    "フォルダの読み込みに失敗しました",
+                    isMtpDevice: isMtp);
+                NotifyErrorWithDetails(message, "読み込みエラー", ex);
             }
         }
     }
@@ -1853,7 +1865,7 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
         }
         catch (Exception ex)
         {
-            Logger.Error(ex, "転送処理で予期しないエラーが発生しました。");
+            Logger.Error(ex, "転送処理で予期しないエラーが発生しました。device={DeviceName}, destination={DestinationFolder}, hresult=0x{HResult:X8}", SelectedDevice?.Name, destinationFolder, ex.HResult);
             if (_isDisposed || _suppressTransferResultNotification)
             {
                 return;
@@ -1872,7 +1884,12 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
 
             if (!_isDisposed && !_suppressTransferResultNotification)
             {
-                _showMessage($"転送に失敗しました: {ex.Message}", "転送エラー");
+                bool isMtp = SelectedDevice?.Type == MainViewModel.DeviceType.MTP;
+                string message = DeviceTransferErrorMessageResolver.ResolveErrorMessage(
+                    ex,
+                    "転送に失敗しました",
+                    isMtpDevice: isMtp);
+                NotifyErrorWithDetails(message, "転送エラー", ex);
             }
         }
         finally
@@ -2275,6 +2292,17 @@ public class DeviceBrowserViewModel : ViewModelBase, IDisposable
         }
 
         return shared;
+    }
+
+    private void NotifyErrorWithDetails(string message, string caption, Exception exception)
+    {
+        if (_hasCustomShowMessage)
+        {
+            _showMessage(message, caption);
+            return;
+        }
+
+        _dialogService.ShowError(message, caption, exception.ToString());
     }
 
     private void DefaultShowMessage(string message, string caption)
