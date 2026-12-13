@@ -354,13 +354,22 @@
                                                         BorderBrush="{TemplateBinding BorderBrush}"
                                                         BorderThickness="{TemplateBinding BorderThickness}"
                                                         CornerRadius="6"
-                                                        Padding="{TemplateBinding Padding}">
-                                                    <ContentPresenter/>
+                                                        SnapsToDevicePixels="True">
+                                                    <Grid>
+                                                        <Border x:Name="StateOverlay"
+                                                                Background="Transparent"
+                                                                CornerRadius="5"
+                                                                IsHitTestVisible="False"/>
+                                                        <ContentPresenter Margin="{TemplateBinding Padding}"/>
+                                                    </Grid>
                                                 </Border>
                                                 <ControlTemplate.Triggers>
                                                     <Trigger Property="IsMouseOver" Value="True">
-                                                        <Setter TargetName="AlbumCard" Property="Background" Value="{DynamicResource ControlBackgroundHighlightBrush}"/>
+                                                        <Setter TargetName="StateOverlay" Property="Background" Value="{DynamicResource StateHoverOverlayBrush}"/>
                                                         <Setter TargetName="AlbumCard" Property="BorderBrush" Value="{DynamicResource NeonCyanBrush}"/>
+                                                    </Trigger>
+                                                    <Trigger Property="IsPressed" Value="True">
+                                                        <Setter TargetName="StateOverlay" Property="Background" Value="{DynamicResource StatePressedOverlayBrush}"/>
                                                     </Trigger>
                                                 </ControlTemplate.Triggers>
                                             </ControlTemplate>
