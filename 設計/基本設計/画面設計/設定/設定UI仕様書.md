@@ -54,7 +54,7 @@
   - `WindowBackgroundBrush`（ダイアログ背景・背景プレビューのテーマ連動オーバーレイ）
   - `PanelBackgroundBrush`（背景プレビュー枠下地）、`ControlBackgroundBrush` / `ControlBackgroundHighlightBrush` / `BorderBrush`（入力欄・オフセット表示枠・区切り線・警告枠）
   - `NeonCyanBrush`（全体見出し・選択中カテゴリ文字・シャッフル現在値・LRC デフォルトオフセット値・`DataMigrationDialog` 見出しおよび警告枠）
-  - `TextForegroundBrush`（カテゴリ／節見出し・設定ラベル・チェックボックス）、`SecondaryTextForegroundBrush`（項目サブタイトル・補足注記）、`MutedTextForegroundBrush`（出力モード注意事項）
+  - `TextForegroundBrush`（カテゴリ／節見出し・設定ラベル・チェックボックス）、`SecondaryTextForegroundBrush`（項目サブタイトル・補足注記）、`MutedTextForegroundBrush`（出力モード注意事項）、`WarningBrush`（グローバルショートカット登録警告）
 - **共通コントロールスタイル**: `StandardListBoxItemStyle`（左カテゴリ一覧）, `NeonComboBoxStyle`（全 14 箇所のコンボボックス）, `StandardTextBoxStyle`（カスタム画像パス・データ保存先パス・ログ保存先パスの読み取り専用表示）, `SecondaryButtonStyle`（再検出・参照・リセット・クリア・フォルダを開く・オフセット微調整・閉じる・移行補助ボタン）, `PrimaryButtonStyle`（`DataMigrationDialog` 既定ボタン）, `DestructiveButtonStyle`（`ResetListeningStatsButton`）。
 
 ## 5. 構成要素と状態表現
@@ -65,7 +65,7 @@
 | **外観・背景** | 設定対象タブ `ComboBox`（`250px`）＋`共通設定に戻す` ボタン＋適用状態テキスト、背景の種類 `ComboBox`（`250px`）、カスタム画像パス表示＋`参照...`＋`クリア`（`IsCustomImageBackgroundSelected` 連動）、不透明度スライダー（`0%〜100%`）・ぼかし半径スライダー（`0〜50 px`）（`IsTabBackgroundEffectEnabled` 連動）、高さ `140px` プレビュー枠（`TabBackgroundPreviewBorder`：画像あり時は事前ブラー画像＋半透明オーバーレイ、なし時はプレースホルダー文言）。 |
 | **オーディオデバイス** | 出力デバイス `ComboBox`（`340px`, `OutputDeviceComboBox`：先頭に「システム既定（Windows の設定に従う）」を配置し、続けてアクティブ出力デバイス一覧を表示。保存済みデバイスが未接続時は `<デバイス名>（未接続）` を選択状態で表示）＋`再検出` ボタン（`RefreshOutputDevicesButton`）＋未接続時自動フォールバック案内テキスト（`OutputDeviceFallbackNoticeTextBlock`）、出力モード `ComboBox`（`340px`）、サンプリングレート自動追従チェックボックス、2 列構成の手動サンプリングレート `ComboBox`（`200px`, `IsManualSampleRateEnabled` 時のみ有効）＆バッファサイズ `ComboBox`（`200px`）、DSD 出力方式 `ComboBox`（`360px`）、注意事項テキスト（`OutputModeNoticeTextBlock` / `OutputModeNoticeText`：DoP 選択時はビットパーフェクト維持のためアプリ側音量調整・ミュート・スペクトラムアナライザー OFF・EQ・ノーマライズがバイパスされ、音量は DAC・出力機器側で調整する旨を案内）。 |
 | **エフェクト・再生** | マスター音量スライダー（`0%〜100%`）、ピーク・ノーマライズ、次アルバム自動移行、シャッフル再生設定（`既定値に戻す` ボタン・シャッフル方式 `ComboBox`＋説明・両方向スライダー 4 本〔アーティスト／アルバム／年代／再生回数バランス：`-1.0`〜`+1.0`, `0.1` 刻み〕と現在値表示）、歌詞作成（LRC 自動生成）デフォルトオフセット表示枠（`Consolas`）＋微調整ボタン 4 種（`-0.5s` / `-0.1s` / `+0.1s` / `+0.5s`）＋`リセット (0.0s)`。 |
-| **ショートカット** | `ShortcutInputBox` 7 項目（再生 / 一時停止、停止、次の曲へ、前の曲へ、ミュート切り替え、音量を上げる、音量を下げる）。 |
+| **ショートカット** | グローバルショートカット有効化 `CheckBox`（`EnableGlobalShortcutsCheckBox`：既定 OFF）＋補足説明 `TextBlock`（`GlobalShortcutsNoteTextBlock`：修飾キー付きまたはハードウェアメディアキーのみ対象・単一キー／競合キー自動スキップ案内）＋登録警告 `TextBlock`（`GlobalShortcutWarningTextBlock`：`HasGlobalShortcutStatusMessage` 時のみ `Visible`、`WarningBrush` 表示）、および `ShortcutInputBox` 7 項目（再生 / 一時停止、停止、次の曲へ、前の曲へ、ミュート切り替え、音量を上げる、音量を下げる）。 |
 | **データ管理・その他** | データ保存先フォルダ（パス＋`参照...`＋`リセット`）、ログ出力レベル `ComboBox`（`200px`）・ログ保存先フォルダ（パス＋`参照...`＋`リセット`＋`フォルダを開く`）、再スキャン時メタデータ再読込チェックボックス、`再生履歴・リスニング統計をすべてリセット`（`DestructiveButtonStyle`）、機器転送設定（MP4→M4A 変換・FLAC→MP3 変換・`.lrc` 種別別同梱転送チェックボックス 3 種）。 |
 
 ## 6. インタラクション
@@ -76,4 +76,5 @@
   - 出力デバイス選択変更時は `AppSettings.Playback.OutputDeviceId` / `OutputDeviceName` を即時保存し、`IAudioService.UpdateOutputDevice(...)` へ反映する（再生中／一時停止中の場合は現在の再生位置と再生状態を維持したまま出力デバイスを再初期化する）。`再検出` ボタン（`RefreshOutputDevicesCommand`）押下で接続中デバイス一覧を再取得する。
   - データ保存先変更時、既存データがある場合は `DataMigrationDialog` を表示し（変更先にも既存データがある場合は `DestinationOverwriteWarningBorder` を表示して安全側選択肢を案内）、切替完了後に各画面を再読込＋成功トースト通知を行う。
   - `再生履歴・リスニング統計をすべてリセット` クリック時は破壊的操作確認ダイアログ（安全側既定）を経て初期化し、統計関連画面を空状態へ即時同期＋成功トースト通知を行う。
+  - グローバルショートカット設定（`EnableGlobalShortcuts`）の切替および有効状態でのショートカット変更時は `UiSettings` へ即時保存し、`IGlobalHotkeyManager` へ即時反映する（単一キー除外や他アプリ競合がある場合は `GlobalShortcutWarningTextBlock` および有効化時の警告トーストで案内）。`ShortcutInputBox` 入力フォーカス中は自アプリ登録キーとの誤競合を防ぐため一時サスペンドし、フォーカス喪失時に再開する。
   - `閉じる` ボタンクリックでダイアログを終了し、変更されたショートカットや設定をメインウィンドウ・ミニプレイヤーへ反映する。

@@ -307,8 +307,7 @@
       "code_patterns": [
         "AudioEffector/Presentation/**/*PlayQueue*",
         "AudioEffector/Presentation/**/*PlayerControl*",
-        "AudioEffector/Presentation/**/*NowPlaying*",
-        "AudioEffector/Presentation/**/*Shortcut*"
+        "AudioEffector/Presentation/**/*NowPlaying*"
       ],
       "primary_specs": [
         "設計/基本設計/画面設計/再生キュースライドパネル/再生キュースライドパネルUI仕様書.md",
@@ -323,6 +322,27 @@
         "設計/基本設計/ユースケース/01_楽曲再生・再生制御.md",
         "設計/詳細設計/非機能設計/00_共通パフォーマンス設計方針.md",
         "設計/詳細設計/非機能設計/04_リアルタイム音声コールバック軽量化.md"
+      ]
+    },
+    {
+      "id": "shortcuts",
+      "name": "キーボードショートカット・グローバルホットキー（UI）",
+      "code_patterns": [
+        "AudioEffector/Presentation/**/*Shortcut*"
+      ],
+      "exclude_patterns": [
+        "AudioEffector/Presentation/Views/ShortcutInputBox*"
+      ],
+      "primary_specs": [
+        "設計/基本設計/画面設計/再生操作/再生操作UI仕様書.md",
+        "設計/基本設計/機能仕様/01_楽曲再生・再生制御.md",
+        "設計/基本設計/機能仕様/10_設定・カスタマイズ.md"
+      ],
+      "related_specs": [
+        "設計/基本設計/画面設計/設定/設定UI仕様書.md",
+        "設計/基本設計/画面設計/インタラクション設計書.md",
+        "設計/基本設計/ユースケース/06_設定・カスタマイズ.md",
+        "設計/詳細設計/アーキテクチャ/プレゼンテーション層詳細設計書.md"
       ]
     },
     {
@@ -585,15 +605,31 @@
     },
     {
       "id": "dialogs",
-      "name": "共通入力ダイアログ（文字入力・ショートカット入力）",
+      "name": "共通文字入力ダイアログ",
       "code_patterns": [
         "AudioEffector/Presentation/Views/*InputBox*"
       ],
+      "exclude_patterns": [
+        "AudioEffector/Presentation/Views/ShortcutInputBox*"
+      ],
       "primary_specs": [
-        "設計/基本設計/画面設計/文字入力ダイアログ/文字入力ダイアログUI仕様書.md",
-        "設計/基本設計/画面設計/ショートカット入力/ショートカット入力UI仕様書.md"
+        "設計/基本設計/画面設計/文字入力ダイアログ/文字入力ダイアログUI仕様書.md"
       ],
       "related_specs": []
+    },
+    {
+      "id": "shortcut-input",
+      "name": "ショートカット入力コントロール",
+      "code_patterns": [
+        "AudioEffector/Presentation/Views/ShortcutInputBox*"
+      ],
+      "primary_specs": [
+        "設計/基本設計/画面設計/ショートカット入力/ショートカット入力UI仕様書.md"
+      ],
+      "related_specs": [
+        "設計/基本設計/画面設計/設定/設定UI仕様書.md",
+        "設計/基本設計/機能仕様/10_設定・カスタマイズ.md"
+      ]
     },
     {
       "id": "design-system",

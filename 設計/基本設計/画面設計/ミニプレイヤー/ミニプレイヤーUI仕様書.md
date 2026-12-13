@@ -77,5 +77,5 @@
   - 復帰ボタン（`⤢`）クリックまたは OS 最大化要求（`Win + ↑` / Aero Snap 等）時にメインウィンドウを正常復帰させてミニプレイヤーを閉じる。終了時に座標を永続化し `IsMiniPlayerQueueOpen` をリセットする。
 - **シーク・ショートカット・右クリックメニュー**:
   - `SquareSeekSlider` は `SeekSliderInteractionController` と同等のクリック／ドラッグ排他シーク制御を行う。
-  - メイン画面と同じカスタムショートカット（`PreviewKeyDown`）およびハードウェアメディアキー（`WM_APPCOMMAND`）を `WindowShortcutHandler` 経由で処理する（修飾キー状態との組み合わせ判定を含み、未割り当ての修飾キー併用時は標準メディアキーへフォールバックしない）。
+  - メイン画面と同じカスタムショートカット（`PreviewKeyDown`）およびハードウェアメディアキー（`WM_APPCOMMAND`）を `WindowShortcutHandler` 経由で処理する（修飾キー状態との組み合わせ判定を含み、未割り当ての修飾キー併用時は標準メディアキーへフォールバックしない。グローバルショートカット有効時は `IGlobalHotkeyManager` 登録済みキーのアクティブ時二重発火を抑止する）。
   - 右クリックメニュー（両デザイン共通）：お気に入りに追加／解除、プレイリストに追加...、プロパティ表示（`TrackPropertiesDialog`）、ファイルの場所を開く、再生キューを表示／閉じる、削除。
