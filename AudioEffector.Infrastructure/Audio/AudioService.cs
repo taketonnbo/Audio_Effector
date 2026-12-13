@@ -82,6 +82,7 @@ public class AudioService : IAudioService
     private bool _wasPlayingBeforeSeek;
     private Guid _currentPlaybackId;
     private Guid _pendingPlaybackRequestId;
+    private bool _hasUnnotifiedOutputRelease;
 
     private int _sampleRate = 44100;
     private int _bufferSizeMs = 100;
@@ -1183,7 +1184,11 @@ public class AudioService : IAudioService
                             }
 
                             // 依然として最新要求であることを確認したうえで旧出力デバイスを先行停止・破棄する
-                            StopInternal();
+                            if (_outputDevice != null || _readAheadBuffer != null || _audioFile != null || _dopProvider != null)
+                            {
+                                StopInternal();
+                                _hasUnnotifiedOutputRelease = true;
+                            }
                         }
 
                         if (IsCurrentPlaybackInvalidatedOrCancelled(thisPlaybackId, cancellationToken))
@@ -1238,6 +1243,7 @@ public class AudioService : IAudioService
                                 return false;
                             }
 
+                            _hasUnnotifiedOutputRelease = false;
                             return true;
                         }
                     }
@@ -1286,6 +1292,14 @@ public class AudioService : IAudioService
 
         if (isCurrentPlayback)
         {
+            lock (_lock)
+            {
+                if (_currentPlaybackId == thisPlaybackId && _outputDevice == null)
+                {
+                    _hasUnnotifiedOutputRelease = false;
+                }
+            }
+
             PlaybackStateChanged?.Invoke(false);
         }
 
@@ -1323,7 +1337,6 @@ public class AudioService : IAudioService
         List<Track>? changedPlaylist = null;
         bool? changedShuffle = null;
         bool? changedRepeat = null;
-        bool releasedExistingOutput = false;
 
         bool committed = await Task.Run(() =>
         {
@@ -1373,7 +1386,7 @@ public class AudioService : IAudioService
                                 // 旧出力を先行解放する時点で旧再生の EOF 遅延通知を無効化し、排他占有を確実に解放する
                                 _currentPlaybackId = Guid.Empty;
                                 StopInternal();
-                                releasedExistingOutput = true;
+                                _hasUnnotifiedOutputRelease = true;
                             }
                         }
 
@@ -1433,6 +1446,7 @@ public class AudioService : IAudioService
                             }
 
                             _currentPlaybackId = thisPlaybackId;
+                            _hasUnnotifiedOutputRelease = false;
 
                             if (playlistTracks != null)
                             {
@@ -1590,30 +1604,35 @@ public class AudioService : IAudioService
             return true;
         }
 
-        if (releasedExistingOutput)
+        bool shouldNotifyStopped;
+        lock (_lock)
         {
-            bool shouldNotifyStopped;
-            lock (_lock)
-            {
-                shouldNotifyStopped = _pendingPlaybackRequestId == thisPlaybackId && _outputDevice == null;
-            }
+            shouldNotifyStopped = _hasUnnotifiedOutputRelease
+                && _pendingPlaybackRequestId == thisPlaybackId
+                && _outputDevice == null;
+        }
 
-            if (shouldNotifyStopped)
+        if (shouldNotifyStopped)
+        {
+            _uiDispatcher.Invoke(() =>
             {
-                _uiDispatcher.Invoke(() =>
+                bool stillStopped;
+                lock (_lock)
                 {
-                    bool stillStopped;
-                    lock (_lock)
-                    {
-                        stillStopped = _pendingPlaybackRequestId == thisPlaybackId && _outputDevice == null;
-                    }
-
+                    stillStopped = _hasUnnotifiedOutputRelease
+                        && _pendingPlaybackRequestId == thisPlaybackId
+                        && _outputDevice == null;
                     if (stillStopped)
                     {
-                        PlaybackStateChanged?.Invoke(false);
+                        _hasUnnotifiedOutputRelease = false;
                     }
-                });
-            }
+                }
+
+                if (stillStopped)
+                {
+                    PlaybackStateChanged?.Invoke(false);
+                }
+            });
         }
 
         if (cancellationToken.IsCancellationRequested)
@@ -2312,6 +2331,7 @@ public class AudioService : IAudioService
                         if (ReferenceEquals(sender, _outputDevice))
                         {
                             StopInternal();
+                            _hasUnnotifiedOutputRelease = false;
                         }
                     }
                 }
@@ -2684,6 +2704,7 @@ public class AudioService : IAudioService
                     playlistEmpty = true;
                     nextTrack = null;
                     StopInternal();
+                    _hasUnnotifiedOutputRelease = false;
                     _currentlyPlayingTrack = null;
                     _finalTrackOfQueue = null;
                     _isCurrentlyPlayingFinalTrack = false;
@@ -2858,6 +2879,7 @@ public class AudioService : IAudioService
             endedTrack = CheckAndPreparePlaybackEnded(forceEnded: false);
 
             StopInternal();
+            _hasUnnotifiedOutputRelease = false;
             _currentlyPlayingTrack = null;
             _isCurrentlyPlayingFinalTrack = false;
             _stopRequested = false;
