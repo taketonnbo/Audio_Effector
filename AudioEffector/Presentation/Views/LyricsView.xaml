@@ -243,118 +243,141 @@
                                 <Border.Style>
                                     <Style TargetType="Border">
                                         <Setter Property="Background" Value="Transparent"/>
-                                        <Setter Property="Padding" Value="12,8"/>
                                         <Setter Property="Margin" Value="16,4"/>
                                         <Setter Property="Cursor" Value="Arrow"/>
                                         <Setter Property="ToolTip" Value="{x:Null}"/>
                                         <Style.Triggers>
                                             <DataTrigger Binding="{Binding IsCompactMode, RelativeSource={RelativeSource AncestorType={x:Type local:LyricsView}}}" Value="True">
-                                                <Setter Property="Padding" Value="8,4"/>
                                                 <Setter Property="Margin" Value="12,2"/>
-                                            </DataTrigger>
-                                            <DataTrigger Binding="{Binding IsInstrumental}" Value="True">
-                                                <Setter Property="Padding" Value="12,4"/>
                                             </DataTrigger>
                                             <DataTrigger Binding="{Binding IsSeekable}" Value="True">
                                                 <Setter Property="Cursor" Value="Hand"/>
                                                 <Setter Property="ToolTip" Value="{Binding TimestampDisplay}"/>
-                                            </DataTrigger>
-                                            <MultiDataTrigger>
-                                                <MultiDataTrigger.Conditions>
-                                                    <Condition Binding="{Binding IsSeekable}" Value="True"/>
-                                                    <Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource Self}}" Value="True"/>
-                                                </MultiDataTrigger.Conditions>
-                                                <Setter Property="Background" Value="{DynamicResource ControlBackgroundHighlightBrush}"/>
-                                            </MultiDataTrigger>
-                                            <DataTrigger Binding="{Binding IsActive}" Value="True">
-                                                <Setter Property="Background" Value="{DynamicResource ControlBackgroundHighlightBrush}"/>
                                             </DataTrigger>
                                         </Style.Triggers>
                                     </Style>
                                 </Border.Style>
 
                                 <Grid>
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="3"/>
-                                        <ColumnDefinition Width="*"/>
-                                    </Grid.ColumnDefinitions>
-
-                                    <!-- 左端 3px アクセント縦バー（常設して横ずれを防止） -->
-                                    <Border x:Name="ActiveAccentBar"
-                                            Grid.Column="0"
-                                            Width="3"
-                                            CornerRadius="2"
-                                            Margin="0,2,0,2">
+                                    <Border x:Name="StateOverlay"
+                                            CornerRadius="4"
+                                            IsHitTestVisible="False">
                                         <Border.Style>
                                             <Style TargetType="Border">
                                                 <Setter Property="Background" Value="Transparent"/>
                                                 <Style.Triggers>
+                                                    <MultiDataTrigger>
+                                                        <MultiDataTrigger.Conditions>
+                                                            <Condition Binding="{Binding IsSeekable}" Value="True"/>
+                                                            <Condition Binding="{Binding IsActive}" Value="False"/>
+                                                            <Condition Binding="{Binding IsMouseOver, ElementName=LyricRowBorder}" Value="True"/>
+                                                        </MultiDataTrigger.Conditions>
+                                                        <Setter Property="Background" Value="{DynamicResource StateHoverOverlayBrush}"/>
+                                                    </MultiDataTrigger>
                                                     <DataTrigger Binding="{Binding IsActive}" Value="True">
-                                                        <Setter Property="Background" Value="{DynamicResource NeonCyanBrush}"/>
+                                                        <Setter Property="Background" Value="{DynamicResource StateSelectedOverlayBrush}"/>
                                                     </DataTrigger>
                                                 </Style.Triggers>
                                             </Style>
                                         </Border.Style>
                                     </Border>
 
-                                    <!-- 歌詞本文または間奏ドット -->
-                                    <TextBlock x:Name="LyricLineText"
-                                               Grid.Column="1"
-                                               Margin="10,0,0,0"
-                                               TextWrapping="Wrap"
-                                               VerticalAlignment="Center">
-                                        <TextBlock.Style>
-                                            <Style TargetType="TextBlock">
-                                                <Setter Property="Text" Value="{Binding Text}"/>
-                                                <Setter Property="FontSize" Value="13"/>
-                                                <Setter Property="FontWeight" Value="Normal"/>
-                                                <Setter Property="Foreground" Value="{DynamicResource MutedTextForegroundBrush}"/>
+                                    <Grid>
+                                        <Grid.Style>
+                                            <Style TargetType="Grid">
+                                                <Setter Property="Margin" Value="12,8"/>
                                                 <Style.Triggers>
-                                                    <!-- コンパクトモード基準フォントサイズ -->
                                                     <DataTrigger Binding="{Binding IsCompactMode, RelativeSource={RelativeSource AncestorType={x:Type local:LyricsView}}}" Value="True">
-                                                        <Setter Property="FontSize" Value="11"/>
+                                                        <Setter Property="Margin" Value="8,4"/>
                                                     </DataTrigger>
-                                                    <!-- 非同期（プレーン）歌詞は全行均一コントラスト -->
-                                                    <DataTrigger Binding="{Binding IsSynced}" Value="False">
-                                                        <Setter Property="Foreground" Value="{DynamicResource TextForegroundBrush}"/>
-                                                    </DataTrigger>
-                                                    <!-- 同期歌詞の前後近接行 -->
-                                                    <DataTrigger Binding="{Binding IsNearActive}" Value="True">
-                                                        <Setter Property="Foreground" Value="{DynamicResource SecondaryTextForegroundBrush}"/>
-                                                    </DataTrigger>
-                                                    <!-- シーク可能行ホバー時の視認性向上 -->
-                                                    <MultiDataTrigger>
-                                                        <MultiDataTrigger.Conditions>
-                                                            <Condition Binding="{Binding IsSeekable}" Value="True"/>
-                                                            <Condition Binding="{Binding IsMouseOver, ElementName=LyricRowBorder}" Value="True"/>
-                                                        </MultiDataTrigger.Conditions>
-                                                        <Setter Property="Foreground" Value="{DynamicResource TextForegroundBrush}"/>
-                                                    </MultiDataTrigger>
-                                                    <!-- アクティブ（現在歌唱）行（通常モード） -->
-                                                    <DataTrigger Binding="{Binding IsActive}" Value="True">
-                                                        <Setter Property="Foreground" Value="{DynamicResource NeonCyanBrush}"/>
-                                                        <Setter Property="FontSize" Value="14"/>
-                                                        <Setter Property="FontWeight" Value="SemiBold"/>
-                                                    </DataTrigger>
-                                                    <!-- アクティブ（現在歌唱）行（コンパクトモード） -->
-                                                    <MultiDataTrigger>
-                                                        <MultiDataTrigger.Conditions>
-                                                            <Condition Binding="{Binding IsActive}" Value="True"/>
-                                                            <Condition Binding="{Binding IsCompactMode, RelativeSource={RelativeSource AncestorType={x:Type local:LyricsView}}}" Value="True"/>
-                                                        </MultiDataTrigger.Conditions>
-                                                        <Setter Property="FontSize" Value="13"/>
-                                                        <Setter Property="FontWeight" Value="SemiBold"/>
-                                                    </MultiDataTrigger>
-                                                    <!-- 間奏・歌唱休止空行 -->
                                                     <DataTrigger Binding="{Binding IsInstrumental}" Value="True">
-                                                        <Setter Property="Text" Value="• • •"/>
-                                                        <Setter Property="FontSize" Value="11"/>
-                                                        <Setter Property="Foreground" Value="{DynamicResource MutedTextForegroundBrush}"/>
+                                                        <Setter Property="Margin" Value="12,4"/>
                                                     </DataTrigger>
                                                 </Style.Triggers>
                                             </Style>
-                                        </TextBlock.Style>
-                                    </TextBlock>
+                                        </Grid.Style>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="3"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+
+                                        <!-- 左端 3px アクセント縦バー（常設して横ずれを防止） -->
+                                        <Border x:Name="ActiveAccentBar"
+                                                Grid.Column="0"
+                                                Width="3"
+                                                CornerRadius="2"
+                                                Margin="0,2,0,2">
+                                            <Border.Style>
+                                                <Style TargetType="Border">
+                                                    <Setter Property="Background" Value="Transparent"/>
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsActive}" Value="True">
+                                                            <Setter Property="Background" Value="{DynamicResource NeonCyanBrush}"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Border.Style>
+                                        </Border>
+
+                                        <!-- 歌詞本文または間奏ドット -->
+                                        <TextBlock x:Name="LyricLineText"
+                                                   Grid.Column="1"
+                                                   Margin="10,0,0,0"
+                                                   TextWrapping="Wrap"
+                                                   VerticalAlignment="Center">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <Setter Property="Text" Value="{Binding Text}"/>
+                                                    <Setter Property="FontSize" Value="13"/>
+                                                    <Setter Property="FontWeight" Value="Normal"/>
+                                                    <Setter Property="Foreground" Value="{DynamicResource MutedTextForegroundBrush}"/>
+                                                    <Style.Triggers>
+                                                        <!-- コンパクトモード基準フォントサイズ -->
+                                                        <DataTrigger Binding="{Binding IsCompactMode, RelativeSource={RelativeSource AncestorType={x:Type local:LyricsView}}}" Value="True">
+                                                            <Setter Property="FontSize" Value="11"/>
+                                                        </DataTrigger>
+                                                        <!-- 非同期（プレーン）歌詞は全行均一コントラスト -->
+                                                        <DataTrigger Binding="{Binding IsSynced}" Value="False">
+                                                            <Setter Property="Foreground" Value="{DynamicResource TextForegroundBrush}"/>
+                                                        </DataTrigger>
+                                                        <!-- 同期歌詞の前後近接行 -->
+                                                        <DataTrigger Binding="{Binding IsNearActive}" Value="True">
+                                                            <Setter Property="Foreground" Value="{DynamicResource SecondaryTextForegroundBrush}"/>
+                                                        </DataTrigger>
+                                                        <!-- シーク可能行ホバー時の視認性向上 -->
+                                                        <MultiDataTrigger>
+                                                            <MultiDataTrigger.Conditions>
+                                                                <Condition Binding="{Binding IsSeekable}" Value="True"/>
+                                                                <Condition Binding="{Binding IsMouseOver, ElementName=LyricRowBorder}" Value="True"/>
+                                                            </MultiDataTrigger.Conditions>
+                                                            <Setter Property="Foreground" Value="{DynamicResource TextForegroundBrush}"/>
+                                                        </MultiDataTrigger>
+                                                        <!-- アクティブ（現在歌唱）行（通常モード） -->
+                                                        <DataTrigger Binding="{Binding IsActive}" Value="True">
+                                                            <Setter Property="Foreground" Value="{DynamicResource NeonCyanBrush}"/>
+                                                            <Setter Property="FontSize" Value="14"/>
+                                                            <Setter Property="FontWeight" Value="SemiBold"/>
+                                                        </DataTrigger>
+                                                        <!-- アクティブ（現在歌唱）行（コンパクトモード） -->
+                                                        <MultiDataTrigger>
+                                                            <MultiDataTrigger.Conditions>
+                                                                <Condition Binding="{Binding IsActive}" Value="True"/>
+                                                                <Condition Binding="{Binding IsCompactMode, RelativeSource={RelativeSource AncestorType={x:Type local:LyricsView}}}" Value="True"/>
+                                                            </MultiDataTrigger.Conditions>
+                                                            <Setter Property="FontSize" Value="13"/>
+                                                            <Setter Property="FontWeight" Value="SemiBold"/>
+                                                        </MultiDataTrigger>
+                                                        <!-- 間奏・歌唱休止空行 -->
+                                                        <DataTrigger Binding="{Binding IsInstrumental}" Value="True">
+                                                            <Setter Property="Text" Value="• • •"/>
+                                                            <Setter Property="FontSize" Value="11"/>
+                                                            <Setter Property="Foreground" Value="{DynamicResource MutedTextForegroundBrush}"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                    </Grid>
                                 </Grid>
                             </Border>
                         </DataTemplate>
