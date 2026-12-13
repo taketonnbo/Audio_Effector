@@ -454,7 +454,8 @@
                                   Padding="8,5"
                                   Margin="0,0,0,8"/>
 
-                        <TextBlock Text="{Binding OutputModeNoticeText}"
+                        <TextBlock x:Name="OutputModeNoticeTextBlock"
+                                   Text="{Binding OutputModeNoticeText}"
                                    TextWrapping="Wrap"
                                    FontSize="12"
                                    Foreground="{DynamicResource MutedTextForegroundBrush}"
