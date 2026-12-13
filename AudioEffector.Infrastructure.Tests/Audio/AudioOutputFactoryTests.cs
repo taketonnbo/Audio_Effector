@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Runtime.InteropServices;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using AudioEffector.Application.ApplicationServices;
@@ -23,6 +24,7 @@ namespace AudioEffector.Infrastructure.Tests.Audio;
 public sealed class AudioOutputFactoryTests : IDisposable
 {
     private readonly string? _tempWavPath;
+    private readonly List<string> _tempAdditionalFiles = new();
 
     public AudioOutputFactoryTests()
     {
@@ -48,6 +50,20 @@ public sealed class AudioOutputFactoryTests : IDisposable
             }
             catch (IOException)
             {
+            }
+        }
+
+        foreach (string tempFile in _tempAdditionalFiles)
+        {
+            if (File.Exists(tempFile))
+            {
+                try
+                {
+                    File.Delete(tempFile);
+                }
+                catch (IOException)
+                {
+                }
             }
         }
     }
@@ -2081,6 +2097,396 @@ public sealed class AudioOutputFactoryTests : IDisposable
         Assert.Equal("WASAPI 排他モード", sut.ActiveOutputStatusText);
         Assert.Equal(1, factory.ActiveExclusiveCount);
         Assert.Equal(1, factory.MaxConcurrentExclusiveCount);
+    }
+
+    /// <summary>
+    /// 24-bit パック非対応で特定コンテナ（32-bit Extensible / 32-bit PCM / 24-bit in 32-bit / 24-bit Extensible / 24-bit PCM）のみ対応する
+    /// 排他デバイスに対し、DoP 出力が対応コンテナへ切り替わって WasapiExclusiveEventSync（WasapiExclusiveWavePlayer ラップ維持）で成功することを検証します。
+    /// </summary>
+    [Theory]
+    [InlineData(DoPContainerFormat.Pcm32Extensible, 32, 32, true)]
+    [InlineData(DoPContainerFormat.Pcm32, 32, 32, false)]
+    [InlineData(DoPContainerFormat.Pcm24In32Extensible, 32, 24, true)]
+    [InlineData(DoPContainerFormat.Pcm24PackedExtensible, 24, 24, true)]
+    [InlineData(DoPContainerFormat.Pcm24Packed, 24, 24, false)]
+    public void CreateAndInitWaveProviderOutputDevice_DoPで対応コンテナが限定された排他デバイス時_該当コンテナへ切替えて排他初期化に成功すること(
+        DoPContainerFormat expectedContainer,
+        int acceptedContainerBits,
+        int acceptedValidBits,
+        bool requireExtensible)
+    {
+        // Arrange
+        string dsfPath = CreateTempSyntheticDsfFile($"dop_neg_{expectedContainer}.dsf");
+        using var dopProvider = new DsdDoPWaveProvider(dsfPath);
+        var createdExclusivePlayers = new List<FakeWavePlayer>();
+        bool sharedCalled = false;
+
+        var sut = new AudioOutputFactory(
+            wasapiSharedCreator: _ =>
+            {
+                sharedCalled = true;
+                return new FakeWavePlayer();
+            },
+            wasapiExclusiveCreator: _ =>
+            {
+                var player = new FakeWavePlayer(initValidator: provider =>
+                {
+                    WaveFormat wf = provider.WaveFormat;
+                    bool isExtensible = wf is PcmWaveFormatExtensible;
+                    int validBits = wf is PcmWaveFormatExtensible ext ? ext.ValidBitsPerSample : wf.BitsPerSample;
+                    bool matches = wf.BitsPerSample == acceptedContainerBits
+                        && validBits == acceptedValidBits
+                        && isExtensible == requireExtensible;
+                    return matches ? null : new NotSupportedException($"Unsupported DoP container: {wf}");
+                });
+                createdExclusivePlayers.Add(player);
+                return player;
+            },
+            waveOutCreator: _ => new FakeWavePlayer());
+
+        // Act
+        AudioOutputCreationResult result = sut.CreateAndInitWaveProviderOutputDevice(
+            dopProvider,
+            latencyMs: 100,
+            outputMode: AudioOutputMode.WasapiExclusive,
+            allowFallback: false);
+
+        // Assert
+        Assert.Equal(AudioOutputBackend.WasapiExclusiveEventSync, result.Backend);
+        Assert.False(result.IsFallback);
+        Assert.Null(result.FallbackReason);
+        Assert.False(sharedCalled);
+        Assert.Equal(expectedContainer, dopProvider.ContainerFormat);
+
+        var wrappedPlayer = Assert.IsType<WasapiExclusiveWavePlayer>(result.OutputDevice);
+        var activePlayer = Assert.IsType<FakeWavePlayer>(wrappedPlayer.InnerPlayer);
+        Assert.False(activePlayer.Disposed);
+        Assert.NotNull(activePlayer.InitializedWaveFormat);
+        Assert.Equal(acceptedContainerBits, activePlayer.InitializedWaveFormat!.BitsPerSample);
+        Assert.Equal(requireExtensible, activePlayer.InitializedWaveFormat is PcmWaveFormatExtensible);
+
+        foreach (FakeWavePlayer player in createdExclusivePlayers)
+        {
+            if (!ReferenceEquals(player, activePlayer))
+            {
+                Assert.True(player.Disposed);
+            }
+        }
+
+        result.OutputDevice.Dispose();
+    }
+
+    /// <summary>
+    /// DoP 排他初期化の事前照会で 24-bit in 32-bit PCM (Extensible) のみ対応と判定された場合、
+    /// 1 回の排他デバイス生成で該当コンテナのみ試行して成功することを検証します。
+    /// </summary>
+    [Fact]
+    public void CreateAndInitWaveProviderOutputDevice_DoP事前照会で24bitIn32bitのみ対応時_対象コンテナのみ試行して成功すること()
+    {
+        // Arrange
+        string dsfPath = CreateTempSyntheticDsfFile("dop_probe_24in32.dsf");
+        using var dopProvider = new DsdDoPWaveProvider(dsfPath);
+        int exclusiveCreateCount = 0;
+        FakeWavePlayer? createdPlayer = null;
+
+        var sut = new AudioOutputFactory(
+            wasapiSharedCreator: _ => new FakeWavePlayer(),
+            wasapiExclusiveCreator: _ =>
+            {
+                exclusiveCreateCount++;
+                createdPlayer = new FakeWavePlayer();
+                return createdPlayer;
+            },
+            waveOutCreator: _ => new FakeWavePlayer(),
+            exclusiveFormatSupportChecker: wf =>
+                wf is PcmWaveFormatExtensible ext && ext.BitsPerSample == 32 && ext.ValidBitsPerSample == 24);
+
+        // Act
+        AudioOutputCreationResult result = sut.CreateAndInitWaveProviderOutputDevice(
+            dopProvider,
+            latencyMs: 100,
+            outputMode: AudioOutputMode.WasapiExclusive,
+            allowFallback: false);
+
+        // Assert
+        Assert.Equal(AudioOutputBackend.WasapiExclusiveEventSync, result.Backend);
+        Assert.False(result.IsFallback);
+        Assert.Equal(1, exclusiveCreateCount);
+        Assert.Equal(DoPContainerFormat.Pcm24In32Extensible, dopProvider.ContainerFormat);
+        Assert.NotNull(createdPlayer);
+        var extFormat = Assert.IsType<PcmWaveFormatExtensible>(createdPlayer!.InitializedWaveFormat);
+        Assert.Equal(32, extFormat.BitsPerSample);
+        Assert.Equal(24, extFormat.ValidBitsPerSample);
+        Assert.IsType<WasapiExclusiveWavePlayer>(result.OutputDevice);
+        result.OutputDevice.Dispose();
+    }
+
+    /// <summary>
+    /// 全 DoP コンテナ候補が非対応（事前照会全非対応および直接試行全失敗）または共有モード要求時は、
+    /// 共有モードや WaveOut へフォールバックせず例外を送出し全失敗デバイスを破棄することを検証します。
+    /// </summary>
+    [Fact]
+    public void CreateAndInitWaveProviderOutputDevice_DoP全候補非対応および非排他指定時_共有フォールバックせず例外送出すること()
+    {
+        // Arrange: 1) 事前照会で全候補非対応
+        string dsfPath = CreateTempSyntheticDsfFile("dop_unsupported.dsf");
+        using var dopProvider1 = new DsdDoPWaveProvider(dsfPath);
+        int probeExclusiveCreateCount = 0;
+        bool probeSharedCalled = false;
+        var probeFactory = new AudioOutputFactory(
+            wasapiSharedCreator: _ =>
+            {
+                probeSharedCalled = true;
+                return new FakeWavePlayer();
+            },
+            wasapiExclusiveCreator: _ =>
+            {
+                probeExclusiveCreateCount++;
+                return new FakeWavePlayer();
+            },
+            waveOutCreator: _ => new FakeWavePlayer(),
+            exclusiveFormatSupportChecker: _ => false);
+
+        // Act & Assert: 1) 排他デバイス未生成・共有未呼出で NotSupportedException
+        Assert.Throws<NotSupportedException>(() => probeFactory.CreateAndInitWaveProviderOutputDevice(
+            dopProvider1,
+            latencyMs: 100,
+            outputMode: AudioOutputMode.WasapiExclusive,
+            allowFallback: false));
+        Assert.Equal(0, probeExclusiveCreateCount);
+        Assert.False(probeSharedCalled);
+
+        // Arrange: 2) 直接試行で全 5 候補が NotSupportedException
+        using var dopProvider2 = new DsdDoPWaveProvider(dsfPath);
+        var failedPlayers = new List<FakeWavePlayer>();
+        bool directSharedCalled = false;
+        var directFactory = new AudioOutputFactory(
+            wasapiSharedCreator: _ =>
+            {
+                directSharedCalled = true;
+                return new FakeWavePlayer();
+            },
+            wasapiExclusiveCreator: _ =>
+            {
+                var p = new FakeWavePlayer(initValidator: _ => new NotSupportedException("Unsupported DoP format"));
+                failedPlayers.Add(p);
+                return p;
+            },
+            waveOutCreator: _ => new FakeWavePlayer());
+
+        // Act & Assert: 2) 全 5 候補試行後に例外送出・共有未呼出・全失敗デバイス破棄
+        Assert.Throws<NotSupportedException>(() => directFactory.CreateAndInitWaveProviderOutputDevice(
+            dopProvider2,
+            latencyMs: 100,
+            outputMode: AudioOutputMode.WasapiExclusive,
+            allowFallback: false));
+        Assert.Equal(5, failedPlayers.Count);
+        Assert.All(failedPlayers, p => Assert.True(p.Disposed));
+        Assert.False(directSharedCalled);
+
+        // Act & Assert: 3) 誤って共有モードを指定しても CN-PLY-INV-005 により拒否されること
+        Assert.Throws<NotSupportedException>(() => directFactory.CreateAndInitWaveProviderOutputDevice(
+            dopProvider2,
+            latencyMs: 100,
+            outputMode: AudioOutputMode.WasapiShared,
+            allowFallback: true));
+        Assert.False(directSharedCalled);
+    }
+
+    /// <summary>
+    /// DoP 排他初期化で他プロセス占有（AUDCLNT_E_DEVICE_IN_USE）や排他禁止（AUDCLNT_E_EXCLUSIVE_MODE_NOT_ALLOWED）が発生した場合、
+    /// 後続の DoP コンテナ候補を打ち切って即座に例外送出することを検証します。
+    /// </summary>
+    [Theory]
+    [InlineData(unchecked((int)0x8889000A))]
+    [InlineData(unchecked((int)0x8889000E))]
+    public void CreateAndInitWaveProviderOutputDevice_DoP排他不可COMException発生時_後続候補を打ち切って例外送出すること(int hresult)
+    {
+        // Arrange
+        string dsfPath = CreateTempSyntheticDsfFile($"dop_com_err_{hresult:X}.dsf");
+        using var dopProvider = new DsdDoPWaveProvider(dsfPath);
+        int exclusiveCreateCount = 0;
+        bool sharedCalled = false;
+
+        var sut = new AudioOutputFactory(
+            wasapiSharedCreator: _ =>
+            {
+                sharedCalled = true;
+                return new FakeWavePlayer();
+            },
+            wasapiExclusiveCreator: _ =>
+            {
+                exclusiveCreateCount++;
+                return new FakeWavePlayer(initValidator: _ => Marshal.GetExceptionForHR(hresult));
+            },
+            waveOutCreator: _ => new FakeWavePlayer());
+
+        // Act & Assert
+        Assert.Throws<COMException>(() => sut.CreateAndInitWaveProviderOutputDevice(
+            dopProvider,
+            latencyMs: 100,
+            outputMode: AudioOutputMode.WasapiExclusive,
+            allowFallback: false));
+        Assert.Equal(1, exclusiveCreateCount);
+        Assert.False(sharedCalled);
+    }
+
+    /// <summary>
+    /// 24-bit パック PCM 非対応・32-bit 整数 PCM のみ対応する排他デバイスに対して AudioService で DSF を DoP 再生した際、
+    /// PCM 変換へフォールバックせず DoP v1.1 ネイティブ出力（WASAPI DoP / IsBitExact=true / 32-bit コンテナ）で成功することを検証します。
+    /// </summary>
+    [Fact]
+    public async Task AudioService_24bitパック非対応かつ32bitPCMのみ対応デバイスでDoP再生時_32bitコンテナでDoPネイティブ出力に成功すること()
+    {
+        // Arrange
+        string dsfPath = CreateTempSyntheticDsfFile("dop_32bit_service_success.dsf");
+        int sharedCreateCount = 0;
+        FakeWavePlayer? acceptedExclusivePlayer = null;
+
+        var factory = new AudioOutputFactory(
+            wasapiSharedCreator: _ =>
+            {
+                sharedCreateCount++;
+                return new FakeWavePlayer();
+            },
+            wasapiExclusiveCreator: _ =>
+            {
+                var player = new FakeWavePlayer(initValidator: provider =>
+                {
+                    WaveFormat wf = provider.WaveFormat;
+                    bool is32BitPcm = wf.BitsPerSample == 32
+                        && (wf.Encoding == WaveFormatEncoding.Pcm
+                            || (wf is PcmWaveFormatExtensible ext && ext.SubFormat == PcmWaveFormatExtensible.PcmSubFormat));
+                    return is32BitPcm ? null : new NotSupportedException($"24-bit packed not supported: {wf}");
+                });
+                acceptedExclusivePlayer = player;
+                return player;
+            },
+            waveOutCreator: _ => new FakeWavePlayer(),
+            exclusiveFormatSupportChecker: wf =>
+                wf.BitsPerSample == 32 && wf is PcmWaveFormatExtensible ext && ext.ValidBitsPerSample == 32);
+
+        using var sut = new AudioService(
+            ImmediateUiDispatcher.Instance,
+            settingsService: CreateDefaultSettingsService(),
+            outputFactory: factory);
+        sut.UpdateAudioOutputSettings(
+            AudioOutputMode.WasapiExclusive,
+            followSourceSampleRate: true,
+            DsdOutputMode.DoP);
+        var dsfTrack = new Track { FilePath = dsfPath, Title = "DoP 32-bit Container Track", Format = "DSF" };
+
+        // Act
+        bool started = await sut.PlayTrackAsync(dsfTrack);
+        AudioSignalPathInfo signalPath = sut.GetCurrentSignalPathInfo();
+
+        // Assert
+        Assert.True(started);
+        Assert.True(sut.IsPlaying);
+        Assert.True(sut.IsDoPActive);
+        Assert.Equal("WASAPI DoP", signalPath.OutputModeLabel);
+        Assert.True(signalPath.IsBitExact);
+        Assert.Equal(0, sharedCreateCount);
+        Assert.NotNull(acceptedExclusivePlayer);
+        Assert.Equal(32, acceptedExclusivePlayer!.InitializedWaveFormat?.BitsPerSample);
+        Assert.Equal(176_400, acceptedExclusivePlayer.InitializedWaveFormat?.SampleRate);
+    }
+
+    /// <summary>
+    /// 全 DoP コンテナ候補が非対応の排他デバイスに対して AudioService で DSF を DoP 再生した際、
+    /// 共有ミキサーへ DoP を通さずリアルタイム PCM 変換へ安全にフォールバックすることを検証します。
+    /// </summary>
+    [Fact]
+    public async Task AudioService_DoP全コンテナ非対応デバイス時_共有へDoPを通さずPCM変換へフォールバックすること()
+    {
+        // Arrange: DoP の 176.4kHz 排他全候補を拒否し、PCM 変換経路（共有）は受け付ける
+        string dsfPath = CreateTempSyntheticDsfFile("dop_all_containers_fail_fallback.dsf");
+        int sharedCreateCount = 0;
+        var sharedInitFormats = new List<WaveFormat>();
+
+        var factory = new AudioOutputFactory(
+            wasapiSharedCreator: _ => new FakeWavePlayer(initValidator: provider =>
+            {
+                sharedCreateCount++;
+                sharedInitFormats.Add(provider.WaveFormat);
+                return null;
+            }),
+            wasapiExclusiveCreator: _ => new FakeWavePlayer(initValidator: _ =>
+                new NotSupportedException("DoP containers are not supported")),
+            waveOutCreator: _ => new FakeWavePlayer(),
+            exclusiveFormatSupportChecker: _ => false);
+
+        using var sut = new AudioService(
+            ImmediateUiDispatcher.Instance,
+            settingsService: CreateDefaultSettingsService(),
+            outputFactory: factory);
+        sut.UpdateAudioOutputSettings(
+            AudioOutputMode.WasapiExclusive,
+            followSourceSampleRate: true,
+            DsdOutputMode.DoP);
+        var dsfTrack = new Track { FilePath = dsfPath, Title = "DoP All Unsupported Track", Format = "DSF" };
+
+        // Act
+        bool started = await sut.PlayTrackAsync(dsfTrack);
+
+        // Assert: DoP は無効化され PCM 変換フォールバック（32-bit float 共有）で再生開始していること
+        Assert.True(started);
+        Assert.True(sut.IsPlaying);
+        Assert.False(sut.IsDoPActive);
+        Assert.Contains("PCM 変換へフォールバック", sut.ActiveOutputStatusText, StringComparison.Ordinal);
+        Assert.Equal(1, sharedCreateCount);
+        Assert.Single(sharedInitFormats);
+        Assert.Equal(WaveFormatEncoding.IeeeFloat, sharedInitFormats[0].Encoding);
+    }
+
+    private string CreateTempSyntheticDsfFile(string fileName)
+    {
+        string path = Path.Combine(Path.GetTempPath(), $"AudioOutputFactoryTest_{Guid.NewGuid():N}_{fileName}");
+        const int sampleRate = 2_822_400;
+        const int channels = 2;
+        const int blockSizePerChannel = 64;
+        const int blocksCount = 4;
+        long audioDataBytes = (long)blockSizePerChannel * channels * blocksCount;
+        ulong sampleCountPerChannel = (ulong)blockSizePerChannel * blocksCount * 8UL;
+        ulong dataChunkSize = 12UL + (ulong)audioDataBytes;
+        ulong totalFileSize = 28UL + 52UL + dataChunkSize;
+
+        using var ms = new MemoryStream();
+        using var bw = new BinaryWriter(ms, Encoding.ASCII, leaveOpen: true);
+        bw.Write("DSD "u8.ToArray());
+        bw.Write(28UL);
+        bw.Write(totalFileSize);
+        bw.Write(0UL);
+
+        bw.Write("fmt "u8.ToArray());
+        bw.Write(52UL);
+        bw.Write(1U);
+        bw.Write(0U);
+        bw.Write(2U);
+        bw.Write((uint)channels);
+        bw.Write((uint)sampleRate);
+        bw.Write(1U);
+        bw.Write(sampleCountPerChannel);
+        bw.Write((uint)blockSizePerChannel);
+        bw.Write(0U);
+
+        bw.Write("data"u8.ToArray());
+        bw.Write(dataChunkSize);
+        for (int b = 0; b < blocksCount; b++)
+        {
+            for (int ch = 0; ch < channels; ch++)
+            {
+                for (int i = 0; i < blockSizePerChannel; i++)
+                {
+                    bw.Write((byte)0x69);
+                }
+            }
+        }
+
+        bw.Flush();
+        File.WriteAllBytes(path, ms.ToArray());
+        _tempAdditionalFiles.Add(path);
+        return path;
     }
 
     private static ISettingsService CreateDefaultSettingsService()
