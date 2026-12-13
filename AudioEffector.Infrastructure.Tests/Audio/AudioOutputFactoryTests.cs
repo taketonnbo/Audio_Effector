@@ -2515,4 +2515,206 @@ public sealed class AudioOutputFactoryTests : IDisposable
             format: "WAV",
             genre: "Test");
     }
+
+    /// <summary>
+    /// 出力デバイス ID 指定時に WASAPI 共有・排他・WaveOut の各生成デリゲートへ対象デバイス ID が渡されることを検証します。
+    /// </summary>
+    [Theory]
+    [InlineData(AudioOutputMode.WasapiShared, AudioOutputBackend.WasapiSharedEventSync)]
+    [InlineData(AudioOutputMode.WasapiExclusive, AudioOutputBackend.WasapiExclusiveEventSync)]
+    [InlineData(AudioOutputMode.WaveOut, AudioOutputBackend.WaveOutEvent)]
+    public void CreateAndInitOutputDevice_出力デバイスID指定時_各出力モードへ対象デバイスIDが引き渡されること(
+        AudioOutputMode mode,
+        AudioOutputBackend expectedBackend)
+    {
+        // Arrange
+        string? capturedDeviceId = null;
+        var sut = new AudioOutputFactory(
+            wasapiSharedCreator: (deviceId, _) =>
+            {
+                capturedDeviceId = deviceId;
+                return new FakeWavePlayer();
+            },
+            wasapiExclusiveCreator: (deviceId, _) =>
+            {
+                capturedDeviceId = deviceId;
+                return new FakeWavePlayer();
+            },
+            waveOutCreator: (deviceId, _) =>
+            {
+                capturedDeviceId = deviceId;
+                return new FakeWavePlayer();
+            },
+            exclusiveFormatFilter: null,
+            deviceAvailabilityChecker: _ => true);
+
+        // Act
+        var result = sut.CreateAndInitOutputDevice(new DummySampleProvider(), 100, mode, "dev-usb-dac");
+
+        // Assert
+        using (result.OutputDevice)
+        {
+            Assert.Equal(expectedBackend, result.Backend);
+            Assert.Equal("dev-usb-dac", capturedDeviceId);
+            Assert.False(result.IsFallback);
+            Assert.Null(result.FallbackReason);
+        }
+    }
+
+    /// <summary>
+    /// 保存済み出力デバイスが未接続（非アクティブ）の場合、例外でクラッシュせずシステム既定デバイスへ安全にフォールバックし、
+    /// IsFallback=true およびフォールバック理由が設定されることを検証します。
+    /// </summary>
+    [Fact]
+    public void CreateAndInitOutputDevice_指定デバイス未接続時_システム既定デバイスへ安全にフォールバックすること()
+    {
+        // Arrange
+        var requestedIds = new List<string?>();
+        var sut = new AudioOutputFactory(
+            wasapiSharedCreator: (deviceId, _) =>
+            {
+                requestedIds.Add(deviceId);
+                return new FakeWavePlayer();
+            },
+            wasapiExclusiveCreator: (_, _) => new FakeWavePlayer(),
+            waveOutCreator: (_, _) => new FakeWavePlayer(),
+            exclusiveFormatFilter: null,
+            deviceAvailabilityChecker: _ => false);
+
+        // Act
+        var result = sut.CreateAndInitOutputDevice(new DummySampleProvider(), 100, AudioOutputMode.WasapiShared, "disconnected-dac");
+
+        // Assert
+        using (result.OutputDevice)
+        {
+            Assert.Equal(AudioOutputBackend.WasapiSharedEventSync, result.Backend);
+            Assert.True(result.IsFallback);
+            Assert.False(string.IsNullOrWhiteSpace(result.FallbackReason));
+            Assert.Equal(new string?[] { null }, requestedIds);
+        }
+    }
+
+    /// <summary>
+    /// WaveOut モードで指定デバイスの初期化が失敗した場合に、システム既定デバイス（outputDeviceId = null）の WaveOut へフォールバックすることを検証します。
+    /// </summary>
+    [Fact]
+    public void CreateAndInitOutputDevice_WaveOutモードで指定デバイス初期化失敗時_システム既定デバイスへフォールバックすること()
+    {
+        // Arrange
+        var requestedIds = new List<string?>();
+        var sut = new AudioOutputFactory(
+            wasapiSharedCreator: (_, _) => new FakeWavePlayer(),
+            wasapiExclusiveCreator: (_, _) => new FakeWavePlayer(),
+            waveOutCreator: (deviceId, _) =>
+            {
+                requestedIds.Add(deviceId);
+                if (deviceId != null)
+                {
+                    return new FakeWavePlayer(throwOnInit: true);
+                }
+
+                return new FakeWavePlayer();
+            },
+            exclusiveFormatFilter: null,
+            deviceAvailabilityChecker: _ => true);
+
+        // Act
+        var result = sut.CreateAndInitOutputDevice(new DummySampleProvider(), 100, AudioOutputMode.WaveOut, "broken-waveout-dev");
+
+        // Assert
+        using (result.OutputDevice)
+        {
+            Assert.Equal(AudioOutputBackend.WaveOutEvent, result.Backend);
+            Assert.True(result.IsFallback);
+            Assert.False(string.IsNullOrWhiteSpace(result.FallbackReason));
+            Assert.Equal(new string?[] { "broken-waveout-dev", null }, requestedIds);
+        }
+    }
+
+    /// <summary>
+    /// WASAPI FriendlyName と WinMM WaveOut ProductName（最大 31 文字切り詰め）の照合ロジックが
+    /// 完全一致・前方一致・不一致フォールバック（-1）を正しく判定することを検証します。
+    /// </summary>
+    [Fact]
+    public void MatchWaveOutDeviceNumber_完全一致および31文字切り詰め前方一致と不一致を正しく判定すること()
+    {
+        // Arrange
+        string[] productNames =
+        [
+            "Speakers (Realtek(R) Audio)",
+            "Headphones (Very Long USB DAC D"
+        ];
+
+        // Act
+        int exact = AudioOutputFactory.MatchWaveOutDeviceNumber("Speakers (Realtek(R) Audio)", productNames);
+        int truncatedPrefix = AudioOutputFactory.MatchWaveOutDeviceNumber("Headphones (Very Long USB DAC Device Pro 32bit)", productNames);
+        int notFound = AudioOutputFactory.MatchWaveOutDeviceNumber("NonExistent HDMI Output", productNames);
+
+        // Assert
+        Assert.Equal(0, exact);
+        Assert.Equal(1, truncatedPrefix);
+        Assert.Equal(-1, notFound);
+    }
+
+    /// <summary>
+    /// 再生中および一時停止中に出力デバイスを切り替えたとき、現在の再生位置と再生状態（Playing / Paused）を保持したまま
+    /// 新しい出力デバイスでパイプラインが再初期化されることを検証します。
+    /// </summary>
+    [Fact]
+    public async Task AudioService_再生中および一時停止中の出力デバイス切替_再生位置と再生状態を保持して再初期化すること()
+    {
+        // Arrange
+        var createdDeviceIds = new List<string?>();
+        var createdPlayers = new List<FakeWavePlayer>();
+        var factory = new AudioOutputFactory(
+            wasapiSharedCreator: (deviceId, _) =>
+            {
+                createdDeviceIds.Add(deviceId);
+                var player = new FakeWavePlayer();
+                createdPlayers.Add(player);
+                return player;
+            },
+            wasapiExclusiveCreator: (_, _) => new FakeWavePlayer(),
+            waveOutCreator: (_, _) => new FakeWavePlayer(),
+            exclusiveFormatFilter: null,
+            deviceAvailabilityChecker: _ => true);
+
+        using var sut = new AudioService(
+            uiDispatcher: ImmediateUiDispatcher.Instance,
+            settingsService: CreateDefaultSettingsService(),
+            outputFactory: factory);
+
+        var track = CreateTestTrack("OutputSwitchTrack");
+        bool started = await sut.PlayTrackAsync(track);
+        Assert.True(started);
+
+        // 再生位置を 50% へシーク
+        sut.SeekTo(0.5);
+        TimeSpan positionBeforeSwitch = sut.CurrentTime;
+        Assert.True(positionBeforeSwitch > TimeSpan.Zero);
+
+        // Act 1: 再生中に出力デバイスを dev-dac へ切替
+        bool switchedWhilePlaying = await sut.UpdateOutputDeviceAsync("dev-dac");
+
+        // Assert 1: 再生状態（Playing）と再生位置を保持し、dev-dac で再初期化されていること
+        Assert.True(switchedWhilePlaying);
+        Assert.True(sut.IsPlaying);
+        Assert.Equal(new string?[] { null, "dev-dac" }, createdDeviceIds);
+        Assert.True(Math.Abs((sut.CurrentTime - positionBeforeSwitch).TotalMilliseconds) < 100);
+        Assert.True(createdPlayers[0].Disposed);
+
+        // Act 2: 一時停止してからシステム既定（null）へ切替
+        Assert.True(sut.Pause());
+        Assert.True(sut.IsPaused);
+        TimeSpan positionBeforePausedSwitch = sut.CurrentTime;
+
+        bool switchedWhilePaused = await sut.UpdateOutputDeviceAsync(null);
+
+        // Assert 2: 一時停止状態（Paused）と再生位置を保持し、システム既定（null）で再初期化されていること
+        Assert.True(switchedWhilePaused);
+        Assert.True(sut.IsPaused);
+        Assert.False(sut.IsPlaying);
+        Assert.Equal(new string?[] { null, "dev-dac", null }, createdDeviceIds);
+        Assert.True(Math.Abs((sut.CurrentTime - positionBeforePausedSwitch).TotalMilliseconds) < 100);
+    }
 }
