@@ -92,6 +92,10 @@ public class AudioService : IAudioService
     private bool _hasExplicitOutputSettings;
     private string? _outputDeviceId;
     private bool _hasExplicitOutputDevice;
+    private bool _isOutputDeviceReinitializing;
+    private Track? _reinitializingTrack;
+    private bool _reinitializingWasPlaying;
+    private TimeSpan _reinitializingResumePosition;
     private volatile bool _isDoPActive;
     private string _activeOutputStatusText = string.Empty;
     private AudioSignalPathInfo _baseSignalPathInfo = AudioSignalPathInfo.Empty;
@@ -1130,6 +1134,8 @@ public class AudioService : IAudioService
         {
             _pendingPlaybackRequestId = thisPlaybackId;
             _currentPlaybackId = thisPlaybackId;
+            _isOutputDeviceReinitializing = false;
+            _reinitializingTrack = null;
             if (_currentlyPlayingTrack != null && !string.Equals(_currentlyPlayingTrack.FilePath, trackToPlay.FilePath, StringComparison.OrdinalIgnoreCase))
             {
                 endedTrack = CheckAndPreparePlaybackEnded(forceEnded: false);
@@ -1251,6 +1257,8 @@ public class AudioService : IAudioService
                             }
 
                             _hasUnnotifiedOutputRelease = false;
+                            _isOutputDeviceReinitializing = false;
+                            _reinitializingTrack = null;
                             return true;
                         }
                     }
@@ -2923,6 +2931,8 @@ public class AudioService : IAudioService
 
             StopInternal();
             _hasUnnotifiedOutputRelease = false;
+            _isOutputDeviceReinitializing = false;
+            _reinitializingTrack = null;
             _currentlyPlayingTrack = null;
             _isCurrentlyPlayingFinalTrack = false;
             _stopRequested = false;
@@ -3382,7 +3392,23 @@ public class AudioService : IAudioService
                     reinitPlaybackId = Guid.NewGuid();
                     _pendingPlaybackRequestId = reinitPlaybackId;
                     _currentPlaybackId = reinitPlaybackId;
+                    _isOutputDeviceReinitializing = true;
+                    _reinitializingTrack = activeTrack;
+                    _reinitializingWasPlaying = wasPlaying;
+                    _reinitializingResumePosition = resumePosition;
                 }
+            }
+            else if (_isOutputDeviceReinitializing && _reinitializingTrack != null && _currentlyPlayingTrack != null)
+            {
+                // 先行のデバイス再初期化で _outputDevice が一時解放中の間に後続切替が来た場合も、
+                // 状態スナップショットを引き継ぎつつ新しい ID を発行して先行再初期化を追い越しキャンセルする
+                shouldReinitialize = true;
+                activeTrack = _reinitializingTrack;
+                wasPlaying = _reinitializingWasPlaying;
+                resumePosition = _reinitializingResumePosition;
+                reinitPlaybackId = Guid.NewGuid();
+                _pendingPlaybackRequestId = reinitPlaybackId;
+                _currentPlaybackId = reinitPlaybackId;
             }
         }
 
@@ -3523,6 +3549,8 @@ public class AudioService : IAudioService
                             }
 
                             _hasUnnotifiedOutputRelease = false;
+                            _isOutputDeviceReinitializing = false;
+                            _reinitializingTrack = null;
                             return true;
                         }
                     }
@@ -3559,9 +3587,14 @@ public class AudioService : IAudioService
             lock (_lock)
             {
                 isCurrentPlayback = _currentPlaybackId == thisPlaybackId;
-                if (isCurrentPlayback && _outputDevice == null)
+                if (isCurrentPlayback)
                 {
-                    _hasUnnotifiedOutputRelease = false;
+                    _isOutputDeviceReinitializing = false;
+                    _reinitializingTrack = null;
+                    if (_outputDevice == null)
+                    {
+                        _hasUnnotifiedOutputRelease = false;
+                    }
                 }
             }
 
