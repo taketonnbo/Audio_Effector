@@ -148,7 +148,9 @@ public sealed class DsdDoPWaveProviderTests : IDisposable
         // Assert
         Assert.Equal(AudioOutputBackend.WasapiExclusiveEventSync, exclusiveResult.Backend);
         Assert.False(exclusiveResult.IsFallback);
-        Assert.Same(fakeExclusive, exclusiveResult.OutputDevice);
+        var wrappedExclusive = Assert.IsType<WasapiExclusiveWavePlayer>(exclusiveResult.OutputDevice);
+        Assert.Same(fakeExclusive, wrappedExclusive.InnerPlayer);
+        wrappedExclusive.Dispose();
 
         // Arrange: 排他初期化失敗 → 共有モードへフォールバック
         using var fallbackShared = new FakeWavePlayer();
