@@ -1,11 +1,13 @@
 using System.ComponentModel;
 using AudioEffector.Application.ApplicationServices;
+using AudioEffector.Application.Common;
 using AudioEffector.Domain.Entities;
 using AudioEffector.Domain.Enums;
 using AudioEffector.Domain.ReadModels;
 using AudioEffector.Domain.Repositories;
 using AudioEffector.Domain.ValueObjects;
 using AudioEffector.McpServer.Dtos;
+using AudioEffector.McpServer.Gateways;
 using AudioEffector.McpServer.Protocol;
 using Microsoft.Extensions.Logging;
 using ModelContextProtocol.Protocol;
@@ -61,10 +63,24 @@ public sealed class SmartTagTools
     private static readonly string[] RequiredTrackBatchParameters = ["trackIds", "filePaths"];
     private static readonly string[] AllowedMatchModes = [MATCH_MODE_ALL, MATCH_MODE_ANY];
 
+    private static readonly Action<ILogger, Exception?> LogWpfNotRunningOnPlaylistSyncDelegate =
+        LoggerMessage.Define(
+            LogLevel.Debug,
+            new EventId(3201, "SmartMixPlaylistSyncWpfNotRunning"),
+            "Audio Effector 本体が未起動のためスマートミックス保存後のプレイリスト画面同期通知をスキップしました。");
+
+    private static readonly Action<ILogger, string?, Exception?> LogPlaylistSyncFailedDelegate =
+        LoggerMessage.Define<string?>(
+            LogLevel.Warning,
+            new EventId(3202, "SmartMixPlaylistSyncFailed"),
+            "スマートミックスのプレイリスト永続化後の WPF 画面同期通知に失敗しました（ErrorCode: {ErrorCode}）。永続化自体は完了しています。");
+
     private readonly SmartTagsApplicationService _smartTagsService;
     private readonly ITrackRepository _trackRepository;
     private readonly PlaylistApplicationService _playlistService;
     private readonly ILogger<SmartTagTools> _logger;
+    private readonly IPlaybackControlGateway? _playbackGateway;
+    private readonly IDataDirectoryProvider? _dataDirectoryProvider;
 
     /// <summary>
     /// <see cref="SmartTagTools"/> の新しいインスタンスを初期化します。
@@ -73,11 +89,15 @@ public sealed class SmartTagTools
     /// <param name="trackRepository">楽曲トラックリポジトリ。</param>
     /// <param name="playlistService">プレイリストアプリケーションサービス。</param>
     /// <param name="logger">診断ロガー。</param>
+    /// <param name="playbackGateway">起動中 WPF 本体への IPC 通知用ゲートウェイ（任意）。</param>
+    /// <param name="dataDirectoryProvider">データ保存先ディレクトリ解決プロバイダ（カスタム <c>--data-dir</c> 判定用、任意）。</param>
     public SmartTagTools(
         SmartTagsApplicationService smartTagsService,
         ITrackRepository trackRepository,
         PlaylistApplicationService playlistService,
-        ILogger<SmartTagTools> logger)
+        ILogger<SmartTagTools> logger,
+        IPlaybackControlGateway? playbackGateway = null,
+        IDataDirectoryProvider? dataDirectoryProvider = null)
     {
         ArgumentNullException.ThrowIfNull(smartTagsService);
         ArgumentNullException.ThrowIfNull(trackRepository);
@@ -88,6 +108,8 @@ public sealed class SmartTagTools
         _trackRepository = trackRepository;
         _playlistService = playlistService;
         _logger = logger;
+        _playbackGateway = playbackGateway;
+        _dataDirectoryProvider = dataDirectoryProvider;
     }
 
     /// <summary>
@@ -523,6 +545,8 @@ public sealed class SmartTagTools
                 savedAsPlaylist = true;
                 savedPlaylistId = created.Playlist.Id.Value;
                 savedPlaylistName = created.Playlist.Name;
+
+                await NotifyPlaylistsChangedBestEffortAsync(cancellationToken).ConfigureAwait(false);
             }
 
             var trackDtos = selectedTracks
@@ -546,6 +570,37 @@ public sealed class SmartTagTools
         catch (Exception ex)
         {
             return McpResponseFormatter.FromException(ex, _logger);
+        }
+    }
+
+    private async Task NotifyPlaylistsChangedBestEffortAsync(CancellationToken cancellationToken)
+    {
+        if (_playbackGateway is null || _dataDirectoryProvider is { IsCustomDirectory: true })
+        {
+            return;
+        }
+
+        try
+        {
+            PlaybackControlResult<bool> result = await _playbackGateway
+                .NotifyPlaylistsChangedAsync(cancellationToken)
+                .ConfigureAwait(false);
+
+            if (!result.IsSuccess)
+            {
+                if (string.Equals(result.ErrorCode, McpErrorCodes.WPF_APP_NOT_RUNNING, StringComparison.Ordinal))
+                {
+                    LogWpfNotRunningOnPlaylistSyncDelegate(_logger, null);
+                }
+                else
+                {
+                    LogPlaylistSyncFailedDelegate(_logger, result.ErrorCode, null);
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            LogPlaylistSyncFailedDelegate(_logger, McpErrorCodes.IPC_CONNECTION_FAILED, ex);
         }
     }
 

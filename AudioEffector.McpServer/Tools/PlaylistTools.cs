@@ -1,8 +1,10 @@
 using System.ComponentModel;
 using AudioEffector.Application.ApplicationServices;
+using AudioEffector.Application.Common;
 using AudioEffector.Domain.Entities;
 using AudioEffector.Domain.ValueObjects;
 using AudioEffector.McpServer.Dtos;
+using AudioEffector.McpServer.Gateways;
 using AudioEffector.McpServer.Protocol;
 using Microsoft.Extensions.Logging;
 using ModelContextProtocol.Protocol;
@@ -23,23 +25,43 @@ public sealed class PlaylistTools
 
     private static readonly string[] RequiredDeleteParameters = ["playlistId", "playlistName"];
 
+    private static readonly Action<ILogger, Exception?> LogWpfNotRunningOnPlaylistSyncDelegate =
+        LoggerMessage.Define(
+            LogLevel.Debug,
+            new EventId(3101, "PlaylistSyncWpfNotRunning"),
+            "Audio Effector 本体が未起動のためプレイリスト画面同期通知をスキップしました。");
+
+    private static readonly Action<ILogger, string?, Exception?> LogPlaylistSyncFailedDelegate =
+        LoggerMessage.Define<string?>(
+            LogLevel.Warning,
+            new EventId(3102, "PlaylistSyncFailed"),
+            "プレイリスト永続化後の WPF 画面同期通知に失敗しました（ErrorCode: {ErrorCode}）。永続化自体は完了しています。");
+
     private readonly PlaylistApplicationService _playlistService;
     private readonly ILogger<PlaylistTools> _logger;
+    private readonly IPlaybackControlGateway? _playbackGateway;
+    private readonly IDataDirectoryProvider? _dataDirectoryProvider;
 
     /// <summary>
     /// <see cref="PlaylistTools"/> の新しいインスタンスを初期化します。
     /// </summary>
     /// <param name="playlistService">プレイリストアプリケーションサービス。</param>
     /// <param name="logger">診断ロガー。</param>
+    /// <param name="playbackGateway">起動中 WPF 本体への IPC 通知用ゲートウェイ（任意）。</param>
+    /// <param name="dataDirectoryProvider">データ保存先ディレクトリ解決プロバイダ（カスタム <c>--data-dir</c> 判定用、任意）。</param>
     public PlaylistTools(
         PlaylistApplicationService playlistService,
-        ILogger<PlaylistTools> logger)
+        ILogger<PlaylistTools> logger,
+        IPlaybackControlGateway? playbackGateway = null,
+        IDataDirectoryProvider? dataDirectoryProvider = null)
     {
         ArgumentNullException.ThrowIfNull(playlistService);
         ArgumentNullException.ThrowIfNull(logger);
 
         _playlistService = playlistService;
         _logger = logger;
+        _playbackGateway = playbackGateway;
+        _dataDirectoryProvider = dataDirectoryProvider;
     }
 
     /// <summary>
@@ -220,6 +242,8 @@ public sealed class PlaylistTools
                 .CreatePlaylistAsync(trimmedName, parsedTrackIds, normalizedFilePaths, cancellationToken: cancellationToken)
                 .ConfigureAwait(false);
 
+            await NotifyPlaylistsChangedBestEffortAsync(cancellationToken).ConfigureAwait(false);
+
             PlaylistSummaryDto playlistDto = PlaylistSummaryDto.FromEntity(
                 creationResult.Playlist,
                 creationResult.Tracks);
@@ -288,6 +312,8 @@ public sealed class PlaylistTools
             {
                 return PlaylistNotFoundError();
             }
+
+            await NotifyPlaylistsChangedBestEffortAsync(cancellationToken).ConfigureAwait(false);
 
             return BuildUpdateResponse(OPERATION_ADD_TRACKS, updateResult);
         }
@@ -358,6 +384,8 @@ public sealed class PlaylistTools
                 return PlaylistNotFoundError();
             }
 
+            await NotifyPlaylistsChangedBestEffortAsync(cancellationToken).ConfigureAwait(false);
+
             return BuildUpdateResponse(OPERATION_REMOVE_TRACKS, updateResult);
         }
         catch (Exception ex)
@@ -413,6 +441,8 @@ public sealed class PlaylistTools
             {
                 return PlaylistNotFoundError();
             }
+
+            await NotifyPlaylistsChangedBestEffortAsync(cancellationToken).ConfigureAwait(false);
 
             return BuildUpdateResponse(OPERATION_REORDER_TRACK, updateResult);
         }
@@ -473,6 +503,8 @@ public sealed class PlaylistTools
                 return PlaylistNotFoundError();
             }
 
+            await NotifyPlaylistsChangedBestEffortAsync(cancellationToken).ConfigureAwait(false);
+
             return BuildUpdateResponse(OPERATION_RENAME, updateResult);
         }
         catch (Exception ex)
@@ -523,6 +555,8 @@ public sealed class PlaylistTools
                 {
                     return PlaylistNotFoundError();
                 }
+
+                await NotifyPlaylistsChangedBestEffortAsync(cancellationToken).ConfigureAwait(false);
 
                 return BuildDeleteResponse(deleted);
             }
@@ -576,11 +610,44 @@ public sealed class PlaylistTools
                     new { parameter = "playlistName" });
             }
 
+            await NotifyPlaylistsChangedBestEffortAsync(cancellationToken).ConfigureAwait(false);
+
             return BuildDeleteResponse(deleted);
         }
         catch (Exception ex)
         {
             return McpResponseFormatter.FromException(ex, _logger);
+        }
+    }
+
+    private async Task NotifyPlaylistsChangedBestEffortAsync(CancellationToken cancellationToken)
+    {
+        if (_playbackGateway is null || _dataDirectoryProvider is { IsCustomDirectory: true })
+        {
+            return;
+        }
+
+        try
+        {
+            PlaybackControlResult<bool> result = await _playbackGateway
+                .NotifyPlaylistsChangedAsync(cancellationToken)
+                .ConfigureAwait(false);
+
+            if (!result.IsSuccess)
+            {
+                if (string.Equals(result.ErrorCode, McpErrorCodes.WPF_APP_NOT_RUNNING, StringComparison.Ordinal))
+                {
+                    LogWpfNotRunningOnPlaylistSyncDelegate(_logger, null);
+                }
+                else
+                {
+                    LogPlaylistSyncFailedDelegate(_logger, result.ErrorCode, null);
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            LogPlaylistSyncFailedDelegate(_logger, McpErrorCodes.IPC_CONNECTION_FAILED, ex);
         }
     }
 
