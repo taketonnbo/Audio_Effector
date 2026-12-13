@@ -692,6 +692,7 @@ public sealed class DeviceBrowserViewModelTests
                 IsFolder = true
             });
             await sut.CheckDeviceAlbumsAsync();
+            await sut.RefreshSelectedDeviceStorageAsync();
 
             // Assert
             Assert.Equal(subDir, sut.CurrentDevicePath);
@@ -1077,6 +1078,7 @@ public sealed class DeviceBrowserViewModelTests
             // 同じルートフォルダの再読込を実行しても状態が維持されること
             sut.RefreshDirectoryCommand.Execute(null);
             await sut.CheckDeviceAlbumsAsync();
+            await sut.RefreshSelectedDeviceStorageAsync();
 
             // 既知フォルダのみを対象としたルートインデックスに無関係フォルダのファイルが含まれないことも検証
             var knownTargets = DataTransferTrackKeyHelper.CollectKnownTrackFolderTargets(albums.Select(a => a.Model).ToList());
