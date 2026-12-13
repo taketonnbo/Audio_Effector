@@ -5,6 +5,7 @@ using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Markup;
 using System.Xml.Linq;
 using AudioEffector.Application.ApplicationServices;
@@ -1778,6 +1779,85 @@ public sealed class MainWindowTests
         Assert.Contains("未保存", call.Message);
         Assert.True(cancelTransferCalled);
         Assert.True(cancelLrcCalled);
+    }
+
+    private sealed class HiddenHotkeyHostWindow : Window
+    {
+        private readonly IGlobalHotkeyManager _hotkeyManager;
+        private readonly UiSettings _settings;
+
+        public bool SourceInitializedRaised { get; private set; }
+
+        public HiddenHotkeyHostWindow(IGlobalHotkeyManager hotkeyManager, UiSettings settings)
+        {
+            _hotkeyManager = hotkeyManager;
+            _settings = settings;
+            Width = 100;
+            Height = 100;
+            ShowInTaskbar = false;
+        }
+
+        protected override void OnSourceInitialized(EventArgs e)
+        {
+            base.OnSourceInitialized(e);
+            SourceInitializedRaised = true;
+            var source = HwndSource.FromVisual(this) as HwndSource
+                ?? HwndSource.FromHwnd(new WindowInteropHelper(this).Handle);
+            if (source != null)
+            {
+                _hotkeyManager.Attach(source.Handle);
+                if (_settings.EnableGlobalShortcuts)
+                {
+                    _hotkeyManager.RegisterHotkeys(ShortcutKeyHelper.BuildGlobalHotkeyRequests(_settings));
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// EnsureHiddenWindowHandle（StartInMiniPlayerMode 経路）がウィンドウを非表示のまま HWND を確定して
+    /// OnSourceInitialized を発火させ、グローバルホットキーの Attach および登録が完了することを検証します
+    /// </summary>
+    [Fact]
+    public void StartInMiniPlayerMode_グローバルショートカット有効時_非表示のままHWND確定しホットキーが登録されること()
+    {
+        WpfStaTestHelper.RunInStaThread(() =>
+        {
+            // Arrange
+            var settings = new UiSettings
+            {
+                EnableGlobalShortcuts = true,
+                PlayPauseShortcut = ShortcutKeyHelper.CreateConfig(Key.P, ModifierKeys.Control | ModifierKeys.Shift),
+            };
+            IntPtr attachedHandle = IntPtr.Zero;
+            var hotkeyManagerMock = new Mock<IGlobalHotkeyManager>();
+            hotkeyManagerMock.SetupGet(m => m.IsAttached).Returns(() => attachedHandle != IntPtr.Zero);
+            hotkeyManagerMock.Setup(m => m.Attach(It.IsAny<IntPtr>())).Callback<IntPtr>(h => attachedHandle = h);
+            hotkeyManagerMock
+                .Setup(m => m.RegisterHotkeys(It.IsAny<IEnumerable<GlobalHotkeyRegistrationRequest>>()))
+                .Returns(GlobalHotkeyRegistrationSummary.Empty);
+
+            var sut = new HiddenHotkeyHostWindow(hotkeyManagerMock.Object, settings);
+            try
+            {
+                // Act
+                IntPtr handle = MainWindow.EnsureHiddenWindowHandle(sut);
+
+                // Assert
+                Assert.Equal(Visibility.Hidden, sut.Visibility);
+                Assert.False(sut.IsVisible);
+                Assert.True(sut.SourceInitializedRaised);
+                Assert.NotEqual(IntPtr.Zero, handle);
+                Assert.Equal(handle, attachedHandle);
+                hotkeyManagerMock.Verify(
+                    m => m.RegisterHotkeys(It.IsAny<IEnumerable<GlobalHotkeyRegistrationRequest>>()),
+                    Times.Once);
+            }
+            finally
+            {
+                sut.Close();
+            }
+        });
     }
 
     private static string? FindRepositoryRoot(string startDir)
