@@ -2059,5 +2059,52 @@ public sealed class PlayerControlViewModelTests
         Assert.Same(listRef, sut.PlaybackListTracks);
         Assert.Same(itemsRef, sut.PlaybackListTrackItems);
     }
+
+    /// <summary>
+    /// TrackItemResolver による共有 TrackItemViewModel を使用した 100 曲超スライディングウィンドウ進行時、
+    /// ウィンドウ外へ押し出された前曲の IsPlaying が確実に false へ解除され、現在再生中の 1 曲のみ true になることを検証します。
+    /// </summary>
+    [Fact]
+    public void CurrentTrack_TrackItemResolver付き100曲超進行時_ウィンドウ外へ押し出された前曲のIsPlayingが確実に解除されること()
+    {
+        // Arrange
+        var tracks = Enumerable.Range(1, 150)
+            .Select(i => new Track { FilePath = $@"C:\Music\shared_{i:D3}.mp3", Title = $"Shared {i:D3}" })
+            .ToList();
+        var sharedItems = new Dictionary<string, TrackItemViewModel>(StringComparer.OrdinalIgnoreCase);
+        TrackItemViewModel ResolveSharedItem(Track track)
+        {
+            if (!sharedItems.TryGetValue(track.FilePath.Value, out var item))
+            {
+                item = new TrackItemViewModel(track);
+                sharedItems[track.FilePath.Value] = item;
+            }
+
+            return item;
+        }
+
+        using var sut = new PlayerControlViewModel(
+            _audioServiceMock.Object,
+            _audioEngineMock.Object,
+            _eventBus,
+            _settingsServiceMock.Object)
+        {
+            TrackItemResolver = ResolveSharedItem
+        };
+
+        sut.SetPlaybackList(tracks, "All Songs", "150 songs", updateAudioService: false, startTrack: tracks[0]);
+        sut.CurrentTrack = tracks[0];
+        Assert.True(ResolveSharedItem(tracks[0]).IsPlaying);
+
+        // Act: 1曲目 → 2曲目 → 3曲目へ進行（1曲目・2曲目はスライディングウィンドウ外へ押し出される）
+        sut.CurrentTrack = tracks[1];
+        sut.CurrentTrack = tracks[2];
+
+        // Assert: 前曲群の共有 TrackItemViewModel.IsPlaying は確実に false、現在曲のみ true
+        Assert.False(ResolveSharedItem(tracks[0]).IsPlaying);
+        Assert.False(ResolveSharedItem(tracks[1]).IsPlaying);
+        Assert.True(ResolveSharedItem(tracks[2]).IsPlaying);
+        Assert.Equal(1, sharedItems.Values.Count(item => item.IsPlaying));
+    }
 }
 
