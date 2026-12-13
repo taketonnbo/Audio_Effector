@@ -1098,6 +1098,7 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
                 return;
             }
 
+            EqualizerPreset? nextSelected;
             lock (_presetsSyncLock)
             {
                 Presets.Clear();
@@ -1106,8 +1107,10 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
                     Presets.Add(p);
                 }
 
-                SelectedPreset = Presets.FirstOrDefault(p => p.Name == lastUsedPreset) ?? Presets.FirstOrDefault();
+                nextSelected = Presets.FirstOrDefault(p => p.Name == lastUsedPreset) ?? Presets.FirstOrDefault();
             }
+
+            SelectedPreset = nextSelected;
         });
     }
 
@@ -1139,37 +1142,37 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
                 return;
             }
 
-            lock (_presetsSyncLock)
+            EqualizerPreset? matched = null;
+            _isReloadingPresets = true;
+            try
             {
-                EqualizerPreset? previousSelected = _selectedPreset;
-                EqualizerPresetId? previousId = previousSelected?.Id;
-                string? previousName = previousSelected?.Name;
-
-                _isReloadingPresets = true;
-                try
+                lock (_presetsSyncLock)
                 {
+                    EqualizerPreset? previousSelected = _selectedPreset;
+                    EqualizerPresetId? previousId = previousSelected?.Id;
+                    string? previousName = previousSelected?.Name;
+
                     Presets.Clear();
                     foreach (var preset in presets)
                     {
                         Presets.Add(preset);
                     }
 
-                    EqualizerPreset? matched = null;
                     if (previousSelected != null)
                     {
                         matched = Presets.FirstOrDefault(p => previousId.HasValue && p.Id == previousId.Value)
                             ?? Presets.FirstOrDefault(p => string.Equals(p.Name, previousName, StringComparison.Ordinal));
                     }
+                }
 
-                    _selectedPreset = matched;
-                    OnPropertyChanged(nameof(SelectedPreset));
-                    OnPropertyChanged(nameof(HeaderStatusToolTip));
-                    NotifyDeletePresetStateChanged();
-                }
-                finally
-                {
-                    _isReloadingPresets = false;
-                }
+                _selectedPreset = matched;
+                OnPropertyChanged(nameof(SelectedPreset));
+                OnPropertyChanged(nameof(HeaderStatusToolTip));
+                NotifyDeletePresetStateChanged();
+            }
+            finally
+            {
+                _isReloadingPresets = false;
             }
         });
     }

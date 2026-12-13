@@ -34,6 +34,7 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
     private readonly IEventBus _eventBus;
     private readonly IDialogService _dialogService;
     private readonly IToastService? _toastService;
+    private readonly IUiDispatcher? _uiDispatcher;
     private readonly bool _hasExplicitDialogService;
     private readonly object _playlistsLoadLock = new();
     private readonly ConcurrentDictionary<PlaylistId, byte> _deletingPlaylistIds = new();
@@ -62,6 +63,7 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
     private bool _pendingInitialSelection;
     private bool _suppressFilteredPlaylistsRefresh;
     private bool _suppressDisplayTracksRefresh;
+    private bool _isReloadingPlaylists;
     private bool _disposed;
 
     /// <summary>
@@ -146,7 +148,15 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
     public UserPlaylist? SelectedPlaylist
     {
         get => _selectedPlaylist;
-        set => _ = SelectPlaylistAsync(value);
+        set
+        {
+            if (_isReloadingPlaylists)
+            {
+                return;
+            }
+
+            _ = SelectPlaylistAsync(value);
+        }
     }
 
     /// <summary>
@@ -155,7 +165,15 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
     public PlaylistItemViewModel? SelectedPlaylistItem
     {
         get => _selectedPlaylistItem;
-        set => _ = SelectPlaylistAsync(value?.Model);
+        set
+        {
+            if (_isReloadingPlaylists)
+            {
+                return;
+            }
+
+            _ = SelectPlaylistAsync(value?.Model);
+        }
     }
 
     /// <summary>
@@ -469,6 +487,7 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
     /// <param name="dialogService">共通カスタムダイアログサービス（任意）</param>
     /// <param name="toastService">トースト通知サービス（任意）</param>
     /// <param name="audioApplicationService">再生・キュー操作アプリケーションサービス（任意）</param>
+    /// <param name="uiDispatcher">UI スレッドディスパッチャー（任意）</param>
     public PlaylistViewModel(
         PlaylistApplicationService playlistService,
         LibraryApplicationService libraryService,
@@ -476,7 +495,8 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
         IEventBus eventBus,
         IDialogService? dialogService = null,
         IToastService? toastService = null,
-        AudioApplicationService? audioApplicationService = null)
+        AudioApplicationService? audioApplicationService = null,
+        IUiDispatcher? uiDispatcher = null)
     {
         _playlistService = playlistService ?? throw new ArgumentNullException(nameof(playlistService));
         _libraryService = libraryService ?? throw new ArgumentNullException(nameof(libraryService));
@@ -486,6 +506,7 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
         _hasExplicitDialogService = dialogService != null;
         _dialogService = dialogService ?? new DialogService();
         _toastService = toastService ?? App.ServiceProvider?.GetService<IToastService>();
+        _uiDispatcher = uiDispatcher ?? App.ServiceProvider?.GetService<IUiDispatcher>();
         _selectedPlaylistSortOptionItem = PlaylistSortOptions[0];
 
         CreatePlaylistCommand = new RelayCommand(CreatePlaylist);
@@ -721,24 +742,32 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
 
             HasLoadError = false;
             LastErrorMessage = null;
-            _suppressFilteredPlaylistsRefresh = true;
+            _isReloadingPlaylists = true;
             try
             {
-                UserPlaylists.Clear();
-                foreach (var playlist in loadedPlaylists)
+                _suppressFilteredPlaylistsRefresh = true;
+                try
                 {
-                    UpdatePlaylistThumbnails(playlist, trackPathsById);
-                    UserPlaylists.Add(playlist);
+                    UserPlaylists.Clear();
+                    foreach (var playlist in loadedPlaylists)
+                    {
+                        UpdatePlaylistThumbnails(playlist, trackPathsById);
+                        UserPlaylists.Add(playlist);
+                    }
                 }
+                finally
+                {
+                    _suppressFilteredPlaylistsRefresh = false;
+                }
+
+                _isPlaylistsLoaded = true;
+                PruneStalePlaylistItems();
+                RefreshFilteredPlaylists();
             }
             finally
             {
-                _suppressFilteredPlaylistsRefresh = false;
+                _isReloadingPlaylists = false;
             }
-
-            _isPlaylistsLoaded = true;
-            PruneStalePlaylistItems();
-            RefreshFilteredPlaylists();
 
             if (_pendingInitialSelection && _selectedPlaylist == null && FilteredPlaylists.Count > 0)
             {
@@ -1999,8 +2028,14 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
         cancellation?.Cancel();
     }
 
-    private static void RunOnUiThread(Action action)
+    private void RunOnUiThread(Action action)
     {
+        if (_uiDispatcher != null && _uiDispatcher is not WpfUiDispatcher)
+        {
+            _uiDispatcher.Invoke(action);
+            return;
+        }
+
         var dispatcher = System.Windows.Application.Current?.Dispatcher;
         if (dispatcher == null || dispatcher.HasShutdownStarted || dispatcher.HasShutdownFinished || dispatcher.CheckAccess())
         {
