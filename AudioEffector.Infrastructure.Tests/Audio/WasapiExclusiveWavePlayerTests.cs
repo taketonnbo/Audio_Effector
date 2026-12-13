@@ -25,6 +25,9 @@ public sealed class WasapiExclusiveWavePlayerTests
         private readonly object _lock = new();
         private readonly bool _raiseNormalStopOnStop;
         private readonly Exception? _exceptionOnStopEvent;
+        private readonly Exception? _throwOnPlay;
+        private readonly Exception? _throwOnStop;
+        private readonly Action? _onBeforePlayCallback;
         private readonly Action? _onStopCallback;
         private NAudio.Wave.PlaybackState _playbackState = NAudio.Wave.PlaybackState.Stopped;
         private WaveFormat _outputWaveFormat = WaveFormat.CreateIeeeFloatWaveFormat(44100, 2);
@@ -38,11 +41,17 @@ public sealed class WasapiExclusiveWavePlayerTests
         public FakeInnerWavePlayer(
             bool raiseNormalStopOnStop = true,
             Exception? exceptionOnStopEvent = null,
-            Action? onStopCallback = null)
+            Action? onStopCallback = null,
+            Action? onBeforePlayCallback = null,
+            Exception? throwOnPlay = null,
+            Exception? throwOnStop = null)
         {
             _raiseNormalStopOnStop = raiseNormalStopOnStop;
             _exceptionOnStopEvent = exceptionOnStopEvent;
             _onStopCallback = onStopCallback;
+            _onBeforePlayCallback = onBeforePlayCallback;
+            _throwOnPlay = throwOnPlay;
+            _throwOnStop = throwOnStop;
         }
 
         public float Volume
@@ -102,6 +111,13 @@ public sealed class WasapiExclusiveWavePlayerTests
 
         public void Play()
         {
+            _onBeforePlayCallback?.Invoke();
+
+            if (_throwOnPlay != null)
+            {
+                throw _throwOnPlay;
+            }
+
             lock (_lock)
             {
                 _playCallCount++;
@@ -129,6 +145,11 @@ public sealed class WasapiExclusiveWavePlayerTests
             }
 
             _onStopCallback?.Invoke();
+
+            if (_throwOnStop != null)
+            {
+                throw _throwOnStop;
+            }
 
             if (wasActive && (_raiseNormalStopOnStop || _exceptionOnStopEvent != null))
             {
@@ -506,5 +527,154 @@ public sealed class WasapiExclusiveWavePlayerTests
             sut.Dispose();
             inner.Dispose();
         }
+    }
+
+    /// <summary>
+    /// Pause の内部 Stop 待機中に別スレッドから例外付き PlaybackStopped が発火しても、playThread 側で外部通知せず退避してデッドロックを回避し、Pause 完了直後に呼び出しスレッドへ転送されることを検証します。
+    /// </summary>
+    [Fact]
+    public void Pause_内部Stop中に別スレッドから例外付きPlaybackStoppedが発火した場合_Pause完了後に呼び出しスレッドへ転送されること()
+    {
+        // Arrange
+        var expectedException = new InvalidOperationException("Device lost during pause stop");
+        int callerThreadId = Environment.CurrentManagedThreadId;
+        int? handlerThreadId = null;
+        int stoppedEventCountOnWorkerEnd = -1;
+        var forwardedEvents = new List<StoppedEventArgs>();
+        FakeInnerWavePlayer? inner = null;
+        using var workerCompleted = new ManualResetEventSlim(false);
+
+        inner = new FakeInnerWavePlayer(
+            raiseNormalStopOnStop: false,
+            onStopCallback: () =>
+            {
+                var worker = Task.Run(() =>
+                {
+                    inner!.RaisePlaybackStopped(expectedException);
+                    stoppedEventCountOnWorkerEnd = forwardedEvents.Count;
+                    workerCompleted.Set();
+                });
+
+                Assert.True(workerCompleted.Wait(TimeSpan.FromSeconds(5)), "Pause 中の別スレッド例外停止処理がデッドロックしました。");
+                worker.GetAwaiter().GetResult();
+            });
+
+        using var sut = new WasapiExclusiveWavePlayer(inner);
+        try
+        {
+            sut.PlaybackStopped += (_, args) =>
+            {
+                handlerThreadId = Environment.CurrentManagedThreadId;
+                forwardedEvents.Add(args);
+            };
+            sut.Play();
+
+            // Act
+            sut.Pause();
+
+            // Assert: playThread 完了時点ではまだ外部転送されず、Pause 完了後に呼び出しスレッド上で 1 回転送される
+            Assert.Equal(0, stoppedEventCountOnWorkerEnd);
+            Assert.Equal(NAudio.Wave.PlaybackState.Stopped, sut.PlaybackState);
+            Assert.Single(forwardedEvents);
+            Assert.Same(expectedException, forwardedEvents[0].Exception);
+            Assert.Equal(callerThreadId, handlerThreadId);
+        }
+        finally
+        {
+            inner.Dispose();
+        }
+    }
+
+    /// <summary>
+    /// Pause 後の遅延正常停止イベントが Play の内部 Play 実行直前（内部状態がまだ Stopped のウィンドウ）に到着しても、Playing 状態を維持して誤転送せず、後続の正規 EOF は転送されることを検証します。
+    /// </summary>
+    [Fact]
+    public void Play_Pause後の遅延正常停止イベントが内部Play完了直前に到着した場合_Playingを維持し誤転送しないこと()
+    {
+        // Arrange
+        int playAttempt = 0;
+        FakeInnerWavePlayer? inner = null;
+        inner = new FakeInnerWavePlayer(
+            raiseNormalStopOnStop: false,
+            onBeforePlayCallback: () =>
+            {
+                if (Interlocked.Increment(ref playAttempt) == 2)
+                {
+                    // 2 回目の Play（一時停止からの再開）で内部状態が Playing に切り替わる直前に、旧 Pause 由来の遅延停止イベントが到着するレースを再現
+                    inner!.RaisePlaybackStopped(exception: null, transitionToStopped: false);
+                }
+            });
+
+        using var sut = new WasapiExclusiveWavePlayer(inner);
+        try
+        {
+            var forwardedEvents = new List<StoppedEventArgs>();
+            sut.PlaybackStopped += (_, args) => forwardedEvents.Add(args);
+
+            sut.Play();
+            sut.Pause();
+            Assert.Equal(NAudio.Wave.PlaybackState.Paused, sut.PlaybackState);
+
+            // Act: 再開（内部 Play 直前の遅延停止イベントを挟む）
+            sut.Play();
+
+            // Assert: Playing を維持し誤転送 0 回
+            Assert.Equal(NAudio.Wave.PlaybackState.Playing, sut.PlaybackState);
+            Assert.Empty(forwardedEvents);
+
+            // Act: 再開完了後の正規 EOF による正常停止
+            inner.RaisePlaybackStopped(exception: null);
+
+            // Assert: 正規 EOF は抑止されず外部へ転送される
+            Assert.Equal(NAudio.Wave.PlaybackState.Stopped, sut.PlaybackState);
+            Assert.Single(forwardedEvents);
+            Assert.Null(forwardedEvents[0].Exception);
+        }
+        finally
+        {
+            inner.Dispose();
+        }
+    }
+
+    /// <summary>
+    /// 未 Init 相当で内部 Play が例外をスローした場合、例外が伝播し論理状態が Stopped へロールバックされることを検証します。
+    /// </summary>
+    [Fact]
+    public void Play_未Init相当で内部Playが例外送出した場合_Stoppedへロールバックすること()
+    {
+        // Arrange
+        using var inner = new FakeInnerWavePlayer(
+            raiseNormalStopOnStop: true,
+            throwOnPlay: new InvalidOperationException("Must call Init first"));
+        using var sut = new WasapiExclusiveWavePlayer(inner);
+
+        // Act & Assert
+        Assert.Throws<InvalidOperationException>(() => sut.Play());
+        Assert.Equal(NAudio.Wave.PlaybackState.Stopped, sut.PlaybackState);
+    }
+
+    /// <summary>
+    /// Pause 中に内部 Stop が例外をスローした場合、論理状態が Stopped へロールバックされ抑止フラグも解除されることを検証します。
+    /// </summary>
+    [Fact]
+    public void Pause_内部Stopが例外送出した場合_Stoppedへロールバックし抑止フラグを解除すること()
+    {
+        // Arrange
+        using var inner = new FakeInnerWavePlayer(
+            raiseNormalStopOnStop: false,
+            throwOnStop: new InvalidOperationException("Simulated hardware stop failure"));
+        using var sut = new WasapiExclusiveWavePlayer(inner);
+        int stoppedEventCount = 0;
+        sut.PlaybackStopped += (_, _) => Interlocked.Increment(ref stoppedEventCount);
+
+        sut.Play();
+
+        // Act & Assert: 例外が伝播し論理状態が Stopped へ戻る
+        Assert.Throws<InvalidOperationException>(() => sut.Pause());
+        Assert.Equal(NAudio.Wave.PlaybackState.Stopped, sut.PlaybackState);
+
+        // Assert: 抑止フラグが残っていないため後続の正常停止イベントは外部へ転送される
+        inner.RaisePlaybackStopped(exception: null);
+        Assert.Equal(1, stoppedEventCount);
     }
 }
