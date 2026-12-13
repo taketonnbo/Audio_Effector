@@ -199,10 +199,23 @@ public partial class MainWindow : Window
                 return;
             }
 
-            if (HandleZenModeKeyInput(
+            if (resolvedKey == Key.Escape && HandleZenModeKeyInput(
                     resolvedKey,
                     Keyboard.Modifiers,
                     vm,
+                    isImeProcessed: e.Key == Key.ImeProcessed,
+                    hasBlockingOverlayOrDialog: HasBlockingOverlayOrDialog()))
+            {
+                e.Handled = true;
+                return;
+            }
+
+            if (resolvedKey == Key.F5 && HandleWorkspaceRefreshKeyInput(
+                    resolvedKey,
+                    Keyboard.Modifiers,
+                    vm,
+                    Keyboard.FocusedElement,
+                    isRepeat: e.IsRepeat,
                     isImeProcessed: e.Key == Key.ImeProcessed,
                     hasBlockingOverlayOrDialog: HasBlockingOverlayOrDialog()))
             {
@@ -337,6 +350,55 @@ public partial class MainWindow : Window
         }
 
         return false;
+    }
+
+    /// <summary>
+    /// <c>F5</c> キーによる手動画面リフレッシュの発火可否を判定し、対象条件を満たす場合はコマンドを実行します
+    /// 編集可能なテキスト入力欄へのフォーカス中・IME 変換中・コマンドパレット開時・ブロッキングオーバーレイ／ダイアログ表示中は横取りしません
+    /// </summary>
+    /// <param name="key">解決済みキー</param>
+    /// <param name="modifiers">修飾キー</param>
+    /// <param name="viewModel">メインViewModel</param>
+    /// <param name="focusedElement">現在キーボードフォーカスを持つ要素</param>
+    /// <param name="isRepeat">キーリピートかどうか</param>
+    /// <param name="isImeProcessed">IME 変換処理中のキー入力（<see cref="Key.ImeProcessed"/>）かどうか</param>
+    /// <param name="hasBlockingOverlayOrDialog">ダイアログ・メニュー・ポップアップ等の優先モーダル要素が開いているかどうか</param>
+    /// <returns>キーイベントを処理済みとして消費した場合は <c>true</c></returns>
+    internal static bool HandleWorkspaceRefreshKeyInput(
+        Key key,
+        ModifierKeys modifiers,
+        MainViewModel? viewModel,
+        IInputElement? focusedElement,
+        bool isRepeat = false,
+        bool isImeProcessed = false,
+        bool hasBlockingOverlayOrDialog = false)
+    {
+        if (viewModel == null || key != Key.F5 || modifiers != ModifierKeys.None)
+        {
+            return false;
+        }
+
+        if (isImeProcessed || hasBlockingOverlayOrDialog || viewModel.CommandPalette.IsOpen)
+        {
+            return false;
+        }
+
+        if (ShortcutKeyHelper.IsTextInputFocused(focusedElement))
+        {
+            return false;
+        }
+
+        if (isRepeat)
+        {
+            return true;
+        }
+
+        if (viewModel.RefreshWorkspaceCommand.CanExecute(null))
+        {
+            viewModel.RefreshWorkspaceCommand.Execute(null);
+        }
+
+        return true;
     }
 
     /// <summary>
