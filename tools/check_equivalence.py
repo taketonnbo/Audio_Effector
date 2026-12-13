@@ -6,20 +6,23 @@ Audio Effector プロジェクトのリファクタリングにおける機能�
 
 主な機能:
 1. XAMLバインディング網羅性検証 (XAML Binding Verification)
-2. ViewModel / 公開API等価性検証 (ViewModel & Public API Verification)
-3. モデル・エンティティプロパティ等価性検証 (Model & Entity Property Verification)
+2. UserControl StaticResource 自己完結性検証 (UserControl StaticResource Self-Containment)
+3. ViewModel / 公開API等価性検証 (ViewModel & Public API Verification)
+4. モデル・エンティティプロパティ等価性検証 (Model & Entity Property Verification)
 
 使用法:
   python tools/check_equivalence.py [options]
   
 オプション:
-  --all           すべての検証を実行 (デフォルト)
-  --xaml          XAMLバインディング網羅性検証のみ実行
-  --vm            ViewModel / 公開API等価性検証のみ実行
-  --models        モデル・エンティティ等価性検証のみ実行
-  --report FILE   Markdown形式の詳細レポートをFILEに出力
-  --json          結果をJSON形式で標準出力に出力
-  --verbose, -v   詳細なログを出力
+  --all                            すべての検証を実行 (デフォルト)
+  --xaml                           XAMLバインディング網羅性検証およびUserControl StaticResource自己完結性検証を実行
+  --static-resources               UserControl StaticResource 自己完結性検証のみ実行
+  --include-legacy-static-resources 既知レガシーの App.xaml 依存 StaticResource 参照も WARN として出力
+  --vm                             ViewModel / 公開API等価性検証のみ実行
+  --models                         モデル・エンティティ等価性検証のみ実行
+  --report FILE                    Markdown形式の詳細レポートをFILEに出力
+  --json                           結果をJSON形式で標準出力に出力
+  --verbose, -v                    詳細なログを出力
 """
 
 import os
@@ -28,8 +31,9 @@ import re
 import json
 import argparse
 from pathlib import Path
-from typing import Dict, List, Set, Tuple, Optional, Any
+from typing import Callable, Dict, List, Set, Tuple, Optional, Any
 from dataclasses import dataclass, field, asdict
+from xml.parsers import expat
 
 # WindowsコンソールでのUTF-8対応
 if sys.platform == 'win32':
@@ -128,6 +132,26 @@ class XamlBinding:
     line_number: int = 0
     root_tag: str = ""
     root_class: str = ""
+
+
+@dataclass
+class XamlStaticResourceRef:
+    key: str
+    raw_expression: str
+    target_property: str = ""
+    file_path: str = ""
+    line_number: int = 0
+    root_tag: str = ""
+    root_class: str = ""
+
+
+@dataclass
+class XamlElementNode:
+    tag: str
+    local_name: str
+    attrs: Dict[str, str]
+    line_number: int
+    children: List['XamlElementNode'] = field(default_factory=list)
 
 
 @dataclass
@@ -600,6 +624,287 @@ class CSharpParser:
 class XamlParser:
     """ネスト波括弧に対応した精密XAMLバインディングパーサー"""
 
+    RE_STATIC_RESOURCE_MARKUP = re.compile(
+        r"\{StaticResource\s+(?:ResourceKey\s*=\s*)?(?:'([A-Za-z0-9_.-]+)'|\"([A-Za-z0-9_.-]+)\"|([A-Za-z0-9_.-]+))\s*\}"
+    )
+    RE_STATIC_RESOURCE_ELEMENT = re.compile(
+        r"""<StaticResource\b[^>]*\bResourceKey\s*=\s*(?:"([A-Za-z0-9_.-]+)"|'([A-Za-z0-9_.-]+)')""",
+        re.DOTALL,
+    )
+    RE_ATTR = re.compile(
+        r"""([A-Za-z0-9_.:]+)\s*=\s*(?:"([^"]*)"|'([^']*)')""",
+        re.DOTALL,
+    )
+    RE_X_KEY_ATTR = re.compile(r"""\bx:Key\s*=\s*(?:"([^"]+)"|'([^']+)')""")
+    RE_RESOURCE_DICT_TAG = re.compile(r'<ResourceDictionary\b([^>]*)>', re.DOTALL)
+    RE_SOURCE_ATTR = re.compile(r"""\bSource\s*=\s*(?:"([^"]+)"|'([^']+)')""")
+
+    @staticmethod
+    def _read_xaml_text(file_path: Path) -> Optional[str]:
+        try:
+            with open(file_path, 'r', encoding='utf-8') as f:
+                return f.read()
+        except UnicodeDecodeError:
+            try:
+                with open(file_path, 'r', encoding='utf-8-sig') as f:
+                    return f.read()
+            except Exception:
+                return None
+        except Exception:
+            return None
+
+    @staticmethod
+    def _strip_xml_comments_preserve_lines(content: str) -> str:
+        """行番号を保持したまま XML コメントを除去します。"""
+        return re.sub(
+            r'<!--.*?-->',
+            lambda m: '\n' * m.group(0).count('\n'),
+            content,
+            flags=re.DOTALL,
+        )
+
+    @classmethod
+    def extract_defined_resource_keys(cls, content: str) -> Set[str]:
+        """XAML 文字列内に x:Key で定義されたリソースキー集合を返します。"""
+        cleaned = cls._strip_xml_comments_preserve_lines(content)
+        return {
+            (m.group(1) or m.group(2)).strip()
+            for m in cls.RE_X_KEY_ATTR.finditer(cleaned)
+            if (m.group(1) or m.group(2))
+        }
+
+    @classmethod
+    def extract_merged_dictionary_sources(cls, content: str) -> List[str]:
+        """XAML 文字列内の <ResourceDictionary Source="..."/> から参照先 URI/パス一覧を返します。"""
+        cleaned = cls._strip_xml_comments_preserve_lines(content)
+        sources: List[str] = []
+        for match in cls.RE_RESOURCE_DICT_TAG.finditer(cleaned):
+            attrs = match.group(1)
+            src_match = cls.RE_SOURCE_ATTR.search(attrs)
+            if src_match:
+                src_val = (src_match.group(1) or src_match.group(2) or "").strip()
+                if src_val:
+                    sources.append(src_val)
+        return sources
+
+    @classmethod
+    def _extract_static_resource_matches(cls, attr_val: str) -> List[Tuple[str, str]]:
+        """属性値内のすべての {StaticResource ...} から (キー, 生の式) の一覧を抽出します。"""
+        if "{StaticResource" not in attr_val:
+            return []
+        matches: List[Tuple[str, str]] = []
+        for sr_match in cls.RE_STATIC_RESOURCE_MARKUP.finditer(attr_val):
+            key = (sr_match.group(1) or sr_match.group(2) or sr_match.group(3) or "").strip()
+            if key:
+                matches.append((key, sr_match.group(0)))
+        return matches
+
+    @classmethod
+    def parse_element_tree(cls, content: str) -> Optional[XamlElementNode]:
+        """XML パーサー (expat) で XAML 要素ツリーを構築します。構文エラー時は None を返します。"""
+        roots: List[XamlElementNode] = []
+        stack: List[XamlElementNode] = []
+        parser = expat.ParserCreate()
+
+        def handle_start(name: str, attrs: Dict[str, str]) -> None:
+            node = XamlElementNode(
+                tag=name,
+                local_name=name.split(':')[-1],
+                attrs=dict(attrs),
+                line_number=parser.CurrentLineNumber,
+            )
+            if stack:
+                stack[-1].children.append(node)
+            else:
+                roots.append(node)
+            stack.append(node)
+
+        def handle_end(_name: str) -> None:
+            if stack:
+                stack.pop()
+
+        parser.StartElementHandler = handle_start
+        parser.EndElementHandler = handle_end
+        try:
+            parser.Parse(content, True)
+        except expat.ExpatError:
+            return None
+
+        return roots[0] if roots else None
+
+    @classmethod
+    def _collect_dictionary_node_resources(
+        cls,
+        dict_node: XamlElementNode,
+    ) -> Tuple[Set[str], List[str]]:
+        """ResourceDictionary 要素の直接定義 x:Key 集合とマージ辞書 Source 一覧を抽出します。"""
+        keys: Set[str] = set()
+        sources: List[str] = []
+
+        src = dict_node.attrs.get("Source", "").strip()
+        if src:
+            sources.append(src)
+
+        for child in dict_node.children:
+            if child.local_name == "ResourceDictionary.MergedDictionaries":
+                for merged in child.children:
+                    if merged.local_name == "ResourceDictionary":
+                        merged_src = merged.attrs.get("Source", "").strip()
+                        if merged_src:
+                            sources.append(merged_src)
+                        sub_keys, sub_sources = cls._collect_dictionary_node_resources(merged)
+                        keys.update(sub_keys)
+                        for s in sub_sources:
+                            if s not in sources:
+                                sources.append(s)
+            else:
+                x_key = child.attrs.get("x:Key", "").strip()
+                if x_key:
+                    keys.add(x_key)
+
+        return keys, sources
+
+    @classmethod
+    def collect_owner_direct_resources(
+        cls,
+        owner_node: XamlElementNode,
+    ) -> Tuple[Set[str], List[str]]:
+        """要素の直接子である <*.Resources>（またはルート ResourceDictionary）から直属キーとマージ辞書一覧を抽出します。"""
+        keys: Set[str] = set()
+        sources: List[str] = []
+
+        if owner_node.local_name == "ResourceDictionary":
+            return cls._collect_dictionary_node_resources(owner_node)
+
+        for child in owner_node.children:
+            if not child.local_name.endswith(".Resources"):
+                continue
+            for item in child.children:
+                if item.local_name == "ResourceDictionary":
+                    sub_keys, sub_sources = cls._collect_dictionary_node_resources(item)
+                    keys.update(sub_keys)
+                    sources.extend(sub_sources)
+                else:
+                    x_key = item.attrs.get("x:Key", "").strip()
+                    if x_key:
+                        keys.add(x_key)
+
+        return keys, sources
+
+    @classmethod
+    def parse_static_resources(cls, file_path: Path) -> List[XamlStaticResourceRef]:
+        """XAML ファイルからすべての {StaticResource <Key>} / <StaticResource ResourceKey="..."/> 参照を抽出します。"""
+        content = cls._read_xaml_text(file_path)
+        if content is None:
+            return []
+
+        root_tag, root_class = cls.parse_root_info(content)
+        cleaned = cls._strip_xml_comments_preserve_lines(content)
+        refs: List[XamlStaticResourceRef] = []
+
+        for attr_match in cls.RE_ATTR.finditer(cleaned):
+            attr_name = attr_match.group(1)
+            attr_val = attr_match.group(2) if attr_match.group(2) is not None else attr_match.group(3)
+            if not attr_val or "{StaticResource" not in attr_val:
+                continue
+
+            val_start = attr_match.start(2) if attr_match.group(2) is not None else attr_match.start(3)
+            for sr_match in cls.RE_STATIC_RESOURCE_MARKUP.finditer(attr_val):
+                key = (sr_match.group(1) or sr_match.group(2) or sr_match.group(3) or "").strip()
+                if key:
+                    line_idx = cleaned[:val_start + sr_match.start()].count('\n') + 1
+                    refs.append(
+                        XamlStaticResourceRef(
+                            key=key,
+                            raw_expression=sr_match.group(0),
+                            target_property=attr_name,
+                            file_path=str(file_path),
+                            line_number=line_idx,
+                            root_tag=root_tag,
+                            root_class=root_class,
+                        )
+                    )
+
+        for elem_match in cls.RE_STATIC_RESOURCE_ELEMENT.finditer(cleaned):
+            key = (elem_match.group(1) or elem_match.group(2) or "").strip()
+            if key:
+                line_idx = cleaned[:elem_match.start()].count('\n') + 1
+                refs.append(
+                    XamlStaticResourceRef(
+                        key=key,
+                        raw_expression=re.sub(r'\s+', ' ', elem_match.group(0)).strip(),
+                        target_property="ResourceKey",
+                        file_path=str(file_path),
+                        line_number=line_idx,
+                        root_tag=root_tag,
+                        root_class=root_class,
+                    )
+                )
+
+        return refs
+
+    @classmethod
+    def parse_scoped_static_resources(
+        cls,
+        file_path: Path,
+        resolve_merged_keys: Callable[[str], Set[str]],
+    ) -> Optional[List[Tuple[XamlStaticResourceRef, Set[str]]]]:
+        """要素ツリーを走査し、各 StaticResource 参照とその位置で可視なローカルリソースキー集合のペアを返します。"""
+        content = cls._read_xaml_text(file_path)
+        if content is None:
+            return []
+
+        root = cls.parse_element_tree(content)
+        if root is None:
+            return None
+
+        root_tag, root_class = cls.parse_root_info(content)
+        scoped_refs: List[Tuple[XamlStaticResourceRef, Set[str]]] = []
+
+        def walk(node: XamlElementNode, parent_visible_keys: Set[str]) -> None:
+            own_keys, merged_sources = cls.collect_owner_direct_resources(node)
+            for src in merged_sources:
+                own_keys.update(resolve_merged_keys(src))
+
+            # 要素自身の開始タグ属性は親スコープから解決される
+            for attr_name, attr_val in node.attrs.items():
+                for key, raw_expr in cls._extract_static_resource_matches(attr_val):
+                    scoped_refs.append((
+                        XamlStaticResourceRef(
+                            key=key,
+                            raw_expression=raw_expr,
+                            target_property=attr_name,
+                            file_path=str(file_path),
+                            line_number=node.line_number,
+                            root_tag=root_tag,
+                            root_class=root_class,
+                        ),
+                        parent_visible_keys,
+                    ))
+
+            if node.local_name == "StaticResource":
+                res_key = node.attrs.get("ResourceKey", "").strip()
+                if res_key:
+                    scoped_refs.append((
+                        XamlStaticResourceRef(
+                            key=res_key,
+                            raw_expression=f'<StaticResource ResourceKey="{res_key}"/>',
+                            target_property="ResourceKey",
+                            file_path=str(file_path),
+                            line_number=node.line_number,
+                            root_tag=root_tag,
+                            root_class=root_class,
+                        ),
+                        parent_visible_keys,
+                    ))
+
+            child_visible_keys = parent_visible_keys | own_keys
+            for child in node.children:
+                walk(child, child_visible_keys)
+
+        walk(root, set())
+        return scoped_refs
+
     @classmethod
     def parse_root_info(cls, content: str) -> Tuple[str, str]:
         """XAML 文字列のルート要素名（例: Window, UserControl）と x:Class の短縮クラス名を返します。"""
@@ -806,6 +1111,7 @@ class EquivalenceAuditor:
         self.classes: Dict[str, ClassInfo] = {}
         self.all_classes: List[ClassInfo] = []
         self.xaml_bindings: List[XamlBinding] = []
+        self.xaml_files: List[Path] = []
         
         self._load_codebase()
 
@@ -832,32 +1138,64 @@ class EquivalenceAuditor:
         if not self.audio_effector_dir.exists():
             return
 
-        for xaml_path in self.audio_effector_dir.rglob("*.xaml"):
+        for xaml_path in sorted(self.audio_effector_dir.rglob("*.xaml")):
             if "obj" in xaml_path.parts or "bin" in xaml_path.parts:
                 continue
             # 一時ファイルはスキップ
             if "temp_" in xaml_path.name:
                 continue
+            self.xaml_files.append(xaml_path)
             bindings = XamlParser.parse_file(xaml_path)
             self.xaml_bindings.extend(bindings)
 
     VIEW_MODEL_MAPPINGS = {
         "MainWindow": "MainViewModel",
+        "AllSongsView": "AllSongsViewModel",
         "LibraryView": "LibraryViewModel",
-        "PlaylistTracksView": "PlaylistViewModel",
+        "AlbumDetailView": "AlbumDetailViewModel",
+        "ArtistsView": "ArtistsViewModel",
+        "FolderView": "FolderViewModel",
+        "FavoritesView": "FavoritesViewModel",
         "PlaylistSelectorView": "PlaylistViewModel",
+        "RecentView": "RecentViewModel",
+        "LibraryStatsView": "LibraryStatsViewModel",
         "EqualizerView": "EqualizerViewModel",
         "DeviceSyncView": "DeviceBrowserViewModel",
-        "FolderView": "FolderViewModel",
+        "BreadcrumbBarView": "BreadcrumbBarViewModel",
+        "CommandPaletteOverlayView": "CommandPaletteViewModel",
+        "LyricsView": "LyricsViewModel",
+        "LrcGeneratorView": "LrcGeneratorViewModel",
+        "ListeningStatsView": "ListeningStatsViewModel",
+        "SmartTagsView": "SmartTagsViewModel",
+        "StatusBarView": "StatusBarViewModel",
+        "TitleBarView": "MainViewModel",
+        "SidebarControl": "MainViewModel",
+        "SpectrumAnalyzerDrawerView": "MainViewModel",
+        "PlayQueueSidePanel": "MainViewModel",
+        "MiniPlayerWindow": "MainViewModel",
         "SettingsDialog": "SettingsViewModel",
         "DeviceManagerDialog": "DeviceManagerViewModel",
-        "AllSongsView": "MainViewModel",
-        "ArtistsView": "MainViewModel",
-        "RecentView": "MainViewModel",
-        "MiniPlayerWindow": "MainViewModel",
-        "PlayQueueSidePanel": "MainViewModel",
         "PlaylistSelectionDialog": "PlaylistViewModel",
-        "SidebarControl": "MainViewModel",
+    }
+
+    # 既存 UserControl における App.xaml 経由の既知レガシー StaticResource 参照許可リスト。
+    # 新規 UserControl や既存 UserControl への新たな App.xaml 依存追加は WARN で検知する。
+    KNOWN_LEGACY_APP_STATIC_RESOURCES: Dict[str, Set[str]] = {
+        "AlbumDetailView": {"BoolToVis", "InvertBool", "NullToVis"},
+        "AllSongsView": {"BoolToVis"},
+        "ArtistsView": {"BoolToVis", "IndexConverter"},
+        "BreadcrumbBarView": {"BoolToVis"},
+        "CommandPaletteOverlayView": {"BoolToVis"},
+        "DeviceSyncView": {"BoolToVis", "InvertBool"},
+        "FavoritesView": {"BoolToVis", "InvertBool"},
+        "LibraryView": {"BoolToVis", "IndexConverter"},
+        "LrcGeneratorView": {"BoolToVis"},
+        "LyricsView": {"BoolToVis"},
+        "PlaylistSelectorView": {"BoolToVis", "InvertBool"},
+        "PlayQueueSidePanel": {"BoolToVis"},
+        "RecentView": {"BoolToVis"},
+        "SidebarControl": {"BoolToVis", "EnumToBool"},
+        "StatusBarView": {"BoolToVis"},
     }
 
     def _resolve_window_datacontext_target(
@@ -1096,6 +1434,198 @@ class EquivalenceAuditor:
         return results
 
     # --------------------------------------------------------------------------
+    # 1.6 UserControl StaticResource 自己完結性検証
+    # --------------------------------------------------------------------------
+    def _resolve_resource_dictionary_path(self, source: str, base_file: Path) -> Optional[Path]:
+        """pack URI または相対パス形式の ResourceDictionary Source をローカル XAML パスへ解決します。"""
+        cleaned = source.strip()
+        if not cleaned:
+            return None
+
+        # ;component/ を含む URI は自アセンブリ AudioEffector のみ解決対象とする
+        if ";component/" in cleaned.lower():
+            comp_match = re.match(
+                r'^(?:pack://application:,,,)?/?AudioEffector(?:;[^/]+)?;component/(.+)$',
+                cleaned,
+                re.IGNORECASE,
+            )
+            if not comp_match:
+                return None
+            rel_path = comp_match.group(1).lstrip('/\\')
+            candidate = self.audio_effector_dir / rel_path
+            return candidate if candidate.exists() else None
+
+        # pack://application:,,,/Presentation/Themes/...
+        pack_match = re.match(r'^pack://application:,,,/(.+)$', cleaned, re.IGNORECASE)
+        if pack_match:
+            rel_path = pack_match.group(1).lstrip('/\\')
+            candidate = self.audio_effector_dir / rel_path
+            return candidate if candidate.exists() else None
+
+        # 相対パスまたはプロジェクトルート相対パス
+        relative_candidate = (base_file.parent / cleaned).resolve()
+        if relative_candidate.exists():
+            return relative_candidate
+
+        app_relative_candidate = (self.audio_effector_dir / cleaned.lstrip('/\\')).resolve()
+        if app_relative_candidate.exists():
+            return app_relative_candidate
+
+        return None
+
+    def _collect_resource_keys_recursive(
+        self,
+        xaml_path: Path,
+        visited: Optional[Set[Path]] = None,
+    ) -> Set[str]:
+        """対象 XAML（ResourceDictionary / App.xaml 等）および再帰的にマージされた ResourceDictionary から定義済み x:Key 集合を収集します。"""
+        if visited is None:
+            visited = set()
+
+        try:
+            resolved = xaml_path.resolve()
+        except Exception:
+            resolved = xaml_path
+
+        if resolved in visited or not resolved.exists():
+            return set()
+        visited.add(resolved)
+
+        content = XamlParser._read_xaml_text(resolved)
+        if content is None:
+            return set()
+
+        root = XamlParser.parse_element_tree(content)
+        if root is not None:
+            keys, merged_sources = XamlParser.collect_owner_direct_resources(root)
+        else:
+            keys = XamlParser.extract_defined_resource_keys(content)
+            merged_sources = XamlParser.extract_merged_dictionary_sources(content)
+
+        for src in merged_sources:
+            merged_path = self._resolve_resource_dictionary_path(src, resolved)
+            if merged_path is not None:
+                keys.update(self._collect_resource_keys_recursive(merged_path, visited))
+        return keys
+
+    def verify_usercontrol_static_resources(self, include_legacy: bool = False) -> List[AuditResult]:
+        """UserControl 配下でローカル未定義の {StaticResource <Key>} 参照を要素スコープ単位で検証します。"""
+        results: List[AuditResult] = []
+        app_xaml_path = self.audio_effector_dir / "App.xaml"
+        app_resource_keys = (
+            self._collect_resource_keys_recursive(app_xaml_path)
+            if app_xaml_path.exists()
+            else set()
+        )
+
+        checked_user_controls = 0
+        checked_refs = 0
+        warn_count = 0
+        legacy_entries: List[str] = []
+
+        for xaml_path in self.xaml_files:
+            content = XamlParser._read_xaml_text(xaml_path)
+            if content is None:
+                continue
+
+            root_tag, root_class = XamlParser.parse_root_info(content)
+            if root_tag != "UserControl":
+                continue
+
+            checked_user_controls += 1
+
+            def _resolve_merged_keys(src: str, current_file: Path = xaml_path) -> Set[str]:
+                merged_path = self._resolve_resource_dictionary_path(src, current_file)
+                if merged_path is None:
+                    return set()
+                return self._collect_resource_keys_recursive(merged_path)
+
+            scoped_refs = XamlParser.parse_scoped_static_resources(xaml_path, _resolve_merged_keys)
+            if scoped_refs is None:
+                # XML パース不能時のフォールバック
+                flat_keys = self._collect_resource_keys_recursive(xaml_path)
+                scoped_refs = [
+                    (ref, flat_keys)
+                    for ref in XamlParser.parse_static_resources(xaml_path)
+                ]
+
+            if not scoped_refs:
+                continue
+
+            view_name = root_class or xaml_path.stem
+            rel_path = os.path.relpath(xaml_path, self.root_dir)
+            legacy_allowed = self.KNOWN_LEGACY_APP_STATIC_RESOURCES.get(view_name, set())
+
+            missing_by_key: Dict[str, List[XamlStaticResourceRef]] = {}
+            for ref, visible_keys in scoped_refs:
+                checked_refs += 1
+                if ref.key in visible_keys:
+                    continue
+                missing_by_key.setdefault(ref.key, []).append(ref)
+
+            for key, key_refs in sorted(missing_by_key.items()):
+                first_ref = key_refs[0]
+                in_app_xaml = key in app_resource_keys
+                is_known_legacy = in_app_xaml and (key in legacy_allowed)
+
+                if is_known_legacy and not include_legacy:
+                    legacy_entries.append(f"{rel_path}:{first_ref.line_number} ({key})")
+                    continue
+
+                warn_count += 1
+                line_summary = ", ".join(f"L{r.line_number}" for r in key_refs)
+                if in_app_xaml:
+                    reason = (
+                        f"UserControl ローカル未定義の StaticResource: '{key}' in {rel_path}:{first_ref.line_number} "
+                        "(App.xaml 依存のため単独 STA ビューテスト時に XamlParseException が発生するリスクあり)"
+                    )
+                    hint = "<UserControl.Resources>（またはマージ済み ResourceDictionary）へローカル定義してください"
+                else:
+                    reason = (
+                        f"UserControl ローカルおよび App.xaml 未定義の StaticResource: '{key}' in {rel_path}:{first_ref.line_number}"
+                    )
+                    hint = "リソースキー名の誤記、またはローカル／App.xaml 定義漏れを確認してください"
+
+                results.append(AuditResult(
+                    category="XAML StaticResource",
+                    item_name=f"{view_name}.{key}",
+                    status="WARN",
+                    message=reason,
+                    details=[
+                        f"式: {first_ref.raw_expression}",
+                        f"出現箇所 ({len(key_refs)}件): {line_summary}",
+                        f"対策: {hint}",
+                    ],
+                    file_path=str(xaml_path),
+                    line_number=first_ref.line_number,
+                ))
+
+        if legacy_entries:
+            results.append(AuditResult(
+                category="XAML StaticResource",
+                item_name="Known Legacy App.xaml StaticResources",
+                status="INFO",
+                message=(
+                    f"既存 UserControl の既知 App.xaml 依存 StaticResource 参照が {len(legacy_entries)} 件あります"
+                    "（新規追加は WARN 対象。全件表示は --include-legacy-static-resources を指定）"
+                ),
+                details=legacy_entries,
+            ))
+
+        if warn_count == 0:
+            results.append(AuditResult(
+                category="XAML StaticResource",
+                item_name="All UserControl StaticResources",
+                status="PASS",
+                message=(
+                    f"全 {checked_user_controls} 件の UserControl（StaticResource 参照 {checked_refs} 件）で"
+                    "新規のローカル未定義 StaticResource は検出されませんでした。"
+                ),
+            ))
+
+        return results
+
+    # --------------------------------------------------------------------------
     # 2. ViewModel / 公開API 等価性検証
     # --------------------------------------------------------------------------
     def verify_viewmodels(self) -> List[AuditResult]:
@@ -1235,7 +1765,15 @@ class EquivalenceAuditor:
     # --------------------------------------------------------------------------
     # 全検証の実行
     # --------------------------------------------------------------------------
-    def run_all(self, xaml: bool = True, vm: bool = True, models: bool = True, indexer: bool = True) -> List[AuditResult]:
+    def run_all(
+        self,
+        xaml: bool = True,
+        vm: bool = True,
+        models: bool = True,
+        indexer: bool = True,
+        static_resources: bool = True,
+        include_legacy_static_resources: bool = False,
+    ) -> List[AuditResult]:
         all_results: List[AuditResult] = []
         if models:
             all_results.extend(self.verify_models_and_entities())
@@ -1243,6 +1781,12 @@ class EquivalenceAuditor:
             all_results.extend(self.verify_viewmodels())
         if xaml:
             all_results.extend(self.verify_xaml_bindings())
+        if static_resources:
+            all_results.extend(
+                self.verify_usercontrol_static_resources(
+                    include_legacy=include_legacy_static_resources
+                )
+            )
         if indexer:
             all_results.extend(self.verify_indexer_bindings())
         return all_results
@@ -1352,7 +1896,9 @@ def generate_markdown_report(results: List[AuditResult], report_path: Path):
 def main():
     parser = argparse.ArgumentParser(description="Audio Effector 新旧等価チェックツール")
     parser.add_argument("--all", action="store_true", help="すべての検証を実行 (デフォルト)")
-    parser.add_argument("--xaml", action="store_true", help="XAMLバインディング網羅性検証のみ実行")
+    parser.add_argument("--xaml", action="store_true", help="XAMLバインディング網羅性およびUserControl StaticResource自己完結性検証を実行")
+    parser.add_argument("--static-resources", action="store_true", help="UserControl StaticResource 自己完結性検証のみ実行")
+    parser.add_argument("--include-legacy-static-resources", action="store_true", help="既知レガシーの App.xaml 依存 StaticResource 参照も WARN として出力")
     parser.add_argument("--vm", action="store_true", help="ViewModel / 公開API等価性検証のみ実行")
     parser.add_argument("--models", action="store_true", help="モデル・エンティティ等価性検証のみ実行")
     parser.add_argument("--indexer", action="store_true", help="固定インデクサ境界検証のみ実行")
@@ -1363,17 +1909,27 @@ def main():
 
     args = parser.parse_args()
 
-    run_all = args.all or not (args.xaml or args.vm or args.models or args.indexer)
+    run_all = args.all or not (
+        args.xaml or args.vm or args.models or args.indexer or args.static_resources
+    )
     do_xaml = run_all or args.xaml
     do_vm = run_all or args.vm
     do_models = run_all or args.models
     do_indexer = run_all or args.indexer
+    do_static_resources = run_all or args.xaml or args.static_resources
 
     current_dir = Path(__file__).resolve().parent
     root_dir = current_dir.parent if current_dir.name == "tools" else current_dir
 
     auditor = EquivalenceAuditor(root_dir=root_dir, verbose=args.verbose)
-    results = auditor.run_all(xaml=do_xaml, vm=do_vm, models=do_models, indexer=do_indexer)
+    results = auditor.run_all(
+        xaml=do_xaml,
+        vm=do_vm,
+        models=do_models,
+        indexer=do_indexer,
+        static_resources=do_static_resources,
+        include_legacy_static_resources=args.include_legacy_static_resources,
+    )
 
     if args.json:
         json_data = [asdict(r) for r in results]
