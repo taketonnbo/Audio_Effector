@@ -62,7 +62,7 @@
 - **モード・補助ボタン**:
   - シャッフル（`IsShuffleEnabled`）・リピート（`IsAlbumRepeat`）：ON 時 `NeonCyanBrush`、OFF 時 `MutedTextForegroundBrush`。
   - ミュート（上部バー右端、`IsMuted`）：ミュート時は斜線スピーカー＋`MutedTextForegroundBrush`、非ミュート時は `TextForegroundBrush`。
-  - クイックアクション（右側パネル）：再生キュー開閉（`TogglePlayQueuePanelCommand`）、プレイリスト追加（`+`）、星型お気に入りトグル（`CurrentTrackItem.IsFavorite` 連動、`ToolTip="お気に入り切り替え"`）。
+  - クイックアクション（右側パネル）：再生キュー開閉（`TogglePlayQueuePanelCommand`）、プレイリスト追加（`+`）、星型お気に入りトグル（`CurrentTrackItem.IsFavorite` 連動、`ToolTip="お気に入り切り替え"`）。曲送り・進行時は右側再生リストおよび再生キューの残り総曲数・再生中インジケータが連動更新される。
 
 ## 6. インタラクション
 
