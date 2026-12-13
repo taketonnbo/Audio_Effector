@@ -207,7 +207,7 @@ jobs:
           New-Item -ItemType Directory -Path $appPublishDir -Force | Out-Null
           New-Item -ItemType Directory -Path $mcpPublishDir -Force | Out-Null
 
-          # LGPL ライセンス遵守のため単一ファイル発行（PublishSingleFile）は使用しない
+          # Avoid PublishSingleFile to comply with LGPL licensing
           dotnet publish AudioEffector/AudioEffector.csproj -c Release -warnaserror -p:UseArtifactsOutput=true -p:ArtifactsPath="$artifactsPath" -o "$appPublishDir"
           if ($LASTEXITCODE -ne 0) {
             exit $LASTEXITCODE

@@ -54,7 +54,7 @@ jobs:
           $ErrorActionPreference = 'Continue'
           dotnet restore AudioEffector.sln --nologo
           if ($LASTEXITCODE -ne 0) {
-            Write-Error "dotnet restore AudioEffector.sln に失敗しました (ExitCode: $LASTEXITCODE)"
+            Write-Error "Failed to run dotnet restore AudioEffector.sln (ExitCode: $LASTEXITCODE)"
             exit $LASTEXITCODE
           }
 
@@ -62,17 +62,17 @@ jobs:
         run: |
           $ErrorActionPreference = 'Continue'
 
-          Write-Host "=== NuGet 脆弱性チェック（人間可読出力）==="
+          Write-Host "=== NuGet Vulnerability Check (text output) ==="
           dotnet list AudioEffector.sln package --vulnerable --include-transitive
           if ($LASTEXITCODE -ne 0) {
-            Write-Error "dotnet list package (テキスト出力) の実行に失敗しました (ExitCode: $LASTEXITCODE)"
+            Write-Error "Failed to run dotnet list package text output (ExitCode: $LASTEXITCODE)"
             exit $LASTEXITCODE
           }
 
           $reportPath = Join-Path $env:RUNNER_TEMP "nuget-vulnerabilities.json"
           $jsonLines = dotnet list AudioEffector.sln package --vulnerable --include-transitive --format json
           if ($LASTEXITCODE -ne 0) {
-            Write-Error "dotnet list package (--format json) の実行に失敗しました (ExitCode: $LASTEXITCODE)"
+            Write-Error "Failed to run dotnet list package --format json (ExitCode: $LASTEXITCODE)"
             exit $LASTEXITCODE
           }
 
@@ -85,6 +85,6 @@ jobs:
           $reportPath = Join-Path $env:RUNNER_TEMP "nuget-vulnerabilities.json"
           python tools/format_nuget_vulnerability_report.py --input $reportPath --summary-file $env:GITHUB_STEP_SUMMARY --annotations
           if ($LASTEXITCODE -ne 0) {
-            Write-Error "脆弱性レポートの解析または Summary 出力に失敗しました (ExitCode: $LASTEXITCODE)"
+            Write-Error "Failed to parse vulnerability report or write Step Summary (ExitCode: $LASTEXITCODE)"
             exit $LASTEXITCODE
           }
