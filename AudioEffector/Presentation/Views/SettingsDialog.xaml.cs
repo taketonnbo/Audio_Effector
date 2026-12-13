@@ -27,6 +27,7 @@ public partial class SettingsDialog : Window
         {
             viewModel.FlushPendingTabBackgroundSave();
             viewModel.FlushPendingShuffleSettingsSave();
+            viewModel.DetachExternalSubscriptions();
         }
 
         base.OnClosed(e);

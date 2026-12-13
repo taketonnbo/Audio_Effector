@@ -4416,6 +4416,7 @@ namespace AudioEffector.Presentation.ViewModels
             }
             finally
             {
+                settingsViewModel.DetachExternalSubscriptions();
                 settingsViewModel.DataDirectoryChanged -= OnDataDirectoryChanged;
                 settingsViewModel.AlbumArtSizeChanged -= OnAlbumArtSizeChanged;
                 settingsViewModel.AutoPlayNextAlbumChanged -= OnAutoPlayNextAlbumChanged;

@@ -1304,7 +1304,29 @@ public class SettingsViewModel : ViewModelBase
         GlobalHotkeyRegistrationSummary summary = _globalHotkeyManager.RegisterHotkeys(
             ShortcutKeyHelper.BuildGlobalHotkeyRequests(_uiSettings));
 
-        if (summary.HasWarnings)
+        if (_globalHotkeyManager.IsSuspended)
+        {
+            // ShortcutInputBox フォーカス中のサスペンド状態では Resume() 後の RegistrationSummaryChanged で最新化されるため、既存警告を誤消去しない
+            return;
+        }
+
+        UpdateGlobalShortcutStatusFromSummary(summary, notifyToast);
+    }
+
+    private void OnGlobalHotkeyRegistrationSummaryChanged(GlobalHotkeyRegistrationSummary summary)
+    {
+        if (!_uiSettings.EnableGlobalShortcuts)
+        {
+            GlobalShortcutStatusMessage = string.Empty;
+            return;
+        }
+
+        UpdateGlobalShortcutStatusFromSummary(summary, notifyToast: false);
+    }
+
+    private void UpdateGlobalShortcutStatusFromSummary(GlobalHotkeyRegistrationSummary? summary, bool notifyToast)
+    {
+        if (summary is { HasWarnings: true })
         {
             GlobalShortcutStatusMessage = summary.BuildWarningMessage();
             if (notifyToast)
@@ -1315,6 +1337,17 @@ public class SettingsViewModel : ViewModelBase
         else
         {
             GlobalShortcutStatusMessage = string.Empty;
+        }
+    }
+
+    /// <summary>
+    /// ダイアログ終了時に外部 Singleton サービス（<see cref="IGlobalHotkeyManager"/>）のイベント購読を解除します
+    /// </summary>
+    public void DetachExternalSubscriptions()
+    {
+        if (_globalHotkeyManager != null)
+        {
+            _globalHotkeyManager.RegistrationSummaryChanged -= OnGlobalHotkeyRegistrationSummaryChanged;
         }
     }
 
@@ -1882,6 +1915,15 @@ public class SettingsViewModel : ViewModelBase
         SelectedCategory = Categories[0];
         RefreshOutputDevices();
         UpdateTabBackgroundPreview();
+
+        if (_globalHotkeyManager != null)
+        {
+            _globalHotkeyManager.RegistrationSummaryChanged += OnGlobalHotkeyRegistrationSummaryChanged;
+            if (_uiSettings.EnableGlobalShortcuts)
+            {
+                UpdateGlobalShortcutStatusFromSummary(_globalHotkeyManager.LastSummary, notifyToast: false);
+            }
+        }
     }
 
     private void AdjustLrcDefaultOffset(object? parameter)
