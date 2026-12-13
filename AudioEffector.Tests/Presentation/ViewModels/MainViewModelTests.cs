@@ -3226,4 +3226,545 @@ public sealed class MainViewModelTests
             App.ServiceProvider = prevProvider;
         }
     }
+
+    /// <summary>
+    /// RefreshWorkspaceAsync 実行時にお気に入り・プレイリスト・スマートタグ・EQプリセット一覧・再生履歴・統計が再同期され、
+    /// 再生状態と適用中 EQ ゲインを維持したまま完了トーストが通知されることを検証します
+    /// </summary>
+    [Fact]
+    public async Task RefreshWorkspaceAsync_実行時_各画面の永続化データが最新化され再生状態とEQゲインを維持して完了トーストが表示されること()
+    {
+        // Arrange
+        string tempDir = Path.Combine(Path.GetTempPath(), $"AudioEffector_RefreshFull_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        IServiceProvider? prevProvider = App.ServiceProvider;
+
+        var track1 = new Track { FilePath = @"C:\Music\refresh_1.mp3", Title = "Refresh Track 1", Artist = "Artist A" };
+        var track2 = new Track { FilePath = @"C:\Music\refresh_2.mp3", Title = "Refresh Track 2", Artist = "Artist B" };
+        var initialPlaylist = new UserPlaylist(PlaylistId.New(), "My Playlist", [track1.Id]);
+        var updatedPlaylist = new UserPlaylist(initialPlaylist.Id, "My Playlist (Synced)", [track1.Id, track2.Id]);
+        var externalPlaylist = new UserPlaylist(PlaylistId.New(), "MCP Playlist", [track2.Id]);
+
+        IReadOnlyList<FavoriteTrackEntry> currentFavorites = [];
+        IReadOnlyList<UserPlaylist> currentPlaylists = [initialPlaylist];
+        IReadOnlyList<RecentTrackEntry> currentRecents = [];
+        var currentTags = new Dictionary<TrackId, IReadOnlyList<TagName>>();
+
+        var audioServiceMock = new Mock<IAudioService>();
+        audioServiceMock.Setup(a => a.UserQueue).Returns(Array.Empty<Track>());
+        audioServiceMock.Setup(a => a.AlbumQueue).Returns(Array.Empty<Track>());
+        audioServiceMock.Setup(a => a.IsPlaying).Returns(true);
+        audioServiceMock.Setup(a => a.CurrentTrack).Returns(track1);
+
+        var audioEngineMock = new Mock<IAudioEngine>();
+        audioEngineMock.Setup(e => e.SetEqualizerBandGainAsync(It.IsAny<int>(), It.IsAny<float>(), It.IsAny<CancellationToken>()))
+            .Returns(Task.CompletedTask);
+        audioEngineMock.Setup(e => e.SetEqualizerAllGainsAsync(It.IsAny<float[]>(), It.IsAny<CancellationToken>()))
+            .Returns(Task.CompletedTask);
+        audioEngineMock.Setup(e => e.SetVolumeAsync(It.IsAny<float>(), It.IsAny<CancellationToken>()))
+            .Returns(Task.CompletedTask);
+
+        var settingsMock = new Mock<ISettingsService>();
+        settingsMock.Setup(s => s.LoadSettingsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(new AppSettings());
+        settingsMock.Setup(s => s.UpdateSettingsAsync(It.IsAny<Func<AppSettings, AppSettings>>(), It.IsAny<CancellationToken>()))
+            .Returns(Task.CompletedTask);
+
+        var dataDirMock = new Mock<IDataDirectoryProvider>();
+        dataDirMock.Setup(d => d.DataDirectory).Returns(tempDir);
+        dataDirMock.Setup(d => d.DefaultDataDirectory).Returns(tempDir);
+        dataDirMock.Setup(d => d.GetFilePath(It.IsAny<string>())).Returns<string>(name => Path.Combine(tempDir, name));
+
+        var trackRepoMock = new Mock<ITrackRepository>();
+        trackRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>())).ReturnsAsync([track1, track2]);
+
+        var favoriteRepoMock = new Mock<IFavoriteRepository>();
+        favoriteRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() => currentFavorites);
+
+        var playlistRepoMock = new Mock<IPlaylistRepository>();
+        playlistRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() => currentPlaylists);
+
+        var recentRepoMock = new Mock<IRecentTrackRepository>();
+        recentRepoMock.Setup(r => r.GetRecentAsync(It.IsAny<int?>(), It.IsAny<CancellationToken>())).ReturnsAsync(() => currentRecents);
+
+        var tagRepoMock = new Mock<ITagRepository>();
+        tagRepoMock.Setup(r => r.GetAllTagAssignmentsAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() => (IReadOnlyDictionary<TrackId, IReadOnlyList<TagName>>)currentTags);
+        tagRepoMock.Setup(r => r.GetTagsByTrackIdAsync(It.IsAny<TrackId>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((TrackId id, CancellationToken _) => currentTags.TryGetValue(id, out var tags) ? tags : Array.Empty<TagName>());
+
+        int statsQueryCount = 0;
+        var statsRepoMock = new Mock<IListeningStatsRepository>();
+        statsRepoMock.Setup(r => r.GetAllTrackStatsAsync(It.IsAny<CancellationToken>()))
+            .Returns(() =>
+            {
+                Interlocked.Increment(ref statsQueryCount);
+                return Task.FromResult<IReadOnlyList<TrackListeningStat>>(Array.Empty<TrackListeningStat>());
+            });
+        statsRepoMock.Setup(r => r.GetPlayRecordsAsync(It.IsAny<StatsDateRange?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Array.Empty<TrackPlayRecord>());
+
+        var eventBus = new InMemoryEventBus();
+        var libraryService = new LibraryApplicationService(trackRepoMock.Object, favoriteRepoMock.Object, new TagLibMetadataExtractor(), eventBus);
+        var playlistService = new PlaylistApplicationService(playlistRepoMock.Object, trackRepoMock.Object, eventBus, favoriteRepoMock.Object);
+        var smartTagsService = new SmartTagsApplicationService(tagRepoMock.Object);
+        var lyricsService = new LyricsApplicationService(new EmptyLyricsProviderStub(), eventBus);
+        using var settingsRepo = new AudioEffector.Infrastructure.Repository.JsonSettingsRepository(Path.Combine(tempDir, "settings.json"));
+        var equalizerService = new EqualizerApplicationService(audioEngineMock.Object, settingsRepo, eventBus, audioServiceMock.Object, dataDirMock.Object);
+        var audioAppService = AudioApplicationServiceFactory.CreateForAudioService(audioServiceMock.Object, eventBus);
+        var uiSettingsService = new InMemoryUiSettingsService();
+        using var toastService = new AudioEffector.Tests.Presentation.Helpers.FakeToastService();
+        using var playlistViewModel = new PlaylistViewModel(playlistService, libraryService, audioServiceMock.Object, eventBus, new AudioEffector.Tests.Presentation.Helpers.FakeDialogService(), toastService);
+        using var libraryViewModel = new LibraryViewModel(libraryService, audioServiceMock.Object, settingsMock.Object, playlistViewModel, new AudioEffector.Tests.Presentation.Helpers.FakeDialogService(), toastService, uiSettingsService: uiSettingsService, audioApplicationService: audioAppService);
+        using var equalizerViewModel = new EqualizerViewModel(equalizerService, audioAppService, eventBus, settingsMock.Object, audioServiceMock.Object, uiSettingsService: uiSettingsService, dialogService: new AudioEffector.Tests.Presentation.Helpers.FakeDialogService(), toastService: toastService);
+
+        var services = new ServiceCollection();
+        services.AddSingleton<IEventBus>(eventBus);
+        services.AddSingleton<IUiDispatcher>(new ImmediateDispatcherStub());
+        services.AddSingleton(dataDirMock.Object);
+        services.AddSingleton<IToastService>(toastService);
+        services.AddSingleton(settingsMock.Object);
+        services.AddSingleton<IUiSettingsService>(uiSettingsService);
+        services.AddSingleton(audioServiceMock.Object);
+        services.AddSingleton(audioAppService);
+        services.AddSingleton(audioEngineMock.Object);
+        services.AddSingleton(statsRepoMock.Object);
+        services.AddSingleton(recentRepoMock.Object);
+        services.AddSingleton(playlistRepoMock.Object);
+        services.AddSingleton(tagRepoMock.Object);
+        services.AddSingleton(libraryService);
+        services.AddSingleton(playlistService);
+        services.AddSingleton(smartTagsService);
+        services.AddSingleton(equalizerService);
+        services.AddSingleton(lyricsService);
+        services.AddSingleton(libraryViewModel);
+        services.AddSingleton(playlistViewModel);
+        services.AddSingleton(equalizerViewModel);
+        services.AddSingleton(new Mock<IAudioTranscodeService>().Object);
+        services.AddSingleton<ListeningStatsApplicationService>();
+        services.AddSingleton<LibraryStatsApplicationService>();
+
+        using var provider = services.BuildServiceProvider();
+        App.ServiceProvider = provider;
+        try
+        {
+            using var sut = new MainViewModel(dataDirMock.Object, dataDirectoryMigrationService: null);
+            sut.Library!.Tracks.Add(track1);
+            sut.Library.Tracks.Add(track2);
+            await sut.Playlist!.EnsurePlaylistsLoadedAsync();
+            await sut.Playlist.SelectPlaylistAsync(sut.Playlist.UserPlaylists[0]);
+            sut.Playlist.TrackSearchKeyword = "Refresh";
+            sut.SmartTags!.SetTargetTrack(track1);
+            await sut.Equalizer!.InitializationTask;
+
+            // 現在の EQ バンドゲインを手動調整
+            sut.Equalizer.Bands[1].Gain = 5.0f;
+            sut.Equalizer.Bands[4].Gain = -2.5f;
+            float[] expectedEqGains = sut.Equalizer.Bands.Select(b => b.Gain).ToArray();
+
+            // 外部更新（MCP サーバ等による JSON 更新）を模擬
+            currentFavorites = [new FavoriteTrackEntry(track1.Id, DateTime.UtcNow)];
+            currentPlaylists = [updatedPlaylist, externalPlaylist];
+            currentRecents = [new RecentTrackEntry(track2.Id, DateTime.UtcNow)];
+            currentTags[track1.Id] = [TagName.From("night")];
+            await equalizerService.SaveCustomPresetAsync(
+                EqualizerPreset.Create10Band("MCP Custom EQ", [3f, 2f, 1f, 0f, 0f, 0f, 0f, 1f, 2f, 3f], isCustom: true));
+
+            audioServiceMock.Invocations.Clear();
+            audioEngineMock.Invocations.Clear();
+            int statsCountBefore = Volatile.Read(ref statsQueryCount);
+
+            // Act
+            await sut.RefreshWorkspaceAsync();
+
+            // Assert: お気に入り・プレイリスト・検索条件維持・スマートタグ・EQプリセット・再生履歴・統計が最新化されること
+            Assert.True(track1.IsFavorite);
+            Assert.Equal(2, sut.Playlist.UserPlaylists.Count);
+            Assert.Equal("My Playlist (Synced)", sut.Playlist.CurrentPlaylistName);
+            Assert.Equal("Refresh", sut.Playlist.TrackSearchKeyword);
+            Assert.Equal(2, sut.Playlist.PlaylistTracks.Count);
+            Assert.Contains("night", sut.SmartTags.TargetTrackTags);
+            Assert.Contains(sut.Equalizer.Presets, p => p.IsCustom && p.Name == "MCP Custom EQ");
+            Assert.Single(sut.Recent.RecentTracks);
+            Assert.True(Volatile.Read(ref statsQueryCount) > statsCountBefore);
+
+            // Assert: 再生は停止・中断されず、適用中 EQ ゲインも維持されること
+            audioServiceMock.Verify(a => a.Stop(), Times.Never);
+            audioServiceMock.Verify(a => a.Pause(), Times.Never);
+            Assert.Equal(expectedEqGains, sut.Equalizer.Bands.Select(b => b.Gain).ToArray());
+            audioEngineMock.Verify(e => e.SetEqualizerAllGainsAsync(It.IsAny<float[]>(), It.IsAny<CancellationToken>()), Times.Never);
+
+            // Assert: 非ブロッキング完了トースト通知が表示され、IsRefreshing が false に戻ること
+            Assert.False(sut.IsRefreshing);
+            Assert.True(sut.RefreshWorkspaceCommand.CanExecute(null));
+            Assert.Contains(toastService.Calls, c => c.Type == ToastType.Success && c.Message.Contains("最新の状態に更新"));
+        }
+        finally
+        {
+            App.ServiceProvider = prevProvider;
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, recursive: true);
+            }
+        }
+    }
+
+    /// <summary>
+    /// プレイリスト詳細画面（ViewType.PlaylistTracks）表示中に対象プレイリストが外部から削除された状態で RefreshWorkspaceAsync を実行したとき、
+    /// 選択を解除してプレイリスト一覧画面（ViewType.Playlists）へ安全にフォールバックすることを検証します
+    /// </summary>
+    [Fact]
+    public async Task RefreshWorkspaceAsync_選択中プレイリストが外部削除された場合_PlaylistTracks画面からPlaylists画面へフォールバックすること()
+    {
+        // Arrange
+        string tempDir = Path.Combine(Path.GetTempPath(), $"AudioEffector_RefreshDelPl_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        IServiceProvider? prevProvider = App.ServiceProvider;
+
+        var playlist = new UserPlaylist(PlaylistId.New(), "Temporary Playlist", []);
+        IReadOnlyList<UserPlaylist> currentPlaylists = [playlist];
+
+        var playlistRepoMock = new Mock<IPlaylistRepository>();
+        playlistRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() => currentPlaylists);
+
+        using var toastService = new AudioEffector.Tests.Presentation.Helpers.FakeToastService();
+        using var provider = CreateWorkspaceRefreshTestServiceProvider(tempDir, playlistRepoMock.Object, toastService, out _);
+        App.ServiceProvider = provider;
+        try
+        {
+            using var sut = new MainViewModel(provider.GetRequiredService<IDataDirectoryProvider>(), dataDirectoryMigrationService: null);
+            await sut.Playlist!.EnsurePlaylistsLoadedAsync();
+            await sut.Playlist.SelectPlaylistAsync(sut.Playlist.UserPlaylists[0]);
+            sut.CurrentViewType = ViewType.PlaylistTracks;
+
+            // 外部から対象プレイリストを削除
+            currentPlaylists = [];
+
+            // Act
+            await sut.RefreshWorkspaceAsync();
+
+            // Assert
+            Assert.Null(sut.Playlist.SelectedPlaylist);
+            Assert.Empty(sut.Playlist.UserPlaylists);
+            Assert.Equal(ViewType.Playlists, sut.CurrentViewType);
+            Assert.Contains(toastService.Calls, c => c.Type == ToastType.Success);
+        }
+        finally
+        {
+            App.ServiceProvider = prevProvider;
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, recursive: true);
+            }
+        }
+    }
+
+    /// <summary>
+    /// RefreshWorkspaceAsync 実行時、機器同期画面（ViewType.DeviceSync）表示中のみ接続ドライブ一覧の再読込が呼ばれることを検証します
+    /// </summary>
+    [Fact]
+    public async Task RefreshWorkspaceAsync_機器同期画面表示中と非表示中_表示中のみ接続ドライブ一覧が再読込されること()
+    {
+        // Arrange
+        string tempDir = Path.Combine(Path.GetTempPath(), $"AudioEffector_RefreshDev_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        IServiceProvider? prevProvider = App.ServiceProvider;
+
+        var playlistRepoMock = new Mock<IPlaylistRepository>();
+        playlistRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>())).ReturnsAsync(Array.Empty<UserPlaylist>());
+
+        using var toastService = new AudioEffector.Tests.Presentation.Helpers.FakeToastService();
+        using var provider = CreateWorkspaceRefreshTestServiceProvider(tempDir, playlistRepoMock.Object, toastService, out var deviceGatewayMock);
+        App.ServiceProvider = provider;
+        try
+        {
+            using var sut = new MainViewModel(provider.GetRequiredService<IDataDirectoryProvider>(), dataDirectoryMigrationService: null);
+            sut.CurrentViewType = ViewType.Albums;
+            deviceGatewayMock.Invocations.Clear();
+
+            // Act 1: 機器同期以外の画面でリフレッシュ → デバイス探索は呼ばれない
+            await sut.RefreshWorkspaceAsync();
+            deviceGatewayMock.Verify(g => g.GetConnectedDevices(), Times.Never);
+
+            // Act 2: 機器同期画面へ遷移後、カウンタをリセットしてリフレッシュ → デバイス探索が 1 回呼ばれる
+            sut.CurrentViewType = ViewType.DeviceSync;
+            deviceGatewayMock.Invocations.Clear();
+            await sut.RefreshWorkspaceAsync();
+
+            // Assert
+            deviceGatewayMock.Verify(g => g.GetConnectedDevices(), Times.Once);
+        }
+        finally
+        {
+            App.ServiceProvider = prevProvider;
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, recursive: true);
+            }
+        }
+    }
+
+    /// <summary>
+    /// RefreshWorkspaceAsync の実行中（IsRefreshing == true）に再入呼び出しやコマンド連打が行われても多重実行が抑止され、
+    /// 完了後に再実行可能へ復帰することを検証します
+    /// </summary>
+    [Fact]
+    public async Task RefreshWorkspaceAsync_実行中の多重呼び出し時_IsRefreshingがTrueとなり再入が抑止されること()
+    {
+        // Arrange
+        string tempDir = Path.Combine(Path.GetTempPath(), $"AudioEffector_RefreshReentry_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        IServiceProvider? prevProvider = App.ServiceProvider;
+
+        int getAllCount = 0;
+        var startedTcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseTcs = new TaskCompletionSource<IReadOnlyList<UserPlaylist>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var playlistRepoMock = new Mock<IPlaylistRepository>();
+        playlistRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+            .Returns(() =>
+            {
+                Interlocked.Increment(ref getAllCount);
+                startedTcs.TrySetResult(true);
+                return releaseTcs.Task;
+            });
+
+        using var toastService = new AudioEffector.Tests.Presentation.Helpers.FakeToastService();
+        using var provider = CreateWorkspaceRefreshTestServiceProvider(tempDir, playlistRepoMock.Object, toastService, out _);
+        App.ServiceProvider = provider;
+        try
+        {
+            using var sut = new MainViewModel(provider.GetRequiredService<IDataDirectoryProvider>(), dataDirectoryMigrationService: null);
+            int canExecuteChangedCount = 0;
+            sut.RefreshWorkspaceCommand.CanExecuteChanged += (_, _) => canExecuteChangedCount++;
+
+            // Act 1: 1 回目のリフレッシュを開始して途中待機させる
+            Task firstRun = sut.RefreshWorkspaceAsync();
+            await startedTcs.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+            // Assert 1: 実行中フラグ・CanExecute=false となり、2 回目の呼び出しは即スキップされること
+            Assert.True(sut.IsRefreshing);
+            Assert.False(sut.RefreshWorkspaceCommand.CanExecute(null));
+            await sut.RefreshWorkspaceAsync();
+            sut.RefreshWorkspaceCommand.Execute(null);
+            Assert.Equal(1, Volatile.Read(ref getAllCount));
+
+            // Act 2: 1 回目を完了させる
+            releaseTcs.TrySetResult(Array.Empty<UserPlaylist>());
+            await firstRun.WaitAsync(TimeSpan.FromSeconds(5));
+
+            // Assert 2: 完了後は IsRefreshing=false・CanExecute=true に復帰し、トーストは 1 回のみ通知されること
+            Assert.False(sut.IsRefreshing);
+            Assert.True(sut.RefreshWorkspaceCommand.CanExecute(null));
+            Assert.True(canExecuteChangedCount >= 2);
+            Assert.Single(toastService.Calls);
+        }
+        finally
+        {
+            App.ServiceProvider = prevProvider;
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, recursive: true);
+            }
+        }
+    }
+
+    /// <summary>
+    /// リフレッシュ処理中に一部リポジトリの読み込み例外が発生した場合でも例外でクラッシュせず画面状態を破壊せず、
+    /// エラートーストを通知して IsRefreshing が false へ復帰することを検証します
+    /// </summary>
+    [Fact]
+    public async Task RefreshWorkspaceAsync_一部読み込み失敗時_画面を破壊せずエラートーストを通知しIsRefreshingがFalseへ戻ること()
+    {
+        // Arrange
+        string tempDir = Path.Combine(Path.GetTempPath(), $"AudioEffector_RefreshErr_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        IServiceProvider? prevProvider = App.ServiceProvider;
+
+        var existingPlaylist = new UserPlaylist(PlaylistId.New(), "Safe Playlist", []);
+        bool shouldFail = false;
+        var playlistRepoMock = new Mock<IPlaylistRepository>();
+        playlistRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+            .Returns(() => shouldFail
+                ? Task.FromException<IReadOnlyList<UserPlaylist>>(new IOException("disk error"))
+                : Task.FromResult<IReadOnlyList<UserPlaylist>>([existingPlaylist]));
+
+        using var toastService = new AudioEffector.Tests.Presentation.Helpers.FakeToastService();
+        using var provider = CreateWorkspaceRefreshTestServiceProvider(tempDir, playlistRepoMock.Object, toastService, out _);
+        App.ServiceProvider = provider;
+        try
+        {
+            using var sut = new MainViewModel(provider.GetRequiredService<IDataDirectoryProvider>(), dataDirectoryMigrationService: null);
+            await sut.Playlist!.EnsurePlaylistsLoadedAsync();
+            await sut.Playlist.SelectPlaylistAsync(sut.Playlist.UserPlaylists[0]);
+            sut.CurrentViewType = ViewType.PlaylistTracks;
+
+            shouldFail = true;
+
+            // Act
+            await sut.RefreshWorkspaceAsync();
+
+            // Assert: 既存のプレイリスト選択・一覧・画面遷移が破壊されず、エラートーストが通知されること
+            Assert.False(sut.IsRefreshing);
+            Assert.True(sut.RefreshWorkspaceCommand.CanExecute(null));
+            Assert.Single(sut.Playlist.UserPlaylists);
+            Assert.NotNull(sut.Playlist.SelectedPlaylist);
+            Assert.Equal(ViewType.PlaylistTracks, sut.CurrentViewType);
+            Assert.Contains(toastService.Calls, c => c.Type == ToastType.Error);
+        }
+        finally
+        {
+            App.ServiceProvider = prevProvider;
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, recursive: true);
+            }
+        }
+    }
+
+    /// <summary>
+    /// コマンドパレットのコマンドモードに「表示を最新の状態に更新（リフレッシュ）」項目（ShortcutHint="F5"）が登録され、
+    /// refresh / リフレッシュ / 更新 キーワードで検索および実行できることを検証します
+    /// </summary>
+    [Fact]
+    public async Task CommandPalette_コマンドモード実行時_画面リフレッシュコマンドが検索および実行できること()
+    {
+        // Arrange
+        string tempDir = Path.Combine(Path.GetTempPath(), $"AudioEffector_RefreshPalette_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        IServiceProvider? prevProvider = App.ServiceProvider;
+
+        int reloadCount = 0;
+        var reloadCompletedTcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var playlistRepoMock = new Mock<IPlaylistRepository>();
+        playlistRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+            .Returns(() =>
+            {
+                Interlocked.Increment(ref reloadCount);
+                reloadCompletedTcs.TrySetResult(true);
+                return Task.FromResult<IReadOnlyList<UserPlaylist>>(Array.Empty<UserPlaylist>());
+            });
+
+        using var toastService = new AudioEffector.Tests.Presentation.Helpers.FakeToastService();
+        using var provider = CreateWorkspaceRefreshTestServiceProvider(tempDir, playlistRepoMock.Object, toastService, out _);
+        App.ServiceProvider = provider;
+        try
+        {
+            using var sut = new MainViewModel(provider.GetRequiredService<IDataDirectoryProvider>(), dataDirectoryMigrationService: null);
+
+            // Act 1: 英語キーワード検索
+            sut.CommandPalette.Open(CommandPaletteMode.Command);
+            sut.CommandPalette.QueryText = ">refresh";
+            var refreshItem = Assert.Single(sut.CommandPalette.Results, i => i.Id == "cmd:refresh-workspace");
+            Assert.Equal("F5", refreshItem.ShortcutHint);
+
+            // Act 2: 日本語キーワード検索
+            sut.CommandPalette.QueryText = ">リフレッシュ";
+            Assert.Contains(sut.CommandPalette.Results, i => i.Id == "cmd:refresh-workspace");
+
+            // Act 3: コマンド実行
+            bool executed = sut.CommandPalette.ExecuteItem(refreshItem);
+            await reloadCompletedTcs.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+            // Assert
+            Assert.True(executed);
+            Assert.Equal(1, Volatile.Read(ref reloadCount));
+        }
+        finally
+        {
+            App.ServiceProvider = prevProvider;
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, recursive: true);
+            }
+        }
+    }
+
+    private static ServiceProvider CreateWorkspaceRefreshTestServiceProvider(
+        string tempDir,
+        IPlaylistRepository playlistRepository,
+        AudioEffector.Tests.Presentation.Helpers.FakeToastService toastService,
+        out Mock<IDeviceStorageGateway> deviceGatewayMock)
+    {
+        var audioServiceMock = new Mock<IAudioService>();
+        audioServiceMock.Setup(a => a.UserQueue).Returns(Array.Empty<Track>());
+        audioServiceMock.Setup(a => a.AlbumQueue).Returns(Array.Empty<Track>());
+
+        var settingsMock = new Mock<ISettingsService>();
+        settingsMock.Setup(s => s.LoadSettingsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(new AppSettings());
+        settingsMock.Setup(s => s.UpdateSettingsAsync(It.IsAny<Func<AppSettings, AppSettings>>(), It.IsAny<CancellationToken>()))
+            .Returns(Task.CompletedTask);
+
+        var dataDirMock = new Mock<IDataDirectoryProvider>();
+        dataDirMock.Setup(d => d.DataDirectory).Returns(tempDir);
+        dataDirMock.Setup(d => d.DefaultDataDirectory).Returns(tempDir);
+        dataDirMock.Setup(d => d.GetFilePath(It.IsAny<string>())).Returns<string>(name => Path.Combine(tempDir, name));
+
+        var trackRepoMock = new Mock<ITrackRepository>();
+        trackRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>())).ReturnsAsync(Array.Empty<Track>());
+        var favoriteRepoMock = new Mock<IFavoriteRepository>();
+        favoriteRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>())).ReturnsAsync(Array.Empty<FavoriteTrackEntry>());
+        var recentRepoMock = new Mock<IRecentTrackRepository>();
+        recentRepoMock.Setup(r => r.GetRecentAsync(It.IsAny<int?>(), It.IsAny<CancellationToken>())).ReturnsAsync(Array.Empty<RecentTrackEntry>());
+        var tagRepoMock = new Mock<ITagRepository>();
+        tagRepoMock.Setup(r => r.GetAllTagAssignmentsAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Dictionary<TrackId, IReadOnlyList<TagName>>());
+        tagRepoMock.Setup(r => r.GetTagsByTrackIdAsync(It.IsAny<TrackId>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Array.Empty<TagName>());
+        var statsRepoMock = new Mock<IListeningStatsRepository>();
+        statsRepoMock.Setup(r => r.GetAllTrackStatsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(Array.Empty<TrackListeningStat>());
+        statsRepoMock.Setup(r => r.GetPlayRecordsAsync(It.IsAny<StatsDateRange?>(), It.IsAny<CancellationToken>())).ReturnsAsync(Array.Empty<TrackPlayRecord>());
+
+        deviceGatewayMock = new Mock<IDeviceStorageGateway>();
+        deviceGatewayMock.Setup(g => g.GetConnectedDevices()).Returns(Array.Empty<ConnectedDeviceDescriptor>());
+
+        var eventBus = new InMemoryEventBus();
+        var libraryService = new LibraryApplicationService(trackRepoMock.Object, favoriteRepoMock.Object, new TagLibMetadataExtractor(), eventBus);
+        var playlistService = new PlaylistApplicationService(playlistRepository, trackRepoMock.Object, eventBus, favoriteRepoMock.Object);
+        var smartTagsService = new SmartTagsApplicationService(tagRepoMock.Object);
+        var lyricsService = new LyricsApplicationService(new EmptyLyricsProviderStub(), eventBus);
+        var dataTransferService = new DataTransferApplicationService(
+            new Mock<IDeviceTransferGateway>().Object,
+            deviceStorageGateway: deviceGatewayMock.Object);
+        var audioAppService = AudioApplicationServiceFactory.CreateForAudioService(audioServiceMock.Object, eventBus);
+
+        var services = new ServiceCollection();
+        services.AddSingleton<IEventBus>(eventBus);
+        services.AddSingleton<IUiDispatcher>(new ImmediateDispatcherStub());
+        services.AddSingleton(dataDirMock.Object);
+        services.AddSingleton<IToastService>(toastService);
+        services.AddSingleton(settingsMock.Object);
+        services.AddSingleton<IUiSettingsService>(new InMemoryUiSettingsService());
+        services.AddSingleton(audioServiceMock.Object);
+        services.AddSingleton(audioAppService);
+        services.AddSingleton(new Mock<IAudioEngine>().Object);
+        services.AddSingleton(statsRepoMock.Object);
+        services.AddSingleton(recentRepoMock.Object);
+        services.AddSingleton(playlistRepository);
+        services.AddSingleton(tagRepoMock.Object);
+        services.AddSingleton(libraryService);
+        services.AddSingleton(playlistService);
+        services.AddSingleton(smartTagsService);
+        services.AddSingleton(lyricsService);
+        services.AddSingleton(dataTransferService);
+        services.AddSingleton<PlaylistViewModel>(sp => new PlaylistViewModel(
+            playlistService,
+            libraryService,
+            audioServiceMock.Object,
+            eventBus,
+            new AudioEffector.Tests.Presentation.Helpers.FakeDialogService(),
+            toastService));
+        services.AddSingleton<LibraryViewModel>(sp => new LibraryViewModel(
+            libraryService,
+            audioServiceMock.Object,
+            settingsMock.Object,
+            sp.GetRequiredService<PlaylistViewModel>(),
+            new AudioEffector.Tests.Presentation.Helpers.FakeDialogService(),
+            toastService,
+            uiSettingsService: sp.GetRequiredService<IUiSettingsService>(),
+            audioApplicationService: audioAppService));
+        services.AddSingleton(new Mock<IAudioTranscodeService>().Object);
+        services.AddSingleton<ListeningStatsApplicationService>();
+        services.AddSingleton<LibraryStatsApplicationService>();
+
+        return services.BuildServiceProvider();
+    }
 }
