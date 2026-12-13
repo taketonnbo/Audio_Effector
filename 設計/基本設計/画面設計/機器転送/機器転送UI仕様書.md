@@ -85,5 +85,5 @@
   - 画面遷移時（`ViewType.DeviceSync`）に機器再検出を自動実行し、下部スペクトラムアナライザを格納する。
   - フォルダ一覧行の左ダブルクリックで `NavigateDirectoryCommand` を実行して下位階層へ移動し、`..`（`NavigateUpCommand`）・`↻`（`RefreshDirectoryCommand`）・`☆/★ 既定`（`ToggleDefaultFolderCommand`）でフォルダ操作を行う。
   - `↻ 機器を再検出` で `RefreshDrivesCommand`、`⚙ Manage` で `ShowDeviceManagerCommand`（`DeviceManagerDialog` 起動）を実行する。手動画面リフレッシュ（`F5` 等）が機器転送画面表示中に実行された場合は、`RefreshDrivesAsync` により接続機器検出をバックグラウンド非同期で実行して一覧へ反映する（転送実行中は抑止）。
-  - `TRANSFER SELECTED` クリックで `TransferSelectedCommand` を実行し、必要時のみ `TransferConfirmationDialog` を表示後、転送を開始する。転送完了時は完全成功なら非ブロッキング成功トースト、失敗・スキップ・中断ありなら `TransferResultDialog` を表示する。
+  - `TRANSFER SELECTED` クリックで `TransferSelectedCommand` を実行し、必要時のみ `TransferConfirmationDialog` を表示後、転送を開始する。転送完了時は完全成功なら非ブロッキング成功トースト、失敗・スキップ・中断ありなら `TransferResultDialog` を表示する（`TransferResultDialog` の失敗理由・致命的中断文言および接続・フォルダ読込・転送エラーダイアログ本文には、`DeviceTransferErrorMessageResolver` による日本語メッセージのみを表示し、元例外詳細は NLog および折りたたみ詳細エリアへ格納する）。
   - 転送中の `✕ 転送を中止` クリックで `CancelTransferCommand` を実行する。
