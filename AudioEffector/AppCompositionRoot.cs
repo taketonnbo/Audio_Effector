@@ -27,6 +27,7 @@ internal static class AppCompositionRoot
         typeof(IJsonFileLockHelper),
         typeof(IFileSystemService),
         typeof(IStartupManager),
+        typeof(IGlobalHotkeyManager),
         typeof(IUiDispatcher),
         typeof(ISettingsRepository),
         typeof(ISettingsService),
