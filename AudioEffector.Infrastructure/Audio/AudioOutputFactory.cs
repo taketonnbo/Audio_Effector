@@ -217,6 +217,7 @@ public sealed class AudioOutputFactory : IAudioOutputFactory
             {
                 exclusiveDevice = _wasapiExclusiveCreator(effectiveLatency);
                 initAction(exclusiveDevice);
+                exclusiveDevice = WrapExclusiveDevice(exclusiveDevice);
                 var initializedExclusive = exclusiveDevice;
                 exclusiveDevice = null;
                 return new AudioOutputCreationResult(
@@ -352,9 +353,7 @@ public sealed class AudioOutputFactory : IAudioOutputFactory
                 exclusiveDevice = _wasapiExclusiveCreator(effectiveLatency);
                 IWaveProvider waveProvider = candidate.CreateProvider();
                 exclusiveDevice.Init(waveProvider);
-
-                var initializedExclusive = exclusiveDevice;
-                exclusiveDevice = null;
+                exclusiveDevice = WrapExclusiveDevice(exclusiveDevice);
 
                 Logger.Info(
                     "WASAPI（排他モード・EventSync, latency={0}ms）をフォーマット [{1}]（{2}Hz/{3}ch）で初期化しました。",
@@ -362,6 +361,9 @@ public sealed class AudioOutputFactory : IAudioOutputFactory
                     candidate.Label,
                     sourceFormat.SampleRate,
                     sourceFormat.Channels);
+
+                var initializedExclusive = exclusiveDevice;
+                exclusiveDevice = null;
 
                 fallbackReason = null;
                 return new AudioOutputCreationResult(
@@ -588,6 +590,13 @@ public sealed class AudioOutputFactory : IAudioOutputFactory
         {
             // フォールバック時の破棄失敗は無視
         }
+    }
+
+    private static IWavePlayer WrapExclusiveDevice(IWavePlayer device)
+    {
+        return device is WasapiExclusiveWavePlayer
+            ? device
+            : new WasapiExclusiveWavePlayer(device);
     }
 
     private static IWavePlayer CreateDefaultWasapiSharedOut(int latencyMs)
