@@ -278,6 +278,11 @@ public sealed class WeightedShuffleOrderGeneratorTests
             AlbumAffinity = -0.6,
             YearAffinity = 0.5,
         };
+
+        // JIT コンパイルの初回コストを計測から分離するため小規模データでウォームアップする
+        var warmupGenerator = new WeightedShuffleOrderGenerator(new Random(1));
+        _ = warmupGenerator.GenerateOrder(new ShuffleContext(tracks.Take(128).ToList(), settings));
+
         var sut = new WeightedShuffleOrderGenerator(new Random(777));
         var stopwatch = System.Diagnostics.Stopwatch.StartNew();
 
