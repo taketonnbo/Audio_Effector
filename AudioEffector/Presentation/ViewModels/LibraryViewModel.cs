@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Collections.Specialized;
@@ -49,7 +50,10 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
     private readonly Func<string, IEnumerable<string>>? _fileEnumeratorOverride;
     private readonly object _favoritesLock = new();
     private readonly object _favoritesInitLock = new();
+    private readonly object _headlessChunkSyncLock = new();
     private readonly List<FavoriteTrackEntry> _favoriteEntries = new();
+    private readonly List<Track> _stagedChunkTracks = new();
+    private readonly HashSet<string> _stagedChunkPaths = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, DateTime> _trackLastWriteTimes = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, long> _trackFileSizes = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<TrackId, TrackItemViewModel> _trackItemsById = new();
@@ -64,11 +68,17 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
     private long _lastProgressReportTick;
     private double _latestScanProgress;
     private int _isProgressDispatchPending;
+    private long _scanGeneration;
 
     /// <summary>
     /// テスト用設定：スキャン進捗通知のスロットリング間隔（ミリ秒）を取得または設定します
     /// </summary>
     internal long ScanProgressThrottleIntervalMs { get; set; } = ScanProgressThrottleMs;
+
+    /// <summary>
+    /// テスト用設定：スキャン時のチャンク段階通知件数を取得または設定します
+    /// </summary>
+    internal int ScanChunkSize { get; set; } = LibraryApplicationService.DefaultScanChunkSize;
 
     /// <summary>
     /// テスト用設定：アルバム検索デバウンス遅延時間を取得または設定します
@@ -906,6 +916,7 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
         var currentCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         _loadCts = currentCts;
         var token = currentCts.Token;
+        long scanGeneration = Interlocked.Increment(ref _scanGeneration);
 
         CurrentLibraryPath = rootFolder;
         Volatile.Write(ref _latestScanProgress, 0.0);
@@ -924,6 +935,11 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
         Dictionary<(string NormalizedAlbum, string NormalizedArtist), AlbumId> existingAlbumIdsSnapshot = new();
         RunOnUiThread(() =>
         {
+            if (_stagedChunkTracks.Count > 0)
+            {
+                RemoveStagedChunksFromTracksOnUiThread();
+            }
+
             foreach (var track in Tracks)
             {
                 currentTracksSnapshot.Add(track);
@@ -950,16 +966,17 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
         });
 
         LibrarySyncResult syncResult = new(0, 0, 0, Tracks.Count, Albums.Count);
+        var chunkDispatchState = new ScanChunkDispatchState(scanGeneration, existingTracksByPath, token);
 
         try
         {
             await Task.Run(async () =>
             {
-                if (token.IsCancellationRequested) return;
+                if (!IsCurrentScanGeneration(scanGeneration, token)) return;
 
                 // Phase 1 のお気に入り照合実行前までに非同期ロードを確実に合流させる
                 await InitializeFavoritesAsync(token).ConfigureAwait(false);
-                if (token.IsCancellationRequested) return;
+                if (!IsCurrentScanGeneration(scanGeneration, token)) return;
 
                 var syncRequest = new LibraryFolderSyncRequest
                 {
@@ -972,6 +989,7 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
                     AutoPersist = true,
                     ReconcileFavorites = false,
                     MaxDegreeOfParallelism = MaxMetadataParseParallelism,
+                    ScanChunkSize = ScanChunkSize,
                     FileEnumeratorOverride = _fileEnumeratorOverride,
                     MetadataExtractorOverride = _trackMetadataLoaderOverride != null
                         ? file => _trackMetadataLoaderOverride(file)
@@ -980,6 +998,8 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
 
                 var progressReporter = new DirectProgress<double>(
                     progressValue => ReportScanProgress(progressValue, force: progressValue >= 1.0, token));
+                var chunkReporter = new DirectProgress<IReadOnlyList<Track>>(
+                    chunk => EnqueueScanChunk(chunk, chunkDispatchState));
 
                 var plan = await _libraryService.LoadAndSyncFolderAsync(
                     syncRequest,
@@ -987,7 +1007,7 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
                     {
                         RunOnUiThread(() =>
                         {
-                            if (token.IsCancellationRequested) return;
+                            if (!IsCurrentScanGeneration(scanGeneration, token)) return;
 
                             var tracksToAdd = new List<Track>(phase1.Tracks.Count);
                             foreach (var cachedTrack in phase1.Tracks)
@@ -1022,9 +1042,10 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
                         return Task.CompletedTask;
                     },
                     progress: progressReporter,
-                    cancellationToken: token).ConfigureAwait(false);
+                    cancellationToken: token,
+                    chunkProgress: chunkReporter).ConfigureAwait(false);
 
-                if (token.IsCancellationRequested || plan.EnumerationFailed)
+                if (!IsCurrentScanGeneration(scanGeneration, token) || plan.EnumerationFailed)
                 {
                     return;
                 }
@@ -1033,8 +1054,9 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
                 {
                     RunOnUiThread(() =>
                     {
-                        if (token.IsCancellationRequested) return;
+                        if (!IsCurrentScanGeneration(scanGeneration, token)) return;
 
+                        chunkDispatchState.ClearPending();
                         ScanProgress = 1.0;
                         syncResult = new LibrarySyncResult(
                             AddedCount: 0,
@@ -1050,26 +1072,75 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
 
                 RunOnUiThread(() =>
                 {
-                    if (token.IsCancellationRequested) return;
+                    if (!IsCurrentScanGeneration(scanGeneration, token)) return;
 
-                    // 1. 削除・新規追加トラックの反映を単一通知へ統合（DeferNotifications）
-                    if (plan.RemovedTracks.Count > 0 || plan.AddedTracks.Count > 0)
+                    chunkDispatchState.ClearPending();
+
+                    // 1. 仮チャンクの正規化および削除・新規追加トラックの反映を単一通知へ統合（DeferNotifications）
+                    bool hadStagedChunks = _stagedChunkTracks.Count > 0;
+                    if (hadStagedChunks || plan.RemovedTracks.Count > 0 || plan.AddedTracks.Count > 0)
                     {
+                        Track? stagedSelectedTrack = null;
+                        if (hadStagedChunks && SelectedTrack != null && _stagedChunkTracks.Contains(SelectedTrack))
+                        {
+                            stagedSelectedTrack = SelectedTrack;
+                        }
+
                         using (_tracks.DeferNotifications())
                         {
-                            foreach (var removed in plan.RemovedTracks)
+                            if (hadStagedChunks)
                             {
-                                _tracks.Remove(removed);
-                                if (ReferenceEquals(SelectedTrack, removed))
+                                var stagedSet = new HashSet<Track>(_stagedChunkTracks);
+                                var removedSet = plan.RemovedTracks.Count > 0
+                                    ? new HashSet<Track>(plan.RemovedTracks)
+                                    : null;
+                                var reconciledTracks = new List<Track>(Math.Max(0, _tracks.Count - stagedSet.Count + plan.AddedTracks.Count));
+                                foreach (var existing in _tracks)
                                 {
-                                    SelectedTrack = null;
+                                    if (stagedSet.Contains(existing))
+                                    {
+                                        continue;
+                                    }
+
+                                    if (removedSet != null && removedSet.Contains(existing))
+                                    {
+                                        continue;
+                                    }
+
+                                    reconciledTracks.Add(existing);
+                                }
+
+                                if (plan.AddedTracks.Count > 0)
+                                {
+                                    reconciledTracks.AddRange(plan.AddedTracks);
+                                }
+
+                                _tracks.ReplaceAll(reconciledTracks);
+                                _stagedChunkTracks.Clear();
+                                _stagedChunkPaths.Clear();
+                            }
+                            else
+                            {
+                                foreach (var removed in plan.RemovedTracks)
+                                {
+                                    _tracks.Remove(removed);
+                                }
+
+                                if (plan.AddedTracks.Count > 0)
+                                {
+                                    _tracks.AddRange(plan.AddedTracks);
                                 }
                             }
+                        }
 
-                            if (plan.AddedTracks.Count > 0)
-                            {
-                                _tracks.AddRange(plan.AddedTracks);
-                            }
+                        if (stagedSelectedTrack != null)
+                        {
+                            SelectedTrack = plan.AddedTracks.FirstOrDefault(t =>
+                                string.Equals(t.FilePath.Value, stagedSelectedTrack.FilePath.Value, StringComparison.OrdinalIgnoreCase));
+                        }
+                        else if (SelectedTrack != null && plan.RemovedTracks.Contains(SelectedTrack))
+                        {
+                            SelectedTrack = null;
                         }
 
                         foreach (var removed in plan.RemovedTracks)
@@ -1142,7 +1213,7 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
                     }
 
                     // 4. アルバムコレクションを事前ソート済みの一括反映で差分同期
-                    bool hasTrackDiff = plan.RemovedTracks.Count > 0 || plan.AddedTracks.Count > 0 || updatedCount > 0 || (Tracks.Count > 0 && Albums.Count == 0);
+                    bool hasTrackDiff = hadStagedChunks || plan.RemovedTracks.Count > 0 || plan.AddedTracks.Count > 0 || updatedCount > 0 || (Tracks.Count > 0 && Albums.Count == 0);
                     if (hasTrackDiff)
                     {
                         SyncAlbumsFromTracks(plan.PersistedAlbumIdsByKey, plan.Phase2PreResolvedIdentities);
@@ -1177,14 +1248,26 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
         }
         finally
         {
+            chunkDispatchState.ClearPending();
             if (ReferenceEquals(_loadCts, currentCts))
             {
-                if (token.IsCancellationRequested)
+                if (token.IsCancellationRequested && Volatile.Read(ref _scanGeneration) == scanGeneration)
                 {
-                    RunOnUiThread(() => ScanProgress = 0.0);
+                    RunOnUiThread(() =>
+                    {
+                        if (_stagedChunkTracks.Count > 0)
+                        {
+                            RemoveStagedChunksFromTracksOnUiThread();
+                            SyncAlbumsFromTracks();
+                        }
+
+                        ScanProgress = 0.0;
+                    });
                 }
+
                 IsLoading = false;
             }
+
             currentCts.Dispose();
             if (ReferenceEquals(_loadCts, currentCts))
             {
@@ -1193,6 +1276,136 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
         }
 
         return syncResult;
+    }
+
+    private bool IsCurrentScanGeneration(long generation, CancellationToken token) =>
+        !_disposed
+        && !token.IsCancellationRequested
+        && Volatile.Read(ref _scanGeneration) == generation;
+
+    private void EnqueueScanChunk(IReadOnlyList<Track> chunk, ScanChunkDispatchState state)
+    {
+        if (chunk == null || chunk.Count == 0 || !IsCurrentScanGeneration(state.Generation, state.Token))
+        {
+            return;
+        }
+
+        state.PendingChunks.Enqueue(chunk);
+
+        if (Interlocked.Exchange(ref state.IsFlushPending, 1) != 0)
+        {
+            return;
+        }
+
+        Dispatcher? dispatcher = GetActiveUiDispatcher();
+        if (dispatcher == null)
+        {
+            lock (_headlessChunkSyncLock)
+            {
+                Interlocked.Exchange(ref state.IsFlushPending, 0);
+                FlushPendingScanChunksOnUiThread(state);
+            }
+            return;
+        }
+
+        try
+        {
+            _ = dispatcher.InvokeAsync(() =>
+            {
+                Interlocked.Exchange(ref state.IsFlushPending, 0);
+                FlushPendingScanChunksOnUiThread(state);
+            }, DispatcherPriority.Background, CancellationToken.None);
+        }
+        catch (TaskCanceledException)
+        {
+            Interlocked.Exchange(ref state.IsFlushPending, 0);
+        }
+    }
+
+    private void FlushPendingScanChunksOnUiThread(ScanChunkDispatchState state)
+    {
+        if (!IsCurrentScanGeneration(state.Generation, state.Token))
+        {
+            state.ClearPending();
+            return;
+        }
+
+        var tracksToAdd = new List<Track>();
+        while (state.PendingChunks.TryDequeue(out var chunk))
+        {
+            foreach (var track in chunk)
+            {
+                if (track == null || !track.IsAvailable || track.FilePath.IsEmpty)
+                {
+                    continue;
+                }
+
+                string path = track.FilePath.Value;
+                if (!state.ExistingTracksByPath.ContainsKey(path) && _stagedChunkPaths.Add(path))
+                {
+                    tracksToAdd.Add(track);
+                    _stagedChunkTracks.Add(track);
+                }
+            }
+        }
+
+        if (tracksToAdd.Count == 0)
+        {
+            return;
+        }
+
+        _tracks.AddRange(tracksToAdd);
+        SyncAlbumsFromTracks();
+    }
+
+    private void RemoveStagedChunksFromTracksOnUiThread()
+    {
+        if (_stagedChunkTracks.Count == 0)
+        {
+            return;
+        }
+
+        var stagedSet = new HashSet<Track>(_stagedChunkTracks);
+        var remaining = new List<Track>(Math.Max(0, _tracks.Count - stagedSet.Count));
+        foreach (var track in _tracks)
+        {
+            if (!stagedSet.Contains(track))
+            {
+                remaining.Add(track);
+            }
+        }
+
+        _tracks.ReplaceAll(remaining);
+        if (SelectedTrack != null && stagedSet.Contains(SelectedTrack))
+        {
+            SelectedTrack = null;
+        }
+
+        _stagedChunkTracks.Clear();
+        _stagedChunkPaths.Clear();
+    }
+
+    private sealed class ScanChunkDispatchState(
+        long generation,
+        Dictionary<string, Track> existingTracksByPath,
+        CancellationToken token)
+    {
+        public long Generation { get; } = generation;
+
+        public CancellationToken Token { get; } = token;
+
+        public Dictionary<string, Track> ExistingTracksByPath { get; } = existingTracksByPath;
+
+        public ConcurrentQueue<IReadOnlyList<Track>> PendingChunks { get; } = new();
+
+        public int IsFlushPending;
+
+        public void ClearPending()
+        {
+            while (PendingChunks.TryDequeue(out _))
+            {
+            }
+        }
     }
 
     private sealed class DirectProgress<T>(Action<T> handler) : IProgress<T>
@@ -2627,6 +2840,7 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
         }
 
         _disposed = true;
+        Interlocked.Increment(ref _scanGeneration);
         _albums.CollectionChanged -= OnAlbumsCollectionChanged;
         foreach (var albumItem in _albumItemsById.Values)
         {
@@ -2634,6 +2848,8 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
         }
         _albumItemsById.Clear();
         _trackItemsById.Clear();
+        _stagedChunkTracks.Clear();
+        _stagedChunkPaths.Clear();
         CancelPendingAlbumSearchDebounce();
         _loadCts?.Cancel();
         _loadCts?.Dispose();
