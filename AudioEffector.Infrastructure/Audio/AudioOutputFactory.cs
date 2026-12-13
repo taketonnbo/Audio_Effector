@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Runtime.ExceptionServices;
 using System.Runtime.InteropServices;
+using System.Threading;
 using AudioEffector.Domain.Entities;
 using AudioEffector.Domain.Enums;
 using NAudio.CoreAudioApi;
@@ -54,6 +55,7 @@ public sealed class AudioOutputFactory : IAudioOutputFactory
     private readonly Func<string?, int, IWavePlayer> _waveOutCreator;
     private readonly Func<string?, IReadOnlyList<WaveFormat>, IReadOnlyList<WaveFormat>?>? _exclusiveFormatFilter;
     private readonly Func<string, bool>? _deviceAvailabilityChecker;
+    private readonly Func<string, int>? _waveOutDeviceNumberResolver;
 
     /// <summary>
     /// 既定の WASAPI / WaveOutEvent 生成構成で <see cref="AudioOutputFactory"/> を初期化します
@@ -64,7 +66,8 @@ public sealed class AudioOutputFactory : IAudioOutputFactory
             CreateWasapiExclusiveOutForDevice,
             CreateWaveOutEventForDevice,
             FilterSupportedExclusiveFormats,
-            IsRenderDeviceActive)
+            IsRenderDeviceActive,
+            ResolveWaveOutDeviceNumber)
     {
     }
 
@@ -125,18 +128,21 @@ public sealed class AudioOutputFactory : IAudioOutputFactory
     /// <param name="waveOutCreator">デバイス ID 対応 WaveOutEvent 生成デリゲート</param>
     /// <param name="exclusiveFormatFilter">デバイス ID 対応の排他フォーマット事前照会デリゲート（省略可）</param>
     /// <param name="deviceAvailabilityChecker">指定デバイス ID の接続・有効状態判定デリゲート（省略時は常に利用可能とみなす）</param>
+    /// <param name="waveOutDeviceNumberResolver">WaveOut デバイス番号解決デリゲート（省略時は事前解決を行わず <paramref name="waveOutCreator"/> へ直接委譲）</param>
     internal AudioOutputFactory(
         Func<string?, int, IWavePlayer> wasapiSharedCreator,
         Func<string?, int, IWavePlayer> wasapiExclusiveCreator,
         Func<string?, int, IWavePlayer> waveOutCreator,
         Func<string?, IReadOnlyList<WaveFormat>, IReadOnlyList<WaveFormat>?>? exclusiveFormatFilter = null,
-        Func<string, bool>? deviceAvailabilityChecker = null)
+        Func<string, bool>? deviceAvailabilityChecker = null,
+        Func<string, int>? waveOutDeviceNumberResolver = null)
     {
         _wasapiSharedCreator = wasapiSharedCreator ?? throw new ArgumentNullException(nameof(wasapiSharedCreator));
         _wasapiExclusiveCreator = wasapiExclusiveCreator ?? throw new ArgumentNullException(nameof(wasapiExclusiveCreator));
         _waveOutCreator = waveOutCreator ?? throw new ArgumentNullException(nameof(waveOutCreator));
         _exclusiveFormatFilter = exclusiveFormatFilter;
         _deviceAvailabilityChecker = deviceAvailabilityChecker;
+        _waveOutDeviceNumberResolver = waveOutDeviceNumberResolver;
     }
 
     private AudioOutputFactory(
@@ -876,32 +882,49 @@ public sealed class AudioOutputFactory : IAudioOutputFactory
         bool isFallback,
         string? fallbackReason)
     {
+        string? targetDeviceId = outputDeviceId;
+        bool effectiveIsFallback = isFallback;
+        string? effectiveFallbackReason = fallbackReason;
+
+        if (targetDeviceId != null && _waveOutDeviceNumberResolver != null)
+        {
+            int resolvedDeviceNumber = _waveOutDeviceNumberResolver(targetDeviceId);
+            if (resolvedDeviceNumber < 0)
+            {
+                effectiveIsFallback = true;
+                effectiveFallbackReason = CombineFallbackReasons(
+                    effectiveFallbackReason,
+                    "WaveOut で一致する出力デバイスが見つからないためシステム既定デバイスへフォールバックしました");
+                targetDeviceId = null;
+            }
+        }
+
         IWavePlayer? waveOutDevice = null;
         try
         {
-            waveOutDevice = _waveOutCreator(outputDeviceId, effectiveLatency);
+            waveOutDevice = _waveOutCreator(targetDeviceId, effectiveLatency);
             initAction(waveOutDevice);
             var initializedWaveOut = waveOutDevice;
             waveOutDevice = null;
             return new AudioOutputCreationResult(
                 initializedWaveOut,
                 AudioOutputBackend.WaveOutEvent,
-                IsFallback: isFallback,
-                FallbackReason: fallbackReason);
+                IsFallback: effectiveIsFallback,
+                FallbackReason: effectiveFallbackReason);
         }
-        catch (Exception ex) when (outputDeviceId != null)
+        catch (Exception ex) when (targetDeviceId != null)
         {
             DisposeSafe(waveOutDevice);
             waveOutDevice = null;
 
             string combinedReason = CombineFallbackReasons(
-                fallbackReason,
+                effectiveFallbackReason,
                 $"指定出力デバイスの WaveOut 初期化に失敗したためシステム既定デバイスへフォールバックしました ({ex.GetType().Name}: {ex.Message})")
                 ?? $"WaveOut フォールバック ({ex.GetType().Name}: {ex.Message})";
             Logger.Warn(
                 ex,
                 "指定出力デバイス（{0}）の WaveOutEvent 初期化に失敗したため、システム既定デバイスへフォールバックします。",
-                outputDeviceId);
+                targetDeviceId);
 
             return CreateAndInitWaveOutWithDeviceFallback(
                 initAction,
@@ -1149,7 +1172,7 @@ public sealed class AudioOutputFactory : IAudioOutputFactory
     {
         private readonly IWavePlayer _inner;
         private readonly MMDevice _ownedDevice;
-        private bool _disposed;
+        private int _disposed;
 
         public OwnedDeviceWavePlayer(IWavePlayer inner, MMDevice ownedDevice)
         {
@@ -1183,12 +1206,11 @@ public sealed class AudioOutputFactory : IAudioOutputFactory
 
         public void Dispose()
         {
-            if (_disposed)
+            if (Interlocked.Exchange(ref _disposed, 1) != 0)
             {
                 return;
             }
 
-            _disposed = true;
             try
             {
                 _inner.Dispose();
