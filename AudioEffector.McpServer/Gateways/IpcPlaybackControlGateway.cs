@@ -694,6 +694,22 @@ public sealed class IpcPlaybackControlGateway : IPlaybackControlGateway
             cancellationToken).ConfigureAwait(false);
     }
 
+    /// <inheritdoc />
+    public async Task<PlaybackControlResult<bool>> NotifyEqualizerPresetsChangedAsync(
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var request = new AppIpcRequest(
+            Command: AppIpcServer.COMMAND_SYNC_EQUALIZER_PRESETS,
+            DeadlineUtc: DateTimeOffset.UtcNow + _commandTimeout);
+
+        return await SendCommandAsync(
+            request,
+            static _ => PlaybackControlResult<bool>.Success(true),
+            cancellationToken).ConfigureAwait(false);
+    }
+
     private async Task<PlaybackControlResult<PlayCollectionResponse>> PlayCustomDirectoryAlbumAsync(
         AlbumId? albumId,
         string? albumName,

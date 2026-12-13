@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using AudioEffector.Application.ApplicationServices;
+using AudioEffector.Application.Common;
 using AudioEffector.Domain.Entities;
 using AudioEffector.Domain.ValueObjects;
 using AudioEffector.McpServer.Dtos;
@@ -25,9 +26,22 @@ public sealed class EqualizerTools
     private static readonly string[] SingleBandPairParameters = ["bandIndex", "bandGainDb"];
     private static readonly string[] MutuallyExclusiveBandParameters = ["bandGains", "bandIndex", "bandGainDb"];
 
+    private static readonly Action<ILogger, Exception?> LogWpfNotRunningOnPresetSyncDelegate =
+        LoggerMessage.Define(
+            LogLevel.Debug,
+            new EventId(3301, "EqualizerPresetSyncWpfNotRunning"),
+            "Audio Effector 本体が未起動のためイコライザープリセット画面同期通知をスキップしました。");
+
+    private static readonly Action<ILogger, string?, Exception?> LogPresetSyncFailedDelegate =
+        LoggerMessage.Define<string?>(
+            LogLevel.Warning,
+            new EventId(3302, "EqualizerPresetSyncFailed"),
+            "イコライザープリセット永続化後の WPF 画面同期通知に失敗しました（ErrorCode: {ErrorCode}）。永続化自体は完了しています。");
+
     private readonly EqualizerApplicationService _equalizerService;
     private readonly IPlaybackControlGateway _playbackGateway;
     private readonly ILogger<EqualizerTools> _logger;
+    private readonly IDataDirectoryProvider? _dataDirectoryProvider;
 
     /// <summary>
     /// <see cref="EqualizerTools"/> の新しいインスタンスを初期化します。
@@ -35,10 +49,12 @@ public sealed class EqualizerTools
     /// <param name="equalizerService">イコライザーアプリケーションサービス。</param>
     /// <param name="playbackGateway">再生・イコライザーリアルタイム制御ゲートウェイ。</param>
     /// <param name="logger">診断ロガー。</param>
+    /// <param name="dataDirectoryProvider">データ保存先ディレクトリ解決プロバイダ（カスタム <c>--data-dir</c> 判定用、任意）。</param>
     public EqualizerTools(
         EqualizerApplicationService equalizerService,
         IPlaybackControlGateway playbackGateway,
-        ILogger<EqualizerTools> logger)
+        ILogger<EqualizerTools> logger,
+        IDataDirectoryProvider? dataDirectoryProvider = null)
     {
         ArgumentNullException.ThrowIfNull(equalizerService);
         ArgumentNullException.ThrowIfNull(playbackGateway);
@@ -47,6 +63,7 @@ public sealed class EqualizerTools
         _equalizerService = equalizerService;
         _playbackGateway = playbackGateway;
         _logger = logger;
+        _dataDirectoryProvider = dataDirectoryProvider;
     }
 
     /// <summary>
@@ -329,6 +346,8 @@ public sealed class EqualizerTools
                 .SaveCustomPresetAsync(preset, cancellationToken)
                 .ConfigureAwait(false);
 
+            await NotifyEqualizerPresetsChangedBestEffortAsync(cancellationToken).ConfigureAwait(false);
+
             var response = new SaveEqualizerPresetResponse(
                 Overwritten: overwritten,
                 Preset: EqualizerPresetSummaryDto.FromEntity(preset));
@@ -403,6 +422,8 @@ public sealed class EqualizerTools
                     new { parameter = "name" });
             }
 
+            await NotifyEqualizerPresetsChangedBestEffortAsync(cancellationToken).ConfigureAwait(false);
+
             var response = new DeleteEqualizerPresetResponse(
                 Deleted: true,
                 DeletedPresetName: matchedCustom.Name);
@@ -412,6 +433,37 @@ public sealed class EqualizerTools
         catch (Exception ex)
         {
             return McpResponseFormatter.FromException(ex, _logger);
+        }
+    }
+
+    private async Task NotifyEqualizerPresetsChangedBestEffortAsync(CancellationToken cancellationToken)
+    {
+        if (_dataDirectoryProvider is { IsCustomDirectory: true })
+        {
+            return;
+        }
+
+        try
+        {
+            PlaybackControlResult<bool> result = await _playbackGateway
+                .NotifyEqualizerPresetsChangedAsync(cancellationToken)
+                .ConfigureAwait(false);
+
+            if (!result.IsSuccess)
+            {
+                if (string.Equals(result.ErrorCode, McpErrorCodes.WPF_APP_NOT_RUNNING, StringComparison.Ordinal))
+                {
+                    LogWpfNotRunningOnPresetSyncDelegate(_logger, null);
+                }
+                else
+                {
+                    LogPresetSyncFailedDelegate(_logger, result.ErrorCode, null);
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            LogPresetSyncFailedDelegate(_logger, McpErrorCodes.IPC_CONNECTION_FAILED, ex);
         }
     }
 
