@@ -62,6 +62,7 @@ namespace AudioEffector.Presentation.ViewModels
         private readonly RelayCommand _refreshWorkspaceCommand;
         private ServiceProvider? _fallbackServiceProvider;
         private ListeningStatsApplicationService? _listeningStatsService;
+        private SmartTagsApplicationService? _smartTagsService;
         private RightExtensionPanelType _activeRightExtensionPanel = RightExtensionPanelType.None;
         private Track? _selectedTagsTargetTrack;
         private RightExtensionCommand? _toggleAlbumViewSizeModeCommand;
@@ -1647,6 +1648,8 @@ namespace AudioEffector.Presentation.ViewModels
                 _ownsListeningStats = true;
             }
 
+            var sharedSmartTagsService = ResolveService<SmartTagsApplicationService>();
+            _smartTagsService = sharedSmartTagsService;
             var resolvedSmartTags = App.ServiceProvider?.GetService<Presentation.ViewModels.SmartTagsViewModel>();
             if (resolvedSmartTags != null)
             {
@@ -1655,7 +1658,6 @@ namespace AudioEffector.Presentation.ViewModels
             }
             else
             {
-                var sharedSmartTagsService = ResolveService<SmartTagsApplicationService>();
                 SmartTags = new Presentation.ViewModels.SmartTagsViewModel(
                     sharedSmartTagsService,
                     _audioService,
@@ -4867,18 +4869,25 @@ namespace AudioEffector.Presentation.ViewModels
                 return;
             }
 
-            CancellationToken lifecycleToken = _lifecycleCts.Token;
             var errors = new List<Exception>();
+            bool isFlagReleased = false;
 
-            await RunOnUiThreadAsync(() => IsRefreshing = true).ConfigureAwait(false);
             try
             {
-                // 1. お気に入り（リポジトリ I/O はバックグラウンドスレッドで実行して UI スレッドをブロックしない）
-                if (Library != null)
+                CancellationToken lifecycleToken = _lifecycleCts.Token;
+                if (_disposed || lifecycleToken.IsCancellationRequested)
+                {
+                    return;
+                }
+
+                await RunOnUiThreadAsync(() => IsRefreshing = true).ConfigureAwait(false);
+
+                // 1. お気に入り（非同期・非破壊リロード。失敗時は既存表示を維持してエラー記録）
+                if (Library != null && !_disposed && !lifecycleToken.IsCancellationRequested)
                 {
                     try
                     {
-                        await Task.Run(() => Library.ReloadFavoritesFromRepository(), lifecycleToken).ConfigureAwait(false);
+                        await Library.ReloadFavoritesFromRepositoryAsync(lifecycleToken).ConfigureAwait(false);
                     }
                     catch (OperationCanceledException) when (lifecycleToken.IsCancellationRequested || _disposed)
                     {
@@ -4905,11 +4914,17 @@ namespace AudioEffector.Presentation.ViewModels
                     ExecuteRefreshStep(() => Favorites.NotifyFavoritesChanged(), errors);
                 }).ConfigureAwait(false);
 
-                // 2. プレイリスト（強制再読込＋選択中プレイリスト維持／削除済み時フォールバック）
+                // 2. プレイリスト（再読込前に選択IDを退避し、強制再読込後に選択維持／削除済みフォールバックを一貫適用）
                 if (Playlist != null && !_disposed && !lifecycleToken.IsCancellationRequested)
                 {
                     try
                     {
+                        PlaylistId? selectedPlaylistIdBeforeReload = null;
+                        await RunOnUiThreadAsync(() =>
+                        {
+                            selectedPlaylistIdBeforeReload = Playlist.SelectedPlaylist?.Id;
+                        }).ConfigureAwait(false);
+
                         await Playlist.ReloadPlaylistsFromRepositoryAsync(lifecycleToken).ConfigureAwait(false);
                         if (Playlist.HasLoadError)
                         {
@@ -4921,13 +4936,18 @@ namespace AudioEffector.Presentation.ViewModels
                             Task? playlistSelectionTask = null;
                             await RunOnUiThreadAsync(() =>
                             {
-                                if (_disposed || Playlist.SelectedPlaylist == null)
+                                if (_disposed)
                                 {
                                     return;
                                 }
 
-                                var selectedId = Playlist.SelectedPlaylist.Id;
-                                var matched = Playlist.UserPlaylists.FirstOrDefault(p => p.Id == selectedId);
+                                PlaylistId? targetPlaylistId = selectedPlaylistIdBeforeReload ?? Playlist.SelectedPlaylist?.Id;
+                                if (!targetPlaylistId.HasValue)
+                                {
+                                    return;
+                                }
+
+                                var matched = Playlist.UserPlaylists.FirstOrDefault(p => p.Id == targetPlaylistId.Value);
                                 if (matched != null)
                                 {
                                     playlistSelectionTask = Playlist.ReloadSelectedPlaylistPreservingSearchAsync(matched);
@@ -4975,12 +4995,86 @@ namespace AudioEffector.Presentation.ViewModels
                     }
                 }
 
+                // 4. 再生履歴・タグキャッシュ・統計キャッシュ・機器同期（表示中のみ）をバックグラウンド非同期で読み込み
+                if (!_disposed && !lifecycleToken.IsCancellationRequested)
+                {
+                    try
+                    {
+                        await Recent.LoadHistoryAsync(lifecycleToken).ConfigureAwait(false);
+                    }
+                    catch (OperationCanceledException) when (lifecycleToken.IsCancellationRequested || _disposed)
+                    {
+                        return;
+                    }
+                    catch (Exception ex)
+                    {
+                        errors.Add(ex);
+                    }
+                }
+
+                if (_smartTagsService != null && !_disposed && !lifecycleToken.IsCancellationRequested)
+                {
+                    try
+                    {
+                        await _smartTagsService.GetAllTagNamesAsync(lifecycleToken).ConfigureAwait(false);
+                    }
+                    catch (OperationCanceledException) when (lifecycleToken.IsCancellationRequested || _disposed)
+                    {
+                        return;
+                    }
+                    catch (Exception ex)
+                    {
+                        errors.Add(ex);
+                    }
+                }
+
+                if (_listeningStatsService != null && !_disposed && !lifecycleToken.IsCancellationRequested)
+                {
+                    try
+                    {
+                        await Task.Run(() => _listeningStatsService.GetAllStatsSnapshot(), lifecycleToken).ConfigureAwait(false);
+                    }
+                    catch (OperationCanceledException) when (lifecycleToken.IsCancellationRequested || _disposed)
+                    {
+                        return;
+                    }
+                    catch (Exception ex)
+                    {
+                        errors.Add(ex);
+                    }
+                }
+
+                bool shouldRefreshDrives = false;
+                if (!_disposed && !lifecycleToken.IsCancellationRequested)
+                {
+                    await RunOnUiThreadAsync(() =>
+                    {
+                        shouldRefreshDrives = !_disposed && CurrentViewType == ViewType.DeviceSync;
+                    }).ConfigureAwait(false);
+                }
+
+                if (shouldRefreshDrives && !_disposed && !lifecycleToken.IsCancellationRequested)
+                {
+                    try
+                    {
+                        await DeviceBrowser.RefreshDrivesAsync(lifecycleToken).ConfigureAwait(false);
+                    }
+                    catch (OperationCanceledException) when (lifecycleToken.IsCancellationRequested || _disposed)
+                    {
+                        return;
+                    }
+                    catch (Exception ex)
+                    {
+                        errors.Add(ex);
+                    }
+                }
+
                 if (_disposed || lifecycleToken.IsCancellationRequested)
                 {
                     return;
                 }
 
-                // 4. スマートタグ・再生履歴・統計・機器同期（表示中のみ）と完了通知
+                // 5. キャッシュ同期済みのスマートタグ・統計を UI へ反映し、非ブロッキングトーストを通知
                 await RunOnUiThreadAsync(() =>
                 {
                     if (_disposed)
@@ -4989,14 +5083,8 @@ namespace AudioEffector.Presentation.ViewModels
                     }
 
                     ExecuteRefreshStep(() => SmartTags?.Refresh(), errors);
-                    ExecuteRefreshStep(() => Recent.LoadHistory(), errors);
                     ExecuteRefreshStep(() => ListeningStats?.Refresh(), errors);
                     ExecuteRefreshStep(() => LibraryStats.Refresh(), errors);
-
-                    if (CurrentViewType == ViewType.DeviceSync)
-                    {
-                        ExecuteRefreshStep(() => DeviceBrowser.RefreshDrives(), errors);
-                    }
 
                     if (errors.Count == 0)
                     {
@@ -5013,7 +5101,11 @@ namespace AudioEffector.Presentation.ViewModels
                     }
                 }).ConfigureAwait(false);
             }
-            catch (OperationCanceledException) when (lifecycleToken.IsCancellationRequested || _disposed)
+            catch (ObjectDisposedException) when (_disposed)
+            {
+                // 破棄時の CancellationTokenSource 参照競合は静かに終了する
+            }
+            catch (OperationCanceledException) when (_disposed)
             {
                 // 破棄時のキャンセルは静かに終了する
             }
@@ -5022,19 +5114,52 @@ namespace AudioEffector.Presentation.ViewModels
                 System.Diagnostics.Trace.TraceWarning($"[RefreshWorkspace] 画面リフレッシュ中に予期しないエラーが発生しました: {ex}");
                 if (!_disposed)
                 {
-                    await RunOnUiThreadAsync(() => _toastService.ShowError("画面の更新に失敗しました")).ConfigureAwait(false);
+                    try
+                    {
+                        await RunOnUiThreadAsync(() => _toastService.ShowError("画面の更新に失敗しました")).ConfigureAwait(false);
+                    }
+                    catch (Exception toastEx) when (toastEx is OperationCanceledException or ObjectDisposedException)
+                    {
+                        // シャットダウン中の通知失敗は無視する
+                    }
                 }
             }
             finally
             {
-                Interlocked.Exchange(ref _isRefreshingFlag, 0);
-                if (!_disposed)
+                try
                 {
-                    await RunOnUiThreadAsync(() => IsRefreshing = false).ConfigureAwait(false);
+                    if (!_disposed)
+                    {
+                        await RunOnUiThreadAsync(() =>
+                        {
+                            Interlocked.Exchange(ref _isRefreshingFlag, 0);
+                            isFlagReleased = true;
+                            if (!_disposed)
+                            {
+                                IsRefreshing = false;
+                            }
+                            else
+                            {
+                                _isRefreshing = false;
+                            }
+                        }).ConfigureAwait(false);
+                    }
+                    else
+                    {
+                        _isRefreshing = false;
+                    }
                 }
-                else
+                catch (Exception ex) when (ex is OperationCanceledException or ObjectDisposedException)
                 {
                     _isRefreshing = false;
+                }
+                finally
+                {
+                    if (!isFlagReleased)
+                    {
+                        _isRefreshing = false;
+                        Interlocked.Exchange(ref _isRefreshingFlag, 0);
+                    }
                 }
             }
         }
