@@ -1150,4 +1150,47 @@ public sealed class SettingsDialogTests
             Assert.False(listener.HasErrors, $"バインディングエラーが発生しました: {string.Join("; ", listener.Errors)}");
         });
     }
+
+    /// <summary>
+    /// 「ショートカット」カテゴリにグローバルショートカット設定の CheckBox・補足説明・警告表示が配置され、バインディングエラーが発生しないことを検証します
+    /// </summary>
+    [Fact]
+    public void ショートカットカテゴリ_グローバルショートカットCheckBoxと補足説明が正しくバインドされること()
+    {
+        RunInStaThread(() =>
+        {
+            // Arrange
+            using var listener = new BindingErrorTraceListener();
+            var settingsServiceMock = new Mock<ISettingsService>();
+            settingsServiceMock.Setup(s => s.LoadSettingsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(AppSettings.Default);
+            var audioServiceMock = new Mock<IAudioService>();
+            var uiSettingsService = new InMemoryUiSettingsService(new UiSettings { EnableGlobalShortcuts = false });
+            var vm = new SettingsViewModel(
+                settingsServiceMock.Object,
+                audioServiceMock.Object,
+                uiSettingsService: uiSettingsService);
+            vm.SelectedCategory = "ショートカット";
+
+            // Act
+            var sut = new SettingsDialog(vm);
+            var rootContent = Assert.IsAssignableFrom<FrameworkElement>(sut.Content);
+            rootContent.Measure(new Size(760, 560));
+            rootContent.Arrange(new Rect(0, 0, 760, 560));
+            rootContent.UpdateLayout();
+
+            var checkBox = Assert.IsType<CheckBox>(sut.FindName("EnableGlobalShortcutsCheckBox"));
+            var noteTextBlock = Assert.IsType<TextBlock>(sut.FindName("GlobalShortcutsNoteTextBlock"));
+            var warningTextBlock = Assert.IsType<TextBlock>(sut.FindName("GlobalShortcutWarningTextBlock"));
+
+            Assert.False(checkBox.IsChecked);
+            checkBox.IsChecked = true;
+
+            // Assert
+            Assert.True(vm.EnableGlobalShortcuts);
+            Assert.True(uiSettingsService.LoadSettings().EnableGlobalShortcuts);
+            Assert.Contains("修飾キー", noteTextBlock.Text);
+            Assert.Equal(Visibility.Collapsed, warningTextBlock.Visibility);
+            Assert.False(listener.HasErrors, $"バインディングエラーが発生しました: {string.Join("; ", listener.Errors)}");
+        });
+    }
 }

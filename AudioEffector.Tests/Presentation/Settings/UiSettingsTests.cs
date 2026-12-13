@@ -314,4 +314,33 @@ public sealed class UiSettingsTests
         Assert.Equal(0.5, sut.DefaultTabBackground.Opacity);
         Assert.Equal(@"C:\a.png", sut.TabBackgrounds["Albums"].ImagePath);
     }
+
+    /// <summary>
+    /// EnableGlobalShortcuts の既定値（false）、JSON シリアライズ／デシリアライズ互換性、および Clone 保持を検証します
+    /// </summary>
+    [Fact]
+    public void EnableGlobalShortcuts_既定値とJSON往復およびClone_後方互換性と複製が正しく動作すること()
+    {
+        // Arrange
+        var defaultSettings = new UiSettings();
+        var enabledSettings = new UiSettings
+        {
+            EnableGlobalShortcuts = true
+        };
+
+        // Act
+        string json = JsonSerializer.Serialize(enabledSettings);
+        UiSettings? restored = JsonSerializer.Deserialize<UiSettings>(json);
+        UiSettings? legacyRestored = JsonSerializer.Deserialize<UiSettings>("{\"Theme\":0}");
+        UiSettings cloned = enabledSettings.Clone();
+        cloned.EnableGlobalShortcuts = false;
+
+        // Assert
+        Assert.False(defaultSettings.EnableGlobalShortcuts);
+        Assert.NotNull(restored);
+        Assert.True(restored!.EnableGlobalShortcuts);
+        Assert.NotNull(legacyRestored);
+        Assert.False(legacyRestored!.EnableGlobalShortcuts);
+        Assert.True(enabledSettings.EnableGlobalShortcuts);
+    }
 }

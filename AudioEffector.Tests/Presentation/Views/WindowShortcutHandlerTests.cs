@@ -308,4 +308,103 @@ public sealed class WindowShortcutHandlerTests
             Assert.Equal(1, target.ToggleMuteCount);
         });
     }
+
+    /// <summary>
+    /// グローバルショートカット有効かつ登録済みのキーがアクティブウィンドウに届いた場合、二重発火を抑止してコマンドを再実行しないことを検証します
+    /// </summary>
+    [Fact]
+    public void HandleKeyInputとHandleAppCommandCode_グローバル登録済みキー受信時_アクティブ時の二重発火を抑止すること()
+    {
+        // Arrange
+        long nowMs = 1000;
+        var sut = new WindowShortcutHandler(() => nowMs, 1.0);
+        sut.UpdateSettings(new UiSettings
+        {
+            EnableGlobalShortcuts = true,
+            PlayPauseShortcut = ShortcutKeyHelper.CreateConfig(Key.P, ModifierKeys.Control | ModifierKeys.Shift),
+            StopShortcut = ShortcutKeyHelper.CreateConfig(Key.MediaStop, ModifierKeys.None),
+            MuteShortcut = ShortcutKeyHelper.CreateConfig(Key.M, ModifierKeys.None),
+        });
+        sut.SetGlobalHotkeyRegisteredPredicate((key, modifiers) =>
+            (key == Key.P && modifiers == (ModifierKeys.Control | ModifierKeys.Shift))
+            || (key == Key.MediaStop && modifiers == ModifierKeys.None));
+        var target = new FakeShortcutCommandTarget();
+
+        // Act
+        bool globalKeyHandled = sut.HandleKeyInput(Key.P, ModifierKeys.Control | ModifierKeys.Shift, isRepeat: false, target, focusedElement: null);
+        bool globalMediaHandled = sut.HandleAppCommandCode(ShortcutKeyHelper.APPCOMMAND_MEDIA_STOP, target, ModifierKeys.None);
+        bool localOnlyKeyHandled = sut.HandleKeyInput(Key.M, ModifierKeys.None, isRepeat: false, target, focusedElement: null);
+
+        // Assert
+        Assert.True(globalKeyHandled);
+        Assert.True(globalMediaHandled);
+        Assert.True(localOnlyKeyHandled);
+        Assert.Equal(0, target.TogglePlayPauseCount);
+        Assert.Equal(0, target.StopCount);
+        Assert.Equal(1, target.ToggleMuteCount);
+    }
+
+    /// <summary>
+    /// グローバルショートカット設定が無効（false）の場合は、登録済み述語が true を返してもアプリ内ショートカットが通常通り実行されることを検証します
+    /// </summary>
+    [Fact]
+    public void HandleKeyInput_グローバルショートカット無効時_アプリ内ショートカットが通常実行されること()
+    {
+        // Arrange
+        long nowMs = 1000;
+        var sut = new WindowShortcutHandler(() => nowMs, 1.0);
+        sut.UpdateSettings(new UiSettings
+        {
+            EnableGlobalShortcuts = false,
+            PlayPauseShortcut = ShortcutKeyHelper.CreateConfig(Key.P, ModifierKeys.Control | ModifierKeys.Shift),
+        });
+        sut.SetGlobalHotkeyRegisteredPredicate((_, _) => true);
+        var target = new FakeShortcutCommandTarget();
+
+        // Act
+        bool handled = sut.HandleKeyInput(Key.P, ModifierKeys.Control | ModifierKeys.Shift, isRepeat: false, target, focusedElement: null);
+
+        // Assert
+        Assert.True(handled);
+        Assert.Equal(1, target.TogglePlayPauseCount);
+    }
+
+    /// <summary>
+    /// ShortcutKeyHelper.BuildGlobalHotkeyRequests および TryExecuteGlobalHotkeyAction が 7 操作すべてを正しく変換・実行することを検証します
+    /// </summary>
+    [Fact]
+    public void ShortcutKeyHelper_BuildGlobalHotkeyRequestsとTryExecuteGlobalHotkeyAction_7操作が正しく変換および実行されること()
+    {
+        // Arrange
+        var settings = new UiSettings
+        {
+            EnableGlobalShortcuts = true,
+            PlayPauseShortcut = ShortcutKeyHelper.CreateConfig(Key.P, ModifierKeys.Control | ModifierKeys.Shift),
+            StopShortcut = ShortcutKeyHelper.CreateConfig(Key.MediaStop, ModifierKeys.None),
+            VolumeUpShortcut = ShortcutKeyHelper.CreateConfig(Key.Up, ModifierKeys.Control | ModifierKeys.Alt),
+            VolumeDownShortcut = ShortcutKeyHelper.CreateConfig(Key.Down, ModifierKeys.Control | ModifierKeys.Alt),
+        };
+        var target = new FakeShortcutCommandTarget();
+
+        // Act
+        var requests = ShortcutKeyHelper.BuildGlobalHotkeyRequests(settings);
+        foreach (AudioEffector.Application.Common.GlobalHotkeyAction action in Enum.GetValues<AudioEffector.Application.Common.GlobalHotkeyAction>())
+        {
+            Assert.True(ShortcutKeyHelper.TryExecuteGlobalHotkeyAction(action, target));
+        }
+
+        // Assert
+        Assert.Equal(7, requests.Count);
+        Assert.False(requests[0].AllowRepeat);
+        Assert.True(requests[1].IsMediaKey);
+        Assert.True(requests[5].AllowRepeat);
+        Assert.True(requests[6].AllowRepeat);
+        Assert.Equal(1, target.TogglePlayPauseCount);
+        Assert.Equal(1, target.StopCount);
+        Assert.Equal(1, target.NextCount);
+        Assert.Equal(1, target.PreviousCount);
+        Assert.Equal(1, target.ToggleMuteCount);
+        Assert.Equal(1, target.IncreaseVolumeCount);
+        Assert.Equal(1, target.DecreaseVolumeCount);
+    }
 }
