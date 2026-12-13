@@ -52,6 +52,7 @@ public partial class MiniPlayerWindow : Window
 
     private readonly IUiSettingsService _uiSettingsService;
     private readonly WindowShortcutHandler _shortcutHandler = new();
+    private readonly Func<ModifierKeys>? _modifiersProvider;
     private MainViewModel? _subscribedViewModel;
     private INotifyPropertyChanged? _subscribedQueueStateSource;
     private Action? _settingsUpdatedHandler;
@@ -117,8 +118,19 @@ public partial class MiniPlayerWindow : Window
     /// </summary>
     /// <param name="uiSettingsService">UI 設定サービス</param>
     public MiniPlayerWindow(IUiSettingsService? uiSettingsService)
+        : this(uiSettingsService, modifiersProvider: null)
+    {
+    }
+
+    /// <summary>
+    /// UI 設定サービスおよび修飾キー取得関数を指定してインスタンスを初期化します（テスト用）
+    /// </summary>
+    /// <param name="uiSettingsService">UI 設定サービス</param>
+    /// <param name="modifiersProvider">修飾キー状態を取得する関数（省略時は <see cref="Keyboard.Modifiers"/> を使用）</param>
+    internal MiniPlayerWindow(IUiSettingsService? uiSettingsService, Func<ModifierKeys>? modifiersProvider)
     {
         InitializeComponent();
+        _modifiersProvider = modifiersProvider;
         var resolvedSettings = uiSettingsService
             ?? (App.ServiceProvider != null
                 ? Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetService<IUiSettingsService>(App.ServiceProvider)
@@ -388,12 +400,29 @@ public partial class MiniPlayerWindow : Window
     /// <param name="e">キーイベントデータ</param>
     protected override void OnPreviewKeyDown(KeyEventArgs e)
     {
-        if (!_isClosed && _shortcutHandler.HandlePreviewKeyDown(e, DataContext as IShortcutCommandTarget, Keyboard.FocusedElement))
+        if (!_isClosed && HandlePreviewKeyDownCore(e, DataContext as IShortcutCommandTarget))
         {
             return;
         }
 
         base.OnPreviewKeyDown(e);
+    }
+
+    private bool HandlePreviewKeyDownCore(KeyEventArgs e, IShortcutCommandTarget? target)
+    {
+        if (_modifiersProvider == null)
+        {
+            return _shortcutHandler.HandlePreviewKeyDown(e, target, Keyboard.FocusedElement);
+        }
+
+        Key resolvedKey = ShortcutKeyHelper.ResolveKey(e);
+        bool handled = _shortcutHandler.HandleKeyInput(resolvedKey, _modifiersProvider(), e.IsRepeat, target, Keyboard.FocusedElement);
+        if (handled)
+        {
+            e.Handled = true;
+        }
+
+        return handled;
     }
 
     private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
@@ -405,7 +434,11 @@ public partial class MiniPlayerWindow : Window
 
         if (msg == ShortcutKeyHelper.WM_APPCOMMAND)
         {
-            if (_shortcutHandler.HandleAppCommand(lParam, DataContext as IShortcutCommandTarget))
+            var target = DataContext as IShortcutCommandTarget;
+            bool appCommandHandled = _modifiersProvider == null
+                ? _shortcutHandler.HandleAppCommand(lParam, target)
+                : _shortcutHandler.HandleAppCommandCode(ShortcutKeyHelper.GetAppCommand(lParam), target, _modifiersProvider());
+            if (appCommandHandled)
             {
                 handled = true;
                 return new IntPtr(1);
