@@ -57,6 +57,7 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
     private readonly double[] _rawSpectrumBars = new double[SpectrumCalculator.DEFAULT_BAR_COUNT];
     private readonly double[] _smoothedSpectrumBars = new double[SpectrumCalculator.DEFAULT_BAR_COUNT];
     private readonly object _spectrumLock = new();
+    private readonly object _presetsSyncLock = new();
     private readonly ExplicitRelayCommand _deletePresetCommand;
     private Timer? _peakMeterTimer;
     private int _timerCallbackActive;
@@ -64,6 +65,7 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
     private EqualizerPreset? _selectedPreset;
     private bool _isCustom;
     private bool _isApplyingPreset;
+    private bool _isReloadingPresets;
     private int _suppressSelfPresetEventCount;
     private int _suppressSelfParameterEventCount;
     private double _volume;
@@ -111,7 +113,7 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
             {
                 OnPropertyChanged(nameof(HeaderStatusToolTip));
                 NotifyDeletePresetStateChanged();
-                if (value != null)
+                if (value != null && !_isReloadingPresets)
                 {
                     _ = ApplyPresetAsync(value);
                     SettingsSyncRunner.UpdateSettings(_settingsService, settings => settings.WithEqualizer(eq => eq.WithLastUsedEffectPreset(value.Name)));
@@ -560,6 +562,11 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
     public ICommand OpenAutoSwitchSettingsCommand { get; }
 
     /// <summary>
+    /// コンストラクタで開始された初期パラメータ・プリセット読込の完了を表すタスクを取得します
+    /// </summary>
+    internal Task InitializationTask { get; }
+
+    /// <summary>
     /// EqualizerViewModelを初期化します
     /// </summary>
     /// <param name="equalizerService">イコライザーアプリケーションサービス</param>
@@ -691,7 +698,7 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
             ApplyAutoSwitchStatus(_autoSwitchService.CurrentStatus);
         }
 
-        _ = InitializeAsync();
+        InitializationTask = InitializeAsync();
         StartPeakMeterTimerIfUiAvailable();
     }
 
@@ -1086,13 +1093,84 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
         string? lastUsedPreset = (await _settingsService.LoadSettingsAsync()).Equalizer.LastUsedEffectPreset;
         RunOnUiThread(() =>
         {
-            Presets.Clear();
-            foreach (var p in presets)
+            if (_disposed)
             {
-                Presets.Add(p);
+                return;
             }
 
-            SelectedPreset = Presets.FirstOrDefault(p => p.Name == lastUsedPreset) ?? Presets.FirstOrDefault();
+            lock (_presetsSyncLock)
+            {
+                Presets.Clear();
+                foreach (var p in presets)
+                {
+                    Presets.Add(p);
+                }
+
+                SelectedPreset = Presets.FirstOrDefault(p => p.Name == lastUsedPreset) ?? Presets.FirstOrDefault();
+            }
+        });
+    }
+
+    /// <summary>
+    /// 現在適用中のバンドゲイン・DSP 状態・カスタム調整値を維持したまま、プリセット一覧のみを永続化リポジトリから最新化します
+    /// </summary>
+    /// <param name="cancellationToken">キャンセレーショントークン</param>
+    /// <returns>非同期タスク</returns>
+    public async Task ReloadPresetsPreservingStateAsync(CancellationToken cancellationToken = default)
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        IReadOnlyList<EqualizerPreset> presets = await _equalizerService
+            .GetPresetsAsync(cancellationToken)
+            .ConfigureAwait(false);
+
+        if (_disposed)
+        {
+            return;
+        }
+
+        RunOnUiThread(() =>
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            lock (_presetsSyncLock)
+            {
+                EqualizerPreset? previousSelected = _selectedPreset;
+                EqualizerPresetId? previousId = previousSelected?.Id;
+                string? previousName = previousSelected?.Name;
+
+                _isReloadingPresets = true;
+                try
+                {
+                    Presets.Clear();
+                    foreach (var preset in presets)
+                    {
+                        Presets.Add(preset);
+                    }
+
+                    EqualizerPreset? matched = null;
+                    if (previousSelected != null)
+                    {
+                        matched = Presets.FirstOrDefault(p => previousId.HasValue && p.Id == previousId.Value)
+                            ?? Presets.FirstOrDefault(p => string.Equals(p.Name, previousName, StringComparison.Ordinal));
+                    }
+
+                    _selectedPreset = matched;
+                    OnPropertyChanged(nameof(SelectedPreset));
+                    OnPropertyChanged(nameof(HeaderStatusToolTip));
+                    NotifyDeletePresetStateChanged();
+                }
+                finally
+                {
+                    _isReloadingPresets = false;
+                }
+            }
         });
     }
 

@@ -634,10 +634,38 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
                 .ConfigureAwait(false);
             return Result.Success(playlists.ToList());
         }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
         catch (Exception ex)
         {
             return Result.Failure<List<UserPlaylist>>($"プレイリストの読み込みに失敗しました: {ex.Message}");
         }
+    }
+
+    /// <summary>
+    /// 永続化リポジトリからプレイリスト一覧をバックグラウンド非同期で強制再読み込みします
+    /// 読み込みに失敗した場合はエラー状態を記録し、表示中の一覧を破壊しません
+    /// </summary>
+    /// <param name="cancellationToken">キャンセレーショントークン</param>
+    /// <returns>再読み込み完了タスク</returns>
+    public async Task ReloadPlaylistsFromRepositoryAsync(CancellationToken cancellationToken = default)
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+
+        Result<List<UserPlaylist>> loadResult = await LoadPlaylistsResultAsync(cancellationToken).ConfigureAwait(false);
+        if (_disposed)
+        {
+            return;
+        }
+
+        ApplyLoadedPlaylists(loadResult, onlyIfNotLoaded: false);
     }
 
     /// <summary>
@@ -727,21 +755,41 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
     /// <returns>トラック読み込み処理</returns>
     public Task SelectPlaylistAsync(UserPlaylist? playlist)
     {
-        if (!SetProperty(ref _selectedPlaylist, playlist, nameof(SelectedPlaylist)))
+        return SelectPlaylistCoreAsync(playlist, preserveSearchKeyword: false);
+    }
+
+    /// <summary>
+    /// 選択中プレイリストの検索キーワードを維持したまま最新のプレイリスト定義・楽曲一覧を再読み込みします
+    /// </summary>
+    /// <param name="playlist">最新化されたプレイリスト</param>
+    /// <returns>トラック読み込み処理</returns>
+    internal Task ReloadSelectedPlaylistPreservingSearchAsync(UserPlaylist playlist)
+    {
+        ArgumentNullException.ThrowIfNull(playlist);
+        return SelectPlaylistCoreAsync(playlist, preserveSearchKeyword: true);
+    }
+
+    private Task SelectPlaylistCoreAsync(UserPlaylist? playlist, bool preserveSearchKeyword)
+    {
+        if (!preserveSearchKeyword && ReferenceEquals(_selectedPlaylist, playlist))
         {
             return playlist == null ? Task.CompletedTask : LoadPlaylistTracksAsync(playlist);
         }
 
+        _selectedPlaylist = playlist;
+        OnPropertyChanged(nameof(SelectedPlaylist));
         _selectedPlaylistItem = playlist != null ? GetOrCreatePlaylistItem(playlist) : null;
         OnPropertyChanged(nameof(SelectedPlaylistItem));
         OnPropertyChanged(nameof(CurrentViewingPlaylist));
         OnPropertyChanged(nameof(CurrentViewingPlaylistItem));
         OnPropertyChanged(nameof(HasSelectedPlaylist));
         CurrentPlaylistName = playlist?.Name ?? string.Empty;
-        if (!string.IsNullOrEmpty(_trackSearchKeyword))
+        if (!preserveSearchKeyword && !string.IsNullOrEmpty(_trackSearchKeyword))
         {
             _trackSearchKeyword = string.Empty;
             OnPropertyChanged(nameof(TrackSearchKeyword));
+            OnPropertyChanged(nameof(CanReorderTracks));
+            OnPropertyChanged(nameof(ReorderHandleToolTip));
         }
 
         if (playlist == null)
