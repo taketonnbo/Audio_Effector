@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
@@ -82,12 +83,13 @@ public sealed class DataDirectoryMigrationService : IDataDirectoryMigrationServi
         }
         catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
         {
+            Trace.TraceError($"[DataDirectoryMigrationService] 指定されたフォルダパスが無効です (target={targetDirectory}): {ex}");
             return new DataDirectoryChangeResult(
                 Succeeded: false,
                 Changed: false,
                 EffectivePath: sourceDirectory,
                 MigratedFileCount: 0,
-                ErrorMessage: $"指定されたフォルダパスが無効です: {ex.Message}");
+                ErrorMessage: UserFacingErrorMessageResolver.ResolveErrorMessage(ex, "指定されたフォルダパスが無効です"));
         }
 
         if (DataDirectoryProvider.IsSameDirectory(sourceDirectory, resolvedTarget))
@@ -106,12 +108,13 @@ public sealed class DataDirectoryMigrationService : IDataDirectoryMigrationServi
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException or ArgumentException)
         {
+            Trace.TraceError($"[DataDirectoryMigrationService] 指定されたフォルダへのアクセスまたは書き込みに失敗しました (target={resolvedTarget}): {ex}");
             return new DataDirectoryChangeResult(
                 Succeeded: false,
                 Changed: false,
                 EffectivePath: sourceDirectory,
                 MigratedFileCount: 0,
-                ErrorMessage: $"指定されたフォルダへのアクセスまたは書き込みに失敗しました: {ex.Message}");
+                ErrorMessage: UserFacingErrorMessageResolver.ResolveErrorMessage(ex, "指定されたフォルダへのアクセスまたは書き込みに失敗しました"));
         }
 
         int migratedCount = 0;
@@ -158,13 +161,14 @@ public sealed class DataDirectoryMigrationService : IDataDirectoryMigrationServi
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or TimeoutException)
             {
+                Trace.TraceError($"[DataDirectoryMigrationService] データファイルの移行に失敗しました (source={sourceDirectory}, target={resolvedTarget}): {ex}");
                 RollbackCopiedFiles(createdDestinationFiles, overwrittenBackups);
                 return new DataDirectoryChangeResult(
                     Succeeded: false,
                     Changed: false,
                     EffectivePath: sourceDirectory,
                     MigratedFileCount: 0,
-                    ErrorMessage: $"データファイルの移行に失敗しました: {ex.Message}");
+                    ErrorMessage: UserFacingErrorMessageResolver.ResolveErrorMessage(ex, "データファイルの移行に失敗しました"));
             }
         }
 
@@ -180,6 +184,7 @@ public sealed class DataDirectoryMigrationService : IDataDirectoryMigrationServi
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or TimeoutException or NotSupportedException or ArgumentException)
         {
+            Trace.TraceError($"[DataDirectoryMigrationService] データ保存先設定の反映に失敗しました (target={resolvedTarget}): {ex}");
             if (settingsUpdated)
             {
                 try
@@ -188,9 +193,9 @@ public sealed class DataDirectoryMigrationService : IDataDirectoryMigrationServi
                         .UpdateSystemSettingsAsync(settings => settings.WithDataDirectoryPath(previousPersistedValue), CancellationToken.None)
                         .ConfigureAwait(false);
                 }
-                catch
+                catch (Exception rollbackEx)
                 {
-                    // 設定ロールバック失敗時もアプリクラッシュは防止する
+                    Trace.TraceError($"[DataDirectoryMigrationService] データ保存先設定のロールバックに失敗しました: {rollbackEx}");
                 }
             }
 
@@ -200,7 +205,7 @@ public sealed class DataDirectoryMigrationService : IDataDirectoryMigrationServi
                 Changed: false,
                 EffectivePath: sourceDirectory,
                 MigratedFileCount: 0,
-                ErrorMessage: $"データ保存先設定の反映に失敗しました: {ex.Message}");
+                ErrorMessage: UserFacingErrorMessageResolver.ResolveErrorMessage(ex, "データ保存先設定の反映に失敗しました"));
         }
 
         CleanupBackups(overwrittenBackups);
@@ -224,6 +229,7 @@ public sealed class DataDirectoryMigrationService : IDataDirectoryMigrationServi
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or TimeoutException)
                 {
+                    Trace.TraceWarning($"[DataDirectoryMigrationService] 移行後の元ファイル削除に失敗しました (path={sourcePath}): {ex}");
                     failedDeletions.Add(Path.GetFileName(sourcePath));
                 }
             }
