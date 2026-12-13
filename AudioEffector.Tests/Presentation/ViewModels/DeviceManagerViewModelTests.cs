@@ -1008,4 +1008,83 @@ public sealed class DeviceManagerViewModelTests
             }
         }
     }
+
+    /// <summary>
+    /// ファイル削除およびアルバム削除で英語生例外が発生した際、ダイアログ本文に生英語が露出せず日本語メッセージが表示され、
+    /// 折りたたみ詳細エリアに元の例外詳細が渡されることを検証します。
+    /// </summary>
+    /// <returns>非同期タスク</returns>
+    [Fact]
+    public async Task DeleteTrackAndAlbum_英語生例外発生時_本文に生英語を露出せず日本語メッセージと詳細を渡すこと()
+    {
+        // Arrange
+        var dialogService = new FakeDialogService { ConfirmationResult = true };
+        var fileSystemMock = new Mock<IFileSystemService>();
+        fileSystemMock.Setup(fs => fs.DirectoryExists(It.IsAny<string?>())).Returns(true);
+        fileSystemMock.Setup(fs => fs.FileExists(It.IsAny<string?>())).Returns(true);
+        fileSystemMock.Setup(fs => fs.GetFiles(It.IsAny<string>())).Returns(Array.Empty<string>());
+        fileSystemMock.Setup(fs => fs.GetDirectories(It.IsAny<string>())).Returns(Array.Empty<string>());
+        fileSystemMock.Setup(fs => fs.DeleteFile(It.IsAny<string>()))
+            .Throws(new UnauthorizedAccessException("Access to device file denied."));
+
+        string rootDrive = Path.GetPathRoot(Path.GetTempPath()) ?? @"C:\";
+        var device = new MainViewModel.DeviceViewModel
+        {
+            Name = "Test USB",
+            Type = MainViewModel.DeviceType.FileSystem,
+            Drive = new DriveInfo(rootDrive),
+            RootPath = rootDrive,
+        };
+
+        var transferService = new DataTransferApplicationService(
+            new Mock<AudioEffector.Application.Ports.IDeviceTransferGateway>().Object,
+            fileSystemService: fileSystemMock.Object);
+
+        using var sut = new DeviceManagerViewModel(
+            device,
+            rootDrive,
+            pcAlbums: new List<Album>(),
+            settingsService: null,
+            onLibraryRefreshRequested: null,
+            resolveMtpClient: null,
+            selectDestinationFolder: null,
+            showImportResult: null,
+            dialogService: dialogService,
+            fileSystemService: fileSystemMock.Object,
+            dataTransferService: transferService);
+        await sut.InitialLoadTask;
+
+        // Act (ファイル削除失敗)
+        dialogService.Calls.Clear();
+        var track = new DeviceTrack("01.mp3", "Artist", "Album", Path.Combine(rootDrive, "01.mp3"));
+        await sut.ExecuteDeleteTrackAsync(track);
+
+        // Assert (ファイル削除失敗)
+        var trackDeleteError = dialogService.Calls.Find(c => c.MethodName == nameof(IDialogService.ShowError));
+        Assert.NotNull(trackDeleteError);
+        Assert.Equal("削除エラー", trackDeleteError!.Title);
+        Assert.Contains("ファイルの削除に失敗しました。", trackDeleteError.Message);
+        Assert.DoesNotContain("Access to device file denied.", trackDeleteError.Message);
+        Assert.NotNull(trackDeleteError.Details);
+        Assert.Contains("Access to device file denied.", trackDeleteError.Details);
+
+        // Act (アルバム削除失敗)
+        dialogService.Calls.Clear();
+        fileSystemMock.Setup(fs => fs.DeleteDirectory(It.IsAny<string>(), It.IsAny<bool>()))
+            .Throws(new IOException("The device is not ready.", unchecked((int)0x80070015)));
+        string albumDir = Path.Combine(rootDrive, "Artist", "Album");
+        var albumTrack = new DeviceTrack("01.mp3", "Artist", "Album", Path.Combine(albumDir, "01.mp3"));
+        var album = new DeviceAlbum("Album", "Artist", albumDir);
+        album.AddTrack(albumTrack);
+        await sut.ExecuteDeleteAlbum(album, skipConfirm: true);
+
+        // Assert (アルバム削除失敗)
+        var albumDeleteError = dialogService.Calls.Find(c => c.MethodName == nameof(IDialogService.ShowError));
+        Assert.NotNull(albumDeleteError);
+        Assert.Equal("削除エラー", albumDeleteError!.Title);
+        Assert.Contains("アルバムの削除に失敗しました。", albumDeleteError.Message);
+        Assert.DoesNotContain("The device is not ready.", albumDeleteError.Message);
+        Assert.NotNull(albumDeleteError.Details);
+        Assert.Contains("The device is not ready.", albumDeleteError.Details);
+    }
 }

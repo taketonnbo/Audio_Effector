@@ -1479,7 +1479,8 @@ public sealed class DeviceBrowserViewModelTests
             // Assert
             Assert.Single(notifications);
             Assert.Equal("Error", notifications[0].Caption);
-            Assert.Contains("Simulated cable disconnect", notifications[0].Message);
+            Assert.Contains(DeviceTransferErrorMessageResolver.IO_ERROR_MESSAGE, notifications[0].Message);
+            Assert.DoesNotContain("Simulated cable disconnect", notifications[0].Message);
             Assert.True(track1.IsOnDevice);
             Assert.False(track1.IsSelected);
             Assert.False(track2.IsOnDevice);
@@ -4235,6 +4236,7 @@ public sealed class DeviceBrowserViewModelTests
             }
         }
 
+        public Action? OnConnect { get; set; }
         public Action<string>? OnGetFiles { get; set; }
         public Action<string, string>? OnUploadFile { get; set; }
 
@@ -4251,6 +4253,7 @@ public sealed class DeviceBrowserViewModelTests
 
         public void Connect()
         {
+            OnConnect?.Invoke();
             lock (_sync)
             {
                 _isConnected = true;
@@ -4778,5 +4781,50 @@ public sealed class DeviceBrowserViewModelTests
         newTrackItem.IsSelected = true;
         Assert.Equal(1, sut.SelectedTrackCount);
         Assert.Equal(1024, sut.SelectedTotalBytes);
+    }
+
+    /// <summary>
+    /// MTP デバイス接続失敗およびフォルダ読み込み失敗時に英語生例外メッセージがユーザー通知へ露出せず、
+    /// 日本語の対処案内メッセージが表示されることを検証します。
+    /// </summary>
+    [Fact]
+    public void SelectedDeviceAndLoadDirectories_英語生例外発生時_生英語を露出せず日本語メッセージを通知すること()
+    {
+        // Arrange
+        var albums = new ObservableCollection<AlbumItemViewModel>();
+        var notifications = new List<(string Message, string Title)>();
+
+        var fakeMtp = new FakeMtpDeviceClient
+        {
+            OnConnect = () => throw (Exception)Activator.CreateInstance(
+                typeof(System.Runtime.InteropServices.COMException),
+                "WPD_E_DEVICE_NOT_CONNECTED",
+                unchecked((int)0x8007048F))!,
+        };
+
+        using var sutConnectFail = CreateSut(
+            albums,
+            () => albums,
+            () => { },
+            readDeviceStorageSpace: (_, _) => (false, 0L, 0L),
+            showMessage: (msg, title) => notifications.Add((msg, title)),
+            resolveMtpClient: _ => fakeMtp);
+
+        var mtpDevice = new MainViewModel.DeviceViewModel
+        {
+            Name = "Walkman",
+            Type = MainViewModel.DeviceType.MTP,
+            RootPath = @"\",
+        };
+
+        // Act (接続失敗)
+        sutConnectFail.SelectedDevice = mtpDevice;
+
+        // Assert (接続失敗)
+        var connectError = Assert.Single(notifications);
+        Assert.Equal("接続エラー", connectError.Title);
+        Assert.Contains("デバイスへの接続に失敗しました。", connectError.Message);
+        Assert.Contains("USB ケーブル", connectError.Message);
+        Assert.DoesNotContain("WPD_E_DEVICE_NOT_CONNECTED", connectError.Message);
     }
 }
