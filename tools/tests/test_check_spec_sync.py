@@ -667,6 +667,34 @@ class SpecMapRegressionTests(unittest.TestCase):
         # Assert
         self.assertEqual(broken, [], f"Markdown 相対リンク切れが検出されました: {broken}")
 
+    def test_実リポジトリの設計toc_ymlが実在しhref不備と重複が0件であること(self) -> None:
+        # Arrange & Act
+        result = check_spec_sync.validate_toc_yml()
+
+        # Assert
+        self.assertTrue(result["exists"], "設計/toc.yml が存在しません。")
+        self.assertGreater(result["checked_count"], 0, "設計/toc.yml の href が 0 件です。")
+        self.assertEqual(result["missing_hrefs"], [], f"設計/toc.yml に不正・不存在 href があります: {result['missing_hrefs']}")
+        self.assertEqual(result["duplicate_hrefs"], [], f"設計/toc.yml に重複 href があります: {result['duplicate_hrefs']}")
+
+    def test_実リポジトリのルートREADMEにMarkdown相対リンク切れが0件であること(self) -> None:
+        # Arrange & Act
+        broken = check_spec_sync.validate_markdown_links(target_dirs=["README.md"])
+
+        # Assert
+        self.assertEqual(broken, [], f"ルート README.md に相対リンク切れが検出されました: {broken}")
+
+    def test_実リポジトリの設計配下から設計外への相対リンクが0件であること(self) -> None:
+        # Arrange & Act
+        outside = check_spec_sync.validate_outside_spec_links()
+
+        # Assert
+        self.assertEqual(
+            outside,
+            [],
+            f"設計/ 配下から 設計/ 外への相対リンク（DocFX 警告要因）が検出されました: {outside}",
+        )
+
     def test_設計原典と原典ドラフトがspec_mapの自動更新義務対象外であること(self) -> None:
         # Arrange & Act: ignore_patterns と mappings の登録状態を確認
         ignore_patterns = self.spec_map.get("ignore_patterns", [])
@@ -963,6 +991,386 @@ class MarkdownLinkValidationTests(unittest.TestCase):
         self.assertFalse(links_json["valid"])
         self.assertEqual(links_json["broken_link_count"], 1)
         self.assertEqual(links_json["broken_links"][0]["source_file"], "設計/原典/index.md")
+
+    def test_ルートREADMEの正常リンクとリンク切れが既定検証で検知されlink_dirs明示指定との互換性を維持すること(self) -> None:
+        # Arrange
+        self._write("LICENSE", "MIT\n")
+        self._write("設計/index.md", "# トップ\n")
+        self._write(
+            "設計/spec_map.json",
+            json.dumps({"mappings": []}, ensure_ascii=False),
+        )
+        self._write(
+            "README.md",
+            "\n".join([
+                "# Audio Effector",
+                "- [ライセンス](LICENSE)",
+                "- [設計トップ](設計/index.md)",
+            ]) + "\n",
+        )
+        script_path = TOOLS_DIR / "check_spec_sync.py"
+
+        # Act & Assert (正常ケース)
+        self.assertEqual(check_spec_sync.validate_markdown_links(repo_root=self.root), [])
+        res_ok = subprocess.run(
+            [sys.executable, "-B", str(script_path), "--repo-root", str(self.root), "--validate", "--json"],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            check=False,
+        )
+        self.assertEqual(res_ok.returncode, 0, msg=res_ok.stdout + res_ok.stderr)
+        ok_json = json.loads(res_ok.stdout)
+        self.assertTrue(ok_json["valid"])
+        self.assertIn("README.md", ok_json["target_dirs"])
+
+        # Arrange (README.md にリンク切れを追加)
+        self._write(
+            "README.md",
+            "\n".join([
+                "# Audio Effector",
+                "- [ライセンス](LICENSE)",
+                "- [切れた仕様書](設計/存在しない仕様書.md)",
+            ]) + "\n",
+        )
+
+        # Act (既定検証および --link-dirs 明示指定)
+        broken = check_spec_sync.validate_markdown_links(repo_root=self.root)
+        res_ng = subprocess.run(
+            [sys.executable, "-B", str(script_path), "--repo-root", str(self.root), "--validate", "--json"],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            check=False,
+        )
+        res_scoped = subprocess.run(
+            [
+                sys.executable,
+                "-B",
+                str(script_path),
+                "--repo-root",
+                str(self.root),
+                "--validate",
+                "--link-dirs",
+                "設計",
+                "--json",
+            ],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            check=False,
+        )
+
+        # Assert
+        self.assertEqual(len(broken), 1)
+        self.assertEqual(broken[0]["source_file"], "README.md")
+        self.assertEqual(broken[0]["line"], 3)
+        self.assertEqual(broken[0]["target"], "設計/存在しない仕様書.md")
+        self.assertEqual(broken[0]["resolved_path"], "設計/存在しない仕様書.md")
+
+        self.assertEqual(res_ng.returncode, 1, msg=res_ng.stdout + res_ng.stderr)
+        ng_json = json.loads(res_ng.stdout)
+        self.assertFalse(ng_json["valid"])
+        self.assertEqual(ng_json["broken_link_count"], 1)
+        self.assertEqual(ng_json["broken_links"][0]["source_file"], "README.md")
+
+        # --link-dirs 明示指定時は README.md を含めない後方互換挙動を維持
+        self.assertEqual(res_scoped.returncode, 0, msg=res_scoped.stdout + res_scoped.stderr)
+        scoped_json = json.loads(res_scoped.stdout)
+        self.assertTrue(scoped_json["valid"])
+        self.assertEqual(scoped_json["target_dirs"], ["設計"])
+
+    def test_設計配下から設計外への相対リンクが検知されコードスパンやフェンスや設計外ファイル発リンクは除外されること(self) -> None:
+        # Arrange
+        self._write("LICENSE", "MIT\n")
+        self._write("README.md", "[ライセンス](LICENSE)\n[設計](設計/index.md)\n")
+        self._write("AudioEffector/App.xaml.cs", "// app\n")
+        self._write(".agents/rules/sample.md", "[コード](../../AudioEffector/App.xaml.cs)\n[設計](../../設計/index.md)\n")
+        self._write("設計_backup/old.md", "# old\n")
+        self._write("設計/index.md", "# トップ\n")
+        self._write(
+            "設計/spec_map.json",
+            json.dumps({"mappings": []}, ensure_ascii=False),
+        )
+        self._write(
+            "設計/詳細設計/正常.md",
+            "\n".join([
+                "# 正常サンプル",
+                "- [設計内リンク](../index.md)",
+                "- [設計ルート](../)",
+                "- [外部URL](https://example.com/App.xaml.cs)",
+                "- [アンカーのみ](#sec)",
+                "- [プレースホルダー](../../<project>/App.xaml.cs)",
+                "- インラインコード `[コード参照](../../AudioEffector/App.xaml.cs)` と ``[コード2](../../README.md)``",
+                "```markdown",
+                "[フェンス内参照](../../AudioEffector/App.xaml.cs)",
+                "```",
+                "~~~markdown",
+                "[チルダフェンス内参照](../../.agents/rules/sample.md)",
+                "~~~",
+            ]) + "\n",
+        )
+        script_path = TOOLS_DIR / "check_spec_sync.py"
+
+        # Act & Assert (正常系: 違反 0 件)
+        self.assertEqual(check_spec_sync.validate_outside_spec_links(repo_root=self.root), [])
+        res_ok = subprocess.run(
+            [sys.executable, "-B", str(script_path), "--repo-root", str(self.root), "--validate", "--json"],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            check=False,
+        )
+        self.assertEqual(res_ok.returncode, 0, msg=res_ok.stdout + res_ok.stderr)
+        ok_json = json.loads(res_ok.stdout)
+        self.assertTrue(ok_json["valid"])
+        self.assertEqual(ok_json["outside_spec_link_count"], 0)
+        self.assertEqual(ok_json["outside_spec_links"], [])
+
+        # Arrange (実在する 設計/ 外ファイルへの相対リンクを追加)
+        self._write(
+            "設計/詳細設計/違反.md",
+            "\n".join([
+                "# 違反サンプル",
+                "- [ソース参照](../../AudioEffector/App.xaml.cs)",
+                "- [ルール参照](../../.agents/rules/sample.md)",
+                "- [ルートREADME](../../README.md)",
+                "- [ルート相対](/README.md)",
+                "- [別ディレクトリ](../../設計_backup/old.md)",
+            ]) + "\n",
+        )
+
+        # Act
+        broken = check_spec_sync.validate_markdown_links(repo_root=self.root)
+        outside = check_spec_sync.validate_outside_spec_links(repo_root=self.root)
+        res_ng_val = subprocess.run(
+            [sys.executable, "-B", str(script_path), "--repo-root", str(self.root), "--validate", "--json"],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            check=False,
+        )
+        res_ng_links = subprocess.run(
+            [sys.executable, "-B", str(script_path), "--repo-root", str(self.root), "--check-links", "--json"],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            check=False,
+        )
+
+        # Assert (実在ファイルのため broken_links は 0 件だが outside_spec_links に 5 件検知)
+        self.assertEqual(broken, [])
+        self.assertEqual(len(outside), 5)
+        self.assertEqual(
+            [(item["line"], item["target"], item["resolved_path"]) for item in outside],
+            [
+                (2, "../../AudioEffector/App.xaml.cs", "AudioEffector/App.xaml.cs"),
+                (3, "../../.agents/rules/sample.md", ".agents/rules/sample.md"),
+                (4, "../../README.md", "README.md"),
+                (5, "/README.md", "README.md"),
+                (6, "../../設計_backup/old.md", "設計_backup/old.md"),
+            ],
+        )
+
+        self.assertEqual(res_ng_val.returncode, 1, msg=res_ng_val.stdout + res_ng_val.stderr)
+        ng_val_json = json.loads(res_ng_val.stdout)
+        self.assertFalse(ng_val_json["valid"])
+        self.assertEqual(ng_val_json["broken_link_count"], 0)
+        self.assertEqual(ng_val_json["outside_spec_link_count"], 5)
+
+        self.assertEqual(res_ng_links.returncode, 1, msg=res_ng_links.stdout + res_ng_links.stderr)
+        ng_links_json = json.loads(res_ng_links.stdout)
+        self.assertFalse(ng_links_json["valid"])
+        self.assertEqual(ng_links_json["broken_link_count"], 0)
+        self.assertEqual(ng_links_json["outside_spec_link_count"], 5)
+
+
+class TocYmlValidationTests(unittest.TestCase):
+    """設計/toc.yml 検証ロジックおよび CLI 統合の単体テスト。"""
+
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory(prefix="ae_spec_toc_")
+        self.root = Path(self._tmp.name)
+
+    def tearDown(self) -> None:
+        self._tmp.cleanup()
+
+    def _write(self, rel_path: str, content: str) -> Path:
+        path = self.root / rel_path
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(content, encoding="utf-8")
+        return path
+
+    def test_正常なtoc_ymlでファイルとディレクトリとクォートとインラインコメントと外部URLとブロックスカラー内偽hrefが正しく処理されること(self) -> None:
+        # Arrange
+        self._write("設計/index.md", "# トップ\n")
+        self._write("設計/基本設計/機能仕様/01_再生.md", "# 再生\n")
+        self._write("設計/基本設計/機能仕様/02_キュー.md", "# キュー\n")
+        self._write("設計/基本設計/詳細/日本語ファイル.md", "# 日本語\n")
+        self._write(
+            "設計/toc.yml",
+            "\n".join([
+                "# 設計仕様書 TOC",
+                "- name: トップ",
+                "  href: index.md # インラインコメント",
+                "- href: '基本設計/機能仕様/01_再生.md'",
+                "  name: 再生",
+                "- name: 機能仕様フォルダ",
+                '  href: "基本設計/機能仕様/"',
+                "- name: アンカー付き",
+                "  href: 基本設計/機能仕様/02_キュー.md#overview",
+                "- name: URLエンコード",
+                "  href: 基本設計/詳細/%E6%97%A5%E6%9C%AC%E8%AA%9E%E3%83%95%E3%82%A1%E3%82%A4%E3%83%AB.md",
+                "- name: 外部サイト",
+                "  href: https://example.com/docs",
+                "- description: |",
+                "    href: 存在しないブロックスカラー内.md",
+                "  name: 説明のみ",
+            ]) + "\n",
+        )
+
+        # Act
+        result = check_spec_sync.validate_toc_yml(repo_root=self.root)
+
+        # Assert
+        self.assertTrue(result["exists"])
+        self.assertEqual(result["checked_count"], 5)
+        self.assertEqual(result["missing_hrefs"], [])
+        self.assertEqual(result["duplicate_hrefs"], [])
+
+    def test_toc_ymlのhref不存在と設計外参照と空hrefが検知されること(self) -> None:
+        # Arrange
+        self._write("README.md", "# Root\n")
+        self._write("設計/index.md", "# トップ\n")
+        self._write(
+            "設計/toc.yml",
+            "\n".join([
+                "- name: 正常",
+                "  href: index.md",
+                "- name: 不存在ファイル",
+                "  href: 基本設計/存在しない.md",
+                "- name: 設計外参照",
+                "  href: ../README.md",
+                "- name: 空href",
+                '  href: ""',
+                "- name: コメントのみhref",
+                "  href: # 値なし",
+            ]) + "\n",
+        )
+
+        # Act
+        result = check_spec_sync.validate_toc_yml(repo_root=self.root)
+
+        # Assert
+        self.assertTrue(result["exists"])
+        self.assertEqual(result["checked_count"], 5)
+        self.assertEqual(result["duplicate_hrefs"], [])
+        self.assertEqual(len(result["missing_hrefs"]), 4)
+        self.assertEqual(
+            [(item["line"], item["reason"], item["href"]) for item in result["missing_hrefs"]],
+            [
+                (4, "missing", "基本設計/存在しない.md"),
+                (6, "outside_spec_dir", "../README.md"),
+                (8, "empty", ""),
+                (10, "empty", ""),
+            ],
+        )
+
+    def test_toc_ymlの正規化後の重複hrefが検知されること(self) -> None:
+        # Arrange
+        self._write("設計/index.md", "# トップ\n")
+        self._write("設計/基本設計/機能仕様/01_再生.md", "# 再生\n")
+        self._write(
+            "設計/toc.yml",
+            "\n".join([
+                "- name: トップ1",
+                "  href: index.md",
+                "- name: トップ2（./付き）",
+                "  href: ./index.md",
+                "- name: トップ3（..経由）",
+                "  href: 基本設計/../index.md",
+                "- name: フォルダ1",
+                "  href: 基本設計/機能仕様/",
+                "- name: フォルダ2（末尾スラッシュなし）",
+                "  href: 基本設計/機能仕様",
+                "- name: 再生1",
+                "  href: 基本設計/機能仕様/01_再生.md",
+                "- name: 再生2（バックスラッシュ＆アンカー）",
+                "  href: 基本設計\\機能仕様\\01_再生.md#sec",
+            ]) + "\n",
+        )
+
+        # Act
+        result = check_spec_sync.validate_toc_yml(repo_root=self.root)
+
+        # Assert
+        self.assertTrue(result["exists"])
+        self.assertEqual(result["missing_hrefs"], [])
+        self.assertEqual(len(result["duplicate_hrefs"]), 4)
+        self.assertEqual(
+            [
+                (item["line"], item["first_line"], item["normalized_href"])
+                for item in result["duplicate_hrefs"]
+            ],
+            [
+                (4, 2, "index.md"),
+                (6, 2, "index.md"),
+                (10, 8, "基本設計/機能仕様"),
+                (14, 12, "基本設計/機能仕様/01_再生.md"),
+            ],
+        )
+
+    def test_CLIのvalidateでtoc_ymlの不存在hrefおよび重複hrefがexit1とJSON出力で検知されること(self) -> None:
+        # Arrange
+        self._write("設計/index.md", "# トップ\n")
+        self._write(
+            "設計/spec_map.json",
+            json.dumps({"mappings": []}, ensure_ascii=False),
+        )
+        self._write(
+            "設計/toc.yml",
+            "\n".join([
+                "- name: トップ",
+                "  href: index.md",
+                "- name: 重複トップ",
+                "  href: ./index.md",
+                "- name: 不存在",
+                "  href: 基本設計/不存在.md",
+            ]) + "\n",
+        )
+        script_path = TOOLS_DIR / "check_spec_sync.py"
+
+        # Act
+        res_json = subprocess.run(
+            [sys.executable, "-B", str(script_path), "--repo-root", str(self.root), "--validate", "--json"],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            check=False,
+        )
+        res_text = subprocess.run(
+            [sys.executable, "-B", str(script_path), "--repo-root", str(self.root), "--validate"],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            check=False,
+        )
+
+        # Assert
+        self.assertEqual(res_json.returncode, 1, msg=res_json.stdout + res_json.stderr)
+        payload = json.loads(res_json.stdout)
+        self.assertFalse(payload["valid"])
+        self.assertTrue(payload["toc_exists"])
+        self.assertEqual(payload["toc_error_count"], 2)
+        self.assertEqual(len(payload["toc_missing_hrefs"]), 1)
+        self.assertEqual(payload["toc_missing_hrefs"][0]["href"], "基本設計/不存在.md")
+        self.assertEqual(len(payload["toc_duplicate_hrefs"]), 1)
+        self.assertEqual(payload["toc_duplicate_hrefs"][0]["normalized_href"], "index.md")
+
+        self.assertEqual(res_text.returncode, 1, msg=res_text.stdout + res_text.stderr)
+        self.assertIn("設計/toc.yml", res_text.stdout)
+        self.assertIn("基本設計/不存在.md", res_text.stdout)
+        self.assertIn("重複した href", res_text.stdout)
 
 
 if __name__ == "__main__":
