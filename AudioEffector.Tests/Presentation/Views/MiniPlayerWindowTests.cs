@@ -26,6 +26,7 @@ using AudioEffector.Presentation.Settings;
 using AudioEffector.Presentation.ViewModels;
 using AudioEffector.Presentation.Views;
 using AudioEffector.Tests.Presentation.Diagnostics;
+using AudioEffector.Tests.Presentation.Helpers;
 using Microsoft.Extensions.DependencyInjection;
 using Moq;
 using Xunit;
@@ -79,62 +80,18 @@ public sealed class MiniPlayerWindowTests
     private static IntPtr GetWindowLongPtr(IntPtr hWnd, int nIndex) =>
         IntPtr.Size == 8 ? GetWindowLongPtr64(hWnd, nIndex) : new IntPtr(GetWindowLong32(hWnd, nIndex));
 
-    private static ResourceDictionary LoadThemeDictionary(string themePath = "/AudioEffector;component/Presentation/Themes/DarkTheme.xaml")
+    private static ResourceDictionary LoadThemeDictionary(string themePath = "Presentation/Themes/DarkTheme.xaml")
     {
-        if (System.Windows.Application.Current == null && !UriParser.IsKnownScheme("pack"))
-        {
-            _ = new System.Windows.Application();
-        }
-
-        return new ResourceDictionary
-        {
-            Source = new Uri(themePath, UriKind.Relative)
-        };
+        const string componentPrefix = "/AudioEffector;component/";
+        string normalizedPath = themePath.StartsWith(componentPrefix, StringComparison.OrdinalIgnoreCase)
+            ? themePath[componentPrefix.Length..]
+            : themePath;
+        return WpfStaTestHelper.CreateThemeDictionary(normalizedPath);
     }
 
-    private static void RunInStaThread(Action action)
-    {
-        Exception? threadEx = null;
-        var thread = new Thread(() =>
-        {
-            try
-            {
-                action();
-            }
-            catch (Exception ex)
-            {
-                threadEx = ex;
-            }
-            finally
-            {
-                // STAスレッド終了前にDispatcherをシャットダウンし、後続テストのハングを防止する
-                Dispatcher.CurrentDispatcher.InvokeShutdown();
-            }
-        });
+    private static void RunInStaThread(Action action) => WpfStaTestHelper.RunInStaThread(action);
 
-        thread.SetApartmentState(ApartmentState.STA);
-        thread.Start();
-        thread.Join();
-
-        if (threadEx != null)
-        {
-            throw threadEx;
-        }
-    }
-
-    private static void PumpDispatcher()
-    {
-        var frame = new DispatcherFrame();
-        Dispatcher.CurrentDispatcher.BeginInvoke(
-            DispatcherPriority.Background,
-            new DispatcherOperationCallback(_ =>
-            {
-                frame.Continue = false;
-                return null;
-            }),
-            null);
-        Dispatcher.PushFrame(frame);
-    }
+    private static void PumpDispatcher() => WpfStaTestHelper.FlushDispatcher();
 
     /// <summary>
     /// ウィンドウハンドル初期化時、Win+↑ (Aero Snap) を受信可能にする WS_MAXIMIZEBOX と WS_THICKFRAME が付与され、サイズは 350x100 を維持することを検証します。
@@ -649,14 +606,14 @@ public sealed class MiniPlayerWindowTests
     [Fact]
     public void WndProc_WM_APPCOMMAND受信時_対応するメディアコマンドを実行すること()
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             var settingsServiceMock = new Mock<IUiSettingsService>();
             settingsServiceMock.Setup(s => s.LoadSettings()).Returns(new UiSettings());
 
             var target = new FakeShortcutTarget();
-            var sut = new MiniPlayerWindow(settingsServiceMock.Object)
+            var sut = new MiniPlayerWindow(settingsServiceMock.Object, () => ModifierKeys.None)
             {
                 DataContext = target,
                 WindowStartupLocation = WindowStartupLocation.Manual,
@@ -670,11 +627,14 @@ public sealed class MiniPlayerWindowTests
             try
             {
                 sut.Show();
+                sut.UpdateLayout();
+                WpfStaTestHelper.FlushDispatcher();
                 IntPtr hwnd = new WindowInteropHelper(sut).Handle;
 
                 // Act
                 SendMessage(hwnd, ShortcutKeyHelper.WM_APPCOMMAND, hwnd, new IntPtr(ShortcutKeyHelper.APPCOMMAND_MEDIA_PLAY_PAUSE << 16));
                 SendMessage(hwnd, ShortcutKeyHelper.WM_APPCOMMAND, hwnd, new IntPtr(ShortcutKeyHelper.APPCOMMAND_MEDIA_NEXTTRACK << 16));
+                WpfStaTestHelper.FlushDispatcher();
 
                 // Assert
                 Assert.Equal(1, target.TogglePlayPauseCount);
@@ -682,7 +642,9 @@ public sealed class MiniPlayerWindowTests
             }
             finally
             {
+                sut.DataContext = null;
                 sut.Close();
+                WpfStaTestHelper.FlushDispatcher();
             }
         });
     }
@@ -693,7 +655,7 @@ public sealed class MiniPlayerWindowTests
     [Fact]
     public void OnPreviewKeyDown_設定済みカスタムショートカット押下時_対応するコマンドを実行すること()
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
             // Arrange
             var settings = new UiSettings
@@ -705,7 +667,7 @@ public sealed class MiniPlayerWindowTests
             settingsServiceMock.Setup(s => s.LoadSettings()).Returns(settings);
 
             var target = new FakeShortcutTarget();
-            var sut = new MiniPlayerWindow(settingsServiceMock.Object)
+            var sut = new MiniPlayerWindow(settingsServiceMock.Object, () => ModifierKeys.None)
             {
                 DataContext = target,
                 WindowStartupLocation = WindowStartupLocation.Manual,
@@ -719,6 +681,8 @@ public sealed class MiniPlayerWindowTests
             try
             {
                 sut.Show();
+                sut.UpdateLayout();
+                WpfStaTestHelper.FlushDispatcher();
                 var presentationSource = PresentationSource.FromVisual(sut);
                 Assert.NotNull(presentationSource);
 
@@ -734,6 +698,7 @@ public sealed class MiniPlayerWindowTests
                 // Act
                 sut.RaiseEvent(spaceArgs);
                 sut.RaiseEvent(mArgs);
+                WpfStaTestHelper.FlushDispatcher();
 
                 // Assert
                 Assert.True(spaceArgs.Handled);
@@ -743,7 +708,9 @@ public sealed class MiniPlayerWindowTests
             }
             finally
             {
+                sut.DataContext = null;
                 sut.Close();
+                WpfStaTestHelper.FlushDispatcher();
             }
         });
     }
@@ -970,10 +937,7 @@ public sealed class MiniPlayerWindowTests
         RunInStaThread(() =>
         {
             // Arrange
-            var themeDict = new ResourceDictionary
-            {
-                Source = new Uri("/AudioEffector;component/Presentation/Themes/DarkTheme.xaml", UriKind.Relative)
-            };
+            var themeDict = LoadThemeDictionary();
 
             var settingsServiceMock = new Mock<IUiSettingsService>();
             settingsServiceMock.Setup(s => s.LoadSettings()).Returns(new UiSettings());
@@ -1272,10 +1236,7 @@ public sealed class MiniPlayerWindowTests
         RunInStaThread(() =>
         {
             // Arrange
-            var themeDict = new ResourceDictionary
-            {
-                Source = new Uri("/AudioEffector;component/Presentation/Themes/DarkTheme.xaml", UriKind.Relative)
-            };
+            var themeDict = LoadThemeDictionary();
 
             var settingsServiceMock = new Mock<IUiSettingsService>();
             settingsServiceMock.Setup(s => s.LoadSettings()).Returns(new UiSettings
@@ -1363,7 +1324,10 @@ public sealed class MiniPlayerWindowTests
     {
         if (System.Windows.Application.Current == null)
         {
-            _ = new System.Windows.Application();
+            _ = new System.Windows.Application
+            {
+                ShutdownMode = ShutdownMode.OnExplicitShutdown
+            };
         }
 
         var appSettingsServiceMock = new Mock<ISettingsService>();
@@ -1430,10 +1394,7 @@ public sealed class MiniPlayerWindowTests
         RunInStaThread(() =>
         {
             // Arrange
-            var themeDict = new ResourceDictionary
-            {
-                Source = new Uri("/AudioEffector;component/Presentation/Themes/DarkTheme.xaml", UriKind.Relative)
-            };
+            var themeDict = LoadThemeDictionary();
 
             var (mainVm, audioServiceMock, settingsServiceMock, scope) = CreateTestMainViewModel();
             using (scope)
@@ -1876,10 +1837,7 @@ public sealed class MiniPlayerWindowTests
         RunInStaThread(() =>
         {
             // Arrange
-            var themeDict = new ResourceDictionary
-            {
-                Source = new Uri("/AudioEffector;component/Presentation/Themes/DarkTheme.xaml", UriKind.Relative)
-            };
+            var themeDict = LoadThemeDictionary();
 
             var (mainVm, audioServiceMock, settingsServiceMock, scope) = CreateTestMainViewModel();
             using (scope)
@@ -1969,10 +1927,7 @@ public sealed class MiniPlayerWindowTests
         RunInStaThread(() =>
         {
             // Arrange
-            var themeDict = new ResourceDictionary
-            {
-                Source = new Uri("/AudioEffector;component/Presentation/Themes/DarkTheme.xaml", UriKind.Relative)
-            };
+            var themeDict = LoadThemeDictionary();
 
             var (mainVm, audioServiceMock, settingsServiceMock, scope) = CreateTestMainViewModel();
             using (scope)
@@ -2168,9 +2123,8 @@ public sealed class MiniPlayerWindowTests
     [Fact]
     public void MiniPlayerWindowおよびPlayQueueSidePanel_お気に入り状態更新時_バインディングエラー0件でライブ追従すること()
     {
-        RunInStaThread(() =>
+        WpfStaTestHelper.RunInStaThread(() =>
         {
-            SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(Dispatcher.CurrentDispatcher));
             var bindingErrors = new List<string>();
             using var listener = new BindingPathErrorListener(bindingErrors);
             System.Diagnostics.PresentationTraceSources.Refresh();
@@ -2180,7 +2134,7 @@ public sealed class MiniPlayerWindowTests
             try
             {
                 var themeDict = LoadThemeDictionary();
-                EnsureGlobalConverterResources();
+                using var converterResourcesScope = WpfStaTestHelper.EnsureAppConverterResources();
                 var (mainVm, _, settingsServiceMock, scope) = CreateTestMainViewModel();
                 using (scope)
                 {
@@ -2269,35 +2223,6 @@ public sealed class MiniPlayerWindowTests
                 System.Diagnostics.PresentationTraceSources.DataBindingSource.Listeners.Remove(listener);
             }
         });
-    }
-
-    private static readonly object GlobalResourcesLock = new();
-
-    private static void EnsureGlobalConverterResources()
-    {
-        lock (GlobalResourcesLock)
-        {
-            if (System.Windows.Application.Current == null)
-            {
-                _ = new System.Windows.Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
-            }
-
-            var resources = System.Windows.Application.Current!.Resources;
-            if (!resources.Contains("BoolToVis"))
-            {
-                resources["BoolToVis"] = new AudioEffector.Presentation.Converters.BoolToVisConverter();
-            }
-
-            if (!resources.Contains("InvertBool"))
-            {
-                resources["InvertBool"] = new AudioEffector.Presentation.Converters.InvertBoolConverter();
-            }
-
-            if (!resources.Contains("NullToVis"))
-            {
-                resources["NullToVis"] = new AudioEffector.Presentation.Converters.NullToVisConverter();
-            }
-        }
     }
 
     private sealed class BindingPathErrorListener : System.Diagnostics.TraceListener
