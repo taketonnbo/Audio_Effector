@@ -10,6 +10,7 @@ namespace AudioEffector.Domain.Entities.DataTransfer;
 public class DeviceAlbum : Entity<DevicePath>
 {
     private readonly List<DeviceTrack> _tracks = new();
+    private readonly List<DevicePath> _folderPaths = new();
 
     /// <summary>
     /// アルバムタイトル
@@ -27,9 +28,19 @@ public class DeviceAlbum : Entity<DevicePath>
     public DevicePath Path => Id;
 
     /// <summary>
+    /// このアルバムに関連付けられたデバイス上の全フォルダパス一覧（<c>Various Artists</c> 統合時の複数フォルダを含む）
+    /// </summary>
+    public IReadOnlyList<DevicePath> FolderPaths => _folderPaths;
+
+    /// <summary>
     /// アルバムに含まれるデバイストラック一覧（読み取り専用）
     /// </summary>
     public IReadOnlyList<DeviceTrack> Tracks => _tracks;
+
+    /// <summary>
+    /// 収録楽曲がデバイスから読み込み済みかどうか
+    /// </summary>
+    public bool AreTracksLoaded { get; private set; }
 
     /// <summary>
     /// DeviceAlbumを初期化します
@@ -38,16 +49,57 @@ public class DeviceAlbum : Entity<DevicePath>
     /// <param name="artist">アーティスト名</param>
     /// <param name="path">デバイス上のフォルダパス</param>
     /// <param name="tracks">初期収録トラック一覧（任意）</param>
-    public DeviceAlbum(string title, string artist, DevicePath path, IEnumerable<DeviceTrack>? tracks = null)
+    /// <param name="areTracksLoaded">収録楽曲が読み込み済みかどうか（既定は <see langword="true"/>）</param>
+    public DeviceAlbum(
+        string title,
+        string artist,
+        DevicePath path,
+        IEnumerable<DeviceTrack>? tracks = null,
+        bool areTracksLoaded = true)
         : base(path)
     {
         Title = string.IsNullOrWhiteSpace(title) ? "Unknown Album" : title.Trim();
         Artist = string.IsNullOrWhiteSpace(artist) ? "Unknown Artist" : artist.Trim();
+        AreTracksLoaded = areTracksLoaded;
+
+        if (!path.IsEmpty)
+        {
+            _folderPaths.Add(path);
+        }
 
         if (tracks != null)
         {
             AddTracks(tracks);
+            AreTracksLoaded = true;
         }
+    }
+
+    /// <summary>
+    /// このアルバムに紐づくデバイス上のフォルダパスを追加します（重複パスは無視します）
+    /// </summary>
+    /// <param name="folderPath">追加するフォルダパス</param>
+    /// <exception cref="ArgumentException">フォルダパスが空の場合</exception>
+    public void AddFolderPath(DevicePath folderPath)
+    {
+        if (folderPath.IsEmpty)
+        {
+            throw new ArgumentException("フォルダパスを空にすることはできません。", nameof(folderPath));
+        }
+
+        if (_folderPaths.Contains(folderPath))
+        {
+            return;
+        }
+
+        _folderPaths.Add(folderPath);
+    }
+
+    /// <summary>
+    /// 収録楽曲の読み込み完了状態をマークします（空フォルダ展開時など 0 曲確定時を含む）
+    /// </summary>
+    public void MarkTracksLoaded()
+    {
+        AreTracksLoaded = true;
     }
 
     /// <summary>
@@ -118,6 +170,7 @@ public class DeviceAlbum : Entity<DevicePath>
 
         _tracks.Clear();
         _tracks.AddRange(nextTracks);
+        AreTracksLoaded = true;
     }
 
     /// <summary>
