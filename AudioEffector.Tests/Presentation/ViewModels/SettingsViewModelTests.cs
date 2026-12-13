@@ -1683,4 +1683,159 @@ public class SettingsViewModelTests
         return Convert.FromBase64String(
             "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==");
     }
+
+    /// <summary>
+    /// 出力デバイス一覧の初期化時に先頭へ「システム既定」が配置され、アクティブデバイスが続けて読み込まれることを検証します。
+    /// </summary>
+    [Fact]
+    public void AvailableOutputDevices_初期化時_先頭にシステム既定を配置しアクティブデバイス一覧を読み込むこと()
+    {
+        // Arrange
+        var monitorMock = new Mock<AudioEffector.Application.Common.IAudioOutputDeviceMonitor>();
+        monitorMock.Setup(m => m.GetActiveOutputDevices()).Returns(
+        [
+            new AudioEffector.Application.Common.AudioOutputDeviceInfo("dev-speakers", "Speakers"),
+            new AudioEffector.Application.Common.AudioOutputDeviceInfo("dev-dac", "USB DAC")
+        ]);
+
+        // Act
+        var sut = new SettingsViewModel(
+            _settingsServiceMock.Object,
+            _audioServiceMock.Object,
+            outputDeviceMonitor: monitorMock.Object);
+
+        // Assert
+        Assert.Equal(3, sut.AvailableOutputDevices.Count);
+        Assert.True(sut.AvailableOutputDevices[0].IsSystemDefault);
+        Assert.Null(sut.AvailableOutputDevices[0].DeviceId);
+        Assert.Equal("dev-speakers", sut.AvailableOutputDevices[1].DeviceId);
+        Assert.Equal("USB DAC", sut.AvailableOutputDevices[2].DisplayName);
+        Assert.Equal(sut.AvailableOutputDevices[0], sut.SelectedOutputDevice);
+    }
+
+    /// <summary>
+    /// SelectedOutputDevice を変更したときに AppSettings へ即時永続化され、IAudioService.UpdateOutputDevice が呼び出されることを検証します。
+    /// </summary>
+    [Fact]
+    public void SelectedOutputDevice_変更時_設定へ即時永続化しIAudioServiceへ通知すること()
+    {
+        // Arrange
+        var monitorMock = new Mock<AudioEffector.Application.Common.IAudioOutputDeviceMonitor>();
+        monitorMock.Setup(m => m.GetActiveOutputDevices()).Returns(
+        [
+            new AudioEffector.Application.Common.AudioOutputDeviceInfo("dev-dac", "USB DAC")
+        ]);
+
+        AppSettings persisted = AppSettings.Default;
+        _settingsServiceMock
+            .Setup(s => s.UpdateSettingsAsync(It.IsAny<Func<AppSettings, AppSettings>>(), It.IsAny<CancellationToken>()))
+            .Callback<Func<AppSettings, AppSettings>, CancellationToken>((fn, _) => persisted = fn(persisted))
+            .Returns(Task.CompletedTask);
+
+        var sut = new SettingsViewModel(
+            _settingsServiceMock.Object,
+            _audioServiceMock.Object,
+            outputDeviceMonitor: monitorMock.Object);
+
+        // Act: USB DAC を選択
+        sut.SelectedOutputDevice = sut.AvailableOutputDevices[1];
+
+        // Assert
+        Assert.Equal("dev-dac", persisted.Playback.OutputDeviceId);
+        Assert.Equal("USB DAC", persisted.Playback.OutputDeviceName);
+        _audioServiceMock.Verify(a => a.UpdateOutputDevice("dev-dac"), Times.Once);
+
+        // Act: システム既定に戻す
+        sut.SelectedOutputDevice = sut.AvailableOutputDevices[0];
+
+        // Assert
+        Assert.Null(persisted.Playback.OutputDeviceId);
+        Assert.Null(persisted.Playback.OutputDeviceName);
+        _audioServiceMock.Verify(a => a.UpdateOutputDevice(null), Times.Once);
+    }
+
+    /// <summary>
+    /// 保存済み出力デバイスが未接続の場合に「（未接続）」付き項目として表示され、
+    /// 再検出コマンドで再接続されたデバイスを一覧へ反映できることを検証します。
+    /// </summary>
+    [Fact]
+    public void RefreshOutputDevicesCommand_未接続表示および再検出時のデバイス一覧更新が正しく動作すること()
+    {
+        // Arrange
+        var activeDevices = new List<AudioEffector.Application.Common.AudioOutputDeviceInfo>
+        {
+            new("dev-speakers", "Speakers")
+        };
+
+        var monitorMock = new Mock<AudioEffector.Application.Common.IAudioOutputDeviceMonitor>();
+        monitorMock.Setup(m => m.GetActiveOutputDevices()).Returns(() => activeDevices);
+
+        _settingsServiceMock
+            .Setup(s => s.LoadSettingsAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(AppSettings.Default.WithPlayback(p => p.WithOutputDevice("dev-dac", "USB DAC")));
+
+        // Act 1: 初期化（USB DAC 未接続）
+        var sut = new SettingsViewModel(
+            _settingsServiceMock.Object,
+            _audioServiceMock.Object,
+            outputDeviceMonitor: monitorMock.Object);
+
+        // Assert 1: 未接続項目が選択状態になっていること
+        Assert.NotNull(sut.SelectedOutputDevice);
+        Assert.True(sut.SelectedOutputDevice!.IsDisconnected);
+        Assert.Equal("dev-dac", sut.SelectedOutputDevice.DeviceId);
+        Assert.Equal("USB DAC（未接続）", sut.SelectedOutputDevice.DisplayName);
+
+        // Act 2: USB DAC が接続された後に再検出コマンドを実行
+        activeDevices.Add(new AudioEffector.Application.Common.AudioOutputDeviceInfo("dev-dac", "USB DAC"));
+        sut.RefreshOutputDevicesCommand.Execute(null);
+
+        // Assert 2: 通常のアクティブ項目として再選択されること
+        Assert.NotNull(sut.SelectedOutputDevice);
+        Assert.False(sut.SelectedOutputDevice!.IsDisconnected);
+        Assert.Equal("dev-dac", sut.SelectedOutputDevice.DeviceId);
+        Assert.Equal("USB DAC", sut.SelectedOutputDevice.DisplayName);
+    }
+
+    /// <summary>
+    /// 未接続項目から別デバイスへ切り替えた後、再検出せずに未接続項目を再選択した場合でも
+    /// 元の未接続デバイス名が保持され別デバイス名で上書きされないことを検証します。
+    /// </summary>
+    [Fact]
+    public void SelectedOutputDevice_未接続項目から別デバイス切替後に未接続項目を再選択時_元のデバイス名が維持されること()
+    {
+        // Arrange
+        var monitorMock = new Mock<AudioEffector.Application.Common.IAudioOutputDeviceMonitor>();
+        monitorMock.Setup(m => m.GetActiveOutputDevices()).Returns(
+        [
+            new AudioEffector.Application.Common.AudioOutputDeviceInfo("dev-speakers", "Speakers")
+        ]);
+
+        AppSettings persisted = AppSettings.Default.WithPlayback(p => p.WithOutputDevice("dev-dac", "USB DAC"));
+        _settingsServiceMock
+            .Setup(s => s.LoadSettingsAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() => persisted);
+        _settingsServiceMock
+            .Setup(s => s.UpdateSettingsAsync(It.IsAny<Func<AppSettings, AppSettings>>(), It.IsAny<CancellationToken>()))
+            .Callback<Func<AppSettings, AppSettings>, CancellationToken>((fn, _) => persisted = fn(persisted))
+            .Returns(Task.CompletedTask);
+
+        var sut = new SettingsViewModel(
+            _settingsServiceMock.Object,
+            _audioServiceMock.Object,
+            outputDeviceMonitor: monitorMock.Object);
+
+        var speakersOption = sut.AvailableOutputDevices.Single(o => o.DeviceId == "dev-speakers");
+        var disconnectedDacOption = sut.AvailableOutputDevices.Single(o => o.IsDisconnected);
+
+        // Act: Speakers へ切替 → 再検出せず未接続項目（USB DAC）を再選択
+        sut.SelectedOutputDevice = speakersOption;
+        Assert.Equal("Speakers", persisted.Playback.OutputDeviceName);
+
+        sut.SelectedOutputDevice = disconnectedDacOption;
+
+        // Assert: Speakers ではなく元の "USB DAC" が保持されること
+        Assert.Equal("dev-dac", persisted.Playback.OutputDeviceId);
+        Assert.Equal("USB DAC", persisted.Playback.OutputDeviceName);
+    }
 }

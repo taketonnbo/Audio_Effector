@@ -50,6 +50,7 @@ public class SettingsViewModel : ViewModelBase
     private readonly ISettingsService _settingsService;
     private readonly IUiSettingsService _uiSettingsService;
     private readonly IAudioService _audioService;
+    private readonly IAudioOutputDeviceMonitor? _outputDeviceMonitor;
     private readonly IDataDirectoryProvider? _dataDirectoryProvider;
     private readonly IDataDirectoryMigrationService? _dataDirectoryMigrationService;
     private readonly ILogConfigurationManager? _logConfigurationManager;
@@ -80,6 +81,8 @@ public class SettingsViewModel : ViewModelBase
     private DispatcherTimer? _shuffleSettingsSaveTimer;
     private bool _hasPendingShuffleSettingsSave;
     private bool _isApplyingDataDirectoryChange;
+    private AudioOutputDeviceOption? _selectedOutputDevice;
+    private bool _isRefreshingOutputDevices;
 
     /// <summary>
     /// データ保存先ディレクトリが正常に変更された際に発火するイベント
@@ -523,6 +526,21 @@ public class SettingsViewModel : ViewModelBase
     public IReadOnlyList<int> AvailableBufferSizes { get; } = new[] { 50, 100, 200, 300, 500 };
 
     /// <summary>
+    /// 音声出力デバイスの表示用選択肢アイテム
+    /// </summary>
+    /// <param name="DeviceId">WASAPI デバイス識別子（システム既定時は <see langword="null"/>）</param>
+    /// <param name="DisplayName">画面表示名</param>
+    /// <param name="IsSystemDefault">システム既定デバイス選択肢の場合は <see langword="true"/></param>
+    /// <param name="IsDisconnected">保存済みデバイスが現在未接続の場合は <see langword="true"/></param>
+    /// <param name="RawDeviceName">永続化用の元デバイス名（未接続時の再選択で別デバイス名へ上書きされるのを防止）</param>
+    public sealed record AudioOutputDeviceOption(
+        string? DeviceId,
+        string DisplayName,
+        bool IsSystemDefault = false,
+        bool IsDisconnected = false,
+        string? RawDeviceName = null);
+
+    /// <summary>
     /// オーディオ出力モードの表示用選択肢アイテム
     /// </summary>
     /// <param name="Mode">設定値</param>
@@ -729,6 +747,134 @@ public class SettingsViewModel : ViewModelBase
         if (_hasPendingShuffleSettingsSave)
         {
             PersistAndApplyShuffleSettingsCore();
+        }
+    }
+
+    /// <summary>
+    /// 選択可能な音声出力デバイス一覧を取得します（先頭は常にシステム既定デバイス）
+    /// </summary>
+    public ObservableCollection<AudioOutputDeviceOption> AvailableOutputDevices { get; } = new();
+
+    /// <summary>
+    /// 選択されている音声出力デバイスを取得または設定します
+    /// </summary>
+    public AudioOutputDeviceOption? SelectedOutputDevice
+    {
+        get => _selectedOutputDevice;
+        set
+        {
+            if (_isRefreshingOutputDevices || value is null)
+            {
+                return;
+            }
+
+            if (Equals(_selectedOutputDevice, value))
+            {
+                return;
+            }
+
+            _selectedOutputDevice = value;
+            OnPropertyChanged();
+
+            string? nextDeviceId = value.IsSystemDefault ? null : value.DeviceId;
+            string? nextDeviceName = value.IsSystemDefault
+                ? null
+                : (value.IsDisconnected ? value.RawDeviceName : value.DisplayName);
+
+            bool settingsChanged = !string.Equals(_appSettings.Playback.OutputDeviceId, nextDeviceId, StringComparison.Ordinal)
+                || !string.Equals(_appSettings.Playback.OutputDeviceName, nextDeviceName, StringComparison.Ordinal);
+
+            if (settingsChanged)
+            {
+                _appSettings = _appSettings.WithPlayback(p => p.WithOutputDevice(nextDeviceId, nextDeviceName));
+                SettingsSyncRunner.UpdateSettings(
+                    _settingsService,
+                    settings => settings.WithPlayback(p => p.WithOutputDevice(nextDeviceId, nextDeviceName)));
+                _audioService?.UpdateOutputDevice(nextDeviceId);
+            }
+        }
+    }
+
+    /// <summary>
+    /// 利用可能な音声出力デバイス一覧を再検出するコマンドを取得します
+    /// </summary>
+    public ICommand RefreshOutputDevicesCommand { get; }
+
+    /// <summary>
+    /// 利用可能な音声出力デバイス一覧を再取得し、現在の選択状態（または未接続状態）を反映します
+    /// </summary>
+    public void RefreshOutputDevices()
+    {
+        _isRefreshingOutputDevices = true;
+        try
+        {
+            var systemDefault = new AudioOutputDeviceOption(
+                DeviceId: null,
+                DisplayName: "システム既定（Windows の設定に従う）",
+                IsSystemDefault: true,
+                IsDisconnected: false);
+
+            var options = new List<AudioOutputDeviceOption> { systemDefault };
+            var seenIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            IReadOnlyList<AudioOutputDeviceInfo> activeDevices = _outputDeviceMonitor?.GetActiveOutputDevices() ?? [];
+            foreach (AudioOutputDeviceInfo device in activeDevices)
+            {
+                if (string.IsNullOrWhiteSpace(device.DeviceId) || !seenIds.Add(device.DeviceId))
+                {
+                    continue;
+                }
+
+                string displayName = string.IsNullOrWhiteSpace(device.FriendlyName)
+                    ? device.DeviceId
+                    : device.FriendlyName;
+                options.Add(new AudioOutputDeviceOption(
+                    DeviceId: device.DeviceId,
+                    DisplayName: displayName,
+                    IsSystemDefault: false,
+                    IsDisconnected: false,
+                    RawDeviceName: displayName));
+            }
+
+            string? savedDeviceId = _appSettings.Playback.OutputDeviceId;
+            AudioOutputDeviceOption selectedOption = systemDefault;
+
+            if (!string.IsNullOrWhiteSpace(savedDeviceId))
+            {
+                AudioOutputDeviceOption? matched = options.FirstOrDefault(
+                    o => !o.IsSystemDefault && string.Equals(o.DeviceId, savedDeviceId, StringComparison.OrdinalIgnoreCase));
+                if (matched != null)
+                {
+                    selectedOption = matched;
+                }
+                else
+                {
+                    string savedName = !string.IsNullOrWhiteSpace(_appSettings.Playback.OutputDeviceName)
+                        ? _appSettings.Playback.OutputDeviceName
+                        : "保存済みデバイス";
+                    var disconnectedOption = new AudioOutputDeviceOption(
+                        DeviceId: savedDeviceId,
+                        DisplayName: $"{savedName}（未接続）",
+                        IsSystemDefault: false,
+                        IsDisconnected: true,
+                        RawDeviceName: _appSettings.Playback.OutputDeviceName);
+                    options.Add(disconnectedOption);
+                    selectedOption = disconnectedOption;
+                }
+            }
+
+            AvailableOutputDevices.Clear();
+            foreach (AudioOutputDeviceOption option in options)
+            {
+                AvailableOutputDevices.Add(option);
+            }
+
+            _selectedOutputDevice = selectedOption;
+            OnPropertyChanged(nameof(SelectedOutputDevice));
+        }
+        finally
+        {
+            _isRefreshingOutputDevices = false;
         }
     }
 
@@ -1497,6 +1643,7 @@ public class SettingsViewModel : ViewModelBase
     /// <param name="startupManager">OS 自動起動マネージャ（任意）</param>
     /// <param name="fileSystemService">ファイルシステム操作サービス（任意）</param>
     /// <param name="uiSettingsService">UI 設定サービス（任意）</param>
+    /// <param name="outputDeviceMonitor">音声出力デバイスモニター（任意）</param>
     [ActivatorUtilitiesConstructor]
     public SettingsViewModel(
         ISettingsService settingsService,
@@ -1509,7 +1656,8 @@ public class SettingsViewModel : ViewModelBase
         IToastService? toastService = null,
         IStartupManager? startupManager = null,
         IFileSystemService? fileSystemService = null,
-        IUiSettingsService? uiSettingsService = null)
+        IUiSettingsService? uiSettingsService = null,
+        IAudioOutputDeviceMonitor? outputDeviceMonitor = null)
         : this(
             settingsService,
             audioService,
@@ -1528,7 +1676,8 @@ public class SettingsViewModel : ViewModelBase
             toastService: toastService,
             startupManager: startupManager,
             fileSystemService: fileSystemService,
-            uiSettingsService: uiSettingsService)
+            uiSettingsService: uiSettingsService,
+            outputDeviceMonitor: outputDeviceMonitor)
     {
     }
 
@@ -1553,6 +1702,7 @@ public class SettingsViewModel : ViewModelBase
     /// <param name="startupManager">OS 自動起動マネージャ（任意）</param>
     /// <param name="fileSystemService">ファイルシステム操作サービス（任意）</param>
     /// <param name="uiSettingsService">UI 設定サービス（任意）</param>
+    /// <param name="outputDeviceMonitor">音声出力デバイスモニター（任意）</param>
     internal SettingsViewModel(
         ISettingsService settingsService,
         IAudioService audioService,
@@ -1571,13 +1721,15 @@ public class SettingsViewModel : ViewModelBase
         IToastService? toastService = null,
         IStartupManager? startupManager = null,
         IFileSystemService? fileSystemService = null,
-        IUiSettingsService? uiSettingsService = null)
+        IUiSettingsService? uiSettingsService = null,
+        IAudioOutputDeviceMonitor? outputDeviceMonitor = null)
     {
         _settingsService = settingsService;
         _uiSettingsService = uiSettingsService
             ?? App.ServiceProvider?.GetService<IUiSettingsService>()
             ?? new InMemoryUiSettingsService();
         _audioService = audioService;
+        _outputDeviceMonitor = outputDeviceMonitor ?? App.ServiceProvider?.GetService<IAudioOutputDeviceMonitor>();
         _dataDirectoryProvider = dataDirectoryProvider;
         _dataDirectoryMigrationService = dataDirectoryMigrationService;
         _logConfigurationManager = logConfigurationManager;
@@ -1620,6 +1772,7 @@ public class SettingsViewModel : ViewModelBase
         AdjustLrcDefaultOffsetCommand = new RelayCommand(AdjustLrcDefaultOffset);
         ResetLrcDefaultOffsetCommand = new RelayCommand(_ => ResetLrcDefaultOffset(), _ => CanResetLrcDefaultOffset);
         ResetShuffleSettingsCommand = new RelayCommand(_ => ResetShuffleSettings(), _ => CanResetShuffleSettings);
+        RefreshOutputDevicesCommand = new RelayCommand(_ => RefreshOutputDevices());
 
         Categories = new ObservableCollection<string>
         {
@@ -1632,6 +1785,7 @@ public class SettingsViewModel : ViewModelBase
         };
 
         SelectedCategory = Categories[0];
+        RefreshOutputDevices();
         UpdateTabBackgroundPreview();
     }
 

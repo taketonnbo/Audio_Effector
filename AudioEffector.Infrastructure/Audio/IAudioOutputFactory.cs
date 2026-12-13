@@ -30,6 +30,23 @@ public interface IAudioOutputFactory
     }
 
     /// <summary>
+    /// 指定された出力モードおよび出力デバイス識別子でサンプルプロバイダー用の出力デバイスを生成・初期化します
+    /// </summary>
+    /// <param name="sourceProvider">出力デバイスへ接続するサンプルプロバイダー</param>
+    /// <param name="latencyMs">要求レイテンシ（ミリ秒）</param>
+    /// <param name="outputMode">要求する出力モード</param>
+    /// <param name="outputDeviceId">出力デバイス識別子（WASAPI <c>MMDevice.ID</c>。<see langword="null"/> または空白時はシステム既定デバイス）</param>
+    /// <returns>初期化済みの出力デバイスとバックエンド情報</returns>
+    AudioOutputCreationResult CreateAndInitOutputDevice(
+        ISampleProvider sourceProvider,
+        int latencyMs,
+        AudioOutputMode outputMode,
+        string? outputDeviceId)
+    {
+        return CreateAndInitOutputDevice(sourceProvider, latencyMs, outputMode);
+    }
+
+    /// <summary>
     /// 指定された <see cref="IWaveProvider"/>（DoP 24-bit/32-bit コンテナ PCM 枠等）を出力モードに従って初期化します
     /// </summary>
     /// <param name="waveProvider">出力デバイスへ接続するウェーブプロバイダー</param>
@@ -44,6 +61,25 @@ public interface IAudioOutputFactory
         bool allowFallback = true)
     {
         return CreateAndInitOutputDevice(waveProvider.ToSampleProvider(), latencyMs, outputMode);
+    }
+
+    /// <summary>
+    /// 指定された <see cref="IWaveProvider"/>（DoP 24-bit/32-bit コンテナ PCM 枠等）を出力モードおよび出力デバイス識別子に従って初期化します
+    /// </summary>
+    /// <param name="waveProvider">出力デバイスへ接続するウェーブプロバイダー</param>
+    /// <param name="latencyMs">要求レイテンシ（ミリ秒）</param>
+    /// <param name="outputMode">要求する出力モード</param>
+    /// <param name="allowFallback">要求モード失敗時に下位バックエンドへフォールバックを許可する場合は true（DoP 排他専用時は false）</param>
+    /// <param name="outputDeviceId">出力デバイス識別子（WASAPI <c>MMDevice.ID</c>。<see langword="null"/> または空白時はシステム既定デバイス）</param>
+    /// <returns>初期化済みの出力デバイスとバックエンド情報</returns>
+    AudioOutputCreationResult CreateAndInitWaveProviderOutputDevice(
+        IWaveProvider waveProvider,
+        int latencyMs,
+        AudioOutputMode outputMode,
+        bool allowFallback,
+        string? outputDeviceId)
+    {
+        return CreateAndInitWaveProviderOutputDevice(waveProvider, latencyMs, outputMode, allowFallback);
     }
 }
 
