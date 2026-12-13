@@ -2717,4 +2717,107 @@ public sealed class AudioOutputFactoryTests : IDisposable
         Assert.Equal(new string?[] { null, "dev-dac", null }, createdDeviceIds);
         Assert.True(Math.Abs((sut.CurrentTime - positionBeforePausedSwitch).TotalMilliseconds) < 100);
     }
+
+    /// <summary>
+    /// 再生中の出力デバイス切替（A→B）で B のデバイス初期化が進行中（_outputDevice 一時解放中）に
+    /// 続けて C へ切り替えた場合でも、B を追い越しキャンセルして最新選択の C で再生位置・状態を維持して再初期化されることを検証します。
+    /// </summary>
+    [Fact]
+    public async Task AudioService_再生中の連続出力デバイス切替_先行初期化中でも最新デバイスへ追い越し再初期化されること()
+    {
+        // Arrange
+        using var enteredDeviceBInit = new ManualResetEventSlim(false);
+        using var releaseDeviceBInit = new ManualResetEventSlim(false);
+        var createdPlayers = new List<(string? DeviceId, FakeWavePlayer Player)>();
+        var sync = new object();
+
+        var factory = new AudioOutputFactory(
+            wasapiSharedCreator: (deviceId, _) =>
+            {
+                if (deviceId == "dev-b")
+                {
+                    enteredDeviceBInit.Set();
+                    releaseDeviceBInit.Wait(TimeSpan.FromSeconds(5));
+                }
+
+                var player = new FakeWavePlayer();
+                lock (sync)
+                {
+                    createdPlayers.Add((deviceId, player));
+                }
+
+                return player;
+            },
+            wasapiExclusiveCreator: (_, _) => new FakeWavePlayer(),
+            waveOutCreator: (_, _) => new FakeWavePlayer(),
+            exclusiveFormatFilter: null,
+            deviceAvailabilityChecker: _ => true);
+
+        using var sut = new AudioService(
+            uiDispatcher: ImmediateUiDispatcher.Instance,
+            settingsService: CreateDefaultSettingsService(),
+            outputFactory: factory);
+
+        var track = CreateTestTrack("RapidSwitchTrack");
+        Assert.True(await sut.PlayTrackAsync(track));
+        sut.SeekTo(0.4);
+        TimeSpan positionBeforeSwitch = sut.CurrentTime;
+        Assert.True(positionBeforeSwitch > TimeSpan.Zero);
+
+        // Act: B への切替を開始し、B の初期化中（旧デバイス解放済み・_outputDevice == null）に C へ連続切替する
+        Task<bool> switchToBTask = sut.UpdateOutputDeviceAsync("dev-b");
+        Assert.True(enteredDeviceBInit.Wait(TimeSpan.FromSeconds(5)));
+
+        Task<bool> switchToCTask = sut.UpdateOutputDeviceAsync("dev-c");
+        releaseDeviceBInit.Set();
+
+        bool switchToBResult = await switchToBTask;
+        bool switchToCResult = await switchToCTask;
+
+        // Assert: 先行の B は追い越しキャンセルされて破棄され、最新選択の C が再生中かつ位置保持で確定していること
+        Assert.False(switchToBResult);
+        Assert.True(switchToCResult);
+        Assert.True(sut.IsPlaying);
+        Assert.True(Math.Abs((sut.CurrentTime - positionBeforeSwitch).TotalMilliseconds) < 100);
+
+        lock (sync)
+        {
+            Assert.Contains(createdPlayers, p => p.DeviceId == "dev-b" && p.Player.Disposed);
+            Assert.Contains(createdPlayers, p => p.DeviceId == "dev-c" && !p.Player.Disposed && p.Player.PlaybackState == NAudio.Wave.PlaybackState.Playing);
+        }
+    }
+
+    /// <summary>
+    /// WaveOut モードで指定デバイスの製品名照合が不一致（-1）となった場合に、OS 既定デバイスへフォールバックし
+    /// IsFallback=true および FallbackReason が設定されることを検証します。
+    /// </summary>
+    [Fact]
+    public void CreateAndInitOutputDevice_WaveOutデバイス名照合不一致時_IsFallbackとFallbackReasonが設定されること()
+    {
+        // Arrange
+        var requestedIds = new List<string?>();
+        var sut = new AudioOutputFactory(
+            wasapiSharedCreator: (_, _) => new FakeWavePlayer(),
+            wasapiExclusiveCreator: (_, _) => new FakeWavePlayer(),
+            waveOutCreator: (deviceId, _) =>
+            {
+                requestedIds.Add(deviceId);
+                return new FakeWavePlayer();
+            },
+            exclusiveFormatFilter: null,
+            deviceAvailabilityChecker: _ => true,
+            waveOutDeviceNumberResolver: _ => -1);
+
+        // Act
+        var result = sut.CreateAndInitOutputDevice(new DummySampleProvider(), 100, AudioOutputMode.WaveOut, "unmatched-waveout-dev");
+
+        // Assert
+        using (result.OutputDevice)
+        {
+            Assert.Equal(AudioOutputBackend.WaveOutEvent, result.Backend);
+            Assert.True(result.IsFallback);
+            Assert.False(string.IsNullOrWhiteSpace(result.FallbackReason));
+            Assert.Equal(new string?[] { null }, requestedIds);
+        }
+    }
 }

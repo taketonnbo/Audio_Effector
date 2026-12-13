@@ -1796,4 +1796,46 @@ public class SettingsViewModelTests
         Assert.Equal("dev-dac", sut.SelectedOutputDevice.DeviceId);
         Assert.Equal("USB DAC", sut.SelectedOutputDevice.DisplayName);
     }
+
+    /// <summary>
+    /// 未接続項目から別デバイスへ切り替えた後、再検出せずに未接続項目を再選択した場合でも
+    /// 元の未接続デバイス名が保持され別デバイス名で上書きされないことを検証します。
+    /// </summary>
+    [Fact]
+    public void SelectedOutputDevice_未接続項目から別デバイス切替後に未接続項目を再選択時_元のデバイス名が維持されること()
+    {
+        // Arrange
+        var monitorMock = new Mock<AudioEffector.Application.Common.IAudioOutputDeviceMonitor>();
+        monitorMock.Setup(m => m.GetActiveOutputDevices()).Returns(
+        [
+            new AudioEffector.Application.Common.AudioOutputDeviceInfo("dev-speakers", "Speakers")
+        ]);
+
+        AppSettings persisted = AppSettings.Default.WithPlayback(p => p.WithOutputDevice("dev-dac", "USB DAC"));
+        _settingsServiceMock
+            .Setup(s => s.LoadSettingsAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() => persisted);
+        _settingsServiceMock
+            .Setup(s => s.UpdateSettingsAsync(It.IsAny<Func<AppSettings, AppSettings>>(), It.IsAny<CancellationToken>()))
+            .Callback<Func<AppSettings, AppSettings>, CancellationToken>((fn, _) => persisted = fn(persisted))
+            .Returns(Task.CompletedTask);
+
+        var sut = new SettingsViewModel(
+            _settingsServiceMock.Object,
+            _audioServiceMock.Object,
+            outputDeviceMonitor: monitorMock.Object);
+
+        var speakersOption = sut.AvailableOutputDevices.Single(o => o.DeviceId == "dev-speakers");
+        var disconnectedDacOption = sut.AvailableOutputDevices.Single(o => o.IsDisconnected);
+
+        // Act: Speakers へ切替 → 再検出せず未接続項目（USB DAC）を再選択
+        sut.SelectedOutputDevice = speakersOption;
+        Assert.Equal("Speakers", persisted.Playback.OutputDeviceName);
+
+        sut.SelectedOutputDevice = disconnectedDacOption;
+
+        // Assert: Speakers ではなく元の "USB DAC" が保持されること
+        Assert.Equal("dev-dac", persisted.Playback.OutputDeviceId);
+        Assert.Equal("USB DAC", persisted.Playback.OutputDeviceName);
+    }
 }
