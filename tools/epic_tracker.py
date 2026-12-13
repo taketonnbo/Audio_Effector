@@ -78,6 +78,16 @@ CHECKLIST_LINE_RE = re.compile(
     r"^\s*[-*]\s*\[(?P<checked>[ xX])\]\s*(?P<rest>.*)$"
 )
 ORDER_TAG_RE = re.compile(r"\[(?:order|順序)\s*[:：]\s*(\d+)\]", re.IGNORECASE)
+LEADING_ORDER_TAG_RE = re.compile(r"^\[(?:order|順序)\s*[:：]\s*\d+\]\s*", re.IGNORECASE)
+LEADING_ISSUE_NUM_RE = re.compile(r"^#(\d+)(?![0-9A-Za-z_])")
+MARKDOWN_HEADING_RE = re.compile(r"^\s*(#{1,6})\s+(.+?)\s*#*\s*$")
+NON_CHILD_SECTION_HEADING_RE = re.compile(
+    r"(?:更新対象の?仕様書|target\s+specs?|期待される動作|expected\s+behavior|"
+    r"受け入れ条件|acceptance\s+criteria|関連\s*issues?|related\s+issues?)",
+    re.IGNORECASE,
+)
+PAREN_NOTE_RE = re.compile(r"[（(][^（）()]*[）)]")
+PARALLEL_NOTE_RE = re.compile(r"(?:並[列行]|parallel)", re.IGNORECASE)
 PR_ISSUE_REF_RE = re.compile(
     r"(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s*:?\s*#(\d+)",
     re.IGNORECASE,
@@ -111,6 +121,62 @@ def _strip_code_fences(body: str) -> str:
         if not in_fence:
             output_lines.append(line)
     return "\n".join(output_lines)
+
+
+def _strip_parenthetical_notes(text: str) -> str:
+    """テキスト内の全角・半角括弧注記（入れ子含む）を除去して整形する。"""
+    cleaned = text
+    while True:
+        updated = PAREN_NOTE_RE.sub("", cleaned)
+        if updated == cleaned:
+            break
+        cleaned = updated
+    return cleaned.strip()
+
+
+def _update_ignored_section_level(line: str, current_level: Optional[int]) -> Tuple[Optional[int], bool]:
+    """Markdown 見出し行を検出し、非子 Issue セクションの除外レベルを更新する。
+
+    Returns:
+        (updated_level, is_heading_line)
+    """
+    m_heading = MARKDOWN_HEADING_RE.match(line)
+    if not m_heading:
+        return current_level, False
+    level = len(m_heading.group(1))
+    heading_text = m_heading.group(2).strip()
+    updated = current_level
+    if updated is not None and level <= updated:
+        updated = None
+    if updated is None and NON_CHILD_SECTION_HEADING_RE.search(heading_text):
+        updated = level
+    return updated, True
+
+
+def _extract_leading_checklist_issue_number(rest: str) -> Optional[int]:
+    """チェックリスト行の先頭付近に置かれた子 Issue 番号（#<番号>）のみを抽出する。
+
+    `[order: N]` タグ・強調記号（`*`, `_`, `` ` ``）・リンク開始括弧（`[`）・丸括弧（`(` / `（`）
+    を除いた先頭位置に `#<番号>` がある場合のみ子 Issue として認識し、
+    行中・末尾の補足メモ（例: `` `設計/...`（`#852` 参照） ``）からの誤抽出を抑止する。
+    """
+    candidate = rest.strip()
+    while candidate:
+        prev = candidate
+        candidate = candidate.lstrip(" \t*_`")
+        m_order = LEADING_ORDER_TAG_RE.match(candidate)
+        if m_order:
+            candidate = candidate[m_order.end():].lstrip()
+        if candidate == prev:
+            break
+
+    if candidate.startswith(("[", "(", "（")):
+        candidate = candidate[1:].lstrip(" \t*_`")
+
+    m_issue = LEADING_ISSUE_NUM_RE.match(candidate)
+    if not m_issue:
+        return None
+    return int(m_issue.group(1))
 
 
 @dataclass
@@ -182,8 +248,13 @@ def _parse_tables(body: str, epic_number: Optional[int]) -> Dict[int, ChildIssue
     """Markdown テーブルから子 Issue と順序・依存情報を抽出する。"""
     lines = body.splitlines()
     specs: Dict[int, ChildIssueSpec] = {}
+    ignored_section_level: Optional[int] = None
     i = 0
     while i < len(lines) - 2:
+        ignored_section_level, is_heading = _update_ignored_section_level(lines[i], ignored_section_level)
+        if is_heading or ignored_section_level is not None:
+            i += 1
+            continue
         line = lines[i].strip()
         next_line = lines[i + 1].strip()
         if "|" in line and "|" in next_line:
@@ -220,12 +291,18 @@ def _parse_tables(body: str, epic_number: Optional[int]) -> Dict[int, ChildIssue
                         explicit_no_deps = False
                         if depends_idx is not None and depends_idx < len(cells):
                             dep_cell = cells[depends_idx].strip()
-                            for m_dep in ISSUE_NUM_RE.finditer(dep_cell):
+                            cleaned_dep_cell = _strip_parenthetical_notes(dep_cell)
+                            for m_dep in ISSUE_NUM_RE.finditer(cleaned_dep_cell):
                                 dep_num = int(m_dep.group(1))
                                 if dep_num != num and dep_num != epic_number and dep_num not in explicit_deps:
                                     explicit_deps.append(dep_num)
-                            if not explicit_deps and bool(NO_DEPENDS_CELL_RE.fullmatch(dep_cell)):
-                                explicit_no_deps = True
+                            cleaned_no_dep_candidate = cleaned_dep_cell.strip("`*_ ")
+                            if not explicit_deps:
+                                if cleaned_no_dep_candidate:
+                                    if bool(NO_DEPENDS_CELL_RE.fullmatch(cleaned_no_dep_candidate)):
+                                        explicit_no_deps = True
+                                elif not dep_cell or bool(PARALLEL_NOTE_RE.search(dep_cell)):
+                                    explicit_no_deps = True
                         if not explicit_deps and EXPLICIT_NO_DEPENDS_TEXT_RE.search(row_text):
                             explicit_no_deps = True
 
@@ -267,21 +344,18 @@ def parse_epic_body(body: str, epic_number: Optional[int] = None) -> Tuple[List[
     next_fallback_order = max((s.order for s in specs.values()), default=0) + 1
 
     # チェックリスト行（- [ ] #123 ... / - [x] #123 ...）を解析・マージ
+    ignored_section_level: Optional[int] = None
     for line in sanitized_body.splitlines():
+        ignored_section_level, is_heading = _update_ignored_section_level(line, ignored_section_level)
+        if is_heading or ignored_section_level is not None:
+            continue
         m_chk = CHECKLIST_LINE_RE.match(line)
         if not m_chk:
             continue
         rest = m_chk.group("rest").strip()
-        m_issue = ISSUE_NUM_RE.search(rest)
-        if not m_issue:
+        num = _extract_leading_checklist_issue_number(rest)
+        if num is None:
             continue
-        # 行の先頭付近（リンクや箇条書き直後）にある Issue 番号を子 Issue として採用
-        # ※依存指定の "depends: #123" のみ含まれる行を誤抽出しないよう、depends より前に # が必要
-        dep_block = DEPENDS_BLOCK_RE.search(rest)
-        if dep_block and m_issue.start() >= dep_block.start():
-            continue
-
-        num = int(m_issue.group(1))
         if epic_number is not None and num == epic_number:
             continue
 
@@ -295,7 +369,10 @@ def parse_epic_body(body: str, epic_number: Optional[int] = None) -> Tuple[List[
         cleaned = DEPENDS_BLOCK_RE.sub("", rest)
         cleaned = EXPLICIT_NO_DEPENDS_TEXT_RE.sub("", cleaned)
         cleaned = ORDER_TAG_RE.sub("", cleaned)
-        cleaned = re.sub(rf"#?{num}\b", "", cleaned, count=1).strip(" -:：|()（）")
+        cleaned, replaced = re.subn(rf"[*_`]*\[[\s*_`]*#?{num}[\s*_`]*\]\([^)]*\)[*_`]*", "", cleaned, count=1)
+        if replaced == 0:
+            cleaned = re.sub(rf"(?:[*_`]+#?{num}[*_`]+|#?{num}\b)", "", cleaned, count=1)
+        cleaned = cleaned.strip(" -:：|()（）")
 
         if num in specs:
             spec = specs[num]
