@@ -1895,6 +1895,11 @@ public class AudioService : IAudioService
 
                 if (dopOutput.Backend == AudioOutputBackend.WasapiExclusiveEventSync)
                 {
+                    Logger.Info(
+                        "DoP ネイティブ出力を WASAPI 排他モードで初期化しました（コンテナ: {0}, {1}Hz/{2}ch）。",
+                        initialPrepared.DoPProvider.ContainerFormat,
+                        initialPrepared.DoPProvider.WaveFormat.SampleRate,
+                        initialPrepared.DoPProvider.WaveFormat.Channels);
                     return dopOutput;
                 }
 
