@@ -11,6 +11,7 @@ using AudioEffector.Application.ApplicationServices;
 using AudioEffector.Application.Common;
 using AudioEffector.Domain.Entities;
 using AudioEffector.Domain.Entities.DataTransfer;
+using AudioEffector.Presentation.Collections;
 using AudioEffector.Presentation.Services;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Win32;
@@ -34,18 +35,22 @@ public class DeviceManagerViewModel : ViewModelBase, IDisposable
     private readonly IToastService? _toastService;
     private readonly IFileSystemService _fileSystemService;
     private readonly ExplicitImportRelayCommand _cancelImportCommand;
+    private readonly object _trackLoadSync = new();
+    private readonly Dictionary<DeviceAlbumItemViewModel, Task> _inFlightTrackLoads = new();
     private MainViewModel.DeviceViewModel _currentDevice;
     private string _basePath;
     private List<Album> _pcAlbums;
+    private CancellationTokenSource? _loadCts;
     private CancellationTokenSource? _importCts;
     private Task? _activeImportTask;
+    private volatile bool _isPreparingImport;
     private volatile bool _isDisposed;
     private volatile bool _suppressImportResultNotification;
 
     /// <summary>
     /// デバイス内のアルバム一覧を取得または設定します
     /// </summary>
-    public ObservableCollection<DeviceAlbumItemViewModel> DeviceAlbums { get; set; } = new ObservableCollection<DeviceAlbumItemViewModel>();
+    public BulkObservableCollection<DeviceAlbumItemViewModel> DeviceAlbums { get; set; } = new BulkObservableCollection<DeviceAlbumItemViewModel>();
 
     private bool _isLoading;
 
@@ -299,10 +304,10 @@ public class DeviceManagerViewModel : ViewModelBase, IDisposable
                 nameof(dataTransferService),
                 "DataTransferApplicationService は必須です。DI コンテナまたはコンストラクタ引数から注入してください。");
 
-        DeleteTrackCommand = new RelayCommand(ExecuteDeleteTrack, _ => !IsImporting);
-        DeleteAlbumCommand = new RelayCommand(ExecuteDeleteAlbum, _ => !IsImporting);
-        ImportAlbumCommand = new RelayCommand(ExecuteImportAlbum, _ => !IsImporting);
-        ImportTrackCommand = new RelayCommand(ExecuteImportTrack, _ => !IsImporting);
+        DeleteTrackCommand = new RelayCommand(ExecuteDeleteTrack, _ => !IsImporting && !_isPreparingImport);
+        DeleteAlbumCommand = new RelayCommand(ExecuteDeleteAlbum, _ => !IsImporting && !_isPreparingImport);
+        ImportAlbumCommand = new RelayCommand(ExecuteImportAlbum, _ => !IsImporting && !_isPreparingImport);
+        ImportTrackCommand = new RelayCommand(ExecuteImportTrack, _ => !IsImporting && !_isPreparingImport);
         _cancelImportCommand = new ExplicitImportRelayCommand(() => CancelImport(), () => IsImporting && !IsCancellingImport);
         CancelImportCommand = _cancelImportCommand;
 
@@ -310,12 +315,16 @@ public class DeviceManagerViewModel : ViewModelBase, IDisposable
     }
 
     /// <summary>
-    /// 接続デバイスからアルバムおよび収録トラックを読み込み、楽曲順へ整列して一覧を更新します
+    /// 接続デバイスからディレクトリ階層のみを軽量スキャンし、アルバム概要一覧を一括反映します。
+    /// 各アルバムの収録楽曲は展開時または未展開インポート直前にオンデマンド取得されます。
     /// </summary>
     /// <returns>読み込み完了を表すタスク</returns>
     internal async Task LoadAlbumsAsync()
     {
-        if (_currentDevice == null) return;
+        if (_currentDevice == null || _isDisposed) return;
+
+        var loadCts = ResetLoadCancellationTokenSource();
+        CancellationToken loadToken = loadCts.Token;
 
         IsLoading = true;
         DeviceAlbums.Clear();
@@ -325,24 +334,17 @@ public class DeviceManagerViewModel : ViewModelBase, IDisposable
         try
         {
             Logger.Info($"LoadAlbumsAsync started. DeviceType: {_currentDevice.Type}, BasePath: {_basePath}");
-            string? targetPath = null;
-            if (_currentDevice.Type == MainViewModel.DeviceType.FileSystem && _currentDevice.Drive != null)
-            {
-                targetPath = string.IsNullOrEmpty(_basePath) ? _currentDevice.Drive.RootDirectory.FullName : _basePath;
-            }
-            else if (_currentDevice.Type == MainViewModel.DeviceType.MTP && _currentDevice.MtpDevice != null && _currentDevice.MtpDevice.IsConnected)
-            {
-                targetPath = string.IsNullOrEmpty(_basePath) ? @"\" : _basePath;
-            }
+            string? targetPath = ResolveScanTargetPath();
 
             if (!string.IsNullOrEmpty(targetPath))
             {
                 var client = DeviceStorageClientBridge.ResolveClient(_dataTransferService, _currentDevice, _customResolveMtpClient, _fileSystemService);
                 if (client != null)
                 {
-                    var scanResult = await _dataTransferService.ScanDeviceAlbumsAsync(
-                        new DeviceAlbumScanRequest(client, targetPath, _pcAlbums));
-                    loadedAlbums = scanResult.Albums;
+                    loadedAlbums = await _dataTransferService.ScanDeviceAlbumSummariesAsync(
+                        client,
+                        targetPath,
+                        loadToken);
                 }
             }
             else
@@ -350,19 +352,192 @@ public class DeviceManagerViewModel : ViewModelBase, IDisposable
                 Logger.Warn("Device not fully connected or recognized.");
             }
         }
+        catch (OperationCanceledException)
+        {
+            if (!_isDisposed)
+            {
+                IsLoading = false;
+            }
+
+            return;
+        }
         catch (Exception ex)
         {
-            _dialogService.ShowError(
-                $"デバイス内のアルバム読み込みに失敗しました: {ex.Message}",
-                "読み込みエラー");
+            if (!_isDisposed)
+            {
+                _dialogService.ShowError(
+                    $"デバイス内のアルバム読み込みに失敗しました: {ex.Message}",
+                    "読み込みエラー");
+            }
         }
 
-        foreach (var album in loadedAlbums)
+        if (_isDisposed || loadToken.IsCancellationRequested)
         {
-            DeviceAlbums.Add(new DeviceAlbumItemViewModel(album));
+            if (!_isDisposed)
+            {
+                IsLoading = false;
+            }
+
+            return;
         }
+
+        var albumViewModels = loadedAlbums
+            .Select(album => new DeviceAlbumItemViewModel(album, EnsureAlbumTracksLoadedAsync))
+            .ToList();
+        DeviceAlbums.ReplaceAll(albumViewModels);
 
         IsLoading = false;
+    }
+
+    /// <summary>
+    /// 指定されたアルバム ViewModel の収録楽曲が未読み込みであればオンデマンド取得します。
+    /// 既に読み込み済みの場合はキャッシュを再利用し、同一アルバムへの同時読み込み要求は単一タスクへ統合します。
+    /// </summary>
+    /// <param name="albumItem">読み込み対象のアルバム ViewModel</param>
+    /// <returns>読み込み完了を表すタスク</returns>
+    internal Task EnsureAlbumTracksLoadedAsync(DeviceAlbumItemViewModel albumItem)
+    {
+        if (albumItem == null || albumItem.IsTracksLoaded || _isDisposed)
+        {
+            return Task.CompletedTask;
+        }
+
+        lock (_trackLoadSync)
+        {
+            if (albumItem.IsTracksLoaded || _isDisposed)
+            {
+                return Task.CompletedTask;
+            }
+
+            if (_inFlightTrackLoads.TryGetValue(albumItem, out var existingTask))
+            {
+                return existingTask;
+            }
+
+            var loadTask = LoadAlbumTracksCoreAsync(albumItem);
+            _inFlightTrackLoads[albumItem] = loadTask;
+            return loadTask;
+        }
+    }
+
+    private async Task LoadAlbumTracksCoreAsync(DeviceAlbumItemViewModel albumItem)
+    {
+        var loadCts = Volatile.Read(ref _loadCts);
+        CancellationToken loadToken = loadCts != null ? loadCts.Token : CancellationToken.None;
+
+        RunOnUiThread(() => albumItem.IsTracksLoading = true);
+
+        try
+        {
+            var client = DeviceStorageClientBridge.ResolveClient(_dataTransferService, _currentDevice, _customResolveMtpClient, _fileSystemService);
+            if (client != null)
+            {
+                await _dataTransferService.LoadDeviceAlbumTracksAsync(
+                    client,
+                    albumItem.Model,
+                    _pcAlbums,
+                    loadToken);
+            }
+
+            if (!_isDisposed && !loadToken.IsCancellationRequested)
+            {
+                RunOnUiThread(() => albumItem.SyncFromModel());
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (Exception ex)
+        {
+            Logger.Warn(ex, "アルバム '{0}' の収録楽曲読み込みに失敗しました。", albumItem.Title);
+            if (!_isDisposed)
+            {
+                _dialogService.ShowError(
+                    $"アルバム '{albumItem.Title}' の楽曲読み込みに失敗しました: {ex.Message}",
+                    "読み込みエラー");
+            }
+        }
+        finally
+        {
+            lock (_trackLoadSync)
+            {
+                _inFlightTrackLoads.Remove(albumItem);
+            }
+
+            if (!_isDisposed)
+            {
+                RunOnUiThread(() => albumItem.IsTracksLoading = false);
+            }
+        }
+    }
+
+    private CancellationTokenSource ResetLoadCancellationTokenSource()
+    {
+        lock (_trackLoadSync)
+        {
+            _inFlightTrackLoads.Clear();
+        }
+
+        var nextCts = new CancellationTokenSource();
+        var previousCts = Interlocked.Exchange(ref _loadCts, nextCts);
+        if (previousCts != null)
+        {
+            try { previousCts.Cancel(); } catch (ObjectDisposedException) { }
+            previousCts.Dispose();
+        }
+
+        return nextCts;
+    }
+
+    private string? ResolveScanTargetPath()
+    {
+        if (_currentDevice == null)
+        {
+            return null;
+        }
+
+        if (_currentDevice.Type == MainViewModel.DeviceType.FileSystem && _currentDevice.Drive != null)
+        {
+            return string.IsNullOrEmpty(_basePath) ? _currentDevice.Drive.RootDirectory.FullName : _basePath;
+        }
+
+        if (_currentDevice.Type == MainViewModel.DeviceType.FileSystem && !string.IsNullOrWhiteSpace(_basePath))
+        {
+            return _basePath;
+        }
+
+        if (_currentDevice.Type == MainViewModel.DeviceType.MTP
+            && ((_currentDevice.MtpDevice != null && _currentDevice.MtpDevice.IsConnected) || _customResolveMtpClient != null))
+        {
+            return string.IsNullOrEmpty(_basePath) ? @"\" : _basePath;
+        }
+
+        return null;
+    }
+
+    private string? ResolveDeviceRootPath()
+    {
+        if (_currentDevice == null)
+        {
+            return !string.IsNullOrWhiteSpace(_basePath) ? _basePath : null;
+        }
+
+        if (!string.IsNullOrWhiteSpace(_currentDevice.RootPath))
+        {
+            return _currentDevice.RootPath;
+        }
+
+        if (_currentDevice.Type == MainViewModel.DeviceType.FileSystem && _currentDevice.Drive != null)
+        {
+            return _currentDevice.Drive.RootDirectory.FullName;
+        }
+
+        if (_currentDevice.Type == MainViewModel.DeviceType.MTP)
+        {
+            return @"\";
+        }
+
+        return !string.IsNullOrWhiteSpace(_basePath) ? _basePath : null;
     }
 
     private async void ExecuteDeleteTrack(object? parameter)
@@ -403,7 +578,10 @@ public class DeviceManagerViewModel : ViewModelBase, IDisposable
             if (client != null)
             {
                 await _dataTransferService.DeleteDeviceContentAsync(
-                    new DeviceContentDeleteRequest(DeviceClient: client, DeviceFilePath: track.Path));
+                    new DeviceContentDeleteRequest(
+                        DeviceClient: client,
+                        DeviceFilePath: track.Path,
+                        DeviceRootPath: ResolveDeviceRootPath()));
             }
 
             deleteSuccess = true;
@@ -475,7 +653,10 @@ public class DeviceManagerViewModel : ViewModelBase, IDisposable
             if (client != null)
             {
                 await _dataTransferService.DeleteDeviceContentAsync(
-                    new DeviceContentDeleteRequest(DeviceClient: client, Album: album));
+                    new DeviceContentDeleteRequest(
+                        DeviceClient: client,
+                        Album: album,
+                        DeviceRootPath: ResolveDeviceRootPath()));
             }
 
             deleteSuccess = true;
@@ -539,6 +720,13 @@ public class DeviceManagerViewModel : ViewModelBase, IDisposable
         _isDisposed = true;
         _suppressImportResultNotification = true;
 
+        var loadCts = Interlocked.Exchange(ref _loadCts, null);
+        if (loadCts != null)
+        {
+            try { loadCts.Cancel(); } catch (ObjectDisposedException) { }
+            loadCts.Dispose();
+        }
+
         var cts = Interlocked.Exchange(ref _importCts, null);
         if (cts != null)
         {
@@ -580,7 +768,57 @@ public class DeviceManagerViewModel : ViewModelBase, IDisposable
     /// <returns>逆転送結果サマリ（キャンセル・未実行時は null）</returns>
     internal async Task<TransferResultSummary?> ImportAlbumAsync(DeviceAlbum album)
     {
-        if (album == null || album.Tracks.Count == 0 || IsImporting || IsLoading)
+        if (album == null || IsImporting || IsLoading || _isPreparingImport || _isDisposed)
+        {
+            return null;
+        }
+
+        if (!album.AreTracksLoaded)
+        {
+            _isPreparingImport = true;
+            NotifyImportCommandStateChanged();
+            try
+            {
+                var albumItem = DeviceAlbums.FirstOrDefault(a => a.Model.Equals(album));
+                if (albumItem != null)
+                {
+                    await EnsureAlbumTracksLoadedAsync(albumItem);
+                }
+                else
+                {
+                    var client = DeviceStorageClientBridge.ResolveClient(_dataTransferService, _currentDevice, _customResolveMtpClient, _fileSystemService);
+                    if (client != null)
+                    {
+                        var loadCts = Volatile.Read(ref _loadCts);
+                        CancellationToken loadToken = loadCts != null ? loadCts.Token : CancellationToken.None;
+                        await _dataTransferService.LoadDeviceAlbumTracksAsync(client, album, _pcAlbums, loadToken);
+                    }
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                return null;
+            }
+            catch (Exception ex)
+            {
+                Logger.Warn(ex, "逆転送前のオンデマンド楽曲読み込みに失敗しました: {0}", album.Title);
+                if (!_isDisposed)
+                {
+                    _dialogService.ShowError(
+                        $"アルバム '{album.Title}' の楽曲読み込みに失敗しました: {ex.Message}",
+                        "読み込みエラー");
+                }
+
+                return null;
+            }
+            finally
+            {
+                _isPreparingImport = false;
+                NotifyImportCommandStateChanged();
+            }
+        }
+
+        if (_isDisposed || album.Tracks.Count == 0)
         {
             return null;
         }
@@ -596,7 +834,7 @@ public class DeviceManagerViewModel : ViewModelBase, IDisposable
     /// <returns>逆転送結果サマリ（キャンセル・未実行時は null）</returns>
     internal async Task<TransferResultSummary?> ImportTrackAsync(DeviceTrack track)
     {
-        if (track == null || IsImporting || IsLoading)
+        if (track == null || IsImporting || IsLoading || _isPreparingImport || _isDisposed)
         {
             return null;
         }
