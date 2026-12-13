@@ -812,6 +812,274 @@ public sealed class AudioServicePlayTrackAsyncTests : IDisposable
         sut.Stop();
     }
 
+    /// <summary>
+    /// 再生中の Volume 変更・SetMuted・ToggleMute・ミュート中音量変更および非有限値指定時に、
+    /// _masterVolumeProvider へ対数カーブ変換後の実効ゲインが適用され、Volume ゲッターと VolumeChanged は UI 値（0.0〜1.0）契約を維持することを検証します。
+    /// </summary>
+    [Fact]
+    public async Task Volumeとミュート制御_再生中の音量変更とミュート往復時_実効ゲインへ対数カーブが適用されUI音量契約を維持する()
+    {
+        // Arrange
+        string wavPath = CreateConstantAmplitudeWavFile(amplitude: 0.5f, durationSeconds: 1.0);
+        var track = CreateTrack(wavPath, "Logarithmic Volume Track");
+        var capturingFactory = new CapturingOutputFactory();
+        using var sut = new AudioService(ImmediateUiDispatcher.Instance, CreateDefaultSettingsService(), capturingFactory);
+        sut.SetEqualizerEnabled(false);
+
+        var volumeEvents = new List<float>();
+        var mutedEvents = new List<bool>();
+        sut.VolumeChanged += v => volumeEvents.Add(v);
+        sut.MutedChanged += m => mutedEvents.Add(m);
+
+        // Act & Assert 1: 再生前に 50% を設定して再生開始すると対数ゲインが適用される
+        sut.Volume = 0.5f;
+        Assert.True(await sut.PlayTrackAsync(track));
+
+        VolumeSampleProvider masterVolumeProvider = GetMasterVolumeProvider(sut);
+        Assert.Equal(0.5f, sut.Volume);
+        Assert.Equal(VolumeCurve.ToLinearGain(0.5f), masterVolumeProvider.Volume);
+        Assert.InRange(ReadPeakAmplitude(capturingFactory.LastSourceProvider!), 0.5f * VolumeCurve.ToLinearGain(0.5f) - 0.002f, 0.5f * VolumeCurve.ToLinearGain(0.5f) + 0.002f);
+
+        // Act & Assert 2: 5% 小音量へ変更するとリニア（0.05f）より大幅に小さい対数ゲインが適用され、UI 値は 0.05f のまま維持される
+        sut.Volume = 0.05f;
+        Assert.Equal(0.05f, sut.Volume);
+        Assert.Equal(VolumeCurve.ToLinearGain(0.05f), masterVolumeProvider.Volume);
+        Assert.True(masterVolumeProvider.Volume < 0.01f);
+
+        // Act & Assert 3: 100% で厳密に 1.0f（0.0 dB）となる
+        sut.Volume = 1.0f;
+        Assert.Equal(1.0f, sut.Volume);
+        Assert.Equal(1.0f, masterVolumeProvider.Volume);
+        Assert.InRange(ReadPeakAmplitude(capturingFactory.LastSourceProvider!), 0.495f, 0.505f);
+
+        // Act & Assert 4: SetMuted(true) で完全無音 0.0f、SetMuted(false) で直前の UI 音量と対数ゲインへ復元
+        sut.Volume = 0.1f;
+        sut.SetMuted(true);
+        Assert.True(sut.IsMuted);
+        Assert.Equal(0.0f, sut.Volume);
+        Assert.Equal(0.0f, masterVolumeProvider.Volume);
+        Assert.Equal(0.0f, ReadPeakAmplitude(capturingFactory.LastSourceProvider!));
+
+        sut.SetMuted(false);
+        Assert.False(sut.IsMuted);
+        Assert.Equal(0.1f, sut.Volume);
+        Assert.Equal(VolumeCurve.ToLinearGain(0.1f), masterVolumeProvider.Volume);
+
+        // Act & Assert 5: ToggleMute() 往復でもミュート時 0.0f・解除時に対数ゲインへ復元
+        Assert.True(sut.ToggleMute());
+        Assert.Equal(0.0f, sut.Volume);
+        Assert.Equal(0.0f, masterVolumeProvider.Volume);
+
+        Assert.False(sut.ToggleMute());
+        Assert.Equal(0.1f, sut.Volume);
+        Assert.Equal(VolumeCurve.ToLinearGain(0.1f), masterVolumeProvider.Volume);
+
+        // Act & Assert 6: ミュート中に正の音量を設定すると自動解除され対数ゲインが反映される
+        sut.SetMuted(true);
+        sut.Volume = 0.25f;
+        Assert.False(sut.IsMuted);
+        Assert.Equal(0.25f, sut.Volume);
+        Assert.Equal(VolumeCurve.ToLinearGain(0.25f), masterVolumeProvider.Volume);
+
+        // Act & Assert 7: 0% および NaN は安全に 0.0f へクランプされる
+        sut.Volume = 0.0f;
+        Assert.Equal(0.0f, sut.Volume);
+        Assert.Equal(0.0f, masterVolumeProvider.Volume);
+
+        sut.Volume = float.NaN;
+        Assert.Equal(0.0f, sut.Volume);
+        Assert.Equal(0.0f, masterVolumeProvider.Volume);
+
+        // VolumeChanged イベントには UI 値（0.0〜1.0）が順序通り通知されている
+        Assert.Equal([0.5f, 0.05f, 1.0f, 0.1f, 0.0f, 0.1f, 0.0f, 0.1f, 0.0f, 0.25f, 0.0f, 0.0f], volumeEvents);
+        Assert.Equal([true, false, true, false, true, false], mutedEvents);
+
+        sut.Stop();
+    }
+
+    /// <summary>
+    /// PlayTrackAsync の準備中に Volume を中間値へ変更した場合、確定後の新しい VolumeSampleProvider へ対数カーブ変換後の実効ゲインが反映されることを検証します。
+    /// </summary>
+    [Fact]
+    public async Task PlayTrackAsync_準備中にVolumeを中間値へ変更時_新プロバイダへ対数カーブ実効ゲインが反映される()
+    {
+        // Arrange
+        string wavPath = CreateSilentWavFile(durationSeconds: 1.0);
+        var track = CreateTrack(wavPath, "Track Volume Mid");
+        var capturingFactory = new CapturingOutputFactory();
+
+        AudioService? sut = null;
+        var settingsService = new Mock<ISettingsService>();
+        settingsService
+            .Setup(s => s.LoadSettingsAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() =>
+            {
+                sut!.Volume = 0.2f;
+                return new AppSettings();
+            });
+
+        sut = new AudioService(ImmediateUiDispatcher.Instance, settingsService.Object, capturingFactory);
+        using (sut)
+        {
+            sut.Volume = 0.8f;
+
+            // Act
+            bool started = await sut.PlayTrackAsync(track);
+
+            // Assert
+            Assert.True(started);
+            Assert.Equal(0.2f, sut.Volume);
+            VolumeSampleProvider masterVolumeProvider = GetMasterVolumeProvider(sut);
+            Assert.Equal(VolumeCurve.ToLinearGain(0.2f), masterVolumeProvider.Volume);
+        }
+    }
+
+    /// <summary>
+    /// 非トランザクション再生経路（PlayTrack / PlayTrackCoreAsync）でも、確定後の VolumeSampleProvider へ対数カーブ変換後の実効ゲインが反映されることを検証します。
+    /// </summary>
+    [Fact]
+    public async Task PlayTrack_中間音量設定で再生開始時_新プロバイダへ対数カーブ実効ゲインが反映される()
+    {
+        // Arrange
+        string wavPath = CreateSilentWavFile(durationSeconds: 1.0);
+        var track = CreateTrack(wavPath, "PlayTrack Core Volume");
+        var capturingFactory = new CapturingOutputFactory();
+        using var sut = new AudioService(ImmediateUiDispatcher.Instance, CreateDefaultSettingsService(), capturingFactory);
+        sut.Volume = 0.3f;
+
+        var playbackStarted = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        sut.PlaybackStateChanged += isPlaying =>
+        {
+            if (isPlaying)
+            {
+                playbackStarted.TrySetResult(true);
+            }
+        };
+
+        // Act
+        sut.PlayTrack(track);
+        await playbackStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        // Assert
+        Assert.True(sut.IsPlaying);
+        Assert.Equal(0.3f, sut.Volume);
+        VolumeSampleProvider masterVolumeProvider = GetMasterVolumeProvider(sut);
+        Assert.Equal(VolumeCurve.ToLinearGain(0.3f), masterVolumeProvider.Volume);
+
+        sut.Stop();
+    }
+
+    private static VolumeSampleProvider GetMasterVolumeProvider(AudioService sut)
+    {
+        FieldInfo? providerField = typeof(AudioService).GetField("_masterVolumeProvider", BindingFlags.Instance | BindingFlags.NonPublic);
+        Assert.NotNull(providerField);
+        return Assert.IsType<VolumeSampleProvider>(providerField.GetValue(sut));
+    }
+
+    private static float ReadPeakAmplitude(ISampleProvider sourceProvider)
+    {
+        float[] buffer = new float[2048];
+        int read = sourceProvider.Read(buffer, 0, buffer.Length);
+        Assert.True(read > 0);
+        float peak = 0.0f;
+        for (int i = 0; i < read; i++)
+        {
+            float abs = MathF.Abs(buffer[i]);
+            if (abs > peak)
+            {
+                peak = abs;
+            }
+        }
+
+        return peak;
+    }
+
+    private string CreateConstantAmplitudeWavFile(float amplitude, double durationSeconds = 0.5)
+    {
+        string path = Path.Combine(Path.GetTempPath(), $"AudioEffectorTone_{Guid.NewGuid():N}.wav");
+        var format = WaveFormat.CreateIeeeFloatWaveFormat(44100, 2);
+        using (var writer = new WaveFileWriter(path, format))
+        {
+            int sampleCount = (int)(format.SampleRate * format.Channels * durationSeconds);
+            float[] samples = new float[sampleCount];
+            Array.Fill(samples, amplitude);
+            writer.WriteSamples(samples, 0, samples.Length);
+        }
+
+        _tempFiles.Add(path);
+        return path;
+    }
+
+    private sealed class CapturingOutputFactory : IAudioOutputFactory
+    {
+        private readonly List<NullWavePlayer> _createdPlayers = [];
+
+        public ISampleProvider? LastSourceProvider { get; private set; }
+
+        public AudioOutputCreationResult CreateAndInitOutputDevice(ISampleProvider sourceProvider, int latencyMs)
+        {
+            return CreateAndInitOutputDevice(sourceProvider, latencyMs, AudioEffector.Domain.Enums.AudioOutputMode.WasapiShared);
+        }
+
+        public AudioOutputCreationResult CreateAndInitOutputDevice(
+            ISampleProvider sourceProvider,
+            int latencyMs,
+            AudioEffector.Domain.Enums.AudioOutputMode outputMode)
+        {
+            LastSourceProvider = sourceProvider;
+            var player = new NullWavePlayer();
+            _createdPlayers.Add(player);
+            try
+            {
+                player.Init(sourceProvider.ToWaveProvider());
+            }
+            catch
+            {
+                player.Dispose();
+                throw;
+            }
+
+            return new AudioOutputCreationResult(player, AudioOutputBackend.WasapiSharedEventSync, IsFallback: false);
+        }
+    }
+
+    private sealed class NullWavePlayer : IWavePlayer
+    {
+        public float Volume { get; set; } = 1.0f;
+
+        public NAudio.Wave.PlaybackState PlaybackState { get; private set; } = NAudio.Wave.PlaybackState.Stopped;
+
+        public WaveFormat OutputWaveFormat { get; private set; } = WaveFormat.CreateIeeeFloatWaveFormat(44100, 2);
+
+        public event EventHandler<StoppedEventArgs>? PlaybackStopped;
+
+        public void Init(IWaveProvider waveProvider)
+        {
+            OutputWaveFormat = waveProvider.WaveFormat;
+        }
+
+        public void Play()
+        {
+            PlaybackState = NAudio.Wave.PlaybackState.Playing;
+        }
+
+        public void Pause()
+        {
+            PlaybackState = NAudio.Wave.PlaybackState.Paused;
+        }
+
+        public void Stop()
+        {
+            PlaybackState = NAudio.Wave.PlaybackState.Stopped;
+            PlaybackStopped?.Invoke(this, new StoppedEventArgs());
+        }
+
+        public void Dispose()
+        {
+            PlaybackState = NAudio.Wave.PlaybackState.Stopped;
+        }
+    }
+
     private string CreateSilentWavFile(double durationSeconds = 0.5)
     {
         string path = Path.Combine(Path.GetTempPath(), $"AudioEffectorSilent_{Guid.NewGuid():N}.wav");

@@ -1219,7 +1219,7 @@ public class AudioService : IAudioService
 
                             if (activePrepared.VolumeProvider != null)
                             {
-                                activePrepared.VolumeProvider.Volume = _volume;
+                                activePrepared.VolumeProvider.Volume = GetEffectiveLinearGainLocked();
                             }
 
                             StopInternal();
@@ -1419,7 +1419,7 @@ public class AudioService : IAudioService
                             // 準備中に変更された最新の音量を切り替え確定ロック内で反映する
                             if (activePrepared.VolumeProvider != null)
                             {
-                                activePrepared.VolumeProvider.Volume = _volume;
+                                activePrepared.VolumeProvider.Volume = GetEffectiveLinearGainLocked();
                             }
 
                             // 念のため既存出力の非残留を保証してから新規デバイスを確定する（CN-PLY-INV-001）
@@ -1822,15 +1822,20 @@ public class AudioService : IAudioService
             }
 
             var preparedEqualizer = new EqualizerDsp(sourceProvider, Frequencies);
+            float initialLinearGain;
             lock (_lock)
             {
                 preparedEqualizer.SetAllGains(_equalizerBandGains);
                 preparedEqualizer.IsEnabled = _equalizerEnabled;
                 preparedEqualizer.SetPreampGain(_equalizerPreampDb);
                 preparedEqualizer.IsLimiterEnabled = _equalizerLimiterEnabled;
+                initialLinearGain = GetEffectiveLinearGainLocked();
             }
             var aggregator = new SampleAggregator(preparedEqualizer);
-            var preparedVolumeProvider = new VolumeSampleProvider(aggregator);
+            var preparedVolumeProvider = new VolumeSampleProvider(aggregator)
+            {
+                Volume = initialLinearGain
+            };
             long totalTicks = preparedAudioFile.TotalTime.Ticks;
             var preparedPositionTracker = new PositionTrackingSampleProvider(preparedVolumeProvider, totalTicks);
 
@@ -3105,7 +3110,7 @@ public class AudioService : IAudioService
             bool? mutedChangedTo = null;
             lock (_lock)
             {
-                float clamped = Math.Min(1.0f, Math.Max(0.0f, value));
+                float clamped = float.IsNaN(value) ? 0.0f : Math.Clamp(value, 0.0f, 1.0f);
                 _volume = clamped;
                 if (clamped > 0.0f)
                 {
@@ -3118,7 +3123,7 @@ public class AudioService : IAudioService
                 }
                 if (_masterVolumeProvider != null)
                 {
-                    _masterVolumeProvider.Volume = _volume;
+                    _masterVolumeProvider.Volume = GetEffectiveLinearGainLocked();
                 }
                 newVol = _volume;
             }
@@ -3183,7 +3188,7 @@ public class AudioService : IAudioService
 
             if (_masterVolumeProvider != null)
             {
-                _masterVolumeProvider.Volume = _volume;
+                _masterVolumeProvider.Volume = GetEffectiveLinearGainLocked();
             }
 
             changedVolume = _volume;
@@ -3234,7 +3239,7 @@ public class AudioService : IAudioService
 
             if (_masterVolumeProvider != null)
             {
-                _masterVolumeProvider.Volume = _volume;
+                _masterVolumeProvider.Volume = GetEffectiveLinearGainLocked();
             }
 
             changedVolume = _volume;
@@ -3247,6 +3252,11 @@ public class AudioService : IAudioService
 
         MutedChanged?.Invoke(targetMuted);
         return targetMuted;
+    }
+
+    private float GetEffectiveLinearGainLocked()
+    {
+        return _isMuted ? 0.0f : VolumeCurve.ToLinearGain(_volume);
     }
 
     /// <summary>
