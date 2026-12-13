@@ -1014,6 +1014,37 @@ public sealed class DataTransferApplicationServiceTests
             Assert.Equal(DeviceTransferErrorMessageResolver.MTP_DISCONNECTED_MESSAGE, failedItem.ErrorReason);
             Assert.DoesNotContain("WPD_E_DEVICE_NOT_CONNECTED", failedItem.ErrorReason);
             mockLogger.Verify(l => l.Error(It.IsAny<string>(), comEx), Times.Once);
+
+            // Arrange (通常転送 PC -> MTP で COMException 発生)
+            string localTrackPath = Path.Combine(tempRoot, "02_Upload.mp3");
+            File.WriteAllText(localTrackPath, "audio-bytes");
+            var localTrack = new Track
+            {
+                Title = "Upload Track",
+                Artist = "Artist",
+                Album = "Album",
+                FilePath = localTrackPath,
+            };
+
+            mockClient.Setup(c => c.DirectoryExists(It.IsAny<string>())).Returns(true);
+            mockClient.Setup(c => c.FileExists(It.IsAny<string>())).Returns(false);
+            mockClient.Setup(c => c.UploadFileAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+                .ThrowsAsync(comEx);
+
+            // Act (通常転送)
+            var transferSummary = await sut.TransferTracksAsync(
+                new DeviceTransferRequest([localTrack], @"\Music", TargetDevice: mockClient.Object));
+
+            // Assert (通常転送)
+            Assert.True(transferSummary.WasAbortedByFatalError);
+            Assert.NotNull(transferSummary.FatalErrorMessage);
+            Assert.Contains("転送を中断しました。", transferSummary.FatalErrorMessage);
+            Assert.DoesNotContain("WPD_E_DEVICE_NOT_CONNECTED", transferSummary.FatalErrorMessage);
+
+            var transferFailedItem = Assert.Single(transferSummary.FailedItems);
+            Assert.Equal(DeviceTransferErrorMessageResolver.MTP_DISCONNECTED_MESSAGE, transferFailedItem.ErrorReason);
+            Assert.DoesNotContain("WPD_E_DEVICE_NOT_CONNECTED", transferFailedItem.ErrorReason);
+            mockLogger.Verify(l => l.Error(It.IsAny<string>(), comEx), Times.Exactly(2));
         }
         finally
         {

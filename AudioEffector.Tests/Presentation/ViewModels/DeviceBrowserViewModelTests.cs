@@ -4826,5 +4826,30 @@ public sealed class DeviceBrowserViewModelTests
         Assert.Contains("デバイスへの接続に失敗しました。", connectError.Message);
         Assert.Contains("USB ケーブル", connectError.Message);
         Assert.DoesNotContain("WPD_E_DEVICE_NOT_CONNECTED", connectError.Message);
+
+        // Arrange (フォルダ読み込み失敗)
+        notifications.Clear();
+        var loadFailMtp = new FakeMtpDeviceClient
+        {
+            OnGetFiles = _ => throw new UnauthorizedAccessException("Access to MTP folder denied."),
+        };
+
+        using var sutLoadFail = CreateSut(
+            albums,
+            () => albums,
+            () => { },
+            readDeviceStorageSpace: (_, _) => (false, 0L, 0L),
+            showMessage: (msg, title) => notifications.Add((msg, title)),
+            resolveMtpClient: _ => loadFailMtp);
+
+        // Act (フォルダ読み込み失敗)
+        sutLoadFail.SelectedDevice = mtpDevice;
+
+        // Assert (フォルダ読み込み失敗)
+        var loadError = Assert.Single(notifications);
+        Assert.Equal("読み込みエラー", loadError.Title);
+        Assert.Contains("フォルダの読み込みに失敗しました。", loadError.Message);
+        Assert.Contains("アクセスが拒否されました", loadError.Message);
+        Assert.DoesNotContain("Access to MTP folder denied.", loadError.Message);
     }
 }
