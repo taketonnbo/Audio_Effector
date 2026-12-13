@@ -1,0 +1,90 @@
+name: Security - NuGet Vulnerability Check
+
+on:
+  pull_request:
+    branches:
+      - develop
+      - main
+  push:
+    branches:
+      - develop
+      - main
+  schedule:
+    # 毎週月曜 08:00 JST (UTC 日曜 23:00) に定期実行
+    - cron: '0 23 * * 0'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: security-nuget-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  nuget-vulnerability-check:
+    name: NuGet Vulnerability Check
+    runs-on: windows-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: powershell
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+      DOTNET_NOLOGO: '1'
+      PYTHONUTF8: '1'
+      PYTHONIOENCODING: 'utf-8'
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.x'
+
+      - name: Restore NuGet packages
+        run: |
+          $ErrorActionPreference = 'Continue'
+          dotnet restore AudioEffector.sln --nologo
+          if ($LASTEXITCODE -ne 0) {
+            Write-Error "dotnet restore AudioEffector.sln に失敗しました (ExitCode: $LASTEXITCODE)"
+            exit $LASTEXITCODE
+          }
+
+      - name: Check vulnerable NuGet packages (text and JSON)
+        run: |
+          $ErrorActionPreference = 'Continue'
+
+          Write-Host "=== NuGet 脆弱性チェック（人間可読出力）==="
+          dotnet list AudioEffector.sln package --vulnerable --include-transitive
+          if ($LASTEXITCODE -ne 0) {
+            Write-Error "dotnet list package (テキスト出力) の実行に失敗しました (ExitCode: $LASTEXITCODE)"
+            exit $LASTEXITCODE
+          }
+
+          $reportPath = Join-Path $env:RUNNER_TEMP "nuget-vulnerabilities.json"
+          $jsonLines = dotnet list AudioEffector.sln package --vulnerable --include-transitive --format json
+          if ($LASTEXITCODE -ne 0) {
+            Write-Error "dotnet list package (--format json) の実行に失敗しました (ExitCode: $LASTEXITCODE)"
+            exit $LASTEXITCODE
+          }
+
+          $jsonText = ($jsonLines -join [Environment]::NewLine)
+          [System.IO.File]::WriteAllText($reportPath, $jsonText, [System.Text.UTF8Encoding]::new($false))
+
+      - name: Publish Step Summary and warning annotations
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $reportPath = Join-Path $env:RUNNER_TEMP "nuget-vulnerabilities.json"
+          python tools/format_nuget_vulnerability_report.py --input $reportPath --summary-file $env:GITHUB_STEP_SUMMARY --annotations
+          if ($LASTEXITCODE -ne 0) {
+            Write-Error "脆弱性レポートの解析または Summary 出力に失敗しました (ExitCode: $LASTEXITCODE)"
+            exit $LASTEXITCODE
+          }
