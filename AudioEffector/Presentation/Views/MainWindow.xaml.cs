@@ -113,6 +113,12 @@ public partial class MainWindow : Window
             this.WindowState = WindowState.Minimized;
         }
 
+        EnsureViewModelSubscriptions();
+        UpdateShortcuts(_uiSettingsService.LoadSettings());
+    }
+
+    private void EnsureViewModelSubscriptions()
+    {
         if (this.DataContext is MainViewModel vm && _subscribedViewModel != vm)
         {
             DetachSettingsUpdatedHandler();
@@ -122,7 +128,6 @@ public partial class MainWindow : Window
             _subscribedViewModel.SwitchToMiniPlayerRequested += OnSwitchToMiniPlayerRequested;
             _subscribedViewModel.ExitApplicationRequested += OnExitApplicationRequested;
         }
-        UpdateShortcuts(_uiSettingsService.LoadSettings());
     }
 
     private void DetachSettingsUpdatedHandler()
@@ -592,7 +597,8 @@ public partial class MainWindow : Window
     {
         base.OnSourceInitialized(e);
 
-        _hwndSource = HwndSource.FromVisual(this) as HwndSource;
+        _hwndSource = HwndSource.FromVisual(this) as HwndSource
+            ?? HwndSource.FromHwnd(new WindowInteropHelper(this).Handle);
         _hwndSource?.AddHook(WndProc);
 
         if (_hwndSource != null && _globalHotkeyManager != null)
@@ -728,6 +734,18 @@ public partial class MainWindow : Window
     }
 
     /// <summary>
+    /// 指定されたウィンドウを非表示（<see cref="Visibility.Hidden"/>）のまま HWND を確定し、<c>SourceInitialized</c> を発火させます
+    /// </summary>
+    /// <param name="window">HWND を確定する対象ウィンドウ</param>
+    /// <returns>確定した Win32 ウィンドウハンドル</returns>
+    internal static IntPtr EnsureHiddenWindowHandle(Window window)
+    {
+        ArgumentNullException.ThrowIfNull(window);
+        window.Visibility = Visibility.Hidden;
+        return new WindowInteropHelper(window).EnsureHandle();
+    }
+
+    /// <summary>
     /// メインウィンドウを通常表示せず非表示のまま初期化し、直ちにミニプレイヤー状態で起動します
     /// </summary>
     public void StartInMiniPlayerMode()
@@ -738,7 +756,8 @@ public partial class MainWindow : Window
         }
 
         _suppressStartMinimized = true;
-        this.Visibility = Visibility.Hidden;
+        EnsureViewModelSubscriptions();
+        EnsureHiddenWindowHandle(this);
         ShowMiniPlayer();
     }
 
