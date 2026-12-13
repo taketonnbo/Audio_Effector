@@ -209,24 +209,25 @@ public partial class MainWindow : Window
                 e.Handled = true;
                 return;
             }
+        }
 
-            if (resolvedKey == Key.F5 && HandleWorkspaceRefreshKeyInput(
+        if (!_isClosed)
+        {
+            Key resolvedKey = ShortcutKeyHelper.ResolveKey(e);
+            if (HandleShortcutOrWorkspaceRefreshKeyInput(
+                    _shortcutHandler,
                     resolvedKey,
                     Keyboard.Modifiers,
-                    vm,
+                    DataContext as MainViewModel,
+                    DataContext as IShortcutCommandTarget,
                     Keyboard.FocusedElement,
                     isRepeat: e.IsRepeat,
                     isImeProcessed: e.Key == Key.ImeProcessed,
-                    hasBlockingOverlayOrDialog: HasBlockingOverlayOrDialog()))
+                    hasBlockingOverlayOrDialog: resolvedKey == Key.F5 && HasBlockingOverlayOrDialog()))
             {
                 e.Handled = true;
                 return;
             }
-        }
-
-        if (!_isClosed && _shortcutHandler.HandlePreviewKeyDown(e, DataContext as IShortcutCommandTarget, Keyboard.FocusedElement))
-        {
-            return;
         }
 
         base.OnPreviewKeyDown(e);
@@ -399,6 +400,47 @@ public partial class MainWindow : Window
         }
 
         return true;
+    }
+
+    /// <summary>
+    /// カスタムショートカット優先・未割り当て時の <c>F5</c> 手動画面リフレッシュ評価順を統合判定します
+    /// </summary>
+    /// <param name="shortcutHandler">カスタムショートカットハンドラ</param>
+    /// <param name="key">解決済みキー</param>
+    /// <param name="modifiers">修飾キー</param>
+    /// <param name="viewModel">メインViewModel</param>
+    /// <param name="shortcutTarget">カスタムショートカットのコマンド実行先</param>
+    /// <param name="focusedElement">現在キーボードフォーカスを持つ要素</param>
+    /// <param name="isRepeat">キーリピートかどうか</param>
+    /// <param name="isImeProcessed">IME 変換処理中かどうか</param>
+    /// <param name="hasBlockingOverlayOrDialog">ブロッキングオーバーレイ／ダイアログ表示中かどうか</param>
+    /// <returns>カスタムショートカットまたは画面リフレッシュにより消費された場合は <c>true</c></returns>
+    internal static bool HandleShortcutOrWorkspaceRefreshKeyInput(
+        WindowShortcutHandler shortcutHandler,
+        Key key,
+        ModifierKeys modifiers,
+        MainViewModel? viewModel,
+        IShortcutCommandTarget? shortcutTarget,
+        IInputElement? focusedElement,
+        bool isRepeat = false,
+        bool isImeProcessed = false,
+        bool hasBlockingOverlayOrDialog = false)
+    {
+        ArgumentNullException.ThrowIfNull(shortcutHandler);
+
+        if (shortcutHandler.HandleKeyInput(key, modifiers, isRepeat, shortcutTarget ?? viewModel, focusedElement))
+        {
+            return true;
+        }
+
+        return HandleWorkspaceRefreshKeyInput(
+            key,
+            modifiers,
+            viewModel,
+            focusedElement,
+            isRepeat: isRepeat,
+            isImeProcessed: isImeProcessed,
+            hasBlockingOverlayOrDialog: hasBlockingOverlayOrDialog);
     }
 
     /// <summary>
