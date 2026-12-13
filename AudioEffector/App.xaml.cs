@@ -176,6 +176,13 @@ public partial class App : System.Windows.Application
                 {
                     _ = SyncEqualizerPresetsFromIpcAsync(vm);
                 }
+            },
+            onSmartTagsSynced: () =>
+            {
+                if (mainWindow.DataContext is AudioEffector.Presentation.ViewModels.MainViewModel vm)
+                {
+                    SyncSmartTagsFromIpc(vm);
+                }
             });
         _ipcServer = new AppIpcServer(ipcCommandHandler);
         _ipcServer.Start();
@@ -266,6 +273,18 @@ public partial class App : System.Windows.Application
         catch (Exception ex)
         {
             Logger.Warn(ex, "MCP IPC 通知によるイコライザープリセット一覧の自動同期に失敗しました。");
+        }
+    }
+
+    private static void SyncSmartTagsFromIpc(AudioEffector.Presentation.ViewModels.MainViewModel vm)
+    {
+        try
+        {
+            vm.SmartTags?.SyncFromRepository();
+        }
+        catch (Exception ex)
+        {
+            Logger.Warn(ex, "MCP IPC 通知によるスマートタグ画面の自動同期に失敗しました。");
         }
     }
 
