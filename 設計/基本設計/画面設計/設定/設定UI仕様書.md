@@ -55,7 +55,7 @@
   - `PanelBackgroundBrush`（背景プレビュー枠下地）、`ControlBackgroundBrush` / `ControlBackgroundHighlightBrush` / `BorderBrush`（入力欄・オフセット表示枠・区切り線・警告枠）
   - `NeonCyanBrush`（全体見出し・選択中カテゴリ文字・シャッフル現在値・LRC デフォルトオフセット値・`DataMigrationDialog` 見出しおよび警告枠）
   - `TextForegroundBrush`（カテゴリ／節見出し・設定ラベル・チェックボックス）、`SecondaryTextForegroundBrush`（項目サブタイトル・補足注記）、`MutedTextForegroundBrush`（出力モード注意事項）
-- **共通コントロールスタイル**: `StandardListBoxItemStyle`（左カテゴリ一覧）, `NeonComboBoxStyle`（全 13 箇所のコンボボックス）, `StandardTextBoxStyle`（カスタム画像パス・データ保存先パス・ログ保存先パスの読み取り専用表示）, `SecondaryButtonStyle`（参照・リセット・クリア・フォルダを開く・オフセット微調整・閉じる・移行補助ボタン）, `PrimaryButtonStyle`（`DataMigrationDialog` 既定ボタン）, `DestructiveButtonStyle`（`ResetListeningStatsButton`）。
+- **共通コントロールスタイル**: `StandardListBoxItemStyle`（左カテゴリ一覧）, `NeonComboBoxStyle`（全 14 箇所のコンボボックス）, `StandardTextBoxStyle`（カスタム画像パス・データ保存先パス・ログ保存先パスの読み取り専用表示）, `SecondaryButtonStyle`（再検出・参照・リセット・クリア・フォルダを開く・オフセット微調整・閉じる・移行補助ボタン）, `PrimaryButtonStyle`（`DataMigrationDialog` 既定ボタン）, `DestructiveButtonStyle`（`ResetListeningStatsButton`）。
 
 ## 5. 構成要素と状態表現
 
@@ -63,7 +63,7 @@
 | :--- | :--- |
 | **一般** | `UI テーマ`（`200px`）、起動設定（自動起動・最小化開始・`MCP 起動時の既定起動モード` `250px`＋補足文）、ミニプレイヤー設定（最前面挙動 `250px`・最小化時非表示・デザイン `250px`・アルバムアート回転〔`IsSquareMiniPlayerDesignSelected` 時のみ有効〕）、ライブラリ表示設定（アルバム一覧アートサイズ `250px`）。 |
 | **外観・背景** | 設定対象タブ `ComboBox`（`250px`）＋`共通設定に戻す` ボタン＋適用状態テキスト、背景の種類 `ComboBox`（`250px`）、カスタム画像パス表示＋`参照...`＋`クリア`（`IsCustomImageBackgroundSelected` 連動）、不透明度スライダー（`0%〜100%`）・ぼかし半径スライダー（`0〜50 px`）（`IsTabBackgroundEffectEnabled` 連動）、高さ `140px` プレビュー枠（`TabBackgroundPreviewBorder`：画像あり時は事前ブラー画像＋半透明オーバーレイ、なし時はプレースホルダー文言）。 |
-| **オーディオデバイス** | 出力モード `ComboBox`（`340px`）、サンプリングレート自動追従チェックボックス、2 列構成の手動サンプリングレート `ComboBox`（`200px`, `IsManualSampleRateEnabled` 時のみ有効）＆バッファサイズ `ComboBox`（`200px`）、DSD 出力方式 `ComboBox`（`360px`）、注意事項テキスト（`OutputModeNoticeTextBlock` / `OutputModeNoticeText`：DoP 選択時はビットパーフェクト維持のためアプリ側音量調整・ミュート・スペクトラムアナライザー OFF・EQ・ノーマライズがバイパスされ、音量は DAC・出力機器側で調整する旨を案内）。 |
+| **オーディオデバイス** | 出力デバイス `ComboBox`（`340px`, `OutputDeviceComboBox`：先頭に「システム既定（Windows の設定に従う）」を配置し、続けてアクティブ出力デバイス一覧を表示。保存済みデバイスが未接続時は `<デバイス名>（未接続）` を選択状態で表示）＋`再検出` ボタン（`RefreshOutputDevicesButton`）＋未接続時自動フォールバック案内テキスト（`OutputDeviceFallbackNoticeTextBlock`）、出力モード `ComboBox`（`340px`）、サンプリングレート自動追従チェックボックス、2 列構成の手動サンプリングレート `ComboBox`（`200px`, `IsManualSampleRateEnabled` 時のみ有効）＆バッファサイズ `ComboBox`（`200px`）、DSD 出力方式 `ComboBox`（`360px`）、注意事項テキスト（`OutputModeNoticeTextBlock` / `OutputModeNoticeText`：DoP 選択時はビットパーフェクト維持のためアプリ側音量調整・ミュート・スペクトラムアナライザー OFF・EQ・ノーマライズがバイパスされ、音量は DAC・出力機器側で調整する旨を案内）。 |
 | **エフェクト・再生** | マスター音量スライダー（`0%〜100%`）、ピーク・ノーマライズ、次アルバム自動移行、シャッフル再生設定（`既定値に戻す` ボタン・シャッフル方式 `ComboBox`＋説明・両方向スライダー 4 本〔アーティスト／アルバム／年代／再生回数バランス：`-1.0`〜`+1.0`, `0.1` 刻み〕と現在値表示）、歌詞作成（LRC 自動生成）デフォルトオフセット表示枠（`Consolas`）＋微調整ボタン 4 種（`-0.5s` / `-0.1s` / `+0.1s` / `+0.5s`）＋`リセット (0.0s)`。 |
 | **ショートカット** | `ShortcutInputBox` 7 項目（再生 / 一時停止、停止、次の曲へ、前の曲へ、ミュート切り替え、音量を上げる、音量を下げる）。 |
 | **データ管理・その他** | データ保存先フォルダ（パス＋`参照...`＋`リセット`）、ログ出力レベル `ComboBox`（`200px`）・ログ保存先フォルダ（パス＋`参照...`＋`リセット`＋`フォルダを開く`）、再スキャン時メタデータ再読込チェックボックス、`再生履歴・リスニング統計をすべてリセット`（`DestructiveButtonStyle`）、機器転送設定（MP4→M4A 変換・FLAC→MP3 変換・`.lrc` 種別別同梱転送チェックボックス 3 種）。 |
@@ -73,6 +73,7 @@
 - **操作トリガーと即時反映**:
   - 左カテゴリ選択（`CategoryListBox_SelectionChanged`）で右詳細パネルを切り替え、スクロール位置を先頭へ戻す。
   - 各コンボボックス・チェックボックス・スライダー・ボタン操作は即時反映・保存される（背景スライダーおよびシャッフルスライダーはデバウンス保存＋ダイアログ終了時フラッシュで反映）。
+  - 出力デバイス選択変更時は `AppSettings.Playback.OutputDeviceId` / `OutputDeviceName` を即時保存し、`IAudioService.UpdateOutputDevice(...)` へ反映する（再生中／一時停止中の場合は現在の再生位置と再生状態を維持したまま出力デバイスを再初期化する）。`再検出` ボタン（`RefreshOutputDevicesCommand`）押下で接続中デバイス一覧を再取得する。
   - データ保存先変更時、既存データがある場合は `DataMigrationDialog` を表示し（変更先にも既存データがある場合は `DestinationOverwriteWarningBorder` を表示して安全側選択肢を案内）、切替完了後に各画面を再読込＋成功トースト通知を行う。
   - `再生履歴・リスニング統計をすべてリセット` クリック時は破壊的操作確認ダイアログ（安全側既定）を経て初期化し、統計関連画面を空状態へ即時同期＋成功トースト通知を行う。
   - `閉じる` ボタンクリックでダイアログを終了し、変更されたショートカットや設定をメインウィンドウ・ミニプレイヤーへ反映する。
