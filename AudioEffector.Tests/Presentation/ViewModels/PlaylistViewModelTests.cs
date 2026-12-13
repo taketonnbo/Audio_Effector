@@ -1505,4 +1505,47 @@ public sealed class PlaylistViewModelTests
         Assert.Empty(sut.PlaylistTracks);
         Assert.Empty(sut.DisplayPlaylistTracks);
     }
+
+    /// <summary>
+    /// プレイリスト読み込みおよび保存時に生の英語例外メッセージが発生しても、LastErrorMessage に生英語が露出せず日本語メッセージが設定されることを検証します。
+    /// </summary>
+    [Fact]
+    public async Task PersistenceFailure_英語生例外発生時_LastErrorMessageに生英語を露出せず日本語メッセージを設定すること()
+    {
+        // Arrange
+        _playlistRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new IOException("The process cannot access the file 'playlists.json'.", unchecked((int)0x80070020)));
+
+        using var sut = new PlaylistViewModel(
+            _playlistAppService,
+            _libraryAppService,
+            _audioServiceMock.Object,
+            _eventBus);
+
+        // Act
+        await sut.ReloadPlaylistsFromRepositoryAsync();
+
+        // Assert
+        Assert.True(sut.HasLoadError);
+        Assert.NotNull(sut.LastErrorMessage);
+        Assert.Contains("プレイリストの読み込みに失敗しました。", sut.LastErrorMessage);
+        Assert.Contains("別のアプリケーションまたはプロセスで使用中", sut.LastErrorMessage);
+        Assert.DoesNotContain("The process cannot access", sut.LastErrorMessage);
+
+        // Arrange (保存失敗)
+        _playlistRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync([]);
+        _playlistRepoMock.Setup(r => r.SaveAsync(It.IsAny<UserPlaylist>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new UnauthorizedAccessException("Access to the path 'C:\\data\\playlists.json' is denied."));
+
+        // Act
+        var created = sut.CreatePlaylistWithTracks("テスト", [new Track { FilePath = @"C:\Music\a.mp3", Title = "A" }]);
+
+        // Assert
+        Assert.Null(created);
+        Assert.NotNull(sut.LastErrorMessage);
+        Assert.Contains("プレイリストの保存に失敗しました。", sut.LastErrorMessage);
+        Assert.Contains("アクセス権限", sut.LastErrorMessage);
+        Assert.DoesNotContain("Access to the path", sut.LastErrorMessage);
+    }
 }

@@ -425,6 +425,38 @@ public sealed class DataDirectoryMigrationServiceTests : IDisposable
         Assert.False(nullTarget);
     }
 
+    /// <summary>
+    /// データファイル移行時に英語生メッセージを持つ例外が発生しても、ErrorMessage に生英語が露出せず日本語メッセージが返されることを検証します。
+    /// </summary>
+    [Fact]
+    public async Task ChangeDataDirectoryAsync_移行時UnauthorizedAccessException発生時_生英語を露出せず日本語メッセージを返すこと()
+    {
+        // Arrange
+        string sourceDir = Path.Combine(_tempRoot, "SourceDenied");
+        string targetDir = Path.Combine(_tempRoot, "TargetDenied");
+        Directory.CreateDirectory(sourceDir);
+        File.WriteAllText(Path.Combine(sourceDir, "playlists.json"), "[]");
+
+        var provider = new DataDirectoryProvider(sourceDir);
+        var settingsMock = new Mock<ISettingsService>();
+        var lockMock = new Mock<IJsonFileLockHelper>();
+        lockMock.Setup(l => l.AcquireLockAsync(It.IsAny<string>(), It.IsAny<TimeSpan?>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new UnauthorizedAccessException("Access to the path 'C:\\secret\\playlists.json' is denied."));
+
+        var sut = new DataDirectoryMigrationService(provider, settingsMock.Object, lockMock.Object);
+
+        // Act
+        var result = await sut.ChangeDataDirectoryAsync(targetDir, DataMigrationMode.Copy);
+
+        // Assert
+        Assert.False(result.Succeeded);
+        Assert.NotNull(result.ErrorMessage);
+        Assert.Contains("データファイルの移行に失敗しました。", result.ErrorMessage);
+        Assert.Contains("アクセス権限", result.ErrorMessage);
+        Assert.DoesNotContain("Access to the path", result.ErrorMessage);
+        Assert.DoesNotContain("C:\\secret", result.ErrorMessage);
+    }
+
     public void Dispose()
     {
         if (Directory.Exists(_tempRoot))
