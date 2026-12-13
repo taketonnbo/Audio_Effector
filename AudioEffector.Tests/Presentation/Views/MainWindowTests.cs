@@ -1860,6 +1860,78 @@ public sealed class MainWindowTests
         });
     }
 
+    /// <summary>
+    /// MainWindow.xaml の右側再生リストが UI 仮想化 4 属性付き ListBox（PlaybackListBox）で構成され、
+    /// AlternationCount="999" 依存が撤去され、残り総曲数（TotalPlaybackListCount）および表示行モデルの連番へバインドされていることを検証します。
+    /// </summary>
+    [Fact]
+    public void MainWindowXaml_右側再生リスト定義_仮想化ListBox構成でAlternationCount非依存かつ残り総曲数へバインドされていること()
+    {
+        // Arrange
+        string? repoRoot = FindRepositoryRoot(AppContext.BaseDirectory);
+        Assert.NotNull(repoRoot);
+        string mainWindowXamlPath = Path.Combine(repoRoot!, "AudioEffector", "Presentation", "Views", "MainWindow.xaml");
+        var sut = XDocument.Load(mainWindowXamlPath);
+        XNamespace wpfn = "http://schemas.microsoft.com/winfx/2006/xaml/presentation";
+        XNamespace xNs = "http://schemas.microsoft.com/winfx/2006/xaml";
+
+        // Act
+        var playbackListBox = Enumerable.Single(
+            sut.Descendants(wpfn + "ListBox"),
+            el => string.Equals((string?)el.Attribute(xNs + "Name"), "PlaybackListBox", StringComparison.Ordinal));
+        var legacyItemsControls = Enumerable.ToList(
+            Enumerable.Where(
+                sut.Descendants(wpfn + "ItemsControl"),
+                el => string.Equals((string?)el.Attribute("ItemsSource"), "{Binding PlaybackListTrackItems}", StringComparison.Ordinal)));
+        var totalCountTextBlock = Enumerable.Single(
+            sut.Descendants(wpfn + "TextBlock"),
+            el => string.Equals((string?)el.Attribute("Text"), "{Binding TotalPlaybackListCount, StringFormat='{}{0} Tracks'}", StringComparison.Ordinal));
+
+        // Assert
+        Assert.Empty(legacyItemsControls);
+        Assert.Equal("{Binding PlaybackListTrackItems}", (string?)playbackListBox.Attribute("ItemsSource"));
+        Assert.Equal("True", (string?)playbackListBox.Attribute("VirtualizingPanel.IsVirtualizing"));
+        Assert.Equal("Recycling", (string?)playbackListBox.Attribute("VirtualizingPanel.VirtualizationMode"));
+        Assert.Equal("Pixel", (string?)playbackListBox.Attribute("VirtualizingPanel.ScrollUnit"));
+        Assert.Equal("True", (string?)playbackListBox.Attribute("ScrollViewer.CanContentScroll"));
+        Assert.Null(playbackListBox.Attribute("AlternationCount"));
+        Assert.NotNull(totalCountTextBlock);
+        Assert.Contains(
+            playbackListBox.Descendants(wpfn + "TextBlock"),
+            tb => string.Equals((string?)tb.Attribute("Text"), "{Binding PlaybackListNumber, StringFormat='{}{0:00}.'}", StringComparison.Ordinal));
+        Assert.Contains(
+            playbackListBox.Descendants(wpfn + "DataTrigger"),
+            dt => string.Equals((string?)dt.Attribute("Binding"), "{Binding IsPlaybackListOddRow}", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// PlayQueueSidePanel.xaml および MiniPlayerWindow.xaml の曲数ヘッダー表示が、
+    /// コレクション上限件数ではなく残り総曲数プロパティ（TotalPlayQueueCount / RemainingAlbumQueueCount）へバインドされていることを検証します。
+    /// </summary>
+    [Fact]
+    public void PlayQueueSidePanelAndMiniPlayerXaml_曲数ヘッダー定義_残り総曲数プロパティへバインドされていること()
+    {
+        // Arrange
+        string? repoRoot = FindRepositoryRoot(AppContext.BaseDirectory);
+        Assert.NotNull(repoRoot);
+        string sidePanelPath = Path.Combine(repoRoot!, "AudioEffector", "Presentation", "Views", "PlayQueueSidePanel.xaml");
+        string miniPlayerPath = Path.Combine(repoRoot!, "AudioEffector", "Presentation", "Views", "MiniPlayerWindow.xaml");
+        var sidePanelDoc = XDocument.Load(sidePanelPath);
+        var miniPlayerDoc = XDocument.Load(miniPlayerPath);
+        XNamespace wpfn = "http://schemas.microsoft.com/winfx/2006/xaml/presentation";
+
+        // Act & Assert
+        Assert.Contains(
+            sidePanelDoc.Descendants(wpfn + "TextBlock"),
+            tb => string.Equals((string?)tb.Attribute("Text"), "{Binding TotalPlayQueueCount, StringFormat=' ({0})'}", StringComparison.Ordinal));
+        Assert.Contains(
+            sidePanelDoc.Descendants(wpfn + "TextBlock"),
+            tb => string.Equals((string?)tb.Attribute("Text"), "{Binding RemainingAlbumQueueCount, StringFormat='{}残り {0} 曲'}", StringComparison.Ordinal));
+        Assert.Contains(
+            miniPlayerDoc.Descendants(wpfn + "TextBlock"),
+            tb => string.Equals((string?)tb.Attribute("Text"), "{Binding TotalPlayQueueCount, StringFormat=' ({0})'}", StringComparison.Ordinal));
+    }
+
     private static string? FindRepositoryRoot(string startDir)
     {
         var dir = new DirectoryInfo(startDir);
