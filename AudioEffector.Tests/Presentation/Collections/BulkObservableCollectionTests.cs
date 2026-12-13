@@ -225,4 +225,126 @@ public sealed class BulkObservableCollectionTests
         Assert.Single(actions);
         Assert.Equal(NotifyCollectionChangedAction.Reset, actions[0]);
     }
+
+    /// <summary>
+    /// SyncIncrementally で先頭1件消費＋末尾1件補充（シフトパターン）を反映した場合、
+    /// Reset ではなく Remove(0) と Add(末尾) の差分通知のみ発火することを検証します。
+    /// </summary>
+    [Fact]
+    public void SyncIncrementally_先頭1件消費かつ末尾1件補充時_ResetではなくRemoveとAddが発火すること()
+    {
+        // Arrange
+        var sut = new BulkObservableCollection<int> { 1, 2, 3, 4 };
+        var events = new List<NotifyCollectionChangedEventArgs>();
+        sut.CollectionChanged += (_, e) => events.Add(e);
+
+        // Act
+        sut.SyncIncrementally([2, 3, 4, 5]);
+
+        // Assert
+        Assert.Equal([2, 3, 4, 5], sut);
+        Assert.Equal(2, events.Count);
+        Assert.Equal(NotifyCollectionChangedAction.Remove, events[0].Action);
+        Assert.Equal(0, events[0].OldStartingIndex);
+        Assert.Equal(NotifyCollectionChangedAction.Add, events[1].Action);
+        Assert.Equal(3, events[1].NewStartingIndex);
+    }
+
+    /// <summary>
+    /// SyncIncrementally で任意位置の1件削除＋末尾1件補充を反映した場合、
+    /// Reset ではなく Remove(削除位置) と Add(末尾) の差分通知が発火することを検証します。
+    /// </summary>
+    [Fact]
+    public void SyncIncrementally_任意1件削除かつ末尾1件補充時_ResetではなくRemoveとAddが発火すること()
+    {
+        // Arrange
+        var sut = new BulkObservableCollection<int> { 1, 2, 3, 4 };
+        var events = new List<NotifyCollectionChangedEventArgs>();
+        sut.CollectionChanged += (_, e) => events.Add(e);
+
+        // Act
+        sut.SyncIncrementally([1, 2, 4, 5]);
+
+        // Assert
+        Assert.Equal([1, 2, 4, 5], sut);
+        Assert.Equal(2, events.Count);
+        Assert.Equal(NotifyCollectionChangedAction.Remove, events[0].Action);
+        Assert.Equal(2, events[0].OldStartingIndex);
+        Assert.Equal(NotifyCollectionChangedAction.Add, events[1].Action);
+        Assert.Equal(3, events[1].NewStartingIndex);
+    }
+
+    /// <summary>
+    /// SyncIncrementally で単一要素の前方→後方移動（末尾含む）および後方→前方移動を反映した場合、
+    /// Reset ではなく単一の Move 通知が発火することを検証します。
+    /// </summary>
+    [Fact]
+    public void SyncIncrementally_単一要素の前後移動時_ResetではなくMoveが発火すること()
+    {
+        // Arrange
+        var sut = new BulkObservableCollection<int> { 1, 2, 3, 4 };
+        var events = new List<NotifyCollectionChangedEventArgs>();
+        sut.CollectionChanged += (_, e) => events.Add(e);
+
+        // Act 1: 前方→末尾 (index 1 -> 3)
+        sut.SyncIncrementally([1, 3, 4, 2]);
+
+        // Assert 1
+        Assert.Equal([1, 3, 4, 2], sut);
+        Assert.Single(events);
+        Assert.Equal(NotifyCollectionChangedAction.Move, events[0].Action);
+        Assert.Equal(1, events[0].OldStartingIndex);
+        Assert.Equal(3, events[0].NewStartingIndex);
+
+        // Act 2: 後方→前方 (index 3 -> 0)
+        events.Clear();
+        sut.SyncIncrementally([2, 1, 3, 4]);
+
+        // Assert 2
+        Assert.Equal([2, 1, 3, 4], sut);
+        Assert.Single(events);
+        Assert.Equal(NotifyCollectionChangedAction.Move, events[0].Action);
+        Assert.Equal(3, events[0].OldStartingIndex);
+        Assert.Equal(0, events[0].NewStartingIndex);
+    }
+
+    /// <summary>
+    /// SyncIncrementally で単一追加・単一削除・完全一致・全体変更（シャッフル／全クリア）を行った場合、
+    /// それぞれ Add / Remove / 通知0回 / 単一 Reset フォールバックとなることを検証します。
+    /// </summary>
+    [Fact]
+    public void SyncIncrementally_単一追加削除と完全一致と全体変更時_期待通りの差分またはReset通知が発火すること()
+    {
+        // Arrange
+        var sut = new BulkObservableCollection<int> { 1, 2, 3 };
+        var actions = new List<NotifyCollectionChangedAction>();
+        sut.CollectionChanged += (_, e) => actions.Add(e.Action);
+
+        // Act & Assert 1: 完全一致は通知 0 回
+        sut.SyncIncrementally([1, 2, 3]);
+        Assert.Empty(actions);
+
+        // Act & Assert 2: 先頭へ単一追加
+        sut.SyncIncrementally([99, 1, 2, 3]);
+        Assert.Equal([99, 1, 2, 3], sut);
+        Assert.Equal([NotifyCollectionChangedAction.Add], actions);
+
+        // Act & Assert 3: 中央の単一削除
+        actions.Clear();
+        sut.SyncIncrementally([99, 1, 3]);
+        Assert.Equal([99, 1, 3], sut);
+        Assert.Equal([NotifyCollectionChangedAction.Remove], actions);
+
+        // Act & Assert 4: 全体変更（別リスト切替・Reset フォールバック）
+        actions.Clear();
+        sut.SyncIncrementally([10, 20, 30]);
+        Assert.Equal([10, 20, 30], sut);
+        Assert.Equal([NotifyCollectionChangedAction.Reset], actions);
+
+        // Act & Assert 5: 全クリア（Reset フォールバック）
+        actions.Clear();
+        sut.SyncIncrementally(Array.Empty<int>());
+        Assert.Empty(sut);
+        Assert.Equal([NotifyCollectionChangedAction.Reset], actions);
+    }
 }

@@ -1090,6 +1090,7 @@ namespace AudioEffector.Presentation.ViewModels
                 OnPropertyChanged();
                 OnPropertyChanged(nameof(PlaybackListTrackItems));
                 OnPropertyChanged(nameof(PlaybackListTracksCountText));
+                OnPropertyChanged(nameof(TotalPlaybackListCount));
             }
         }
 
@@ -1103,6 +1104,11 @@ namespace AudioEffector.Presentation.ViewModels
         /// トラックリストの総曲数表示文字列（例: "Tracklist (9 tracks)"）。
         /// </summary>
         public string PlaybackListTracksCountText => PlayerControl?.PlaybackListTracksCountText ?? ((PlaybackListTracks?.Count ?? 0) == 1 ? "Tracklist (1 track)" : $"Tracklist ({PlaybackListTracks?.Count ?? 0} tracks)");
+
+        /// <summary>
+        /// 右側再生リストの実際の残り総曲数（ウィンドウ上限 100 ではなく未補充バックログを含む総数）。
+        /// </summary>
+        public int TotalPlaybackListCount => PlayerControl?.TotalPlaybackListCount ?? (PlaybackListTracks?.Count ?? 0);
 
         private ObservableCollection<Track> _playQueue = new ObservableCollection<Track>();
 
@@ -1120,8 +1126,19 @@ namespace AudioEffector.Presentation.ViewModels
                     PlayerControl.PlayQueue = value;
                 }
                 OnPropertyChanged();
+                OnPropertyChanged(nameof(TotalPlayQueueCount));
             }
         }
+
+        /// <summary>
+        /// 再生キュー全体の残り総曲数（予約キュー件数＋アルバム残り総曲数）。
+        /// </summary>
+        public int TotalPlayQueueCount => PlayerControl?.TotalPlayQueueCount ?? (PlayQueue?.Count ?? 0);
+
+        /// <summary>
+        /// アルバム残り曲キューの実際の残り総曲数（ウィンドウ上限 100 ではなく未補充バックログを含む総数）。
+        /// </summary>
+        public int RemainingAlbumQueueCount => PlayerControl?.RemainingAlbumQueueCount ?? (AlbumQueue?.Count ?? 0);
 
         /// <summary>
         /// ユーザーが手動で追加した予約キュー
@@ -1357,10 +1374,7 @@ namespace AudioEffector.Presentation.ViewModels
                 };
                 Playlist.PlaybackRequested += (tracks, name, subtitle) =>
                 {
-                    PlaybackListName = name;
-                    PlaybackListSubtitle = subtitle;
-                    PlaybackListTracks = new ObservableCollection<Track>(tracks);
-                    PlayerControl?.SetPlaybackList(tracks, name, subtitle, updateAudioService: false);
+                    ApplyPlaybackList(tracks, name, subtitle);
                 };
             }
 
@@ -1451,10 +1465,7 @@ namespace AudioEffector.Presentation.ViewModels
 
                 Library.PlaybackRequested += (tracks, startTrack, name, subtitle) =>
                 {
-                    PlaybackListName = name;
-                    PlaybackListSubtitle = subtitle;
-                    PlaybackListTracks = new ObservableCollection<Track>(tracks);
-                    PlayerControl?.SetPlaybackList(tracks, name, subtitle, updateAudioService: false);
+                    ApplyPlaybackList(tracks, name, subtitle, startTrack);
                 };
                 Library.EnqueueRequested += (tracks, playNext) =>
                 {
@@ -1471,11 +1482,44 @@ namespace AudioEffector.Presentation.ViewModels
                 Library.TrackRemoved += track =>
                 {
                     Playlist?.RemoveDisplayedTrack(track);
-                    PlaybackListTracks.Remove(track);
+                    if (PlayerControl != null)
+                    {
+                        PlayerControl.RemoveTrackFromPlaybackList(track);
+                    }
+                    else
+                    {
+                        PlaybackListTracks.Remove(track);
+                    }
                 };
                 Library.AlbumRemoved += album =>
                 {
-                    RemoveTracksNotInLibrary(album, Library?.Tracks, Playlist, PlaybackListTracks);
+                    if (album == null)
+                    {
+                        return;
+                    }
+
+                    if (PlayerControl != null)
+                    {
+                        var remainingPaths = Library?.Tracks?
+                            .Where(t => !string.IsNullOrWhiteSpace(t.FilePath.Value))
+                            .Select(t => t.FilePath.Value)
+                            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+                        foreach (var track in album.Tracks)
+                        {
+                            if (remainingPaths != null && !string.IsNullOrWhiteSpace(track.FilePath.Value) && remainingPaths.Contains(track.FilePath.Value))
+                            {
+                                continue;
+                            }
+
+                            Playlist?.RemoveDisplayedTrack(track);
+                            PlayerControl.RemoveTrackFromPlaybackList(track);
+                        }
+                    }
+                    else
+                    {
+                        RemoveTracksNotInLibrary(album, Library?.Tracks, Playlist, PlaybackListTracks);
+                    }
                 };
                 Library.PropertyChanged += (s, e) =>
                 {
@@ -3193,10 +3237,15 @@ namespace AudioEffector.Presentation.ViewModels
 
         private void OnPlaylistChanged(List<Track> playlist)
         {
-            System.Windows.Application.Current.Dispatcher.InvokeAsync(() =>
+            // PlayerControlViewModel 側で AudioService.PlaylistChanged を購読し差分同期を行うため、二重再構築を抑止する
+            if (PlayerControl != null)
+            {
+                return;
+            }
+
+            RunOnUiThread(() =>
             {
                 PlayQueue = new System.Collections.ObjectModel.ObservableCollection<Track>(playlist);
-                PlayerControl?.SyncTrackPlayingStates(CurrentTrack);
             });
         }
 
@@ -3219,9 +3268,16 @@ namespace AudioEffector.Presentation.ViewModels
             if (track == null)
             {
                 CurrentAlbum = null;
-                PlaybackListTracks = new ObservableCollection<Track>();
-                PlaybackListName = "No Album Selected";
-                PlaybackListSubtitle = string.Empty;
+                if (PlayerControl != null)
+                {
+                    PlayerControl.ClearPlaybackList();
+                }
+                else
+                {
+                    PlaybackListTracks = new ObservableCollection<Track>();
+                    PlaybackListName = "No Album Selected";
+                    PlaybackListSubtitle = string.Empty;
+                }
                 PlayerControl?.SyncTrackPlayingStates(null);
                 RunOnUiThread(() =>
                 {
@@ -3246,14 +3302,16 @@ namespace AudioEffector.Presentation.ViewModels
                 _lastPlayedAlbum = CurrentAlbum;
                 RunOnUiThread(() =>
                 {
-                    if (!IsPlaylistTracksVisible && PlaybackListTracks != null && !PlaybackListTracks.Any(t => PlayerControlViewModel.IsSameTrack(t, track)))
+                    bool isContained = PlayerControl != null
+                        ? PlayerControl.ContainsInPlaybackList(track)
+                        : (PlaybackListTracks != null && PlaybackListTracks.Any(t => PlayerControlViewModel.IsSameTrack(t, track)));
+
+                    if (!IsPlaylistTracksVisible && !isContained)
                     {
                         var album = Albums.FirstOrDefault(a => a.Tracks.Any(t => PlayerControlViewModel.IsSameTrack(t, track)));
                         if (album != null)
                         {
-                            PlaybackListName = album.Title;
-                            PlaybackListSubtitle = album.Artist;
-                            PlaybackListTracks = new System.Collections.ObjectModel.ObservableCollection<Track>(album.Tracks);
+                            ApplyPlaybackList(album.Tracks, album.Title, album.Artist, track);
                         }
                     }
                     PlayerControl?.SyncTrackPlayingStates(track);
@@ -4005,10 +4063,7 @@ namespace AudioEffector.Presentation.ViewModels
                                         startTrack = tracks.First();
                                     }
 
-                                    PlaybackListName = nextAlbum.Title;
-                                    PlaybackListSubtitle = nextAlbum.Artist;
-                                    PlaybackListTracks = new ObservableCollection<Track>(tracks);
-                                    PlayerControl?.SetPlaybackList(tracks, nextAlbum.Title, nextAlbum.Artist, updateAudioService: false);
+                                    ApplyPlaybackList(tracks, nextAlbum.Title, nextAlbum.Artist, startTrack);
 
                                     _audioService.SetPlaylist(tracks, startTrack);
                                     _audioService.PlayTrack(startTrack);
@@ -5239,12 +5294,22 @@ namespace AudioEffector.Presentation.ViewModels
             GC.SuppressFinalize(this);
         }
 
-        private void OnAllSongsPlaybackRequested(IReadOnlyList<Track> tracks, Track? startTrack, string name, string subtitle)
+        private void ApplyPlaybackList(IEnumerable<Track> tracks, string name, string subtitle, Track? startTrack = null)
         {
+            if (PlayerControl != null)
+            {
+                PlayerControl.SetPlaybackList(tracks, name, subtitle, updateAudioService: false, startTrack: startTrack);
+                return;
+            }
+
             PlaybackListName = name;
             PlaybackListSubtitle = subtitle;
             PlaybackListTracks = new ObservableCollection<Track>(tracks);
-            PlayerControl?.SetPlaybackList(tracks, name, subtitle, updateAudioService: false);
+        }
+
+        private void OnAllSongsPlaybackRequested(IReadOnlyList<Track> tracks, Track? startTrack, string name, string subtitle)
+        {
+            ApplyPlaybackList(tracks, name, subtitle, startTrack);
         }
 
         private void EnqueueTracksAndNotify(IReadOnlyList<Track> tracks, bool playNext)
@@ -5278,10 +5343,7 @@ namespace AudioEffector.Presentation.ViewModels
 
         private void OnArtistsPlaybackRequested(IReadOnlyList<Track> tracks, Track? startTrack, string name, string subtitle)
         {
-            PlaybackListName = name;
-            PlaybackListSubtitle = subtitle;
-            PlaybackListTracks = new ObservableCollection<Track>(tracks);
-            PlayerControl?.SetPlaybackList(tracks, name, subtitle, updateAudioService: false);
+            ApplyPlaybackList(tracks, name, subtitle, startTrack);
         }
 
         private void OnArtistsEnqueueRequested(IReadOnlyList<Track> tracks, bool playNext)
@@ -5291,10 +5353,7 @@ namespace AudioEffector.Presentation.ViewModels
 
         private void OnRecentPlaybackRequested(IReadOnlyList<Track> tracks, Track? startTrack, string name, string subtitle)
         {
-            PlaybackListName = name;
-            PlaybackListSubtitle = subtitle;
-            PlaybackListTracks = new ObservableCollection<Track>(tracks);
-            PlayerControl?.SetPlaybackList(tracks, name, subtitle, updateAudioService: false);
+            ApplyPlaybackList(tracks, name, subtitle, startTrack);
         }
 
         private void OnLibraryAlbumDetailRequested(Album album)
@@ -5304,10 +5363,7 @@ namespace AudioEffector.Presentation.ViewModels
 
         private void OnAlbumDetailPlaybackRequested(IReadOnlyList<Track> tracks, Track? startTrack, string name, string subtitle)
         {
-            PlaybackListName = name;
-            PlaybackListSubtitle = subtitle;
-            PlaybackListTracks = new ObservableCollection<Track>(tracks);
-            PlayerControl?.SetPlaybackList(tracks, name, subtitle, updateAudioService: false);
+            ApplyPlaybackList(tracks, name, subtitle, startTrack);
         }
 
         private void OnAlbumDetailEnqueueRequested(IReadOnlyList<Track> tracks, bool playNext)
@@ -5566,10 +5622,7 @@ namespace AudioEffector.Presentation.ViewModels
 
         private void OnSmartTagsPlaybackRequested(IReadOnlyList<Track> tracks, Track? startTrack, string name, string subtitle)
         {
-            PlaybackListName = name;
-            PlaybackListSubtitle = subtitle;
-            PlaybackListTracks = new ObservableCollection<Track>(tracks);
-            PlayerControl?.SetPlaybackList(tracks, name, subtitle, updateAudioService: false);
+            ApplyPlaybackList(tracks, name, subtitle, startTrack);
         }
 
         private void OnSmartTagsPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
@@ -5620,10 +5673,7 @@ namespace AudioEffector.Presentation.ViewModels
 
         private void OnLibraryStatsPlaybackRequested(IReadOnlyList<Track> tracks, Track? startTrack, string name, string subtitle)
         {
-            PlaybackListName = name;
-            PlaybackListSubtitle = subtitle;
-            PlaybackListTracks = new ObservableCollection<Track>(tracks);
-            PlayerControl?.SetPlaybackList(tracks, name, subtitle, updateAudioService: false);
+            ApplyPlaybackList(tracks, name, subtitle, startTrack);
         }
 
         private void OnLibraryStatsEnqueueRequested(IReadOnlyList<Track> tracks, bool playNext)

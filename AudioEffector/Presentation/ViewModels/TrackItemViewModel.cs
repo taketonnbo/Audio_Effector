@@ -12,6 +12,7 @@ public sealed class TrackItemViewModel : ViewModelBase, IEquatable<TrackItemView
     private bool _isPlaying;
     private bool _isSelected;
     private bool _isOnDevice;
+    private int _playbackListNumber;
 
     /// <summary>
     /// ラップ対象の楽曲ドメインエンティティ
@@ -178,6 +179,35 @@ public sealed class TrackItemViewModel : ViewModelBase, IEquatable<TrackItemView
                 OnPropertyChanged(nameof(IsSelected));
             }
         }
+    }
+
+    /// <summary>
+    /// 右側再生リスト上での 1 始まり表示連番（未割当時は 0）
+    /// </summary>
+    public int PlaybackListNumber
+    {
+        get => _playbackListNumber;
+        set
+        {
+            if (SetProperty(ref _playbackListNumber, value))
+            {
+                OnPropertyChanged(nameof(IsPlaybackListOddRow));
+            }
+        }
+    }
+
+    /// <summary>
+    /// 右側再生リスト上で奇数行（0 始まり奇数＝表示連番 2, 4, ...）のゼブラ背景対象かどうか
+    /// </summary>
+    public bool IsPlaybackListOddRow => _playbackListNumber > 0 && (_playbackListNumber % 2 == 0);
+
+    /// <summary>
+    /// 右側再生リスト上の表示連番を更新します
+    /// </summary>
+    /// <param name="number">1 始まりの表示連番</param>
+    public void SetPlaybackListNumber(int number)
+    {
+        PlaybackListNumber = number;
     }
 
     /// <summary>

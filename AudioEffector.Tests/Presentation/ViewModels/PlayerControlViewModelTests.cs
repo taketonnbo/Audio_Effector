@@ -1838,5 +1838,273 @@ public sealed class PlayerControlViewModelTests
         _audioServiceMock.Verify(a => a.PreviousAsync(It.IsAny<CancellationToken>()), Times.Once);
         _audioServiceMock.Verify(a => a.Stop(false), Times.Once);
     }
+
+    /// <summary>
+    /// 1曲進行（シフト）・1曲削除（＋末尾補充）・D&D 移動時に CollectionChanged が Reset ではなく
+    /// Remove / Add / Move の差分通知として発行され、コレクションインスタンス参照が維持されることを検証します。
+    /// </summary>
+    [Fact]
+    public void OnAudioServicePlaylistChanged_進行削除移動時_コレクション参照を維持し差分通知が発行されること()
+    {
+        // Arrange
+        var tracks = Enumerable.Range(1, 6)
+            .Select(i => new Track { FilePath = $@"C:\Music\q{i}.mp3", Title = $"Q{i}" })
+            .ToList();
+
+        IReadOnlyList<Track> userQueue = Array.Empty<Track>();
+        IReadOnlyList<Track> albumQueue = tracks.Take(4).ToList();
+        int remainingAlbumCount = 6;
+        _audioServiceMock.SetupGet(a => a.UserQueue).Returns(() => userQueue);
+        _audioServiceMock.SetupGet(a => a.AlbumQueue).Returns(() => albumQueue);
+        _audioServiceMock.SetupGet(a => a.RemainingAlbumQueueCount).Returns(() => remainingAlbumCount);
+
+        using var sut = new PlayerControlViewModel(
+            _audioServiceMock.Object,
+            _audioEngineMock.Object,
+            _eventBus,
+            _settingsServiceMock.Object);
+
+        var initialPlayQueueRef = sut.PlayQueue;
+        var initialUserQueueRef = sut.UserQueue;
+        var initialAlbumQueueRef = sut.AlbumQueue;
+        var initialAlbumQueueItemsRef = sut.AlbumQueueItems;
+
+        // 初期投入
+        _audioServiceMock.Raise(a => a.PlaylistChanged += null, albumQueue.ToList());
+
+        var albumActions = new List<System.Collections.Specialized.NotifyCollectionChangedAction>();
+        var albumItemActions = new List<System.Collections.Specialized.NotifyCollectionChangedAction>();
+        sut.AlbumQueue.CollectionChanged += (_, e) => albumActions.Add(e.Action);
+        sut.AlbumQueueItems.CollectionChanged += (_, e) => albumItemActions.Add(e.Action);
+
+        // Act 1: 1曲進行（先頭消費＋末尾補充: Q1..Q4 -> Q2..Q5）
+        albumQueue = [tracks[1], tracks[2], tracks[3], tracks[4]];
+        remainingAlbumCount = 5;
+        _audioServiceMock.Raise(a => a.PlaylistChanged += null, albumQueue.ToList());
+
+        // Assert 1
+        Assert.Same(initialPlayQueueRef, sut.PlayQueue);
+        Assert.Same(initialUserQueueRef, sut.UserQueue);
+        Assert.Same(initialAlbumQueueRef, sut.AlbumQueue);
+        Assert.Same(initialAlbumQueueItemsRef, sut.AlbumQueueItems);
+        Assert.Equal(
+            [System.Collections.Specialized.NotifyCollectionChangedAction.Remove, System.Collections.Specialized.NotifyCollectionChangedAction.Add],
+            albumActions);
+        Assert.Equal(
+            [System.Collections.Specialized.NotifyCollectionChangedAction.Remove, System.Collections.Specialized.NotifyCollectionChangedAction.Add],
+            albumItemActions);
+        Assert.Equal(5, sut.RemainingAlbumQueueCount);
+        Assert.Equal(5, sut.TotalPlayQueueCount);
+
+        // Act 2: 任意1曲削除＋末尾補充（Q3 削除・Q6 補充: Q2,Q3,Q4,Q5 -> Q2,Q4,Q5,Q6）
+        albumActions.Clear();
+        albumItemActions.Clear();
+        albumQueue = [tracks[1], tracks[3], tracks[4], tracks[5]];
+        remainingAlbumCount = 4;
+        _audioServiceMock.Raise(a => a.PlaylistChanged += null, albumQueue.ToList());
+
+        // Assert 2
+        Assert.Equal(
+            [System.Collections.Specialized.NotifyCollectionChangedAction.Remove, System.Collections.Specialized.NotifyCollectionChangedAction.Add],
+            albumActions);
+        Assert.Equal(
+            [System.Collections.Specialized.NotifyCollectionChangedAction.Remove, System.Collections.Specialized.NotifyCollectionChangedAction.Add],
+            albumItemActions);
+
+        // Act 3: D&D 移動（Q4 を先頭へ: Q2,Q4,Q5,Q6 -> Q4,Q2,Q5,Q6）
+        albumActions.Clear();
+        albumItemActions.Clear();
+        albumQueue = [tracks[3], tracks[1], tracks[4], tracks[5]];
+        _audioServiceMock.Raise(a => a.PlaylistChanged += null, albumQueue.ToList());
+
+        // Assert 3
+        Assert.Equal([System.Collections.Specialized.NotifyCollectionChangedAction.Move], albumActions);
+        Assert.Equal([System.Collections.Specialized.NotifyCollectionChangedAction.Move], albumItemActions);
+        Assert.Same(initialAlbumQueueRef, sut.AlbumQueue);
+        Assert.Same(initialAlbumQueueItemsRef, sut.AlbumQueueItems);
+    }
+
+    /// <summary>
+    /// 新規リスト再生・シャッフル切替・全クリア時に ReplaceAll（単一 Reset 通知）へフォールバックし、
+    /// コレクションインスタンス参照を維持したままスナップショットと完全一致することを検証します。
+    /// </summary>
+    [Fact]
+    public void OnAudioServicePlaylistChanged_全体変更や全クリア時_ReplaceAllへフォールバックし完全一致すること()
+    {
+        // Arrange
+        var listA = Enumerable.Range(1, 5)
+            .Select(i => new Track { FilePath = $@"C:\Music\a{i}.mp3", Title = $"A{i}" })
+            .ToList();
+        var listB = Enumerable.Range(1, 5)
+            .Select(i => new Track { FilePath = $@"C:\Music\b{i}.mp3", Title = $"B{i}" })
+            .ToList();
+
+        IReadOnlyList<Track> userQueue = Array.Empty<Track>();
+        IReadOnlyList<Track> albumQueue = listA;
+        _audioServiceMock.SetupGet(a => a.UserQueue).Returns(() => userQueue);
+        _audioServiceMock.SetupGet(a => a.AlbumQueue).Returns(() => albumQueue);
+        _audioServiceMock.SetupGet(a => a.RemainingAlbumQueueCount).Returns(() => albumQueue.Count);
+
+        using var sut = new PlayerControlViewModel(
+            _audioServiceMock.Object,
+            _audioEngineMock.Object,
+            _eventBus,
+            _settingsServiceMock.Object);
+
+        var albumRef = sut.AlbumQueue;
+        var albumItemsRef = sut.AlbumQueueItems;
+        _audioServiceMock.Raise(a => a.PlaylistChanged += null, listA);
+
+        var actions = new List<System.Collections.Specialized.NotifyCollectionChangedAction>();
+        sut.AlbumQueue.CollectionChanged += (_, e) => actions.Add(e.Action);
+
+        // Act 1: 別リストへ切替
+        albumQueue = listB;
+        _audioServiceMock.Raise(a => a.PlaylistChanged += null, listB);
+
+        // Assert 1
+        Assert.Same(albumRef, sut.AlbumQueue);
+        Assert.Same(albumItemsRef, sut.AlbumQueueItems);
+        Assert.Equal([System.Collections.Specialized.NotifyCollectionChangedAction.Reset], actions);
+        Assert.Equal(listB.Select(t => t.Title), sut.AlbumQueue.Select(t => t.Title));
+        Assert.Equal(listB.Select(t => t.Title), sut.AlbumQueueItems.Select(t => t.Title));
+
+        // Act 2: シャッフル切替（複数要素の順序入替）
+        actions.Clear();
+        albumQueue = [listB[4], listB[2], listB[0], listB[3], listB[1]];
+        _audioServiceMock.Raise(a => a.PlaylistChanged += null, albumQueue.ToList());
+
+        // Assert 2
+        Assert.Equal([System.Collections.Specialized.NotifyCollectionChangedAction.Reset], actions);
+        Assert.Equal(albumQueue.Select(t => t.Title), sut.AlbumQueue.Select(t => t.Title));
+
+        // Act 3: 全クリア
+        actions.Clear();
+        albumQueue = Array.Empty<Track>();
+        _audioServiceMock.Raise(a => a.PlaylistChanged += null, new List<Track>());
+
+        // Assert 3
+        Assert.Same(albumRef, sut.AlbumQueue);
+        Assert.Equal([System.Collections.Specialized.NotifyCollectionChangedAction.Reset], actions);
+        Assert.Empty(sut.AlbumQueue);
+        Assert.Empty(sut.AlbumQueueItems);
+        Assert.Equal(0, sut.RemainingAlbumQueueCount);
+    }
+
+    /// <summary>
+    /// 100曲超の再生リストを設定した際、表示コレクションが最大100件に保たれ、
+    /// TotalPlaybackListCount が実際の残り総曲数を返し、再生進行や削除で末尾へ自動補充＋差分更新されることを検証します。
+    /// </summary>
+    [Fact]
+    public void SetPlaybackList_100曲超リスト設定時_最大100件保持と残り総曲数と自動補充および連番整合が成立すること()
+    {
+        // Arrange
+        var tracks = Enumerable.Range(1, 150)
+            .Select(i => new Track { FilePath = $@"C:\Music\long_{i:D3}.mp3", Title = $"Track {i:D3}" })
+            .ToList();
+
+        using var sut = new PlayerControlViewModel(
+            _audioServiceMock.Object,
+            _audioEngineMock.Object,
+            _eventBus,
+            _settingsServiceMock.Object);
+
+        var listRef = sut.PlaybackListTracks;
+        var itemsRef = sut.PlaybackListTrackItems;
+
+        // Act 1: 150曲リストを設定
+        sut.SetPlaybackList(tracks, "All Songs", "150 songs", updateAudioService: false);
+
+        // Assert 1: ウィンドウ上限 100 件・残り総曲数 150・連番とゼブラ整合
+        Assert.Same(listRef, sut.PlaybackListTracks);
+        Assert.Same(itemsRef, sut.PlaybackListTrackItems);
+        Assert.Equal(PlayerControlViewModel.MaxPlaybackListWindowSize, sut.PlaybackListTracks.Count);
+        Assert.Equal(PlayerControlViewModel.MaxPlaybackListWindowSize, sut.PlaybackListTrackItems.Count);
+        Assert.Equal(150, sut.TotalPlaybackListCount);
+        Assert.Equal("Tracklist (150 tracks)", sut.PlaybackListTracksCountText);
+        Assert.Equal(1, sut.PlaybackListTrackItems[0].PlaybackListNumber);
+        Assert.False(sut.PlaybackListTrackItems[0].IsPlaybackListOddRow);
+        Assert.Equal(2, sut.PlaybackListTrackItems[1].PlaybackListNumber);
+        Assert.True(sut.PlaybackListTrackItems[1].IsPlaybackListOddRow);
+        Assert.Equal(100, sut.PlaybackListTrackItems[99].PlaybackListNumber);
+        Assert.True(sut.ContainsInPlaybackList(tracks[140]));
+
+        // Act 2: 再生が 1曲目 → 2曲目 へ進行（先頭消費＋末尾 101曲目自動補充）
+        var itemActions = new List<System.Collections.Specialized.NotifyCollectionChangedAction>();
+        sut.PlaybackListTrackItems.CollectionChanged += (_, e) => itemActions.Add(e.Action);
+        sut.CurrentTrack = tracks[1];
+
+        // Assert 2
+        Assert.Equal(
+            [System.Collections.Specialized.NotifyCollectionChangedAction.Remove, System.Collections.Specialized.NotifyCollectionChangedAction.Add],
+            itemActions);
+        Assert.Equal(100, sut.PlaybackListTracks.Count);
+        Assert.Equal(149, sut.TotalPlaybackListCount);
+        Assert.Equal("Track 002", sut.PlaybackListTrackItems[0].Title);
+        Assert.Equal("Track 101", sut.PlaybackListTrackItems[99].Title);
+        Assert.Equal(2, sut.PlaybackListTrackItems[0].PlaybackListNumber);
+        Assert.Equal(101, sut.PlaybackListTrackItems[99].PlaybackListNumber);
+
+        // Act 3: ウィンドウ内の 1曲（tracks[5]）を削除 → 末尾へ 102曲目が自動補充
+        itemActions.Clear();
+        sut.RemoveTrackFromPlaybackList(tracks[5]);
+
+        // Assert 3
+        Assert.Equal(
+            [System.Collections.Specialized.NotifyCollectionChangedAction.Remove, System.Collections.Specialized.NotifyCollectionChangedAction.Add],
+            itemActions);
+        Assert.Equal(100, sut.PlaybackListTracks.Count);
+        Assert.Equal(148, sut.TotalPlaybackListCount);
+        Assert.Equal("Track 102", sut.PlaybackListTrackItems[99].Title);
+        Assert.Same(listRef, sut.PlaybackListTracks);
+        Assert.Same(itemsRef, sut.PlaybackListTrackItems);
+    }
+
+    /// <summary>
+    /// TrackItemResolver による共有 TrackItemViewModel を使用した 100 曲超スライディングウィンドウ進行時、
+    /// ウィンドウ外へ押し出された前曲の IsPlaying が確実に false へ解除され、現在再生中の 1 曲のみ true になることを検証します。
+    /// </summary>
+    [Fact]
+    public void CurrentTrack_TrackItemResolver付き100曲超進行時_ウィンドウ外へ押し出された前曲のIsPlayingが確実に解除されること()
+    {
+        // Arrange
+        var tracks = Enumerable.Range(1, 150)
+            .Select(i => new Track { FilePath = $@"C:\Music\shared_{i:D3}.mp3", Title = $"Shared {i:D3}" })
+            .ToList();
+        var sharedItems = new Dictionary<string, TrackItemViewModel>(StringComparer.OrdinalIgnoreCase);
+        TrackItemViewModel ResolveSharedItem(Track track)
+        {
+            if (!sharedItems.TryGetValue(track.FilePath.Value, out var item))
+            {
+                item = new TrackItemViewModel(track);
+                sharedItems[track.FilePath.Value] = item;
+            }
+
+            return item;
+        }
+
+        using var sut = new PlayerControlViewModel(
+            _audioServiceMock.Object,
+            _audioEngineMock.Object,
+            _eventBus,
+            _settingsServiceMock.Object)
+        {
+            TrackItemResolver = ResolveSharedItem
+        };
+
+        sut.SetPlaybackList(tracks, "All Songs", "150 songs", updateAudioService: false, startTrack: tracks[0]);
+        sut.CurrentTrack = tracks[0];
+        Assert.True(ResolveSharedItem(tracks[0]).IsPlaying);
+
+        // Act: 1曲目 → 2曲目 → 3曲目へ進行（1曲目・2曲目はスライディングウィンドウ外へ押し出される）
+        sut.CurrentTrack = tracks[1];
+        sut.CurrentTrack = tracks[2];
+
+        // Assert: 前曲群の共有 TrackItemViewModel.IsPlaying は確実に false、現在曲のみ true
+        Assert.False(ResolveSharedItem(tracks[0]).IsPlaying);
+        Assert.False(ResolveSharedItem(tracks[1]).IsPlaying);
+        Assert.True(ResolveSharedItem(tracks[2]).IsPlaying);
+        Assert.Equal(1, sharedItems.Values.Count(item => item.IsPlaying));
+    }
 }
 
