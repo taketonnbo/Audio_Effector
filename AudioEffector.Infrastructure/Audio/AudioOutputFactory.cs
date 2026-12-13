@@ -49,20 +49,22 @@ public sealed class AudioOutputFactory : IAudioOutputFactory
     /// </summary>
     public static AudioOutputFactory Instance { get; } = new();
 
-    private readonly Func<int, IWavePlayer> _wasapiSharedCreator;
-    private readonly Func<int, IWavePlayer> _wasapiExclusiveCreator;
-    private readonly Func<int, IWavePlayer> _waveOutCreator;
-    private readonly Func<IReadOnlyList<WaveFormat>, IReadOnlyList<WaveFormat>?>? _exclusiveFormatFilter;
+    private readonly Func<string?, int, IWavePlayer> _wasapiSharedCreator;
+    private readonly Func<string?, int, IWavePlayer> _wasapiExclusiveCreator;
+    private readonly Func<string?, int, IWavePlayer> _waveOutCreator;
+    private readonly Func<string?, IReadOnlyList<WaveFormat>, IReadOnlyList<WaveFormat>?>? _exclusiveFormatFilter;
+    private readonly Func<string, bool>? _deviceAvailabilityChecker;
 
     /// <summary>
     /// 既定の WASAPI / WaveOutEvent 生成構成で <see cref="AudioOutputFactory"/> を初期化します
     /// </summary>
     public AudioOutputFactory()
         : this(
-            CreateDefaultWasapiSharedOut,
-            CreateDefaultWasapiExclusiveOut,
-            CreateDefaultWaveOutEvent,
-            FilterSupportedDefaultExclusiveFormats)
+            CreateWasapiSharedOutForDevice,
+            CreateWasapiExclusiveOutForDevice,
+            CreateWaveOutEventForDevice,
+            FilterSupportedExclusiveFormats,
+            IsRenderDeviceActive)
     {
     }
 
@@ -115,16 +117,45 @@ public sealed class AudioOutputFactory : IAudioOutputFactory
     {
     }
 
+    /// <summary>
+    /// デバイス ID 対応の共有・排他・WaveOut 生成デリゲートを指定して初期化します（単体テスト用）
+    /// </summary>
+    /// <param name="wasapiSharedCreator">デバイス ID 対応 WASAPI 共有モード生成デリゲート</param>
+    /// <param name="wasapiExclusiveCreator">デバイス ID 対応 WASAPI 排他モード生成デリゲート</param>
+    /// <param name="waveOutCreator">デバイス ID 対応 WaveOutEvent 生成デリゲート</param>
+    /// <param name="exclusiveFormatFilter">デバイス ID 対応の排他フォーマット事前照会デリゲート（省略可）</param>
+    /// <param name="deviceAvailabilityChecker">指定デバイス ID の接続・有効状態判定デリゲート（省略時は常に利用可能とみなす）</param>
+    internal AudioOutputFactory(
+        Func<string?, int, IWavePlayer> wasapiSharedCreator,
+        Func<string?, int, IWavePlayer> wasapiExclusiveCreator,
+        Func<string?, int, IWavePlayer> waveOutCreator,
+        Func<string?, IReadOnlyList<WaveFormat>, IReadOnlyList<WaveFormat>?>? exclusiveFormatFilter = null,
+        Func<string, bool>? deviceAvailabilityChecker = null)
+    {
+        _wasapiSharedCreator = wasapiSharedCreator ?? throw new ArgumentNullException(nameof(wasapiSharedCreator));
+        _wasapiExclusiveCreator = wasapiExclusiveCreator ?? throw new ArgumentNullException(nameof(wasapiExclusiveCreator));
+        _waveOutCreator = waveOutCreator ?? throw new ArgumentNullException(nameof(waveOutCreator));
+        _exclusiveFormatFilter = exclusiveFormatFilter;
+        _deviceAvailabilityChecker = deviceAvailabilityChecker;
+    }
+
     private AudioOutputFactory(
         Func<int, IWavePlayer> wasapiSharedCreator,
         Func<int, IWavePlayer> wasapiExclusiveCreator,
         Func<int, IWavePlayer> waveOutCreator,
         Func<IReadOnlyList<WaveFormat>, IReadOnlyList<WaveFormat>?>? exclusiveFormatFilter)
     {
-        _wasapiSharedCreator = wasapiSharedCreator ?? throw new ArgumentNullException(nameof(wasapiSharedCreator));
-        _wasapiExclusiveCreator = wasapiExclusiveCreator ?? throw new ArgumentNullException(nameof(wasapiExclusiveCreator));
-        _waveOutCreator = waveOutCreator ?? throw new ArgumentNullException(nameof(waveOutCreator));
-        _exclusiveFormatFilter = exclusiveFormatFilter;
+        ArgumentNullException.ThrowIfNull(wasapiSharedCreator);
+        ArgumentNullException.ThrowIfNull(wasapiExclusiveCreator);
+        ArgumentNullException.ThrowIfNull(waveOutCreator);
+
+        _wasapiSharedCreator = (_, latency) => wasapiSharedCreator(latency);
+        _wasapiExclusiveCreator = (_, latency) => wasapiExclusiveCreator(latency);
+        _waveOutCreator = (_, latency) => waveOutCreator(latency);
+        _exclusiveFormatFilter = exclusiveFormatFilter != null
+            ? (_, candidates) => exclusiveFormatFilter(candidates)
+            : null;
+        _deviceAvailabilityChecker = null;
     }
 
     /// <summary>
@@ -145,7 +176,7 @@ public sealed class AudioOutputFactory : IAudioOutputFactory
     /// <inheritdoc />
     public AudioOutputCreationResult CreateAndInitOutputDevice(ISampleProvider sourceProvider, int latencyMs)
     {
-        return CreateAndInitOutputDevice(sourceProvider, latencyMs, AudioOutputMode.WasapiShared);
+        return CreateAndInitOutputDevice(sourceProvider, latencyMs, AudioOutputMode.WasapiShared, outputDeviceId: null);
     }
 
     /// <inheritdoc />
@@ -154,7 +185,19 @@ public sealed class AudioOutputFactory : IAudioOutputFactory
         int latencyMs,
         AudioOutputMode outputMode)
     {
+        return CreateAndInitOutputDevice(sourceProvider, latencyMs, outputMode, outputDeviceId: null);
+    }
+
+    /// <inheritdoc />
+    public AudioOutputCreationResult CreateAndInitOutputDevice(
+        ISampleProvider sourceProvider,
+        int latencyMs,
+        AudioOutputMode outputMode,
+        string? outputDeviceId)
+    {
         ArgumentNullException.ThrowIfNull(sourceProvider);
+
+        string? effectiveDeviceId = ResolveEffectiveDeviceId(outputDeviceId, out string? deviceFallbackReason);
 
         if (outputMode == AudioOutputMode.WasapiExclusive)
         {
@@ -162,22 +205,29 @@ public sealed class AudioOutputFactory : IAudioOutputFactory
             AudioOutputCreationResult? exclusiveResult = TryCreateAndInitExclusiveFromSampleProvider(
                 sourceProvider,
                 effectiveLatency,
+                effectiveDeviceId,
+                deviceFallbackReason,
                 out string? exclusiveFallbackReason);
             if (exclusiveResult != null)
             {
                 return exclusiveResult;
             }
 
+            string? combinedReason = CombineFallbackReasons(deviceFallbackReason, exclusiveFallbackReason);
             return CreateAndInitSharedOrWaveOut(
                 initAction: device => device.Init(sourceProvider),
                 effectiveLatency: effectiveLatency,
-                initialFallbackReason: exclusiveFallbackReason);
+                initialFallbackReason: combinedReason,
+                outputDeviceId: effectiveDeviceId);
         }
 
         return CreateAndInitCore(
             initAction: device => device.Init(sourceProvider),
             latencyMs: latencyMs,
-            outputMode: outputMode);
+            outputMode: outputMode,
+            allowFallback: true,
+            outputDeviceId: effectiveDeviceId,
+            initialFallbackReason: deviceFallbackReason);
     }
 
     /// <inheritdoc />
@@ -187,34 +237,56 @@ public sealed class AudioOutputFactory : IAudioOutputFactory
         AudioOutputMode outputMode,
         bool allowFallback = true)
     {
+        return CreateAndInitWaveProviderOutputDevice(waveProvider, latencyMs, outputMode, allowFallback, outputDeviceId: null);
+    }
+
+    /// <inheritdoc />
+    public AudioOutputCreationResult CreateAndInitWaveProviderOutputDevice(
+        IWaveProvider waveProvider,
+        int latencyMs,
+        AudioOutputMode outputMode,
+        bool allowFallback,
+        string? outputDeviceId)
+    {
         ArgumentNullException.ThrowIfNull(waveProvider);
+
+        string? effectiveDeviceId = ResolveEffectiveDeviceId(outputDeviceId, out string? deviceFallbackReason);
 
         if (waveProvider is DsdDoPWaveProvider dopProvider)
         {
-            return CreateAndInitDoPExclusiveOutputDevice(dopProvider, latencyMs, outputMode);
+            return CreateAndInitDoPExclusiveOutputDevice(dopProvider, latencyMs, outputMode, effectiveDeviceId, deviceFallbackReason);
         }
 
         return CreateAndInitCore(
             initAction: device => device.Init(waveProvider),
             latencyMs: latencyMs,
             outputMode: outputMode,
-            allowFallback: allowFallback);
+            allowFallback: allowFallback,
+            outputDeviceId: effectiveDeviceId,
+            initialFallbackReason: deviceFallbackReason);
     }
 
     private AudioOutputCreationResult CreateAndInitCore(
         Action<IWavePlayer> initAction,
         int latencyMs,
         AudioOutputMode outputMode,
-        bool allowFallback = true)
+        bool allowFallback = true,
+        string? outputDeviceId = null,
+        string? initialFallbackReason = null)
     {
         int effectiveLatency = NormalizeLatencyMs(latencyMs);
 
         if (outputMode == AudioOutputMode.WaveOut)
         {
-            return CreateAndInitWaveOut(initAction, effectiveLatency, isFallback: false, fallbackReason: null);
+            return CreateAndInitWaveOutWithDeviceFallback(
+                initAction,
+                effectiveLatency,
+                outputDeviceId,
+                isFallback: initialFallbackReason != null,
+                fallbackReason: initialFallbackReason);
         }
 
-        string? fallbackReason = null;
+        string? fallbackReason = initialFallbackReason;
 
         // WASAPI 排他モードが要求された場合は最優先で試行し、allowFallback 許可時のみ共有モードへ安全にフォールバック
         if (outputMode == AudioOutputMode.WasapiExclusive)
@@ -222,7 +294,7 @@ public sealed class AudioOutputFactory : IAudioOutputFactory
             IWavePlayer? exclusiveDevice = null;
             try
             {
-                exclusiveDevice = _wasapiExclusiveCreator(effectiveLatency);
+                exclusiveDevice = _wasapiExclusiveCreator(outputDeviceId, effectiveLatency);
                 initAction(exclusiveDevice);
                 exclusiveDevice = WrapExclusiveDevice(exclusiveDevice);
                 var initializedExclusive = exclusiveDevice;
@@ -230,7 +302,8 @@ public sealed class AudioOutputFactory : IAudioOutputFactory
                 return new AudioOutputCreationResult(
                     initializedExclusive,
                     AudioOutputBackend.WasapiExclusiveEventSync,
-                    IsFallback: false);
+                    IsFallback: fallbackReason != null,
+                    FallbackReason: fallbackReason);
             }
             catch (Exception ex)
             {
@@ -239,7 +312,9 @@ public sealed class AudioOutputFactory : IAudioOutputFactory
                     throw;
                 }
 
-                fallbackReason = $"WASAPI 排他モード初期化失敗 ({ex.GetType().Name}: {ex.Message})";
+                fallbackReason = CombineFallbackReasons(
+                    fallbackReason,
+                    $"WASAPI 排他モード初期化失敗 ({ex.GetType().Name}: {ex.Message})");
                 Logger.Warn(
                     ex,
                     "WASAPI（排他モード・EventSync, latency={0}ms）の初期化に失敗したため共有モードへフォールバックします。",
@@ -251,13 +326,14 @@ public sealed class AudioOutputFactory : IAudioOutputFactory
             }
         }
 
-        return CreateAndInitSharedOrWaveOut(initAction, effectiveLatency, fallbackReason);
+        return CreateAndInitSharedOrWaveOut(initAction, effectiveLatency, fallbackReason, outputDeviceId);
     }
 
     private AudioOutputCreationResult CreateAndInitSharedOrWaveOut(
         Action<IWavePlayer> initAction,
         int effectiveLatency,
-        string? initialFallbackReason)
+        string? initialFallbackReason,
+        string? outputDeviceId)
     {
         string? fallbackReason = initialFallbackReason;
 
@@ -265,7 +341,7 @@ public sealed class AudioOutputFactory : IAudioOutputFactory
         IWavePlayer? wasapiDevice = null;
         try
         {
-            wasapiDevice = _wasapiSharedCreator(effectiveLatency);
+            wasapiDevice = _wasapiSharedCreator(outputDeviceId, effectiveLatency);
             initAction(wasapiDevice);
             var initializedWasapi = wasapiDevice;
             wasapiDevice = null;
@@ -282,20 +358,63 @@ public sealed class AudioOutputFactory : IAudioOutputFactory
                 : $"{fallbackReason} / 共有モードも失敗 ({ex.GetType().Name}: {ex.Message})";
             Logger.Warn(
                 ex,
-                "WASAPI（共有モード・EventSync, latency={0}ms）の初期化に失敗したため WaveOutEvent へフォールバックします。",
-                effectiveLatency);
+                "WASAPI（共有モード・EventSync, latency={0}ms, deviceId={1}）の初期化に失敗しました。",
+                effectiveLatency,
+                outputDeviceId ?? "(default)");
         }
         finally
         {
             DisposeSafe(wasapiDevice);
         }
 
-        return CreateAndInitWaveOut(initAction, effectiveLatency, isFallback: true, fallbackReason: fallbackReason);
+        // 指定デバイスでの WASAPI 共有初期化に失敗した場合は、まずシステム既定デバイスの WASAPI 共有へフォールバックを試みる
+        if (outputDeviceId != null)
+        {
+            IWavePlayer? defaultWasapiDevice = null;
+            try
+            {
+                defaultWasapiDevice = _wasapiSharedCreator(null, effectiveLatency);
+                initAction(defaultWasapiDevice);
+                var initializedDefault = defaultWasapiDevice;
+                defaultWasapiDevice = null;
+                Logger.Warn(
+                    "指定出力デバイス（{0}）の初期化に失敗したため、システム既定デバイスの WASAPI 共有モードへフォールバックしました。",
+                    outputDeviceId);
+                return new AudioOutputCreationResult(
+                    initializedDefault,
+                    AudioOutputBackend.WasapiSharedEventSync,
+                    IsFallback: true,
+                    FallbackReason: CombineFallbackReasons(
+                        fallbackReason,
+                        "指定出力デバイスの初期化に失敗したためシステム既定デバイスへフォールバックしました"));
+            }
+            catch (Exception ex)
+            {
+                fallbackReason = $"{fallbackReason} / 既定デバイス共有モードも失敗 ({ex.GetType().Name}: {ex.Message})";
+                Logger.Warn(
+                    ex,
+                    "システム既定デバイスの WASAPI（共有モード・EventSync, latency={0}ms）初期化にも失敗したため WaveOutEvent へフォールバックします。",
+                    effectiveLatency);
+            }
+            finally
+            {
+                DisposeSafe(defaultWasapiDevice);
+            }
+        }
+
+        return CreateAndInitWaveOutWithDeviceFallback(
+            initAction,
+            effectiveLatency,
+            outputDeviceId,
+            isFallback: true,
+            fallbackReason: fallbackReason);
     }
 
     private AudioOutputCreationResult? TryCreateAndInitExclusiveFromSampleProvider(
         ISampleProvider sourceProvider,
         int effectiveLatency,
+        string? outputDeviceId,
+        string? deviceFallbackReason,
         out string? fallbackReason)
     {
         WaveFormat sourceFormat = sourceProvider.WaveFormat;
@@ -310,7 +429,7 @@ public sealed class AudioOutputFactory : IAudioOutputFactory
                 candidateFormats[i] = allCandidates[i].Format;
             }
 
-            IReadOnlyList<WaveFormat>? supportedFormats = _exclusiveFormatFilter(candidateFormats);
+            IReadOnlyList<WaveFormat>? supportedFormats = _exclusiveFormatFilter(outputDeviceId, candidateFormats);
             if (supportedFormats != null)
             {
                 if (supportedFormats.Count == 0)
@@ -357,7 +476,7 @@ public sealed class AudioOutputFactory : IAudioOutputFactory
             IWavePlayer? exclusiveDevice = null;
             try
             {
-                exclusiveDevice = _wasapiExclusiveCreator(effectiveLatency);
+                exclusiveDevice = _wasapiExclusiveCreator(outputDeviceId, effectiveLatency);
                 IWaveProvider waveProvider = candidate.CreateProvider();
                 exclusiveDevice.Init(waveProvider);
                 exclusiveDevice = WrapExclusiveDevice(exclusiveDevice);
@@ -376,7 +495,8 @@ public sealed class AudioOutputFactory : IAudioOutputFactory
                 return new AudioOutputCreationResult(
                     initializedExclusive,
                     AudioOutputBackend.WasapiExclusiveEventSync,
-                    IsFallback: false);
+                    IsFallback: deviceFallbackReason != null,
+                    FallbackReason: deviceFallbackReason);
             }
             catch (Exception ex)
             {
@@ -419,7 +539,9 @@ public sealed class AudioOutputFactory : IAudioOutputFactory
     private AudioOutputCreationResult CreateAndInitDoPExclusiveOutputDevice(
         DsdDoPWaveProvider dopProvider,
         int latencyMs,
-        AudioOutputMode outputMode)
+        AudioOutputMode outputMode,
+        string? outputDeviceId,
+        string? deviceFallbackReason)
     {
         // 原典不変条件 CN-PLY-INV-005: DoP 信号は共有ミキサーや WaveOut へ一切通過させない
         if (outputMode != AudioOutputMode.WasapiExclusive)
@@ -445,7 +567,7 @@ public sealed class AudioOutputFactory : IAudioOutputFactory
                 candidateFormats[i] = allCandidates[i].Format;
             }
 
-            IReadOnlyList<WaveFormat>? supportedFormats = _exclusiveFormatFilter(candidateFormats);
+            IReadOnlyList<WaveFormat>? supportedFormats = _exclusiveFormatFilter(outputDeviceId, candidateFormats);
             if (supportedFormats != null)
             {
                 if (supportedFormats.Count == 0)
@@ -498,7 +620,7 @@ public sealed class AudioOutputFactory : IAudioOutputFactory
                     dopProvider.Position = 0;
                 }
 
-                exclusiveDevice = _wasapiExclusiveCreator(effectiveLatency);
+                exclusiveDevice = _wasapiExclusiveCreator(outputDeviceId, effectiveLatency);
                 exclusiveDevice.Init(dopProvider);
                 exclusiveDevice = WrapExclusiveDevice(exclusiveDevice);
 
@@ -514,7 +636,8 @@ public sealed class AudioOutputFactory : IAudioOutputFactory
                 return new AudioOutputCreationResult(
                     initializedExclusive,
                     AudioOutputBackend.WasapiExclusiveEventSync,
-                    IsFallback: false);
+                    IsFallback: deviceFallbackReason != null,
+                    FallbackReason: deviceFallbackReason);
             }
             catch (Exception ex)
             {
@@ -688,12 +811,14 @@ public sealed class AudioOutputFactory : IAudioOutputFactory
         };
     }
 
-    private static IReadOnlyList<WaveFormat>? FilterSupportedDefaultExclusiveFormats(IReadOnlyList<WaveFormat> candidates)
+    private static IReadOnlyList<WaveFormat>? FilterSupportedExclusiveFormats(
+        string? outputDeviceId,
+        IReadOnlyList<WaveFormat> candidates)
     {
         try
         {
             using var enumerator = new MMDeviceEnumerator();
-            using MMDevice device = enumerator.GetDefaultAudioEndpoint(DataFlow.Render, Role.Console);
+            using MMDevice device = ResolveMmDeviceOrDefault(enumerator, outputDeviceId);
             using AudioClient audioClient = device.AudioClient;
 
             var supported = new List<WaveFormat>(candidates.Count);
@@ -717,7 +842,7 @@ public sealed class AudioOutputFactory : IAudioOutputFactory
         }
         catch (Exception ex)
         {
-            Logger.Debug(ex, "既定オーディオデバイスの排他フォーマット事前照会に失敗したため直接試行へ移行します。");
+            Logger.Debug(ex, "オーディオデバイスの排他フォーマット事前照会に失敗したため直接試行へ移行します。");
             return null;
         }
     }
@@ -744,16 +869,17 @@ public sealed class AudioOutputFactory : IAudioOutputFactory
         DoPContainerFormat ContainerFormat,
         WaveFormat Format);
 
-    private AudioOutputCreationResult CreateAndInitWaveOut(
+    private AudioOutputCreationResult CreateAndInitWaveOutWithDeviceFallback(
         Action<IWavePlayer> initAction,
         int effectiveLatency,
+        string? outputDeviceId,
         bool isFallback,
         string? fallbackReason)
     {
         IWavePlayer? waveOutDevice = null;
         try
         {
-            waveOutDevice = _waveOutCreator(effectiveLatency);
+            waveOutDevice = _waveOutCreator(outputDeviceId, effectiveLatency);
             initAction(waveOutDevice);
             var initializedWaveOut = waveOutDevice;
             waveOutDevice = null;
@@ -763,9 +889,321 @@ public sealed class AudioOutputFactory : IAudioOutputFactory
                 IsFallback: isFallback,
                 FallbackReason: fallbackReason);
         }
+        catch (Exception ex) when (outputDeviceId != null)
+        {
+            DisposeSafe(waveOutDevice);
+            waveOutDevice = null;
+
+            string combinedReason = CombineFallbackReasons(
+                fallbackReason,
+                $"指定出力デバイスの WaveOut 初期化に失敗したためシステム既定デバイスへフォールバックしました ({ex.GetType().Name}: {ex.Message})")
+                ?? $"WaveOut フォールバック ({ex.GetType().Name}: {ex.Message})";
+            Logger.Warn(
+                ex,
+                "指定出力デバイス（{0}）の WaveOutEvent 初期化に失敗したため、システム既定デバイスへフォールバックします。",
+                outputDeviceId);
+
+            return CreateAndInitWaveOutWithDeviceFallback(
+                initAction,
+                effectiveLatency,
+                outputDeviceId: null,
+                isFallback: true,
+                fallbackReason: combinedReason);
+        }
         finally
         {
             DisposeSafe(waveOutDevice);
+        }
+    }
+
+    private string? ResolveEffectiveDeviceId(string? outputDeviceId, out string? fallbackReason)
+    {
+        fallbackReason = null;
+        string? normalized = NormalizeOutputDeviceId(outputDeviceId);
+        if (normalized == null)
+        {
+            return null;
+        }
+
+        if (_deviceAvailabilityChecker != null && !_deviceAvailabilityChecker(normalized))
+        {
+            fallbackReason = "指定された出力デバイスが未接続または無効のため、システム既定デバイスへフォールバックしました";
+            Logger.Warn(
+                "指定された出力デバイス（{0}）は未接続または無効のため、システム既定デバイスへフォールバックします。",
+                normalized);
+            return null;
+        }
+
+        return normalized;
+    }
+
+    private static string? NormalizeOutputDeviceId(string? outputDeviceId)
+    {
+        return string.IsNullOrWhiteSpace(outputDeviceId) ? null : outputDeviceId.Trim();
+    }
+
+    private static string? CombineFallbackReasons(string? first, string? second)
+    {
+        if (string.IsNullOrWhiteSpace(first))
+        {
+            return string.IsNullOrWhiteSpace(second) ? null : second;
+        }
+
+        if (string.IsNullOrWhiteSpace(second))
+        {
+            return first;
+        }
+
+        return $"{first} / {second}";
+    }
+
+    private static bool IsRenderDeviceActive(string outputDeviceId)
+    {
+        try
+        {
+            using var enumerator = new MMDeviceEnumerator();
+            using MMDevice device = enumerator.GetDevice(outputDeviceId);
+            return device.DataFlow == DataFlow.Render && device.State == DeviceState.Active;
+        }
+        catch (Exception ex)
+        {
+            Logger.Warn(ex, "出力デバイス（{0}）の状態確認に失敗しました。", outputDeviceId);
+            return false;
+        }
+    }
+
+    private static MMDevice ResolveMmDeviceOrDefault(MMDeviceEnumerator enumerator, string? outputDeviceId)
+    {
+        if (!string.IsNullOrWhiteSpace(outputDeviceId))
+        {
+            MMDevice? device = null;
+            try
+            {
+                device = enumerator.GetDevice(outputDeviceId);
+                if (device.DataFlow == DataFlow.Render && device.State == DeviceState.Active)
+                {
+                    MMDevice activeDevice = device;
+                    device = null;
+                    return activeDevice;
+                }
+            }
+            catch (Exception ex)
+            {
+                Logger.Warn(ex, "指定された出力デバイス（{0}）の取得に失敗したため、システム既定デバイスへフォールバックします。", outputDeviceId);
+            }
+            finally
+            {
+                device?.Dispose();
+            }
+        }
+
+        return enumerator.GetDefaultAudioEndpoint(DataFlow.Render, Role.Console);
+    }
+
+    private static IWavePlayer CreateWasapiOutForDevice(AudioClientShareMode shareMode, string? outputDeviceId, int latencyMs)
+    {
+        if (string.IsNullOrWhiteSpace(outputDeviceId))
+        {
+            return new WasapiOut(shareMode, useEventSync: true, latency: latencyMs);
+        }
+
+        MMDevice? device = null;
+        try
+        {
+            using var enumerator = new MMDeviceEnumerator();
+            device = enumerator.GetDevice(outputDeviceId);
+            if (device.DataFlow != DataFlow.Render || device.State != DeviceState.Active)
+            {
+                throw new InvalidOperationException($"指定された出力デバイスは再生用アクティブ状態ではありません（DataFlow={device.DataFlow}, State={device.State}）。");
+            }
+
+            var wasapiOut = new WasapiOut(device, shareMode, useEventSync: true, latency: latencyMs);
+            MMDevice ownedDevice = device;
+            device = null;
+            return new OwnedDeviceWavePlayer(wasapiOut, ownedDevice);
+        }
+        finally
+        {
+            device?.Dispose();
+        }
+    }
+
+    private static IWavePlayer CreateWasapiSharedOutForDevice(string? outputDeviceId, int latencyMs)
+    {
+        return CreateWasapiOutForDevice(AudioClientShareMode.Shared, outputDeviceId, latencyMs);
+    }
+
+    private static IWavePlayer CreateWasapiExclusiveOutForDevice(string? outputDeviceId, int latencyMs)
+    {
+        return CreateWasapiOutForDevice(AudioClientShareMode.Exclusive, outputDeviceId, latencyMs);
+    }
+
+    private static IWavePlayer CreateWaveOutEventForDevice(string? outputDeviceId, int latencyMs)
+    {
+        int deviceNumber = -1;
+        if (!string.IsNullOrWhiteSpace(outputDeviceId))
+        {
+            deviceNumber = ResolveWaveOutDeviceNumber(outputDeviceId);
+        }
+
+        return new WaveOutEvent
+        {
+            DeviceNumber = deviceNumber,
+            DesiredLatency = latencyMs,
+            NumberOfBuffers = WaveOutFallbackBuffers
+        };
+    }
+
+    private static int ResolveWaveOutDeviceNumber(string outputDeviceId)
+    {
+        try
+        {
+            using var enumerator = new MMDeviceEnumerator();
+            using MMDevice device = enumerator.GetDevice(outputDeviceId);
+            if (device.DataFlow != DataFlow.Render || device.State != DeviceState.Active)
+            {
+                Logger.Warn("WaveOut 対象デバイス（{0}）が非アクティブのため OS 既定（DeviceNumber=-1）へフォールバックします。", outputDeviceId);
+                return -1;
+            }
+
+            string friendlyName = device.FriendlyName;
+            int count = WaveOut.DeviceCount;
+            var productNames = new List<string>(count);
+            for (int i = 0; i < count; i++)
+            {
+                productNames.Add(WaveOut.GetCapabilities(i).ProductName ?? string.Empty);
+            }
+
+            int matched = MatchWaveOutDeviceNumber(friendlyName, productNames);
+            if (matched < 0)
+            {
+                Logger.Warn(
+                    "WaveOut で出力デバイス \"{0}\" に一致するデバイスが見つからないため OS 既定（DeviceNumber=-1）へフォールバックします。",
+                    friendlyName);
+            }
+
+            return matched;
+        }
+        catch (Exception ex)
+        {
+            Logger.Warn(ex, "WaveOut デバイス番号の解決に失敗したため OS 既定（DeviceNumber=-1）へフォールバックします。");
+            return -1;
+        }
+    }
+
+    /// <summary>
+    /// WASAPI の <c>MMDevice.FriendlyName</c> と WinMM <c>WaveOutCapabilities.ProductName</c>（最大 31 文字切り詰め）を照合し、
+    /// 対応する <c>DeviceNumber</c> を返します（一致なし時は <c>-1</c>）
+    /// </summary>
+    /// <param name="friendlyName">WASAPI デバイスのフレンドリ名</param>
+    /// <param name="productNames">WaveOut デバイス番号順の製品名一覧</param>
+    /// <returns>一致した 0 始まりのデバイス番号（不一致時は -1）</returns>
+    internal static int MatchWaveOutDeviceNumber(string? friendlyName, IReadOnlyList<string> productNames)
+    {
+        if (string.IsNullOrWhiteSpace(friendlyName) || productNames.Count == 0)
+        {
+            return -1;
+        }
+
+        string normalizedFriendly = friendlyName.Trim();
+
+        // 1. 完全一致（大文字小文字無視）
+        for (int i = 0; i < productNames.Count; i++)
+        {
+            string candidate = (productNames[i] ?? string.Empty).Trim();
+            if (candidate.Length > 0 && string.Equals(normalizedFriendly, candidate, StringComparison.OrdinalIgnoreCase))
+            {
+                return i;
+            }
+        }
+
+        // 2. WinMM 31文字切り詰めを考慮した前方一致（最長一致優先）
+        int bestIndex = -1;
+        int bestLength = -1;
+        for (int i = 0; i < productNames.Count; i++)
+        {
+            string candidate = (productNames[i] ?? string.Empty).Trim();
+            if (candidate.Length == 0)
+            {
+                continue;
+            }
+
+            if (normalizedFriendly.StartsWith(candidate, StringComparison.OrdinalIgnoreCase)
+                || candidate.StartsWith(normalizedFriendly, StringComparison.OrdinalIgnoreCase))
+            {
+                if (candidate.Length > bestLength)
+                {
+                    bestLength = candidate.Length;
+                    bestIndex = i;
+                }
+            }
+        }
+
+        return bestIndex;
+    }
+
+    /// <summary>
+    /// <see cref="WasapiOut"/> とともに明示取得した <see cref="MMDevice"/> の破棄寿命を一元管理するラッパー
+    /// </summary>
+    private sealed class OwnedDeviceWavePlayer : IWavePlayer
+    {
+        private readonly IWavePlayer _inner;
+        private readonly MMDevice _ownedDevice;
+        private bool _disposed;
+
+        public OwnedDeviceWavePlayer(IWavePlayer inner, MMDevice ownedDevice)
+        {
+            _inner = inner;
+            _ownedDevice = ownedDevice;
+        }
+
+        public float Volume
+        {
+            get => _inner.Volume;
+            set => _inner.Volume = value;
+        }
+
+        public NAudio.Wave.PlaybackState PlaybackState => _inner.PlaybackState;
+
+        public WaveFormat OutputWaveFormat => _inner.OutputWaveFormat;
+
+        public event EventHandler<StoppedEventArgs>? PlaybackStopped
+        {
+            add => _inner.PlaybackStopped += value;
+            remove => _inner.PlaybackStopped -= value;
+        }
+
+        public void Init(IWaveProvider waveProvider) => _inner.Init(waveProvider);
+
+        public void Play() => _inner.Play();
+
+        public void Pause() => _inner.Pause();
+
+        public void Stop() => _inner.Stop();
+
+        public void Dispose()
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            _disposed = true;
+            try
+            {
+                _inner.Dispose();
+            }
+            finally
+            {
+                try
+                {
+                    _ownedDevice.Dispose();
+                }
+                catch
+                {
+                    // デバイス解放時の二次例外は無視
+                }
+            }
         }
     }
 
@@ -793,22 +1231,8 @@ public sealed class AudioOutputFactory : IAudioOutputFactory
             : new WasapiExclusiveWavePlayer(device);
     }
 
-    private static IWavePlayer CreateDefaultWasapiSharedOut(int latencyMs)
-    {
-        return new WasapiOut(AudioClientShareMode.Shared, useEventSync: true, latency: latencyMs);
-    }
-
     private static IWavePlayer CreateDefaultWasapiExclusiveOut(int latencyMs)
     {
         return new WasapiOut(AudioClientShareMode.Exclusive, useEventSync: true, latency: latencyMs);
-    }
-
-    private static IWavePlayer CreateDefaultWaveOutEvent(int latencyMs)
-    {
-        return new WaveOutEvent
-        {
-            DesiredLatency = latencyMs,
-            NumberOfBuffers = WaveOutFallbackBuffers
-        };
     }
 }
