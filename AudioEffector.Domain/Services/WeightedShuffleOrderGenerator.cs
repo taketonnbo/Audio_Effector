@@ -23,6 +23,35 @@ public sealed class WeightedShuffleOrderGenerator : IShuffleOrderGenerator
     private readonly Random _random;
     private readonly object _randomLock = new();
 
+    private readonly struct TrackWeightInfo
+    {
+        public Track Track { get; }
+
+        public int ArtistKeyId { get; }
+
+        public int AlbumKeyId { get; }
+
+        public AlbumId AlbumId { get; }
+
+        public uint Year { get; }
+
+        public double LogPlayCount { get; }
+
+        public TrackWeightInfo(
+            Track track,
+            int artistKeyId,
+            int albumKeyId,
+            double logPlayCount)
+        {
+            Track = track;
+            ArtistKeyId = artistKeyId;
+            AlbumKeyId = albumKeyId;
+            AlbumId = track.AlbumId;
+            Year = track.Year;
+            LogPlayCount = logPlayCount;
+        }
+    }
+
     /// <summary>
     /// 指定された乱数生成器で <see cref="WeightedShuffleOrderGenerator"/> を初期化します
     /// </summary>
@@ -54,14 +83,32 @@ public sealed class WeightedShuffleOrderGenerator : IShuffleOrderGenerator
             return GenerateUniformOrder(context.Candidates);
         }
 
-        var pool = new List<Track>(context.Candidates);
-        int remainingCount = pool.Count;
-        var result = new List<Track>(remainingCount);
-        var recentWindow = BuildInitialRecentWindow(context);
+        bool usePlayCount = settings.PlayCountBalance != 0.0 && playCounts != null;
+        IReadOnlyDictionary<TrackId, int>? effectivePlayCounts = usePlayCount ? playCounts : null;
+        bool needKeyIds = settings.ArtistAffinity != 0.0 || settings.AlbumAffinity != 0.0;
+        var artistIdMap = needKeyIds ? new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) : null;
+        var albumIdMap = settings.AlbumAffinity != 0.0 ? new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) : null;
 
-        // サンプリング用バッファを再利用してアロケーションを最小化
-        var sampleIndices = new int[Math.Min(MaxSampleSize, remainingCount)];
-        var sampleWeights = new double[sampleIndices.Length];
+        int remainingCount = context.Candidates.Count;
+        var pool = new TrackWeightInfo[remainingCount];
+        for (int i = 0; i < remainingCount; i++)
+        {
+            pool[i] = CreateTrackWeightInfo(context.Candidates[i], effectivePlayCounts, artistIdMap, albumIdMap);
+        }
+
+        var result = new List<Track>(remainingCount);
+        var recentWindow = BuildInitialRecentWindow(context, effectivePlayCounts, artistIdMap, albumIdMap);
+
+        // サンプリング用バッファおよび距離別ペナルティ・ボーナス係数を事前計算してループ内コストを最小化
+        var sampleWeights = new double[Math.Min(MaxSampleSize, remainingCount)];
+        double[]? artistDispersionWeights = BuildDispersionWeightTable(settings.ArtistAffinity);
+        double[]? albumDispersionWeights = BuildDispersionWeightTable(settings.AlbumAffinity);
+        double artistContinuityBonus = settings.ArtistAffinity > 0.0
+            ? Math.Exp(ContinuityBonusStrength * settings.ArtistAffinity)
+            : 1.0;
+        double albumContinuityBonus = settings.AlbumAffinity > 0.0
+            ? Math.Exp(ContinuityBonusStrength * settings.AlbumAffinity)
+            : 1.0;
 
         lock (_randomLock)
         {
@@ -69,7 +116,7 @@ public sealed class WeightedShuffleOrderGenerator : IShuffleOrderGenerator
             {
                 if (remainingCount == 1)
                 {
-                    result.Add(pool[0]);
+                    result.Add(pool[0].Track);
                     break;
                 }
 
@@ -78,13 +125,16 @@ public sealed class WeightedShuffleOrderGenerator : IShuffleOrderGenerator
                     remainingCount,
                     recentWindow,
                     settings,
-                    playCounts,
-                    sampleIndices,
-                    sampleWeights);
+                    usePlayCount,
+                    sampleWeights,
+                    artistDispersionWeights,
+                    albumDispersionWeights,
+                    artistContinuityBonus,
+                    albumContinuityBonus);
 
-                Track chosen = pool[chosenPoolIndex];
-                result.Add(chosen);
-                AppendToRecentWindow(recentWindow, chosen);
+                TrackWeightInfo chosen = pool[chosenPoolIndex];
+                result.Add(chosen.Track);
+                AppendToRecentWindow(recentWindow, in chosen);
 
                 // O(1) でプールから除外（末尾要素と入れ替え）
                 remainingCount--;
@@ -128,22 +178,53 @@ public sealed class WeightedShuffleOrderGenerator : IShuffleOrderGenerator
             }
         }
 
-        var recentWindow = BuildInitialRecentWindow(context);
+        bool usePlayCount = settings.PlayCountBalance != 0.0 && playCounts != null;
+        IReadOnlyDictionary<TrackId, int>? effectivePlayCounts = usePlayCount ? playCounts : null;
+        bool needKeyIds = settings.ArtistAffinity != 0.0 || settings.AlbumAffinity != 0.0;
+        var artistIdMap = needKeyIds ? new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) : null;
+        var albumIdMap = settings.AlbumAffinity != 0.0 ? new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) : null;
+
+        var recentWindow = BuildInitialRecentWindow(context, effectivePlayCounts, artistIdMap, albumIdMap);
         int sampleCapacity = Math.Min(MaxSampleSize, pool.Count);
-        var sampleIndices = new int[sampleCapacity];
+        var sampled = new TrackWeightInfo[sampleCapacity];
         var sampleWeights = new double[sampleCapacity];
+        double[]? artistDispersionWeights = BuildDispersionWeightTable(settings.ArtistAffinity);
+        double[]? albumDispersionWeights = BuildDispersionWeightTable(settings.AlbumAffinity);
+        double artistContinuityBonus = settings.ArtistAffinity > 0.0
+            ? Math.Exp(ContinuityBonusStrength * settings.ArtistAffinity)
+            : 1.0;
+        double albumContinuityBonus = settings.AlbumAffinity > 0.0
+            ? Math.Exp(ContinuityBonusStrength * settings.AlbumAffinity)
+            : 1.0;
 
         lock (_randomLock)
         {
-            int chosenPoolIndex = SelectWeightedPoolIndexLocked(
-                pool,
-                pool.Count,
+            if (pool.Count > MaxSampleSize)
+            {
+                for (int i = 0; i < sampleCapacity; i++)
+                {
+                    int swapIdx = _random.Next(i, pool.Count);
+                    (pool[i], pool[swapIdx]) = (pool[swapIdx], pool[i]);
+                }
+            }
+
+            for (int i = 0; i < sampleCapacity; i++)
+            {
+                sampled[i] = CreateTrackWeightInfo(pool[i], effectivePlayCounts, artistIdMap, albumIdMap);
+            }
+
+            int chosenSampleIndex = SelectWeightedSampleIndexLocked(
+                sampled,
+                sampleCapacity,
                 recentWindow,
                 settings,
-                playCounts,
-                sampleIndices,
-                sampleWeights);
-            return pool[chosenPoolIndex];
+                usePlayCount,
+                sampleWeights,
+                artistDispersionWeights,
+                albumDispersionWeights,
+                artistContinuityBonus,
+                albumContinuityBonus);
+            return sampled[chosenSampleIndex].Track;
         }
     }
 
@@ -216,9 +297,66 @@ public sealed class WeightedShuffleOrderGenerator : IShuffleOrderGenerator
         return result;
     }
 
-    private static List<Track> BuildInitialRecentWindow(ShuffleContext context)
+    private static TrackWeightInfo CreateTrackWeightInfo(
+        Track track,
+        IReadOnlyDictionary<TrackId, int>? playCounts,
+        Dictionary<string, int>? artistIdMap,
+        Dictionary<string, int>? albumIdMap)
     {
-        var window = new List<Track>(RecentWindowSize + 1);
+        int artistKeyId = artistIdMap != null
+            ? GetOrAddNormalizedKeyId(NormalizeArtistKey(track.Artist), artistIdMap)
+            : 0;
+        int albumKeyId = albumIdMap != null
+            ? GetOrAddNormalizedKeyId(NormalizeAlbumKey(track.Album), albumIdMap)
+            : 0;
+        double logPlayCount = playCounts != null
+            ? Math.Log(1.0 + LookupPlayCount(track, playCounts))
+            : 0.0;
+        return new TrackWeightInfo(track, artistKeyId, albumKeyId, logPlayCount);
+    }
+
+    private static int GetOrAddNormalizedKeyId(string? normalizedKey, Dictionary<string, int> keyIdMap)
+    {
+        if (normalizedKey == null)
+        {
+            return 0;
+        }
+
+        if (keyIdMap.TryGetValue(normalizedKey, out int existingId))
+        {
+            return existingId;
+        }
+
+        int nextId = keyIdMap.Count + 1;
+        keyIdMap[normalizedKey] = nextId;
+        return nextId;
+    }
+
+    private static double[]? BuildDispersionWeightTable(double affinity)
+    {
+        if (affinity >= 0.0)
+        {
+            return null;
+        }
+
+        var table = new double[RecentWindowSize + 1];
+        table[0] = 1.0;
+        for (int distance = 1; distance <= RecentWindowSize; distance++)
+        {
+            double recency = 1.0 / distance;
+            table[distance] = Math.Exp(-DispersionPenaltyStrength * (-affinity) * recency);
+        }
+
+        return table;
+    }
+
+    private static List<TrackWeightInfo> BuildInitialRecentWindow(
+        ShuffleContext context,
+        IReadOnlyDictionary<TrackId, int>? playCounts,
+        Dictionary<string, int>? artistIdMap,
+        Dictionary<string, int>? albumIdMap)
+    {
+        var window = new List<TrackWeightInfo>(RecentWindowSize + 1);
         int historyCount = context.RecentHistory.Count;
         int startIndex = Math.Max(0, historyCount - RecentWindowSize);
         for (int i = startIndex; i < historyCount; i++)
@@ -226,22 +364,23 @@ public sealed class WeightedShuffleOrderGenerator : IShuffleOrderGenerator
             Track track = context.RecentHistory[i];
             if (track != null)
             {
-                window.Add(track);
+                window.Add(CreateTrackWeightInfo(track, playCounts, artistIdMap, albumIdMap));
             }
         }
 
         if (context.CurrentTrack != null)
         {
-            if (window.Count == 0 || !IsSameTrack(window[^1], context.CurrentTrack))
+            if (window.Count == 0 || !IsSameTrack(window[^1].Track, context.CurrentTrack))
             {
-                AppendToRecentWindow(window, context.CurrentTrack);
+                TrackWeightInfo currentInfo = CreateTrackWeightInfo(context.CurrentTrack, playCounts, artistIdMap, albumIdMap);
+                AppendToRecentWindow(window, in currentInfo);
             }
         }
 
         return window;
     }
 
-    private static void AppendToRecentWindow(List<Track> window, Track track)
+    private static void AppendToRecentWindow(List<TrackWeightInfo> window, in TrackWeightInfo track)
     {
         if (window.Count >= RecentWindowSize)
         {
@@ -252,22 +391,21 @@ public sealed class WeightedShuffleOrderGenerator : IShuffleOrderGenerator
     }
 
     private int SelectWeightedPoolIndexLocked(
-        List<Track> pool,
+        TrackWeightInfo[] pool,
         int remainingCount,
-        List<Track> recentWindow,
+        List<TrackWeightInfo> recentWindow,
         ShuffleSettings settings,
-        IReadOnlyDictionary<TrackId, int>? playCounts,
-        int[] sampleIndices,
-        double[] sampleWeights)
+        bool usePlayCount,
+        double[] sampleWeights,
+        double[]? artistDispersionWeights,
+        double[]? albumDispersionWeights,
+        double artistContinuityBonus,
+        double albumContinuityBonus)
     {
         int sampleCount;
         if (remainingCount <= MaxSampleSize)
         {
             sampleCount = remainingCount;
-            for (int i = 0; i < sampleCount; i++)
-            {
-                sampleIndices[i] = i;
-            }
         }
         else
         {
@@ -277,17 +415,41 @@ public sealed class WeightedShuffleOrderGenerator : IShuffleOrderGenerator
             {
                 int swapIdx = _random.Next(i, remainingCount);
                 (pool[i], pool[swapIdx]) = (pool[swapIdx], pool[i]);
-                sampleIndices[i] = i;
             }
         }
 
+        return SelectWeightedSampleIndexLocked(
+            pool,
+            sampleCount,
+            recentWindow,
+            settings,
+            usePlayCount,
+            sampleWeights,
+            artistDispersionWeights,
+            albumDispersionWeights,
+            artistContinuityBonus,
+            albumContinuityBonus);
+    }
+
+    private int SelectWeightedSampleIndexLocked(
+        TrackWeightInfo[] samples,
+        int sampleCount,
+        List<TrackWeightInfo> recentWindow,
+        ShuffleSettings settings,
+        bool usePlayCount,
+        double[] sampleWeights,
+        double[]? artistDispersionWeights,
+        double[]? albumDispersionWeights,
+        double artistContinuityBonus,
+        double albumContinuityBonus)
+    {
         // 再生回数バランス有効時はサンプル内の最大対数再生回数を算出
         double maxLogPlayCount = 0.0;
-        if (settings.PlayCountBalance != 0.0 && playCounts != null)
+        if (usePlayCount)
         {
             for (int i = 0; i < sampleCount; i++)
             {
-                double logPlay = Math.Log(1.0 + LookupPlayCount(pool[sampleIndices[i]], playCounts));
+                double logPlay = samples[i].LogPlayCount;
                 if (logPlay > maxLogPlayCount)
                 {
                     maxLogPlayCount = logPlay;
@@ -299,11 +461,15 @@ public sealed class WeightedShuffleOrderGenerator : IShuffleOrderGenerator
         for (int i = 0; i < sampleCount; i++)
         {
             double weight = ComputeCandidateWeight(
-                pool[sampleIndices[i]],
+                in samples[i],
                 recentWindow,
                 settings,
-                playCounts,
-                maxLogPlayCount);
+                usePlayCount,
+                maxLogPlayCount,
+                artistDispersionWeights,
+                albumDispersionWeights,
+                artistContinuityBonus,
+                albumContinuityBonus);
             if (!double.IsFinite(weight) || weight <= 0.0)
             {
                 weight = MinValidWeight;
@@ -315,7 +481,7 @@ public sealed class WeightedShuffleOrderGenerator : IShuffleOrderGenerator
 
         if (!double.IsFinite(totalWeight) || totalWeight <= 0.0)
         {
-            return sampleIndices[_random.Next(sampleCount)];
+            return _random.Next(sampleCount);
         }
 
         double target = _random.NextDouble() * totalWeight;
@@ -325,19 +491,23 @@ public sealed class WeightedShuffleOrderGenerator : IShuffleOrderGenerator
             cumulative += sampleWeights[i];
             if (target < cumulative)
             {
-                return sampleIndices[i];
+                return i;
             }
         }
 
-        return sampleIndices[sampleCount - 1];
+        return sampleCount - 1;
     }
 
     private static double ComputeCandidateWeight(
-        Track candidate,
-        List<Track> recentWindow,
+        in TrackWeightInfo candidate,
+        List<TrackWeightInfo> recentWindow,
         ShuffleSettings settings,
-        IReadOnlyDictionary<TrackId, int>? playCounts,
-        double maxLogPlayCount)
+        bool usePlayCount,
+        double maxLogPlayCount,
+        double[]? artistDispersionWeights,
+        double[]? albumDispersionWeights,
+        double artistContinuityBonus,
+        double albumContinuityBonus)
     {
         double weight = 1.0;
 
@@ -345,36 +515,34 @@ public sealed class WeightedShuffleOrderGenerator : IShuffleOrderGenerator
         {
             if (settings.ArtistAffinity != 0.0)
             {
-                weight *= ComputeArtistWeight(candidate, recentWindow, settings.ArtistAffinity);
+                weight *= ComputeArtistWeight(in candidate, recentWindow, artistDispersionWeights, artistContinuityBonus);
             }
 
             if (settings.AlbumAffinity != 0.0)
             {
-                weight *= ComputeAlbumWeight(candidate, recentWindow, settings.AlbumAffinity);
+                weight *= ComputeAlbumWeight(in candidate, recentWindow, albumDispersionWeights, albumContinuityBonus);
             }
 
             if (settings.YearAffinity != 0.0)
             {
-                weight *= ComputeYearWeight(candidate, recentWindow[^1], settings.YearAffinity);
+                weight *= ComputeYearWeight(candidate.Year, recentWindow[^1].Year, settings.YearAffinity);
             }
         }
 
-        if (settings.PlayCountBalance != 0.0 && playCounts != null && maxLogPlayCount > 0.0)
+        if (usePlayCount && maxLogPlayCount > 0.0)
         {
-            weight *= ComputePlayCountWeight(candidate, playCounts, maxLogPlayCount, settings.PlayCountBalance);
+            weight *= ComputePlayCountWeight(candidate.LogPlayCount, maxLogPlayCount, settings.PlayCountBalance);
         }
 
         return weight;
     }
 
     private static double ComputePlayCountWeight(
-        Track candidate,
-        IReadOnlyDictionary<TrackId, int> playCounts,
+        double logPlayCount,
         double maxLogPlayCount,
         double playCountBalance)
     {
-        int playCount = LookupPlayCount(candidate, playCounts);
-        double normalized = Math.Log(1.0 + playCount) / maxLogPlayCount;
+        double normalized = logPlayCount / maxLogPlayCount;
 
         return playCountBalance > 0.0
             ? Math.Exp(PlayCountStrength * playCountBalance * normalized)
@@ -394,76 +562,59 @@ public sealed class WeightedShuffleOrderGenerator : IShuffleOrderGenerator
     }
 
     private static double ComputeArtistWeight(
-        Track candidate,
-        IReadOnlyList<Track> recentWindow,
-        double artistAffinity)
+        in TrackWeightInfo candidate,
+        List<TrackWeightInfo> recentWindow,
+        double[]? dispersionWeights,
+        double continuityBonus)
     {
-        string? candidateArtist = NormalizeArtistKey(candidate.Artist);
-        if (candidateArtist == null)
+        int candidateArtistId = candidate.ArtistKeyId;
+        if (candidateArtistId == 0)
         {
             return 1.0;
         }
 
-        if (artistAffinity < 0.0)
+        if (dispersionWeights != null)
         {
-            int minDistance = FindMinArtistDistance(candidateArtist, recentWindow);
-            if (minDistance > 0)
-            {
-                double recency = 1.0 / minDistance;
-                return Math.Exp(-DispersionPenaltyStrength * (-artistAffinity) * recency);
-            }
-
-            return 1.0;
+            int minDistance = FindMinArtistDistance(candidateArtistId, recentWindow);
+            return dispersionWeights[minDistance];
         }
 
-        string? previousArtist = NormalizeArtistKey(recentWindow[^1].Artist);
-        if (previousArtist != null
-            && string.Equals(candidateArtist, previousArtist, StringComparison.OrdinalIgnoreCase))
-        {
-            return Math.Exp(ContinuityBonusStrength * artistAffinity);
-        }
-
-        return 1.0;
+        int previousArtistId = recentWindow[^1].ArtistKeyId;
+        return previousArtistId != 0 && candidateArtistId == previousArtistId
+            ? continuityBonus
+            : 1.0;
     }
 
     private static double ComputeAlbumWeight(
-        Track candidate,
-        IReadOnlyList<Track> recentWindow,
-        double albumAffinity)
+        in TrackWeightInfo candidate,
+        List<TrackWeightInfo> recentWindow,
+        double[]? dispersionWeights,
+        double continuityBonus)
     {
-        if (NormalizeAlbumKey(candidate.Album) == null)
+        if (candidate.AlbumKeyId == 0)
         {
             return 1.0;
         }
 
-        if (albumAffinity < 0.0)
+        if (dispersionWeights != null)
         {
-            int minDistance = FindMinAlbumDistance(candidate, recentWindow);
-            if (minDistance > 0)
-            {
-                double recency = 1.0 / minDistance;
-                return Math.Exp(-DispersionPenaltyStrength * (-albumAffinity) * recency);
-            }
-
-            return 1.0;
+            int minDistance = FindMinAlbumDistance(in candidate, recentWindow);
+            return dispersionWeights[minDistance];
         }
 
-        if (AreSameAlbum(candidate, recentWindow[^1]))
-        {
-            return Math.Exp(ContinuityBonusStrength * albumAffinity);
-        }
-
-        return 1.0;
+        return AreSameAlbum(in candidate, recentWindow[^1])
+            ? continuityBonus
+            : 1.0;
     }
 
-    private static double ComputeYearWeight(Track candidate, Track previousTrack, double yearAffinity)
+    private static double ComputeYearWeight(uint candidateYear, uint previousYear, double yearAffinity)
     {
-        if (candidate.Year == 0 || previousTrack.Year == 0)
+        if (candidateYear == 0 || previousYear == 0)
         {
             return 1.0;
         }
 
-        double deltaYears = Math.Abs((double)candidate.Year - previousTrack.Year);
+        double deltaYears = Math.Abs((double)candidateYear - previousYear);
         double proximity = Math.Exp(-deltaYears / YearDecayScale);
 
         return yearAffinity > 0.0
@@ -471,13 +622,12 @@ public sealed class WeightedShuffleOrderGenerator : IShuffleOrderGenerator
             : Math.Exp(-YearNegativeStrength * (-yearAffinity) * proximity);
     }
 
-    private static int FindMinArtistDistance(string candidateArtist, IReadOnlyList<Track> recentWindow)
+    private static int FindMinArtistDistance(int candidateArtistId, List<TrackWeightInfo> recentWindow)
     {
         for (int i = recentWindow.Count - 1; i >= 0; i--)
         {
-            string? recentArtist = NormalizeArtistKey(recentWindow[i].Artist);
-            if (recentArtist != null
-                && string.Equals(candidateArtist, recentArtist, StringComparison.OrdinalIgnoreCase))
+            int recentArtistId = recentWindow[i].ArtistKeyId;
+            if (recentArtistId != 0 && candidateArtistId == recentArtistId)
             {
                 return recentWindow.Count - i;
             }
@@ -486,11 +636,11 @@ public sealed class WeightedShuffleOrderGenerator : IShuffleOrderGenerator
         return 0;
     }
 
-    private static int FindMinAlbumDistance(Track candidate, IReadOnlyList<Track> recentWindow)
+    private static int FindMinAlbumDistance(in TrackWeightInfo candidate, List<TrackWeightInfo> recentWindow)
     {
         for (int i = recentWindow.Count - 1; i >= 0; i--)
         {
-            if (AreSameAlbum(candidate, recentWindow[i]))
+            if (AreSameAlbum(in candidate, recentWindow[i]))
             {
                 return recentWindow.Count - i;
             }
@@ -525,11 +675,9 @@ public sealed class WeightedShuffleOrderGenerator : IShuffleOrderGenerator
             : trimmed;
     }
 
-    private static bool AreSameAlbum(Track a, Track b)
+    private static bool AreSameAlbum(in TrackWeightInfo a, in TrackWeightInfo b)
     {
-        string? albumA = NormalizeAlbumKey(a.Album);
-        string? albumB = NormalizeAlbumKey(b.Album);
-        if (albumA == null || albumB == null)
+        if (a.AlbumKeyId == 0 || b.AlbumKeyId == 0)
         {
             return false;
         }
@@ -539,15 +687,13 @@ public sealed class WeightedShuffleOrderGenerator : IShuffleOrderGenerator
             return true;
         }
 
-        if (!string.Equals(albumA, albumB, StringComparison.OrdinalIgnoreCase))
+        if (a.AlbumKeyId != b.AlbumKeyId)
         {
             return false;
         }
 
-        string? artistA = NormalizeArtistKey(a.Artist);
-        string? artistB = NormalizeArtistKey(b.Artist);
-        return artistA == null
-            || artistB == null
-            || string.Equals(artistA, artistB, StringComparison.OrdinalIgnoreCase);
+        return a.ArtistKeyId == 0
+            || b.ArtistKeyId == 0
+            || a.ArtistKeyId == b.ArtistKeyId;
     }
 }
