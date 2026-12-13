@@ -1,6 +1,6 @@
 ---
 name: generate-detailed-issue
-description: GitHub Issue の新規作成および更新を行うスキル。コードベース・原典（Canon）・異本仕様書・既存 Issue の事前調査、5セクション必須構成、適切なラベル（タグ）選定、および文字化け防止を含む作成・検証手順を提供する。
+description: GitHub Issue の新規作成および更新を行うスキル。コードベース・原典（Canon）・異本仕様書・既存 Issue の事前調査、5セクション必須構成、適切なラベル（タグ）選定、Epic 作成時の GitHub Sub-issues 紐づけ、および文字化け防止を含む作成・検証手順を提供する。
 ---
 
 # 詳細 Issue 作成・更新スキル (generate-detailed-issue)
@@ -159,17 +159,47 @@ gh issue create `
 
 ---
 
-### 6. 作成・更新後の検証
+### 6. Epic Issue へのサブ Issue 紐づけ（GitHub Sub-issues）【Epic 関連時必須】
+
+[issue_pr_rules.md](../../rules/issue_pr_rules.md) Section 1.4 に従い、Epic Issue を新規作成した場合、または既存 Epic 配下に子 Issue を追加した場合は、本文への記載（タスクリスト・子 Issue 一覧表・`親Issue: #<Epic番号>`）に加えて、**必ず GitHub の Sub-issues 機能で親 Epic に子 Issue を紐づけます**。
+
+`gh issue` には Sub-issues 紐づけ用の標準サブコマンドが存在しないため、`gh api` から GitHub REST API（`POST repos/:owner/:repo/issues/<Epic番号>/sub_issues`）を実行します。
+
+- **`sub_issue_id` の注意点**: Issue 番号（`number`）ではなく、子 Issue の **REST API 内部データベース ID（`id`: 整数）** を指定します。
+- **`-F` オプションの必須指定**: `gh api` では文字列扱いとなる `-f` ではなく、整数として JSON 送信する **`-F`** を使用してください。
+- **別親への既存紐づけ時の注意**: 既存 Issue がすでに別の親 Issue に紐づいている場合は、無断で `replace_parent=true` による親付け替えを行わずユーザーへ確認します。
+
+```powershell
+# 単一または複数の子 Issue を親 Epic のサブ Issue として紐づける（Windows PowerShell 5.1 互換）
+$epicNumber = <Epic番号>
+$subIssueNumbers = @(<子Issue番号1>, <子Issue番号2>)
+
+foreach ($subNumber in $subIssueNumbers) {
+    $subId = (gh api "repos/:owner/:repo/issues/$subNumber" --jq ".id").Trim()
+    if ($LASTEXITCODE -ne 0) { throw "子 Issue #$subNumber の ID 取得に失敗しました" }
+
+    gh api --method POST "repos/:owner/:repo/issues/$epicNumber/sub_issues" -F "sub_issue_id=$subId" --silent
+    if ($LASTEXITCODE -ne 0) { throw "Epic #$epicNumber へのサブ Issue #$subNumber 紐づけに失敗しました" }
+}
+```
+
+---
+
+### 7. 作成・更新後の検証
 
 コマンド実行直後に、必ず作成・更新した Issue を取得して目視確認します。
 
 ```powershell
 gh issue view <Issue番号>
+
+# Epic Issue（または Epic 配下の子 Issue）の場合は GitHub Sub-issues 紐づけ状態も確認
+gh api "repos/:owner/:repo/issues/<Epic番号>/sub_issues" --paginate --jq 'map({number, title, state})'
 ```
 
 以下を確認してからユーザーへ報告してください：
 - タイトルおよび本文の日本語が文字化けしていないこと
 - 5 セクション構成（特に `4. 更新対象の仕様書 (Target Specs)` と関連原典・`CN-*-*`）が漏れなく揃っていること
 - 適切なラベル（種別・領域・フェーズ等）が漏れなく付与されていること
+- Epic Issue または Epic 配下の子 Issue の場合、対象の子 Issue がすべて GitHub Sub-issues として親 Epic に紐づいていること
 - 関連 Issue 番号やファイルパスに誤りがないこと
 - リポジトリ内に一時ファイルが残っていないこと

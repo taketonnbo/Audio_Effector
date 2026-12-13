@@ -1,5 +1,5 @@
 ---
-description: 本プロジェクトにおけるIssueおよびPull Request (PR) 作成基準、5セクション必須フォーマット、ラベル運用、PR作成前セルフレビュー観点、レビュー重要度基準、およびgh CLI文字化け防止規約
+description: 本プロジェクトにおけるIssueおよびPull Request (PR) 作成基準、5セクション必須フォーマット、ラベル運用、EpicサブIssue紐づけ、PR作成前セルフレビュー観点、レビュー重要度基準、およびgh CLI文字化け防止規約
 ---
 
 # IssueおよびPull Request (PR) 作成ルール
@@ -87,6 +87,14 @@ Issue 作成時は、必ず **種別ラベル**・**領域ラベル（1 つ以�
   - `enhancement`: 機能追加・改善・UI 改修・リファクタリング
   - `bug`: バグ・不具合修正
   - `documentation`: ドキュメント作成・更新のみが目的の場合
+
+### 1.4 Epic Issue とサブ Issue の紐づけルール（GitHub Sub-issues）【必須】
+複数の子 Issue を束ねる Epic Issue（`epic` ラベル／`[Epic]` プレフィックスを付与する親 Issue）を作成する際は、本文内のチェックリストや一覧表での記載だけにとどめず、**必ず GitHub の Sub-issues（サブ Issue）機能で親 Epic に子 Issue を紐づける**ことを必須ルールとします。
+
+- **Epic Issue 新規作成時**: 配下となる子 Issue をすべて作成（または既存 Issue を特定）したうえで、親 Epic に対して GitHub Sub-issues として紐づけます。
+- **既存 Epic への子 Issue 追加時**: 既存の Epic 配下に新しい子 Issue を起票した場合も、同様に親 Epic へ GitHub Sub-issues として紐づけます。
+- **他親への既存紐づけ時の注意**: GitHub Sub-issues では 1 つの子 Issue が同時に属せる親 Issue は 1 つのみです。既存 Issue がすでに別の親 Epic に紐づいている場合は、無断で親を付け替えずユーザーへ確認してください。
+- **CLI での具体的な紐づけ・確認手順**: [generate-detailed-issue](../skills/generate-detailed-issue/SKILL.md) Section 6 を参照してください。
 
 ---
 
