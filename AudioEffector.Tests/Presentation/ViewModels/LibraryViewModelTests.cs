@@ -3549,4 +3549,204 @@ public sealed class LibraryViewModelTests : IDisposable
         Assert.Equal(11, allSongsVm.DisplayTracks.Count);
         Assert.Equal(11, allSongsVm.FilteredTracks.Count);
     }
+
+    /// <summary>
+    /// 既存フォルダ A を表示済みの状態でフォルダ B へ切替スキャンを開始し、
+    /// 仮チャンク反映途中で元フォルダ A（差分 0 件）へ戻した際、仮アルバム B が Albums へ残留しないことを検証します。
+    /// </summary>
+    [Fact]
+    public async Task LoadLibraryAsync_フォルダ連続切替で元フォルダへ復帰時_仮アルバムがAlbumsへ残留しないこと()
+    {
+        // Arrange
+        string folderA = Path.Combine(_tempDirectory.FullName, "revert_folder_a");
+        string folderB = Path.Combine(_tempDirectory.FullName, "revert_folder_b");
+        Directory.CreateDirectory(folderA);
+        Directory.CreateDirectory(folderB);
+
+        for (int i = 1; i <= 2; i++)
+        {
+            await File.WriteAllTextAsync(Path.Combine(folderA, $"a_{i:D2}.mp3"), "a");
+        }
+
+        for (int i = 1; i <= 10; i++)
+        {
+            await File.WriteAllTextAsync(Path.Combine(folderB, $"b_{i:D2}.mp3"), "b");
+        }
+
+        _trackRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Array.Empty<Track>());
+        _favoriteRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Array.Empty<FavoriteTrackEntry>());
+
+        using var folderBChunkObserved = new ManualResetEventSlim(false);
+        using var releaseFolderB = new ManualResetEventSlim(false);
+        int folderBParsedCount = 0;
+
+        var appService = new LibraryApplicationService(_trackRepoMock.Object, _favoriteRepoMock.Object, _metadataExtractor, _eventBus);
+        using var sut = new LibraryViewModel(
+            appService,
+            _audioServiceMock.Object,
+            _settingsServiceMock.Object,
+            playlistViewModel: null,
+            trackMetadataLoader: file =>
+            {
+                bool isFolderB = file.StartsWith(folderB, StringComparison.OrdinalIgnoreCase);
+                if (isFolderB)
+                {
+                    int n = Interlocked.Increment(ref folderBParsedCount);
+                    if (n > 3)
+                    {
+                        releaseFolderB.Wait(TimeSpan.FromSeconds(5));
+                    }
+                }
+
+                return new Track(
+                    id: TrackId.New(),
+                    filePath: AudioPath.Create(file),
+                    title: Path.GetFileNameWithoutExtension(file),
+                    artist: isFolderB ? "Artist B" : "Artist A",
+                    album: isFolderB ? "Album B" : "Album A",
+                    duration: TimeSpan.FromSeconds(120));
+            });
+        sut.ScanChunkSize = 2;
+
+        // 事前にフォルダ A を確定表示させる
+        await sut.LoadLibraryAsync(folderA);
+        Assert.Equal(2, sut.Tracks.Count);
+        Assert.Single(sut.Albums);
+        Assert.Equal("Album A", sut.Albums[0].Title);
+
+        sut.Albums.CollectionChanged += (_, _) =>
+        {
+            if (sut.Albums.Any(a => a.Title == "Album B"))
+            {
+                folderBChunkObserved.Set();
+            }
+        };
+
+        // Act: フォルダ B スキャンを開始し仮アルバム B が表示された途中で元フォルダ A（差分 0 件）へ戻す
+        Task<LibrarySyncResult> scanBTask = sut.LoadLibraryAsync(folderB);
+        Assert.True(folderBChunkObserved.Wait(TimeSpan.FromSeconds(5)));
+
+        Task<LibrarySyncResult> revertATask = sut.LoadLibraryAsync(folderA);
+        releaseFolderB.Set();
+        await Task.WhenAll(scanBTask, revertATask);
+
+        // Assert: 仮アルバム B が Albums に残留せず、フォルダ A の正規状態と完全一致すること
+        Assert.Equal(2, sut.Tracks.Count);
+        Assert.All(sut.Tracks, t => Assert.StartsWith(folderA, t.FilePath.Value, StringComparison.OrdinalIgnoreCase));
+        Album remainingAlbum = Assert.Single(sut.Albums);
+        Assert.Equal("Album A", remainingAlbum.Title);
+    }
+
+    /// <summary>
+    /// 仮チャンクが 1 件以上反映された後の途中キャンセルおよび非キャンセル例外発生時に、
+    /// 未確定の仮トラックと仮アルバムの双方がロールバックされることを検証します。
+    /// </summary>
+    [Fact]
+    public async Task LoadLibraryAsync_仮チャンク反映後の途中キャンセルおよび例外時_仮トラックと仮アルバムがロールバックされること()
+    {
+        // Arrange
+        string folderA = Path.Combine(_tempDirectory.FullName, "rollback_folder_a");
+        string folderB = Path.Combine(_tempDirectory.FullName, "rollback_folder_b");
+        Directory.CreateDirectory(folderA);
+        Directory.CreateDirectory(folderB);
+
+        for (int i = 1; i <= 2; i++)
+        {
+            await File.WriteAllTextAsync(Path.Combine(folderA, $"a_{i:D2}.mp3"), "a");
+        }
+
+        for (int i = 1; i <= 10; i++)
+        {
+            await File.WriteAllTextAsync(Path.Combine(folderB, $"b_{i:D2}.mp3"), "b");
+        }
+
+        _trackRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Array.Empty<Track>());
+        _favoriteRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Array.Empty<FavoriteTrackEntry>());
+
+        using var firstChunkObserved = new ManualResetEventSlim(false);
+        using var releaseCancelScan = new ManualResetEventSlim(false);
+        int folderBParseCount = 0;
+        bool throwIoErrorAfterChunk = false;
+
+        var appService = new LibraryApplicationService(_trackRepoMock.Object, _favoriteRepoMock.Object, _metadataExtractor, _eventBus);
+        using var sut = new LibraryViewModel(
+            appService,
+            _audioServiceMock.Object,
+            _settingsServiceMock.Object,
+            playlistViewModel: null,
+            trackMetadataLoader: file =>
+            {
+                bool isFolderB = file.StartsWith(folderB, StringComparison.OrdinalIgnoreCase);
+                if (isFolderB)
+                {
+                    int n = Interlocked.Increment(ref folderBParseCount);
+                    if (throwIoErrorAfterChunk)
+                    {
+                        if (n > 2)
+                        {
+                            firstChunkObserved.Wait(TimeSpan.FromSeconds(5));
+                            throw new IOException("Simulated drive disconnect");
+                        }
+                    }
+                    else if (n > 3)
+                    {
+                        releaseCancelScan.Wait(TimeSpan.FromSeconds(5));
+                    }
+                }
+
+                return new Track(
+                    id: TrackId.New(),
+                    filePath: AudioPath.Create(file),
+                    title: Path.GetFileNameWithoutExtension(file),
+                    artist: isFolderB ? "Artist B" : "Artist A",
+                    album: isFolderB ? "Album B" : "Album A",
+                    duration: TimeSpan.FromSeconds(120));
+            });
+        sut.ScanChunkSize = 2;
+
+        // 事前にフォルダ A を確定表示させる
+        await sut.LoadLibraryAsync(folderA);
+        Assert.Equal(2, sut.Tracks.Count);
+        Assert.Single(sut.Albums);
+
+        sut.Albums.CollectionChanged += (_, _) =>
+        {
+            if (sut.Albums.Any(a => a.Title == "Album B"))
+            {
+                firstChunkObserved.Set();
+            }
+        };
+
+        // Act 1: フォルダ B の仮チャンク反映後に途中キャンセル
+        using var midCancelCts = new CancellationTokenSource();
+        Task<LibrarySyncResult> midCancelTask = sut.LoadLibraryAsync(folderB, midCancelCts.Token);
+        Assert.True(firstChunkObserved.Wait(TimeSpan.FromSeconds(5)));
+        midCancelCts.Cancel();
+        releaseCancelScan.Set();
+        await midCancelTask;
+
+        // Assert 1: 仮トラック・仮アルバムともにロールバックされ、フォルダ A のみ残ること
+        Assert.Equal(2, sut.Tracks.Count);
+        Assert.All(sut.Tracks, t => Assert.StartsWith(folderA, t.FilePath.Value, StringComparison.OrdinalIgnoreCase));
+        Assert.Equal("Album A", Assert.Single(sut.Albums).Title);
+        Assert.Equal(0.0, sut.ScanProgress);
+        Assert.False(sut.IsLoading);
+
+        // Act 2: 仮チャンク反映後に非キャンセル例外（IOException）が発生
+        firstChunkObserved.Reset();
+        Interlocked.Exchange(ref folderBParseCount, 0);
+        throwIoErrorAfterChunk = true;
+
+        await Assert.ThrowsAsync<IOException>(() => sut.LoadLibraryAsync(folderB));
+
+        // Assert 2: 非キャンセル例外時も仮トラック・仮アルバムともにロールバックされ、IsLoading が解除されること
+        Assert.Equal(2, sut.Tracks.Count);
+        Assert.All(sut.Tracks, t => Assert.StartsWith(folderA, t.FilePath.Value, StringComparison.OrdinalIgnoreCase));
+        Assert.Equal("Album A", Assert.Single(sut.Albums).Title);
+        Assert.False(sut.IsLoading);
+    }
 }
