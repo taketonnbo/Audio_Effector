@@ -1,11 +1,11 @@
 ---
 name: audit-loop-infra
-description: ループ基盤（.agents/rules/・.agents/skills/・tools/・設計/spec_map.json）および GitHub Epic #371 の定期棚卸しを実施し、陳腐化・旧表記・自動検知化済みによる不要ルール・重複記載・肥大化・未整理バックログを体系的に監査してトリアージレポートとスリム化提案を出力する専用スキル。ユーザーからの棚卸し依頼や #371 Round の節目で使用する。
+description: ループ基盤（AGENTS.md・.agents/rules/・.agents/skills/・tools/・設計/spec_map.json）および GitHub Epic #371 の定期棚卸しを実施し、陳腐化・旧表記・自動検知化済みによる不要ルール・重複記載・肥大化・未整理バックログを体系的に監査してトリアージレポートとスリム化提案を出力する専用スキル。ユーザーからの棚卸し依頼や #371 Round の節目で使用する。
 ---
 
 # ループ基盤・ルール・スキル定期棚卸しスキル (audit-loop-infra)
 
-このスキルは、Audio Effector リポジトリの自律開発ループ基盤（`.agents/rules/`・`.agents/skills/`・`tools/`・`設計/spec_map.json`）および改善バックログ（GitHub Epic `#371`）を横断的に監査し、陳腐化・冗長化・重複・肥大化・未トリアージ候補を可視化してスリム化・整理案を提示するための標準手順を定義します。
+このスキルは、Audio Effector リポジトリの自律開発ループ基盤（`AGENTS.md`・`.agents/rules/`・`.agents/skills/`・`tools/`・`設計/spec_map.json`）および改善バックログ（GitHub Epic `#371`）を横断的に監査し、陳腐化・冗長化・重複・肥大化・未トリアージ候補を可視化してスリム化・整理案を提示するための標準手順を定義します。
 
 本リポジトリでは、毎ループでの全量スキャンによるコンテキスト消費過多を避けるため、**毎ループでは「触った範囲の気づきメモのみ」とし、定期的（ユーザー指示または `#371` Round の節目）に本スキルで横断棚卸しを行うハイブリッド運用**を採用します（[loop_engineering_rules.md](../../rules/loop_engineering_rules.md) Section 6 準拠）。
 
@@ -31,7 +31,7 @@ description: ループ基盤（.agents/rules/・.agents/skills/・tools/・設�
 
 | スコープ | 対象パス / リソース | 主な確認内容 |
 | :--- | :--- | :--- |
-| **ルール文書** | `.agents/rules/*.md`（`cldd_rules.md` 含む） | 旧表記、自動検知化済み手動ルール、重複記載、外部ドキュメント参照再混入、肥大化 |
+| **ルール・入口文書** | `AGENTS.md`, `.agents/rules/*.md`（`cldd_rules.md` 含む） | 旧表記、自動検知化済み手動ルール、重複記載（`AGENTS.md` への詳細転記含む）、外部ドキュメント参照再混入、肥大化 |
 | **スキル定義** | `.agents/skills/*/SKILL.md`（`distill-canon`・`collate-specs` 含む） | 構成・引数・全 10 ゲート数の整合、重複手順、外部ドキュメント参照再混入、相対リンク切れ、トークン効率 |
 | **検証・運用ツール** | `tools/*.ps1`, `tools/*.py`（`check_canon_guard.py` 含む）, `tools/tests/test_*.py` | 実引数・実ゲート数（全 10 ゲート）との一致、未使用スクリプト／テストの棚卸し |
 | **仕様書マップ** | `設計/spec_map.json` | 仕様書パス実在性、リンク切れ、ルール・スキル記載との整合 |
@@ -48,6 +48,7 @@ description: ループ基盤（.agents/rules/・.agents/skills/・tools/・設�
 ```powershell
 # 1. ルール・スキル・ツールの行数／文字数一覧（肥大化チェックの基礎データ）
 $targets = @()
+if (Test-Path -LiteralPath "AGENTS.md") { $targets += Get-Item -LiteralPath "AGENTS.md" }
 $targets += Get-ChildItem -Path ".agents\rules\*.md" -File
 $targets += Get-ChildItem -Path ".agents\skills\*\SKILL.md" -File
 $targets += Get-ChildItem -Path "tools\*.ps1", "tools\*.py" -File
@@ -89,14 +90,14 @@ Step 1 の収集結果をもとに、以下の観点 A〜E を順に監査しま
 1. **ゲート数・旧表記の検出**:
    - `tools/verify_loop.ps1` の現行ゲート構成（**全 10 ゲート**: 1. 隔離ビルド / 2. 単体テスト / 3. 仕様書同期・リンク切れ / 4. XAML 等価性 / 5. Python ツール単体テスト / 6. サードパーティライセンス記載同期 / 7. コミットメッセージ規約 / 8. DDD・アーキテクチャ境界 / 9. ユースケース⇔アプリケーション層対応 / **10. 原典保護・整合検証 `tools/check_canon_guard.py`**）と文書内の表記（「全 7〜9 ゲート」等の旧表記）を照合する。
    ```powershell
-   Select-String -Path ".agents\rules\*.md", ".agents\skills\*\SKILL.md" -Pattern "全\s*[1-9]\s*ゲート|[6-9]\s*ゲート"
+   Select-String -Path "AGENTS.md", ".agents\rules\*.md", ".agents\skills\*\SKILL.md" -Pattern "全\s*[1-9]\s*ゲート|[6-9]\s*ゲート"
    ```
 2. **存在しないファイルパス・廃止コマンド・引数不一致の検出**:
    - ルール・スキル内で言及されている `tools/*.ps1`・`tools/*.py`・`.agents/rules/*.md`・`.agents/skills/*/SKILL.md` がすべて実在するか確認する。
    - `tools/verify_loop.ps1`・`tools/sync_branch.ps1`・`tools/worktree_manager.ps1` の `param(...)` 定義、および `tools/*.py` の `argparse` 引数定義と、スキル内のコマンド例に不一致（廃止オプション・未定義フラグ）がないか確認する。
    ```powershell
-   # .agents/ 内で参照される tools/ 配下ファイル名を抽出して実在確認
-   $refs = Select-String -Path ".agents\rules\*.md", ".agents\skills\*\SKILL.md" -Pattern "tools/[A-Za-z0-9_./-]+\.(ps1|py)" -AllMatches |
+   # AGENTS.md / .agents/ 内で参照される tools/ 配下ファイル名を抽出して実在確認
+   $refs = Select-String -Path "AGENTS.md", ".agents\rules\*.md", ".agents\skills\*\SKILL.md" -Pattern "tools/[A-Za-z0-9_./-]+\.(ps1|py)" -AllMatches |
        ForEach-Object { $_.Matches.Value } | Sort-Object -Unique
    $refs | ForEach-Object {
        [PSCustomObject]@{ Ref = $_; Exists = (Test-Path $_) }
@@ -107,12 +108,12 @@ Step 1 の収集結果をもとに、以下の観点 A〜E を順に監査しま
 4. **PowerShell 5.1 非互換構文の混入チェック**:
    - ルール・スキル内の PowerShell コードブロックに `&&` 演算子が混入していないか確認する。
    ```powershell
-   Select-String -Path ".agents\rules\*.md", ".agents\skills\*\SKILL.md" -Pattern "&&"
+   Select-String -Path "AGENTS.md", ".agents\rules\*.md", ".agents\skills\*\SKILL.md" -Pattern "&&"
    ```
 5. **外部ドキュメント参照の再混入チェック（リポジトリ内自己完結の検証）**:
    - `.agents/rules/`・`.agents/skills/` は外部リポジトリ・外部 URL に依存せずリポジトリ内で自己完結する原則のため、外部ドキュメント URL（`https://github.com/` 等）や廃止済み外部ページ名（`仕様書同期・メンテナンスルール` 等）への参照が再混入していないか確認する。
    ```powershell
-   Select-String -Path ".agents\rules\*.md", ".agents\skills\*\SKILL.md" -Pattern "https://github\.com/|仕様書同期・メンテナンスルール|PRレビュー・セルフレビューチェックリスト"
+   Select-String -Path "AGENTS.md", ".agents\rules\*.md", ".agents\skills\*\SKILL.md" -Pattern "https://github\.com/|仕様書同期・メンテナンスルール|PRレビュー・セルフレビューチェックリスト"
    ```
 6. **CLDD 基盤整合チェック（`.agents/rules/cldd_rules.md`・`distill-canon`・`collate-specs`・Gate 10）**:
    - `python tools/check_canon_guard.py --validate` がエラー 0 件で通過すること、および仕様書作成スキル（`create-functional-spec`・`create-ui-spec`・`create-detailed-design`）・`ui_spec_rules.md`・`sync-specs`・`review-pr`・`run-dev-loop` が [cldd_rules.md](../../rules/cldd_rules.md) の最新方針（クラス図禁止・HTML スウォッチ禁止・原典保護・フォルダ階層）と矛盾していないか確認する。
@@ -155,6 +156,7 @@ Step 1 の収集結果をもとに、以下の観点 A〜E を順に監査しま
 毎ターン読み込まれるルールや頻繁に参照されるスキルの肥大化を棚卸しし、コンテキスト効率を改善する提案を作成します。
 
 1. **サイズ基準の目安**:
+   - `AGENTS.md`: **150 行超または 5 KB 超**（薄いインデックス原則からの逸脱・詳細ルール重複転記の有無を確認）。
    - `.agents/rules/*.md`: **200 行超**（特に全会話で常時参照されやすいファイル）を要精査対象とする。
    - `.agents/skills/*/SKILL.md`: **300 行超** を要精査対象とする。
 2. **削減観点**:
@@ -263,7 +265,7 @@ Step 1 の収集結果をもとに、以下の観点 A〜E を順に監査しま
 
 ## 完了チェックリスト
 
-- [ ] 棚卸し対象 5 スコープ（`.agents/rules/*.md`・`.agents/skills/*/SKILL.md`・`tools/*.ps1` / `*.py` / `tests/test_*.py`・`設計/spec_map.json`・Epic `#371`）を漏れなく確認した
+- [ ] 棚卸し対象 5 スコープ（`AGENTS.md`・`.agents/rules/*.md`・`.agents/skills/*/SKILL.md`・`tools/*.ps1` / `*.py` / `tests/test_*.py`・`設計/spec_map.json`・Epic `#371`）を漏れなく確認した
 - [ ] 5 つの監査観点（A: 陳腐化・旧表記・矛盾 / B: 自動検知化済みによる不要ルール / C: 重複記載・SSoT 違反 / D: 肥大化・トークン効率 / E: `#371` バックログ衛生管理）をすべて実施した
 - [ ] `python tools/check_spec_sync.py --validate` を実行し、相対リンク切れおよび `spec_map.json` 実在性を機械検証した
 - [ ] ユーザー承認前に `.agents/`・`tools/`・`設計/spec_map.json`・`#371` 本文を一切改変していない（読み取り専用ガード順守）
