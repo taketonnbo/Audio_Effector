@@ -40,6 +40,7 @@ UI 仕様書作成および XAML 実装時は、以下のデザインシステ�
   - **未定義リソース参照禁止**: すべての `{DynamicResource}` / `{StaticResource}` 参照は共通リソース辞書群（`DarkTheme.xaml` / `LightTheme.xaml` / `CommonControlStyles.xaml` / `ScrollBarResources.xaml` / `TitleBarResources.xaml` / `SpectrumAnalyzerResources.xaml` / `App.xaml`）または当該 XAML のローカルリソースに定義済みであること。
   - **Dark / Light キー一致要件**: `DarkTheme.xaml` と `LightTheme.xaml` のリソースキー集合は完全一致させる。
   - **透過対象サーフェスと不透明維持サーフェスの分離**: 透過対象サーフェスには `SurfaceCardBrush` / `SurfaceCardBorderBrush` / `SurfacePanelBrush` / `SurfacePanelBorderBrush`、入力欄・ドロップダウン・ポップアップ・ダイアログ・タイトルバー・ステータスバーには不透明維持サーフェス（`ControlBackgroundBrush` / `BorderBrush` / `PanelBackgroundBrush` / `TitleBar*Brush` 等）を使用する（詳細: [01_デザイントークン仕様書.md](../../設計/基本設計/デザインシステム/01_デザイントークン仕様書.md)）。
+  - **状態オーバーレイ層（State Layer）の共通適用**: ホバー・選択・押下の状態表現には、不透明な `ControlBackgroundHighlightBrush` の直当てではなく、外枠 `RootBorder` と `ContentPresenter` の間に配置した `<Border x:Name="StateOverlay" Background="Transparent" IsHitTestVisible="False"/>` へ半透明の `StateHoverOverlayBrush` / `StateSelectedOverlayBrush` / `StatePressedOverlayBrush` を重ね掛けする（`Padding` は `ContentPresenter.Margin` へ移し、外枠 `BorderThickness="1"` の場合は `StateOverlay` の `CornerRadius` を外枠より `1` 小さく調整する。アクセント塗り・セマンティック枠線・バー専用・計器固定色の例外規定は [02_共通コントロールスタイル仕様書.md](../../設計/基本設計/デザインシステム/02_共通コントロールスタイル仕様書.md) を参照）。
   - **例外辞書（計器専用固定パレット）**: スペクトラムアナライザ固定色は [`SpectrumAnalyzerResources.xaml`](../../AudioEffector/Presentation/Themes/SpectrumAnalyzerResources.xaml) に分離管理し、通常 UI への流用を禁止する。
   - **自動検証ガード**: 上記規約は [`ThemeResourceTests.cs`](../../AudioEffector.Tests/Presentation/Themes/ThemeResourceTests.cs) により `dotnet test` で自動検証される。
 - **タイポグラフィスケール**: `Display: 24pt`, `Header1: 20pt`, `Header2: 16pt`, `Subheader: 14pt`, `Body: 13pt`, `Caption: 11pt`, `Micro: 9pt` のみ使用し、独自サイズを新設しない。
@@ -53,40 +54,77 @@ UI 仕様書作成および XAML 実装時は、以下のデザインシステ�
 - **仕様書へのスタイルキー明記**: コントロール一覧に適用スタイルキーを明記し、楽曲・コレクション系リスト項目には行選択時の **左端ネオンシアンアクセント縦バー（幅 3px）** とホバーハイライト仕様を定義する。
 
 ### 2.3 選択状態を持つ WPF ボタンのホバー配色・トリガー設計規約
-選択状態（`IsSelected` / `IsChecked` / モード選択等）を持つ WPF ボタン（セグメントボタン・トグルボタン・タグチップ等）では、Dark / Light 両テーマでの視認性破綻を防ぐため以下を厳守する：
+選択状態（`IsSelected` / `IsChecked` / モード選択等）を持つ WPF ボタン（セグメントボタン・トグルボタン・タグチップ等）では、Dark / Light 両テーマでの視認性破綻と下地塗り潰しを防ぐため以下を厳守する：
 
-1. **`ControlTemplate.Triggers` での `IsMouseOver` 背景無条件上書き禁止**:
-   - `ControlTemplate.Triggers` は `Style.Triggers` より優先順位が高いため、ここで `IsMouseOver="True"` の `Background` を無条件上書きすると、選択中文字色（`InverseTextForegroundBrush` 等）と衝突して LightTheme で白地＋白文字・DarkTheme で低コントラストになる。
-   - テンプレート内 `Border.Background` は `{TemplateBinding Background}` とし、`ControlTemplate.Triggers` は押下時 `Opacity` 等コントラストを損なわないフィードバックに留める。
-2. **`Style.Triggers` での `MultiDataTrigger` による状態別ホバー配色の明示分離**:
-   - **非選択ホバー**（`IsSelected=False` かつ `IsMouseOver=True`）: `Background="{DynamicResource ControlBackgroundHighlightBrush}"` / `Foreground="{DynamicResource TextForegroundBrush}"`
-   - **選択中（通常）**（`IsSelected=True`）: `Background="{DynamicResource NeonCyanBrush}"` / `Foreground="{DynamicResource InverseTextForegroundBrush}"`
-   - **選択中ホバー**（`IsSelected=True` かつ `IsMouseOver=True`）: `Background="{DynamicResource DarkNeonCyanBrush}"` / `Foreground="{DynamicResource InverseTextForegroundBrush}"`（後発優先が効くよう選択中 `DataTrigger` より後に配置）
+1. **`ControlTemplate.Triggers` での `RootBorder.Background` 無条件上書き禁止と `StateOverlay` 分離**:
+   - `ControlTemplate.Triggers` は `Style.Triggers` より優先順位が高いため、ここで `IsMouseOver="True"` に対して `RootBorder.Background` を無条件上書きすると、選択中文字色（`InverseTextForegroundBrush` 等）と衝突して LightTheme で白地＋白文字・DarkTheme で低コントラストになる。
+   - 外枠 `RootBorder`（ベース背景・枠線・角丸）内の `Grid` に `<Border x:Name="StateOverlay" Background="Transparent" IsHitTestVisible="False"/>` と `<ContentPresenter Margin="{TemplateBinding Padding}" .../>` を重ね、非選択時のホバー／押下は `StateOverlay` への半透明重ね掛けで表現する（外枠 `BorderThickness="1"` の場合は `StateOverlay` の `CornerRadius` を外枠より `1` 小さく設定する）。
+2. **`MultiTrigger` / `MultiDataTrigger` による状態別ホバー・押下配色の明示分離**:
+   - **非選択ホバー**（`IsSelected=False` かつ `IsMouseOver=True`）: `RootBorder` の下地を維持したまま `StateOverlay.Background="{DynamicResource StateHoverOverlayBrush}"` / `Foreground="{DynamicResource TextForegroundBrush}"`
+   - **非選択押下**（`IsSelected=False` かつ `IsPressed=True`）: `StateOverlay.Background="{DynamicResource StatePressedOverlayBrush}"`
+   - **選択中（通常）**（`IsSelected=True`）: 例外としてアクセント塗り `RootBorder.Background="{DynamicResource NeonCyanBrush}"` / `RootBorder.BorderBrush="{DynamicResource NeonCyanBrush}"` / `Foreground="{DynamicResource InverseTextForegroundBrush}"`（`StateOverlay` は `Transparent` を維持）
+   - **選択中ホバー**（`IsSelected=True` かつ `IsMouseOver=True`）: `RootBorder.Background="{DynamicResource DarkNeonCyanBrush}"` / `RootBorder.BorderBrush="{DynamicResource DarkNeonCyanBrush}"` / `Foreground="{DynamicResource InverseTextForegroundBrush}"`（後発優先が効くよう選択中トリガーより後に配置）
+   - **選択中押下**（`IsSelected=True` かつ `IsPressed=True`）: `RootBorder.Opacity="0.82"`
    ```xml
-   <Style.Triggers>
-       <MultiDataTrigger>
-           <MultiDataTrigger.Conditions>
-               <Condition Binding="{Binding IsSelected}" Value="False"/>
-               <Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource Self}}" Value="True"/>
-           </MultiDataTrigger.Conditions>
-           <Setter Property="Background" Value="{DynamicResource ControlBackgroundHighlightBrush}"/>
-           <Setter Property="Foreground" Value="{DynamicResource TextForegroundBrush}"/>
-       </MultiDataTrigger>
-       <DataTrigger Binding="{Binding IsSelected}" Value="True">
-           <Setter Property="Background" Value="{DynamicResource NeonCyanBrush}"/>
-           <Setter Property="Foreground" Value="{DynamicResource InverseTextForegroundBrush}"/>
-       </DataTrigger>
-       <MultiDataTrigger>
-           <MultiDataTrigger.Conditions>
-               <Condition Binding="{Binding IsSelected}" Value="True"/>
-               <Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource Self}}" Value="True"/>
-           </MultiDataTrigger.Conditions>
-           <Setter Property="Background" Value="{DynamicResource DarkNeonCyanBrush}"/>
-           <Setter Property="Foreground" Value="{DynamicResource InverseTextForegroundBrush}"/>
-       </MultiDataTrigger>
-   </Style.Triggers>
+   <ControlTemplate TargetType="Button">
+       <Border x:Name="RootBorder"
+               Background="{TemplateBinding Background}"
+               BorderBrush="{TemplateBinding BorderBrush}"
+               BorderThickness="{TemplateBinding BorderThickness}"
+               CornerRadius="4"
+               SnapsToDevicePixels="True">
+           <Grid>
+               <Border x:Name="StateOverlay"
+                       Background="Transparent"
+                       CornerRadius="3"
+                       IsHitTestVisible="False"/>
+               <ContentPresenter Margin="{TemplateBinding Padding}"
+                                 HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                 VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+                                 RecognizesAccessKey="True"/>
+           </Grid>
+       </Border>
+       <ControlTemplate.Triggers>
+           <MultiDataTrigger>
+               <MultiDataTrigger.Conditions>
+                   <Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource Self}}" Value="True"/>
+                   <Condition Binding="{Binding IsSelected}" Value="False"/>
+               </MultiDataTrigger.Conditions>
+               <Setter TargetName="StateOverlay" Property="Background" Value="{DynamicResource StateHoverOverlayBrush}"/>
+               <Setter Property="Foreground" Value="{DynamicResource TextForegroundBrush}"/>
+           </MultiDataTrigger>
+           <DataTrigger Binding="{Binding IsSelected}" Value="True">
+               <Setter TargetName="RootBorder" Property="Background" Value="{DynamicResource NeonCyanBrush}"/>
+               <Setter TargetName="RootBorder" Property="BorderBrush" Value="{DynamicResource NeonCyanBrush}"/>
+               <Setter Property="Foreground" Value="{DynamicResource InverseTextForegroundBrush}"/>
+           </DataTrigger>
+           <MultiDataTrigger>
+               <MultiDataTrigger.Conditions>
+                   <Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource Self}}" Value="True"/>
+                   <Condition Binding="{Binding IsSelected}" Value="True"/>
+               </MultiDataTrigger.Conditions>
+               <Setter TargetName="RootBorder" Property="Background" Value="{DynamicResource DarkNeonCyanBrush}"/>
+               <Setter TargetName="RootBorder" Property="BorderBrush" Value="{DynamicResource DarkNeonCyanBrush}"/>
+               <Setter Property="Foreground" Value="{DynamicResource InverseTextForegroundBrush}"/>
+           </MultiDataTrigger>
+           <MultiDataTrigger>
+               <MultiDataTrigger.Conditions>
+                   <Condition Binding="{Binding IsPressed, RelativeSource={RelativeSource Self}}" Value="True"/>
+                   <Condition Binding="{Binding IsSelected}" Value="False"/>
+               </MultiDataTrigger.Conditions>
+               <Setter TargetName="StateOverlay" Property="Background" Value="{DynamicResource StatePressedOverlayBrush}"/>
+           </MultiDataTrigger>
+           <MultiDataTrigger>
+               <MultiDataTrigger.Conditions>
+                   <Condition Binding="{Binding IsPressed, RelativeSource={RelativeSource Self}}" Value="True"/>
+                   <Condition Binding="{Binding IsSelected}" Value="True"/>
+               </MultiDataTrigger.Conditions>
+               <Setter TargetName="RootBorder" Property="Opacity" Value="0.82"/>
+           </MultiDataTrigger>
+       </ControlTemplate.Triggers>
+   </ControlTemplate>
    ```
-3. **Dark / Light 両テーマでの視認性検証必須**: 新規作成・変更時は `ControlTemplate.Triggers` に無条件 `IsMouseOver` 背景上書きがなく、非選択ホバーと選択中ホバーが分離されていることを XAML 構造テストまたは実 WPF テストで検証する。
+3. **Dark / Light 両テーマでの視認性検証必須**: 新規作成・変更時は `ControlTemplate.Triggers` に無条件 `IsMouseOver` 背景上書きがなく、`StateOverlay` による非選択ホバー／押下と選択中アクセントホバー／押下が分離されていることを XAML 構造テストまたは実 WPF テストで検証する。
 
 ---
 
