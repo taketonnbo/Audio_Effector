@@ -747,6 +747,30 @@ class SpecMapRegressionTests(unittest.TestCase):
             ["設計/基本設計/機能仕様/サンプル.md"],
         )
 
+    def test_Breadcrumb関連ファイル変更時にmain_layout_navigationへマッチし未登録とならないこと(self) -> None:
+        # Arrange
+        changed_files = [
+            "AudioEffector/Presentation/Views/BreadcrumbBarView.xaml",
+            "AudioEffector/Presentation/ViewModels/BreadcrumbBarViewModel.cs",
+        ]
+
+        # Act
+        result = check_spec_sync.analyze_changes(changed_files, self.spec_map)
+        matched_ids = [m["id"] for m in result["matched_entries"]]
+        primary_specs = {item["spec"] for item in result["primary_missing"]}
+
+        # Assert
+        self.assertEqual(result["unmapped_code_files"], [])
+        self.assertEqual(matched_ids, ["main-layout-navigation"])
+        self.assertEqual(
+            primary_specs,
+            {
+                "設計/基本設計/画面設計/全体レイアウト・ペイン構成/全体レイアウト・ペイン構成UI仕様書.md",
+                "設計/基本設計/画面設計/画面遷移・ナビゲーション設計書.md",
+                "設計/基本設計/画面設計/インタラクション設計書.md",
+            },
+        )
+
 
 class MarkdownLinkValidationTests(unittest.TestCase):
     """Markdown 相対リンク切れ検証ロジックおよび CLI オプションの単体テスト。"""
