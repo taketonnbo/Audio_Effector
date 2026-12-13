@@ -59,6 +59,7 @@ namespace AudioEffector.Presentation.ViewModels
         private readonly IUiDispatcher? _uiDispatcher;
         private readonly object _deviceDebounceLock = new();
         private readonly CancellationTokenSource _lifecycleCts = new();
+        private readonly RelayCommand _refreshWorkspaceCommand;
         private ServiceProvider? _fallbackServiceProvider;
         private ListeningStatsApplicationService? _listeningStatsService;
         private RightExtensionPanelType _activeRightExtensionPanel = RightExtensionPanelType.None;
@@ -66,6 +67,8 @@ namespace AudioEffector.Presentation.ViewModels
         private RightExtensionCommand? _toggleAlbumViewSizeModeCommand;
         private RightExtensionCommand? _selectRightExtensionTabCommand;
         private RightExtensionCommand? _returnTagsToPlayingTrackCommand;
+        private bool _isRefreshing;
+        private int _isRefreshingFlag;
         private bool _autoPlayNextAlbum = true;
         private volatile bool _disposed;
 
@@ -664,6 +667,28 @@ namespace AudioEffector.Presentation.ViewModels
         /// コマンドパレットを開くコマンドを取得します（後続 Sub Issue 連携用フック）
         /// </summary>
         public ICommand OpenCommandPaletteCommand { get; }
+
+        /// <summary>
+        /// 画面の表示データを手動で最新化するコマンドを取得します
+        /// </summary>
+        public ICommand RefreshWorkspaceCommand { get; }
+
+        /// <summary>
+        /// 画面データの手動リフレッシュ処理を実行中かどうかを取得します
+        /// </summary>
+        public bool IsRefreshing
+        {
+            get => _isRefreshing;
+            private set
+            {
+                if (_isRefreshing != value)
+                {
+                    _isRefreshing = value;
+                    OnPropertyChanged();
+                    _refreshWorkspaceCommand.RaiseCanExecuteChanged();
+                }
+            }
+        }
 
         /// <summary>
         /// フォルダ画面へ遷移してフォルダスキャンを開始するコマンドを取得します
@@ -1850,6 +1875,10 @@ namespace AudioEffector.Presentation.ViewModels
                 OpenCommandPaletteRequested?.Invoke(this, EventArgs.Empty);
             });
             OpenCommandPaletteCommandsCommand = new RelayCommand(_ => CommandPalette.Open(CommandPaletteMode.Command));
+            _refreshWorkspaceCommand = new RelayCommand(
+                _ => _ = RefreshWorkspaceAsync(),
+                _ => !IsRefreshing && !_disposed);
+            RefreshWorkspaceCommand = _refreshWorkspaceCommand;
 
             _audioService.PlaylistEnded += OnPlaylistEnded;
 
@@ -4827,6 +4856,201 @@ namespace AudioEffector.Presentation.ViewModels
             }
         }
 
+        /// <summary>
+        /// 再生状態や適用中イコライザー設定を中断・上書きせずに、各画面の永続化データおよび表示状態を非同期で最新化します
+        /// </summary>
+        /// <returns>リフレッシュ処理の完了を表すタスク</returns>
+        public async Task RefreshWorkspaceAsync()
+        {
+            if (_disposed || Interlocked.CompareExchange(ref _isRefreshingFlag, 1, 0) != 0)
+            {
+                return;
+            }
+
+            CancellationToken lifecycleToken = _lifecycleCts.Token;
+            var errors = new List<Exception>();
+
+            await RunOnUiThreadAsync(() => IsRefreshing = true).ConfigureAwait(false);
+            try
+            {
+                // 1. お気に入り（リポジトリ I/O はバックグラウンドスレッドで実行して UI スレッドをブロックしない）
+                if (Library != null)
+                {
+                    try
+                    {
+                        await Task.Run(() => Library.ReloadFavoritesFromRepository(), lifecycleToken).ConfigureAwait(false);
+                    }
+                    catch (OperationCanceledException) when (lifecycleToken.IsCancellationRequested || _disposed)
+                    {
+                        return;
+                    }
+                    catch (Exception ex)
+                    {
+                        errors.Add(ex);
+                    }
+                }
+
+                if (_disposed || lifecycleToken.IsCancellationRequested)
+                {
+                    return;
+                }
+
+                await RunOnUiThreadAsync(() =>
+                {
+                    if (_disposed)
+                    {
+                        return;
+                    }
+
+                    ExecuteRefreshStep(() => Favorites.NotifyFavoritesChanged(), errors);
+                }).ConfigureAwait(false);
+
+                // 2. プレイリスト（強制再読込＋選択中プレイリスト維持／削除済み時フォールバック）
+                if (Playlist != null && !_disposed && !lifecycleToken.IsCancellationRequested)
+                {
+                    try
+                    {
+                        await Playlist.ReloadPlaylistsFromRepositoryAsync(lifecycleToken).ConfigureAwait(false);
+                        if (Playlist.HasLoadError)
+                        {
+                            errors.Add(new InvalidOperationException(
+                                Playlist.LastErrorMessage ?? "プレイリストの読み込みに失敗しました"));
+                        }
+                        else if (!_disposed && !lifecycleToken.IsCancellationRequested)
+                        {
+                            Task? playlistSelectionTask = null;
+                            await RunOnUiThreadAsync(() =>
+                            {
+                                if (_disposed || Playlist.SelectedPlaylist == null)
+                                {
+                                    return;
+                                }
+
+                                var selectedId = Playlist.SelectedPlaylist.Id;
+                                var matched = Playlist.UserPlaylists.FirstOrDefault(p => p.Id == selectedId);
+                                if (matched != null)
+                                {
+                                    playlistSelectionTask = Playlist.ReloadSelectedPlaylistPreservingSearchAsync(matched);
+                                }
+                                else
+                                {
+                                    playlistSelectionTask = Playlist.SelectPlaylistAsync(null);
+                                    if (CurrentViewType == ViewType.PlaylistTracks)
+                                    {
+                                        CurrentViewType = ViewType.Playlists;
+                                    }
+                                }
+                            }).ConfigureAwait(false);
+
+                            if (playlistSelectionTask != null)
+                            {
+                                await playlistSelectionTask.ConfigureAwait(false);
+                            }
+                        }
+                    }
+                    catch (OperationCanceledException) when (lifecycleToken.IsCancellationRequested || _disposed)
+                    {
+                        return;
+                    }
+                    catch (Exception ex)
+                    {
+                        errors.Add(ex);
+                    }
+                }
+
+                // 3. イコライザープリセット一覧（適用中バンドゲイン・DSP 状態を保持したまま一覧のみ最新化）
+                if (Equalizer != null && !_disposed && !lifecycleToken.IsCancellationRequested)
+                {
+                    try
+                    {
+                        await Equalizer.ReloadPresetsPreservingStateAsync(lifecycleToken).ConfigureAwait(false);
+                    }
+                    catch (OperationCanceledException) when (lifecycleToken.IsCancellationRequested || _disposed)
+                    {
+                        return;
+                    }
+                    catch (Exception ex)
+                    {
+                        errors.Add(ex);
+                    }
+                }
+
+                if (_disposed || lifecycleToken.IsCancellationRequested)
+                {
+                    return;
+                }
+
+                // 4. スマートタグ・再生履歴・統計・機器同期（表示中のみ）と完了通知
+                await RunOnUiThreadAsync(() =>
+                {
+                    if (_disposed)
+                    {
+                        return;
+                    }
+
+                    ExecuteRefreshStep(() => SmartTags?.Refresh(), errors);
+                    ExecuteRefreshStep(() => Recent.LoadHistory(), errors);
+                    ExecuteRefreshStep(() => ListeningStats?.Refresh(), errors);
+                    ExecuteRefreshStep(() => LibraryStats.Refresh(), errors);
+
+                    if (CurrentViewType == ViewType.DeviceSync)
+                    {
+                        ExecuteRefreshStep(() => DeviceBrowser.RefreshDrives(), errors);
+                    }
+
+                    if (errors.Count == 0)
+                    {
+                        _toastService.ShowSuccess("画面を最新の状態に更新しました");
+                    }
+                    else
+                    {
+                        foreach (var error in errors)
+                        {
+                            System.Diagnostics.Trace.TraceWarning($"[RefreshWorkspace] 画面リフレッシュ中にエラーが発生しました: {error}");
+                        }
+
+                        _toastService.ShowError("一部の画面データの更新に失敗しました");
+                    }
+                }).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (lifecycleToken.IsCancellationRequested || _disposed)
+            {
+                // 破棄時のキャンセルは静かに終了する
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Trace.TraceWarning($"[RefreshWorkspace] 画面リフレッシュ中に予期しないエラーが発生しました: {ex}");
+                if (!_disposed)
+                {
+                    await RunOnUiThreadAsync(() => _toastService.ShowError("画面の更新に失敗しました")).ConfigureAwait(false);
+                }
+            }
+            finally
+            {
+                Interlocked.Exchange(ref _isRefreshingFlag, 0);
+                if (!_disposed)
+                {
+                    await RunOnUiThreadAsync(() => IsRefreshing = false).ConfigureAwait(false);
+                }
+                else
+                {
+                    _isRefreshing = false;
+                }
+            }
+        }
+
+        private static void ExecuteRefreshStep(Action action, List<Exception> errors)
+        {
+            try
+            {
+                action();
+            }
+            catch (Exception ex)
+            {
+                errors.Add(ex);
+            }
+        }
+
         private static void RunOnUiThread(Action action)
         {
             var dispatcher = System.Windows.Application.Current?.Dispatcher;
@@ -5297,6 +5521,22 @@ namespace AudioEffector.Presentation.ViewModels
         {
             var actions = new List<CommandPaletteActionDescriptor>
             {
+                new()
+                {
+                    Id = "cmd:refresh-workspace",
+                    Title = "表示を最新の状態に更新（リフレッシュ）",
+                    Subtitle = "表示 • お気に入り・プレイリスト・タグ・EQプリセット・履歴・統計を最新化",
+                    ShortcutHint = "F5",
+                    Keywords = "refresh reload sync 更新 リフレッシュ 最新 再読み込み 同期",
+                    CanExecute = () => !IsRefreshing,
+                    Execute = () =>
+                    {
+                        if (RefreshWorkspaceCommand.CanExecute(null))
+                        {
+                            RefreshWorkspaceCommand.Execute(null);
+                        }
+                    }
+                },
                 new()
                 {
                     Id = "cmd:toggle-zen-mode",
