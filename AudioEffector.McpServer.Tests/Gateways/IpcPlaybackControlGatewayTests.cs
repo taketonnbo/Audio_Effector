@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using AudioEffector.Application.ApplicationServices;
 using AudioEffector.Application.Common;
 using AudioEffector.Domain.Entities;
@@ -15,6 +16,12 @@ namespace AudioEffector.McpServer.Tests.Gateways;
 
 public sealed class IpcPlaybackControlGatewayTests : IDisposable
 {
+    private static readonly TimeSpan DefaultTestCommandTimeout = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan DefaultTestConnectTimeout = TimeSpan.FromSeconds(2);
+    private static readonly TimeSpan ServerReadyProbeTimeout = TimeSpan.FromMilliseconds(300);
+    private static readonly TimeSpan ServerReadyTimeout = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan ServerReadyPollInterval = TimeSpan.FromMilliseconds(25);
+
     private readonly string _tempDir;
 
     public IpcPlaybackControlGatewayTests()
@@ -49,6 +56,30 @@ public sealed class IpcPlaybackControlGatewayTests : IDisposable
 
         File.WriteAllBytes(fullPath, [0x01]);
         return fullPath;
+    }
+
+    private static async Task StartServerAndWaitUntilReadyAsync(AppIpcServer server, string pipeName)
+    {
+        server.Start();
+
+        var probe = new NamedPipeIpcReadinessProbe(pipeName, ServerReadyProbeTimeout);
+        var sw = Stopwatch.StartNew();
+        while (true)
+        {
+            if (await probe.IsReadyAsync().ConfigureAwait(false))
+            {
+                return;
+            }
+
+            if (sw.Elapsed >= ServerReadyTimeout)
+            {
+                break;
+            }
+
+            await Task.Delay(ServerReadyPollInterval).ConfigureAwait(false);
+        }
+
+        Assert.Fail($"AppIpcServer の待受準備完了を時間内に確認できませんでした（PipeName: {pipeName}, Timeout: {ServerReadyTimeout.TotalMilliseconds:F0}ms）。");
     }
 
     /// <summary>
@@ -108,12 +139,12 @@ public sealed class IpcPlaybackControlGatewayTests : IDisposable
             uiDispatcher.Object);
 
         using var server = new AppIpcServer(pipeName, handler);
-        server.Start();
+        await StartServerAndWaitUntilReadyAsync(server, pipeName);
 
         var sut = new IpcPlaybackControlGateway(
             pipeName,
-            commandTimeout: TimeSpan.FromSeconds(2),
-            connectTimeout: TimeSpan.FromMilliseconds(500),
+            commandTimeout: DefaultTestCommandTimeout,
+            connectTimeout: DefaultTestConnectTimeout,
             NullLogger<IpcPlaybackControlGateway>.Instance);
 
         // Act
@@ -175,12 +206,12 @@ public sealed class IpcPlaybackControlGatewayTests : IDisposable
             .ReturnsAsync(AppIpcResponse.Failure(serverErrorCode, "internal diagnostic detail C:\\secret\\path.flac"));
 
         using var server = new AppIpcServer(pipeName, handler.Object);
-        server.Start();
+        await StartServerAndWaitUntilReadyAsync(server, pipeName);
 
         var sut = new IpcPlaybackControlGateway(
             pipeName,
-            commandTimeout: TimeSpan.FromSeconds(2),
-            connectTimeout: TimeSpan.FromMilliseconds(500),
+            commandTimeout: DefaultTestCommandTimeout,
+            connectTimeout: DefaultTestConnectTimeout,
             NullLogger<IpcPlaybackControlGateway>.Instance);
 
         // Act
@@ -210,7 +241,7 @@ public sealed class IpcPlaybackControlGatewayTests : IDisposable
             });
 
         using var server = new AppIpcServer(pipeName, slowHandler.Object);
-        server.Start();
+        await StartServerAndWaitUntilReadyAsync(server, pipeName);
 
         var sut = new IpcPlaybackControlGateway(
             pipeName,
@@ -290,12 +321,12 @@ public sealed class IpcPlaybackControlGatewayTests : IDisposable
                 new AppIpcTrackInfo(wpfGeneratedId, "Custom Track", "Custom Artist", "Custom Album", 120, "02:00", expectedPath)));
 
         using var server = new AppIpcServer(pipeName, handler.Object);
-        server.Start();
+        await StartServerAndWaitUntilReadyAsync(server, pipeName);
 
         var sut = new IpcPlaybackControlGateway(
             pipeName,
-            commandTimeout: TimeSpan.FromSeconds(2),
-            connectTimeout: TimeSpan.FromMilliseconds(500),
+            commandTimeout: DefaultTestCommandTimeout,
+            connectTimeout: DefaultTestConnectTimeout,
             NullLogger<IpcPlaybackControlGateway>.Instance,
             dataDirProvider.Object,
             localRepo.Object);
@@ -369,12 +400,12 @@ public sealed class IpcPlaybackControlGatewayTests : IDisposable
             .ReturnsAsync(malformedResponse);
 
         using var server = new AppIpcServer(pipeName, handler.Object);
-        server.Start();
+        await StartServerAndWaitUntilReadyAsync(server, pipeName);
 
         var sut = new IpcPlaybackControlGateway(
             pipeName,
-            commandTimeout: TimeSpan.FromSeconds(2),
-            connectTimeout: TimeSpan.FromMilliseconds(500),
+            commandTimeout: DefaultTestCommandTimeout,
+            connectTimeout: DefaultTestConnectTimeout,
             NullLogger<IpcPlaybackControlGateway>.Instance);
 
         // Act
@@ -436,7 +467,7 @@ public sealed class IpcPlaybackControlGatewayTests : IDisposable
             ImmediateUiDispatcher.Instance);
 
         using var server = new AppIpcServer(pipeName, handler);
-        server.Start();
+        await StartServerAndWaitUntilReadyAsync(server, pipeName);
 
         var sut = new IpcPlaybackControlGateway(
             pipeName,
@@ -511,12 +542,12 @@ public sealed class IpcPlaybackControlGatewayTests : IDisposable
             ImmediateUiDispatcher.Instance);
 
         using var server = new AppIpcServer(pipeName, handler);
-        server.Start();
+        await StartServerAndWaitUntilReadyAsync(server, pipeName);
 
         var sut = new IpcPlaybackControlGateway(
             pipeName,
-            commandTimeout: TimeSpan.FromSeconds(2),
-            connectTimeout: TimeSpan.FromMilliseconds(500),
+            commandTimeout: DefaultTestCommandTimeout,
+            connectTimeout: DefaultTestConnectTimeout,
             NullLogger<IpcPlaybackControlGateway>.Instance);
 
         // Act
@@ -609,12 +640,12 @@ public sealed class IpcPlaybackControlGatewayTests : IDisposable
             playlistService: playlistService);
 
         using var server = new AppIpcServer(pipeName, handler);
-        server.Start();
+        await StartServerAndWaitUntilReadyAsync(server, pipeName);
 
         var sut = new IpcPlaybackControlGateway(
             pipeName,
-            commandTimeout: TimeSpan.FromSeconds(2),
-            connectTimeout: TimeSpan.FromMilliseconds(500),
+            commandTimeout: DefaultTestCommandTimeout,
+            connectTimeout: DefaultTestConnectTimeout,
             NullLogger<IpcPlaybackControlGateway>.Instance);
 
         // Act
@@ -794,15 +825,15 @@ public sealed class IpcPlaybackControlGatewayTests : IDisposable
             playlistService: wpfPlaylistService);
 
         using var server = new AppIpcServer(pipeName, handler);
-        server.Start();
+        await StartServerAndWaitUntilReadyAsync(server, pipeName);
 
         var dataDirProvider = new Mock<IDataDirectoryProvider>();
         dataDirProvider.SetupGet(p => p.IsCustomDirectory).Returns(true);
 
         var sut = new IpcPlaybackControlGateway(
             pipeName,
-            commandTimeout: TimeSpan.FromSeconds(2),
-            connectTimeout: TimeSpan.FromMilliseconds(500),
+            commandTimeout: DefaultTestCommandTimeout,
+            connectTimeout: DefaultTestConnectTimeout,
             NullLogger<IpcPlaybackControlGateway>.Instance,
             dataDirProvider.Object,
             customTrackRepo.Object,
@@ -875,12 +906,12 @@ public sealed class IpcPlaybackControlGatewayTests : IDisposable
             ImmediateUiDispatcher.Instance);
 
         using var server = new AppIpcServer(pipeName, handler);
-        server.Start();
+        await StartServerAndWaitUntilReadyAsync(server, pipeName);
 
         var sut = new IpcPlaybackControlGateway(
             pipeName,
-            commandTimeout: TimeSpan.FromSeconds(2),
-            connectTimeout: TimeSpan.FromMilliseconds(500),
+            commandTimeout: DefaultTestCommandTimeout,
+            connectTimeout: DefaultTestConnectTimeout,
             NullLogger<IpcPlaybackControlGateway>.Instance);
 
         // Act
@@ -957,12 +988,12 @@ public sealed class IpcPlaybackControlGatewayTests : IDisposable
             ImmediateUiDispatcher.Instance);
 
         using var server = new AppIpcServer(pipeName, handler);
-        server.Start();
+        await StartServerAndWaitUntilReadyAsync(server, pipeName);
 
         var sut = new IpcPlaybackControlGateway(
             pipeName,
-            commandTimeout: TimeSpan.FromSeconds(2),
-            connectTimeout: TimeSpan.FromMilliseconds(500),
+            commandTimeout: DefaultTestCommandTimeout,
+            connectTimeout: DefaultTestConnectTimeout,
             NullLogger<IpcPlaybackControlGateway>.Instance);
 
         // Act
@@ -1054,12 +1085,12 @@ public sealed class IpcPlaybackControlGatewayTests : IDisposable
             .ReturnsAsync(malformedResponse);
 
         using var server = new AppIpcServer(pipeName, handler.Object);
-        server.Start();
+        await StartServerAndWaitUntilReadyAsync(server, pipeName);
 
         var sut = new IpcPlaybackControlGateway(
             pipeName,
-            commandTimeout: TimeSpan.FromSeconds(2),
-            connectTimeout: TimeSpan.FromMilliseconds(500),
+            commandTimeout: DefaultTestCommandTimeout,
+            connectTimeout: DefaultTestConnectTimeout,
             NullLogger<IpcPlaybackControlGateway>.Instance);
 
         // Act
@@ -1101,12 +1132,12 @@ public sealed class IpcPlaybackControlGatewayTests : IDisposable
             });
 
         using var server = new AppIpcServer(pipeName, handler.Object);
-        server.Start();
+        await StartServerAndWaitUntilReadyAsync(server, pipeName);
 
         var sut = new IpcPlaybackControlGateway(
             pipeName,
-            commandTimeout: TimeSpan.FromSeconds(2),
-            connectTimeout: TimeSpan.FromMilliseconds(500),
+            commandTimeout: DefaultTestCommandTimeout,
+            connectTimeout: DefaultTestConnectTimeout,
             NullLogger<IpcPlaybackControlGateway>.Instance);
 
         // Act
@@ -1189,12 +1220,12 @@ public sealed class IpcPlaybackControlGatewayTests : IDisposable
             .ReturnsAsync(AppIpcResponse.Failure(AppIpcErrorCodes.NOT_FOUND, "no active track", AppIpcErrorReasons.NO_ACTIVE_TRACK));
 
         using var server = new AppIpcServer(pipeName, handler.Object);
-        server.Start();
+        await StartServerAndWaitUntilReadyAsync(server, pipeName);
 
         var sut = new IpcPlaybackControlGateway(
             pipeName,
-            commandTimeout: TimeSpan.FromSeconds(2),
-            connectTimeout: TimeSpan.FromMilliseconds(500),
+            commandTimeout: DefaultTestCommandTimeout,
+            connectTimeout: DefaultTestConnectTimeout,
             NullLogger<IpcPlaybackControlGateway>.Instance);
 
         // Act
@@ -1224,12 +1255,12 @@ public sealed class IpcPlaybackControlGatewayTests : IDisposable
             .ReturnsAsync(new AppIpcResponse(Ok: true, PlaybackState: playbackState, Track: null));
 
         using var server = new AppIpcServer(pipeName, handler.Object);
-        server.Start();
+        await StartServerAndWaitUntilReadyAsync(server, pipeName);
 
         var sut = new IpcPlaybackControlGateway(
             pipeName,
-            commandTimeout: TimeSpan.FromSeconds(2),
-            connectTimeout: TimeSpan.FromMilliseconds(500),
+            commandTimeout: DefaultTestCommandTimeout,
+            connectTimeout: DefaultTestConnectTimeout,
             NullLogger<IpcPlaybackControlGateway>.Instance);
 
         // Act
@@ -1313,12 +1344,12 @@ public sealed class IpcPlaybackControlGatewayTests : IDisposable
             ImmediateUiDispatcher.Instance);
 
         using var server = new AppIpcServer(pipeName, handler);
-        server.Start();
+        await StartServerAndWaitUntilReadyAsync(server, pipeName);
 
         var sut = new IpcPlaybackControlGateway(
             pipeName,
-            commandTimeout: TimeSpan.FromSeconds(2),
-            connectTimeout: TimeSpan.FromMilliseconds(500),
+            commandTimeout: DefaultTestCommandTimeout,
+            connectTimeout: DefaultTestConnectTimeout,
             NullLogger<IpcPlaybackControlGateway>.Instance);
 
         // Act
@@ -1376,7 +1407,7 @@ public sealed class IpcPlaybackControlGatewayTests : IDisposable
             });
 
         using var server = new AppIpcServer(pipeName, slowHandler.Object);
-        server.Start();
+        await StartServerAndWaitUntilReadyAsync(server, pipeName);
 
         var sut = new IpcPlaybackControlGateway(
             pipeName,
@@ -1406,12 +1437,12 @@ public sealed class IpcPlaybackControlGatewayTests : IDisposable
             .ReturnsAsync(new AppIpcResponse(Ok: true, UserQueueCount: 1, AlbumQueueCount: 0, UserQueue: null, AlbumQueue: null));
 
         using var server = new AppIpcServer(pipeName, handler.Object);
-        server.Start();
+        await StartServerAndWaitUntilReadyAsync(server, pipeName);
 
         var sut = new IpcPlaybackControlGateway(
             pipeName,
-            commandTimeout: TimeSpan.FromSeconds(2),
-            connectTimeout: TimeSpan.FromMilliseconds(500),
+            commandTimeout: DefaultTestCommandTimeout,
+            connectTimeout: DefaultTestConnectTimeout,
             NullLogger<IpcPlaybackControlGateway>.Instance);
 
         // Act
@@ -1465,12 +1496,12 @@ public sealed class IpcPlaybackControlGatewayTests : IDisposable
             uiDispatcher.Object);
 
         using var server = new AppIpcServer(pipeName, handler);
-        server.Start();
+        await StartServerAndWaitUntilReadyAsync(server, pipeName);
 
         var sut = new IpcPlaybackControlGateway(
             pipeName,
-            commandTimeout: TimeSpan.FromSeconds(2),
-            connectTimeout: TimeSpan.FromMilliseconds(500),
+            commandTimeout: DefaultTestCommandTimeout,
+            connectTimeout: DefaultTestConnectTimeout,
             NullLogger<IpcPlaybackControlGateway>.Instance);
 
         // Act
@@ -1522,12 +1553,12 @@ public sealed class IpcPlaybackControlGatewayTests : IDisposable
                 addedTracks: [new AppIpcTrackInfo(wpfTrackId.Value, "Custom Song", "Custom Artist", "Custom Album", 150.0, "02:30", audioPath)]));
 
         using var server = new AppIpcServer(pipeName, handler.Object);
-        server.Start();
+        await StartServerAndWaitUntilReadyAsync(server, pipeName);
 
         var sut = new IpcPlaybackControlGateway(
             pipeName,
-            commandTimeout: TimeSpan.FromSeconds(2),
-            connectTimeout: TimeSpan.FromMilliseconds(500),
+            commandTimeout: DefaultTestCommandTimeout,
+            connectTimeout: DefaultTestConnectTimeout,
             NullLogger<IpcPlaybackControlGateway>.Instance,
             dataDirectoryProvider: dataDirProvider.Object,
             trackRepository: localTrackRepo.Object);
@@ -1593,7 +1624,7 @@ public sealed class IpcPlaybackControlGatewayTests : IDisposable
             });
 
         using var server = new AppIpcServer(pipeName, slowHandler.Object);
-        server.Start();
+        await StartServerAndWaitUntilReadyAsync(server, pipeName);
 
         var sut = new IpcPlaybackControlGateway(
             pipeName,
@@ -1627,12 +1658,12 @@ public sealed class IpcPlaybackControlGatewayTests : IDisposable
             .ReturnsAsync(new AppIpcResponse(Ok: true, Position: "last", AddedCount: 1, UserQueueCount: 1, AlbumQueueCount: 0, AddedTracks: null));
 
         using var server = new AppIpcServer(pipeName, handler.Object);
-        server.Start();
+        await StartServerAndWaitUntilReadyAsync(server, pipeName);
 
         var sut = new IpcPlaybackControlGateway(
             pipeName,
-            commandTimeout: TimeSpan.FromSeconds(2),
-            connectTimeout: TimeSpan.FromMilliseconds(500),
+            commandTimeout: DefaultTestCommandTimeout,
+            connectTimeout: DefaultTestConnectTimeout,
             NullLogger<IpcPlaybackControlGateway>.Instance);
 
         // Act
@@ -1675,12 +1706,12 @@ public sealed class IpcPlaybackControlGatewayTests : IDisposable
             equalizerService: eqService);
 
         using var server = new AppIpcServer(pipeName, commandHandler);
-        server.Start();
+        await StartServerAndWaitUntilReadyAsync(server, pipeName);
 
         var sut = new IpcPlaybackControlGateway(
             pipeName,
-            commandTimeout: TimeSpan.FromSeconds(2),
-            connectTimeout: TimeSpan.FromMilliseconds(500),
+            commandTimeout: DefaultTestCommandTimeout,
+            connectTimeout: DefaultTestConnectTimeout,
             NullLogger<IpcPlaybackControlGateway>.Instance);
 
         // Act
@@ -1759,12 +1790,12 @@ public sealed class IpcPlaybackControlGatewayTests : IDisposable
             .ReturnsAsync(new AppIpcResponse(Ok: true, EqualizerPresetName: "Flat", EqualizerBands: null));
 
         using var server = new AppIpcServer(pipeName, handler.Object);
-        server.Start();
+        await StartServerAndWaitUntilReadyAsync(server, pipeName);
 
         var sut = new IpcPlaybackControlGateway(
             pipeName,
-            commandTimeout: TimeSpan.FromSeconds(2),
-            connectTimeout: TimeSpan.FromMilliseconds(500),
+            commandTimeout: DefaultTestCommandTimeout,
+            connectTimeout: DefaultTestConnectTimeout,
             NullLogger<IpcPlaybackControlGateway>.Instance);
 
         // Act
@@ -1799,12 +1830,12 @@ public sealed class IpcPlaybackControlGatewayTests : IDisposable
             ImmediateUiDispatcher.Instance);
 
         using var server = new AppIpcServer(pipeName, commandHandler);
-        server.Start();
+        await StartServerAndWaitUntilReadyAsync(server, pipeName);
 
         var sut = new IpcPlaybackControlGateway(
             pipeName,
-            commandTimeout: TimeSpan.FromSeconds(2),
-            connectTimeout: TimeSpan.FromMilliseconds(500),
+            commandTimeout: DefaultTestCommandTimeout,
+            connectTimeout: DefaultTestConnectTimeout,
             NullLogger<IpcPlaybackControlGateway>.Instance);
 
         // Act & Assert 1: set_volume（絶対値 0.4）
@@ -1905,12 +1936,12 @@ public sealed class IpcPlaybackControlGatewayTests : IDisposable
             ImmediateUiDispatcher.Instance);
 
         using var server = new AppIpcServer(pipeName, commandHandler);
-        server.Start();
+        await StartServerAndWaitUntilReadyAsync(server, pipeName);
 
         var sut = new IpcPlaybackControlGateway(
             pipeName,
-            commandTimeout: TimeSpan.FromSeconds(2),
-            connectTimeout: TimeSpan.FromMilliseconds(500),
+            commandTimeout: DefaultTestCommandTimeout,
+            connectTimeout: DefaultTestConnectTimeout,
             NullLogger<IpcPlaybackControlGateway>.Instance);
 
         // Act
@@ -1983,12 +2014,12 @@ public sealed class IpcPlaybackControlGatewayTests : IDisposable
             onFavoriteSynced: (_, _) => syncCallbackCount++);
 
         using var server = new AppIpcServer(pipeName, commandHandler);
-        server.Start();
+        await StartServerAndWaitUntilReadyAsync(server, pipeName);
 
         var sut = new IpcPlaybackControlGateway(
             pipeName,
-            commandTimeout: TimeSpan.FromSeconds(2),
-            connectTimeout: TimeSpan.FromMilliseconds(500),
+            commandTimeout: DefaultTestCommandTimeout,
+            connectTimeout: DefaultTestConnectTimeout,
             NullLogger<IpcPlaybackControlGateway>.Instance);
 
         // Act
