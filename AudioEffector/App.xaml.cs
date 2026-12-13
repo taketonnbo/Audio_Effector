@@ -2,6 +2,7 @@ using System;
 using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using System.Threading;
+using System.Threading.Tasks;
 using System.Windows;
 using AudioEffector.Application;
 using AudioEffector.Application.ApplicationServices;
@@ -161,6 +162,13 @@ public partial class App : System.Windows.Application
                     vm.Library?.ReloadFavoritesFromRepository();
                     vm.Favorites?.NotifyFavoritesChanged();
                 }
+            },
+            onPlaylistsSynced: () =>
+            {
+                if (mainWindow.DataContext is AudioEffector.Presentation.ViewModels.MainViewModel vm && vm.Playlist is not null)
+                {
+                    _ = SyncPlaylistsFromIpcAsync(vm);
+                }
             });
         _ipcServer = new AppIpcServer(ipcCommandHandler);
         _ipcServer.Start();
@@ -213,6 +221,28 @@ public partial class App : System.Windows.Application
 
         _singleInstanceMutex.Dispose();
         _singleInstanceMutex = null;
+    }
+
+    private static async Task SyncPlaylistsFromIpcAsync(AudioEffector.Presentation.ViewModels.MainViewModel vm)
+    {
+        if (vm.Playlist is null)
+        {
+            return;
+        }
+
+        try
+        {
+            await vm.Playlist.SyncPlaylistsFromRepositoryAsync();
+            if (vm.CurrentViewType == AudioEffector.Presentation.ViewModels.ViewType.PlaylistTracks
+                && vm.Playlist.SelectedPlaylist is null)
+            {
+                vm.CurrentViewType = AudioEffector.Presentation.ViewModels.ViewType.Playlists;
+            }
+        }
+        catch (Exception ex)
+        {
+            Logger.Warn(ex, "MCP IPC 通知によるプレイリスト画面の自動同期に失敗しました。");
+        }
     }
 
     /// <summary>
