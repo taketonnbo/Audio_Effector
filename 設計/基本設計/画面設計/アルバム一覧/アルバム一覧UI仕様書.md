@@ -67,7 +67,7 @@
   - `AlwaysNeonCyanBrush`（暗幕上の再生アイコン、ソケットトレイ枠線・曲数・トラック番号、スリムスクロールバー）
   - `NeonCyanBrush`（リスト展開行の左端 `3px` 再生中アクセントバー・再生中曲名・`▶`・お気に入り `★`）
   - `AccentHoverBackgroundBrush` / `AccentSelectedBackgroundBrush`（ソケットトレイ内トラック行ホバー・ヘッダー境界線）
-  - `ControlBackgroundHighlightBrush`（リスト展開行ホバー・ボタンホバー）
+  - `StateHoverOverlayBrush` / `StatePressedOverlayBrush`（リスト展開行 `ListTrackRowBorderStyle` のホバー重ね掛け、および `SecondaryButtonStyle` / `IconButtonStyle` の `StateOverlay`）
   - `TextForegroundBrush` / `SecondaryTextForegroundBrush` / `MutedTextForegroundBrush`（アルバム名・アーティスト名・サマリー・補足情報）
 - **共通コントロールスタイル**:
   - `SurfacePanelBorderStyle`、`SecondaryButtonStyle`、`IconButtonStyle`、`SearchBoxBorderStyle`、`SearchBoxTextBoxStyle`、`NeonComboBoxStyle`、`ColumnHeaderTextStyle`、`FormatBadgeBorderStyle`。
@@ -82,7 +82,7 @@
   - **収録曲ソケットトレイ（`SocketTray`）**: カード配置を押し広げない `Canvas` オーバーレイ（高さ `140px`、曲数ヘッダー＋5 曲表示・幅 `3px` スリムスクロールバー）。単一排他展開とし、各行は 2 桁連番＋曲名（`MarqueeTextBlock`）の 2 列（機器転送選択モード時もチェックボックスは表示しない）。
 - **リスト表示行**:
   - アルバムヘッダー（展開アイコン、機器転送選択モード時のみアルバム単位 `CheckBox`〔機器上全曲存在時は非活性〕、`40×40px` アート、タイトル・アーティスト）。
-  - 展開領域は列ヘッダー（`#` / `★` / `タイトル` / `アーティスト` / `形式` / `時間`）と各楽曲行（左端 `3px` 再生中バー、トラック番号または再生中 `▶`、お気に入り `☆`/`★`、曲名、アーティスト、形式＋音質バッジ、時間、プレイリスト追加 `+` ボタン）。楽曲行にチェックボックスは表示しない。
+  - 展開領域は列ヘッダー（`#` / `★` / `タイトル` / `アーティスト` / `形式` / `時間`）と各楽曲行（`ListTrackRowBorderStyle`：通常透明・ホバー時 `StateHoverOverlayBrush`、左端 `3px` 再生中バー、トラック番号または再生中 `▶`、お気に入り `☆`/`★`、曲名、アーティスト、形式＋音質バッジ、時間、プレイリスト追加 `+` ボタン）。楽曲行にチェックボックスは表示しない。
 
 ## 6. インタラクション
 

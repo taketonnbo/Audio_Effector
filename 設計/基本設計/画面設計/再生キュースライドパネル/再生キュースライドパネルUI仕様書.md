@@ -51,19 +51,20 @@
   - `AlwaysNeonCyanBrush`（パネル見出し・アイコン、アクティブタブ文字・下端 `2px` インジケーター、「予約をクリア」ボタン前景）
   - `NeonCyanBrush`（D&D 挿入ライン `QueueInsertionAdorner`、空予約キュードロップゾーン枠線 `1.5px` およびガイド文字）
   - `TextForegroundBrush`（曲名 `13pt / SemiBold`・セクション見出し・閉じるボタン）、`SecondaryTextForegroundBrush`（アーティスト名 `11pt`）、`MutedTextForegroundBrush`（非選択タブ・時間・グリップアイコン・ゴミ箱・空状態文言）
-  - `ControlBackgroundHighlightBrush`（ヘッダーボタン・削除ボタン・ドロップゾーンのホバー強調）
-- **共通コントロールスタイル**: `SurfacePanelBorderStyle`。
+  - `StateHoverOverlayBrush` / `StatePressedOverlayBrush`（キュー行 `ItemBorder`・履歴行 `HistoryItemBorder` 内 `StateOverlay` のホバー重ね掛け、および `IconButtonStyle` のヘッダー・削除ボタン状態表現）
+  - `ControlBackgroundHighlightBrush`（空予約キュードロップゾーンのドラッグオーバー強調）
+- **共通コントロールスタイル**: `SurfacePanelBorderStyle`、`IconButtonStyle`（ヘッダークリア／閉じるボタン、キュー行・履歴行の削除ボタン）。
 
 ## 5. 構成要素と状態表現
 
-- **ヘッダー操作**: ゴミ箱ボタン（`ClearCurrentTabCommand`）は `SelectedQueueTabIndex` に応じてツールチップを「再生キューをすべてクリア」／「再生履歴をすべてクリア」へ切り替える。
+- **ヘッダー操作**: ゴミ箱ボタン（`ClearCurrentTabCommand`）および閉じるボタン（`ClosePlayQueuePanelCommand`）は共通 `IconButtonStyle` を適用する。ゴミ箱ボタンは `SelectedQueueTabIndex` に応じてツールチップを「再生キューをすべてクリア」／「再生履歴をすべてクリア」へ切り替える。
 - **タブ 0「再生リスト」**:
   - **予約キュー（`HasUserQueue == true` 時）**: ヘッダー左に `予約キュー ({UserQueue.Count})`、右に「予約をクリア」（`ClearUserQueueCommand`）。
   - **アルバムの残り曲（`HasAlbumQueue == true` 時）**: ヘッダー左に `AlbumQueueTitle`（省略表示＋`ToolTip`）、右に `残り {AlbumQueue.Count} 曲`。
-  - **楽曲カード行**: 左端 8 ドットグリップアイコン（通常 `Opacity="0.45"`, 行ホバー時 `0.95`＋行背景 `ControlBackgroundBrush`）、`36×36px` 角丸 `4px` サムネイル、曲名・アーティスト、再生時間（`mm:ss`）、行末削除 `✕` ボタン（`Tag="NoDrag"`）。
+  - **楽曲カード行**: 左端 8 ドットグリップアイコン（通常 `Opacity="0.45"`, 行ホバー時 `0.95`＋`ItemBorder` 内 `StateOverlay` へ `StateHoverOverlayBrush` を重ね掛け）、`36×36px` 角丸 `4px` サムネイル、曲名・アーティスト、再生時間（`mm:ss`）、行末削除 `✕` ボタン（`IconButtonStyle`・`Tag="NoDrag"`）。
   - **空状態（`PlayQueue.Count == 0`）**: 「再生キューは空です」および案内文言を表示。
 - **タブ 1「履歴」**:
-  - `PlayHistoryItems`（インメモリ最大 100 件）を表示。各行はサムネイル・曲名・アーティスト・時間・削除 `✕` ボタンで構成する。0 件時は「再生履歴はありません」を表示。
+  - `PlayHistoryItems`（インメモリ最大 100 件）を表示。各行は `HistoryItemBorder` 内 `StateOverlay`（ホバー時 `StateHoverOverlayBrush`）とサムネイル・曲名・アーティスト・時間・削除 `✕` ボタン（`IconButtonStyle`）で構成する。0 件時は「再生履歴はありません」を表示。
 
 ## 6. インタラクション
 

@@ -53,11 +53,11 @@
 - **主要カラートークン**:
   - `TextForegroundBrush`（主要テキスト・現在値）、`SecondaryTextForegroundBrush`（補足テキスト・帯域 dB 値・ゴーストカーブ・0 dB 基準線）、`MutedTextForegroundBrush`（見出し・周波数ラベル・バイパス時カーブ）
   - `NeonCyanBrush`（アクティブ枠線・カーブノード枠線）、`DarkNeonCyanBrush`（バイパス ON 背景・音量スライダー充填部・出力ピークメーター・周波数カーブ・自動切替適用プリセット強調）、`InverseTextForegroundBrush`（バイパス ON 文字・選択中タブ／セグメント文字）
-  - `ControlBackgroundBrush` / `ControlBackgroundHighlightBrush` / `BorderBrush` / `SliderThumbBrush`（スライダートラック・つまみ・ボタン・枠線）
+  - `ControlBackgroundBrush` / `BorderBrush` / `SliderThumbBrush`（スライダートラック・つまみ・ボタン・枠線）、`StateHoverOverlayBrush` / `StatePressedOverlayBrush`（`EqBypassToggleButtonStyle` 非選択時および共通ボタン内 `StateOverlay` のホバー・押下重ね掛け）
   - `DangerBrush` / `DangerSurfaceBrush` / `OverlayForegroundBrush`（`CLIP` 警告時のメーターおよびバッジ、`AutoEqImportDialog` のインラインエラーバナー）
 - **共通コントロールスタイル・ローカルスタイル**:
   - 共通スタイル: `SurfacePanelBorderStyle`, `SegmentToggleButtonStyle`（A/B スロット・スライダー／カーブタブ）, `SecondaryButtonStyle`, `PrimaryButtonStyle`, `DestructiveButtonStyle`, `IconButtonStyle`（音量 `+` / `-`）, `NeonVerticalSliderStyle`（PREAMP・10 バンド）, `NeonComboBoxStyle`, `StandardTextBoxStyle`（`AutoEqImportDialog`）
-  - ローカルスタイル: `EqBypassToggleButtonStyle`（`MultiTrigger` により非選択時ホバーと選択時を分離）、`NeonVolumeSliderStyle`（縦音量スライダー、`DarkNeonCyanBrush` 半透明充填）、`EqualizerAutoSwitchSettingsDialog` 内 `TabItem` / `DataGridColumnHeader` スタイル。
+  - ローカルスタイル: `EqBypassToggleButtonStyle`（外枠 `Bd` 内 `StateOverlay`〔角丸 `3px`・`IsHitTestVisible="False"`〕と `MultiTrigger` により、非選択ホバー／押下は `StateHoverOverlayBrush` / `StatePressedOverlayBrush`、ON 状態は `DarkNeonCyanBrush` / `NeonCyanBrush` / `InverseTextForegroundBrush` 強調へ分離）、`NeonVolumeSliderStyle`（縦音量スライダー、`DarkNeonCyanBrush` 半透明充填）、`EqualizerAutoSwitchSettingsDialog` 内 `TabItem` / `DataGridColumnHeader` スタイル。
 
 ## 5. 構成要素と状態表現
 

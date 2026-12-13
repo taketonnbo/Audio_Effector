@@ -46,7 +46,7 @@
   - `NeonCyanBrush`（上部・最大化再生ボタン背景、右側コンパクト再生ボタン枠線、アクティブなシャッフル／リピート／お気に入り `★`、シークバー再生済みトラック・サム枠線、Player Pod 曲名）
   - `InverseTextForegroundBrush`（`NeonCyanBrush` 塗り再生ボタン上の `▶` / `⏸` アイコン色）
   - `TextForegroundBrush`（曲名、通常時アイコン）、`SecondaryTextForegroundBrush`（アーティスト名）、`MutedTextForegroundBrush`（経過・総時間、非アクティブトグル、ミュート時スピーカーアイコン）
-  - `ControlBackgroundHighlightBrush` / `BorderBrush` / `SliderThumbBrush`（`NeonSliderStyle` のトラック背景・枠線・サム塗り）
+  - `ControlBackgroundHighlightBrush` / `BorderBrush` / `SliderThumbBrush`（`NeonSliderStyle` のシークバートラック背景〔非ホバー用途として維持〕・枠線・サム塗り）
 - **スタイル**:
   - `NeonSliderStyle`（`MainWindow.xaml` 定義：ヒット領域 `MinHeight="18"`, レール高 `4px`, つまみヒット `16×16px`・視覚径 通常 `10px` / ホバー・ドラッグ時 `12px`, `IsMoveToPointEnabled="True"`）。
   - `FormatBadgeBorderStyle`（右側プレイヤーの音質ラベルバッジ）。
