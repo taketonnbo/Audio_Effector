@@ -27,7 +27,6 @@ jobs:
       run:
         shell: powershell
     env:
-      NUGET_PACKAGES: '${{ runner.temp }}\nuget-packages'
       DOTNET_CLI_TELEMETRY_OPTOUT: '1'
       DOTNET_NOLOGO: '1'
     steps:
@@ -44,7 +43,7 @@ jobs:
       - name: Cache NuGet packages
         uses: actions/cache@v4
         with:
-          path: ${{ env.NUGET_PACKAGES }}
+          path: ~/.nuget/packages
           key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', '**/Directory.Build.props') }}
           restore-keys: |
             nuget-${{ runner.os }}-
@@ -98,7 +97,7 @@ jobs:
             $originBase = "origin/$env:BASE_REF"
             git rev-parse --verify --quiet "$originBase^{commit}" | Out-Null
             if ($LASTEXITCODE -ne 0) {
-              git fetch --no-tags origin $env:BASE_REF
+              git fetch --no-tags origin "+refs/heads/$($env:BASE_REF):refs/remotes/origin/$($env:BASE_REF)"
               if ($LASTEXITCODE -ne 0) {
                 exit $LASTEXITCODE
               }
