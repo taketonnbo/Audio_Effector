@@ -1426,6 +1426,274 @@ public sealed class AudioOutputFactoryTests : IDisposable
         }
     }
 
+    /// <summary>
+    /// WASAPI 排他再生中に 2 曲目が旧出力を先行解放した直後に 3 曲目（破損ファイルによる準備失敗）へ追い越された場合、
+    /// PlaybackStateChanged(false) が確実に 1 回通知されて停止状態へ整合し、リーク 0 かつ次回排他再生可能であることを検証します。
+    /// </summary>
+    [Fact]
+    public async Task AudioService_WASAPI排他先行解放後に破損ファイル要求で追い越し時_停止通知が発火しリークしないこと()
+    {
+        // Arrange
+        using var secondInitEntered = new ManualResetEventSlim(false);
+        using var allowSecondInitToFinish = new ManualResetEventSlim(false);
+
+        var factory = new SingleOccupancyExclusiveOutputFactory(
+            onBeforeExclusiveInit: initSequence =>
+            {
+                if (initSequence == 2)
+                {
+                    secondInitEntered.Set();
+                    Assert.True(allowSecondInitToFinish.Wait(TimeSpan.FromSeconds(5)));
+                }
+            });
+
+        var track1 = CreateTestTrack("Overtake Corrupt Track 1");
+        var track2 = CreateTestTrack("Overtake Corrupt Track 2");
+        var track4 = CreateTestTrack("Overtake Corrupt Recovery Track 4");
+        string corruptPath = Path.Combine(Path.GetTempPath(), $"AudioOutputFactoryOvertakeCorrupt_{Guid.NewGuid():N}.wav");
+        await File.WriteAllBytesAsync(corruptPath, [0x01, 0x02, 0x03, 0x04]);
+
+        try
+        {
+            var corruptTrack3 = new Track(
+                id: TrackId.New(),
+                filePath: AudioPath.Create(corruptPath),
+                title: "Corrupt Track 3",
+                artist: "Test Artist",
+                album: "Test Album",
+                duration: TimeSpan.FromSeconds(0.5),
+                year: 2026,
+                trackNumber: 3,
+                bitrate: 1411,
+                sampleRate: 44100,
+                bitsPerSample: 16,
+                format: "WAV",
+                genre: "Test");
+
+            using var sut = new AudioService(
+                ImmediateUiDispatcher.Instance,
+                settingsService: CreateDefaultSettingsService(),
+                outputFactory: factory);
+            sut.UpdateAudioOutputSettings(
+                AudioOutputMode.WasapiExclusive,
+                followSourceSampleRate: true,
+                DsdOutputMode.PcmConversion);
+
+            Assert.True(await sut.PlayTrackAsync(track1));
+            ExclusiveTrackingWavePlayer firstPlayer = factory.GetExclusivePlayersSnapshot()[0];
+
+            int stateFalseCount = 0;
+            sut.PlaybackStateChanged += playing =>
+            {
+                if (!playing)
+                {
+                    Interlocked.Increment(ref stateFalseCount);
+                }
+            };
+
+            // Act: 2 曲目が曲 1 を先行解放して初期化中のタイミングで破損曲 3 が追い越す
+            Task<bool> playTrack2Task = sut.PlayTrackAsync(track2);
+            Assert.True(secondInitEntered.Wait(TimeSpan.FromSeconds(5)));
+            Assert.True(firstPlayer.Disposed);
+            Assert.Equal(0, factory.ActiveExclusiveCount);
+
+            Task<bool> playTrack3Task = sut.PlayTrackAsync(corruptTrack3);
+            bool started3 = await playTrack3Task;
+            allowSecondInitToFinish.Set();
+            bool started2 = await playTrack2Task;
+
+            // Assert: 誰からも停止通知が欠落せずちょうど 1 回発火し、リーク 0 かつ次回排他再生可能
+            Assert.False(started2);
+            Assert.False(started3);
+            Assert.False(sut.IsPlaying);
+            Assert.False(sut.IsPaused);
+            Assert.Equal(1, stateFalseCount);
+            Assert.Equal(0, factory.ActiveExclusiveCount);
+            Assert.All(factory.GetExclusivePlayersSnapshot(), p => Assert.True(p.Disposed));
+
+            Assert.True(await sut.PlayTrackAsync(track4));
+            Assert.True(sut.IsPlaying);
+            Assert.Equal("WASAPI 排他モード", sut.ActiveOutputStatusText);
+            Assert.Equal(1, factory.ActiveExclusiveCount);
+            Assert.Equal(1, factory.MaxConcurrentExclusiveCount);
+        }
+        finally
+        {
+            if (File.Exists(corruptPath))
+            {
+                try
+                {
+                    File.Delete(corruptPath);
+                }
+                catch (IOException)
+                {
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// WASAPI 排他再生中に 2 曲目が旧出力を先行解放した直後に 3 曲目（全出力バックエンド初期化失敗）へ追い越された場合、
+    /// PlaybackStateChanged(false) が確実に 1 回通知されて停止状態へ整合し、リーク 0 かつ次回排他再生可能であることを検証します。
+    /// </summary>
+    [Fact]
+    public async Task AudioService_WASAPI排他先行解放後に出力初期化失敗要求で追い越し時_停止通知が発火しリークしないこと()
+    {
+        // Arrange
+        using var secondInitEntered = new ManualResetEventSlim(false);
+        using var allowSecondInitToFinish = new ManualResetEventSlim(false);
+
+        var factory = new SingleOccupancyExclusiveOutputFactory(
+            onBeforeExclusiveInit: initSequence =>
+            {
+                if (initSequence == 2)
+                {
+                    secondInitEntered.Set();
+                    Assert.True(allowSecondInitToFinish.Wait(TimeSpan.FromSeconds(5)));
+                }
+            },
+            shouldFailAllBackends: createCallCount => createCallCount == 3);
+
+        var track1 = CreateTestTrack("Overtake OutputFail Track 1");
+        var track2 = CreateTestTrack("Overtake OutputFail Track 2");
+        var track3 = CreateTestTrack("Overtake OutputFail Track 3");
+        var track4 = CreateTestTrack("Overtake OutputFail Recovery Track 4");
+
+        using var sut = new AudioService(
+            ImmediateUiDispatcher.Instance,
+            settingsService: CreateDefaultSettingsService(),
+            outputFactory: factory);
+        sut.UpdateAudioOutputSettings(
+            AudioOutputMode.WasapiExclusive,
+            followSourceSampleRate: true,
+            DsdOutputMode.PcmConversion);
+
+        Assert.True(await sut.PlayTrackAsync(track1));
+        ExclusiveTrackingWavePlayer firstPlayer = factory.GetExclusivePlayersSnapshot()[0];
+
+        int stateFalseCount = 0;
+        sut.PlaybackStateChanged += playing =>
+        {
+            if (!playing)
+            {
+                Interlocked.Increment(ref stateFalseCount);
+            }
+        };
+
+        // Act: 2 曲目が曲 1 を先行解放して初期化中のタイミングで、出力初期化が全失敗する 3 曲目が追い越す
+        Task<bool> playTrack2Task = sut.PlayTrackAsync(track2);
+        Assert.True(secondInitEntered.Wait(TimeSpan.FromSeconds(5)));
+        Assert.True(firstPlayer.Disposed);
+
+        Task<bool> playTrack3Task = sut.PlayTrackAsync(track3);
+        allowSecondInitToFinish.Set();
+
+        bool started2 = await playTrack2Task;
+        bool started3 = await playTrack3Task;
+
+        // Assert: 停止通知が 1 回発火し、リーク 0 かつ次回排他再生可能
+        Assert.False(started2);
+        Assert.False(started3);
+        Assert.False(sut.IsPlaying);
+        Assert.False(sut.IsPaused);
+        Assert.Equal(1, stateFalseCount);
+        Assert.Equal(0, factory.ActiveExclusiveCount);
+        Assert.All(factory.GetExclusivePlayersSnapshot(), p => Assert.True(p.Disposed));
+
+        Assert.True(await sut.PlayTrackAsync(track4));
+        Assert.True(sut.IsPlaying);
+        Assert.Equal("WASAPI 排他モード", sut.ActiveOutputStatusText);
+        Assert.Equal(1, factory.ActiveExclusiveCount);
+        Assert.Equal(1, factory.MaxConcurrentExclusiveCount);
+    }
+
+    /// <summary>
+    /// WASAPI 排他再生中に 2 曲目が旧出力を先行解放した直後に 3 曲目が追い越してキャンセル終了した場合、
+    /// OperationCanceledException 送出前に PlaybackStateChanged(false) が確実に 1 回通知されリーク 0 であることを検証します。
+    /// </summary>
+    [Fact]
+    public async Task AudioService_WASAPI排他先行解放後にキャンセル要求で追い越し時_停止通知が発火しリークしないこと()
+    {
+        // Arrange
+        using var secondInitEntered = new ManualResetEventSlim(false);
+        using var allowSecondInitToFinish = new ManualResetEventSlim(false);
+        using var thirdCts = new CancellationTokenSource();
+
+        int settingsLoadCount = 0;
+        var settingsMock = new Mock<ISettingsService>();
+        settingsMock
+            .Setup(s => s.LoadSettingsAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() =>
+            {
+                // 3 回目（3 曲目の準備中）でキャンセルさせる
+                if (Interlocked.Increment(ref settingsLoadCount) == 3)
+                {
+                    thirdCts.Cancel();
+                }
+
+                return new AppSettings();
+            });
+
+        var factory = new SingleOccupancyExclusiveOutputFactory(
+            onBeforeExclusiveInit: initSequence =>
+            {
+                if (initSequence == 2)
+                {
+                    secondInitEntered.Set();
+                    Assert.True(allowSecondInitToFinish.Wait(TimeSpan.FromSeconds(5)));
+                }
+            });
+
+        var track1 = CreateTestTrack("Overtake Cancel Track 1");
+        var track2 = CreateTestTrack("Overtake Cancel Track 2");
+        var track3 = CreateTestTrack("Overtake Cancel Track 3");
+        var track4 = CreateTestTrack("Overtake Cancel Recovery Track 4");
+
+        using var sut = new AudioService(
+            ImmediateUiDispatcher.Instance,
+            settingsService: settingsMock.Object,
+            outputFactory: factory);
+        sut.UpdateAudioOutputSettings(
+            AudioOutputMode.WasapiExclusive,
+            followSourceSampleRate: true,
+            DsdOutputMode.PcmConversion);
+
+        Assert.True(await sut.PlayTrackAsync(track1));
+        ExclusiveTrackingWavePlayer firstPlayer = factory.GetExclusivePlayersSnapshot()[0];
+
+        int stateFalseCount = 0;
+        sut.PlaybackStateChanged += playing =>
+        {
+            if (!playing)
+            {
+                Interlocked.Increment(ref stateFalseCount);
+            }
+        };
+
+        // Act: 2 曲目が曲 1 を先行解放して初期化中のタイミングで、準備中にキャンセルされる 3 曲目が追い越す
+        Task<bool> playTrack2Task = sut.PlayTrackAsync(track2);
+        Assert.True(secondInitEntered.Wait(TimeSpan.FromSeconds(5)));
+        Assert.True(firstPlayer.Disposed);
+
+        await Assert.ThrowsAsync<OperationCanceledException>(() => sut.PlayTrackAsync(track3, thirdCts.Token));
+        allowSecondInitToFinish.Set();
+        bool started2 = await playTrack2Task;
+
+        // Assert: キャンセル終了でも停止通知が 1 回発火し、リーク 0 かつ次回排他再生可能
+        Assert.False(started2);
+        Assert.False(sut.IsPlaying);
+        Assert.False(sut.IsPaused);
+        Assert.Equal(1, stateFalseCount);
+        Assert.Equal(0, factory.ActiveExclusiveCount);
+        Assert.All(factory.GetExclusivePlayersSnapshot(), p => Assert.True(p.Disposed));
+
+        Assert.True(await sut.PlayTrackAsync(track4));
+        Assert.True(sut.IsPlaying);
+        Assert.Equal("WASAPI 排他モード", sut.ActiveOutputStatusText);
+        Assert.Equal(1, factory.ActiveExclusiveCount);
+        Assert.Equal(1, factory.MaxConcurrentExclusiveCount);
+    }
+
     private static ISettingsService CreateDefaultSettingsService()
     {
         var settingsMock = new Mock<ISettingsService>();
