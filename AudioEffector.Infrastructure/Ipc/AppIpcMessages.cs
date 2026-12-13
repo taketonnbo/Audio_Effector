@@ -531,6 +531,12 @@ public sealed record AppIpcResponse(
     }
 
     /// <summary>
+    /// プレイリスト変更同期通知コマンド（<c>sync_playlists</c>）の成功応答を生成します。
+    /// </summary>
+    /// <returns>成功を表す <see cref="AppIpcResponse"/>。</returns>
+    public static AppIpcResponse SuccessSyncPlaylists() => new(Ok: true);
+
+    /// <summary>
     /// エラーコードと説明を含む失敗応答を生成します。
     /// </summary>
     /// <param name="errorCode">標準エラーコード（<see cref="AppIpcErrorCodes"/>）。</param>
