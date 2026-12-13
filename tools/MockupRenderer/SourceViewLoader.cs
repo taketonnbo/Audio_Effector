@@ -11,7 +11,7 @@ namespace MockupRenderer;
 public static class SourceViewLoader
 {
     private static readonly XNamespace P = "http://schemas.microsoft.com/winfx/2006/xaml/presentation";
-    private static readonly HashSet<string> Events = new("Click Loaded Unloaded MouseLeftButtonDown MouseLeftButtonUp MouseDown MouseUp MouseMove MouseEnter MouseLeave PreviewMouseDown PreviewMouseLeftButtonDown PreviewMouseLeftButtonUp PreviewMouseMove MouseDoubleClick PreviewKeyDown KeyDown GotKeyboardFocus LostKeyboardFocus SelectionChanged TextChanged ValueChanged DragStarted DragCompleted DragDelta Drop DragOver SizeChanged".Split(' '));
+    private static readonly HashSet<string> Events = new("Click Loaded Unloaded MouseLeftButtonDown MouseLeftButtonUp MouseDown MouseUp MouseMove MouseEnter MouseLeave PreviewMouseDown PreviewMouseLeftButtonDown PreviewMouseLeftButtonUp PreviewMouseMove MouseDoubleClick PreviewKeyDown KeyDown GotKeyboardFocus LostKeyboardFocus SelectionChanged TextChanged ValueChanged DragStarted DragCompleted DragDelta Drop DragOver DragEnter DragLeave SizeChanged".Split(' '));
 
     public static FrameworkElement Load(RenderOptions options)
     {

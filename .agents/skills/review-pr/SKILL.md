@@ -85,8 +85,8 @@ dotnet build AudioEffector.sln -p:UseArtifactsOutput=true -p:ArtifactsPath="$(Ge
 dotnet test AudioEffector.sln -p:UseArtifactsOutput=true -p:ArtifactsPath="$(Get-Location)\.agent_build" --no-build
 Remove-Item -Recurse -Force -Path '.agent_build' -ErrorAction SilentlyContinue
 
-# 2. XAML 変更を含む場合は静的バインディング・固定インデクサ検証
-python tools/check_equivalence.py --indexer
+# 2. XAML 変更を含む場合は静的バインディング・固定インデクサ・UserControl StaticResource 自己完結性検証
+python tools/check_equivalence.py --xaml --indexer
 
 # 3. 仕様書同期チェック（変更コードに対応する異本仕様書の更新漏れ・リンク切れ確認）
 # ※ PR レビュー時は PR の baseRefName（通常は develop、Epic 子 Issue PR は epic/<Epic番号>-<説明>）を基準に比較する
@@ -151,6 +151,7 @@ python tools/check_canon_guard.py --base origin/<baseRefName> --validate
    - Dark / Light 両テーマ視認性、色直書き禁止、`CommonControlStyles.xaml` 優先利用（`ui_spec_rules.md` Section 2.1〜2.2）。
    - **選択状態ボタンのホバー競合回避**: `ControlTemplate.Triggers` での無条件 `IsMouseOver` 背景上書きを禁止し、`Style.Triggers` の `MultiDataTrigger` で非選択／選択ホバーを分離しているか（`ui_spec_rules.md` Section 2.3）。
    - **`BindsTwoWayByDefault` の `Mode=OneWay` 明示**: `ProgressBar.Value`（`RangeBase.Value`）等へ読み取り専用プロパティをバインドする際の `Mode=OneWay` 漏れ（実行時 `InvalidOperationException` 防止）。
+   - **`UserControl` の `StaticResource` 自己完結性**: `UserControl` 配下からコンバーター等を `{StaticResource ...}` 参照する際、`App.xaml` のみ定義のキーへ暗黙依存せず `<UserControl.Resources>`（またはマージ済み `ResourceDictionary`）へローカル定義しているか（単独 STA ビューテスト時の `XamlParseException` 防止。機械検知は `check_equivalence.py --static-resources` と併用）。
    - **`CanExecute` 更新漏れと操作境界**: `RelayCommand` の状態遷移時に `InvalidateRequerySuggested()` / `CanExecuteChanged` が発火し実 WPF でボタン非活性固着しないか、列ヘッダー幅ズレ、`MouseDoubleClick` の `OriginalSource` 判定、実データ結合。
    - **破壊的データ操作・警告文言の三点突合**: UI 仕様書・PR 本文・実 XAML 表示文言／確認ダイアログ文言（削除対象・削除非対象・復元不可の明記）が一致しているか。
 6. **テスト品質・仕様書同期・CLDD 原典整合・ライセンス記載確認**（正本: [test_rules.md](../../rules/test_rules.md)・[cldd_rules.md](../../rules/cldd_rules.md)、仕様書・ライセンス・原典保護の機械検証は Step 3 の `check_spec_sync.py` / `check_license_sync.py --strict` / `check_canon_guard.py` へ委譲）:
