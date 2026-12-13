@@ -1532,9 +1532,13 @@ public class SettingsViewModelTests
 
         // Assert
         var call = Assert.Single(dialogService.Calls);
-        Assert.Equal(nameof(IDialogService.ShowMessage), call.MethodName);
+        Assert.Equal(nameof(IDialogService.ShowError), call.MethodName);
         Assert.Equal("ログフォルダを開くエラー", call.Title);
-        Assert.Contains("open failed", call.Message);
+        Assert.Contains("ログ保存先フォルダを開けませんでした。", call.Message);
+        Assert.DoesNotContain("open failed", call.Message);
+        Assert.NotNull(call.Details);
+        Assert.Contains(nameof(InvalidOperationException), call.Details);
+        Assert.Contains("open failed", call.Details);
         Assert.Equal(DialogIcon.Error, call.Icon);
     }
 
@@ -1674,8 +1678,43 @@ public class SettingsViewModelTests
         // Assert
         var notification = Assert.Single(notifiedMessages);
         Assert.True(notification.IsError);
-        Assert.Contains("unexpected failure", notification.Message);
+        Assert.Contains("データ保存先の変更に失敗しました。", notification.Message);
+        Assert.DoesNotContain("unexpected failure", notification.Message);
         migrationMock.Verify(m => m.ChangeDataDirectoryAsync(@"D:\BrokenDir", DataMigrationMode.None, It.IsAny<CancellationToken>()), Times.Exactly(2));
+    }
+
+    /// <summary>
+    /// ログ保存先フォルダを開く処理で英語生例外が発生した場合でも、生英語が通知文言へ露出せず日本語メッセージが表示されることを検証します。
+    /// </summary>
+    [Fact]
+    public void OpenLogFolderCommand_英語生例外発生時_生英語を露出せず日本語エラーメッセージを通知すること()
+    {
+        // Arrange
+        var fileSystemMock = new Mock<AudioEffector.Application.Common.IFileSystemService>();
+        fileSystemMock.Setup(fs => fs.CreateDirectory(It.IsAny<string>()));
+
+        var notifiedMessages = new List<(string Message, string Title, bool IsError)>();
+        var sut = new SettingsViewModel(
+            _settingsServiceMock.Object,
+            _audioServiceMock.Object,
+            dataDirectoryProvider: null,
+            dataDirectoryMigrationService: null,
+            folderPicker: null,
+            migrationPrompt: null,
+            messageNotifier: (msg, title, isError) => notifiedMessages.Add((msg, title, isError)),
+            folderOpener: _ => throw new UnauthorizedAccessException("Access to the path 'C:\\Logs' is denied."),
+            fileSystemService: fileSystemMock.Object);
+
+        // Act
+        sut.OpenLogFolderCommand.Execute(null);
+
+        // Assert
+        var notification = Assert.Single(notifiedMessages);
+        Assert.True(notification.IsError);
+        Assert.Equal("ログフォルダを開くエラー", notification.Title);
+        Assert.Contains("ログ保存先フォルダを開けませんでした。", notification.Message);
+        Assert.Contains("アクセス権限", notification.Message);
+        Assert.DoesNotContain("Access to the path", notification.Message);
     }
 
     private static byte[] CreateMinimalPngBytes()

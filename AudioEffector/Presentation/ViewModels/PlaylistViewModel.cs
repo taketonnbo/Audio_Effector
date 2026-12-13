@@ -20,6 +20,7 @@ using AudioEffector.Presentation.Collections;
 using AudioEffector.Presentation.Services;
 using AudioEffector.Presentation.Views;
 using Microsoft.Extensions.DependencyInjection;
+using NLog;
 
 namespace AudioEffector.Presentation.ViewModels;
 
@@ -28,6 +29,8 @@ namespace AudioEffector.Presentation.ViewModels;
 /// </summary>
 public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<PlaylistUpdatedEvent>
 {
+    private static readonly Logger Logger = LogManager.GetCurrentClassLogger();
+
     private readonly PlaylistApplicationService _playlistService;
     private readonly LibraryApplicationService _libraryService;
     private readonly AudioApplicationService _audioApplicationService;
@@ -661,7 +664,9 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
         }
         catch (Exception ex)
         {
-            return Result.Failure<List<UserPlaylist>>($"プレイリストの読み込みに失敗しました: {ex.Message}");
+            Logger.Error(ex, "プレイリスト一覧の読み込みに失敗しました。");
+            return Result.Failure<List<UserPlaylist>>(
+                UserFacingErrorMessageResolver.ResolveErrorMessage(ex, "プレイリストの読み込みに失敗しました"));
         }
     }
 
@@ -1139,7 +1144,8 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
         }
         catch (Exception ex)
         {
-            ReportPersistenceFailure($"プレイリストの保存に失敗しました: {ex.Message}");
+            Logger.Error(ex, "プレイリスト曲順変更の保存に失敗しました。playlistId={PlaylistId}", playlist.Id);
+            ReportPersistenceFailure(UserFacingErrorMessageResolver.ResolveErrorMessage(ex, "プレイリストの保存に失敗しました"));
             return false;
         }
         finally
@@ -1432,7 +1438,8 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
         }
         catch (Exception ex)
         {
-            ReportPersistenceFailure($"プレイリストの保存に失敗しました: {ex.Message}");
+            Logger.Error(ex, "プレイリスト作成の保存に失敗しました。name={PlaylistName}", name);
+            ReportPersistenceFailure(UserFacingErrorMessageResolver.ResolveErrorMessage(ex, "プレイリストの保存に失敗しました"));
             return;
         }
 
@@ -1475,7 +1482,8 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
         }
         catch (Exception ex)
         {
-            ReportPersistenceFailure($"プレイリストの保存に失敗しました: {ex.Message}");
+            Logger.Error(ex, "楽曲付きプレイリスト作成の保存に失敗しました。name={PlaylistName}", playlistName);
+            ReportPersistenceFailure(UserFacingErrorMessageResolver.ResolveErrorMessage(ex, "プレイリストの保存に失敗しました"));
             return null;
         }
 
@@ -1511,7 +1519,9 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
         }
         catch (Exception ex)
         {
-            RunOnUiThread(() => ReportPersistenceFailure($"プレイリストの削除に失敗しました: {ex.Message}"));
+            Logger.Error(ex, "プレイリストの削除に失敗しました。playlistId={PlaylistId}, name={PlaylistName}", playlist.Id, playlist.Name);
+            string message = UserFacingErrorMessageResolver.ResolveErrorMessage(ex, "プレイリストの削除に失敗しました");
+            RunOnUiThread(() => ReportPersistenceFailure(message));
             return;
         }
         finally
@@ -1628,7 +1638,8 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
         }
         catch (Exception ex)
         {
-            ReportPersistenceFailure($"プレイリストの保存に失敗しました: {ex.Message}");
+            Logger.Error(ex, "プレイリスト名変更の保存に失敗しました。playlistId={PlaylistId}, newName={NewName}", playlist.Id, newName);
+            ReportPersistenceFailure(UserFacingErrorMessageResolver.ResolveErrorMessage(ex, "プレイリストの保存に失敗しました"));
             GetOrCreatePlaylistItem(playlist).SyncFromModel();
             return false;
         }
@@ -1742,7 +1753,8 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
         }
         catch (Exception ex)
         {
-            ReportPersistenceFailure($"プレイリストの保存に失敗しました: {ex.Message}");
+            Logger.Error(ex, "プレイリストからの楽曲除外の保存に失敗しました。playlistId={PlaylistId}, trackId={TrackId}", playlist.Id, track.Id);
+            ReportPersistenceFailure(UserFacingErrorMessageResolver.ResolveErrorMessage(ex, "プレイリストの保存に失敗しました"));
             return;
         }
         finally
@@ -1889,7 +1901,8 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
         }
         catch (Exception ex)
         {
-            ReportPersistenceFailure($"プレイリストの保存に失敗しました: {ex.Message}");
+            Logger.Error(ex, "プレイリストへの楽曲追加の保存に失敗しました。playlistId={PlaylistId}, count={TrackCount}", playlist.Id, requestedList.Count);
+            ReportPersistenceFailure(UserFacingErrorMessageResolver.ResolveErrorMessage(ex, "プレイリストの保存に失敗しました"));
             return 0;
         }
         finally

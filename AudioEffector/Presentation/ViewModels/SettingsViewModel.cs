@@ -20,6 +20,7 @@ using AudioEffector.Presentation.Themes;
 using AudioEffector.Presentation.Views;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Win32;
+using NLog;
 
 
 namespace AudioEffector.Presentation.ViewModels;
@@ -47,6 +48,8 @@ public enum DataMigrationChoice
 /// </summary>
 public class SettingsViewModel : ViewModelBase
 {
+    private static readonly Logger Logger = LogManager.GetCurrentClassLogger();
+
     private readonly ISettingsService _settingsService;
     private readonly IUiSettingsService _uiSettingsService;
     private readonly IAudioService _audioService;
@@ -1753,8 +1756,12 @@ public class SettingsViewModel : ViewModelBase
                 DataDirectoryChangeResult result = await _dataDirectoryMigrationService.ChangeDataDirectoryAsync(targetDirectory, migrationMode);
                 if (!result.Succeeded)
                 {
+                    Logger.Warn("データ保存先の変更に失敗しました。target={TargetDirectory}, error={ErrorMessage}", targetDirectory, result.ErrorMessage);
+                    string safeMessage = UserFacingErrorMessageResolver.EnsureSafeUserMessage(
+                        result.ErrorMessage,
+                        "データ保存先の変更に失敗しました。");
                     _messageNotifier(
-                        result.ErrorMessage ?? "データ保存先の変更に失敗しました。",
+                        safeMessage,
                         "データ保存先の変更エラー",
                         true);
                     return;
@@ -1810,10 +1817,9 @@ public class SettingsViewModel : ViewModelBase
         }
         catch (Exception ex)
         {
-            _messageNotifier(
-                $"データ保存先の変更に失敗しました: {ex.Message}",
-                "データ保存先の変更エラー",
-                true);
+            Logger.Error(ex, "データ保存先の変更中に例外が発生しました。target={TargetDirectory}", targetDirectory);
+            string message = UserFacingErrorMessageResolver.ResolveErrorMessage(ex, "データ保存先の変更に失敗しました");
+            NotifyErrorWithDetails(message, "データ保存先の変更エラー", ex);
         }
         finally
         {
@@ -1996,11 +2002,21 @@ public class SettingsViewModel : ViewModelBase
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException or System.ComponentModel.Win32Exception or InvalidOperationException)
         {
-            _messageNotifier(
-                $"ログ保存先フォルダを開けませんでした: {ex.Message}",
-                "ログフォルダを開くエラー",
-                true);
+            Logger.Warn(ex, "ログ保存先フォルダを開けませんでした。directory={TargetDirectory}", targetDirectory);
+            string message = UserFacingErrorMessageResolver.ResolveErrorMessage(ex, "ログ保存先フォルダを開けませんでした");
+            NotifyErrorWithDetails(message, "ログフォルダを開くエラー", ex);
         }
+    }
+
+    private void NotifyErrorWithDetails(string message, string title, Exception exception)
+    {
+        if (_hasCustomMessageNotifier)
+        {
+            _messageNotifier(message, title, true);
+            return;
+        }
+
+        _dialogService.ShowError(message, title, exception.ToString());
     }
 
     private static void OpenFolderInExplorer(string directoryPath)
