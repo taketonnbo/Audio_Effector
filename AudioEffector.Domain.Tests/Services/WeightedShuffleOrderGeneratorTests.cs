@@ -408,19 +408,25 @@ public sealed class WeightedShuffleOrderGeneratorTests
                 Year = i < 15 ? 1800u : 2020u,
             })
             .ToList();
+        var sut = new WeightedShuffleOrderGenerator(new Random(7070));
 
         // Act
+        IReadOnlyList<Track> singleOrder = sut.GenerateOrder(new ShuffleContext(tracks, new ShuffleSettings { YearAffinity = 1.0 }));
         double nearAvgDiff = MeasureAverageYearDiff(tracks, new ShuffleSettings { YearAffinity = 1.0 }, trials: 30);
         double neutralAvgDiff = MeasureAverageYearDiff(tracks, new ShuffleSettings { YearAffinity = 0.0 }, trials: 30);
         double farAvgDiff = MeasureAverageYearDiff(tracks, new ShuffleSettings { YearAffinity = -1.0 }, trials: 30);
 
         // Assert
+        Assert.Equal(tracks.Count, singleOrder.Count);
+        Assert.Equal(
+            tracks.Select(t => t.FilePath).OrderBy(p => p),
+            singleOrder.Select(t => t.FilePath).OrderBy(p => p));
         Assert.True(nearAvgDiff < neutralAvgDiff, $"近接設定({nearAvgDiff:F2})は均等({neutralAvgDiff:F2})より平均年差が小さいこと");
         Assert.True(farAvgDiff > neutralAvgDiff, $"分散設定({farAvgDiff:F2})は均等({neutralAvgDiff:F2})より平均年差が大きいこと");
     }
 
     /// <summary>
-    /// 初期履歴（6件超）・CurrentTrack・AlbumId 設定あり・Artist 欠損が混在する場合でも、分散設定が正しく作用し同一シードで決定論的に再現されることを検証します。
+    /// 初期履歴（6件）・CurrentTrack・AlbumId 設定あり・Artist 欠損が混在する場合でも、分散設定が正しく作用し同一シードで決定論的に再現されることを検証します。
     /// </summary>
     [Fact]
     public void GenerateOrder_初期履歴とAlbumIdおよびArtist欠損が混在する場合_分散設定が正しく作用し決定論的に再現されること()
@@ -441,19 +447,40 @@ public sealed class WeightedShuffleOrderGeneratorTests
             .ToList();
         var recentHistory = tracks.Take(6).ToList();
         Track currentTrack = tracks[6];
-        var settings = new ShuffleSettings
+        var disperseSettings = new ShuffleSettings
         {
             ArtistAffinity = -0.9,
             AlbumAffinity = -0.9,
             YearAffinity = -0.5,
         };
-        var context = new ShuffleContext(tracks, settings, currentTrack: currentTrack, recentHistory: recentHistory);
+        var neutralSettings = new ShuffleSettings();
+        var context = new ShuffleContext(tracks, disperseSettings, currentTrack: currentTrack, recentHistory: recentHistory);
         var sut1 = new WeightedShuffleOrderGenerator(new Random(4242));
         var sut2 = new WeightedShuffleOrderGenerator(new Random(4242));
 
         // Act
         IReadOnlyList<Track> order1 = sut1.GenerateOrder(context);
         IReadOnlyList<Track> order2 = sut2.GenerateOrder(context);
+        double disperseAlbumMatches = MeasureAverageAdjacentMatches(
+            tracks,
+            disperseSettings,
+            trials: 30,
+            isMatch: (a, b) =>
+                (a.AlbumId != default && a.AlbumId == b.AlbumId)
+                || (string.Equals(a.Album, b.Album, StringComparison.OrdinalIgnoreCase)
+                    && (string.IsNullOrEmpty(a.Artist)
+                        || string.IsNullOrEmpty(b.Artist)
+                        || string.Equals(a.Artist, b.Artist, StringComparison.OrdinalIgnoreCase))));
+        double neutralAlbumMatches = MeasureAverageAdjacentMatches(
+            tracks,
+            neutralSettings,
+            trials: 30,
+            isMatch: (a, b) =>
+                (a.AlbumId != default && a.AlbumId == b.AlbumId)
+                || (string.Equals(a.Album, b.Album, StringComparison.OrdinalIgnoreCase)
+                    && (string.IsNullOrEmpty(a.Artist)
+                        || string.IsNullOrEmpty(b.Artist)
+                        || string.Equals(a.Artist, b.Artist, StringComparison.OrdinalIgnoreCase))));
 
         // Assert
         Assert.Equal(tracks.Count, order1.Count);
@@ -461,6 +488,9 @@ public sealed class WeightedShuffleOrderGeneratorTests
         Assert.Equal(
             tracks.Select(t => t.FilePath).OrderBy(p => p),
             order1.Select(t => t.FilePath).OrderBy(p => p));
+        Assert.True(
+            disperseAlbumMatches < neutralAlbumMatches,
+            $"分散設定({disperseAlbumMatches:F2})は均等({neutralAlbumMatches:F2})より同一アルバム連続回数が少ないこと");
     }
 
     private static double MeasureTopKHighPlayCount(
@@ -524,6 +554,7 @@ public sealed class WeightedShuffleOrderGeneratorTests
             var sut = new WeightedShuffleOrderGenerator(new Random(2000 + t));
             IReadOnlyList<Track> order = sut.GenerateOrder(new ShuffleContext(tracks, settings));
             Assert.Equal(tracks.Count, order.Count);
+            Assert.Equal(tracks.Count, order.Select(track => track.FilePath.Value).Distinct(StringComparer.OrdinalIgnoreCase).Count());
             for (int i = 1; i < order.Count; i++)
             {
                 if (order[i - 1].Year > 0 && order[i].Year > 0)
