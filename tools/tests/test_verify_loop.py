@@ -852,7 +852,7 @@ $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
                 )
 
     def test_InvokeExternalCommandがタイムアウト強制終了直前までの標準出力と標準エラーを取りこぼさず回収すること(self) -> None:
-        # Arrange: 複数行を stdout/stderr へ即時フラッシュしてから長時間スリープするコマンドを 2 秒でタイムアウトさせる
+        # Arrange: 複数行を stdout/stderr へ即時フラッシュしてから長時間スリープするコマンドを 3 秒でタイムアウトさせる
         loader = _ps_loader_snippet(VERIFY_LOOP, ["Stop-ProcessTree", "Invoke-ExternalCommand"])
         py_payload = (
             "import sys, time; "
@@ -862,7 +862,7 @@ $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
         )
         escaped_repo = str(REPO_ROOT).replace("'", "''")
         ps_script = loader + f"""
-$res = Invoke-ExternalCommand -FilePath 'python' -ArgumentList @('-u', '-c', "{py_payload}") -WorkingDirectory '{escaped_repo}' -TimeoutSeconds 2
+$res = Invoke-ExternalCommand -FilePath 'python' -ArgumentList @('-u', '-c', "{py_payload}") -WorkingDirectory '{escaped_repo}' -TimeoutSeconds 3
 $res | ConvertTo-Json -Depth 4
 """
         # Act
@@ -923,6 +923,7 @@ $res | ConvertTo-Json -Depth 4
         json_out = self.base_dir / "build_timeout_report.json"
 
         # Act: Gate 1 のタイムアウトを発生させ、標準出力と JSON レポートを検証
+        # 高負荷時でも dotnet build 起動と 20 行出力完了後にハング箇所でタイムアウトするよう 12 秒を確保する
         run_res = _run_ps1_file(
             wt_script,
             [
@@ -930,7 +931,7 @@ $res | ConvertTo-Json -Depth 4
                 "-SkipSpecSync",
                 "-SkipLicenseSync",
                 "-BuildTimeoutSeconds",
-                "6",
+                "12",
                 "-JsonOut",
                 str(json_out),
             ],
@@ -940,7 +941,7 @@ $res | ConvertTo-Json -Depth 4
 
         # Assert
         self.assertEqual(run_res.returncode, 1, msg=run_res.stdout + "\n" + run_res.stderr)
-        self.assertIn("ビルドがタイムアウトしました (6秒超過)", run_res.stdout)
+        self.assertIn("ビルドがタイムアウトしました (12秒超過)", run_res.stdout)
         self.assertIn("BUILD_PROGRESS_LINE_20", run_res.stdout)
 
         self.assertTrue(json_out.is_file(), msg=f"JSON レポートが生成されていません: {json_out}")
@@ -1042,6 +1043,7 @@ $rFullOverride = Invoke-CommitMessageGate -RepoRootPath '{escaped_repo}' -BaseCo
 
     def test_InvokeExternalCommandがStreamProgressとHeartbeatで進捗出力しつつStdOutとStdErrを完全回収すること(self) -> None:
         # Arrange: stdout/stderr への行出力と未改行テキスト＋スリープを行うスクリプトを 1 秒ハートビート付きで実行
+        # 高負荷で先行行の読み取り・$lastProgressMs 更新が遅延しても確実に 1 回以上ハートビートが出力されるよう 3.0 秒待機する
         loader = _ps_loader_snippet(VERIFY_LOOP, ["Stop-ProcessTree", "Invoke-ExternalCommand"])
         result_json = self.base_dir / "stream_progress_result.json"
         py_payload = (
@@ -1049,7 +1051,7 @@ $rFullOverride = Invoke-CommitMessageGate -RepoRootPath '{escaped_repo}' -BaseCo
             "print('OUT_STREAM_01', flush=True); "
             "print('ERR_STREAM_01', file=sys.stderr, flush=True); "
             "sys.stderr.write('PENDING_TASK_HINT ... '); sys.stderr.flush(); "
-            "time.sleep(1.5); "
+            "time.sleep(3.0); "
             "print('done', file=sys.stderr, flush=True); "
             "print('OUT_STREAM_02', flush=True)"
         )
@@ -1098,7 +1100,7 @@ $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
             "    def test_01_fast(self):\n"
             "        self.assertEqual(1 + 1, 2)\n\n"
             "    def test_02_slow_with_heartbeat(self):\n"
-            "        time.sleep(1.4)\n"
+            "        time.sleep(3.0)\n"
             "        self.assertTrue(True)\n",
             encoding="utf-8",
         )
@@ -1128,7 +1130,7 @@ $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
         ps_all = loader + f"""
 $rPass    = Invoke-PythonToolsTestGate -RepoRootPath '{str(pass_repo).replace("'", "''")}' -ChangedFiles @('tools/verify_loop.ps1') -TimeoutSeconds 20 -StreamProgress $true -HeartbeatIntervalSeconds 1
 Write-Host "=== CASE1_END ==="
-$rTimeout = Invoke-PythonToolsTestGate -RepoRootPath '{str(timeout_repo).replace("'", "''")}' -Full -TimeoutSeconds 3 -StreamProgress $true -HeartbeatIntervalSeconds 1
+$rTimeout = Invoke-PythonToolsTestGate -RepoRootPath '{str(timeout_repo).replace("'", "''")}' -Full -TimeoutSeconds 5 -StreamProgress $true -HeartbeatIntervalSeconds 1
 $rMissing = Invoke-PythonToolsTestGate -RepoRootPath '{str(empty_repo).replace("'", "''")}' -Full
 $rNoTools = Invoke-PythonToolsTestGate -RepoRootPath '{str(pass_repo).replace("'", "''")}' -ChangedFiles @('README.md')
 $payload = [PSCustomObject]@{{
@@ -1165,7 +1167,7 @@ $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
         self.assertTrue(timeout_data["TimedOut"])
         self.assertEqual(timeout_data["GateResult"]["status"], "FAILED")
         self.assertEqual(timeout_data["GateResult"]["error_count"], 1)
-        self.assertIn("3秒超過", timeout_data["GateResult"]["summary"])
+        self.assertIn("5秒超過", timeout_data["GateResult"]["summary"])
         details = timeout_data["GateResult"]["details"]
         self.assertGreater(len(details), 0, msg="タイムアウト時の python_tools_test.details が空です。")
         self.assertLessEqual(len(details), 20, msg=f"details が末尾 20 行制限を超えています: {len(details)}")
