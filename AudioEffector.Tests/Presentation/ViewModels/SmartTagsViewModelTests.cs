@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using AudioEffector.Application.ApplicationServices;
 using AudioEffector.Application.Common;
@@ -8,6 +9,7 @@ using AudioEffector.Domain.Enums;
 using AudioEffector.Domain.Repositories;
 using AudioEffector.Domain.Services;
 using AudioEffector.Domain.ValueObjects;
+using AudioEffector.Infrastructure.Repository;
 using AudioEffector.Presentation.Services;
 using AudioEffector.Presentation.ViewModels;
 using AudioEffector.Tests.Presentation.Helpers;
@@ -462,5 +464,115 @@ public sealed class SmartTagsViewModelTests
             Assert.Contains("スマートミックス", c.Message);
             Assert.Contains("1 曲", c.Message);
         });
+    }
+
+    /// <summary>
+    /// タグパネル表示中に外部プロセス相当の JsonTagRepository から TrackTags.json が更新された場合、
+    /// SyncFromRepository() でタグクラウド・対象曲タグ・選択中タグ（削除済みタグの自動解除含む）が即時同期されることを検証します。
+    /// </summary>
+    [Fact]
+    public void SyncFromRepository_表示中に外部更新された場合_タグクラウドと対象曲タグおよび選択解除が即時反映されること()
+    {
+        // Arrange
+        string tempDir = Path.Combine(Path.GetTempPath(), $"AudioEffectorSmartTagSyncTests_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var dataDirProvider = new DataDirectoryProvider(tempDir);
+            var wpfTagRepo = new JsonTagRepository(dataDirProvider, JsonFileLockHelper.Default);
+            var mcpTagRepo = new JsonTagRepository(dataDirProvider, JsonFileLockHelper.Default);
+
+            var wpfTagService = new SmartTagsApplicationService(wpfTagRepo);
+            var mcpTagService = new SmartTagsApplicationService(mcpTagRepo);
+
+            Track track = CreateTrack("External Sync Song", @"C:\Music\ext_sync.flac");
+            wpfTagService.AddTagToTracks([track.Id], "OldTag");
+
+            var audioService = new Mock<IAudioService>();
+            audioService.SetupGet(a => a.CurrentTrack).Returns(track);
+
+            using var sut = new SmartTagsViewModel(
+                wpfTagService,
+                audioService.Object,
+                new ImmediateUiDispatcherStub());
+            sut.IsActiveView = true;
+            sut.ToggleTagSelectionCommand.Execute("OldTag");
+            Assert.Contains("OldTag", sut.SelectedTags);
+            Assert.Equal(["OldTag"], sut.TargetTrackTags.ToArray());
+
+            // 外部プロセス（MCP 相当）で OldTag を削除し、NewMcpTag を付与
+            mcpTagService.RemoveTagFromTracks([track.Id], "OldTag");
+            mcpTagService.AddTagToTracks([track.Id], "NewMcpTag");
+
+            // Act
+            sut.SyncFromRepository();
+
+            // Assert
+            Assert.Equal(["NewMcpTag"], sut.TargetTrackTags.ToArray());
+            Assert.Single(sut.TagCloudItems);
+            Assert.Equal("NewMcpTag", sut.TagCloudItems[0].TagName);
+            Assert.Empty(sut.SelectedTags);
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, recursive: true);
+            }
+        }
+    }
+
+    /// <summary>
+    /// タグパネル非表示中に SyncFromRepository() が呼ばれた場合、即時再描画を遅延し、次回 IsActiveView = true 切替時に最新状態が反映されることを検証します。
+    /// </summary>
+    [Fact]
+    public void SyncFromRepository_非表示中は遅延予約し次回IsActiveView有効化時に最新状態が反映されること()
+    {
+        // Arrange
+        string tempDir = Path.Combine(Path.GetTempPath(), $"AudioEffectorSmartTagDeferredTests_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var dataDirProvider = new DataDirectoryProvider(tempDir);
+            var wpfTagRepo = new JsonTagRepository(dataDirProvider, JsonFileLockHelper.Default);
+            var mcpTagRepo = new JsonTagRepository(dataDirProvider, JsonFileLockHelper.Default);
+
+            var wpfTagService = new SmartTagsApplicationService(wpfTagRepo);
+            var mcpTagService = new SmartTagsApplicationService(mcpTagRepo);
+
+            Track track = CreateTrack("Deferred Sync Song", @"C:\Music\deferred_sync.flac");
+            var audioService = new Mock<IAudioService>();
+            audioService.SetupGet(a => a.CurrentTrack).Returns(track);
+
+            using var sut = new SmartTagsViewModel(
+                wpfTagService,
+                audioService.Object,
+                new ImmediateUiDispatcherStub());
+            sut.IsActiveView = true;
+            Assert.Empty(sut.TagCloudItems);
+
+            // 非表示へ切替後に MCP 側でタグ追加 → SyncFromRepository() 実行
+            sut.IsActiveView = false;
+            mcpTagService.AddTagToTracks([track.Id], "DeferredTag");
+            sut.SyncFromRepository();
+
+            // 非表示中はまだ UI コレクションを再描画しない
+            Assert.Empty(sut.TagCloudItems);
+
+            // Act: タグパネル再表示
+            sut.IsActiveView = true;
+
+            // Assert
+            Assert.Single(sut.TagCloudItems);
+            Assert.Equal("DeferredTag", sut.TagCloudItems[0].TagName);
+            Assert.Equal(["DeferredTag"], sut.TargetTrackTags.ToArray());
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, recursive: true);
+            }
+        }
     }
 }
