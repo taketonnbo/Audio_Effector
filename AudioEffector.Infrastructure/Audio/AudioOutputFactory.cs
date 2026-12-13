@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.ExceptionServices;
 using System.Runtime.InteropServices;
 using AudioEffector.Domain.Entities;
 using AudioEffector.Domain.Enums;
@@ -187,6 +188,12 @@ public sealed class AudioOutputFactory : IAudioOutputFactory
         bool allowFallback = true)
     {
         ArgumentNullException.ThrowIfNull(waveProvider);
+
+        if (waveProvider is DsdDoPWaveProvider dopProvider)
+        {
+            return CreateAndInitDoPExclusiveOutputDevice(dopProvider, latencyMs, outputMode);
+        }
+
         return CreateAndInitCore(
             initAction: device => device.Init(waveProvider),
             latencyMs: latencyMs,
@@ -409,6 +416,182 @@ public sealed class AudioOutputFactory : IAudioOutputFactory
         return null;
     }
 
+    private AudioOutputCreationResult CreateAndInitDoPExclusiveOutputDevice(
+        DsdDoPWaveProvider dopProvider,
+        int latencyMs,
+        AudioOutputMode outputMode)
+    {
+        // 原典不変条件 CN-PLY-INV-005: DoP 信号は共有ミキサーや WaveOut へ一切通過させない
+        if (outputMode != AudioOutputMode.WasapiExclusive)
+        {
+            Logger.Warn("DoP 出力に対して WASAPI 排他以外の出力モード（{0}）が要求されたため初期化を拒否しました。", outputMode);
+            throw new NotSupportedException($"DoP ネイティブ出力には WASAPI 排他モードが必要です（要求モード: {outputMode}）。");
+        }
+
+        int effectiveLatency = NormalizeLatencyMs(latencyMs);
+        WaveFormat initialFormat = dopProvider.WaveFormat;
+        int dopSampleRate = initialFormat.SampleRate;
+        int channels = initialFormat.Channels;
+        bool wasAtStart = dopProvider.Position == 0;
+
+        IReadOnlyList<DoPExclusiveFormatCandidate> allCandidates = BuildDoPExclusiveCandidates(dopProvider);
+        IReadOnlyList<DoPExclusiveFormatCandidate> candidatesToTry = allCandidates;
+
+        if (_exclusiveFormatFilter != null)
+        {
+            var candidateFormats = new WaveFormat[allCandidates.Count];
+            for (int i = 0; i < allCandidates.Count; i++)
+            {
+                candidateFormats[i] = allCandidates[i].Format;
+            }
+
+            IReadOnlyList<WaveFormat>? supportedFormats = _exclusiveFormatFilter(candidateFormats);
+            if (supportedFormats != null)
+            {
+                if (supportedFormats.Count == 0)
+                {
+                    Logger.Warn(
+                        "WASAPI（排他モード・EventSync・DoP, latency={0}ms, {1}Hz/{2}ch）は全 {3} 候補の DoP コンテナが非対応のため DoP 出力を中止します。",
+                        effectiveLatency,
+                        dopSampleRate,
+                        channels,
+                        allCandidates.Count);
+                    throw new NotSupportedException(
+                        $"WASAPI 排他モードで対応する DoP コンテナフォーマットがありません ({dopSampleRate}Hz/{channels}ch, 全 {allCandidates.Count} 候補非対応)。");
+                }
+
+                var filtered = new List<DoPExclusiveFormatCandidate>(supportedFormats.Count);
+                foreach (DoPExclusiveFormatCandidate candidate in allCandidates)
+                {
+                    if (ContainsFormat(supportedFormats, candidate.Format))
+                    {
+                        filtered.Add(candidate);
+                    }
+                }
+
+                if (filtered.Count == 0)
+                {
+                    Logger.Warn(
+                        "WASAPI（排他モード・EventSync・DoP, latency={0}ms, {1}Hz/{2}ch）の一致 DoP コンテナ候補がないため DoP 出力を中止します。",
+                        effectiveLatency,
+                        dopSampleRate,
+                        channels);
+                    throw new NotSupportedException(
+                        $"WASAPI 排他モードで一致する DoP コンテナフォーマットがありません ({dopSampleRate}Hz/{channels}ch)。");
+                }
+
+                candidatesToTry = filtered;
+            }
+        }
+
+        var attemptSummaries = new List<string>(candidatesToTry.Count);
+        Exception? lastException = null;
+
+        foreach (DoPExclusiveFormatCandidate candidate in candidatesToTry)
+        {
+            IWavePlayer? exclusiveDevice = null;
+            try
+            {
+                dopProvider.SetContainerFormat(candidate.ContainerFormat);
+                if (wasAtStart && dopProvider.Position != 0)
+                {
+                    dopProvider.Position = 0;
+                }
+
+                exclusiveDevice = _wasapiExclusiveCreator(effectiveLatency);
+                exclusiveDevice.Init(dopProvider);
+                exclusiveDevice = WrapExclusiveDevice(exclusiveDevice);
+
+                Logger.Info(
+                    "WASAPI（排他モード・EventSync・DoP, latency={0}ms）をコンテナ形式 [{1}]（{2}Hz/{3}ch）で初期化しました。",
+                    effectiveLatency,
+                    candidate.Label,
+                    dopSampleRate,
+                    channels);
+
+                var initializedExclusive = exclusiveDevice;
+                exclusiveDevice = null;
+                return new AudioOutputCreationResult(
+                    initializedExclusive,
+                    AudioOutputBackend.WasapiExclusiveEventSync,
+                    IsFallback: false);
+            }
+            catch (Exception ex)
+            {
+                lastException = ex;
+                attemptSummaries.Add($"{candidate.Label}: {ex.GetType().Name}");
+                Logger.Debug(
+                    ex,
+                    "WASAPI 排他モード（DoP）コンテナ候補 [{0}]（{1}Hz/{2}ch）の初期化に失敗しました。",
+                    candidate.Label,
+                    dopSampleRate,
+                    channels);
+
+                if (IsNonFormatExclusiveFailure(ex))
+                {
+                    break;
+                }
+            }
+            finally
+            {
+                DisposeSafe(exclusiveDevice);
+            }
+        }
+
+        string attemptsText = string.Join(", ", attemptSummaries);
+        Logger.Warn(
+            lastException,
+            "WASAPI（排他モード・EventSync・DoP, latency={0}ms, {1}Hz/{2}ch）の全 DoP コンテナ候補の初期化に失敗しました（共有モードへはフォールバックしません）。試行結果: {3}",
+            effectiveLatency,
+            dopSampleRate,
+            channels,
+            attemptsText);
+
+        if (lastException != null)
+        {
+            ExceptionDispatchInfo.Capture(lastException).Throw();
+        }
+
+        throw new NotSupportedException(
+            $"WASAPI 排他モード（DoP）の初期化に失敗しました ({dopSampleRate}Hz/{channels}ch, 試行: {attemptsText})。");
+    }
+
+    /// <summary>
+    /// <see cref="DsdDoPWaveProvider"/> に対して WASAPI 排他モードで試行する DoP コンテナ候補一覧を優先順で構築します
+    /// </summary>
+    /// <param name="dopProvider">対象の DoP プロバイダー</param>
+    /// <returns>32-bit コンテナ優先で並べた DoP 排他出力候補一覧</returns>
+    internal static IReadOnlyList<DoPExclusiveFormatCandidate> BuildDoPExclusiveCandidates(DsdDoPWaveProvider dopProvider)
+    {
+        WaveFormat sourceFormat = dopProvider.WaveFormat;
+        int dopSampleRate = sourceFormat.SampleRate;
+        int channels = sourceFormat.Channels;
+
+        return
+        [
+            new DoPExclusiveFormatCandidate(
+                "32-bit PCM (Extensible)",
+                DoPContainerFormat.Pcm32Extensible,
+                DsdDoPWaveProvider.CreateWaveFormat(dopSampleRate, channels, DoPContainerFormat.Pcm32Extensible).Format),
+            new DoPExclusiveFormatCandidate(
+                "32-bit PCM",
+                DoPContainerFormat.Pcm32,
+                DsdDoPWaveProvider.CreateWaveFormat(dopSampleRate, channels, DoPContainerFormat.Pcm32).Format),
+            new DoPExclusiveFormatCandidate(
+                "24-bit in 32-bit PCM (Extensible)",
+                DoPContainerFormat.Pcm24In32Extensible,
+                DsdDoPWaveProvider.CreateWaveFormat(dopSampleRate, channels, DoPContainerFormat.Pcm24In32Extensible).Format),
+            new DoPExclusiveFormatCandidate(
+                "24-bit PCM (Extensible)",
+                DoPContainerFormat.Pcm24PackedExtensible,
+                DsdDoPWaveProvider.CreateWaveFormat(dopSampleRate, channels, DoPContainerFormat.Pcm24PackedExtensible).Format),
+            new DoPExclusiveFormatCandidate(
+                "24-bit PCM",
+                DoPContainerFormat.Pcm24Packed,
+                DsdDoPWaveProvider.CreateWaveFormat(dopSampleRate, channels, DoPContainerFormat.Pcm24Packed).Format)
+        ];
+    }
+
     /// <summary>
     /// 32-bit IEEE Float の <see cref="ISampleProvider"/> から WASAPI 排他モード用に試行するフォーマット候補一覧を優先順で構築します
     /// </summary>
@@ -549,6 +732,17 @@ public sealed class AudioOutputFactory : IAudioOutputFactory
         string Label,
         WaveFormat Format,
         Func<IWaveProvider> CreateProvider);
+
+    /// <summary>
+    /// WASAPI 排他モード DoP 初期化で試行するコンテナフォーマット候補定義
+    /// </summary>
+    /// <param name="Label">ログ・診断用のフォーマット表示ラベル</param>
+    /// <param name="ContainerFormat">対応する <see cref="DoPContainerFormat"/></param>
+    /// <param name="Format">事前照会および出力用の <see cref="WaveFormat"/></param>
+    internal sealed record DoPExclusiveFormatCandidate(
+        string Label,
+        DoPContainerFormat ContainerFormat,
+        WaveFormat Format);
 
     private AudioOutputCreationResult CreateAndInitWaveOut(
         Action<IWavePlayer> initAction,
