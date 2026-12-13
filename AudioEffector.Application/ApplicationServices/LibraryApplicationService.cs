@@ -23,6 +23,11 @@ public class LibraryApplicationService
     /// </summary>
     public static IReadOnlySet<string> SupportedAudioExtensions => AudioPath.SupportedExtensions;
 
+    /// <summary>
+    /// ライブラリスキャン時にチャンク進捗通知を行う既定の楽曲件数
+    /// </summary>
+    public const int DefaultScanChunkSize = 50;
+
     private readonly ITrackRepository _trackRepository;
     private readonly IFavoriteRepository _favoriteRepository;
     private readonly IMetadataExtractor _metadataExtractor;
@@ -114,11 +119,15 @@ public class LibraryApplicationService
     /// </summary>
     /// <param name="folderPath">スキャン対象のフォルダパス</param>
     /// <param name="progress">進捗通知（0.0〜1.0）</param>
+    /// <param name="chunkProgress">解析済み楽曲のチャンク単位段階通知（任意）</param>
+    /// <param name="chunkSize">チャンク通知を行う楽曲件数（0 以下の場合は <see cref="DefaultScanChunkSize"/> を使用）</param>
     /// <param name="cancellationToken">キャンセレーショントークン</param>
     /// <returns>スキャン・登録された全トラックのリスト</returns>
     internal async Task<IReadOnlyList<Track>> ScanFolderAsync(
         string folderPath,
         IProgress<double>? progress = null,
+        IProgress<IReadOnlyList<Track>>? chunkProgress = null,
+        int chunkSize = DefaultScanChunkSize,
         CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(folderPath) || !_fileSystemService.DirectoryExists(folderPath))
@@ -143,8 +152,10 @@ public class LibraryApplicationService
         }
 
         int totalCount = allFiles.Count;
+        int effectiveChunkSize = chunkSize > 0 ? chunkSize : DefaultScanChunkSize;
         var candidateTracks = new List<Track>(totalCount);
         var scannedWriteTimesByPath = new Dictionary<string, DateTime>(totalCount, StringComparer.OrdinalIgnoreCase);
+        var pendingChunk = chunkProgress != null ? new List<Track>(Math.Min(effectiveChunkSize, Math.Max(1, totalCount))) : null;
 
         for (int i = 0; i < totalCount; i++)
         {
@@ -152,6 +163,7 @@ public class LibraryApplicationService
 
             string file = allFiles[i];
             var audioPath = AudioPath.Create(file);
+            Track? scannedTrack = null;
 
             // 既存登録がありキャッシュメタデータ（更新日時・ファイルサイズ）が不変の場合は再解析をスキップ
             if (existingByPath.TryGetValue(file, out var existingTrack) &&
@@ -161,6 +173,7 @@ public class LibraryApplicationService
                 existingTrack.MarkAvailable();
                 candidateTracks.Add(existingTrack);
                 scannedWriteTimesByPath[file] = cachedWriteUtc;
+                scannedTrack = existingTrack;
             }
             else
             {
@@ -174,10 +187,27 @@ public class LibraryApplicationService
                     }
 
                     candidateTracks.Add(newTrack);
+                    scannedTrack = newTrack;
+                }
+            }
+
+            if (pendingChunk != null && scannedTrack != null && scannedTrack.IsAvailable)
+            {
+                pendingChunk.Add(scannedTrack);
+                if (pendingChunk.Count >= effectiveChunkSize && !cancellationToken.IsCancellationRequested)
+                {
+                    chunkProgress!.Report(pendingChunk.ToArray());
+                    pendingChunk.Clear();
                 }
             }
 
             progress?.Report((double)(i + 1) / totalCount);
+        }
+
+        if (pendingChunk != null && pendingChunk.Count > 0 && !cancellationToken.IsCancellationRequested)
+        {
+            chunkProgress!.Report(pendingChunk.ToArray());
+            pendingChunk.Clear();
         }
 
         var resolvedTracks = ResolveTrackIdentitiesCore(existingTracks, candidateTracks);
@@ -194,12 +224,14 @@ public class LibraryApplicationService
     /// <param name="request">スキャン・同期リクエストパラメータ</param>
     /// <param name="onPhase1Restored">Phase 1 キャッシュ復元完了時に呼ばれる非同期コールバック（任意）</param>
     /// <param name="progress">Phase 2 メタデータ抽出進捗（0.0〜1.0）通知（任意）</param>
+    /// <param name="chunkProgress">Phase 2 で新規解析された楽曲のチャンク単位段階通知（任意）</param>
     /// <param name="cancellationToken">キャンセレーショントークン</param>
     /// <returns>Phase 1/2 の差分・キャッシュ・最終トラック情報を含む同期結果</returns>
     public async Task<LibraryFolderSyncPlan> LoadAndSyncFolderAsync(
         LibraryFolderSyncRequest request,
         Func<LibraryPhase1RestoredResult, Task>? onPhase1Restored = null,
         IProgress<double>? progress = null,
+        IProgress<IReadOnlyList<Track>>? chunkProgress = null,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -442,6 +474,15 @@ public class LibraryApplicationService
         {
             int totalToParse = pathsToParse.Count;
             int processedCount = 0;
+            int effectiveChunkSize = request.ScanChunkSize > 0 ? request.ScanChunkSize : DefaultScanChunkSize;
+            HashSet<string>? addedPathSet = chunkProgress != null && addedPaths.Count >= effectiveChunkSize
+                ? new HashSet<string>(addedPaths, StringComparer.OrdinalIgnoreCase)
+                : null;
+            object chunkLock = new();
+            List<Track>? chunkBuffer = addedPathSet != null
+                ? new List<Track>(Math.Min(effectiveChunkSize, addedPaths.Count))
+                : null;
+
             var parallelOptions = new ParallelOptions
             {
                 MaxDegreeOfParallelism = Math.Max(1, request.MaxDegreeOfParallelism),
@@ -473,9 +514,51 @@ public class LibraryApplicationService
 
                 parsedTracksByPath[file] = parsed;
 
+                IReadOnlyList<Track>? chunkToReport = null;
+                if (chunkBuffer != null && addedPathSet != null && parsed.IsAvailable && addedPathSet.Contains(file))
+                {
+                    lock (chunkLock)
+                    {
+                        if (!ct.IsCancellationRequested)
+                        {
+                            chunkBuffer.Add(parsed);
+                            if (chunkBuffer.Count >= effectiveChunkSize)
+                            {
+                                chunkToReport = chunkBuffer.ToArray();
+                                chunkBuffer.Clear();
+                            }
+                        }
+                    }
+                }
+
+                if (chunkToReport != null && !ct.IsCancellationRequested)
+                {
+                    chunkProgress!.Report(chunkToReport);
+                }
+
                 int current = Interlocked.Increment(ref processedCount);
                 progress?.Report((double)current / totalToParse);
             }).ConfigureAwait(false);
+
+            cancellationToken.ThrowIfCancellationRequested();
+
+            if (chunkBuffer != null && !cancellationToken.IsCancellationRequested)
+            {
+                IReadOnlyList<Track>? remainingChunk = null;
+                lock (chunkLock)
+                {
+                    if (chunkBuffer.Count > 0)
+                    {
+                        remainingChunk = chunkBuffer.ToArray();
+                        chunkBuffer.Clear();
+                    }
+                }
+
+                if (remainingChunk != null)
+                {
+                    chunkProgress!.Report(remainingChunk);
+                }
+            }
         }
         else
         {
