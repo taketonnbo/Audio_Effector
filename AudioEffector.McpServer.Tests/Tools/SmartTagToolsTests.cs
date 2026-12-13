@@ -6,6 +6,7 @@ using AudioEffector.Domain.Entities;
 using AudioEffector.Domain.Repositories;
 using AudioEffector.Domain.ValueObjects;
 using AudioEffector.Infrastructure.Repository;
+using AudioEffector.McpServer.Gateways;
 using AudioEffector.McpServer.Protocol;
 using AudioEffector.McpServer.Tools;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -441,13 +442,111 @@ public sealed class SmartTagToolsTests : IDisposable
         AssertError(result, McpErrorCodes.OPERATION_CANCELLED);
     }
 
-    private SmartTagTools CreateSut()
+    /// <summary>
+    /// generate_smart_mix で saveAsPlaylist=true によりプレイリストを保存した場合に IPC プレイリスト同期通知が呼び出されることを検証します。
+    /// </summary>
+    [Fact]
+    public async Task GenerateSmartMixAsync_SaveAsPlaylistがtrue時_IPCプレイリスト同期通知が呼び出される()
+    {
+        // Arrange
+        Track track = CreateTrack("Chill Wave", "Artist A", "Album A", @"C:\Music\chill_wave.flac");
+        await _trackRepository.SaveRangeAsync([track]);
+        _smartTagsService.AddTagToTracks([track.Id], "Chill");
+
+        var gatewayMock = new Mock<IPlaybackControlGateway>();
+        gatewayMock
+            .Setup(g => g.NotifyPlaylistsChangedAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(PlaybackControlResult<bool>.Success(true));
+
+        var dataDirMock = new Mock<IDataDirectoryProvider>();
+        dataDirMock.SetupGet(d => d.IsCustomDirectory).Returns(false);
+
+        SmartTagTools sut = CreateSut(gatewayMock.Object, dataDirMock.Object);
+
+        // Act
+        CallToolResult result = await sut.GenerateSmartMixAsync(
+            includeTags: ["Chill"],
+            saveAsPlaylist: true,
+            playlistName: "Chill Smart Mix");
+
+        // Assert
+        Assert.False(result.IsError ?? false);
+        gatewayMock.Verify(g => g.NotifyPlaylistsChangedAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    /// <summary>
+    /// generate_smart_mix で saveAsPlaylist=false またはカスタムデータディレクトリ使用時は IPC プレイリスト同期通知を呼ばないことを検証します。
+    /// </summary>
+    [Fact]
+    public async Task GenerateSmartMixAsync_SaveAsPlaylistがfalseまたはカスタムディレクトリ時_IPC同期通知を呼ばない()
+    {
+        // Arrange
+        Track track = CreateTrack("Night Drive", "Artist B", "Album B", @"C:\Music\night_drive.flac");
+        await _trackRepository.SaveRangeAsync([track]);
+        _smartTagsService.AddTagToTracks([track.Id], "Drive");
+
+        var gatewayMock = new Mock<IPlaybackControlGateway>();
+        var defaultDirMock = new Mock<IDataDirectoryProvider>();
+        defaultDirMock.SetupGet(d => d.IsCustomDirectory).Returns(false);
+
+        var customDirMock = new Mock<IDataDirectoryProvider>();
+        customDirMock.SetupGet(d => d.IsCustomDirectory).Returns(true);
+
+        SmartTagTools sutNoSave = CreateSut(gatewayMock.Object, defaultDirMock.Object);
+        SmartTagTools sutCustomDir = CreateSut(gatewayMock.Object, customDirMock.Object);
+
+        // Act
+        CallToolResult resNoSave = await sutNoSave.GenerateSmartMixAsync(includeTags: ["Drive"], saveAsPlaylist: false);
+        CallToolResult resCustomDir = await sutCustomDir.GenerateSmartMixAsync(includeTags: ["Drive"], saveAsPlaylist: true, playlistName: "Custom Mix");
+
+        // Assert
+        Assert.False(resNoSave.IsError ?? false);
+        Assert.False(resCustomDir.IsError ?? false);
+        gatewayMock.Verify(g => g.NotifyPlaylistsChangedAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    /// <summary>
+    /// generate_smart_mix のプレイリスト保存後に WPF 未起動または IPC 例外が発生しても成功応答と永続化が維持されることを検証します。
+    /// </summary>
+    [Fact]
+    public async Task GenerateSmartMixAsync_IPC未起動または例外時でも保存成功応答を返す()
+    {
+        // Arrange
+        Track track = CreateTrack("Ambient Sky", "Artist C", "Album C", @"C:\Music\ambient.flac");
+        await _trackRepository.SaveRangeAsync([track]);
+        _smartTagsService.AddTagToTracks([track.Id], "Ambient");
+
+        var failingGateway = new Mock<IPlaybackControlGateway>();
+        failingGateway
+            .Setup(g => g.NotifyPlaylistsChangedAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(PlaybackControlResult<bool>.Failure(McpErrorCodes.WPF_APP_NOT_RUNNING, "WPF not running"));
+
+        SmartTagTools sut = CreateSut(failingGateway.Object);
+
+        // Act
+        CallToolResult result = await sut.GenerateSmartMixAsync(
+            includeTags: ["Ambient"],
+            saveAsPlaylist: true,
+            playlistName: "Offline Ambient Mix");
+
+        // Assert
+        Assert.False(result.IsError ?? false);
+        IReadOnlyList<UserPlaylist> saved = await _playlistService.GetAllPlaylistsAsync();
+        Assert.Contains(saved, p => p.Name == "Offline Ambient Mix");
+        failingGateway.Verify(g => g.NotifyPlaylistsChangedAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    private SmartTagTools CreateSut(
+        IPlaybackControlGateway? playbackGateway = null,
+        IDataDirectoryProvider? dataDirectoryProvider = null)
     {
         return new SmartTagTools(
             _smartTagsService,
             _trackRepository,
             _playlistService,
-            NullLogger<SmartTagTools>.Instance);
+            NullLogger<SmartTagTools>.Instance,
+            playbackGateway,
+            dataDirectoryProvider);
     }
 
     private static Track CreateTrack(string title, string artist, string album, string filePath)
