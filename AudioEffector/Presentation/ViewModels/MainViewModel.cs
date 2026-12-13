@@ -1090,6 +1090,7 @@ namespace AudioEffector.Presentation.ViewModels
                 OnPropertyChanged();
                 OnPropertyChanged(nameof(PlaybackListTrackItems));
                 OnPropertyChanged(nameof(PlaybackListTracksCountText));
+                OnPropertyChanged(nameof(TotalPlaybackListCount));
             }
         }
 
