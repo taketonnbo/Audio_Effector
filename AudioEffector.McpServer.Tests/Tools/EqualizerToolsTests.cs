@@ -471,6 +471,101 @@ public sealed class EqualizerToolsTests : IDisposable
         }
     }
 
+    /// <summary>
+    /// save_equalizer_preset および delete_equalizer_preset 成功時に IPC プリセット同期通知が呼ばれることを検証します。
+    /// </summary>
+    [Fact]
+    public async Task SaveAndDeleteEqualizerPresetAsync_成功時_IPCプリセット同期通知が呼び出される()
+    {
+        // Arrange
+        var gateway = new Mock<IPlaybackControlGateway>();
+        gateway
+            .Setup(g => g.NotifyEqualizerPresetsChangedAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(PlaybackControlResult<bool>.Success(true));
+
+        var dataDirMock = new Mock<IDataDirectoryProvider>();
+        dataDirMock.SetupGet(d => d.IsCustomDirectory).Returns(false);
+
+        var sut = new EqualizerTools(
+            _equalizerService,
+            gateway.Object,
+            NullLogger<EqualizerTools>.Instance,
+            dataDirMock.Object);
+
+        float[] gains = [1f, 2f, 0f, -1f, 0f, 1f, 2f, 1f, 0f, -1f];
+
+        // Act
+        CallToolResult saveRes = await sut.SaveEqualizerPresetAsync("Sync Custom EQ", gains);
+        CallToolResult deleteRes = await sut.DeleteEqualizerPresetAsync("Sync Custom EQ");
+
+        // Assert
+        Assert.False(saveRes.IsError ?? false);
+        Assert.False(deleteRes.IsError ?? false);
+        gateway.Verify(g => g.NotifyEqualizerPresetsChangedAsync(It.IsAny<CancellationToken>()), Times.Exactly(2));
+    }
+
+    /// <summary>
+    /// WPF 本体未起動・IPC 例外発生時でもカスタムプリセットの保存・削除および成功応答に影響しないことを検証します。
+    /// </summary>
+    [Fact]
+    public async Task SaveAndDeleteEqualizerPresetAsync_WPF未起動またはIPC例外時_永続化と成功応答に影響しない()
+    {
+        // Arrange
+        var notRunningGateway = new Mock<IPlaybackControlGateway>();
+        notRunningGateway
+            .Setup(g => g.NotifyEqualizerPresetsChangedAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(PlaybackControlResult<bool>.Failure(McpErrorCodes.WPF_APP_NOT_RUNNING, "WPF not running"));
+
+        var throwingGateway = new Mock<IPlaybackControlGateway>();
+        throwingGateway
+            .Setup(g => g.NotifyEqualizerPresetsChangedAsync(It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new IOException("pipe broken"));
+
+        var sutNotRunning = new EqualizerTools(_equalizerService, notRunningGateway.Object, NullLogger<EqualizerTools>.Instance);
+        var sutThrowing = new EqualizerTools(_equalizerService, throwingGateway.Object, NullLogger<EqualizerTools>.Instance);
+
+        float[] gains = [0f, 1f, 2f, 1f, 0f, 0f, -1f, -1f, 0f, 1f];
+
+        // Act
+        CallToolResult saveRes = await sutNotRunning.SaveEqualizerPresetAsync("Offline EQ", gains);
+        CallToolResult deleteRes = await sutThrowing.DeleteEqualizerPresetAsync("Offline EQ");
+
+        // Assert
+        Assert.False(saveRes.IsError ?? false);
+        Assert.False(deleteRes.IsError ?? false);
+        notRunningGateway.Verify(g => g.NotifyEqualizerPresetsChangedAsync(It.IsAny<CancellationToken>()), Times.Once);
+        throwingGateway.Verify(g => g.NotifyEqualizerPresetsChangedAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    /// <summary>
+    /// カスタム --data-dir 使用時は WPF 本体への IPC プリセット同期通知をスキップすることを検証します。
+    /// </summary>
+    [Fact]
+    public async Task SaveAndDeleteEqualizerPresetAsync_カスタムデータディレクトリ時_IPC同期通知をスキップする()
+    {
+        // Arrange
+        var gateway = new Mock<IPlaybackControlGateway>();
+        var customDirMock = new Mock<IDataDirectoryProvider>();
+        customDirMock.SetupGet(d => d.IsCustomDirectory).Returns(true);
+
+        var sut = new EqualizerTools(
+            _equalizerService,
+            gateway.Object,
+            NullLogger<EqualizerTools>.Instance,
+            customDirMock.Object);
+
+        float[] gains = [1f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 1f];
+
+        // Act
+        CallToolResult saveRes = await sut.SaveEqualizerPresetAsync("Custom Dir EQ", gains);
+        CallToolResult deleteRes = await sut.DeleteEqualizerPresetAsync("Custom Dir EQ");
+
+        // Assert
+        Assert.False(saveRes.IsError ?? false);
+        Assert.False(deleteRes.IsError ?? false);
+        gateway.Verify(g => g.NotifyEqualizerPresetsChangedAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
     private static EqualizerStateResponse CreateSampleState(
         string presetName,
         bool isCustom,

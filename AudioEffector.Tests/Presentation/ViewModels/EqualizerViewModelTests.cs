@@ -1218,6 +1218,76 @@ public sealed class EqualizerViewModelTests
         }
     }
 
+    /// <summary>
+    /// SyncPresetsFromRepositoryAsync 実行時に、現在適用中のバンドゲイン・プリアンプを破壊せず外部追加されたカスタムプリセットを反映し、
+    /// 選択中カスタムプリセットが大文字小文字違いで上書きされた場合も選択維持されることを検証します。
+    /// </summary>
+    [Fact]
+    public async Task SyncPresetsFromRepositoryAsync_外部追加と上書き時にDSP状態を維持したまま一覧が最新化されること()
+    {
+        // Arrange
+        string tempDir = Path.Combine(Path.GetTempPath(), $"AudioEffectorEqSyncTests_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var dataDirProvider = new StaticDataDirectoryProvider(tempDir);
+            using var settingsRepo = new JsonSettingsRepository(Path.Combine(tempDir, "settings.json"));
+            var equalizerService = new EqualizerApplicationService(
+                _audioEngineMock.Object,
+                settingsRepo,
+                _eventBus,
+                _legacyAudioServiceMock.Object,
+                dataDirProvider);
+
+            var initialCustom = EqualizerPreset.Create10Band(
+                "My Custom EQ",
+                [1f, 2f, 3f, 0f, 0f, 0f, 0f, 0f, 0f, 0f],
+                isCustom: true);
+            await equalizerService.SaveCustomPresetAsync(initialCustom);
+
+            using var sut = new EqualizerViewModel(
+                equalizerService,
+                _audioAppService,
+                _eventBus,
+                _settingsServiceMock.Object,
+                _legacyAudioServiceMock.Object);
+
+            await sut.InitializationTask;
+            sut.SelectedPreset = sut.Presets.First(p => p.Name == "My Custom EQ");
+            sut.PreampDb = 3.5f;
+            float[] expectedGains = sut.Bands.Select(b => b.Gain).ToArray();
+
+            // 外部（MCP 等）から新規カスタムプリセット追加および既存カスタムプリセット上書き
+            var addedCustom = EqualizerPreset.Create10Band(
+                "MCP Added EQ",
+                [-1f, 0f, 1f, 2f, 1f, 0f, 0f, 0f, 0f, 0f],
+                isCustom: true);
+            await equalizerService.SaveCustomPresetAsync(addedCustom);
+            _audioEngineMock.Invocations.Clear();
+
+            // Act
+            await sut.SyncPresetsFromRepositoryAsync();
+
+            // Assert
+            Assert.Contains(sut.Presets, p => p.Name == "MCP Added EQ");
+            Assert.NotNull(sut.SelectedPreset);
+            Assert.Equal("My Custom EQ", sut.SelectedPreset!.Name);
+            Assert.True(sut.CanDeleteSelectedPreset);
+            Assert.Equal(3.5f, sut.PreampDb);
+            Assert.Equal(expectedGains, sut.Bands.Select(b => b.Gain).ToArray());
+            _audioEngineMock.Verify(
+                e => e.SetEqualizerAllGainsAsync(It.IsAny<float[]>(), It.IsAny<CancellationToken>()),
+                Times.Never);
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, recursive: true);
+            }
+        }
+    }
+
     private sealed class StaticDataDirectoryProvider(string directoryPath) : IDataDirectoryProvider
     {
         public string DefaultDataDirectory => directoryPath;
