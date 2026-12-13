@@ -249,6 +249,14 @@ public interface IPlaybackControlGateway
     /// <returns>通知成功または標準エラーコードを含む処理結果。</returns>
     Task<PlaybackControlResult<bool>> NotifyEqualizerPresetsChangedAsync(
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// 起動中の Audio Effector 本体へスマートタグの外部更新を通知し、WPF 画面の再同期を要求します。
+    /// </summary>
+    /// <param name="cancellationToken">キャンセル要求トークン。</param>
+    /// <returns>通知成功または標準エラーコードを含む処理結果。</returns>
+    Task<PlaybackControlResult<bool>> NotifySmartTagsChangedAsync(
+        CancellationToken cancellationToken = default);
 }
 
 /// <summary>

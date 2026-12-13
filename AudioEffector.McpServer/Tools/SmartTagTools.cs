@@ -75,6 +75,18 @@ public sealed class SmartTagTools
             new EventId(3202, "SmartMixPlaylistSyncFailed"),
             "スマートミックスのプレイリスト永続化後の WPF 画面同期通知に失敗しました（ErrorCode: {ErrorCode}）。永続化自体は完了しています。");
 
+    private static readonly Action<ILogger, Exception?> LogWpfNotRunningOnSmartTagsSyncDelegate =
+        LoggerMessage.Define(
+            LogLevel.Debug,
+            new EventId(3203, "SmartTagsSyncWpfNotRunning"),
+            "Audio Effector 本体が未起動のためスマートタグ画面同期通知をスキップしました。");
+
+    private static readonly Action<ILogger, string?, Exception?> LogSmartTagsSyncFailedDelegate =
+        LoggerMessage.Define<string?>(
+            LogLevel.Warning,
+            new EventId(3204, "SmartTagsSyncFailed"),
+            "スマートタグ永続化後の WPF 画面同期通知に失敗しました（ErrorCode: {ErrorCode}）。永続化自体は完了しています。");
+
     private readonly SmartTagsApplicationService _smartTagsService;
     private readonly ITrackRepository _trackRepository;
     private readonly PlaylistApplicationService _playlistService;
@@ -312,6 +324,11 @@ public sealed class SmartTagTools
                 addedCount += _smartTagsService.AddTagToTracks(targetTrackIds, tag);
             }
 
+            if (addedCount > 0)
+            {
+                await NotifySmartTagsChangedBestEffortAsync(cancellationToken).ConfigureAwait(false);
+            }
+
             // 既存タグとの大文字・小文字統一（ResolveCanonicalTagName）を反映した正規タグ名一覧を返す
             IReadOnlyList<string> sampleTrackTags = targetTrackIds.Count > 0
                 ? _smartTagsService.GetTagsForTrack(targetTrackIds[0])
@@ -389,6 +406,11 @@ public sealed class SmartTagTools
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 removedCount += _smartTagsService.RemoveTagFromTracks(targetTrackIds, tag);
+            }
+
+            if (removedCount > 0)
+            {
+                await NotifySmartTagsChangedBestEffortAsync(cancellationToken).ConfigureAwait(false);
             }
 
             int totalPairs = targetTrackIds.Count * normalizedTags.Count;
@@ -601,6 +623,37 @@ public sealed class SmartTagTools
         catch (Exception ex)
         {
             LogPlaylistSyncFailedDelegate(_logger, McpErrorCodes.IPC_CONNECTION_FAILED, ex);
+        }
+    }
+
+    private async Task NotifySmartTagsChangedBestEffortAsync(CancellationToken cancellationToken)
+    {
+        if (_playbackGateway is null || _dataDirectoryProvider is { IsCustomDirectory: true })
+        {
+            return;
+        }
+
+        try
+        {
+            PlaybackControlResult<bool> result = await _playbackGateway
+                .NotifySmartTagsChangedAsync(cancellationToken)
+                .ConfigureAwait(false);
+
+            if (!result.IsSuccess)
+            {
+                if (string.Equals(result.ErrorCode, McpErrorCodes.WPF_APP_NOT_RUNNING, StringComparison.Ordinal))
+                {
+                    LogWpfNotRunningOnSmartTagsSyncDelegate(_logger, null);
+                }
+                else
+                {
+                    LogSmartTagsSyncFailedDelegate(_logger, result.ErrorCode, null);
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            LogSmartTagsSyncFailedDelegate(_logger, McpErrorCodes.IPC_CONNECTION_FAILED, ex);
         }
     }
 
