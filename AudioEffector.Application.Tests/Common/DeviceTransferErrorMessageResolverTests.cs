@@ -161,6 +161,51 @@ public sealed class DeviceTransferErrorMessageResolverTests
     }
 
     /// <summary>
+    /// Media Foundation 起因の COMException（0xC00Dxxxx）が MTP 通信切断ではなく音声変換失敗として分類されることを検証します。
+    /// </summary>
+    [Fact]
+    public void ResolveErrorMessage_MediaFoundationCOMException_音声変換失敗として分類され切断扱いにならないこと()
+    {
+        // Arrange
+        var mfComEx = (Exception)Activator.CreateInstance(
+            typeof(COMException),
+            "MF_E_INVALIDMEDIATYPE (0xC00D36B4)",
+            unchecked((int)0xC00D36B4))!;
+
+        // Act
+        bool isDisconnected = DeviceTransferErrorMessageResolver.IsDeviceDisconnectionException(mfComEx);
+        string result = DeviceTransferErrorMessageResolver.ResolveErrorMessage(mfComEx, isMtpDevice: false);
+
+        // Assert
+        Assert.False(isDisconnected);
+        Assert.Equal(DeviceTransferErrorMessageResolver.TRANSCODE_FAILED_MESSAGE, result);
+        Assert.DoesNotContain("MF_E_INVALIDMEDIATYPE", result);
+    }
+
+    /// <summary>
+    /// 内側例外としてラップされた InvalidDataException や ArgumentNullException / ArgumentOutOfRangeException が適切に分類されることを検証します。
+    /// </summary>
+    [Fact]
+    public void ResolveErrorMessage_ネストされたInvalidDataおよびArgumentNull系例外_適切に分類されること()
+    {
+        // Arrange
+        var wrappedInvalidData = new InvalidOperationException("wrapper", new InvalidDataException("Corrupt stream header"));
+        var argNullEx = new ArgumentNullException("target", "Value cannot be null.");
+        var argRangeEx = new ArgumentOutOfRangeException("index", "Index was out of range.");
+
+        // Act
+        string nestedResult = DeviceTransferErrorMessageResolver.ResolveErrorMessage(wrappedInvalidData);
+        string nullResult = DeviceTransferErrorMessageResolver.ResolveErrorMessage(argNullEx);
+        string rangeResult = DeviceTransferErrorMessageResolver.ResolveErrorMessage(argRangeEx);
+
+        // Assert
+        Assert.Equal(DeviceTransferErrorMessageResolver.TRANSCODE_FAILED_MESSAGE, nestedResult);
+        Assert.Equal(DeviceTransferErrorMessageResolver.DEFAULT_DEVICE_ERROR_MESSAGE, nullResult);
+        Assert.Equal(DeviceTransferErrorMessageResolver.DEFAULT_DEVICE_ERROR_MESSAGE, rangeResult);
+        Assert.DoesNotContain("Value cannot be null", nullResult);
+    }
+
+    /// <summary>
     /// 致命的中断メッセージが生の英語例外文字列を含まず、機器種別と転送方向に応じた日本語メッセージを返すことを検証します。
     /// </summary>
     [Fact]
@@ -181,14 +226,14 @@ public sealed class DeviceTransferErrorMessageResolverTests
 
         // Assert
         Assert.Contains("転送を中断しました。", mtpTransfer);
-        Assert.Contains(DeviceTransferErrorMessageResolver.MTP_DISCONNECTED_MESSAGE, mtpTransfer);
+        Assert.Contains("USB ケーブル", mtpTransfer);
         Assert.DoesNotContain("Raw COM error", mtpTransfer);
 
         Assert.Contains("取り込みを中断しました。", mtpImport);
         Assert.DoesNotContain("Raw COM error", mtpImport);
 
         Assert.Contains("転送を中断しました。", usbTransfer);
-        Assert.Contains(DeviceTransferErrorMessageResolver.DEVICE_NOT_FOUND_MESSAGE, usbTransfer);
+        Assert.Contains("接続状態をご確認", usbTransfer);
         Assert.DoesNotContain("Could not find", usbTransfer);
 
         Assert.Contains("取り込みを中断しました。", usbImport);
