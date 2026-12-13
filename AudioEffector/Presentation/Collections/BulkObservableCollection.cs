@@ -108,6 +108,158 @@ public class BulkObservableCollection<T> : ObservableCollection<T>
     }
 
     /// <summary>
+    /// 現在のコレクションと目標スナップショットを比較し、単一要素の追加・削除・移動・シフト（先頭／任意1件削除＋末尾1件補充）を
+    /// <see cref="NotifyCollectionChangedAction.Add"/> / <see cref="NotifyCollectionChangedAction.Remove"/> /
+    /// <see cref="NotifyCollectionChangedAction.Move"/> の差分通知として反映します。
+    /// 単一差分パターンに該当しない全体変更（新規リスト切替・シャッフル・複数件一括変更・全クリア等）は
+    /// <see cref="ReplaceAll"/>（単一 <see cref="NotifyCollectionChangedAction.Reset"/> 通知）へ安全にフォールバックします。
+    /// 完全一致する場合は通知を発火せず無操作とします。
+    /// </summary>
+    /// <param name="next">反映目標のスナップショット</param>
+    /// <param name="equals">要素の等価判定関数（省略時は <see cref="EqualityComparer{T}.Default"/>）</param>
+    public void SyncIncrementally(IReadOnlyList<T> next, Func<T, T, bool>? equals = null)
+    {
+        ArgumentNullException.ThrowIfNull(next);
+        CheckReentrancy();
+
+        if (ReferenceEquals(next, this))
+        {
+            return;
+        }
+
+        equals ??= EqualityComparer<T>.Default.Equals;
+        int currentCount = Count;
+        int nextCount = next.Count;
+
+        // 0. 共通接頭辞の長さを算出（完全一致チェックを兼ねる）
+        int minCount = Math.Min(currentCount, nextCount);
+        int prefix = 0;
+        while (prefix < minCount && equals(this[prefix], next[prefix]))
+        {
+            prefix++;
+        }
+
+        if (currentCount == nextCount && prefix == currentCount)
+        {
+            return;
+        }
+
+        // 1. 単一要素の追加（先頭・任意位置・末尾）
+        if (nextCount == currentCount + 1)
+        {
+            bool suffixMatches = true;
+            for (int i = prefix; i < currentCount; i++)
+            {
+                if (!equals(this[i], next[i + 1]))
+                {
+                    suffixMatches = false;
+                    break;
+                }
+            }
+
+            if (suffixMatches)
+            {
+                Insert(prefix, next[prefix]);
+                return;
+            }
+        }
+
+        // 2. 単一要素の削除（補充なし）
+        if (currentCount == nextCount + 1)
+        {
+            bool suffixMatches = true;
+            for (int i = prefix; i < nextCount; i++)
+            {
+                if (!equals(this[i + 1], next[i]))
+                {
+                    suffixMatches = false;
+                    break;
+                }
+            }
+
+            if (suffixMatches)
+            {
+                RemoveAt(prefix);
+                return;
+            }
+        }
+
+        // 3. 同件数（2件以上）: 単一要素移動（Move）を優先判定し、次に1件削除＋末尾1件補充（シフト含む）を判定
+        if (currentCount == nextCount && currentCount >= 2)
+        {
+            int lastDiff = currentCount - 1;
+            while (lastDiff > prefix && equals(this[lastDiff], next[lastDiff]))
+            {
+                lastDiff--;
+            }
+
+            if (prefix < lastDiff)
+            {
+                // 3a. 前方→後方への単一要素移動: this[prefix] が next[lastDiff] へ移動
+                if (equals(this[prefix], next[lastDiff]))
+                {
+                    bool shiftedLeft = true;
+                    for (int i = prefix; i < lastDiff; i++)
+                    {
+                        if (!equals(this[i + 1], next[i]))
+                        {
+                            shiftedLeft = false;
+                            break;
+                        }
+                    }
+
+                    if (shiftedLeft)
+                    {
+                        Move(prefix, lastDiff);
+                        return;
+                    }
+                }
+
+                // 3b. 後方→前方への単一要素移動: this[lastDiff] が next[prefix] へ移動
+                if (equals(this[lastDiff], next[prefix]))
+                {
+                    bool shiftedRight = true;
+                    for (int i = prefix; i < lastDiff; i++)
+                    {
+                        if (!equals(this[i], next[i + 1]))
+                        {
+                            shiftedRight = false;
+                            break;
+                        }
+                    }
+
+                    if (shiftedRight)
+                    {
+                        Move(lastDiff, prefix);
+                        return;
+                    }
+                }
+            }
+
+            // 3c. 先頭または任意1件削除＋末尾1件補充（スライディングウィンドウのシフトパターン含む）
+            bool shiftedWithTailRefill = true;
+            for (int i = prefix; i < currentCount - 1; i++)
+            {
+                if (!equals(this[i + 1], next[i]))
+                {
+                    shiftedWithTailRefill = false;
+                    break;
+                }
+            }
+
+            if (shiftedWithTailRefill)
+            {
+                RemoveAt(prefix);
+                Add(next[nextCount - 1]);
+                return;
+            }
+        }
+
+        // 4. 全体変更・複数件変更・全クリア等は単一 Reset へフォールバック
+        ReplaceAll(next);
+    }
+
+    /// <summary>
     /// 返却されたスコープが破棄されるまで変更通知を抑止し、期間中に変更が発生していた場合のみ
     /// 最外スコープ終了時に単一の <see cref="NotifyCollectionChangedAction.Reset"/> 通知を発火します。
     /// ネスト呼び出しに対応します。
