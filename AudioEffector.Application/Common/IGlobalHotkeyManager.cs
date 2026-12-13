@@ -25,9 +25,19 @@ public interface IGlobalHotkeyManager : IDisposable
     bool IsSuspended { get; }
 
     /// <summary>
+    /// 直近のグローバルホットキー登録結果サマリーを取得します
+    /// </summary>
+    GlobalHotkeyRegistrationSummary LastSummary { get; }
+
+    /// <summary>
     /// 登録済みのグローバルホットキーが押下された際に発火するイベント
     /// </summary>
     event Action<GlobalHotkeyAction>? HotkeyPressed;
+
+    /// <summary>
+    /// グローバルホットキーの登録・再登録（<see cref="Resume"/> 含む）・全解除により登録結果サマリーが更新された際に発火するイベント
+    /// </summary>
+    event Action<GlobalHotkeyRegistrationSummary>? RegistrationSummaryChanged;
 
     /// <summary>
     /// ホットキー受信先のウィンドウハンドルを関連付けます
@@ -216,7 +226,7 @@ public sealed record GlobalHotkeyRegistrationSummary(
             return string.Empty;
         }
 
-        var parts = new List<string>(2);
+        var parts = new List<string>(3);
         if (Failed.Count > 0)
         {
             string failedLabels = string.Join("、", Failed.Select(e => $"{e.DisplayName} ({e.KeyDisplayText})"));
@@ -225,8 +235,28 @@ public sealed record GlobalHotkeyRegistrationSummary(
 
         if (Skipped.Count > 0)
         {
-            string skippedLabels = string.Join("、", Skipped.Select(e => $"{e.DisplayName} ({e.KeyDisplayText})"));
-            parts.Add($"修飾キー（Ctrl / Alt / Win）なしの通常キーは誤動作防止のため除外されました: {skippedLabels}");
+            var singleKeySkipped = Skipped.Where(e => e.Reason == GlobalHotkeySkipReason.SingleKeyNotAllowed).ToList();
+            if (singleKeySkipped.Count > 0)
+            {
+                string skippedLabels = string.Join("、", singleKeySkipped.Select(e => $"{e.DisplayName} ({e.KeyDisplayText})"));
+                parts.Add($"修飾キー（Ctrl / Alt / Win）なしの通常キーは誤動作防止のため除外されました: {skippedLabels}");
+            }
+
+            var noHandleSkipped = Skipped.Where(e => e.Reason == GlobalHotkeySkipReason.NoWindowHandle).ToList();
+            if (noHandleSkipped.Count > 0)
+            {
+                string noHandleLabels = string.Join("、", noHandleSkipped.Select(e => $"{e.DisplayName} ({e.KeyDisplayText})"));
+                parts.Add($"ウィンドウハンドル未確定のため登録できませんでした: {noHandleLabels}");
+            }
+
+            var otherSkipped = Skipped
+                .Where(e => e.Reason != GlobalHotkeySkipReason.SingleKeyNotAllowed && e.Reason != GlobalHotkeySkipReason.NoWindowHandle)
+                .ToList();
+            if (otherSkipped.Count > 0)
+            {
+                string otherLabels = string.Join("、", otherSkipped.Select(e => $"{e.DisplayName} ({e.KeyDisplayText})"));
+                parts.Add($"グローバル登録をスキップしました: {otherLabels}");
+            }
         }
 
         return string.Join("\n", parts);

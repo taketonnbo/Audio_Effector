@@ -32,12 +32,14 @@ public sealed class GlobalHotkeyManager : IGlobalHotkeyManager
     private const GlobalHotkeyModifiers ValidModifierMask =
         GlobalHotkeyModifiers.Alt | GlobalHotkeyModifiers.Control | GlobalHotkeyModifiers.Shift | GlobalHotkeyModifiers.Windows;
 
+    private readonly object _syncRoot = new();
     private readonly Func<IntPtr, int, uint, uint, bool> _registerHotKey;
     private readonly Func<IntPtr, int, bool> _unregisterHotKey;
     private readonly IAppLogger? _logger;
     private readonly Dictionary<int, RegisteredHotkey> _registeredById = new();
     private readonly HashSet<(uint VirtualKeyCode, GlobalHotkeyModifiers Modifiers)> _registeredKeys = new();
     private List<GlobalHotkeyRegistrationRequest> _lastRequests = new();
+    private GlobalHotkeyRegistrationSummary _lastSummary = GlobalHotkeyRegistrationSummary.Empty;
     private IntPtr _windowHandle;
     private int _suspendCount;
     private bool _disposed;
@@ -74,38 +76,83 @@ public sealed class GlobalHotkeyManager : IGlobalHotkeyManager
     }
 
     /// <inheritdoc />
-    public bool IsAttached => !_disposed && _windowHandle != IntPtr.Zero;
+    public bool IsAttached
+    {
+        get
+        {
+            lock (_syncRoot)
+            {
+                return !_disposed && _windowHandle != IntPtr.Zero;
+            }
+        }
+    }
 
     /// <inheritdoc />
-    public bool IsSuspended => _suspendCount > 0;
+    public bool IsSuspended
+    {
+        get
+        {
+            lock (_syncRoot)
+            {
+                return _suspendCount > 0;
+            }
+        }
+    }
+
+    /// <inheritdoc />
+    public GlobalHotkeyRegistrationSummary LastSummary
+    {
+        get
+        {
+            lock (_syncRoot)
+            {
+                return _lastSummary;
+            }
+        }
+    }
 
     /// <inheritdoc />
     public event Action<GlobalHotkeyAction>? HotkeyPressed;
 
     /// <inheritdoc />
+    public event Action<GlobalHotkeyRegistrationSummary>? RegistrationSummaryChanged;
+
+    /// <inheritdoc />
     public void Attach(IntPtr windowHandle)
     {
-        if (_disposed)
+        lock (_syncRoot)
         {
-            return;
-        }
+            if (_disposed || _windowHandle == windowHandle)
+            {
+                return;
+            }
 
-        if (_windowHandle == windowHandle)
-        {
-            return;
+            UnregisterCurrentHotkeysLocked();
+            _windowHandle = windowHandle;
         }
-
-        UnregisterCurrentHotkeys();
-        _windowHandle = windowHandle;
     }
 
     /// <inheritdoc />
     public void Detach()
     {
-        UnregisterCurrentHotkeys();
-        _lastRequests.Clear();
-        _windowHandle = IntPtr.Zero;
-        _suspendCount = 0;
+        GlobalHotkeyRegistrationSummary? summaryToNotify = null;
+        lock (_syncRoot)
+        {
+            UnregisterCurrentHotkeysLocked();
+            _lastRequests.Clear();
+            _windowHandle = IntPtr.Zero;
+            _suspendCount = 0;
+            if (!ReferenceEquals(_lastSummary, GlobalHotkeyRegistrationSummary.Empty))
+            {
+                _lastSummary = GlobalHotkeyRegistrationSummary.Empty;
+                summaryToNotify = _lastSummary;
+            }
+        }
+
+        if (summaryToNotify != null)
+        {
+            RegistrationSummaryChanged?.Invoke(summaryToNotify);
+        }
     }
 
     /// <inheritdoc />
@@ -113,86 +160,146 @@ public sealed class GlobalHotkeyManager : IGlobalHotkeyManager
     {
         ArgumentNullException.ThrowIfNull(requests);
 
-        if (_disposed)
+        GlobalHotkeyRegistrationSummary result;
+        bool shouldNotify = false;
+
+        lock (_syncRoot)
         {
-            return GlobalHotkeyRegistrationSummary.Empty;
+            if (_disposed)
+            {
+                return GlobalHotkeyRegistrationSummary.Empty;
+            }
+
+            _lastRequests = new List<GlobalHotkeyRegistrationRequest>(requests);
+            UnregisterCurrentHotkeysLocked();
+
+            if (_suspendCount > 0)
+            {
+                // サスペンド中は OS 登録を Resume() まで遅延し、既存サマリーを維持する
+                return _lastSummary;
+            }
+
+            result = ApplyRequestsLocked(_lastRequests);
+            _lastSummary = result;
+            shouldNotify = true;
         }
 
-        _lastRequests = new List<GlobalHotkeyRegistrationRequest>(requests);
-        UnregisterCurrentHotkeys();
-
-        if (_suspendCount > 0)
+        if (shouldNotify)
         {
-            return GlobalHotkeyRegistrationSummary.Empty;
+            RegistrationSummaryChanged?.Invoke(result);
         }
 
-        return ApplyRequests(_lastRequests);
+        return result;
     }
 
     /// <inheritdoc />
     public void UnregisterAll()
     {
-        _lastRequests.Clear();
-        UnregisterCurrentHotkeys();
+        GlobalHotkeyRegistrationSummary summaryToNotify;
+        lock (_syncRoot)
+        {
+            _lastRequests.Clear();
+            UnregisterCurrentHotkeysLocked();
+            _lastSummary = GlobalHotkeyRegistrationSummary.Empty;
+            summaryToNotify = _lastSummary;
+        }
+
+        RegistrationSummaryChanged?.Invoke(summaryToNotify);
     }
 
     /// <inheritdoc />
     public void Suspend()
     {
-        if (_disposed)
+        lock (_syncRoot)
         {
-            return;
-        }
+            if (_disposed)
+            {
+                return;
+            }
 
-        _suspendCount++;
-        if (_suspendCount == 1)
-        {
-            UnregisterCurrentHotkeys();
+            _suspendCount++;
+            if (_suspendCount == 1)
+            {
+                UnregisterCurrentHotkeysLocked();
+            }
         }
     }
 
     /// <inheritdoc />
     public void Resume()
     {
-        if (_disposed || _suspendCount == 0)
+        GlobalHotkeyRegistrationSummary? summaryToNotify = null;
+        lock (_syncRoot)
         {
-            return;
+            if (_disposed || _suspendCount == 0)
+            {
+                return;
+            }
+
+            _suspendCount--;
+            if (_suspendCount == 0 && _windowHandle != IntPtr.Zero)
+            {
+                if (_lastRequests.Count > 0)
+                {
+                    _lastSummary = ApplyRequestsLocked(_lastRequests);
+                }
+                else
+                {
+                    _lastSummary = GlobalHotkeyRegistrationSummary.Empty;
+                }
+
+                summaryToNotify = _lastSummary;
+            }
         }
 
-        _suspendCount--;
-        if (_suspendCount == 0 && _lastRequests.Count > 0 && _windowHandle != IntPtr.Zero)
+        if (summaryToNotify != null)
         {
-            ApplyRequests(_lastRequests);
+            RegistrationSummaryChanged?.Invoke(summaryToNotify);
         }
     }
 
     /// <inheritdoc />
     public bool IsRegistered(uint virtualKeyCode, GlobalHotkeyModifiers modifiers)
     {
-        if (_disposed || virtualKeyCode == 0)
+        if (virtualKeyCode == 0)
         {
             return false;
         }
 
         GlobalHotkeyModifiers normalizedModifiers = modifiers & ValidModifierMask;
-        return _registeredKeys.Contains((virtualKeyCode, normalizedModifiers));
+        lock (_syncRoot)
+        {
+            if (_disposed)
+            {
+                return false;
+            }
+
+            return _registeredKeys.Contains((virtualKeyCode, normalizedModifiers));
+        }
     }
 
     /// <inheritdoc />
     public bool HandleWindowMessage(int msg, IntPtr wParam)
     {
-        if (_disposed || msg != WmHotkey)
+        if (msg != WmHotkey)
         {
             return false;
         }
 
         int hotkeyId = unchecked((int)wParam.ToInt64());
-        if (!_registeredById.TryGetValue(hotkeyId, out RegisteredHotkey? registered))
+        GlobalHotkeyAction actionToInvoke;
+
+        lock (_syncRoot)
         {
-            return false;
+            if (_disposed || !_registeredById.TryGetValue(hotkeyId, out RegisteredHotkey? registered))
+            {
+                return false;
+            }
+
+            actionToInvoke = registered.Action;
         }
 
-        HotkeyPressed?.Invoke(registered.Action);
+        HotkeyPressed?.Invoke(actionToInvoke);
         return true;
     }
 
@@ -222,16 +329,23 @@ public sealed class GlobalHotkeyManager : IGlobalHotkeyManager
     /// <inheritdoc />
     public void Dispose()
     {
-        if (_disposed)
+        lock (_syncRoot)
         {
-            return;
-        }
+            if (_disposed)
+            {
+                return;
+            }
 
-        Detach();
-        _disposed = true;
+            UnregisterCurrentHotkeysLocked();
+            _lastRequests.Clear();
+            _lastSummary = GlobalHotkeyRegistrationSummary.Empty;
+            _windowHandle = IntPtr.Zero;
+            _suspendCount = 0;
+            _disposed = true;
+        }
     }
 
-    private GlobalHotkeyRegistrationSummary ApplyRequests(IReadOnlyList<GlobalHotkeyRegistrationRequest> requests)
+    private GlobalHotkeyRegistrationSummary ApplyRequestsLocked(IReadOnlyList<GlobalHotkeyRegistrationRequest> requests)
     {
         var registered = new List<GlobalHotkeyRegistrationEntry>();
         var skipped = new List<GlobalHotkeyRegistrationEntry>();
@@ -323,7 +437,7 @@ public sealed class GlobalHotkeyManager : IGlobalHotkeyManager
         return new GlobalHotkeyRegistrationSummary(registered, skipped, failed);
     }
 
-    private void UnregisterCurrentHotkeys()
+    private void UnregisterCurrentHotkeysLocked()
     {
         if (_registeredById.Count == 0)
         {
