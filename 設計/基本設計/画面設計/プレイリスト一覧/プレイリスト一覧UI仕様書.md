@@ -68,3 +68,4 @@
   - **新規作成・名称変更**: 「＋ 新規プレイリスト作成」または右クリック「名前の変更」で `InputBox`（日本語入力・重複バリデーション付き）を表示し、完了時に成功トーストを発行する。
   - **右クリックメニュー**: 再生（`PlayPlaylistCommand`）、シャッフル再生（`ShufflePlayPlaylistCommand`）、名前の変更（`RenamePlaylistCommand`）、削除（`DeletePlaylistCommand`、`CommonMessageDialog` 確認後に削除し情報トーストを発行）。
   - **ペイン幅変更**: 中央 `GridSplitter` ドラッグで左ペイン幅を `200px〜420px` の範囲で調整可能。
+  - **手動リフレッシュ同期**: 手動画面リフレッシュ（`ReloadPlaylistsFromRepositoryAsync`）時は初回ロード済みであってもバックグラウンド非同期で永続化リポジトリから一覧を強制再読み込みし、外部追加・改名・削除を反映する（読み込み失敗時は既存一覧を破壊せずエラー状態を保持）。
