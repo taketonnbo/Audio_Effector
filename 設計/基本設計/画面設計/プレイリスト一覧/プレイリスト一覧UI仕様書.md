@@ -66,6 +66,6 @@
 - **操作トリガー**:
   - **選択切替**: 左ペイン行クリック（またはパンくずドロップダウン選択）で `SelectedPlaylistItem` を切り替え、画面遷移なしで右ペイン詳細・楽曲一覧を即時更新する。
   - **新規作成・名称変更**: 「＋ 新規プレイリスト作成」または右クリック「名前の変更」で `InputBox`（日本語入力・最大 100 文字〔`UserPlaylist.MaxNameLength` 統一〕・重複バリデーション付き）を表示し、完了時に成功トーストを発行する。
-  - **右クリックメニュー**: 再生（`PlayPlaylistCommand`）、シャッフル再生（`ShufflePlayPlaylistCommand`）、名前の変更（`RenamePlaylistCommand`）、削除（`DeletePlaylistCommand`、`CommonMessageDialog` 確認後に削除し情報トーストを発行）。
+  - **右クリックメニュー**: 再生（`PlayPlaylistCommand`）、シャッフル再生（`ShufflePlayPlaylistCommand`）（いずれもオフライン状態の楽曲を除外し利用可能楽曲のみを再生対象とし、利用可能楽曲が 0 件の場合は再生しない）、名前の変更（`RenamePlaylistCommand`）、削除（`DeletePlaylistCommand`、`CommonMessageDialog` 確認後に削除し情報トーストを発行）。
   - **ペイン幅変更**: 中央 `GridSplitter` ドラッグで左ペイン幅を `200px〜420px` の範囲で調整可能。
   - **手動リフレッシュ・MCP IPC 自動同期**: 手動画面リフレッシュ（`ReloadPlaylistsFromRepositoryAsync`）および MCP サーバからの IPC 通知（`sync_playlists` → `SyncPlaylistsFromRepositoryAsync`）時は、初回ロード済みであってもバックグラウンド非同期で永続化リポジトリから一覧を強制再読み込みし、左ペイン検索・ソート条件を維持したまま外部追加・改名・削除を反映する（読み込み・保存・削除失敗時は既存一覧を破壊せず、元例外を NLog へ記録のうえ `UserFacingErrorMessageResolver` による日本語エラーメッセージを `LastErrorMessage` および通知ダイアログへ表示する）。

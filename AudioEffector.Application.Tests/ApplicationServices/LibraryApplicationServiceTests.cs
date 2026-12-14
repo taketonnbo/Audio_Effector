@@ -311,7 +311,7 @@ public sealed class LibraryApplicationServiceTests : IDisposable
         // Arrange
         var editedTrack = CreateSampleTrack("Updated Title", "Updated Artist", "Updated Album", filePath: @"D:\Music\Track.flac");
         var mockTrackRepo = new Mock<ITrackRepository>();
-        mockTrackRepo.Setup(r => r.GetAvailableAsync(It.IsAny<CancellationToken>()))
+        mockTrackRepo.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync([editedTrack]);
 
         var mockFavRepo = new Mock<IFavoriteRepository>();
@@ -1636,6 +1636,66 @@ public sealed class LibraryApplicationServiceTests : IDisposable
         // CN-LIB-INV-003: 別フォルダのオフライン曲がチャンクにも最終確定リストにも混入していないこと
         Assert.DoesNotContain(reportedChunks.SelectMany(c => c), t => t.Id == unrelatedOfflineTrack.Id || !t.IsAvailable);
         Assert.DoesNotContain(plan.FinalTracks, t => t.Id == unrelatedOfflineTrack.Id || !t.IsAvailable);
+    }
+
+    /// <summary>
+    /// GetFavoritesAsync がオフライン状態の楽曲も含めて解決する一方、SearchTracksAsync にはオフライン楽曲が混入しないことを検証します（CN-LIB-INV-004 / CN-LIB-INV-003）。
+    /// </summary>
+    [Fact]
+    public async Task GetFavoritesAsync_オフライン楽曲が含まれる場合_利用可能曲とオフライン曲の両方が返され通常検索には混入しないこと()
+    {
+        // Arrange
+        var availableTrack = new Track(
+            id: TrackId.New(),
+            filePath: AudioPath.Create(@"D:\Music\Available.flac"),
+            title: "Available Song",
+            artist: "Artist A",
+            album: "Album A",
+            duration: TimeSpan.FromSeconds(180),
+            isAvailable: true);
+        var offlineTrack = new Track(
+            id: TrackId.New(),
+            filePath: AudioPath.Create(@"D:\Music\Offline.flac"),
+            title: "Offline Song",
+            artist: "Artist B",
+            album: "Album B",
+            duration: TimeSpan.FromSeconds(210),
+            isAvailable: false);
+
+        var mockTrackRepo = new Mock<ITrackRepository>();
+        mockTrackRepo.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync([availableTrack, offlineTrack]);
+        mockTrackRepo.Setup(r => r.GetAvailableAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync([availableTrack]);
+
+        var mockFavRepo = new Mock<IFavoriteRepository>();
+        mockFavRepo.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(
+            [
+                new FavoriteTrackEntry(availableTrack.Id, DateTime.UtcNow.AddMinutes(-2)),
+                new FavoriteTrackEntry(offlineTrack.Id, DateTime.UtcNow.AddMinutes(-1)),
+            ]);
+
+        var sut = new LibraryApplicationService(
+            mockTrackRepo.Object,
+            mockFavRepo.Object,
+            new FakeMetadataExtractor(),
+            new Mock<IEventBus>().Object);
+
+        // Act
+        var favorites = await sut.GetFavoritesAsync(includeTracks: true);
+        var searchResult = await sut.SearchTracksAsync(new TrackSearchQuery());
+
+        // Assert
+        Assert.Equal(2, favorites.Tracks.Count);
+        Assert.Equal([availableTrack.Id, offlineTrack.Id], favorites.Tracks.Select(t => t.Id).ToArray());
+        Assert.True(availableTrack.IsFavorite);
+        Assert.True(offlineTrack.IsFavorite);
+        Assert.False(offlineTrack.IsAvailable);
+
+        // CN-LIB-INV-003: 通常検索にはオフライン曲が混入しないこと
+        var searched = Assert.Single(searchResult.Tracks);
+        Assert.Equal(availableTrack.Id, searched.Id);
     }
 
     private sealed class DirectTestProgress<T>(Action<T> handler) : IProgress<T>

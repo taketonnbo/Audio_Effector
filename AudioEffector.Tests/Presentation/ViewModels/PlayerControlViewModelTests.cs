@@ -2129,5 +2129,88 @@ public sealed class PlayerControlViewModelTests
         Assert.True(ResolveSharedItem(tracks[2]).IsPlaying);
         Assert.Equal(1, sharedItems.Values.Count(item => item.IsPlaying));
     }
+
+    /// <summary>
+    /// オフライン楽曲（IsAvailable=false）に対して PlayTrackCommand / PlayNextCommand / EnqueueTrackCommand / PlayLastCommand の
+    /// CanExecute が false かつ実行時も再生・キュー追加・トースト通知が抑止される一方、利用可能楽曲の再生・同一曲トグル・キュー追加・トースト通知は維持されることを検証します（CN-LIB-INV-004）。
+    /// </summary>
+    [Fact]
+    public void OfflineTrackGuards_オフライン楽曲指定時_再生およびキュー追加が抑止され利用可能楽曲は正常動作すること()
+    {
+        // Arrange
+        var availableTrack = new Track(
+            id: AudioEffector.Domain.ValueObjects.TrackId.New(),
+            filePath: AudioEffector.Domain.ValueObjects.AudioPath.Create(@"C:\Music\online.flac"),
+            title: "Online Track",
+            artist: "Artist A",
+            album: "Album A",
+            duration: TimeSpan.FromMinutes(3),
+            isAvailable: true);
+        var offlineTrack = new Track(
+            id: AudioEffector.Domain.ValueObjects.TrackId.New(),
+            filePath: AudioEffector.Domain.ValueObjects.AudioPath.Create(@"D:\Offline\offline.flac"),
+            title: "Offline Track",
+            artist: "Artist B",
+            album: "Album B",
+            duration: TimeSpan.FromMinutes(4),
+            isAvailable: false);
+
+        using var toastService = new FakeToastService();
+        using var sut = new PlayerControlViewModel(
+            _audioServiceMock.Object,
+            _audioEngineMock.Object,
+            _eventBus,
+            _settingsServiceMock.Object,
+            toastService: toastService);
+
+        int handlerCalls = 0;
+        sut.TrackPlayHandler = _ =>
+        {
+            handlerCalls++;
+            return true;
+        };
+
+        _audioServiceMock.SetupGet(a => a.IsPlaying).Returns(true);
+        _audioServiceMock.Setup(a => a.Pause()).Returns(true);
+
+        // Assert & Act 1: オフライン楽曲はすべて CanExecute=false かつ実行しても抑止されること
+        Assert.False(sut.PlayTrackCommand.CanExecute(offlineTrack));
+        Assert.False(sut.PlayNextCommand.CanExecute(offlineTrack));
+        Assert.False(sut.EnqueueTrackCommand.CanExecute(offlineTrack));
+        Assert.False(sut.PlayLastCommand.CanExecute(offlineTrack));
+
+        sut.PlayTrack(offlineTrack);
+        sut.PlayNext(offlineTrack);
+        sut.EnqueueTrack(offlineTrack);
+        sut.PlayTrackCommand.Execute(offlineTrack);
+        sut.PlayNextCommand.Execute(offlineTrack);
+        sut.EnqueueTrackCommand.Execute(offlineTrack);
+        sut.PlayLastCommand.Execute(offlineTrack);
+
+        Assert.Equal(0, handlerCalls);
+        _audioServiceMock.Verify(a => a.PlayTrackAsync(It.IsAny<Track>(), It.IsAny<CancellationToken>()), Times.Never);
+        _audioServiceMock.Verify(a => a.Pause(), Times.Never);
+        _audioServiceMock.Verify(a => a.EnqueueTracks(It.IsAny<IReadOnlyList<Track>>(), It.IsAny<bool>()), Times.Never);
+        Assert.Empty(toastService.Calls);
+
+        // Assert & Act 2: 利用可能楽曲は再生・同一曲トグル・キュー追加・トースト通知が正常動作すること
+        Assert.True(sut.PlayTrackCommand.CanExecute(availableTrack));
+        Assert.True(sut.PlayNextCommand.CanExecute(availableTrack));
+        Assert.True(sut.EnqueueTrackCommand.CanExecute(availableTrack));
+        Assert.True(sut.PlayLastCommand.CanExecute(availableTrack));
+
+        sut.PlayTrackCommand.Execute(availableTrack);
+        Assert.Equal(1, handlerCalls);
+
+        sut.CurrentTrack = availableTrack;
+        sut.PlayTrackCommand.Execute(availableTrack);
+        _audioServiceMock.Verify(a => a.Pause(), Times.Once);
+
+        sut.PlayNextCommand.Execute(availableTrack);
+        sut.EnqueueTrackCommand.Execute(availableTrack);
+        _audioServiceMock.Verify(a => a.EnqueueTracks(It.Is<IReadOnlyList<Track>>(t => t.Count == 1 && t[0].Id == availableTrack.Id), true), Times.Once);
+        _audioServiceMock.Verify(a => a.EnqueueTracks(It.Is<IReadOnlyList<Track>>(t => t.Count == 1 && t[0].Id == availableTrack.Id), false), Times.Once);
+        Assert.Equal(2, toastService.Calls.Count);
+    }
 }
 
