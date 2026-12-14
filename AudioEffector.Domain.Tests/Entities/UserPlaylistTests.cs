@@ -379,4 +379,64 @@ public class UserPlaylistTests
         Assert.Equal(2, sut.TrackCount);
         Assert.Equal([id1, id2], sut.TrackIds);
     }
+
+    /// <summary>
+    /// コンストラクタで前後空白除去後 100 文字以内の名称は許可され、101 文字以上は ArgumentException がスローされることを検証します（#1014）。
+    /// </summary>
+    [Fact]
+    public void コンストラクタ_名称文字数境界_トリム後100文字は成功し101文字はArgumentExceptionをスローすること()
+    {
+        // Arrange
+        Assert.Equal(100, UserPlaylist.MaxNameLength);
+        string exactMax = new('A', UserPlaylist.MaxNameLength);
+        string paddedMax = $"  {exactMax}  ";
+        string overMax = new('B', UserPlaylist.MaxNameLength + 1);
+        string paddedOverMax = $"  {overMax}  ";
+
+        // Act
+        var sutExact = new UserPlaylist(PlaylistId.New(), exactMax);
+        var sutPadded = new UserPlaylist(PlaylistId.New(), paddedMax);
+
+        // Assert
+        Assert.Equal(exactMax, sutExact.Name);
+        Assert.Equal(exactMax, sutPadded.Name);
+        Assert.Throws<ArgumentException>(() => new UserPlaylist(PlaylistId.New(), overMax));
+        Assert.Throws<ArgumentException>(() => new UserPlaylist(PlaylistId.New(), paddedOverMax));
+    }
+
+    /// <summary>
+    /// Rename および RestoreMetadata で前後空白除去後 100 文字以内は成功し、101 文字以上は ArgumentException をスローして既存状態を維持することを検証します（#1014）。
+    /// </summary>
+    [Fact]
+    public void RenameとRestoreMetadata_名称文字数境界_トリム後100文字は成功し101文字は例外をスローし既存状態を維持すること()
+    {
+        // Arrange
+        var originalUpdatedAt = new DateTime(2026, 2, 1, 0, 0, 0, DateTimeKind.Utc);
+        var sut = new UserPlaylist(PlaylistId.New(), "Initial", updatedAt: originalUpdatedAt);
+        string exactMax = new('C', UserPlaylist.MaxNameLength);
+        string paddedMax = $"  {exactMax}  ";
+        string overMax = new('D', UserPlaylist.MaxNameLength + 1);
+        string paddedOverMax = $"  {overMax}  ";
+
+        // Act & Assert (100文字ちょうど・トリム後100文字は成功)
+        sut.Rename(paddedMax);
+        Assert.Equal(exactMax, sut.Name);
+
+        var restoredTime = new DateTime(2026, 3, 1, 0, 0, 0, DateTimeKind.Utc);
+        sut.RestoreMetadata(paddedMax, restoredTime);
+        Assert.Equal(exactMax, sut.Name);
+        Assert.Equal(restoredTime, sut.UpdatedAt);
+
+        // Act & Assert (101文字は例外をスローし、既存 Name / UpdatedAt を破壊しない)
+        Assert.Throws<ArgumentException>(() => sut.Rename(overMax));
+        Assert.Throws<ArgumentException>(() => sut.Rename(paddedOverMax));
+        Assert.Equal(exactMax, sut.Name);
+        Assert.Equal(restoredTime, sut.UpdatedAt);
+
+        var nextTime = new DateTime(2026, 4, 1, 0, 0, 0, DateTimeKind.Utc);
+        Assert.Throws<ArgumentException>(() => sut.RestoreMetadata(overMax, nextTime));
+        Assert.Throws<ArgumentException>(() => sut.RestoreMetadata(paddedOverMax, nextTime));
+        Assert.Equal(exactMax, sut.Name);
+        Assert.Equal(restoredTime, sut.UpdatedAt);
+    }
 }
