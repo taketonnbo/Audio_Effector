@@ -99,5 +99,5 @@ sequenceDiagram
     [00:12.34]最初の歌詞行
     [00:18.90]次の歌詞行
     ```
-  - 現状（As-Is）の留意事項: 新規生成時は `[re:Audio Effector (TextAlignment)]` / `[re:Audio Effector (AudioTranscription)]` を出力し新規プレビュー微調整でも保持するが、既存 `.lrc` を再オープンして手動編集・再保存する経路では `[re:]` が引き継がれない。
+  - 生成種別メタデータ（`[re:]`）の引き継ぎ: 新規生成時は `[re:Audio Effector (TextAlignment)]` / `[re:Audio Effector (AudioTranscription)]` を出力し、新規プレビュー微調整・保存だけでなく、`LrcGeneratorViewModel.ApplyExistingLrcDocument()` および `RebuildDocumentFromPreviewLines()` で `Generator` / `OriginType` を引き継ぐことで、既存 `.lrc` を再オープンして手動編集・全体オフセット調整・再保存する経路でも元の `[re:]` メタデータ（外部ツール由来の任意値を含む）を保持する（`[re:]` 未設定の手動作成 `.lrc` には付与しない）。
 - **ローカルモデル配置**: 標準モデル（`tiny`, `base`［既定］, `small`）はアプリ管理モデルディレクトリ配下へ保存し、手動指定カスタムモデル（`.bin`、0 バイト不可）と切替可能。著作権ガイドライン承諾状態および既定オフセット（`-10.0`〜`+10.0` 秒）は `settings.json`（`AppSettings.LrcGeneration`）へ永続化する。
