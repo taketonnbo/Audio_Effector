@@ -3407,11 +3407,22 @@ public class ThemeResourceTests
         // Assert 8: MainWindow.xaml (右パネル開閉トグル / ZenModeExitButton / ToastCloseButton + TrackBackground 例外維持)
         XElement rightPanelToggle = mainWindowDoc.Descendants().Single(e =>
             e.Name.LocalName == "ToggleButton" &&
-            string.Equals(e.Attribute("IsChecked")?.Value, "{Binding IsRightPanelOpen}", StringComparison.Ordinal));
+            string.Equals(e.Attribute(XamlNamespace + "Name")?.Value, "RightPanelToggleButton", StringComparison.Ordinal));
+        Assert.Equal("{Binding IsRightPanelOpen, Mode=TwoWay}", rightPanelToggle.Attribute("IsChecked")?.Value);
         XElement rightPanelOverlay = rightPanelToggle.Descendants().Single(e =>
             e.Name.LocalName == "Border" &&
             string.Equals(e.Attribute(XamlNamespace + "Name")?.Value, "StateOverlay", StringComparison.Ordinal));
-        Assert.Equal("7", rightPanelOverlay.Attribute("CornerRadius")?.Value);
+        Assert.Equal("7,0,0,7", rightPanelOverlay.Attribute("CornerRadius")?.Value);
+        Assert.Contains(
+            rightPanelToggle.Descendants().Where(e =>
+                e.Name.LocalName == "Trigger" &&
+                string.Equals(e.Attribute("Property")?.Value, "IsChecked", StringComparison.Ordinal) &&
+                string.Equals(e.Attribute("Value")?.Value, "True", StringComparison.Ordinal))
+                .SelectMany(t => t.Elements()),
+            s => s.Name.LocalName == "Setter" &&
+                string.Equals(s.Attribute("TargetName")?.Value, "StateOverlay", StringComparison.Ordinal) &&
+                string.Equals(s.Attribute("Property")?.Value, "CornerRadius", StringComparison.Ordinal) &&
+                string.Equals(s.Attribute("Value")?.Value, "7", StringComparison.Ordinal));
         Assert.Equal("False", rightPanelOverlay.Attribute("IsHitTestVisible")?.Value);
         Assert.True(HasStateOverlaySetter(rightPanelToggle, "StateHoverOverlayBrush"));
         Assert.True(HasStateOverlaySetter(rightPanelToggle, "StatePressedOverlayBrush"));
