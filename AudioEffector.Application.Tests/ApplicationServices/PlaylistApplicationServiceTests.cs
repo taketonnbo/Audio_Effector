@@ -736,4 +736,76 @@ public sealed class PlaylistApplicationServiceTests
         Assert.Equal(2, actual.ChangedCount);
         Assert.Equal([extraTrack.Id, persistedTrack.Id], actual.Tracks.Select(t => t.Id).ToArray());
     }
+
+    /// <summary>
+    /// CreatePlaylistAsync で前後空白除去後 100 文字の名称は作成成功し、101 文字以上は ArgumentException で拒否されることを検証します（#1014）。
+    /// </summary>
+    [Fact]
+    public async Task CreatePlaylistAsync_名称文字数境界_トリム後100文字は成功し101文字はArgumentExceptionをスローすること()
+    {
+        // Arrange
+        Assert.Equal(100, PlaylistApplicationService.MAX_PLAYLIST_NAME_LENGTH);
+        Assert.Equal(UserPlaylist.MaxNameLength, PlaylistApplicationService.MAX_PLAYLIST_NAME_LENGTH);
+
+        var mockPlaylistRepo = new Mock<IPlaylistRepository>();
+        var mockTrackRepo = new Mock<ITrackRepository>();
+        var mockEventBus = new Mock<IEventBus>();
+        var sut = new PlaylistApplicationService(mockPlaylistRepo.Object, mockTrackRepo.Object, mockEventBus.Object);
+
+        string exactMax = new('A', 100);
+        string paddedMax = $"  {exactMax}  ";
+        string overMax = new('B', 101);
+        string paddedOverMax = $"  {overMax}  ";
+
+        // Act
+        PlaylistCreationResult exactResult = await sut.CreatePlaylistAsync(exactMax);
+        PlaylistCreationResult paddedResult = await sut.CreatePlaylistAsync(paddedMax);
+
+        // Assert
+        Assert.Equal(exactMax, exactResult.Playlist.Name);
+        Assert.Equal(exactMax, paddedResult.Playlist.Name);
+        await Assert.ThrowsAsync<ArgumentException>(() => sut.CreatePlaylistAsync(overMax));
+        await Assert.ThrowsAsync<ArgumentException>(() => sut.CreatePlaylistAsync(paddedOverMax));
+
+        mockPlaylistRepo.Verify(r => r.SaveAsync(It.IsAny<UserPlaylist>(), It.IsAny<CancellationToken>()), Times.Exactly(2));
+        mockEventBus.Verify(b => b.PublishAsync(It.IsAny<PlaylistUpdatedEvent>(), It.IsAny<CancellationToken>()), Times.Exactly(2));
+    }
+
+    /// <summary>
+    /// RenamePlaylistAsync で前後空白除去後 100 文字の名称は更新成功し、101 文字以上は ArgumentException で拒否されリポジトリ更新しないことを検証します（#1014）。
+    /// </summary>
+    [Fact]
+    public async Task RenamePlaylistAsync_名称文字数境界_トリム後100文字は成功し101文字はArgumentExceptionをスローし更新しないこと()
+    {
+        // Arrange
+        var playlist = new UserPlaylist(PlaylistId.New(), "Original");
+        var mockPlaylistRepo = new Mock<IPlaylistRepository>();
+        mockPlaylistRepo.Setup(r => r.UpdateAsync(playlist.Id, It.IsAny<Func<UserPlaylist, bool>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((PlaylistId _, Func<UserPlaylist, bool> update, CancellationToken _) =>
+            {
+                update(playlist);
+                return playlist;
+            });
+        var mockTrackRepo = new Mock<ITrackRepository>();
+        mockTrackRepo.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>())).ReturnsAsync(Array.Empty<Track>());
+        var mockEventBus = new Mock<IEventBus>();
+        var sut = new PlaylistApplicationService(mockPlaylistRepo.Object, mockTrackRepo.Object, mockEventBus.Object);
+
+        string exactMax = new('R', 100);
+        string paddedMax = $"  {exactMax}  ";
+        string overMax = new('X', 101);
+        string paddedOverMax = $"  {overMax}  ";
+
+        // Act
+        PlaylistUpdateResult? paddedResult = await sut.RenamePlaylistAsync(playlist.Id, paddedMax);
+
+        // Assert
+        Assert.NotNull(paddedResult);
+        Assert.Equal(exactMax, paddedResult.Playlist.Name);
+        await Assert.ThrowsAsync<ArgumentException>(() => sut.RenamePlaylistAsync(playlist.Id, overMax));
+        await Assert.ThrowsAsync<ArgumentException>(() => sut.RenamePlaylistAsync(playlist.Id, paddedOverMax));
+        mockPlaylistRepo.Verify(
+            r => r.UpdateAsync(playlist.Id, It.IsAny<Func<UserPlaylist, bool>>(), It.IsAny<CancellationToken>()),
+            Times.Once);
+    }
 }

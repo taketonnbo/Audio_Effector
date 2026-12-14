@@ -155,7 +155,7 @@ public sealed class PlaylistTools
     /// <summary>
     /// 指定されたプレイリスト名および任意の初期楽曲一覧から新しいユーザープレイリストを作成・永続化します。
     /// </summary>
-    /// <param name="name">作成するプレイリスト名（必須、1〜200 文字、前後空白はトリム）。</param>
+    /// <param name="name">作成するプレイリスト名（必須、1〜100 文字、前後空白はトリム）。</param>
     /// <param name="trackIds">初期登録するトラック ID（GUID 文字列）の一覧（任意）。</param>
     /// <param name="filePaths">初期登録する音声ファイルの絶対パス一覧（任意）。</param>
     /// <param name="cancellationToken">キャンセル要求トークン。</param>
@@ -163,7 +163,7 @@ public sealed class PlaylistTools
     [McpServerTool(Name = "create_playlist")]
     [Description("指定したプレイリスト名と任意の初期楽曲一覧（trackIds / filePaths）から新しいユーザープレイリストを作成して永続化します。search_tracks の結果をそのまま trackIds へ渡して AI がプレイリストを自動作成でき、Audio Effector 本体が未起動の状態でも利用できます。")]
     public async Task<CallToolResult> CreatePlaylistAsync(
-        [Description("作成するプレイリスト名（必須、1〜200 文字、前後空白はトリムされます）")] string name,
+        [Description("作成するプレイリスト名（必須、1〜100 文字、前後空白はトリムされます）")] string name,
         [Description("初期登録するトラック ID（GUID 文字列）の一覧（省略可、search_tracks の結果をそのまま指定可能）")] string[]? trackIds = null,
         [Description("初期登録する音声ファイルの絶対パス一覧（省略可、trackIds と併用時は trackIds → filePaths の順で登録）")] string[]? filePaths = null,
         CancellationToken cancellationToken = default)
@@ -456,14 +456,14 @@ public sealed class PlaylistTools
     /// 既存のユーザー作成プレイリストの名称を変更して永続化します。
     /// </summary>
     /// <param name="playlistId">編集対象のプレイリスト ID（GUID 文字列、必須）。</param>
-    /// <param name="newName">新しいプレイリスト名（必須、1〜200 文字、前後空白はトリム）。</param>
+    /// <param name="newName">新しいプレイリスト名（必須、1〜100 文字、前後空白はトリム）。</param>
     /// <param name="cancellationToken">キャンセル要求トークン。</param>
     /// <returns>編集後のプレイリスト情報を含む統一 JSON 応答。</returns>
     [McpServerTool(Name = "rename_playlist")]
     [Description("既存のユーザー作成プレイリストの名称を変更して永続化します。Audio Effector 本体が未起動の状態でも利用できます。")]
     public async Task<CallToolResult> RenamePlaylistAsync(
         [Description("編集対象のプレイリスト ID（GUID 文字列、必須）")] string playlistId,
-        [Description("新しいプレイリスト名（必須、1〜200 文字、前後空白はトリムされます）")] string newName,
+        [Description("新しいプレイリスト名（必須、1〜100 文字、前後空白はトリムされます）")] string newName,
         CancellationToken cancellationToken = default)
     {
         if (!TryParsePlaylistId(playlistId, out PlaylistId parsedPlaylistId, out CallToolResult? idError))
