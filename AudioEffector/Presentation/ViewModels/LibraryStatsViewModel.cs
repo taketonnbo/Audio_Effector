@@ -805,6 +805,16 @@ public sealed class LibraryStatsViewModel : ViewModelBase, IDisposable
                     return album;
                 }
             }
+
+            Track? repTrack = ResolveTrackFromLibrary(repTrackId);
+            if (repTrack != null && repTrack.AlbumId.Value != Guid.Empty)
+            {
+                Album? matchedByAlbumId = _libraryViewModel.Albums.FirstOrDefault(a => a.Id == repTrack.AlbumId);
+                if (matchedByAlbumId != null)
+                {
+                    return matchedByAlbumId;
+                }
+            }
         }
 
         if (!string.IsNullOrWhiteSpace(albumItem.RepresentativeFilePath))
