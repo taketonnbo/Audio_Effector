@@ -14,16 +14,16 @@ Audio Effector のメインウィンドウ（`MainWindow`）全体のペイン�
 【基本構成：右パネル閉状態（初期状態 IsRightPanelOpen=False）】
 +----------------------------------------------------------------------------------------------------------+
 | [♪] ファイル 再生 表示 ウィンドウ ツール   [ 🔍 AudioEffector を検索... Ctrl+K ] [● EQ][↻] [◧][⬓][◨][☰][_][口][X] | <- タイトルバー (36px)
-+----+--------------------------------------------------------------------------------------------------+--+
-|    | [Art] Title / Artist   [🔀] [|<] [ ▶ ] [>|] [🔁] [≡]   01:23 ======O======= 03:45           [🔊] |  | <- 上部コンパクトプレイヤー (60px)
-|    +--------------------------------------------------------------------------------------------------+  |
-| [=]| パンくずリスト (28px: アルバム > アルバム名 ▾)                                                    |  |
-| [♪]+--------------------------------------------------------------------------------------------------+  |
-| [◎]|                                                                                                  |[<| <- 右パネル開閉ハンドル (16x48px)
-| [👤]| 中央ワークスペース (CachedViewHost: 12画面切替 / 共通タブ背景レイヤー連動)                       |  |
-| [📁]|                                                                    [トースト通知 ZIndex=60]      |  |
-| ... |                                                                                                  |  |
-| [⚙]+--------------------------------------------------------------------------------------------------+--+
++----+-----------------------------------------------------------------------------------------------------+
+|    | [Art] Title / Artist   [🔀] [|<] [ ▶ ] [>|] [🔁] [≡]   01:23 ======O======= 03:45           [🔊]    | <- 上部コンパクトプレイヤー (60px)
+|    +-----------------------------------------------------------------------------------------------------+
+| [=]| パンくずリスト (28px: アルバム > アルバム名 ▾)                                                      |
+| [♪]+-----------------------------------------------------------------------------------------------------+
+| [◎]|                                                                                                  [<|| <- 右パネル開閉ハンドル (16x48px オーバーレイ)
+| [👤]| 中央ワークスペース (CachedViewHost: 12画面切替 / 共通タブ背景レイヤー連動 / 右端まで隙間なく表示)   |
+| [📁]|                                                                    [トースト通知 ZIndex=60]        |
+| ... |                                                                                                    |
+| [⚙]+-----------------------------------------------------------------------------------------------------+
 |    | [▲] スペクトラムアナライザ (ハンドル 22px / 展開時 140px)                                           |
 +----+-----------------------------------------------------------------------------------------------------+
 | Playing | 1,234 曲 / 98 アルバム | EQ: Flat             | [Hi-Res] FLAC 96kHz/24bit | 📱 Walkman | MCP  | <- 下部ステータスバー (24px)
@@ -59,7 +59,7 @@ Audio Effector のメインウィンドウ（`MainWindow`）全体のペイン�
   - 共通タブ背景レイヤー（`WorkspaceBackgroundBase` および `TabBackgroundLayer`）は `Row 1..2`（`Grid.RowSpan="2"`, `Panel.ZIndex="0"`）へ配置し、`MainContentPaneGrid` 側のみ半透明オーバーレイ `TabBackgroundOverlay`（`Opacity="0.45"`）を重ねて中央ペインと下部スペクトラムの背景を連続表示する。
 - **中央 3 列と右側情報パネル（`MainContentPaneGrid`）**:
   - `Column 0 (1*, MinWidth="200")`: 左ワークスペース `LeftPaneGrid`（`Row 0` パンくずリスト `BreadcrumbBarView` 高 `28px`、`Row 2` `CachedViewHost`、`Row 0..2` 読込中オーバーレイ）。
-  - `Column 1 (Auto)`: 右パネル開時のみ表示する `1px` 縦区切り線および開閉ハンドル `ToggleButton`（`16×48px`、`GridSplitter` による手動リサイズは非採用）。
+  - `Column 1 (Auto)`: 右パネル閉時は幅 `0px`、開時は `1px` 縦区切り線（`MainContentSeparatorBorder`）のみの幅 `1px` とし、`LeftPaneGrid`（パンくずリスト・ワークスペース）が画面右端／中央境界線まで隙間なく密着する構成とする。開閉ハンドル `RightPanelToggleButton`（`16×48px`, `Panel.ZIndex="10"`）は列幅を占有しないオーバーレイ配置（閉時 `HorizontalAlignment="Right"`, `Margin="-16,0,0,0"` / 開時 `HorizontalAlignment="Center"`, `Margin="-8,0,-8,0"`）で開閉アニメーション中も境界位置へ追従する（`GridSplitter` による手動リサイズは非採用）。
   - `Column 2 (1* / 0*)`: 右側情報パネル `RightPaneGrid`（初期状態 `IsRightPanelOpen = false` の閉状態）。内部は 2 行構成で、最大化時（`IsAlbumViewMaximized = true`、初期）は `Row 0: 1*` / `Row 1: 0*`、コンパクト時（`IsAlbumViewMaximized = false`）は `Row 0: Auto` / `Row 1: 1*` とする。
   - **右側最大化時の 2 カラム**: 左カラム幅は `SpectrumAnalyzer.IsSpectrumVisible == true` 時に `340px`（アート `260×260px`）、非表示時に `380px`（アート `330×330px`）へ伸縮し、右カラム（`*`）に収録曲リストコンテナを配置する。
 
@@ -89,7 +89,7 @@ Audio Effector のメインウィンドウ（`MainWindow`）全体のペイン�
 
 - **パンくずリスト（`BreadcrumbBarView`）**: `LeftPaneGrid` の `Row 0` に配置し、現在ビュー・階層パス・兄弟切替ドロップダウンを表示（`BreadcrumbSegmentButtonStyle` / `BreadcrumbChevronButtonStyle` は `StateOverlay` へ `StateHoverOverlayBrush` / `StatePressedOverlayBrush` / ドロップダウン開時 `TitleBarActiveIndicatorBrush` を重ね掛け、`BreadcrumbRootBorder` およびドロップダウン外枠は不透明維持）。`IsBreadcrumbVisible == false` で `Visibility="Collapsed"`。
 - **読込中オーバーレイ**: `IsMainLoadingOverlayVisible == true`（`IsLoading == true` かつ `CurrentViewType != ViewType.Folders`）のとき `OverlayBackdropBrush` 上に `LOADING...` を表示。
-- **右側パネル開閉ハンドル（`ToggleButton`）**: `IsRightPanelOpen` に双方向バインド。閉状態（`False`）は左向き矢印 `<` かつ縦区切り線 `Collapsed`、開状態（`True`）は右向き矢印 `>` かつ縦区切り線 `Visible`。ホバー／押下時は `StateOverlay`（角丸 `7px`・`IsHitTestVisible="False"`）へ `StateHoverOverlayBrush` / `StatePressedOverlayBrush` を重ね掛けする。
+- **右側パネル開閉ハンドル（`RightPanelToggleButton`）**: `IsRightPanelOpen` に双方向バインドし、`Panel.ZIndex="10"` でレイアウト幅を消費しないオーバーレイ配置とする。閉状態（`False`）は縦区切り線 `Collapsed`（`Column 1` 幅 `0px`）かつ画面右端へ密着する半カプセル型（左向き矢印 `<`、外枠 `CornerRadius="8,0,0,8"`・`BorderThickness="1,1,0,1"`、内部 `StateOverlay` 角丸 `7,0,0,7`）、開状態（`True`）は縦区切り線 `Visible`（`Column 1` 幅 `1px`）かつ中央境界線上に重なるカプセル型（右向き矢印 `>`、外枠 `CornerRadius="8"`・`BorderThickness="1"`、内部 `StateOverlay` 角丸 `7`）へ切り替わる。ホバー／押下時は `StateOverlay`（`IsHitTestVisible="False"`）へ `StateHoverOverlayBrush` / `StatePressedOverlayBrush` を重ね掛けする。
 - **右側パネル右上サイズ切替ボタン（`AlbumViewSizeModeButton`, `28×28px`）**: 拡大／縮小の単一ボタン（`ToggleAlbumViewSizeModeCommand`）。最大化時は縮小アイコン、コンパクト時は拡大アイコンを表示し、ホバー時に `NeonCyanBrush`。楽曲未再生時は無効化（`Opacity="0.4"`, `Cursor="Arrow"`, ツールチップ「楽曲を再生すると拡張パネルを開けます」）。
 - **右側パネル（最大化表示 `IsAlbumViewMaximized = True`）**:
   - 左カラム: 7px メタリックベゼル付きアルバムアート、`PlaybackListName` / `PlaybackListSubtitle`（`MarqueeTextBlock`）、音質バッジ・詳細、Player Pod（曲名 `MarqueeTextBlock`、キュー／プレイリスト追加／お気に入り星ボタン、シャッフル・前・`48×48px` 円形再生/一時停止・次・リピート、`NowPlayingSeekSlider`、経過／総時間）。
