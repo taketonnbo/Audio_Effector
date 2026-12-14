@@ -95,6 +95,39 @@ public sealed class AudioServicePlaylistTests
     }
 
     /// <summary>
+    /// キュー残り1曲を RemoveTrack で削除した際、現在再生中楽曲を維持したままキューが空になり、
+    /// PlaybackStopped や TrackChanged が発火しないことを検証します。
+    /// </summary>
+    [Fact]
+    public void RemoveTrack_キュー残り1曲を削除時_現在再生中楽曲を維持したままキューが空になる()
+    {
+        // Arrange
+        using var sut = new AudioService();
+        var tracks = CreateSampleTracks(2);
+        sut.SetPlaylist(tracks, tracks[0]); // Song 1 再生中、AlbumQueue: [Song 2]
+
+        List<Track>? receivedPlaylist = null;
+        bool playbackStoppedCalled = false;
+        bool trackChangedCalled = false;
+        sut.PlaylistChanged += p => receivedPlaylist = p;
+        sut.PlaybackStopped += () => playbackStoppedCalled = true;
+        sut.TrackChanged += _ => trackChangedCalled = true;
+
+        // Act
+        sut.RemoveTrack(tracks[1]);
+
+        // Assert
+        Assert.Equal("Song 1", sut.CurrentTrack?.Title);
+        Assert.Empty(sut.UserQueue);
+        Assert.Empty(sut.AlbumQueue);
+        Assert.Equal(0, sut.RemainingAlbumQueueCount);
+        Assert.NotNull(receivedPlaylist);
+        Assert.Empty(receivedPlaylist);
+        Assert.False(playbackStoppedCalled);
+        Assert.False(trackChangedCalled);
+    }
+
+    /// <summary>
     /// シャッフルON時にstartTrackを指定してSetPlaylistを呼んだ際、startTrackが即時再生され、キューには残り曲がシャッフルされて入ることを検証します。
     /// （新仕様: 現在再生中曲はキューに含まれない）
     /// </summary>

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using AudioEffector.Application.ApplicationServices;
 using AudioEffector.Domain.Entities;
 using AudioEffector.Infrastructure.Audio;
 using Xunit;
@@ -205,6 +206,95 @@ public sealed class AudioServiceSectionQueueTests
         Assert.Equal(2, receivedPlaylist.Count);
         Assert.Equal("A2", receivedPlaylist[0].Title);
         Assert.Equal("A3", receivedPlaylist[1].Title);
+    }
+
+    /// <summary>
+    /// ClearQueue を呼び出した際、現在再生中楽曲および再生状態を維持したまま予約キューとアルバム残り曲キューが全消去され、
+    /// PlaybackStopped や TrackChanged が発火しないことを検証します。
+    /// </summary>
+    [Fact]
+    public void ClearQueue_実行時_現在再生中楽曲を維持したまま予約キューとアルバムキューが全クリアされる()
+    {
+        // Arrange
+        using var sut = new AudioService();
+        var albumTracks = CreateSampleTracks("A", 3);
+        sut.SetPlaylist(albumTracks, albumTracks[0]); // A1再生、AlbumQueue: [A2, A3]
+
+        var userTracks = CreateSampleTracks("U", 2);
+        sut.EnqueueTracks(userTracks, playNext: true); // UserQueue: [U1, U2]
+
+        List<Track>? receivedPlaylist = null;
+        int playlistChangedCount = 0;
+        bool playbackStoppedCalled = false;
+        bool trackChangedCalled = false;
+        sut.PlaylistChanged += p =>
+        {
+            receivedPlaylist = p;
+            playlistChangedCount++;
+        };
+        sut.PlaybackStopped += () => playbackStoppedCalled = true;
+        sut.TrackChanged += _ => trackChangedCalled = true;
+
+        // Act
+        sut.ClearQueue();
+
+        // Assert
+        Assert.Equal("A1", sut.CurrentTrack?.Title);
+        Assert.Empty(sut.UserQueue);
+        Assert.Empty(sut.AlbumQueue);
+        Assert.Equal(0, sut.RemainingAlbumQueueCount);
+        Assert.Equal(1, playlistChangedCount);
+        Assert.NotNull(receivedPlaylist);
+        Assert.Empty(receivedPlaylist);
+        Assert.False(playbackStoppedCalled);
+        Assert.False(trackChangedCalled);
+    }
+
+    /// <summary>
+    /// スライディングウィンドウを超える未補充アルバム残り曲が存在する状態で ClearQueue を実行した際、
+    /// 現在再生中楽曲を維持したままバックログを含めて全クリアされることを検証します。
+    /// </summary>
+    [Fact]
+    public void ClearQueue_未補充アルバム残り曲が存在する場合_現在再生中楽曲を維持しバックログを含め全クリアされる()
+    {
+        // Arrange
+        using var sut = new AudioService();
+        var albumTracks = CreateSampleTracks("A", IAudioService.AlbumQueueWindowSize + 15);
+        sut.SetPlaylist(albumTracks, albumTracks[0]);
+
+        Assert.True(sut.RemainingAlbumQueueCount > IAudioService.AlbumQueueWindowSize);
+
+        // Act
+        sut.ClearQueue();
+
+        // Assert
+        Assert.Equal("A1", sut.CurrentTrack?.Title);
+        Assert.Empty(sut.UserQueue);
+        Assert.Empty(sut.AlbumQueue);
+        Assert.Equal(0, sut.RemainingAlbumQueueCount);
+    }
+
+    /// <summary>
+    /// すでにキューが空の状態で ClearQueue を実行した際、不要な PlaylistChanged を発火せず現在再生中楽曲を維持することを検証します。
+    /// </summary>
+    [Fact]
+    public void ClearQueue_既にキューが空の場合_PlaylistChangedを発火せず現在再生中楽曲を維持する()
+    {
+        // Arrange
+        using var sut = new AudioService();
+        var albumTracks = CreateSampleTracks("A", 2);
+        sut.SetPlaylist(albumTracks, albumTracks[0]);
+        sut.ClearQueue();
+
+        int playlistChangedCount = 0;
+        sut.PlaylistChanged += _ => playlistChangedCount++;
+
+        // Act
+        sut.ClearQueue();
+
+        // Assert
+        Assert.Equal("A1", sut.CurrentTrack?.Title);
+        Assert.Equal(0, playlistChangedCount);
     }
 
     /// <summary>
