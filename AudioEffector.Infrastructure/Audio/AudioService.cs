@@ -157,6 +157,40 @@ public class AudioService : IAudioService
     }
 
     /// <summary>
+    /// 現在再生中の楽曲および再生状態を維持したまま、予約キューおよびアルバム残り曲キューをすべてクリアします
+    /// </summary>
+    public void ClearQueue()
+    {
+        List<Track>? changedPlaylist = null;
+        lock (_lock)
+        {
+            bool hadItems = _userQueue.Count > 0
+                || _albumQueue.Count > 0
+                || PendingAlbumRemainingCountLocked > 0
+                || _originalAlbumTracks.Count > 0
+                || _playlist.Count > 0
+                || _isProbabilisticAlbumQueue;
+
+            if (hadItems)
+            {
+                _userQueue.Clear();
+                _albumQueue.Clear();
+                ClearPendingAlbumTracksLocked();
+                _originalAlbumTracks.Clear();
+                _playlist.Clear();
+                _isProbabilisticAlbumQueue = false;
+                UpdateFinalTrackMarkerLocked();
+                changedPlaylist = new List<Track>(_playlist);
+            }
+        }
+
+        if (changedPlaylist != null)
+        {
+            PlaylistChanged?.Invoke(changedPlaylist);
+        }
+    }
+
+    /// <summary>
     /// 予約キューのみを全クリアします
     /// </summary>
     public void ClearUserQueue()

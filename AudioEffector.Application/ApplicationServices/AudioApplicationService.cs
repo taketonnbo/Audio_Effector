@@ -795,34 +795,27 @@ public class AudioApplicationService
     }
 
     /// <summary>
-    /// 再生を停止し、再生キュー全体をクリアします（UC-PLY-27）
+    /// 現在再生中の楽曲および再生状態を維持したまま、再生キュー全体をクリアします（UC-PLY-27）
     /// </summary>
     /// <param name="cancellationToken">キャンセレーショントークン</param>
     /// <returns>処理結果</returns>
-    public async Task<Result> ClearQueueAsync(CancellationToken cancellationToken = default)
+    public Task<Result> ClearQueueAsync(CancellationToken cancellationToken = default)
     {
+        cancellationToken.ThrowIfCancellationRequested();
+
         if (_audioService != null)
         {
-            _audioService.Stop(false);
-            _audioService.SetPlaylist(new List<Track>());
-            await PublishEventAsync(new PlaybackStateChangedEvent(PlaybackState.Stopped), cancellationToken);
-            return Result.Success();
+            _audioService.ClearQueue();
+            return Task.FromResult(Result.Success());
         }
 
         lock (_lock)
         {
             _playbackQueue.Clear();
             _currentIndex = -1;
-            _currentTrack = null;
         }
 
-        if (_audioEngine != null)
-        {
-            await _audioEngine.StopAsync(cancellationToken);
-        }
-
-        await PublishEventAsync(new PlaybackStateChangedEvent(PlaybackState.Stopped), cancellationToken);
-        return Result.Success();
+        return Task.FromResult(Result.Success());
     }
 
     /// <summary>

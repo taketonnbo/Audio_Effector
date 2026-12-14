@@ -292,10 +292,10 @@ public sealed class PlayerControlViewModelTests
     }
 
     /// <summary>
-    /// ClearQueue呼び出し時、確認ダイアログ承諾後にキューの全曲が削除されAudioServiceに空リストが渡されることを検証します。
+    /// ClearQueue呼び出し時、確認ダイアログ承諾後にキューの全曲が削除されAudioServiceのClearQueueが呼ばれることを検証します。
     /// </summary>
     [Fact]
-    public void ClearQueue_キューに曲が存在する場合_全曲削除されAudioServiceに空リストが設定される()
+    public void ClearQueue_キューに曲が存在する場合_全曲削除されAudioServiceのClearQueueが呼ばれる()
     {
         // Arrange
         var dialogService = new FakeDialogService { ConfirmationResult = true };
@@ -320,7 +320,8 @@ public sealed class PlayerControlViewModelTests
         Assert.Equal(DialogButtons.YesNo, call.Buttons);
         Assert.True(call.IsDestructive);
         Assert.Empty(sut.PlayQueue);
-        _audioServiceMock.Verify(a => a.SetPlaylist(It.Is<List<Track>>(l => l.Count == 0), It.IsAny<Track?>()), Times.Once);
+        _audioServiceMock.Verify(a => a.ClearQueue(), Times.Once);
+        _audioServiceMock.Verify(a => a.Stop(It.IsAny<bool>()), Times.Never);
     }
 
     /// <summary>
@@ -397,10 +398,10 @@ public sealed class PlayerControlViewModelTests
     }
 
     /// <summary>
-    /// ClearQueue実行時、AudioServiceのStopが呼ばれ、CurrentTrackおよび再生中表示がクリアされることを検証します。
+    /// ClearQueue実行時、再生を停止せず現在再生中トラック・再生位置を維持したままキューのみがクリアされることを検証します。
     /// </summary>
     [Fact]
-    public void ClearQueue_実行時_再生が停止され再生中情報がクリアされる()
+    public void ClearQueue_実行時_再生状態と現在再生中楽曲を維持したままキューのみがクリアされる()
     {
         // Arrange
         using var sut = new PlayerControlViewModel(
@@ -409,38 +410,50 @@ public sealed class PlayerControlViewModelTests
             _eventBus,
             _settingsServiceMock.Object);
 
-        var track = new Track
+        var playingTrack = new Track
         {
             FilePath = @"C:\Music\song1.mp3",
             Title = "Song 1",
             Duration = TimeSpan.FromMinutes(4)
         };
-        sut.SetPlaybackList(new[] { track }, "Test Album", "Test Artist");
-        sut.CurrentTrack = track;
+        var queuedTrack = new Track
+        {
+            FilePath = @"C:\Music\song2.mp3",
+            Title = "Song 2",
+            Duration = TimeSpan.FromMinutes(3)
+        };
+        sut.SetPlaybackList(new[] { playingTrack, queuedTrack }, "Test Album", "Test Artist");
+        sut.PlayQueue = new ObservableCollection<Track> { queuedTrack };
+        sut.CurrentTrack = playingTrack;
+        sut.TotalTimeDisplay = "04:00";
+        sut.CurrentTimeDisplay = "02:00";
         sut.Progress = 50.0;
+        _audioServiceMock.Invocations.Clear();
 
         // Act
         sut.ClearQueue();
 
         // Assert
         Assert.Empty(sut.PlayQueue);
+        Assert.Empty(sut.UserQueue);
+        Assert.Empty(sut.AlbumQueue);
         Assert.Empty(sut.PlaybackListTracks);
         Assert.Equal("No Album Selected", sut.PlaybackListName);
         Assert.Equal(string.Empty, sut.PlaybackListSubtitle);
-        Assert.Null(sut.CurrentTrack);
-        Assert.Equal("00:00", sut.TotalTimeDisplay);
-        Assert.Equal("00:00", sut.CurrentTimeDisplay);
-        Assert.Equal(0.0, sut.Progress);
-        Assert.Null(sut.NowPlayingImage);
-        _audioServiceMock.Verify(a => a.Stop(false), Times.Once);
-        _audioServiceMock.Verify(a => a.SetPlaylist(It.Is<List<Track>>(l => l.Count == 0), null), Times.Once);
+        Assert.Same(playingTrack, sut.CurrentTrack);
+        Assert.Equal("04:00", sut.TotalTimeDisplay);
+        Assert.Equal("02:00", sut.CurrentTimeDisplay);
+        Assert.Equal(50.0, sut.Progress);
+        _audioServiceMock.Verify(a => a.ClearQueue(), Times.Once);
+        _audioServiceMock.Verify(a => a.Stop(It.IsAny<bool>()), Times.Never);
+        _audioServiceMock.Verify(a => a.SetPlaylist(It.IsAny<List<Track>>(), It.IsAny<Track?>()), Times.Never);
     }
 
     /// <summary>
-    /// RemoveFromQueueで最後の1曲を削除した際、ClearQueueが実行され再生停止・情報クリアが行われることを検証します。
+    /// RemoveFromQueueでキュー内最後の1曲を削除した際、現在再生中楽曲を停止・初期化せずキューから削除されることを検証します。
     /// </summary>
     [Fact]
-    public void RemoveFromQueue_最後の1曲を削除時_ClearQueueが実行され再生中情報がクリアされる()
+    public void RemoveFromQueue_最後の1曲を削除時_現在再生中楽曲を維持したままキューから削除される()
     {
         // Arrange
         using var sut = new PlayerControlViewModel(
@@ -449,27 +462,35 @@ public sealed class PlayerControlViewModelTests
             _eventBus,
             _settingsServiceMock.Object);
 
-        var track = new Track
+        var playingTrack = new Track
         {
             FilePath = @"C:\Music\song1.mp3",
             Title = "Song 1",
             Duration = TimeSpan.FromMinutes(3)
         };
-        sut.SetPlaybackList(new[] { track }, "Test Album", "Test Artist");
-        _audioServiceMock.Raise(a => a.PlaylistChanged += null, new List<Track> { track });
-        sut.CurrentTrack = track;
+        var queuedTrack = new Track
+        {
+            FilePath = @"C:\Music\song2.mp3",
+            Title = "Song 2",
+            Duration = TimeSpan.FromMinutes(4)
+        };
+        sut.SetPlaybackList(new[] { playingTrack, queuedTrack }, "Test Album", "Test Artist");
+        _audioServiceMock.Raise(a => a.PlaylistChanged += null, new List<Track> { queuedTrack });
+        sut.CurrentTrack = playingTrack;
+        sut.TotalTimeDisplay = "03:00";
+        sut.CurrentTimeDisplay = "01:00";
 
         // Act
-        sut.RemoveFromQueue(track);
+        sut.RemoveFromQueue(queuedTrack);
 
         // Assert
         Assert.Empty(sut.PlayQueue);
-        Assert.Empty(sut.PlaybackListTracks);
-        Assert.Equal("No Album Selected", sut.PlaybackListName);
-        Assert.Null(sut.CurrentTrack);
-        Assert.Equal("00:00", sut.TotalTimeDisplay);
-        Assert.Equal("00:00", sut.CurrentTimeDisplay);
-        _audioServiceMock.Verify(a => a.Stop(false), Times.Once);
+        Assert.Same(playingTrack, sut.CurrentTrack);
+        Assert.Equal("03:00", sut.TotalTimeDisplay);
+        Assert.Equal("01:00", sut.CurrentTimeDisplay);
+        _audioServiceMock.Verify(a => a.RemoveTrack(queuedTrack), Times.Once);
+        _audioServiceMock.Verify(a => a.ClearQueue(), Times.Never);
+        _audioServiceMock.Verify(a => a.Stop(It.IsAny<bool>()), Times.Never);
     }
 
     /// <summary>
@@ -1656,10 +1677,10 @@ public sealed class PlayerControlViewModelTests
     }
 
     /// <summary>
-    /// PlayQueue が空でも CurrentTrack が存在する場合、ClearQueueCommand 実行時に確認ダイアログが表示され、承諾時のみクリアされることを検証します。
+    /// PlayQueue が空の状態で CurrentTrack が存在する場合（再生中）でも、ClearQueueCommand 実行時に確認ダイアログを表示せず無操作となることを検証します。
     /// </summary>
     [Fact]
-    public void ClearQueueCommand_キュー空でも再生中トラックが存在する場合_確認ダイアログを表示し承諾時のみクリアする()
+    public void ClearQueueCommand_キュー空かつ再生中トラックが存在する場合_確認ダイアログを表示せずスキップする()
     {
         // Arrange
         var dialogService = new FakeDialogService { ConfirmationResult = true };
@@ -1670,16 +1691,18 @@ public sealed class PlayerControlViewModelTests
             _settingsServiceMock.Object,
             dialogService: dialogService);
 
-        sut.CurrentTrack = new Track { FilePath = @"C:\Music\playing.mp3", Title = "Playing" };
+        var playingTrack = new Track { FilePath = @"C:\Music\playing.mp3", Title = "Playing" };
+        sut.CurrentTrack = playingTrack;
 
         // Act
         sut.ClearQueueCommand.Execute(null);
 
         // Assert
-        var call = Assert.Single(dialogService.Calls);
-        Assert.True(call.IsDestructive);
-        Assert.Null(sut.CurrentTrack);
-        _audioServiceMock.Verify(a => a.Stop(false), Times.Once);
+        Assert.Empty(dialogService.Calls);
+        Assert.Same(playingTrack, sut.CurrentTrack);
+        _audioServiceMock.Verify(a => a.ClearQueue(), Times.Never);
+        _audioServiceMock.Verify(a => a.Stop(It.IsAny<bool>()), Times.Never);
+        _audioServiceMock.Verify(a => a.SetPlaylist(It.IsAny<List<Track>>(), It.IsAny<Track?>()), Times.Never);
     }
 
     /// <summary>
