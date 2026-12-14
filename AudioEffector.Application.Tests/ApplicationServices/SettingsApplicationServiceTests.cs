@@ -805,6 +805,151 @@ public sealed class SettingsApplicationServiceTests
         Assert.Equal(McpLaunchMode.Normal, updated.McpDefaultLaunchMode);
     }
 
+    /// <summary>
+    /// 破損した settings.json（不正 JSON・0 バイト・非オブジェクト）が存在する状態で SaveSettingsAsync を実行した際、
+    /// 正常な JSON で上書き回復され、別インスタンスからの再読込でも保存値が復元されることを検証します。
+    /// </summary>
+    [Theory]
+    [InlineData("{ invalid json")]
+    [InlineData("")]
+    [InlineData("[]")]
+    public async Task SaveSettingsAsync_破損settingsJson存在時_正常JSONで回復保存され再読込で復元されること(string corruptContent)
+    {
+        // Arrange
+        string tempDir = CreateTempDir();
+        try
+        {
+            using var lockHelper = new CountingFileLockHelper();
+            var dataDirProvider = new StubDataDirectoryProvider(tempDir);
+            string settingsPath = Path.Combine(tempDir, "settings.json");
+            await File.WriteAllTextAsync(settingsPath, corruptContent);
+
+            using var sut = new SettingsApplicationService(Mock.Of<ISettingsRepository>(), dataDirProvider, lockHelper);
+            AppSettings expected = AppSettings.Default.WithPlayback(p => p.WithSampleRate(96000).WithVolume(0.7f));
+
+            // Act
+            await sut.SaveSettingsAsync(expected);
+
+            // Assert: 別インスタンスでディスクから再読込して復元を検証
+            using var verifierSut = new SettingsApplicationService(Mock.Of<ISettingsRepository>(), dataDirProvider, lockHelper);
+            AppSettings restored = await verifierSut.LoadSettingsAsync();
+            Assert.Equal(96000, restored.Playback.SampleRate);
+            Assert.Equal(0.7f, restored.Playback.Volume.Value, precision: 3);
+
+            string rawJson = await File.ReadAllTextAsync(settingsPath);
+            SettingsFileDocument parsed = SettingsFileDocument.Parse(rawJson);
+            Assert.Equal(96000, parsed.ToDomainSettings().Playback.SampleRate);
+        }
+        finally
+        {
+            CleanupDir(tempDir);
+        }
+    }
+
+    /// <summary>
+    /// 破損した settings.json が存在する状態で UpdateSettingsAsync を実行した際、
+    /// 既定値ベースで更新内容が正常な JSON へ回復保存され、再読込で復元されることを検証します。
+    /// </summary>
+    [Fact]
+    public async Task UpdateSettingsAsync_破損settingsJson存在時_既定値ベースで更新回復され再読込で復元されること()
+    {
+        // Arrange
+        string tempDir = CreateTempDir();
+        try
+        {
+            using var lockHelper = new CountingFileLockHelper();
+            var dataDirProvider = new StubDataDirectoryProvider(tempDir);
+            string settingsPath = Path.Combine(tempDir, "settings.json");
+            await File.WriteAllTextAsync(settingsPath, "{ broken json");
+
+            using var sut = new SettingsApplicationService(Mock.Of<ISettingsRepository>(), dataDirProvider, lockHelper);
+
+            // Act
+            await sut.UpdateSettingsAsync(s => s.WithPlayback(p => p.WithSampleRate(192000).WithAudioBufferSizeMs(200)));
+
+            // Assert
+            using var verifierSut = new SettingsApplicationService(Mock.Of<ISettingsRepository>(), dataDirProvider, lockHelper);
+            AppSettings restored = await verifierSut.LoadSettingsAsync();
+            Assert.Equal(192000, restored.Playback.SampleRate);
+            Assert.Equal(200, restored.Playback.AudioBufferSizeMs);
+        }
+        finally
+        {
+            CleanupDir(tempDir);
+        }
+    }
+
+    /// <summary>
+    /// 破損した settings.json が存在する状態で SaveSystemSettingsAsync を実行した際、
+    /// 正常な JSON で上書き回復され、再読込で保存値が復元されることを検証します。
+    /// </summary>
+    [Theory]
+    [InlineData("{ invalid json")]
+    [InlineData("")]
+    public async Task SaveSystemSettingsAsync_破損settingsJson存在時_正常JSONで回復保存され再読込で復元されること(string corruptContent)
+    {
+        // Arrange
+        string tempDir = CreateTempDir();
+        try
+        {
+            using var lockHelper = new CountingFileLockHelper();
+            var dataDirProvider = new StubDataDirectoryProvider(tempDir);
+            string settingsPath = Path.Combine(tempDir, "settings.json");
+            await File.WriteAllTextAsync(settingsPath, corruptContent);
+
+            using var sut = new SettingsApplicationService(Mock.Of<ISettingsRepository>(), dataDirProvider, lockHelper);
+            SystemAppSettings expected = SystemAppSettings.Default
+                .WithLogLevel("Debug")
+                .WithMcpDefaultLaunchMode(McpLaunchMode.Normal);
+
+            // Act
+            await sut.SaveSystemSettingsAsync(expected);
+
+            // Assert
+            using var verifierSut = new SettingsApplicationService(Mock.Of<ISettingsRepository>(), dataDirProvider, lockHelper);
+            SystemAppSettings restored = await verifierSut.LoadSystemSettingsAsync();
+            Assert.Equal("Debug", restored.LogLevel);
+            Assert.Equal(McpLaunchMode.Normal, restored.McpDefaultLaunchMode);
+        }
+        finally
+        {
+            CleanupDir(tempDir);
+        }
+    }
+
+    /// <summary>
+    /// 破損した settings.json が存在する状態で UpdateSystemSettingsAsync を実行した際、
+    /// 既定値ベースで更新内容が正常な JSON へ回復保存され、再読込で復元されることを検証します。
+    /// </summary>
+    [Fact]
+    public async Task UpdateSystemSettingsAsync_破損settingsJson存在時_既定値ベースで更新回復され再読込で復元されること()
+    {
+        // Arrange
+        string tempDir = CreateTempDir();
+        try
+        {
+            using var lockHelper = new CountingFileLockHelper();
+            var dataDirProvider = new StubDataDirectoryProvider(tempDir);
+            string settingsPath = Path.Combine(tempDir, "settings.json");
+            await File.WriteAllTextAsync(settingsPath, "{ broken json");
+
+            using var sut = new SettingsApplicationService(Mock.Of<ISettingsRepository>(), dataDirProvider, lockHelper);
+
+            // Act
+            await sut.UpdateSystemSettingsAsync(s => s.WithLogLevel("Warn").WithStartMinimized(true));
+
+            // Assert
+            using var verifierSut = new SettingsApplicationService(Mock.Of<ISettingsRepository>(), dataDirProvider, lockHelper);
+            SystemAppSettings restored = await verifierSut.LoadSystemSettingsAsync();
+            Assert.Equal("Warn", restored.LogLevel);
+            Assert.True(restored.StartMinimized);
+        }
+        finally
+        {
+            CleanupDir(tempDir);
+        }
+    }
+
     private static string CreateTempDir()
     {
         string dir = Path.Combine(Path.GetTempPath(), $"SettingsCacheTest_{Guid.NewGuid():N}");
