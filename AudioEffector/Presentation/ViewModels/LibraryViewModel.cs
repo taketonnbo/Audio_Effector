@@ -839,14 +839,14 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
         EnqueueAlbumCommand = new RelayCommand(EnqueueAlbum);
         DeleteAlbumCommand = new RelayCommand(DeleteAlbum);
 
-        PlayTrackCommand = new RelayCommand(PlayTrack);
-        PlayNextCommand = new RelayCommand(PlayNextTrack);
-        EnqueueTrackCommand = new RelayCommand(EnqueueTrack);
+        PlayTrackCommand = new RelayCommand(PlayTrack, CanPlayOrEnqueueTrack);
+        PlayNextCommand = new RelayCommand(PlayNextTrack, CanPlayOrEnqueueTrack);
+        EnqueueTrackCommand = new RelayCommand(EnqueueTrack, CanPlayOrEnqueueTrack);
         ToggleFavoriteCommand = new RelayCommand(ToggleFavorite);
         DeleteTrackCommand = new RelayCommand(DeleteTrack);
 
-        ShowTrackPropertiesCommand = new RelayCommand(ShowTrackProperties);
-        OpenFileLocationCommand = new RelayCommand(OpenFileLocation);
+        ShowTrackPropertiesCommand = new RelayCommand(ShowTrackProperties, CanShowTrackProperties);
+        OpenFileLocationCommand = new RelayCommand(OpenFileLocation, CanOpenFileLocation);
         ShowAlbumInfoCommand = new RelayCommand(param =>
         {
             var album = UnwrapAlbum(param);
@@ -2178,42 +2178,72 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
         }
     }
 
+    private static bool CanPlayOrEnqueueTrack(object? parameter)
+    {
+        var track = UnwrapTrack(parameter);
+        return track is { IsAvailable: true };
+    }
+
+    private bool CanShowTrackProperties(object? parameter)
+    {
+        return CanAccessTrackFile(UnwrapTrack(parameter));
+    }
+
+    private bool CanOpenFileLocation(object? parameter)
+    {
+        return CanAccessTrackFile(UnwrapTrack(parameter));
+    }
+
+    private bool CanAccessTrackFile(Track? track)
+    {
+        return track is { IsAvailable: true }
+            && !track.FilePath.IsEmpty
+            && _fileSystemService.FileExists(track.FilePath);
+    }
+
     /// <summary>
     /// トラックを再生します
     /// </summary>
     private void PlayTrack(object? parameter)
     {
         var track = UnwrapTrack(parameter);
-        if (track != null)
+        if (track is not { IsAvailable: true })
         {
-            // 所属アルバムを探してキューをセット
-            var album = Albums.FirstOrDefault(a => a.Tracks.Contains(track));
-            if (album != null)
-            {
-                var fullTracks = album.Tracks.ToList();
-                int trackIndex = fullTracks.IndexOf(track);
-                // #276: 途中曲から再生開始した際に選択曲より前の楽曲を再生キューに残さない
-                var queueTracks = trackIndex >= 0
-                    ? fullTracks.Skip(trackIndex).ToList()
-                    : fullTracks;
+            return;
+        }
 
-                // #299: 右側パネルにはアルバムの全収録曲を表示し、再生キューには選択曲以降のみを渡す
-                PlaybackRequested?.Invoke(fullTracks, track, album.Title, album.Artist);
-                _ = _audioApplicationService.PlayCollectionAsync(
-                    queueTracks,
-                    startTrack: track,
-                    sourceName: album.Title,
-                    startTrackIndex: 0);
-            }
-            else
+        // 所属アルバムを探してキューをセット
+        var album = Albums.FirstOrDefault(a => a.Tracks.Contains(track));
+        if (album != null)
+        {
+            var fullTracks = album.Tracks.Where(t => t.IsAvailable).ToList();
+            if (fullTracks.Count == 0)
             {
-                PlaybackRequested?.Invoke([track], track, track.Album, track.Artist);
-                _ = _audioApplicationService.PlayCollectionAsync(
-                    [track],
-                    startTrack: track,
-                    sourceName: track.Album,
-                    startTrackIndex: 0);
+                return;
             }
+
+            int trackIndex = fullTracks.IndexOf(track);
+            // #276: 途中曲から再生開始した際に選択曲より前の楽曲を再生キューに残さない
+            var queueTracks = trackIndex >= 0
+                ? fullTracks.Skip(trackIndex).ToList()
+                : fullTracks;
+
+            // #299: 右側パネルにはアルバムの全収録曲を表示し、再生キューには選択曲以降のみを渡す
+            PlaybackRequested?.Invoke(fullTracks, track, album.Title, album.Artist);
+            _ = _audioApplicationService.PlayCollectionAsync(
+                queueTracks,
+                startTrack: track,
+                sourceName: album.Title,
+                startTrackIndex: 0);
+        }
+        else
+        {
+            PlaybackRequested?.Invoke([track], track, track.Album, track.Artist);
+            _ = _audioApplicationService.PlayCollectionAsync(
+                [track],
+                startTrack: track,
+                sourceName: track.Album,
+                startTrackIndex: 0);
         }
     }
 
@@ -2223,7 +2253,7 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
     private void PlayNextTrack(object? parameter)
     {
         var track = UnwrapTrack(parameter);
-        if (track != null)
+        if (track is { IsAvailable: true })
         {
             EnqueueRequested?.Invoke([track], true);
             _toastService?.ShowInfo($"「{track.Title}」を次に再生に追加しました");
@@ -2236,7 +2266,7 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
     private void EnqueueTrack(object? parameter)
     {
         var track = UnwrapTrack(parameter);
-        if (track != null)
+        if (track is { IsAvailable: true })
         {
             EnqueueRequested?.Invoke([track], false);
             _toastService?.ShowInfo($"「{track.Title}」を再生キューに追加しました");
@@ -2521,12 +2551,58 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
     }
 
     /// <summary>
-    /// お気に入り一覧表示用のトラックリストをライブラリ内の <see cref="TrackId"/> 一致で解決して取得します
+    /// お気に入り一覧表示用のトラックリストを永続化済み全トラック（オフライン楽曲を含む）から <see cref="TrackId"/> 一致で解決して取得します（CN-LIB-INV-004）
     /// </summary>
-    /// <returns>お気に入り登録順に解決されたトラック一覧</returns>
+    /// <returns>お気に入り登録順に解決されたトラック一覧（利用可能曲およびオフライン曲を含む）</returns>
     public IReadOnlyList<Track> GetFavoriteTracks()
     {
-        return ApplyFavoritesToTracks(Tracks.ToList());
+        EnsureFavoritesLoaded();
+
+        List<FavoriteTrackEntry> snapshot;
+        lock (_favoritesLock)
+        {
+            snapshot = _favoriteEntries.ToList();
+        }
+
+        if (snapshot.Count == 0)
+        {
+            return Array.Empty<Track>();
+        }
+
+        var candidateTracks = Tracks.ToList();
+        var loadedTrackIds = new HashSet<TrackId>(candidateTracks.Count);
+        foreach (var track in candidateTracks)
+        {
+            loadedTrackIds.Add(track.Id);
+        }
+
+        bool hasUnresolvedEntries = snapshot.Any(entry => !loadedTrackIds.Contains(entry.TrackId));
+        if (hasUnresolvedEntries)
+        {
+            var persistedTracks = LoadPersistedTracksSafe();
+            foreach (var persistedTrack in persistedTracks)
+            {
+                if (persistedTrack != null && loadedTrackIds.Add(persistedTrack.Id))
+                {
+                    candidateTracks.Add(persistedTrack);
+                }
+            }
+        }
+
+        return LibraryTrackStateHelper.ApplyFavorites(snapshot, candidateTracks);
+    }
+
+    private IReadOnlyList<Track> LoadPersistedTracksSafe()
+    {
+        try
+        {
+            return _libraryService.GetPersistedTracksAsync().GetAwaiter().GetResult();
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Trace.TraceWarning(ex.Message);
+            return Array.Empty<Track>();
+        }
     }
 
     private IReadOnlyList<Track> ApplyFavoritesToTracks(IReadOnlyList<Track> tracks)
@@ -2637,21 +2713,26 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
         }
     }
 
+    /// <summary>
+    /// 単体テスト用に「ファイルの場所を開く」実プロセス起動処理を差し替えるフック（未指定時は explorer.exe を起動）
+    /// </summary>
+    internal Action<string>? FileLocationOpener { get; set; }
+
     private void ShowTrackProperties(object? parameter)
     {
         var track = UnwrapTrack(parameter);
-        if (track is null)
+        if (!CanAccessTrackFile(track))
         {
             return;
         }
 
         if (TrackPropertiesDialogPresenter != null)
         {
-            TrackPropertiesDialogPresenter(track, _toastService);
+            TrackPropertiesDialogPresenter(track!, _toastService);
             return;
         }
 
-        var dialog = CreateConfiguredTrackPropertiesDialog(track, _toastService, DialogService.ResolveOwnerWindow());
+        var dialog = CreateConfiguredTrackPropertiesDialog(track!, _toastService, DialogService.ResolveOwnerWindow());
         _ = dialog.ShowDialog();
     }
 
@@ -2692,10 +2773,18 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
     private void OpenFileLocation(object? parameter)
     {
         var track = UnwrapTrack(parameter);
-        if (track != null && _fileSystemService.FileExists(track.FilePath))
+        if (!CanAccessTrackFile(track))
         {
-            System.Diagnostics.Process.Start("explorer.exe", $"/select,\"{track.FilePath}\"");
+            return;
         }
+
+        if (FileLocationOpener != null)
+        {
+            FileLocationOpener(track!.FilePath);
+            return;
+        }
+
+        System.Diagnostics.Process.Start("explorer.exe", $"/select,\"{track!.FilePath}\"");
     }
 
     /// <summary>

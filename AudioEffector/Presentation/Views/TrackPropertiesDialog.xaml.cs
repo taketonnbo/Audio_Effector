@@ -121,7 +121,7 @@ public partial class TrackPropertiesDialog : Window
 
         // ファイル情報
         bool hasFilePath = !string.IsNullOrWhiteSpace(_filePath);
-        bool fileExists = hasFilePath && SafeCheckFileExists(_filePath);
+        bool fileExists = Track.IsAvailable && hasFilePath && SafeCheckFileExists(_filePath);
 
         long? resolvedFileSize = ResolveEffectiveFileSize(fileExists);
         FileSizeValueTextBlock.Text = FormatFileSize(resolvedFileSize);
@@ -176,10 +176,13 @@ public partial class TrackPropertiesDialog : Window
 
     private void UpdateOpenLocationButtonState(bool fileExists)
     {
-        OpenLocationButton.IsEnabled = fileExists;
-        OpenLocationButton.ToolTip = fileExists
+        bool canOpen = Track.IsAvailable && fileExists;
+        OpenLocationButton.IsEnabled = canOpen;
+        OpenLocationButton.ToolTip = canOpen
             ? "エクスプローラーでファイルの保存場所を開きます"
-            : "ファイルが見つからないため場所を開けません";
+            : !Track.IsAvailable
+                ? "オフライン楽曲のため場所を開けません"
+                : "ファイルが見つからないため場所を開けません";
     }
 
     private void CopyPathButton_Click(object sender, RoutedEventArgs e)
@@ -204,11 +207,14 @@ public partial class TrackPropertiesDialog : Window
 
     private void OpenLocationButton_Click(object sender, RoutedEventArgs e)
     {
-        if (string.IsNullOrWhiteSpace(_filePath) || !SafeCheckFileExists(_filePath))
+        if (!Track.IsAvailable || string.IsNullOrWhiteSpace(_filePath) || !SafeCheckFileExists(_filePath))
         {
             UpdateOpenLocationButtonState(fileExists: false);
-            ShowFeedback("指定されたファイルが見つかりません", isError: true);
-            _toastService?.ShowWarning("指定されたファイルが見つかりません");
+            string message = !Track.IsAvailable
+                ? "オフライン楽曲のためファイルの場所を開けません"
+                : "指定されたファイルが見つかりません";
+            ShowFeedback(message, isError: true);
+            _toastService?.ShowWarning(message);
             return;
         }
 
