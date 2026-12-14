@@ -38,7 +38,7 @@
 - **レイアウト構造（ルート `Grid`, `Margin="16"`, 4 行構成：`Auto / Auto / * / Auto`）**:
   - **Row 0（見出し：`Auto`）**: `HeaderTextBlock`（対象楽曲名／曲数案内、`14pt / SemiBold`, 省略表示・フルテキスト `ToolTip` 付き）。
   - **Row 1（検索ボックス：`Auto`）**: `SearchBoxBorderStyle` 内に `SearchTextBox`・プレースホルダー（`プレイリストを検索...`, 空文字時のみ表示）・クリアボタン `✕`（`26×26px`, 入力あり時のみ表示）を配置。
-  - **Row 2（プレイリスト一覧＋エンプティ状態：`*`）**: 外枠 `Border`（角丸 `4px`）内に `PlaylistsListBox`（各行：`36×36px` 角丸 `4px` の 2×2 ミニサムネイル〔0 曲時は `♪` フォールバック〕＋プレイリスト名 `13pt`＋曲数 `{N} 曲` `11pt`）と、0 件／検索該当なし時のエンプティ状態表示（`EmptyTitle` / `EmptySubtitle`）を重ね配置。
+  - **Row 2（プレイリスト一覧＋エンプティ状態：`*`）**: 外枠 `Border`（角丸 `4px`）内に `PlaylistsListBox`（各行：`36×36px` 角丸 `4px` の 2×2 ミニサムネイル〔0 曲時は `♪` フォールバック〕＋プレイリスト名 `13pt`〔最大 100 文字、`UserPlaylist.MaxNameLength` 統一〕＋曲数 `{N} 曲` `11pt`）と、0 件／検索該当なし時のエンプティ状態表示（`EmptyTitle` / `EmptySubtitle`）を重ね配置。
   - **Row 3（アクションボタン：`Auto`）**: 右寄せで `追加`（`92×32px`）・`キャンセル`（`92×32px`, `IsCancel="True"`, 間隔 `10px`）を配置。
 
 ## 4. 適用するデザインシステム要素
