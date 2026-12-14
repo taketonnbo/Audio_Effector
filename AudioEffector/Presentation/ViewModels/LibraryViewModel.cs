@@ -52,6 +52,7 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
     private readonly object _favoritesInitLock = new();
     private readonly object _headlessChunkSyncLock = new();
     private readonly List<FavoriteTrackEntry> _favoriteEntries = new();
+    private readonly Dictionary<TrackId, Track> _offlineFavoriteTracksCache = new();
     private readonly List<Track> _stagedChunkTracks = new();
     private readonly HashSet<string> _stagedChunkPaths = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, DateTime> _trackLastWriteTimes = new(StringComparer.OrdinalIgnoreCase);
@@ -64,6 +65,7 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
     private readonly BulkObservableCollection<AlbumItemViewModel> _filteredAlbums = new();
 
     private bool _favoritesLoaded;
+    private bool _offlineFavoriteTracksCacheLoaded;
     private Task? _favoritesLoadTask;
     private long _lastProgressReportTick;
     private double _latestScanProgress;
@@ -1066,6 +1068,7 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
                             TotalTrackCount: Tracks.Count,
                             TotalAlbumCount: Albums.Count);
                         LastSyncResult = syncResult;
+                        InvalidateOfflineFavoriteTracksCache();
                         LibrarySynced?.Invoke(syncResult);
                     });
                     return;
@@ -1238,6 +1241,7 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
                         TotalTrackCount: Tracks.Count,
                         TotalAlbumCount: Albums.Count);
                     LastSyncResult = syncResult;
+                    InvalidateOfflineFavoriteTracksCache();
                     LibrarySynced?.Invoke(syncResult);
                     NotifyLibrarySyncResult(syncResult);
                 });
@@ -2451,10 +2455,16 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
                     {
                         _favoriteEntries.Add(FavoriteTrackEntry.FromTrack(track));
                     }
+
+                    if (!track.IsAvailable)
+                    {
+                        _offlineFavoriteTracksCache[track.Id] = track;
+                    }
                 }
                 else
                 {
                     _favoriteEntries.RemoveAll(entry => entry.TrackId == track.Id);
+                    _offlineFavoriteTracksCache.Remove(track.Id);
                 }
 
                 SetFavoriteStateSafe(track.Id, newFavoriteState);
@@ -2509,6 +2519,8 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
             _favoriteEntries.Clear();
             _favoriteEntries.AddRange(loadedFavorites);
             _favoritesLoaded = true;
+            _offlineFavoriteTracksCache.Clear();
+            _offlineFavoriteTracksCacheLoaded = false;
         }
 
         RunOnUiThread(() =>
@@ -2576,15 +2588,56 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
             loadedTrackIds.Add(track.Id);
         }
 
-        bool hasUnresolvedEntries = snapshot.Any(entry => !loadedTrackIds.Contains(entry.TrackId));
-        if (hasUnresolvedEntries)
+        List<TrackId>? unresolvedIds = null;
+        foreach (var entry in snapshot)
         {
-            var persistedTracks = LoadPersistedTracksSafe();
-            foreach (var persistedTrack in persistedTracks)
+            if (!loadedTrackIds.Contains(entry.TrackId))
             {
-                if (persistedTrack != null && loadedTrackIds.Add(persistedTrack.Id))
+                unresolvedIds ??= new List<TrackId>();
+                unresolvedIds.Add(entry.TrackId);
+            }
+        }
+
+        if (unresolvedIds is { Count: > 0 })
+        {
+            bool needsReload;
+            lock (_favoritesLock)
+            {
+                needsReload = !_offlineFavoriteTracksCacheLoaded;
+            }
+
+            if (needsReload && TryLoadPersistedTracksSafe(out var persistedTracks))
+            {
+                var favoriteIdSet = new HashSet<TrackId>(snapshot.Count);
+                foreach (var entry in snapshot)
                 {
-                    candidateTracks.Add(persistedTrack);
+                    favoriteIdSet.Add(entry.TrackId);
+                }
+
+                lock (_favoritesLock)
+                {
+                    _offlineFavoriteTracksCache.Clear();
+                    foreach (var persistedTrack in persistedTracks)
+                    {
+                        if (persistedTrack != null && favoriteIdSet.Contains(persistedTrack.Id))
+                        {
+                            _offlineFavoriteTracksCache[persistedTrack.Id] = persistedTrack;
+                        }
+                    }
+
+                    _offlineFavoriteTracksCacheLoaded = true;
+                }
+            }
+
+            lock (_favoritesLock)
+            {
+                foreach (var trackId in unresolvedIds)
+                {
+                    if (_offlineFavoriteTracksCache.TryGetValue(trackId, out var cachedTrack) &&
+                        loadedTrackIds.Add(cachedTrack.Id))
+                    {
+                        candidateTracks.Add(cachedTrack);
+                    }
                 }
             }
         }
@@ -2592,16 +2645,27 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
         return LibraryTrackStateHelper.ApplyFavorites(snapshot, candidateTracks);
     }
 
-    private IReadOnlyList<Track> LoadPersistedTracksSafe()
+    private void InvalidateOfflineFavoriteTracksCache()
+    {
+        lock (_favoritesLock)
+        {
+            _offlineFavoriteTracksCache.Clear();
+            _offlineFavoriteTracksCacheLoaded = false;
+        }
+    }
+
+    private bool TryLoadPersistedTracksSafe(out IReadOnlyList<Track> persistedTracks)
     {
         try
         {
-            return _libraryService.GetPersistedTracksAsync().GetAwaiter().GetResult();
+            persistedTracks = _libraryService.GetPersistedTracksAsync().GetAwaiter().GetResult();
+            return true;
         }
         catch (Exception ex)
         {
             System.Diagnostics.Trace.TraceWarning(ex.Message);
-            return Array.Empty<Track>();
+            persistedTracks = Array.Empty<Track>();
+            return false;
         }
     }
 
@@ -2628,6 +2692,7 @@ public sealed class LibraryViewModel : ViewModelBase, IDisposable
             {
                 if (_favoriteEntries.RemoveAll(entry => entry.TrackId == track.Id) > 0)
                 {
+                    _offlineFavoriteTracksCache.Remove(track.Id);
                     SetFavoriteStateSafe(track.Id, false);
                 }
             }
