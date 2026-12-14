@@ -393,7 +393,7 @@
                             </Style>
                         </ColumnDefinition.Style>
                     </ColumnDefinition>
-                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition x:Name="MainContentSeparatorColumn" Width="Auto"/>
                     <ColumnDefinition>
                         <ColumnDefinition.Style>
                             <Style TargetType="ColumnDefinition">
@@ -526,33 +526,64 @@
 
         <!-- Separator (Vertical) and Toggle Overlay -->
         <Grid Grid.Column="1" Panel.ZIndex="10">
-            <Border Width="1" HorizontalAlignment="Center" VerticalAlignment="Stretch" Background="{DynamicResource ControlBackgroundBrush}">
+            <Border x:Name="MainContentSeparatorBorder"
+                    Width="1"
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Stretch"
+                    Background="{DynamicResource ControlBackgroundBrush}">
                 <Border.Style>
                     <Style TargetType="Border">
-                        <Setter Property="Visibility" Value="Visible"/>
+                        <Setter Property="Visibility" Value="Collapsed"/>
                         <Style.Triggers>
-                            <DataTrigger Binding="{Binding IsRightPanelOpen}" Value="False">
-                                <Setter Property="Visibility" Value="Collapsed"/>
+                            <DataTrigger Binding="{Binding IsRightPanelOpen}" Value="True">
+                                <Setter Property="Visibility" Value="Visible"/>
                             </DataTrigger>
                         </Style.Triggers>
                     </Style>
                 </Border.Style>
             </Border>
-            
-            <ToggleButton IsChecked="{Binding IsRightPanelOpen}" HorizontalAlignment="Center" VerticalAlignment="Center" Width="16" Height="48" Background="{DynamicResource ControlBackgroundBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1,1,1,1" ToolTip="Toggle Right Panel">
+
+            <ToggleButton x:Name="RightPanelToggleButton"
+                          IsChecked="{Binding IsRightPanelOpen, Mode=TwoWay}"
+                          Panel.ZIndex="10"
+                          VerticalAlignment="Center"
+                          Width="16"
+                          Height="48"
+                          Background="{DynamicResource ControlBackgroundBrush}"
+                          BorderBrush="{DynamicResource BorderBrush}"
+                          ToolTip="Toggle Right Panel">
                 <ToggleButton.Style>
                     <Style TargetType="ToggleButton">
+                        <Setter Property="HorizontalAlignment" Value="Right"/>
+                        <Setter Property="Margin" Value="-16,0,0,0"/>
+                        <Setter Property="BorderThickness" Value="1,1,0,1"/>
                         <Setter Property="Template">
                             <Setter.Value>
                                 <ControlTemplate TargetType="ToggleButton">
-                                    <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="8" SnapsToDevicePixels="True">
+                                    <Border x:Name="HandleBorder"
+                                            Background="{TemplateBinding Background}"
+                                            BorderBrush="{TemplateBinding BorderBrush}"
+                                            BorderThickness="{TemplateBinding BorderThickness}"
+                                            CornerRadius="8,0,0,8"
+                                            SnapsToDevicePixels="True">
                                         <Grid>
-                                            <Border x:Name="StateOverlay" Background="Transparent" CornerRadius="7" IsHitTestVisible="False"/>
-                                            <Path x:Name="IconPath" Data="M10,6l-4,4l4,4" Stroke="{DynamicResource NeonCyanBrush}" StrokeThickness="2" Stretch="None" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                            <Border x:Name="StateOverlay"
+                                                    Background="Transparent"
+                                                    CornerRadius="7,0,0,7"
+                                                    IsHitTestVisible="False"/>
+                                            <Path x:Name="IconPath"
+                                                  Data="M10,6l-4,4l4,4"
+                                                  Stroke="{DynamicResource NeonCyanBrush}"
+                                                  StrokeThickness="2"
+                                                  Stretch="None"
+                                                  HorizontalAlignment="Center"
+                                                  VerticalAlignment="Center"/>
                                         </Grid>
                                     </Border>
                                     <ControlTemplate.Triggers>
                                         <Trigger Property="IsChecked" Value="True">
+                                            <Setter TargetName="HandleBorder" Property="CornerRadius" Value="8"/>
+                                            <Setter TargetName="StateOverlay" Property="CornerRadius" Value="7"/>
                                             <Setter TargetName="IconPath" Property="Data" Value="M6,6l4,4l-4,4"/>
                                         </Trigger>
                                         <Trigger Property="IsMouseOver" Value="True">
@@ -565,6 +596,13 @@
                                 </ControlTemplate>
                             </Setter.Value>
                         </Setter>
+                        <Style.Triggers>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter Property="HorizontalAlignment" Value="Center"/>
+                                <Setter Property="Margin" Value="-8,0,-8,0"/>
+                                <Setter Property="BorderThickness" Value="1"/>
+                            </Trigger>
+                        </Style.Triggers>
                     </Style>
                 </ToggleButton.Style>
             </ToggleButton>
