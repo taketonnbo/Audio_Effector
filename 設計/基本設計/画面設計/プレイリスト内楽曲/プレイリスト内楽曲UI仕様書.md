@@ -52,7 +52,7 @@
 
 - **コンパクト Hero ヘッダー**:
   - `84×84px` 角丸 `6px` 2×2 カバーアート（フォールバック `♪`）、プレイリスト名、曲数・総時間サマリー（`SelectedPlaylistSummaryText`）。
-  - アクション 4 ボタン：`▶ すべて再生`（`PrimaryButtonStyle`）、`シャッフル`・`名前変更`（`SecondaryButtonStyle`）、`削除`（`DestructiveButtonStyle`）。一括再生・シャッフル再生はオフライン状態の楽曲を除外して利用可能楽曲のみを対象とする。
+  - アクション 4 ボタン：`▶ すべて再生`（`PrimaryButtonStyle`）、`シャッフル`・`名前変更`（`SecondaryButtonStyle`、`InputBox` による最大 100 文字〔`UserPlaylist.MaxNameLength` 統一〕・重複バリデーション付き）、`削除`（`DestructiveButtonStyle`）。一括再生・シャッフル再生はオフライン状態の楽曲を除外して利用可能楽曲のみを対象とする。
   - 楽曲内検索ボックス（クリア `✕` ボタン付き）。
 - **楽曲リスト行（`PlaylistTracksListBox`）**:
   - 左端 `3px` 選択／再生中アクセントバー、ドラッグハンドル `≡`（並び替え可能時 `Cursor="SizeNS"`, `Opacity="0.85"`／検索フィルタ中等 `CanReorderTracks == false` 時は `Cursor="Arrow"`, `Opacity="0.3"`）、機器転送選択 `CheckBox`（`IsSelectionMode == true` 時のみ表示・転送中無効）、`24×24px` サムネイル＋再生中暗幕 `▶`、連番、お気に入り星トグル（`☆`/`★`）、曲名（再生中 `NeonCyanBrush`）、アーティスト、アルバム、時間、形式バッジ（`FormatBadgeBorderStyle`）、プレイリスト除外 `✕` ボタン（`DangerBrush`）。

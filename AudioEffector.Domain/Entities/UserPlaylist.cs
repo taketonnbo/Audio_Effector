@@ -9,6 +9,11 @@ namespace AudioEffector.Domain.Entities;
 /// </summary>
 public class UserPlaylist : Entity<PlaylistId>
 {
+    /// <summary>
+    /// プレイリスト名の最大文字数
+    /// </summary>
+    public const int MaxNameLength = 100;
+
     private readonly List<TrackId> _trackIds;
 
     /// <summary>
@@ -59,7 +64,15 @@ public class UserPlaylist : Entity<PlaylistId>
         DateTime? updatedAt = null)
         : base(id)
     {
-        Name = string.IsNullOrWhiteSpace(name) ? "New Playlist" : name.Trim();
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            Name = "New Playlist";
+        }
+        else
+        {
+            Name = ValidateAndNormalizeName(name, nameof(name));
+        }
+
         _trackIds = trackIds != null ? new List<TrackId>(trackIds) : [];
         CreatedAt = createdAt ?? DateTime.UtcNow;
         UpdatedAt = updatedAt ?? DateTime.UtcNow;
@@ -71,12 +84,7 @@ public class UserPlaylist : Entity<PlaylistId>
     /// <param name="newName">新しいプレイリスト名</param>
     public void Rename(string newName)
     {
-        if (string.IsNullOrWhiteSpace(newName))
-        {
-            throw new ArgumentException("プレイリスト名を空にすることはできません", nameof(newName));
-        }
-
-        Name = newName.Trim();
+        Name = ValidateAndNormalizeName(newName, nameof(newName));
         UpdatedAt = DateTime.UtcNow;
     }
 
@@ -96,13 +104,24 @@ public class UserPlaylist : Entity<PlaylistId>
     /// <param name="updatedAt">復元する最終更新日時</param>
     public void RestoreMetadata(string name, DateTime updatedAt)
     {
+        Name = ValidateAndNormalizeName(name, nameof(name));
+        UpdatedAt = updatedAt;
+    }
+
+    private static string ValidateAndNormalizeName(string name, string paramName)
+    {
         if (string.IsNullOrWhiteSpace(name))
         {
-            throw new ArgumentException("プレイリスト名を空にすることはできません", nameof(name));
+            throw new ArgumentException("プレイリスト名を空にすることはできません", paramName);
         }
 
-        Name = name.Trim();
-        UpdatedAt = updatedAt;
+        string trimmed = name.Trim();
+        if (trimmed.Length > MaxNameLength)
+        {
+            throw new ArgumentException($"プレイリスト名は {MaxNameLength} 文字以内で指定してください", paramName);
+        }
+
+        return trimmed;
     }
 
     /// <summary>
