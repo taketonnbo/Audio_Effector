@@ -2648,7 +2648,14 @@ public sealed class LibraryViewModelTests : IDisposable
     {
         // Arrange
         using var toastService = new FakeToastService();
-        using var sut = new LibraryViewModel(_libraryAppService, _audioServiceMock.Object, _settingsServiceMock.Object, toastService: toastService);
+        var fileSystemMock = new Mock<IFileSystemService>();
+        fileSystemMock.Setup(fs => fs.FileExists(@"C:\Music\target.flac")).Returns(true);
+        using var sut = new LibraryViewModel(
+            _libraryAppService,
+            _audioServiceMock.Object,
+            _settingsServiceMock.Object,
+            toastService: toastService,
+            fileSystemService: fileSystemMock.Object);
         var track = new Track { Title = "Track Z", FilePath = @"C:\Music\z.flac" };
         var album = new Album("Album Z", "Artist Z");
         album.AddTrack(track);
@@ -2720,7 +2727,14 @@ public sealed class LibraryViewModelTests : IDisposable
     {
         // Arrange
         using var toastService = new FakeToastService();
-        using var sut = new LibraryViewModel(_libraryAppService, _audioServiceMock.Object, _settingsServiceMock.Object, toastService: toastService);
+        var fileSystemMock = new Mock<IFileSystemService>();
+        fileSystemMock.Setup(fs => fs.FileExists(@"C:\Music\target.flac")).Returns(true);
+        using var sut = new LibraryViewModel(
+            _libraryAppService,
+            _audioServiceMock.Object,
+            _settingsServiceMock.Object,
+            toastService: toastService,
+            fileSystemService: fileSystemMock.Object);
         Track? presentedTrack = null;
         IToastService? presentedToast = null;
         int callCount = 0;
@@ -3748,5 +3762,257 @@ public sealed class LibraryViewModelTests : IDisposable
         Assert.All(sut.Tracks, t => Assert.StartsWith(folderA, t.FilePath.Value, StringComparison.OrdinalIgnoreCase));
         Assert.Equal("Album A", Assert.Single(sut.Albums).Title);
         Assert.False(sut.IsLoading);
+    }
+
+    /// <summary>
+    /// GetFavoriteTracks が永続化済みオフライン楽曲を含めて返却する一方、通常ライブラリ一覧（Tracks）にはオフライン楽曲を混入させず、
+    /// オフライン楽曲のお気に入り解除が可能であることを検証します（CN-LIB-INV-004 / CN-LIB-INV-003）。
+    /// </summary>
+    [Fact]
+    public void GetFavoriteTracks_オフラインお気に入り楽曲あり_Tracksへ混入せずお気に入り一覧へ含まれ解除可能であること()
+    {
+        // Arrange
+        var availableTrack = new Track(
+            id: TrackId.New(),
+            filePath: AudioPath.Create(@"C:\Music\online.flac"),
+            title: "Online Favorite",
+            artist: "Artist 1",
+            album: "Album 1",
+            duration: TimeSpan.FromSeconds(180),
+            isAvailable: true);
+        var offlineTrack = new Track(
+            id: TrackId.New(),
+            filePath: AudioPath.Create(@"D:\Removed\offline.flac"),
+            title: "Offline Favorite",
+            artist: "Artist 2",
+            album: "Album 2",
+            duration: TimeSpan.FromSeconds(200),
+            isAvailable: false);
+
+        var storedFavorites = new List<FavoriteTrackEntry>
+        {
+            new(availableTrack.Id, DateTime.UtcNow.AddMinutes(-2)),
+            new(offlineTrack.Id, DateTime.UtcNow.AddMinutes(-1)),
+        };
+
+        var trackRepoMock = new Mock<ITrackRepository>();
+        trackRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync([availableTrack, offlineTrack]);
+        trackRepoMock.Setup(r => r.GetAvailableAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync([availableTrack]);
+
+        var favRepoMock = new Mock<IFavoriteRepository>();
+        favRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() => storedFavorites.ToList());
+        favRepoMock.Setup(r => r.ContainsAsync(It.IsAny<TrackId>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((TrackId id, CancellationToken _) => storedFavorites.Any(e => e.TrackId == id));
+        favRepoMock.Setup(r => r.RemoveAsync(It.IsAny<TrackId>(), It.IsAny<CancellationToken>()))
+            .Callback<TrackId, CancellationToken>((id, _) => storedFavorites.RemoveAll(e => e.TrackId == id))
+            .Returns(Task.CompletedTask);
+
+        var libraryService = new LibraryApplicationService(
+            trackRepoMock.Object,
+            favRepoMock.Object,
+            new Mock<IMetadataExtractor>().Object,
+            new InMemoryEventBus());
+
+        using var sut = new LibraryViewModel(libraryService, _audioServiceMock.Object, _settingsServiceMock.Object);
+        sut.Tracks.Add(availableTrack);
+
+        // Act 1: お気に入り一覧を取得
+        var favorites = sut.GetFavoriteTracks();
+
+        // Assert 1: お気に入り一覧には利用可能曲・オフライン曲の両方が含まれ、Tracks には混入しないこと
+        Assert.Equal(2, favorites.Count);
+        Assert.Equal([availableTrack.Id, offlineTrack.Id], favorites.Select(t => t.Id).ToArray());
+        Assert.True(offlineTrack.IsFavorite);
+        Assert.False(offlineTrack.IsAvailable);
+        Assert.Single(sut.Tracks);
+        Assert.Equal(availableTrack.Id, sut.Tracks[0].Id);
+
+        // Act 2: オフライン曲のお気に入りを解除
+        sut.ToggleFavoriteCommand.Execute(offlineTrack);
+        var favoritesAfterRemove = sut.GetFavoriteTracks();
+
+        // Assert 2: オフライン曲のお気に入り解除が成功すること
+        Assert.False(offlineTrack.IsFavorite);
+        var remaining = Assert.Single(favoritesAfterRemove);
+        Assert.Equal(availableTrack.Id, remaining.Id);
+    }
+
+    /// <summary>
+    /// オフライン楽曲およびファイル不在楽曲に対して、再生・キュー追加・プロパティ表示・ファイルの場所を開く操作が
+    /// CanExecute および実行本体の双方で抑止されることを検証します（CN-LIB-INV-004）。
+    /// </summary>
+    [Fact]
+    public void OfflineTrackGuards_オフラインまたはファイル不在時_再生キュー追加プロパティおよびファイル場所参照が抑止されること()
+    {
+        // Arrange
+        var onlineExisting = new Track(
+            id: TrackId.New(),
+            filePath: AudioPath.Create(@"C:\Music\online_exists.flac"),
+            title: "Online Existing",
+            artist: "Artist",
+            album: "Album",
+            duration: TimeSpan.FromSeconds(180),
+            isAvailable: true);
+        var onlineMissingFile = new Track(
+            id: TrackId.New(),
+            filePath: AudioPath.Create(@"C:\Music\missing.flac"),
+            title: "Online Missing File",
+            artist: "Artist",
+            album: "Album",
+            duration: TimeSpan.FromSeconds(180),
+            isAvailable: true);
+        var offlineTrack = new Track(
+            id: TrackId.New(),
+            filePath: AudioPath.Create(@"C:\Music\offline.flac"),
+            title: "Offline Track",
+            artist: "Artist",
+            album: "Album",
+            duration: TimeSpan.FromSeconds(180),
+            isAvailable: false);
+
+        var fileSystemMock = new Mock<IFileSystemService>();
+        fileSystemMock.Setup(fs => fs.FileExists(onlineExisting.FilePath)).Returns(true);
+        fileSystemMock.Setup(fs => fs.FileExists(onlineMissingFile.FilePath)).Returns(false);
+        fileSystemMock.Setup(fs => fs.FileExists(offlineTrack.FilePath)).Returns(true);
+
+        using var sut = new LibraryViewModel(
+            _libraryAppService,
+            _audioServiceMock.Object,
+            _settingsServiceMock.Object,
+            fileSystemService: fileSystemMock.Object);
+
+        int playbackCount = 0;
+        int enqueueCount = 0;
+        int propertiesCount = 0;
+        int openLocationCount = 0;
+        sut.PlaybackRequested += (_, _, _, _) => playbackCount++;
+        sut.EnqueueRequested += (_, _) => enqueueCount++;
+        sut.TrackPropertiesDialogPresenter = (_, _) => propertiesCount++;
+        sut.FileLocationOpener = _ => openLocationCount++;
+
+        // Assert & Act (オフライン曲: すべて不可)
+        Assert.False(sut.PlayTrackCommand.CanExecute(offlineTrack));
+        Assert.False(sut.PlayNextCommand.CanExecute(offlineTrack));
+        Assert.False(sut.EnqueueTrackCommand.CanExecute(offlineTrack));
+        Assert.False(sut.ShowTrackPropertiesCommand.CanExecute(offlineTrack));
+        Assert.False(sut.OpenFileLocationCommand.CanExecute(offlineTrack));
+
+        sut.PlayTrackCommand.Execute(offlineTrack);
+        sut.PlayNextCommand.Execute(offlineTrack);
+        sut.EnqueueTrackCommand.Execute(offlineTrack);
+        sut.ShowTrackPropertiesCommand.Execute(offlineTrack);
+        sut.OpenFileLocationCommand.Execute(offlineTrack);
+
+        Assert.Equal(0, playbackCount);
+        Assert.Equal(0, enqueueCount);
+        Assert.Equal(0, propertiesCount);
+        Assert.Equal(0, openLocationCount);
+
+        // Assert & Act (オンラインだがファイル不在: プロパティ・ファイルの場所を開くは不可)
+        Assert.False(sut.ShowTrackPropertiesCommand.CanExecute(onlineMissingFile));
+        Assert.False(sut.OpenFileLocationCommand.CanExecute(onlineMissingFile));
+        sut.ShowTrackPropertiesCommand.Execute(onlineMissingFile);
+        sut.OpenFileLocationCommand.Execute(onlineMissingFile);
+        Assert.Equal(0, propertiesCount);
+        Assert.Equal(0, openLocationCount);
+
+        // Assert & Act (オンラインかつファイル実在: すべて実行可能)
+        Assert.True(sut.PlayTrackCommand.CanExecute(onlineExisting));
+        Assert.True(sut.PlayNextCommand.CanExecute(onlineExisting));
+        Assert.True(sut.EnqueueTrackCommand.CanExecute(onlineExisting));
+        Assert.True(sut.ShowTrackPropertiesCommand.CanExecute(onlineExisting));
+        Assert.True(sut.OpenFileLocationCommand.CanExecute(onlineExisting));
+
+        sut.PlayTrackCommand.Execute(onlineExisting);
+        sut.PlayNextCommand.Execute(onlineExisting);
+        sut.EnqueueTrackCommand.Execute(onlineExisting);
+        sut.ShowTrackPropertiesCommand.Execute(onlineExisting);
+        sut.OpenFileLocationCommand.Execute(onlineExisting);
+
+        Assert.Equal(1, playbackCount);
+        Assert.Equal(2, enqueueCount);
+        Assert.Equal(1, propertiesCount);
+        Assert.Equal(1, openLocationCount);
+    }
+
+    /// <summary>
+    /// オフラインお気に入り楽曲がある状態で GetFavoriteTracks を繰り返し呼び出しても永続トラック取得はキャッシュされ再実行されず、
+    /// ReloadFavoritesFromRepositoryAsync によるキャッシュ無効化後のみ再取得されることを検証します。
+    /// </summary>
+    [Fact]
+    public async Task GetFavoriteTracks_オフラインお気に入り曲キャッシュ_繰り返し呼び出しで再取得せずリロード後に無効化されること()
+    {
+        // Arrange
+        var availableTrack = new Track(
+            id: TrackId.New(),
+            filePath: AudioPath.Create(@"C:\Music\online.flac"),
+            title: "Online Favorite",
+            artist: "Artist 1",
+            album: "Album 1",
+            duration: TimeSpan.FromSeconds(180),
+            isAvailable: true);
+        var offlineTrackV1 = new Track(
+            id: TrackId.New(),
+            filePath: AudioPath.Create(@"D:\Removed\offline.flac"),
+            title: "Offline V1",
+            artist: "Artist 2",
+            album: "Album 2",
+            duration: TimeSpan.FromSeconds(200),
+            isAvailable: false);
+        var offlineTrackV2 = new Track(
+            id: offlineTrackV1.Id,
+            filePath: AudioPath.Create(@"D:\Removed\offline.flac"),
+            title: "Offline V2",
+            artist: "Artist 2",
+            album: "Album 2",
+            duration: TimeSpan.FromSeconds(200),
+            isAvailable: false);
+
+        IReadOnlyList<Track> persistedTracks = [availableTrack, offlineTrackV1];
+        var storedFavorites = new List<FavoriteTrackEntry>
+        {
+            new(availableTrack.Id, DateTime.UtcNow.AddMinutes(-2)),
+            new(offlineTrackV1.Id, DateTime.UtcNow.AddMinutes(-1)),
+        };
+
+        var trackRepoMock = new Mock<ITrackRepository>();
+        trackRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() => persistedTracks);
+        var favRepoMock = new Mock<IFavoriteRepository>();
+        favRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() => storedFavorites.ToList());
+
+        var libraryService = new LibraryApplicationService(
+            trackRepoMock.Object,
+            favRepoMock.Object,
+            new Mock<IMetadataExtractor>().Object,
+            new InMemoryEventBus());
+
+        using var sut = new LibraryViewModel(libraryService, _audioServiceMock.Object, _settingsServiceMock.Object);
+        sut.Tracks.Add(availableTrack);
+
+        // Act 1: 繰り返し GetFavoriteTracks を呼び出す（検索・ソート時の再構築を模擬）
+        var first = sut.GetFavoriteTracks();
+        var second = sut.GetFavoriteTracks();
+        var third = sut.GetFavoriteTracks();
+
+        // Assert 1: 永続トラック取得は初回 1 回のみ実行されること
+        Assert.Equal(2, first.Count);
+        Assert.Equal("Offline V1", second[1].Title);
+        Assert.Equal("Offline V1", third[1].Title);
+        trackRepoMock.Verify(r => r.GetAllAsync(It.IsAny<CancellationToken>()), Times.Once);
+
+        // Act 2: リポジトリ側データ更新後にお気に入りリロードでキャッシュを無効化し再取得
+        persistedTracks = [availableTrack, offlineTrackV2];
+        await sut.ReloadFavoritesFromRepositoryAsync();
+        var reloaded = sut.GetFavoriteTracks();
+
+        // Assert 2: キャッシュが無効化され最新の永続トラックへ更新されること
+        Assert.Equal(2, reloaded.Count);
+        Assert.Equal("Offline V2", reloaded[1].Title);
+        trackRepoMock.Verify(r => r.GetAllAsync(It.IsAny<CancellationToken>()), Times.Exactly(2));
     }
 }

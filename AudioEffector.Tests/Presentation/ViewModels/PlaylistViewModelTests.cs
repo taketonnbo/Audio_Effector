@@ -1548,4 +1548,98 @@ public sealed class PlaylistViewModelTests
         Assert.Contains("アクセス権限", sut.LastErrorMessage);
         Assert.DoesNotContain("Access to the path", sut.LastErrorMessage);
     }
+
+    /// <summary>
+    /// プレイリスト内にオフライン楽曲が含まれる場合、一覧表示および除外操作は維持しつつ、
+    /// オフライン楽曲の単曲再生を抑止し、一括再生／シャッフル再生時は利用可能楽曲のみ対象とすることを検証します（CN-LIB-INV-004）。
+    /// </summary>
+    [Fact]
+    public async Task OfflinePlaylistTracks_再生ガードと一括再生フィルタおよびプレイリスト除外_CN_LIB_INV_004を満たすこと()
+    {
+        // Arrange
+        var availableTrack = new Track(
+            id: TrackId.New(),
+            filePath: AudioPath.Create(@"C:\Music\online.flac"),
+            title: "Online Track",
+            artist: "Artist A",
+            album: "Album A",
+            duration: TimeSpan.FromSeconds(180),
+            isAvailable: true);
+        var offlineTrack = new Track(
+            id: TrackId.New(),
+            filePath: AudioPath.Create(@"D:\Offline\offline.flac"),
+            title: "Offline Track",
+            artist: "Artist B",
+            album: "Album B",
+            duration: TimeSpan.FromSeconds(200),
+            isAvailable: false);
+
+        var playlist = new UserPlaylist(
+            PlaylistId.New(),
+            "Mixed Playlist",
+            [availableTrack.Id, offlineTrack.Id]);
+
+        _trackRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync([availableTrack, offlineTrack]);
+        _playlistRepoMock.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync([playlist]);
+        _playlistRepoMock.Setup(r => r.GetByIdAsync(playlist.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(playlist);
+        _playlistRepoMock.Setup(r => r.SaveAsync(It.IsAny<UserPlaylist>(), It.IsAny<CancellationToken>()))
+            .Returns(Task.CompletedTask);
+        _playlistRepoMock.Setup(r => r.UpdateAsync(playlist.Id, It.IsAny<Func<UserPlaylist, bool>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((PlaylistId _, Func<UserPlaylist, bool> update, CancellationToken _) =>
+            {
+                update(playlist);
+                return playlist;
+            });
+
+        var dialogService = new FakeDialogService { ConfirmationResult = true };
+
+        using var sut = new PlaylistViewModel(
+            _playlistAppService,
+            _libraryAppService,
+            _audioServiceMock.Object,
+            _eventBus,
+            dialogService: dialogService);
+
+        var playbackCalls = new List<IReadOnlyList<Track>>();
+        sut.PlaybackRequested += (tracks, _, _) => playbackCalls.Add(tracks);
+
+        await sut.SelectPlaylistAsync(playlist);
+
+        // Assert 1: オフライン楽曲がプレイリスト一覧に含まれること
+        Assert.Equal(2, sut.PlaylistTracks.Count);
+        Assert.Equal([availableTrack.Id, offlineTrack.Id], sut.PlaylistTracks.Select(t => t.Id).ToArray());
+
+        // Assert & Act 2: オフライン楽曲の単曲再生は CanExecute=false かつ実行しても再生されないこと
+        Assert.False(sut.PlayTrackFromPlaylistCommand.CanExecute(offlineTrack));
+        Assert.True(sut.PlayTrackFromPlaylistCommand.CanExecute(availableTrack));
+        sut.PlayTrackFromPlaylistCommand.Execute(offlineTrack);
+        Assert.Empty(playbackCalls);
+
+        // Act & Assert 3: プレイリスト一括再生・シャッフル再生は利用可能曲のみ対象となること
+        sut.PlayPlaylistCommand.Execute(playlist);
+        sut.ShufflePlayPlaylistCommand.Execute(playlist);
+        Assert.Equal(2, playbackCalls.Count);
+        Assert.All(playbackCalls, tracks =>
+        {
+            var onlyTrack = Assert.Single(tracks);
+            Assert.Equal(availableTrack.Id, onlyTrack.Id);
+        });
+
+        // Act & Assert 4: オフライン曲のみのプレイリストでは一括再生しても再生されないこと
+        var offlineOnlyPlaylist = new UserPlaylist(
+            PlaylistId.New(),
+            "Offline Only",
+            [offlineTrack.Id]);
+        sut.PlayPlaylistCommand.Execute(offlineOnlyPlaylist);
+        sut.ShufflePlayPlaylistCommand.Execute(offlineOnlyPlaylist);
+        Assert.Equal(2, playbackCalls.Count);
+
+        // Act & Assert 5: オフライン楽曲のプレイリスト除外は引き続き実行可能であること
+        await sut.RemoveTrackAsync(offlineTrack);
+        var remaining = Assert.Single(sut.PlaylistTracks);
+        Assert.Equal(availableTrack.Id, remaining.Id);
+    }
 }

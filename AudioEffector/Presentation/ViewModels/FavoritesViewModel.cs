@@ -326,26 +326,32 @@ public sealed class FavoritesViewModel : ViewModelBase, IDisposable
         _searchDebounceDelay = searchDebounceDelay < TimeSpan.Zero ? TimeSpan.Zero : searchDebounceDelay;
         _selectedSortOptionItem = SortOptions[0];
 
-        PlayAllCommand = new RelayCommand(_ => PlayAll(), _ => FilteredTracks.Count > 0);
-        ShufflePlayCommand = new RelayCommand(_ => ShufflePlay(), _ => FilteredTracks.Count > 0);
-        PlayTrackCommand = new RelayCommand(PlayTrack);
-        PlayNextCommand = new RelayCommand(param => EnqueueSingle(param, playNext: true));
-        EnqueueTrackCommand = new RelayCommand(param => EnqueueSingle(param, playNext: false));
+        PlayAllCommand = new RelayCommand(_ => PlayAll(), _ => FilteredTracks.Any(t => t.IsAvailable));
+        ShufflePlayCommand = new RelayCommand(_ => ShufflePlay(), _ => FilteredTracks.Any(t => t.IsAvailable));
+        PlayTrackCommand = new RelayCommand(PlayTrack, CanPlayOrEnqueueTrack);
+        PlayNextCommand = new RelayCommand(param => EnqueueSingle(param, playNext: true), CanPlayOrEnqueueTrack);
+        EnqueueTrackCommand = new RelayCommand(param => EnqueueSingle(param, playNext: false), CanPlayOrEnqueueTrack);
         ToggleFavoriteCommand = new RelayCommand(param => _libraryViewModel.ToggleFavoriteCommand.Execute(param));
         ToggleSortDirectionCommand = new RelayCommand(_ => IsAscending = !IsAscending);
         SortByColumnCommand = new RelayCommand(param => SortByColumn(param as string));
         ClearSearchCommand = new RelayCommand(_ => SearchKeyword = string.Empty);
-        ShowTrackPropertiesCommand = new RelayCommand(param => _libraryViewModel.ShowTrackPropertiesCommand.Execute(param));
-        OpenFileLocationCommand = new RelayCommand(param => _libraryViewModel.OpenFileLocationCommand.Execute(param));
+        ShowTrackPropertiesCommand = new RelayCommand(
+            param => _libraryViewModel.ShowTrackPropertiesCommand.Execute(param),
+            param => _libraryViewModel.ShowTrackPropertiesCommand.CanExecute(param));
+        OpenFileLocationCommand = new RelayCommand(
+            param => _libraryViewModel.OpenFileLocationCommand.Execute(param),
+            param => _libraryViewModel.OpenFileLocationCommand.CanExecute(param));
         DeleteTrackCommand = new RelayCommand(param => _libraryViewModel.DeleteTrackCommand.Execute(param));
-        GenerateLrcCommand = new RelayCommand(param =>
-        {
-            var track = LibraryViewModel.UnwrapTrack(param);
-            if (track != null)
+        GenerateLrcCommand = new RelayCommand(
+            param =>
             {
-                GenerateLrcRequested?.Invoke(track);
-            }
-        });
+                var track = LibraryViewModel.UnwrapTrack(param);
+                if (track is { IsAvailable: true })
+                {
+                    GenerateLrcRequested?.Invoke(track);
+                }
+            },
+            CanPlayOrEnqueueTrack);
 
         _libraryViewModel.FavoriteToggled += OnFavoriteToggled;
         _libraryViewModel.TrackRemoved += OnTrackRemoved;
@@ -488,14 +494,20 @@ public sealed class FavoritesViewModel : ViewModelBase, IDisposable
         _ = PlayAllAsync();
     }
 
+    private static bool CanPlayOrEnqueueTrack(object? parameter)
+    {
+        var track = LibraryViewModel.UnwrapTrack(parameter);
+        return track is { IsAvailable: true };
+    }
+
     private async Task PlayAllAsync()
     {
-        if (FilteredTracks.Count == 0)
+        var list = FilteredTracks.Where(t => t.IsAvailable).ToList();
+        if (list.Count == 0)
         {
             return;
         }
 
-        var list = FilteredTracks.ToList();
         var firstTrack = list[0];
         await _audioApplicationService.PlayCollectionAsync(
             list,
@@ -515,12 +527,12 @@ public sealed class FavoritesViewModel : ViewModelBase, IDisposable
 
     private async Task ShufflePlayAsync()
     {
-        if (FilteredTracks.Count == 0)
+        var list = FilteredTracks.Where(t => t.IsAvailable).ToList();
+        if (list.Count == 0)
         {
             return;
         }
 
-        var list = FilteredTracks.ToList();
         for (int i = list.Count - 1; i > 0; i--)
         {
             int j = _random.Next(i + 1);
@@ -553,12 +565,12 @@ public sealed class FavoritesViewModel : ViewModelBase, IDisposable
     private async Task PlayTrackCoreAsync(object? parameter)
     {
         var track = LibraryViewModel.UnwrapTrack(parameter);
-        if (track is null)
+        if (track is not { IsAvailable: true })
         {
             return;
         }
 
-        var list = FilteredTracks.Count > 0 ? FilteredTracks.ToList() : new List<Track> { track };
+        var list = FilteredTracks.Where(t => t.IsAvailable).ToList();
         int startIndex = list.IndexOf(track);
         if (startIndex < 0)
         {
@@ -577,7 +589,7 @@ public sealed class FavoritesViewModel : ViewModelBase, IDisposable
     private void EnqueueSingle(object? parameter, bool playNext)
     {
         var track = LibraryViewModel.UnwrapTrack(parameter);
-        if (track is null)
+        if (track is not { IsAvailable: true })
         {
             return;
         }
