@@ -69,6 +69,7 @@
 
 - **エンプティ状態とデータあり状態の排他表示**: 選択期間内の再生データが 0 件のときは `EmptyStatePanel` を表示し、データあり時のみ `StatsDashboardContent` を表示する。0 件時はクイックアクション 2 ボタンを無効化する。
 - **右ランキングカードの見出し連動**: `IsAlbumRankingSelected == true` で見出しテキストを `よく聴くアーティスト TOP 10` から `よく聴くアルバム TOP 10` へ切り替える。
+- **短期間選択時の月別推移タブ制御**: 期間フィルタで `今週` を選択中（`IsMonthlyTrendAvailable == false`）は `MonthlyTrendTabButton` を非表示・無効化（`Visibility="Collapsed"` / `IsEnabled="False"`）して日別推移へ固定し、`今月`・`今年`・`全期間` 選択時のみ `日別` / `月別` の両セグメントを表示・有効化する。
 - **バーチャートの状態表現**: 各バケットは `IsPeak == true` で `NeonCyanBrush`、通常は `DarkNeonCyanBrush`、`PlayCount == 0` は `BorderBrush`（`Opacity="0.45"`）で色分けし、ホバー時に詳細ツールチップ（`ToolTipText`）を表示する。
 - **全リセット同期**: 設定画面でリスニング統計が全リセットされると、`StatsReset` イベントにより即座にエンプティ状態へ同期される。
 
@@ -79,4 +80,4 @@
   - `▶ TOP 10 を再生`（`PlayTopTracksCommand`）で TOP 10 楽曲を再生開始、`＋ プレイリスト化`（`CreateTopTracksPlaylistCommand`）で共通入力ダイアログ経由のプレイリスト作成を行い、結果を非ブロッキングトーストで通知する。
   - **よく聴く曲 TOP 10**: 左クリックで `PlayTrackCommand` により即時再生、右クリックメニューから `今すぐ再生` / `次に再生` / `再生キューの最後に追加` / `プレイリストに追加...` / `アーティスト画面へ移動` を実行する。
   - **アーティスト／アルバム TOP 10**: アーティスト行クリック（`NavigateToArtistCommand`）でアーティスト一覧の該当項目へ、アルバム行（ライブラリと同一の作品単位・アルバムアーティスト／コンピレーション `Various Artists` 基準で集約表示）クリック（`NavigateToAlbumCommand`）で代表曲・`AlbumId`・タイトル＋アルバムアーティスト照合によりアルバム詳細画面へ遷移する。
-  - 推移グラフの `日別` / `月別`（`SelectDailyTrendCommand` / `SelectMonthlyTrendCommand`）、傾向グラフの `時間帯別` / `曜日別`（`SelectHourlyHabitCommand` / `SelectDayOfWeekHabitCommand`）で表示軸を即時切替する。
+  - 推移グラフの `日別` / `月別`（`SelectDailyTrendCommand` / `SelectMonthlyTrendCommand`）、傾向グラフの `時間帯別` / `曜日別`（`SelectHourlyHabitCommand` / `SelectDayOfWeekHabitCommand`）で表示軸を即時切替する。ただし `今週` 選択時は `SelectMonthlyTrendCommand` が実行不可となり、`IsMonthlyTrendSelected` も `false`（日別推移）へ固定される。
