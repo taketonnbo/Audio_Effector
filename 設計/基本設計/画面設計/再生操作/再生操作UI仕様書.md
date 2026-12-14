@@ -67,4 +67,5 @@
 ## 6. インタラクション
 
 - **シーク操作（`SeekSliderInteractionController`）**: 全 3 箇所のシークバー（`TopSeekSlider` / `NowPlayingSeekSlider` / `CompactSeekSlider`）でトラック直接クリックとつまみドラッグを排他制御する。ドラッグ開始で一時停止して経過時間表示のみプレビュー更新し、ドラッグ終了時に最終位置へ 1 回シークして再開する。ドラッグなしのトラッククリックは左ボタン解放時に即座にシークする。
+- **単曲再生・キュー追加ガード**: `PlayerControlViewModel` の `PlayTrackCommand` / `PlayNextCommand` / `EnqueueTrackCommand` / `PlayLastCommand` は `IsAvailable == true` の楽曲のみ実行可能とし、オフライン楽曲に対する再生およびキュー追加を `CanExecute` と実行ガードの双方で抑止する。
 - **キーボードショートカット・メディアキー**: カスタムショートカット 7 種（再生/一時停止・停止・次・前・ミュート・音量上げ/下げ `±5%`）およびハードウェアメディアキー（`Key.Media*` / Win32 `WM_APPCOMMAND`、二重発火抑止付き）に対応する（編集可能テキスト入力中は修飾なし／`Shift` のみのショートカットを抑止）。また、グローバルショートカット有効時は Win32 `WM_HOTKEY` 経由で非アクティブ／最小化状態でも操作でき、アクティブ時の二重発火を抑止する。
