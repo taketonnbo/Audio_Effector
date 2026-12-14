@@ -568,6 +568,8 @@
                                                      Style="{DynamicResource SegmentToggleRadioButtonStyle}" FontSize="11" Padding="10,4"
                                                      IsChecked="{Binding IsMonthlyTrendSelected, Mode=OneWay}"
                                                      Command="{Binding SelectMonthlyTrendCommand}"
+                                                     IsEnabled="{Binding IsMonthlyTrendAvailable}"
+                                                     Visibility="{Binding IsMonthlyTrendAvailable, Converter={StaticResource LocalBoolToVis}}"
                                                      Margin="0"/>
                                     </StackPanel>
                                 </Grid>

@@ -211,6 +211,25 @@ public sealed class LibraryStatsViewTests
 
                 var totalPlayText = Assert.IsType<TextBlock>(sut.FindName("TotalPlayCountText"));
                 Assert.Equal("1 回", totalPlayText.Text);
+
+                // Act 3: 全期間 → 今週 → 今月 の切替で月別推移タブの可視・活性状態が連動することを検証
+                var dailyTrendTab = Assert.IsType<RadioButton>(sut.FindName("DailyTrendTabButton"));
+                var monthlyTrendTab = Assert.IsType<RadioButton>(sut.FindName("MonthlyTrendTabButton"));
+
+                Assert.Equal(Visibility.Visible, monthlyTrendTab.Visibility);
+                Assert.True(monthlyTrendTab.IsEnabled);
+
+                vm.SelectPeriodFilterCommand.Execute(AudioEffector.Domain.Enums.StatsPeriodFilter.ThisWeek);
+                hostWindow.UpdateLayout();
+                Assert.Equal(Visibility.Collapsed, monthlyTrendTab.Visibility);
+                Assert.False(monthlyTrendTab.IsEnabled);
+                Assert.True(dailyTrendTab.IsChecked);
+
+                vm.SelectPeriodFilterCommand.Execute(AudioEffector.Domain.Enums.StatsPeriodFilter.ThisMonth);
+                hostWindow.UpdateLayout();
+                Assert.Equal(Visibility.Visible, monthlyTrendTab.Visibility);
+                Assert.True(monthlyTrendTab.IsEnabled);
+
                 Assert.Empty(bindingListener.Errors);
             }
             finally

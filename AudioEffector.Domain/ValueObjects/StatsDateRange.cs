@@ -30,6 +30,36 @@ public sealed record StatsDateRange
     public bool IsUnbounded => !StartInclusive.HasValue && !EndExclusive.HasValue;
 
     /// <summary>
+    /// この集計期間が月別推移の提供対象（1 ヶ月以上の期間または無制限）かどうかを取得します
+    /// </summary>
+    public bool SupportsMonthlyTrend
+    {
+        get
+        {
+            if (!StartInclusive.HasValue || !EndExclusive.HasValue)
+            {
+                return true;
+            }
+
+            DateTime start = StartInclusive.Value;
+            if (start > DateTime.MaxValue.AddMonths(-1))
+            {
+                return false;
+            }
+
+            return EndExclusive.Value >= start.AddMonths(1);
+        }
+    }
+
+    /// <summary>
+    /// 指定された期間フィルタ種別が月別推移の提供対象かどうかを判定します
+    /// </summary>
+    /// <param name="filter">期間フィルタ種別</param>
+    /// <returns>月別推移を提供可能な場合は true</returns>
+    public static bool SupportsMonthlyTrendForFilter(StatsPeriodFilter filter) =>
+        filter != StatsPeriodFilter.ThisWeek;
+
+    /// <summary>
     /// <see cref="StatsDateRange"/> を初期化します
     /// </summary>
     /// <param name="startInclusive">開始日時（含む、null は下限なし）</param>
