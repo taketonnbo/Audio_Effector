@@ -1053,7 +1053,7 @@ public sealed class LrcGeneratorViewModel : ViewModelBase, IDisposable
 
         HasUnsavedEdits = false;
         TotalOffsetSeconds = 0.0;
-        // [offset:] を各行の実効タイムスタンプへ正規化したドキュメントを保持し、編集・再保存時のタイミング消失を防ぐ
+        // [offset:] を各行の実効タイムスタンプへ正規化したドキュメントを保持し、編集・再保存時のタイミング・生成元メタデータ消失を防ぐ
         LyricsDocument normalizedDocument = new(
             lines: PreviewLines.Select((vm, idx) => vm.ToLyricLine(idx)).ToArray(),
             isSynced: true,
@@ -1063,7 +1063,9 @@ public sealed class LrcGeneratorViewModel : ViewModelBase, IDisposable
             author: document.Author,
             offset: TimeSpan.Zero,
             sourceType: LyricsSourceType.LrcFile,
-            sourcePath: existingLrcPath);
+            sourcePath: existingLrcPath,
+            generator: document.Generator,
+            originType: document.OriginType);
         GeneratedDocument = normalizedDocument;
         PreviewLrcText = LrcGenerationHelper.FormatDocument(normalizedDocument, _lrcParser);
         SavedFilePath = existingLrcPath;
