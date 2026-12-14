@@ -748,6 +748,11 @@ public sealed class LibraryStatsApplicationService
         StatsDateRange dateRange,
         DateTime now)
     {
+        if (!dateRange.SupportsMonthlyTrend)
+        {
+            return new List<ListeningTrendPoint>();
+        }
+
         DateTime startMonth;
         DateTime endMonth;
 
