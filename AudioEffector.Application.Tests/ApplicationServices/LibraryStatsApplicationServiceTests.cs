@@ -779,4 +779,64 @@ public sealed class LibraryStatsApplicationServiceTests
         Assert.Equal(4, snapshot.TopAlbums[1].PlayCount);
         Assert.Equal(1, snapshot.TopAlbums[1].UniqueTrackCount);
     }
+
+    /// <summary>
+    /// 今週（月またぎ含む）および 1 ヶ月未満の任意期間指定時は MonthlyTrends が空となり、
+    /// 今月・今年・全期間および 1 ヶ月以上の任意期間では月別推移が算出されることを検証します（CN-STAT-INV-007）。
+    /// </summary>
+    [Fact]
+    public void GetStats_今週および1ヶ月未満の任意期間指定時_月別推移を返却せず1ヶ月以上では算出すること()
+    {
+        // Arrange（基準日: 2026/04/30 木曜 → 今週は 4/27〜5/4 の月またぎ 7 日間）
+        var now = new DateTime(2026, 4, 30, 20, 0, 0);
+        var track = new Track
+        {
+            FilePath = @"C:\music\trend_inv.flac",
+            Title = "Trend Song",
+            Artist = "Trend Artist",
+            Album = "Trend Album",
+            Duration = TimeSpan.FromMinutes(3),
+        };
+        var libraryTracks = new List<Track> { track };
+        var data = new ListeningStatsSnapshot(
+            Array.Empty<TrackListeningStat>(),
+            [
+                TrackPlayRecord.FromTrack(track, new DateTime(2026, 4, 29, 21, 0, 0)),
+                TrackPlayRecord.FromTrack(track, new DateTime(2026, 4, 30, 19, 0, 0)),
+            ]);
+
+        var sut = new LibraryStatsApplicationService(new InMemoryListeningStatsRepository(data), () => now);
+
+        // Act: 1 ヶ月未満（今週・直近 7 日間・20 日間）
+        LibraryStatsSnapshot thisWeek = sut.GetStats(new LibraryStatsQuery(PeriodFilter: StatsPeriodFilter.ThisWeek, LibraryTracks: libraryTracks));
+        LibraryStatsSnapshot recent7d = sut.GetStats(new LibraryStatsQuery(
+            DateRange: StatsDateRange.ForDateRange(now.Date.AddDays(-6), now.Date.AddDays(1)),
+            LibraryTracks: libraryTracks));
+        LibraryStatsSnapshot twentyDays = sut.GetStats(new LibraryStatsQuery(
+            DateRange: StatsDateRange.ForDateRange(new DateTime(2026, 4, 10), new DateTime(2026, 4, 30)),
+            LibraryTracks: libraryTracks));
+
+        // Act: 1 ヶ月以上（今月・今年・全期間・1 ヶ月ちょうどの任意期間）
+        LibraryStatsSnapshot thisMonth = sut.GetStats(new LibraryStatsQuery(PeriodFilter: StatsPeriodFilter.ThisMonth, LibraryTracks: libraryTracks));
+        LibraryStatsSnapshot thisYear = sut.GetStats(new LibraryStatsQuery(PeriodFilter: StatsPeriodFilter.ThisYear, LibraryTracks: libraryTracks));
+        LibraryStatsSnapshot allTime = sut.GetStats(new LibraryStatsQuery(PeriodFilter: StatsPeriodFilter.AllTime, LibraryTracks: libraryTracks));
+        LibraryStatsSnapshot exactOneMonth = sut.GetStats(new LibraryStatsQuery(
+            DateRange: StatsDateRange.ForDateRange(new DateTime(2026, 4, 1), new DateTime(2026, 5, 1)),
+            LibraryTracks: libraryTracks));
+
+        // Assert: 1 ヶ月未満は MonthlyTrends が空、DailyTrends は算出される
+        Assert.Empty(thisWeek.MonthlyTrends);
+        Assert.Equal(7, thisWeek.DailyTrends.Count);
+        Assert.Empty(recent7d.MonthlyTrends);
+        Assert.Equal(7, recent7d.DailyTrends.Count);
+        Assert.Empty(twentyDays.MonthlyTrends);
+        Assert.Equal(20, twentyDays.DailyTrends.Count);
+
+        // Assert: 1 ヶ月以上は MonthlyTrends が算出される
+        Assert.Single(thisMonth.MonthlyTrends);
+        Assert.Equal(2, thisMonth.MonthlyTrends[0].PlayCount);
+        Assert.Equal(12, thisYear.MonthlyTrends.Count);
+        Assert.Equal(12, allTime.MonthlyTrends.Count);
+        Assert.Single(exactOneMonth.MonthlyTrends);
+    }
 }

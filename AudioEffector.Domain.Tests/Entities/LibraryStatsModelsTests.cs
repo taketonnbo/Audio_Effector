@@ -102,4 +102,51 @@ public sealed class LibraryStatsModelsTests
         Assert.Equal(new DateTime(2025, 1, 1), year2025.StartInclusive);
         Assert.Equal(new DateTime(2026, 1, 1), year2025.EndExclusive);
     }
+
+    /// <summary>
+    /// 期間の長さと期間フィルタに応じて月別推移の提供可否（CN-STAT-INV-007）が正しく判定されることを検証します。
+    /// </summary>
+    [Fact]
+    public void SupportsMonthlyTrend_期間長および期間フィルタ指定時_1ヶ月未満を拒否し1ヶ月以上および無制限を許可すること()
+    {
+        // Arrange
+        var midMonth = new DateTime(2026, 5, 13, 12, 0, 0);
+        var crossMonthWeek = new DateTime(2026, 4, 30, 12, 0, 0); // 4/27〜5/4 の月またぎ週
+
+        StatsDateRange thisWeek = StatsDateRange.FromPeriodFilter(StatsPeriodFilter.ThisWeek, midMonth);
+        StatsDateRange crossWeek = StatsDateRange.FromPeriodFilter(StatsPeriodFilter.ThisWeek, crossMonthWeek);
+        StatsDateRange shortArbitrary = StatsDateRange.ForDateRange(new DateTime(2026, 5, 1), new DateTime(2026, 5, 28));
+        StatsDateRange zeroSpan = StatsDateRange.ForDateRange(midMonth, midMonth);
+        StatsDateRange maxEdge = StatsDateRange.ForDateRange(DateTime.MaxValue.AddDays(-5), DateTime.MaxValue);
+
+        StatsDateRange febNormal = StatsDateRange.ForSpecificMonth(2026, 2);
+        StatsDateRange febLeap = StatsDateRange.ForSpecificMonth(2024, 2);
+        StatsDateRange thisMonth = StatsDateRange.FromPeriodFilter(StatsPeriodFilter.ThisMonth, midMonth);
+        StatsDateRange thisYear = StatsDateRange.FromPeriodFilter(StatsPeriodFilter.ThisYear, midMonth);
+        StatsDateRange allTime = StatsDateRange.AllTime;
+        StatsDateRange startOnly = new(new DateTime(2026, 5, 1), null);
+        StatsDateRange endOnly = new(null, new DateTime(2026, 5, 1));
+
+        // Act & Assert: 1 ヶ月未満は false
+        Assert.False(thisWeek.SupportsMonthlyTrend);
+        Assert.False(crossWeek.SupportsMonthlyTrend);
+        Assert.False(shortArbitrary.SupportsMonthlyTrend);
+        Assert.False(zeroSpan.SupportsMonthlyTrend);
+        Assert.False(maxEdge.SupportsMonthlyTrend);
+
+        // Act & Assert: 1 ヶ月以上・片側境界・無制限は true
+        Assert.True(febNormal.SupportsMonthlyTrend);
+        Assert.True(febLeap.SupportsMonthlyTrend);
+        Assert.True(thisMonth.SupportsMonthlyTrend);
+        Assert.True(thisYear.SupportsMonthlyTrend);
+        Assert.True(allTime.SupportsMonthlyTrend);
+        Assert.True(startOnly.SupportsMonthlyTrend);
+        Assert.True(endOnly.SupportsMonthlyTrend);
+
+        // Act & Assert: フィルタ種別判定
+        Assert.False(StatsDateRange.SupportsMonthlyTrendForFilter(StatsPeriodFilter.ThisWeek));
+        Assert.True(StatsDateRange.SupportsMonthlyTrendForFilter(StatsPeriodFilter.ThisMonth));
+        Assert.True(StatsDateRange.SupportsMonthlyTrendForFilter(StatsPeriodFilter.ThisYear));
+        Assert.True(StatsDateRange.SupportsMonthlyTrendForFilter(StatsPeriodFilter.AllTime));
+    }
 }

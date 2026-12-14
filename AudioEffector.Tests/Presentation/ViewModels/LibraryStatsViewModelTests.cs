@@ -933,4 +933,93 @@ public sealed class LibraryStatsViewModelTests
         Assert.Same(ostAlbum, navigatedAlbums[0]);
         Assert.Same(labelAlbum, navigatedAlbums[1]);
     }
+
+    /// <summary>
+    /// 今週フィルタ選択時は月別推移が利用不可・コマンド非活性・日別固定となり、
+    /// 今月・今年・全期間へ戻した際に再び月別推移へ切り替え可能となることを検証します（CN-STAT-INV-007）。
+    /// </summary>
+    [Fact]
+    public void SelectedPeriodFilter_今週選択時_月別推移が抑止され別期間へ戻すと再び切替可能になること()
+    {
+        // Arrange
+        var now = new DateTime(2026, 5, 13, 18, 0, 0);
+        Track t1 = CreateTrack("Weekly Song", "Artist W", "Album W", @"C:\music\w1.mp3", 180);
+        var data = new ListeningStatsSnapshot(
+            Array.Empty<TrackListeningStat>(),
+            [
+                TrackPlayRecord.FromTrack(t1, new DateTime(2026, 5, 12, 20, 0, 0)),
+                TrackPlayRecord.FromTrack(t1, new DateTime(2026, 5, 13, 17, 0, 0)),
+            ]);
+
+        var repo = new InMemoryListeningStatsRepository(data);
+        var audioMock = new Mock<IAudioService>();
+        var (libraryVm, playlistVm, _) = CreateLibraryAndPlaylist(audioMock.Object, [t1]);
+        using var ownedLibrary = libraryVm;
+        using var ownedPlaylist = playlistVm;
+        using var listeningSvc = new ListeningStatsApplicationService(repo, audioMock.Object, () => now);
+        var libraryStatsSvc = new LibraryStatsApplicationService(repo, () => now);
+
+        using var sut = new LibraryStatsViewModel(
+            libraryStatsSvc,
+            listeningSvc,
+            libraryVm,
+            audioMock.Object,
+            new ImmediateDispatcherStub(),
+            playlistVm,
+            playlistNamePrompt: _ => null,
+            messageNotifier: (_, _, _) => { })
+        {
+            IsActiveView = true,
+        };
+
+        int canExecuteChangedCount = 0;
+        sut.SelectMonthlyTrendCommand.CanExecuteChanged += (_, _) => canExecuteChangedCount++;
+
+        // Act & Assert 1: 初期状態（全期間）では月別推移が利用可能
+        Assert.True(sut.IsMonthlyTrendAvailable);
+        Assert.True(sut.SelectMonthlyTrendCommand.CanExecute(null));
+        Assert.True(sut.IsMonthlyTrendSelected);
+
+        // Act 2: 今週へ切り替え、直接セッターおよびコマンドで月別選択を試みる
+        sut.SelectPeriodFilterCommand.Execute(StatsPeriodFilter.ThisWeek);
+        bool canExecuteInThisWeek = sut.SelectMonthlyTrendCommand.CanExecute(null);
+        sut.IsMonthlyTrendSelected = true;
+        sut.SelectMonthlyTrendCommand.Execute(null);
+
+        // Assert 2: 今週では月別推移が利用不可かつ日別推移へ固定される
+        Assert.False(sut.IsMonthlyTrendAvailable);
+        Assert.False(canExecuteInThisWeek);
+        Assert.False(sut.IsMonthlyTrendSelected);
+        Assert.True(sut.IsDailyTrendSelected);
+        Assert.Equal("日別の再生推移", sut.TrendChartTitle);
+        Assert.Equal(7, sut.TrendBars.Count);
+        Assert.True(canExecuteChangedCount >= 1);
+
+        // Act 3: 今月へ戻して月別推移へ切り替える
+        sut.SelectPeriodFilterCommand.Execute(StatsPeriodFilter.ThisMonth);
+        bool availableInThisMonth = sut.IsMonthlyTrendAvailable;
+        bool canExecuteInThisMonth = sut.SelectMonthlyTrendCommand.CanExecute(null);
+        sut.SelectMonthlyTrendCommand.Execute(null);
+        bool monthlySelectedInThisMonth = sut.IsMonthlyTrendSelected;
+        int monthlyBarsInThisMonth = sut.TrendBars.Count;
+
+        // Act 4: 今年・全期間でも月別推移が利用可能
+        sut.SelectPeriodFilterCommand.Execute(StatsPeriodFilter.ThisYear);
+        bool availableInThisYear = sut.IsMonthlyTrendAvailable;
+        bool monthlySelectedInThisYear = sut.IsMonthlyTrendSelected;
+
+        sut.SelectPeriodFilterCommand.Execute(StatsPeriodFilter.AllTime);
+        bool availableInAllTime = sut.IsMonthlyTrendAvailable;
+        bool monthlySelectedInAllTime = sut.IsMonthlyTrendSelected;
+
+        // Assert 3 & 4
+        Assert.True(availableInThisMonth);
+        Assert.True(canExecuteInThisMonth);
+        Assert.True(monthlySelectedInThisMonth);
+        Assert.Equal(1, monthlyBarsInThisMonth);
+        Assert.True(availableInThisYear);
+        Assert.True(monthlySelectedInThisYear);
+        Assert.True(availableInAllTime);
+        Assert.True(monthlySelectedInAllTime);
+    }
 }
