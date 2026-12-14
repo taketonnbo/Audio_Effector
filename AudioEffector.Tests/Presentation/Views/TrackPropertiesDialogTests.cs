@@ -488,4 +488,48 @@ public sealed class TrackPropertiesDialogTests
             Assert.False(listener.HasErrors, $"バインディングエラーが発生しました: {string.Join("; ", listener.Errors)}");
         });
     }
+
+    /// <summary>
+    /// オフライン楽曲（IsAvailable=false）が直接渡された場合でも、ファイルの場所を開くボタンが無効化され、
+    /// クリックしてもファイル場所起動デリゲートが呼び出されないことを検証します（CN-LIB-INV-004）。
+    /// </summary>
+    [Fact]
+    public void オフライン楽曲指定時_ファイル場所を開くボタンが無効化されクリックしても起動しないこと()
+    {
+        WpfStaTestHelper.RunInStaThread(() =>
+        {
+            // Arrange
+            int openCallCount = 0;
+            var offlineTrack = new Track(
+                id: AudioEffector.Domain.ValueObjects.TrackId.New(),
+                filePath: AudioEffector.Domain.ValueObjects.AudioPath.Create(@"C:\Music\offline.flac"),
+                title: "Offline Track",
+                artist: "Artist",
+                album: "Album",
+                duration: TimeSpan.FromMinutes(3),
+                isAvailable: false);
+
+            var sut = new TrackPropertiesDialog(
+                offlineTrack,
+                toastService: null,
+                fileExistsChecker: _ => true,
+                fileSizeResolver: _ => 1024,
+                clipboardWriter: null,
+                fileLocationOpener: _ =>
+                {
+                    openCallCount++;
+                    return true;
+                });
+
+            var openButton = Assert.IsType<Button>(sut.FindName("OpenLocationButton"));
+
+            // Act
+            openButton.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+
+            // Assert
+            Assert.False(openButton.IsEnabled);
+            Assert.Equal("オフライン楽曲のため場所を開けません", openButton.ToolTip);
+            Assert.Equal(0, openCallCount);
+        });
+    }
 }
