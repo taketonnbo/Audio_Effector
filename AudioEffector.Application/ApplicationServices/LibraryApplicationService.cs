@@ -1303,8 +1303,9 @@ public class LibraryApplicationService
 
     /// <summary>
     /// お気に入りに登録されているエントリ一覧およびトラック一覧を取得します。
+    /// オフライン状態（<see cref="Track.IsAvailable"/> == <see langword="false"/>）の楽曲も含めて解決します（CN-LIB-INV-004）。
     /// </summary>
-    /// <param name="includeTracks">ライブラリ内の利用可能トラックとの照合・解決結果を含める場合は <see langword="true"/>、エントリ一覧のみ取得する場合は <see langword="false"/></param>
+    /// <param name="includeTracks">ライブラリ内の永続化済み全トラック（オフライン状態を含む）との照合・解決結果を含める場合は <see langword="true"/>、エントリ一覧のみ取得する場合は <see langword="false"/></param>
     /// <param name="cancellationToken">キャンセレーショントークン</param>
     /// <returns>お気に入りトラック一覧および永続エントリ一覧を含む取得結果</returns>
     public async Task<LibraryFavoriteTracksResult> GetFavoritesAsync(
@@ -1317,7 +1318,7 @@ public class LibraryApplicationService
             return new LibraryFavoriteTracksResult(Array.Empty<Track>(), entries);
         }
 
-        var allTracks = await _trackRepository.GetAvailableAsync(cancellationToken).ConfigureAwait(false);
+        var allTracks = await GetPersistedTracksAsync(cancellationToken).ConfigureAwait(false);
         var matched = LibraryTrackStateHelper.ApplyFavorites(entries, allTracks);
         return new LibraryFavoriteTracksResult(matched, entries);
     }
