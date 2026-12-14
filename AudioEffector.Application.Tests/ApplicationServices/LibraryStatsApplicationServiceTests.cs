@@ -9,6 +9,7 @@ using AudioEffector.Domain.Entities;
 using AudioEffector.Domain.Enums;
 using AudioEffector.Domain.ReadModels;
 using AudioEffector.Domain.Repositories;
+using AudioEffector.Domain.Services;
 using AudioEffector.Domain.ValueObjects;
 
 namespace AudioEffector.Application.Tests.ApplicationServices;
@@ -607,5 +608,175 @@ public sealed class LibraryStatsApplicationServiceTests
         Assert.Equal("Legacy Offline", snapshot.TopTracks[0].Title);
         Assert.Equal("Legacy Artist", snapshot.TopTracks[0].Artist);
         Assert.Equal("Legacy Album", snapshot.TopTracks[0].Album);
+    }
+
+    /// <summary>
+    /// 同一アルバム名・同一 AlbumArtist およびコンピレーション（Various Artists）の複数アーティスト曲が、
+    /// TOP アルバムランキングおよびユニークアルバム数で 1 作品として合算され、同名・別 AlbumArtist の作品は分離されることを検証します。
+    /// </summary>
+    [Fact]
+    public void GetStats_共通AlbumArtistおよびコンピレーション作品再生時_ライブラリ作品単位で1作品に合算し同名別AlbumArtistは分離すること()
+    {
+        // Arrange
+        var now = new DateTime(2026, 5, 13, 18, 0, 0);
+        // 作品1: 共通 AlbumArtist（複数演奏者）
+        var blueNote1 = new Track(
+            TrackId.New(),
+            AudioPath.Create(@"C:\Music\BlueNote\01.flac"),
+            title: "Moanin'",
+            artist: "Clifford Brown",
+            album: "Blue Note X Blue Giant",
+            duration: TimeSpan.FromMinutes(4),
+            trackNumber: 1,
+            albumArtist: "Blue Note");
+        var blueNote2 = new Track(
+            TrackId.New(),
+            AudioPath.Create(@"C:\Music\BlueNote\02.flac"),
+            title: "Maiden Voyage",
+            artist: "Herbie Hancock",
+            album: "Blue Note X Blue Giant",
+            duration: TimeSpan.FromMinutes(5),
+            trackNumber: 2,
+            albumArtist: "Blue Note");
+        // 作品2: AlbumArtist 未設定だが同一フォルダ・連番トラック番号のコンピレーション（Various Artists）
+        var ost1 = new Track(
+            TrackId.New(),
+            AudioPath.Create(@"C:\Music\GameOST\01.flac"),
+            title: "Opening Theme",
+            artist: "Composer A",
+            album: "Best Selection",
+            duration: TimeSpan.FromMinutes(3),
+            trackNumber: 1);
+        var ost2 = new Track(
+            TrackId.New(),
+            AudioPath.Create(@"C:\Music\GameOST\02.flac"),
+            title: "Battle Theme",
+            artist: "Composer B",
+            album: "Best Selection",
+            duration: TimeSpan.FromMinutes(4),
+            trackNumber: 2);
+        // 作品3: 作品2と同名アルバムだが別 AlbumArtist
+        var soloBest = new Track(
+            TrackId.New(),
+            AudioPath.Create(@"C:\Music\SoloC\01.flac"),
+            title: "Solo Track",
+            artist: "Solo Artist C",
+            album: "Best Selection",
+            duration: TimeSpan.FromMinutes(3),
+            trackNumber: 1,
+            albumArtist: "Solo Artist C");
+
+        var libraryTracks = new List<Track> { blueNote1, blueNote2, ost1, ost2, soloBest };
+        var data = new ListeningStatsSnapshot(
+            Array.Empty<TrackListeningStat>(),
+            [
+                TrackPlayRecord.FromTrack(blueNote1, now.AddHours(-5)),
+                TrackPlayRecord.FromTrack(blueNote1, now.AddHours(-4)),
+                TrackPlayRecord.FromTrack(blueNote2, now.AddHours(-3)),
+                TrackPlayRecord.FromTrack(ost1, now.AddHours(-2)),
+                TrackPlayRecord.FromTrack(ost2, now.AddHours(-1)),
+                TrackPlayRecord.FromTrack(soloBest, now.AddMinutes(-30)),
+            ]);
+
+        var sut = new LibraryStatsApplicationService(new InMemoryListeningStatsRepository(data), () => now);
+
+        // Act
+        LibraryStatsSnapshot snapshot = sut.GetStats(new LibraryStatsQuery(PeriodFilter: StatsPeriodFilter.AllTime, LibraryTracks: libraryTracks));
+
+        // Assert
+        Assert.Equal(6, snapshot.Summary.TotalPlayCount);
+        Assert.Equal(5, snapshot.Summary.UniqueTrackCount);
+        Assert.Equal(5, snapshot.Summary.UniqueArtistCount);
+        Assert.Equal(3, snapshot.Summary.UniqueAlbumCount);
+        Assert.Equal(3, snapshot.TopAlbums.Count);
+
+        RankedAlbumStat top1 = snapshot.TopAlbums[0];
+        Assert.Equal("Blue Note X Blue Giant", top1.AlbumTitle);
+        Assert.Equal("Blue Note", top1.ArtistName);
+        Assert.Equal(3, top1.PlayCount);
+        Assert.Equal(TimeSpan.FromMinutes(13), top1.TotalListeningDuration);
+        Assert.Equal(2, top1.UniqueTrackCount);
+        Assert.Equal(blueNote1.Id, top1.RepresentativeTrackId);
+
+        RankedAlbumStat top2 = snapshot.TopAlbums[1];
+        Assert.Equal("Best Selection", top2.AlbumTitle);
+        Assert.Equal(AlbumGroupingResolver.VariousArtistsName, top2.ArtistName);
+        Assert.Equal(2, top2.PlayCount);
+        Assert.Equal(TimeSpan.FromMinutes(7), top2.TotalListeningDuration);
+        Assert.Equal(2, top2.UniqueTrackCount);
+
+        RankedAlbumStat top3 = snapshot.TopAlbums[2];
+        Assert.Equal("Best Selection", top3.AlbumTitle);
+        Assert.Equal("Solo Artist C", top3.ArtistName);
+        Assert.Equal(1, top3.PlayCount);
+        Assert.Equal(1, top3.UniqueTrackCount);
+    }
+
+    /// <summary>
+    /// PlayEvents 未記録のフォールバック集計経路でも、共通 AlbumArtist およびコンピレーション作品が 1 作品として合算され、
+    /// 同名・別 AlbumArtist の作品は分離されることを検証します。
+    /// </summary>
+    [Fact]
+    public void GetStats_TrackStatsフォールバック時にコンピレーションおよび同名別AlbumArtist存在時_作品単位で合算と分離を行うこと()
+    {
+        // Arrange
+        var now = new DateTime(2026, 5, 13, 18, 0, 0);
+        var comp1 = new Track(
+            TrackId.New(),
+            AudioPath.Create(@"C:\Music\Comp\01.flac"),
+            title: "Track 1",
+            artist: "Singer 1",
+            album: "Anthology",
+            duration: TimeSpan.FromMinutes(3),
+            trackNumber: 1,
+            albumArtist: "Various Artists");
+        var comp2 = new Track(
+            TrackId.New(),
+            AudioPath.Create(@"C:\Music\Comp\02.flac"),
+            title: "Track 2",
+            artist: "Singer 2",
+            album: "Anthology",
+            duration: TimeSpan.FromMinutes(4),
+            trackNumber: 2,
+            albumArtist: "Various Artists");
+        var otherAlbum = new Track(
+            TrackId.New(),
+            AudioPath.Create(@"C:\Music\BandX\01.flac"),
+            title: "Band Song",
+            artist: "Band X",
+            album: "Anthology",
+            duration: TimeSpan.FromMinutes(5),
+            trackNumber: 1,
+            albumArtist: "Band X");
+
+        var libraryTracks = new List<Track> { comp1, comp2, otherAlbum };
+        var legacyData = new ListeningStatsSnapshot(
+            [
+                new TrackListeningStat(comp1.Id, playCount: 3, totalListeningDuration: TimeSpan.FromMinutes(9), lastPlayedAt: now.AddDays(-2)),
+                new TrackListeningStat(comp2.Id, playCount: 2, totalListeningDuration: TimeSpan.FromMinutes(8), lastPlayedAt: now.AddDays(-1)),
+                new TrackListeningStat(otherAlbum.Id, playCount: 4, totalListeningDuration: TimeSpan.FromMinutes(20), lastPlayedAt: now.AddHours(-3)),
+            ],
+            Array.Empty<TrackPlayRecord>());
+
+        var sut = new LibraryStatsApplicationService(new InMemoryListeningStatsRepository(legacyData), () => now);
+
+        // Act
+        LibraryStatsSnapshot snapshot = sut.GetStats(new LibraryStatsQuery(PeriodFilter: StatsPeriodFilter.AllTime, LibraryTracks: libraryTracks));
+
+        // Assert
+        Assert.Equal(9, snapshot.Summary.TotalPlayCount);
+        Assert.Equal(2, snapshot.Summary.UniqueAlbumCount);
+        Assert.Equal(2, snapshot.TopAlbums.Count);
+
+        Assert.Equal("Anthology", snapshot.TopAlbums[0].AlbumTitle);
+        Assert.Equal("Various Artists", snapshot.TopAlbums[0].ArtistName);
+        Assert.Equal(5, snapshot.TopAlbums[0].PlayCount);
+        Assert.Equal(TimeSpan.FromMinutes(17), snapshot.TopAlbums[0].TotalListeningDuration);
+        Assert.Equal(2, snapshot.TopAlbums[0].UniqueTrackCount);
+
+        Assert.Equal("Anthology", snapshot.TopAlbums[1].AlbumTitle);
+        Assert.Equal("Band X", snapshot.TopAlbums[1].ArtistName);
+        Assert.Equal(4, snapshot.TopAlbums[1].PlayCount);
+        Assert.Equal(1, snapshot.TopAlbums[1].UniqueTrackCount);
     }
 }
