@@ -1403,7 +1403,7 @@ public sealed class PlaylistViewModel : ViewModelBase, IDisposable, IHandle<Play
     /// <summary>
     /// プレイリスト名の最大文字数
     /// </summary>
-    internal const int PlaylistNameMaxLength = InputBox.DefaultMaxLength;
+    internal const int PlaylistNameMaxLength = UserPlaylist.MaxNameLength;
 
     private void CreatePlaylist(object? parameter)
     {
