@@ -212,9 +212,7 @@ public class SettingsApplicationService : ISettingsService, IDisposable
         try
         {
             using IDisposable fileLock = await _fileLockHelper.AcquireLockAsync(_settingsFilePath, cancellationToken: cancellationToken).ConfigureAwait(false);
-            var document = File.Exists(_settingsFilePath)
-                ? SettingsFileDocument.Parse(await File.ReadAllTextAsync(_settingsFilePath, cancellationToken).ConfigureAwait(false))
-                : new SettingsFileDocument();
+            SettingsFileDocument document = await ReadCurrentDocumentUnderLockAsync(cancellationToken).ConfigureAwait(false);
             apply(document);
             var json = JsonSerializer.Serialize(document, _jsonOptions);
             await _fileLockHelper.WriteAllTextAtomicAsync(_settingsFilePath, json, cancellationToken).ConfigureAwait(false);
@@ -233,6 +231,25 @@ public class SettingsApplicationService : ISettingsService, IDisposable
         catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException)
         {
             System.Diagnostics.Trace.TraceWarning(ex.Message);
+        }
+    }
+
+    private async Task<SettingsFileDocument> ReadCurrentDocumentUnderLockAsync(CancellationToken cancellationToken)
+    {
+        if (!File.Exists(_settingsFilePath))
+        {
+            return new SettingsFileDocument();
+        }
+
+        string json = await File.ReadAllTextAsync(_settingsFilePath, cancellationToken).ConfigureAwait(false);
+        try
+        {
+            return SettingsFileDocument.Parse(json);
+        }
+        catch (JsonException ex)
+        {
+            System.Diagnostics.Trace.TraceWarning($"破損した設定ファイルを既定値へフォールバックします: {ex.Message}");
+            return new SettingsFileDocument();
         }
     }
 

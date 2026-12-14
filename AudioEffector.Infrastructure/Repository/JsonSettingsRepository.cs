@@ -92,9 +92,16 @@ public class JsonSettingsRepository : ISettingsRepository, IDisposable
         {
             throw;
         }
+        catch (JsonException ex)
+        {
+            System.Diagnostics.Trace.TraceWarning($"破損した設定ファイルを既定値へフォールバックします: {ex.Message}");
+            _document = new SettingsFileDocument();
+            _settings.Clear();
+        }
         catch when (!forceReload)
         {
             // 読み込みエラー時は空のまま開始
+            _document = new SettingsFileDocument();
             _settings.Clear();
         }
 

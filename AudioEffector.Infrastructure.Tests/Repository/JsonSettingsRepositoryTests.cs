@@ -526,6 +526,130 @@ public sealed class JsonSettingsRepositoryTests : IDisposable
         Assert.Equal(ShuffleMode.Probabilistic, roundTripped.Playback.ShuffleSettings.Mode);
     }
 
+    /// <summary>
+    /// 破損した settings.json（不正 JSON・0 バイト・非オブジェクト）が存在する状態で SetValueAsync を実行した際、
+    /// 正常な JSON で上書き回復され、別インスタンスからの再読込でも保存値が復元されることを検証します。
+    /// </summary>
+    [Theory]
+    [InlineData("{ invalid json")]
+    [InlineData("")]
+    [InlineData("[]")]
+    public async Task SetValueAsync_破損settingsJson存在時_正常JSONで回復保存され別インスタンスから復元されること(string corruptContent)
+    {
+        // Arrange
+        await File.WriteAllTextAsync(_testFilePath, corruptContent);
+        using var sut = CreateSut();
+
+        // Act
+        await sut.SetValueAsync("RecoveredKey", "RecoveredValue");
+
+        // Assert
+        using var verifierSut = CreateSut();
+        string? actual = await verifierSut.GetValueAsync("RecoveredKey");
+        Assert.Equal("RecoveredValue", actual);
+
+        string rawJson = await File.ReadAllTextAsync(_testFilePath);
+        SettingsFileDocument parsed = SettingsFileDocument.Parse(rawJson);
+        Assert.Equal("RecoveredValue", parsed.Values["RecoveredKey"]);
+    }
+
+    /// <summary>
+    /// 破損した settings.json が存在する状態で UpdateValueAsync を実行した際、
+    /// 既定ドキュメントへフォールバックして正常な JSON で回復保存されることを検証します。
+    /// </summary>
+    [Fact]
+    public async Task UpdateValueAsync_破損settingsJson存在時_既定ドキュメントへフォールバックして回復保存されること()
+    {
+        // Arrange
+        await File.WriteAllTextAsync(_testFilePath, "{ broken json");
+        using var sut = CreateSut();
+
+        // Act
+        bool updated = await sut.UpdateValueAsync("FeatureFlag", previous =>
+        {
+            Assert.Null(previous);
+            return "Enabled";
+        });
+
+        // Assert
+        Assert.True(updated);
+        using var verifierSut = CreateSut();
+        Assert.Equal("Enabled", await verifierSut.GetValueAsync("FeatureFlag"));
+    }
+
+    /// <summary>
+    /// 破損した settings.json が存在する状態で RemoveAsync を実行した際、
+    /// 例外を送出せず安全に完了することを検証します。
+    /// </summary>
+    [Fact]
+    public async Task RemoveAsync_破損settingsJson存在時_例外を送出せず安全に完了すること()
+    {
+        // Arrange
+        await File.WriteAllTextAsync(_testFilePath, "{ broken json");
+        using var sut = CreateSut();
+
+        // Act & Assert
+        await sut.RemoveAsync("MissingKey");
+        Assert.Empty(await sut.GetAllAsync());
+    }
+
+    /// <summary>
+    /// 既存の正常な settings.json に Settings セクションと Values セクションが共存する状態で SetValueAsync を実行した際、
+    /// 他セクションの設定が非破壊で保持されることを検証します。
+    /// </summary>
+    [Fact]
+    public async Task SetValueAsync_正常settingsJson部分更新時_他セクション設定が非破壊で保持されること()
+    {
+        // Arrange
+        var dataDirectoryProvider = new DataDirectoryProvider(_tempDirectory);
+        using var repo = CreateSut();
+        using var settingsService = new AudioEffector.Application.ApplicationServices.SettingsApplicationService(
+            repo,
+            dataDirectoryProvider,
+            JsonFileLockHelper.Default);
+        await settingsService.SaveSettingsAsync(
+            AudioEffector.Domain.Entities.AppSettings.Default.WithPlayback(p => p.WithSampleRate(96000)));
+        await settingsService.SaveSystemSettingsAsync(
+            SystemAppSettings.Default.WithLogLevel("Debug"));
+
+        // Act
+        await repo.SetValueAsync("CustomKey", "CustomValue");
+
+        // Assert
+        using var verifierRepo = CreateSut();
+        using var verifierService = new AudioEffector.Application.ApplicationServices.SettingsApplicationService(
+            verifierRepo,
+            dataDirectoryProvider,
+            JsonFileLockHelper.Default);
+        var restoredDomain = await verifierService.LoadSettingsAsync();
+        var restoredSystem = await verifierService.LoadSystemSettingsAsync();
+        Assert.Equal(96000, restoredDomain.Playback.SampleRate);
+        Assert.Equal("Debug", restoredSystem.LogLevel);
+        Assert.Equal("CustomValue", await verifierRepo.GetValueAsync("CustomKey"));
+    }
+
+    /// <summary>
+    /// 既存 settings.json の読み込みで IOException が発生した場合、SetValueAsync が例外を送出して元ファイルを破壊しないことを検証します。
+    /// </summary>
+    [Fact]
+    public async Task SetValueAsync_読み込み時IOException発生時_例外を送出し元ファイルを破壊しないこと()
+    {
+        // Arrange
+        const string originalJson = """{"Settings":{"LogLevel":"Debug"},"Values":{"Keep":"Value"}}""";
+        await File.WriteAllTextAsync(_testFilePath, originalJson);
+        using var sut = CreateSut();
+
+        // 排他ロックでファイル読み込みに IOException を発生させる
+        using var exclusiveStream = new FileStream(_testFilePath, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+
+        // Act & Assert
+        await Assert.ThrowsAsync<IOException>(() => sut.SetValueAsync("NewKey", "NewValue"));
+        exclusiveStream.Dispose();
+
+        // 元ファイルが破壊されていないこと
+        Assert.Equal(originalJson, await File.ReadAllTextAsync(_testFilePath));
+    }
+
     private static List<string> DeserializeList(string? json)
     {
         if (string.IsNullOrWhiteSpace(json))
