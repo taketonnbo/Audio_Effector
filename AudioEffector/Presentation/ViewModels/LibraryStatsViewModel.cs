@@ -144,11 +144,13 @@ public sealed class LibraryStatsViewModel : ViewModelBase, IDisposable
         {
             if (SetProperty(ref _selectedPeriodFilter, value))
             {
-                _isMonthlyTrendSelected = value is StatsPeriodFilter.ThisYear or StatsPeriodFilter.AllTime;
+                _isMonthlyTrendSelected = IsMonthlyTrendAvailable
+                    && value is StatsPeriodFilter.ThisYear or StatsPeriodFilter.AllTime;
                 NotifyPeriodPropertiesChanged();
                 OnPropertyChanged(nameof(IsDailyTrendSelected));
                 OnPropertyChanged(nameof(IsMonthlyTrendSelected));
                 OnPropertyChanged(nameof(TrendChartTitle));
+                _selectMonthlyTrendCommand.RaiseCanExecuteChanged();
                 Refresh();
             }
         }
@@ -252,13 +254,17 @@ public sealed class LibraryStatsViewModel : ViewModelBase, IDisposable
     /// <summary>右カラムランキングでアルバム表示が選択されているかどうか</summary>
     public bool IsAlbumRankingSelected => !_isArtistRankingSelected;
 
+    /// <summary>現在の集計期間で月別推移が提供可能かどうか</summary>
+    public bool IsMonthlyTrendAvailable => StatsDateRange.SupportsMonthlyTrendForFilter(_selectedPeriodFilter);
+
     /// <summary>再生推移グラフで月別表示が選択されているかどうか</summary>
     public bool IsMonthlyTrendSelected
     {
         get => _isMonthlyTrendSelected;
         set
         {
-            if (SetProperty(ref _isMonthlyTrendSelected, value))
+            bool coercedValue = value && IsMonthlyTrendAvailable;
+            if (SetProperty(ref _isMonthlyTrendSelected, coercedValue))
             {
                 OnPropertyChanged(nameof(IsDailyTrendSelected));
                 OnPropertyChanged(nameof(TrendChartTitle));
@@ -475,7 +481,7 @@ public sealed class LibraryStatsViewModel : ViewModelBase, IDisposable
         _selectArtistRankingCommand = new StatsCommand(_ => IsArtistRankingSelected = true);
         _selectAlbumRankingCommand = new StatsCommand(_ => IsArtistRankingSelected = false);
         _selectDailyTrendCommand = new StatsCommand(_ => IsMonthlyTrendSelected = false);
-        _selectMonthlyTrendCommand = new StatsCommand(_ => IsMonthlyTrendSelected = true);
+        _selectMonthlyTrendCommand = new StatsCommand(_ => IsMonthlyTrendSelected = true, _ => IsMonthlyTrendAvailable);
         _selectHourlyHabitCommand = new StatsCommand(_ => IsDayOfWeekHabitSelected = false);
         _selectDayOfWeekHabitCommand = new StatsCommand(_ => IsDayOfWeekHabitSelected = true);
         _refreshCommand = new StatsCommand(_ => Refresh());
@@ -1003,7 +1009,8 @@ public sealed class LibraryStatsViewModel : ViewModelBase, IDisposable
             return;
         }
 
-        IReadOnlyList<ListeningTrendPoint> source = _isMonthlyTrendSelected
+        bool showMonthly = _isMonthlyTrendSelected && IsMonthlyTrendAvailable;
+        IReadOnlyList<ListeningTrendPoint> source = showMonthly
             ? _currentSnapshot.MonthlyTrends
             : _currentSnapshot.DailyTrends;
         int maxCount = source.Count > 0 ? source.Max(p => p.PlayCount) : 0;
@@ -1016,7 +1023,7 @@ public sealed class LibraryStatsViewModel : ViewModelBase, IDisposable
             bool showAxisLabel = labelStep == 1 || i == 0 || i == source.Count - 1 || (i % labelStep == 0);
             string axisLabel;
             string detailLabel;
-            if (_isMonthlyTrendSelected)
+            if (showMonthly)
             {
                 axisLabel = string.Format(CultureInfo.InvariantCulture, "{0}月", point.BucketStart.Month);
                 detailLabel = string.Format(CultureInfo.InvariantCulture, "{0:yyyy年M月}", point.BucketStart);
@@ -1116,6 +1123,7 @@ public sealed class LibraryStatsViewModel : ViewModelBase, IDisposable
         OnPropertyChanged(nameof(IsThisMonthSelected));
         OnPropertyChanged(nameof(IsThisYearSelected));
         OnPropertyChanged(nameof(IsAllTimeSelected));
+        OnPropertyChanged(nameof(IsMonthlyTrendAvailable));
         OnPropertyChanged(nameof(SelectedPeriodDisplayName));
         OnPropertyChanged(nameof(EmptyStateTitle));
         OnPropertyChanged(nameof(EmptyStateMessage));
@@ -1151,6 +1159,7 @@ public sealed class LibraryStatsViewModel : ViewModelBase, IDisposable
         _addTrackToPlaylistCommand.RaiseCanExecuteChanged();
         _navigateToArtistCommand.RaiseCanExecuteChanged();
         _navigateToAlbumCommand.RaiseCanExecuteChanged();
+        _selectMonthlyTrendCommand.RaiseCanExecuteChanged();
         CommandManager.InvalidateRequerySuggested();
     }
 
