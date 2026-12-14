@@ -1516,12 +1516,6 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
         bool isCurrent = CurrentTrack != null && IsSameTrack(CurrentTrack, track);
         int oldIndex = PlayQueue.IndexOf(track);
 
-        if (PlayQueue.Count <= 1 && PlayQueue.Contains(track))
-        {
-            ClearQueue();
-            return;
-        }
-
         PlayQueue.Remove(track);
         _appAudioService.RemoveFromQueue(track);
 
@@ -1535,11 +1529,11 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
 
     /// <summary>
     /// 確認ダイアログを表示し、ユーザーが承諾した場合のみ再生キューを全クリアします。
-    /// キューが空かつ再生中トラックが存在しない場合は確認ダイアログを表示せずスキップします。
+    /// キューが空の場合は再生中であっても確認ダイアログを表示せずスキップします。
     /// </summary>
     public void ClearQueueWithConfirmation()
     {
-        if (PlayQueue.Count == 0 && CurrentTrack == null)
+        if (PlayQueue.Count == 0)
         {
             return;
         }
@@ -1559,7 +1553,7 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
     }
 
     /// <summary>
-    /// 再生キューを全クリアします
+    /// 現在再生中の楽曲を維持したまま、再生キューを全クリアします
     /// </summary>
     public void ClearQueue()
     {
@@ -1567,11 +1561,6 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
         SyncUserQueueCore(Array.Empty<Track>());
         SyncAlbumQueueCore(Array.Empty<Track>(), 0);
         ClearPlaybackList();
-        CurrentTrack = null;
-        TotalTimeDisplay = "00:00";
-        CurrentTimeDisplay = "00:00";
-        Progress = 0.0;
-        NowPlayingImage = null;
         _ = _appAudioService.ClearQueueAsync();
     }
 
