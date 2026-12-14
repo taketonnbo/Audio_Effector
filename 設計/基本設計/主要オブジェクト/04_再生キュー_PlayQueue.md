@@ -32,7 +32,7 @@
 | **予約キュー内並び替え（`MoveUserQueueItem`）** | Reorder | `fromIndex`・`toIndex` がともに有効範囲かつ異なる場合のみ `UserQueue` 内の曲順を変更し、合成キューへ反映する（範囲外・同一位置は無動作）。 |
 | **アルバム残り曲内並び替え（`MoveAlbumQueueItem`）** | Reorder | `fromIndex`・`toIndex` がともに有効範囲かつ異なる場合のみ `AlbumQueue` 内の曲順を変更し、合成キューへ反映する。 |
 | **予約キューへの昇格移動（`MoveAlbumQueueItemToUserQueue`）** | Promote | `AlbumQueue` の指定要素を取り出し、挿入位置を `0..UserQueue.Count` へクランプして `UserQueue` へ移動する。 |
-| **1 曲除外（`RemoveFromQueue` / `RemoveTrack`）** | Remove | 指定楽曲を未再生キューから除外する。 |
+| **1 曲除外（`RemoveFromQueue` / `RemoveTrack`）** | Remove | `CurrentTrack` および再生状態を維持したまま、指定楽曲を未再生キューから除外する（キュー残り 1 曲の削除時も再生を停止しない）。 |
 | **予約キューのみクリア（`ClearUserQueue`）** | Clear User Queue | `AlbumQueue` および `CurrentTrack` を維持したまま `UserQueue` のみを空にする。 |
-| **再生キュー全クリア（`ClearQueueAsync`）** | Clear Queue | 再生を停止し、`UserQueue`・`AlbumQueue`・`CurrentTrack` を初期化する。 |
+| **再生キュー全クリア（`ClearQueueAsync` / `ClearQueue`）** | Clear Queue | `CurrentTrack` および再生状態を維持したまま、`UserQueue`・`AlbumQueue`（未補充バックログを含む）のみを空にする。 |
 | **次曲／前曲遷移（`NextTrackAsync` / `PreviousTrackAsync`）** | Navigate | `UserQueue` 優先→`AlbumQueue` の順、および `IPlaybackOrderStrategy`・シャッフル／リピート状態に従って `CurrentTrack` を遷移させる。 |

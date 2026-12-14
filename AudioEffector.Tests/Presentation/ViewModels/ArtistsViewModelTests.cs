@@ -819,6 +819,7 @@ public sealed class ArtistsViewModelTests
         public float Volume { get; set; } = 0.5f;
         public float[] Frequencies { get; } = new float[10];
 
+        public void ClearQueue() { }
         public void ClearUserQueue() { }
         public void MoveUserQueueItem(int fromIndex, int toIndex) { }
         public void MoveAlbumQueueItem(int fromIndex, int toIndex) { }
