@@ -1763,14 +1763,36 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
 
     private void AddOrReplacePresetInCollection(EqualizerPreset preset)
     {
-        var existing = Presets.FirstOrDefault(p => p.IsCustom && string.Equals(p.Name, preset.Name, StringComparison.OrdinalIgnoreCase));
-        if (existing != null)
+        lock (_presetsSyncLock)
         {
-            Presets[Presets.IndexOf(existing)] = preset;
-        }
-        else
-        {
-            Presets.Add(preset);
+            int firstMatchIndex = -1;
+            for (int i = Presets.Count - 1; i >= 0; i--)
+            {
+                EqualizerPreset item = Presets[i];
+                if (item.IsCustom
+                    && (item.Id == preset.Id
+                        || string.Equals(item.Name, preset.Name, StringComparison.OrdinalIgnoreCase)))
+                {
+                    if (firstMatchIndex < 0)
+                    {
+                        firstMatchIndex = i;
+                    }
+                    else
+                    {
+                        Presets.RemoveAt(firstMatchIndex);
+                        firstMatchIndex = i;
+                    }
+                }
+            }
+
+            if (firstMatchIndex >= 0)
+            {
+                Presets[firstMatchIndex] = preset;
+            }
+            else
+            {
+                Presets.Add(preset);
+            }
         }
     }
 

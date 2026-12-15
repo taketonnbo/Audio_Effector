@@ -1654,17 +1654,20 @@ public sealed class EqualizerViewModelTests
             Assert.Equal(7.0f, sut.Bands[0].Gain, 3);
             Assert.Equal("Club Custom", sut.AutoSwitchAppliedPreset);
 
-            // Act 2: UI から RENAME 実行 → 自動切替ステータスが新名称へ即時更新されること
+            // Act 2: UI から RENAME 実行 → 自動切替ステータスが新名称へ即時更新され、Presets に重複が生じないこと
             sut.SelectedPreset = sut.Presets.First(p => p.IsCustom && p.Name == "Club Custom");
             await sut.RenameSelectedPresetAsync("Club Night");
             Assert.Equal("Club Night", sut.AutoSwitchAppliedPreset);
+            Assert.Single(sut.Presets, p => p.Name == "Club Night");
+            Assert.DoesNotContain(sut.Presets, p => p.Name == "Club Custom");
 
-            // Act 3: UI から DELETE 実行 → 現在の有効ゲインを維持しつつ、自動切替ステータスが「一致ルールなし（手動維持）」へ即時更新されること
+            // Act 3: UI から DELETE 実行 → 現在の有効ゲインを維持しつつ、Presets から完全除去され自動切替ステータスが即時更新されること
             float[] gainsBeforeDelete = sut.Bands.Select(b => b.Gain).ToArray();
             _audioEngineMock.Invocations.Clear();
             await sut.DeleteSelectedPresetAsync();
 
             Assert.Null(sut.SelectedPreset);
+            Assert.DoesNotContain(sut.Presets, p => p.Name == "Club Night");
             Assert.Equal(gainsBeforeDelete, sut.Bands.Select(b => b.Gain).ToArray());
             Assert.Equal("-", sut.AutoSwitchAppliedPreset);
             Assert.Equal("一致ルールなし（手動維持）", sut.AutoSwitchReasonText);
