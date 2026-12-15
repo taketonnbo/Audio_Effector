@@ -16,6 +16,7 @@ namespace AudioEffector.Application.ApplicationServices;
 /// <param name="LrcTransferOptions">種別別 `.lrc` 同梱オプション（省略時は現在設定から取得）</param>
 /// <param name="Progress">全体進捗通知</param>
 /// <param name="DetailProgress">詳細進捗通知（件数・曲名・フェーズ）</param>
+/// <param name="DeviceRootPath">境界検証用のデバイスルートパス（指定時はルート配下以外への転送を拒否）</param>
 public sealed record DeviceTransferRequest(
     IEnumerable<Track> Tracks,
     string DestinationFolder,
@@ -24,4 +25,5 @@ public sealed record DeviceTransferRequest(
     AudioTranscodeOptions? TranscodeOptions = null,
     LrcTransferOptions? LrcTransferOptions = null,
     IProgress<double>? Progress = null,
-    IProgress<TransferProgressInfo>? DetailProgress = null);
+    IProgress<TransferProgressInfo>? DetailProgress = null,
+    string? DeviceRootPath = null);

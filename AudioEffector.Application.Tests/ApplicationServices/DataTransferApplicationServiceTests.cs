@@ -1428,4 +1428,243 @@ public sealed class DataTransferApplicationServiceTests
             if (Directory.Exists(tempRoot)) Directory.Delete(tempRoot, recursive: true);
         }
     }
+
+    /// <summary>
+    /// TransferTracksAsync（FileSystem）で DeviceRootPath 境界外パス、.. トラバーサルを含む転送先、
+    /// または生成された destPath にトラバーサルが含まれる場合、1 ファイルも書き込まず InvalidOperationException で拒否することを検証します。
+    /// </summary>
+    /// <returns>非同期タスク</returns>
+    [Fact]
+    public async Task TransferTracksAsync_FileSystemでルート境界外またはトラバーサル指定時_1ファイルも書き込まず拒否すること()
+    {
+        // Arrange
+        string tempRoot = Path.Combine(Path.GetTempPath(), $"AE_FsBoundary_{Guid.NewGuid():N}");
+        string deviceRoot = Path.Combine(tempRoot, "Device");
+        string siblingPrefixDir = Path.Combine(tempRoot, "Device2");
+        string outsideDir = Path.Combine(tempRoot, "Outside");
+        Directory.CreateDirectory(deviceRoot);
+        Directory.CreateDirectory(siblingPrefixDir);
+        Directory.CreateDirectory(outsideDir);
+
+        try
+        {
+            string trackPath = Path.Combine(tempRoot, "01_Test.mp3");
+            File.WriteAllText(trackPath, "audio-bytes");
+            var track = new Track { Title = "Test", Artist = "Artist", Album = "Album", FilePath = trackPath };
+
+            var mockClient = new Mock<IDeviceStorageClient>();
+            mockClient.Setup(c => c.Kind).Returns(ConnectedDeviceKind.FileSystem);
+            mockClient.Setup(c => c.IsConnected).Returns(true);
+            mockClient.Setup(c => c.DirectoryExists(It.IsAny<string>())).Returns(false);
+            mockClient.Setup(c => c.GetFiles(It.IsAny<string>())).Returns(Array.Empty<string>());
+
+            var sut = new DataTransferApplicationService(new Mock<IDeviceTransferGateway>().Object);
+
+            // Act & Assert 1: 境界外ディレクトリ
+            await Assert.ThrowsAsync<InvalidOperationException>(() => sut.TransferTracksAsync(
+                new DeviceTransferRequest(
+                    new[] { track },
+                    outsideDir,
+                    TargetDevice: mockClient.Object,
+                    DeviceRootPath: deviceRoot)));
+
+            // Act & Assert 2: プレフィックス一致の兄弟ディレクトリ
+            await Assert.ThrowsAsync<InvalidOperationException>(() => sut.TransferTracksAsync(
+                new DeviceTransferRequest(
+                    new[] { track },
+                    siblingPrefixDir,
+                    TargetDevice: mockClient.Object,
+                    DeviceRootPath: deviceRoot)));
+
+            // Act & Assert 3: 転送先パスに .. トラバーサルを含む
+            await Assert.ThrowsAsync<InvalidOperationException>(() => sut.TransferTracksAsync(
+                new DeviceTransferRequest(
+                    new[] { track },
+                    Path.Combine(deviceRoot, "..", "Outside"),
+                    TargetDevice: mockClient.Object,
+                    DeviceRootPath: deviceRoot)));
+
+            // Act & Assert 4: destPath 生成時に .. トラバーサルが混入
+            var evilTranscoder = new Mock<IAudioTranscodeService>();
+            evilTranscoder.Setup(t => t.ResolveTargetFileName(It.IsAny<string>(), It.IsAny<AudioTranscodeOptions>()))
+                .Returns(@"..\..\evil.mp3");
+            var sutWithEvilTranscoder = new DataTransferApplicationService(
+                new Mock<IDeviceTransferGateway>().Object,
+                audioTranscodeService: evilTranscoder.Object);
+
+            await Assert.ThrowsAsync<InvalidOperationException>(() => sutWithEvilTranscoder.TransferTracksAsync(
+                new DeviceTransferRequest(
+                    new[] { track },
+                    deviceRoot,
+                    TargetDevice: mockClient.Object,
+                    DeviceRootPath: deviceRoot)));
+
+            mockClient.Verify(c => c.CreateDirectory(It.IsAny<string>()), Times.Never);
+            mockClient.Verify(
+                c => c.UploadFileAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()),
+                Times.Never);
+        }
+        finally
+        {
+            if (Directory.Exists(tempRoot)) Directory.Delete(tempRoot, recursive: true);
+        }
+    }
+
+    /// <summary>
+    /// TransferTracksAsync（MTP）で DeviceRootPath 境界外パス、.. トラバーサルを含む転送先、
+    /// または生成された destPath にトラバーサルが含まれる場合、1 ファイルも書き込まず InvalidOperationException で拒否することを検証します。
+    /// </summary>
+    /// <returns>非同期タスク</returns>
+    [Fact]
+    public async Task TransferTracksAsync_MTPでルート境界外またはトラバーサル指定時_1ファイルも書き込まず拒否すること()
+    {
+        // Arrange
+        string tempRoot = Path.Combine(Path.GetTempPath(), $"AE_MtpBoundary_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempRoot);
+
+        try
+        {
+            string trackPath = Path.Combine(tempRoot, "01_Test.mp3");
+            File.WriteAllText(trackPath, "audio-bytes");
+            var track = new Track { Title = "Test", Artist = "Artist", Album = "Album", FilePath = trackPath };
+
+            var mockClient = new Mock<IDeviceStorageClient>();
+            mockClient.Setup(c => c.Kind).Returns(ConnectedDeviceKind.Mtp);
+            mockClient.Setup(c => c.IsConnected).Returns(true);
+            mockClient.Setup(c => c.DirectoryExists(It.IsAny<string>())).Returns(false);
+            mockClient.Setup(c => c.GetFiles(It.IsAny<string>())).Returns(Array.Empty<string>());
+
+            var sut = new DataTransferApplicationService(new Mock<IDeviceTransferGateway>().Object);
+
+            // Act & Assert 1: 境界外パス
+            await Assert.ThrowsAsync<InvalidOperationException>(() => sut.TransferTracksAsync(
+                new DeviceTransferRequest(
+                    new[] { track },
+                    @"\Other",
+                    TargetDevice: mockClient.Object,
+                    DeviceRootPath: @"\Music")));
+
+            // Act & Assert 2: プレフィックス一致の別ディレクトリ
+            await Assert.ThrowsAsync<InvalidOperationException>(() => sut.TransferTracksAsync(
+                new DeviceTransferRequest(
+                    new[] { track },
+                    @"\Music2",
+                    TargetDevice: mockClient.Object,
+                    DeviceRootPath: @"\Music")));
+
+            // Act & Assert 3: .. トラバーサルを含む転送先
+            await Assert.ThrowsAsync<InvalidOperationException>(() => sut.TransferTracksAsync(
+                new DeviceTransferRequest(
+                    new[] { track },
+                    @"\Music\..\Other",
+                    TargetDevice: mockClient.Object,
+                    DeviceRootPath: @"\Music")));
+
+            // Act & Assert 4: destPath 生成時に .. トラバーサルが混入
+            var evilTranscoder = new Mock<IAudioTranscodeService>();
+            evilTranscoder.Setup(t => t.ResolveTargetFileName(It.IsAny<string>(), It.IsAny<AudioTranscodeOptions>()))
+                .Returns(@"..\..\evil.mp3");
+            var sutWithEvilTranscoder = new DataTransferApplicationService(
+                new Mock<IDeviceTransferGateway>().Object,
+                audioTranscodeService: evilTranscoder.Object);
+
+            await Assert.ThrowsAsync<InvalidOperationException>(() => sutWithEvilTranscoder.TransferTracksAsync(
+                new DeviceTransferRequest(
+                    new[] { track },
+                    @"\Music",
+                    TargetDevice: mockClient.Object,
+                    DeviceRootPath: @"\Music")));
+
+            mockClient.Verify(c => c.CreateDirectory(It.IsAny<string>()), Times.Never);
+            mockClient.Verify(
+                c => c.UploadFileAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()),
+                Times.Never);
+        }
+        finally
+        {
+            if (Directory.Exists(tempRoot)) Directory.Delete(tempRoot, recursive: true);
+        }
+    }
+
+    /// <summary>
+    /// TransferTracksAsync でデバイスルート直下およびルート配下サブフォルダを指定した場合、
+    /// FileSystem / MTP 双方で正常に転送が完了することを検証します。
+    /// </summary>
+    /// <returns>非同期タスク</returns>
+    [Fact]
+    public async Task TransferTracksAsync_デバイスルート直下およびルート配下サブフォルダ指定時_FileSystemとMTP双方で正常転送できること()
+    {
+        // Arrange
+        string tempRoot = Path.Combine(Path.GetTempPath(), $"AE_ValidBoundary_{Guid.NewGuid():N}");
+        string fsRoot = Path.Combine(tempRoot, "FsDevice");
+        string fsSub = Path.Combine(fsRoot, "Music");
+        Directory.CreateDirectory(fsSub);
+
+        try
+        {
+            string trackPath = Path.Combine(tempRoot, "01_Valid.mp3");
+            File.WriteAllText(trackPath, "audio-bytes");
+            var track = new Track { Title = "Valid", Artist = "Artist", Album = "Album", FilePath = trackPath };
+
+            var sut = new DataTransferApplicationService(new Mock<IDeviceTransferGateway>().Object);
+
+            // FileSystem: ルート直下 & サブフォルダ
+            var fsUploads = new List<string>();
+            var mockFsClient = new Mock<IDeviceStorageClient>();
+            mockFsClient.Setup(c => c.Kind).Returns(ConnectedDeviceKind.FileSystem);
+            mockFsClient.Setup(c => c.IsConnected).Returns(true);
+            mockFsClient.Setup(c => c.DirectoryExists(It.IsAny<string>())).Returns(true);
+            mockFsClient.Setup(c => c.GetFiles(It.IsAny<string>())).Returns(Array.Empty<string>());
+            mockFsClient.Setup(c => c.UploadFileAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+                .Callback<string, string, CancellationToken>((_, dest, _) => fsUploads.Add(dest))
+                .Returns(Task.CompletedTask);
+
+            var fsRootSummary = await sut.TransferTracksAsync(new DeviceTransferRequest(
+                new[] { track },
+                fsRoot,
+                TargetDevice: mockFsClient.Object,
+                DeviceRootPath: fsRoot));
+            var fsSubSummary = await sut.TransferTracksAsync(new DeviceTransferRequest(
+                new[] { track },
+                fsSub,
+                TargetDevice: mockFsClient.Object,
+                DeviceRootPath: fsRoot));
+
+            Assert.Equal(1, fsRootSummary.SuccessCount);
+            Assert.Equal(1, fsSubSummary.SuccessCount);
+            Assert.Contains(Path.Combine(fsRoot, "Artist", "Album", "01_Valid.mp3"), fsUploads);
+            Assert.Contains(Path.Combine(fsSub, "Artist", "Album", "01_Valid.mp3"), fsUploads);
+
+            // MTP: ルート直下 (\) & サブフォルダ (\Music)
+            var mtpUploads = new List<string>();
+            var mockMtpClient = new Mock<IDeviceStorageClient>();
+            mockMtpClient.Setup(c => c.Kind).Returns(ConnectedDeviceKind.Mtp);
+            mockMtpClient.Setup(c => c.IsConnected).Returns(true);
+            mockMtpClient.Setup(c => c.DirectoryExists(It.IsAny<string>())).Returns(true);
+            mockMtpClient.Setup(c => c.GetFiles(It.IsAny<string>())).Returns(Array.Empty<string>());
+            mockMtpClient.Setup(c => c.UploadFileAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+                .Callback<string, string, CancellationToken>((_, dest, _) => mtpUploads.Add(dest))
+                .Returns(Task.CompletedTask);
+
+            var mtpRootSummary = await sut.TransferTracksAsync(new DeviceTransferRequest(
+                new[] { track },
+                @"\",
+                TargetDevice: mockMtpClient.Object,
+                DeviceRootPath: @"\"));
+            var mtpSubSummary = await sut.TransferTracksAsync(new DeviceTransferRequest(
+                new[] { track },
+                @"\Music",
+                TargetDevice: mockMtpClient.Object,
+                DeviceRootPath: @"\"));
+
+            Assert.Equal(1, mtpRootSummary.SuccessCount);
+            Assert.Equal(1, mtpSubSummary.SuccessCount);
+            Assert.Contains(@"\Artist\Album\01_Valid.mp3", mtpUploads);
+            Assert.Contains(@"\Music\Artist\Album\01_Valid.mp3", mtpUploads);
+        }
+        finally
+        {
+            if (Directory.Exists(tempRoot)) Directory.Delete(tempRoot, recursive: true);
+        }
+    }
 }
