@@ -36,7 +36,9 @@ public static class DependencyInjection
         services.AddSingleton<LrcGenerationApplicationService>();
         services.AddSingleton<ListeningStatsApplicationService>();
         services.AddSingleton<LibraryStatsApplicationService>();
-        services.AddSingleton<SmartTagsApplicationService>();
+        services.AddSingleton(sp => new SmartTagsApplicationService(
+            sp.GetRequiredService<Domain.Repositories.ITagRepository>(),
+            sp.GetRequiredService<PlaylistApplicationService>()));
 
         return services;
     }

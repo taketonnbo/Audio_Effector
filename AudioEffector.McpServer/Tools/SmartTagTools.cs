@@ -34,17 +34,17 @@ public sealed class SmartTagTools
     /// <summary>
     /// <c>generate_smart_mix</c> の <c>maxTracks</c> 既定値。
     /// </summary>
-    public const int DEFAULT_MAX_TRACKS = 30;
+    public const int DEFAULT_MAX_TRACKS = SmartTagsApplicationService.DEFAULT_MAX_TRACKS;
 
     /// <summary>
     /// <c>generate_smart_mix</c> の <c>maxTracks</c> 下限値。
     /// </summary>
-    public const int MIN_MAX_TRACKS = 1;
+    public const int MIN_MAX_TRACKS = SmartTagsApplicationService.MIN_MAX_TRACKS;
 
     /// <summary>
     /// <c>generate_smart_mix</c> の <c>maxTracks</c> 上限値。
     /// </summary>
-    public const int MAX_MAX_TRACKS = 200;
+    public const int MAX_MAX_TRACKS = SmartTagsApplicationService.MAX_MAX_TRACKS;
 
     /// <summary>
     /// すべての対象タグを満たす一致モード（AND）。
@@ -89,7 +89,6 @@ public sealed class SmartTagTools
 
     private readonly SmartTagsApplicationService _smartTagsService;
     private readonly ITrackRepository _trackRepository;
-    private readonly PlaylistApplicationService _playlistService;
     private readonly ILogger<SmartTagTools> _logger;
     private readonly IPlaybackControlGateway? _playbackGateway;
     private readonly IDataDirectoryProvider? _dataDirectoryProvider;
@@ -99,26 +98,22 @@ public sealed class SmartTagTools
     /// </summary>
     /// <param name="smartTagsService">スマートタグアプリケーションサービス。</param>
     /// <param name="trackRepository">楽曲トラックリポジトリ。</param>
-    /// <param name="playlistService">プレイリストアプリケーションサービス。</param>
     /// <param name="logger">診断ロガー。</param>
     /// <param name="playbackGateway">起動中 WPF 本体への IPC 通知用ゲートウェイ（任意）。</param>
     /// <param name="dataDirectoryProvider">データ保存先ディレクトリ解決プロバイダ（カスタム <c>--data-dir</c> 判定用、任意）。</param>
     public SmartTagTools(
         SmartTagsApplicationService smartTagsService,
         ITrackRepository trackRepository,
-        PlaylistApplicationService playlistService,
         ILogger<SmartTagTools> logger,
         IPlaybackControlGateway? playbackGateway = null,
         IDataDirectoryProvider? dataDirectoryProvider = null)
     {
         ArgumentNullException.ThrowIfNull(smartTagsService);
         ArgumentNullException.ThrowIfNull(trackRepository);
-        ArgumentNullException.ThrowIfNull(playlistService);
         ArgumentNullException.ThrowIfNull(logger);
 
         _smartTagsService = smartTagsService;
         _trackRepository = trackRepository;
-        _playlistService = playlistService;
         _logger = logger;
         _playbackGateway = playbackGateway;
         _dataDirectoryProvider = dataDirectoryProvider;
@@ -515,76 +510,38 @@ public sealed class SmartTagTools
                 .ConfigureAwait(false)
                 ?? Array.Empty<Track>();
 
-            IReadOnlyList<Track> candidates = _smartTagsService.GenerateShuffledMix(
-                allTracks,
-                normalizedIncludeTags,
-                parsedMatchMode);
+            var request = new SmartMixRequest(
+                LibraryTracks: allTracks,
+                IncludeTags: normalizedIncludeTags,
+                MatchMode: parsedMatchMode,
+                ExcludeTags: normalizedExcludeTags,
+                MaxTracks: maxTracks,
+                SaveAsPlaylist: saveAsPlaylist,
+                PlaylistName: normalizedPlaylistName);
 
-            IReadOnlyList<Track> filteredCandidates = candidates;
-            if (normalizedExcludeTags.Count > 0 && candidates.Count > 0)
+            SmartMixResult mixResult = await _smartTagsService
+                .GenerateSmartMixAsync(request, cancellationToken)
+                .ConfigureAwait(false);
+
+            if (mixResult.SavedAsPlaylist)
             {
-                IReadOnlyList<Track> excludedTracks = _smartTagsService.FilterTracks(
-                    candidates,
-                    normalizedExcludeTags,
-                    TagMatchMode.Or);
-
-                if (excludedTracks.Count > 0)
-                {
-                    var excludedTrackIds = new HashSet<TrackId>(excludedTracks.Select(t => t.Id));
-                    filteredCandidates = candidates
-                        .Where(t => !excludedTrackIds.Contains(t.Id))
-                        .ToList();
-                }
-            }
-
-            int totalMatchedCount = filteredCandidates.Count;
-            List<Track> selectedTracks = filteredCandidates.Take(maxTracks).ToList();
-            string suggestedPlaylistName = SmartTagsMixHelper.BuildSmartMixPlaylistName(
-                normalizedIncludeTags,
-                parsedMatchMode);
-
-            bool savedAsPlaylist = false;
-            Guid? savedPlaylistId = null;
-            string? savedPlaylistName = null;
-
-            if (saveAsPlaylist && selectedTracks.Count > 0)
-            {
-                string effectiveName = normalizedPlaylistName ?? suggestedPlaylistName;
-                if (effectiveName.Length > PlaylistApplicationService.MAX_PLAYLIST_NAME_LENGTH)
-                {
-                    effectiveName = effectiveName[..PlaylistApplicationService.MAX_PLAYLIST_NAME_LENGTH].TrimEnd();
-                }
-
-                List<TrackId> selectedTrackIds = selectedTracks.Select(t => t.Id).ToList();
-                PlaylistCreationResult created = await _playlistService
-                    .CreatePlaylistAsync(
-                        effectiveName,
-                        selectedTrackIds,
-                        initialFilePaths: null,
-                        cancellationToken: cancellationToken)
-                    .ConfigureAwait(false);
-
-                savedAsPlaylist = true;
-                savedPlaylistId = created.Playlist.Id.Value;
-                savedPlaylistName = created.Playlist.Name;
-
                 await NotifyPlaylistsChangedBestEffortAsync(cancellationToken).ConfigureAwait(false);
             }
 
-            var trackDtos = selectedTracks
+            var trackDtos = mixResult.Tracks
                 .Select(TrackSummaryDto.FromEntity)
                 .ToList();
 
             var response = new GenerateSmartMixResponse(
                 MatchMode: canonicalMatchMode,
-                IncludeTags: normalizedIncludeTags,
-                ExcludeTags: normalizedExcludeTags,
-                TotalMatchedCount: totalMatchedCount,
+                IncludeTags: mixResult.NormalizedIncludeTags,
+                ExcludeTags: mixResult.NormalizedExcludeTags,
+                TotalMatchedCount: mixResult.TotalMatchedCount,
                 Count: trackDtos.Count,
-                SuggestedPlaylistName: suggestedPlaylistName,
-                SavedAsPlaylist: savedAsPlaylist,
-                SavedPlaylistId: savedPlaylistId,
-                SavedPlaylistName: savedPlaylistName,
+                SuggestedPlaylistName: mixResult.SuggestedPlaylistName,
+                SavedAsPlaylist: mixResult.SavedAsPlaylist,
+                SavedPlaylistId: mixResult.SavedPlaylist?.Id.Value,
+                SavedPlaylistName: mixResult.SavedPlaylist?.Name,
                 Tracks: trackDtos);
 
             return McpResponseFormatter.Success(response);
