@@ -658,6 +658,20 @@ public class AudioApplicationService
         }
     }
 
+    private bool IsProbabilisticShuffleActive()
+    {
+        if (_audioService != null)
+        {
+            return _audioService.IsShuffleEnabled
+                && (_audioService.ShuffleSettings ?? ShuffleSettings.Default).Mode == ShuffleMode.Probabilistic;
+        }
+
+        lock (_lock)
+        {
+            return _isShuffleEnabled && _shuffleSettings.Mode == ShuffleMode.Probabilistic;
+        }
+    }
+
     /// <summary>
     /// リピートモードの有効／無効を設定します（UC-PLY-08）
     /// </summary>
@@ -665,17 +679,18 @@ public class AudioApplicationService
     /// <returns>設定後のリピート状態を含む結果</returns>
     public Result<bool> SetRepeatEnabled(bool enabled)
     {
+        bool effectiveEnabled = (!enabled && IsProbabilisticShuffleActive()) ? true : enabled;
         lock (_lock)
         {
-            _isRepeatEnabled = enabled;
+            _isRepeatEnabled = effectiveEnabled;
         }
 
         if (_audioService != null)
         {
-            _audioService.IsRepeatEnabled = enabled;
+            _audioService.IsRepeatEnabled = effectiveEnabled;
         }
 
-        return Result.Success(enabled);
+        return Result.Success(effectiveEnabled);
     }
 
     /// <summary>
@@ -688,11 +703,22 @@ public class AudioApplicationService
         lock (_lock)
         {
             _isShuffleEnabled = enabled;
+            if (_audioService == null && enabled && _shuffleSettings.Mode == ShuffleMode.Probabilistic)
+            {
+                _isRepeatEnabled = true;
+            }
         }
 
         if (_audioService != null)
         {
             _audioService.IsShuffleEnabled = enabled;
+            if (enabled && (_audioService.ShuffleSettings ?? ShuffleSettings.Default).Mode == ShuffleMode.Probabilistic)
+            {
+                lock (_lock)
+                {
+                    _isRepeatEnabled = true;
+                }
+            }
         }
 
         return Result.Success(enabled);
@@ -709,9 +735,24 @@ public class AudioApplicationService
         lock (_lock)
         {
             _shuffleSettings = normalized;
+            if (_audioService == null && _isShuffleEnabled && normalized.Mode == ShuffleMode.Probabilistic)
+            {
+                _isRepeatEnabled = true;
+            }
         }
 
-        _audioService?.ApplyShuffleSettings(normalized);
+        if (_audioService != null)
+        {
+            _audioService.ApplyShuffleSettings(normalized);
+            if (_audioService.IsShuffleEnabled && normalized.Mode == ShuffleMode.Probabilistic)
+            {
+                lock (_lock)
+                {
+                    _isRepeatEnabled = true;
+                }
+            }
+        }
+
         return Result.Success();
     }
 

@@ -302,6 +302,10 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
         }
     }
 
+    private bool IsProbabilisticShuffleActive =>
+        _isShuffleEnabled
+        && (_appAudioService.ShuffleSettings ?? ShuffleSettings.Default).Mode == ShuffleMode.Probabilistic;
+
     /// <summary>
     /// シャッフル再生が有効かどうか
     /// </summary>
@@ -313,6 +317,14 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
             if (SetProperty(ref _isShuffleEnabled, value))
             {
                 _appAudioService.SetShuffleEnabled(value);
+                if (IsProbabilisticShuffleActive && !_isAlbumRepeat)
+                {
+                    _isAlbumRepeat = true;
+                    _repeatMode = 1;
+                    OnPropertyChanged(nameof(IsAlbumRepeat));
+                    OnPropertyChanged(nameof(RepeatMode));
+                }
+
                 OnPropertyChanged(nameof(IsShuffle));
             }
         }
@@ -335,10 +347,16 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
         get => _isAlbumRepeat;
         set
         {
-            if (SetProperty(ref _isAlbumRepeat, value))
+            bool effectiveValue = (!value && IsProbabilisticShuffleActive) ? true : value;
+            if (SetProperty(ref _isAlbumRepeat, effectiveValue))
             {
-                _appAudioService.SetRepeatEnabled(value);
-                _repeatMode = value ? 1 : 0;
+                _appAudioService.SetRepeatEnabled(effectiveValue);
+                _repeatMode = effectiveValue ? 1 : 0;
+                OnPropertyChanged(nameof(RepeatMode));
+            }
+            else if (value != effectiveValue)
+            {
+                OnPropertyChanged(nameof(IsAlbumRepeat));
                 OnPropertyChanged(nameof(RepeatMode));
             }
         }
@@ -352,9 +370,14 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
         get => _repeatMode;
         set
         {
-            if (SetProperty(ref _repeatMode, value))
+            int effectiveMode = (value == 0 && IsProbabilisticShuffleActive) ? 1 : value;
+            if (SetProperty(ref _repeatMode, effectiveMode))
             {
-                IsAlbumRepeat = value > 0;
+                IsAlbumRepeat = effectiveMode > 0;
+            }
+            else if (value != effectiveMode)
+            {
+                OnPropertyChanged(nameof(RepeatMode));
             }
         }
     }

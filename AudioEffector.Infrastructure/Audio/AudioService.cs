@@ -463,6 +463,7 @@ public class AudioService : IAudioService
 
             List<Track>? changedPlaylist = null;
             bool changed = false;
+            bool forcedRepeatChanged = false;
             lock (_lock)
             {
                 if (_isShuffleEnabled != value)
@@ -471,6 +472,12 @@ public class AudioService : IAudioService
                     changed = true;
                     if (_isShuffleEnabled)
                     {
+                        if (IsProbabilisticShuffleActiveLocked && !_isRepeatEnabled)
+                        {
+                            _isRepeatEnabled = true;
+                            forcedRepeatChanged = true;
+                        }
+
                         ShufflePlaylist(playCounts);
                     }
                     else
@@ -484,6 +491,11 @@ public class AudioService : IAudioService
             if (changed)
             {
                 ShuffleChanged?.Invoke(value);
+            }
+
+            if (forcedRepeatChanged)
+            {
+                RepeatChanged?.Invoke(true);
             }
 
             if (changedPlaylist != null)
@@ -520,16 +532,28 @@ public class AudioService : IAudioService
             : null;
 
         List<Track>? changedPlaylist = null;
+        bool forcedRepeatChanged = false;
         lock (_lock)
         {
             _shuffleSettings = normalized;
             _hasExplicitShuffleSettings = true;
             _hasLoadedShuffleSettings = true;
+            if (IsProbabilisticShuffleActiveLocked && !_isRepeatEnabled)
+            {
+                _isRepeatEnabled = true;
+                forcedRepeatChanged = true;
+            }
+
             if (_isShuffleEnabled && (_albumQueue.Count > 0 || PendingAlbumRemainingCountLocked > 0 || (_shuffleSettings.Mode == ShuffleMode.Probabilistic && _originalAlbumTracks.Count > 0)))
             {
                 ShufflePlaylist(playCounts);
                 changedPlaylist = new List<Track>(_playlist);
             }
+        }
+
+        if (forcedRepeatChanged)
+        {
+            RepeatChanged?.Invoke(true);
         }
 
         if (changedPlaylist != null)
@@ -627,6 +651,9 @@ public class AudioService : IAudioService
         }
     }
 
+    private bool IsProbabilisticShuffleActiveLocked =>
+        _isShuffleEnabled && _shuffleSettings.Mode == ShuffleMode.Probabilistic;
+
     /// <summary>
     /// リピート再生が有効かどうかを取得または設定します
     /// </summary>
@@ -635,19 +662,25 @@ public class AudioService : IAudioService
         get => _isRepeatEnabled;
         set
         {
+            bool effectiveValue = value;
             bool changed = false;
             lock (_lock)
             {
-                if (_isRepeatEnabled != value)
+                if (!effectiveValue && IsProbabilisticShuffleActiveLocked)
                 {
-                    _isRepeatEnabled = value;
+                    effectiveValue = true;
+                }
+
+                if (_isRepeatEnabled != effectiveValue)
+                {
+                    _isRepeatEnabled = effectiveValue;
                     changed = true;
                 }
             }
 
             if (changed)
             {
-                RepeatChanged?.Invoke(value);
+                RepeatChanged?.Invoke(effectiveValue);
             }
         }
     }
@@ -661,6 +694,7 @@ public class AudioService : IAudioService
     {
         bool isEmpty = (tracks == null || tracks.Count == 0);
         Track? endedTrack = null;
+        bool forcedRepeatChanged = false;
         IReadOnlyDictionary<TrackId, int>? playCounts = null;
         if (!isEmpty && _isShuffleEnabled)
         {
@@ -700,6 +734,12 @@ public class AudioService : IAudioService
 
                 if (_isShuffleEnabled)
                 {
+                    if (IsProbabilisticShuffleActiveLocked && !_isRepeatEnabled)
+                    {
+                        _isRepeatEnabled = true;
+                        forcedRepeatChanged = true;
+                    }
+
                     var remaining = tracks!.Where(t => !string.Equals(t.FilePath, currentTrack.FilePath, StringComparison.OrdinalIgnoreCase)).ToList();
                     ApplyShuffledAlbumQueueLocked(remaining, currentTrack, playCounts);
                 }
@@ -721,6 +761,11 @@ public class AudioService : IAudioService
         if (endedTrack != null)
         {
             TrackPlaybackEnded?.Invoke(endedTrack);
+        }
+
+        if (forcedRepeatChanged)
+        {
+            RepeatChanged?.Invoke(true);
         }
 
         if (isEmpty)
@@ -1798,10 +1843,11 @@ public class AudioService : IAudioService
                                     changedShuffle = shuffle.Value;
                                 }
 
-                                if (repeat.HasValue && _isRepeatEnabled != repeat.Value)
+                                bool? desiredRepeat = IsProbabilisticShuffleActiveLocked ? true : repeat;
+                                if (desiredRepeat.HasValue && _isRepeatEnabled != desiredRepeat.Value)
                                 {
-                                    _isRepeatEnabled = repeat.Value;
-                                    changedRepeat = repeat.Value;
+                                    _isRepeatEnabled = desiredRepeat.Value;
+                                    changedRepeat = desiredRepeat.Value;
                                 }
 
                                 endedTrack = CheckAndPreparePlaybackEnded(forceEnded: false);

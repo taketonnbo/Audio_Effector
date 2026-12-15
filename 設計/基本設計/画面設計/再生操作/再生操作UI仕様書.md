@@ -60,7 +60,7 @@
   - 右側コンパクト: `30×30px` 円形枠線（`NeonCyanBrush` `1.5px`）。
   - いずれも `IsPlaying` に応じて `▶` / `⏸` アイコンを切り替える。
 - **モード・補助ボタン**:
-  - シャッフル（`IsShuffleEnabled`）・リピート（`IsAlbumRepeat`）：ON 時 `NeonCyanBrush`、OFF 時 `MutedTextForegroundBrush`。
+  - シャッフル（`IsShuffleEnabled`）・リピート（`IsAlbumRepeat`）：ON 時 `NeonCyanBrush`、OFF 時 `MutedTextForegroundBrush`。確率抽選シャッフル有効中（シャッフル ON かつ確率抽選モード）は全曲リピートが自動的に ON へ同期され、OFF 切替操作を抑止して ON 表示を維持する。
   - ミュート（上部バー右端、`IsMuted`）：ミュート時は斜線スピーカー＋`MutedTextForegroundBrush`、非ミュート時は `TextForegroundBrush`。
   - クイックアクション（右側パネル）：再生キュー開閉（`TogglePlayQueuePanelCommand`）、プレイリスト追加（`+`）、星型お気に入りトグル（`CurrentTrackItem.IsFavorite` 連動、`ToolTip="お気に入り切り替え"`）。曲送り・進行時は右側再生リストおよび再生キューの残り総曲数・再生中インジケータが連動更新され、キュー全クリア（空キュー時は再生中でも確認ダイアログを表示せず無操作）や最終 1 曲削除を行っても現在再生中楽曲の表示および再生状態は維持される。
 
