@@ -29,6 +29,32 @@ public class EqualizerApplicationService
     private static readonly EqualizerPresetId VocalPresetId = EqualizerPresetId.From("a1000001-0000-4000-8000-000000000007");
     private static readonly EqualizerPresetId TrebleBoostPresetId = EqualizerPresetId.From("a1000001-0000-4000-8000-000000000008");
     private static readonly EqualizerPresetId BassBoostPresetId = EqualizerPresetId.From("a1000001-0000-4000-8000-000000000009");
+    private static readonly HashSet<string> BuiltInPresetNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Flat",
+        "Rock",
+        "Pop",
+        "Jazz",
+        "Classic",
+        "Club",
+        "Vocal",
+        "Treble Boost",
+        "Bass Boost"
+    };
+
+    private static readonly HashSet<EqualizerPresetId> BuiltInPresetIds =
+    [
+        FlatPresetId,
+        RockPresetId,
+        PopPresetId,
+        JazzPresetId,
+        ClassicPresetId,
+        ClubPresetId,
+        VocalPresetId,
+        TrebleBoostPresetId,
+        BassBoostPresetId
+    ];
+
     private static readonly JsonSerializerOptions _jsonOptions = new() { WriteIndented = true };
     private readonly IAudioEngine _audioEngine;
     private readonly IAudioService? _legacyAudioService;
@@ -36,6 +62,7 @@ public class EqualizerApplicationService
     private readonly IEventBus _eventBus;
     private readonly IDataDirectoryProvider? _dataDirectoryProvider;
     private readonly IJsonFileLockHelper? _fileLockHelper;
+    private readonly ISettingsService? _settingsService;
     private readonly object _lock = new();
 
     private EqualizerPreset _currentPreset;
@@ -96,13 +123,15 @@ public class EqualizerApplicationService
     /// <param name="legacyAudioService">移行期間中の既存再生サービス</param>
     /// <param name="dataDirectoryProvider">データディレクトリ解決プロバイダ（指定時はデータディレクトリ内の presets.json を使用）</param>
     /// <param name="fileLockHelper">プロセス間ファイルロックおよび原子的書き込みヘルパー</param>
+    /// <param name="settingsService">アプリケーション設定サービス（カスタムプリセット名称変更時の自動切替ルール・前回使用プリセット名追従用、任意）</param>
     public EqualizerApplicationService(
         IAudioEngine audioEngine,
         ISettingsRepository settingsRepository,
         IEventBus eventBus,
         IAudioService? legacyAudioService = null,
         IDataDirectoryProvider? dataDirectoryProvider = null,
-        IJsonFileLockHelper? fileLockHelper = null)
+        IJsonFileLockHelper? fileLockHelper = null,
+        ISettingsService? settingsService = null)
     {
         _audioEngine = audioEngine ?? throw new ArgumentNullException(nameof(audioEngine));
         _settingsRepository = settingsRepository ?? throw new ArgumentNullException(nameof(settingsRepository));
@@ -110,6 +139,7 @@ public class EqualizerApplicationService
         _legacyAudioService = legacyAudioService;
         _dataDirectoryProvider = dataDirectoryProvider;
         _fileLockHelper = fileLockHelper;
+        _settingsService = settingsService;
         _currentPreset = EqualizerPreset.CreateFlat("Flat", FlatPresetId);
     }
 
@@ -276,14 +306,19 @@ public class EqualizerApplicationService
     }
 
     /// <summary>
-    /// カスタムプリセットを保存します
+    /// カスタムプリセットを保存します（組み込みプリセットおよび組み込み同名での保存は拒否します）
     /// </summary>
     /// <param name="preset">保存対象のプリセット</param>
     /// <param name="cancellationToken">キャンセレーショントークン</param>
     /// <returns>非同期タスク</returns>
+    /// <exception cref="InvalidOperationException">組み込みプリセットまたは組み込みプリセットと同名での保存を試みた場合</exception>
     public async Task SaveCustomPresetAsync(EqualizerPreset preset, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(preset);
+        if (!preset.IsCustom || BuiltInPresetIds.Contains(preset.Id) || IsBuiltInPresetName(preset.Name))
+        {
+            throw new InvalidOperationException($"組み込みプリセット「{preset.Name}」は保存・上書きできません。");
+        }
 
         if (_dataDirectoryProvider != null)
         {
@@ -321,6 +356,98 @@ public class EqualizerApplicationService
 
             return JsonSerializer.Serialize(presets);
         }, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// カスタムプリセットの名称を変更し、自動切替ルールおよび前回使用プリセットの参照名を追従更新します
+    /// </summary>
+    /// <param name="currentName">変更前のカスタムプリセット名</param>
+    /// <param name="newName">変更後の新しいプリセット名</param>
+    /// <param name="cancellationToken">キャンセレーショントークン</param>
+    /// <returns>名称変更後のプリセットを含む結果</returns>
+    public async Task<Result<EqualizerPreset>> RenameCustomPresetAsync(
+        string currentName,
+        string newName,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(currentName))
+        {
+            return Result.Failure<EqualizerPreset>("変更対象のプリセット名が指定されていません。");
+        }
+
+        if (string.IsNullOrWhiteSpace(newName))
+        {
+            return Result.Failure<EqualizerPreset>("プリセット名を入力してください。");
+        }
+
+        string trimmedCurrent = currentName.Trim();
+        string trimmedNew = newName.Trim();
+
+        if (IsBuiltInPresetName(trimmedCurrent))
+        {
+            return Result.Failure<EqualizerPreset>("組み込みプリセットの名称は変更できません。");
+        }
+
+        if (IsBuiltInPresetName(trimmedNew))
+        {
+            return Result.Failure<EqualizerPreset>("組み込みプリセットと同じ名前は使用できません。");
+        }
+
+        EqualizerPreset? renamedPreset = null;
+        string? originalName = null;
+        string? errorMessage = null;
+
+        if (_dataDirectoryProvider != null)
+        {
+            bool updated = await UpdatePresetsFileAsync(
+                presets => TryRenameInList(presets, trimmedCurrent, trimmedNew, out renamedPreset, out originalName, out errorMessage),
+                cancellationToken).ConfigureAwait(false);
+
+            if (!updated || renamedPreset == null)
+            {
+                return Result.Failure<EqualizerPreset>(errorMessage ?? "カスタムプリセットの名称変更に失敗しました。");
+            }
+        }
+        else
+        {
+            bool updated = await _settingsRepository.UpdateValueAsync(CUSTOM_PRESETS_SETTINGS_KEY, json =>
+            {
+                var presets = ReadCustomPresets(json);
+                if (!TryRenameInList(presets, trimmedCurrent, trimmedNew, out renamedPreset, out originalName, out errorMessage))
+                {
+                    return json;
+                }
+
+                return JsonSerializer.Serialize(presets);
+            }, cancellationToken).ConfigureAwait(false);
+
+            if (!updated && renamedPreset == null)
+            {
+                return Result.Failure<EqualizerPreset>(errorMessage ?? "カスタムプリセットの名称変更に失敗しました。");
+            }
+        }
+
+        string effectiveOriginalName = originalName ?? trimmedCurrent;
+        lock (_lock)
+        {
+            if (_currentPreset.IsCustom
+                && (_currentPreset.Id == renamedPreset!.Id
+                    || string.Equals(_currentPreset.Name, effectiveOriginalName, StringComparison.OrdinalIgnoreCase)))
+            {
+                _currentPreset.Rename(renamedPreset.Name);
+            }
+        }
+
+        if (_settingsService != null
+            && !string.Equals(effectiveOriginalName, renamedPreset!.Name, StringComparison.Ordinal))
+        {
+            await UpdatePresetNameReferencesInSettingsAsync(
+                effectiveOriginalName,
+                renamedPreset.Name,
+                cancellationToken).ConfigureAwait(false);
+        }
+
+        return Result.Success(renamedPreset!);
     }
 
     /// <summary>
@@ -530,6 +657,115 @@ public class EqualizerApplicationService
 
         var finalResult = parsed.Value with { Preset = finalPreset };
         return Result.Success(finalResult);
+    }
+
+    private static bool IsBuiltInPresetName(string? name) =>
+        !string.IsNullOrWhiteSpace(name) && BuiltInPresetNames.Contains(name.Trim());
+
+    private static bool TryRenameInList(
+        List<PresetDto> presets,
+        string currentName,
+        string newName,
+        out EqualizerPreset? renamedPreset,
+        out string? originalName,
+        out string? errorMessage)
+    {
+        renamedPreset = null;
+        originalName = null;
+        errorMessage = null;
+
+        int targetIndex = presets.FindIndex(p => string.Equals(p.Name, currentName, StringComparison.OrdinalIgnoreCase));
+        if (targetIndex < 0)
+        {
+            errorMessage = "指定されたカスタムプリセットが見つかりません。";
+            return false;
+        }
+
+        bool hasDuplicate = presets
+            .Where((_, idx) => idx != targetIndex)
+            .Any(p => string.Equals(p.Name, newName, StringComparison.OrdinalIgnoreCase));
+
+        if (hasDuplicate)
+        {
+            errorMessage = $"プリセット名「{newName}」は既に存在します。";
+            return false;
+        }
+
+        PresetDto targetDto = presets[targetIndex];
+        originalName = targetDto.Name;
+        EqualizerPreset entity = targetDto.ToEntity();
+        entity.Rename(newName);
+        presets[targetIndex] = PresetDto.FromEntity(entity);
+        renamedPreset = entity;
+        return true;
+    }
+
+    private async Task UpdatePresetNameReferencesInSettingsAsync(
+        string oldName,
+        string newName,
+        CancellationToken cancellationToken)
+    {
+        AppSettings currentSettings = await _settingsService!.LoadSettingsAsync(cancellationToken).ConfigureAwait(false);
+        if (!HasPresetNameReference(currentSettings.Equalizer, oldName))
+        {
+            return;
+        }
+
+        await _settingsService.UpdateSettingsAsync(
+            settings => settings.WithEqualizer(eq => RenamePresetReferences(eq, oldName, newName)),
+            cancellationToken).ConfigureAwait(false);
+    }
+
+    private static bool HasPresetNameReference(EqualizerSettings eq, string targetName)
+    {
+        if (string.Equals(eq.LastUsedEffectPreset, targetName, StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        return eq.TagPresetMappings.Values.Any(v => string.Equals(v, targetName, StringComparison.OrdinalIgnoreCase))
+            || eq.GenrePresetMappings.Values.Any(v => string.Equals(v, targetName, StringComparison.OrdinalIgnoreCase))
+            || eq.DevicePresetMappings.Values.Any(v => string.Equals(v, targetName, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static EqualizerSettings RenamePresetReferences(EqualizerSettings eq, string oldName, string newName)
+    {
+        EqualizerSettings updated = eq;
+        if (string.Equals(updated.LastUsedEffectPreset, oldName, StringComparison.OrdinalIgnoreCase))
+        {
+            updated = updated.WithLastUsedEffectPreset(newName);
+        }
+
+        if (updated.TagPresetMappings.Values.Any(v => string.Equals(v, oldName, StringComparison.OrdinalIgnoreCase)))
+        {
+            updated = updated.WithTagPresetMappings(ReplaceMappingValues(updated.TagPresetMappings, oldName, newName));
+        }
+
+        if (updated.GenrePresetMappings.Values.Any(v => string.Equals(v, oldName, StringComparison.OrdinalIgnoreCase)))
+        {
+            updated = updated.WithGenrePresetMappings(ReplaceMappingValues(updated.GenrePresetMappings, oldName, newName));
+        }
+
+        if (updated.DevicePresetMappings.Values.Any(v => string.Equals(v, oldName, StringComparison.OrdinalIgnoreCase)))
+        {
+            updated = updated.WithDevicePresetMappings(ReplaceMappingValues(updated.DevicePresetMappings, oldName, newName));
+        }
+
+        return updated;
+    }
+
+    private static IEnumerable<KeyValuePair<string, string>> ReplaceMappingValues(
+        IReadOnlyDictionary<string, string> mappings,
+        string oldName,
+        string newName)
+    {
+        foreach (var kvp in mappings)
+        {
+            string value = string.Equals(kvp.Value, oldName, StringComparison.OrdinalIgnoreCase)
+                ? newName
+                : kvp.Value;
+            yield return new KeyValuePair<string, string>(kvp.Key, value);
+        }
     }
 
     private static string ResolveUniquePresetName(

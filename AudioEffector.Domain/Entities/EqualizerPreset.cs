@@ -79,11 +79,18 @@ public class EqualizerPreset : Entity<EqualizerPresetId>
     }
 
     /// <summary>
-    /// プリセット名を変更します
+    /// カスタムプリセットの名称を変更します
     /// </summary>
     /// <param name="newName">新しいプリセット名</param>
+    /// <exception cref="InvalidOperationException">組み込みプリセットの名称変更を試みた場合</exception>
+    /// <exception cref="ArgumentException">新しいプリセット名が空または空白のみの場合</exception>
     public void Rename(string newName)
     {
+        if (!IsCustom)
+        {
+            throw new InvalidOperationException("組み込みプリセットの名称は変更できません");
+        }
+
         if (string.IsNullOrWhiteSpace(newName))
         {
             throw new ArgumentException("プリセット名を空にすることはできません", nameof(newName));

@@ -745,6 +745,161 @@ public sealed class EqualizerApplicationServiceTests
         }
     }
 
+    /// <summary>
+    /// 組み込み 9 プリセット名または非カスタムプリセットを SaveCustomPresetAsync へ渡した場合、
+    /// InvalidOperationException で拒否されることを検証します（CN-EQ-INV-001）。
+    /// </summary>
+    [Theory]
+    [InlineData("Flat")]
+    [InlineData("Rock")]
+    [InlineData("Pop")]
+    [InlineData("Jazz")]
+    [InlineData("Classic")]
+    [InlineData("Club")]
+    [InlineData("Vocal")]
+    [InlineData("Treble Boost")]
+    [InlineData("Bass Boost")]
+    [InlineData("rock")]
+    public async Task SaveCustomPresetAsync_組み込み9プリセット名_InvalidOperationExceptionをスローすること(string builtInName)
+    {
+        // Arrange
+        var mockEngine = new Mock<IAudioEngine>();
+        var mockSettings = new Mock<ISettingsRepository>();
+        var mockEventBus = new Mock<IEventBus>();
+        var sut = new EqualizerApplicationService(mockEngine.Object, mockSettings.Object, mockEventBus.Object);
+        var preset = CreateSamplePreset(builtInName, isCustom: true);
+
+        // Act & Assert
+        await Assert.ThrowsAsync<InvalidOperationException>(() => sut.SaveCustomPresetAsync(preset));
+        mockSettings.Verify(r => r.UpdateValueAsync(It.IsAny<string>(), It.IsAny<Func<string?, string?>>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    /// <summary>
+    /// IsCustom = false のプリセットを SaveCustomPresetAsync へ渡した場合、InvalidOperationException をスローすることを検証します。
+    /// </summary>
+    [Fact]
+    public async Task SaveCustomPresetAsync_非カスタムプリセット_InvalidOperationExceptionをスローすること()
+    {
+        // Arrange
+        var mockEngine = new Mock<IAudioEngine>();
+        var mockSettings = new Mock<ISettingsRepository>();
+        var mockEventBus = new Mock<IEventBus>();
+        var sut = new EqualizerApplicationService(mockEngine.Object, mockSettings.Object, mockEventBus.Object);
+        var nonCustomPreset = CreateSamplePreset("NotBuiltInButNotCustom", isCustom: false);
+
+        // Act & Assert
+        await Assert.ThrowsAsync<InvalidOperationException>(() => sut.SaveCustomPresetAsync(nonCustomPreset));
+    }
+
+    /// <summary>
+    /// RenameCustomPresetAsync でカスタムプリセットを正常リネームした場合、
+    /// presets.json 永続化・現在プリセット名・自動切替ルール参照名・LastUsedEffectPreset がすべて追従更新されることを検証します（CN-EQ-009）。
+    /// </summary>
+    [Fact]
+    public async Task RenameCustomPresetAsync_正常リネーム_永続化と自動切替ルールおよびLastUsedEffectPresetが追従更新されること()
+    {
+        // Arrange
+        string tempRoot = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"AudioEffector_EqRename_{Guid.NewGuid():N}");
+        try
+        {
+            var provider = new DataDirectoryProvider(tempRoot);
+            var mockEngine = new Mock<IAudioEngine>();
+            var mockSettingsRepo = new Mock<ISettingsRepository>();
+            var mockEventBus = new Mock<IEventBus>();
+            var mockSettingsService = new Mock<ISettingsService>();
+
+            AppSettings storedSettings = AppSettings.Default.WithEqualizer(eq => eq
+                .WithLastUsedEffectPreset("Late Night")
+                .WithTagPresetMappings(new Dictionary<string, string> { ["chill"] = "Late Night", ["gym"] = "Rock" })
+                .WithGenrePresetMappings(new Dictionary<string, string> { ["Jazz"] = "late night" })
+                .WithDevicePresetMappings(new Dictionary<string, string> { ["Headphones"] = "Late Night" }));
+
+            mockSettingsService.Setup(s => s.LoadSettingsAsync(It.IsAny<CancellationToken>()))
+                .ReturnsAsync(() => storedSettings);
+            mockSettingsService.Setup(s => s.UpdateSettingsAsync(It.IsAny<Func<AppSettings, AppSettings>>(), It.IsAny<CancellationToken>()))
+                .Callback<Func<AppSettings, AppSettings>, CancellationToken>((update, _) => storedSettings = update(storedSettings))
+                .Returns(Task.CompletedTask);
+
+            var sut = new EqualizerApplicationService(
+                mockEngine.Object,
+                mockSettingsRepo.Object,
+                mockEventBus.Object,
+                dataDirectoryProvider: provider,
+                settingsService: mockSettingsService.Object);
+
+            var original = CreateSamplePreset("Late Night", isCustom: true);
+            await sut.SaveCustomPresetAsync(original);
+            await sut.ApplyPresetAsync(original);
+
+            // Act
+            Result<EqualizerPreset> result = await sut.RenameCustomPresetAsync("Late Night", "  Midnight Warm  ");
+
+            // Assert
+            Assert.True(result.IsSuccess);
+            Assert.Equal("Midnight Warm", result.Value.Name);
+            Assert.Equal(original.Id, result.Value.Id);
+            Assert.Equal("Midnight Warm", sut.CurrentPreset.Name);
+
+            IReadOnlyList<EqualizerPreset> reloaded = await sut.GetPresetsAsync();
+            Assert.DoesNotContain(reloaded, p => p.Name == "Late Night");
+            EqualizerPreset persisted = Assert.Single(reloaded, p => p.IsCustom && p.Name == "Midnight Warm");
+            Assert.Equal(original.Id, persisted.Id);
+            Assert.All(persisted.Bands, b => Assert.Equal(2.0f, b.Gain.Value));
+
+            Assert.Equal("Midnight Warm", storedSettings.Equalizer.LastUsedEffectPreset);
+            Assert.Equal("Midnight Warm", storedSettings.Equalizer.TagPresetMappings["chill"]);
+            Assert.Equal("Rock", storedSettings.Equalizer.TagPresetMappings["gym"]);
+            Assert.Equal("Midnight Warm", storedSettings.Equalizer.GenrePresetMappings["Jazz"]);
+            Assert.Equal("Midnight Warm", storedSettings.Equalizer.DevicePresetMappings["Headphones"]);
+        }
+        finally
+        {
+            if (System.IO.Directory.Exists(tempRoot))
+            {
+                System.IO.Directory.Delete(tempRoot, recursive: true);
+            }
+        }
+    }
+
+    /// <summary>
+    /// RenameCustomPresetAsync で空名称・組み込み名・既存カスタム重複名・未存在プリセットを指定した場合に失敗 Result を返し、
+    /// 既存のカスタムプリセットが破壊されないことを検証します（CN-EQ-INV-001, CN-EQ-INV-006）。
+    /// </summary>
+    [Fact]
+    public async Task RenameCustomPresetAsync_不正条件指定時_失敗Resultを返し既存データを破壊しないこと()
+    {
+        // Arrange
+        var sharedStore = new SharedInMemorySettingsStore();
+        var repo = new InMemorySettingsRepository(sharedStore);
+        var sut = new EqualizerApplicationService(Mock.Of<IAudioEngine>(), repo, new InMemoryEventBus());
+        await sut.SaveCustomPresetAsync(CreateSamplePreset("Custom A"));
+        await sut.SaveCustomPresetAsync(CreateSamplePreset("Custom B"));
+
+        // Act & Assert: 空名称
+        Result<EqualizerPreset> emptyResult = await sut.RenameCustomPresetAsync("Custom A", "   ");
+        Assert.False(emptyResult.IsSuccess);
+
+        // Act & Assert: 組み込みプリセット自身のリネーム禁止
+        Result<EqualizerPreset> builtInSourceResult = await sut.RenameCustomPresetAsync("Rock", "My Rock");
+        Assert.False(builtInSourceResult.IsSuccess);
+
+        // Act & Assert: 組み込みプリセット名への変更禁止
+        Result<EqualizerPreset> builtInTargetResult = await sut.RenameCustomPresetAsync("Custom A", "jazz");
+        Assert.False(builtInTargetResult.IsSuccess);
+
+        // Act & Assert: 他カスタムプリセットとの重複禁止
+        Result<EqualizerPreset> duplicateResult = await sut.RenameCustomPresetAsync("Custom A", "custom b");
+        Assert.False(duplicateResult.IsSuccess);
+
+        // Act & Assert: 存在しないカスタムプリセット
+        Result<EqualizerPreset> notFoundResult = await sut.RenameCustomPresetAsync("NonExistent", "NewName");
+        Assert.False(notFoundResult.IsSuccess);
+
+        // 既存プリセットが破壊されていないこと
+        IReadOnlyList<EqualizerPreset> presets = await sut.GetPresetsAsync();
+        Assert.Equal(new[] { "Custom A", "Custom B" }, presets.Where(p => p.IsCustom).Select(p => p.Name).OrderBy(n => n));
+    }
+
     private static Func<string?> CapturePresetUpdates(Mock<ISettingsRepository> mockSettings, string? value)
     {
         mockSettings.Setup(r => r.UpdateValueAsync("Equalizer_CustomPresets", It.IsAny<Func<string?, string?>>(), It.IsAny<CancellationToken>()))

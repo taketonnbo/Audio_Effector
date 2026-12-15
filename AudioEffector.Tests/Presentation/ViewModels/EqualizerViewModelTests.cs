@@ -939,8 +939,8 @@ public sealed class EqualizerViewModelTests
         string tempFile = Path.Combine(Path.GetTempPath(), $"eq_toast_test_{Guid.NewGuid():N}.json");
         try
         {
-            // Act 1: 保存
-            sut.SavePresetCommand.Execute("My Toast EQ");
+            // Act 1: 新規保存
+            sut.SaveAsNewPresetCommand.Execute("My Toast EQ");
             await Task.Delay(50);
 
             // Act 2: エクスポート
@@ -1023,11 +1023,11 @@ public sealed class EqualizerViewModelTests
     }
 
     /// <summary>
-    /// SavePresetCommand を名前未指定で実行した際に IDialogService.ShowInput が日本語タイトル・プロンプトで呼び出され、
-    /// 組み込みプリセット名との衝突拒否およびカスタムプリセット同名上書き許可・キャンセル時未保存が機能することを検証します。
+    /// SaveAsNewPresetCommand（NEW SAVE）を名前未指定で実行した際に IDialogService.ShowInput が日本語タイトル・プロンプトで呼び出され、
+    /// 組み込みプリセット名および既存カスタムプリセット名との衝突拒否・キャンセル時未保存・新規追加が機能することを検証します。
     /// </summary>
     [Fact]
-    public async Task SavePresetCommand_名前未指定実行時_IDialogServiceのShowInput経由で検証と保存が行われること()
+    public async Task SaveAsNewPresetCommand_名前未指定実行時_IDialogServiceのShowInput経由で検証と新規保存が行われること()
     {
         // Arrange
         var dialogService = new FakeDialogService { InputResult = null };
@@ -1044,27 +1044,219 @@ public sealed class EqualizerViewModelTests
         sut.Presets.Add(customPreset);
 
         // Act 1: キャンセル時は保存されない
-        sut.SavePresetCommand.Execute(null);
+        sut.SaveAsNewPresetCommand.Execute(null);
         await Task.Delay(50);
 
-        // Act 2: 確定時は保存される
+        // Act 2: 確定時は新規保存される
         dialogService.InputResult = "Night Acoustic";
-        sut.SavePresetCommand.Execute(null);
+        sut.SaveAsNewPresetCommand.Execute(null);
         await Task.Delay(50);
 
         // Assert
         Assert.Equal(2, dialogService.InputCalls.Count);
         var call = dialogService.InputCalls[1];
-        Assert.Equal("プリセットの保存", call.Title);
+        Assert.Equal("新規プリセットの保存", call.Title);
         Assert.Equal("プリセット名を入力してください:", call.Message);
         Assert.NotNull(call.Validator);
         Assert.NotNull(call.Validator!("   "));
         Assert.NotNull(call.Validator!(new string('a', EqualizerViewModel.PresetNameMaxLength + 1)));
         Assert.NotNull(call.Validator!(builtInPreset.Name.ToLowerInvariant()));
-        Assert.Null(call.Validator!(customPreset.Name));
+        Assert.NotNull(call.Validator!(customPreset.Name));
         Assert.Null(call.Validator!("Brand New EQ"));
         Assert.Contains(sut.Presets, p => p.IsCustom && p.Name == "Night Acoustic");
         Assert.Equal("Night Acoustic", sut.SelectedPreset?.Name);
+    }
+
+    /// <summary>
+    /// SavePresetCommand（SAVE）が組み込みプリセット選択時は無効化され、
+    /// カスタムプリセット選択時は現在の 10 バンドゲインを即時上書き保存・永続化することを検証します（CN-EQ-009, CN-EQ-INV-001）。
+    /// </summary>
+    [Fact]
+    public async Task SavePresetCommand_組み込み選択時は無効でカスタム選択時は現在のゲインを上書き保存できること()
+    {
+        // Arrange
+        string tempDir = Path.Combine(Path.GetTempPath(), $"AudioEffector_EqOverwrite_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var dataDirProvider = new StaticDataDirectoryProvider(tempDir);
+            using var settingsRepo = new JsonSettingsRepository(Path.Combine(tempDir, "settings.json"));
+            var equalizerService = new EqualizerApplicationService(
+                _audioEngineMock.Object,
+                settingsRepo,
+                _eventBus,
+                _legacyAudioServiceMock.Object,
+                dataDirProvider,
+                settingsService: _settingsServiceMock.Object);
+            using var toastService = new FakeToastService();
+
+            var customPreset = EqualizerPreset.Create10Band("Studio Warm", [1f, 1f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f], isCustom: true);
+            await equalizerService.SaveCustomPresetAsync(customPreset);
+
+            using var sut = new EqualizerViewModel(
+                equalizerService,
+                _audioAppService,
+                _eventBus,
+                _settingsServiceMock.Object,
+                _legacyAudioServiceMock.Object,
+                toastService: toastService);
+            await sut.InitializationTask;
+
+            // Act 1: 組み込みプリセット選択時は SAVE 無効
+            sut.SelectedPreset = sut.Presets.First(p => !p.IsCustom && p.Name == "Flat");
+            Assert.False(sut.CanOverwriteSelectedPreset);
+            Assert.False(sut.SavePresetCommand.CanExecute(null));
+            Assert.Contains("上書きできません", sut.SavePresetToolTip);
+
+            // Act 2: カスタムプリセット選択 → ゲイン変更 → SAVE 上書き保存
+            sut.SelectedPreset = sut.Presets.First(p => p.IsCustom && p.Name == "Studio Warm");
+            Assert.True(sut.CanOverwriteSelectedPreset);
+            Assert.True(sut.SavePresetCommand.CanExecute(null));
+
+            sut.Bands[0].Gain = 6.5f;
+            sut.Bands[9].Gain = -4.0f;
+            await sut.OverwriteSelectedPresetAsync();
+
+            // Assert: 永続化され ID と名称が維持されていること
+            IReadOnlyList<EqualizerPreset> reloaded = await equalizerService.GetPresetsAsync();
+            EqualizerPreset saved = Assert.Single(reloaded, p => p.IsCustom && p.Name == "Studio Warm");
+            Assert.Equal(customPreset.Id, saved.Id);
+            Assert.Equal(6.5f, saved.Bands[0].Gain.Value, 3);
+            Assert.Equal(-4.0f, saved.Bands[9].Gain.Value, 3);
+            Assert.Equal("Studio Warm", sut.SelectedPreset?.Name);
+            Assert.Contains(toastService.Calls, c => c.Type == ToastType.Success && c.Message.Contains("上書き保存しました"));
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, recursive: true);
+            }
+        }
+    }
+
+    /// <summary>
+    /// RenamePresetCommand（RENAME）が組み込みプリセット選択時は無効化され、
+    /// カスタムプリセット選択時は名称入力ダイアログ経由で名称変更・一覧更新・選択状態維持・自動切替ルール参照名追従が行われることを検証します。
+    /// </summary>
+    [Fact]
+    public async Task RenamePresetCommand_組み込み選択時は無効でカスタム選択時は名称変更と自動切替ルール追従が行われること()
+    {
+        // Arrange
+        string tempDir = Path.Combine(Path.GetTempPath(), $"AudioEffector_EqVmRename_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var dataDirProvider = new StaticDataDirectoryProvider(tempDir);
+            using var settingsRepo = new JsonSettingsRepository(Path.Combine(tempDir, "settings.json"));
+            _persistedSettings = _persistedSettings.WithEqualizer(eq => eq
+                .WithLastUsedEffectPreset("Old Custom")
+                .WithTagPresetMappings(new Dictionary<string, string> { ["focus"] = "Old Custom" }));
+
+            var equalizerService = new EqualizerApplicationService(
+                _audioEngineMock.Object,
+                settingsRepo,
+                _eventBus,
+                _legacyAudioServiceMock.Object,
+                dataDirProvider,
+                settingsService: _settingsServiceMock.Object);
+            var dialogService = new FakeDialogService { InputResult = "Renamed Custom" };
+            using var toastService = new FakeToastService();
+
+            var custom1 = EqualizerPreset.Create10Band("Old Custom", [2f, 1f, 0f, 0f, 0f, 0f, 0f, 0f, 1f, 2f], isCustom: true);
+            var custom2 = EqualizerPreset.Create10Band("Other Custom", [0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f], isCustom: true);
+            await equalizerService.SaveCustomPresetAsync(custom1);
+            await equalizerService.SaveCustomPresetAsync(custom2);
+
+            using var sut = new EqualizerViewModel(
+                equalizerService,
+                _audioAppService,
+                _eventBus,
+                _settingsServiceMock.Object,
+                _legacyAudioServiceMock.Object,
+                dialogService: dialogService,
+                toastService: toastService);
+            await sut.InitializationTask;
+
+            // Act 1: 組み込みプリセット選択時は RENAME 無効
+            sut.SelectedPreset = sut.Presets.First(p => !p.IsCustom && p.Name == "Rock");
+            Assert.False(sut.CanRenameSelectedPreset);
+            Assert.False(sut.RenamePresetCommand.CanExecute(null));
+            await sut.RenameSelectedPresetAsync();
+            Assert.Empty(dialogService.InputCalls);
+
+            // Act 2: カスタムプリセット選択 → RENAME 実行
+            sut.SelectedPreset = sut.Presets.First(p => p.IsCustom && p.Name == "Old Custom");
+            Assert.True(sut.CanRenameSelectedPreset);
+            Assert.True(sut.RenamePresetCommand.CanExecute(null));
+            await sut.RenameSelectedPresetAsync();
+
+            // Assert: ダイアログ検証・一覧更新・選択維持・参照名追従
+            var inputCall = Assert.Single(dialogService.InputCalls);
+            Assert.Equal("プリセット名の変更", inputCall.Title);
+            Assert.NotNull(inputCall.Validator);
+            Assert.NotNull(inputCall.Validator!("   "));
+            Assert.NotNull(inputCall.Validator!("Rock"));
+            Assert.NotNull(inputCall.Validator!("Other Custom"));
+            Assert.Null(inputCall.Validator!("Old Custom")); // 自身の名称は許可
+            Assert.Null(inputCall.Validator!("Renamed Custom"));
+
+            Assert.DoesNotContain(sut.Presets, p => p.Name == "Old Custom");
+            Assert.Contains(sut.Presets, p => p.IsCustom && p.Name == "Renamed Custom");
+            Assert.Equal("Renamed Custom", sut.SelectedPreset?.Name);
+            Assert.Equal(custom1.Id, sut.SelectedPreset?.Id);
+            Assert.Equal("Renamed Custom", _persistedSettings.Equalizer.LastUsedEffectPreset);
+            Assert.Equal("Renamed Custom", _persistedSettings.Equalizer.TagPresetMappings["focus"]);
+            Assert.Contains(toastService.Calls, c => c.Type == ToastType.Success && c.Message.Contains("Renamed Custom"));
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, recursive: true);
+            }
+        }
+    }
+
+    /// <summary>
+    /// 組み込み 9 プリセットすべてについて、SAVE（上書き）・RENAME（名称変更）・DELETE（削除）のコマンドがいずれも無効化され、
+    /// 直接メソッド呼び出しでも抑止されることを検証します（CN-EQ-INV-001）。
+    /// </summary>
+    [Fact]
+    public async Task 組み込み9プリセット_全種でSAVEとRENAMEとDELETEが無効化され操作が抑止されること()
+    {
+        // Arrange
+        var dialogService = new FakeDialogService { ConfirmationResult = true, InputResult = "ShouldNotRun" };
+        using var sut = new EqualizerViewModel(
+            _equalizerAppService,
+            _audioAppService,
+            _eventBus,
+            _settingsServiceMock.Object,
+            _legacyAudioServiceMock.Object,
+            dialogService: dialogService);
+        await sut.InitializationTask;
+
+        List<EqualizerPreset> builtIns = sut.Presets.Where(p => !p.IsCustom).ToList();
+        Assert.Equal(9, builtIns.Count);
+
+        // Act & Assert
+        foreach (EqualizerPreset builtIn in builtIns)
+        {
+            sut.SelectedPreset = builtIn;
+            Assert.False(sut.CanOverwriteSelectedPreset);
+            Assert.False(sut.SavePresetCommand.CanExecute(null));
+            Assert.False(sut.CanRenameSelectedPreset);
+            Assert.False(sut.RenamePresetCommand.CanExecute(null));
+            Assert.False(sut.CanDeleteSelectedPreset);
+            Assert.False(sut.DeletePresetCommand.CanExecute(null));
+
+            await sut.OverwriteSelectedPresetAsync();
+            await sut.RenameSelectedPresetAsync("HackedName");
+            await sut.DeleteSelectedPresetAsync();
+        }
+
+        Assert.Empty(dialogService.Calls);
+        Assert.Empty(dialogService.InputCalls);
     }
 
     /// <summary>
