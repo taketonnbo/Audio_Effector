@@ -28,7 +28,7 @@ public sealed record PingResponse(
 /// <param name="Transport">現在稼働中のトランスポート種別（<c>"stdio"</c> / <c>"http"</c>）。</param>
 /// <param name="DataDirectory">永続化 JSON ファイル群の参照先データディレクトリパス。</param>
 /// <param name="LibraryTrackCount">ライブラリに登録されている楽曲件数。</param>
-/// <param name="WpfIpcStatus">Audio Effector WPF 本体との IPC 連携状態（Phase 1 では <c>"not_configured"</c>）。</param>
+/// <param name="WpfIpcStatus">Audio Effector WPF 本体との IPC 連携状態（<c>"connected"</c> / <c>"disconnected"</c> / <c>"not_configured"</c>）。</param>
 public sealed record ServerInfoResponse(
     string ServerName,
     string Version,
