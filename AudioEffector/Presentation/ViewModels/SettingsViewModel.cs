@@ -601,7 +601,7 @@ public class SettingsViewModel : ViewModelBase
     /// </summary>
     public string ShuffleModeDescription => _appSettings.Playback.ShuffleSettings.Mode switch
     {
-        ShuffleMode.Probabilistic => "重み・連続性スコアに応じて毎曲確率抽選します（2曲以上では同一曲の即連続を回避）。リピート ON 時は途切れず再生し続けます。",
+        ShuffleMode.Probabilistic => "重み・連続性スコアに応じて毎曲確率抽選します（2曲以上では同一曲の即連続を回避）。シャッフル ON 時は全曲リピートが自動的に有効になり、先読みキューを逐次補充しながら途切れず連続再生します。",
         _ => "すべての未再生曲を重複なく 1 回ずつ再生してから次サイクルへ進みます。スライダー設定に応じて並び順の傾向を調整します。"
     };
 
