@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using AudioEffector.Application.Common;
+using AudioEffector.Application.Events;
 using AudioEffector.Domain.Entities;
 using AudioEffector.Domain.Repositories;
 using AudioEffector.Domain.ValueObjects;
@@ -21,6 +22,7 @@ public sealed class EqualizerAutoSwitchService : IDisposable
     private readonly ITagRepository _tagRepository;
     private readonly IAudioOutputDeviceMonitor? _deviceMonitor;
     private readonly IAudioService? _audioService;
+    private readonly IEventBus _eventBus;
     private readonly SemaphoreSlim _evaluateSemaphore = new(1, 1);
     private readonly CancellationTokenSource _disposeCts = new();
 
@@ -47,18 +49,21 @@ public sealed class EqualizerAutoSwitchService : IDisposable
     /// <param name="tagRepository">カスタムタグリポジトリ</param>
     /// <param name="deviceMonitor">音声出力デバイスモニター（任意）</param>
     /// <param name="audioService">オーディオ再生サービス（任意）</param>
+    /// <param name="eventBus">イベントバス（省略時は <paramref name="equalizerService"/> のイベントバスを使用）</param>
     public EqualizerAutoSwitchService(
         EqualizerApplicationService equalizerService,
         ISettingsService settingsService,
         ITagRepository tagRepository,
         IAudioOutputDeviceMonitor? deviceMonitor = null,
-        IAudioService? audioService = null)
+        IAudioService? audioService = null,
+        IEventBus? eventBus = null)
     {
         _equalizerService = equalizerService ?? throw new ArgumentNullException(nameof(equalizerService));
         _settingsService = settingsService ?? throw new ArgumentNullException(nameof(settingsService));
         _tagRepository = tagRepository ?? throw new ArgumentNullException(nameof(tagRepository));
         _deviceMonitor = deviceMonitor;
         _audioService = audioService;
+        _eventBus = eventBus ?? _equalizerService.EventBus;
 
         _lastTrack = _audioService?.CurrentTrack;
         _lastDevice = _deviceMonitor?.GetDefaultOutputDevice();
@@ -73,6 +78,8 @@ public sealed class EqualizerAutoSwitchService : IDisposable
         {
             _deviceMonitor.DefaultOutputDeviceChanged += OnDefaultOutputDeviceChanged;
         }
+
+        _eventBus.Subscribe<EqualizerPresetsCatalogChangedEvent>(OnPresetsCatalogChangedAsync);
     }
 
     /// <summary>
@@ -115,6 +122,7 @@ public sealed class EqualizerAutoSwitchService : IDisposable
         bool hasDeviceOverride,
         AudioOutputDeviceInfo? deviceOverride,
         AudioOutputDeviceInfo? defaultDeviceHint = null,
+        EqualizerPresetsCatalogChangedEvent? catalogChangeEvent = null,
         CancellationToken cancellationToken = default)
     {
         if (_disposed)
@@ -147,6 +155,12 @@ public sealed class EqualizerAutoSwitchService : IDisposable
 
             Track? track = hasTrackOverride ? trackOverride : (_audioService?.CurrentTrack ?? _lastTrack);
             AppSettings settings = await _settingsService.LoadSettingsAsync(linkedToken).ConfigureAwait(false);
+            if (catalogChangeEvent != null
+                && !IsRelevantCatalogChange(catalogChangeEvent, settings.Equalizer, _currentStatus.AppliedPresetName))
+            {
+                return _currentStatus;
+            }
+
             AudioOutputDeviceInfo? device = hasDeviceOverride
                 ? deviceOverride
                 : ResolveEffectiveOutputDevice(settings.Playback.OutputDeviceId, defaultDeviceHint);
@@ -411,6 +425,66 @@ public sealed class EqualizerAutoSwitchService : IDisposable
         });
     }
 
+    private async Task OnPresetsCatalogChangedAsync(
+        EqualizerPresetsCatalogChangedEvent domainEvent,
+        CancellationToken cancellationToken)
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        try
+        {
+            await EvaluateAndApplyCoreAsync(
+                hasTrackOverride: false,
+                trackOverride: null,
+                hasDeviceOverride: false,
+                deviceOverride: null,
+                catalogChangeEvent: domainEvent,
+                cancellationToken: cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception)
+        {
+            // カタログ変更通知からの再評価失敗で呼び出し元の保存・削除・画面操作を中断させない
+        }
+    }
+
+    private static bool IsRelevantCatalogChange(
+        EqualizerPresetsCatalogChangedEvent changeEvent,
+        EqualizerSettings eqSettings,
+        string? currentAppliedPresetName)
+    {
+        if (changeEvent.ChangeKind == EqualizerPresetCatalogChangeKind.Synced)
+        {
+            return true;
+        }
+
+        string? targetName = string.IsNullOrWhiteSpace(changeEvent.PresetName) ? null : changeEvent.PresetName.Trim();
+        string? previousName = string.IsNullOrWhiteSpace(changeEvent.PreviousPresetName) ? null : changeEvent.PreviousPresetName.Trim();
+        if (targetName == null && previousName == null)
+        {
+            return true;
+        }
+
+        return MatchesPresetName(currentAppliedPresetName, targetName, previousName)
+            || eqSettings.TagPresetMappings.Values.Any(v => MatchesPresetName(v, targetName, previousName))
+            || eqSettings.GenrePresetMappings.Values.Any(v => MatchesPresetName(v, targetName, previousName))
+            || eqSettings.DevicePresetMappings.Values.Any(v => MatchesPresetName(v, targetName, previousName));
+    }
+
+    private static bool MatchesPresetName(string? candidate, string? targetName, string? previousName)
+    {
+        if (string.IsNullOrWhiteSpace(candidate))
+        {
+            return false;
+        }
+
+        string trimmed = candidate.Trim();
+        return (targetName != null && string.Equals(trimmed, targetName, StringComparison.OrdinalIgnoreCase))
+            || (previousName != null && string.Equals(trimmed, previousName, StringComparison.OrdinalIgnoreCase));
+    }
+
     /// <summary>
     /// イベント購読とキャンセルリソースを解放します
     /// </summary>
@@ -422,6 +496,7 @@ public sealed class EqualizerAutoSwitchService : IDisposable
         }
 
         _disposed = true;
+        _eventBus.Unsubscribe<EqualizerPresetsCatalogChangedEvent>(OnPresetsCatalogChangedAsync);
         if (_audioService != null)
         {
             _audioService.TrackChanged -= OnTrackChanged;

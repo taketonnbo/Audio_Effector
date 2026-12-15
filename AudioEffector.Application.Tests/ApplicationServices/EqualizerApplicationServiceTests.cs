@@ -900,6 +900,51 @@ public sealed class EqualizerApplicationServiceTests
         Assert.Equal(new[] { "Custom A", "Custom B" }, presets.Where(p => p.IsCustom).Select(p => p.Name).OrderBy(n => n));
     }
 
+    /// <summary>
+    /// カスタムプリセットの保存・名称変更・削除成功時に <see cref="EqualizerPresetsCatalogChangedEvent"/> が適切な種別で発行され、
+    /// 存在しないプリセットの削除時は発行されないことを検証します（CN-EQ-INV-005）。
+    /// </summary>
+    [Fact]
+    public async Task カスタムプリセットの保存名称変更削除時_EqualizerPresetsCatalogChangedEventが適切に発行されること()
+    {
+        // Arrange
+        var store = new SharedInMemorySettingsStore();
+        var repo = new InMemorySettingsRepository(store);
+        var eventBus = new InMemoryEventBus();
+        var publishedEvents = new List<EqualizerPresetsCatalogChangedEvent>();
+        eventBus.Subscribe<EqualizerPresetsCatalogChangedEvent>((ev, _) =>
+        {
+            publishedEvents.Add(ev);
+            return Task.CompletedTask;
+        });
+
+        var sut = new EqualizerApplicationService(
+            new Mock<IAudioEngine>().Object,
+            repo,
+            eventBus);
+
+        var preset = CreateSamplePreset("CatalogTarget");
+
+        // Act
+        await sut.SaveCustomPresetAsync(preset);
+        Result<EqualizerPreset> renameResult = await sut.RenameCustomPresetAsync("CatalogTarget", "CatalogRenamed");
+        bool missingDeleted = await sut.DeleteCustomPresetAsync("NoSuchPreset");
+        bool existingDeleted = await sut.DeleteCustomPresetAsync("CatalogRenamed");
+
+        // Assert
+        Assert.True(renameResult.IsSuccess);
+        Assert.False(missingDeleted);
+        Assert.True(existingDeleted);
+        Assert.Equal(3, publishedEvents.Count);
+        Assert.Equal(EqualizerPresetCatalogChangeKind.Saved, publishedEvents[0].ChangeKind);
+        Assert.Equal("CatalogTarget", publishedEvents[0].PresetName);
+        Assert.Equal(EqualizerPresetCatalogChangeKind.Renamed, publishedEvents[1].ChangeKind);
+        Assert.Equal("CatalogRenamed", publishedEvents[1].PresetName);
+        Assert.Equal("CatalogTarget", publishedEvents[1].PreviousPresetName);
+        Assert.Equal(EqualizerPresetCatalogChangeKind.Deleted, publishedEvents[2].ChangeKind);
+        Assert.Equal("CatalogRenamed", publishedEvents[2].PresetName);
+    }
+
     private static Func<string?> CapturePresetUpdates(Mock<ISettingsRepository> mockSettings, string? value)
     {
         mockSettings.Setup(r => r.UpdateValueAsync("Equalizer_CustomPresets", It.IsAny<Func<string?, string?>>(), It.IsAny<CancellationToken>()))

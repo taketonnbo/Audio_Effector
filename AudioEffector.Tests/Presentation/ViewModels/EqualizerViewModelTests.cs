@@ -1486,6 +1486,204 @@ public sealed class EqualizerViewModelTests
         }
     }
 
+    /// <summary>
+    /// DeleteSelectedPresetAsync で選択中カスタムプリセットを削除した際、Flat へ強制切替して現在設定を破壊せず、
+    /// バンドゲインと DSP 適用状態を維持したまま SelectedPreset が null になることを検証します（CN-EQ-INV-005）。
+    /// </summary>
+    [Fact]
+    public async Task DeleteSelectedPresetAsync_選択中カスタムプリセット削除時_Flatへ切替えず現在のバンドゲインとDSP状態を維持すること()
+    {
+        // Arrange
+        string tempDir = Path.Combine(Path.GetTempPath(), $"AudioEffector_EqDelPreserve_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var dataDirProvider = new StaticDataDirectoryProvider(tempDir);
+            using var settingsRepo = new JsonSettingsRepository(Path.Combine(tempDir, "settings.json"));
+            var equalizerService = new EqualizerApplicationService(
+                _audioEngineMock.Object,
+                settingsRepo,
+                _eventBus,
+                _legacyAudioServiceMock.Object,
+                dataDirProvider);
+
+            var customPreset = EqualizerPreset.Create10Band(
+                "KeepMyGains",
+                [4.5f, 3.0f, 1.5f, 0f, -1.0f, 0f, 1.0f, 2.0f, 3.5f, 5.0f],
+                isCustom: true);
+            await equalizerService.SaveCustomPresetAsync(customPreset);
+
+            var dialogService = new FakeDialogService { ConfirmationResult = true };
+            using var sut = new EqualizerViewModel(
+                equalizerService,
+                _audioAppService,
+                _eventBus,
+                _settingsServiceMock.Object,
+                _legacyAudioServiceMock.Object,
+                dialogService: dialogService);
+
+            await sut.InitializationTask;
+            var gainAppliedTcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            sut.Bands[0].PropertyChanged += (_, args) =>
+            {
+                if (args.PropertyName == nameof(BandViewModel.Gain) && Math.Abs(sut.Bands[0].Gain - 4.5f) < 0.001f)
+                {
+                    gainAppliedTcs.TrySetResult(true);
+                }
+            };
+            sut.SelectedPreset = sut.Presets.First(p => p.IsCustom && p.Name == "KeepMyGains");
+            if (Math.Abs(sut.Bands[0].Gain - 4.5f) >= 0.001f)
+            {
+                await gainAppliedTcs.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            }
+
+            float[] expectedGains = sut.Bands.Select(b => b.Gain).ToArray();
+            _audioEngineMock.Invocations.Clear();
+
+            // Act
+            await sut.DeleteSelectedPresetAsync();
+
+            // Assert
+            Assert.DoesNotContain(sut.Presets, p => p.Name == "KeepMyGains");
+            Assert.Null(sut.SelectedPreset);
+            Assert.False(sut.CanDeleteSelectedPreset);
+            Assert.False(sut.CanOverwriteSelectedPreset);
+            Assert.False(sut.CanRenameSelectedPreset);
+            Assert.Equal(expectedGains, sut.Bands.Select(b => b.Gain).ToArray());
+            _audioEngineMock.Verify(
+                e => e.SetEqualizerAllGainsAsync(It.IsAny<float[]>(), It.IsAny<CancellationToken>()),
+                Times.Never);
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, recursive: true);
+            }
+        }
+    }
+
+    /// <summary>
+    /// 自動切替サービス接続状態で、参照中カスタムプリセットの SAVE 上書き・RENAME・DELETE および MCP IPC 同期
+    /// （SyncPresetsFromRepositoryAsync）が即座に自動切替へ再評価・反映され、削除時も現在設定が安全維持されることを検証します（CN-EQ-INV-005）。
+    /// </summary>
+    [Fact]
+    public async Task 自動切替連携_カスタムプリセットの編集削除およびIPC同期時_即時再評価と現在設定の安全維持が行われること()
+    {
+        // Arrange
+        string tempDir = Path.Combine(Path.GetTempPath(), $"AudioEffector_EqVmAutoSwitch_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var dataDirProvider = new StaticDataDirectoryProvider(tempDir);
+            using var settingsRepo = new JsonSettingsRepository(Path.Combine(tempDir, "settings.json"));
+
+            _persistedSettings = AppSettings.Default.WithEqualizer(eq => eq
+                .WithEnableAutoSwitch(true)
+                .WithGenrePresetMappings(new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+                {
+                    ["Electronic"] = "Club Custom"
+                }));
+
+            var equalizerService = new EqualizerApplicationService(
+                _audioEngineMock.Object,
+                settingsRepo,
+                _eventBus,
+                _legacyAudioServiceMock.Object,
+                dataDirProvider,
+                settingsService: _settingsServiceMock.Object);
+
+            var customPreset = EqualizerPreset.Create10Band(
+                "Club Custom",
+                [2.0f, 1.0f, 0f, 0f, 0f, 0f, 0f, 0f, 1.0f, 2.0f],
+                isCustom: true);
+            await equalizerService.SaveCustomPresetAsync(customPreset);
+
+            var track = new Track
+            {
+                FilePath = @"C:\Music\elec.flac",
+                Title = "Synth",
+                Artist = "Artist",
+                Album = "Album",
+                Genre = "Electronic"
+            };
+            var tagRepoMock = new Mock<ITagRepository>();
+            tagRepoMock.Setup(r => r.GetTagsByTrackIdAsync(track.Id, It.IsAny<CancellationToken>()))
+                .ReturnsAsync(Array.Empty<TagName>());
+            _legacyAudioServiceMock.SetupGet(a => a.CurrentTrack).Returns(track);
+
+            using var autoSwitchService = new EqualizerAutoSwitchService(
+                equalizerService,
+                _settingsServiceMock.Object,
+                tagRepoMock.Object,
+                audioService: _legacyAudioServiceMock.Object,
+                eventBus: _eventBus);
+
+            var dialogService = new FakeDialogService { ConfirmationResult = true };
+            using var sut = new EqualizerViewModel(
+                equalizerService,
+                _audioAppService,
+                _eventBus,
+                _settingsServiceMock.Object,
+                _legacyAudioServiceMock.Object,
+                autoSwitchService: autoSwitchService,
+                dialogService: dialogService);
+
+            await sut.InitializationTask;
+            await autoSwitchService.EvaluateAndApplyAsync();
+            Assert.Equal("Club Custom", sut.AutoSwitchAppliedPreset);
+
+            // Act 1: 外部（MCP 等）でプリセットファイルが更新され、IPC 同期（SyncPresetsFromRepositoryAsync）が呼ばれた場合
+            var externalUpdated = new EqualizerPreset(
+                customPreset.Id,
+                "Club Custom",
+                EqualizerPreset.STANDARD_10_BAND_FREQUENCIES.Select((f, idx) =>
+                    new FrequencyBand(f, Gain.FromDecibels(idx == 0 ? 7.0f : 0f))),
+                isCustom: true);
+            var externalEqService = new EqualizerApplicationService(
+                new Mock<IAudioEngine>().Object,
+                settingsRepo,
+                new InMemoryEventBus(),
+                dataDirectoryProvider: dataDirProvider);
+            await externalEqService.SaveCustomPresetAsync(externalUpdated);
+
+            await sut.SyncPresetsFromRepositoryAsync();
+
+            // Assert 1: IPC 同期を契機に即時再評価され、最新ゲインが DSP および UI へ反映されること
+            Assert.Equal(7.0f, equalizerService.CurrentPreset.Bands[0].Gain.Value, 3);
+            Assert.Equal(7.0f, sut.Bands[0].Gain, 3);
+            Assert.Equal("Club Custom", sut.AutoSwitchAppliedPreset);
+
+            // Act 2: UI から RENAME 実行 → 自動切替ステータスが新名称へ即時更新され、Presets に重複が生じないこと
+            sut.SelectedPreset = sut.Presets.First(p => p.IsCustom && p.Name == "Club Custom");
+            await sut.RenameSelectedPresetAsync("Club Night");
+            Assert.Equal("Club Night", sut.AutoSwitchAppliedPreset);
+            Assert.Single(sut.Presets, p => p.Name == "Club Night");
+            Assert.DoesNotContain(sut.Presets, p => p.Name == "Club Custom");
+
+            // Act 3: UI から DELETE 実行 → 現在の有効ゲインを維持しつつ、Presets から完全除去され自動切替ステータスが即時更新されること
+            float[] gainsBeforeDelete = sut.Bands.Select(b => b.Gain).ToArray();
+            _audioEngineMock.Invocations.Clear();
+            await sut.DeleteSelectedPresetAsync();
+
+            Assert.Null(sut.SelectedPreset);
+            Assert.DoesNotContain(sut.Presets, p => p.Name == "Club Night");
+            Assert.Equal(gainsBeforeDelete, sut.Bands.Select(b => b.Gain).ToArray());
+            Assert.Equal("-", sut.AutoSwitchAppliedPreset);
+            Assert.Equal("一致ルールなし（手動維持）", sut.AutoSwitchReasonText);
+            _audioEngineMock.Verify(
+                e => e.SetEqualizerAllGainsAsync(It.IsAny<float[]>(), It.IsAny<CancellationToken>()),
+                Times.Never);
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, recursive: true);
+            }
+        }
+    }
+
     private sealed class StaticDataDirectoryProvider(string directoryPath) : IDataDirectoryProvider
     {
         public string DefaultDataDirectory => directoryPath;

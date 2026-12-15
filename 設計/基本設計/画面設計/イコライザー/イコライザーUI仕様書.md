@@ -73,6 +73,6 @@
   - カーブタブでは制御ノードの上下ドラッグによるゲイン調整、ホバー時のバンド周波数・ゲイン表示、および再生中リアルタイム 64 バンドスペクトラムの背景重ね合わせ（表示状態は `UiSettings` へ保持）を提供する。
   - マスター音量は縦スライダーまたは `+` / `-` ボタン（`IncreaseVolumeCommand` / `DecreaseVolumeCommand`）で即時変更する。
 - **プリセット・外部同期**:
-  - `SAVE` で選択中カスタムプリセットへの即時上書き保存、`NEW SAVE` で共通文字入力ダイアログ経由の新規カスタムプリセット追加保存、`RENAME` で共通文字入力ダイアログ経由の名称変更、`RESET` でフラットリセット、`DELETE` で確認ダイアログ経由の削除、`IMPORT` / `EXPORT` で JSON 入出力、`AutoEQ` で `AutoEqImportDialog` を開く。完了通知は非ブロッキングトーストで表示する。
+  - `SAVE` で選択中カスタムプリセットへの即時上書き保存、`NEW SAVE` で共通文字入力ダイアログ経由の新規カスタムプリセット追加保存、`RENAME` で共通文字入力ダイアログ経由の名称変更、`RESET` でフラットリセット、`DELETE` で確認ダイアログ経由の削除、`IMPORT` / `EXPORT` で JSON 入出力、`AutoEQ` で `AutoEqImportDialog` を開く。完了通知は非ブロッキングトーストで表示する。カスタムプリセット削除時は、スマート自動切替の次優先順位ルールへ遷移した場合を除き、`Flat` へ強制切替せず現在の有効ゲイン・DSP 状態を維持したまま選択解除する（`CN-EQ-INV-005`）。
   - 画面外（タイトルバーメニュー・自動切替・MCP 連携）からのプリセット／パラメータ変更イベントを受信すると、スライダー・カーブ・バイパス・プリアンプ・リミッター表示を即時同期する。
-  - 手動画面リフレッシュ（`ReloadPresetsPreservingStateAsync`）および MCP サーバからの IPC 自動同期（`sync_equalizer_presets` → `SyncPresetsFromRepositoryAsync`）時は、現在適用中の 10 バンドゲイン・プリアンプ・DSP 状態・カスタム調整値を上書きせずプリセット一覧（およびタイトルバーの EQ プリセットサブメニュー）のみを永続化リポジトリから最新化する。選択中のカスタムプリセットが外部から削除されていた場合はバンドゲインを維持したまま選択参照のみ解除し、削除ボタンを無効化する。
+  - 手動画面リフレッシュ（`ReloadPresetsPreservingStateAsync`）および MCP サーバからの IPC 自動同期（`sync_equalizer_presets` → `SyncPresetsFromRepositoryAsync`）時は、現在適用中の 10 バンドゲイン・プリアンプ・DSP 状態・カスタム調整値を上書きせずプリセット一覧（およびタイトルバーの EQ プリセットサブメニュー）を永続化リポジトリから最新化する。選択中のカスタムプリセットが外部から削除されていた場合はバンドゲインを維持したまま選択参照のみ解除し、削除ボタンを無効化する。なお `SyncPresetsFromRepositoryAsync` は一覧最新化後に `EqualizerPresetsCatalogChangedEvent`（`Synced`）を発行し、スマート自動切替有効時は即時再評価を連動させる。

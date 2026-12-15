@@ -1156,13 +1156,21 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
 
     /// <summary>
     /// 外部更新（MCP サーバからの IPC 通知等）を受けて、現在適用中の DSP ゲイン・プリアンプ・カスタム調整状態を破壊せずに
-    /// プリセット一覧のみを永続化リポジトリから最新化します。
+    /// プリセット一覧を永続化リポジトリから最新化し、自動切替サービスへカタログ同期イベントを通知します。
     /// </summary>
     /// <param name="cancellationToken">キャンセレーショントークン</param>
     /// <returns>非同期タスク</returns>
-    public Task SyncPresetsFromRepositoryAsync(CancellationToken cancellationToken = default)
+    public async Task SyncPresetsFromRepositoryAsync(CancellationToken cancellationToken = default)
     {
-        return ReloadPresetsPreservingStateAsync(cancellationToken);
+        await ReloadPresetsPreservingStateAsync(cancellationToken).ConfigureAwait(false);
+        if (_disposed)
+        {
+            return;
+        }
+
+        await _eventBus.PublishAsync(
+            new EqualizerPresetsCatalogChangedEvent(EqualizerPresetCatalogChangeKind.Synced),
+            cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -1531,8 +1539,28 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
 
         if (await _equalizerService.DeleteCustomPresetAsync(preset.Name))
         {
-            Presets.Remove(preset);
-            SelectedPreset = Presets.FirstOrDefault();
+            RunOnUiThread(() =>
+            {
+                lock (_presetsSyncLock)
+                {
+                    Presets.Remove(preset);
+                }
+
+                // 自動切替フォールバック等で既に別プリセットへ遷移していない場合のみ選択解除し、
+                // 現在の有効ゲイン・DSP 適用状態を安全に維持する（CN-EQ-INV-005）
+                if (ReferenceEquals(_selectedPreset, preset)
+                    || (_selectedPreset != null
+                        && _selectedPreset.IsCustom
+                        && (_selectedPreset.Id == preset.Id
+                            || string.Equals(_selectedPreset.Name, preset.Name, StringComparison.OrdinalIgnoreCase))))
+                {
+                    _selectedPreset = null;
+                    OnPropertyChanged(nameof(SelectedPreset));
+                    OnPropertyChanged(nameof(HeaderStatusToolTip));
+                    NotifySelectedPresetActionStatesChanged();
+                }
+            });
+
             _toastService?.ShowInfo($"プリセット「{preset.Name}」を削除しました");
         }
     }
@@ -1735,14 +1763,36 @@ public class EqualizerViewModel : ViewModelBase, IDisposable,
 
     private void AddOrReplacePresetInCollection(EqualizerPreset preset)
     {
-        var existing = Presets.FirstOrDefault(p => p.IsCustom && string.Equals(p.Name, preset.Name, StringComparison.OrdinalIgnoreCase));
-        if (existing != null)
+        lock (_presetsSyncLock)
         {
-            Presets[Presets.IndexOf(existing)] = preset;
-        }
-        else
-        {
-            Presets.Add(preset);
+            int firstMatchIndex = -1;
+            for (int i = Presets.Count - 1; i >= 0; i--)
+            {
+                EqualizerPreset item = Presets[i];
+                if (item.IsCustom
+                    && (item.Id == preset.Id
+                        || string.Equals(item.Name, preset.Name, StringComparison.OrdinalIgnoreCase)))
+                {
+                    if (firstMatchIndex < 0)
+                    {
+                        firstMatchIndex = i;
+                    }
+                    else
+                    {
+                        Presets.RemoveAt(firstMatchIndex);
+                        firstMatchIndex = i;
+                    }
+                }
+            }
+
+            if (firstMatchIndex >= 0)
+            {
+                Presets[firstMatchIndex] = preset;
+            }
+            else
+            {
+                Presets.Add(preset);
+            }
         }
     }
 
