@@ -1981,6 +1981,18 @@ public class PlayerControlViewModel : ViewModelBase, IDisposable,
                     _isUpdatingProgressInternally = false;
                 }
             }
+            else if (clamped <= TimeSpan.Zero)
+            {
+                _isUpdatingProgressInternally = true;
+                try
+                {
+                    Progress = 0.0;
+                }
+                finally
+                {
+                    _isUpdatingProgressInternally = false;
+                }
+            }
         });
     }
 
