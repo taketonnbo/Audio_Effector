@@ -439,6 +439,8 @@ public sealed class StatsToolsTests : IDisposable
             JsonElement listening = data.GetProperty("listening");
             Assert.True(listening.GetProperty("hasData").GetBoolean());
             Assert.Equal(3, listening.GetProperty("totalPlayCount").GetInt32());
+            Assert.Equal(40.0, listening.GetProperty("dailyAverageListeningSeconds").GetDouble());
+            Assert.Equal("00:40", listening.GetProperty("dailyAverageListeningDurationString").GetString());
             Assert.Equal(2, listening.GetProperty("uniqueTrackCount").GetInt32());
             Assert.Equal("Miles Trio", listening.GetProperty("topArtistName").GetString());
         }
@@ -455,6 +457,8 @@ public sealed class StatsToolsTests : IDisposable
             JsonElement listening = data.GetProperty("listening");
             Assert.True(listening.GetProperty("hasData").GetBoolean());
             Assert.Equal(2, listening.GetProperty("totalPlayCount").GetInt32());
+            Assert.Equal(Math.Round(600.0 / 7.0, 3), listening.GetProperty("dailyAverageListeningSeconds").GetDouble());
+            Assert.Equal("01:25", listening.GetProperty("dailyAverageListeningDurationString").GetString());
             Assert.Equal(1, listening.GetProperty("uniqueTrackCount").GetInt32());
             Assert.Equal(22, listening.GetProperty("peakHour").GetInt32());
             JsonElement topTrack = Assert.Single(listening.GetProperty("topTracks").EnumerateArray());
@@ -487,6 +491,8 @@ public sealed class StatsToolsTests : IDisposable
             JsonElement listening = data.GetProperty("listening");
             Assert.False(listening.GetProperty("hasData").GetBoolean());
             Assert.Equal(0, listening.GetProperty("totalPlayCount").GetInt32());
+            Assert.Equal(0.0, listening.GetProperty("dailyAverageListeningSeconds").GetDouble());
+            Assert.Equal("00:00", listening.GetProperty("dailyAverageListeningDurationString").GetString());
             Assert.Empty(listening.GetProperty("topTracks").EnumerateArray());
         }
 
@@ -495,6 +501,37 @@ public sealed class StatsToolsTests : IDisposable
         AssertError(await sut.GetLibraryStatsAsync(range: "   "), McpErrorCodes.INVALID_PARAMETER);
         AssertError(await sut.GetLibraryStatsAsync(range: "14d"), McpErrorCodes.INVALID_PARAMETER);
         AssertError(await sut.GetLibraryStatsAsync(range: "invalid"), McpErrorCodes.INVALID_PARAMETER);
+    }
+
+    /// <summary>
+    /// 経過日数 1 日（当日再生のみ）のとき、get_library_stats の日平均再生時間が累計再生時間と一致することを検証します（CN-STAT-004）。
+    /// </summary>
+    [Fact]
+    public async Task GetLibraryStatsAsync_経過日数1日の当日再生時_日平均再生時間が累計再生時間と一致すること()
+    {
+        // Arrange
+        Track track = CreateTrack(
+            "Single Day Track",
+            "Daily Artist",
+            "Daily Album",
+            Path.Combine(_tempDir, "single_day.flac"),
+            TimeSpan.FromMinutes(6));
+        await _trackRepository.SaveRangeAsync([track]);
+
+        _currentTime = new DateTime(2026, 5, 20, 21, 0, 0);
+        _listeningStatsService.RecordPlaybackCompleted(track);
+        StatsTools sut = CreateSut();
+
+        // Act
+        CallToolResult result = await sut.GetLibraryStatsAsync(range: "all");
+
+        // Assert
+        Assert.False(result.IsError ?? false);
+        using JsonDocument doc = ParsePayload(result);
+        JsonElement listening = doc.RootElement.GetProperty("data").GetProperty("listening");
+        Assert.Equal(360.0, listening.GetProperty("totalListeningSeconds").GetDouble());
+        Assert.Equal(360.0, listening.GetProperty("dailyAverageListeningSeconds").GetDouble());
+        Assert.Equal("06:00", listening.GetProperty("dailyAverageListeningDurationString").GetString());
     }
 
     private StatsTools CreateSut() =>

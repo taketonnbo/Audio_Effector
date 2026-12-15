@@ -149,4 +149,44 @@ public sealed class LibraryStatsModelsTests
         Assert.True(StatsDateRange.SupportsMonthlyTrendForFilter(StatsPeriodFilter.ThisYear));
         Assert.True(StatsDateRange.SupportsMonthlyTrendForFilter(StatsPeriodFilter.AllTime));
     }
+
+    /// <summary>
+    /// <see cref="LibraryStatsSummary"/> が正の日平均再生時間を保持し、負値や Empty では Zero へ正規化されることを検証します（CN-STAT-004, CN-STAT-INV-001）。
+    /// </summary>
+    [Fact]
+    public void LibraryStatsSummary_日平均再生時間が負値またはEmptyの場合_Zero以上へ正規化されること()
+    {
+        // Arrange & Act
+        var positive = new LibraryStatsSummary(
+            totalPlayCount: 4,
+            dailyAverageListeningDuration: TimeSpan.FromMinutes(15),
+            totalListeningDuration: TimeSpan.FromHours(1),
+            uniqueTrackCount: 2,
+            uniqueArtistCount: 1,
+            uniqueAlbumCount: 1,
+            topArtistName: "Artist A",
+            topArtistPlayCount: 4);
+
+        var negative = new LibraryStatsSummary(
+            totalPlayCount: -3,
+            dailyAverageListeningDuration: TimeSpan.FromSeconds(-10),
+            totalListeningDuration: TimeSpan.FromSeconds(-30),
+            uniqueTrackCount: -1,
+            uniqueArtistCount: -1,
+            uniqueAlbumCount: -1,
+            topArtistName: null!,
+            topArtistPlayCount: -2);
+
+        // Assert
+        Assert.Equal(TimeSpan.FromMinutes(15), positive.DailyAverageListeningDuration);
+        Assert.Equal(TimeSpan.FromHours(1), positive.TotalListeningDuration);
+
+        Assert.Equal(TimeSpan.Zero, negative.DailyAverageListeningDuration);
+        Assert.Equal(TimeSpan.Zero, negative.TotalListeningDuration);
+        Assert.Equal(0, negative.TotalPlayCount);
+        Assert.Equal(string.Empty, negative.TopArtistName);
+
+        Assert.Equal(TimeSpan.Zero, LibraryStatsSummary.Empty.DailyAverageListeningDuration);
+        Assert.Equal(TimeSpan.Zero, LibraryStatsSummary.Empty.TotalListeningDuration);
+    }
 }

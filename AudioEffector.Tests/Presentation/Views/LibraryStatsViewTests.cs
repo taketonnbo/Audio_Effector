@@ -211,6 +211,10 @@ public sealed class LibraryStatsViewTests
 
                 var totalPlayText = Assert.IsType<TextBlock>(sut.FindName("TotalPlayCountText"));
                 Assert.Equal("1 回", totalPlayText.Text);
+                var totalDurationText = Assert.IsType<TextBlock>(sut.FindName("TotalListeningDurationText"));
+                Assert.Equal("4分 0秒", totalDurationText.Text);
+                var dailyAverageDurationText = Assert.IsType<TextBlock>(sut.FindName("DailyAverageListeningDurationText"));
+                Assert.Equal("日平均 4分 0秒", dailyAverageDurationText.Text);
 
                 // Act 3: 全期間 → 今週 → 今月 の切替で月別推移タブの可視・活性状態が連動することを検証
                 var dailyTrendTab = Assert.IsType<RadioButton>(sut.FindName("DailyTrendTabButton"));
