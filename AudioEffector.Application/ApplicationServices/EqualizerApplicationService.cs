@@ -71,6 +71,11 @@ public class EqualizerApplicationService
     private bool _isLimiterEnabled = true;
 
     /// <summary>
+    /// 本サービスがイベント発行に使用するイベントバス（同一アセンブリ内の連携サービス向け）
+    /// </summary>
+    internal IEventBus EventBus => _eventBus;
+
+    /// <summary>
     /// 現在適用されているイコライザープリセット
     /// </summary>
     public EqualizerPreset CurrentPreset
@@ -337,6 +342,9 @@ public class EqualizerApplicationService
 
                 return true;
             }, cancellationToken).ConfigureAwait(false);
+            await _eventBus.PublishAsync(
+                new EqualizerPresetsCatalogChangedEvent(EqualizerPresetCatalogChangeKind.Saved, preset.Name),
+                cancellationToken).ConfigureAwait(false);
             return;
         }
 
@@ -356,6 +364,9 @@ public class EqualizerApplicationService
 
             return JsonSerializer.Serialize(presets);
         }, cancellationToken).ConfigureAwait(false);
+        await _eventBus.PublishAsync(
+            new EqualizerPresetsCatalogChangedEvent(EqualizerPresetCatalogChangeKind.Saved, preset.Name),
+            cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -447,6 +458,13 @@ public class EqualizerApplicationService
                 cancellationToken).ConfigureAwait(false);
         }
 
+        await _eventBus.PublishAsync(
+            new EqualizerPresetsCatalogChangedEvent(
+                EqualizerPresetCatalogChangeKind.Renamed,
+                renamedPreset!.Name,
+                effectiveOriginalName),
+            cancellationToken).ConfigureAwait(false);
+
         return Result.Success(renamedPreset!);
     }
 
@@ -463,21 +481,33 @@ public class EqualizerApplicationService
             return false;
         }
 
+        bool deleted;
         if (_dataDirectoryProvider != null)
         {
-            return await UpdatePresetsFileAsync(presets =>
+            deleted = await UpdatePresetsFileAsync(presets =>
             {
                 int removed = presets.RemoveAll(p => string.Equals(p.Name, presetName, StringComparison.OrdinalIgnoreCase));
                 return removed > 0;
             }, cancellationToken).ConfigureAwait(false);
         }
-
-        return await _settingsRepository.UpdateValueAsync(CUSTOM_PRESETS_SETTINGS_KEY, json =>
+        else
         {
-            var presets = ReadCustomPresets(json);
-            int removed = presets.RemoveAll(p => string.Equals(p.Name, presetName, StringComparison.OrdinalIgnoreCase));
-            return removed > 0 ? JsonSerializer.Serialize(presets) : json;
-        }, cancellationToken).ConfigureAwait(false);
+            deleted = await _settingsRepository.UpdateValueAsync(CUSTOM_PRESETS_SETTINGS_KEY, json =>
+            {
+                var presets = ReadCustomPresets(json);
+                int removed = presets.RemoveAll(p => string.Equals(p.Name, presetName, StringComparison.OrdinalIgnoreCase));
+                return removed > 0 ? JsonSerializer.Serialize(presets) : json;
+            }, cancellationToken).ConfigureAwait(false);
+        }
+
+        if (deleted)
+        {
+            await _eventBus.PublishAsync(
+                new EqualizerPresetsCatalogChangedEvent(EqualizerPresetCatalogChangeKind.Deleted, presetName.Trim()),
+                cancellationToken).ConfigureAwait(false);
+        }
+
+        return deleted;
     }
 
     /// <summary>
