@@ -2515,5 +2515,117 @@ public sealed class PlayerControlViewModelTests
         Assert.Equal(65.0, sut.Progress, precision: 3);
         Assert.Equal("01:57", sut.CurrentTimeDisplay);
     }
+
+    /// <summary>
+    /// AudioService.OutputFallbackOccurred が発火したとき、IToastService.ShowWarning へ非ブロッキング通知が出力され、
+    /// 空白メッセージは無視されることを検証します（CN-PLY-009）。
+    /// </summary>
+    [Fact]
+    public void OutputFallbackOccurred_フォールバック通知発火時_ToastServiceのShowWarningが呼ばれる()
+    {
+        // Arrange
+        using var fakeToast = new FakeToastService();
+        using var sut = new PlayerControlViewModel(
+            _audioServiceMock.Object,
+            _audioEngineMock.Object,
+            _eventBus,
+            _settingsServiceMock.Object,
+            toastService: fakeToast);
+
+        const string fallbackMessage = "DoP 非対応のため PCM 変換へフォールバックしました";
+
+        // Act
+        _audioServiceMock.Raise(a => a.OutputFallbackOccurred += null, fallbackMessage);
+        _audioServiceMock.Raise(a => a.OutputFallbackOccurred += null, "   ");
+
+        // Assert
+        Assert.Single(fakeToast.Calls);
+        Assert.Equal(nameof(IToastService.ShowWarning), fakeToast.Calls[0].MethodName);
+        Assert.Equal(ToastType.Warning, fakeToast.Calls[0].Type);
+        Assert.Equal(fallbackMessage, fakeToast.Calls[0].Message);
+    }
+
+    /// <summary>
+    /// 通常再生開始時（OutputStatusChanged のみ発火し OutputFallbackOccurred が発火しない場合）には
+    /// 不要なトースト通知が発火しないことを検証します（CN-PLY-009）。
+    /// </summary>
+    [Fact]
+    public void OutputFallbackOccurred_通常再生開始でフォールバック非発生時_不要なトースト通知は発火しない()
+    {
+        // Arrange
+        using var fakeToast = new FakeToastService();
+        using var sut = new PlayerControlViewModel(
+            _audioServiceMock.Object,
+            _audioEngineMock.Object,
+            _eventBus,
+            _settingsServiceMock.Object,
+            toastService: fakeToast);
+
+        // Act
+        _audioServiceMock.Raise(a => a.OutputStatusChanged += null, "WASAPI 共有モード");
+
+        // Assert
+        Assert.Empty(fakeToast.Calls);
+    }
+
+    /// <summary>
+    /// PlayerControlViewModel の Dispose 後は OutputFallbackOccurred の購読が解除され、
+    /// 後続のフォールバック通知がトーストへ出力されないことを検証します（CN-PLY-009）。
+    /// </summary>
+    [Fact]
+    public void Dispose_呼び出し後_OutputFallbackOccurredが発火してもトースト通知されない()
+    {
+        // Arrange
+        using var fakeToast = new FakeToastService();
+        var sut = new PlayerControlViewModel(
+            _audioServiceMock.Object,
+            _audioEngineMock.Object,
+            _eventBus,
+            _settingsServiceMock.Object,
+            toastService: fakeToast);
+
+        // Act
+        sut.Dispose();
+        _audioServiceMock.Raise(a => a.OutputFallbackOccurred += null, "フォールバック出力中 (WASAPI 共有モード): 排他失敗");
+
+        // Assert
+        Assert.Empty(fakeToast.Calls);
+    }
+
+    /// <summary>
+    /// 連続曲切替等で同一のフォールバック通知が短時間に連打された場合、ToastService の既存デバウンス制御により
+    /// 1 件の警告トーストへ集約されることを検証します（CN-PLY-009）。
+    /// </summary>
+    [Fact]
+    public void OutputFallbackOccurred_同一メッセージが短時間連打された場合_ToastServiceのデバウンスで1件に集約される()
+    {
+        // Arrange
+        var now = new DateTimeOffset(2026, 4, 1, 12, 0, 0, TimeSpan.Zero);
+        using var toastService = new ToastService(
+            dispatcherProvider: () => null,
+            maxVisibleCount: ToastService.DefaultMaxVisibleCount,
+            defaultDuration: TimeSpan.FromMinutes(1),
+            debounceWindow: ToastService.DefaultDebounceWindow,
+            fadeOutDuration: TimeSpan.Zero,
+            clock: () => now);
+        using var sut = new PlayerControlViewModel(
+            _audioServiceMock.Object,
+            _audioEngineMock.Object,
+            _eventBus,
+            _settingsServiceMock.Object,
+            toastService: toastService);
+
+        const string message = "フォールバック出力中 (WASAPI 共有モード): 排他モード初期化に失敗";
+
+        // Act
+        _audioServiceMock.Raise(a => a.OutputFallbackOccurred += null, message);
+        now = now.AddMilliseconds(200);
+        _audioServiceMock.Raise(a => a.OutputFallbackOccurred += null, message);
+
+        // Assert
+        Assert.Single(toastService.Notifications);
+        Assert.Equal(ToastType.Warning, toastService.Notifications[0].Type);
+        Assert.Equal(message, toastService.Notifications[0].Message);
+    }
 }
 

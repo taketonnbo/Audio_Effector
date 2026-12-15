@@ -138,6 +138,11 @@ public class AudioService : IAudioService
     public event Action<string>? OutputStatusChanged;
 
     /// <summary>
+    /// 排他モードや DoP 出力の初期化失敗等により段階的自動フォールバックが発生した際に発生するイベント（通知用メッセージ）
+    /// </summary>
+    public event Action<string>? OutputFallbackOccurred;
+
+    /// <summary>
     /// アプリ側で設定された音声出力デバイス識別子が変更された際に発生するイベント（システム既定時は <see langword="null"/>）
     /// </summary>
     public event Action<string?>? OutputDeviceChanged;
@@ -2140,6 +2145,8 @@ public class AudioService : IAudioService
             }
         }
 
+        bool fellBackFromDoP = !allowDoP;
+
         // DoP (DSD over PCM) ネイティブ出力試行（WASAPI 排他モード時のみ）
         if (allowDoP && ShouldAttemptDoP(filePath, effectiveOutputMode, effectiveDsdOutputMode))
         {
@@ -2178,6 +2185,7 @@ public class AudioService : IAudioService
             }
             catch (Exception ex)
             {
+                fellBackFromDoP = true;
                 Logger.Warn(ex, "DoP パイプライン準備に失敗したためリアルタイム PCM 変換へフォールバックします: {0}", filePath);
             }
             finally
@@ -2270,7 +2278,7 @@ public class AudioService : IAudioService
                 effectiveOutputMode,
                 DoPProvider: null,
                 IsDoP: false,
-                FallbackNote: !allowDoP ? "DoP 非対応のため PCM 変換へフォールバックしました" : null,
+                FallbackNote: fellBackFromDoP ? "DoP 非対応のため PCM 変換へフォールバックしました" : null,
                 SourceFilePath: filePath,
                 SourceSampleRate: preparedAudioFile.WaveFormat.SampleRate,
                 SourceBitDepth: preparedAudioFile.WaveFormat.BitsPerSample,
@@ -2434,6 +2442,12 @@ public class AudioService : IAudioService
         if (!string.IsNullOrEmpty(statusText))
         {
             _uiDispatcher.BeginInvoke(() => OutputStatusChanged?.Invoke(statusText));
+        }
+
+        string? fallbackMessage = BuildOutputFallbackMessage(prepared, outputResult);
+        if (!string.IsNullOrEmpty(fallbackMessage))
+        {
+            _uiDispatcher.BeginInvoke(() => OutputFallbackOccurred?.Invoke(fallbackMessage));
         }
     }
 
@@ -2613,7 +2627,38 @@ public class AudioService : IAudioService
             return $"フォールバック出力中 ({outputResult.Backend}): {outputResult.FallbackReason}";
         }
 
-        return outputResult.Backend switch
+        return FormatOutputBackendDisplayName(outputResult.Backend);
+    }
+
+    private static string? BuildOutputFallbackMessage(PreparedPlaybackPipeline prepared, AudioOutputCreationResult outputResult)
+    {
+        bool hasDoPFallback = !prepared.IsDoP && !string.IsNullOrEmpty(prepared.FallbackNote);
+        bool hasOutputFallback = outputResult.IsFallback;
+        if (!hasDoPFallback && !hasOutputFallback)
+        {
+            return null;
+        }
+
+        string? outputFallbackMessage = null;
+        if (hasOutputFallback)
+        {
+            string backendName = FormatOutputBackendDisplayName(outputResult.Backend);
+            outputFallbackMessage = !string.IsNullOrEmpty(outputResult.FallbackReason)
+                ? $"フォールバック出力中 ({backendName}): {outputResult.FallbackReason}"
+                : $"{backendName}へフォールバックしました";
+        }
+
+        if (hasDoPFallback && outputFallbackMessage != null)
+        {
+            return $"{prepared.FallbackNote}（{outputFallbackMessage}）";
+        }
+
+        return hasDoPFallback ? prepared.FallbackNote : outputFallbackMessage;
+    }
+
+    private static string FormatOutputBackendDisplayName(AudioOutputBackend backend)
+    {
+        return backend switch
         {
             AudioOutputBackend.WasapiExclusiveEventSync => "WASAPI 排他モード",
             AudioOutputBackend.WaveOutEvent => "WaveOut",

@@ -1158,6 +1158,104 @@ public sealed class AudioServicePlayTrackAsyncTests : IDisposable
         Assert.Equal(track3.FilePath, sut.AlbumQueue[1].FilePath);
     }
 
+    /// <summary>
+    /// フォールバックが発生しない通常再生開始時には OutputStatusChanged は発火する一方、OutputFallbackOccurred は発火しないことを検証します（CN-PLY-009）。
+    /// </summary>
+    [Fact]
+    public async Task PlayTrackAsync_正常再生開始時_OutputFallbackOccurredは発火しない()
+    {
+        // Arrange
+        string wavPath = CreateSilentWavFile();
+        var track = CreateTrack(wavPath, "Normal Track");
+        using var sut = new AudioService(new SynchronousUiDispatcher(), CreateDefaultSettingsService(), new CapturingOutputFactory());
+
+        var statusMessages = new List<string>();
+        var fallbackMessages = new List<string>();
+        sut.OutputStatusChanged += message => statusMessages.Add(message);
+        sut.OutputFallbackOccurred += message => fallbackMessages.Add(message);
+
+        // Act
+        bool started = await sut.PlayTrackAsync(track);
+
+        // Assert
+        Assert.True(started);
+        Assert.Single(statusMessages);
+        Assert.Equal("WASAPI 共有モード", statusMessages[0]);
+        Assert.Empty(fallbackMessages);
+    }
+
+    /// <summary>
+    /// WASAPI 排他モードの初期化失敗により WASAPI 共有モードへフォールバックした場合、OutputFallbackOccurred が分かりやすい日本語メッセージで 1 回発火することを検証します（CN-PLY-009）。
+    /// </summary>
+    [Fact]
+    public async Task PlayTrackAsync_WASAPI排他から共有へフォールバック時_OutputFallbackOccurredが日本語メッセージで発火する()
+    {
+        // Arrange
+        string wavPath = CreateSilentWavFile();
+        var track = CreateTrack(wavPath, "Exclusive Fallback Track");
+        var factory = new AudioOutputFactory(
+            wasapiSharedCreator: _ => new NullWavePlayer(),
+            wasapiExclusiveCreator: _ => throw new InvalidOperationException("排他モード初期化に失敗"),
+            waveOutCreator: _ => new NullWavePlayer());
+
+        using var sut = new AudioService(new SynchronousUiDispatcher(), CreateDefaultSettingsService(), factory);
+        sut.UpdateAudioOutputSettings(
+            AudioEffector.Domain.Enums.AudioOutputMode.WasapiExclusive,
+            followSourceSampleRate: false,
+            AudioEffector.Domain.Enums.DsdOutputMode.PcmConversion);
+
+        var fallbackMessages = new List<string>();
+        sut.OutputFallbackOccurred += message => fallbackMessages.Add(message);
+
+        // Act
+        bool started = await sut.PlayTrackAsync(track);
+
+        // Assert
+        Assert.True(started);
+        Assert.Single(fallbackMessages);
+        Assert.Contains("フォールバック出力中 (WASAPI 共有モード)", fallbackMessages[0], StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// DoP 排他出力の初期化に失敗してリアルタイム PCM 変換へフォールバックした場合、OutputFallbackOccurred が DoP フォールバック理由を含む日本語メッセージで発火することを検証します（CN-PLY-009）。
+    /// </summary>
+    [Fact]
+    public async Task PlayTrackAsync_DoP排他失敗でPCM変換へフォールバック時_OutputFallbackOccurredが日本語メッセージで発火する()
+    {
+        // Arrange
+        string dsfPath = CreateSyntheticDsfFile();
+        var track = CreateTrack(dsfPath, "DoP Fallback Track");
+        var factory = new AudioOutputFactory(
+            wasapiSharedCreator: _ => new NullWavePlayer(),
+            wasapiExclusiveCreator: _ => throw new InvalidOperationException("DoP 排他非対応"),
+            waveOutCreator: _ => new NullWavePlayer());
+
+        using var sut = new AudioService(new SynchronousUiDispatcher(), CreateDefaultSettingsService(), factory);
+        sut.UpdateAudioOutputSettings(
+            AudioEffector.Domain.Enums.AudioOutputMode.WasapiExclusive,
+            followSourceSampleRate: true,
+            AudioEffector.Domain.Enums.DsdOutputMode.DoP);
+
+        var fallbackMessages = new List<string>();
+        sut.OutputFallbackOccurred += message => fallbackMessages.Add(message);
+
+        // Act
+        bool started = await sut.PlayTrackAsync(track);
+
+        // Assert
+        Assert.True(started);
+        Assert.False(sut.IsDoPActive);
+        Assert.Single(fallbackMessages);
+        Assert.Contains("DoP 非対応のため PCM 変換へフォールバックしました", fallbackMessages[0], StringComparison.Ordinal);
+    }
+
+    private sealed class SynchronousUiDispatcher : IUiDispatcher
+    {
+        public void Invoke(Action action) => action();
+
+        public void BeginInvoke(Action action) => action();
+    }
+
     private sealed class CapturingOutputFactory : IAudioOutputFactory
     {
         private readonly List<NullWavePlayer> _createdPlayers = [];
@@ -1259,6 +1357,56 @@ public sealed class AudioServicePlayTrackAsyncTests : IDisposable
             writer.Write(silentBuffer, 0, silentBuffer.Length);
         }
 
+        _tempFiles.Add(path);
+        return path;
+    }
+
+    private string CreateSyntheticDsfFile()
+    {
+        string path = Path.Combine(Path.GetTempPath(), $"AudioEffectorDoP_{Guid.NewGuid():N}.dsf");
+        const int channels = 2;
+        const int blockSizePerChannel = 64;
+        const int blocksCount = 4;
+        long audioDataBytes = (long)blockSizePerChannel * channels * blocksCount;
+        ulong sampleCountPerChannel = (ulong)blockSizePerChannel * blocksCount * 8UL;
+        ulong dataChunkSize = 12UL + (ulong)audioDataBytes;
+        ulong totalFileSize = 28UL + 52UL + dataChunkSize;
+
+        using var ms = new MemoryStream();
+        using var bw = new BinaryWriter(ms, System.Text.Encoding.ASCII, leaveOpen: true);
+
+        bw.Write("DSD "u8.ToArray());
+        bw.Write(28UL);
+        bw.Write(totalFileSize);
+        bw.Write(0UL);
+
+        bw.Write("fmt "u8.ToArray());
+        bw.Write(52UL);
+        bw.Write(1U);
+        bw.Write(0U);
+        bw.Write(2U);
+        bw.Write((uint)channels);
+        bw.Write(2_822_400U);
+        bw.Write(1U);
+        bw.Write(sampleCountPerChannel);
+        bw.Write((uint)blockSizePerChannel);
+        bw.Write(0U);
+
+        bw.Write("data"u8.ToArray());
+        bw.Write(dataChunkSize);
+        for (int b = 0; b < blocksCount; b++)
+        {
+            for (int ch = 0; ch < channels; ch++)
+            {
+                for (int i = 0; i < blockSizePerChannel; i++)
+                {
+                    bw.Write((byte)0x69);
+                }
+            }
+        }
+
+        bw.Flush();
+        File.WriteAllBytes(path, ms.ToArray());
         _tempFiles.Add(path);
         return path;
     }
