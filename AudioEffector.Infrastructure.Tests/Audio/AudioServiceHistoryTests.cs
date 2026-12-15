@@ -502,4 +502,63 @@ public sealed class AudioServiceHistoryTests
         // Assert
         Assert.Equal(0, eventCount);
     }
+
+    [Fact]
+    public void StopInternal_出力解放後に時間が経過しても実再生時間へ誤算入されずTrackPlaybackEndedは発火されない()
+    {
+        // Arrange
+        var timeProvider = new FakeTimeProvider();
+        using var sut = new AudioService(timeProvider: timeProvider);
+        var track = CreateTrack("1", "Long Track", TimeSpan.FromMinutes(3));
+        SetPrivateField(sut, "_lastPlayingTrack", track);
+
+        int eventCount = 0;
+        sut.TrackPlaybackEnded += _ => eventCount++;
+
+        // 5秒再生後に旧出力を先行解放（切替失敗・キャンセル後の停止状態を再現）し、その後120秒放置
+        InvokePrivateMethod(sut, "StartPlaybackDurationSegmentLocked");
+        timeProvider.Advance(TimeSpan.FromSeconds(5));
+        InvokePrivateMethod(sut, "StopInternal");
+        timeProvider.Advance(TimeSpan.FromSeconds(120));
+
+        // Act
+        sut.Stop();
+
+        // Assert - 停止中経過時間は加算されず実再生5秒のままなので未計上であること
+        Assert.Equal(0, eventCount);
+    }
+
+    [Fact]
+    public void Next_最終曲を1分未満でスキップ時_TrackPlaybackEndedは未発火でPlaylistEndedが発火し停止状態へ遷移する()
+    {
+        // Arrange
+        var timeProvider = new FakeTimeProvider();
+        using var sut = new AudioService(timeProvider: timeProvider);
+        var track1 = CreateTrack("1", "Track 1", TimeSpan.FromMinutes(3));
+        var track2 = CreateTrack("2", "Track 2", TimeSpan.FromMinutes(3));
+        sut.IsRepeatEnabled = false;
+        sut.SetPlaylist(new List<Track> { track1, track2 }); // 最終曲は track2
+
+        SetPrivateField(sut, "_currentlyPlayingTrack", track2);
+        SetPrivateField(sut, "_lastPlayingTrack", track2);
+        SetPrivateField(sut, "_isCurrentlyPlayingFinalTrack", true);
+        InvokePrivateMethod(sut, "StartPlaybackDurationSegmentLocked");
+        timeProvider.Advance(TimeSpan.FromSeconds(5));
+
+        int trackEndedCount = 0;
+        bool playlistEndedFired = false;
+        bool playbackStoppedFired = false;
+        sut.TrackPlaybackEnded += _ => trackEndedCount++;
+        sut.PlaylistEnded += (_, _) => playlistEndedFired = true;
+        sut.PlaybackStopped += () => playbackStoppedFired = true;
+
+        // Act
+        sut.Next();
+
+        // Assert - 1分未満スキップのため統計は未計上だが、最終曲終了として PlaylistEnded・停止遷移は行われること
+        Assert.Equal(0, trackEndedCount);
+        Assert.True(playlistEndedFired);
+        Assert.True(playbackStoppedFired);
+        Assert.Null(sut.CurrentTrack);
+    }
 }
